@@ -1,0 +1,100 @@
+/* 両アプリの配色トークン。各アプリの styles.scss が先頭で @use する(hm-proc 詳細設計 §1.5)。 */
+
+/* テーマカラートークン(ライト) */
+:root {
+  /* ネイティブUI(スクロールバー・フォームコントロール等)をライト/ダークに追従させる。
+     未指定だとChromeのスクロールバーはOS設定に関わらず既定でライト表示のままになる */
+  color-scheme: light;
+  --app-bg: #fff;
+  --app-fg: #1f2328;
+  --panel-bg: #fff;
+  --surface: #fafbfc;
+  --border: #d0d7de;
+  --hover-bg: #f0f2f4;
+  --active-bg: #e7eef8;
+  --accent: #1a73e8;
+  --muted: #57606a;
+  --faint: #8c959f;
+
+  /* コントラストの持ち分けで足したトークン(app-shell 機能設計 §1.5 の表が正。基準は WCAG 2.2 AA)。
+     - --control-border: 文字を入れる入力欄の枠(枠が欄を識別する唯一の手がかりなので 3:1)。
+       区切り線・パネルの縁・文字を持つボタンの枠は --border のまま
+     - --accent-emphasis: 白い前景(--on-emphasis)を載せる塗りの面。--accent は文字・線・リング用
+     - --on-emphasis: 塗りの面(--accent-emphasis / --state-danger)の上の前景。両テーマで白 */
+  --control-border: #7d8590;
+  --accent-emphasis: #1a73e8;
+  --on-emphasis: #fff;
+  --shadow: rgba(31, 35, 40, 0.15);
+  --compact-bg: rgba(225, 228, 232, 0.6);
+  --compact-hover-bg: rgba(0, 195, 255, 0.35);
+
+  /* 接続状態(ARリモート支援)。丸(図形)は 3:1、文字は 4.5:1 を要するため、
+     「通話中」だけ文字用に1段暗い値を別に持つ(app-shell 機能設計 §2.14.4 の表が正) */
+  --state-online: #188038;
+  --state-busy: #e37400;
+  --state-busy-text: #b45309;
+
+  /* 処理状態(データ管理の状態バッジ)。図形なので 3:1 を要する
+     (cdf-integration 詳細設計 §3.7.5 の表が正。地色は --panel-bg)。
+     停止は旧値 #ca8a04 だとライトで 2.94 と 3:1 を割るため #a16207 へ寄せてある */
+  --state-success: #16a34a;
+  --state-warning: #a16207;
+  --state-danger: #dc2626;
+
+  /* 状態色の文字用(4.5:1)。上の3つは図形(3:1)用で、文字には使わない
+     (app-shell 機能設計 §1.5。--state-busy-text と同じ持ち分け)。ライトは図形用と同値 */
+  --state-warning-text: #a16207;
+  --state-danger-text: #dc2626;
+
+  /* 座標軸の色(X=赤 / Y=緑 / Z=青)。リボンの CADモデルタブとフローティング操作パネルが
+     共有する(app-shell 詳細設計 §1.8 (6) の表が正。リボン専用のトークンにしない) */
+  --axis-x: #cf222e;
+  --axis-y: #137333;
+  --axis-z: #0b57d0;
+}
+
+/* テーマカラートークン(ダーク) */
+:root.dark {
+  color-scheme: dark;
+  --app-bg: #0d1117;
+  --app-fg: #e6edf3;
+  --panel-bg: #161b22;
+  --surface: #010409;
+  --border: #30363d;
+  --hover-bg: #21262d;
+  --active-bg: rgba(31, 111, 235, 0.25);
+  --accent: #4493f8;
+  --muted: #9198a1;
+  --faint: #6e7681;
+
+  /* コントラストの持ち分け(ライトの説明を参照)。--control-border は --faint と同値だが
+     別のトークンとして持つ(--faint の値を動かしても入力欄の枠を巻き込まないため) */
+  --control-border: #6e7681;
+  --accent-emphasis: #1f6feb;
+  --on-emphasis: #fff;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --compact-bg: rgba(110, 118, 129, 0.4);
+  --compact-hover-bg: rgba(0, 195, 255, 0.35);
+
+  /* 接続状態(ARリモート支援)。ダークの「通話中」は丸・文字とも同値で足りる
+     (トークンを分けるのは値を変えるためではなく、使う側が選べるようにするため) */
+  --state-online: #3fb950;
+  --state-busy: #d29922;
+  --state-busy-text: #d29922;
+
+  /* 処理状態(データ管理の状態バッジ)。ダークもライトと同値で 3:1 を満たす
+     (cdf-integration 詳細設計 §3.7.5)。同値でもテーマごとに宣言しておくのは、
+     片方だけ 3:1 を割ったときに他方を巻き込まずに直せるようにするため */
+  --state-success: #16a34a;
+  --state-warning: #a16207;
+  --state-danger: #dc2626;
+
+  /* 状態色の文字用(ダーク)。図形用の値は暗い地で 4.5 を割る(3.51 / 3.58)ため明るい値を持つ */
+  --state-warning-text: #d29922;
+  --state-danger-text: #f85149;
+
+  /* 座標軸の色(ダーク。暗い地の上で読めるようライトより明るい値を持つ) */
+  --axis-x: #ff7b72;
+  --axis-y: #3fb950;
+  --axis-z: #79c0ff;
+}
