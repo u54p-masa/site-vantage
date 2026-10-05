@@ -88,7 +88,9 @@ app-root {
   white-space: nowrap;
 }
 
-.btn:hover:not([aria-disabled='true']) {
+/* 汎用のホバーは塗りの面(白の前景を色の地に載せたボタン)を外す(app-shell 機能設計 §1.5.2)。
+   外さないと、塗りの面の地が薄い灰色へ替わって白い文字が読めなくなる。 */
+.btn:hover:not([aria-disabled='true']):not(.btn-primary):not(.btn-danger) {
   background: var(--hover-bg);
 }
 
@@ -106,9 +108,10 @@ app-root {
   border-color: var(--accent-emphasis);
 }
 
+/* 塗りの面のホバーは地の上に半透明の黒を重ねるだけにする(地・前景・枠を替えない。filter は白い前景も
+   暗くするので使わない。app-shell 機能設計 §1.5.2)。 */
 .btn-primary:hover:not([aria-disabled='true']) {
-  background: var(--accent-emphasis);
-  filter: brightness(1.1);
+  background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%));
 }
 
 .btn-sm {
