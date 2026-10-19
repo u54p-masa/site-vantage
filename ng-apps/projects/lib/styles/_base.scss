@@ -125,3 +125,18 @@ app-root {
   gap: 8px;
   margin-top: 12px;
 }
+
+/* 数値入力の増減ボタン(スピンボタン)を隠すユーティリティ。使う側が選んで当てる(app-shell 機能設計 §2.20.1 (2))。
+   消すのは WebKit / Blink の増減ボタンの擬似要素と Firefox の数値欄の見た目だけで、寸法・枠・色には触れない。
+   欄は type="number" のままなので、キーボードの ↑↓ とホイールでの増減は変わらない(app-shell 詳細設計 §1.31.4)。 */
+.no-spinner::-webkit-inner-spin-button,
+.no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+.no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
