@@ -77,6 +77,13 @@ app-root {
   border-radius: 4px;
 }
 
+/* 入力欄のプレースホルダの文字色(app-shell 機能設計 §1.5.3)。ブラウザ既定の #757575 はダークの地で 4.5:1 を割る。
+   opacity は Firefox の既定(0.54)を打ち消す。詳細度は (0,0,1) なので、部品側の ::placeholder の指定がそのまま勝つ。 */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .btn {
   padding: 5px 12px;
   font-size: 12px;
