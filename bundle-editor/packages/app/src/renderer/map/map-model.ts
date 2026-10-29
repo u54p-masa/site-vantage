@@ -1,5 +1,6 @@
 // 2D 地図の純粋な部分(詳細設計 §4.24・機能設計 §2.13)。階ごとの範囲・画面とサイト座標の変換・マーカーの当たり・扇。
 // 画面の向きはサイト座標の +y を上にする。
+import { isMarkerPoint } from '../../shared/floors.ts';
 import type { BundleSummary, SummaryPanorama } from '../../shared/summary.ts';
 
 /** canvas の setTransform と同じ 6 つの数(x' = a x + c y + e、y' = b x + d y + f)。 */
@@ -186,12 +187,12 @@ export class MapModel {
     return this.#floor === null || pano.floor === this.#floor;
   }
 
-  /** 選んだ階の地図とマーカーの範囲。 */
+  /** 選んだ階の地図とマーカー(hidden でなく nvr のある地点)の範囲。 */
   floorBounds(): MapBounds | null {
     const xs: number[] = [];
     const ys: number[] = [];
     for (const p of this.#summary?.panoramas ?? []) {
-      if (p.hidden || !this.isOnFloor(p)) continue;
+      if (!isMarkerPoint(p) || !this.isOnFloor(p)) continue;
       xs.push(p.footprint[0]);
       ys.push(p.footprint[1]);
     }
@@ -264,9 +265,9 @@ export class MapModel {
     this.centerY += y - ny;
   }
 
-  /** 画面上のマーカー。 */
+  /** 画面上のマーカー(hidden の地点と nvr の無い地点は含めない。機能設計 §2.13)。 */
   screenMarkers(): ScreenMarker[] {
-    return (this.#summary?.panoramas ?? []).map((p) => {
+    return (this.#summary?.panoramas ?? []).filter(isMarkerPoint).map((p) => {
       const [x, y] = this.toScreen(p.footprint[0], p.footprint[1]);
       return { key: p.key, x, y, hidden: p.hidden, onFloor: this.isOnFloor(p) };
     });

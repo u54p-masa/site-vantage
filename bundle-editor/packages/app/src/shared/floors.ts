@@ -46,6 +46,11 @@ export interface MarkerPoint {
   readonly hasNvr: boolean;
 }
 
+/** マーカー(ロケーションマーカーと 2D 地図)に出す地点か: hidden でなく nvr のある地点(機能設計 §2.11・§2.13)。 */
+export function isMarkerPoint(p: { readonly hidden: boolean; readonly hasNvr: boolean }): boolean {
+  return !p.hidden && p.hasNvr;
+}
+
 /** 水平の距離の閾値(m)。機能設計 §2.11。 */
 export const MARKER_DISTANCE_M = 10;
 /** 階の情報が無い bundle で同じ階とみなす高さの差(m)。 */
@@ -63,7 +68,7 @@ export function horizontalDistance(a: Vec3, b: Vec3): number {
 export function markerCandidates<T extends MarkerPoint>(current: MarkerPoint, points: readonly T[], floors: readonly FloorRange[]): T[] {
   const currentFloor = floorIndexOf(floors, current.footprint[2]);
   return points.filter((p) => {
-    if (p.key === current.key || p.hidden || !p.hasNvr) return false;
+    if (p.key === current.key || !isMarkerPoint(p)) return false;
     if (horizontalDistance(p.footprint, current.footprint) > MARKER_DISTANCE_M) return false;
     if (floors.length === 0) return Math.abs(p.footprint[2] - current.footprint[2]) <= SAME_FLOOR_DZ_M;
     return floorIndexOf(floors, p.footprint[2]) === currentFloor;

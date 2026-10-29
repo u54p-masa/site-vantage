@@ -1,4 +1,4 @@
-// renderer/map/map-model.ts(詳細設計 §4.24。test-unit/app-renderer.yml の UT-495〜UT-497)。
+// renderer/map/map-model.ts(詳細設計 §4.24。test-unit/app-renderer.yml の UT-495〜UT-497・UT-511・UT-W131)。
 import { describe, expect, it } from 'vitest';
 import { FAN_RADIUS_PX, MapModel, applyAffine, fanOf, hitMarker, mapPlacement } from '../../../src/renderer/map/map-model.ts';
 import type { BundleSummary, SummaryPanorama } from '../../../src/shared/summary.ts';
@@ -135,5 +135,28 @@ describe('UT-W131 地図の表示の範囲は要約が無ければ持たず、�
       return v.ensureVisible(x, y) && v.centerX === x && v.centerY === y;
     });
     expect(moved).toEqual([true, true, true, true]);
+  });
+});
+
+describe('UT-511 地図のマーカー・当たり・表示の範囲は hidden の地点と nvr の無い地点を外す', () => {
+  it('UT-511 a〜c', () => {
+    // 1F に 3 地点: A(出す)・H(hidden)・N(nvr 無し)。2F に B(出す)
+    const A = pano('A', 0, [0, 0, 0]);
+    const H = { ...pano('H', 0, [50, 0, 0]), hidden: true };
+    const N = { ...pano('N', 0, [0, 40, 0]), hasNvr: false };
+    const B = pano('B', 1, [100, 100, 3]);
+    const m = new MapModel();
+    m.setSummary(summaryOf(['1F', '2F'], [A, H, N, B]));
+    m.setViewport(200, 100);
+    m.onCurrent(A);
+    // a. 画面のマーカーの鍵の集合は出す地点だけ(H・N を含まない)
+    expect(m.screenMarkers().map((s) => s.key)).toEqual(['A', 'B']);
+    // b. 範囲は 1F の出す地点 A だけから決まる(H・N の位置を含めない)
+    expect(m.floorBounds()).toEqual({ minX: 0, minY: 0, maxX: 0, maxY: 0 });
+    // c. N の真上を押しても当たらない(当たりの入力は screenMarkers)
+    m.fit();
+    const [nx, ny] = m.toScreen(0, 40);
+    const [ax, ay] = m.toScreen(0, 0);
+    expect([hitMarker(m.screenMarkers(), nx, ny), hitMarker(m.screenMarkers(), ax, ay)]).toEqual([null, 'A']);
   });
 });

@@ -1,7 +1,7 @@
 // ビューの制御(詳細設計 §5.11〜§5.15)。地点の移動(最下段 → フェード → 上の段・マーカー・先読み)、表示の切り替え、点群の準備と LOD。
 import { Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { cloudPrepareOrder, prefetchTargets } from '../../shared/floors.ts';
+import { cloudPrepareOrder, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
 import { LEVEL_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
 import { APP_ERROR_CODES, type PanoTile } from '../../shared/protocol.ts';
 import { firstPanorama, type BundleSummary, type SummaryPanorama } from '../../shared/summary.ts';
@@ -467,7 +467,7 @@ export class ViewController {
   }
 
   #allMarkerPoints(): SummaryPanorama[] {
-    return (this.#summary?.panoramas ?? []).filter((p) => !p.hidden && p.hasNvr);
+    return (this.#summary?.panoramas ?? []).filter(isMarkerPoint);
   }
 
   /** 点の大きさ・上限が変わった。 */

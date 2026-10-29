@@ -1,6 +1,7 @@
 // 2D 地図を描く(詳細設計 §4.24)。描き直しは次のアニメーションフレームで 1 回にまとめる。
 // 暗い地を塗ってから、その階の地図を lighten で重ねる(明るい方を採る)。
 import { applyAffine, fanOf, multiplyAffine, type MapModel } from './map-model.ts';
+import { isMarkerPoint } from '../../shared/floors.ts';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 
 export interface MapDrawState {
@@ -86,7 +87,7 @@ export class MapRenderer {
     }
 
     for (const p of state.panoramas) {
-      if (p.hidden || !model.isOnFloor(p)) continue;
+      if (!isMarkerPoint(p) || !model.isOnFloor(p)) continue;
       const [sx, sy] = model.toScreen(p.footprint[0], p.footprint[1]);
       const isCurrent = p.key === state.current;
       ctx.beginPath();

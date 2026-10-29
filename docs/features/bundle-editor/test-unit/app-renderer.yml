@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答 UT-490〜UT-510 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答 UT-490〜UT-511 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
 # LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
@@ -367,6 +367,23 @@ cases:
       1. a は順に '1 と x'・'0 と {c}'・'{a}'・'nullnull'・'括弧 {} と { a }'。
       2. b は順に '地点 P1'・'地点 {name}'・'view.nested'・'view.missing'。
       3. c の ja は辞書の中身で解決し、en は「辞書を読めない: en」で拒否する。読んだ URL の列は i18n/ja.json・i18n/en.json と一致する。
+
+  - id: UT-511
+    type: blackbox
+    title: "地図のマーカー・当たり・表示の範囲は hidden の地点と nvr の無い地点を外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map の MapModel の screenMarkers・floorBounds と hitMarker(出す地点の判定は shared/floors.ts の isMarkerPoint)"
+    design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      階 1F・2F の要約に、1F の A (0, 0)(出す)・H (50, 0)(hidden)・N (0, 40)(nvr が無い)と 2F の B (100, 100)(出す)を置き、画面 200 × 100 で今の地点を A にする。a. 画面のマーカーを引く b. 表示の範囲を引く c. fit してから N と A の画面の位置で当たりを引く
+    expected: |-
+      1. a の鍵の列が A・B と完全一致する(H・N を含まない)。
+      2. b は (0, 0)〜(0, 0)(A だけから決まり、H・N の位置を含めない)。
+      3. c は N の位置で当たらず(null)、A の位置で A。
 
   - id: UT-W131
     type: whitebox
