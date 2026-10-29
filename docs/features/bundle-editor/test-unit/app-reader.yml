@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの読み取りプロセス reader/ の口: 開く・要約・階と地図の素材・タイル・マーカー・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域 UT-450〜UT-473 / UT-W115〜UT-W127。詳細設計 §2.8〜§2.10・§3.10・§4.21)。
+# test-unit.yml の分割パーツ(アプリの読み取りプロセス reader/ の口: 開く・要約・階と地図の素材・タイル・マーカー・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域・止める前の後片付け UT-450〜UT-473 / UT-W115〜UT-W128。詳細設計 §2.8〜§2.10・§3.10・§4.21)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: ReaderService は connectReader(詳細設計 §5.18。Node の MessageChannel)でつなぎ、Electron を起こさない。bundle は makeViewerBundle・makeSiteModel・makeMapYaml・makeDepthScene と、それらが使う core の合成データ(§5.7)で試験ごとの一時フォルダに作る。
 # 「応答」は { t: 'res', id, ... }。どのケースも、送った要求ごとに応答がちょうど 1 回であることを合わせて確かめる。仕事の始まりと終わりを外から決めるときは、偽の仕事か vi.spyOn で止めた core の読み出しを使う(時間に頼らない)。
@@ -612,3 +612,20 @@ cases:
     expected: |-
       1. 復号は [197, 195, 199](区画 5 → 3 → 7)。
       2. 深度は 199 m(7 のタイルの大きさ 2 × 2 で求め直した画素 (0, 0))。16 × 2 の大きさで求めた画素 (0, 1) を使った 199.002 m ではない。
+
+  - id: UT-W128
+    type: whitebox
+    title: "shutdown は準備の済んだ点群と準備中の点群を閉じてから作業領域を消し、準備に失敗したものは飛ばして拒否しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/cloud-store.ts の CloudStore.close・ReaderService の shutdown"
+    design_ref: "detailed-design.md §4.21、detailed-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      点群を持つ 4 データセットの makeViewerBundle を open する。Bundle.openCloud を vi.spyOn で包み、データセット 2 では拒否し、3 では外から進めるまで止める。0・1・2・3 の cloudPrepare をこの順に送り、0・1 の ok と 2 の失敗の応答を待ってから、3 が止まっている間に shutdown を呼ぶ(待たない)。PotreeCloud.prototype.close と fsp.rm を見張り、呼ばれた順を 1 本の記録に残す。その後に 3 を進めて shutdown を待つ。
+    expected: |-
+      1. 3 を進める前は fsp.rm が呼ばれず、shutdown は済んでいない。
+      2. shutdown は拒否せずに済み、PotreeCloud.close は合わせて 3 回(0・1・3 の分。2 の分は無い)。
+      3. 記録では close の 3 回がどれも作業領域のフォルダを消す fsp.rm より前にある。
