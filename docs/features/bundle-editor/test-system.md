@@ -121,7 +121,7 @@ updated: 2026-10-30
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(アプリ閲覧 ST-23〜ST-36 ほか 28 件: pass 16・fail 2(ST-31 階のタブの期待文と設計の食い違い・ST-S3 起動時に Chromium が外部へ接続)・blocked 6(Windows の実機待ち)。CLI 側は 2026-10-29 のまま)
+- 最終実施: 2026-10-30(アプリ閲覧 ST-23〜ST-36 ほか 28 件: pass 18・fail 0・blocked 6(Windows の実機待ち)。前回 fail の ST-31・ST-S3 は仕様・実装の修正後に再実施して pass。CLI 側は 2026-10-29 のまま)
 - 実施したタスク: [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)(CLI 側は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)。記録は結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

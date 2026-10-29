@@ -13,7 +13,7 @@ meta:
     task: ../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md   # 実施したタスク(記録欄に詳細)
     environment: "devcontainer(Linux)・Node v24.17.0・xvfb-run 下の Electron(Playwright _electron、--no-sandbox --enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage)・32 論理コア・BUNDLE_EDITOR_TEST_HOOKS=1・作業フォルダ temp/bundle-editor-st/<ID>/(実施後に削除)・ハーネス temp/bundle-editor-st-app/・証跡 temp/bundle-editor-st-shots/"
     renderer: "ANGLE SwiftShader(ソフトウェア描画。GPU には届かない)。速さ・滑らかさは判定していない"
-    summary: {pass: 31, fail: 2, blocked: 8, untested: 1}   # ファイル全体(今回の対象はアプリ閲覧 ST-23〜ST-36・ST-P5〜P9・ST-S3〜S5・ST-O8・O9 の 28 件: pass 16・fail 2・blocked 6)
+    summary: {pass: 33, fail: 0, blocked: 8, untested: 1}   # ファイル全体(アプリ閲覧 ST-23〜ST-36 ほか 28 件は pass 18・fail 0・blocked 6・ST-31 と ST-S3 は 2026-10-30 に再実施して pass)
     not_executed: "Windows の実機が要る 6 件(ST-36・ST-P5・ST-P6・ST-P9・ST-S4・ST-O8)は blocked。未確認の要件: REQ-19〜21 の IVION との見た目・操作感の同等(AC-20)、AC-18 の 30 秒・2 秒の目安、AC-19 のネットワークを切った実機での起動、可用性の Windows 対応。範囲内の未確認: ST-30 の「マーカーが壁の上に出ない」「扇が正面の物を指す」、ST-26 の R(壁の向こう)、ST-P8 の準備の最中の操作、ST-23 の境目 3 か所のずれは目視の確度が限定的。ST-S3 は代替手段での判定(→ common_causes[4])。前回からの blocked(ST-O2・ST-O3)・untested(ST-6)は今回の対象外で据え置き。"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
@@ -130,9 +130,9 @@ results:
     date: 2026-10-30
     note: "M6。タブ 9FL・10FL(手計算と同じ)で今の階は P の 10FL、マーカー 91 件=その階の地点数 91、別の階のタブで 6 件(=6)に替わり地点は移らず、P2 は名前と番号が出てクリックで移る、見回し 90°・点群の回転で扇が回る(fan-montage。見回しの向きに追従)、地図のドラッグ・ホイールで変化、G=1/00007 へ移るとタブが 9FL に移る。未確認: 地図全体が小さく円が密で「マーカーが壁の上に出ない」「扇が正面の物を指す」は画素の粗さで目視判定できず(占有図との重ね照合は未実施)。"
   ST-31:
-    status: fail
+    status: pass
     date: 2026-10-30
-    note: "VLX(map.2cm.png 無し・高さの範囲を持つ階 1 つ)。マーカー 51 件=地点数、P2 のクリックで移動、扇が見回しに追従(変化画素 1758/1738)は期待どおり。不一致は階のタブが 1 個出ること(期待は「高さの範囲を持つ階が 2 つ以上のときだけ」)。機能設計 02-app-ui §2.13 は 1 階でもタブを出す(出さないのは 0 階のみ)・機能試験 FT-54 も階数と同数を期待しており、本ケースの期待文との食い違い(仕様側の見直し候補。実装の見込み原因ではない)。"
+    note: "VLX(map.2cm.png 無し・site_model の階 1 つ)。地図は一様な地(最頻色 98.8%)にマーカー 51 件=hidden でない全地点、階のタブ 1 個=階と同数(機能設計 §2.13)、P2 のマーカーのクリックで 0/00021 へ移動、90°ずつ回すと扇が右→上→左へ回り追従(変化画素 1758/1738、fan-montage.png を目視)。仕様修正 09a9e4552 の後の再実施。"
   ST-32:
     status: pass
     date: 2026-10-30
@@ -176,9 +176,9 @@ results:
     date: 2026-10-30
     note: "Windows の実機(GPU)で利用者が眺めて判断する。→ common_causes[3]"
   ST-S3:
-    status: fail
+    status: pass
     date: 2026-10-30
-    note: "手順 3(unshare -rn の loopback のみ)は両サンプルとも開けて 12 地点移動・6 回切り替え・通信失敗の表示なしで合格(ST-S3N 28 項目)。手順 2 の取り消した要求は 0 件。手順 1(LD_PRELOAD による connect/sendto 記録。strace が無いため代替→ common_causes[4])で、アプリを起こすだけで Chromium のネットワークサービスが loopback 以外へ接続する(2001:4860:4860::8888:443・142.251.x:443・173.194.x:443・74.125.x:443。127.0.0.11:53 で名前解決)。bundle を開く前、無閲覧の 30 秒でも再現。見込み原因: メインの要求の遮断は webRequest 経由で、Chromium 自身の起動時の通信(IPv6 到達確認・variations 等)は対象外(--disable-background-networking・--disable-component-update・host-resolver-rules の追加が候補)。再現: ST-S3 または DIAG ケース、記録 temp/bundle-editor-st-shots/ST-S3/shim.log。"
+    note: "実装修正 d807831e9 の後の再実施。起動後 30 秒待ってから両サンプルを閲覧(各 12 移動・6 切り替え)。LD_PRELOAD の記録 3 行(getaddrinfo 127.0.0.1・bind 127.0.0.1:0 の 2 回)は全部 loopback で loopback 以外 0 件(→ common_causes[4])。NetLog 22 イベントの URL は app://bundle-editor/en-us-10-1.bdic の 1 種だけ(外の URL 0 件)。取り消した要求 0。手順 3(unshare -rn・lo のみ)は ST-S3N 28 項目 pass(通信失敗の表示なし)。"
   ST-S4:
     status: blocked
     date: 2026-10-30
