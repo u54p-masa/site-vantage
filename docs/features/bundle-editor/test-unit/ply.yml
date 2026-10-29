@@ -11,7 +11,7 @@ cases:
     target: "PlyCloud.parse・位置と色を読む口・serialize"
     design_ref: "detailed-design.md §2.5、detailed-design.md §4.6"
     spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makePly の既定(頂点 0 は (1.5, -2.25, 3)・(255, 0, 128)、頂点 4 は (−1e6, 0, 1e-3)・(0, 255, 1))。
     expected: |-
@@ -27,7 +27,7 @@ cases:
     target: "PlyCloud の位置と色を書く口・serialize"
     design_ref: "detailed-design.md §2.5、detailed-design.md §4.6"
     spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makePly の既定を解析し、頂点 2 の位置を (9, 8, 7)、色を (1, 2, 3) に書き換えて serialize() する。
     expected: |-
@@ -43,7 +43,7 @@ cases:
     target: "PlyCloud.parse の異常系"
     design_ref: "detailed-design.md §2.5、detailed-design.md §3.2"
     spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makePly の変種: a. format ascii 1.0 b. format binary_big_endian 1.0 c. face 要素に property list uchar int vertex_indices d. red の性質が無い e. x が double f. ファイルが 1 バイト短い g. ファイルが 1 バイト長い h. end_header が無い
     expected: |-
@@ -58,7 +58,7 @@ cases:
     target: "PlyCloud.serialize のヘッダの件数の書き換え"
     design_ref: "detailed-design.md §2.5"
     spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 件数 "0000000005" の PLY の頂点を 3 件にして書き戻す b. 件数 "5"(詰めなし・1 桁)の PLY の頂点を 12 件にして書き戻す c. 件数 "05" の PLY の頂点を 7 件にして書き戻す
     expected: |-
@@ -74,7 +74,7 @@ cases:
     target: "PlyCloud.parse の型の大きさ・頂点より前と後ろの要素"
     design_ref: "detailed-design.md §2.5"
     spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ヘッダ: element meta 2(property char a・short b・ushort c・int d・uint e・double f)、element vertex 3(property float32 x・float32 y・float32 z・uint8 red・uint8 green・uint8 blue・int8 g・int16 h・uint16 i・int32 j・uint32 k・float64 l)、element camera 1(float の 3 性質)。
     expected: |-
@@ -90,7 +90,7 @@ cases:
     target: "PlyCloud の記録内の位置の計算"
     design_ref: "detailed-design.md §2.5、detailed-design.md §4.6"
     spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
-    implemented: false
+    implemented: true
     input: |-
       性質の並びを nx・red・green・blue・curvature・x・y・z にした PLY(頂点 3 件)を解析し、頂点 1 の位置と色を書き換えて serialize() する。
     expected: |-

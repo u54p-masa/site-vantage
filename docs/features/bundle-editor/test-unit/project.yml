@@ -12,7 +12,7 @@ cases:
     target: "MaskProject.createEmpty・save・load"
     design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       createEmpty({ fileName: "a.bundle", size: 10, serial: "123" }) を save し、そのファイルを load する。
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "MaskProject.load・save・project/schema.ts の loose なオブジェクト"
     design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい全項目のプロジェクトに、最上位・source・volumes[0]・volumes[0].shape・masks2d[0]・masks2d[0].target・masks2d[0].shape・export のそれぞれへ知らない項目(x_<階層名>: 数・文字列・入れ子のオブジェクト・配列)を足したファイルを load して save する。
     expected: |-
@@ -44,7 +44,7 @@ cases:
     target: "MaskProject.load"
     design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい最小のプロジェクトの先頭に EF BB BF を付けたファイル。
     expected: |-
@@ -59,7 +59,7 @@ cases:
     target: "MaskProject.load の版の検査"
     design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい最小のプロジェクトの version を a. 消す b. "1" c. 1.5 d. 2 e. 2 にし、volumes を文字列 "x" にする(検査違反も持つ) f. null
     expected: |-
@@ -75,7 +75,7 @@ cases:
     target: "MaskProject.load・project/schema.ts の検査"
     design_ref: "detailed-design.md §2.6"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい全項目のプロジェクトを 1 か所ずつ壊す: a. source.size −1 b. source.size 1.5 c. source.serial 数 d. volumes の id 重複 e. volumes[0].id "" f. polygon の points 2 点 g. rect の width 0 h. rect の depth −1 i. zBottom = zTop j. pointCloud "delete" k. panorama "x" l. shape.type "circle" m. masks2d の id 重複 n. target.index −1 o. target.index 1.5 p. latMin = latMax q. latMax 90.1 r. lonMin −180.1 s. masks2d の polygon 2 点。加えて t. g と n を同時に壊す。
     expected: |-
@@ -92,7 +92,7 @@ cases:
     target: "project/schema.ts の境界値"
     design_ref: "detailed-design.md §2.6"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい全項目のプロジェクトを次の値にする: source.size 0、polygon の points ちょうど 3 点、rect の rotationDeg −720、latMin −90・latMax 90、lonMin 170・lonMax −170(またぐ範囲)、lonMin −180・lonMax 180、target.index 0、2D マスクの polygon ちょうど 3 点。
     expected: |-
@@ -107,7 +107,7 @@ cases:
     target: "MaskProject.load の異常系"
     design_ref: "detailed-design.md §3.2"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 無いパス b. 中身 "{ version: 1" のファイル c. 0 バイトのファイル d. 中身 "[]" のファイル
     expected: |-
@@ -124,7 +124,7 @@ cases:
     target: "MaskProject.save"
     design_ref: "detailed-design.md §2.7、detailed-design.md §4.7"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 既に別の中身のファイルがあるパスへ save する b. fs.promises.rename を vi.spyOn で観察して save する
     expected: |-
@@ -156,7 +156,7 @@ cases:
     target: "MaskProject.save の失敗の枝"
     design_ref: "detailed-design.md §2.7、detailed-design.md §4.7"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       既にファイルがあるパスへ、a. fs.promises.rename を vi.spyOn で EACCES を投げるようにして save する b. 書き先のフォルダが無いパスへ save する
     expected: |-

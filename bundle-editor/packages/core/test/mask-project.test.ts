@@ -1,0 +1,322 @@
+// プロジェクトファイル(詳細設計 §2.6・§2.7・§4.7。test-unit/project.yml の UT-110〜UT-117・UT-W35)。
+// UT-118(initProject)は別の担当が足す。
+import { promises as fsp } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BundleEditorError } from '../src/errors.ts';
+import { MaskProject } from '../src/project/mask-project.ts';
+import { makeTempDir, type TempDir } from './synth/util.ts';
+
+let dir: TempDir;
+
+beforeEach(async () => {
+  dir = await makeTempDir('be-project-');
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await dir.dispose();
+});
+
+type Json = Record<string, unknown>;
+
+function minimalProject(): Json {
+  return { version: 1, source: { fileName: 'a.bundle', size: 10, serial: '123' }, volumes: [], masks2d: [], export: {} };
+}
+
+function fullProject(): Json {
+  return {
+    ...minimalProject(),
+    volumes: [
+      {
+        id: 'v1',
+        name: '多角形',
+        shape: { type: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+        zBottom: -1,
+        zTop: 2,
+        pointCloud: 'cut',
+        panorama: 'blur',
+      },
+      {
+        id: 'v2',
+        name: '矩形',
+        shape: { type: 'rect', center: [5, 6], width: 2, depth: 3, rotationDeg: 45 },
+        zBottom: 0,
+        zTop: 1,
+        pointCloud: 'blurColor',
+        panorama: 'none',
+      },
+    ],
+    masks2d: [
+      { id: 'm1', target: { dataset: 'ds0', index: 2 }, shape: { type: 'rect', latMin: -10, latMax: 20, lonMin: -30, lonMax: 40 } },
+      { id: 'm2', target: { dataset: 'ds1', index: 0 }, shape: { type: 'polygon', points: [[0, 0], [10, 0], [0, 10]] } },
+    ],
+  };
+}
+
+/** 値の一部を書き換える(path は . 区切り、数字は配列の位置)。value が undefined なら消す。 */
+function setAt(obj: Json, path: string, value: unknown): Json {
+  const keys = path.split('.');
+  let cur = obj as Record<string, unknown>;
+  for (const k of keys.slice(0, -1)) cur = cur[k] as Record<string, unknown>;
+  const last = keys.at(-1) as string;
+  if (value === undefined) delete cur[last];
+  else cur[last] = value;
+  return obj;
+}
+
+async function writeJson(name: string, value: unknown): Promise<string> {
+  return dir.write(name, JSON.stringify(value, null, 2));
+}
+
+async function loadError(path: string): Promise<BundleEditorError> {
+  try {
+    await MaskProject.load(path);
+  } catch (e) {
+    expect(e).toBeInstanceOf(BundleEditorError);
+    return e as BundleEditorError;
+  }
+  return expect.unreachable('例外にならなかった');
+}
+
+async function tmpFiles(): Promise<string[]> {
+  return (await fsp.readdir(dir.path)).filter((n) => n.endsWith('.tmp'));
+}
+
+describe('UT-110 createEmpty と save は UTF-8・BOM なし・2 字下げ・LF・末尾の改行 1 つで書き、load で同じ値に戻る', () => {
+  it('UT-110 書いた中身・値・読み戻した値', async () => {
+    const project = MaskProject.createEmpty({ fileName: 'a.bundle', size: 10, serial: '123' });
+    expect(project.data).toEqual(minimalProject());
+    expect(project.source).toEqual({ fileName: 'a.bundle', size: 10, serial: '123' });
+    const path = join(dir.path, 'a.mask.json');
+    await project.save(path);
+
+    const bytes = await fsp.readFile(path);
+    expect(bytes.toString('utf8')).toBe(JSON.stringify(project.data, null, 2) + '\n');
+    expect(project.toText()).toBe(bytes.toString('utf8'));
+    expect([...bytes.subarray(0, 3)]).not.toEqual([0xef, 0xbb, 0xbf]);
+    expect(bytes.includes(0x0d)).toBe(false);
+    expect(bytes.toString('utf8').endsWith('}\n')).toBe(true);
+    expect(bytes.toString('utf8').endsWith('\n\n')).toBe(false);
+
+    const loaded = await MaskProject.load(path);
+    expect(loaded.data).toEqual(project.data);
+  });
+});
+
+describe('UT-111 どの階層の知らない項目も load → save で保持して書き戻す', () => {
+  it('UT-111 最上位・source・volumes[0]・shape・masks2d[0]・target・shape・export の知らない項目が全部残る', async () => {
+    const value = fullProject();
+    const extra = (tag: string) => ({ [`x_${tag}`]: { n: 1, s: tag, o: { deep: [1, 'a', { z: null }] }, a: [true, 2] } });
+    Object.assign(value, extra('root'));
+    Object.assign(value['source'] as Json, extra('source'));
+    const volumes = value['volumes'] as Json[];
+    Object.assign(volumes[0] as Json, extra('volume'));
+    Object.assign((volumes[0] as Json)['shape'] as Json, extra('volumeShape'));
+    Object.assign((volumes[1] as Json)['shape'] as Json, extra('rectShape'));
+    const masks = value['masks2d'] as Json[];
+    Object.assign(masks[0] as Json, extra('mask'));
+    Object.assign((masks[0] as Json)['target'] as Json, extra('target'));
+    Object.assign((masks[0] as Json)['shape'] as Json, extra('maskShape'));
+    Object.assign((masks[1] as Json)['shape'] as Json, extra('maskPolygon'));
+    Object.assign(value['export'] as Json, extra('export'));
+
+    const path = await writeJson('p.mask.json', value);
+    const project = await MaskProject.load(path);
+    const out = join(dir.path, 'out.mask.json');
+    await project.save(out);
+    expect(JSON.parse(await fsp.readFile(out, 'utf8'))).toEqual(value);
+  });
+});
+
+describe('UT-112 先頭の BOM を許して読む', () => {
+  it('UT-112 EF BB BF を付けたファイルが BOM なしと同じ値で読める', async () => {
+    const text = JSON.stringify(minimalProject());
+    const plain = await dir.write('plain.json', text);
+    const bom = await dir.write('bom.json', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)]));
+    expect((await MaskProject.load(bom)).data).toEqual((await MaskProject.load(plain)).data);
+  });
+});
+
+describe('UT-113 version が無い・整数でないときと 2 以上のときは PROJECT_VERSION で、他の検査より先に見る', () => {
+  const variants: readonly (readonly [string, (v: Json) => Json, 'missing' | 'newer', string])[] = [
+    ['a 消す', (v) => setAt(v, 'version', undefined), 'missing', ''],
+    ['b "1"', (v) => setAt(v, 'version', '1'), 'missing', '"1"'],
+    ['c 1.5', (v) => setAt(v, 'version', 1.5), 'missing', '1.5'],
+    ['d 2', (v) => setAt(v, 'version', 2), 'newer', '2'],
+    ['e 2 で volumes も壊す', (v) => setAt(setAt(v, 'version', 2), 'volumes', 'x'), 'newer', '2'],
+    ['f null', (v) => setAt(v, 'version', null), 'missing', 'null'],
+    ['0(1 未満の整数)', (v) => setAt(v, 'version', 0), 'missing', '0'],
+  ];
+  for (const [name, mutate, kind, version] of variants) {
+    it(`UT-113 ${name}`, async () => {
+      const path = await writeJson('p.json', mutate(minimalProject()));
+      const err = await loadError(path);
+      expect(err.code).toBe('PROJECT_VERSION');
+      expect(err.params).toEqual({ path, kind, version });
+    });
+  }
+});
+
+describe('UT-114 スキーマの違反は PROJECT_INVALID にまとめ、issue ごとに項目の位置と種類を引数に入れる', () => {
+  const variants: readonly (readonly [string, (v: Json) => Json, string])[] = [
+    ['a source.size −1', (v) => setAt(v, 'source.size', -1), 'source.size'],
+    ['b source.size 1.5', (v) => setAt(v, 'source.size', 1.5), 'source.size'],
+    ['c source.serial 数', (v) => setAt(v, 'source.serial', 123), 'source.serial'],
+    ['d volumes の id 重複', (v) => setAt(v, 'volumes.1.id', 'v1'), 'volumes.1.id'],
+    ['e volumes[0].id ""', (v) => setAt(v, 'volumes.0.id', ''), 'volumes.0.id'],
+    ['f polygon の points 2 点', (v) => setAt(v, 'volumes.0.shape.points', [[0, 0], [1, 1]]), 'volumes.0.shape.points'],
+    ['g rect の width 0', (v) => setAt(v, 'volumes.1.shape.width', 0), 'volumes.1.shape.width'],
+    ['h rect の depth −1', (v) => setAt(v, 'volumes.1.shape.depth', -1), 'volumes.1.shape.depth'],
+    ['i zBottom = zTop', (v) => setAt(v, 'volumes.0.zBottom', 2), 'volumes.0.zTop'],
+    ['j pointCloud "delete"', (v) => setAt(v, 'volumes.0.pointCloud', 'delete'), 'volumes.0.pointCloud'],
+    ['k panorama "x"', (v) => setAt(v, 'volumes.0.panorama', 'x'), 'volumes.0.panorama'],
+    ['l shape.type "circle"', (v) => setAt(v, 'volumes.0.shape.type', 'circle'), 'volumes.0.shape.type'],
+    ['m masks2d の id 重複', (v) => setAt(v, 'masks2d.1.id', 'm1'), 'masks2d.1.id'],
+    ['n target.index −1', (v) => setAt(v, 'masks2d.0.target.index', -1), 'masks2d.0.target.index'],
+    ['o target.index 1.5', (v) => setAt(v, 'masks2d.0.target.index', 1.5), 'masks2d.0.target.index'],
+    ['p latMin = latMax', (v) => setAt(v, 'masks2d.0.shape.latMin', 20), 'masks2d.0.shape.latMax'],
+    ['q latMax 90.1', (v) => setAt(v, 'masks2d.0.shape.latMax', 90.1), 'masks2d.0.shape.latMax'],
+    ['r lonMin −180.1', (v) => setAt(v, 'masks2d.0.shape.lonMin', -180.1), 'masks2d.0.shape.lonMin'],
+    ['s masks2d の polygon 2 点', (v) => setAt(v, 'masks2d.1.shape.points', [[0, 0], [1, 1]]), 'masks2d.1.shape.points'],
+  ];
+  for (const [name, mutate, issuePath] of variants) {
+    it(`UT-114 ${name}`, async () => {
+      const path = await writeJson('p.json', mutate(fullProject()));
+      const err = await loadError(path);
+      expect(err.code).toBe('PROJECT_INVALID');
+      const issues = err.params['issues'] as { path: string; kind: string }[];
+      expect(issues.map((i) => i.path)).toEqual([issuePath]);
+      expect(typeof issues[0]?.kind).toBe('string');
+      expect(err.params['path']).toBe(path);
+      expect(err.params['detail']).toContain(issuePath);
+    });
+  }
+
+  it('UT-114 重複と順序の違反は種類 duplicate・order で区別できる', async () => {
+    const dup = await loadError(await writeJson('d.json', setAt(fullProject(), 'volumes.1.id', 'v1')));
+    expect(dup.params['issues']).toEqual([{ path: 'volumes.1.id', kind: 'duplicate' }]);
+    const order = await loadError(await writeJson('o.json', setAt(fullProject(), 'volumes.0.zBottom', 3)));
+    expect(order.params['issues']).toEqual([{ path: 'volumes.0.zTop', kind: 'order' }]);
+    const width = await loadError(await writeJson('w.json', setAt(fullProject(), 'volumes.1.shape.width', 0)));
+    expect(width.params['issues']).toEqual([{ path: 'volumes.1.shape.width', kind: 'too_small' }]);
+  });
+
+  it('UT-114 t g と n を同時に壊すと 2 件の issue', async () => {
+    const value = setAt(setAt(fullProject(), 'volumes.1.shape.width', 0), 'masks2d.0.target.index', -1);
+    const err = await loadError(await writeJson('p.json', value));
+    expect(err.code).toBe('PROJECT_INVALID');
+    const issues = err.params['issues'] as { path: string }[];
+    expect(issues.map((i) => i.path).sort()).toEqual(['masks2d.0.target.index', 'volumes.1.shape.width']);
+  });
+});
+
+describe('UT-115 境界の値と ±180 をまたぐ経度の範囲は正しいプロジェクトとして読める', () => {
+  it('UT-115 境界の値をまとめて持つプロジェクトがエラーにならず、値が書いたとおり読める', async () => {
+    const value = fullProject();
+    setAt(value, 'source.size', 0);
+    setAt(value, 'volumes.0.shape.points', [[0, 0], [1, 0], [0, 1]]);
+    setAt(value, 'volumes.1.shape.rotationDeg', -720);
+    setAt(value, 'masks2d.0.shape', { type: 'rect', latMin: -90, latMax: 90, lonMin: 170, lonMax: -170 });
+    setAt(value, 'masks2d.1.target.index', 0);
+    (value['masks2d'] as Json[]).push({
+      id: 'm3',
+      target: { dataset: 'ds0', index: 0 },
+      shape: { type: 'rect', latMin: 0, latMax: 1, lonMin: -180, lonMax: 180 },
+    });
+    const project = await MaskProject.load(await writeJson('p.json', value));
+    expect(project.data).toEqual(value);
+  });
+});
+
+describe('UT-116 ファイルが無ければ PROJECT_NOT_FOUND、JSON として読めなければ PROJECT_INVALID', () => {
+  it('UT-116 a 無いパスは PROJECT_NOT_FOUND で params にパス', async () => {
+    const path = join(dir.path, 'none.json');
+    const err = await loadError(path);
+    expect(err.code).toBe('PROJECT_NOT_FOUND');
+    expect(err.params).toEqual({ path });
+  });
+
+  it('UT-116 a フォルダを指したときも PROJECT_NOT_FOUND', async () => {
+    const err = await loadError(dir.path);
+    expect(err.code).toBe('PROJECT_NOT_FOUND');
+  });
+
+  it('UT-116 b "{ version: 1" は PROJECT_INVALID', async () => {
+    const err = await loadError(await dir.write('b.json', '{ version: 1'));
+    expect(err.code).toBe('PROJECT_INVALID');
+    expect(err.params['issues']).toEqual([{ path: '', kind: 'json' }]);
+  });
+
+  it('UT-116 c 0 バイトは PROJECT_INVALID', async () => {
+    const err = await loadError(await dir.write('c.json', ''));
+    expect(err.code).toBe('PROJECT_INVALID');
+  });
+
+  it('UT-116 d "[]" は version が無いので PROJECT_VERSION', async () => {
+    const err = await loadError(await dir.write('d.json', '[]'));
+    expect(err.code).toBe('PROJECT_VERSION');
+    expect(err.params['kind']).toBe('missing');
+  });
+
+  it('UT-116 読めないその他の I/O エラーは INTERNAL に包む', async () => {
+    const cause = Object.assign(new Error('denied'), { code: 'EACCES' });
+    vi.spyOn(fsp, 'readFile').mockRejectedValueOnce(cause);
+    const err = await loadError(join(dir.path, 'x.json'));
+    expect(err.code).toBe('INTERNAL');
+    expect(err.cause).toBe(cause);
+  });
+});
+
+describe('UT-117 save は同じフォルダの一時ファイルに書いて改名し、既存のファイルを置き換える', () => {
+  it('UT-117 a 既にあるファイルを新しい中身で置き換え、.tmp が残らない', async () => {
+    const path = await dir.write('a.mask.json', 'old');
+    const project = MaskProject.createEmpty({ fileName: 'a.bundle', size: 10, serial: '123' });
+    await project.save(path);
+    expect(await fsp.readFile(path, 'utf8')).toBe(project.toText());
+    expect(await tmpFiles()).toEqual([]);
+  });
+
+  it('UT-117 b 改名の元は書き先と同じフォルダの .<名前>.<pid>-<乱数>.tmp', async () => {
+    const rename = vi.spyOn(fsp, 'rename');
+    const path = join(dir.path, 'a.mask.json');
+    await MaskProject.createEmpty({ fileName: 'a.bundle', size: 10, serial: '123' }).save(path);
+    expect(rename).toHaveBeenCalledTimes(1);
+    const [from, to] = rename.mock.calls[0] as [string, string];
+    expect(to).toBe(path);
+    const prefix = join(dir.path, `.a.mask.json.${process.pid}-`);
+    expect(from.startsWith(prefix)).toBe(true);
+    expect(from.slice(prefix.length)).toMatch(/^[0-9a-f]+\.tmp$/);
+  });
+});
+
+describe('UT-W35 save の書き込みや改名に失敗したら一時ファイルを消し、元のファイルを残す', () => {
+  it('UT-W35 a 改名が EACCES で失敗すると例外になり、元の中身が変わらず .tmp が残らない', async () => {
+    const path = await dir.write('a.mask.json', 'old');
+    const cause = Object.assign(new Error('denied'), { code: 'EACCES' });
+    vi.spyOn(fsp, 'rename').mockRejectedValueOnce(cause);
+    const project = MaskProject.createEmpty({ fileName: 'a.bundle', size: 10, serial: '123' });
+    const err = await project.save(path).then(
+      () => expect.unreachable('例外にならなかった'),
+      (e: unknown) => e as BundleEditorError,
+    );
+    expect(err).toBeInstanceOf(BundleEditorError);
+    expect(err.code).toBe('INTERNAL');
+    expect(err.cause).toBe(cause);
+    expect(await fsp.readFile(path, 'utf8')).toBe('old');
+    expect(await tmpFiles()).toEqual([]);
+  });
+
+  it('UT-W35 b 書き先のフォルダが無いと例外になり、何もファイルが作られない', async () => {
+    const path = join(dir.path, 'missing', 'a.mask.json');
+    const project = MaskProject.createEmpty({ fileName: 'a.bundle', size: 10, serial: '123' });
+    const err = await project.save(path).then(
+      () => expect.unreachable('例外にならなかった'),
+      (e: unknown) => e as BundleEditorError,
+    );
+    expect(err).toBeInstanceOf(BundleEditorError);
+    expect(err.code).toBe('OUTPUT_DIR_NOT_FOUND');
+    expect(err.params).toEqual({ path });
+    expect(await fsp.readdir(dir.path)).toEqual([]);
+  });
+});

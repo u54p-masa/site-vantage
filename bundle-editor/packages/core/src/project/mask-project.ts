@@ -1,6 +1,14 @@
 // プロジェクトファイルの読み書きと init(詳細設計 §4.7・§5.6)。
 // UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM を許す。
-import type { MaskProjectData, ProjectSource } from './schema.ts';
+import { promises as fsp } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { BundleEditorError, ERROR_CODES, toBundleEditorError } from '../errors.ts';
+import { tempSiblingPath } from '../pipeline/output-guard.ts';
+import { PROJECT_FILE_VERSION, validateProject, type MaskProjectData, type ProjectSource } from './schema.ts';
+
+function errnoOf(error: unknown): string | undefined {
+  return typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
+}
 
 /** createEmpty に渡す元 bundle の識別。 */
 export interface ProjectSourceInput {
@@ -18,12 +26,36 @@ export class MaskProject {
 
   /** 読む。無ければ PROJECT_NOT_FOUND、JSON として読めなければ PROJECT_INVALID、版は PROJECT_VERSION。 */
   static async load(path: string): Promise<MaskProject> {
-    throw new Error('未実装: MaskProject.load');
+    let text: string;
+    try {
+      text = await fsp.readFile(path, 'utf8');
+    } catch (error) {
+      const code = errnoOf(error);
+      if (code === 'ENOENT' || code === 'EISDIR' || code === 'ENOTDIR') {
+        throw new BundleEditorError(ERROR_CODES.PROJECT_NOT_FOUND, { path }, { cause: error });
+      }
+      throw toBundleEditorError(error);
+    }
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : '';
+      throw new BundleEditorError(ERROR_CODES.PROJECT_INVALID, { path, issues: [{ path: '', kind: 'json' }], detail }, { cause: error });
+    }
+    return new MaskProject(validateProject(value, path));
   }
 
   /** version 1・source・空の volumes と masks2d・空の export を作る。 */
   static createEmpty(source: ProjectSourceInput): MaskProject {
-    throw new Error('未実装: MaskProject.createEmpty');
+    return new MaskProject({
+      version: PROJECT_FILE_VERSION,
+      source: { fileName: source.fileName, size: source.size, serial: source.serial },
+      volumes: [],
+      masks2d: [],
+      export: {},
+    });
   }
 
   get source(): ProjectSource {
@@ -32,12 +64,29 @@ export class MaskProject {
 
   /** 書く中身(JSON.stringify(data, null, 2) + "\n")。 */
   toText(): string {
-    throw new Error('未実装: MaskProject.toText');
+    return JSON.stringify(this.data, null, 2) + '\n';
   }
 
   /** 同じフォルダの .<名前>.<pid>-<乱数>.tmp へ書いて改名する。失敗したら一時ファイルを消す。 */
   async save(path: string): Promise<void> {
-    throw new Error('未実装: MaskProject.save');
+    const tmp = tempSiblingPath(path, '.tmp');
+    try {
+      const handle = await fsp.open(tmp, 'wx');
+      try {
+        await handle.writeFile(this.toText(), 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await fsp.rename(tmp, path);
+    } catch (error) {
+      await fsp.rm(tmp, { force: true }).catch(() => undefined);
+      // 書き先のフォルダが無いときは出力先の判定と同じコードに寄せる。それ以外は INTERNAL に包む。
+      if (errnoOf(error) === 'ENOENT') {
+        throw new BundleEditorError(ERROR_CODES.OUTPUT_DIR_NOT_FOUND, { path }, { cause: error });
+      }
+      throw toBundleEditorError(error);
+    }
   }
 }
 
@@ -54,7 +103,8 @@ export interface InitProjectResult {
 
 /** 既定の書き先: bundle と同じフォルダの <bundle 名>.mask.json(拡張子 .bundle を大文字小文字を問わず除く)。 */
 export function defaultProjectPath(bundlePath: string): string {
-  throw new Error('未実装: defaultProjectPath');
+  const name = basename(bundlePath).replace(/\.bundle$/i, '');
+  return join(dirname(bundlePath), `${name}.mask.json`);
 }
 
 /**
