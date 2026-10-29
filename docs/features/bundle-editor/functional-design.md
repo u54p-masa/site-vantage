@@ -58,7 +58,7 @@ updated: 2026-10-29
 | コマンド | 操作 | 書くもの |
 |---|---|---|
 | `bundle-editor inspect <bundle> [--json]` | bundle の構造と統計を一覧する(§2.2) | なし |
-| `bundle-editor roundtrip <bundle> [-o <out>] [--json]` | bundle を読んで作り直して書き出し、元と一致するかを検証する(§2.3) | `-o` があればその bundle。無ければ一時作業領域に書いて終わったら消す |
+| `bundle-editor roundtrip <bundle> [-o <out>] [--json] [--recompress]` | bundle を読んで作り直して書き出し、元と一致するかを検証する(§2.3)。`--recompress` を付けると、中身が一致した八分木のノードも Brotli で圧縮し直して書き、出力を解凍した中身で元と比べる(02 で点群を書き換えるときの圧縮の経路を確かめるため) | `-o` があればその bundle。無ければ一時作業領域に書いて終わったら消す |
 | `bundle-editor export [<bundle>] --project <mask.json> -o <out> [--json]` | プロジェクトファイルに従って新しい bundle を書き出す。本タスクの範囲では加工せず、元と同じ中身の bundle を作る | `<out>` |
 | `bundle-editor init <bundle> [-o <mask.json>]` | 空のマスクで、元 bundle の識別を入れたプロジェクトファイルを作る(§3.7) | プロジェクトファイル。`-o` が無ければ bundle と同じフォルダの `<bundle 名>.mask.json` |
 
