@@ -1,15 +1,15 @@
-// worker プール(詳細設計 §4.9・§3.2)。受け渡しは試験側で用意した worker(仕事の中身を持たない)と、
+// worker プール(詳細設計 §4.9・§4.19・§3.2)。受け渡しは試験側で用意した worker(仕事の中身を持たない)と、
 // 土台の試験用の仕事 exit で確かめる。本物の nvr の仕事でエラーの受け渡しも確かめる。roundtrip とマスクの export は本物の worker で通す。
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Worker } from 'node:worker_threads';
+import type { Worker, WorkerOptions } from 'node:worker_threads';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError, ERROR_CODES } from '../src/errors.ts';
 import { defaultJobs, exportBundle, roundtrip, type ExportResult, type RoundtripResult } from '../src/pipeline/pipeline.ts';
-import { InlinePool, resolveWorkerEntry, ThreadPool } from '../src/workers/pool.ts';
+import { InlinePool, resolveWorkerEntry, ThreadPool, WORKER_YOUNG_GENERATION_MB } from '../src/workers/pool.ts';
 import type { ExitTask, NvrTask, PlyTask, Task, TaskResult } from '../src/workers/tasks.ts';
 import {
   makeBundleM,
@@ -23,6 +23,19 @@ import {
   type MaskBundle,
   type TempDir,
 } from './synth/index.ts';
+
+/** Worker のコンストラクタに渡った options(UT-W48)。本物の Worker を継いで記録だけ足す。 */
+const workerOptions = vi.hoisted(() => [] as (WorkerOptions | undefined)[]);
+vi.mock('node:worker_threads', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:worker_threads')>();
+  class RecordingWorker extends actual.Worker {
+    constructor(filename: string | URL, options?: WorkerOptions) {
+      workerOptions.push(options);
+      super(filename, options);
+    }
+  }
+  return { ...actual, Worker: RecordingWorker };
+});
 
 /**
  * 試験側で用意する worker。仕事 ply の entry で振る舞いを選ぶ。
@@ -85,6 +98,40 @@ describe('UT-W47 worker の入口は pool.ts 自身の拡張子に合わせて w
   it('UT-W47 a. .ts は worker-entry.ts b. .js は worker-entry.js', () => {
     expect(resolveWorkerEntry('file:///x/src/workers/pool.ts')).toBe('file:///x/src/workers/worker-entry.ts');
     expect(resolveWorkerEntry('file:///x/dist/workers/pool.js')).toBe('file:///x/dist/workers/worker-entry.js');
+  });
+});
+
+describe('UT-W48 worker は若い世代の上限を WORKER_YOUNG_GENERATION_MB(16)にして作る', () => {
+  beforeEach(() => {
+    workerOptions.length = 0;
+  });
+
+  it('UT-W48 1. WORKER_YOUNG_GENERATION_MB が 16', () => {
+    expect(WORKER_YOUNG_GENERATION_MB).toBe(16);
+  });
+
+  it('UT-W48 2. a. createWorker を入口の URL で直接呼ぶと resourceLimits は { maxYoungGenerationSizeMb: 16 } だけ', async () => {
+    const entryUrl = resolveWorkerEntry(pathToFileURL(join(process.cwd(), 'packages/core/src/workers/pool.ts')).href);
+    const pool = new ThreadPool(1);
+    const worker = pool.createWorker(entryUrl);
+    try {
+      expect(workerOptions).toHaveLength(1);
+      expect(workerOptions[0]?.resourceLimits).toStrictEqual({ maxYoungGenerationSizeMb: 16 });
+    } finally {
+      await worker.terminate();
+      await pool.close();
+    }
+  });
+
+  it('UT-W48 2. b. ThreadPool(jobs 2)に仕事を 2 件渡すと記録は 2 件で、どれも resourceLimits は { maxYoungGenerationSizeMb: 16 } だけ', async () => {
+    const pool = new ThreadPool(2, fixtureUrl);
+    try {
+      await Promise.all([pool.run(ply('delay:5')), pool.run(ply('delay:5'))]);
+    } finally {
+      await pool.close();
+    }
+    expect(workerOptions).toHaveLength(2);
+    for (const options of workerOptions) expect(options?.resourceLimits).toStrictEqual({ maxYoungGenerationSizeMb: 16 });
   });
 });
 

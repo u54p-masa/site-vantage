@@ -276,7 +276,7 @@ cases:
     target: "packages/cli/src/main.ts reexecWithMallocEnv・MALLOC_ENV"
     design_ref: "detailed-design.md §4.11、detailed-design.md §4.19"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       process の代わりの値(platform・env・execPath '/n/node'・execArgv ['--x']・argv ['/n/node', '/b/main.js', 'export', 'a.bundle']・execve は vi.fn)を reexecWithMallocEnv に渡す。
       a. linux・env { PATH: '/bin' } b. linux・env に MALLOC_MMAP_THRESHOLD_ が '' で在る c. darwin と win32(env は a と同じ) d. linux・execve を持たない e. linux・execve が Error を投げる

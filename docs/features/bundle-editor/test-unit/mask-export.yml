@@ -246,7 +246,7 @@ cases:
     target: "pipeline/pipeline.ts writeMaskEntries の結果の保持"
     design_ref: "detailed-design.md §4.19、detailed-design.md §5.8"
     spec_file: bundle-editor/packages/core/test/mask-export.test.ts
-    implemented: false
+    implemented: true
     input: |-
       mask/report.ts の buildReport を vi.mock で包み(本物を呼ぶ)、渡った results を記録する。格子の K(d0 の PLY が V1 の中に頂点を持たなければ持つ変種にする)とマスク一式で exportBundle を a. 包んで b. 包まずに 回す。
     expected: |-

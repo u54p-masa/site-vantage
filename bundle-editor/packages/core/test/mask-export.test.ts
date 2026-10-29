@@ -4,7 +4,7 @@
 import { readdirSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bundle } from '../src/bundle/bundle.ts';
 import { BundleEditorError, ERROR_CODES } from '../src/errors.ts';
 import { GRAY_RGB } from '../src/mask/cloud-mask.ts';
@@ -1065,5 +1065,61 @@ describe('UT-305(exportBundle の経路)点群のまとまりは変えたノー�
     const meta = parsePotreeMetadata(after);
     const sum = parseHierarchy(outE.get(CLOUD[1]!) as Buffer, meta.firstChunkSize).nodes.reduce((n, x) => n + x.pointCount, 0);
     expect(sum).toBe(points - 3);
+  });
+});
+
+// ---- 結果の保持(UT-W93。詳細設計 §4.19・§5.8)。buildReport を包んで、書き出しのループがレポートへ渡す結果を見る ----
+import type { MaskResults as W93MaskResults } from '../src/mask/report.ts';
+
+/** 包んだ buildReport に渡った results(recording が true の間だけ記録する)。 */
+const w93 = vi.hoisted(() => ({ recording: false, results: [] as unknown[] }));
+vi.mock('../src/mask/report.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/mask/report.ts')>();
+  return {
+    ...actual,
+    buildReport: (input: Parameters<typeof actual.buildReport>[0]) => {
+      if (w93.recording) w93.results.push(input.results);
+      return actual.buildReport(input);
+    },
+  };
+});
+
+describe('UT-W93 書き出しのループはレポートのために残す nvrMask・plyMask の結果から、書き終えたバイト列を外して空にする', () => {
+  afterEach(() => {
+    w93.recording = false;
+    w93.results.length = 0;
+  });
+
+  /** 格子の K とマスク一式で書き出し、出力の SHA-256・startedAt と elapsedMs を除いたレポートを返す。 */
+  const run = async (record: boolean): Promise<{ sha: string; report: Record<string, unknown> }> => {
+    const p = await exPlace(await makeMaskBundle(EX_K_GRID), exSet());
+    w93.recording = record;
+    try {
+      await exExportBundle(exOptions(p));
+    } finally {
+      w93.recording = false;
+    }
+    const sha = await exSha(p.output);
+    const { startedAt: _startedAt, elapsedMs: _elapsedMs, ...report } = JSON.parse(await exFs.readFile(join(p.outDir, 'out.report.json'), 'utf8')) as Record<string, unknown>;
+    await exFs.rm(p.outDir, { recursive: true });
+    return { sha, report };
+  };
+
+  it('UT-W93 1・2. a の変えたパノラマ・PLY の outcome.bytes はすべて空で、a と b の出力とレポートが一致する', async () => {
+    const a = await run(true);
+    expect(w93.results).toHaveLength(1);
+    const results = w93.results[0] as W93MaskResults;
+    // 1.
+    const panoramaBytes = results.panoramas.flatMap(({ outcome }) => (outcome.changed ? [outcome.bytes.byteLength] : []));
+    const plyBytes = results.plys.flatMap(({ outcome }) => (outcome.bytes === null ? [] : [outcome.bytes.byteLength]));
+    expect(panoramaBytes.length).toBeGreaterThan(0);
+    expect(plyBytes.length).toBeGreaterThan(0);
+    expect(panoramaBytes.every((n) => n === 0)).toBe(true);
+    expect(plyBytes.every((n) => n === 0)).toBe(true);
+    // 2.
+    const b = await run(false);
+    expect(w93.results).toHaveLength(1);
+    expect(b.sha).toBe(a.sha);
+    expect(b.report).toStrictEqual(a.report);
   });
 });

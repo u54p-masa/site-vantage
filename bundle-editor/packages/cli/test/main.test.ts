@@ -1,4 +1,4 @@
-// CLI の入口(詳細設計 §3.5・§3.7・§5.5。test-unit/cli.yml の UT-184〜UT-186・UT-W55・UT-W56)。
+// CLI の入口(詳細設計 §3.5・§3.7・§4.19・§5.5。test-unit/cli.yml の UT-184〜UT-186・UT-W55・UT-W56・UT-W58)。
 // main に引数の列を渡し、標準出力・標準エラーの受け手を差し替えて、返った終了コードを見る。
 // core の roundtrip は既定で本物を通し、終了コードと SIGINT の白箱の試験だけ差し替える。期待する文言は t() で引く。
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import type { RoundtripOptions, RoundtripResult } from '@bundle-editor/core';
 import { bundleMOptions, makeBundle, makeBundleM, makeNvr, makeTempDir, type TempDir } from '../../core/test/synth/index.ts';
 import { t } from '../src/i18n/t.ts';
 import { CommanderError } from 'commander';
-import { EXIT_CODE, main, removeLeftoversSync, reportError, run } from '../src/main.ts';
+import { EXIT_CODE, MALLOC_ENV, main, reexecWithMallocEnv, removeLeftoversSync, reportError, run, type ReexecProcess } from '../src/main.ts';
 import type { CliIO, OutputSink } from '../src/output/json.ts';
 
 vi.mock('@bundle-editor/core', async (importOriginal) => {
@@ -421,5 +421,55 @@ describe('UT-W56 SIGINT で中断して後片付けを待って 130、後片付�
     expect(stderr.text).toContain(t('error.interrupted'));
     release();
     expect(await running).toBe(130);
+  });
+});
+
+describe('UT-W58 入口は Linux で malloc の変数が無いときだけ、同じ引数と変数を足した環境で execve し直し、それ以外・失敗は何もせず続ける', () => {
+  type Execve = NonNullable<ReexecProcess['execve']>;
+  /** process の代わり(ReexecProcess の口だけを持つ)。execve は既定で呼び出しを記録するだけ。 */
+  const fakeProcess = (platform: NodeJS.Platform, env: NodeJS.ProcessEnv, execve: Execve | null = vi.fn<Execve>()): ReexecProcess => ({
+    platform,
+    env,
+    execPath: '/n/node',
+    execArgv: ['--x'],
+    argv: ['/n/node', '/b/main.js', 'export', 'a.bundle'],
+    ...(execve === null ? {} : { execve }),
+  });
+
+  it('UT-W58 1. MALLOC_ENV は { MALLOC_MMAP_THRESHOLD_: 262144 } と完全一致する', () => {
+    expect(MALLOC_ENV).toStrictEqual({ MALLOC_MMAP_THRESHOLD_: '262144' });
+  });
+
+  it('UT-W58 2. a. linux で変数が無ければ同じ引数・変数を足した環境で execve を 1 回呼び、渡した env は変えない', () => {
+    const env = { PATH: '/bin' };
+    const proc = fakeProcess('linux', env);
+    expect(reexecWithMallocEnv(proc)).toBe(false);
+    expect(proc.execve).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(proc.execve as Execve).mock.calls[0]).toStrictEqual([
+      '/n/node',
+      ['/n/node', '--x', '/b/main.js', 'export', 'a.bundle'],
+      { PATH: '/bin', MALLOC_MMAP_THRESHOLD_: '262144' },
+    ]);
+    expect(env).toStrictEqual({ PATH: '/bin' });
+  });
+
+  it('UT-W58 3. b. 変数が空文字で在る c. darwin・win32 は execve を呼ばず false', () => {
+    for (const proc of [
+      fakeProcess('linux', { PATH: '/bin', MALLOC_MMAP_THRESHOLD_: '' }),
+      fakeProcess('darwin', { PATH: '/bin' }),
+      fakeProcess('win32', { PATH: '/bin' }),
+    ]) {
+      expect(reexecWithMallocEnv(proc)).toBe(false);
+      expect(proc.execve).not.toHaveBeenCalled();
+    }
+  });
+
+  it('UT-W58 3. d. execve を持たない e. execve が Error を投げる ときは例外を出さず false', () => {
+    expect(reexecWithMallocEnv(fakeProcess('linux', { PATH: '/bin' }, null))).toBe(false);
+    const throwing = vi.fn<Execve>(() => {
+      throw new Error('execve failed');
+    });
+    expect(reexecWithMallocEnv(fakeProcess('linux', { PATH: '/bin' }, throwing))).toBe(false);
+    expect(throwing).toHaveBeenCalledTimes(1);
   });
 });
