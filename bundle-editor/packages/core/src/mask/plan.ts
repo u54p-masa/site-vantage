@@ -32,7 +32,7 @@ import type {
 
 /** 書き出し設定の既定値(機能設計 §3.8。仮の値で、実物レビューで決め直す)。strengthDeg は方式ごと(fill は持たない)。 */
 export const EXPORT_DEFAULTS = {
-  panorama: { method: 'gaussian', strengthDeg: { gaussian: 0.5, mosaic: 1.0 } },
+  panorama: { method: 'gaussian', strengthDeg: { gaussian: 1.0, mosaic: 1.0 } },
   pointCloud: { color: 'average' },
   occlusion: { marginPx: 2, toleranceM: 0.1 },
 } as const;

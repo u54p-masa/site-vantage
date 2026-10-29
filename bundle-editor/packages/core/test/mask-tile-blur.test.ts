@@ -133,7 +133,7 @@ describe('UT-259 gaussian は σ_px・縁 r のキャンバスを sharp の blur
     const mask = plannedRectMask('M1', [20, 40], [-60, -30]);
     const table: [number, number, [number, number, number, number]][] = [
       // 強さ, 最上段 (σ, r), 段 0 (σ, r)
-      [0.5, 0, [0.7111, 3, 0.3, 1]],
+      [1.0, 0, [1.4222, 5, 0.3, 1]],
       [5, 0, [7.1111, 22, 0.8889, 3]],
     ];
     for (const [strength, , [topSigma, topR, baseSigma, baseR]] of table) {

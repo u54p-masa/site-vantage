@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(深度のインデックスカラー nvr/depth.ts・パノラマのマスク mask/pano-mask.ts・タイルのぼかし mask/tile-blur.ts・nvrMask の UT-250〜UT-265 / UT-W75〜UT-W78。詳細設計 §2.3・§4.13・§4.15・§4.16・§4.19・§5.9)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: nvr は makeMaskNvr(正距円筒は段 0 のタイル 8 px 角で最上段 W = 512・H = 256、キューブは段 0 のタイル 8 × 4 で最上段の面 N = 128)、深度は sceneDepth(正距円筒は最上段との比 8 で 64 × 32、キューブは比 4 で面 32)で作る(詳細設計 §5.7)。
-# 姿勢は特に断らない限り sitePosition (0, 0, 0)・siteQuaternion [1, 0, 0, 0]。「柱 [x0,x1] × [y0,y1] z a〜b」はサイト座標の底面の矩形と高さ。設定は特に断らない限り既定(gaussian 0.5°・marginPx 2・toleranceM 0.1)。
+# 姿勢は特に断らない限り sitePosition (0, 0, 0)・siteQuaternion [1, 0, 0, 0]。「柱 [x0,x1] × [y0,y1] z a〜b」はサイト座標の底面の矩形と高さ。設定は特に断らない限り既定(gaussian 1.0°・marginPx 2・toleranceM 0.1)。
 # 「対象」は pano-mask.ts が段・タイルごとに求める対象の画素、「広げる前」は 1 px 広げる前のもの。「当たり」はパノラマごとの当たったボリューム・マスクの id。
 # 期待の画素の集合は、試験の中で光線と箱・2D マスクの式を素朴に解いて作る(本体の geometry.ts・projection.ts を使わない)。
 cases:
@@ -160,9 +160,9 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
     implemented: true
     input: |-
-      タイルの中身を番号の色にした makeMaskNvr の正距円筒で、2D 矩形 M1(緯度 20〜40・経度 −60〜−30)を gaussian で当て、a. 強さ既定 0.5° b. 強さ 5° にして、最上段の k = 108 と段 0 の k = 12 の、再符号化する前の RGB の画素を取り出す。
+      タイルの中身を番号の色にした makeMaskNvr の正距円筒で、2D 矩形 M1(緯度 20〜40・経度 −60〜−30)を gaussian で当て、a. 強さ既定 1.0° b. 強さ 5° にして、最上段の k = 108 と段 0 の k = 12 の、再符号化する前の RGB の画素を取り出す。
     expected: |-
-      1. 期待値は、元のバイト列から sharp で復号した画素で試験の中で組んだキャンバス(UT-214 の引き方)を、σ_px と r を a の最上段 (0.7111, 3)・段 0 (0.3, 1)、b の最上段 (7.1111, 22)・段 0 (0.8889, 3) にして sharp の blur に通し、タイルの範囲を切り出したもの。
+      1. 期待値は、元のバイト列から sharp で復号した画素で試験の中で組んだキャンバス(UT-214 の引き方)を、σ_px と r を a の最上段 (1.4222, 5)・段 0 (0.3, 1)、b の最上段 (7.1111, 22)・段 0 (0.8889, 3) にして sharp の blur に通し、タイルの範囲を切り出したもの。
       2. 対象の画素は期待値と一致し、対象でない画素は元の画素と一致する(どちらも 1 画素も違わない)。
 
   - id: UT-260

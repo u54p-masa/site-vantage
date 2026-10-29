@@ -817,7 +817,7 @@ export interface MaskPanoJobOptions {
   readonly volumes?: readonly ReturnType<typeof plannedBoxVolume>[];
   readonly masks2d?: readonly ReturnType<typeof plannedRectMask>[];
   readonly method?: 'gaussian' | 'mosaic' | 'fill';
-  /** 既定は方式ごと(gaussian 0.5・mosaic 1.0・fill null)。 */
+  /** 既定は方式ごと(gaussian 1.0・mosaic 1.0・fill null)。 */
   readonly strengthDeg?: number | null;
   readonly marginPx?: number;
   readonly toleranceM?: number;
@@ -825,10 +825,10 @@ export interface MaskPanoJobOptions {
   readonly siteQuaternion?: readonly [number, number, number, number];
 }
 
-/** nvrMask の仕事の値(PanoMaskJob と同じ形)。既定は姿勢 (0,0,0)・[1,0,0,0]、gaussian 0.5°・marginPx 2・toleranceM 0.1。 */
+/** nvrMask の仕事の値(PanoMaskJob と同じ形)。既定は姿勢 (0,0,0)・[1,0,0,0]、gaussian 1.0°・marginPx 2・toleranceM 0.1。 */
 export function maskPanoJob(options: MaskPanoJobOptions = {}) {
   const method = options.method ?? 'gaussian';
-  const strengthDeg = options.strengthDeg !== undefined ? options.strengthDeg : method === 'gaussian' ? 0.5 : method === 'mosaic' ? 1.0 : null;
+  const strengthDeg = options.strengthDeg !== undefined ? options.strengthDeg : method === 'gaussian' ? 1.0 : method === 'mosaic' ? 1.0 : null;
   return {
     entry: 'd0/pano/00000.nvr',
     format: options.format ?? 'equirect',

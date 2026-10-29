@@ -49,8 +49,8 @@ cases:
     input: |-
       合成 bundle K と 2D マスク 1 つのプロジェクトで、export を a. {} b. { panorama: { method: mosaic } } c. { panorama: { method: fill, strengthDeg: 3 } } d. { panorama: { method: gaussian, strengthDeg: 5 }, pointCloud: { color: gray }, occlusion: { marginPx: 0, toleranceM: 0 } } にして計画を作る。
     expected: |-
-      1. 計画の設定(method・strengthDeg・color・marginPx・toleranceM)が a (gaussian, 0.5, average, 2, 0.1)、b (mosaic, 1.0, average, 2, 0.1)、c (fill, null, average, 2, 0.1)、d (gaussian, 5, gray, 0, 0)。
-      2. EXPORT_DEFAULTS の値が a の値(strengthDeg は gaussian 0.5・mosaic 1.0)と一致する。
+      1. 計画の設定(method・strengthDeg・color・marginPx・toleranceM)が a (gaussian, 1.0, average, 2, 0.1)、b (mosaic, 1.0, average, 2, 0.1)、c (fill, null, average, 2, 0.1)、d (gaussian, 5, gray, 0, 0)。
+      2. EXPORT_DEFAULTS の値が a の値(strengthDeg は gaussian 1.0・mosaic 1.0)と一致する。
 
   - id: UT-233
     type: blackbox

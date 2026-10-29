@@ -108,7 +108,7 @@ const MASK_D0_0 = rectMask2d('M1', { dataset: 'd0', index: 0 }, [-10, 10], [-10,
 
 describe('UT-232 計画は書き出し設定を既定値で埋め、強さは方式ごとの既定、fill では null にする', () => {
   const cases: [string, Record<string, unknown>, readonly [string, number | null, string, number, number]][] = [
-    ['a', {}, ['gaussian', 0.5, 'average', 2, 0.1]],
+    ['a', {}, ['gaussian', 1.0, 'average', 2, 0.1]],
     ['b', { panorama: { method: 'mosaic' } }, ['mosaic', 1.0, 'average', 2, 0.1]],
     ['c', { panorama: { method: 'fill', strengthDeg: 3 } }, ['fill', null, 'average', 2, 0.1]],
     [
@@ -125,9 +125,9 @@ describe('UT-232 計画は書き出し設定を既定値で埋め、強さは方
     expect(p.panoramas[0]?.job.settings).toEqual(s);
   });
 
-  it('UT-232 2. EXPORT_DEFAULTS が a の値(strengthDeg は gaussian 0.5・mosaic 1.0)と一致する', () => {
+  it('UT-232 2. EXPORT_DEFAULTS が a の値(strengthDeg は gaussian 1.0・mosaic 1.0)と一致する', () => {
     expect(EXPORT_DEFAULTS).toEqual({
-      panorama: { method: 'gaussian', strengthDeg: { gaussian: 0.5, mosaic: 1.0 } },
+      panorama: { method: 'gaussian', strengthDeg: { gaussian: 1.0, mosaic: 1.0 } },
       pointCloud: { color: 'average' },
       occlusion: { marginPx: 2, toleranceM: 0.1 },
     });

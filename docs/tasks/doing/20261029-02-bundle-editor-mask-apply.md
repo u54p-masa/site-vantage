@@ -66,6 +66,9 @@ flow: spec-first
   - 総合試験仕様レビュー(Codex): 実施せず(運用の決まり)。カバレッジはオーケストレータが確かめた: REQ-9〜14・AC-6〜9 の全件に ST が 1 件以上(穴 0)。作成者の要確認は推奨で決めた(01 のケースは本体・02 はパーツの混在のまま、ST-6 は結果を untested に戻す、画素の閾値は実物レビューで雑音を測って直す、VLX で隠れの Q が選べなければ note に残す)。
   - 人間の指示による追加の Codex レビュー:
 - 実物レビュー:
+  - 決定事項: σ 既定 1.0°(2026-10-30、推奨で確定)。実物レビューで σ 0.5° では文字が読める恐れがあるとの指摘があり、gaussian の既定の強さを 0.5° → 1.0° に上げた。mosaic 1.0°・fill・上限 5° は変えない。
+    - 追随: `EXPORT_DEFAULTS`(core `mask/plan.ts`)、機能設計 §3.8・§3.12 と図 bundle-editor-pano-mask(drawio・png)、詳細設計 §4.12・§4.19(メモリの目安と実測)・§7、単体試験仕様 UT-232・UT-259 と mask-pano.yml の既定の注記、試験コード(mask-plan.test.ts・mask-tile-blur.test.ts・synth/mask.ts の maskPanoJob の既定)。要件(既定値を数で持たない)・機能試験・総合試験(既定値の数に依存しない)と CLI の表示・ヘルプ・辞書(既定値を出さない)は変更なし。UT-W78(強さの換算の境界)の gaussian 0.5° は σ の下限を見るための明示の値なので変えない。
+    - 確認: `npm test`(bundle-editor 直下)84 ファイル 858 件 pass、`tsc -p tsconfig.test.json`・`npm run build` 通過。M6 で既定設定の `export --project`(既定の並列数 4、レポートの settings は gaussian・strengthDeg 1)が 119.7 秒・最大メモリ 579 MB(CLI の表示。σ 0.5° の 588 MB・120.8 秒と差は誤差の内)。
 - 主な実装(ファイル・コミット):
 - 詳細設計からの申し送り:
 - **実施記録**
