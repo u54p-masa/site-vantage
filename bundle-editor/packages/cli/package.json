@@ -1,0 +1,19 @@
+{
+  "name": "@bundle-editor/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "bundle-editor": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@bundle-editor/core": "0.1.0",
+    "commander": "15.0.0"
+  }
+}
