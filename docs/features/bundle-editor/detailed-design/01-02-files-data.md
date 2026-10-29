@@ -26,6 +26,7 @@ bundle-editor/
         potree/           hierarchy.ts・morton.ts・node-codec.ts・metadata-text.ts・potree-cloud.ts
         ply/              ply-cloud.ts
         project/          schema.ts・mask-project.ts
+        mask/             plan.ts・geometry.ts・projection.ts・pano-mask.ts・tile-blur.ts・cloud-mask.ts・report.ts(マスクの適用。§4.12〜§4.18)
         pipeline/         plan.ts・pipeline.ts・cloud-group.ts・compare.ts・verify.ts・output-guard.ts・progress.ts
         workers/          pool.ts・tasks.ts・worker-entry.ts
       test/
@@ -42,6 +43,7 @@ bundle-editor/
 
 - core は CLI を知らない。表示文言を持たず、エラーと警告はコードと引数で返す(文言は CLI の辞書が持つ)。後続の UI(`packages/app`)も同じコードを自前の辞書で引く。
 - CLI は core の公開 API だけを使う(`src/` の下を直接 import しない)。
+- `mask/` は公開 API に出さない(外から見えるのは `exportBundle` の options・結果とレポートの型だけ)。`Bundle` を受けるのは `mask/plan.ts` だけで、ほかの `mask/` のモジュールは計画が作った値(正規化したボリューム・姿勢・設定)だけを受ける純粋な計算にする(worker へ構造化複製で渡せる形にするため)。sharp に依存するのは `tile-blur.ts` だけ。
 
 ### 1.2. 依存パッケージと版
 
@@ -51,7 +53,8 @@ bundle-editor/
 |---|---|---|---|
 | yauzl | 3.4.0 | core | zip の読み |
 | zod | 4.6.7 | core | プロジェクトファイルの検査 |
-| fast-png | 8.0.0 | core | 深度 png の復号(純 JS・型同梱)と、試験での合成 png の生成 |
+| fast-png | 8.0.0 | core | 深度 png の復号(純 JS・型同梱。インデックスカラーの展開 `convertIndexedToRgb` を含む)と、試験での合成 png の生成 |
+| sharp | 0.35.5 | core | 画像タイル(jpeg・webp)の復号・ガウスぼかし・再符号化(型同梱) |
 | commander | 15.0.0 | cli | 引数とサブコマンド |
 | typescript | 6.0.3 | ルート(dev) | ng-apps と同じ 6.0 系 |
 | vitest・@vitest/coverage-v8 | 5.0.4 | ルート(dev) | 試験とカバレッジ |
@@ -59,7 +62,8 @@ bundle-editor/
 | @types/node | 22.20.5 | ルート(dev) | 実行環境 Node 22 に合わせる |
 | @types/yauzl | 3.4.0 | ルート(dev) | yauzl の型 |
 
-- jpeg・webp の復号ライブラリは入れない。01 では画像タイルをバイト列のまま扱い、復号はマスクの適用(02)で足す。
+- sharp は libvips を同梱したビルド済みのパッケージ(`@img/sharp-<os>-<arch>`)を optional 依存で引く。Windows x64・macOS arm64 / x64・Linux x64 / arm64 の 0.35.5 が配られており、ビルドの道具なしで入る。`package-lock.json` には全プラットフォームの optional 依存を残す(devcontainer で作った lock を Windows で `npm ci` するため)。
+- sharp を読み込むのは export でパノラマを開くときだけ(§4.16)。inspect・roundtrip・init はネイティブのモジュールを読まない。
 - zip の書き・CRC-32(`zlib.crc32`)・Brotli・deflate・SHA-256・worker_threads は Node の標準を使う。
 - `engines.node` は `>=22.18.0`(§1.3 の型の除去を既定で使える版。commander 15 の要求 `>=22.12.0` も満たす)。
 
@@ -121,13 +125,16 @@ bundle-editor/
 | キューブ(`cubemap`。240 件) | k < 192。段 = k ÷ 48 の商、m = k mod 48、面 = m ÷ 8 の商(0 前・1 後・2 左・3 右・4 上・5 下)、i = m mod 8、列 = i mod 2、行 = i ÷ 2 の商 | k ≥ 192。m = k − 192 で面・行・列は画像と同じ |
 
 - 段は 0 が最も小さい。深度は段を持たない(null)。
-- 深度の値: png を復号し、png として壊れている(復号に失敗する)・8 ビット・3 チャンネル以外なら `DEPTH_FORMAT`。画素の値は R + G × 256 + B × 65,536(mm)、0 は距離なし。
+- 深度の値: png を復号し、8 ビット RGB はそのまま、インデックスカラー(ビット深度 1・2・4・8)はパレットで RGB に展開する(パレットに α があれば捨てる)。png として壊れている・それ以外の色の形式なら `DEPTH_FORMAT`。画素の値は R + G × 256 + B × 65,536(mm)、0 は距離なし。
+- インデックスカラーを受けるのは、実物の深度タイルに混じるため(値の種類が 256 以下のタイルは NavVis がパレットで書く。M6 のサンプルで 3,104 枚中 151 枚、VLX で 2,448 枚中 99 枚)。
 
 ### 2.4. Potree 2.0 のバイト配置
 
 - `metadata.json` は `JSON.parse` で読み、`encoding`・`attributes`(名前と `size` と並び)・`scale`・`offset`・`hierarchy.firstChunkSize`・`points` だけを使う。`hash` は 64 ビットの整数で double に収まらないため、読んだ値を使わず、書き戻しは元の文字列に対する `points` の数字だけの置換で行う(`metadata-text.ts`。最上位のオブジェクトの `points` キーの値の範囲を字句で特定する。入れ子の同名キーには当てない)。
 - `encoding` が `BROTLI` でない、`position` の属性が無い、`hierarchy.firstChunkSize` が 22 の倍数でない・hierarchy.bin を超えるときは `POTREE_FORMAT`。
 - `POTREE_FORMAT` の `params.entry` は、エントリ名を知らない `PotreeCloud.open` では空で、受けた側が埋める(§4.5)。
+- マスクの適用はさらに `boundingBox`(`min`・`max`)と、`rgb` 属性の `max`(3 個の数)を読む。`boundingBox` はマスクの計画で点群の箱を作るときだけ必須で、無い・数が揃わなければそのときに `POTREE_FORMAT`(`reason` は `boundingBox`。01 の読み方の検査には足さない)。`rgb` の `max` が無ければ 16 ビットの色とみなす(§4.17)。
+- ノードの箱: 根は `boundingBox`。子は親の箱を各軸で半分にし、子の番号のビット 2 が x、ビット 1 が y、ビット 0 が z の上半分を表す(mmview2 の `deriveChildBoundingBox` と同じ)。
 - `hierarchy.bin` の 1 記録 22 バイト(little-endian): 0 type(下位 4 ビットが種類。0 通常・1 葉・2 プロキシ。上位 4 ビットはそのまま保つ)・1 childMask・2 pointCount(u32)・6 offset(u64)・14 size(u64)。
 - チャンクは先頭(0 から `firstChunkSize`)から始まり、記録はチャンクの根から幅優先に並ぶ。子の名前は親の名前 + childMask のビット番号(`r` → `r0`〜`r7`)。プロキシの offset・size は hierarchy.bin の中の別チャンクを指し、そのチャンクの先頭の記録が同じ名前の実ノードになる。次のときは `POTREE_FORMAT`: チャンクの範囲が hierarchy.bin を超える、同じチャンクを 2 度指す、チャンクの根(先頭の記録)がプロキシ、childMask が示す子の記録がチャンクの中に収まらない、type の種類(下位 4 ビット)が 0〜2 以外、プロキシの size が 0。
 - 実ノードの offset・size は octree.bin の中の圧縮済みのバイト列の範囲。範囲が octree.bin を超えるノードは `POTREE_NODE`。この検査は worker がノードの範囲を読むときに、読めた長さが size に足りないことで行う(主スレッドは octree.bin の中身を読まないため。§4.9)。
@@ -166,12 +173,19 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 | `masks2d[].id` | 文字列(空でない) | 識別子 |
 | `masks2d[].target` | オブジェクト | `dataset`(データセットのフォルダ名)・`index`(パノラマの番号。整数 ≥ 0) |
 | `masks2d[].shape` | `type` で分ける | `rect`: `latMin` < `latMax`(−90〜90 度)・`lonMin`・`lonMax`(−180〜180 度。`lonMin` > `lonMax` は ±180 をまたぐ範囲)/ `polygon`: `points`(`[lat, lon]` の配列、3 点以上) |
-| `export` | オブジェクト | 書き出し設定の枠。01 では項目を定めない(知らない項目として保持する) |
+| `export` | オブジェクト | 書き出し設定(機能設計 §3.8)。下の項目はどれも省ける。省いた項目は検査では埋めず、書き戻しても現れない(既定値で埋めるのはマスクの計画。§4.12) |
+| `export.panorama.method` | `gaussian` / `mosaic` / `fill` | パノラマのぼかし方 |
+| `export.panorama.strengthDeg` | 数 > 0 かつ ≤ 5 | 強さ(視角の度)。`fill` のときも値があれば検査し、使わない |
+| `export.pointCloud.color` | `average` / `gray` | 色のぼかしの色 |
+| `export.occlusion.marginPx` | 整数 ≥ 0 | 隠れの余裕(深度の画素の数) |
+| `export.occlusion.toleranceM` | 数 ≥ 0 | 隠れの距離の許容(m) |
 
 - 検査の違反は `PROJECT_INVALID` にまとめ、zod の issue ごとに項目の位置(`volumes.0.shape.width` の形)と種類を引数 `issues` に入れる。項目をまたぐ制約の違反は、直す側の項目を位置にする: `id` の重複は 2 つ目の `volumes.<i>.id`(`masks2d` も同じ)、`zBottom` < `zTop` の違反は `zTop`、`latMin` < `latMax` の違反は `latMax`。
 - 検査は `validateProject(value, path?)` に置き、`MaskProject.load` は読んだ値をこれに渡す(`path` はエラーの引数に入れるだけ)。後続の UI がファイルを経ずに値を検査するときも同じ関数を使う。
-- 多角形の自己交差は検査しない(マスクの適用で扱う)。
-- 2D マスクの方向の基準軸(経度 0 の向きと緯度の正の向き)は 01 では値を保持するだけで、意味は §7 のとおりマスクの適用で決める。
+- `export` の下の `panorama`・`pointCloud`・`occlusion` も loose なオブジェクトにする。違反の位置は `export.panorama.strengthDeg` の形。
+- 既定値を zod の `default` で入れない。入れると保存のたびに既定値がファイルへ書き込まれ、後で既定を見直しても古いファイルが古い値に固定されるため。
+- 多角形の自己交差・極を囲む 2D マスク・2D マスクの対象の在りかは検査しない(bundle が要る判定なので、マスクの計画で扱う。§4.12)。
+- 2D マスクの緯度・経度は `cam_head` の局所座標の方向(機能設計 §3.9。経度 0 が +x、経度 +90° が +y、緯度 +90° が +z)。
 
 ### 2.7. 一時ファイルと一時作業領域のライフサイクル
 
@@ -180,8 +194,10 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 | 出力の一時ファイル | 出力先と同じフォルダの `.<出力名>.<pid>-<乱数>.partial`(roundtrip で `-o` が無いときは作業領域の中) | 書き出しの開始 | 成功: 出力先へ改名(roundtrip は検証の後。`-o` 無しの roundtrip は検証後に削除)/ 失敗・中断: 削除 |
 | 一時作業領域 | `--work-dir`(既定は OS の一時フォルダ)の下に `mkdtemp` で `bundle-editor-<pid>-<乱数>` の名前で 1 つ作る | 書き出しの開始 | 成功・失敗・中断のどれでも、フォルダごと削除 |
 | 解凍した元の octree.bin・詰め直した octree.bin | 作業領域の `cloud-<データセットの番号>/` | 点群のまとまりの最初のエントリの番 | まとまりの 3 エントリを書き終えた時(段 5 で比べるときは比べ終えた時) |
+| 書き出しのレポートの一時ファイル | レポートの書き先と同じフォルダの `.<レポート名>.<pid>-<乱数>.partial` | bundle の一時ファイルを閉じた後 | 成功: bundle の改名の直後に改名 / 失敗・中断: 削除(§5.8) |
 | プロジェクトファイルの一時ファイル | 書き先と同じフォルダの `.<名前>.<pid>-<乱数>.tmp` | `init`・保存の開始 | 改名で消える / 失敗で削除 |
 
 - 一時ファイルと作業領域の名前に pid を入れるのは、2 度目の SIGINT で CLI が同期で消すときに、同じフォルダを使う別のプロセスのものに触れずに自分のものだけを名前で選ぶため(§3.5・§5.5)。名前の頭 `bundle-editor-` は core が `WORK_DIR_PREFIX` として公開し、CLI はそれを使う(同じ文字列を 2 か所に持たない)。
 - 不変条件: 出力先の名前のファイルは、完成して `fsync` した一時ファイルの改名でしか現れない。元 bundle は読み取りの記述子でしか開かない。
+- マスクの適用の平均色の集計(§5.10)は作業領域にファイルを作らない(octree.bin を zip から流して候補ノードの範囲だけをメモリに取る)。
 - 点群のまとまりが zip の中で交差して並ぶ(あるデータセットの 3 エントリの間に別のデータセットのものがある)と、両方の一時ファイルが同時に残る。

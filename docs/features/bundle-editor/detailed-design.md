@@ -21,5 +21,6 @@ updated: 2026-10-29
 | 3. I/F 詳細設計(3.1.〜3.7.) | [03-interface.md](detailed-design/03-interface.md) |
 | 4. 関数・クラス等プログラムレベル設計(4.1.〜4.11.) | [04-05-program-flow.md](detailed-design/04-05-program-flow.md) |
 | 5. 主要な処理のプログラムレベル処理フロー(5.1.〜5.7.) | [04-05-program-flow.md](detailed-design/04-05-program-flow.md) |
+| 4. 関数・クラス等プログラムレベル設計のうちマスクの適用(4.12.〜4.19.)/ 5. 処理フローのうちマスクの適用(5.8.〜5.10.) | [04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

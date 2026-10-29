@@ -27,6 +27,7 @@
 
 - 書き出しの関数の options: `input`・`output`(roundtrip は省略可)・`workDir`・`jobs`(省略可。既定は §4.9)・`force`・`signal`(AbortSignal)・`onProgress`・`onWarning`。roundtrip は `recompress`、export は `project`(パス)を足す。`pool` は試験用で、`'inline'` は worker を起動せずに同じ仕事を主スレッドで行い、`WorkerPool` のインスタンスを渡すとそれを使う(worker の異常終了や close の時機を試験から作るため。§4.9)。
 - 結果の `input.path`・`output.path` は渡された文字列のまま返す(`realpath` にしない)。
+- `exportBundle` の結果は `report`(書き出しのレポート。§3.6)・`reportPath`(書いたレポートのパス)・`maxRssBytes` を持つ。CLI の人向けの表示はこの 3 つから組み、`--json` は `report` だけを出す。options は 01 のまま足さない(書き出し設定はプロジェクトファイルが持つ)。
 - 書き出しの関数は、出力先の検査(§4.10)を自分で行う。呼び手(CLI・後続の UI)に任せない(UI が検査を忘れても元 bundle を壊さないため)。
 
 ### 3.2. エラー
@@ -49,11 +50,17 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 | `PROJECT_NOT_FOUND`・`PROJECT_VERSION`・`PROJECT_INVALID` | プロジェクトファイルが無い・JSON として読めない(`PROJECT_INVALID`)・版・検査違反 |
 | `PROJECT_BUNDLE_NOT_FOUND` | export で bundle を省き、プロジェクトファイルの隣に記録のファイル名が無い |
 | `PROJECT_SOURCE_MISMATCH` | export で bundle の serial が記録と違う |
+| `TILE_FORMAT` | 画像タイルを復号できない・jpeg か webp でない・復号した大きさが段と合わない(`entry`・`index`) |
+| `VOLUME_SELF_INTERSECT` | ボリュームの底面の多角形が自己交差する(`id`・`name`) |
+| `MASK2D_SELF_INTERSECT`・`MASK2D_ENCLOSES_POLE` | 2D マスクの多角形が自己交差する・極を囲む(`id`) |
+| `MASK2D_TARGET_NOT_FOUND` | 2D マスクの対象のデータセットのフォルダか、パノラマの番号が構造に無い(`id`・`dataset`・`index`) |
 | `ABORTED` | `signal` による中断 |
 | `INTERNAL` | 上のどれでもない想定外 |
 
 - `params` の項目は、投げる関数がその値を知らないとき、文字列なら空文字、数なら -1 にする(例: 文脈なしで呼ばれた深度の復号の `DEPTH_FORMAT` は `{ entry: '', index: -1 }`)。項目を省かないのは、辞書の差し込みと `--json` の形をコードごとに固定するため。
 - roundtrip の不一致は例外ではなく報告の値で返す(機能設計 §4.4)。
+- 深度タイルの大きさが型と合わない(§4.13)ときは既存の `DEPTH_FORMAT`(params は変えない)。点群の `boundingBox` が無いときは既存の `POTREE_FORMAT`(`reason` が `boundingBox`)。
+- マスクの計画の誤り(自己交差・極・対象)は、プロジェクトの並びで最初に見つかった 1 件だけを投げる(ボリューム → 2D マスクの順)。
 - `INTERNAL` に包む境界は `roundtrip`・`exportBundle` の入口。部品(`ZipWriter` など)は Node の I/O 例外をそのまま上げ、書き出しの流れの境界でまとめて包む。
 - worker の中で起きた `BundleEditorError` は `code` と `params` で主スレッドへ運んで作り直す。worker が異常終了したときは `INTERNAL`。
 - どの例外でも、書き出しの関数は戻る前に §2.7 の後片付けを終える。
@@ -62,9 +69,20 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 
 `onWarning` に `{ code, params }` で渡し、処理は続ける。code は `DUPLICATE_ENTRY_NAME`(重複したどの名前にも出す。§2.1)・`PANO_NVR_MISSING`・`PANO_INFO_MISSING`・`NVR_NOT_LISTED`・`VISIBILITY_MISSING`(§2.2)、`PROJECT_SOURCE_NAME_DIFFERS`・`PROJECT_SOURCE_SIZE_DIFFERS`(export の識別。機能設計 §4.4)。inspect の結果の `warnings` にも同じものが入る。
 
+マスクの適用の警告(機能設計 §4.8)。1 つのボリューム・マスクに 1 件だけ出す。
+
+| code | params | 出す時 |
+|---|---|---|
+| `MASK2D_NVR_MISSING` | `id`・`dataset`・`panorama`(元の桁の文字列)・`entry` | 計画のとき。そのマスクは当てない |
+| `VOLUME_NOT_VISIBLE` | `id`・`name` | 書き終えた後。`panorama` が `blur` で、どのパノラマにも対象の画素を持たなかった |
+| `VOLUME_NO_POINTS`・`VOLUME_NO_POINTS_GRAY` | `id`・`name` | 書き終えた後。八分木の点が中に 1 つも無かった。`average` の色のぼかしで灰色にしたときは後者 |
+| `MASK2D_NOT_VISIBLE` | `id` | 書き終えた後。どの段でも対象の画素を持たなかった |
+
+- 書き終えた後の警告は、ボリューム(プロジェクトの並び)→ 2D マスクの順に出す。真偽の引数を持たせず 2 つのコードに分けたのは、params の値を文字列と数に限る約束(`errors.ts`)と、辞書の文言をコードで引き分けるため。
+
 ### 3.4. 進捗イベント
 
-`onProgress` に `{ phase, done, total, entry }` を渡す。`phase` は `open`・`transform`・`write`・`verify`。`open` は総数 1 で、構造を読み終えた時に `entry` を `bundle_<serial>.json` のエントリ名にして 1 回来る。`transform` の総数は変換の単位(パノラマの nvr・八分木のノード・PLY)の数で、八分木のノードの数は書き始める前に各点群の hierarchy.bin を解析して数える(このため hierarchy.bin の `POTREE_FORMAT` は書き出しのループより前に出る)。`write` と `verify` の総数はエントリ数。`transform` と `write` は交互に来る(書き手は元の順に待つため)。呼ぶ頻度は core で間引かない(表示の間引きは受け手の責務)。
+`onProgress` に `{ phase, done, total, entry }` を渡す。`phase` は `open`・`aggregate`・`transform`・`write`・`verify`。`aggregate` は export の平均色の集計(§5.10)で、総数は集計する候補ノードの数、`entry` は octree.bin のエントリ名。集計が要らなければ来ない。`open` は総数 1 で、構造を読み終えた時に `entry` を `bundle_<serial>.json` のエントリ名にして 1 回来る。`transform` の総数は変換の単位(パノラマの nvr・八分木のノード・PLY)の数で(export は開くパノラマ・候補ノード・処理する PLY の数)、八分木のノードの数は書き始める前に各点群の hierarchy.bin を解析して数える(このため hierarchy.bin の `POTREE_FORMAT` は書き出しのループより前に出る)。`write` と `verify` の総数はエントリ数。`transform` と `write` は交互に来る(書き手は元の順に待つため)。呼ぶ頻度は core で間引かない(表示の間引きは受け手の責務)。
 
 ### 3.5. CLI のコマンドと終了コード
 
@@ -119,7 +137,25 @@ roundtrip:
 - `kinds.copied.mismatch` に数えるのは、計画が `copy` のエントリの段 5 の不一致のうち、食い違いのバイト位置が求まったもの(`reason` が `size`・`crc`)だけ。`name`・`order`・`missing`・`extra` は `verify` にだけ現れる。
 - `verify` の `reason`: 同じ番号のエントリの名前が違うとき、両方の名前が相手の側にもあれば `order`、そうでなければ `name`。`recompress` の点群の検査(§5.4 の手順 3)の不一致は、そのデータセットの octree.bin のエントリに `content` で 1 件(hierarchy.bin の側には出さない)。
 
-export: `command`・`input`・`project`・`output`(`path`・`size`)・`kinds`(`copied` と各種の変換の件数)・`elapsedMs`・`warnings[]`。
+export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能設計 §2.5・§3.14)。ファイルとは UTF-8・2 字下げ・末尾の改行まで同じバイト列にする。
+
+| キー | 内容 |
+|---|---|
+| `version` | 1 |
+| `source` | `fileName`・`size`・`serial`(開いた bundle の値) |
+| `project` | `fileName`(フォルダを含まない)・`sha256`(読んだバイト列の 16 進小文字) |
+| `output` | `fileName`・`size` |
+| `settings` | 既定値で埋めた `panorama.method`・`panorama.strengthDeg`(`fill` は null)・`pointCloud.color`・`occlusion.marginPx`・`occlusion.toleranceM` |
+| `startedAt`・`elapsedMs` | 開始の時刻(ミリ秒までの UTC の ISO 8601)・レポートを組んだ時までの時間 |
+| `panoramas[]` | `dataset`(フォルダ名)・`index`(数)・`entry`・`volumes[]`・`masks2d[]`(当たった id。プロジェクトの並び)・`tiles[]`(`index`・`level`・`face`(正距円筒は null)・`row`・`col`。`index` の昇順) |
+| `pointClouds[]` | `dataset`・`nodes[]`(`name`・`pointsBefore`・`pointsAfter`・`paintedPoints`・`keptOne`。元の offset の順)・`ply`(`verticesBefore`・`verticesAfter`・`paintedVertices`。PLY が無い・変えなければ null) |
+| `volumes[]` | `id`・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`cut` は null) |
+| `warnings[]` | `code`・`params`(export の間に出た全部の警告。01 の警告を含む) |
+
+- 載せるのは変えたものだけ(機能設計 §3.14)。`panoramas[]` は zip の中の nvr の順、`pointClouds[]` はデータセットの並びで、ノードか PLY のどちらかを変えたものだけ。`volumes[]` は全部のボリュームをプロジェクトの並びで載せる。
+- 「当たった」は、そのボリューム・マスクが 1 px 広げる前の対象の画素を 1 つ以上持ったこと(§4.15)。`volumes[].panoramas` は当たったパノラマの数。
+- 点の数の帰属: 切り取りはその点を含む最初の `cut` のボリューム、塗りはその点を塗った色のボリュームに数える(1 点を 2 度数えない)。`keptOne` で残した 1 点は切り取りに数えない。
+- `color` は色のぼかしのボリュームで決めた色で、塗った点が 0 でも入れる(点が無い `average` は灰色)。
 
 ### 3.7. 表示文言の辞書
 
@@ -132,8 +168,9 @@ export: `command`・`input`・`project`・`output`(`path`・`size`)・`kinds`(`c
 | `usage` | 引数の誤り。キーは commander のエラーコード(`commander.unknownOption` → `usage.unknownOption` の形)。`usage.missingMandatoryOptionValue` は `{option}` に commander が渡す Option の `flags`(`--project <mask.json>` など)を差し込む(`main.ts` の Command の派生で受けて `UsageError` にする) |
 | `inspect` | 表の見出し・列名・「なし」・合計・パノラマの型の表示名 |
 | `roundtrip` | 種類名・列名・不一致の箇所の書式・検証・所要時間・最大メモリ・一致 / 不一致の結論 |
-| `export`・`init` | 完了の表示 |
-| `progress` | 段階名と進捗の行 |
+| `export` | 書き出しの結果(書いた bundle、変えたパノラマの数、段ごとのタイルの数、変えたノード・切り取り・塗りの点の数、PLY の変えた頂点の数、ボリュームの表の見出しと行、レポートのパス、所要時間、最大メモリ)。キーの名前の正は `ja.json` |
+| `init` | 完了の表示 |
+| `progress` | 段階名(`aggregate` を含む)と進捗の行 |
 | `warning` | `warning.<警告コード>` |
 | `error` | `error.<エラーコード>`、`error.interrupted`(SIGINT) |
 
