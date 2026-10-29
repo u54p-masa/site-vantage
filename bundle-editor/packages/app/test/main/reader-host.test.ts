@@ -19,6 +19,8 @@ function setup(root?: string) {
   const forks: FakeUtility[] = [];
   const toRenderer: { generation: number; port: unknown }[] = [];
   const exited: number[] = [];
+  // 作業領域の消去(実物の fs)の Promise を控え、試験は tick を数えずにその完了を待つ(負荷が高いと readdir と rm は 5 tick を超える)。
+  const removals: Promise<void>[] = [];
   const host = new ReaderHost({
     fork: () => {
       const u = new FakeUtility('/x/dist/reader/reader.mjs');
@@ -28,10 +30,14 @@ function setup(root?: string) {
     createChannel: () => ({ port1: { side: 1 }, port2: { side: 2 } }),
     sendPortToRenderer: (generation, port) => toRenderer.push({ generation, port }),
     onUnexpectedExit: (g) => exited.push(g),
-    removeWorkDirs: (pid) => removeWorkDirsOf(root ?? tmpdir(), pid),
+    removeWorkDirs: (pid) => {
+      const removal = removeWorkDirsOf(root ?? tmpdir(), pid);
+      removals.push(removal);
+      return removal;
+    },
   });
   const shutdowns = () => forks.map((f, i) => (f.messages.some((m) => (m.message as { t: string }).t === 'shutdown') ? i + 1 : 0)).filter(Boolean);
-  return { host, forks, toRenderer, exited, shutdowns };
+  return { host, forks, toRenderer, exited, shutdowns, removals };
 }
 
 describe('UT-530 ReaderHost は世代ごとに読み取りプロセスを起こして port を両端へ配り、commit は他を、discard はその世代を止める', () => {
@@ -74,14 +80,15 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
       a.host.start();
       await mk(a.forks[1]!.pid);
       vi.useFakeTimers();
-      void a.host.commit(1);
+      const committing = a.host.commit(1);
       await vi.advanceTimersByTimeAsync(4_999);
       expect(a.forks[1]!.killed).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(a.forks[1]!.killed).toHaveBeenCalledTimes(1);
       vi.useRealTimers();
       a.forks[1]!.emit('exit', 0);
-      for (let i = 0; i < 5; i++) await tick();
+      await committing;
+      expect(a.removals).toHaveLength(1);
       expect(await exists(a.forks[1]!.pid)).toBe(false);
 
       // b: 1,000 ms 後に exit すれば kill しない。
@@ -102,7 +109,8 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
       await c.host.commit(1);
       await mk(c.forks[0]!.pid);
       c.forks[0]!.emit('exit', 1);
-      for (let i = 0; i < 5; i++) await tick();
+      expect(c.removals).toHaveLength(1);
+      await Promise.all(c.removals);
       expect(await exists(c.forks[0]!.pid)).toBe(false);
       expect(c.exited).toEqual([1]);
 
@@ -113,7 +121,8 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
       d.host.start();
       await mk(d.forks[1]!.pid);
       d.forks[1]!.emit('exit', 1);
-      for (let i = 0; i < 5; i++) await tick();
+      expect(d.removals).toHaveLength(1);
+      await Promise.all(d.removals);
       expect(await exists(d.forks[1]!.pid)).toBe(false);
       expect(d.exited).toEqual([]);
     } finally {
