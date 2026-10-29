@@ -12,7 +12,7 @@ cases:
     target: "ReaderService の open"
     design_ref: "detailed-design.md §3.10、detailed-design.md §2.8"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeViewerBundle の既定(回転を持つ 2 データセットが 2 つの階にまたがる)を open する。
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "reader/summary-builder.ts"
     design_ref: "detailed-design.md §2.8、detailed-design.md §3.8"
     spec_file: bundle-editor/packages/app/test/reader/summary-builder.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeViewerBundle の変種を合わせた bundle: hidden の地点・nvr の無い地点・footprint の無い地点、panorama_visibility.json の無いデータセット、dataset.json の name が "" のデータセット、点群の無いデータセット、地図の無いデータセット。比べる値は同じ bundle を core の Bundle.open で読んだもの。
     expected: |-
@@ -47,7 +47,7 @@ cases:
     target: "ReaderService の open と op の前提"
     design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. open の前に panoLevel・markers・prefetch・cloudPrepare・cloudNode・mapAssets・projectProbe・projectOpen を 1 つずつ送る b. open が済んだ後に 2 回目の open c. makeBundle の bundleJson 'absent'(bundle_<serial>.json が無い)を open
     expected: |-
@@ -64,7 +64,7 @@ cases:
     target: "reader/site-model.ts"
     design_ref: "detailed-design.md §2.9"
     spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeSiteModel で a. 建物 B1 の下に 2F [3, 6)・1F [0, 3)(この順)・範囲の無い RF・入れ子の深い所の B1F [−3, 0) b. 建物 B1(1F [0, 3))と B2(1F [0.5, 4)) c. a と同じ木を bundle_<serial>/site_model.json に、別の木を metadata-backup/ の下に置いた bundle
     expected: |-
@@ -81,7 +81,7 @@ cases:
     target: "reader/site-model.ts の異常系"
     design_ref: "detailed-design.md §2.9、functional-design.md §4.14"
     spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeViewerBundle の site_model.json を a. 置かない b. 読めない JSON("{") c. 最上位が配列 [] d. FLOOR がどれも範囲を持たない木 にして open する。
     expected: |-
@@ -97,7 +97,7 @@ cases:
     target: "reader/map-assets.ts・ReaderService の mapAssets"
     design_ref: "detailed-design.md §2.9、detailed-design.md §3.10"
     spec_file: bundle-editor/packages/app/test/reader/map-assets.test.ts
-    implemented: false
+    implemented: true
     input: |-
       データセットごとに地図を変えた makeViewerBundle: a. makeMapYaml の resolution 0.02・origin [−1.5, 2.25, 0] b. origin の回転 [1, 2, 0.5] c. origin の行が無い d. origin が [1, 2] e. png だけ(yaml なし) f. yaml だけ(png なし)。open の後に各データセットの mapAssets を送る。
     expected: |-
@@ -114,7 +114,7 @@ cases:
     target: "ReaderService の panoLevel"
     design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       画像のエントリの先頭を k が偶数なら FF D8 FF(jpeg)、奇数なら RIFF????WEBP(webp)にした nvr(core の makeNvr の entry)を地点に持つ makeViewerBundle。a. 正距円筒の地点の段 0・区画 null b. 同じ地点の段 3・区画 [5, 30] c. キューブの地点の段 1・区画 null
     expected: |-
@@ -131,7 +131,7 @@ cases:
     target: "ReaderService の panoLevel の異常系"
     design_ref: "detailed-design.md §4.21、functional-design.md §4.14"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-456 の nvr で k = 3 だけ先頭を "tile" にした地点の段 0・区画 null b. makeNvr の corrupt 'hash' の地点 c. corrupt 'magic' の地点 d. a の後に同じ bundle の別の正しい地点の段 0
     expected: |-
@@ -147,7 +147,7 @@ cases:
     target: "reader/occlusion.ts・ReaderService の markers"
     design_ref: "detailed-design.md §4.21、functional-design.md §4.12"
     spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階の無い makeViewerBundle で地点の位置を指定し、今の地点 P の nvr を makeDepthScene にする。a. P の cam_head (0, 0, 3)・footprint (0, 0, 0)、候補 Q の footprint (0, 0, 0)(5 点の最短は中心の d = 3)で、深度を全画素 2,700 mm・2,699 mm・0・2,700 mm のインデックスカラー b. P の cam_head (0, 0, 1.5)・footprint (0, 0, 0)、候補 R の footprint (0, 3, 0)。深度は局所の経度 −11.25°〜11.25° の列を 100 m、他を 0.5 m とし、P の四元数を z 軸まわり +90° と恒等の 2 通り c. b の深度を全画素 0.5 m にし、候補の footprint (0.3, 0, 0) への 5 点のうち (0.3, 0.25, 0) が当たる深度の画素だけ 100 m
     expected: |-
@@ -164,7 +164,7 @@ cases:
     target: "ReaderService の markers の深度の失敗"
     design_ref: "detailed-design.md §4.21、detailed-design.md §7"
     spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-458 の b の bundle で、P の nvr の深度のエントリを png として読めないバイト列にした(core の makeNvr の entry)もの。markers(P)を送る。
     expected: |-
@@ -179,7 +179,7 @@ cases:
     target: "reader/scheduler.ts の Scheduler"
     design_ref: "detailed-design.md §4.21、detailed-design.md §5.18"
     spec_file: bundle-editor/packages/app/test/reader/scheduler.test.ts
-    implemented: false
+    implemented: true
     input: |-
       偽の仕事で、current の B1・B2 を走らせたまま、P1(prefetch)・A1(map)・C1(cloudNode)・K1(markers)・U1(current)・M1(move)・U2(current)・C2(cloudNode)をこの順に入れる。以後、走っている仕事を始まった順に 1 つずつ終え、そのたびに始まった仕事と走っている数を記録する。
     expected: |-
@@ -195,7 +195,7 @@ cases:
     target: "ReaderService の cancel と Scheduler"
     design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       connectReader の「応答前の取り消し」で、nvr の解凍を止めた状態から: a. 列で待つ panoLevel を cancel b. 走っている panoLevel を cancel してから解凍を進める c. 応答済みの id と、送っていない id を cancel d. b の後に同じ地点の panoLevel をもう 1 度送る
     expected: |-
@@ -212,7 +212,7 @@ cases:
     target: "ReaderService の prefetch"
     design_ref: "detailed-design.md §3.10、functional-design.md §4.10"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       nvr の解凍を止められる状態で、prefetch [A, B, C] を送り A の解凍が始まったところで prefetch [D] を送り、解凍を進める。
     expected: |-
@@ -228,7 +228,7 @@ cases:
     target: "reader/nvr-cache.ts の NvrCache"
     design_ref: "detailed-design.md §4.21、functional-design.md §4.10"
     spec_file: bundle-editor/packages/app/test/reader/nvr-cache.test.ts
-    implemented: false
+    implemented: true
     input: |-
       地点 1〜9 を持つ makeViewerBundle で、解凍の回数を vi.spyOn で数える。a. 1〜8 を読み、1 をもう 1 度使い、9 を読み、続けて 1 と 2 を読む b. 新しいキャッシュで地点 5 を同時に 2 回求める
     expected: |-
@@ -244,7 +244,7 @@ cases:
     target: "reader/cloud-store.ts・ReaderService の cloudPrepare"
     design_ref: "detailed-design.md §4.21、detailed-design.md §2.10、detailed-design.md §3.10"
     spec_file: bundle-editor/packages/app/test/reader/cloud-store.test.ts
-    implemented: false
+    implemented: true
     input: |-
       core の makePotree の TREE_T(プロキシの r0 を持つ)で、データセットごとに rgbMax を a. [255, 255, 255] b. [255, 256, 255] c. 書かない にした 3 データセットの makeViewerBundle。boundingBox は min (0, 0, 0)・max (8, 8, 8)。各データセットの cloudPrepare を送る。
     expected: |-
@@ -261,7 +261,7 @@ cases:
     target: "reader/cloud-store.ts・ReaderService の cloudNode"
     design_ref: "detailed-design.md §4.21、detailed-design.md §3.10"
     spec_file: bundle-editor/packages/app/test/reader/cloud-store.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makePotree の scale 0.001・offset (100000, 200000, 0)・boundingBox min (100000, 200000, 0)・max (100008, 200008, 8)、木は r と子 r7、点を指定する。a. rgbMax [255, 255, 255](色の倍率 1)のデータセットで r の点(整数座標 (12345, 2000, 7000)・色 (200, 0, 255))と r7 の点(整数座標 (5000, 6000, 7000)) b. rgbMax [65535, 65535, 65535](色の倍率 256)のデータセットで同じ位置・色 (51200, 0, 65280)
     expected: |-
@@ -278,7 +278,7 @@ cases:
     target: "reader/cloud-store.ts の異常系"
     design_ref: "detailed-design.md §4.21、detailed-design.md §3.10、functional-design.md §4.14"
     spec_file: bundle-editor/packages/app/test/reader/cloud-store.test.ts
-    implemented: false
+    implemented: true
     input: |-
       データセット 0 は makePotree の boundingBox null、データセット 1 は undecompressable 'r1'、データセット 2 は正しい点群の makeViewerBundle。a. 0 の cloudPrepare b. 1 の cloudPrepare の後に r1・r1・r の cloudNode c. 2 の cloudPrepare と cloudNode r
     expected: |-
@@ -294,7 +294,7 @@ cases:
     target: "reader/work-dir.ts・ReaderService の cloudPrepare"
     design_ref: "detailed-design.md §2.10、detailed-design.md §3.10、functional-design.md §4.14"
     spec_file: bundle-editor/packages/app/test/reader/work-dir.test.ts
-    implemented: false
+    implemented: true
     input: |-
       作業領域を作る mkdtemp を vi.mock か vi.spyOn で EACCES を投げるようにして、open の後に cloudPrepare を送り、続けて panoLevel を送る。
     expected: |-
@@ -310,7 +310,7 @@ cases:
     target: "reader/project-ops.ts の projectProbe"
     design_ref: "detailed-design.md §3.10、functional-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
-    implemented: false
+    implemented: true
     input: |-
       site.bundle(makeViewerBundle、serial "123")の隣の site.mask.json を a. 置かない b. 識別が一致する正しいプロジェクト c. fileName だけ "other.bundle" d. size だけ 1 違う e. serial だけ "999" f. 3 つとも違う g. 読めない JSON h. version 2 にして、open の後に projectProbe を送る。
     expected: |-
@@ -328,7 +328,7 @@ cases:
     target: "reader/project-ops.ts の projectOpen"
     design_ref: "detailed-design.md §3.10、functional-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-468 の bundle を open して、別のフォルダに置いた a. 識別が一致するプロジェクト b. serial の違うプロジェクト c. 読めない JSON のパスで projectOpen を送る。
     expected: |-
@@ -344,7 +344,7 @@ cases:
     target: "reader/project-ops.ts の projectSave"
     design_ref: "detailed-design.md §3.10、detailed-design.md §3.8、detailed-design.md §5.17"
     spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
-    implemented: false
+    implemented: true
     input: |-
       open していない ReaderService に、bundle のパス B と正しい値 V で: a. 無いパスへ create b. 中身 "old" のパスへ create c. 中身 "old" のパスへ overwrite d. B へ overwrite e. volumes が {} の値を無いパスへ create f. 無いフォルダの下のパスへ create
     expected: |-
@@ -361,7 +361,7 @@ cases:
     target: "reader/work-dir.ts・ReaderService の shutdown"
     design_ref: "detailed-design.md §2.10、detailed-design.md §4.20"
     spec_file: bundle-editor/packages/app/test/reader/work-dir.test.ts
-    implemented: false
+    implemented: true
     input: |-
       点群を持つ 2 データセットの makeViewerBundle を open し、a. open の直後 b. データセット 0・1 の cloudPrepare の後 c. shutdown の後 に、os.tmpdir() の直下の WORK_DIR_PREFIX + "app-" + process.pid + "-" で始まるフォルダを数える。
     expected: |-
@@ -376,7 +376,7 @@ cases:
     target: "reader/occlusion.ts の深度の控え"
     design_ref: "detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-458 の b の bundle(+90°)で NvrArchive.decodeDepth を vi.spyOn で記録し、markers を P・P・P2・P の順に送る(P2 は別の地点で同じ深度の場面)。
     expected: |-
@@ -392,7 +392,7 @@ cases:
     target: "reader/occlusion.ts の画素の丸め"
     design_ref: "detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階の無い bundle で、正距円筒の深度を最下行だけ 100 m・他を 0.5 m にした makeDepthScene の地点 P(cam_head (0, 0, 3)・恒等・footprint (0, 0, 3))。候補の footprint を 1 つずつ a. (0, 0, 1.5)(真下。緯度 −90° で y = H) b. (0, 0, 4.5)(真上) c. (−2, 0, 3)(経度 180°)にして markers を送る。
     expected: |-
@@ -407,7 +407,7 @@ cases:
     target: "reader/nvr-cache.ts の失敗の枝"
     design_ref: "detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/nvr-cache.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeNvr の corrupt 'hash' の地点を a. 同時に 2 回求める b. a の後にもう 1 度求める。解凍の回数を数える。
     expected: |-
@@ -423,7 +423,7 @@ cases:
     target: "ReaderService の準備の列"
     design_ref: "detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       Bundle.openCloud を vi.spyOn で止められるようにし、データセット 0・1 の cloudPrepare をこの順に送る。0 が止まっている間に current の panoLevel を 2 つ送る。
     expected: |-
@@ -439,7 +439,7 @@ cases:
     target: "reader/reader-service.ts・reader/reader-entry.ts の原文"
     design_ref: "detailed-design.md §4.21"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       join(process.cwd(), 'packages/app/src/reader') の下の *.ts の import の指定子を拾う。
     expected: |-

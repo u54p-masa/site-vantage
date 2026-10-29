@@ -74,7 +74,9 @@ export function isPointVisible(camPosition: Vec3, camQuaternion: Quat, p: Vec3, 
   return s === 0 || s >= d - OCCLUSION_TOLERANCE_M;
 }
 
-/** マーカーが見えているか(5 点のどれかが見えていれば真)。 */
+/** マーカーが見えているか(5 点のどれかが見えていれば真)。5 点とも引く(当たるタイルの集合を地点ごとに一定にするため)。 */
 export function isMarkerVisible(camPosition: Vec3, camQuaternion: Quat, footprint: Vec3, lookup: DepthLookup): boolean {
-  return markerSamplePoints(footprint).some((p) => isPointVisible(camPosition, camQuaternion, p, lookup));
+  return markerSamplePoints(footprint)
+    .map((p) => isPointVisible(camPosition, camQuaternion, p, lookup))
+    .some((v) => v);
 }

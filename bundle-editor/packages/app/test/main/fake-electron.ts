@@ -1,0 +1,132 @@
+// 偽の electron(試験用)。main/・preload が使う口だけを持ち、登録されたハンドラを取り出せるようにする。
+import { EventEmitter } from 'node:events';
+import { vi } from 'vitest';
+
+export class FakeWebContents extends EventEmitter {
+  windowOpenHandler: ((d: { url: string }) => { action: string }) | null = null;
+  readonly sent: { channel: string; args: unknown[] }[] = [];
+  readonly posted: { channel: string; message: unknown; transfer: unknown[] }[] = [];
+  setWindowOpenHandler(h: (d: { url: string }) => { action: string }): void {
+    this.windowOpenHandler = h;
+  }
+  send(channel: string, ...args: unknown[]): void {
+    this.sent.push({ channel, args });
+  }
+  postMessage(channel: string, message: unknown, transfer: unknown[] = []): void {
+    this.posted.push({ channel, message, transfer });
+  }
+}
+
+export class FakeBrowserWindow extends EventEmitter {
+  static readonly created: FakeBrowserWindow[] = [];
+  readonly options: { webPreferences: Record<string, unknown> };
+  readonly webContents = new FakeWebContents();
+  destroyed = false;
+  closeCalls = 0;
+  constructor(options: { webPreferences: Record<string, unknown> }) {
+    super();
+    this.options = options;
+    FakeBrowserWindow.created.push(this);
+  }
+  isDestroyed(): boolean {
+    return this.destroyed;
+  }
+  loadURL = vi.fn(async () => undefined);
+  show = vi.fn();
+  focus = vi.fn();
+  restore = vi.fn();
+  isMinimized = (): boolean => false;
+  close(): void {
+    this.closeCalls++;
+    const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    this.emit('close', event);
+    if (!event.defaultPrevented) this.destroyed = true;
+  }
+}
+
+export interface FakeElectron {
+  readonly calls: string[];
+  readonly app: EventEmitter & { readonly isPackaged: boolean };
+  readonly ready: { resolve: () => void };
+  readonly module: Record<string, unknown>;
+  readonly beforeRequest: { handler: ((d: { url: string }, cb: (r: { cancel: boolean }) => void) => void) | null };
+  readonly permission: { request: ((c: unknown, p: string, cb: (ok: boolean) => void) => void) | null; check: ((...a: unknown[]) => boolean) | null };
+  readonly ipcHandlers: Map<string, (...a: unknown[]) => unknown>;
+  readonly forks: FakeUtility[];
+}
+
+export class FakeUtility extends EventEmitter {
+  static nextPid = 40000;
+  readonly pid = FakeUtility.nextPid++;
+  readonly messages: { message: unknown; transfer: unknown[] }[] = [];
+  readonly killed = vi.fn(() => true);
+  readonly modulePath: string;
+  constructor(modulePath: string) {
+    super();
+    this.modulePath = modulePath;
+  }
+  postMessage(message: unknown, transfer: unknown[] = []): void {
+    this.messages.push({ message, transfer });
+  }
+  kill(): boolean {
+    return this.killed();
+  }
+}
+
+/** 偽の electron を作る。options.lock は requestSingleInstanceLock の値。 */
+export function createFakeElectron(options: { lock?: boolean; isPackaged?: boolean } = {}): FakeElectron {
+  const calls: string[] = [];
+  let resolveReady!: () => void;
+  const readyPromise = new Promise<void>((r) => (resolveReady = r));
+  const app = Object.assign(new EventEmitter(), {
+    isPackaged: options.isPackaged ?? false,
+    setName: vi.fn((n: string) => calls.push(`setName:${n}`)),
+    requestSingleInstanceLock: vi.fn(() => options.lock ?? true),
+    quit: vi.fn(() => calls.push('quit')),
+    exit: vi.fn((code: number) => calls.push(`exit:${code}`)),
+    whenReady: vi.fn(() => {
+      calls.push('whenReady');
+      return readyPromise;
+    }),
+    commandLine: { appendSwitch: vi.fn((s: string) => calls.push(`appendSwitch:${s}`)) },
+  });
+  const beforeRequest: FakeElectron['beforeRequest'] = { handler: null };
+  const permission: FakeElectron['permission'] = { request: null, check: null };
+  const ipcHandlers = new Map<string, (...a: unknown[]) => unknown>();
+  const forks: FakeUtility[] = [];
+  const module: Record<string, unknown> = {
+    app,
+    BrowserWindow: FakeBrowserWindow,
+    Menu: { setApplicationMenu: vi.fn((m: unknown) => calls.push(`setApplicationMenu:${String(m)}`)) },
+    protocol: { registerSchemesAsPrivileged: vi.fn((s: unknown) => calls.push(`registerSchemesAsPrivileged:${JSON.stringify(s)}`)) },
+    session: {
+      defaultSession: {
+        webRequest: { onBeforeRequest: vi.fn((_f: unknown, h: FakeElectron['beforeRequest']['handler']) => (beforeRequest.handler = h)) },
+        setPermissionRequestHandler: vi.fn((h: FakeElectron['permission']['request']) => (permission.request = h)),
+        setPermissionCheckHandler: vi.fn((h: FakeElectron['permission']['check']) => (permission.check = h)),
+        protocol: { handle: vi.fn() },
+      },
+    },
+    ipcMain: {
+      handle: vi.fn((ch: string, h: (...a: unknown[]) => unknown) => ipcHandlers.set(ch, h)),
+      on: vi.fn((ch: string, h: (...a: unknown[]) => unknown) => ipcHandlers.set(`on:${ch}`, h)),
+    },
+    utilityProcess: {
+      fork: vi.fn((path: string) => {
+        const u = new FakeUtility(path);
+        forks.push(u);
+        return u;
+      }),
+    },
+    MessageChannelMain: class {
+      readonly port1 = { side: 1 };
+      readonly port2 = { side: 2 };
+    },
+    dialog: {
+      showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })),
+      showSaveDialog: vi.fn(async () => ({ canceled: true })),
+      showMessageBox: vi.fn(async () => ({ response: 2 })),
+    },
+  };
+  return { calls, app, ready: { resolve: resolveReady }, module, beforeRequest, permission, ipcHandlers, forks };
+}

@@ -33,7 +33,8 @@ const bridge: BundleEditorBridge = {
     return () => ipcRenderer.removeListener(CHANNELS.readerExited, fn);
   },
   setDirty: (dirty: boolean) => {
-    if (typeof dirty === 'boolean') ipcRenderer.send(CHANNELS.setDirty, dirty);
+    if (typeof dirty !== 'boolean') throw new TypeError('dirty');
+    ipcRenderer.send(CHANNELS.setDirty, dirty);
   },
   onSaveBeforeClose: (handler) => {
     const fn = (_e: unknown, requestId: unknown): void => {

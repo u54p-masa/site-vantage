@@ -1,0 +1,64 @@
+// scripts/merge-i18n.ts と実物の辞書(詳細設計 §3.11。test-unit/app-main.yml の UT-537・UT-538)。
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ERROR_CODES, WARNING_CODES } from '@bundle-editor/core';
+import { mergeDictionaries, mergeI18n } from '../../scripts/merge-i18n.ts';
+import { APP_ERROR_CODES, APP_WARNING_CODES } from '../../src/shared/protocol.ts';
+
+describe('UT-537 merge-i18n はアプリの辞書に CLI の辞書の error・warning だけを足し、アプリの辞書が error・warning を持てば止める', () => {
+  it('UT-537 a〜c', () => {
+    const root = mkdtempSync(join(tmpdir(), 'be-app-i18n-'));
+    try {
+      const app = join(root, 'app');
+      const write = (path: string, value: unknown) => {
+        mkdirSync(join(path, '..'), { recursive: true });
+        writeFileSync(path, JSON.stringify(value));
+      };
+      const cli = { error: { E: 'e' }, warning: { W: 'w' }, inspect: { x: 1 } };
+      write(join(root, 'cli', 'src', 'i18n', 'ja.json'), cli);
+      write(join(app, 'src', 'renderer', 'i18n', 'ja.json'), { app: { a: 1 }, topBar: { b: 2 } });
+      const out = mergeI18n(app);
+      const merged = JSON.parse(readFileSync(out, 'utf8')) as Record<string, unknown>;
+      expect(new Set(Object.keys(merged))).toEqual(new Set(['app', 'topBar', 'error', 'warning']));
+      expect(merged['error']).toEqual(cli.error);
+      expect(merged['warning']).toEqual(cli.warning);
+      for (const ns of ['error', 'warning']) {
+        rmSync(out, { force: true });
+        write(join(app, 'src', 'renderer', 'i18n', 'ja.json'), { app: {}, [ns]: {} });
+        expect(() => mergeI18n(app)).toThrow();
+        expect(existsSync(out)).toBe(false);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+function files(dir: string, ext: RegExp): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? files(join(dir, d.name), ext) : ext.test(d.name) ? [join(dir, d.name)] : []));
+}
+
+describe('UT-538 実物の辞書: アプリの名前空間が設計どおりで、合成した辞書に core とアプリの全コードのキーがあり、コードが引くキーは辞書にある', () => {
+  it('UT-538 名前空間・コードのキー・コードが引くキー', () => {
+    const app = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
+    const cli = JSON.parse(readFileSync(join(process.cwd(), 'packages/cli/src/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
+    expect(new Set(Object.keys(app))).toEqual(new Set(['app', 'topBar', 'list', 'view', 'cloud', 'map', 'status', 'project', 'confirm', 'appError', 'appWarning']));
+    const merged = mergeDictionaries(app, cli);
+    const has = (key: string): boolean => typeof key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], merged) === 'string';
+    const required = [
+      ...Object.values(ERROR_CODES).map((c) => `error.${c}`),
+      ...Object.values(WARNING_CODES).map((c) => `warning.${c}`),
+      ...Object.keys(APP_ERROR_CODES).map((c) => `appError.${c}`),
+      ...Object.keys(APP_WARNING_CODES).map((c) => `appWarning.${c}`),
+    ];
+    expect(required.filter((k) => !has(k))).toEqual([]);
+    const ns = Object.keys(app).concat(['error', 'warning']).join('|');
+    const literal = new RegExp(`['"\`]((?:${ns})\\.[A-Za-z0-9_]+)['"\`]`, 'g');
+    const sources = [...files(join(process.cwd(), 'packages/app/src/renderer'), /\.(ts|html)$/), join(process.cwd(), 'packages/app/src/main/strings.ts'), join(process.cwd(), 'packages/app/src/main/dialogs.ts')];
+    const keys = new Set(sources.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(literal)].map((m) => m[1]!)));
+    expect(keys.size).toBeGreaterThan(0);
+    expect([...keys].filter((k) => !has(k))).toEqual([]);
+  });
+});

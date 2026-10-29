@@ -12,7 +12,7 @@ cases:
     target: "main/window.ts・main/main.ts の起動"
     design_ref: "detailed-design.md §4.25、detailed-design.md §4.20、detailed-design.md §2.10"
     spec_file: bundle-editor/packages/app/test/main/window.test.ts
-    implemented: false
+    implemented: true
     input: |-
       app.isPackaged 偽・環境変数 BUNDLE_EDITOR_DEVTOOLS なしで a. requestSingleInstanceLock が真のとき起動する b. 偽のとき起動する
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "main/app-protocol.ts・main/main.ts の ready 前の設定"
     design_ref: "detailed-design.md §4.25"
     spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
-    implemented: false
+    implemented: true
     input: |-
       偽の app の whenReady を止めた状態で main を読み込む。
     expected: |-
@@ -45,7 +45,7 @@ cases:
     target: "main/network-guard.ts の NetworkGuard"
     design_ref: "detailed-design.md §4.25、functional-design.md §4.15"
     spec_file: bundle-editor/packages/app/test/main/network-guard.test.ts
-    implemented: false
+    implemented: true
     input: |-
       onBeforeRequest に渡されたハンドラへ URL を渡す。a. 開発の条件でない: app://bundle-editor/index.html・app://bundle-editor/i18n/ja.json・blob:app://bundle-editor/0a1b・data:image/png;base64,AA・http://example.com/・https://example.com/・ws://localhost:1/・file:///etc/passwd・app://other/x・app://bundle-editor.evil/x・devtools://devtools/bundled/x b. 開発の条件で devtools://devtools/bundled/x c. 取り消される URL u1〜u25 を順に渡す(新しい NetworkGuard)
     expected: |-
@@ -61,7 +61,7 @@ cases:
     target: "main/app-protocol.ts の要求の解決"
     design_ref: "detailed-design.md §4.25"
     spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一時フォルダ R に browser/index.html・browser/i18n/ja.json と、browser の外の secret.txt を置き、R/browser を配る根にして protocol.handle のハンドラへ URL を渡す: a. app://bundle-editor/index.html b. app://bundle-editor/i18n/ja.json c. app://bundle-editor/missing.js d. app://other/index.html e. app://bundle-editor/../secret.txt
     expected: |-
@@ -77,7 +77,7 @@ cases:
     target: "main/app-protocol.ts の CSP・renderer の index.html"
     design_ref: "detailed-design.md §4.25、functional-design.md §4.15"
     spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-523 の a(200)と c(404)の応答の Content-Security-Policy ヘッダ b. join(process.cwd(), 'packages/app/src/renderer') の下の index.html の meta http-equiv="Content-Security-Policy" の content。どれも ; で区切り、前後の空白を除いた指令の集合にする。
     expected: |-
@@ -92,7 +92,7 @@ cases:
     target: "main/window.ts の webContents と session の設定"
     design_ref: "detailed-design.md §4.25、functional-design.md §4.15"
     spec_file: bundle-editor/packages/app/test/main/window.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. app の web-contents-created に偽の webContents を渡し、will-navigate・will-redirect・will-attach-webview の事象を送る b. その setWindowOpenHandler に https://example.com/ と app://bundle-editor/x を渡す c. session の権限の要求のハンドラに media・geolocation・notifications、権限の確認のハンドラに media d. join(process.cwd(), 'packages/app/src') の下の *.ts の原文
     expected: |-
@@ -110,7 +110,7 @@ cases:
     target: "main/test-hooks.ts・main/window.ts の有効の条件"
     design_ref: "detailed-design.md §5.18、detailed-design.md §4.25"
     spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
-    implemented: false
+    implemented: true
     input: |-
       (isPackaged, 値) を a. (偽, "1") b. (偽, なし) c. (偽, "0") d. (偽, "true") e. (真, "1") にして、BUNDLE_EDITOR_TEST_HOOKS と BUNDLE_EDITOR_DEVTOOLS のそれぞれで起動する。
     expected: |-
@@ -126,7 +126,7 @@ cases:
     target: "main/test-hooks.ts の中身"
     design_ref: "detailed-design.md §5.18"
     spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
-    implemented: false
+    implemented: true
     input: |-
       試験用の口を有効にし、NetworkGuard に取り消される URL を 3 つ渡し、ReaderHost で世代 1 を起こして確定してから、口で読み、kill の口を呼ぶ。
     expected: |-
@@ -142,7 +142,7 @@ cases:
     target: "main/ipc.ts の送り手の検査"
     design_ref: "detailed-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ipcMain.handle に登録された startReader のハンドラを、a. 送り手がアプリのウィンドウ・フレームの URL app://bundle-editor/index.html b. 送り手が別の webContents c. フレームの URL app://bundle-editor.evil/ d. https://example.com/ で呼ぶ。
     expected: |-
@@ -157,7 +157,7 @@ cases:
     target: "preload/preload.ts"
     design_ref: "detailed-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/main/preload.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. contextBridge.exposeInMainWorld に渡された口 b. 口を confirmUnsaved('quit')・commitReader(1.5)・commitReader('1')・setDirty('yes') と、confirmUnsaved('openBundle')・commitReader(2)・setDirty(true) で呼ぶ c. ipcRenderer へ be:reader:port の事象を port と世代 2 付きで送る d. onReaderExited の解除の関数を呼んでから終了の事象を送る
     expected: |-
@@ -175,7 +175,7 @@ cases:
     target: "main/reader-host.ts の ReaderHost の世代"
     design_ref: "detailed-design.md §4.20、detailed-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
-    implemented: false
+    implemented: true
     input: |-
       偽の utilityProcess・MessageChannelMain で、start を 3 回呼び、続けて a. commit(2) b. (新しい ReaderHost で 3 つ起こして)discard(3)
     expected: |-
@@ -191,7 +191,7 @@ cases:
     target: "main/reader-host.ts の止め方と異常終了"
     design_ref: "detailed-design.md §4.20、detailed-design.md §2.10"
     spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
-    implemented: false
+    implemented: true
     input: |-
       os.tmpdir() に偽の pid の bundle-editor-app-<pid>-x を作った世代 1(今の世代)と世代 2 で: a. 世代 2 を止め、4,999 ms 後と 5,000 ms 後を見る b. 世代 2 を止め、1,000 ms 後に exit する c. 止める指示なしに世代 1 が exit する d. 止める指示なしに世代 2(今でない)が exit する e. before-quit を発火させる
     expected: |-
@@ -208,7 +208,7 @@ cases:
     target: "main/window.ts の close の扱い"
     design_ref: "detailed-design.md §4.20、detailed-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/main/window.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ウィンドウの close を発火させる: a. 未保存の印が偽 b. 真で確認が save、レンダラが成功を返す c. save でレンダラが失敗を返す d. discard e. cancel f. save でレンダラが応えず、29,999 ms と 30,000 ms を見て、もう 1 度 close を発火させる
     expected: |-
@@ -225,7 +225,7 @@ cases:
     target: "main/stale-work-dirs.ts"
     design_ref: "detailed-design.md §2.10、detailed-design.md §4.20、detailed-design.md §7"
     spec_file: bundle-editor/packages/app/test/main/stale-work-dirs.test.ts
-    implemented: false
+    implemented: true
     input: |-
       試験用の一時フォルダを一時フォルダの根にして、bundle-editor-app-101-a・bundle-editor-app-102-b・bundle-editor-app-103-c・bundle-editor-101-d(CLI の作業領域)・other を作る。process.kill(pid, 0) を、101 は ESRCH、102 は成功、103 は EPERM を投げるようにして掃除する。
     expected: |-
@@ -240,7 +240,7 @@ cases:
     target: "main/dialogs.ts"
     design_ref: "detailed-design.md §4.20、detailed-design.md §3.9、functional-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
-    implemented: false
+    implemented: true
     input: |-
       dialogs.ts を読み込んだ後に、偽の electron の dialog.showOpenDialog・showSaveDialog を差し替える。a. openBundleDialog で選ばれた /d/site.bundle を返す b. openBundleDialog で canceled c. openProjectDialog d. bundle /d/site.bundle を開いた状態の saveProjectDialog で canceled
     expected: |-
@@ -257,7 +257,7 @@ cases:
     target: "main/dialogs.ts・main/strings.ts の未保存の確認"
     design_ref: "detailed-design.md §3.9、detailed-design.md §3.11"
     spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成した辞書を読んだ状態で、kind openBundle・openProject・newProject・closeBundle の confirmUnsaved を呼び、偽の showMessageBox が各ボタンの番号と cancelId を返す。
     expected: |-
@@ -273,7 +273,7 @@ cases:
     target: "main/strings.ts"
     design_ref: "detailed-design.md §3.11"
     spec_file: bundle-editor/packages/app/test/main/strings.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成済みの辞書のパスに a. 正しい辞書 b. ファイルなし c. 読めない JSON d. confirm の無い辞書 e. app の無い辞書 を置いて起動する。
     expected: |-
@@ -288,7 +288,7 @@ cases:
     target: "scripts/merge-i18n.ts"
     design_ref: "detailed-design.md §3.11"
     spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一時フォルダの辞書で、a. アプリ { app: {…}, topBar: {…} } と CLI { error: {…}, warning: {…}, inspect: {…} } を合成する b. アプリが error を持つ c. アプリが warning を持つ
     expected: |-
@@ -304,7 +304,7 @@ cases:
     target: "renderer/i18n/ja.json・CLI の辞書・merge-i18n の合成"
     design_ref: "detailed-design.md §3.11、functional-design.md §2.16"
     spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
-    implemented: false
+    implemented: true
     input: |-
       join(process.cwd(), …) で packages/app/src/renderer/i18n/ja.json と packages/cli/src/i18n/ja.json を読み、合成の関数に通す。renderer の *.ts・*.html と main/strings.ts の原文から、アプリの名前空間か error・warning に . を続けた文字列リテラルのキーを拾う。
     expected: |-
@@ -321,7 +321,7 @@ cases:
     target: "main/app-protocol.ts のパスの検査の枝"
     design_ref: "detailed-design.md §4.25"
     spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-523 の R で、app://bundle-editor に続けて a. /%2e%2e/secret.txt b. /..%2Fsecret.txt c. /i18n%2F..%2F..%2Fsecret.txt d. /..%5Csecret.txt を渡す。
     expected: |-

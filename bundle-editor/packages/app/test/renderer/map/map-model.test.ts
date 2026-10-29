@@ -1,0 +1,86 @@
+// renderer/map/map-model.ts(詳細設計 §4.24。test-unit/app-renderer.yml の UT-495〜UT-497)。
+import { describe, expect, it } from 'vitest';
+import { FAN_RADIUS_PX, MapModel, applyAffine, fanOf, hitMarker, mapPlacement } from '../../../src/renderer/map/map-model.ts';
+import type { BundleSummary, SummaryPanorama } from '../../../src/shared/summary.ts';
+
+const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const close = (a: readonly number[], b: readonly number[]) => b.forEach((v, i) => expect(Math.abs(a[i]! - v)).toBeLessThanOrEqual(1e-9));
+
+describe('UT-495 地図の画素の左上の角 (i, j) をデータセット座標 (ox + i·res, oy + (H − j)·res) に置き、origin の回転と site_transform の xy を当てる', () => {
+  it('UT-495 a〜d', () => {
+    const a = mapPlacement(4, 0.5, [10, 20, 0], I, [0, 0, 0]);
+    close(applyAffine(a, 0, 0), [10, 22]);
+    close(applyAffine(a, 6, 4), [13, 20]);
+    close(applyAffine(a, 0.5, 0.5), [10.25, 21.75]);
+    const b = mapPlacement(4, 0.5, [10, 20, Math.PI / 2], I, [0, 0, 0]);
+    close(applyAffine(b, 0, 0), [8, 20]);
+    close(applyAffine(b, 6, 4), [10, 23]);
+    const rot = [0, -1, 0, 1, 0, 0, 0, 0, 1];
+    const c = mapPlacement(4, 0.5, [10, 20, Math.PI / 2], rot, [1, 2, 3]);
+    close(applyAffine(c, 0, 0), [-19, 10]);
+    const d = mapPlacement(4, 0.5, [10, 20, Math.PI / 2], [0, -1, 5, 1, 0, 5, 1, 0, 1], [1, 2, 7]);
+    close(applyAffine(d, 0, 0), [-19, 10]);
+  });
+});
+
+describe('UT-496 地図のマーカーの当たりは選んだ階の hidden でない地点のうち 8 px 以内で最も近いもの、扇の開きは水平の画角', () => {
+  it('UT-496 a・b', () => {
+    const markers = [
+      { key: 'M1', x: 100, y: 100, hidden: false, onFloor: true },
+      { key: 'M2', x: 105, y: 100, hidden: false, onFloor: true },
+      { key: 'M3', x: 101, y: 100, hidden: true, onFloor: true },
+      { key: 'M4', x: 100, y: 101, hidden: false, onFloor: false },
+    ];
+    expect([[100, 108], [100, 108.01], [103, 100], [100.5, 101]].map(([x, y]) => hitMarker(markers, x!, y!))).toEqual(['M1', null, 'M2', 'M1']);
+    expect(Math.abs(fanOf(0, 90, 1).spread - 90)).toBeLessThanOrEqual(1e-9);
+    const f = fanOf(30, 60, 2);
+    expect(Math.abs(f.spread - (2 * Math.atan(2 * Math.tan(Math.PI / 6)) * 180) / Math.PI)).toBeLessThanOrEqual(1e-9);
+    expect(f.heading).toBe(30);
+    expect(f.radius).toBe(FAN_RADIUS_PX);
+  });
+});
+
+function pano(key: string, floor: number | null, fp: [number, number, number]): SummaryPanorama {
+  return { key, dataset: 0, index: 0, name: key, position: fp, quaternion: [1, 0, 0, 0], footprint: fp, hidden: false, hasNvr: true, floor };
+}
+
+function summaryOf(floors: string[], panoramas: SummaryPanorama[]): BundleSummary {
+  return {
+    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
+    datasets: [],
+    panoramas,
+    floors: floors.map((name, i) => ({ id: String(i), name, zMin: i * 3, zMax: i * 3 + 3, polygon: [] })),
+    warnings: [],
+  };
+}
+
+describe('UT-497 階のタブは scs_z_min の昇順で、利用者が選んだ階は今の地点の階が変わるまで保ち、階が無ければタブを出さない', () => {
+  it('UT-497 a〜e', () => {
+    const P1 = pano('P1', 0, [0, 0, 0]);
+    const P2 = pano('P2', 0, [10, 0, 0]);
+    const P3 = pano('P3', 1, [0, 10, 3]);
+    const m = new MapModel();
+    m.setSummary(summaryOf(['1F', '2F', '3F'], [P1, P2, P3]));
+    m.setViewport(200, 100);
+    m.onCurrent(P1);
+    m.fit();
+    expect(m.tabs().map((t) => t.name)).toEqual(['1F', '2F', '3F']);
+    const inside = () => m.screenMarkers().filter((s) => s.onFloor).every((s) => s.x >= 0 && s.x <= 200 && s.y >= 0 && s.y <= 100);
+    expect(inside()).toBe(true);
+    m.selectFloor(2);
+    expect(m.floor).toBe(2);
+    m.onCurrent(P2);
+    expect(m.floor).toBe(2);
+    expect(m.onCurrent(P3)).toBe(true);
+    m.fit();
+    expect(m.floor).toBe(1);
+    expect(inside()).toBe(true);
+    const none = new MapModel();
+    none.setSummary(summaryOf([], [pano('Q', null, [0, 0, 0])]));
+    expect(none.tabs()).toEqual([]);
+    expect(none.isOnFloor(pano('Q', null, [0, 0, 0]))).toBe(true);
+    m.ensureVisible(1000, 1000);
+    const [sx, sy] = m.toScreen(1000, 1000);
+    close([sx, sy], [100, 50]);
+  });
+});
