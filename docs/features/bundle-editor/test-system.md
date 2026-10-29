@@ -121,7 +121,7 @@ updated: 2026-10-30
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(アプリ閲覧 ST-23〜ST-36 ほか 28 件: pass 18・fail 0・blocked 6(Windows の実機待ち)。前回 fail の ST-31・ST-S3 は仕様・実装の修正後に再実施して pass。CLI 側は 2026-10-29 のまま)
-- 実施したタスク: [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)(CLI 側は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)。記録は結果ファイルの meta.last_run)
+- 最終実施: 2026-10-30(マスクの適用 ST-12〜22・ST-P3・P4・ST-S2・ST-O5〜O7 と ST-6 の再実施: pass 8(ST-14・15・16・20・21・O7・S2・P4)+ST-6 pass、fail 4(ST-12・13 判定式と Q の定義、ST-22 の VLX、ST-P3 が M6 358 秒・VLX 559 秒で 5 分超)、blocked 5(ST-19 は利用者の IVION 取り込み待ち、ST-O5・O6 は Windows・macOS、ST-17・18 は目視の向きの実測を未実施)。ファイル全体は pass 42・fail 4・blocked 13)
+- 実施したタスク: [20261029-02-bundle-editor-mask-apply](../../tasks/doing/20261029-02-bundle-editor-mask-apply.md)(アプリ閲覧は [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)・CLI 側 01 は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)。記録は結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
