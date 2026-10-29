@@ -13,8 +13,8 @@ meta:
     task: ../../tasks/doing/20261029-01-bundle-editor-core.md   # 実施したタスク(記録欄に詳細)
     environment: "devcontainer(Linux)・Node v24.17.0・CLI bundle-editor/packages/cli/dist/main.js・32 論理コア・ブラウザ/AWS 不使用"         # 対象環境(URL / ローカル)
     renderer: "対象外(CLI のためブラウザ・描画なし)"            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
-    summary: {pass: 15, fail: 0, blocked: 3, untested: 0}
-    not_executed: "ST-10(取り込み)・ST-O2(Windows)・ST-O3(macOS)の 3 件は利用者待ちで未判定。未確認の要件: AC-4(IVION への取り込み)と可用性の Windows・macOS 対応。ST-S1 は strace 無しの代替手段で判定(システムコール水準は未確認)。"        # 実施しなかった範囲と理由(無ければ「なし」)
+    summary: {pass: 16, fail: 0, blocked: 2, untested: 0}
+    not_executed: "ST-O2(Windows)・ST-O3(macOS)の 2 件は利用者待ちで未判定。未確認の要件: 可用性の Windows・macOS 対応。ST-10 は 2026-10-29 に利用者の報告で pass。ST-S1 は strace 無しの代替手段で判定(システムコール水準は未確認)。"        # 実施しなかった範囲と理由(無ければ「なし」)
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
       - "[1] ST-O2: Windows の PC と Node 22.18 以上、ビルドした CLI と手順書。サンプルを PC 上の作業フォルダへコピーし inspect <bundle>・roundtrip <bundle> -o <out>・export --project <mask.json> -o <out> を実行して Node の版・出力・終了コードを返す"
@@ -58,9 +58,9 @@ results:
     date: 2026-10-29
     note: "HEAD を clone(temp/ のサンプル無し)で npm ci・ビルド・vitest run。34 ファイル 472 件が成功、失敗 0・スキップ(pending/todo)0。合成の正距円筒/キューブ nvr(synth.test.ts)等を使うケースが通った。"
   ST-10:
-    status: blocked
+    status: pass
     date: 2026-10-29
-    note: "往復出力 2 本(kke-ns-test_roundtrip.bundle・level-scan_roundtrip.bundle)が元と照合 A・B とも不一致 0(501 件・184 件)の妥当な出力であることまで確認。IVION への取り込み結果は→ common_causes[0]"
+    note: "往復出力 2 本(kke-ns-test_roundtrip.bundle・level-scan_roundtrip.bundle。元と照合 A・B とも不一致 0)を利用者が IVION へアップロード。2026-10-29 に利用者から「M6・VLX とも取り込み・表示 OK」の報告(取り込みはエラー無く完了し、パノラマ(M6 正距円筒・VLX キューブ)と点群が表示された)。FT-10 の修正(points を階層から導き直す)の後も両サンプルの出力は不変(ST-1・ST-2 の再照合で不一致 0)。"
   ST-11:
     status: pass
     date: 2026-10-29
