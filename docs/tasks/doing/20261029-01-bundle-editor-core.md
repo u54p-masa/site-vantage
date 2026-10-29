@@ -4,7 +4,7 @@ type: feature-add
 title: NavVis bundle 編集ツール — コア(bundle・nvr・Potree・PLY の読み書きとプロジェクトファイル)と CLI
 feature: bundle-editor
 target: bundle-editor/(新しい最上位フォルダ。Node + TypeScript。`packages/core` と `packages/cli`)
-status: todo
+status: doing
 created: 2026-10-29
 issue: "2026-10-29 のユーザー指示で起票(壁打ちの結論 docs/idea-navvis-bundle-editor.md が下敷き。11/5 に顧客へ軽く見せる。週末に一気に作る)"
 interactive: true
@@ -82,4 +82,4 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
   - 実施しなかった範囲(対象外・blocked の原因別内訳・未確認のまま残った要件)とその理由(無ければ「なし」)。blocked を残すなら実施に必要なもの(ツール・環境・データ):
   - 不具合と対処(bugfix タスクへ切り出した場合はリンク):
 - ドキュメント量: `lint_docs.py` の結果(error 0 であること)/ 機能フォルダの増分(KB)と、増えた理由が §5 の「書くもの」に該当するか:
-- 積み残し・派生タスク: 後続は [20261029-02-bundle-editor-mask-apply](20261029-02-bundle-editor-mask-apply.md)・[20261029-03-bundle-editor-ui-viewer](20261029-03-bundle-editor-ui-viewer.md)(本タスクの完了後に並行可)・[20261029-04-bundle-editor-ui-edit](20261029-04-bundle-editor-ui-edit.md)
+- 積み残し・派生タスク: 後続は [20261029-02-bundle-editor-mask-apply](../todo/20261029-02-bundle-editor-mask-apply.md)・[20261029-03-bundle-editor-ui-viewer](../todo/20261029-03-bundle-editor-ui-viewer.md)(本タスクの完了後に並行可)・[20261029-04-bundle-editor-ui-edit](../todo/20261029-04-bundle-editor-ui-edit.md)

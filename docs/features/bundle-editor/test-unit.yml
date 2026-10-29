@@ -1,0 +1,48 @@
+# 単体試験仕様ケース定義 — 試験ケースの正はこのファイル(前提環境・方針は test-unit.md、実行結果は test-unit-results.yml)
+# 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる(結果ファイルを結合して出す)
+#
+# 記入ルール:
+# - 人間が観点を足すときは id / title / origin: human / status: draft の数行だけでよい
+# - origin: human のケースをエージェントが削除・改変することは禁止(draft の肉付けのみ可)
+# - 不要になったケースは削除せず status: obsolete にして note に理由を書く
+# - priority: high は「機能の中核・主要な正常系」に付ける(回帰確認の主要項目のみ実行で使う。目安: 機能あたり数件)
+# - accepted_constraint: 「受け入れると決めた不完全な挙動」を固定するケースに付ける(値は受入の根拠へのリンク)
+#   このケースの pass は「要件を満たした」ではなく「合意どおりのままである」ことを意味する
+# - 実行結果はこのファイルに書かない(test-<kind>-results.yml に実行者が書く。定義は振る舞いが変わらない限り差分が出ない状態を保つ)
+# - 1 ケース 2KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。steps / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
+
+meta:
+  feature: bundle-editor
+  kind: unit
+  updated: 2026-10-29
+  framework: "<テストフレームワーク(例 Karma/Jasmine, vitest, pytest)>"
+  command: "<全体の実行コマンド(全体回帰・型検査・ビルドを含む全手順。最終確認ラウンドで使う)>"
+  command_scoped: "<影響スコープに絞った実行コマンド(例 npx ng test --include '<機能フォルダ>/*.spec.ts'。デバッグループ中はこちらだけ回す)>"
+  coverage_basis: 分岐網羅        # ホワイトボックスの網羅基準
+  coverage_target: <カバレッジ目標(%)>
+  # parts:                      # ケースが多い場合の分割(writing-conventions.md §4)。
+  #   - test-unit/<サブ領域>.yml         # 相対パスの列。使うときは cases: をパーツ側へ移す
+
+cases:
+  # ── ブラックボックス(type: blackbox)──
+  - id: UT-1
+    type: blackbox               # blackbox | whitebox
+    title: <検証内容の一言>
+    origin: agent                # agent | human
+    status: active               # active | draft | obsolete
+    priority: high               # high(主要項目) | normal
+    target: <対象の関数/クラス/API>
+    design_ref: "detailed-design.md §…"
+    # accepted_constraint: "requirements.md §6-3"  # 受入済みの制約を固定するケースのみ(下記コメント参照)
+    input: <入力・前提(正常系/異常系/境界値)>
+    expected: <期待出力・期待挙動>
+
+  # ── ホワイトボックス(type: whitebox)──
+  - id: UT-W1
+    type: whitebox
+    title: <通す経路・条件>
+    origin: agent
+    status: active
+    target: <対象>
+    input: <この分岐を通す入力>
+    expected: <期待結果>
