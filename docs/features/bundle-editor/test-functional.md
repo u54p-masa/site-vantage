@@ -69,6 +69,6 @@ updated: 2026-10-29
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
 - 最終実施: 2026-10-29(合格 32 / 不合格 0 / 実施不能 0。不合格だった FT-10・21・23・24 はデバッグ後の再試験で合格)
-- 実施したタスク: [20261029-01-bundle-editor-core](../../tasks/doing/20261029-01-bundle-editor-core.md)(実施記録・レビュー記録はタスクの記録欄)
+- 実施したタスク: [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)(実施記録・レビュー記録はタスクの記録欄)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

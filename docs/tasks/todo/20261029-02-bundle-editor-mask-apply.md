@@ -19,7 +19,7 @@ flow: spec-first
 プロジェクトファイルのマスク定義(3D ボリューム・2D マスク)を bundle に当て、新しい bundle を書き出す処理を `packages/core` に足し、CLI の `export` から呼べるようにする。UI は持たない(UI からも同じ処理を呼ぶ)。
 
 - 壁打ちの結論は [idea-navvis-bundle-editor.md](../../idea-navvis-bundle-editor.md) §5(マスクのモデル)・§8(書き出し処理)。
-- 前提のタスク: [20261029-01-bundle-editor-core](../doing/20261029-01-bundle-editor-core.md)(コアの読み書き・プロジェクトファイル)。
+- 前提のタスク: [20261029-01-bundle-editor-core](../done/20261029-01-bundle-editor-core.md)(コアの読み書き・プロジェクトファイル)。
 
 ## 2. 補足・制約
 

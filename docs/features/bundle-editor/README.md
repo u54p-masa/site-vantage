@@ -29,4 +29,4 @@ NavVis の bundle(zip)を事務所の PC で開き、パノラマと点群に写
 
 | タスク | 変更の要点 | レビュー | 実施 |
 |---|---|---|---|
-| [<ID>](../../tasks/done/<ID>.md) | (一言) | upstream / test-system / なし | 単体・機能・総合 |
+| [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md) | 新設。bundle(zip)・nvr・Potree 2.0・PLY・プロジェクトファイルの読み書きと CLI(inspect・roundtrip・export・init) | なし(Codex を呼ばない運用。人間の壁打ちで代替) | 単体・機能・総合 |

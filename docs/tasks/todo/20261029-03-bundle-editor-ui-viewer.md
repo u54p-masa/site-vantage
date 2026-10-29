@@ -19,7 +19,7 @@ flow: impl-first
 デスクトップアプリの器(Electron)を作り、bundle を開いて**IVION とほぼ同じ見え方・歩き方**で中を見て回れるようにする。編集(マスクの配置)は次タスク。
 
 - 壁打ちの結論と UI 案は [idea-navvis-bundle-editor.md](../../idea-navvis-bundle-editor.md) §6(構成)・§7(UI 案。図 `docs/diagrams/idea-navvis-bundle-editor/ui-pano.png`・`ui-cloud.png`)。
-- 前提のタスク: [20261029-01-bundle-editor-core](../doing/20261029-01-bundle-editor-core.md)。
+- 前提のタスク: [20261029-01-bundle-editor-core](../done/20261029-01-bundle-editor-core.md)。
 
 ## 2. 補足・制約
 
