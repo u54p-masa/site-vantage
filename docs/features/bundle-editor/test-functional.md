@@ -98,11 +98,14 @@ updated: 2026-10-30
 
 - ビルド: `bundle-editor/packages/app` の `build` スクリプト(production。詳細設計 §1.6)で作った成果物を使う。試験の script は `packages/app/e2e/` に置き、`@playwright/test` で書く(ブラウザの取得は要らない)。
 - 仮想ディスプレイ: devcontainer には画面が無いので、試験は `xvfb-run -a` の下で流す(`test:e2e` スクリプトの形。詳細設計 §1.6)。
-- 起動: `@playwright/test` の `_electron.launch` で、`args` に `packages/app` のパスと、ソフトウェアの WebGL(SwiftShader)を許す `--enable-unsafe-swiftshader` を渡す。OS の sandbox が使えないホスト(devcontainer)では `--no-sandbox` も渡す。どちらもアプリのコードには無く、起動の引数でだけ渡す(詳細設計 §5.18)。
+- 起動: `@playwright/test` の `_electron.launch` で、`args` に `packages/app` のパスと、ソフトウェアの WebGL(SwiftShader)を使うための `--enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader`、Chromium の共有メモリを `/dev/shm` でなく一時フォルダ(`TMPDIR`)に作る `--disable-dev-shm-usage` を渡す。OS の sandbox が使えないホスト(devcontainer)では `--no-sandbox` も渡す。どれもアプリのコードには無く、起動の引数でだけ渡す(詳細設計 §5.18)。
+  - devcontainer の `/dev/shm` は 64 MB で、`--use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage` が無いと WebGL の文脈が null になるか、描画のたびに文脈の喪失が続く。
+  - この引数での実効のレンダラは ANGLE の SwiftShader(Vulkan のソフトウェア実装)で、GPU には届かない。見え方の判定は §2.12 の画素の差に限る。
 - 環境変数: `process.env` を写し、次を変えて `env` に渡す。
   - `ELECTRON_RUN_AS_NODE` を消す(devcontainer では VS Code の拡張機能のホストなどから引き継いで立っていることがあり、立っていると Electron が素の Node として動いて窓が開かない)。
   - `BUNDLE_EDITOR_TEST_HOOKS=1` を足す(試験用の口。§2.12)。`BUNDLE_EDITOR_DEVTOOLS` は足さない。
-  - `TMPDIR` をケースの作業フォルダの `tmp`(空のフォルダを先に作る)にする。アプリの一時作業領域はこの下にでき、他の実行のものに触れない。
+  - `TMPDIR` をケースの作業フォルダの `tmp`(空のフォルダを先に作る)にする。アプリの一時作業領域と Chromium の共有メモリはこの下にでき、他の実行のものに触れない。
+  - `BUNDLE_EDITOR_TEST_WORK_ROOT` は、ケースが示すとき(FT-75)だけ足す(口 R。§2.12)。
 - 窓: `firstWindow` で窓を取り、メインの evaluate で窓の内側を 1600 × 1000 にそろえる(画面の座標をケースのあいだでそろえるため)。
 - 確認 W(WebGL): ビューの canvas が現れたら、その canvas で `getContext('webgl2')` を呼び(three が作ったものと同じ文脈が返る)、null でなく `isContextLost()` が偽であることを確かめ、canvas に `webglcontextlost` の受け手を付けて失われたら印を立てる。ケースの判定の前にも印と `isContextLost()` を見る。
   - SwiftShader の下では WebGL の文脈がまれに失われるため、起動ごとに確かめる。失われていたらアプリを閉じ、そのケースを手順 1 からやり直す(2 回まで)。3 回とも失われたら判定せず、実施不能として記録する(アプリの不合格にしない)。
@@ -114,9 +117,11 @@ updated: 2026-10-30
 - 手順 D(ダイアログの差し替え): メインの evaluate で、`dialog` の `showOpenDialog` を、指定のパスを選んだ形の値(取り消しを指定したら `canceled: true`)を返す関数に差し替える。`showSaveDialog` も同じ。差し替えた関数は呼ばれた回数と渡された `options` を `globalThis` に控える(詳細設計 §4.20・§5.18)。
 - 手順 O(bundle を開く): 手順 D で開くダイアログにパスを返させ、上のバーの「開く ▾」→「bundle を開く」を押す。一覧にデータセットの見出しが出て、状態の欄の表示の行に地点が出る(最初の地点の最下段が出た)まで待つ。
 - 口 H(試験用の口。詳細設計 §5.18): メインの evaluate で `globalThis` の試験用の口から、取り消した要求の数と最後の 20 件の URL、読み取りプロセスの世代・pid・一時作業領域のパスを読む。今の読み取りプロセスを kill する口もある。名前は実装の `main/test-hooks.ts` に従う。
+- 口 R(一時作業領域の親。詳細設計 §5.18): 環境変数 `BUNDLE_EDITOR_TEST_WORK_ROOT` にフォルダを渡すと、`BUNDLE_EDITOR_TEST_HOOKS=1` のときだけ、アプリの一時作業領域を `TMPDIR` でなくそのフォルダの下に作る。Chromium の共有メモリは `TMPDIR` のままなので、一時作業領域だけを作れなくできる。
 - 画面の状態: 領域・行・ボタン・吹き出しは部品の `data-testid` で引き、表示は DOM の文字(`innerText`)で読む。押せないことは `disabled` か `aria-disabled` で見る。
 - スクリーンショット: 領域ごとに要素のスクリーンショットを採り、`temp/bundle-editor-ft-shots/<ケース ID>/` に名前を付けて残す。
   - 比べ方: 2 枚の RGB の画素の差の絶対値の平均を D とし、「変わる」は D ≥ 2、「変わらない」は D ≤ 0.5。「空でない」は画素の値の標準偏差が 5 以上(一色の塗りでない)。
+  - 局所の比べ方(小さな要素): 2D 地図の扇(半径 40 px)や地点の円のような小さな要素の変化は、全面の D が 1 にも届かない(実測 0.08〜0.22)ため、ケースが示す矩形 R を 2 枚の同じ位置から切り出して比べる。R は canvas の中に切り詰める。RGB のいずれかのチャネルの差の絶対値が 16 以上の画素を変化画素とし、「R で変わる」は R の中の変化画素が 100 以上をいう(扇・円の移動の実測は 450〜1400 画素)。
 
 ### 2.13. 要約の控え(手順 S)
 

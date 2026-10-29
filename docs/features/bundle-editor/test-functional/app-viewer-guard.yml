@@ -108,7 +108,7 @@ cases:
       - "手順 O でコピーを開き、口 H で世代 g1 と pid を読む。"
       - "手順 O で dummy.bundle、続けて none.bundle を開こうとし、それぞれの知らせを読む。10 秒待って、窓の題・一覧・状態の欄と口 H を読む。"
     expected:
-      - "手順 1 で日本語のエラーの知らせが出て、ビューに「bundle を開いてください」が残り、一覧が空。"
+      - "手順 1 でビューに日本語のエラーの文言が出て(「bundle を開いてください」は消える)、一覧が空。"
       - "手順 3 の dummy.bundle の知らせが日本語で dummy.bundle を示し、none.bundle の知らせが控えた CLI の文言を含む。"
       - "手順 3 の後の題・一覧・状態の欄が VLX のコピーのまま。口 H の世代が g1 で、生きている読み取りプロセスが g1 の pid の 1 つだけ。"
     cleanup: "後片付け。"
@@ -174,17 +174,17 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §4.14, §4.15"
-    precondition: "手順 C で VLX サンプルをコピーする。作業フォルダ内に chmod 555 にしたフォルダ tmp-ro を作る。"
+    precondition: "手順 C で VLX サンプルをコピーする。作業フォルダ内に chmod 555 にしたフォルダ work-ro を作る。"
     steps:
-      - "手順 L の TMPDIR を tmp-ro にして起動し、手順 O でコピーを開く。確認 W を行い、段を待つ。"
+      - "手順 L の環境変数に BUNDLE_EDITOR_TEST_WORK_ROOT=<作業フォルダ>/work-ro を足して(口 R。TMPDIR は手順 L のまま)起動し、手順 O でコピーを開く。確認 W を行い、段を待つ。"
       - "点群を押し、30 秒待って、ビューの文字と「表示 <n> / 上限 <m> 点」を読む。"
       - "パノラマを押し、段を待って、状態の欄の表示の行とビューのスクリーンショットを読む。"
     expected:
       - "手順 1 で段の表示が「(4 / 4 段)」になる。"
       - "手順 2 でビューに一時作業領域が作れない旨が日本語で出て、n が 0。"
-      - "手順 3 で表示の行が p で、スクリーンショットが空でない。tmp-ro の中が空。"
-    cleanup: "tmp-ro を chmod 755 に戻してから、後片付け。"
-    note: "Chromium が TMPDIR を使って起動できない場合は実施不能として記録し、報告する。"
+      - "手順 3 で表示の行が p で、スクリーンショットが空でない。work-ro の中が空。"
+    cleanup: "work-ro を chmod 755 に戻してから、後片付け。"
+    note: "chmod 555 は root には効かないため、root で流すときは実施不能として記録する。"
 
   - id: FT-76
     title: 読み取りプロセスが異常終了すると、その旨を出して bundle を閉じた状態に戻り、一時作業領域が消える
