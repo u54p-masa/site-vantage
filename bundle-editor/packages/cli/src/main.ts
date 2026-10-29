@@ -4,6 +4,7 @@
 import { realpathSync } from 'node:fs';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Command, CommanderError } from 'commander';
 import { BundleEditorError, ERROR_CODES } from '@bundle-editor/core';
@@ -79,7 +80,11 @@ const writeOptionsOf = (raw: RawWriteOptions): WriteCommandOptions => {
  * commander のプログラムを組む。各コマンドの終了コードは setExitCode で受ける。
  * exitOverride にして commander の既定の終了コード 1(不一致と衝突する)を使わない。英語の既定文言は出さない。
  */
-export function buildProgram(context: CommandContext, setExitCode: (code: number) => void): Command {
+export function buildProgram(
+  context: CommandContext,
+  setExitCode: (code: number) => void,
+  onWriteTarget: (dirs: readonly string[]) => void = () => undefined,
+): Command {
   const program = new Command();
   program
     .name('bundle-editor')
@@ -125,6 +130,7 @@ export function buildProgram(context: CommandContext, setExitCode: (code: number
         recompress: opts.recompress === true,
         ...(opts.output === undefined ? {} : { output: opts.output }),
       };
+      onWriteTarget(leftoverDirsOf(options.output, options.workDir));
       setExitCode(await roundtripCommand(bundle, options, context));
     });
 
@@ -141,6 +147,7 @@ export function buildProgram(context: CommandContext, setExitCode: (code: number
     .action(
       async (bundle: string | undefined, opts: RawWriteOptions & { project: string; output: string; json?: boolean }) => {
         const options = { ...writeOptionsOf(opts), project: opts.project, output: opts.output, json: opts.json === true };
+        onWriteTarget(leftoverDirsOf(options.output, options.workDir));
         setExitCode(await exportCommand(bundle, options, context));
       },
     );
@@ -191,12 +198,44 @@ export function reportError(error: unknown, io: CliIO, interrupted: boolean): nu
   return EXIT_CODE.ERROR;
 }
 
+/** 一時作業領域の名前の頭(core の WORK_DIR_PREFIX と同じ。名前は bundle-editor-<pid>-<乱数>。詳細設計 §2.7)。 */
+const WORK_DIR_PREFIX = 'bundle-editor-';
+
+/** 出力の一時ファイルの名前 .<出力名>.<pid>-<乱数>.partial から pid を取る形(詳細設計 §2.7)。 */
+const PARTIAL_NAME = /^\..+\.([0-9]+)-[^.]+\.partial$/;
+
+/** 書き出しのコマンドの残骸を探すフォルダ(出力先のフォルダと、--work-dir か OS の一時フォルダ)。 */
+export function leftoverDirsOf(output: string | undefined, workDir: string | undefined): string[] {
+  const dirs = [workDir ?? os.tmpdir()];
+  if (output !== undefined) dirs.push(path.dirname(path.resolve(output)));
+  return dirs;
+}
+
 /**
  * 後片付けの途中で 2 度目の SIGINT を受けたときに、消せるもの(出力の一時ファイルと作業領域)を同期で消す。
- * 詳細設計 §3.5。消す対象の見つけ方は設計へのフィードバックを参照(未確定)。
+ * 詳細設計 §3.5・§5.5。dirs の直下から、名前に自分の pid を持つ .partial のファイルと bundle-editor-<pid>- で始まるフォルダだけを消す。
+ * 他のプロセスのものには触らない。消せないものは飛ばす(例外を出さない)。
  */
-export function removeLeftoversSync(): void {
-  throw new Error('未実装: removeLeftoversSync');
+export function removeLeftoversSync(dirs: readonly string[], pid: number = process.pid): void {
+  const workPrefix = `${WORK_DIR_PREFIX}${pid}-`;
+  for (const dir of new Set(dirs)) {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const isWorkDir = entry.isDirectory() && entry.name.startsWith(workPrefix);
+      const isPartial = entry.isFile() && PARTIAL_NAME.exec(entry.name)?.[1] === String(pid);
+      if (!isWorkDir && !isPartial) continue;
+      try {
+        fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true });
+      } catch {
+        // 消せないものは残す(2 度目の SIGINT は直ちに終えることを優先する)。
+      }
+    }
+  }
 }
 
 /**
@@ -206,6 +245,7 @@ export function removeLeftoversSync(): void {
 export async function main(argv: readonly string[], io: CliIO = { stdout: process.stdout, stderr: process.stderr }): Promise<number> {
   const controller = new AbortController();
   let interrupted = false;
+  let leftoverDirs: readonly string[] = [];
   const onSigint = (): void => {
     if (!interrupted) {
       interrupted = true;
@@ -213,7 +253,7 @@ export async function main(argv: readonly string[], io: CliIO = { stdout: proces
       return;
     }
     try {
-      removeLeftoversSync();
+      removeLeftoversSync(leftoverDirs);
     } finally {
       io.stderr.write(`${t('error.interrupted')}\n`);
       process.exit(EXIT_CODE.INTERRUPTED);
@@ -222,9 +262,15 @@ export async function main(argv: readonly string[], io: CliIO = { stdout: proces
   process.on('SIGINT', onSigint);
   let exitCode: number = EXIT_CODE.OK;
   try {
-    const program = buildProgram({ io, signal: controller.signal }, (code) => {
-      exitCode = code;
-    });
+    const program = buildProgram(
+      { io, signal: controller.signal },
+      (code) => {
+        exitCode = code;
+      },
+      (dirs) => {
+        leftoverDirs = dirs;
+      },
+    );
     await program.parseAsync([...argv], { from: 'user' });
     return exitCode;
   } catch (error) {
