@@ -272,7 +272,7 @@ cases:
     target: "mask/tile-blur.ts・pipeline/pipeline.ts の sharp の読み込み"
     design_ref: "detailed-design.md §4.16、detailed-design.md §1.2"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       vi.mock('sharp') で、読み込まれた回数と concurrency・cache の呼び出しを数える。合成 bundle K で a. inspectBundle b. roundtrip c. initProject d. export(panorama none のボリュームだけ) e. export(2D マスク 1 つ)を順に別のモジュールの読み込みの下で呼ぶ。
     expected: |-

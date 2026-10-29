@@ -1,4 +1,4 @@
-// タイルのぼかし(詳細設計 §4.16。単体試験仕様 test-unit/mask-pano.yml の UT-259〜UT-264・UT-W75・UT-W76・UT-W78)。
+// タイルのぼかし(詳細設計 §4.16・UT-W75 の d・e は書き出しの流れ §5.8。単体試験仕様 test-unit/mask-pano.yml の UT-259〜UT-264・UT-W75・UT-W76・UT-W78)。
 // 期待値は、元のバイト列から sharp で復号した画素で試験の中で組む(キャンバスの引き方は UT-214 の素朴な式)。
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
@@ -11,6 +11,10 @@ import {
   LevelTargets,
   makeMaskBundle,
   makeMaskNvr,
+  makeMaskProject,
+  maskProjectText,
+  prismVolume,
+  rectMask2d,
   makeTempDir,
   maskPanoJob,
   naiveWrapEquirect,
@@ -448,5 +452,38 @@ describe('UT-W75 sharp は export でパノラマを開くときだけ読み込�
     vi.doUnmock('sharp');
   });
 
-  it.todo('UT-W75 d・e export(panorama none のボリュームだけ)は読み込まず、export(2D マスク 1 つ)は読み込む(書き出しの流れの担当の pipeline.ts を待つ)');
+  it('UT-W75 d・e export(panorama none のボリュームだけ)は sharp を読み込まず、export(2D マスク 1 つ)は読み込んで concurrency(1)・cache(false) を呼ぶ', async () => {
+    const made = await makeMaskBundle();
+    const source = { fileName: 'k.bundle', size: made.bytes.length, serial: '777' };
+    const run = async (name: string, content: Parameters<typeof makeMaskProject>[0]): Promise<{ loads: number; sharp: Sharp | null }> => {
+      let loads = 0;
+      let loaded: Sharp | null = null;
+      vi.resetModules();
+      vi.doMock('sharp', async (importOriginal) => {
+        loads++;
+        const actual = await importOriginal<typeof import('sharp')>();
+        vi.spyOn(actual.default, 'concurrency');
+        vi.spyOn(actual.default, 'cache');
+        loaded = actual.default;
+        return actual;
+      });
+      try {
+        const core = await import('../src/index.ts');
+        const project = await dir.write(`${name}.mask.json`, maskProjectText(makeMaskProject(content)));
+        await core.exportBundle({ input: bundlePath, project, output: `${dir.path}/${name}.bundle`, workDir: dir.path, pool: 'inline' });
+      } finally {
+        vi.doUnmock('sharp');
+      }
+      return { loads, sharp: loaded };
+    };
+    // d. パノラマを開かない(panorama none のボリュームだけ)。
+    const d = await run('d', { source, volumes: [prismVolume('V1', [9.5, 10.5], [-0.5, 0.5], [-0.5, 0.5], { panorama: 'none' })] });
+    expect(d.loads).toBe(0);
+    // e. 2D マスク 1 つ(パノラマを開く)。
+    const e = await run('e', { source, masks2d: [rectMask2d('M1', { dataset: 'd0', index: 0 }, [-10, 10], [-10, 10])] });
+    expect(e.loads).toBe(1);
+    const sharp = e.sharp as unknown as Sharp;
+    expect(sharp.concurrency).toHaveBeenCalledWith(1);
+    expect(sharp.cache).toHaveBeenCalledWith(false);
+  });
 });
