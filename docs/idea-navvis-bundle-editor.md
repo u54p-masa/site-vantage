@@ -215,7 +215,7 @@ mkr2poi の `extract_images`(読む側)から分かっていた容れ物の構�
 
 ### 10.2. 本実装(起票の単位)
 
-起票済み(2026-10-29): [20261029-01-bundle-editor-core](tasks/done/20261029-01-bundle-editor-core.md)・[20261029-02-bundle-editor-mask-apply](tasks/todo/20261029-02-bundle-editor-mask-apply.md)・[20261029-03-bundle-editor-ui-viewer](tasks/todo/20261029-03-bundle-editor-ui-viewer.md)・[20261029-04-bundle-editor-ui-edit](tasks/todo/20261029-04-bundle-editor-ui-edit.md)。
+起票済み(2026-10-29): [20261029-01-bundle-editor-core](tasks/done/20261029-01-bundle-editor-core.md)・[20261029-02-bundle-editor-mask-apply](tasks/doing/20261029-02-bundle-editor-mask-apply.md)・[20261029-03-bundle-editor-ui-viewer](tasks/todo/20261029-03-bundle-editor-ui-viewer.md)・[20261029-04-bundle-editor-ui-edit](tasks/todo/20261029-04-bundle-editor-ui-edit.md)。
 
 1. **コア(読み書き)**: bundle・nvr・Potree・ply の読み書きと往復のテスト、CLI。今回の試作を土台にする。
 2. **マスクの適用**: 投影・遮蔽・ぼかし・切り取り。CLI でサンプルに当てて IVION で確かめる。

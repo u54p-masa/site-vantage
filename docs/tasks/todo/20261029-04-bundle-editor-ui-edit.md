@@ -19,7 +19,7 @@ flow: impl-first
 閲覧の UI の上に、マスクを置く・直す・一覧する操作と、プロジェクトの保存・書き出しを載せる。これで利用者が bundle を開いてから書き出すまでを UI だけで行える。
 
 - 壁打ちの結論と UI 案は [idea-navvis-bundle-editor.md](../../idea-navvis-bundle-editor.md) §5(マスクのモデル)・§7(UI 案 §7.2〜§7.5)。
-- 前提のタスク: [20261029-02-bundle-editor-mask-apply](20261029-02-bundle-editor-mask-apply.md)・[20261029-03-bundle-editor-ui-viewer](20261029-03-bundle-editor-ui-viewer.md)。
+- 前提のタスク: [20261029-02-bundle-editor-mask-apply](../doing/20261029-02-bundle-editor-mask-apply.md)・[20261029-03-bundle-editor-ui-viewer](20261029-03-bundle-editor-ui-viewer.md)。
 
 ## 2. 補足・制約
 
