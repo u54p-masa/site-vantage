@@ -23,13 +23,13 @@
 | | 　2.5. PLY (L146) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
 | | 　2.6. プロジェクトファイルのスキーマ (L155) | 4.0KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
 | | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L190) | 2.3KB | もの | 置き場 | 作る時 | 消す時 | |
-| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 18.3KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
+| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 18.5KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
 | | 　1.5. アプリのファイル構成 (L3) | 2.4KB |  |
 | | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.5KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
 | | 　1.7. アプリと既存コードの結合点 (L50) | 0.8KB | core: 公開 API と §3.8 で足す口だけを使う。方向と画素の式(機能設計 §3.9)は … |
 | | 　2.8. 構造の要約(読み取りプロセス → レンダラ) (L57) | 1.5KB | open の結果で、型の正は shared/summary.ts。構造化複製で送れる値だけにする。位… |
 | | 　2.9. 地図の素材と site_model.json の読み方 (L74) | 1.3KB | 対象 | エントリ名 | 読む値 | |
-| | 　2.10. アプリの一時作業領域 (L86) | 0.9KB | 点群の作業領域は、読み取りプロセスが最初の cloudPrepare で OS の一時フォルダに m… |
+| | 　2.10. アプリの一時作業領域 (L86) | 1.2KB | 点群の作業領域は、読み取りプロセスが最初の cloudPrepare で親フォルダ(メインが決めて … |
 | | 　3.8. core の公開 API に足すもの (L93) | 1.1KB | 名前 | 変更 | 責務 | |
 | | 　3.9. preload の口と ipc (L104) | 1.8KB | window に出す口の型 BundleEditorBridge とチャネル名(be: で始める)の… |
 | | 　3.10. 読み取りプロセスの口(MessagePort) (L122) | 4.0KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
@@ -43,21 +43,21 @@
 | | 　3.5. CLI のコマンドと終了コード (L88) | 1.9KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
 | | 　3.6. --json の形 (L105) | 5.6KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
 | | 　3.7. 表示文言の辞書 (L161) | 2.4KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
-| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 22.8KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
-| | 　4.20. メイン(main/) (L3) | 1.6KB |  |
-| | 　4.21. 読み取りプロセス(reader/) (L12) | 4.0KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
-| | 　4.22. レンダラの部品とサービス(renderer/) (L26) | 1.9KB | 部品は状態を持たず、サービスの signals を読んで描き、操作をサービスへ渡す。部品は機能設計 … |
-| | 　4.23. ビュー(renderer/view/) (L44) | 3.2KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
-| | 　4.24. 2D 地図(renderer/map/) (L61) | 1.4KB | MapModel(純粋)が階ごとの範囲・画面とサイト座標の変換・マーカーの当たり(8 px 以内で最… |
-| | 　4.25. セキュリティの実装 (L69) | 1.5KB | 項目 | 実装 | |
-| | 　5.11. 開く・最初の表示 (L83) | 0.8KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
-| | 　5.12. 地点の移動と表示の切り替え (L91) | 1.3KB | NavigationService.moveTo は、前の移動を取り消して移動先の最下段を move… |
-| | 　5.13. 段の差し替えと最上段の区画 (L98) | 0.8KB | 最下段は全区画を 1 回の panoLevel で求め、そろってから貼る(欠けた区画を見せない)。中… |
-| | 　5.14. 点群の準備と LOD (L105) | 1.1KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
-| | 　5.15. マーカーの判定と先読み (L112) | 0.3KB | 最下段で表示を始めた地点ごとに 1 回 markers を求め、応答まで床のマーカーは出さない。古い… |
-| | 　5.16. 2D 地図の合成と階 (L117) | 0.3KB | 地図を持つデータセットごとに mapAssets を求め、createImageBitmap で復号… |
-| | 　5.17. プロジェクト・閉じる・切り替え (L122) | 1.1KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
-| | 　5.18. 単体試験の合成データと試験用の口 (L129) | 2.6KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
+| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 24.5KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
+| | 　4.20. メイン(main/) (L3) | 2.1KB |  |
+| | 　4.21. 読み取りプロセス(reader/) (L13) | 4.0KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
+| | 　4.22. レンダラの部品とサービス(renderer/) (L27) | 2.5KB | 部品は状態を持たず(一覧の開閉のような見た目だけの状態は除く)、サービスの signals を読んで… |
+| | 　4.23. ビュー(renderer/view/) (L46) | 3.2KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
+| | 　4.24. 2D 地図(renderer/map/) (L63) | 1.4KB | MapModel(純粋)が階ごとの範囲・画面とサイト座標の変換・マーカーの当たり(8 px 以内で最… |
+| | 　4.25. セキュリティの実装 (L71) | 1.5KB | 項目 | 実装 | |
+| | 　5.11. 開く・最初の表示 (L85) | 0.8KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
+| | 　5.12. 地点の移動と表示の切り替え (L93) | 1.3KB | NavigationService.moveTo は、前の移動を取り消して移動先の最下段を move… |
+| | 　5.13. 段の差し替えと最上段の区画 (L100) | 0.8KB | 最下段は全区画を 1 回の panoLevel で求め、そろってから貼る(欠けた区画を見せない)。中… |
+| | 　5.14. 点群の準備と LOD (L107) | 1.1KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
+| | 　5.15. マーカーの判定と先読み (L114) | 0.3KB | 最下段で表示を始めた地点ごとに 1 回 markers を求め、応答まで床のマーカーは出さない。古い… |
+| | 　5.16. 2D 地図の合成と階 (L119) | 0.3KB | 地図を持つデータセットごとに mapAssets を求め、createImageBitmap で復号… |
+| | 　5.17. プロジェクト・閉じる・切り替え (L124) | 1.1KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
+| | 　5.18. 単体試験の合成データと試験用の口 (L131) | 3.3KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
 | [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 20.2KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
 | | 　4.12. マスクの計画(mask/plan.ts) (L3) | 2.6KB |  |
 | | 　4.13. 方向と画素(mask/projection.ts) (L17) | 2.8KB | 式は機能設計 §3.9 のとおり。局所座標の方向 d をサイト座標へは siteQuaternion… |
@@ -109,8 +109,8 @@
 | | 　2.3. roundtrip の表示 (L110) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
 | | 　2.4. 終了コード・表示の作法 (L117) | 0.9KB | 終了コード | 意味 | |
 | | 　2.5. export の表示 (L130) | 0.5KB | 変えたパノラマの数と段ごとの変えたタイルの数、変えたノードの数・切り取った点の数・塗った点の数、PL… |
-| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 17.8KB | 1 つのウィンドウに次の 6 つの領域を置く。中央のビューは、パノラマ表示と点群表示を上のバーで切り… |
-| | 　2.6. 画面の構成 (L3) | 2.2KB |  |
+| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 17.9KB | 1 つのウィンドウに次の 6 つの領域を置く。中央のビューは、パノラマ表示と点群表示を上のバーで切り… |
+| | 　2.6. 画面の構成 (L3) | 2.4KB |  |
 | | 　2.7. 上のバー (L30) | 1.2KB | 操作 | 振る舞い | |
 | | 　2.8. データセットとパノラマの一覧 (L42) | 1.1KB | データセットごとに、表示名(dataset.json。無ければフォルダ名)とパノラマの枚数を見出しに… |
 | | 　2.9. パノラマ表示 (L51) | 1.8KB | 立つ位置と向き: 地点の cam_head の位置と四元数をサイト座標へ移したもの(§3.3)に、カ… |
@@ -173,7 +173,7 @@
 | | 6. 制約・前提 (L265) | 0.0KB |  |
 | | 　6.1. 実装上の制約 (L267) | 1.4KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
 | | 　6.2. 既知の制約 (L278) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
-| [test-functional.md](test-functional.md) | (全体) | 24.8KB | feature: bundle-editor |
+| [test-functional.md](test-functional.md) | (全体) | 26.4KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.0KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 1.0KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
@@ -186,14 +186,14 @@
 | | 　2.8. nvr の加工(E2・E3) (L71) | 1.0KB | エントリの番号(機能設計書 §3.4): 正距円筒は段 l(0 が最も小さい段)のタイル k(行 ×… |
 | | 　2.9. 判定 R(書き出しの結果とレポートの一致) (L77) | 2.0KB | 手順 X の後に「判定 R を満たす」は次のすべてが成り立つことをいう(機能設計書 §2.4・§3.… |
 | | 　2.10. 画素と点の読み方 (L89) | 1.3KB | 段の画像: 正距円筒は段のタイル 32 枚を 8 列 × 4 行に並べた W × H の画像、キュー… |
-| | 　2.11. アプリの起動(手順 L。FT-52 以降) (L97) | 2.6KB | ビルド: bundle-editor/packages/app の build スクリプト(prod… |
-| | 　2.12. ダイアログ・試験用の口・画面の読み方 (L112) | 1.6KB | 手順 D(ダイアログの差し替え): メインの evaluate で、dialog の showOpe… |
-| | 　2.13. 要約の控え(手順 S) (L121) | 1.4KB | アプリの表示の期待値は、試験対象のコードを使わず Python の zipfile・json でコピ… |
-| | 　2.14. マーカーの走査(手順 M・手順 Mm) (L132) | 1.0KB | 手順 M(ビューのマーカー): パノラマ表示では、ビューを下向きに約 30° 向ける(上へ、ビューの… |
-| | 　2.15. 判定 N(閲覧の非破壊とオフライン) (L138) | 0.6KB | アプリを起こす前に、コピーの SHA-256 と、コピーのあるフォルダのファイル一覧を控える。「判定… |
-| | 　2.16. アプリのケースの準備と後片付け (L146) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
-| | 3. 方針 (L152) | 2.8KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
-| | 4. 最新の実施状況 (L161) | 0.6KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| | 　2.11. アプリの起動(手順 L。FT-52 以降) (L97) | 3.3KB | ビルド: bundle-editor/packages/app の build スクリプト(prod… |
+| | 　2.12. ダイアログ・試験用の口・画面の読み方 (L115) | 2.5KB | 手順 D(ダイアログの差し替え): メインの evaluate で、dialog の showOpe… |
+| | 　2.13. 要約の控え(手順 S) (L126) | 1.4KB | アプリの表示の期待値は、試験対象のコードを使わず Python の zipfile・json でコピ… |
+| | 　2.14. マーカーの走査(手順 M・手順 Mm) (L137) | 1.0KB | 手順 M(ビューのマーカー): パノラマ表示では、ビューを下向きに約 30° 向ける(上へ、ビューの… |
+| | 　2.15. 判定 N(閲覧の非破壊とオフライン) (L143) | 0.6KB | アプリを起こす前に、コピーの SHA-256 と、コピーのあるフォルダのファイル一覧を控える。「判定… |
+| | 　2.16. アプリのケースの準備と後片付け (L151) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
+| | 3. 方針 (L157) | 2.8KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
+| | 4. 最新の実施状況 (L166) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 16.3KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -223,16 +223,16 @@
 | [test-functional/app-viewer-guard.yml](test-functional/app-viewer-guard.yml) | 定義 | 14 | FT-66 〜 FT-79 |
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 14 | FT-52 〜 FT-65 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 32 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 60 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 24 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 17 | ST-12 〜 ST-O7 |
 | [test-system-results.yml](test-system-results.yml) | 結果 | 18 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
-| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 27 | UT-520 〜 UT-W146 |
+| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 29 | UT-520 〜 UT-W146 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
-| [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 27 | UT-490 〜 UT-W134 |
+| [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 28 | UT-490 〜 UT-W134 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
 | [test-unit/bundle.yml](test-unit/bundle.yml) | 定義 | 16 | UT-30 〜 UT-W12 |
 | [test-unit/cli.yml](test-unit/cli.yml) | 定義 | 17 | UT-180 〜 UT-W58 |
