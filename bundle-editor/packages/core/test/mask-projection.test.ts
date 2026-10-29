@@ -241,19 +241,20 @@ describe('UT-213 タイルの大きさの食い違いは画像なら TILE_FORMAT
       const outcome = await maskPanorama(new Uint8Array(nvr.bytes), maskPanoJob({ format: nvr.format, masks2d: [mask] }) as PanoMaskJob);
       return outcome.changed ? outcome.tiles.map((t) => t.index) : [];
     };
+    // 格子のタイル(ぼかすとバイト列が必ず変わり、変えたタイルに載る)。
     const m107 = plannedRectMask('M1', [5, 15], [0, 10]);
     // 後の面の中央(前の面の k = 0 を縁にも使わない)。
     const mBack = plannedRectMask('M1', [-5, 5], [175, -175]);
-    const intact = await tilesOf(await makeMaskNvr({ format: 'equirect' }), m107);
+    const intact = await tilesOf(await makeMaskNvr({ format: 'equirect', content: 'grid' }), m107);
     expect(intact).toEqual([11, 12, 43, 44, 75, 76, 107, 108]);
     // k = 0 だけ 16 × 16(仮定が違う → k = 11 の大きさでやり直す)。k = 0 は変えないので誤りにしない。
-    expect(await tilesOf(await makeMaskNvr({ format: 'equirect', tileSize: (k) => (k === 0 ? [16, 16] : undefined) }), m107)).toEqual(intact);
+    expect(await tilesOf(await makeMaskNvr({ format: 'equirect', content: 'grid', tileSize: (k) => (k === 0 ? [16, 16] : undefined) }), m107)).toEqual(intact);
     // k = 0 が読めない(見出しを読めるタイルまで進む)。
-    expect(await tilesOf(await makeMaskNvr({ format: 'equirect', entry: (k) => (k === 0 ? Buffer.alloc(64) : undefined) }), m107)).toEqual(intact);
+    expect(await tilesOf(await makeMaskNvr({ format: 'equirect', content: 'grid', entry: (k) => (k === 0 ? Buffer.alloc(64) : undefined) }), m107)).toEqual(intact);
     // キューブの k = 0 の幅が奇数(段 0 の高さが整数にならない仮定は採らない)。
-    const cubeIntact = await tilesOf(await makeMaskNvr({ format: 'cubemap' }), mBack);
+    const cubeIntact = await tilesOf(await makeMaskNvr({ format: 'cubemap', content: 'grid' }), mBack);
     expect(cubeIntact).toEqual([10, 11, 12, 13, 58, 59, 60, 61, 106, 107, 108, 109, 154, 155, 156, 157]);
-    expect(await tilesOf(await makeMaskNvr({ format: 'cubemap', tileSize: (k) => (k === 0 ? [9, 4] : undefined) }), mBack)).toEqual(cubeIntact);
+    expect(await tilesOf(await makeMaskNvr({ format: 'cubemap', content: 'grid', tileSize: (k) => (k === 0 ? [9, 4] : undefined) }), mBack)).toEqual(cubeIntact);
     // 画像タイルがどれも読めなければ深度の大きさを仮定にし、変えるタイルの復号で TILE_FORMAT になる。
     const unreadable = await makeMaskNvr({ format: 'equirect', entry: (k) => (k < 128 ? Buffer.alloc(64) : undefined) });
     expect(await run(unreadable, m107)).toEqual({ code: 'TILE_FORMAT', params: { entry, index: 11 } });

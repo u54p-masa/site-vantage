@@ -195,7 +195,8 @@ describe('UT-258 柱に当たる画素の赤道の列は式どおりで、1 px �
 
 describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印と当たりを返し、あれば変えたタイルだけを差し替えて梱包する', () => {
   it('UT-265 a・b(InlinePool)', async () => {
-    const nvr = await makeMaskNvr({ format: 'equirect', version: Buffer.from([0, 0, 2]) });
+    // 格子のタイル(ぼかすとバイト列が必ず変わる)。
+    const nvr = await makeMaskNvr({ format: 'equirect', version: Buffer.from([0, 0, 2]), content: 'grid' });
     const pool = new InlinePool();
     const a = await pool.run({ kind: 'nvrMask', job: job({ masks2d: [plannedRectMask('M1', [5, 15], [0, 10])] }), bytes: nvr.bytes });
     expect(a.kind).toBe('nvrMask');
@@ -209,13 +210,38 @@ describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印�
     // 変えたタイル以外(深度の 32 エントリを含む)は元のバイト列のまま。
     expect(packed.entries).toHaveLength(160);
     packed.entries.forEach((e, k) => {
-      if (!changed.includes(k)) expect(e.data.equals(nvr.entries[k] as Buffer), `k ${k}`).toBe(true);
+      expect(e.data.equals(nvr.entries[k] as Buffer), `k ${k}`).toBe(!changed.includes(k));
     });
 
     const b = await pool.run({ kind: 'nvrMask', job: job({ masks2d: [plannedRectMask('M1', [-0.001, 0.001], [-0.001, 0.001])] }), bytes: nvr.bytes });
     expect(b).toEqual({ kind: 'nvrMask', changed: false, hits: { volumes: [], masks2d: [] } });
     expect('bytes' in b).toBe(false);
     await pool.close();
+  });
+
+  it('UT-265 c. 符号化し直したバイト列が元と同じタイルは変えていないとし、全部同じなら変えないの印と当たりを返す', async () => {
+    const M1 = plannedRectMask('M1', [5, 15], [0, 10]);
+    // (128, 128, 128) の単色を fill で塗っても、同じ設定で符号化し直したバイト列は元と同じ。
+    const same = await makeMaskNvr({ format: 'equirect', content: 'solid', solidColor: [128, 128, 128] });
+    expect(await maskPanoramaWith(same.bytes, job({ masks2d: [M1], method: 'fill' }))).toEqual({
+      changed: false,
+      hits: { volumes: [], masks2d: ['M1'] },
+    });
+    // k = 107 だけ格子にすると、変えたタイルは k = 107 だけで、ほかは元のバイト列のまま。
+    const { default: sharp } = await import('sharp');
+    const grid = Buffer.alloc(64 * 64 * 3);
+    for (let i = 0; i < 64 * 64; i++) grid.fill(((i % 64) + Math.floor(i / 64)) % 2 === 0 ? 255 : 0, i * 3, i * 3 + 3);
+    const gridJpeg = await sharp(grid, { raw: { width: 64, height: 64, channels: 3 } })
+      .jpeg({ quality: 92, progressive: false, chromaSubsampling: '4:2:0' })
+      .toBuffer();
+    const mixed = await makeMaskNvr({ format: 'equirect', content: 'solid', solidColor: [128, 128, 128], entry: (k) => (k === 107 ? gridJpeg : undefined) });
+    const outcome = await maskPanoramaWith(mixed.bytes, job({ masks2d: [M1], method: 'fill' }));
+    if (!outcome.changed) throw new Error('k = 107 を変えたはず');
+    expect(outcome.tiles.map((t) => t.index)).toEqual([107]);
+    expect(outcome.hits).toEqual({ volumes: [], masks2d: ['M1'] });
+    NvrArchive.parse(Buffer.from(outcome.bytes), 'equirect').entries.forEach((e, k) => {
+      expect(e.data.equals(mixed.entries[k] as Buffer), `k ${k}`).toBe(k !== 107);
+    });
   });
 
   it('UT-265 補 ボリュームも 2D マスクも無い仕事は変えない', async () => {

@@ -249,7 +249,7 @@ cases:
 
   - id: UT-265
     type: blackbox
-    title: "nvrMask は変えるタイルが無ければ変えないの印と当たりを返し、あれば変えたタイルだけを差し替えて梱包する"
+    title: "nvrMask は変えるタイルが無ければ変えないの印と当たりを返し、あれば変えたタイルだけを差し替えて梱包する。符号化し直して元と同じバイト列のタイルは変えていないとする"
     origin: agent
     status: active
     priority: high
@@ -258,10 +258,11 @@ cases:
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
     implemented: true
     input: |-
-      版バイト 00 00 02 の makeMaskNvr の正距円筒に、a. UT-255 a の 2D 矩形 b. UT-257 a の 2D 矩形 で nvrMask を InlinePool で回す。
+      版バイト 00 00 02 の makeMaskNvr の正距円筒(タイルの中身は格子)に、a. UT-255 a の 2D 矩形 b. UT-257 a の 2D 矩形 で nvrMask を InlinePool で回す。c. (128, 128, 128) の単色の makeMaskNvr に UT-255 a の 2D 矩形を fill で当てる場合と、その k = 107 だけを格子の jpeg にした変種に当てる場合
     expected: |-
-      1. a は梱包した nvr と変えたタイルの一覧を返し、一覧の番号は { 11, 12, 43, 44, 75, 76, 107, 108 } を昇順に並べたもの。NvrArchive.parse で読むと、その 8 エントリ以外(深度の 32 エントリを含む)のバイト列と版バイトが元と一致する。
+      1. a は梱包した nvr と変えたタイルの一覧を返し、一覧の番号は { 11, 12, 43, 44, 75, 76, 107, 108 } を昇順に並べたもの。NvrArchive.parse で読むと、その 8 エントリのバイト列は元と違い、それ以外(深度の 32 エントリを含む)のバイト列と版バイトが元と一致する。
       2. b は変えないの印と空の当たりを返し、nvr のバイト列を返さない。
+      3. c の単色は、符号化し直したバイト列が元と同じなので変えないの印を返し、当たりは { M1 } のまま。変種は変えたタイルが { 107 } だけで、ほかのエントリは元のバイト列のまま。
 
   - id: UT-W75
     type: whitebox

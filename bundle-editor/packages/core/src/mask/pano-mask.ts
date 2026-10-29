@@ -339,7 +339,10 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
         strengthDeg: job.settings.panorama.strengthDeg,
       });
       hooks.onPixels?.(k, blurred.blurred);
-      archive.setEntry(k, await encodeTile(sharp, blurred.blurred, decoded));
+      const encoded = await encodeTile(sharp, blurred.blurred, decoded);
+      // 符号化し直したバイト列が元と同じなら変えていないとする(差し替えず、変えたタイルに載せない。当たりは残す。§4.15)。
+      if (encoded.equals(sources[k] as Uint8Array)) continue;
+      archive.setEntry(k, encoded);
       changed.push({ index: k, level, face: slot.face, row: slot.row, col: slot.col });
     }
     if (restart !== null) {
