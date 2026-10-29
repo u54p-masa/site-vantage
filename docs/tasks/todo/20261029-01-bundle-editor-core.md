@@ -1,0 +1,84 @@
+---
+id: 20261029-01-bundle-editor-core
+type: feature-add
+title: NavVis bundle 編集ツール — コア(bundle・nvr・Potree・PLY の読み書きとプロジェクトファイル)と CLI
+feature: bundle-editor
+target: bundle-editor/(新しい最上位フォルダ。Node + TypeScript。`packages/core` と `packages/cli`)
+status: todo
+created: 2026-10-29
+issue: "2026-10-29 のユーザー指示で起票(壁打ちの結論 docs/idea-navvis-bundle-editor.md が下敷き。11/5 に顧客へ軽く見せる。週末に一気に作る)"
+interactive: true
+upstream_model: opus
+flow: spec-first
+---
+
+# NavVis bundle 編集ツール — コアと CLI(機能追加)
+
+## 1. やりたいこと
+
+NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`pointcloud-pcs.ply`)を加工して新しい bundle に書き戻すための**土台**を作る。UI は持たない。CLI で bundle の中身の一覧・検査・往復(読んで書いて元と一致)ができる。
+
+- 壁打ちの結論と実測は [idea-navvis-bundle-editor.md](../../idea-navvis-bundle-editor.md)(§3 構造・§4 実物で確かめた前提・§5 マスクのモデル・§6 構成・§8 書き出し処理)。上流の壁打ちは、これを確定事項として扱い、差分だけを詰める。
+- 本タスクで機能フォルダ `docs/features/bundle-editor/` を起こす(V 字 6 文書)。後続の 3 タスク(マスクの適用・UI 閲覧・UI 編集)はこの文書に足していく。
+
+## 2. 補足・制約
+
+### 2.1. 決定事項(2026-10-29 ユーザー判断。上流で確定事項として扱う)
+
+1. 置き場所は本リポジトリの最上位 `bundle-editor/`。独自の `package.json`(ng-apps のビルドに巻き込まない)。TypeScript 一本(Python を混ぜない)。
+2. 非破壊。元 bundle は読むだけで、マスク定義は `<bundle 名>.mask.json` に保存し、書き出しは別の bundle を作る。
+3. 対象はパノラマと点群だけ(`wifi/`・`logs/`・`maps/` は触らない。`sensor_frame.xml` と署名も触らない)。
+4. nvr は正距円筒タイル型(M6 系。jpeg 4 段 × 32 枚 + 深度 png)と**キューブ型(VLX 系。webp)の両方を第 1 版の対象にする**。キューブ型のサンプル bundle はユーザーから受け取り次第、§3.2 と同じ手順で実測して設計へ反映する(受け取るまでは型を抽象化し、キューブ型は「未対応」と明示して拒む)。
+5. `metadata.json` の `hash` は元の値を残す(据え置きで IVION の取り込み・表示が通ることを実機で確認済み)。
+6. 当面は KKE 内部で使う。日本語のみ。辞書の仕組みだけは他アプリと同じ作法で持つ。
+
+### 2.2. 実測で裏の取れた形式(idea 文書 §3・§4)
+
+- bundle はただの zip(deflate)。エントリの順序を保って書き戻す。
+- nvr: `NVR\x01` + 画像列 + サイズ表(4 バイト big-endian)+ フッタ 42 バイト(本体の SHA-256 + エントリ数 + `00 00 01` + `RVN`)。
+- Potree 2.0(BROTLI): 位置は u64 2 語の morton(下位 16 ビット / 上位 16 ビット)、色は u64 1 語の morton、`normal_oct16` 2 バイト。`hierarchy.bin` は 22 バイト/ノード、プロキシ(type 2)あり。
+- `pointcloud-pcs.ply`: binary little endian。float xyz・uchar rgb・float 法線・float 曲率、要素 `camera`。
+- 試作 `temp/bundle-editor-spike/`(gitignore 済み)に往復検証済みの読み書きがある。設計の参考にしてよいが、コードはそのまま流用せず設計どおりに書き直す。
+
+### 2.3. 上流で決めること
+
+- `packages/core` の公開 API(bundle を開く・エントリを列挙する・データセットとパノラマの一覧・nvr とクラウドの読み書き・プロジェクトファイルの読み書き)と、GB 級の bundle を全部メモリに載せない読み方(zip のエントリ単位のストリーム)。
+- プロジェクトファイルの形(元 bundle の識別・3D ボリューム・2D マスク(方向で持つ)・書き出し設定)。後続タスクが足す項目の余地。
+- CLI の口(`bundle-editor inspect <bundle>`・`roundtrip`・`export --project <mask.json>`。`export` の加工は次タスク)。
+- 単体試験の持ち方(サンプル bundle は 640 MB で gitignore 済みなので、小さな合成データ(nvr 数枚・小さな八分木)をテストで生成する)。
+
+## 3. フェーズ(上から順に。完了したら [x])
+
+- [ ] 1. 【対話】要件定義の壁打ち → 清書 → 承認(`requirements.md`)
+- [ ] 2. 【対話】機能設計の壁打ち → 清書(`functional-design.md`)
+- [ ] 3. 【対話】上流レビュー: Codex が要件+機能設計をまとめてレビュー(1 回)→**人間が指摘ごとに対応を指示**(修正/追加/不対応)→ 修正 → 人間が確定を宣言
+- [ ] 4. 総合試験仕様 作成(`test-system.yml` + `.md`)
+- [ ] 5. 総合試験仕様レビュー(Codex・1 回。再レビュー無し)+ 指摘反映(**要件カバレッジの穴を残さない**)
+- [ ] 6. 機能試験仕様 作成(`test-functional.md`。Codex レビューは通さない)
+- [ ] 7. 詳細設計 + 単体試験仕様 作成(`detailed-design.md` / `test-unit.md`)
+- [ ] 8. 実装
+- [ ] 9. 単体試験 実施・デバッグ
+- [ ] 10. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 人間が確定を宣言
+- [ ] 11. 機能試験(E2E)実施・デバッグ(本タスクの E2E は CLI の実行。サンプル bundle の往復で元と一致すること)
+- [ ] 12. 総合試験(受入 + 非機能)実施・デバッグ(往復した bundle を IVION に上げて取り込めることまで。アップロードはユーザーが行う)
+
+> フェーズ 1〜3 と 10 は**人間が関わる対話フェーズ**(`/loop` はここで停止する)。それ以外は自律実行。
+
+## 4. 記録(進行に応じて追記)
+
+- 試験仕様の順序(`flow`)と選んだ理由: spec-first(形式の読み書きは仕様が先に固まる。UI が無い)
+- 壁打ちで合意したこと(要件 / 設計。決めなかったこと・スコープ外も):
+- 作成/更新したドキュメント(読むべき § の指定に使った INDEX.md の節も):
+- **レビュー記録**(機能文書には書かない。規約 §6)
+  - 上流レビュー(Codex・要件+機能設計): effort / 判定 / 指摘(深刻度・要点)と人間の指示・対応 / **不対応の理由**:
+  - 総合試験仕様レビュー(Codex): 判定 / 指摘と対応 / **不対応の理由** / 要件カバレッジの穴と埋め方(オーケストレータが数え直した結果):
+  - 人間の指示による追加の Codex レビュー(無ければ「なし」):
+- 実物レビュー: 確認した内容 / 指摘と対応(どの層を変えたか)/ 確定日:
+- 主な実装(ファイル・コミット):
+- 詳細設計からの申し送り(落ちる既存ケース・再実施が要るケース等。設計書には書かない):
+- **実施記録**(結果の正は `test-*-results.yml`。ここには集計と判断を書く)
+  - 単体 / 機能 / 総合: 実施日 / 環境 / 実効レンダラ / pass・fail・blocked 件数:
+  - 実施しなかった範囲(対象外・blocked の原因別内訳・未確認のまま残った要件)とその理由(無ければ「なし」)。blocked を残すなら実施に必要なもの(ツール・環境・データ):
+  - 不具合と対処(bugfix タスクへ切り出した場合はリンク):
+- ドキュメント量: `lint_docs.py` の結果(error 0 であること)/ 機能フォルダの増分(KB)と、増えた理由が §5 の「書くもの」に該当するか:
+- 積み残し・派生タスク: 後続は [20261029-02-bundle-editor-mask-apply](20261029-02-bundle-editor-mask-apply.md)・[20261029-03-bundle-editor-ui-viewer](20261029-03-bundle-editor-ui-viewer.md)(本タスクの完了後に並行可)・[20261029-04-bundle-editor-ui-edit](20261029-04-bundle-editor-ui-edit.md)
