@@ -60,15 +60,15 @@ cases:
     status: active
     priority: normal
     target: "packages/cli/src/commands/export.ts・init.ts"
-    design_ref: "detailed-design.md §3.5、detailed-design.md §3.6、detailed-design.md §5.6"
+    design_ref: "detailed-design.md §3.5、detailed-design.md §3.6、detailed-design.md §4.18、detailed-design.md §5.6"
     spec_file: bundle-editor/packages/cli/test/init.test.ts
-    implemented: true
+    implemented: false
     input: |-
-      a. 合成 bundle M(site.bundle)を init(書き先の指定なし) b. その後 export --project site.mask.json -o out.bundle(bundle の指定なし) c. b を --json で(出力先は別名)
+      a. 合成 bundle M(site.bundle)を init(書き先の指定なし) b. その後 export --project site.mask.json -o out.bundle(bundle の指定なし) c. b を --json で(出力先は out-json.bundle)
     expected: |-
       1. a は site.mask.json を作り、標準出力に t('init.…') の完了の文言と書き先のパス。終了コード 0。
-      2. b は out.bundle を作り、完了の文言。終了コード 0。
-      3. c の標準出力は JSON 1 つで、command "export"・input・project・output(path・size)・kinds・elapsedMs・warnings を持つ。
+      2. b は out.bundle と out.report.json を作り、完了の文言。終了コード 0。
+      3. c の標準出力全体が out-json.report.json の中身とバイト一致し(末尾の改行まで)、JSON の version が 1。
 
   - id: UT-184
     type: blackbox
@@ -127,15 +127,16 @@ cases:
     status: active
     priority: normal
     target: "packages/cli/src/i18n/ja.json"
-    design_ref: "detailed-design.md §3.7"
+    design_ref: "detailed-design.md §3.7、detailed-design.md §3.4"
     spec_file: bundle-editor/packages/cli/test/t.test.ts
-    implemented: true
+    implemented: false
     input: |-
-      join(process.cwd(), 'packages/cli/src/i18n/ja.json') と、core の ERROR_CODES・WARNING_CODES、join(process.cwd(), 'packages/cli/src') の下の *.ts の t('<キー>' の文字列リテラル。
+      join(process.cwd(), 'packages/cli/src/i18n/ja.json') と、core の ERROR_CODES・WARNING_CODES・PROGRESS_PHASES(packages/core/src/pipeline/progress.ts)、join(process.cwd(), 'packages/cli/src') の下の *.ts の t('<キー>' の文字列リテラル。
     expected: |-
       1. error の下のキーの集合 = ERROR_CODES ∪ { interrupted }、warning の下のキーの集合 = WARNING_CODES(完全一致)。
       2. 原文から拾った t() のキーが全部辞書に在る。拾ったキーが 1 件以上ある。
       3. 名前空間は cli・help・usage・inspect・roundtrip・export・init・progress・warning・error だけ。
+      4. PROGRESS_PHASES の各段階(aggregate を含む 5 つ)に progress.<段階> のキーが在る。export の下に kinds のキーが無い。
 
   - id: UT-188
     type: blackbox
@@ -184,6 +185,39 @@ cases:
     expected: |-
       1. 標準出力全体が JSON 1 つとして読める。
       2. 警告と進捗は標準エラーにだけ出る。
+
+  - id: UT-191
+    type: blackbox
+    title: "export の表示は結果の report・reportPath・maxRssBytes から、変えたものの数・ボリュームの行・レポートのパス・所要時間・最大メモリを組む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/export.ts renderExport"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §3.7、functional-design.md §2.5"
+    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    implemented: false
+    input: |-
+      手で組んだ結果を renderExport に渡す: report の output { fileName: out.bundle, size: 1234 }・elapsedMs 1500、panoramas 2 件(tiles の level が 0・3・3 と 3)、pointClouds 1 件(nodes 3 件、ply { verticesBefore 10, verticesAfter 7, paintedVertices 2 })、volumes [V1 cut(removedPoints 1234567・removedPlyVertices 3)、V2 blurColor(paintedPoints 5・paintedPlyVertices 2・color [1, 2, 3])]・reportPath /t/out.report.json・maxRssBytes 104,857,600。
+    expected: |-
+      1. 各行が辞書の export の下のキーを t() で引いた文言で、変えたパノラマ 2・段 0 のタイル 1・段 3 のタイル 3・変えたノード 3・切り取った点 1,234,567・塗った点 5 が formatNumber の書式で入る。
+      2. ボリュームの行が V1・V2 の順で、V2 の色 [1, 2, 3] が入り、V1 の色は無い値の表示。
+      3. レポートのパス /t/out.report.json、所要時間 1.5 秒、最大メモリ 100 MB の行がある。export.kinds を引かない。
+
+  - id: UT-192
+    type: blackbox
+    title: "export は aggregate の進捗とマスクの警告 5 種を辞書の文言で標準エラーへ出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/export.ts・output/progress.ts・output/json.ts"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §3.4、detailed-design.md §3.7"
+    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    implemented: false
+    input: |-
+      core の exportBundle を vi.mock で差し替え、onProgress に { phase: aggregate, done: 1, total: 3, entry: d0/cloud/octree.bin } を渡し、onWarning に MASK2D_NVR_MISSING・VOLUME_NOT_VISIBLE・VOLUME_NO_POINTS・VOLUME_NO_POINTS_GRAY・MASK2D_NOT_VISIBLE を §3.3 の params で渡してから結果を返す。標準エラーの isTTY は true。
+    expected: |-
+      1. 標準エラーに t('progress.line', { phase: t('progress.aggregate'), … }) の文言と、5 件の t('warning.<コード>', params) の文言がこの順で 1 行ずつある。
+      2. 標準出力に進捗・警告を含まない。終了コード 0。
 
   - id: UT-W55
     type: whitebox

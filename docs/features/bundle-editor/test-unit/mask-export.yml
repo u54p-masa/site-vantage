@@ -1,0 +1,237 @@
+# test-unit.yml の分割パーツ(書き出しのレポート mask/report.ts・マスクを当てる exportBundle の流れ・警告・進捗・worker の UT-300〜UT-310 / UT-W90〜UT-W92。詳細設計 §2.7・§3.1〜§3.4・§3.6・§4.9・§4.18・§4.19・§5.8・§5.10)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 「合成 bundle K」は mask-plan.yml の冒頭の定義どおりで、深度は sceneDepth の平面 x = 50 と x = −50(どのパノラマからもボリュームが見える)。プロジェクトは makeMaskProject で作り、bundle と同じ一時フォルダに p.mask.json として書く。
+# exportBundle は特に断らない限り { input, project, output: out.bundle, workDir, pool: 'inline' } で呼ぶ。「後片付けの判定 C」は pipeline.yml の冒頭の定義(.partial にはレポートの一時ファイルも含む)。
+# 「マスク一式」: V1(柱・cut・blur。d0 のパノラマ 0 の近くで d0 の点を含む)・V2(柱・blurColor・none。d1 の点を含む)・M1(2D 矩形。対象 d1 のパノラマ 1)。
+cases:
+  - id: UT-300
+    type: blackbox
+    title: "レポートの書き先は .bundle(大文字小文字を問わない)を .report.json に替え、それ以外は出力名に足す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/report.ts の書き先"
+    design_ref: "detailed-design.md §4.18"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: false
+    input: |-
+      出力名 a. /t/out.bundle b. /t/OUT.BUNDLE c. /t/out.zip d. /t/out.bundle.bak e. /t/out f. /t/a.bundle.bundle からレポートの書き先を求める。
+    expected: |-
+      1. 順に /t/out.report.json・/t/OUT.report.json・/t/out.zip.report.json・/t/out.bundle.bak.report.json・/t/out.report.json・/t/a.bundle.report.json。
+
+  - id: UT-301
+    type: blackbox
+    title: "レポートの書き先は bundle の出力先の後に同じ判定に掛け、止まるときは何も作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "exportBundle(options) のレポートの書き先の検査"
+    design_ref: "detailed-design.md §4.18、detailed-design.md §4.10、detailed-design.md §5.8"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K(in.bundle)とマスク一式で: a. out.report.json だけが既にある b. out.bundle と out.report.json が既にある c. プロジェクトを out.report.json の名前で置く d. 入力の bundle を out.report.json の名前で置く e. a に force f. c に force
+    expected: |-
+      1. a は OUTPUT_EXISTS(params のパスが out.report.json)、b は OUTPUT_EXISTS(パスが out.bundle)、c・f は OUTPUT_SAME_AS_PROJECT、d は OUTPUT_SAME_AS_INPUT。
+      2. a〜d・f は一時フォルダのファイルの一覧と既存のファイルの SHA-256 が呼ぶ前と同じで、workDir に何も作らない。
+      3. e は out.bundle を書き、out.report.json がレポートに置き換わる。
+
+  - id: UT-302
+    type: blackbox
+    title: "レポートは §3.6 の項目の並びで、2 字下げ・LF・末尾の改行 1 つで書き、結果の report と同じ値"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/report.ts の組み立てと書き方・exportBundle の結果"
+    design_ref: "detailed-design.md §4.18、detailed-design.md §3.6、detailed-design.md §3.1"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K とマスク一式で exportBundle を呼び、out.report.json のバイト列と結果を見る。
+    expected: |-
+      1. ファイルのバイト列が JSON.stringify(結果の report, null, 2) + "\n" と一致し、BOM・CR を含まない。結果の reportPath が out.report.json のパス。
+      2. 最上位のキーの並びが version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・warnings と完全一致する。version は 1。
+      3. source は in.bundle のファイル名・大きさ・serial、project は p.mask.json と、そのバイト列の SHA-256 の 16 進小文字 64 文字、output は out.bundle と実のファイルの大きさ。
+      4. startedAt が /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/ に合い、elapsedMs が 0 以上の数。結果の maxRssBytes が 0 より大きい。
+
+  - id: UT-303
+    type: blackbox
+    title: "レポートは変えたものだけを決まった並びで載せ、volumes は全部のボリュームを載せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/report.ts の並びと帰属"
+    design_ref: "detailed-design.md §3.6、detailed-design.md §4.18"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、並びを M1・V2・V1 の順に持ち、加えて点群の箱の外にある cut・none の柱 V3 を最後に持つプロジェクトで exportBundle を呼ぶ。出力と入力の nvr・八分木のノード・PLY を比べる。
+    expected: |-
+      1. panoramas[] の並びが zip の中の nvr の順で、各 tiles[] は index の昇順、volumes[]・masks2d[] はプロジェクトの並び。キューブの tiles の face は 0〜5、正距円筒は null。
+      2. panoramas[] の (エントリ, tiles の index) の集合が、出力と入力でバイト列の違う nvr のエントリの集合と完全一致する。
+      3. pointClouds[] はデータセットの並びで、nodes[] は元の offset の順。nodes の name の集合が出力で圧縮済みのバイト列の違うノードの集合と完全一致し、PLY を変えないデータセットの ply は null。
+      4. volumes[] は V2・V1・V3 の 3 件で、V3 は panoramas 0・各数 0・color null、V2 の color は 8 ビットの [r, g, b]。
+
+  - id: UT-304
+    type: blackbox
+    title: "マスクを当てる export は変えたエントリだけを deflate で書き、それ以外は元の圧縮済みのバイト列を写す"
+    origin: agent
+    status: active
+    priority: high
+    target: "exportBundle(options) の書き出しのループ"
+    design_ref: "detailed-design.md §5.8、detailed-design.md §4.8"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K とマスク一式で exportBundle を呼び、出力を yauzl で読んで入力とエントリごとに比べる。
+    expected: |-
+      1. エントリの数・順・名前のバイト列が入力と同じ。
+      2. 圧縮済みのバイト列が入力と違うエントリの集合が、panoramas[] の nvr・変えたノードを持つデータセットの hierarchy.bin・octree.bin(と points の変わった metadata.json)・ply が null でない PLY と完全一致し、それらは圧縮方式 8。
+      3. 開いたが変えなかった nvr(d0 のパノラマのうち panoramas[] に無いもの)は、圧縮済みのバイト列・CRC-32・両サイズが入力と一致する。
+
+  - id: UT-305
+    type: blackbox
+    title: "点群のまとまりは変えたノードが 0 なら 3 エントリとも写し、あれば metadata.json は文字列が同じなら写し、points を合計で書き直して hash を残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle(options)・pipeline/cloud-group.ts の export の経路"
+    design_ref: "detailed-design.md §5.8、detailed-design.md §4.5、detailed-design.md §4.8"
+    accepted_constraint: "requirements.md §6.2"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、a. d0 の候補ノードはあるが中に点が無い cut の柱 b. d0 の点を含む gray の blurColor の柱 c. d0 の点 3 つ(どのノードも空にしない)を含む cut の柱 で exportBundle を呼ぶ。
+    expected: |-
+      1. a は d0 の metadata.json・hierarchy.bin・octree.bin の圧縮済みのバイト列・圧縮方式が入力と同じで、pointClouds[] が空。
+      2. b は metadata.json が入力と同じ圧縮済みのバイト列、hierarchy.bin・octree.bin は圧縮方式 8。
+      3. c は metadata.json が圧縮方式 8 で、解凍した文字列が入力の points の数字を (元 − 3) にしただけのもの(hash の数字は元のまま)。hierarchy.bin の実ノードの pointCount の合計が (元 − 3)。
+
+  - id: UT-306
+    type: blackbox
+    title: "マスクの警告は計画の分 → 書き終えた後の分(ボリューム → 2D マスク)の順で、1 つのボリューム・マスクに 1 件だけ出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "exportBundle(options) の警告"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §5.8"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、sceneDepth を全パノラマで平面 x = ±1・y = ±1(1 m 先の壁)にする。並びは V1 blurColor・none(点の無い所)・V2 cut・none(点の無い所)・V3 cut・blur(d0 の点を含み、壁の向こう)・M1 2D 矩形(緯度・経度 ±0.001。対象 d0 の 0)・M2 2D 矩形(対象 d1 の 1)。a. export {}(average) b. { pointCloud: { color: gray } }
+    expected: |-
+      1. a の onWarning の code の列が PANO_NVR_MISSING・MASK2D_NVR_MISSING(M2)・VOLUME_NO_POINTS_GRAY(V1)・VOLUME_NO_POINTS(V2)・VOLUME_NOT_VISIBLE(V3)・MASK2D_NOT_VISIBLE(M1)と完全一致し、params が §3.3 の項目(id・name 等)を持つ。
+      2. b は a の VOLUME_NO_POINTS_GRAY(V1)が VOLUME_NO_POINTS(V1)に替わるだけ。
+      3. レポートの warnings[] が onWarning の列と同じ値・同じ順。M2 の MASK2D_NOT_VISIBLE は出ない。
+
+  - id: UT-307
+    type: blackbox
+    title: "export の進捗は open → aggregate → transform と write の順で、aggregate は集計が要るときだけ来る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "onProgress・pipeline/progress.ts(PROGRESS_PHASES)"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §5.10"
+    spec_file: bundle-editor/packages/core/test/progress.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、a. マスク一式に average の blurColor の柱(d0・d1 の点を含む)を足す b. a を gray にする で exportBundle の onProgress を全部記録する。PROGRESS_PHASES の値を読む。
+    expected: |-
+      1. PROGRESS_PHASES が [open, aggregate, transform, write, verify] と完全一致する。
+      2. a の phase の現れる順が open → aggregate → (transform と write) で、verify が来ない。aggregate の total が集計の候補ノードの数、entry が octree.bin のエントリ名、done が 1 ずつ増えて最後が total。
+      3. transform の total が開くパノラマの数 + 候補ノードの数 + 処理する PLY の数。b には aggregate が来ない。
+
+  - id: UT-308
+    type: blackbox
+    title: "マスクの書き出しの途中の失敗・中断は後片付けを終えて止まり、レポートの改名に失敗したら改名した bundle も消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle(options) の異常系と後片付け"
+    design_ref: "detailed-design.md §5.5、detailed-design.md §5.8、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K とマスク一式で: a. M1 の当たるタイルを 64 バイトの 0 にした変種 b. onProgress の transform の 1 回目で abort c. fs.promises.rename を vi.spyOn で包み、レポートの一時ファイルの改名だけを EIO で失敗させる d. 深度タイル 1 枚を 7 × 8 にした変種(d0 のパノラマ 0)
+    expected: |-
+      1. a は TILE_FORMAT(entry が nvr のエントリ名、index がそのタイルの番号)、b は ABORTED、c は INTERNAL(cause が EIO の例外)、d は DEPTH_FORMAT。
+      2. a〜d とも後片付けの判定 C を満たし、out.bundle も out.report.json も無い。入力と p.mask.json の SHA-256 が前後で同じ。
+
+  - id: UT-309
+    type: blackbox
+    title: "ボリュームも 2D マスクも無いプロジェクトは全エントリを写し、空のレポートを書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle(options) の空の計画"
+    design_ref: "detailed-design.md §5.8、detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K と、volumes・masks2d が空で export が { panorama: { method: mosaic } } のプロジェクトで exportBundle を呼ぶ。
+    expected: |-
+      1. 出力の全エントリの圧縮済みのバイト列が入力と一致する。
+      2. レポートの panoramas・pointClouds・volumes・warnings が空の配列で、settings の method が mosaic・strengthDeg 1.0。
+
+  - id: UT-310
+    type: blackbox
+    title: "マスクの書き出しは ThreadPool の jobs 1・2 と InlinePool で同じ bundle とレポートになる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/pool.ts・workers/tasks.ts・workers/worker-entry.ts のマスクの仕事"
+    design_ref: "detailed-design.md §4.19、detailed-design.md §4.9"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K とマスク一式に average の blurColor の柱を足したプロジェクトで、exportBundle を a. pool: 'inline' b. 既定のプール・jobs 1 c. 既定のプール・jobs 2 で回す。d. c で M1 の当たるタイルを壊した変種。
+    expected: |-
+      1. a〜c の出力の SHA-256 が一致し、レポートが startedAt・elapsedMs を除いて深く等しい。
+      2. d は BundleEditorError(code TILE_FORMAT)で、params が a の同じ変種で得たものと等しい。
+
+  - id: UT-W90
+    type: whitebox
+    title: "レポートは bundle の一時ファイルを閉じた後に一時ファイルへ書いて fsync し、bundle の改名の直後に改名する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle(options) の改名の順"
+    design_ref: "detailed-design.md §5.8、detailed-design.md §2.7"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K とマスク一式で、fs.promises.rename と FileHandle の sync を vi.spyOn で記録し、書き終えた後の警告(onWarning)が来た時に出力のフォルダを一覧する。
+    expected: |-
+      1. 呼び出しの順が レポートの一時ファイル(.out.report.json.<pid>-<乱数>.partial)の sync → bundle の一時ファイルの改名 → レポートの一時ファイルの改名。
+      2. 書き終えた後の警告の時点で out.bundle・out.report.json は無く、bundle の .partial はある。
+
+  - id: UT-W91
+    type: whitebox
+    title: "プールは集計の前に 1 度だけ作り、続く書き出しのループが同じ worker を使う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle(options) のプールの寿命"
+    design_ref: "detailed-design.md §5.10、detailed-design.md §4.9"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      Worker の生成を vi.spyOn で数え、合成 bundle K で jobs 2 の exportBundle を a. average の blurColor の柱を含むマスク一式 b. 2D マスクだけ で回す。
+    expected: |-
+      1. a・b とも生成は 2 回。a は aggregate の 1 回目の時点で 2 回で、以後増えない。
+
+  - id: UT-W92
+    type: whitebox
+    title: "集計の未完了の仕事は jobs × 2 までに抑え、結果はノードの順に受けて足す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の集計の先読みの窓"
+    design_ref: "detailed-design.md §5.10"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      d0 の集計の候補ノードを 10 個にした合成 bundle K の変種で、pool: 'inline'・jobs 2 の exportBundle を回す。octreeNodeCollect を vi.spyOn で包み、受け取った順と逆の順に解決させる。
+    expected: |-
+      1. どの時点でも未完了の octreeNodeCollect は 4 件以下。
+      2. レポートの平均色が、包まずに回したときと同じ。

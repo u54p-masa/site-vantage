@@ -1,0 +1,184 @@
+# test-unit.yml の分割パーツ(点群のマスク mask/cloud-mask.ts・平均色の集計・octreeNodeMask・octreeNodeCollect・plyMask の UT-280〜UT-288 / UT-W85・UT-W86。詳細設計 §2.4・§4.17・§4.19・§5.10)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 点群は makeMaskPotree、PLY は makePly、bundle は makeMaskBundle(詳細設計 §5.7)。「柱 [x0,x1] × [y0,y1] z a〜b」はサイト座標の底面の矩形と高さで、並びはプロジェクトの並び。
+# 特に断らない限り site_transform は単位、metadata の scale は 0.125・offset は (−5, −5, −5)(整数座標 × 0.125 − 5 が浮動小数で丸めずに表せる値にするため)、rgb の max は 255(色の倍率 1)。
+# ノードの仕事は InlinePool で workers/tasks.ts の octreeNodeMask・octreeNodeCollect・plyMask を呼ぶ。返った圧縮済みのバイト列は Brotli で解凍して decodeNode で点に戻して比べる。
+cases:
+  - id: UT-280
+    type: blackbox
+    title: "点のサイト座標は整数座標 × scale + offset を site_transform で写して求め、柱の境界の上の点は落とす"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/cloud-mask.ts の点の判定・octreeNodeMask"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §4.14、detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      site_transform が z 軸まわり +90° と並進 (10, 0, 0) のデータセットで、ノード r の点を整数座標 P1 (48,40,40)・P2 (40,48,40)・P3 (40,49,40)・P4 (56,40,48)・P5 (56,40,49)・P6 (48,40,32) の順に置き、柱 V [9,11] × [0,2] z −1〜1(cut)で octreeNodeMask を回す。
+    expected: |-
+      1. 残る点が P3・P5 をこの順に並べたもので、位置と色と他の属性のバイト列が元と一致する。
+      2. 新しい点数 2、V の中の点の数 4、切り取り 4、keptOne は偽。
+
+  - id: UT-281
+    type: blackbox
+    title: "切り取りが塗りに勝ち、塗りは並びの先の色で、数は帰属で、中の点の数は優先によらずボリュームごとに数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/cloud-mask.ts の優先と数え方"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §3.6、functional-design.md §3.13"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      並びを B1 blurColor [0,2] × [0,1] z 0〜1・B2 blurColor [1,3] × [0,1] z 0〜1・C1 cut [2.5,3.5] × [0,1] z 0〜1 にし、y = 0.5・z = 0.5 の点を x = 0.5・1.5・2.25・3・3.25・4 に、色をそれぞれ 10・20・30・41・50・60(r・g・b 同じ値)で置く。色は B1 = (15,15,15)・B2 = (30,30,30) と与えて octreeNodeMask を回す。
+    expected: |-
+      1. 残る点は x = 0.5・1.5・2.25・4 で、色が順に 15・15・30・60。
+      2. 塗りは B1 2・B2 1・C1 0、切り取りは C1 2・B1 0・B2 0。
+      3. 中の点の数は B1 2・B2 3・C1 2。
+
+  - id: UT-282
+    type: blackbox
+    title: "塗る値は八分木には 8 ビットの色 × 色の倍率、PLY には 8 ビットの色のまま書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/cloud-mask.ts の塗る値"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §4.12"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      blurColor の柱 V に色 (128, 30, 255) を与え、a. 色の倍率 1 の八分木 b. 色の倍率 256 の八分木 c. PLY の中の点・頂点を塗る。
+    expected: |-
+      1. 塗った点の色が a (128, 30, 255)、b (32768, 7680, 65280)、c の頂点の red・green・blue が (128, 30, 255)。
+
+  - id: UT-283
+    type: blackbox
+    title: "平均色は全データセットの八分木の中の点の整数の和から Σ(和 ÷ 倍率)÷ 点の数を四捨五入し、点が 0 なら灰色"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/cloud-mask.ts の平均色・octreeNodeCollect"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §5.10"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K の d0(倍率 1)と d1(倍率 256)の点群が重なる所に average の柱 V1(blurColor・none)を置き、中の点の色を d1 に 25600・25728、d0 に 101(r・g・b 同じ値)、d0 の PLY の中の頂点に 255 とする。別の所に点の無い average の柱 V2 を置く。exportBundle を a. jobs 1 b. ThreadPool jobs 2 c. データセットの並びを入れ替えた変種 で回す。
+    expected: |-
+      1. レポートの V1 の color は (101, 101, 101)((200.5 + 101) ÷ 3 = 100.5 の切り上げ)、V2 は (128, 128, 128)。a・b・c で同じ。
+      2. V1 の中の八分木の点は d0 で 101、d1 で 25856、PLY の頂点は 101。
+
+  - id: UT-284
+    type: blackbox
+    title: "切り取りで空になるノードは元の並びの先頭の 1 点を元のまま残し keptOne にして、残した 1 点は切り取りに数えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/cloud-mask.ts の空になるノード"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §3.6"
+    accepted_constraint: "requirements.md §6.2"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      cut の柱 C と、C を含む blurColor の柱 B(並びは B が先)で: a. 3 点がすべて C の中のノード b. makeMaskPotree の「点が 1 つのノード」で、その点が C の中 c. a の先頭の点だけ C の外で B の中
+    expected: |-
+      1. a は残る点が元の先頭の 1 点(位置・色・他の属性のバイト列が元と同じ。塗らない)で、新しい点数 1・keptOne 真・切り取り 2・塗り 0。
+      2. b は変えたノードとして圧縮済みのバイト列を返し、新しい点数 1・keptOne 真・切り取り 0。
+      3. c は残る点が先頭の 1 点で色が B の色、keptOne 偽・切り取り 2・塗り 1。
+
+  - id: UT-285
+    type: blackbox
+    title: "切り取るか塗る点が無いノードは圧縮済みのバイト列を返さず、あれば残りの点を符号化して Brotli で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/tasks.ts の octreeNodeMask"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §4.19、detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      属性 position・rgb・intensity のノード(5 点)で、a. 箱は柱 V(cut)と交わるが点はどれも V の外 b. 2 番目と 4 番目の点が V の中
+    expected: |-
+      1. a は圧縮済みのバイト列を返さず、新しい点数 5・各数 0。
+      2. b のバイト列を解凍・復号した点は元の 1・3・5 番目をこの順に並べたもので、intensity のバイト列も元と一致する。新しい点数 3。
+
+  - id: UT-286
+    type: blackbox
+    title: "rgb の属性が無い点群では塗らず、切り取りだけを当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/cloud-mask.ts の rgb の無い点群"
+    design_ref: "detailed-design.md §4.17"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      属性 position・intensity のノードで、点を cut の柱 C の中に 1 点・blurColor の柱 B の中に 2 点・外に 1 点置いて octreeNodeMask を回す。
+    expected: |-
+      1. 残る点は B の中の 2 点と外の 1 点で、intensity のバイト列が元と一致する。
+      2. 切り取り 1、塗り 0。B の中の点の数は 2。
+
+  - id: UT-287
+    type: blackbox
+    title: "PLY にも同じ判定を当て、全部落ちるときは先頭の 1 頂点を残し、変えなければバイト列を返さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/tasks.ts の plyMask"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §4.6、detailed-design.md §2.5"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      site_transform が z 軸まわり +90° と並進 (10, 0, 0) で、makePly(頂点 4 件・件数 10 桁・camera 要素あり)の頂点を UT-280 の P1・P3・P4・P5 と同じデータセット座標に置く: a. 柱 V [9,11] × [0,2] z −1〜1(cut) b. a の V を blurColor・色 (1, 2, 3) c. 全部を囲む cut の柱 d. どの頂点も含まない cut の柱
+    expected: |-
+      1. a は P3・P5 の頂点を残し、ヘッダの件数が 0000000002、camera 要素のバイト列が元と同じ。切り取り 2。
+      2. b は P1・P4 の頂点の色だけが (1, 2, 3) で、塗り 2。法線・曲率は元のまま。
+      3. c は先頭の頂点だけを残し、件数 0000000001・切り取り 3。d はバイト列を返さない。
+
+  - id: UT-288
+    type: blackbox
+    title: "平均色の集計は候補ノードを元の offset の順に流して取り出し、範囲がファイルを超えれば POTREE_NODE、進捗は aggregate"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の平均色の集計(段 3)"
+    design_ref: "detailed-design.md §5.10、detailed-design.md §3.4、detailed-design.md §2.7"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K の d0 の八分木を、hierarchy.bin の記録の順と octree.bin の offset の順が逆の変種にし、全ノードを囲む average の柱で exportBundle を回す。octreeNodeCollect を vi.spyOn で包む。b. 候補ノードの 1 つの範囲が octree.bin を超える変種 c. aggregate の 1 回目で abort
+    expected: |-
+      1. octreeNodeCollect を受けたノードの順が元の offset の昇順。onProgress の aggregate の total が集計の候補ノードの数、entry が d0/cloud/octree.bin。集計の間、workDir の下に bundle-editor- のフォルダの中のファイルが増えない。
+      2. b は POTREE_NODE(params の entry が d0/cloud/octree.bin)。c は ABORTED。b・c とも後片付けの判定 C(pipeline.yml)を満たす。
+
+  - id: UT-W85
+    type: whitebox
+    title: "集計は average の色のぼかしのボリュームと交わる候補ノードだけを配り、gray や cut だけでは行わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の集計の要否"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §5.8"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で octreeNodeCollect の呼び出しを数える: a. average の blurColor の柱(d0 のノードだけと交わる) b. a を gray にした c. cut の柱だけ
+    expected: |-
+      1. a は d0 の集計の候補ノードの数だけ呼ばれ、d1 のノードでは呼ばれない。
+      2. b・c は 0 回で、onProgress に aggregate が来ない。
+
+  - id: UT-W86
+    type: whitebox
+    title: "中の点の数・平均は切り取りの前の点で数え、八分木の点の無いボリュームは PLY に頂点があっても点 0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/cloud-mask.ts の中の点の数"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §3.3"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で exportBundle を回す: a. average の柱 B(色 40 の点 2 つと色 50 の点 2 つを含む)と、B の色 50 の 2 点だけを含む cut の柱 C(並びは C が先) b. d0 の PLY の頂点だけを含み八分木の点を含まない average の柱 D
+    expected: |-
+      1. a の B の color は (45, 45, 45)、塗り 2・切り取り 0、警告に B の VOLUME_NO_POINTS・VOLUME_NO_POINTS_GRAY が無い。
+      2. b の D の color は (128, 128, 128) で、警告 VOLUME_NO_POINTS_GRAY { id: D, name: D の名前 } が 1 件、paintedPlyVertices が中の頂点の数。

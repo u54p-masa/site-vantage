@@ -13,7 +13,7 @@ updated: 2026-10-29
 **ケースの正は [`test-unit.yml`](test-unit.yml) と `meta.parts` のパーツ([`test-unit/`](test-unit/))**(このファイルには書かない)。
 
 - ブラックボックス(`type: blackbox`)とホワイトボックス網羅(`type: whitebox`)を YAML で管理する
-- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント)
+- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント)
 - 実行コマンド・フレームワーク・カバレッジ目標は YAML の `meta:` に、カバレッジ実測は結果ファイルの `meta.coverage_measured` に記録する
 - 人間が観点を足すときは該当パーツに `id / title / origin: human / status: draft` の数行を追記するだけでよい
 - 実行結果は `test-unit-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -24,13 +24,16 @@ updated: 2026-10-29
 - 試験データはすべて `packages/core/test/synth/` の合成データで、試験の中で作る(詳細設計 §5.7)。サンプル bundle(`temp/` の gitignore 済みのもの)が無い clone でも全件が通ること(要件 AC-3。UT-160 が試験コードの参照を見る)。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。リポジトリの中には何も書かない。
 - ネットワークにも AWS にも触れない。
+- マスクの適用の試験は sharp(詳細設計 §1.2。ビルド済みの libvips を同梱した optional 依存)が `npm ci` で入っていること。
 
 ## 3. 方針
 
 - 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは `meta.coverage_basis`、目標は `meta.coverage_target`。
 - 層の分担: CLI の外から見える振る舞いは機能試験([test-functional.md](test-functional.md) §3)が、サンプル bundle での一致・件数・性能は総合試験が持つ。単体試験は CLI からは観測できない次のものを合成データで持つ: nvr のタイルへの段・面・行・列の割り当て(UT-52・UT-53)、深度の mm への換算(UT-58)、morton の符号化と復号(UT-70〜UT-72・UT-W20・UT-W21)、PLY の頂点ごとの値(UT-100・UT-101)、プロジェクトファイルの知らない項目の書き戻し(UT-111)、ZIP64(UT-13・UT-W1〜UT-W5)、同名のエントリ(UT-16・UT-34)。
 - 独立した期待値: 合成の morton と zip は本体のコードを使わずに作り、morton には手で計算した固定のバイト列も持つ(詳細設計 §5.7)。本体の符号化と復号が同じ誤りを共有しても往復の試験だけが通ることを避けるため、往復のケースと固定値のケースを分けて置く。
-- エラーコード 21 種と警告 7 種は、集合の完全一致(UT-158)と、それぞれを起こす入力のケースの両方で持つ。CLI の辞書の対応は UT-187 が見る。
+- エラーコード 26 種と警告 12 種は、集合の完全一致(UT-158)と、それぞれを起こす入力のケースの両方で持つ。CLI の辞書の対応は UT-187 が見る。
+- マスクの適用の層の分担: 機能試験(FT-33〜FT-51)はサンプル bundle での変わったタイル・点とレポートの一致を持つ。単体試験は機能試験が持たない細部を合成データで持つ: 方向と画素の式(UT-210〜UT-215)、柱と 2D マスクの境界(UT-216〜UT-222)、隠れの境目 τ と余裕の幅そのもの(UT-251・UT-254・UT-W77)、1 px の広げと変えるタイルの集合(UT-255・UT-256・UT-258)、継ぎ目の縁の画素の出どころ(UT-262)、mosaic の格子(UT-260)、σ と強さの上限 5 の換算(UT-259・UT-W78)、再符号化の品質の設定(UT-263)、平均色の整数の和と丸め(UT-283)、点群の候補の箱(UT-236・UT-W70)。
+- 画素の期待値は再符号化する前の RGB で比べる(jpeg・webp は非可逆で、符号化した後の画素は 1 値もずれずには決まらない)。再符号化は、その RGB を期待の設定で sharp に符号化したバイト列との一致で見る(UT-263)。
 - 書き出しの流れは InlinePool で回し、worker_threads の受け渡し(エラーの運搬・異常終了・遅延起動・同じ結果)だけ ThreadPool で回す(UT-155・UT-W45・UT-W46)。
 - 対象モジュールと除外:
   - 除外 `workers/worker-entry.ts`: worker スレッドの中で動き、主スレッドのカバレッジ計測に乗らない。振る舞いは UT-155・UT-W45 が ThreadPool 越しに見る。

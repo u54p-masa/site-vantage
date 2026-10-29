@@ -12,6 +12,7 @@
 #
 # ケース ID は全パーツ横断で一意。パーツごとに番号の帯を分けてあり、帯の残りは欠番(後からそのパーツへ足すケースは帯の残りから採る)。
 # spec_file は src のモジュールと 1 対 1 で、名前は `<モジュールの名前>.test.ts`(詳細設計 §1.1)。受け皿の describe / it の題にケース ID を名乗らせる。
+# mask/ のモジュールは名前に mask を含まなければ `mask-` を冠す(mask-plan・mask-projection・mask-geometry・mask-tile-blur・mask-report。pano-mask・cloud-mask はそのまま)。exportBundle のマスクの経路は合成データの準備が重いので pipeline.test.ts から分けて mask-export.test.ts に置く。
 
 meta:
   feature: bundle-editor
@@ -24,10 +25,12 @@ meta:
     3. 書き出しの流れは pool: 'inline'(InlinePool)で回す。worker_threads の受け渡しだけ ThreadPool(jobs 2)で回す。
     4. CLI はコマンドの関数を、標準出力・標準エラーの受け手を差し替えて呼ぶ(process.exit を呼ばない。詳細設計 §4.11)。時間は vi.useFakeTimers で回す。
     5. ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする(import.meta.url を使わない。CLAUDE.md)。cwd は bundle-editor/。
+    6. マスクの適用の試験は makeMaskNvr・sceneDepth・makeMaskPotree・makeMaskBundle・makeMaskProject(詳細設計 §5.7)で作る。画像タイルは sharp で本物の jpeg・webp にし、画素の期待値は再符号化する前の RGB で比べる(再符号化は非可逆のため)。方向・画素・柱の期待値は本体の projection.ts・geometry.ts を通さず手で決めるか、試験の中で光線と箱の交差を素朴に解いて作る。
   command_scoped: |-
     cd /workspace/bundle-editor
     npm ci                                                   # 初回のみ
     npx vitest run packages/core/test/<モジュール>.test.ts   # 触ったモジュールの spec だけ(例 records.test.ts writer.test.ts reader.test.ts)
+    # マスクの適用を触ったとき: npx vitest run packages/core/test/mask- packages/core/test/pano-mask packages/core/test/cloud-mask packages/core/test/depth packages/core/test/progress packages/core/test/pool
     # CLI を触ったとき: npx vitest run packages/cli/test
   command: |-
     cd /workspace/bundle-editor
@@ -52,10 +55,17 @@ meta:
     - project §2.6・§4.7・§5.6: UT-110〜UT-118 / UT-W35
     - pipeline §4.8〜§4.10・§5.1〜§5.5: 仕分け = UT-130、出力先 = UT-131 / UT-W40 / UT-W41、roundtrip = UT-135〜UT-140、異常と後片付け = UT-141〜UT-144、export = UT-145 / UT-146、進捗 = UT-147、一時ファイル = UT-148 / UT-W42 / UT-W43、先読みの窓 = UT-W44
     - 比較・検証・プール §3.6・§4.9・§5.4: 比較 = UT-150〜UT-152、検証 = UT-153、プール = UT-155 / UT-W45〜UT-W47
-    - cli §3.5〜§3.7・§4.11・§5.6: UT-180〜UT-190 / UT-W55〜UT-W57
+    - cli §3.5〜§3.7・§4.11・§5.6: UT-180〜UT-192 / UT-W55〜UT-W57
+    - 方向と画素 §4.13: 正距円筒 = UT-210、キューブ = UT-211、大きさと換算 = UT-212、大きさの検査の各枝 = UT-213、段の外の引き方(輪・極・面)= UT-214、姿勢 = UT-215
+    - 柱と 2D マスク §4.14: 点の内外 = UT-216 / UT-W66、t_in = UT-217 / UT-W65、円錐 = UT-218、自己交差 = UT-219、rect = UT-220、polygon と極 = UT-221、画素の緯度経度 = UT-222
+    - 計画 §2.6・§4.12: 設定の検査 = UT-230 / UT-231、既定値 = UT-232、正規化 = UT-233、2D マスクの対象 = UT-234、パノラマの選び方 = UT-235、点群の候補 = UT-236 / UT-W70、集計の候補 = UT-237、PLY = UT-238、色の倍率 = UT-239、誤りの順 = UT-240、boundingBox = UT-241、渡す値の形 = UT-W71
+    - パノラマのマスク §2.3・§4.15・§5.9: パレット = UT-250 / UT-59、隠れ = UT-251〜UT-253、余裕 = UT-254 / UT-W77、2D マスクとタイル = UT-255 / UT-256、当たり = UT-257、1 px の広げ = UT-258、nvrMask = UT-265
+    - タイルのぼかし §4.16: gaussian = UT-259、mosaic = UT-260、fill = UT-261、キャンバス = UT-262、再符号化 = UT-263、復号の誤り = UT-264、sharp の読み込み = UT-W75、保持 = UT-W76、強さの換算 = UT-W78
+    - 点群のマスク §4.17・§5.10: 判定 = UT-280、優先と数 = UT-281 / UT-W86、塗る値 = UT-282、平均色 = UT-283、空のノード = UT-284、変えないノード = UT-285、rgb なし = UT-286、PLY = UT-287、集計 = UT-288 / UT-W85 / UT-W92
+    - レポートとマスクの書き出し §4.18・§5.8・§3.3・§3.4: 書き先 = UT-300 / UT-301、形 = UT-302 / UT-303、書き出し = UT-304 / UT-305 / UT-309 / UT-145、警告 = UT-306、進捗 = UT-307、異常と後片付け = UT-308、プール = UT-310 / UT-W91、改名の順 = UT-W90
     UT-158・UT-159・UT-160 は定数・公開の入口・原文の照合で分岐を持たないので分母に数えない。
   coverage_target: |-
-    純関数の層(zip/records.ts・nvr/layout.ts・nvr/depth.ts・potree/morton.ts・potree/metadata-text.ts・pipeline/output-guard.ts・pipeline/compare.ts)は分岐 100%。
+    純関数の層(zip/records.ts・nvr/layout.ts・nvr/depth.ts・potree/morton.ts・potree/metadata-text.ts・pipeline/output-guard.ts・pipeline/compare.ts・mask/projection.ts・mask/geometry.ts・mask/report.ts)は分岐 100%。
     packages/core/src 全体は分岐 90% 以上、packages/cli/src 全体は分岐 85% 以上。除外は workers/worker-entry.ts(worker スレッドの中で動き、主スレッドの計測に乗らない。受け渡しは UT-155 / UT-W45 で見る)と test/synth/。計測は meta.command の test:coverage の回で、実測は結果ファイルの meta.coverage_measured。
     加えて coverage_basis に挙げた分岐を受け持つケースが全件 pass であること。
   parts:                          # ケース本体(この順で連結して読む。規約: writing-conventions.md §4)
@@ -67,4 +77,9 @@ meta:
     - test-unit/project.yml       # プロジェクトファイルと initProject(UT-110〜UT-118 / UT-W35。帯は UT-110〜UT-129 / UT-W35〜UT-W39)
     - test-unit/pipeline.yml      # 書き出しの流れ・出力先の判定・進捗・一時ファイル・点群のまとまり(UT-130〜UT-148 / UT-W40〜UT-W44。帯は UT-130〜UT-149 / UT-W40〜UT-W44)
     - test-unit/compare-pool.yml  # 比較・検証・worker プール・エラーのコード・公開 API・サンプル非参照(UT-150〜UT-160 / UT-W45〜UT-W47。帯は UT-150〜UT-179 / UT-W45〜UT-W54。UT-154・UT-156・UT-157 は欠番)
-    - test-unit/cli.yml           # CLI のコマンド・終了コード・辞書・表示(UT-180〜UT-190 / UT-W55〜UT-W57。帯は UT-180〜UT-209 / UT-W55〜UT-W64)
+    - test-unit/cli.yml           # CLI のコマンド・終了コード・辞書・表示(UT-180〜UT-192 / UT-W55〜UT-W57。帯は UT-180〜UT-209 / UT-W55〜UT-W64)
+    - test-unit/mask-geometry.yml # 方向と画素・柱と 2D マスクの判定(UT-210〜UT-222 / UT-W65・UT-W66。帯は UT-210〜UT-229 / UT-W65〜UT-W69)
+    - test-unit/mask-plan.yml     # 書き出し設定の検査・マスクの計画(UT-230〜UT-241 / UT-W70・UT-W71。帯は UT-230〜UT-249 / UT-W70〜UT-W74)
+    - test-unit/mask-pano.yml     # 深度のパレット・パノラマのマスク・タイルのぼかし・nvrMask(UT-250〜UT-265 / UT-W75〜UT-W78。帯は UT-250〜UT-279 / UT-W75〜UT-W84)
+    - test-unit/mask-cloud.yml    # 点群のマスク・平均色の集計・PLY(UT-280〜UT-288 / UT-W85・UT-W86。帯は UT-280〜UT-299 / UT-W85〜UT-W89)
+    - test-unit/mask-export.yml   # レポート・マスクを当てる書き出しの流れ・警告・進捗・プール(UT-300〜UT-310 / UT-W90〜UT-W92。帯は UT-300〜UT-329 / UT-W90〜UT-W99)

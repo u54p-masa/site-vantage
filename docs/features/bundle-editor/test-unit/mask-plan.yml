@@ -1,0 +1,229 @@
+# test-unit.yml の分割パーツ(書き出し設定の検査 project/schema.ts の export・マスクの計画 mask/plan.ts の UT-230〜UT-241 / UT-W70・UT-W71。詳細設計 §2.4・§2.6・§3.2・§3.3・§4.12)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 計画は makeMaskBundle で作った bundle を Bundle.open で開き、makeMaskProject の値と一緒に mask/plan.ts に渡して作る(詳細設計 §5.7)。
+# 「合成 bundle K」: makeMaskBundle の既定。データセット d0(正距円筒・パノラマ 0・1・2、2 は hidden、site_transform は z 軸まわり +90° と並進 (10, 0, 0)、八分木の rgb の max 255、PLY あり)と d1(キューブ・パノラマ 0・1、site_transform は z 軸まわり 180° と並進 (0, 10, 0)、八分木の rgb の max 65535、PLY なし)。
+# 「柱 [x0,x1] × [y0,y1] z a〜b」は底面がその矩形の polygon のボリューム(サイト座標)。点群・パノラマの処理はケースごとに示す。
+cases:
+  - id: UT-230
+    type: blackbox
+    title: "書き出し設定の値の検査は強さ 0 < s ≤ 5 の両端・方式と色の値・余裕の整数・許容の非負を見て、違反の位置を列挙する"
+    origin: agent
+    status: active
+    priority: high
+    target: "validateProject の export の検査"
+    design_ref: "detailed-design.md §2.6、functional-design.md §3.8"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      正しい最小のプロジェクト(project.yml の冒頭)の export を次にして validateProject に渡す: a. {} b. panorama { method: gaussian, strengthDeg: 5 } c. strengthDeg 5.000001 d. strengthDeg 0 e. strengthDeg −1 f. { method: fill, strengthDeg: 6 } g. method blur h. pointCloud { color: red } i. occlusion { marginPx: 0, toleranceM: 0 } j. marginPx 1.5 k. marginPx −1 l. toleranceM −0.1 m. g・h・j・l を同時に
+    expected: |-
+      1. 通るのは a・b・i だけ。
+      2. 違反の issues の位置の集合が c・d・e・f は { export.panorama.strengthDeg }、g は { export.panorama.method }、h は { export.pointCloud.color }、j・k は { export.occlusion.marginPx }、l は { export.occlusion.toleranceM }、m は 4 つの位置と完全一致する(どれも PROJECT_INVALID)。
+
+  - id: UT-231
+    type: blackbox
+    title: "書き出し設定は省いた項目を保存で埋めず、知らない項目を書き戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.load・save の export"
+    design_ref: "detailed-design.md §2.6"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      export が a. {} b. { panorama: { method: mosaic, x_p: 1 }, occlusion: { x_o: "k" } } のプロジェクトを load して save する。
+    expected: |-
+      1. a の保存後の export は {} のまま(既定値のキーが現れない)。
+      2. b の保存後の export は入力と深く等しい(strengthDeg・pointCloud・marginPx・toleranceM が現れず、x_p・x_o が残る)。
+
+  - id: UT-232
+    type: blackbox
+    title: "計画は書き出し設定を既定値で埋め、強さは方式ごとの既定、fill では null にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の設定(EXPORT_DEFAULTS)"
+    design_ref: "detailed-design.md §4.12、functional-design.md §3.8"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K と 2D マスク 1 つのプロジェクトで、export を a. {} b. { panorama: { method: mosaic } } c. { panorama: { method: fill, strengthDeg: 3 } } d. { panorama: { method: gaussian, strengthDeg: 5 }, pointCloud: { color: gray }, occlusion: { marginPx: 0, toleranceM: 0 } } にして計画を作る。
+    expected: |-
+      1. 計画の設定(method・strengthDeg・color・marginPx・toleranceM)が a (gaussian, 0.5, average, 2, 0.1)、b (mosaic, 1.0, average, 2, 0.1)、c (fill, null, average, 2, 0.1)、d (gaussian, 5, gray, 0, 0)。
+      2. EXPORT_DEFAULTS の値が a の値(strengthDeg は gaussian 0.5・mosaic 1.0)と一致する。
+
+  - id: UT-233
+    type: blackbox
+    title: "ボリュームの rect は反時計回りの 4 頂点に、polygon は反時計回りにそろえ、外接箱を持たせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts のボリュームの正規化"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §2.6"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、ボリューム a. rect { center [1, 2], width 2, depth 4, rotationDeg 0 }・z 0〜2 b. a の rotationDeg 90 c. 時計回りの polygon (0,0)・(0,2)・(2,2)・(2,0)・z 0〜1 d. 反時計回りの polygon (0,0)・(2,0)・(2,2)・(0,2)
+    expected: |-
+      1. a の頂点の集合は (0,0)・(2,0)・(2,4)・(0,4)、b は (−1,1)・(3,1)・(3,3)・(−1,3)(差 1e-9 以内)。
+      2. a〜d とも頂点の並びの符号付き面積が正(反時計回り)。c は d と同じ巡回の並び。
+      3. a の外接箱は x 0〜2・y 0〜4・z 0〜2。外接球が外接箱の 8 隅をすべて含む。
+
+  - id: UT-234
+    type: blackbox
+    title: "2D マスクの対象はフォルダ名とパノラマの番号で引き、無ければ MASK2D_TARGET_NOT_FOUND、nvr が無ければ警告して外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/plan.ts の 2D マスクの対象"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §3.2、detailed-design.md §3.3"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い・d0 の info.list に info の JSON が無い番号 7 がある)で、2D マスク M1 の target を a. { d0, 1 } b. { nothing, 0 } c. { d0, 99999 } d. { d1, 1 } e. { d0, 7 } にして計画を作る。
+    expected: |-
+      1. a は d0 のパノラマ 1 に M1 を持つ計画になる。
+      2. b は MASK2D_TARGET_NOT_FOUND { id: M1, dataset: nothing, index: 0 }、c は同じく { id: M1, dataset: d0, index: 99999 }、e も同じコード(index 7)。
+      3. d は誤りにならず、警告 MASK2D_NVR_MISSING { id: M1, dataset: d1, panorama: "00001", entry: d1/pano/00001.nvr } を 1 件出し、計画のどのパノラマにも M1 が無い。
+
+  - id: UT-235
+    type: blackbox
+    title: "開くパノラマは「ぼかす」のボリュームがあれば nvr の有る全部(hidden を含む)、無ければ 2D マスクの対象だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/plan.ts のパノラマの選び方"
+    design_ref: "detailed-design.md §4.12、functional-design.md §3.11"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で: a. panorama blur のボリューム 1 つ b. panorama none のボリューム 1 つと 2D マスク(対象 d0 の 2) c. panorama none のボリュームだけ d. 2D マスクだけ(対象 d0 の 0 と d0 の 0 の 2 つ)
+    expected: |-
+      1. 開くパノラマの集合が a は d0 の 0・1・2 と d1 の 0、b は d0 の 2、c は空、d は d0 の 0 と完全一致する。
+      2. a の各パノラマに渡す姿勢が PanoramaInfo の sitePosition・siteQuaternion と等しく、ボリュームは「ぼかす」のものだけ。
+
+  - id: UT-236
+    type: blackbox
+    title: "点群の候補はサイト座標の箱でデータセット・ノードの順に絞り、接する箱も候補にし、候補の無いデータセットは写す"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/plan.ts の点群の候補"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      site_transform が単位のデータセット 1 つ(makeMaskPotree の boundingBox [0,0,0]〜[8,8,8]、実ノード r・r0・r4・r7・r00・r07。箱は r0 [0,4]³・r4 [4,8]×[0,4]×[0,4]・r7 [4,8]³・r00 [0,2]³・r07 [2,4]³)の bundle で、ボリューム a. 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5 b. 柱 [4,5] × [0,1] z 0〜1(x = 4 で r0 に接する) c. 柱 [9,10] × [9,10] z 9〜10 d. 柱 [7,7.5] × [7,7.5] z 7〜7.5 e. 柱 [1,2] × [1,2] z 1〜2(r07 に隅で接する)
+    expected: |-
+      1. 候補ノードの集合が a は { r, r0, r00 }、b は { r, r0, r4 }、d は { r, r7 }、e は { r, r0, r00, r07 } と完全一致する。
+      2. c は候補が無く、そのデータセットの cloud/ の 3 エントリを写す計画になる。
+
+  - id: UT-237
+    type: blackbox
+    title: "平均色の集計の候補は、候補ノードのうち average の色のぼかしのボリュームと交わるものだけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の集計の候補"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §5.10"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      UT-236 の bundle で、ボリューム V1 cut 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5・V2 blurColor 柱 [7,7.5] × [7,7.5] z 7〜7.5 を持ち、export を a. {}(average) b. { pointCloud: { color: gray } } にする。
+    expected: |-
+      1. 候補ノードはどちらも { r, r0, r00, r7 }。
+      2. 集計の候補が a は { r, r7 }、b は空。
+
+  - id: UT-238
+    type: blackbox
+    title: "PLY はボリュームが 1 つでもあれば全データセットのものを処理し、2D マスクだけなら処理しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の PLY"
+    design_ref: "detailed-design.md §4.12"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      PLY を d0・d1 の両方に持つ合成 bundle K の変種で: a. どの点群の箱とも交わらない柱 [100,101] × [100,101] z 0〜1 のボリューム(cut・none) b. 2D マスクだけ
+    expected: |-
+      1. a は d0・d1 の PLY を処理する計画になる(候補ノードは無い)。
+      2. b は PLY を処理しない。
+
+  - id: UT-239
+    type: blackbox
+    title: "色の倍率は rgb の max の最大が 255 以下なら 1、超えるか max が無ければ 256"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の色の倍率"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      ボリュームを 1 つ持つ計画で、点群の rgb の max を a. [255, 255, 255] b. [255, 256, 0] c. [0, 0, 0] d. max なし e. [65535, 65535, 65535] にする。
+    expected: |-
+      1. 色の倍率が a 1、b 256、c 1、d 256、e 256。
+
+  - id: UT-240
+    type: blackbox
+    title: "計画の誤りはボリューム → 2D マスクの順で最初の 1 件だけを投げ、ファイルを 1 つも作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/plan.ts の誤り・exportBundle(options)"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §3.2、detailed-design.md §5.8"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、プロジェクトの並びを a. V1(正しい)・V2(自己交差)・M1(極を囲む) b. M1(対象 nothing)・M2(自己交差) c. V1(正しい)・M1(極を囲む) d. M1(正しい)・M2(自己交差) にする。それぞれ計画を作り、また exportBundle(output・workDir あり)を呼ぶ。
+    expected: |-
+      1. 計画の誤りが a は VOLUME_SELF_INTERSECT { id: V2, name: V2 の名前 }、b は MASK2D_TARGET_NOT_FOUND(id M1)、c は MASK2D_ENCLOSES_POLE { id: M1 }、d は MASK2D_SELF_INTERSECT { id: M2 }。
+      2. exportBundle も同じ誤りで止まり、出力のフォルダと workDir のファイルの一覧が呼ぶ前と同じ(作業領域を作らない)。
+
+  - id: UT-241
+    type: blackbox
+    title: "点群の boundingBox が無いと、ボリュームがあるときだけ POTREE_FORMAT(reason boundingBox)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の点群の箱"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      d0 の点群を makeMaskPotree の「boundingBox が無い」変種にした合成 bundle K で、a. ボリュームを 1 つ持つ b. 2D マスクだけ を計画する。c. boundingBox の min の数が 2 個の変種で a と同じ。
+    expected: |-
+      1. a・c は POTREE_FORMAT で、params の reason が boundingBox、entry が d0/cloud/metadata.json。
+      2. b は誤りにならない。
+
+  - id: UT-W70
+    type: whitebox
+    title: "回転した site_transform は 8 隅を写した外接箱で比べ、実の箱と交わらない候補も残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の箱の写し"
+    design_ref: "detailed-design.md §4.12"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      site_transform が z 軸まわり +45° のデータセット(boundingBox [0,0,0]〜[1,1,1]、実ノードは r だけ)で、ボリューム a. 柱 [0.6,0.7] × [1.3,1.4] z 0〜1(写した外接箱の中で、回した実の箱の外) b. 柱 [−0.8,−0.75] × [0,0.1] z 0〜1(写した外接箱の外)
+    expected: |-
+      1. a は r が候補になる(写した外接箱は x −0.7071〜0.7071・y 0〜1.4142)。書き出すと r は変えたノードにならない。
+      2. b は候補が無い。
+
+  - id: UT-W71
+    type: whitebox
+    title: "計画は worker へ渡せる値(数・配列・文字列とその入れ子)だけで作る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の出力の形"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §1.1"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、ボリューム 2 つ(blur・average)と 2D マスク 1 つの計画を作り、パノラマごと・データセットごとに worker へ渡す値を取り出す。
+    expected: |-
+      1. どの値も structuredClone の結果と深く等しく、関数・クラスのインスタンス(Bundle・ZipReader・Map を含む)・undefined を持たない。

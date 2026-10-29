@@ -1,0 +1,245 @@
+# test-unit.yml の分割パーツ(マスクの適用の方向と画素 mask/projection.ts・柱と 2D マスクの判定 mask/geometry.ts の UT-210〜UT-222 / UT-W65・UT-W66。詳細設計 §4.13・§4.14)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 期待値は本体の projection.ts・geometry.ts を通さず手で決めた値で持つ(詳細設計 §5.7)。浮動小数の比較は差 1e-9 以内(画素の番号・内外・誤りのコードは完全一致)。
+# 「位置」は段の画像の上の連続の座標(左上が原点、画素 i の中心は i + 0.5)、「画素」は整数の番号。正距円筒の最上段は W = 512・H = 256、キューブの最上段の面は N = 128(makeMaskNvr の既定の大きさ)。
+# キューブの面の番号は 0 前・1 後・2 左・3 右・4 上・5 下(詳細設計 §2.3)。方向は正規化した単位ベクトルで比べる。
+cases:
+  - id: UT-210
+    type: blackbox
+    title: "正距円筒の位置と方向を式どおりに相互に変換し、経度 ±180° は輪にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/projection.ts の正距円筒の位置 ↔ 方向"
+    design_ref: "detailed-design.md §4.13、functional-design.md §3.9"
+    spec_file: bundle-editor/packages/core/test/mask-projection.test.ts
+    implemented: false
+    input: |-
+      W = 512・H = 256 の段で、a. 位置 → 方向: (256, 128)・(128, 128)・(384, 128)・(0, 128)・(512, 128)・(100, 0)・(100, 256)・(256, 64) b. 方向 → 位置: (1, 0, 0)・(0, 1, 0)・(−1, 0, 0)・(1, 1, 0)/√2・(0, −1, 0)
+    expected: |-
+      1. a は順に (1, 0, 0)・(0, 1, 0)・(0, −1, 0)・(−1, 0, 0)・(−1, 0, 0)・(0, 0, 1)・(0, 0, −1)・(1/√2, 0, 1/√2)。
+      2. b は順に (256, 128)・(128, 128)・x = 0(x は [0, W) にそろえる)で y = 128・(192, 128)・(384, 128)。
+      3. 画素 (255, 127) の中心の緯度・経度はどちらも 180 / 512 = 0.3515625°。
+
+  - id: UT-211
+    type: blackbox
+    title: "キューブの面の位置と方向を面ごとの式で相互に変換し、逆は絶対値が最大の軸で面を選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/projection.ts のキューブの位置 ↔ 方向"
+    design_ref: "detailed-design.md §4.13、functional-design.md §3.9"
+    spec_file: bundle-editor/packages/core/test/mask-projection.test.ts
+    implemented: false
+    input: |-
+      N = 128 の段で、a. 位置 → 方向: 6 面それぞれの (64, 64)、前の (0, 64)・(64, 0)、上の (64, 0)・(128, 64)、下の (64, 0) b. 方向 → 面と位置: (1, 0.5, 0)・(0.2, 1, −0.5)・(0.5, 0.25, 1)・(−0.5, 0.25, −1)・(−1, 0.3, 0.2)・(0.4, −1, 0.6)
+    expected: |-
+      1. a の 6 面の (64, 64) は 前 (1, 0, 0)・後 (−1, 0, 0)・左 (0, 1, 0)・右 (0, −1, 0)・上 (0, 0, 1)・下 (0, 0, −1)。
+      2. 前の (0, 64) は (1, 1, 0)/√2、(64, 0) は (1, 0, 1)/√2。上の (64, 0) は (−1, 0, 1)/√2、(128, 64) は (0, −1, 1)/√2。下の (64, 0) は (1, 0, −1)/√2。
+      3. b は順に 前 (32, 64)・左 (76.8, 96)・上 (48, 96)・下 (48, 96)・後 (83.2, 51.2)・右 (38.4, 25.6)。
+
+  - id: UT-212
+    type: blackbox
+    title: "段の大きさ・1 度あたりの画素・段の画素から深度の画素への対応を式どおりに求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/projection.ts の段の大きさと換算"
+    design_ref: "detailed-design.md §4.13"
+    spec_file: bundle-editor/packages/core/test/mask-projection.test.ts
+    implemented: false
+    input: |-
+      a. 正距円筒でタイルの幅 8・16・32・64 の段 b. キューブでタイル 8 × 4・64 × 32 の段 c. 正距円筒の深度の幅 64 に対し、W = 512 の x = 7・8・511、W = 128 の x = 1・2、W = 64 の x = 0・63 d. キューブの深度の面 32 に対し、N = 128 の a = 3・4、N = 16 の a = 0・15
+    expected: |-
+      1. a の W は 64・128・256・512、H は W / 2。1 度あたりの画素は W / 360(W = 512 で 512 / 360)。
+      2. b の N は 16・128。1 度あたりの画素は N / 2 × π / 180(N = 128 で 64π / 180)。
+      3. c の深度の列は順に 0・1・63、0・1、0・63。d は順に 0・1、1・31。
+
+  - id: UT-213
+    type: blackbox
+    title: "タイルの大きさの食い違いは画像なら TILE_FORMAT、深度なら DEPTH_FORMAT で、最初に食い違ったタイルの番号を示す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/projection.ts の大きさの検査"
+    design_ref: "detailed-design.md §4.13、detailed-design.md §3.2、detailed-design.md §5.9"
+    spec_file: bundle-editor/packages/core/test/mask-projection.test.ts
+    implemented: false
+    input: |-
+      makeMaskNvr の正距円筒(エントリ名 d0/pano/00000.nvr)を変えて nvrMask の検査に掛ける: a. 深度 k = 130 だけ 7 × 8 b. 画像 k = 107 だけ 32 × 32 で、2D マスクが k = 107 に当たる c. 段 3 の画像 32 枚がすべて段 2 と同じ大きさで、2D マスクが k = 96 に当たる d. 全段の画像が幅 : 高さ = 2 : 1 で、2D マスクが k = 0 に当たる e. 変えない(対照) f. キューブで深度 k = 200 だけ 16 × 7
+    expected: |-
+      1. a は DEPTH_FORMAT { entry: d0/pano/00000.nvr, index: 130 }、f は DEPTH_FORMAT(index 200)。
+      2. b は TILE_FORMAT(index 107)、c は TILE_FORMAT(index 96)、d は TILE_FORMAT(index 0)。params の entry はどれもエントリ名。
+      3. e は誤りにならない。
+
+  - id: UT-214
+    type: blackbox
+    title: "段の外の画素は、正距円筒では輪と極の向こうへ、キューブでは隣の面へ引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/projection.ts の段の外の画素の引き方"
+    design_ref: "detailed-design.md §4.13、functional-design.md §3.12"
+    spec_file: bundle-editor/packages/core/test/mask-projection.test.ts
+    implemented: false
+    input: |-
+      a. 正距円筒 W = 512・H = 256 の画素 (−1, 100)・(512, 100)・(10, −1)・(300, −1)・(10, −2)・(10, 256) b. キューブ N = 128 の前の面の画素 (128, 64)・(−1, 64)・(64, −1)・(64, 128)
+    expected: |-
+      1. a は順に (511, 100)・(0, 100)・(266, 0)・(44, 0)・(266, 1)・(266, 255)。
+      2. b は順に 右 (0, 64)・左 (127, 64)・上 (64, 127)・下 (64, 0)。
+
+  - id: UT-215
+    type: blackbox
+    title: "局所の方向は siteQuaternion で回し(局所 → サイトの R(q)、転置ではない)、原点は sitePosition にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/projection.ts の姿勢・mask/geometry.ts の t_in"
+    design_ref: "detailed-design.md §4.13、detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-projection.test.ts
+    implemented: false
+    input: |-
+      sitePosition (1, 2, 3)・siteQuaternion [cos 45°, 0, 0, sin 45°](z 軸まわり +90°)のパノラマと、底面 [0.5, 1.5] × [6, 8]・z 2.5〜3.5 の柱。正距円筒 W = 512 の位置 a. (256, 128)(局所 +x) b. (128, 128)(局所 +y) c. (384, 128)(局所 −y)の視線の t_in を求める。
+    expected: |-
+      1. a の視線のサイトの向きは (0, 1, 0) で、t_in = 4。
+      2. b(サイトの向き (−1, 0, 0))と c(同じく (1, 0, 0))は当たらない。
+
+  - id: UT-216
+    type: blackbox
+    title: "点の柱の内外は高さ・外接矩形・多角形の順で決め、辺と頂点と上下の面の上は中"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/geometry.ts の点の内外"
+    design_ref: "detailed-design.md §4.14、functional-design.md §3.10"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      a. 正方形 (0,0)・(2,0)・(2,2)・(0,2)・z 0〜1 に (1,1,0.5)・(2,1,0.5)・(2,2,0.5)・(1,0,0.5)・(2.000001,1,0.5)・(1,1,0)・(1,1,1)・(1,1,1.000001)・(1,1,−0.000001) b. L 字 (0,0)・(2,0)・(2,1)・(1,1)・(1,2)・(0,2)・z 0〜1 に (1.5,1.5,0.5)・(0.5,1.5,0.5)・(1.5,0.5,0.5)・(1,1.5,0.5)・(1.5,1,0.5) c. ひし形 (1,0)・(2,1)・(1,2)・(0,1)・z 0〜1 に (0.5,1,0.5)・(2.5,1,0.5)・(1,1,0.5)・(1.6,1.6,0.5)
+    expected: |-
+      1. 中の点の集合が a は 1・2・3・4・6・7 番目、b は 2〜5 番目、c は 1・3 番目と完全一致する。
+
+  - id: UT-217
+    type: blackbox
+    title: "視線が柱に入る最初の距離 t_in を求め、カメラが中なら 0、交わらなければ当たらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/geometry.ts の視線の t_in"
+    design_ref: "detailed-design.md §4.14、functional-design.md §3.10"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      a. 柱 [2,4] × [−1,1]・z −1〜2 に、原点 (0,0,0) から向き (1,0,0)・(0.8,0,0.6)・(0.6,0,0.8)・(−1,0,0)、原点 (3,0,0) から (1,0,0)、(3,0,−5) から (0,0,1)、(0,0,−5) から (0,0,1)、(3,0,5) から (0,0,1) b. U 字 (2,−2)・(6,−2)・(6,2)・(5,2)・(5,−1)・(3,−1)・(3,2)・(2,2)・z −1〜1 に、(0,0.5,0) から (1,0,0)、(4,0.5,0) から (1,0,0)・(−1,0,0)・(0,1,0)・(0,−1,0)
+    expected: |-
+      1. a は順に 2・2.5・当たらない・当たらない・0・4・当たらない・当たらない。
+      2. b は順に 2・1・1・当たらない・1.5。
+
+  - id: UT-218
+    type: blackbox
+    title: "外接球の円錐は半角 asin(r / 距離)で、カメラが球の中なら全周"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts の外接球の円錐"
+    design_ref: "detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      中心 (2,0,0)・半径 1 の球を a. カメラ (0,0,0) から、中心の向きと 29.9°・30.1° をなす方向で b. カメラ (2.5,0,0) から、方向 (−1,0,0)・(0,0,1) で判定する。
+    expected: |-
+      1. a の半角は 30°で、29.9° は中、30.1° は外。
+      2. b は全周で、どちらの方向も中。
+
+  - id: UT-219
+    type: blackbox
+    title: "自己交差は隣り合わない辺の交差・接触、隣り合う辺の重なり、長さ 0 の辺で、一直線に続く隣の辺は通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts の自己交差の判定"
+    design_ref: "detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      多角形: a. (0,0)・(1,1)・(1,0)・(0,1) b. (0,0)・(4,0)・(4,4)・(2,0)・(0,4) c. (0,0)・(4,0)・(4,4)・(2,0) d. (0,0)・(0,0)・(1,0)・(0,1) e. (0,0)・(1,0)・(0,1)・(0,0) f. (0,0)・(2,0)・(4,0)・(4,4)・(0,4) g. L 字 (0,0)・(2,0)・(2,1)・(1,1)・(1,2)・(0,2) h. 時計回りの (0,0)・(0,2)・(2,2)・(2,0)
+    expected: |-
+      1. 自己交差とする集合が a・b・c・d・e と完全一致し、f・g・h は通す。
+
+  - id: UT-220
+    type: blackbox
+    title: "2D マスクの rect は緯度・経度の範囲で、境界は中、lonMin > lonMax は ±180° をまたぐ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts の 2D マスクの rect"
+    design_ref: "detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      a. 緯度 5〜15・経度 10〜20 に (緯度, 経度) = (10,15)・(5,10)・(15,20)・(4.999,15)・(10,20.001) b. 緯度 5〜15・経度 170〜−170 に (10,180)・(10,−180)・(10,175)・(10,−175)・(10,−170)・(10,0)・(10,169.999)・(10,−169.999)
+    expected: |-
+      1. 中の集合が a は 1〜3 番目、b は 1〜5 番目と完全一致する。
+
+  - id: UT-221
+    type: blackbox
+    title: "2D マスクの多角形は経度を連続にほどき、±360° の 3 点で内外を数え、極を囲めば MASK2D_ENCLOSES_POLE"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts の 2D マスクの polygon"
+    design_ref: "detailed-design.md §4.14、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      a. [5,170]・[5,−170]・[15,−170]・[15,170] に (10,−175)・(10,175)・(10,180)・(10,0)・(4,175) b. [60,0]・[60,120]・[60,−120] c. 蝶ネクタイ [0,0]・[10,10]・[10,0]・[0,10] d. [0,−10]・[0,10]・[10,0](対照)
+    expected: |-
+      1. a は自己交差・極の誤りにならず、中の集合が 1〜3 番目と完全一致する。
+      2. b は極を囲む、c は自己交差と判定する。d はどちらでもない。
+
+  - id: UT-222
+    type: blackbox
+    title: "画素の緯度経度は正距円筒は行と列から、キューブは方向から asin・atan2 で求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts の画素の緯度経度"
+    design_ref: "detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      a. 正距円筒 W = 512 の画素 (255, 127)・(0, 0)・(511, 255) b. キューブ N = 128 の前の面の画素 (63, 63)・左の面の画素 (64, 64)
+    expected: |-
+      1. a は順に (0.3515625, 0.3515625)・(89.6484375, 179.6484375)・(−89.6484375, −179.6484375)(度。緯度, 経度)。
+      2. b の前の (63, 63) は 経度 atan(1/128)・緯度 asin((1/128) / √(1 + 2/128²))(度)、左の (64, 64) は 経度 90° − atan(1/128)・緯度 −asin((1/128) / √(1 + 2/128²))。
+
+  - id: UT-W65
+    type: whitebox
+    title: "t_in の枝: 水平な視線の z の板、鉛直な視線、負の t の切り捨て、xy の区間が空"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts の t_in の枝"
+    design_ref: "detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      柱 [2,4] × [−1,1]・z −1〜2 に: a. (0,0,1.5) から (1,0,0)(z の成分 0・板の中) b. (0,0,3) から (1,0,0)(z の成分 0・板の外) c. (3,0.5,−5) から (0,0,1)(鉛直・xy は中) d. (3,0.5,0) から (0,0,−1)(鉛直・中から下へ) e. (5,0,0) から (1,0,0)(交点がすべて t < 0) f. (0,5,0) から (1,0,0)(xy の区間が空)
+    expected: |-
+      1. 順に 2・当たらない・4・0・当たらない・当たらない。
+
+  - id: UT-W66
+    type: whitebox
+    title: "点の内外は辺の上の判定を偶奇より先に行い、外接矩形の外は多角形を見ずに外とする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts の点の内外の枝"
+    design_ref: "detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: false
+    input: |-
+      a. 三角形 (0,0)・(4,0)・(0,4)・z 0〜1 に、斜辺の上 (2,2,0.5)・下の辺の上 (3,0,0.5)・頂点 (4,0,0.5) b. 同じ三角形に外接矩形の外 (5,1,0.5)・外接矩形の中で多角形の外 (3,3,0.5)
+    expected: |-
+      1. a はどれも中。
+      2. b はどちらも外。

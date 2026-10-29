@@ -240,14 +240,14 @@ cases:
     status: active
     priority: high
     target: "exportBundle(options)"
-    design_ref: "detailed-design.md §3.1、detailed-design.md §3.6、detailed-design.md §4.9"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §3.6、detailed-design.md §4.9、detailed-design.md §5.8"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: true
+    implemented: false
     input: |-
       合成 bundle M と、initProject で作ったそのプロジェクト。exportBundle({ input, project, output: out.bundle, workDir }) を pool 既定(ThreadPool)で呼ぶ。worker_threads の Worker の生成を vi.spyOn で数える。
     expected: |-
       1. out.bundle の全エントリの圧縮済みのバイト列と名前・順・CRC-32 が入力と一致する。
-      2. 結果の kinds.copied がエントリ数で、変換の件数は 0。警告は 0 件。
+      2. 結果は report・reportPath・maxRssBytes を持ち、reportPath は out.report.json で、そのファイルが在る。report の panoramas・pointClouds・volumes・warnings は空の配列。
       3. Worker は 1 本も作られない。後片付けの判定 C のうち workDir の分を満たす。
 
   - id: UT-146
