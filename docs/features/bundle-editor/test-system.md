@@ -48,7 +48,7 @@ updated: 2026-10-29
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 未実施
+- 最終実施: 2026-10-29(pass 15・fail 0・blocked 3。ST-10・ST-O2・ST-O3 は利用者待ち)
 - 実施したタスク: [20261029-01-bundle-editor-core](../../tasks/doing/20261029-01-bundle-editor-core.md)(実施記録・レビュー記録はタスクの記録欄)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
