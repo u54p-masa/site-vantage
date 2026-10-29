@@ -460,3 +460,81 @@ describe('UT-231 書き出し設定は省いた項目を保存で埋めず、知
     expect(await roundTrip(value)).toEqual(value);
   });
 });
+
+describe('UT-402 MaskProject.fromValue は validateProject を通した値でインスタンスを作り、知らない項目も残す', () => {
+  const base = (): Json => JSON.parse(JSON.stringify(MaskProject.createEmpty({ fileName: 'site.bundle', size: 10, serial: '123' }).data)) as Json;
+  const withExtra = (): Json => {
+    const v = base();
+    v['extra'] = { k: 1 };
+    const volume = (fullProject()['volumes'] as Json[])[0] as Json;
+    v['volumes'] = [{ ...volume, note: 'x' }];
+    return v;
+  };
+
+  it('UT-402 a・b は値と深く等しく、toText は JSON.stringify(値, null, 2) + 改行', () => {
+    for (const project of [MaskProject.fromValue(withExtra()), MaskProject.fromValue(withExtra(), '/p/site.mask.json')]) {
+      expect(project.data).toEqual(withExtra());
+      expect(project.toText()).toBe(JSON.stringify(withExtra(), null, 2) + '\n');
+    }
+  });
+
+  it('UT-402 c は PROJECT_VERSION、d は PROJECT_INVALID で params.path を持つ', () => {
+    const error = (fn: () => unknown): BundleEditorError => {
+      try {
+        fn();
+      } catch (e) {
+        expect(e).toBeInstanceOf(BundleEditorError);
+        return e as BundleEditorError;
+      }
+      return expect.unreachable('例外にならなかった');
+    };
+    expect(error(() => MaskProject.fromValue({ ...base(), version: 2 })).code).toBe('PROJECT_VERSION');
+    const d = error(() => MaskProject.fromValue({ ...base(), volumes: {} }, '/p/site.mask.json'));
+    expect(d.code).toBe('PROJECT_INVALID');
+    expect(d.params['path']).toBe('/p/site.mask.json');
+  });
+});
+
+describe('UT-403 MaskProject.save は options.inputPath と同じ書き先(§4.10 の判定)なら書かずに OUTPUT_SAME_AS_INPUT', () => {
+  it('UT-403 a〜c は失敗して何も書かず、d・e は書く', async () => {
+    const bundleBytes = Buffer.from('bundle-bytes');
+    const input = await dir.write('site.bundle', bundleBytes);
+    await fsp.symlink(input, join(dir.path, 'link.bundle'));
+    await fsp.mkdir(join(dir.path, 'sub'));
+    const project = MaskProject.createEmpty({ fileName: 'site.bundle', size: 10, serial: '123' });
+    const listing = async () => ({ top: (await fsp.readdir(dir.path)).sort(), sub: (await fsp.readdir(join(dir.path, 'sub'))).sort() });
+    const before = await listing();
+
+    const targets = { a: input, b: join(dir.path, 'link.bundle'), c: `${dir.path}/sub/../site.bundle`, d: join(dir.path, 'site.mask.json') };
+    const failed: string[] = [];
+    for (const [key, target] of Object.entries(targets)) {
+      try {
+        await project.save(target, { inputPath: input });
+      } catch (e) {
+        expect(e).toBeInstanceOf(BundleEditorError);
+        expect((e as BundleEditorError).code).toBe('OUTPUT_SAME_AS_INPUT');
+        failed.push(key);
+      }
+      if (key === 'c') {
+        expect(await fsp.readFile(input)).toEqual(bundleBytes);
+        expect(await listing()).toEqual(before);
+      }
+    }
+    expect(failed).toEqual(['a', 'b', 'c']);
+    expect(await fsp.readFile(targets.d, 'utf8')).toBe(project.toText());
+    await fsp.rm(targets.d);
+    await project.save(targets.d);
+    expect(await fsp.readFile(targets.d, 'utf8')).toBe(project.toText());
+    expect(await tmpFiles()).toEqual([]);
+  });
+});
+
+describe('UT-W100 save は inputPath があっても既にある別のファイルは置き換える(OUTPUT_EXISTS にしない)', () => {
+  it('UT-W100 既にある site.mask.json を toText() に置き換える', async () => {
+    const input = await dir.write('site.bundle', 'x');
+    const target = await dir.write('site.mask.json', 'old');
+    const project = MaskProject.createEmpty({ fileName: 'site.bundle', size: 10, serial: '123' });
+    await project.save(target, { inputPath: input });
+    expect(await fsp.readFile(target, 'utf8')).toBe(project.toText());
+  });
+});

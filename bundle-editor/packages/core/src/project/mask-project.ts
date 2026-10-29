@@ -48,6 +48,11 @@ export class MaskProject {
     return new MaskProject(validateProject(value, path));
   }
 
+  /** validateProject を通した値でインスタンスを作る(詳細設計 §3.8。レンダラが持つ値を保存するため)。 */
+  static fromValue(value: unknown, path?: string): MaskProject {
+    return new MaskProject(validateProject(value, path));
+  }
+
   /** version 1・source・空の volumes と masks2d・空の export を作る。 */
   static createEmpty(source: ProjectSourceInput): MaskProject {
     return new MaskProject({
@@ -68,8 +73,12 @@ export class MaskProject {
     return JSON.stringify(this.data, null, 2) + '\n';
   }
 
-  /** 同じフォルダの .<名前>.<pid>-<乱数>.tmp へ書いて改名する。失敗したら一時ファイルを消す。 */
-  async save(path: string): Promise<void> {
+  /**
+   * 同じフォルダの .<名前>.<pid>-<乱数>.tmp へ書いて改名する。失敗したら一時ファイルを消す。
+   * options.inputPath があり、書き先がそれと同じ(§4.10 と同じ判定)なら書かずに OUTPUT_SAME_AS_INPUT(詳細設計 §3.8)。
+   */
+  async save(path: string, options?: ProjectSaveOptions): Promise<void> {
+    if (options?.inputPath !== undefined) await assertNotInput(options.inputPath, path);
     const tmp = tempSiblingPath(path, '.tmp');
     try {
       const handle = await fsp.open(tmp, 'wx');
@@ -88,6 +97,21 @@ export class MaskProject {
       }
       throw toBundleEditorError(error);
     }
+  }
+}
+
+export interface ProjectSaveOptions {
+  /** 元 bundle のパス。書き先がこれと同じなら OUTPUT_SAME_AS_INPUT。 */
+  readonly inputPath?: string;
+}
+
+/** 書き先が入力と同じファイルなら OUTPUT_SAME_AS_INPUT。既にある別のファイルは置き換えてよい(force 扱い)。 */
+async function assertNotInput(inputPath: string, path: string): Promise<void> {
+  try {
+    await checkOutput({ input: inputPath, output: path, force: true });
+  } catch (error) {
+    // 入力が無ければ同じファイルになりえない。親フォルダが無いのは書くときの判定に任せる(同じコードになる)。
+    if (error instanceof BundleEditorError && error.code === ERROR_CODES.OUTPUT_SAME_AS_INPUT) throw error;
   }
 }
 

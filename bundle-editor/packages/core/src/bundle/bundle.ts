@@ -55,6 +55,13 @@ export interface PanoramaInfo {
   readonly siteQuaternion: Quat;
   /** panorama_visibility.json の hidden(無い・番号が無ければ null)。 */
   readonly hidden: boolean | null;
+  /**
+   * info の JSON の footprint.position(データセット座標)。無い・数 3 個でなければ null(詳細設計 §3.8)。
+   * エラーにも警告にもしない(閲覧のマーカーにしか使わないため)。
+   */
+  readonly footprint: Vec3 | null;
+  /** footprint を §4.3 の変換で移したサイト座標(footprint が null なら null)。 */
+  readonly siteFootprint: Vec3 | null;
 }
 
 export interface CloudEntries {
@@ -490,6 +497,8 @@ class StructureReader {
       const p = position as unknown as Vec3;
       const q = quaternion as unknown as Quat;
       const site = toSitePose(transform, p, q);
+      const footprintRecord = isRecord(info) ? info['footprint'] : undefined;
+      const footprint = isRecord(footprintRecord) ? (numbersOf(footprintRecord['position'], 3) as Vec3 | null) : null;
       panoramas.push({
         index,
         name,
@@ -499,6 +508,8 @@ class StructureReader {
         sitePosition: site.position,
         siteQuaternion: site.quaternion,
         hidden,
+        footprint,
+        siteFootprint: footprint === null ? null : toSitePose(transform, footprint, [1, 0, 0, 0]).position,
       });
     }
 

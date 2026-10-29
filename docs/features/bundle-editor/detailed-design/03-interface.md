@@ -4,7 +4,7 @@
 
 ### 3.1. core の公開 API
 
-`index.ts` が値として export するのはこの表の 20 個だけで、表と `index.ts` は一致させる(型の export は自由に足してよい)。引数と戻り値の型の正はコード。
+`index.ts` が値として export するのはこの表の 21 個だけで、表と `index.ts` は一致させる(型の export は自由に足してよい)。引数と戻り値の型の正はコード。
 
 | 名前 | 種類 | 責務 |
 |---|---|---|
@@ -16,11 +16,12 @@
 | `PotreeCloud.open(metadataText, hierarchyBytes, octreePath)` | クラス | ノードの一覧、ノードの圧縮済み・解凍後の読み出し、詰め直し(§4.5) |
 | `decodeNode`・`encodeNode` | 関数 | ノードの解凍後の中身と、点(整数座標・色・その他の属性のバイト列)の相互変換 |
 | `PlyCloud.parse(bytes)`・`serialize()` | クラス | §2.5 |
-| `MaskProject.load(path)`・`save(path)`・`createEmpty(source)` | クラス | §2.6・§4.7 |
+| `MaskProject.load(path)`・`save(path, options?)`・`createEmpty(source)`・`fromValue(value, path?)` | クラス | §2.6・§4.7。`fromValue`・`save` の `options.inputPath` はデスクトップアプリのために足したもの(§3.8) |
 | `validateProject(value, path?)` | 関数 | プロジェクトファイルの値の版と検査(§2.6)。ファイルを経ない値にも使う |
 | `inspectBundle(path, options)` | 関数 | inspect の結果(§3.6 と同じ形のオブジェクト)を返す |
 | `roundtrip(options)`・`exportBundle(options)` | 関数 | 書き出しの流れ(§4.8)。結果の報告を返す |
 | `initProject(bundlePath, outPath, options)` | 関数 | 空のプロジェクトファイルを作る |
+| `defaultProjectPath(bundlePath)` | 関数 | 隣の `<bundle 名>.mask.json`(§5.6 の既定の書き先。デスクトップアプリのために公開。§3.8) |
 | `BundleEditorError`・`ERROR_CODES`・`WARNING_CODES` | クラス・定数 | §3.2・§3.3 |
 | `WORK_DIR_PREFIX` | 定数 | 一時作業領域の名前の頭(§2.7)。CLI の 2 度目の SIGINT の後片付けが使う |
 | 進捗・警告の型 | 型 | §3.4 |

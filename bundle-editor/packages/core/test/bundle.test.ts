@@ -692,3 +692,82 @@ describe('Bundle.open の入力の検査(仕様のケースに無い分岐)', ()
     }
   });
 });
+
+/** info/<n>-info.json を書き換えるデータセット(makeBundle の info: false と extraEntries で置く)。 */
+function infoDataset(folder: string, infos: readonly unknown[], siteTransform?: Readonly<Record<string, unknown>>): SynthDatasetSpec {
+  return {
+    folder,
+    ...(siteTransform === undefined ? {} : { siteTransform }),
+    panoramas: infos.map((_, i) => ({ name: String(i).padStart(5, '0'), info: false })),
+    extraEntries: infos.map((info, i) => ({ name: `info/${String(i).padStart(5, '0')}-info.json`, data: JSON.stringify(info) })),
+  };
+}
+
+const CAM_HEAD = { position: [0, 0, 1.5], quaternion: [1, 0, 0, 0] };
+
+function expectVec(actual: readonly number[] | null, expected: readonly number[]): void {
+  expect(actual).not.toBeNull();
+  expect(actual).toHaveLength(expected.length);
+  expected.forEach((v, i) => expect(Math.abs((actual as readonly number[])[i]! - v)).toBeLessThanOrEqual(1e-9));
+}
+
+describe('UT-400 PanoramaInfo は info の JSON の footprint.position を footprint に、§4.3 の変換で移したものを siteFootprint に持つ', () => {
+  it('UT-400 恒等と z 軸まわり +90°・並進 (1, 2, 3) のデータセット', async () => {
+    const rot90 = { r11: 0, r12: -1, r13: 0, r21: 1, r22: 0, r23: 0, r31: 0, r32: 0, r33: 1, tx: 1, ty: 2, tz: 3 };
+    const { bundle, warnings } = await openSynth({
+      datasets: [
+        infoDataset('ds-a', [{ cam_head: CAM_HEAD, footprint: { position: [1, 2, 0] } }]),
+        infoDataset('ds-b', [{ cam_head: CAM_HEAD, footprint: { position: [1, 0, 0] } }], rot90),
+      ],
+    });
+    try {
+      const a = dataset(bundle, 0).panoramas[0]!;
+      expect(a.footprint).toEqual([1, 2, 0]);
+      expectVec(a.siteFootprint, [1, 2, 0]);
+      const b = dataset(bundle, 1).panoramas[0]!;
+      expect(b.footprint).toEqual([1, 0, 0]);
+      expectVec(b.siteFootprint, [1, 3, 3]);
+      expectVec(b.sitePosition, [1, 2, 4.5]);
+      expect(warnings).toEqual([]);
+    } finally {
+      await bundle.close();
+    }
+  });
+});
+
+describe('UT-401 footprint が無い・位置が 3 個の数でないときは footprint・siteFootprint とも null で、エラーにも警告にもしない', () => {
+  it('UT-401 a〜g は null、h は [0, 0, 0]、他の値は footprint を変えない bundle と同じ', async () => {
+    const footprints: readonly (unknown | 'absent')[] = [
+      'absent',
+      null,
+      {},
+      { position: [1, 2] },
+      { position: [1, 2, 3, 4] },
+      { position: [1, '2', 3] },
+      { position: '1,2,3' },
+      { position: [0, 0, 0] },
+    ];
+    const infos = footprints.map((f) => (f === 'absent' ? { cam_head: CAM_HEAD } : { cam_head: CAM_HEAD, footprint: f }));
+    const plain = footprints.map(() => ({ cam_head: CAM_HEAD }));
+    const { bundle, warnings } = await openSynth({
+      datasets: [infoDataset('ds-a', infos.slice(0, 3)), infoDataset('ds-b', infos.slice(3))],
+    });
+    const control = await Bundle.open(await tmp.write('plain.bundle', makeBundle({
+      datasets: [infoDataset('ds-a', plain.slice(0, 3)), infoDataset('ds-b', plain.slice(3))],
+    }).bytes));
+    try {
+      const all = bundle.datasets.flatMap((d) => d.panoramas.map((p) => ({ key: `${d.folder}/${p.name}`, p })));
+      const nulls = all.filter(({ p }) => p.footprint === null && p.siteFootprint === null).map(({ key }) => key);
+      expect(nulls).toEqual(['ds-a/00000', 'ds-a/00001', 'ds-a/00002', 'ds-b/00000', 'ds-b/00001', 'ds-b/00002', 'ds-b/00003']);
+      const h = dataset(bundle, 1).panoramas[4]!;
+      expect(h.footprint).toEqual([0, 0, 0]);
+      expect(warnings).toEqual([]);
+      const strip = (b: Bundle) =>
+        b.datasets.flatMap((d) => d.panoramas.map((p) => ({ s: p.sitePosition, q: p.siteQuaternion, h: p.hidden })));
+      expect(strip(bundle)).toEqual(strip(control));
+    } finally {
+      await bundle.close();
+      await control.close();
+    }
+  });
+});
