@@ -1,6 +1,6 @@
 # bundle-editor
 
-NavVis bundle 編集ツール(core ライブラリと CLI)。設計は [docs/features/bundle-editor](../docs/features/bundle-editor/README.md)。
+NavVis bundle 編集ツール(core ライブラリと CLI、デスクトップアプリ)。設計は [docs/features/bundle-editor](../docs/features/bundle-editor/README.md)。
 
 ## 1. 導入・ビルド・試験
 
@@ -10,10 +10,19 @@ Node 22.18.0 以上が要る。
 cd bundle-editor
 npm ci                  # 依存の導入(package-lock.json の版で固定)
 npm run build           # tsc -b(core → cli)で各パッケージの dist/ へ出す
-npm run typecheck       # 型検査(build と同じ tsc -b)
+npm run typecheck       # 型検査(core → cli の tsc -b、試験コード、アプリの 3 つの tsconfig)
 npm test                # 単体試験(vitest)
 npm run test:coverage   # カバレッジ付き
 ```
+
+デスクトップアプリ(`packages/app`。Electron + Angular + three.js)は別にビルドして起こす。
+
+```bash
+npm run build -w @bundle-editor/app      # 辞書の合成 → esbuild(main・preload・reader)→ ng build(production)
+npm start -w @bundle-editor/app          # 開発ビルドの後に electron で起こす
+```
+
+devcontainer では `xvfb-run -a` の下で起こす。環境変数 `ELECTRON_RUN_AS_NODE` が立っていると Electron が Node として動くので外す。WebGL はソフトウェア描画になるので、Chromium に `--no-sandbox --enable-unsafe-swiftshader`(必要なら `--use-gl=angle --use-angle=swiftshader --in-process-gpu --disable-gpu-sandbox --disable-accelerated-2d-canvas --disable-gpu-rasterization`)を渡す。それでも大きなテクスチャで WebGL のコンテキストがときどき失われる(見た目と性能は GPU のある実機で確かめる。詳細設計 §5.18)。
 
 ## 2. コマンドの使い方
 

@@ -72,7 +72,7 @@ bundle-editor/
 - ESM(`"type": "module"`)・`module: nodenext`。相対 import は `.ts` の拡張子付きで書き、`rewriteRelativeImportExtensions` でビルド時に `.js` へ書き換える。`erasableSyntaxOnly`・`verbatimModuleSyntax` を有効にし、enum・名前空間・引数プロパティを使わない(定数の集合は `as const` のオブジェクトと文字列リテラルの合併型で書く)。
 - なぜ: worker スレッドは vitest の変換を通らない素の Node で起動する。Node の型の除去で `.ts` をそのまま読めれば、試験でも開発時の実行でもビルドを挟まずに worker を起動でき、ビルド後は同じ相対参照が `.js` を指す。`pool.ts` は自分の `import.meta.url` の拡張子に合わせて `worker-entry.ts` か `worker-entry.js` を選ぶ。
 - ビルドは `tsc -b`(core → cli のプロジェクト参照)で各パッケージの `dist/` に出す。core の `package.json` の `exports` は `dist/index.js`(型は `dist/index.d.ts`)を指す。
-- 試験コードも型検査の対象にする。ルートの `tsconfig.test.json` が各パッケージの `src` と `test` を出力なし(`noEmit`)で検査し(`@bundle-editor/core` は vitest と同じく `src/index.ts` を指す)、`typecheck` は `tsc -b packages/cli && tsc -p tsconfig.test.json` の 2 段で流す。なぜ: vitest は型を除くだけで検査しないため、試験コードの型の誤り(公開 API の変更への追随漏れなど)が試験の緑に隠れる。
+- 試験コードも型検査の対象にする。ルートの `tsconfig.test.json` が core と CLI の `src` と `test` を出力なし(`noEmit`)で検査し(`@bundle-editor/core` は vitest と同じく `src/index.ts` を指す)、`typecheck` は `tsc -b packages/cli && tsc -p tsconfig.test.json` にアプリの `typecheck`(§1.6)を続けて流す。なぜ: vitest は型を除くだけで検査しないため、試験コードの型の誤り(公開 API の変更への追随漏れなど)が試験の緑に隠れる。
 - vitest はルートの設定 1 つで `packages/*/test/**/*.test.ts` を走らせ、`@bundle-editor/core` を `packages/core/src/index.ts` へ alias する(試験の前にビルドを要らなくする。clone 直後に `npm ci && npm test` で通ること。ST-9)。
 
 ### 1.4. 既存コードとの結合点
