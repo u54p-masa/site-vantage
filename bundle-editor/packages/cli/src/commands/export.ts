@@ -47,7 +47,7 @@ export async function exportCommand(
       project: options.project,
       output: options.output,
       ...(options.workDir === undefined ? {} : { workDir: options.workDir }),
-      jobs: options.jobs,
+      ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
       force: options.force,
       signal: context.signal,
       onProgress: progress.onProgress,

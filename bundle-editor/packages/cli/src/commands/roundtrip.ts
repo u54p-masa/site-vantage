@@ -131,7 +131,7 @@ export async function roundtripCommand(
       input: bundle,
       ...(options.output === undefined ? {} : { output: options.output }),
       ...(options.workDir === undefined ? {} : { workDir: options.workDir }),
-      jobs: options.jobs,
+      ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
       force: options.force,
       recompress: options.recompress,
       signal: context.signal,

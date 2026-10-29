@@ -1,7 +1,7 @@
 // 書き出しの流れ(詳細設計 §4.8・§5.1〜§5.5)。roundtrip と export が共通に使う。
 // 出力先の検査(§4.10)は書き出しの関数が自分で行う。作業領域を作った後の本体は 1 つの try/finally で包む。
 import { createReadStream, promises as fsp } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { Bundle } from '../bundle/bundle.ts';
@@ -31,13 +31,24 @@ import { verifyOutput, type VerifyResult } from './verify.ts';
 /** 作業領域の名前の先頭(--work-dir の下に 1 つ作る)。 */
 export const WORK_DIR_PREFIX = 'bundle-editor-';
 
+/** 既定の worker の数の上限(worker 1 本あたり RSS が約 75 MB 増えるため、既定の並列数で最大 RSS 1 GB 以下に抑える。機能設計 §4.2)。 */
+export const DEFAULT_JOBS_MAX = 4;
+
+/**
+ * jobs を省いたときの worker の数(os.availableParallelism() − 1 と DEFAULT_JOBS_MAX の小さいほう、最小 1)。
+ * 既定値を決めるのはここだけ(CLI は --jobs を省けば jobs を渡さない)。試験が vi.spyOn で差し替えられるよう os の既定の export を通して呼ぶ。
+ */
+export function defaultJobs(): number {
+  return Math.max(1, Math.min(DEFAULT_JOBS_MAX, os.availableParallelism() - 1));
+}
+
 /** pool の指定。'thread'(既定)は ThreadPool、'inline' は試験用の InlinePool。WorkerPool を渡せばそれを使う(試験用)。 */
 export type PoolOption = 'thread' | 'inline' | WorkerPool;
 
 export interface WriteOptionsBase {
   /** 作業領域の置き場(既定は OS の一時フォルダ)。 */
   readonly workDir?: string;
-  /** worker の数(既定は os.availableParallelism() − 1、最小 1)。 */
+  /** worker の数(既定は defaultJobs(): os.availableParallelism() − 1 と 4 の小さいほう、最小 1)。 */
   readonly jobs?: number;
   /** 出力先に既にあるファイルを置き換える。 */
   readonly force?: boolean;
@@ -310,7 +321,7 @@ async function inWorkspace<T>(
     const tempPath = tempSiblingPath(output ?? join(work, basename(bundle.path)), '.partial');
     writer = await ZipWriter.create(tempPath, { comment: bundle.reader.comment });
     const opened = writer;
-    const jobs = options.jobs ?? Math.max(1, availableParallelism() - 1);
+    const jobs = options.jobs ?? defaultJobs();
     return await body({
       bundle,
       work,

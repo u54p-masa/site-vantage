@@ -38,7 +38,8 @@ export interface CommandContext {
 
 /** 書き出しのコマンドの共通の任意指定(検査済みの値)。 */
 export interface WriteCommandOptions {
-  readonly jobs: number;
+  /** 省けば core の既定(core の defaultJobs)。 */
+  readonly jobs?: number;
   readonly workDir?: string;
   readonly force: boolean;
 }

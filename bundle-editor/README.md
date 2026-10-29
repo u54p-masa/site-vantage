@@ -28,7 +28,7 @@ npm run test:coverage   # カバレッジ付き
 | `export [<bundle>] --project <mask.json> -o <out> [--json]` | プロジェクトファイルに従って新しい bundle を書き出す(今は加工せず元と同じ中身)。`<bundle>` を省くとプロジェクトファイルの隣から記録のファイル名の bundle を探す | `<out>` |
 | `init <bundle> [-o <mask.json>]` | 空のマスクで、元 bundle の識別(ファイル名・大きさ・serial)を入れたプロジェクトファイルを作る | `-o` が無ければ bundle と同じフォルダの `<bundle 名>.mask.json` |
 
-- 書き出しのコマンド(`roundtrip`・`export`)の共通の任意指定: `--jobs <n>`(worker の数。1 以上の整数で、既定は論理コア数 − 1、最小 1)、`--work-dir <dir>`(一時作業領域の置き場。在るフォルダで、既定は OS の一時フォルダ)、`--force`(出力先に既にあるファイルを置き換える)。`init` も `--force` を受ける。
+- 書き出しのコマンド(`roundtrip`・`export`)の共通の任意指定: `--jobs <n>`(worker の数。1 以上の整数で、既定は「論理コア数 − 1」と 4 の小さいほう、最小 1。worker 1 本あたりメモリ(RSS)が約 75 MB 増えるため、既定の並列数で最大 RSS 1 GB 以下に抑えている)、`--work-dir <dir>`(一時作業領域の置き場。在るフォルダで、既定は OS の一時フォルダ)、`--force`(出力先に既にあるファイルを置き換える)。`init` も `--force` を受ける。
 - 出力先が既にあれば `--force` が無いと何も書かずに止まる。出力先が入力の bundle(`export` ではプロジェクトファイルも)と同じなら `--force` があっても止まる。
 - `export` は bundle の serial がプロジェクトファイルの記録と違えばエラー、ファイル名・大きさだけの違いは警告にして続ける。
 

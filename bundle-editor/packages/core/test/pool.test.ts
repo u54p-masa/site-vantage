@@ -1,13 +1,14 @@
 // worker プール(詳細設計 §4.9・§3.2)。受け渡しは試験側で用意した worker(仕事の中身を持たない)と、
 // 土台の試験用の仕事 exit で確かめる。本物の nvr の仕事でエラーの受け渡しも確かめる。roundtrip は本物の worker で通す。
 import { createHash } from 'node:crypto';
+import os from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Worker } from 'node:worker_threads';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
-import { roundtrip, type RoundtripResult } from '../src/pipeline/pipeline.ts';
+import { defaultJobs, roundtrip, type RoundtripResult } from '../src/pipeline/pipeline.ts';
 import { InlinePool, resolveWorkerEntry, ThreadPool } from '../src/workers/pool.ts';
 import type { ExitTask, NvrTask, PlyTask, Task, TaskResult } from '../src/workers/tasks.ts';
 import { makeBundleM, makeNvr, makeTempDir, type TempDir } from './synth/index.ts';
@@ -116,6 +117,25 @@ describe('UT-W46 worker は書き出しの最初の変換の時まで起動を�
     expect(duringOpen.every((n) => n === 0)).toBe(true);
     expect(afterFirstTransform).toBe(2);
     expect(created).toHaveLength(2);
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+});
+
+describe('UT-186 補 jobs を省いたときの worker の数は availableParallelism − 1 と 4 の小さいほう、最小 1', () => {
+  it('UT-186 補 a. 論理コア数 1・2・5・6・32 で 1・1・4・4・4', () => {
+    const spy = vi.spyOn(os, 'availableParallelism');
+    const got = [1, 2, 5, 6, 32].map((cores) => {
+      spy.mockReturnValue(cores);
+      return defaultJobs();
+    });
+    expect(got).toEqual([1, 1, 4, 4, 4]);
+  });
+
+  it('UT-186 補 b. roundtrip(jobs なし・論理コア数 32)で起動する worker は 4 本', async () => {
+    vi.spyOn(os, 'availableParallelism').mockReturnValue(32);
+    const input = await dir.write('in.bundle', makeBundleM().bytes);
+    await roundtrip({ input, output: join(dir.path, 'out.bundle'), workDir: dir.path });
+    expect(created).toHaveLength(4);
     expect(created.every((c) => c.exited)).toBe(true);
   });
 });

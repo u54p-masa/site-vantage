@@ -212,7 +212,7 @@ describe('UT-185 引数の誤りは辞書の usage.<commander のコード> の�
   });
 });
 
-describe('UT-186 --jobs は 1 以上の整数(既定は availableParallelism − 1、最小 1)、--work-dir は在るフォルダ', () => {
+describe('UT-186 --jobs は 1 以上の整数(既定は availableParallelism − 1 と 4 の小さいほう、最小 1)、--work-dir は在るフォルダ', () => {
   const invalidJobs = [
     ['a', '0'],
     ['b', '-1'],
@@ -250,16 +250,15 @@ describe('UT-186 --jobs は 1 以上の整数(既定は availableParallelism −
     expect(r.stderr).toBe(`${t('usage.workDirNotFound', { path })}\n${t('usage.hint')}\n`);
   });
 
-  it('UT-186 h・i. --jobs なしは availableParallelism − 1(1 なら 1、8 なら 7)', async () => {
+  it('UT-186 h・i. --jobs なしは core へ jobs を渡さない(既定の数は core の defaultJobs が決める。1 でも 8 でも同じ)', async () => {
     const spy = vi.spyOn(os, 'availableParallelism');
-    for (const [cores, jobs] of [
-      [1, 1],
-      [8, 7],
-    ] as const) {
+    for (const cores of [1, 8]) {
       spy.mockReturnValue(cores);
       roundtripMock.mockResolvedValueOnce(fakeResult('match'));
       expect((await exec(['roundtrip', 'x.bundle', '--work-dir', dir.path])).code).toBe(0);
-      expect(roundtripMock.mock.calls.at(-1)![0]).toMatchObject({ jobs, workDir: dir.path });
+      const passed = roundtripMock.mock.calls.at(-1)![0];
+      expect(passed).toMatchObject({ workDir: dir.path });
+      expect('jobs' in passed).toBe(false);
     }
   });
 });

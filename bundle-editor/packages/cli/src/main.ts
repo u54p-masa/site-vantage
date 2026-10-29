@@ -31,14 +31,9 @@ export class UsageError extends Error {
   }
 }
 
-/** --jobs の既定(os.availableParallelism() − 1、最小 1)。試験が vi.spyOn で差し替えられるよう os の既定の export を通して呼ぶ。 */
-export function defaultJobs(): number {
-  return Math.max(1, os.availableParallelism() - 1);
-}
-
-/** --jobs を検査する(1 以上の整数)。 */
-export function parseJobs(value: string | undefined): number {
-  if (value === undefined) return defaultJobs();
+/** --jobs を検査する(1 以上の整数)。省いたときは undefined を返し、既定の数は core が決める(core の defaultJobs)。 */
+export function parseJobs(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
   if (!/^[0-9]+$/.test(value) || Number(value) < 1) throw new UsageError('invalidJobs', { value });
   return Number(value);
 }
@@ -73,7 +68,12 @@ interface RawWriteOptions {
 
 const writeOptionsOf = (raw: RawWriteOptions): WriteCommandOptions => {
   const workDir = checkWorkDir(raw.workDir);
-  return { jobs: parseJobs(raw.jobs), force: raw.force === true, ...(workDir === undefined ? {} : { workDir }) };
+  const jobs = parseJobs(raw.jobs);
+  return {
+    force: raw.force === true,
+    ...(jobs === undefined ? {} : { jobs }),
+    ...(workDir === undefined ? {} : { workDir }),
+  };
 };
 
 /**

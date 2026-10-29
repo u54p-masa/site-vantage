@@ -104,7 +104,7 @@ cases:
 
   - id: UT-186
     type: blackbox
-    title: "--jobs は 1 以上の整数(既定は availableParallelism − 1、最小 1)、--work-dir は在るフォルダ"
+    title: "--jobs は 1 以上の整数(省けば core が既定を決める)、--work-dir は在るフォルダ"
     origin: agent
     status: active
     priority: normal
@@ -117,7 +117,7 @@ cases:
     expected: |-
       1. a〜d・f・g は終了コード 2 で、引数の誤りの文言。bundle を開かない。
       2. e は終了コード 0。
-      3. core の roundtrip に渡る jobs が h は 1、i は 7。
+      3. h・i とも core の roundtrip に jobs を渡さない(既定の数は core の defaultJobs が「論理コア数 − 1 と 4 の小さいほう、最小 1」で決める。値は core 側の補の試験で見る)。
 
   - id: UT-187
     type: blackbox
