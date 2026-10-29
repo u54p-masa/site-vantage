@@ -26,7 +26,7 @@ bundle-editor/
         potree/           hierarchy.ts・morton.ts・node-codec.ts・metadata-text.ts・potree-cloud.ts
         ply/              ply-cloud.ts
         project/          schema.ts・mask-project.ts
-        mask/             plan.ts・geometry.ts・projection.ts・pano-mask.ts・tile-blur.ts・cloud-mask.ts・report.ts(マスクの適用。§4.12〜§4.18)
+        mask/             plan.ts・geometry.ts・projection.ts・pano-mask.ts・tile-blur.ts・cloud-mask.ts・report.ts・types.ts(マスクの適用。types.ts は計画・worker・レポートの境目の型。§4.12〜§4.18)
         pipeline/         plan.ts・pipeline.ts・cloud-group.ts・compare.ts・verify.ts・output-guard.ts・progress.ts
         workers/          pool.ts・tasks.ts・worker-entry.ts
       test/
