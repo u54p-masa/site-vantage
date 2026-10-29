@@ -6,19 +6,21 @@
 meta:
   feature: bundle-editor
   kind: system
-  updated: 2026-10-29
+  updated: 2026-10-30
   last_run:
-    date: 2026-10-29          # 実施日
+    date: 2026-10-30          # 実施日
     by: system-test-runner (Claude)   # 実施者
-    task: ../../tasks/doing/20261029-01-bundle-editor-core.md   # 実施したタスク(記録欄に詳細)
-    environment: "devcontainer(Linux)・Node v24.17.0・CLI bundle-editor/packages/cli/dist/main.js・32 論理コア・ブラウザ/AWS 不使用"         # 対象環境(URL / ローカル)
-    renderer: "対象外(CLI のためブラウザ・描画なし)"            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
-    summary: {pass: 15, fail: 0, blocked: 2, untested: 1}
-    not_executed: "ST-O2(Windows)・ST-O3(macOS)の 2 件は利用者待ちで未判定。未確認の要件: 可用性の Windows・macOS 対応。ST-10 は 2026-10-29 に利用者の報告で pass。ST-S1 は strace 無しの代替手段で判定(システムコール水準は未確認)。"        # 実施しなかった範囲と理由(無ければ「なし」)
+    task: ../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md   # 実施したタスク(記録欄に詳細)
+    environment: "devcontainer(Linux)・Node v24.17.0・xvfb-run 下の Electron(Playwright _electron、--no-sandbox --enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage)・32 論理コア・BUNDLE_EDITOR_TEST_HOOKS=1・作業フォルダ temp/bundle-editor-st/<ID>/(実施後に削除)・ハーネス temp/bundle-editor-st-app/・証跡 temp/bundle-editor-st-shots/"
+    renderer: "ANGLE SwiftShader(ソフトウェア描画。GPU には届かない)。速さ・滑らかさは判定していない"
+    summary: {pass: 31, fail: 2, blocked: 8, untested: 1}   # ファイル全体(今回の対象はアプリ閲覧 ST-23〜ST-36・ST-P5〜P9・ST-S3〜S5・ST-O8・O9 の 28 件: pass 16・fail 2・blocked 6)
+    not_executed: "Windows の実機が要る 6 件(ST-36・ST-P5・ST-P6・ST-P9・ST-S4・ST-O8)は blocked。未確認の要件: REQ-19〜21 の IVION との見た目・操作感の同等(AC-20)、AC-18 の 30 秒・2 秒の目安、AC-19 のネットワークを切った実機での起動、可用性の Windows 対応。範囲内の未確認: ST-30 の「マーカーが壁の上に出ない」「扇が正面の物を指す」、ST-26 の R(壁の向こう)、ST-P8 の準備の最中の操作、ST-23 の境目 3 か所のずれは目視の確度が限定的。ST-S3 は代替手段での判定(→ common_causes[4])。前回からの blocked(ST-O2・ST-O3)・untested(ST-6)は今回の対象外で据え置き。"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
       - "[1] ST-O2: Windows の PC と Node 22.18 以上、ビルドした CLI と手順書。サンプルを PC 上の作業フォルダへコピーし inspect <bundle>・roundtrip <bundle> -o <out>・export --project <mask.json> -o <out> を実行して Node の版・出力・終了コードを返す"
       - "[2] ST-O3: macOS の PC と Node 22.18 以上、ビルドした CLI と手順書。実行するコマンドは [1] と同じ"
+      - "[3] ST-36・ST-P5・ST-P6・ST-P9・ST-S4・ST-O8: GPU のある Windows の PC と利用者。Node 22.18 以上・クローン・サンプルのコピー・test-system.md §2.10 の手順(ビルドと起動)・ネットワークを切る操作・IVION サイトとの見比べ・録画での時間計測(速さ・見た目・操作感・ネットワーク断の確認は devcontainer の SwiftShader では判定できない)"
+      - "[4] ST-S3 手順 1・ST-26 の R: devcontainer に strace・ltrace が無いため、代わりに LD_PRELOAD の共有ライブラリで connect・sendto・sendmsg・bind・getaddrinfo を記録した(libc 経由の呼び出しのみ。直接システムコールは見えない)。VLX は map.2cm が無く、R(壁の向こう)に要る点群の遮り判定を行っていない。M6 の R は map.2cm の占有図による近似"
 
 results:
   ST-1:
@@ -95,3 +97,101 @@ results:
     status: pass
     date: 2026-10-29
     note: "inspect・roundtrip・存在しない入力の出力を、dist の ja.json の値と全行突き合わせ。見出し・メッセージはすべて日本語で辞書の値に一致(残りはファイル名・数値・機種名のデータ)。"
+  ST-23:
+    status: pass
+    date: 2026-10-30
+    note: "M6 をコピーで開く(SwiftShader・xvfb)。開く前は一覧・ビュー・地図が空で「bundle を開いてください」、開いた後は 6 領域・書き出しのみ押せない・状態の欄 610.2 MB(コピー 610.2 MB)・8・97・題と(新規)・一覧 8 見出しが inspect --json と同順同枚数・作業フォルダ不変・取り消し 0。点群の準備は開く直後の読み込みの行に 0〜7 / 8 と出て消える(文字の「8 / 8」は 50 ms 標本に出ない)。真上の図で 8 データセットが 1 つの建物に並び、マーカー 97/97 件が建物の内側で図の座標とアフィン平均残差 1.3 px。境目 3 組は目視で明確なずれ・二重壁なし(100 万点の間引き表示で、断定の確度は限定的)。"
+  ST-24:
+    status: pass
+    date: 2026-10-30
+    note: "VLX をコピーで開く。状態の欄 1・51、一覧の見出し 51 枚(inspect と一致)、キューブのパノラマは 1→4 / 4 段で 4 方向に黒い抜け・継ぎ目の乱れなし、点群表示が描かれ作業フォルダ不変・取り消し 0。点群のマーカーは 46/51 件を走査で確認(残り 5 件は 10 地点が他の地点と 0.1 m 未満で重なるため円盤の当たりを取られる位置。アフィン平均残差 1.5 px)。"
+  ST-25:
+    status: pass
+    date: 2026-10-30
+    note: "M6 のパノラマ。段は 20 ms 記録で 1→2→3→4 と 1 つずつ上がり黒の抜け 0、細部の指標が 2.57→5.30 に上がる。80 px 右ドラッグで画像が右へ 69 px・下へ 79 px 動き(同じ向き)、上下は大きなドラッグ 2 回目で D=0.00(止まる)、ホイールで 2.85 倍に拡大・寄り切りで D=0.00、離れ切りも同様。真後ろ(180°)後も 4 / 4 段。4 方向の継ぎ目は目視で折れ・ずれなし(montage)。真後ろでは段の表示が 4 のまま変わらず、足される区画は表示からは見えない。"
+  ST-26:
+    status: pass
+    date: 2026-10-30
+    note: "VLX のキューブ。段 1→2→3→4 の順、黒の抜け 0、見回し・ズーム・真後ろは ST-25 と同じ結果(右 69 px・下 69 px、上下とズームの限界で D=0.00)、6 面(4 方向+上+下)の montage に継ぎ目の折れ・上下面の回転なし。P=0/00000 のマーカー 15 件がすべて E(P)(44 件)に含まれ、P 自身と F(10 m 超 6 件)は出ず、P2=0/00021(3.0 m)は出る。R(壁の向こう)は map.2cm が無く点群による遮り判定ができず選べないため未確認(→ common_causes[4])。"
+  ST-27:
+    status: pass
+    date: 2026-10-30
+    note: "M6 の P=5/00001 で 12 方向を走査(8 px): 見えた 12 件すべてが E(P)(64 件)に含まれ、P 自身・F(3/00000 と 10 m 超)・R(2/00000・6/00011・5/00010。map.2cm の占有図で近似した遮り判定)は出ず、別データセットの P2=0/00001 は出る。カーソルで「kke-ns10f-mtg-03 / 00001」の吹き出し。クリック後 10 コマのうち 9 コマが移動前とも後とも異なる途中の絵で、黒・白の空白コマ 0。状態の欄・一覧の選択が P2 に移り、地図の扇は移動前後で同じ向き(montage)。"
+  ST-28:
+    status: pass
+    date: 2026-10-30
+    note: "M6 の点群。軌道・右ドラッグのパン・Shift+左ドラッグのパン・ズームのそれぞれで D=11〜58 の変化、表示点数は全記録 104 件で上限以下(50 万 412,922・100 万 544,848・500 万 544,848。真上の全体表示は点が足りず上限に届かない)、2 px 格子の走査でマーカー 97/97 件・全 8 データセット・アフィン平均残差 1.4 px。F=3/00000 のクリックで 10 コマ中 8 コマが途中の絵、空白 0、パノラマ表示の F に入り一覧・状態の欄も F。「真上」は左ドラッグを下方向へ大きく引いて得る(上方向だと床の下から見る向きになりマーカーは出ない)。"
+  ST-29:
+    status: pass
+    date: 2026-10-30
+    note: "M6。「点群」で今の地点の位置のまま点群表示(montage で見ていた物とつながる)、軌道後の「パノラマ」で P に戻る、見出し 2 つ(今のデータセット・別のデータセット)の畳み・広げ、F を選ぶと F の行が見える範囲で選ばれ状態の欄も F、点群表示で P の行を押すとパノラマ表示の P、床のマーカーで P2 へ移ると一覧の選択が P2 に移り P2 の見出しが畳んだ状態から広がる。"
+  ST-30:
+    status: pass
+    date: 2026-10-30
+    note: "M6。タブ 9FL・10FL(手計算と同じ)で今の階は P の 10FL、マーカー 91 件=その階の地点数 91、別の階のタブで 6 件(=6)に替わり地点は移らず、P2 は名前と番号が出てクリックで移る、見回し 90°・点群の回転で扇が回る(fan-montage。見回しの向きに追従)、地図のドラッグ・ホイールで変化、G=1/00007 へ移るとタブが 9FL に移る。未確認: 地図全体が小さく円が密で「マーカーが壁の上に出ない」「扇が正面の物を指す」は画素の粗さで目視判定できず(占有図との重ね照合は未実施)。"
+  ST-31:
+    status: fail
+    date: 2026-10-30
+    note: "VLX(map.2cm.png 無し・高さの範囲を持つ階 1 つ)。マーカー 51 件=地点数、P2 のクリックで移動、扇が見回しに追従(変化画素 1758/1738)は期待どおり。不一致は階のタブが 1 個出ること(期待は「高さの範囲を持つ階が 2 つ以上のときだけ」)。機能設計 02-app-ui §2.13 は 1 階でもタブを出す(出さないのは 0 階のみ)・機能試験 FT-54 も階数と同数を期待しており、本ケースの期待文との食い違い(仕様側の見直し候補。実装の見込み原因ではない)。"
+  ST-32:
+    status: pass
+    date: 2026-10-30
+    note: "VLX。手順 1 の(新規)・未保存の印なし、新規作成→保存で隣に <bundle 名>.mask.json だけが増え version 1・source(ファイル名・681,941,562 バイト・serial)がコピーと一致・volumes/masks2d 空・プロジェクト名がそのファイル名・保存ダイアログ 0 回、起こし直しで bundle と一緒に開く、「保存」で同じファイルの更新時刻が進みファイルは増えず、別名で alt.mask.json ができ、起こし直して「プロジェクトを開く」で alt.mask.json が開く。取り消し 0。"
+  ST-33:
+    status: pass
+    date: 2026-10-30
+    note: "VLX。serial を書き換えた隣のファイルは「開きませんでした(serial)」でプロジェクト名(新規)、「保存」は隣へ書かず別名で保存のダイアログ(取り消し)、バイト数を変えた other.mask.json は「開きませんでした(大きさ)」でプロジェクト名不変、両ファイルの SHA-256 と作業フォルダの一覧が実行前と同じ。"
+  ST-34:
+    status: pass
+    date: 2026-10-30
+    note: "broken.bundle(乱数 1 MB)は「エラー: zip が壊れています: …」の日本語メッセージで開かず、VLX の状態の欄・一覧・プロジェクト名・題は不変、続けて別の地点へ移れ、M6 を開くと 8・97・M6 の題と階のタブに替わり VLX の見出しは残らずプロジェクト名が(新規)。"
+  ST-35:
+    status: pass
+    date: 2026-10-30
+    note: "M6・VLX を other.txt と並べたフォルダで各 3 周(各 12 地点移動・6 回切り替え。一覧・床・地図・点群の 4 入口)閲覧して閉じ、フォルダの一覧と全ファイルの SHA-256・サイズ・更新時刻が記録と同じ。新規作成→保存のあと増えたのは各 <bundle 名>.mask.json の 1 つだけ。取り消し 0・TMPDIR に残りなし。"
+  ST-36:
+    status: blocked
+    date: 2026-10-30
+    note: "Windows の実機で利用者が IVION と見比べて判断する。→ common_causes[3]"
+  ST-P5:
+    status: blocked
+    date: 2026-10-30
+    note: "Windows の実機(GPU)で利用者が録画して計る。→ common_causes[3]"
+  ST-P6:
+    status: blocked
+    date: 2026-10-30
+    note: "Windows の実機(GPU)で利用者が録画して計る。→ common_causes[3]"
+  ST-P7:
+    status: pass
+    date: 2026-10-30
+    note: "M6・VLX とも前半 20 地点(一覧+床のマーカー)→点群 2 分(軌道・パン・ズーム)→後半 20 地点。読み取りプロセスの最大 RSS は M6 200 MB・VLX 264 MB(600 MB 以下)、後半/前半は 0.93・0.92(1.5 以下)、JS ヒープ最大 50・57 MB、一時作業領域の最大は octree.bin の ZIP 上の大きさの和と一致(M6 155.0・VLX 270.1 MB。以下を満たす)。時刻別の標本は証跡 p7-samples.json。"
+    measured: {m6_max_rss_mb: 200, vlx_max_rss_mb: 264, m6_ratio: 0.93, vlx_ratio: 0.92, m6_js_heap_max_mb: 50, vlx_js_heap_max_mb: 57, m6_workdir_max_mb: 155.0, vlx_workdir_max_mb: 270.1, m6_octree_sum_mb: 155.0, vlx_octree_sum_mb: 270.1, load: 単独実行}
+  ST-P8:
+    status: pass
+    date: 2026-10-30
+    note: "M6。「bundle を開く」を押した同じ処理の中から 1.5 秒メニューを開閉し、読み込みの行(zip を読む・点群の準備 1〜7 / 8)が出ている間も毎回開いて閉じた。開いた後の見回し・一覧 3 地点・タブ切り替え・パノラマ/点群の切り替えが反映され、準備の n / 8 は 0→7 と進んで行が消え、50 ms タイマーの最大間隔 100 ms・500 ms 超 0 回・unresponsive 0 回。限界: この環境では準備が開いて約 0.6 秒で終わるため、見回し等は準備の終了後に実施した(準備の最中の操作は未確認)。"
+    measured: {prep_window_ms: 600, max_timer_gap_ms: 100, gaps_over_500ms: 0, unresponsive_events: 0}
+  ST-P9:
+    status: blocked
+    date: 2026-10-30
+    note: "Windows の実機(GPU)で利用者が眺めて判断する。→ common_causes[3]"
+  ST-S3:
+    status: fail
+    date: 2026-10-30
+    note: "手順 3(unshare -rn の loopback のみ)は両サンプルとも開けて 12 地点移動・6 回切り替え・通信失敗の表示なしで合格(ST-S3N 28 項目)。手順 2 の取り消した要求は 0 件。手順 1(LD_PRELOAD による connect/sendto 記録。strace が無いため代替→ common_causes[4])で、アプリを起こすだけで Chromium のネットワークサービスが loopback 以外へ接続する(2001:4860:4860::8888:443・142.251.x:443・173.194.x:443・74.125.x:443。127.0.0.11:53 で名前解決)。bundle を開く前、無閲覧の 30 秒でも再現。見込み原因: メインの要求の遮断は webRequest 経由で、Chromium 自身の起動時の通信(IPv6 到達確認・variations 等)は対象外(--disable-background-networking・--disable-component-update・host-resolver-rules の追加が候補)。再現: ST-S3 または DIAG ケース、記録 temp/bundle-editor-st-shots/ST-S3/shim.log。"
+  ST-S4:
+    status: blocked
+    date: 2026-10-30
+    note: "ネットワークを切った Windows の実機で利用者が起動・閲覧する。→ common_causes[3]。devcontainer の同等確認は ST-S3 の手順 3 で合格(loopback のみの名前空間)"
+  ST-S5:
+    status: pass
+    date: 2026-10-30
+    note: "CSP はヘッダと meta が同じで機能設計 §4.15 の値と完全一致。レンダラ内の外部 URL への fetch・img・script・WebSocket はいずれも失敗(CSP 違反 connect-src・img-src・script-src-elem が各 2 件。CSP で止まるためメインの取り消し数は 0)。window.open は null で窓は 1 つのまま URL は app://bundle-editor/index.html、location の変更も効かず。typeof require・process は undefined、window.bundleEditor は openBundleDialog 等 10 個の関数のみ(ファイル・プロセス・ネットワークを直に扱う口なし)。アプリのメニュー無し・メニューバー非表示で Alt の後も非表示。"
+  ST-O8:
+    status: blocked
+    date: 2026-10-30
+    note: "Windows の実機でビルド・起動・閲覧する。→ common_causes[3]"
+  ST-O9:
+    status: pass
+    date: 2026-10-30
+    note: "VLX で開く前・メニュー・パノラマ・保存メニュー・地図の吹き出し・点群・broken.bundle の画面の文字 95 行を採取。辞書(アプリ+CLI の ja.json)の値(差し込み除く)に一致 39 行、不一致 56 行は ▾(記号。「開く ▾」「保存 ▾」)・番号・識別子・ファイル名(level-scan)のみで日本語の未登録文言なし。broken.bundle のメッセージは CLI の inspect の「エラー: zip が壊れています: <パス>」と同一。"
