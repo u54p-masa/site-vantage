@@ -84,8 +84,9 @@ export class ReaderService {
     port.onMessage((message) => this.#handle(message));
   }
 
-  /** 止める前の後片付け(作業領域を消し、bundle を閉じる)。 */
+  /** 止める前の後片付け(点群の記述子を閉じ、作業領域を消し、bundle を閉じる)。 */
   async shutdown(): Promise<void> {
+    await this.#state?.clouds.close();
     await this.#workDir.dispose();
     await this.#state?.bundle.close();
   }

@@ -107,6 +107,13 @@ export class CloudStore {
     return { cloud, box: extras.box, colorDivisor: extras.colorDivisor };
   }
 
+  /** 開いた点群の octree.bin の記述子をすべて閉じる(作業領域を消す前に呼ぶ)。準備中のものは済むのを待って閉じ、失敗したものは飛ばす。 */
+  async close(): Promise<void> {
+    const pending = [...this.#prepared.values()];
+    this.#prepared.clear();
+    await Promise.all(pending.map((p) => p.then((prepared) => prepared.cloud.close(), () => undefined)));
+  }
+
   /** POTREE 系の失敗だけを、1 データセット 1 回だけ警告にする。 */
   #warnOnce(dataset: number, error: unknown): void {
     if (!(error instanceof BundleEditorError)) return;
