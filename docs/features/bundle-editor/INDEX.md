@@ -111,10 +111,11 @@
 | | 　2.3. エントリ照合(各ケースから参照する共通手順) (L35) | 0.5KB | ツールを使わない手段(Python の zipfile など)で、比べる 2 つの bundle の… |
 | | 　2.4. 後片付けの共通事項 (L42) | 0.3KB | 消してよいのは各ケースが作った temp/bundle-editor-st/<ケース ID/ だけ。… |
 | | 3. 最新の実施状況 (L47) | 0.5KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 1.7KB | feature: bundle-editor |
-| | 1. テストケース (L11) | 0.7KB | ケースの正は test-unit.yml(このファイルには書かない)。 |
-| | 2. 方針 (L20) | 0.2KB | 網羅基準:(分岐網羅 等。YAML meta.coverage_basis と一致させる) |
-| | 3. 最新の実施状況 (L26) | 0.5KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| [test-unit.md](test-unit.md) | (全体) | 4.9KB | feature: bundle-editor |
+| | 1. テストケース (L11) | 1.0KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
+| | 2. 前提環境 (L21) | 0.6KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
+| | 3. 方針 (L28) | 2.4KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
+| | 4. 最新の実施状況 (L41) | 0.5KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -124,5 +125,14 @@
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system-results.yml](test-system-results.yml) | 結果 | 1 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
+| [test-unit/bundle.yml](test-unit/bundle.yml) | 定義 | 16 | UT-30 〜 UT-W12 |
+| [test-unit/cli.yml](test-unit/cli.yml) | 定義 | 14 | UT-180 〜 UT-W57 |
+| [test-unit/compare-pool.yml](test-unit/compare-pool.yml) | 定義 | 11 | UT-150 〜 UT-160 |
+| [test-unit/nvr.yml](test-unit/nvr.yml) | 定義 | 12 | UT-50 〜 UT-W16 |
+| [test-unit/pipeline.yml](test-unit/pipeline.yml) | 定義 | 21 | UT-130 〜 UT-W44 |
+| [test-unit/ply.yml](test-unit/ply.yml) | 定義 | 6 | UT-100 〜 UT-W30 |
+| [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
+| [test-unit/project.yml](test-unit/project.yml) | 定義 | 10 | UT-110 〜 UT-W35 |
+| [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
 | [test-unit-results.yml](test-unit-results.yml) | 結果 | 1 | 実行結果(最新: meta.last_run) |
-| [test-unit.yml](test-unit.yml) | 定義 | 2 | UT-1 〜 UT-W1 |
+| [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

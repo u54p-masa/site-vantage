@@ -1,0 +1,264 @@
+# test-unit.yml の分割パーツ(bundle の構造 bundle/bundle.ts と座標変換 bundle/transform.ts の UT-30〜UT-41 / UT-W10〜UT-W12。詳細設計 §2.2・§4.3)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 入力は makeBundle(詳細設計 §5.7)で試験ごとの一時フォルダに作る。警告は onWarning で集め、数の比較は 1e-9 の許容で行う。四元数は [w, x, y, z]。
+cases:
+  - id: UT-30
+    type: blackbox
+    title: "Bundle.open は M6 型の bundle からサイト・データセット・パノラマ・点群と PLY のエントリを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "Bundle.open"
+    design_ref: "detailed-design.md §2.2、detailed-design.md §3.1"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      makeBundle の M6 型: サイト名 "S"・serial "123"・データセット 2 件(フォルダ名 = dataset_id)。各 3 パノラマ(番号 00000〜00002)、片方の 00001 は hidden true。点群と PLY あり。site_transform は恒等。
+    expected: |-
+      1. サイトの name "S"・serial "123"、データセットはフォルダ名の順に 2 件で、datasetId・表示名・機種(device.serial)・panoramaFormat を持つ。
+      2. パノラマは番号 0〜2(元の桁の文字列 "00000"〜"00002")で、データセット座標とサイト座標の位置・四元数、hidden(true / false)を持つ。
+      3. 点群の 3 エントリ(metadata.json・hierarchy.bin・octree.bin)と PLY のエントリが番号で特定される。警告は 0 件。
+
+  - id: UT-31
+    type: blackbox
+    title: "VLX 型(<uuid>=<dataset_id> のフォルダ・cubemap・PLY なし)を読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open"
+    design_ref: "detailed-design.md §2.2"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      makeBundle の VLX 型: データセット 1 件(フォルダ名 "0f8e…=ds1")、panorama_format "cubemap"、パノラマ 2 件、点群あり、PLY なし。
+    expected: |-
+      1. データセットのフォルダ名がそのまま "0f8e…=ds1"、datasetId は dataset.json の値、panoramaFormat は cubemap。
+      2. PLY のエントリは無し(null)で、警告もエラーも出ない。
+
+  - id: UT-32
+    type: blackbox
+    title: "info.list の空行を無視し、行の先頭の数字の並びをパノラマの番号にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open のパノラマの一覧"
+    design_ref: "detailed-design.md §2.2"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      info.list の中身 "00000-info.json\n\n00012-info.json\n\n"(末尾の空行を含む)と、対応する info の JSON と nvr。
+    expected: |-
+      1. パノラマは 2 件で、番号 0 と 12、元の桁の文字列は "00000" と "00012"。
+      2. nvr のエントリは <フォルダ>/pano/00000.nvr と <フォルダ>/pano/00012.nvr。
+
+  - id: UT-33
+    type: blackbox
+    title: "食い違いは警告 PANO_NVR_MISSING・PANO_INFO_MISSING・NVR_NOT_LISTED・VISIBILITY_MISSING にして処理を続ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open の警告"
+    design_ref: "detailed-design.md §2.2、detailed-design.md §3.3"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      makeBundle の食い違いの変種を 1 つずつ: a. info.list の 00001 の nvr が無い b. 00002 の info の JSON が無い c. pano/00009.nvr が info.list に無い d. panorama_visibility.json が無い e. panorama_visibility.json に 00000 の id が無い
+    expected: |-
+      1. a は PANO_NVR_MISSING、b は PANO_INFO_MISSING(00002 は一覧から外れる)、c は NVR_NOT_LISTED、d・e は VISIBILITY_MISSING。各 params にデータセットのフォルダ名とパノラマの番号かエントリ名を含む。
+      2. d は全パノラマ、e は 00000 だけの hidden が null。他の値は通常どおり。
+      3. どれも例外にならない。
+
+  - id: UT-34
+    type: blackbox
+    title: "構造の読みで同名のエントリがあれば最初のものを使い、DUPLICATE_ENTRY_NAME を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open の同名エントリ"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §2.2"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      makeBundle で <フォルダ>/dataset.json を 2 つ(1 つ目の name "first"、2 つ目の name "second")置く。
+    expected: |-
+      1. データセットの表示名は "first"。
+      2. 警告 DUPLICATE_ENTRY_NAME が 1 件で、params にエントリ名を含む。
+
+  - id: UT-35
+    type: blackbox
+    title: "構造の欠落は STRUCTURE_MISSING、info.list が無いデータセットはパノラマ 0 件"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open の異常系"
+    design_ref: "detailed-design.md §2.2、functional-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      makeBundle の欠落の変種を 1 つずつ: a. bundle_<serial>.json が無い b. 2 つある c. 一覧のフォルダの下にエントリが無い d. dataset.json が無い e. alignment.json が無い f. site_transform が null g. site_transform の数が 11 個 h. tx が文字列 i. cloud/ の hierarchy.bin だけが無い j. info.list が無い
+    expected: |-
+      1. a〜i は BundleEditorError(code STRUCTURE_MISSING)で、params に欠けたものの名前(エントリ名かフォルダ名)を含む。
+      2. j はエラーにならず、そのデータセットのパノラマは 0 件。
+
+  - id: UT-36
+    type: blackbox
+    title: "パノラマの nvr として扱うのは一覧のデータセット直下の pano/<数字>.nvr だけで、metadata-backup/ の同名ファイルは読まない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open の仕分けの対象"
+    design_ref: "detailed-design.md §2.2"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      makeBundle に足す: maps/building_1/maps-0.nvr、<フォルダ>/pano/abc.nvr、一覧に無いフォルダ other/pano/00000.nvr、<フォルダ>/metadata-backup/dataset.json(name "backup")と metadata-backup/alignment.json(site_transform null)。
+    expected: |-
+      1. パノラマの nvr のエントリは info.list の分だけで、上の 3 つの nvr はどのパノラマにも当たらない。maps/ と other/ の nvr には NVR_NOT_LISTED が出ない。
+      2. データセットの表示名は直下の dataset.json の値で、STRUCTURE_MISSING にならない。
+
+  - id: UT-37
+    type: blackbox
+    title: "panorama_format は無ければ equirect、cubemap はそのまま、それ以外は文字列のまま持ち、nvr を開く時に NVR_TYPE"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open の型の正規化・パノラマの nvr を開く口"
+    design_ref: "detailed-design.md §4.3、detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      dataset.json の artifacts.panorama_format が a. 無い b. "cubemap" c. "fisheye" の 3 データセット。c のパノラマの nvr を開く口で開く。
+    expected: |-
+      1. 型は a equirect、b cubemap、c "fisheye"。Bundle.open はエラーにならない。
+      2. c の nvr を開くと BundleEditorError(code NVR_TYPE)。
+
+  - id: UT-38
+    type: blackbox
+    title: "PLY のヘッダだけを読む口は頂点数を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle の PLY のヘッダを読む口"
+    design_ref: "detailed-design.md §4.3"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      makePly の頂点 7 件(件数はゼロ詰め 10 桁)を入れた makeBundle。PLY のヘッダを読む口を呼ぶ。
+    expected: |-
+      1. 頂点数 7 を返す。
+
+  - id: UT-39
+    type: blackbox
+    title: "パノラマの nvr を NvrArchive で、点群を作業領域へ取り出して PotreeCloud で開ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle のパノラマの nvr を開く口・点群を開く口"
+    design_ref: "detailed-design.md §3.1"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      UT-30 の bundle。a. データセット 0 のパノラマ 1 の nvr を開く b. データセット 0 の点群を一時フォルダへ取り出して開く
+    expected: |-
+      1. a はエントリ 160 件の NvrArchive で、梱包が makeNvr の元のバイト列と一致する。
+      2. b の PotreeCloud のノードの一覧が makePotree に指定した木と一致し、一時フォルダに解凍された octree.bin の大きさが元の解凍後の大きさと同じ。
+
+  - id: UT-40
+    type: blackbox
+    title: "toSitePose は位置を R·p + t、向きを q(R) ⊗ q(左から掛ける)でサイト座標へ移す"
+    origin: agent
+    status: active
+    priority: high
+    target: "siteTransformOf・toSitePose"
+    design_ref: "detailed-design.md §4.3"
+    spec_file: bundle-editor/packages/core/test/transform.test.ts
+    implemented: false
+    input: |-
+      a. 恒等・並進 0 で p (1,2,3)・q [1,0,0,0] b. z 軸まわり +90°(r11 0, r12 -1, r21 1, r22 0, r33 1)・並進 (1,2,3) で p (1,0,0)・q [1,0,0,0] c. b の変換で q = x 軸まわり 90° [√½, √½, 0, 0]
+    expected: |-
+      1. a は位置 (1,2,3)・向き [1,0,0,0]。
+      2. b は位置 (1,3,3)・向き [√½, 0, 0, √½]。
+      3. c の向きは q(R) ⊗ q = [0.5, 0.5, 0.5, 0.5](q ⊗ q(R) の [0.5, 0.5, −0.5, 0.5] ではない)。
+
+  - id: UT-41
+    type: blackbox
+    title: "直交からわずかにずれた行列でも単位長の四元数を返し、w ≥ 0 にそろえる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "siteTransformOf・toSitePose の正規化"
+    design_ref: "detailed-design.md §4.3"
+    spec_file: bundle-editor/packages/core/test/transform.test.ts
+    implemented: false
+    input: |-
+      a. z 軸まわり 30° の行列の全要素を 1.0001 倍したもの b. 恒等の変換で q = [−0.6, 0.8, 0, 0] c. z 軸まわり 180° の変換で q = [0, 0, 0, 1]
+    expected: |-
+      1. a の結果の四元数の長さが 1(1e-12 の許容)で、z 軸まわり 30° の四元数と 1e-4 の許容で一致する。
+      2. b は [0.6, −0.8, 0, 0](符号を反転して w ≥ 0)。
+      3. c は [1, 0, 0, 0](積 [−1, 0, 0, 0] の符号を反転)。
+
+  - id: UT-42
+    type: blackbox
+    title: "inspectBundle はファイル・サイト・データセット・パノラマ・合計・警告を §3.6 の形で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inspectBundle(path, options)"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      a. UT-30 の bundle(metadata.json の points は各 15・PLY の頂点 5) b. UT-31 の bundle に panorama_visibility.json の無い変種(PLY なし)
+    expected: |-
+      1. a の command "inspect"、file の path・size(ファイルのバイト数)・entries(エントリ数)、site の name・serial。
+      2. a の datasets[] は 2 件で、folder・datasetId・name・device・panoramaFormat(dataset.json に無ければ null)・panoramaCount 3・hiddenCount(hidden true の数。1 件と 0 件)・points 15・plyVertices 5・panoramas[] を持つ。panoramas[] は index(数)・name("00000")・サイト座標の position [x, y, z]・orientation [w, x, y, z]・hidden。
+      3. a の totals は datasets 2・panoramas 6・points 30、warnings は空。
+      4. b の plyVertices は null、hidden は全部 null、hiddenCount 0、warnings に VISIBILITY_MISSING の { code, params }。
+
+  - id: UT-W10
+    type: whitebox
+    title: "Bundle.open は構造の JSON だけを解凍し、nvr・octree.bin・PLY の本体を開かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle.open の読む範囲"
+    design_ref: "detailed-design.md §4.3"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      UT-30 の bundle を開き、ZipReader の解凍して読む口・圧縮済みのまま読む口・ファイルへ解凍する口の呼び出しを vi.spyOn で記録する。
+    expected: |-
+      1. 解凍して読んだエントリは bundle_<serial>.json・dataset.json・alignment.json・info.list・info の JSON・panorama_visibility.json・cloud/metadata.json だけ。
+      2. nvr・hierarchy.bin・octree.bin・PLY は 3 つの口のどれでも読まれていない。
+
+  - id: UT-W11
+    type: whitebox
+    title: "PLY のヘッダは解凍の先頭 64 KiB の中に end_header の行末があれば読め、無ければ PLY_FORMAT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Bundle の PLY のヘッダを読む口の打ち切り"
+    design_ref: "detailed-design.md §4.3"
+    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    implemented: false
+    input: |-
+      comment 行で長さを調整した PLY のヘッダ: a. end_header の \n がちょうど 65,536 バイト目 b. 65,537 バイト目 c. end_header が無い
+    expected: |-
+      1. a は頂点数を返す。
+      2. b・c は BundleEditorError(code PLY_FORMAT)で、params にエントリ名を含む。
+
+  - id: UT-W12
+    type: whitebox
+    title: "回転行列から四元数を作る 4 つの枝(対角和が正・r11・r22・r33 が最大)がそれぞれ正しい"
+    origin: agent
+    status: active
+    priority: normal
+    target: "bundle/transform.ts の q(R)"
+    design_ref: "detailed-design.md §4.3"
+    spec_file: bundle-editor/packages/core/test/transform.test.ts
+    implemented: false
+    input: |-
+      a. z 軸まわり 30°(対角和 > 0) b. x 軸まわり 180° c. y 軸まわり 180° d. z 軸まわり 180° e. 軸 (1,1,1)/√3 まわり 170°
+    expected: |-
+      1. a は [cos15°, 0, 0, sin15°]、b は [0,1,0,0]、c は [0,0,1,0]、d は [0,0,0,1](1e-9 の許容)。
+      2. e は軸角から作った四元数と一致し、その四元数で回したベクトルが行列で回したものと一致する。

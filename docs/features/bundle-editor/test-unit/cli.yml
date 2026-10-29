@@ -1,0 +1,233 @@
+# test-unit.yml の分割パーツ(CLI packages/cli の UT-180〜UT-190 / UT-W55〜UT-W57。詳細設計 §3.5〜§3.7・§4.11・§5.6)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: コマンドの関数を、標準出力・標準エラーの受け手(書かれた文字列を溜めるもの。isTTY を指定できる)を差し替えて呼び、返った終了コードを見る。process.exit は呼ばれない。
+# 入力の bundle は core の makeBundle(UT-30 の M6 型の bundle と、pipeline.yml の合成 bundle M)を試験ごとの一時フォルダに置く。期待する文言は ja.json から t() で引いた文字列で比べる(文言の直書きをしない)。
+cases:
+  - id: UT-180
+    type: blackbox
+    title: "inspect は結果の表を標準出力へ、警告を標準エラーへ出して 0 で終わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/inspect.ts"
+    design_ref: "detailed-design.md §3.5、detailed-design.md §4.11、functional-design.md §2.2"
+    spec_file: bundle-editor/packages/cli/test/inspect.test.ts
+    implemented: false
+    input: |-
+      a. UT-30 の bundle b. a に VISIBILITY_MISSING の出る変種 を、--json なしで inspect する。
+    expected: |-
+      1. a・b とも終了コード 0。標準出力にサイト名・serial・データセットごとの行(フォルダ名・パノラマ数・hidden の数・点数・PLY の頂点数)と合計の行がある。
+      2. b の警告は標準エラーに t('warning.VISIBILITY_MISSING', params) の文言で出て、標準出力には含まれない。a の標準エラーは空。
+
+  - id: UT-181
+    type: blackbox
+    title: "inspect --json は標準出力に JSON 1 つだけを出し、§3.6 の形を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/inspect.ts・output/json.ts"
+    design_ref: "detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/cli/test/inspect.test.ts
+    implemented: false
+    input: |-
+      UT-180 の b を --json で inspect する。
+    expected: |-
+      1. 標準出力全体が JSON.parse で 1 つの値として読め、末尾の改行以外の余分な文字が無い。
+      2. 値が core の inspectBundle の結果と深く等しい(command "inspect"・file・site・datasets[]・totals・warnings[])。
+      3. 警告は標準エラーにも出る。終了コード 0。
+
+  - id: UT-182
+    type: blackbox
+    title: "roundtrip は不一致 0 件で 0、1 件以上で 1 を返し、--json は §3.6 の形"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/cli/src/commands/roundtrip.ts"
+    design_ref: "detailed-design.md §3.5、detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/cli/test/roundtrip.test.ts
+    implemented: false
+    input: |-
+      a. 合成 bundle M を -o out.bundle で roundtrip b. UT-138 の変種を -o out.bundle で roundtrip c. a を --json・-o なしで d. b を --json で
+    expected: |-
+      1. a・c は終了コード 0、b・d は 1(b・d とも out.bundle は書かれている)。
+      2. a・b の標準出力に種類ごと(nvr・八分木のノード・PLY・写したエントリ)の件数・一致・不一致、検証、所要時間、最大メモリ、一致 / 不一致の結論の行がある。b には不一致の箇所(エントリ名と location)の行がある。
+      3. c・d の標準出力は JSON 1 つで、command "roundtrip"・input・output(c は path null)・recompress・result(c "match"・d "mismatch")・kinds・mismatches・verify・elapsedMs・maxRssBytes を持つ。
+
+  - id: UT-183
+    type: blackbox
+    title: "export と init は完了を表示して 0 で終わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/export.ts・init.ts"
+    design_ref: "detailed-design.md §3.5、detailed-design.md §3.6、detailed-design.md §5.6"
+    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    implemented: false
+    input: |-
+      a. 合成 bundle M(site.bundle)を init(書き先の指定なし) b. その後 export --project site.mask.json -o out.bundle(bundle の指定なし) c. b を --json で(出力先は別名)
+    expected: |-
+      1. a は site.mask.json を作り、標準出力に t('init.…') の完了の文言と書き先のパス。終了コード 0。
+      2. b は out.bundle を作り、完了の文言。終了コード 0。
+      3. c の標準出力は JSON 1 つで、command "export"・input・project・output(path・size)・kinds・elapsedMs・warnings を持つ。
+
+  - id: UT-184
+    type: blackbox
+    title: "BundleEditorError は辞書の error.<code> の文言を標準エラーへ出して 2 で終わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/*・main.ts のエラーの表示"
+    design_ref: "detailed-design.md §3.5、detailed-design.md §3.7"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      a. inspect に無いパス b. roundtrip -o に入力と同じパス c. roundtrip に SHA-256 の壊れた nvr を含む bundle d. inspect に bundle_<serial>.json の無い bundle e. --json を付けた a
+    expected: |-
+      1. a〜e とも終了コード 2。標準エラーに t('error.<code>', params) の文言(a INPUT_NOT_FOUND・b OUTPUT_SAME_AS_INPUT・c NVR_HASH・d STRUCTURE_MISSING)があり、params の値(パス・エントリ名)が差し込まれている。
+      2. 標準出力は空(e も JSON を出さない)。
+
+  - id: UT-185
+    type: blackbox
+    title: "引数の誤りは辞書の usage.<commander のコード> の日本語で出して 2、ヘルプは辞書の見出しで 0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts の commander の組み立て"
+    design_ref: "detailed-design.md §3.5、detailed-design.md §3.7"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      main の入口に引数の列を渡す: a. inspect --foo x.bundle(知らない任意指定) b. inspect(引数の不足) c. frobnicate(知らないコマンド) d. roundtrip x.bundle a b(余分な引数) e. --help f. inspect --help
+    expected: |-
+      1. a〜d は終了コード 2(1 ではない)で、標準エラーの文言が t('usage.<commander のコード>') の文言(a unknownOption・b missingArgument・c unknownCommand・d excessArguments)。commander の英語の既定文言を含まない。
+      2. e・f は終了コード 0 で、t('help.…') の見出しと t('cli.…') の説明を含む。
+
+  - id: UT-186
+    type: blackbox
+    title: "--jobs は 1 以上の整数(既定は availableParallelism − 1、最小 1)、--work-dir は在るフォルダ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts の任意指定の検査"
+    design_ref: "detailed-design.md §3.5"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      roundtrip に a. --jobs 0 b. --jobs -1 c. --jobs 1.5 d. --jobs abc e. --jobs 1 f. --work-dir 無いパス g. --work-dir ファイル h. --jobs なしで os.availableParallelism を 1 に差し替え i. 同じく 8 に差し替え
+    expected: |-
+      1. a〜d・f・g は終了コード 2 で、引数の誤りの文言。bundle を開かない。
+      2. e は終了コード 0。
+      3. core の roundtrip に渡る jobs が h は 1、i は 7。
+
+  - id: UT-187
+    type: blackbox
+    title: "辞書は全エラーと全警告のコードのキーを持ち、余分なキーが無く、コードが引くキーはすべて在る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/i18n/ja.json"
+    design_ref: "detailed-design.md §3.7"
+    spec_file: bundle-editor/packages/cli/test/t.test.ts
+    implemented: false
+    input: |-
+      join(process.cwd(), 'packages/cli/src/i18n/ja.json') と、core の ERROR_CODES・WARNING_CODES、join(process.cwd(), 'packages/cli/src') の下の *.ts の t('<キー>' の文字列リテラル。
+    expected: |-
+      1. error の下のキーの集合 = ERROR_CODES ∪ { interrupted }、warning の下のキーの集合 = WARNING_CODES(完全一致)。
+      2. 原文から拾った t() のキーが全部辞書に在る。拾ったキーが 1 件以上ある。
+      3. 名前空間は cli・help・usage・inspect・roundtrip・export・init・progress・warning・error だけ。
+
+  - id: UT-188
+    type: blackbox
+    title: "表は全角を幅 2 として列をそろえる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/output/table.ts"
+    design_ref: "detailed-design.md §4.11"
+    spec_file: bundle-editor/packages/cli/test/table.test.ts
+    implemented: false
+    input: |-
+      見出し ["名前", "点数"] と行 [["abc", "1"], ["データ", "22,904,258"]] を表にする。
+    expected: |-
+      1. 各行で 2 列目の始まりの表示幅(全角 2・半角 1 で数えた幅)が同じ。
+      2. 「データ」の行と「abc」の行の 1 列目の表示幅が同じ。
+
+  - id: UT-189
+    type: blackbox
+    title: "進捗は標準エラーが端末のときだけ 1 行を上書きして 100 ms に 1 回まで描く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/output/progress.ts"
+    design_ref: "detailed-design.md §3.5"
+    spec_file: bundle-editor/packages/cli/test/progress.test.ts
+    implemented: false
+    input: |-
+      vi.useFakeTimers で、進捗の受け手に 0 ms・30 ms・60 ms・110 ms・250 ms に進捗のイベントを渡し、最後に終わりを知らせる。標準エラーの isTTY を a. true b. false にする。
+    expected: |-
+      1. a は 0 ms のイベントを描き、続く描画どうしの間隔(偽の時刻)がどれも 100 ms 以上で、描画の回数は 5 回未満。各描画は行頭へ戻る制御文字(\r)で始まり改行を含まない。標準出力には何も書かない。
+      2. b は標準エラーにも標準出力にも進捗を書かない。
+
+  - id: UT-190
+    type: blackbox
+    title: "--json のときは警告や進捗があっても標準出力は JSON 1 つだけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/*・output/json.ts"
+    design_ref: "detailed-design.md §3.5"
+    spec_file: bundle-editor/packages/cli/test/json.test.ts
+    implemented: false
+    input: |-
+      標準エラーを isTTY true にし、DUPLICATE_ENTRY_NAME が出る合成 bundle M を roundtrip --json で回す。
+    expected: |-
+      1. 標準出力全体が JSON 1 つとして読める。
+      2. 警告と進捗は標準エラーにだけ出る。
+
+  - id: UT-W55
+    type: whitebox
+    title: "終了コードは 一致 0・不一致 1・BundleEditorError(ABORTED を除く)と引数の誤り 2・SIGINT 130 に決まる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts の終了コードの決定"
+    design_ref: "detailed-design.md §3.5"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      core の roundtrip を vi.mock で差し替え、a. 一致の結果を返す b. 不一致の結果を返す c. BundleEditorError(INTERNAL)を投げる d. SIGINT を受けた後に BundleEditorError(ABORTED)を投げる。process.exit を vi.spyOn で受ける。
+    expected: |-
+      1. a 0、b 1、c 2、d 130。
+      2. コマンドの関数は終了コードを返すだけで process.exit を呼ばず、呼ぶのは main.ts の 1 か所。
+
+  - id: UT-W56
+    type: whitebox
+    title: "SIGINT で中断して後片付けを待って 130、後片付けの途中の 2 度目の SIGINT は同期で消して直ちに 130"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts の SIGINT"
+    design_ref: "detailed-design.md §3.5、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M の roundtrip -o out.bundle の実行中(onProgress の phase write の 1 回目)に process.emit('SIGINT') する。a. 1 回だけ b. 後片付けを遅らせる差し替えをして、後片付けの途中でもう 1 回。process.exit を vi.spyOn で受ける。
+    expected: |-
+      1. a は後片付けの判定 C(pipeline.yml)を満たした後に process.exit(130) が 1 回呼ばれ、標準エラーに t('error.interrupted') の文言がある。
+      2. b は 2 度目の後、遅らせた後片付けの完了を待たずに process.exit(130) が呼ばれ、その時点で .partial で終わるファイルと作業領域が無い。
+
+  - id: UT-W57
+    type: whitebox
+    title: "t() は {name} の差し込みをし、辞書に無いキーは例外にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/i18n/t.ts"
+    design_ref: "detailed-design.md §3.7"
+    spec_file: bundle-editor/packages/cli/test/t.test.ts
+    implemented: false
+    input: |-
+      a. 差し込みを持つ error.INPUT_NOT_FOUND を、その差し込みの名前に '/x/y.bundle' を入れた params で引く b. 辞書に無い t('error.NOPE') c. 名前空間だけの t('error')
+    expected: |-
+      1. a の文言に /x/y.bundle が入り、{ } の形の差し込みが残らない。
+      2. b・c は例外。

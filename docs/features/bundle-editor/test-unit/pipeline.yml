@@ -1,0 +1,350 @@
+# test-unit.yml の分割パーツ(書き出しの流れ pipeline/plan.ts・pipeline.ts・cloud-group.ts・output-guard.ts・progress.ts の UT-130〜UT-148 / UT-W40〜UT-W44。詳細設計 §2.7・§3.1〜§3.4・§3.6・§4.8〜§4.10・§5.1〜§5.5)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 入力は makeBundle(詳細設計 §5.7)を試験ごとの一時フォルダに置く。workDir もその中のフォルダ。特に断らない限り pool: 'inline'。
+# 「合成 bundle M」: M6 型・データセット 2 件(各パノラマ 2 件・点群は木 T・PLY あり)、maps/ の地図 nvr、metadata-backup/ の同名ファイル、データディスクリプタ付きのエントリ、UTF-8 フラグの名前、同名のエントリ 2 件、格納(方式 0)のエントリを含む。
+# 「合成 bundle V」: VLX 型・データセット 1 件(cubemap のパノラマ 2 件・点群は属性 position・intensity・rgb・PLY なし)。
+# 「後片付けの判定 C」: 出力先のフォルダに出力の名前のファイルも .partial で終わるファイルも無く、workDir の下に bundle-editor- で始まるものが無い。
+cases:
+  - id: UT-130
+    type: blackbox
+    title: "仕分けは nvr・cloud(役割)・ply・copy をエントリごとに決め、export の空の計画では全部 copy"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/plan.ts"
+    design_ref: "detailed-design.md §4.8、detailed-design.md §2.2"
+    spec_file: bundle-editor/packages/core/test/plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M の Bundle を a. roundtrip b. export(空の計画)で仕分ける。
+    expected: |-
+      1. a は info.list のパノラマの nvr が nvr(データセットとパノラマの番号)、cloud/ の 3 エントリが cloud(データセットと役割 metadata / hierarchy / octree)、pointcloud-pcs.ply が ply、それ以外(地図 nvr・metadata-backup/・構造の JSON・同名のエントリ)が copy。
+      2. b は全エントリが copy。
+
+  - id: UT-131
+    type: blackbox
+    title: "出力先の判定は同じファイル・親フォルダが無い・既にあるを、ファイルを作らずに順に止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "pipeline/output-guard.ts"
+    design_ref: "detailed-design.md §4.10、functional-design.md §4.3"
+    spec_file: bundle-editor/packages/core/test/output-guard.test.ts
+    implemented: false
+    input: |-
+      入力 in.bundle・プロジェクト p.mask.json がある一時フォルダで、出力先を a. in.bundle と同じパス b. ./sub/../in.bundle の相対パス c. in.bundle へのシンボリックリンク d. in.bundle のハードリンク e. 無いフォルダの下 f. 既にある out.bundle(force なし) g. f に force h. 無い new.bundle i. export で p.mask.json と同じ j. a・d・i に force
+    expected: |-
+      1. a〜d は OUTPUT_SAME_AS_INPUT、e は OUTPUT_DIR_NOT_FOUND、f は OUTPUT_EXISTS、i は OUTPUT_SAME_AS_PROJECT。j も force なしと同じコードで止まる。
+      2. g・h は通る。
+      3. どの判定の前後でも、一時フォルダのファイルの一覧と in.bundle・p.mask.json の SHA-256 が変わらない。
+
+  - id: UT-W40
+    type: whitebox
+    title: "win32・darwin では NFC と小文字化をしてから比べ、linux では区別する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/output-guard.ts のパスの正規化の枝"
+    design_ref: "detailed-design.md §4.10"
+    spec_file: bundle-editor/packages/core/test/output-guard.test.ts
+    implemented: false
+    input: |-
+      platform を試験用に差し替えて(判定の関数に渡す口か vi.spyOn(process, 'platform'))、入力 /t/Ａbc.bundle(実在)と出力先の文字列を比べる: a. win32 で /t/ａBC.bundle 相当の大文字小文字違い b. darwin で NFD の「が」と NFC の「が」の違い c. linux で a と同じ違い
+    expected: |-
+      1. a・b は OUTPUT_SAME_AS_INPUT。
+      2. c は同じファイルとみなさない(出力先が無ければ通る)。
+
+  - id: UT-W41
+    type: whitebox
+    title: "判定の順は 同じファイル → 親フォルダが無い → 既にある で、dev と ino の比較は出力先が在るときだけ行う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/output-guard.ts の判定の順"
+    design_ref: "detailed-design.md §4.10"
+    spec_file: bundle-editor/packages/core/test/output-guard.test.ts
+    implemented: false
+    input: |-
+      a. 出力先 = 入力(在る・force なし。OUTPUT_EXISTS にも当たる) b. export で出力先 = プロジェクト(在る・force なし) c. 出力先が無い new.bundle で fs.promises.stat を vi.spyOn で観察 d. 出力先が在る out.bundle で同じく観察
+    expected: |-
+      1. a は OUTPUT_SAME_AS_INPUT、b は OUTPUT_SAME_AS_PROJECT(どちらも OUTPUT_EXISTS ではない)。
+      2. c では出力先のパスへの stat(bigint)が呼ばれず、d では呼ばれる。
+
+  - id: UT-135
+    type: blackbox
+    title: "roundtrip は合成 bundle M を元とすべて一致させ、種類ごとの件数と検証の結果を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "roundtrip(options)"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §3.6、detailed-design.md §5.2、detailed-design.md §5.4"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      roundtrip({ input: 合成 bundle M, output: out.bundle, workDir, pool: 'inline' })。
+    expected: |-
+      1. result は match。kinds.nvr は total 4・match 4、kinds.octree は total = 2 データセットの実ノード数の合計・mismatch 0、kinds.ply は total 2、kinds.copied は total = 残りのエントリ数。mismatches は空。
+      2. verify は entries = エントリ数・mismatch 0。
+      3. out.bundle を yauzl で読むと、エントリの数・順・名前のバイト列・CRC-32・両サイズが入力と同じで、全エントリの圧縮済みのバイト列が入力とバイト一致する(変換したものも一致なので写される)。
+      4. 後片付けの判定 C のうち workDir の分を満たす。入力の SHA-256 が前後で同じ。
+
+  - id: UT-136
+    type: blackbox
+    title: "roundtrip は合成 bundle V(cubemap・intensity・PLY なし)も元とすべて一致させる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options)"
+    design_ref: "detailed-design.md §5.2、detailed-design.md §5.3、detailed-design.md §5.4"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      roundtrip({ input: 合成 bundle V, output: out.bundle, workDir, pool: 'inline' })。
+    expected: |-
+      1. result は match。kinds.nvr は total 2、kinds.ply は total 0。
+      2. 全エントリの圧縮済みのバイト列が入力とバイト一致する。
+
+  - id: UT-137
+    type: blackbox
+    title: "output を省いた roundtrip は作業領域の中で書いて検証し、何も残さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options) の output 省略"
+    design_ref: "detailed-design.md §2.7、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      roundtrip({ input: 合成 bundle M, workDir, pool: 'inline' })。workDir の中を書き出しの最中(onProgress の phase write の 1 回目)と終了後に一覧する。
+    expected: |-
+      1. 結果の output.path は null、result は match、verify は全件一致。
+      2. 書き出しの最中は workDir の下の bundle-editor- で始まるフォルダの中に .partial で終わるファイルがある。終了後は workDir が空で、入力のフォルダにも新しいファイルが無い。
+
+  - id: UT-138
+    type: blackbox
+    title: "語の上位ビットに値がある点はノードの不一致として報告し、出力は最後まで書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options) の不一致の報告"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §3.6、detailed-design.md §5.3"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      makePotree の「語の上位ビットに値がある点」の変種(r1 の点 2 の位置の上位語にビット 48)を点群にした合成 bundle M で roundtrip(output あり)。
+    expected: |-
+      1. 例外にならず、result は mismatch。mismatches に kind octree・entry <フォルダ>/cloud/octree.bin・location { node: "r1", byteOffset: 38 } がある。
+      2. kinds.octree.mismatch は 1 以上で、他の種類の mismatch は 0。
+      3. out.bundle が在り、その octree.bin のエントリは圧縮方式 8(deflate で書いた)。verify の mismatches に、そのデータセットの octree.bin が入る。
+
+  - id: UT-139
+    type: blackbox
+    title: "ノードの間に隙間がある octree.bin は octree.bin・hierarchy.bin のファイルの不一致として報告する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options) のファイルの不一致"
+    design_ref: "detailed-design.md §5.3、detailed-design.md §7"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      ノードの間に 7 バイトの隙間がある octree.bin(隙間の始まりは解凍後の位置 g)の変種を点群にした合成 bundle M で roundtrip。
+    expected: |-
+      1. result は mismatch。mismatches に kind octree で location { file: "octree.bin", byteOffset: g } と、location { file: "hierarchy.bin", byteOffset } がある。
+      2. ノードの location { node, … } の不一致は無い。
+
+  - id: UT-140
+    type: blackbox
+    title: "recompress は点群の octree.bin・hierarchy.bin を常に deflate で書き、検証はノードの解凍後の中身で比べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options) の recompress"
+    design_ref: "detailed-design.md §4.8、detailed-design.md §5.4"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M を a. recompress: true b. recompress: false で roundtrip(output あり)。
+    expected: |-
+      1. a は result が match、出力の octree.bin・hierarchy.bin のエントリは圧縮方式 8 で、他のエントリの圧縮済みのバイト列は入力と一致する。verify の mismatch は 0(octree.bin・hierarchy.bin は CRC で比べず、ノードの比較で一致に数える)。
+      2. b は octree.bin・hierarchy.bin も入力の圧縮済みのバイト列と一致する。
+
+  - id: UT-141
+    type: blackbox
+    title: "書き出しの途中の異常は該当のコードで止まり、出力も一時ファイルも作業領域も残さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options)・exportBundle(options) の異常系と後片付け"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §5.5、functional-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M の変種で roundtrip(output あり): a. 1 本の nvr の SHA-256 の破損 b. ノードの範囲外 c. PLY が ascii d. パノラマの nvr のエントリの CRC の不一致 e. bundle_<serial>.json が無い f. エントリ 159 件の nvr
+    expected: |-
+      1. a NVR_HASH、b POTREE_NODE、c PLY_FORMAT、d ZIP_CORRUPT、e STRUCTURE_MISSING、f NVR_TYPE の BundleEditorError(params にエントリ名かノード名)。
+      2. どれも後片付けの判定 C を満たし、入力の SHA-256 が前後で同じ。
+
+  - id: UT-142
+    type: blackbox
+    title: "入力の bundle が無い・ファイルでないときは INPUT_NOT_FOUND で、何も作らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options)・exportBundle(options)・initProject の入力の確認"
+    design_ref: "detailed-design.md §5.1、detailed-design.md §5.6"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      input を a. 無いパス b. フォルダ にして roundtrip・exportBundle・initProject を呼ぶ。
+    expected: |-
+      1. どれも BundleEditorError(code INPUT_NOT_FOUND)で params にパスを含む。
+      2. 一時フォルダのファイルの一覧が呼ぶ前と同じ。
+
+  - id: UT-143
+    type: blackbox
+    title: "signal の中断で ABORTED を投げ、後片付けを終えてから戻る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options)・exportBundle(options) の signal"
+    design_ref: "detailed-design.md §5.2、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M で、AbortController を a. 開始前に abort b. onProgress の phase write の 3 回目で abort c. 点群のまとまりの octreeNode の結果待ちの間に abort(InlinePool の仕事を遅らせる差し替え) にして roundtrip(output あり)。d. exportBundle で b と同じ。
+    expected: |-
+      1. どれも BundleEditorError(code ABORTED)。
+      2. Promise が拒否された時点で後片付けの判定 C を満たす(拒否の後に消える遅れが無い)。
+
+  - id: UT-144
+    type: blackbox
+    title: "BundleEditorError 以外の例外は INTERNAL に包み、元の例外を cause に残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "書き出しの関数の境界の例外の変換"
+    design_ref: "detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M で roundtrip(output あり)。onProgress が phase transform の 1 回目で new TypeError("x") を投げる。
+    expected: |-
+      1. BundleEditorError(code INTERNAL)で、cause がその TypeError。
+      2. 後片付けの判定 C を満たす。
+
+  - id: UT-145
+    type: blackbox
+    title: "export は空の計画で全エントリを写し、worker を起動しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "exportBundle(options)"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §3.6、detailed-design.md §4.9"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M と、initProject で作ったそのプロジェクト。exportBundle({ input, project, output: out.bundle, workDir }) を pool 既定(ThreadPool)で呼ぶ。worker_threads の Worker の生成を vi.spyOn で数える。
+    expected: |-
+      1. out.bundle の全エントリの圧縮済みのバイト列と名前・順・CRC-32 が入力と一致する。
+      2. 結果の kinds.copied がエントリ数で、変換の件数は 0。警告は 0 件。
+      3. Worker は 1 本も作られない。後片付けの判定 C のうち workDir の分を満たす。
+
+  - id: UT-146
+    type: blackbox
+    title: "export の元 bundle の識別: serial の違いは PROJECT_SOURCE_MISMATCH、名前・大きさの違いは警告、省いた bundle は隣から探す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle(options) の識別と bundle の探索"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §3.3、detailed-design.md §5.1"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M(a.bundle)とプロジェクト a.mask.json: a. source.serial を "999" b. source.fileName を "b.bundle" c. source.size を 1 d. input を省き、隣に a.bundle がある e. input を省き、source.fileName の bundle が隣に無い
+    expected: |-
+      1. a は BundleEditorError(code PROJECT_SOURCE_MISMATCH)で出力が無い。
+      2. b は警告 PROJECT_SOURCE_NAME_DIFFERS、c は PROJECT_SOURCE_SIZE_DIFFERS が onWarning に届き、出力は書かれる。
+      3. d は隣の a.bundle を使って出力が書かれる。e は BundleEditorError(code PROJECT_BUNDLE_NOT_FOUND)。
+      4. a・e は後片付けの判定 C を満たす。
+
+  - id: UT-147
+    type: blackbox
+    title: "進捗は open → transform と write の交互 → verify の順で、総数は変換の単位とエントリ数"
+    origin: agent
+    status: active
+    priority: normal
+    target: "onProgress・pipeline/progress.ts"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: bundle-editor/packages/core/test/progress.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M の roundtrip(output あり)で、onProgress のイベントを全部記録する。
+    expected: |-
+      1. phase の現れる順は open → (transform と write) → verify で、verify の後に transform・write が来ない。transform と write は少なくとも 1 回入れ替わる。
+      2. transform の total = nvr 4 + 実ノード数の合計 + PLY 2、write と verify の total = エントリ数。
+      3. 各 phase の done は 1 ずつ増え、最後が total。各イベントに entry(エントリ名)がある。
+
+  - id: UT-148
+    type: blackbox
+    title: "出力は出力先と同じフォルダの .partial に書いて改名し、force のときは既存を置き換える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "roundtrip(options) の一時ファイルと改名"
+    design_ref: "detailed-design.md §2.7、detailed-design.md §5.2"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      a. 合成 bundle M の roundtrip(output: out/new.bundle)で、onProgress の phase write の 1 回目に out/ を一覧する b. 既にある out/old.bundle へ force: true で roundtrip する
+    expected: |-
+      1. a の書き出しの最中の out/ には .new.bundle.<pid>-<乱数>.partial の形のファイルだけがあり、new.bundle は無い。終了後は new.bundle だけがある。
+      2. b の後の old.bundle の中身が新しい出力で、.partial で終わるファイルが無い。
+
+  - id: UT-W42
+    type: whitebox
+    title: "点群のまとまりが交差して並ぶと 2 つの作業フォルダが同時に残り、それぞれ 3 エントリを書き終えたら消える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/cloud-group.ts"
+    design_ref: "detailed-design.md §2.7、detailed-design.md §5.2"
+    spec_file: bundle-editor/packages/core/test/cloud-group.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M の 2 データセットの点群のエントリを A.metadata・B.metadata・A.hierarchy・B.hierarchy・A.octree・B.octree の順に並べた変種で roundtrip(recompress なし)。onProgress の phase write ごとに作業領域を一覧する。
+    expected: |-
+      1. B.metadata の番から A.octree の番まで cloud-0/ と cloud-1/ が同時にある。
+      2. A.octree を書いた後に cloud-0/ が、B.octree を書いた後に cloud-1/ が無くなる。result は match。
+
+  - id: UT-W43
+    type: whitebox
+    title: "recompress のときはまとまりの作業フォルダを段 5 で比べ終えるまで残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/cloud-group.ts・pipeline/verify.ts の作業フォルダの寿命"
+    design_ref: "detailed-design.md §2.7、detailed-design.md §5.4"
+    spec_file: bundle-editor/packages/core/test/cloud-group.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M を recompress: true で roundtrip し、onProgress の phase verify の 1 回目に作業領域を一覧する。
+    expected: |-
+      1. verify の 1 回目の時点で cloud-0/ と cloud-1/ が在る。
+      2. 戻った後は作業領域ごと無い。
+
+  - id: UT-W44
+    type: whitebox
+    title: "未完了の仕事は jobs × 2 までに抑え、主スレッドは元の順に結果を待つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/pipeline.ts の先読みの窓"
+    design_ref: "detailed-design.md §4.9、detailed-design.md §5.2"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      パノラマ 10 件の合成 bundle を pool: 'inline'・jobs 2 で roundtrip する。workers/tasks.ts の仕事の関数を vi.spyOn で包み、開始と終了を記録して、各仕事を受け取った順と逆の順に解決させる。
+    expected: |-
+      1. どの時点でも未完了の仕事は 4 件以下。
+      2. 出力のエントリの順は入力と同じで、result は match。

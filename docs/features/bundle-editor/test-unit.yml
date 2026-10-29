@@ -1,48 +1,70 @@
-# 単体試験仕様ケース定義 — 試験ケースの正はこのファイル(前提環境・方針は test-unit.md、実行結果は test-unit-results.yml)
+# 単体試験仕様ケース定義 — 試験ケースの正はこのファイルと meta.parts のパーツ yml(前提環境・方針は test-unit.md、実行結果は test-unit-results.yml)
 # 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる(結果ファイルを結合して出す)
 #
 # 記入ルール:
-# - 人間が観点を足すときは id / title / origin: human / status: draft の数行だけでよい
+# - 人間が観点を足すときは該当パーツに id / title / origin: human / status: draft の数行だけでよい
 # - origin: human のケースをエージェントが削除・改変することは禁止(draft の肉付けのみ可)
 # - 不要になったケースは削除せず status: obsolete にして note に理由を書く
-# - priority: high は「機能の中核・主要な正常系」に付ける(回帰確認の主要項目のみ実行で使う。目安: 機能あたり数件)
+# - priority: high は「機能の中核・主要な正常系」に付ける(回帰確認の主要項目のみ実行で使う)
 # - accepted_constraint: 「受け入れると決めた不完全な挙動」を固定するケースに付ける(値は受入の根拠へのリンク)
-#   このケースの pass は「要件を満たした」ではなく「合意どおりのままである」ことを意味する
-# - 実行結果はこのファイルに書かない(test-<kind>-results.yml に実行者が書く。定義は振る舞いが変わらない限り差分が出ない状態を保つ)
-# - 1 ケース 2KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。steps / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
+# - 実行結果はこのファイルに書かない(test-unit-results.yml に実行者が書く)
+# - 1 ケース 4KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。input / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
+#
+# ケース ID は全パーツ横断で一意。パーツごとに番号の帯を分けてあり、帯の残りは欠番(後からそのパーツへ足すケースは帯の残りから採る)。
+# spec_file は src のモジュールと 1 対 1 で、名前は `<モジュールの名前>.test.ts`(詳細設計 §1.1)。受け皿の describe / it の題にケース ID を名乗らせる。
 
 meta:
   feature: bundle-editor
   kind: unit
   updated: 2026-10-29
-  framework: "<テストフレームワーク(例 Karma/Jasmine, vitest, pytest)>"
-  command: "<全体の実行コマンド(全体回帰・型検査・ビルドを含む全手順。最終確認ラウンドで使う)>"
-  command_scoped: "<影響スコープに絞った実行コマンド(例 npx ng test --include '<機能フォルダ>/*.spec.ts'。デバッグループ中はこちらだけ回す)>"
-  coverage_basis: 分岐網羅        # ホワイトボックスの網羅基準
-  coverage_target: <カバレッジ目標(%)>
-  # parts:                      # ケースが多い場合の分割(writing-conventions.md §4)。
-  #   - test-unit/<サブ領域>.yml         # 相対パスの列。使うときは cases: をパーツ側へ移す
-
-cases:
-  # ── ブラックボックス(type: blackbox)──
-  - id: UT-1
-    type: blackbox               # blackbox | whitebox
-    title: <検証内容の一言>
-    origin: agent                # agent | human
-    status: active               # active | draft | obsolete
-    priority: high               # high(主要項目) | normal
-    target: <対象の関数/クラス/API>
-    design_ref: "detailed-design.md §…"
-    # accepted_constraint: "requirements.md §6-3"  # 受入済みの制約を固定するケースのみ(下記コメント参照)
-    input: <入力・前提(正常系/異常系/境界値)>
-    expected: <期待出力・期待挙動>
-
-  # ── ホワイトボックス(type: whitebox)──
-  - id: UT-W1
-    type: whitebox
-    title: <通す経路・条件>
-    origin: agent
-    status: active
-    target: <対象>
-    input: <この分岐を通す入力>
-    expected: <期待結果>
+  framework: |-
+    vitest 5.0.4 + @vitest/coverage-v8(詳細設計 §1.2・§1.3)。実行環境は Node 22(devcontainer)。ルートの vitest.config.ts 1 つで packages/*/test/**/*.test.ts を走らせ、@bundle-editor/core は src/index.ts へ alias する(ビルド不要)。
+    1. 入力はすべて packages/core/test/synth/ の合成データ(詳細設計 §5.7)で試験の中で作る。サンプル bundle(temp/ の gitignore 済みのもの)は使わない。ファイルが要る試験は試験ごとの一時フォルダ(os.tmpdir() の下に mkdtemp)に書き、afterEach で消す。
+    2. 合成の morton と zip は本体のコードを使わない素朴な実装(BigInt で 1 ビットずつ・自前のレコード組み立て)で作る。ZIP64 の書きは ZipWriter の zip64: 'always' で書いた小さな zip を yauzl で読み戻して確かめる。
+    3. 書き出しの流れは pool: 'inline'(InlinePool)で回す。worker_threads の受け渡しだけ ThreadPool(jobs 2)で回す。
+    4. CLI はコマンドの関数を、標準出力・標準エラーの受け手を差し替えて呼ぶ(process.exit を呼ばない。詳細設計 §4.11)。時間は vi.useFakeTimers で回す。
+    5. ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする(import.meta.url を使わない。CLAUDE.md)。cwd は bundle-editor/。
+  command_scoped: |-
+    cd /workspace/bundle-editor
+    npm ci                                                   # 初回のみ
+    npx vitest run packages/core/test/<モジュール>.test.ts   # 触ったモジュールの spec だけ(例 records.test.ts writer.test.ts reader.test.ts)
+    # CLI を触ったとき: npx vitest run packages/cli/test
+  command: |-
+    cd /workspace/bundle-editor
+    npm ci
+    npm run typecheck                                        # tsc -b --noEmit 相当(core → cli)
+    npm run test:coverage                                    # vitest run --coverage(全パッケージ。カバレッジの実測はこの回)
+    npm run build                                            # tsc -b で dist/ を作る
+    node packages/cli/dist/main.js --help                    # ビルド後の bin が起動して終了コード 0
+    cd /workspace
+    python3 tests/check_docs_yaml.py --feature bundle-editor
+    python3 tests/check_unit_test_ids.py --feature bundle-editor
+    python3 tests/check_design_refs.py --feature bundle-editor
+    python3 tests/check_spec_source_paths.py
+  coverage_basis: |-
+    分岐網羅(C1)。if / 三項 / switch / `??` / `||` / `&&` / try-catch / finally の真偽両側を通す。境界は値の両側(印の値ちょうどとその 1 つ下)を通す。
+    分母に数える分岐(詳細設計の節 = ケース):
+    - zip §2.1・§4.1・§4.2: 読みの各メタデータと名前の復号 = UT-1〜UT-3、壊れた入力 = UT-4〜UT-6、写し・deflate・空 = UT-10〜UT-12、ZIP64 = UT-13 / UT-W1〜UT-W5、データディスクリプタと ZIP64 の拡張の除去 = UT-14 / UT-15、同名 = UT-16、破棄 = UT-17
+    - bundle §2.2・§4.3: 型 2 種 = UT-30 / UT-31、番号 = UT-32、警告 4 種 = UT-33、同名 = UT-34、構造の欠落 = UT-35、仕分けの対象外 = UT-36、型の正規化 = UT-37、PLY のヘッダ = UT-38 / UT-W11、開く口 = UT-39、本体を開かない = UT-W10、座標 = UT-40 / UT-41 / UT-W12、inspectBundle = UT-42
+    - nvr §2.3・§4.4: 往復 = UT-50 / UT-51、割り当て = UT-52 / UT-53、検査の各枝 = UT-54〜UT-56 / UT-W16、梱包 = UT-57、深度 = UT-58 / UT-59、view = UT-W15
+    - potree §2.4・§4.5: morton = UT-70〜UT-72 / UT-W20 / UT-W21、ノードの符号化 = UT-75〜UT-77、hierarchy = UT-80〜UT-82 / UT-W22 / UT-W23、metadata の文字列 = UT-85〜UT-87 / UT-W24、詰め直し = UT-90〜UT-92 / UT-W25〜UT-W27
+    - ply §2.5・§4.6: UT-100〜UT-104 / UT-W30
+    - project §2.6・§4.7・§5.6: UT-110〜UT-118 / UT-W35
+    - pipeline §4.8〜§4.10・§5.1〜§5.5: 仕分け = UT-130、出力先 = UT-131 / UT-W40 / UT-W41、roundtrip = UT-135〜UT-140、異常と後片付け = UT-141〜UT-144、export = UT-145 / UT-146、進捗 = UT-147、一時ファイル = UT-148 / UT-W42 / UT-W43、先読みの窓 = UT-W44
+    - 比較・検証・プール §3.6・§4.9・§5.4: 比較 = UT-150〜UT-152、検証 = UT-153、プール = UT-155 / UT-W45〜UT-W47
+    - cli §3.5〜§3.7・§4.11・§5.6: UT-180〜UT-190 / UT-W55〜UT-W57
+    UT-158・UT-159・UT-160 は定数・公開の入口・原文の照合で分岐を持たないので分母に数えない。
+  coverage_target: |-
+    純関数の層(zip/records.ts・nvr/layout.ts・nvr/depth.ts・potree/morton.ts・potree/metadata-text.ts・pipeline/output-guard.ts・pipeline/compare.ts)は分岐 100%。
+    packages/core/src 全体は分岐 90% 以上、packages/cli/src 全体は分岐 85% 以上。除外は workers/worker-entry.ts(worker スレッドの中で動き、主スレッドの計測に乗らない。受け渡しは UT-155 / UT-W45 で見る)と test/synth/。計測は meta.command の test:coverage の回で、実測は結果ファイルの meta.coverage_measured。
+    加えて coverage_basis に挙げた分岐を受け持つケースが全件 pass であること。
+  parts:                          # ケース本体(この順で連結して読む。規約: writing-conventions.md §4)
+    - test-unit/zip.yml           # zip の読み書きと records(UT-1〜UT-17 / UT-W1〜UT-W5。帯は UT-1〜UT-29 / UT-W1〜UT-W9)
+    - test-unit/bundle.yml        # bundle の構造・座標変換・inspectBundle(UT-30〜UT-42 / UT-W10〜UT-W12。帯は UT-30〜UT-49 / UT-W10〜UT-W14)
+    - test-unit/nvr.yml           # nvr の検査・割り当て・梱包・深度(UT-50〜UT-59 / UT-W15・UT-W16。帯は UT-50〜UT-69 / UT-W15〜UT-W19)
+    - test-unit/potree.yml        # morton・ノードの符号化・hierarchy・metadata・詰め直し(UT-70〜UT-92 / UT-W20〜UT-W27。帯は UT-70〜UT-99 / UT-W20〜UT-W29)
+    - test-unit/ply.yml           # PLY(UT-100〜UT-104 / UT-W30。帯は UT-100〜UT-109 / UT-W30〜UT-W34)
+    - test-unit/project.yml       # プロジェクトファイルと initProject(UT-110〜UT-118 / UT-W35。帯は UT-110〜UT-129 / UT-W35〜UT-W39)
+    - test-unit/pipeline.yml      # 書き出しの流れ・出力先の判定・進捗・一時ファイル・点群のまとまり(UT-130〜UT-148 / UT-W40〜UT-W44。帯は UT-130〜UT-149 / UT-W40〜UT-W44)
+    - test-unit/compare-pool.yml  # 比較・検証・worker プール・エラーのコード・公開 API・サンプル非参照(UT-150〜UT-160 / UT-W45〜UT-W47。帯は UT-150〜UT-179 / UT-W45〜UT-W54。UT-154・UT-156・UT-157 は欠番)
+    - test-unit/cli.yml           # CLI のコマンド・終了コード・辞書・表示(UT-180〜UT-190 / UT-W55〜UT-W57。帯は UT-180〜UT-209 / UT-W55〜UT-W64)

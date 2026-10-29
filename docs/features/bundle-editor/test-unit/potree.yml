@@ -1,0 +1,372 @@
+# test-unit.yml の分割パーツ(Potree 2.0 potree/morton.ts・node-codec.ts・hierarchy.ts・metadata-text.ts・potree-cloud.ts の UT-70〜UT-92 / UT-W20〜UT-W27。詳細設計 §2.4・§4.5)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 入力は makePotree(詳細設計 §5.7)。合成の morton は本体の morton.ts を使わず BigInt で 1 ビットずつ組む素朴な実装。
+# 合成の木(以下「木 T」): 第 1 チャンクに r(childMask 0b00000011)・r0(プロキシ)・r1(葉)、第 2 チャンクに r0 の実ノード(childMask 0b00001000)と r03(葉)。属性は position・rgb・normal_oct16。
+# 位置の 16 バイトは先頭 8 バイトが上位語・後ろ 8 バイトが下位語(どちらも u64 little-endian。詳細設計 §2.4)。
+cases:
+  - id: UT-70
+    type: blackbox
+    title: "位置の morton を手で計算した固定値どおりに符号化・復号する"
+    origin: agent
+    status: active
+    priority: high
+    target: "potree/morton.ts の位置の符号化・復号"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/morton.test.ts
+    implemented: false
+    input: |-
+      整数座標 (x, y, z): a. (1,0,0) b. (0,1,0) c. (0,0,1) d. (0xFFFF,0,0) e. (0,0xFFFF,0) f. (0,0,0xFFFF) g. (0x10000,0,0) h. (0xFFFFFFFF,0xFFFFFFFF,0xFFFFFFFF)
+    expected: |-
+      1. 下位語(後ろ 8 バイト): a 1、b 2、c 4、d 0x249249249249、e 0x492492492492、f 0x924924924924、g 0、h 0xFFFFFFFFFFFF。上位語(先頭 8 バイト)は a〜f が 0、g が 1、h が 0xFFFFFFFFFFFF。
+      2. 本体の符号化の 16 バイトが上の値の固定のバイト列と一致し、合成の素朴な実装も同じバイト列を出す。
+      3. 本体の復号が各固定のバイト列から元の (x, y, z) を返す。
+
+  - id: UT-71
+    type: blackbox
+    title: "色の morton を手で計算した固定値どおりに符号化・復号する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/morton.ts の色の符号化・復号"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/morton.test.ts
+    implemented: false
+    input: |-
+      (r, g, b): a. (1,0,0) b. (0,1,0) c. (0,0,1) d. (0xFFFF,0xFFFF,0xFFFF) e. (0x8000,0,0)
+    expected: |-
+      1. u64 little-endian の値が a 1、b 2、c 4、d 0xFFFFFFFFFFFF、e 2^45。
+      2. 本体の符号化が固定のバイト列と一致し、復号が元の (r, g, b) を返す。
+
+  - id: UT-72
+    type: blackbox
+    title: "乱数の座標と色で、本体の符号化が合成の素朴な実装と一致し、復号で元に戻る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/morton.ts"
+    design_ref: "detailed-design.md §4.5、detailed-design.md §5.7"
+    spec_file: bundle-editor/packages/core/test/morton.test.ts
+    implemented: false
+    input: |-
+      種を固定した乱数で u32 の (x, y, z) を 10,000 組と u16 の (r, g, b) を 10,000 組。
+    expected: |-
+      1. 全組で本体の符号化のバイト列が合成の素朴な実装のバイト列と一致する。
+      2. 全組で本体の復号が元の値を返す。
+
+  - id: UT-W20
+    type: whitebox
+    title: "u32 の 2 つ(下位 32 ビットと上位 16 ビット)の境目と、上位語・下位語の境目を正しく分ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/morton.ts の 1 語の u32 2 つでの読み書き"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/morton.test.ts
+    implemented: false
+    input: |-
+      a. x のビット 10 だけ(morton のビット 30) b. y のビット 10 だけ(ビット 31) c. z のビット 10 だけ(ビット 32) d. z のビット 15 だけ(ビット 47) e. x のビット 15 だけ f. x のビット 16 だけ g. z のビット 31 だけ
+    expected: |-
+      1. a〜e は下位語だけに立ち、値は a 2^30、b 2^31、c 2^32、d 2^47、e 2^45。上位語は 0。
+      2. f は上位語が 1・下位語が 0。g は上位語が 2^47・下位語が 0。
+      3. どれも復号で元の座標に戻る。
+
+  - id: UT-W21
+    type: whitebox
+    title: "語の上位 16 ビットに値がある入力は復号で捨てられ、再符号化で元に戻らない(エラーにしない)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/morton.ts の復号"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/morton.test.ts
+    implemented: false
+    input: |-
+      a. 位置の下位語にビット 48 を足したバイト列(他は (1,2,3) の符号) b. 上位語にビット 63 を足したもの c. 色の語にビット 50 を足したもの
+    expected: |-
+      1. a・b の復号は (1,2,3) と同じ値で、例外にならない。c の復号は足す前と同じ色。
+      2. 再符号化したバイト列は足す前のバイト列と一致し、入力とは一致しない。
+
+  - id: UT-75
+    type: blackbox
+    title: "ノードの解凍後の中身を、整数座標・色・その他の属性のバイト列へ復号し、再符号化で元とバイト一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "decodeNode・encodeNode"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/node-codec.test.ts
+    implemented: false
+    input: |-
+      makePotree のノード(5 点)を属性の並び a. position・rgb・normal_oct16(2 バイト) b. position・intensity(2 バイト)・rgb で作り、解凍後の中身を decodeNode に渡す。
+    expected: |-
+      1. 整数座標(u32 の x, y, z の並び)と色(u16 の r, g, b の並び)が makePotree に渡した値と一致する。その他の属性は属性名ごとに 点数 × size のバイト列で、元と一致する。
+      2. encodeNode に復号結果と同じ属性の並びを渡すと、元の解凍後の中身とバイト一致する(a・b とも。属性の並びは metadata の順)。
+
+  - id: UT-76
+    type: blackbox
+    title: "解凍後の長さが pointCount × 1 点の大きさの合計と違えば POTREE_NODE"
+    origin: agent
+    status: active
+    priority: normal
+    target: "decodeNode の異常系"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/node-codec.test.ts
+    implemented: false
+    input: |-
+      UT-75 a のノード(1 点 26 バイト・5 点で 130 バイト)の解凍後の中身を a. 129 バイトに切る b. 131 バイトに足す。ノード名 r03 として渡す。
+    expected: |-
+      1. a・b とも BundleEditorError(code POTREE_NODE)で、params にノード名 r03 を含む。
+
+  - id: UT-77
+    type: blackbox
+    title: "点 0 のノードは 0 バイトの中身と相互に変換できる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "decodeNode・encodeNode の境界値"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/node-codec.test.ts
+    implemented: false
+    input: |-
+      pointCount 0 と 0 バイトの中身。
+    expected: |-
+      1. 復号は長さ 0 の座標・色・その他の属性を返す。
+      2. 再符号化は 0 バイト。
+
+  - id: UT-80
+    type: blackbox
+    title: "hierarchy.bin を解析して実ノードとプロキシの一覧を返し、子の名前を childMask のビット番号から付ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/hierarchy.ts の解析"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/hierarchy.test.ts
+    implemented: false
+    input: |-
+      木 T の hierarchy.bin(firstChunkSize 66)。
+    expected: |-
+      1. 実ノードは r・r0・r1・r03 の 4 件で、各記録の位置・pointCount・offset・size が makePotree の値と一致する。
+      2. プロキシは r0 の 1 件で、記録の位置は hierarchy.bin のバイト位置 22(第 1 チャンクの 2 番目)。
+
+  - id: UT-81
+    type: blackbox
+    title: "firstChunkSize とチャンクの指しの不正は POTREE_FORMAT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/hierarchy.ts の検査・metadata の検査"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/hierarchy.test.ts
+    implemented: false
+    input: |-
+      木 T の変種: a. firstChunkSize 65 b. firstChunkSize が hierarchy.bin の長さ + 22 c. プロキシの offset + size が hierarchy.bin を超える d. 2 つのプロキシが同じチャンクを指す
+    expected: |-
+      1. a〜d とも BundleEditorError(code POTREE_FORMAT)。
+
+  - id: UT-82
+    type: blackbox
+    title: "書き換えは実ノードの pointCount・offset・size だけを直し、プロキシは pointCount を実ノードに合わせて指しを変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/hierarchy.ts の書き換え"
+    design_ref: "detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/hierarchy.test.ts
+    implemented: false
+    input: |-
+      木 T の hierarchy.bin に、r0 の実ノードを pointCount 3・offset 100・size 40、r1 を pointCount 0・offset 140・size 0 とする書き換えを当てる。
+    expected: |-
+      1. r0 の実ノードと r1 の記録の pointCount・offset・size が新しい値。
+      2. プロキシ r0 の記録は pointCount が 3 で、offset・size が元のまま。
+      3. 全記録の type と childMask の 2 バイト、書き換えていない記録、チャンクの配置が元とバイト一致する。元の Buffer は書き換わらない。
+
+  - id: UT-W22
+    type: whitebox
+    title: "type は下位 4 ビットで種類を分け、上位 4 ビットは書き換えでもそのまま保つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/hierarchy.ts の type の読み"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/hierarchy.test.ts
+    implemented: false
+    input: |-
+      木 T の type を r 0x10(通常)・r1 0x31(葉)・プロキシ r0 0xA2 に変えた変種を解析し、UT-82 の書き換えを当てる。
+    expected: |-
+      1. 解析は r を通常、r1 を葉、r0 をプロキシとして分ける。
+      2. 書き換え後の type のバイトが 0x10・0x31・0xA2 のまま。
+
+  - id: UT-W23
+    type: whitebox
+    title: "子の名前はビット番号の昇順で、記録はチャンクの根から幅優先に並ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/hierarchy.ts の名前の付け方"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/hierarchy.test.ts
+    implemented: false
+    input: |-
+      1 チャンクの木: r(childMask 0b10100001)、r0(childMask 0b00000100)、r5・r7(葉)、r02(葉)。
+    expected: |-
+      1. 記録の順の名前が r・r0・r5・r7・r02。
+
+  - id: UT-85
+    type: blackbox
+    title: "metadata.json の points は最上位の値の数字だけを置き換え、hash を含む他の文字は元のまま残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/metadata-text.ts"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §4.5"
+    accepted_constraint: "requirements.md §6.2"
+    spec_file: bundle-editor/packages/core/test/metadata-text.test.ts
+    implemented: false
+    input: |-
+      makePotree の metadata.json の文字列(hash 18446744073709551557、points 1234、字下げ 4・属性の中に入れ子の "points": 7 を持つ)。points を 1240 に置き換える。
+    expected: |-
+      1. 結果は元の文字列の最上位の points の値の "1234" を "1240" にしただけで、他の文字(hash の数字・空白・改行・入れ子の 7)が一致する。
+      2. 同じ値 1234 で置き換えると元の文字列と同一。
+
+  - id: UT-86
+    type: blackbox
+    title: "encoding が BROTLI でない・position が無いときは POTREE_FORMAT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PotreeCloud.open の metadata の検査"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      makePotree の変種: a. encoding "DEFAULT"(BROTLI 以外) b. attributes から position を除く
+    expected: |-
+      1. a・b とも BundleEditorError(code POTREE_FORMAT)。
+
+  - id: UT-87
+    type: blackbox
+    title: "metadata の 1 点の大きさは position 16・rgb 8・その他は size で数え、attributes の順に並ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PotreeCloud.open の属性の読み"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      makePotree の属性 a. position・rgb・normal_oct16 b. position・intensity・rgb(どちらも各ノード 5 点)。各ノードを解凍後の中身で読む。
+    expected: |-
+      1. a・b とも全ノードの解凍後の長さが 点数 × 26 で、POTREE_NODE にならない。
+      2. 復号したその他の属性の名前が metadata の attributes の順(a normal_oct16、b intensity)。
+
+  - id: UT-W24
+    type: whitebox
+    title: "points の範囲の特定は字句で行い、最上位のキーにだけ当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "potree/metadata-text.ts の字句の走査"
+    design_ref: "detailed-design.md §2.4"
+    spec_file: bundle-editor/packages/core/test/metadata-text.test.ts
+    implemented: false
+    input: |-
+      a. 入れ子のオブジェクトの "points" が最上位の "points" より前にある b. 文字列の値に "\"points\": 5" を含む(エスケープした引用符) c. 配列の中のオブジェクトに "points" がある d. 最上位の points が最後のキーで、直後が改行と }
+    expected: |-
+      1. a〜d のどれも、最上位の points の数字だけが変わり、入れ子・文字列・配列の中は元のまま。
+
+  - id: UT-90
+    type: blackbox
+    title: "PotreeCloud はノードの一覧と圧縮済み・解凍後の読み出しを返し、全ノードを元のまま詰め直すと 3 ファイルが元と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "PotreeCloud.open・ノードの読み出し・repack"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      木 T(隙間なく offset の昇順に詰めた octree.bin)を一時フォルダに置いて開き、全ノードを「元の圧縮済みのバイト列をそのまま」で詰め直す。
+    expected: |-
+      1. ノードの一覧が木 T と一致し、各ノードの圧縮済みの読み出しが makePotree の圧縮済みのバイト列と、解凍後の読み出しが元の中身と一致する。
+      2. 新しい octree.bin・hierarchy.bin・metadata.json の文字列が元とバイト一致する。
+
+  - id: UT-91
+    type: blackbox
+    title: "1 ノードの中身を差し替えて詰め直すと、後ろのノードの offset がずれ、metadata の points が差の分だけ変わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PotreeCloud.repack"
+    design_ref: "detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      木 T の r0(5 点)に、3 点の新しい圧縮済みのバイト列(長さが元と違う)を渡して詰め直す。他は元のまま。
+    expected: |-
+      1. 新しい 3 ファイルで PotreeCloud を開き直せ、r0 は pointCount 3 で中身が新しいもの、他のノードの中身は元と同じ。
+      2. r0 より後ろのノードの offset が長さの差だけずれ、size は元のまま。プロキシ r0 の pointCount は 3。
+      3. metadata.json の points が 元 − 2 で、他の文字は元のまま。
+
+  - id: UT-92
+    type: blackbox
+    title: "範囲外の記録・解凍できない中身・大きさの合わない中身のノードは POTREE_NODE(ノード名を添える)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PotreeCloud のノードの読み出し"
+    design_ref: "detailed-design.md §2.4、functional-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      makePotree の変種: a. r03 の offset + size が octree.bin の長さ + 1 b. r1 の中身が Brotli として解凍できない c. r1 の解凍後の長さが 1 点分足りない。各ノードを解凍後の中身で読む。
+    expected: |-
+      1. a は r03、b・c は r1 を params に持つ BundleEditorError(code POTREE_NODE)。
+
+  - id: UT-W25
+    type: whitebox
+    title: "詰め直しは元の offset の昇順(同じ offset は記録の位置の順)に並べ、点 0 のノードは直前の終わりの offset と size 0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PotreeCloud.repack の並べ方"
+    design_ref: "detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      makePotree で octree.bin 上の並びを r03・r0・r の順(記録の順と逆)にし、点 0 のノード r1(size 0)を r0 の実ノードと同じ offset に置いた変種を、全ノードを元のままで詰め直す。
+    expected: |-
+      1. 新しい octree.bin でのノードの並びが r03・r1・r0・r(r1 と r0 は同じ offset で、記録の位置が前の r1(第 1 チャンク)が先)。
+      2. r1 の新しい offset は r03 の終わり、size 0。r0 の offset も r03 の終わり。各ノードの中身は元と同じ。
+
+  - id: UT-W26
+    type: whitebox
+    title: "点数の合計が変わらなければ metadata.json の文字列は元のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PotreeCloud.repack の metadata の points"
+    design_ref: "detailed-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      木 T の r0 を 1 点増やし、r03 を 1 点減らした新しい中身で詰め直す。
+    expected: |-
+      1. 新しい metadata.json の文字列が元と同一。
+      2. hierarchy.bin の r0・r03 の pointCount は新しい値。
+
+  - id: UT-W27
+    type: whitebox
+    title: "詰め直しが返す CRC-32 と大きさは書いた octree.bin のもの、隙間のある元は不一致として現れる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PotreeCloud.repack の書き出し"
+    design_ref: "detailed-design.md §4.5、detailed-design.md §7"
+    spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
+    implemented: false
+    input: |-
+      a. UT-91 の詰め直し b. ノードの間に 7 バイトの隙間がある octree.bin の変種を全ノードを元のままで詰め直す
+    expected: |-
+      1. a・b とも、返した CRC-32 と大きさが書いたファイルを読み直して計算した値と一致する。
+      2. b の新しい octree.bin は元より 7 バイト短く、hierarchy.bin の隙間より後ろのノードの offset が 7 小さい。

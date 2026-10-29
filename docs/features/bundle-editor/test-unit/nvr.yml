@@ -1,0 +1,198 @@
+# test-unit.yml の分割パーツ(nvr の検査・割り当て・梱包・深度 nvr/nvr-archive.ts・layout.ts・depth.ts の UT-50〜UT-59 / UT-W15・UT-W16。詳細設計 §2.3・§4.4)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 入力は makeNvr(詳細設計 §5.7)。画像タイルは番号を埋めた数バイトの任意のバイト列、深度は fast-png で作る 2 × 2 の 8 ビット RGB png。番号 k はエントリの並びの 0 始まり。
+cases:
+  - id: UT-50
+    type: blackbox
+    title: "正距円筒(160 件)の nvr を解析でき、梱包すると元とバイト一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parse(bytes, 'equirect')・pack()"
+    design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      makeNvr の正距円筒(版バイト 00 00 01)。
+    expected: |-
+      1. エントリは 160 件で、各エントリのバイト列が makeNvr に渡したものと一致する。版の 3 バイトが 00 00 01。
+      2. 各エントリの割り当て(種類・段・行・列)が layout の割り当て(UT-52)と一致する。
+      3. pack() の結果が入力の nvr とバイト一致する。
+
+  - id: UT-51
+    type: blackbox
+    title: "キューブ(240 件)の nvr を解析でき、梱包すると元とバイト一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parse(bytes, 'cubemap')・pack()"
+    design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      makeNvr のキューブ(版バイト 01 00 01)。
+    expected: |-
+      1. エントリは 240 件で、各エントリのバイト列が makeNvr に渡したものと一致する。版の 3 バイトが 01 00 01。
+      2. 各エントリの割り当て(種類・段・面・行・列)が layout の割り当て(UT-53)と一致する。
+      3. pack() の結果が入力の nvr とバイト一致する。
+
+  - id: UT-52
+    type: blackbox
+    title: "正距円筒の割り当て: 画像は段 = k ÷ 32、行 = (k mod 32) ÷ 8、列 = k mod 8、深度は k ≥ 128 で段が null"
+    origin: agent
+    status: active
+    priority: high
+    target: "nvr/layout.ts の k → 位置・位置 → k(equirect)"
+    design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/layout.test.ts
+    implemented: false
+    input: |-
+      k = 0, 7, 8, 31, 32, 127, 128, 135, 159。加えて k = 0〜159 の全件で逆の関数に通す。
+    expected: |-
+      1. 0 → 画像・段 0・行 0・列 0。7 → 段 0・行 0・列 7。8 → 段 0・行 1・列 0。31 → 段 0・行 3・列 7。32 → 段 1・行 0・列 0。127 → 段 3・行 3・列 7。
+      2. 128 → 深度・段 null・行 0・列 0。135 → 深度・行 0・列 7。159 → 深度・行 3・列 7。
+      3. 160 件の全件で 位置 → k が元の k に戻り、位置の組が重複しない。
+
+  - id: UT-53
+    type: blackbox
+    title: "キューブの割り当て: 画像は段 = k ÷ 48、面 = (k mod 48) ÷ 8(前・後・左・右・上・下)、面の中は列 = i mod 2・行 = i ÷ 2"
+    origin: agent
+    status: active
+    priority: high
+    target: "nvr/layout.ts の k → 位置・位置 → k(cubemap)"
+    design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/layout.test.ts
+    implemented: false
+    input: |-
+      k = 0, 1, 2, 7, 8, 47, 48, 191, 192, 239。加えて k = 0〜239 の全件で逆の関数に通す。
+    expected: |-
+      1. 0 → 画像・段 0・面 0(前)・行 0・列 0。1 → 行 0・列 1。2 → 行 1・列 0。7 → 行 3・列 1。8 → 面 1(後)・行 0・列 0。47 → 段 0・面 5(下)・行 3・列 1。48 → 段 1・面 0・行 0・列 0。191 → 段 3・面 5・行 3・列 1。
+      2. 192 → 深度・段 null・面 0・行 0・列 0。239 → 深度・面 5・行 3・列 1。
+      3. 240 件の全件で 位置 → k が元の k に戻り、位置の組が重複しない。
+
+  - id: UT-54
+    type: blackbox
+    title: "長さ・先頭の印・末尾の RVN・サイズ表の不整合は NVR_FORMAT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parse の検査"
+    design_ref: "detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      makeNvr の正距円筒の変種: a. 先頭 45 バイトだけ b. 先頭の印を NVR\x02 に c. 末尾を RVM に d. 1 件目のサイズ表の値を 0xFFFFFFFF(ファイルに収まらない) e. 1 件目のサイズ表の値だけ +1(4 + 合計 + 表 + 42 がファイル長と合わない) f. エントリ数を 0x7FFFFFFF(サイズ表がファイルに収まらない)
+    expected: |-
+      1. a〜f はどれも BundleEditorError(code NVR_FORMAT)。
+      2. 例外を投げるまでに入力の Buffer を書き換えていない(入力の SHA-256 が前後で同じ)。
+
+  - id: UT-55
+    type: blackbox
+    title: "型とエントリ数が合わなければ NVR_TYPE、本体の SHA-256 が違えば NVR_HASH"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parse の検査"
+    design_ref: "detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      a. 正距円筒の nvr を 'cubemap' で解析 b. キューブの nvr を 'equirect' で解析 c. makeNvr のエントリ数の過不足の変種(159 件・161 件)を 'equirect' で解析 d. 型に未知の文字列 'fisheye' e. 本体の 1 バイトを書き換えた変種(印・サイズ表・フッタは整合) f. フッタの SHA-256 の 1 バイトを書き換えた変種
+    expected: |-
+      1. a〜d は BundleEditorError(code NVR_TYPE)。
+      2. e・f は BundleEditorError(code NVR_HASH)。
+
+  - id: UT-56
+    type: blackbox
+    title: "検査は長さ → 先頭 → 末尾 → サイズ表 → 型とエントリ数 → SHA-256 の順に行う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parse の検査の順"
+    design_ref: "detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      複数の違反を同時に持つ変種: a. 先頭の印の破損 + 本体の書き換え b. エントリ数 159 + 本体の書き換え c. サイズ表の破損 + 型違い('cubemap' で解析)
+    expected: |-
+      1. a は NVR_FORMAT、b は NVR_TYPE、c は NVR_FORMAT。
+
+  - id: UT-57
+    type: blackbox
+    title: "エントリを差し替えて梱包すると、サイズ表・SHA-256・エントリ数を計算し直し、版はそのまま書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.pack()"
+    design_ref: "detailed-design.md §2.3、detailed-design.md §3.1"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      キューブの nvr を解析し、k = 5 のエントリを長さの違う別のバイト列に差し替えて pack() する。
+    expected: |-
+      1. 結果を 'cubemap' で解析し直せ(NVR_HASH にならない)、k = 5 が差し替えたバイト列、他の 239 件が元と同じ。
+      2. 版の 3 バイトが 01 00 01 のまま。結果の長さ = 元の長さ + 長さの差。
+
+  - id: UT-58
+    type: blackbox
+    title: "深度は R + G × 256 + B × 65,536 の mm で、0 は距離なし"
+    origin: agent
+    status: active
+    priority: high
+    target: "NvrArchive.decodeDepth(entry)・nvr/depth.ts"
+    design_ref: "detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/core/test/depth.test.ts
+    implemented: false
+    input: |-
+      fast-png で作る 2 × 2 の 8 ビット RGB png(画素の並びは左上・右上・左下・右下): a. (0,0,0)・(1,0,0)・(0,1,0)・(0,0,1) b. (255,255,255)・(172,13,0)・(0,0,0)・(16,39,0)。makeNvr の深度のエントリに入れて decodeDepth で読む。
+    expected: |-
+      1. 幅 2・高さ 2 で、値は行優先の並び。
+      2. a は 0・1・256・65,536。b は 16,777,215・3,500・0・10,000。
+      3. 値 0 の画素は距離なし(0)として返る。
+
+  - id: UT-59
+    type: blackbox
+    title: "深度 png が 8 ビット・3 チャンネルでなければ DEPTH_FORMAT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.decodeDepth(entry)・nvr/depth.ts"
+    design_ref: "detailed-design.md §2.3、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/depth.test.ts
+    implemented: false
+    input: |-
+      fast-png で作る 2 × 2 の png: a. 16 ビット RGB b. 8 ビット RGBA c. 8 ビット グレースケール d. 8 ビット RGB(対照)
+    expected: |-
+      1. a〜c は BundleEditorError(code DEPTH_FORMAT)。
+      2. d は値を返す。
+
+  - id: UT-W15
+    type: whitebox
+    title: "解析は入力の Buffer を写さず、各エントリを入力の部分の view として持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parse のエントリの持ち方"
+    design_ref: "detailed-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      正距円筒の nvr を解析し、k = 0 と k = 159 のエントリの Buffer を調べる。
+    expected: |-
+      1. どちらのエントリも buffer が入力と同じ ArrayBuffer で、byteOffset が 4 + それより前のエントリの大きさの合計(入力の byteOffset を足した値)。
+
+  - id: UT-W16
+    type: whitebox
+    title: "長さの検査は 46 バイトちょうどを通し、45 バイトで止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parse の長さの検査の境界"
+    design_ref: "detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      a. エントリ 0 件の整合した nvr(NVR\x01 + フッタ 42 バイト = 46 バイト)を 'equirect' で解析 b. a から末尾以外の 1 バイトを除いた 45 バイト
+    expected: |-
+      1. a は長さ・印・サイズ表の検査を通り、型とエントリ数の検査で NVR_TYPE。
+      2. b は NVR_FORMAT。

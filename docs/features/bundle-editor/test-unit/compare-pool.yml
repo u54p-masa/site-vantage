@@ -1,0 +1,180 @@
+# test-unit.yml の分割パーツ(比較 pipeline/compare.ts・検証 pipeline/verify.ts・worker プール workers/*・errors.ts・index.ts の UT-150〜UT-160 / UT-W45〜UT-W47。詳細設計 §1.3・§3.1〜§3.3・§3.6・§4.9・§5.4・§5.7)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 「合成 bundle M」と UT-138 の変種は pipeline.yml の冒頭の定義どおり。入力は試験ごとの一時フォルダに置く。
+cases:
+  - id: UT-150
+    type: blackbox
+    title: "nvr の比較は食い違った箇所をエントリの位置か印・サイズ表・フッタで示す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/compare.ts の nvr の比較"
+    design_ref: "detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/core/test/compare.test.ts
+    implemented: false
+    input: |-
+      元のキューブの nvr に対して、作り直した側を a. k = 200 のエントリの 1 バイト違い b. 先頭の印の違い c. サイズ表の 1 バイト違い d. フッタの版バイトの違い e. 同一 として比べる。
+    expected: |-
+      1. a は { part: "entry", index: 200, type: "depth", level: null, face: 1, row: 0, col: 0 }。
+      2. b は { part: "magic" }、c は { part: "sizeTable" }、d は { part: "footer" }。e は一致。
+
+  - id: UT-151
+    type: blackbox
+    title: "八分木のノードの比較は { node, byteOffset }、ファイルの比較は { file, byteOffset } で最初に食い違った位置を示す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/compare.ts の八分木の比較"
+    design_ref: "detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/core/test/compare.test.ts
+    implemented: false
+    input: |-
+      a. ノード r03 の解凍後の中身の 0 バイト目と 9 バイト目が違う b. metadata.json の 20 バイト目から違う c. 長さだけ違う(短い方が長い方の先頭と一致)octree.bin
+    expected: |-
+      1. a は { node: "r03", byteOffset: 0 }。b は { file: "metadata.json", byteOffset: 20 }。
+      2. c は { file: "octree.bin", byteOffset: 短い方の長さ }。
+
+  - id: UT-152
+    type: blackbox
+    title: "PLY の比較はヘッダ・頂点・後ろの要素で、写したエントリは解凍後の最初に食い違ったバイト位置で示す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/compare.ts の PLY と写したエントリの比較"
+    design_ref: "detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/core/test/compare.test.ts
+    implemented: false
+    input: |-
+      makePly の既定を元に: a. ヘッダの 30 バイト目が違う b. 頂点 3 の曲率が違う c. camera 要素の 2 バイト目が違う。d. 写したエントリの解凍後の中身の 100 バイト目が違う
+    expected: |-
+      1. a は { part: "header", byteOffset: 30 }、b は { part: "vertex", vertex: 3 }、c は { part: "trailer", byteOffset: 2 }。
+      2. d は { byteOffset: 100 }。
+
+  - id: UT-153
+    type: blackbox
+    title: "検証は名前・順・大きさ・CRC・欠け・余りの食い違いを理由として返し、最初に食い違ったバイト位置を求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/verify.ts"
+    design_ref: "detailed-design.md §3.6、detailed-design.md §5.4"
+    spec_file: bundle-editor/packages/core/test/verify.test.ts
+    implemented: false
+    input: |-
+      makeZip で元の zip(a・b・c の 3 件)と、出力に見立てた zip を作って検証の関数に渡す: a. b の名前が b2 b. b と c の順が逆 c. c の中身を 1 バイト長く d. c の中身を同じ長さで 50 バイト目だけ違える(CRC も計算し直す) e. c が無い f. d が余分にある g. 同一
+    expected: |-
+      1. 理由は a name、b order、c size、d crc、e missing、f extra。
+      2. d の不一致は最初に食い違ったバイト位置 50 を持つ。
+      3. 各不一致は index と entry を持ち、g は mismatch 0・match 3。
+
+  - id: UT-155
+    type: blackbox
+    title: "ThreadPool で回した roundtrip は InlinePool と同じ結果と同じ出力になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/pool.ts ThreadPool・workers/tasks.ts・workers/worker-entry.ts"
+    design_ref: "detailed-design.md §4.9"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M と UT-138 の変種のそれぞれで、roundtrip を a. pool: 'inline' b. 既定のプール・jobs 2 で回す。
+    expected: |-
+      1. a と b の結果(result・kinds・mismatches・verify)が elapsedMs・maxRssBytes を除いて深く等しい。
+      2. a と b の出力ファイルの SHA-256 が一致する。
+
+  - id: UT-W45
+    type: whitebox
+    title: "worker の中の BundleEditorError は code と params で運んで作り直し、worker の異常終了は INTERNAL"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/pool.ts ThreadPool のエラーの受け渡し"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §4.9"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      ThreadPool(jobs 1)に a. SHA-256 を壊した nvr を渡す nvr の仕事 b. worker を process.exit(1) で終わらせる試験用の仕事 を渡す。
+    expected: |-
+      1. a の Promise は BundleEditorError(code NVR_HASH)で拒否され、params が worker の中で作ったものと等しい。
+      2. b は BundleEditorError(code INTERNAL)で拒否される。
+      3. どちらの後も、プールを閉じると Promise が解決し、生きた worker が残らない。
+
+  - id: UT-W46
+    type: whitebox
+    title: "worker は書き出しの最初の変換の時まで起動を遅らせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/pool.ts ThreadPool の遅延起動"
+    design_ref: "detailed-design.md §4.9"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      Worker の生成を vi.spyOn で観察し、a. ThreadPool(jobs 2)を作っただけで閉じる b. 合成 bundle M の roundtrip(jobs 2)で、onProgress の phase open の間と最初の transform の後に生成の回数を見る
+    expected: |-
+      1. a は生成 0 回。
+      2. b は open の間は 0 回、最初の transform の後は 2 回、それ以上増えない。
+
+  - id: UT-W47
+    type: whitebox
+    title: "worker の入口は pool.ts 自身の拡張子に合わせて worker-entry.ts か worker-entry.js を選ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/pool.ts の入口の解決"
+    design_ref: "detailed-design.md §1.3"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      入口を決める関数に a. file:///x/src/workers/pool.ts b. file:///x/dist/workers/pool.js を渡す。
+    expected: |-
+      1. a は file:///x/src/workers/worker-entry.ts、b は file:///x/dist/workers/worker-entry.js。
+
+  - id: UT-158
+    type: blackbox
+    title: "ERROR_CODES は 21 種、WARNING_CODES は 7 種で、BundleEditorError は code・params・cause を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "errors.ts"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §3.3"
+    spec_file: bundle-editor/packages/core/test/errors.test.ts
+    implemented: false
+    input: |-
+      ERROR_CODES・WARNING_CODES の値の集合と、code NVR_HASH・params { entry: 'x' }・cause e で作った BundleEditorError。
+    expected: |-
+      1. ERROR_CODES の集合が INPUT_NOT_FOUND・OUTPUT_DIR_NOT_FOUND・OUTPUT_EXISTS・OUTPUT_SAME_AS_INPUT・OUTPUT_SAME_AS_PROJECT・ZIP_CORRUPT・STRUCTURE_MISSING・NVR_FORMAT・NVR_TYPE・NVR_HASH・DEPTH_FORMAT・POTREE_FORMAT・POTREE_NODE・PLY_FORMAT・PROJECT_NOT_FOUND・PROJECT_VERSION・PROJECT_INVALID・PROJECT_BUNDLE_NOT_FOUND・PROJECT_SOURCE_MISMATCH・ABORTED・INTERNAL と完全一致する。
+      2. WARNING_CODES の集合が DUPLICATE_ENTRY_NAME・PANO_NVR_MISSING・PANO_INFO_MISSING・NVR_NOT_LISTED・VISIBILITY_MISSING・PROJECT_SOURCE_NAME_DIFFERS・PROJECT_SOURCE_SIZE_DIFFERS と完全一致する。
+      3. 作った例外は Error の instance で、code・params・cause が渡したもの。
+
+  - id: UT-159
+    type: blackbox
+    title: "公開 API の入口は詳細設計 §3.1 の名前だけを export する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/core/src/index.ts"
+    design_ref: "detailed-design.md §3.1"
+    spec_file: bundle-editor/packages/core/test/index.test.ts
+    implemented: false
+    input: |-
+      import * as core from '@bundle-editor/core' の値の名前の集合。
+    expected: |-
+      1. 値の名前の集合が ZipReader・ZipWriter・Bundle・siteTransformOf・toSitePose・NvrArchive・PotreeCloud・decodeNode・encodeNode・PlyCloud・MaskProject・inspectBundle・roundtrip・exportBundle・initProject・BundleEditorError・ERROR_CODES・WARNING_CODES と完全一致する(型は数えない)。
+
+  - id: UT-160
+    type: blackbox
+    title: "試験コードはサンプル bundle を参照しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/*/test の原文"
+    design_ref: "detailed-design.md §5.7、functional-design.md §4.5"
+    spec_file: bundle-editor/packages/core/test/index.test.ts
+    implemented: false
+    input: |-
+      join(process.cwd(), 'packages') の下の各パッケージの test/ 以下の *.ts を、この検査を置く index.test.ts を除いて全部読む。
+    expected: |-
+      1. どのファイルも temp/ を含むパス・kke-ns-test・level-scan の文字列を持たない。
+      2. 読んだファイルが 1 本以上ある(走査の対象が空でない)。

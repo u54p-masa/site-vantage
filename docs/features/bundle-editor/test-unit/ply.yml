@@ -1,0 +1,98 @@
+# test-unit.yml の分割パーツ(PLY ply/ply-cloud.ts の UT-100〜UT-104 / UT-W30。詳細設計 §2.5・§4.6)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 入力は makePly(詳細設計 §5.7)。既定は頂点 5 件(float x, y, z・uchar red, green, blue・float nx, ny, nz・float curvature。1 記録 31 バイト)、件数はゼロ詰め 10 桁、後ろに camera 要素 1 件。
+cases:
+  - id: UT-100
+    type: blackbox
+    title: "PlyCloud.parse は頂点ごとの位置と色を返し、serialize は元とバイト一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "PlyCloud.parse・位置と色を読む口・serialize"
+    design_ref: "detailed-design.md §2.5、detailed-design.md §4.6"
+    spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
+    implemented: false
+    input: |-
+      makePly の既定(頂点 0 は (1.5, -2.25, 3)・(255, 0, 128)、頂点 4 は (−1e6, 0, 1e-3)・(0, 255, 1))。
+    expected: |-
+      1. 頂点数 5。頂点 0 と頂点 4 の位置(float32 に丸めた値)と色が makePly に渡した値と一致し、頂点 1〜3 も一致する。
+      2. serialize() の結果が入力とバイト一致する。
+
+  - id: UT-101
+    type: blackbox
+    title: "頂点の位置と色を書き換えると、その頂点だけが変わり、法線・曲率と camera 要素は元のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PlyCloud の位置と色を書く口・serialize"
+    design_ref: "detailed-design.md §2.5、detailed-design.md §4.6"
+    spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
+    implemented: false
+    input: |-
+      makePly の既定を解析し、頂点 2 の位置を (9, 8, 7)、色を (1, 2, 3) に書き換えて serialize() する。
+    expected: |-
+      1. 結果を解析し直すと頂点 2 が (9, 8, 7)・(1, 2, 3)、他の頂点は元の値。
+      2. 結果と元のバイト列の違いは頂点 2 の x, y, z, red, green, blue の 15 バイトの範囲だけで、ヘッダ・法線・曲率・camera 要素のバイト列が一致する。
+
+  - id: UT-102
+    type: blackbox
+    title: "binary_little_endian でない・リストの性質がある・必須の性質が無い・長さが合わない PLY は PLY_FORMAT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PlyCloud.parse の異常系"
+    design_ref: "detailed-design.md §2.5、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
+    implemented: false
+    input: |-
+      makePly の変種: a. format ascii 1.0 b. format binary_big_endian 1.0 c. face 要素に property list uchar int vertex_indices d. red の性質が無い e. x が double f. ファイルが 1 バイト短い g. ファイルが 1 バイト長い h. end_header が無い
+    expected: |-
+      1. a〜h のどれも BundleEditorError(code PLY_FORMAT)。
+
+  - id: UT-103
+    type: blackbox
+    title: "頂点の件数を書き戻すときは元の桁数に満たなければ左をゼロで詰め、超えるときだけ桁を増やす"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PlyCloud.serialize のヘッダの件数の書き換え"
+    design_ref: "detailed-design.md §2.5"
+    spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
+    implemented: false
+    input: |-
+      a. 件数 "0000000005" の PLY の頂点を 3 件にして書き戻す b. 件数 "5"(詰めなし・1 桁)の PLY の頂点を 12 件にして書き戻す c. 件数 "05" の PLY の頂点を 7 件にして書き戻す
+    expected: |-
+      1. a のヘッダの件数は "0000000003"、b は "12"、c は "07"。
+      2. どれもヘッダの件数の数字以外の文字が元と同じで、頂点の記録が件数分、camera 要素のバイト列が元のまま続く。解析し直せる。
+
+  - id: UT-104
+    type: blackbox
+    title: "性質の型と別名から記録の大きさを求め、頂点より前の要素も元のまま写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PlyCloud.parse の型の大きさ・頂点より前と後ろの要素"
+    design_ref: "detailed-design.md §2.5"
+    spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
+    implemented: false
+    input: |-
+      ヘッダ: element meta 2(property char a・short b・ushort c・int d・uint e・double f)、element vertex 3(property float32 x・float32 y・float32 z・uint8 red・uint8 green・uint8 blue・int8 g・int16 h・uint16 i・int32 j・uint32 k・float64 l)、element camera 1(float の 3 性質)。
+    expected: |-
+      1. 解析が成功し、meta の 1 記録 21 バイト・vertex の 1 記録 36 バイトとして長さの検査を通る。
+      2. 頂点の位置と色が書いた値と一致し、serialize() が入力とバイト一致する(meta と camera のバイト列が元のまま)。
+
+  - id: UT-W30
+    type: whitebox
+    title: "位置と色の記録内の位置は性質の並びから求める(色が位置より前でも正しく読む)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "PlyCloud の記録内の位置の計算"
+    design_ref: "detailed-design.md §2.5、detailed-design.md §4.6"
+    spec_file: bundle-editor/packages/core/test/ply-cloud.test.ts
+    implemented: false
+    input: |-
+      性質の並びを nx・red・green・blue・curvature・x・y・z にした PLY(頂点 3 件)を解析し、頂点 1 の位置と色を書き換えて serialize() する。
+    expected: |-
+      1. 読んだ位置と色が makePly に渡した値と一致する。
+      2. 書き換えの後、nx と curvature のバイトが元のまま、位置と色が新しい値。

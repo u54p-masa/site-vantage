@@ -1,0 +1,164 @@
+# test-unit.yml の分割パーツ(プロジェクトファイル project/schema.ts・mask-project.ts の UT-110〜UT-117 / UT-W35。詳細設計 §2.6・§2.7・§4.7)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: ファイルは試験ごとの一時フォルダに書く。「正しい最小のプロジェクト」は version 1・source {fileName "a.bundle", size 10, serial "123"}・volumes []・masks2d []・export {}。
+# 「正しい全項目のプロジェクト」は上に polygon と rect のボリューム各 1 件、rect と polygon の 2D マスク各 1 件を足したもの。
+cases:
+  - id: UT-110
+    type: blackbox
+    title: "createEmpty と save は UTF-8・BOM なし・2 字下げ・LF・末尾の改行 1 つで書き、load で同じ値に戻る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.createEmpty・save・load"
+    design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      createEmpty({ fileName: "a.bundle", size: 10, serial: "123" }) を save し、そのファイルを load する。
+    expected: |-
+      1. ファイルの中身が JSON.stringify(値, null, 2) + "\n" と一致し、先頭に BOM が無く、CR を含まない。
+      2. 値は version 1・source が渡した 3 項目・volumes []・masks2d []・export {}。
+      3. load した値が save した値と深く等しい。
+
+  - id: UT-111
+    type: blackbox
+    title: "どの階層の知らない項目も load → save で保持して書き戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "MaskProject.load・save・project/schema.ts の loose なオブジェクト"
+    design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      正しい全項目のプロジェクトに、最上位・source・volumes[0]・volumes[0].shape・masks2d[0]・masks2d[0].target・masks2d[0].shape・export のそれぞれへ知らない項目(x_<階層名>: 数・文字列・入れ子のオブジェクト・配列)を足したファイルを load して save する。
+    expected: |-
+      1. 保存したファイルを JSON.parse した値が、元のファイルの値と深く等しい(知らない項目が全部残る)。
+
+  - id: UT-112
+    type: blackbox
+    title: "先頭の BOM を許して読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.load"
+    design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      正しい最小のプロジェクトの先頭に EF BB BF を付けたファイル。
+    expected: |-
+      1. エラーにならず、値が BOM なしで読んだものと同じ。
+
+  - id: UT-113
+    type: blackbox
+    title: "version が無い・整数でないときと 2 以上のときは PROJECT_VERSION で、他の検査より先に見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.load の版の検査"
+    design_ref: "detailed-design.md §2.6、detailed-design.md §4.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      正しい最小のプロジェクトの version を a. 消す b. "1" c. 1.5 d. 2 e. 2 にし、volumes を文字列 "x" にする(検査違反も持つ) f. null
+    expected: |-
+      1. a〜f のどれも BundleEditorError(code PROJECT_VERSION)で、PROJECT_INVALID にならない。
+      2. params で版が無い(a・b・c・f)と新しい版(d・e)を区別できる。
+
+  - id: UT-114
+    type: blackbox
+    title: "スキーマの違反は PROJECT_INVALID にまとめ、issue ごとに項目の位置と種類を引数に入れる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.load・project/schema.ts の検査"
+    design_ref: "detailed-design.md §2.6"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      正しい全項目のプロジェクトを 1 か所ずつ壊す: a. source.size −1 b. source.size 1.5 c. source.serial 数 d. volumes の id 重複 e. volumes[0].id "" f. polygon の points 2 点 g. rect の width 0 h. rect の depth −1 i. zBottom = zTop j. pointCloud "delete" k. panorama "x" l. shape.type "circle" m. masks2d の id 重複 n. target.index −1 o. target.index 1.5 p. latMin = latMax q. latMax 90.1 r. lonMin −180.1 s. masks2d の polygon 2 点。加えて t. g と n を同時に壊す。
+    expected: |-
+      1. a〜t のどれも BundleEditorError(code PROJECT_INVALID)。
+      2. params の issue に項目の位置が入る(例 g は volumes.0.shape.width、n は masks2d.0.target.index)。重複(d・m)は配列の位置を指す。
+      3. t は 2 件の issue を持つ。
+
+  - id: UT-115
+    type: blackbox
+    title: "境界の値と ±180 をまたぐ経度の範囲は正しいプロジェクトとして読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "project/schema.ts の境界値"
+    design_ref: "detailed-design.md §2.6"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      正しい全項目のプロジェクトを次の値にする: source.size 0、polygon の points ちょうど 3 点、rect の rotationDeg −720、latMin −90・latMax 90、lonMin 170・lonMax −170(またぐ範囲)、lonMin −180・lonMax 180、target.index 0、2D マスクの polygon ちょうど 3 点。
+    expected: |-
+      1. どれも load がエラーにならず、値が書いたとおり読める。
+
+  - id: UT-116
+    type: blackbox
+    title: "ファイルが無ければ PROJECT_NOT_FOUND、JSON として読めなければ PROJECT_INVALID"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.load の異常系"
+    design_ref: "detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      a. 無いパス b. 中身 "{ version: 1" のファイル c. 0 バイトのファイル d. 中身 "[]" のファイル
+    expected: |-
+      1. a は BundleEditorError(code PROJECT_NOT_FOUND)で params にパスを含む。
+      2. b・c は BundleEditorError(code PROJECT_INVALID)。
+      3. d は version が無いので BundleEditorError(code PROJECT_VERSION)。
+
+  - id: UT-117
+    type: blackbox
+    title: "save は同じフォルダの一時ファイルに書いて改名し、既存のファイルを置き換える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.save"
+    design_ref: "detailed-design.md §2.7、detailed-design.md §4.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      a. 既に別の中身のファイルがあるパスへ save する b. fs.promises.rename を vi.spyOn で観察して save する
+    expected: |-
+      1. a の後のファイルが新しい中身で、フォルダに .tmp で終わるファイルが残っていない。
+      2. b の改名の元の名前が書き先と同じフォルダの .<名前>.<pid>-<乱数>.tmp の形。
+
+  - id: UT-118
+    type: blackbox
+    title: "initProject は bundle の名前・大きさ・serial で空のプロジェクトを作り、既定の書き先は <bundle 名>.mask.json"
+    origin: agent
+    status: active
+    priority: normal
+    target: "initProject(bundlePath, outPath, options)"
+    design_ref: "detailed-design.md §5.6、detailed-design.md §4.10"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      makeBundle(serial "123")を a. site.bundle b. SITE.BUNDLE c. site.zip d. site.bundle.bak の名前で置き、書き先を省いて initProject を呼ぶ。e. 書き先に bundle 自身を指定 f. 既にある書き先へ force なし g. bundle_<serial>.json の無い bundle
+    expected: |-
+      1. a は site.mask.json、b は SITE.mask.json、c は site.zip.mask.json、d は site.bundle.bak.mask.json に書く。中身は version 1・source { fileName: bundle のファイル名, size: バイト数, serial: "123" }・volumes []・masks2d []・export {}。
+      2. e は OUTPUT_SAME_AS_INPUT、f は OUTPUT_EXISTS、g は STRUCTURE_MISSING の BundleEditorError で、e・g はファイルを作らず、f は既存の中身を変えない。
+
+  - id: UT-W35
+    type: whitebox
+    title: "save の書き込みや改名に失敗したら一時ファイルを消し、元のファイルを残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "MaskProject.save の失敗の枝"
+    design_ref: "detailed-design.md §2.7、detailed-design.md §4.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: false
+    input: |-
+      既にファイルがあるパスへ、a. fs.promises.rename を vi.spyOn で EACCES を投げるようにして save する b. 書き先のフォルダが無いパスへ save する
+    expected: |-
+      1. a は例外になり、元のファイルの中身が変わらず、.tmp で終わるファイルが残っていない。
+      2. b は例外になり、何もファイルが作られていない。

@@ -1,0 +1,316 @@
+# test-unit.yml の分割パーツ(zip の読み書き zip/reader.ts・writer.ts・records.ts の UT-1〜UT-17 / UT-W1〜UT-W5。詳細設計 §2.1・§4.1・§4.2)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 入力の zip は makeZip(本体の ZipWriter を使わない。詳細設計 §5.7)で試験ごとの一時フォルダに作る。出力の読み戻しは yauzl を直接使う(本体の ZipReader に依存させない)。
+cases:
+  - id: UT-1
+    type: blackbox
+    title: "ZipReader.open は中央ディレクトリ上の番号の順にエントリを並べ、写すメタデータをすべて持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipReader.open・エントリの一覧"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §4.1"
+    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    implemented: false
+    input: |-
+      makeZip で 4 エントリ: a. deflate の a.txt(コメント付き・拡張フィールド ID 0x5455 付き) b. 格納(方式 0)の b.bin c. データディスクリプタ付きの dir/c.json d. 0 バイトの空.txt。zip 全体のコメント "zc"。
+    expected: |-
+      1. 一覧は 4 件で、番号 0〜3 が a〜d の順。
+      2. 各エントリの名前のバイト列・コメント・作成版・必要版・汎用フラグ・圧縮方式・時刻と日付の生の値・CRC-32・圧縮後と圧縮前のサイズ・内部属性・外部属性・拡張フィールドの並びが makeZip に渡した値と一致する。
+      3. zip 全体のコメントが "zc" のバイト列。
+
+  - id: UT-2
+    type: blackbox
+    title: "名前は汎用フラグのビット 11 があれば UTF-8、無ければ latin1 で復号し、元のバイト列も持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipReader のエントリ名の復号"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    implemented: false
+    input: |-
+      a. ビット 11 あり・名前「点群/雲.ply」の UTF-8 バイト列 b. ビット 11 なし・名前のバイト列 63 61 66 E9 2E 74 78 74 c. ビット 11 なし・ASCII の pano/00001.nvr
+    expected: |-
+      1. a の名前は「点群/雲.ply」。b は "café.txt"(latin1)。c は "pano/00001.nvr"。
+      2. どれも元の名前のバイト列が makeZip に渡したものとバイト一致する。
+
+  - id: UT-3
+    type: blackbox
+    title: "解凍して読む口・全体を Buffer で読む口・ファイルへ解凍する口が元の中身を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipReader の解凍して読む口・Buffer で読む口・ファイルへ解凍する口"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §4.1"
+    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    implemented: false
+    input: |-
+      UT-1 の 4 エントリ(deflate 3 MiB の乱数を含む版も作る)。各エントリを 3 つの口で読む。ファイルへ解凍する口の書き先は一時フォルダ。
+    expected: |-
+      1. 3 つの口とも、中身が makeZip に渡した元のバイト列と一致する(格納・データディスクリプタ付き・0 バイトを含む)。
+      2. ファイルへ解凍した結果のファイルの大きさと SHA-256 が元と一致する。
+
+  - id: UT-4
+    type: blackbox
+    title: "解凍した中身の CRC-32 が中央ディレクトリの値と違えば ZIP_CORRUPT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipReader の解凍して読む口・ファイルへ解凍する口の CRC-32 検査"
+    design_ref: "detailed-design.md §4.1、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    implemented: false
+    input: |-
+      makeZip の CRC の不一致の変種(x.bin の中央ディレクトリとローカルヘッダの CRC を 1 だけずらす)。x.bin を a. 解凍して読む口 b. Buffer で読む口 c. ファイルへ解凍する口 で読む。
+    expected: |-
+      1. a〜c のどれも BundleEditorError(code ZIP_CORRUPT)で、params にエントリ名 x.bin を含む。
+      2. 同じ zip の他のエントリは問題なく読める。
+
+  - id: UT-5
+    type: blackbox
+    title: "中央ディレクトリが読めない zip は開く時に ZIP_CORRUPT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipReader.open の異常系"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §4.1"
+    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    implemented: false
+    input: |-
+      a. makeZip の中央ディレクトリの破損の変種(中央ディレクトリの先頭の印を壊す) b. 終端レコードの無い 100 バイトの乱数のファイル c. 0 バイトのファイル
+    expected: |-
+      1. a〜c とも BundleEditorError(code ZIP_CORRUPT)。素の Error や yauzl の例外がそのまま出ない(元の例外は cause に残る)。
+      2. 開いた記述子が閉じられている(試験の後片付けでファイルを消せる)。
+
+  - id: UT-6
+    type: blackbox
+    title: "圧縮済みのまま読む口は圧縮後のバイト列を返し、長さが圧縮後のサイズと違えば ZIP_CORRUPT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipReader の圧縮済みのまま読む口"
+    design_ref: "detailed-design.md §4.1"
+    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    implemented: false
+    input: |-
+      a. UT-1 の 4 エントリを圧縮済みのまま読む b. 最後のエントリの圧縮後のサイズを実際より 16 大きく書き、ファイルをデータの直後で切った変種
+    expected: |-
+      1. a の各エントリのバイト列が makeZip が書いた圧縮後のバイト列と一致する(0 バイトのエントリは makeZip の圧縮後の長さどおり)。
+      2. b は BundleEditorError(code ZIP_CORRUPT)で、params にエントリ名を含む。
+      3. a・b とも読んだ後の元の zip の SHA-256 が読む前と同じ。
+
+  - id: UT-10
+    type: blackbox
+    title: "ZipWriter の写す口は元のメタデータと圧縮済みのバイト列をそのまま書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "ZipWriter.create・写す口・閉じる口"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      UT-1 の zip の全エントリを ZipReader で圧縮済みのまま読み、同じ順に ZipWriter(zip64 auto)で写して閉じる。zip 全体のコメントも渡す。
+    expected: |-
+      1. yauzl で読んだ出力のエントリの順・名前のバイト列・コメント・作成版・必要版・圧縮方式・時刻と日付・CRC-32・両サイズ・内部と外部の属性・拡張フィールドの並びが入力と一致する。汎用フラグはビット 3 だけが落ちている。
+      2. 各エントリの圧縮後のバイト列が入力とバイト一致し、解凍した中身も一致する。zip 全体のコメントが一致する。
+      3. 各エントリのローカルヘッダの拡張フィールドが中央ディレクトリのものと同じバイト列。
+
+  - id: UT-11
+    type: blackbox
+    title: "ZipWriter の deflate の口は名前・時刻・属性・フラグを元のまま、方式 8 と計算した CRC・サイズで書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipWriter の deflate して足す口"
+    design_ref: "detailed-design.md §4.2"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      元のメタデータとして UT-1 の b(格納)と c(データディスクリプタ付き)を使い、中身を a. 元と同じ b. 別の 5 KiB のバイト列 で deflate の口に渡して閉じる。
+    expected: |-
+      1. 出力のエントリは圧縮方式 8、名前のバイト列・時刻と日付・外部属性・拡張フィールドが元のまま。汎用フラグはビット 3 が無く、他のビットは元のまま。
+      2. 中央ディレクトリとローカルヘッダの CRC-32・両サイズが、渡した中身から計算した値と一致し、0 の仮置きが残っていない。
+      3. yauzl で解凍した中身が渡したバイト列と一致する。
+
+  - id: UT-12
+    type: blackbox
+    title: "0 バイトの中身の deflate と、エントリ 0 件の zip を書ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipWriter の境界値"
+    design_ref: "detailed-design.md §4.2"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      a. 0 バイトの中身を deflate の口で 1 件書いて閉じる b. 何も足さずに閉じる
+    expected: |-
+      1. a は yauzl で開けて、1 件・圧縮前のサイズ 0・CRC-32 0・解凍した中身が 0 バイト。
+      2. b は yauzl で開けて、エントリ 0 件。終端レコードだけのファイル(22 バイト + zip 全体のコメントの長さ)。
+
+  - id: UT-13
+    type: blackbox
+    title: "zip64: 'always' で書いた zip を yauzl と ZipReader で読み戻せ、ZIP64 の構造を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "ZipWriter の ZIP64(options.zip64 'always')"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §5.7"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      zip64 'always' で、写すエントリ 1 件(UT-1 の a)と deflate のエントリ 1 件(3 MiB の乱数)を書いて閉じる。
+    expected: |-
+      1. yauzl と ZipReader のどちらでも開け、2 件の名前・CRC-32・両サイズ・中身が元と一致する。
+      2. 各エントリの中央ディレクトリの拡張フィールドに ID 0x0001 があり、必要版が 45 以上。
+      3. ファイルの末尾に ZIP64 の終端レコード(印 0x06064b50)とロケータ(0x07064b50)があり、その後に終端レコードが続く。
+
+  - id: UT-14
+    type: blackbox
+    title: "データディスクリプタ付きの入力を写すと、出力はデータディスクリプタを持たずサイズと CRC をローカルヘッダに持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipWriter の写す口(データディスクリプタの変種)"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      makeZip でデータディスクリプタ付き(ローカルヘッダの CRC・サイズが 0、ビット 3 あり)の 2 エントリを作り、ZipWriter で写す。
+    expected: |-
+      1. 出力の各ローカルヘッダのビット 3 が 0 で、CRC-32・両サイズが中央ディレクトリと同じ値。
+      2. 各エントリのデータの直後が次のローカルヘッダの印(0x04034b50)か中央ディレクトリの印で、データディスクリプタ(0x08074b50 を含む)が無い。
+      3. 中身が入力と一致する。
+
+  - id: UT-15
+    type: blackbox
+    title: "写すエントリの拡張フィールドは ZIP64(ID 0x0001)だけを除き、他を元の並びで残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipWriter の写す口の拡張フィールド"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      makeZip で小さなエントリの中央ディレクトリに拡張フィールドを ID 0x5455・0x0001(値は 32 ビットに収まる)・0x7875 の順で付け、zip64 auto で写す。
+    expected: |-
+      1. 出力の中央ディレクトリとローカルヘッダの拡張フィールドは 0x5455・0x7875 の順で、バイト列が元と同じ。0x0001 が無い。
+      2. 中身・CRC-32・サイズが入力と一致する。
+
+  - id: UT-16
+    type: blackbox
+    title: "同じ名前のエントリが複数あっても、読みは番号で区別し、書きはそれぞれを写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipReader・ZipWriter の同名エントリ"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      makeZip で x.json(中身 "1")・y.txt・x.json(中身 "2")の 3 件を作り、ZipReader で読んで ZipWriter で全部写す。
+    expected: |-
+      1. ZipReader の一覧は 3 件で、番号 0 と 2 がどちらも x.json、番号ごとに中身 "1" と "2" を返す。
+      2. 出力は 3 件で、順と中身が x.json "1"・y.txt・x.json "2"。
+
+  - id: UT-17
+    type: blackbox
+    title: "破棄する口は書きかけのファイルを消し、閉じる口は sync してから閉じる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipWriter の破棄する口・閉じる口"
+    design_ref: "detailed-design.md §4.2、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      a. エントリを 2 件書いた後に破棄する b. 閉じた後に FileHandle.sync の呼び出しを vi.spyOn で数える c. 破棄を 2 回呼ぶ
+    expected: |-
+      1. a の後に書き先のファイルが存在しない。
+      2. b で sync が close より前に 1 回以上呼ばれている。
+      3. c の 2 回目は例外を出さない。
+
+  - id: UT-W1
+    type: whitebox
+    title: "ZIP64 の判定はサイズ・位置が 0xFFFFFFFF 以上、エントリ数が 0xFFFF 以上で真"
+    origin: agent
+    status: active
+    priority: normal
+    target: "zip/records.ts の ZIP64 の判定"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: bundle-editor/packages/core/test/records.test.ts
+    implemented: false
+    input: |-
+      a. 値 0xFFFFFFFE・0xFFFFFFFF・0x100000000 を圧縮前のサイズ・圧縮後のサイズ・ローカルヘッダの位置のそれぞれに渡す b. エントリ数 0xFFFE・0xFFFF・0x10000
+    expected: |-
+      1. a は 0xFFFFFFFE だけ偽、0xFFFFFFFF と 0x100000000 は真(3 つの項目とも)。
+      2. b は 0xFFFE だけ偽、0xFFFF と 0x10000 は真。
+
+  - id: UT-W2
+    type: whitebox
+    title: "中央ディレクトリの位置・大きさ・件数のどれか 1 つが ZIP64 なら ZIP64 の終端とロケータを組み、どれも収まれば組まない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "zip/records.ts の終端レコードの組み立て"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
+    input: |-
+      終端の値(位置・大きさ・件数)を a. どれも収まる b. 位置だけ 0xFFFFFFFF c. 大きさだけ 0xFFFFFFFF d. 件数だけ 0xFFFF として組む関数に渡す(データは書かない)。
+    spec_file: bundle-editor/packages/core/test/records.test.ts
+    implemented: false
+    expected: |-
+      1. a は終端レコード 22 バイトだけで、ZIP64 の終端もロケータも無い。
+      2. b〜d は ZIP64 の終端(56 バイト・実の値を持つ)+ ロケータ(20 バイト・ZIP64 の終端の位置を指す)+ 終端レコードの順で、終端レコードの該当の項目だけが印の値(0xFFFFFFFF / 0xFFFF)。
+
+  - id: UT-W3
+    type: whitebox
+    title: "ZIP64 の拡張フィールドは収まらない項目だけを規定の順で持ち、必要版を 45 以上に上げる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "zip/records.ts の中央ディレクトリの記録・ローカルヘッダ・ZIP64 の拡張フィールド"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
+    spec_file: bundle-editor/packages/core/test/records.test.ts
+    implemented: false
+    input: |-
+      中央ディレクトリの記録を組む関数に a. 圧縮前のサイズだけ 0x100000000 b. 3 つ(圧縮前・圧縮後・位置)とも 0x100000000 c. どれも収まる、を元の必要版 20 と 63 で渡す。
+    expected: |-
+      1. a の拡張フィールドは ID 0x0001・データ長 8 で圧縮前のサイズだけを持ち、記録の圧縮前のサイズの項目は 0xFFFFFFFF、他の項目は実の値。
+      2. b はデータ長 24 で圧縮前・圧縮後・位置の順。3 項目とも 0xFFFFFFFF。
+      3. a・b の必要版は元が 20 なら 45、63 なら 63。c は ID 0x0001 を持たず、必要版は元のまま。
+
+  - id: UT-W4
+    type: whitebox
+    title: "deflate のローカルヘッダは、圧縮前の大きさに最悪の膨張を足して 0xFFFFFFFF 以上になりうるときだけ ZIP64 の拡張を予め置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "zip/records.ts のローカルヘッダの ZIP64 の予約の判定"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: bundle-editor/packages/core/test/records.test.ts
+    implemented: false
+    input: |-
+      実装の膨張の見込みの関数で n + 膨張(n) ≥ 0xFFFFFFFF となる最小の圧縮前の大きさ n を求め、判定に a. n b. n − 1 c. 0 を渡す。
+    expected: |-
+      1. a は予約する(ローカルヘッダの組み立ての結果が ID 0x0001 の拡張を含み、長さが c より 20 バイト長い)。b・c は予約しない。
+      2. 予約したヘッダは、後で小さな値を埋めても長さが変わらない(埋め直しの関数の前後で Buffer の長さが同じ)。
+
+  - id: UT-W5
+    type: whitebox
+    title: "deflate の口は溜めを流した後にローカルヘッダの CRC とサイズを埋め直す(予約あり・なしの両方)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ZipWriter の deflate の口のヘッダの埋め直し"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
+    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    implemented: false
+    input: |-
+      3 MiB の乱数(書き込みの溜め 1 MiB を何度も跨ぐ)を deflate の口で書き、続けて写すエントリを 1 件書いて閉じる。a. zip64 auto(予約なし) b. zip64 always(予約あり)
+    expected: |-
+      1. a・b とも、出力のファイルの 1 件目のローカルヘッダの CRC-32 とサイズの位置(b は ZIP64 の拡張の中)に、中身から計算した値が入っている。
+      2. 2 件目のローカルヘッダが、中央ディレクトリが指す位置にあり、1 件目のデータの直後から始まる。
+      3. yauzl で 2 件とも中身が一致する。
