@@ -30,7 +30,7 @@ cases:
     target: "pipeline/output-guard.ts"
     design_ref: "detailed-design.md §4.10、functional-design.md §4.3"
     spec_file: bundle-editor/packages/core/test/output-guard.test.ts
-    implemented: false
+    implemented: true
     input: |-
       入力 in.bundle・プロジェクト p.mask.json がある一時フォルダで、出力先を a. in.bundle と同じパス b. ./sub/../in.bundle の相対パス c. in.bundle へのシンボリックリンク d. in.bundle のハードリンク e. 無いフォルダの下 f. 既にある out.bundle(force なし) g. f に force h. 無い new.bundle i. export で p.mask.json と同じ j. a・d・i に force
     expected: |-
@@ -47,7 +47,7 @@ cases:
     target: "pipeline/output-guard.ts のパスの正規化の枝"
     design_ref: "detailed-design.md §4.10"
     spec_file: bundle-editor/packages/core/test/output-guard.test.ts
-    implemented: false
+    implemented: true
     input: |-
       platform を試験用に差し替えて(判定の関数に渡す口か vi.spyOn(process, 'platform'))、入力 /t/Ａbc.bundle(実在)と出力先の文字列を比べる: a. win32 で /t/ａBC.bundle 相当の大文字小文字違い b. darwin で NFD の「が」と NFC の「が」の違い c. linux で a と同じ違い
     expected: |-
@@ -63,7 +63,7 @@ cases:
     target: "pipeline/output-guard.ts の判定の順"
     design_ref: "detailed-design.md §4.10"
     spec_file: bundle-editor/packages/core/test/output-guard.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 出力先 = 入力(在る・force なし。OUTPUT_EXISTS にも当たる) b. export で出力先 = プロジェクト(在る・force なし) c. 出力先が無い new.bundle で fs.promises.stat を vi.spyOn で観察 d. 出力先が在る out.bundle で同じく観察
     expected: |-

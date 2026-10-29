@@ -1,0 +1,257 @@
+// worker プール(詳細設計 §4.9・§3.2)。受け渡しは試験側で用意した worker(仕事の中身を持たない)と、
+// 土台の試験用の仕事 exit で確かめ、tasks.ts の本体には依存しない。roundtrip を通す試験は書き出しの流れの実装を待つ。
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { Worker } from 'node:worker_threads';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BundleEditorError } from '../src/errors.ts';
+import { roundtrip, type RoundtripResult } from '../src/pipeline/pipeline.ts';
+import { InlinePool, resolveWorkerEntry, ThreadPool } from '../src/workers/pool.ts';
+import type { ExitTask, NvrTask, PlyTask, Task, TaskResult } from '../src/workers/tasks.ts';
+import { makeBundleM, makeNvr, makeTempDir, type TempDir } from './synth/index.ts';
+
+/**
+ * 試験側で用意する worker。仕事 ply の entry で振る舞いを選ぶ。
+ * echo: 受けたバイト列の長さと自分の threadId を返す / hash: NVR_HASH を運ぶ / throw: 捕まえない例外で落ちる / delay:<ms>: 遅らせて echo
+ */
+const FIXTURE_WORKER = `
+import { parentPort, threadId } from 'node:worker_threads';
+parentPort.on('message', ({ id, task }) => {
+  const reply = () => parentPort.postMessage({ id, ok: true, result: { kind: 'ply', match: true, length: task.bytes.byteLength, threadId } });
+  if (task.entry === 'echo') return reply();
+  if (task.entry === 'hash') {
+    return parentPort.postMessage({ id, ok: false, error: { code: 'NVR_HASH', params: { entry: 'ds/pano/00000.nvr', nested: { a: [1, 'b', null] } } } });
+  }
+  if (task.entry === 'throw') throw new Error('boom');
+  if (task.entry.startsWith('delay:')) return setTimeout(reply, Number(task.entry.slice(6)));
+});
+`;
+
+let dir: TempDir;
+let fixtureUrl: string;
+/** createWorker で作られた worker と、終了したか。 */
+let created: { worker: Worker; exited: boolean }[];
+
+beforeEach(async () => {
+  dir = await makeTempDir('be-pool-');
+  fixtureUrl = pathToFileURL(await dir.write('fixture-worker.mjs', FIXTURE_WORKER)).href;
+  created = [];
+  const original = ThreadPool.prototype.createWorker;
+  vi.spyOn(ThreadPool.prototype, 'createWorker').mockImplementation(function (this: ThreadPool, entryUrl: string) {
+    const worker = original.call(this, entryUrl);
+    const record = { worker, exited: false };
+    worker.once('exit', () => (record.exited = true));
+    created.push(record);
+    return worker;
+  });
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await dir.dispose();
+});
+
+const ply = (entry: string, bytes: Uint8Array = new Uint8Array(4)): PlyTask => ({ kind: 'ply', entry, bytes });
+
+/** 拒否された例外を返す(解決したら落とす)。 */
+async function rejectionOf(promise: Promise<unknown>): Promise<BundleEditorError> {
+  const error = await promise.then(
+    () => {
+      throw new Error('拒否されなかった');
+    },
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(BundleEditorError);
+  return error as BundleEditorError;
+}
+
+const sha256 = async (path: string): Promise<string> => createHash('sha256').update(await readFile(path)).digest('hex');
+
+describe('UT-W47 worker の入口は pool.ts 自身の拡張子に合わせて worker-entry.ts か worker-entry.js を選ぶ', () => {
+  it('UT-W47 a. .ts は worker-entry.ts b. .js は worker-entry.js', () => {
+    expect(resolveWorkerEntry('file:///x/src/workers/pool.ts')).toBe('file:///x/src/workers/worker-entry.ts');
+    expect(resolveWorkerEntry('file:///x/dist/workers/pool.js')).toBe('file:///x/dist/workers/worker-entry.js');
+  });
+});
+
+describe('UT-W46 worker は書き出しの最初の変換の時まで起動を遅らせる', () => {
+  it('UT-W46 a. ThreadPool(jobs 2)を作っただけで閉じると生成 0 回', async () => {
+    const pool = new ThreadPool(2, fixtureUrl);
+    await pool.close();
+    expect(created).toHaveLength(0);
+  });
+
+  it('UT-W46 最初の仕事で jobs 本を起動し、それ以上増やさない', async () => {
+    const pool = new ThreadPool(2, fixtureUrl);
+    try {
+      await pool.run(ply('echo'));
+      expect(created).toHaveLength(2);
+      const results = await Promise.all(Array.from({ length: 6 }, () => pool.run(ply('delay:5'))));
+      expect(created).toHaveLength(2);
+      // 2 本とも使われる
+      expect(new Set(results.map((r) => (r as unknown as { threadId: number }).threadId)).size).toBe(2);
+    } finally {
+      await pool.close();
+    }
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+
+  // TODO(書き出しの流れの実装後に skip を外す): roundtrip が未実装の間は流せない。
+  it.skip('UT-W46 b. roundtrip(jobs 2)で open の間は 0 回、最初の transform の後は 2 回、それ以上増えない', async () => {
+    const input = await dir.write('in.bundle', makeBundleM().bytes);
+    const duringOpen: number[] = [];
+    let afterFirstTransform: number | null = null;
+    await roundtrip({
+      input,
+      output: join(dir.path, 'out.bundle'),
+      workDir: dir.path,
+      jobs: 2,
+      onProgress: (event) => {
+        if (event.phase === 'open') duringOpen.push(created.length);
+        if (event.phase === 'transform' && afterFirstTransform === null) afterFirstTransform = created.length;
+      },
+    });
+    expect(duringOpen.length).toBeGreaterThan(0);
+    expect(duringOpen.every((n) => n === 0)).toBe(true);
+    expect(afterFirstTransform).toBe(2);
+    expect(created).toHaveLength(2);
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+});
+
+describe('UT-W45 worker の中の BundleEditorError は code と params で運んで作り直し、worker の異常終了は INTERNAL', () => {
+  it('UT-W45 a. worker が運んだ code と params で BundleEditorError を作り直す', async () => {
+    const pool = new ThreadPool(1, fixtureUrl);
+    const error = await rejectionOf(pool.run(ply('hash')));
+    expect(error.code).toBe('NVR_HASH');
+    expect(error.params).toEqual({ entry: 'ds/pano/00000.nvr', nested: { a: [1, 'b', null] } });
+    // 拒否の後も同じ worker で続けられる
+    await expect(pool.run(ply('echo'))).resolves.toMatchObject({ kind: 'ply', match: true });
+    await expect(pool.close()).resolves.toBeUndefined();
+    expect(created).toHaveLength(1);
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+
+  // TODO(tasks.ts の実装後に skip を外す): runNvrTask が未実装の間は流せない。
+  it.skip('UT-W45 a. SHA-256 を壊した nvr の仕事は NVR_HASH で拒否され、params が worker の中で作ったものと等しい', async () => {
+    const task: NvrTask = { kind: 'nvr', entry: 'ds-a/pano/00000.nvr', format: 'equirect', bytes: makeNvr({ format: 'equirect', corrupt: 'hash' }).bytes };
+    const inline = await rejectionOf(new InlinePool().run(task));
+    const pool = new ThreadPool(1);
+    const error = await rejectionOf(pool.run({ ...task, bytes: makeNvr({ format: 'equirect', corrupt: 'hash' }).bytes }));
+    expect(error.code).toBe('NVR_HASH');
+    expect(error.params).toEqual(inline.params);
+    await expect(pool.close()).resolves.toBeUndefined();
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+
+  it('UT-W45 b. worker を process.exit(1) で終わらせる仕事は INTERNAL で拒否され、閉じると worker が残らない', async () => {
+    const pool = new ThreadPool(1); // 本物の入口(worker-entry.ts)
+    const exit: ExitTask = { kind: 'exit', code: 1 };
+    const error = await rejectionOf(pool.run(exit));
+    expect(error.code).toBe('INTERNAL');
+    await expect(pool.close()).resolves.toBeUndefined();
+    expect(created.length).toBeGreaterThan(0);
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+
+  it('UT-W45 捕まえない例外で落ちた worker の仕事は INTERNAL で拒否され、残りの仕事は代わりの worker で続く', async () => {
+    const pool = new ThreadPool(1, fixtureUrl);
+    try {
+      const crashed = pool.run(ply('throw'));
+      const next = pool.run(ply('echo'));
+      const error = await rejectionOf(crashed);
+      expect(error.code).toBe('INTERNAL');
+      expect(error.params).toEqual({ message: 'boom' });
+      await expect(next).resolves.toMatchObject({ kind: 'ply', match: true });
+      expect(created).toHaveLength(2);
+    } finally {
+      await pool.close();
+    }
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+});
+
+describe('ThreadPool と InlinePool の残りの枝', () => {
+  it('jobs は 1 以上の整数でなければならない', () => {
+    expect(() => new ThreadPool(0, fixtureUrl)).toThrow(RangeError);
+    expect(() => new ThreadPool(1.5, fixtureUrl)).toThrow(RangeError);
+  });
+
+  it('渡したバイト列の所有権は worker へ移る', async () => {
+    const pool = new ThreadPool(1, fixtureUrl);
+    try {
+      const bytes = new Uint8Array(16);
+      const result = await pool.run(ply('echo', bytes), [bytes.buffer]);
+      expect((result as unknown as { length: number }).length).toBe(16);
+      expect(bytes.byteLength).toBe(0);
+    } finally {
+      await pool.close();
+    }
+  });
+
+  it('送れない仕事は INTERNAL で拒否する', async () => {
+    const pool = new ThreadPool(1, fixtureUrl);
+    try {
+      const bad = { kind: 'ply', entry: 'echo', bytes: new Uint8Array(1), fn: () => 1 } as unknown as Task;
+      expect((await rejectionOf(pool.run(bad))).code).toBe('INTERNAL');
+      await expect(pool.run(ply('echo'))).resolves.toMatchObject({ kind: 'ply' });
+    } finally {
+      await pool.close();
+    }
+  });
+
+  it('閉じると待っている仕事と走っている仕事は INTERNAL で拒否し、閉じた後の仕事も拒否する。2 度閉じてよい', async () => {
+    const pool = new ThreadPool(1, fixtureUrl);
+    const running = pool.run(ply('delay:10000'));
+    const queued = pool.run(ply('echo'));
+    await pool.close();
+    expect((await rejectionOf(running)).code).toBe('INTERNAL');
+    expect((await rejectionOf(queued)).code).toBe('INTERNAL');
+    expect((await rejectionOf(pool.run(ply('echo')))).code).toBe('INTERNAL');
+    await expect(pool.close()).resolves.toBeUndefined();
+    expect(created.every((c) => c.exited)).toBe(true);
+  });
+
+  it('InlinePool は差し替えた仕事の結果を返し、例外を BundleEditorError にそろえ、閉じた後は拒否する', async () => {
+    const result: TaskResult = { kind: 'ply', match: true };
+    const runner = vi.fn(async (task: Task): Promise<TaskResult> => {
+      if (task.kind === 'ply' && task.entry === 'hash') throw new BundleEditorError('NVR_HASH', { entry: 'x' });
+      if (task.kind === 'ply' && task.entry === 'boom') throw new Error('boom');
+      return result;
+    });
+    const pool = new InlinePool(runner);
+    expect(await pool.run(ply('echo'))).toBe(result);
+    expect(await rejectionOf(pool.run(ply('hash')))).toMatchObject({ code: 'NVR_HASH', params: { entry: 'x' } });
+    expect(await rejectionOf(pool.run(ply('boom')))).toMatchObject({ code: 'INTERNAL', params: { message: 'boom' } });
+    await pool.close();
+    await pool.close();
+    expect((await rejectionOf(pool.run(ply('echo')))).code).toBe('INTERNAL');
+    expect(runner).toHaveBeenCalledTimes(3);
+  });
+
+  it('InlinePool の既定は tasks.ts の runTask で、exit の仕事は INTERNAL で拒否する', async () => {
+    const error = await rejectionOf(new InlinePool().run({ kind: 'exit', code: 1 }));
+    expect(error.code).toBe('INTERNAL');
+  });
+});
+
+describe('UT-155 ThreadPool で回した roundtrip は InlinePool と同じ結果と同じ出力になる', () => {
+  const pick = (r: RoundtripResult) => ({ result: r.result, kinds: r.kinds, mismatches: r.mismatches, verify: r.verify });
+
+  // TODO(書き出しの流れと tasks.ts の実装後に skip を外す)。
+  it.skip('UT-155 合成 bundle M と語の上位ビットに値がある点の変種で、inline と jobs 2 の結果と出力が等しい', async () => {
+    const variants = {
+      m: makeBundleM(),
+      highBit: makeBundleM({ cloud: { highBit: { node: 'r1', point: 2, word: 'high', bit: 48 } } }),
+    };
+    for (const [name, bundle] of Object.entries(variants)) {
+      const input = await dir.write(`${name}.bundle`, bundle.bytes);
+      const a = await roundtrip({ input, output: join(dir.path, `${name}-a.bundle`), workDir: dir.path, pool: 'inline' });
+      const b = await roundtrip({ input, output: join(dir.path, `${name}-b.bundle`), workDir: dir.path, jobs: 2 });
+      expect(pick(b)).toEqual(pick(a));
+      expect(await sha256(join(dir.path, `${name}-b.bundle`))).toBe(await sha256(join(dir.path, `${name}-a.bundle`)));
+    }
+  });
+});

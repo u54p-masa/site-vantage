@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "tsc -b packages/cli",
-    "typecheck": "tsc -b packages/cli",
+    "typecheck": "tsc -b packages/cli && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

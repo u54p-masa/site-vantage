@@ -125,7 +125,7 @@ cases:
     target: "workers/pool.ts の入口の解決"
     design_ref: "detailed-design.md §1.3"
     spec_file: bundle-editor/packages/core/test/pool.test.ts
-    implemented: false
+    implemented: true
     input: |-
       入口を決める関数に a. file:///x/src/workers/pool.ts b. file:///x/dist/workers/pool.js を渡す。
     expected: |-
@@ -140,7 +140,7 @@ cases:
     target: "errors.ts"
     design_ref: "detailed-design.md §3.2、detailed-design.md §3.3"
     spec_file: bundle-editor/packages/core/test/errors.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ERROR_CODES・WARNING_CODES の値の集合と、code NVR_HASH・params { entry: 'x' }・cause e で作った BundleEditorError。
     expected: |-
