@@ -58,7 +58,7 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
 - [x] 6. 機能試験仕様 作成(`test-functional.md`。Codex レビューは通さない)
 - [x] 7. 詳細設計 + 単体試験仕様 作成(`detailed-design.md` / `test-unit.md`)
 - [x] 8. 実装
-- [ ] 9. 単体試験 実施・デバッグ
+- [x] 9. 単体試験 実施・デバッグ
 - [ ] 10. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 人間が確定を宣言
 - [ ] 11. 機能試験(E2E)実施・デバッグ(本タスクの E2E は CLI の実行。サンプル bundle の往復で元と一致すること)
 - [ ] 12. 総合試験(受入 + 非機能)実施・デバッグ(往復した bundle を IVION に上げて取り込めることまで。アップロードはユーザーが行う)
@@ -93,7 +93,8 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
   - 単体試験仕様に ID の無い「補」の試験(bundle の INPUT_NOT_FOUND・崩れた JSON 4 種・既定値・範囲外など)に ID を起こすかは、単体試験の実施のあとに決める。
 - 詳細設計からの申し送り(落ちる既存ケース・再実施が要るケース等。設計書には書かない): 既存ケースへの影響なし。`tests/check_docs_yaml.py` の SPEC_ROOTS と `tests/check_code_doc_refs.py` の SCAN_ROOTS に `bundle-editor/` を足す必要がある(単体試験の spec_file とコードのコメントの設計参照を検査させるため)。detailed-design.md は 50.5KB で上限に近く、単体試験の ID を §6 に書くときにパーツへ分ける可能性がある。
 - **実施記録**(結果の正は `test-*-results.yml`。ここには集計と判断を書く)
-  - 単体 / 機能 / 総合: 実施日 / 環境 / 実効レンダラ / pass・fail・blocked 件数:
+  - 単体: 2026-10-29 / devcontainer(Node 24.17)/ 実行者 sonnet / pass 132・fail 0・blocked 0(vitest 34 ファイル 472 本)。分岐カバレッジは純関数の層 7 ファイル 100%・core/src 95.3%(worker-entry.ts を除く)・cli/src 95.5% で目標を満たす。
+  - 機能 / 総合:
   - 実施しなかった範囲(対象外・blocked の原因別内訳・未確認のまま残った要件)とその理由(無ければ「なし」)。blocked を残すなら実施に必要なもの(ツール・環境・データ):
   - 不具合と対処(bugfix タスクへ切り出した場合はリンク):
 - ドキュメント量: `lint_docs.py` の結果(error 0 であること)/ 機能フォルダの増分(KB)と、増えた理由が §5 の「書くもの」に該当するか:
