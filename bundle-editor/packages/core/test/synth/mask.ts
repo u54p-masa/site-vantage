@@ -744,3 +744,199 @@ export function makeMaskProject(options: MakeMaskProjectOptions): Record<string,
 export function maskProjectText(project: Record<string, unknown>): string {
   return `${JSON.stringify(project, null, 2)}\n`;
 }
+
+// ---- パノラマのマスクの試験(test-unit/mask-pano.yml の UT-251〜UT-265・UT-W75〜UT-W78) ----
+
+/** 計画が作るボリューム(PlannedVolume)と同じ形の値を、軸に沿った柱 [x0,x1] × [y0,y1] z z0〜z1 から素朴に組む。 */
+export function plannedBoxVolume(
+  id: string,
+  x: readonly [number, number],
+  y: readonly [number, number],
+  z: readonly [number, number],
+): {
+  readonly id: string;
+  readonly name: string;
+  readonly pointCloud: 'cut';
+  readonly panorama: 'blur';
+  readonly polygon: readonly (readonly [number, number])[];
+  readonly zBottom: number;
+  readonly zTop: number;
+  readonly box: { readonly min: MaskVec3; readonly max: MaskVec3 };
+  readonly sphere: { readonly center: MaskVec3; readonly radius: number };
+} {
+  const min: MaskVec3 = [x[0], y[0], z[0]];
+  const max: MaskVec3 = [x[1], y[1], z[1]];
+  const center: MaskVec3 = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2];
+  return {
+    id,
+    name: id,
+    pointCloud: 'cut',
+    panorama: 'blur',
+    polygon: [
+      [x[0], y[0]],
+      [x[1], y[0]],
+      [x[1], y[1]],
+      [x[0], y[1]],
+    ],
+    zBottom: z[0],
+    zTop: z[1],
+    box: { min, max },
+    sphere: { center, radius: Math.hypot(max[0] - center[0], max[1] - center[1], max[2] - center[2]) },
+  };
+}
+
+/** 計画が作る 2D 矩形(PlannedMask2d の rect)と同じ形の値。 */
+export function plannedRectMask(
+  id: string,
+  lat: readonly [number, number],
+  lon: readonly [number, number],
+): { readonly id: string; readonly type: 'rect'; readonly latMin: number; readonly latMax: number; readonly lonMin: number; readonly lonMax: number } {
+  return { id, type: 'rect', latMin: lat[0], latMax: lat[1], lonMin: lon[0], lonMax: lon[1] };
+}
+
+export interface MaskPanoJobOptions {
+  readonly format?: SynthNvrFormat;
+  readonly volumes?: readonly ReturnType<typeof plannedBoxVolume>[];
+  readonly masks2d?: readonly ReturnType<typeof plannedRectMask>[];
+  readonly method?: 'gaussian' | 'mosaic' | 'fill';
+  /** 既定は方式ごと(gaussian 0.5・mosaic 1.0・fill null)。 */
+  readonly strengthDeg?: number | null;
+  readonly marginPx?: number;
+  readonly toleranceM?: number;
+  readonly sitePosition?: MaskVec3;
+  readonly siteQuaternion?: readonly [number, number, number, number];
+}
+
+/** nvrMask の仕事の値(PanoMaskJob と同じ形)。既定は姿勢 (0,0,0)・[1,0,0,0]、gaussian 0.5°・marginPx 2・toleranceM 0.1。 */
+export function maskPanoJob(options: MaskPanoJobOptions = {}) {
+  const method = options.method ?? 'gaussian';
+  const strengthDeg = options.strengthDeg !== undefined ? options.strengthDeg : method === 'gaussian' ? 0.5 : method === 'mosaic' ? 1.0 : null;
+  return {
+    entry: 'd0/pano/00000.nvr',
+    format: options.format ?? 'equirect',
+    sitePosition: options.sitePosition ?? ([0, 0, 0] as MaskVec3),
+    siteQuaternion: options.siteQuaternion ?? ([1, 0, 0, 0] as const),
+    volumes: [...(options.volumes ?? [])],
+    masks2d: [...(options.masks2d ?? [])],
+    settings: {
+      panorama: { method, strengthDeg },
+      pointCloud: { color: 'average' as const },
+      occlusion: { marginPx: options.marginPx ?? 2, toleranceM: options.toleranceM ?? 0.1 },
+    },
+  };
+}
+
+/** 原点から単位方向 d の光線が軸に沿った箱(境界を含む)に t ≥ 0 で当たるか(本体の rayEntry を使わない素朴な式)。 */
+export function naiveRayHitsBox(d: MaskVec3, min: MaskVec3, max: MaskVec3, origin: MaskVec3 = [0, 0, 0]): boolean {
+  let near = 0;
+  let far = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const c = d[i] as number;
+    const lo = (min[i] as number) - (origin[i] as number);
+    const hi = (max[i] as number) - (origin[i] as number);
+    if (c === 0) {
+      if (lo > 0 || hi < 0) return false;
+      continue;
+    }
+    const t1 = lo / c;
+    const t2 = hi / c;
+    near = Math.max(near, Math.min(t1, t2));
+    far = Math.min(far, Math.max(t1, t2));
+  }
+  return near <= far;
+}
+
+/** 正距円筒の段の外の画素を段の中へ引く(UT-214 の引き方。本体の projection.ts を使わない)。 */
+export function naiveWrapEquirect(width: number, height: number, x: number, y: number): readonly [number, number] {
+  let px = x;
+  let py = y;
+  if (py < 0) {
+    py = -1 - py;
+    px += width / 2;
+  } else if (py >= height) {
+    py = 2 * height - 1 - py;
+    px += width / 2;
+  }
+  return [((px % width) + width) % width, py];
+}
+
+/** 段の画素の集合("face:x:y" の文字列)。 */
+export type PixelSet = Set<string>;
+
+/** タイルごとの対象(pano-mask.ts の TileTargets と同じ形の部分)。 */
+export interface SynthTileTargets {
+  readonly index: number;
+  readonly level: number;
+  readonly face: number | null;
+  readonly left: number;
+  readonly top: number;
+  readonly geometry: { readonly tileWidth: number; readonly tileHeight: number };
+  readonly before: Uint8Array;
+  readonly after: Uint8Array;
+}
+
+/** タイルごとの対象を段ごとの画素の集合にまとめる(広げる前・1 px 広げた後と、変えるタイルの番号)。 */
+export class LevelTargets {
+  readonly before = new Map<number, PixelSet>();
+  readonly after = new Map<number, PixelSet>();
+  readonly changed: number[] = [];
+  readonly tiles = new Map<number, SynthTileTargets>();
+
+  readonly onTile = (tile: SynthTileTargets): void => {
+    this.tiles.set(tile.index, tile);
+    const tw = tile.geometry.tileWidth;
+    const th = tile.geometry.tileHeight;
+    const before = this.#level(this.before, tile.level);
+    const after = this.#level(this.after, tile.level);
+    let any = false;
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        const key = `${tile.face ?? 0}:${tile.left + x}:${tile.top + y}`;
+        if (tile.before[y * tw + x] !== 0) before.add(key);
+        if (tile.after[y * tw + x] !== 0) {
+          after.add(key);
+          any = true;
+        }
+      }
+    }
+    if (any) this.changed.push(tile.index);
+  };
+
+  #level(map: Map<number, PixelSet>, level: number): PixelSet {
+    let set = map.get(level);
+    if (set === undefined) {
+      set = new Set();
+      map.set(level, set);
+    }
+    return set;
+  }
+
+  /** 段 level の広げる前の対象(無ければ空)。 */
+  beforeOf(level: number): PixelSet {
+    return this.before.get(level) ?? new Set();
+  }
+
+  afterOf(level: number): PixelSet {
+    return this.after.get(level) ?? new Set();
+  }
+}
+
+/** 正距円筒の段(W = 64 × 2^level)で、画素の中心の視線が箱に当たる画素の集合(素朴な式)。 */
+export function equirectBoxHits(level: number, min: MaskVec3, max: MaskVec3): PixelSet {
+  const width = 64 * 2 ** level;
+  const height = width / 2;
+  const out: PixelSet = new Set();
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (naiveRayHitsBox(naiveEquirectDirection(width, height, x + 0.5, y + 0.5), min, max)) out.add(`0:${x}:${y}`);
+    }
+  }
+  return out;
+}
+
+/** 矩形の範囲の画素の集合。 */
+export function pixelRect(face: number, x0: number, x1: number, y0: number, y1: number): PixelSet {
+  const out: PixelSet = new Set();
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.add(`${face}:${x}:${y}`);
+  return out;
+}

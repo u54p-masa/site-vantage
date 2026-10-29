@@ -31,7 +31,7 @@ cases:
     target: "mask/pano-mask.ts の隠れの判定"
     design_ref: "detailed-design.md §4.15、functional-design.md §3.11"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       深度の画素の t_in の最小を 2(m)として、(深度 mm, τ m) を a. (0, 0.5) b. (1500, 0.5) c. (1499, 0.5) d. (2000, 0) e. (1999, 0) f. (100000, 0.5) で判定する。
     expected: |-
@@ -46,7 +46,7 @@ cases:
     target: "mask/pano-mask.ts の隠れと見え"
     design_ref: "detailed-design.md §4.15、detailed-design.md §5.9"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒で柱 V(blur)[10,11] × [−0.5,0.5] z −0.5〜0.5 に対し、sceneDepth を a. 平面 x = 9.5・τ 0.1 b. a で τ 1.0 c. 全部 0 d. 平面 x = 20 にして対象を求める。
     expected: |-
@@ -62,7 +62,7 @@ cases:
     target: "mask/pano-mask.ts のボリュームごとの隠れ"
     design_ref: "detailed-design.md §4.15"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒で V1(blur)[2,3] × [−0.5,0.5] z −0.5〜0.5 と V2(blur)[10,11] × [−5,5] z −0.5〜0.5、sceneDepth は平面 x = 5。marginPx 2。
     expected: |-
@@ -78,7 +78,7 @@ cases:
     target: "mask/pano-mask.ts の余裕の広げ"
     design_ref: "detailed-design.md §4.15、functional-design.md §3.8"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒で柱 V(blur)[10,11] × [−2,2] z −0.5〜0.5、sceneDepth は箱 x 5〜5.1・y 0〜10・z −10〜10(経度 > 0 の側だけを隠す)と奥の平面 x = 50。marginPx を a. 0 b. 1 c. 2 にして最上段の広げる前の対象を求める。
     expected: |-
@@ -93,7 +93,7 @@ cases:
     target: "mask/pano-mask.ts の 2D マスクの対象と変えるタイル"
     design_ref: "detailed-design.md §4.15、detailed-design.md §4.13"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒で 2D 矩形 M1 を a. 緯度 5〜15・経度 0〜10 b. 緯度 5〜15・経度 0.5〜10 にして変えるタイルを求める。
     expected: |-
@@ -110,7 +110,7 @@ cases:
     target: "mask/pano-mask.ts のキューブの対象"
     design_ref: "detailed-design.md §4.15、detailed-design.md §4.14"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       キューブで 2D 矩形 M1(緯度 −5〜5・経度 −5〜5)の変えるタイルを求める。
     expected: |-
@@ -126,7 +126,7 @@ cases:
     target: "mask/pano-mask.ts の当たりの記録"
     design_ref: "detailed-design.md §4.15、detailed-design.md §5.9"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒・sceneDepth は平面 x = 50 と平面 x = −50 で、a. 2D 矩形 M1(緯度 −0.001〜0.001・経度 −0.001〜0.001) b. 柱 V(blur)[−0.01,0.01] × [−0.01,0.01] z 100〜100.01(真上の遠く。最上段の画素の中心の視線が 1 本も当たらない) c. a・b と 2D 矩形 M2(緯度 5〜15・経度 10〜20)
     expected: |-
@@ -142,7 +142,7 @@ cases:
     target: "mask/pano-mask.ts の段ごとの対象と 1 px の広げ"
     design_ref: "detailed-design.md §4.15"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒で柱 V(blur)[2,4] × [−1,1] z −1〜1、sceneDepth は平面 x = 100。最上段の y = 127・128 の行の対象を見る。
     expected: |-
@@ -158,7 +158,7 @@ cases:
     target: "mask/tile-blur.ts の gaussian"
     design_ref: "detailed-design.md §4.16、functional-design.md §3.12"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       タイルの中身を番号の色にした makeMaskNvr の正距円筒で、2D 矩形 M1(緯度 20〜40・経度 −60〜−30)を gaussian で当て、a. 強さ既定 0.5° b. 強さ 5° にして、最上段の k = 108 と段 0 の k = 12 の、再符号化する前の RGB の画素を取り出す。
     expected: |-
@@ -174,7 +174,7 @@ cases:
     target: "mask/tile-blur.ts の mosaic"
     design_ref: "detailed-design.md §4.16、functional-design.md §3.12"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       タイルの中身を番号の色にした makeMaskNvr で、mosaic・強さ 5° の 2D マスクを a. 正距円筒の最上段の k = 105 全体に当たる矩形 b. 正距円筒の最上段の列 7 の右端(x = 511)を含む矩形 c. キューブの最上段の前の面の右端(a = 127)を含む矩形 d. 強さ 1.0°(段 0 の c = 1)で当てる。再符号化する前の RGB の画素を見る。
     expected: |-
@@ -191,7 +191,7 @@ cases:
     target: "mask/tile-blur.ts の fill"
     design_ref: "detailed-design.md §4.16"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-255 a の 2D 矩形を fill で当て、最上段の k = 107・108 の再符号化する前の RGB の画素を見る。隣のタイル k = 106 を 64 バイトの 0(復号できない)に差し替えた変種でも当てる。
     expected: |-
@@ -207,7 +207,7 @@ cases:
     target: "mask/tile-blur.ts のキャンバス"
     design_ref: "detailed-design.md §4.16、detailed-design.md §4.13"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       タイルの中身を番号の色にした makeMaskNvr で gaussian(強さ 5°)のキャンバスを作る: a. 正距円筒の最上段の k = 96(行 0・列 0)b. キューブの最上段の前の面の列 1・行 1 のタイル c. 正距円筒の最上段で、k = 108 の中だけの 2D 矩形 Mb を当てる場合と、Mb に k = 107 の中だけの 2D 矩形 Ma を足す場合
     expected: |-
@@ -224,7 +224,7 @@ cases:
     target: "mask/tile-blur.ts の再符号化"
     design_ref: "detailed-design.md §4.16"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeMaskNvr の a. jpeg ベースライン 4:2:0 b. jpeg プログレッシブ 4:4:4 c. webp の正距円筒・キューブに、UT-255 a・UT-256 の 2D 矩形を fill で当てる。
     expected: |-
@@ -240,7 +240,7 @@ cases:
     target: "mask/tile-blur.ts の復号"
     design_ref: "detailed-design.md §4.16、detailed-design.md §3.2"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeMaskNvr の正距円筒(エントリ名 d0/pano/00000.nvr)に UT-255 a の 2D 矩形を gaussian で当てる: a. k = 107 を png にした変種 b. k = 107 を 64 バイトの 0 c. 縁にだけ使う k = 106 を 64 バイトの 0 d. 対照(壊さない)
     expected: |-
@@ -256,7 +256,7 @@ cases:
     target: "workers/tasks.ts の nvrMask(InlinePool)"
     design_ref: "detailed-design.md §4.19、detailed-design.md §5.9、detailed-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       版バイト 00 00 02 の makeMaskNvr の正距円筒に、a. UT-255 a の 2D 矩形 b. UT-257 a の 2D 矩形 で nvrMask を InlinePool で回す。
     expected: |-
@@ -288,7 +288,7 @@ cases:
     target: "mask/tile-blur.ts のタイルの保持(TILE_CACHE_BYTES)"
     design_ref: "detailed-design.md §4.16"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-262 c の Ma・Mb を当てる場合を、保持の上限を a. 既定 48 MiB b. タイル 1 枚分(64 × 64 × 3 バイト)にして回し、sharp の復号の回数を数える。
     expected: |-
@@ -304,7 +304,7 @@ cases:
     target: "mask/pano-mask.ts の余裕の広げの段の外"
     design_ref: "detailed-design.md §4.15、detailed-design.md §4.13"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       見える深度の画素を直に与えて広げる: a. 正距円筒 64 × 32 の {(10, 0)}・marginPx 1 b. {(0, 10)}・marginPx 1 c. {(0, 10)}・marginPx 2 d. キューブの面 32 の前の面の {(31, 16)}・marginPx 1
     expected: |-
@@ -320,7 +320,7 @@ cases:
     target: "mask/tile-blur.ts の強さの換算"
     design_ref: "detailed-design.md §4.16、detailed-design.md §4.13"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
-    implemented: false
+    implemented: true
     input: |-
       強さと段から σ_px・r・c を求める: a. gaussian 0.5° の正距円筒 W = 64 b. gaussian 0.5° の キューブ N = 128 c. gaussian 5° の正距円筒 W = 512 d. mosaic 1.0° の正距円筒 W = 64・W = 512 e. mosaic 5° のキューブ N = 128・正距円筒 W = 512 f. mosaic 1.4° のキューブ N = 128
     expected: |-

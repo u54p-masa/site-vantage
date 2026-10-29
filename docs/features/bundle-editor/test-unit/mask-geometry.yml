@@ -64,7 +64,7 @@ cases:
     target: "mask/projection.ts の大きさの検査"
     design_ref: "detailed-design.md §4.13、detailed-design.md §3.2、detailed-design.md §5.9"
     spec_file: bundle-editor/packages/core/test/mask-projection.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeMaskNvr の正距円筒(エントリ名 d0/pano/00000.nvr)を変えて nvrMask の検査に掛ける: a. 深度 k = 130 だけ 7 × 8 b. 画像 k = 107 だけ 32 × 32 で、2D マスクが k = 107 に当たる c. 段 3 の画像 32 枚がすべて段 2 と同じ大きさで、2D マスクが k = 96 に当たる d. 全段の画像が幅 : 高さ = 2 : 1 で、2D マスクが k = 0 に当たる e. 変えない(対照) f. キューブで深度 k = 200 だけ 16 × 7 g. 深度タイルを全部 7 × 7(深度の幅 56。最上段の幅 512 が整数倍でない)で、2D マスクが k = 96 に当たる
     expected: |-

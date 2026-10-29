@@ -19,7 +19,9 @@ import {
   wrapEquirectPixel,
   type TileSize,
 } from '../src/mask/projection.ts';
-import type { Prism } from '../src/mask/types.ts';
+import { maskPanorama } from '../src/mask/pano-mask.ts';
+import type { PanoMaskJob, Prism } from '../src/mask/types.ts';
+import { makeMaskNvr, maskPanoJob, plannedRectMask, sceneDepth, type MaskNvr } from './synth/index.ts';
 
 const S = Math.SQRT1_2;
 const close = (actual: readonly number[], expected: readonly number[]): void => {
@@ -196,7 +198,66 @@ describe('UT-213 タイルの大きさの食い違いは画像なら TILE_FORMAT
     expect(() => e.accept(130, 8, 8)).toThrow(RangeError);
   });
 
-  it.todo('UT-213 b・c・d・e を makeMaskNvr と nvrMask の検査で流す(パノラマのマスクの担当)');
+  /** nvrMask(maskPanorama)に 2D マスク 1 つを当てた誤り(誤りにならなければ null)。 */
+  const run = async (nvr: MaskNvr, mask: ReturnType<typeof plannedRectMask>) => {
+    try {
+      await maskPanorama(nvr.bytes, maskPanoJob({ format: nvr.format, masks2d: [mask] }) as PanoMaskJob);
+    } catch (error) {
+      if (error instanceof BundleEditorError) return { code: error.code, params: error.params };
+      throw error;
+    }
+    return null;
+  };
+
+  it('UT-213 a〜g を makeMaskNvr と nvrMask(maskPanorama)の検査で流す', async () => {
+    // k = 107 に当たる(UT-255 a)・k = 96 と k = 0 に当たる(段 0 の左上)2D 矩形。
+    const m107 = plannedRectMask('M1', [5, 15], [0, 10]);
+    const m96 = plannedRectMask('M1', [50, 60], [150, 170]);
+    const level = (k: number): number => Math.floor(k / 32);
+    // a. 深度 k = 130 だけ 7 × 8。
+    const a = await makeMaskNvr({ format: 'equirect', depth: sceneDepth({ format: 'equirect', tileSize: (k) => (k === 130 ? [7, 8] : undefined) }) });
+    expect(await run(a, m107)).toEqual({ code: 'DEPTH_FORMAT', params: { entry, index: 130 } });
+    // b. 画像 k = 107 だけ 32 × 32。
+    const b = await makeMaskNvr({ format: 'equirect', tileSize: (k) => (k === 107 ? [32, 32] : undefined) });
+    expect(await run(b, m107)).toEqual({ code: 'TILE_FORMAT', params: { entry, index: 107 } });
+    // c. 段 3 の画像 32 枚がすべて段 2 と同じ大きさ。
+    const c = await makeMaskNvr({ format: 'equirect', tileSize: (k) => (level(k) === 3 ? [32, 32] : undefined) });
+    expect(await run(c, m96)).toEqual({ code: 'TILE_FORMAT', params: { entry, index: 96 } });
+    // d. 全段の画像が幅 : 高さ = 2 : 1。
+    const d = await makeMaskNvr({ format: 'equirect', tileSize: (k) => [8 * 2 ** level(k), 4 * 2 ** level(k)] });
+    expect(await run(d, m96)).toEqual({ code: 'TILE_FORMAT', params: { entry, index: 0 } });
+    // e. 変えない(対照)。
+    expect(await run(await makeMaskNvr({ format: 'equirect' }), m107)).toBeNull();
+    // f. キューブで深度 k = 200 だけ 16 × 7。
+    const f = await makeMaskNvr({ format: 'cubemap', depth: sceneDepth({ format: 'cubemap', tileSize: (k) => (k === 200 ? [16, 7] : undefined) }) });
+    expect(await run(f, plannedRectMask('M1', [-5, 5], [-5, 5]))).toEqual({ code: 'DEPTH_FORMAT', params: { entry, index: 200 } });
+    // g. 深度タイルを全部 7 × 7(深度の幅 56)。
+    const g = await makeMaskNvr({ format: 'equirect', depth: sceneDepth({ format: 'equirect', depthTile: [7, 7] }) });
+    expect(await run(g, m96)).toEqual({ code: 'DEPTH_FORMAT', params: { entry, index: 128 } });
+  });
+
+  it('UT-213 補 nvrMask は変えないタイルの大きさを見ない(段の大きさの仮定は読める最初のタイルの見出しから取り、食い違えば変えるタイルの大きさでやり直す)', async () => {
+    const tilesOf = async (nvr: MaskNvr, mask: ReturnType<typeof plannedRectMask>) => {
+      const outcome = await maskPanorama(new Uint8Array(nvr.bytes), maskPanoJob({ format: nvr.format, masks2d: [mask] }) as PanoMaskJob);
+      return outcome.changed ? outcome.tiles.map((t) => t.index) : [];
+    };
+    const m107 = plannedRectMask('M1', [5, 15], [0, 10]);
+    // 後の面の中央(前の面の k = 0 を縁にも使わない)。
+    const mBack = plannedRectMask('M1', [-5, 5], [175, -175]);
+    const intact = await tilesOf(await makeMaskNvr({ format: 'equirect' }), m107);
+    expect(intact).toEqual([11, 12, 43, 44, 75, 76, 107, 108]);
+    // k = 0 だけ 16 × 16(仮定が違う → k = 11 の大きさでやり直す)。k = 0 は変えないので誤りにしない。
+    expect(await tilesOf(await makeMaskNvr({ format: 'equirect', tileSize: (k) => (k === 0 ? [16, 16] : undefined) }), m107)).toEqual(intact);
+    // k = 0 が読めない(見出しを読めるタイルまで進む)。
+    expect(await tilesOf(await makeMaskNvr({ format: 'equirect', entry: (k) => (k === 0 ? Buffer.alloc(64) : undefined) }), m107)).toEqual(intact);
+    // キューブの k = 0 の幅が奇数(段 0 の高さが整数にならない仮定は採らない)。
+    const cubeIntact = await tilesOf(await makeMaskNvr({ format: 'cubemap' }), mBack);
+    expect(cubeIntact).toEqual([10, 11, 12, 13, 58, 59, 60, 61, 106, 107, 108, 109, 154, 155, 156, 157]);
+    expect(await tilesOf(await makeMaskNvr({ format: 'cubemap', tileSize: (k) => (k === 0 ? [9, 4] : undefined) }), mBack)).toEqual(cubeIntact);
+    // 画像タイルがどれも読めなければ深度の大きさを仮定にし、変えるタイルの復号で TILE_FORMAT になる。
+    const unreadable = await makeMaskNvr({ format: 'equirect', entry: (k) => (k < 128 ? Buffer.alloc(64) : undefined) });
+    expect(await run(unreadable, m107)).toEqual({ code: 'TILE_FORMAT', params: { entry, index: 11 } });
+  });
 });
 
 describe('UT-214 段の外の画素は、正距円筒では輪と極の向こうへ、キューブでは隣の面へ引く', () => {
