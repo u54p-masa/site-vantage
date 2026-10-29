@@ -8,14 +8,46 @@ meta:
   kind: functional
   updated: 2026-10-29
   last_run:
-    date:                    # 実施日
-    by:                      # 実施者(エージェント名 / 人間)
-    task: ../../tasks/done/<ID>.md   # 実施したタスク(記録欄に詳細)
-    environment: ""         # 対象環境(URL / ローカル)
-    renderer: ""            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
-    summary: {pass: 0, fail: 0, blocked: 0, untested: 0}
-    not_executed: ""        # 実施しなかった範囲と理由(無ければ「なし」)
-    common_causes: []        # blocked / fail の共通原因(1 件 1 行)
+    date: 2026-10-29
+    by: 機能試験実行者(エージェント)
+    task: ../../tasks/doing/20261029-01-bundle-editor-core.md
+    environment: "ローカル(devcontainer Linux・Node 22)。ビルド済み CLI packages/cli/dist/main.js。別担当が総合試験を同じマシンで並行実行(FT-9 の所要時間に影響)"
+    renderer: "該当なし(CLI。ブラウザ・GPU は使わない)"
+    summary: {pass: 28, fail: 4, blocked: 0, untested: 0}
+    not_executed: "なし(FT-1〜FT-32 の全 32 件を実施。大文字小文字を区別しない同一パスは仕様上の対象外)"
+    common_causes:
+      - "エラー表示が項目名・対象を渡していない: FT-21(必須の任意指定名 --project / -o が出ない)・FT-23(bundle_<serial>.json が複数のとき 2 つのファイル名が出ない)・FT-24(d4 で site_transform が出ない)。実装側(CLI i18n の missingMandatoryOptionValue と core の readSite / alignment の STRUCTURE_MISSING の missing)の不足と見立て"
 
 results:
-  FT-1: {status: untested, date: , note: ""}
+  FT-1: {status: pass, date: 2026-10-29, note: "inspect: rc0・stderr空。8データセットの表(フォルダ/dataset_id/表示名/機種/パノラマ数/hidden0/点数/PLY頂点数)と合計(8件・97・25,053,055点)が zipfile の読み値と一致。エントリ501・サイズ一致。M6は panorama_format 無しで「正距円筒(指定なし)」と出る"}
+  FT-2: {status: pass, date: 2026-10-29, note: "inspect: rc0。1行・フォルダ名が <uuid>=<dataset_id> の値そのまま・dataset_id=2026-03-30_16.21.32・キューブ・パノラマ51・PLY なし。合計も一致"}
+  FT-3: {status: pass, date: 2026-10-29, note: "inspect --json: rc0・全体が1つのJSON。表と同じ項目(datasets/totals)。パノラマ97件の index 集合が info.list と一致、位置3成分・向き4成分(ノルム1±1e-6)・hidden が一致(M6は hidden が全て false のため true 側は未確認)"}
+  FT-4: {status: pass, date: 2026-10-29, note: "inspect --json を正常コピーと(nvr1本の本体1バイト反転+octree.bin 16バイト0に差し替えた)broken.bundle で実行。どちらも rc0・file 以外の JSON が完全一致(nvr/octree.bin を開かない)"}
+  FT-5: {status: pass, date: 2026-10-29, note: "info.list 先頭 00000 の nvr を除いた missing.bundle で inspect: rc0・stderr に除いた nvr のエントリ名つき警告・stdout に表と合計(パノラマ51)"}
+  FT-6: {status: pass, date: 2026-10-29, note: "M6 roundtrip -o: rc0。nvr97/八分木735/PLY8(エントリ数8)/写し372 全て不一致0、検証501件一致・所要3.1秒・最大メモリ576MB。照合A/B/C 不一致0(501件)。作業フォルダ差分は out.bundle のみ"}
+  FT-7: {status: pass, date: 2026-10-29, note: "VLX roundtrip --json: rc0・stdout 全体が1つの JSON(kinds/verify/elapsedMs/maxRssBytes あり)。nvr51・PLY0・不一致全種0、verify 184件一致。照合B 不一致0"}
+  FT-8: {status: pass, date: 2026-10-29, note: "-o なし・--work-dir 付き roundtrip: rc0・不一致0・「出力: なし(一時作業領域に書いて検証後に消した)」。作業フォルダの一覧は実行前と同一、work は空"}
+  FT-9: {status: pass, date: 2026-10-29, note: "--recompress: rc0・八分木662件不一致0(184秒、負荷あり)。hierarchy.bin/octree.bin 以外182エントリ(metadata.json含む)照合A不一致0。hierarchy 681記録で type/childMask/pointCount と非プロキシ662件の Brotli 解凍後 SHA-256 が一致"}
+  FT-10: {status: fail, date: 2026-10-29, note: "手順1・2とも rc0・結果 match(不一致0、out1/out2 作成・エントリ名列は一致)。期待の rc1・metadata.json 不一致は出ない: 実装は 新points=元points+(新pointCount合計-元合計) で改変済み points(+1)をそのまま書き戻す(詳細設計 04-05 §5.3)。見立て: 実装は詳細設計どおりで、仕様(points を階層から再導出する前提)が実装とずれている疑い。ただし points と階層の不整合を roundtrip が検出できない点は設計側で要判断"}
+  FT-11: {status: pass, date: 2026-10-29, note: "--jobs 1 と既定の roundtrip: 共に rc0・不一致0。a.bundle と b.bundle の SHA-256 が一致(ad0d7564…)"}
+  FT-12: {status: pass, date: 2026-10-29, note: "擬似端末(script)で 開く/変換/書く/検証 の4段階が「段階 件数/総数 エントリ名」で出る(nvr 名も)。非端末では err.txt 空・out.txt に進捗行なし。注: out.txt の結果行「検証: エントリ184件…」が段階語「検証」を字面で含む(進捗行ではない。仕様文言の字面解釈に要注意)"}
+  FT-13: {status: pass, date: 2026-10-29, note: "init: rc0・作業フォルダに level-scan_2026-10-29.mask.json だけ増加。version1・source{fileName,size=681941562,serial=cd75e42e…}・volumes/masks2d=[]・export={}。bundle の SHA-256 不変"}
+  FT-14: {status: pass, date: 2026-10-29, note: "init -o p/a.mask.json: rc0・形はFT-13と同じ・直下に作られない。既存への再実行は rc2「出力先が既にあります(置き換えるなら --force)」で SHA-256 不変。--force は rc0 で同形に置換、p に一時ファイルなし"}
+  FT-15: {status: pass, date: 2026-10-29, note: "export --project(通常と --json): 共に rc0、--json は全体が1つのJSON(copied501/nvr0)。照合A/B/C 不一致0(501件)。bundle・プロジェクトファイルの SHA-256 不変、一時ファイルなし"}
+  FT-16: {status: pass, date: 2026-10-29, note: "bundle 省略 export: プロジェクト隣の記録名 bundle で rc0・照合A不一致0。q 側(bundle無し)は rc2・stdout空・stderr に q/level-scan_2026-10-29.bundle を示す日本語エラー、out2 無し・ls不変・work空"}
+  FT-17: {status: pass, date: 2026-10-29, note: "最上位 x_future・source.x_note・export.x_opt を足したプロジェクトファイルで export: rc0・stderr空・照合A不一致0(184件)・プロジェクトファイル SHA-256 不変"}
+  FT-18: {status: pass, date: 2026-10-29, note: "既存出力先(dummy)への roundtrip/export は --force なしで rc2「出力先が既にあります」・SHA-256 不変・一時ファイルなし。--force 付きは両方 rc0、照合A不一致0"}
+  FT-19: {status: pass, date: 2026-10-29, note: "7実行(roundtrip: 相対/絶対/シンボリックリンク/ハードリンク、export -o bundle/プロジェクトファイル、init -o bundle)すべて rc2・stdout空・「出力先が入力の bundle(プロジェクトファイル)と同じです」。各実行後 SHA-256・サイズ・mtime・ファイル一覧不変、sym はリンクのまま"}
+  FT-20: {status: pass, date: 2026-10-29, note: "SIGINT を 1秒・2秒後(書き込み中)に送ると rc130・結果なし・out.bundle 無し・一覧不変・work 空・入力 SHA-256 不変。参考: 3秒後(M6が約3.1秒で完走する検証段階)では書き込み済みの out.bundle が残った(改名後の中断。設計 §4.3 の「出力先に何も残さない」の対象が検証段階を含むかは要確認)"}
+  FT-21: {status: fail, date: 2026-10-29, note: "6実行すべて rc2・stdout空・日本語・out1/out2 非作成・一覧不変・手順3 は nothing.bundle を示す。ただし手順4・5 のメッセージは「必須の任意指定がありません。」だけで --project / -o を示さない(i18n usage.missingMandatoryOptionValue に {option} が無い)。実装側の不足と見立て → common_causes[0]"}
+  FT-22: {status: pass, date: 2026-10-29, note: "終端レコード印を0にした b1: inspect/roundtrip とも判定J(rc2・「zip が壊れています: …b1.bundle」)。nvr データ中央64バイトをFFにした b2: roundtrip が rc2 で nvr(pano/00000.nvr)のエントリ名を示す。出力・work・一覧とも不変"}
+  FT-23: {status: fail, date: 2026-10-29, note: "none.bundle(bundle_<serial>.json無し)は inspect/roundtrip とも判定J(rc2・「bundle の構造が欠けています: bundle_<serial>.json」)。dup.bundle(2つ)は rc2・非破壊だが、メッセージが none と同じで 2 つのファイル名を示さない(bundle.ts readSite は候補が複数でも固定文字列 bundle_<serial>.json を渡す)。実装の不足と見立て(仕様は 2 つのファイル名を要求) → common_causes[0]"}
+  FT-24: {status: fail, date: 2026-10-29, note: "d1〜d3(フォルダ欠落・dataset.json 無し・alignment.json 無し)の inspect/roundtrip 6回は判定J合格(対象のフォルダ名/エントリ名を示す)。d4(site_transform=null)は rc2・非破壊だが、メッセージは alignment.json のエントリ名だけで site_transform の名前を示さない(仕様は示すことを要求)。実装の表示の不足と見立て → common_causes[0]"}
+  FT-25: {status: pass, date: 2026-10-29, note: "先頭印 NVR\\x02 / 末尾 RVX / サイズ表先頭+1 の3 bundle で roundtrip: すべて rc2・「nvr の形式が正しくありません: …/pano/00000.nvr」。出力無し・work空・一覧不変"}
+  FT-26: {status: pass, date: 2026-10-29, note: "t1(unknown_format)・t2(panorama_format 除去)・t3(M6 に cubemap)の roundtrip: 全て rc2・「nvr の型とエントリ数が合いません(型・件数): <フォルダ>/pano/00000.nvr」。t1 は値 unknown_format とフォルダ名、t2/t3 はエントリ名と件数不一致を示す。非破壊"}
+  FT-27: {status: pass, date: 2026-10-29, note: "nvr 本体の100バイト目を反転して roundtrip: rc2・「nvr の SHA-256 が合いません: 2020-11-01_17.25.29/pano/00000.nvr」(終了コード1の不一致報告ではない)。出力無し・work空・一覧不変"}
+  FT-28: {status: pass, date: 2026-10-29, note: "o1(encoding=DEFAULT)は encoding と metadata.json(フォルダ名入り)を示し rc2。o2(r の範囲先頭64バイトFF)・o3(r の pointCount+1)・o4(r の size=octree.bin長+1)は rc2・「点群のノードが読めません: …/octree.bin のノード r」。全て非破壊"}
+  FT-29: {status: pass, date: 2026-10-29, note: "p1(binary_big_endian)・p2(element vertex+1) の roundtrip: rc2・「PLY の形式が正しくありません(format / length): 2020-11-01_17.25.29/pointcloud-pcs.ply」。非破壊"}
+  FT-30: {status: pass, date: 2026-10-29, note: "version 無し(v0)・version=2(v2)の export: 共に rc2・非破壊・プロジェクトファイル SHA-256 不変。メッセージ「プロジェクトファイルの版を読めません(版 N。新しい版のツールで作られたか、版がありません)」。項目名は日本語の「版」で示す(英字 version ではない)。v0 は「版 。」と値が空"}
+  FT-31: {status: pass, date: 2026-10-29, note: "volumes=\"x\"・masks2d=[{}] で export: rc2・非破壊。stderr に「volumes: invalid_type, masks2d.0.id: …, masks2d.0.target: …, masks2d.0.shape: …」と両方の位置を列挙"}
+  FT-32: {status: pass, date: 2026-10-29, note: "別 serial は rc2・非破壊(「bundle の serial がプロジェクトファイルの記録と違います(記録…・実際…)」)。ファイル名・バイト数だけ違う場合は rc0、stderr にファイル名とバイト数の違いの警告2行、照合A不一致0(184件)"}
