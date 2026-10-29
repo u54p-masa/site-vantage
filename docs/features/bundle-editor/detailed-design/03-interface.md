@@ -1,0 +1,134 @@
+<!-- detailed-design.md の分割パーツ(3. I/F 詳細設計)。目次: ../detailed-design.md -->
+
+## 3. I/F 詳細設計(API / I/F ファイル)
+
+### 3.1. core の公開 API
+
+`index.ts` が export するもの。引数と戻り値の型の正はコード。
+
+| 名前 | 種類 | 責務 |
+|---|---|---|
+| `ZipReader.open(path)` | クラス | 元 bundle を読み取り専用で開き、エントリの一覧(§2.1 のメタデータ)を持つ。解凍して読む口(CRC-32 を検査する)・圧縮済みのまま読む口・全体を Buffer で読む口・ファイルへ解凍する口・閉じる口 |
+| `ZipWriter.create(path, options)` | クラス | 新しい zip を書く。圧縮済みのバイト列を写す口・deflate して足す口・閉じる口(中央ディレクトリと終端)・破棄する口。`options.zip64` は `auto`(既定)か `always`(試験用) |
+| `Bundle.open(path, options)` | クラス | ZipReader を持ち、§2.2 の構造を読む。サイト・データセット・パノラマ(データセット座標とサイト座標の姿勢・hidden)・点群と PLY のエントリを返す。パノラマの nvr を NvrArchive で開く口、PLY のヘッダだけを読む口、点群を作業領域へ取り出して PotreeCloud で開く口 |
+| `siteTransformOf`・`toSitePose` | 関数 | `site_transform` から回転と並進を作り、位置と四元数をサイト座標へ移す(§4.3) |
+| `NvrArchive.parse(bytes, format)`・`pack()` | クラス | §2.3 の検査と割り当て、梱包。`decodeDepth(entry)` で深度を返す |
+| `PotreeCloud.open(metadataText, hierarchyBytes, octreePath)` | クラス | ノードの一覧、ノードの圧縮済み・解凍後の読み出し、詰め直し(§4.5) |
+| `decodeNode`・`encodeNode` | 関数 | ノードの解凍後の中身と、点(整数座標・色・その他の属性のバイト列)の相互変換 |
+| `PlyCloud.parse(bytes)`・`serialize()` | クラス | §2.5 |
+| `MaskProject.load(path)`・`save(path)`・`createEmpty(source)` | クラス | §2.6・§4.7 |
+| `validateProject(value, path?)` | 関数 | プロジェクトファイルの値の版と検査(§2.6)。ファイルを経ない値にも使う |
+| `inspectBundle(path, options)` | 関数 | inspect の結果(§3.6 と同じ形のオブジェクト)を返す |
+| `roundtrip(options)`・`exportBundle(options)` | 関数 | 書き出しの流れ(§4.8)。結果の報告を返す |
+| `initProject(bundlePath, outPath, options)` | 関数 | 空のプロジェクトファイルを作る |
+| `BundleEditorError`・`ERROR_CODES`・`WARNING_CODES` | クラス・定数 | §3.2・§3.3 |
+| `WORK_DIR_PREFIX` | 定数 | 一時作業領域の名前の頭(§2.7)。CLI の 2 度目の SIGINT の後片付けが使う |
+| 進捗・警告の型 | 型 | §3.4 |
+
+- 書き出しの関数の options: `input`・`output`(roundtrip は省略可)・`workDir`・`jobs`・`force`・`signal`(AbortSignal)・`onProgress`・`onWarning`。roundtrip は `recompress`、export は `project`(パス)を足す。`pool` は試験用で、`'inline'` は worker を起動せずに同じ仕事を主スレッドで行い、`WorkerPool` のインスタンスを渡すとそれを使う(worker の異常終了や close の時機を試験から作るため。§4.9)。
+- 書き出しの関数は、出力先の検査(§4.10)を自分で行う。呼び手(CLI・後続の UI)に任せない(UI が検査を忘れても元 bundle を壊さないため)。
+
+### 3.2. エラー
+
+core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`params`(エントリ名・ノード名・パスなど、表示に差し込む値)を持つ。それ以外の例外(Node の I/O エラーなど)は境界で `INTERNAL` に包み、元の例外を `cause` に残す(入力が無い・書けない等の I/O エラーは下表の該当コードへ変換してから投げる)。
+
+| code | 状況 |
+|---|---|
+| `INPUT_NOT_FOUND` | 入力の bundle が無い・ファイルでない |
+| `OUTPUT_DIR_NOT_FOUND` | 出力先のフォルダが無い |
+| `OUTPUT_EXISTS` | 出力先が既にあり `force` が無い |
+| `OUTPUT_SAME_AS_INPUT` | 出力先が入力の bundle と同じ(`init` では bundle と同じ) |
+| `OUTPUT_SAME_AS_PROJECT` | export の出力先がプロジェクトファイルと同じ |
+| `ZIP_CORRUPT` | 中央ディレクトリが読めない・解凍の失敗・CRC-32 の不一致・圧縮済みのバイト列の長さの不一致 |
+| `STRUCTURE_MISSING` | §2.2 の構造の欠落 |
+| `NVR_FORMAT`・`NVR_TYPE`・`NVR_HASH` | §2.3 |
+| `DEPTH_FORMAT` | 深度 png が壊れている・8 ビット RGB でない |
+| `POTREE_FORMAT`・`POTREE_NODE` | §2.4 |
+| `PLY_FORMAT` | §2.5 |
+| `PROJECT_NOT_FOUND`・`PROJECT_VERSION`・`PROJECT_INVALID` | プロジェクトファイルが無い・JSON として読めない(`PROJECT_INVALID`)・版・検査違反 |
+| `PROJECT_BUNDLE_NOT_FOUND` | export で bundle を省き、プロジェクトファイルの隣に記録のファイル名が無い |
+| `PROJECT_SOURCE_MISMATCH` | export で bundle の serial が記録と違う |
+| `ABORTED` | `signal` による中断 |
+| `INTERNAL` | 上のどれでもない想定外 |
+
+- `params` の項目は、投げる関数がその値を知らないとき、文字列なら空文字、数なら -1 にする(例: 文脈なしで呼ばれた深度の復号の `DEPTH_FORMAT` は `{ entry: '', index: -1 }`)。項目を省かないのは、辞書の差し込みと `--json` の形をコードごとに固定するため。
+- roundtrip の不一致は例外ではなく報告の値で返す(機能設計 §4.4)。
+- worker の中で起きた `BundleEditorError` は `code` と `params` で主スレッドへ運んで作り直す。worker が異常終了したときは `INTERNAL`。
+- どの例外でも、書き出しの関数は戻る前に §2.7 の後片付けを終える。
+
+### 3.3. 警告
+
+`onWarning` に `{ code, params }` で渡し、処理は続ける。code は `DUPLICATE_ENTRY_NAME`(重複したどの名前にも出す。§2.1)・`PANO_NVR_MISSING`・`PANO_INFO_MISSING`・`NVR_NOT_LISTED`・`VISIBILITY_MISSING`(§2.2)、`PROJECT_SOURCE_NAME_DIFFERS`・`PROJECT_SOURCE_SIZE_DIFFERS`(export の識別。機能設計 §4.4)。inspect の結果の `warnings` にも同じものが入る。
+
+### 3.4. 進捗イベント
+
+`onProgress` に `{ phase, done, total, entry }` を渡す。`phase` は `open`・`transform`・`write`・`verify`。`transform` の総数は変換の単位(パノラマの nvr・八分木のノード・PLY)の数、`write` と `verify` の総数はエントリ数。`transform` と `write` は交互に来る(書き手は元の順に待つため)。呼ぶ頻度は core で間引かない(表示の間引きは受け手の責務)。
+
+### 3.5. CLI のコマンドと終了コード
+
+コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。
+
+| 終了コード | 条件 |
+|---|---|
+| 0 | 成功(roundtrip は不一致 0 件、ヘルプの表示) |
+| 1 | roundtrip の不一致が 1 件以上(出力は書き終えている) |
+| 2 | `BundleEditorError`(`ABORTED` を除く)・引数の誤り |
+| 130 | SIGINT による中断(一時ファイルと作業領域を消してから終わる) |
+
+- commander は `exitOverride()` にし、commander の例外は辞書の日本語(`usage.<commander のコード>`)で表示して 2 で終える。commander の既定の終了コード 1 は不一致と衝突するので使わない。ヘルプも見出し・説明を辞書から入れる。
+- 標準出力は結果だけ(`--json` のときは JSON 1 つだけ)。進捗・警告・エラーは標準エラー。進捗は標準エラーが端末のときだけ、1 行を上書きして 100 ms に 1 回まで描く。
+- `--jobs` は 1 以上の整数(既定は `os.availableParallelism() − 1`、最小 1)。`--work-dir` は在るフォルダ。違えば引数の誤り。
+- SIGINT を受けたら AbortController を中断し、後片付けの完了を待って 130 で終える。後片付けの途中で 2 度目の SIGINT を受けたら、CLI が書き出しのコマンドの出力先のフォルダと `--work-dir`(無ければ OS の一時フォルダ)の直下から、自分の pid を名前に持つ `.partial` のファイルと `WORK_DIR_PREFIX` + pid で始まる作業領域だけを同期で消し、直ちに 130 で終える(他のプロセスのものは名前で除く。§2.7)。
+
+### 3.6. --json の形
+
+数値はバイト・件数・ミリ秒。位置は `[x, y, z]`、向きは `[w, x, y, z]`(サイト座標)。
+
+inspect:
+
+| キー | 内容 |
+|---|---|
+| `command` | `"inspect"` |
+| `file` | `path`・`size`・`entries` |
+| `site` | `name`・`serial` |
+| `datasets[]` | `folder`・`datasetId`・`name`・`device`・`panoramaFormat`(dataset.json の値。無ければ null)・`panoramaCount`・`hiddenCount`・`points`(点群が無ければ null)・`plyVertices`(PLY が無ければ null)・`panoramas[]` |
+| `datasets[].panoramas[]` | `index`(数)・`name`(`00000`)・`position`・`orientation`・`hidden`(true / false / null) |
+| `totals` | `datasets`・`panoramas`・`points` |
+| `warnings[]` | `code`・`params` |
+
+roundtrip:
+
+| キー | 内容 |
+|---|---|
+| `command` | `"roundtrip"` |
+| `input` | `path`・`size`・`entries` |
+| `output` | `path`(`-o` が無ければ null)・`size` |
+| `recompress` | 真偽 |
+| `result` | `"match"` か `"mismatch"`(終了コード 0 / 1 に対応) |
+| `kinds` | `nvr`・`octree`・`ply`・`copied` のそれぞれに `total`・`match`・`mismatch` |
+| `mismatches[]` | `kind`・`entry`(エントリ名)・`location`(下記) |
+| `verify` | `entries`・`match`・`mismatch`・`mismatches[]`(`index`・`entry`・`reason`: `name`・`order`・`size`・`crc`・`missing`・`extra`・`content`) |
+| `elapsedMs`・`maxRssBytes` | 所要時間・最大 RSS(`process.resourceUsage().maxRSS` を換算。worker スレッドを含む) |
+
+- `kinds.octree` はノードを単位に数え、`metadata.json`・`hierarchy.bin`・`octree.bin` のファイルとしての不一致も同じ種類に数える。`kinds.copied` は写したエントリの数で、不一致は段 5 で見つかったものを数える。
+- `location` の形: nvr は `{ part: "entry", index, type: "image" | "depth", level, face, row, col }` か `{ part: "magic" | "sizeTable" | "footer" }`。八分木のノードは `{ node, byteOffset }`、ファイルは `{ file, byteOffset }`。PLY は `{ part: "header" | "trailer", byteOffset }` か `{ part: "vertex", vertex }`。写したエントリは `{ byteOffset }`(最初に食い違った解凍後のバイト位置)。
+
+export: `command`・`input`・`project`・`output`(`path`・`size`)・`kinds`(`copied` と各種の変換の件数)・`elapsedMs`・`warnings[]`。
+
+### 3.7. 表示文言の辞書
+
+`packages/cli/src/i18n/ja.json` は入れ子の JSON で、コードは `t('<名前空間>.<キー>', params)` で引く(`{name}` の形の差し込み)。名前空間は次のとおり。
+
+| 名前空間 | 中身 |
+|---|---|
+| `cli` | プログラムとコマンドの説明、任意指定の説明 |
+| `help` | ヘルプの見出し(使い方・引数・任意指定・コマンド) |
+| `usage` | 引数の誤り。キーは commander のエラーコード(`commander.unknownOption` → `usage.unknownOption` の形) |
+| `inspect` | 表の見出し・列名・「なし」・合計・パノラマの型の表示名 |
+| `roundtrip` | 種類名・列名・不一致の箇所の書式・検証・所要時間・最大メモリ・一致 / 不一致の結論 |
+| `export`・`init` | 完了の表示 |
+| `progress` | 段階名と進捗の行 |
+| `warning` | `warning.<警告コード>` |
+| `error` | `error.<エラーコード>`、`error.interrupted`(SIGINT) |
+
+- 不変条件: `ERROR_CODES`・`WARNING_CODES` の全コードに辞書のキーがあり、`error`・`warning` に余分なキーが無い。コードが `t()` に渡すキーはすべて辞書にある(単体試験で見る)。辞書に無いキーを引いたら例外にする。

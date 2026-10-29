@@ -9,50 +9,55 @@
 | [README.md](README.md) | (全体) | 1.6KB | feature: bundle-editor |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
 | | 2. 関連タスク (L26) | 0.3KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
-| [detailed-design.md](detailed-design.md) | (全体) | 49.4KB | feature: bundle-editor |
-| | 1. ファイル構成設計 (L13) | 0.0KB |  |
-| | 　1.1. ワークスペースの構成 (L15) | 2.3KB | リポジトリ最上位の bundle-editor/ を npm workspaces のルートにする。… |
-| | 　1.2. 依存パッケージと版 (L55) | 1.2KB | 版は公開から 2 週間以上たった確定版を完全一致で固定する(^ を付けない)。 |
-| | 　1.3. TypeScript とテストの設定 (L75) | 1.3KB | ESM("type": "module")・module: nodenext。相対 import は… |
-| | 　1.4. 既存コードとの結合点 (L82) | 0.4KB | コードの結合は無い。mmview2 の PotreeHierarchyReader・morton-d… |
-| | 2. データ詳細設計(DB / ファイル) (L87) | 0.0KB |  |
-| | 　2.1. zip のエントリの識別と写すメタデータ (L89) | 1.9KB | エントリの識別は中央ディレクトリ上の番号(0 始まり)。名前は判定と表示に使い、書くときは元の名前の… |
-| | 　2.2. bundle の構造の読み方 (L98) | 2.4KB | 対象 | エントリ名 | 読む値 | |
-| | 　2.3. nvr のバイト配置とエントリの割り当て (L117) | 1.4KB | 配置: NVR\x01(4 バイト)・本体(エントリのバイト列の連結)・サイズ表(エントリ数 × 4… |
-| | 　2.4. Potree 2.0 のバイト配置 (L131) | 2.6KB | metadata.json は JSON.parse で読み、encoding・attributes… |
-| | 　2.5. PLY (L143) | 1.1KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
-| | 　2.6. プロジェクトファイルのスキーマ (L151) | 2.5KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
-| | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L178) | 1.4KB | もの | 置き場 | 作る時 | 消す時 | |
-| | 3. I/F 詳細設計(API / I/F ファイル) (L190) | 0.0KB |  |
-| | 　3.1. core の公開 API (L192) | 2.8KB | index.ts が export するもの。引数と戻り値の型の正はコード。 |
-| | 　3.2. エラー (L216) | 2.0KB | core が投げる例外は BundleEditorError だけで、code(下表)・params… |
-| | 　3.3. 警告 (L243) | 0.4KB | onWarning に { code, params } で渡し、処理は続ける。code は DUP… |
-| | 　3.4. 進捗イベント (L247) | 0.4KB | onProgress に { phase, done, total, entry } を渡す。pha… |
-| | 　3.5. CLI のコマンドと終了コード (L251) | 1.3KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
-| | 　3.6. --json の形 (L267) | 2.3KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
-| | 　3.7. 表示文言の辞書 (L302) | 1.2KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
-| | 4. 関数・クラス等プログラムレベル設計 (L320) | 0.0KB |  |
-| | 　4.1. ZipReader (L322) | 0.9KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
-| | 　4.2. ZipWriter と records (L329) | 1.3KB | records.ts はローカルヘッダ・中央ディレクトリの記録・ZIP64 の拡張フィールド・ZIP… |
-| | 　4.3. Bundle と座標変換 (L337) | 0.8KB | Bundle.open は §2.2 の JSON だけを解凍して読む。nvr・octree.bin… |
-| | 　4.4. NvrArchive (L343) | 0.3KB | 解析は入力の Buffer を写さず、各エントリをその部分の view として持つ。版の 3 バイト… |
-| | 　4.5. PotreeCloud とノードの符号化 (L348) | 2.2KB | hierarchy.ts は hierarchy.bin を解析して、実ノード(名前・記録の位置・p… |
-| | 　4.6. PlyCloud (L357) | 0.4KB | 解析はヘッダの文字列・頂点より前のバイト列・頂点の記録(1 つの連続した Buffer と記録の大き… |
-| | 　4.7. MaskProject (L361) | 0.4KB | load は BOM を除いて JSON として読み、version を先に見てから zod で検査… |
-| | 　4.8. 書き出しの流れ(pipeline) (L367) | 0.8KB | plan.ts はエントリごとの扱いを決める: copy・nvr(データセットとパノラマの番号)・c… |
-| | 　4.9. worker プール (L373) | 1.2KB | WorkerPool は「仕事を渡して結果の Promise を得る」「閉じる」の 2 つの口を持ち… |
-| | 　4.10. 非破壊の判定(output-guard) (L380) | 0.6KB | 入力は realpath、出力先は在れば realpath、無ければ親フォルダの realpath … |
-| | 　4.11. CLI (L386) | 0.5KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
-| | 5. 主要な処理のプログラムレベル処理フロー (L392) | 0.0KB |  |
-| | 　5.1. 開くと仕分け(段 1・2) (L394) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND)。export はプロジェクトフ… |
-| | 　5.2. 書き出しのループ(段 3・4) (L402) | 1.0KB | 1. エントリを元の順に 1 つずつ書く。先読みの窓の中の nvr・PLY は、解凍して読んだバイト… |
-| | 　5.3. 点群のまとまり (L411) | 0.6KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
-| | 　5.4. 検証(段 5。roundtrip のみ) (L418) | 0.9KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
-| | 　5.5. 中断と後片付け (L425) | 0.6KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
-| | 　5.6. init (L431) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
-| | 　5.7. 単体試験の合成データ (L437) | 2.3KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
-| | 6. 対応関係 (L452) | 1.9KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
-| | 7. 既知の制約 (L470) | 0.7KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
+| [detailed-design/01-02-files-data.md](detailed-design/01-02-files-data.md) | (全体) | 21.6KB | リポジトリ最上位の bundle-editor/ を npm workspaces のルートにする。… |
+| | 1. ファイル構成設計 (L3) | 0.0KB |  |
+| | 　1.1. ワークスペースの構成 (L5) | 2.3KB |  |
+| | 　1.2. 依存パッケージと版 (L46) | 1.2KB | 版は公開から 2 週間以上たった確定版を完全一致で固定する(^ を付けない)。 |
+| | 　1.3. TypeScript とテストの設定 (L66) | 1.8KB | ESM("type": "module")・module: nodenext。相対 import は… |
+| | 　1.4. 既存コードとの結合点 (L74) | 0.4KB | コードの結合は無い。mmview2 の PotreeHierarchyReader・morton-d… |
+| | 2. データ詳細設計(DB / ファイル) (L79) | 0.0KB |  |
+| | 　2.1. zip のエントリの識別と写すメタデータ (L81) | 2.1KB | エントリの識別は中央ディレクトリ上の番号(0 始まり)。名前は判定と表示に使い、書くときは元の名前の… |
+| | 　2.2. bundle の構造の読み方 (L90) | 2.4KB | 対象 | エントリ名 | 読む値 | |
+| | 　2.3. nvr のバイト配置とエントリの割り当て (L109) | 1.5KB | 配置: NVR\x01(4 バイト)・本体(エントリのバイト列の連結)・サイズ表(エントリ数 × 4… |
+| | 　2.4. Potree 2.0 のバイト配置 (L123) | 2.9KB | metadata.json は JSON.parse で読み、encoding・attributes… |
+| | 　2.5. PLY (L136) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
+| | 　2.6. プロジェクトファイルのスキーマ (L145) | 3.0KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
+| | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L173) | 1.8KB | もの | 置き場 | 作る時 | 消す時 | |
+| [detailed-design/03-interface.md](detailed-design/03-interface.md) | (全体) | 11.8KB | index.ts が export するもの。引数と戻り値の型の正はコード。 |
+| | 3. I/F 詳細設計(API / I/F ファイル) (L3) | 0.0KB |  |
+| | 　3.1. core の公開 API (L5) | 3.2KB |  |
+| | 　3.2. エラー (L31) | 2.4KB | core が投げる例外は BundleEditorError だけで、code(下表)・params… |
+| | 　3.3. 警告 (L59) | 0.4KB | onWarning に { code, params } で渡し、処理は続ける。code は DUP… |
+| | 　3.4. 進捗イベント (L63) | 0.4KB | onProgress に { phase, done, total, entry } を渡す。pha… |
+| | 　3.5. CLI のコマンドと終了コード (L67) | 1.6KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
+| | 　3.6. --json の形 (L83) | 2.3KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
+| | 　3.7. 表示文言の辞書 (L118) | 1.2KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
+| [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 19.8KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
+| | 4. 関数・クラス等プログラムレベル設計 (L3) | 0.0KB |  |
+| | 　4.1. ZipReader (L5) | 0.9KB |  |
+| | 　4.2. ZipWriter と records (L12) | 1.7KB | records.ts はローカルヘッダ・中央ディレクトリの記録・ZIP64 の拡張フィールド・ZIP… |
+| | 　4.3. Bundle と座標変換 (L21) | 0.8KB | Bundle.open は §2.2 の JSON だけを解凍して読む。nvr・octree.bin… |
+| | 　4.4. NvrArchive (L27) | 0.3KB | 解析は入力の Buffer を写さず、各エントリをその部分の view として持つ。版の 3 バイト… |
+| | 　4.5. PotreeCloud とノードの符号化 (L32) | 2.6KB | hierarchy.ts は hierarchy.bin を解析して、実ノード(名前・記録の位置・p… |
+| | 　4.6. PlyCloud (L42) | 0.4KB | 解析はヘッダの文字列・頂点より前のバイト列・頂点の記録(1 つの連続した Buffer と記録の大き… |
+| | 　4.7. MaskProject (L46) | 0.9KB | load は BOM を除いて JSON として読み、version を先に見てから zod で検査… |
+| | 　4.8. 書き出しの流れ(pipeline) (L53) | 0.8KB | plan.ts はエントリごとの扱いを決める: copy・nvr(データセットとパノラマの番号)・c… |
+| | 　4.9. worker プール (L59) | 1.9KB | WorkerPool は「仕事を渡して結果の Promise を得る」「閉じる」の 2 つの口を持ち… |
+| | 　4.10. 非破壊の判定(output-guard) (L69) | 1.2KB | 入力は realpath、出力先は在れば realpath、無ければ親フォルダの realpath … |
+| | 　4.11. CLI (L76) | 0.5KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
+| | 5. 主要な処理のプログラムレベル処理フロー (L82) | 0.0KB |  |
+| | 　5.1. 開くと仕分け(段 1・2) (L84) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND。§4.10 の判定の最初に置く)… |
+| | 　5.2. 書き出しのループ(段 3・4) (L92) | 1.0KB | 1. エントリを元の順に 1 つずつ書く。先読みの窓の中の nvr・PLY は、解凍して読んだバイト… |
+| | 　5.3. 点群のまとまり (L101) | 0.7KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
+| | 　5.4. 検証(段 5。roundtrip のみ) (L108) | 0.9KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
+| | 　5.5. 中断と後片付け (L115) | 1.0KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
+| | 　5.6. init (L122) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
+| | 　5.7. 単体試験の合成データ (L128) | 2.3KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
+| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 2.7KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 6. 対応関係 (L3) | 1.9KB |  |
+| | 7. 既知の制約 (L21) | 0.7KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
+| [detailed-design.md](detailed-design.md) | (全体) | 1.7KB | feature: bundle-editor |
+| | 本文の分割(目次) (L13) | 1.2KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design.md](functional-design.md) | (全体) | 28.2KB | feature: bundle-editor |
 | | 1. アーキテクチャ設計 (L11) | 0.0KB |  |
 | | 　1.1. 構成要素 (L13) | 1.9KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
