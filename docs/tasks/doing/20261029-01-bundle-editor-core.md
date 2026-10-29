@@ -59,7 +59,7 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
 - [x] 7. 詳細設計 + 単体試験仕様 作成(`detailed-design.md` / `test-unit.md`)
 - [x] 8. 実装
 - [x] 9. 単体試験 実施・デバッグ
-- [ ] 10. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 人間が確定を宣言
+- [x] 10. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 人間が確定を宣言
 - [ ] 11. 機能試験(E2E)実施・デバッグ(本タスクの E2E は CLI の実行。サンプル bundle の往復で元と一致すること)
 - [ ] 12. 総合試験(受入 + 非機能)実施・デバッグ(往復した bundle を IVION に上げて取り込めることまで。アップロードはユーザーが行う)
 
@@ -82,7 +82,7 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
   - 上流レビュー(Codex・要件+機能設計): 実施せず(運用の決まり: Codex レビューを呼ばない。人間の壁打ちと承認で代替)。
   - 総合試験仕様レビュー(Codex): 実施せず(同上)。要件カバレッジはオーケストレータが数え直した: REQ-1〜8・AC-1〜6 の全 14 件に req_ref あり、穴 0・宛先不明 0(18 ケース)。作成者の要確認 6 点は機能設計へ確定事項として渡して解消(roundtrip の作り直し・init・識別の食い違い・hidden の件数・性能目安・辞書の置き場)。
   - 人間の指示による追加の Codex レビュー(無ければ「なし」):
-- 実物レビュー: 確認した内容 / 指摘と対応(どの層を変えたか)/ 確定日:
+- 実物レビュー: ビルドした CLI を両サンプルに当てた出力(inspect の表・roundtrip の種類ごとの件数と検証・所要時間とメモリ・init と export・入力と同じ出力先の拒否)を提示。M6 roundtrip 2.9 秒・580 MB、VLX 6.7 秒・652 MB、ともに全件一致。指摘なし。2026-10-29 ユーザーが確定。往復した 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)を IVION の取り込み確認(AC-4・ST-10)のためユーザーへ渡した。
 - 主な実装(ファイル・コミット): bundle-editor/packages/core(zip・bundle・nvr・potree・ply・project・pipeline・workers)と packages/cli(4 コマンド・表示部品)。ユーザー指示「可能な限り並列で」に従い、土台 → 6 担当並行(zip / nvr / potree / ply・project・transform / 出力先判定・プール / CLI 表示部品)→ bundle と worker の仕事・比較 → 書き出しの流れと CLI のコマンド、の順で担当を分けた。主なコミットは bb86bf7fb(土台)〜 392bc0f1c(書き出しの流れと CLI。全 34 ファイル・470 件が緑)。
 - 実サンプルでの roundtrip(F2 の担当が実測): M6(610MB)・VLX(650MB)とも全件一致・各 3.1 秒(jobs 31)。--recompress は 51.1 秒で全件一致。最大 RSS は jobs 31 で約 2 GB、worker 1 本あたり約 75 MB(jobs 1 で 317 MB、4 で 573 MB)。機能設計の目安「入力の 1/2 未満」は jobs 1 でも満たせないため、推奨で決めた: 既定の並列数を「論理コア数 − 1 と 4 の小さいほう」にし、目安を「既定の並列数で最大 RSS 1 GB 以下・bundle の大きさに比例しない」に改めた(機能設計 §2.1・§4.2 と ST-P2 の判定を直した)。
 - 試験仕様の食い違いの是正: 合成 bundle M の定義から同名のエントリを外し、UT-130 の入力を変種 duplicateEntry: true に直した。UT-159 の期待に validateProject・WORK_DIR_PREFIX を足した(詳細設計 §3.1 の 20 個に合わせた)。
