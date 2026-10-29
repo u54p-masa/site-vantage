@@ -1,0 +1,102 @@
+{
+  "app": {
+    "title": "NavVis bundle 編集ツール",
+    "titleWithBundle": "{dirty}{fileName} — NavVis bundle 編集ツール",
+    "bundleFilter": "NavVis bundle",
+    "allFilesFilter": "すべてのファイル",
+    "projectFilter": "プロジェクトファイル",
+    "close": "閉じる",
+    "maskTitle": "マスク",
+    "maskEmpty": "マスクはまだありません"
+  },
+  "topBar": {
+    "open": "開く",
+    "openBundle": "bundle を開く",
+    "openProject": "プロジェクトを開く",
+    "newProject": "プロジェクトを新規作成",
+    "save": "保存",
+    "saveProject": "保存",
+    "saveProjectAs": "別名で保存",
+    "export": "書き出し",
+    "pano": "パノラマ",
+    "cloud": "点群",
+    "noProject": "プロジェクトなし",
+    "newProjectName": "(新規)",
+    "dirtyMark": "●"
+  },
+  "list": {
+    "title": "データセット",
+    "count": "{count} 枚",
+    "hidden": "(非表示)",
+    "noImage": "(画像なし)",
+    "empty": "bundle を開いていません"
+  },
+  "view": {
+    "openPrompt": "bundle を開いてください",
+    "opening": "bundle を開いています…",
+    "noPanorama": "表示できる地点がありません。点群表示は選べます",
+    "panoFailed": "この地点は表示できません: {reason}",
+    "level": "解像度: {size} px の段({level} / {count} 段)",
+    "readerExited": "読み取りプロセスが止まりました。bundle を閉じました",
+    "markerLabel": "{dataset} / {name}"
+  },
+  "cloud": {
+    "counts": "表示 {drawn} / 上限 {budget} 点",
+    "pointSize": "点の大きさ",
+    "budget": "上限",
+    "pointSizeOption": "{size} px",
+    "budgetOption": "{count} 万点",
+    "workDirUnavailable": "一時作業領域を作れないため、点群を描けません",
+    "preparing": "点群を準備しています({done} / {total} データセット)"
+  },
+  "map": {
+    "title": "2D 地図",
+    "empty": "地図はありません"
+  },
+  "status": {
+    "bundle": "bundle",
+    "bundleValue": "{fileName}・{sizeMb} MB・データセット {datasets}・パノラマ {panoramas}",
+    "view": "表示",
+    "panoValue": "{dataset} / {name} / {level}",
+    "cloudValue": "{drawn} / {budget} 点・読み込み中 {loading} ノード",
+    "moving": "移動中",
+    "loading": "読み込み",
+    "openingPhase": "{phase} {done} / {total}",
+    "cloudPrepare": "点群の準備 {done} / {total} データセット",
+    "warnings": "警告",
+    "warningCount": "{count} 件",
+    "warningsTitle": "警告の一覧",
+    "phaseZip": "zip を読む",
+    "phaseStructure": "構造を読む"
+  },
+  "project": {
+    "mismatch": "隣のプロジェクトファイルは別の bundle のものなので開きませんでした({fields}): {path}",
+    "invalid": "隣のプロジェクトファイルを開けませんでした: {reason}",
+    "openMismatch": "プロジェクトファイルは別の bundle のものなので開きませんでした({fields}): {path}",
+    "openInvalid": "プロジェクトファイルを開けませんでした: {reason}",
+    "saved": "保存しました: {path}",
+    "saveFailed": "保存できませんでした: {reason}",
+    "fieldFileName": "ファイル名",
+    "fieldSize": "大きさ",
+    "fieldSerial": "serial"
+  },
+  "confirm": {
+    "title": "未保存の変更",
+    "openBundle": "プロジェクトに未保存の変更があります。別の bundle を開く前に保存しますか?",
+    "openProject": "プロジェクトに未保存の変更があります。別のプロジェクトを開く前に保存しますか?",
+    "newProject": "プロジェクトに未保存の変更があります。新規作成の前に保存しますか?",
+    "closeBundle": "プロジェクトに未保存の変更があります。閉じる前に保存しますか?",
+    "save": "保存する",
+    "discard": "保存しない",
+    "cancel": "キャンセル"
+  },
+  "appError": {
+    "WORK_DIR_UNAVAILABLE": "一時作業領域を作れない・書けません",
+    "NOT_OPEN": "bundle を開いていません"
+  },
+  "appWarning": {
+    "SITE_MODEL_UNREADABLE": "階の情報(site_model.json)を読めませんでした: {entry}",
+    "MAP_UNREADABLE": "地図の置き方(map.2cm.yaml)を読めませんでした: {dataset}",
+    "CLOUD_UNREADABLE": "点群を読めませんでした({code}): {dataset}"
+  }
+}

@@ -1,0 +1,118 @@
+// 1 地点の背景の球・立方体(詳細設計 §4.23)。地点の siteQuaternion で回し、位置はいつもカメラの位置に置く。
+// depthWrite・depthTest を切って最初に描く。正距円筒は 1 区画を 8 × 8 の格子の球面、キューブは 1 区画を 1 枚の平面にする。
+// ImageBitmap では flipY が効かないので、区画の UV を画像の上端が v = 0 になる向きで張る。
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, LinearFilter, Mesh, MeshBasicMaterial, NoColorSpace, Quaternion, Texture } from 'three';
+import { REGION_COUNT, regionDirection, type PanoFormat, type Quat } from '../../shared/pano-geometry.ts';
+
+const RADIUS = 50;
+const GRID = 8;
+
+function regionGeometry(format: PanoFormat, m: number): BufferGeometry {
+  const segments = format === 'equirect' ? GRID : 1;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  for (let j = 0; j <= segments; j++) {
+    for (let i = 0; i <= segments; i++) {
+      const s = i / segments;
+      const t = j / segments;
+      let d = regionDirection(format, m, s, t);
+      // キューブは面の平面に置く(タイルの中の画素が面の上で線形に並ぶため)。
+      if (format === 'cubemap') {
+        const k = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
+        d = [d[0] / k, d[1] / k, d[2] / k];
+      }
+      positions.push(d[0] * RADIUS, d[1] * RADIUS, d[2] * RADIUS);
+      uvs.push(s, t);
+    }
+  }
+  const index: number[] = [];
+  for (let j = 0; j < segments; j++) {
+    for (let i = 0; i < segments; i++) {
+      const a = j * (segments + 1) + i;
+      const b = a + 1;
+      const c = a + segments + 1;
+      const e = c + 1;
+      index.push(a, c, b, b, c, e);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
+  g.setIndex(index);
+  return g;
+}
+
+const GEOMETRY_CACHE: Partial<Record<PanoFormat, BufferGeometry[]>> = {};
+
+function geometries(format: PanoFormat): BufferGeometry[] {
+  let list = GEOMETRY_CACHE[format];
+  if (list === undefined) {
+    list = Array.from({ length: REGION_COUNT[format] }, (_, m) => regionGeometry(format, m));
+    GEOMETRY_CACHE[format] = list;
+  }
+  return list;
+}
+
+export class PanoNode {
+  readonly key: string;
+  readonly format: PanoFormat;
+  readonly group = new Group();
+  readonly #materials: MeshBasicMaterial[] = [];
+  readonly #bitmaps: (ImageBitmap | null)[] = [];
+  #disposed = false;
+
+  constructor(key: string, format: PanoFormat, quaternion: Quat) {
+    this.key = key;
+    this.format = format;
+    const [w, x, y, z] = quaternion;
+    this.group.quaternion.copy(new Quaternion(x, y, z, w));
+    for (const g of geometries(format)) {
+      const material = new MeshBasicMaterial({ color: 0x000000, side: DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 1 });
+      const mesh = new Mesh(g, material);
+      mesh.renderOrder = -10;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.#materials.push(material);
+      this.#bitmaps.push(null);
+    }
+  }
+
+  setRenderOrder(order: number): void {
+    for (const child of this.group.children) child.renderOrder = order;
+  }
+
+  setOpacity(opacity: number): void {
+    for (const m of this.#materials) m.opacity = opacity;
+  }
+
+  /** 区画にタイルを貼る(前のテクスチャは dispose、ImageBitmap は close)。 */
+  setTile(region: number, bitmap: ImageBitmap): void {
+    const material = this.#materials[region];
+    if (material === undefined || this.#disposed) {
+      bitmap.close();
+      return;
+    }
+    const texture = new Texture(bitmap);
+    texture.flipY = false;
+    texture.colorSpace = NoColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = LinearFilter;
+    texture.needsUpdate = true;
+    material.map?.dispose();
+    this.#bitmaps[region]?.close();
+    material.map = texture;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
+    this.#bitmaps[region] = bitmap;
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    this.group.removeFromParent();
+    for (const m of this.#materials) {
+      m.map?.dispose();
+      m.dispose();
+    }
+    for (const b of this.#bitmaps) b?.close();
+  }
+}

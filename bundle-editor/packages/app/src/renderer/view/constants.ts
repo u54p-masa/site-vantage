@@ -1,0 +1,17 @@
+// ビューの値(機能設計 §2.9〜§2.12。実物レビューで決め直す)。
+
+/** マーカーの円盤の半径(m)。 */
+export const MARKER_RADIUS_M = 0.25;
+/** クロスフェードの時間(ms)。 */
+export const FADE_MS = 500;
+/** クリックとみなす押してからの移動(px)。 */
+export const CLICK_SLOP_PX = 4;
+/** 選び直しの最短の間隔(ms)。 */
+export const RESELECT_INTERVAL_MS = 100;
+/** 点群表示に入ったときの注視点までの距離(m)。 */
+export const ORBIT_TARGET_DISTANCE_M = 5;
+/** 点群のノードの同時の読み込み数。 */
+export const MAX_NODE_LOADS = 4;
+/** カメラの近い面と遠い面(パノラマ・点群)。 */
+export const PANO_NEAR_FAR = [0.05, 1000] as const;
+export const CLOUD_NEAR_FAR = [0.1, 10000] as const;

@@ -11,5 +11,5 @@
       "@bundle-editor/core": ["./packages/core/src/index.ts"]
     }
   },
-  "include": ["packages/*/src", "packages/*/src/**/*.json", "packages/*/test"]
+  "include": ["packages/core/src", "packages/cli/src", "packages/cli/src/**/*.json", "packages/core/test", "packages/cli/test"]
 }

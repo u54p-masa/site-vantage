@@ -1,0 +1,203 @@
+// プロジェクトの状態(詳細設計 §4.22・§5.17)。無し / 新規 / 開いている と、保存した時点の中身の文字列・未保存の印。
+// 未保存の印は「今の値を 2 字下げの JSON にした文字列 ≠ 保存した時点の文字列」。新規で中身が空なら偽。
+import { computed, signal } from '@angular/core';
+import type { ProjectState } from '../../shared/protocol.ts';
+import type { ProtocolError } from '../../shared/summary.ts';
+import { asProtocolError } from './reader-client.service.ts';
+
+export type ProjectKind = 'none' | 'new' | 'opened';
+
+export interface ProjectSource {
+  readonly fileName: string;
+  readonly size: number;
+  readonly serial: string;
+}
+
+export interface ProjectDeps {
+  /** 今の読み取りプロセスへ projectSave を送る。 */
+  projectSave(args: { path: string; bundlePath: string; value: unknown; mode: 'create' | 'overwrite' }): Promise<'saved' | 'exists'>;
+  projectOpen(path: string): Promise<ProjectState>;
+  saveProjectDialog(defaultPath: string): Promise<string | null>;
+  openProjectDialog(): Promise<string | null>;
+  setDirty(dirty: boolean): void;
+}
+
+/** 理由の知らせ(文言にするのは部品)。 */
+export type ProjectNotice =
+  | { readonly kind: 'mismatch'; readonly path: string; readonly fields: readonly string[]; readonly onOpen: boolean }
+  | { readonly kind: 'invalid'; readonly error: ProtocolError; readonly onOpen: boolean }
+  | { readonly kind: 'saveFailed'; readonly error: ProtocolError }
+  | { readonly kind: 'saved'; readonly path: string };
+
+const toText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
+
+/** core の createEmpty と同じ中身。 */
+export function emptyProject(source: ProjectSource): unknown {
+  return { version: 1, source: { fileName: source.fileName, size: source.size, serial: source.serial }, volumes: [], masks2d: [], export: {} };
+}
+
+export class ProjectStore {
+  readonly #deps: ProjectDeps;
+  readonly kind = signal<ProjectKind>('none');
+  readonly path = signal<string | null>(null);
+  readonly value = signal<unknown>(null);
+  readonly notice = signal<ProjectNotice | null>(null);
+  readonly #savedText = signal<string | null>(null);
+  #defaultPath = '';
+  #bundlePath = '';
+  #source: ProjectSource | null = null;
+  /** 次の「保存」を別名で保存に回す。 */
+  #forceSaveAs = false;
+  #lastDirty = false;
+
+  readonly dirty = computed(() => this.kind() !== 'none' && this.#savedText() !== null && toText(this.value()) !== this.#savedText());
+
+  constructor(deps: ProjectDeps) {
+    this.#deps = deps;
+  }
+
+  get defaultPath(): string {
+    return this.#defaultPath;
+  }
+
+  /** bundle を開いた直後の projectProbe の結果を当てる。 */
+  applyProbe(state: ProjectState, bundlePath: string, source: ProjectSource): void {
+    this.#bundlePath = bundlePath;
+    this.#source = source;
+    this.#defaultPath = state.defaultPath;
+    this.notice.set(null);
+    if (state.kind === 'opened') {
+      this.#setOpened(state.path, state.value);
+      return;
+    }
+    this.#setNew();
+    if (state.kind === 'mismatch') {
+      this.#forceSaveAs = true;
+      this.notice.set({ kind: 'mismatch', path: state.path, fields: state.fields, onOpen: false });
+    } else if (state.kind === 'invalid') {
+      this.#forceSaveAs = true;
+      this.notice.set({ kind: 'invalid', error: state.error, onOpen: false });
+    }
+  }
+
+  /** 新規作成(ファイルはまだ書かない)。 */
+  newProject(): void {
+    if (this.#source === null) return;
+    this.#setNew();
+  }
+
+  /** ファイルダイアログで選んで開く。開けなければ今のプロジェクトを残す。 */
+  async openFromDialog(): Promise<boolean> {
+    const path = await this.#deps.openProjectDialog();
+    if (path === null) return false;
+    let state: ProjectState;
+    try {
+      state = await this.#deps.projectOpen(path);
+    } catch (error) {
+      this.notice.set({ kind: 'invalid', error: asProtocolError(error), onOpen: true });
+      return false;
+    }
+    if (state.kind === 'opened') {
+      this.notice.set(null);
+      this.#setOpened(state.path, state.value);
+      return true;
+    }
+    if (state.kind === 'mismatch') this.notice.set({ kind: 'mismatch', path: state.path, fields: state.fields, onOpen: true });
+    else if (state.kind === 'invalid') this.notice.set({ kind: 'invalid', error: state.error, onOpen: true });
+    return false;
+  }
+
+  /** 値を変える(UI での編集の操作から)。 */
+  setValue(value: unknown): void {
+    this.value.set(value);
+    this.#syncDirty();
+  }
+
+  /** 保存。成功なら真。 */
+  async save(): Promise<boolean> {
+    if (this.kind() === 'none') return false;
+    if (this.kind() === 'opened' && this.path() !== null) return this.#write(this.path() as string, 'overwrite');
+    if (this.#forceSaveAs) return this.saveAs();
+    try {
+      const result = await this.#deps.projectSave({ path: this.#defaultPath, bundlePath: this.#bundlePath, value: this.value(), mode: 'create' });
+      if (result === 'exists') return this.saveAs();
+      this.#afterSave(this.#defaultPath);
+      return true;
+    } catch (error) {
+      this.notice.set({ kind: 'saveFailed', error: asProtocolError(error) });
+      return false;
+    }
+  }
+
+  /** 別名で保存。取り消し・失敗なら偽。 */
+  async saveAs(): Promise<boolean> {
+    if (this.kind() === 'none') return false;
+    const path = await this.#deps.saveProjectDialog(this.path() ?? this.#defaultPath);
+    if (path === null) return false;
+    return this.#write(path, 'overwrite');
+  }
+
+  /** bundle を閉じた。 */
+  clear(): void {
+    this.kind.set('none');
+    this.path.set(null);
+    this.value.set(null);
+    this.#savedText.set(null);
+    this.notice.set(null);
+    this.#source = null;
+    this.#forceSaveAs = false;
+    this.#syncDirty();
+  }
+
+  /** 保存の要求の材料(異常終了の後の保存に使う)。 */
+  snapshot(): { readonly bundlePath: string; readonly value: unknown; readonly path: string | null; readonly kind: ProjectKind } {
+    return { bundlePath: this.#bundlePath, value: this.value(), path: this.path(), kind: this.kind() };
+  }
+
+  async #write(path: string, mode: 'create' | 'overwrite'): Promise<boolean> {
+    try {
+      await this.#deps.projectSave({ path, bundlePath: this.#bundlePath, value: this.value(), mode });
+      this.#afterSave(path);
+      return true;
+    } catch (error) {
+      this.notice.set({ kind: 'saveFailed', error: asProtocolError(error) });
+      return false;
+    }
+  }
+
+  #afterSave(path: string): void {
+    this.kind.set('opened');
+    this.path.set(path);
+    this.#forceSaveAs = false;
+    this.#savedText.set(toText(this.value()));
+    this.notice.set({ kind: 'saved', path });
+    this.#syncDirty();
+  }
+
+  #setOpened(path: string, value: unknown): void {
+    this.kind.set('opened');
+    this.path.set(path);
+    this.value.set(value);
+    this.#forceSaveAs = false;
+    this.#savedText.set(toText(value));
+    this.#syncDirty();
+  }
+
+  #setNew(): void {
+    const value = emptyProject(this.#source as ProjectSource);
+    this.kind.set('new');
+    this.path.set(null);
+    this.value.set(value);
+    this.#forceSaveAs = false;
+    this.#savedText.set(toText(value));
+    this.#syncDirty();
+  }
+
+  /** 印が変わったときだけ setDirty を送る。 */
+  #syncDirty(): void {
+    const dirty = this.dirty();
+    if (dirty === this.#lastDirty) return;
+    this.#lastDirty = dirty;
+    this.#deps.setDirty(dirty);
+  }
+}

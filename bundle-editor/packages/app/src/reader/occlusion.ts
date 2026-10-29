@@ -1,0 +1,80 @@
+// マーカーの隠れ(詳細設計 §4.21・機能設計 §4.12)。円盤の中心と縁の 4 点(サイト座標の ±x・±y に 0.25 m)を見て、
+// cam_head から点への方向を siteQuaternion の逆回転で局所座標へ移し、深度の画素 s を引く。s が 0 か s ≥ d − 0.3 m なら見えている。
+import type { DepthMap, NvrArchive } from '@bundle-editor/core';
+import {
+  pixelOfDirection,
+  rotateByQuatInverse,
+  type PanoFormat,
+  type Quat,
+  type Vec3,
+} from '../shared/pano-geometry.ts';
+
+export const MARKER_RADIUS_M = 0.25;
+export const OCCLUSION_TOLERANCE_M = 0.3;
+
+/** 円盤の中心と縁の 4 点。 */
+export function markerSamplePoints(footprint: Vec3): Vec3[] {
+  const [x, y, z] = footprint;
+  const r = MARKER_RADIUS_M;
+  return [
+    [x, y, z],
+    [x + r, y, z],
+    [x - r, y, z],
+    [x, y + r, z],
+    [x, y - r, z],
+  ];
+}
+
+/** 深度の最初の番号(正距円筒 128、キューブ 192)。 */
+const DEPTH_BASE = { equirect: 128, cubemap: 192 } as const satisfies Record<PanoFormat, number>;
+
+/** 1 地点の深度を、当たったタイルだけ復号して引く。 */
+export class DepthLookup {
+  readonly #format: PanoFormat;
+  readonly #archive: NvrArchive;
+  readonly #tiles = new Map<number, DepthMap>();
+
+  constructor(format: PanoFormat, archive: NvrArchive) {
+    this.#format = format;
+    this.#archive = archive;
+  }
+
+  #tile(region: number): DepthMap {
+    let tile = this.#tiles.get(region);
+    if (tile === undefined) {
+      tile = this.#archive.decodeDepth(DEPTH_BASE[this.#format] + region);
+      this.#tiles.set(region, tile);
+    }
+    return tile;
+  }
+
+  /** 局所座標の方向 d の深度(m。0 は距離なし)。 */
+  depthAt(d: Vec3): number {
+    // まず大きさに依らない区画を求め、そのタイルの大きさで画素を引き直す(境目で区画が変われば、そちらを使う)。
+    let region = pixelOfDirection(this.#format, d, 64, this.#format === 'equirect' ? 64 : 32).region;
+    for (let i = 0; i < 2; i++) {
+      const tile = this.#tile(region);
+      const p = pixelOfDirection(this.#format, d, tile.width, tile.height);
+      if (p.region === region || i === 1) {
+        const t = p.region === region ? tile : this.#tile(p.region);
+        return (t.values[p.py * t.width + p.px] ?? 0) / 1000;
+      }
+      region = p.region;
+    }
+    return 0;
+  }
+}
+
+/** 点 p が cam_head から見えているか。 */
+export function isPointVisible(camPosition: Vec3, camQuaternion: Quat, p: Vec3, lookup: DepthLookup): boolean {
+  const v: Vec3 = [p[0] - camPosition[0], p[1] - camPosition[1], p[2] - camPosition[2]];
+  const d = Math.hypot(v[0], v[1], v[2]);
+  if (d === 0) return true;
+  const s = lookup.depthAt(rotateByQuatInverse(camQuaternion, v));
+  return s === 0 || s >= d - OCCLUSION_TOLERANCE_M;
+}
+
+/** マーカーが見えているか(5 点のどれかが見えていれば真)。 */
+export function isMarkerVisible(camPosition: Vec3, camQuaternion: Quat, footprint: Vec3, lookup: DepthLookup): boolean {
+  return markerSamplePoints(footprint).some((p) => isPointVisible(camPosition, camQuaternion, p, lookup));
+}

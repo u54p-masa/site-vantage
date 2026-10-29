@@ -1,0 +1,275 @@
+// 読み取りプロセスの本体(詳細設計 §3.10・§4.21)。口の抽象を受け、Electron に依存しない(Node の MessageChannel で試す)。
+// 要求ごとにちょうど 1 回応答する(取り消した要求にも ABORTED で応答する)。
+import { basename } from 'node:path';
+import { Bundle, BundleEditorError, ERROR_CODES, type DatasetInfo, type NvrArchive, type PanoramaInfo } from '@bundle-editor/core';
+import { markerCandidates } from '../shared/floors.ts';
+import type { PanoFormat } from '../shared/pano-geometry.ts';
+import {
+  APP_ERROR_CODES,
+  APP_WARNING_CODES,
+  type FromReader,
+  type OpTypes,
+  type PanoTile,
+  type RequestMessage,
+  type ToReader,
+} from '../shared/protocol.ts';
+import type { BundleSummary, ProtocolError, SummaryPanorama } from '../shared/summary.ts';
+import { CloudStore } from './cloud-store.ts';
+import { AppError, aborted, toProtocolError } from './errors.ts';
+import { readMapAssets, readMapYaml } from './map-assets.ts';
+import { DepthLookup, isMarkerVisible } from './occlusion.ts';
+import { projectOpen, projectProbe, projectSave, type BundleIdentity } from './project-ops.ts';
+import { NvrCache } from './nvr-cache.ts';
+import { Scheduler, SerialQueue } from './scheduler.ts';
+import { readSiteModel } from './site-model.ts';
+import { buildSummary } from './summary-builder.ts';
+import { WorkDir } from './work-dir.ts';
+
+/** 口の抽象(送る・受ける)。 */
+export interface ReaderPort {
+  send(message: FromReader): void;
+  onMessage(listener: (message: ToReader) => void): void;
+}
+
+export interface ReaderServiceOptions {
+  readonly workDir?: WorkDir;
+  readonly scheduler?: Scheduler;
+}
+
+interface OpenState {
+  readonly bundle: Bundle;
+  readonly summary: BundleSummary;
+  readonly byKey: ReadonlyMap<string, { readonly dataset: DatasetInfo; readonly panorama: PanoramaInfo; readonly summary: SummaryPanorama }>;
+  readonly nvrs: NvrCache;
+  readonly clouds: CloudStore;
+}
+
+/** 画像のエントリの MIME(先頭の印)。 */
+export function tileMime(bytes: Uint8Array): PanoTile['mime'] | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (
+    bytes.length >= 12 &&
+    String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' &&
+    String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+const IMAGE_PER_LEVEL = { equirect: 32, cubemap: 48 } as const satisfies Record<PanoFormat, number>;
+
+export class ReaderService {
+  readonly #port: ReaderPort;
+  readonly #workDir: WorkDir;
+  readonly #scheduler: Scheduler;
+  readonly #prepareQueue = new SerialQueue();
+  /** 応答を待つ要求。 */
+  readonly #pending = new Set<number>();
+  #openReceived = false;
+  #state: OpenState | null = null;
+  /** 深度を控えている地点(今の地点の分だけ)。 */
+  #depth: { readonly key: string; readonly lookup: DepthLookup } | null = null;
+  /** 置き換えられた prefetch の印。 */
+  #prefetchGeneration = 0;
+
+  constructor(port: ReaderPort, options: ReaderServiceOptions = {}) {
+    this.#port = port;
+    this.#workDir = options.workDir ?? new WorkDir();
+    this.#scheduler = options.scheduler ?? new Scheduler();
+    port.onMessage((message) => this.#handle(message));
+  }
+
+  /** 止める前の後片付け(作業領域を消し、bundle を閉じる)。 */
+  async shutdown(): Promise<void> {
+    await this.#workDir.dispose();
+    await this.#state?.bundle.close();
+  }
+
+  #handle(message: ToReader): void {
+    if (message.t === 'cancel') {
+      if (!this.#pending.has(message.id)) return;
+      this.#scheduler.cancel(message.id);
+      this.#fail(message.id, aborted());
+      return;
+    }
+    this.#pending.add(message.id);
+    this.#dispatch(message).then(
+      (value) => this.#ok(message.id, value),
+      (error: unknown) => this.#fail(message.id, error),
+    );
+  }
+
+  #ok(id: number, value: unknown): void {
+    if (!this.#pending.delete(id)) return;
+    this.#port.send({ t: 'res', id, ok: true, value });
+  }
+
+  #fail(id: number, error: unknown): void {
+    if (!this.#pending.delete(id)) return;
+    this.#port.send({ t: 'res', id, ok: false, error: toProtocolError(error) });
+  }
+
+  #warn(code: string, params: Record<string, unknown>): void {
+    this.#port.send({ t: 'warning', code, params });
+  }
+
+  #open(): OpenState {
+    if (this.#state === null) throw new AppError(APP_ERROR_CODES.NOT_OPEN);
+    return this.#state;
+  }
+
+  async #dispatch(m: RequestMessage): Promise<unknown> {
+    switch (m.op) {
+      case 'open':
+        return this.#openBundle(m.id, (m.args as OpTypes['open']['args']).path);
+      case 'projectProbe':
+        return projectProbe(this.#identity());
+      case 'projectOpen':
+        return projectOpen((m.args as OpTypes['projectOpen']['args']).path, this.#identity());
+      case 'projectSave':
+        return projectSave(m.args as OpTypes['projectSave']['args']);
+      case 'cloudPrepare': {
+        const state = this.#open();
+        const args = m.args as OpTypes['cloudPrepare']['args'];
+        return this.#prepareQueue.run(() => state.clouds.prepare(args.dataset));
+      }
+      case 'prefetch':
+        return this.#prefetch(m.id, (m.args as OpTypes['prefetch']['args']).panos);
+      default: {
+        const state = this.#open();
+        return this.#scheduler.submit(m.id, m.priority, () => this.#run(state, m));
+      }
+    }
+  }
+
+  async #run(state: OpenState, m: RequestMessage): Promise<unknown> {
+    switch (m.op) {
+      case 'panoLevel': {
+        const args = m.args as OpTypes['panoLevel']['args'];
+        return this.#panoLevel(state, args.pano, args.level, args.regions);
+      }
+      case 'markers':
+        return this.#markers(state, (m.args as OpTypes['markers']['args']).pano);
+      case 'cloudNode': {
+        const args = m.args as OpTypes['cloudNode']['args'];
+        return state.clouds.node(args.dataset, args.node);
+      }
+      case 'mapAssets': {
+        const ds = state.bundle.datasets[(m.args as OpTypes['mapAssets']['args']).dataset];
+        return ds === undefined ? null : readMapAssets(state.bundle, ds);
+      }
+      default:
+        throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `知らない op: ${m.op}` });
+    }
+  }
+
+  #identity(): BundleIdentity {
+    const state = this.#open();
+    return {
+      path: state.bundle.path,
+      fileName: basename(state.bundle.path),
+      size: state.bundle.reader.fileSize,
+      serial: state.bundle.site.serial,
+    };
+  }
+
+  async #openBundle(id: number, path: string): Promise<BundleSummary> {
+    if (this.#openReceived) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: 'open は 1 プロセスで 1 回だけ' });
+    this.#openReceived = true;
+    this.#port.send({ t: 'progress', id, phase: 'zip', done: 0, total: 1 });
+    const bundle = await Bundle.open(path);
+    try {
+      this.#port.send({ t: 'progress', id, phase: 'structure', done: bundle.datasets.length, total: bundle.datasets.length });
+      const warnings: ProtocolError[] = [];
+      const site = await readSiteModel(bundle);
+      if (site.warning !== null) warnings.push(site.warning);
+      const maps = new Map<number, boolean>();
+      for (const ds of bundle.datasets) {
+        const yaml = await readMapYaml(bundle, ds);
+        if (yaml === 'unreadable') warnings.push({ code: APP_WARNING_CODES.MAP_UNREADABLE, params: { dataset: ds.folder } });
+        maps.set(ds.position, typeof yaml === 'object');
+      }
+      const summary = buildSummary(bundle, { floors: site.floors, maps, warnings });
+      const byKey = new Map<string, { dataset: DatasetInfo; panorama: PanoramaInfo; summary: SummaryPanorama }>();
+      let i = 0;
+      for (const ds of bundle.datasets) {
+        for (const panorama of ds.panoramas) {
+          const s = summary.panoramas[i++]!;
+          byKey.set(s.key, { dataset: ds, panorama, summary: s });
+        }
+      }
+      const nvrs = new NvrCache((key) => {
+        const hit = byKey.get(key);
+        if (hit === undefined) return Promise.reject(new BundleEditorError(ERROR_CODES.INTERNAL, { message: `知らない地点: ${key}` }));
+        return bundle.openPanoramaNvr(hit.dataset, hit.panorama);
+      });
+      const clouds = new CloudStore(bundle, this.#workDir, (code, params) => this.#warn(code, params));
+      this.#state = { bundle, summary, byKey, nvrs, clouds };
+      return summary;
+    } catch (error) {
+      await bundle.close();
+      throw error;
+    }
+  }
+
+  #pano(state: OpenState, key: string) {
+    const hit = state.byKey.get(key);
+    if (hit === undefined) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `知らない地点: ${key}` });
+    return hit;
+  }
+
+  async #panoLevel(state: OpenState, key: string, level: number, regions: readonly number[] | null): Promise<PanoTile[]> {
+    const hit = this.#pano(state, key);
+    const archive = await state.nvrs.get(key);
+    const perLevel = IMAGE_PER_LEVEL[archive.format];
+    const list = regions ?? Array.from({ length: perLevel }, (_, m) => m);
+    return list.map((region) => {
+      const k = level * perLevel + region;
+      const entry = archive.entries[k];
+      if (entry === undefined) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `区画が範囲外: ${level} ${region}` });
+      // nvr 全体の view を送らないよう写す。
+      const bytes = new Uint8Array(entry.data);
+      const mime = tileMime(bytes);
+      if (mime === null) {
+        throw new BundleEditorError(ERROR_CODES.TILE_FORMAT, { entry: hit.panorama.nvrEntry?.name ?? key, index: k });
+      }
+      return { region, mime, bytes };
+    });
+  }
+
+  async #markers(state: OpenState, key: string): Promise<string[]> {
+    const current = this.#pano(state, key);
+    const candidates = markerCandidates(current.summary, state.summary.panoramas, state.summary.floors);
+    let lookup: DepthLookup;
+    try {
+      if (this.#depth?.key === key) {
+        lookup = this.#depth.lookup;
+      } else {
+        const archive: NvrArchive = await state.nvrs.get(key);
+        lookup = new DepthLookup(archive.format, archive);
+        this.#depth = { key, lookup };
+      }
+      const pose = current.summary;
+      return candidates.filter((c) => isMarkerVisible(pose.position, pose.quaternion, c.footprint, lookup)).map((c) => c.key);
+    } catch {
+      // 深度が読めない地点は全候補を見えるとする(マーカーが出ないと移れなくなるため。§7)。
+      return candidates.map((c) => c.key);
+    }
+  }
+
+  /** 前の prefetch の未着手分を置き換える。 */
+  async #prefetch(id: number, panos: readonly string[]): Promise<undefined> {
+    const state = this.#open();
+    const generation = ++this.#prefetchGeneration;
+    this.#scheduler.dropQueued('prefetch', undefined);
+    await this.#scheduler.submit(id, 'prefetch', async () => {
+      for (const key of panos) {
+        if (generation !== this.#prefetchGeneration) break;
+        if (!state.byKey.has(key)) continue;
+        await state.nvrs.get(key).catch(() => undefined);
+      }
+    });
+    return undefined;
+  }
+}

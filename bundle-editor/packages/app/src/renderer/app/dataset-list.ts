@@ -1,0 +1,107 @@
+// データセットとパノラマの一覧(機能設計 §2.8)。
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal } from '@angular/core';
+import type { SummaryPanorama } from '../../shared/summary.ts';
+import { BundleSession } from '../services/bundle-session.service.ts';
+import { I18nService } from '../services/i18n.service.ts';
+import { NavigationService } from '../services/navigation.service.ts';
+
+@Component({
+  selector: 'be-dataset-list',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="title">{{ i18n.t('list.title') }}</div>
+    @if (groups().length === 0) {
+      <div class="empty">{{ i18n.t('list.empty') }}</div>
+    }
+    @for (g of groups(); track g.position) {
+      <div class="dataset" [attr.data-testid]="'dataset-' + g.position">
+        <button class="head" (click)="toggle(g.position)">
+          <span class="caret">{{ isOpen(g.position) ? '▾' : '▸' }}</span>
+          <span class="name">{{ g.name }}</span>
+          <span class="count">{{ i18n.t('list.count', { count: g.panoramas.length }) }}</span>
+        </button>
+        @if (isOpen(g.position)) {
+          @for (p of g.panoramas; track p.key) {
+            <button
+              class="pano"
+              [attr.data-testid]="'pano-' + p.key"
+              [attr.data-key]="p.key"
+              [class.selected]="p.key === nav.current()"
+              [class.gray]="p.hidden || !p.hasNvr"
+              [disabled]="!p.hasNvr"
+              (click)="nav.moveTo(p.key)"
+            >
+              {{ p.name }}
+              @if (p.hidden) {
+                <span class="note">{{ i18n.t('list.hidden') }}</span>
+              }
+              @if (!p.hasNvr) {
+                <span class="note">{{ i18n.t('list.noImage') }}</span>
+              }
+            </button>
+          }
+        }
+      </div>
+    }
+  `,
+  styles: `
+    :host { display: block; overflow: auto; background: var(--panel); border-right: 1px solid var(--line); }
+    .title { padding: 8px 10px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+    .empty { padding: 8px 10px; color: var(--muted); }
+    button { display: flex; width: 100%; gap: 6px; border: none; border-radius: 0; background: transparent; text-align: left; }
+    .head { padding: 5px 8px; font-weight: 600; }
+    .head .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .count { color: var(--muted); font-weight: normal; }
+    .pano { padding: 3px 8px 3px 28px; font-variant-numeric: tabular-nums; }
+    .pano:hover:not(:disabled) { background: var(--panel-2); }
+    .pano.selected { background: var(--accent); color: #fff; }
+    .gray { color: var(--muted); }
+    .note { font-size: 11px; }
+  `,
+})
+export class DatasetList {
+  protected readonly i18n = inject(I18nService);
+  protected readonly nav = inject(NavigationService);
+  readonly #session = inject(BundleSession);
+  readonly #host = inject(ElementRef<HTMLElement>);
+  readonly #closed = signal<ReadonlySet<number>>(new Set());
+
+  protected readonly groups = computed(() => {
+    const summary = this.#session.summary();
+    if (summary === null) return [];
+    return summary.datasets.map((d) => ({
+      position: d.position,
+      name: d.displayName,
+      panoramas: summary.panoramas.filter((p: SummaryPanorama) => p.dataset === d.position),
+    }));
+  });
+
+  constructor() {
+    // 今の地点を含むデータセットは広げ、行を見える範囲へ送る。
+    effect(() => {
+      const key = this.nav.current();
+      if (key === null) return;
+      const dataset = Number(key.split('/')[0]);
+      if (this.#closed().has(dataset)) {
+        const next = new Set(this.#closed());
+        next.delete(dataset);
+        this.#closed.set(next);
+      }
+      requestAnimationFrame(() => {
+        const el = (this.#host.nativeElement as HTMLElement).querySelector(`[data-key="${key}"]`);
+        el?.scrollIntoView({ block: 'nearest' });
+      });
+    });
+  }
+
+  protected isOpen(position: number): boolean {
+    return !this.#closed().has(position);
+  }
+
+  protected toggle(position: number): void {
+    const next = new Set(this.#closed());
+    if (next.has(position)) next.delete(position);
+    else next.add(position);
+    this.#closed.set(next);
+  }
+}

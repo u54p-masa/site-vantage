@@ -13,7 +13,7 @@ cases:
     target: "shared/pano-geometry.ts の正距円筒の順と逆"
     design_ref: "detailed-design.md §4.23、detailed-design.md §1.7、functional-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 位置 → 方向: (256, 128)・(128, 128)・(384, 128)・(0, 128)・(512, 128)・(100, 0)・(100, 256)・(256, 64) b. 方向 → 位置: (1, 0, 0)・(0, 1, 0)・(−1, 0, 0)・(1, 1, 0)/√2・(0, −1, 0)
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "shared/pano-geometry.ts のキューブの順と逆"
     design_ref: "detailed-design.md §4.23、functional-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 位置 → 方向: 6 面それぞれの (64, 64)、前の (0, 64)・(64, 0)、上の (64, 0)・(128, 64)、下の (64, 0) b. 方向 → 面と位置: (1, 0.5, 0)・(0.2, 1, −0.5)・(0.5, 0.25, 1)・(−0.5, 0.25, −1)・(−1, 0.3, 0.2)・(0.4, −1, 0.6)
     expected: |-
@@ -46,7 +46,7 @@ cases:
     target: "shared/pano-geometry.ts の区画の割り当て"
     design_ref: "detailed-design.md §4.23、detailed-design.md §2.3"
     spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 正距円筒の m = 0・7・8・31 と、タイルの幅 64 の段の m = 11 の左上 b. キューブの m = 0・1・2・7・8・47 と、タイルの幅 64 の段の m = 13 の面の中の左上
     expected: |-
@@ -62,7 +62,7 @@ cases:
     target: "shared/pano-geometry.ts の区画の中心と外接円錐"
     design_ref: "detailed-design.md §4.23"
     spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 正距円筒の m = 0・11・27 b. キューブの m = 0・2
     expected: |-
@@ -78,7 +78,7 @@ cases:
     target: "shared/pano-geometry.ts の視野の区画(正距円筒)"
     design_ref: "detailed-design.md §4.23、detailed-design.md §5.13"
     spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒で、カメラの向きは局所の +x、縦の画角 60°・縦横比 1。
     expected: |-
@@ -94,7 +94,7 @@ cases:
     target: "shared/pano-geometry.ts の視野の区画(キューブ)"
     design_ref: "detailed-design.md §4.23"
     spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       キューブで、カメラの向きは局所の +z(真上)、縦の画角 60°・縦横比 1。
     expected: |-
@@ -110,7 +110,7 @@ cases:
     target: "shared/node-box.ts"
     design_ref: "detailed-design.md §1.7、detailed-design.md §2.4"
     spec_file: bundle-editor/packages/app/test/shared/node-box.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. boundingBox min (0, 0, 0)・max (8, 8, 8) で r・r0・r4・r2・r1・r7・r73 b. min (−2, 10, 0)・max (2, 14, 1) で r5
     expected: |-
@@ -126,7 +126,7 @@ cases:
     target: "shared/floors.ts の高さから階"
     design_ref: "detailed-design.md §2.9、functional-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9) に z = 0・2.999・3・5.999・6・9・12・−0.5 b. 隙間のある G1 [0, 3)・G2 [5, 8) に z = 3・3.9・4・4.5 c. 階が空で z = 1
     expected: |-
@@ -143,7 +143,7 @@ cases:
     target: "shared/floors.ts のデータセットの地図の階"
     design_ref: "detailed-design.md §2.9、functional-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階 F1 < F2 < F3 で、データセットの地点の階が a. F1・F2・F2 b. F1・F2 c. 地点なし d. F3・F3・F1 e. 階が空(地点の階はすべて null)
     expected: |-
@@ -158,7 +158,7 @@ cases:
     target: "shared/floors.ts の markerCandidates(階のある bundle)"
     design_ref: "detailed-design.md §4.21、functional-design.md §2.11"
     spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階 F1 [0, 3)・F2 [3, 6)。今の地点 P0 の footprint (0, 0, 0)。他の地点の footprint: P1 (6, 8, 0)・P2 (6, 8.000001, 0)・P3 (3, 0, 2.9)・P4 (3, 0, 3)・P5 (1, 0, 0) で hidden・P6 (1, 0, 0) で nvr なし・P7 (2, 0, 0) で別のデータセット。
     expected: |-
@@ -173,7 +173,7 @@ cases:
     target: "shared/floors.ts の markerCandidates(階の無い bundle)"
     design_ref: "detailed-design.md §4.21、functional-design.md §2.11"
     spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階が空。今の地点 P0 の footprint (0, 0, 0)。他の地点: P1 (1, 0, 1.5)・P2 (1, 0, 1.500001)・P3 (1, 0, −1.5)・P4 (6, 8, 0)・P5 (10, 0.0001, 0)。
     expected: |-
@@ -188,7 +188,7 @@ cases:
     target: "shared/protocol.ts・shared/bridge-api.ts の定数"
     design_ref: "detailed-design.md §3.9、detailed-design.md §3.10"
     spec_file: bundle-editor/packages/app/test/shared/protocol.test.ts
-    implemented: false
+    implemented: true
     input: |-
       protocol.ts の優先度の列・op の一覧・アプリのエラーコードと警告コード、bridge-api.ts のチャネル名の一覧。
     expected: |-
@@ -206,7 +206,7 @@ cases:
     target: "packages/app/src の import の原文"
     design_ref: "detailed-design.md §1.5、detailed-design.md §1.7"
     spec_file: bundle-editor/packages/app/test/shared/layering.test.ts
-    implemented: false
+    implemented: true
     input: |-
       join(process.cwd(), 'packages/app/src') の下の *.ts の import・export … from・import() の指定子を全部拾う。
     expected: |-
@@ -224,7 +224,7 @@ cases:
     target: "shared/summary.ts の panoKey と最初の地点の選び方"
     design_ref: "detailed-design.md §2.8"
     spec_file: bundle-editor/packages/app/test/shared/summary.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. panoKey(0, "00000")・panoKey(12, "00012") b. 一覧の順の地点が hidden・nvr なし・Q1・Q2 の要約 c. 全地点が hidden か nvr なしの要約 d. 地点が 0 件の要約
     expected: |-
@@ -240,7 +240,7 @@ cases:
     target: "shared/pano-geometry.ts の視野の区画の極の枝"
     design_ref: "detailed-design.md §4.23"
     spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒で、カメラの向きは局所の +z、縦の画角 60°・縦横比 1。
     expected: |-

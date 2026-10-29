@@ -4,14 +4,15 @@
   "type": "module",
   "workspaces": [
     "packages/core",
-    "packages/cli"
+    "packages/cli",
+    "packages/app"
   ],
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
     "build": "tsc -b packages/cli",
-    "typecheck": "tsc -b packages/cli && tsc -p tsconfig.test.json",
+    "typecheck": "tsc -b packages/cli && tsc -p tsconfig.test.json && npm run typecheck -w @bundle-editor/app",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

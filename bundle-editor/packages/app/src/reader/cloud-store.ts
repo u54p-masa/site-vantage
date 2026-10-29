@@ -1,0 +1,124 @@
+// 点群の準備とノード(詳細設計 §4.21)。準備は octree.bin を作業領域へ解凍し、根の箱・実ノード・色の倍率を返す。
+// ノードは「整数 × scale + offset − ノードの箱の最小の角」の float32 と、floor(値 ÷ 倍率) を 255 で頭打ちにした uint8 の RGB。
+import { join } from 'node:path';
+import { BundleEditorError, ERROR_CODES, decodeNode, type Bundle, type PotreeCloud } from '@bundle-editor/core';
+import { nodeBox, type Box3 } from '../shared/node-box.ts';
+import { APP_WARNING_CODES, type CloudNodeData, type CloudPrepared } from '../shared/protocol.ts';
+import type { Vec3 } from '../shared/pano-geometry.ts';
+import type { WorkDir } from './work-dir.ts';
+
+interface Prepared {
+  readonly cloud: PotreeCloud;
+  readonly box: Box3;
+  readonly colorDivisor: number;
+}
+
+type JsonRecord = { readonly [key: string]: unknown };
+const isRecord = (v: unknown): v is JsonRecord => typeof v === 'object' && v !== null && !Array.isArray(v);
+const vec3 = (v: unknown): Vec3 | null =>
+  Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (v as unknown as Vec3) : null;
+
+/** metadata.json の boundingBox と色の倍率(rgb の max の最大が 255 以下なら 1、それ以外・無ければ 256)。 */
+export function readCloudExtras(metadataText: string, entry: string): { readonly box: Box3; readonly colorDivisor: number } {
+  const json: unknown = JSON.parse(metadataText);
+  const bb = isRecord(json) ? json['boundingBox'] : undefined;
+  const min = isRecord(bb) ? vec3(bb['min']) : null;
+  const max = isRecord(bb) ? vec3(bb['max']) : null;
+  if (min === null || max === null) throw new BundleEditorError(ERROR_CODES.POTREE_FORMAT, { entry, reason: 'boundingBox' });
+  const attributes = isRecord(json) && Array.isArray(json['attributes']) ? (json['attributes'] as unknown[]) : [];
+  const rgb = attributes.find((a) => isRecord(a) && a['name'] === 'rgb');
+  const rgbMax = isRecord(rgb) ? vec3(rgb['max']) : null;
+  const colorDivisor = rgbMax !== null && Math.max(...rgbMax) <= 255 ? 1 : 256;
+  return { box: { min, max }, colorDivisor };
+}
+
+export class CloudStore {
+  readonly #bundle: Bundle;
+  readonly #workDir: WorkDir;
+  readonly #warn: (code: string, params: Record<string, unknown>) => void;
+  readonly #prepared = new Map<number, Promise<Prepared>>();
+  readonly #warned = new Set<number>();
+
+  constructor(bundle: Bundle, workDir: WorkDir, warn: (code: string, params: Record<string, unknown>) => void) {
+    this.#bundle = bundle;
+    this.#workDir = workDir;
+    this.#warn = warn;
+  }
+
+  async prepare(dataset: number): Promise<CloudPrepared> {
+    const p = await this.#prepare(dataset);
+    return {
+      box: p.box,
+      nodes: p.cloud.nodes.map((n) => ({ name: n.name, points: n.pointCount })),
+      colorDivisor: p.colorDivisor,
+    };
+  }
+
+  async node(dataset: number, name: string): Promise<CloudNodeData> {
+    const p = await this.#prepare(dataset);
+    try {
+      const node = p.cloud.node(name);
+      const raw = await p.cloud.readDecompressed(node);
+      const decoded = decodeNode(raw, p.cloud.metadata.attributes, node.pointCount, name);
+      const box = nodeBox(p.box, name);
+      const [sx, sy, sz] = p.cloud.metadata.scale;
+      const [ox, oy, oz] = p.cloud.metadata.offset;
+      const n = decoded.pointCount;
+      const positions = new Float32Array(n * 3);
+      const ints = decoded.positions;
+      for (let i = 0; i < n; i++) {
+        positions[i * 3] = ints[i * 3]! * sx + ox - box.min[0];
+        positions[i * 3 + 1] = ints[i * 3 + 1]! * sy + oy - box.min[1];
+        positions[i * 3 + 2] = ints[i * 3 + 2]! * sz + oz - box.min[2];
+      }
+      const colors = new Uint8Array(n * 3);
+      if (decoded.colors === null) colors.fill(255);
+      else for (let i = 0; i < n * 3; i++) colors[i] = Math.min(255, Math.floor(decoded.colors[i]! / p.colorDivisor));
+      return { points: n, positions, colors };
+    } catch (error) {
+      this.#warnOnce(dataset, error);
+      throw error;
+    }
+  }
+
+  #prepare(dataset: number): Promise<Prepared> {
+    let p = this.#prepared.get(dataset);
+    if (p === undefined) {
+      p = this.#open(dataset);
+      this.#prepared.set(dataset, p);
+      p.catch((error: unknown) => {
+        this.#prepared.delete(dataset);
+        this.#warnOnce(dataset, error);
+      });
+    }
+    return p;
+  }
+
+  async #open(dataset: number): Promise<Prepared> {
+    const ds = this.#bundle.datasets[dataset];
+    if (ds === undefined || ds.cloud === null) {
+      throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${dataset}` });
+    }
+    const metadataText = (await this.#bundle.reader.readBuffer(ds.cloud.metadata)).toString('utf8');
+    const extras = readCloudExtras(metadataText, ds.cloud.metadata.name);
+    const dir = await this.#workDir.get();
+    const cloud = await this.#bundle.openCloud(ds, dir);
+    if (cloud === null) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${dataset}` });
+    return { cloud, box: extras.box, colorDivisor: extras.colorDivisor };
+  }
+
+  /** POTREE 系の失敗だけを、1 データセット 1 回だけ警告にする。 */
+  #warnOnce(dataset: number, error: unknown): void {
+    if (!(error instanceof BundleEditorError)) return;
+    if (error.code !== ERROR_CODES.POTREE_FORMAT && error.code !== ERROR_CODES.POTREE_NODE) return;
+    if (this.#warned.has(dataset)) return;
+    this.#warned.add(dataset);
+    const ds = this.#bundle.datasets[dataset];
+    this.#warn(APP_WARNING_CODES.CLOUD_UNREADABLE, { dataset: ds?.folder ?? String(dataset), code: error.code });
+  }
+}
+
+/** 作業領域の下の点群のフォルダ(試験用)。 */
+export function cloudDir(workDir: string, dataset: number): string {
+  return join(workDir, `cloud-${dataset}`);
+}
