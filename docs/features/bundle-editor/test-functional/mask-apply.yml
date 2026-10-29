@@ -1,0 +1,330 @@
+# test-functional.yml の分割パーツ(マスクの適用。export --project のマスク。FT-33〜FT-51。機能設計書 §2.5・§3.8〜§3.14・§4.4・§4.6〜§4.8)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 手順 P(プロジェクトファイル)・柱 / 2D 矩形の略記・手順 X(書き出し)は test-functional.md §2.7、E2 / E3 とエントリの番号は §2.8、
+# 判定 R は §2.9、段の画像・内側 / 外側・塗りの判定・なめらかさ S・点の読み方は §2.10。作業フォルダ・照合・E1・判定 J・後片付けは §2.2〜§2.6。
+# パノラマ A は、ケースが別に示さなければ 1 つ目のデータセットの info.list の先頭の番号のパノラマ。
+
+cases:
+  # ── 2D マスクの範囲(正距円筒・キューブ)──
+  - id: FT-33
+    title: 2D 矩形を塗りで当てると、正距円筒の 4 段とも式から決まるタイルだけが変わり、内側が灰色・外側が元のまま
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §3.9, §3.11, §3.12, §4.6"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-33/ を作り、M6 サンプルをコピーする。panorama_visibility.json で hidden のパノラマを A とする(無ければ E1 で A を hidden にした加工品を入力にする)。手順 P で 2D 矩形 M1(対象 A, 緯度 5〜15, 経度 10〜20)と設定 {panorama.method: fill} を書く。"
+    steps:
+      - "手順 X で out.bundle を書き出す。"
+      - "A の nvr を出力と入力で test-functional.md §2.4 のとおり分け、エントリごとに比べる。"
+      - "変えたタイルを復号し、段ごとに塗りの判定を行う。タイルの形式(jpeg の SOF の種類・色の間引き・幅・高さ)を入力と比べる。"
+    expected:
+      - "判定 R を満たす(警告なし)。panoramas[] は A の 1 件で、当たったマスクが M1。pointClouds[] が空。"
+      - "A で違うエントリが、各段の番号 11(行 1・列 3)の画像 = エントリ 11・43・75・107 の 4 つだけ。深度 32 エントリが一致する。"
+      - "4 段とも塗りの判定を満たす。"
+      - "変えたタイルの形式・幅・高さが入力と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-33/ をフォルダごと消す。"
+
+  - id: FT-34
+    title: 2D 矩形を塗りで当てると、キューブの 4 段とも式から決まる面のタイルだけが変わる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §3.9, §3.11, §3.12, §4.6"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-34/ を作り、VLX サンプルをコピーする。手順 P で 2D 矩形 M1(対象 A, 緯度 5〜15, 経度 −20〜−10)と設定 {panorama.method: fill} を書く。"
+    steps:
+      - "手順 X で out.bundle を書き出す。"
+      - "A の nvr を出力と入力で分け、エントリごとに比べる。"
+      - "変えたタイルを復号し、段ごとに塗りの判定を行う。タイルの幅・高さと webp の種類(VP8 か VP8L)を入力と比べる。"
+    expected:
+      - "判定 R を満たす(警告なし)。panoramas[] は A の 1 件で、変えたタイルの面が前(0)。"
+      - "A で違うエントリが、各段の前の面の番号 3(行 1・列 1)の画像 = エントリ 3・51・99・147 の 4 つだけ。深度 48 エントリが一致する。"
+      - "4 段とも塗りの判定を満たす。"
+      - "変えたタイルの幅・高さが入力と同じで、webp の種類が VP8(非可逆)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-34/ をフォルダごと消す。"
+
+  - id: FT-35
+    title: 経度 ±180° をまたぐ 2D 矩形と多角形は画像の左右の端の両方に当たり、端をまたいでぼかしが続く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.9, §3.11, §3.12"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-35/ を作り、M6 サンプルをコピーする。info.list で A の次のパノラマを B とする。手順 P で 2D 矩形 M1(対象 A, 緯度 5〜15, 経度 170〜−170)と 2D 多角形 M2(対象 B, 頂点 [5, 170]・[5, −170]・[15, −170]・[15, 170])を書く(設定は書かない = gaussian)。"
+    steps:
+      - "手順 X で out.bundle を書き出す。"
+      - "A・B の nvr を出力と入力で分け、エントリごとに比べる。"
+      - "A・B の最上段の段の画像で、緯度 7〜13 の行について、x = W − 1 と x = 0 の画素の差の絶対値の平均 E と、内側のなめらかさ S を出力・入力で求める。"
+    expected:
+      - "判定 R を満たす(警告なし)。panoramas[] は A(M1)と B(M2)の 2 件。"
+      - "A・B とも、違うエントリが各段の番号 8・15(行 1 の列 0 と列 7)の画像 = エントリ 8・15・40・47・72・79・104・111 だけで、深度が一致する。"
+      - "A・B とも、出力の E が出力の S の 2 倍以下。出力の S が入力の S の 0.7 倍以下。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-35/ をフォルダごと消す。"
+
+  - id: FT-36
+    title: キューブの面の継ぎ目をまたぐ 2D 矩形は両方の面に当たり、継ぎ目をまたいでぼかしが続く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.9, §3.11, §3.12"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-36/ を作り、VLX サンプルをコピーする。手順 P で 2D 矩形 M1(対象 A, 緯度 −5〜5, 経度 35〜55)を書く(設定は書かない)。"
+    steps:
+      - "手順 X で out.bundle を書き出す。"
+      - "A の nvr を出力と入力で分け、エントリごとに比べる。"
+      - "最上段の前の面の a = 0 の列と左の面の a = N − 1 の列を、緯度 −3〜3 に当たる同じ b の行で比べた差の絶対値の平均 E と、前の面の内側のなめらかさ S を、出力・入力で求める。"
+    expected:
+      - "判定 R を満たす(警告なし)。"
+      - "A で違うエントリが、各段の前の面の番号 2・4(列 0 の行 1・2)と左の面の番号 3・5(列 1 の行 1・2)= エントリ 2・4・19・21・50・52・67・69・98・100・115・117・146・148・163・165 だけで、深度が一致する。"
+      - "出力の E が出力の S の 2 倍以下。出力の S が入力の S の 0.7 倍以下。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-36/ をフォルダごと消す。"
+
+  # ── 書き出し設定(方式・強さ・既定値・検査)──
+  - id: FT-37
+    title: ぼかしの方式と強さの指定がパノラマに反映され、レポートの settings に出る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.8, §3.12, §3.14"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-37/ を作り、M6 サンプルをコピーする。手順 P で、2D 矩形 M1(対象 A, 緯度 5〜15, 経度 10〜20)を持ち、設定 panorama の (method, strengthDeg) だけが違う g1.mask.json (gaussian, 0.2)・g2.mask.json (gaussian, 2.0)・mo.mask.json (mosaic, 5.0) を作る。"
+    steps:
+      - "3 つのプロジェクトファイルで、手順 X により g1・g2・mo.bundle を書き出す。"
+      - "それぞれの A の最上段の段の画像の内側について、なめらかさ S と、各行で横に隣り合う画素の差が 12 を超える所の数を求める。"
+    expected:
+      - "3 つとも判定 R を満たし、違うエントリが FT-33 と同じ 4 つ。"
+      - "レポートの settings の panorama が、それぞれ書いた method・strengthDeg と一致し、他の項目が既定値(機能設計書 §3.8)。"
+      - "S が g2 < g1。"
+      - "mo の各行で、差が 12 を超える所の数が ⌈行の内側の画素数 / s⌉ + 1 以下(s = 5 × W / 360)。mo と g2 の内側の画素の差の絶対値の平均が 2 以上。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-37/ をフォルダごと消す。"
+
+  - id: FT-38
+    title: 書き出し設定を省くと既定値で埋めて使い、値の検査違反は項目の位置を列挙して止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.8, §3.12, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-38/ を作り、VLX サンプルをコピーする。手順 P で 2D 矩形 M1(対象 A, 緯度 5〜15, 経度 −20〜−10)を持つ e.mask.json(設定なし)・m.mask.json(設定 {panorama.method: mosaic} だけ)・bad.mask.json(設定 {panorama: {method: blur, strengthDeg: 0}, pointCloud: {color: red}, occlusion: {marginPx: 1.5, toleranceM: −0.1}})を作る。"
+    steps:
+      - "e.mask.json と m.mask.json で手順 X を実行する。"
+      - "bad.mask.json で手順 X を実行する(判定 J の準備をする)。"
+    expected:
+      - "手順 1 は 2 回とも判定 R を満たす。"
+      - "e のレポートの settings が、method gaussian・strengthDeg が gaussian の既定(機能設計書 §3.12)・color average・marginPx 2・toleranceM 0.1。"
+      - "m のレポートの settings の method が mosaic、strengthDeg が mosaic の既定(機能設計書 §3.12)で、他は e と同じ。"
+      - "手順 2 は判定 J を満たし、標準エラーに method・strengthDeg・color・marginPx・toleranceM の 5 つの位置が違反として出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-38/ をフォルダごと消す。"
+
+  # ── 3D ボリュームのパノラマへの適用 ──
+  - id: FT-39
+    title: カメラを囲む柱はそのパノラマの全画像タイルに当たり、写った他のパノラマにも 4 段すべてで当たる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §3.10, §3.11, §3.12, §4.6"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-39/ を作り、M6 サンプルをコピーする。手順 P で柱 V1(中心 (A.x, A.y), 0.4 × 0.4, A.z − 0.2〜A.z + 0.2, 点群 cut, パノラマ blur)を書く(設定は書かない)。"
+    steps:
+      - "手順 X で out.bundle を書き出す。"
+      - "panoramas[] に載った各パノラマの nvr を出力と入力で分け、エントリごとに比べる。"
+    expected:
+      - "判定 R を満たす(V1 の中に点が無ければ、その警告は出てよい)。"
+      - "panoramas[] に A があり、A で画像の 128 エントリがすべて違い、深度 32 エントリが一致する。"
+      - "panoramas[] の各パノラマで当たったボリュームが V1 で、変えたタイルが 4 段のどれにもある。"
+      - "volumes[] の V1 の変えたパノラマの数が 1 以上。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-39/ をフォルダごと消す。"
+
+  - id: FT-40
+    title: 深度が 0 か遠いと柱は全パノラマに写り、柱より手前の深度では全部隠れて「写らない」警告になる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.10, §3.11, §4.8"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-40/ を作り、VLX サンプルをコピーする。E3 でコピーから深度 0 mm の z0.bundle・深度 100000 mm の far.bundle・深度 300 mm の near.bundle を作る。手順 P で柱 V1(中心 (A.x + 1.0, A.y), 0.2 × 0.2, A.z − 0.1〜A.z + 0.1, 点群 blurColor, パノラマ blur)を書く。全パノラマの位置から V1 までの距離が 0.5 m 以上 90 m 以下であることを確かめる(外れたら中心を (A.x, A.y + 1.0) などへ移す)。"
+    steps:
+      - "z0・far・near.bundle のそれぞれを入力にして手順 X を実行する。"
+    expected:
+      - "3 回とも判定 R を満たす(V1 の中に点が無ければ、その警告は出てよい)。"
+      - "z0・far では、panoramas[] が全 51 パノラマで、各パノラマの当たったボリュームが V1。"
+      - "near では、panoramas[] が空で、全 nvr が入力と照合 B で一致する。標準エラーと warnings[] に V1 がどのパノラマにも写らない旨の警告がある。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-40/ をフォルダごと消す。"
+
+  - id: FT-41
+    title: 柱のわずか手前の深度は、距離の許容 τ の内なら見えるとし、τ を小さくすると隠れる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.8, §3.11"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-41/ を作り、VLX サンプルをコピーする。E3 でコピーから深度 850 mm の d.bundle を作る。手順 P で柱 V1(中心 (A.x + 1.0, A.y), 0.2 × 0.2, A.z − 0.1〜A.z + 0.1, 点群 blurColor, パノラマ blur)を持ち、設定だけが違う t.mask.json(設定なし)・t1.mask.json {occlusion.toleranceM: 0.01}・t0.mask.json {occlusion.toleranceM: 0} を作る(A から V1 までの距離は 0.9 m)。"
+    steps:
+      - "d.bundle を入力にして、3 つのプロジェクトファイルで手順 X を実行する。"
+    expected:
+      - "3 回とも判定 R を満たす(V1 の中に点が無い・写らない旨の警告は出てよい)。"
+      - "t では panoramas[] に A があり、当たったボリュームが V1。"
+      - "t1・t0 では panoramas[] に A が無く、A の nvr が入力と照合 B で一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-41/ をフォルダごと消す。"
+
+  - id: FT-42
+    title: 隠れの余裕と許容を大きくすると、変えるタイルが減らずに増える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.8, §3.11"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-42/ を作り、M6 サンプルをコピーする。手順 P で柱 V1(中心 (A.x + 2.0, A.y), 1.0 × 1.0, A.z − 2.5〜A.z + 0.5, 点群 blurColor, パノラマ blur)を持ち、設定だけが違う m0 {occlusion.marginPx: 0}・m8 {occlusion.marginPx: 8}・t0 {occlusion.toleranceM: 0}・t1 {occlusion.toleranceM: 1.0} の 4 つのプロジェクトファイルを作る。"
+    steps:
+      - "4 つのプロジェクトファイルで手順 X を実行する。"
+      - "それぞれのレポートの panoramas[] から、(データセット・番号・nvr の中の番号)の組の集合を作る。"
+    expected:
+      - "4 回とも判定 R を満たす。"
+      - "レポートの settings の occlusion が、それぞれ書いた値と既定値(機能設計書 §3.8)の組。"
+      - "m0 の集合が m8 の集合に含まれ、t0 の集合が t1 の集合に含まれる。m8・t1 の集合が空でない。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-42/ をフォルダごと消す。"
+
+  # ── 3D ボリュームの点群への適用 ──
+  - id: FT-43
+    title: 切り取りの柱は八分木から中の点を落とし、外の点と触らないノードを元のまま残し、パノラマは変えない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §3.10, §3.13, §3.14"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-43/ を作り、VLX サンプルをコピーする。手順 P で柱 V1(中心 (A.x, A.y), 2.0 × 2.0, A.z − 3.0〜A.z + 0.5, 点群 cut, パノラマ none)を書く。"
+    steps:
+      - "手順 X で out.bundle を書き出す。"
+      - "入力と出力の八分木の点を全ノードで読み(test-functional.md §2.10)、V1 の内外を判定する。"
+    expected:
+      - "判定 R を満たす。全 nvr が照合 B で一致する。panoramas[] が空。"
+      - "入力に V1 の中の点が 1 つ以上ある。出力で V1 の中にある点は、レポートで 1 点を残したとされたノードの点だけで、その点は入力の同じノードの先頭の点と位置・色・他の属性のバイト列が一致する。"
+      - "変えた各ノードで、V1 の外の点が入力と同じ順で、位置・色・他の属性のバイト列が一致する。"
+      - "volumes[] の V1 の切り取った点の数が、入力の V1 の中の点の数から残した点の数を引いた値。metadata.json の hash が入力と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-43/ をフォルダごと消す。"
+
+  - id: FT-44
+    title: 全部を囲む切り取りの柱では、各ノードと各 PLY に元の先頭の 1 点だけが残る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.13, §3.6"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-44/ を作り、M6 サンプルをコピーする。全データセットの点群の箱(サイト座標)の外接箱を xyz とも 1 m 広げ、その xy の矩形と z の範囲で柱 V1(点群 cut, パノラマ none)を手順 P で書く。"
+    steps:
+      - "手順 X で out.bundle を書き出す。"
+      - "全データセットで、入力と出力の hierarchy.bin・八分木のノード・pointcloud-pcs.ply を読む。"
+    expected:
+      - "判定 R を満たす。全 nvr が照合 B で一致する。"
+      - "入力の pointCount が 1 以上の実ノードは、出力で pointCount 1 で、その点のバイト列(位置・色・他の属性)が入力の先頭の点と一致し、レポートで 1 点を残したとされる。入力で 0 のノードは 0 のまま。"
+      - "各 metadata.json の points が、入力の pointCount が 1 以上の実ノードの数。hash が入力と同じ。"
+      - "各 PLY の頂点が 1 で、その記録が入力の先頭の頂点の記録とバイト一致する。ヘッダは頂点の要素数の値以外が一致し、頂点の後ろのバイト列(camera など)が一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-44/ をフォルダごと消す。"
+
+  - id: FT-45
+    title: 色のぼかし(平均色)は、データセットをまたいで柱の中の八分木と PLY の点を 1 色で塗り、集計の進捗を出す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §3.13, §4.7"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-45/ を作り、M6 サンプルをコピーする。点群の箱が重なる 2 つのデータセットを選び、重なりの中心に柱 V1(2.0 × 2.0、z は重なりの z の範囲, 点群 blurColor, パノラマ none)を手順 P で書く(設定なし = average)。入力で V1 の中に 2 データセット以上の点があることを確かめる(無ければ中心を移す)。辞書 packages/cli/src/i18n/ja.json から段階「平均色の集計」の文言を控える。"
+    steps:
+      - "script コマンドで擬似端末を割り当てて手順 X を実行し、端末の出力を tty.log に採る。"
+      - "入力の全データセットの八分木の、V1 の中の点の色(8 ビット)の算術平均 C を求める。"
+      - "出力の全データセットの八分木と PLY の点を読み、V1 の内外を判定する。"
+    expected:
+      - "判定 R を満たす。全 nvr が照合 B で一致する。"
+      - "volumes[] の V1 の塗った色が C と各チャネル ±1 で一致し、塗った点の数が入力の V1 の中の八分木の点の数と一致する。"
+      - "全データセットで、V1 の中の八分木の点の色がすべてその色(rgb の max が 255 を超えれば 256 倍の値)で、PLY の V1 の中の頂点の色がすべてその色。"
+      - "V1 の外の点・頂点と、全ノードの点の数が入力と同じ(metadata.json が照合 B で一致)。"
+      - "tty.log に控えた「平均色の集計」の文言が現れる。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-45/ をフォルダごと消す。"
+
+  - id: FT-46
+    title: 重なる柱では切り取りが塗りに勝ち、塗りは並びの先のボリュームの色になり、灰色を選ぶと全部 128 になる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.8, §3.13"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-46/ を作り、VLX サンプルをコピーする。手順 P で、volumes をこの順に柱 V1(中心 (A.x, A.y), 2.0 × 2.0, A.z − 3.0〜A.z + 0.5, blurColor, none)・V2(中心 (A.x + 1.0, A.y), 同じ大きさと z, blurColor, none)・V3(中心 (A.x − 1.0, A.y), 1.0 × 1.0, 同じ z, cut, none)とした avg.mask.json(設定なし)と、設定 {pointCloud.color: gray} だけが違う gray.mask.json を作る。"
+    steps:
+      - "2 つのプロジェクトファイルで手順 X を実行する。"
+      - "入力と出力の八分木の点を読み、V1〜V3 の内外を判定する。入力の V1 の中の点・V2 の中の点の色の平均 C1・C2 を求める。"
+    expected:
+      - "2 回とも判定 R を満たす。"
+      - "avg: 出力で V3 の中にある点は 1 点を残したノードの点だけ。V3 の外で V1 の中の点が C1 の色、V1 の外で V2 の中の点が C2 の色(各チャネル ±1。rgb の max が 255 を超えれば 256 倍)。volumes[] の V1・V2 の色が C1・C2、V3 の色が null。"
+      - "gray: V3 の外で V1 か V2 の中の点が 8 ビットで 128(max が 255 を超えれば 32768)。volumes[] の V1・V2 の色が (128, 128, 128)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-46/ をフォルダごと消す。"
+
+  # ── 警告(§4.8)──
+  - id: FT-47
+    title: 点の無いボリューム・画素を持たない 2D マスク・nvr の無いパノラマを指す 2D マスクは警告して終了コード 0 で書き出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.11, §3.13, §4.8, §2.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-47/ を作り、VLX サンプルをコピーする。info.list で A の次のパノラマを B とし、E1 でコピーから pano/<B>.nvr を除いた missing.bundle を作る。手順 P で柱 V1(中心 (A.x + 1000, A.y), 1.0 × 1.0, A.z − 1〜A.z + 1, 点群 blurColor, パノラマ none)、2D 矩形 M1(対象 A, 緯度 −0.001〜0.001, 経度 −0.001〜0.001)・M2(対象 B, 緯度 5〜15, 経度 −20〜−10)を書く。"
+    steps:
+      - "missing.bundle を入力にして手順 X を実行する。"
+    expected:
+      - "判定 R を満たす。標準エラーと warnings[] に、V1 の中に点が無く灰色で塗った旨・M1 が対象の画素を持たない旨・M2 の対象の nvr が無い旨の 3 つがある(01 の nvr の欠けの警告は併せて出てよい)。"
+      - "panoramas[]・pointClouds[] が空で、出力の全エントリが missing.bundle と照合 B で一致する。"
+      - "volumes[] の V1 の塗った色が (128, 128, 128)、切り取り・塗りの点の数が 0。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-47/ をフォルダごと消す。"
+
+  # ── 異常系(§4.4)──
+  - id: FT-48
+    title: 自己交差する多角形・極を囲む 2D マスク・構造に無いパノラマを指す 2D マスクで、マスクの id を示して止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.10, §3.11, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-48/ を作り、VLX サンプルをコピーする。手順 P で、次のマスクを 1 つずつ持つプロジェクトファイルを作る。a: 多角形の柱 V1(頂点 (A.x, A.y)・(A.x + 1, A.y + 1)・(A.x + 1, A.y)・(A.x, A.y + 1), A.z − 1〜A.z + 1, cut, blur)。b: 2D 多角形 M1(対象 A, 頂点 [0, 0]・[10, 10]・[10, 0]・[0, 10])。c: 2D 多角形 M2(対象 A, 頂点 [60, 0]・[60, 120]・[60, −120])。d: 2D 矩形 M3(対象 (nothing, 0), 緯度 5〜15, 経度 10〜20)。e: 2D 矩形 M4(対象 (D, 99999), 同じ範囲)。"
+    steps:
+      - "a〜e のそれぞれで手順 X を実行する(判定 J の準備をする)。"
+    expected:
+      - "5 回とも判定 J を満たす。"
+      - "標準エラーに、a は V1 と自己交差、b は M1 と自己交差、c は M2 と極を囲む旨、d は M3 とフォルダ名 nothing、e は M4 と番号 99999 が示される。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-48/ をフォルダごと消す。"
+
+  - id: FT-49
+    title: 画像タイル・深度タイルの復号の失敗と、大きさが段と合わない画像タイルで止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.12, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-49/ を作り、M6 サンプルをコピーする。E2 で A の nvr だけを差し替えた次を作る。g1.bundle: エントリ 107 を 64 バイトの 0 にする。g2.bundle: エントリ 107 を同じ nvr のエントリ 11 のバイト列にする。g3.bundle: エントリ 128(深度)を 64 バイトの 0 にする。手順 P で、2D 矩形 M1(対象 A, 緯度 5〜15, 経度 10〜20)の m.mask.json と、柱 V1(中心 (A.x, A.y), 0.4 × 0.4, A.z − 0.2〜A.z + 0.2, cut, blur)の v.mask.json を作る。"
+    steps:
+      - "g1・g2.bundle に m.mask.json、g3.bundle に v.mask.json で手順 X を実行する(判定 J の準備をする)。"
+    expected:
+      - "3 回とも判定 J を満たす(対象は A の nvr のエントリ名と、g1・g2 はタイルの番号 107、g3 は 128)。"
+      - "g2 のメッセージに大きさが段と合わない旨が出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-49/ をフォルダごと消す。"
+
+  # ── レポートと表示 ──
+  - id: FT-50
+    title: レポートは出力の隣の名前で置き、既にあれば --force なしでは書き始めず、プロジェクトファイルと同じなら止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.14, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-50/ を作り、VLX サンプルをコピーし、bundle-editor init でプロジェクトファイルを作る。作業フォルダに中身が文字列 dummy の out1.report.json を作り、SHA-256 を控える。プロジェクトファイルを out3.report.json の名前で写す。空のフォルダ work を作る。"
+    steps:
+      - "手順 X を -o <作業フォルダ>/out1.bundle --work-dir <作業フォルダ>/work で実行する。"
+      - "手順 1 に --force を付けて実行する。"
+      - "手順 X を -o <作業フォルダ>/out2.zip で実行する。"
+      - "bundle-editor export <コピー> --project <out3.report.json> -o <作業フォルダ>/out3.bundle --force を実行する。"
+    expected:
+      - "手順 1 は終了コード 2 で、標準エラーにレポートの書き先が既にある旨が出る。out1.bundle が無く、out1.report.json の SHA-256 が控えた値と同じ。work が空。"
+      - "手順 2 は判定 R を満たし、out1.report.json が version 1 のレポートに置き換わる。"
+      - "手順 3 は終了コード 0 で、out2.zip と out2.zip.report.json ができる。"
+      - "手順 4 は終了コード 2 で、標準エラーに書き先がプロジェクトファイルと同じ旨が出る。out3.bundle が無く、out3.report.json が実行前と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-50/ をフォルダごと消す。"
+
+  - id: FT-51
+    title: export の表示はレポートと同じ値を出し、--json はレポートと同じ JSON を出し、worker の数を変えても同じ bundle になる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5, §3.14, §4.7"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-51/ を作り、VLX サンプルをコピーする。手順 P で柱 V1(中心 (A.x, A.y), 2.0 × 2.0, A.z − 3.0〜A.z + 0.5, 点群 cut, パノラマ blur)と 2D 矩形 M1(対象 A, 緯度 5〜15, 経度 −20〜−10)を書く。"
+    steps:
+      - "手順 X を -o <作業フォルダ>/h.bundle で実行する。"
+      - "手順 X に --json を付け、-o <作業フォルダ>/j.bundle で実行する。"
+      - "手順 X に --jobs 1 を付け、-o <作業フォルダ>/k.bundle で実行する。"
+      - "h・j・k.bundle のファイル全体の SHA-256 を採る。"
+    expected:
+      - "手順 1〜3 とも判定 R を満たす。"
+      - "手順 1 の標準出力に、変えたパノラマの数・段ごとの変えたタイルの数・変えたノードの数・切り取った点の数・塗った点の数・PLY の変えた頂点の数・V1 の行(名前・写ったパノラマの数・点の数・色)・レポートのパス・所要時間・最大のメモリ使用量が出て、数が h.report.json と一致する。"
+      - "手順 2 の標準出力の全体が 1 つの JSON として読め、j.report.json の JSON と一致する。"
+      - "h・j・k.bundle の SHA-256 が一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-51/ をフォルダごと消す。"
