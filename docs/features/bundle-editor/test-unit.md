@@ -49,7 +49,7 @@ updated: 2026-10-29
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-29(合格 132 / 不合格 0 / 実施不能 0 / 未実施 0。分岐: core/src 95.3%・cli/src 95.5%・純関数の層 100%)
-- 実施したタスク: [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)(実施記録・レビュー記録はタスクの記録欄)
+- 最終実施: 2026-10-29(合格 208 / 不合格 0 / 実施不能 0 / 未実施 0(implemented のケース全件。app 87 件は未実装で対象外)。分岐: core/src 95.8%・cli/src 95.7%・純関数の層は mask/report.ts 92.1% が 100% 未達)
+- 実施したタスク: [20261029-02-bundle-editor-mask-apply](../../tasks/doing/20261029-02-bundle-editor-mask-apply.md)(01 は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md))
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
