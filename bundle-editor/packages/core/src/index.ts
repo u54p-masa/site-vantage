@@ -51,15 +51,30 @@ export { MaskProject, initProject } from './project/mask-project.ts';
 export { validateProject } from './project/schema.ts';
 export type { InitProjectOptions, InitProjectResult, ProjectSourceInput } from './project/mask-project.ts';
 export type {
+  CloudColorMode,
   Mask2d,
   Mask2dShape,
   Mask2dTarget,
   MaskProjectData,
+  PanoramaMethod,
+  ProjectExport,
   ProjectIssue,
   ProjectSource,
   Volume,
   VolumeShape,
 } from './project/schema.ts';
+// マスクの適用(mask/)は値を公開しない。外から見えるのは exportBundle の結果とレポートの型だけ(詳細設計 §1.1)。
+export type {
+  ChangedTile,
+  ExportReport,
+  ExportSettings,
+  ReportNode,
+  ReportPanorama,
+  ReportPly,
+  ReportPointCloud,
+  ReportVolume,
+  Rgb8,
+} from './mask/types.ts';
 
 export { exportBundle, roundtrip } from './pipeline/pipeline.ts';
 export { WORK_DIR_PREFIX } from './pipeline/pipeline.ts';

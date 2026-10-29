@@ -1,6 +1,6 @@
 // 標準出力・標準エラーの受け手と --json の書き方(詳細設計 §3.5・§3.6)。--json のときは標準出力に JSON 1 つだけを書く。
-// 結果の形は core の InspectResult・RoundtripResult・ExportResult(詳細設計 §3.6)。
-import type { BundleWarning, ExportResult, InspectResult, RoundtripResult } from '@bundle-editor/core';
+// 結果の形は core の InspectResult・RoundtripResult と、export の書き出しのレポート ExportReport(詳細設計 §3.6)。
+import type { BundleWarning, ExportReport, InspectResult, RoundtripResult } from '@bundle-editor/core';
 import { t } from '../i18n/t.ts';
 
 /** 書いた文字列を受ける口(process.stdout・process.stderr か、試験の溜める受け手)。 */
@@ -22,7 +22,7 @@ export interface CliIO {
 }
 
 /** --json で出す値。 */
-export type JsonOutput = InspectResult | RoundtripResult | ExportResult;
+export type JsonOutput = InspectResult | RoundtripResult | ExportReport;
 
 /** JSON 1 つと末尾の改行 1 つを書く。 */
 export function writeJson(out: OutputSink, value: JsonOutput): void {

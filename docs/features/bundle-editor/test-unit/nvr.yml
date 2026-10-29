@@ -159,7 +159,7 @@ cases:
     target: "NvrArchive.decodeDepth(entry)・nvr/depth.ts"
     design_ref: "detailed-design.md §2.3、detailed-design.md §3.2"
     spec_file: bundle-editor/packages/core/test/depth.test.ts
-    implemented: false
+    implemented: true
     input: |-
       fast-png で作る 2 × 2 の png: a. 16 ビット RGB b. 8 ビット RGBA c. 8 ビット グレースケール d. 8 ビット RGB(対照) e. 8 ビット グレースケール + α f. ビット深度 8 のインデックスカラー(対照)
     expected: |-

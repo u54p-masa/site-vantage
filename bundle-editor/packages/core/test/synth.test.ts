@@ -10,7 +10,17 @@ import {
   makeBundleM,
   makeBundleV,
   makeDepthPng,
+  makeMaskBundle,
+  makeMaskNvr,
+  makeMaskPotree,
+  makeMaskProject,
   makeNvr,
+  maskSlotOf,
+  prismVolume,
+  rayDistance,
+  rectMask2d,
+  sceneDepth,
+  tileColor,
   makePly,
   makePotree,
   makeZip,
@@ -197,5 +207,74 @@ describe('合成の bundle', () => {
     expect(m.find((r) => r.name === 'extra/stored.bin')?.entry.compressionMethod).toBe(0);
     expect(m.map((r) => r.name)).toContain('maps/building_1/maps-0.nvr');
     expect(m.map((r) => r.name)).toContain('ds-a/metadata-backup/dataset.json');
+  });
+});
+
+describe('合成のマスクの部品', () => {
+  it('makeMaskNvr は段 0 のタイル 8 px 角(キューブは 8 × 4)から倍々の jpeg・webp を作り、深度は sceneDepth の png', async () => {
+    const { default: sharp } = await import('sharp');
+    const eq = await makeMaskNvr({ format: 'equirect' });
+    expect(eq.entries).toHaveLength(160);
+    expect(eq.bytes.subarray(0, 4).toString('latin1')).toBe('NVR\x01');
+    for (const [k, size] of [[0, 8], [32, 16], [64, 32], [127, 64]] as const) {
+      const meta = await sharp(eq.entries[k]!).metadata();
+      expect([meta.format, meta.width, meta.height]).toEqual(['jpeg', size, size]);
+    }
+    const depth = decode(eq.entries[128]!);
+    expect([depth.width, depth.height, depth.channels]).toEqual([8, 8, 3]);
+    const cube = await makeMaskNvr({ format: 'cubemap', imageFormat: 'webp' });
+    expect(cube.entries).toHaveLength(240);
+    const meta = await sharp(cube.entries[191]!).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(['webp', 64, 32]);
+    expect(decode(cube.entries[192]!).width).toBe(16);
+    expect(maskSlotOf('cubemap', 57)).toEqual({ depth: false, level: 1, face: 1, row: 0, col: 1 });
+    expect(tileColor('equirect', 0)).not.toEqual(tileColor('equirect', 1));
+    const progressive = await makeMaskNvr({ format: 'equirect', progressive: true, chromaSubsampling: '4:4:4' });
+    expect((await sharp(progressive.entries[5]!).metadata()).isProgressive).toBe(true);
+  });
+
+  it('sceneDepth は局所の平面・箱までの視線の距離を mm で入れ、当たらない画素は 0', () => {
+    expect(rayDistance([{ type: 'plane', axis: 'x', value: 2 }], [Math.SQRT1_2, Math.SQRT1_2, 0])).toBeCloseTo(2 * Math.SQRT2, 12);
+    expect(rayDistance([{ type: 'box', min: [1, -1, -1], max: [2, 1, 1] }], [1, 0, 0])).toBe(1);
+    expect(rayDistance([{ type: 'box', min: [-1, -1, -1], max: [2, 1, 1] }], [1, 0, 0])).toBe(2);
+    expect(rayDistance([{ type: 'plane', axis: 'x', value: 2 }], [-1, 0, 0])).toBeNull();
+    const d = sceneDepth({ format: 'equirect', scene: [{ type: 'plane', axis: 'x', value: 5 }] });
+    // 深度 64 × 32 の赤道の中央(k = 128 + 8 × 2 + 4 = 148 の左上の画素の付近)は +x の向きで 5 m 前後。
+    const values = d.values(148);
+    expect(values[0]! > 4_990 && values[0]! < 5_100).toBe(true);
+    // 真後ろの列(k = 128 + 16 = 144 の左端)は当たらない。
+    expect(d.values(144)[0]).toBe(0);
+  });
+
+  it('makeMaskPotree は点を子の番号のビットと箱の対応で深さ 2 のノードへ振り分け、boundingBox と rgb の max を書く', () => {
+    const potree = makeMaskPotree({ points: [{ position: [-4, -4, -4] }, { position: [8, -4, 8] }] });
+    const metadata = JSON.parse(potree.metadataText) as { boundingBox: unknown; attributes: { name: string; max?: number[] }[]; scale: number[] };
+    expect(metadata.boundingBox).toEqual({ min: [-5, -5, -5], max: [11, 11, 11] });
+    expect(metadata.attributes.find((a) => a.name === 'rgb')?.max).toEqual([255, 255, 255]);
+    expect(metadata.scale).toEqual([0.125, 0.125, 0.125]);
+    expect(potree.nodes.map((n) => n.name).sort()).toEqual(['r', 'r0', 'r00', 'r5', 'r55'].sort());
+    expect(potree.node('r00').points[0]?.position).toEqual([8, 8, 8]);
+    expect(potree.nodeBox('r55')).toEqual({ min: [7, -5, 7], max: [11, -1, 11] });
+    expect(JSON.parse(makeMaskPotree({ boundingBox: null, rgbMax: null }).metadataText).boundingBox).toBeUndefined();
+    expect((JSON.parse(makeMaskPotree({ boundingBox: 'short' }).metadataText) as { boundingBox: { min: number[] } }).boundingBox.min).toHaveLength(2);
+  });
+
+  it('makeMaskBundle は合成 bundle K(d0 正距円筒・PLY あり、d1 キューブ・PLY なし)を組み、makeMaskProject はプロジェクトの値を組む', async () => {
+    const k = await makeMaskBundle({ datasets: (d) => [d[0]!, { ...d[1]!, panoramas: [d[1]!.panoramas[0]!, { ...d[1]!.panoramas[1]!, nvr: false }] }] });
+    const names = (await readAll(k.bytes)).map((r) => r.name);
+    for (const n of ['bundle_777.json', 'd0/pano/00002.nvr', 'd0/cloud/octree.bin', 'd0/pointcloud-pcs.ply', 'd1/pano/00000.nvr', 'd1/cloud/hierarchy.bin']) {
+      expect(names).toContain(n);
+    }
+    expect(names).not.toContain('d1/pano/00001.nvr');
+    expect(names).not.toContain('d1/pointcloud-pcs.ply');
+    expect(k.maskNvrs.get('d1/00000')?.format).toBe('cubemap');
+    const d1 = JSON.parse(k.potrees.get('d1')!.metadataText) as { attributes: { name: string; max?: number[] }[] };
+    expect(d1.attributes.find((a) => a.name === 'rgb')?.max).toEqual([65535, 65535, 65535]);
+    const project = makeMaskProject({
+      source: { fileName: 'k.bundle', size: k.bytes.length, serial: k.serial },
+      volumes: [prismVolume('V1', [0, 1], [0, 1], [0, 1])],
+      masks2d: [rectMask2d('M1', { dataset: 'd0', index: 0 }, [5, 15], [0, 10])],
+    });
+    expect(project).toMatchObject({ version: 1, source: { serial: '777' }, export: {} });
   });
 });

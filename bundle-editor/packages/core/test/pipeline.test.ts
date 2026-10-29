@@ -1,7 +1,7 @@
 // 書き出しの流れ(詳細設計 §2.7・§3.1・§3.2・§3.6・§4.8・§4.9・§5.1〜§5.5)。入力は合成 bundle を試験ごとの一時フォルダに置く。
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -490,7 +490,7 @@ describe('UT-144 BundleEditorError 以外の例外は INTERNAL に包み、元�
 });
 
 describe('UT-145 export は空の計画で全エントリを写し、worker を起動しない', () => {
-  it('UT-145 ThreadPool 既定で、出力は入力と一致・copied がエントリ数・警告 0・Worker 0 本', async () => {
+  it('UT-145 ThreadPool 既定で、出力は入力と一致・空のレポートを out.report.json に書き・警告 0・Worker 0 本', async () => {
     const bundle = makeBundleM();
     const input = await writeInput(bundle);
     const { path: project } = await initProject(input, join(inDir, 'in.mask.json'));
@@ -506,12 +506,18 @@ describe('UT-145 export は空の計画で全エントリを写し、worker を�
       expect(o.crc32).toBe(e.crc32);
       expect(o.raw.equals(e.raw)).toBe(true);
     }
-    expect(result.kinds).toEqual({ copied: bundle.entries.length, nvr: 0, octree: 0, ply: 0 });
-    expect(result.warnings).toEqual([]);
+    // 2. 結果は report・reportPath・maxRssBytes を持ち、reportPath は out.report.json で、そのファイルが在る。
+    expect(Object.keys(result).sort()).toEqual(['maxRssBytes', 'report', 'reportPath']);
+    expect(result.reportPath).toBe(join(outDir, 'out.report.json'));
+    expect(JSON.parse(await readFile(result.reportPath, 'utf8'))).toEqual(result.report);
+    expect(result.report.panoramas).toEqual([]);
+    expect(result.report.pointClouds).toEqual([]);
+    expect(result.report.volumes).toEqual([]);
+    expect(result.report.warnings).toEqual([]);
+    expect(result.report.output).toEqual({ fileName: 'out.bundle', size: (await readFile(join(outDir, 'out.bundle'))).length });
+    expect(result.maxRssBytes).toBeGreaterThan(0);
     expect(warnings).toEqual([]);
-    expect(result.command).toBe('export');
-    expect(result.project).toBe(project);
-    expect(result.output).toEqual({ path: join(outDir, 'out.bundle'), size: (await readFile(join(outDir, 'out.bundle'))).length });
+    // 3. Worker は 1 本も作られない。後片付けの判定 C のうち workDir の分を満たす。
     expect(createWorker).not.toHaveBeenCalled();
     expect((await readdir(workDir)).filter((f) => f.startsWith(WORK_DIR_PREFIX))).toEqual([]);
   });
@@ -546,7 +552,7 @@ describe('UT-146 export の元 bundle の識別: serial の違いはエラー、
       const output = join(outDir, `${code}.bundle`);
       const result = await exportBundle({ input, project, output, workDir, onWarning: (w) => warnings.push(w) });
       expect(warnings.map((w) => w.code)).toEqual([code]);
-      expect(result.warnings.map((w) => w.code)).toEqual([code]);
+      expect(result.report.warnings.map((w) => w.code)).toEqual([code]);
       expect(await readdir(outDir)).toContain(`${code}.bundle`);
     }
   });
@@ -554,8 +560,8 @@ describe('UT-146 export の元 bundle の識別: serial の違いはエラー、
   it('UT-146 d. input を省けば隣の a.bundle を使う', async () => {
     const { input, project } = await setup();
     const result = await exportBundle({ project, output: join(outDir, 'out.bundle'), workDir });
-    expect(result.input.path).toBe(input);
-    expect((await readRaw(join(outDir, 'out.bundle'))).length).toBe(result.input.entries);
+    expect(result.report.source).toMatchObject({ fileName: basename(input), size: (await readFile(input)).length });
+    expect((await readRaw(join(outDir, 'out.bundle'))).length).toBe((await readRaw(input)).length);
   });
 
   it('UT-146 e. input を省き、source.fileName の bundle が隣に無ければ PROJECT_BUNDLE_NOT_FOUND', async () => {

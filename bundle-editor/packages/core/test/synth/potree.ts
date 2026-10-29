@@ -82,6 +82,10 @@ export interface MakePotreeOptions {
   readonly omitPositionAttribute?: boolean;
   readonly scale?: readonly [number, number, number];
   readonly offset?: readonly [number, number, number];
+  /** metadata の boundingBox(既定は min [0,0,0]・max [1,1,1])。null は書かない。 */
+  readonly boundingBox?: { readonly min: readonly number[]; readonly max: readonly number[] } | null;
+  /** metadata の rgb の属性に書く max(既定は書かない)。 */
+  readonly rgbMax?: readonly number[];
 }
 
 export interface SynthPotreeNode {
@@ -315,6 +319,8 @@ export function makePotree(options: MakePotreeOptions = {}): SynthPotree {
     attributes: options.omitPositionAttribute ? attributes.filter((a) => a !== 'position') : attributes,
     scale: options.scale ?? [0.001, 0.001, 0.001],
     offset: options.offset ?? [-10, -20, -3],
+    ...(options.boundingBox === undefined ? {} : { boundingBox: options.boundingBox }),
+    ...(options.rgbMax === undefined ? {} : { rgbMax: options.rgbMax }),
   });
 
   return {
@@ -345,9 +351,17 @@ export function buildMetadataText(m: {
   readonly attributes: readonly SynthAttributeName[];
   readonly scale: readonly [number, number, number];
   readonly offset: readonly [number, number, number];
+  /** 既定は min [0,0,0]・max [1,1,1]。null は書かない。 */
+  readonly boundingBox?: { readonly min: readonly number[]; readonly max: readonly number[] } | null;
+  /** rgb の属性に書く min [0,0,0] と max(既定は書かない)。 */
+  readonly rgbMax?: readonly number[];
 }): string {
   const attributes = m.attributes.map((a) =>
-    a === 'position' ? { ...ATTRIBUTE_JSON[a], stats: { points: 7 } } : ATTRIBUTE_JSON[a],
+    a === 'position'
+      ? { ...ATTRIBUTE_JSON[a], stats: { points: 7 } }
+      : a === 'rgb' && m.rgbMax !== undefined
+        ? { ...ATTRIBUTE_JSON[a], min: [0, 0, 0], max: m.rgbMax }
+        : ATTRIBUTE_JSON[a],
   );
   const body = {
     version: '2.0',
@@ -359,7 +373,7 @@ export function buildMetadataText(m: {
     offset: m.offset,
     scale: m.scale,
     spacing: 1,
-    boundingBox: { min: [0, 0, 0], max: [1, 1, 1] },
+    ...(m.boundingBox === null ? {} : { boundingBox: m.boundingBox ?? { min: [0, 0, 0], max: [1, 1, 1] } }),
     encoding: m.encoding,
     attributes,
     hash: '__HASH__',

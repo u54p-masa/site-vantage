@@ -1,7 +1,20 @@
-// worker の仕事(詳細設計 §4.9)。ThreadPool の worker と InlinePool の主スレッドが同じ関数を呼ぶ。
-// 01 は「作り直して元と比べる」方式だけを実装し、仕事の型に編集の指定を足す余地を残す。
+// worker の仕事(詳細設計 §4.9・§4.19)。ThreadPool の worker と InlinePool の主スレッドが同じ関数を呼ぶ。
+// 「作り直して元と比べる」方式(nvr・octreeNode・ply)と、マスクの適用の「編集を当てる」方式(nvrMask・octreeNodeMask・octreeNodeCollect・plyMask)。
+// マスクの仕事の中身は mask/pano-mask.ts・mask/cloud-mask.ts が持ち、ここは受け渡しと範囲の読み出しだけを行う。
 import { open } from 'node:fs/promises';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
+import { collectOctreeNode, maskOctreeNode, maskPly } from '../mask/cloud-mask.ts';
+import { maskPanorama } from '../mask/pano-mask.ts';
+import type {
+  MaskVolumesContext,
+  OctreeNodeCollectOutcome,
+  OctreeNodeInput,
+  OctreeNodeMaskOutcome,
+  PanoMaskJob,
+  PanoMaskOutcome,
+  PlyMaskOutcome,
+  VolumeColors,
+} from '../mask/types.ts';
 import { NvrArchive } from '../nvr/nvr-archive.ts';
 import {
   compareNode,
@@ -51,7 +64,38 @@ export interface ExitTask {
   readonly code: number;
 }
 
-export type Task = NvrTask | OctreeNodeTask | PlyTask | ExitTask;
+/** nvrMask: nvr のバイト列(所有権を移す)と、計画が作ったパノラマ 1 枚の値(§4.19)。 */
+export interface NvrMaskTask {
+  readonly kind: 'nvrMask';
+  readonly job: PanoMaskJob;
+  readonly bytes: Uint8Array;
+}
+
+/** octreeNodeMask: octreeNode と同じく作業領域の octree.bin を自分で読む。加えて判定の値と塗る色(§4.19)。 */
+export interface OctreeNodeMaskTask extends OctreeNodeInput {
+  readonly kind: 'octreeNodeMask';
+  readonly octreePath: string;
+  readonly offset: number;
+  readonly size: number;
+  readonly colors: VolumeColors;
+}
+
+/** octreeNodeCollect: 主スレッドが取り出した候補ノードの圧縮済みのバイト列(所有権を移す)と、average のボリューム(§4.19・§5.10)。 */
+export interface OctreeNodeCollectTask extends OctreeNodeInput {
+  readonly kind: 'octreeNodeCollect';
+  readonly compressed: Uint8Array;
+}
+
+/** plyMask: PLY のバイト列・判定の値と 8 ビットの塗る色(§4.19)。 */
+export interface PlyMaskTask {
+  readonly kind: 'plyMask';
+  readonly entry: string;
+  readonly bytes: Uint8Array;
+  readonly context: MaskVolumesContext;
+  readonly colors: VolumeColors;
+}
+
+export type Task = NvrTask | OctreeNodeTask | PlyTask | NvrMaskTask | OctreeNodeMaskTask | OctreeNodeCollectTask | PlyMaskTask | ExitTask;
 
 export type NvrTaskResult =
   | { readonly kind: 'nvr'; readonly match: true; readonly entryCount: number }
@@ -79,7 +123,19 @@ export type PlyTaskResult =
   | { readonly kind: 'ply'; readonly match: true }
   | { readonly kind: 'ply'; readonly match: false; readonly rebuilt: Uint8Array; readonly location: PlyMismatchLocation };
 
-export type TaskResult = NvrTaskResult | OctreeNodeTaskResult | PlyTaskResult;
+export type NvrMaskTaskResult = { readonly kind: 'nvrMask' } & PanoMaskOutcome;
+export type OctreeNodeMaskTaskResult = { readonly kind: 'octreeNodeMask'; readonly node: string } & OctreeNodeMaskOutcome;
+export type OctreeNodeCollectTaskResult = { readonly kind: 'octreeNodeCollect'; readonly node: string } & OctreeNodeCollectOutcome;
+export type PlyMaskTaskResult = { readonly kind: 'plyMask' } & PlyMaskOutcome;
+
+export type TaskResult =
+  | NvrTaskResult
+  | OctreeNodeTaskResult
+  | PlyTaskResult
+  | NvrMaskTaskResult
+  | OctreeNodeMaskTaskResult
+  | OctreeNodeCollectTaskResult
+  | PlyMaskTaskResult;
 
 /** 仕事の種類から結果の型を引く。 */
 export type TaskResultOf<T extends Task> = T extends NvrTask
@@ -88,7 +144,15 @@ export type TaskResultOf<T extends Task> = T extends NvrTask
     ? OctreeNodeTaskResult
     : T extends PlyTask
       ? PlyTaskResult
-      : never;
+      : T extends NvrMaskTask
+        ? NvrMaskTaskResult
+        : T extends OctreeNodeMaskTask
+          ? OctreeNodeMaskTaskResult
+          : T extends OctreeNodeCollectTask
+            ? OctreeNodeCollectTaskResult
+            : T extends PlyMaskTask
+              ? PlyMaskTaskResult
+              : never;
 
 /** 受け取ったバイト列を写さずに Buffer として見る(worker へは素の Uint8Array で届く)。 */
 function bufferOf(bytes: Uint8Array): Buffer {
@@ -147,6 +211,28 @@ export async function runPlyTask(task: PlyTask): Promise<PlyTaskResult> {
   return { kind: 'ply', match: false, rebuilt, location };
 }
 
+/** nvrMask(§5.9)。 */
+export async function runNvrMaskTask(task: NvrMaskTask): Promise<NvrMaskTaskResult> {
+  return { kind: 'nvrMask', ...(await maskPanorama(task.bytes, task.job)) };
+}
+
+/** octreeNodeMask。ノードの範囲を自分で読み(octree.bin を超えれば POTREE_NODE)、cloud-mask.ts に渡す。 */
+export async function runOctreeNodeMaskTask(task: OctreeNodeMaskTask): Promise<OctreeNodeMaskTaskResult> {
+  const compressed = await readRange(task.octreePath, task.offset, task.size);
+  if (compressed.length !== task.size) throw new BundleEditorError(ERROR_CODES.POTREE_NODE, { entry: task.entry, node: task.node });
+  return { kind: 'octreeNodeMask', node: task.node, ...maskOctreeNode(compressed, task, task.colors) };
+}
+
+/** octreeNodeCollect(§5.10)。 */
+export async function runOctreeNodeCollectTask(task: OctreeNodeCollectTask): Promise<OctreeNodeCollectTaskResult> {
+  return { kind: 'octreeNodeCollect', node: task.node, ...collectOctreeNode(bufferOf(task.compressed), task) };
+}
+
+/** plyMask。 */
+export async function runPlyMaskTask(task: PlyMaskTask): Promise<PlyMaskTaskResult> {
+  return { kind: 'plyMask', ...maskPly(bufferOf(task.bytes), task.entry, task.context, task.colors) };
+}
+
 /** 仕事の種類で振り分ける。exit は worker の入口だけが扱う(ここに来たら RangeError)。 */
 export async function runTask(task: Task): Promise<TaskResult> {
   switch (task.kind) {
@@ -156,6 +242,14 @@ export async function runTask(task: Task): Promise<TaskResult> {
       return runOctreeNodeTask(task);
     case 'ply':
       return runPlyTask(task);
+    case 'nvrMask':
+      return runNvrMaskTask(task);
+    case 'octreeNodeMask':
+      return runOctreeNodeMaskTask(task);
+    case 'octreeNodeCollect':
+      return runOctreeNodeCollectTask(task);
+    case 'plyMask':
+      return runPlyMaskTask(task);
     case 'exit':
       throw new RangeError('runTask: exit の仕事は worker の入口だけが扱う');
   }

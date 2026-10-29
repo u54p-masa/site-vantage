@@ -1,9 +1,9 @@
-// init と export のコマンド(詳細設計 §3.5・§3.6・§5.6。test-unit/cli.yml の UT-183)。
+// init と export のコマンド(詳細設計 §3.5・§3.6・§3.7・§5.6。test-unit/cli.yml の UT-183・UT-191)。
 // 本物の core と合成 bundle M を試験ごとの一時フォルダに置いて呼ぶ。期待する文言は t() で引く。
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BundleEditorError, ERROR_CODES } from '@bundle-editor/core';
+import { BundleEditorError, ERROR_CODES, type ExportResult } from '@bundle-editor/core';
 import { makeBundleM, makeTempDir, type TempDir } from '../../core/test/synth/index.ts';
 import { exportCommand, renderExport } from '../src/commands/export.ts';
 import { initCommand } from '../src/commands/init.ts';
@@ -78,27 +78,27 @@ describe('UT-183 export と init は完了を表示して 0 で終わる', () =>
     expect(second.stdout.text).toBe('');
   });
 
-  it('UT-183 b. init の後に export(bundle の指定なし)は out.bundle を作り、完了の文言を出して 0', async () => {
+  it('UT-183 b. init の後に export(bundle の指定なし)は out.bundle と out.report.json を作り、完了の文言を出して 0', async () => {
     await init();
     const out = join(dir.path, 'out.bundle');
     const { context, stdout } = newContext();
     const code = await exportCommand(undefined, exportOptions(out, false), context);
     expect(code).toBe(0);
     expect(existsSync(out)).toBe(true);
-    expect(stdout.text.split('\n')[0]).toBe(t('export.done', { path: out, size: statSync(out).size.toLocaleString('en-US') }));
+    expect(existsSync(join(dir.path, 'out.report.json'))).toBe(true);
+    expect(stdout.text.split('\n')[0]).toBe(t('export.done', { path: 'out.bundle', size: statSync(out).size.toLocaleString('en-US') }));
+    expect(stdout.text).toContain(t('export.report', { path: join(dir.path, 'out.report.json') }));
   });
 
-  it('UT-183 c. export --json(出力先は別名)は JSON 1 つで §3.6 の形を持つ', async () => {
+  it('UT-183 c. export --json(出力先は別名)の標準出力全体が out-json.report.json の中身とバイト一致し、version が 1', async () => {
     await init();
     const out = join(dir.path, 'out-json.bundle');
     const { context, stdout } = newContext();
     const code = await exportCommand(undefined, exportOptions(out, true), context);
     expect(code).toBe(0);
-    const value = JSON.parse(stdout.text) as Record<string, unknown>;
+    expect(stdout.text).toBe(readFileSync(join(dir.path, 'out-json.report.json'), 'utf8'));
     expect(stdout.text.endsWith('}\n')).toBe(true);
-    expect(Object.keys(value).sort()).toEqual(['command', 'elapsedMs', 'input', 'kinds', 'output', 'project', 'warnings'].sort());
-    expect(value['command']).toBe('export');
-    expect(value['output']).toEqual({ path: out, size: statSync(out).size });
+    expect((JSON.parse(stdout.text) as { version: number }).version).toBe(1);
   });
 
   it('UT-183 補 export の識別の大きさの違いは警告を標準エラーへ出して 0(--json でも標準出力は JSON だけ)', async () => {
@@ -115,31 +115,83 @@ describe('UT-183 export と init は完了を表示して 0 で終わる', () =>
     expect(value.warnings.map((w) => w.code)).toEqual(['PROJECT_SOURCE_SIZE_DIFFERS']);
   });
 
-  it('UT-183 補 export の完了の表示は件数と所要時間の行を持つ', () => {
-    const text = renderExport({
-      command: 'export',
-      input: { path: '/in', size: 1, entries: 2 },
-      project: '/p.mask.json',
-      output: { path: '/out', size: 1234 },
-      kinds: { copied: 1, nvr: 2, octree: 3, ply: 4 },
-      elapsedMs: 1500,
-      warnings: [],
-    });
-    expect(text).toBe(
-      [
-        t('export.done', { path: '/out', size: '1,234' }),
-        t('export.kinds', { copied: 1, nvr: 2, octree: 3, ply: 4 }),
-        t('export.elapsed', { seconds: '1.5' }),
-        '',
-      ].join('\n'),
-    );
-  });
-
   it('UT-183 補 init の失敗は BundleEditorError のまま投げる(表示は main.ts)', async () => {
     const { context, stdout } = newContext();
     const error = await initCommand(join(dir.path, 'none.bundle'), { force: false }, context).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BundleEditorError);
     expect((error as BundleEditorError).code).toBe(ERROR_CODES.INPUT_NOT_FOUND);
     expect(stdout.text).toBe('');
+  });
+});
+
+/** UT-191 の手で組んだ結果。 */
+function handResult(): ExportResult {
+  const tile = (index: number, level: number) => ({ index, level, face: null, row: 0, col: 0 });
+  const volume = { panoramas: 0, removedPoints: 0, paintedPoints: 0, removedPlyVertices: 0, paintedPlyVertices: 0 };
+  return {
+    report: {
+      version: 1,
+      source: { fileName: 'in.bundle', size: 1, serial: '123' },
+      project: { fileName: 'p.mask.json', sha256: '0'.repeat(64) },
+      output: { fileName: 'out.bundle', size: 1234 },
+      settings: { panorama: { method: 'gaussian', strengthDeg: 0.5 }, pointCloud: { color: 'average' }, occlusion: { marginPx: 2, toleranceM: 0.1 } },
+      startedAt: '2026-10-29T00:00:00.000Z',
+      elapsedMs: 1500,
+      panoramas: [
+        { dataset: 'd0', index: 0, entry: 'd0/pano/00000.nvr', volumes: [], masks2d: [], tiles: [tile(0, 0), tile(96, 3), tile(97, 3)] },
+        { dataset: 'd0', index: 1, entry: 'd0/pano/00001.nvr', volumes: [], masks2d: [], tiles: [tile(98, 3)] },
+      ],
+      pointClouds: [
+        {
+          dataset: 'd0',
+          nodes: ['r', 'r0', 'r1'].map((name) => ({ name, pointsBefore: 5, pointsAfter: 4, paintedPoints: 0, keptOne: false })),
+          ply: { verticesBefore: 10, verticesAfter: 7, paintedVertices: 2 },
+        },
+      ],
+      volumes: [
+        { ...volume, id: 'V1', name: '柱1', removedPoints: 1_234_567, removedPlyVertices: 3, color: null },
+        { ...volume, id: 'V2', name: '柱2', paintedPoints: 5, paintedPlyVertices: 2, color: [1, 2, 3] },
+      ],
+      warnings: [],
+    },
+    reportPath: '/t/out.report.json',
+    maxRssBytes: 104_857_600,
+  };
+}
+
+describe('UT-191 export の表示は結果の report・reportPath・maxRssBytes から、変えたものの数・ボリュームの行・レポートのパス・所要時間・最大メモリを組む', () => {
+  const lines = renderExport(handResult()).split('\n');
+
+  it('UT-191 1. 変えたパノラマ 2・段 0 のタイル 1・段 3 のタイル 3・変えたノード 3・切り取った点 1,234,567・塗った点 5、PLY の変えた頂点は切り取り + 塗りの 5', () => {
+    expect(lines.slice(0, 8)).toEqual([
+      t('export.done', { path: 'out.bundle', size: '1,234' }),
+      t('export.panoramas', { count: '2' }),
+      t('export.tiles', { level: 0, count: '1' }),
+      t('export.tiles', { level: 3, count: '3' }),
+      t('export.nodes', { count: '3' }),
+      t('export.removedPoints', { count: '1,234,567' }),
+      t('export.paintedPoints', { count: '5' }),
+      t('export.plyVertices', { count: '5' }),
+    ]);
+  });
+
+  it('UT-191 2. ボリュームの行は V1・V2 の順で name が入り、V2 の色 (1, 2, 3)、V1 の色は無い値の表示 -(roundtrip と同じ)', () => {
+    expect(lines[8]).toBe(t('export.volumes'));
+    const rows = lines.slice(10, 12);
+    expect(rows[0]?.startsWith('柱1')).toBe(true);
+    expect(rows[1]?.startsWith('柱2')).toBe(true);
+    expect(rows[0]?.trimEnd().endsWith(' -')).toBe(true);
+    expect(rows[1]?.endsWith(t('export.color', { r: 1, g: 2, b: 3 }))).toBe(true);
+    expect(t('export.none')).toBe('-');
+  });
+
+  it('UT-191 3. レポートのパス /t/out.report.json・所要時間 1.5 秒・最大メモリ 100 MB の行があり、export.kinds を引かない', () => {
+    expect(lines.slice(-4)).toEqual([
+      t('export.report', { path: '/t/out.report.json' }),
+      t('export.elapsed', { seconds: '1.5' }),
+      t('export.maxRss', { megabytes: '100' }),
+      '',
+    ]);
+    expect(() => t('export.kinds')).toThrow();
   });
 });

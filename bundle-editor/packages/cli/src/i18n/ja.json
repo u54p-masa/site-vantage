@@ -103,14 +103,31 @@
   },
   "export": {
     "done": "書き出しました: {path}({size} バイト)",
-    "kinds": "写したエントリ {copied} 件・変換 nvr {nvr} 件・八分木のノード {octree} 件・PLY {ply} 件",
-    "elapsed": "所要時間: {seconds} 秒"
+    "panoramas": "変えたパノラマ: {count} 枚",
+    "tiles": "  段 {level} の変えたタイル: {count} 枚",
+    "nodes": "変えたノード: {count} 個",
+    "removedPoints": "切り取った点: {count}",
+    "paintedPoints": "塗った点: {count}",
+    "plyVertices": "PLY の変えた頂点: {count}(切り取り + 塗り)",
+    "volumes": "ボリューム:",
+    "colName": "名前",
+    "colPanoramas": "パノラマ",
+    "colRemoved": "切り取った点",
+    "colPainted": "塗った点",
+    "colPly": "PLY の変えた頂点",
+    "colColor": "色",
+    "color": "({r}, {g}, {b})",
+    "none": "-",
+    "report": "レポート: {path}",
+    "elapsed": "所要時間: {seconds} 秒",
+    "maxRss": "最大メモリ: {megabytes} MB"
   },
   "init": {
     "done": "プロジェクトファイルを作りました: {path}"
   },
   "progress": {
     "open": "開く",
+    "aggregate": "平均色の集計",
     "transform": "変換",
     "write": "書く",
     "verify": "検証",
@@ -123,7 +140,12 @@
     "NVR_NOT_LISTED": "警告: info.list に無い nvr があります: {entry}",
     "VISIBILITY_MISSING": "警告: 表示の可否がありません: {entry} {panorama}",
     "PROJECT_SOURCE_NAME_DIFFERS": "警告: bundle のファイル名がプロジェクトファイルの記録と違います(記録 {expected}・実際 {actual})",
-    "PROJECT_SOURCE_SIZE_DIFFERS": "警告: bundle の大きさがプロジェクトファイルの記録と違います(記録 {expected} バイト・実際 {actual} バイト)"
+    "PROJECT_SOURCE_SIZE_DIFFERS": "警告: bundle の大きさがプロジェクトファイルの記録と違います(記録 {expected} バイト・実際 {actual} バイト)",
+    "MASK2D_NVR_MISSING": "警告: 2D マスクの対象のパノラマに nvr がありません(このマスクは当てません): {id} {entry}",
+    "VOLUME_NOT_VISIBLE": "警告: ボリュームがどのパノラマにも見えませんでした: {name}({id})",
+    "VOLUME_NO_POINTS": "警告: ボリュームの中に点群の点がありませんでした: {name}({id})",
+    "VOLUME_NO_POINTS_GRAY": "警告: ボリュームの中に点群の点が無いため、平均色の代わりに灰色にしました: {name}({id})",
+    "MASK2D_NOT_VISIBLE": "警告: 2D マスクがどの段の画素にも当たりませんでした: {id}"
   },
   "error": {
     "INPUT_NOT_FOUND": "エラー: 入力の bundle がありません: {path}",
@@ -136,7 +158,7 @@
     "NVR_FORMAT": "エラー: nvr の形式が正しくありません: {entry}",
     "NVR_TYPE": "エラー: nvr の型とエントリ数が合いません({format}・{count} 件): {entry}",
     "NVR_HASH": "エラー: nvr の SHA-256 が合いません: {entry}",
-    "DEPTH_FORMAT": "エラー: 深度の png が 8 ビット RGB ではありません: {entry} のエントリ {index}",
+    "DEPTH_FORMAT": "エラー: 深度の png が 8 ビット RGB・インデックスカラーでないか、大きさが型と合いません: {entry} のエントリ {index}",
     "POTREE_FORMAT": "エラー: 点群の形式が正しくありません({reason}): {entry}",
     "POTREE_NODE": "エラー: 点群のノードが読めません: {entry} のノード {node}",
     "PLY_FORMAT": "エラー: PLY の形式が正しくありません({reason}): {entry}",
@@ -145,6 +167,11 @@
     "PROJECT_INVALID": "エラー: プロジェクトファイルの中身が正しくありません: {path} {detail}",
     "PROJECT_BUNDLE_NOT_FOUND": "エラー: プロジェクトファイルの隣に記録の bundle がありません: {path}",
     "PROJECT_SOURCE_MISMATCH": "エラー: bundle の serial がプロジェクトファイルの記録と違います(記録 {expected}・実際 {actual})",
+    "TILE_FORMAT": "エラー: パノラマの画像タイルを読めません(jpeg・webp でない・壊れている・大きさが段と合わない): {entry} のエントリ {index}",
+    "VOLUME_SELF_INTERSECT": "エラー: ボリュームの底面の多角形が自己交差しています: {name}({id})",
+    "MASK2D_SELF_INTERSECT": "エラー: 2D マスクの多角形が自己交差しています: {id}",
+    "MASK2D_ENCLOSES_POLE": "エラー: 2D マスクの多角形が極を囲んでいます: {id}",
+    "MASK2D_TARGET_NOT_FOUND": "エラー: 2D マスクの対象のパノラマが bundle にありません: {id}(データセット {dataset}・パノラマ {index})",
     "ABORTED": "エラー: 中断しました",
     "INTERNAL": "エラー: 想定外のエラーです: {message}",
     "interrupted": "中断しました(一時ファイルと作業領域を消しました)"

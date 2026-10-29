@@ -1,5 +1,6 @@
 // 書き出しの流れ(詳細設計 §4.8・§5.1〜§5.5)。roundtrip と export が共通に使う。
 // 出力先の検査(§4.10)は書き出しの関数が自分で行う。作業領域を作った後の本体は 1 つの try/finally で包む。
+import { createHash } from 'node:crypto';
 import { createReadStream, promises as fsp } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -16,6 +17,9 @@ import {
 } from '../errors.ts';
 import { parseHierarchy } from '../potree/hierarchy.ts';
 import { parsePotreeMetadata } from '../potree/potree-cloud.ts';
+import { resolveExportSettings } from '../mask/plan.ts';
+import { reportPathFor, serializeReport } from '../mask/report.ts';
+import type { ExportReport } from '../mask/types.ts';
 import { MaskProject } from '../project/mask-project.ts';
 import { InlinePool, ThreadPool, type WorkerPool } from '../workers/pool.ts';
 import type { NvrTaskResult, PlyTaskResult, Task, TaskResult } from '../workers/tasks.ts';
@@ -107,22 +111,14 @@ export interface RoundtripResult {
   readonly maxRssBytes: number;
 }
 
-/** export の結果(詳細設計 §3.6)。 */
+/** export の結果(詳細設計 §3.1)。CLI の人向けの表示はこの 3 つから組み、--json は report だけを出す。 */
 export interface ExportResult {
-  readonly command: 'export';
-  readonly input: FileSummary;
-  /** プロジェクトファイルのパス。 */
-  readonly project: string;
-  readonly output: { readonly path: string; readonly size: number };
-  /** 写したエントリの数と、各種の変換の件数。 */
-  readonly kinds: {
-    readonly copied: number;
-    readonly nvr: number;
-    readonly octree: number;
-    readonly ply: number;
-  };
-  readonly elapsedMs: number;
-  readonly warnings: readonly BundleWarning[];
+  /** 書き出しのレポート(§3.6。<名前>.report.json と同じ値)。 */
+  readonly report: ExportReport;
+  /** 書いたレポートのパス。 */
+  readonly reportPath: string;
+  /** process.resourceUsage().maxRSS(KiB)をバイトへ換算したもの。 */
+  readonly maxRssBytes: number;
 }
 
 /** 読んで作り直して書き出し、元と比べる。不一致は例外ではなく結果の値で返す。 */
@@ -214,6 +210,7 @@ async function runRoundtrip(options: RoundtripOptions): Promise<RoundtripResult>
 
 async function runExport(options: ExportOptions): Promise<ExportResult> {
   const started = performance.now();
+  const startedAt = new Date().toISOString();
   throwIfAborted(options.signal);
   // §5.1 の手順 1: 入力の bundle(省けばプロジェクトファイルの隣の記録のファイル名)とプロジェクトファイル。
   const given = options.input ?? null;
@@ -246,20 +243,29 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
       warn({ code: WARNING_CODES.PROJECT_SOURCE_SIZE_DIFFERS, params: { expected: source.size, actual: bundle.reader.fileSize } });
     }
     reportOpened(progress, bundle);
+    // TODO(C): マスクの計画(mask/plan.ts の planMask)・平均色の集計・マスクの仕事の配り方・レポートの書き先の検査(§4.18)と
+    // 一時ファイル経由の改名(§5.8・§5.5)・書き終えた後の警告(§3.3)は未実装。今は計画が空のときの流れ(全部写して空のレポートを書く)だけ。
+    const reportPath = reportPathFor(options.output);
     return await inWorkspace(options, bundle, resolved.path, progress, async (session) => {
       const plans = planEntries(bundle, 'export');
-      const written = await writeEntries(session, plans, false);
+      await writeEntries(session, plans, false);
       const closed = await session.finish();
       await session.commit();
-      return {
-        command: 'export',
-        input: { path: input, size: bundle.reader.fileSize, entries: bundle.reader.entries.length },
-        project: options.project,
-        output: { path: options.output, size: closed.size },
-        kinds: { copied: written.copied, nvr: written.nvr.total, octree: written.octree.total, ply: written.ply.total },
+      const report: ExportReport = {
+        version: 1,
+        source: { fileName: basename(input), size: bundle.reader.fileSize, serial: bundle.site.serial },
+        project: { fileName: basename(options.project), sha256: createHash('sha256').update(await fsp.readFile(options.project)).digest('hex') },
+        output: { fileName: basename(options.output), size: closed.size },
+        settings: resolveExportSettings(project.data.export),
+        startedAt,
         elapsedMs: performance.now() - started,
+        panoramas: [],
+        pointClouds: [],
+        volumes: [],
         warnings,
       };
+      await fsp.writeFile(reportPath, serializeReport(report));
+      return { report, reportPath, maxRssBytes: process.resourceUsage().maxRSS * 1024 };
     });
   } finally {
     await bundle.close();

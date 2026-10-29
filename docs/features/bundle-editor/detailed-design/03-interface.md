@@ -44,7 +44,7 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 | `ZIP_CORRUPT` | 中央ディレクトリが読めない・解凍の失敗・CRC-32 の不一致・圧縮済みのバイト列の長さの不一致 |
 | `STRUCTURE_MISSING` | §2.2 の構造の欠落 |
 | `NVR_FORMAT`・`NVR_TYPE`・`NVR_HASH` | §2.3 |
-| `DEPTH_FORMAT` | 深度 png が壊れている・8 ビット RGB でない |
+| `DEPTH_FORMAT` | 深度 png が壊れている・8 ビット RGB でもインデックスカラーでもない(§2.3)・深度タイルの大きさが型と合わない(§4.13) |
 | `POTREE_FORMAT`・`POTREE_NODE` | §2.4 |
 | `PLY_FORMAT` | §2.5 |
 | `PROJECT_NOT_FOUND`・`PROJECT_VERSION`・`PROJECT_INVALID` | プロジェクトファイルが無い・JSON として読めない(`PROJECT_INVALID`)・版・検査違反 |
@@ -69,7 +69,7 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 
 `onWarning` に `{ code, params }` で渡し、処理は続ける。code は `DUPLICATE_ENTRY_NAME`(重複したどの名前にも出す。§2.1)・`PANO_NVR_MISSING`・`PANO_INFO_MISSING`・`NVR_NOT_LISTED`・`VISIBILITY_MISSING`(§2.2)、`PROJECT_SOURCE_NAME_DIFFERS`・`PROJECT_SOURCE_SIZE_DIFFERS`(export の識別。機能設計 §4.4)。inspect の結果の `warnings` にも同じものが入る。
 
-マスクの適用の警告(機能設計 §4.8)。1 つのボリューム・マスクに 1 件だけ出す。
+マスクの適用の警告(機能設計 §4.8)。1 つのボリューム・マスクに、コードごとに 1 件ずつ出す(条件が重なれば両方出す。同じボリュームの中では下の表の順)。
 
 | code | params | 出す時 |
 |---|---|---|
@@ -149,7 +149,7 @@ export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能
 | `startedAt`・`elapsedMs` | 開始の時刻(ミリ秒までの UTC の ISO 8601)・レポートを組んだ時までの時間 |
 | `panoramas[]` | `dataset`(フォルダ名)・`index`(数)・`entry`・`volumes[]`・`masks2d[]`(当たった id。プロジェクトの並び)・`tiles[]`(`index`・`level`・`face`(正距円筒は null)・`row`・`col`。`index` の昇順) |
 | `pointClouds[]` | `dataset`・`nodes[]`(`name`・`pointsBefore`・`pointsAfter`・`paintedPoints`・`keptOne`。元の offset の順)・`ply`(`verticesBefore`・`verticesAfter`・`paintedVertices`。PLY が無い・変えなければ null) |
-| `volumes[]` | `id`・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`cut` は null) |
+| `volumes[]` | `id`・`name`・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`cut` は null) |
 | `warnings[]` | `code`・`params`(export の間に出た全部の警告。01 の警告を含む) |
 
 - 載せるのは変えたものだけ(機能設計 §3.14)。`panoramas[]` は zip の中の nvr の順、`pointClouds[]` はデータセットの並びで、ノードか PLY のどちらかを変えたものだけ。`volumes[]` は全部のボリュームをプロジェクトの並びで載せる。
@@ -168,12 +168,12 @@ export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能
 | `usage` | 引数の誤り。キーは commander のエラーコード(`commander.unknownOption` → `usage.unknownOption` の形)。`usage.missingMandatoryOptionValue` は `{option}` に commander が渡す Option の `flags`(`--project <mask.json>` など)を差し込む(`main.ts` の Command の派生で受けて `UsageError` にする) |
 | `inspect` | 表の見出し・列名・「なし」・合計・パノラマの型の表示名 |
 | `roundtrip` | 種類名・列名・不一致の箇所の書式・検証・所要時間・最大メモリ・一致 / 不一致の結論 |
-| `export` | 書き出しの結果(書いた bundle、変えたパノラマの数、段ごとのタイルの数、変えたノード・切り取り・塗りの点の数、PLY の変えた頂点の数、ボリュームの表の見出しと行、レポートのパス、所要時間、最大メモリ)。キーの名前の正は `ja.json` |
+| `export` | 書き出しの結果(書いた bundle、変えたパノラマの数、段ごとのタイルの数、変えたノード・切り取り・塗りの点の数、PLY の変えた頂点の数(切り取り + 塗り)、ボリュームの表の見出しと行、レポートのパス、所要時間、最大メモリ)。キーの名前の正は `ja.json` |
 | `init` | 完了の表示 |
 | `progress` | 段階名(`aggregate` を含む)と進捗の行 |
 | `warning` | `warning.<警告コード>` |
 | `error` | `error.<エラーコード>`、`error.interrupted`(SIGINT) |
 
-- 人向けの表示の数は 3 桁区切り(`output/table.ts` の `formatNumber`)、所要時間は秒で小数 1 桁、最大メモリは MB(1,048,576 バイト)の整数に丸める。無い値は inspect の表では辞書の `inspect.none`(「なし」)、roundtrip の不一致の箇所の段・面のように型として持たない値は `-`。
+- 人向けの表示の数は 3 桁区切り(`output/table.ts` の `formatNumber`)、所要時間は秒で小数 1 桁、最大メモリは MB(1,048,576 バイト)の整数に丸める。無い値は inspect の表では辞書の `inspect.none`(「なし」)、roundtrip の不一致の箇所の段・面のように型として持たない値は `-`。export の表示で無い値(`cut` のボリュームの色など)も roundtrip と同じく `-`。
 - 警告は辞書の `warning.<コード>` で 1 件を 1 行に書く共通の部品(`output/json.ts` の `writeWarning`)を、警告を出すコマンド(inspect・roundtrip・export)が使う。
 - 不変条件: `ERROR_CODES`・`WARNING_CODES` の全コードに辞書のキーがあり、`error`・`warning` に余分なキーが無い。コードが `t()` に渡すキーはすべて辞書にある(単体試験で見る)。辞書に無いキーを引いたら例外にする。

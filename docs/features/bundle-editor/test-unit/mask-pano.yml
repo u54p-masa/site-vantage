@@ -14,7 +14,7 @@ cases:
     target: "nvr/depth.ts decodeDepthPng"
     design_ref: "detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/depth.test.ts
-    implemented: false
+    implemented: true
     input: |-
       fast-png で作る 2 × 2 のインデックスカラーの png(画素の並びは左上・右上・左下・右下): a. ビット深度 8、パレット [(0,0,0), (172,13,0), (16,39,0), (255,255,255)]、画素の番号 3・1・0・2 b. a と同じ値をビット深度 1・2・4 で(1 はパレット 2 色・番号 1・0・0・1) c. a に tRNS(番号 1 の α 0)を足したもの d. makeMaskNvr の「深度のインデックスカラー」の変種を NvrArchive.decodeDepth で
     expected: |-

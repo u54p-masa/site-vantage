@@ -74,13 +74,39 @@ export interface Mask2d extends UnknownFields {
   readonly shape: Mask2dShape;
 }
 
+/** パノラマのぼかし方(機能設計 §3.8)。 */
+export type PanoramaMethod = 'gaussian' | 'mosaic' | 'fill';
+/** 点群の色のぼかしの色。 */
+export type CloudColorMode = 'average' | 'gray';
+
+/** 強さ(視角の度)の上限。 */
+export const STRENGTH_DEG_MAX = 5;
+
+/**
+ * 書き出し設定(詳細設計 §2.6)。どの項目も省ける。省いた項目は検査では埋めず、書き戻しても現れない
+ * (既定値で埋めるのはマスクの計画。mask/plan.ts の resolveExportSettings)。
+ */
+export interface ProjectExport extends UnknownFields {
+  readonly panorama?: UnknownFields & {
+    readonly method?: PanoramaMethod;
+    /** 0 < 強さ ≤ 5(視角の度)。fill のときも値があれば検査し、使わない。 */
+    readonly strengthDeg?: number;
+  };
+  readonly pointCloud?: UnknownFields & { readonly color?: CloudColorMode };
+  readonly occlusion?: UnknownFields & {
+    /** 整数 ≥ 0(深度の画素の数)。 */
+    readonly marginPx?: number;
+    /** ≥ 0(m)。 */
+    readonly toleranceM?: number;
+  };
+}
+
 export interface MaskProjectData extends UnknownFields {
   readonly version: 1;
   readonly source: ProjectSource;
   readonly volumes: readonly Volume[];
   readonly masks2d: readonly Mask2d[];
-  /** 書き出し設定の枠。01 では項目を定めない。 */
-  readonly export: UnknownFields;
+  readonly export: ProjectExport;
 }
 
 /** 検査の違反 1 件(params.issues の要素)。 */
@@ -157,6 +183,23 @@ const mask2dSchema = z.looseObject({
   shape: mask2dShapeSchema,
 });
 
+/** 書き出し設定のスキーマ。下の panorama・pointCloud・occlusion も loose なオブジェクトにする。既定値を zod の default で入れない。 */
+const exportSchema = z.looseObject({
+  panorama: z
+    .looseObject({
+      method: z.enum(['gaussian', 'mosaic', 'fill']).optional(),
+      strengthDeg: z.number().positive().max(STRENGTH_DEG_MAX).optional(),
+    })
+    .optional(),
+  pointCloud: z.looseObject({ color: z.enum(['average', 'gray']).optional() }).optional(),
+  occlusion: z
+    .looseObject({
+      marginPx: z.number().int().min(0).optional(),
+      toleranceM: z.number().min(0).optional(),
+    })
+    .optional(),
+});
+
 /** プロジェクトファイルのスキーマ(version は validateProject が先に見る)。 */
 const projectSchema = z.looseObject({
   version: z.literal(PROJECT_FILE_VERSION),
@@ -167,7 +210,7 @@ const projectSchema = z.looseObject({
   }),
   volumes: z.array(volumeSchema).superRefine(uniqueIds),
   masks2d: z.array(mask2dSchema).superRefine(uniqueIds),
-  export: z.looseObject({}),
+  export: exportSchema,
 });
 
 // z.infer が上の手書きの型へ代入できることを型で確かめる(食い違えば型検査が落ちる)。

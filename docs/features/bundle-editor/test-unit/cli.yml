@@ -62,7 +62,7 @@ cases:
     target: "packages/cli/src/commands/export.ts・init.ts"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.6、detailed-design.md §4.18、detailed-design.md §5.6"
     spec_file: bundle-editor/packages/cli/test/init.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 合成 bundle M(site.bundle)を init(書き先の指定なし) b. その後 export --project site.mask.json -o out.bundle(bundle の指定なし) c. b を --json で(出力先は out-json.bundle)
     expected: |-
@@ -129,7 +129,7 @@ cases:
     target: "packages/cli/src/i18n/ja.json"
     design_ref: "detailed-design.md §3.7、detailed-design.md §3.4"
     spec_file: bundle-editor/packages/cli/test/t.test.ts
-    implemented: false
+    implemented: true
     input: |-
       join(process.cwd(), 'packages/cli/src/i18n/ja.json') と、core の ERROR_CODES・WARNING_CODES・PROGRESS_PHASES(packages/core/src/pipeline/progress.ts)、join(process.cwd(), 'packages/cli/src') の下の *.ts の t('<キー>' の文字列リテラル。
     expected: |-
@@ -195,12 +195,12 @@ cases:
     target: "packages/cli/src/commands/export.ts renderExport"
     design_ref: "detailed-design.md §3.1、detailed-design.md §3.7、functional-design.md §2.5"
     spec_file: bundle-editor/packages/cli/test/init.test.ts
-    implemented: false
+    implemented: true
     input: |-
-      手で組んだ結果を renderExport に渡す: report の output { fileName: out.bundle, size: 1234 }・elapsedMs 1500、panoramas 2 件(tiles の level が 0・3・3 と 3)、pointClouds 1 件(nodes 3 件、ply { verticesBefore 10, verticesAfter 7, paintedVertices 2 })、volumes [V1 cut(removedPoints 1234567・removedPlyVertices 3)、V2 blurColor(paintedPoints 5・paintedPlyVertices 2・color [1, 2, 3])]・reportPath /t/out.report.json・maxRssBytes 104,857,600。
+      手で組んだ結果を renderExport に渡す: report の output { fileName: out.bundle, size: 1234 }・elapsedMs 1500、panoramas 2 件(tiles の level が 0・3・3 と 3)、pointClouds 1 件(nodes 3 件、ply { verticesBefore 10, verticesAfter 7, paintedVertices 2 })、volumes [V1 cut(name 柱1・removedPoints 1234567・removedPlyVertices 3)、V2 blurColor(name 柱2・paintedPoints 5・paintedPlyVertices 2・color [1, 2, 3])]・reportPath /t/out.report.json・maxRssBytes 104,857,600。
     expected: |-
       1. 各行が辞書の export の下のキーを t() で引いた文言で、変えたパノラマ 2・段 0 のタイル 1・段 3 のタイル 3・変えたノード 3・切り取った点 1,234,567・塗った点 5 が formatNumber の書式で入る。
-      2. ボリュームの行が V1・V2 の順で、V2 の色 [1, 2, 3] が入り、V1 の色は無い値の表示。
+      2. ボリュームの行が V1・V2 の順で、各行に volumes[] の name が入り、V2 の色 [1, 2, 3] が入り、V1 の色は無い値の表示 `-`(roundtrip と同じ)。PLY の変えた頂点の数は切り取り + 塗りの 5(removedPlyVertices 3 + paintedPlyVertices 2)。
       3. レポートのパス /t/out.report.json、所要時間 1.5 秒、最大メモリ 100 MB の行がある。export.kinds を引かない。
 
   - id: UT-192

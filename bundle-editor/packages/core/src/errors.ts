@@ -32,6 +32,11 @@ export const ERROR_CODES = {
   PROJECT_INVALID: 'PROJECT_INVALID',
   PROJECT_BUNDLE_NOT_FOUND: 'PROJECT_BUNDLE_NOT_FOUND',
   PROJECT_SOURCE_MISMATCH: 'PROJECT_SOURCE_MISMATCH',
+  TILE_FORMAT: 'TILE_FORMAT',
+  VOLUME_SELF_INTERSECT: 'VOLUME_SELF_INTERSECT',
+  MASK2D_SELF_INTERSECT: 'MASK2D_SELF_INTERSECT',
+  MASK2D_ENCLOSES_POLE: 'MASK2D_ENCLOSES_POLE',
+  MASK2D_TARGET_NOT_FOUND: 'MASK2D_TARGET_NOT_FOUND',
   ABORTED: 'ABORTED',
   INTERNAL: 'INTERNAL',
 } as const;
@@ -46,6 +51,11 @@ export const WARNING_CODES = {
   VISIBILITY_MISSING: 'VISIBILITY_MISSING',
   PROJECT_SOURCE_NAME_DIFFERS: 'PROJECT_SOURCE_NAME_DIFFERS',
   PROJECT_SOURCE_SIZE_DIFFERS: 'PROJECT_SOURCE_SIZE_DIFFERS',
+  MASK2D_NVR_MISSING: 'MASK2D_NVR_MISSING',
+  VOLUME_NOT_VISIBLE: 'VOLUME_NOT_VISIBLE',
+  VOLUME_NO_POINTS: 'VOLUME_NO_POINTS',
+  VOLUME_NO_POINTS_GRAY: 'VOLUME_NO_POINTS_GRAY',
+  MASK2D_NOT_VISIBLE: 'MASK2D_NOT_VISIBLE',
 } as const;
 
 export type WarningCode = (typeof WARNING_CODES)[keyof typeof WARNING_CODES];
@@ -86,6 +96,14 @@ export interface ErrorParamsByCode {
   PROJECT_BUNDLE_NOT_FOUND: { path: string };
   /** expected はプロジェクトファイルの serial、actual は bundle の serial。 */
   PROJECT_SOURCE_MISMATCH: { expected: string; actual: string };
+  /** 画像タイルを復号できない・jpeg か webp でない・大きさが段と合わない。entry は nvr のエントリ名、index は nvr の中の番号 k。 */
+  TILE_FORMAT: { entry: string; index: number };
+  /** ボリュームの底面の多角形が自己交差する(詳細設計 §4.14)。 */
+  VOLUME_SELF_INTERSECT: { id: string; name: string };
+  MASK2D_SELF_INTERSECT: { id: string };
+  MASK2D_ENCLOSES_POLE: { id: string };
+  /** dataset はデータセットのフォルダ名、index はパノラマの番号。 */
+  MASK2D_TARGET_NOT_FOUND: { id: string; dataset: string; index: number };
   ABORTED: Record<string, never>;
   /** message は cause の message(無ければ空文字)。 */
   INTERNAL: { message: string };
@@ -104,6 +122,15 @@ export interface WarningParamsByCode {
   /** expected はプロジェクトファイルの記録、actual は bundle の値。 */
   PROJECT_SOURCE_NAME_DIFFERS: { expected: string; actual: string };
   PROJECT_SOURCE_SIZE_DIFFERS: { expected: number; actual: number };
+  /** マスクの計画のとき。entry は在るはずの nvr のエントリ名。そのマスクは当てない(詳細設計 §3.3)。 */
+  MASK2D_NVR_MISSING: { id: string; dataset: string; panorama: string; entry: string };
+  /** 書き終えた後。panorama が blur で、どのパノラマにも対象の画素を持たなかった。 */
+  VOLUME_NOT_VISIBLE: { id: string; name: string };
+  /** 書き終えた後。八分木の点が中に 1 つも無かった(average で灰色にしたときは VOLUME_NO_POINTS_GRAY)。 */
+  VOLUME_NO_POINTS: { id: string; name: string };
+  VOLUME_NO_POINTS_GRAY: { id: string; name: string };
+  /** 書き終えた後。どの段でも対象の画素を持たなかった。 */
+  MASK2D_NOT_VISIBLE: { id: string };
 }
 
 /** core が投げる唯一の例外(詳細設計 §3.2)。 */

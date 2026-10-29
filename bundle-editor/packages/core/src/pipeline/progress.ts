@@ -1,6 +1,7 @@
 // 進捗イベントの型と発行の口(詳細設計 §3.4)。呼ぶ頻度は間引かない(表示の間引きは受け手の責務)。
 
-export const PROGRESS_PHASES = ['open', 'transform', 'write', 'verify'] as const;
+/** 段の並び。aggregate は export の平均色の集計(詳細設計 §5.10)で、集計が要らなければ来ない。 */
+export const PROGRESS_PHASES = ['open', 'aggregate', 'transform', 'write', 'verify'] as const;
 
 export type ProgressPhase = (typeof PROGRESS_PHASES)[number];
 
@@ -8,7 +9,7 @@ export interface ProgressEvent {
   readonly phase: ProgressPhase;
   /** その段で処理済みの件数(1 ずつ増え、最後が total)。 */
   readonly done: number;
-  /** その段の総数。transform は変換の単位(nvr・八分木のノード・PLY)の数、write と verify はエントリ数。 */
+  /** その段の総数。aggregate は集計する候補ノードの数、transform は変換の単位(nvr・八分木のノード・PLY)の数、write と verify はエントリ数。 */
   readonly total: number;
   /** 処理中のエントリ名。 */
   readonly entry: string;

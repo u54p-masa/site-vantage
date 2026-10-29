@@ -13,7 +13,7 @@ cases:
     target: "validateProject の export の検査"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい最小のプロジェクト(project.yml の冒頭)の export を次にして validateProject に渡す: a. {} b. panorama { method: gaussian, strengthDeg: 5 } c. strengthDeg 5.000001 d. strengthDeg 0 e. strengthDeg −1 f. { method: fill, strengthDeg: 6 } g. method blur h. pointCloud { color: red } i. occlusion { marginPx: 0, toleranceM: 0 } j. marginPx 1.5 k. marginPx −1 l. toleranceM −0.1 m. g・h・j・l を同時に
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "MaskProject.load・save の export"
     design_ref: "detailed-design.md §2.6"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       export が a. {} b. { panorama: { method: mosaic, x_p: 1 }, occlusion: { x_o: "k" } } のプロジェクトを load して save する。
     expected: |-

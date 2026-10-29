@@ -1,10 +1,11 @@
 // プロジェクトファイル(詳細設計 §2.6・§2.7・§4.7。test-unit/project.yml の UT-110〜UT-117・UT-W35)。
-// UT-118(initProject・defaultProjectPath)。
+// UT-118(initProject・defaultProjectPath)。test-unit/mask-plan.yml の UT-230・UT-231(書き出し設定の検査と保存)。
 import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
 import { MaskProject, defaultProjectPath, initProject } from '../src/project/mask-project.ts';
+import { validateProject } from '../src/project/schema.ts';
 import { makeBundle } from './synth/bundle.ts';
 import { makeTempDir, type TempDir } from './synth/util.ts';
 
@@ -399,5 +400,63 @@ describe('UT-118 initProject は bundle の名前・大きさ・serial で空の
       expect(err.code).toBe('INPUT_NOT_FOUND');
     }
     expect(await fsp.readdir(dir.path)).toEqual([]);
+  });
+});
+
+describe('UT-230 書き出し設定の値の検査は強さ 0 < s ≤ 5 の両端・方式と色の値・余裕の整数・許容の非負を見て、違反の位置を列挙する', () => {
+  /** 違反の位置の集合(通れば null)。 */
+  const issuePaths = (exportValue: Json): string[] | null => {
+    try {
+      validateProject({ ...minimalProject(), export: exportValue });
+      return null;
+    } catch (e) {
+      expect(e).toBeInstanceOf(BundleEditorError);
+      expect((e as BundleEditorError).code).toBe('PROJECT_INVALID');
+      return ((e as BundleEditorError).params['issues'] as { path: string }[]).map((i) => i.path).sort();
+    }
+  };
+  const strength = ['export.panorama.strengthDeg'];
+
+  it('UT-230 1. 通るのは a {}・b gaussian 5・i 余裕 0 と許容 0 だけ', () => {
+    expect(issuePaths({})).toBeNull();
+    expect(issuePaths({ panorama: { method: 'gaussian', strengthDeg: 5 } })).toBeNull();
+    expect(issuePaths({ occlusion: { marginPx: 0, toleranceM: 0 } })).toBeNull();
+  });
+
+  it('UT-230 2. c 5.000001・d 0・e −1・f fill の 6 は strengthDeg の違反', () => {
+    expect(issuePaths({ panorama: { strengthDeg: 5.000001 } })).toEqual(strength);
+    expect(issuePaths({ panorama: { strengthDeg: 0 } })).toEqual(strength);
+    expect(issuePaths({ panorama: { strengthDeg: -1 } })).toEqual(strength);
+    expect(issuePaths({ panorama: { method: 'fill', strengthDeg: 6 } })).toEqual(strength);
+  });
+
+  it('UT-230 2. g 方式 blur・h 色 red・j 余裕 1.5・k 余裕 −1・l 許容 −0.1 はそれぞれの位置、m は 4 つの位置', () => {
+    expect(issuePaths({ panorama: { method: 'blur' } })).toEqual(['export.panorama.method']);
+    expect(issuePaths({ pointCloud: { color: 'red' } })).toEqual(['export.pointCloud.color']);
+    expect(issuePaths({ occlusion: { marginPx: 1.5 } })).toEqual(['export.occlusion.marginPx']);
+    expect(issuePaths({ occlusion: { marginPx: -1 } })).toEqual(['export.occlusion.marginPx']);
+    expect(issuePaths({ occlusion: { toleranceM: -0.1 } })).toEqual(['export.occlusion.toleranceM']);
+    expect(
+      issuePaths({ panorama: { method: 'blur' }, pointCloud: { color: 'red' }, occlusion: { marginPx: 1.5, toleranceM: -0.1 } }),
+    ).toEqual(['export.occlusion.marginPx', 'export.occlusion.toleranceM', 'export.panorama.method', 'export.pointCloud.color']);
+  });
+});
+
+describe('UT-231 書き出し設定は省いた項目を保存で埋めず、知らない項目を書き戻す', () => {
+  const roundTrip = async (exportValue: Json): Promise<unknown> => {
+    const path = await writeJson('p.mask.json', { ...minimalProject(), export: exportValue });
+    const project = await MaskProject.load(path);
+    const out = join(dir.path, 'saved.mask.json');
+    await project.save(out);
+    return (JSON.parse(await fsp.readFile(out, 'utf8')) as Json)['export'];
+  };
+
+  it('UT-231 a. {} は {} のまま(既定値のキーが現れない)', async () => {
+    expect(await roundTrip({})).toEqual({});
+  });
+
+  it('UT-231 b. 省いた項目は現れず、知らない項目 x_p・x_o が残る', async () => {
+    const value = { panorama: { method: 'mosaic', x_p: 1 }, occlusion: { x_o: 'k' } };
+    expect(await roundTrip(value)).toEqual(value);
   });
 });

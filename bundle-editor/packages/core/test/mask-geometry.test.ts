@@ -1,0 +1,440 @@
+// 柱と 2D マスクの判定(詳細設計 §4.14。単体試験仕様 test-unit/mask-geometry.yml の UT-216〜UT-222・UT-W65・UT-W66)。
+// 期待値は本体の geometry.ts を通さず手で決めた値で持つ(詳細設計 §5.7)。浮動小数の比較は差 1e-9 以内。
+import { describe, expect, it } from 'vitest';
+import { BundleEditorError } from '../src/errors.ts';
+import {
+  boundingSphere,
+  boxesIntersect,
+  checkMask2dPolygon,
+  cubePixelLatLon,
+  enclosesPole,
+  equirectPixelLatLon,
+  inCone,
+  isSelfIntersecting,
+  latLonOf,
+  mask2dContains,
+  pointInPrism,
+  polygonMaskContains,
+  prismBox,
+  rayEntry,
+  rectMaskContains,
+  rectPolygon,
+  signedArea,
+  sphereCone,
+  toCounterClockwise,
+  transformBox,
+  unwrapLongitudes,
+} from '../src/mask/geometry.ts';
+import { FACE } from '../src/mask/projection.ts';
+import type { Point2, Prism } from '../src/mask/types.ts';
+
+type V3 = readonly [number, number, number];
+
+const prismOf = (polygon: readonly Point2[], zBottom: number, zTop: number): Prism => ({
+  polygon,
+  zBottom,
+  zTop,
+  box: prismBox(polygon, zBottom, zTop),
+});
+
+const rect = (x0: number, x1: number, y0: number, y1: number): Point2[] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+
+/** 中の点の番号(1 始まり)の集合。 */
+const insideIndices = (prism: Prism, points: readonly V3[]): number[] =>
+  points.flatMap((p, i) => (pointInPrism(prism, p) ? [i + 1] : []));
+
+describe('UT-216 点の柱の内外は高さ・外接矩形・多角形の順で決め、辺と頂点と上下の面の上は中', () => {
+  it('UT-216 a. 正方形', () => {
+    const points: V3[] = [
+      [1, 1, 0.5],
+      [2, 1, 0.5],
+      [2, 2, 0.5],
+      [1, 0, 0.5],
+      [2.000001, 1, 0.5],
+      [1, 1, 0],
+      [1, 1, 1],
+      [1, 1, 1.000001],
+      [1, 1, -0.000001],
+    ];
+    expect(insideIndices(prismOf(rect(0, 2, 0, 2), 0, 1), points)).toEqual([1, 2, 3, 4, 6, 7]);
+  });
+
+  it('UT-216 b. L 字', () => {
+    const l: Point2[] = [
+      [0, 0],
+      [2, 0],
+      [2, 1],
+      [1, 1],
+      [1, 2],
+      [0, 2],
+    ];
+    const points: V3[] = [
+      [1.5, 1.5, 0.5],
+      [0.5, 1.5, 0.5],
+      [1.5, 0.5, 0.5],
+      [1, 1.5, 0.5],
+      [1.5, 1, 0.5],
+    ];
+    expect(insideIndices(prismOf(l, 0, 1), points)).toEqual([2, 3, 4, 5]);
+  });
+
+  it('UT-216 c. ひし形', () => {
+    const diamond: Point2[] = [
+      [1, 0],
+      [2, 1],
+      [1, 2],
+      [0, 1],
+    ];
+    const points: V3[] = [
+      [0.5, 1, 0.5],
+      [2.5, 1, 0.5],
+      [1, 1, 0.5],
+      [1.6, 1.6, 0.5],
+    ];
+    expect(insideIndices(prismOf(diamond, 0, 1), points)).toEqual([1, 3]);
+  });
+});
+
+/** t_in を比べる(null は当たらない)。 */
+const expectEntry = (actual: number | null, expected: number | null): void => {
+  if (expected === null) expect(actual).toBeNull();
+  else expect(Math.abs((actual as number) - expected)).toBeLessThanOrEqual(1e-9);
+};
+
+describe('UT-217 視線が柱に入る最初の距離 t_in を求め、カメラが中なら 0、交わらなければ当たらない', () => {
+  it('UT-217 a. 柱 [2,4] × [−1,1]・z −1〜2', () => {
+    const p = prismOf(rect(2, 4, -1, 1), -1, 2);
+    const cases: [V3, V3, number | null][] = [
+      [[0, 0, 0], [1, 0, 0], 2],
+      [[0, 0, 0], [0.8, 0, 0.6], 2.5],
+      [[0, 0, 0], [0.6, 0, 0.8], null],
+      [[0, 0, 0], [-1, 0, 0], null],
+      [[3, 0, 0], [1, 0, 0], 0],
+      [[3, 0, -5], [0, 0, 1], 4],
+      [[0, 0, -5], [0, 0, 1], null],
+      [[3, 0, 5], [0, 0, 1], null],
+    ];
+    for (const [o, d, t] of cases) expectEntry(rayEntry(p, o, d), t);
+  });
+
+  it('UT-217 b. U 字', () => {
+    const u: Point2[] = [
+      [2, -2],
+      [6, -2],
+      [6, 2],
+      [5, 2],
+      [5, -1],
+      [3, -1],
+      [3, 2],
+      [2, 2],
+    ];
+    const p = prismOf(u, -1, 1);
+    const cases: [V3, V3, number | null][] = [
+      [[0, 0.5, 0], [1, 0, 0], 2],
+      [[4, 0.5, 0], [1, 0, 0], 1],
+      [[4, 0.5, 0], [-1, 0, 0], 1],
+      [[4, 0.5, 0], [0, 1, 0], null],
+      [[4, 0.5, 0], [0, -1, 0], 1.5],
+    ];
+    for (const [o, d, t] of cases) expectEntry(rayEntry(p, o, d), t);
+  });
+
+  it('UT-217 補 辺が視線の直線に重なる・頂点に接するだけの視線も境界を含めて当てる', () => {
+    const p = prismOf(rect(2, 4, -1, 1), -1, 2);
+    // y = 1 の辺の上を進む(辺の上は中)。
+    expectEntry(rayEntry(p, [0, 1, 0], [1, 0, 0]), 2);
+    // 頂点 (2, 1) だけに接する斜めの視線。
+    expectEntry(rayEntry(p, [1, 2, 0], [1, -1, 0]), 1);
+  });
+});
+
+describe('UT-218 外接球の円錐は半角 asin(r / 距離)で、カメラが球の中なら全周', () => {
+  const sphere = { center: [2, 0, 0] as V3, radius: 1 };
+  const dirAt = (deg: number): V3 => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0];
+
+  it('UT-218 a. 距離 2・半径 1 の半角は 30° で、29.9° は中、30.1° は外', () => {
+    const cone = sphereCone(sphere, [0, 0, 0]);
+    expect(cone.all).toBe(false);
+    if (!cone.all) expect(Math.abs(Math.acos(cone.cosHalf) - Math.PI / 6)).toBeLessThanOrEqual(1e-9);
+    expect(inCone(cone, dirAt(29.9))).toBe(true);
+    expect(inCone(cone, dirAt(30.1))).toBe(false);
+  });
+
+  it('UT-218 b. カメラ (2.5, 0, 0) は球の中で全周', () => {
+    const cone = sphereCone(sphere, [2.5, 0, 0]);
+    expect(cone.all).toBe(true);
+    expect(inCone(cone, [-1, 0, 0])).toBe(true);
+    expect(inCone(cone, [0, 0, 1])).toBe(true);
+  });
+});
+
+describe('UT-219 自己交差は隣り合わない辺の交差・接触、隣り合う辺の重なり、長さ 0 の辺で、一直線に続く隣の辺は通す', () => {
+  it('UT-219 自己交差とする集合が a・b・c・d・e と完全一致し、f・g・h は通す', () => {
+    const polygons: Record<string, Point2[]> = {
+      a: [
+        [0, 0],
+        [1, 1],
+        [1, 0],
+        [0, 1],
+      ],
+      b: [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [2, 0],
+        [0, 4],
+      ],
+      c: [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [2, 0],
+      ],
+      d: [
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 1],
+      ],
+      e: [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [0, 0],
+      ],
+      f: [
+        [0, 0],
+        [2, 0],
+        [4, 0],
+        [4, 4],
+        [0, 4],
+      ],
+      g: [
+        [0, 0],
+        [2, 0],
+        [2, 1],
+        [1, 1],
+        [1, 2],
+        [0, 2],
+      ],
+      h: [
+        [0, 0],
+        [0, 2],
+        [2, 2],
+        [2, 0],
+      ],
+    };
+    const flagged = Object.entries(polygons)
+      .filter(([, points]) => isSelfIntersecting(points))
+      .map(([name]) => name);
+    expect(flagged).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('UT-219 補 隣り合う辺だけが重なる(引き返す)3 頂点は自己交差', () => {
+    expect(isSelfIntersecting([[0, 0], [4, 0], [2, 0]])).toBe(true);
+    expect(isSelfIntersecting([[0, 0], [4, 0], [2, 1]])).toBe(false);
+  });
+});
+
+describe('UT-220 2D マスクの rect は緯度・経度の範囲で、境界は中、lonMin > lonMax は ±180° をまたぐ', () => {
+  const inside = (r: { latMin: number; latMax: number; lonMin: number; lonMax: number }, points: readonly Point2[]): number[] =>
+    points.flatMap(([lat, lon], i) => (rectMaskContains(r, lat, lon) ? [i + 1] : []));
+
+  it('UT-220 a. 緯度 5〜15・経度 10〜20', () => {
+    const points: Point2[] = [
+      [10, 15],
+      [5, 10],
+      [15, 20],
+      [4.999, 15],
+      [10, 20.001],
+    ];
+    expect(inside({ latMin: 5, latMax: 15, lonMin: 10, lonMax: 20 }, points)).toEqual([1, 2, 3]);
+  });
+
+  it('UT-220 b. 緯度 5〜15・経度 170〜−170', () => {
+    const points: Point2[] = [
+      [10, 180],
+      [10, -180],
+      [10, 175],
+      [10, -175],
+      [10, -170],
+      [10, 0],
+      [10, 169.999],
+      [10, -169.999],
+    ];
+    expect(inside({ latMin: 5, latMax: 15, lonMin: 170, lonMax: -170 }, points)).toEqual([1, 2, 3, 4, 5]);
+    expect(mask2dContains({ id: 'M1', type: 'rect', latMin: 5, latMax: 15, lonMin: 170, lonMax: -170 }, 10, 180)).toBe(true);
+  });
+});
+
+const errorOf = (fn: () => unknown): { code: string; params: unknown } | null => {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof BundleEditorError) return { code: error.code, params: error.params };
+    throw error;
+  }
+  return null;
+};
+
+describe('UT-221 2D マスクの多角形は経度を連続にほどき、±360° の 3 点で内外を数え、極を囲めば MASK2D_ENCLOSES_POLE', () => {
+  it('UT-221 a. ±180° をまたぐ多角形は誤りにならず、中の集合が 1〜3 番目', () => {
+    const points: Point2[] = [
+      [5, 170],
+      [5, -170],
+      [15, -170],
+      [15, 170],
+    ];
+    const unwrapped = checkMask2dPolygon('M1', points);
+    expect(unwrapped).toEqual([
+      [5, 170],
+      [5, 190],
+      [15, 190],
+      [15, 170],
+    ]);
+    const tests: Point2[] = [
+      [10, -175],
+      [10, 175],
+      [10, 180],
+      [10, 0],
+      [4, 175],
+    ];
+    expect(tests.flatMap(([lat, lon], i) => (polygonMaskContains(unwrapped, lat, lon) ? [i + 1] : []))).toEqual([1, 2, 3]);
+    expect(mask2dContains({ id: 'M1', type: 'polygon', points: unwrapped }, 10, -175)).toBe(true);
+  });
+
+  it('UT-221 b. 極を囲む・c. 蝶ネクタイは自己交差・d. 対照はどちらでもない', () => {
+    expect(errorOf(() => checkMask2dPolygon('M1', [[60, 0], [60, 120], [60, -120]]))).toEqual({
+      code: 'MASK2D_ENCLOSES_POLE',
+      params: { id: 'M1' },
+    });
+    expect(errorOf(() => checkMask2dPolygon('M2', [[0, 0], [10, 10], [10, 0], [0, 10]]))).toEqual({
+      code: 'MASK2D_SELF_INTERSECT',
+      params: { id: 'M2' },
+    });
+    expect(errorOf(() => checkMask2dPolygon('M3', [[0, -10], [0, 10], [10, 0]]))).toBeNull();
+    expect(enclosesPole(unwrapLongitudes([[0, -10], [0, 10], [10, 0]]))).toBe(false);
+    expect(enclosesPole([])).toBe(false);
+  });
+
+  it('UT-221 補 経度の差がちょうど ±180° のときは +180° とみなす(実装に任せた扱い)', () => {
+    expect(unwrapLongitudes([[0, 0], [0, 180], [0, 0]])).toEqual([
+      [0, 0],
+      [0, 180],
+      [0, 360],
+    ]);
+    expect(unwrapLongitudes([[0, 0], [0, -180]])).toEqual([
+      [0, 0],
+      [0, 180],
+    ]);
+  });
+});
+
+describe('UT-222 画素の緯度経度は正距円筒は行と列から、キューブは方向から asin・atan2 で求める', () => {
+  const close = (actual: readonly number[], expected: readonly number[]): void =>
+    actual.forEach((v, i) => expect(Math.abs(v - (expected[i] as number))).toBeLessThanOrEqual(1e-9));
+
+  it('UT-222 a. 正距円筒 W = 512 の画素', () => {
+    close(equirectPixelLatLon(512, 256, 255, 127), [0.3515625, 0.3515625]);
+    close(equirectPixelLatLon(512, 256, 0, 0), [89.6484375, 179.6484375]);
+    close(equirectPixelLatLon(512, 256, 511, 255), [-89.6484375, -179.6484375]);
+  });
+
+  it('UT-222 b. キューブ N = 128 の前の面 (63, 63)・左の面 (64, 64)', () => {
+    const deg = 180 / Math.PI;
+    const lat = Math.asin(1 / 128 / Math.sqrt(1 + 2 / 128 ** 2)) * deg;
+    close(cubePixelLatLon(128, FACE.front, 63, 63), [lat, Math.atan(1 / 128) * deg]);
+    close(cubePixelLatLon(128, FACE.left, 64, 64), [-lat, 90 - Math.atan(1 / 128) * deg]);
+    close(latLonOf([0, 0, 2]), [90, 0]);
+  });
+});
+
+describe('UT-W65 t_in の枝: 水平な視線の z の板、鉛直な視線、負の t の切り捨て、xy の区間が空', () => {
+  it('UT-W65 順に 2・当たらない・4・0・当たらない・当たらない', () => {
+    const p = prismOf(rect(2, 4, -1, 1), -1, 2);
+    const cases: [V3, V3, number | null][] = [
+      [[0, 0, 1.5], [1, 0, 0], 2],
+      [[0, 0, 3], [1, 0, 0], null],
+      [[3, 0.5, -5], [0, 0, 1], 4],
+      [[3, 0.5, 0], [0, 0, -1], 0],
+      [[5, 0, 0], [1, 0, 0], null],
+      [[0, 5, 0], [1, 0, 0], null],
+    ];
+    for (const [o, d, t] of cases) expectEntry(rayEntry(p, o, d), t);
+  });
+});
+
+describe('UT-W66 点の内外は辺の上の判定を偶奇より先に行い、外接矩形の外は多角形を見ずに外とする', () => {
+  const triangle = prismOf(
+    [
+      [0, 0],
+      [4, 0],
+      [0, 4],
+    ],
+    0,
+    1,
+  );
+
+  it('UT-W66 a. 斜辺の上・下の辺の上・頂点はどれも中', () => {
+    expect(insideIndices(triangle, [[2, 2, 0.5], [3, 0, 0.5], [4, 0, 0.5]])).toEqual([1, 2, 3]);
+  });
+
+  it('UT-W66 b. 外接矩形の外・外接矩形の中で多角形の外はどちらも外', () => {
+    expect(insideIndices(triangle, [[5, 1, 0.5], [3, 3, 0.5]])).toEqual([]);
+  });
+});
+
+describe('計画の部品の正規化と箱(計画の担当が計画を通して確かめる)', () => {
+  it('rect は反時計回りの 4 頂点、時計回りの polygon は反時計回りにそろえ、外接球は外接箱の 8 隅を含む', () => {
+    const a = rectPolygon([1, 2], 2, 4, 0);
+    expect(a).toEqual([
+      [0, 0],
+      [2, 0],
+      [2, 4],
+      [0, 4],
+    ]);
+    expect(signedArea(a)).toBeGreaterThan(0);
+    const b = rectPolygon([1, 2], 2, 4, 90);
+    expect(b.map(([x, y]) => [Math.round(x * 1e9) / 1e9, Math.round(y * 1e9) / 1e9])).toEqual([
+      [3, 1],
+      [3, 3],
+      [-1, 3],
+      [-1, 1],
+    ]);
+    const cw: Point2[] = [
+      [0, 0],
+      [0, 2],
+      [2, 2],
+      [2, 0],
+    ];
+    expect(toCounterClockwise(cw)).toEqual([
+      [0, 0],
+      [2, 0],
+      [2, 2],
+      [0, 2],
+    ]);
+    expect(toCounterClockwise([])).toEqual([]);
+    const box = prismBox(a, 0, 2);
+    expect(box).toEqual({ min: [0, 0, 0], max: [2, 4, 2] });
+    const s = boundingSphere(box);
+    for (let c = 0; c < 8; c++) {
+      const p = [c & 4 ? 2 : 0, c & 2 ? 4 : 0, c & 1 ? 2 : 0];
+      expect(Math.hypot(p[0]! - s.center[0], p[1]! - s.center[1], p[2]! - s.center[2])).toBeLessThanOrEqual(s.radius + 1e-12);
+    }
+  });
+
+  it('箱の比較は境界を含め、回した箱は 8 隅を写した外接箱にする', () => {
+    const unitBox = { min: [0, 0, 0] as V3, max: [1, 1, 1] as V3 };
+    expect(boxesIntersect(unitBox, { min: [1, 0, 0], max: [2, 1, 1] })).toBe(true);
+    expect(boxesIntersect(unitBox, { min: [1.000001, 0, 0], max: [2, 1, 1] })).toBe(false);
+    const c = Math.SQRT1_2;
+    const rotated = transformBox({ rotation: [c, -c, 0, c, c, 0, 0, 0, 1], translation: [0, 0, 0] }, unitBox);
+    expect(rotated.min.map((v) => Math.round(v * 1e4) / 1e4)).toEqual([-0.7071, 0, 0]);
+    expect(rotated.max.map((v) => Math.round(v * 1e4) / 1e4)).toEqual([0.7071, 1.4142, 1]);
+  });
+});

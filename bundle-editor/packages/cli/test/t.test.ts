@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ERROR_CODES, WARNING_CODES } from '@bundle-editor/core';
+import { PROGRESS_PHASES } from '../../core/src/pipeline/progress.ts';
 import { t } from '../src/i18n/t.ts';
 
 // 原文を読む起点は process.cwd()(ワークスペースの bundle-editor/)。
@@ -54,6 +55,15 @@ describe('UT-187 辞書は全エラーと全警告のコードのキーを持ち
     expect(Object.keys(dictionary).sort()).toEqual(
       ['cli', 'help', 'usage', 'inspect', 'roundtrip', 'export', 'init', 'progress', 'warning', 'error'].sort(),
     );
+  });
+});
+
+describe('UT-187 進捗の段と export の名前空間', () => {
+  it('UT-187 PROGRESS_PHASES の各段階(aggregate を含む 5 つ)に progress.<段階> のキーが在り、export の下に kinds のキーが無い', () => {
+    expect([...PROGRESS_PHASES]).toHaveLength(5);
+    expect(PROGRESS_PHASES).toContain('aggregate');
+    for (const phase of PROGRESS_PHASES) expect(() => t(`progress.${phase}`)).not.toThrow();
+    expect(Object.keys(dictionary['export'] as Dictionary)).not.toContain('kinds');
   });
 });
 
