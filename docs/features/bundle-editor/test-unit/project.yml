@@ -140,7 +140,7 @@ cases:
     target: "initProject(bundlePath, outPath, options)"
     design_ref: "detailed-design.md §5.6、detailed-design.md §4.10"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeBundle(serial "123")を a. site.bundle b. SITE.BUNDLE c. site.zip d. site.bundle.bak の名前で置き、書き先を省いて initProject を呼ぶ。e. 書き先に bundle 自身を指定 f. 既にある書き先へ force なし g. bundle_<serial>.json の無い bundle
     expected: |-

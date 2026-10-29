@@ -11,7 +11,7 @@ cases:
     target: "Bundle.open"
     design_ref: "detailed-design.md §2.2、detailed-design.md §3.1"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeBundle の M6 型: サイト名 "S"・serial "123"・データセット 2 件(フォルダ名 = dataset_id)。各 3 パノラマ(番号 00000〜00002)、片方の 00001 は hidden true。点群と PLY あり。site_transform は恒等。
     expected: |-
@@ -28,7 +28,7 @@ cases:
     target: "Bundle.open"
     design_ref: "detailed-design.md §2.2"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeBundle の VLX 型: データセット 1 件(フォルダ名 "0f8e…=ds1")、panorama_format "cubemap"、パノラマ 2 件、点群あり、PLY なし。
     expected: |-
@@ -44,7 +44,7 @@ cases:
     target: "Bundle.open のパノラマの一覧"
     design_ref: "detailed-design.md §2.2"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       info.list の中身 "00000-info.json\n\n00012-info.json\n\n"(末尾の空行を含む)と、対応する info の JSON と nvr。
     expected: |-
@@ -60,7 +60,7 @@ cases:
     target: "Bundle.open の警告"
     design_ref: "detailed-design.md §2.2、detailed-design.md §3.3"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeBundle の食い違いの変種を 1 つずつ: a. info.list の 00001 の nvr が無い b. 00002 の info の JSON が無い c. pano/00009.nvr が info.list に無い d. panorama_visibility.json が無い e. panorama_visibility.json に 00000 の id が無い
     expected: |-
@@ -77,7 +77,7 @@ cases:
     target: "Bundle.open の同名エントリ"
     design_ref: "detailed-design.md §2.1、detailed-design.md §2.2"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeBundle で <フォルダ>/dataset.json を 2 つ(1 つ目の name "first"、2 つ目の name "second")置く。
     expected: |-
@@ -93,7 +93,7 @@ cases:
     target: "Bundle.open の異常系"
     design_ref: "detailed-design.md §2.2、functional-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeBundle の欠落の変種を 1 つずつ: a. bundle_<serial>.json が無い b. 2 つある c. 一覧のフォルダの下にエントリが無い d. dataset.json が無い e. alignment.json が無い f. site_transform が null g. site_transform の数が 11 個 h. tx が文字列 i. cloud/ の hierarchy.bin だけが無い j. info.list が無い
     expected: |-
@@ -109,7 +109,7 @@ cases:
     target: "Bundle.open の仕分けの対象"
     design_ref: "detailed-design.md §2.2"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeBundle に足す: maps/building_1/maps-0.nvr、<フォルダ>/pano/abc.nvr、一覧に無いフォルダ other/pano/00000.nvr、<フォルダ>/metadata-backup/dataset.json(name "backup")と metadata-backup/alignment.json(site_transform null)。
     expected: |-
@@ -125,7 +125,7 @@ cases:
     target: "Bundle.open の型の正規化・パノラマの nvr を開く口"
     design_ref: "detailed-design.md §4.3、detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       dataset.json の artifacts.panorama_format が a. 無い b. "cubemap" c. "fisheye" の 3 データセット。c のパノラマの nvr を開く口で開く。
     expected: |-
@@ -141,7 +141,7 @@ cases:
     target: "Bundle の PLY のヘッダを読む口"
     design_ref: "detailed-design.md §4.3"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makePly の頂点 7 件(件数はゼロ詰め 10 桁)を入れた makeBundle。PLY のヘッダを読む口を呼ぶ。
     expected: |-
@@ -156,7 +156,7 @@ cases:
     target: "Bundle のパノラマの nvr を開く口・点群を開く口"
     design_ref: "detailed-design.md §3.1"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-30 の bundle。a. データセット 0 のパノラマ 1 の nvr を開く b. データセット 0 の点群を一時フォルダへ取り出して開く
     expected: |-
@@ -206,7 +206,7 @@ cases:
     target: "inspectBundle(path, options)"
     design_ref: "detailed-design.md §3.1、detailed-design.md §3.6"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-30 の bundle(metadata.json の points は各 15・PLY の頂点 5) b. UT-31 の bundle に panorama_visibility.json の無い変種(PLY なし)
     expected: |-
@@ -224,7 +224,7 @@ cases:
     target: "Bundle.open の読む範囲"
     design_ref: "detailed-design.md §4.3"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-30 の bundle を開き、ZipReader の解凍して読む口・圧縮済みのまま読む口・ファイルへ解凍する口の呼び出しを vi.spyOn で記録する。
     expected: |-
@@ -240,7 +240,7 @@ cases:
     target: "Bundle の PLY のヘッダを読む口の打ち切り"
     design_ref: "detailed-design.md §4.3"
     spec_file: bundle-editor/packages/core/test/bundle.test.ts
-    implemented: false
+    implemented: true
     input: |-
       comment 行で長さを調整した PLY のヘッダ: a. end_header の \n がちょうど 65,536 バイト目 b. 65,537 バイト目 c. end_header が無い
     expected: |-

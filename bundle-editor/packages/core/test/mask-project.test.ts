@@ -1,10 +1,11 @@
 // プロジェクトファイル(詳細設計 §2.6・§2.7・§4.7。test-unit/project.yml の UT-110〜UT-117・UT-W35)。
-// UT-118(initProject)は別の担当が足す。
+// UT-118(initProject・defaultProjectPath)。
 import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
-import { MaskProject } from '../src/project/mask-project.ts';
+import { MaskProject, defaultProjectPath, initProject } from '../src/project/mask-project.ts';
+import { makeBundle } from './synth/bundle.ts';
 import { makeTempDir, type TempDir } from './synth/util.ts';
 
 let dir: TempDir;
@@ -317,6 +318,86 @@ describe('UT-W35 save の書き込みや改名に失敗したら一時ファイ�
     expect(err).toBeInstanceOf(BundleEditorError);
     expect(err.code).toBe('OUTPUT_DIR_NOT_FOUND');
     expect(err.params).toEqual({ path });
+    expect(await fsp.readdir(dir.path)).toEqual([]);
+  });
+});
+
+describe('UT-118 initProject は bundle の名前・大きさ・serial で空のプロジェクトを作り、既定の書き先は <bundle 名>.mask.json', () => {
+  const bundleBytes = (): Buffer => makeBundle({ serial: '123' }).bytes;
+
+  for (const [title, name, expected] of [
+    ['a', 'site.bundle', 'site.mask.json'],
+    ['b', 'SITE.BUNDLE', 'SITE.mask.json'],
+    ['c', 'site.zip', 'site.zip.mask.json'],
+    ['d', 'site.bundle.bak', 'site.bundle.bak.mask.json'],
+  ] as const) {
+    it(`UT-118 ${title} ${name} は書き先を省くと ${expected} に書く`, async () => {
+      const bytes = bundleBytes();
+      const bundlePath = await dir.write(name, bytes);
+      expect(defaultProjectPath(bundlePath)).toBe(join(dir.path, expected));
+      const result = await initProject(bundlePath);
+      expect(result.path).toBe(join(dir.path, expected));
+      const text = await fsp.readFile(join(dir.path, expected), 'utf8');
+      expect(JSON.parse(text)).toEqual({
+        version: 1,
+        source: { fileName: name, size: bytes.length, serial: '123' },
+        volumes: [],
+        masks2d: [],
+        export: {},
+      });
+      expect(result.project.toText()).toBe(text);
+      expect((await fsp.readdir(dir.path)).sort()).toEqual([expected, name].sort());
+    });
+  }
+
+  it('UT-118 e 書き先に bundle 自身を指定すると OUTPUT_SAME_AS_INPUT で、ファイルを作らず bundle を変えない', async () => {
+    const bytes = bundleBytes();
+    const bundlePath = await dir.write('site.bundle', bytes);
+    const err = await initProject(bundlePath, bundlePath, { force: true }).then(
+      () => expect.unreachable('例外にならなかった'),
+      (e: unknown) => e as BundleEditorError,
+    );
+    expect(err).toBeInstanceOf(BundleEditorError);
+    expect(err.code).toBe('OUTPUT_SAME_AS_INPUT');
+    expect(await fsp.readdir(dir.path)).toEqual(['site.bundle']);
+    expect((await fsp.readFile(bundlePath)).equals(bytes)).toBe(true);
+  });
+
+  it('UT-118 f 既にある書き先へ force なしは OUTPUT_EXISTS で、既存の中身を変えない。force なら置き換える', async () => {
+    const bundlePath = await dir.write('site.bundle', bundleBytes());
+    const out = await dir.write('site.mask.json', 'old');
+    const err = await initProject(bundlePath, null).then(
+      () => expect.unreachable('例外にならなかった'),
+      (e: unknown) => e as BundleEditorError,
+    );
+    expect(err).toBeInstanceOf(BundleEditorError);
+    expect(err.code).toBe('OUTPUT_EXISTS');
+    expect(await fsp.readFile(out, 'utf8')).toBe('old');
+    expect(await tmpFiles()).toEqual([]);
+
+    await initProject(bundlePath, out, { force: true });
+    expect(JSON.parse(await fsp.readFile(out, 'utf8'))).toMatchObject({ source: { serial: '123' } });
+  });
+
+  it('UT-118 g bundle_<serial>.json の無い bundle は STRUCTURE_MISSING で、ファイルを作らない', async () => {
+    const bundlePath = await dir.write('site.bundle', makeBundle({ bundleJson: 'absent' }).bytes);
+    const err = await initProject(bundlePath).then(
+      () => expect.unreachable('例外にならなかった'),
+      (e: unknown) => e as BundleEditorError,
+    );
+    expect(err).toBeInstanceOf(BundleEditorError);
+    expect(err.code).toBe('STRUCTURE_MISSING');
+    expect(await fsp.readdir(dir.path)).toEqual(['site.bundle']);
+  });
+
+  it('UT-118 補 bundle が無い・フォルダなら INPUT_NOT_FOUND', async () => {
+    for (const path of [join(dir.path, 'none.bundle'), dir.path]) {
+      const err = await initProject(path).then(
+        () => expect.unreachable('例外にならなかった'),
+        (e: unknown) => e as BundleEditorError,
+      );
+      expect(err.code).toBe('INPUT_NOT_FOUND');
+    }
     expect(await fsp.readdir(dir.path)).toEqual([]);
   });
 });

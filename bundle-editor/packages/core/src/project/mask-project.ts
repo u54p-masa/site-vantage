@@ -3,7 +3,8 @@
 import { promises as fsp } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { BundleEditorError, ERROR_CODES, toBundleEditorError } from '../errors.ts';
-import { tempSiblingPath } from '../pipeline/output-guard.ts';
+import { Bundle } from '../bundle/bundle.ts';
+import { checkOutput, tempSiblingPath } from '../pipeline/output-guard.ts';
 import { PROJECT_FILE_VERSION, validateProject, type MaskProjectData, type ProjectSource } from './schema.ts';
 
 function errnoOf(error: unknown): string | undefined {
@@ -116,5 +117,26 @@ export async function initProject(
   outPath?: string | null,
   options?: InitProjectOptions,
 ): Promise<InitProjectResult> {
-  throw new Error('未実装: initProject');
+  let isFile = false;
+  try {
+    isFile = (await fsp.stat(bundlePath)).isFile();
+  } catch (error) {
+    throw new BundleEditorError(ERROR_CODES.INPUT_NOT_FOUND, { path: bundlePath }, { cause: error });
+  }
+  if (!isFile) throw new BundleEditorError(ERROR_CODES.INPUT_NOT_FOUND, { path: bundlePath });
+
+  const target = outPath ?? defaultProjectPath(bundlePath);
+  // 書き先の検査はファイルを 1 つも作らない段で行う(bundle と同じファイルは force があっても止める)。
+  await checkOutput({ input: bundlePath, output: target, force: options?.force === true });
+
+  const bundle = await Bundle.open(bundlePath);
+  let source: ProjectSourceInput;
+  try {
+    source = { fileName: basename(bundlePath), size: bundle.reader.fileSize, serial: bundle.site.serial };
+  } finally {
+    await bundle.close();
+  }
+  const project = MaskProject.createEmpty(source);
+  await project.save(target);
+  return { path: target, project };
 }

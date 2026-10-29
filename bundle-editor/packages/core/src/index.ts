@@ -61,6 +61,7 @@ export type {
 } from './project/schema.ts';
 
 export { exportBundle, roundtrip } from './pipeline/pipeline.ts';
+export { WORK_DIR_PREFIX } from './pipeline/pipeline.ts';
 export type {
   ExportOptions,
   ExportResult,
