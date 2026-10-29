@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — UI の器と閲覧(Electron + Angular + three.js。IVION 同等のウォークスルー・ロケーションマーカー・2D 地図・点群/パノラマ切替)
 feature: bundle-editor
 target: bundle-editor/packages/app(Electron のメインとレンダラ。Angular + three.js)
-status: todo
+status: doing
 created: 2026-10-29
 issue: "2026-10-29 のユーザー指示で起票。20261029-01-bundle-editor-core の後続(読み取りの API に依存)。20261029-02 とは並行できる"
 interactive: true
