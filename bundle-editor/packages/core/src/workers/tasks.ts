@@ -1,7 +1,18 @@
 // worker の仕事(詳細設計 §4.9)。ThreadPool の worker と InlinePool の主スレッドが同じ関数を呼ぶ。
 // 01 は「作り直して元と比べる」方式だけを実装し、仕事の型に編集の指定を足す余地を残す。
-import type { NvrMismatchLocation, OctreeMismatchLocation, PlyMismatchLocation } from '../pipeline/compare.ts';
-import type { PotreeAttribute } from '../potree/node-codec.ts';
+import { open } from 'node:fs/promises';
+import { BundleEditorError, ERROR_CODES } from '../errors.ts';
+import { NvrArchive } from '../nvr/nvr-archive.ts';
+import {
+  compareNode,
+  compareNvr,
+  comparePly,
+  type NvrMismatchLocation,
+  type OctreeMismatchLocation,
+  type PlyMismatchLocation,
+} from '../pipeline/compare.ts';
+import { PlyCloud } from '../ply/ply-cloud.ts';
+import { compressNode, decodeNode, decompressNode, encodeNode, type PotreeAttribute } from '../potree/node-codec.ts';
 
 /** nvr: 元の nvr のバイト列を渡して所有権を移す。worker が解析・検査・梱包・比較を行う。 */
 export interface NvrTask {
@@ -79,19 +90,90 @@ export type TaskResultOf<T extends Task> = T extends NvrTask
       ? PlyTaskResult
       : never;
 
+/** 受け取ったバイト列を写さずに Buffer として見る(worker へは素の Uint8Array で届く)。 */
+function bufferOf(bytes: Uint8Array): Buffer {
+  return Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
+/** nvr を解析・検査して梱包し直し、元と比べる。一致なら件数だけ、違えば作り直したバイト列と箇所を返す。 */
 export async function runNvrTask(task: NvrTask): Promise<NvrTaskResult> {
-  throw new Error('未実装: runNvrTask');
+  const original = bufferOf(task.bytes);
+  const archive = NvrArchive.parse(original, task.format, { entry: task.entry });
+  const rebuilt = archive.pack();
+  const entryCount = archive.entries.length;
+  const location = compareNvr(original, rebuilt, archive.format);
+  if (location === null) return { kind: 'nvr', match: true, entryCount };
+  return { kind: 'nvr', match: false, entryCount, rebuilt, location };
 }
 
+/**
+ * octree.bin のノードの範囲を自分で読み、解凍・復号・再符号化して解凍後の中身を元と比べる。
+ * 新しい圧縮済みのバイト列は、不一致か recompress のときだけ作って返す。
+ */
 export async function runOctreeNodeTask(task: OctreeNodeTask): Promise<OctreeNodeTaskResult> {
-  throw new Error('未実装: runOctreeNodeTask');
+  const nodeError = (cause?: unknown): BundleEditorError =>
+    new BundleEditorError(ERROR_CODES.POTREE_NODE, { entry: task.entry, node: task.node }, cause === undefined ? undefined : { cause });
+  const compressed = await readRange(task.octreePath, task.offset, task.size);
+  // 範囲が octree.bin を超えるノードは POTREE_NODE(詳細設計 §2.4)。
+  if (compressed.length !== task.size) throw nodeError();
+  let raw: Buffer;
+  let reencoded: Buffer;
+  try {
+    raw = decompressNode(compressed, task.node);
+    reencoded = encodeNode(decodeNode(raw, task.attributes, task.pointCount, task.node), task.attributes);
+  } catch (error) {
+    // node-codec はエントリ名を知らないので、ノードの誤りにはこの仕事のエントリ名を入れ直す。
+    if (error instanceof BundleEditorError && error.code === ERROR_CODES.POTREE_NODE) throw nodeError(error);
+    throw error;
+  }
+  const location = compareNode(task.node, raw, reencoded);
+  const match = location === null;
+  return {
+    kind: 'octreeNode',
+    node: task.node,
+    match,
+    location,
+    compressed: !match || task.recompress ? compressNode(reencoded) : null,
+    pointCount: task.pointCount,
+  };
 }
 
+/** PLY を解析して書き戻し、元と比べる。 */
 export async function runPlyTask(task: PlyTask): Promise<PlyTaskResult> {
-  throw new Error('未実装: runPlyTask');
+  const original = bufferOf(task.bytes);
+  const rebuilt = PlyCloud.parse(original, { entry: task.entry }).serialize();
+  const location = comparePly(original, rebuilt);
+  if (location === null) return { kind: 'ply', match: true };
+  return { kind: 'ply', match: false, rebuilt, location };
 }
 
 /** 仕事の種類で振り分ける。exit は worker の入口だけが扱う(ここに来たら RangeError)。 */
 export async function runTask(task: Task): Promise<TaskResult> {
-  throw new Error('未実装: runTask');
+  switch (task.kind) {
+    case 'nvr':
+      return runNvrTask(task);
+    case 'octreeNode':
+      return runOctreeNodeTask(task);
+    case 'ply':
+      return runPlyTask(task);
+    case 'exit':
+      throw new RangeError('runTask: exit の仕事は worker の入口だけが扱う');
+  }
+}
+
+/** ファイルの position から size バイトを読む。ファイルの終わりで足りなければ読めた分だけ返す。 */
+async function readRange(path: string, position: number, size: number): Promise<Buffer> {
+  const buffer = Buffer.alloc(size);
+  const file = await open(path, 'r');
+  try {
+    let filled = 0;
+    while (filled < size) {
+      const { bytesRead } = await file.read(buffer, filled, size - filled, position + filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    return buffer.subarray(0, filled);
+  } finally {
+    await file.close();
+  }
 }

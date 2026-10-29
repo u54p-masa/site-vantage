@@ -11,7 +11,7 @@ cases:
     target: "pipeline/compare.ts の nvr の比較"
     design_ref: "detailed-design.md §3.6"
     spec_file: bundle-editor/packages/core/test/compare.test.ts
-    implemented: false
+    implemented: true
     input: |-
       元のキューブの nvr に対して、作り直した側を a. k = 200 のエントリの 1 バイト違い b. 先頭の印の違い c. サイズ表の 1 バイト違い d. フッタの版バイトの違い e. 同一 として比べる。
     expected: |-
@@ -27,7 +27,7 @@ cases:
     target: "pipeline/compare.ts の八分木の比較"
     design_ref: "detailed-design.md §3.6"
     spec_file: bundle-editor/packages/core/test/compare.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. ノード r03 の解凍後の中身の 0 バイト目と 9 バイト目が違う b. metadata.json の 20 バイト目から違う c. 長さだけ違う(短い方が長い方の先頭と一致)octree.bin
     expected: |-
@@ -43,7 +43,7 @@ cases:
     target: "pipeline/compare.ts の PLY と写したエントリの比較"
     design_ref: "detailed-design.md §3.6"
     spec_file: bundle-editor/packages/core/test/compare.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makePly の既定を元に: a. ヘッダの 30 バイト目が違う b. 頂点 3 の曲率が違う c. camera 要素の 2 バイト目が違う。d. 写したエントリの解凍後の中身の 100 バイト目が違う
     expected: |-
@@ -92,7 +92,7 @@ cases:
     target: "workers/pool.ts ThreadPool のエラーの受け渡し"
     design_ref: "detailed-design.md §3.2、detailed-design.md §4.9"
     spec_file: bundle-editor/packages/core/test/pool.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ThreadPool(jobs 1)に a. SHA-256 を壊した nvr を渡す nvr の仕事 b. worker を process.exit(1) で終わらせる試験用の仕事 を渡す。
     expected: |-

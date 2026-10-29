@@ -1,5 +1,5 @@
 // worker プール(詳細設計 §4.9・§3.2)。受け渡しは試験側で用意した worker(仕事の中身を持たない)と、
-// 土台の試験用の仕事 exit で確かめ、tasks.ts の本体には依存しない。roundtrip を通す試験は書き出しの流れの実装を待つ。
+// 土台の試験用の仕事 exit で確かめる。本物の nvr の仕事でエラーの受け渡しも確かめる。roundtrip を通す試験は書き出しの流れの実装を待つ。
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -134,8 +134,7 @@ describe('UT-W45 worker の中の BundleEditorError は code と params で運�
     expect(created.every((c) => c.exited)).toBe(true);
   });
 
-  // TODO(tasks.ts の実装後に skip を外す): runNvrTask が未実装の間は流せない。
-  it.skip('UT-W45 a. SHA-256 を壊した nvr の仕事は NVR_HASH で拒否され、params が worker の中で作ったものと等しい', async () => {
+  it('UT-W45 a. SHA-256 を壊した nvr の仕事は NVR_HASH で拒否され、params が worker の中で作ったものと等しい', async () => {
     const task: NvrTask = { kind: 'nvr', entry: 'ds-a/pano/00000.nvr', format: 'equirect', bytes: makeNvr({ format: 'equirect', corrupt: 'hash' }).bytes };
     const inline = await rejectionOf(new InlinePool().run(task));
     const pool = new ThreadPool(1);
