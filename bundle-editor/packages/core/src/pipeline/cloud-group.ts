@@ -1,14 +1,25 @@
 // 点群のまとまり(詳細設計 §5.3)。cloud/ の 3 エントリを 1 つのまとまりとして、最初のエントリの番に
 // octree.bin を作業領域の cloud-<データセットの位置>/ へ解凍し、ノードごとに仕事を配って詰め直す。
+// export では平均色の集計(§5.10。zip から解凍しながら流し、作業領域へ書かない)と、候補ノードにだけマスクを当てるまとまり(§5.8)も持つ。
 import { open, rm, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Bundle } from '../bundle/bundle.ts';
-import { BundleEditorError, ERROR_CODES } from '../errors.ts';
+import { BundleEditorError, ERROR_CODES, throwIfAborted } from '../errors.ts';
+import { averageColor, GRAY_RGB, type ScaledColorSum } from '../mask/cloud-mask.ts';
+import type { CloudPlan, MaskPlan } from '../mask/plan.ts';
+import type { CloudMaskContext, Rgb8, ReportNode, VolumeColors, VolumeCount } from '../mask/types.ts';
 import { parseHierarchy, type HierarchyNode } from '../potree/hierarchy.ts';
 import { decompressNode } from '../potree/node-codec.ts';
-import type { PotreeCloud, RepackSource } from '../potree/potree-cloud.ts';
+import { parsePotreeMetadata, type PotreeCloud, type RepackSource } from '../potree/potree-cloud.ts';
 import type { WorkerPool } from '../workers/pool.ts';
-import type { OctreeNodeTask, OctreeNodeTaskResult } from '../workers/tasks.ts';
+import type {
+  OctreeNodeCollectTask,
+  OctreeNodeCollectTaskResult,
+  OctreeNodeMaskTask,
+  OctreeNodeMaskTaskResult,
+  OctreeNodeTask,
+  OctreeNodeTaskResult,
+} from '../workers/tasks.ts';
 import type { ZipReader } from '../zip/reader.ts';
 import type { KindCount } from './pipeline.ts';
 import { compareOctreeFile, firstDifferenceInFiles, type Mismatch } from './compare.ts';
@@ -298,4 +309,321 @@ async function readRange(file: FileHandle, position: number, size: number): Prom
     filled += bytesRead;
   }
   return buffer.subarray(0, filled);
+}
+
+// ---- export: 平均色の集計(段 3。詳細設計 §5.10) ----
+
+export interface AggregateColorsContext {
+  readonly bundle: Bundle;
+  /** マスクの計画(設定・全部のボリューム・点群の候補)。 */
+  readonly plan: Pick<MaskPlan, 'settings' | 'volumes' | 'clouds'>;
+  /** worker プールを得る(集計が要るときだけ呼ぶ。続く書き出しのループも同じプールを使う)。 */
+  readonly pool: () => WorkerPool;
+  /** 未完了の仕事の上限(jobs × 2)。 */
+  readonly window: number;
+  readonly signal?: AbortSignal;
+  readonly progress: ProgressReporter;
+}
+
+/** 集計の結果。どちらも plan.volumes と同じ並び。 */
+export interface AggregateColorsOutcome {
+  /** 塗る 8 ビットの色。cut は null、色のぼかしは average なら平均色(点 0 なら灰色)、gray なら灰色。octreeNodeMask・plyMask にそのまま渡す。 */
+  readonly colors: VolumeColors;
+  /** 集計で数えた中の点の数(全データセットの八分木の切り取りの前の点)。average の色のぼかしのボリューム以外は null。 */
+  readonly points: readonly (number | null)[];
+}
+
+/** 平均色の集計の対象(設定が average で、点群が色のぼかしのボリューム)か。 */
+function isAverageVolume(plan: AggregateColorsContext['plan'], volume: MaskPlan['volumes'][number]): boolean {
+  return plan.settings.pointCloud.color === 'average' && volume.pointCloud === 'blurColor';
+}
+
+/**
+ * 平均色の集計(§5.10)と、ボリュームごとの塗る色の決定(§4.17)。
+ * average の色のぼかしのボリュームが 1 つも無ければ集計を行わず(プールも作らず、aggregate の進捗も出さない)、色だけを決めて返す。
+ * 集計はデータセットの並びに、集計の候補ノードを元の offset の昇順に並べ、octree.bin を解凍のストリームで頭から読んで
+ * 候補ノードの範囲を取り出して octreeNodeCollect を配る(先読みの窓 window)。作業領域へは何も書かない。
+ * 範囲が octree.bin を超えるノードは POTREE_NODE(entry は octree.bin のエントリ名)。中断は区切りごとに見る。
+ */
+export async function aggregateCloudColors(context: AggregateColorsContext): Promise<AggregateColorsOutcome> {
+  const { plan, progress } = context;
+  const averageIndices: number[] = [];
+  plan.volumes.forEach((v, i) => {
+    if (isAverageVolume(plan, v)) averageIndices.push(i);
+  });
+  /** average のボリュームごと(averageIndices の並び)の、色の倍率ごとの和。 */
+  const parts = averageIndices.map(() => new Map<1 | 256, { r: number; g: number; b: number; points: number }>());
+  if (averageIndices.length > 0) {
+    const total = plan.clouds.reduce((n, c) => n + c.aggregate.length, 0);
+    progress.begin('aggregate', total);
+    for (const cloud of plan.clouds) {
+      if (cloud.aggregate.length === 0) continue;
+      await collectDataset(context, cloud, averageIndices, parts);
+    }
+  }
+  const colors: (Rgb8 | null)[] = [];
+  const points: (number | null)[] = [];
+  plan.volumes.forEach((v, i) => {
+    if (v.pointCloud === 'cut') {
+      colors.push(null);
+      points.push(null);
+      return;
+    }
+    const k = averageIndices.indexOf(i);
+    if (k < 0) {
+      colors.push(GRAY_RGB);
+      points.push(null);
+      return;
+    }
+    const scaled: ScaledColorSum[] = [...(parts[k] as Map<1 | 256, ColorSumLike>).entries()].map(([colorScale, sum]) => ({ colorScale, sum }));
+    colors.push(averageColor(scaled));
+    points.push(scaled.reduce((n, p) => n + p.sum.points, 0));
+  });
+  return { colors, points };
+}
+
+type ColorSumLike = { r: number; g: number; b: number; points: number };
+
+/** データセット 1 つの集計(§5.10 の手順 1〜3)。 */
+async function collectDataset(
+  context: AggregateColorsContext,
+  cloud: CloudPlan,
+  averageIndices: readonly number[],
+  parts: readonly Map<1 | 256, ColorSumLike>[],
+): Promise<void> {
+  const { bundle, plan, signal, progress, window } = context;
+  const ds = bundle.datasets[cloud.dataset];
+  if (ds === undefined || ds.cloud === null) {
+    throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${cloud.dataset}` });
+  }
+  const entries = ds.cloud;
+  const octreeName = entries.octree.name;
+  const attributes = parsePotreeMetadata((await bundle.reader.readBuffer(entries.metadata)).toString('utf8')).attributes;
+  const averageIds = new Set(averageIndices.map((i) => (plan.volumes[i] as MaskPlan['volumes'][number]).id));
+  const collectContext: CloudMaskContext = { ...cloud.context, volumes: cloud.context.volumes.filter((v) => averageIds.has(v.id)) };
+  // collectContext.volumes の並び → averageIndices の位置。
+  const slotOf = collectContext.volumes.map((v) => averageIndices.findIndex((i) => (plan.volumes[i] as MaskPlan['volumes'][number]).id === v.id));
+  const colorScale = cloud.context.colorScale;
+  const pool = context.pool();
+
+  // 手順 1: 元の offset の昇順(同じ offset は記録の順。sort は安定)。
+  const order = [...cloud.aggregate].sort((a, b) => a.offset - b.offset);
+  const buffers: (Buffer | null)[] = order.map(() => null);
+  const inFlight: Promise<OctreeNodeCollectTaskResult>[] = [];
+  /** まだ取り出し終えていない最初のノード・まだ配っていない最初のノード。 */
+  let firstOpen = 0;
+  let nextDispatch = 0;
+  /** ストリームで読み終えた位置。 */
+  let position = 0;
+
+  // 手順 3: 結果をノードの順に受けて整数の和に足し、進捗を進める。
+  const consumeOldest = async (): Promise<void> => {
+    const result = await awaitUnlessAborted(inFlight.shift() as Promise<OctreeNodeCollectTaskResult>, signal);
+    result.sums.forEach((sum, j) => {
+      const map = parts[slotOf[j] as number] as Map<1 | 256, ColorSumLike>;
+      const acc = map.get(colorScale) ?? { r: 0, g: 0, b: 0, points: 0 };
+      acc.r += sum.r;
+      acc.g += sum.g;
+      acc.b += sum.b;
+      acc.points += sum.points;
+      map.set(colorScale, acc);
+    });
+    progress.advance('aggregate', octreeName);
+    throwIfAborted(signal);
+  };
+  // 手順 2: 取り出し終えたノードを順に配る(未完了が窓に達したら最も前の結果を待つ)。
+  const dispatchReady = async (): Promise<void> => {
+    while (nextDispatch < order.length) {
+      const node = order[nextDispatch] as CloudPlan['aggregate'][number];
+      if (node.offset + node.size > position) return;
+      while (inFlight.length >= window) await consumeOldest();
+      throwIfAborted(signal);
+      const compressed = buffers[nextDispatch] ?? Buffer.alloc(0);
+      buffers[nextDispatch] = null;
+      const task: OctreeNodeCollectTask = {
+        kind: 'octreeNodeCollect',
+        entry: octreeName,
+        node: node.name,
+        pointCount: node.pointCount,
+        attributes,
+        context: collectContext,
+        compressed,
+      };
+      const result = pool.run(task, transferListOf(compressed)) as Promise<OctreeNodeCollectTaskResult>;
+      result.catch(() => undefined);
+      inFlight.push(result);
+      nextDispatch++;
+    }
+  };
+
+  try {
+    const stream = await bundle.reader.openReadStream(entries.octree);
+    try {
+      for await (const chunk of stream as AsyncIterable<Buffer>) {
+        throwIfAborted(signal);
+        const start = position;
+        const end = start + chunk.length;
+        // この塊と重なるノードへ写す(手前のノードは取り出し終えている)。
+        for (let i = firstOpen; i < order.length; i++) {
+          const node = order[i] as CloudPlan['aggregate'][number];
+          if (node.offset >= end) break;
+          const nodeEnd = node.offset + node.size;
+          if (nodeEnd <= start) continue;
+          const buffer = (buffers[i] ??= Buffer.alloc(node.size));
+          const from = Math.max(start, node.offset);
+          const to = Math.min(end, nodeEnd);
+          chunk.copy(buffer, from - node.offset, from - start, to - start);
+        }
+        position = end;
+        while (firstOpen < order.length) {
+          const node = order[firstOpen] as CloudPlan['aggregate'][number];
+          if (node.offset + node.size > position) break;
+          firstOpen++;
+        }
+        await dispatchReady();
+      }
+    } finally {
+      stream.destroy();
+    }
+    await dispatchReady();
+    if (nextDispatch < order.length) {
+      // 範囲が octree.bin を超える(§2.4)。
+      throw new BundleEditorError(ERROR_CODES.POTREE_NODE, { entry: octreeName, node: (order[nextDispatch] as CloudPlan['aggregate'][number]).name });
+    }
+    while (inFlight.length > 0) await consumeOldest();
+  } catch (error) {
+    throw withCloudEntry(error, octreeName);
+  }
+}
+
+// ---- export: マスクを当てる点群のまとまり(§5.8 の手順 4) ----
+
+export interface MaskedCloudGroupContext {
+  readonly bundle: Bundle;
+  /** 候補ノードを持つデータセット 1 つの計画。 */
+  readonly plan: CloudPlan;
+  /** 塗る 8 ビットの色(plan.context.volumes と同じ並び。aggregateCloudColors の colors)。 */
+  readonly colors: VolumeColors;
+  /** 作業領域(この下に cloud-<n>/ を作る)。 */
+  readonly workRoot: string;
+  readonly pool: WorkerPool;
+  /** 未完了の仕事の上限(jobs × 2)。 */
+  readonly window: number;
+  readonly signal?: AbortSignal;
+  readonly progress: ProgressReporter;
+}
+
+/**
+ * マスクを当てたまとまりの結果。3 エントリの書き方は roundtrip と同じ形(same が真なら元を写し、偽なら deflate で書く)で、
+ * pipeline.ts の writeCloudEntry にそのまま渡せる。
+ */
+export interface MaskedCloudGroupOutcome extends Pick<CloudGroupOutcome, 'dir' | 'metadataText' | 'hierarchy' | 'octreePath' | 'octreeSize' | 'same' | 'release'> {
+  /** 変えたノード(元の offset の順。レポートの pointClouds[].nodes)。 */
+  readonly nodes: readonly ReportNode[];
+  /** ボリュームごとの数(plan.context.volumes と同じ並び。全候補ノードの和)。 */
+  readonly counts: readonly VolumeCount[];
+}
+
+/**
+ * 候補ノードにだけ octreeNodeMask を配り、他のノードは元の圧縮済みのバイト列のまま詰め直す(§5.8 の手順 4)。進捗 transform は候補ノードごとに進める。
+ * 変えたノードが 0 なら 3 エントリとも写す(same が全部真)。あれば metadata.json は文字列が同じなら写し、hierarchy.bin・octree.bin は deflate で書く
+ * (export では元とのバイト比較をしない)。metadata.json の points は詰め直しで実ノードの pointCount の合計から導き直し、hash は元のまま残る。
+ */
+export async function processMaskedCloudGroup(context: MaskedCloudGroupContext): Promise<MaskedCloudGroupOutcome> {
+  const { bundle, plan, colors, workRoot, pool, signal, progress } = context;
+  const ds = bundle.datasets[plan.dataset];
+  if (ds === undefined || ds.cloud === null) {
+    throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${plan.dataset}` });
+  }
+  const entries = ds.cloud;
+  const dir = join(workRoot, cloudDirName(plan.dataset));
+  const release = async (): Promise<void> => {
+    await rm(dir, { recursive: true, force: true });
+  };
+
+  let cloud: PotreeCloud | null = null;
+  try {
+    cloud = (await bundle.openCloud(ds, workRoot)) as PotreeCloud;
+    const potree = cloud;
+    const octreeName = entries.octree.name;
+    const attributes = potree.metadata.attributes;
+    const candidateNames = new Set(plan.candidates.map((c) => c.name));
+    const order = [...potree.nodes].sort((a, b) => a.offset - b.offset || a.recordOffset - b.recordOffset);
+    const targets = order.filter((n) => candidateNames.has(n.name));
+
+    const results: Promise<OctreeNodeMaskTaskResult>[] = [];
+    let consumed = 0;
+    const submit = (): void => {
+      while (results.length < targets.length && results.length - consumed < context.window) {
+        const node = targets[results.length] as HierarchyNode;
+        const task: OctreeNodeMaskTask = {
+          kind: 'octreeNodeMask',
+          entry: octreeName,
+          octreePath: potree.octreePath,
+          node: node.name,
+          offset: node.offset,
+          size: node.size,
+          pointCount: node.pointCount,
+          attributes,
+          context: plan.context,
+          colors,
+        };
+        const result = pool.run(task) as Promise<OctreeNodeMaskTaskResult>;
+        result.catch(() => undefined);
+        results.push(result);
+      }
+    };
+
+    const counts = plan.context.volumes.map(() => ({ inside: 0, removed: 0, painted: 0 }));
+    const nodes: ReportNode[] = [];
+    const repacked = await potree.repack(join(dir, REPACKED_OCTREE), async (node): Promise<RepackSource> => {
+      if (!candidateNames.has(node.name)) return { kind: 'original' };
+      submit();
+      const pending = results[consumed];
+      if (pending === undefined || targets[consumed] !== node) {
+        throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `詰め直しの順が仕事の順と違う: ${node.name}` });
+      }
+      const result = await awaitUnlessAborted(pending, signal);
+      consumed++;
+      submit();
+      progress.advance('transform', octreeName);
+      let painted = 0;
+      result.counts.forEach((c, v) => {
+        const acc = counts[v] as { inside: number; removed: number; painted: number };
+        acc.inside += c.inside;
+        acc.removed += c.removed;
+        acc.painted += c.painted;
+        painted += c.painted;
+      });
+      if (result.compressed === null) return { kind: 'original' };
+      nodes.push({ name: node.name, pointsBefore: node.pointCount, pointsAfter: result.pointCount, paintedPoints: painted, keptOne: result.keptOne });
+      return { kind: 'replaced', compressed: result.compressed, pointCount: result.pointCount };
+    });
+    await potree.close();
+
+    const changed = nodes.length > 0;
+    return {
+      dir,
+      metadataText: repacked.metadataText,
+      hierarchy: repacked.hierarchy,
+      octreePath: repacked.octreePath,
+      octreeSize: repacked.octreeSize,
+      same: changed
+        ? { metadata: repacked.metadataText === potree.metadataText, hierarchy: false, octree: false }
+        : { metadata: true, hierarchy: true, octree: true },
+      nodes,
+      counts,
+      release,
+    };
+  } catch (error) {
+    await cloud?.close();
+    await release();
+    throw withCloudEntry(error, entries.octree.name);
+  }
+}
+
+/** 所有権を移せるのは ArrayBuffer を丸ごと占めるバイト列だけ(Node の共有プールの切れ端は移さない)。 */
+function transferListOf(bytes: Buffer): ArrayBuffer[] {
+  const buffer = bytes.buffer;
+  return bytes.byteLength > 0 && bytes.byteOffset === 0 && bytes.byteLength === buffer.byteLength && buffer instanceof ArrayBuffer ? [buffer] : [];
 }

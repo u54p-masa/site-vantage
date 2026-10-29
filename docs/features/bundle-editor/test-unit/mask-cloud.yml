@@ -13,7 +13,7 @@ cases:
     target: "mask/cloud-mask.ts の点の判定・octreeNodeMask"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.14、detailed-design.md §2.4"
     spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       site_transform が z 軸まわり +90° と並進 (10, 0, 0) のデータセットで、ノード r の点を整数座標 P1 (48,40,40)・P2 (40,48,40)・P3 (40,49,40)・P4 (56,40,48)・P5 (56,40,49)・P6 (48,40,32) の順に置き、柱 V [9,11] × [0,2] z −1〜1(cut)で octreeNodeMask を回す。
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "mask/cloud-mask.ts の優先と数え方"
     design_ref: "detailed-design.md §4.17、detailed-design.md §3.6、functional-design.md §3.13"
     spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       並びを B1 blurColor [0,2] × [0,1] z 0〜1・B2 blurColor [1,3] × [0,1] z 0〜1・C1 cut [2.5,3.5] × [0,1] z 0〜1 にし、y = 0.5・z = 0.5 の点を x = 0.5・1.5・2.25・3・3.25・4 に、色をそれぞれ 10・20・30・41・50・60(r・g・b 同じ値)で置く。色は B1 = (15,15,15)・B2 = (30,30,30) と与えて octreeNodeMask を回す。
     expected: |-
@@ -46,7 +46,7 @@ cases:
     target: "mask/cloud-mask.ts の塗る値"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.12"
     spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       blurColor の柱 V に色 (128, 30, 255) を与え、a. 色の倍率 1 の八分木 b. 色の倍率 256 の八分木 c. PLY の中の点・頂点を塗る。
     expected: |-
@@ -78,7 +78,7 @@ cases:
     design_ref: "detailed-design.md §4.17、detailed-design.md §3.6"
     accepted_constraint: "requirements.md §6.2"
     spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       cut の柱 C と、C を含む blurColor の柱 B(並びは B が先)で: a. 3 点がすべて C の中のノード b. makeMaskPotree の「点が 1 つのノード」で、その点が C の中 c. a の先頭の点だけ C の外で B の中
     expected: |-
@@ -95,7 +95,7 @@ cases:
     target: "workers/tasks.ts の octreeNodeMask"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.19、detailed-design.md §4.5"
     spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       属性 position・rgb・intensity のノード(5 点)で、a. 箱は柱 V(cut)と交わるが点はどれも V の外 b. 2 番目と 4 番目の点が V の中
     expected: |-
@@ -111,7 +111,7 @@ cases:
     target: "mask/cloud-mask.ts の rgb の無い点群"
     design_ref: "detailed-design.md §4.17"
     spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       属性 position・intensity のノードで、点を cut の柱 C の中に 1 点・blurColor の柱 B の中に 2 点・外に 1 点置いて octreeNodeMask を回す。
     expected: |-
@@ -127,7 +127,7 @@ cases:
     target: "workers/tasks.ts の plyMask"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.6、detailed-design.md §2.5"
     spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
-    implemented: false
+    implemented: true
     input: |-
       site_transform が z 軸まわり +90° と並進 (10, 0, 0) で、makePly(頂点 4 件・件数 10 桁・camera 要素あり)の頂点を UT-280 の P1・P3・P4・P5 と同じデータセット座標に置く: a. 柱 V [9,11] × [0,2] z −1〜1(cut) b. a の V を blurColor・色 (1, 2, 3) c. 全部を囲む cut の柱 d. どの頂点も含まない cut の柱
     expected: |-
