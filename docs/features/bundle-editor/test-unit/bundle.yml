@@ -97,7 +97,7 @@ cases:
     input: |-
       makeBundle の欠落の変種を 1 つずつ: a. bundle_<serial>.json が無い b. 2 つある c. 一覧のフォルダの下にエントリが無い d. dataset.json が無い e. alignment.json が無い f. site_transform が null g. site_transform の数が 11 個 h. tx が文字列 i. cloud/ の hierarchy.bin だけが無い j. info.list が無い
     expected: |-
-      1. a〜i は BundleEditorError(code STRUCTURE_MISSING)で、params に欠けたものの名前(エントリ名かフォルダ名)を含む。
+      1. a〜i は BundleEditorError(code STRUCTURE_MISSING)で、params.missing に欠けたものの名前(エントリ名かフォルダ名)を含む。b は 2 つのエントリ名を中央ディレクトリの順に `, ` でつないだもの、f〜h は `ds-a/alignment.json#site_transform`。
       2. j はエラーにならず、そのデータセットのパノラマは 0 件。
 
   - id: UT-36

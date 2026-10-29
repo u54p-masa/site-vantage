@@ -162,9 +162,21 @@ describe('UT-185 引数の誤りは辞書の usage.<commander のコード> の�
     const r = await exec(['export', '--project']);
     expect(r.code).toBe(2);
     expect(r.stderr).toBe(`${t('usage.optionMissingArgument')}\n${t('usage.hint')}\n`);
-    const missing = await exec(['export', 'x.bundle', '-o', 'out.bundle']);
-    expect(missing.code).toBe(2);
-    expect(missing.stderr).toBe(`${t('usage.missingMandatoryOptionValue')}\n${t('usage.hint')}\n`);
+  });
+
+  it('UT-185 g. 必須の任意指定が無いときは 2 で、どの任意指定か(commander の Option の flags)を示す', async () => {
+    const noProject = await exec(['export', 'x.bundle', '-o', 'out.bundle']);
+    expect(noProject.code).toBe(2);
+    expect(noProject.stderr).toBe(`${t('usage.missingMandatoryOptionValue', { option: '--project <mask.json>' })}\n${t('usage.hint')}\n`);
+    expect(noProject.stderr).toContain('--project');
+    const noOutput = await exec(['export', 'x.bundle', '--project', 'p.mask.json']);
+    expect(noOutput.code).toBe(2);
+    expect(noOutput.stderr).toBe(`${t('usage.missingMandatoryOptionValue', { option: '-o, --output <out>' })}\n${t('usage.hint')}\n`);
+    expect(noOutput.stderr).toContain('-o');
+    for (const r of [noProject, noOutput]) {
+      expect(r.stdout).toBe('');
+      expect(r.stderr).not.toContain('{option}');
+    }
   });
 
   it('UT-185 補 辞書に無い commander のコードは usage.error の文言で 2', () => {

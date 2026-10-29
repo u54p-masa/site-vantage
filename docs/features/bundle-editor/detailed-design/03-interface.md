@@ -129,7 +129,7 @@ export: `command`・`input`・`project`・`output`(`path`・`size`)・`kinds`(`c
 |---|---|
 | `cli` | プログラムとコマンドの説明、任意指定の説明 |
 | `help` | ヘルプの見出し(使い方・引数・任意指定・コマンド) |
-| `usage` | 引数の誤り。キーは commander のエラーコード(`commander.unknownOption` → `usage.unknownOption` の形) |
+| `usage` | 引数の誤り。キーは commander のエラーコード(`commander.unknownOption` → `usage.unknownOption` の形)。`usage.missingMandatoryOptionValue` は `{option}` に commander が渡す Option の `flags`(`--project <mask.json>` など)を差し込む(`main.ts` の Command の派生で受けて `UsageError` にする) |
 | `inspect` | 表の見出し・列名・「なし」・合計・パノラマの型の表示名 |
 | `roundtrip` | 種類名・列名・不一致の箇所の書式・検証・所要時間・最大メモリ・一致 / 不一致の結論 |
 | `export`・`init` | 完了の表示 |

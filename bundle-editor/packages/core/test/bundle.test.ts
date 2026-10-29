@@ -291,17 +291,17 @@ describe('UT-34 構造の読みで同名のエントリがあれば最初のも�
 describe('UT-35 構造の欠落は STRUCTURE_MISSING、info.list が無いデータセットはパノラマ 0 件', () => {
   const cases: readonly (readonly [string, MakeBundleOptions, string])[] = [
     ['a bundle_<serial>.json が無い', { bundleJson: 'absent' }, 'bundle_<serial>.json'],
-    ['b bundle_<serial>.json が 2 つある', { bundleJson: 'duplicate' }, 'bundle_<serial>.json'],
+    ['b bundle_<serial>.json が 2 つある(2 つのエントリ名を示す)', { bundleJson: 'duplicate' }, 'bundle_123.json, bundle_1239.json'],
     ['c 一覧のフォルダの下にエントリが無い', { datasets: [{ folder: 'ds-a' }], listedFolders: ['ds-a', 'ds-none'] }, 'ds-none'],
     ['d dataset.json が無い', single({ folder: 'ds-a', datasetJson: false }), 'ds-a/dataset.json'],
     ['e alignment.json が無い', single({ folder: 'ds-a', siteTransform: 'absent' }), 'ds-a/alignment.json'],
-    ['f site_transform が null', single({ folder: 'ds-a', siteTransform: null }), 'ds-a/alignment.json'],
+    ['f site_transform が null', single({ folder: 'ds-a', siteTransform: null }), 'ds-a/alignment.json#site_transform'],
     [
       'g site_transform の数が 11 個',
       single({ folder: 'ds-a', siteTransform: Object.fromEntries(Object.entries(IDENTITY_SITE_TRANSFORM).filter(([k]) => k !== 'tz')) }),
-      'ds-a/alignment.json',
+      'ds-a/alignment.json#site_transform',
     ],
-    ['h tx が文字列', single({ folder: 'ds-a', siteTransform: { ...IDENTITY_SITE_TRANSFORM, tx: '0' } }), 'ds-a/alignment.json'],
+    ['h tx が文字列', single({ folder: 'ds-a', siteTransform: { ...IDENTITY_SITE_TRANSFORM, tx: '0' } }), 'ds-a/alignment.json#site_transform'],
     ['i cloud/ の hierarchy.bin だけが無い', single({ folder: 'ds-a', omitCloud: ['hierarchy'] }), 'ds-a/cloud/hierarchy.bin'],
   ];
 

@@ -97,10 +97,11 @@ cases:
     spec_file: bundle-editor/packages/cli/test/main.test.ts
     implemented: true
     input: |-
-      main の入口に引数の列を渡す: a. inspect --foo x.bundle(知らない任意指定) b. inspect(引数の不足) c. frobnicate(知らないコマンド) d. roundtrip x.bundle a b(余分な引数) e. --help f. inspect --help
+      main の入口に引数の列を渡す: a. inspect --foo x.bundle(知らない任意指定) b. inspect(引数の不足) c. frobnicate(知らないコマンド) d. roundtrip x.bundle a b(余分な引数) e. --help f. inspect --help g. export x.bundle -o out.bundle(--project なし)と export x.bundle --project p.mask.json(-o なし)
     expected: |-
       1. a〜d は終了コード 2(1 ではない)で、標準エラーの文言が t('usage.<commander のコード>') の文言(a unknownOption・b missingArgument・c unknownCommand・d excessArguments)。commander の英語の既定文言を含まない。
       2. e・f は終了コード 0 で、t('help.…') の見出しと t('cli.…') の説明を含む。
+      3. g は終了コード 2 で、標準エラーの文言が t('usage.missingMandatoryOptionValue', { option: <欠けた任意指定の flags> }) の文言(`--project <mask.json>`・`-o, --output <out>` を含む)。標準出力は空。
 
   - id: UT-186
     type: blackbox

@@ -384,7 +384,9 @@ class StructureReader {
   async readSite(): Promise<SiteInfo> {
     const candidates = [...this.#byName.values()].filter((e) => SITE_JSON_RE.test(e.name));
     const entry = candidates[0];
-    if (entry === undefined || candidates.length !== 1) throw this.#missing('bundle_<serial>.json');
+    if (entry === undefined) throw this.#missing('bundle_<serial>.json');
+    // 複数あるときはどれを採るか決められないので、候補のエントリ名を全部示す。
+    if (candidates.length !== 1) throw this.#missing(candidates.map((e) => e.name).join(', '));
     const json = await this.#readJson(entry);
     const datasets = isRecord(json) ? json['datasets'] : undefined;
     if (!isRecord(json) || !Array.isArray(datasets) || !datasets.every((d) => typeof d === 'string')) {
@@ -426,15 +428,16 @@ class StructureReader {
     };
   }
 
-  /** alignment.json の site_transform(null・12 個の数が揃わないときは STRUCTURE_MISSING)。 */
+  /** alignment.json の site_transform(null・12 個の数が揃わないときは STRUCTURE_MISSING、missing は <エントリ名>#site_transform)。 */
   async #readSiteTransform(folder: string): Promise<SiteTransform> {
     const entry = this.#require(`${folder}/alignment.json`);
     const json = await this.#readJson(entry);
     const st = isRecord(json) ? json['site_transform'] : undefined;
-    if (!isRecord(st)) throw this.#missing(entry.name);
+    const missingSiteTransform = `${entry.name}#site_transform`;
+    if (!isRecord(st)) throw this.#missing(missingSiteTransform);
     for (const key of SITE_TRANSFORM_KEYS) {
       const v = st[key];
-      if (typeof v !== 'number' || !Number.isFinite(v)) throw this.#missing(entry.name);
+      if (typeof v !== 'number' || !Number.isFinite(v)) throw this.#missing(missingSiteTransform);
     }
     return siteTransformOf(st as unknown as SiteTransformJson);
   }

@@ -60,6 +60,20 @@ const HELP_TITLES: Readonly<Record<string, string>> = {
   'Commands:': 'help.commands',
 };
 
+/**
+ * 必須の任意指定が無いとき、commander が渡す Option の flags を差し込んで UsageError にする。
+ * commander の CommanderError は code と英語の文言しか持たず、どの任意指定かを辞書へ渡せないため。
+ */
+class BundleEditorCommand extends Command {
+  override createCommand(name?: string): Command {
+    return new BundleEditorCommand(name);
+  }
+
+  missingMandatoryOptionValue(option: { readonly flags: string }): never {
+    throw new UsageError('missingMandatoryOptionValue', { option: option.flags });
+  }
+}
+
 interface RawWriteOptions {
   jobs?: string;
   workDir?: string;
@@ -85,7 +99,7 @@ export function buildProgram(
   setExitCode: (code: number) => void,
   onWriteTarget: (dirs: readonly string[]) => void = () => undefined,
 ): Command {
-  const program = new Command();
+  const program = new BundleEditorCommand();
   program
     .name('bundle-editor')
     .description(t('cli.description'))

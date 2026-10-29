@@ -13,7 +13,7 @@ meta:
     task: ../../tasks/doing/20261029-01-bundle-editor-core.md
     environment: "ローカル(devcontainer Linux・Node 22)。ビルド済み CLI packages/cli/dist/main.js。別担当が総合試験を同じマシンで並行実行(FT-9 の所要時間に影響)"
     renderer: "該当なし(CLI。ブラウザ・GPU は使わない)"
-    summary: {pass: 28, fail: 4, blocked: 0, untested: 0}
+    summary: {pass: 31, fail: 1, blocked: 0, untested: 0}
     not_executed: "なし(FT-1〜FT-32 の全 32 件を実施。大文字小文字を区別しない同一パスは仕様上の対象外)"
     common_causes:
       - "エラー表示が項目名・対象を渡していない: FT-21(必須の任意指定名 --project / -o が出ない)・FT-23(bundle_<serial>.json が複数のとき 2 つのファイル名が出ない)・FT-24(d4 で site_transform が出ない)。実装側(CLI i18n の missingMandatoryOptionValue と core の readSite / alignment の STRUCTURE_MISSING の missing)の不足と見立て"
@@ -39,10 +39,10 @@ results:
   FT-18: {status: pass, date: 2026-10-29, note: "既存出力先(dummy)への roundtrip/export は --force なしで rc2「出力先が既にあります」・SHA-256 不変・一時ファイルなし。--force 付きは両方 rc0、照合A不一致0"}
   FT-19: {status: pass, date: 2026-10-29, note: "7実行(roundtrip: 相対/絶対/シンボリックリンク/ハードリンク、export -o bundle/プロジェクトファイル、init -o bundle)すべて rc2・stdout空・「出力先が入力の bundle(プロジェクトファイル)と同じです」。各実行後 SHA-256・サイズ・mtime・ファイル一覧不変、sym はリンクのまま"}
   FT-20: {status: pass, date: 2026-10-29, note: "SIGINT を 1秒・2秒後(書き込み中)に送ると rc130・結果なし・out.bundle 無し・一覧不変・work 空・入力 SHA-256 不変。参考: 3秒後(M6が約3.1秒で完走する検証段階)では書き込み済みの out.bundle が残った(改名後の中断。設計 §4.3 の「出力先に何も残さない」の対象が検証段階を含むかは要確認)"}
-  FT-21: {status: fail, date: 2026-10-29, note: "6実行すべて rc2・stdout空・日本語・out1/out2 非作成・一覧不変・手順3 は nothing.bundle を示す。ただし手順4・5 のメッセージは「必須の任意指定がありません。」だけで --project / -o を示さない(i18n usage.missingMandatoryOptionValue に {option} が無い)。実装側の不足と見立て → common_causes[0]"}
+  FT-21: {status: pass, date: 2026-10-29, note: "再試験(デバッグ後): 6実行すべて rc2・stdout空・日本語。手順3 は nothing.bundle を示す。手順4 は「必須の任意指定がありません: --project <mask.json>」、手順5 は「必須の任意指定がありません: -o, --output <out>」で欠けた任意指定を示す。out1/out2・一時ファイル非作成・一覧不変。前回の fail(→ common_causes[0])は CLI が commander の Option の flags を usage.missingMandatoryOptionValue の {option} へ差し込むよう直して解消"}
   FT-22: {status: pass, date: 2026-10-29, note: "終端レコード印を0にした b1: inspect/roundtrip とも判定J(rc2・「zip が壊れています: …b1.bundle」)。nvr データ中央64バイトをFFにした b2: roundtrip が rc2 で nvr(pano/00000.nvr)のエントリ名を示す。出力・work・一覧とも不変"}
-  FT-23: {status: fail, date: 2026-10-29, note: "none.bundle(bundle_<serial>.json無し)は inspect/roundtrip とも判定J(rc2・「bundle の構造が欠けています: bundle_<serial>.json」)。dup.bundle(2つ)は rc2・非破壊だが、メッセージが none と同じで 2 つのファイル名を示さない(bundle.ts readSite は候補が複数でも固定文字列 bundle_<serial>.json を渡す)。実装の不足と見立て(仕様は 2 つのファイル名を要求) → common_causes[0]"}
-  FT-24: {status: fail, date: 2026-10-29, note: "d1〜d3(フォルダ欠落・dataset.json 無し・alignment.json 無し)の inspect/roundtrip 6回は判定J合格(対象のフォルダ名/エントリ名を示す)。d4(site_transform=null)は rc2・非破壊だが、メッセージは alignment.json のエントリ名だけで site_transform の名前を示さない(仕様は示すことを要求)。実装の表示の不足と見立て → common_causes[0]"}
+  FT-23: {status: pass, date: 2026-10-29, note: "再試験(デバッグ後): none.bundle は inspect/roundtrip とも rc2・「bundle の構造が欠けています: bundle_<serial>.json」。dup.bundle は inspect/roundtrip とも rc2・「…: bundle_cd75e42e-958d-4a89-984f-3c175fac455e.json, bundle_99999999.json」で 2 つのファイル名を示す。4回とも stdout空・出力無し・work空・一覧不変・入力 SHA-256 不変。前回の fail(→ common_causes[0])は readSite が複数の候補名を missing に渡すよう直して解消"}
+  FT-24: {status: pass, date: 2026-10-29, note: "再試験(デバッグ後): d1(フォルダ名 D)・d2(D/dataset.json)・d3(D/alignment.json)・d4(D/alignment.json#site_transform)の inspect/roundtrip 8回すべて rc2・stdout空・出力無し・work空・一覧不変・入力 SHA-256 不変で、対象を示す。前回の fail(→ common_causes[0])は site_transform の欠けで missing を <エントリ名>#site_transform にするよう直して解消"}
   FT-25: {status: pass, date: 2026-10-29, note: "先頭印 NVR\\x02 / 末尾 RVX / サイズ表先頭+1 の3 bundle で roundtrip: すべて rc2・「nvr の形式が正しくありません: …/pano/00000.nvr」。出力無し・work空・一覧不変"}
   FT-26: {status: pass, date: 2026-10-29, note: "t1(unknown_format)・t2(panorama_format 除去)・t3(M6 に cubemap)の roundtrip: 全て rc2・「nvr の型とエントリ数が合いません(型・件数): <フォルダ>/pano/00000.nvr」。t1 は値 unknown_format とフォルダ名、t2/t3 はエントリ名と件数不一致を示す。非破壊"}
   FT-27: {status: pass, date: 2026-10-29, note: "nvr 本体の100バイト目を反転して roundtrip: rc2・「nvr の SHA-256 が合いません: 2020-11-01_17.25.29/pano/00000.nvr」(終了コード1の不一致報告ではない)。出力無し・work空・一覧不変"}

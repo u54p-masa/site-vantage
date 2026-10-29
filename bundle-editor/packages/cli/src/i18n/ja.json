@@ -32,7 +32,7 @@
     "missingArgument": "引数が足りません。",
     "excessArguments": "引数が多すぎます。",
     "optionMissingArgument": "任意指定に値がありません。",
-    "missingMandatoryOptionValue": "必須の任意指定がありません。",
+    "missingMandatoryOptionValue": "必須の任意指定がありません: {option}",
     "conflictingOption": "同時に使えない任意指定があります。",
     "invalidArgument": "引数の値が正しくありません。",
     "error": "引数が正しくありません。",

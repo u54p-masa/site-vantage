@@ -107,7 +107,7 @@ bundle-editor/
 - 食い違いは警告にする: info.list にあるのに nvr が無い(`PANO_NVR_MISSING`)、info.list にあるのに info の JSON が無い(`PANO_INFO_MISSING`。そのパノラマは一覧から外す)、`pano/` に nvr があるのに info.list に無い(`NVR_NOT_LISTED`)、`panorama_visibility.json` が無い・その番号が無い(`VISIBILITY_MISSING`。hidden は null)。
 - `VISIBILITY_MISSING` は、ファイルが無ければデータセットに 1 件(`panorama` は空文字)、番号が無ければそのパノラマに 1 件出す。ファイルが無い警告はパノラマ 0 件のデータセットでも出す(パノラマの有無によらず、ファイルの欠けそのものを知らせる)。
 - 次はエラー `STRUCTURE_MISSING`(機能設計 §4.4): `bundle_<serial>.json` が無い・複数ある、一覧のフォルダの下にエントリが 1 つも無い、`dataset.json`・`alignment.json` が無い、`site_transform` が null か 12 個の数が揃わない、`cloud/` の 3 エントリの一部だけがある。構造の JSON が崩れているときも同じ: JSON として読めない、`datasets` が文字列の配列でない、`cam_head` の `position`(3 個)・`quaternion`(4 個)の数が揃わない、`panorama_visibility.json` が配列でない。info.list が無いデータセットはパノラマ 0 件として扱う。
-- `STRUCTURE_MISSING` の `params.missing` は欠けた・崩れたエントリ名(フォルダの下が空ならフォルダ名、`bundle_<serial>.json` が無い・複数なら `bundle_<serial>.json` の文字列そのもの)。
+- `STRUCTURE_MISSING` の `params.missing` は欠けた・崩れたエントリ名(フォルダの下が空ならフォルダ名、`bundle_<serial>.json` が無いなら `bundle_<serial>.json` の文字列そのもの、複数なら候補のエントリ名を中央ディレクトリの順に `, ` でつないだもの、`site_transform` が null か 12 個の数が揃わないなら `<フォルダ>/alignment.json#site_transform`)。
 
 ### 2.3. nvr のバイト配置とエントリの割り当て
 
