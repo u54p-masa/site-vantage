@@ -88,6 +88,7 @@ updated: 2026-10-29
 | 0 | 成功(roundtrip は全件一致) |
 | 1 | roundtrip で不一致があった |
 | 2 | 実行エラー(引数の誤り・ファイルが無い・壊れた入力・出力先が元と同じ・プロジェクトファイルの不一致など。§4.4) |
+| 130 | 中断(SIGINT)。一時ファイルを消してから終わる |
 
 - 結果は標準出力へ、進捗と警告とエラーは標準エラーへ出す。`--json` のときは標準出力に JSON だけを出す。進捗は標準エラーが端末のときだけ表示する。
 - 表示文言は日本語のみ。辞書は `packages/cli/src/i18n/ja.json` に置き、コードは辞書のキーで引く(後から en を足せる形)。
@@ -140,7 +141,7 @@ updated: 2026-10-29
 ### 3.5. 点群の八分木(Potree 2.0)
 
 - `metadata.json` から属性の並び・`scale`・`offset`・`hierarchy` を読み、`encoding` が `BROTLI` 以外ならエラーにする。
-- `hierarchy.bin` は 1 ノード 22 バイト(type・childMask・pointCount・offset・size)。type 2 のプロキシは別チャンクへの指しで、辿ってノード名(`r`・`r0`・`r07` …)を付ける。プロキシの記録とチャンクの配置は変えない。
+- `hierarchy.bin` は 1 ノード 22 バイト(type・childMask・pointCount・offset・size)。type 2 のプロキシは別チャンクへの指しで、辿ってノード名(`r`・`r0`・`r07` …)を付ける。チャンクの配置とプロキシの指し(offset・size)は変えない。プロキシの pointCount は指す先の実ノードの値に合わせる。
 - ノードの中身は要るときにだけ読み、Brotli で解凍して属性ごとの連続配置を復号する。位置は 1 点 16 バイト(u64 2 語。低い語が x・y・z の下位 16 ビットの morton、高い語が上位 16 ビットの morton)、色は 1 点 8 バイト(r・g・b 16 ビットの morton)。位置・色以外の属性(`normal_oct16`・`intensity` など)は、`metadata.json` の `size` × 点数のバイト列のまま持つ。
 - 再符号化は復号の逆で、属性の並びは `metadata.json` の順に従う。
 - 詰め直し: ノードを元の `octree.bin` 上の並び(offset の昇順)に書き、各ノードの記録の offset・size・pointCount を書き換える。中身の変わらないノードは元の圧縮済みのバイト列を写し、変わったノードだけを Brotli で圧縮し直す。点が 0 のノードは中身 0 バイトとする。

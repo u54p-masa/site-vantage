@@ -9,15 +9,51 @@
 | [README.md](README.md) | (全体) | 1.6KB | feature: bundle-editor |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
 | | 2. 関連タスク (L26) | 0.3KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
-| [detailed-design.md](detailed-design.md) | (全体) | 2.0KB | feature: bundle-editor |
-| | 1. ファイル構成設計 (L13) | 0.1KB | 追加・変更するファイル/ディレクトリと役割 |
-| | 2. データ詳細設計(DB / ファイル) (L18) | 0.1KB | データモデル・スキーマ(DB / ストレージ / ファイル形式 等) |
-| | 3. I/F 詳細設計(API / I/F ファイル) (L23) | 0.2KB | API エンドポイント(メソッド・パス・リクエスト/レスポンス・エラー) |
-| | 4. 関数・クラス等プログラムレベル設計 (L28) | 0.1KB | 主要なクラス/サービス/関数のシグネチャと責務 |
-| | 5. 主要な処理のプログラムレベル処理フロー (L33) | 0.1KB | 主要処理のフロー(擬似コード / フローチャート) |
-| | 6. 対応関係 (L38) | 0.1KB | 機能設計 §… | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml の… |
-| | 7. 既知の制約 (L44) | 0.2KB | 実装上の制約で、最終状態を理解するのに要るものだけ(外部依存由来・受け入れた不完全さ・逆起こしの位置… |
-| [functional-design.md](functional-design.md) | (全体) | 28.1KB | feature: bundle-editor |
+| [detailed-design.md](detailed-design.md) | (全体) | 49.4KB | feature: bundle-editor |
+| | 1. ファイル構成設計 (L13) | 0.0KB |  |
+| | 　1.1. ワークスペースの構成 (L15) | 2.3KB | リポジトリ最上位の bundle-editor/ を npm workspaces のルートにする。… |
+| | 　1.2. 依存パッケージと版 (L55) | 1.2KB | 版は公開から 2 週間以上たった確定版を完全一致で固定する(^ を付けない)。 |
+| | 　1.3. TypeScript とテストの設定 (L75) | 1.3KB | ESM("type": "module")・module: nodenext。相対 import は… |
+| | 　1.4. 既存コードとの結合点 (L82) | 0.4KB | コードの結合は無い。mmview2 の PotreeHierarchyReader・morton-d… |
+| | 2. データ詳細設計(DB / ファイル) (L87) | 0.0KB |  |
+| | 　2.1. zip のエントリの識別と写すメタデータ (L89) | 1.9KB | エントリの識別は中央ディレクトリ上の番号(0 始まり)。名前は判定と表示に使い、書くときは元の名前の… |
+| | 　2.2. bundle の構造の読み方 (L98) | 2.4KB | 対象 | エントリ名 | 読む値 | |
+| | 　2.3. nvr のバイト配置とエントリの割り当て (L117) | 1.4KB | 配置: NVR\x01(4 バイト)・本体(エントリのバイト列の連結)・サイズ表(エントリ数 × 4… |
+| | 　2.4. Potree 2.0 のバイト配置 (L131) | 2.6KB | metadata.json は JSON.parse で読み、encoding・attributes… |
+| | 　2.5. PLY (L143) | 1.1KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
+| | 　2.6. プロジェクトファイルのスキーマ (L151) | 2.5KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
+| | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L178) | 1.4KB | もの | 置き場 | 作る時 | 消す時 | |
+| | 3. I/F 詳細設計(API / I/F ファイル) (L190) | 0.0KB |  |
+| | 　3.1. core の公開 API (L192) | 2.8KB | index.ts が export するもの。引数と戻り値の型の正はコード。 |
+| | 　3.2. エラー (L216) | 2.0KB | core が投げる例外は BundleEditorError だけで、code(下表)・params… |
+| | 　3.3. 警告 (L243) | 0.4KB | onWarning に { code, params } で渡し、処理は続ける。code は DUP… |
+| | 　3.4. 進捗イベント (L247) | 0.4KB | onProgress に { phase, done, total, entry } を渡す。pha… |
+| | 　3.5. CLI のコマンドと終了コード (L251) | 1.3KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
+| | 　3.6. --json の形 (L267) | 2.3KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
+| | 　3.7. 表示文言の辞書 (L302) | 1.2KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
+| | 4. 関数・クラス等プログラムレベル設計 (L320) | 0.0KB |  |
+| | 　4.1. ZipReader (L322) | 0.9KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
+| | 　4.2. ZipWriter と records (L329) | 1.3KB | records.ts はローカルヘッダ・中央ディレクトリの記録・ZIP64 の拡張フィールド・ZIP… |
+| | 　4.3. Bundle と座標変換 (L337) | 0.8KB | Bundle.open は §2.2 の JSON だけを解凍して読む。nvr・octree.bin… |
+| | 　4.4. NvrArchive (L343) | 0.3KB | 解析は入力の Buffer を写さず、各エントリをその部分の view として持つ。版の 3 バイト… |
+| | 　4.5. PotreeCloud とノードの符号化 (L348) | 2.2KB | hierarchy.ts は hierarchy.bin を解析して、実ノード(名前・記録の位置・p… |
+| | 　4.6. PlyCloud (L357) | 0.4KB | 解析はヘッダの文字列・頂点より前のバイト列・頂点の記録(1 つの連続した Buffer と記録の大き… |
+| | 　4.7. MaskProject (L361) | 0.4KB | load は BOM を除いて JSON として読み、version を先に見てから zod で検査… |
+| | 　4.8. 書き出しの流れ(pipeline) (L367) | 0.8KB | plan.ts はエントリごとの扱いを決める: copy・nvr(データセットとパノラマの番号)・c… |
+| | 　4.9. worker プール (L373) | 1.2KB | WorkerPool は「仕事を渡して結果の Promise を得る」「閉じる」の 2 つの口を持ち… |
+| | 　4.10. 非破壊の判定(output-guard) (L380) | 0.6KB | 入力は realpath、出力先は在れば realpath、無ければ親フォルダの realpath … |
+| | 　4.11. CLI (L386) | 0.5KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
+| | 5. 主要な処理のプログラムレベル処理フロー (L392) | 0.0KB |  |
+| | 　5.1. 開くと仕分け(段 1・2) (L394) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND)。export はプロジェクトフ… |
+| | 　5.2. 書き出しのループ(段 3・4) (L402) | 1.0KB | 1. エントリを元の順に 1 つずつ書く。先読みの窓の中の nvr・PLY は、解凍して読んだバイト… |
+| | 　5.3. 点群のまとまり (L411) | 0.6KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
+| | 　5.4. 検証(段 5。roundtrip のみ) (L418) | 0.9KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
+| | 　5.5. 中断と後片付け (L425) | 0.6KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
+| | 　5.6. init (L431) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
+| | 　5.7. 単体試験の合成データ (L437) | 2.3KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
+| | 6. 対応関係 (L452) | 1.9KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 7. 既知の制約 (L470) | 0.7KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
+| [functional-design.md](functional-design.md) | (全体) | 28.2KB | feature: bundle-editor |
 | | 1. アーキテクチャ設計 (L11) | 0.0KB |  |
 | | 　1.1. 構成要素 (L13) | 1.9KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 　1.2. 全体アーキとの関係 (L33) | 0.7KB | ng-apps/・srv/ とは独立した Node のツールで、独自の package.json を… |
@@ -26,22 +62,22 @@
 | | 　2.1. コマンドの一覧 (L56) | 1.8KB | コマンド | 操作 | 書くもの | |
 | | 　2.2. inspect の表示 (L70) | 1.0KB | 人が読む表で次を出す。サイト名・serial・ファイルの大きさ・エントリ数、データセットごとの行(フ… |
 | | 　2.3. roundtrip の表示 (L77) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
-| | 　2.4. 終了コード・表示の作法 (L84) | 0.6KB | 終了コード | 意味 | |
-| | 3. サーバサイド機能設計 (L95) | 0.3KB | サーバは持たない。この章は core(ライブラリ)の機能を述べる。core の公開 API は、bu… |
-| | 　3.1. zip の読み書き (L99) | 1.4KB | 読み: yauzl で中央ディレクトリを読み、エントリを中央ディレクトリ上の位置で識別する(同名のエ… |
-| | 　3.2. サイトの構造 (L108) | 1.0KB | 最上位の bundle_<serial.json からサイト名・serial・データセットの一覧を読… |
-| | 　3.3. 座標系 (L116) | 0.7KB | パノラマの姿勢と点群は、bundle に書かれたとおりデータセット座標で読む。 |
-| | 　3.4. パノラマ(nvr) (L124) | 2.1KB | 容れ物: 先頭 NVR\x01、画像のバイト列、各エントリのサイズ(4 バイト big-endian… |
-| | 　3.5. 点群の八分木(Potree 2.0) (L140) | 1.7KB | metadata.json から属性の並び・scale・offset・hierarchy を読み、e… |
-| | 　3.6. 間引き点群(PLY) (L150) | 0.6KB | データセットに pointcloud-pcs.ply があるときだけ扱い、無ければ何もしない。 |
-| | 　3.7. プロジェクトファイル (L156) | 1.3KB | 形式は JSON で、最上位に version: 1 を持つ。 |
-| | 4. 主要な処理の処理方式・シーケンス (L172) | 0.0KB |  |
-| | 　4.1. 書き出しの流れ(roundtrip・export 共通) (L174) | 3.5KB | !書き出しの流れ |
-| | 　4.2. 並列化・メモリ・進捗 (L224) | 1.5KB | worker プール: nvr 1 本の展開と梱包、八分木のノード 1 つの解凍・復号・再符号化・圧… |
-| | 　4.3. 非破壊の守り方 (L237) | 0.8KB | 元 bundle は読み取り専用で開き、書き込みの口を持たない。 |
-| | 　4.4. 異常系の扱い (L243) | 2.2KB | どの異常でも、出力先には何も残さず(§4.3)、原因と対象(エントリ名・ノード名など)を表示して終了… |
-| | 　4.5. 単体試験の持ち方 (L263) | 0.8KB | サンプル bundle は大きく gitignore 済みのため、単体試験は試験の中で小さな合成デー… |
-| | 5. 対応関係 (L271) | 1.1KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　2.4. 終了コード・表示の作法 (L84) | 0.7KB | 終了コード | 意味 | |
+| | 3. サーバサイド機能設計 (L96) | 0.3KB | サーバは持たない。この章は core(ライブラリ)の機能を述べる。core の公開 API は、bu… |
+| | 　3.1. zip の読み書き (L100) | 1.4KB | 読み: yauzl で中央ディレクトリを読み、エントリを中央ディレクトリ上の位置で識別する(同名のエ… |
+| | 　3.2. サイトの構造 (L109) | 1.0KB | 最上位の bundle_<serial.json からサイト名・serial・データセットの一覧を読… |
+| | 　3.3. 座標系 (L117) | 0.7KB | パノラマの姿勢と点群は、bundle に書かれたとおりデータセット座標で読む。 |
+| | 　3.4. パノラマ(nvr) (L125) | 2.1KB | 容れ物: 先頭 NVR\x01、画像のバイト列、各エントリのサイズ(4 バイト big-endian… |
+| | 　3.5. 点群の八分木(Potree 2.0) (L141) | 1.8KB | metadata.json から属性の並び・scale・offset・hierarchy を読み、e… |
+| | 　3.6. 間引き点群(PLY) (L151) | 0.6KB | データセットに pointcloud-pcs.ply があるときだけ扱い、無ければ何もしない。 |
+| | 　3.7. プロジェクトファイル (L157) | 1.3KB | 形式は JSON で、最上位に version: 1 を持つ。 |
+| | 4. 主要な処理の処理方式・シーケンス (L173) | 0.0KB |  |
+| | 　4.1. 書き出しの流れ(roundtrip・export 共通) (L175) | 3.5KB | !書き出しの流れ |
+| | 　4.2. 並列化・メモリ・進捗 (L225) | 1.5KB | worker プール: nvr 1 本の展開と梱包、八分木のノード 1 つの解凍・復号・再符号化・圧… |
+| | 　4.3. 非破壊の守り方 (L238) | 0.8KB | 元 bundle は読み取り専用で開き、書き込みの口を持たない。 |
+| | 　4.4. 異常系の扱い (L244) | 2.2KB | どの異常でも、出力先には何も残さず(§4.3)、原因と対象(エントリ名・ノード名など)を表示して終了… |
+| | 　4.5. 単体試験の持ち方 (L264) | 0.8KB | サンプル bundle は大きく gitignore 済みのため、単体試験は試験の中で小さな合成デー… |
+| | 5. 対応関係 (L272) | 1.0KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | [requirements.md](requirements.md) | (全体) | 9.2KB | feature: bundle-editor |
 | | 1. 目的・背景 (L13) | 0.0KB |  |
 | | 　1.1. 目的 (L15) | 0.5KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
@@ -56,10 +92,17 @@
 | | 6. 制約・前提 (L123) | 0.0KB |  |
 | | 　6.1. 実装上の制約 (L125) | 0.4KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
 | | 　6.2. 既知の制約 (L131) | 0.5KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
-| [test-functional.md](test-functional.md) | (全体) | 1.9KB | feature: bundle-editor |
-| | 1. テストケース (L11) | 0.5KB | ケースの正は test-functional.yml(このファイルには書かない)。 |
-| | 2. 前提環境 (L18) | 0.3KB | テスト環境 / ログイン / 対象データ |
-| | 3. 最新の実施状況 (L24) | 0.5KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| [test-functional.md](test-functional.md) | (全体) | 7.3KB | feature: bundle-editor |
+| | 1. テストケース (L11) | 0.6KB | ケースの正は test-functional.yml(このファイルには書かない)。 |
+| | 2. 前提環境 (L19) | 0.0KB |  |
+| | 　2.1. 実行環境 (L21) | 0.8KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
+| | 　2.2. 試験データと作業フォルダ (L28) | 0.7KB | 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない): |
+| | 　2.3. エントリ照合 (L36) | 0.6KB | 照合 A(中身)・照合 B(圧縮後のバイト列)は総合試験仕様 test-system.md §2.3… |
+| | 　2.4. 壊れた入力の作り方 (L41) | 1.1KB | エントリの差し替え(E1): Python の zipfile で、元の zip の全エントリを元の… |
+| | 　2.5. 異常系の共通判定(判定 J) (L47) | 0.9KB | 異常系のケースは、各実行の前にコピーと加工品の SHA-256 と作業フォルダのファイル一覧を記録し… |
+| | 　2.6. 後片付け (L56) | 0.3KB | 消してよいのは各ケースが作った temp/bundle-editor-ft/<ケース ID/ だけ。… |
+| | 3. 方針 (L61) | 1.1KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
+| | 4. 最新の実施状況 (L67) | 0.5KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 3.8KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -78,7 +121,7 @@
 | ファイル | 種別 | ケース数 | ID 範囲 |
 |---|---|---|---|
 | [test-functional-results.yml](test-functional-results.yml) | 結果 | 1 | 実行結果(最新: meta.last_run) |
-| [test-functional.yml](test-functional.yml) | 定義 | 1 | FT-1 〜 FT-1 |
+| [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system-results.yml](test-system-results.yml) | 結果 | 1 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit-results.yml](test-unit-results.yml) | 結果 | 1 | 実行結果(最新: meta.last_run) |
