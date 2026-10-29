@@ -369,13 +369,15 @@ describe('UT-142 入力の bundle が無い・ファイルでないときは INP
     for (const input of [join(inDir, 'missing.bundle'), join(inDir, 'folder')]) {
       if (input.endsWith('folder')) await mkdir(input);
       const snapshot = await listing();
-      const calls: Promise<unknown>[] = [
-        roundtrip(baseRoundtrip(input)),
-        exportBundle({ input, project, output: join(outDir, 'x.bundle'), workDir }),
-        initProject(input, join(outDir, 'x.mask.json')),
+      // 呼び出しは 1 つずつ始めてすぐ待つ。3 つを先にまとめて始めると、前の呼び出しを待つ間に後ろの呼び出しが
+      // 拒否し、受け手の無い拒否(unhandled rejection)として報告される(20261029-02 の不具合と対処)。
+      const calls: (() => Promise<unknown>)[] = [
+        () => roundtrip(baseRoundtrip(input)),
+        () => exportBundle({ input, project, output: join(outDir, 'x.bundle'), workDir }),
+        () => initProject(input, join(outDir, 'x.mask.json')),
       ];
       for (const call of calls) {
-        const error = await rejectionOf(call);
+        const error = await rejectionOf(call());
         expect(error.code).toBe('INPUT_NOT_FOUND');
         expect(error.params).toEqual({ path: input });
       }
