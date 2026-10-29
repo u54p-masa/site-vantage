@@ -14,6 +14,7 @@ beforeAll(async () => {
   await mkdir(join(tmp.path, 'browser', 'i18n'), { recursive: true });
   await tmp.write('browser/index.html', '<html>index</html>');
   await tmp.write('browser/i18n/ja.json', '{"a":1}');
+  await tmp.write('browser/data.bin', 'BIN');
   await tmp.write('secret.txt', 'TOP-SECRET');
   root = join(tmp.path, 'browser');
 });
@@ -39,13 +40,19 @@ describe('UT-521 app:// の特権の登録と disable-background-networking の�
 });
 
 describe('UT-523 app:// は host が bundle-editor のときだけ dist/renderer/browser の下へ解決し、外へ出るパスと無いファイルは 404', () => {
-  it('UT-523 a〜e', async () => {
+  it('UT-523 a〜i', async () => {
     const a = await get('app://bundle-editor/index.html');
     const b = await get('app://bundle-editor/i18n/ja.json');
     expect([a.status, b.status]).toEqual([200, 200]);
     expect(a.body.toString()).toBe('<html>index</html>');
     expect(b.body.toString()).toBe('{"a":1}');
-    for (const url of ['app://bundle-editor/missing.js', 'app://other/index.html', 'app://bundle-editor/../secret.txt']) {
+    // f: パスの無い URL は index.html、g: 拡張子の表に無いファイルは application/octet-stream。
+    const f = await createAppHandler(root)(new Request('app://bundle-editor/'));
+    const g = await createAppHandler(root)(new Request('app://bundle-editor/data.bin'));
+    expect([f.status, await f.text(), f.headers.get('Content-Type')]).toEqual([200, '<html>index</html>', 'text/html; charset=utf-8']);
+    expect([g.status, await g.text(), g.headers.get('Content-Type')]).toEqual([200, 'BIN', 'application/octet-stream']);
+    // h: フォルダ、i: NUL を含むパスも 404。
+    for (const url of ['app://bundle-editor/missing.js', 'app://other/index.html', 'app://bundle-editor/../secret.txt', 'app://bundle-editor/i18n', 'app://bundle-editor/index.html%00.txt']) {
       const r = await get(url);
       expect(r.status).toBe(404);
       expect(r.body.toString()).not.toContain('TOP-SECRET');

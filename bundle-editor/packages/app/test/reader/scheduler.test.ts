@@ -45,3 +45,19 @@ describe('UT-460 優先度の列は優先度の順・同じ優先度は来た順
     expect(afterFinish['K1']).toEqual(['C1']);
   });
 });
+
+describe('UT-W123 走っている仕事の取り消しは 1 回目だけ効き、2 回目と知らない id は false', () => {
+  it('UT-W123 取り消しの戻り値と応答', async () => {
+    const scheduler = new Scheduler();
+    let finish!: (v: string) => void;
+    const result = scheduler.submit(1, 'current', () => new Promise<string>((r) => (finish = r)));
+    await Promise.resolve();
+    expect(scheduler.running).toBe(1);
+    expect([scheduler.cancel(1), scheduler.cancel(1), scheduler.cancel(2)]).toEqual([true, false, false]);
+    await expect(result).rejects.toMatchObject({ code: 'ABORTED' });
+    finish('late');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(scheduler.running).toBe(0);
+    expect(scheduler.cancel(1)).toBe(false);
+  });
+});

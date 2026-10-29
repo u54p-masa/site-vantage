@@ -9,12 +9,27 @@ export default defineConfig({
       '@bundle-editor/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
     },
   },
+  // レンダラのサービスの @Injectable を読めるよう、decorator を変換する(既定の oxc の変換は decorator を残す)。
+  oxc: { decorator: { legacy: true } },
   test: {
     include: ['packages/*/test/**/*.test.ts'],
     passWithNoTests: true,
     coverage: {
       provider: 'v8',
-      include: ['packages/*/src/**/*.ts'],
+      // アプリのビルドの scripts も数える。除外は test-unit.yml の meta.coverage_target どおり:
+      // worker スレッドの入口、アプリの部品(renderer/app/)・描画のクラス・配線(main.ts・reader-entry.ts・renderer の起動と設定)。
+      // view-controller.ts は PanoView(段の差し替え・フェード)と CloudControls(OrbitControls)を束ねる描画の側、pano-node.ts は PanoView の地点ごとのメッシュ。
+      include: ['packages/*/src/**/*.ts', 'packages/app/scripts/**/*.ts'],
+      exclude: [
+        'packages/core/src/workers/worker-entry.ts',
+        'packages/app/src/main/main.ts',
+        'packages/app/src/reader/reader-entry.ts',
+        'packages/app/src/renderer/main.ts',
+        'packages/app/src/renderer/app.config.ts',
+        'packages/app/src/renderer/app/**',
+        'packages/app/src/renderer/view/{view-engine,view-controller,pano-node,cloud-view,marker-layer}.ts',
+        'packages/app/src/renderer/map/map-renderer.ts',
+      ],
       reportsDirectory: 'coverage',
     },
   },

@@ -4,9 +4,9 @@ import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { BundleSession, type SessionBridge } from '../../../src/renderer/services/bundle-session.service.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
-import type { ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
+import { ReaderClient, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { ConfirmResult } from '../../../src/shared/bridge-api.ts';
-import type { ToReader } from '../../../src/shared/protocol.ts';
+import type { Op, OpTypes, ProjectState, ToReader } from '../../../src/shared/protocol.ts';
 import type { BundleSummary } from '../../../src/shared/summary.ts';
 import { fakeProjectDeps, type Call } from './fakes.ts';
 
@@ -165,5 +165,62 @@ describe('UT-507 読み取りプロセスの異常終了では bundle を閉じ�
         expect(w.calls.at(-1)).toEqual({ name: 'discardReader', args: [2] });
       }
     }
+  });
+});
+
+describe('UT-W133 BundleSession は印が偽なら確かめずに開き、確定の後に届いた古い client の projectProbe と古い世代の異常終了の知らせは捨てる', () => {
+  it('UT-W133 a 印が偽ならダイアログで選んだパスを開く', async () => {
+    const w = world({ openDialog: '/d/B.bundle' });
+    await openA(w, false);
+    w.handlers.set(2, (m) => (m.op === 'open' ? { ok: true, value: summaryOf('B') } : { ok: true, value: { kind: 'none', defaultPath: '/d/B.mask.json' } }));
+    const before = w.calls.length;
+    expect(await w.session.openBundle()).toBe(true);
+    expect(w.calls.slice(before).map((c) => c.name)).toEqual(['openBundleDialog', 'startReader', 'commitReader']);
+    expect(reqs(w, 2)[0]).toMatchObject({ op: 'open', args: { path: '/d/B.bundle' } });
+    expect(w.session.summary()!.bundle.fileName).toBe('B.bundle');
+  });
+
+  it('UT-W133 b 古い世代の異常終了の知らせ', async () => {
+    const w = world();
+    await openA(w, true);
+    const before = w.calls.length;
+    w.exit(7);
+    await tick();
+    expect(w.calls.slice(before)).toEqual([]);
+    expect([w.session.summary()!.bundle.fileName, w.session.generation(), w.session.notice(), w.project.kind()]).toEqual(['A.bundle', 1, null, 'new']);
+  });
+
+  it('UT-W133 c 確定の後に届いた古い client の projectProbe', async () => {
+    // 取り消しより先に応答が出ていた場合を作るため、projectProbe の応答を試験が出す client にする(cancelAll・close では拒否しない)。
+    const probes: ((state: ProjectState) => void)[] = [];
+    class InFlightClient extends ReaderClient {
+      override request<O extends Op>(op: O, args: OpTypes[O]['args']): Promise<OpTypes[O]['value']> {
+        if (op === 'open') return Promise.resolve(summaryOf((args as { path: string }).path === '/d/A.bundle' ? 'A' : 'B') as OpTypes[O]['value']);
+        return new Promise((resolve) => probes.push(resolve as (state: ProjectState) => void));
+      }
+      override cancelAll(): void {}
+      override close(): void {}
+    }
+    const port: ClientPort = { postMessage: () => undefined, addEventListener: (() => undefined) as ClientPort['addEventListener'], close: () => undefined };
+    let g = 0;
+    const bridge: SessionBridge = {
+      openBundleDialog: async () => null,
+      confirmUnsaved: async () => 'cancel',
+      startReader: async () => ++g,
+      commitReader: async () => undefined,
+      discardReader: async () => undefined,
+      onReaderExited: () => () => undefined,
+    };
+    const project = new ProjectStore(fakeProjectDeps().deps);
+    const session = new BundleSession({ bridge, waitForPort: async () => port, createClient: (p) => new InFlightClient(p), project });
+    await session.openPath('/d/A.bundle');
+    await session.openPath('/d/B.bundle');
+    expect(probes.length).toBe(2);
+    probes[0]!({ kind: 'opened', defaultPath: '/d/A.mask.json', path: '/d/A.mask.json', value: {} });
+    await tick();
+    expect([project.kind(), project.defaultPath]).toEqual(['none', '']);
+    probes[1]!({ kind: 'none', defaultPath: '/d/B.mask.json' });
+    await tick();
+    expect([project.kind(), project.defaultPath]).toEqual(['new', '/d/B.mask.json']);
   });
 });

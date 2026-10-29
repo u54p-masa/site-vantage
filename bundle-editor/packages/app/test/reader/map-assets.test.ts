@@ -1,5 +1,6 @@
 // reader/map-assets.ts・ReaderService の mapAssets(詳細設計 §2.9。test-unit/app-reader.yml の UT-455)。
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseMapYaml } from '../../src/reader/map-assets.ts';
 import type { MapAssets } from '../../src/shared/protocol.ts';
 import { makeMapPng, makeMapYaml } from '../synth/viewer.ts';
 import { openViewer, valueOf, type Opened } from './helpers.ts';
@@ -36,5 +37,13 @@ describe('UT-455 mapAssets は png のバイト列と yaml の resolution・orig
     expect(opened.summary.datasets.map((d) => d.hasMap)).toEqual([true, true, false, false, false, false]);
     const warned = opened.summary.warnings.filter((w) => w.code === 'MAP_UNREADABLE').map((w) => w.params['dataset']);
     expect(warned).toEqual(['m2', 'm3']);
+  });
+});
+
+describe('UT-455 g resolution は正の有限な数だけを採り、それ以外の yaml は読めないとする', () => {
+  it('UT-455 g resolution の境界', () => {
+    const yaml = (r: string): string => `resolution: ${r}\norigin: [1, 2, 0]`;
+    const read = ['0.02', '1e-9', '0', '-0.02', 'abc', 'Infinity'].map((r) => parseMapYaml(yaml(r))?.resolution ?? null);
+    expect(read).toEqual([0.02, 1e-9, null, null, null, null]);
   });
 });

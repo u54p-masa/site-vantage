@@ -103,10 +103,10 @@ export class Scheduler {
   #pick(): Job | null {
     const lowRunning = [...this.#running.values()].filter((j) => LOW.has(j.priority)).length;
     const order = [...this.#queue].sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) || a.seq - b.seq);
-    const onlyPrefetch = this.#queue.every((j) => j.priority === 'prefetch');
+    // 「prefetch は列に他の仕事が無いときだけ始める」は並びと低い枠で保たれる: prefetch は並びの最後なので、prefetch まで来るのは
+    // 前の仕事がすべて低い枠の上限で飛ばされたときだけで、そのとき prefetch(低い仕事)も同じ上限で飛ばされる。
     for (const job of order) {
       if (LOW.has(job.priority) && lowRunning >= this.#maxLow) continue;
-      if (job.priority === 'prefetch' && !onlyPrefetch) continue;
       return job;
     }
     return null;

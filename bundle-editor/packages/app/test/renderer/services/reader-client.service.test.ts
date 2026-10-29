@@ -1,7 +1,7 @@
 // renderer/services/reader-client.service.ts(詳細設計 §4.22。test-unit/app-renderer.yml の UT-504)。Node の MessageChannel の片側を偽の読み取りプロセスにする。
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
-import { ReaderClient, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
+import { ReaderClient, ReaderRequestError, asProtocolError, isAborted, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { ToReader } from '../../../src/shared/protocol.ts';
 
 function setup() {
@@ -56,5 +56,73 @@ describe('UT-504 ReaderClient は単調に増える id で要求し、中断で 
     channel.port2.close();
     await expect(a).rejects.toMatchObject({ code: 'INTERNAL' });
     await expect(b).rejects.toMatchObject({ code: 'INTERNAL' });
+  });
+});
+
+/** ClientPort の偽物(口は実物の ClientPort の型そのもの。start は持たない)。 */
+function fakePort() {
+  const sent: ToReader[] = [];
+  let onMessage: ((event: { data: unknown }) => void) | null = null;
+  let closes = 0;
+  const port: ClientPort = {
+    postMessage: (m) => sent.push(m),
+    addEventListener: ((type: 'message' | 'close', listener: (event: { data: unknown }) => void) => {
+      if (type === 'message') onMessage = listener;
+    }) as ClientPort['addEventListener'],
+    close: () => {
+      closes++;
+    },
+  };
+  return { port, sent, deliver: (data: unknown) => onMessage!({ data }), closes: () => closes };
+}
+
+describe('UT-W132 ReaderClient は閉じた後と中断済みの signal の要求を送らずに拒否し、警告を聞き手へ配り、誤りを口の形にする', () => {
+  it('UT-W132 a 閉じた後の要求と 2 度目の close', async () => {
+    const f = fakePort();
+    const client = new ReaderClient(f.port);
+    client.close();
+    client.close();
+    await expect(client.request('markers', { pano: 'x' }, 'markers')).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect([f.sent, f.closes()]).toEqual([[], 1]);
+  });
+
+  it('UT-W132 b 中断済みの signal', async () => {
+    const f = fakePort();
+    const client = new ReaderClient(f.port);
+    const ac = new AbortController();
+    ac.abort();
+    await expect(client.request('markers', { pano: 'x' }, 'markers', { signal: ac.signal })).rejects.toMatchObject({ code: 'ABORTED', params: {} });
+    expect([f.sent, client.pendingCount]).toEqual([[], 0]);
+  });
+
+  it('UT-W132 c 警告の配り先と知らない id の取り消し', () => {
+    const f = fakePort();
+    const client = new ReaderClient(f.port);
+    const a: unknown[] = [];
+    const b: unknown[] = [];
+    const offA = client.onWarning((w) => a.push(w));
+    client.onWarning((w) => b.push(w));
+    f.deliver({ t: 'warning', code: 'CLOUD_UNREADABLE', params: { dataset: 'd' } });
+    offA();
+    f.deliver({ t: 'warning', code: 'MAP_UNREADABLE', params: {} });
+    expect(a).toEqual([{ code: 'CLOUD_UNREADABLE', params: { dataset: 'd' } }]);
+    expect(b).toEqual([
+      { code: 'CLOUD_UNREADABLE', params: { dataset: 'd' } },
+      { code: 'MAP_UNREADABLE', params: {} },
+    ]);
+    client.cancel(99);
+    expect(f.sent).toEqual([]);
+  });
+
+  it('UT-W132 d isAborted と asProtocolError', () => {
+    const aborted = new ReaderRequestError({ code: 'ABORTED', params: {} });
+    const internal = new ReaderRequestError({ code: 'INTERNAL', params: { message: 'm' } });
+    expect([aborted, internal, new Error('ABORTED'), 'ABORTED'].map(isAborted)).toEqual([true, false, false, false]);
+    expect([internal, new Error('e'), 'x', 3].map(asProtocolError)).toEqual([
+      { code: 'INTERNAL', params: { message: 'm' } },
+      { code: 'INTERNAL', params: { message: 'e' } },
+      { code: 'INTERNAL', params: { message: 'x' } },
+      { code: 'INTERNAL', params: { message: '3' } },
+    ]);
   });
 });

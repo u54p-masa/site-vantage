@@ -1,6 +1,6 @@
-// shared/floors.ts(詳細設計 §2.9・§4.21。test-unit/app-shared.yml の UT-427〜UT-430)。
+// shared/floors.ts(詳細設計 §2.9・§4.21・§5.14・§5.15。test-unit/app-shared.yml の UT-427〜UT-430・UT-434・UT-435)。
 import { describe, expect, it } from 'vitest';
-import { datasetMapFloor, floorIndexOf, markerCandidates, type MarkerPoint } from '../../src/shared/floors.ts';
+import { cloudPrepareOrder, datasetMapFloor, floorIndexOf, markerCandidates, prefetchTargets, type MarkerPoint } from '../../src/shared/floors.ts';
 import type { Vec3 } from '../../src/shared/pano-geometry.ts';
 
 const F = [{ zMin: 0, zMax: 3 }, { zMin: 3, zMax: 6 }, { zMin: 6, zMax: 9 }];
@@ -18,6 +18,10 @@ describe('UT-428 データセットの地図の階は、その地点の階の最
   it('UT-428 a〜e', () => {
     expect([[0, 1, 1], [0, 1], [], [2, 2, 0]].map((fs) => datasetMapFloor(3, fs))).toEqual([1, 0, 0, 2]);
     expect(datasetMapFloor(0, [null, null])).toBeNull();
+  });
+
+  it('UT-428 f 階の無い地点(null)は数えない', () => {
+    expect([[null, 1, null], [null, null], [2, null, 0, 0]].map((fs) => datasetMapFloor(3, fs))).toEqual([1, 0, 0]);
   });
 });
 
@@ -48,5 +52,37 @@ describe('UT-430 階の情報が無い bundle では、footprint の高さの差
     const P0 = point('P0', [0, 0, 0]);
     const others = [point('P1', [1, 0, 1.5]), point('P2', [1, 0, 1.500001]), point('P3', [1, 0, -1.5]), point('P4', [6, 8, 0]), point('P5', [10, 0.0001, 0])];
     expect(new Set(markerCandidates(P0, others, []).map((p) => p.key))).toEqual(new Set(['P1', 'P3', 'P4']));
+  });
+});
+
+describe('UT-434 先読みはマーカーの地点を今の地点から水平の距離の近い順に 4 つ(同じ距離なら渡した順)', () => {
+  const m = (key: string, footprint: Vec3) => ({ key, footprint });
+  it('UT-434 a 5 つから 4 つ・同じ距離は渡した順・高さは見ない', () => {
+    const markers = [m('A', [3, 4, 0]), m('B', [1, 0, 9]), m('C', [0, -5, 0]), m('D', [2, 0, 0]), m('E', [0, 0.5, -3])];
+    expect(prefetchTargets([0, 0, 0], markers)).toEqual(['E', 'B', 'D', 'A']);
+    expect(prefetchTargets([0, 0, 0], [m('C', [0, -5, 0]), m('A', [3, 4, 0]), m('B', [1, 0, 0])])).toEqual(['B', 'C', 'A']);
+  });
+  it('UT-434 b ちょうど 4 つ・3 つ・0 個', () => {
+    const four = [m('W', [4, 0, 0]), m('X', [3, 0, 0]), m('Y', [2, 0, 0]), m('Z', [1, 0, 0])];
+    expect(prefetchTargets([0, 0, 0], four)).toEqual(['Z', 'Y', 'X', 'W']);
+    expect(prefetchTargets([0, 0, 0], four.slice(0, 3))).toEqual(['Y', 'X', 'W']);
+    expect(prefetchTargets([0, 0, 0], [])).toEqual([]);
+  });
+});
+
+describe('UT-435 点群の準備の順は地点の footprint との水平の距離の最小の昇順(同じなら位置の順)で、地点の無いデータセットと今の地点が無いときは位置の順で後ろ', () => {
+  const datasets = [
+    { position: 2, footprints: [[0, 3, 5]] as Vec3[] },
+    { position: 0, footprints: [[10, 0, 0], [3, 0, 0]] as Vec3[] },
+    { position: 4, footprints: [] as Vec3[] },
+    { position: 3, footprints: [[1, 0, -2]] as Vec3[] },
+    { position: 1, footprints: [] as Vec3[] },
+  ];
+  it('UT-435 a 今の地点あり', () => {
+    expect(cloudPrepareOrder([0, 0, 0], datasets)).toEqual([3, 0, 2, 1, 4]);
+  });
+  it('UT-435 b 今の地点なし・データセットなし', () => {
+    expect(cloudPrepareOrder(null, datasets)).toEqual([0, 1, 2, 3, 4]);
+    expect(cloudPrepareOrder([0, 0, 0], [])).toEqual([]);
   });
 });

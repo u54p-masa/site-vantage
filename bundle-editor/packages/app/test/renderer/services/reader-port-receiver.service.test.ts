@@ -21,4 +21,22 @@ describe('UT-W130 ReaderPortReceiver は送り手が自分の window でオリ�
     await new Promise((r) => setTimeout(r, 0));
     expect(got).toEqual(['a']);
   });
+
+  it('UT-W130 f〜h 先に届いた port・data がオブジェクトでない・port が無い', async () => {
+    let listener: ((e: PortMessageEvent) => void) | null = null;
+    const win: PortWindow = { addEventListener: (_t, l) => (listener = l) };
+    const receiver = new ReaderPortReceiver(win);
+    const port = (label: string) => ({ label }) as unknown as MessagePort;
+    const send = (data: unknown, ports: MessagePort[]) => listener!({ source: win, origin: 'app://bundle-editor', data, ports });
+    send(null, [port('g1')]);
+    send('reader-port', [port('g2')]);
+    send({ type: READER_PORT_MESSAGE, generation: 3 }, []);
+    send({ type: READER_PORT_MESSAGE, generation: 3 }, [port('f')]);
+    const label = (p: MessagePort) => (p as unknown as { label: string }).label;
+    expect(label(await receiver.waitFor(3))).toBe('f');
+    // 受け取った port は 1 度だけ渡す(2 度目の waitFor は次に届くものを待つ)
+    const later = receiver.waitFor(3);
+    send({ type: READER_PORT_MESSAGE, generation: 3 }, [port('next')]);
+    expect(label(await later)).toBe('next');
+  });
 });

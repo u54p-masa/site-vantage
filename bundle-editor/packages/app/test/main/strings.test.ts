@@ -47,3 +47,29 @@ describe('UT-536 メインは起動時に合成済みの辞書を読み、読め
     expect(fake.calls).toContain('exit:1');
   });
 });
+
+describe('UT-W145 辞書の最上位がオブジェクトでなければ止め、t は文字列に行き着かないキーをキーのまま返し、足りない引数は空にする', () => {
+  it('UT-W145 a〜c', () => {
+    const failed: string[] = [];
+    for (const [label, text] of [
+      ['null', 'null'],
+      ['数', '1'],
+      ['文字列', '"x"'],
+    ] as const) {
+      try {
+        loadStrings('/d/ja.json', () => text);
+      } catch {
+        failed.push(label);
+      }
+    }
+    expect(failed).toEqual(['null', '数', '文字列']);
+    const s = loadStrings('/d/ja.json', () => JSON.stringify({ confirm: { title: '確認', n: 3 }, app: { title: '{a} と {b}' } }));
+    expect([s.t('confirm.title.deeper'), s.t('confirm.missing'), s.t('confirm.n'), s.t('confirm'), s.t('app.title', { a: 'A' })]).toEqual([
+      'confirm.title.deeper',
+      'confirm.missing',
+      'confirm.n',
+      'confirm',
+      'A と ',
+    ]);
+  });
+});

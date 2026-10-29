@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの shared/ の純関数: 方向と画素・区画・ノードの箱・階とマーカーの候補・口の定義と依存の向き UT-420〜UT-433 / UT-W105。詳細設計 §1.5・§2.8・§2.9・§3.10・§4.23)。
+# test-unit.yml の分割パーツ(アプリの shared/ の純関数: 方向と画素・区画・ノードの箱・階とマーカーの候補・口の定義と依存の向き・先読みと点群の準備の順 UT-420〜UT-436 / UT-W105・UT-W106。詳細設計 §1.5・§2.8・§2.9・§3.10・§4.21・§4.23・§5.14・§5.15)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 方向の期待値は pano-geometry.ts を通さず、core の UT-210・UT-211 と同じ手で決めた値で持つ(詳細設計 §5.18)。浮動小数の比較は差 1e-9 以内、区画・階・地点の比較は集合か列の完全一致。
 # 「位置」は段の画像の上の連続の座標(左上が原点)。正距円筒は W = 512・H = 256、キューブの面は N = 128。キューブの面の番号は 0 前・1 後・2 左・3 右・4 上・5 下。
@@ -145,9 +145,10 @@ cases:
     spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
     implemented: true
     input: |-
-      階 F1 < F2 < F3 で、データセットの地点の階が a. F1・F2・F2 b. F1・F2 c. 地点なし d. F3・F3・F1 e. 階が空(地点の階はすべて null)
+      階 F1 < F2 < F3 で、データセットの地点の階が a. F1・F2・F2 b. F1・F2 c. 地点なし d. F3・F3・F1 e. 階が空(地点の階はすべて null) f. 階 F1〜F3 のまま、地点の階が null・F2・null / null・null / F3・null・F1・F1(どの階にも入らない地点を含む)
     expected: |-
       1. 順に F2・F1・F1・F3・null。
+      2. f は順に F2・F1・F1(null の地点は数えない。全部 null なら最も下の階)。
 
   - id: UT-429
     type: blackbox
@@ -231,6 +232,54 @@ cases:
       1. a は "0/00000"・"12/00012"。
       2. b は Q1、c・d は null。
 
+  - id: UT-434
+    type: blackbox
+    title: "先読みはマーカーの地点を今の地点から水平の距離の近い順に 4 つ選び、同じ距離なら渡した順"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/floors.ts の prefetchTargets"
+    design_ref: "detailed-design.md §5.15"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      今の地点 (0, 0, 0)。a. マーカー A (3, 4, 0)・B (1, 0, 9)・C (0, −5, 0)・D (2, 0, 0)・E (0, 0.5, −3) をこの順に渡す。C・A・B (1, 0, 0) の順にも渡す b. 水平の距離 4・3・2・1 の W・X・Y・Z(ちょうど 4 つ)、その先頭 3 つ、0 個
+    expected: |-
+      1. a は E・B・D・A の列と一致する(高さは見ない。同じ 5 m の A と C は渡した順で A が先、5 つ目の C は落ちる)。C・A・B の順なら B・C・A。
+      2. b は Z・Y・X・W、Y・X・W、空の列。
+
+  - id: UT-435
+    type: blackbox
+    title: "点群の準備の順は地点の footprint との水平の距離の最小の昇順(同じなら位置の順)で、地点の無いデータセットは最後、今の地点が無ければ位置の順"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/floors.ts の cloudPrepareOrder"
+    design_ref: "detailed-design.md §5.14"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      データセットをこの順に渡す: 位置 2 の footprint (0, 3, 5)、位置 0 の (10, 0, 0)・(3, 0, 0)、位置 4 の地点なし、位置 3 の (1, 0, −2)、位置 1 の地点なし。a. 今の地点 (0, 0, 0) b. 今の地点なし(null)、およびデータセットが空
+    expected: |-
+      1. a は 3・0・2・1・4 の列と一致する(位置 0 と 2 はともに 3 m で位置の順。地点の無い 1・4 は位置の順で最後)。
+      2. b は 0・1・2・3・4、空の列。
+
+  - id: UT-436
+    type: blackbox
+    title: "方向の画素は区画のタイルの中の位置として返し、端は範囲に丸める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/pano-geometry.ts の pixelOfDirection"
+    design_ref: "detailed-design.md §4.21、detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    implemented: true
+    input: |-
+      a. 正距円筒・タイル 4 × 4(段の画像 32 × 16)で方向 +x・+z・−z・−x・(−1, −1e−9, 0)・+y b. キューブ・タイル 4 × 2(面 8 × 8)で方向 +x・(1, 1, 1)・(1, −1, −1)・−x・+y・−y・+z・−z
+    expected: |-
+      1. a は (区画, px, py) が順に (20, 0, 0)・(4, 0, 0)・(28, 0, 3)・(16, 0, 0)・(23, 3, 0)・(18, 0, 0)(下端の y = 16 と右端の x ≈ 32 は 15・31 に丸める)。
+      2. b は順に (5, 0, 0)・(0, 0, 0)・(7, 3, 1)・(13, 0, 0)・(21, 0, 0)・(29, 0, 0)・(37, 0, 0)・(45, 0, 0)(6 面すべて。面の隅 a = b = 8 は 7 に丸める)。
+
   - id: UT-W105
     type: whitebox
     title: "正距円筒で真上を向いたとき(経度が決まらない向き)も視野の区画を選べる"
@@ -245,3 +294,19 @@ cases:
       正距円筒で、カメラの向きは局所の +z、縦の画角 60°・縦横比 1。
     expected: |-
       1. 選ぶ区画の集合が {0〜15} と完全一致し、並びの最初の 8 つの集合が {0〜7}(角 22.5°)、残りが {8〜15}(角 67.5°)。
+
+  - id: UT-W106
+    type: whitebox
+    title: "範囲外の面の番号と区画の番号は RangeError"
+    origin: agent
+    status: active
+    priority: low
+    target: "shared/pano-geometry.ts の cubeDirection・regionCone の範囲外の枝"
+    design_ref: "detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    implemented: true
+    input: |-
+      a. cubeDirection の面 5・6・−1 b. regionCone の正距円筒 31・32・−1、キューブ 47・48
+    expected: |-
+      1. 面 5 と区画 31・47 は投げずに返す(区画の番号は渡した値)。
+      2. 面 6・−1 と区画 32・48・−1 は RangeError を投げる。

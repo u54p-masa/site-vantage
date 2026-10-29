@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのメイン main/・preload の安全の設定と口、読み取りプロセスの世代、閉じる確認、前回の残りの掃除、試験用の口、辞書の合成 UT-520〜UT-538 / UT-W140。詳細設計 §2.10・§3.9・§3.11・§4.20・§4.25・§5.18)。
+# test-unit.yml の分割パーツ(アプリのメイン main/・preload の安全の設定と口、読み取りプロセスの世代、閉じる確認、前回の残りの掃除、試験用の口、辞書の合成・ビルド UT-520〜UT-539 / UT-W140〜UT-W146。詳細設計 §2.10・§3.9・§3.11・§4.20・§4.25・§5.18)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Electron は起こさない。main/・preload の試験は vi.mock('electron') で app・BrowserWindow・protocol・session・dialog・ipcMain・utilityProcess・MessageChannelMain・contextBridge・ipcRenderer を偽物にし、登録されたハンドラを取り出して呼ぶ。時間は vi.useFakeTimers で回す。
 # ファイルが要る試験は os.tmpdir() の下に試験ごとのフォルダを作り、試験の後で消す。ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする。
@@ -63,10 +63,11 @@ cases:
     spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
     implemented: true
     input: |-
-      一時フォルダ R に browser/index.html・browser/i18n/ja.json と、browser の外の secret.txt を置き、R/browser を配る根にして protocol.handle のハンドラへ URL を渡す: a. app://bundle-editor/index.html b. app://bundle-editor/i18n/ja.json c. app://bundle-editor/missing.js d. app://other/index.html e. app://bundle-editor/../secret.txt
+      一時フォルダ R に browser/index.html・browser/i18n/ja.json・browser/data.bin と、browser の外の secret.txt を置き、R/browser を配る根にして protocol.handle のハンドラへ URL を渡す: a. app://bundle-editor/index.html b. app://bundle-editor/i18n/ja.json c. app://bundle-editor/missing.js d. app://other/index.html e. app://bundle-editor/../secret.txt f. app://bundle-editor/(パスなし) g. app://bundle-editor/data.bin(拡張子の表に無い) h. app://bundle-editor/i18n(フォルダ) i. app://bundle-editor/index.html%00.txt(NUL を含む)
     expected: |-
-      1. 200 で返す集合が a・b と完全一致し、本文が置いたファイルのバイト列と一致する。
-      2. c・d・e は 404 で、本文に secret.txt の中身を含まない。
+      1. 200 で返す集合が a・b・f・g と完全一致し、本文が置いたファイルのバイト列と一致する(f は index.html)。
+      2. f の Content-Type は text/html; charset=utf-8、g は application/octet-stream。
+      3. c・d・e・h・i は 404 で、本文に secret.txt の中身を含まない。
 
   - id: UT-524
     type: blackbox
@@ -290,10 +291,10 @@ cases:
     spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
-      一時フォルダの辞書で、a. アプリ { app: {…}, topBar: {…} } と CLI { error: {…}, warning: {…}, inspect: {…} } を合成する b. アプリが error を持つ c. アプリが warning を持つ
+      一時フォルダの辞書で、a. アプリ { app: {…}, topBar: {…} } と CLI { error: {…}, warning: {…}, inspect: {…} } を合成する b. アプリが error を持つ c. アプリが warning を持つ d. CLI が error を持たない e. CLI が warning を持たない
     expected: |-
       1. a の合成の最上位の名前の集合が {app, topBar, error, warning} と完全一致し、error・warning は CLI のものと深く等しい。
-      2. b・c は例外で止まり、合成済みの辞書を書かない。
+      2. b・c・d・e は例外で止まり(d・e の例外の文言は欠けた名前を含む)、合成済みの辞書を書かない。
 
   - id: UT-538
     type: blackbox
@@ -312,6 +313,23 @@ cases:
       2. 合成した辞書に、core の ERROR_CODES の各 error.<code>、WARNING_CODES の各 warning.<code>、アプリのエラーコードの各 appError.<code>、警告コードの各 appWarning.<code> がある。
       3. 拾ったキーが 1 件以上あり、すべて合成した辞書にある。
 
+  - id: UT-539
+    type: blackbox
+    title: "アプリのビルドは辞書の合成 → main・reader・preload の esbuild → ng build の順で、--production で構成と sourcemap を変え、ng build が失敗すればその終了コード(無ければ 1)で止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/build.ts"
+    design_ref: "detailed-design.md §1.6、detailed-design.md §3.11"
+    spec_file: bundle-editor/packages/app/test/scripts/build.test.ts
+    implemented: true
+    input: |-
+      esbuild の build・child_process の spawnSync・fs の rmSync・merge-i18n の mergeI18n を偽物にし、process.argv と process.exit を差し替えて build.ts を読み込む: a. 引数なしで ng build が 0 で終わる b. --production で 0 c. --production で 2 d. 引数なしで終了コードが null(シグナルで止まった)
+    expected: |-
+      1. a の呼ぶ順は mergeI18n(packages/app)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 3 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}。
+      2. a の sourcemap は 3 本とも真で ng build の構成は development、b は 3 本とも偽で production。a・b は process.exit を呼ばない。
+      3. process.exit の引数は c が 2、d が 1。
+
   - id: UT-W140
     type: whitebox
     title: "app:// のパスの検査は、エンコードした .. と区切りでも外へ出さない"
@@ -326,3 +344,105 @@ cases:
       UT-523 の R で、app://bundle-editor に続けて a. /%2e%2e/secret.txt b. /..%2Fsecret.txt c. /i18n%2F..%2F..%2Fsecret.txt d. /..%5Csecret.txt を渡す。
     expected: |-
       1. どれも 404 で、本文に secret.txt の中身を含まない。
+
+  - id: UT-W141
+    type: whitebox
+    title: "ipc の各口は送り手に加えて引数の型を検査し、不正なら処理を呼ばない(アプリのウィンドウが無い・フレームが無い送り手も断る)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/ipc.ts の引数の検査と on の口"
+    design_ref: "detailed-design.md §3.9"
+    spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
+    implemented: true
+    input: |-
+      信頼できる送り手から a. saveProjectDialog に 1 と "/d/a.json" b. confirmUnsaved に "quit" と "closeBundle" c. commitReader に 1.5・"1"・0、discardReader に 2.5・3、openBundleDialog・openProjectDialog d. setDirty に "yes"・(別の送り手から)true・false e. saveBeforeCloseResult に (別の送り手から)1, true・1.5, true・1, "yes"・7, true を送る。f. フレームの無い送り手から startReader、アプリのウィンドウが無い(null)ときに startReader と setDirty true を送る。
+    expected: |-
+      1. a〜c の invoke の結果は順に 拒否・成功・拒否・成功・拒否・拒否・成功・拒否・成功・成功・成功。f の 2 つはどちらも拒否。
+      2. 処理まで進んだ呼び出しの列が saveProjectDialog "/d/a.json"・confirmUnsaved closeBundle・commitReader 0・discardReader 3・openBundleDialog・openProjectDialog・setDirty false・saveBeforeCloseResult 7, true と完全一致する。
+
+  - id: UT-W142
+    type: whitebox
+    title: "preload の残りの口も引数を検査し、レンダラへ渡す値と port の移し替えは形の合うものだけにする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "preload/preload.ts の引数の検査・事象の受け口・port の移し替え"
+    design_ref: "detailed-design.md §3.9"
+    spec_file: bundle-editor/packages/app/test/main/preload.test.ts
+    implemented: true
+    input: |-
+      a. saveProjectDialog(1)・saveProjectDialog("/d/a.mask.json")・discardReader(1.5)・discardReader(0)・openBundleDialog・openProjectDialog・startReader を呼ぶ b. onReaderExited を登録して終了の事象を世代 1.5・"2"・null・0・4 で送る c. onSaveBeforeClose に、順に true・"yes"・失敗を返す handler を登録し、要求番号 "a"・1.5・10・11・12 で送る d. 解除してから 13 を送る e. be:reader:port を データ null・"x"・世代 1.5・port なしの世代 1・世代 0 で送る
+    expected: |-
+      1. a の結果は順に 失敗・成功・失敗・成功・成功・成功・成功で、ipcRenderer.invoke の呼び出しは成功した 5 つのチャネルと引数の列に完全一致する。
+      2. b のリスナーが受けた世代の列は [0, 4]。
+      3. c の handler は 3 回呼ばれ、送り返しの列が (10, true)・(11, false)・(12, false) と完全一致する。d の後は呼ばれない。
+      4. e の window.postMessage は世代 0 の 1 回だけで、データは型の印と世代 0、移すものはその port。
+
+  - id: UT-W143
+    type: whitebox
+    title: "ダイアログが取り消し以外でパスを返さないとき・保存先が空のときは null、確認のボタンの番号が範囲外なら cancel"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/dialogs.ts の戻り値の枝"
+    design_ref: "detailed-design.md §4.20、detailed-design.md §3.9"
+    spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
+    implemented: true
+    input: |-
+      a. showOpenDialog が canceled 偽・filePaths 空を返す状態で openBundleDialog・openProjectDialog、filePaths が 2 つのとき・canceled 真で filePaths ありのときの openProjectDialog b. showSaveDialog が canceled 偽で filePath undefined・""・"/d/site.mask.json" を返す c. showMessageBox の response が -1・0・2・3
+    expected: |-
+      1. a は順に null・null・最初のパス・null。
+      2. b は順に null・null・"/d/site.mask.json"。
+      3. c は順に cancel・save・cancel・cancel。
+
+  - id: UT-W144
+    type: whitebox
+    title: "ReaderHost の残りの枝: 作業領域の知らせ・知らない世代・今でない世代の discard・killCurrent・二重の stop・pid の無い子・止める指示の失敗・今の世代の discard"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/reader-host.ts の ReaderHost"
+    design_ref: "detailed-design.md §4.20"
+    spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
+    implemented: true
+    input: |-
+      ReaderProcess の口だけの偽物(pid を undefined にできる)と偽のタイマー(止める待ちは 100 ms)で、pid 501・なし・503 の世代 1〜3 を起こす。a. 世代 1 に workDir、世代 3 に知らない種類の知らせ b. commit(99) と、今が無いときの killCurrent c. pid の無い世代 2 が止める指示なしに exit d. commit(1) の後に discard(3) e. stop(3) を 2 回と stop(42)、世代 3 が exit した後に killCurrent f. pid の無い世代 4 を起こし、shutdown を送ると例外を投げる状態で止め、タイマーを発火させてから exit させる h. discard(1) の後に世代 1 が exit
+    expected: |-
+      1. a の info() が [{1, 501, 世代 1 の workDir}, {2, undefined, null}, {3, 503, null}] と完全一致する。
+      2. b は今が null のまま killCurrent が false で、どの世代にも shutdown を送らない。
+      3. c は作業領域を消さず、レンダラへ知らせず、残る世代が [1, 3]。
+      4. d の後も今は 1。e の 2 回の stop は同じ Promise で shutdown は 1 回、タイマーの待ちは [100]、exit の後にそのタイマーを解き、killCurrent は true で世代 1 の子を 1 回 kill する。
+      5. f は kill して待ちを終え、作業領域を消さず、残る世代が [1]。h は今を null にし、残る世代が無い。
+
+  - id: UT-W145
+    type: whitebox
+    title: "辞書の最上位がオブジェクトでなければ止め、t は文字列に行き着かないキーをキーのまま返し、足りない引数は空にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/strings.ts の loadStrings と t"
+    design_ref: "detailed-design.md §3.11"
+    spec_file: bundle-editor/packages/app/test/main/strings.test.ts
+    implemented: true
+    input: |-
+      a. 辞書の本文が null・1・"x" b. 辞書 { confirm: { title: "確認", n: 3 }, app: { title: "{a} と {b}" } } で t("confirm.title.deeper")・t("confirm.missing")・t("confirm.n")・t("confirm") c. t("app.title", { a: "A" })
+    expected: |-
+      1. a は 3 つとも例外で止まる。
+      2. b はどれもキーをそのまま返す。c は "A と "。
+
+  - id: UT-W146
+    type: whitebox
+    title: "作業領域の名前から pid を取れないものは掃除の対象外で、止めた子の作業領域の削除はその pid のものだけを消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/stale-work-dirs.ts の pidOfWorkDir と removeWorkDirsOf"
+    design_ref: "detailed-design.md §2.10、detailed-design.md §4.20"
+    spec_file: bundle-editor/packages/app/test/main/stale-work-dirs.test.ts
+    implemented: true
+    input: |-
+      一時フォルダに bundle-editor-app-abc-a・bundle-editor-app-201・bundle-editor-app-201-b・bundle-editor-app-2010-c・bundle-editor-app-202-d を作る。a. 各名前の pidOfWorkDir b. removeWorkDirsOf(根, 201) と、無いフォルダを根にした removeWorkDirsOf
+    expected: |-
+      1. a は順に null・null・201・2010・202。
+      2. b で消えるのは bundle-editor-app-201-b だけ(残りの集合が他の 4 つと完全一致)で、無い根でも例外を投げない。

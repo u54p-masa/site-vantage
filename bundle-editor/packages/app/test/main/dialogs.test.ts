@@ -60,3 +60,30 @@ describe('UT-535 confirmUnsaved は kind ごとに辞書の confirm の文言を
     }
   });
 });
+
+describe('UT-W143 ダイアログが取り消し以外でパスを返さないとき・保存先が空のときは null、確認のボタンの番号が範囲外なら cancel', () => {
+  it('UT-W143 a〜c', async () => {
+    const { dialogs, dialog } = await load();
+    // a: 取り消しでないのに選んだパスが無い。
+    dialog['showOpenDialog'] = vi.fn(async () => ({ canceled: false, filePaths: [] }));
+    expect([await dialogs.openBundleDialog(win, strings), await dialogs.openProjectDialog(win, strings)]).toEqual([null, null]);
+    dialog['showOpenDialog'] = vi.fn(async () => ({ canceled: false, filePaths: ['/d/a.mask.json', '/d/b.mask.json'] }));
+    expect(await dialogs.openProjectDialog(win, strings)).toBe('/d/a.mask.json');
+    dialog['showOpenDialog'] = vi.fn(async () => ({ canceled: true, filePaths: ['/d/a.mask.json'] }));
+    expect(await dialogs.openProjectDialog(win, strings)).toBeNull();
+    // b: 保存先が undefined・空・あり。
+    const saved: (string | null)[] = [];
+    for (const filePath of [undefined, '', '/d/site.mask.json']) {
+      dialog['showSaveDialog'] = vi.fn(async () => ({ canceled: false, filePath }));
+      saved.push(await dialogs.saveProjectDialog(win, strings, '/d/site.mask.json'));
+    }
+    expect(saved).toEqual([null, null, '/d/site.mask.json']);
+    // c: ボタンの番号が範囲の外(-1・3)と境目(0・2)。
+    const answers: string[] = [];
+    for (const response of [-1, 0, 2, 3]) {
+      dialog['showMessageBox'] = vi.fn(async () => ({ response }));
+      answers.push(await dialogs.confirmUnsaved(win, strings, 'openBundle'));
+    }
+    expect(answers).toEqual(['cancel', 'save', 'cancel', 'cancel']);
+  });
+});

@@ -29,6 +29,8 @@ describe('UT-490 LOD は視野の外の箱と画面上 100 px に満たないノ
       rootOnly(2, [3.015, 0, 0], [1, 2, 2]),
       rootOnly(3, [-3, 0, 0], [1, 2, 2]),
       rootOnly(4, [0.5, 0, 0], [1, 1, 1]),
+      // D5: カメラを含む箱だが実ノードが無い(根 r の無い)データセット
+      { ...rootOnly(5, [0.5, 0, 0], [1, 1, 1]), nodes: new Map() },
     ];
     const selected = new LodSelector().select({ camera: camera([0, 0, 0]), height: 200 }, trees, 1_000_000);
     expect(selected.map((s) => s.dataset)).toEqual([4, 1]);

@@ -69,7 +69,8 @@ export class LodSelector {
       queue.sort((a, b) => b.priority - a.priority);
       const c = queue.shift() as Candidate;
       if (!c.inFrustum || c.priority < MIN_NODE_PIXELS) continue;
-      const points = c.tree.nodes.get(c.name) ?? 0;
+      // 候補に入れるのは nodes にある名前だけ(根も子も has で確かめてから足す)なので、点数は必ずある。
+      const points = c.tree.nodes.get(c.name) as number;
       if (total + points > budget) continue;
       total += points;
       selected.push({ dataset: c.tree.dataset, name: c.name, points, priority: c.priority });

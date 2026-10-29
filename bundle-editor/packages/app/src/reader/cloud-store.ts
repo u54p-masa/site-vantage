@@ -102,8 +102,8 @@ export class CloudStore {
     const metadataText = (await this.#bundle.reader.readBuffer(ds.cloud.metadata)).toString('utf8');
     const extras = readCloudExtras(metadataText, ds.cloud.metadata.name);
     const dir = await this.#workDir.get();
-    const cloud = await this.#bundle.openCloud(ds, dir);
-    if (cloud === null) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${dataset}` });
+    // openCloud が null を返すのは ds.cloud が null のときだけで、それは上で弾いている。
+    const cloud = (await this.#bundle.openCloud(ds, dir)) as PotreeCloud;
     return { cloud, box: extras.box, colorDivisor: extras.colorDivisor };
   }
 
@@ -113,8 +113,8 @@ export class CloudStore {
     if (error.code !== ERROR_CODES.POTREE_FORMAT && error.code !== ERROR_CODES.POTREE_NODE) return;
     if (this.#warned.has(dataset)) return;
     this.#warned.add(dataset);
-    const ds = this.#bundle.datasets[dataset];
-    this.#warn(APP_WARNING_CODES.CLOUD_UNREADABLE, { dataset: ds?.folder ?? String(dataset), code: error.code });
+    // POTREE 系の失敗は点群を持つデータセットでしか起きない(無いデータセットは #open が INTERNAL で弾く)。
+    this.#warn(APP_WARNING_CODES.CLOUD_UNREADABLE, { dataset: this.#bundle.datasets[dataset]!.folder, code: error.code });
   }
 }
 

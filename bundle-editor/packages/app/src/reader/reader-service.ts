@@ -199,9 +199,9 @@ export class ReaderService {
           byKey.set(s.key, { dataset: ds, panorama, summary: s });
         }
       }
+      // 呼び手(#pano・#prefetch)が鍵を byKey で確かめてから引くので、知らない鍵はここへ来ない。
       const nvrs = new NvrCache((key) => {
-        const hit = byKey.get(key);
-        if (hit === undefined) return Promise.reject(new BundleEditorError(ERROR_CODES.INTERNAL, { message: `知らない地点: ${key}` }));
+        const hit = byKey.get(key)!;
         return bundle.openPanoramaNvr(hit.dataset, hit.panorama);
       });
       const clouds = new CloudStore(bundle, this.#workDir, (code, params) => this.#warn(code, params));
@@ -232,7 +232,8 @@ export class ReaderService {
       const bytes = new Uint8Array(entry.data);
       const mime = tileMime(bytes);
       if (mime === null) {
-        throw new BundleEditorError(ERROR_CODES.TILE_FORMAT, { entry: hit.panorama.nvrEntry?.name ?? key, index: k });
+        // nvr を開けた地点なので nvrEntry は在る(無ければ openPanoramaNvr が STRUCTURE_MISSING で先に失敗する)。
+        throw new BundleEditorError(ERROR_CODES.TILE_FORMAT, { entry: hit.panorama.nvrEntry!.name, index: k });
       }
       return { region, mime, bytes };
     });

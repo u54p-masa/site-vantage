@@ -1,6 +1,6 @@
 // reader/nvr-cache.ts(詳細設計 §4.21。test-unit/app-reader.yml の UT-463・UT-W117)。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Bundle, BundleEditorError, ZipReader } from '@bundle-editor/core';
+import { Bundle, BundleEditorError, ZipReader, type NvrArchive } from '@bundle-editor/core';
 import { makeNvr } from '../../../core/test/synth/nvr.ts';
 import { makeTempDir } from '../../../core/test/synth/util.ts';
 import { NvrCache } from '../../src/reader/nvr-cache.ts';
@@ -69,5 +69,30 @@ describe('UT-W117 NvrCache は失敗を控えず、同時に待っていた全�
       await bundle.close();
       await tmp.dispose();
     }
+  });
+});
+
+describe('UT-W117 c 失敗した読み込みが既に追い出されていれば、後の同じ鍵の控えを消さない', () => {
+  it('UT-W117 c 大きさ 1 で k の失敗の前に k2 が追い出し、k を読み直す', async () => {
+    const loads: { key: string; settle: (v: NvrArchive | Error) => void }[] = [];
+    const archive = { format: 'equirect' } as unknown as NvrArchive;
+    const cache = new NvrCache(
+      (key) => new Promise<NvrArchive>((resolve, reject) => loads.push({ key, settle: (v) => (v instanceof Error ? reject(v) : resolve(v)) })),
+      1,
+    );
+    const first = cache.get('k');
+    void cache.get('k2');
+    expect(cache.keys()).toEqual(['k2']);
+    const again = cache.get('k');
+    expect(cache.keys()).toEqual(['k']);
+    expect(loads.map((l) => l.key)).toEqual(['k', 'k2', 'k']);
+    loads[1]!.settle(archive);
+    loads[0]!.settle(new Error('boom'));
+    await expect(first).rejects.toThrow('boom');
+    // 1 回目の k の失敗は、2 回目の k の控えを消さない。
+    expect(cache.keys()).toEqual(['k']);
+    loads[2]!.settle(archive);
+    expect(await again).toBe(archive);
+    expect(cache.keys()).toEqual(['k']);
   });
 });

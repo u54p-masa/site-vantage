@@ -6,6 +6,7 @@ import { Bundle, ZipReader } from '@bundle-editor/core';
 import { makeBundle } from '../../../core/test/synth/bundle.ts';
 import { makeNvr } from '../../../core/test/synth/nvr.ts';
 import { makeTempDir } from '../../../core/test/synth/util.ts';
+import { AppError, toProtocolError } from '../../src/reader/errors.ts';
 import type { PanoTile } from '../../src/shared/protocol.ts';
 import { connectReader, makeDepthScene, markedTile, type ViewerDataset } from '../synth/viewer.ts';
 import { errorOf, openViewer, valueOf, type Opened } from './helpers.ts';
@@ -245,3 +246,80 @@ describe('UT-W119 ReaderService は Electron に依存せず、open は 1 プロ
   });
 });
 
+describe('UT-472 知らない地点・範囲外の区画・知らない op・点群の無いデータセットは INTERNAL、地図は null、prefetch は知らない地点を飛ばす', () => {
+  it('UT-472 a〜g', async () => {
+    opened = await openViewer({
+      siteModel: null,
+      datasets: [
+        { folder: 'p', panoramas: [{ name: '00000' }, { name: '00001' }] },
+        { folder: 'c', panoramas: [{ name: '00000' }], cloud: {} },
+      ],
+    });
+    const { reader } = opened;
+    const codes = async (res: ReturnType<typeof reader.request>['response']) => (await errorOf(res)).code;
+    const hold = holdNvrReads();
+    hold.release();
+    // a・b 知らない地点、c nvr のエントリの外を指す段(段 9)。
+    expect(await codes(reader.request('panoLevel', { pano: '0/99999', level: 0, regions: [0] }).response)).toBe('INTERNAL');
+    expect(await codes(reader.request('markers', { pano: '5/00000' }, 'markers').response)).toBe('INTERNAL');
+    expect(await codes(reader.request('panoLevel', { pano: '0/00000', level: 9, regions: [0] }).response)).toBe('INTERNAL');
+    expect((await reader.request('panoLevel', { pano: '0/00000', level: 3, regions: [31] }).response).ok).toBe(true);
+    // d 知らない op。
+    const bogus = reader.request('bogus' as never, {} as never);
+    expect(await codes(bogus.response)).toBe('INTERNAL');
+    // e 範囲外のデータセットの地図は null。
+    expect(await valueOf(reader.request('mapAssets', { dataset: 2 }, 'map').response)).toBeNull();
+    // f prefetch は知らない地点を飛ばして残りを解凍する。
+    expect((await reader.request('prefetch', { panos: ['9/00000', '0/00001'] }, 'prefetch').response).ok).toBe(true);
+    expect(hold.nvrReads().filter((n) => n.startsWith('p/pano/'))).toEqual(['p/pano/00000.nvr', 'p/pano/00001.nvr']);
+    // g 点群の無い・範囲外のデータセットの準備は INTERNAL で、CLOUD_UNREADABLE を出さない。
+    expect(await codes(reader.request('cloudPrepare', { dataset: 0 }).response)).toBe('INTERNAL');
+    expect(await codes(reader.request('cloudPrepare', { dataset: 7 }).response)).toBe('INTERNAL');
+    expect(await codes(reader.request('cloudNode', { dataset: 0, node: 'r' }, 'cloudNode').response)).toBe('INTERNAL');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(reader.received.filter((m) => m.t === 'warning')).toEqual([]);
+  });
+});
+
+describe('UT-W122 core とアプリのエラー以外の例外は INTERNAL にし、message に Error の message か文字列にした値を入れる', () => {
+  it('UT-W122 4 通り', () => {
+    expect([
+      toProtocolError(new AppError('ABORTED', { n: 1 })),
+      toProtocolError(new TypeError('boom')),
+      toProtocolError('text'),
+      toProtocolError(42),
+    ]).toEqual([
+      { code: 'ABORTED', params: { n: 1 } },
+      { code: 'INTERNAL', params: { message: 'boom' } },
+      { code: 'INTERNAL', params: { message: 'text' } },
+      { code: 'INTERNAL', params: { message: '42' } },
+    ]);
+  });
+});
+
+describe('UT-W124 優先度の列の外の仕事(cloudPrepare)も取り消せば ABORTED で 1 回だけ応答し、後で済んだ結果を捨てる', () => {
+  it('UT-W124 準備の途中で取り消す', async () => {
+    opened = await openViewer({ siteModel: null, datasets: [{ folder: 'c', panoramas: [{ name: '00000' }], cloud: {} }] });
+    const { reader } = opened;
+    const original = Bundle.prototype.openCloud;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let finished = false;
+    vi.spyOn(Bundle.prototype, 'openCloud').mockImplementation(async function (this: Bundle, ds, dir) {
+      await gate;
+      const cloud = await original.call(this, ds, dir);
+      finished = true;
+      return cloud;
+    });
+    const p = reader.request('cloudPrepare', { dataset: 0 });
+    await new Promise((r) => setTimeout(r, 20));
+    reader.cancel(p.id);
+    expect((await errorOf(p.response)).code).toBe('ABORTED');
+    release();
+    await vi.waitFor(() => expect(finished).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(reader.responsesFor(p.id)).toBe(1);
+    // 準備は済んでいるので、次の要求は同じ結果を返す。
+    expect((await reader.request('cloudPrepare', { dataset: 0 }).response).ok).toBe(true);
+  });
+});

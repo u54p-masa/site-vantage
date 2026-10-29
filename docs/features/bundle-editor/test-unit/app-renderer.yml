@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答 UT-490〜UT-507 / UT-W130。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答 UT-490〜UT-510 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
 # LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
@@ -14,9 +14,9 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
-      カメラは原点で +x を向く。根だけの 4 データセット(boundingBox が根の箱、点数は各 1,000、上限 100 万): D1 中心 (2.985, 0, 0)・半分の幅 (1, 2, 2)(半径 3、約 100.5 px) D2 中心 (3.015, 0, 0)・同じ幅(約 99.5 px) D3 中心 (−3, 0, 0)・同じ幅(カメラの後ろ) D4 中心 (0.5, 0, 0)・半分の幅 (1, 1, 1)(カメラを含む)
+      カメラは原点で +x を向く。根だけの 4 データセット(boundingBox が根の箱、点数は各 1,000、上限 100 万): D1 中心 (2.985, 0, 0)・半分の幅 (1, 2, 2)(半径 3、約 100.5 px) D2 中心 (3.015, 0, 0)・同じ幅(約 99.5 px) D3 中心 (−3, 0, 0)・同じ幅(カメラの後ろ) D4 中心 (0.5, 0, 0)・半分の幅 (1, 1, 1)(カメラを含む)。加えて D5: D4 と同じ箱で実ノードが無い(根 r の無い)データセット
     expected: |-
-      1. 選ぶノードの集合が {D1 の r, D4 の r} と完全一致し、優先度の順は D4 の r が先。
+      1. 選ぶノードの集合が {D1 の r, D4 の r} と完全一致し、優先度の順は D4 の r が先(D5 からは何も選ばない)。
 
   - id: UT-491
     type: blackbox
@@ -45,10 +45,11 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/node-cache.test.ts
     implemented: true
     input: |-
-      上限 100。読み込み済みのノード: A 50 点(いま選ばれている)・B 60 点(最後に選ばれた時刻 1)・C 60 点(時刻 2)・D 40 点(時刻 3)。a. この状態で捨てる処理を行う b. D を 30 点にした状態(合計 200)で行う
+      上限 100。読み込み済みのノード: A 50 点(いま選ばれている)・B 60 点(最後に選ばれた時刻 1)・C 60 点(時刻 2)・D 40 点(時刻 3)。a. この状態で捨てる処理を行う b. D を 30 点にした状態(合計 200)で行う c. a の状態で B と控えに無い X の選んだ時刻を 9 に進めてから行う
     expected: |-
       1. a で捨てるノードの集合が {B} と完全一致し、残りの合計は 150。
       2. b は何も捨てない(上限の 2 倍ちょうどは超えない)。
+      3. c で捨てるノードの集合が {C} と完全一致し、残りの合計は 150。X は控えに足さない。
 
   - id: UT-493
     type: blackbox
@@ -61,9 +62,10 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/tile-scheduler.test.ts
     implemented: true
     input: |-
-      正距円筒で視野の区画が {11, 12, 19, 20}。貼った段: a. 4 区画とも 0〜2、11・12・19 は 3 も b. a に 20 の 3 を足す c. b で視野の外の区画 0 は段 0 だけ d. 11 だけ段 0 と 3(1・2 なし)、他の 3 区画は 0〜3
+      正距円筒で視野の区画が {11, 12, 19, 20}。貼った段: a. 4 区画とも 0〜2、11・12・19 は 3 も b. a に 20 の 3 を足す c. b で視野の外の区画 0 は段 0 だけ d. 11 だけ段 0 と 3(1・2 なし)、他の 3 区画は 0〜3 e. 11・12・19 だけ段 3、20 はタイルなし f. 視野の区画が空
     expected: |-
       1. 今の段は順に 2・3・3・3。
+      2. e・f の今の段は −1(e の 20 の段も −1)。
 
   - id: UT-494
     type: blackbox
@@ -142,10 +144,11 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
-      a. 新しいインスタンスの既定と選び口 b. 点の大きさ 5・上限 500 万にした後に、新しいインスタンスを作る
+      a. 新しいインスタンスの既定と選び口 b. 点の大きさ 5・上限 500 万にした後に、新しいインスタンスを作る c. b の前のインスタンスへ選び口に無い点の大きさ 0・6・2.5 と上限 40 万・150 万・600 万を渡す
     expected: |-
       1. a の点の大きさは 2 で、選び口の集合が {1, 2, 3, 4, 5}。上限は 1,000,000 で、選び口の集合が {500,000, 1,000,000, 2,000,000, 3,000,000, 5,000,000} と完全一致する。
       2. b の新しいインスタンスは点の大きさ 2・上限 1,000,000。
+      3. c の後も点の大きさ 5・上限 5,000,000 のまま(選び口に無い値は無視する)。
 
   - id: UT-499
     type: blackbox
@@ -306,6 +309,131 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/reader-port-receiver.service.test.ts
     implemented: true
     input: |-
-      偽の window に世代 2 の port を待たせ、message の事象を送る: a. 送り手が自分・オリジン app://bundle-editor・型の印あり・世代 2 b. 送り手が別 c. オリジン app://other d. 型の印なし e. 世代 1
+      偽の window に世代 2 の port を待たせ、message の事象を送る: a. 送り手が自分・オリジン app://bundle-editor・型の印あり・世代 2 b. 送り手が別 c. オリジン app://other d. 型の印なし e. 世代 1 f. 待つ前に世代 3 の port(f)が届き、その後に世代 3 を待つ。続けてもう 1 度世代 3 を待ち、port(next)を送る g. data が null・文字列 h. 型の印と世代 3 はあるが port が空
     expected: |-
       1. 受ける集合が a だけと完全一致し、世代 2 を待つ側に a の port が渡る。
+      2. f の 1 度目の待ちは f の port、2 度目は next の port で解決する(先に届いた port は 1 度だけ渡す)。g・h は受けない。
+
+  - id: UT-508
+    type: blackbox
+    title: "見回しの操作は表示中の左ボタンのドラッグとホイールだけを受け、離す・表示が切り替わる・解除の後は向きと画角を変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の LookControls の DOM の配線(attachLookControls)"
+    design_ref: "detailed-design.md §4.23、functional-design.md §2.9"
+    spec_file: bundle-editor/packages/app/test/renderer/view/look-controls.test.ts
+    implemented: true
+    input: |-
+      要素の高さ 500 px、既定の画角 75°(1 px あたり 0.15°)。要素と window は Node の EventTarget。次の順に事象を送る: a. 表示中に左ボタン(button 0)で (100, 100) を押し、(150, 120) へ動かす e. 離してから (200, 120) へ動かす b. 右ボタン(button 2)で押して動かす d. 左ボタンで押した後に表示中でなくなってから動かす c. 表示中でないときに押し、表示中に戻して動かし、表示中でないときにホイール(deltaY 100) f. 表示中にホイール(deltaY 100) g. 解除の関数を呼んだ後に押す・動かす・ホイール(deltaY −100)
+    expected: |-
+      1. a の後の水平の向きは 7.5°、上下は 3°、画角は 75° で、変わった知らせは 1 回。
+      2. e・b・d・c の後は a の後と同じ値で、知らせも増えない。c のホイールは既定の動作を止めない。
+      3. f の後は画角 80° で知らせは 2 回になり、ホイールの既定の動作を止める。
+      4. g の後は f の後と同じ値。
+
+  - id: UT-509
+    type: blackbox
+    title: "ダイアログから開くのは opened のときだけで、取り消し・none・mismatch・invalid・誤りでは今のプロジェクトを残す。bundle が無ければ新規・保存・別名で保存は何もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ProjectStore の開く(openFromDialog)・新規(newProject)と bundle の無いときの保存"
+    design_ref: "detailed-design.md §5.17、detailed-design.md §4.22、functional-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: true
+    input: |-
+      a. bundle を開く前(projectProbe を当てる前)に新規・保存・別名で保存を行う。新規(隣のパス P)で中身を変えた状態から、ファイルダイアログが Q を返して projectOpen が b. ダイアログが null(取り消し) c. opened(パス Q・値 W) d. mismatch(パス Q・{size, serial}) e. invalid(パス Q・PROJECT_VERSION) f. none g. 誤り PROJECT_NOT_FOUND で拒否 h. 開いている状態(パス Q・値 W)から新規
+    expected: |-
+      1. a は状態が無しのままで、保存・別名で保存の結果は失敗。依存(projectSave・ダイアログなど)を 1 つも呼ばない。
+      2. 開けた(結果が成功の)集合が c だけと完全一致する。c は開いている状態(パス Q・値 W)で、未保存の印は偽、理由は出さない。
+      3. b はダイアログだけを呼び、状態を変えない。d〜g はダイアログ・projectOpen をこの順に呼び、種類・パス・値・印を開く前のまま残す。
+      4. 理由は d が mismatch(パス Q・{size, serial}・開くときの印 真)、e が invalid(PROJECT_VERSION・開くときの印 真)、f は出さない、g が invalid(PROJECT_NOT_FOUND・開くときの印 真)。
+      5. h は新規(パスなし・空の中身・印 偽・理由なし)。
+
+  - id: UT-510
+    type: blackbox
+    title: "文言は {name} の形で params を差し込み(無い名前はそのまま残す)、辞書に無いキーはキーそのものを出し、辞書は同じオリジンの i18n/<lang>.json から読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/i18n.service.ts の interpolate・I18nService・AppTranslocoLoader"
+    design_ref: "detailed-design.md §3.11"
+    spec_file: bundle-editor/packages/app/test/renderer/services/i18n.service.test.ts
+    implemented: true
+    input: |-
+      a. interpolate に '{a} と {b}'({a: 1, b: 'x'})・'{a} と {c}'({a: 0})・'{a}'(params なし)・'{a}{a}'({a: null})・'括弧 {} と { a }'({a: 1}) b. 偽の TranslocoService(辞書 'view.title' = '地点 {name}'、'view.nested' はオブジェクト、無いキーはキーを返す)で、view.title({name: 'P1'})・view.title(params なし)・view.nested・view.missing({name: 'P1'})を引く c. 偽の fetch(i18n/ja.json は 200、他は 404)で ja と en を読む
+    expected: |-
+      1. a は順に '1 と x'・'0 と {c}'・'{a}'・'nullnull'・'括弧 {} と { a }'。
+      2. b は順に '地点 P1'・'地点 {name}'・'view.nested'・'view.missing'。
+      3. c の ja は辞書の中身で解決し、en は「辞書を読めない: en」で拒否する。読んだ URL の列は i18n/ja.json・i18n/en.json と一致する。
+
+  - id: UT-W131
+    type: whitebox
+    title: "地図の表示の範囲は要約が無ければ持たず、地図の画像は選んだ階のもの(階が無ければ全部)を含め、画面の内外は縁ちょうどを内とする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/map の MapModel の範囲・画面の内外・site_transform の欠けた要素"
+    design_ref: "detailed-design.md §4.24、detailed-design.md §5.16"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      a. site_transform の回転・並進が空の配列の地図(高さ 4・resolution 0.5・origin [10, 20, 0]) b. 要約の無いモデル(画面 200 × 100) c. 階の無い要約で今の地点が無し・ある d. 階 1F・2F の要約(地点は hidden の 1 つ)に、1F の画像(10 × 4、左上が (0, 4))と 2F の画像(2 × 2、左上が (100, 100))を足し、1F・2F の順に選ぶ e. 階の無い要約に d の 2 つの画像を階なしで足す f. 画面の大きさを決める前と、画面 200 × 100・scale 1・中心 (0, 0) で、縁ちょうどの 4 点 (−100, 0)・(100, 0)・(0, 50)・(0, −50) と縁の 0.5 外の 4 点を見えるようにする
+    expected: |-
+      1. a の角 (0, 0)・(6, 4) は (10, 22)・(13, 20)(恒等として当てる)。
+      2. b はタブ・画面のマーカーが空、範囲は無し、地点を移しても階を移さず、fit は scale 1・中心 (0, 0) のまま。
+      3. c はどちらも階を移さない。
+      4. d の範囲は 1F で (0, 0)〜(10, 4)、2F で (100, 98)〜(102, 100)。e は (0, 0)〜(102, 100)。
+      5. f は大きさを決める前は動かさない。縁ちょうどの 4 点は動かさず、縁の外の 4 点はどれも中心をその点へ動かす。
+
+  - id: UT-W132
+    type: whitebox
+    title: "ReaderClient は閉じた後と中断済みの signal の要求を送らずに拒否し、警告を聞き手へ配り、誤りを口の形にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderClient の閉じた後・中断済み・警告・知らない id の取り消しと isAborted・asProtocolError"
+    design_ref: "detailed-design.md §4.22、detailed-design.md §3.10"
+    spec_file: bundle-editor/packages/app/test/renderer/services/reader-client.service.test.ts
+    implemented: true
+    input: |-
+      偽の port(送ったものを記録し、start を持たない)で: a. close を 2 回呼んでから要求する b. 中断済みの signal を付けて要求する c. 聞き手 A・B を足し、警告 CLOUD_UNREADABLE を受け、A を外してから警告 MAP_UNREADABLE を受け、知らない id 99 を取り消す d. isAborted に ABORTED・INTERNAL の ReaderRequestError・Error・文字列を、asProtocolError に INTERNAL の ReaderRequestError・Error('e')・'x'・3 を渡す
+    expected: |-
+      1. a は INTERNAL で拒否し、port へは何も送らず、port の close は 1 回だけ。
+      2. b は ABORTED(params {})で拒否し、port へは何も送らず、応答を待つ要求は 0。
+      3. c の A が受けた警告は CLOUD_UNREADABLE だけ、B は CLOUD_UNREADABLE・MAP_UNREADABLE の順。取り消しは何も送らない。
+      4. d の isAborted は順に 真・偽・偽・偽。asProtocolError は順に {INTERNAL, {message: 'm'}}・{INTERNAL, {message: 'e'}}・{INTERNAL, {message: 'x'}}・{INTERNAL, {message: '3'}}。
+
+  - id: UT-W133
+    type: whitebox
+    title: "BundleSession は印が偽なら確かめずに開き、確定の後に届いた古い client の projectProbe と古い世代の異常終了の知らせは捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "BundleSession の confirmLeave の印が偽の枝・openBundle のパスあり・#probeProject と #onReaderExited の世代の照合"
+    design_ref: "detailed-design.md §5.11、detailed-design.md §5.17"
+    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    implemented: true
+    input: |-
+      a. 世代 1 で A を開いた(印は偽)状態で bundle を開く操作をし、ダイアログが /d/B.bundle を返す b. 世代 1 で A を開き印を立てた状態で、世代 7 の異常終了の知らせを受ける c. projectProbe の応答を試験が出す client(取り消し・close で拒否しない)で A・B を順に開き、A の projectProbe に opened を返してから、B の projectProbe に none を返す
+    expected: |-
+      1. a は確認を出さず、呼ぶ口の列が openBundleDialog・startReader・commitReader と一致する。世代 2 へ /d/B.bundle の open を送り、要約は B。
+      2. b は口を 1 つも呼ばず、要約 A・世代 1・知らせなし・プロジェクトの種類 新規のまま。
+      3. c の A の応答の後もプロジェクトは無し(既定のパスは空)のまま。B の応答の後に新規(既定のパス /d/B.mask.json)になる。
+
+  - id: UT-W134
+    type: whitebox
+    title: "window の口(bundleEditor)が無ければ起動時に止め、あればそのまま返す"
+    origin: agent
+    status: active
+    priority: low
+    target: "renderer/services/bridge.service.ts の getBridge"
+    design_ref: "detailed-design.md §3.9"
+    spec_file: bundle-editor/packages/app/test/renderer/services/bridge.service.test.ts
+    implemented: true
+    input: |-
+      a. bundleEditor を持つ window b. 持たない window
+    expected: |-
+      1. a はその口そのものを返す。
+      2. b は「preload の口(window.bundleEditor)がありません」で止める。

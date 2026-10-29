@@ -1,4 +1,4 @@
-// shared/pano-geometry.ts(詳細設計 §4.23。test-unit/app-shared.yml の UT-420〜UT-425・UT-W105)。
+// shared/pano-geometry.ts(詳細設計 §4.23。test-unit/app-shared.yml の UT-420〜UT-425・UT-436・UT-W105・UT-W106)。
 // 方向の期待値は pano-geometry.ts を通さず、手で決めた値で持つ(詳細設計 §5.18)。
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,6 +7,7 @@ import {
   equirectDirection,
   equirectPosition,
   halfDiagonal,
+  pixelOfDirection,
   regionCell,
   regionCone,
   regionOrigin,
@@ -149,5 +150,42 @@ describe('UT-W105 正距円筒で真上を向いたとき(経度が決まらな�
     const picked = visibleRegions('equirect', [0, 0, 1], 60, 1);
     expect(new Set(picked)).toEqual(new Set(Array.from({ length: 16 }, (_, i) => i)));
     expect(new Set(picked.slice(0, 8))).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+  });
+});
+
+describe('UT-436 方向の画素は区画のタイルの中の位置として返し、端は範囲に丸める(正距円筒はタイル 8 × 4、キューブは面ごとに 2 列 × 4 行)', () => {
+  it('UT-436 a 正距円筒(タイル 4 × 4、段の画像 32 × 16)', () => {
+    const dirs: Vec3[] = [[1, 0, 0], [0, 0, 1], [0, 0, -1], [-1, 0, 0], [-1, -1e-9, 0], [0, 1, 0]];
+    expect(dirs.map((d) => pixelOfDirection('equirect', d, 4, 4))).toEqual([
+      { region: 20, px: 0, py: 0 },
+      { region: 4, px: 0, py: 0 },
+      { region: 28, px: 0, py: 3 },
+      { region: 16, px: 0, py: 0 },
+      { region: 23, px: 3, py: 0 },
+      { region: 18, px: 0, py: 0 },
+    ]);
+  });
+  it('UT-436 b キューブ(タイル 4 × 2、面 8 × 8)', () => {
+    const dirs: Vec3[] = [[1, 0, 0], [1, 1, 1], [1, -1, -1], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    expect(dirs.map((d) => pixelOfDirection('cubemap', d, 4, 2))).toEqual([
+      { region: 5, px: 0, py: 0 },
+      { region: 0, px: 0, py: 0 },
+      { region: 7, px: 3, py: 1 },
+      { region: 13, px: 0, py: 0 },
+      { region: 21, px: 0, py: 0 },
+      { region: 29, px: 0, py: 0 },
+      { region: 37, px: 0, py: 0 },
+      { region: 45, px: 0, py: 0 },
+    ]);
+  });
+});
+
+describe('UT-W106 範囲外の面の番号と区画の番号は RangeError', () => {
+  it('UT-W106 面 0〜5 と区画 0〜31 / 0〜47 の境目', () => {
+    expect(() => cubeDirection(8, 5, 4, 4)).not.toThrow();
+    for (const face of [6, -1]) expect(() => cubeDirection(8, face, 4, 4)).toThrow(RangeError);
+    expect(regionCone('equirect', 31).region).toBe(31);
+    expect(regionCone('cubemap', 47).region).toBe(47);
+    for (const [format, m] of [['equirect', 32], ['cubemap', 48], ['equirect', -1]] as const) expect(() => regionCone(format, m)).toThrow(RangeError);
   });
 });

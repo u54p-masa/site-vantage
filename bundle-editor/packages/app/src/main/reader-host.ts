@@ -29,7 +29,6 @@ interface Entry {
   readonly pid: number | undefined;
   workDir: string | null;
   stopping: Promise<void> | null;
-  exited: boolean;
   readonly exitWaiters: (() => void)[];
 }
 
@@ -63,13 +62,12 @@ export class ReaderHost {
   start(): number {
     const generation = this.#next++;
     const child = this.#deps.fork();
-    const entry: Entry = { generation, process: child, pid: child.pid, workDir: null, stopping: null, exited: false, exitWaiters: [] };
+    const entry: Entry = { generation, process: child, pid: child.pid, workDir: null, stopping: null, exitWaiters: [] };
     this.#entries.set(generation, entry);
     child.on('message', (message: ReaderToHost) => {
       if (message.t === 'workDir') entry.workDir = message.path;
     });
     child.on('exit', () => {
-      entry.exited = true;
       for (const w of entry.exitWaiters.splice(0)) w();
       if (entry.stopping === null) {
         // 止める指示の無い終了(異常終了)。
@@ -117,27 +115,24 @@ export class ReaderHost {
     if (entry === undefined) return Promise.resolve();
     if (entry.stopping !== null) return entry.stopping;
     entry.stopping = (async () => {
-      const exited = new Promise<void>((resolve) => {
-        if (entry.exited) resolve();
-        else entry.exitWaiters.push(resolve);
-      });
-      if (!entry.exited) {
-        try {
-          entry.process.postMessage({ t: 'shutdown' });
-        } catch {
-          // 既に終わりかけている。
-        }
-        const setTimer = this.#deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-        const clearTimer = this.#deps.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
-        let timedOut = false;
-        const timer = setTimer(() => {
-          timedOut = true;
-          entry.process.kill();
-        }, this.#deps.stopTimeoutMs ?? STOP_TIMEOUT_MS);
-        await exited;
-        clearTimer(timer);
-        if (timedOut && entry.pid !== undefined) await this.#deps.removeWorkDirs(entry.pid);
+      // ここに来る entry はまだ exit していない(止める指示の無い exit は exit の時点で #entries から消し、
+      // 止める指示の後の exit は stopping を持つので上で返る)。そのため「exit 済みなら待たない」枝は持たない。
+      const exited = new Promise<void>((resolve) => entry.exitWaiters.push(resolve));
+      try {
+        entry.process.postMessage({ t: 'shutdown' });
+      } catch {
+        // 既に終わりかけている。
       }
+      const setTimer = this.#deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+      const clearTimer = this.#deps.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
+      let timedOut = false;
+      const timer = setTimer(() => {
+        timedOut = true;
+        entry.process.kill();
+      }, this.#deps.stopTimeoutMs ?? STOP_TIMEOUT_MS);
+      await exited;
+      clearTimer(timer);
+      if (timedOut && entry.pid !== undefined) await this.#deps.removeWorkDirs(entry.pid);
       this.#entries.delete(generation);
     })();
     return entry.stopping;

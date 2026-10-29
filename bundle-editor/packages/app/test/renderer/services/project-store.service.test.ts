@@ -104,3 +104,66 @@ describe('UT-502 保存は新規なら隣へ create し exists なら別名で�
     expect(c.notice()).toMatchObject({ kind: 'saveFailed', error: { code: 'OUTPUT_DIR_NOT_FOUND' } });
   });
 });
+
+describe('UT-509 ダイアログから開くのは opened のときだけで、取り消し・none・mismatch・invalid・誤りでは今のプロジェクトを残す。bundle が無ければ新規・保存・別名で保存は何もしない', () => {
+  const Q = '/e/q.mask.json';
+  const W = { version: 1, source: SOURCE, volumes: [VOLUME], masks2d: [], export: {} };
+  const edited = (deps: ReturnType<typeof fakeProjectDeps>['deps']) => {
+    const s = new ProjectStore(deps);
+    s.applyProbe({ kind: 'none', defaultPath: P }, '/d/s.bundle', SOURCE);
+    s.setValue({ ...(s.value() as object), export: { strengthDeg: 2 } });
+    return s;
+  };
+  const view = (s: ProjectStore) => ({ kind: s.kind(), path: s.path(), value: s.value(), dirty: s.dirty(), notice: s.notice() });
+
+  it('UT-509 a bundle が無い', async () => {
+    const { deps, calls } = fakeProjectDeps();
+    const s = new ProjectStore(deps);
+    s.newProject();
+    expect([s.kind(), await s.save(), await s.saveAs()]).toEqual(['none', false, false]);
+    expect(calls).toEqual([]);
+  });
+
+  it('UT-509 b〜g ダイアログから開く', async () => {
+    const results: Record<string, { ok: boolean; view: ReturnType<typeof view>; before: ReturnType<typeof view>; calls: string[] }> = {};
+    const states: Record<string, ProjectState | Error | null> = {
+      b: null,
+      c: { kind: 'opened', defaultPath: P, path: Q, value: W },
+      d: { kind: 'mismatch', defaultPath: P, path: Q, fields: ['size', 'serial'] },
+      e: { kind: 'invalid', defaultPath: P, path: Q, error: { code: 'PROJECT_VERSION', params: { path: Q, kind: 'newer', version: '9' } } },
+      f: { kind: 'none', defaultPath: P },
+      g: new ReaderRequestError({ code: 'PROJECT_NOT_FOUND', params: { path: Q } }),
+    };
+    for (const [label, state] of Object.entries(states)) {
+      const { deps, calls } = fakeProjectDeps({
+        openProjectDialog: async () => (state === null ? null : Q),
+        projectOpen: async () => (state instanceof Error ? Promise.reject(state) : (state as ProjectState)),
+      });
+      const s = edited(deps);
+      const before = view(s);
+      const ok = await s.openFromDialog();
+      results[label] = { ok, view: view(s), before, calls: calls.map((c) => c.name).filter((n) => n !== 'setDirty') };
+    }
+    expect(Object.entries(results).filter(([, r]) => r.ok).map(([k]) => k)).toEqual(['c']);
+    expect(results['b']!.calls).toEqual(['openProjectDialog']);
+    expect(results['b']!.view).toEqual(results['b']!.before);
+    expect(results['c']!.view).toEqual({ kind: 'opened', path: Q, value: W, dirty: false, notice: null });
+    const kept = (k: string) => ({ ...results[k]!.view, notice: null });
+    for (const k of ['d', 'e', 'f', 'g']) {
+      expect(results[k]!.calls).toEqual(['openProjectDialog', 'projectOpen']);
+      expect(kept(k)).toEqual(results[k]!.before);
+    }
+    expect(results['d']!.view.notice).toEqual({ kind: 'mismatch', path: Q, fields: ['size', 'serial'], onOpen: true });
+    expect(results['e']!.view.notice).toEqual({ kind: 'invalid', error: { code: 'PROJECT_VERSION', params: { path: Q, kind: 'newer', version: '9' } }, onOpen: true });
+    expect(results['f']!.view.notice).toBeNull();
+    expect(results['g']!.view.notice).toEqual({ kind: 'invalid', error: { code: 'PROJECT_NOT_FOUND', params: { path: Q } }, onOpen: true });
+  });
+
+  it('UT-509 h 開いている状態から新規', () => {
+    const { deps } = fakeProjectDeps();
+    const s = new ProjectStore(deps);
+    s.applyProbe({ kind: 'opened', defaultPath: P, path: Q, value: W }, '/d/s.bundle', SOURCE);
+    s.newProject();
+    expect(view(s)).toEqual({ kind: 'new', path: null, value: { version: 1, source: SOURCE, volumes: [], masks2d: [], export: {} }, dirty: false, notice: null });
+  });
+});

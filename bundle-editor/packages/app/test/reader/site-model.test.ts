@@ -1,5 +1,6 @@
 // reader/site-model.ts(詳細設計 §2.9。test-unit/app-reader.yml の UT-453・UT-454)。
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseSiteModel } from '../../src/reader/site-model.ts';
 import { makeSiteModel } from '../synth/viewer.ts';
 import { openViewer, type Opened } from './helpers.ts';
 
@@ -68,5 +69,46 @@ describe('UT-454 site_model.json が無ければ階なしで警告なし、読�
       }
     }
     expect(warned).toEqual(['b', 'c']);
+  });
+});
+
+describe('UT-W121 site_model.json の形の揺れ: BOM・最上位が 1 つのオブジェクト・名前や識別子の無いノード・崩れた外周を読み、形の崩れは例外にする', () => {
+  it('UT-W121 a BOM 付きで最上位が 1 つの BUILDING、名前の無い FLOOR は識別子を名前にする', () => {
+    const text = '\ufeff' + JSON.stringify({ type: 'BUILDING', children: [{ type: 'FLOOR', id: 3, scs_z_min: 0, scs_z_max: 3 }] });
+    expect(parseSiteModel(text)).toEqual([{ id: '3', name: '3', zMin: 0, zMax: 3, polygon: [] }]);
+  });
+
+  it('UT-W121 b 識別子の無い建物 2 つ・同じ下端の階は来た順・外周は数の組だけ', () => {
+    const tree = [
+      { type: 'BUILDING', name: 'A', children: [{ type: 'FLOOR', id: 1, name: 'F1', scs_z_min: 0, scs_z_max: 3, scs_polygon: { coordinates: [[[0, 0], [1, 'x'], [2, 2], 7]] } }] },
+      {
+        type: 'BUILDING',
+        name: 'B',
+        children: [
+          { type: 'FLOOR', scs_z_min: 0, scs_z_max: 2, scs_polygon: { coordinates: 'x' } },
+          { type: 'FLOOR', name: 'G', scs_z_min: -1, scs_z_max: 0, scs_polygon: [] },
+          { type: 'FLOOR', name: 'H', scs_z_min: 5, scs_z_max: 6, scs_polygon: { coordinates: [5] } },
+        ],
+      },
+    ];
+    expect(parseSiteModel(JSON.stringify(tree))).toEqual([
+      { id: '', name: 'B / G', zMin: -1, zMax: 0, polygon: [] },
+      { id: '1', name: 'A / F1', zMin: 0, zMax: 3, polygon: [[0, 0], [2, 2]] },
+      { id: '', name: 'B / ', zMin: 0, zMax: 2, polygon: [] },
+      { id: '', name: 'B / H', zMin: 5, zMax: 6, polygon: [] },
+    ]);
+  });
+
+  it('UT-W121 c 形の崩れは例外、FLOOR の無い 1 つのオブジェクトは階なし', () => {
+    const thrown = ['5', '"x"', JSON.stringify([{ type: 'BUILDING', children: 'x' }]), '[1]', '[[]]', '[]'].filter((t) => {
+      try {
+        parseSiteModel(t);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(thrown).toEqual(['5', '"x"', JSON.stringify([{ type: 'BUILDING', children: 'x' }]), '[1]', '[[]]', '[]']);
+    expect(parseSiteModel('{}')).toEqual([]);
   });
 });

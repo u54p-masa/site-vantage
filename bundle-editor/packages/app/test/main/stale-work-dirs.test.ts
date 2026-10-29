@@ -3,7 +3,7 @@ import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanStaleWorkDirs } from '../../src/main/stale-work-dirs.ts';
+import { cleanStaleWorkDirs, pidOfWorkDir, removeWorkDirsOf } from '../../src/main/stale-work-dirs.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -21,6 +21,22 @@ describe('UT-533 前回の残りの掃除は bundle-editor-app-<pid>-* のうち
       await cleanStaleWorkDirs(root);
       const left = new Set(await fsp.readdir(root));
       expect(new Set(names.filter((n) => !left.has(n)))).toEqual(new Set(['bundle-editor-app-101-a']));
+    } finally {
+      await fsp.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('UT-W146 作業領域の名前から pid を取れないものは掃除の対象外で、止めた子の作業領域の削除はその pid のものだけを消す', () => {
+  it('UT-W146 a・b', async () => {
+    const root = await fsp.mkdtemp(join(tmpdir(), 'be-app-stale-'));
+    try {
+      const names = ['bundle-editor-app-abc-a', 'bundle-editor-app-201', 'bundle-editor-app-201-b', 'bundle-editor-app-2010-c', 'bundle-editor-app-202-d'];
+      for (const n of names) await fsp.mkdir(join(root, n));
+      expect(names.map((n) => pidOfWorkDir(n))).toEqual([null, null, 201, 2010, 202]);
+      await removeWorkDirsOf(root, 201);
+      expect(new Set(await fsp.readdir(root))).toEqual(new Set(names.filter((n) => n !== 'bundle-editor-app-201-b')));
+      await removeWorkDirsOf(join(root, 'none'), 201);
     } finally {
       await fsp.rm(root, { recursive: true, force: true });
     }

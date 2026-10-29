@@ -1,6 +1,7 @@
 // reader/occlusion.ts・ReaderService の markers(詳細設計 §4.21・機能設計 §4.12。test-unit/app-reader.yml の UT-458・UT-459・UT-W115・UT-W116)。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NvrArchive } from '@bundle-editor/core';
+import { NvrArchive, type DepthMap } from '@bundle-editor/core';
+import { DepthLookup, isPointVisible } from '../../src/reader/occlusion.ts';
 import { makeNvr } from '../../../core/test/synth/nvr.ts';
 import { naiveEquirectDirection } from '../../../core/test/synth/mask.ts';
 import { makeDepthScene, rotZ, DEPTH_TILE, type V3, type ViewerPanorama, type Q4 } from '../synth/viewer.ts';
@@ -77,6 +78,16 @@ describe('UT-458 マーカーの隠れは 5 点のどれかで s が 0 か s ≥
         { name: '00001', footprint: [0.3, 0, 0] },
       ]),
     ).toEqual(['0/00001']);
+  });
+});
+
+describe('UT-458 d 点が cam_head と同じ位置なら深度を引かずに見えているとする', () => {
+  it('UT-458 d d = 0 と d > 0', () => {
+    const asked: number[][] = [];
+    const lookup: Pick<DepthLookup, 'depthAt'> = { depthAt: (d) => (asked.push([...d]), 0.5) };
+    const at = (p: V3) => isPointVisible([1, 2, 3], [1, 0, 0, 0], p, lookup as DepthLookup);
+    expect([at([1, 2, 3]), at([1, 2, 4]), at([1, 2, 3.75])]).toEqual([true, false, true]);
+    expect(asked).toEqual([[0, 0, 1], [0, 0, 0.75]]);
   });
 });
 
@@ -165,3 +176,40 @@ describe('UT-W116 深度の画素の位置は端で範囲に丸める(真下・�
 
 void rotZ;
 void makeNvr;
+
+describe('UT-W120 DepthLookup はキューブの深度も引き、タイルの大きさで区画が変われば引き直し、2 回で打ち切る', () => {
+  /** decodeDepth だけを持つ偽の nvr。番号 k ごとの大きさで、画素はどれも k × 1000(= k m)。 */
+  const fakeArchive = (sizes: Readonly<Record<number, readonly [number, number]>>, fallback: readonly [number, number]) => {
+    const calls: number[] = [];
+    const fake: Pick<NvrArchive, 'decodeDepth'> = {
+      decodeDepth: (k: number): DepthMap => {
+        calls.push(k);
+        const [width, height] = sizes[k] ?? fallback;
+        return { width, height, values: new Uint32Array(width * height).fill(k * 1000) };
+      },
+    };
+    return { archive: fake as unknown as NvrArchive, calls };
+  };
+
+  it('UT-W120 a キューブの面の大きさがそろったタイル(8 × 4)', () => {
+    const { archive, calls } = fakeArchive({}, [8, 4]);
+    const lookup = new DepthLookup('cubemap', archive);
+    expect([lookup.depthAt([1, 0, 0]), lookup.depthAt([0, 0, 1]), lookup.depthAt([1, 0, 0])]).toEqual([197, 229, 197]);
+    expect(calls).toEqual([197, 229]);
+  });
+
+  it('UT-W120 b 大きさの合わないタイル(8 × 8)で区画が 5 → 3 に変われば 3 のタイルを引く', () => {
+    const { archive, calls } = fakeArchive({}, [8, 8]);
+    expect(new DepthLookup('cubemap', archive).depthAt([1, 0, 0])).toBe(195);
+    expect(calls).toEqual([197, 195]);
+  });
+
+  it('UT-W120 c 2 回目も区画が変われば (5 → 3 → 7) そこで打ち切って 7 のタイルを引き、画素が無ければ 0', () => {
+    const run = (last: readonly [number, number]) => {
+      const { archive, calls } = fakeArchive({ 197: [8, 8], 195: [16, 2], 199: last }, [8, 4]);
+      return { depth: new DepthLookup('cubemap', archive).depthAt([1, 0, 0]), calls };
+    };
+    expect(run([4, 4])).toEqual({ depth: 199, calls: [197, 195, 199] });
+    expect(run([1, 1])).toEqual({ depth: 0, calls: [197, 195, 199] });
+  });
+});

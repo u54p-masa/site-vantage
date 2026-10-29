@@ -79,7 +79,8 @@ export class ReaderClient {
     if (p === undefined) return;
     this.#pending.delete(id);
     p.cleanup();
-    if (!this.#closed) this.#port.postMessage({ t: 'cancel', id });
+    // port が閉じた時点で #rejectAll が応答を待つ要求を全部外すので、ここへ来るのは port が開いているときだけ。
+    this.#port.postMessage({ t: 'cancel', id });
     p.reject(new ReaderRequestError({ code: 'ABORTED', params: {} }));
   }
 

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WORK_DIR_PREFIX } from '@bundle-editor/core';
 import { TREE_T, makePotree, type MakePotreeOptions } from '../../../core/test/synth/potree.ts';
+import { readCloudExtras } from '../../src/reader/cloud-store.ts';
 import type { CloudNodeData, CloudPrepared } from '../../src/shared/protocol.ts';
 import { errorOf, openViewer, valueOf, type Opened } from './helpers.ts';
 
@@ -97,5 +98,38 @@ describe('UT-466 点群の失敗は応答とは別に CLOUD_UNREADABLE を 1 デ
       { dataset: 'd0', code: 'POTREE_FORMAT' },
       { dataset: 'd1', code: 'POTREE_NODE' },
     ]);
+  });
+});
+
+describe('UT-473 rgb を持たない点群の cloudNode は、位置を同じ式で返し、色を全点 255(白)にする', () => {
+  it('UT-473 属性が位置だけ', async () => {
+    const tree = { name: 'r', points: [{ position: [1000, 2000, 3000] as const, color: [0, 0, 0] as const, others: {} }, { position: [0, 0, 0] as const, color: [0, 0, 0] as const, others: {} }], children: [] };
+    opened = await openViewer({
+      siteModel: null,
+      datasets: [{ folder: 'n', panoramas: [{ name: '00000' }], cloud: { tree, scale: [0.001, 0.001, 0.001], offset: [0, 0, 0], boundingBox: BOX, attributes: ['position'] } }],
+    });
+    const prepared = await valueOf<CloudPrepared>(opened.reader.request('cloudPrepare', { dataset: 0 }).response);
+    expect(prepared.colorDivisor).toBe(256);
+    const node = await valueOf<CloudNodeData>(opened.reader.request('cloudNode', { dataset: 0, node: 'r' }, 'cloudNode').response);
+    expect(node.points).toBe(2);
+    [1, 2, 3, 0, 0, 0].forEach((v, i) => expect(Math.abs(node.positions[i]! - v)).toBeLessThanOrEqual(1e-6));
+    expect([...node.colors]).toEqual([255, 255, 255, 255, 255, 255]);
+  });
+});
+
+describe('UT-W125 metadata.json の形の揺れ: 最上位がオブジェクトでなければ POTREE_FORMAT、attributes・rgb・rgb の max が無ければ倍率 256', () => {
+  it('UT-W125 a〜f', () => {
+    const bb = { boundingBox: { min: [0, 0, 0], max: [1, 1, 1] } };
+    const divisor = (extra: Record<string, unknown>) => readCloudExtras(JSON.stringify({ ...bb, ...extra }), 'm.json').colorDivisor;
+    expect([
+      divisor({}),
+      divisor({ attributes: 'x' }),
+      divisor({ attributes: [{ name: 'intensity' }, 3] }),
+      divisor({ attributes: [{ name: 'rgb', max: [255, 255] }] }),
+      divisor({ attributes: [{ name: 'rgb', max: [255, 255, 255] }] }),
+    ]).toEqual([256, 256, 256, 256, 1]);
+    for (const text of ['[]', '"x"', JSON.stringify({ boundingBox: [] }), JSON.stringify({ boundingBox: { min: [0, 0], max: [1, 1, 1] } })]) {
+      expect(() => readCloudExtras(text, 'm.json')).toThrow(expect.objectContaining({ code: 'POTREE_FORMAT', params: { entry: 'm.json', reason: 'boundingBox' } }));
+    }
   });
 });

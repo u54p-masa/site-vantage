@@ -8,7 +8,7 @@ import { mergeDictionaries, mergeI18n } from '../../scripts/merge-i18n.ts';
 import { APP_ERROR_CODES, APP_WARNING_CODES } from '../../src/shared/protocol.ts';
 
 describe('UT-537 merge-i18n はアプリの辞書に CLI の辞書の error・warning だけを足し、アプリの辞書が error・warning を持てば止める', () => {
-  it('UT-537 a〜c', () => {
+  it('UT-537 a〜e', () => {
     const root = mkdtempSync(join(tmpdir(), 'be-app-i18n-'));
     try {
       const app = join(root, 'app');
@@ -28,6 +28,13 @@ describe('UT-537 merge-i18n はアプリの辞書に CLI の辞書の error・wa
         rmSync(out, { force: true });
         write(join(app, 'src', 'renderer', 'i18n', 'ja.json'), { app: {}, [ns]: {} });
         expect(() => mergeI18n(app)).toThrow();
+        expect(existsSync(out)).toBe(false);
+      }
+      // d・e: CLI の辞書に error か warning が無ければ止める。
+      write(join(app, 'src', 'renderer', 'i18n', 'ja.json'), { app: {} });
+      for (const missing of ['error', 'warning']) {
+        write(join(root, 'cli', 'src', 'i18n', 'ja.json'), Object.fromEntries(Object.entries(cli).filter(([k]) => k !== missing)));
+        expect(() => mergeI18n(app)).toThrow(missing);
         expect(existsSync(out)).toBe(false);
       }
     } finally {

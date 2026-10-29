@@ -49,7 +49,7 @@ updated: 2026-10-29
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-29(合格 295 / 不合格 0 / 実施不能 0 / 未実施 0(implemented 全件・vitest 792 本合格)。分岐: core 95.9%・cli 95.7%・純関数の層 100% は達成、app は shared 83.8%・reader 84.7%・main 69.6%・preload 58.3%・renderer の判定のモジュール 65.9% で目標未達)
+- 最終実施: 2026-10-29(合格 322 / 不合格 0 / 実施不能 0 / 未実施 0(implemented 全件・vitest 840 本合格)。分岐: core 95.9%・cli 95.7%・純関数の層 100%、app は shared 100%・reader 100%・main 99.4%・preload 100%・scripts 100%・renderer の判定のモジュール 100% で全て目標を達成)
 - 実施したタスク: [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

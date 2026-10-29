@@ -5,7 +5,7 @@ import { TileScheduler } from '../../../src/renderer/view/tile-scheduler.ts';
 const VIEW = [11, 12, 19, 20];
 
 describe('UT-493 今の段は「視野の全区画が段 L 以上のタイルを持つ最大の L」', () => {
-  it('UT-493 a〜d', () => {
+  it('UT-493 a〜f', () => {
     const a = new TileScheduler();
     for (const r of VIEW) for (const l of [0, 1, 2]) a.applied(r, l);
     for (const r of [11, 12, 19]) a.applied(r, 3);
@@ -19,6 +19,10 @@ describe('UT-493 今の段は「視野の全区画が段 L 以上のタイルを
     d.applied(11, 3);
     for (const r of [12, 19, 20]) for (const l of [0, 1, 2, 3]) d.applied(r, l);
     expect(d.currentLevel(VIEW)).toBe(3);
+    // e. 視野の区画のどれかにタイルが 1 枚も無い f. 視野の区画が空
+    const e = new TileScheduler();
+    for (const r of [11, 12, 19]) e.applied(r, 3);
+    expect([e.levelOf(20), e.currentLevel(VIEW), e.currentLevel([])]).toEqual([-1, -1, -1]);
   });
 });
 

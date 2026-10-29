@@ -84,3 +84,56 @@ describe('UT-497 階のタブは scs_z_min の昇順で、利用者が選んだ�
     close([sx, sy], [100, 50]);
   });
 });
+
+describe('UT-W131 地図の表示の範囲は要約が無ければ持たず、地図の画像は選んだ階のもの(階が無ければ全部)を含め、画面の内外は縁ちょうどを内とする', () => {
+  it('UT-W131 a〜f', () => {
+    // a. site_transform の回転・並進が欠けた配列(9・3 要素に満たない)は恒等として当てる
+    const short = mapPlacement(4, 0.5, [10, 20, 0], [], []);
+    close(applyAffine(short, 0, 0), [10, 22]);
+    close(applyAffine(short, 6, 4), [13, 20]);
+    // b. 要約が無いモデル
+    const empty = new MapModel();
+    empty.setViewport(200, 100);
+    expect(empty.tabs()).toEqual([]);
+    expect(empty.screenMarkers()).toEqual([]);
+    expect(empty.floorBounds()).toBeNull();
+    expect(empty.onCurrent(pano('P', 0, [0, 0, 0]))).toBe(false);
+    empty.fit();
+    expect([empty.scale, empty.centerX, empty.centerY]).toEqual([1, 0, 0]);
+    // c. 今の地点が無い・階の無い要約では階を移さない
+    const flat = new MapModel();
+    flat.setSummary(summaryOf([], [pano('Q', null, [0, 0, 0])]));
+    expect([flat.onCurrent(null), flat.onCurrent(pano('Q', null, [0, 0, 0]))]).toEqual([false, false]);
+    // d. 選んだ階の画像だけを範囲に含める(地点は hidden で範囲に入らない)
+    const hiddenPano = { ...pano('H', 0, [500, 500, 0]), hidden: true };
+    const m = new MapModel();
+    m.setSummary(summaryOf(['1F', '2F'], [hiddenPano]));
+    const at = (x: number, y: number) => ({ a: 1, b: 0, c: 0, d: -1, e: x, f: y });
+    m.addImage({ dataset: 0, floor: 0, width: 10, height: 4, placement: at(0, 4) });
+    m.addImage({ dataset: 0, floor: 1, width: 2, height: 2, placement: at(100, 100) });
+    expect(m.floorBounds()).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 4 });
+    m.selectFloor(1);
+    expect(m.floorBounds()).toEqual({ minX: 100, minY: 98, maxX: 102, maxY: 100 });
+    // e. 階の無い要約では全部の画像を含める
+    const all = new MapModel();
+    all.setSummary(summaryOf([], []));
+    all.addImage({ dataset: 0, floor: null, width: 10, height: 4, placement: at(0, 4) });
+    all.addImage({ dataset: 1, floor: null, width: 2, height: 2, placement: at(100, 100) });
+    expect(all.floorBounds()).toEqual({ minX: 0, minY: 0, maxX: 102, maxY: 100 });
+    // f. 画面の大きさが決まる前は動かさない。縁ちょうどは内、縁を 0.5 px 超えたら中央へ動かす
+    const v = new MapModel();
+    expect(v.ensureVisible(1000, 1000)).toBe(false);
+    v.setViewport(200, 100);
+    // scale 1・中心 (0, 0): サイト x = sx − 100、y = 50 − sy
+    const edges: [number, number][] = [[-100, 0], [100, 0], [0, 50], [0, -50]];
+    expect(edges.map(([x, y]) => v.ensureVisible(x, y))).toEqual([false, false, false, false]);
+    expect([v.centerX, v.centerY]).toEqual([0, 0]);
+    const outside: [number, number][] = [[-100.5, 0], [100.5, 0], [0, 50.5], [0, -50.5]];
+    const moved = outside.map(([x, y]) => {
+      v.centerX = 0;
+      v.centerY = 0;
+      return v.ensureVisible(x, y) && v.centerX === x && v.centerY === y;
+    });
+    expect(moved).toEqual([true, true, true, true]);
+  });
+});

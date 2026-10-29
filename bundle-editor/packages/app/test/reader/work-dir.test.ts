@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WORK_DIR_PREFIX } from '@bundle-editor/core';
-import { workDirPrefix } from '../../src/reader/work-dir.ts';
+import { WorkDir, workDirPrefix } from '../../src/reader/work-dir.ts';
 import { APP_WORK_DIR_PREFIX } from '../../src/shared/protocol.ts';
 import { errorOf, openViewer, type Opened } from './helpers.ts';
 
@@ -41,5 +41,29 @@ describe('UT-471 作業領域は最初の cloudPrepare で作って使い回し�
     expect(await mine()).toEqual([]);
     // 名前の頭はメインの掃除(shared の値)と同じ。
     expect(workDirPrefix(1).replace(/1-$/, '')).toBe(APP_WORK_DIR_PREFIX);
+  });
+});
+
+describe('UT-W126 作業領域を作っている途中で dispose しても、作れなかったら何も消さず、次の get で作り直す', () => {
+  it('UT-W126 無いフォルダの下に作ろうとする', async () => {
+    const root = join(tmpdir(), `be-app-nowhere-${process.pid}-${Date.now()}`);
+    const rm = vi.spyOn(fsp, 'rm');
+    const created: string[] = [];
+    const dir = new WorkDir({ root, onCreated: (p) => created.push(p) });
+    const first = dir.get();
+    const disposed = dir.dispose();
+    await expect(first).rejects.toMatchObject({ code: 'WORK_DIR_UNAVAILABLE' });
+    await disposed;
+    expect(rm).not.toHaveBeenCalled();
+    await fsp.mkdir(root);
+    try {
+      const path = await dir.get();
+      expect(created).toEqual([path]);
+      await dir.dispose();
+      expect(rm.mock.calls.map((c) => c[0])).toEqual([path]);
+      expect(await fsp.readdir(root)).toEqual([]);
+    } finally {
+      await fsp.rm(root, { recursive: true, force: true });
+    }
   });
 });
