@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの読み取りプロセス reader/ の口: 開く・要約・階と地図の素材・タイル・マーカー・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域 UT-450〜UT-473 / UT-W115〜UT-W126。詳細設計 §2.8〜§2.10・§3.10・§4.21)。
+# test-unit.yml の分割パーツ(アプリの読み取りプロセス reader/ の口: 開く・要約・階と地図の素材・タイル・マーカー・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域 UT-450〜UT-473 / UT-W115〜UT-W127。詳細設計 §2.8〜§2.10・§3.10・§4.21)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: ReaderService は connectReader(詳細設計 §5.18。Node の MessageChannel)でつなぎ、Electron を起こさない。bundle は makeViewerBundle・makeSiteModel・makeMapYaml・makeDepthScene と、それらが使う core の合成データ(§5.7)で試験ごとの一時フォルダに作る。
 # 「応答」は { t: 'res', id, ... }。どのケースも、送った要求ごとに応答がちょうど 1 回であることを合わせて確かめる。仕事の始まりと終わりを外から決めるときは、偽の仕事か vi.spyOn で止めた core の読み出しを使う(時間に頼らない)。
@@ -450,7 +450,7 @@ cases:
 
   - id: UT-472
     type: blackbox
-    title: "知らない地点・nvr のエントリの外の段・知らない op・点群の無いデータセットは INTERNAL、範囲外のデータセットの地図は null、prefetch は知らない地点を飛ばす"
+    title: "知らない地点・範囲の外の段と区画・知らない op・点群の無いデータセットは INTERNAL、範囲外のデータセットの地図は null、prefetch は知らない地点を飛ばす"
     origin: agent
     status: active
     priority: normal
@@ -459,12 +459,13 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
     implemented: true
     input: |-
-      点群の無いデータセット p(地点 00000・00001)と点群のあるデータセット c の makeViewerBundle を open し、a. panoLevel の地点 0/99999 b. markers の地点 5/00000 c. panoLevel の段 9(nvr のエントリの外)と、段 3・区画 31 d. 知らない op bogus e. mapAssets のデータセット 2 f. prefetch [9/00000, 0/00001] g. cloudPrepare のデータセット 0(点群なし)・7(範囲外)と cloudNode のデータセット 0 を送る。
+      点群の無い正距円筒のデータセット p(地点 00000・00001)と点群のあるキューブのデータセット c(地点 00000)の makeViewerBundle を open し、a. panoLevel の地点 0/99999 b. markers の地点 5/00000 c. panoLevel の段 9(nvr のエントリの外)と、段 3・区画 31 d. 知らない op bogus e. mapAssets のデータセット 2 f. prefetch [9/00000, 0/00001] g. cloudPrepare のデータセット 0(点群なし)・7(範囲外)と cloudNode のデータセット 0 h. panoLevel の段と区画の境目のちょうどとその外: 正距円筒 0/00000 に (段, 区画) = (0, [0])・(0, [31])・(3, [0])・(0, [32])・(0, [-1])・(-1, [0])・(4, [0])・(0, [0, 32])・(0.5, [0])・(0, [1.5])、キューブ 1/00000 に (0, [47])・(3, [47])・(0, [48])・(4, [0]) を送る。
     expected: |-
       1. a・b・c の段 9・d・g の 3 つの応答はどれも code INTERNAL。c の段 3・区画 31 は ok。
       2. e の value は null。
       3. f は ok で、解凍した p の nvr は 00000(c で読んだもの)と 00001 の 2 つと完全一致する。
       4. 警告は 1 つも届かない(g は CLOUD_UNREADABLE を出さない)。
+      5. h の ok は正距円筒が順に [真, 真, 真, 偽, 偽, 偽, 偽, 偽, 偽, 偽]、キューブが [真, 真, 偽, 偽] と完全一致し、偽のうち正距円筒の (0, [32])・(4, [0]) とキューブの (0, [48]) の code は INTERNAL(段 0・区画 32 が段 1・区画 0 のタイルを返さない)。
 
   - id: UT-473
     type: whitebox
@@ -498,7 +499,7 @@ cases:
     expected: |-
       1. a の深度は順に 197・229・197 m で、復号は [197, 229](同じタイルは 1 度だけ)。
       2. b は区画 5 → 3 と引き直して 195 m、復号は [197, 195]。
-      3. c は区画 5 → 3 → 7 で打ち切り、199 が 4 × 4 なら 199 m、1 × 1 なら画素が無いので 0、復号はどちらも [197, 195, 199]。
+      3. c は区画 5 → 3 → 7 で打ち切り、199 が 4 × 4 でも 1 × 1 でも 199 m(7 のタイルの大きさで画素を求め直すので画素はタイルの中にある)、復号はどちらも [197, 195, 199]。
 
   - id: UT-W121
     type: whitebox
@@ -595,3 +596,19 @@ cases:
     expected: |-
       1. 1 回目の get は code WORK_DIR_UNAVAILABLE で拒否され、dispose は失敗せず、fsp.rm を呼ばない。
       2. 2 回目の get は root の下のパスを返して onCreated にそれだけを知らせ、dispose は fsp.rm をそのパスだけで呼び、root は空になる。
+
+  - id: UT-W127
+    type: whitebox
+    title: "DepthLookup は区画が 2 回変わっても、最後に替えたタイルの大きさで画素の位置を求め直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/occlusion.ts の DepthLookup.depthAt"
+    design_ref: "detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
+    implemented: true
+    input: |-
+      decodeDepth だけを持つ偽の nvr(Pick<NvrArchive, 'decodeDepth'>。番号 k のタイルの画素 i は k × 1000 + i で、位置で値が変わる)でキューブの DepthLookup を作り、197 が 8 × 8・195 が 16 × 2・199 が 2 × 2・ほかが 8 × 4 のとき方向 (1, 0, 0) を引く。
+    expected: |-
+      1. 復号は [197, 195, 199](区画 5 → 3 → 7)。
+      2. 深度は 199 m(7 のタイルの大きさ 2 × 2 で求め直した画素 (0, 0))。16 × 2 の大きさで求めた画素 (0, 1) を使った 199.002 m ではない。

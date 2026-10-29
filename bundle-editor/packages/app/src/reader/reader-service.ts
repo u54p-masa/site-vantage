@@ -58,6 +58,10 @@ export function tileMime(bytes: Uint8Array): PanoTile['mime'] | null {
 }
 
 const IMAGE_PER_LEVEL = { equirect: 32, cubemap: 48 } as const satisfies Record<PanoFormat, number>;
+/** 画像の段の数(段 0〜3)。 */
+const IMAGE_LEVELS = 4;
+/** 段・区画が整数で 0 ≦ v < n か。 */
+const inRange = (v: number, n: number): boolean => Number.isInteger(v) && v >= 0 && v < n;
 
 export class ReaderService {
   readonly #port: ReaderPort;
@@ -224,10 +228,14 @@ export class ReaderService {
     const archive = await state.nvrs.get(key);
     const perLevel = IMAGE_PER_LEVEL[archive.format];
     const list = regions ?? Array.from({ length: perLevel }, (_, m) => m);
+    // 段と区画を別々に確かめる(段 0・区画 32 が段 1・区画 0 を指さないように。§3.10)。
+    if (!inRange(level, IMAGE_LEVELS)) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `段が範囲外: ${level}` });
+    const outside = list.find((region) => !inRange(region, perLevel));
+    if (outside !== undefined) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `区画が範囲外: ${level} ${outside}` });
     return list.map((region) => {
       const k = level * perLevel + region;
-      const entry = archive.entries[k];
-      if (entry === undefined) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `区画が範囲外: ${level} ${region}` });
+      // nvr の画像のエントリは段 4 つ分そろう(数の違う nvr は NvrArchive が NVR_TYPE で拒む)。
+      const entry = archive.entries[k]!;
       // nvr 全体の view を送らないよう写す。
       const bytes = new Uint8Array(entry.data);
       const mime = tileMime(bytes);

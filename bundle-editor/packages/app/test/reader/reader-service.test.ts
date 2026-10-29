@@ -246,13 +246,13 @@ describe('UT-W119 ReaderService は Electron に依存せず、open は 1 プロ
   });
 });
 
-describe('UT-472 知らない地点・範囲外の区画・知らない op・点群の無いデータセットは INTERNAL、地図は null、prefetch は知らない地点を飛ばす', () => {
-  it('UT-472 a〜g', async () => {
+describe('UT-472 知らない地点・範囲外の段と区画・知らない op・点群の無いデータセットは INTERNAL、地図は null、prefetch は知らない地点を飛ばす', () => {
+  it('UT-472 a〜h', async () => {
     opened = await openViewer({
       siteModel: null,
       datasets: [
         { folder: 'p', panoramas: [{ name: '00000' }, { name: '00001' }] },
-        { folder: 'c', panoramas: [{ name: '00000' }], cloud: {} },
+        { folder: 'c', format: 'cubemap', panoramas: [{ name: '00000' }], cloud: {} },
       ],
     });
     const { reader } = opened;
@@ -264,6 +264,16 @@ describe('UT-472 知らない地点・範囲外の区画・知らない op・点
     expect(await codes(reader.request('markers', { pano: '5/00000' }, 'markers').response)).toBe('INTERNAL');
     expect(await codes(reader.request('panoLevel', { pano: '0/00000', level: 9, regions: [0] }).response)).toBe('INTERNAL');
     expect((await reader.request('panoLevel', { pano: '0/00000', level: 3, regions: [31] }).response).ok).toBe(true);
+    // h 段と区画の境目のちょうどとその外(正距円筒 32・キューブ 48)。段 0・区画 32 が段 1・区画 0 を返さない。
+    const level = (pano: string, lv: number, regions: number[]) => reader.request('panoLevel', { pano, level: lv, regions }).response;
+    const oks = async (pano: string, cases: [number, number[]][]) => Promise.all(cases.map(async ([lv, r]) => (await level(pano, lv, r)).ok));
+    expect(await oks('0/00000', [[0, [0]], [0, [31]], [3, [0]], [0, [32]], [0, [-1]], [-1, [0]], [4, [0]], [0, [0, 32]], [0.5, [0]], [0, [1.5]]])).toEqual([
+      true, true, true, false, false, false, false, false, false, false,
+    ]);
+    expect(await oks('1/00000', [[0, [47]], [3, [47]], [0, [48]], [4, [0]]])).toEqual([true, true, false, false]);
+    expect(await codes(level('0/00000', 0, [32]))).toBe('INTERNAL');
+    expect(await codes(level('1/00000', 0, [48]))).toBe('INTERNAL');
+    expect(await codes(level('0/00000', 4, [0]))).toBe('INTERNAL');
     // d 知らない op。
     const bogus = reader.request('bogus' as never, {} as never);
     expect(await codes(bogus.response)).toBe('INTERNAL');

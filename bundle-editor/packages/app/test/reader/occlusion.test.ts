@@ -1,4 +1,4 @@
-// reader/occlusion.ts・ReaderService の markers(詳細設計 §4.21・機能設計 §4.12。test-unit/app-reader.yml の UT-458・UT-459・UT-W115・UT-W116)。
+// reader/occlusion.ts・ReaderService の markers(詳細設計 §4.21・機能設計 §4.12。test-unit/app-reader.yml の UT-458・UT-459・UT-W115・UT-W116・UT-W120・UT-W127)。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NvrArchive, type DepthMap } from '@bundle-editor/core';
 import { DepthLookup, isPointVisible } from '../../src/reader/occlusion.ts';
@@ -204,12 +204,31 @@ describe('UT-W120 DepthLookup はキューブの深度も引き、タイルの�
     expect(calls).toEqual([197, 195]);
   });
 
-  it('UT-W120 c 2 回目も区画が変われば (5 → 3 → 7) そこで打ち切って 7 のタイルを引き、画素が無ければ 0', () => {
+  it('UT-W120 c 2 回目も区画が変われば (5 → 3 → 7) そこで打ち切って 7 のタイルを引く', () => {
     const run = (last: readonly [number, number]) => {
       const { archive, calls } = fakeArchive({ 197: [8, 8], 195: [16, 2], 199: last }, [8, 4]);
       return { depth: new DepthLookup('cubemap', archive).depthAt([1, 0, 0]), calls };
     };
     expect(run([4, 4])).toEqual({ depth: 199, calls: [197, 195, 199] });
-    expect(run([1, 1])).toEqual({ depth: 0, calls: [197, 195, 199] });
+    expect(run([1, 1])).toEqual({ depth: 199, calls: [197, 195, 199] });
+  });
+});
+
+describe('UT-W127 DepthLookup は区画が 2 回変わっても、最後に替えたタイルの大きさで画素の位置を求め直す', () => {
+  it('UT-W127 5 → 3 → 7 で 7 のタイルが 2 × 2', () => {
+    // 番号 k のタイルの画素 i は k × 1000 + i(= 位置で値が変わる)。
+    const calls: number[] = [];
+    const sizes: Readonly<Record<number, readonly [number, number]>> = { 197: [8, 8], 195: [16, 2], 199: [2, 2] };
+    const fake: Pick<NvrArchive, 'decodeDepth'> = {
+      decodeDepth: (k: number): DepthMap => {
+        calls.push(k);
+        const [width, height] = sizes[k] ?? [8, 4];
+        return { width, height, values: Uint32Array.from({ length: width * height }, (_, i) => k * 1000 + i) };
+      },
+    };
+    const depth = new DepthLookup('cubemap', fake as unknown as NvrArchive).depthAt([1, 0, 0]);
+    expect(calls).toEqual([197, 195, 199]);
+    // 2 × 2 で求めた (1, 0, 0) の画素は (0, 0)(16 × 2 の大きさで求めた (0, 1) を使うと 199.002 m になる)。
+    expect(depth).toBe(199);
   });
 });

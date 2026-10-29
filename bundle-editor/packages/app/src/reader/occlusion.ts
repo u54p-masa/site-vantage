@@ -51,17 +51,17 @@ export class DepthLookup {
   /** 局所座標の方向 d の深度(m。0 は距離なし)。 */
   depthAt(d: Vec3): number {
     // まず大きさに依らない区画を求め、そのタイルの大きさで画素を引き直す(境目で区画が変われば、そちらを使う)。
+    // タイルを替えるたびに、そのタイルの大きさで画素の位置を求め直す(前のタイルの大きさの位置を使わない)。区画が変わるのは 2 回までで打ち切る。
     let region = pixelOfDirection(this.#format, d, 64, this.#format === 'equirect' ? 64 : 32).region;
-    for (let i = 0; i < 2; i++) {
-      const tile = this.#tile(region);
-      const p = pixelOfDirection(this.#format, d, tile.width, tile.height);
-      if (p.region === region || i === 1) {
-        const t = p.region === region ? tile : this.#tile(p.region);
-        return (t.values[p.py * t.width + p.px] ?? 0) / 1000;
-      }
+    let tile = this.#tile(region);
+    let p = pixelOfDirection(this.#format, d, tile.width, tile.height);
+    for (let changes = 0; p.region !== region && changes < 2; changes++) {
       region = p.region;
+      tile = this.#tile(region);
+      p = pixelOfDirection(this.#format, d, tile.width, tile.height);
     }
-    return 0;
+    // p はこのタイルの大きさで求めたので、画素はいつもタイルの中にある(pixelOfDirection が端で範囲に丸める)。
+    return tile.values[p.py * tile.width + p.px]! / 1000;
   }
 }
 
