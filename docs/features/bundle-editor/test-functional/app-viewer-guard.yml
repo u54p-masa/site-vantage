@@ -1,0 +1,251 @@
+# test-functional.yml の分割パーツ(デスクトップアプリのプロジェクトファイル・閲覧の異常系・非破壊とオフライン・辞書。FT-66〜FT-79。機能設計書 §1.4・§2.7・§2.8・§2.15・§2.16・§4.9・§4.14〜§4.16)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 起動(手順 L・確認 W・待ちの上限)は test-functional.md §2.11、ダイアログ(手順 D)・開く(手順 O)・試験用の口(口 H)・画面の読み方・
+# スクリーンショットの比べ方は §2.12、要約の控え(手順 S)は §2.13、マーカーの走査(手順 M・手順 Mm)は §2.14、判定 N は §2.15、
+# 準備(手順 C)と後片付けは §2.16。E1 は §2.4。段を待つ: ビューの右下の解像度の表示が「(4 / 4 段)」になるまで待つ。
+# 隣のプロジェクトファイル: VLX のコピーなら作業フォルダの level-scan_2026-10-29.mask.json。init は CLI の bundle-editor init。
+# 権限で書けなくするケース(chmod 555)は root でない利用者で流す(root なら、その手順は実施不能として記録する)。
+
+cases:
+  # ── プロジェクトファイル ──
+  - id: FT-66
+    title: 隣にプロジェクトファイルが無ければ新規で始まり、保存で隣に作り、開き直すと一緒に開かれる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.7, §2.15"
+    precondition: "手順 C で VLX サンプルをコピーする。コピーに bundle-editor init -o <作業フォルダ>/ref.mask.json を実行する。"
+    steps:
+      - "手順 L で起動し、手順 D で保存のダイアログを差し替えてから、手順 O でコピーを開く。プロジェクト名・窓の題を読む。"
+      - "Ctrl+S を押し、作業フォルダのファイル一覧・プロジェクト名・保存のダイアログが呼ばれた回数を読む。"
+      - "アプリを閉じ、手順 L で起動し直して手順 O でコピーを開き、プロジェクト名とビューの文字を読む。"
+    expected:
+      - "手順 1 でプロジェクト名が「(新規)」で、名前の後ろに ● が無く、題の先頭に * が無い。"
+      - "手順 2 で隣のプロジェクトファイルができ、JSON として ref.mask.json と同じ値。プロジェクト名がそのファイル名になる。保存のダイアログは呼ばれていない。"
+      - "手順 3 でプロジェクト名がそのファイル名で、識別の不一致などの知らせが出ない。"
+      - "判定 N を満たす(保存したプロジェクトファイルを除く)。"
+    cleanup: "後片付け(test-functional.md §2.16)。"
+
+  - id: FT-67
+    title: 隣のプロジェクトファイルが識別の不一致・検査違反・新しい版なら開かずに理由を出し、保存は別名で保存へ回して上書きしない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.15, §4.14"
+    precondition: "手順 C で VLX サンプルをコピーする。init で作ったプロジェクトファイルを写して、source の serial だけを変えた s.json、volumes を文字列 x にした x.json、version を 2 にした v.json を作業フォルダ内のフォルダ src に作る。"
+    steps:
+      - "s・x・v のそれぞれについて次を行う: そのファイルを隣のプロジェクトファイルの名前で写し、SHA-256 を控える。手順 L で起動し、手順 D で保存のダイアログに <作業フォルダ>/saved-<s|x|v>.mask.json を返させ、手順 O でコピーを開く。"
+      - "プロジェクト名と、出た知らせの文字を読む。Ctrl+S を押し、保存のダイアログが呼ばれた回数を読む。アプリを閉じ、隣のプロジェクトファイルを消す。"
+    expected:
+      - "3 回とも、プロジェクト名が「(新規)」で、知らせが日本語で出る。知らせは s では serial、x では volumes、v では新しい版のツールで作られた旨を示す。"
+      - "3 回とも、Ctrl+S で保存のダイアログが 1 回呼ばれ、saved-<名>.mask.json が init と同じ値で作られる。隣のプロジェクトファイルの SHA-256 が控えた値と同じ。"
+    cleanup: "後片付け。"
+
+  - id: FT-68
+    title: プロジェクトを開くは識別が一致するものだけを開き、新規作成は空の新規に戻す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.7, §2.15"
+    precondition: "手順 C で VLX サンプルをコピーする。コピーに bundle-editor init -o <作業フォルダ>/p/ok.mask.json を実行し、それを写して source の serial だけを変えた p/s.mask.json を作る。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。"
+      - "手順 D で開くダイアログに p/ok.mask.json を返させ、「開く ▾」→「プロジェクトを開く」を押す。プロジェクト名と、ダイアログの options を読む。"
+      - "同じく p/s.mask.json で開き、知らせとプロジェクト名を読む。続けて開くダイアログを取り消しにして同じ操作をし、プロジェクト名を読む。"
+      - "「開く ▾」→「プロジェクトを新規作成」を押し、プロジェクト名と作業フォルダのファイル一覧を読む。"
+    expected:
+      - "手順 2 でプロジェクト名が ok.mask.json になる。options の filters に拡張子 json がある。"
+      - "手順 3 で serial の不一致を示す日本語の知らせが出て、プロジェクト名が ok.mask.json のまま。取り消しの後も ok.mask.json のまま。"
+      - "手順 4 でプロジェクト名が「(新規)」になり、作業フォルダにファイルが増えていない。"
+      - "p の 2 つのファイルの SHA-256 が実行前と同じ。"
+    cleanup: "後片付け。"
+
+  - id: FT-69
+    title: 別名で保存は選んだ所へ書いてそのファイルを開いている状態にし、bundle と同じパスと書けない場所には書かずに理由を出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.6, §2.15, §4.14"
+    precondition: "手順 C で VLX サンプルをコピーする。作業フォルダ内に空のフォルダ as と、chmod 555 にした ro を作る。コピーの SHA-256 を控える。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。"
+      - "手順 D で保存のダイアログに as/x.mask.json を返させて Ctrl+Shift+S を押す。プロジェクト名とダイアログの options を読む。"
+      - "保存のダイアログにコピーのパスを返させ、「保存 ▾」→「別名で保存」を押して知らせを読む。ro/y.mask.json でも同じことをする。"
+      - "as/x.mask.json の更新時刻を控え、1 秒待って「保存 ▾」→「保存」を押す。"
+    expected:
+      - "手順 2 で as/x.mask.json が init と同じ値で作られ、プロジェクト名が x.mask.json になる。options の既定の名前が level-scan_2026-10-29.mask.json。"
+      - "手順 3 で、どちらも日本語の知らせが出て(コピーでは bundle と同じパスである旨)、プロジェクト名が x.mask.json のまま。ro/y.mask.json が無く、コピーの SHA-256 が控えた値と同じ。"
+      - "手順 4 で保存のダイアログが呼ばれず、as/x.mask.json の更新時刻が新しくなる。"
+    cleanup: "ro を chmod 755 に戻してから、後片付け。"
+
+  # ── bundle の切り替えと開けない bundle ──
+  - id: FT-70
+    title: 別の bundle を開くと一覧・状態・プロジェクトが切り替わり、前の読み取りプロセスと一時作業領域が片付く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.4, §2.7, §4.9, §4.15"
+    precondition: "手順 C で M6 と VLX の両サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O で M6 のコピーを開く。口 H の一時作業領域のパスが出て、そのフォルダができるまで待つ。口 H で世代 g1・pid・一時作業領域 w1 を読む。"
+      - "手順 D で開くダイアログを取り消しにして Ctrl+O を押し、窓の題と一覧を読む。"
+      - "手順 O で VLX のコピーを開く。窓の題・一覧・状態の欄・プロジェクト名を読み、10 秒待って口 H を読む。"
+    expected:
+      - "手順 2 の後も題と一覧が M6 のまま。"
+      - "手順 3 で題・一覧・状態の欄の bundle の行が VLX の控えのものになり、プロジェクト名が「(新規)」。"
+      - "口 H の世代が g1 と違い、g1 の pid のプロセスが無く(kill(pid, 0) が ESRCH)、w1 が無い。"
+    cleanup: "後片付け。"
+
+  - id: FT-71
+    title: 開けないファイルは core のエラーの文言を出して開かず、開いていた bundle と読み取りプロセスをそのまま残す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.9, §4.14, §2.16"
+    precondition: "手順 C で VLX サンプルをコピーする。作業フォルダ内に中身が文字列 dummy の dummy.bundle と、E1 でコピーから bundle_<serial>.json を除いた none.bundle を作る。CLI で bundle-editor inspect none.bundle を実行し、標準エラーの原因の文言を控える。"
+    steps:
+      - "手順 L で起動し、手順 O で dummy.bundle を開こうとし、ビューの文字と知らせを読む。"
+      - "手順 O でコピーを開き、口 H で世代 g1 と pid を読む。"
+      - "手順 O で dummy.bundle、続けて none.bundle を開こうとし、それぞれの知らせを読む。10 秒待って、窓の題・一覧・状態の欄と口 H を読む。"
+    expected:
+      - "手順 1 で日本語のエラーの知らせが出て、ビューに「bundle を開いてください」が残り、一覧が空。"
+      - "手順 3 の dummy.bundle の知らせが日本語で dummy.bundle を示し、none.bundle の知らせが控えた CLI の文言を含む。"
+      - "手順 3 の後の題・一覧・状態の欄が VLX のコピーのまま。口 H の世代が g1 で、生きている読み取りプロセスが g1 の pid の 1 つだけ。"
+    cleanup: "後片付け。"
+
+  # ── 地点・データセットの異常 ──
+  - id: FT-72
+    title: nvr の無い地点は選べず警告に数え、nvr の壊れた地点はその地点だけ理由を出して、他の地点へは移れる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.8, §2.9, §2.14, §2.16, §4.9, §4.14"
+    precondition: "手順 C で VLX サンプルをコピーする。info.list の先頭の番号を n1、それに続く hidden でない 2 つの番号を n2・n3 とし、E1 でコピーから、pano/<n1>.nvr を除き、<n3> の nvr の先頭から 100 バイト目の 1 バイトを反転した m.bundle を作る。CLI で m.bundle に inspect と roundtrip を実行し、それぞれの標準エラーの警告と原因の文言を控える。"
+    steps:
+      - "手順 L で起動し、手順 O で m.bundle を開く。一覧の n1 の行・選ばれた行・状態の欄の警告の行を読む。"
+      - "警告の行を押して出た一覧の文字を読み、閉じる。一覧の n1 の行を押し、選ばれた行と表示の行を読む。"
+      - "一覧の n3 の行を押し、上限の時間だけ待ってビューの文字を読む。続けて n2 の行を押し、段を待って、ビューの文字とスクリーンショットを読む。"
+    expected:
+      - "n1 の行が「(画像なし)」を添えて並ぶ。最初に選ばれた行と表示の行が n2。警告の行に 1 以上の件数が出る。"
+      - "警告の一覧が、控えた inspect の警告の文言(n1 を示す)を含む。n1 の行を押しても選ばれた行と表示の行が変わらない。"
+      - "n3 でビューに表示できない旨と、控えた roundtrip の原因の文言(n3 を示す)が出る。"
+      - "n2 へ移ると、その文言が消え、スクリーンショットが空でない。"
+    cleanup: "後片付け。"
+
+  - id: FT-73
+    title: hidden の地点は一覧に「(非表示)」で並んで選べるが、最初の地点・マーカー・2D 地図からは外れる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.8, §2.11, §2.13, §4.9"
+    precondition: "手順 C で VLX サンプルをコピーする。info.list の先頭の 2 つの番号を n1・n2 とし、E1 でコピーの panorama_visibility.json の n1 の hidden を true に、n2 を false にした h.bundle を作り、控えを取り直す。"
+    steps:
+      - "手順 L で起動し、手順 O で h.bundle を開く。確認 W を行い、段を待つ。一覧の n1 の行と選ばれた行を読む。"
+      - "手順 M でマーカーを集めて F、手順 Mm で地図のマーカーを集めて G とする。"
+      - "一覧の n1 の行を押し、状態の欄の表示の行が変わるまで待つ。"
+    expected:
+      - "n1 の行が「(非表示)」を添えて並び、最初に選ばれた行と表示の行が n2。"
+      - "F と G のどちらにも n1 が無い。G が空でない。"
+      - "手順 3 で表示の行と選ばれた行が n1 になる。"
+    cleanup: "後片付け。"
+
+  - id: FT-74
+    title: 点群の壊れたデータセット・読めない地図と site_model.json は描かずに警告に足し、他は描く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.13, §2.14, §4.14"
+    precondition: "手順 C で M6 サンプルをコピーする。控えで、点群を持つデータセット D1 と、地図の素材を持つ別のデータセット D2 を選ぶ。E1 でコピーから、D1 の cloud/octree.bin を 16 バイトの 0 に、D2 の maps/map.2cm.yaml から origin の行を除き、site_model.json を文字列 { に差し替えた bad.bundle を作る。"
+    steps:
+      - "手順 L で起動し、手順 O で bad.bundle を開く。確認 W を行い、段を待つ。階のタブの有無を読み、手順 Mm で G を集める。"
+      - "点群を押し、読み込みの行から準備の進みが消えるまで待って、「表示 <n> / 上限 <m> 点」とスクリーンショットを読む。"
+      - "状態の欄の警告の行を押し、出た一覧の文字を読む。"
+    expected:
+      - "階のタブが無い。G が空でなく、hidden でない地点だけからなる。"
+      - "n が 0 より大きく、スクリーンショットが空でない。"
+      - "警告の一覧に、D1 の点群が読めない旨・D2 の地図が読めない旨・site_model.json が読めない旨の 3 つ(日本語。D1・D2 はフォルダ名か表示名で示す)がある。"
+    cleanup: "後片付け。"
+
+  - id: FT-75
+    title: 一時作業領域が作れないと点群を描かずにその旨を出し、パノラマ表示は続ける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.14, §4.15"
+    precondition: "手順 C で VLX サンプルをコピーする。作業フォルダ内に chmod 555 にしたフォルダ tmp-ro を作る。"
+    steps:
+      - "手順 L の TMPDIR を tmp-ro にして起動し、手順 O でコピーを開く。確認 W を行い、段を待つ。"
+      - "点群を押し、30 秒待って、ビューの文字と「表示 <n> / 上限 <m> 点」を読む。"
+      - "パノラマを押し、段を待って、状態の欄の表示の行とビューのスクリーンショットを読む。"
+    expected:
+      - "手順 1 で段の表示が「(4 / 4 段)」になる。"
+      - "手順 2 でビューに一時作業領域が作れない旨が日本語で出て、n が 0。"
+      - "手順 3 で表示の行が p で、スクリーンショットが空でない。tmp-ro の中が空。"
+    cleanup: "tmp-ro を chmod 755 に戻してから、後片付け。"
+    note: "Chromium が TMPDIR を使って起動できない場合は実施不能として記録し、報告する。"
+
+  - id: FT-76
+    title: 読み取りプロセスが異常終了すると、その旨を出して bundle を閉じた状態に戻り、一時作業領域が消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.4, §4.14, §4.15"
+    precondition: "手順 C で VLX サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。口 H の一時作業領域のパス w が出て、そのフォルダができるまで待つ。"
+      - "口 H で今の読み取りプロセスを kill する。10 秒待って、ビューの文字・一覧・上のバーのボタンの状態を読み、w の有無を見る。"
+      - "手順 O でコピーを開き直し、状態の欄の表示の行を読む。"
+    expected:
+      - "手順 2 でビューに読み取りプロセスが終わった旨が日本語で出る。一覧が空で、保存 ▾・パノラマ・点群が押せない。w が無い。"
+      - "手順 3 で表示の行が p になる。"
+    cleanup: "後片付け。"
+
+  - id: FT-77
+    title: 起動時に、前回の異常終了で残ったアプリの一時作業領域だけを消す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.15"
+    precondition: "手順 C(サンプルはコピーしない)。/proc に無い pid を d、試験の script の pid を a とし、tmp の下に、中にファイルを 1 つ置いたフォルダ bundle-editor-app-<d>-x1・bundle-editor-app-<a>-x2・bundle-editor-<d>-x3 を作る。"
+    steps:
+      - "手順 L で起動し、10 秒待って tmp の下の一覧を読む。"
+    expected:
+      - "bundle-editor-app-<d>-x1 が無い。"
+      - "bundle-editor-app-<a>-x2 と bundle-editor-<d>-x3 が中身ごと残る。"
+    cleanup: "後片付け。"
+
+  # ── 非破壊とオフライン・辞書 ──
+  - id: FT-78
+    title: 両サンプルで地点の移動と表示の切り替えをひととおり行っても、bundle とフォルダを変えず、外への要求を出さない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §4.15, §4.16, §2.12"
+    precondition: "手順 C で M6 と VLX の両サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O で M6 のコピーを開く。確認 W を行う。"
+      - "一覧で別のデータセットの地点へ移る。手順 M で集めたマーカーの 1 つをクリックして移る。手順 Mm で集めた地図のマーカーの 1 つをクリックして移る。点群へ切り替えて準備が済むまで待ち、軌道とズームをしてからパノラマへ戻る。"
+      - "手順 O で VLX のコピーを開き、手順 2 と同じ操作をする。"
+      - "口 H で取り消した要求の数と URL を読み、アプリを閉じる。"
+    expected:
+      - "手順 2・3 の移動のたびに、状態の欄の表示の行が移動先になる。"
+      - "M6 と VLX のコピーの両方について判定 N を満たす(保存したプロジェクトファイルは無い)。"
+    cleanup: "後片付け。"
+
+  - id: FT-79
+    title: 画面の文言はすべて辞書から引かれ、辞書は app:// から配られ、core のエラーと警告の文言は CLI の辞書と同じものを持つ
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.16"
+    precondition: "手順 C で M6 サンプルをコピーする。packages/cli/src/i18n/ja.json の error と warning の値を控える。"
+    steps:
+      - "手順 L で起動し、開く前・「開く ▾」を広げた状態の document.body.innerText を採る。"
+      - "手順 O でコピーを開き、パノラマ表示・点群表示(準備が済んだ後)・「保存 ▾」を広げた状態の innerText を採る。"
+      - "レンダラで fetch('app://bundle-editor/i18n/ja.json') を実行して JSON として読む。口 H で取り消した要求の数を読む。"
+    expected:
+      - "採った文字に、辞書のキーの形(英字で始まる語を . でつないだ語だけの行)と、埋め込まれていない {{ }} が無い。"
+      - "画面の文字に「bundle を開く」「プロジェクトを開く」「プロジェクトを新規作成」「保存」「別名で保存」「(新規)」がある。"
+      - "手順 3 の JSON の error と warning が、控えた CLI の辞書の値と同じ。"
+      - "取り消した要求の数が 0。"
+    cleanup: "後片付け。"

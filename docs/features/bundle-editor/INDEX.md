@@ -23,7 +23,7 @@
 | | 　2.5. PLY (L146) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
 | | 　2.6. プロジェクトファイルのスキーマ (L155) | 4.0KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
 | | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L190) | 2.3KB | もの | 置き場 | 作る時 | 消す時 | |
-| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 18.1KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
+| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 18.3KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
 | | 　1.5. アプリのファイル構成 (L3) | 2.4KB |  |
 | | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.5KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
 | | 　1.7. アプリと既存コードの結合点 (L50) | 0.8KB | core: 公開 API と §3.8 で足す口だけを使う。方向と画素の式(機能設計 §3.9)は … |
@@ -32,8 +32,8 @@
 | | 　2.10. アプリの一時作業領域 (L86) | 0.9KB | 点群の作業領域は、読み取りプロセスが最初の cloudPrepare で OS の一時フォルダに m… |
 | | 　3.8. core の公開 API に足すもの (L93) | 1.1KB | 名前 | 変更 | 責務 | |
 | | 　3.9. preload の口と ipc (L104) | 1.8KB | window に出す口の型 BundleEditorBridge とチャネル名(be: で始める)の… |
-| | 　3.10. 読み取りプロセスの口(MessagePort) (L122) | 3.8KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
-| | 　3.11. アプリの辞書 (L156) | 1.1KB | アプリの辞書 src/renderer/i18n/ja.json はアプリの文言だけを持つ。名前空間… |
+| | 　3.10. 読み取りプロセスの口(MessagePort) (L122) | 4.0KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
+| | 　3.11. アプリの辞書 (L157) | 1.1KB | アプリの辞書 src/renderer/i18n/ja.json はアプリの文言だけを持つ。名前空間… |
 | [detailed-design/03-interface.md](detailed-design/03-interface.md) | (全体) | 20.5KB | index.ts が値として export するのはこの表の 21 個だけで、表と index.ts… |
 | | 3. I/F 詳細設計(API / I/F ファイル) (L3) | 0.0KB |  |
 | | 　3.1. core の公開 API (L5) | 4.1KB |  |
@@ -43,34 +43,34 @@
 | | 　3.5. CLI のコマンドと終了コード (L88) | 1.9KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
 | | 　3.6. --json の形 (L105) | 5.6KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
 | | 　3.7. 表示文言の辞書 (L161) | 2.4KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
-| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 21.2KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
+| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 22.5KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
 | | 　4.20. メイン(main/) (L3) | 1.6KB |  |
-| | 　4.21. 読み取りプロセス(reader/) (L12) | 2.8KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
-| | 　4.22. レンダラの部品とサービス(renderer/) (L23) | 1.9KB | 部品は状態を持たず、サービスの signals を読んで描き、操作をサービスへ渡す。部品は機能設計 … |
-| | 　4.23. ビュー(renderer/view/) (L41) | 3.2KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
-| | 　4.24. 2D 地図(renderer/map/) (L58) | 1.0KB | MapModel(純粋)が階ごとの範囲・画面とサイト座標の変換・マーカーの当たり(8 px 以内で最… |
-| | 　4.25. セキュリティの実装 (L65) | 1.5KB | 項目 | 実装 | |
-| | 　5.11. 開く・最初の表示 (L79) | 0.8KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
-| | 　5.12. 地点の移動と表示の切り替え (L87) | 1.3KB | NavigationService.moveTo は、前の移動を取り消して移動先の最下段を move… |
-| | 　5.13. 段の差し替えと最上段の区画 (L94) | 0.8KB | 最下段は全区画を 1 回の panoLevel で求め、そろってから貼る(欠けた区画を見せない)。中… |
-| | 　5.14. 点群の準備と LOD (L101) | 1.1KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
-| | 　5.15. マーカーの判定と先読み (L108) | 0.3KB | 最下段で表示を始めた地点ごとに 1 回 markers を求め、応答まで床のマーカーは出さない。古い… |
-| | 　5.16. 2D 地図の合成と階 (L113) | 0.3KB | 地図を持つデータセットごとに mapAssets を求め、createImageBitmap で復号… |
-| | 　5.17. プロジェクト・閉じる・切り替え (L118) | 1.1KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
-| | 　5.18. 単体試験の合成データと試験用の口 (L125) | 2.6KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
-| [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 18.2KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
+| | 　4.21. 読み取りプロセス(reader/) (L12) | 4.0KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
+| | 　4.22. レンダラの部品とサービス(renderer/) (L26) | 1.9KB | 部品は状態を持たず、サービスの signals を読んで描き、操作をサービスへ渡す。部品は機能設計 … |
+| | 　4.23. ビュー(renderer/view/) (L44) | 3.2KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
+| | 　4.24. 2D 地図(renderer/map/) (L61) | 1.0KB | MapModel(純粋)が階ごとの範囲・画面とサイト座標の変換・マーカーの当たり(8 px 以内で最… |
+| | 　4.25. セキュリティの実装 (L68) | 1.5KB | 項目 | 実装 | |
+| | 　5.11. 開く・最初の表示 (L82) | 0.8KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
+| | 　5.12. 地点の移動と表示の切り替え (L90) | 1.3KB | NavigationService.moveTo は、前の移動を取り消して移動先の最下段を move… |
+| | 　5.13. 段の差し替えと最上段の区画 (L97) | 0.8KB | 最下段は全区画を 1 回の panoLevel で求め、そろってから貼る(欠けた区画を見せない)。中… |
+| | 　5.14. 点群の準備と LOD (L104) | 1.1KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
+| | 　5.15. マーカーの判定と先読み (L111) | 0.3KB | 最下段で表示を始めた地点ごとに 1 回 markers を求め、応答まで床のマーカーは出さない。古い… |
+| | 　5.16. 2D 地図の合成と階 (L116) | 0.3KB | 地図を持つデータセットごとに mapAssets を求め、createImageBitmap で復号… |
+| | 　5.17. プロジェクト・閉じる・切り替え (L121) | 1.1KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
+| | 　5.18. 単体試験の合成データと試験用の口 (L128) | 2.6KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
+| [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 20.2KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
 | | 　4.12. マスクの計画(mask/plan.ts) (L3) | 2.6KB |  |
 | | 　4.13. 方向と画素(mask/projection.ts) (L17) | 2.8KB | 式は機能設計 §3.9 のとおり。局所座標の方向 d をサイト座標へは siteQuaternion… |
 | | 　4.14. 柱と 2D マスクの判定(mask/geometry.ts) (L29) | 1.6KB | 点の内外: 高さ → 外接矩形 → 多角形。多角形は先に辺の上(外積が 0 で線分の範囲)なら中とし… |
 | | 　4.15. パノラマのマスク(mask/pano-mask.ts) (L39) | 1.7KB | 隠れ(ボリュームごと): 最上段の円錐の中の画素の t_in を、その画素の深度の画素ごとに最小で集… |
-| | 　4.16. タイルのぼかし(mask/tile-blur.ts) (L49) | 2.3KB | sharp は worker の中で最初のパノラマの仕事のときに読み込み、sharp.concurr… |
+| | 　4.16. タイルのぼかし(mask/tile-blur.ts) (L49) | 2.4KB | sharp は worker の中で最初のパノラマの仕事のときに読み込み、sharp.concurr… |
 | | 　4.17. 点群のマスク(mask/cloud-mask.ts) (L61) | 1.8KB | 点のサイト座標は、整数座標 × scale + offset を site_transform の行… |
 | | 　4.18. 書き出しのレポート(mask/report.ts) (L72) | 0.8KB | 書き先: 出力名が .bundle(大文字小文字を問わない)で終われば、その部分を .report.… |
-| | 　4.19. worker の仕事とメモリ(マスクの適用) (L79) | 1.5KB | nvrMask: nvr のバイト列(所有権を移す)・型・姿勢・ボリューム・2D マスク・設定。返す… |
-| | 　5.8. マスクを当てる書き出しの流れ (L88) | 1.1KB | 1. §5.1 のとおり開く。出力先の検査に続けてレポートの書き先を検査する(§4.18)。 |
-| | 　5.9. パノラマ 1 枚(nvrMask) (L99) | 0.5KB | 1. nvr を解析し(§2.3)、深度タイルを全部復号して大きさを検査する(§4.13)。 |
-| | 　5.10. 平均色の集計(段 3) (L106) | 0.7KB | 1. 集計の候補ノードを持つデータセットごとに、候補ノードを元の offset の昇順に並べる。 |
-| [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 26.7KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
+| | 　4.19. worker の仕事とメモリ(マスクの適用) (L79) | 3.3KB | nvrMask: nvr のバイト列(所有権を移す)・型・姿勢・ボリューム・2D マスク・設定。返す… |
+| | 　5.8. マスクを当てる書き出しの流れ (L95) | 1.1KB | 1. §5.1 のとおり開く。出力先の検査に続けてレポートの書き先を検査する(§4.18)。 |
+| | 　5.9. パノラマ 1 枚(nvrMask) (L106) | 0.5KB | 1. nvr を解析し(§2.3)、深度タイルを全部復号して大きさを検査する(§4.13)。 |
+| | 　5.10. 平均色の集計(段 3) (L113) | 0.7KB | 1. 集計の候補ノードを持つデータセットごとに、候補ノードを元の offset の昇順に並べる。 |
+| [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 27.7KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
 | | 4. 関数・クラス等プログラムレベル設計 (L3) | 0.0KB |  |
 | | 　4.1. ZipReader (L5) | 1.0KB |  |
 | | 　4.2. ZipWriter と records (L13) | 2.1KB | records.ts はローカルヘッダ・中央ディレクトリの記録・ZIP64 の拡張フィールド・ZIP… |
@@ -82,18 +82,18 @@
 | | 　4.8. 書き出しの流れ(pipeline) (L58) | 1.2KB | plan.ts はエントリごとの扱いを決める: copy・nvr(データセットとパノラマの番号)・c… |
 | | 　4.9. worker プール (L65) | 2.6KB | WorkerPool は「仕事を渡して結果の Promise を得る」「閉じる」の 2 つの口を持ち… |
 | | 　4.10. 非破壊の判定(output-guard) (L77) | 1.2KB | 入力は realpath、出力先は在れば realpath、無ければ親フォルダの realpath … |
-| | 　4.11. CLI (L84) | 0.7KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
-| | 5. 主要な処理のプログラムレベル処理フロー (L90) | 0.0KB |  |
-| | 　5.1. 開くと仕分け(段 1・2) (L92) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND。§4.10 の判定の最初に置く)… |
-| | 　5.2. 書き出しのループ(段 3・4) (L100) | 1.4KB | 1. 書き始める前に、変換の単位の総数を数えて進捗の transform を始める(点群は hier… |
-| | 　5.3. 点群のまとまり (L110) | 0.7KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
-| | 　5.4. 検証(段 5。roundtrip のみ) (L117) | 1.3KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
-| | 　5.5. 中断と後片付け (L125) | 1.5KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
-| | 　5.6. init (L132) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
-| | 　5.7. 単体試験の合成データ (L138) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
-| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 7.6KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
-| | 6. 対応関係 (L3) | 4.7KB |  |
-| | 7. 既知の制約 (L42) | 2.7KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
+| | 　4.11. CLI (L84) | 1.6KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
+| | 5. 主要な処理のプログラムレベル処理フロー (L91) | 0.0KB |  |
+| | 　5.1. 開くと仕分け(段 1・2) (L93) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND。§4.10 の判定の最初に置く)… |
+| | 　5.2. 書き出しのループ(段 3・4) (L101) | 1.4KB | 1. 書き始める前に、変換の単位の総数を数えて進捗の transform を始める(点群は hier… |
+| | 　5.3. 点群のまとまり (L111) | 0.7KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
+| | 　5.4. 検証(段 5。roundtrip のみ) (L118) | 1.3KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
+| | 　5.5. 中断と後片付け (L126) | 1.5KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
+| | 　5.6. init (L133) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
+| | 　5.7. 単体試験の合成データ (L139) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
+| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 8.4KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 6. 対応関係 (L3) | 4.9KB |  |
+| | 7. 既知の制約 (L42) | 3.3KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
 | [detailed-design.md](detailed-design.md) | (全体) | 2.4KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 1.9KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 15.5KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
@@ -167,14 +167,14 @@
 | | 　2.1. 対象に含むもの (L31) | 0.8KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
 | | 　2.2. 後続タスクで追記するもの (L39) | 0.4KB | UI での編集(3D ボリュームと 2D マスクの配置、マスクの一覧と属性、UI からの書き出しとそ… |
 | | 　2.3. 対象に含まないもの (L44) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
-| | 3. 機能要件 (L51) | 13.8KB | REQ-1 bundle のストリームでの読み書き |
+| | 3. 機能要件 (L51) | 13.9KB | REQ-1 bundle のストリームでの読み書き |
 | | 4. 非機能要件 (L227) | 1.3KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 5. 受入基準 (L237) | 4.9KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
 | | 6. 制約・前提 (L264) | 0.0KB |  |
 | | 　6.1. 実装上の制約 (L266) | 1.4KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
 | | 　6.2. 既知の制約 (L277) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
-| [test-functional.md](test-functional.md) | (全体) | 14.6KB | feature: bundle-editor |
-| | 1. テストケース (L11) | 0.7KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
+| [test-functional.md](test-functional.md) | (全体) | 24.8KB | feature: bundle-editor |
+| | 1. テストケース (L11) | 1.0KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 1.0KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
 | | 　2.2. 試験データと作業フォルダ (L29) | 0.7KB | 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない): |
@@ -186,9 +186,15 @@
 | | 　2.8. nvr の加工(E2・E3) (L71) | 1.0KB | エントリの番号(機能設計書 §3.4): 正距円筒は段 l(0 が最も小さい段)のタイル k(行 ×… |
 | | 　2.9. 判定 R(書き出しの結果とレポートの一致) (L77) | 2.0KB | 手順 X の後に「判定 R を満たす」は次のすべてが成り立つことをいう(機能設計書 §2.4・§3.… |
 | | 　2.10. 画素と点の読み方 (L89) | 1.3KB | 段の画像: 正距円筒は段のタイル 32 枚を 8 列 × 4 行に並べた W × H の画像、キュー… |
-| | 3. 方針 (L97) | 1.7KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
-| | 4. 最新の実施状況 (L104) | 0.6KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
-| [test-system.md](test-system.md) | (全体) | 11.6KB | feature: bundle-editor |
+| | 　2.11. アプリの起動(手順 L。FT-52 以降) (L97) | 2.6KB | ビルド: bundle-editor/packages/app の build スクリプト(prod… |
+| | 　2.12. ダイアログ・試験用の口・画面の読み方 (L112) | 1.6KB | 手順 D(ダイアログの差し替え): メインの evaluate で、dialog の showOpe… |
+| | 　2.13. 要約の控え(手順 S) (L121) | 1.4KB | アプリの表示の期待値は、試験対象のコードを使わず Python の zipfile・json でコピ… |
+| | 　2.14. マーカーの走査(手順 M・手順 Mm) (L132) | 1.0KB | 手順 M(ビューのマーカー): パノラマ表示では、ビューを下向きに約 30° 向ける(上へ、ビューの… |
+| | 　2.15. 判定 N(閲覧の非破壊とオフライン) (L138) | 0.6KB | アプリを起こす前に、コピーの SHA-256 と、コピーのあるフォルダのファイル一覧を控える。「判定… |
+| | 　2.16. アプリのケースの準備と後片付け (L146) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
+| | 3. 方針 (L152) | 2.8KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
+| | 4. 最新の実施状況 (L161) | 0.6KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| [test-system.md](test-system.md) | (全体) | 16.3KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L20) | 0.0KB |  |
 | | 　2.1. 実行環境 (L22) | 0.7KB | devcontainer(Linux)の Node で、bundle-editor/ を機能設計の手… |
@@ -199,34 +205,40 @@
 | | 　2.6. nvr のタイルの照合(照合 T) (L65) | 0.5KB | 比べる 2 つの bundle から同じパノラマの nvr を取り出し、機能設計 §3.4 の配置(… |
 | | 　2.7. 画素の判定(期待範囲・判定 D・判定 S) (L71) | 1.2KB | 期待範囲: パノラマごと・段ごとに、「ぼかす」のボリュームについては画素の中心の視線(機能設計 §3… |
 | | 　2.8. 点群の照合(照合 P) (L79) | 1.0KB | 機能設計 §3.5 の配置で hierarchy.bin を辿ってノード名を付け、ノードを Brot… |
-| | 3. 方針 (L87) | 1.3KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
-| | 4. 最新の実施状況 (L94) | 0.6KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 8.4KB | feature: bundle-editor |
+| | 　2.9. アプリの起こし方と操作の手段(devcontainer) (L87) | 1.5KB | bundle-editor/ で npm ci・npm run build・npm run buil… |
+| | 　2.10. Windows の実機(利用者が行う) (L96) | 1.0KB | GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置… |
+| | 　2.11. 閲覧の地点の選び方 (L103) | 1.1KB | 同じ作業フォルダで実行した inspect --json の地点のサイト座標(footprint)と… |
+| | 3. 方針 (L111) | 2.1KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
+| | 4. 最新の実施状況 (L120) | 0.6KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
+| [test-unit.md](test-unit.md) | (全体) | 8.7KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.1KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
-| | 3. 方針 (L30) | 4.9KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
-| | 4. 最新の実施状況 (L48) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 3. 方針 (L30) | 5.2KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
+| | 4. 最新の実施状況 (L49) | 0.7KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
 | ファイル | 種別 | ケース数 | ID 範囲 |
 |---|---|---|---|
+| [test-functional/app-viewer-guard.yml](test-functional/app-viewer-guard.yml) | 定義 | 14 | FT-66 〜 FT-79 |
+| [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 14 | FT-52 〜 FT-65 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
 | [test-functional-results.yml](test-functional-results.yml) | 結果 | 32 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
+| [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 24 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 17 | ST-12 〜 ST-O7 |
 | [test-system-results.yml](test-system-results.yml) | 結果 | 18 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
-| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 20 | UT-520 〜 UT-W140 |
-| [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 27 | UT-450 〜 UT-W119 |
-| [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 19 | UT-490 〜 UT-W130 |
-| [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 15 | UT-420 〜 UT-W105 |
+| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 27 | UT-520 〜 UT-W146 |
+| [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
+| [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 26 | UT-490 〜 UT-W134 |
+| [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
 | [test-unit/bundle.yml](test-unit/bundle.yml) | 定義 | 16 | UT-30 〜 UT-W12 |
-| [test-unit/cli.yml](test-unit/cli.yml) | 定義 | 16 | UT-180 〜 UT-W57 |
-| [test-unit/compare-pool.yml](test-unit/compare-pool.yml) | 定義 | 11 | UT-150 〜 UT-160 |
+| [test-unit/cli.yml](test-unit/cli.yml) | 定義 | 17 | UT-180 〜 UT-W58 |
+| [test-unit/compare-pool.yml](test-unit/compare-pool.yml) | 定義 | 12 | UT-150 〜 UT-160 |
 | [test-unit/mask-cloud.yml](test-unit/mask-cloud.yml) | 定義 | 11 | UT-280 〜 UT-W86 |
-| [test-unit/mask-export.yml](test-unit/mask-export.yml) | 定義 | 14 | UT-300 〜 UT-W92 |
+| [test-unit/mask-export.yml](test-unit/mask-export.yml) | 定義 | 15 | UT-300 〜 UT-W93 |
 | [test-unit/mask-geometry.yml](test-unit/mask-geometry.yml) | 定義 | 15 | UT-210 〜 UT-W66 |
 | [test-unit/mask-pano.yml](test-unit/mask-pano.yml) | 定義 | 20 | UT-250 〜 UT-W78 |
 | [test-unit/mask-plan.yml](test-unit/mask-plan.yml) | 定義 | 14 | UT-230 〜 UT-W71 |
@@ -236,5 +248,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 10 | UT-110 〜 UT-W35 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 208 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 323 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

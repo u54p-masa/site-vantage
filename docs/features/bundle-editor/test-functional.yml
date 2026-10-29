@@ -15,14 +15,17 @@
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
 #
 # 作業フォルダ・照合 A / B / C・壊れた入力の作り方(E1)・異常系の共通判定(判定 J)は test-functional.md §2.2〜§2.5。
+# デスクトップアプリ(FT-52 以降)の起動・操作・判定の共通は test-functional.md §2.11〜§2.16。
 # FT-1〜FT-32 はこのファイル、FT-33 以降は meta.parts のパーツ(ケース ID は全パーツ横断で一意)。
 
 meta:
   feature: bundle-editor
   kind: functional
-  updated: 2026-10-29
+  updated: 2026-10-30
   parts:                              # このファイルの cases の後に、この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/mask-apply.yml  # マスクの適用(export --project のマスク。FT-33〜FT-51)
+    - test-functional/app-viewer.yml  # デスクトップアプリの閲覧の画面と操作(FT-52〜FT-65)
+    - test-functional/app-viewer-guard.yml  # デスクトップアプリのプロジェクトファイル・異常系・非破壊・辞書(FT-66〜FT-79)
 
 cases:
   # ── inspect ──
