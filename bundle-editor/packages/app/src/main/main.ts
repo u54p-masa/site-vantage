@@ -11,7 +11,7 @@ import { NetworkGuard } from './network-guard.ts';
 import { ReaderHost, type ReaderProcess } from './reader-host.ts';
 import { cleanStaleWorkDirs, removeWorkDirsOf } from './stale-work-dirs.ts';
 import { loadStrings } from './strings.ts';
-import { DEVTOOLS_ENV, TEST_HOOKS_ENV, createTestHooks, installTestHooks, isEnabledByEnv } from './test-hooks.ts';
+import { DEVTOOLS_ENV, TEST_HOOKS_ENV, createTestHooks, installTestHooks, isEnabledByEnv, workRootOf } from './test-hooks.ts';
 import { CloseGuard, SaveRequests, hardenSession, hardenWebContents, windowOptions } from './window.ts';
 
 /** packages/app(dist/main/main.mjs の 2 つ上)。 */
@@ -43,7 +43,9 @@ async function start(): Promise<void> {
     return;
   }
 
-  void cleanStaleWorkDirs(tmpdir());
+  // 一時作業領域の親フォルダ。読み取りプロセスの作る先・異常終了の後始末・前回の残りの掃除が同じものを見る(詳細設計 §2.10)。
+  const workRoot = workRootOf(testHooks, process.env, tmpdir());
+  void cleanStaleWorkDirs(workRoot);
 
   const guard = new NetworkGuard({ allowDevtools: devTools });
   const ses = session.defaultSession;
@@ -66,7 +68,8 @@ async function start(): Promise<void> {
       appContents()?.postMessage(CHANNELS.readerPort, { generation }, [port as Electron.MessagePortMain]);
     },
     onUnexpectedExit: (generation) => appContents()?.send(CHANNELS.readerExited, generation),
-    removeWorkDirs: (pid) => removeWorkDirsOf(tmpdir(), pid),
+    removeWorkDirs: (pid) => removeWorkDirsOf(workRoot, pid),
+    workRoot,
   });
   if (testHooks) installTestHooks(globalThis, createTestHooks(guard, host));
 

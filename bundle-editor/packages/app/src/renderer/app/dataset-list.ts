@@ -1,9 +1,10 @@
-// データセットとパノラマの一覧(機能設計 §2.8)。
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal } from '@angular/core';
+// データセットとパノラマの一覧(機能設計 §2.8)。開閉は dataset-open.ts(既定は畳み、今の地点を含むデータセットを広げる)。
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
+import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './dataset-open.ts';
 
 @Component({
   selector: 'be-dataset-list',
@@ -64,7 +65,7 @@ export class DatasetList {
   protected readonly nav = inject(NavigationService);
   readonly #session = inject(BundleSession);
   readonly #host = inject(ElementRef<HTMLElement>);
-  readonly #closed = signal<ReadonlySet<number>>(new Set());
+  readonly #open = signal<DatasetOpenState>(NO_OPEN);
 
   protected readonly groups = computed(() => {
     const summary = this.#session.summary();
@@ -77,16 +78,12 @@ export class DatasetList {
   });
 
   constructor() {
-    // 今の地点を含むデータセットは広げ、行を見える範囲へ送る。
+    // 今の地点が替わるたびに、その地点を含むデータセットを広げ、行を見える範囲へ送る。
+    // 開閉は今の地点の変化だけで追い(開閉と要約は untracked で読む)、利用者が畳んだものを地点が替わるまで広げ直さない。
     effect(() => {
       const key = this.nav.current();
       if (key === null) return;
-      const dataset = Number(key.split('/')[0]);
-      if (this.#closed().has(dataset)) {
-        const next = new Set(this.#closed());
-        next.delete(dataset);
-        this.#closed.set(next);
-      }
+      untracked(() => this.#open.set(withCurrent(this.#open(), this.#session.summary(), key)));
       requestAnimationFrame(() => {
         const el = (this.#host.nativeElement as HTMLElement).querySelector(`[data-key="${key}"]`);
         el?.scrollIntoView({ block: 'nearest' });
@@ -95,13 +92,10 @@ export class DatasetList {
   }
 
   protected isOpen(position: number): boolean {
-    return !this.#closed().has(position);
+    return openOf(this.#open(), this.#session.summary()).has(position);
   }
 
   protected toggle(position: number): void {
-    const next = new Set(this.#closed());
-    if (next.has(position)) next.delete(position);
-    else next.add(position);
-    this.#closed.set(next);
+    this.#open.set(toggled(this.#open(), this.#session.summary(), position));
   }
 }

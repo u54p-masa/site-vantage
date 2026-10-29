@@ -116,8 +116,8 @@ export interface WarningMessage {
 }
 export type FromReader = ResponseMessage | ProgressMessage | WarningMessage;
 
-/** メインと読み取りプロセスの間(parentPort)。 */
-export type HostToReader = { readonly t: 'init' } | { readonly t: 'shutdown' };
+/** メインと読み取りプロセスの間(parentPort)。init の workRoot は一時作業領域を作る親フォルダ(詳細設計 §2.10)。 */
+export type HostToReader = { readonly t: 'init'; readonly workRoot?: string } | { readonly t: 'shutdown' };
 export type ReaderToHost = { readonly t: 'workDir'; readonly path: string } | { readonly t: 'stopped' };
 
 /**

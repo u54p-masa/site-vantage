@@ -55,9 +55,12 @@ export interface FakeElectron {
   readonly forks: FakeUtility[];
 }
 
+/** utilityProcess の偽物。実物と同じく fork の直後は pid が無く、spawn() で pid が付いて 'spawn' を出し、exit の後は pid が消える。 */
 export class FakeUtility extends EventEmitter {
   static nextPid = 40000;
-  readonly pid = FakeUtility.nextPid++;
+  pid: number | undefined = undefined;
+  /** spawn した後に付く pid(試験が先に知るため)。 */
+  readonly spawnPid = FakeUtility.nextPid++;
   readonly messages: { message: unknown; transfer: unknown[] }[] = [];
   readonly killed = vi.fn(() => true);
   readonly modulePath: string;
@@ -70,6 +73,17 @@ export class FakeUtility extends EventEmitter {
   }
   kill(): boolean {
     return this.killed();
+  }
+  /** spawn させる(pid を付けて 'spawn' を出す)。 */
+  spawn(): this {
+    this.pid = this.spawnPid;
+    this.emit('spawn');
+    return this;
+  }
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    const r = super.emit(event, ...args);
+    if (event === 'exit') this.pid = undefined;
+    return r;
   }
 }
 
@@ -115,6 +129,8 @@ export function createFakeElectron(options: { lock?: boolean; isPackaged?: boole
       fork: vi.fn((path: string) => {
         const u = new FakeUtility(path);
         forks.push(u);
+        // 実物と同じく spawn は fork から戻った後に起きる。
+        queueMicrotask(() => u.spawn());
         return u;
       }),
     },

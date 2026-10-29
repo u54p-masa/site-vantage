@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのメイン main/・preload の安全の設定と口、読み取りプロセスの世代、閉じる確認、前回の残りの掃除、試験用の口、辞書の合成・ビルド UT-520〜UT-539 / UT-W140〜UT-W146。詳細設計 §2.10・§3.9・§3.11・§4.20・§4.25・§5.18)。
+# test-unit.yml の分割パーツ(アプリのメイン main/・preload の安全の設定と口、読み取りプロセスの世代、閉じる確認、前回の残りの掃除、試験用の口、辞書の合成・ビルド、spawn で付く pid、一時作業領域の親フォルダ UT-520〜UT-541 / UT-W140〜UT-W146。詳細設計 §2.10・§3.9・§3.11・§4.20・§4.25・§5.18)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Electron は起こさない。main/・preload の試験は vi.mock('electron') で app・BrowserWindow・protocol・session・dialog・ipcMain・utilityProcess・MessageChannelMain・contextBridge・ipcRenderer を偽物にし、登録されたハンドラを取り出して呼ぶ。時間は vi.useFakeTimers で回す。
 # ファイルが要る試験は os.tmpdir() の下に試験ごとのフォルダを作り、試験の後で消す。ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする。
@@ -329,6 +329,40 @@ cases:
       1. a の呼ぶ順は mergeI18n(packages/app)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 3 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}。
       2. a の sourcemap は 3 本とも真で ng build の構成は development、b は 3 本とも偽で production。a・b は process.exit を呼ばない。
       3. process.exit の引数は c が 2、d が 1。
+
+  - id: UT-540
+    type: blackbox
+    title: "読み取りプロセスの pid は fork の直後には無く spawn で付くので、ReaderHost は spawn の時点で控え、試験用の口と後始末はその pid を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/reader-host.ts の ReaderHost の start・info・異常終了と時間切れの後始末"
+    design_ref: "detailed-design.md §4.20、detailed-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
+    implemented: true
+    input: |-
+      utilityProcess の偽物(fork の直後は pid が無く、spawn() で pid が付いて spawn を出し、exit の後は pid が消える)で、試験ごとの一時フォルダを作業領域の親にする。a. 世代を起こし、spawn の前と後に info() を読む b. a の世代を確定し、その pid の作業領域を作ってから killCurrent し、exit させる c. 世代 1・2 を起こして 2 だけ spawn させ、その pid の作業領域を作り、commit(1) で 5,000 ms の時間切れまで待ってから世代 2 を exit させる
+    expected: |-
+      1. a は spawn の前の pid が undefined、後が spawn で付いた pid(info() の要素と完全一致)。
+      2. b は exit の後に子の pid が消えていても、作業領域の削除を 1 回呼び、spawn で付いた pid の作業領域が無くなり、レンダラへその世代を知らせる。
+      3. c は世代 2 を kill し、作業領域の削除を 1 回呼んで spawn で付いた pid の作業領域が無くなり、世代 2 が残らない。
+
+  - id: UT-541
+    type: blackbox
+    title: "一時作業領域の親フォルダは、試験用の口が有効なときだけ BUNDLE_EDITOR_TEST_WORK_ROOT を読み、作る先・異常終了の後始末・前回の残りの掃除が同じものを見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/test-hooks.ts の workRootOf と main/main.ts の配線"
+    design_ref: "detailed-design.md §5.18、detailed-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
+    implemented: true
+    input: |-
+      a. workRootOf を (有効, '/w')・(有効, なし)・(有効, '')・(無効, '/w') と既定 '/tmp' で呼ぶ。b〜d は BUNDLE_EDITOR_TEST_WORK_ROOT に試験ごとの一時フォルダ r を置いて main.ts を起動し、読み取りプロセスを 1 つ起こす: b. isPackaged 偽・BUNDLE_EDITOR_TEST_HOOKS=1(続けて確定し、spawn の後に pid の作業領域を r に作り、口の kill で exit させる) c. isPackaged 偽・BUNDLE_EDITOR_TEST_HOOKS なし d. isPackaged 真・BUNDLE_EDITOR_TEST_HOOKS=1
+    expected: |-
+      1. a は ['/w', '/tmp', '/tmp', '/tmp'] と完全一致する。
+      2. 前回の残りの掃除の引数と init の送り先が、b は [r] と {t: 'init', workRoot: r}、c・d は [OS の一時フォルダ] と {t: 'init', workRoot: OS の一時フォルダ} と完全一致する。
+      3. b は口の readers() が [{1, spawn で付いた pid, null}] と完全一致し、exit の後に r の下のその pid の作業領域が無くなる。
 
   - id: UT-W140
     type: whitebox

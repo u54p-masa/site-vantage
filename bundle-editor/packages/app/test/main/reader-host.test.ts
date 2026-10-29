@@ -1,4 +1,4 @@
-// main/reader-host.ts と before-quit(詳細設計 §4.20。test-unit/app-main.yml の UT-530・UT-531)。
+// main/reader-host.ts と before-quit(詳細設計 §4.20。test-unit/app-main.yml の UT-530・UT-531・UT-540)。
 import { EventEmitter } from 'node:events';
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,8 +36,14 @@ function setup(root?: string) {
       return removal;
     },
   });
+  // 起こして、fork から戻った後に spawn させる(実物と同じく pid は spawn で付く)。
+  const start = (): number => {
+    const g = host.start();
+    forks.at(-1)!.spawn();
+    return g;
+  };
   const shutdowns = () => forks.map((f, i) => (f.messages.some((m) => (m.message as { t: string }).t === 'shutdown') ? i + 1 : 0)).filter(Boolean);
-  return { host, forks, toRenderer, exited, shutdowns, removals };
+  return { host, forks, toRenderer, exited, shutdowns, removals, start };
 }
 
 describe('UT-530 ReaderHost は世代ごとに読み取りプロセスを起こして port を両端へ配り、commit は他を、discard はその世代を止める', () => {
@@ -76,9 +82,9 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
     try {
       // a: 世代 2 を止め、4,999 ms では kill せず 5,000 ms で kill して作業領域を消す。
       const a = setup(root);
-      a.host.start();
-      a.host.start();
-      await mk(a.forks[1]!.pid);
+      a.start();
+      a.start();
+      await mk(a.forks[1]!.spawnPid);
       vi.useFakeTimers();
       const committing = a.host.commit(1);
       await vi.advanceTimersByTimeAsync(4_999);
@@ -89,12 +95,12 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
       a.forks[1]!.emit('exit', 0);
       await committing;
       expect(a.removals).toHaveLength(1);
-      expect(await exists(a.forks[1]!.pid)).toBe(false);
+      expect(await exists(a.forks[1]!.spawnPid)).toBe(false);
 
       // b: 1,000 ms 後に exit すれば kill しない。
       const b = setup(root);
-      b.host.start();
-      b.host.start();
+      b.start();
+      b.start();
       vi.useFakeTimers();
       void b.host.commit(1);
       await vi.advanceTimersByTimeAsync(1_000);
@@ -105,25 +111,25 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
 
       // c: 止める指示なしに今の世代 1 が exit する。
       const c = setup(root);
-      c.host.start();
+      c.start();
       await c.host.commit(1);
-      await mk(c.forks[0]!.pid);
+      await mk(c.forks[0]!.spawnPid);
       c.forks[0]!.emit('exit', 1);
       expect(c.removals).toHaveLength(1);
       await Promise.all(c.removals);
-      expect(await exists(c.forks[0]!.pid)).toBe(false);
+      expect(await exists(c.forks[0]!.spawnPid)).toBe(false);
       expect(c.exited).toEqual([1]);
 
       // d: 止める指示なしに今でない世代 2 が exit する。
       const d = setup(root);
-      d.host.start();
+      d.start();
       await d.host.commit(1);
-      d.host.start();
-      await mk(d.forks[1]!.pid);
+      d.start();
+      await mk(d.forks[1]!.spawnPid);
       d.forks[1]!.emit('exit', 1);
       expect(d.removals).toHaveLength(1);
       await Promise.all(d.removals);
-      expect(await exists(d.forks[1]!.pid)).toBe(false);
+      expect(await exists(d.forks[1]!.spawnPid)).toBe(false);
       expect(d.exited).toEqual([]);
     } finally {
       vi.useRealTimers();
@@ -150,15 +156,15 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
   });
 });
 
-/** ReaderProcess の実物の口だけを持つ偽物(pid を undefined にできる)。 */
+/** ReaderProcess の実物の口だけを持つ偽物。pid は spawn(pid) で付く(spawn させなければ pid の無い子)。 */
 class BareProcess extends EventEmitter implements ReaderProcess {
   readonly messages: HostToReader[] = [];
   readonly kill = vi.fn(() => true);
   throwOnPost = false;
-  readonly pid: number | undefined;
-  constructor(pid: number | undefined) {
-    super();
+  pid: number | undefined = undefined;
+  spawn(pid: number): void {
     this.pid = pid;
+    this.emit('spawn');
   }
   postMessage(message: HostToReader): void {
     if (this.throwOnPost) throw new Error('終わりかけ');
@@ -169,14 +175,13 @@ class BareProcess extends EventEmitter implements ReaderProcess {
 describe('UT-W144 ReaderHost の残りの枝: 作業領域の知らせ・知らない世代・今でない世代の discard・killCurrent・二重の stop・pid の無い子・止める指示の失敗・今の世代の discard', () => {
   it('UT-W144 a〜h', async () => {
     const procs: BareProcess[] = [];
-    const pids: (number | undefined)[] = [];
     const removed: number[] = [];
     const exits: number[] = [];
     const timers: { fn: () => void; ms: number }[] = [];
     const cleared: unknown[] = [];
     const host = new ReaderHost({
       fork: () => {
-        const p = new BareProcess(pids.shift());
+        const p = new BareProcess();
         procs.push(p);
         return p;
       },
@@ -188,8 +193,13 @@ describe('UT-W144 ReaderHost の残りの枝: 作業領域の知らせ・知ら�
       setTimer: (fn, ms) => (timers.push({ fn, ms }), timers.length - 1),
       clearTimer: (t) => void cleared.push(t),
     });
-    pids.push(501, undefined, 503);
+    // 世代 2 は spawn させない(pid の無い子)。
+    const pids = [501, undefined, 503];
     expect([host.start(), host.start(), host.start()]).toEqual([1, 2, 3]);
+    procs.forEach((p, i) => {
+      const pid = pids[i];
+      if (pid !== undefined) p.spawn(pid);
+    });
     // a: workDir だけを控え、他の知らせは無視する。
     procs[0]!.emit('message', { t: 'workDir', path: '/tmp/bundle-editor-app-501-x' });
     procs[2]!.emit('message', { t: 'other' });
@@ -224,7 +234,6 @@ describe('UT-W144 ReaderHost の残りの枝: 作業領域の知らせ・知ら�
     expect(host.killCurrent()).toBe(true);
     expect(procs[0]!.kill).toHaveBeenCalledTimes(1);
     // f: pid の無い子が時間切れで kill されても、作業領域は消さない。g: shutdown を送れなくても待つ。
-    pids.push(undefined);
     const g4 = host.start();
     procs[3]!.throwOnPost = true;
     const stopping = host.stop(g4);
@@ -241,5 +250,51 @@ describe('UT-W144 ReaderHost の残りの枝: 作業領域の知らせ・知ら�
     await last;
     expect(host.info()).toEqual([]);
     expect(exits).toEqual([]);
+  });
+});
+
+describe('UT-540 読み取りプロセスの pid は fork の直後には無く spawn で付くので、ReaderHost は spawn の時点で控え、口と後始末はその pid を使う', () => {
+  it('UT-540 a〜c', async () => {
+    const root = await fsp.mkdtemp(join(tmpdir(), 'be-app-spawn-'));
+    const exists = (pid: number) => fsp.stat(join(root, `bundle-editor-app-${pid}-x`)).then(() => true, () => false);
+    try {
+      // a: spawn の前は pid が無く、spawn の後は info() がその pid を返す。
+      const a = setup(root);
+      const g = a.host.start();
+      const child = a.forks[0]!;
+      expect(child.pid).toBeUndefined();
+      expect(a.host.info()).toEqual([{ generation: g, pid: undefined, workDir: null }]);
+      child.spawn();
+      expect(a.host.info()).toEqual([{ generation: g, pid: child.spawnPid, workDir: null }]);
+      // b: 今の世代が kill されて exit する(exit の後は子の pid が消える)と、spawn で控えた pid の作業領域を消す。
+      await a.host.commit(g);
+      await fsp.mkdir(join(root, `bundle-editor-app-${child.spawnPid}-x`));
+      expect(a.host.killCurrent()).toBe(true);
+      child.emit('exit', 1);
+      expect(child.pid).toBeUndefined();
+      expect(a.removals).toHaveLength(1);
+      await Promise.all(a.removals);
+      expect(await exists(child.spawnPid)).toBe(false);
+      expect(a.exited).toEqual([g]);
+      // c: 止める指示の時間切れで kill した子も、spawn で控えた pid の作業領域を消す。
+      const c = setup(root);
+      c.host.start();
+      const g2 = c.host.start();
+      c.forks[1]!.spawn();
+      await fsp.mkdir(join(root, `bundle-editor-app-${c.forks[1]!.spawnPid}-x`));
+      vi.useFakeTimers();
+      const committing = c.host.commit(1);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(c.forks[1]!.killed).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+      c.forks[1]!.emit('exit', 0);
+      await committing;
+      expect(c.removals).toHaveLength(1);
+      expect(await exists(c.forks[1]!.spawnPid)).toBe(false);
+      expect(c.host.info().map((i) => i.generation)).not.toContain(g2);
+    } finally {
+      vi.useRealTimers();
+      await fsp.rm(root, { recursive: true, force: true });
+    }
   });
 });

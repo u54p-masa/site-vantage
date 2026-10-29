@@ -1,11 +1,13 @@
 // 読み取りプロセスを世代で持つ(詳細設計 §4.20)。start は起こして port の両端を配り、commit(g) は g 以外を、discard(g) は g を止める。
 // 止め方: shutdown を送って 5 秒まで待ち、過ぎたら kill して作業領域を消す。止める指示の無い終了も消し、今の世代ならレンダラへ知らせる。
+// pid は fork の直後には無い(utilityProcess は spawn の後に pid が付き、exit の後に消える)ので、spawn の時点で控える。
 import type { HostToReader, ReaderToHost } from '../shared/protocol.ts';
 
 /** utilityProcess の使う口。 */
 export interface ReaderProcess {
   readonly pid: number | undefined;
   postMessage(message: HostToReader, transfer?: unknown[]): void;
+  on(event: 'spawn', listener: () => void): unknown;
   on(event: 'exit', listener: (code: number) => void): unknown;
   on(event: 'message', listener: (message: ReaderToHost) => void): unknown;
   kill(): boolean;
@@ -18,6 +20,8 @@ export interface ReaderHostDeps {
   sendPortToRenderer(generation: number, port: unknown): void;
   onUnexpectedExit(generation: number): void;
   removeWorkDirs(pid: number): Promise<void>;
+  /** 一時作業領域を作る親フォルダ。あれば init で読み取りプロセスへ渡す(無ければ読み取りプロセスの OS の一時フォルダ)。 */
+  readonly workRoot?: string;
   readonly stopTimeoutMs?: number;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
   readonly clearTimer?: (timer: unknown) => void;
@@ -26,7 +30,8 @@ export interface ReaderHostDeps {
 interface Entry {
   readonly generation: number;
   readonly process: ReaderProcess;
-  readonly pid: number | undefined;
+  /** spawn で控えた pid(spawn の前と、spawn せずに終わった子は undefined)。 */
+  pid: number | undefined;
   workDir: string | null;
   stopping: Promise<void> | null;
   readonly exitWaiters: (() => void)[];
@@ -58,12 +63,15 @@ export class ReaderHost {
     return [...this.#entries.values()].map((e) => ({ generation: e.generation, pid: e.pid, workDir: e.workDir }));
   }
 
-  /** 新しい世代を起こして port を配る。 */
+  /** 新しい世代を起こして port を配る。pid は spawn で控える(§4.20)。 */
   start(): number {
     const generation = this.#next++;
     const child = this.#deps.fork();
     const entry: Entry = { generation, process: child, pid: child.pid, workDir: null, stopping: null, exitWaiters: [] };
     this.#entries.set(generation, entry);
+    child.on('spawn', () => {
+      entry.pid = child.pid;
+    });
     child.on('message', (message: ReaderToHost) => {
       if (message.t === 'workDir') entry.workDir = message.path;
     });
@@ -80,7 +88,7 @@ export class ReaderHost {
       }
     });
     const { port1, port2 } = this.#deps.createChannel();
-    child.postMessage({ t: 'init' }, [port1]);
+    child.postMessage(this.#deps.workRoot === undefined ? { t: 'init' } : { t: 'init', workRoot: this.#deps.workRoot }, [port1]);
     this.#deps.sendPortToRenderer(generation, port2);
     return generation;
   }

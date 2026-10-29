@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答 UT-490〜UT-511 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・一覧の開閉 UT-490〜UT-512 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
 # LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
@@ -384,6 +384,23 @@ cases:
       1. a の鍵の列が A・B と完全一致する(H・N を含まない)。
       2. b は (0, 0)〜(0, 0)(A だけから決まり、H・N の位置を含めない)。
       3. c は N の位置で当たらず(null)、A の位置で A。
+
+  - id: UT-512
+    type: blackbox
+    title: "一覧のデータセットは既定で畳み、今の地点が替わるたびにその地点を含むデータセットだけを広げ、利用者が畳んだものは地点が替わるまで広げ直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/dataset-open.ts の openOf・withCurrent・toggled と renderer/app/dataset-list.ts の配線"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-open.test.ts
+    implemented: true
+    input: |-
+      要約 A・B(別のオブジェクト)で: a. 既定の状態で A の開閉を読む b. 今の地点を 1/00000 にし、続けて null にする c. 見出しで 3 を広げ、1 を畳む d. 今の地点を 2/00004 にする e. 今の地点を 2/00007 にする f. 要約 B で読む・B で今の地点を 0/00000 にする・B で 5 の見出しを押す g. dataset-list.ts の原文を読む
+    expected: |-
+      1. 広げているデータセットの集合が、a は空、b は {1}(null では状態そのものが変わらない)、c は {3}、d は {2, 3}、e は d と同じ状態のオブジェクト。
+      2. f は順に 空・{0}・{5}(A の開閉を引き継がない)。
+      3. g は開閉の signal を NO_OPEN で始め、今の地点の effect の中で withCurrent を untracked で呼び、isOpen は openOf、見出しは toggled を使う。
 
   - id: UT-W131
     type: whitebox

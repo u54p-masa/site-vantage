@@ -17,7 +17,10 @@ parentPort.on('message', (event) => {
   if (data.t === 'init' && service === null) {
     const port = event.ports[0];
     if (port === undefined) return;
-    const workDir = new WorkDir({ onCreated: (path) => parentPort.postMessage({ t: 'workDir', path }) });
+    const workDir = new WorkDir({
+      ...(data.workRoot === undefined ? {} : { root: data.workRoot }),
+      onCreated: (path) => parentPort.postMessage({ t: 'workDir', path }),
+    });
     service = new ReaderService(
       {
         send: (message: FromReader) => port.postMessage(message),

@@ -1,9 +1,12 @@
-// main/test-hooks.ts(詳細設計 §5.18。test-unit/app-main.yml の UT-526・UT-527)。
+// main/test-hooks.ts(詳細設計 §5.18。test-unit/app-main.yml の UT-526・UT-527・UT-541)。
+import { promises as fsp } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NetworkGuard } from '../../src/main/network-guard.ts';
 import { ReaderHost } from '../../src/main/reader-host.ts';
-import { TEST_HOOKS_GLOBAL, createTestHooks, installTestHooks, type TestHooks } from '../../src/main/test-hooks.ts';
-import { bootMain } from './boot.ts';
+import { TEST_HOOKS_GLOBAL, createTestHooks, installTestHooks, workRootOf, type TestHooks } from '../../src/main/test-hooks.ts';
+import { bootMain, tick } from './boot.ts';
 import { FakeUtility } from './fake-electron.ts';
 
 afterEach(() => {
@@ -67,7 +70,7 @@ describe('UT-527 試験用の口は取り消した要求(数と最後の 20 件)
     });
     const g = host.start();
     await host.commit(g);
-    const child = forks[0]!;
+    const child = forks[0]!.spawn();
     child.emit('message', { t: 'workDir', path: `/tmp/bundle-editor-app-${child.pid}-abc` });
     const target: Record<string, unknown> = {};
     installTestHooks(target, createTestHooks(guard, host));
@@ -78,6 +81,61 @@ describe('UT-527 試験用の口は取り消した要求(数と最後の 20 件)
     expect(child.killed).toHaveBeenCalled();
     child.emit('exit', 1);
     expect(exited).toEqual([1]);
-    expect(removed).toEqual([child.pid]);
+    expect(removed).toEqual([child.spawnPid]);
+  });
+});
+
+describe('UT-541 一時作業領域の親フォルダは、試験用の口が有効なときだけ BUNDLE_EDITOR_TEST_WORK_ROOT を読み、作る先・異常終了の後始末・前回の残りの掃除が同じものを見る', () => {
+  it('UT-541 a workRootOf', () => {
+    const env = (v: string | undefined): NodeJS.ProcessEnv => (v === undefined ? {} : { BUNDLE_EDITOR_TEST_WORK_ROOT: v });
+    expect([
+      workRootOf(true, env('/w'), '/tmp'),
+      workRootOf(true, env(undefined), '/tmp'),
+      workRootOf(true, env(''), '/tmp'),
+      workRootOf(false, env('/w'), '/tmp'),
+    ]).toEqual(['/w', '/tmp', '/tmp', '/tmp']);
+  });
+
+  it('UT-541 b〜d main.ts の配線', async () => {
+    const root = await fsp.mkdtemp(join(tmpdir(), 'be-app-workroot-'));
+    try {
+      const cases: [string, boolean, string | undefined][] = [
+        ['b', false, '1'],
+        ['c', false, undefined],
+        ['d', true, '1'],
+      ];
+      const seen: Record<string, { clean: unknown; init: unknown }> = {};
+      for (const [label, isPackaged, hooks] of cases) {
+        delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
+        const { fake, window } = await bootMain({ isPackaged, env: { BUNDLE_EDITOR_TEST_HOOKS: hooks, BUNDLE_EDITOR_TEST_WORK_ROOT: root } });
+        const stale = (await import('../../src/main/stale-work-dirs.ts')) as unknown as { cleanStaleWorkDirs: { mock: { calls: unknown[][] } } };
+        const start = fake.ipcHandlers.get('be:reader:start')!;
+        start({ sender: window!.webContents, senderFrame: { url: 'app://bundle-editor/index.html' } });
+        seen[label] = { clean: stale.cleanStaleWorkDirs.mock.calls.map((c) => c[0]), init: fake.forks[0]!.messages[0]!.message };
+        if (label === 'b') {
+          // b: 異常終了の後始末もその親フォルダの下を消す。
+          await tick();
+          const child = fake.forks[0]!;
+          const commit = fake.ipcHandlers.get('be:reader:commit')!;
+          await commit({ sender: window!.webContents, senderFrame: { url: 'app://bundle-editor/index.html' } }, 1);
+          const dir = join(root, `bundle-editor-app-${child.spawnPid}-x`);
+          await fsp.mkdir(dir);
+          const hooksApi = (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL] as TestHooks;
+          expect(hooksApi.readers()).toEqual([{ generation: 1, pid: child.spawnPid, workDir: null }]);
+          expect(hooksApi.killReader()).toBe(true);
+          child.emit('exit', 1);
+          for (let i = 0; i < 20 && (await fsp.stat(dir).then(() => true, () => false)); i++) await tick();
+          expect(await fsp.stat(dir).then(() => true, () => false)).toBe(false);
+        }
+        vi.unstubAllEnvs();
+      }
+      expect(seen).toEqual({
+        b: { clean: [root], init: { t: 'init', workRoot: root } },
+        c: { clean: [tmpdir()], init: { t: 'init', workRoot: tmpdir() } },
+        d: { clean: [tmpdir()], init: { t: 'init', workRoot: tmpdir() } },
+      });
+    } finally {
+      await fsp.rm(root, { recursive: true, force: true });
+    }
   });
 });
