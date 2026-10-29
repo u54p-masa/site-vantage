@@ -36,6 +36,7 @@ flow: impl-first
 - 立体の投影の計算を UI 側(three.js)と適用側(core)で共有する形(同じ式を 2 か所に書かない)。
 - 編集の取り消し(Undo)の範囲。
 - 未保存の変更があるときの閉じ方・開き直し。
+- アプリから export を起こすプロセスの環境変数に `MALLOC_MMAP_THRESHOLD_=262144` を付ける(Linux)。付けないと VLX のマスク付き export が約 370 MB 増えて 1 GB を超える(20261029-02 の 219a3a96f からの申し送り。CLI は `reexecWithMallocEnv` で付けている。詳細設計 04-05-mask-apply.md §4.19)。
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
