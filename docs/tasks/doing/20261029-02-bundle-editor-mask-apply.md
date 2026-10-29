@@ -72,5 +72,11 @@ flow: spec-first
   - 単体 / 機能 / 総合:
   - 実施しなかった範囲とその理由:
   - 不具合と対処:
+    - 実物レビューの性能(2026-10-29): 既定の並列数の `export --project` の最大メモリが M6 1,736 MB・VLX 2,512 MB で、目標 1 GB(AC-9・機能設計 §4.7・詳細設計 §4.19)を超えた。
+      - 原因(実測で切り分け): (1) glibc の mmap の閾値が動的に上がり(上限 32 MiB)、タイル・nvr 級のバイト列がスレッドごとの arena に取られて返した後も RSS に残り、worker・libuv・libvips のスレッドの数だけ arena が育っていた(VLX の途中で arena だけで約 1.1 GB。他の対処の上で閾値を固定すると 1,179 → 811 MB)。(2) 書き出しのループがレポート用に残す `nvrMask`・`plyMask` の結果に、書き終えた nvr・PLY のバイト列を持ち続けていた(主スレッドの外部メモリが VLX で約 300 MB まで線形に増えた)。(3) `buildCanvas` が画素ごとの引き先を JS の配列に積み、最上段のタイルで数十 MB のヒープを使い捨てていた(VLX のパノラマ 1 枚の最大 RSS 707 → 400 MB)。(4) worker の若い世代が画素ごとの短命な値で既定の上限まで育っていた(重いパノラマ 8 枚を 4 本で 816 → 745 MB)。sharp の `cache(false)`・`concurrency(1)` は効いていた。
+      - 対処: CLI の入口が Linux で `MALLOC_MMAP_THRESHOLD_=262144` を足して自分を `process.execve` し直す(`cli/src/main.ts` の `reexecWithMallocEnv`)、書き終えた結果のバイト列を外す(`pipeline.ts` の `writeMaskEntries`)、`buildCanvas` の引き先を `Uint16Array` にする、worker の若い世代の上限 16 MB(`pool.ts` の `WORKER_YOUNG_GENERATION_MB`)、`TILE_CACHE_BYTES` 48 → 24 MiB。詳細設計 §4.11・§4.16・§4.19・§7 と UT-W76 を追随。
+      - 確認: 既定の並列数(4)で M6 588 MB・120.8 秒、VLX 811 MB・213.9 秒(どちらも CLI の表示)。出力の bundle は対処の前の出力とバイト単位で同じ(`cmp`)、レポートの panoramas・pointClouds・volumes・warnings も同じ。単体試験 841 件 pass。並列数ごと(他の計測と同時に流したので所要時間は参考): M6 jobs 1 284 MB・jobs 2 396 MB、VLX jobs 2 525 MB。
+      - 測り方の注意: CLI は `@bundle-editor/core` を `packages/core/dist` から読むので、core を直したら `npm run build` してから測る(作り直さないと古いコードの値になる)。
+      - 残り: デスクトップアプリから export を起こすときは、そのプロセスにも同じ環境変数を付けないと (1) が効かない(詳細設計 §7)。
 - ドキュメント量:
 - 積み残し・派生タスク:

@@ -400,8 +400,8 @@ describe('UT-264 変えるタイルや縁に使うタイルが jpeg・webp で�
 });
 
 describe('UT-W76 復号したタイルの保持の上限を超えると古いものから捨て、結果は変わらない', () => {
-  it('UT-W76 a. 既定 48 MiB と b. タイル 1 枚分', async () => {
-    expect(TILE_CACHE_BYTES).toBe(48 * 1_048_576);
+  it('UT-W76 a. 既定 24 MiB と b. タイル 1 枚分', async () => {
+    expect(TILE_CACHE_BYTES).toBe(24 * 1_048_576);
     const nvr = await makeMaskNvr({ format: 'equirect' });
     const options: MaskPanoJobOptions = { masks2d: [Ma, Mb], method: 'gaussian', strengthDeg: 5 };
     const a = await run(nvr, options);

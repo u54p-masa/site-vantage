@@ -86,6 +86,7 @@
 - `main.ts` は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は core の結果を受けて表示し、終了コードを数で返す(`process.exit` を呼ぶのは `main.ts` だけ)。試験はコマンドの関数を、標準出力・標準エラーの受け手を差し替えて呼ぶ。
 - 表は全角を幅 2 として列をそろえる。数の 3 桁区切りは `output/table.ts` の `formatNumber`、警告 1 件を 1 行で書くのは `output/json.ts` の `writeWarning` に寄せる(表示の書式は §3.7)。
 - inspect の警告は結果の表とは別に標準エラーへ出す(表には混ぜない)。
+- 入口(bin)は、Linux で `MALLOC_ENV` の環境変数(`MALLOC_MMAP_THRESHOLD_=262144`)が 1 つも無ければ、それを足した環境で同じ引数のまま自分を `process.execve` し直す(`reexecWithMallocEnv`。pid・標準入出力・SIGINT はそのまま)。glibc は既定で、一度 mmap で取って返した大きさまで mmap に回す閾値を引き上げる(上限 32 MiB)ため、タイル・nvr 級のバイト列がスレッドごとの arena に取られて返した後も RSS に残り、worker・libuv・libvips のスレッドの数だけ育つ。閾値を固定してこれを止める(§4.19)。環境変数は起動時にしか読まれないので execve し直す。既に在れば(利用者が決めた・execve し直した後)・Linux でない・execve が使えない・失敗したら何もしない(結果は変わらず、メモリが増えるだけ)。試験から `main` を呼ぶときは通らない。
 
 ## 5. 主要な処理のプログラムレベル処理フロー
 

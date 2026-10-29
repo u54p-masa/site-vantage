@@ -291,9 +291,9 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
     implemented: true
     input: |-
-      UT-262 c の Ma・Mb を当てる場合を、保持の上限を a. 既定 48 MiB b. タイル 1 枚分(64 × 64 × 3 バイト)にして回し、sharp の復号の回数を数える。
+      UT-262 c の Ma・Mb を当てる場合を、保持の上限を a. 既定 24 MiB b. タイル 1 枚分(64 × 64 × 3 バイト)にして回し、sharp の復号の回数を数える。
     expected: |-
-      1. TILE_CACHE_BYTES は 48 × 1,048,576。
+      1. TILE_CACHE_BYTES は 24 × 1,048,576。
       2. a と b の梱包した nvr のバイト列が一致し、復号の回数は b が a より多い。
 
   - id: UT-W77

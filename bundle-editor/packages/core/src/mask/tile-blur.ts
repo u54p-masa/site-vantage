@@ -9,7 +9,7 @@ import { pixelsPerDegree, wrapCubePixel, wrapEquirectPixel, type LevelGeometry, 
 export type Sharp = typeof sharpModule;
 
 /** 復号したタイルの保持の上限(worker ごと)。超えたら最も前に使ったものから捨てる。 */
-export const TILE_CACHE_BYTES = 48 * 1_048_576;
+export const TILE_CACHE_BYTES = 24 * 1_048_576;
 
 /** fill の色。 */
 export const FILL_RGB = [128, 128, 128] as const;
@@ -198,28 +198,36 @@ export async function buildCanvas(
   height: number,
 ): Promise<RgbImage> {
   const { tileWidth, tileHeight } = geometry;
-  /** 引き先のタイル → [キャンバスの画素, タイルの中の画素] の並び。 */
-  const groups = new Map<number, number[]>();
+  // 画素ごとの引き先のタイルは型付き配列に持ち(画素ごとに JS の配列へ積むと、VLX の最上段で数十 MB のヒープを使い捨てるため)、
+  // タイルの中の位置は写す時に引き直す(画素ごとに持つと最上段で 10 MB 増える。詳細設計 §4.19)。
+  const count = width * height;
+  /** キャンバスの画素 → 引き先のタイルの並び(tiles)の位置。 */
+  const slotOfPixel = new Uint16Array(count);
+  /** 引き先のタイルの番号(初めて現れた順)。 */
+  const tiles: number[] = [];
+  const slotOfTile = new Map<number, number>();
   for (let j = 0; j < height; j++) {
     for (let i = 0; i < width; i++) {
       const p = wrapLevelPixel(geometry, face, left + i, top + j);
-      const row = Math.floor(p.y / tileHeight);
-      const col = Math.floor(p.x / tileWidth);
-      const k = tileIndexAt(geometry, p.face, row, col);
-      let list = groups.get(k);
-      if (list === undefined) {
-        list = [];
-        groups.set(k, list);
+      const k = tileIndexAt(geometry, p.face, Math.floor(p.y / tileHeight), Math.floor(p.x / tileWidth));
+      let slot = slotOfTile.get(k);
+      if (slot === undefined) {
+        slot = tiles.length;
+        tiles.push(k);
+        slotOfTile.set(k, slot);
       }
-      list.push(j * width + i, (p.y - row * tileHeight) * tileWidth + (p.x - col * tileWidth));
+      slotOfPixel[j * width + i] = slot;
     }
   }
-  const data = Buffer.alloc(width * height * 3);
-  for (const [k, list] of groups) {
-    const tile = await decoder.decode(k);
-    for (let n = 0; n < list.length; n += 2) {
-      const to = (list[n] as number) * 3;
-      const from = (list[n + 1] as number) * 3;
+  const data = Buffer.alloc(count * 3);
+  for (let slot = 0; slot < tiles.length; slot++) {
+    const tile = await decoder.decode(tiles[slot] as number);
+    for (let n = 0; n < count; n++) {
+      if (slotOfPixel[n] !== slot) continue;
+      const i = n % width;
+      const p = wrapLevelPixel(geometry, face, left + i, top + (n - i) / width);
+      const to = n * 3;
+      const from = ((p.y % tileHeight) * tileWidth + (p.x % tileWidth)) * 3;
       data[to] = tile.data[from] as number;
       data[to + 1] = tile.data[from + 1] as number;
       data[to + 2] = tile.data[from + 2] as number;

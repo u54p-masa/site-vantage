@@ -23,6 +23,9 @@ export function resolveWorkerEntry(poolModuleUrl: string): string {
   return new URL(`./worker-entry.${extension}`, poolModuleUrl).href;
 }
 
+/** worker の V8 の若い世代の上限(MB。詳細設計 §4.19)。 */
+export const WORKER_YOUNG_GENERATION_MB = 16;
+
 const internal = (message: string): BundleEditorError => new BundleEditorError(ERROR_CODES.INTERNAL, { message });
 
 /** 結果を待つ仕事。 */
@@ -87,9 +90,12 @@ export class ThreadPool implements WorkerPool {
     await Promise.all(slots.map((slot) => slot.worker.terminate()));
   }
 
-  /** worker を 1 本作る(試験で生成の回数を観察する口)。 */
+  /**
+   * worker を 1 本作る(試験で生成の回数を観察する口)。若い世代の上限を WORKER_YOUNG_GENERATION_MB にする
+   * (画素ごとの短命な値で既定の上限まで育ち、worker の本数だけ RSS に残るため。詳細設計 §4.19)。
+   */
   createWorker(entryUrl: string): Worker {
-    return new Worker(new URL(entryUrl));
+    return new Worker(new URL(entryUrl), { resourceLimits: { maxYoungGenerationSizeMb: WORKER_YOUNG_GENERATION_MB } });
   }
 
   #fill(): void {

@@ -306,4 +306,34 @@ const isEntryPoint = (): boolean => {
   }
 };
 
-if (isEntryPoint()) void run(process.argv.slice(2));
+/**
+ * glibc の malloc に渡す環境変数(詳細設計 §4.11・§4.19)。mmap に回す大きさの閾値を固定して、動的な引き上げを止める。
+ * 既定のままだと、一度 mmap で取って返した大きさまで閾値が上がり(上限 32 MiB)、以後のタイル・nvr 級のバイト列がスレッドごとの arena に
+ * 取られて、返した後も RSS に残る(worker・libuv・libvips のスレッドの数だけ arena が育つ)。
+ */
+export const MALLOC_ENV: Readonly<Record<string, string>> = { MALLOC_MMAP_THRESHOLD_: '262144' };
+
+/** reexecWithMallocEnv が見る process の口(試験で差し替える)。 */
+export type ReexecProcess = Pick<NodeJS.Process, 'platform' | 'env' | 'execPath' | 'execArgv' | 'argv'> & {
+  readonly execve?: (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => never;
+};
+
+/**
+ * Linux で MALLOC_ENV の変数が 1 つも無ければ、それを足した環境で同じ引数のまま自分を execve し直す(戻らない)。
+ * 環境変数は起動時にしか読まれないため。既に在る(利用者が自分で決めた・execve し直した後)・Linux でない・execve が無い・失敗したら何もせず false。
+ */
+export function reexecWithMallocEnv(proc: ReexecProcess = process): boolean {
+  if (proc.platform !== 'linux' || proc.execve === undefined) return false;
+  if (Object.keys(MALLOC_ENV).some((name) => proc.env[name] !== undefined)) return false;
+  try {
+    proc.execve(proc.execPath, [proc.execPath, ...proc.execArgv, ...proc.argv.slice(1)], { ...proc.env, ...MALLOC_ENV });
+  } catch {
+    // execve できなければそのまま続ける(メモリが増えるだけで、結果は変わらない)。
+  }
+  return false;
+}
+
+if (isEntryPoint()) {
+  reexecWithMallocEnv();
+  void run(process.argv.slice(2));
+}

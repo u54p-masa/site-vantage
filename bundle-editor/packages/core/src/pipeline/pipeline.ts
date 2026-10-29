@@ -328,6 +328,9 @@ async function writeSynced(path: string, text: string): Promise<void> {
   }
 }
 
+/** 書き終えた結果のバイト列の代わりに置く空のバイト列(変えたことの印は残す)。 */
+const RELEASED_BYTES = new Uint8Array(0);
+
 /** 先読みで配ったマスクの仕事(パノラマの nvrMask・PLY の plyMask)。 */
 type MaskTransformPlan = Extract<EntryPlan, { readonly kind: 'nvr' | 'ply' }>;
 
@@ -392,13 +395,15 @@ async function writeMaskEntries(session: WriteSession, plan: MaskPlan, colors: V
         const result = (await awaitUnlessAborted(pending.get(meta.index) as Promise<TaskResult>, signal)) as NvrMaskTaskResult | PlyMaskTaskResult;
         pending.delete(meta.index);
         progress.advance('transform', meta.name);
+        // レポートのために残す結果からは書き直したバイト列を外す(レポートが使うのは変えたかどうか・当たり・タイル・数だけ。
+        // 持ち続けると変えた nvr・PLY の全部が書き終えるまで主スレッドに溜まる。詳細設計 §4.19)。
         let changed: Uint8Array | null;
         if (result.kind === 'nvrMask') {
-          panoramas.push({ plan: panoramaOf.get(meta.index) as PanoramaPlan, outcome: result });
+          panoramas.push({ plan: panoramaOf.get(meta.index) as PanoramaPlan, outcome: result.changed ? { ...result, bytes: RELEASED_BYTES } : result });
           changed = result.changed ? result.bytes : null;
         } else {
           const ply = plyOf.get(meta.index) as PlyPlan;
-          plys.push({ dataset: ply.dataset, folder: ply.folder, outcome: result });
+          plys.push({ dataset: ply.dataset, folder: ply.folder, outcome: result.bytes === null ? result : { ...result, bytes: RELEASED_BYTES } });
           changed = result.bytes;
         }
         if (changed === null) await writer.copyEntry(meta, await reader.openRawStream(meta));
