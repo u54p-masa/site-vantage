@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(比較 pipeline/compare.ts・検証 pipeline/verify.ts・worker プール workers/*・errors.ts・index.ts の UT-150〜UT-160 / UT-W45〜UT-W47。詳細設計 §1.3・§3.1〜§3.3・§3.6・§4.9・§5.4・§5.7)。
+# test-unit.yml の分割パーツ(比較 pipeline/compare.ts・検証 pipeline/verify.ts・worker プール workers/*・errors.ts・index.ts の UT-150〜UT-160 / UT-W45〜UT-W48。詳細設計 §1.3・§3.1〜§3.3・§3.6・§4.9・§4.19・§5.4・§5.7)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 「合成 bundle M」と UT-138 の変種は pipeline.yml の冒頭の定義どおり。入力は試験ごとの一時フォルダに置く。
 cases:
@@ -130,6 +130,22 @@ cases:
       入口を決める関数に a. file:///x/src/workers/pool.ts b. file:///x/dist/workers/pool.js を渡す。
     expected: |-
       1. a は file:///x/src/workers/worker-entry.ts、b は file:///x/dist/workers/worker-entry.js。
+
+  - id: UT-W48
+    type: whitebox
+    title: "worker は若い世代の上限を WORKER_YOUNG_GENERATION_MB(16)にして作る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/pool.ts ThreadPool.createWorker・WORKER_YOUNG_GENERATION_MB"
+    design_ref: "detailed-design.md §4.19、detailed-design.md §4.9"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      node:worker_threads の Worker を vi.mock で包み、コンストラクタに渡った options を記録する(本物の Worker は作る)。a. ThreadPool(jobs 1)の createWorker を入口の URL で直接呼ぶ b. ThreadPool(jobs 2)に仕事を 2 件渡して終わるまで待つ。どちらも最後にプールを閉じる。
+    expected: |-
+      1. WORKER_YOUNG_GENERATION_MB が 16。
+      2. a・b で記録したすべての options の resourceLimits が { maxYoungGenerationSizeMb: 16 } と完全一致する(他の上限を渡さない)。b の記録は 2 件。
 
   - id: UT-158
     type: blackbox

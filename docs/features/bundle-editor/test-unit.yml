@@ -17,7 +17,7 @@
 meta:
   feature: bundle-editor
   kind: unit
-  updated: 2026-10-29
+  updated: 2026-10-30
   framework: |-
     vitest 5.0.4 + @vitest/coverage-v8(詳細設計 §1.2・§1.3)。実行環境は Node 22(devcontainer)。ルートの vitest.config.ts 1 つで packages/*/test/**/*.test.ts を走らせ、@bundle-editor/core は src/index.ts へ alias する(ビルド不要)。
     1. 入力はすべて packages/core/test/synth/ の合成データ(詳細設計 §5.7)で試験の中で作る。サンプル bundle(temp/ の gitignore 済みのもの)は使わない。ファイルが要る試験は試験ごとの一時フォルダ(os.tmpdir() の下に mkdtemp)に書き、afterEach で消す。
@@ -57,15 +57,15 @@ meta:
     - ply §2.5・§4.6: UT-100〜UT-104 / UT-W30
     - project §2.6・§4.7・§5.6: UT-110〜UT-118 / UT-W35
     - pipeline §4.8〜§4.10・§5.1〜§5.5: 仕分け = UT-130、出力先 = UT-131 / UT-W40 / UT-W41、roundtrip = UT-135〜UT-140、異常と後片付け = UT-141〜UT-144、export = UT-145 / UT-146、進捗 = UT-147、一時ファイル = UT-148 / UT-W42 / UT-W43、先読みの窓 = UT-W44
-    - 比較・検証・プール §3.6・§4.9・§5.4: 比較 = UT-150〜UT-152、検証 = UT-153、プール = UT-155 / UT-W45〜UT-W47
-    - cli §3.5〜§3.7・§4.11・§5.6: UT-180〜UT-192 / UT-W55〜UT-W57
+    - 比較・検証・プール §3.6・§4.9・§5.4: 比較 = UT-150〜UT-152、検証 = UT-153、プール = UT-155 / UT-W45〜UT-W47、worker の若い世代の上限 = UT-W48
+    - cli §3.5〜§3.7・§4.11・§5.6: UT-180〜UT-192 / UT-W55〜UT-W57、入口の execve し直し(§4.19)= UT-W58
     - 方向と画素 §4.13: 正距円筒 = UT-210、キューブ = UT-211、大きさと換算 = UT-212、大きさの検査の各枝 = UT-213、段の外の引き方(輪・極・面)= UT-214、姿勢 = UT-215
     - 柱と 2D マスク §4.14: 点の内外 = UT-216 / UT-W66、t_in = UT-217 / UT-W65、円錐 = UT-218、自己交差 = UT-219、rect = UT-220、polygon と極 = UT-221、画素の緯度経度 = UT-222
     - 計画 §2.6・§4.12: 設定の検査 = UT-230 / UT-231、既定値 = UT-232、正規化 = UT-233、2D マスクの対象 = UT-234、パノラマの選び方 = UT-235、点群の候補 = UT-236 / UT-W70、集計の候補 = UT-237、PLY = UT-238、色の倍率 = UT-239、誤りの順 = UT-240、boundingBox = UT-241、渡す値の形 = UT-W71
     - パノラマのマスク §2.3・§4.15・§5.9: パレット = UT-250 / UT-59、隠れ = UT-251〜UT-253、余裕 = UT-254 / UT-W77、2D マスクとタイル = UT-255 / UT-256、当たり = UT-257、1 px の広げ = UT-258、nvrMask = UT-265
     - タイルのぼかし §4.16: gaussian = UT-259、mosaic = UT-260、fill = UT-261、キャンバス = UT-262、再符号化 = UT-263、復号の誤り = UT-264、sharp の読み込み = UT-W75、保持 = UT-W76、強さの換算 = UT-W78
     - 点群のマスク §4.17・§5.10: 判定 = UT-280、優先と数 = UT-281 / UT-W86、塗る値 = UT-282、平均色 = UT-283、空のノード = UT-284、変えないノード = UT-285、rgb なし = UT-286、PLY = UT-287、集計 = UT-288 / UT-W85 / UT-W92
-    - レポートとマスクの書き出し §4.18・§5.8・§3.3・§3.4: 書き先 = UT-300 / UT-301、形 = UT-302 / UT-303、書き出し = UT-304 / UT-305 / UT-309 / UT-145、警告 = UT-306、進捗 = UT-307、異常と後片付け = UT-308、プール = UT-310 / UT-W91、改名の順 = UT-W90
+    - レポートとマスクの書き出し §4.18・§5.8・§3.3・§3.4: 書き先 = UT-300 / UT-301、形 = UT-302 / UT-303、書き出し = UT-304 / UT-305 / UT-309 / UT-145、警告 = UT-306、進捗 = UT-307、異常と後片付け = UT-308、プール = UT-310 / UT-W91、改名の順 = UT-W90、書き終えたバイト列の解放(§4.19)= UT-W93
     - core に足す口 §3.8: footprint = UT-400 / UT-401、fromValue = UT-402、save の inputPath = UT-403 / UT-W100、defaultProjectPath = UT-404
     - アプリの shared §2.8・§2.9・§4.21・§4.23・§5.14・§5.15: 方向と画素 = UT-420 / UT-421 / UT-436、区画 = UT-422 / UT-423 / UT-W106、視野の区画 = UT-424 / UT-425 / UT-W105、ノードの箱 = UT-426、階 = UT-427 / UT-428、マーカーの候補 = UT-429 / UT-430、地点の鍵と最初の地点 = UT-433、先読み = UT-434、点群の準備の順 = UT-435
     - アプリの reader §2.8〜§2.10・§3.10・§4.21: 開く = UT-450 / UT-452、要約 = UT-451、階 = UT-453 / UT-454、地図の素材 = UT-455、タイル = UT-456 / UT-457、隠れ = UT-458 / UT-459 / UT-W115 / UT-W116 / UT-W120 / UT-W127、優先度の列 = UT-460、取り消し = UT-461 / UT-W123 / UT-W124、先読み = UT-462、nvr のキャッシュ = UT-463 / UT-W117、点群 = UT-464〜UT-466 / UT-473 / UT-W118 / UT-W125、作業領域 = UT-467 / UT-471 / UT-W126、プロジェクト = UT-468〜UT-470、呼び手の誤り = UT-472、階の形 = UT-W121、エラーの形 = UT-W122
@@ -85,13 +85,13 @@ meta:
     - test-unit/ply.yml           # PLY(UT-100〜UT-104 / UT-W30。帯は UT-100〜UT-109 / UT-W30〜UT-W34)
     - test-unit/project.yml       # プロジェクトファイルと initProject(UT-110〜UT-118 / UT-W35。帯は UT-110〜UT-129 / UT-W35〜UT-W39)
     - test-unit/pipeline.yml      # 書き出しの流れ・出力先の判定・進捗・一時ファイル・点群のまとまり(UT-130〜UT-148 / UT-W40〜UT-W44。帯は UT-130〜UT-149 / UT-W40〜UT-W44)
-    - test-unit/compare-pool.yml  # 比較・検証・worker プール・エラーのコード・公開 API・サンプル非参照(UT-150〜UT-160 / UT-W45〜UT-W47。帯は UT-150〜UT-179 / UT-W45〜UT-W54。UT-154・UT-156・UT-157 は欠番)
-    - test-unit/cli.yml           # CLI のコマンド・終了コード・辞書・表示(UT-180〜UT-192 / UT-W55〜UT-W57。帯は UT-180〜UT-209 / UT-W55〜UT-W64)
+    - test-unit/compare-pool.yml  # 比較・検証・worker プール・エラーのコード・公開 API・サンプル非参照(UT-150〜UT-160 / UT-W45〜UT-W48。帯は UT-150〜UT-179 / UT-W45〜UT-W54。UT-154・UT-156・UT-157 は欠番)
+    - test-unit/cli.yml           # CLI のコマンド・終了コード・辞書・表示・入口の execve し直し(UT-180〜UT-192 / UT-W55〜UT-W58。帯は UT-180〜UT-209 / UT-W55〜UT-W64)
     - test-unit/mask-geometry.yml # 方向と画素・柱と 2D マスクの判定(UT-210〜UT-222 / UT-W65・UT-W66。帯は UT-210〜UT-229 / UT-W65〜UT-W69)
     - test-unit/mask-plan.yml     # 書き出し設定の検査・マスクの計画(UT-230〜UT-241 / UT-W70・UT-W71。帯は UT-230〜UT-249 / UT-W70〜UT-W74)
     - test-unit/mask-pano.yml     # 深度のパレット・パノラマのマスク・タイルのぼかし・nvrMask(UT-250〜UT-265 / UT-W75〜UT-W78。帯は UT-250〜UT-279 / UT-W75〜UT-W84)
     - test-unit/mask-cloud.yml    # 点群のマスク・平均色の集計・PLY(UT-280〜UT-288 / UT-W85・UT-W86。帯は UT-280〜UT-299 / UT-W85〜UT-W89)
-    - test-unit/mask-export.yml   # レポート・マスクを当てる書き出しの流れ・警告・進捗・プール(UT-300〜UT-310 / UT-W90〜UT-W92。帯は UT-300〜UT-329 / UT-W90〜UT-W99)
+    - test-unit/mask-export.yml   # レポート・マスクを当てる書き出しの流れ・警告・進捗・プール・結果の保持(UT-300〜UT-310 / UT-W90〜UT-W93。帯は UT-300〜UT-329 / UT-W90〜UT-W99)
     - test-unit/app-core.yml      # アプリのために core へ足す口: footprint・fromValue・save の inputPath・defaultProjectPath(UT-400〜UT-404 / UT-W100。帯は UT-400〜UT-419 / UT-W100〜UT-W104)
     - test-unit/app-shared.yml    # アプリの shared の純関数: 方向と画素・区画・ノードの箱・階・マーカーの候補・口の定義・依存の向き・先読みと点群の準備の順(UT-420〜UT-436 / UT-W105・UT-W106。帯は UT-420〜UT-449 / UT-W105〜UT-W114)
     - test-unit/app-reader.yml    # 読み取りプロセス: 開く・要約・階と地図の素材・タイル・隠れ・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域・呼び手の誤り(UT-450〜UT-473 / UT-W115〜UT-W127。帯は UT-450〜UT-489 / UT-W115〜UT-W129)
