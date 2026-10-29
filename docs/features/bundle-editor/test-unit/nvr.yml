@@ -11,7 +11,7 @@ cases:
     target: "NvrArchive.parse(bytes, 'equirect')・pack()"
     design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeNvr の正距円筒(版バイト 00 00 01)。
     expected: |-
@@ -28,7 +28,7 @@ cases:
     target: "NvrArchive.parse(bytes, 'cubemap')・pack()"
     design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeNvr のキューブ(版バイト 01 00 01)。
     expected: |-
@@ -45,7 +45,7 @@ cases:
     target: "nvr/layout.ts の k → 位置・位置 → k(equirect)"
     design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/layout.test.ts
-    implemented: false
+    implemented: true
     input: |-
       k = 0, 7, 8, 31, 32, 127, 128, 135, 159。加えて k = 0〜159 の全件で逆の関数に通す。
     expected: |-
@@ -62,7 +62,7 @@ cases:
     target: "nvr/layout.ts の k → 位置・位置 → k(cubemap)"
     design_ref: "detailed-design.md §2.3、detailed-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/layout.test.ts
-    implemented: false
+    implemented: true
     input: |-
       k = 0, 1, 2, 7, 8, 47, 48, 191, 192, 239。加えて k = 0〜239 の全件で逆の関数に通す。
     expected: |-
@@ -79,7 +79,7 @@ cases:
     target: "NvrArchive.parse の検査"
     design_ref: "detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeNvr の正距円筒の変種: a. 先頭 45 バイトだけ b. 先頭の印を NVR\x02 に c. 末尾を RVM に d. 1 件目のサイズ表の値を 0xFFFFFFFF(ファイルに収まらない) e. 1 件目のサイズ表の値だけ +1(4 + 合計 + 表 + 42 がファイル長と合わない) f. エントリ数を 0x7FFFFFFF(サイズ表がファイルに収まらない)
     expected: |-
@@ -95,7 +95,7 @@ cases:
     target: "NvrArchive.parse の検査"
     design_ref: "detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 正距円筒の nvr を 'cubemap' で解析 b. キューブの nvr を 'equirect' で解析 c. makeNvr のエントリ数の過不足の変種(159 件・161 件)を 'equirect' で解析 d. 型に未知の文字列 'fisheye' e. 本体の 1 バイトを書き換えた変種(印・サイズ表・フッタは整合) f. フッタの SHA-256 の 1 バイトを書き換えた変種
     expected: |-
@@ -111,7 +111,7 @@ cases:
     target: "NvrArchive.parse の検査の順"
     design_ref: "detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       複数の違反を同時に持つ変種: a. 先頭の印の破損 + 本体の書き換え b. エントリ数 159 + 本体の書き換え c. サイズ表の破損 + 型違い('cubemap' で解析)
     expected: |-
@@ -126,7 +126,7 @@ cases:
     target: "NvrArchive.pack()"
     design_ref: "detailed-design.md §2.3、detailed-design.md §3.1"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       キューブの nvr を解析し、k = 5 のエントリを長さの違う別のバイト列に差し替えて pack() する。
     expected: |-
@@ -142,7 +142,7 @@ cases:
     target: "NvrArchive.decodeDepth(entry)・nvr/depth.ts"
     design_ref: "detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/depth.test.ts
-    implemented: false
+    implemented: true
     input: |-
       fast-png で作る 2 × 2 の 8 ビット RGB png(画素の並びは左上・右上・左下・右下): a. (0,0,0)・(1,0,0)・(0,1,0)・(0,0,1) b. (255,255,255)・(172,13,0)・(0,0,0)・(16,39,0)。makeNvr の深度のエントリに入れて decodeDepth で読む。
     expected: |-
@@ -159,7 +159,7 @@ cases:
     target: "NvrArchive.decodeDepth(entry)・nvr/depth.ts"
     design_ref: "detailed-design.md §2.3、detailed-design.md §3.2"
     spec_file: bundle-editor/packages/core/test/depth.test.ts
-    implemented: false
+    implemented: true
     input: |-
       fast-png で作る 2 × 2 の png: a. 16 ビット RGB b. 8 ビット RGBA c. 8 ビット グレースケール d. 8 ビット RGB(対照)
     expected: |-
@@ -175,7 +175,7 @@ cases:
     target: "NvrArchive.parse のエントリの持ち方"
     design_ref: "detailed-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒の nvr を解析し、k = 0 と k = 159 のエントリの Buffer を調べる。
     expected: |-
@@ -190,7 +190,7 @@ cases:
     target: "NvrArchive.parse の長さの検査の境界"
     design_ref: "detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. エントリ 0 件の整合した nvr(NVR\x01 + フッタ 42 バイト = 46 バイト)を 'equirect' で解析 b. a から末尾以外の 1 バイトを除いた 45 バイト
     expected: |-

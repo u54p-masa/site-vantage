@@ -1,7 +1,9 @@
 // nvr の検査・割り当て・梱包(詳細設計 §2.3・§4.4)。
 // 配置: NVR\x01(4)・本体(エントリの連結)・サイズ表(件数 × 4 big-endian)・フッタ 42(本体の SHA-256 32・件数 4 big-endian・版 3・RVN)。
-import type { DepthMap } from './depth.ts';
-import type { NvrFormat, NvrSlot } from './layout.ts';
+import { createHash } from 'node:crypto';
+import { BundleEditorError, ERROR_CODES } from '../errors.ts';
+import { decodeDepthPng, type DepthMap } from './depth.ts';
+import { isNvrFormat, NVR_ENTRY_COUNT, slotOf, type NvrFormat, type NvrSlot } from './layout.ts';
 
 export const NVR_MAGIC = Buffer.from('NVR\x01', 'latin1');
 export const NVR_TRAILER = Buffer.from('RVN', 'latin1');
@@ -27,11 +29,16 @@ export class NvrArchive {
   /** フッタの版の 3 バイト(梱包でそのまま書く)。 */
   readonly version: Buffer;
   readonly entries: readonly NvrEntry[];
+  /** setEntry が差し替える実体(entries と同じ配列)。 */
+  private readonly mutableEntries: NvrEntry[];
+  /** エラーの params に入れるエントリ名(parse の context)。 */
+  private entryName = '';
 
   protected constructor(format: NvrFormat, version: Buffer, entries: readonly NvrEntry[]) {
     this.format = format;
     this.version = version;
-    this.entries = entries;
+    this.mutableEntries = [...entries];
+    this.entries = this.mutableEntries;
   }
 
   /**
@@ -39,21 +46,81 @@ export class NvrArchive {
    * 前の 3 つと長さの不一致は NVR_FORMAT、型(未知の文字列を含む)は NVR_TYPE、SHA-256 は NVR_HASH。入力を書き換えない。
    */
   static parse(bytes: Buffer, format: string, context?: NvrParseContext): NvrArchive {
-    throw new Error('未実装: NvrArchive.parse');
+    const entry = context?.entry ?? '';
+    const formatError = (): BundleEditorError => new BundleEditorError(ERROR_CODES.NVR_FORMAT, { entry });
+    const length = bytes.length;
+    if (length < NVR_MIN_SIZE) throw formatError();
+    if (!bytes.subarray(0, NVR_MAGIC.length).equals(NVR_MAGIC)) throw formatError();
+    if (!bytes.subarray(length - NVR_TRAILER.length).equals(NVR_TRAILER)) throw formatError();
+
+    const footerOffset = length - NVR_FOOTER_SIZE;
+    const count = bytes.readUInt32BE(footerOffset + 32);
+    // サイズ表がファイルに収まるか(印 4 + 表 + フッタ 42 ≦ ファイル長)。count は 2^32 未満なので number で足りる。
+    const tableOffset = footerOffset - count * 4;
+    if (tableOffset < NVR_MAGIC.length) throw formatError();
+    const sizes: number[] = [];
+    let total = 0;
+    for (let i = 0; i < count; i++) {
+      const size = bytes.readUInt32BE(tableOffset + i * 4);
+      sizes.push(size);
+      total += size;
+    }
+    if (NVR_MAGIC.length + total !== tableOffset) throw formatError();
+
+    if (!isNvrFormat(format) || count !== NVR_ENTRY_COUNT[format]) {
+      throw new BundleEditorError(ERROR_CODES.NVR_TYPE, { entry, format, count });
+    }
+
+    const body = bytes.subarray(NVR_MAGIC.length, tableOffset);
+    const digest = createHash('sha256').update(body).digest();
+    if (!digest.equals(bytes.subarray(footerOffset, footerOffset + 32))) {
+      throw new BundleEditorError(ERROR_CODES.NVR_HASH, { entry });
+    }
+
+    // エントリは入力の部分の view(写さない。詳細設計 §4.4)。版の 3 バイトだけは小さいので写して持つ。
+    const entries: NvrEntry[] = [];
+    let offset = NVR_MAGIC.length;
+    sizes.forEach((size, index) => {
+      entries.push({ index, slot: slotOf(format, index), data: bytes.subarray(offset, offset + size) });
+      offset += size;
+    });
+    const version = Buffer.from(bytes.subarray(footerOffset + 36, footerOffset + 39));
+    const archive = new NvrArchive(format, version, entries);
+    archive.entryName = entry;
+    return archive;
   }
 
   /** k のエントリを差し替える(梱包でサイズ表・SHA-256 を計算し直す)。 */
   setEntry(index: number, data: Buffer): void {
-    throw new Error('未実装: NvrArchive.setEntry');
+    const current = this.mutableEntries[index];
+    if (!Number.isInteger(index) || current === undefined) {
+      throw new RangeError(`nvr のエントリの番号が範囲外: ${index}`);
+    }
+    this.mutableEntries[index] = { index, slot: current.slot, data };
   }
 
   /** 梱包する。版は解析したものをそのまま書く。 */
   pack(): Buffer {
-    throw new Error('未実装: NvrArchive.pack');
+    const count = this.mutableEntries.length;
+    const table = Buffer.alloc(count * 4);
+    const hash = createHash('sha256');
+    this.mutableEntries.forEach((e, i) => {
+      table.writeUInt32BE(e.data.length, i * 4);
+      hash.update(e.data);
+    });
+    const footer = Buffer.alloc(NVR_FOOTER_SIZE);
+    hash.digest().copy(footer, 0);
+    footer.writeUInt32BE(count, 32);
+    this.version.copy(footer, 36, 0, 3);
+    NVR_TRAILER.copy(footer, 39);
+    return Buffer.concat([NVR_MAGIC, ...this.mutableEntries.map((e) => e.data), table, footer]);
   }
 
   /** 深度のエントリを復号する(depth.ts)。画像のエントリを渡したら RangeError。 */
   decodeDepth(entry: NvrEntry | number): DepthMap {
-    throw new Error('未実装: NvrArchive.decodeDepth');
+    const target = typeof entry === 'number' ? this.mutableEntries[entry] : entry;
+    if (target === undefined) throw new RangeError(`nvr のエントリの番号が範囲外: ${String(entry)}`);
+    if (target.slot.type !== 'depth') throw new RangeError(`深度のエントリではない: ${target.index}`);
+    return decodeDepthPng(target.data, { entry: this.entryName, index: target.index });
   }
 }
