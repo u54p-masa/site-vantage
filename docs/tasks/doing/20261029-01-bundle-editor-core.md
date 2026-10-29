@@ -86,11 +86,7 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
 - 主な実装(ファイル・コミット): bundle-editor/packages/core(zip・bundle・nvr・potree・ply・project・pipeline・workers)と packages/cli(4 コマンド・表示部品)。ユーザー指示「可能な限り並列で」に従い、土台 → 6 担当並行(zip / nvr / potree / ply・project・transform / 出力先判定・プール / CLI 表示部品)→ bundle と worker の仕事・比較 → 書き出しの流れと CLI のコマンド、の順で担当を分けた。主なコミットは bb86bf7fb(土台)〜 392bc0f1c(書き出しの流れと CLI。全 34 ファイル・470 件が緑)。
 - 実サンプルでの roundtrip(F2 の担当が実測): M6(610MB)・VLX(650MB)とも全件一致・各 3.1 秒(jobs 31)。--recompress は 51.1 秒で全件一致。最大 RSS は jobs 31 で約 2 GB、worker 1 本あたり約 75 MB(jobs 1 で 317 MB、4 で 573 MB)。機能設計の目安「入力の 1/2 未満」は jobs 1 でも満たせないため、推奨で決めた: 既定の並列数を「論理コア数 − 1 と 4 の小さいほう」にし、目安を「既定の並列数で最大 RSS 1 GB 以下・bundle の大きさに比例しない」に改めた(機能設計 §2.1・§4.2 と ST-P2 の判定を直した)。
 - 試験仕様の食い違いの是正: 合成 bundle M の定義から同名のエントリを外し、UT-130 の入力を変種 duplicateEntry: true に直した。UT-159 の期待に validateProject・WORK_DIR_PREFIX を足した(詳細設計 §3.1 の 20 個に合わせた)。
-- 実装中に決めて設計書へまだ反映していない細部(実装の最後にまとめて詳細設計へ反映する):
-  - zip: addDeflated に大きさの見込みの引数(F2 で追加)。ZipReader.open は ENOENT・EISDIR を INPUT_NOT_FOUND。deflate の口は必要版を 20 以上。書き手の I/O 例外は書き出しの流れの境界で INTERNAL に包む。
-  - compare: PLY の頂点より前の要素の違いは header(先頭からの位置)。nvr の比較は元の配置で区切る(02 で export に流用するときに作り直した側で区切るかを決める)。ノードの範囲が octree.bin を超えたら worker 側で POTREE_NODE。
-  - bundle: 崩れた構造の JSON(読めない・datasets が配列でない・cam_head の数が揃わない・visibility が配列でない)は STRUCTURE_MISSING。dataset.json の欠けた項目は空文字か null。bundle_<serial>.json の serial が無ければファイル名から。openPanoramaNvr などの数の引数は配列の位置(範囲外は INTERNAL、nvr の無いパノラマは STRUCTURE_MISSING)。openCloud の解凍先は workDir/cloud-<位置>/octree.bin。Bundle.open が metadata.json を検査するので壊れていれば inspect も POTREE_FORMAT。info.list の同じ番号の 2 度目以降は捨てる。VISIBILITY_MISSING はパノラマ 0 件のデータセットでも出す。
-  - 単体試験仕様に ID の無い「補」の試験(bundle の INPUT_NOT_FOUND・崩れた JSON 4 種・既定値・範囲外など)に ID を起こすかは、単体試験の実施のあとに決める。
+- 実装中に決めた細部(zip・compare・bundle・pipeline・CLI の表示・既定の並列数・合成 bundle M)は、2026-10-29 に詳細設計へ反映済み。単体試験仕様に ID の無い「補」の試験に ID を起こすかは保留(受け皿の試験は在り、緑)。
 - 詳細設計からの申し送り(落ちる既存ケース・再実施が要るケース等。設計書には書かない): 既存ケースへの影響なし。`tests/check_docs_yaml.py` の SPEC_ROOTS と `tests/check_code_doc_refs.py` の SCAN_ROOTS に `bundle-editor/` を足す必要がある(単体試験の spec_file とコードのコメントの設計参照を検査させるため)。detailed-design.md は 50.5KB で上限に近く、単体試験の ID を §6 に書くときにパーツへ分ける可能性がある。
 - **実施記録**(結果の正は `test-*-results.yml`。ここには集計と判断を書く)
   - 単体: 2026-10-29 / devcontainer(Node 24.17)/ 実行者 sonnet / pass 132・fail 0・blocked 0(vitest 34 ファイル 472 本)。分岐カバレッジは純関数の層 7 ファイル 100%・core/src 95.3%(worker-entry.ts を除く)・cli/src 95.5% で目標を満たす。
