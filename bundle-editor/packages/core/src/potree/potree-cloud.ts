@@ -156,7 +156,6 @@ export class PotreeCloud {
     const updates = new Map<string, NodeUpdate>();
     let crc = 0;
     let position = 0;
-    let originalTotal = 0;
     let newTotal = 0;
     const out = await open(outPath, 'w');
     try {
@@ -177,15 +176,15 @@ export class PotreeCloud {
           crc = crc32(bytes, crc);
           position += bytes.length;
         }
-        originalTotal += node.pointCount;
         newTotal += pointCount;
       }
     } finally {
       await out.close();
     }
     const hierarchy = rewriteHierarchy(this.hierarchyBytes, this.hierarchy, updates);
-    const delta = newTotal - originalTotal;
-    const metadataText = delta === 0 ? this.metadataText : replaceTopLevelPoints(this.metadataText, this.metadata.points + delta);
+    // points は実ノードの新しい pointCount の合計から導き直す(元の points からの差分にはしない。詳細設計 §4.5)。
+    // 元の points が階層と合わない bundle は、ここで値が変わって照合の不一致として現れる。同じ値なら元の文字列のまま。
+    const metadataText = replaceTopLevelPoints(this.metadataText, newTotal);
     return { octreePath: outPath, octreeSize: position, octreeCrc32: crc, hierarchy, metadataText };
   }
 

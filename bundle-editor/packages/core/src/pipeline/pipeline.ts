@@ -177,6 +177,9 @@ async function runRoundtrip(options: RoundtripOptions): Promise<RoundtripResult>
         await outReader.close();
       }
       for (const group of written.groups) await group.release();
+      // 検証を終えてから出力先へ改名する(検証の途中の中断・失敗で出力先に何も残さない。詳細設計 §5.5)。
+      // 不一致は例外ではなく結果なので、不一致でも改名して出力を残す。
+      await session.commit();
 
       // 写したエントリの不一致は段 5 で見つかったもの(中身が食い違ったもの)を数える。
       const copiedMismatches: Mismatch[] = [];
@@ -247,6 +250,7 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
       const plans = planEntries(bundle, 'export');
       const written = await writeEntries(session, plans, false);
       const closed = await session.finish();
+      await session.commit();
       return {
         command: 'export',
         input: { path: input, size: bundle.reader.fileSize, entries: bundle.reader.entries.length },
@@ -297,8 +301,10 @@ interface WriteSession {
   readonly progress: ProgressReporter;
   /** worker プール(最初の変換の時に作る。export で計画が空なら作らない)。 */
   pool(): WorkerPool;
-  /** ZipWriter を閉じ、出力先があれば一時ファイルを改名する。読み直すパス(改名後か作業領域の中)と大きさを返す。 */
+  /** ZipWriter を閉じる。読み直すパス(一時ファイル)と大きさを返す。改名はしない(検証の前に出力先の名前を出さないため)。 */
   finish(): Promise<{ readonly path: string; readonly size: number }>;
+  /** 出力先があれば一時ファイルを出力先へ改名する(finish の後、検証を終えてから呼ぶ)。 */
+  commit(): Promise<void>;
 }
 
 /**
@@ -332,10 +338,12 @@ async function inWorkspace<T>(
       pool: () => (pool ??= createPool(options.pool, jobs)),
       finish: async () => {
         const { size } = await opened.close();
-        if (output === null) return { path: tempPath, size };
+        return { path: tempPath, size };
+      },
+      commit: async () => {
+        if (output === null) return;
         await fsp.rename(tempPath, output);
         renamed = true;
-        return { path: output, size };
       },
     });
   } finally {

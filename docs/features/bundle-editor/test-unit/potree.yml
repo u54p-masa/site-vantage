@@ -341,7 +341,7 @@ cases:
 
   - id: UT-W26
     type: whitebox
-    title: "点数の合計が変わらなければ metadata.json の文字列は元のまま"
+    title: "metadata.json の points は実ノードの新しい pointCount の合計から導き直し、元と同じ値なら文字列は元のまま"
     origin: agent
     status: active
     priority: normal
@@ -350,10 +350,12 @@ cases:
     spec_file: bundle-editor/packages/core/test/potree-cloud.test.ts
     implemented: true
     input: |-
-      木 T の r0 を 1 点増やし、r03 を 1 点減らした新しい中身で詰め直す。
+      a. 木 T の r0 を 1 点増やし、r03 を 1 点減らした新しい中身で詰め直す。
+      b. metadata の points を実ノードの点数の合計 + 1 にした木 T の変種を、全ノードを元のままで詰め直す。
     expected: |-
-      1. 新しい metadata.json の文字列が元と同一。
-      2. hierarchy.bin の r0・r03 の pointCount は新しい値。
+      1. a の新しい metadata.json の文字列が元と同一。
+      2. a の hierarchy.bin の r0・r03 の pointCount は新しい値。
+      3. b の新しい metadata.json は、元の文字列の points の値だけを実ノードの点数の合計(元の points − 1)にしたもの(元の points を書き戻さない)。
 
   - id: UT-W27
     type: whitebox

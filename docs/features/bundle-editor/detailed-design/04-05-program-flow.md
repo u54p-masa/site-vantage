@@ -37,7 +37,7 @@
 
 - `hierarchy.ts` は hierarchy.bin を解析して、実ノード(名前・記録の位置・pointCount・offset・size)とプロキシ(名前・記録の位置)の一覧を返す。書き換えは元の Buffer の写しに対して、実ノードの記録の pointCount・offset・size を書き直す。プロキシの offset・size(チャンクの指し)は変えず、プロキシの pointCount は同じ名前の実ノードの新しい値に合わせる(元の bundle ではプロキシと実ノードの pointCount が等しく、その関係を保つため)。type の上位 4 ビットと childMask は触らない。
 - 詰め直し(`PotreeCloud.repack`)は、実ノードを元の offset の昇順(同じ offset は記録の位置の順)に並べ、新しい octree.bin へ前から詰めて書く。ノードごとに「元の圧縮済みのバイト列をそのまま」か「新しい圧縮済みのバイト列」かを受け取り、前者は元の octree.bin から範囲を写す。点が 0 のノードは中身 0 バイトで、offset は直前のノードの終わり。書きながら CRC-32 と大きさを数え、新しい hierarchy.bin と metadata.json の文字列を返す。
-- `metadata.json` の新しい `points` は 元の `points` + (新しい pointCount の合計 − 元の pointCount の合計)。点数が変わらなければ文字列は元のまま。
+- `metadata.json` の新しい `points` は、実ノードの新しい pointCount の合計(プロキシは数えない)。元の `points` からの差分では求めない。値が元と同じなら文字列は元のまま。なぜ: 差分で求めると、元の `points` が階層と食い違う bundle でもその値がそのまま書き戻され、roundtrip の照合で検出できない(機能試験 FT-10)。実物の両サンプル(M6 の 8 データセット・VLX の 1 データセット)では、元の `points` と実ノードの pointCount の合計はすべて等しい(2026-10-29 実測)。
 - `morton.ts` は BigInt を使わず、8 ビットの値を 24 ビットへ広げる表と、その逆(mmview2 の `dealign24b` と同じ分け方)で、16 ビット × 3 と 48 ビットを相互に変換する。1 語は u32 の 2 つ(下位 32 ビットと上位 16 ビット)で読み書きする。なぜ: 点数が千万級で、1 点ごとに BigInt を作ると roundtrip の目安時間に収まらない。
 - `node-codec.ts` の復号結果は、整数座標(u32 の x, y, z の並び)・色(u16 の r, g, b の並び)・その他の属性(属性名とバイト列)。整数のまま持つのは、再符号化で丸めの誤差を生まないため。データセット座標の実数は必要な所で `scale`・`offset` から計算する。
 - `PotreeCloud.open` はエントリ名を知らないので、`POTREE_FORMAT`・`POTREE_NODE` の `params.entry` を空で投げる。受けた `Bundle.openCloud` と点群のまとまりの処理(`cloud-group.ts`)が、該当するエントリ名(`<フォルダ>/cloud/hierarchy.bin` など)を `params.entry` に埋めて投げ直す。他の項目と `cause` は保つ。worker のノードの仕事(`tasks.ts` の `runOctreeNodeTask`)は、範囲の不足(§2.4)と node-codec の `POTREE_NODE` を、仕事に添えたエントリ名(octree.bin)を `params.entry` に入れて投げる。
@@ -103,7 +103,7 @@
 4. `nvr`・`ply`: 仕事の結果を待ち、一致なら元の圧縮済みのバイト列を写し、違えば作り直したバイト列を deflate で書いて不一致を記録する。
 5. `cloud`: そのまとまりの最初のエントリなら §5.3 を行い、3 つの結果(metadata.json の文字列・hierarchy.bin・詰め直した octree.bin の一時ファイル)を得る。各エントリはその番に、一致なら写し、違えば deflate で書く。3 つを書き終えたらまとまりの一時ファイルを消す(段 5 で要るなら残す)。
 6. `signal` が中断されていれば次のエントリへ進まず `ABORTED`。
-7. 全部書いたら ZipWriter を閉じ、`-o` があれば一時ファイルを出力先へ改名する(`force` のときは置き換え)。
+7. 全部書いたら ZipWriter を閉じる。`-o` があれば一時ファイルを出力先へ改名する(`force` のときは置き換え)。改名は export ではここで、roundtrip では段 5 の検証を終えてから行う(§5.5)。
 
 ### 5.3. 点群のまとまり
 
@@ -125,7 +125,7 @@
 - 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finally で worker を止め、ZipWriter を破棄し(一時ファイルを消す)、作業領域を消す。成功時も作業領域は消す。
 - 作業領域の名前と 2 度目の SIGINT: 作業領域は `mkdtemp` で `bundle-editor-<pid>-<乱数>` に作る。後片付けの途中で 2 度目の SIGINT を受けると CLI は finally の完了を待たないので、CLI が名前で自分の pid の `.partial` と作業領域を選んで同期で消す(§2.7・§3.5)。この経路では worker の停止と ZipWriter の破棄を待たない(プロセスの終了で止まる)。
 - `signal` の中断は worker の結果待ちと各エントリの区切りで見る。中断されたら `ABORTED` を投げ、上の finally を通る。
-- 改名の後に失敗することは無い(段 5 は改名の後に行うが、検証の失敗は不一致として報告し、出力は消さない。`-o` が無いときだけ消す)。
+- 改名の後に失敗することは無い。roundtrip の段 5 は一時ファイルに対して行い、終えてから改名する(段 5 の途中の中断・読み取りの失敗では一時ファイルを消し、出力先には何も残さない。機能設計 §4.3)。検証の不一致は例外ではなく結果なので、不一致でも改名して出力を残す。`-o` が無いときは改名せずに消す。
 
 ### 5.6. init
 

@@ -13,7 +13,7 @@ meta:
     task: ../../tasks/doing/20261029-01-bundle-editor-core.md
     environment: "ローカル(devcontainer Linux・Node 22)。ビルド済み CLI packages/cli/dist/main.js。別担当が総合試験を同じマシンで並行実行(FT-9 の所要時間に影響)"
     renderer: "該当なし(CLI。ブラウザ・GPU は使わない)"
-    summary: {pass: 31, fail: 1, blocked: 0, untested: 0}
+    summary: {pass: 32, fail: 0, blocked: 0, untested: 0}
     not_executed: "なし(FT-1〜FT-32 の全 32 件を実施。大文字小文字を区別しない同一パスは仕様上の対象外)"
     common_causes:
       - "エラー表示が項目名・対象を渡していない: FT-21(必須の任意指定名 --project / -o が出ない)・FT-23(bundle_<serial>.json が複数のとき 2 つのファイル名が出ない)・FT-24(d4 で site_transform が出ない)。実装側(CLI i18n の missingMandatoryOptionValue と core の readSite / alignment の STRUCTURE_MISSING の missing)の不足と見立て"
@@ -28,7 +28,7 @@ results:
   FT-7: {status: pass, date: 2026-10-29, note: "VLX roundtrip --json: rc0・stdout 全体が1つの JSON(kinds/verify/elapsedMs/maxRssBytes あり)。nvr51・PLY0・不一致全種0、verify 184件一致。照合B 不一致0"}
   FT-8: {status: pass, date: 2026-10-29, note: "-o なし・--work-dir 付き roundtrip: rc0・不一致0・「出力: なし(一時作業領域に書いて検証後に消した)」。作業フォルダの一覧は実行前と同一、work は空"}
   FT-9: {status: pass, date: 2026-10-29, note: "--recompress: rc0・八分木662件不一致0(184秒、負荷あり)。hierarchy.bin/octree.bin 以外182エントリ(metadata.json含む)照合A不一致0。hierarchy 681記録で type/childMask/pointCount と非プロキシ662件の Brotli 解凍後 SHA-256 が一致"}
-  FT-10: {status: fail, date: 2026-10-29, note: "手順1・2とも rc0・結果 match(不一致0、out1/out2 作成・エントリ名列は一致)。期待の rc1・metadata.json 不一致は出ない: 実装は 新points=元points+(新pointCount合計-元合計) で改変済み points(+1)をそのまま書き戻す(詳細設計 04-05 §5.3)。見立て: 実装は詳細設計どおりで、仕様(points を階層から再導出する前提)が実装とずれている疑い。ただし points と階層の不整合を roundtrip が検出できない点は設計側で要判断"}
+  FT-10: {status: pass, date: 2026-10-29, note: "再試験(デバッグ後): VLX の metadata.json の points を +1(22904258→22904259)した diff.bundle で手順1・2とも rc1・結論「元と一致しない」。不一致は cloud/metadata.json の 82 バイト目の 1 件だけ(検証も 184 件中 1 件・同エントリの CRC-32)。out1/out2 のエントリ名列は diff と一致、out1 の metadata.json は diff と points だけ違い値はコピーの 22904258。前回の fail は points を差分で求めて改変値を書き戻していたため、実ノードの pointCount の合計から導き直すよう直して解消"}
   FT-11: {status: pass, date: 2026-10-29, note: "--jobs 1 と既定の roundtrip: 共に rc0・不一致0。a.bundle と b.bundle の SHA-256 が一致(ad0d7564…)"}
   FT-12: {status: pass, date: 2026-10-29, note: "擬似端末(script)で 開く/変換/書く/検証 の4段階が「段階 件数/総数 エントリ名」で出る(nvr 名も)。非端末では err.txt 空・out.txt に進捗行なし。注: out.txt の結果行「検証: エントリ184件…」が段階語「検証」を字面で含む(進捗行ではない。仕様文言の字面解釈に要注意)"}
   FT-13: {status: pass, date: 2026-10-29, note: "init: rc0・作業フォルダに level-scan_2026-10-29.mask.json だけ増加。version1・source{fileName,size=681941562,serial=cd75e42e…}・volumes/masks2d=[]・export={}。bundle の SHA-256 不変"}
@@ -38,7 +38,7 @@ results:
   FT-17: {status: pass, date: 2026-10-29, note: "最上位 x_future・source.x_note・export.x_opt を足したプロジェクトファイルで export: rc0・stderr空・照合A不一致0(184件)・プロジェクトファイル SHA-256 不変"}
   FT-18: {status: pass, date: 2026-10-29, note: "既存出力先(dummy)への roundtrip/export は --force なしで rc2「出力先が既にあります」・SHA-256 不変・一時ファイルなし。--force 付きは両方 rc0、照合A不一致0"}
   FT-19: {status: pass, date: 2026-10-29, note: "7実行(roundtrip: 相対/絶対/シンボリックリンク/ハードリンク、export -o bundle/プロジェクトファイル、init -o bundle)すべて rc2・stdout空・「出力先が入力の bundle(プロジェクトファイル)と同じです」。各実行後 SHA-256・サイズ・mtime・ファイル一覧不変、sym はリンクのまま"}
-  FT-20: {status: pass, date: 2026-10-29, note: "SIGINT を 1秒・2秒後(書き込み中)に送ると rc130・結果なし・out.bundle 無し・一覧不変・work 空・入力 SHA-256 不変。参考: 3秒後(M6が約3.1秒で完走する検証段階)では書き込み済みの out.bundle が残った(改名後の中断。設計 §4.3 の「出力先に何も残さない」の対象が検証段階を含むかは要確認)"}
+  FT-20: {status: pass, date: 2026-10-29, note: "再試験(デバッグ後): SIGINT を 1・2・2.6・2.9・3.0 秒後に送ると rc130・結果なし・out.bundle 無し・一覧不変・work 空・入力 SHA-256 不変。擬似端末で検証段階(検証 79/501・311/501・408/501)の中断を確かめ、いずれも out.bundle も .partial も残らない(3.15 秒以降は中断より先に完走して rc0)。前回の参考事象(検証段階の中断で改名済みの out.bundle が残る)は、検証を終えてから改名するよう直して解消"}
   FT-21: {status: pass, date: 2026-10-29, note: "再試験(デバッグ後): 6実行すべて rc2・stdout空・日本語。手順3 は nothing.bundle を示す。手順4 は「必須の任意指定がありません: --project <mask.json>」、手順5 は「必須の任意指定がありません: -o, --output <out>」で欠けた任意指定を示す。out1/out2・一時ファイル非作成・一覧不変。前回の fail(→ common_causes[0])は CLI が commander の Option の flags を usage.missingMandatoryOptionValue の {option} へ差し込むよう直して解消"}
   FT-22: {status: pass, date: 2026-10-29, note: "終端レコード印を0にした b1: inspect/roundtrip とも判定J(rc2・「zip が壊れています: …b1.bundle」)。nvr データ中央64バイトをFFにした b2: roundtrip が rc2 で nvr(pano/00000.nvr)のエントリ名を示す。出力・work・一覧とも不変"}
   FT-23: {status: pass, date: 2026-10-29, note: "再試験(デバッグ後): none.bundle は inspect/roundtrip とも rc2・「bundle の構造が欠けています: bundle_<serial>.json」。dup.bundle は inspect/roundtrip とも rc2・「…: bundle_cd75e42e-958d-4a89-984f-3c175fac455e.json, bundle_99999999.json」で 2 つのファイル名を示す。4回とも stdout空・出力無し・work空・一覧不変・入力 SHA-256 不変。前回の fail(→ common_causes[0])は readSite が複数の候補名を missing に渡すよう直して解消"}

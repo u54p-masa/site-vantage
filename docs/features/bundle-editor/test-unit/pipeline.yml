@@ -212,10 +212,10 @@ cases:
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
     implemented: true
     input: |-
-      合成 bundle M で、AbortController を a. 開始前に abort b. onProgress の phase write の 3 回目で abort c. 点群のまとまりの octreeNode の結果待ちの間に abort(InlinePool の仕事を遅らせる差し替え) にして roundtrip(output あり)。d. exportBundle で b と同じ。
+      合成 bundle M で、AbortController を a. 開始前に abort b. onProgress の phase write の 3 回目で abort c. 点群のまとまりの octreeNode の結果待ちの間に abort(InlinePool の仕事を遅らせる差し替え) e. onProgress の phase verify の 1 回目で abort にして roundtrip(output あり)。d. exportBundle で b と同じ。
     expected: |-
       1. どれも BundleEditorError(code ABORTED)。
-      2. Promise が拒否された時点で後片付けの判定 C を満たす(拒否の後に消える遅れが無い)。
+      2. Promise が拒否された時点で後片付けの判定 C を満たす(拒否の後に消える遅れが無い)。e も出力先の名前のファイル(out.bundle)が無い(検証を終える前に改名しない)。
 
   - id: UT-144
     type: blackbox

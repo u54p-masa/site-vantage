@@ -427,6 +427,19 @@ describe('UT-143 signal の中断で ABORTED を投げ、後片付けを終え�
     await expectCleanedUp('out.bundle');
   });
 
+  it('UT-143 e. phase verify の 1 回目で abort すると、出力先の名前のファイルを残さない', async () => {
+    const input = await writeInput(makeBundleM());
+    const controller = new AbortController();
+    let verifies = 0;
+    const onProgress = (e: ProgressEvent): void => {
+      if (e.phase === 'verify' && e.done === 1 && ++verifies === 1) controller.abort();
+    };
+    const error = await rejectionOf(roundtrip(baseRoundtrip(input, { signal: controller.signal, onProgress })));
+    expect(error.code).toBe('ABORTED');
+    expect(verifies).toBe(1);
+    await expectCleanedUp('out.bundle');
+  });
+
   it('UT-143 d. exportBundle で phase write の 3 回目で abort', async () => {
     const input = await writeInput(makeBundleM());
     const { path: project } = await initProject(input, join(inDir, 'in.mask.json'));

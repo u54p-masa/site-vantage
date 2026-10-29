@@ -232,7 +232,16 @@ describe('PotreeCloud', () => {
     expect(result.octreeSize).toBe(potree.octree.length - potree.node('r1').size);
   });
 
-  it('UT-W26 点数の合計が変わらなければ metadata.json の文字列は元のまま', async () => {
+  it('UT-W26 b: 元の points が階層の合計と食い違えば、階層の合計を書く(元の points を書き戻さない)', async () => {
+    const sum = makePotree().points;
+    const potree = makePotree({ points: sum + 1 });
+    const cloud = await openSynth(potree);
+    const result = await cloud.repack(join(tmp.path, 'new-octree.bin'), () => ORIGINAL);
+    expect(result.metadataText).not.toBe(potree.metadataText);
+    expect(result.metadataText).toBe(potree.metadataText.replace(`"points": ${sum + 1},`, `"points": ${sum},`));
+  });
+
+  it('UT-W26 a: 点数の合計が変わらなければ metadata.json の文字列は元のまま', async () => {
     const potree = makePotree();
     const cloud = await openSynth(potree);
     const r0 = replacement(potree, 'r0-plus', 6);
