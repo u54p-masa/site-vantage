@@ -161,7 +161,7 @@ cases:
     input: |-
       import * as core from '@bundle-editor/core' の値の名前の集合。
     expected: |-
-      1. 値の名前の集合が ZipReader・ZipWriter・Bundle・siteTransformOf・toSitePose・NvrArchive・PotreeCloud・decodeNode・encodeNode・PlyCloud・MaskProject・inspectBundle・roundtrip・exportBundle・initProject・BundleEditorError・ERROR_CODES・WARNING_CODES と完全一致する(型は数えない)。
+      1. 値の名前の集合が ZipReader・ZipWriter・Bundle・siteTransformOf・toSitePose・NvrArchive・PotreeCloud・decodeNode・encodeNode・PlyCloud・MaskProject・inspectBundle・roundtrip・exportBundle・initProject・validateProject・BundleEditorError・ERROR_CODES・WARNING_CODES・WORK_DIR_PREFIX と完全一致する(型は数えない)。
 
   - id: UT-160
     type: blackbox

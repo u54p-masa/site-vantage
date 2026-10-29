@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(書き出しの流れ pipeline/plan.ts・pipeline.ts・cloud-group.ts・output-guard.ts・progress.ts の UT-130〜UT-148 / UT-W40〜UT-W44。詳細設計 §2.7・§3.1〜§3.4・§3.6・§4.8〜§4.10・§5.1〜§5.5)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 入力は makeBundle(詳細設計 §5.7)を試験ごとの一時フォルダに置く。workDir もその中のフォルダ。特に断らない限り pool: 'inline'。
-# 「合成 bundle M」: M6 型・データセット 2 件(各パノラマ 2 件・点群は木 T・PLY あり)、maps/ の地図 nvr、metadata-backup/ の同名ファイル、データディスクリプタ付きのエントリ、UTF-8 フラグの名前、同名のエントリ 2 件、格納(方式 0)のエントリを含む。
+# 「合成 bundle M」: M6 型・データセット 2 件(各パノラマ 2 件・点群は木 T・PLY あり)、maps/ の地図 nvr、metadata-backup/ の同名ファイル、データディスクリプタ付きのエントリ、UTF-8 フラグの名前、格納(方式 0)のエントリを含み、同名のエントリは持たない。同名のエントリ 2 件を足した変種は `makeBundleM({ duplicateEntry: true })`。
 # 「合成 bundle V」: VLX 型・データセット 1 件(cubemap のパノラマ 2 件・点群は属性 position・intensity・rgb・PLY なし)。
 # 「後片付けの判定 C」: 出力先のフォルダに出力の名前のファイルも .partial で終わるファイルも無く、workDir の下に bundle-editor- で始まるものが無い。
 cases:
@@ -16,7 +16,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/plan.test.ts
     implemented: true
     input: |-
-      合成 bundle M の Bundle を a. roundtrip b. export(空の計画)で仕分ける。
+      合成 bundle M の変種 duplicateEntry: true の Bundle を a. roundtrip b. export(空の計画)で仕分ける。
     expected: |-
       1. a は info.list のパノラマの nvr が nvr(データセットとパノラマの番号)、cloud/ の 3 エントリが cloud(データセットと役割 metadata / hierarchy / octree)、pointcloud-pcs.ply が ply、それ以外(地図 nvr・metadata-backup/・構造の JSON・同名のエントリ)が copy。
       2. b は全エントリが copy。

@@ -242,7 +242,7 @@ cases:
     steps:
       - "各コピーに、出力先を作業フォルダ内の別ファイルにして CLI の roundtrip を実行し、プロセス(子プロセスを含む)の RSS を 1 秒ごとに採取する。"
       - "採取した列から、最大 RSS と、処理時間の前半・後半それぞれの最大 RSS を出す。"
-    target: "M6・VLX とも、最大 RSS が bundle のファイルサイズの 1/2 未満で、後半の最大 RSS が前半の最大 RSS の 1.5 倍以下。"
+    target: "M6・VLX とも、既定の並列数で最大 RSS が 1 GB 以下で、後半の最大 RSS が前半の最大 RSS の 1.5 倍以下。"
     cleanup: "作業フォルダ temp/bundle-editor-st/ST-P2/ をフォルダごと消す。"
 
   # ── セキュリティ(category: security)──
