@@ -14,7 +14,7 @@ meta:
     pure_layer_branch: "目標 100% = 達成。zip/records 60/60・nvr/layout 41/41・nvr/depth 10/10・potree/morton 4/4・potree/metadata-text 35/35・pipeline/output-guard 33/33・pipeline/compare 34/34・mask/projection 63/63・mask/geometry 124/124・mask/report 32/32"
     app_layer_branch:        # アプリ(packages/app)。2026-10-29 に分岐を足して数え直した(作業ツリーの全体回 npm run test:coverage。vitest.config.ts の coverage.include に packages/app/scripts を足し、coverage.exclude に test-unit.yml の coverage_target の除外を書いた。前は 2b70afa8c の回)。全層で目標を達成
       - "shared/: 100(74/74)。目標 100% = 達成(前 83.78 = 62/74。floors.ts 33/33・pano-geometry.ts 35/35)"
-      - "reader/(reader-entry を除く): 100(276/276)。目標 90% 以上 = 達成(前 84.72 = 244/288。到達しない防御の分岐 5 本を外して分母が減った: scheduler の onlyPrefetch・reader-service の知らない地点と nvrEntry の ??・cloud-store の openCloud の null と ds?.folder の ??)"
+      - "reader/(reader-entry を除く): 100(275/275。af0c38abb で到達しない分岐をもう 1 本外した。前回は 276/276)。目標 90% 以上 = 達成(前 84.72 = 244/288。到達しない防御の分岐 5 本を外して分母が減った: scheduler の onlyPrefetch・reader-service の知らない地点と nvrEntry の ??・cloud-store の openCloud の null と ds?.folder の ??)"
       - "main/(main.ts を除く): 99.35(153/154)。目標 85% 以上 = 達成(前 69.62 = 110/158。ipc.ts 27/27・dialogs.ts 15/15・reader-host.ts 29/30・app-protocol.ts 24/25。reader-host の stop の exit 済みの枝を外した。app-protocol の根の外へ出るパスの真の側は URL の解析が先に潰すので通せない多重の防御として残す)"
       - "preload/: 100(24/24)。目標 85% 以上 = 達成(前 58.33 = 14/24)"
       - "scripts/(packages/app/scripts。今回から通常の計測に載せた): 100(10/10)。目標 85% 以上 = 達成(前 30 = 3/10。build.ts 6/6・merge-i18n.ts 4/4)"
@@ -30,8 +30,8 @@ meta:
     environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。HEAD 2b70afa8c を git worktree(temp/bundle-editor-ut-wt3)に取り出して実施(作業ツリーの未コミット変更は含まない)。AWS 非接触
     command: |-
       cd bundle-editor(worktree) && npm ci && npm run build && npm run typecheck && npm run test:coverage
-    summary: {pass: 322, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は implemented: true の 322 件(01 の 132・02 の 76・03 のアプリ 114。アプリは 87 件に、分岐カバレッジを目標へ上げるため 27 件を足した)。2026-10-29 の追加分は実装者が作業ツリー(HEAD 5d14c2d62 + 未コミットの追加試験。packages/core は別担当の未コミット変更を含む)で npm run build・npm run typecheck・npm run test:coverage を流し、全て exit 0・vitest 83 ファイル 840 本が全て合格。足したケースと入力を足したケースの結果だけを書き直し、他のエントリは 2b70afa8c の回のまま。実施しなかったもの: implemented: false のケースは無い。"
+    summary: {pass: 323, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は implemented: true の 323 件(01 の 132・02 の 76・03 のアプリ 115。設計の穴 3 点の修正(af0c38abb)で UT-W127 を足し、UT-472・UT-W120 の入力・期待を直した(vitest 841 本合格)。アプリは 87 件に、分岐カバレッジを目標へ上げるため 27 件を足した)。2026-10-29 の追加分は実装者が作業ツリー(HEAD 5d14c2d62 + 未コミットの追加試験。packages/core は別担当の未コミット変更を含む)で npm run build・npm run typecheck・npm run test:coverage を流し、全て exit 0・vitest 83 ファイル 840 本が全て合格。足したケースと入力を足したケースの結果だけを書き直し、他のエントリは 2b70afa8c の回のまま。実施しなかったもの: implemented: false のケースは無い。"
     common_causes: []
 
 results:
