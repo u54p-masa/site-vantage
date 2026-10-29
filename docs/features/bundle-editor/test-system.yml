@@ -13,12 +13,15 @@
 # - 試験データは自己完結させる: precondition で自分で作り、cleanup で自分が作ったものだけを消す
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
 #
-# 作業フォルダ・サンプルのコピー・エントリ照合(照合 A / B)の定義は test-system.md §2.2〜§2.4。
+# 作業フォルダ・サンプルのコピー・エントリ照合(照合 A / B)の定義は test-system.md §2.2〜§2.4。マスクの適用の共通手順は §2.5〜§2.8。
+# このファイルに 01(読み書き・CLI)のケースを置き、マスクの適用(02)のケースは meta.parts のパーツに置く。ケース ID は全体で一意。
 
 meta:
   feature: bundle-editor
   kind: system
   updated: 2026-10-29
+  parts:                              # このファイルの cases に続けて連結して読む(規約: writing-conventions.md §4)
+    - test-system/mask-apply.yml      # マスクの適用(ST-12〜ST-22 / ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7)
 
 cases:
   # ── 受入シナリオ(category: acceptance)──
@@ -116,20 +119,23 @@ cases:
 
   - id: ST-6
     category: acceptance
-    title: プロジェクトファイルを指定して export すると元と同じ内容の新しい bundle ができる
+    title: init で作ったプロジェクトファイルを読み直して export でき、マスクが無ければ元と同じ内容の新しい bundle ができる
     origin: agent
     status: active
     priority: high
     req_ref: "REQ-6, REQ-7, REQ-1"
-    precondition: "作業フォルダ temp/bundle-editor-st/ST-6/ を作り、VLX サンプルをコピーする。コピーを元 bundle とするプロジェクトファイル <bundle 名>.mask.json を機能設計の形で作業フォルダに作り、3D ボリューム 1 件・2D マスク 1 件・書き出し設定を入れる。"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-6/ を作り、VLX サンプルをコピーする。"
     steps:
-      - "CLI の export --project にプロジェクトファイルを指定し、出力先を作業フォルダ内の別ファイルにして実行する。"
-      - "コピーと出力の bundle を test-system.md §2.3 の照合 A で比べる。"
-      - "実行後のプロジェクトファイルを読み、元の識別(ファイル名・サイズ・serial)・3D ボリューム・2D マスク・書き出し設定・版が残っていることを確かめる。"
+      - "コピーに CLI の init を実行してプロジェクトファイル <bundle 名>.mask.json を作り、中身を読む。"
+      - "プロジェクトファイルの書き出し設定にパノラマの方式 mosaic を書き足し、SHA-256 を記録する。"
+      - "CLI の export --project にプロジェクトファイルを指定し、出力先を作業フォルダ内の out1.bundle にして実行する。コピーと out1 を test-system.md §2.3 の照合 A で比べ、レポートを読む。"
+      - "プロジェクトファイルに test-system.md §2.5 の標準形の VA と M1 を書き足し、SHA-256 を記録して、出力先を out2.bundle にして export --project を実行し、レポートを読む。"
+      - "手順 3・4 の export の後に、プロジェクトファイルの SHA-256 を取り直す。"
     expected:
-      - "export が正常終了し、指定した出力先に新しい bundle ができる。"
-      - "照合 A で不一致 0 件(本タスクの範囲では加工しない。requirements.md REQ-7)。"
-      - "プロジェクトファイルの各項目が実行前と同じ値で読める。"
+      - "手順 1 のプロジェクトファイルが版と元の識別(ファイル名・バイト数・serial がコピーと一致)を持ち、3D ボリューム・2D マスクが空である。"
+      - "手順 3 の export が正常終了し、照合 A で不一致 0 件(マスクが 1 つも無い。requirements.md REQ-7)。レポートの settings の方式が mosaic で、変えたパノラマ・ノードが 0 件。"
+      - "手順 4 のレポートに、VA が当たったボリュームとして、M1 が P に当たった 2D マスクとして現れる(書き足した定義が読まれている)。"
+      - "手順 3・4 の後のプロジェクトファイルの SHA-256 が、それぞれ直前に記録した値と一致する。"
     cleanup: "作業フォルダ temp/bundle-editor-st/ST-6/ をフォルダごと消す。"
 
   - id: ST-7
@@ -139,7 +145,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-6, REQ-8"
-    precondition: "作業フォルダ temp/bundle-editor-st/ST-7/ を作り、M6 サンプルをコピーする。コピーを元 bundle とするプロジェクトファイルを ST-6 と同じ形で作る。"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-7/ を作り、M6 サンプルをコピーする。コピーに init を当ててプロジェクトファイルを作る(3D ボリューム・2D マスクは空のまま)。"
     steps:
       - "コピーした bundle の SHA-256・サイズ・更新時刻を記録する。"
       - "コピーに対し、出力先を作業フォルダ内の別ファイルにして CLI の roundtrip を実行し、終了後に手順 1 の 3 値を取り直す。"
@@ -156,7 +162,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-6, REQ-8"
-    precondition: "作業フォルダ temp/bundle-editor-st/ST-8/ を作り、VLX サンプルをコピーする。コピーを元 bundle とするプロジェクトファイルを ST-6 と同じ形で作る。コピーの SHA-256・サイズ・更新時刻と、作業フォルダのファイル一覧を記録する。"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-8/ を作り、VLX サンプルをコピーする。コピーに init を当ててプロジェクトファイルを作る(3D ボリューム・2D マスクは空のまま)。コピーの SHA-256・サイズ・更新時刻と、作業フォルダのファイル一覧を記録する。"
     steps:
       - "CLI の roundtrip を、出力先にコピーと同じパス(入力と同じ表記)を指定して実行する。"
       - "CLI の roundtrip を、出力先にコピーを別の表記(入力が相対パスなら絶対パス、またはその逆)で指定して実行する。"
@@ -253,7 +259,7 @@ cases:
     status: active
     priority: normal
     req_ref: "requirements.md §4 セキュリティ"
-    precondition: "作業フォルダ temp/bundle-editor-st/ST-S1/ を作り、VLX サンプルをコピーする。コピーを元 bundle とするプロジェクトファイルを ST-6 と同じ形で作る。"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-S1/ を作り、VLX サンプルをコピーする。コピーに init を当ててプロジェクトファイルを作る(3D ボリューム・2D マスクは空のまま)。"
     steps:
       - "inspect・roundtrip・export --project を、それぞれシステムコールを追跡する手段(strace -f でソケットの接続・送信を記録するなど)の下で実行する。"
       - "同じ 3 コマンドを、ネットワークから切り離した環境(ネットワークの名前空間を分けるなど)でも実行する。"
@@ -270,7 +276,7 @@ cases:
     status: active
     priority: normal
     req_ref: "requirements.md §4 可用性・運用"
-    precondition: "作業フォルダ temp/bundle-editor-st/ST-O1/ を作り、VLX サンプルをコピーする。コピーを元 bundle とするプロジェクトファイルを ST-6 と同じ形で作る。使う Node の版を記録する。"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-O1/ を作り、VLX サンプルをコピーする。コピーに init を当ててプロジェクトファイルを作る(3D ボリューム・2D マスクは空のまま)。使う Node の版を記録する。"
     steps:
       - "devcontainer(Linux)で inspect・roundtrip・export --project を、出力先を作業フォルダ内の別ファイルにして実行する。"
     expected:

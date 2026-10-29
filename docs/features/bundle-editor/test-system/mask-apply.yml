@@ -1,0 +1,317 @@
+# test-system.yml の分割パーツ(マスクの適用。ST-12〜ST-22 / ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7。requirements.md REQ-9〜REQ-14・AC-6〜AC-9)。
+# ケースの正の一部(インデックスは ../test-system.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 作業フォルダとサンプルのコピーは test-system.md §2.2、照合 A / B は §2.3、マスクのプロジェクトファイル(標準形・負荷用・隠れのパノラマ Q)は §2.5、
+# nvr のタイルの照合(照合 T)は §2.6、画素の判定(期待範囲・判定 D・判定 S)は §2.7、点群の照合(照合 P)は §2.8。
+
+cases:
+  # ── 受入シナリオ(category: acceptance)──
+  - id: ST-12
+    category: acceptance
+    title: M6 型の bundle に 3D ボリュームと 2D マスクを当てると、写っているパノラマの対象の範囲だけがぼける
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-9, REQ-10, REQ-12, REQ-13, REQ-14"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-12/ を作り、M6 サンプルをコピーする。コピーに init を当て、test-system.md §2.5 の標準形(VA・VB・VC・M1・M2、書き出し設定は空)を書き足す。§2.5 の隠れのパノラマ Q を選ぶ。プロジェクトファイルの SHA-256 を記録する。"
+    steps:
+      - "CLI の export --project にプロジェクトファイルを指定し、出力先を作業フォルダ内の out.bundle にして実行する。"
+      - "出力の隣の out.report.json を読む。P・P2・Q の nvr を元と出力から取り出し、照合 T で比べる(test-system.md §2.6)。"
+      - "P と P2 の 4 段すべてで期待範囲を求め、判定 D と判定 S を行う(test-system.md §2.7。判定 S は M1・M2 の範囲と、VA・VB の期待範囲のうち差の画素を含む区画で行う)。"
+      - "M2 の範囲について、段ごとに差の画素の外接矩形を求め、最上段の大きさへ拡大して比べる。"
+    expected:
+      - "export が終了コード 0 で終わり、出力の隣に out.report.json ができる。プロジェクトファイルの SHA-256 が実行前と同じ。"
+      - "レポートの settings が機能設計 §3.8 の既定値(パノラマは gaussian、点群は average を含む)で埋まっている。"
+      - "レポートで、P に VA・VB・M1 が、P2 に VB・M2 が当たったと示され、VC はどのパノラマにも現れない。"
+      - "VB が当たったパノラマに、P のデータセットと P2 のデータセットの両方のパノラマが含まれる。"
+      - "Q はレポートに現れず、Q の nvr が元とバイト一致する。ボリュームが当たったパノラマの数が全パノラマ数 97 より少ない。"
+      - "P・P2 の 4 段すべてで判定 D と判定 S に合格する(差の画素が期待範囲の中にだけあり、その中がぼけている)。"
+      - "M1 の差の画素が、P の各段の画像の左端と右端の両方に接して現れる(経度 ±180° をまたいで当たっている)。"
+      - "M2 の差の画素の外接矩形が、4 段とも 1 件以上あり、最上段の外接矩形とその段の 2 画素以内で一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-12/ をフォルダごと消す。"
+
+  - id: ST-13
+    category: acceptance
+    title: VLX 型の bundle に 3D ボリュームと 2D マスクを当てると、キューブの面の上で対象の範囲だけがぼける
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-9, REQ-10, REQ-12, REQ-13, REQ-14"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-13/ を作り、VLX サンプルをコピーする。コピーに init を当て、test-system.md §2.5 の標準形を書き足す。§2.5 の隠れのパノラマ Q を選ぶ(選べないときは §2.5 の扱い)。プロジェクトファイルの SHA-256 を記録する。"
+    steps:
+      - "CLI の export --project にプロジェクトファイルを指定し、出力先を作業フォルダ内の out.bundle にして実行する。"
+      - "out.report.json を読む。P・P2・Q の nvr を元と出力から取り出し、照合 T で比べる。"
+      - "P と P2 の 4 段・6 面すべてで期待範囲を求め、判定 D と判定 S を行う(判定 S の対象は ST-12 と同じ)。"
+      - "P2 の M2 について、前と左の面の画像を継ぎ目で並べ、継ぎ目に接する両側の画素の列で差の画素のある行の範囲を比べる。M2 の差の画素の外接矩形を面ごと・段ごとに求め、最上段の大きさへ拡大して比べる。"
+    expected:
+      - "export が終了コード 0 で終わり、出力の隣に out.report.json ができる。プロジェクトファイルの SHA-256 が実行前と同じ。"
+      - "レポートの settings が機能設計 §3.8 の既定値で埋まっている。"
+      - "レポートで、P に VA・VB・M1 が、P2 に VB・M2 が当たったと示され、VC はどのパノラマにも現れない。"
+      - "Q はレポートに現れず、Q の nvr が元とバイト一致し、ボリュームが当たったパノラマの数が全パノラマ数 51 より少ない(Q が選べなかったときはこの項を判定せず note に残す)。"
+      - "P・P2 の 4 段・6 面すべてで判定 D と判定 S に合格する。"
+      - "M1 の差の画素が P の後の面にある。M2 の差の画素が P2 の前と左の両方の面にあり、継ぎ目の両側で行の範囲がその段の 2 画素以内で一致する(継ぎ目で途切れない)。"
+      - "M2 の差の画素の外接矩形が、面ごとに 4 段とも 1 件以上あり、最上段の外接矩形とその段の 2 画素以内で一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-13/ をフォルダごと消す。"
+
+  - id: ST-14
+    category: acceptance
+    title: 3D ボリュームの中の点群が切り取られるか 1 色に塗られ、ボリュームの外の点は変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-11, REQ-12, REQ-13"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-14/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当て、test-system.md §2.5 の標準形を書き足す。M6 では、照合 P(§2.8)で元の点群を読み、VB の中に点を持つデータセットが 2 つ以上あることを確かめる(無ければ §2.5 の決め方で P・P2 を選び直す)。"
+    steps:
+      - "両方のコピーに CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、レポートを読む。"
+      - "元と出力の点群を照合 P で読み、VA・VB・VC の中と外の点(八分木の全データセットと、M6 の pointcloud-pcs.ply)を分ける。"
+      - "元の点群から、VB・VC それぞれの中の点の色の算術平均を、全データセットの八分木の点で 8 ビットに換算して出す(機能設計 §3.13 の色の値)。"
+    expected:
+      - "VA の中の点が、八分木ではレポートで 1 点を残したとされるノードの残した 1 点を除いて 0 点、PLY では 0 点(全頂点が落ちて 1 頂点を残した場合はその 1 点)。全データセットの八分木で減った点の数の合計が、レポートの VA の切り取った点の数と一致する。"
+      - "VB の中の点が、全データセット(M6 は 2 つ以上)の八分木と PLY で同じ 1 色で、8 ビットに換算した値がレポートの VB の塗った色と一致し、手順 3 の平均と各色 1 以内で一致する。VC も同じ形で、VC 自身の平均色で塗られている。"
+      - "VA・VB・VC の外の点は、位置と色の組の集合が元と一致する(M1・M2 の方向にある点を含む。2D マスクは点群に当たらない)。"
+      - "残った点の位置・色以外の属性(M6 の normal_oct16、VLX の intensity)が、同じ位置の元の点の値と一致する。"
+      - "出力の metadata.json の points が、出力の hierarchy.bin の実ノードの pointCount の合計と一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-14/ をフォルダごと消す。"
+
+  - id: ST-15
+    category: acceptance
+    title: マスクの掛からないタイル・ノード・エントリと全パノラマの深度タイルが元とバイト一致し、変わったものがレポートの一覧と一致する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-8, REQ-9, REQ-14"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-15/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当て、test-system.md §2.5 の標準形を書き足す。"
+    steps:
+      - "両方のコピーに CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、レポートを読む。"
+      - "元と出力を照合 A で比べて異なるエントリを列挙し、残りのエントリを照合 B で比べる。"
+      - "全パノラマの nvr を照合 T で比べ、異なるタイルを列挙する。点群を変えたデータセットについて、ノードのバイト列をノード名で対応させて比べ(test-system.md §2.8)、hierarchy.bin の記録と metadata.json の文字列を元と比べる。"
+      - "レポートから、変えた nvr・タイル(nvr の中の番号・段・面・行・列)・ノード(名前・前後の点の数)・PLY(前後の頂点の数)の集合を作る。"
+    expected:
+      - "出力のエントリの名前と順が元と同じ。"
+      - "照合 A で異なるエントリが、レポートの panoramas の nvr と、pointClouds のデータセットの cloud/ の metadata.json・hierarchy.bin・octree.bin と、PLY を変えたとされるデータセットの pointcloud-pcs.ply だけで、それ以外のエントリは照合 B でも一致する(bundle_<serial>.json を含み、serial は元のまま)。"
+      - "照合 T で異なるタイルの集合が、レポートの変えたタイルの集合と過不足なく一致する。全パノラマの深度タイルが元と一致する。"
+      - "バイト列の異なるノードの集合が、レポートの変えたノードの集合と過不足なく一致し、前後の点の数もレポートと一致する。PLY の前後の頂点の数がレポートと一致する。"
+      - "hierarchy.bin は各記録の offset・size・pointCount 以外(type・childMask・プロキシの指し)が元と一致し、metadata.json は points の値以外の文字列が元と一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-15/ をフォルダごと消す。"
+
+  - id: ST-16
+    category: acceptance
+    title: ぼかしの方式をモザイク・塗りつぶし・灰色に替えると、同じ範囲がその方式で加工される
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-13"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-16/ を作り、VLX サンプルをコピーする。コピーに init を当て、test-system.md §2.5 の標準形を書き足したものを a.mask.json とする。その写しで、export.panorama.method を mosaic にしたものを b.mask.json、method を fill・export.pointCloud.color を gray にしたものを c.mask.json とする。"
+    steps:
+      - "a・b・c の各プロジェクトファイルで CLI の export --project を、出力先を作業フォルダ内の別ファイル(out-a・out-b・out-c)にして実行し、レポートを読む。"
+      - "P・P2 の最上段で、M1・M2 の期待範囲(test-system.md §2.7)の内側(縁から 2 画素を除く)の画素を out-b・out-c から読む。out-b はモザイクのマス(機能設計 §3.12 の格子と既定の大きさ)ごとに分ける。"
+      - "out-c の VA・VB の期待範囲で差の画素を求め、その値を読む。照合 P で out-c の VB・VC の中の点の色を読む。"
+    expected:
+      - "3 つのレポートの settings がそれぞれの方式(a は gaussian・average、b は mosaic、c は fill・gray)を示し、変えたパノラマ・タイル・ノードの一覧が 3 つで一致する。"
+      - "out-b で、期待範囲の内側に丸ごと入るマスごとの画素の各色の標準偏差が 4 以下。"
+      - "out-c で、M1・M2 の期待範囲の内側の画素と、VA・VB による差の画素が、各色 128 ± 12 の灰色。"
+      - "out-c の VB・VC の中の点の色が灰色(8 ビットで 128。八分木は機能設計 §3.13 の換算の値)で、レポートの VB・VC の塗った色が (128, 128, 128)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-16/ をフォルダごと消す。"
+
+  - id: ST-17
+    category: acceptance
+    title: M6 型で既知の物の下の部分に置いたボリュームの加工が、パノラマ上のその物の下の部分に重なる(向きの実測)
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-10"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-17/ を作り、M6 サンプルをコピーして init を当てる。test-system.md §2.5 の既知の物の選び方で、パノラマ P から 2〜5 m の柱か扉の枠を選び、ボリューム VK(物を囲む矩形、底面は床 − 0.5 m、上面は床 + 1.0 m、パノラマはぼかす、点群は色のぼかし)を書き足し、書き出し設定の方式を fill にする。物が写る別のデータセットのパノラマ P3 を選ぶ。P・P3 の元の最上段の画像を目視し、物の床から 1.0 m までの部分を囲む矩形を画像上で記録する。"
+    steps:
+      - "CLI の export --project を、出力先を作業フォルダ内の out.bundle にして実行する。"
+      - "P・P3 の最上段の元と出力の画像を並べて目視する。"
+      - "P・P3 の最上段で差の画素(test-system.md §2.7)を求め、記録した矩形と比べる。"
+    expected:
+      - "目視: P・P3 とも、灰色の範囲が物の下の部分に重なり、物の上の部分と、物から離れた所(左右・上下を入れ替えた位置を含む)は灰色になっていない。"
+      - "画素: P・P3 とも、差の画素が記録した矩形の面積の 9 割以上を覆い、矩形からのはみ出しが上下左右とも 3° 以内。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-17/ をフォルダごと消す。"
+
+  - id: ST-18
+    category: acceptance
+    title: VLX 型で既知の物に置いたボリュームの加工が、キューブの面の継ぎ目をまたいでもその物に重なり、隠れたパノラマには当たらない(面の向きと深度の実測)
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-10"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-18/ を作り、VLX サンプルをコピーして init を当てる。ST-17 と同じ選び方で物を選び、VK を書き足して方式を fill にする。元の最上段の面の画像を目視して、物が横の 2 つの面の継ぎ目にまたがって写るパノラマ P、物が面の中央付近に写るパノラマ P4、物が壁の向こうで見えないパノラマ Q(元の画像で物の方向に壁が写っているもの)を選ぶ。P・P4 の画像上で物の床から 1.0 m までの部分を囲む矩形を面ごとに記録する。"
+    steps:
+      - "CLI の export --project を、出力先を作業フォルダ内の out.bundle にして実行し、レポートを読む。"
+      - "P・P4 の最上段の 6 面の元と出力の画像を、継ぎ目でつないで目視する。"
+      - "P・P4 の最上段で面ごとに差の画素を求め、記録した矩形と比べる。Q の nvr を照合 T で比べる。"
+    expected:
+      - "目視: P では灰色の範囲が継ぎ目の両側の面で物の下の部分に重なり、継ぎ目で途切れたりずれたりしない。P4 では面の中央の物の下の部分に重なる。どちらも物の上の部分と、物の写っていない面は灰色になっていない。"
+      - "画素: P・P4 とも、物の写る面ごとに差の画素が記録した矩形の面積の 9 割以上を覆い(継ぎ目の付近で見えている部分が隠れとして残らない)、はみ出しが上下左右とも 3° 以内。物の写らない面に差の画素が無い。"
+      - "Q がレポートに現れず、Q の nvr が元とバイト一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-18/ をフォルダごと消す。"
+
+  - id: ST-19
+    category: acceptance
+    title: マスクを当てて書き出した bundle を IVION へ取り込め、ぼかしと切り取り・色のぼかしが表示に反映される
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-7, REQ-9"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-19/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当てて test-system.md §2.5 の標準形を書き足し、CLI の export --project で出力 bundle を 2 つ作る(どちらも終了コード 0)。P・P2 の番号、M1・M2 の向き、VA・VB・VC のサイト座標と処理を一覧にする。"
+    steps:
+      - "出力 bundle 2 つと手順の一覧を利用者へ渡し、IVION へのアップロードと取り込みを依頼する(実行者は IVION を操作しない)。"
+      - "利用者から、取り込みの成否・エラーの有無と、一覧の各項目が表示でどう見えたかを受け取る。"
+    expected:
+      - "M6・VLX の両方で、取り込みがエラー無く完了したと利用者から報告される。"
+      - "P・P2 のパノラマで、VA・VB の場所と M1・M2 の向きがぼけて表示され、VC の場所はぼけていないと報告される。"
+      - "点群で、VA の場所の点が消え、VB・VC の場所がそれぞれ 1 色で表示されたと報告される。"
+      - "パノラマのぼけた場所が、点群の切り取り・塗りの場所と重なって見えると報告される。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-19/ をフォルダごと消す。IVION 上のサイトは利用者の判断に任せる(test-system.md §2.4)。"
+
+  - id: ST-20
+    category: acceptance
+    title: マスクを当てる export の前後で元 bundle が変わらず、出力先に元 bundle を指定すると何も書かずに止まる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-6"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-20/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当てて test-system.md §2.5 の標準形を書き足す。各コピーとプロジェクトファイルの SHA-256・サイズ・更新時刻と、作業フォルダのファイル一覧を記録する。"
+    steps:
+      - "両方のコピーに CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、終了後に記録した値とファイル一覧を取り直す。"
+      - "両方のコピーに CLI の export --project を、出力先にコピーと同じパス(入力と同じ表記)を指定して実行し、値とファイル一覧を取り直す。"
+      - "同じことを、出力先にコピーを別の表記(相対パスと絶対パスの入れ替え)で指定して行う。"
+    expected:
+      - "手順 1 の後、コピーとプロジェクトファイルの SHA-256・サイズ・更新時刻が記録した値と一致し、増えたファイルは指定した出力とその隣のレポートだけ。"
+      - "手順 2・3 は、出力先が元 bundle と同じである旨の日本語のメッセージを出し、0 以外の終了コードで止まる。"
+      - "手順 2・3 の後、コピーとプロジェクトファイルの 3 値が記録した値と一致し、作業フォルダのファイル一覧が手順 1 の後と同じ(レポート・一時ファイルが増えていない)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-20/ をフォルダごと消す。"
+
+  - id: ST-21
+    category: acceptance
+    title: コアの API から書き出すと、CLI の export と同じ bundle とレポートができる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-9, REQ-14"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-21/ を作り、VLX サンプルをコピーする。コピーに init を当てて test-system.md §2.5 の標準形を書き足す。作業フォルダに、ビルドした core を読み込み、公開 API の書き出しの口(詳細設計 §3.1)にコピー・プロジェクトファイル・出力先を渡して呼ぶだけの Node のスクリプトを置く。"
+    steps:
+      - "CLI の export --project を、出力先を out-cli.bundle にして実行する。"
+      - "スクリプトを、出力先を out-api.bundle にして実行する。"
+      - "out-cli と out-api を照合 A で比べ、それぞれの隣のレポートを読み比べる。"
+    expected:
+      - "どちらも正常に終わり、それぞれの出力の隣にレポートができる。"
+      - "照合 A で不一致 0 件。"
+      - "2 つのレポートが、startedAt・elapsedMs・出力のファイル名を除いて一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-21/ をフォルダごと消す。"
+
+  - id: ST-22
+    category: acceptance
+    title: 切り取りで空になったノードに元の先頭の 1 点が残り、metadata.json の hash が元の値のまま残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-11"
+    accepted_constraint: "requirements.md §6.2"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-22/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当てて test-system.md §2.5 の標準形を書き足し、VA の幅・奥行きを 2.0 m に替える。"
+    steps:
+      - "両方のコピーに CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、レポートから 1 点を残したとされるノードを集める。"
+      - "そのノードを元と出力で照合 P により復号する。各データセットの metadata.json から hash を読む。"
+    expected:
+      - "両サンプルとも、1 点を残したとされるノードが 1 件以上ある。"
+      - "そのノードの出力の点は 1 点で、元のノードの先頭の点と位置・色・他の属性が一致する。"
+      - "全データセットで、出力の hash が元の hash と文字列として一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-22/ をフォルダごと消す。"
+
+  # ── 性能(category: performance)──
+  - id: ST-P3
+    category: performance
+    title: 640 MB 級の bundle にボリューム 5 個と 2D マスク 20 個を当てる export の所要時間
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-9, requirements.md §4 性能"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-P3/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当て、test-system.md §2.5 の負荷用のボリューム 5 個と 2D マスク 20 個を書き足す。devcontainer で他の重い処理を走らせていないこと。"
+    steps:
+      - "各コピーに、既定の並列数のまま CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、開始から終了までの経過時間を計る(2 回目は出力先を替えるか --force を付ける)。"
+      - "計測を各 2 回行い、遅いほうの値を採る。"
+    target: "M6・VLX とも、export の経過時間が 5 分以内(機能設計 §4.7 の目安)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-P3/ をフォルダごと消す。"
+
+  - id: ST-P4
+    category: performance
+    title: マスクを当てる export のメモリ使用量が 1 GB 以下で、bundle の大きさに比例して増えない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-9, requirements.md §4 メモリ"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-P4/ を作り、M6・VLX の両サンプルをコピーする。それぞれに ST-P3 と同じ負荷用のプロジェクトファイルを作る。"
+    steps:
+      - "各コピーに、既定の並列数のまま CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、プロセス(子プロセスを含む)の RSS を 1 秒ごとに採取する。"
+      - "採取した列から、最大 RSS と、処理時間の前半・後半それぞれの最大 RSS を出す。"
+    target: "M6・VLX とも、最大 RSS が 1 GB 以下で、後半の最大 RSS が前半の最大 RSS の 1.5 倍以下。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-P4/ をフォルダごと消す。"
+
+  # ── セキュリティ(category: security)──
+  - id: ST-S2
+    category: security
+    title: マスクを当てる export でも bundle の中身をネットワークへ送らない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 セキュリティ"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-S2/ を作り、VLX サンプルをコピーする。コピーに init を当てて test-system.md §2.5 の標準形を書き足す。"
+    steps:
+      - "init と export --project を、システムコールを追跡する手段(strace -f でソケットの作成・接続・送信を記録するなど)の下で実行する。"
+      - "同じ 2 コマンドを、ネットワークから切り離した環境(ネットワークの名前空間を分けるなど)でも、出力先を替えて実行する。"
+    expected:
+      - "手順 1 の記録に、AF_INET・AF_INET6 のソケットの作成・接続・送信が 1 件も無い。"
+      - "手順 2 で 2 コマンドとも正常終了し、export の出力の隣にレポートができる。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-S2/ をフォルダごと消す。"
+
+  # ── その他の非機能(category: other)──
+  - id: ST-O5
+    category: other
+    title: Windows の Node でマスクを当てる export が動き、Linux と同じものを変える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 可用性・運用"
+    precondition: "devcontainer で作業フォルダ temp/bundle-editor-st/ST-O5/ を作り、M6・VLX の両サンプルのコピーに init を当てて test-system.md §2.5 の標準形を書き足し、export --project を実行してレポートを残す。ビルドした CLI・2 つのプロジェクトファイル・手順書(export の実行と期待結果)を、Windows の PC を持つ利用者へ渡す。サンプルは利用者の PC 上の、プロジェクトファイルと同じ作業フォルダへコピーして使ってもらう。"
+    steps:
+      - "利用者に Windows の Node で両サンプルに export --project を実行してもらい、Node の版・出力・終了コード・レポートを受け取る。"
+      - "受け取ったレポートと、devcontainer で残したレポートを比べる。"
+    expected:
+      - "両サンプルとも終了コード 0 で、出力の隣にレポートができる。"
+      - "レポートの panoramas(nvr・変えたタイル)と pointClouds(変えたノード・前後の点の数・PLY)と volumes の塗った色が、devcontainer のレポートと一致する。"
+    cleanup: "devcontainer の作業フォルダ temp/bundle-editor-st/ST-O5/ をフォルダごと消す。利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
+
+  - id: ST-O6
+    category: other
+    title: macOS の Node でマスクを当てる export が動き、Linux と同じものを変える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 可用性・運用"
+    precondition: "ST-O5 と同じ手順で、作業フォルダ temp/bundle-editor-st/ST-O6/ に devcontainer のレポートを残し、CLI・プロジェクトファイル・手順書を macOS の PC を持つ利用者へ渡す。"
+    steps:
+      - "利用者に macOS の Node で両サンプルに export --project を実行してもらい、Node の版・出力・終了コード・レポートを受け取る。"
+      - "受け取ったレポートと、devcontainer で残したレポートを比べる。"
+    expected:
+      - "両サンプルとも終了コード 0 で、出力の隣にレポートができる。"
+      - "レポートの panoramas・pointClouds・volumes の塗った色が、devcontainer のレポートと ST-O5 と同じ項目で一致する。"
+    cleanup: "devcontainer の作業フォルダ temp/bundle-editor-st/ST-O6/ をフォルダごと消す。利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
+
+  - id: ST-O7
+    category: other
+    title: マスクを当てる export の表示・警告・エラーが日本語で、文言が辞書から引かれている
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 その他(i18n)"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-O7/ を作り、VLX サンプルをコピーする。コピーに init を当てて test-system.md §2.5 の標準形を書き足し、さらに全パノラマから 1 km 離した所にボリューム VF(点群は色のぼかし、パノラマは当てない)を足したものを w.mask.json とする。同じ標準形の VA の底面を、辺が交わる 4 頂点の多角形(蝶ネクタイ形)に替えたものを e.mask.json とする。"
+    steps:
+      - "w.mask.json で export --project を実行し、標準出力と標準エラーを保存する。"
+      - "e.mask.json で export --project を実行し、標準出力・標準エラー・終了コードを保存する。"
+      - "機能設計で定める日本語の辞書を開き、手順 1・2 の出力に現れた見出し・メッセージを辞書の値と突き合わせる。"
+    expected:
+      - "手順 1 は終了コード 0 で、export の結果の見出しと、VF の中に点が無い旨の警告が日本語で出る。"
+      - "手順 2 は終了コード 2 で、多角形が自己交差している旨のエラーが日本語で出る。"
+      - "手順 1・2 の見出し・メッセージ(ファイル名・数値・識別子を除く)の文言が、いずれも辞書の値として存在する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-O7/ をフォルダごと消す。"

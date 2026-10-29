@@ -13,7 +13,7 @@ meta:
     task: ../../tasks/doing/20261029-01-bundle-editor-core.md   # 実施したタスク(記録欄に詳細)
     environment: "devcontainer(Linux)・Node v24.17.0・CLI bundle-editor/packages/cli/dist/main.js・32 論理コア・ブラウザ/AWS 不使用"         # 対象環境(URL / ローカル)
     renderer: "対象外(CLI のためブラウザ・描画なし)"            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
-    summary: {pass: 16, fail: 0, blocked: 2, untested: 0}
+    summary: {pass: 15, fail: 0, blocked: 2, untested: 1}
     not_executed: "ST-O2(Windows)・ST-O3(macOS)の 2 件は利用者待ちで未判定。未確認の要件: 可用性の Windows・macOS 対応。ST-10 は 2026-10-29 に利用者の報告で pass。ST-S1 は strace 無しの代替手段で判定(システムコール水準は未確認)。"        # 実施しなかった範囲と理由(無ければ「なし」)
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
@@ -42,9 +42,9 @@ results:
     date: 2026-10-29
     note: "M6 の 17.28.05 と 17.10.04 で各 2 件。site_transform を手計算で掛けた値と位置 0.0 mm 差・向き 0.0012 度差(基準 1 mm・0.01 度)。元の値からは数 m 動いており変換が掛かっている。"
   ST-6:
-    status: pass
+    status: untested
     date: 2026-10-29
-    note: "VLX のコピーに init で作った mask.json へ 3D ボリューム 1・2D マスク 1・export を足して export --project。照合 A 不一致 0(184 件)。プロジェクトファイルは実行前後でバイト一致。"
+    note: "20261029-02 で定義を書き直した(init で作ったプロジェクトを読み直して export でき、マスクが無ければ元と同じ内容になる)ため untested に戻した。旧定義での 01 の実施は pass(VLX、照合 A 不一致 0・184 件、プロジェクトファイルは実行前後でバイト一致)。02 のフェーズ 12 で再実施する。"
   ST-7:
     status: pass
     date: 2026-10-29
