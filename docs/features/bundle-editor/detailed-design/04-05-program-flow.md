@@ -7,6 +7,7 @@
 - yauzl を `lazyEntries`・`autoClose: false`・`decodeStrings: false`・`validateEntrySizes: true` で開き、開いた時に中央ディレクトリを全部読んでエントリの一覧を作る(メタデータだけなのでエントリ数が多くても小さい)。`decodeStrings: false` にするのは、名前のバイト列を書き出しにそのまま使い、yauzl の名前の検査で変種の名前を落とさないため。
 - 解凍して読む口は、yauzl の解凍ストリームに CRC-32 を数える変換を挟み、終わりで中央ディレクトリの値と比べる(yauzl は CRC を検査しない)。
 - 圧縮済みのまま読む口は `decompress: false` で開き、読んだ長さが圧縮後のサイズと違えば `ZIP_CORRUPT`。
+- 開く時の `ENOENT`・`EISDIR` は `INPUT_NOT_FOUND`(パスを `params.path` に入れる)。それ以外の開けない理由は `ZIP_CORRUPT`。
 - 書き込みの口を持たない(ファイルを開くのは yauzl の読み取りだけ)。
 
 ### 4.2. ZipWriter と records
@@ -14,13 +15,16 @@
 - `records.ts` はローカルヘッダ・中央ディレクトリの記録・ZIP64 の拡張フィールド・ZIP64 の終端とロケータ・終端レコードを、値から Buffer へ組む純関数と ZIP64 の判定(§2.1)を持つ。巨大な値の境界は、データを書かずにこの関数へ大きな値を渡して試験する。
 - ZipWriter は書く位置を自分で数え、`FileHandle` へ位置指定で書く(後でヘッダを埋め直すため。書き込みは 1 MiB 程度にまとめる)。書いたエントリごとに中央ディレクトリ用の値を覚え、閉じる時に書く。
 - 写す口: 元のメタデータでローカルヘッダを書き、圧縮済みのバイト列を流す。CRC とサイズは元の値。
-- deflate の口: 名前・時刻・属性・フラグは元のまま、方式を 8 にし、CRC とサイズは 0 の仮置きでヘッダを書く。中身を `deflateRaw`(既定の圧縮率)に通しながら CRC-32 と大きさを数え、書き終えたら溜めを流してからヘッダの CRC とサイズの位置を書き直す。
+- deflate の口: 名前・時刻・属性・フラグは元のまま、方式を 8 にし、必要版を 20 以上にし、CRC とサイズは 0 の仮置きでヘッダを書く。中身を `deflateRaw`(既定の圧縮率)に通しながら CRC-32 と大きさを数え、書き終えたら溜めを流してからヘッダの CRC とサイズの位置を書き直す。
+- ZIP64 の拡張フィールドを予め置くかの判断(§2.1)に使う圧縮前の大きさは、中身が Buffer ならその長さ、Readable なら呼び手が渡す大きさの見込み(省けば元のエントリの圧縮前のサイズ)。詰め直した octree.bin は元と大きさが変わりうるので、書き出しの流れは一時ファイルの大きさを見込みとして渡す。
 - ZIP64 の拡張フィールドを予め置いたローカルヘッダ(§2.1)では、32 ビットのサイズ欄(圧縮後・圧縮前)を印の値 0xFFFFFFFF にし、実際の値は拡張フィールドに書く。値が 32 ビットに収まっても同じにする(読み手は印の値を見て拡張フィールドを読むため、欄と拡張フィールドの片方だけに値があると食い違う)。
 - 閉じる口は中央ディレクトリと終端を書き、`sync` してから閉じる。改名は書き出しの流れが行う(ZipWriter は出力先の名前を知らない)。
 
 ### 4.3. Bundle と座標変換
 
-- `Bundle.open` は §2.2 の JSON だけを解凍して読む。nvr・octree.bin・PLY の本体は開かない(inspect が GB 級でも速いため)。PLY の頂点数は、解凍ストリームの先頭から `end_header` までだけを読んで得る(64 KiB を読んでも見つからなければ `PLY_FORMAT`)。
+- `Bundle.open` は §2.2 の JSON だけを解凍して読む。nvr・octree.bin・PLY の本体は開かない(inspect が GB 級でも速いため)。PLY の頂点数は、解凍ストリームの先頭から `end_header` までだけを読んで得る(64 KiB を読んでも見つからなければ `PLY_FORMAT`)。点群の metadata.json は `points` を読むために開く時に検査するので、壊れていれば inspect も `POTREE_FORMAT`(`params.entry` は metadata.json のエントリ名)で止まる。
+- データセット・パノラマを指す口(`openPanoramaNvr`・`readPlyVertexCount`・`openCloud`)は、`DatasetInfo`・`PanoramaInfo` か、数(`datasets`・`panoramas` の配列の位置。パノラマの番号ではない)を受ける。位置が範囲外なら `INTERNAL`(呼び手の誤り)、nvr の無いパノラマを開こうとしたら `STRUCTURE_MISSING`(`missing` は nvr のエントリ名)。
+- `openCloud` は octree.bin を `workDir/cloud-<データセットの位置>/octree.bin` へ解凍する(§2.7)。
 - データセットのパノラマの型は `equirect` か `cubemap` に正規化し、それ以外の値は文字列のまま持つ(inspect は表示し、nvr を開く時に `NVR_TYPE`)。
 - サイト座標: 位置 p_site = R · p + t。向き q_site = q(R) ⊗ q(左から掛ける)。q(R) は回転行列から四元数を作り(対角和の符号で分ける標準の方法)、正規化する(`site_transform` の行列は厳密な直交からわずかにずれるため)。返す四元数は w ≥ 0 にそろえる。
 
@@ -36,7 +40,7 @@
 - `metadata.json` の新しい `points` は 元の `points` + (新しい pointCount の合計 − 元の pointCount の合計)。点数が変わらなければ文字列は元のまま。
 - `morton.ts` は BigInt を使わず、8 ビットの値を 24 ビットへ広げる表と、その逆(mmview2 の `dealign24b` と同じ分け方)で、16 ビット × 3 と 48 ビットを相互に変換する。1 語は u32 の 2 つ(下位 32 ビットと上位 16 ビット)で読み書きする。なぜ: 点数が千万級で、1 点ごとに BigInt を作ると roundtrip の目安時間に収まらない。
 - `node-codec.ts` の復号結果は、整数座標(u32 の x, y, z の並び)・色(u16 の r, g, b の並び)・その他の属性(属性名とバイト列)。整数のまま持つのは、再符号化で丸めの誤差を生まないため。データセット座標の実数は必要な所で `scale`・`offset` から計算する。
-- `PotreeCloud.open` はエントリ名を知らないので、`POTREE_FORMAT`・`POTREE_NODE` の `params.entry` を空で投げる。受けた `Bundle.openCloud` と点群のまとまりの処理(`cloud-group.ts`)が、該当するエントリ名(`<フォルダ>/cloud/hierarchy.bin` など)を `params.entry` に埋めて投げ直す。他の項目と `cause` は保つ。
+- `PotreeCloud.open` はエントリ名を知らないので、`POTREE_FORMAT`・`POTREE_NODE` の `params.entry` を空で投げる。受けた `Bundle.openCloud` と点群のまとまりの処理(`cloud-group.ts`)が、該当するエントリ名(`<フォルダ>/cloud/hierarchy.bin` など)を `params.entry` に埋めて投げ直す。他の項目と `cause` は保つ。worker のノードの仕事(`tasks.ts` の `runOctreeNodeTask`)は、範囲の不足(§2.4)と node-codec の `POTREE_NODE` を、仕事に添えたエントリ名(octree.bin)を `params.entry` に入れて投げる。
 - Brotli の再圧縮は品質 11・入力の大きさの見込みを渡す。品質は中身の正しさに関わらない。
 
 ### 4.6. PlyCloud
@@ -55,13 +59,15 @@
 - `plan.ts` はエントリごとの扱いを決める: `copy`・`nvr`(データセットとパノラマの番号)・`cloud`(データセットと役割 `metadata` / `hierarchy` / `octree`)・`ply`(データセット)。roundtrip は §2.2 の規則に当たる全部を変換に、export は計画(01 では空)に当たるものだけを変換にする。
 - 変換には 2 つの方式がある: 作り直して元と比べる(roundtrip)と、編集を当てる(02 の export)。01 は前者だけを実装し、仕事の型に編集の指定を足す余地を残す。書き出しの順序・写すか圧縮するかの判断・非破壊の守り方は方式によらず共通。
 - 写すか圧縮するかは機能設計 §4.1 の段 4 のとおり。roundtrip の `recompress` のときの点群の octree.bin・hierarchy.bin だけは常に deflate で書く。
+- 書き手・読み手の I/O 例外は `roundtrip`・`exportBundle` の入口で `INTERNAL` に包む(§3.2)。
 
 ### 4.9. worker プール
 
 - `WorkerPool` は「仕事を渡して結果の Promise を得る」「閉じる」の 2 つの口を持ち、実装は `ThreadPool`(worker_threads を `jobs` 本)と `InlinePool`(主スレッドで同じ `tasks.ts` を呼ぶ)。書き出しの流れはどちらでも同じ結果になる(試験は InlinePool で流れを、ThreadPool で受け渡しを確かめる)。
 - 仕事の種類: `nvr`(元の nvr のバイト列を渡して所有権を移す。worker が解析・検査・梱包・比較を行い、一致なら一致の印と件数だけ、違えば作り直したバイト列と不一致の箇所を返す)、`octreeNode`(作業領域の octree.bin のパス・範囲・pointCount・属性の並び・`recompress` を渡す。worker が自分で位置を指定して読み、解凍・復号・再符号化・比較を行い、新しい圧縮済みのバイト列が要るときだけ返す)、`ply`(元のバイト列を渡す)。
-- 先読みは未完了の仕事を `jobs × 2` までに抑える。主スレッドは元の順に結果を待つ。
-- worker の数は `jobs`。worker の起動は書き出しの最初の変換の時まで遅らせる(export で計画が空なら起動しない)。
+- 先読みは未完了の仕事を `jobs × 2` 以下に抑える。主スレッドは元の順に結果を待つ。先読みは、まだ処理していない点群のまとまりの最初のエントリの手前で止める(まとまりのノードの仕事が窓を使えるようにし、nvr・PLY の先読みと合わせて窓を超えないため)。
+- worker の数は `jobs`。省いたときの既定は `pipeline.ts` の `defaultJobs()`(非公開)が決め、`os.availableParallelism() − 1` と上限 `DEFAULT_JOBS_MAX`(4)の小さいほう、最小 1。上限を置くのは worker 1 本あたり RSS が約 75 MB 増えるためで、既定の並列数で最大 RSS 1 GB 以下(機能設計 §4.2)を多コアの機械でも守る。既定値を持つのはここだけで、CLI は `--jobs` を省けば `jobs` を渡さない。
+- プール(と worker)は書き出しの最初の変換の時に作る(export で計画が空なら作らない)。
 - `ThreadPool` は worker を公開の `createWorker(entryUrl)` で作る。試験はこれを差し替えて、生成の回数と時機(遅延起動)を観察する。
 - `close` は待ち中と実行中の仕事をすべて `INTERNAL` で拒否してから worker を止める。拒否を先にするのは、止めた worker の結果を待つ Promise が決着しないまま残らないようにするため。close の後に渡した仕事も `INTERNAL`。
 - 仕事の種類には試験用の `exit` がある(worker が指定の終了コードで自分を終える)。worker の異常終了の扱い(§3.2 の `INTERNAL`)を、実物の worker で起こすために使う。
@@ -75,8 +81,8 @@
 
 ### 4.11. CLI
 
-- `main.ts` は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は core の結果を受けて表示し、終了コードを返す(`process.exit` を呼ぶのは `main.ts` だけ)。試験はコマンドの関数を、標準出力・標準エラーの受け手を差し替えて呼ぶ。
-- 表は全角を幅 2 として列をそろえる。
+- `main.ts` は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は core の結果を受けて表示し、終了コードを数で返す(`process.exit` を呼ぶのは `main.ts` だけ)。試験はコマンドの関数を、標準出力・標準エラーの受け手を差し替えて呼ぶ。
+- 表は全角を幅 2 として列をそろえる。数の 3 桁区切りは `output/table.ts` の `formatNumber`、警告 1 件を 1 行で書くのは `output/json.ts` の `writeWarning` に寄せる(表示の書式は §3.7)。
 - inspect の警告は結果の表とは別に標準エラーへ出す(表には混ぜない)。
 
 ## 5. 主要な処理のプログラムレベル処理フロー
@@ -91,12 +97,13 @@
 
 ### 5.2. 書き出しのループ(段 3・4)
 
-1. エントリを元の順に 1 つずつ書く。先読みの窓の中の nvr・PLY は、解凍して読んだバイト列を仕事として先に配っておく。
-2. `copy`: 圧縮済みのまま読んで写す。
-3. `nvr`・`ply`: 仕事の結果を待ち、一致なら元の圧縮済みのバイト列を写し、違えば作り直したバイト列を deflate で書いて不一致を記録する。
-4. `cloud`: そのまとまりの最初のエントリなら §5.3 を行い、3 つの結果(metadata.json の文字列・hierarchy.bin・詰め直した octree.bin の一時ファイル)を得る。各エントリはその番に、一致なら写し、違えば deflate で書く。3 つを書き終えたらまとまりの一時ファイルを消す(段 5 で要るなら残す)。
-5. `signal` が中断されていれば次のエントリへ進まず `ABORTED`。
-6. 全部書いたら ZipWriter を閉じ、`-o` があれば一時ファイルを出力先へ改名する(`force` のときは置き換え)。
+1. 書き始める前に、変換の単位の総数を数えて進捗の `transform` を始める(点群は hierarchy.bin を解析してノードを数える。§3.4)。
+2. エントリを元の順に 1 つずつ書く。先読みの窓の中の nvr・PLY は、解凍して読んだバイト列を仕事として先に配っておく。先読みはまだ処理していない点群のまとまりの最初のエントリの手前で止める(§4.9)。
+3. `copy`: 圧縮済みのまま読んで写す。
+4. `nvr`・`ply`: 仕事の結果を待ち、一致なら元の圧縮済みのバイト列を写し、違えば作り直したバイト列を deflate で書いて不一致を記録する。
+5. `cloud`: そのまとまりの最初のエントリなら §5.3 を行い、3 つの結果(metadata.json の文字列・hierarchy.bin・詰め直した octree.bin の一時ファイル)を得る。各エントリはその番に、一致なら写し、違えば deflate で書く。3 つを書き終えたらまとまりの一時ファイルを消す(段 5 で要るなら残す)。
+6. `signal` が中断されていれば次のエントリへ進まず `ABORTED`。
+7. 全部書いたら ZipWriter を閉じ、`-o` があれば一時ファイルを出力先へ改名する(`force` のときは置き換え)。
 
 ### 5.3. 点群のまとまり
 
@@ -109,8 +116,9 @@
 
 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。
 2. 各エントリを解凍しながら CRC-32 と大きさを数え、中央ディレクトリの値と、元のエントリの CRC-32・大きさの両方と比べる。違ったエントリは、元と出力を並べて解凍して最初に食い違ったバイト位置を求める。
-3. `recompress` のときの点群の octree.bin・hierarchy.bin は、手順 2 で元とは比べない(再圧縮で必ず変わるため)。代わりにデータセットごとに出力の octree.bin を作業領域へ解凍し、出力の hierarchy.bin のノードごとに解凍後の中身と pointCount を元のものと比べる(元の側は段 3 で作業領域に残した解凍済みの octree.bin を使う)。一致なら一致に数える。
-4. 不一致が 1 件でもあれば `result` を `mismatch` にする。
+3. `recompress` のときの点群の octree.bin・hierarchy.bin は、手順 2 で元とは比べない(再圧縮で必ず変わるため)。代わりにデータセットごとに出力の octree.bin を作業領域へ解凍し、出力の hierarchy.bin のノードごとに解凍後の中身と pointCount を元のものと比べる(元の側は段 3 で作業領域に残した解凍済みの octree.bin を使う)。一致なら一致に数える。出力の hierarchy.bin が読めない・ノードの集合や pointCount が違う・ノードが解凍できない・中身が違うときは、octree.bin のエントリに `content` の不一致を 1 件にする。
+4. 写したエントリ(計画が `copy`)の不一致のうち、食い違いのバイト位置が求まったもの(`size`・`crc`)を `kinds.copied` の不一致に数える(§3.6)。
+5. 不一致が 1 件でもあれば `result` を `mismatch` にする。
 
 ### 5.5. 中断と後片付け
 
@@ -136,6 +144,7 @@
 | `makePly` | 頂点(x, y, z・rgb・法線・曲率)と `camera` 要素を持つ PLY。件数の桁数を指定できる | ascii 形式・リストの性質・長さの不一致 |
 | `makeZip` | エントリの列から zip を作る。データディスクリプタ・UTF-8 フラグ・格納(方式 0)・同名のエントリ・拡張フィールドを指定できる | 中央ディレクトリの破損・CRC の不一致 |
 | `makeBundle` | 上の部品を組んだ bundle(M6 型と VLX 型のフォルダ名、`site_transform` の指定、PLY の有無、地図 nvr、`metadata-backup/` の同名ファイル) | §2.2 の欠落・食い違いの各種 |
+| `makeBundleM`・`makeBundleV` | 単体試験仕様(test-unit/pipeline.yml の冒頭)の合成 bundle M・V | M の既定は同名のエントリを持たず、`makeBundleM({ duplicateEntry: true })` で `extra/dup.txt` を 2 件足す |
 
 - 合成データの morton は、本体の `morton.ts` を使わず、BigInt で 1 ビットずつ組む素朴な実装で作る(本体の符号化と復号が同じ誤りを共有しても往復の試験が通ってしまうのを避けるため)。加えて、手で計算した数点のバイト列を固定値として持つ。
 - `makeZip` は本体の ZipWriter を使わずに書く(データディスクリプタ付きの入力は本体の書き手が作れないため、また読み手の試験を書き手に依存させないため)。ZIP64 の書きは、ZipWriter の `zip64: 'always'` で書いた小さな zip を ZipReader(yauzl)で読み戻して確かめる。

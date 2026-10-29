@@ -4,7 +4,7 @@
 
 ### 3.1. core の公開 API
 
-`index.ts` が export するもの。引数と戻り値の型の正はコード。
+`index.ts` が値として export するのはこの表の 20 個だけで、表と `index.ts` は一致させる(型の export は自由に足してよい)。引数と戻り値の型の正はコード。
 
 | 名前 | 種類 | 責務 |
 |---|---|---|
@@ -25,7 +25,8 @@
 | `WORK_DIR_PREFIX` | 定数 | 一時作業領域の名前の頭(§2.7)。CLI の 2 度目の SIGINT の後片付けが使う |
 | 進捗・警告の型 | 型 | §3.4 |
 
-- 書き出しの関数の options: `input`・`output`(roundtrip は省略可)・`workDir`・`jobs`・`force`・`signal`(AbortSignal)・`onProgress`・`onWarning`。roundtrip は `recompress`、export は `project`(パス)を足す。`pool` は試験用で、`'inline'` は worker を起動せずに同じ仕事を主スレッドで行い、`WorkerPool` のインスタンスを渡すとそれを使う(worker の異常終了や close の時機を試験から作るため。§4.9)。
+- 書き出しの関数の options: `input`・`output`(roundtrip は省略可)・`workDir`・`jobs`(省略可。既定は §4.9)・`force`・`signal`(AbortSignal)・`onProgress`・`onWarning`。roundtrip は `recompress`、export は `project`(パス)を足す。`pool` は試験用で、`'inline'` は worker を起動せずに同じ仕事を主スレッドで行い、`WorkerPool` のインスタンスを渡すとそれを使う(worker の異常終了や close の時機を試験から作るため。§4.9)。
+- 結果の `input.path`・`output.path` は渡された文字列のまま返す(`realpath` にしない)。
 - 書き出しの関数は、出力先の検査(§4.10)を自分で行う。呼び手(CLI・後続の UI)に任せない(UI が検査を忘れても元 bundle を壊さないため)。
 
 ### 3.2. エラー
@@ -34,7 +35,7 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 
 | code | 状況 |
 |---|---|
-| `INPUT_NOT_FOUND` | 入力の bundle が無い・ファイルでない |
+| `INPUT_NOT_FOUND` | 入力の bundle が無い・ファイルでない(`ZipReader.open` の `ENOENT`・`EISDIR` もこれにする) |
 | `OUTPUT_DIR_NOT_FOUND` | 出力先のフォルダが無い |
 | `OUTPUT_EXISTS` | 出力先が既にあり `force` が無い |
 | `OUTPUT_SAME_AS_INPUT` | 出力先が入力の bundle と同じ(`init` では bundle と同じ) |
@@ -53,6 +54,7 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 
 - `params` の項目は、投げる関数がその値を知らないとき、文字列なら空文字、数なら -1 にする(例: 文脈なしで呼ばれた深度の復号の `DEPTH_FORMAT` は `{ entry: '', index: -1 }`)。項目を省かないのは、辞書の差し込みと `--json` の形をコードごとに固定するため。
 - roundtrip の不一致は例外ではなく報告の値で返す(機能設計 §4.4)。
+- `INTERNAL` に包む境界は `roundtrip`・`exportBundle` の入口。部品(`ZipWriter` など)は Node の I/O 例外をそのまま上げ、書き出しの流れの境界でまとめて包む。
 - worker の中で起きた `BundleEditorError` は `code` と `params` で主スレッドへ運んで作り直す。worker が異常終了したときは `INTERNAL`。
 - どの例外でも、書き出しの関数は戻る前に §2.7 の後片付けを終える。
 
@@ -62,7 +64,7 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 
 ### 3.4. 進捗イベント
 
-`onProgress` に `{ phase, done, total, entry }` を渡す。`phase` は `open`・`transform`・`write`・`verify`。`transform` の総数は変換の単位(パノラマの nvr・八分木のノード・PLY)の数、`write` と `verify` の総数はエントリ数。`transform` と `write` は交互に来る(書き手は元の順に待つため)。呼ぶ頻度は core で間引かない(表示の間引きは受け手の責務)。
+`onProgress` に `{ phase, done, total, entry }` を渡す。`phase` は `open`・`transform`・`write`・`verify`。`open` は総数 1 で、構造を読み終えた時に `entry` を `bundle_<serial>.json` のエントリ名にして 1 回来る。`transform` の総数は変換の単位(パノラマの nvr・八分木のノード・PLY)の数で、八分木のノードの数は書き始める前に各点群の hierarchy.bin を解析して数える(このため hierarchy.bin の `POTREE_FORMAT` は書き出しのループより前に出る)。`write` と `verify` の総数はエントリ数。`transform` と `write` は交互に来る(書き手は元の順に待つため)。呼ぶ頻度は core で間引かない(表示の間引きは受け手の責務)。
 
 ### 3.5. CLI のコマンドと終了コード
 
@@ -75,9 +77,10 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 | 2 | `BundleEditorError`(`ABORTED` を除く)・引数の誤り |
 | 130 | SIGINT による中断(一時ファイルと作業領域を消してから終わる) |
 
+- コマンドの関数は終了コードを数で返し、`process.exit` を呼ぶのは `main.ts` だけ(§4.11)。
 - commander は `exitOverride()` にし、commander の例外は辞書の日本語(`usage.<commander のコード>`)で表示して 2 で終える。commander の既定の終了コード 1 は不一致と衝突するので使わない。ヘルプも見出し・説明を辞書から入れる。
 - 標準出力は結果だけ(`--json` のときは JSON 1 つだけ)。進捗・警告・エラーは標準エラー。進捗は標準エラーが端末のときだけ、1 行を上書きして 100 ms に 1 回まで描く。
-- `--jobs` は 1 以上の整数(既定は `os.availableParallelism() − 1`、最小 1)。`--work-dir` は在るフォルダ。違えば引数の誤り。
+- `--jobs` は 1 以上の整数。`--work-dir` は在るフォルダ。違えば引数の誤り。`--jobs` を省いたとき CLI は core へ `jobs` を渡さず(`WriteCommandOptions.jobs` は省略可)、既定の数は core が決める(§4.9。既定値を持つのは core の 1 か所だけ)。
 - SIGINT を受けたら AbortController を中断し、後片付けの完了を待って 130 で終える。後片付けの途中で 2 度目の SIGINT を受けたら、CLI が書き出しのコマンドの出力先のフォルダと `--work-dir`(無ければ OS の一時フォルダ)の直下から、自分の pid を名前に持つ `.partial` のファイルと `WORK_DIR_PREFIX` + pid で始まる作業領域だけを同期で消し、直ちに 130 で終える(他のプロセスのものは名前で除く。§2.7)。
 
 ### 3.6. --json の形
@@ -112,6 +115,9 @@ roundtrip:
 
 - `kinds.octree` はノードを単位に数え、`metadata.json`・`hierarchy.bin`・`octree.bin` のファイルとしての不一致も同じ種類に数える。`kinds.copied` は写したエントリの数で、不一致は段 5 で見つかったものを数える。
 - `location` の形: nvr は `{ part: "entry", index, type: "image" | "depth", level, face, row, col }` か `{ part: "magic" | "sizeTable" | "footer" }`。八分木のノードは `{ node, byteOffset }`、ファイルは `{ file, byteOffset }`。PLY は `{ part: "header" | "trailer", byteOffset }` か `{ part: "vertex", vertex }`。写したエントリは `{ byteOffset }`(最初に食い違った解凍後のバイト位置)。
+- PLY の `header` は頂点の記録より前(ヘッダの文字列と頂点より前の要素)の違いで、`byteOffset` はファイルの先頭からの位置。`trailer` は頂点の記録より後ろの違いで、`byteOffset` は頂点の記録の終わりからの位置。nvr の `index` は元の nvr のサイズ表で区切ったエントリの位置(作り直した側の配置では区切らない)。
+- `kinds.copied.mismatch` に数えるのは、計画が `copy` のエントリの段 5 の不一致のうち、食い違いのバイト位置が求まったもの(`reason` が `size`・`crc`)だけ。`name`・`order`・`missing`・`extra` は `verify` にだけ現れる。
+- `verify` の `reason`: 同じ番号のエントリの名前が違うとき、両方の名前が相手の側にもあれば `order`、そうでなければ `name`。`recompress` の点群の検査(§5.4 の手順 3)の不一致は、そのデータセットの octree.bin のエントリに `content` で 1 件(hierarchy.bin の側には出さない)。
 
 export: `command`・`input`・`project`・`output`(`path`・`size`)・`kinds`(`copied` と各種の変換の件数)・`elapsedMs`・`warnings[]`。
 
@@ -131,4 +137,6 @@ export: `command`・`input`・`project`・`output`(`path`・`size`)・`kinds`(`c
 | `warning` | `warning.<警告コード>` |
 | `error` | `error.<エラーコード>`、`error.interrupted`(SIGINT) |
 
+- 人向けの表示の数は 3 桁区切り(`output/table.ts` の `formatNumber`)、所要時間は秒で小数 1 桁、最大メモリは MB(1,048,576 バイト)の整数に丸める。無い値は inspect の表では辞書の `inspect.none`(「なし」)、roundtrip の不一致の箇所の段・面のように型として持たない値は `-`。
+- 警告は辞書の `warning.<コード>` で 1 件を 1 行に書く共通の部品(`output/json.ts` の `writeWarning`)を、警告を出すコマンド(inspect・roundtrip・export)が使う。
 - 不変条件: `ERROR_CODES`・`WARNING_CODES` の全コードに辞書のキーがあり、`error`・`warning` に余分なキーが無い。コードが `t()` に渡すキーはすべて辞書にある(単体試験で見る)。辞書に無いキーを引いたら例外にする。

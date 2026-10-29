@@ -101,10 +101,13 @@ bundle-editor/
 | 間引き点群 | `<フォルダ>/pointcloud-pcs.ply` | §2.5 |
 
 - 四元数は bundle のファイルと同じ `[w, x, y, z]` の並びで扱い、API も同じ並びで返す(three.js の `x, y, z, w` へは UI 側で直す)。位置は `[x, y, z]`。
-- パノラマの番号 `<n>` は info.list の行の先頭の数字の並び(`00000`)。数値の番号と、元の桁の文字列(ファイル名に使う)の両方を持つ。
+- パノラマの番号 `<n>` は info.list の行の先頭の数字の並び(`00000`)。数値の番号と、元の桁の文字列(ファイル名に使う)の両方を持つ。同じ番号の行の 2 度目以降は捨てる(同じパノラマを 2 度数えないため)。
+- 欠けた項目の値: `bundle_<serial>.json` の `name`、`dataset.dataset_id`・`dataset.name` は空文字、`device.serial`・`artifacts.panorama_format` は null。`serial` が無ければファイル名 `bundle_<serial>.json` の `<serial>` を使う(数で書かれていれば文字列にする)。
 - パノラマの nvr は `<フォルダ>/pano/<n>.nvr`。仕分けで nvr として扱うのは、一覧のデータセットのフォルダ直下の `pano/<数字>.nvr` の形のエントリだけ。bundle 直下の `maps/` の地図 nvr やそれ以外の nvr はそのまま写す。
 - 食い違いは警告にする: info.list にあるのに nvr が無い(`PANO_NVR_MISSING`)、info.list にあるのに info の JSON が無い(`PANO_INFO_MISSING`。そのパノラマは一覧から外す)、`pano/` に nvr があるのに info.list に無い(`NVR_NOT_LISTED`)、`panorama_visibility.json` が無い・その番号が無い(`VISIBILITY_MISSING`。hidden は null)。
-- 次はエラー `STRUCTURE_MISSING`(機能設計 §4.4): `bundle_<serial>.json` が無い・複数ある、一覧のフォルダの下にエントリが 1 つも無い、`dataset.json`・`alignment.json` が無い、`site_transform` が null か 12 個の数が揃わない、`cloud/` の 3 エントリの一部だけがある。info.list が無いデータセットはパノラマ 0 件として扱う。
+- `VISIBILITY_MISSING` は、ファイルが無ければデータセットに 1 件(`panorama` は空文字)、番号が無ければそのパノラマに 1 件出す。ファイルが無い警告はパノラマ 0 件のデータセットでも出す(パノラマの有無によらず、ファイルの欠けそのものを知らせる)。
+- 次はエラー `STRUCTURE_MISSING`(機能設計 §4.4): `bundle_<serial>.json` が無い・複数ある、一覧のフォルダの下にエントリが 1 つも無い、`dataset.json`・`alignment.json` が無い、`site_transform` が null か 12 個の数が揃わない、`cloud/` の 3 エントリの一部だけがある。構造の JSON が崩れているときも同じ: JSON として読めない、`datasets` が文字列の配列でない、`cam_head` の `position`(3 個)・`quaternion`(4 個)の数が揃わない、`panorama_visibility.json` が配列でない。info.list が無いデータセットはパノラマ 0 件として扱う。
+- `STRUCTURE_MISSING` の `params.missing` は欠けた・崩れたエントリ名(フォルダの下が空ならフォルダ名、`bundle_<serial>.json` が無い・複数なら `bundle_<serial>.json` の文字列そのもの)。
 
 ### 2.3. nvr のバイト配置とエントリの割り当て
 
@@ -127,7 +130,7 @@ bundle-editor/
 - `POTREE_FORMAT` の `params.entry` は、エントリ名を知らない `PotreeCloud.open` では空で、受けた側が埋める(§4.5)。
 - `hierarchy.bin` の 1 記録 22 バイト(little-endian): 0 type(下位 4 ビットが種類。0 通常・1 葉・2 プロキシ。上位 4 ビットはそのまま保つ)・1 childMask・2 pointCount(u32)・6 offset(u64)・14 size(u64)。
 - チャンクは先頭(0 から `firstChunkSize`)から始まり、記録はチャンクの根から幅優先に並ぶ。子の名前は親の名前 + childMask のビット番号(`r` → `r0`〜`r7`)。プロキシの offset・size は hierarchy.bin の中の別チャンクを指し、そのチャンクの先頭の記録が同じ名前の実ノードになる。次のときは `POTREE_FORMAT`: チャンクの範囲が hierarchy.bin を超える、同じチャンクを 2 度指す、チャンクの根(先頭の記録)がプロキシ、childMask が示す子の記録がチャンクの中に収まらない、type の種類(下位 4 ビット)が 0〜2 以外、プロキシの size が 0。
-- 実ノードの offset・size は octree.bin の中の圧縮済みのバイト列の範囲。範囲が octree.bin を超えるノードは `POTREE_NODE`。
+- 実ノードの offset・size は octree.bin の中の圧縮済みのバイト列の範囲。範囲が octree.bin を超えるノードは `POTREE_NODE`。この検査は worker がノードの範囲を読むときに、読めた長さが size に足りないことで行う(主スレッドは octree.bin の中身を読まないため。§4.9)。
 - ノードの解凍後の中身は属性ごとの連続配置で、並びは `attributes` の順。1 点の大きさは `position` 16 バイト・`rgb` 8 バイト・その他は `size` バイト。解凍後の長さが pointCount × 1 点の大きさの合計に一致しなければ `POTREE_NODE`。
 - 位置の 16 バイト: 先頭 8 バイトが上位語(x・y・z の上位 16 ビットの morton)、後ろ 8 バイトが下位語(下位 16 ビットの morton)で、どちらも u64 little-endian。morton は x のビット i を 3i、y を 3i + 1、z を 3i + 2 に置く 48 ビットで、語の上位 16 ビットは 0。復号した整数座標は u32 で、データセット座標は整数 × `scale` + `offset`。
 - 色の 8 バイト: r・g・b(各 16 ビット)を同じ規則で並べた 48 ビットの morton の u64 little-endian。
