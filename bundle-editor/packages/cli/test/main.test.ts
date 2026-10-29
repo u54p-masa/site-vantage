@@ -1,4 +1,4 @@
-// CLI の入口(詳細設計 §3.5・§3.7・§4.19・§5.5。test-unit/cli.yml の UT-184〜UT-186・UT-W55・UT-W56・UT-W58)。
+// CLI の入口(詳細設計 §3.5・§3.7・§4.19・§5.5。test-unit/cli.yml の UT-184〜UT-186・UT-W55・UT-W56・UT-W58・UT-W59)。
 // main に引数の列を渡し、標準出力・標準エラーの受け手を差し替えて、返った終了コードを見る。
 // core の roundtrip は既定で本物を通し、終了コードと SIGINT の白箱の試験だけ差し替える。期待する文言は t() で引く。
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -471,5 +471,43 @@ describe('UT-W58 入口は Linux で malloc の変数が無いときだけ、同
     });
     expect(reexecWithMallocEnv(fakeProcess('linux', { PATH: '/bin' }, throwing))).toBe(false);
     expect(throwing).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('UT-W59 run は標準出力・標準エラーをパイプで受けても、64 KiB を超える出力を出し切ってから終える', () => {
+  // 子プロセスで run を呼び、標準出力・標準エラーを pipe で受ける(Linux の Node はパイプへ非同期で書くので、出し切る前に
+  // process.exit すると 65,536 バイトで切れる。ファイル・端末では同期なので見えない)。core はソースを読ませる。
+  // -e の argv[1] は最初の引数になるので、main.ts を argv[1] に置かない(置くと main.ts の入口の判定が真になり、run がもう 1 つ走る)。
+  const child = `
+    import { registerHooks } from 'node:module';
+    import { pathToFileURL } from 'node:url';
+    const [mainPath, corePath, size] = process.argv.slice(2);
+    registerHooks({ resolve: (spec, ctx, next) => spec === '@bundle-editor/core' ? { url: pathToFileURL(corePath).href, shortCircuit: true } : next(spec, ctx) });
+    const { run } = await import(pathToFileURL(mainPath).href);
+    const payload = (mark) => Array.from({ length: Number(size) / 16 }, (_, i) => mark + String(i).padStart(14, '0') + '\\n').join('');
+    process.stdout.write(payload('o'));
+    process.stderr.write(payload('e'));
+    await run(['--help']);
+  `;
+  const payload = (mark: string, size: number): string => Array.from({ length: size / 16 }, (_, i) => `${mark}${String(i).padStart(14, '0')}\n`).join('');
+
+  it('UT-W59 a. 標準出力・標準エラーとも 200,000 バイトを書いて run で終えると、受け手が全部を受け取り終了コードは 0', async () => {
+    const { spawn } = await import('node:child_process');
+    const size = 200_000;
+    const proc = spawn(
+      process.execPath,
+      ['--input-type=module', '-e', child, 'child', join(process.cwd(), 'packages/cli/src/main.ts'), join(process.cwd(), 'packages/core/src/index.ts'), String(size)],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    const chunks = { out: [] as Buffer[], err: [] as Buffer[] };
+    proc.stdout.on('data', (c: Buffer) => chunks.out.push(c));
+    proc.stderr.on('data', (c: Buffer) => chunks.err.push(c));
+    const code = await new Promise<number | null>((resolve) => proc.on('close', resolve));
+    const out = Buffer.concat(chunks.out).toString('utf8');
+    const err = Buffer.concat(chunks.err).toString('utf8');
+    expect(code).toBe(0);
+    expect(out.length).toBeGreaterThan(size);
+    expect(out.startsWith(payload('o', size))).toBe(true);
+    expect(err).toBe(payload('e', size));
   });
 });

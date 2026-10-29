@@ -13,7 +13,7 @@ import { initCommand } from './commands/init.ts';
 import { inspectCommand } from './commands/inspect.ts';
 import { roundtripCommand } from './commands/roundtrip.ts';
 import { t, type TParams } from './i18n/t.ts';
-import type { CliIO, CommandContext, WriteCommandOptions } from './output/json.ts';
+import type { CliIO, CommandContext, OutputSink, WriteCommandOptions } from './output/json.ts';
 
 /** 終了コード(詳細設計 §3.5)。 */
 export const EXIT_CODE = { OK: 0, MISMATCH: 1, ERROR: 2, INTERRUPTED: 130 } as const;
@@ -291,9 +291,32 @@ export async function main(argv: readonly string[], io: CliIO = { stdout: proces
   }
 }
 
-/** main を実行して process.exit で終える(bin の入口)。 */
+/**
+ * 口へ書いたものが出し切られるのを待つ(詳細設計 §4.11)。空の文字列を書き、その完了の通知(= それより前の書き込みが済んだ)で戻る。
+ * Linux の Node はパイプへ非同期で書き、容量(64 KiB)を超えた分は待ち行列に残るので、待たずに process.exit すると捨てられる。
+ * 口が閉じた(読み手が先に終えた EPIPE など)ときも戻る。write にコールバックを取らない口(試験の受け手)は待たない。
+ */
+export function flushOutput(out: OutputSink): Promise<void> {
+  if (!isStream(out)) return Promise.resolve();
+  const stream = out;
+  return new Promise((resolve) => {
+    const done = (): void => resolve();
+    // error の受け手は外さない: 書き込みの失敗はコールバックの後に error でも届き、受け手が無いと例外で落ちる(この後すぐ終えるので残してよい)。
+    stream.on('error', done);
+    stream.once('close', done);
+    stream.write('', () => done());
+  });
+}
+
+const isStream = (out: OutputSink): out is NodeJS.WritableStream =>
+  typeof (out as Partial<NodeJS.WritableStream>).once === 'function' && typeof (out as Partial<NodeJS.WritableStream>).off === 'function';
+
+/** main を実行し、標準出力・標準エラーを出し切ってから process.exit で終える(bin の入口)。 */
 export async function run(argv: readonly string[], io?: CliIO): Promise<void> {
-  process.exit(await main(argv, io));
+  const code = await main(argv, io);
+  const target = io ?? { stdout: process.stdout, stderr: process.stderr };
+  await Promise.all([flushOutput(target.stdout), flushOutput(target.stderr)]);
+  process.exit(code);
 }
 
 const isEntryPoint = (): boolean => {

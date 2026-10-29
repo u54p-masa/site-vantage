@@ -70,7 +70,7 @@
 | | 　5.8. マスクを当てる書き出しの流れ (L95) | 1.1KB | 1. §5.1 のとおり開く。出力先の検査に続けてレポートの書き先を検査する(§4.18)。 |
 | | 　5.9. パノラマ 1 枚(nvrMask) (L106) | 0.5KB | 1. nvr を解析し(§2.3)、深度タイルを全部復号して大きさを検査する(§4.13)。 |
 | | 　5.10. 平均色の集計(段 3) (L113) | 0.7KB | 1. 集計の候補ノードを持つデータセットごとに、候補ノードを元の offset の昇順に並べる。 |
-| [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 27.7KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
+| [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 28.5KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
 | | 4. 関数・クラス等プログラムレベル設計 (L3) | 0.0KB |  |
 | | 　4.1. ZipReader (L5) | 1.0KB |  |
 | | 　4.2. ZipWriter と records (L13) | 2.1KB | records.ts はローカルヘッダ・中央ディレクトリの記録・ZIP64 の拡張フィールド・ZIP… |
@@ -82,15 +82,15 @@
 | | 　4.8. 書き出しの流れ(pipeline) (L58) | 1.2KB | plan.ts はエントリごとの扱いを決める: copy・nvr(データセットとパノラマの番号)・c… |
 | | 　4.9. worker プール (L65) | 2.6KB | WorkerPool は「仕事を渡して結果の Promise を得る」「閉じる」の 2 つの口を持ち… |
 | | 　4.10. 非破壊の判定(output-guard) (L77) | 1.2KB | 入力は realpath、出力先は在れば realpath、無ければ親フォルダの realpath … |
-| | 　4.11. CLI (L84) | 1.6KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
-| | 5. 主要な処理のプログラムレベル処理フロー (L91) | 0.0KB |  |
-| | 　5.1. 開くと仕分け(段 1・2) (L93) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND。§4.10 の判定の最初に置く)… |
-| | 　5.2. 書き出しのループ(段 3・4) (L101) | 1.4KB | 1. 書き始める前に、変換の単位の総数を数えて進捗の transform を始める(点群は hier… |
-| | 　5.3. 点群のまとまり (L111) | 0.7KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
-| | 　5.4. 検証(段 5。roundtrip のみ) (L118) | 1.3KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
-| | 　5.5. 中断と後片付け (L126) | 1.5KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
-| | 　5.6. init (L133) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
-| | 　5.7. 単体試験の合成データ (L139) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
+| | 　4.11. CLI (L84) | 2.4KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
+| | 5. 主要な処理のプログラムレベル処理フロー (L92) | 0.0KB |  |
+| | 　5.1. 開くと仕分け(段 1・2) (L94) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND。§4.10 の判定の最初に置く)… |
+| | 　5.2. 書き出しのループ(段 3・4) (L102) | 1.4KB | 1. 書き始める前に、変換の単位の総数を数えて進捗の transform を始める(点群は hier… |
+| | 　5.3. 点群のまとまり (L112) | 0.7KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
+| | 　5.4. 検証(段 5。roundtrip のみ) (L119) | 1.3KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
+| | 　5.5. 中断と後片付け (L127) | 1.5KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
+| | 　5.6. init (L134) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
+| | 　5.7. 単体試験の合成データ (L140) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
 | [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 8.5KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
 | | 6. 対応関係 (L3) | 4.9KB |  |
 | | 7. 既知の制約 (L42) | 3.4KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
@@ -121,7 +121,7 @@
 | | 　2.14. 状態の欄 (L113) | 0.6KB | 行 | 出すもの | |
 | | 　2.15. プロジェクトファイルの操作 (L122) | 2.5KB | プロジェクトは「無し(bundle を開いていない)」「新規(ファイルがまだ無い)」「開いている(フ… |
 | | 　2.16. 表示文言と辞書 (L138) | 0.7KB | 表示は日本語だけで、文言はすべて辞書のキーで引く。辞書はアプリのレンダラの公開資材に i18n/ja… |
-| [functional-design/03-core.md](functional-design/03-core.md) | (全体) | 24.0KB | サーバは持たない。この章は core(ライブラリ)の機能を述べる。core の公開 API は、bu… |
+| [functional-design/03-core.md](functional-design/03-core.md) | (全体) | 24.3KB | サーバは持たない。この章は core(ライブラリ)の機能を述べる。core の公開 API は、bu… |
 | | 3. サーバサイド機能設計 (L3) | 0.3KB |  |
 | | 　3.1. zip の読み書き (L7) | 1.4KB | 読み: yauzl で中央ディレクトリを読み、エントリを中央ディレクトリ上の位置で識別する(同名のエ… |
 | | 　3.2. サイトの構造 (L16) | 1.2KB | 最上位の bundle_<serial.json からサイト名・serial・データセットの一覧を読… |
@@ -136,7 +136,7 @@
 | | 　3.11. パノラマのマスク (L114) | 2.8KB | パノラマごとに、段ごとの「対象の画素」を決める(処理の流れは図「パノラマのマスク」)。対象は、「ぼか… |
 | | 　3.12. タイルのぼかし (L132) | 2.5KB | 変えるタイルだけを sharp で RGB の画素へ復号し、対象の画素だけを置き換えて、元と同じ形式… |
 | | 　3.13. 点群への適用 (L148) | 2.4KB | 点ごとの判定: どれかの「切り取り」のボリュームの中なら落とす。そうでなく「色のぼかし」のボリューム… |
-| | 　3.14. 書き出しのレポート (L159) | 1.8KB | 置き場: 出力 <名前.bundle の隣の <名前.report.json(出力名が .bundl… |
+| | 　3.14. 書き出しのレポート (L159) | 2.0KB | 置き場: 出力 <名前.bundle の隣の <名前.report.json(出力名が .bundl… |
 | [functional-design/04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) | (全体) | 15.9KB | !書き出しの流れ |
 | | 4. 主要な処理の処理方式・シーケンス (L3) | 0.0KB |  |
 | | 　4.1. 書き出しの流れ(roundtrip・export 共通) (L5) | 3.7KB |  |
@@ -173,7 +173,7 @@
 | | 6. 制約・前提 (L265) | 0.0KB |  |
 | | 　6.1. 実装上の制約 (L267) | 1.4KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
 | | 　6.2. 既知の制約 (L278) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
-| [test-functional.md](test-functional.md) | (全体) | 26.6KB | feature: bundle-editor |
+| [test-functional.md](test-functional.md) | (全体) | 28.2KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.0KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 1.0KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
@@ -184,16 +184,16 @@
 | | 　2.6. 後片付け (L57) | 0.3KB | 消してよいのは各ケースが作った temp/bundle-editor-ft/<ケース ID/ だけ。… |
 | | 　2.7. マスクの書き方と書き出し(FT-33 以降) (L62) | 1.8KB | プロジェクトファイル(手順 P): コピーに bundle-editor init を実行し、できた… |
 | | 　2.8. nvr の加工(E2・E3) (L71) | 1.0KB | エントリの番号(機能設計書 §3.4): 正距円筒は段 l(0 が最も小さい段)のタイル k(行 ×… |
-| | 　2.9. 判定 R(書き出しの結果とレポートの一致) (L77) | 2.0KB | 手順 X の後に「判定 R を満たす」は次のすべてが成り立つことをいう(機能設計書 §2.4・§3.… |
-| | 　2.10. 画素と点の読み方 (L89) | 1.3KB | 段の画像: 正距円筒は段のタイル 32 枚を 8 列 × 4 行に並べた W × H の画像、キュー… |
-| | 　2.11. アプリの起動(手順 L。FT-52 以降) (L97) | 3.3KB | ビルド: bundle-editor/packages/app の build スクリプト(prod… |
-| | 　2.12. ダイアログ・試験用の口・画面の読み方 (L115) | 2.5KB | 手順 D(ダイアログの差し替え): メインの evaluate で、dialog の showOpe… |
-| | 　2.13. 要約の控え(手順 S) (L126) | 1.4KB | アプリの表示の期待値は、試験対象のコードを使わず Python の zipfile・json でコピ… |
-| | 　2.14. マーカーの走査(手順 M・手順 Mm) (L137) | 1.1KB | 手順 M(ビューのマーカー): パノラマ表示では、ビューを下向きに約 30° 向ける(上へ、ビューの… |
-| | 　2.15. 判定 N(閲覧の非破壊とオフライン) (L143) | 0.6KB | アプリを起こす前に、コピーの SHA-256 と、コピーのあるフォルダのファイル一覧を控える。「判定… |
-| | 　2.16. アプリのケースの準備と後片付け (L151) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
-| | 3. 方針 (L157) | 2.8KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
-| | 4. 最新の実施状況 (L166) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| | 　2.9. 判定 R(書き出しの結果とレポートの一致) (L77) | 2.2KB | 手順 X の後に「判定 R を満たす」は次のすべてが成り立つことをいう(機能設計書 §2.4・§3.… |
+| | 　2.10. 画素と点の読み方 (L89) | 2.6KB | 段の画像: 正距円筒は段のタイル 32 枚を 8 列 × 4 行に並べた W × H の画像、キュー… |
+| | 　2.11. アプリの起動(手順 L。FT-52 以降) (L100) | 3.3KB | ビルド: bundle-editor/packages/app の build スクリプト(prod… |
+| | 　2.12. ダイアログ・試験用の口・画面の読み方 (L118) | 2.5KB | 手順 D(ダイアログの差し替え): メインの evaluate で、dialog の showOpe… |
+| | 　2.13. 要約の控え(手順 S) (L129) | 1.4KB | アプリの表示の期待値は、試験対象のコードを使わず Python の zipfile・json でコピ… |
+| | 　2.14. マーカーの走査(手順 M・手順 Mm) (L140) | 1.1KB | 手順 M(ビューのマーカー): パノラマ表示では、ビューを下向きに約 30° 向ける(上へ、ビューの… |
+| | 　2.15. 判定 N(閲覧の非破壊とオフライン) (L146) | 0.6KB | アプリを起こす前に、コピーの SHA-256 と、コピーのあるフォルダのファイル一覧を控える。「判定… |
+| | 　2.16. アプリのケースの準備と後片付け (L154) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
+| | 3. 方針 (L160) | 2.8KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
+| | 4. 最新の実施状況 (L169) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 16.4KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -223,7 +223,7 @@
 | [test-functional/app-viewer-guard.yml](test-functional/app-viewer-guard.yml) | 定義 | 14 | FT-66 〜 FT-79 |
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 14 | FT-52 〜 FT-65 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 60 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 79 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 24 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 17 | ST-12 〜 ST-O7 |
@@ -235,7 +235,7 @@
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 28 | UT-490 〜 UT-W134 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
 | [test-unit/bundle.yml](test-unit/bundle.yml) | 定義 | 16 | UT-30 〜 UT-W12 |
-| [test-unit/cli.yml](test-unit/cli.yml) | 定義 | 17 | UT-180 〜 UT-W58 |
+| [test-unit/cli.yml](test-unit/cli.yml) | 定義 | 18 | UT-180 〜 UT-W59 |
 | [test-unit/compare-pool.yml](test-unit/compare-pool.yml) | 定義 | 12 | UT-150 〜 UT-160 |
 | [test-unit/mask-cloud.yml](test-unit/mask-cloud.yml) | 定義 | 11 | UT-280 〜 UT-W86 |
 | [test-unit/mask-export.yml](test-unit/mask-export.yml) | 定義 | 15 | UT-300 〜 UT-W93 |

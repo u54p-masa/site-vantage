@@ -85,5 +85,9 @@ flow: spec-first
       - UT-307 のタイムアウト(219a3a96f より前の未コミットの変更の下で 12 回中 5 回)は、今の HEAD では上の 18 回で 1 度も再現しなかった。ただし全体実行の中の所要時間は 3,039〜3,468 ms(詳細表示で 3 回測った)で、既定の上限 5,000 ms に対する余裕は 1.5 秒ほどしかない。重い変更が入ったら再び出うる。
       - 測り方の注意: CLI は `@bundle-editor/core` を `packages/core/dist` から読むので、core を直したら `npm run build` してから測る(作り直さないと古いコードの値になる)。
       - 残り: デスクトップアプリから export を起こすときは、そのプロセスにも同じ環境変数を付けないと (1) が効かない(詳細設計 §7)。
+    - FT-51 の不合格(2026-10-30): `export --json` の標準出力をパイプで受けると 65,536 バイトで途切れ、JSON として読めない(ファイルへのリダイレクトでは完全)。
+      - 原因: CLI の入口 `run`(`cli/src/main.ts`)が `main` の戻りで直ちに `process.exit` していた。Linux の Node はパイプへの書き込みを非同期で行い、パイプの容量(64 KiB)を超えた分は書き込みの待ち行列に残るので、`process.exit` で捨てられる(ファイル・端末への書き込みは同期なので切れない)。標準エラーも同じ(パイプで受けると切れる)。`node -e 'process.stdout.write("x".repeat(200000)); process.exit(0)' | wc -c` が 65,536、`process.exitCode` で終えると 200,000 になることで切り分けた。`reexecWithMallocEnv` は `process.execve` で同じプロセスを置き換える(pid・標準入出力の fd はそのまま)ので、親が子の出力を中継する経路は無く、原因ではない。
+      - 対処: `run` が `process.exit` の前に標準出力・標準エラーの出し切りを待つ(`flushOutput`。各口へ空の文字列を書き、その完了の通知を待つ。読み手が先に閉じた EPIPE・close でも戻り、error の受け手は外さない — 外すと `| head` で未処理の EPIPE で落ちることを実測した)。後片付けの途中の 2 度目の SIGINT は従来どおり待たずに終える。設計は詳細設計 §4.11 に 1 項目を足した。回帰の単体試験 UT-W59(子プロセスで run を呼び、標準出力・標準エラーとも 200,000 バイトを pipe で受けて完全に読めること)を cli.yml と main.test.ts に足した。待ちを外すと UT-W59 が落ちる(標準出力 146,176 バイト)ことを確かめた。
+      - 確認: VLX に FT-51 相当のマスク(柱 V1 cut・blur、2D 矩形 M1)を付けた `export --json`(ビルドした bin。Linux の execve し直しを通る)で、`>` へのファイル 194,831 バイトとパイプ(`| tee >(wc -c) | python3 -c 'json.load(sys.stdin)'`)の 194,831 バイトが一致し、パイプ側も JSON として読めて終了コード 0。ファイル側の JSON はレポートと一致。`| head -c 10` で読み手が先に閉じても EPIPE の例外で落ちない。`npm test`(bundle-editor 直下)84 ファイル 859 件 pass、`npm run build`・`npm run typecheck` 通過、check_docs_yaml・check_unit_test_ids・check_code_refs・check_design_refs・check_code_doc_refs(--feature bundle-editor)と check_spec_source_paths が exit 0。FT-51 の再試験は別に流す(結果 yml は触っていない)。
 - ドキュメント量:
 - 積み残し・派生タスク:

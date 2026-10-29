@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(CLI packages/cli の UT-180〜UT-192 / UT-W55〜UT-W58。詳細設計 §3.5〜§3.7・§4.11・§4.19・§5.6)。
+# test-unit.yml の分割パーツ(CLI packages/cli の UT-180〜UT-192 / UT-W55〜UT-W59。詳細設計 §3.5〜§3.7・§4.11・§4.19・§5.6)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: コマンドの関数を、標準出力・標準エラーの受け手(書かれた文字列を溜めるもの。isTTY を指定できる)を差し替えて呼び、返った終了コードを見る。process.exit は呼ばれない。
 # 入力の bundle は core の makeBundle(UT-30 の M6 型の bundle と、pipeline.yml の合成 bundle M)を試験ごとの一時フォルダに置く。期待する文言は ja.json から t() で引いた文字列で比べる(文言の直書きをしない)。
@@ -284,3 +284,20 @@ cases:
       1. MALLOC_ENV が { MALLOC_MMAP_THRESHOLD_: '262144' } と完全一致する。
       2. a は execve が 1 回、('/n/node', ['/n/node', '--x', '/b/main.js', 'export', 'a.bundle'], { PATH: '/bin', MALLOC_MMAP_THRESHOLD_: '262144' }) で呼ばれ、渡した env のオブジェクトは変わらない。
       3. b・c は execve を呼ばない。d・e は例外を出さない。a〜e とも戻り値は false。
+
+  - id: UT-W59
+    type: whitebox
+    title: "run は標準出力・標準エラーをパイプで受けても、64 KiB を超える出力を出し切ってから process.exit する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts run・flushOutput"
+    design_ref: "detailed-design.md §4.11"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: true
+    input: |-
+      子プロセス(node -e。@bundle-editor/core はソースへ向ける)で、標準出力・標準エラーへそれぞれ 200,000 バイト(16 バイトの行に通し番号を入れたもの)を書いてから run(['--help']) を呼ぶ。親は子の標準出力・標準エラーを pipe で受け、子が閉じるまで読む。
+    expected: |-
+      1. 子の終了コードが 0。
+      2. 標準出力が書いた 200,000 バイトで始まり、その後にヘルプが続く(長さが 200,000 を超える)。
+      3. 標準エラーが書いた 200,000 バイトと完全一致する。
