@@ -6,26 +6,69 @@ updated: 2026-10-29
 
 # 機能試験仕様書(E2E)— NavVis bundle 編集ツール
 
-> V字の中段(機能設計)に対応する試験。**ブラウザで実際に操作する E2E**。**サーバ側は実際に構築した環境**を使う(モック不可)。対象: [`functional-design.md`](functional-design.md)。実行手段: Playwright 等(テスト環境・ログイン情報は `CLAUDE.md` / `docs/architecture/` 参照)。
+> V字の中段(機能設計)に対応する試験。対象: [`functional-design.md`](functional-design.md)。本機能は画面を持たない(機能設計書 §2)ため、ブラウザは使わない。ビルドした CLI を devcontainer で実サンプルに当て、終了コード・標準出力・標準エラー・書き出したファイルで判定する。IVION・AWS・ネットワークは使わない。
 
 ## 1. テストケース
 
 **ケースの正は [`test-functional.yml`](test-functional.yml)**(このファイルには書かない)。
 
-- 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)
-- 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/<feature> -o tests.xlsx`
+- 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
+- 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
+- ケース中の「§n」はこのファイルの節、`design_ref` は機能設計書の節を指す。
 
 ## 2. 前提環境
 
-- テスト環境 / ログイン / 対象データ
-- ログインからサイトを開くまでは [docs/testing/README.md](../../testing/README.md) §2.5 に従う(サイトを開いたら §7.3 のアクティブサイトの関門を確かめる)
-- 事前セットアップ・後片付けの共通事項(試験で作成したデータは必ず削除)
+### 2.1. 実行環境
 
-## 3. 最新の実施状況
+- devcontainer(Linux)の Node 22 で、`bundle-editor/` を詳細設計の手順でビルドした CLI を使う。ケースでは CLI を `bundle-editor <コマンド>` と書く(起動の形は詳細設計に従う)。
+- 各実行で、終了コード・標準出力・標準エラーを別々に採る。標準エラーは、進捗を見るケース(FT-12)以外はファイルへ向ける(端末にしない)。
+- 独立の確かめには Python 3 の `zipfile`・`json`・`hashlib` と、Brotli の解凍に Node の標準 `zlib`(`brotliDecompressSync`)を使う。試験対象の CLI・core のコードは使わない。
+- 実装は本タスクのフェーズ 8 で行うため、全ケースは実装後に実施する(個々の `precondition` には書かない)。
+
+### 2.2. 試験データと作業フォルダ
+
+- 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない):
+  - M6 型: `temp/kke-ns-test_2026-06-02.bundle`(8 データセット・97 パノラマ・PLY あり)
+  - VLX 型: `temp/level-scan_2026-10-29.bundle`(1 データセット・51 パノラマ・キューブ型・PLY なし)
+- 各ケースは作業フォルダ `temp/bundle-editor-ft/<ケース ID>/` を作り、サンプルを**同じファイル名で**そこへコピーしてから、コピーと、コピーから作った加工品に対して CLI を実行する。
+- ケースで「作業フォルダ内の `<名前>`」と書いたものは、すべてそのケースの作業フォルダの下に作る。
+
+### 2.3. エントリ照合
+
+- 照合 A(中身)・照合 B(圧縮後のバイト列)は総合試験仕様 [test-system.md](test-system.md) §2.3 の定義に従う。ケースで「全エントリで照合 B」と書いたときは、全エントリについて圧縮方式・圧縮後サイズ・CRC-32 を比べる。
+- 照合 C(ヘッダの項目): 2 つの bundle の各エントリについて、`zipfile` の `ZipInfo` の `date_time`・`external_attr`・`flag_bits`(ビット 3 を除く)・`extra`(ZIP64 の拡張フィールド 0x0001 を除く)が一致し、出力側の `flag_bits` のビット 3(データディスクリプタ)が 0 であること。
+
+### 2.4. 壊れた入力の作り方
+
+- エントリの差し替え(E1): Python の `zipfile` で、元の zip の全エントリを元の順に新しい zip へ写し、指定したエントリだけ中身を差し替える・除く・足す(deflate で書く)。出来上がりを作業フォルダ内の別の名前で置く。
+- nvr のバイト位置: 先頭 4 バイトが印 `NVR\x01`、末尾 42 バイトがフッタ(本体の SHA-256 32 バイト・エントリ数 4 バイト big-endian・版 3 バイト・`RVN`)、フッタの直前 4 × エントリ数 バイトがサイズ表(各 4 バイト big-endian)、本体は先頭 4 バイトの後からサイズ表の手前まで(機能設計書 §3.4)。
+- `hierarchy.bin` のバイト位置: 先頭から 22 バイトずつの記録で、1 記録は type(u8)・childMask(u8)・pointCount(u32)・offset(u64)・size(u64)の little-endian。先頭の記録がルートノード `r`。type 2 の記録はプロキシで、その offset・size は `hierarchy.bin` の中を指す。それ以外の記録の offset・size は `octree.bin` の中を指す。
+
+### 2.5. 異常系の共通判定(判定 J)
+
+異常系のケースは、各実行の前にコピーと加工品の SHA-256 と作業フォルダのファイル一覧を記録し、書き出すコマンドには `-o <作業フォルダ>/out-<手順番号>.bundle` と `--work-dir <作業フォルダ>/work`(空のフォルダを先に作る)を付ける。「判定 J を満たす」は次のすべてが成り立つことをいう(機能設計書 §2.4・§4.3・§4.4)。
+
+- 終了コードが 2。
+- 標準エラーに、原因と、ケースが指定する対象(エントリ名・ノード名・項目など)を含む日本語のメッセージが出る。標準出力には何も出ない。
+- `-o` に指定した出力先が存在せず、作業フォルダのファイル一覧が実行前と同じ(一時ファイルが残らない)。`work` が空。
+- 入力に渡したファイルの SHA-256 が実行前と同じ。
+
+### 2.6. 後片付け
+
+- 消してよいのは各ケースが作った `temp/bundle-editor-ft/<ケース ID>/` だけ。`temp/` 直下のサンプルと他のファイルには触れない。
+- 実行者がケースの途中で止めたときも、その作業フォルダを消す。
+
+## 3. 方針
+
+- **層の分担**: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・`--json`・出力先の扱い・終了コード 0/1/2・非破壊・§4.4 の異常系の表の各行)を見る。nvr のタイルへの段・面・行・列の割り当て、深度の mm への換算、morton の復号、PLY の頂点ごとの値、プロジェクトファイルの知らない項目の書き戻し、ZIP64・同名エントリの扱いは CLI からは観測できないため、合成データの単体試験([test-unit.md](test-unit.md))が持つ。
+- **総合試験との棲み分け**: 受入基準(両サンプルの全エントリ一致・件数・座標変換の数値・IVION への取り込み・`hash` の据え置き・性能・メモリ・ネットワーク・他 OS・辞書)は総合試験([test-system.md](test-system.md))が持つ。機能試験は同じ入力を使っても、表示の項目・出力のヘッダ・コマンドの選択肢・異常系で判定する。
+- 大文字小文字を区別しない同一パスの判定(Windows・macOS)は devcontainer(Linux)で観測できないため、機能試験では扱わない。
+
+## 4. 最新の実施状況
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: YYYY-MM-DD / 合否: pass n / fail n / blocked n / untested n
-- 実施したタスク: [<ID>](../../tasks/done/<ID>.md)(実施記録・レビュー記録はタスクの記録欄)
+- 最終実施: 未実施
+- 実施したタスク: [20261029-01-bundle-editor-core](../../tasks/doing/20261029-01-bundle-editor-core.md)(実施記録・レビュー記録はタスクの記録欄)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

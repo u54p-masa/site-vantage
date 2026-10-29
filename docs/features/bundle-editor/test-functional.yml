@@ -10,29 +10,526 @@
 # - accepted_constraint: 「受け入れると決めた不完全な挙動」を固定するケースに付ける(値は受入の根拠へのリンク)
 #   このケースの pass は「要件を満たした」ではなく「合意どおりのままである」ことを意味する
 # - 実行結果はこのファイルに書かない(test-<kind>-results.yml に実行者が書く。定義は振る舞いが変わらない限り差分が出ない状態を保つ)
-# - 1 ケース 2KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。steps / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
+# - 1 ケースの上限・note 3 行以内(scripts/lint_docs.py が検査する)。steps / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
 # - 試験データは自己完結させる: precondition で自分で作り、cleanup で自分が作ったものだけを消す
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
+#
+# 作業フォルダ・照合 A / B / C・壊れた入力の作り方(E1)・異常系の共通判定(判定 J)は test-functional.md §2.2〜§2.5。
 
 meta:
   feature: bundle-editor
   kind: functional
   updated: 2026-10-29
-  # parts:                      # ケースが多い場合の分割(writing-conventions.md §4)。
-  #   - test-functional/<サブ領域>.yml   # 相対パスの列。使うときは cases: をパーツ側へ移す
 
 cases:
+  # ── inspect ──
   - id: FT-1
-    title: <ケースの一言タイトル>
-    origin: agent              # agent | human
-    status: active             # active | draft | obsolete
-    priority: high             # high(主要項目) | normal
-    design_ref: "functional-design.md §…"   # 対応する機能設計の節
-    # accepted_constraint: "requirements.md §6-3"  # 受入済みの制約を固定するケースのみ(下記コメント参照)
-    precondition: <前提条件・準備するデータ>
-    steps:                     # ブラウザ操作として機械実行できる粒度で
-      - <操作手順1>
-      - <操作手順2>
-    expected:                  # 客観的に合否判定できる書き方で(UI とサーバ状態の両方)
-      - <期待結果1>
-    cleanup: <試験で作成したデータの削除手順>
+    title: inspect が M6 型の bundle のサイト・データセットごとの項目・合計を表で出す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.2, §3.2"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-1/ を作り、M6 サンプルをコピーする(test-functional.md §2.2)。"
+    steps:
+      - "コピーに bundle-editor inspect を実行する。"
+      - "Python の zipfile で、コピーのファイルサイズ・エントリ数、bundle_<serial>.json のサイト名・serial・datasets、各データセット直下の dataset.json の表示名・機種・artifacts.panorama_format、pano/info.list の行数、panorama_visibility.json で hidden のパノラマ数、cloud/metadata.json の points、pointcloud-pcs.ply のヘッダの頂点の要素数を読み出す。"
+    expected:
+      - "終了コード 0。標準エラーに警告が出ない。"
+      - "標準出力に、サイト名・serial・ファイルの大きさ・エントリ数が手順 2 の値で出る。"
+      - "データセットの行が 8 行あり、各行のフォルダ名・dataset_id・表示名・機種・パノラマの型(正距円筒タイル型)・パノラマ数・hidden のパノラマ数・八分木の点数・PLY の頂点数が手順 2 の値と一致する。"
+      - "合計の行のデータセット数 8・パノラマ数 97・点数が手順 2 の合計と一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-1/ をフォルダごと消す。"
+
+  - id: FT-2
+    title: inspect が VLX 型の bundle をキューブ型・PLY なしとして出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.2, §3.2, §3.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-2/ を作り、VLX サンプルをコピーする。"
+    steps:
+      - "コピーに bundle-editor inspect を実行する。"
+      - "Python の zipfile で、bundle_<serial>.json の datasets の値と、そのフォルダ直下の dataset.json の artifacts.panorama_format を読み出す。"
+    expected:
+      - "終了コード 0。"
+      - "データセットの行が 1 行で、フォルダ名が手順 2 の <uuid>=<dataset_id> の形の値そのまま、dataset_id が = の後ろの部分と一致する。"
+      - "パノラマの型がキューブ型、パノラマ数 51、PLY の頂点数が「なし」と出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-2/ をフォルダごと消す。"
+
+  - id: FT-3
+    title: inspect --json が標準出力に JSON だけを出し、パノラマごとの番号・位置・向き・hidden を含む
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.2, §2.4, §3.3"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-3/ を作り、M6 サンプルをコピーする。"
+    steps:
+      - "コピーに bundle-editor inspect --json を実行し、標準出力を JSON として読む。"
+      - "Python の zipfile で、各データセットの pano/info.list の番号と panorama_visibility.json の hidden の値を読み出す。"
+    expected:
+      - "終了コード 0。標準出力の全体が 1 つの JSON として読め、JSON 以外の文字が無い。"
+      - "JSON に FT-1 の表と同じ項目(サイト・データセットごとの項目・合計)がある。"
+      - "データセットごとのパノラマの番号の集合が、手順 2 の info.list の番号の集合と一致する。"
+      - "各パノラマに位置(3 成分)・向き(四元数 4 成分。ノルムが 1 ± 1e-6)・hidden があり、hidden の値が手順 2 と一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-3/ をフォルダごと消す。"
+
+  - id: FT-4
+    title: inspect は nvr と octree.bin の中身を開かない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.2"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-4/ を作り、M6 サンプルをコピーする。E1 でコピーから broken.bundle を作り、1 つ目のデータセットの pano/ の nvr 1 本の本体の 1 バイトを反転し、同じデータセットの cloud/octree.bin を 16 バイトの 0 に差し替える(test-functional.md §2.4)。"
+    steps:
+      - "コピーと broken.bundle のそれぞれに bundle-editor inspect --json を実行する。"
+    expected:
+      - "どちらも終了コード 0。"
+      - "2 つの JSON の、データセットごとの項目・パノラマごとの項目・合計が一致する(ファイルの大きさを除く)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-4/ をフォルダごと消す。"
+
+  - id: FT-5
+    title: inspect は info.list にあるのに nvr が無い食い違いを警告して終了コード 0 で終える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.2, §2.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-5/ を作り、VLX サンプルをコピーする。E1 でコピーから missing.bundle を作り、info.list の先頭の番号 <n> の pano/<n>.nvr のエントリを除く。"
+    steps:
+      - "missing.bundle に bundle-editor inspect を実行する。"
+    expected:
+      - "終了コード 0。"
+      - "標準エラーに、除いた nvr(エントリ名または番号 <n>)を示す警告が出る。"
+      - "標準出力にデータセットの表と合計が出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-5/ をフォルダごと消す。"
+
+  # ── roundtrip ──
+  - id: FT-6
+    title: roundtrip -o が M6 型の bundle を作り直し、種類ごとの件数・検証結果を出して元と同じヘッダで書く
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.3, §3.1, §4.1"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-6/ を作り、M6 サンプルをコピーする。作業フォルダのファイル一覧を記録する。"
+    steps:
+      - "コピーに bundle-editor roundtrip -o <作業フォルダ>/out.bundle を実行する。"
+      - "コピーと out.bundle を、全エントリで照合 A・照合 B・照合 C で比べる(test-functional.md §2.3)。"
+      - "作業フォルダのファイル一覧を取り直す。"
+    expected:
+      - "終了コード 0。"
+      - "標準出力に、nvr・八分木のノード・PLY・そのまま写したエントリのそれぞれの扱った件数・一致・不一致が出て、不一致が全種類で 0。nvr の扱った件数が 97、PLY の扱った件数が pointcloud-pcs.ply のエントリ数と一致し、八分木のノードの扱った件数が 1 以上。"
+      - "標準出力に、出力を開き直したエントリごとの CRC-32・サイズの比較の結果(全エントリ一致)・所要時間・最大のメモリ使用量が出る。"
+      - "照合 A・照合 B・照合 C で不一致 0 件。"
+      - "作業フォルダのファイルが、記録した一覧に out.bundle を足したものと一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-6/ をフォルダごと消す。"
+
+  - id: FT-7
+    title: roundtrip --json が VLX 型の bundle の結果を標準出力に JSON だけで出す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.3, §2.4, §3.4, §3.5, §3.6"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-7/ を作り、VLX サンプルをコピーする。"
+    steps:
+      - "コピーに bundle-editor roundtrip --json -o <作業フォルダ>/out.bundle を実行し、標準出力を JSON として読む。"
+      - "コピーと out.bundle を全エントリで照合 B で比べる。"
+    expected:
+      - "終了コード 0。標準出力の全体が 1 つの JSON として読める。"
+      - "JSON に、種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)の扱った件数・一致・不一致、エントリごとの CRC-32・サイズの比較の結果、所要時間、最大のメモリ使用量がある。"
+      - "nvr の扱った件数が 51、PLY の扱った件数が 0、不一致が全種類で 0。"
+      - "照合 B で不一致 0 件。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-7/ をフォルダごと消す。"
+
+  - id: FT-8
+    title: roundtrip を -o なしで実行すると一時作業領域に書いて消し、何も残さない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1, §4.2"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-8/ を作り、VLX サンプルをコピーする。空のフォルダ work を作業フォルダ内に作る。作業フォルダのファイル一覧(work の中を含む)を記録する。"
+    steps:
+      - "コピーに bundle-editor roundtrip --work-dir <作業フォルダ>/work を実行する(-o を付けない)。"
+      - "作業フォルダのファイル一覧を取り直す。"
+    expected:
+      - "終了コード 0。標準出力に不一致 0 の結果が出る。"
+      - "作業フォルダのファイル一覧が記録時と同じで、work が空。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-8/ をフォルダごと消す。"
+
+  - id: FT-9
+    title: roundtrip --recompress が八分木のノードを圧縮し直し、解凍した中身で元と一致させる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1, §3.5"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-9/ を作り、VLX サンプルをコピーする。"
+    steps:
+      - "コピーに bundle-editor roundtrip --recompress -o <作業フォルダ>/out.bundle を実行する。"
+      - "コピーと out.bundle を、cloud/hierarchy.bin と cloud/octree.bin を除く全エントリで照合 A で比べる。"
+      - "コピーと out.bundle の hierarchy.bin を記録ごとに読み(test-functional.md §2.4)、type 2 でない記録の octree.bin の範囲を Node の zlib で Brotli 解凍して、記録の順に比べる。"
+    expected:
+      - "終了コード 0。標準出力の八分木のノードの不一致が 0。"
+      - "手順 2 で不一致 0 件(metadata.json を含む)。"
+      - "手順 3 で、記録の数が同じで、各記録の type・childMask・pointCount と、type 2 でない記録の解凍後の中身が一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-9/ をフォルダごと消す。"
+
+  - id: FT-10
+    title: roundtrip で作り直した中身が元と違うと、不一致の箇所を出して最後まで書き、終了コード 1 で終える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.3, §2.4, §3.5, §4.1, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-10/ を作り、VLX サンプルをコピーする。E1 でコピーから diff.bundle を作り、cloud/metadata.json の points の数値の文字列だけを 1 大きい値に置き換える(他の文字は変えない)。"
+    steps:
+      - "diff.bundle に bundle-editor roundtrip -o <作業フォルダ>/out1.bundle を実行する。"
+      - "diff.bundle に bundle-editor roundtrip --json -o <作業フォルダ>/out2.bundle を実行する。"
+      - "Python の zipfile で out1.bundle のエントリ名の列と cloud/metadata.json を読み、diff.bundle と比べる。"
+    expected:
+      - "手順 1・2 とも終了コード 1。"
+      - "手順 1 の標準出力・手順 2 の JSON に、不一致として cloud/metadata.json のエントリ名と最初に食い違ったバイト位置が出て、他のエントリの不一致が 0。"
+      - "out1.bundle・out2.bundle が作られ、エントリ名の列(順序込み)が diff.bundle と一致する。"
+      - "out1.bundle の metadata.json は diff.bundle のものと points の値だけが違い、その値がコピー(元のサンプル)の points と一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-10/ をフォルダごと消す。"
+
+  - id: FT-11
+    title: worker の数(--jobs)を変えても同じ出力になる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1, §4.2"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-11/ を作り、VLX サンプルをコピーする。"
+    steps:
+      - "コピーに bundle-editor roundtrip --jobs 1 -o <作業フォルダ>/a.bundle を実行する。"
+      - "コピーに bundle-editor roundtrip -o <作業フォルダ>/b.bundle を実行する(--jobs を付けない)。"
+      - "a.bundle と b.bundle のファイル全体の SHA-256 を採る。"
+    expected:
+      - "手順 1・2 とも終了コード 0 で、不一致 0 の結果が出る。"
+      - "a.bundle と b.bundle の SHA-256 が一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-11/ をフォルダごと消す。"
+
+  - id: FT-12
+    title: 進捗は標準エラーが端末のときだけ段階・件数・エントリ名で出る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4, §4.2"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-12/ を作り、VLX サンプルをコピーする。CLI の辞書 packages/cli/src/i18n/ja.json から段階(開く・変換・書く・検証)の文言を控える。"
+    steps:
+      - "script コマンドで擬似端末を割り当て、コピーに bundle-editor roundtrip -o <作業フォルダ>/a.bundle を実行して端末の出力を tty.log に採る。"
+      - "標準エラーをファイル err.txt へ向け、標準出力を out.txt へ向けて、コピーに bundle-editor roundtrip -o <作業フォルダ>/b.bundle を実行する。"
+    expected:
+      - "手順 1・2 とも終了コード 0。"
+      - "tty.log に、控えた 4 つの段階の文言と、処理済みの件数・総数、処理中のエントリ名(nvr のエントリ名)が現れる。"
+      - "err.txt と out.txt に、控えた段階の文言が 1 つも現れない。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-12/ をフォルダごと消す。"
+
+  # ── init ──
+  - id: FT-13
+    title: init が bundle の隣に元 bundle の識別と空のマスクを持つプロジェクトファイルを作る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.1, §3.7"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-13/ を作り、VLX サンプルをコピーする(ファイル名 level-scan_2026-10-29.bundle)。コピーの SHA-256 と、bundle_<serial>.json の serial を控える。"
+    steps:
+      - "コピーに bundle-editor init を実行する(-o を付けない)。"
+      - "作業フォルダのファイル一覧を取り、level-scan_2026-10-29.mask.json を JSON として読む。"
+    expected:
+      - "終了コード 0。作業フォルダに level-scan_2026-10-29.mask.json が増え、それ以外のファイルは増えていない。"
+      - "version が 1、source のファイル名が level-scan_2026-10-29.bundle・バイト数がコピーのファイルサイズ・serial が控えた値。"
+      - "volumes と masks2d が空の配列、export が空の枠。"
+      - "コピーの SHA-256 が控えた値と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-13/ をフォルダごと消す。"
+
+  - id: FT-14
+    title: init -o は指定の場所に作り、既にあるファイルは --force があるときだけ置き換える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1, §3.7, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-14/ を作り、VLX サンプルをコピーする。作業フォルダ内にフォルダ p を作る。"
+    steps:
+      - "コピーに bundle-editor init -o <作業フォルダ>/p/a.mask.json を実行する。"
+      - "p/a.mask.json の中身を文字列 dummy に書き換え、SHA-256 を控えてから、手順 1 と同じコマンドを実行する。"
+      - "手順 1 のコマンドに --force を付けて実行する。"
+    expected:
+      - "手順 1 は終了コード 0 で、p/a.mask.json が FT-13 と同じ形(version 1・source・空の volumes・masks2d・export)で作られる。作業フォルダの直下に .mask.json が作られない。"
+      - "手順 2 は終了コード 2 で、標準エラーに出力先が既にある旨が出る。p/a.mask.json の SHA-256 が控えた値と同じ。"
+      - "手順 3 は終了コード 0 で、p/a.mask.json が手順 1 と同じ形の JSON に置き換わる。p に一時ファイルが残らない。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-14/ をフォルダごと消す。"
+
+  # ── export ──
+  - id: FT-15
+    title: export --project が元と同じ中身の bundle を書き出し、プロジェクトファイルを変えない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.1, §4.1"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-15/ を作り、M6 サンプルをコピーする。コピーに bundle-editor init を実行してプロジェクトファイルを作り、コピーとプロジェクトファイルの SHA-256 を控える。"
+    steps:
+      - "bundle-editor export <コピー> --project <プロジェクトファイル> -o <作業フォルダ>/out1.bundle を実行する。"
+      - "手順 1 に --json を付け、出力先を <作業フォルダ>/out2.bundle にして実行する。"
+      - "コピーと out1.bundle を全エントリで照合 A・照合 B・照合 C で比べる。"
+    expected:
+      - "手順 1・2 とも終了コード 0。手順 2 の標準出力の全体が 1 つの JSON として読める。"
+      - "照合 A・照合 B・照合 C で不一致 0 件。"
+      - "コピーとプロジェクトファイルの SHA-256 が控えた値と同じ。作業フォルダに一時ファイルが残らない。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-15/ をフォルダごと消す。"
+
+  - id: FT-16
+    title: export で bundle を省くとプロジェクトファイルの隣の記録名の bundle を使い、無ければ止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-16/ を作り、VLX サンプルをコピーする。コピーに bundle-editor init を実行する。作業フォルダ内にフォルダ q を作り、プロジェクトファイルだけを q へコピーする。"
+    steps:
+      - "bundle-editor export --project <作業フォルダのプロジェクトファイル> -o <作業フォルダ>/out1.bundle を実行する(bundle を省く)。"
+      - "コピーと out1.bundle を照合 A で比べる。"
+      - "bundle-editor export --project <q のプロジェクトファイル> -o <作業フォルダ>/out2.bundle --work-dir <作業フォルダ>/work を実行する(bundle を省く。work は空で先に作る)。"
+    expected:
+      - "手順 1 は終了コード 0、手順 2 で不一致 0 件。"
+      - "手順 3 は判定 J を満たす(対象は q の下の level-scan_2026-10-29.bundle)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-16/ をフォルダごと消す。"
+
+  - id: FT-17
+    title: export は知らない項目を含むプロジェクトファイルを受け付ける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.7"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-17/ を作り、VLX サンプルをコピーする。コピーに bundle-editor init を実行し、プロジェクトファイルの最上位に x_future: {a: 1}、source に x_note: 文字列、export に x_opt: true を足す。プロジェクトファイルの SHA-256 を控える。"
+    steps:
+      - "bundle-editor export <コピー> --project <プロジェクトファイル> -o <作業フォルダ>/out.bundle を実行する。"
+      - "コピーと out.bundle を照合 A で比べる。"
+    expected:
+      - "終了コード 0。標準エラーに検査違反のメッセージが出ない。"
+      - "照合 A で不一致 0 件。"
+      - "プロジェクトファイルの SHA-256 が控えた値と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-17/ をフォルダごと消す。"
+
+  # ── 出力先・非破壊 ──
+  - id: FT-18
+    title: 出力先が既にあると --force なしでは何も書かずに止まり、--force で置き換える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1, §4.3, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-18/ を作り、VLX サンプルをコピーし、bundle-editor init でプロジェクトファイルを作る。作業フォルダ内に中身が文字列 dummy の r.bundle と e.bundle を作り、SHA-256 を控える。"
+    steps:
+      - "コピーに bundle-editor roundtrip -o <作業フォルダ>/r.bundle を実行する。"
+      - "bundle-editor export <コピー> --project <プロジェクトファイル> -o <作業フォルダ>/e.bundle を実行する。"
+      - "手順 1・2 のコマンドに --force を付けて実行する。"
+      - "コピーと r.bundle・e.bundle をそれぞれ照合 A で比べる。"
+    expected:
+      - "手順 1・2 は終了コード 2 で、標準エラーに出力先が既にある旨が出る。r.bundle・e.bundle の SHA-256 が控えた値と同じ。作業フォルダに一時ファイルが残らない。"
+      - "手順 3 は 2 コマンドとも終了コード 0。"
+      - "手順 4 で不一致 0 件。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-18/ をフォルダごと消す。"
+
+  - id: FT-19
+    title: 出力先が入力の bundle・プロジェクトファイルと同じファイルなら、表記やリンクが違っても何も書かずに止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.3, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-19/ を作り、VLX サンプルを in.bundle の名前でコピーし、bundle-editor init で in.mask.json を作る。in.bundle へのシンボリックリンク sym.bundle とハードリンク hard.bundle を作る。in.bundle・in.mask.json の SHA-256・サイズ・更新時刻と作業フォルダのファイル一覧を控える。"
+    steps:
+      - "作業フォルダをカレントにして bundle-editor roundtrip in.bundle -o in.bundle --force を実行する。"
+      - "bundle-editor roundtrip in.bundle --force に、-o として in.bundle の絶対パス・sym.bundle・hard.bundle を 1 つずつ指定して 3 回実行する。"
+      - "bundle-editor export in.bundle --project in.mask.json --force に、-o として in.bundle・in.mask.json を 1 つずつ指定して 2 回実行する。"
+      - "bundle-editor init in.bundle -o in.bundle --force を実行する。"
+      - "各実行の後に、控えた値とファイル一覧を取り直す。"
+    expected:
+      - "手順 1〜4 のすべての実行が終了コード 2 で、標準エラーに出力先が入力(bundle またはプロジェクトファイル)と同じである旨の日本語のメッセージが出る。"
+      - "各実行の後の in.bundle・in.mask.json の SHA-256・サイズ・更新時刻が控えた値と同じ。sym.bundle がシンボリックリンクのまま残る。"
+      - "各実行の後の作業フォルダのファイル一覧が控えた一覧と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-19/ をフォルダごと消す。"
+
+  - id: FT-20
+    title: 書き出しの途中で中断すると、出力先と一時作業領域に何も残さない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.3"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-20/ を作り、M6 サンプルをコピーする。空のフォルダ work を作業フォルダ内に作る。コピーの SHA-256 と作業フォルダのファイル一覧を控える。"
+    steps:
+      - "コピーに bundle-editor roundtrip -o <作業フォルダ>/out.bundle --work-dir <作業フォルダ>/work をバックグラウンドで起動する。"
+      - "起動の 3 秒後に、そのプロセスへ SIGINT を送り、終わるまで待って終了コードを採る。"
+      - "作業フォルダのファイル一覧を取り直す。"
+    expected:
+      - "プロセスが結果を出さずに終わり、終了コードが 0 でない(手順 2 より前に終わっていたら、送る時刻を早めてやり直す)。"
+      - "out.bundle が存在せず、作業フォルダのファイル一覧が控えた一覧と同じで、work が空。"
+      - "コピーの SHA-256 が控えた値と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-20/ をフォルダごと消す。"
+
+  # ── 異常系(§4.4)──
+  - id: FT-21
+    title: 引数の誤りと存在しない入力は日本語のメッセージを出して終了コード 2 で止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1, §2.4, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-21/ を作り、VLX サンプルをコピーし、bundle-editor init でプロジェクトファイルを作る。"
+    steps:
+      - "bundle-editor foo を実行する(無いコマンド)。"
+      - "bundle-editor inspect を引数なしで実行する。"
+      - "bundle-editor inspect <作業フォルダ>/nothing.bundle と bundle-editor roundtrip <作業フォルダ>/nothing.bundle -o <作業フォルダ>/out1.bundle を実行する(無いファイル)。"
+      - "bundle-editor export <コピー> -o <作業フォルダ>/out2.bundle を実行する(--project なし)。"
+      - "bundle-editor export <コピー> --project <プロジェクトファイル> を実行する(-o なし)。"
+    expected:
+      - "すべての実行が終了コード 2 で、標準出力に何も出ない。"
+      - "標準エラーに日本語のメッセージが出る。手順 3 では nothing.bundle を、手順 4 では --project を、手順 5 では -o を示す。"
+      - "作業フォルダに out1.bundle・out2.bundle と一時ファイルが作られない。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-21/ をフォルダごと消す。"
+
+  - id: FT-22
+    title: 中央ディレクトリが読めない zip と解凍できないエントリで止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.1, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-22/ を作り、VLX サンプルをコピーする。コピーを b1.bundle に写し、ファイル末尾から最後に現れる 50 4B 05 06(終端レコードの印)の 4 バイトを 0 にする。コピーを b2.bundle に写し、圧縮方式が deflate の pano/ の nvr 1 本を選び、そのデータ(ローカルヘッダの 30 バイト + 名前長 + 拡張長の後)の中央の 64 バイトを FF にする。"
+    steps:
+      - "b1.bundle に bundle-editor inspect と bundle-editor roundtrip を実行する。"
+      - "b2.bundle に bundle-editor roundtrip を実行する。"
+    expected:
+      - "手順 1 の 2 回の実行が判定 J を満たす(対象は b1.bundle)。"
+      - "手順 2 が判定 J を満たす(対象は選んだ nvr のエントリ名)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-22/ をフォルダごと消す。"
+
+  - id: FT-23
+    title: bundle_<serial>.json が無い・複数ある bundle で止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.2, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-23/ を作り、VLX サンプルをコピーする。E1 でコピーから、bundle_<serial>.json を除いた none.bundle と、同じ中身の bundle_99999999.json を最上位に足した dup.bundle を作る。"
+    steps:
+      - "none.bundle と dup.bundle のそれぞれに bundle-editor inspect と bundle-editor roundtrip を実行する。"
+    expected:
+      - "4 回の実行がすべて判定 J を満たす(対象は bundle_<serial>.json。dup.bundle では 2 つのファイル名)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-23/ をフォルダごと消す。"
+
+  - id: FT-24
+    title: データセットのフォルダ・dataset.json・alignment.json の欠落と site_transform が null で止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.2, §3.3, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-24/ を作り、VLX サンプルをコピーする。データセットのフォルダを D とし、E1 でコピーから次を作る。d1.bundle: D/ の下の全エントリを除く。d2.bundle: D/dataset.json だけを除く(D の下の別のフォルダにある同名のファイルは残す)。d3.bundle: D/alignment.json を除く。d4.bundle: D/alignment.json の site_transform を null にする。"
+    steps:
+      - "d1〜d4.bundle のそれぞれに bundle-editor inspect と bundle-editor roundtrip を実行する。"
+    expected:
+      - "8 回の実行がすべて判定 J を満たす(対象は D のフォルダ名。d2〜d4 では dataset.json・alignment.json・site_transform の名前も示す)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-24/ をフォルダごと消す。"
+
+  - id: FT-25
+    title: nvr の先頭・末尾の印とサイズ表の不正で止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.4, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-25/ を作り、VLX サンプルをコピーする。info.list の先頭の番号の nvr を N とし、E1 でコピーから N だけを差し替えた次を作る(test-functional.md §2.4)。n1.bundle: 先頭 4 バイトを NVR\\x02 にする。n2.bundle: 末尾 3 バイトを RVX にする。n3.bundle: サイズ表の先頭の値を 1 大きくする。"
+    steps:
+      - "n1〜n3.bundle のそれぞれに bundle-editor roundtrip を実行する。"
+    expected:
+      - "3 回の実行がすべて判定 J を満たす(対象は N のエントリ名)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-25/ をフォルダごと消す。"
+
+  - id: FT-26
+    title: panorama_format が未知の値、または型とエントリ数が合わない nvr で止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.4, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-26/ を作り、VLX・M6 の両サンプルをコピーする。E1 で次を作る。t1.bundle: VLX の dataset.json の artifacts.panorama_format を unknown_format にする。t2.bundle: VLX の dataset.json から panorama_format を除く。t3.bundle: M6 の 1 つ目のデータセットの dataset.json の artifacts.panorama_format を cubemap にする(artifacts が無ければ作る)。"
+    steps:
+      - "t1〜t3.bundle のそれぞれに bundle-editor roundtrip を実行する。"
+    expected:
+      - "t1 が判定 J を満たす(対象は値 unknown_format とデータセットのフォルダ名)。"
+      - "t2・t3 が判定 J を満たす(対象は nvr のエントリ名。メッセージにエントリ数の不一致が示される)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-26/ をフォルダごと消す。"
+
+  - id: FT-27
+    title: nvr のフッタの SHA-256 が合わないと、不一致の報告ではなく実行エラーで止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.4, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-27/ を作り、M6 サンプルをコピーする。1 つ目のデータセットの pano/ の nvr 1 本を N とし、E1 でコピーから、N の先頭から 100 バイト目(本体の中)の 1 バイトを反転した sha.bundle を作る。"
+    steps:
+      - "sha.bundle に bundle-editor roundtrip を実行する。"
+    expected:
+      - "判定 J を満たす(終了コードは 1 でなく 2。対象は N のエントリ名と SHA-256 の不一致)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-27/ をフォルダごと消す。"
+
+  - id: FT-28
+    title: 八分木の encoding 違い・ノードの解凍失敗・大きさの不一致・範囲外の記録で止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.5, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-28/ を作り、VLX サンプルをコピーする。E1 でコピーの cloud/ のエントリを差し替えた次を作る(test-functional.md §2.4)。o1.bundle: metadata.json の encoding を DEFAULT にする。o2.bundle: octree.bin のうち、ルートノード r の記録が指す範囲の先頭 64 バイトを FF にする。o3.bundle: hierarchy.bin の r の pointCount を 1 大きくする。o4.bundle: hierarchy.bin の r の size を octree.bin の長さ + 1 にする。"
+    steps:
+      - "o1〜o4.bundle のそれぞれに bundle-editor roundtrip を実行する。"
+    expected:
+      - "o1 が判定 J を満たす(対象は encoding とデータセットのフォルダ名)。"
+      - "o2〜o4 が判定 J を満たす(対象はノード名 r)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-28/ をフォルダごと消す。"
+
+  - id: FT-29
+    title: PLY の形式が binary_little_endian でない・頂点の大きさとファイル長が合わないと止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.6, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-29/ を作り、M6 サンプルをコピーする。1 つ目のデータセットの pointcloud-pcs.ply を P とし、E1 でコピーの P だけを差し替えた次を作る。p1.bundle: ヘッダの format binary_little_endian を format binary_big_endian にする。p2.bundle: ヘッダの element vertex の数を 1 大きくする。"
+    steps:
+      - "p1・p2.bundle のそれぞれに bundle-editor roundtrip を実行する。"
+    expected:
+      - "2 回の実行がどちらも判定 J を満たす(対象は P のエントリ名)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-29/ をフォルダごと消す。"
+
+  # ── プロジェクトファイルの異常 ──
+  - id: FT-30
+    title: プロジェクトファイルの version が無い・1 より大きいと止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.7, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-30/ を作り、VLX サンプルをコピーし、bundle-editor init で作ったプロジェクトファイルを写して、version を除いた v0.mask.json と、version を 2 にした v2.mask.json を作業フォルダに作る。"
+    steps:
+      - "bundle-editor export <コピー> --project <v0.mask.json> を、出力先を作業フォルダ内にして実行する。"
+      - "同じく --project <v2.mask.json> で実行する。"
+    expected:
+      - "手順 1・2 とも判定 J を満たす(対象は version。プロジェクトファイルの SHA-256 も実行前と同じ)。"
+      - "手順 2 のメッセージに、新しい版のツールで作られたファイルである旨が出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-30/ をフォルダごと消す。"
+
+  - id: FT-31
+    title: プロジェクトファイルの検査違反は違反した項目の位置を列挙して止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.7, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-31/ を作り、VLX サンプルをコピーし、bundle-editor init で作ったプロジェクトファイルを写して、volumes を文字列 x に、masks2d を [{}] にした bad.mask.json を作る。"
+    steps:
+      - "bundle-editor export <コピー> --project <bad.mask.json> を、出力先を作業フォルダ内にして実行する。"
+    expected:
+      - "判定 J を満たす。"
+      - "標準エラーに、volumes の位置と masks2d の 1 件目(番号 0)の位置の両方が違反として出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-31/ をフォルダごと消す。"
+
+  - id: FT-32
+    title: export は元 bundle の serial が違えば止まり、ファイル名・バイト数だけの違いは警告して続ける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.7, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-32/ を作り、VLX サンプルをコピーし、bundle-editor init で作ったプロジェクトファイルを写して、source の serial だけを別の値にした s.mask.json と、source のファイル名を other.bundle に・バイト数を 1 大きくした n.mask.json を作る。"
+    steps:
+      - "bundle-editor export <コピー> --project <s.mask.json> を、出力先を作業フォルダ内にして実行する。"
+      - "bundle-editor export <コピー> --project <n.mask.json> -o <作業フォルダ>/out.bundle を実行し、コピーと out.bundle を照合 A で比べる。"
+    expected:
+      - "手順 1 が判定 J を満たす(対象は serial)。"
+      - "手順 2 は終了コード 0 で、標準エラーにファイル名とバイト数が違う旨の警告が出て、照合 A で不一致 0 件。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-32/ をフォルダごと消す。"
