@@ -84,6 +84,11 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
   - 人間の指示による追加の Codex レビュー(無ければ「なし」):
 - 実物レビュー: 確認した内容 / 指摘と対応(どの層を変えたか)/ 確定日:
 - 主な実装(ファイル・コミット):
+- 実装中に決めて設計書へまだ反映していない細部(実装の最後にまとめて詳細設計へ反映する):
+  - zip: addDeflated に大きさの見込みの引数(F2 で追加)。ZipReader.open は ENOENT・EISDIR を INPUT_NOT_FOUND。deflate の口は必要版を 20 以上。書き手の I/O 例外は書き出しの流れの境界で INTERNAL に包む。
+  - compare: PLY の頂点より前の要素の違いは header(先頭からの位置)。nvr の比較は元の配置で区切る(02 で export に流用するときに作り直した側で区切るかを決める)。ノードの範囲が octree.bin を超えたら worker 側で POTREE_NODE。
+  - bundle: 崩れた構造の JSON(読めない・datasets が配列でない・cam_head の数が揃わない・visibility が配列でない)は STRUCTURE_MISSING。dataset.json の欠けた項目は空文字か null。bundle_<serial>.json の serial が無ければファイル名から。openPanoramaNvr などの数の引数は配列の位置(範囲外は INTERNAL、nvr の無いパノラマは STRUCTURE_MISSING)。openCloud の解凍先は workDir/cloud-<位置>/octree.bin。Bundle.open が metadata.json を検査するので壊れていれば inspect も POTREE_FORMAT。info.list の同じ番号の 2 度目以降は捨てる。VISIBILITY_MISSING はパノラマ 0 件のデータセットでも出す。
+  - 単体試験仕様に ID の無い「補」の試験(bundle の INPUT_NOT_FOUND・崩れた JSON 4 種・既定値・範囲外など)に ID を起こすかは、単体試験の実施のあとに決める。
 - 詳細設計からの申し送り(落ちる既存ケース・再実施が要るケース等。設計書には書かない): 既存ケースへの影響なし。`tests/check_docs_yaml.py` の SPEC_ROOTS と `tests/check_code_doc_refs.py` の SCAN_ROOTS に `bundle-editor/` を足す必要がある(単体試験の spec_file とコードのコメントの設計参照を検査させるため)。detailed-design.md は 50.5KB で上限に近く、単体試験の ID を §6 に書くときにパーツへ分ける可能性がある。
 - **実施記録**(結果の正は `test-*-results.yml`。ここには集計と判断を書く)
   - 単体 / 機能 / 総合: 実施日 / 環境 / 実効レンダラ / pass・fail・blocked 件数:
