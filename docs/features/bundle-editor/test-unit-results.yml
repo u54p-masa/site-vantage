@@ -7,28 +7,31 @@ meta:
   feature: bundle-editor
   kind: unit
   updated: 2026-10-29
-  coverage_measured:         # 分岐網羅(v8)。npm run test:coverage の全体回(HEAD 4301518c9 の worktree。packages/app は HEAD に無いので core・cli のみ)
-    all_files: {branch: 95.17, stmts: 97.93, funcs: 97.41, lines: 98.67}   # vitest.config.ts が worker-entry.ts を除外していないため全体値には worker-entry(0%)が入る
-    core_src_branch: 95.77   # 1584/1654。worker-entry.ts(0/10)を除いて数え直した値。目標 90% 以上 = 達成
+  coverage_measured:         # 分岐網羅(v8)。npm run test:coverage の全体回(HEAD 2b70afa8c の worktree。packages/*/src のみ計測。数え直しは coverage-final.json から、除外は test-unit.yml の coverage_target どおり)
+    all_files: {branch: 75.51, stmts: 75.9, funcs: 72.58, lines: 77.16}   # vitest.config.ts が除外を持たないため、描画・配線(renderer/app・view の描画クラス・reader-entry・main.ts・worker-entry)の 0% が全体値に入る
+    core_src_branch: 95.93   # 1581/1648(worker-entry を除く)。目標 90% 以上 = 達成
     cli_src_branch: 95.65    # 154/161。目標 85% 以上 = 達成
-    pure_layer_branch: "目標 100% を満たす。mask/report.ts は初回 92.1%(35/38。tallyVolumes の到達しない防御の分岐)だったため、オーケストレータが分岐を外して 100%(32/32)にした(全 691 本 pass)。ほかは records・layout・depth・morton・metadata-text・output-guard・compare(34/34)・mask/projection(63/63)・mask/geometry(124/124)が 100%"
-    mask_pipeline_layer_branch:   # 02 の対象層(目標は純関数の層 100% + core 全体 90%。層ごとの目標は無いので参考)
-      - "mask/: cloud-mask 96.66(58/60)・geometry 100・pano-mask 100(97/97)・plan 89.13(82/92)・projection 100・report 92.1(35/38)・tile-blur 100(45/45)"
-      - "pipeline/: cloud-group 92.15(94/102)・compare 100・output-guard 100・pipeline 95.17(138/145)・plan 90(18/20)・progress 37.5(3/8)・verify 92.06(58/63)"
-    below_100_files:         # 純関数の層以外で分岐 100% でないファイル(目標外。参考)
+    pure_layer_branch: "目標 100% = 達成。zip/records 60/60・nvr/layout 41/41・nvr/depth 10/10・potree/morton 4/4・potree/metadata-text 35/35・pipeline/output-guard 33/33・pipeline/compare 34/34・mask/projection 63/63・mask/geometry 124/124・mask/report 32/32"
+    app_layer_branch:        # アプリ(packages/app)。目標との照合。目標未達の層がある
+      - "shared/: 83.78(62/74)。目標 100% = 未達(floors.ts 24/33 = 72.7%・pano-geometry.ts 32/35 = 91.4%)"
+      - "reader/(reader-entry を除く): 84.72(244/288)。目標 90% 以上 = 未達(errors.ts 4/7・occlusion.ts 11/16・site-model.ts 38/53 など)"
+      - "main/(main.ts を除く): 69.62(110/158)。目標 85% 以上 = 未達(ipc.ts 7/27・dialogs.ts 8/15・reader-host.ts 24/34)"
+      - "preload/: 58.33(14/24)。目標 85% 以上 = 未達(preload.ts)"
+      - "scripts/(packages/app/scripts。vitest の include 外のため別に計測): merge-i18n.ts 75%(3/4)・build.ts は配線で 0%。目標 85% 以上 = 未達または判定不能(通常の計測に載っていない)"
+      - "renderer/ の判定のモジュール(tile-scheduler・lod-selector・node-cache・look-controls・map-model・services): 65.94(151/229)。目標 85% 以上 = 未達(look-controls 0/10・map-model 44/64・node-cache 4/6・bridge/i18n.service 0)"
+    below_100_files:         # 純関数の層以外で分岐 100% でないコアのファイル(目標外。参考)
       - "cli/src/commands/export.ts 85.71% / cli/src/main.ts 93.33% / cli/src/output/table.ts 95.23%"
       - "core/src/errors.ts 85.71% / bundle/bundle.ts 90.06% / ply/ply-cloud.ts 98.5% / potree/potree-cloud.ts 98.48%"
-      - "core/src/project/mask-project.ts 88% / zip/reader.ts 93.93% / zip/writer.ts 93.47% / workers/tasks.ts 96.66%"
-      - "core/src/workers/worker-entry.ts 0%(除外対象。UT-155 / UT-W45 で受け渡しを見る)"
+      - "core/src/project/mask-project.ts 92% / zip/reader.ts 93.93% / zip/writer.ts 93.47% / workers/tasks.ts 96.66% / pipeline/progress.ts 37.5%"
   last_run:
     date: 2026-10-29
     by: unit-test-runner
-    task: ../../tasks/doing/20261029-02-bundle-editor-mask-apply.md
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。HEAD 4301518c9 を git worktree に取り出して実施(03 の未コミット変更は含まない)。AWS 非接触
+    task: ../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。HEAD 2b70afa8c を git worktree(temp/bundle-editor-ut-wt3)に取り出して実施(作業ツリーの未コミット変更は含まない)。AWS 非接触
     command: |-
-      cd bundle-editor(worktree) && npm ci && npm run build && npm run test:coverage
-    summary: {pass: 208, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は test-unit.yml の implemented: true の 208 件(01 の 132 件 + 02 の 76 件)。全 vitest 42 ファイル 691 本合格。app-*.yml の 87 件(UT-400 以降。implemented: false。うち UT-404 は core の index.test.ts に受け皿があるが app-core の定義側は未実装扱い)は結果エントリを作らず未実施。型検査(npm run typecheck)・packages/app のビルド・bin の --help は今回の指示範囲外で未実施(worktree の HEAD に packages/app が無い)。"
+      cd bundle-editor(worktree) && npm ci && npm run build && npm run typecheck && npm run test:coverage
+    summary: {pass: 295, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は implemented: true の 295 件(01 の 132・02 の 76・03 のアプリ 87)。build・typecheck(core・cli・app の node/renderer/test)は exit 0、vitest 80 ファイル 792 本が全て合格(ケース ID は試験名から機械的に対応づけ、全 295 件に 1 本以上、全て passed)。実施しなかったもの: implemented: false のケースは無い。結果は pass だが分岐カバレッジの目標は app の全層で未達(coverage_measured.app_layer_branch)。目標を満たすための追加試験は別途必要。"
     common_causes: []
 
 results:
@@ -51,11 +54,11 @@ results:
   UT-180: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-181: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-182: {status: pass, date: 2026-10-29, note: "名乗る試験 8 本が全て合格"}
-  UT-183: {status: pass, date: 2026-10-29, note: "名乗る試験 7 本が全て合格"}
+  UT-183: {status: pass, date: 2026-10-29, note: "名乗る試験 6 本が全て合格"}
   UT-184: {status: pass, date: 2026-10-29, note: "名乗る試験 6 本が全て合格"}
-  UT-185: {status: pass, date: 2026-10-29, note: "名乗る試験 10 本が全て合格"}
+  UT-185: {status: pass, date: 2026-10-29, note: "名乗る試験 11 本が全て合格"}
   UT-186: {status: pass, date: 2026-10-29, note: "名乗る試験 10 本が全て合格"}
-  UT-187: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
+  UT-187: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
   UT-188: {status: pass, date: 2026-10-29, note: "名乗る試験 14 本が全て合格"}
   UT-189: {status: pass, date: 2026-10-29, note: "名乗る試験 6 本が全て合格"}
   UT-190: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
@@ -71,7 +74,7 @@ results:
   UT-W46: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-W47: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-158: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
-  UT-159: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が合格。HEAD の index.test.ts は期待の集合に defaultProjectPath を含み、03 のアプリ実装を待たずに通った(03 の実装後に変わる場合は再実施)。"}
+  UT-159: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が合格。03 のアプリ実装(defaultProjectPath を含む)を足した HEAD で流し直しても通る。"}
   UT-160: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-50: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-51: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
@@ -82,7 +85,7 @@ results:
   UT-56: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-57: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-58: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
-  UT-59: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
+  UT-59: {status: pass, date: 2026-10-29, note: "名乗る試験 6 本が全て合格"}
   UT-W15: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-W16: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-130: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
@@ -97,7 +100,7 @@ results:
   UT-140: {status: pass, date: 2026-10-29, note: "名乗る試験 5 本が全て合格"}
   UT-141: {status: pass, date: 2026-10-29, note: "名乗る試験 6 本が全て合格"}
   UT-142: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
-  UT-143: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
+  UT-143: {status: pass, date: 2026-10-29, note: "名乗る試験 5 本が全て合格"}
   UT-144: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-145: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-146: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
@@ -133,7 +136,7 @@ results:
   UT-91: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-92: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
   UT-W25: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
-  UT-W26: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W26: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-W27: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-110: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-111: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
@@ -166,8 +169,8 @@ results:
   UT-W5: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-191: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-192: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
-  UT-210: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
-  UT-211: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
+  UT-210: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
+  UT-211: {status: pass, date: 2026-10-29, note: "名乗る試験 5 本が全て合格"}
   UT-212: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-213: {status: pass, date: 2026-10-29, note: "名乗る試験 6 本が全て合格"}
   UT-214: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
@@ -183,16 +186,16 @@ results:
   UT-W66: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-230: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-231: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
-  UT-232: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-232: {status: pass, date: 2026-10-29, note: "名乗る試験 5 本が全て合格"}
   UT-233: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
-  UT-234: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-234: {status: pass, date: 2026-10-29, note: "名乗る試験 5 本が全て合格"}
   UT-235: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
-  UT-236: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-236: {status: pass, date: 2026-10-29, note: "名乗る試験 5 本が全て合格"}
   UT-237: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-238: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-239: {status: pass, date: 2026-10-29, note: "describe で名乗る試験が全て合格"}
-  UT-240: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
-  UT-241: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-240: {status: pass, date: 2026-10-29, note: "名乗る試験 8 本が全て合格"}
+  UT-241: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-W70: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-W71: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-250: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
@@ -208,7 +211,7 @@ results:
   UT-260: {status: pass, date: 2026-10-29, note: "名乗る試験 4 本が全て合格"}
   UT-261: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-262: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
-  UT-263: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-263: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-264: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
   UT-265: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-W75: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
@@ -240,3 +243,90 @@ results:
   UT-W90: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-W91: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-W92: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-401: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-402: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-403: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W100: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-520: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-521: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-522: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-523: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-524: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-525: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-526: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-527: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-528: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-529: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-530: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-531: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-532: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-533: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-534: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-535: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-536: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-537: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-538: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W140: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-450: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-451: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-452: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
+  UT-453: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
+  UT-454: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-455: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-456: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-457: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-458: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
+  UT-459: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-460: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-461: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-462: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-463: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-464: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-465: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-466: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-467: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-468: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-469: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-470: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-471: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W115: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W116: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W117: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W118: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W119: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-490: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-491: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-492: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-493: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-494: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-495: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-496: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-497: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-498: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-499: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-500: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-501: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-502: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-503: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-504: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
+  UT-505: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-506: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-507: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W130: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-420: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-421: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-422: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-423: {status: pass, date: 2026-10-29, note: "名乗る試験 2 本が全て合格"}
+  UT-424: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-425: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-426: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-427: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-428: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-429: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-430: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-431: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-432: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-433: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-W105: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-400: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-404: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
