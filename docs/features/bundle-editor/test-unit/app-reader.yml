@@ -622,10 +622,10 @@ cases:
     target: "reader/cloud-store.ts の CloudStore.close・ReaderService の shutdown"
     design_ref: "detailed-design.md §4.21、detailed-design.md §2.10"
     spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
-      点群を持つ 4 データセットの makeViewerBundle を open する。Bundle.openCloud を vi.spyOn で包み、データセット 2 では拒否し、3 では外から進めるまで止める。0・1・2・3 の cloudPrepare をこの順に送り、0・1 の ok と 2 の失敗の応答を待ってから、3 が止まっている間に shutdown を呼ぶ(待たない)。PotreeCloud.prototype.close と fsp.rm を見張り、呼ばれた順を 1 本の記録に残す。その後に 3 を進めて shutdown を待つ。
+      点群を持つ 5 データセットの makeViewerBundle を open する(準備中の失敗を足すため 1 つ増やした。済んだ失敗は close の前に CloudStore の控えから外れるので、失敗を飛ばす分岐は準備中に失敗するものでしか通らない)。Bundle.openCloud を vi.spyOn で包み、データセット 2 では拒否し、3 では外から進めるまで止め、4 では外から進めた後に拒否する。0・1・2・3 の cloudPrepare をこの順に送り、0・1 の ok と 2 の失敗の応答を待ってから、4 は cloudNode(列の外)で準備を始め、3・4 が止まっている間に shutdown を呼ぶ(待たない)。PotreeCloud.prototype.close と fsp.rm を見張り、呼ばれた順を 1 本の記録に残す。その後に 4・3 を進めて shutdown を待つ。
     expected: |-
-      1. 3 を進める前は fsp.rm が呼ばれず、shutdown は済んでいない。
-      2. shutdown は拒否せずに済み、PotreeCloud.close は合わせて 3 回(0・1・3 の分。2 の分は無い)。
+      1. 3・4 を進める前は fsp.rm が呼ばれず、shutdown は済んでいない。
+      2. shutdown は拒否せずに済み(準備中の 4 が失敗しても)、PotreeCloud.close は合わせて 3 回(0・1・3 の分。2・4 の分は無い)。
       3. 記録では close の 3 回がどれも作業領域のフォルダを消す fsp.rm より前にある。

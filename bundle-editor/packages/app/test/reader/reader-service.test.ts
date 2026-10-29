@@ -1,12 +1,13 @@
-// ReaderService(詳細設計 §3.10・§4.21。test-unit/app-reader.yml の UT-450・UT-452・UT-456・UT-457・UT-461・UT-462・UT-W118・UT-W119)。
-import { readdirSync, readFileSync } from 'node:fs';
+// ReaderService(詳細設計 §3.10・§4.21。test-unit/app-reader.yml の UT-450・UT-452・UT-456・UT-457・UT-461・UT-462・UT-472・UT-W118・UT-W119・UT-W122・UT-W124・UT-W128)。
+import { promises as fsp, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Bundle, ZipReader } from '@bundle-editor/core';
+import { Bundle, PotreeCloud, ZipReader } from '@bundle-editor/core';
 import { makeBundle } from '../../../core/test/synth/bundle.ts';
 import { makeNvr } from '../../../core/test/synth/nvr.ts';
 import { makeTempDir } from '../../../core/test/synth/util.ts';
 import { AppError, toProtocolError } from '../../src/reader/errors.ts';
+import { WorkDir } from '../../src/reader/work-dir.ts';
 import type { PanoTile } from '../../src/shared/protocol.ts';
 import { connectReader, makeDepthScene, markedTile, type ViewerDataset } from '../synth/viewer.ts';
 import { errorOf, openViewer, valueOf, type Opened } from './helpers.ts';
@@ -331,5 +332,81 @@ describe('UT-W124 優先度の列の外の仕事(cloudPrepare)も取り消せば
     expect(reader.responsesFor(p.id)).toBe(1);
     // 準備は済んでいるので、次の要求は同じ結果を返す。
     expect((await reader.request('cloudPrepare', { dataset: 0 }).response).ok).toBe(true);
+  });
+});
+
+describe('UT-W128 shutdown は準備の済んだ点群と準備中の点群を閉じてから作業領域を消し、準備に失敗したものは飛ばして拒否しない', () => {
+  it('UT-W128 成功 2・失敗 1(済んだもの)・準備中 2(成功 1・失敗 1)で shutdown する', async () => {
+    let workPath: string | null = null;
+    const workDir = new WorkDir({ onCreated: (path) => (workPath = path) });
+    const datasets: ViewerDataset[] = [0, 1, 2, 3, 4].map((i) => ({ folder: `c${i}`, panoramas: [{ name: '00000' }], cloud: {} }));
+    opened = await openViewer({ siteModel: null, datasets }, { workDir });
+    const { reader } = opened;
+    const original = Bundle.prototype.openCloud;
+    let release3!: () => void;
+    const gate3 = new Promise<void>((r) => (release3 = r));
+    let release4!: () => void;
+    const gate4 = new Promise<void>((r) => (release4 = r));
+    const started = new Set<number>();
+    vi.spyOn(Bundle.prototype, 'openCloud').mockImplementation(async function (this: Bundle, ds, dir) {
+      const position = typeof ds === 'number' ? ds : ds.position;
+      started.add(position);
+      if (position === 2) throw new Error('準備に失敗');
+      if (position === 3) await gate3;
+      if (position === 4) {
+        await gate4;
+        throw new Error('準備中に失敗');
+      }
+      return original.call(this, ds, dir);
+    });
+    const log: string[] = [];
+    const originalClose = PotreeCloud.prototype.close;
+    vi.spyOn(PotreeCloud.prototype, 'close').mockImplementation(async function (this: PotreeCloud) {
+      log.push('close');
+      return originalClose.call(this);
+    });
+    const originalRm = fsp.rm;
+    vi.spyOn(fsp, 'rm').mockImplementation(async (path, options) => {
+      log.push(path === workPath ? 'rm:work' : 'rm:other');
+      return originalRm(path, options);
+    });
+
+    // 0・1 は済み、2 は失敗が応答されてから shutdown する(cloudPrepare は来た順に 1 つずつ)。
+    const p0 = reader.request('cloudPrepare', { dataset: 0 });
+    const p1 = reader.request('cloudPrepare', { dataset: 1 });
+    const p2 = reader.request('cloudPrepare', { dataset: 2 });
+    const p3 = reader.request('cloudPrepare', { dataset: 3 });
+    expect((await p0.response).ok).toBe(true);
+    expect((await p1.response).ok).toBe(true);
+    expect((await p2.response).ok).toBe(false);
+    // 4 は列の外(cloudNode)から準備を始め、shutdown の間に失敗させる。
+    const n4 = reader.request('cloudNode', { dataset: 4, node: 'r' });
+    await vi.waitFor(() => expect(started).toEqual(new Set([0, 1, 2, 3, 4])));
+    expect(workPath).not.toBeNull();
+
+    let settled = false;
+    const shutdown = reader.service.shutdown().then(
+      () => (settled = true),
+      (error: unknown) => {
+        settled = true;
+        throw error;
+      },
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    // 1. 準備中が済むまでは作業領域を消さず、shutdown も済まない。
+    expect(log.filter((e) => e === 'rm:work')).toEqual([]);
+    expect(settled).toBe(false);
+
+    release4();
+    release3();
+    // 2. 準備中の失敗(4)があっても拒否せずに済み、close は 0・1・3 の 3 回。
+    await expect(shutdown).resolves.toBe(true);
+    expect(log.filter((e) => e === 'close')).toHaveLength(3);
+    // 3. close の 3 回はどれも作業領域を消す rm より前。
+    const rmIndex = log.indexOf('rm:work');
+    expect(rmIndex).toBeGreaterThan(-1);
+    expect(log.lastIndexOf('close')).toBeLessThan(rmIndex);
+    expect((await errorOf(n4.response)).code).toBe('INTERNAL');
+    await p3.response;
   });
 });
