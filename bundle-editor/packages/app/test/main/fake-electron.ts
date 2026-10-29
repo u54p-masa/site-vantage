@@ -19,6 +19,8 @@ export class FakeWebContents extends EventEmitter {
 
 export class FakeBrowserWindow extends EventEmitter {
   static readonly created: FakeBrowserWindow[] = [];
+  /** 作った時点を偽の electron の calls に 'BrowserWindow' として残す(createFakeElectron が差し込む)。 */
+  static calls: string[] | null = null;
   readonly options: { webPreferences: Record<string, unknown> };
   readonly webContents = new FakeWebContents();
   destroyed = false;
@@ -27,6 +29,7 @@ export class FakeBrowserWindow extends EventEmitter {
     super();
     this.options = options;
     FakeBrowserWindow.created.push(this);
+    FakeBrowserWindow.calls?.push('BrowserWindow');
   }
   isDestroyed(): boolean {
     return this.destroyed;
@@ -102,8 +105,13 @@ export function createFakeElectron(options: { lock?: boolean; isPackaged?: boole
       calls.push('whenReady');
       return readyPromise;
     }),
-    commandLine: { appendSwitch: vi.fn((s: string) => calls.push(`appendSwitch:${s}`)) },
+    commandLine: {
+      appendSwitch: vi.fn((s: string, v?: string) => calls.push(v === undefined ? `appendSwitch:${s}` : `appendSwitch:${s}=${v}`)),
+      appendArgument: vi.fn((a: string) => calls.push(`appendArgument:${a}`)),
+    },
+    configureHostResolver: vi.fn((o: unknown) => calls.push(`configureHostResolver:${JSON.stringify(o)}`)),
   });
+  FakeBrowserWindow.calls = calls;
   const beforeRequest: FakeElectron['beforeRequest'] = { handler: null };
   const permission: FakeElectron['permission'] = { request: null, check: null };
   const ipcHandlers = new Map<string, (...a: unknown[]) => unknown>();
@@ -119,6 +127,9 @@ export function createFakeElectron(options: { lock?: boolean; isPackaged?: boole
         setPermissionRequestHandler: vi.fn((h: FakeElectron['permission']['request']) => (permission.request = h)),
         setPermissionCheckHandler: vi.fn((h: FakeElectron['permission']['check']) => (permission.check = h)),
         protocol: { handle: vi.fn() },
+        setSpellCheckerDictionaryDownloadURL: vi.fn((u: string) => calls.push(`session:setSpellCheckerDictionaryDownloadURL:${u}`)),
+        setSpellCheckerEnabled: vi.fn((b: boolean) => calls.push(`session:setSpellCheckerEnabled:${b}`)),
+        setSpellCheckerLanguages: vi.fn((l: string[]) => calls.push(`session:setSpellCheckerLanguages:${JSON.stringify(l)}`)),
       },
     },
     ipcMain: {

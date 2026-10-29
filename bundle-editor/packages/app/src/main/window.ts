@@ -1,6 +1,7 @@
 // ウィンドウと webContents・session の守り(詳細設計 §4.20・§4.25)と、閉じる前の確認。
 import type { BrowserWindowConstructorOptions, Session, WebContents } from 'electron';
 import type { ConfirmResult } from '../shared/bridge-api.ts';
+import { APP_BASE_URL } from './app-protocol.ts';
 
 /** ウィンドウの設定。devTools は開発の条件のときだけ。 */
 export function windowOptions(preloadPath: string, devTools: boolean): BrowserWindowConstructorOptions {
@@ -33,10 +34,16 @@ export function hardenWebContents(contents: WebContents): void {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
-/** 権限の要求は断り、確認は偽を返す。 */
+/**
+ * 権限の要求は断り、確認は偽を返す。スペルチェックの辞書の取得先を app://bundle-editor/ に向ける(詳細設計 §4.25)。
+ * セッションのスペルチェックは webPreferences.spellcheck や setSpellCheckerEnabled(false) と関係なく ready の直後に既定の言語の辞書を
+ * Google のサーバから取りに行き、その要求は webRequest に掛からない。取得先を app:// にすると外へ出ずに失敗し、再試行もしない。
+ * ready の後、ウィンドウを作る前に同期で呼ぶこと(取得はそれより後の非同期の仕事で始まる)。
+ */
 export function hardenSession(session: Session): void {
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.setPermissionCheckHandler(() => false);
+  session.setSpellCheckerDictionaryDownloadURL(APP_BASE_URL);
 }
 
 /** レンダラが保存に応えるのを待つ時間。 */

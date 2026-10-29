@@ -1,4 +1,4 @@
-// main/window.ts・main/main.ts(詳細設計 §4.20・§4.25。test-unit/app-main.yml の UT-520・UT-525・UT-532)。
+// main/window.ts・main/main.ts(詳細設計 §4.20・§4.25。test-unit/app-main.yml の UT-520・UT-525・UT-532・UT-542)。
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,24 @@ describe('UT-520 ウィンドウは sandbox・contextIsolation を有効、nodeI
     const { fake, window } = await bootMain({ lock: false });
     expect(fake.calls).toContain('quit');
     expect(window).toBeUndefined();
+  });
+});
+
+describe('UT-542 外へ出る Chromium の機能は、ready の前のスイッチと ready の直後の既定セッションの辞書の取得先で止め、その集合は決めたものと完全一致する', () => {
+  // 起動時に Chromium へ渡す設定(スイッチ・引数・名前解決・セッションのスペルチェック)だけを拾う。
+  const startupSettings = (calls: readonly string[]): string[] => calls.filter((c) => /^(appendSwitch|appendArgument|configureHostResolver|session):/.test(c));
+
+  it('UT-542 a ready を止めた状態: スイッチの集合だけが付いている', async () => {
+    const { fake } = await bootMain({ holdReady: true });
+    expect(startupSettings(fake.calls)).toEqual(['appendSwitch:disable-background-networking']);
+    expect(fake.calls.indexOf('appendSwitch:disable-background-networking')).toBeLessThan(fake.calls.indexOf('whenReady'));
+  });
+
+  it('UT-542 b ready の後: 辞書の取得先を app://bundle-editor/ に向け、それはウィンドウを作る前', async () => {
+    const { fake, window } = await bootMain();
+    expect(window).toBeDefined();
+    expect(startupSettings(fake.calls)).toEqual(['appendSwitch:disable-background-networking', 'session:setSpellCheckerDictionaryDownloadURL:app://bundle-editor/']);
+    expect(fake.calls.indexOf('session:setSpellCheckerDictionaryDownloadURL:app://bundle-editor/')).toBeLessThan(fake.calls.indexOf('BrowserWindow'));
   });
 });
 
