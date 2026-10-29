@@ -1,0 +1,38 @@
+// 標準出力・標準エラーの受け手と --json の書き方(詳細設計 §3.5・§3.6)。--json のときは標準出力に JSON 1 つだけを書く。
+// 結果の形は core の InspectResult・RoundtripResult・ExportResult(詳細設計 §3.6)。
+import type { ExportResult, InspectResult, RoundtripResult } from '@bundle-editor/core';
+
+/** 書いた文字列を受ける口(process.stdout・process.stderr か、試験の溜める受け手)。 */
+export interface OutputSink {
+  write(text: string): unknown;
+  /** 端末か(進捗は標準エラーが端末のときだけ描く)。 */
+  readonly isTTY?: boolean;
+}
+
+/** コマンドの関数に渡す受け手。 */
+export interface CliIO {
+  readonly stdout: OutputSink;
+  readonly stderr: OutputSink;
+}
+
+/** --json で出す値。 */
+export type JsonOutput = InspectResult | RoundtripResult | ExportResult;
+
+/** JSON 1 つと末尾の改行 1 つを書く。 */
+export function writeJson(out: OutputSink, value: JsonOutput): void {
+  out.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** コマンドの関数の共通の文脈。 */
+export interface CommandContext {
+  readonly io: CliIO;
+  /** SIGINT で中断される(core の signal に渡す)。 */
+  readonly signal: AbortSignal;
+}
+
+/** 書き出しのコマンドの共通の任意指定(検査済みの値)。 */
+export interface WriteCommandOptions {
+  readonly jobs: number;
+  readonly workDir?: string;
+  readonly force: boolean;
+}

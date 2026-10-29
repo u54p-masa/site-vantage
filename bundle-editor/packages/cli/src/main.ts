@@ -1,2 +1,252 @@
-// CLI の入口(詳細設計 §4.11)。本体は未実装。
-export {};
+#!/usr/bin/env node
+// CLI の入口(詳細設計 §3.5・§4.11)。commander の組み立て・終了コードの決定・SIGINT。
+// process.exit を呼ぶのはこのファイルだけ。コマンドの関数は終了コードを返す。
+import { realpathSync } from 'node:fs';
+import fs from 'node:fs';
+import os from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { Command, CommanderError } from 'commander';
+import { BundleEditorError, ERROR_CODES } from '@bundle-editor/core';
+import { exportCommand } from './commands/export.ts';
+import { initCommand } from './commands/init.ts';
+import { inspectCommand } from './commands/inspect.ts';
+import { roundtripCommand } from './commands/roundtrip.ts';
+import { t, type TParams } from './i18n/t.ts';
+import type { CliIO, CommandContext, WriteCommandOptions } from './output/json.ts';
+
+/** 終了コード(詳細設計 §3.5)。 */
+export const EXIT_CODE = { OK: 0, MISMATCH: 1, ERROR: 2, INTERRUPTED: 130 } as const;
+
+/** 引数の誤り(辞書の usage.<key> で表示して 2 で終える)。 */
+export class UsageError extends Error {
+  readonly key: string;
+  readonly params: TParams;
+
+  constructor(key: string, params: TParams = {}) {
+    super(key);
+    this.name = 'UsageError';
+    this.key = key;
+    this.params = params;
+  }
+}
+
+/** --jobs の既定(os.availableParallelism() − 1、最小 1)。試験が vi.spyOn で差し替えられるよう os の既定の export を通して呼ぶ。 */
+export function defaultJobs(): number {
+  return Math.max(1, os.availableParallelism() - 1);
+}
+
+/** --jobs を検査する(1 以上の整数)。 */
+export function parseJobs(value: string | undefined): number {
+  if (value === undefined) return defaultJobs();
+  if (!/^[0-9]+$/.test(value) || Number(value) < 1) throw new UsageError('invalidJobs', { value });
+  return Number(value);
+}
+
+/** --work-dir を検査する(在るフォルダ)。 */
+export function checkWorkDir(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  let isDir = false;
+  try {
+    isDir = fs.statSync(value).isDirectory();
+  } catch {
+    isDir = false;
+  }
+  if (!isDir) throw new UsageError('workDirNotFound', { path: value });
+  return value;
+}
+
+/** commander のヘルプの見出しを辞書の文言に置き換える。 */
+const HELP_TITLES: Readonly<Record<string, string>> = {
+  'Usage:': 'help.usage',
+  'Arguments:': 'help.arguments',
+  'Options:': 'help.options',
+  'Global Options:': 'help.globalOptions',
+  'Commands:': 'help.commands',
+};
+
+interface RawWriteOptions {
+  jobs?: string;
+  workDir?: string;
+  force?: boolean;
+}
+
+const writeOptionsOf = (raw: RawWriteOptions): WriteCommandOptions => {
+  const workDir = checkWorkDir(raw.workDir);
+  return { jobs: parseJobs(raw.jobs), force: raw.force === true, ...(workDir === undefined ? {} : { workDir }) };
+};
+
+/**
+ * commander のプログラムを組む。各コマンドの終了コードは setExitCode で受ける。
+ * exitOverride にして commander の既定の終了コード 1(不一致と衝突する)を使わない。英語の既定文言は出さない。
+ */
+export function buildProgram(context: CommandContext, setExitCode: (code: number) => void): Command {
+  const program = new Command();
+  program
+    .name('bundle-editor')
+    .description(t('cli.description'))
+    .exitOverride()
+    .configureOutput({
+      writeOut: (s) => context.io.stdout.write(s),
+      writeErr: () => undefined,
+      outputError: () => undefined,
+    })
+    .configureHelp({
+      styleTitle: (title) => {
+        const key = HELP_TITLES[title];
+        return key === undefined ? title : t(key);
+      },
+    })
+    .helpOption('-h, --help', t('cli.optHelp'))
+    .helpCommand('help [command]', t('cli.helpCommandDescription'));
+
+  program
+    .command('inspect')
+    .description(t('cli.inspectDescription'))
+    .argument('<bundle>', t('cli.argBundle'))
+    .option('--json', t('cli.optJson'))
+    .action(async (bundle: string, opts: { json?: boolean }) => {
+      setExitCode(await inspectCommand(bundle, { json: opts.json === true }, context));
+    });
+
+  program
+    .command('roundtrip')
+    .description(t('cli.roundtripDescription'))
+    .argument('<bundle>', t('cli.argBundle'))
+    .option('-o, --output <out>', t('cli.optRoundtripOutput'))
+    .option('--json', t('cli.optJson'))
+    .option('--recompress', t('cli.optRecompress'))
+    .option('--jobs <n>', t('cli.optJobs'))
+    .option('--work-dir <dir>', t('cli.optWorkDir'))
+    .option('--force', t('cli.optForce'))
+    .action(async (bundle: string, opts: RawWriteOptions & { output?: string; json?: boolean; recompress?: boolean }) => {
+      const options = {
+        ...writeOptionsOf(opts),
+        json: opts.json === true,
+        recompress: opts.recompress === true,
+        ...(opts.output === undefined ? {} : { output: opts.output }),
+      };
+      setExitCode(await roundtripCommand(bundle, options, context));
+    });
+
+  program
+    .command('export')
+    .description(t('cli.exportDescription'))
+    .argument('[bundle]', t('cli.argExportBundle'))
+    .requiredOption('--project <mask.json>', t('cli.optProject'))
+    .requiredOption('-o, --output <out>', t('cli.optExportOutput'))
+    .option('--json', t('cli.optJson'))
+    .option('--jobs <n>', t('cli.optJobs'))
+    .option('--work-dir <dir>', t('cli.optWorkDir'))
+    .option('--force', t('cli.optForce'))
+    .action(
+      async (bundle: string | undefined, opts: RawWriteOptions & { project: string; output: string; json?: boolean }) => {
+        const options = { ...writeOptionsOf(opts), project: opts.project, output: opts.output, json: opts.json === true };
+        setExitCode(await exportCommand(bundle, options, context));
+      },
+    );
+
+  program
+    .command('init')
+    .description(t('cli.initDescription'))
+    .argument('<bundle>', t('cli.argBundle'))
+    .option('-o, --output <mask.json>', t('cli.optInitOutput'))
+    .option('--force', t('cli.optForce'))
+    .action(async (bundle: string, opts: { output?: string; force?: boolean }) => {
+      const options = { force: opts.force === true, ...(opts.output === undefined ? {} : { output: opts.output }) };
+      setExitCode(await initCommand(bundle, options, context));
+    });
+
+  return program;
+}
+
+/** 例外を表示して終了コードを決める。 */
+export function reportError(error: unknown, io: CliIO, interrupted: boolean): number {
+  if (error instanceof CommanderError) {
+    if (error.code === 'commander.helpDisplayed' || error.code === 'commander.help' || error.code === 'commander.version') {
+      return EXIT_CODE.OK;
+    }
+    const key = `usage.${error.code.replace(/^commander\./, '')}`;
+    let message: string;
+    try {
+      message = t(key);
+    } catch {
+      message = t('usage.error');
+    }
+    io.stderr.write(`${message}\n${t('usage.hint')}\n`);
+    return EXIT_CODE.ERROR;
+  }
+  if (error instanceof UsageError) {
+    io.stderr.write(`${t(`usage.${error.key}`, error.params)}\n${t('usage.hint')}\n`);
+    return EXIT_CODE.ERROR;
+  }
+  if (error instanceof BundleEditorError && error.code === ERROR_CODES.ABORTED && interrupted) {
+    io.stderr.write(`${t('error.interrupted')}\n`);
+    return EXIT_CODE.INTERRUPTED;
+  }
+  const e =
+    error instanceof BundleEditorError
+      ? error
+      : new BundleEditorError(ERROR_CODES.INTERNAL, { message: error instanceof Error ? error.message : String(error) }, { cause: error });
+  io.stderr.write(`${t(`error.${e.code}`, e.params)}\n`);
+  return EXIT_CODE.ERROR;
+}
+
+/**
+ * 後片付けの途中で 2 度目の SIGINT を受けたときに、消せるもの(出力の一時ファイルと作業領域)を同期で消す。
+ * 詳細設計 §3.5。消す対象の見つけ方は設計へのフィードバックを参照(未確定)。
+ */
+export function removeLeftoversSync(): void {
+  throw new Error('未実装: removeLeftoversSync');
+}
+
+/**
+ * 引数の列(process.argv.slice(2) の形)を受けて実行し、終了コードを返す。実行中は SIGINT を受け、
+ * 1 度目で中断して後片付けの完了を待ち 130、後片付けの途中の 2 度目は同期で消して直ちに process.exit(130)。
+ */
+export async function main(argv: readonly string[], io: CliIO = { stdout: process.stdout, stderr: process.stderr }): Promise<number> {
+  const controller = new AbortController();
+  let interrupted = false;
+  const onSigint = (): void => {
+    if (!interrupted) {
+      interrupted = true;
+      controller.abort();
+      return;
+    }
+    try {
+      removeLeftoversSync();
+    } finally {
+      io.stderr.write(`${t('error.interrupted')}\n`);
+      process.exit(EXIT_CODE.INTERRUPTED);
+    }
+  };
+  process.on('SIGINT', onSigint);
+  let exitCode: number = EXIT_CODE.OK;
+  try {
+    const program = buildProgram({ io, signal: controller.signal }, (code) => {
+      exitCode = code;
+    });
+    await program.parseAsync([...argv], { from: 'user' });
+    return exitCode;
+  } catch (error) {
+    return reportError(error, io, interrupted);
+  } finally {
+    process.off('SIGINT', onSigint);
+  }
+}
+
+/** main を実行して process.exit で終える(bin の入口)。 */
+export async function run(argv: readonly string[], io?: CliIO): Promise<void> {
+  process.exit(await main(argv, io));
+}
+
+const isEntryPoint = (): boolean => {
+  const script = process.argv[1];
+  if (script === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(script)).href;
+  } catch {
+    return false;
+  }
+};
+
+if (isEntryPoint()) void run(process.argv.slice(2));

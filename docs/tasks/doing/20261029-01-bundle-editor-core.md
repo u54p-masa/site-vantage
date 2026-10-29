@@ -75,6 +75,7 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
   - 機能試験仕様(FT-1〜FT-32)の作成者の要確認 6 点は、オーケストレータが細部の補完として決めて詳細設計へ渡した: --recompress の検証はノードの解凍後の中身で比べて終了コード 0、metadata.json の不一致は八分木に数える、警告は標準エラー、地図の nvr はそのまま写す(roundtrip の nvr 件数はパノラマだけ)、SIGINT は一時ファイルを消して 130、commander の英語メッセージは辞書の日本語に差し替え。
   - 詳細設計の要確認 4 点は推奨で決めた: プロキシは offset・size を変えず pointCount だけ実ノードに合わせる(機能設計 §3.5 の文言を直した)、終了コード 130 を機能設計 §2.4 の表にも足した、2D マスクの方向の基準軸は 02 で決める(01 は値を保持するだけ)、機種は dataset.json の device.serial をそのまま出す。
   - 単体試験仕様(UT 132 件・9 パーツ)の作成者の要確認は、オーケストレータが細部として決めて実装へ渡す: inspectBundle は bundle、initProject は mask-project に置く。データセット座標の API は作らない。PLY は頂点を差し替えて書き戻す口を 01 で持つ(02 で使う。頂点数のゼロ詰めの桁を保つ)。pano/ の数字でない名前はパノラマとして扱わず警告もしない。version が 1 未満の整数は PROJECT_VERSION。save の失敗と壊れた深度 png は既存のエラーコードのうち最も近いものに寄せる(新しいコードを足すなら詳細設計 §3.2 とエラーコードの集合の試験 UT-158 を同時に直す)。ZIP64 を予約したローカルヘッダの 32 ビットのサイズ欄は 0xFFFFFFFF にする。core と cli の同名の progress.test.ts は可。
+  - 実装の土台の担当のフィードバックへの決定: 作業領域の名前は `bundle-editor-<pid>-…` にし、2 度目の SIGINT では CLI が出力先のフォルダと --work-dir から pid で探して同期に消す。DUPLICATE_ENTRY_NAME はどの同名にも出す(合成 bundle M の既定は同名を持たず、UT-190 は同名を足した変種を使う。UT-190 の入力の文を直した)。試験コードも型検査の対象にする(試験用の tsconfig を足し、typecheck に含める)。土台が足した口(PoolOption のインスタンス渡し・試験用の仕事 exit・params の約束・readRawBuffer・setEntry・replaceVertices・DeferredCloudCheck・release)は採る(型の正はコード)。
   - 進め方: ユーザー指示「可能な限り並列で」により、機能設計の清書と総合試験仕様の作成を同時に出した。Codex のレビューゲートは運用の決まり(メモリ: codex-review-disabled)により呼ばず、要件カバレッジはオーケストレータが数える。
 - 作成/更新したドキュメント(読むべき § の指定に使った INDEX.md の節も):
 - **レビュー記録**(機能文書には書かない。規約 §6)

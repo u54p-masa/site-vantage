@@ -179,7 +179,7 @@ cases:
     spec_file: bundle-editor/packages/cli/test/json.test.ts
     implemented: false
     input: |-
-      標準エラーを isTTY true にし、DUPLICATE_ENTRY_NAME が出る合成 bundle M を roundtrip --json で回す。
+      標準エラーを isTTY true にし、同名のエントリを 1 組足した合成 bundle M の変種(DUPLICATE_ENTRY_NAME の警告が出る)を roundtrip --json で回す。
     expected: |-
       1. 標準出力全体が JSON 1 つとして読める。
       2. 警告と進捗は標準エラーにだけ出る。
