@@ -28,16 +28,17 @@ NavVis の bundle(zip)を読み、パノラマ(nvr)と点群(Potree 2.0・`point
 1. 置き場所は本リポジトリの最上位 `bundle-editor/`。独自の `package.json`(ng-apps のビルドに巻き込まない)。TypeScript 一本(Python を混ぜない)。
 2. 非破壊。元 bundle は読むだけで、マスク定義は `<bundle 名>.mask.json` に保存し、書き出しは別の bundle を作る。
 3. 対象はパノラマと点群だけ(`wifi/`・`logs/`・`maps/` は触らない。`sensor_frame.xml` と署名も触らない)。
-4. nvr は正距円筒タイル型(M6 系。jpeg 4 段 × 32 枚 + 深度 png)と**キューブ型(VLX 系。webp)の両方を第 1 版の対象にする**。キューブ型のサンプル bundle はユーザーから受け取り次第、§3.2 と同じ手順で実測して設計へ反映する(受け取るまでは型を抽象化し、キューブ型は「未対応」と明示して拒む)。
+4. nvr は正距円筒タイル型(M6 系。jpeg 4 段 × 32 枚 + 深度 png)と**キューブ型(VLX 系。webp 4 段 × 48 枚 + 深度 png)の両方を第 1 版の対象にする**。両方のサンプルで構造を実測済み(idea 文書 §3.2。M6 は `temp/kke-ns-test_2026-06-02.bundle`、VLX は `temp/level-scan_2026-10-29.bundle`。どちらも gitignore 済み)。型は `dataset.json` の `artifacts.panorama_format`(無ければ正距円筒)で判定する。
 5. `metadata.json` の `hash` は元の値を残す(据え置きで IVION の取り込み・表示が通ることを実機で確認済み)。
 6. 当面は KKE 内部で使う。日本語のみ。辞書の仕組みだけは他アプリと同じ作法で持つ。
 
 ### 2.2. 実測で裏の取れた形式(idea 文書 §3・§4)
 
-- bundle はただの zip(deflate)。エントリの順序を保って書き戻す。
+- bundle はただの zip(deflate)。エントリの順序を保って書き戻す。データセットのフォルダ名は M6 では `<dataset_id>`、VLX では `<uuid>=<dataset_id>`(`bundle_<serial>.json` の `datasets` の値がそのままフォルダ名)。
 - nvr: `NVR\x01` + 画像列 + サイズ表(4 バイト big-endian)+ フッタ 42 バイト(本体の SHA-256 + エントリ数 + `00 00 01` + `RVN`)。
-- Potree 2.0(BROTLI): 位置は u64 2 語の morton(下位 16 ビット / 上位 16 ビット)、色は u64 1 語の morton、`normal_oct16` 2 バイト。`hierarchy.bin` は 22 バイト/ノード、プロキシ(type 2)あり。
-- `pointcloud-pcs.ply`: binary little endian。float xyz・uchar rgb・float 法線・float 曲率、要素 `camera`。
+- Potree 2.0(BROTLI): 位置は u64 2 語の morton(下位 16 ビット / 上位 16 ビット)、色は u64 1 語の morton、それ以外の属性(`normal_oct16` 2 バイト・VLX の `intensity` uint16)は `size` のバイト列そのまま。`hierarchy.bin` は 22 バイト/ノード、プロキシ(type 2)あり。
+- `pointcloud-pcs.ply`: binary little endian。float xyz・uchar rgb・float 法線・float 曲率、要素 `camera`。VLX のサンプルには無い(あれば当てる)。
+- 2D 地図は bundle 直下の `maps/building_<id>/maps-<floor>.nvr`(png 256×256 タイル + `info.xml` の原点・画素の大きさ・四分木)。両方のサンプルにある。
 - 試作 `temp/bundle-editor-spike/`(gitignore 済み)に往復検証済みの読み書きがある。設計の参考にしてよいが、コードはそのまま流用せず設計どおりに書き直す。
 
 ### 2.3. 上流で決めること
