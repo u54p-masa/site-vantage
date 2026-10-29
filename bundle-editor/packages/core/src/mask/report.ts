@@ -92,16 +92,13 @@ function tallyVolumes(plan: MaskPlan, results: MaskResults): VolumeTally[] {
   const indexOf = new Map(plan.volumes.map((v, i) => [v.id, i] as const));
   for (const p of results.panoramas) {
     for (const id of p.outcome.hits.volumes) {
-      const tally = tallies[indexOf.get(id) ?? -1];
-      if (tally !== undefined) tally.panoramas++;
+      // 当たりの id は計画のボリュームから来るので、必ず引ける。
+      tallies[indexOf.get(id)!]!.panoramas++;
     }
   }
   // 点群・PLY の数は context.volumes(= plan.volumes)と同じ並び。
   const add = (counts: readonly VolumeCount[], into: (tally: VolumeTally, c: VolumeCount) => void): void => {
-    counts.forEach((c, i) => {
-      const tally = tallies[i];
-      if (tally !== undefined) into(tally, c);
-    });
+    counts.forEach((c, i) => into(tallies[i]!, c));
   };
   for (const cloud of results.clouds) {
     add(cloud.counts, (tally, c) => {

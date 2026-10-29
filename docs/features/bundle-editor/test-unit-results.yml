@@ -11,7 +11,7 @@ meta:
     all_files: {branch: 95.17, stmts: 97.93, funcs: 97.41, lines: 98.67}   # vitest.config.ts が worker-entry.ts を除外していないため全体値には worker-entry(0%)が入る
     core_src_branch: 95.77   # 1584/1654。worker-entry.ts(0/10)を除いて数え直した値。目標 90% 以上 = 達成
     cli_src_branch: 95.65    # 154/161。目標 85% 以上 = 達成
-    pure_layer_branch: "目標 100% は 1 ファイル未達: mask/report.ts 92.1%(35/38。tallyVolumes の防御的分岐 `indexOf.get(id) ?? -1`・`tally !== undefined`・add の `tally !== undefined` の偽側。95-103 行)。ほかは records・layout・depth・morton・metadata-text・output-guard・compare(34/34)・mask/projection(63/63)・mask/geometry(124/124)が 100%"
+    pure_layer_branch: "目標 100% を満たす。mask/report.ts は初回 92.1%(35/38。tallyVolumes の到達しない防御の分岐)だったため、オーケストレータが分岐を外して 100%(32/32)にした(全 691 本 pass)。ほかは records・layout・depth・morton・metadata-text・output-guard・compare(34/34)・mask/projection(63/63)・mask/geometry(124/124)が 100%"
     mask_pipeline_layer_branch:   # 02 の対象層(目標は純関数の層 100% + core 全体 90%。層ごとの目標は無いので参考)
       - "mask/: cloud-mask 96.66(58/60)・geometry 100・pano-mask 100(97/97)・plan 89.13(82/92)・projection 100・report 92.1(35/38)・tile-blur 100(45/45)"
       - "pipeline/: cloud-group 92.15(94/102)・compare 100・output-guard 100・pipeline 95.17(138/145)・plan 90(18/20)・progress 37.5(3/8)・verify 92.06(58/63)"
