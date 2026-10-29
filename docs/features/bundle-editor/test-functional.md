@@ -162,7 +162,7 @@ updated: 2026-10-30
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-29(合格 32 / 不合格 0 / 実施不能 0。不合格だった FT-10・21・23・24 はデバッグ後の再試験で合格)
-- 実施したタスク: [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)(実施記録・レビュー記録はタスクの記録欄)
+- 最終実施: 2026-10-30(アプリ FT-52〜FT-79: 合格 21 / 不合格 3 / 実施不能 4。CLI の FT-1〜FT-32 は 2026-10-29 の合格 32 のまま。FT-33〜FT-51 は未実施)
+- 実施したタスク: [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)(FT-1〜FT-32 は 20261029-01-bundle-editor-core。実施記録は結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
