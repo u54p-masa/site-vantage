@@ -59,7 +59,7 @@ cases:
     target: "pipeline/verify.ts"
     design_ref: "detailed-design.md §3.6、detailed-design.md §5.4"
     spec_file: bundle-editor/packages/core/test/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeZip で元の zip(a・b・c の 3 件)と、出力に見立てた zip を作って検証の関数に渡す: a. b の名前が b2 b. b と c の順が逆 c. c の中身を 1 バイト長く d. c の中身を同じ長さで 50 バイト目だけ違える(CRC も計算し直す) e. c が無い f. d が余分にある g. 同一
     expected: |-
@@ -76,7 +76,7 @@ cases:
     target: "workers/pool.ts ThreadPool・workers/tasks.ts・workers/worker-entry.ts"
     design_ref: "detailed-design.md §4.9"
     spec_file: bundle-editor/packages/core/test/pool.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M と UT-138 の変種のそれぞれで、roundtrip を a. pool: 'inline' b. 既定のプール・jobs 2 で回す。
     expected: |-
@@ -109,7 +109,7 @@ cases:
     target: "workers/pool.ts ThreadPool の遅延起動"
     design_ref: "detailed-design.md §4.9"
     spec_file: bundle-editor/packages/core/test/pool.test.ts
-    implemented: false
+    implemented: true
     input: |-
       Worker の生成を vi.spyOn で観察し、a. ThreadPool(jobs 2)を作っただけで閉じる b. 合成 bundle M の roundtrip(jobs 2)で、onProgress の phase open の間と最初の transform の後に生成の回数を見る
     expected: |-
@@ -157,7 +157,7 @@ cases:
     target: "packages/core/src/index.ts"
     design_ref: "detailed-design.md §3.1"
     spec_file: bundle-editor/packages/core/test/index.test.ts
-    implemented: false
+    implemented: true
     input: |-
       import * as core from '@bundle-editor/core' の値の名前の集合。
     expected: |-
@@ -172,7 +172,7 @@ cases:
     target: "packages/*/test の原文"
     design_ref: "detailed-design.md §5.7、functional-design.md §4.5"
     spec_file: bundle-editor/packages/core/test/index.test.ts
-    implemented: false
+    implemented: true
     input: |-
       join(process.cwd(), 'packages') の下の各パッケージの test/ 以下の *.ts を、この検査を置く index.test.ts を除いて全部読む。
     expected: |-

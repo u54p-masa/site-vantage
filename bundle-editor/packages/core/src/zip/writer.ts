@@ -176,14 +176,15 @@ export class ZipWriter {
   /**
    * deflate して足す口: 名前・時刻・属性・フラグは元のまま、方式を 8 にし、CRC とサイズは仮置きでヘッダを書いて、
    * 中身を deflateRaw に通しながら数え、溜めを流してからヘッダを埋め直す。
+   * expectedSize は Readable の中身の大きさの見込み(ZIP64 の予約の判断に使う。点群の octree.bin のように
+   * 一時ファイルの大きさが分かっているときに渡す)。省けば元のエントリの圧縮前のサイズで決める。Buffer では使わない。
    */
-  async addDeflated(meta: ZipEntryMeta, content: Readable | Buffer): Promise<DeflatedEntryResult> {
+  async addDeflated(meta: ZipEntryMeta, content: Readable | Buffer, expectedSize?: number): Promise<DeflatedEntryResult> {
     const handle = this.#requireHandle();
     const offset = this.#position;
     const always = this.#zip64 === 'always';
-    // 中身の大きさが先に分からないストリームは、元のエントリの圧縮前のサイズで予約を決める。
-    const expectedSize = Buffer.isBuffer(content) ? content.length : meta.uncompressedSize;
-    const reserve = always || shouldReserveZip64(expectedSize);
+    const sizeHint = Buffer.isBuffer(content) ? content.length : (expectedSize ?? meta.uncompressedSize);
+    const reserve = always || shouldReserveZip64(sizeHint);
     const baseVersion = Math.max(meta.versionNeeded, VERSION_DEFLATE);
     const versionNeeded =
       reserve || needsZip64Value(offset) ? Math.max(baseVersion, ZIP64_VERSION_NEEDED) : baseVersion;

@@ -1,5 +1,5 @@
 // worker プール(詳細設計 §4.9・§3.2)。受け渡しは試験側で用意した worker(仕事の中身を持たない)と、
-// 土台の試験用の仕事 exit で確かめる。本物の nvr の仕事でエラーの受け渡しも確かめる。roundtrip を通す試験は書き出しの流れの実装を待つ。
+// 土台の試験用の仕事 exit で確かめる。本物の nvr の仕事でエラーの受け渡しも確かめる。roundtrip は本物の worker で通す。
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -98,8 +98,7 @@ describe('UT-W46 worker は書き出しの最初の変換の時まで起動を�
     expect(created.every((c) => c.exited)).toBe(true);
   });
 
-  // TODO(書き出しの流れの実装後に skip を外す): roundtrip が未実装の間は流せない。
-  it.skip('UT-W46 b. roundtrip(jobs 2)で open の間は 0 回、最初の transform の後は 2 回、それ以上増えない', async () => {
+  it('UT-W46 b. roundtrip(jobs 2)で open の間は 0 回、最初の transform の後は 2 回、それ以上増えない', async () => {
     const input = await dir.write('in.bundle', makeBundleM().bytes);
     const duringOpen: number[] = [];
     let afterFirstTransform: number | null = null;
@@ -239,8 +238,7 @@ describe('ThreadPool と InlinePool の残りの枝', () => {
 describe('UT-155 ThreadPool で回した roundtrip は InlinePool と同じ結果と同じ出力になる', () => {
   const pick = (r: RoundtripResult) => ({ result: r.result, kinds: r.kinds, mismatches: r.mismatches, verify: r.verify });
 
-  // TODO(書き出しの流れと tasks.ts の実装後に skip を外す)。
-  it.skip('UT-155 合成 bundle M と語の上位ビットに値がある点の変種で、inline と jobs 2 の結果と出力が等しい', async () => {
+  it('UT-155 合成 bundle M と語の上位ビットに値がある点の変種で、inline と jobs 2 の結果と出力が等しい', async () => {
     const variants = {
       m: makeBundleM(),
       highBit: makeBundleM({ cloud: { highBit: { node: 'r1', point: 2, word: 'high', bit: 48 } } }),

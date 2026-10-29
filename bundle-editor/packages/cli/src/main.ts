@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Command, CommanderError } from 'commander';
-import { BundleEditorError, ERROR_CODES } from '@bundle-editor/core';
+import { BundleEditorError, ERROR_CODES, WORK_DIR_PREFIX } from '@bundle-editor/core';
 import { exportCommand } from './commands/export.ts';
 import { initCommand } from './commands/init.ts';
 import { inspectCommand } from './commands/inspect.ts';
@@ -197,9 +197,6 @@ export function reportError(error: unknown, io: CliIO, interrupted: boolean): nu
   io.stderr.write(`${t(`error.${e.code}`, e.params)}\n`);
   return EXIT_CODE.ERROR;
 }
-
-/** 一時作業領域の名前の頭(core の WORK_DIR_PREFIX と同じ。名前は bundle-editor-<pid>-<乱数>。詳細設計 §2.7)。 */
-const WORK_DIR_PREFIX = 'bundle-editor-';
 
 /** 出力の一時ファイルの名前 .<出力名>.<pid>-<乱数>.partial から pid を取る形(詳細設計 §2.7)。 */
 const PARTIAL_NAME = /^\..+\.([0-9]+)-[^.]+\.partial$/;

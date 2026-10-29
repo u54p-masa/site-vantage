@@ -56,3 +56,10 @@ export function renderTable(headers: readonly string[], rows: readonly (readonly
       .trimEnd(),
   );
 }
+
+const NUMBER_FORMAT = new Intl.NumberFormat('en-US');
+
+/** 件数・バイト数を 3 桁区切りで書く。 */
+export function formatNumber(value: number): string {
+  return NUMBER_FORMAT.format(value);
+}

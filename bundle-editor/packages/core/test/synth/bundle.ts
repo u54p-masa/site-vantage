@@ -221,12 +221,19 @@ export function makeBundle(options: MakeBundleOptions = {}): SynthBundle {
   return { bytes: zip.bytes, zip, entries: finalEntries, name, serial, datasets };
 }
 
+/** 合成 bundle M の変種の指定。データセットの上書き(両方のデータセットに当てる)と、M 全体の変種。 */
+export interface BundleMVariant extends Partial<SynthDatasetSpec> {
+  /** extra/dup.txt を 2 件足す(同名のエントリの変種。既定の M は同名のエントリを持たない)。 */
+  readonly duplicateEntry?: boolean;
+}
+
 /**
  * 合成 bundle M(test-unit/pipeline.yml の冒頭): M6 型・データセット 2 件(各パノラマ 2 件・点群は木 T・PLY あり)、
  * maps/ の地図 nvr、metadata-backup/ の同名ファイル、データディスクリプタ付きのエントリ、UTF-8 フラグの名前、
- * 同名のエントリ 2 件、格納(方式 0)のエントリを含む。
+ * 格納(方式 0)のエントリを含む。同名のエントリは既定では持たず、duplicateEntry: true で extra/dup.txt を 2 件足す。
  */
-export function bundleMOptions(overrides: Partial<SynthDatasetSpec> = {}): MakeBundleOptions {
+export function bundleMOptions(variant: BundleMVariant = {}): MakeBundleOptions {
+  const { duplicateEntry, ...overrides } = variant;
   return {
     type: 'M6',
     datasets: [
@@ -237,15 +244,19 @@ export function bundleMOptions(overrides: Partial<SynthDatasetSpec> = {}): MakeB
     extraEntries: [
       { name: 'extra/descriptor.json', data: json({ a: 1 }), dataDescriptor: true },
       { name: 'extra/日本語の名前.txt', data: 'utf8', utf8: true },
-      { name: 'extra/dup.txt', data: 'first' },
-      { name: 'extra/dup.txt', data: 'second' },
+      ...(duplicateEntry === true
+        ? [
+            { name: 'extra/dup.txt', data: 'first' },
+            { name: 'extra/dup.txt', data: 'second' },
+          ]
+        : []),
       { name: 'extra/stored.bin', data: Buffer.from([1, 2, 3, 4, 5]), method: 0 },
     ],
   };
 }
 
-export function makeBundleM(overrides: Partial<SynthDatasetSpec> = {}): SynthBundle {
-  return makeBundle(bundleMOptions(overrides));
+export function makeBundleM(variant: BundleMVariant = {}): SynthBundle {
+  return makeBundle(bundleMOptions(variant));
 }
 
 /** 合成 bundle V(test-unit/pipeline.yml の冒頭): VLX 型・データセット 1 件(キューブのパノラマ 2 件・属性 position・intensity・rgb・PLY なし)。 */

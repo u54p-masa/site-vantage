@@ -12,7 +12,7 @@ cases:
     target: "packages/cli/src/commands/inspect.ts"
     design_ref: "detailed-design.md §3.5、detailed-design.md §4.11、functional-design.md §2.2"
     spec_file: bundle-editor/packages/cli/test/inspect.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-30 の bundle b. a に VISIBILITY_MISSING の出る変種 を、--json なしで inspect する。
     expected: |-
@@ -28,7 +28,7 @@ cases:
     target: "packages/cli/src/commands/inspect.ts・output/json.ts"
     design_ref: "detailed-design.md §3.6"
     spec_file: bundle-editor/packages/cli/test/inspect.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-180 の b を --json で inspect する。
     expected: |-
@@ -45,7 +45,7 @@ cases:
     target: "packages/cli/src/commands/roundtrip.ts"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.6"
     spec_file: bundle-editor/packages/cli/test/roundtrip.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 合成 bundle M を -o out.bundle で roundtrip b. UT-138 の変種を -o out.bundle で roundtrip c. a を --json・-o なしで d. b を --json で
     expected: |-
@@ -62,7 +62,7 @@ cases:
     target: "packages/cli/src/commands/export.ts・init.ts"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.6、detailed-design.md §5.6"
     spec_file: bundle-editor/packages/cli/test/init.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 合成 bundle M(site.bundle)を init(書き先の指定なし) b. その後 export --project site.mask.json -o out.bundle(bundle の指定なし) c. b を --json で(出力先は別名)
     expected: |-
@@ -79,7 +79,7 @@ cases:
     target: "packages/cli/src/commands/*・main.ts のエラーの表示"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.7"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. inspect に無いパス b. roundtrip -o に入力と同じパス c. roundtrip に SHA-256 の壊れた nvr を含む bundle d. inspect に bundle_<serial>.json の無い bundle e. --json を付けた a
     expected: |-
@@ -95,7 +95,7 @@ cases:
     target: "packages/cli/src/main.ts の commander の組み立て"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.7"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       main の入口に引数の列を渡す: a. inspect --foo x.bundle(知らない任意指定) b. inspect(引数の不足) c. frobnicate(知らないコマンド) d. roundtrip x.bundle a b(余分な引数) e. --help f. inspect --help
     expected: |-
@@ -111,7 +111,7 @@ cases:
     target: "packages/cli/src/main.ts の任意指定の検査"
     design_ref: "detailed-design.md §3.5"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       roundtrip に a. --jobs 0 b. --jobs -1 c. --jobs 1.5 d. --jobs abc e. --jobs 1 f. --work-dir 無いパス g. --work-dir ファイル h. --jobs なしで os.availableParallelism を 1 に差し替え i. 同じく 8 に差し替え
     expected: |-
@@ -177,7 +177,7 @@ cases:
     target: "packages/cli/src/commands/*・output/json.ts"
     design_ref: "detailed-design.md §3.5"
     spec_file: bundle-editor/packages/cli/test/json.test.ts
-    implemented: false
+    implemented: true
     input: |-
       標準エラーを isTTY true にし、同名のエントリを 1 組足した合成 bundle M の変種(DUPLICATE_ENTRY_NAME の警告が出る)を roundtrip --json で回す。
     expected: |-
@@ -193,7 +193,7 @@ cases:
     target: "packages/cli/src/main.ts の終了コードの決定"
     design_ref: "detailed-design.md §3.5"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       core の roundtrip を vi.mock で差し替え、a. 一致の結果を返す b. 不一致の結果を返す c. BundleEditorError(INTERNAL)を投げる d. SIGINT を受けた後に BundleEditorError(ABORTED)を投げる。process.exit を vi.spyOn で受ける。
     expected: |-
@@ -209,7 +209,7 @@ cases:
     target: "packages/cli/src/main.ts の SIGINT"
     design_ref: "detailed-design.md §3.5、detailed-design.md §5.5"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M の roundtrip -o out.bundle の実行中(onProgress の phase write の 1 回目)に process.emit('SIGINT') する。a. 1 回だけ b. 後片付けを遅らせる差し替えをして、後片付けの途中でもう 1 回。process.exit を vi.spyOn で受ける。
     expected: |-

@@ -190,7 +190,9 @@ describe('合成の bundle', () => {
     expect(vnames.some((n) => n.endsWith('pointcloud-pcs.ply'))).toBe(false);
     expect(vlx.datasets[0]?.potree?.attributes).toEqual(['position', 'intensity', 'rgb']);
 
-    const m = await readAll(makeBundleM().bytes);
+    const plain = (await readAll(makeBundleM().bytes)).map((r) => r.name);
+    expect(new Set(plain).size).toBe(plain.length);
+    const m = await readAll(makeBundleM({ duplicateEntry: true }).bytes);
     expect(m.filter((r) => r.name === 'extra/dup.txt').map((r) => r.data.toString())).toEqual(['first', 'second']);
     expect(m.find((r) => r.name === 'extra/stored.bin')?.entry.compressionMethod).toBe(0);
     expect(m.map((r) => r.name)).toContain('maps/building_1/maps-0.nvr');

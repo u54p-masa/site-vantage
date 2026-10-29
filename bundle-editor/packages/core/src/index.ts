@@ -48,6 +48,7 @@ export { PlyCloud } from './ply/ply-cloud.ts';
 export type { PlyContext, PlyElement, PlyHeader, PlyProperty, PlyType } from './ply/ply-cloud.ts';
 
 export { MaskProject, initProject } from './project/mask-project.ts';
+export { validateProject } from './project/schema.ts';
 export type { InitProjectOptions, InitProjectResult, ProjectSourceInput } from './project/mask-project.ts';
 export type {
   Mask2d,

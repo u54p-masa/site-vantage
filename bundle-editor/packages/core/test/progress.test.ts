@@ -1,4 +1,4 @@
-// 進捗イベント(詳細設計 §3.4)。roundtrip を通す試験は書き出しの流れの実装を待つ。
+// 進捗イベント(詳細設計 §3.4)。roundtrip の進捗を全部記録して順・総数・件数を見る。
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { roundtrip } from '../src/pipeline/pipeline.ts';
@@ -21,8 +21,7 @@ function transformUnits(bundle: SynthBundle): number {
 }
 
 describe('UT-147 進捗は open → transform と write の交互 → verify の順で、総数は変換の単位とエントリ数', () => {
-  // TODO(書き出しの流れの実装後に skip を外す): roundtrip が未実装の間は流せない。
-  it.skip('UT-147 合成 bundle M の roundtrip(output あり)の進捗の順・総数・件数', async () => {
+  it('UT-147 合成 bundle M の roundtrip(output あり)の進捗の順・総数・件数', async () => {
     const bundle = makeBundleM();
     const input = await dir.write('in.bundle', bundle.bytes);
     const events: ProgressEvent[] = [];

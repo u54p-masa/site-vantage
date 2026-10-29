@@ -14,7 +14,7 @@ cases:
     target: "pipeline/plan.ts"
     design_ref: "detailed-design.md §4.8、detailed-design.md §2.2"
     spec_file: bundle-editor/packages/core/test/plan.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M の Bundle を a. roundtrip b. export(空の計画)で仕分ける。
     expected: |-
@@ -79,7 +79,7 @@ cases:
     target: "roundtrip(options)"
     design_ref: "detailed-design.md §3.1、detailed-design.md §3.6、detailed-design.md §5.2、detailed-design.md §5.4"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       roundtrip({ input: 合成 bundle M, output: out.bundle, workDir, pool: 'inline' })。
     expected: |-
@@ -97,7 +97,7 @@ cases:
     target: "roundtrip(options)"
     design_ref: "detailed-design.md §5.2、detailed-design.md §5.3、detailed-design.md §5.4"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       roundtrip({ input: 合成 bundle V, output: out.bundle, workDir, pool: 'inline' })。
     expected: |-
@@ -113,7 +113,7 @@ cases:
     target: "roundtrip(options) の output 省略"
     design_ref: "detailed-design.md §2.7、detailed-design.md §5.5"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       roundtrip({ input: 合成 bundle M, workDir, pool: 'inline' })。workDir の中を書き出しの最中(onProgress の phase write の 1 回目)と終了後に一覧する。
     expected: |-
@@ -129,7 +129,7 @@ cases:
     target: "roundtrip(options) の不一致の報告"
     design_ref: "detailed-design.md §2.4、detailed-design.md §3.6、detailed-design.md §5.3"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makePotree の「語の上位ビットに値がある点」の変種(r1 の点 2 の位置の上位語にビット 48)を点群にした合成 bundle M で roundtrip(output あり)。
     expected: |-
@@ -146,7 +146,7 @@ cases:
     target: "roundtrip(options) のファイルの不一致"
     design_ref: "detailed-design.md §5.3、detailed-design.md §7"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ノードの間に 7 バイトの隙間がある octree.bin(隙間の始まりは解凍後の位置 g)の変種を点群にした合成 bundle M で roundtrip。
     expected: |-
@@ -162,7 +162,7 @@ cases:
     target: "roundtrip(options) の recompress"
     design_ref: "detailed-design.md §4.8、detailed-design.md §5.4"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M を a. recompress: true b. recompress: false で roundtrip(output あり)。
     expected: |-
@@ -178,7 +178,7 @@ cases:
     target: "roundtrip(options)・exportBundle(options) の異常系と後片付け"
     design_ref: "detailed-design.md §3.2、detailed-design.md §5.5、functional-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M の変種で roundtrip(output あり): a. 1 本の nvr の SHA-256 の破損 b. ノードの範囲外 c. PLY が ascii d. パノラマの nvr のエントリの CRC の不一致 e. bundle_<serial>.json が無い f. エントリ 159 件の nvr
     expected: |-
@@ -194,7 +194,7 @@ cases:
     target: "roundtrip(options)・exportBundle(options)・initProject の入力の確認"
     design_ref: "detailed-design.md §5.1、detailed-design.md §5.6"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       input を a. 無いパス b. フォルダ にして roundtrip・exportBundle・initProject を呼ぶ。
     expected: |-
@@ -210,7 +210,7 @@ cases:
     target: "roundtrip(options)・exportBundle(options) の signal"
     design_ref: "detailed-design.md §5.2、detailed-design.md §5.5"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M で、AbortController を a. 開始前に abort b. onProgress の phase write の 3 回目で abort c. 点群のまとまりの octreeNode の結果待ちの間に abort(InlinePool の仕事を遅らせる差し替え) にして roundtrip(output あり)。d. exportBundle で b と同じ。
     expected: |-
@@ -226,7 +226,7 @@ cases:
     target: "書き出しの関数の境界の例外の変換"
     design_ref: "detailed-design.md §3.2"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M で roundtrip(output あり)。onProgress が phase transform の 1 回目で new TypeError("x") を投げる。
     expected: |-
@@ -242,7 +242,7 @@ cases:
     target: "exportBundle(options)"
     design_ref: "detailed-design.md §3.1、detailed-design.md §3.6、detailed-design.md §4.9"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M と、initProject で作ったそのプロジェクト。exportBundle({ input, project, output: out.bundle, workDir }) を pool 既定(ThreadPool)で呼ぶ。worker_threads の Worker の生成を vi.spyOn で数える。
     expected: |-
@@ -259,7 +259,7 @@ cases:
     target: "exportBundle(options) の識別と bundle の探索"
     design_ref: "detailed-design.md §3.2、detailed-design.md §3.3、detailed-design.md §5.1"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M(a.bundle)とプロジェクト a.mask.json: a. source.serial を "999" b. source.fileName を "b.bundle" c. source.size を 1 d. input を省き、隣に a.bundle がある e. input を省き、source.fileName の bundle が隣に無い
     expected: |-
@@ -277,7 +277,7 @@ cases:
     target: "onProgress・pipeline/progress.ts"
     design_ref: "detailed-design.md §3.4"
     spec_file: bundle-editor/packages/core/test/progress.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M の roundtrip(output あり)で、onProgress のイベントを全部記録する。
     expected: |-
@@ -294,7 +294,7 @@ cases:
     target: "roundtrip(options) の一時ファイルと改名"
     design_ref: "detailed-design.md §2.7、detailed-design.md §5.2"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 合成 bundle M の roundtrip(output: out/new.bundle)で、onProgress の phase write の 1 回目に out/ を一覧する b. 既にある out/old.bundle へ force: true で roundtrip する
     expected: |-
@@ -310,7 +310,7 @@ cases:
     target: "pipeline/cloud-group.ts"
     design_ref: "detailed-design.md §2.7、detailed-design.md §5.2"
     spec_file: bundle-editor/packages/core/test/cloud-group.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M の 2 データセットの点群のエントリを A.metadata・B.metadata・A.hierarchy・B.hierarchy・A.octree・B.octree の順に並べた変種で roundtrip(recompress なし)。onProgress の phase write ごとに作業領域を一覧する。
     expected: |-
@@ -326,7 +326,7 @@ cases:
     target: "pipeline/cloud-group.ts・pipeline/verify.ts の作業フォルダの寿命"
     design_ref: "detailed-design.md §2.7、detailed-design.md §5.4"
     spec_file: bundle-editor/packages/core/test/cloud-group.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M を recompress: true で roundtrip し、onProgress の phase verify の 1 回目に作業領域を一覧する。
     expected: |-
@@ -342,7 +342,7 @@ cases:
     target: "pipeline/pipeline.ts の先読みの窓"
     design_ref: "detailed-design.md §4.9、detailed-design.md §5.2"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       パノラマ 10 件の合成 bundle を pool: 'inline'・jobs 2 で roundtrip する。workers/tasks.ts の仕事の関数を vi.spyOn で包み、開始と終了を記録して、各仕事を受け取った順と逆の順に解決させる。
     expected: |-
