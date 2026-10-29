@@ -56,7 +56,7 @@
 
 | 役 | 動く所 | 受け持つこと |
 |---|---|---|
-| レンダラ | Chromium(sandbox・contextIsolation・nodeIntegration 無し) | Angular の画面と表示の状態、three.js のビュー、2D 地図。タイルの画像は `createImageBitmap` で復号する。Node の API には触れず、外への口は preload が出す `window.bundleEditor` だけ |
+| レンダラ | Chromium(sandbox・contextIsolation・nodeIntegration 無し) | Angular の画面と表示の状態、three.js のビュー、2D 地図。タイルの画像は `createImageBitmap` で復号する。Node の API には触れず、外への口は preload が出す `window.bundleEditor` だけ(読み取りプロセスとつなぐ MessagePort だけは contextBridge で渡せないので、preload が `window.postMessage` で届ける) |
 | preload | レンダラと同じ窓の隔離された世界 | 型付きの口を contextBridge で出す。ダイアログ・未保存の状態・閉じる前の確認はメインへの ipc、bundle の読み取りとプロジェクトファイルは読み取りプロセスへの MessagePort に振り分ける |
 | メイン | Electron のメインプロセス | ウィンドウ・メニュー、ファイルダイアログと確認のダイアログ、`app://` での画面の配信、外への通信の遮断(§4.15)、読み取りプロセスの起動と停止 |
 | 読み取りプロセス | Electron の utilityProcess(Node) | core を動かし、bundle を開いて構造・タイル・深度・点群のノード・地図を返す。プロジェクトファイルの読み書き、マーカーの隠れの判定(§4.12)、先読み(§4.10) |

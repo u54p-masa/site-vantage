@@ -17,8 +17,9 @@
 
 - 最上位の `bundle_<serial>.json` からサイト名・serial・データセットの一覧を読む。一覧の値がそのままデータセットのフォルダ名で、M6 型(`<dataset_id>`)と VLX 型(`<uuid>=<dataset_id>`)の両方をそのまま扱う。
 - データセットごとに、そのフォルダ直下の `dataset.json`(表示名・機種・`artifacts.panorama_format`)・`alignment.json`・`panorama_visibility.json` と、`pano/info.list` に並ぶ `info/<n>-info.json` を読む。`metadata-backup/` などの下にある同名のファイルは読まない。
-- パノラマはデータセットと番号(`<n>`)で識別し、`cam_head` の位置と四元数・`pano/<n>.nvr` のエントリ・`panorama_visibility.json` の hidden を持つ。
+- パノラマはデータセットと番号(`<n>`)で識別し、`cam_head` の位置と四元数・`footprint` の位置(無ければ `cam_head` の位置で代える。閲覧のマーカーが使う)・`pano/<n>.nvr` のエントリ・`panorama_visibility.json` の hidden を持つ。
 - 点群はデータセットごとに `cloud/`(`metadata.json`・`hierarchy.bin`・`octree.bin`)と、あれば `pointcloud-pcs.ply` を持つ。
+- 階の情報は `bundle_<serial>/site_model.json` から読む(`metadata-backup/` の下は読まない)。
 - 構造の JSON は小さいので解凍してメモリに読む。
 
 ### 3.3. 座標系

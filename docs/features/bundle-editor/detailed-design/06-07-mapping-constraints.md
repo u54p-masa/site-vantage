@@ -28,6 +28,16 @@
 | §2.5 export の表示 | `cli/src/commands/export.ts`・`cli/src/i18n/ja.json`・本書 §3.6・§3.7 | (同上) |
 | §2.1〜§2.4 CLI | `cli/src/main.ts`・`cli/src/commands/*`・`cli/src/output/*`・`cli/src/i18n/*`(本書 §3.5〜§3.7・§4.11・§5.6) | (同上) |
 | §4.5 単体試験の持ち方 | `core/test/synth/*`(本書 §5.7) | (同上) |
+| §1.4・§1.5 アプリの構成と技術 | `packages/app` の `main/`・`preload/`・`reader/`・`shared/`(本書 §1.5〜§1.7・§3.9・§3.10・§4.20・§4.21) | (同上) |
+| §2.6〜§2.8・§2.14 画面・一覧・状態の欄 | `renderer/app/`・`renderer/services/`(本書 §2.8・§4.22) | (同上) |
+| §2.9〜§2.12 ビューと地点の移動 | `renderer/view/`・`shared/pano-geometry.ts`・NavigationService(本書 §4.23・§5.12〜§5.14) | (同上) |
+| §2.13 2D 地図 | `renderer/map/`・`reader/site-model.ts`・`reader/map-assets.ts`・`shared/floors.ts`(本書 §2.9・§4.24・§5.16) | (同上) |
+| §2.15 プロジェクトファイルの操作 | ProjectStore・`reader/project-ops.ts`・core の `MaskProject`・`defaultProjectPath`(本書 §3.8・§3.10・§5.17) | (同上) |
+| §2.16 表示文言と辞書 | `renderer/i18n/ja.json`・`scripts/merge-i18n.ts`・`main/strings.ts`(本書 §3.11) | (同上) |
+| §3.2 サイトの構造(footprint) | core の `bundle/bundle.ts`(本書 §3.8) | (同上) |
+| §4.9〜§4.12 開く・読み込み・点群・マーカー | BundleSession・ReaderClient・`reader/scheduler.ts`・`nvr-cache.ts`・`cloud-store.ts`・`occlusion.ts`(本書 §4.21・§5.11・§5.13〜§5.15) | (同上) |
+| §4.14・§4.15 異常系・非破壊とオフライン | 本書 §2.10・§3.10・§4.20・§4.25 | (同上) |
+| §4.16 試験の流し方(閲覧) | `packages/app/test/synth/*`・`main/test-hooks.ts`・`packages/app/e2e/*`(本書 §5.18) | (同上) |
 
 ## 7. 既知の制約
 
@@ -38,3 +48,11 @@
 - sharp の処理は libuv のスレッドプール(既定 4 本)で動くので、`--jobs` を 4 より大きくしても画像の処理の並列は 4 で頭打ちになる。
 - 変えたタイルは品質を固定して符号化し直すので、変えないタイルより画質がわずかに落ち、大きさも変わる(機能設計 §3.12)。
 - 平均色・塗りは八分木と PLY を別に扱う。PLY の頂点は平均に含めず、レポートでも八分木の点と別の項目で数える(§3.6)。
+- アプリ: 機能設計 §3.9 の式を core の `mask/projection.ts` とアプリの `shared/pano-geometry.ts` の 2 か所に持つ(§1.7)。§3.9 の要実測で式を直すときは 2 か所とも直す。
+- アプリ: `footprint` の無い地点のマーカーは `cam_head` の位置(目の高さ)に浮く。深度の復号に失敗した地点では壁の向こうのマーカーも出る。
+- アプリ: 読み取りプロセスからレンダラへのバイト列は構造化複製で 1 度写る(`MessagePortMain` が ArrayBuffer を移譲できないため)。
+- アプリ: 一時作業領域の残りは pid の生死で判定するので、pid が再利用されていると次の起動まで残る。
+- アプリ: 点群表示のカメラの遠い面は 10 km で、これより大きいサイトは遠くの点が切れる。
+- アプリ: devcontainer の E2E はソフトウェアの WebGL で動かし、OS の sandbox が使えないホストでは `--no-sandbox` で起こす(試験の起動だけの指定)。
+- アプリ: 試験用の口を止める条件は `app.isPackaged` に頼るので、パッケージにする作業(後続)が前提になる。
+- アプリ: 書き出し(後続)で core の worker プールを使うときは、esbuild で束ねた reader から core の `worker-entry` を `import.meta.url` で解決できるようにする必要がある(本書の範囲では使わない)。
