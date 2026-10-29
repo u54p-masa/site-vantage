@@ -37,7 +37,7 @@ meta:
     command: |-
       cd /workspace/bundle-editor && npm run typecheck && npm run test:coverage && npm run build && node packages/cli/dist/main.js --help
       cd /workspace && python3 tests/check_docs_yaml.py --feature bundle-editor / check_unit_test_ids.py --feature bundle-editor / check_design_refs.py --feature bundle-editor / check_spec_source_paths.py
-    summary: {pass: 132, fail: 0, blocked: 0, untested: 0}
+    summary: {pass: 131, fail: 0, blocked: 0, untested: 1}
     not_executed: なし(132 件全件。全 vitest 34 ファイル 472 本合格。型検査・ビルド・bin 起動 --help の終了コード 0・tests/check_*.py 4 本 exit 0)
     common_causes: []
 
@@ -81,7 +81,7 @@ results:
   UT-W46: {status: pass, date: 2026-10-29, note: "名乗る試験 3 本が全て合格"}
   UT-W47: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-158: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
-  UT-159: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
+  UT-159: {status: untested, date: 2026-10-29, note: "20261029-03 で期待の集合に defaultProjectPath を足したので untested に戻した(01 の実施は pass)。03 の実装の後に再実施する。"}
   UT-160: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-50: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}
   UT-51: {status: pass, date: 2026-10-29, note: "名乗る試験 1 本が全て合格"}

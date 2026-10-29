@@ -13,7 +13,7 @@ updated: 2026-10-29
 **ケースの正は [`test-unit.yml`](test-unit.yml) と `meta.parts` のパーツ([`test-unit/`](test-unit/))**(このファイルには書かない)。
 
 - ブラックボックス(`type: blackbox`)とホワイトボックス網羅(`type: whitebox`)を YAML で管理する
-- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント)
+- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント)
 - 実行コマンド・フレームワーク・カバレッジ目標は YAML の `meta:` に、カバレッジ実測は結果ファイルの `meta.coverage_measured` に記録する
 - 人間が観点を足すときは該当パーツに `id / title / origin: human / status: draft` の数行を追記するだけでよい
 - 実行結果は `test-unit-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -25,6 +25,7 @@ updated: 2026-10-29
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。リポジトリの中には何も書かない。
 - ネットワークにも AWS にも触れない。
 - マスクの適用の試験は sharp(詳細設計 §1.2。ビルド済みの libvips を同梱した optional 依存)が `npm ci` で入っていること。
+- アプリの試験は Electron もディスプレイも使わない(`xvfb-run` は要らない)。メインと preload は `electron` のモジュールを試験の中で偽物に差し替え、読み取りプロセスの口は Node の `MessageChannel` でつなぐ。合成データは `packages/app/test/synth/`(詳細設計 §5.18)と core の `test/synth` で、サンプル bundle は使わない(UT-160 が見る)。
 
 ## 3. 方針
 
@@ -33,11 +34,14 @@ updated: 2026-10-29
 - 独立した期待値: 合成の morton と zip は本体のコードを使わずに作り、morton には手で計算した固定のバイト列も持つ(詳細設計 §5.7)。本体の符号化と復号が同じ誤りを共有しても往復の試験だけが通ることを避けるため、往復のケースと固定値のケースを分けて置く。
 - エラーコード 26 種と警告 12 種は、集合の完全一致(UT-158)と、それぞれを起こす入力のケースの両方で持つ。CLI の辞書の対応は UT-187 が見る。
 - マスクの適用の層の分担: 機能試験(FT-33〜FT-51)はサンプル bundle での変わったタイル・点とレポートの一致を持つ。単体試験は機能試験が持たない細部を合成データで持つ: 方向と画素の式(UT-210〜UT-215)、柱と 2D マスクの境界(UT-216〜UT-222)、隠れの境目 τ と余裕の幅そのもの(UT-251・UT-254・UT-W77)、1 px の広げと変えるタイルの集合(UT-255・UT-256・UT-258)、継ぎ目の縁の画素の出どころ(UT-262)、mosaic の格子(UT-260)、σ と強さの上限 5 の換算(UT-259・UT-W78)、再符号化の品質の設定(UT-263)、平均色の整数の和と丸め(UT-283)、点群の候補の箱(UT-236・UT-W70)。
+- アプリ(閲覧)の層の分担: 単体試験は画面を持たない判定だけを持つ(機能設計 §4.16)。描画そのもの(球・立方体・点・地図の見た目、フェード)と、段の差し替えや LOD の間引きの時機、性能(最初の表示 30 秒・地点の切り替え 2 秒)は機能試験と実物レビュー・総合試験に任せる。単体で持つのは、方向と画素の式と区画(UT-420〜UT-425)、階とマーカーの候補の境目(10 m・1.5 m・下端を含み上端を含まない。UT-427〜UT-430)、隠れの境目 0.3 m と深度が読めないとき(UT-458・UT-459)、LOD の 100 px と上限ちょうど(UT-490・UT-491)、2D 地図の座標の合成(UT-495)、画角 30〜100°・上下 ±85°・点数の上限の選び口(UT-498・UT-499)、優先度の列と取り消し(UT-460〜UT-462)、プロジェクトを自動で開く条件と未保存の印(UT-468・UT-500〜UT-502)、安全の設定と試験用の口の有効条件(UT-520〜UT-529)、辞書の合成(UT-536〜UT-538)。
+- アプリの方向と画素の期待値は shared/pano-geometry.ts を通さず、core の UT-210・UT-211 と同じ手で決めた値で持つ(式を 2 か所に持つので、食い違いを両方の試験で捉える。詳細設計 §7)。
 - 画素の期待値は再符号化する前の RGB で比べる(jpeg・webp は非可逆で、符号化した後の画素は 1 値もずれずには決まらない)。再符号化は、その RGB を期待の設定で sharp に符号化したバイト列との一致で見る(UT-263)。
 - 書き出しの流れは InlinePool で回し、worker_threads の受け渡し(エラーの運搬・異常終了・遅延起動・同じ結果)だけ ThreadPool で回す(UT-155・UT-W45・UT-W46)。
 - 対象モジュールと除外:
   - 除外 `workers/worker-entry.ts`: worker スレッドの中で動き、主スレッドのカバレッジ計測に乗らない。振る舞いは UT-155・UT-W45 が ThreadPool 越しに見る。
   - 除外 `test/synth/`: 試験の道具。
+  - 除外(アプリ)`renderer/app/` の部品、`view/`・`map/` の描画のクラス、`reader/reader-entry.ts`・`main/main.ts` の配線、`e2e/`: 画面と Electron の配線で、機能試験が持つ。
 - 未到達分岐と理由: 実データで 4 GiB を超える zip は作らない。ZIP64 の判定とレコードの組み立ては値を渡す純関数で境界を通し(UT-W1〜UT-W4)、書きの経路は `zip64: 'always'` で通す(UT-13・UT-W5)。`auto` で実際に ZIP64 へ切り替わる経路(32 ビットを超える位置への書き込み)は単体試験では通らない。
 - Windows・macOS の大文字小文字と Unicode の正規化による同一パスの判定は、platform を差し替えて枝だけを通す(UT-W40)。実ファイルシステムでの確認は総合試験の他 OS の項目が持つ。
 

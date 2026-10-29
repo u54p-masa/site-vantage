@@ -1,0 +1,311 @@
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答 UT-490〜UT-507 / UT-W130。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
+# LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
+cases:
+  - id: UT-490
+    type: blackbox
+    title: "LOD は視野の外の箱と画面上 100 px に満たないノードを選ばず、カメラが中にある箱を最優先にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view の LodSelector の選ぶ規則"
+    design_ref: "detailed-design.md §4.23、detailed-design.md §5.14、functional-design.md §4.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: |-
+      カメラは原点で +x を向く。根だけの 4 データセット(boundingBox が根の箱、点数は各 1,000、上限 100 万): D1 中心 (2.985, 0, 0)・半分の幅 (1, 2, 2)(半径 3、約 100.5 px) D2 中心 (3.015, 0, 0)・同じ幅(約 99.5 px) D3 中心 (−3, 0, 0)・同じ幅(カメラの後ろ) D4 中心 (0.5, 0, 0)・半分の幅 (1, 1, 1)(カメラを含む)
+    expected: |-
+      1. 選ぶノードの集合が {D1 の r, D4 の r} と完全一致し、優先度の順は D4 の r が先。
+
+  - id: UT-491
+    type: blackbox
+    title: "LOD は優先度の順に点の合計が上限を超えないノードを選び、超えるノードは選ばずその子も候補にしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view の LodSelector の上限"
+    design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: |-
+      boundingBox [0, 8] × [−4, 4] × [−4, 4] の 1 データセット。実ノードと点数は r 100,000・r3 300,000・r1 400,000・r2 200,000・r12 10,000・r0 50,000。カメラは (1, 0.5, 0.5) で +x を向く(r・r3 はカメラを含み、r1・r2 は約 112.4 px、r12 は約 109.5 px、r0 は約 94.3 px)。上限を a. 500,000 b. 600,000 c. 1,000,000 d. 2,000,000 にする。
+    expected: |-
+      1. 選ぶノードの集合が a {r, r3}、b {r, r3, r2}(合計が上限ちょうどは選ぶ)、c {r, r3, r1, r2}、d {r, r3, r1, r2, r12} と完全一致する。
+      2. どの上限でも選んだノードの点の合計は上限以下で、r0 は選ばない。
+
+  - id: UT-492
+    type: blackbox
+    title: "読み込み済みで選ばれていないノードは、点の合計が上限の 2 倍を超えたら最後に選ばれた時刻の古い順に捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の NodeCache"
+    design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/node-cache.test.ts
+    implemented: false
+    input: |-
+      上限 100。読み込み済みのノード: A 50 点(いま選ばれている)・B 60 点(最後に選ばれた時刻 1)・C 60 点(時刻 2)・D 40 点(時刻 3)。a. この状態で捨てる処理を行う b. D を 30 点にした状態(合計 200)で行う
+    expected: |-
+      1. a で捨てるノードの集合が {B} と完全一致し、残りの合計は 150。
+      2. b は何も捨てない(上限の 2 倍ちょうどは超えない)。
+
+  - id: UT-493
+    type: blackbox
+    title: "今の段は「視野の全区画が段 L 以上のタイルを持つ最大の L」"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の TileScheduler の今の段"
+    design_ref: "detailed-design.md §5.13"
+    spec_file: bundle-editor/packages/app/test/renderer/view/tile-scheduler.test.ts
+    implemented: false
+    input: |-
+      正距円筒で視野の区画が {11, 12, 19, 20}。貼った段: a. 4 区画とも 0〜2、11・12・19 は 3 も b. a に 20 の 3 を足す c. b で視野の外の区画 0 は段 0 だけ d. 11 だけ段 0 と 3(1・2 なし)、他の 3 区画は 0〜3
+    expected: |-
+      1. 今の段は順に 2・3・3・3。
+
+  - id: UT-494
+    type: blackbox
+    title: "最上段は視野の区画だけを求め、カメラが動いたらまだ求めていない区画だけを足し、貼った区画は地点にいる間は捨てない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の TileScheduler の最上段"
+    design_ref: "detailed-design.md §5.13、functional-design.md §2.9"
+    spec_file: bundle-editor/packages/app/test/renderer/view/tile-scheduler.test.ts
+    implemented: false
+    input: |-
+      正距円筒の地点で、a. 視野の区画が {11, 12, 19, 20} のとき b. 続けて視野が {12, 13, 20, 21} に動いたとき c. 別の地点へ移って視野が {11, 12, 19, 20} のとき に、最上段で求める区画を取り出す。
+    expected: |-
+      1. a は {11, 12, 19, 20}、b は {13, 21}、c は {11, 12, 19, 20}。
+      2. b の後に貼ったまま持つ最上段の区画の集合は {11, 12, 13, 19, 20, 21}。
+
+  - id: UT-495
+    type: blackbox
+    title: "地図の画素の左上の角 (i, j) をデータセット座標 (ox + i·res, oy + (H − j)·res) に置き、origin の回転と site_transform の xy を当てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map の MapModel の地図の置き方"
+    design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: false
+    input: |-
+      幅 6・高さ 4 px、resolution 0.5 の地図で、a. origin [10, 20, 0]・site_transform 恒等 b. origin [10, 20, π/2] c. b に z 軸まわり +90°(r11 0, r12 −1, r21 1, r22 0)・並進 (1, 2, 3) d. c に r13 5・r23 5・r31 1・tz 7 を足したもの。画素の角 (0, 0)・(6, 4) と画素の中心 (0.5, 0.5) をサイト座標へ移す。
+    expected: |-
+      1. a は (10, 22)・(13, 20)・(10.25, 21.75)。
+      2. b の角 (0, 0) は (8, 20)、(6, 4) は (10, 23)。
+      3. c の角 (0, 0) は (−19, 10)。d は c と同じ値(z の成分を使わない)。
+
+  - id: UT-496
+    type: blackbox
+    title: "地図のマーカーの当たりは選んだ階の hidden でない地点のうち 8 px 以内で最も近いもの、扇の開きは水平の画角"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/map の MapModel の当たりと扇"
+    design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: false
+    input: |-
+      選んだ階の画面上の位置が M1 (100, 100)・M2 (105, 100)・M3 (101, 100)(hidden)、別の階の M4 (100, 101)。a. 押した位置 (100, 108)・(100, 108.01)・(103, 100)・(100.5, 101) b. 扇: 縦の画角 90° で縦横比 1、縦の画角 60° で縦横比 2、水平の向き 30°
+    expected: |-
+      1. a は順に M1・なし・M2・M1。
+      2. b の開きは 90°・2 atan(2 tan 30°)(約 98.21°)。扇の中心の向きは水平の向き 30° で、半径は画面上 40 px。
+
+  - id: UT-497
+    type: blackbox
+    title: "階のタブは scs_z_min の昇順で、利用者が選んだ階は今の地点の階が変わるまで保ち、階が無ければタブを出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/map の MapModel の階の切り替えと範囲"
+    design_ref: "detailed-design.md §5.16、detailed-design.md §4.24、functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: false
+    input: |-
+      要約の floors が 1F・2F・3F(並びは要約のまま)。今の地点は 1F の P1。a. タブで 3F を選ぶ b. 1F の P2 へ移る c. 2F の P3 へ移る d. 階が空の要約 e. 今の地点を範囲の外へ置く
+    expected: |-
+      1. タブの列は 1F・2F・3F。a の後の階は 3F、b の後も 3F、c の後は 2F。
+      2. d はタブが 0 個で、全地点を 1 つの階として扱う。
+      3. 開いた直後と階を変えた直後は、その階の地図とマーカーの全部が画面の中に入る。e の後は今の地点が画面の中央に来る。
+
+  - id: UT-498
+    type: blackbox
+    title: "点の大きさは既定 2 px で 1〜5 px、表示点数の上限は既定 100 万で 50 万〜500 万の 5 つから選び、起動ごとに既定へ戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "CloudSettings"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: false
+    input: |-
+      a. 新しいインスタンスの既定と選び口 b. 点の大きさ 5・上限 500 万にした後に、新しいインスタンスを作る
+    expected: |-
+      1. a の点の大きさは 2 で、選び口の集合が {1, 2, 3, 4, 5}。上限は 1,000,000 で、選び口の集合が {500,000, 1,000,000, 2,000,000, 3,000,000, 5,000,000} と完全一致する。
+      2. b の新しいインスタンスは点の大きさ 2・上限 1,000,000。
+
+  - id: UT-499
+    type: blackbox
+    title: "見回しの上下は ±85° に、画角は 30°〜100°(既定 75°)に留め、右へのドラッグで水平の向きの角が増える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の LookControls の向きと画角"
+    design_ref: "detailed-design.md §4.23、functional-design.md §2.9"
+    spec_file: bundle-editor/packages/app/test/renderer/view/look-controls.test.ts
+    implemented: false
+    input: |-
+      a. 既定の画角 b. 上下を 84.9°・85°・85.1°・90°・−85°・−90° にする操作 c. 画角を 30°・29.9°・100°・100.1°・10° にするホイールの操作 d. 水平の向き 0° から右へドラッグする
+    expected: |-
+      1. a は 75°。
+      2. b の結果は順に 84.9°・85°・85°・85°・−85°・−85°。
+      3. c の結果は順に 30°・30°・100°・100°・30°。
+      4. d の後の水平の向きの角(+x から反時計回り)は 0° より大きい。
+
+  - id: UT-500
+    type: blackbox
+    title: "開いた直後の projectProbe の結果で、opened は開いている状態、none は新規、mismatch・invalid は新規にして理由を出し次の保存を別名で保存に回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "ProjectStore の開いた直後の状態"
+    design_ref: "detailed-design.md §5.17、detailed-design.md §4.22、functional-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: false
+    input: |-
+      偽の ReaderClient の projectProbe が a. opened(パス P・値 V) b. none(パス P) c. mismatch(パス P・{serial}) d. invalid(パス P・{ code: PROJECT_VERSION })を返す。それぞれの後に「保存」を行う。
+    expected: |-
+      1. 状態は a 開いている(パス P・値 V)、b・c・d 新規。未保存の印はどれも偽。
+      2. c・d は理由(食い違った項目 / コード)を出す。a・b は出さない。
+      3. 保存で、a は P へ overwrite、b は P へ create、c・d は projectSave を送らずに別名で保存のダイアログを出す。
+
+  - id: UT-501
+    type: blackbox
+    title: "未保存の印は「2 字下げの JSON の文字列 ≠ 保存した時点の文字列」で、新規で中身が空なら偽、変わったときだけ setDirty を送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "ProjectStore の未保存の印"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: false
+    input: |-
+      a. 新規で volumes・masks2d が空・export が {} b. a の export を { strengthDeg: 1 } に c. a の volumes に柱 1 つ d. 開いている状態(値 V)で volumes に柱を足し、続けて元の V に戻す e. d の操作のあいだの setDirty の呼び出し
+    expected: |-
+      1. 印は a 偽・b 真・c 真。d は足した後に真、戻した後に偽。
+      2. e の setDirty の引数の列は true・false と一致する(値が変わらない更新では送らない)。
+
+  - id: UT-502
+    type: blackbox
+    title: "保存は新規なら隣へ create し exists なら別名で保存へ回し、別名で保存の後はそのパスを開いている状態にし、失敗なら印を残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "ProjectStore の保存と別名で保存"
+    design_ref: "detailed-design.md §5.17、functional-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: false
+    input: |-
+      新規(隣のパス P)で中身を変えた状態から: a. projectSave が exists、saveProjectDialog がパス Q を返し、Q への overwrite が saved b. a のダイアログが null(取り消し) c. create が error OUTPUT_DIR_NOT_FOUND
+    expected: |-
+      1. a の projectSave の呼び出しは P への create、Q への overwrite の順。保存の結果は成功で、状態は開いている(パス Q)、印は偽。
+      2. b・c の保存の結果は失敗で、印は真のまま。c は理由を出す。
+
+  - id: UT-503
+    type: blackbox
+    title: "文言のキーは core のコードなら error・warning、アプリのコードなら appError・appWarning の名前空間で引き、params を渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ErrorMessageService"
+    design_ref: "detailed-design.md §4.22、detailed-design.md §3.11"
+    spec_file: bundle-editor/packages/app/test/renderer/services/error-message.service.test.ts
+    implemented: false
+    input: |-
+      偽の辞書の引き手で、core の ERROR_CODES・WARNING_CODES の全部と、アプリのエラーコード・警告コードの全部を { code, params: { dataset: 'd' } } で引く。
+    expected: |-
+      1. 引いたキーが、core のエラーは error.<code>、core の警告は warning.<code>、アプリのエラーは appError.<code>、アプリの警告は appWarning.<code> と全件一致する。
+      2. どの引き方にも params { dataset: 'd' } がそのまま渡る。
+
+  - id: UT-504
+    type: blackbox
+    title: "ReaderClient は単調に増える id で要求し、中断で cancel を送って ABORTED で拒否し、port が閉じたら残りを INTERNAL で拒否する"
+    origin: agent
+    status: active
+    priority: high
+    target: "ReaderClient"
+    design_ref: "detailed-design.md §4.22、detailed-design.md §3.10"
+    spec_file: bundle-editor/packages/app/test/renderer/services/reader-client.service.test.ts
+    implemented: false
+    input: |-
+      Node の MessageChannel の片側を偽の読み取りプロセスにして: a. 要求を 3 つ送り、応答を逆の順に返す b. 進捗を 2 つ返してから応答する c. AbortController の signal を付けた要求を中断し、その後に同じ id の応答を返す d. 応答を待つ要求 2 つを残して port を閉じる
+    expected: |-
+      1. a の id は送った順に狭義に増え、各 Promise はその id の value で解決する。b の進捗は応答の前に 2 回受ける。
+      2. c は { t: 'cancel', id } を 1 回送り、code が ABORTED の { code, params } で拒否する。後から届いた応答は無視する。
+      3. d の 2 つは code INTERNAL で拒否する。
+
+  - id: UT-505
+    type: blackbox
+    title: "未保存の確認から入った保存が失敗(別名で保存の取り消しを含む)したら元の操作をやめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "BundleSession の開く操作の確認(ProjectStore と confirmUnsaved)"
+    design_ref: "detailed-design.md §5.17、detailed-design.md §5.11、functional-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    implemented: false
+    input: |-
+      印が立った状態で bundle を開く操作をし、偽の confirmUnsaved が a. save(保存は成功) b. save(別名で保存のダイアログが null) c. discard d. cancel を返す。
+    expected: |-
+      1. ファイルダイアログ(openBundleDialog)へ進む集合が a・c と完全一致する。b・d は進まない。
+
+  - id: UT-506
+    type: blackbox
+    title: "別の bundle を開くとき、失敗なら新しい世代を捨てて今の bundle を残し、成功なら今の要求を取り消して新しい世代を確定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "BundleSession の開く・切り替え"
+    design_ref: "detailed-design.md §5.11、detailed-design.md §5.17、functional-design.md §4.9"
+    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    implemented: false
+    input: |-
+      世代 1 で bundle A を開き、応答を待つ要求を 2 つ残した状態で、偽の startReader が世代 2 を返し、世代 2 の open が a. error STRUCTURE_MISSING b. 要約 B を返す。
+    expected: |-
+      1. a は discardReader(2) を 1 回呼び、commitReader は呼ばない。要約は A のまま、世代 1 の要求は取り消さない。文言は error.STRUCTURE_MISSING のキーで出す。
+      2. b は世代 1 の 2 つの要求に cancel を送り、プロジェクトを無しにしてから commitReader(2) を 1 回呼ぶ。discardReader は呼ばない。要約は B で、projectProbe を世代 2 へ送る。
+
+  - id: UT-507
+    type: blackbox
+    title: "読み取りプロセスの異常終了では bundle を閉じ、未保存なら確認して「保存する」のとき新しい世代で projectSave だけ行って捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "BundleSession の異常終了の扱い"
+    design_ref: "detailed-design.md §5.17、detailed-design.md §3.9"
+    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    implemented: false
+    input: |-
+      bundle B を開いた状態で偽の onReaderExited を発火させる: a. 未保存の印が偽 b. 印が真で確認が save、新しい世代 3 の projectSave が saved c. 印が真で確認が discard
+    expected: |-
+      1. どれも要約が無しになり、ビューに異常終了の文言を出す。
+      2. a・c は確認の後に startReader を呼ばない(a は確認も出さない)。
+      3. b は startReader の後、世代 3 で projectSave(パス・B のパス・値)だけを送り、open は送らない。続けて discardReader(3) を呼ぶ。
+
+  - id: UT-W130
+    type: whitebox
+    title: "ReaderPortReceiver は送り手が自分の window でオリジンが app://bundle-editor、型の印と世代が合う port だけを受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderPortReceiver の受け入れの枝"
+    design_ref: "detailed-design.md §3.9、detailed-design.md §4.22"
+    spec_file: bundle-editor/packages/app/test/renderer/services/reader-port-receiver.service.test.ts
+    implemented: false
+    input: |-
+      偽の window に世代 2 の port を待たせ、message の事象を送る: a. 送り手が自分・オリジン app://bundle-editor・型の印あり・世代 2 b. 送り手が別 c. オリジン app://other d. 型の印なし e. 世代 1
+    expected: |-
+      1. 受ける集合が a だけと完全一致し、世代 2 を待つ側に a の port が渡る。

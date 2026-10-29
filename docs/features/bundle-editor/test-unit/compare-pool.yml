@@ -148,6 +148,7 @@ cases:
       2. WARNING_CODES の集合が DUPLICATE_ENTRY_NAME・PANO_NVR_MISSING・PANO_INFO_MISSING・NVR_NOT_LISTED・VISIBILITY_MISSING・PROJECT_SOURCE_NAME_DIFFERS・PROJECT_SOURCE_SIZE_DIFFERS・MASK2D_NVR_MISSING・VOLUME_NOT_VISIBLE・VOLUME_NO_POINTS・VOLUME_NO_POINTS_GRAY・MASK2D_NOT_VISIBLE と完全一致する。
       3. 作った例外は Error の instance で、code・params・cause が渡したもの。
 
+  # 20261029-03(アプリ): 値の集合に defaultProjectPath を足し、design_ref に §3.8 を足した(詳細設計 §3.8)。括弧書きのマスクの適用の条件は 20261029-02 のまま。
   - id: UT-159
     type: blackbox
     title: "公開 API の入口は詳細設計 §3.1 の名前だけを export する"
@@ -155,13 +156,13 @@ cases:
     status: active
     priority: normal
     target: "packages/core/src/index.ts"
-    design_ref: "detailed-design.md §3.1、detailed-design.md §1.1"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §1.1、detailed-design.md §3.8"
     spec_file: bundle-editor/packages/core/test/index.test.ts
     implemented: true
     input: |-
       import * as core from '@bundle-editor/core' の値の名前の集合。
     expected: |-
-      1. 値の名前の集合が ZipReader・ZipWriter・Bundle・siteTransformOf・toSitePose・NvrArchive・PotreeCloud・decodeNode・encodeNode・PlyCloud・MaskProject・inspectBundle・roundtrip・exportBundle・initProject・validateProject・BundleEditorError・ERROR_CODES・WARNING_CODES・WORK_DIR_PREFIX と完全一致する(型は数えない。マスクの適用で値は増えず、mask/ の名前・EXPORT_DEFAULTS・PROGRESS_PHASES を含まない)。
+      1. 値の名前の集合が ZipReader・ZipWriter・Bundle・siteTransformOf・toSitePose・NvrArchive・PotreeCloud・decodeNode・encodeNode・PlyCloud・MaskProject・inspectBundle・roundtrip・exportBundle・initProject・validateProject・BundleEditorError・ERROR_CODES・WARNING_CODES・WORK_DIR_PREFIX・defaultProjectPath と完全一致する(型は数えない。マスクの適用で値は増えず、mask/ の名前・EXPORT_DEFAULTS・PROGRESS_PHASES を含まない。アプリのために足す値は defaultProjectPath だけ)。
 
   - id: UT-160
     type: blackbox

@@ -1,0 +1,446 @@
+# test-unit.yml の分割パーツ(アプリの読み取りプロセス reader/ の口: 開く・要約・階と地図の素材・タイル・マーカー・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域 UT-450〜UT-471 / UT-W115〜UT-W119。詳細設計 §2.8〜§2.10・§3.10・§4.21)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: ReaderService は connectReader(詳細設計 §5.18。Node の MessageChannel)でつなぎ、Electron を起こさない。bundle は makeViewerBundle・makeSiteModel・makeMapYaml・makeDepthScene と、それらが使う core の合成データ(§5.7)で試験ごとの一時フォルダに作る。
+# 「応答」は { t: 'res', id, ... }。どのケースも、送った要求ごとに応答がちょうど 1 回であることを合わせて確かめる。仕事の始まりと終わりを外から決めるときは、偽の仕事か vi.spyOn で止めた core の読み出しを使う(時間に頼らない)。
+cases:
+  - id: UT-450
+    type: blackbox
+    title: "open は進捗(zip・structure)を送ってから構造の要約を返し、データセット・地点・階の並びが設計どおり"
+    origin: agent
+    status: active
+    priority: high
+    target: "ReaderService の open"
+    design_ref: "detailed-design.md §3.10、detailed-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      makeViewerBundle の既定(回転を持つ 2 データセットが 2 つの階にまたがる)を open する。
+    expected: |-
+      1. 応答の前に届いた進捗の phase の集合が {zip, structure} と完全一致し、応答は ok。
+      2. value の bundle はパス・ファイル名・バイト数・serial・サイト名を持つ。datasets[] は bundle_<serial>.json の順、panoramas[] はデータセットの並び → 番号の順。
+      3. floors[] は高さの範囲を 2 つとも数で持つ FLOOR だけで、scs_z_min の昇順。
+
+  - id: UT-451
+    type: blackbox
+    title: "要約の地点はサイト座標の cam_head と footprint(無ければ cam_head)・hidden(null は偽)・nvr の有無・階を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/summary-builder.ts"
+    design_ref: "detailed-design.md §2.8、detailed-design.md §3.8"
+    spec_file: bundle-editor/packages/app/test/reader/summary-builder.test.ts
+    implemented: false
+    input: |-
+      makeViewerBundle の変種を合わせた bundle: hidden の地点・nvr の無い地点・footprint の無い地点、panorama_visibility.json の無いデータセット、dataset.json の name が "" のデータセット、点群の無いデータセット、地図の無いデータセット。比べる値は同じ bundle を core の Bundle.open で読んだもの。
+    expected: |-
+      1. 各地点の cam_head の位置と四元数が core の sitePosition・siteQuaternion、footprint が siteFootprint と等しい。footprint の無い地点の footprint は sitePosition。
+      2. hidden は core の true だけが真(null と false は偽)。nvr の有無は nvr のエントリの有無。階は footprint の高さで UT-427 の規則で決めた floors の位置。
+      3. datasets[] の表示名は name が "" ならフォルダ名。点群の点数は点群の無いデータセットで null、地図の有無は地図の無いデータセットで偽。
+      4. warnings[] が core の構造の警告(PANO_NVR_MISSING・VISIBILITY_MISSING)を含む。
+
+  - id: UT-452
+    type: blackbox
+    title: "open の前に bundle の要る op は NOT_OPEN、2 回目の open は INTERNAL、開けない bundle は core のエラーをそのまま返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderService の open と op の前提"
+    design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      a. open の前に panoLevel・markers・prefetch・cloudPrepare・cloudNode・mapAssets・projectProbe・projectOpen を 1 つずつ送る b. open が済んだ後に 2 回目の open c. makeBundle の bundleJson 'absent'(bundle_<serial>.json が無い)を open
+    expected: |-
+      1. a はどれも ok: false で error { code: NOT_OPEN, params: {} }。
+      2. b は error.code INTERNAL で、1 回目の要約で開いた bundle の op はそのまま動く。
+      3. c は error.code STRUCTURE_MISSING で、params.missing を持つ。
+
+  - id: UT-453
+    type: blackbox
+    title: "site_model.json を深さ優先で辿り、範囲を持つ FLOOR だけを階にし、建物が 2 つ以上なら「建物名 / 階名」と名付ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/site-model.ts"
+    design_ref: "detailed-design.md §2.9"
+    spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
+    implemented: false
+    input: |-
+      makeSiteModel で a. 建物 B1 の下に 2F [3, 6)・1F [0, 3)(この順)・範囲の無い RF・入れ子の深い所の B1F [−3, 0) b. 建物 B1(1F [0, 3))と B2(1F [0.5, 4)) c. a と同じ木を bundle_<serial>/site_model.json に、別の木を metadata-backup/ の下に置いた bundle
+    expected: |-
+      1. a の階は B1F・1F・2F の順(scs_z_min の昇順)で、表示名は階名だけ。RF は無い。各階は識別子・scs_z_min・scs_z_max・scs_polygon の外周の xy を持つ。
+      2. b の表示名は "B1 / 1F"・"B2 / 1F" の順。
+      3. c の階は metadata-backup/ の木を読まず、a と同じ。
+
+  - id: UT-454
+    type: blackbox
+    title: "site_model.json が無ければ階なしで警告なし、読めない・形が崩れていれば階なしで SITE_MODEL_UNREADABLE"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/site-model.ts の異常系"
+    design_ref: "detailed-design.md §2.9、functional-design.md §4.14"
+    spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
+    implemented: false
+    input: |-
+      makeViewerBundle の site_model.json を a. 置かない b. 読めない JSON("{") c. 最上位が配列 [] d. FLOOR がどれも範囲を持たない木 にして open する。
+    expected: |-
+      1. どれも open は ok で、floors[] は空、各地点の階は null。
+      2. 警告 SITE_MODEL_UNREADABLE を受ける集合が b・c と完全一致する(a・d は警告なし)。
+
+  - id: UT-455
+    type: blackbox
+    title: "mapAssets は png のバイト列と yaml の resolution・origin を返し、yaml が読めなければ MAP_UNREADABLE で地図なし"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/map-assets.ts・ReaderService の mapAssets"
+    design_ref: "detailed-design.md §2.9、detailed-design.md §3.10"
+    spec_file: bundle-editor/packages/app/test/reader/map-assets.test.ts
+    implemented: false
+    input: |-
+      データセットごとに地図を変えた makeViewerBundle: a. makeMapYaml の resolution 0.02・origin [−1.5, 2.25, 0] b. origin の回転 [1, 2, 0.5] c. origin の行が無い d. origin が [1, 2] e. png だけ(yaml なし) f. yaml だけ(png なし)。open の後に各データセットの mapAssets を送る。
+    expected: |-
+      1. a は png のバイト列が置いたものと一致し、resolution 0.02・origin [−1.5, 2.25, 0]。b は origin [1, 2, 0.5]。
+      2. c・d・e・f の value は null で、要約の地図の有無も偽。
+      3. 警告 MAP_UNREADABLE(params.dataset はそのデータセット)を受ける集合が c・d と完全一致する。
+
+  - id: UT-456
+    type: blackbox
+    title: "panoLevel は求めた段・区画の画像のエントリを、先頭の印で決めた MIME と写したバイト列で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "ReaderService の panoLevel"
+    design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      画像のエントリの先頭を k が偶数なら FF D8 FF(jpeg)、奇数なら RIFF????WEBP(webp)にした nvr(core の makeNvr の entry)を地点に持つ makeViewerBundle。a. 正距円筒の地点の段 0・区画 null b. 同じ地点の段 3・区画 [5, 30] c. キューブの地点の段 1・区画 null
+    expected: |-
+      1. a は区画の番号の集合が {0〜31} で、区画 m のバイト列はエントリ k = m と一致する。b は {5, 30} で k = 101・126。c は {0〜47} で k = 48 + m。深度のエントリは含まない。
+      2. MIME は k が偶数なら image/jpeg、奇数なら image/webp。
+      3. 各バイト列の ArrayBuffer の byteLength はそのエントリの長さと等しい(nvr 全体を持たない)。
+
+  - id: UT-457
+    type: blackbox
+    title: "タイルの印が jpeg・webp のどちらでもなければ TILE_FORMAT、nvr が壊れていれば core のコードで失敗する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderService の panoLevel の異常系"
+    design_ref: "detailed-design.md §4.21、functional-design.md §4.14"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      a. UT-456 の nvr で k = 3 だけ先頭を "tile" にした地点の段 0・区画 null b. makeNvr の corrupt 'hash' の地点 c. corrupt 'magic' の地点 d. a の後に同じ bundle の別の正しい地点の段 0
+    expected: |-
+      1. a は error.code TILE_FORMAT、b は NVR_HASH、c は NVR_FORMAT。
+      2. d は ok(1 地点の失敗で他の地点は止まらない)。
+
+  - id: UT-458
+    type: blackbox
+    title: "マーカーの隠れは 5 点のどれかで s が 0 か s ≥ d − 0.3 m なら見えるとし、siteQuaternion の逆回転で深度を引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/occlusion.ts・ReaderService の markers"
+    design_ref: "detailed-design.md §4.21、functional-design.md §4.12"
+    spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
+    implemented: false
+    input: |-
+      階の無い makeViewerBundle で地点の位置を指定し、今の地点 P の nvr を makeDepthScene にする。a. P の cam_head (0, 0, 3)・footprint (0, 0, 0)、候補 Q の footprint (0, 0, 0)(5 点の最短は中心の d = 3)で、深度を全画素 2,700 mm・2,699 mm・0・2,700 mm のインデックスカラー b. P の cam_head (0, 0, 1.5)・footprint (0, 0, 0)、候補 R の footprint (0, 3, 0)。深度は局所の経度 −11.25°〜11.25° の列を 100 m、他を 0.5 m とし、P の四元数を z 軸まわり +90° と恒等の 2 通り c. b の深度を全画素 0.5 m にし、候補の footprint (0.3, 0, 0) への 5 点のうち (0.3, 0.25, 0) が当たる深度の画素だけ 100 m
+    expected: |-
+      1. a の返すマーカーの集合は順に {Q}・{}・{Q}・{Q}。
+      2. b は +90° で {R}、恒等で {}。
+      3. c は {候補}(縁の 1 点だけが見える)。
+
+  - id: UT-459
+    type: blackbox
+    title: "今の地点の深度が復号できなければ、markers を失敗にせず候補を全部返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderService の markers の深度の失敗"
+    design_ref: "detailed-design.md §4.21、detailed-design.md §7"
+    spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
+    implemented: false
+    input: |-
+      UT-458 の b の bundle で、P の nvr の深度のエントリを png として読めないバイト列にした(core の makeNvr の entry)もの。markers(P)を送る。
+    expected: |-
+      1. 応答は ok で、マーカーの集合が markerCandidates の候補の集合と完全一致する。
+
+  - id: UT-460
+    type: blackbox
+    title: "優先度の列は優先度の順・同じ優先度は来た順で、同時は 2 つまで、うち cloudNode・map・prefetch は 1 つまで"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/scheduler.ts の Scheduler"
+    design_ref: "detailed-design.md §4.21、detailed-design.md §5.18"
+    spec_file: bundle-editor/packages/app/test/reader/scheduler.test.ts
+    implemented: false
+    input: |-
+      偽の仕事で、current の B1・B2 を走らせたまま、P1(prefetch)・A1(map)・C1(cloudNode)・K1(markers)・U1(current)・M1(move)・U2(current)・C2(cloudNode)をこの順に入れる。以後、走っている仕事を始まった順に 1 つずつ終え、そのたびに始まった仕事と走っている数を記録する。
+    expected: |-
+      1. 始まった順が M1・U1・U2・K1・C1・C2・A1・P1 と一致する。
+      2. 走っている数はどの時点でも 2 以下で、cloudNode・map・prefetch の走っている数は 1 以下。K1 を終えた直後は C1 だけが走る。
+
+  - id: UT-461
+    type: blackbox
+    title: "取り消しは列にあれば外し、走っていれば結果を捨て、どちらも ABORTED で 1 回だけ応答する。応答済み・知らない id は無視する"
+    origin: agent
+    status: active
+    priority: high
+    target: "ReaderService の cancel と Scheduler"
+    design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      connectReader の「応答前の取り消し」で、nvr の解凍を止めた状態から: a. 列で待つ panoLevel を cancel b. 走っている panoLevel を cancel してから解凍を進める c. 応答済みの id と、送っていない id を cancel d. b の後に同じ地点の panoLevel をもう 1 度送る
+    expected: |-
+      1. a・b の応答は ok: false・error.code ABORTED の 1 回だけで、b は解凍が終わった後も value の応答を送らない。a の仕事は始まらない。
+      2. c に対する応答・進捗は 1 つも届かない。
+      3. d は ok で、その地点の nvr のエントリを解凍して読んだ回数は b と合わせて 1 回(走っている解凍は止めない)。
+
+  - id: UT-462
+    type: blackbox
+    title: "prefetch は前の prefetch の未着手分を置き換える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderService の prefetch"
+    design_ref: "detailed-design.md §3.10、functional-design.md §4.10"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      nvr の解凍を止められる状態で、prefetch [A, B, C] を送り A の解凍が始まったところで prefetch [D] を送り、解凍を進める。
+    expected: |-
+      1. nvr を解凍した地点の集合が {A, D} と完全一致する(B・C は読まない)。
+      2. 2 つの prefetch の要求にそれぞれ応答が 1 回ずつ届く。
+
+  - id: UT-463
+    type: blackbox
+    title: "NvrCache は最近に使った 8 本を持ち、読み込み中の Promise を共有する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/nvr-cache.ts の NvrCache"
+    design_ref: "detailed-design.md §4.21、functional-design.md §4.10"
+    spec_file: bundle-editor/packages/app/test/reader/nvr-cache.test.ts
+    implemented: false
+    input: |-
+      地点 1〜9 を持つ makeViewerBundle で、解凍の回数を vi.spyOn で数える。a. 1〜8 を読み、1 をもう 1 度使い、9 を読み、続けて 1 と 2 を読む b. 新しいキャッシュで地点 5 を同時に 2 回求める
+    expected: |-
+      1. a の最後の 1 は解凍せず、2 は解凍し直す(9 を足したときに捨てたのは最後に使った時刻の最も古い 2)。a の解凍の回数は合わせて 10。
+      2. b の解凍は 1 回で、2 つの結果は同じ NvrArchive。
+
+  - id: UT-464
+    type: blackbox
+    title: "cloudPrepare は作業領域に octree.bin を解凍し、根の箱・実ノードの名前と点数・色の倍率を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/cloud-store.ts・ReaderService の cloudPrepare"
+    design_ref: "detailed-design.md §4.21、detailed-design.md §2.10、detailed-design.md §3.10"
+    spec_file: bundle-editor/packages/app/test/reader/cloud-store.test.ts
+    implemented: false
+    input: |-
+      core の makePotree の TREE_T(プロキシの r0 を持つ)で、データセットごとに rgbMax を a. [255, 255, 255] b. [255, 256, 255] c. 書かない にした 3 データセットの makeViewerBundle。boundingBox は min (0, 0, 0)・max (8, 8, 8)。各データセットの cloudPrepare を送る。
+    expected: |-
+      1. 根の箱は boundingBox と等しい。ノードの名前と点数の集合が makePotree に渡した木の実ノード(プロキシの記録を除く)と完全一致する。
+      2. 色の倍率は a 1・b 256・c 256。
+      3. os.tmpdir() の直下に、名前が WORK_DIR_PREFIX + "app-" + process.pid + "-" で始まるフォルダが 1 つでき、その下の cloud-<データセットの位置>/octree.bin の大きさが元の解凍後の大きさと等しい。
+
+  - id: UT-465
+    type: blackbox
+    title: "cloudNode は位置を「整数 × scale + offset − ノードの箱の最小の角」の float32、色を倍率で割った uint8 で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/cloud-store.ts・ReaderService の cloudNode"
+    design_ref: "detailed-design.md §4.21、detailed-design.md §3.10"
+    spec_file: bundle-editor/packages/app/test/reader/cloud-store.test.ts
+    implemented: false
+    input: |-
+      makePotree の scale 0.001・offset (100000, 200000, 0)・boundingBox min (100000, 200000, 0)・max (100008, 200008, 8)、木は r と子 r7、点を指定する。a. rgbMax [255, 255, 255](色の倍率 1)のデータセットで r の点(整数座標 (12345, 2000, 7000)・色 (200, 0, 255))と r7 の点(整数座標 (5000, 6000, 7000)) b. rgbMax [65535, 65535, 65535](色の倍率 256)のデータセットで同じ位置・色 (51200, 0, 65280)
+    expected: |-
+      1. 点数が木の指定と一致する。
+      2. a の r の点の位置は (12.345, 2, 7)、r7 の点の位置は r7 の箱の最小の角 (100004, 200004, 4) を引いた (1, 2, 3)(どちらも差 1e-5 以内)。位置は Float32Array、色は Uint8Array。
+      3. a の色は (200, 0, 255)、b の色も (200, 0, 255)。
+
+  - id: UT-466
+    type: blackbox
+    title: "点群の失敗は応答とは別に CLOUD_UNREADABLE を 1 データセット 1 回だけ出し、boundingBox が無ければ POTREE_FORMAT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/cloud-store.ts の異常系"
+    design_ref: "detailed-design.md §4.21、detailed-design.md §3.10、functional-design.md §4.14"
+    spec_file: bundle-editor/packages/app/test/reader/cloud-store.test.ts
+    implemented: false
+    input: |-
+      データセット 0 は makePotree の boundingBox null、データセット 1 は undecompressable 'r1'、データセット 2 は正しい点群の makeViewerBundle。a. 0 の cloudPrepare b. 1 の cloudPrepare の後に r1・r1・r の cloudNode c. 2 の cloudPrepare と cloudNode r
+    expected: |-
+      1. a は error.code POTREE_FORMAT。b の 2 つの r1 は error.code POTREE_NODE、r は ok。c はどれも ok。
+      2. 警告 CLOUD_UNREADABLE の列が、データセット 0 と 1 に 1 件ずつ(params の dataset とその code)の 2 件だけと一致する。
+
+  - id: UT-467
+    type: blackbox
+    title: "一時作業領域を作れなければ cloudPrepare は WORK_DIR_UNAVAILABLE で、パノラマの op は続けて動く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/work-dir.ts・ReaderService の cloudPrepare"
+    design_ref: "detailed-design.md §2.10、detailed-design.md §3.10、functional-design.md §4.14"
+    spec_file: bundle-editor/packages/app/test/reader/work-dir.test.ts
+    implemented: false
+    input: |-
+      作業領域を作る mkdtemp を vi.mock か vi.spyOn で EACCES を投げるようにして、open の後に cloudPrepare を送り、続けて panoLevel を送る。
+    expected: |-
+      1. cloudPrepare は error { code: WORK_DIR_UNAVAILABLE, params: {} }。
+      2. panoLevel は ok。
+
+  - id: UT-468
+    type: blackbox
+    title: "projectProbe は隣のパスを添えて none・opened・mismatch(食い違った項目)・invalid のどれかを返し、識別は 3 つとも一致を要する"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/project-ops.ts の projectProbe"
+    design_ref: "detailed-design.md §3.10、functional-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
+    implemented: false
+    input: |-
+      site.bundle(makeViewerBundle、serial "123")の隣の site.mask.json を a. 置かない b. 識別が一致する正しいプロジェクト c. fileName だけ "other.bundle" d. size だけ 1 違う e. serial だけ "999" f. 3 つとも違う g. 読めない JSON h. version 2 にして、open の後に projectProbe を送る。
+    expected: |-
+      1. どの状態も path が defaultProjectPath(site.bundle のパス)。
+      2. a は none、b は opened で値がファイルの中身と深く等しい。
+      3. c〜f は mismatch で、食い違った項目の集合が順に {fileName}・{size}・{serial}・{fileName, size, serial}。
+      4. g は invalid で code PROJECT_INVALID、h は invalid で code PROJECT_VERSION。
+
+  - id: UT-469
+    type: blackbox
+    title: "projectOpen は渡したパスのプロジェクトを projectProbe と同じ規則で判定する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/project-ops.ts の projectOpen"
+    design_ref: "detailed-design.md §3.10、functional-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
+    implemented: false
+    input: |-
+      UT-468 の bundle を open して、別のフォルダに置いた a. 識別が一致するプロジェクト b. serial の違うプロジェクト c. 読めない JSON のパスで projectOpen を送る。
+    expected: |-
+      1. a は opened で、パスが渡したパス、値がファイルの中身と深く等しい。
+      2. b は mismatch で項目の集合 {serial}、c は invalid で code PROJECT_INVALID。
+
+  - id: UT-470
+    type: blackbox
+    title: "projectSave は fromValue で検査し、create は既にあれば exists、bundle と同じパスは OUTPUT_SAME_AS_INPUT で、open の前でも動く"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/project-ops.ts の projectSave"
+    design_ref: "detailed-design.md §3.10、detailed-design.md §3.8、detailed-design.md §5.17"
+    spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
+    implemented: false
+    input: |-
+      open していない ReaderService に、bundle のパス B と正しい値 V で: a. 無いパスへ create b. 中身 "old" のパスへ create c. 中身 "old" のパスへ overwrite d. B へ overwrite e. volumes が {} の値を無いパスへ create f. 無いフォルダの下のパスへ create
+    expected: |-
+      1. a・c は value saved で、ファイルの中身が JSON.stringify(V, null, 2) + "\n"。
+      2. b は value exists で、中身は "old" のまま。
+      3. d は error.code OUTPUT_SAME_AS_INPUT で B のバイト列は元のまま。e は PROJECT_INVALID でファイルを作らない。f は OUTPUT_DIR_NOT_FOUND。
+
+  - id: UT-471
+    type: blackbox
+    title: "作業領域は最初の cloudPrepare で作って使い回し、shutdown で消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/work-dir.ts・ReaderService の shutdown"
+    design_ref: "detailed-design.md §2.10、detailed-design.md §4.20"
+    spec_file: bundle-editor/packages/app/test/reader/work-dir.test.ts
+    implemented: false
+    input: |-
+      点群を持つ 2 データセットの makeViewerBundle を open し、a. open の直後 b. データセット 0・1 の cloudPrepare の後 c. shutdown の後 に、os.tmpdir() の直下の WORK_DIR_PREFIX + "app-" + process.pid + "-" で始まるフォルダを数える。
+    expected: |-
+      1. a は 0 個、b は 1 個で、その下に cloud-0/ と cloud-1/ がある。c は 0 個。
+
+  - id: UT-W115
+    type: whitebox
+    title: "深度タイルは 5 点が当たったものだけを復号し、今の地点の分だけ控える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/occlusion.ts の深度の控え"
+    design_ref: "detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
+    implemented: false
+    input: |-
+      UT-458 の b の bundle(+90°)で NvrArchive.decodeDepth を vi.spyOn で記録し、markers を P・P・P2・P の順に送る(P2 は別の地点で同じ深度の場面)。
+    expected: |-
+      1. 1 回目に復号したタイルの番号の集合が、候補の 5 点の方向が当たる深度タイルの集合(試験の中で式から求める)と一致する。
+      2. 2 回目は復号しない。3 回目は P2 のタイルを復号し、4 回目は P のタイルを復号し直す。
+
+  - id: UT-W116
+    type: whitebox
+    title: "深度の画素の位置は端で範囲に丸める(真下・真上・経度 ±180°)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/occlusion.ts の画素の丸め"
+    design_ref: "detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/occlusion.test.ts
+    implemented: false
+    input: |-
+      階の無い bundle で、正距円筒の深度を最下行だけ 100 m・他を 0.5 m にした makeDepthScene の地点 P(cam_head (0, 0, 3)・恒等・footprint (0, 0, 3))。候補の footprint を 1 つずつ a. (0, 0, 1.5)(真下。緯度 −90° で y = H) b. (0, 0, 4.5)(真上) c. (−2, 0, 3)(経度 180°)にして markers を送る。
+    expected: |-
+      1. どれも例外にならず ok。返すマーカーに候補が入る集合が a だけと完全一致する(a は最下行を引き、b・c は 0.5 m の画素を引く)。
+
+  - id: UT-W117
+    type: whitebox
+    title: "NvrCache は失敗を控えず、同時に待っていた全員に同じ失敗を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/nvr-cache.ts の失敗の枝"
+    design_ref: "detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/nvr-cache.test.ts
+    implemented: false
+    input: |-
+      makeNvr の corrupt 'hash' の地点を a. 同時に 2 回求める b. a の後にもう 1 度求める。解凍の回数を数える。
+    expected: |-
+      1. a は 2 つとも BundleEditorError(code NVR_HASH)で、解凍は 1 回。
+      2. b も NVR_HASH で、解凍は合わせて 2 回(失敗を控えていない)。
+
+  - id: UT-W118
+    type: whitebox
+    title: "cloudPrepare は優先度の列とは別の、同時に 1 つの来た順の列で行い、列の枠を使わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderService の準備の列"
+    design_ref: "detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      Bundle.openCloud を vi.spyOn で止められるようにし、データセット 0・1 の cloudPrepare をこの順に送る。0 が止まっている間に current の panoLevel を 2 つ送る。
+    expected: |-
+      1. 0 が止まっている間、1 の openCloud は呼ばれず、2 つの panoLevel は両方とも応答する。
+      2. 0 を進めた後に 1 の openCloud が呼ばれる。
+
+  - id: UT-W119
+    type: whitebox
+    title: "ReaderService は Electron に依存せず、open は 1 プロセスで 1 回だけ受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/reader-service.ts・reader/reader-entry.ts の原文"
+    design_ref: "detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/reader-service.test.ts
+    implemented: false
+    input: |-
+      join(process.cwd(), 'packages/app/src/reader') の下の *.ts の import の指定子を拾う。
+    expected: |-
+      1. electron を import するのは reader-entry.ts だけ。
