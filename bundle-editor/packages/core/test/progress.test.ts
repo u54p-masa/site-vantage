@@ -1,9 +1,23 @@
-// 進捗イベント(詳細設計 §3.4)。roundtrip の進捗を全部記録して順・総数・件数を見る。
+// 進捗イベント(詳細設計 §3.4・§5.10)。roundtrip・export の進捗を全部記録して順・総数・件数を見る。
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { roundtrip } from '../src/pipeline/pipeline.ts';
-import type { ProgressEvent, ProgressPhase } from '../src/pipeline/progress.ts';
-import { makeBundleM, makeTempDir, type SynthBundle, type TempDir } from './synth/index.ts';
+import { Bundle } from '../src/bundle/bundle.ts';
+import { planMask, type MaskPlan } from '../src/mask/plan.ts';
+import { exportBundle, roundtrip } from '../src/pipeline/pipeline.ts';
+import { PROGRESS_PHASES, type ProgressEvent, type ProgressPhase } from '../src/pipeline/progress.ts';
+import { validateProject } from '../src/project/schema.ts';
+import {
+  makeBundleM,
+  makeMaskBundle,
+  makeMaskProject,
+  makeTempDir,
+  maskProjectText,
+  maskSetK,
+  prismVolume,
+  type MaskBundle,
+  type SynthBundle,
+  type TempDir,
+} from './synth/index.ts';
 
 let dir: TempDir;
 
@@ -55,5 +69,61 @@ describe('UT-147 進捗は open → transform と write の交互 → verify の
       expect(ofPhase.at(-1)?.done).toBe(ofPhase.at(-1)?.total);
     }
     expect(events.every((e) => typeof e.entry === 'string' && e.entry.length > 0)).toBe(true);
+  });
+});
+
+describe('UT-307 export の進捗は open → aggregate → transform と write の順で、aggregate は集計が要るときだけ来る', () => {
+  /** マスク一式と、d0・d1 の両方の点を含む色のぼかしの柱 V4(d0 は (0|4|8, 8, 0)、d1 は (0, 4|8, 0) を含む)。 */
+  const content = (color: 'average' | 'gray'): Record<string, unknown> => {
+    const { V1, V2, M1 } = maskSetK();
+    const V4 = prismVolume('V4', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: 'blurColor', panorama: 'none' });
+    return { volumes: [V1, V2, V4], masks2d: [M1], export: { pointCloud: { color } } };
+  };
+
+  const run = async (made: MaskBundle, color: 'average' | 'gray'): Promise<{ events: ProgressEvent[]; plan: MaskPlan }> => {
+    const input = await dir.write('in.bundle', made.bytes);
+    const value = makeMaskProject({ source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, ...content(color) });
+    const project = await dir.write('p.mask.json', maskProjectText(value));
+    const output = join(dir.path, `out-${color}.bundle`);
+    const events: ProgressEvent[] = [];
+    await exportBundle({ input, project, output, workDir: dir.path, pool: 'inline', onProgress: (e) => events.push(e) });
+    const bundle = await Bundle.open(input);
+    try {
+      return { events, plan: await planMask(bundle, validateProject(value), () => undefined) };
+    } finally {
+      await bundle.close();
+    }
+  };
+
+  it('UT-307 1. PROGRESS_PHASES が [open, aggregate, transform, write, verify]', () => {
+    expect(PROGRESS_PHASES).toEqual(['open', 'aggregate', 'transform', 'write', 'verify']);
+  });
+
+  it('UT-307 2・3. a は open → aggregate → (transform と write) で verify が来ず、総数は集計の候補・変換の単位、b には aggregate が来ない', async () => {
+    const made = await makeMaskBundle();
+    const a = await run(made, 'average');
+    const phases = a.events.map((e) => e.phase);
+    const firstAggregate = phases.indexOf('aggregate');
+    const lastAggregate = phases.lastIndexOf('aggregate');
+    expect(phases.slice(0, firstAggregate).every((p) => p === 'open')).toBe(true);
+    expect(firstAggregate).toBeGreaterThan(0);
+    expect(phases.slice(lastAggregate + 1).every((p) => p === 'transform' || p === 'write')).toBe(true);
+    expect(phases.slice(firstAggregate, lastAggregate + 1).every((p) => p === 'aggregate')).toBe(true);
+    expect(phases).not.toContain('verify');
+    // aggregate: total は集計の候補ノードの数、entry は octree.bin、done は 1 ずつ増えて最後が total。
+    const aggregateTotal = a.plan.clouds.reduce((n, c) => n + c.aggregate.length, 0);
+    expect(new Set(a.plan.clouds.filter((c) => c.aggregate.length > 0).map((c) => c.folder))).toEqual(new Set(['d0', 'd1']));
+    const agg = a.events.filter((e) => e.phase === 'aggregate');
+    expect(agg.map((e) => e.total)).toEqual(agg.map(() => aggregateTotal));
+    expect(agg.map((e) => e.done)).toEqual(agg.map((_, i) => i + 1));
+    expect(agg.at(-1)?.done).toBe(aggregateTotal);
+    expect(new Set(agg.map((e) => e.entry))).toEqual(new Set(['d0/cloud/octree.bin', 'd1/cloud/octree.bin']));
+    // 3. transform の総数 = 開くパノラマ + 候補ノード + 処理する PLY。
+    const units = a.plan.panoramas.length + a.plan.clouds.reduce((n, c) => n + c.candidates.length, 0) + a.plan.plys.length;
+    const transform = a.events.filter((e) => e.phase === 'transform');
+    expect([...new Set(transform.map((e) => e.total))]).toEqual([units]);
+    expect(transform.at(-1)?.done).toBe(units);
+    const b = await run(made, 'gray');
+    expect(b.events.map((e) => e.phase)).not.toContain('aggregate');
   });
 });

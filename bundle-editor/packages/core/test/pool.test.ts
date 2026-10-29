@@ -1,5 +1,5 @@
 // worker プール(詳細設計 §4.9・§3.2)。受け渡しは試験側で用意した worker(仕事の中身を持たない)と、
-// 土台の試験用の仕事 exit で確かめる。本物の nvr の仕事でエラーの受け渡しも確かめる。roundtrip は本物の worker で通す。
+// 土台の試験用の仕事 exit で確かめる。本物の nvr の仕事でエラーの受け渡しも確かめる。roundtrip とマスクの export は本物の worker で通す。
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import { readFile } from 'node:fs/promises';
@@ -7,11 +7,22 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Worker } from 'node:worker_threads';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BundleEditorError } from '../src/errors.ts';
-import { defaultJobs, roundtrip, type RoundtripResult } from '../src/pipeline/pipeline.ts';
+import { BundleEditorError, ERROR_CODES } from '../src/errors.ts';
+import { defaultJobs, exportBundle, roundtrip, type ExportResult, type RoundtripResult } from '../src/pipeline/pipeline.ts';
 import { InlinePool, resolveWorkerEntry, ThreadPool } from '../src/workers/pool.ts';
 import type { ExitTask, NvrTask, PlyTask, Task, TaskResult } from '../src/workers/tasks.ts';
-import { makeBundleM, makeNvr, makeTempDir, type TempDir } from './synth/index.ts';
+import {
+  makeBundleM,
+  makeMaskBundle,
+  makeMaskProject,
+  makeNvr,
+  makeTempDir,
+  maskProjectText,
+  maskSetK,
+  prismVolume,
+  type MaskBundle,
+  type TempDir,
+} from './synth/index.ts';
 
 /**
  * 試験側で用意する worker。仕事 ply の entry で振る舞いを選ぶ。
@@ -270,5 +281,70 @@ describe('UT-155 ThreadPool で回した roundtrip は InlinePool と同じ結�
       expect(pick(b)).toEqual(pick(a));
       expect(await sha256(join(dir.path, `${name}-b.bundle`))).toBe(await sha256(join(dir.path, `${name}-a.bundle`)));
     }
+  });
+});
+
+/** 合成 bundle K とマスク一式に、d0・d1 の点を含む average の色のぼかしの柱 V4 を足したプロジェクトを置く(出力は名前で分ける)。 */
+async function placeMaskExport(made: MaskBundle, masks2dOnly = false): Promise<{ input: string; project: string }> {
+  const { V1, V2, M1 } = maskSetK();
+  const V4 = prismVolume('V4', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: 'blurColor', panorama: 'none' });
+  const value = makeMaskProject({
+    source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' },
+    ...(masks2dOnly ? { masks2d: [M1] } : { volumes: [V1, V2, V4], masks2d: [M1] }),
+  });
+  return { input: await dir.write('in.bundle', made.bytes), project: await dir.write('p.mask.json', maskProjectText(value)) };
+}
+
+describe('UT-310 マスクの書き出しは ThreadPool の jobs 1・2 と InlinePool で同じ bundle とレポートになる', () => {
+  const pick = (r: ExportResult) => ({ ...r.report, startedAt: '', elapsedMs: 0, output: { ...r.report.output, fileName: '' } });
+
+  it('UT-310 1. a(inline)・b(jobs 1)・c(jobs 2)の出力の SHA-256 が一致し、レポートが時刻を除いて等しい', async () => {
+    const { input, project } = await placeMaskExport(await makeMaskBundle());
+    const out = (name: string): string => join(dir.path, `${name}.bundle`);
+    const a = await exportBundle({ input, project, output: out('a'), workDir: dir.path, pool: 'inline' });
+    const b = await exportBundle({ input, project, output: out('b'), workDir: dir.path, jobs: 1 });
+    const c = await exportBundle({ input, project, output: out('c'), workDir: dir.path, jobs: 2 });
+    expect(a.report.panoramas.length).toBeGreaterThan(0);
+    expect(a.report.pointClouds.length).toBeGreaterThan(0);
+    expect(pick(b)).toEqual(pick(a));
+    expect(pick(c)).toEqual(pick(a));
+    const hash = await sha256(out('a'));
+    expect([await sha256(out('b')), await sha256(out('c'))]).toEqual([hash, hash]);
+  });
+
+  it('UT-310 2. d(c で M1 の当たるタイルを壊した変種)は TILE_FORMAT で、params が inline の同じ変種と等しい', async () => {
+    const made = await makeMaskBundle({
+      datasets: (d) => [
+        d[0]!,
+        { ...d[1]!, panoramas: [d[1]!.panoramas[0]!, { ...d[1]!.panoramas[1]!, nvr: { entry: (k) => (k === 2 ? Buffer.alloc(64) : undefined) } }] },
+      ],
+    });
+    const { input, project } = await placeMaskExport(made);
+    const inline = await rejectionOf(exportBundle({ input, project, output: join(dir.path, 'i.bundle'), workDir: dir.path, pool: 'inline' }));
+    const thread = await rejectionOf(exportBundle({ input, project, output: join(dir.path, 't.bundle'), workDir: dir.path, jobs: 2 }));
+    expect(thread.code).toBe(ERROR_CODES.TILE_FORMAT);
+    expect([thread.code, thread.params]).toEqual([inline.code, inline.params]);
+  });
+});
+
+describe('UT-W91 プールは集計の前に 1 度だけ作り、続く書き出しのループが同じ worker を使う', () => {
+  it('UT-W91 1. a(集計あり)・b(2D マスクだけ)とも jobs 2 で生成は 2 回、a は aggregate の 1 回目の時点で 2 回', async () => {
+    const made = await makeMaskBundle();
+    const a = await placeMaskExport(made);
+    let atAggregate: number | null = null;
+    await exportBundle({
+      ...a,
+      output: join(dir.path, 'a.bundle'),
+      workDir: dir.path,
+      jobs: 2,
+      onProgress: (e) => {
+        if (e.phase === 'aggregate' && atAggregate === null) atAggregate = created.length;
+      },
+    });
+    expect([atAggregate, created.length]).toEqual([2, 2]);
+    created = [];
+    const b = await placeMaskExport(made, true);
+    await exportBundle({ ...b, output: join(dir.path, 'b.bundle'), workDir: dir.path, jobs: 2 });
+    expect(created.length).toBe(2);
   });
 });

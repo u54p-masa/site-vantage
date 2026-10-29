@@ -1,6 +1,19 @@
 // 書き出しのレポート(詳細設計 §4.18・§3.6)。組み立ては worker の結果と計画から主スレッドで行う。
 // 書き方はプロジェクトファイルと同じ(UTF-8・2 字下げ・LF・末尾に改行 1 つ)。CLI の --json はこの文字列と同じものを出す。
-import type { ExportReport } from './types.ts';
+import { WARNING_CODES, type BundleWarning } from '../errors.ts';
+import type { MaskPlan, PanoramaPlan } from './plan.ts';
+import type {
+  ExportReport,
+  ExportSettings,
+  PanoMaskOutcome,
+  PlyMaskOutcome,
+  ReportNode,
+  ReportPanorama,
+  ReportPointCloud,
+  ReportVolume,
+  VolumeColors,
+  VolumeCount,
+} from './types.ts';
 
 const BUNDLE_SUFFIX = /\.bundle$/i;
 
@@ -14,11 +27,201 @@ export function serializeReport(report: ExportReport): string {
   return `${JSON.stringify(report, null, 2)}\n`;
 }
 
+/** パノラマ 1 枚の nvrMask の結果。 */
+export interface PanoramaResult {
+  readonly plan: PanoramaPlan;
+  readonly outcome: PanoMaskOutcome;
+}
+
+/** 候補ノードを持つデータセット 1 つの結果(pipeline/cloud-group.ts の processMaskedCloudGroup の nodes・counts)。 */
+export interface CloudResult {
+  /** データセットの位置。 */
+  readonly dataset: number;
+  readonly folder: string;
+  /** 変えたノード(元の offset の順)。 */
+  readonly nodes: readonly ReportNode[];
+  /** ボリュームごとの数(plan.volumes と同じ並び。全候補ノードの和)。 */
+  readonly counts: readonly VolumeCount[];
+}
+
+/** PLY 1 つの plyMask の結果。 */
+export interface PlyResult {
+  readonly dataset: number;
+  readonly folder: string;
+  readonly outcome: PlyMaskOutcome;
+}
+
+/** worker の結果を書き出しのループが集めたもの(レポートと書き終えた後の警告の入力)。 */
+export interface MaskResults {
+  /** 開いたパノラマ(zip の中の nvr の順)。 */
+  readonly panoramas: readonly PanoramaResult[];
+  readonly clouds: readonly CloudResult[];
+  readonly plys: readonly PlyResult[];
+  /** ボリュームごとの塗る色(plan.volumes と同じ並び。cut は null)。 */
+  readonly colors: VolumeColors;
+}
+
+/** レポートの入力(計画と worker の結果と、書き出しの流れが知る値)。 */
+export interface ReportInput {
+  readonly source: ExportReport['source'];
+  readonly project: ExportReport['project'];
+  readonly output: ExportReport['output'];
+  readonly startedAt: string;
+  readonly elapsedMs: number;
+  readonly plan: MaskPlan;
+  readonly results: MaskResults;
+  /** export の間に出た全部の警告(書き終えた後の分を含む)。 */
+  readonly warnings: readonly BundleWarning[];
+}
+
+/** ボリュームごとの集計(volumes と同じ並び)。 */
+interface VolumeTally {
+  panoramas: number;
+  /** 八分木の中の点の数(優先によらず数える)。 */
+  inside: number;
+  removedPoints: number;
+  paintedPoints: number;
+  removedPlyVertices: number;
+  paintedPlyVertices: number;
+}
+
+function tallyVolumes(plan: MaskPlan, results: MaskResults): VolumeTally[] {
+  const tallies = plan.volumes.map(
+    (): VolumeTally => ({ panoramas: 0, inside: 0, removedPoints: 0, paintedPoints: 0, removedPlyVertices: 0, paintedPlyVertices: 0 }),
+  );
+  const indexOf = new Map(plan.volumes.map((v, i) => [v.id, i] as const));
+  for (const p of results.panoramas) {
+    for (const id of p.outcome.hits.volumes) {
+      const tally = tallies[indexOf.get(id) ?? -1];
+      if (tally !== undefined) tally.panoramas++;
+    }
+  }
+  // 点群・PLY の数は context.volumes(= plan.volumes)と同じ並び。
+  const add = (counts: readonly VolumeCount[], into: (tally: VolumeTally, c: VolumeCount) => void): void => {
+    counts.forEach((c, i) => {
+      const tally = tallies[i];
+      if (tally !== undefined) into(tally, c);
+    });
+  };
+  for (const cloud of results.clouds) {
+    add(cloud.counts, (tally, c) => {
+      tally.inside += c.inside;
+      tally.removedPoints += c.removed;
+      tally.paintedPoints += c.painted;
+    });
+  }
+  for (const ply of results.plys) {
+    add(ply.outcome.counts, (tally, c) => {
+      tally.removedPlyVertices += c.removed;
+      tally.paintedPlyVertices += c.painted;
+    });
+  }
+  return tallies;
+}
+
 /**
- * レポートを組む(§3.6 の並びと帰属)。入力の形(計画・worker の結果の集め方)は書き出しの流れの担当が決める。
+ * 書き終えた後の警告(§3.3)。ボリューム(プロジェクトの並び)→ 2D マスクの順で、同じボリュームの中では VOLUME_NOT_VISIBLE → VOLUME_NO_POINTS(_GRAY)。
+ * 2D マスクは当てたもの(nvr が無くて外したものを除く)のうち、どのパノラマにも当たらなかったものだけ。
+ */
+export function maskWarnings(plan: MaskPlan, results: MaskResults): BundleWarning[] {
+  const tallies = tallyVolumes(plan, results);
+  const warnings: BundleWarning[] = [];
+  plan.volumes.forEach((v, i) => {
+    const tally = tallies[i] as VolumeTally;
+    const params = { id: v.id, name: v.name };
+    if (v.panorama === 'blur' && tally.panoramas === 0) warnings.push({ code: WARNING_CODES.VOLUME_NOT_VISIBLE, params });
+    if (tally.inside === 0) {
+      const gray = v.pointCloud === 'blurColor' && plan.settings.pointCloud.color === 'average';
+      warnings.push({ code: gray ? WARNING_CODES.VOLUME_NO_POINTS_GRAY : WARNING_CODES.VOLUME_NO_POINTS, params });
+    }
+  });
+  const applied = new Set(plan.panoramas.flatMap((p) => p.job.masks2d.map((m) => m.id)));
+  const hit = new Set(results.panoramas.flatMap((p) => p.outcome.hits.masks2d));
+  for (const m of plan.masks2d) {
+    if (applied.has(m.id) && !hit.has(m.id)) warnings.push({ code: WARNING_CODES.MASK2D_NOT_VISIBLE, params: { id: m.id } });
+  }
+  return warnings;
+}
+
+/**
+ * レポートを組む(§3.6 の並びと帰属)。載せるのは変えたものだけ: panoramas[] は zip の中の nvr の順、pointClouds[] はデータセットの並びで
+ * ノードか PLY のどちらかを変えたもの(nodes[] は元の offset の順)。volumes[] は全部のボリュームをプロジェクトの並びで載せる。
  * キーの並びは version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・warnings。
  */
-export function buildReport(input: never): ExportReport {
-  void input;
-  throw new Error('TODO(C): buildReport は未実装(詳細設計 §4.18・§3.6)');
+export function buildReport(input: ReportInput): ExportReport {
+  const { plan, results } = input;
+  const panoramas: ReportPanorama[] = [...results.panoramas]
+    .sort((a, b) => a.plan.entryIndex - b.plan.entryIndex)
+    .flatMap(({ plan: p, outcome }) =>
+      outcome.changed
+        ? [
+            {
+              dataset: p.folder,
+              index: p.panorama,
+              entry: p.job.entry,
+              volumes: [...outcome.hits.volumes],
+              masks2d: [...outcome.hits.masks2d],
+              tiles: [...outcome.tiles].sort((a, b) => a.index - b.index).map((t) => ({ ...t })),
+            },
+          ]
+        : [],
+    );
+
+  const datasets = new Map<number, { folder: string; nodes: ReportNode[]; ply: PlyMaskOutcome | null }>();
+  const datasetOf = (position: number, folder: string) => {
+    let found = datasets.get(position);
+    if (found === undefined) {
+      found = { folder, nodes: [], ply: null };
+      datasets.set(position, found);
+    }
+    return found;
+  };
+  for (const c of results.clouds) datasetOf(c.dataset, c.folder).nodes.push(...c.nodes);
+  for (const p of results.plys) if (p.outcome.bytes !== null) datasetOf(p.dataset, p.folder).ply = p.outcome;
+  const pointClouds: ReportPointCloud[] = [...datasets.entries()]
+    .filter(([, d]) => d.nodes.length > 0 || d.ply !== null)
+    .sort(([a], [b]) => a - b)
+    .map(([, d]) => ({
+      dataset: d.folder,
+      nodes: d.nodes.map((n) => ({ ...n })),
+      ply:
+        d.ply === null
+          ? null
+          : {
+              verticesBefore: d.ply.verticesBefore,
+              verticesAfter: d.ply.verticesAfter,
+              paintedVertices: d.ply.counts.reduce((s, c) => s + c.painted, 0),
+            },
+    }));
+
+  const tallies = tallyVolumes(plan, results);
+  const volumes: ReportVolume[] = plan.volumes.map((v, i) => {
+    const tally = tallies[i] as VolumeTally;
+    const color = results.colors[i] ?? null;
+    return {
+      id: v.id,
+      name: v.name,
+      panoramas: tally.panoramas,
+      removedPoints: tally.removedPoints,
+      paintedPoints: tally.paintedPoints,
+      removedPlyVertices: tally.removedPlyVertices,
+      paintedPlyVertices: tally.paintedPlyVertices,
+      color: v.pointCloud === 'cut' || color === null ? null : [color[0], color[1], color[2]],
+    };
+  });
+
+  const settings: ExportSettings = plan.settings;
+  return {
+    version: 1,
+    source: input.source,
+    project: input.project,
+    output: input.output,
+    settings,
+    startedAt: input.startedAt,
+    elapsedMs: input.elapsedMs,
+    panoramas,
+    pointClouds,
+    volumes,
+    warnings: [...input.warnings],
+  };
 }

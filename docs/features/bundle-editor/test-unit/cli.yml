@@ -212,7 +212,7 @@ cases:
     target: "packages/cli/src/commands/export.ts・output/progress.ts・output/json.ts"
     design_ref: "detailed-design.md §3.3、detailed-design.md §3.4、detailed-design.md §3.7"
     spec_file: bundle-editor/packages/cli/test/init.test.ts
-    implemented: false
+    implemented: true
     input: |-
       core の exportBundle を vi.mock で差し替え、onProgress に { phase: aggregate, done: 1, total: 3, entry: d0/cloud/octree.bin } を渡し、onWarning に MASK2D_NVR_MISSING・VOLUME_NOT_VISIBLE・VOLUME_NO_POINTS・VOLUME_NO_POINTS_GRAY・MASK2D_NOT_VISIBLE を §3.3 の params で渡してから結果を返す。標準エラーの isTTY は true。
     expected: |-

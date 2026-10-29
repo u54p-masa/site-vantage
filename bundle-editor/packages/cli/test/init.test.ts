@@ -1,14 +1,20 @@
-// init と export のコマンド(詳細設計 §3.5・§3.6・§3.7・§5.6。test-unit/cli.yml の UT-183・UT-191)。
+// init と export のコマンド(詳細設計 §3.5・§3.6・§3.7・§5.6。test-unit/cli.yml の UT-183・UT-191・UT-192)。
 // 本物の core と合成 bundle M を試験ごとの一時フォルダに置いて呼ぶ。期待する文言は t() で引く。
+// UT-192 だけは core の exportBundle を差し替える(既定は本物を呼ぶ vi.fn。vi.mock は巻き上げられるのでファイル全体に掛かる)。
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BundleEditorError, ERROR_CODES, type ExportResult } from '@bundle-editor/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BundleEditorError, ERROR_CODES, exportBundle, type ExportOptions, type ExportResult } from '@bundle-editor/core';
 import { makeBundleM, makeTempDir, type TempDir } from '../../core/test/synth/index.ts';
 import { exportCommand, renderExport } from '../src/commands/export.ts';
 import { initCommand } from '../src/commands/init.ts';
 import { t } from '../src/i18n/t.ts';
 import type { CliIO, CommandContext, OutputSink } from '../src/output/json.ts';
+
+vi.mock('@bundle-editor/core', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@bundle-editor/core')>();
+  return { ...original, exportBundle: vi.fn(original.exportBundle) };
+});
 
 class Collector implements OutputSink {
   text = '';
@@ -193,5 +199,36 @@ describe('UT-191 export の表示は結果の report・reportPath・maxRssBytes 
       '',
     ]);
     expect(() => t('export.kinds')).toThrow();
+  });
+});
+
+describe('UT-192 export は aggregate の進捗とマスクの警告 5 種を辞書の文言で標準エラーへ出す', () => {
+  const WARNINGS = [
+    { code: 'MASK2D_NVR_MISSING', params: { id: 'M1', dataset: 'd1', panorama: '00001', entry: 'd1/pano/00001.nvr' } },
+    { code: 'VOLUME_NOT_VISIBLE', params: { id: 'V1', name: '柱1' } },
+    { code: 'VOLUME_NO_POINTS', params: { id: 'V2', name: '柱2' } },
+    { code: 'VOLUME_NO_POINTS_GRAY', params: { id: 'V3', name: '柱3' } },
+    { code: 'MASK2D_NOT_VISIBLE', params: { id: 'M2' } },
+  ] as const;
+
+  it('UT-192 1・2. 標準エラーに aggregate の進捗の行と 5 件の警告の文言がこの順で 1 行ずつあり、標準出力に含まない。終了コード 0', async () => {
+    vi.mocked(exportBundle).mockImplementationOnce(async (options: ExportOptions) => {
+      options.onProgress?.({ phase: 'aggregate', done: 1, total: 3, entry: 'd0/cloud/octree.bin' });
+      for (const w of WARNINGS) options.onWarning?.(w);
+      return handResult();
+    });
+    const stdout = new Collector();
+    const stderr = new Collector(true);
+    const code = await exportCommand('in.bundle', exportOptions(join(dir.path, 'out.bundle'), false), {
+      io: { stdout, stderr },
+      signal: new AbortController().signal,
+    });
+    expect(code).toBe(0);
+    const progressLine = t('progress.line', { phase: t('progress.aggregate'), done: 1, total: 3, entry: 'd0/cloud/octree.bin' });
+    const lines = stderr.text.split(/[\r\n]/).map((l) => l.trim()).filter((l) => l !== '');
+    expect(lines).toEqual([progressLine, ...WARNINGS.map((w) => t(`warning.${w.code}`, w.params))]);
+    expect(stdout.text).not.toContain(progressLine);
+    for (const w of WARNINGS) expect(stdout.text).not.toContain(t(`warning.${w.code}`, w.params));
+    expect(stdout.text).toBe(renderExport(handResult()));
   });
 });

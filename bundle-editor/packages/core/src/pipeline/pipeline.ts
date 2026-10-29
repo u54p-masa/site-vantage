@@ -1,4 +1,4 @@
-// 書き出しの流れ(詳細設計 §4.8・§5.1〜§5.5)。roundtrip と export が共通に使う。
+// 書き出しの流れ(詳細設計 §4.8・§5.1〜§5.5・§5.8)。roundtrip と export が共通に使う。
 // 出力先の検査(§4.10)は書き出しの関数が自分で行う。作業領域を作った後の本体は 1 つの try/finally で包む。
 import { createHash } from 'node:crypto';
 import { createReadStream, promises as fsp } from 'node:fs';
@@ -17,15 +17,33 @@ import {
 } from '../errors.ts';
 import { parseHierarchy } from '../potree/hierarchy.ts';
 import { parsePotreeMetadata } from '../potree/potree-cloud.ts';
-import { resolveExportSettings } from '../mask/plan.ts';
-import { reportPathFor, serializeReport } from '../mask/report.ts';
-import type { ExportReport } from '../mask/types.ts';
+import { planMask, type CloudPlan, type MaskPlan, type PanoramaPlan, type PlyPlan } from '../mask/plan.ts';
+import {
+  buildReport,
+  maskWarnings,
+  reportPathFor,
+  serializeReport,
+  type CloudResult,
+  type MaskResults,
+  type PanoramaResult,
+  type PlyResult,
+} from '../mask/report.ts';
+import { loadSharp } from '../mask/tile-blur.ts';
+import type { ExportReport, VolumeColors } from '../mask/types.ts';
 import { MaskProject } from '../project/mask-project.ts';
 import { InlinePool, ThreadPool, type WorkerPool } from '../workers/pool.ts';
-import type { NvrTaskResult, PlyTaskResult, Task, TaskResult } from '../workers/tasks.ts';
+import type { NvrMaskTaskResult, NvrTaskResult, PlyMaskTaskResult, PlyTaskResult, Task, TaskResult } from '../workers/tasks.ts';
 import { ZipReader, type ZipEntry } from '../zip/reader.ts';
 import { ZipWriter } from '../zip/writer.ts';
-import { awaitUnlessAborted, processCloudGroup, withCloudEntry, type CloudGroupOutcome } from './cloud-group.ts';
+import {
+  aggregateCloudColors,
+  awaitUnlessAborted,
+  processCloudGroup,
+  processMaskedCloudGroup,
+  withCloudEntry,
+  type CloudGroupOutcome,
+  type MaskedCloudGroupOutcome,
+} from './cloud-group.ts';
 import type { Mismatch } from './compare.ts';
 import { checkOutput, tempSiblingPath } from './output-guard.ts';
 import { planEntries, type EntryPlan } from './plan.ts';
@@ -130,7 +148,7 @@ export async function roundtrip(options: RoundtripOptions): Promise<RoundtripRes
   }
 }
 
-/** プロジェクトファイルに従って書き出す(01 は計画が空なので全部写す)。 */
+/** プロジェクトファイルに従ってマスクを当てて書き出し、レポートを書く(詳細設計 §5.8)。 */
 export async function exportBundle(options: ExportOptions): Promise<ExportResult> {
   try {
     return await runExport(options);
@@ -220,8 +238,10 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
   if (given === null && !(await isFile(input))) {
     throw new BundleEditorError(ERROR_CODES.PROJECT_BUNDLE_NOT_FOUND, { path: input });
   }
-  // 手順 2: 出力先(入力・プロジェクトファイルと同じなら止める)。
-  const resolved = await checkOutput({ input, output: options.output, project: options.project, force: options.force === true });
+  // 手順 2: 出力先(入力・プロジェクトファイルと同じなら止める)、続けてレポートの書き先を同じ判定に掛ける(§4.18)。
+  const force = options.force === true;
+  const resolved = await checkOutput({ input, output: options.output, project: options.project, force });
+  const reportPath = (await checkOutput({ input, output: reportPathFor(options.output), project: options.project, force })).path;
   const progress = new ProgressReporter(options.onProgress);
 
   // 手順 3: 構造を読み、元 bundle を識別する(serial の違いはエラー、ファイル名・大きさだけの違いは警告)。
@@ -243,33 +263,176 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
       warn({ code: WARNING_CODES.PROJECT_SOURCE_SIZE_DIFFERS, params: { expected: source.size, actual: bundle.reader.fileSize } });
     }
     reportOpened(progress, bundle);
-    // TODO(C): マスクの計画(mask/plan.ts の planMask)・平均色の集計・マスクの仕事の配り方・レポートの書き先の検査(§4.18)と
-    // 一時ファイル経由の改名(§5.8・§5.5)・書き終えた後の警告(§3.3)は未実装。今は計画が空のときの流れ(全部写して空のレポートを書く)だけ。
-    const reportPath = reportPathFor(options.output);
-    return await inWorkspace(options, bundle, resolved.path, progress, async (session) => {
-      const plans = planEntries(bundle, 'export');
-      await writeEntries(session, plans, false);
-      const closed = await session.finish();
-      await session.commit();
-      const report: ExportReport = {
-        version: 1,
-        source: { fileName: basename(input), size: bundle.reader.fileSize, serial: bundle.site.serial },
-        project: { fileName: basename(options.project), sha256: createHash('sha256').update(await fsp.readFile(options.project)).digest('hex') },
-        output: { fileName: basename(options.output), size: closed.size },
-        settings: resolveExportSettings(project.data.export),
-        startedAt,
-        elapsedMs: performance.now() - started,
-        panoramas: [],
-        pointClouds: [],
-        volumes: [],
-        warnings,
-      };
-      await fsp.writeFile(reportPath, serializeReport(report));
-      return { report, reportPath, maxRssBytes: process.resourceUsage().maxRSS * 1024 };
-    });
+    // §5.8 の手順 2: 計画(誤りはすべて作業領域を作る前に出る)。ボリュームも 2D マスクも無ければ空の計画で、全部写す。
+    const plan = await planMask(bundle, project.data, warn);
+    const projectSha256 = createHash('sha256').update(await fsp.readFile(options.project)).digest('hex');
+    // sharp は主スレッドでもプールより前に読み込む(ネイティブの共有ライブラリを worker より先に載せる。§4.16)。
+    if (plan.panoramas.length > 0) await loadSharp();
+
+    let reportTemp: string | null = null;
+    try {
+      return await inWorkspace(options, bundle, resolved.path, progress, async (session) => {
+        // 手順 3: 平均色の集計(要らなければプールを作らず、色だけを決める。§5.10)。
+        const { colors } = await aggregateCloudColors({
+          bundle,
+          plan,
+          pool: session.pool,
+          window: session.window,
+          ...(session.signal === undefined ? {} : { signal: session.signal }),
+          progress,
+        });
+        // 手順 4: 書き出しのループ。
+        const results = await writeMaskEntries(session, plan, colors);
+        // 手順 5: 閉じ、書き終えた後の警告を出し、レポートを一時ファイルに書いて fsync する。
+        const closed = await session.finish();
+        for (const warning of maskWarnings(plan, results)) warn(warning);
+        const report = buildReport({
+          source: { fileName: basename(input), size: bundle.reader.fileSize, serial: bundle.site.serial },
+          project: { fileName: basename(options.project), sha256: projectSha256 },
+          output: { fileName: basename(options.output), size: closed.size },
+          startedAt,
+          elapsedMs: performance.now() - started,
+          plan,
+          results,
+          warnings,
+        });
+        reportTemp = tempSiblingPath(reportPath, '.partial');
+        await writeSynced(reportTemp, serializeReport(report));
+        // 手順 6: bundle を改名し、続けてレポートを改名する。レポートの改名に失敗したら改名した bundle を消す(§5.5)。
+        await session.commit();
+        try {
+          await fsp.rename(reportTemp, reportPath);
+        } catch (error) {
+          await fsp.rm(resolved.path, { force: true }).catch(() => undefined);
+          throw error;
+        }
+        reportTemp = null;
+        return { report, reportPath, maxRssBytes: process.resourceUsage().maxRSS * 1024 };
+      });
+    } finally {
+      if (reportTemp !== null) await fsp.rm(reportTemp, { force: true }).catch(() => undefined);
+    }
   } finally {
     await bundle.close();
   }
+}
+
+/** 中身を書いて fsync してから閉じる(出力先の名前は完成して fsync した一時ファイルの改名でしか現れない。§2.7)。 */
+async function writeSynced(path: string, text: string): Promise<void> {
+  const handle = await fsp.open(path, 'wx');
+  try {
+    await handle.writeFile(text, 'utf8');
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+/** 先読みで配ったマスクの仕事(パノラマの nvrMask・PLY の plyMask)。 */
+type MaskTransformPlan = Extract<EntryPlan, { readonly kind: 'nvr' | 'ply' }>;
+
+/**
+ * マスクを当てる書き出しのループ(§5.8 の手順 4)。エントリを元の順に 1 つずつ書く。nvr は nvrMask、点群のまとまりは候補ノードにだけ octreeNodeMask
+ * (cloud-group.ts の processMaskedCloudGroup)、PLY は plyMask を配り、変えなかったエントリは元の圧縮済みのバイト列を写す。
+ * 先読みは roundtrip の writeEntries と同じく、まだ処理していない点群のまとまりの最初のエントリの手前で止める。
+ */
+async function writeMaskEntries(session: WriteSession, plan: MaskPlan, colors: VolumeColors): Promise<MaskResults> {
+  const { bundle, writer, signal, progress } = session;
+  const reader = bundle.reader;
+  const plans = planEntries(bundle, 'export', plan);
+  const panoramaOf = new Map(plan.panoramas.map((p) => [p.entryIndex, p] as const));
+  const plyOf = new Map(plan.plys.map((p) => [p.entryIndex, p] as const));
+  const cloudOf = new Map(plan.clouds.map((c) => [c.dataset, c] as const));
+
+  // 段の総数: transform は開くパノラマ・候補ノード・処理する PLY の数、write はエントリ数(§3.4)。
+  progress.begin('transform', plan.panoramas.length + plan.clouds.reduce((n, c) => n + c.candidates.length, 0) + plan.plys.length);
+  progress.begin('write', plans.length);
+
+  const panoramas: PanoramaResult[] = [];
+  const clouds: CloudResult[] = [];
+  const plys: PlyResult[] = [];
+  const pending = new Map<number, Promise<TaskResult>>();
+  let next = 0;
+  const groups = new Map<number, { readonly outcome: MaskedCloudGroupOutcome; written: number }>();
+
+  const submit = async (entryPlan: MaskTransformPlan): Promise<void> => {
+    throwIfAborted(signal);
+    const index = entryPlan.entry.index;
+    const bytes = await reader.readBuffer(entryPlan.entry);
+    let task: Task;
+    if (entryPlan.kind === 'nvr') {
+      task = { kind: 'nvrMask', job: (panoramaOf.get(index) as PanoramaPlan).job, bytes };
+    } else {
+      task = { kind: 'plyMask', entry: entryPlan.entry.name, bytes, context: (plyOf.get(index) as PlyPlan).context, colors };
+    }
+    const result = session.pool().run(task, transferListOf(bytes));
+    result.catch(() => undefined);
+    pending.set(index, result);
+  };
+  const prefetch = async (): Promise<void> => {
+    while (next < plans.length && pending.size < session.window) {
+      const p = plans[next] as EntryPlan;
+      if (p.kind === 'cloud' && !groups.has(p.dataset)) return;
+      if (p.kind === 'nvr' || p.kind === 'ply') await submit(p);
+      next++;
+    }
+  };
+
+  for (const entryPlan of plans) {
+    throwIfAborted(signal);
+    await prefetch();
+    const meta = entryPlan.entry;
+    switch (entryPlan.kind) {
+      case 'copy':
+        await writer.copyEntry(meta, await reader.openRawStream(meta));
+        break;
+      case 'nvr':
+      case 'ply': {
+        if (!pending.has(meta.index)) await submit(entryPlan);
+        const result = (await awaitUnlessAborted(pending.get(meta.index) as Promise<TaskResult>, signal)) as NvrMaskTaskResult | PlyMaskTaskResult;
+        pending.delete(meta.index);
+        progress.advance('transform', meta.name);
+        let changed: Uint8Array | null;
+        if (result.kind === 'nvrMask') {
+          panoramas.push({ plan: panoramaOf.get(meta.index) as PanoramaPlan, outcome: result });
+          changed = result.changed ? result.bytes : null;
+        } else {
+          const ply = plyOf.get(meta.index) as PlyPlan;
+          plys.push({ dataset: ply.dataset, folder: ply.folder, outcome: result });
+          changed = result.bytes;
+        }
+        if (changed === null) await writer.copyEntry(meta, await reader.openRawStream(meta));
+        else await writer.addDeflated(meta, bufferOf(changed));
+        break;
+      }
+      case 'cloud': {
+        let group = groups.get(entryPlan.dataset);
+        if (group === undefined) {
+          // まとまりの最初のエントリの番に処理する(先読みはここで止めてあるので、窓はまとまりが使える)。
+          const cloud = cloudOf.get(entryPlan.dataset) as CloudPlan;
+          const outcome = await processMaskedCloudGroup({
+            bundle,
+            plan: cloud,
+            colors,
+            workRoot: session.work,
+            pool: session.pool(),
+            window: session.window,
+            ...(signal === undefined ? {} : { signal }),
+            progress,
+          });
+          group = { outcome, written: 0 };
+          groups.set(entryPlan.dataset, group);
+          clouds.push({ dataset: cloud.dataset, folder: cloud.folder, nodes: outcome.nodes, counts: outcome.counts });
+        }
+        await writeCloudEntry(writer, reader, meta, entryPlan.role, group.outcome);
+        group.written++;
+        if (group.written === 3) await group.outcome.release();
+        break;
+      }
+    }
+    progress.advance('write', meta.name);
+  }
+  return { panoramas, clouds, plys, colors };
 }
 
 /** 段 open の進捗(構造を読み終えた 1 件。entry は bundle_<serial>.json)。 */
@@ -499,7 +662,7 @@ async function writeCloudEntry(
   reader: ZipReader,
   meta: ZipEntry,
   role: Extract<EntryPlan, { readonly kind: 'cloud' }>['role'],
-  outcome: CloudGroupOutcome,
+  outcome: Pick<CloudGroupOutcome, 'same' | 'metadataText' | 'hierarchy' | 'octreePath' | 'octreeSize'>,
 ): Promise<void> {
   if (outcome.same[role]) {
     await writer.copyEntry(meta, await reader.openRawStream(meta));

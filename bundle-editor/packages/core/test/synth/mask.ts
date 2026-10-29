@@ -370,6 +370,8 @@ export interface MakeMaskPotreeOptions {
   readonly rgbMax?: readonly number[] | null;
   /** octree.bin の上のノードの並び('reverse' は記録の順の逆)。 */
   readonly octreeOrder?: readonly string[] | 'reverse';
+  /** 範囲が octree.bin を超えるノード(makePotree の outOfRange)。 */
+  readonly outOfRange?: string;
 }
 
 export interface MaskPotree extends SynthPotree {
@@ -494,6 +496,7 @@ export function makeMaskPotree(options: MakeMaskPotreeOptions = {}): MaskPotree 
     boundingBox: bboxOption,
     ...(rgbMax === null ? {} : { rgbMax }),
     ...(octreeOrder === undefined ? {} : { octreeOrder }),
+    ...(options.outOfRange === undefined ? {} : { outOfRange: options.outOfRange }),
   });
   return { ...potree, node: potree.node, boundingBox: box, scale, offset, nodeBox };
 }
@@ -745,6 +748,21 @@ export function maskProjectText(project: Record<string, unknown>): string {
   return `${JSON.stringify(project, null, 2)}\n`;
 }
 
+// ---- 書き出しの試験の「マスク一式」(test-unit/mask-export.yml の冒頭) ----
+
+/**
+ * 合成 bundle K に当てる「マスク一式」: V1(柱・cut・blur。d0 のパノラマ 0 の真下で d0 のデータセット座標 (0, 0, 0) の点を含む)・
+ * V2(柱・blurColor・none。d1 のデータセット座標 (4, 4, 0)・(4, 4, 4) の色の違う 2 点を含む。平均色がどちらの点の色とも違う)・M1(2D 矩形。対象 d1 のパノラマ 1)。
+ * サイト座標は d0 が (10 − y, x, z)、d1 が (−x, 10 − y, z)。
+ */
+export function maskSetK(): { readonly V1: Record<string, unknown>; readonly V2: Record<string, unknown>; readonly M1: Record<string, unknown> } {
+  return {
+    V1: prismVolume('V1', [9.5, 10.5], [-0.5, 0.5], [-0.5, 0.5], { name: '柱1', pointCloud: 'cut', panorama: 'blur' }),
+    V2: prismVolume('V2', [-4.5, -3.5], [5.5, 6.5], [-0.5, 4.5], { name: '柱2', pointCloud: 'blurColor', panorama: 'none' }),
+    M1: rectMask2d('M1', { dataset: 'd1', index: 1 }, [-10, 10], [-10, 10]),
+  };
+}
+
 // ---- パノラマのマスクの試験(test-unit/mask-pano.yml の UT-251〜UT-265・UT-W75〜UT-W78) ----
 
 /** 計画が作るボリューム(PlannedVolume)と同じ形の値を、軸に沿った柱 [x0,x1] × [y0,y1] z z0〜z1 から素朴に組む。 */
@@ -940,3 +958,16 @@ export function pixelRect(face: number, x0: number, x1: number, y0: number, y1: 
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.add(`${face}:${x}:${y}`);
   return out;
 }
+
+/**
+ * 変えたものとバイト列の違いを突き合わせる試験の合成 bundle K の変種。単色のタイルはぼかしても、1 点だけのノードは keptOne で残しても
+ * 元と同じバイト列に戻りうるので、画像タイルを格子にし、マスク一式の V1 が切る点 (0, 0, 0) のノード r07 に V1 の外の点 (2, 2, 2) を足す。
+ */
+export const MASK_K_GRID: MakeMaskBundleOptions = {
+  datasets: (d) =>
+    d.map((ds) => ({
+      ...ds,
+      panoramas: ds.panoramas.map((p) => ({ ...p, nvr: { ...(p.nvr === false ? {} : p.nvr), content: 'grid' as const } })),
+      potree: ds.folder === 'd0' && ds.potree !== null ? { ...ds.potree, points: [...MASK_GRID_POINTS, { position: [2, 2, 2] as const }] } : ds.potree,
+    })),
+};
