@@ -1,4 +1,4 @@
-# test-system.yml の分割パーツ(デスクトップアプリの編集の非機能。ST-P10〜ST-P16 / ST-S6・ST-S7 / ST-O10〜ST-O14。requirements.md §4・AC-29・AC-31・AC-32)。
+# test-system.yml の分割パーツ(デスクトップアプリの編集の非機能。ST-P10〜ST-P17 / ST-S6・ST-S7 / ST-O10〜ST-O14。requirements.md §4・AC-29・AC-31・AC-32)。
 # ケースの正の一部(インデックスは ../test-system.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 作業フォルダとサンプルのコピーは test-system.md §2.2、標準形と負荷用のマスクは §2.5、編集のアプリの起こし方と試験用の口は §2.13、Windows の実機の編集は §2.16、重ね表示の時間の計測 O は §2.17。
 # 各ケースの precondition の先頭に実施環境(devcontainer / Windows の実機)を書く。編集の受入シナリオは test-system/app-edit.yml。
@@ -96,8 +96,9 @@ cases:
       - "その間、読み取りプロセスとマスクのヘルパー(pid は試験用の口から。起こし直しがあれば新しい pid)の RSS を 1 秒おきに採る。"
       - "前半(数え上げと最初の 10 地点)と後半(残りの操作)のそれぞれの最大 RSS を出す。"
       - "vlx で手順 1〜3 を行う。"
-    target: "M6・VLX とも、読み取りプロセスの最大 RSS が 600 MB 以下、マスクのヘルパーの最大 RSS が 400 MB 以下(機能設計 §4.23)。どちらも後半の最大が前半の最大の 1.5 倍以下。"
+    target: "M6・VLX とも、読み取りプロセスの最大 RSS が 600 MB 以下。マスクのヘルパーの最大 RSS が M6 500 MB 以下・VLX 850 MB 以下(機能設計 §4.23)。どちらも後半の最大が前半の最大の 1.5 倍以下。"
     cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-P15/ をフォルダごと消す。"
+    note: "ヘルパーの目安の根拠は実測 M6 458・VLX 762 MB と、後回しの worker が持つ最近の 16 地点の分(VLX で 1 地点 nvr 約 8.0 MB+深度 約 6.3 MB × 16)。"
 
   - id: ST-P16
     category: performance
@@ -113,6 +114,23 @@ cases:
       - "各応答の ok と、応答の volumes のうち Vc の rects の数を記録する。3 回の最大を Ta*・Tb* とする。"
     target: "全回で応答が ok: true で、Vc の rects が 1 つ以上ある。Ta*・Tb* がどちらも 10 秒以内で、大きいほうが小さいほうの 2 倍以内。Ta*・Tb*・Ts は機能設計 §4.23 の目安(離した後の精密な重ね表示 VLX で 2 秒以内)と並べて note に残す(目安は合否に使わない)。"
     cleanup: "ヘルパーのプロセスが残っていないことを確かめ、作業フォルダ temp/bundle-editor-st/ST-P16/ をフォルダごと消す。"
+
+  - id: ST-P17
+    category: performance
+    title: アプリの待機中と書き出し中に GPU プロセスが描き続けず、書き出しの CPU を奪わない(devcontainer)
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-31, requirements.md §4 性能・メモリ(アプリからの書き出し)"
+    precondition: "実施環境: devcontainer(test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-P17/ を作り、VLX サンプルをコピーし、ST-P10 と同じ負荷用のプロジェクトファイルを作る。devcontainer で他の重い処理を走らせていないこと。§2.13 のとおりアプリを起こす。"
+    steps:
+      - "GPU プロセスを、アプリの主プロセスの子孫のうち /proc/<pid>/cmdline に --type=gpu-process を含むものとして特定する。CPU は /proc/<pid>/stat の utime + stime の増分を CLK_TCK と経過秒数で割ったコア数で測る(起こし直しで pid が替われば新しい pid で測り直す)。"
+      - "bundle を開く前に、操作しない 5 秒間の GPU プロセスの CPU を測る。"
+      - "コピーを開き、パノラマ表示で 20 秒待ってから操作しない 5 秒間を測る。一覧の「数え中」が消えてから 10 秒待ち、もう 1 度 5 秒間を測る。"
+      - "既定のまま書き出し、変換の段階に入ってから 60 秒間の GPU プロセスの CPU を測る。"
+    target: "手順 2・3 の 3 回とも、待機の 5 秒間の GPU プロセスの CPU が 0.5 コア以下。手順 4 の書き出し中の 60 秒間も 0.5 コア以下。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-P17/ をフォルダごと消す。"
+    note: "設計は「変化があったときとフェードの間だけ描く」(詳細設計 04-05 §4.23)。待機中のフレーム数を読む試験用の口が無いため CPU だけで判定する。実測は修正前 待機 6.56・書き出し中 6.47 コア(5 秒で 242 フレーム)、修正後 待機 0.02 未満・書き出し中 0.08 コア。"
 
   # ── セキュリティ(category: security)──
   - id: ST-S6

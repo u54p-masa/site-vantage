@@ -21,14 +21,14 @@
 meta:
   feature: bundle-editor
   kind: functional
-  updated: 2026-10-30
+  updated: 2026-10-31
   parts:                              # このファイルの cases の後に、この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/mask-apply.yml  # マスクの適用(export --project のマスク。FT-33〜FT-51)
     - test-functional/app-viewer.yml  # デスクトップアプリの閲覧の画面と操作(FT-52〜FT-65)
     - test-functional/app-viewer-guard.yml  # デスクトップアプリのプロジェクトファイル・異常系・非破壊・辞書(FT-66〜FT-79)
     - test-functional/app-edit.yml  # デスクトップアプリの編集: 道具・置く・直す・一覧・属性・取り消し・未保存(FT-80〜FT-92)
     - test-functional/app-edit-export.yml  # デスクトップアプリからの書き出し(FT-93〜FT-103)
-    - test-functional/app-edit-guard.yml  # 重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗(FT-104〜FT-115)
+    - test-functional/app-edit-guard.yml  # 重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗・原点から離れた地点の範囲の揃い(FT-104〜FT-116)
 
 cases:
   # ── inspect ──
