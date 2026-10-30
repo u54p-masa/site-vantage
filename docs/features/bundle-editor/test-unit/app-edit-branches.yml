@@ -1,0 +1,197 @@
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定の分岐の網羅: renderer/edit の値の操作・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素と、編集のサービス(数え上げ・編集の状態・プレビュー・書き出しの状態)と view の床の点・ポインタの残りの枝 UT-W170〜UT-W179・UT-W190・UT-W191。詳細設計 §2.11・§2.12・§4.26・§4.27・§5.19〜§5.26)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 前提・基準の値 V0・偽物の渡し方は app-edit.yml の冒頭と同じ。期待は試験の中で作った入力と、その入力から手で決めた値(または同じ関数に別の入力を通した値)との差で書く。
+cases:
+  - id: UT-W170
+    type: whitebox
+    title: "値の操作は対象の id が無ければ同じ値(参照)を返し、2D マスクの id の削除と置き換えは 2D マスクだけを変える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/mask-ops.ts removeMask・replaceVolume・replaceMask2d・replaceVolumeShape・setVolumeAttrs の無い id"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.26"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: true
+    input: |-
+      凍結した V0 に a. 無い id X で削除・ボリュームの置き換え・2D マスクの置き換え・形・属性 b. M を消す・M の対象を番号 3 に替えて置き換える
+    expected: |-
+      1. a はどれも V0 と同じ参照。
+      2. b の masks2d は [] と [番号 3 の M] で、volumes は V0 と同じ参照。
+
+  - id: UT-W171
+    type: whitebox
+    title: "2D マスクの多角形は足す途中と閉じる時の自己交差(極でない)を selfIntersect で拒み、Backspace は最初の頂点だけなら取りやめ、継ぎ目に終わる 2D 矩形は lonMax を 180 にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/placement.ts の 2D マスクの自己交差・popPolygon・rectMask2dShape の lonMax"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: |-
+      a. 2D マスクの (0,0)・(10,10)・(10,0) に (0,10) を足す b. 2D マスクの下書き (0,0)・(10,10)・(10,0)・(0,10) を閉じる・(0,0)・(10,0)・(10,10)・(0,10) を閉じる c. 2 点と 1 点の下書きの Backspace d. 矩形 [0, 170] → [10, −180] と [0, 170] → [10, 179]
+    expected: |-
+      1. a・b の交差は rejected・selfIntersect、b の交差しない並びは closed。
+      2. c は 1 点の下書きと null。d は lonMin 170・lonMax 180 と lonMin 170・lonMax 179。
+
+  - id: UT-W172
+    type: whitebox
+    title: "ハンドルの残りの枝: 選択なし・本体の当たり、奥行き 0 の回転の位置、継ぎ目をまたぐ 2D 矩形の並び、向きが負の辺、2D 矩形の下側の角と辺、効かないハンドル"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/handles.ts pickHandle・volumeHandles・mask2dHandles・dragVolume・dragMask2d の残りの枝"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.19、functional-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: true
+    input: |-
+      a. 当たりを選択 null・押した下が選択中・別のマスクで b. 中心 (1,2)・幅 4・奥行き 0 の矩形の並び c. 2D 矩形 lat 10〜20・lon 170〜−170 の並び d. A の辺 0 を y −1 → −2・辺 3 を x −2 → −3、頂点・高さのハンドル e. M の角 0 を (8,27)・角 3 を (22,28)・辺 0 を緯度 −95 へ、頂点のハンドル
+    expected: |-
+      1. a は null・本体・null。b の回転は (1,2,0)。c の角は (10,170)・(10,−170)・(20,−170)・(20,170)、辺の経度の絶対値は 180・170・180・170。
+      2. d は中心 (0,−0.5)・奥行き 3 と中心 (−0.5,0)・幅 5、頂点・高さは A と同じ参照。e は lat 8〜20・lon 27〜40、lat 10〜22・lon 28〜40、latMin −90、頂点は M と同じ参照。
+
+  - id: UT-W173
+    type: whitebox
+    title: "一覧の残りの枝: 要約に無い地点とデータセット、数えられない状態と結果の無い鍵、無い対象の 2D マスク、多角形のボリュームと 2D マスクの中心"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/mask-list.ts panoLabel・volumeRange・panoramasNote・maskListItems・panoMarks・foundPanoramas・volumeCamera・mask2dCenter の残りの枝"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.23、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    implemented: true
+    input: |-
+      a. 要約に無い鍵・データセットの無い地点の文言 b. 結果なしで failed と available の効く範囲、available と failed の属性の文言 c. 対象 ds-z / 9 の 2D マスクを足し、A の結果だけを持つ状態で一覧・印(available・unavailable・failed)・写るパノラマ d. B と同じ外接箱の矩形のカメラ、経度 170・−170・175 の多角形と点の無い多角形の中心
+    expected: |-
+      1. a は鍵のまま・「 / 00007」。b は「数えられません」・「数え中 0 / 0」・null・「数えられません」(辞書の文言)。
+      2. c の 2D マスクの範囲は「ds-z / 9」、印は available で P 2・Q 1、ほかは P 1。写るパノラマは A が [P, Q]・B が []。
+      3. d のカメラは矩形と同じで注視点 (1,1,0.5)。中心は緯度 0・経度 (170 + 190 + 175) / 3、点が無ければ NaN。
+
+  - id: UT-W174
+    type: whitebox
+    title: "書き出しのダイアログの値の残りの枝: 塗りつぶしの強さの初期値、塗りつぶしの書き込み、要約に無いデータセットと地点でも点群でもないエントリ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/export-form.ts initialExportForm・writeExportForm・entryLabel の残りの枝"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.25"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    implemented: true
+    input: |-
+      既定値を gaussian 1.0・mosaic 2.0 に差し替えて a. fill・強さ 7 と fill・強さなしの初期値 b. 強さ 3 の値と空の値に fill を書く・mosaic 9 を書く c. 要約に無い d9 の地点・d0/info.json・manifest.json の表示
+    expected: |-
+      1. a は強さ 7 と 1.0。b の fill は強さを書かず 3 を残し(空の値は method だけ)、mosaic は 9 を書く。
+      2. c は pano(データセット d9)・other・other。
+
+  - id: UT-W175
+    type: whitebox
+    title: "正規化できない形(極を囲む)の塗りは空の画素で、矩形の輪郭は経度の辺を東向きに分け、継ぎ目をまたぐ矩形は 20° の幅で分ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/pano-mask-raster.ts rasterMask2d の正規化できない形・outlineMask2d の矩形"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §4.27"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/pano-mask-raster.test.ts
+    implemented: true
+    input: |-
+      a. 極を囲む多角形 (80,0)・(80,120)・(80,−120) を正距円筒 16 × 8 とキューブ 4 で塗る b. M の輪郭 c. lat 10〜20・lon 170〜−170 の輪郭の最初の辺
+    expected: |-
+      1. a は 128 画素・6 面 × 16 画素ですべて 0。
+      2. b の下の辺は経度 30〜40 を 1° ずつ東へ、上の辺は 40〜30 を西へ、右と左の辺の端は角 (10,40)・(20,40)・(20,30)・(10,30)。c は 21 点で端と真ん中が 170・−180・−170。
+
+  - id: UT-W176
+    type: whitebox
+    title: "数え上げの残りの枝: 使われなくなった鍵の結果を捨てる、待ちの間の書き出しと閉じる、取り消した要求の進み具合と終わりと失敗、total の欠け、失敗の種類"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/hit-count.service.ts HitCountService の残りの枝"
+    design_ref: "detailed-design.md §5.23、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
+    implemented: true
+    input: |-
+      a. B の結果を持った後に B を消す・値を null にする b. 待ちの間に書き出しを始め 1 秒進める・終える、待ちの間に閉じる(2 回) c. 3 回送り、今の要求に total の欠けた進み具合を 3 回、取り消した要求の進み具合・終わり・失敗 d. 失敗が ABORTED・MASK_SERVICE_UNAVAILABLE・Error('boom')
+    expected: |-
+      1. a は B の鍵の結果を捨て、null で結果は空。b は書き出しの間と閉じた後は送らず、終えると 1 回送る。閉じると結果と理由が空。
+      2. c の total は 0、次に 5 の後の欠けは 5 のまま。取り消した要求の事象は結果・状態・理由を変えず、今の要求が終わると書き出しの開始で取り消す要求が無い。
+      3. d は順に available・unavailable(理由なし)と failed・{INTERNAL, {message: 'boom'}}。
+
+  - id: UT-W177
+    type: whitebox
+    title: "EditStore の残りの枝: 既定の履歴と id、値が無いとき、書き出し中の道具と置く操作、選択なしのキー、2D マスクの頂点の削除と自己交差、ボリュームのドラッグの確定、置いている途中の床の高さ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-store.service.ts EditStore の残りの枝"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、detailed-design.md §5.19、detailed-design.md §5.20"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      a. 履歴と id を渡さずに作って足す・取り消す・書き出し中にする b. 閉じた値・形の違う値で足す・消す・属性・多角形にする・ドラッグ・取り消し・やり直し c. 書き出し中に道具・矩形・多角形・2D マスク、select への切り替え d. 選択なしで消す・頂点・無い id の属性・Delete・Enter・ドラッグなしの dragTo・1 点の多角形に moveRect と Backspace・閉じる e. 2D 多角形の頂点 1 を消す・頂点のドラッグで交差 f. A を本体のドラッグで中心 (3,3) へ g. 置いていない・矩形の床 1.5・多角形の床 −0.5 の床の高さ
+    expected: |-
+      1. a の id は UUID v4 の形、canRedo は取り消しの後だけ真で書き出し中は偽。b は null か偽で値を作らない。c は道具を変えず置かず null、select には替わる。
+      2. d はどれも偽か変化なしで、Backspace は置いている途中を取りやめる。e は頂点を 3 つにし、交差は selfIntersect で戻す。
+      3. f は確定して B は同じ参照、取り消せる。g は 0・1.5・−0.5。
+
+  - id: UT-W178
+    type: whitebox
+    title: "プレビューの残りの枝: 同じ地点・地点なし、画像にする間の取り消し、失敗の種類と古い失敗、差し替え口が無いとき"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/preview.service.ts PreviewService の残りの枝"
+    design_ref: "detailed-design.md §5.24、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    implemented: true
+    input: |-
+      a. ON で P を渡した後に P・null を渡す b. 応答の後、画像にする間に OFF c. 区画 3 を差し替えた後の要求が ABORTED・MASK_SERVICE_UNAVAILABLE・NVR_FORMAT で失敗、取り消した要求の失敗 d. 差し替え口が null のまま応答
+    expected: |-
+      1. a の P は送り直さず取り消さない、null は取り消して送らない。b は差し替えない。
+      2. c は順に理由なし・理由なし・NVR_FORMAT で、どれも差し替えを戻さず busy は偽。取り消した要求の失敗は理由を出さず busy を変えない。d は差し替えずに busy を下ろす。
+
+  - id: UT-W179
+    type: whitebox
+    title: "書き出しの状態の残りの枝: 押せないときの開く、検査中の閉じる、始められない submit、設定の書き込み、片方だけの上書き、走っていない中止と開く、進捗と警告の事象"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/export-session.service.ts ExportSession の残りの枝"
+    design_ref: "detailed-design.md §5.25、detailed-design.md §5.26"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: true
+    input: |-
+      a. starting で開く、検査中に閉じる、検査の後に閉じる b. bundle なし・値なし・書き出し中の submit c. mosaic 2.5・gray で submit d. 既にあるのが bundle だけ・report だけ e. 走っていない中止・終わっていない開く・終わった後の中止、確かめを断る開く f. 書き出し前・中止中の進捗、警告、中止した後の進捗
+    expected: |-
+      1. a は開かず、検査中は閉じず、検査の後は閉じて理由を消す。b は何も呼ばない。c は書き出し設定に mosaic 2.5・gray を書いて save → 検査。d は上書きの確認に片方だけを渡す。
+      2. e は exportAbort を呼ばず偽で、断ると開かない。f は行が無い・終わった後は変えず、中止中は aborting のまま進捗を入れ、警告は行も readOnly も変えない。
+
+  - id: UT-W190
+    type: whitebox
+    title: "床の点の残りの枝: カメラを含むノードは円錐を見ずに読み、カメラの後ろの点は捨て、同じ画素の遠い点は近い点に勝たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/point-pick.ts pickFloorPoint の残りの枝"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.18"
+    spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
+    implemented: true
+    input: |-
+      カメラ (0,0,10)・原点向き・画面の真ん中で、カメラを含む箱 [−1,1]² × [−1,21] のノードに a. 後ろ (0,0,20)・近い (0,0,1)・遠い (0,0,0) b. 後ろ・遠い・近い c. 後ろだけ
+    expected: |-
+      1. a・b は (0,0,1)、c は null。
+
+  - id: UT-W191
+    type: whitebox
+    title: "EditPointer は押していない間の動き・離しを捨て、ハンドルと矩形の道具の動き・離しはそれぞれへ渡し、選ぶ道具は 5 px 未満の離しだけを選ぶクリックにする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-pointer.ts EditPointer の move・up"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.17"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    implemented: true
+    input: |-
+      a. 押さずに move・up b. ハンドルの上と矩形の道具で押して 3 px 動かして離す c. 選ぶ道具で 4.9 px と 5 px 動かして離す
+    expected: |-
+      1. a は何も渡さず行き先は null。b は押す・動かす・離すがハンドル・矩形の道具だけへ届く。
+      2. c の 4.9 px は視点の操作の後に選ぶクリック、5 px は視点の操作だけ。

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(マスクの適用の方向と画素 mask/projection.ts・柱と 2D マスクの判定 mask/geometry.ts の UT-210〜UT-222 / UT-W65・UT-W66。詳細設計 §4.13・§4.14)。
+# test-unit.yml の分割パーツ(マスクの適用の方向と画素 mask/projection.ts・柱と 2D マスクの判定 mask/geometry.ts の UT-210〜UT-222 / UT-W65〜UT-W67。詳細設計 §4.13・§4.14)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 期待値は本体の projection.ts・geometry.ts を通さず手で決めた値で持つ(詳細設計 §5.7)。浮動小数の比較は差 1e-9 以内(画素の番号・内外・誤りのコードは完全一致)。
 # 「位置」は段の画像の上の連続の座標(左上が原点、画素 i の中心は i + 0.5)、「画素」は整数の番号。正距円筒の最上段は W = 512・H = 256、キューブの最上段の面は N = 128(makeMaskNvr の既定の大きさ)。
@@ -243,3 +243,19 @@ cases:
     expected: |-
       1. a はどれも中。
       2. b はどちらも外。
+
+  - id: UT-W67
+    type: whitebox
+    title: "t_in の交点の置き場は辺の数の 2 倍まで広げ、頂点を通る視線の同じ t は 1 つとして見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/geometry.ts rayEntry の交点の置き場と同じ t の飛ばし"
+    design_ref: "detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: true
+    input: |-
+      a. 矩形 [2,4] × [−1,1]・z −1〜2 の各辺を 5 つに分けた 20 頂点の多角形と 4 頂点の同じ形に、(0,0,0)→(1,0,0)・(3,3,0)→(0,−1,0)・(3,0,0)→(1,0,0)・(0,3,0)→(1,0,0) b. 長方形 [0,10] × [0,1]・z 0〜1 の下の辺を 1 m ずつ 10 本に分けて (2,0) から並べた 13 頂点に、(−1,0,0.5)→(1,0,0)(交点 22 個のうち入口の t が 17 番目以降) c. 正方形 [0,4]²・z 0〜1 に (5,5,0.5) から (1,1,0) と (−1,−1,0)
+    expected: |-
+      1. a は 20 頂点も 4 頂点も順に 2・2・0・当たらない。b は 1。
+      2. c の (1,1,0)(背後の頂点 2 つを通る)は当たらない、(−1,−1,0) は 1。

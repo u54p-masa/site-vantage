@@ -1,4 +1,4 @@
-// renderer/edit/pano-mask-raster.ts(詳細設計 §4.26・§4.27。test-unit/app-edit.yml の UT-616)。
+// renderer/edit/pano-mask-raster.ts(詳細設計 §4.26・§4.27。test-unit/app-edit.yml の UT-616、app-edit-branches.yml の UT-W175)。
 // 期待の画素の集合は、画素の中心の方向を試験の中で手で求めて core の mask2dContains に通して作る。
 import { describe, expect, it } from 'vitest';
 import { mask2dContains, normalizeMask2d, type Mask2d } from '@bundle-editor/core/geometry';
@@ -70,5 +70,28 @@ describe('UT-616 2D マスクの塗りの画素は core の mask2dContains の�
     for (const [, lon] of seam) expect(lon >= 170 || lon <= -170).toBe(true);
     // 多角形の輪郭は頂点の数の辺。
     expect(outlineMask2d(poly)).toHaveLength(3);
+  });
+});
+
+describe('UT-W175 正規化できない形(極を囲む)の塗りは空の画素で、矩形の輪郭は経度の辺を東向きに分け、継ぎ目をまたぐ矩形は 20° の幅で分ける', () => {
+  const pole: Mask2d = { ...M, shape: { type: 'polygon', points: [[80, 0], [80, 120], [80, -120]] } };
+
+  it('UT-W175 1. 極を囲む多角形は正距円筒もキューブも全部 0(大きさは同じ)', () => {
+    expect(() => normalizeMask2d(pole)).toThrow();
+    const eq = rasterMask2d(pole, 'equirect', 16, 8);
+    expect(eq.map((a) => [a.length, a.reduce((s, x) => s + x, 0)])).toEqual([[128, 0]]);
+    const cube = rasterMask2d(pole, 'cubemap', 4);
+    expect(cube.map((a) => [a.length, a.reduce((s, x) => s + x, 0)])).toEqual(Array.from({ length: 6 }, () => [16, 0]));
+  });
+
+  it('UT-W175 2. 矩形の輪郭は 4 辺で、緯度の辺は東向き・西向きに lonMin〜lonMax を分け、角を共有する', () => {
+    const [south, east, north, west] = outlineMask2d(M);
+    expect(south!.map((p) => p[1])).toEqual([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+    expect(south!.every((p) => p[0] === 10)).toBe(true);
+    expect(north!.map((p) => p[1])).toEqual([40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30]);
+    expect([east![0], east![east!.length - 1], west![0], west![west!.length - 1]]).toEqual([[10, 40], [20, 40], [20, 30], [10, 30]]);
+    const seam = outlineMask2d(across)[0]!;
+    expect(seam).toHaveLength(21);
+    expect([seam[0], seam[10], seam[20]]).toEqual([[10, 170], [10, -180], [10, -170]]);
   });
 });

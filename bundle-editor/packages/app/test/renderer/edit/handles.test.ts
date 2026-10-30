@@ -1,4 +1,4 @@
-// renderer/edit/handles.ts(詳細設計 §4.26・機能設計 §2.19。test-unit/app-edit.yml の UT-610・UT-611)。
+// renderer/edit/handles.ts(詳細設計 §4.26・機能設計 §2.19。test-unit/app-edit.yml の UT-610・UT-611、app-edit-branches.yml の UT-W172)。
 import { describe, expect, it } from 'vitest';
 import { rectPolygon, type Volume } from '@bundle-editor/core/geometry';
 import { dragHeight, dragVolume, pickHandle, type Handle, type ScreenHandle } from '../../../src/renderer/edit/handles.ts';
@@ -103,5 +103,43 @@ describe('ハンドルの並びと 2D マスク・高さの補いの分岐(詳�
     expect(dragHeight(A, 'bottom', [0, 0], [10, 0, 5], [-1, 0, 0])?.zBottom).toBe(1.99);
     const edge0 = rect(dragVolume({ volume: A, handle: { kind: 'edge', index: 2 }, start: [0, 1], current: [0, 3] }));
     expect([edge0.center, edge0.depth]).toEqual([[0, 1], 4]);
+  });
+});
+
+describe('UT-W172 ハンドルの残りの枝: 選択なし・本体の当たり、奥行き 0 の回転の位置、継ぎ目をまたぐ 2D 矩形の並び、向きが負の辺、2D 矩形の下側の角と辺、効かないハンドル', () => {
+  it('UT-W172 1. 当たりは選択が無ければ null、本体は押した下が選択中のマスクのときだけ', () => {
+    const handles = [at({ kind: 'corner', index: 0 }, 100, 100)];
+    expect(pickHandle(handles, [0, 0], null, 'A')).toBeNull();
+    expect(pickHandle(handles, [0, 0], 'A', 'A')).toEqual({ kind: 'body' });
+    expect(pickHandle(handles, [0, 0], 'A', 'B')).toBeNull();
+  });
+
+  it('UT-W172 2. 奥行き 0 の矩形の回転のハンドルは中心に置き、継ぎ目をまたぐ 2D 矩形の角と辺は東向きの並び', async () => {
+    const { mask2dHandles, volumeHandles } = await import('../../../src/renderer/edit/handles.ts');
+    const flat: Volume = { ...A, shape: { type: 'rect', center: [1, 2], width: 4, depth: 0, rotationDeg: 0 } };
+    expect(volumeHandles(flat).find((h) => h.handle.kind === 'rotate')?.position).toEqual([1, 2, 0]);
+    const seam = mask2dHandles({ id: 'S', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -170 } });
+    expect(seam.filter((h) => h.handle.kind === 'corner').map((h) => h.position)).toEqual([[10, 170, 0], [10, -170, 0], [20, -170, 0], [20, 170, 0]]);
+    expect(seam.filter((h) => h.handle.kind === 'edge').map((h) => [h.position[0], Math.abs(h.position[1])])).toEqual([[10, 180], [15, 170], [20, 180], [15, 170]]);
+  });
+
+  it('UT-W172 3. 3D 矩形の辺 0・3 は向かいの辺を固定し、矩形に効かないハンドルは同じ値', () => {
+    // A: 中心 (0,0)・幅 4・奥行き 2。辺 0 は −v(y = −1)側、辺 3 は −u(x = −2)側。
+    const e0 = rect(dragVolume({ volume: A, handle: { kind: 'edge', index: 0 }, start: [0, -1], current: [0, -2] }));
+    expect([e0.center, e0.width, e0.depth]).toEqual([[0, -0.5], 4, 3]);
+    const e3 = rect(dragVolume({ volume: A, handle: { kind: 'edge', index: 3 }, start: [-2, 0], current: [-3, 0] }));
+    expect([e3.center, e3.width, e3.depth]).toEqual([[-0.5, 0], 5, 2]);
+    expect(dragVolume({ volume: A, handle: { kind: 'vertex', index: 0 }, start: [0, 0], current: [1, 1] })).toBe(A);
+    expect(dragVolume({ volume: A, handle: { kind: 'height', which: 'top' }, start: [0, 0], current: [1, 1] })).toBe(A);
+  });
+
+  it('UT-W172 4. 2D 矩形の角 0・3 と辺 0 は緯度の下側・経度の西側を動かし、頂点のハンドルは同じ値', async () => {
+    const { dragMask2d } = await import('../../../src/renderer/edit/handles.ts');
+    const { M } = await import('./fixtures.ts');
+    const r = (m: ReturnType<typeof dragMask2d>) => m.shape;
+    expect(r(dragMask2d(M, { kind: 'corner', index: 0 }, [10, 30], [8, 27]))).toEqual({ type: 'rect', latMin: 8, latMax: 20, lonMin: 27, lonMax: 40 });
+    expect(r(dragMask2d(M, { kind: 'corner', index: 3 }, [20, 30], [22, 28]))).toEqual({ type: 'rect', latMin: 10, latMax: 22, lonMin: 28, lonMax: 40 });
+    expect(r(dragMask2d(M, { kind: 'edge', index: 0 }, [10, 35], [-95, 35]))).toEqual({ type: 'rect', latMin: -90, latMax: 20, lonMin: 30, lonMax: 40 });
+    expect(dragMask2d(M, { kind: 'vertex', index: 0 }, [10, 30], [0, 0])).toBe(M);
   });
 });

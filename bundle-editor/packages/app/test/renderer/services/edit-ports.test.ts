@@ -1,8 +1,8 @@
-// renderer/services/edit-ports.ts の readerMaskRequests(詳細設計 §3.13・§5.23・§5.24。test-unit/app-edit-ports.yml の UT-628・UT-W169)。
+// renderer/services/edit-ports.ts の readerMaskRequests と誤りの形(詳細設計 §3.13・§5.23・§5.24。test-unit/app-edit-ports.yml の UT-628・UT-W169・UT-W192)。
 // UT-628 は request の引数を記録して応答を外から決める偽の ReaderClient(型は実物の request だけを Pick する)、UT-W169 は MessageChannel でつないだ本物の ReaderClient。
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
-import { readerMaskRequests, type MaskCheckOutputArgs, type MaskCountArgs, type MaskOverlayArgs, type MaskPreviewArgs } from '../../../src/renderer/services/edit-ports.ts';
+import { errorCode, readerMaskRequests, toProtocolError, type MaskCheckOutputArgs, type MaskCountArgs, type MaskOverlayArgs, type MaskPreviewArgs } from '../../../src/renderer/services/edit-ports.ts';
 import { ReaderClient, ReaderRequestError, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { ToReader } from '../../../src/shared/protocol.ts';
 import type { BundleSummary } from '../../../src/shared/summary.ts';
@@ -178,5 +178,16 @@ describe('UT-W169 readerMaskRequests を本物の ReaderClient につなぐと�
       expect((await preview).tiles.map((t) => t.index)).toEqual([98]);
       s.close();
     }
+  });
+});
+
+describe('UT-W192 誤りのコードと口の形: ProtocolError の形でない誤りは INTERNAL で、Error は message・それ以外は文字列にし、params の無い誤りは空の params', () => {
+  it('UT-W192 errorCode と toProtocolError', () => {
+    expect([errorCode({ code: 'X' }), errorCode(new Error('e')), errorCode(null), errorCode({ code: 1 }), errorCode('ABORTED')]).toEqual(['X', 'INTERNAL', 'INTERNAL', 'INTERNAL', 'INTERNAL']);
+    expect(toProtocolError({ code: 'X', params: { a: 1 } })).toEqual({ code: 'X', params: { a: 1 } });
+    expect(toProtocolError({ code: 'X' })).toEqual({ code: 'X', params: {} });
+    expect(toProtocolError(new Error('boom'))).toEqual({ code: 'INTERNAL', params: { message: 'boom' } });
+    expect(toProtocolError('text')).toEqual({ code: 'INTERNAL', params: { message: 'text' } });
+    expect(toProtocolError(null)).toEqual({ code: 'INTERNAL', params: { message: 'null' } });
   });
 });

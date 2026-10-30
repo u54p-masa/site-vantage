@@ -1,4 +1,4 @@
-// renderer/view/point-pick.ts(詳細設計 §4.27。test-unit/app-edit.yml の UT-621)。
+// renderer/view/point-pick.ts(詳細設計 §4.27。test-unit/app-edit.yml の UT-621、app-edit-branches.yml の UT-W190)。
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { pickFloorPoint, type PickNode } from '../../../src/renderer/view/point-pick.ts';
@@ -51,5 +51,18 @@ describe('UT-621 床の点は画面で 6 px 以内に描いている点のうち
     const far = pickFloorPoint([N1, N2], c, [sx + 6.1, sy], W, H);
     expect(far === null || far[0] !== p2[0]).toBe(true);
     expect(pickFloorPoint([N1, N2], c, [10, 10], W, H)).toBeNull();
+  });
+});
+
+describe('UT-W190 床の点の残りの枝: カメラを含むノードは円錐を見ずに読み、カメラの後ろの点は捨て、同じ画素の遠い点は近い点に勝たない', () => {
+  it('UT-W190 カメラ (0,0,10) を含む箱のノードで、後ろ (0,0,20)・近い (0,0,1)・遠い (0,0,0) の順に並べても近い点を取る', () => {
+    const c = camera();
+    const box: PickNode['box'] = { min: [-1, -1, -1], max: [1, 1, 21] };
+    const behind: [number, number, number] = [0, 0, 20];
+    const near: [number, number, number] = [0, 0, 1];
+    const far: [number, number, number] = [0, 0, 0];
+    expect(pickFloorPoint([node([behind, near, far], box)], c, [W / 2, H / 2], W, H)).toEqual(near);
+    expect(pickFloorPoint([node([behind, far, near], box)], c, [W / 2, H / 2], W, H)).toEqual(near);
+    expect(pickFloorPoint([node([behind], box)], c, [W / 2, H / 2], W, H)).toBeNull();
   });
 });

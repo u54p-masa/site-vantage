@@ -1,4 +1,4 @@
-// renderer/edit/export-form.ts(詳細設計 §4.26・§5.25。test-unit/app-edit.yml の UT-615)。
+// renderer/edit/export-form.ts(詳細設計 §4.26・§5.25。test-unit/app-edit.yml の UT-615、app-edit-branches.yml の UT-W174)。
 // 既定値は幾何の入口の EXPORT_DEFAULTS を差し替えて試す(gaussian 1.0・mosaic 2.0)。
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -57,5 +57,26 @@ describe('UT-615 書き出しのダイアログの値: 初期値は既定値で�
     for (const name of ['site.zip', 'site', '.bundle', 'a.b.bundle']) {
       expect(defaultOutputPath(`/d/${name}`)).toBe(`/d/${parse(name).name}_masked.bundle`);
     }
+  });
+});
+
+describe('UT-W174 書き出しのダイアログの値の残りの枝: 塗りつぶしの強さの初期値、塗りつぶしの書き込み、要約に無いデータセットと点群でも地点でもないエントリ', () => {
+  it('UT-W174 1. 塗りつぶしの強さはプロジェクトの値、無ければ既定の方式の既定値', () => {
+    expect(initialExportForm({ panorama: { method: 'fill', strengthDeg: 7 } })).toEqual({ method: 'fill', strengthDeg: 7, color: 'average' });
+    expect(initialExportForm({ panorama: { method: 'fill' } })).toEqual({ method: 'fill', strengthDeg: 1.0, color: 'average' });
+  });
+
+  it('UT-W174 2. 塗りつぶしの書き込みは強さを書かず、持っていた強さを残す', () => {
+    const value = { panorama: { method: 'gaussian' as const, strengthDeg: 3 } };
+    expect(writeExportForm(value, { method: 'fill', strengthDeg: 9, color: 'gray' })['panorama']).toEqual({ method: 'fill', strengthDeg: 3 });
+    expect(writeExportForm({}, { method: 'fill', strengthDeg: 9, color: 'gray' })['panorama']).toEqual({ method: 'fill' });
+    expect(writeExportForm(value, { method: 'mosaic', strengthDeg: 9, color: 'gray' })['panorama']).toEqual({ method: 'mosaic', strengthDeg: 9 });
+  });
+
+  it('UT-W174 3. 要約に無いデータセットはフォルダ名で出し、地点でも点群でもないエントリは other', () => {
+    const summary = { datasets: [{ position: 0, folder: 'd0', displayName: '1 階' }] } as never;
+    expect(entryLabel('d9/pano/00001.nvr', summary)).toEqual({ kind: 'pano', dataset: 'd9', panorama: '00001' });
+    expect(entryLabel('d0/info.json', summary)).toEqual({ kind: 'other', entry: 'd0/info.json' });
+    expect(entryLabel('manifest.json', summary)).toEqual({ kind: 'other', entry: 'manifest.json' });
   });
 });

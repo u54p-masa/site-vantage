@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの編集のうちレンダラが読み取りプロセスと話す口: ReaderClient のヘルパーの状態と数え上げの進み具合の振り分け・readerMaskRequests のつなぎと区画の番号の直し UT-627・UT-628 / UT-W168・UT-W169。詳細設計 §3.13・§4.22・§5.23・§5.24)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179)から採る。
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラが読み取りプロセスと話す口: ReaderClient のヘルパーの状態と数え上げの進み具合の振り分け・readerMaskRequests のつなぎと区画の番号の直し UT-627・UT-628 / UT-W168・UT-W169、誤りのコードと口の形 UT-W192。詳細設計 §3.13・§4.22・§5.23・§5.24)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Electron と読み取りプロセスは起こさない。ReaderClient の相手側は Node の MessageChannel の片側で、試験が読み取りプロセスの知らせ(shared/protocol.ts の形)を手で流し、届いた cancel を記録する。V1・V2 は volumeShapeKey の鍵 1 つを持つ countProgress の volumes の値。
 cases:
@@ -68,3 +68,19 @@ cases:
       1. a の onProgress は {volumes: V1} で 1 回、count は undefined で解決する。
       2. b は相手側に {t: 'cancel', id} が届き、preview は ABORTED で拒否する。
       3. c はどちらも例外を出さず index 98(正距円筒の段 3 の始まり 96 + 2)。
+
+  - id: UT-W192
+    type: whitebox
+    title: "誤りのコードと口の形: ProtocolError の形でない誤りは INTERNAL で、Error は message・それ以外は文字列にし、params の無い誤りは空の params"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-ports.ts errorCode・toProtocolError"
+    design_ref: "detailed-design.md §5.23、detailed-design.md §5.24"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-ports.test.ts
+    implemented: true
+    input: |-
+      a. errorCode に {code: 'X'}・Error・null・{code: 1}・文字列 b. toProtocolError に {code, params}・{code}・Error('boom')・文字列 'text'・null
+    expected: |-
+      1. a は X の後はすべて INTERNAL。
+      2. b は順に同じ値・params {}・{INTERNAL, {message: 'boom'}}・{INTERNAL, {message: 'text'}}・{INTERNAL, {message: 'null'}}。

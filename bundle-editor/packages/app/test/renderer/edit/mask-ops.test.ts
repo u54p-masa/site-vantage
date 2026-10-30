@@ -1,4 +1,4 @@
-// renderer/edit/mask-ops.ts(詳細設計 §2.11・§4.26。test-unit/app-edit.yml の UT-600〜UT-603)。
+// renderer/edit/mask-ops.ts(詳細設計 §2.11・§4.26。test-unit/app-edit.yml の UT-600〜UT-603、app-edit-branches.yml の UT-W170)。
 import { describe, expect, it } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import {
@@ -100,5 +100,29 @@ describe('UT-603 多角形にするは矩形の 4 隅を反時計回りの頂点
     }
     const value = v0();
     expect(toPolygon(value, 'B')).toBe(value);
+  });
+});
+
+describe('UT-W170 値の操作は対象の id が無ければ同じ値(参照)を返し、2D マスクの id の削除は 2D マスクだけを減らす', () => {
+  it('UT-W170 1. 無い id の削除・置き換え・形・属性は同じ参照', async () => {
+    const { replaceMask2d, replaceVolume } = await import('../../../src/renderer/edit/mask-ops.ts');
+    const value = deepFreeze(v0());
+    expect(removeMask(value, 'X')).toBe(value);
+    expect(replaceVolume(value, { ...A, id: 'X' })).toBe(value);
+    expect(replaceMask2d(value, { ...M, id: 'X' })).toBe(value);
+    expect(replaceVolumeShape(value, 'X', A.shape)).toBe(value);
+    expect(setVolumeAttrs(value, 'X', { name: 'x' })).toBe(value);
+  });
+
+  it('UT-W170 2. 2D マスクの id の削除と置き換え', async () => {
+    const { replaceMask2d } = await import('../../../src/renderer/edit/mask-ops.ts');
+    const value = deepFreeze(v0());
+    const removed = removeMask(value, 'M');
+    expect(removed.masks2d).toEqual([]);
+    expect(removed.volumes).toBe(value.volumes);
+    const moved = { ...M, target: { dataset: 'ds-a', index: 3 } };
+    const replaced = replaceMask2d(value, moved);
+    expect(replaced.masks2d).toEqual([moved]);
+    expect(replaced.volumes).toBe(value.volumes);
   });
 });

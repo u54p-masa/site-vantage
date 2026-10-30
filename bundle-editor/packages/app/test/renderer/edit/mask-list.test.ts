@@ -1,4 +1,4 @@
-// renderer/edit/mask-list.ts(詳細設計 §4.26・§5.23。test-unit/app-edit.yml の UT-613・UT-614)。
+// renderer/edit/mask-list.ts(詳細設計 §4.26・§5.23。test-unit/app-edit.yml の UT-613・UT-614、app-edit-branches.yml の UT-W173)。
 import { describe, expect, it } from 'vitest';
 import type { Mask2d, Vec3, Volume } from '@bundle-editor/core/geometry';
 import { mask2dCenter, maskListItems, panoMarks, volumeCamera, type CountResult } from '../../../src/renderer/edit/mask-list.ts';
@@ -90,5 +90,46 @@ describe('UT-614 一覧から移るとき、ボリュームは水平の向きを
     const [lat, lon] = mask2dCenter(across);
     expect(lat).toBe(15);
     expect(Math.abs(Math.abs(lon) - 180)).toBeLessThanOrEqual(1e-9);
+  });
+});
+
+describe('UT-W173 一覧の残りの枝: 要約に無い地点とデータセット、数えられない状態と結果の無い鍵、無い対象の 2D マスク、多角形のボリュームと 2D マスクの中心', () => {
+  it('UT-W173 1. 地点の文言は要約に無い鍵なら鍵のまま、データセットが無ければ表示名を空にする', async () => {
+    const { panoLabel } = await import('../../../src/renderer/edit/mask-list.ts');
+    const summary = { datasets: [], panoramas: [{ key: '5/00007', dataset: 5, index: 7, name: '00007' }] } as unknown as Pick<BundleSummary, 'datasets' | 'panoramas'>;
+    expect(panoLabel(summary, '9/00001')).toBe('9/00001');
+    expect(panoLabel(summary, '5/00007')).toBe(' / 00007');
+    expect(panoLabel(SUMMARY, P!)).toBe('DS A / 00000');
+  });
+
+  it('UT-W173 2. 効く範囲と属性の文言は failed なら「数えられません」、結果が無ければ 0 / 0、available なら属性の文言は null', async () => {
+    const { panoramasNote, volumeRange } = await import('../../../src/renderer/edit/mask-list.ts');
+    expect(volumeRange(A, undefined, 'failed', t)).toBe(t('maskList.rangeFailed'));
+    expect(volumeRange(A, undefined, 'available', t)).toBe(t('maskList.counting', { done: 0, total: 0 }));
+    expect(volumeRange(A, undefined, 'available', t)).toBe('数え中 0 / 0');
+    expect(panoramasNote('available', t)).toBeNull();
+    expect(panoramasNote('failed', t)).toBe(t('maskAttr.countUnavailable'));
+  });
+
+  it('UT-W173 3. 無い対象の 2D マスクは「フォルダ / 番号」で印に数えず、数えられないときと結果の無い鍵はボリュームを印に数えない', async () => {
+    const { foundPanoramas } = await import('../../../src/renderer/edit/mask-list.ts');
+    const lost: Mask2d = { ...M, id: 'L', target: { dataset: 'ds-z', index: 9 } };
+    const value: ProjectValue = { ...v0(), volumes: [A, B], masks2d: [M, lost] };
+    const counts = new Map<string, CountResult>([[volumeShapeKey(A, value.export.occlusion), { done: 2, total: 2, found: new Set([Q!, P!]) }]]);
+    expect(maskListItems(value, counts, SUMMARY, 'available', t)[3]!.range).toBe('ds-z / 9');
+    expect([...panoMarks(value, counts, SUMMARY, 'available')]).toEqual([[P, 2], [Q, 1]]);
+    for (const availability of ['unavailable', 'failed'] as const) expect([...panoMarks(value, counts, SUMMARY, availability)]).toEqual([[P, 1]]);
+    expect(foundPanoramas(A, value, counts, SUMMARY)).toEqual([P, Q]);
+    expect(foundPanoramas(B, value, counts, SUMMARY)).toEqual([]);
+  });
+
+  it('UT-W173 4. 多角形のボリュームは同じ外接箱の矩形と同じカメラ、多角形の 2D マスクの中心は経度をほどいて平均する', () => {
+    const square: Volume = { ...B, shape: { type: 'rect', center: [1, 1], width: 2, depth: 2, rotationDeg: 0 } };
+    const dir: Vec3 = [0.3, 1, -0.4];
+    expect(volumeCamera(B, dir, 50, 1.5)).toEqual(volumeCamera(square, dir, 50, 1.5));
+    expect(volumeCamera(B, dir, 50, 1.5).target).toEqual([1, 1, 0.5]);
+    const [lat, lon] = mask2dCenter({ ...M, shape: { type: 'polygon', points: [[0, 170], [10, -170], [-10, 175]] } });
+    expect([lat, near(lon, (170 + 190 + 175) / 3)]).toEqual([0, true]);
+    expect(mask2dCenter({ ...M, shape: { type: 'polygon', points: [] } }).every(Number.isNaN)).toBe(true);
   });
 });

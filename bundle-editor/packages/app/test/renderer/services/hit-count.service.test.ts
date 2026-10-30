@@ -1,4 +1,4 @@
-// renderer/services/hit-count.service.ts(詳細設計 §5.23・§2.12。test-unit/app-edit.yml の UT-618)。
+// renderer/services/hit-count.service.ts(詳細設計 §5.23・§2.12。test-unit/app-edit.yml の UT-618、app-edit-branches.yml の UT-W176)。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import { maskListItems, panoramasNote } from '../../../src/renderer/edit/mask-list.ts';
@@ -140,5 +140,87 @@ describe('UT-626 ヘルパーの状態に追従する: 重ね表示は starting 
     await vi.advanceTimersByTimeAsync(0);
     expect(w.overlay.layer()).toBeNull();
     expect(w.overlay.error()).toBeNull();
+  });
+});
+
+describe('UT-W176 数え上げの残りの枝: 使われなくなった鍵の結果を捨てる、待ちの間の書き出しと閉じる、古い要求の進み具合と終わり、total の欠け、失敗の種類', () => {
+  it('UT-W176 1. ボリュームを消すとその鍵の結果を捨て、値が null なら鍵は空', async () => {
+    const w = await world();
+    const keyB = volumeShapeKey(w.get().volumes[1]!, w.get().export.occlusion);
+    w.service.schedule();
+    await vi.advanceTimersByTimeAsync(500);
+    w.f.count[0]!.progress({ volumes: [{ key: keyB, done: 1, total: 1, found: ['P'] }] });
+    expect(w.service.results().has(keyB)).toBe(true);
+    w.set({ ...w.get(), volumes: w.get().volumes.slice(0, 1) });
+    w.service.valueChanged();
+    expect(w.service.results().has(keyB)).toBe(false);
+    w.set(null as unknown as ProjectValue);
+    w.service.valueChanged();
+    expect(w.service.results().size).toBe(0);
+  });
+
+  it('UT-W176 2. 待ちの間に書き出しが始まる・閉じると送らず、閉じると結果と理由を空にする', async () => {
+    const w = await world();
+    w.service.schedule();
+    w.service.exportStarted();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.f.count).toHaveLength(0);
+    w.service.exportFinished();
+    expect(w.f.count).toHaveLength(1);
+    const key = volumeShapeKey(A, w.get().export.occlusion);
+    w.f.count[0]!.progress({ volumes: [{ key, done: 1, total: 1, found: [] }] });
+    w.f.count[0]!.reject({ code: 'MASK_COUNT_FAILED', params: { n: 1 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.service.error()).toEqual({ code: 'MASK_COUNT_FAILED', params: { n: 1 } });
+    w.service.schedule();
+    w.service.reset();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.f.count).toHaveLength(1);
+    expect([w.service.results().size, w.service.error()]).toEqual([0, null]);
+    w.service.reset();
+    expect(w.f.count).toHaveLength(1);
+  });
+
+  it('UT-W176 3. 取り消した要求の進み具合・終わり・失敗は今の結果と状態を変えず、total の欠けは前の値か 0', async () => {
+    const w = await world();
+    const key = volumeShapeKey(A, w.get().export.occlusion);
+    // 3 回送り、前の 2 つ(old・older)は取り消した要求。
+    for (let i = 0; i < 3; i++) {
+      w.service.schedule();
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    const [older, old, cur] = w.f.count as [(typeof w.f.count)[number], (typeof w.f.count)[number], (typeof w.f.count)[number]];
+    expect([older.signal.aborted, old.signal.aborted, cur.signal.aborted]).toEqual([true, true, false]);
+    cur.progress({ volumes: [{ key, done: 0, total: undefined as unknown as number, found: [] }] });
+    expect(w.service.results().get(key)?.total).toBe(0);
+    cur.progress({ volumes: [{ key, done: 1, total: 5, found: ['P'] }] });
+    cur.progress({ volumes: [{ key, done: 2, total: undefined as unknown as number, found: [] }] });
+    expect(w.service.results().get(key)).toEqual({ done: 2, total: 5, found: new Set(['P']) });
+    old.progress({ volumes: [{ key, done: 9, total: 9, found: ['Q'] }] });
+    older.resolve();
+    old.reject({ code: 'MASK_COUNT_FAILED', params: {} });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.service.results().get(key)).toEqual({ done: 2, total: 5, found: new Set(['P']) });
+    expect([w.service.availability(), w.service.error()]).toEqual(['available', null]);
+    cur.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    w.service.exportStarted();
+    expect(cur.signal.aborted).toBe(false);
+  });
+
+  it('UT-W176 4. 失敗は ABORTED なら何もせず、MASK_SERVICE_UNAVAILABLE は「—」、ほかは failed と理由(形の無い誤りは INTERNAL)', async () => {
+    const cases: [unknown, string, unknown][] = [
+      [{ code: 'ABORTED', params: {} }, 'available', null],
+      [{ code: 'MASK_SERVICE_UNAVAILABLE', params: {} }, 'unavailable', null],
+      [new Error('boom'), 'failed', { code: 'INTERNAL', params: { message: 'boom' } }],
+    ];
+    for (const [error, availability, reason] of cases) {
+      const w = await world();
+      w.service.schedule();
+      await vi.advanceTimersByTimeAsync(500);
+      w.f.count[0]!.reject(error);
+      await vi.advanceTimersByTimeAsync(0);
+      expect([w.service.availability(), w.service.error()]).toEqual([availability, reason]);
+    }
   });
 });

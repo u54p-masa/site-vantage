@@ -1,4 +1,4 @@
-// renderer/edit/placement.ts(詳細設計 §4.26・§5.19。test-unit/app-edit.yml の UT-608・UT-609)。
+// renderer/edit/placement.ts(詳細設計 §4.26・§5.19。test-unit/app-edit.yml の UT-608・UT-609、app-edit-branches.yml の UT-W171)。
 import { describe, expect, it } from 'vitest';
 import { isSelfIntersecting, type Point2 } from '@bundle-editor/core/geometry';
 import { newVolume } from '../../../src/renderer/edit/mask-ops.ts';
@@ -57,5 +57,29 @@ describe('UT-609 置く道具: 2D 矩形は 0.2° 未満を捨て ±180° をま
     expect(rectMask2dShape([10, 30], [10.2, 40])).not.toBeNull();
     expect(closePolygon(polygon('mask2d', [[80, 0], [80, 120], [80, -120]]))).toMatchObject({ kind: 'rejected', reason: 'pole' });
     expect(closePolygon(polygon('mask2d', [[10, 0], [20, 10], [10, 20]]))).toEqual({ kind: 'closed', points: [[10, 0], [20, 10], [10, 20]] });
+  });
+});
+
+describe('UT-W171 2D マスクの多角形は足す途中の自己交差を拒み、閉じる時の自己交差(極でない)も selfIntersect で拒み、Backspace は最初の頂点だけなら取りやめ、継ぎ目に終わる矩形は lonMax を 180 にする', () => {
+  it('UT-W171 1. 2D マスクの多角形の自己交差は足す途中と閉じる時の両方で selfIntersect', async () => {
+    const d = polygon('mask2d', [[0, 0], [10, 10], [10, 0]]);
+    const added = clickPolygon(d, [0, 10], 100);
+    expect(added).toMatchObject({ kind: 'rejected', reason: 'selfIntersect' });
+    const bowtie: PolygonDraft = { kind: 'mask2d', points: [[0, 0], [10, 10], [10, 0], [0, 10]], floorZ: 0 };
+    expect(closePolygon(bowtie)).toMatchObject({ kind: 'rejected', reason: 'selfIntersect' });
+    expect(closePolygon({ ...bowtie, points: [[0, 0], [10, 0], [10, 10], [0, 10]] }).kind).toBe('closed');
+  });
+
+  it('UT-W171 2. Backspace は 2 点なら 1 点に戻し、1 点なら null', async () => {
+    const { popPolygon } = await import('../../../src/renderer/edit/placement.ts');
+    const one = startPolygon('volume', [1, 2]);
+    const two: PolygonDraft = { ...one, points: [[1, 2], [3, 4]] };
+    expect(popPolygon(two)).toEqual(one);
+    expect(popPolygon(one)).toBeNull();
+  });
+
+  it('UT-W171 3. 経度 170° から −180° への矩形は lonMin 170・lonMax 180(−180 にしない)', () => {
+    expect(rectMask2dShape([0, 170], [10, -180])).toEqual({ type: 'rect', latMin: 0, latMax: 10, lonMin: 170, lonMax: 180 });
+    expect(rectMask2dShape([0, 170], [10, 179])).toEqual({ type: 'rect', latMin: 0, latMax: 10, lonMin: 170, lonMax: 179 });
   });
 });

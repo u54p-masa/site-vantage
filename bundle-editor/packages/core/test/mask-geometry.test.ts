@@ -1,4 +1,4 @@
-// 柱と 2D マスクの判定(詳細設計 §4.14。単体試験仕様 test-unit/mask-geometry.yml の UT-216〜UT-222・UT-W65・UT-W66)。
+// 柱と 2D マスクの判定(詳細設計 §4.14。単体試験仕様 test-unit/mask-geometry.yml の UT-216〜UT-222・UT-W65〜UT-W67)。
 // 期待値は本体の geometry.ts を通さず手で決めた値で持つ(詳細設計 §5.7)。浮動小数の比較は差 1e-9 以内。
 import { describe, expect, it } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
@@ -386,6 +386,53 @@ describe('UT-W66 点の内外は辺の上の判定を偶奇より先に行い、
 
   it('UT-W66 b. 外接矩形の外・外接矩形の中で多角形の外はどちらも外', () => {
     expect(insideIndices(triangle, [[5, 1, 0.5], [3, 3, 0.5]])).toEqual([]);
+  });
+});
+
+describe('UT-W67 t_in の交点の置き場は辺の数の 2 倍まで広げ、頂点を通る視線の同じ t は 1 つとして見る', () => {
+  /** 矩形 [2,4] × [−1,1] の各辺を 5 つに分けた 20 頂点の多角形(左の辺を最後に回す)。 */
+  const subdivided: Point2[] = [
+    ...[2, 2.4, 2.8, 3.2, 3.6].map((x): Point2 => [x, -1]),
+    ...[-1, -0.6, -0.2, 0.2, 0.6].map((y): Point2 => [4, y]),
+    ...[4, 3.6, 3.2, 2.8, 2.4].map((x): Point2 => [x, 1]),
+    ...[1, 0.6, 0.2, -0.2, -0.6].map((y): Point2 => [2, y]),
+  ];
+
+  it('UT-W67 a. 頂点 20 の多角形(交点の置き場 16 を超える)でも、4 頂点の同じ形と同じ t_in', () => {
+    expect(subdivided).toHaveLength(20);
+    const big = prismOf(subdivided, -1, 2);
+    const small = prismOf(rect(2, 4, -1, 1), -1, 2);
+    const rays: [V3, V3, number | null][] = [
+      [[0, 0, 0], [1, 0, 0], 2],
+      [[3, 3, 0], [0, -1, 0], 2],
+      [[3, 0, 0], [1, 0, 0], 0],
+      [[0, 3, 0], [1, 0, 0], null],
+    ];
+    for (const [o, d, t] of rays) {
+      expectEntry(rayEntry(big, o, d), t);
+      expectEntry(rayEntry(small, o, d), t);
+    }
+  });
+
+  it('UT-W67 b. 交点が 16 を超え、最初に入る交点が 17 番目以降に集まる並びでも t_in は最初の交点', () => {
+    // 下の辺 y = 0 を 1 m ずつ 10 本に分けた長方形 [0,10] × [0,1] を (2,0) から始めて並べる: 視線 y = 0 に重なる辺 8 本の 16 個の t が先に並び、
+    // 入口の左の辺 (0,1)→(0,0) と最初の 2 本は後に並ぶ。
+    const comb: Point2[] = [
+      ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map((x): Point2 => [x, 0]),
+      [10, 1],
+      [0, 1],
+      [0, 0],
+      [1, 0],
+    ];
+    expectEntry(rayEntry(prismOf(comb, 0, 1), [-1, 0, 0.5], [1, 0, 0]), 1);
+  });
+
+  it('UT-W67 c. 背後の頂点を通る視線(同じ t が 2 つずつ並ぶ)は当たらず、前の頂点を通る視線はその t で当たる', () => {
+    const square = prismOf(rect(0, 4, 0, 4), 0, 1);
+    // (5,5) から (1,1) の向き: 交点は背後の頂点 (4,4)(t = −1)と (0,0)(t = −5)で、どちらも 2 辺から同じ t が出る。
+    expectEntry(rayEntry(square, [5, 5, 0.5], [1, 1, 0]), null);
+    // 逆向きは前の頂点 (4,4) で t = 1。
+    expectEntry(rayEntry(square, [5, 5, 0.5], [-1, -1, 0]), 1);
   });
 });
 

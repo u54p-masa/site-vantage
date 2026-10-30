@@ -271,11 +271,11 @@
 | | 　2.16. Windows の実機での編集(利用者が行う) (L183) | 0.8KB | §2.10 の Windows の実機で行う。PowerShell の node -v が 22.1… |
 | | 3. 方針 (L190) | 4.1KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
 | | 4. 最新の実施状況 (L204) | 1.3KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 10.9KB | feature: bundle-editor |
+| [test-unit.md](test-unit.md) | (全体) | 11.0KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.3KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
 | | 3. 方針 (L30) | 7.3KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
-| | 4. 最新の実施状況 (L52) | 0.7KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 4. 最新の実施状況 (L52) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -296,10 +296,11 @@
 | [test-system-results.yml](test-system-results.yml) | 結果 | 60 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
+| [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 12 | UT-W170 〜 UT-W191 |
 | [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 13 | UT-550 〜 UT-561 |
 | [test-unit/app-edit-helper.yml](test-unit/app-edit-helper.yml) | 定義 | 9 | UT-660 〜 UT-W185 |
-| [test-unit/app-edit-ports.yml](test-unit/app-edit-ports.yml) | 定義 | 4 | UT-627 〜 UT-W169 |
-| [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 19 | UT-570 〜 UT-W155 |
+| [test-unit/app-edit-ports.yml](test-unit/app-edit-ports.yml) | 定義 | 5 | UT-627 〜 UT-W192 |
+| [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 22 | UT-570 〜 UT-W158 |
 | [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 30 | UT-600 〜 UT-W167 |
 | [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 30 | UT-520 〜 UT-W146 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
@@ -311,7 +312,7 @@
 | [test-unit/compare-pool.yml](test-unit/compare-pool.yml) | 定義 | 12 | UT-150 〜 UT-160 |
 | [test-unit/mask-cloud.yml](test-unit/mask-cloud.yml) | 定義 | 11 | UT-280 〜 UT-W86 |
 | [test-unit/mask-export.yml](test-unit/mask-export.yml) | 定義 | 15 | UT-300 〜 UT-W93 |
-| [test-unit/mask-geometry.yml](test-unit/mask-geometry.yml) | 定義 | 15 | UT-210 〜 UT-W66 |
+| [test-unit/mask-geometry.yml](test-unit/mask-geometry.yml) | 定義 | 16 | UT-210 〜 UT-W67 |
 | [test-unit/mask-pano.yml](test-unit/mask-pano.yml) | 定義 | 22 | UT-250 〜 UT-W80 |
 | [test-unit/mask-plan.yml](test-unit/mask-plan.yml) | 定義 | 14 | UT-230 〜 UT-W71 |
 | [test-unit/nvr.yml](test-unit/nvr.yml) | 定義 | 12 | UT-50 〜 UT-W16 |
@@ -320,5 +321,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 10 | UT-110 〜 UT-W35 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 323 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 427 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

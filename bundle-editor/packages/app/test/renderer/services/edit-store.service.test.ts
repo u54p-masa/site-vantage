@@ -1,4 +1,4 @@
-// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612)。
+// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612、app-edit-branches.yml の UT-W177)。
 // ProjectStore は閲覧の実物を偽の口(fakes.ts)でつなぐ。
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
@@ -251,5 +251,107 @@ describe('EditStore のキー・頂点の削除・2D マスク・多角形の置
     expect(w.edit.beginDrag('nothing', { kind: 'body' })).toBe(false);
     expect(w.edit.toPolygon('A')).toBe(true);
     expect(w.edit.canUndo()).toBe(true);
+  });
+});
+
+describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無いとき、書き出し中の道具と置く操作、選択なしのキー、2D マスクの頂点の削除、ボリュームのドラッグの確定、置いている途中の床の高さ', () => {
+  it('UT-W177 1. 履歴と id を渡さなければ自前の履歴と UUID で足し、やり直せる間だけ canRedo', () => {
+    const f = fakeProjectDeps();
+    const project = new ProjectStore(f.deps);
+    project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0() }, '/d/s.bundle', SOURCE);
+    const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
+    const c = edit.addVolume(C_SHAPE, 0)!;
+    expect(c.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect([edit.canUndo(), edit.canRedo()]).toEqual([true, false]);
+    edit.undo();
+    expect([edit.canUndo(), edit.canRedo()]).toEqual([false, true]);
+    edit.readOnly.set(true);
+    expect(edit.canRedo()).toBe(false);
+  });
+
+  it('UT-W177 2. 値が無い(閉じた・形の違う値)ときは足す・消す・属性・ドラッグ・取り消しが偽か null で、値を作らない', () => {
+    for (const make of [(w: ReturnType<typeof world>) => w.project.clear(), (w: ReturnType<typeof world>) => w.project.setValue({ version: 1 } as never)]) {
+      const w = world();
+      make(w);
+      expect(w.edit.value()).toBeNull();
+      expect([
+        w.edit.addMask2d({ dataset: 'ds-a', index: 0 }, { type: 'rect', latMin: 0, latMax: 1, lonMin: 0, lonMax: 1 }),
+        w.edit.remove('A'),
+        w.edit.setAttrs('A', { name: 'x' }),
+        w.edit.toPolygon('A'),
+        w.edit.beginDrag('A', { kind: 'body' }),
+        w.edit.undo(),
+        w.edit.redo(),
+      ]).toEqual([null, false, false, false, false, false, false]);
+    }
+  });
+
+  it('UT-W177 3. 書き出し中は select 以外の道具・矩形・多角形・2D マスクを受けず、select には替えられる', () => {
+    const w = world();
+    w.edit.setTool('volumeRect');
+    w.edit.readOnly.set(true);
+    w.edit.setTool('maskPolygon');
+    expect(w.edit.tool()).toBe('volumeRect');
+    w.edit.beginRect('volume', [0, 0]);
+    expect(w.edit.clickPolygon('volume', [0, 0], 100)).toBeNull();
+    expect(w.edit.placing()).toBeNull();
+    expect(w.edit.addMask2d({ dataset: 'ds-a', index: 0 }, { type: 'rect', latMin: 0, latMax: 1, lonMin: 0, lonMax: 1 })).toBeNull();
+    w.edit.setTool('select');
+    expect(w.edit.tool()).toBe('select');
+  });
+
+  it('UT-W177 4. 選択が無い・頂点が無い・無い id のときの消す・頂点・属性・ドラッグ・置く操作は何もしない', () => {
+    const w = world();
+    const before = w.v();
+    w.edit.select('A');
+    w.edit.select(null);
+    expect(w.edit.selection()).toBeNull();
+    expect([w.edit.remove(), w.edit.removeVertex(), w.edit.setAttrs('X', { name: 'x' })]).toEqual([false, false, false]);
+    expect([w.edit.handleKey({ key: 'Delete' }), w.edit.handleKey({ key: 'Enter' })]).toEqual([false, false]);
+    w.edit.dragTo(A);
+    expect(w.edit.drag()).toBeNull();
+    w.edit.clickPolygon('volume', [0, 0], 100);
+    w.edit.moveRect([5, 5]);
+    expect(w.edit.placing()).toEqual({ kind: 'polygon', draft: { kind: 'volume', points: [[0, 0]], floorZ: 0 } });
+    expect(w.edit.handleKey({ key: 'Backspace' })).toBe(true);
+    expect(w.edit.placing()).toBeNull();
+    expect(w.edit.closePolygon()).toBeNull();
+    expect(w.v()).toBe(before);
+  });
+
+  it('UT-W177 5. 2D マスクの多角形の頂点を消し、頂点のドラッグの自己交差(極でない)は selfIntersect で戻す', () => {
+    const poly = { id: 'N', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'polygon' as const, points: [[0, 0], [10, 0], [10, 10], [0, 10]] as [number, number][] } };
+    const w = world({ ...v0(), masks2d: [poly] });
+    w.edit.select('N', 1);
+    expect(w.edit.removeVertex()).toBe(true);
+    expect(w.v().masks2d[0]!.shape).toEqual({ type: 'polygon', points: [[0, 0], [10, 10], [0, 10]] });
+    w.edit.undo();
+    w.edit.beginDrag('N', { kind: 'vertex', index: 2 });
+    w.edit.dragTo({ ...poly, shape: { type: 'polygon', points: [[0, 0], [10, 0], [-5, 5], [0, 10]] } });
+    expect(w.edit.dragInvalid()).toBe(true);
+    expect(w.edit.endDrag()).toBe(false);
+    expect(w.edit.notice()).toBe('selfIntersect');
+  });
+
+  it('UT-W177 6. ボリューム(矩形)のドラッグは自己交差を見ずに確定し、1 操作として積む', () => {
+    const w = world();
+    const moved = { ...A, shape: { ...(A.shape as Extract<Volume['shape'], { type: 'rect' }>), center: [3, 3] as [number, number] } };
+    w.edit.beginDrag('A', { kind: 'body' });
+    w.edit.dragTo(moved);
+    expect(w.edit.dragInvalid()).toBe(false);
+    expect(w.edit.endDrag()).toBe(true);
+    expect(w.v().volumes[0]).toEqual(moved);
+    expect(w.v().volumes[1]).toBe(B);
+    expect(w.edit.canUndo()).toBe(true);
+  });
+
+  it('UT-W177 7. 置いている途中の床の高さは、無ければ 0・矩形はその床・多角形は下書きの床', () => {
+    const w = world();
+    expect(w.edit.placingFloorZ()).toBe(0);
+    w.edit.beginRect('volume', [0, 0], 1.5);
+    expect(w.edit.placingFloorZ()).toBe(1.5);
+    w.edit.cancelPending();
+    w.edit.clickPolygon('volume', [0, 0], 100, -0.5);
+    expect(w.edit.placingFloorZ()).toBe(-0.5);
   });
 });

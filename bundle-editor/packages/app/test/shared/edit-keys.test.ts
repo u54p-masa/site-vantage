@@ -1,4 +1,4 @@
-// 編集の鍵(詳細設計 §2.11・§2.12・§5.24。単体試験仕様 test-unit/app-edit-process.yml の UT-571・UT-572)。
+// 編集の鍵(詳細設計 §2.11・§2.12・§5.24。単体試験仕様 test-unit/app-edit-process.yml の UT-571・UT-572・UT-W157)。
 import { describe, expect, it } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import { panoKeyOfTarget, targetOfPanoKey, volumeShapeKey } from '../../src/shared/edit-keys.ts';
@@ -78,5 +78,15 @@ describe('UT-572 2D マスクの対象と地点の鍵を要約で相互に引き
     expect(panoKeyOfTarget(summary, { dataset: 'ds-c', index: 0 })).toBeNull();
     expect(panoKeyOfTarget(summary, { dataset: 'ds-a', index: 5 })).toBeNull();
     expect(targetOfPanoKey(summary, '2/00000')).toBeNull();
+  });
+});
+
+describe('UT-W157 地点の鍵から対象を引くとき、地点のデータセットの位置が要約のデータセットに無ければ null', () => {
+  it('UT-W157 地点はあるがデータセットが無い鍵は null、同じ要約にデータセットを足すと対象を返す', () => {
+    const panoramas = [{ key: '7/00004', dataset: 7, index: 4, name: '00004' }];
+    const without = { datasets: [{ position: 0, folder: 'ds-a' }], panoramas } as unknown as Pick<BundleSummary, 'datasets' | 'panoramas'>;
+    const withIt = { datasets: [{ position: 0, folder: 'ds-a' }, { position: 7, folder: 'ds-h' }], panoramas } as unknown as Pick<BundleSummary, 'datasets' | 'panoramas'>;
+    expect(targetOfPanoKey(without, '7/00004')).toBeNull();
+    expect(targetOfPanoKey(withIt, '7/00004')).toEqual({ dataset: 'ds-h', index: 4 });
   });
 });

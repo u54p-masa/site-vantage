@@ -1,4 +1,4 @@
-// renderer/services/export-session.service.ts(詳細設計 §5.25・§5.26・§4.26。test-unit/app-edit.yml の UT-620・UT-W167)。
+// renderer/services/export-session.service.ts(詳細設計 §5.25・§5.26・§4.26。test-unit/app-edit.yml の UT-620・UT-W167、app-edit-branches.yml の UT-W179)。
 import { MessageChannel } from 'node:worker_threads';
 import { signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
@@ -291,5 +291,99 @@ describe('UT-W167 書き出しの行は読み取りプロセスの異常終了�
     next.ex.emit({ kind: 'done', output: OUT, report: '/d/r.json', elapsedMs: 5 });
     await next.exportSession.submit(FORM, OUT);
     expect(next.exportSession.row()).toEqual({ state: 'running', progress: null });
+  });
+});
+
+describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開く、検査中の閉じる、始められない submit、設定の書き込み、片方だけの上書き、走っていない中止と開く、進捗と警告の事象', () => {
+  it('UT-W179 1. 押せないときは開かず、検査中は閉じず、検査の後は閉じて理由を消す', async () => {
+    const w = world();
+    w.exportSession.serviceState.set('starting');
+    w.exportSession.openDialog();
+    expect(w.exportSession.dialogOpen()).toBe(false);
+    w.exportSession.serviceState.set('ready');
+    w.exportSession.openDialog();
+    w.exportSession.checking.set(true);
+    w.exportSession.closeDialog();
+    expect(w.exportSession.dialogOpen()).toBe(true);
+    w.exportSession.checking.set(false);
+    w.exportSession.dialogError.set({ kind: 'busy' });
+    w.exportSession.closeDialog();
+    expect([w.exportSession.dialogOpen(), w.exportSession.dialogError()]).toEqual([false, null]);
+  });
+
+  it('UT-W179 2. bundle が無い・値が無い・書き出し中の submit は何も呼ばない', async () => {
+    const a = world();
+    a.summary.set(null);
+    await a.exportSession.submit(FORM, OUT);
+    const b = world();
+    b.project.clear();
+    await b.exportSession.submit(FORM, OUT);
+    const c = world();
+    await c.exportSession.submit(FORM, OUT);
+    const n = c.log.length;
+    await c.exportSession.submit(FORM, OUT);
+    expect([a.log, b.log, c.log.length - n]).toEqual([[], [], 0]);
+  });
+
+  it('UT-W179 3. 設定を変えた submit は書き出し設定に書き込んで保存してから検査する', async () => {
+    const w = world();
+    await w.exportSession.submit({ method: 'mosaic', strengthDeg: 2.5, color: 'gray' }, OUT);
+    const written = w.project.value() as ProjectValue;
+    expect([written.export['panorama'], written.export['pointCloud']]).toEqual([{ method: 'mosaic', strengthDeg: 2.5 }, { color: 'gray' }]);
+    expect(w.log.slice(0, 2)).toEqual(['save', `check /d/s.bundle ${P} ${OUT}`]);
+  });
+
+  it('UT-W179 4. 既にあるのが片方だけなら上書きの確認にその片方だけを渡す', async () => {
+    for (const [existing, paths] of [
+      [['bundle'], { bundle: OUT }],
+      [['report'], { report: '/d/r.json' }],
+    ] as const) {
+      const w = world({ checked: { output: OUT, report: '/d/r.json', existing: [...existing] } });
+      await w.exportSession.submit(FORM, OUT);
+      expect(w.ex.calls.filter((c) => c.name === 'exportConfirmOverwrite').map((c) => c.args[0])).toEqual([paths]);
+    }
+  });
+
+  it('UT-W179 5. 走っていない中止と終わっていない開くは何もせず、開く前の確かめを断ると開かない', async () => {
+    const w = world();
+    w.exportSession.abort();
+    expect(await w.exportSession.openExported()).toBe(false);
+    await w.exportSession.submit(FORM, OUT);
+    expect(await w.exportSession.openExported()).toBe(false);
+    w.ex.emit({ kind: 'done', output: OUT, report: '/d/r.json', elapsedMs: 1 });
+    w.exportSession.abort();
+    expect(w.ex.calls.filter((c) => c.name === 'exportAbort')).toHaveLength(0);
+    expect(w.opened).toEqual([]);
+    const opened: string[] = [];
+    const deny = new ExportSession({
+      exporter: fakeExporter().exporter,
+      requests: { checkOutput: async () => ({ output: OUT, report: '/d/r.json', existing: [] }) },
+      project: w.project,
+      edit: { readOnly: signal(false) },
+      hitCount: { exportStarted: () => undefined, exportFinished: () => undefined },
+      session: {
+        summary: w.summary,
+        confirmLeave: async () => false,
+        openPath: async (path: string) => (opened.push(path), true),
+      } as unknown as ExportSessionDeps['session'],
+    });
+    deny.row.set({ state: 'done', output: OUT, report: '/d/r.json', elapsedMs: 1 });
+    expect([await deny.openExported(), opened]).toEqual([false, []]);
+  });
+
+  it('UT-W179 6. 進捗は書き出し中と中止中だけ行に入れ、警告は行を変えない', async () => {
+    const progress = { kind: 'progress', phase: 'write', done: 2, total: 3, entry: 'e' } as const;
+    const w = world();
+    w.ex.emit(progress);
+    expect(w.exportSession.row()).toBeNull();
+    await w.exportSession.submit(FORM, OUT);
+    w.exportSession.abort();
+    w.ex.emit(progress);
+    expect(w.exportSession.row()).toEqual({ state: 'aborting', progress });
+    w.ex.emit({ kind: 'warning', code: 'VOLUME_NOT_VISIBLE', params: {} });
+    expect([w.exportSession.row()?.state, w.edit.readOnly(), w.hits]).toEqual(['aborting', true, ['started']]);
+    w.ex.emit({ kind: 'aborted' });
+    w.ex.emit(progress);
+    expect(w.exportSession.row()).toEqual({ state: 'aborted' });
   });
 });

@@ -1,4 +1,4 @@
-// --progress-json の行の読み手 shared/export-lines.ts と CLI の書み手の突き合わせ(詳細設計 §1.8・§3.5.1。test-unit/app-edit-process.yml の UT-581)。
+// --progress-json の行の読み手 shared/export-lines.ts と CLI の書み手の突き合わせ(詳細設計 §1.8・§3.5.1。test-unit/app-edit-process.yml の UT-581・UT-W156)。
 import { describe, expect, it } from 'vitest';
 import { ProgressJsonWriter } from '../../../cli/src/output/progress-json.ts';
 import { LineSplitter, parseExportLine } from '../../src/shared/export-lines.ts';
@@ -41,5 +41,20 @@ describe('UT-581 --progress-json の行の読み手は CLI の書き手が出す
     expect(splitter.push('1}\n{"b"')).toEqual(['{"a":1}']);
     expect(splitter.end()).toEqual(['{"b"']);
     expect(splitter.end()).toEqual([]);
+  });
+});
+
+describe('UT-W156 行の読み手は種類ごとの欄の形が違う行を捨て、同じ種類の正しい形の行だけを読む', () => {
+  it('UT-W156 warning・error の params が物でない・renamed の kind が違う・result の数が数でない行は null、直すと読める', () => {
+    const pairs: [string, unknown][] = [
+      ['{"t":"warning","code":"W","params":[1]}', { t: 'warning', code: 'W', params: {} }],
+      ['{"t":"error","code":"E","params":null}', { t: 'error', code: 'E', params: {} }],
+      ['{"t":"renamed","kind":"cloud","path":"/o/x"}', { t: 'renamed', kind: 'report', path: '/o/x' }],
+      ['{"t":"result","maxRssBytes":"1","elapsedMs":2}', { t: 'result', maxRssBytes: 1, elapsedMs: 2 }],
+    ];
+    for (const [bad, good] of pairs) {
+      expect(parseExportLine(bad), bad).toBeNull();
+      expect(parseExportLine(JSON.stringify(good))).toEqual(good);
+    }
   });
 });

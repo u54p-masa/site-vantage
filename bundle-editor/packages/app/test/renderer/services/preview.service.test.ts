@@ -1,4 +1,4 @@
-// renderer/services/preview.service.ts・overlay.service.ts の捨てる時(詳細設計 §5.24・§2.12。test-unit/app-edit.yml の UT-619・UT-W166)。
+// renderer/services/preview.service.ts・overlay.service.ts の捨てる時(詳細設計 §5.24・§2.12。test-unit/app-edit.yml の UT-619・UT-W166、app-edit-branches.yml の UT-W178)。
 import { describe, expect, it } from 'vitest';
 import type { Mask2d } from '@bundle-editor/core/geometry';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
@@ -123,5 +123,76 @@ describe('UT-W166 OverlayService・PreviewService は地点の移動と bundle �
     c.overlay.valueChanged();
     c.overlay.dragMove([A], false);
     expect(c.f.overlay).toHaveLength(n);
+  });
+});
+
+describe('UT-W178 プレビューの残りの枝: 同じ地点・地点なし、画像にする間の取り消し、失敗の種類と古い失敗、差し替え口が無いとき', () => {
+  it('UT-W178 1. 同じ地点を渡しても送り直さず、地点なし(null)は送らない', async () => {
+    const w = world();
+    w.preview.setPano(P);
+    w.preview.setEnabled(true);
+    expect(w.f.preview).toHaveLength(1);
+    w.preview.setPano(P);
+    expect([w.f.preview.length, w.f.preview[0]!.signal.aborted]).toEqual([1, false]);
+    w.preview.setPano(null);
+    expect([w.f.preview.length, w.f.preview[0]!.signal.aborted]).toEqual([1, true]);
+  });
+
+  it('UT-W178 2. 画像にする間に OFF にすると、届いたタイルを差し替えない', async () => {
+    const value: ProjectValue = { ...v0(), volumes: [A], masks2d: [] };
+    const f = fakeRequests();
+    const view = sink();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const preview = new PreviewService({ requests: f.requests, value: () => value, summary: () => SUMMARY, decode: async (t) => (await gate, t.index), sink: () => view.s });
+    preview.setServiceState('ready');
+    preview.setPano(P);
+    preview.setEnabled(true);
+    f.preview[0]!.resolve(tiles(3));
+    await tick();
+    preview.setEnabled(false);
+    release();
+    await tick();
+    expect(view.log).toEqual([]);
+    expect(preview.busy()).toBe(false);
+  });
+
+  it('UT-W178 3. ABORTED・MASK_SERVICE_UNAVAILABLE は理由を出さず前の差し替えを残し、ほかの失敗は理由を出す。古い要求の失敗は何もしない', async () => {
+    for (const [error, reason] of [
+      [{ code: 'ABORTED', params: {} }, null],
+      [{ code: 'MASK_SERVICE_UNAVAILABLE', params: {} }, null],
+      [{ code: 'NVR_FORMAT', params: { entry: 'e' } }, { code: 'NVR_FORMAT', params: { entry: 'e' } }],
+    ] as const) {
+      const w = world();
+      w.preview.setPano(P);
+      w.preview.setEnabled(true);
+      w.f.preview[0]!.resolve(tiles(3));
+      await tick();
+      w.view.log.length = 0;
+      w.preview.refresh();
+      w.f.preview[1]!.reject(error);
+      await tick();
+      expect([w.preview.error(), w.preview.busy(), w.view.log]).toEqual([reason, false, []]);
+    }
+    const w = world();
+    w.preview.setPano(P);
+    w.preview.setEnabled(true);
+    w.preview.refresh();
+    w.f.preview[0]!.reject({ code: 'NVR_FORMAT', params: {} });
+    await tick();
+    expect([w.preview.error(), w.preview.busy()]).toEqual([null, true]);
+  });
+
+  it('UT-W178 4. 差し替え口が無い(パノラマ表示でない)ときは届いたタイルを捨てる', async () => {
+    const f = fakeRequests();
+    const preview = new PreviewService({ requests: f.requests, value: () => v0(), summary: () => SUMMARY, decode: async (t) => t.index, sink: () => null });
+    preview.setServiceState('ready');
+    preview.setPano(P);
+    preview.setEnabled(true);
+    f.preview[0]!.resolve(tiles(3));
+    await tick();
+    expect([preview.busy(), preview.error()]).toEqual([false, null]);
+    preview.setEnabled(false);
+    expect(f.preview).toHaveLength(1);
   });
 });
