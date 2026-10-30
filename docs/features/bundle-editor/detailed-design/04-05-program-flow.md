@@ -94,7 +94,7 @@
 #### 4.11.1. mask-service の構成
 
 - `MaskService`(主スレッド)は行の読み書きと振り分けだけを行い、計算をしない(今の地点の要求を数え上げの間も待たせないため)。worker_threads を 2 本(急ぐ・後回し)持ち、起動時に作って各 worker に bundle のパスを渡す。各 worker が core で読み取り専用に開き、両方が開き終えたら `ready` を出す。
-- 主スレッドは worker より先に sharp を読み込む(§4.16 と同じく、ネイティブの共有ライブラリを worker より先に載せるため)。worker の V8 の若い世代の上限は `WORKER_YOUNG_GENERATION_MB`(16 MB)を core から読んで当てる。
+- 主スレッドは worker より先に sharp を読み込む(§4.16 と同じく、ネイティブの共有ライブラリを worker より先に載せるため)。worker の V8 の若い世代の上限(16 MB)は core の `WORKER_YOUNG_GENERATION_MB` と同じ値を CLI が定数で持って当てる(core の公開 API に無く、公開の名前の集合を固定する試験があるため足さない)。食い違いは単体試験で core の値と突き合わせて見る。
 - `MaskServiceWorker`(worker の中身)は口の抽象を受け worker_threads に依存しない(core の `tasks.ts` と同じ形。単体試験は主スレッドでつなぐ)。worker の URL は自分のモジュールの拡張子で `worker-entry.ts` / `worker-entry.js` を選ぶ(core の `resolveWorkerEntry` と同じ考え方)。
 - 地点ごとに `PanoramaMaskSession` を作る。急ぐ worker は今の地点の 1 つだけ持ち、見えの段の結果を鍵と精密 / 粗いで控える。後回しの worker は最近の 16 地点を持つ。
 - worker の異常終了・`error` では起こし直さず、`fatal` を出して 2 で終える(起こし直しの判定を読み取りプロセスの 1 か所に置くため。アプリの §4.28)。

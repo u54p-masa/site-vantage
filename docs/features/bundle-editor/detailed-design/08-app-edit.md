@@ -19,9 +19,9 @@ packages/app/src/
   main/      node-locator.ts(NodeLocator)・export-host.ts(ExportHost)・export-cleanup.ts・progress-throttle.ts
   reader/    mask-service-host.ts(MaskServiceHost)・hit-ledger.ts(HitLedger)・hit-counter.ts
   renderer/edit/      mask-ops.ts・edit-history.ts・placement.ts・handles.ts・mask-list.ts・export-form.ts・pano-mask-raster.ts
-  renderer/services/  edit-store.service.ts・overlay.service.ts・hit-count.service.ts・preview.service.ts・export-session.service.ts
+  renderer/services/  edit-store.service.ts・overlay.service.ts・hit-count.service.ts・preview.service.ts・export-session.service.ts・edit-ports.ts
   renderer/view/      edit-layer.ts・overlay-layer.ts・edit-pointer.ts・point-pick.ts・highlight.worker.ts・highlight-core.ts
-  renderer/app/       edit-toolbar.ts・mask-list-panel.ts・mask-attributes.ts・export-dialog.ts
+  renderer/app/       edit-toolbar.ts・mask-list-panel.ts・mask-attributes.ts・export-dialog.ts・edit-view-ref.ts
 ```
 
 - 依存の向き(§1.5 を改める): core の公開 API(`@bundle-editor/core`)を import するのは `reader/` だけ。幾何の入口(`@bundle-editor/core/geometry`)は `shared/`・`renderer/`・`reader/` が import してよい。`main/` はどちらも import しない(`import type` も含めて)。アプリは CLI のコードを import しない(CLI はプロセスとして起こすだけ)。
@@ -29,19 +29,22 @@ packages/app/src/
 - `--progress-json` の行の型は CLI の書き手とアプリの読み手(`shared/export-lines.ts`)に 1 つずつ持つ(メインが core を import しないため)。食い違いは単体試験で書き手の出力を読み手に通して見る。mask-service の行の型は core の 1 か所に置く(読み取りプロセスは core を import できる)。
 - `renderer/edit/` は Angular・DOM・three に依存しない純粋な判定と値の操作だけを置き、vitest で試す。three の数学のクラスを要る判定(当たり・カメラ)は `view/` の純粋なクラスに置く(§1.5 と同じ規則)。
 - ビルド(`scripts/build.ts`)は、辞書の合成の後・esbuild の前に CLI を `tsc -b`(ルートの `packages/cli`。core も参照で一緒にビルドされる)でビルドし、失敗したらその終了コードで止める。アプリが起こすのは `packages/cli/dist/main.js` で、束を足さない(CLI の worker と core の worker はそれぞれの `dist` の隣のファイルを開くので、tsc の出力のまま動く)。
+- `renderer/services/edit-ports.ts` は編集のサービスがプロセスの外と話す口(マスクの op の要求・書き出しの口)を 1 つにまとめる。本物は `ReaderClient` と preload へつなぎ、「使えない」を返す口も残して試験と口の無い間の既定に使う(サービスが `ReaderClient`・`window` を直に触らず、試験で差し替えられるため)。
+- `renderer/app/edit-view-ref.ts` は部品(一覧・属性・道具の列)からビューの制御(`Viewport` が作った `ViewController`)へ届く口。部品はビューを直に持たない。
+- CLI の依存の宣言: mask-service が sharp を先に読み込む(§4.11.1)ので、`packages/cli/package.json` の `dependencies` に core と同じ版の sharp を書く(ルートで解決できても宣言を実物に合わせる)。
 - ハンドルの式は mmview2 の `pc-hide-volume/` から `renderer/edit/handles.ts` に写す。自己交差の判定だけは写さず core の `isSelfIntersecting` を使う(書き出しと同じ判定にするため)。
 
 ### 1.9. core の幾何の入口
 
-`packages/core/src/geometry.ts` を入口にし、`package.json` の `exports` に `"./geometry"` を足す(公開 API の `"."` は変えない)。機能設計 §3.15 の 4 つの口に、レンダラが 2 か所目を持たずに済むよう書き出し設定の既定値とレポートの置き場の名前を足して出す。
+`packages/core/src/geometry.ts` を入口にし、`package.json` の `exports` に `"./geometry"` を足す(公開 API の `"."` は変えない)。機能設計 §3.15 の 4 つの口に、レンダラが 2 か所目を持たずに済むよう書き出し設定の既定値とレポートの置き場の名前を足して出す。出す値は次の 30 個で、単体試験がこの集合を完全一致で固定する(足すときは設計とあわせて直す)。
 
 | 口 | 元のモジュール |
 |---|---|
-| 方向と画素 | `mask/projection.ts` |
-| ボリュームの判定 | `mask/geometry.ts`・`mask/normalize.ts` の `normalizeVolume` |
-| 2D マスクの形 | `mask/geometry.ts`・`mask/normalize.ts` の `normalizeMask2d` |
-| 座標の変換 | `bundle/transform.ts`・`mask/geometry.ts` の `toSite`・`transformBox` |
-| 書き出し設定・レポート | `mask/settings.ts`・`mask/report.ts` の `reportPathFor` |
+| 方向と画素 | `mask/projection.ts` の `LEVEL_COUNT`・`cubeDirection`・`cubePosition`・`equirectDirection`・`equirectPosition`・`levelGeometry`・`rotateByQuat`、`mask/geometry.ts` の `cubePixelLatLon`・`equirectPixelLatLon`・`latLonOf` |
+| ボリュームの判定 | `mask/geometry.ts` の `inCone`・`isSelfIntersecting`・`pointInPolygon`・`pointInPrism`・`rayEntry`・`rectPolygon`・`sphereCone`・`toCounterClockwise`、`mask/normalize.ts` の `normalizeMask2d`・`normalizeVolume` |
+| 2D マスクの形 | `mask/geometry.ts` の `enclosesPole`・`mask2dContains`・`unwrapLongitudes` |
+| 座標の変換 | `bundle/transform.ts` の `siteTransformOf`、`mask/geometry.ts` の `toSite`・`transformBox` |
+| 書き出し設定・レポート | `mask/settings.ts` の `EXPORT_DEFAULTS`・`resolveExportSettings`・`STRENGTH_DEG_MAX`、`mask/report.ts` の `reportPathFor` |
 
 - 型は `export type` で出す(mask-service の行の型を含む)。`project/schema.ts` は zod を値で読むので、型だけを辿らせ値では辿らせない。
 - 不変条件: 入口から値の import(`import type`・`export type` を除く)で辿れるモジュールは `node:` で始まる指定子・`sharp`・`yauzl`・`zod`・`fast-png` を import しない。単体試験は入口から import の指定子を辿って確かめる(ビルドの成否に頼らない。束ねる側が差し替えて通ってしまうため)。
@@ -92,7 +95,7 @@ packages/app/src/
 
 | 名前 | 責務 |
 |---|---|
-| `PanoramaMaskSession.open(bytes, format, entry)` | §5.9 の手順 1 と §4.13 の仮定まで。失敗は書き出しと同じコード |
+| `PanoramaMaskSession.open(bytes, format, entry, pose)` | §5.9 の手順 1 と §4.13 の仮定まで。`pose` は地点のサイト座標の姿勢(`sitePosition`・`siteQuaternion`。書き出しの仕事と同じ値)で、当たりと見えを求めるのに使う。失敗は書き出しと同じコード |
 | `session.overlay(volumes, occlusion, { level, coarse })` | 機能設計 §3.16 の重ね表示の口。ボリュームごとに、指定の段の画素の区分(0 当たらない・1 当たって見えている・2 当たって隠れる)を当たる範囲を囲む矩形の中だけ返す |
 | `session.hits(volumes, occlusion)` | 当たりの数え上げの口。当たったボリュームの id と、診断として調べたタイルの数(`examinedTiles`)を返す |
 | `session.preview(volumes, masks2d, settings, { signal })` | プレビューの口。最上段の変わったタイルを返す |
@@ -123,6 +126,7 @@ packages/app/src/
 - 隠れの設定はレンダラが解決せずに渡し、ヘルパーの worker が `resolveExportSettings` で既定値を埋める(書き出しと同じ場所で埋める)。
 - アプリのエラーコードに `MASK_SERVICE_UNAVAILABLE`(Node が使えない・`stopped` の後の要求)・`MASK_SERVICE_EXITED`(`maskCheckOutput` の途中でヘルパーが止まった。送り直さない。§4.28)を、警告コードに `MASK_PANO_UNREADABLE`(`pano` と原因の `code`。数え上げで読めなかった地点。1 地点 1 回)を足す。
 - `maskOverlay`・`maskPreview` で地点の nvr が読めないときは、その要求を core のエラーのコードで失敗させる(レンダラはビューにその旨を出す。機能設計 §4.24)。
+- メインと読み取りプロセスの間(`HostToReader`)は、`init` に `maskService` を足し(§3.15)、試験用の口(§5.27)としてヘルパーの pid を問う `maskServicePid`(応答も同じ `t`)と `killMaskService` を足す。`init` の `maskService` を省いたときは null と同じに扱う(マスクの op は `MASK_SERVICE_UNAVAILABLE`)。
 
 ### 3.14. preload の口に足すもの
 
@@ -161,6 +165,7 @@ packages/app/src/
 - Node が使えないときとヘルパーを止めたときの知らせ(機能設計 §2.27)は `edit` の中に置く(名前空間を足さない)。
 - `EXPORT_PROCESS_EXITED` は `shared/protocol.ts` の appError のコードの集合(`APP_ERROR_KEYS`)に含め、読み取りプロセスが応答に使うコード(`APP_ERROR_CODES`)には含めない(読み取りプロセスは使わないため。2026-10-30 決定)。
 - 「ボリューム N」は置いた時点の辞書の文言で値に書く(言語は ja 固定)。
+- 足すのは `ja.json` だけ(アプリは ja 固定で、閲覧の辞書も ja だけ)。
 
 ### 4.26. 編集の判定とサービス(renderer/edit・services)
 
@@ -178,6 +183,9 @@ packages/app/src/
 | `ExportSession` | ダイアログの開閉・書き出しの状態(§4.29 の図)と状態の欄の行・Node とヘルパーの状態から書き出しを押せるか(§5.25) |
 
 - ボリュームへ移るカメラの位置(機能設計 §2.22 の「画面の 6 割」): ボリュームの外接球(中心は柱の箱の中心、半径はその対角の半分)が、画面の縦と横のうち短い方の 6 割に収まる距離に置く。短い方の画角を f とすると距離は `r / sin(atan(0.6 · tan(f / 2)))`。向きは今のカメラの向き(水平の向きと俯角)のまま、視線が球の中心を通る位置にする。
+- 「6 割」の正はこの外接球の定義で、試験は外接球の見かけの半径と短い方の半分の比(0.6)で見る。柱の隅の投影で見る形(隅の 1 つ以上が 0.5 倍を超える)は、水平の視線で低い柱だと外接球より柱が小さく写り成り立たない(最大で約 0.36)ので使わない。
+- 書き出し設定の書き込み: 解決した設定(`resolveExportSettings`)が今の値と変わらないときは書き込まない(既定値と同じ値を書いて未保存の印を立てないため)。
+- 多角形の 2D マスクは、頂点を足す途中では自己交差だけを見て、極を囲むかは閉じる時点で拒む(core の検査は極を先に見るので、極を囲む並びの自己交差は途中では問わない)。
 - 既定の出力名: 元の名前の最後の拡張子を外して `_masked.bundle` を付ける(`site.bundle` → `site_masked.bundle`、`site.zip` → `site_masked.bundle`、拡張子が無ければそのまま付ける)。拡張子の外し方は Node の `path.parse` の `name` と同じ規則(先頭の `.` だけの名前は拡張子と見ない)。
 - 強さの既定の切り替え(機能設計 §2.26)は `EXPORT_DEFAULTS` の方式ごとの値と比べる。試験は既定値を差し替えて行う(式を持たないので設計の手当ては要らない)。
 - `EditStore` の操作は、選択中のマスクが値から消えていれば(取り消しで消えた)選択を外す。選択は id で引くので、取り消しで戻ったマスクはまた選べる。
@@ -187,7 +195,7 @@ packages/app/src/
 
 - `EditLayer`: ボリュームの辺・面・ハンドルと 2D マスクの輪郭。隠れる辺は深度の比較を逆にした点線でもう 1 度描き、ハンドルは深度を見ずに最後に描く。
 - `OverlayLayer`: 区画と同じ割り当ての `CanvasTexture` を背景の球・立方体の内側に重ね、区分の矩形を塗り、区分の境目の画素を輪郭にする。2D マスクの塗りもこの層に描く(重ね表示と 2D マスクの塗りを書き出しと同じ画素の判定から作るため、three の図形では描かない)。
-- `EditPointer`: ポインタの振り分けはハンドル → 置く道具 → 見回しの順。
+- `EditPointer`: ポインタの振り分けはハンドル → 置く道具 → 見回しの順。置く道具に回すのは左ボタンだけで、ほかのボタンは見回しへ回すが、既存の見回しが左ボタンだけを受けるので、矩形の道具の間に右ドラッグで見回すことはできない(見回しを広げない)。
 - `point-pick.ts`: 床の点は今描いているノードだけから選ぶ(ノードの箱が押した画素の視線の円錐に交わるもの)。
 - 点の強調: `highlight.worker.ts`(Angular の module worker。同じオリジンなので CSP の `script-src 'self'` で読める)が `highlight-core.ts` の判定を走らせる。渡すのはノードの位置(float32 の写し)・ノードの箱の最小の角・データセットの `site_transform`・正規化したボリューム。返すのは点ごとの中かの印で、`CloudView` が色の属性を差し替える(元の色の配列は持ったまま戻す)。ノードは worker に持たせない(ノードの破棄と同期を取らずに済むため)。強調は Node を要らないので、Node が使えないときも動く。
 - 強調の作り直しは、選択中のノードの中から描いている順に送り、古い世代の結果は捨てる。ドラッグの間は 200 ms おき(機能設計 §2.19)。
@@ -314,7 +322,7 @@ stateDiagram-v2
 
 ### 5.25. 書き出し(開始・進捗・終わり)
 
-1. 「書き出す」で `export-form` が設定を値の `export` に書き込み(履歴の外)、未保存か新規なら `ProjectStore.save()` する。失敗したらダイアログに理由を出して止める。
+1. 「書き出す」で `export-form` が設定を値の `export` に書き込み(履歴の外。設定を変えていなければ書き込まない。§4.26)、未保存か新規なら `ProjectStore.save()` する。失敗したらダイアログに理由を出して止める。
 2. `ExportSession` を検査中にし、`maskCheckOutput` に bundle・保存したプロジェクトファイル・出力のパスを渡す。core のコードの失敗はダイアログに理由を出して戻る。`MASK_SERVICE_EXITED`・`MASK_SERVICE_UNAVAILABLE` はダイアログを閉じて失敗した(出力なし)にする。
 3. 既にあるもの(`bundle` / `report`)があれば `exportConfirmOverwrite` を呼び、断ればダイアログに戻る。
 4. `exportStart` に 3 つのパスと `force`(確認して上書きにしたときだけ真)を渡す。`started` でダイアログを閉じ、書き出し中にする(`EditStore.readOnly` が立ち、数え上げを取り消す)。`busy`・`unavailable` はダイアログにその理由を出し、編集できる状態のまま(`readOnly` を立てない。2026-10-30 決定)。
