@@ -194,22 +194,23 @@
 | | 　2.16. アプリのケースの準備と後片付け (L154) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
 | | 3. 方針 (L160) | 2.8KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
 | | 4. 最新の実施状況 (L169) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
-| [test-system.md](test-system.md) | (全体) | 34.8KB | feature: bundle-editor |
+| [test-system.md](test-system.md) | (全体) | 39.9KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L20) | 0.0KB |  |
 | | 　2.1. 実行環境 (L22) | 0.7KB | devcontainer(Linux)の Node で、bundle-editor/ を機能設計の手… |
 | | 　2.2. 試験データ (L28) | 0.6KB | 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない): |
 | | 　2.3. エントリ照合(各ケースから参照する共通手順) (L36) | 0.5KB | ツールを使わない手段(Python の zipfile など)で、比べる 2 つの bundle の… |
 | | 　2.4. 後片付けの共通事項 (L43) | 0.3KB | 消してよいのは各ケースが作った temp/bundle-editor-st/<ケース ID/ だけ。… |
-| | 　2.5. マスクのプロジェクトファイルの作り方 (L48) | 15.1KB | 各ケースはコピーした bundle に init を当ててプロジェクトファイルを作り、3D ボリュー… |
-| | 　2.6. nvr のタイルの照合(照合 T) (L86) | 0.5KB | 比べる 2 つの bundle から同じパノラマの nvr を取り出し、機能設計 §3.4 の配置(… |
-| | 　2.7. 画素の判定(期待範囲・判定 D・判定 G) (L92) | 7.5KB | 期待範囲: パノラマごと・段ごとに、「ぼかす」のボリュームについては画素の中心の視線(機能設計 §3… |
-| | 　2.8. 点群の照合(照合 P) (L108) | 1.0KB | 機能設計 §3.5 の配置で hierarchy.bin を辿ってノード名を付け、ノードを Brot… |
-| | 　2.9. アプリの起こし方と操作の手段(devcontainer) (L116) | 1.5KB | bundle-editor/ で npm ci・npm run build・npm run buil… |
-| | 　2.10. Windows の実機(利用者が行う) (L125) | 1.0KB | GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置… |
-| | 　2.11. 閲覧の地点の選び方 (L132) | 1.1KB | 同じ作業フォルダで実行した inspect --json の地点のサイト座標(footprint)と… |
-| | 3. 方針 (L140) | 2.1KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
-| | 4. 最新の実施状況 (L149) | 1.0KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
+| | 　2.5. マスクのプロジェクトファイルの作り方 (L48) | 16.6KB | 各ケースはコピーした bundle に init を当ててプロジェクトファイルを作り、3D ボリュー… |
+| | 　2.6. nvr のタイルの照合(照合 T) (L89) | 0.5KB | 比べる 2 つの bundle から同じパノラマの nvr を取り出し、機能設計 §3.4 の配置(… |
+| | 　2.7. 画素の判定(期待範囲・判定 D・判定 G) (L95) | 7.5KB | 期待範囲: パノラマごと・段ごとに、「ぼかす」のボリュームについては画素の中心の視線(機能設計 §3… |
+| | 　2.8. 点群の照合(照合 P) (L111) | 1.0KB | 機能設計 §3.5 の配置で hierarchy.bin を辿ってノード名を付け、ノードを Brot… |
+| | 　2.9. アプリの起こし方と操作の手段(devcontainer) (L119) | 1.5KB | bundle-editor/ で npm ci・npm run build・npm run buil… |
+| | 　2.10. Windows の実機(利用者が行う) (L128) | 1.0KB | GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置… |
+| | 　2.11. 閲覧の地点の選び方 (L135) | 1.1KB | 同じ作業フォルダで実行した inspect --json の地点のサイト座標(footprint)と… |
+| | 　2.12. 向きの照合(ST-37) (L143) | 3.3KB | 狙い: 機能設計 §3.9 の要実測の 3 点(cam_head の四元数の基準・キューブの面の向き… |
+| | 3. 方針 (L153) | 2.3KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
+| | 4. 最新の実施状況 (L162) | 1.1KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 8.7KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.1KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
@@ -226,7 +227,7 @@
 | [test-functional-results.yml](test-functional-results.yml) | 結果 | 79 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 24 | ST-23 〜 ST-O9 |
-| [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 17 | ST-12 〜 ST-O7 |
+| [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 18 | ST-12 〜 ST-O7 |
 | [test-system-results.yml](test-system-results.yml) | 結果 | 59 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
