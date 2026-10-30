@@ -58,18 +58,18 @@
 | | 　5.16. 2D 地図の合成と階 (L120) | 0.3KB | 地図を持つデータセットごとに mapAssets を求め、createImageBitmap で復号… |
 | | 　5.17. プロジェクト・閉じる・切り替え (L125) | 1.1KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
 | | 　5.18. 単体試験の合成データと試験用の口 (L132) | 3.3KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
-| [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 20.4KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
+| [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 25.2KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
 | | 　4.12. マスクの計画(mask/plan.ts) (L3) | 2.6KB |  |
 | | 　4.13. 方向と画素(mask/projection.ts) (L17) | 2.8KB | 式は機能設計 §3.9 のとおり。局所座標の方向 d をサイト座標へは siteQuaternion… |
-| | 　4.14. 柱と 2D マスクの判定(mask/geometry.ts) (L29) | 1.6KB | 点の内外: 高さ → 外接矩形 → 多角形。多角形は先に辺の上(外積が 0 で線分の範囲)なら中とし… |
-| | 　4.15. パノラマのマスク(mask/pano-mask.ts) (L39) | 1.7KB | 隠れ(ボリュームごと): 最上段の円錐の中の画素の t_in を、その画素の深度の画素ごとに最小で集… |
-| | 　4.16. タイルのぼかし(mask/tile-blur.ts) (L49) | 2.4KB | sharp は worker の中で最初のパノラマの仕事のときに読み込み、sharp.concurr… |
-| | 　4.17. 点群のマスク(mask/cloud-mask.ts) (L61) | 1.8KB | 点のサイト座標は、整数座標 × scale + offset を site_transform の行… |
-| | 　4.18. 書き出しのレポート(mask/report.ts) (L72) | 0.8KB | 書き先: 出力名が .bundle(大文字小文字を問わない)で終われば、その部分を .report.… |
-| | 　4.19. worker の仕事とメモリ(マスクの適用) (L79) | 3.5KB | nvrMask: nvr のバイト列(所有権を移す)・型・姿勢・ボリューム・2D マスク・設定。返す… |
-| | 　5.8. マスクを当てる書き出しの流れ (L95) | 1.1KB | 1. §5.1 のとおり開く。出力先の検査に続けてレポートの書き先を検査する(§4.18)。 |
-| | 　5.9. パノラマ 1 枚(nvrMask) (L106) | 0.5KB | 1. nvr を解析し(§2.3)、深度タイルを全部復号して大きさを検査する(§4.13)。 |
-| | 　5.10. 平均色の集計(段 3) (L113) | 0.7KB | 1. 集計の候補ノードを持つデータセットごとに、候補ノードを元の offset の昇順に並べる。 |
+| | 　4.14. 柱と 2D マスクの判定(mask/geometry.ts) (L29) | 2.5KB | 点の内外: 高さ → 外接矩形 → 多角形。多角形は先に辺の上(外積が 0 で線分の範囲)なら中とし… |
+| | 　4.15. パノラマのマスク(mask/pano-mask.ts) (L40) | 4.1KB | 隠れ(ボリュームごと): 最上段の円錐の中の画素の t_in を、その画素の深度の画素ごとに最小で集… |
+| | 　4.16. タイルのぼかし(mask/tile-blur.ts) (L55) | 3.1KB | sharp は worker の中で最初のパノラマの仕事のときに読み込み、sharp.concurr… |
+| | 　4.17. 点群のマスク(mask/cloud-mask.ts) (L68) | 1.8KB | 点のサイト座標は、整数座標 × scale + offset を site_transform の行… |
+| | 　4.18. 書き出しのレポート(mask/report.ts) (L79) | 0.8KB | 書き先: 出力名が .bundle(大文字小文字を問わない)で終われば、その部分を .report.… |
+| | 　4.19. worker の仕事とメモリ(マスクの適用) (L86) | 4.4KB | nvrMask: nvr のバイト列(所有権を移す)・型・姿勢・ボリューム・2D マスク・設定。返す… |
+| | 　5.8. マスクを当てる書き出しの流れ (L103) | 1.1KB | 1. §5.1 のとおり開く。出力先の検査に続けてレポートの書き先を検査する(§4.18)。 |
+| | 　5.9. パノラマ 1 枚(nvrMask) (L114) | 0.5KB | 1. nvr を解析し(§2.3)、深度タイルを全部復号して大きさを検査する(§4.13)。 |
+| | 　5.10. 平均色の集計(段 3) (L121) | 0.7KB | 1. 集計の候補ノードを持つデータセットごとに、候補ノードを元の offset の昇順に並べる。 |
 | [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 28.5KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
 | | 4. 関数・クラス等プログラムレベル設計 (L3) | 0.0KB |  |
 | | 　4.1. ZipReader (L5) | 1.0KB |  |
@@ -194,22 +194,22 @@
 | | 　2.16. アプリのケースの準備と後片付け (L154) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
 | | 3. 方針 (L160) | 2.8KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
 | | 4. 最新の実施状況 (L169) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
-| [test-system.md](test-system.md) | (全体) | 23.0KB | feature: bundle-editor |
+| [test-system.md](test-system.md) | (全体) | 30.7KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L20) | 0.0KB |  |
 | | 　2.1. 実行環境 (L22) | 0.7KB | devcontainer(Linux)の Node で、bundle-editor/ を機能設計の手… |
 | | 　2.2. 試験データ (L28) | 0.6KB | 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない): |
 | | 　2.3. エントリ照合(各ケースから参照する共通手順) (L36) | 0.5KB | ツールを使わない手段(Python の zipfile など)で、比べる 2 つの bundle の… |
 | | 　2.4. 後片付けの共通事項 (L43) | 0.3KB | 消してよいのは各ケースが作った temp/bundle-editor-st/<ケース ID/ だけ。… |
-| | 　2.5. マスクのプロジェクトファイルの作り方 (L48) | 6.8KB | 各ケースはコピーした bundle に init を当ててプロジェクトファイルを作り、3D ボリュー… |
-| | 　2.6. nvr のタイルの照合(照合 T) (L70) | 0.5KB | 比べる 2 つの bundle から同じパノラマの nvr を取り出し、機能設計 §3.4 の配置(… |
-| | 　2.7. 画素の判定(期待範囲・判定 D・判定 G) (L76) | 3.9KB | 期待範囲: パノラマごと・段ごとに、「ぼかす」のボリュームについては画素の中心の視線(機能設計 §3… |
-| | 　2.8. 点群の照合(照合 P) (L89) | 1.0KB | 機能設計 §3.5 の配置で hierarchy.bin を辿ってノード名を付け、ノードを Brot… |
-| | 　2.9. アプリの起こし方と操作の手段(devcontainer) (L97) | 1.5KB | bundle-editor/ で npm ci・npm run build・npm run buil… |
-| | 　2.10. Windows の実機(利用者が行う) (L106) | 1.0KB | GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置… |
-| | 　2.11. 閲覧の地点の選び方 (L113) | 1.1KB | 同じ作業フォルダで実行した inspect --json の地点のサイト座標(footprint)と… |
-| | 3. 方針 (L121) | 2.1KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
-| | 4. 最新の実施状況 (L130) | 1.2KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
+| | 　2.5. マスクのプロジェクトファイルの作り方 (L48) | 10.9KB | 各ケースはコピーした bundle に init を当ててプロジェクトファイルを作り、3D ボリュー… |
+| | 　2.6. nvr のタイルの照合(照合 T) (L78) | 0.5KB | 比べる 2 つの bundle から同じパノラマの nvr を取り出し、機能設計 §3.4 の配置(… |
+| | 　2.7. 画素の判定(期待範囲・判定 D・判定 G) (L84) | 7.5KB | 期待範囲: パノラマごと・段ごとに、「ぼかす」のボリュームについては画素の中心の視線(機能設計 §3… |
+| | 　2.8. 点群の照合(照合 P) (L100) | 1.0KB | 機能設計 §3.5 の配置で hierarchy.bin を辿ってノード名を付け、ノードを Brot… |
+| | 　2.9. アプリの起こし方と操作の手段(devcontainer) (L108) | 1.5KB | bundle-editor/ で npm ci・npm run build・npm run buil… |
+| | 　2.10. Windows の実機(利用者が行う) (L117) | 1.0KB | GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置… |
+| | 　2.11. 閲覧の地点の選び方 (L124) | 1.1KB | 同じ作業フォルダで実行した inspect --json の地点のサイト座標(footprint)と… |
+| | 3. 方針 (L132) | 2.1KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
+| | 4. 最新の実施状況 (L141) | 1.1KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 8.7KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.1KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
@@ -240,7 +240,7 @@
 | [test-unit/mask-cloud.yml](test-unit/mask-cloud.yml) | 定義 | 11 | UT-280 〜 UT-W86 |
 | [test-unit/mask-export.yml](test-unit/mask-export.yml) | 定義 | 15 | UT-300 〜 UT-W93 |
 | [test-unit/mask-geometry.yml](test-unit/mask-geometry.yml) | 定義 | 15 | UT-210 〜 UT-W66 |
-| [test-unit/mask-pano.yml](test-unit/mask-pano.yml) | 定義 | 20 | UT-250 〜 UT-W78 |
+| [test-unit/mask-pano.yml](test-unit/mask-pano.yml) | 定義 | 22 | UT-250 〜 UT-W80 |
 | [test-unit/mask-plan.yml](test-unit/mask-plan.yml) | 定義 | 14 | UT-230 〜 UT-W71 |
 | [test-unit/nvr.yml](test-unit/nvr.yml) | 定義 | 12 | UT-50 〜 UT-W16 |
 | [test-unit/pipeline.yml](test-unit/pipeline.yml) | 定義 | 21 | UT-130 〜 UT-W44 |
