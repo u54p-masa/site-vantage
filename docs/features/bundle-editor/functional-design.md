@@ -17,10 +17,10 @@ updated: 2026-10-30
 | 1. アーキテクチャ設計(1.1.〜1.5.) | [01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) |
 | 2. フロントエンド・UI 機能設計のうち CLI(2.1.〜2.5.) | [01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) |
 | 2. フロントエンド・UI 機能設計のうちデスクトップアプリ(2.6.〜2.16.) | [02-app-ui.md](functional-design/02-app-ui.md) |
-| 2. フロントエンド・UI 機能設計のうちアプリの編集(2.17.〜2.26.) | [05-app-edit-ui.md](functional-design/05-app-edit-ui.md) |
+| 2. フロントエンド・UI 機能設計のうちアプリの編集(2.17.〜2.27.) | [05-app-edit-ui.md](functional-design/05-app-edit-ui.md) |
 | 3. サーバサイド機能設計(3.1.〜3.14.) | [03-core.md](functional-design/03-core.md) |
 | 3. サーバサイド機能設計のうち編集から使う core の口(3.15.〜3.16.) | [06-app-edit-flow.md](functional-design/06-app-edit-flow.md) |
 | 4. 主要な処理の処理方式・シーケンスのうち書き出し(4.1.〜4.8.) | [04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) |
 | 4. 主要な処理の処理方式・シーケンスのうちアプリの閲覧(4.9.〜4.16.) | [04-app-viewer.md](functional-design/04-app-viewer.md) |
-| 4. 主要な処理の処理方式・シーケンスのうちアプリの編集(4.17.〜4.26.) | [06-app-edit-flow.md](functional-design/06-app-edit-flow.md) |
+| 4. 主要な処理の処理方式・シーケンスのうちアプリの編集(4.17.〜4.27.) | [06-app-edit-flow.md](functional-design/06-app-edit-flow.md) |
 | 5. 対応関係 | [04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) |
