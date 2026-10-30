@@ -189,3 +189,22 @@ describe('UT-W106 範囲外の面の番号と区画の番号は RangeError', () 
     for (const [format, m] of [['equirect', 32], ['cubemap', 48], ['equirect', -1]] as const) expect(() => regionCone(format, m)).toThrow(RangeError);
   });
 });
+
+describe('UT-570 pano-geometry の方向と画素は core の幾何の入口と同じ参照で、逆回転は共役の回転と一致する', () => {
+  it('UT-570 1. 6 組がどれも === で等しい', async () => {
+    const shared = await import('../../src/shared/pano-geometry.ts');
+    const core = await import('@bundle-editor/core/geometry');
+    for (const name of ['rotateByQuat', 'equirectDirection', 'equirectPosition', 'cubeDirection', 'cubePosition', 'LEVEL_COUNT'] as const) {
+      expect(shared[name], name).toBe(core[name]);
+    }
+  });
+
+  it('UT-570 2. z 軸まわり 90° の逆回転と、正規化した四元数の往復', async () => {
+    const { rotateByQuat, rotateByQuatInverse } = await import('../../src/shared/pano-geometry.ts');
+    // 四元数は [w, x, y, z](仕様の (x, y, z, w) = (0, 0, sin 45°, cos 45°))。
+    expectVec(rotateByQuatInverse([Math.cos(Math.PI / 4), 0, 0, Math.sin(Math.PI / 4)], [0, 1, 0]), [1, 0, 0]);
+    const n = Math.hypot(0.1, -0.3, 0.5, 0.8);
+    const q = [0.8 / n, 0.1 / n, -0.3 / n, 0.5 / n] as const;
+    expectVec(rotateByQuatInverse(q, rotateByQuat(q, [1, 2, 3])), [1, 2, 3]);
+  });
+});

@@ -7,17 +7,10 @@ import { BundleEditorError, ERROR_CODES, WARNING_CODES, type BundleWarning, type
 import { isNvrFormat } from '../nvr/layout.ts';
 import { parseHierarchy, type HierarchyNode } from '../potree/hierarchy.ts';
 import { parsePotreeMetadata } from '../potree/potree-cloud.ts';
-import type { Mask2d, MaskProjectData, ProjectExport, Volume } from '../project/schema.ts';
-import {
-  boundingSphere,
-  boxesIntersect,
-  checkMask2dPolygon,
-  isSelfIntersecting,
-  prismBox,
-  rectPolygon,
-  toCounterClockwise,
-  transformBox,
-} from './geometry.ts';
+import type { Mask2d, MaskProjectData } from '../project/schema.ts';
+import { boxesIntersect, transformBox } from './geometry.ts';
+import { normalizeMask2d, normalizeVolume } from './normalize.ts';
+import { EXPORT_DEFAULTS, resolveExportSettings } from './settings.ts';
 import type {
   Box3,
   CloudMaskContext,
@@ -30,26 +23,8 @@ import type {
   SiteTransformValues,
 } from './types.ts';
 
-/** 書き出し設定の既定値(機能設計 §3.8。仮の値で、実物レビューで決め直す)。strengthDeg は方式ごと(fill は持たない)。 */
-export const EXPORT_DEFAULTS = {
-  panorama: { method: 'gaussian', strengthDeg: { gaussian: 1.0, mosaic: 1.0 } },
-  pointCloud: { color: 'average' },
-  occlusion: { marginPx: 2, toleranceM: 0.1 },
-} as const;
-
-/** 書き出し設定を既定値で埋める。strengthDeg を省いたら方式ごとの既定、fill では値があっても null。 */
-export function resolveExportSettings(value: ProjectExport): ExportSettings {
-  const method = value.panorama?.method ?? EXPORT_DEFAULTS.panorama.method;
-  const strengthDeg = method === 'fill' ? null : (value.panorama?.strengthDeg ?? EXPORT_DEFAULTS.panorama.strengthDeg[method]);
-  return {
-    panorama: { method, strengthDeg },
-    pointCloud: { color: value.pointCloud?.color ?? EXPORT_DEFAULTS.pointCloud.color },
-    occlusion: {
-      marginPx: value.occlusion?.marginPx ?? EXPORT_DEFAULTS.occlusion.marginPx,
-      toleranceM: value.occlusion?.toleranceM ?? EXPORT_DEFAULTS.occlusion.toleranceM,
-    },
-  };
-}
+// 既定値と解決は settings.ts へ移した(幾何の入口から出すため。詳細設計 §1.9)。ここからも同じ値を出す。
+export { EXPORT_DEFAULTS, resolveExportSettings };
 
 /** 開くパノラマ 1 枚。 */
 export interface PanoramaPlan {
@@ -113,13 +88,13 @@ export interface MaskPlan {
  */
 export async function planMask(bundle: Bundle, project: MaskProjectData, onWarning: WarningListener): Promise<MaskPlan> {
   const settings = resolveExportSettings(project.export);
-  const volumes = project.volumes.map(planVolume);
+  const volumes = project.volumes.map(normalizeVolume);
   const warnings: BundleWarning[] = [];
   /** 2D マスクごとの対象(nvr が無くて外したものは null)。 */
   const targets: { readonly mask: PlannedMask2d; readonly target: Target | null }[] = [];
   for (const mask of project.masks2d) {
     const target = findTarget(bundle, mask);
-    const planned = planMask2d(mask);
+    const planned = normalizeMask2d(mask);
     const nvr = target.panorama.nvrEntry;
     if (nvr === null) {
       warnings.push({
@@ -157,29 +132,6 @@ interface Target {
   readonly panorama: PanoramaInfo;
 }
 
-/** ボリュームを正規化する: rect は反時計回りの 4 頂点、polygon は反時計回りにそろえ、自己交差を見て外接箱と外接球を持たせる。 */
-function planVolume(volume: Volume): PlannedVolume {
-  const shape = volume.shape;
-  const raw: Point2[] =
-    shape.type === 'rect'
-      ? rectPolygon([shape.center[0], shape.center[1]], shape.width, shape.depth, shape.rotationDeg)
-      : shape.points.map((p) => [p[0], p[1]] as const);
-  if (isSelfIntersecting(raw)) throw new BundleEditorError(ERROR_CODES.VOLUME_SELF_INTERSECT, { id: volume.id, name: volume.name });
-  const polygon = toCounterClockwise(raw);
-  const box = prismBox(polygon, volume.zBottom, volume.zTop);
-  return {
-    id: volume.id,
-    name: volume.name,
-    pointCloud: volume.pointCloud,
-    panorama: volume.panorama,
-    polygon,
-    zBottom: volume.zBottom,
-    zTop: volume.zTop,
-    box,
-    sphere: boundingSphere(box),
-  };
-}
-
 /** 2D マスクの対象をフォルダ名とパノラマの番号で引く。無ければ MASK2D_TARGET_NOT_FOUND。 */
 function findTarget(bundle: Bundle, mask: Mask2d): Target {
   const { dataset: folder, index } = mask.target;
@@ -189,15 +141,6 @@ function findTarget(bundle: Bundle, mask: Mask2d): Target {
     throw new BundleEditorError(ERROR_CODES.MASK2D_TARGET_NOT_FOUND, { id: mask.id, dataset: folder, index });
   }
   return { dataset, panorama };
-}
-
-/** 2D マスクを正規化する。多角形は経度を連続にほどき、極・自己交差を見る(geometry.ts の checkMask2dPolygon)。 */
-function planMask2d(mask: Mask2d): PlannedMask2d {
-  const shape = mask.shape;
-  if (shape.type === 'rect') {
-    return { id: mask.id, type: 'rect', latMin: shape.latMin, latMax: shape.latMax, lonMin: shape.lonMin, lonMax: shape.lonMax };
-  }
-  return { id: mask.id, type: 'polygon', points: checkMask2dPolygon(mask.id, shape.points) };
 }
 
 /**

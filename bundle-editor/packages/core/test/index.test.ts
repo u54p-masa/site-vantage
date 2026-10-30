@@ -32,6 +32,8 @@ describe('UT-159 公開 API の入口は詳細設計 §3.1 の名前だけを ex
         'WARNING_CODES',
         'WORK_DIR_PREFIX',
         'defaultProjectPath',
+        'PanoramaMaskSession',
+        'checkExportOutput',
       ].sort(),
     );
   });

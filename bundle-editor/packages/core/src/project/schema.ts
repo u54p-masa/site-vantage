@@ -3,6 +3,7 @@
 // 下の型は zod のスキーマの出力(z.infer)と一致させる。
 import { z } from 'zod';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
+import { STRENGTH_DEG_MAX } from '../mask/settings.ts';
 
 /** 今の版。 */
 export const PROJECT_FILE_VERSION = 1;
@@ -79,8 +80,8 @@ export type PanoramaMethod = 'gaussian' | 'mosaic' | 'fill';
 /** 点群の色のぼかしの色。 */
 export type CloudColorMode = 'average' | 'gray';
 
-/** 強さ(視角の度)の上限。 */
-export const STRENGTH_DEG_MAX = 5;
+// 強さの上限は幾何の入口から出すため mask/settings.ts に置く(詳細設計 §1.9)。
+export { STRENGTH_DEG_MAX };
 
 /**
  * 書き出し設定(詳細設計 §2.6)。どの項目も省ける。省いた項目は検査では埋めず、書き戻しても現れない

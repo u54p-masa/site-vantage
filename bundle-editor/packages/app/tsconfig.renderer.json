@@ -13,7 +13,10 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": [],
     "allowImportingTsExtensions": true,
-    "experimentalDecorators": true
+    "experimentalDecorators": true,
+    "paths": {
+      "@bundle-editor/core/geometry": ["../core/src/geometry.ts"]
+    }
   },
   "angularCompilerOptions": {
     "strictTemplates": true,

@@ -5,9 +5,11 @@ import { defineConfig } from 'vitest/config';
 // @bundle-editor/core はソースへ alias し、試験の前にビルドを要らなくする。
 export default defineConfig({
   resolve: {
-    alias: {
-      '@bundle-editor/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
-    },
+    // 幾何の入口を先に置き、完全一致で引く(@bundle-editor/core は前方一致で部分パスまで掴むため。詳細設計 §1.9)。
+    alias: [
+      { find: /^@bundle-editor\/core\/geometry$/, replacement: fileURLToPath(new URL('./packages/core/src/geometry.ts', import.meta.url)) },
+      { find: /^@bundle-editor\/core$/, replacement: fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)) },
+    ],
   },
   // レンダラのサービスの @Injectable を読めるよう、decorator を変換する(既定の oxc の変換は decorator を残す)。
   oxc: { decorator: { legacy: true } },

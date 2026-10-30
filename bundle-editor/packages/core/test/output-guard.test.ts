@@ -1,11 +1,12 @@
 // 出力先の判定(詳細設計 §4.10)。判定はファイルを 1 つも作らない段で行う。
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { link, mkdir, readdir, readFile, symlink } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rm, symlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError, type ErrorCode } from '../src/errors.ts';
-import { checkOutput, normalizeForCompare, tempSiblingPath, type OutputGuardInput } from '../src/pipeline/output-guard.ts';
+import { reportPathFor } from '../src/mask/report.ts';
+import { checkExportOutput, checkOutput, normalizeForCompare, tempSiblingPath, type OutputGuardInput } from '../src/pipeline/output-guard.ts';
 import { makeTempDir, type TempDir } from './synth/index.ts';
 
 let dir: TempDir;
@@ -152,5 +153,48 @@ describe('一時ファイルの名前(詳細設計 §2.7)', () => {
     expect(a).toMatch(new RegExp(`^/x/out/\\.new\\.bundle\\.${process.pid}-[0-9a-f]{12}\\.partial$`));
     expect(tempSiblingPath('/x/p.mask.json', '.tmp')).toMatch(new RegExp(`^/x/\\.p\\.mask\\.json\\.${process.pid}-[0-9a-f]{12}\\.tmp$`));
     expect(a).not.toBe(b);
+  });
+});
+
+describe('UT-559 checkExportOutput は出力とレポートの在りかを返し、同じファイル・親フォルダが無い・プロジェクトと同じは書き出しと同じコードで投げ、何も書かない', () => {
+  it('UT-559 1〜3', async () => {
+    const input = await dir.write('in.bundle', 'bundle-bytes');
+    const project = await dir.write('p.mask.json', '{"version":1}');
+    const real = fs.realpathSync(dir.path);
+    const out = join(dir.path, 'out.bundle');
+    const check = (output: string) => checkExportOutput({ input, project, output });
+    const snapshot = async (): Promise<[string, string][]> =>
+      Promise.all((await listAll(dir.path)).map(async (name): Promise<[string, string]> => [name, await sha256(join(dir.path, name))]));
+
+    // 1. 既にあるものの集合(a 空・b bundle・c report・d 両方)とパス。
+    const existingOf = async (): Promise<readonly string[]> => {
+      const before = await snapshot();
+      const result = await check(out);
+      expect(result.output).toBe(join(real, 'out.bundle'));
+      expect(result.report).toBe(reportPathFor(join(real, 'out.bundle')));
+      expect(await snapshot()).toEqual(before);
+      return result.existing;
+    };
+    expect(await existingOf()).toEqual([]);
+    await dir.write('out.bundle', 'old');
+    expect(await existingOf()).toEqual(['bundle']);
+    await rm(out);
+    await dir.write('out.report.json', '{}');
+    expect(await existingOf()).toEqual(['report']);
+    await dir.write('out.bundle', 'old');
+    expect(await existingOf()).toEqual(['bundle', 'report']);
+
+    // 2. e 入力と同じ・f 無いフォルダの下・g プロジェクトと同じ(UT-131 と同じコード)。3. 何も書かない。
+    const before = await snapshot();
+    for (const [output, code] of [
+      [input, 'OUTPUT_SAME_AS_INPUT'],
+      [join(dir.path, 'nodir', 'out.bundle'), 'OUTPUT_DIR_NOT_FOUND'],
+      [project, 'OUTPUT_SAME_AS_PROJECT'],
+    ] as const) {
+      const error = await check(output).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BundleEditorError);
+      expect((error as BundleEditorError).code).toBe(code);
+    }
+    expect(await snapshot()).toEqual(before);
   });
 });

@@ -1,20 +1,18 @@
-// 方向と画素・区画(詳細設計 §4.23・機能設計 §3.9)。core の mask/projection.ts と同じ式を、レンダラと読み取りプロセスが使えるよう別に持つ(詳細設計 §1.7)。
-// 正距円筒: 経度 = 180° − x / W × 360°、緯度 = 90° − y / H × 180°、方向 = (cos 緯度 cos 経度, cos 緯度 sin 経度, sin 緯度)。
-// キューブ: 面 0 前(+x)・1 後(−x)・2 左(+y)・3 右(−y)・4 上(+z)・5 下(−z)。u = 2a / N − 1・v = 2b / N − 1 として
-// 前 (1, −u, −v)・後 (−1, u, −v)・左 (u, 1, −v)・右 (−u, −1, −v)・上 (v, −u, 1)・下 (−v, −u, −1)。
-// shared/ は Node・DOM・three・Electron を import しない。
+// 方向と画素・区画(詳細設計 §4.23・§1.10・機能設計 §3.9)。方向と画素の往復・四元数の回転・段の数は core の幾何の入口
+// (@bundle-editor/core/geometry)の再 export にし、アプリの側に式を書かない(要件 §6.1)。ここに残すのは区画の割り当てと視野の区画・
+// 深度を引く位置・ベクトルの補助で、これらはアプリの表示の都合だけを持つ。
+// shared/ は自分と幾何の入口だけを import する(Node・DOM・three・Electron を import しない)。
+import { cubeDirection, equirectDirection, equirectPosition, cubePosition, rotateByQuat, type Quat, type Vec3 } from '@bundle-editor/core/geometry';
 
-export type Vec3 = readonly [number, number, number];
-/** [w, x, y, z]。 */
-export type Quat = readonly [number, number, number, number];
+export { cubeDirection, cubePosition, equirectDirection, equirectPosition, LEVEL_COUNT, rotateByQuat } from '@bundle-editor/core/geometry';
+export type { FacePosition, Quat, Vec3 } from '@bundle-editor/core/geometry';
+
 export type PanoFormat = 'equirect' | 'cubemap';
 
-/** 画像の段の数。 */
-export const LEVEL_COUNT = 4;
+const DEG = Math.PI / 180;
+
 /** 段の区画の数(正距円筒 8 × 4、キューブ 6 面 × 2 × 4)。 */
 export const REGION_COUNT = { equirect: 32, cubemap: 48 } as const satisfies Record<PanoFormat, number>;
-
-const DEG = Math.PI / 180;
 
 export function normalize(v: Vec3): Vec3 {
   const n = Math.hypot(v[0], v[1], v[2]);
@@ -29,87 +27,9 @@ export function angleBetween(a: Vec3, b: Vec3): number {
   return Math.acos(Math.min(1, Math.max(-1, dot)));
 }
 
-/** 四元数 q の回転 R(q) を v に当てる(局所 → サイト)。 */
-export function rotateByQuat(q: Quat, v: Vec3): Vec3 {
-  const [w, qx, qy, qz] = q;
-  const [vx, vy, vz] = v;
-  const tx = 2 * (qy * vz - qz * vy);
-  const ty = 2 * (qz * vx - qx * vz);
-  const tz = 2 * (qx * vy - qy * vx);
-  return [vx + w * tx + (qy * tz - qz * ty), vy + w * ty + (qz * tx - qx * tz), vz + w * tz + (qx * ty - qy * tx)];
-}
-
-/** R(q) の逆(サイト → 局所)。 */
+/** R(q) の逆(サイト → 局所)。core の rotateByQuat に共役を渡す。 */
 export function rotateByQuatInverse(q: Quat, v: Vec3): Vec3 {
   return rotateByQuat([q[0], -q[1], -q[2], -q[3]], v);
-}
-
-/** 正距円筒の位置 (x, y) → 単位方向。 */
-export function equirectDirection(width: number, height: number, x: number, y: number): Vec3 {
-  const lon = (180 - (x / width) * 360) * DEG;
-  const lat = (90 - (y / height) * 180) * DEG;
-  const c = Math.cos(lat);
-  return [c * Math.cos(lon), c * Math.sin(lon), Math.sin(lat)];
-}
-
-/** 方向 → 正距円筒の位置 (x, y)。x は [0, W) にそろえる。 */
-export function equirectPosition(width: number, height: number, d: Vec3): readonly [number, number] {
-  const [dx, dy, dz] = d;
-  const lon = Math.atan2(dy, dx) / DEG;
-  const lat = Math.atan2(dz, Math.hypot(dx, dy)) / DEG;
-  const x = ((180 - lon) / 360) * width;
-  return [x >= width ? x - width : x, ((90 - lat) / 180) * height];
-}
-
-/** キューブの面 face の位置 (a, b) → 単位方向(面の外は面の平面を延ばす)。 */
-export function cubeDirection(size: number, face: number, a: number, b: number): Vec3 {
-  const u = (2 * a) / size - 1;
-  const v = (2 * b) / size - 1;
-  switch (face) {
-    case 0:
-      return normalize([1, -u, -v]);
-    case 1:
-      return normalize([-1, u, -v]);
-    case 2:
-      return normalize([u, 1, -v]);
-    case 3:
-      return normalize([-u, -1, -v]);
-    case 4:
-      return normalize([v, -u, 1]);
-    case 5:
-      return normalize([-v, -u, -1]);
-    default:
-      throw new RangeError(`キューブの面の番号が範囲外: ${face}`);
-  }
-}
-
-export interface FacePosition {
-  readonly face: number;
-  readonly a: number;
-  readonly b: number;
-}
-
-/** 方向 → キューブの面と位置。絶対値が並んだときは x → y → z の順に先の軸を採る(core と同じ)。 */
-export function cubePosition(size: number, d: Vec3): FacePosition {
-  const [x, y, z] = d;
-  const ax = Math.abs(x);
-  const ay = Math.abs(y);
-  const az = Math.abs(z);
-  let face: number;
-  let u: number;
-  let v: number;
-  if (ax >= ay && ax >= az) {
-    if (x > 0) [face, u, v] = [0, -y / ax, -z / ax];
-    else [face, u, v] = [1, y / ax, -z / ax];
-  } else if (ay >= az) {
-    if (y > 0) [face, u, v] = [2, x / ay, -z / ay];
-    else [face, u, v] = [3, -x / ay, -z / ay];
-  } else if (z > 0) {
-    [face, u, v] = [4, -y / az, x / az];
-  } else {
-    [face, u, v] = [5, -y / az, -x / az];
-  }
-  return { face, a: ((u + 1) * size) / 2, b: ((v + 1) * size) / 2 };
 }
 
 /** 区画 m の位置。正距円筒は face null・列 m mod 8・行 ⌊m / 8⌋、キューブは面 ⌊m / 8⌋ と面の中の 2 列 × 4 行(§2.3)。 */

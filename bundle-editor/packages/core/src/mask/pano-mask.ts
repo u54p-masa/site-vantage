@@ -1,7 +1,7 @@
 // パノラマのマスク(詳細設計 §4.15・§5.9)。nvr を解析し、深度で隠れを求め、段ごと・タイルごとに対象の画素を決めて、
 // 変えるタイルだけを tile-blur.ts でぼかして差し替え、梱包する。worker の中でも主スレッドでも同じに動く純粋な計算にする
 // (受けるのは計画が作った値だけ。§1.1)。
-import type { Vec3 } from '../bundle/transform.ts';
+import type { Quat, Vec3 } from '../bundle/transform.ts';
 import { NVR_IMAGE_COUNT, slotOf, type NvrFormat } from '../nvr/layout.ts';
 import { NvrArchive } from '../nvr/nvr-archive.ts';
 import { equirectPixelLatLon, inCone, latLonOf, mask2dContains, rayEntry, sphereCone, type Cone } from './geometry.ts';
@@ -18,8 +18,8 @@ import {
   type LevelGeometry,
   type TileSize,
 } from './projection.ts';
-import { blurTilePixels, encodeTile, loadSharp, TileDecoder, wrapLevelPixel } from './tile-blur.ts';
-import type { ChangedTile, PanoMaskJob, PanoMaskOutcome, PlannedVolume } from './types.ts';
+import { blurTilePixels, encodeTile, loadSharp, TileDecoder, wrapLevelPixel, type DecodedTile, type Sharp } from './tile-blur.ts';
+import type { ChangedTile, ExportSettings, PanoMaskJob, PanoMaskOutcome, PlannedMask2d, PlannedVolume } from './types.ts';
 
 /**
  * 隠れの判定(§4.15・機能設計 §3.11)。深度 s(mm)が 0 でなく s < t_in − τ なら隠れる。
@@ -63,13 +63,13 @@ export function dilateVisible(depth: Pick<DepthGeometry, 'format' | 'width' | 'h
 }
 
 /** 深度(全タイルを並べた mm の値。面の順に width × height)。 */
-interface DepthImage {
+export interface DepthImage {
   readonly geometry: DepthGeometry;
   readonly values: Uint32Array;
 }
 
 /** 深度タイルを全部復号し、大きさを検査して 1 枚(キューブは面ごと)に並べる(§5.9 の 1)。 */
-function assembleDepth(archive: NvrArchive, entry: string): DepthImage {
+export function assembleDepth(archive: NvrArchive, entry: string): DepthImage {
   const format = archive.format;
   const maps = archive.entries.slice(NVR_IMAGE_COUNT[format]).map((e) => ({ slot: e.slot, map: archive.decodeDepth(e) }));
   const sizes: TileSize[] = maps.map(({ map }, i) => ({ index: NVR_IMAGE_COUNT[format] + i, width: map.width, height: map.height }));
@@ -87,7 +87,7 @@ function assembleDepth(archive: NvrArchive, entry: string): DepthImage {
 }
 
 /** 段の大きさの仮定(段 0 のタイルの幅・高さ)。 */
-interface BaseTile {
+export interface BaseTile {
   readonly tileWidth: number;
   readonly tileHeight: number;
 }
@@ -97,7 +97,7 @@ interface BaseTile {
  * 画像タイルの大きさの検査は変えるタイルを復号した時に行う(§4.13)ため、検査の前の仮定として使う。
  * 最初に変えるタイルを復号して決まった大きさが仮定と違えば、その大きさで初めからやり直す。読めるタイルが無ければ深度の大きさを使う。
  */
-async function assumeBaseTile(decoder: TileDecoder, format: NvrFormat, depth: DepthGeometry): Promise<BaseTile> {
+export async function assumeBaseTile(decoder: TileDecoder, format: NvrFormat, depth: DepthGeometry): Promise<BaseTile> {
   for (let k = 0; k < NVR_IMAGE_COUNT[format]; k++) {
     const size = await decoder.headerSize(k);
     if (size === null) continue;
@@ -108,20 +108,20 @@ async function assumeBaseTile(decoder: TileDecoder, format: NvrFormat, depth: De
   return { tileWidth: depth.tileWidth, tileHeight: depth.tileHeight };
 }
 
-function levelOf(format: NvrFormat, base: BaseTile, level: number): LevelGeometry {
+export function levelOf(format: NvrFormat, base: BaseTile, level: number): LevelGeometry {
   const scale = 2 ** level;
   return levelGeometry(format, level, base.tileWidth * scale, base.tileHeight * scale);
 }
 
 /** 段の画素の中心の局所座標の方向。 */
-function pixelDirection(geometry: LevelGeometry, face: number, x: number, y: number): Vec3 {
+export function pixelDirection(geometry: LevelGeometry, face: number, x: number, y: number): Vec3 {
   return geometry.format === 'equirect'
     ? equirectDirection(geometry.width, geometry.height, x + 0.5, y + 0.5)
     : cubeDirection(geometry.width, face, x + 0.5, y + 0.5);
 }
 
 /** 段の画素 → その中心を含む深度の画素の番号(面の順に並べた深度の上)。 */
-function depthIndexOf(geometry: LevelGeometry, depth: DepthGeometry, face: number, x: number, y: number): number {
+export function depthIndexOf(geometry: LevelGeometry, depth: DepthGeometry, face: number, x: number, y: number): number {
   const dx = depthPixelOf(geometry.width, depth.width, x);
   const dy = depthPixelOf(geometry.height, depth.height, y);
   return (face * depth.height + dy) * depth.width + dx;
@@ -136,7 +136,7 @@ const FOOTPRINT_SLACK_DEG = FOOTPRINT_SLACK_RAD / (Math.PI / 180);
 const FOOTPRINT_CELL_PX = 4;
 const FOOTPRINT_GRID_MAX = 64;
 /** 隠れを求める最上段の区画の一辺(画素)。 */
-const VISIBILITY_BLOCK = 32;
+export const VISIBILITY_BLOCK = 32;
 
 /** 画素の範囲の方向がすべて入る円(局所座標の単位方向 center から角 radius ラジアン以内)。 */
 export interface PixelFootprint {
@@ -199,7 +199,7 @@ function longitudesMayOverlap(a: number, b: number, c: number, d: number): boole
  * 外接円の中の方向の緯度・経度が 2D マスクの形の中に入り得るか(入り得ないときだけ false)。緯度は中心の緯度 ± 半径の中にあり、
  * 外接円が極に届かなければ経度は中心の経度 ± asin(sin 半径 / cos 中心の緯度) の中にある。多角形は頂点の緯度・(ほどいた)経度の範囲で見る。
  */
-export function footprintMayEnterMask2d(mask: PanoMaskJob['masks2d'][number], footprint: PixelFootprint): boolean {
+export function footprintMayEnterMask2d(mask: PlannedMask2d, footprint: PixelFootprint): boolean {
   const [lat, lon] = latLonOf(footprint.center);
   const r = footprint.radius / (Math.PI / 180) + FOOTPRINT_SLACK_DEG;
   let latMin: number;
@@ -224,7 +224,7 @@ export function footprintMayEnterMask2d(mask: PanoMaskJob['masks2d'][number], fo
 }
 
 /** ボリュームの見え(広げた後)。 */
-interface VolumeVisibility {
+export interface VolumeVisibility {
   /** job.volumes の中の位置。 */
   readonly index: number;
   readonly volume: PlannedVolume;
@@ -232,13 +232,27 @@ interface VolumeVisibility {
   readonly visible: Uint8Array;
 }
 
+/** パノラマの姿勢(サイト座標)。 */
+export interface PanoPose {
+  readonly sitePosition: Vec3;
+  readonly siteQuaternion: Quat;
+}
+
 /**
- * ボリュームごとに隠れと見えを求める(§4.15)。最上段の円錐の中の画素の t_in を深度の画素ごとに最小で集め、
+ * 見えの段(機能設計 §3.16)。ボリュームごとに隠れと見えを求める(§4.15)。段 top の円錐の中の画素の t_in を深度の画素ごとに最小で集め、
  * 隠れでなければ見えるとして marginPx 回広げる。円錐の中に画素が無いボリュームは飛ばす(§5.9 の 2)。
+ * 書き出しは top に最上段を渡す。重ね表示の粗い要求は最下段を渡す(詳細設計 §3.12)。
  */
-function computeVisibility(job: PanoMaskJob, top: LevelGeometry, depth: DepthImage, hooks: PanoMaskHooks = {}): VolumeVisibility[] {
-  const origin = job.sitePosition;
-  const volumes = job.volumes.map((volume) => ({ volume, cone: sphereCone(volume.sphere, origin) }));
+export function computeVisibility(
+  pose: PanoPose,
+  sourceVolumes: readonly PlannedVolume[],
+  occlusion: ExportSettings['occlusion'],
+  top: LevelGeometry,
+  depth: DepthImage,
+  hooks: Pick<PanoMaskHooks, 'onExamined'> = {},
+): VolumeVisibility[] {
+  const origin = pose.sitePosition;
+  const volumes = sourceVolumes.map((volume) => ({ volume, cone: sphereCone(volume.sphere, origin) }));
   if (volumes.length === 0) return [];
   const count = depth.values.length;
   const nearest = volumes.map(() => new Float32Array(count).fill(Number.POSITIVE_INFINITY));
@@ -250,13 +264,13 @@ function computeVisibility(job: PanoMaskJob, top: LevelGeometry, depth: DepthIma
         const ex = Math.min(top.width, bx + VISIBILITY_BLOCK);
         const ey = Math.min(top.height, by + VISIBILITY_BLOCK);
         const footprint = pixelFootprint(top, f, bx, by, ex, ey);
-        const center = rotateByQuat(job.siteQuaternion, footprint.center);
+        const center = rotateByQuat(pose.siteQuaternion, footprint.center);
         const active = volumes.flatMap((v, i) => (footprintMayEnterCone(v.cone, center, footprint.radius) ? [i] : []));
         hooks.onExamined?.('visibility', active.length === 0 ? 0 : (ex - bx) * (ey - by));
         if (active.length === 0) continue;
         for (let y = by; y < ey; y++) {
           for (let x = bx; x < ex; x++) {
-            const dir = rotateByQuat(job.siteQuaternion, pixelDirection(top, f, x, y));
+            const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(top, f, x, y));
             let at = -1;
             for (const i of active) {
               const { volume, cone } = volumes[i] as (typeof volumes)[number];
@@ -273,7 +287,7 @@ function computeVisibility(job: PanoMaskJob, top: LevelGeometry, depth: DepthIma
       }
     }
   }
-  const { toleranceM, marginPx } = job.settings.occlusion;
+  const { toleranceM, marginPx } = occlusion;
   const out: VolumeVisibility[] = [];
   volumes.forEach(({ volume, cone }, i) => {
     if (!seen[i]) return;
@@ -324,11 +338,195 @@ export interface PanoMaskHooks {
 }
 
 /** 段の大きさの仮定が、最初に変えるタイルを復号して決まった大きさと違った(その大きさでやり直す)。 */
-class Restart {
+export class Restart {
   readonly base: BaseTile;
   constructor(base: BaseTile) {
     this.base = base;
   }
+}
+
+/** nvr を開いた状態(§5.9 の 1 と §4.13 の仮定まで)。書き出しと PanoramaMaskSession が同じ手順で作る。 */
+export interface OpenedPanorama {
+  readonly sharp: Sharp;
+  readonly archive: NvrArchive;
+  readonly format: NvrFormat;
+  readonly entry: string;
+  readonly depth: DepthImage;
+  /** 元のバイト列の並び(setEntry の前に取る。縁にはいつもこれを使う)。 */
+  readonly sources: readonly Uint8Array[];
+  readonly sizes: LevelSizes;
+  readonly decoder: TileDecoder;
+}
+
+/** nvr を解析し(NvrArchive.parse)、深度タイルを全部復号して大きさを検査し(checkDepthTiles)、タイルの復号器を作る。 */
+export async function openPanorama(
+  bytes: Uint8Array,
+  format: NvrFormat,
+  entry: string,
+  hooks: Pick<PanoMaskHooks, 'tileCacheBytes' | 'onDecode'> = {},
+): Promise<OpenedPanorama> {
+  const sharp = await loadSharp();
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const archive = NvrArchive.parse(buffer, format, { entry });
+  const depth = assembleDepth(archive, entry);
+  const sources = archive.entries.map((e) => e.data);
+  const sizes = new LevelSizes(archive.format, entry, depth.geometry);
+  const decoder = new TileDecoder(sharp, sources, entry, sizes, {
+    ...(hooks.tileCacheBytes === undefined ? {} : { cacheBytes: hooks.tileCacheBytes }),
+    ...(hooks.onDecode === undefined ? {} : { onDecode: hooks.onDecode }),
+  });
+  return { sharp, archive, format: archive.format, entry, depth, sources, sizes, decoder };
+}
+
+/** 対象の段の入力(§4.15)。volumeHit・maskHit は record の画素で当たった印を立てる(呼ぶ側が持つ)。 */
+export interface TargetStage {
+  readonly pose: PanoPose;
+  readonly format: NvrFormat;
+  readonly depth: DepthImage;
+  readonly volumes: readonly VolumeVisibility[];
+  readonly masks2d: readonly PlannedMask2d[];
+  readonly volumeHit: boolean[];
+  readonly maskHit: boolean[];
+}
+
+/**
+ * 段の画素 (face, x, y) が対象か。record なら当たった印を立てる(広げる前の対象。§4.15)。
+ * 見るのはタイルの外接円で間引いた後の 2D マスク(masks。stage.masks2d の位置)とボリュームだけ(間引いたものはその画素に当たらない)。
+ */
+function evaluatePixel(
+  stage: TargetStage,
+  geometry: LevelGeometry,
+  face: number,
+  x: number,
+  y: number,
+  record: boolean,
+  masks: readonly number[],
+  candidates: readonly VolumeVisibility[],
+): boolean {
+  const { volumeHit, maskHit } = stage;
+  let hit = false;
+  if (masks.length > 0) {
+    const [lat, lon] =
+      stage.format === 'equirect' ? equirectPixelLatLon(geometry.width, geometry.height, x, y) : latLonOf(pixelDirection(geometry, face, x, y));
+    for (const m of masks) {
+      if (hit && (!record || maskHit[m])) continue;
+      if (mask2dContains(stage.masks2d[m] as PlannedMask2d, lat, lon)) {
+        hit = true;
+        if (record) maskHit[m] = true;
+      }
+    }
+  }
+  if (candidates.length > 0) {
+    const at = depthIndexOf(geometry, stage.depth.geometry, face, x, y);
+    let dir: Vec3 | null = null;
+    for (const v of candidates) {
+      if ((hit && (!record || volumeHit[v.index])) || v.visible[at] === 0) continue;
+      dir ??= rotateByQuat(stage.pose.siteQuaternion, pixelDirection(geometry, face, x, y));
+      if (inCone(v.cone, dir) && rayEntry(v.volume, stage.pose.sitePosition, dir) !== null) {
+        hit = true;
+        if (record) volumeHit[v.index] = true;
+      }
+    }
+  }
+  return hit;
+}
+
+/** タイル 1 枚の対象と、変えるタイルか(1 px 広げた後に対象を持つか)。 */
+export interface TileTargetResult extends TileTargets {
+  readonly any: boolean;
+  /** 画素ごとの判定に入ったか(外接円で間引いて見なかったタイルは偽)。 */
+  readonly examined: boolean;
+}
+
+/**
+ * 対象の段(機能設計 §3.16)。タイル k の周り 1 px を含めて対象を求め、8 近傍で広げてからタイルの範囲を取る(§4.15)。
+ * 当たりの印は内側の画素(広げる前)だけで立てる。
+ */
+export function tileTargets(stage: TargetStage, base: BaseTile, k: number, hooks: Pick<PanoMaskHooks, 'onExamined'> = {}): TileTargetResult {
+  const format = stage.format;
+  const slot = slotOf(format, k);
+  // 画像のエントリなので段を持つ。
+  const level = slot.level as number;
+  const geometry = levelOf(format, base, level);
+  const face = slot.face ?? 0;
+  const tw = geometry.tileWidth;
+  const th = geometry.tileHeight;
+  const left = slot.col * tw;
+  const top = slot.row * th;
+  const ew = tw + 2;
+  const extended = new Uint8Array(ew * (th + 2));
+  // タイルの周り 1 px を含む範囲の外接円に入り得ない 2D マスク・ボリュームは、このタイルでは画素ごとに見ない。
+  const footprint = pixelFootprint(geometry, face, left - 1, top - 1, left + tw + 1, top + th + 1);
+  const center = rotateByQuat(stage.pose.siteQuaternion, footprint.center);
+  const masks = stage.masks2d.flatMap((mask, m) => (footprintMayEnterMask2d(mask, footprint) ? [m] : []));
+  const candidates = stage.volumes.filter((v) => footprintMayEnterCone(v.cone, center, footprint.radius));
+  const examined = masks.length > 0 || candidates.length > 0;
+  hooks.onExamined?.('tile', examined ? ew * (th + 2) : 0);
+  if (examined) {
+    for (let j = 0; j < th + 2; j++) {
+      for (let i = 0; i < ew; i++) {
+        const inner = i >= 1 && i <= tw && j >= 1 && j <= th;
+        const p = wrapLevelPixel(geometry, face, left - 1 + i, top - 1 + j);
+        if (evaluatePixel(stage, geometry, p.face, p.x, p.y, inner, masks, candidates)) extended[j * ew + i] = 1;
+      }
+    }
+  }
+  const before = new Uint8Array(tw * th);
+  const after = new Uint8Array(tw * th);
+  let any = false;
+  for (let y = 0; y < th; y++) {
+    for (let x = 0; x < tw; x++) {
+      before[y * tw + x] = extended[(y + 1) * ew + x + 1] as number;
+      const near =
+        extended[y * ew + x]! | extended[y * ew + x + 1]! | extended[y * ew + x + 2]! |
+        extended[(y + 1) * ew + x]! | extended[(y + 1) * ew + x + 1]! | extended[(y + 1) * ew + x + 2]! |
+        extended[(y + 2) * ew + x]! | extended[(y + 2) * ew + x + 1]! | extended[(y + 2) * ew + x + 2]!;
+      if (near !== 0) {
+        after[y * tw + x] = 1;
+        any = true;
+      }
+    }
+  }
+  return { index: k, level, face: slot.face, row: slot.row, col: slot.col, geometry, left, top, before, after, any, examined };
+}
+
+/**
+ * 変えるタイルを復号し、段の大きさの仮定を確かめる(§4.13)。仮定と違えば Restart を返す(その大きさで初めからやり直す)。
+ * 復号できなければ TileDecoder の誤り(TILE_FORMAT など)を投げる。
+ */
+export async function decodeChecked(opened: OpenedPanorama, tile: TileTargets): Promise<DecodedTile | Restart> {
+  const decoded = await opened.decoder.decode(tile.index);
+  if (decoded.geometry.tileWidth !== tile.geometry.tileWidth || decoded.geometry.tileHeight !== tile.geometry.tileHeight) {
+    const accepted = opened.sizes.levelOf(0) as LevelGeometry;
+    return new Restart({ tileWidth: accepted.tileWidth, tileHeight: accepted.tileHeight });
+  }
+  return decoded;
+}
+
+/**
+ * ぼかしの段(機能設計 §3.16・§4.15)。復号したタイルの対象(1 px 広げた後)をぼかして符号化し直す。
+ * 符号化し直したバイト列が元と同じなら null(変えていないとする)。
+ */
+export async function blurTile(
+  opened: OpenedPanorama,
+  panorama: ExportSettings['panorama'],
+  tile: TileTargets,
+  decoded: DecodedTile,
+  hooks: Pick<PanoMaskHooks, 'onPixels'> = {},
+): Promise<Buffer | null> {
+  const blurred = await blurTilePixels(opened.sharp, opened.decoder, {
+    index: tile.index,
+    geometry: tile.geometry,
+    face: tile.face ?? 0,
+    left: tile.left,
+    top: tile.top,
+    target: tile.after,
+    method: panorama.method,
+    strengthDeg: panorama.strengthDeg,
+  });
+  hooks.onPixels?.(tile.index, blurred.blurred);
+  const encoded = await encodeTile(opened.sharp, blurred.blurred, decoded);
+  return encoded.equals(opened.sources[tile.index] as Uint8Array) ? null : encoded;
 }
 
 /**
@@ -341,143 +539,42 @@ export async function maskPanorama(bytes: Uint8Array, job: PanoMaskJob): Promise
   return maskPanoramaWith(bytes, job);
 }
 
-/** maskPanorama に試験用の差し替え口を足したもの。 */
+/** maskPanorama に試験用の差し替え口を足したもの。見え・対象・ぼかしの 3 段(詳細設計 §3.12)を続けて呼ぶ。 */
 export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hooks: PanoMaskHooks = {}): Promise<PanoMaskOutcome> {
-  const sharp = await loadSharp();
-  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const archive = NvrArchive.parse(buffer, job.format, { entry: job.entry });
-  const format = archive.format;
-  const depth = assembleDepth(archive, job.entry);
+  const opened = await openPanorama(bytes, job.format, job.entry, hooks);
+  const { format, depth, archive } = opened;
   if (job.volumes.length === 0 && job.masks2d.length === 0) return { changed: false, hits: { volumes: [], masks2d: [] } };
 
-  // 縁にはいつも元のバイト列を使う(setEntry の前に並びを取っておく)。
-  const sources = archive.entries.map((e) => e.data);
-  const sizes = new LevelSizes(format, job.entry, depth.geometry);
-  const decoder = new TileDecoder(sharp, sources, job.entry, sizes, {
-    ...(hooks.tileCacheBytes === undefined ? {} : { cacheBytes: hooks.tileCacheBytes }),
-    ...(hooks.onDecode === undefined ? {} : { onDecode: hooks.onDecode }),
-  });
-  let base = await assumeBaseTile(decoder, format, depth.geometry);
-
+  let base = await assumeBaseTile(opened.decoder, format, depth.geometry);
   for (;;) {
     const top = levelOf(format, base, LEVEL_COUNT - 1);
-    const volumes = computeVisibility(job, top, depth, hooks);
-    const volumeHit = job.volumes.map(() => false);
-    const maskHit = job.masks2d.map(() => false);
-
-    /**
-     * 段の画素 (face, x, y) が対象か。record なら当たった id を記録する(広げる前の対象。§4.15)。
-     * 見るのはタイルの外接円で間引いた後の 2D マスク(masks。job.masks2d の位置)とボリュームだけ(間引いたものはその画素に当たらない)。
-     */
-    const evaluate = (
-      geometry: LevelGeometry,
-      face: number,
-      x: number,
-      y: number,
-      record: boolean,
-      masks: readonly number[],
-      candidates: readonly VolumeVisibility[],
-    ): boolean => {
-      let hit = false;
-      if (masks.length > 0) {
-        const [lat, lon] =
-          format === 'equirect' ? equirectPixelLatLon(geometry.width, geometry.height, x, y) : latLonOf(pixelDirection(geometry, face, x, y));
-        for (const m of masks) {
-          if (hit && (!record || maskHit[m])) continue;
-          if (mask2dContains(job.masks2d[m] as PanoMaskJob['masks2d'][number], lat, lon)) {
-            hit = true;
-            if (record) maskHit[m] = true;
-          }
-        }
-      }
-      if (candidates.length > 0) {
-        const at = depthIndexOf(geometry, depth.geometry, face, x, y);
-        let dir: Vec3 | null = null;
-        for (const v of candidates) {
-          if ((hit && (!record || volumeHit[v.index])) || v.visible[at] === 0) continue;
-          dir ??= rotateByQuat(job.siteQuaternion, pixelDirection(geometry, face, x, y));
-          if (inCone(v.cone, dir) && rayEntry(v.volume, job.sitePosition, dir) !== null) {
-            hit = true;
-            if (record) volumeHit[v.index] = true;
-          }
-        }
-      }
-      return hit;
+    const stage: TargetStage = {
+      pose: job,
+      format,
+      depth,
+      volumes: computeVisibility(job, job.volumes, job.settings.occlusion, top, depth, hooks),
+      masks2d: job.masks2d,
+      volumeHit: job.volumes.map(() => false),
+      maskHit: job.masks2d.map(() => false),
     };
 
     const changed: ChangedTile[] = [];
     let restart: Restart | null = null;
-    for (let k = 0; k < NVR_IMAGE_COUNT[format] && restart === null; k++) {
-      const slot = slotOf(format, k);
-      // 画像のエントリなので段を持つ。
-      const level = slot.level as number;
-      const geometry = levelOf(format, base, level);
-      const face = slot.face ?? 0;
-      const tw = geometry.tileWidth;
-      const th = geometry.tileHeight;
-      const left = slot.col * tw;
-      const top = slot.row * th;
-      // タイルの周り 1 px を含めて対象を求め、8 近傍で広げてからタイルの範囲を取る(§4.15)。
-      const ew = tw + 2;
-      const extended = new Uint8Array(ew * (th + 2));
-      // タイルの周り 1 px を含む範囲の外接円に入り得ない 2D マスク・ボリュームは、このタイルでは画素ごとに見ない。
-      const footprint = pixelFootprint(geometry, face, left - 1, top - 1, left + tw + 1, top + th + 1);
-      const center = rotateByQuat(job.siteQuaternion, footprint.center);
-      const masks = job.masks2d.flatMap((mask, m) => (footprintMayEnterMask2d(mask, footprint) ? [m] : []));
-      const candidates = volumes.filter((v) => footprintMayEnterCone(v.cone, center, footprint.radius));
-      const examine = masks.length > 0 || candidates.length > 0;
-      hooks.onExamined?.('tile', examine ? ew * (th + 2) : 0);
-      if (examine) {
-        for (let j = 0; j < th + 2; j++) {
-          for (let i = 0; i < ew; i++) {
-            const inner = i >= 1 && i <= tw && j >= 1 && j <= th;
-            const p = wrapLevelPixel(geometry, face, left - 1 + i, top - 1 + j);
-            if (evaluate(geometry, p.face, p.x, p.y, inner, masks, candidates)) extended[j * ew + i] = 1;
-          }
-        }
-      }
-      const before = new Uint8Array(tw * th);
-      const after = new Uint8Array(tw * th);
-      let any = false;
-      for (let y = 0; y < th; y++) {
-        for (let x = 0; x < tw; x++) {
-          before[y * tw + x] = extended[(y + 1) * ew + x + 1] as number;
-          const near =
-            extended[y * ew + x]! | extended[y * ew + x + 1]! | extended[y * ew + x + 2]! |
-            extended[(y + 1) * ew + x]! | extended[(y + 1) * ew + x + 1]! | extended[(y + 1) * ew + x + 2]! |
-            extended[(y + 2) * ew + x]! | extended[(y + 2) * ew + x + 1]! | extended[(y + 2) * ew + x + 2]!;
-          if (near !== 0) {
-            after[y * tw + x] = 1;
-            any = true;
-          }
-        }
-      }
-      hooks.onTile?.({ index: k, level, face: slot.face, row: slot.row, col: slot.col, geometry, left, top, before, after });
-      if (!any) continue;
-
+    for (let k = 0; k < NVR_IMAGE_COUNT[format]; k++) {
+      const tile = tileTargets(stage, base, k, hooks);
+      hooks.onTile?.(withoutFlags(tile));
+      if (!tile.any) continue;
       // 変えるタイルを復号する(段の大きさの検査)。最初の 1 枚で決まった大きさが仮定と違えば、その大きさでやり直す。
-      const decoded = await decoder.decode(k);
-      if (decoded.geometry.tileWidth !== tw || decoded.geometry.tileHeight !== th) {
-        const accepted = sizes.levelOf(0) as LevelGeometry;
-        restart = new Restart({ tileWidth: accepted.tileWidth, tileHeight: accepted.tileHeight });
+      const decoded = await decodeChecked(opened, tile);
+      if (decoded instanceof Restart) {
+        restart = decoded;
         break;
       }
-      const blurred = await blurTilePixels(sharp, decoder, {
-        index: k,
-        geometry,
-        face,
-        left,
-        top,
-        target: after,
-        method: job.settings.panorama.method,
-        strengthDeg: job.settings.panorama.strengthDeg,
-      });
-      hooks.onPixels?.(k, blurred.blurred);
-      const encoded = await encodeTile(sharp, blurred.blurred, decoded);
+      const encoded = await blurTile(opened, job.settings.panorama, tile, decoded, hooks);
       // 符号化し直したバイト列が元と同じなら変えていないとする(差し替えず、変えたタイルに載せない。当たりは残す。§4.15)。
-      if (encoded.equals(sources[k] as Uint8Array)) continue;
+      if (encoded === null) continue;
       archive.setEntry(k, encoded);
-      changed.push({ index: k, level, face: slot.face, row: slot.row, col: slot.col });
+      changed.push({ index: k, level: tile.level, face: tile.face, row: tile.row, col: tile.col });
     }
     if (restart !== null) {
       base = restart.base;
@@ -485,10 +582,16 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
     }
 
     const hits = {
-      volumes: job.volumes.filter((_, i) => volumeHit[i]).map((v) => v.id),
-      masks2d: job.masks2d.filter((_, i) => maskHit[i]).map((m) => m.id),
+      volumes: job.volumes.filter((_, i) => stage.volumeHit[i]).map((v) => v.id),
+      masks2d: job.masks2d.filter((_, i) => stage.maskHit[i]).map((m) => m.id),
     };
     if (changed.length === 0) return { changed: false, hits };
     return { changed: true, hits, bytes: archive.pack(), tiles: changed };
   }
+}
+
+/** onTile へ渡す形(TileTargets だけ。試験の比較に any・examined を混ぜない)。 */
+function withoutFlags(tile: TileTargetResult): TileTargets {
+  const { any: _any, examined: _examined, ...rest } = tile;
+  return rest;
 }

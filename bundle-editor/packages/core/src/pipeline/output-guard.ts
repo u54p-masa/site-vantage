@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
+import { reportPathFor } from '../mask/report.ts';
 
 export interface OutputGuardInput {
   /** 入力の bundle(在ること)。 */
@@ -53,6 +54,27 @@ export async function checkOutput(input: OutputGuardInput): Promise<ResolvedOutp
   if (!output.parentExists) throw new BundleEditorError(ERROR_CODES.OUTPUT_DIR_NOT_FOUND, { path: output.path });
   if (output.exists && input.force !== true) throw new BundleEditorError(ERROR_CODES.OUTPUT_EXISTS, { path: output.path });
   return { path: output.path, exists: output.exists };
+}
+
+export interface ExportOutputCheck {
+  /** 出力の bundle とレポートの絶対パス(checkOutput の解決したパス)。 */
+  readonly output: string;
+  readonly report: string;
+  /** 既にあるもの(bundle → report の順)。 */
+  readonly existing: readonly ('bundle' | 'report')[];
+}
+
+/**
+ * 書き出しの前の出力先の検査(詳細設計 §3.12)。出力とレポートの書き先を、上書きの指定ありで checkOutput に掛ける
+ * (同じファイル・親フォルダが無いは書き出しと同じコードで投げる)。既にあるかは投げずに返す。ファイルは 1 つも作らない。
+ */
+export async function checkExportOutput(input: { readonly input: string; readonly project: string; readonly output: string }): Promise<ExportOutputCheck> {
+  const output = await checkOutput({ input: input.input, output: input.output, project: input.project, force: true });
+  const report = await checkOutput({ input: input.input, output: reportPathFor(input.output), project: input.project, force: true });
+  const existing: ('bundle' | 'report')[] = [];
+  if (output.exists) existing.push('bundle');
+  if (report.exists) existing.push('report');
+  return { output: output.path, report: report.path, existing };
 }
 
 /** 比べる形にする(win32・darwin は NFC と小文字化、それ以外はそのまま)。 */

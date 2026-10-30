@@ -94,6 +94,17 @@ export interface ExportOptions extends WriteOptionsBase {
   /** プロジェクトファイルのパス。 */
   readonly project: string;
   readonly output: string;
+  /**
+   * 出力の bundle・レポートを一時ファイルから改名した直後に呼ぶ(任意。詳細設計 §3.12。CLI の --progress-json の renamed の行の出どころ)。
+   * 呼ぶのは改名の後なので、読み手は知らされたパスを中止・異常終了の後片付けで消せる。
+   */
+  readonly onCommitted?: (event: CommittedEvent) => void;
+}
+
+/** 改名した出力 1 つ。 */
+export interface CommittedEvent {
+  readonly kind: 'bundle' | 'report';
+  readonly path: string;
 }
 
 export interface KindCount {
@@ -332,6 +343,7 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
         await writeSynced(reportTemp, serializeReport(report));
         // 手順 6: bundle を改名し、続けてレポートを改名する。レポートの改名に失敗したら改名した bundle を消す(§5.5)。
         await session.commit();
+        options.onCommitted?.({ kind: 'bundle', path: resolved.path });
         try {
           await fsp.rename(reportTemp, reportPath);
         } catch (error) {
@@ -339,6 +351,7 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
           throw error;
         }
         reportTemp = null;
+        options.onCommitted?.({ kind: 'report', path: reportPath });
         return { report, reportPath, maxRssBytes: peakRssBytes() };
       });
     } finally {

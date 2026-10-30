@@ -10,6 +10,7 @@
     "allowImportingTsExtensions": true,
     "lib": ["es2023", "dom"],
     "paths": {
+      "@bundle-editor/core/geometry": ["../core/src/geometry.ts"],
       "@bundle-editor/core": ["../core/src/index.ts"]
     }
   },

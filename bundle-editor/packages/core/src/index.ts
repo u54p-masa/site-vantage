@@ -77,8 +77,15 @@ export type {
 } from './mask/types.ts';
 
 export { exportBundle, roundtrip } from './pipeline/pipeline.ts';
+export { checkExportOutput } from './pipeline/output-guard.ts';
+export type { ExportOutputCheck } from './pipeline/output-guard.ts';
+// 編集から使うパノラマのマスクの口(詳細設計 §3.12)。呼ぶのは CLI の mask-service だけ(sharp を辿るため)。
+export { PanoramaMaskSession } from './mask/pano-session.ts';
+export type { HitsResult, OverlayOptions, OverlayRect, OverlayResult, PreviewTile } from './mask/pano-session.ts';
+export type { PanoPose } from './mask/pano-mask.ts';
 export { WORK_DIR_PREFIX } from './pipeline/pipeline.ts';
 export type {
+  CommittedEvent,
   ExportOptions,
   ExportResult,
   FileSummary,
