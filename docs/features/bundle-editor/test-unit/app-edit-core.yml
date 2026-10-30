@@ -12,7 +12,7 @@ cases:
     target: "packages/core/src/geometry.ts・package.json の exports"
     design_ref: "detailed-design.md §1.9、functional-design.md §3.15"
     spec_file: bundle-editor/packages/core/test/geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       import * as g from '@bundle-editor/core/geometry' の値の名前の集合と、各名前を元のモジュール(mask/projection・mask/geometry・mask/normalize・mask/settings・mask/report・bundle/transform)から直に import した値。packages/core/package.json の exports のキー。
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "packages/core/src/geometry.ts から辿れるモジュールの import の原文"
     design_ref: "detailed-design.md §1.9、detailed-design.md §5.27"
     spec_file: bundle-editor/packages/core/test/geometry.test.ts
-    implemented: false
+    implemented: true
     input: |-
       試験の中の辿る関数(import・export … from・import() の指定子を拾い、import type・export type は飛ばし、相対パスは .ts へ解決して辿る)で、a. join(process.cwd(), 'packages/core/src/geometry.ts') から辿る b. 一時フォルダに作った a.ts(b.ts を値で import)・b.ts(import { readFileSync } from 'node:fs')・c.ts(import type { Z } from 'zod')・d.ts(export type { S } from 'sharp')・e.ts(await import('yauzl'))から、a・c・d・e をそれぞれ起点に辿る
     expected: |-
@@ -45,7 +45,7 @@ cases:
     target: "mask/normalize.ts normalizeVolume・normalizeMask2d"
     design_ref: "detailed-design.md §1.9、detailed-design.md §4.12"
     spec_file: bundle-editor/packages/core/test/mask-normalize.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle K で a. UT-233 の a〜d のボリューム b. UT-234 の 2D 矩形と、±180° をまたぐ 2D 矩形 c. 自己交差の多角形 (0,0)・(2,2)・(2,0)・(0,2) d. 極を囲む 2D 多角形(緯度 80 で経度 0・120・−120) を、入口の正規化と mask/plan.ts の計画(既存の経路)の両方に通す。
     expected: |-
@@ -61,7 +61,7 @@ cases:
     target: "mask/settings.ts EXPORT_DEFAULTS・resolveExportSettings・STRENGTH_DEG_MAX、mask/report.ts reportPathFor(入口から)"
     design_ref: "detailed-design.md §1.9、detailed-design.md §4.12、detailed-design.md §4.18"
     spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
-    implemented: false
+    implemented: true
     input: |-
       入口から import して a. resolveExportSettings に UT-232 の a〜d の export を渡す b. STRENGTH_DEG_MAX c. 合成 bundle K をマスクの無いプロジェクトで一時フォルダの out.bundle へ exportBundle し、結果のレポートのパスと reportPathFor(出力) を比べる
     expected: |-
@@ -78,7 +78,7 @@ cases:
     target: "mask/pano-session.ts PanoramaMaskSession.open"
     design_ref: "detailed-design.md §3.12、detailed-design.md §5.9"
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeMaskNvr の正距円筒とキューブ(エントリ名 d0/pano/00000.nvr)で a. そのまま b. 先頭 16 バイトを 0 にした変種 c. 深度の 1 エントリを 64 バイトの 0 にした変種 を open し、同じ変種を nvrMask(InlinePool)にも通す。
     expected: |-
@@ -94,7 +94,7 @@ cases:
     target: "mask/pano-session.ts session.overlay(精密)"
     design_ref: "detailed-design.md §3.12、functional-design.md §3.16"
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒・壁の makeMaskNvr を open し、ボリューム V1・V2・V3(共通の注記)と既定の隠れの設定で overlay(level は最上段、coarse 偽)を呼ぶ。同じ入力で maskPanoramaWith の対象の段の結果(広げる前と広げた後)を取る。
     expected: |-
@@ -111,7 +111,7 @@ cases:
     target: "mask/pano-session.ts session.overlay の矩形と coarse"
     design_ref: "detailed-design.md §3.12、functional-design.md §4.19"
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
-    implemented: false
+    implemented: true
     input: |-
       壁の代わりに sceneDepth の球(半径 200。隠れない)で、a. 正距円筒に柱 [−4,−2] × [−1,1] z −1〜1(経度 180° の向き) b. キューブに柱 [2.5,3.5] × [−3.5,−2.5] z −0.5〜0.5(前と右の面にまたがる) c. a を level 0・coarse 真と、level 2・coarse 真・偽で呼ぶ
     expected: |-
@@ -128,7 +128,7 @@ cases:
     target: "mask/pano-session.ts session.hits"
     design_ref: "detailed-design.md §3.12、detailed-design.md §5.27、functional-design.md §3.16"
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正距円筒とキューブの壁の makeMaskNvr で、a. V1・V2・V3 b. a の V2 を x 50〜52 へ動かしたもの c. a を隠れの設定 marginPx 0 と 6・toleranceM 0 と 60 の 4 通りで を hits に渡し、同じボリューム(panorama を blur にしたもの)と同じ設定で nvrMask(InlinePool)を回す。
     expected: |-
@@ -144,7 +144,7 @@ cases:
     target: "mask/pano-session.ts session.preview"
     design_ref: "detailed-design.md §3.12、detailed-design.md §5.27、detailed-design.md §4.15"
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-265 a の nvr と 2D 矩形を、gaussian・mosaic・fill の 3 つの設定で preview に渡し、同じ入力で nvrMask を回す b. UT-265 c の単色の nvr と 2D 矩形 c. a(gaussian)に中断済みの signal d. a に、最初のタイルを返す前に中断する signal
     expected: |-
@@ -161,7 +161,7 @@ cases:
     target: "mask/pano-session.ts session.hits の段の大きさの確かめ"
     design_ref: "detailed-design.md §3.12、detailed-design.md §4.13"
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-265 a の nvr(エントリ名 d0/pano/00000.nvr)で、当たる柱 Vt を置き、壊していない nvr で nvrMask を回して変えたタイルの番号の集合 T(最小 t0・最大 t1、t0 < t1)を得る。Vt を hits に渡す: a. 壊していない nvr b. タイル t0 を 64 バイトの 0 にした変種 c. タイル t1 だけを 64 バイトの 0 にした変種。b・c は nvrMask にも通す。
     expected: |-
@@ -178,7 +178,7 @@ cases:
     target: "pipeline/output-guard.ts checkExportOutput"
     design_ref: "detailed-design.md §3.12、detailed-design.md §4.10、detailed-design.md §3.5.2、functional-design.md §4.22"
     spec_file: bundle-editor/packages/core/test/output-guard.test.ts
-    implemented: false
+    implemented: true
     input: |-
       入力 in.bundle・プロジェクト p.mask.json の一時フォルダで出力を a. out.bundle(何も無い) b. out.bundle が在る c. out.report.json だけが在る d. 両方が在る e. in.bundle f. 無いフォルダの下 g. p.mask.json
     expected: |-
@@ -195,7 +195,7 @@ cases:
     target: "pipeline/pipeline.ts exportBundle の onCommitted"
     design_ref: "detailed-design.md §3.12、detailed-design.md §3.5.1、detailed-design.md §5.5"
     spec_file: bundle-editor/packages/core/test/pipeline.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M をマスクの無いプロジェクトで、出力を相対パス out.bundle(cwd は一時フォルダ)にして a. onCommitted を渡して exportBundle する。呼ばれた時点で渡されたパスのファイルの有無を記録する b. a の書き込みの途中(phase write の 1 回目)で signal を中断する c. onCommitted なしで a と同じ書き出しをする
     expected: |-
@@ -212,7 +212,7 @@ cases:
     target: "mask/pano-session.ts session.hits の examinedTiles"
     design_ref: "detailed-design.md §3.12、detailed-design.md §5.27"
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-557 の正距円筒の壁の makeMaskNvr で、hits に a. {V1} b. {V1, V2}(V2 は壁の向こうで当たらない) c. {V1, V3}(V3 はどの画素の中心の視線も当たらない) を渡す。対象の段のタイルの数を N とする。
     expected: |-

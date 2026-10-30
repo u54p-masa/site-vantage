@@ -13,7 +13,7 @@ updated: 2026-10-30
 **ケースの正は [`test-unit.yml`](test-unit.yml) と `meta.parts` のパーツ([`test-unit/`](test-unit/))**(このファイルには書かない)。
 
 - ブラックボックス(`type: blackbox`)とホワイトボックス網羅(`type: whitebox`)を YAML で管理する
-- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / cli-edit / app-edit-process / app-edit-helper / app-edit)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント)
+- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / cli-edit / app-edit-process / app-edit-helper / app-edit / app-edit-ports)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント。app-edit-ports は app-edit の帯を共有する)
 - 実行コマンド・フレームワーク・カバレッジ目標は YAML の `meta:` に、カバレッジ実測は結果ファイルの `meta.coverage_measured` に記録する
 - 人間が観点を足すときは該当パーツに `id / title / origin: human / status: draft` の数行を追記するだけでよい
 - 実行結果は `test-unit-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`

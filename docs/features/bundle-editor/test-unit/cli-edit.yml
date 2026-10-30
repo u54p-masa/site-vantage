@@ -12,7 +12,7 @@ cases:
     target: "packages/cli/src/commands/export.ts・output/progress-json.ts"
     design_ref: "detailed-design.md §3.5.1、detailed-design.md §4.11"
     spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
-    implemented: false
+    implemented: true
     input: |-
       core の exportBundle を vi.mock で差し替え、onProgress を 250 回、onWarning を VOLUME_NOT_VISIBLE・MASK2D_NOT_VISIBLE で 2 回、onCommitted を { bundle, <出力の絶対パス> }・{ report, <レポートの絶対パス> } で呼んでから結果を返す。標準エラーの isTTY を真にして a. export --project p -o out.bundle --json --progress-json b. a から --progress-json を外す
     expected: |-
@@ -29,7 +29,7 @@ cases:
     target: "packages/cli/src/commands/export.ts の renamed と core の onCommitted の配線"
     design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.12"
     spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M をマスクの無いプロジェクトで、本物の exportBundle で export -o out.bundle --json --progress-json する。標準エラーの受け手は renamed の行を受けた時点で、行の path のファイルの有無と出力先のフォルダの .partial の名前の一覧を記録する。
     expected: |-
@@ -46,7 +46,7 @@ cases:
     target: "packages/cli/src/main.ts・output/progress-json.ts の error の行"
     design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.5"
     spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
-    implemented: false
+    implemented: true
     input: |-
       --json --progress-json で a. 出力先に out.bundle が在るのに --force なしで export する b. exportBundle を差し替えて TypeError を投げる c. a に --force を付ける
     expected: |-
@@ -63,7 +63,7 @@ cases:
     target: "packages/cli/src/main.ts の標準入力の中断(onSigint の 1 度目)"
     design_ref: "detailed-design.md §3.5.1、detailed-design.md §4.11、detailed-design.md §5.5"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成 bundle M の export -o out.bundle --json --progress-json の実行中(progress の phase write の 1 回目)に、差し替えた標準入力の口で a. end を起こす b. end なしに close だけを起こす c. error だけを起こす。process.exit を vi.spyOn で受ける。
     expected: |-
@@ -79,7 +79,7 @@ cases:
     target: "packages/cli/src/main.ts の標準入力の扱い"
     design_ref: "detailed-design.md §3.5.1"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       読み取り・リスナーの登録を数える標準入力の口で、a. --progress-json なしの export を始めてすぐ end を起こす b. 同じ口で --progress-json 付きの export
     expected: |-
@@ -95,7 +95,7 @@ cases:
     target: "packages/cli/src/main.ts の 2 度目の中断(--progress-json)"
     design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.5、detailed-design.md §5.5"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       後片付けを遅らせる差し替えをして、合成 bundle M の export -o out.bundle --json --progress-json の実行中に、標準入力の end を起こし、後片付けの途中で process.emit('SIGINT') する。出力先に別の pid の .partial を 1 つ置いておく。
     expected: |-
@@ -111,7 +111,7 @@ cases:
     target: "packages/cli/src/main.ts の commander の組み立て(hideHelp・隠しコマンド)"
     design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.5.2"
     spec_file: bundle-editor/packages/cli/test/main.test.ts
-    implemented: false
+    implemented: true
     input: |-
       main に a. --help b. export --help c. mask-service に bundle を渡さずに を渡す。
     expected: |-
@@ -127,7 +127,7 @@ cases:
     target: "packages/cli/src/mask-service/service.ts・worker.ts の ready と overlay"
     design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeMaskBundle の bundle で mask-service を起こし、後回しの worker の open を遅らせる。a. 急ぐ worker だけが開き終えた時点と、両方が開き終えた後の標準出力 b. ready の後に overlay { pano: 地点 P, volumes: [{ id: 'a', key: 'k-α', volume: 壁の手前の柱 }, { id: 'b', key: 'k-β', volume: 自己交差の多角形 }], occlusion: {}, level: 2, coarse: false } c. b の occlusion を EXPORT_DEFAULTS の値で明示したもの
     expected: |-
@@ -144,7 +144,7 @@ cases:
     target: "packages/cli/src/mask-service/worker.ts の preview・checkOutput"
     design_ref: "detailed-design.md §3.5.2、detailed-design.md §3.12"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ready の後に a. preview { pano: P, volumes: [UT-558 a の柱], masks2d: [P を対象の 2D 矩形], export: gaussian の設定 } b. checkOutput { input: <bundle>, project: <p.mask.json>, output: <在る out.bundle> } c. checkOutput の output を入力の bundle と同じパスにする
     expected: |-
@@ -161,7 +161,7 @@ cases:
     target: "packages/cli/src/mask-service/service.ts の差し替えと取り消し"
     design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       急ぐ worker が overlay O1 を処理している間(O1 の地点の nvr の読み取りを差し替えて待たせる)に、a. preview R1・overlay O2・overlay O3・checkOutput C1 を送ってから O1 を進める b. 別の回で、着手前の O2 に cancel、走っている preview R1 に cancel、応答済みの id と知らない id に cancel を送る
     expected: |-
@@ -178,7 +178,7 @@ cases:
     target: "packages/cli/src/mask-service/service.ts・worker.ts の count"
     design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1、detailed-design.md §3.12"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeMaskBundle で、地点 P は壁の手前の柱 V1 が当たり V2 が当たらない、地点 Q の nvr の先頭 16 バイトを 0 にした変種を使う(UT-554 b)。a. count { volumes: [{ key: 'k1', volume: V1 }, { key: 'k2', volume: V2 }], occlusion: {}, items: [{ pano: P, keys: ['k1', 'k2'] }, { pano: Q, keys: ['k1'] }, { pano: R, keys: ['k2'] }] } b. 1 つ目の counted の直後に新しい count(items は R だけ)を送る
     expected: |-
@@ -194,7 +194,7 @@ cases:
     target: "packages/cli/src/mask-service/service.ts の fatal"
     design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 無いパスの bundle で mask-service を起こす b. ready の後に、後回しの worker の口に error を起こす c. ready の後に、急ぐ worker の口に異常終了を起こす
     expected: |-
@@ -210,7 +210,7 @@ cases:
     target: "packages/cli/src/mask-service/service.ts の終わり方"
     design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.28"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ready の後に overlay を 1 つ応えさせてから a. 標準入力の end を起こす b. 別の回で process.emit('SIGINT') する。OS の一時フォルダと bundle のフォルダの一覧を起動の前と終わりの後で取る。
     expected: |-
@@ -226,7 +226,7 @@ cases:
     target: "packages/cli/src/mask-service/service.ts の行の読み手"
     design_ref: "detailed-design.md §4.11.1、detailed-design.md §3.5.2"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       ready の後に 'not json'・{ t: 'nope', id: 1 }・{ t: 'req', id: 1.5, op: 'checkOutput', args }・{ t: 'req', id: '2', op: 'checkOutput', args } を送り、続けて { t: 'req', id: 3, op: 'checkOutput', args } を 2 つの塊に割って送る。
     expected: |-
@@ -238,15 +238,16 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "packages/cli/src/mask-service/service.ts の worker の作り方"
+    target: "packages/cli/src/mask-service/service.ts の worker の作り方と MASK_SERVICE_YOUNG_GENERATION_MB"
     design_ref: "detailed-design.md §4.11.1"
     spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       sharp の読み込みと worker_threads の Worker の生成を記録する偽物にして、試験(.ts のモジュール)から mask-service を起こす。
     expected: |-
       1. sharp の読み込みは最初の Worker の生成より前。
-      2. Worker は 2 つで、どちらも resourceLimits.maxYoungGenerationSizeMb が core の WORKER_YOUNG_GENERATION_MB(16)と等しく、URL は mask-service/worker-entry.ts で終わる。
+      2. Worker は 2 つで、どちらも resourceLimits.maxYoungGenerationSizeMb が CLI の定数 MASK_SERVICE_YOUNG_GENERATION_MB と等しく、URL は mask-service/worker-entry.ts で終わる。
+      3. CLI の定数 MASK_SERVICE_YOUNG_GENERATION_MB は core の WORKER_YOUNG_GENERATION_MB(core の公開 API に無いので src の workers/pool.ts から読む)と等しく、値は 16。
 
   - id: UT-W181
     type: whitebox
@@ -257,7 +258,7 @@ cases:
     target: "packages/cli/src/mask-service/worker.ts MaskServiceWorker のセッションの持ち方"
     design_ref: "detailed-design.md §4.11.1、detailed-design.md §2.12"
     spec_file: bundle-editor/packages/cli/test/mask-service-worker.test.ts
-    implemented: false
+    implemented: true
     input: |-
       PanoramaMaskSession.open と session.overlay の見えの段の計算を数える spy を付けた MaskServiceWorker で、a. 急ぐ側に P・P・Q・P の overlay b. 急ぐ側に P で同じ鍵の精密・精密・粗い・別の鍵の精密 c. 後回し側に 17 地点を 1 回ずつ count した後に 1 地点目と 17 地点目を count
     expected: |-

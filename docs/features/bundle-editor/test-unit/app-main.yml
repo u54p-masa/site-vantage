@@ -354,14 +354,14 @@ cases:
     status: active
     priority: normal
     target: "main/test-hooks.ts の workRootOf と main/main.ts の配線"
-    design_ref: "detailed-design.md §5.18、detailed-design.md §2.10"
+    design_ref: "detailed-design.md §5.18、detailed-design.md §2.10、detailed-design.md §3.15"
     spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: |-
       a. workRootOf を (有効, '/w')・(有効, なし)・(有効, '')・(無効, '/w') と既定 '/tmp' で呼ぶ。b〜d は BUNDLE_EDITOR_TEST_WORK_ROOT に試験ごとの一時フォルダ r を置いて main.ts を起動し、読み取りプロセスを 1 つ起こす: b. isPackaged 偽・BUNDLE_EDITOR_TEST_HOOKS=1(続けて確定し、spawn の後に pid の作業領域を r に作り、口の kill で exit させる) c. isPackaged 偽・BUNDLE_EDITOR_TEST_HOOKS なし d. isPackaged 真・BUNDLE_EDITOR_TEST_HOOKS=1
     expected: |-
       1. a は ['/w', '/tmp', '/tmp', '/tmp'] と完全一致する。
-      2. 前回の残りの掃除の引数と init の送り先が、b は [r] と {t: 'init', workRoot: r}、c・d は [OS の一時フォルダ] と {t: 'init', workRoot: OS の一時フォルダ} と完全一致する。
+      2. 前回の残りの掃除の引数と init の送り先が、b は [r] と {t: 'init', workRoot: r, maskService: null}、c・d は [OS の一時フォルダ] と {t: 'init', workRoot: OS の一時フォルダ, maskService: null} と完全一致する(起動は BUNDLE_EDITOR_NODE に無いパスを指すので maskService は null。詳細設計 §3.15)。
       3. b は口の readers() が [{1, spawn で付いた pid, null}] と完全一致し、exit の後に r の下のその pid の作業領域が無くなる。
 
   - id: UT-542

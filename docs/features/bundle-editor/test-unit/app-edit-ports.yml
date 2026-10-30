@@ -1,0 +1,70 @@
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラが読み取りプロセスと話す口: ReaderClient のヘルパーの状態と数え上げの進み具合の振り分け・readerMaskRequests のつなぎと区画の番号の直し UT-627・UT-628 / UT-W168・UT-W169。詳細設計 §3.13・§4.22・§5.23・§5.24)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179)から採る。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: Electron と読み取りプロセスは起こさない。ReaderClient の相手側は Node の MessageChannel の片側で、試験が読み取りプロセスの知らせ(shared/protocol.ts の形)を手で流し、届いた cancel を記録する。V1・V2 は volumeShapeKey の鍵 1 つを持つ countProgress の volumes の値。
+cases:
+  - id: UT-627
+    type: blackbox
+    title: "ReaderClient はヘルパーの状態の知らせを onMaskService の聞き手へ配って最後の値を持ち、countProgress をその id の要求の onCountProgress へ届ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/reader-client.service.ts ReaderClient の onMaskService・maskServiceState・request の onCountProgress"
+    design_ref: "detailed-design.md §3.13、detailed-design.md §4.22、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/reader-client.service.test.ts
+    implemented: false
+    input: |-
+      a. 知らせの前の maskServiceState を見て、聞き手 L1 を登録し {t: 'maskService', state: 'starting'}・'ready' を流す b. a の後に聞き手 L2 を登録する c. L1 を解除して 'stopped' を流す d. maskCount を onCountProgress 付きで要求(id 1)し、{t: 'countProgress', id: 1, volumes: V1}・{…, volumes: V2} を流す e. 応答待ちに無い id 99 の countProgress
+    expected: |-
+      1. a の前の maskServiceState は null。L1 は 'starting'・'ready' の順に 2 回呼ばれる。
+      2. b の L2 は登録の時点で 'ready' で 1 回呼ばれる。c の後 L1 は呼ばれず、L2 は 'stopped' で呼ばれ、maskServiceState は 'stopped'。
+      3. d の onCountProgress は {volumes: V1}・{volumes: V2} の順に 2 回で、要求は応答待ちのまま(pendingCount 1)。e は例外を出さず何も呼ばない。
+
+  - id: UT-628
+    type: blackbox
+    title: "readerMaskRequests は 4 つの口を ReaderClient のマスクの op へつなぎ、プレビューの区画の番号を nvr の最上段の画像の番号へ直し、読み取りプロセスが無ければ MASK_SERVICE_UNAVAILABLE で拒否する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-ports.ts readerMaskRequests"
+    design_ref: "detailed-design.md §3.13、detailed-design.md §5.24、detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-ports.test.ts
+    implemented: false
+    input: |-
+      request の引数を記録し応答を外から決める偽の ReaderClient と、データセット 0 が正距円筒・1 がキューブで地点 P が 0・Q が 1 の要約で作る。a. P の preview に区画 [0, 5, 31] の応答 b. Q の preview に区画 [0, 47] の応答 c. overlay・count・checkOutput を呼ぶ d. 応答が ABORTED で失敗 e. client() が null のとき 4 つの口を呼ぶ
+    expected: |-
+      1. a の index は 96・101・127、b は 144・191(段 3 の画像の番号。詳細設計 §2.3)。mime と data は応答の mime と bytes と同じ参照。
+      2. c の request は ('maskOverlay', args, 'current', {signal})・('maskCount', args, 'current', {signal, onCountProgress: 渡した onProgress})・('maskCheckOutput', args, 'current') で、overlay と checkOutput は応答の値をそのまま返し、count は undefined で解決する。preview は ('maskPreview', args, 'current', {signal})。
+      3. d は同じ誤りで拒否する。e は 4 つとも例外を同期で投げずに {code: 'MASK_SERVICE_UNAVAILABLE'} で拒否し、request を呼ばない。
+
+  - id: UT-W168
+    type: whitebox
+    title: "ReaderClient の受け取りは warning・maskService・countProgress を応答待ちの表を引く前に振り分け、応答待ちの要求を終わらせず、progress は onProgress だけへ届ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/reader-client.service.ts ReaderClient の #receive"
+    design_ref: "detailed-design.md §3.13、detailed-design.md §4.22"
+    spec_file: bundle-editor/packages/app/test/renderer/services/reader-client.service.test.ts
+    implemented: false
+    input: |-
+      maskCount を onProgress と onCountProgress の両方を付けて要求(id 1)し、続けて a. {t: 'progress', id: 1} b. {t: 'countProgress', id: 1} c. {t: 'maskService', state: 'ready'} d. {t: 'warning', code, params} e. onCountProgress を付けずに要求した id 2 への countProgress f. {t: 'res', id: 1, ok: false, error: E} g. f の後の id 1 への countProgress
+    expected: |-
+      1. a は onProgress だけ 1 回、b は onCountProgress だけ 1 回。c・d の後も pendingCount は 1、e の後は 2 で、どちらの要求も決着しない(e は例外を出さない)。
+      2. f で id 1 は E の ReaderRequestError で拒否され pendingCount は 1。g は onCountProgress を呼ばない。
+
+  - id: UT-W169
+    type: whitebox
+    title: "readerMaskRequests を本物の ReaderClient につなぐと、countProgress が count の onProgress に届き、signal の中断で cancel を送り、要約に地点が無いときは正距円筒の始まりで直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-ports.ts readerMaskRequests と ReaderClient の組"
+    design_ref: "detailed-design.md §3.13、detailed-design.md §5.23、detailed-design.md §5.24"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-ports.test.ts
+    implemented: false
+    input: |-
+      MessageChannel でつないだ ReaderClient を client に渡す。a. count を呼び、相手側から {t: 'countProgress', id, volumes: V1} の後に res(ok)を流す b. preview を呼んで signal を中断する c. 要約が null と、要約に無い地点の preview に区画 [2] の応答
+    expected: |-
+      1. a の onProgress は {volumes: V1} で 1 回、count は undefined で解決する。
+      2. b は相手側に {t: 'cancel', id} が届き、preview は ABORTED で拒否する。
+      3. c はどちらも例外を出さず index 98(正距円筒の段 3 の始まり 96 + 2)。
