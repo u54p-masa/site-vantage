@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-10-30
+updated: 2026-10-31
 ---
 
 # 機能試験仕様書(E2E)— NavVis bundle 編集ツール
@@ -224,7 +224,7 @@ updated: 2026-10-30
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(アプリの編集 FT-80〜FT-111・FT-115 を再実施: 合格 33 / 不合格 0 / 実施不能 3(FT-112〜114 は Windows の実機)。FT-1〜FT-79 は前回までの結果のまま)
+- 最終実施: 2026-10-31(FT-116 の新設と、パノラマ表示の画素を使う 22 件の再実施: 合格 21 / 不合格 2(FT-53 は仕様の期待の古さ・FT-63 は点群表示のマーカーのクリックで移れない疑い)/ 実施不能 3(FT-112〜114 は Windows の実機)。それ以外は前回までの結果のまま)
 - 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)(実施記録と不合格の原因の見立ては結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
