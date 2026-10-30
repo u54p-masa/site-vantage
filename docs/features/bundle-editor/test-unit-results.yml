@@ -7,34 +7,37 @@ meta:
   feature: bundle-editor
   kind: unit
   updated: 2026-10-30
-  coverage_measured:         # 分岐網羅(v8)。npm run test:coverage の全体回(作業ツリー。packages/*/src と packages/app/scripts を計測。数え直しは coverage-final.json から。除外は test-unit.yml の coverage_target どおりに数えた)。20261029-04 の編集の追加後の実測
-    all_files: {branch: 91.78, stmts: 95.26, funcs: 94.06, lines: 96.78}   # vitest.config.ts の除外を適用した値(3697/4028)。mask-service/worker-entry.ts は config の除外に未登録で 0/2 を含む
-    core_src_branch: 95.48   # 1732/1814(worker-entry を除く)。目標 90% 以上 = 達成
-    cli_src_branch: 88.24    # 285/323(mask-service/worker-entry.ts の 0/2 を仕様の除外どおり外した。外さなければ 87.69 = 285/325)。目標 85% 以上 = 達成。ただし mask-service/service.ts 80.5%・worker.ts 75.5% は個別には届かない
-    pure_layer_branch: "目標 100% = 一部未達。mask/geometry 131/133(98.5%。未到達は geometry.ts の行 74・112 付近の 2 分岐)が 100% でない。他は 100%: zip/records・nvr/layout・nvr/depth・potree/morton・potree/metadata-text・pipeline/output-guard・pipeline/compare・mask/projection 63/63・mask/report 32/32、編集で足した mask/normalize 6/6・mask/settings 12/12"
+  coverage_measured:         # 分岐網羅(v8)。npm run test:coverage の全体回(作業ツリー HEAD f306744bf。packages/*/src と packages/app/scripts を計測。数え直しは coverage-final.json から。除外は test-unit.yml の coverage_target どおり)。20261029-04 の編集の追加後の再実測(回帰・カバレッジ補強の後)
+    all_files: {branch: 95.4, stmts: 96.73, funcs: 95.19, lines: 97.6}   # vitest.config.ts の除外を適用した値(3881/4068)
+    core_src_branch: 95.69   # 1755/1834。目標 90% 以上 = 達成
+    cli_src_branch: 88.24    # 285/323(mask-service/worker-entry.ts を仕様の除外どおり外した)。目標 85% 以上 = 達成
+    pure_layer_branch: "目標 100% = 達成(467/467)。zip/records 60/60・nvr/layout 41/41・nvr/depth 10/10・potree/morton 4/4・potree/metadata-text 35/35・pipeline/output-guard 37/37・pipeline/compare 34/34・mask/projection 63/63・mask/geometry 133/133・mask/report 32/32・mask/normalize 6/6・mask/settings 12/12"
     app_layer_branch:        # アプリ(packages/app)
-      - "shared/: 90.91(130/143)。目標 100% = 未達。bridge-api.ts 31/39(行 96・98・99・101・106)・export-lines.ts 32/36(行 26・35・37・39)・edit-keys.ts 13/14(行 33)"
-      - "reader/(reader-entry を除く): 92.93(380/409)。目標 90% 以上 = 達成。ただし mask-service-host.ts 84/106(79.2%)・hit-counter.ts 6/8・reader-service.ts 72/77 は個別に 100% でない"
-      - "main/(main.ts を除く): 91.25(313/343)。目標 85% 以上 = 達成。個別: node-locator.ts 33/40(82.5%)・dialogs.ts 15/20(75%)・export-host.ts 60/68(88.2%)・reader-host.ts 42/46"
-      - "preload/: 87.5(28/32)。目標 85% 以上 = 達成(preload.ts 行 62・67・78 が未到達)"
+      - "shared/: 99.33(148/149)。目標 100% = 防御の分岐 1 件を例外として達成扱い(export-lines.ts 行 26 の if (!isParams(value)) return null → common_causes[0] の 1)"
+      - "reader/(reader-entry を除く): 92.91(380/409)。目標 90% 以上 = 達成"
+      - "main/(main.ts を除く): 91.25(313/343)。目標 85% 以上 = 達成"
+      - "preload/: 87.5(28/32)。目標 85% 以上 = 達成"
       - "scripts/: 100(14/14)。目標 85% 以上 = 達成"
-      - "renderer/edit/: 83.33(230/276)。目標 100% = 未達。mask-list.ts 30/46(65.2%)・pano-mask-raster.ts 15/21(71.4%)・export-form.ts 20/26(76.9%)・mask-ops.ts 31/36(86.1%)・handles.ts 89/98(90.8%)・placement.ts 39/43(90.7%)。他のファイルは 100%"
-      - "renderer/ の編集のサービスと view の判定(edit-store・export-session・hit-count・preview・overlay・edit-ports・point-pick・highlight-core・edit-pointer): 80.18(360/449)。目標 85% 以上 = 未達。個別: hit-count 30/45(66.7%)・edit-ports 13/18(72.2%)・preview 28/38(73.7%)・export-session 45/59(76.3%)・point-pick 10/13(76.9%)・edit-store 153/184(83.2%)・edit-pointer 35/42(83.3%)・overlay 38/40(95%)・highlight-core 2/2"
-      - "renderer/services/ 全体: 85.02(437/514)・renderer/view/ 全体(描画クラスを除く): 89.36(84/94)・renderer/map/: 100(64/64)"
-    below_100_files:         # 分岐 100% でないファイル(参考)
-      - "core: mask/pano-session.ts 86.0%(74/86)・mask/plan.ts 86.5%(64/74)・mask/cloud-mask.ts 96.7%・mask/geometry.ts 98.5%・mask/pano-mask.ts 99.3%・mask/tile-blur.ts 98.2%・pipeline/progress.ts 37.5%・bundle/bundle.ts 90.1%・errors.ts 85.7%"
-      - "core(従来): pipeline/cloud-group.ts 92.2%・pipeline/verify.ts 92.1%・pipeline/plan.ts 90%・project/mask-project.ts 92%・zip/reader.ts 93.9%・zip/writer.ts 93.5%・workers/tasks.ts 96.7%・pool.ts 97%・ply-cloud 98.5%・potree-cloud 98.5%"
-      - "cli: mask-service/service.ts 80.5%(66/82)・mask-service/worker.ts 75.5%(37/49)・main.ts 90.6%・output/table.ts 95.2%・commands/export.ts 94.4%・mask-service/worker-entry.ts 0/2(仕様では除外)"
+      - "renderer/edit/: 99.64(275/276)。目標 100% = 防御の分岐 1 件を例外として達成扱い(export-form.ts 行 88 の parts[0] ?? '' → common_causes[0] の 2)"
+      - "renderer/ の編集のサービスと view の判定(edit-store・export-session・hit-count・preview・overlay・edit-ports・point-pick・highlight-core・edit-pointer): 98.91(452/457)。目標 85% 以上 = 達成。未到達 5 件の内訳は common_causes[0](届かない 3 件)と下の『受け皿の穴』(2 件)"
+      - "renderer/services/ 全体: 99.06(525/530)・renderer/view/ 全体(描画クラスを除く): 100(94/94)・renderer/map/: 100(64/64)"
+    unreached_branches:      # 分岐 100% でない箇所(編集の層の全件。それ以外のファイルの未到達は below_100_files)
+      - "届かない(目標の例外)5 件 → common_causes[0]: export-lines.ts 行 26・export-form.ts 行 88・edit-store.service.ts 行 185(addVolume)と 196(addMask2d)・export-session.service.ts 行 97(projectPath === null)。うち 4 件が編集の層の未到達に数えられる(export-lines は shared)"
+      - "受け皿の穴(届くのに試験が無い)2 件: overlay.service.ts 行 129(失敗の応答が古い世代で届いた場合の if (generation !== this.#generation) return)と行 142(signatureOf の value === null。valueChanged は #pano が非 null のとき deps.value() が null でも呼べる)。UT-617 は成功側の古い世代(行 122)だけを見ている。対応する観点(古い世代の拒否は何も変えない・値が無いときの valueChanged)を足す必要あり(試験仕様作成者・実装者の仕事)"
+    below_100_files:         # 分岐 100% でないファイル(参考。編集の層以外)
+      - "core: mask/pano-session.ts 88.0%・mask/plan.ts 86.5%・pipeline/progress.ts 37.5%・bundle/bundle.ts 90.1%・errors.ts 85.7%・mask/cloud-mask.ts・mask/pano-mask.ts・mask/tile-blur.ts・pipeline/cloud-group.ts・pipeline/verify.ts・pipeline/plan.ts・project/mask-project.ts・zip/reader.ts・zip/writer.ts・workers/tasks.ts・pool.ts・ply-cloud・potree-cloud(各 90〜99%)"
+      - "cli: mask-service/service.ts 80.5%・mask-service/worker.ts 75.5%・main.ts 90.6%・output/table.ts 95.2%・commands/export.ts 94.4%"
   last_run:
     date: 2026-10-30
     by: unit-test-runner
     task: ../../tasks/doing/20261029-04-bundle-editor-ui-edit.md
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー(HEAD d6f10fc4c + 未コミット。bundle-editor/ の変更は .angular のキャッシュだけ)。AWS 非接触
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー(HEAD f306744bf。bundle-editor/ の変更は .angular のキャッシュだけ)。AWS 非接触
     command: |-
-      cd bundle-editor && npm run test:coverage(全体回。続けて npx vitest run --reporter=json で ID 別の結果を取得)
-    summary: {pass: 427, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は status: active かつ implemented: true の 427 件(前回の 323 + 20261029-04 で足した 104 件)。全件の結果を今回の回で確定し、既存 323 件の日付と試験本数も書き直した(期待を直した UT-431・432・529・533・538・539・159 は『期待を直した版で再実施』と note に記した)。vitest 116 ファイル 1038 本が全て合格(2 回流して 2 回とも全合格)。全体の負荷で揺らぐと聞いていた core の UT-307・UT-213 は今回は 5 秒の制限に掛からず、揺らぎは再現しなかった。実施しなかったもの: なし。カバレッジの未達(renderer/edit・shared・編集のサービスと view の判定・純関数の層の mask/geometry)は meta.coverage_measured に記した。ケースは全件 pass だが、coverage_target の達成は別(未達あり)。"
-    common_causes: []
+      cd bundle-editor && npx vitest run(全体回)→ npx vitest run --coverage(カバレッジの回。json・text)→ npx vitest run --reporter=json で ID 別の結果を取得
+    summary: {pass: 455, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は status: active かつ implemented: true の 455 件(前回の 427 + 回帰・カバレッジ補強で足した 28 件: UT-629〜631・UT-668〜671・UT-W67・UT-W156〜158・UT-W170〜179・UT-W190〜192・UT-W200〜203)。vitest 118 ファイル 1105 本が全て合格(カバレッジ付きの回も全合格)。実施しなかったもの: なし。カバレッジは目標を達成(防御の分岐の例外を除く)。ただし overlay.service.ts の 2 分岐は届くのに試験が無い受け皿の穴(coverage_measured.unreached_branches)。"
+    common_causes:
+      - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
 
 results:
   UT-30: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
@@ -464,3 +467,31 @@ results:
   UT-W79: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-W80: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-149: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
+  UT-W67: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
+  UT-W200: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
+  UT-W201: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-668: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-671: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-W203: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
+  UT-W202: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
+  UT-W156: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-W157: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-W158: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
+  UT-629: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
+  UT-630: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-631: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-669: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-670: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-W192: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-W170: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
+  UT-W171: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
+  UT-W172: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
+  UT-W173: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
+  UT-W174: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
+  UT-W175: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
+  UT-W176: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
+  UT-W177: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 7 本が全て合格"}
+  UT-W178: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
+  UT-W179: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 6 本が全て合格"}
+  UT-W190: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
+  UT-W191: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
