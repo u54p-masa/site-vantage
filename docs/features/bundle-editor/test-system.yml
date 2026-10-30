@@ -20,7 +20,7 @@
 meta:
   feature: bundle-editor
   kind: system
-  updated: 2026-10-30
+  updated: 2026-10-31
   parts:                              # このファイルの cases に続けて連結して読む(規約: writing-conventions.md §4)
     - test-system/mask-apply.yml      # マスクの適用(ST-12〜ST-22・ST-37 /ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7)
     - test-system/app-viewer.yml      # アプリの閲覧(ST-23〜ST-36 / ST-P5〜ST-P9 / ST-S3〜ST-S5 / ST-O8・ST-O9)

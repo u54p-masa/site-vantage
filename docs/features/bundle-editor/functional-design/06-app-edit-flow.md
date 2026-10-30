@@ -172,7 +172,7 @@ sequenceDiagram
     Q-->>R: 検査の結果
     opt 出力の bundle かレポートが既にある
         R->>M: 上書きの確認
-        M-->>R: 上書きする / やめる
+        M-->>R: 上書きする / キャンセル
     end
     R->>M: 書き出し(bundle・保存したプロジェクトファイル・出力先・上書き)
     M->>E: 起動(Node で CLI の export --json --progress-json。上書きなら --force)
