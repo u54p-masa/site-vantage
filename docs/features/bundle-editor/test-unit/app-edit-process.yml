@@ -1,6 +1,7 @@
-# test-unit.yml の分割パーツ(アプリの編集のうち shared・main: 方向と画素の再 export・形の鍵・書き出しのホストの振る舞い(状態遷移・中止・後片付け・進捗の間引き・閉じる)・書き出しの ipc と preload の口 UT-570〜UT-578 / UT-W155。詳細設計 §1.10・§2.11・§2.12・§3.14・§4.29・§5.26)。
+# test-unit.yml の分割パーツ(アプリの編集のうち shared・main: 方向と画素の再 export・形の鍵・書き出しの CLI の起こし方と終わりの判定・中止・後片付け・行の読み手・進捗の間引き・閉じる・書き出しの口・Node の見つけ方・前回の残り・試験用の口 UT-570〜UT-587 / UT-W155。詳細設計 §1.10・§2.10・§2.11・§2.12・§3.5.1・§3.14・§3.15・§4.29・§5.26)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: Electron は起こさない(vi.mock('electron'))。ExportHost は「偽の書き出しプロセス」(出力先の検査の結果・進捗・終わりのメッセージ・終了を外から決め、pid を持つ)と vi.useFakeTimers で回し、プロセスの起こし方と環境変数は見ない(プロセス構成の見直し待ち。test-unit.md §3)。
+# 共通: Electron は起こさない(vi.mock('electron'))。ExportHost は child_process の spawn を偽物にし(子の pid は 700。標準入力の end・kill を記録し、標準出力・標準エラーへ塊を流し、exit・close・error を外から起こす)、NodeLocator は node '/n/node'・入口 '/c/main.js' を返す偽物にする。時間は vi.useFakeTimers(詳細設計 §5.27)。
+# CLI そのものを起こす結合は機能試験が持つ。標準エラーの行は --progress-json の形(詳細設計 §3.5.1)で、試験は 1 行 1 JSON の文字列を手で作って流す。
 cases:
   - id: UT-570
     type: blackbox
@@ -52,53 +53,54 @@ cases:
 
   - id: UT-573
     type: blackbox
-    title: "書き出しの開始は出力先の検査の結果で分け、既にあるときだけ上書きを訊き、断る・使えない出力先では何も書かずに止める"
+    title: "exportStart は Node と CLI の入口で export を --json --progress-json 付きで起こし、--force は確認したときだけ付け、書き出し中は busy、Node が使えなければ unavailable"
     origin: agent
     status: active
     priority: high
     target: "main/export-host.ts ExportHost の開始"
-    design_ref: "detailed-design.md §4.29、detailed-design.md §3.14"
+    design_ref: "detailed-design.md §3.15、detailed-design.md §4.29、detailed-design.md §3.14"
     spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
     implemented: false
     input: |-
-      exportStart({ input, project, output }) を呼び、偽の書き出しプロセスの検査の結果を a. 既にあるもの [] b. [bundle] で確認が「上書きする」 c. [report] で「やめる」 d. { code: OUTPUT_SAME_AS_INPUT, params } にする。e. a の書き出し中にもう 1 度 exportStart を呼ぶ。
+      process.env に MALLOC_MMAP_THRESHOLD_ が無い状態で a. exportStart({ input: '/d/in.bundle', project: '/d/in.mask.json', output: '/o/out.bundle', force: false }) b. a を force true で c. a の書き出し中にもう 1 度 exportStart d. NodeLocator が { ok: false, reason: tooOld } のときに a
     expected: |-
-      1. a は上書きの指定なしで開始を送り started、b は上書きの指定ありで started。確認を出すのは b・c だけ。
-      2. c は cancelled、d は { invalid: { code: OUTPUT_SAME_AS_INPUT, params } } を返し、開始を送らずにプロセスを止める。出力先のフォルダの一覧は変わらない。
-      3. e は busy を返し、2 つめのプロセスを起こさない。
+      1. a の spawn の引数が ('/n/node', ['/c/main.js', 'export', '/d/in.bundle', '--project', '/d/in.mask.json', '-o', '/o/out.bundle', '--json', '--progress-json']) と完全一致し、b は末尾に '--force' を足した列と完全一致する。どちらも started を返す。
+      2. a の spawn の任意指定は shell が真でなく、windowsHide が真、stdio が 3 本とも 'pipe'。env は process.env と同じ中身で MALLOC_MMAP_THRESHOLD_ を含まない。
+      3. c は busy、d は unavailable を返し、どちらも spawn を呼ばない(c の後も spawn は 1 回)。
 
   - id: UT-574
     type: blackbox
-    title: "中止は 10 秒で終わらなければ強制的に止めて後片付けの後に aborted を知らせ、中止の後の done は終わった扱い、異常終了は EXPORT_PROCESS_EXITED"
+    title: "終わりは close で判定し、0 は done・2 は error の行の失敗(行が無ければ EXPORT_PROCESS_EXITED)・130 は aborted、ほかのコード・シグナル・起こせないは後片付けの後に EXPORT_PROCESS_EXITED"
     origin: agent
     status: active
     priority: high
-    target: "main/export-host.ts ExportHost の中止と終わり"
-    design_ref: "detailed-design.md §4.29、detailed-design.md §5.26"
+    target: "main/export-host.ts ExportHost の終わりの判定"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §3.15、detailed-design.md §3.5.1"
     spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
     implemented: false
     input: |-
-      書き出し中にした ExportHost で、a. done が届く b. exportAbort の後に aborted が届く c. exportAbort の後 9,999 ms と 10,000 ms を見る d. exportAbort の後に done が届く e. 終わりを送らずに異常終了する f. 書き出し中でないときに exportAbort g. failed { code: NVR_FORMAT, params: { entry: 'd0/pano/00000.nvr' } } が届く
+      書き出し中に、標準エラーへ renamed { bundle, /o/out.bundle }・renamed { report, /o/out.report.json }・result { maxRssBytes: 1, elapsedMs: 1500 } の行と、標準出力へ elapsedMs 1500 のレポートの JSON を流してから、a. 0 で close b. error { code: NVR_FORMAT, params: { entry: 'd0/pano/00000.nvr' } } の行の後に 2 で close c. error の行なしに 2 で close d. 中止の指示なしに 130 で close e. 1 で close f. code null・signal SIGKILL で close g. spawn が error を出す
     expected: |-
-      1. レンダラへの終わりの事象は a done・b aborted・c aborted・d done・e failed { code: EXPORT_PROCESS_EXITED }・g failed(届いたコードと引数のまま)。どれも後に状態は無し。
-      2. c は 9,999 ms では止めず、10,000 ms で強制的に 1 回止め、後片付けを終えてから aborted を送る。e も後片付けの後に failed を送る。
-      3. b で中止の指示は 1 回。f は何も送らず例外も出さない。
+      1. 終わりの事象は a done(出力 /o/out.bundle・レポート /o/out.report.json・所要時間 1500)・b failed { NVR_FORMAT, 同じ params }・c failed { EXPORT_PROCESS_EXITED }・d aborted・e・f・g failed { EXPORT_PROCESS_EXITED } で、どれも 1 通だけ。
+      2. 後片付け(UT-580)を呼ぶ集合が e・f・g と完全一致し、e・f・g の failed は後片付けを終えた後に送る。
+      3. どれも終わりの後は状態が無しに戻り、次の exportStart が started を返す。
 
   - id: UT-575
     type: blackbox
-    title: "後片付けはその pid の作業領域と一時ファイルと、開始前に控えた dev・ino と違う出力・レポートだけを消す"
+    title: "中止は子の標準入力を閉じ、10 秒で終わらなければ kill して後片付けの後に aborted、中止の後の 0・2 はそのまま done・failed"
     origin: agent
     status: active
     priority: high
-    target: "main/export-host.ts の書き出しの後片付け"
-    design_ref: "detailed-design.md §4.29、detailed-design.md §2.10、detailed-design.md §2.7"
+    target: "main/export-host.ts ExportHost の中止"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §5.26、detailed-design.md §3.5.1"
     spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
     implemented: false
     input: |-
-      一時フォルダに出力先 D と作業領域の親 W を作り、偽の書き出しプロセスの pid を 700 にして異常終了させる。W に bundle-editor-app-700-a・bundle-editor-app-701-b、D に core の tempSiblingPath で pid 700 の出力とレポートの一時ファイル各 1 つと pid 701 の出力の一時ファイルを置く。出力について a. 開始前に無く、終了までに out.bundle・out.report.json が置かれた b. 開始前の out.bundle・out.report.json があり触られない c. 開始前の out.bundle が改名で置き換わった(新しい ino)
+      書き出し中に exportAbort を呼び、a. 3 秒後に 130 で close b. 9,999 ms と 10,000 ms を見て、kill の後に signal SIGKILL で close c. 0 で close d. error の行の後に 2 で close e. 3 で close f. exportAbort を 2 回呼んでから 130 で close g. 書き出し中でないときに exportAbort
     expected: |-
-      1. W に残る集合は {bundle-editor-app-701-b}、D の一時ファイルで残るのは pid 701 のものだけ。
-      2. a は out.bundle・out.report.json が消える。b は 2 つとも残り中身が開始前と同じ。c は out.bundle が消え、触られない out.report.json は残る。
+      1. exportAbort で子の標準入力の end を 1 回呼び、その時点では kill を呼ばない(f も end は 1 回)。g は何もせず例外も出さない。
+      2. 終わりの事象は a aborted・b aborted・c done・d failed(error の行のコード)・e aborted・f aborted。
+      3. b は 9,999 ms では kill せず、10,000 ms で 1 回 kill し、後片付けを終えてから aborted を送る。後片付けを呼ぶ集合は b・e と完全一致し、a・c・d・f の後は 10,000 ms のタイマーで何もしない。
 
   - id: UT-576
     type: blackbox
@@ -135,23 +137,170 @@ cases:
 
   - id: UT-578
     type: blackbox
-    title: "書き出しの ipc と preload の口は引数を検査し、事象の受け口は解除できる"
+    title: "書き出しと Node の ipc・preload の口は引数を検査し(パスは絶対パスだけ)、事象の受け口は解除できる"
     origin: agent
     status: active
     priority: normal
-    target: "main/ipc.ts・preload/preload.ts の be:export: の口"
+    target: "main/ipc.ts・preload/preload.ts の be:export:・be:node: の口"
     design_ref: "detailed-design.md §3.14、detailed-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
     implemented: false
     input: |-
-      信頼できる送り手から a. exportOutputDialog に 1 と "/d/x.bundle" b. exportStart に { input: "/a", project: "/p", output: 3 } と全部文字列の値 c. exportAbort。d. preload の onExportEvent に登録して progress を 1 通、解除してからもう 1 通送る。
+      信頼できる送り手から a. exportOutputDialog に 1 と "/d/x.bundle" b. exportConfirmOverwrite に { bundle: 3 } と { bundle: "/o/out.bundle" } c. exportStart に { input: "/a", project: "/p", output: 3, force: false }・output が "rel/out.bundle"・force が "yes"・3 つとも絶対パスで force true d. exportAbort と nodeStatus。e. preload の onExportEvent に登録して progress を 1 通、解除してからもう 1 通送る。f. preload の口に b・c の不正な値を渡す。
     expected: |-
-      1. 処理まで進む呼び出しの列が exportOutputDialog "/d/x.bundle"・exportStart(文字列の値)・exportAbort と完全一致し、不正な 2 つは拒否する。チャネルはどれも be:export: で始まる。
-      2. d のリスナーは 1 回だけ呼ばれる。
+      1. 処理まで進む呼び出しの列が exportOutputDialog "/d/x.bundle"・exportConfirmOverwrite { bundle: "/o/out.bundle" }・exportStart(絶対パス・force true)・exportAbort・nodeStatus と完全一致し、不正な 5 つは拒否する。
+      2. 書き出しの口のチャネルは be:export:、nodeStatus は be:node: で始まる。e のリスナーは 1 回だけ呼ばれる。f は ipc を呼ばずに失敗する。
+
+  - id: UT-579
+    type: blackbox
+    title: "exit の後に届いた標準出力・標準エラーの残りも読んでから close で決め、塊に割れた行は 1 行に、JSON でない行は捨て、長い行も読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/export-host.ts ExportHost の行の読み取り"
+    design_ref: "detailed-design.md §3.15、detailed-design.md §4.29"
+    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    implemented: false
+    input: |-
+      書き出し中に a. exit(0) を先に起こし、その後に renamed { report, /o/late.report.json } と result の行を流してから close b. exit(2) の後に error { code: OUTPUT_EXISTS, params } の行を流してから close c. renamed の 1 行を 3 つの塊に分けて流し、"(node:700) Warning: x" と "not json" の行を挟み、entry が 10 MB の progress の行を流してから 0 で close
+    expected: |-
+      1. a は exit の時点では事象を送らず、close で done を送り、レポートのパスは /o/late.report.json。
+      2. b は failed { OUTPUT_EXISTS }(exit の後に届いた行のコード)。
+      3. c は例外を出さずに done を送り、割れた renamed は 1 行として読まれる(done のパスに現れる)。10 MB の progress は 1 通の progress としてレンダラへ届く。
+
+  - id: UT-580
+    type: blackbox
+    title: "後片付けは出力先と OS の一時フォルダから CLI の pid の .partial と bundle-editor-<pid>- の作業領域を消し、renamed のパスを消し、残りは CLI の removeLeftoversSync と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/export-cleanup.ts と packages/cli/src/main.ts removeLeftoversSync の突き合わせ"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §3.5、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/app/test/main/export-cleanup.test.ts
+    implemented: false
+    input: |-
+      一時フォルダに出力先 D と OS の一時フォルダの代わり T を作る。D に core の tempSiblingPath と同じ形(.<名前>.<pid>-<乱数>.partial)の pid 700 の出力とレポートの .partial、pid 701 の .partial、out.bundle、既存の out.report.json、T に bundle-editor-700-a・bundle-editor-701-b・bundle-editor-app-700-c(フォルダ)と bundle-editor-700-f(ファイル)を置く。a. (D, T, pid 700, renamed [D/out.bundle]) で片付ける b. 同じ配置の写し D'・T' に CLI の removeLeftoversSync([D', T'], 700) を当てる c. a の配置で renamed を空にして片付ける
+    expected: |-
+      1. a の残りは D が {pid 701 の .partial, out.report.json}、T が {bundle-editor-701-b, bundle-editor-app-700-c, bundle-editor-700-f}。
+      2. a の .partial と作業領域についての残りの名前の集合が b と完全一致する(規則の写しが食い違えば落ちる)。
+      3. c は out.bundle を残し、それ以外の残りは a と同じ。
+
+  - id: UT-581
+    type: blackbox
+    title: "--progress-json の行の読み手は CLI の書き手が出す 5 種類の行を同じ値に読み戻し、JSON でない行は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/export-lines.ts と packages/cli/src/output/progress-json.ts の突き合わせ"
+    design_ref: "detailed-design.md §1.8、detailed-design.md §3.5.1"
+    spec_file: bundle-editor/packages/app/test/shared/export-lines.test.ts
+    implemented: false
+    input: |-
+      a. CLI の書き手で progress { write, 3, 9, 'd0/pano/00000.nvr' }・warning { VOLUME_NOT_VISIBLE, { volume: 'v1' } }・renamed { bundle, '/o/out.bundle' }・renamed { report, '/o/out.report.json' }・error { NVR_FORMAT, { entry: 'd0/pano/00000.nvr' } }・result { 104857600, 1500 } を書き、出た文字列を改行で分けて読み手に通す b. 'not json'・'(node:1) Warning: x'・空の行を読み手に通す
+    expected: |-
+      1. a の出力は 6 行で、各行が改行で終わり 1 行に収まる。読み手の結果の t の列が progress・warning・renamed・renamed・error・result で、各値が書いた値と深く等しい。
+      2. b はどれも捨てる(値を返さず、例外を出さない)。
+
+  - id: UT-582
+    type: blackbox
+    title: "Node の見つけ方: BUNDLE_EDITOR_NODE があればそれだけを見て(無ければ unlaunchable で PATH へ回らない)、無ければ PATH を順に(win32 は PATHEXT を付けて)探し、無ければ notFound"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/node-locator.ts NodeLocator の見つけ方"
+    design_ref: "detailed-design.md §4.29"
+    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    implemented: false
+    input: |-
+      環境変数・在るファイルの集合・platform を差し替え、--version の起こし方は呼ばれたパスを記録して v22.18.0 を返す偽物にする。a. BUNDLE_EDITOR_NODE=/x/node(在る)、/p1/node も在る b. BUNDLE_EDITOR_NODE=/x/none(無い)、PATH の /p1/node は在る c. 変数なし・linux・PATH '/p0:/p1:/p2'、在るのは /p1/node と /p2/node d. 変数なし・win32・PATH 'C:\p0;C:\p1'・PATHEXT '.COM;.EXE'、在るのは C:\p1\node.EXE e. 変数なし・どこにも無い
+    expected: |-
+      1. 結果は a ok(/x/node)・b { ok: false, reason: unlaunchable, path: /x/none }・c ok(/p1/node)・d ok(C:\p1\node.EXE)・e { ok: false, reason: notFound }。
+      2. --version を起こしたパスの列は a [/x/node]・b []・c [/p1/node]・d [C:\p1\node.EXE]・e []。どの場合も which・where を起こさない。
+
+  - id: UT-583
+    type: blackbox
+    title: "Node の版は --version で確かめ、22.18 以上を使い、22.18 未満は tooOld、起こせない・読めない・5 秒の時間切れは unlaunchable"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/node-locator.ts NodeLocator の版の確かめ"
+    design_ref: "detailed-design.md §4.29"
+    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    implemented: false
+    input: |-
+      在る /n/node で、--version の偽の出力を a. v22.18.0 b. v22.17.99・v22.9.0・v21.99.0 c. v22.19.0・v23.0.0・v100.1.2 d. "hello" と空 e. 起こせない(error を出す) f. 応えない(4,999 ms と 5,000 ms を見る)
+    expected: |-
+      1. a・c は ok、b は 3 つとも tooOld で version に出力の版を持つ(v22.9.0 を文字列の比較で通さない)、d・e は unlaunchable。
+      2. f は 4,999 ms ではまだ結果を返さず、5,000 ms で unlaunchable を返して子を kill する。
+
+  - id: UT-584
+    type: blackbox
+    title: "CLI の入口は app.getAppPath() の ../cli/dist/main.js で、無ければ unlaunchable。nodeStatus と ReaderHost.start は確かめの終わりを待ち、確かめは 1 度だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/node-locator.ts の CLI の入口・nodeStatus・ReaderHost.start の待ち"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §3.15、detailed-design.md §3.14"
+    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    implemented: false
+    input: |-
+      app.getAppPath() を /a/app にし、Node は /n/node(v22.18.0)。a. /a/cli/dist/main.js が在る b. 無い c. Node が notFound d. --version の応答を止めたまま nodeStatus() と ReaderHost.start を呼び、その後に応答させる e. nodeStatus() を 3 回呼ぶ
+    expected: |-
+      1. a は { ok: true } で、読み取りプロセスの init の maskService が { node: '/n/node', cliEntry: '/a/cli/dist/main.js' }。b は { ok: false, reason: unlaunchable, path: '/a/cli/dist/main.js' }、b・c は init の maskService が null。
+      2. d は応答の前に nodeStatus が解決せず、読み取りプロセスを起こさない。応答の後にどちらも進む。
+      3. e で --version を起こすのは 1 回。
+
+  - id: UT-585
+    type: blackbox
+    title: "前回の残りの掃除は作業領域の親の bundle-editor-app-<pid>-* と、OS の一時フォルダの CLI の作業領域 bundle-editor-<pid>-* を、pid が生きていないものだけ消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/stale-work-dirs.ts の CLI の作業領域"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/main/stale-work-dirs.test.ts
+    implemented: false
+    input: |-
+      作業領域の親 W と OS の一時フォルダ T を別の一時フォルダにする。T に bundle-editor-301-a・bundle-editor-302-b・bundle-editor-303-c・bundle-editor-app-301-d・bundle-editor-x-e、W に bundle-editor-app-301-f を作る。process.kill(pid, 0) を 301 は ESRCH、302 は成功、303 は EPERM を投げるようにして掃除する。
+    expected: |-
+      1. T で消えた集合が {bundle-editor-301-a}、W で消えた集合が {bundle-editor-app-301-f} と完全一致する(T の bundle-editor-app-301-d は CLI の規則に当たらず残る)。
+
+  - id: UT-586
+    type: blackbox
+    title: "試験用の口は書き出しの CLI の pid と kill、マスクのヘルパーの pid と kill、最後の result の行の最大 RSS を読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/test-hooks.ts の編集の口"
+    design_ref: "detailed-design.md §5.27"
+    spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
+    implemented: false
+    input: |-
+      試験用の口を有効にし、a. 書き出しを起こした後(子 pid 700)に口で pid を読み、kill の口を呼ぶ b. 偽の読み取りプロセスがヘルパーの pid 800 を返す状態で口で pid を読み、kill の口を呼ぶ c. result { maxRssBytes: 123456789, elapsedMs: 1 } の行を流して 0 で終えた後に最大 RSS を読む d. 書き出しの無いときに a の 2 つの口
+    expected: |-
+      1. a は 700 で、kill の口で偽の子の kill が 1 回呼ばれ、その後の close は UT-574 の f と同じく後片付けの後に failed になる。
+      2. b は 800 で、kill の口は読み取りプロセスへヘルパーの kill を頼む。c は 123456789。
+      3. d は pid が null で、kill の口は例外を出さない。
+
+  - id: UT-587
+    type: blackbox
+    title: "exportConfirmOverwrite は辞書の文言で既にあるファイルのパスを示し、上書きのボタンだけ true を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/dialogs.ts の上書きの確認"
+    design_ref: "detailed-design.md §3.14、detailed-design.md §3.16"
+    spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
+    implemented: false
+    input: |-
+      合成した辞書を読んだ状態で exportConfirmOverwrite を a. { bundle: '/o/out.bundle' } b. { bundle: '/o/out.bundle', report: '/o/out.report.json' } c. { report: '/o/out.report.json' } で呼び、偽の showMessageBox が上書きのボタン・キャンセルのボタン・範囲外の番号を返す。
+    expected: |-
+      1. true を返すのは上書きのボタンだけで、他は false。
+      2. 文言は辞書の空でない値で、渡したパスがすべて文言に入り、a はレポートのパスを含まない。
 
   - id: UT-W155
     type: whitebox
-    title: "ExportHost の残りの枝: 中止中の異常終了・終わりの後の重ねたメッセージ・確かめ中の abort・done の後の正常な終了"
+    title: "ExportHost の残りの枝: 中止中の 10 秒前の異常終了・進捗と警告の受け渡し・後片付けに渡す値・終わりの後の事象"
     origin: agent
     status: active
     priority: normal
@@ -160,8 +309,8 @@ cases:
     spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
     implemented: false
     input: |-
-      a. exportAbort の後、10 秒より前に異常終了する b. done の後に aborted と failed が続けて届く c. 上書きの確認を出している間(確かめ中)に exportAbort を呼び、確認で「上書きする」を選ぶ d. done が届いてから正常に終了する
+      a. exportAbort の後、10 秒より前に 3 で close b. progress の行を 30 ms おきに 10 行流して 0 で close c. warning の行を 2 つ流す d. kill の後の close で子の pid が undefined になる(spawn の時点の pid は 700) e. close の後にもう 1 度 exit と close を起こす
     expected: |-
-      1. a は強制的に止めずに後片付けをして aborted を送り、10,000 ms のタイマーを解く(10,000 ms に止めない)。
-      2. b は done の 1 通だけ。d は done の 1 通だけで後片付けをしない(控えと違う出力も消さない)。
-      3. c の exportAbort は何も送らず、確認の後に開始を送って started を返す。
+      1. a は後片付けの後に aborted を送り、10,000 ms のタイマーを解く(10,000 ms に kill しない)。
+      2. b のレンダラへの progress は ProgressThrottle を通った列(10 通未満で最後の行を含む)で、最後の progress は done より前。c は warning を 2 通、コードと引数のまま送る。
+      3. d の後片付けに渡す値は (出力の親フォルダ, os.tmpdir(), 700, renamed のパスの列)。e は終わりの事象を 1 通だけ送る。

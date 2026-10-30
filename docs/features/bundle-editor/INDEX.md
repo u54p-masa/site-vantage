@@ -120,7 +120,7 @@
 | | 　5.27. 単体試験の合成データと試験用の口(編集) (L331) | 1.6KB | core: PanoramaMaskSession は §5.7 の合成 nvr(正距円筒・キューブ… |
 | [detailed-design.md](detailed-design.md) | (全体) | 2.7KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 2.1KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 18.5KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
+| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 18.7KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.2KB |  |
 | | 　1.2. 全体アーキとの関係 (L32) | 0.7KB | ng-apps/・srv/ とは独立した Node のツールで、独自の package.json を… |
@@ -128,7 +128,7 @@
 | | 　1.4. アプリの構成とプロセス境界 (L52) | 4.5KB | アプリは次の役に分ける。画面は描くことだけを受け持ち、bundle を読むのは読み取りプロセス・マス… |
 | | 　1.5. アプリの技術の選定 (L73) | 2.1KB | 項目 | 採るもの | 理由 | |
 | | 2. フロントエンド・UI 機能設計 (L89) | 0.1KB | CLI の操作は §2.1〜§2.5、デスクトップアプリの画面は §2.6〜§2.16 で述べる。 |
-| | 　2.1. コマンドの一覧 (L93) | 2.7KB | コマンド | 操作 | 書くもの | |
+| | 　2.1. コマンドの一覧 (L93) | 2.9KB | コマンド | 操作 | 書くもの | |
 | | 　2.2. inspect の表示 (L108) | 1.0KB | 人が読む表で次を出す。サイト名・serial・ファイルの大きさ・エントリ数、データセットごとの行(フ… |
 | | 　2.3. roundtrip の表示 (L115) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
 | | 　2.4. 終了コード・表示の作法 (L122) | 1.1KB | 終了コード | 意味 | |
@@ -181,7 +181,7 @@
 | | 　4.14. 閲覧の異常系 (L84) | 1.1KB | 異常 | 扱い | |
 | | 　4.15. 非破壊とオフラインの守り方 (L98) | 1.7KB | bundle は読み取りプロセスが core で読み取り専用に開き、書き込みの口を持たない(§4.3… |
 | | 　4.16. 試験の流し方(閲覧) (L109) | 2.1KB | 単体試験(vitest): 画面を持たない判定を試験する。ノードの選び方(§4.11)、マーカーの距… |
-| [functional-design/05-app-edit-ui.md](functional-design/05-app-edit-ui.md) | (全体) | 25.9KB | 閲覧の画面(§2.6)の上で、マスクを置く・直す・選ぶ・消す操作を行う。編集の操作はビューの下端の道… |
+| [functional-design/05-app-edit-ui.md](functional-design/05-app-edit-ui.md) | (全体) | 26.0KB | 閲覧の画面(§2.6)の上で、マスクを置く・直す・選ぶ・消す操作を行う。編集の操作はビューの下端の道… |
 | | 　2.17. 編集の道具とキー (L3) | 3.5KB |  |
 | | 　2.18. 3D ボリュームを置く (L53) | 1.9KB | 置くのは点群表示だけで、置き方は点群削除ボリューム機能(pointcloud-hide-volume… |
 | | 　2.19. 3D ボリュームを直す (L64) | 3.6KB | 選択中のボリュームのハンドルは、点群表示とパノラマ表示のどちらでも出して掴める。どちらの表示もサイト… |
@@ -192,8 +192,8 @@
 | | 　2.24. 取り消しとやり直し (L191) | 1.2KB | 履歴に入る操作: マスクの追加、削除、ドラッグ 1 回(離した時点。Esc で戻したドラッグは入れな… |
 | | 　2.25. 未保存の変更と開き直し (L201) | 1.1KB | 確かめ方と開き直しは §2.15 の規則に従う。編集で足すのは次のとおり。 |
 | | 　2.26. 書き出しの操作 (L210) | 3.7KB | 上のバーの「書き出し」で書き出しのダイアログを出す。bundle を開いていて書き出し中でなく、No… |
-| | 　2.27. Node が使えないとき (L243) | 1.7KB | マスクのヘルパーと書き出しの CLI は Electron の外の Node で動く(§4.17)。… |
-| [functional-design/06-app-edit-flow.md](functional-design/06-app-edit-flow.md) | (全体) | 33.4KB | 方向と画素の対応(§3.9)・ボリュームの判定(§3.10)・2D マスクの形(§3.11)・座標の… |
+| | 　2.27. Node が使えないとき (L243) | 1.8KB | マスクのヘルパーと書き出しの CLI は Electron の外の Node で動く(§4.17)。… |
+| [functional-design/06-app-edit-flow.md](functional-design/06-app-edit-flow.md) | (全体) | 33.8KB | 方向と画素の対応(§3.9)・ボリュームの判定(§3.10)・2D マスクの形(§3.11)・座標の… |
 | | 　3.15. 幾何の口(Node に依存しない入口) (L3) | 2.2KB |  |
 | | 　3.16. パノラマのマスクの分け方(編集から使う口) (L19) | 2.5KB | §3.11 のパノラマのマスクを、次の 3 段に分けて口を出す。書き出しは 3 段を続けて呼び、結果… |
 | | 　4.17. 編集の構成 (L34) | 4.9KB | 編集で足す役と、閲覧の役(§1.4)との関係は次の図のとおり。 |
@@ -206,7 +206,7 @@
 | | 　4.24. 編集の異常系 (L230) | 2.0KB | 異常 | 扱い | |
 | | 　4.25. 非破壊とオフライン(編集) (L244) | 1.1KB | 元 bundle を開くのは、読み取りプロセス・マスクのヘルパー・書き出しの CLI で、どれも c… |
 | | 　4.26. 試験の流し方(編集) (L251) | 2.4KB | 単体試験(vitest): 画面を持たない判定を試す。編集の操作と履歴(操作ごとの前後・取り消しと未… |
-| | 　4.27. Node の実行ファイル (L258) | 1.7KB | マスクのヘルパーと書き出しの CLI を起こす Node の実行ファイルは、メインが起動時に 1 度… |
+| | 　4.27. Node の実行ファイル (L258) | 2.1KB | マスクのヘルパーと書き出しの CLI を起こす Node の実行ファイルは、メインが起動時に 1 度… |
 | [functional-design.md](functional-design.md) | (全体) | 2.2KB | feature: bundle-editor |
 | | 本文の分割(目次) (L11) | 1.8KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [requirements.md](requirements.md) | (全体) | 40.1KB | feature: bundle-editor |
@@ -261,10 +261,10 @@
 | | 　2.12. 向きの照合(ST-37) (L143) | 3.8KB | 狙い: 機能設計 §3.9 の要実測の 3 点(cam_head の四元数の基準・キューブの面の向き… |
 | | 3. 方針 (L153) | 2.3KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
 | | 4. 最新の実施状況 (L162) | 1.3KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 10.4KB | feature: bundle-editor |
+| [test-unit.md](test-unit.md) | (全体) | 10.8KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.2KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
-| | 3. 方針 (L30) | 6.8KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
+| | 3. 方針 (L30) | 7.3KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
 | | 4. 最新の実施状況 (L52) | 0.7KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
@@ -281,14 +281,16 @@
 | [test-system-results.yml](test-system-results.yml) | 結果 | 60 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
-| [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 11 | UT-550 〜 UT-559 |
-| [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 10 | UT-570 〜 UT-W155 |
-| [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 26 | UT-600 〜 UT-W167 |
+| [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 13 | UT-550 〜 UT-561 |
+| [test-unit/app-edit-helper.yml](test-unit/app-edit-helper.yml) | 定義 | 9 | UT-660 〜 UT-W185 |
+| [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 19 | UT-570 〜 UT-W155 |
+| [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 30 | UT-600 〜 UT-W167 |
 | [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 30 | UT-520 〜 UT-W146 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 28 | UT-490 〜 UT-W134 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
 | [test-unit/bundle.yml](test-unit/bundle.yml) | 定義 | 16 | UT-30 〜 UT-W12 |
+| [test-unit/cli-edit.yml](test-unit/cli-edit.yml) | 定義 | 16 | UT-640 〜 UT-W181 |
 | [test-unit/cli.yml](test-unit/cli.yml) | 定義 | 18 | UT-180 〜 UT-W59 |
 | [test-unit/compare-pool.yml](test-unit/compare-pool.yml) | 定義 | 12 | UT-150 〜 UT-160 |
 | [test-unit/mask-cloud.yml](test-unit/mask-cloud.yml) | 定義 | 11 | UT-280 〜 UT-W86 |

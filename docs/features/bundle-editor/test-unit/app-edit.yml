@@ -1,6 +1,6 @@
-# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態・床の点・点の強調・ポインタの振り分け UT-600〜UT-622 / UT-W165〜UT-W167。詳細設計 §2.11・§4.26・§4.27・§5.19〜§5.25)。
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調・ポインタの振り分け UT-600〜UT-626 / UT-W165〜UT-W167。詳細設計 §2.11・§4.26・§4.27・§4.29・§5.19〜§5.26)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: renderer/edit は関数を直に呼ぶ。サービスは TestBed を使わずにクラスを直接作り、重ね表示・数え上げ・プレビューの要求の口と BridgeService は偽物、ProjectStore は閲覧の実物(UT-500〜UT-502 の偽の口でつなぐ)を渡す。要求の口がどのプロセスへ届くかは見ない(プロセス構成の見直し待ち)。時間は vi.useFakeTimers。浮動小数の比較は差 1e-9 以内。
+# 共通: renderer/edit は関数を直に呼ぶ。サービスは TestBed を使わずにクラスを直接作り、読み取りプロセスの口(maskOverlay・maskPreview・maskCount・maskCheckOutput の要求と応答、ヘルパーの状態の知らせ)と BridgeService は偽物、ProjectStore は閲覧の実物(UT-500〜UT-502 の偽の口でつなぐ)を渡す。読み取りプロセスから先(ヘルパー・書き出しの CLI)は app-edit-helper.yml・app-edit-process.yml が見る。時間は vi.useFakeTimers。浮動小数の比較は差 1e-9 以内。
 # 基準の値 V0: source・export { occlusion: { marginPx: 3 }, x: 1 }(知らない項目 x を含む)・volumes [A, B]・masks2d [M] のプロジェクト。A は rect { center [0, 0], width 4, depth 2, rotationDeg 0 }・z 0〜2、B は polygon (0,0)・(2,0)・(2,2)・(0,2)・z 0〜1、M は rect { latMin 10, latMax 20, lonMin 30, lonMax 40 }。
 cases:
   - id: UT-600
@@ -322,12 +322,11 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
     implemented: false
     input: |-
-      偽の要求の口(数え上げの要求・進み具合・応答を外から決める)で a. 0 ms と 300 ms に A の形を変え、799 ms と 800 ms を見る b. 名前・処理の変更と削除 c. 全部の状態 {A: done 0/4} の後に差分 {A: done 1, found [P]}・{A: done 2, found []} d. 書き出しの開始と終わり(終わった・中止・失敗の 3 通り) e. 応答が MASK_WORKER_FAILED
+      偽の要求の口(数え上げの要求・進み具合・応答を外から決める。ヘルパーは ready)で a. 0 ms と 300 ms に A の形を変え、799 ms と 800 ms を見る b. 名前・処理の変更と削除 c. 全部の状態 {A: done 0/4} の後に差分 {A: done 1, found [P]}・{A: done 2, found []} d. 書き出しの開始と終わり(終わった・中止・失敗の 3 通り)
     expected: |-
-      1. a は 800 ms に数え上げの要求を 1 回、全ボリュームと export.occlusion で送る(799 ms では送らない)。b は送らない。
+      1. a は 800 ms に maskCount を 1 回、全ボリュームと export.occlusion で送る(799 ms では送らない)。b は送らない。
       2. c の A の結果は done 2・total 4・写る {P}。
-      3. d は開始で要求を取り消し、終わりの 3 通りとも同じ一覧で送り直す。
-      4. e は一覧の効く範囲を「数えられません」にし、状態の欄に出す。
+      3. d は開始で要求を取り消し、終わりの 3 通りとも同じ一覧で送り直す。ヘルパーの状態による違いは UT-626。
 
   - id: UT-619
     type: blackbox
@@ -349,22 +348,21 @@ cases:
 
   - id: UT-620
     type: blackbox
-    title: "書き出しの状態: 設定を書いて未保存なら保存し、exportStart の結果で分け、started で readOnly を立て、中止の後の done は終わった扱い"
+    title: "書き出しの開始: 設定を書いて未保存なら保存し、maskCheckOutput の結果で分け、既にあるときだけ上書きを訊き、started で書き出し中にする"
     origin: agent
     status: active
     priority: high
-    target: "renderer/services/export-session.service.ts ExportSession"
-    design_ref: "detailed-design.md §5.25、detailed-design.md §5.26、detailed-design.md §4.26"
+    target: "renderer/services/export-session.service.ts ExportSession の開始と検査中"
+    design_ref: "detailed-design.md §5.25、detailed-design.md §4.29、detailed-design.md §4.26"
     spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
     implemented: false
     input: |-
-      偽の BridgeService で「書き出す」を押す: a. 未保存で保存が成功し exportStart が started b. 保存済みで started c. 保存が失敗 d. exportStart が invalid・cancelled・busy e. a の後に事象 progress・done f. 中止を押した後に done g. aborted・failed h. 終わった表示から「書き出した bundle を開く」
+      偽の BridgeService と偽の読み取りプロセスの口(maskCheckOutput の応答を外から決める)で「書き出す」を押す: a. 未保存で保存が成功・検査の既にあるもの []・exportStart が started b. 保存済みで a と同じ c. 保存が失敗 d. 検査が OUTPUT_SAME_AS_INPUT で失敗 e. 検査が既にあるもの [bundle, report] で exportConfirmOverwrite が false f. e で true g. exportStart が busy・unavailable
     expected: |-
-      1. a は save → exportStart(bundle・保存したパス・出力)の順、b は save を呼ばない。c は exportStart を呼ばずダイアログに理由。
-      2. d の invalid は理由、cancelled はダイアログに戻る。どれも readOnly を立てない。
-      3. a の started で状態は書き出し中、readOnly が真、数え上げを取り消す。e の done で終わった(出力・レポートのパス・所要時間)、readOnly が偽。
-      4. f は「中止しています」の後に終わった。g は中止した・失敗した。
-      5. h は confirmUnsaved('openBundle') の後に出力のパスで開く入口を呼ぶ。
+      1. a は save → maskCheckOutput(bundle・保存したパス・出力)→ exportStart({ …, force: false })の順。b は save を呼ばない。c は maskCheckOutput を呼ばずダイアログに理由を出す。
+      2. exportConfirmOverwrite を呼ぶのは e・f だけで、渡すパスは検査が返した出力とレポートのパス。e はダイアログに戻って exportStart を呼ばず、f は force 真で exportStart を呼ぶ。
+      3. d はダイアログに OUTPUT_SAME_AS_INPUT の理由を出して戻り、exportStart を呼ばない。
+      4. a・b・f の started で状態は書き出し中、ダイアログを閉じ、readOnly が真、数え上げを取り消す。d・e・g は readOnly を立てない。
 
   - id: UT-621
     type: blackbox
@@ -398,6 +396,72 @@ cases:
     expected: |-
       1. 印の列は 中・外・外・中 と一致し、各点の判定は試験が手で移したサイトの座標を pointInPrism に通した結果と一致する。
       2. site_transform を単位行列にすると印の列が変わる(変換を当てていることを捉える)。
+
+  - id: UT-623
+    type: blackbox
+    title: "検査中にヘルパーが止まる(MASK_SERVICE_EXITED・MASK_SERVICE_UNAVAILABLE)とダイアログを閉じて失敗した(出力なし)にし、書き出しを始めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/export-session.service.ts ExportSession の検査中の失敗"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §5.25"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: false
+    input: |-
+      保存済みで「書き出す」を押し、maskCheckOutput が a. MASK_SERVICE_EXITED b. MASK_SERVICE_UNAVAILABLE c. 対照として OUTPUT_DIR_NOT_FOUND で失敗する。
+    expected: |-
+      1. a・b はダイアログを閉じ、状態は失敗した(それぞれのコード)で出力のパスを持たない。exportStart と exportConfirmOverwrite を呼ばず、readOnly を立てない。
+      2. c はダイアログを開いたまま理由を出し、状態を失敗したにしない(a・b との差)。
+
+  - id: UT-624
+    type: blackbox
+    title: "書き出しの事象: done で終わった、中止の後の done も終わった、aborted で中止した、failed で失敗した、終わった表示から書き出した bundle を開ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/export-session.service.ts ExportSession の書き出し中から後"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §5.25、detailed-design.md §5.26"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: false
+    input: |-
+      started の後に a. progress・done b. 中止を押した後に done c. 中止を押した後に aborted d. failed { NVR_FORMAT, params } e. 中止を押した後に failed f. a の終わった表示から「書き出した bundle を開く」
+    expected: |-
+      1. a の done で終わった(出力・レポートのパス・所要時間)、readOnly が偽、数え上げを送り直す。progress で状態の欄の行が進む。
+      2. 状態の列は b 中止しています → 終わった、c 中止しています → 中止した、d 失敗した(コードと引数)、e 中止しています → 失敗した。どれも終わりで readOnly が偽。
+      3. 中止を押すと exportAbort を 1 回呼ぶ。f は confirmUnsaved('openBundle') の後に出力のパスで開く入口を呼ぶ。
+
+  - id: UT-625
+    type: blackbox
+    title: "書き出しのボタンは bundle を開いていて、書き出し中でなく、nodeStatus が ok で、ヘルパーが ready のときだけ押せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/export-session.service.ts の押せる条件"
+    design_ref: "detailed-design.md §5.25、detailed-design.md §4.26"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: false
+    input: |-
+      4 つの条件を全部満たす状態と、1 つずつ外した 8 状態(bundle を閉じた・書き出し中・nodeStatus が notFound・tooOld・unlaunchable・ヘルパーが starting・stopped・unavailable)。
+    expected: |-
+      1. 押せるのは全部満たす状態だけで、8 状態はどれも押せない。
+      2. 外した状態からヘルパーが ready に戻ると(他の条件が満たされていれば)押せる。
+
+  - id: UT-626
+    type: blackbox
+    title: "ヘルパーの状態に追従する: 重ね表示は starting で層を消して ready で求め直し、ready 以外ではプレビューも求めず、unavailable・stopped では数え上げを送らず「—」「数えられません」にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/overlay.service.ts・preview.service.ts・hit-count.service.ts のヘルパーの状態"
+    design_ref: "detailed-design.md §5.22、detailed-design.md §5.23、detailed-design.md §5.24、detailed-design.md §3.13"
+    spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
+    implemented: false
+    input: |-
+      パノラマ表示の地点 P で、区分を持った状態から a. ready → starting → ready b. starting の間に A の形を変え、プレビューを ON にする c. stopped の状態で数え上げの契機を起こし 0.5 秒進める d. unavailable の状態の一覧と属性 e. 重ね表示の応答が MASK_SERVICE_UNAVAILABLE f. starting の間に数え上げの契機を起こし 0.5 秒進める
+    expected: |-
+      1. a は starting で層を消し、ready で精密の重ね表示の要求を 1 回送る。b は重ね表示もプレビューも要求しない。
+      2. c は maskCount を送らない。c・d の一覧の効く範囲は「—」、属性の写るパノラマは「数えられません」(どちらも辞書の文言)。f は maskCount を送る(控えるのは読み取りプロセス)。
+      3. e は層を消し、ビューに理由を出さない(NVR_FORMAT の失敗の UT-617 との差)。
 
   - id: UT-W165
     type: whitebox

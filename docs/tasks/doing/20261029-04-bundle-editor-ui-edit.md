@@ -43,7 +43,7 @@ flow: impl-first
 - [x] 1. 【対話】要件定義の差分の壁打ち → 清書 → 承認(`requirements.md`)
 - [x] 2. 【対話】機能設計の差分の壁打ち → 清書(`functional-design.md`)
 - [x] 3. 【対話】上流レビュー(Codex・1 回)→ 人間が指摘ごとに対応を指示 → 修正 → 確定(Codex のレビューゲートは実施しない方針(2026-09-07)。ユーザー指示「可能な限り推奨で続けて」により推奨で確定)
-- [ ] 4. 詳細設計 + 単体試験仕様の差分 作成(`detailed-design.md` / `test-unit.md`)
+- [x] 4. 詳細設計 + 単体試験仕様の差分 作成(`detailed-design.md` / `test-unit.md`)
 - [ ] 5. 実装
 - [ ] 6. 単体試験 実施・デバッグ
 - [ ] 7. 【対話】実物レビュー: サンプル bundle で機器を囲い、文書をなぞり、書き出して開き直す一連を人間が確認 → 確定
@@ -73,6 +73,7 @@ flow: impl-first
   - 決めた構成: sharp を辿る処理(重ね表示・数え上げ・プレビュー・書き出し)は全 OS で Electron の外の Node で動かす。書き出しはメインが CLI そのもの(`export --json --progress-json`)を起こし、進捗は標準エラーの 1 行 1 JSON、malloc の環境変数は CLI の `reexecWithMallocEnv`、中止は標準入力を閉じる(Windows では子へ SIGINT を届けられないため。CLI は標準入力の終わりを 1 度目の SIGINT と同じ中断として扱う)、10 秒で終わらなければプロセスを止めて、CLI の pid を名前に持つ一時ファイル・作業領域と改名の行で知らされた出力を消す。重ね表示・数え上げ・プレビュー・出力先の検査は、読み取りプロセスが起こす長寿命のヘルパー(CLI の隠しサブコマンド `mask-service`、標準入出力で 1 行 1 JSON、中に worker 2 本)に任せ、レンダラとの間は MessagePort のまま。落ちたら起こし直し、続けて 2 度止まったら止める。Node はメインが起動時に `BUNDLE_EDITOR_NODE` → `PATH` の `node` の順で探し、22.18 以上を確かめる。使えなければ重ね表示・数え上げ・プレビュー・書き出しを止めて状態の欄で知らせ、閲覧・編集・保存は使える。Node の同梱は配布の後続タスク。
   - 直した文書: `functional-design/06-app-edit-flow.md`(§3.15・§3.16 の口の置き場、§4.17・§4.19〜§4.26、§4.27 を新設)、`05-app-edit-ui.md`(§2.21・§2.22・§2.26、§2.27 を新設)、`01-02-architecture-cli.md`(§1.1・§1.3・§1.4・§1.5 の sharp、§2.1・§2.4 の CLI の口)、`04-app-viewer.md`(§4.13 の読み取りプロセスのメモリ)、`04-05-sequence-mapping.md`(§5 の行)、`functional-design.md`(目次の範囲)、図 `diagrams/bundle-editor-edit-processes`(.drawio・.png)。
   - 詳細設計へ戻すもの: `detailed-design/08-app-edit.md` の書き出しプロセス(utilityProcess)・マスクの worker(読み取りプロセスの worker_threads)・書き出しのホストを、書き出しの CLI の起こし方・ヘルパー(`mask-service`)・Node の確かめに置き換える。「読み取りプロセスにも malloc の環境変数を付ける」は効かないので外す。申し送りの「`utilityProcess.fork` の `env` が glibc に読まれるか」は確かめ済み(読まれない)。
+- 詳細設計(7e9137efc)の補いを機能設計へ戻した(2026-10-30): `01-02-architecture-cli.md` §2.1 に `--progress-json` の 5 種類目 `result`(最大 RSS・所要時間)を足し、`06-app-edit-flow.md` §4.27 と `05-app-edit-ui.md` §2.27 に「CLI の入口が無いときは Node を起こせないのと同じ扱い(入口のパスを添える)」を足した。知らせの文言の辞書の名前空間は機能設計に記述が無いので触っていない(詳細設計 08 §3.16 の `edit` のまま)。
 - **レビュー記録**
   - 上流レビュー(Codex):
   - 総合試験仕様レビュー(Codex):
@@ -86,6 +87,7 @@ flow: impl-first
   - 回帰の番人として流し直すもの: core の `nvrMask`・書き出しのバイト一致の試験(`pano-mask.ts` の 3 段への切り出しと `planVolume`・`resolveExportSettings` の移動。08 §1.9・§3.12)、CLI の export・SIGINT の試験(`--progress-json` の追加と `onSigint` の切り出し)、アプリの `pano-geometry.test.ts` と閲覧の単体試験・機能試験(再 export への置き換え。08 §1.10)、`stale-work-dirs` の試験(CLI の作業領域の頭を足す。01-03 §2.10)。
   - 実装で最初に確かめること: `--progress-json` の CLI を Windows で起こし、標準入力を閉じて 130 で終わり一時ファイルが残らないこと(全 OS で同じ中止の形にした前提)。mask-service の重ね表示の行(段 2・base64)が追従の目安に間に合うか(06-07 §7)。
   - 機能設計からの補い(食い違わない): `--progress-json` の行に `result`(最大 RSS・所要時間)を足した(試験用の口で AC-31 を見るため。03 §3.5.1)。`renamed` は改名の後に出す。mask-service の worker の異常終了は mask-service ごと終えて、起こし直しは読み取りプロセスの 1 か所で行う。ヘルパーの「続けて止まった回数」は要求への応答で 0 に戻す(`ready` では戻さない)。検査の途中でヘルパーが止まったら送り直さず書き出しを始めない。CLI の入口が無いときは Node の `unlaunchable` として扱う。Node・ヘルパーの知らせの文言は `edit` の名前空間に置く。
+- 単体試験仕様の追補(2026-10-30。詳細設計の書き直し 7e9137efc に合わせ、プロセス構成の見直し待ちで置かなかったケースを書いた): 新しいパーツ `test-unit/cli-edit.yml`(UT-640〜UT-653・UT-W180・UT-W181。`--progress-json` の行・標準入力での中断・mask-service)と `test-unit/app-edit-helper.yml`(UT-660〜UT-667・UT-W185。MaskServiceHost・HitLedger・hit-counter)を起こし、`app-edit-process.yml` は書き出しの CLI の起こし方と終わり・中止・後片付け(UT-573〜UT-575・UT-W155 を書き直し)と UT-579〜UT-587(close の判定・removeLeftoversSync との突き合わせ・行の読み手・Node の見つけ方・前回の残り・試験用の口・上書きの確認)を足した。core に UT-560(onCommitted)・UT-561(examinedTiles)、レンダラに UT-623〜UT-626(検査中の失敗・事象・押せる条件・ヘルパーの状態への追従)を足し、UT-620 を検査の流れに書き直し、UT-618 から旧コードの枝を外した。既存の UT-431・UT-432・UT-529・UT-533・UT-538・UT-539 の期待値を新しい構成に改めた(結果を untested に戻す対象)。`test-unit.yml`(parts・coverage_basis・coverage_target・command_scoped)と `test-unit.md` §1・§3 を更新。
 - **実施記録**
   - 単体 / 機能 / 総合:
   - 実施しなかった範囲とその理由:

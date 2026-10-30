@@ -187,20 +187,20 @@ cases:
     status: active
     priority: normal
     target: "shared/protocol.ts・shared/bridge-api.ts の定数"
-    design_ref: "detailed-design.md §3.9、detailed-design.md §3.10"
+    design_ref: "detailed-design.md §3.9、detailed-design.md §3.10、detailed-design.md §3.13、detailed-design.md §3.14"
     spec_file: bundle-editor/packages/app/test/shared/protocol.test.ts
     implemented: true
     input: |-
       protocol.ts の優先度の列・op の一覧・アプリのエラーコードと警告コード、bridge-api.ts のチャネル名の一覧。
     expected: |-
       1. 優先度の列が move・current・markers・cloudNode・map・prefetch の順と一致する。
-      2. op の集合が open・panoLevel・markers・prefetch・cloudPrepare・cloudNode・mapAssets・projectProbe・projectOpen・projectSave と完全一致する。
-      3. エラーコードの集合が WORK_DIR_UNAVAILABLE・NOT_OPEN、警告コードの集合が SITE_MODEL_UNREADABLE・MAP_UNREADABLE・CLOUD_UNREADABLE と完全一致する。
-      4. チャネル名はどれも be: で始まり、重複が無く、be:reader:port を含む。
+      2. op の集合が open・panoLevel・markers・prefetch・cloudPrepare・cloudNode・mapAssets・projectProbe・projectOpen・projectSave・maskOverlay・maskPreview・maskCount・maskCheckOutput と完全一致する。
+      3. エラーコードの集合が WORK_DIR_UNAVAILABLE・NOT_OPEN・MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED、警告コードの集合が SITE_MODEL_UNREADABLE・MAP_UNREADABLE・CLOUD_UNREADABLE・MASK_PANO_UNREADABLE と完全一致する。
+      4. チャネル名はどれも be: で始まり、重複が無く、be:reader:port を含む。書き出しの口(exportOutputDialog・exportConfirmOverwrite・exportStart・exportAbort・書き出しの事象)のチャネルは be:export:、nodeStatus のチャネルは be:node: で始まる。
 
   - id: UT-432
     type: blackbox
-    title: "依存の向き: shared は自分と幾何の入口だけ、公開 API は reader・exporter だけ、main は core を import せず、main・reader・renderer・exporter は互いを import しない"
+    title: "依存の向き: shared は自分と幾何の入口だけ、公開 API は reader だけ、main は core のどちらの入口も指さず、CLI のコードはどこも import せず、reader は sharp を辿る口を呼ばない"
     origin: agent
     status: active
     priority: normal
@@ -209,12 +209,12 @@ cases:
     spec_file: bundle-editor/packages/app/test/shared/layering.test.ts
     implemented: true
     input: |-
-      a. join(process.cwd(), 'packages/app/src') の下の *.ts の import・export … from・import() の指定子を全部拾う b. 同じ検査を、一時フォルダに作った src の写し(shared/x.ts が @bundle-editor/core を、renderer/y.ts が @bundle-editor/core を、main/z.ts が @bundle-editor/core/geometry を、exporter/w.ts が ../reader/v.ts を import する)に当てる
+      a. join(process.cwd(), 'packages/app/src') の下の *.ts の import・export … from・import()(import type を含む)の指定子と原文を拾う b. 同じ検査を、一時フォルダの src の写しに仕込んだ 5 つの違反(shared/x.ts と renderer/y.ts が @bundle-editor/core、main/z.ts が import type で @bundle-editor/core/geometry、renderer/w.ts が @bundle-editor/cli、reader/v.ts の原文に checkExportOutput)に当てる
     expected: |-
       1. a の shared/ の指定子は shared/ の中の相対パスと @bundle-editor/core/geometry だけ(node:・electron・three・@angular・@bundle-editor/core を含まない)。
-      2. a で @bundle-editor/core(完全一致)を指すのは reader/・exporter/ のファイルだけ、@bundle-editor/core/geometry を指すのは shared/・renderer/・reader/ のファイルだけで、main/ はどちらも指さない。
-      3. a の main/・reader/・renderer/・exporter/ のどれも、他の 3 つのフォルダを指す相対パスを持たない。拾った指定子が 1 件以上ある。
-      4. b は 4 つの違反を 1 件ずつ報告する(検査が壊れていれば落ちる)。
+      2. a で @bundle-editor/core(完全一致)を指すのは reader/ だけ、@bundle-editor/core/geometry は shared/・renderer/・reader/ だけで、main/ はどちらも指さない。src の下に exporter/ が無い。
+      3. a のどれも @bundle-editor/cli と packages/cli を指さず、reader/ の原文に PanoramaMaskSession・checkExportOutput・exportBundle が現れない。main/・reader/・renderer/ は互いを指す相対パスを持たない。拾った指定子が 1 件以上ある。
+      4. b は 5 つの違反を 1 件ずつ報告する(検査が壊れていれば落ちる)。
 
   - id: UT-433
     type: blackbox

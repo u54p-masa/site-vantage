@@ -1,0 +1,266 @@
+# test-unit.yml の分割パーツ(編集のために CLI へ足すもの: export の --progress-json の行と標準入力での中断、隠しサブコマンド mask-service の行・差し替え・数え上げ・終わり方・worker の持ち方 UT-640〜UT-653 / UT-W180・UT-W181。詳細設計 §3.5・§3.5.1・§3.5.2・§4.11・§4.11.1・§5.5)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: cli.yml と同じく main・コマンドの関数を、標準入力・標準出力・標準エラーの口を差し替えて呼ぶ(標準入力の終わりは差し替えた口を閉じて起こす。詳細設計 §5.27)。process.exit は vi.spyOn で受ける。
+# 入力は core の合成データ(pipeline.yml の合成 bundle M、makeMaskBundle・makeMaskProject。詳細設計 §5.7)を試験ごとの一時フォルダに置く。mask-service の worker は MaskServiceWorker を主スレッドでつないで回し(詳細設計 §4.11.1)、期待は同じ入力を core の PanoramaMaskSession・checkExportOutput に直に通した結果と照らす。
+cases:
+  - id: UT-640
+    type: blackbox
+    title: "--progress-json は標準エラーに progress・warning・renamed・result を 1 行 1 JSON で間引かずに出し、人が読む文言を出さず、標準出力は --json のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/cli/src/commands/export.ts・output/progress-json.ts"
+    design_ref: "detailed-design.md §3.5.1、detailed-design.md §4.11"
+    spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
+    implemented: false
+    input: |-
+      core の exportBundle を vi.mock で差し替え、onProgress を 250 回、onWarning を VOLUME_NOT_VISIBLE・MASK2D_NOT_VISIBLE で 2 回、onCommitted を { bundle, <出力の絶対パス> }・{ report, <レポートの絶対パス> } で呼んでから結果を返す。標準エラーの isTTY を真にして a. export --project p -o out.bundle --json --progress-json b. a から --progress-json を外す
+    expected: |-
+      1. a の標準エラーはどの行も JSON として読め、t の列は progress 250 行・warning 2 行・renamed 2 行・result 1 行で、result が最後。progress の各値は渡した進捗イベントと深く等しく、warning は code・params、renamed は kind・path が渡した値と等しい。result は maxRssBytes・elapsedMs を数で持つ。終了コード 0。
+      2. a の標準出力は b の標準出力と同じ JSON 1 つ(レポートと同じ形)。
+      3. b の標準エラーには JSON の行が無く、警告の文言が t('warning.<code>') の形で出る(付けたときとの差)。
+
+  - id: UT-641
+    type: blackbox
+    title: "renamed の行は改名の後に出し、行を書いた時点でそのパスに出力が在る"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/cli/src/commands/export.ts の renamed と core の onCommitted の配線"
+    design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.12"
+    spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M をマスクの無いプロジェクトで、本物の exportBundle で export -o out.bundle --json --progress-json する。標準エラーの受け手は renamed の行を受けた時点で、行の path のファイルの有無と出力先のフォルダの .partial の名前の一覧を記録する。
+    expected: |-
+      1. renamed の行は kind bundle・report が 1 行ずつで、path は out.bundle と out.report.json の絶対パス。
+      2. どちらの行の時点でもその path のファイルが在る。report の行の時点で出力先のフォルダに .partial が無い。
+      3. result の行は 2 つの renamed の行より後。
+
+  - id: UT-642
+    type: blackbox
+    title: "--progress-json で終了コード 2 のときは error の行を最後に 1 度出し、BundleEditorError 以外の例外は INTERNAL"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts・output/progress-json.ts の error の行"
+    design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.5"
+    spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
+    implemented: false
+    input: |-
+      --json --progress-json で a. 出力先に out.bundle が在るのに --force なしで export する b. exportBundle を差し替えて TypeError を投げる c. a に --force を付ける
+    expected: |-
+      1. a は終了コード 2 で、標準エラーの最後の行が error { code: OUTPUT_EXISTS, params }、error の行は 1 行だけで、人が読む文言の行が無い。標準出力は空。
+      2. b は error { code: INTERNAL } の行で 2。
+      3. c は error の行を出さずに 0。
+
+  - id: UT-643
+    type: blackbox
+    title: "--progress-json のとき標準入力の end・close・error は 1 度目の SIGINT と同じ中断で、後片付けを待って 130、行を出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/cli/src/main.ts の標準入力の中断(onSigint の 1 度目)"
+    design_ref: "detailed-design.md §3.5.1、detailed-design.md §4.11、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M の export -o out.bundle --json --progress-json の実行中(progress の phase write の 1 回目)に、差し替えた標準入力の口で a. end を起こす b. end なしに close だけを起こす c. error だけを起こす。process.exit を vi.spyOn で受ける。
+    expected: |-
+      1. a・b・c とも終了コード 130 で、後片付けの判定 C(pipeline.yml)を満たし、出力先に out.bundle・out.report.json・.partial と作業領域が無い。
+      2. 中断を受けた後の標準エラーに行が無く(progress も error も出ない)、人が読む中断の文言も無い。標準出力は空。
+
+  - id: UT-644
+    type: blackbox
+    title: "--progress-json を付けないときは標準入力に触らず、標準入力が閉じていても中断しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts の標準入力の扱い"
+    design_ref: "detailed-design.md §3.5.1"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      読み取り・リスナーの登録を数える標準入力の口で、a. --progress-json なしの export を始めてすぐ end を起こす b. 同じ口で --progress-json 付きの export
+    expected: |-
+      1. a はリスナーの登録・読み取りが 0 回で、終了コード 0、out.bundle と out.report.json を書く。
+      2. b はリスナーの登録が 1 回以上(付けたときだけ触る差を捉える)。
+
+  - id: UT-645
+    type: blackbox
+    title: "標準入力の終わりの後の SIGINT は 2 度目として、自分の pid の .partial と作業領域を同期で消して直ちに 130、行も文言も出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts の 2 度目の中断(--progress-json)"
+    design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.5、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      後片付けを遅らせる差し替えをして、合成 bundle M の export -o out.bundle --json --progress-json の実行中に、標準入力の end を起こし、後片付けの途中で process.emit('SIGINT') する。出力先に別の pid の .partial を 1 つ置いておく。
+    expected: |-
+      1. SIGINT の後、遅らせた後片付けの完了を待たずに process.exit(130) が呼ばれ、その時点で自分の pid の .partial と作業領域が無く、別の pid の .partial は残る。
+      2. 標準エラーに中断の後の行が無く、t('error.interrupted') の文言も無い(--progress-json なしの UT-W56 b との差)。
+
+  - id: UT-646
+    type: blackbox
+    title: "--progress-json と mask-service はヘルプに出ない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/main.ts の commander の組み立て(hideHelp・隠しコマンド)"
+    design_ref: "detailed-design.md §3.5.1、detailed-design.md §3.5.2"
+    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    implemented: false
+    input: |-
+      main に a. --help b. export --help c. mask-service に bundle を渡さずに を渡す。
+    expected: |-
+      1. a・b は終了コード 0 で、標準出力に progress-json と mask-service の文字列を含まない。b は --project を含む(ヘルプが出ていることの確かめ)。
+      2. c は終了コード 2 で、t('usage.missingArgument') の文言(隠しても引数の検査は効く)。
+
+  - id: UT-647
+    type: blackbox
+    title: "mask-service は両方の worker が開き終えてから ready を 1 度出し、overlay は正規化と既定値の解決をして PanoramaMaskSession の overlay と同じ区分を base64 で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/cli/src/mask-service/service.ts・worker.ts の ready と overlay"
+    design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      makeMaskBundle の bundle で mask-service を起こし、後回しの worker の open を遅らせる。a. 急ぐ worker だけが開き終えた時点と、両方が開き終えた後の標準出力 b. ready の後に overlay { pano: 地点 P, volumes: [{ id: 'a', key: 'k-α', volume: 壁の手前の柱 }, { id: 'b', key: 'k-β', volume: 自己交差の多角形 }], occlusion: {}, level: 2, coarse: false } c. b の occlusion を EXPORT_DEFAULTS の値で明示したもの
+    expected: |-
+      1. a は急ぐ worker だけの時点で行が無く、両方の後に ready が 1 行だけ。
+      2. b の res は ok で、型・段の大きさが P の段 2 と一致し、volumes の a の rects の classes を base64 から戻した区分が、同じ nvr を PanoramaMaskSession で開いて正規化したボリュームの overlay に通した区分と一致する。invalid は ['b']。
+      3. c の res の値は b と深く等しい(既定値を worker が埋める)。
+
+  - id: UT-648
+    type: blackbox
+    title: "mask-service の preview と checkOutput は core の口と同じ結果を返し、checkOutput の誤りは ok: false の error で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/mask-service/worker.ts の preview・checkOutput"
+    design_ref: "detailed-design.md §3.5.2、detailed-design.md §3.12"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      ready の後に a. preview { pano: P, volumes: [UT-558 a の柱], masks2d: [P を対象の 2D 矩形], export: gaussian の設定 } b. checkOutput { input: <bundle>, project: <p.mask.json>, output: <在る out.bundle> } c. checkOutput の output を入力の bundle と同じパスにする
+    expected: |-
+      1. a の tiles の index の集合・mime・base64 を戻した data が、同じ入力の session.preview の結果と完全一致する。
+      2. b は ok で、値が checkExportOutput の結果と深く等しい(既にあるものに bundle を含む)。
+      3. c は ok: false・error { code: OUTPUT_SAME_AS_INPUT, params } で、プロセスは続く(続く req に応える)。
+
+  - id: UT-649
+    type: blackbox
+    title: "急ぐ worker は 1 つずつ走らせ、着手前は op ごとに最後の 1 つだけを持って checkOutput → overlay → preview の順に着手し、差し替え・取り消しは ABORTED、応答は要求ごとにちょうど 1 度"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/cli/src/mask-service/service.ts の差し替えと取り消し"
+    design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      急ぐ worker が overlay O1 を処理している間(O1 の地点の nvr の読み取りを差し替えて待たせる)に、a. preview R1・overlay O2・overlay O3・checkOutput C1 を送ってから O1 を進める b. 別の回で、着手前の O2 に cancel、走っている preview R1 に cancel、応答済みの id と知らない id に cancel を送る
+    expected: |-
+      1. a の res は O1 ok の後、O2 が ABORTED、着手の順が C1 → O3 → R1 で、それぞれ ok。
+      2. b の O2 と R1 は ABORTED(R1 は signal で中断し、最後のタイルを作る前に止まる)。応答済み・知らない id の cancel には何も出さない。
+      3. a・b を通して、送った req の id ごとに res がちょうど 1 行ある。
+
+  - id: UT-650
+    type: blackbox
+    title: "count は item ごとに当たった鍵と examinedTiles の counted を出してから応答し、読めない地点は error の counted で続け、新しい count は前のものを地点の区切りで ABORTED にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/cli/src/mask-service/service.ts・worker.ts の count"
+    design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1、detailed-design.md §3.12"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      makeMaskBundle で、地点 P は壁の手前の柱 V1 が当たり V2 が当たらない、地点 Q の nvr の先頭 16 バイトを 0 にした変種を使う(UT-554 b)。a. count { volumes: [{ key: 'k1', volume: V1 }, { key: 'k2', volume: V2 }], occlusion: {}, items: [{ pano: P, keys: ['k1', 'k2'] }, { pano: Q, keys: ['k1'] }, { pano: R, keys: ['k2'] }] } b. 1 つ目の counted の直後に新しい count(items は R だけ)を送る
+    expected: |-
+      1. a は counted が P・Q・R の順に 3 行で、P の hits は ['k1'](session.hits に V1・V2 を渡した当たりと一致)、examinedTiles は数、Q は error { code: NVR_FORMAT, params } を持ち、その後に res ok が 1 行。
+      2. b は前の count の res が ABORTED で、前の count の counted は P と、多くとも中断の時点に処理していた地点の 1 行まで。新しい count は R の counted と res ok を出す。
+
+  - id: UT-651
+    type: blackbox
+    title: "mask-service は bundle を開けないとき・worker が止まったとき fatal を出して 2 で終え、worker を起こし直さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/mask-service/service.ts の fatal"
+    design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      a. 無いパスの bundle で mask-service を起こす b. ready の後に、後回しの worker の口に error を起こす c. ready の後に、急ぐ worker の口に異常終了を起こす
+    expected: |-
+      1. a は ready を出さずに fatal { code: INPUT_NOT_FOUND, params } を 1 行出し、終了コード 2。
+      2. b・c は fatal を 1 行出して終了コード 2 で、作った worker の数は 2 のまま(起こし直さない)。
+
+  - id: UT-652
+    type: blackbox
+    title: "mask-service は標準入力の終わりと SIGINT で worker を止めて bundle を閉じ 0 で終わり、作業領域もファイルも作らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/mask-service/service.ts の終わり方"
+    design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.28"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      ready の後に overlay を 1 つ応えさせてから a. 標準入力の end を起こす b. 別の回で process.emit('SIGINT') する。OS の一時フォルダと bundle のフォルダの一覧を起動の前と終わりの後で取る。
+    expected: |-
+      1. a・b とも終了コード 0 で、2 本の worker の止める処理がそれぞれ 1 回呼ばれ、bundle を閉じる。
+      2. 2 つのフォルダの一覧は起動の前と同じ(bundle-editor-<pid>- の作業領域も .partial も無い)。
+
+  - id: UT-653
+    type: blackbox
+    title: "mask-service は読めない行(JSON でない・t を知らない・id が整数でない)を捨てて続ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/mask-service/service.ts の行の読み手"
+    design_ref: "detailed-design.md §4.11.1、detailed-design.md §3.5.2"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      ready の後に 'not json'・{ t: 'nope', id: 1 }・{ t: 'req', id: 1.5, op: 'checkOutput', args }・{ t: 'req', id: '2', op: 'checkOutput', args } を送り、続けて { t: 'req', id: 3, op: 'checkOutput', args } を 2 つの塊に割って送る。
+    expected: |-
+      1. 標準出力の res は id 3 の 1 行だけで、プロセスは終わらない(fatal を出さない)。
+
+  - id: UT-W180
+    type: whitebox
+    title: "mask-service は sharp を worker より先に読み込み、worker を 2 本だけ若い世代の上限 16 MB で、自分の拡張子に合う worker-entry から作る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/mask-service/service.ts の worker の作り方"
+    design_ref: "detailed-design.md §4.11.1"
+    spec_file: bundle-editor/packages/cli/test/mask-service.test.ts
+    implemented: false
+    input: |-
+      sharp の読み込みと worker_threads の Worker の生成を記録する偽物にして、試験(.ts のモジュール)から mask-service を起こす。
+    expected: |-
+      1. sharp の読み込みは最初の Worker の生成より前。
+      2. Worker は 2 つで、どちらも resourceLimits.maxYoungGenerationSizeMb が core の WORKER_YOUNG_GENERATION_MB(16)と等しく、URL は mask-service/worker-entry.ts で終わる。
+
+  - id: UT-W181
+    type: whitebox
+    title: "急ぐ worker のセッションは今の地点の 1 つ、後回しは最近の 16 地点を持ち、急ぐ worker の見えの段は鍵と精密 / 粗いで控える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/mask-service/worker.ts MaskServiceWorker のセッションの持ち方"
+    design_ref: "detailed-design.md §4.11.1、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/cli/test/mask-service-worker.test.ts
+    implemented: false
+    input: |-
+      PanoramaMaskSession.open と session.overlay の見えの段の計算を数える spy を付けた MaskServiceWorker で、a. 急ぐ側に P・P・Q・P の overlay b. 急ぐ側に P で同じ鍵の精密・精密・粗い・別の鍵の精密 c. 後回し側に 17 地点を 1 回ずつ count した後に 1 地点目と 17 地点目を count
+    expected: |-
+      1. a の open は 3 回(P・Q・P)。
+      2. b の見えの段の計算は 3 回(同じ鍵の 2 回目の精密だけ控えを使う)。
+      3. c の追加の open は 1 地点目の 1 回だけ。

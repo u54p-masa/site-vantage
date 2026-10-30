@@ -13,7 +13,7 @@ updated: 2026-10-30
 **ケースの正は [`test-unit.yml`](test-unit.yml) と `meta.parts` のパーツ([`test-unit/`](test-unit/))**(このファイルには書かない)。
 
 - ブラックボックス(`type: blackbox`)とホワイトボックス網羅(`type: whitebox`)を YAML で管理する
-- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / app-edit-process / app-edit)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント)
+- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / cli-edit / app-edit-process / app-edit-helper / app-edit)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント)
 - 実行コマンド・フレームワーク・カバレッジ目標は YAML の `meta:` に、カバレッジ実測は結果ファイルの `meta.coverage_measured` に記録する
 - 人間が観点を足すときは該当パーツに `id / title / origin: human / status: draft` の数行を追記するだけでよい
 - 実行結果は `test-unit-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -38,7 +38,7 @@ updated: 2026-10-30
 - アプリの方向と画素の期待値は shared/pano-geometry.ts を通さず、core の UT-210・UT-211 と同じ手で決めた値で持つ(式を 2 か所に持つので、食い違いを両方の試験で捉える。詳細設計 §7)。
 - アプリ(編集)の層の分担: 単体試験は画面を持たない判定(値の操作と丸め・下限、履歴と未保存の印、置く・ハンドルの式、一覧と移り方、書き出しのダイアログの値、重ね表示・数え上げ・プレビューの要求の時機と世代、書き出しのホストの状態遷移と後片付け)と、core の 3 段の口が書き出しと同じ結果を出すこと(UT-555〜UT-558。期待は同じ入力の nvrMask の結果と照らす)を持つ。描画の見た目・追従の滑らかさ・性能と、重ね表示の範囲と書き出しのぼかしの範囲の一致(AC-23)・写る枚数とレポートの一致(AC-24)のサンプルでの確認は機能試験・総合試験・実物レビューが持つ。
 - 編集の期待は試験が自分で作った差分で書く: 判定を変える入力(壁の向こうへ動かす・隠れの設定を変える・タイルを壊す)を対にして結果が変わることを見る。原文や import を辿る検査(UT-432・UT-551)は、違反を仕込んだ一時フォルダにも当てて検査そのものが働くことを確かめる。
-- 書き出しとマスクの処理を動かすプロセスの構成(書き出しプロセス・マスクの worker の起こし方、環境変数、プロセスの中身)は、sharp を Electron の外の Node のプロセスへ移す見直しの待ちで、単体試験のケースを置いていない(詳細設計の書き直しの後に足す)。書き出しのホストはプロセスを偽物にして、状態遷移・中止・後片付け・進捗の間引きの振る舞いだけを見る(UT-573〜UT-577)。
+- 書き出しとマスクの処理のプロセス(詳細設計 §3.15): CLI 側の `--progress-json` と `mask-service` は、コマンドの関数を標準入出力の口を差し替えて呼び、mask-service の worker は主スレッドでつないで回す(cli-edit)。アプリ側の `ExportHost`・`MaskServiceHost` は `spawn` を、`NodeLocator` は環境変数・ファイルの有無・`--version` の起こし方を偽物にして、起こす引数・終わりの判定・中止・後片付け・起こし直し・送り直しを見る(app-edit-process・app-edit-helper)。両側の食い違いは、CLI の行の書き手の出力をアプリの読み手に通す(UT-581)・CLI の `removeLeftoversSync` とアプリの後片付けを同じ配置に当てる(UT-580)ことで捉える。実物の CLI を起こす結合・Windows で標準入力を閉じて止まること・malloc の環境変数が当たることは機能試験と実物レビューが持つ。
 - 画素の期待値は再符号化する前の RGB で比べる(jpeg・webp は非可逆で、符号化した後の画素は 1 値もずれずには決まらない)。再符号化は、その RGB を期待の設定で sharp に符号化したバイト列との一致で見る(UT-263)。
 - 書き出しの流れは InlinePool で回し、worker_threads の受け渡し(エラーの運搬・異常終了・遅延起動・同じ結果)だけ ThreadPool で回す(UT-155・UT-W45・UT-W46)。
 - メモリ(詳細設計 §4.19)は単体試験で RSS を測らない。対処の決めが当たっていること(入口の execve し直し UT-W58・worker の若い世代の上限 UT-W48・書き終えたバイト列の解放 UT-W93)を値で固定し、効き目(最大 RSS)は総合試験 ST-P4 が持つ。

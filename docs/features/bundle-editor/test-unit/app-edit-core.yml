@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(編集のために core へ足す口: 幾何の入口・正規化と設定の移動・PanoramaMaskSession の 3 段の口・checkExportOutput UT-550〜UT-559 / UT-W150。詳細設計 §1.9・§3.12・§5.27)。
+# test-unit.yml の分割パーツ(編集のために core へ足す口: 幾何の入口・正規化と設定の移動・PanoramaMaskSession の 3 段の口と examinedTiles・checkExportOutput・exportBundle の onCommitted UT-550〜UT-561 / UT-W150。詳細設計 §1.9・§3.12・§5.27)。呼び手は CLI の mask-service と export(cli-edit.yml)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 3 段の口の期待は、同じ入力を書き出しの側(nvrMask を InlinePool で回した結果・maskPanoramaWith の段の関数)に通した結果と照らし、手で決めた値は既存の UT-258 の列を使う。合成データは makeMaskNvr・sceneDepth(詳細設計 §5.7)。
 # 「壁」は sceneDepth の平面 x = 100。V1 は柱 [2,4] × [−1,1] z −1〜1(壁の手前・UT-258 と同じ)、V2 は柱 [150,152] × [−1,1] z −1〜1(壁の向こう)、V3 は柱 [−0.01,0.01] × [−0.01,0.01] z 100〜100.01(画素の中心の視線が当たらない。UT-257 b)。
@@ -176,7 +176,7 @@ cases:
     status: active
     priority: high
     target: "pipeline/output-guard.ts checkExportOutput"
-    design_ref: "detailed-design.md §3.12、detailed-design.md §4.10、functional-design.md §4.22"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §4.10、detailed-design.md §3.5.2、functional-design.md §4.22"
     spec_file: bundle-editor/packages/core/test/output-guard.test.ts
     implemented: false
     input: |-
@@ -185,3 +185,36 @@ cases:
       1. 返す既にあるものの集合は a 空・b {bundle}・c {report}・d {bundle, report}、出力のパスと reportPathFor(出力) のレポートのパスを返す。
       2. e は OUTPUT_SAME_AS_INPUT、f は OUTPUT_DIR_NOT_FOUND、g は OUTPUT_SAME_AS_PROJECT を投げる(UT-131 と同じコード)。
       3. どの場合も一時フォルダのファイルの一覧と中身が変わらない。
+
+  - id: UT-560
+    type: blackbox
+    title: "exportBundle の onCommitted は出力の bundle とレポートを改名した直後に kind と絶対パスで 1 度ずつ呼ばれ、改名の前に止まれば呼ばれない"
+    origin: agent
+    status: active
+    priority: high
+    target: "pipeline/pipeline.ts exportBundle の onCommitted"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §3.5.1、detailed-design.md §5.5"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: false
+    input: |-
+      合成 bundle M をマスクの無いプロジェクトで、出力を相対パス out.bundle(cwd は一時フォルダ)にして a. onCommitted を渡して exportBundle する。呼ばれた時点で渡されたパスのファイルの有無を記録する b. a の書き込みの途中(phase write の 1 回目)で signal を中断する c. onCommitted なしで a と同じ書き出しをする
+    expected: |-
+      1. a の呼び出しは kind bundle・report が 1 回ずつで、path は bundle が出力の絶対パス、report が reportPathFor(出力の絶対パス)。どちらの呼び出しの時点でもそのパスにファイルが在る。
+      2. b は ABORTED で、onCommitted を 1 度も呼ばない。
+      3. c の出力の bundle のバイト列が a と一致する(知らせを足しても出力は変わらない)。
+
+  - id: UT-561
+    type: blackbox
+    title: "hits の examinedTiles は全ボリュームが当たった時点で打ち切った数で、当たらないボリュームを足すと増え、当たりは変わらない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-session.ts session.hits の examinedTiles"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §5.27"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: false
+    input: |-
+      UT-557 の正距円筒の壁の makeMaskNvr で、hits に a. {V1} b. {V1, V2}(V2 は壁の向こうで当たらない) c. {V1, V3}(V3 はどの画素の中心の視線も当たらない) を渡す。対象の段のタイルの数を N とする。
+    expected: |-
+      1. a の examinedTiles は 1 以上 N 未満。b・c の examinedTiles は a より大きい(打ち切りが効かない)。
+      2. 当たりは a・b・c とも {V1}(UT-557 と同じ)。

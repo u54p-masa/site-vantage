@@ -162,7 +162,7 @@ cases:
     input: |-
       a. contextBridge.exposeInMainWorld に渡された口 b. 口を confirmUnsaved('quit')・commitReader(1.5)・commitReader('1')・setDirty('yes') と、confirmUnsaved('openBundle')・commitReader(2)・setDirty(true) で呼ぶ c. ipcRenderer へ be:reader:port の事象を port と世代 2 付きで送る d. onReaderExited の解除の関数を呼んでから終了の事象を送る
     expected: |-
-      1. a の名前の集合が openBundleDialog・openProjectDialog・saveProjectDialog・confirmUnsaved・startReader・commitReader・discardReader・onReaderExited・setDirty・onSaveBeforeClose・exportOutputDialog・exportStart・exportAbort・onExportEvent と完全一致し、ipcRenderer を値として含まない。
+      1. a の名前の集合が openBundleDialog・openProjectDialog・saveProjectDialog・confirmUnsaved・startReader・commitReader・discardReader・onReaderExited・setDirty・onSaveBeforeClose・nodeStatus・exportOutputDialog・exportConfirmOverwrite・exportStart・exportAbort・onExportEvent と完全一致し、ipcRenderer を値として含まない。exportStart の戻りは started・busy・unavailable のどれか(UT-578)。
       2. b の前の 4 つは ipc を呼ばずに失敗し、後の 3 つは be: で始まるチャネルへ渡る。
       3. c で window.postMessage が 1 回呼ばれ、データは型の印と世代 2、送り先は自分のオリジン、移すものはその port。
       4. d の後はリスナーが呼ばれない。
@@ -219,18 +219,18 @@ cases:
 
   - id: UT-533
     type: blackbox
-    title: "前回の残りの掃除は bundle-editor-app-<pid>-* のうち pid が生きていないもの(ESRCH)だけを消す"
+    title: "前回の残りの掃除は bundle-editor-app-<pid>-* と CLI の作業領域 bundle-editor-<pid>-* のうち pid が生きていないもの(ESRCH)だけを消す"
     origin: agent
     status: active
     priority: normal
     target: "main/stale-work-dirs.ts"
-    design_ref: "detailed-design.md §2.10、detailed-design.md §4.20、detailed-design.md §7"
+    design_ref: "detailed-design.md §2.10、detailed-design.md §4.20、detailed-design.md §4.29、detailed-design.md §7"
     spec_file: bundle-editor/packages/app/test/main/stale-work-dirs.test.ts
     implemented: true
     input: |-
-      試験用の一時フォルダを一時フォルダの根にして、bundle-editor-app-101-a・bundle-editor-app-102-b・bundle-editor-app-103-c・bundle-editor-101-d(CLI の作業領域)・other を作る。process.kill(pid, 0) を、101 は ESRCH、102 は成功、103 は EPERM を投げるようにして掃除する。
+      試験用の一時フォルダを作業領域の親と OS の一時フォルダの両方の根にして、bundle-editor-app-101-a・bundle-editor-app-102-b・bundle-editor-app-103-c・bundle-editor-101-d(CLI の作業領域)・bundle-editor-102-e・other を作る。process.kill(pid, 0) を、101 は ESRCH、102 は成功、103 は EPERM を投げるようにして掃除する。
     expected: |-
-      1. 消えたフォルダの集合が {bundle-editor-app-101-a} と完全一致する。
+      1. 消えたフォルダの集合が {bundle-editor-app-101-a, bundle-editor-101-d} と完全一致する(根を分けた場合は UT-585)。
 
   - id: UT-534
     type: blackbox
@@ -310,25 +310,25 @@ cases:
       join(process.cwd(), …) で packages/app/src/renderer/i18n/ja.json と packages/cli/src/i18n/ja.json を読み、合成の関数に通す。renderer の *.ts・*.html と main/strings.ts の原文から、アプリの名前空間か error・warning に . を続けた文字列リテラルのキーを拾う。
     expected: |-
       1. アプリの辞書の最上位の名前の集合が app・topBar・list・view・cloud・map・status・project・confirm・appError・appWarning・edit・maskList・maskAttr・export と完全一致する。
-      2. 合成した辞書に、core の ERROR_CODES の各 error.<code>、WARNING_CODES の各 warning.<code>、アプリのエラーコードの各 appError.<code>、警告コードの各 appWarning.<code> がある。
+      2. 合成した辞書に、core の ERROR_CODES の各 error.<code>、WARNING_CODES の各 warning.<code>、アプリのエラーコード(MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED を含む)と EXPORT_PROCESS_EXITED の各 appError.<code>、警告コード(MASK_PANO_UNREADABLE を含む)の各 appWarning.<code> がある。
       3. 拾ったキーが 1 件以上あり、すべて合成した辞書にある。
 
   - id: UT-539
     type: blackbox
-    title: "アプリのビルドは辞書の合成 → main・reader・preload の esbuild → ng build の順で、--production で構成と sourcemap を変え、ng build が失敗すればその終了コード(無ければ 1)で止める"
+    title: "アプリのビルドは辞書の合成 → CLI の tsc -b → main・reader・preload の esbuild → ng build の順で、--production で構成と sourcemap を変え、tsc -b か ng build が失敗すればその終了コード(無ければ 1)で止める"
     origin: agent
     status: active
     priority: normal
     target: "scripts/build.ts"
-    design_ref: "detailed-design.md §1.6、detailed-design.md §3.11"
+    design_ref: "detailed-design.md §1.6、detailed-design.md §1.8、detailed-design.md §3.11"
     spec_file: bundle-editor/packages/app/test/scripts/build.test.ts
     implemented: true
     input: |-
-      esbuild の build・child_process の spawnSync・fs の rmSync・merge-i18n の mergeI18n を偽物にし、process.argv と process.exit を差し替えて build.ts を読み込む: a. 引数なしで ng build が 0 で終わる b. --production で 0 c. --production で 2 d. 引数なしで終了コードが null(シグナルで止まった)
+      esbuild の build・child_process の spawnSync・fs の rmSync・merge-i18n の mergeI18n を偽物にし、process.argv と process.exit を差し替えて build.ts を読み込む: a. 引数なしで tsc -b と ng build が 0 で終わる b. --production で 0 c. --production で ng build が 2 d. 引数なしで ng build の終了コードが null(シグナルで止まった) e. tsc -b が 2 f. tsc -b の終了コードが null
     expected: |-
-      1. a の呼ぶ順は mergeI18n(packages/app)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 3 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}。
+      1. a の呼ぶ順は mergeI18n(packages/app)→ tsc -b(引数に -b と packages/cli を含む spawnSync 1 回)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 3 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}(束を足さない)。
       2. a の sourcemap は 3 本とも真で ng build の構成は development、b は 3 本とも偽で production。a・b は process.exit を呼ばない。
-      3. process.exit の引数は c が 2、d が 1。
+      3. process.exit の引数は c が 2、d が 1、e が 2、f が 1。e・f は esbuild と ng build を呼ばない。
 
   - id: UT-540
     type: blackbox
