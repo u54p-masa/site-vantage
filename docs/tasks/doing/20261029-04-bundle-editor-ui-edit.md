@@ -67,7 +67,7 @@ flow: impl-first
   - 書き出し中は閲覧だけでき、編集・保存・開く・2 つめの書き出しは止める。中止・失敗では出力とレポートを残さない。終わった表示から書き出した bundle を開ける(REQ-33・REQ-34)。
   - ぼかしのプレビューは今のパノラマの最高解像度の段 1 枚だけ、マスク・設定の変更や地点の移動で作り直し、ファイルに書かない(REQ-35)。
   - 合意内容に無く補った細部: 置いている途中の Esc での取りやめ、自己交差・極を囲む形をその場で拒む、2D マスクに名前を持たせない、左の一覧の「マスクあり」の印(idea §7.3)、Delete キーでの削除、一覧の項目を選んだときの移り方は機能設計で決める。
-- 作成/更新したドキュメント: `docs/features/bundle-editor/requirements.md`(§2 スコープ、REQ-25〜35、§4 非機能、AC-21〜33、§6.1 制約)、`functional-design.md`(目次)・`functional-design/05-app-edit-ui.md`(新規。§2.17〜§2.26 編集の道具とキー・置く・直す・重ね表示とプレビュー・一覧・属性・取り消し・未保存・書き出しの操作)・`functional-design/06-app-edit-flow.md`(新規。§3.15 幾何の口・§3.16 パノラマのマスクの分け方・§4.17〜§4.26 編集の構成・状態・重ね表示・数え上げ・プレビュー・書き出し・目安・異常系・非破壊・試験)・既存パーツの参照の追記(§1.1・§1.4・§2.6・§2.7・§2.14・§2.15・§4.13・§4.15・§5 の REQ-25〜35)、UI イメージ `ui/edit-cloud`・`ui/edit-pano`・`ui/export-dialog`(.drawio と .png)、構成図 `diagrams/bundle-editor-edit-processes`(.drawio と .png)、閲覧の画面図 2 枚の書き出しボタンと凡例の文言
+- 作成/更新したドキュメント: `docs/features/bundle-editor/requirements.md`(§2 スコープ、REQ-25〜35、§4 非機能、AC-21〜33、§6.1 制約)、`functional-design.md`(目次)・`functional-design/05-app-edit-ui.md`(新規。§2.17〜§2.26 編集の道具とキー・置く・直す・重ね表示とプレビュー・一覧・属性・取り消し・未保存・書き出しの操作)・`functional-design/06-app-edit-flow.md`(新規。§3.15 幾何の口・§3.16 パノラマのマスクの分け方・§4.17〜§4.26 編集の構成・状態・重ね表示・数え上げ・プレビュー・書き出し・目安・異常系・非破壊・試験)・既存パーツの参照の追記(§1.1・§1.4・§2.6・§2.7・§2.14・§2.15・§4.13・§4.15・§5 の REQ-25〜35)、UI イメージ `ui/edit-cloud`・`ui/edit-pano`・`ui/export-dialog`(.drawio と .png)、構成図 `diagrams/bundle-editor-edit-processes`(.drawio と .png)、閲覧の画面図 2 枚の書き出しボタンと凡例の文言。詳細設計(フェーズ 4): `detailed-design/08-app-edit.md`(新規。§1.8〜§1.10 ファイル構成・幾何の入口・`shared/pano-geometry.ts` の置き換え、§2.11〜§2.12 編集の状態と結果の持ち方、§3.12〜§3.16 core の口・読み取りプロセスの op・preload・書き出しプロセスの口・辞書、§4.26〜§4.29 編集の判定とサービス・ビュー・マスクの worker・書き出しのホスト、§5.19〜§5.27 処理の流れと試験の口)、`detailed-design.md`(目次)、`01-03-app.md`(§1.5・§1.7 を幾何の入口の形に)、`04-05-app.md`(§4.23・§5.18)、`04-05-mask-apply.md`(§4.19 にアプリ側の対応)、`06-07-mapping-constraints.md`(§6 に編集の行、§7 の式の 2 か所目と worker-entry の行を改め、制約 3 件を追加)
 - **レビュー記録**
   - 上流レビュー(Codex):
   - 総合試験仕様レビュー(Codex):
@@ -75,6 +75,10 @@ flow: impl-first
 - 実物レビュー:
 - 主な実装(ファイル・コミット):
 - 詳細設計からの申し送り:
+  - 期待値が変わる既存の単体試験: UT-432(依存の向き)。`shared/` が `@bundle-editor/core/geometry` を、`exporter/` が `@bundle-editor/core` を import してよい形に改める(§1.10)。`exporter` を領域に足す。
+  - 回帰の番人として流し直すもの: core の `nvrMask`・書き出しのバイト一致の試験(`pano-mask.ts` の 3 段への切り出しと `planVolume`・`resolveExportSettings` の移動。§1.9・§3.12)、アプリの `pano-geometry.test.ts` と閲覧の単体試験・機能試験(再 export への置き換え。§1.10)、ビルドの試験(束を 3 つ足す・別名の順)。
+  - 実装で最初に確かめること: Electron 44 の `utilityProcess.fork` の `env` で付けた `MALLOC_MMAP_THRESHOLD_` が、書き出しプロセスの glibc に読まれるか(Chromium が exec せずに fork だけで起こすと読まれない)。`/proc/<pid>/environ` に載ることに加え、VLX のマスク付き書き出しの最大 RSS が 1 GB 以下になることで見る。効かなければ `child_process` で Electron を Node として起こす形への切り替えを相談する(§4.29・§7)。
+  - 機能設計からの補い(機能設計とは食い違わない): 出力先の検査はメインの指示で書き出しプロセスが core の `checkExportOutput` で行う(メインは core を import しない規則のため)。読み取りプロセスにも書き出しと同じ malloc の環境変数を付ける。重ね表示の区分は 1 px の広げを入れない。
 - **実施記録**
   - 単体 / 機能 / 総合:
   - 実施しなかった範囲とその理由:

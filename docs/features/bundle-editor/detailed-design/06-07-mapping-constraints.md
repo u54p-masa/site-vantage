@@ -38,6 +38,15 @@
 | §4.9〜§4.12 開く・読み込み・点群・マーカー | BundleSession・ReaderClient・`reader/scheduler.ts`・`nvr-cache.ts`・`cloud-store.ts`・`occlusion.ts`(本書 §4.21・§5.11・§5.13〜§5.15) | (同上) |
 | §4.14・§4.15 異常系・非破壊とオフライン | 本書 §2.10・§3.10・§4.20・§4.25 | (同上) |
 | §4.16 試験の流し方(閲覧) | `packages/app/test/synth/*`・`main/test-hooks.ts`・`packages/app/e2e/*`(本書 §5.18) | (同上) |
+| §3.15 幾何の口 | core の `geometry.ts`・`mask/normalize.ts`・`mask/settings.ts`・アプリの `shared/pano-geometry.ts`(本書 §1.9・§1.10) | (同上) |
+| §3.16 パノラマのマスクの分け方 | core の `mask/pano-mask.ts`(3 段)・`mask/pano-session.ts` PanoramaMaskSession・`pipeline/output-guard.ts` checkExportOutput(本書 §3.12) | (同上) |
+| §2.17〜§2.20 道具・置く・直す | `renderer/edit/`(`placement.ts`・`handles.ts`・`mask-ops.ts`)・EditStore・`view/edit-layer.ts`・`edit-pointer.ts`・`point-pick.ts`・`highlight.worker.ts`(本書 §2.11・§4.26・§4.27・§5.19) | (同上) |
+| §2.21・§4.19・§4.21 重ね表示とプレビュー | OverlayService・PreviewService・`view/overlay-layer.ts`・`renderer/edit/pano-mask-raster.ts`・`reader/mask-workers.ts`・`mask-worker.ts`(本書 §3.13・§4.28・§5.22・§5.24) | (同上) |
+| §2.22・§2.23・§4.20 一覧・属性・数え上げ | `renderer/edit/mask-list.ts`・HitCountService・`app/mask-list-panel.ts`・`mask-attributes.ts`・`reader/hit-counter.ts`・`shared/edit-keys.ts`(本書 §2.11・§2.12・§5.23) | (同上) |
+| §2.24・§2.25・§4.18 取り消し・未保存・編集の状態 | `renderer/edit/edit-history.ts` EditHistory・EditStore・ProjectStore(本書 §2.11・§5.20・§5.21) | (同上) |
+| §2.26・§4.22 書き出しの操作 | ExportSession・`renderer/edit/export-form.ts`・`app/export-dialog.ts`・`main/export-host.ts` ExportHost・`main/progress-throttle.ts`・`shared/child-env.ts`・`shared/export-protocol.ts`・`exporter/`(本書 §3.14・§3.15・§4.29・§5.25・§5.26) | (同上) |
+| §4.17・§4.23〜§4.25 編集の構成・目安・異常系・非破壊 | 本書 §1.8・§2.12・§4.28・§4.29・§5.26 | (同上) |
+| §4.26 試験の流し方(編集) | core の `test/synth`・`main/test-hooks.ts`(本書 §5.27) | (同上) |
 
 ## 7. 既知の制約
 
@@ -45,15 +54,16 @@
 - `--recompress` の Brotli は品質 11 で、八分木全体を圧縮し直すため所要時間の目安(機能設計 §4.2)の対象外とする。
 - 書き出し設定の既定のうち、σ 1.0° は 2026-10-30 の実物レビューで決めた値(0.5° から上げた)。モザイク 1.0°・余裕 2 px・τ 0.1 m は実物レビューで見直す前提の仮の値(機能設計 §3.8)。
 - 強さ(`strengthDeg`)の上限は 5°(機能設計 §3.8)。VLX の最上段で σ 5° なら縁は約 540 px で、キャンバス・sharp の出力・引き先の表が 既定の σ 1.0° より約 35 MB 増え、worker 1 本は約 190 MB の見込み(未実測。§4.19)。
-- RSS の抑えのうち malloc の閾値(§4.11 の `MALLOC_ENV`)は CLI が自分を execve し直して当てる。core を別の入口(デスクトップアプリの読み取り・書き出しのプロセスなど)から使うときは、その入口が同じ環境変数を付けてプロセスを起こさないと効かない(付けないと VLX の export で最大 RSS が約 370 MB 増え、1 GB を超える)。この環境変数を読むのは Linux の glibc だけで、他の環境(macOS・Windows・musl)では何も変わらない(それらの環境での RSS は未実測)。
+- RSS の抑えのうち malloc の閾値(§4.11 の `MALLOC_ENV`)は CLI が自分を execve し直して当てる。core を別の入口(デスクトップアプリの読み取り・書き出しのプロセスなど)から使うときは、その入口が同じ環境変数を付けてプロセスを起こさないと効かない(付けないと VLX の export で最大 RSS が約 370 MB 増え、1 GB を超える)。アプリは書き出し・読み取りのプロセスを `utilityProcess.fork` の `env` で起こして付ける(§4.29)。Chromium がそのプロセスを exec せずに fork だけで作る起こし方をすると glibc が値を読まないので、効いたかは書き出しの最大 RSS で確かめる(機能試験・総合試験)。この環境変数を読むのは Linux の glibc だけで、他の環境(macOS・Windows・musl)では何も変わらない(それらの環境での RSS は未実測)。
 - sharp の処理は libuv のスレッドプール(既定 4 本)で動くので、`--jobs` を 4 より大きくしても画像の処理の並列は 4 で頭打ちになる。
 - 変えたタイルは品質を固定して符号化し直すので、変えないタイルより画質がわずかに落ち、大きさも変わる(機能設計 §3.12)。
 - 平均色・塗りは八分木と PLY を別に扱う。PLY の頂点は平均に含めず、レポートでも八分木の点と別の項目で数える(§3.6)。
-- アプリ: 機能設計 §3.9 の式を core の `mask/projection.ts` とアプリの `shared/pano-geometry.ts` の 2 か所に持つ(§1.7)。§3.9 の要実測で式を直すときは 2 か所とも直す。
 - アプリ: `footprint` の無い地点のマーカーは `cam_head` の位置(目の高さ)に浮く。深度の復号に失敗した地点では壁の向こうのマーカーも出る。
 - アプリ: 読み取りプロセスからレンダラへのバイト列は構造化複製で 1 度写る(`MessagePortMain` が ArrayBuffer を移譲できないため)。
 - アプリ: 一時作業領域の残りは pid の生死で判定するので、pid が再利用されていると次の起動まで残る。
 - アプリ: 点群表示のカメラの遠い面は 10 km で、これより大きいサイトは遠くの点が切れる。
 - アプリ: devcontainer の E2E はソフトウェアの WebGL で動かし、OS の sandbox が使えないホストでは `--no-sandbox` で起こす(試験の起動だけの指定)。
 - アプリ: 試験用の口を止める条件は `app.isPackaged` に頼るので、パッケージにする作業(後続)が前提になる。
-- アプリ: 書き出し(後続)で core の worker プールを使うときは、esbuild で束ねた reader から core の `worker-entry` を `import.meta.url` で解決できるようにする必要がある(本書の範囲では使わない)。
+- アプリ: 書き出しプロセスの worker プールは、束ねた `exporter.mjs` の隣の `worker-entry.js` を開く(§1.8)。この 2 つのファイルを別のフォルダへ分けて置くとプールが起動できない。
+- アプリ: アプリ全体が異常終了すると、書き出しの出力先のフォルダの一時ファイル(`.<名前>.<pid>-*.partial`)は残る(起動時の掃除は一時作業領域の親フォルダだけを見る)。CLI の異常終了と同じ扱い。
+- アプリ: 重ね表示の区分は 1 px の広げを入れないので、書き出しでぼかす範囲より縁で 1 画素(段 2 で 0.2° 未満)狭く見える(§3.12)。

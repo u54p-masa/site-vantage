@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-10-29
+updated: 2026-10-30
 ---
 
 # 詳細設計書 — NavVis bundle 編集ツール
@@ -24,5 +24,6 @@ updated: 2026-10-29
 | 5. 主要な処理のプログラムレベル処理フロー(5.1.〜5.7.) | [04-05-program-flow.md](detailed-design/04-05-program-flow.md) |
 | 4. 関数・クラス等プログラムレベル設計のうちマスクの適用(4.12.〜4.19.)/ 5. 処理フローのうちマスクの適用(5.8.〜5.10.) | [04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) |
 | 4. 関数・クラス等プログラムレベル設計のうちデスクトップアプリ(4.20.〜4.25.)/ 5. 処理フローのうちデスクトップアプリ(5.11.〜5.18.) | [04-05-app.md](detailed-design/04-05-app.md) |
+| デスクトップアプリの編集: 1. ファイル構成(1.8.〜1.10.)/ 2. データ(2.11.〜2.12.)/ 3. I/F(3.12.〜3.16.)/ 4. プログラム(4.26.〜4.29.)/ 5. 処理フロー(5.19.〜5.27.) | [08-app-edit.md](detailed-design/08-app-edit.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
