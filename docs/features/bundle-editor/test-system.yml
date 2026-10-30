@@ -25,7 +25,7 @@ meta:
     - test-system/mask-apply.yml      # マスクの適用(ST-12〜ST-22・ST-37 /ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7)
     - test-system/app-viewer.yml      # アプリの閲覧(ST-23〜ST-36 / ST-P5〜ST-P9 / ST-S3〜ST-S5 / ST-O8・ST-O9)
     - test-system/app-edit.yml        # アプリの編集の受入シナリオ(ST-38〜ST-50)
-    - test-system/app-edit-nfr.yml    # アプリの編集の非機能(ST-P10〜ST-P15 / ST-S6・ST-S7 / ST-O10〜ST-O14)
+    - test-system/app-edit-nfr.yml    # アプリの編集の非機能(ST-P10〜ST-P16 / ST-S6・ST-S7 / ST-O10〜ST-O14)
 
 cases:
   # ── 受入シナリオ(category: acceptance)──

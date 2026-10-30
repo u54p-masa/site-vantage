@@ -10,7 +10,7 @@ updated: 2026-10-30
 
 ## 1. テストケース
 
-**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機。FT-104 以降)**(このファイルには書かない)。
+**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104 以降)**(このファイルには書かない)。
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -163,6 +163,7 @@ updated: 2026-10-30
 - 手順 Q: §2.7 の手順 P で作ったファイルを、コピーの隣の `<bundle 名>.mask.json` として置く。
 - 柱 Vc: 柱 Vc(中心 (p.x, p.y), 0.4 × 0.4, p.z − 0.2〜p.z + 0.2, 点群 cut, パノラマ blur)。p の全方向が当たる(FT-39)。
 - 2D 全面 Mf: 2D 矩形 Mf(対象 (D_p, n_p), 緯度 −60〜60, 経度 −179〜179)。
+- 深度を壊した加工品 zd.bundle: コピーから、p の nvr の深度のエントリ(キューブは 192〜239、正距円筒は 128〜159。§2.8)をすべて、先頭 8 バイト(PNG の印)を 0 にしたものへ E2 で差し替えて作る。画像のエントリと nvr の検査(印・サイズ表・SHA-256)は通るので地点は表示でき、深度の復号だけが失敗する。プロジェクトファイルは zd.bundle に手順 P を当てて作り、隣に `zd.mask.json` として置く。
 - 全地点の全面 Ma: 手順 S で控えた全データセットの全地点(hidden を含む)のそれぞれを対象とする 2D 矩形(緯度 −80〜80, 経度 −179〜179)。書き出しを長引かせるために使う(M6 + 2D 矩形 1 件の書き出しは数十秒で終わり、書き出し中の操作が間に合わない)。
 - c: ビューの中心の画面座標。R_c: ビューの中央の、幅・高さとも半分の矩形。位置 c + (a, b) は c から右へ a、下へ b の px。
 - 灰の判定: R_c の画素のうち、3 チャネルとも 128 ± 6 に入る画素が 90% 以上で、各チャネルの平均が 128 ± 6(塗りつぶしの 128 と再符号化の誤差。機能設計書 §3.12)。標準偏差では見ない(灰の中に床の地点のマーカーが入ると 5 を超えるため)。灰の判定を満たさないとは、このどちらかが成り立たないことをいう。

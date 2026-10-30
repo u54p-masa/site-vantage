@@ -28,7 +28,7 @@ meta:
     - test-functional/app-viewer-guard.yml  # デスクトップアプリのプロジェクトファイル・異常系・非破壊・辞書(FT-66〜FT-79)
     - test-functional/app-edit.yml  # デスクトップアプリの編集: 道具・置く・直す・一覧・属性・取り消し・未保存(FT-80〜FT-92)
     - test-functional/app-edit-export.yml  # デスクトップアプリからの書き出し(FT-93〜FT-103)
-    - test-functional/app-edit-guard.yml  # 重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機(FT-104〜FT-114)
+    - test-functional/app-edit-guard.yml  # 重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗(FT-104〜FT-115)
 
 cases:
   # ── inspect ──
