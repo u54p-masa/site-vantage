@@ -150,7 +150,7 @@ updated: 2026-10-30
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(マスクの適用 ST-12・13・17・18・6 の再実施。df7a7d1ab のビルド): pass 3(ST-12・13・6)、fail 1(ST-17: P3 の下側のはみ出し 3.78° が基準 3° 超)、blocked 1(ST-18: 色の条件を満たす物と地点の組を選び切れず)。ファイル全体は pass 46・fail 1・blocked 12
+- 最終実施: 2026-10-30(マスクの適用 ST-17・18 の再実施。a25d62510 のビルド): pass 1(ST-17: M6 の木の縦枠を P=5/2・P3=7/3 で目視、被覆 1.00・0.996、はみ出しは下も Δ 以内)、blocked 1(ST-18: 物の画像上の位置を式なしで取れず、VLX の向きの判定に至らず)。ファイル全体は pass 47・fail 0・blocked 12
 - 実施したタスク: [20261029-02-bundle-editor-mask-apply](../../tasks/doing/20261029-02-bundle-editor-mask-apply.md)(アプリ閲覧は [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)・CLI 側 01 は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)。記録は結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
