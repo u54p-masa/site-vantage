@@ -660,12 +660,13 @@ export class ViewController {
     canvas.addEventListener('pointermove', move, { capture: true });
     canvas.addEventListener('pointerup', up, { capture: true });
     canvas.addEventListener('dblclick', dbl);
-    this.#engine.onBeforeRender(() => {
+    // 描くたびに直前にカメラの位置へ置く。次のフレームは求めない(止まっている間は描かない。詳細設計 §4.23)。
+    const unplace = this.#engine.beforeEachRender(() => {
       const c = this.#engine.camera.position;
       this.#overlayLayer?.placeAt(c.x, c.y, c.z);
-      return this.#edit !== null;
     });
     this.#cleanup.push(() => {
+      unplace();
       canvas.removeEventListener('pointerdown', down, { capture: true });
       canvas.removeEventListener('pointermove', move, { capture: true });
       canvas.removeEventListener('pointerup', up, { capture: true });

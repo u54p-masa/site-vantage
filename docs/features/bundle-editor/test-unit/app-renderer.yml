@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・一覧の開閉・背景の球の置き方 UT-490〜UT-513 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・一覧の開閉・背景の球の置き方・描く時機 UT-490〜UT-513 / UT-W130〜UT-W134・UT-W204。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
 # LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
@@ -502,6 +502,24 @@ cases:
     expected: |-
       1. a はその口そのものを返す。
       2. b は「preload の口(window.bundleEditor)がありません」で止める。
+
+  - id: UT-W204
+    type: whitebox
+    title: "描く時機は変化とフェードの間だけで、描くたびの置き直し(beforeEachRender)は次のフレームを求めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-engine.ts の FrameScheduler(requestRender・onBeforeRender・beforeEachRender・dispose)"
+    design_ref: "detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-engine.test.ts
+    implemented: true
+    input: |-
+      フレームの口は偽物(求められたフレームを溜め、試験が 1 回ずつ進める)。a. beforeEachRender を 1 つ付け、requestRender を 2 回呼んでからフレームを進め、もう 1 度進める b. beforeEachRender を 1 つ付け、3 回目に偽を返す onBeforeRender を付けて、求められたフレームが無くなるまで進める(上限 10 回) c. 付けてすぐ外した beforeEachRender で requestRender を 1 回、その後 requestRender を求めたまま dispose し、もう 1 度 requestRender
+    expected: |-
+      1. a は付けた時点ではフレームを求めず、最初の 1 回で置き直し → 描くの順に 1 回ずつ呼ばれ、2 回目に進めるフレームは無い(止まっている間は描かない)。
+      2. b は 3 フレームで止まり、描く・置き直しともに 3 回。
+      3. c は描く 1 回・置き直し 0 回で、dispose で溜まっていたフレームが取り消され、その後の requestRender はフレームを求めない。
+      回帰: 2026-10-31 の ST-P10(編集の層の置き直しが onBeforeRender で真を返し続け、待機中も毎フレーム描いて devcontainer の SwiftShader で約 6.5 コアを使い、アプリからの書き出しが CLI 単体より約 2 割遅かった)。beforeEachRender の後で次のフレームを求めるように壊すと a・b が落ちることを確かめた。
 
   - id: UT-513
     type: blackbox
