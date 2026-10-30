@@ -1,5 +1,5 @@
 // { code, params } を文言にする(詳細設計 §4.22)。core のコードは error・warning、アプリのコードは appError・appWarning。
-import { APP_ERROR_CODES, APP_WARNING_CODES } from '../../shared/protocol.ts';
+import { APP_ERROR_KEYS, APP_WARNING_CODES } from '../../shared/protocol.ts';
 import type { ProtocolError } from '../../shared/summary.ts';
 
 export type Translate = (key: string, params: Readonly<Record<string, unknown>>) => string;
@@ -12,7 +12,8 @@ export class ErrorMessageService {
   }
 
   error(error: ProtocolError): string {
-    const ns = error.code in APP_ERROR_CODES ? 'appError' : 'error';
+    // appError の集合は読み取りプロセスのコードと書き出しのコード(EXPORT_PROCESS_EXITED)を合わせた APP_ERROR_KEYS(詳細設計 §3.16)。
+    const ns = APP_ERROR_KEYS.includes(error.code) ? 'appError' : 'error';
     return this.#t(`${ns}.${error.code}`, error.params);
   }
 

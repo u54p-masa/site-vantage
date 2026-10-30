@@ -233,6 +233,21 @@ cases:
       1. 引いたキーが、core のエラーは error.<code>、core の警告は warning.<code>、アプリのエラーは appError.<code>、アプリの警告は appWarning.<code> と全件一致する。
       2. どの引き方にも params { dataset: 'd' } がそのまま渡る。
 
+  - id: UT-668
+    type: blackbox
+    title: "書き出しのアプリのコード EXPORT_PROCESS_EXITED も appError の名前空間で引く(APP_ERROR_CODES に無くても APP_ERROR_KEYS にあれば appError)"
+    origin: agent
+    status: active
+    priority: high
+    target: "ErrorMessageService"
+    design_ref: "detailed-design.md §4.22、detailed-design.md §3.16"
+    spec_file: bundle-editor/packages/app/test/renderer/services/error-message.service.test.ts
+    implemented: true
+    input: |-
+      偽の辞書の引き手で、APP_ERROR_KEYS の全部(読み取りプロセスのコードと EXPORT_PROCESS_EXITED)を error として { code, params: {} } で引く。機能試験 FT-97 の不合格(理由が辞書キーのまま出た)の回帰。
+    expected: |-
+      1. 引いたキーが、APP_ERROR_KEYS の各コードについて appError.<code> と全件一致し、EXPORT_PROCESS_EXITED は appError.EXPORT_PROCESS_EXITED になる(error.EXPORT_PROCESS_EXITED にならない)。
+
   - id: UT-504
     type: blackbox
     title: "ReaderClient は単調に増える id で要求し、中断で cancel を送って ABORTED で拒否し、port が閉じたら残りを INTERNAL で拒否する"

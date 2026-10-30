@@ -101,5 +101,6 @@ flow: impl-first
   - 単体 / 機能 / 総合:
   - 実施しなかった範囲とその理由:
   - 不具合と対処:
+    - FT-97(書き出しの CLI の異常終了で理由が `error.EXPORT_PROCESS_EXITED` と辞書キーのまま出た。2026-10-30): 原因は `renderer/services/error-message.service.ts` の `ErrorMessageService.error` が appError の名前空間を `APP_ERROR_CODES`(読み取りプロセスが応答に使うコード)に含まれるかで決めていたこと。`EXPORT_PROCESS_EXITED` は詳細設計 08 §3.16 の決定どおり appError の集合 `APP_ERROR_KEYS` にだけあり `APP_ERROR_CODES` には無いので `error.` で引かれ、辞書に無いキーがそのまま出た。対処は判定を `APP_ERROR_KEYS` に替えた。あわせて文言を機能設計 06 §4.22(要件には文言の定めなし)の「書き出しのプロセスが止まりました」に揃え、辞書 `renderer/i18n/ja.json` の「途中で終わりました」を直した(試験仕様 FT-97 が正)。書き出しの失敗で出るほかのコードは core のコード(error の名前空間)と INTERNAL だけで、同じ理由で辞書キーのまま出るものは無かった。確認は回帰の単体試験 UT-668(`test-unit/app-renderer.yml`・`error-message.service.test.ts`。旧い判定では `error.EXPORT_PROCESS_EXITED` を引いて落ちることを確かめた)と UT-503・UT-538・UT-431 の spec が通ること。FT-97 の再実施は試験実行者が行う。
 - ドキュメント量:
 - 積み残し・派生タスク:
