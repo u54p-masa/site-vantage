@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・一覧の開閉 UT-490〜UT-512 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・一覧の開閉・背景の球の置き方 UT-490〜UT-513 / UT-W130〜UT-W134。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
 # LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
@@ -502,3 +502,21 @@ cases:
     expected: |-
       1. a はその口そのものを返す。
       2. b は「preload の口(window.bundleEditor)がありません」で止める。
+
+  - id: UT-513
+    type: blackbox
+    title: "背景の球は地点の位置を中心に置き、区画の画素はカメラから core と同じ向きに見え、placeAt で中心を移動先へ置き直せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/pano-node.ts の PanoNode の constructor と placeAt"
+    design_ref: "detailed-design.md §4.23、§5.12"
+    spec_file: bundle-editor/packages/app/test/renderer/view/pano-node.test.ts
+    implemented: true
+    input: |-
+      a. 正距円筒の PanoNode を、サイトの原点から約 14 m の地点(M6 の mtg-03/00002 の位置と siteQuaternion)を中心に作る b. a の区画 0・9・14・27 の格子の頂点 4 つ c. a に placeAt([1, 2, 3]) を当てる
+    expected: |-
+      1. a の Group の位置が地点の位置と一致する(原点のままではない)。
+      2. b の各頂点は地点の位置から 50 m(小数 4 桁)で、地点の位置から頂点への向きが core の局所の方向(regionDirection)を siteQuaternion で回した向きと小数 5 桁で一致する。
+      3. c の後は Group の位置が (1, 2, 3) で、区画 0 の中央の頂点が (1, 2, 3) から 50 m。
+      回帰: 2026-10-31 の ST-42 の M6 の Q(背景の球が原点に置かれたままで、重ね表示と背景の画像が約 10° ずれた)。

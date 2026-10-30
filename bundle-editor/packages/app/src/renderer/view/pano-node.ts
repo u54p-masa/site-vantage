@@ -1,8 +1,9 @@
-// 1 地点の背景の球・立方体(詳細設計 §4.23)。地点の siteQuaternion で回し、位置はいつもカメラの位置に置く。
+// 1 地点の背景の球・立方体(詳細設計 §4.23)。地点の siteQuaternion で回し、位置はいつもカメラの位置に置く(作るときに地点の位置を中心にし、
+// フェード中の前の地点の球は placeAt で移動先へ置き直す。原点のままだと地点が原点から離れるほど視差で歪み、サイト座標で描く重ね表示とずれる)。
 // depthWrite・depthTest を切って最初に描く。正距円筒は 1 区画を 8 × 8 の格子の球面、キューブは 1 区画を 1 枚の平面にする。
 // ImageBitmap では flipY が効かないので、区画の UV を画像の上端が v = 0 になる向きで張る。
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, LinearFilter, Mesh, MeshBasicMaterial, NoColorSpace, Quaternion, Texture } from 'three';
-import { REGION_COUNT, regionDirection, type PanoFormat, type Quat } from '../../shared/pano-geometry.ts';
+import { REGION_COUNT, regionDirection, type PanoFormat, type Quat, type Vec3 } from '../../shared/pano-geometry.ts';
 
 const RADIUS = 50;
 const GRID = 8;
@@ -62,11 +63,13 @@ export class PanoNode {
   readonly #bitmaps: (ImageBitmap | null)[] = [];
   #disposed = false;
 
-  constructor(key: string, format: PanoFormat, quaternion: Quat) {
+  /** center は地点の位置(カメラを置く位置。サイト座標)。 */
+  constructor(key: string, format: PanoFormat, quaternion: Quat, center: Vec3) {
     this.key = key;
     this.format = format;
     const [w, x, y, z] = quaternion;
     this.group.quaternion.copy(new Quaternion(x, y, z, w));
+    this.placeAt(center);
     for (const g of geometries(format)) {
       const material = new MeshBasicMaterial({ color: 0x000000, side: DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 1 });
       const mesh = new Mesh(g, material);
@@ -76,6 +79,11 @@ export class PanoNode {
       this.#materials.push(material);
       this.#bitmaps.push(null);
     }
+  }
+
+  /** 球の中心をカメラの位置へ置く。 */
+  placeAt(center: Vec3): void {
+    this.group.position.set(center[0], center[1], center[2]);
   }
 
   setRenderOrder(order: number): void {

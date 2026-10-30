@@ -131,10 +131,6 @@ export class ViewController {
       attachLookControls(canvas, this.#look, () => deps.nav.mode() === 'pano' && this.#node !== null, () => this.#onLookChanged()),
     );
     this.#bindPointer(canvas);
-    engine.onBeforeRender(() => {
-      this.#placeNode();
-      return false;
-    });
   }
 
   #client(): ReaderClient | null {
@@ -259,7 +255,7 @@ export class ViewController {
     this.#setCurrent(pano);
     this.#deps.nav.moving.set(false);
 
-    const node = new PanoNode(pano.key, format, pano.quaternion);
+    const node = new PanoNode(pano.key, format, pano.quaternion, pano.position);
     for (const b of bitmaps) node.setTile(b.region, b.bitmap);
     const size = bitmaps[0]?.bitmap.width ?? 0;
     this.#tiles.reset();
@@ -271,6 +267,8 @@ export class ViewController {
     const previous = this.#node;
     this.#node = node;
     this.#applyCamera(pano);
+    // フェード中の前の地点の球も移動先(カメラの位置)を中心にする(詳細設計 §4.23)。
+    previous?.placeAt(pano.position);
 
     const finish = (): void => {
       previous?.dispose();
@@ -317,11 +315,6 @@ export class ViewController {
     this.#deps.nav.fovY.set(this.#look.fov);
     this.#deps.nav.aspect.set(cam.aspect);
     this.#deps.nav.cameraXY.set([cam.position.x, cam.position.y]);
-  }
-
-  /** 背景はいつもカメラの位置に置く。 */
-  #placeNode(): void {
-    if (this.#node !== null) this.#node.group.position.copy(this.#engine.camera.position);
   }
 
   #afterEnter(pano: SummaryPanorama, format: PanoFormat): void {

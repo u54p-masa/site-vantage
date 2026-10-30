@@ -104,7 +104,7 @@ meta:
     - test-unit/app-core.yml      # アプリのために core へ足す口: footprint・fromValue・save の inputPath・defaultProjectPath(UT-400〜UT-404 / UT-W100。帯は UT-400〜UT-419 / UT-W100〜UT-W104)
     - test-unit/app-shared.yml    # アプリの shared の純関数: 方向と画素・区画・ノードの箱・階・マーカーの候補・口の定義・依存の向き・先読みと点群の準備の順(UT-420〜UT-436 / UT-W105・UT-W106。帯は UT-420〜UT-449 / UT-W105〜UT-W114)
     - test-unit/app-reader.yml    # 読み取りプロセス: 開く・要約・階と地図の素材・タイル・隠れ・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域・止める前の後片付け・呼び手の誤り(UT-450〜UT-473 / UT-W115〜UT-W128。帯は UT-450〜UT-489 / UT-W115〜UT-W129)
-    - test-unit/app-renderer.yml  # レンダラの画面を持たない判定: LOD・段と区画・2D 地図・表示の設定・プロジェクトの状態・開く・切り替え・文言のキーと辞書・要求と応答・見回しの配線・一覧の開閉(UT-490〜UT-512 / UT-W130〜UT-W134。帯は UT-490〜UT-519 / UT-W130〜UT-W139)
+    - test-unit/app-renderer.yml  # レンダラの画面を持たない判定: LOD・段と区画・2D 地図・表示の設定・プロジェクトの状態・開く・切り替え・文言のキーと辞書・要求と応答・見回しの配線・一覧の開閉・背景の球の置き方(UT-490〜UT-513 / UT-W130〜UT-W134。帯は UT-490〜UT-519 / UT-W130〜UT-W139)
     - test-unit/app-main.yml      # メインと preload: 安全の設定・外への要求・app://・試験用の口・ipc・世代と止め方・閉じる確認・前回の残り・ダイアログ・辞書・ビルド・spawn で付く pid・一時作業領域の親フォルダ・外へ出る Chromium の機能(UT-520〜UT-542 / UT-W140〜UT-W146。帯は UT-520〜UT-549 / UT-W140〜UT-W149)
     - test-unit/app-edit-core.yml # 編集のために core へ足す口: 幾何の入口・正規化と設定・PanoramaMaskSession の 3 段の口と examinedTiles・checkExportOutput・onCommitted(UT-550〜UT-561 / UT-W150。帯は UT-550〜UT-569 / UT-W150〜UT-W154)
     - test-unit/app-edit-process.yml # 編集の shared・main: 再 export・形の鍵・書き出しの CLI の起こし方と終わり・中止・後片付け・行の読み手・閉じる・書き出しと Node の口・Node の見つけ方・前回の残り・試験用の口(UT-570〜UT-587 / UT-W155〜UT-W158。帯は UT-570〜UT-599 / UT-W155〜UT-W164)
