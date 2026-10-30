@@ -159,20 +159,20 @@
 | | 　4.16. 試験の流し方(閲覧) (L108) | 2.1KB | 単体試験(vitest): 画面を持たない判定を試験する。ノードの選び方(§4.11)、マーカーの距… |
 | [functional-design.md](functional-design.md) | (全体) | 1.7KB | feature: bundle-editor |
 | | 本文の分割(目次) (L11) | 1.3KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [requirements.md](requirements.md) | (全体) | 25.9KB | feature: bundle-editor |
+| [requirements.md](requirements.md) | (全体) | 39.3KB | feature: bundle-editor |
 | | 1. 目的・背景 (L13) | 0.0KB |  |
 | | 　1.1. 目的 (L15) | 0.5KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 　1.2. 利用の流れ (L22) | 0.6KB | 担当者は現地で計測した bundle を事務所に持ち帰り、事務所の PC(主に Windows)でこ… |
 | | 2. スコープ (L29) | 0.0KB |  |
-| | 　2.1. 対象に含むもの (L31) | 0.8KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
-| | 　2.2. 後続タスクで追記するもの (L39) | 0.4KB | UI での編集(3D ボリュームと 2D マスクの配置、マスクの一覧と属性、UI からの書き出しとそ… |
+| | 　2.1. 対象に含むもの (L31) | 1.1KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
+| | 　2.2. 後続タスクで追記するもの (L40) | 0.1KB | 担当者の PC への配布(Windows のインストーラ、macOS・Linux での確認)は、後続… |
 | | 　2.3. 対象に含まないもの (L44) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
-| | 3. 機能要件 (L51) | 14.2KB | REQ-1 bundle のストリームでの読み書き |
-| | 4. 非機能要件 (L228) | 1.3KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
-| | 5. 受入基準 (L238) | 4.9KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
-| | 6. 制約・前提 (L265) | 0.0KB |  |
-| | 　6.1. 実装上の制約 (L267) | 1.4KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
-| | 　6.2. 既知の制約 (L278) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
+| | 3. 機能要件 (L51) | 22.8KB | REQ-1 bundle のストリームでの読み書き |
+| | 4. 非機能要件 (L314) | 1.9KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
+| | 5. 受入基準 (L326) | 8.3KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
+| | 6. 制約・前提 (L366) | 0.0KB |  |
+| | 　6.1. 実装上の制約 (L368) | 2.3KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
+| | 　6.2. 既知の制約 (L383) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
 | [test-functional.md](test-functional.md) | (全体) | 28.2KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.0KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
