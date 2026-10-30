@@ -163,7 +163,7 @@ updated: 2026-10-30
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(マスクの適用 ST-17・18 の再実施。a25d62510 のビルド): pass 1(ST-17: M6 の木の縦枠を P=5/2・P3=7/3 で目視、被覆 1.00・0.996、はみ出しは下も Δ 以内)、blocked 1(ST-18: 物の画像上の位置を式なしで取れず、VLX の向きの判定に至らず)。ファイル全体は pass 47・fail 0・blocked 12
+- 最終実施: 2026-10-30(マスクの適用 ST-18 の再実施と ST-37 の新規実施。1b8a56d84 のビルド): pass 1(ST-18: VLX の入隅 (-6.871,-0.003) を点群の数値で決め、P=0/37・P4=0/17 で灰色が目視の入隅に重なる。継ぎ目をまたぐ地点は無く ST-13 で代え、被覆 9 割は見分け条件を満たさず未判定)、fail 1(ST-37: |sh*| ≤ 0.75° は全 148 枚で合格、最大の一致率 0.5 未満が 16 枚)。ファイル全体は pass 48・fail 1・blocked 11
 - 実施したタスク: [20261029-02-bundle-editor-mask-apply](../../tasks/doing/20261029-02-bundle-editor-mask-apply.md)(アプリ閲覧は [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)・CLI 側 01 は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)。記録は結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
