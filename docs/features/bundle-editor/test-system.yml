@@ -14,8 +14,8 @@
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
 #
 # 作業フォルダ・サンプルのコピー・エントリ照合(照合 A / B)の定義は test-system.md §2.2〜§2.4。マスクの適用の共通手順は §2.5〜§2.8。
-# このファイルに 01(読み書き・CLI)のケースを置き、マスクの適用(02)とアプリの閲覧(03)のケースは meta.parts のパーツに置く。ケース ID は全体で一意。
-# アプリの起こし方・Windows の実機の手順・閲覧の地点の選び方は test-system.md §2.9〜§2.11。
+# このファイルに 01(読み書き・CLI)のケースを置き、マスクの適用(02)・アプリの閲覧(03)・アプリの編集(04)のケースは meta.parts のパーツに置く。ケース ID は全体で一意。
+# アプリの起こし方・Windows の実機の手順・閲覧の地点の選び方は test-system.md §2.9〜§2.11。編集の起こし方・照合 V・照合 N・Windows の実機の編集は §2.13〜§2.16。
 
 meta:
   feature: bundle-editor
@@ -24,6 +24,8 @@ meta:
   parts:                              # このファイルの cases に続けて連結して読む(規約: writing-conventions.md §4)
     - test-system/mask-apply.yml      # マスクの適用(ST-12〜ST-22・ST-37 /ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7)
     - test-system/app-viewer.yml      # アプリの閲覧(ST-23〜ST-36 / ST-P5〜ST-P9 / ST-S3〜ST-S5 / ST-O8・ST-O9)
+    - test-system/app-edit.yml        # アプリの編集の受入シナリオ(ST-38〜ST-50)
+    - test-system/app-edit-nfr.yml    # アプリの編集の非機能(ST-P10〜ST-P15 / ST-S6・ST-S7 / ST-O10〜ST-O14)
 
 cases:
   # ── 受入シナリオ(category: acceptance)──
