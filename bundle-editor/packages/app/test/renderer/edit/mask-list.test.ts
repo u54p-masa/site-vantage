@@ -54,28 +54,37 @@ describe('UT-614 一覧から移るとき、ボリュームは水平の向きを
 
   it('UT-614 1. 水平の向き +y を保ち、注視点は外接箱の中心で、8 隅は縦横それぞれ半幅の 0.6 倍以内', () => {
     const dir: Vec3 = [0, 1, 0];
-    const ratios: number[] = [];
     for (const zTop of [2, 20]) {
       const v: Volume = { ...A, zTop };
       const fit = volumeCamera(v, dir, 60, 1.5);
       expect(fit.target.map((n) => Math.round(n * 1e9) / 1e9)).toEqual([0, 0, zTop / 2]);
       const along = [fit.target[0] - fit.position[0], fit.target[1] - fit.position[1], fit.target[2] - fit.position[2]];
       expect(near(along[0]!, 0) && near(along[2]!, 0) && along[1]! > 0).toBe(true);
-      let max = 0;
       for (let c = 0; c < 8; c++) {
         const q: Vec3 = [c & 4 ? 2 : -2, c & 2 ? 1 : -1, c & 1 ? zTop : 0];
         const [x, y] = ndc(fit.position, dir, q, 60, 1.5);
         expect(Math.abs(x)).toBeLessThanOrEqual(0.6 + 1e-9);
         expect(Math.abs(y)).toBeLessThanOrEqual(0.6 + 1e-9);
-        max = Math.max(max, Math.abs(x), Math.abs(y));
       }
-      ratios.push(max);
     }
-    // 高い柱は外接球が縦の 6 割にほぼ接するので、1 隅以上が 0.5 倍を超える。
-    expect(ratios[1]).toBeGreaterThan(0.5);
   });
 
-  it('UT-614 2. 2D マスクの中心の方向', () => {
+  it('UT-614 2. 外接球の見かけの半径は縦の半画角の 6 割(比 0.6 ± 1e-6)で、距離を 1% 変えると外れる', () => {
+    const tanHalfY = Math.tan((60 * Math.PI) / 360);
+    /** 外接球の見かけの半径を縦の半画角の tan で割った比。 */
+    const ratio = (r: number, distance: number) => Math.tan(Math.asin(r / distance)) / tanHalfY;
+    for (const zTop of [2, 20]) {
+      const fit = volumeCamera({ ...A, zTop }, [0, 1, 0], 60, 1.5);
+      // 外接箱は x −2〜2・y −1〜1・z 0〜zTop。r はその対角の半分を手で求める。
+      const r = Math.hypot(4, 2, zTop) / 2;
+      const distance = Math.hypot(fit.target[0] - fit.position[0], fit.target[1] - fit.position[1], fit.target[2] - fit.position[2]);
+      expect(Math.abs(ratio(r, distance) - 0.6)).toBeLessThanOrEqual(1e-6);
+      expect(Math.abs(ratio(r, distance * 1.01) - 0.6)).toBeGreaterThan(1e-6);
+      expect(Math.abs(ratio(r, distance * 0.99) - 0.6)).toBeGreaterThan(1e-6);
+    }
+  });
+
+  it('UT-614 3. 2D マスクの中心の方向', () => {
     expect(mask2dCenter(M)).toEqual([15, 35]);
     const across: Mask2d = { ...M, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -170 } };
     const [lat, lon] = mask2dCenter(across);

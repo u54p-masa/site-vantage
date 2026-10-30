@@ -12,6 +12,7 @@ import { normalizeMask2d, normalizeVolume, resolveExportSettings, type Mask2d, t
 import { WORKER_YOUNG_GENERATION_MB } from '../../core/src/workers/pool.ts';
 import { makeMaskBundle, makeMaskProject, maskProjectText, prismVolume, rectMask2d, BOWTIE_POINTS, polygonVolume, makeTempDir, type TempDir } from '../../core/test/synth/index.ts';
 import { main } from '../src/main.ts';
+import { MASK_SERVICE_YOUNG_GENERATION_MB } from '../src/mask-service/service.ts';
 import { MaskServiceWorker } from '../src/mask-service/worker.ts';
 import type { InputSource, OutputSink } from '../src/output/json.ts';
 
@@ -217,7 +218,7 @@ const fromBase64 = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'bas
 const occlusionDefaults = resolveExportSettings({}).occlusion;
 
 describe('UT-W180 mask-service は sharp を worker より先に読み込み、worker を 2 本だけ若い世代の上限 16 MB で、自分の拡張子に合う worker-entry から作る', () => {
-  it('UT-W180 sharp の読み込みと Worker の生成の順・数・任意指定', async () => {
+  it('UT-W180 1・2. sharp の読み込みと Worker の生成の順・数・任意指定', async () => {
     // sharp を読み込んだ時点を記録する工場を付け、モジュールの表を空にしてから起こす(読み込みは 1 度目だけ工場を通るため)。
     vi.resetModules();
     vi.doMock('sharp', async (importOriginal) => {
@@ -235,14 +236,18 @@ describe('UT-W180 mask-service は sharp を worker より先に読み込み、w
     expect(hoisted.events.indexOf('sharp')).toBeLessThan(hoisted.events.indexOf('worker'));
     expect(hoisted.workers).toHaveLength(2);
     for (const w of hoisted.workers) {
-      expect(w.options.resourceLimits?.maxYoungGenerationSizeMb).toBe(WORKER_YOUNG_GENERATION_MB);
+      expect(w.options.resourceLimits?.maxYoungGenerationSizeMb).toBe(MASK_SERVICE_YOUNG_GENERATION_MB);
       expect(w.url.endsWith('mask-service/worker-entry.ts')).toBe(true);
     }
-    expect(WORKER_YOUNG_GENERATION_MB).toBe(16);
     stdin.emit('end');
     expect(await exited).toBe(0);
     vi.doUnmock('sharp');
     hoisted.Inner = MaskServiceWorker;
+  });
+
+  it('UT-W180 3. CLI の定数 MASK_SERVICE_YOUNG_GENERATION_MB は core の WORKER_YOUNG_GENERATION_MB と等しく、値は 16', () => {
+    expect(MASK_SERVICE_YOUNG_GENERATION_MB).toBe(WORKER_YOUNG_GENERATION_MB);
+    expect(MASK_SERVICE_YOUNG_GENERATION_MB).toBe(16);
   });
 });
 

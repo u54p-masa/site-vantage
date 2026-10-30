@@ -1,8 +1,8 @@
-// renderer/services/reader-client.service.ts(詳細設計 §4.22。test-unit/app-renderer.yml の UT-504)。Node の MessageChannel の片側を偽の読み取りプロセスにする。
+// renderer/services/reader-client.service.ts(詳細設計 §4.22・§3.13。test-unit/app-renderer.yml の UT-504、test-unit/app-edit-ports.yml の UT-627・UT-W168)。Node の MessageChannel の片側を偽の読み取りプロセスにする。
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { ReaderClient, ReaderRequestError, asProtocolError, isAborted, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
-import type { ToReader } from '../../../src/shared/protocol.ts';
+import type { OpTypes, ToReader } from '../../../src/shared/protocol.ts';
 
 function setup() {
   const channel = new MessageChannel();
@@ -124,5 +124,101 @@ describe('UT-W132 ReaderClient は閉じた後と中断済みの signal の要�
       { code: 'INTERNAL', params: { message: 'x' } },
       { code: 'INTERNAL', params: { message: '3' } },
     ]);
+  });
+});
+
+/** 数え上げの進み具合の volumes の値(volumeShapeKey の鍵 1 つを持つ)。 */
+const V1 = [{ key: 'k1', done: 1, total: 4, found: ['0/00000'] }] as const;
+const V2 = [{ key: 'k1', done: 4, total: 4, found: ['0/00000', '0/00001'] }] as const;
+const COUNT_ARGS: OpTypes['maskCount']['args'] = { volumes: [], occlusion: undefined };
+
+/** Promise が決着したかを記録する。 */
+function track(p: Promise<unknown>): { settled: () => boolean; result: Promise<unknown> } {
+  let settled = false;
+  const result = p.then(
+    (v) => {
+      settled = true;
+      return v;
+    },
+    (e: unknown) => {
+      settled = true;
+      throw e;
+    },
+  );
+  result.catch(() => undefined);
+  return { settled: () => settled, result };
+}
+
+describe('UT-627 ReaderClient はヘルパーの状態の知らせを onMaskService の聞き手へ配って最後の値を持ち、countProgress をその id の要求の onCountProgress へ届ける', () => {
+  it('UT-627 a〜c ヘルパーの状態の聞き手', () => {
+    const f = fakePort();
+    const client = new ReaderClient(f.port);
+    expect(client.maskServiceState).toBeNull();
+    const l1: string[] = [];
+    const l2: string[] = [];
+    const off1 = client.onMaskService((s) => l1.push(s));
+    f.deliver({ t: 'maskService', state: 'starting' });
+    f.deliver({ t: 'maskService', state: 'ready' });
+    expect(l1).toEqual(['starting', 'ready']);
+    client.onMaskService((s) => l2.push(s));
+    expect(l2).toEqual(['ready']);
+    off1();
+    f.deliver({ t: 'maskService', state: 'stopped' });
+    expect(l1).toEqual(['starting', 'ready']);
+    expect(l2).toEqual(['ready', 'stopped']);
+    expect(client.maskServiceState).toBe('stopped');
+  });
+
+  it('UT-627 d・e 数え上げの進み具合', async () => {
+    const f = fakePort();
+    const client = new ReaderClient(f.port);
+    const got: unknown[] = [];
+    const p = track(client.request('maskCount', COUNT_ARGS, 'current', { onCountProgress: (c) => got.push(c) }));
+    expect(f.sent.map((m) => m.id)).toEqual([1]);
+    f.deliver({ t: 'countProgress', id: 1, volumes: V1 });
+    f.deliver({ t: 'countProgress', id: 1, volumes: V2 });
+    expect(got).toEqual([{ volumes: V1 }, { volumes: V2 }]);
+    expect(client.pendingCount).toBe(1);
+    expect(() => f.deliver({ t: 'countProgress', id: 99, volumes: V1 })).not.toThrow();
+    expect(got).toHaveLength(2);
+    await Promise.resolve();
+    expect(p.settled()).toBe(false);
+  });
+});
+
+describe('UT-W168 ReaderClient の受け取りは warning・maskService・countProgress を応答待ちの表を引く前に振り分け、応答待ちの要求を終わらせず、progress は onProgress だけへ届ける', () => {
+  it('UT-W168 a〜g', async () => {
+    const f = fakePort();
+    const client = new ReaderClient(f.port);
+    const progress: unknown[] = [];
+    const counts: unknown[] = [];
+    const first = track(client.request('maskCount', COUNT_ARGS, 'current', { onProgress: (e) => progress.push(e), onCountProgress: (c) => counts.push(c) }));
+    // a. progress は onProgress だけ。
+    f.deliver({ t: 'progress', id: 1, phase: 'count', done: 0, total: 1 });
+    expect([progress.length, counts.length]).toEqual([1, 0]);
+    // b. countProgress は onCountProgress だけ。
+    f.deliver({ t: 'countProgress', id: 1, volumes: V1 });
+    expect([progress.length, counts.length]).toEqual([1, 1]);
+    // c・d. 状態の知らせと警告は応答待ちを終わらせない。
+    f.deliver({ t: 'maskService', state: 'ready' });
+    f.deliver({ t: 'warning', code: 'CLOUD_UNREADABLE', params: { dataset: 'd' } });
+    expect(client.pendingCount).toBe(1);
+    // e. onCountProgress の無い要求への countProgress。
+    const second = track(client.request('maskCount', COUNT_ARGS, 'current'));
+    expect(() => f.deliver({ t: 'countProgress', id: 2, volumes: V1 })).not.toThrow();
+    expect(client.pendingCount).toBe(2);
+    await Promise.resolve();
+    expect([first.settled(), second.settled()]).toEqual([false, false]);
+    // f. 失敗の応答で id 1 だけ決着する。
+    const E = { code: 'BUNDLE_UNREADABLE', params: { reason: 'x' } };
+    f.deliver({ t: 'res', id: 1, ok: false, error: E });
+    const error = await first.result.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReaderRequestError);
+    expect(error).toMatchObject(E);
+    expect(client.pendingCount).toBe(1);
+    // g. 決着した id への countProgress は届かない。
+    f.deliver({ t: 'countProgress', id: 1, volumes: V2 });
+    expect(counts).toEqual([{ volumes: V1 }]);
+    expect(progress).toEqual([{ phase: 'count', done: 0, total: 1 }]);
   });
 });
