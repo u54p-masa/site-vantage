@@ -301,6 +301,23 @@ cases:
       1. a の書き出しの最中の out/ には .new.bundle.<pid>-<乱数>.partial の形のファイルだけがあり、new.bundle は無い。終了後は new.bundle だけがある。
       2. b の後の old.bundle の中身が新しい出力で、.partial で終わるファイルが無い。
 
+  - id: UT-149
+    type: blackbox
+    title: "最大 RSS は Linux では /proc/self/status の VmHWM から読み、起動した親から引き継いだ maxRSS を使わない。読めなければ maxRSS に戻る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "pipeline/pipeline.ts peakRssBytes・roundtrip(options)・exportBundle(options) の maxRssBytes"
+    design_ref: "detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/core/test/pipeline.test.ts
+    implemented: true
+    input: |-
+      peakRssBytes に読み口の代わり(platform・readStatus・maxRssKiB。maxRssKiB は 777 を返す vi.fn)を渡す: a. linux・status に "VmHWM:\t  123456 kB" の行 b. linux・status に VmHWM の行が無い c. linux・readStatus が Error を投げる d. darwin と win32。
+      e. (Linux の上だけ)process.resourceUsage を vi.spyOn で maxRSS 1,000,000,000(KiB)を返すようにして、合成 bundle M の roundtrip(pool 'inline')と、initProject で作ったプロジェクトの exportBundle を呼ぶ。呼ぶ前と後に /proc/self/status の VmHWM を読む。
+    expected: |-
+      1. a は 123456 × 1024 で、maxRssKiB を呼ばない。b・c は 777 × 1024。d は 777 × 1024 で、readStatus を呼ばない。
+      2. e の roundtrip・exportBundle の結果の maxRssBytes は、呼ぶ前の VmHWM × 1024 以上、呼んだ後の VmHWM × 1024 以下(差し替えた maxRSS の値にならない)。
+
   - id: UT-W42
     type: whitebox
     title: "点群のまとまりが交差して並ぶと 2 つの作業フォルダが同時に残り、それぞれ 3 エントリを書き終えたら消える"

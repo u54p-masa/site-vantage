@@ -1,7 +1,7 @@
 // 書き出しの流れ(詳細設計 §4.8・§5.1〜§5.5・§5.8)。roundtrip と export が共通に使う。
 // 出力先の検査(§4.10)は書き出しの関数が自分で行う。作業領域を作った後の本体は 1 つの try/finally で包む。
 import { createHash } from 'node:crypto';
-import { createReadStream, promises as fsp } from 'node:fs';
+import { createReadStream, promises as fsp, readFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -125,7 +125,7 @@ export interface RoundtripResult {
   readonly mismatches: readonly Mismatch[];
   readonly verify: VerifyResult;
   readonly elapsedMs: number;
-  /** process.resourceUsage().maxRSS(KiB)をバイトへ換算したもの。 */
+  /** 最大 RSS のバイト数(peakRssBytes。詳細設計 §3.6)。 */
   readonly maxRssBytes: number;
 }
 
@@ -135,8 +135,40 @@ export interface ExportResult {
   readonly report: ExportReport;
   /** 書いたレポートのパス。 */
   readonly reportPath: string;
-  /** process.resourceUsage().maxRSS(KiB)をバイトへ換算したもの。 */
+  /** 最大 RSS のバイト数(peakRssBytes。詳細設計 §3.6)。 */
   readonly maxRssBytes: number;
+}
+
+/** peakRssBytes が読む口(試験で差し替える)。 */
+export interface PeakRssSource {
+  readonly platform: NodeJS.Platform;
+  /** /proc/self/status の中身。 */
+  readonly readStatus: () => string;
+  /** process.resourceUsage().maxRSS(KiB)。 */
+  readonly maxRssKiB: () => number;
+}
+
+const processPeakRssSource: PeakRssSource = {
+  platform: process.platform,
+  readStatus: () => readFileSync('/proc/self/status', 'utf8'),
+  maxRssKiB: () => process.resourceUsage().maxRSS,
+};
+
+/**
+ * 最大 RSS のバイト数(詳細設計 §3.6)。Linux では /proc/self/status の VmHWM(今のアドレス空間の最大常駐量)を読む。
+ * Linux の maxRSS(ru_maxrss)は exec をまたいで、起動した親(fork して exec した元)の最大常駐量まで引き継ぐため使わない。
+ * Linux でない・読めない・VmHWM の行が無いときは maxRSS に戻る。
+ */
+export function peakRssBytes(source: PeakRssSource = processPeakRssSource): number {
+  if (source.platform === 'linux') {
+    try {
+      const match = /^VmHWM:\s+(\d+)\s+kB$/m.exec(source.readStatus());
+      if (match !== null) return Number(match[1]) * 1024;
+    } catch {
+      // 読めなければ maxRSS に戻る。
+    }
+  }
+  return source.maxRssKiB() * 1024;
 }
 
 /** 読んで作り直して書き出し、元と比べる。不一致は例外ではなく結果の値で返す。 */
@@ -218,7 +250,7 @@ async function runRoundtrip(options: RoundtripOptions): Promise<RoundtripResult>
         mismatches,
         verify,
         elapsedMs: performance.now() - started,
-        maxRssBytes: process.resourceUsage().maxRSS * 1024,
+        maxRssBytes: peakRssBytes(),
       };
     });
   } finally {
@@ -307,7 +339,7 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
           throw error;
         }
         reportTemp = null;
-        return { report, reportPath, maxRssBytes: process.resourceUsage().maxRSS * 1024 };
+        return { report, reportPath, maxRssBytes: peakRssBytes() };
       });
     } finally {
       if (reportTemp !== null) await fsp.rm(reportTemp, { force: true }).catch(() => undefined);

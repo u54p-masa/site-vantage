@@ -130,8 +130,9 @@ roundtrip:
 | `kinds` | `nvr`・`octree`・`ply`・`copied` のそれぞれに `total`・`match`・`mismatch` |
 | `mismatches[]` | `kind`・`entry`(エントリ名)・`location`(下記) |
 | `verify` | `entries`・`match`・`mismatch`・`mismatches[]`(`index`・`entry`・`reason`: `name`・`order`・`size`・`crc`・`missing`・`extra`・`content`) |
-| `elapsedMs`・`maxRssBytes` | 所要時間・最大 RSS(`process.resourceUsage().maxRSS` を換算。worker スレッドを含む) |
+| `elapsedMs`・`maxRssBytes` | 所要時間・最大 RSS(`pipeline/pipeline.ts` の `peakRssBytes` が返すバイト数。worker スレッドを含む。下記) |
 
+- 最大 RSS(`maxRssBytes`。roundtrip・export の結果と、CLI の表示の「最大メモリ」)は `peakRssBytes` で読む。Linux では `/proc/self/status` の `VmHWM`(今のアドレス空間の最大常駐量。kB)を 1,024 倍し、Linux でない・読めない・`VmHWM` の行が無いときは `process.resourceUsage().maxRSS`(KiB)を 1,024 倍する。Linux の `maxRSS`(`ru_maxrss`)は exec をまたいで、exec する前のアドレス空間の最大常駐量を引き継ぐ。fork(vfork)して exec すると、起動した親の最大常駐量まで入る。このため、大きなメモリを使ったプロセス(試験のハーネスなど)から起動すると親の値が表示に出る(2026-10-30 の総合試験 ST-6。親の Python の 1.1 GB が、子の実際の最大 0.73 GB の代わりに出た)。`VmHWM` は exec で作り直したアドレス空間の値で、CLI の入口の execve し直し(§4.11)より前の分も含まない。
 - `kinds.octree` はノードを単位に数え、`metadata.json`・`hierarchy.bin`・`octree.bin` のファイルとしての不一致も同じ種類に数える。`kinds.copied` は写したエントリの数で、不一致は段 5 で見つかったものを数える。
 - `location` の形: nvr は `{ part: "entry", index, type: "image" | "depth", level, face, row, col }` か `{ part: "magic" | "sizeTable" | "footer" }`。八分木のノードは `{ node, byteOffset }`、ファイルは `{ file, byteOffset }`。PLY は `{ part: "header" | "trailer", byteOffset }` か `{ part: "vertex", vertex }`。写したエントリは `{ byteOffset }`(最初に食い違った解凍後のバイト位置)。
 - PLY の `header` は頂点の記録より前(ヘッダの文字列と頂点より前の要素)の違いで、`byteOffset` はファイルの先頭からの位置。`trailer` は頂点の記録より後ろの違いで、`byteOffset` は頂点の記録の終わりからの位置。nvr の `index` は元の nvr のサイズ表で区切ったエントリの位置(作り直した側の配置では区切らない)。

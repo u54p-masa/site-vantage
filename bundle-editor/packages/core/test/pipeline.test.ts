@@ -1,12 +1,13 @@
 // 書き出しの流れ(詳細設計 §2.7・§3.1・§3.2・§3.6・§4.8・§4.9・§5.1〜§5.5)。入力は合成 bundle を試験ごとの一時フォルダに置く。
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
-import { exportBundle, roundtrip, WORK_DIR_PREFIX, type ExportOptions, type RoundtripOptions } from '../src/pipeline/pipeline.ts';
+import { exportBundle, peakRssBytes, roundtrip, WORK_DIR_PREFIX, type ExportOptions, type RoundtripOptions } from '../src/pipeline/pipeline.ts';
 import type { ProgressEvent } from '../src/pipeline/progress.ts';
 import { initProject, MaskProject } from '../src/project/mask-project.ts';
 import { InlinePool, ThreadPool } from '../src/workers/pool.ts';
@@ -607,6 +608,42 @@ describe('UT-148 出力は出力先と同じフォルダの .partial に書い�
     await roundtrip(baseRoundtrip(input, { output: join(outDir, 'old.bundle'), force: true }));
     expect(await sha256(join(outDir, 'old.bundle'))).toBe(await sha256(join(outDir, 'new.bundle')));
     expect((await readdir(outDir)).filter((f) => f.endsWith('.partial'))).toEqual([]);
+  });
+});
+
+describe('UT-149 最大 RSS は Linux では /proc/self/status の VmHWM から読み、起動した親から引き継いだ maxRSS を使わない。読めなければ maxRSS に戻る', () => {
+  const source = (platform: NodeJS.Platform, readStatus: () => string) => ({ platform, readStatus: vi.fn(readStatus), maxRssKiB: vi.fn(() => 777) });
+
+  it('UT-149 a〜d 読み口の代わりで、VmHWM の行があればその値、無い・読めない・Linux でなければ maxRSS', () => {
+    const a = source('linux', () => 'Name:\tnode\nVmPeak:\t 9999999 kB\nVmHWM:\t  123456 kB\nVmRSS:\t 100 kB\n');
+    expect(peakRssBytes(a)).toBe(123456 * 1024);
+    expect(a.maxRssKiB).not.toHaveBeenCalled();
+    const b = source('linux', () => 'Name:\tnode\nVmRSS:\t 100 kB\n');
+    expect(peakRssBytes(b)).toBe(777 * 1024);
+    const c = source('linux', () => {
+      throw new Error('ENOENT');
+    });
+    expect(peakRssBytes(c)).toBe(777 * 1024);
+    for (const platform of ['darwin', 'win32'] as const) {
+      const d = source(platform, () => 'VmHWM:\t 1 kB\n');
+      expect(peakRssBytes(d)).toBe(777 * 1024);
+      expect(d.readStatus).not.toHaveBeenCalled();
+    }
+  });
+
+  it.runIf(process.platform === 'linux')('UT-149 e roundtrip・exportBundle の maxRssBytes は呼ぶ前後の VmHWM の間で、差し替えた maxRSS にならない', async () => {
+    const vmHwm = (): number => Number(/^VmHWM:\s+(\d+) kB$/m.exec(readFileSync('/proc/self/status', 'utf8'))?.[1]) * 1024;
+    vi.spyOn(process, 'resourceUsage').mockReturnValue({ ...process.resourceUsage(), maxRSS: 1_000_000_000 });
+    const input = await writeInput(makeBundleM());
+    const before = vmHwm();
+    const rt = await roundtrip(baseRoundtrip(input));
+    const { path: project } = await initProject(input, join(inDir, 'in.mask.json'));
+    const ex = await exportBundle({ input, project, output: join(outDir, 'ex.bundle'), workDir, pool: 'inline' });
+    const after = vmHwm();
+    for (const value of [rt.maxRssBytes, ex.maxRssBytes]) {
+      expect(value).toBeGreaterThanOrEqual(before);
+      expect(value).toBeLessThanOrEqual(after);
+    }
   });
 });
 

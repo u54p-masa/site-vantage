@@ -56,7 +56,7 @@ meta:
     - potree §2.4・§4.5: morton = UT-70〜UT-72 / UT-W20 / UT-W21、ノードの符号化 = UT-75〜UT-77、hierarchy = UT-80〜UT-82 / UT-W22 / UT-W23、metadata の文字列 = UT-85〜UT-87 / UT-W24、詰め直し = UT-90〜UT-92 / UT-W25〜UT-W27
     - ply §2.5・§4.6: UT-100〜UT-104 / UT-W30
     - project §2.6・§4.7・§5.6: UT-110〜UT-118 / UT-W35
-    - pipeline §4.8〜§4.10・§5.1〜§5.5: 仕分け = UT-130、出力先 = UT-131 / UT-W40 / UT-W41、roundtrip = UT-135〜UT-140、異常と後片付け = UT-141〜UT-144、export = UT-145 / UT-146、進捗 = UT-147、一時ファイル = UT-148 / UT-W42 / UT-W43、先読みの窓 = UT-W44
+    - pipeline §4.8〜§4.10・§5.1〜§5.5: 仕分け = UT-130、出力先 = UT-131 / UT-W40 / UT-W41、roundtrip = UT-135〜UT-140、異常と後片付け = UT-141〜UT-144、export = UT-145 / UT-146、進捗 = UT-147、一時ファイル = UT-148 / UT-W42 / UT-W43、先読みの窓 = UT-W44、最大 RSS の読み方(§3.6)= UT-149
     - 比較・検証・プール §3.6・§4.9・§5.4: 比較 = UT-150〜UT-152、検証 = UT-153、プール = UT-155 / UT-W45〜UT-W47、worker の若い世代の上限 = UT-W48
     - cli §3.5〜§3.7・§4.11・§5.6: UT-180〜UT-192 / UT-W55〜UT-W57、入口の execve し直し(§4.19)= UT-W58、パイプへの出し切り = UT-W59
     - 方向と画素 §4.13: 正距円筒 = UT-210、キューブ = UT-211、大きさと換算 = UT-212、大きさの検査の各枝 = UT-213、段の外の引き方(輪・極・面)= UT-214、姿勢 = UT-215
@@ -84,7 +84,7 @@ meta:
     - test-unit/potree.yml        # morton・ノードの符号化・hierarchy・metadata・詰め直し(UT-70〜UT-92 / UT-W20〜UT-W27。帯は UT-70〜UT-99 / UT-W20〜UT-W29)
     - test-unit/ply.yml           # PLY(UT-100〜UT-104 / UT-W30。帯は UT-100〜UT-109 / UT-W30〜UT-W34)
     - test-unit/project.yml       # プロジェクトファイルと initProject(UT-110〜UT-118 / UT-W35。帯は UT-110〜UT-129 / UT-W35〜UT-W39)
-    - test-unit/pipeline.yml      # 書き出しの流れ・出力先の判定・進捗・一時ファイル・点群のまとまり(UT-130〜UT-148 / UT-W40〜UT-W44。帯は UT-130〜UT-149 / UT-W40〜UT-W44)
+    - test-unit/pipeline.yml      # 書き出しの流れ・出力先の判定・進捗・一時ファイル・点群のまとまり・最大 RSS(UT-130〜UT-149 / UT-W40〜UT-W44。帯は UT-130〜UT-149 / UT-W40〜UT-W44)
     - test-unit/compare-pool.yml  # 比較・検証・worker プール・エラーのコード・公開 API・サンプル非参照(UT-150〜UT-160 / UT-W45〜UT-W48。帯は UT-150〜UT-179 / UT-W45〜UT-W54。UT-154・UT-156・UT-157 は欠番)
     - test-unit/cli.yml           # CLI のコマンド・終了コード・辞書・表示・入口の execve し直し・パイプへの出し切り(UT-180〜UT-192 / UT-W55〜UT-W59。帯は UT-180〜UT-209 / UT-W55〜UT-W64)
     - test-unit/mask-geometry.yml # 方向と画素・柱と 2D マスクの判定(UT-210〜UT-222 / UT-W65・UT-W66。帯は UT-210〜UT-229 / UT-W65〜UT-W69)
