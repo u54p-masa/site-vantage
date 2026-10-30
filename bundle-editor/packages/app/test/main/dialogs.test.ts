@@ -1,4 +1,4 @@
-// main/dialogs.ts(詳細設計 §3.9・§4.20。test-unit/app-main.yml の UT-534・UT-535)。
+// main/dialogs.ts(詳細設計 §3.9・§4.20・§3.14。test-unit/app-main.yml の UT-534・UT-535、test-unit/app-edit-process.yml の UT-587)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -85,5 +85,35 @@ describe('UT-W143 ダイアログが取り消し以外でパスを返さない�
       answers.push(await dialogs.confirmUnsaved(win, strings, 'openBundle'));
     }
     expect(answers).toEqual(['cancel', 'save', 'cancel', 'cancel']);
+  });
+});
+
+describe('UT-587 exportConfirmOverwrite は辞書の文言で既にあるファイルのパスを示し、上書きのボタンだけ true を返す', () => {
+  it('UT-587 a〜c 合成した辞書で', async () => {
+    const { dialogs, dialog } = await load();
+    const app = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
+    const cli = JSON.parse(readFileSync(join(process.cwd(), 'packages/cli/src/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
+    const merged = mergeDictionaries(app, cli);
+    const real: MainStrings = { t: (key) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], merged) as string };
+    const targets = [{ bundle: '/o/out.bundle' }, { bundle: '/o/out.bundle', report: '/o/out.report.json' }, { report: '/o/out.report.json' }] as const;
+    for (const t of targets) {
+      const answers: boolean[] = [];
+      for (const response of [0, 1, 5]) {
+        dialog['showMessageBox'] = vi.fn(async () => ({ response }));
+        answers.push(await dialogs.exportConfirmOverwrite(win, real, t));
+        const opts = dialog['showMessageBox']!.mock.calls[0]![1] as { title: string; message: string; detail: string; buttons: string[]; cancelId: number };
+        // 文言は辞書の空でない値。
+        for (const text of [opts.title, opts.message, ...opts.buttons]) {
+          expect(typeof text).toBe('string');
+          expect(text.length).toBeGreaterThan(0);
+        }
+        expect(opts.buttons[opts.cancelId]).toBe(real.t('confirm.cancel'));
+        const shown = `${opts.message}\n${opts.detail}`;
+        for (const path of Object.values(t)) expect(shown).toContain(path);
+        if (!('report' in t)) expect(shown).not.toContain('/o/out.report.json');
+      }
+      // 上書きのボタン(0)だけ true。キャンセル(1)と範囲外(5)は false。
+      expect(answers).toEqual([true, false, false]);
+    }
   });
 });

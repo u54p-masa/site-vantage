@@ -1,6 +1,6 @@
 // 読み取りプロセスの本体(詳細設計 §3.10・§4.21)。口の抽象を受け、Electron に依存しない(Node の MessageChannel で試す)。
 // 要求ごとにちょうど 1 回応答する(取り消した要求にも ABORTED で応答する)。
-import { basename } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { Bundle, BundleEditorError, ERROR_CODES, type DatasetInfo, type NvrArchive, type PanoramaInfo } from '@bundle-editor/core';
 import { markerCandidates } from '../shared/floors.ts';
 import type { PanoFormat } from '../shared/pano-geometry.ts';
@@ -8,6 +8,7 @@ import {
   APP_ERROR_CODES,
   APP_WARNING_CODES,
   type FromReader,
+  type MaskServiceLaunch,
   type OpTypes,
   type PanoTile,
   type RequestMessage,
@@ -17,6 +18,7 @@ import type { BundleSummary, ProtocolError, SummaryPanorama } from '../shared/su
 import { CloudStore } from './cloud-store.ts';
 import { AppError, aborted, toProtocolError } from './errors.ts';
 import { readMapAssets, readMapYaml } from './map-assets.ts';
+import { MaskServiceHost, spawnMaskChild, type MaskSpawn } from './mask-service-host.ts';
 import { DepthLookup, isMarkerVisible } from './occlusion.ts';
 import { projectOpen, projectProbe, projectSave, type BundleIdentity } from './project-ops.ts';
 import { NvrCache } from './nvr-cache.ts';
@@ -34,7 +36,17 @@ export interface ReaderPort {
 export interface ReaderServiceOptions {
   readonly workDir?: WorkDir;
   readonly scheduler?: Scheduler;
+  /**
+   * マスクのヘルパーの起こし方(init の maskService。null は Node が使えない)。省けばマスクの op は MASK_SERVICE_UNAVAILABLE で応え、
+   * 状態も知らせない(閲覧だけの試験の口)。
+   */
+  readonly maskService?: MaskServiceLaunch | null;
+  /** ヘルパーを起こす口(既定は child_process の spawn)。 */
+  readonly spawn?: MaskSpawn;
 }
+
+/** マスクの op(Scheduler の列に入れず MaskServiceHost へ回す。§3.13)。 */
+const MASK_OPS = new Set(['maskOverlay', 'maskPreview', 'maskCount', 'maskCheckOutput']);
 
 interface OpenState {
   readonly bundle: Bundle;
@@ -67,6 +79,9 @@ export class ReaderService {
   readonly #port: ReaderPort;
   readonly #workDir: WorkDir;
   readonly #scheduler: Scheduler;
+  readonly #maskService: MaskServiceLaunch | null | undefined;
+  readonly #spawn: MaskSpawn;
+  #mask: MaskServiceHost | null = null;
   readonly #prepareQueue = new SerialQueue();
   /** 応答を待つ要求。 */
   readonly #pending = new Set<number>();
@@ -81,20 +96,37 @@ export class ReaderService {
     this.#port = port;
     this.#workDir = options.workDir ?? new WorkDir();
     this.#scheduler = options.scheduler ?? new Scheduler();
+    this.#maskService = options.maskService;
+    this.#spawn = options.spawn ?? spawnMaskChild;
     port.onMessage((message) => this.#handle(message));
   }
 
-  /** 止める前の後片付け(点群の記述子を閉じ、作業領域を消し、bundle を閉じる)。 */
+  /**
+   * 止める前の後片付け(マスクのヘルパーを止め、点群の記述子を閉じ、作業領域を消し、bundle を閉じる)。
+   * ヘルパーが bundle を開いたまま Windows で残らないよう、ヘルパーを先に止める(§4.28)。
+   */
   async shutdown(): Promise<void> {
+    await this.#mask?.shutdown();
     await this.#state?.clouds.close();
     await this.#workDir.dispose();
     await this.#state?.bundle.close();
+  }
+
+  /** マスクのヘルパーの pid(試験用の口)。 */
+  maskServicePid(): number | null {
+    return this.#mask?.pid ?? null;
+  }
+
+  /** マスクのヘルパーを kill する(試験用の口)。 */
+  killMaskService(): boolean {
+    return this.#mask?.kill() ?? false;
   }
 
   #handle(message: ToReader): void {
     if (message.t === 'cancel') {
       if (!this.#pending.has(message.id)) return;
       this.#scheduler.cancel(message.id);
+      this.#mask?.cancel(message.id);
       this.#fail(message.id, aborted());
       return;
     }
@@ -125,6 +157,11 @@ export class ReaderService {
   }
 
   async #dispatch(m: RequestMessage): Promise<unknown> {
+    if (MASK_OPS.has(m.op)) {
+      this.#open();
+      if (this.#mask === null) throw new AppError(APP_ERROR_CODES.MASK_SERVICE_UNAVAILABLE);
+      return this.#mask.request(m.id, m.op as 'maskOverlay', m.args);
+    }
     switch (m.op) {
       case 'open':
         return this.#openBundle(m.id, (m.args as OpTypes['open']['args']).path);
@@ -211,11 +248,34 @@ export class ReaderService {
       });
       const clouds = new CloudStore(bundle, this.#workDir, (code, params) => this.#warn(code, params));
       this.#state = { bundle, summary, byKey, nvrs, clouds };
+      this.#startMaskService(bundle, byKey);
       return summary;
     } catch (error) {
       await bundle.close();
       throw error;
     }
+  }
+
+  /** open の成功の直後にマスクのヘルパーを起こす(閲覧の最初の表示と並べる。§4.28)。 */
+  #startMaskService(bundle: Bundle, byKey: OpenState['byKey']): void {
+    if (this.#maskService === undefined) return;
+    const panos = [...byKey.values()]
+      .filter((hit) => hit.panorama.nvrEntry !== null)
+      .map((hit) => ({
+        key: hit.summary.key,
+        dataset: hit.dataset.folder,
+        index: hit.panorama.index,
+        format: hit.dataset.panoramaFormat,
+        position: hit.summary.position,
+      }));
+    this.#mask = new MaskServiceHost({
+      launch: this.#maskService,
+      bundlePath: resolve(bundle.path),
+      panos,
+      send: (message) => this.#port.send(message),
+      spawn: this.#spawn,
+    });
+    this.#mask.start();
   }
 
   #pano(state: OpenState, key: string) {

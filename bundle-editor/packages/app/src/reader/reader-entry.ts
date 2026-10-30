@@ -26,9 +26,14 @@ parentPort.on('message', (event) => {
         send: (message: FromReader) => port.postMessage(message),
         onMessage: (listener) => port.on('message', (e) => listener(e.data as ToReader)),
       },
-      { workDir },
+      { workDir, maskService: data.maskService ?? null },
     );
     port.start();
+  } else if (data.t === 'maskServicePid') {
+    // 試験用の口(詳細設計 §5.27)。
+    parentPort.postMessage({ t: 'maskServicePid', requestId: data.requestId, pid: service?.maskServicePid() ?? null });
+  } else if (data.t === 'killMaskService') {
+    service?.killMaskService();
   } else if (data.t === 'shutdown') {
     void (async () => {
       try {

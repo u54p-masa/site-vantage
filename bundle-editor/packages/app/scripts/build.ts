@@ -1,4 +1,5 @@
-// アプリのビルド(詳細設計 §1.6): 辞書の合成 → esbuild(main・preload・reader)→ ng build(レンダラ)。
+// アプリのビルド(詳細設計 §1.6・§1.8): 辞書の合成 → CLI の tsc -b → esbuild(main・preload・reader)→ ng build(レンダラ)。
+// アプリが起こすのは packages/cli/dist/main.js(書き出しの CLI とマスクのヘルパー)で、束を足さない(tsc の出力のまま動く)。
 // node scripts/build.ts [--production]
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -14,6 +15,9 @@ const coreGeometry = join(appRoot, '..', 'core', 'src', 'geometry.ts');
 const external = ['electron', 'yauzl', 'zod', 'fast-png', 'sharp'];
 
 mergeI18n(appRoot);
+// CLI(core も参照で一緒に)をビルドする。失敗したらその終了コードで止める。
+const tsc = spawnSync('npx', ['tsc', '-b', join(appRoot, '..', 'cli')], { cwd: appRoot, stdio: 'inherit' });
+if (tsc.status !== 0) process.exit(tsc.status ?? 1);
 for (const dir of ['main', 'preload', 'reader']) rmSync(join(appRoot, 'dist', dir), { recursive: true, force: true });
 
 const common = {

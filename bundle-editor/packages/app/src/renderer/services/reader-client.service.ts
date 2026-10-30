@@ -1,5 +1,5 @@
 // 1 つの port の上の要求と応答(詳細設計 §4.22)。signal の中断で cancel を送り ABORTED で拒否する。port が閉じたら残りを INTERNAL で拒否する。
-import type { FromReader, Op, OpTypes, Priority, ToReader } from '../../shared/protocol.ts';
+import type { CountProgressMessage, FromReader, MaskServiceState, Op, OpTypes, Priority, ToReader } from '../../shared/protocol.ts';
 import type { ProtocolError } from '../../shared/summary.ts';
 
 /** 読み取りプロセスが返したエラー。 */
@@ -27,12 +27,15 @@ export interface ClientPort {
 export interface RequestOptions {
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: { phase: string; done: number; total: number }) => void;
+  /** 数え上げの進み具合(maskCount の要求だけ。詳細設計 §3.13)。 */
+  readonly onCountProgress?: (progress: Pick<CountProgressMessage, 'volumes'>) => void;
 }
 
 interface Pending {
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: unknown) => void;
   readonly onProgress?: RequestOptions['onProgress'];
+  readonly onCountProgress?: RequestOptions['onCountProgress'];
   readonly cleanup: () => void;
 }
 
@@ -40,6 +43,9 @@ export class ReaderClient {
   readonly #port: ClientPort;
   readonly #pending = new Map<number, Pending>();
   readonly #warningListeners = new Set<(warning: ProtocolError) => void>();
+  readonly #serviceListeners = new Set<(state: MaskServiceState) => void>();
+  /** 最後に知らされたマスクのヘルパーの状態(まだ無ければ null)。 */
+  #serviceState: MaskServiceState | null = null;
   #nextId = 1;
   #closed = false;
 
@@ -67,6 +73,7 @@ export class ReaderClient {
         resolve: resolve as (value: unknown) => void,
         reject,
         ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
+        ...(options.onCountProgress === undefined ? {} : { onCountProgress: options.onCountProgress }),
         cleanup: () => signal?.removeEventListener('abort', onAbort),
       });
       this.#port.postMessage({ t: 'req', id, op, args, priority });
@@ -98,6 +105,17 @@ export class ReaderClient {
     return () => this.#warningListeners.delete(listener);
   }
 
+  /** マスクのヘルパーの状態の知らせを受ける(登録の時点で知らされていれば、その値ですぐ呼ぶ)。解除の関数を返す。 */
+  onMaskService(listener: (state: MaskServiceState) => void): () => void {
+    this.#serviceListeners.add(listener);
+    if (this.#serviceState !== null) listener(this.#serviceState);
+    return () => this.#serviceListeners.delete(listener);
+  }
+
+  get maskServiceState(): MaskServiceState | null {
+    return this.#serviceState;
+  }
+
   close(): void {
     if (this.#closed) return;
     this.#port.close();
@@ -114,9 +132,20 @@ export class ReaderClient {
   }
 
   #receive(message: FromReader): void {
-    if (message.t === 'warning') {
-      for (const l of this.#warningListeners) l({ code: message.code, params: message.params });
-      return;
+    // 応答・進捗でないものを先に振り分ける(警告・ヘルパーの状態・数え上げの進み具合)。
+    switch (message.t) {
+      case 'warning':
+        for (const l of this.#warningListeners) l({ code: message.code, params: message.params });
+        return;
+      case 'maskService':
+        this.#serviceState = message.state;
+        for (const l of this.#serviceListeners) l(message.state);
+        return;
+      case 'countProgress':
+        this.#pending.get(message.id)?.onCountProgress?.({ volumes: message.volumes });
+        return;
+      default:
+        break;
     }
     const p = this.#pending.get(message.id);
     if (p === undefined) return;

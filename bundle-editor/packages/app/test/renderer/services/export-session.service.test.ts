@@ -262,7 +262,9 @@ describe('UT-W167 書き出しの行は読み取りプロセスの異常終了�
     const project = new ProjectStore(fakeProjectDeps().deps);
     const session = new BundleSession({ bridge, waitForPort: async () => channel.port1 as unknown as ClientPort, project });
     await session.openPath('/d/s.bundle');
-    await tick();
+    // 開き終えて隣のプロジェクトを当てる(projectProbe の応答)まで待つ。MessageChannel の往復は 1 tick に収まるとは限らない。
+    for (let i = 0; i < 1000 && project.path() === null; i++) await tick();
+    expect(project.path()).toBe(P);
     const ex = fakeExporter();
     const exportSession = new ExportSession({
       exporter: ex.exporter,

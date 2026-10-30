@@ -61,8 +61,8 @@ describe('UT-618 数え上げは契機のたびに 0.5 秒の待ちを張り直�
     const key = volumeShapeKey(A, w.get().export.occlusion);
     const req = w.f.count[0]!;
     req.progress({ volumes: [{ key, done: 0, total: 4, found: [] }] });
-    req.progress({ volumes: [{ key, done: 1, found: ['P'] }] });
-    req.progress({ volumes: [{ key, done: 2, found: [] }] });
+    req.progress({ volumes: [{ key, done: 1, total: 4, found: ['P'] }] });
+    req.progress({ volumes: [{ key, done: 2, total: 4, found: [] }] });
     const r = w.service.results().get(key)!;
     expect([r.done, r.total, [...r.found]]).toEqual([2, 4, ['P']]);
 

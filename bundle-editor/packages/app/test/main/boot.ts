@@ -26,6 +26,8 @@ export async function bootMain(options: BootOptions = {}): Promise<{ fake: FakeE
     },
   }));
   vi.doMock('../../src/main/stale-work-dirs.ts', async (orig) => ({ ...(await orig<object>()), cleanStaleWorkDirs: vi.fn(async () => []) }));
+  // Node の確かめは既定で無いパスを指して、本物の node を起こさない(maskService は null になる。詳細設計 §4.29)。
+  vi.stubEnv('BUNDLE_EDITOR_NODE', '/nonexistent/bundle-editor-test/node');
   for (const [k, v] of Object.entries(options.env ?? {})) vi.stubEnv(k, v);
   await import('../../src/main/main.ts');
   if (!options.holdReady) {

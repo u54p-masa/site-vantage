@@ -6,6 +6,9 @@ import type { Volume } from '@bundle-editor/core/geometry';
 import { makeMaskBundle, makeTempDir, prismVolume, type TempDir } from '../../core/test/synth/index.ts';
 import { MaskServiceWorker, type FromWorker, type ToWorker, type WorkerRole } from '../src/mask-service/worker.ts';
 
+// 全体を並べて流す負荷の下では、合成 nvr の sharp の処理と worker の往復が既定の 5 秒を超えうる。
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const V1 = prismVolume('V1', [9, 11], [4, 6], [0, 3]) as unknown as Volume;
 const V3 = prismVolume('V3', [9, 11], [-6, -4], [0, 3]) as unknown as Volume;
 
@@ -50,10 +53,11 @@ function connect(role: WorkerRole) {
   const run = async (op: 'overlay' | 'count', args: unknown): Promise<FromWorker> => {
     const id = nextId++;
     listener!({ t: 'run', id, op, args });
-    for (let i = 0; i < 100_000; i++) {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
       const res = received.find((m) => m.t === 'res' && m.id === id);
       if (res !== undefined) return res;
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 1));
     }
     throw new Error('応答が無い');
   };

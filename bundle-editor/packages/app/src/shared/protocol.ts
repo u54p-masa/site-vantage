@@ -1,4 +1,5 @@
-// 読み取りプロセスの口(MessagePort。詳細設計 §3.10)。型の正はこのファイル。
+// 読み取りプロセスの口(MessagePort。詳細設計 §3.10・§3.13)。型の正はこのファイル。
+import type { Mask2d, ProjectExport, Volume } from '@bundle-editor/core/geometry';
 import type { Box3 } from './node-box.ts';
 import type { Vec3 } from './pano-geometry.ts';
 import type { BundleSummary, ProtocolError } from './summary.ts';
@@ -18,17 +19,39 @@ export const OPS = [
   'projectProbe',
   'projectOpen',
   'projectSave',
+  // 編集のマスクの op(Scheduler の列に入れず MaskServiceHost へ回す。§3.13)。
+  'maskOverlay',
+  'maskPreview',
+  'maskCount',
+  'maskCheckOutput',
 ] as const;
 export type Op = (typeof OPS)[number];
 
-/** アプリのエラーコード(params は空)。 */
-export const APP_ERROR_CODES = { WORK_DIR_UNAVAILABLE: 'WORK_DIR_UNAVAILABLE', NOT_OPEN: 'NOT_OPEN' } as const;
+/**
+ * 読み取りプロセスが応答に使うアプリのエラーコード(params は空)。MASK_SERVICE_UNAVAILABLE は Node が使えない・ヘルパーを止めた後の要求、
+ * MASK_SERVICE_EXITED は maskCheckOutput の途中でヘルパーが止まった(送り直さない。§4.28)。
+ */
+export const APP_ERROR_CODES = {
+  WORK_DIR_UNAVAILABLE: 'WORK_DIR_UNAVAILABLE',
+  NOT_OPEN: 'NOT_OPEN',
+  MASK_SERVICE_UNAVAILABLE: 'MASK_SERVICE_UNAVAILABLE',
+  MASK_SERVICE_EXITED: 'MASK_SERVICE_EXITED',
+} as const;
 export type AppErrorCode = keyof typeof APP_ERROR_CODES;
+/** メインの書き出し(ExportHost)が failed に使うアプリのエラーコード(params は空。§4.29)。 */
+export const EXPORT_ERROR_CODES = { EXPORT_PROCESS_EXITED: 'EXPORT_PROCESS_EXITED' } as const;
+/**
+ * 辞書の appError の名前空間が持つコードの集合(読み取りプロセスのコードと書き出しのコード。§3.16)。
+ * EXPORT_PROCESS_EXITED はここに含め、読み取りプロセスの応答のコード APP_ERROR_CODES には含めない(読み取りプロセスは使わないため)。
+ */
+export const APP_ERROR_KEYS = [...Object.keys(APP_ERROR_CODES), ...Object.keys(EXPORT_ERROR_CODES)] as readonly string[];
 /** アプリの警告コード。 */
 export const APP_WARNING_CODES = {
   SITE_MODEL_UNREADABLE: 'SITE_MODEL_UNREADABLE',
   MAP_UNREADABLE: 'MAP_UNREADABLE',
   CLOUD_UNREADABLE: 'CLOUD_UNREADABLE',
+  /** 数え上げで読めなかった地点(pano と原因の code。1 地点 1 回。§3.13)。 */
+  MASK_PANO_UNREADABLE: 'MASK_PANO_UNREADABLE',
 } as const;
 export type AppWarningCode = keyof typeof APP_WARNING_CODES;
 
@@ -69,6 +92,37 @@ export interface MapAssets {
   readonly origin: Vec3;
 }
 
+/** 区分の矩形(段の上の画素。classes は width × height の行優先で 0 当たらない・1 当たって見えている・2 当たって隠れる)。 */
+export interface MaskOverlayRect {
+  /** キューブの面(正距円筒は 0)。 */
+  readonly face: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly classes: Uint8Array;
+}
+
+export interface MaskOverlayValue {
+  readonly format: PanoFormatName;
+  /** 区分を出した段の大きさ(キューブは面の一辺)。 */
+  readonly width: number;
+  readonly height: number;
+  /** 正規化できたボリューム(渡した順)。 */
+  readonly volumes: readonly { readonly id: string; readonly rects: readonly MaskOverlayRect[] }[];
+  /** 正規化できなかったボリュームの id。 */
+  readonly invalid: readonly string[];
+}
+
+export interface MaskCheckOutputValue {
+  readonly output: string;
+  readonly report: string;
+  /** 既にあるもの。 */
+  readonly existing: readonly ('bundle' | 'report')[];
+}
+
+type PanoFormatName = 'equirect' | 'cubemap';
+
 /** op ごとの引数と値。 */
 export interface OpTypes {
   open: { args: { readonly path: string }; value: BundleSummary };
@@ -84,6 +138,20 @@ export interface OpTypes {
     args: { readonly path: string; readonly bundlePath: string; readonly value: unknown; readonly mode: 'create' | 'overwrite' };
     value: 'saved' | 'exists';
   };
+  /** 地点(鍵)・ボリューム(プロジェクトの形)・隠れの設定(export.occlusion。解決しない)・段・粗いか。 */
+  maskOverlay: {
+    args: { readonly pano: string; readonly volumes: readonly Volume[]; readonly occlusion: ProjectExport['occlusion']; readonly level: number; readonly coarse: boolean };
+    value: MaskOverlayValue;
+  };
+  /** 地点・「ぼかす」のボリューム・その地点の 2D マスク・書き出し設定 → 最上段の区画の番号・MIME・バイト列。 */
+  maskPreview: {
+    args: { readonly pano: string; readonly volumes: readonly Volume[]; readonly masks2d: readonly Mask2d[]; readonly export: ProjectExport };
+    value: readonly PanoTile[];
+  };
+  /** 全ボリューム・隠れの設定 → 値なし(数え終えたら応答。進み具合は countProgress)。 */
+  maskCount: { args: { readonly volumes: readonly Volume[]; readonly occlusion: ProjectExport['occlusion'] }; value: undefined };
+  /** bundle・保存したプロジェクトファイル・出力のパス → checkExportOutput の結果。 */
+  maskCheckOutput: { args: { readonly bundle: string; readonly project: string; readonly output: string }; value: MaskCheckOutputValue };
 }
 
 export interface RequestMessage<O extends Op = Op> {
@@ -114,11 +182,43 @@ export interface WarningMessage {
   readonly code: string;
   readonly params: Readonly<Record<string, unknown>>;
 }
-export type FromReader = ResponseMessage | ProgressMessage | WarningMessage;
+/**
+ * 数え上げの進み具合(§3.13)。key は volumeShapeKey、done・total は数えた地点の数と全数、found は新たに写ると分かった地点の鍵。
+ * 要求の最初の 1 通は HitLedger にある分を含む今の状態の全部、以後は地点を 1 つ数えるごとの差分(その地点で数えた鍵だけ)。
+ */
+export interface CountProgressMessage {
+  readonly t: 'countProgress';
+  readonly id: number;
+  readonly volumes: readonly { readonly key: string; readonly done: number; readonly total: number; readonly found: readonly string[] }[];
+}
+/** マスクのヘルパーの状態(§3.13)。 */
+export const MASK_SERVICE_STATES = ['unavailable', 'starting', 'ready', 'stopped'] as const;
+export type MaskServiceState = (typeof MASK_SERVICE_STATES)[number];
+export interface MaskServiceMessage {
+  readonly t: 'maskService';
+  readonly state: MaskServiceState;
+}
+export type FromReader = ResponseMessage | ProgressMessage | WarningMessage | CountProgressMessage | MaskServiceMessage;
 
-/** メインと読み取りプロセスの間(parentPort)。init の workRoot は一時作業領域を作る親フォルダ(詳細設計 §2.10)。 */
-export type HostToReader = { readonly t: 'init'; readonly workRoot?: string } | { readonly t: 'shutdown' };
-export type ReaderToHost = { readonly t: 'workDir'; readonly path: string } | { readonly t: 'stopped' };
+/** マスクのヘルパーを起こす Node と CLI の入口(メインが起動時に決める。§3.15)。 */
+export interface MaskServiceLaunch {
+  readonly node: string;
+  readonly cliEntry: string;
+}
+
+/**
+ * メインと読み取りプロセスの間(parentPort)。init の workRoot は一時作業領域を作る親フォルダ(詳細設計 §2.10)、
+ * maskService は Node と CLI の入口(null は Node が使えない。§3.15)。maskServicePid・killMaskService は試験用の口(§5.27)。
+ */
+export type HostToReader =
+  | { readonly t: 'init'; readonly workRoot?: string; readonly maskService?: MaskServiceLaunch | null }
+  | { readonly t: 'shutdown' }
+  | { readonly t: 'maskServicePid'; readonly requestId: number }
+  | { readonly t: 'killMaskService' };
+export type ReaderToHost =
+  | { readonly t: 'workDir'; readonly path: string }
+  | { readonly t: 'stopped' }
+  | { readonly t: 'maskServicePid'; readonly requestId: number; readonly pid: number | null };
 
 /**
  * 読み取りプロセスの一時作業領域の名前の頭(詳細設計 §2.10)。core の WORK_DIR_PREFIX に app- を続けたもの。

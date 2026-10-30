@@ -37,7 +37,7 @@ function setup(root?: string) {
     },
   });
   // 起こして、fork から戻った後に spawn させる(実物と同じく pid は spawn で付く)。
-  const start = (): number => {
+  const start = (): Promise<number> => {
     const g = host.start();
     forks.at(-1)!.spawn();
     return g;
@@ -49,7 +49,7 @@ function setup(root?: string) {
 describe('UT-530 ReaderHost は世代ごとに読み取りプロセスを起こして port を両端へ配り、commit は他を、discard はその世代を止める', () => {
   it('UT-530 a・b', async () => {
     const a = setup();
-    expect([a.host.start(), a.host.start(), a.host.start()]).toEqual([1, 2, 3]);
+    expect(await Promise.all([a.host.start(), a.host.start(), a.host.start()])).toEqual([1, 2, 3]);
     a.forks.forEach((f, i) => {
       expect(f.messages[0]).toEqual({ message: { t: 'init' }, transfer: [{ side: 1 }] });
       expect(a.toRenderer[i]).toEqual({ generation: i + 1, port: { side: 2 } });
@@ -68,7 +68,8 @@ describe('UT-530 ReaderHost は世代ごとに読み取りプロセスを起こ�
     const { fake, window } = await bootMain();
     const start = fake.ipcHandlers.get('be:reader:start')!;
     const win = window!;
-    start({ sender: win.webContents, senderFrame: { url: 'app://bundle-editor/index.html' } });
+    // Node の確かめの終わりを待ってから起こす(詳細設計 §4.29)。
+    await start({ sender: win.webContents, senderFrame: { url: 'app://bundle-editor/index.html' } });
     expect(fake.forks[0]!.modulePath).toMatch(/dist[\\/]reader[\\/]reader\.mjs$/);
     expect(win.webContents.posted[0]).toMatchObject({ channel: 'be:reader:port', message: { generation: 1 } });
   });
@@ -142,8 +143,8 @@ describe('UT-531 止めるときは shutdown を送って 5 秒まで待ち、�
     const win = window!;
     const start = fake.ipcHandlers.get('be:reader:start')!;
     const sender = { sender: win.webContents, senderFrame: { url: 'app://bundle-editor/index.html' } };
-    start(sender);
-    start(sender);
+    await start(sender);
+    await start(sender);
     const event = { preventDefault: vi.fn() };
     fake.app.emit('before-quit', event);
     expect(event.preventDefault).toHaveBeenCalled();
@@ -195,7 +196,7 @@ describe('UT-W144 ReaderHost の残りの枝: 作業領域の知らせ・知ら�
     });
     // 世代 2 は spawn させない(pid の無い子)。
     const pids = [501, undefined, 503];
-    expect([host.start(), host.start(), host.start()]).toEqual([1, 2, 3]);
+    expect(await Promise.all([host.start(), host.start(), host.start()])).toEqual([1, 2, 3]);
     procs.forEach((p, i) => {
       const pid = pids[i];
       if (pid !== undefined) p.spawn(pid);
@@ -234,7 +235,7 @@ describe('UT-W144 ReaderHost の残りの枝: 作業領域の知らせ・知ら�
     expect(host.killCurrent()).toBe(true);
     expect(procs[0]!.kill).toHaveBeenCalledTimes(1);
     // f: pid の無い子が時間切れで kill されても、作業領域は消さない。g: shutdown を送れなくても待つ。
-    const g4 = host.start();
+    const g4 = await host.start();
     procs[3]!.throwOnPost = true;
     const stopping = host.stop(g4);
     timers[1]!.fn();
@@ -260,7 +261,7 @@ describe('UT-540 読み取りプロセスの pid は fork の直後には無く 
     try {
       // a: spawn の前は pid が無く、spawn の後は info() がその pid を返す。
       const a = setup(root);
-      const g = a.host.start();
+      const g = await a.host.start();
       const child = a.forks[0]!;
       expect(child.pid).toBeUndefined();
       expect(a.host.info()).toEqual([{ generation: g, pid: undefined, workDir: null }]);
@@ -279,7 +280,7 @@ describe('UT-540 読み取りプロセスの pid は fork の直後には無く 
       // c: 止める指示の時間切れで kill した子も、spawn で控えた pid の作業領域を消す。
       const c = setup(root);
       c.host.start();
-      const g2 = c.host.start();
+      const g2 = await c.host.start();
       c.forks[1]!.spawn();
       await fsp.mkdir(join(root, `bundle-editor-app-${c.forks[1]!.spawnPid}-x`));
       vi.useFakeTimers();

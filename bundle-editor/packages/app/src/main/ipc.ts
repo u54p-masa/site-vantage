@@ -1,6 +1,17 @@
-// ipc の受け口(詳細設計 §3.9)。送り手がアプリのウィンドウで、フレームの URL が app://bundle-editor/ で始まるものにだけ応じる。
+// ipc の受け口(詳細設計 §3.9・§3.14)。送り手がアプリのウィンドウで、フレームの URL が app://bundle-editor/ で始まるものにだけ応じる。
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
-import { CHANNELS, CONFIRM_KINDS, type ConfirmKind, type ConfirmResult } from '../shared/bridge-api.ts';
+import {
+  CHANNELS,
+  CONFIRM_KINDS,
+  type ConfirmKind,
+  type ConfirmResult,
+  type ExportStartArgs,
+  type ExportStartResult,
+  type NodeStatus,
+  type OverwriteTargets,
+  parseExportStartArgs,
+  parseOverwriteTargets,
+} from '../shared/bridge-api.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
 
 export interface IpcHandlers {
@@ -8,12 +19,18 @@ export interface IpcHandlers {
   openProjectDialog(): Promise<string | null>;
   saveProjectDialog(defaultPath: string): Promise<string | null>;
   confirmUnsaved(kind: ConfirmKind): Promise<ConfirmResult>;
-  startReader(): number;
+  startReader(): Promise<number>;
   commitReader(generation: number): Promise<void>;
   discardReader(generation: number): Promise<void>;
   setDirty(dirty: boolean): void;
   saveBeforeCloseResult(requestId: number, ok: boolean): void;
+  nodeStatus(): Promise<NodeStatus>;
+  exportOutputDialog(defaultPath: string): Promise<string | null>;
+  exportConfirmOverwrite(targets: OverwriteTargets): Promise<boolean>;
+  exportStart(args: ExportStartArgs): Promise<ExportStartResult>;
+  exportAbort(): void;
 }
+
 
 /** 送り手の検査。 */
 export function isTrustedSender(event: IpcMainEvent | IpcMainInvokeEvent, app: WebContents | null): boolean {
@@ -50,6 +67,22 @@ export function registerIpc(ipcMain: IpcMain, getApp: () => WebContents | null, 
     if (!isInt(g)) throw new Error('引数が不正');
     return handlers.discardReader(g);
   });
+  handle(CHANNELS.nodeStatus, () => handlers.nodeStatus());
+  handle(CHANNELS.exportOutputDialog, (p) => {
+    if (typeof p !== 'string') throw new Error('引数が不正');
+    return handlers.exportOutputDialog(p);
+  });
+  handle(CHANNELS.exportConfirmOverwrite, (v) => {
+    const targets = parseOverwriteTargets(v);
+    if (targets === null) throw new Error('引数が不正');
+    return handlers.exportConfirmOverwrite(targets);
+  });
+  handle(CHANNELS.exportStart, (v) => {
+    const args = parseExportStartArgs(v);
+    if (args === null) throw new Error('引数が不正');
+    return handlers.exportStart(args);
+  });
+  handle(CHANNELS.exportAbort, () => handlers.exportAbort());
   ipcMain.on(CHANNELS.setDirty, (event, dirty: unknown) => {
     if (!isTrustedSender(event, getApp()) || typeof dirty !== 'boolean') return;
     handlers.setDirty(dirty);

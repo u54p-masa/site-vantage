@@ -159,6 +159,7 @@ packages/app/src/
 
 - 名前空間 `edit`・`maskList`・`maskAttr`・`export` を足し、`confirm`・`appError`(`MASK_SERVICE_UNAVAILABLE`・`MASK_SERVICE_EXITED`・`EXPORT_PROCESS_EXITED`)・`appWarning`(`MASK_PANO_UNREADABLE`)に足す。書き出しの失敗は core のエラーの文言を使う(機能設計 §2.26)。
 - Node が使えないときとヘルパーを止めたときの知らせ(機能設計 §2.27)は `edit` の中に置く(名前空間を足さない)。
+- `EXPORT_PROCESS_EXITED` は `shared/protocol.ts` の appError のコードの集合(`APP_ERROR_KEYS`)に含め、読み取りプロセスが応答に使うコード(`APP_ERROR_CODES`)には含めない(読み取りプロセスは使わないため。2026-10-30 決定)。
 - 「ボリューム N」は置いた時点の辞書の文言で値に書く(言語は ja 固定)。
 
 ### 4.26. 編集の判定とサービス(renderer/edit・services)
@@ -250,7 +251,7 @@ stateDiagram-v2
 ```
 
 - 検査中に止まったときは書き出しを始めないので、出力は作られない。CLI が自分の検査(§5.25)の途中で止まったときは `ExportHost` の後片付けを通って `failed` になる(まだ何も作っていないので消すものは無い)。
-- `progress` は `ProgressThrottle` で 100 ms に 1 回までにまとめ、終わりを知らせる前に保留中の最後のものを必ず送る。`done` のレポートのパスは `renamed`(`report`)の行から取る。2 で `error` の行が無ければ(引数の誤りなど)`EXPORT_PROCESS_EXITED` にする。
+- `progress` は `ProgressThrottle` で 100 ms に 1 回までにまとめ、終わりを知らせる前に保留中の最後のものを必ず送る。`done` のレポートのパスは `renamed`(`report`)の行から取る。`done` の所要時間は標準出力の JSON(レポートと同じ形)の値を正とし、`result` の行は最大 RSS と所要時間の記録(試験用の口)に使う(2026-10-30 決定)。2 で `error` の行が無ければ(引数の誤りなど)`EXPORT_PROCESS_EXITED` にする。
 - 後片付け(kill の後・異常終了の後): 出力先のフォルダと OS の一時フォルダの直下から、名前に CLI の pid を持つ `.partial` のファイルと `bundle-editor-<pid>-` で始まる作業領域を消し(CLI の `removeLeftoversSync` と同じ規則)、続けて `renamed` の行で知らされたパスを消す。規則は `export-cleanup.ts` に値で持ち、単体試験で CLI の `removeLeftoversSync` と同じ結果になることを見る。pid は spawn の時点で控える(execve し直しても変わらない)。
 - メインが消すのは CLI が自分で片付けられなかった経路(kill・異常終了)だけ。終了コード 2・130 では CLI が片付け済み。
 - 閉じる: `CloseGuard` は書き出し中なら先に「書き出しを中止して閉じますか」を訊き、中止を選べば `ExportHost` が無しに戻るのを待ってから未保存の確認へ進む。`before-quit` でも中止して後片付けを終えてから進める。メインが落ちたときは CLI の標準入力が閉じ、CLI が自分で中断して後片付けをする。
@@ -316,7 +317,7 @@ stateDiagram-v2
 1. 「書き出す」で `export-form` が設定を値の `export` に書き込み(履歴の外)、未保存か新規なら `ProjectStore.save()` する。失敗したらダイアログに理由を出して止める。
 2. `ExportSession` を検査中にし、`maskCheckOutput` に bundle・保存したプロジェクトファイル・出力のパスを渡す。core のコードの失敗はダイアログに理由を出して戻る。`MASK_SERVICE_EXITED`・`MASK_SERVICE_UNAVAILABLE` はダイアログを閉じて失敗した(出力なし)にする。
 3. 既にあるもの(`bundle` / `report`)があれば `exportConfirmOverwrite` を呼び、断ればダイアログに戻る。
-4. `exportStart` に 3 つのパスと `force`(確認して上書きにしたときだけ真)を渡す。`started` でダイアログを閉じ、書き出し中にする(`EditStore.readOnly` が立ち、数え上げを取り消す)。
+4. `exportStart` に 3 つのパスと `force`(確認して上書きにしたときだけ真)を渡す。`started` でダイアログを閉じ、書き出し中にする(`EditStore.readOnly` が立ち、数え上げを取り消す)。`busy`・`unavailable` はダイアログにその理由を出し、編集できる状態のまま(`readOnly` を立てない。2026-10-30 決定)。
 5. CLI も始めに同じ検査を行う(検査と開始の間にファイルができたときは、CLI が `OUTPUT_EXISTS` で 2 を返し、失敗した になる)。
 6. 「書き出した bundle を開く」は、`ExportSession` の終わった値の出力のパスで、閲覧の bundle を開く流れ(§5.11)のファイルダイアログを省いた入口を呼ぶ。
 

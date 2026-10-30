@@ -1,26 +1,26 @@
-// 編集がプロセスの外と話す口のレンダラ側の一時の宣言(詳細設計 §3.13・§3.14)。
-// 型の正は shared/protocol.ts(読み取りプロセスの op)と shared/bridge-api.ts(preload の口)で、後半の担当がそちらに本物を足したら差し替える。
-// ここでは renderer から見た形だけを置き、実物の無い間は「使えない」を返す口(unavailableEditPorts)でつなぐ。
+// 編集がプロセスの外と話す口のレンダラ側の形(詳細設計 §3.13・§3.14)。型の正は shared/protocol.ts(読み取りプロセスの op)と
+// shared/bridge-api.ts(preload の口)で、ここはサービスが使う形にそろえて本物の口(ReaderClient のマスクの op・window.bundleEditor の書き出しの口)
+// へつなぐ(readerMaskRequests)。「使えない」を返す口(unavailableEditPorts)は試験と、口の無い間の既定に使う。
 import type { Mask2d, ProjectExport, Volume } from '@bundle-editor/core/geometry';
-import type { ProtocolError } from '../../shared/summary.ts';
+import type { BundleEditorBridge, ExportEvent as BridgeExportEvent, NodeStatus as BridgeNodeStatus } from '../../shared/bridge-api.ts';
+import type {
+  CountProgressMessage,
+  MaskCheckOutputValue as ProtocolCheckOutputValue,
+  MaskOverlayRect,
+  MaskOverlayValue as ProtocolOverlayValue,
+  MaskServiceState as ProtocolServiceState,
+} from '../../shared/protocol.ts';
+import type { BundleSummary, ProtocolError } from '../../shared/summary.ts';
+import type { ReaderClient } from './reader-client.service.ts';
 
 /** Node の確かめの結果(§3.14 の nodeStatus)。 */
-export type NodeStatus =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'notFound' | 'tooOld' | 'unlaunchable'; readonly version?: string; readonly path?: string };
+export type NodeStatus = BridgeNodeStatus;
 
 /** マスクのヘルパーの状態(§3.13 の maskService)。 */
-export type MaskServiceState = 'unavailable' | 'starting' | 'ready' | 'stopped';
+export type MaskServiceState = ProtocolServiceState;
 
 /** 区分の矩形(classes は width × height の行優先。0 当たらない・1 見えている・2 隠れる)。 */
-export interface OverlayRectValue {
-  readonly face: number;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly classes: Uint8Array;
-}
+export type OverlayRectValue = MaskOverlayRect;
 
 export interface MaskOverlayArgs {
   /** 地点の鍵。 */
@@ -31,13 +31,7 @@ export interface MaskOverlayArgs {
   readonly coarse: boolean;
 }
 
-export interface MaskOverlayValue {
-  readonly format: 'equirect' | 'cubemap';
-  readonly width: number;
-  readonly height: number;
-  readonly volumes: readonly { readonly id: string; readonly rects: readonly OverlayRectValue[] }[];
-  readonly invalid: readonly string[];
-}
+export type MaskOverlayValue = ProtocolOverlayValue;
 
 export interface MaskPreviewArgs {
   readonly pano: string;
@@ -46,6 +40,7 @@ export interface MaskPreviewArgs {
   readonly export: ProjectExport;
 }
 
+/** プレビューのタイル。index は nvr の画像の番号(最上段の区画の番号 + 最上段の始まり)。 */
 export interface MaskPreviewValue {
   readonly tiles: readonly { readonly index: number; readonly mime: string; readonly data: Uint8Array }[];
 }
@@ -56,9 +51,7 @@ export interface MaskCountArgs {
 }
 
 /** 数え上げの進み具合(§3.13 の countProgress)。最初の 1 通は今の状態の全部、以後は差分。 */
-export interface CountProgress {
-  readonly volumes: readonly { readonly key: string; readonly done: number; readonly total?: number; readonly found: readonly string[] }[];
-}
+export type CountProgress = Pick<CountProgressMessage, 'volumes'>;
 
 export interface MaskCheckOutputArgs {
   readonly bundle: string;
@@ -66,11 +59,7 @@ export interface MaskCheckOutputArgs {
   readonly output: string;
 }
 
-export interface MaskCheckOutputValue {
-  readonly output: string;
-  readonly report: string;
-  readonly existing: readonly ('bundle' | 'report')[];
-}
+export type MaskCheckOutputValue = ProtocolCheckOutputValue;
 
 /** 読み取りプロセスへのマスクの要求(§3.13 の maskOverlay・maskPreview・maskCount・maskCheckOutput)。失敗は ProtocolError の形で拒否する。 */
 export interface MaskRequests {
@@ -81,22 +70,13 @@ export interface MaskRequests {
 }
 
 /** 書き出しの事象(§3.14 の onExportEvent)。 */
-export type ExportEvent =
-  | { readonly kind: 'progress'; readonly phase: string; readonly done: number; readonly total: number; readonly entry?: string }
-  | { readonly kind: 'warning'; readonly code: string; readonly params: Readonly<Record<string, unknown>> }
-  | { readonly kind: 'done'; readonly output: string; readonly report: string; readonly elapsedMs: number }
-  | { readonly kind: 'aborted' }
-  | { readonly kind: 'failed'; readonly code: string; readonly params: Readonly<Record<string, unknown>> };
+export type ExportEvent = BridgeExportEvent;
 
-/** preload の書き出しの口(§3.14)。 */
-export interface ExportBridge {
-  nodeStatus(): Promise<NodeStatus>;
-  exportOutputDialog(defaultPath: string): Promise<string | null>;
-  exportConfirmOverwrite(paths: { readonly bundle?: string; readonly report?: string }): Promise<boolean>;
-  exportStart(args: { readonly input: string; readonly project: string; readonly output: string; readonly force: boolean }): Promise<'started' | 'busy' | 'unavailable'>;
-  exportAbort(): Promise<void>;
-  onExportEvent(listener: (event: ExportEvent) => void): () => void;
-}
+/** preload の書き出しの口(§3.14。window.bundleEditor がそのまま満たす)。 */
+export type ExportBridge = Pick<
+  BundleEditorBridge,
+  'nodeStatus' | 'exportOutputDialog' | 'exportConfirmOverwrite' | 'exportStart' | 'exportAbort' | 'onExportEvent'
+>;
 
 /** 使えないの誤り(§3.13 の MASK_SERVICE_UNAVAILABLE)。 */
 export const SERVICE_UNAVAILABLE: ProtocolError = { code: 'MASK_SERVICE_UNAVAILABLE', params: {} };
@@ -132,4 +112,41 @@ export function toProtocolError(error: unknown): ProtocolError {
     return { code: e.code, params: e.params ?? {} };
   }
   return { code: 'INTERNAL', params: { message: error instanceof Error ? error.message : String(error) } };
+}
+
+/** 段の数(最上段は LEVEL_COUNT − 1)と、型ごとの段の区画の数。 */
+const TOP_LEVEL = 3;
+const REGIONS_PER_LEVEL = { equirect: 32, cubemap: 48 } as const;
+
+/**
+ * 本物のマスクの要求: 今の ReaderClient の maskOverlay・maskPreview・maskCount・maskCheckOutput(§3.13)。
+ * 読み取りプロセスが無いときは MASK_SERVICE_UNAVAILABLE で拒否する。プレビューの区画の番号は、ビューが使う nvr の画像の番号へ直す。
+ */
+export function readerMaskRequests(deps: {
+  readonly client: () => ReaderClient | null;
+  readonly summary: () => Pick<BundleSummary, 'datasets' | 'panoramas'> | null;
+}): MaskRequests {
+  const clientOrReject = (): ReaderClient => {
+    const client = deps.client();
+    if (client === null) throw SERVICE_UNAVAILABLE;
+    return client;
+  };
+  const topStart = (pano: string): number => {
+    const summary = deps.summary();
+    const p = summary?.panoramas.find((x) => x.key === pano);
+    const format = summary?.datasets.find((d) => d.position === p?.dataset)?.panoramaFormat;
+    return TOP_LEVEL * (format === 'cubemap' ? REGIONS_PER_LEVEL.cubemap : REGIONS_PER_LEVEL.equirect);
+  };
+  return {
+    overlay: async (args, signal) => clientOrReject().request('maskOverlay', args, 'current', { signal }),
+    preview: async (args, signal) => {
+      const tiles = await clientOrReject().request('maskPreview', args, 'current', { signal });
+      const start = topStart(args.pano);
+      return { tiles: tiles.map((t) => ({ index: start + t.region, mime: t.mime, data: t.bytes })) };
+    },
+    count: async (args, options) => {
+      await clientOrReject().request('maskCount', args, 'current', { signal: options.signal, onCountProgress: options.onProgress });
+    },
+    checkOutput: async (args) => clientOrReject().request('maskCheckOutput', args, 'current'),
+  };
 }

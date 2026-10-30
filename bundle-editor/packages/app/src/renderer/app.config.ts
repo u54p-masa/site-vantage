@@ -1,5 +1,5 @@
 // レンダラの構成。サービスは Angular に依らないクラスにして、ここで依存を渡して作る(試験でクラスを直接作るため)。
-import { InjectionToken, inject, provideAppInitializer, provideZonelessChangeDetection, type ApplicationConfig } from '@angular/core';
+import { InjectionToken, effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import type { BundleEditorBridge } from '../shared/bridge-api.ts';
@@ -12,7 +12,7 @@ import { NavigationService } from './services/navigation.service.ts';
 import { ProjectStore } from './services/project-store.service.ts';
 import { ReaderPortReceiver } from './services/reader-port-receiver.service.ts';
 import type { ClientPort, ReaderClient } from './services/reader-client.service.ts';
-import { unavailableEditPorts, type ExportBridge, type MaskRequests } from './services/edit-ports.ts';
+import { readerMaskRequests, type ExportBridge, type MaskRequests } from './services/edit-ports.ts';
 import { EditStore } from './services/edit-store.service.ts';
 import { ExportSession } from './services/export-session.service.ts';
 import { HitCountService } from './services/hit-count.service.ts';
@@ -30,7 +30,7 @@ export const CLIENT_REF = new InjectionToken<ClientRef>('CLIENT_REF');
 
 /**
  * 編集がプロセスの外と話す口(読み取りプロセスのマスクの op と preload の書き出しの口。詳細設計 §3.13・§3.14)。
- * 後半の担当が本物(ReaderClient の maskOverlay など・window.bundleEditor の export の口)に差し替えるまでは「使えない」を返す口でつなぐ。
+ * 要求は今の ReaderClient の maskOverlay など、書き出しは window.bundleEditor の口(BRIDGE)。
  */
 export interface EditPorts {
   readonly requests: MaskRequests;
@@ -61,7 +61,16 @@ export const appConfig: ApplicationConfig = {
       return new ErrorMessageService((key, params) => i18n.t(key, params));
     } },
     { provide: CLIENT_REF, useFactory: (): ClientRef => ({ get: () => null, getCurrent: () => null }) },
-    { provide: EDIT_PORTS, useFactory: (): EditPorts => unavailableEditPorts() },
+    {
+      provide: EDIT_PORTS,
+      useFactory: (): EditPorts => {
+        const session = inject(BundleSession);
+        return {
+          requests: readerMaskRequests({ client: () => session.client(), summary: () => session.summary() }),
+          exporter: inject(BRIDGE),
+        };
+      },
+    },
     { provide: PREVIEW_SINK, useFactory: (): PreviewSinkRef => ({ sink: null }) },
     {
       provide: EditStore,
@@ -103,14 +112,31 @@ export const appConfig: ApplicationConfig = {
       provide: ExportSession,
       useFactory: () => {
         const ports = inject(EDIT_PORTS);
-        return new ExportSession({
+        const session = inject(BundleSession);
+        const exportSession = new ExportSession({
           exporter: ports.exporter,
           requests: ports.requests,
           project: inject(ProjectStore),
           edit: inject(EditStore),
           hitCount: inject(HitCountService),
-          session: inject(BundleSession),
+          session,
         });
+        // ヘルパーの状態は今の読み取りプロセスの maskService の知らせ(§3.13)。読み取りプロセスが無い間は unavailable、知らせの前は starting。
+        let off: (() => void) | null = null;
+        effect(() => {
+          const client = session.client();
+          untracked(() => {
+            off?.();
+            off = null;
+            if (client === null) {
+              exportSession.serviceState.set('unavailable');
+              return;
+            }
+            exportSession.serviceState.set(client.maskServiceState ?? 'starting');
+            off = client.onMaskService((state) => exportSession.serviceState.set(state));
+          });
+        });
+        return exportSession;
       },
     },
     {

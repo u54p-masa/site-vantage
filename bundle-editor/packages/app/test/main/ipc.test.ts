@@ -1,15 +1,30 @@
-// main/ipc.ts(詳細設計 §3.9。test-unit/app-main.yml の UT-528)。
-import { describe, expect, it, vi } from 'vitest';
+// main/ipc.ts(詳細設計 §3.9・§3.14。test-unit/app-main.yml の UT-528、test-unit/app-edit-process.yml の UT-578)。
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IpcMain, WebContents } from 'electron';
 import { registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
-import { CHANNELS } from '../../src/shared/bridge-api.ts';
+import { CHANNELS, type BundleEditorBridge, type ExportEvent } from '../../src/shared/bridge-api.ts';
+
+/** 書き出しと Node の口(UT-528・UT-W141 では呼ばない)。 */
+const exportNoop = {
+  nodeStatus: async () => ({ ok: true }) as const,
+  exportOutputDialog: async () => null,
+  exportConfirmOverwrite: async () => false,
+  exportStart: async () => 'started' as const,
+  exportAbort: () => undefined,
+};
+
+afterEach(() => {
+  vi.doUnmock('electron');
+  vi.unstubAllGlobals();
+});
 
 describe('UT-528 メインはアプリのウィンドウから来て、フレームの URL が app://bundle-editor/ で始まる ipc にだけ応じる', () => {
   it('UT-528 a〜d', async () => {
     const handlers = new Map<string, (...a: unknown[]) => unknown>();
     const ipcMain = { handle: (ch: string, h: (...a: unknown[]) => unknown) => handlers.set(ch, h), on: vi.fn() } as unknown as IpcMain;
     const app = {} as WebContents;
-    const start = vi.fn(() => 1);
+    const start = vi.fn(async () => 1);
     const noop = async () => null;
     const impl: IpcHandlers = {
       openBundleDialog: noop,
@@ -21,6 +36,7 @@ describe('UT-528 メインはアプリのウィンドウから来て、フレー
       discardReader: async () => undefined,
       setDirty: () => undefined,
       saveBeforeCloseResult: () => undefined,
+      ...exportNoop,
     };
     registerIpc(ipcMain, () => app, impl);
     const call = (sender: unknown, url: string) => handlers.get(CHANNELS.startReader)!({ sender, senderFrame: { url } });
@@ -59,11 +75,12 @@ describe('UT-W141 ipc の各口は送り手に加えて引数の型を検査し�
       openProjectDialog: async () => (called.push('openProjectDialog'), null),
       saveProjectDialog: async (p) => (called.push(`saveProjectDialog:${p}`), null),
       confirmUnsaved: async (k) => (called.push(`confirmUnsaved:${k}`), 'cancel'),
-      startReader: () => (called.push('startReader'), 1),
+      startReader: async () => (called.push('startReader'), 1),
       commitReader: async (g) => void called.push(`commitReader:${g}`),
       discardReader: async (g) => void called.push(`discardReader:${g}`),
       setDirty: (d) => void called.push(`setDirty:${d}`),
       saveBeforeCloseResult: (id, ok) => void called.push(`saveBeforeCloseResult:${id}:${ok}`),
+      ...exportNoop,
     };
     registerIpc(ipcMain, () => current, impl);
     const trusted = { sender: app, senderFrame: { url: 'app://bundle-editor/index.html' } };
@@ -115,5 +132,90 @@ describe('UT-W141 ipc の各口は送り手に加えて引数の型を検査し�
       'setDirty:false',
       'saveBeforeCloseResult:7:true',
     ]);
+  });
+});
+
+describe('UT-578 書き出しと Node の ipc・preload の口は引数を検査し(パスは絶対パスだけ)、事象の受け口は解除できる', () => {
+  it('UT-578 a〜d ipc の口', async () => {
+    const invokeHandlers = new Map<string, (...a: unknown[]) => unknown>();
+    const ipcMain = { handle: (ch: string, h: (...a: unknown[]) => unknown) => invokeHandlers.set(ch, h), on: vi.fn() } as unknown as IpcMain;
+    const app = {} as WebContents;
+    const called: unknown[][] = [];
+    const impl: IpcHandlers = {
+      openBundleDialog: async () => null,
+      openProjectDialog: async () => null,
+      saveProjectDialog: async () => null,
+      confirmUnsaved: async () => 'cancel',
+      startReader: async () => 1,
+      commitReader: async () => undefined,
+      discardReader: async () => undefined,
+      setDirty: () => undefined,
+      saveBeforeCloseResult: () => undefined,
+      nodeStatus: async () => (called.push(['nodeStatus']), { ok: true }),
+      exportOutputDialog: async (p) => (called.push(['exportOutputDialog', p]), null),
+      exportConfirmOverwrite: async (t) => (called.push(['exportConfirmOverwrite', t]), false),
+      exportStart: async (a) => (called.push(['exportStart', a]), 'started'),
+      exportAbort: () => void called.push(['exportAbort']),
+    };
+    registerIpc(ipcMain, () => app, impl);
+    const trusted = { sender: app, senderFrame: { url: 'app://bundle-editor/index.html' } };
+    const invoke = (ch: string, ...args: unknown[]): string => {
+      try {
+        invokeHandlers.get(ch)!(trusted, ...args);
+        return 'ok';
+      } catch {
+        return 'rejected';
+      }
+    };
+    const results = [
+      invoke(CHANNELS.exportOutputDialog, 1),
+      invoke(CHANNELS.exportOutputDialog, '/d/x.bundle'),
+      invoke(CHANNELS.exportConfirmOverwrite, { bundle: 3 }),
+      invoke(CHANNELS.exportConfirmOverwrite, { bundle: '/o/out.bundle' }),
+      invoke(CHANNELS.exportStart, { input: '/a', project: '/p', output: 3, force: false }),
+      invoke(CHANNELS.exportStart, { input: '/a', project: '/p', output: 'rel/out.bundle', force: false }),
+      invoke(CHANNELS.exportStart, { input: '/a', project: '/p', output: '/o/out.bundle', force: 'yes' }),
+      invoke(CHANNELS.exportStart, { input: '/a', project: '/p', output: '/o/out.bundle', force: true }),
+      invoke(CHANNELS.exportAbort),
+      invoke(CHANNELS.nodeStatus),
+    ];
+    expect(results).toEqual(['rejected', 'ok', 'rejected', 'ok', 'rejected', 'rejected', 'rejected', 'ok', 'ok', 'ok']);
+    expect(called).toEqual([
+      ['exportOutputDialog', '/d/x.bundle'],
+      ['exportConfirmOverwrite', { bundle: '/o/out.bundle' }],
+      ['exportStart', { input: '/a', project: '/p', output: '/o/out.bundle', force: true }],
+      ['exportAbort'],
+      ['nodeStatus'],
+    ]);
+    for (const key of ['exportOutputDialog', 'exportConfirmOverwrite', 'exportStart', 'exportAbort', 'exportEvent'] as const) expect(CHANNELS[key].startsWith('be:export:')).toBe(true);
+    expect(CHANNELS.nodeStatus.startsWith('be:node:')).toBe(true);
+  });
+
+  it('UT-578 e・f preload の口', async () => {
+    vi.resetModules();
+    const exposed: Record<string, unknown> = {};
+    const ipcRenderer = Object.assign(new EventEmitter(), { invoke: vi.fn(async (ch: string) => ch), send: vi.fn() });
+    vi.doMock('electron', () => ({ contextBridge: { exposeInMainWorld: (name: string, api: unknown) => (exposed[name] = api) }, ipcRenderer }));
+    vi.stubGlobal('window', { postMessage: () => undefined });
+    await import('../../src/preload/preload.ts');
+    const api = exposed['bundleEditor'] as BundleEditorBridge;
+    // e: 登録して 1 通、解除してからもう 1 通。
+    const listener = vi.fn<(event: ExportEvent) => void>();
+    const off = api.onExportEvent(listener);
+    const progress: ExportEvent = { kind: 'progress', phase: 'write', done: 1, total: 2, entry: 'a' };
+    ipcRenderer.emit(CHANNELS.exportEvent, {}, progress);
+    off();
+    ipcRenderer.emit(CHANNELS.exportEvent, {}, progress);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(progress);
+    // f: 不正な値は ipc を呼ばずに失敗する。
+    const settle = (p: Promise<unknown>) => p.then(() => 'ok', () => 'rejected');
+    expect([
+      await settle(api.exportConfirmOverwrite({ bundle: 3 } as never)),
+      await settle(api.exportStart({ input: '/a', project: '/p', output: 3, force: false } as never)),
+      await settle(api.exportStart({ input: '/a', project: '/p', output: 'rel/out.bundle', force: false })),
+      await settle(api.exportStart({ input: '/a', project: '/p', output: '/o/out.bundle', force: 'yes' } as never)),
+    ]).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
+    expect(ipcRenderer.invoke).not.toHaveBeenCalled();
   });
 });

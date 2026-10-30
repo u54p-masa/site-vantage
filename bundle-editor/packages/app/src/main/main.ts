@@ -1,18 +1,30 @@
-// メインプロセスの入口(詳細設計 §4.20)。ready の前に app:// の特権と Chromium のスイッチを決め、ready の後にウィンドウを作る。
+// メインプロセスの入口(詳細設計 §4.20・§4.29)。ready の前に app:// の特権と Chromium のスイッチを決め、ready の後にウィンドウを作る。
+// 起動時に 1 度だけ Node を確かめ(NodeLocator)、書き出しの CLI(ExportHost)と読み取りプロセスのマスクのヘルパーの起こし方を決める。
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrowserWindow, Menu, MessageChannelMain, app, ipcMain, protocol, session, utilityProcess } from 'electron';
 import { CHANNELS } from '../shared/bridge-api.ts';
 import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
-import { confirmUnsaved, openBundleDialog, openProjectDialog, saveProjectDialog } from './dialogs.ts';
+import {
+  confirmAbortExport,
+  confirmUnsaved,
+  exportConfirmOverwrite,
+  exportOutputDialog,
+  openBundleDialog,
+  openProjectDialog,
+  saveProjectDialog,
+} from './dialogs.ts';
+import { cleanupExport } from './export-cleanup.ts';
+import { ExportHost } from './export-host.ts';
 import { registerIpc } from './ipc.ts';
 import { NetworkGuard } from './network-guard.ts';
+import { NodeLocator, spawnChild } from './node-locator.ts';
 import { ReaderHost, type ReaderProcess } from './reader-host.ts';
 import { cleanStaleWorkDirs, removeWorkDirsOf } from './stale-work-dirs.ts';
 import { loadStrings } from './strings.ts';
 import { DEVTOOLS_ENV, TEST_HOOKS_ENV, createTestHooks, installTestHooks, isEnabledByEnv, workRootOf } from './test-hooks.ts';
-import { CloseGuard, SaveRequests, hardenSession, hardenWebContents, windowOptions } from './window.ts';
+import { CloseGuard, QuitGuard, SaveRequests, hardenSession, hardenWebContents, windowOptions } from './window.ts';
 
 /** packages/app(dist/main/main.mjs の 2 つ上)。 */
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -45,7 +57,11 @@ async function start(): Promise<void> {
 
   // 一時作業領域の親フォルダ。読み取りプロセスの作る先・異常終了の後始末・前回の残りの掃除が同じものを見る(詳細設計 §2.10)。
   const workRoot = workRootOf(testHooks, process.env, tmpdir());
-  void cleanStaleWorkDirs(workRoot);
+  // 書き出しの CLI の作業領域(OS の一時フォルダの bundle-editor-<pid>-*)も同じ規則で消す(§4.29)。
+  void cleanStaleWorkDirs(workRoot, { cliRoot: tmpdir() });
+  // Node の確かめは起動時に 1 度だけ始め、nodeStatus・読み取りプロセスの起動・書き出しはその終わりを待つ。
+  const nodeLocator = new NodeLocator({ env: process.env, platform: process.platform, appPath: app.getAppPath(), spawn: spawnChild });
+  void nodeLocator.locate();
 
   const guard = new NetworkGuard({ allowDevtools: devTools });
   const ses = session.defaultSession;
@@ -70,14 +86,24 @@ async function start(): Promise<void> {
     onUnexpectedExit: (generation) => appContents()?.send(CHANNELS.readerExited, generation),
     removeWorkDirs: (pid) => removeWorkDirsOf(workRoot, pid),
     workRoot,
+    maskService: () => nodeLocator.launch(),
   });
-  if (testHooks) installTestHooks(globalThis, createTestHooks(guard, host));
+  const exporter = new ExportHost({
+    locate: () => nodeLocator.locate(),
+    spawn: spawnChild,
+    send: (event) => appContents()?.send(CHANNELS.exportEvent, event),
+    cleanup: cleanupExport,
+    tmpDir: tmpdir(),
+  });
+  if (testHooks) installTestHooks(globalThis, createTestHooks(guard, host, exporter));
 
   const saves = new SaveRequests();
   const closeGuard = new CloseGuard({
     confirm: () => confirmUnsaved(win, strings, 'closeBundle'),
     requestSave: () => saves.request((id) => appContents()?.send(CHANNELS.saveBeforeClose, id)),
     close: () => win.close(),
+    exporter,
+    confirmAbortExport: () => confirmAbortExport(win, strings),
   });
   win.on('close', (event) => closeGuard.onClose(event));
 
@@ -93,16 +119,16 @@ async function start(): Promise<void> {
       closeGuard.dirty = dirty;
     },
     saveBeforeCloseResult: (id, ok) => saves.settle(id, ok),
+    nodeStatus: () => nodeLocator.status(),
+    exportOutputDialog: (p) => exportOutputDialog(win, strings, p),
+    exportConfirmOverwrite: (targets) => exportConfirmOverwrite(win, strings, targets),
+    exportStart: (args) => exporter.start(args),
+    exportAbort: () => exporter.abort(),
   });
 
-  // アプリの終了は全世代を止め終えてから進める。
-  let quitting = false;
-  app.on('before-quit', (event) => {
-    if (quitting) return;
-    event.preventDefault();
-    quitting = true;
-    void host.stopAll().finally(() => app.quit());
-  });
+  // アプリの終了は書き出しを中止して後片付けを終え、全世代を止め終えてから進める。
+  const quitGuard = new QuitGuard({ exporter, stopReaders: () => host.stopAll(), quit: () => app.quit() });
+  app.on('before-quit', (event) => quitGuard.onBeforeQuit(event));
   app.on('window-all-closed', () => app.quit());
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();

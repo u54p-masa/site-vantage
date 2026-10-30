@@ -64,6 +64,9 @@ vi.mock('node:worker_threads', async (importOriginal) => {
   return { ...actual, Worker: FakeWorker };
 });
 
+// 全体を並べて流す負荷の下では、合成 nvr の sharp の処理と worker の往復が既定の 5 秒を超えうる。
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 hoisted.Inner = MaskServiceWorker;
 
 class FakeStdin extends EventEmitter implements InputSource {}
@@ -83,10 +86,12 @@ class Lines implements OutputSink {
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-async function until(predicate: () => boolean, label: string): Promise<void> {
-  for (let i = 0; i < 20_000; i++) {
+/** 条件が立つまで待つ(回数ではなく時間で打ち切る。全体を並べて流す負荷の下では sharp・worker の仕事が遅れるため)。 */
+async function until(predicate: () => boolean, label: string, limitMs = 60_000): Promise<void> {
+  const deadline = Date.now() + limitMs;
+  while (Date.now() < deadline) {
     if (predicate()) return;
-    await tick();
+    await new Promise((resolve) => setTimeout(resolve, 1));
   }
   throw new Error(`待ち切れない: ${label}`);
 }

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ERROR_CODES, WARNING_CODES } from '@bundle-editor/core';
 import { mergeDictionaries, mergeI18n } from '../../scripts/merge-i18n.ts';
-import { APP_ERROR_CODES, APP_WARNING_CODES } from '../../src/shared/protocol.ts';
+import { APP_ERROR_KEYS, APP_WARNING_CODES } from '../../src/shared/protocol.ts';
 
 describe('UT-537 merge-i18n はアプリの辞書に CLI の辞書の error・warning だけを足し、アプリの辞書が error・warning を持てば止める', () => {
   it('UT-537 a〜e', () => {
@@ -59,9 +59,11 @@ describe('UT-538 実物の辞書: アプリの名前空間が設計どおりで�
     const required = [
       ...Object.values(ERROR_CODES).map((c) => `error.${c}`),
       ...Object.values(WARNING_CODES).map((c) => `warning.${c}`),
-      ...Object.keys(APP_ERROR_CODES).map((c) => `appError.${c}`),
+      // 読み取りプロセスのコード(MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED を含む)と書き出しの EXPORT_PROCESS_EXITED。
+      ...APP_ERROR_KEYS.map((c) => `appError.${c}`),
       ...Object.keys(APP_WARNING_CODES).map((c) => `appWarning.${c}`),
     ];
+    expect(required).toEqual(expect.arrayContaining(['appError.MASK_SERVICE_UNAVAILABLE', 'appError.MASK_SERVICE_EXITED', 'appError.EXPORT_PROCESS_EXITED', 'appWarning.MASK_PANO_UNREADABLE']));
     expect(required.filter((k) => !has(k))).toEqual([]);
     const ns = Object.keys(app).concat(['error', 'warning']).join('|');
     const literal = new RegExp(`['"\`]((?:${ns})\\.[A-Za-z0-9_]+)['"\`]`, 'g');

@@ -1,4 +1,4 @@
-// preload/preload.ts(詳細設計 §3.9。test-unit/app-main.yml の UT-529)。
+// preload/preload.ts(詳細設計 §3.9・§3.14。test-unit/app-main.yml の UT-529)。
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_ORIGIN, CHANNELS, READER_PORT_MESSAGE, type BundleEditorBridge } from '../../src/shared/bridge-api.ts';
@@ -22,7 +22,24 @@ describe('UT-529 preload は BundleEditorBridge の口だけを出し、引数�
     await import('../../src/preload/preload.ts');
     const api = exposed['bundleEditor'] as BundleEditorBridge;
     expect(new Set(Object.keys(api))).toEqual(
-      new Set(['openBundleDialog', 'openProjectDialog', 'saveProjectDialog', 'confirmUnsaved', 'startReader', 'commitReader', 'discardReader', 'onReaderExited', 'setDirty', 'onSaveBeforeClose']),
+      new Set([
+        'openBundleDialog',
+        'openProjectDialog',
+        'saveProjectDialog',
+        'confirmUnsaved',
+        'startReader',
+        'commitReader',
+        'discardReader',
+        'onReaderExited',
+        'setDirty',
+        'onSaveBeforeClose',
+        'nodeStatus',
+        'exportOutputDialog',
+        'exportConfirmOverwrite',
+        'exportStart',
+        'exportAbort',
+        'onExportEvent',
+      ]),
     );
     expect(Object.values(api)).not.toContain(ipcRenderer);
     const bad = [
@@ -56,6 +73,9 @@ describe('UT-529 preload は BundleEditorBridge の口だけを出し、引数�
     off();
     ipcRenderer.emit(CHANNELS.readerExited, {}, 1);
     expect(listener).not.toHaveBeenCalled();
+    // exportStart の戻りはメインの値(started・busy・unavailable のどれか)をそのまま返す。
+    ipcRenderer.invoke.mockResolvedValueOnce('busy' as never);
+    expect(await api.exportStart({ input: '/a', project: '/p', output: '/o', force: false })).toBe('busy');
   });
 });
 
