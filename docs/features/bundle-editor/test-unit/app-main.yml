@@ -156,13 +156,13 @@ cases:
     status: active
     priority: high
     target: "preload/preload.ts"
-    design_ref: "detailed-design.md §3.9"
+    design_ref: "detailed-design.md §3.9、detailed-design.md §3.14"
     spec_file: bundle-editor/packages/app/test/main/preload.test.ts
     implemented: true
     input: |-
       a. contextBridge.exposeInMainWorld に渡された口 b. 口を confirmUnsaved('quit')・commitReader(1.5)・commitReader('1')・setDirty('yes') と、confirmUnsaved('openBundle')・commitReader(2)・setDirty(true) で呼ぶ c. ipcRenderer へ be:reader:port の事象を port と世代 2 付きで送る d. onReaderExited の解除の関数を呼んでから終了の事象を送る
     expected: |-
-      1. a の名前の集合が openBundleDialog・openProjectDialog・saveProjectDialog・confirmUnsaved・startReader・commitReader・discardReader・onReaderExited・setDirty・onSaveBeforeClose と完全一致し、ipcRenderer を値として含まない。
+      1. a の名前の集合が openBundleDialog・openProjectDialog・saveProjectDialog・confirmUnsaved・startReader・commitReader・discardReader・onReaderExited・setDirty・onSaveBeforeClose・exportOutputDialog・exportStart・exportAbort・onExportEvent と完全一致し、ipcRenderer を値として含まない。
       2. b の前の 4 つは ipc を呼ばずに失敗し、後の 3 つは be: で始まるチャネルへ渡る。
       3. c で window.postMessage が 1 回呼ばれ、データは型の印と世代 2、送り先は自分のオリジン、移すものはその port。
       4. d の後はリスナーが呼ばれない。
@@ -303,13 +303,13 @@ cases:
     status: active
     priority: high
     target: "renderer/i18n/ja.json・CLI の辞書・merge-i18n の合成"
-    design_ref: "detailed-design.md §3.11、functional-design.md §2.16"
+    design_ref: "detailed-design.md §3.11、detailed-design.md §3.16、functional-design.md §2.16"
     spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
       join(process.cwd(), …) で packages/app/src/renderer/i18n/ja.json と packages/cli/src/i18n/ja.json を読み、合成の関数に通す。renderer の *.ts・*.html と main/strings.ts の原文から、アプリの名前空間か error・warning に . を続けた文字列リテラルのキーを拾う。
     expected: |-
-      1. アプリの辞書の最上位の名前の集合が app・topBar・list・view・cloud・map・status・project・confirm・appError・appWarning と完全一致する。
+      1. アプリの辞書の最上位の名前の集合が app・topBar・list・view・cloud・map・status・project・confirm・appError・appWarning・edit・maskList・maskAttr・export と完全一致する。
       2. 合成した辞書に、core の ERROR_CODES の各 error.<code>、WARNING_CODES の各 warning.<code>、アプリのエラーコードの各 appError.<code>、警告コードの各 appWarning.<code> がある。
       3. 拾ったキーが 1 件以上あり、すべて合成した辞書にある。
 

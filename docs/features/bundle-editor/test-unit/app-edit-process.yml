@@ -1,0 +1,167 @@
+# test-unit.yml の分割パーツ(アプリの編集のうち shared・main: 方向と画素の再 export・形の鍵・書き出しのホストの振る舞い(状態遷移・中止・後片付け・進捗の間引き・閉じる)・書き出しの ipc と preload の口 UT-570〜UT-578 / UT-W155。詳細設計 §1.10・§2.11・§2.12・§3.14・§4.29・§5.26)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: Electron は起こさない(vi.mock('electron'))。ExportHost は「偽の書き出しプロセス」(出力先の検査の結果・進捗・終わりのメッセージ・終了を外から決め、pid を持つ)と vi.useFakeTimers で回し、プロセスの起こし方と環境変数は見ない(プロセス構成の見直し待ち。test-unit.md §3)。
+cases:
+  - id: UT-570
+    type: blackbox
+    title: "pano-geometry の方向と画素は core の幾何の入口と同じ参照で、逆回転は共役の回転と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/pano-geometry.ts の再 export と rotateByQuatInverse"
+    design_ref: "detailed-design.md §1.10、detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    implemented: false
+    input: |-
+      a. pano-geometry の rotateByQuat・equirectDirection・equirectPosition・cubeDirection・cubePosition・LEVEL_COUNT と、@bundle-editor/core/geometry の同じ名前 b. q = z 軸まわり 90° の四元数 (0, 0, sin 45°, cos 45°) で rotateByQuatInverse(q, (0, 1, 0)) と、q = (0.1, −0.3, 0.5, 0.8) を正規化したものと v = (1, 2, 3) で rotateByQuatInverse(q, rotateByQuat(q, v))
+    expected: |-
+      1. a の 6 組がどれも === で等しい(式の写しが残れば落ちる)。UT-420・UT-421 の手で決めた期待値は置き換えの後もそのまま通る。
+      2. b は (1, 0, 0) と (1, 2, 3)(差 1e-9 以内)。
+
+  - id: UT-571
+    type: blackbox
+    title: "volumeShapeKey は形・高さ・解決した隠れの設定だけで決まり、名前・処理・キーの順では変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/edit-keys.ts volumeShapeKey"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
+    implemented: false
+    input: |-
+      基準 B = rect { center [1, 2], width 2, depth 4, rotationDeg 0 }・z 0〜2・名前 "ボリューム 1"・cut・blur、隠れの設定 undefined。a. B の名前・pointCloud・panorama を変えたもの、shape のキーの順を逆にしたもの、隠れの設定 { marginPx: 2, toleranceM: 0.1 } b. B の center[0]・center[1]・width・depth・rotationDeg・zBottom・zTop をそれぞれ 0.001 変えたもの、隠れの設定 marginPx 3・toleranceM 0.2、同じ 4 頂点の polygon
+    expected: |-
+      1. a の鍵はどれも B の鍵と等しい(既定値で解決してから並べる)。
+      2. b の鍵はどれも B の鍵と違い、互いにも違う(10 個の鍵の集合の大きさが 10)。
+
+  - id: UT-572
+    type: blackbox
+    title: "2D マスクの対象と地点の鍵を要約で相互に引き、無いデータセット・番号は null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/edit-keys.ts の 2D マスクの対象と地点の鍵の対応"
+    design_ref: "detailed-design.md §1.8、detailed-design.md §5.24、detailed-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
+    implemented: false
+    input: |-
+      位置 0 のフォルダ ds-a(地点 "00000"・"00012")と位置 1 の ds-b(地点 "00003")の要約で、a. 対象 {ds-a, 12}・{ds-b, 3} から地点の鍵 b. 鍵 "0/00012"・"1/00003" から対象 c. 対象 {ds-c, 0}・{ds-a, 5}、鍵 "2/00000"
+    expected: |-
+      1. a は "0/00012"・"1/00003"、b は {ds-a, 12}・{ds-b, 3}。
+      2. c はどれも null。
+
+  - id: UT-573
+    type: blackbox
+    title: "書き出しの開始は出力先の検査の結果で分け、既にあるときだけ上書きを訊き、断る・使えない出力先では何も書かずに止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/export-host.ts ExportHost の開始"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §3.14"
+    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    implemented: false
+    input: |-
+      exportStart({ input, project, output }) を呼び、偽の書き出しプロセスの検査の結果を a. 既にあるもの [] b. [bundle] で確認が「上書きする」 c. [report] で「やめる」 d. { code: OUTPUT_SAME_AS_INPUT, params } にする。e. a の書き出し中にもう 1 度 exportStart を呼ぶ。
+    expected: |-
+      1. a は上書きの指定なしで開始を送り started、b は上書きの指定ありで started。確認を出すのは b・c だけ。
+      2. c は cancelled、d は { invalid: { code: OUTPUT_SAME_AS_INPUT, params } } を返し、開始を送らずにプロセスを止める。出力先のフォルダの一覧は変わらない。
+      3. e は busy を返し、2 つめのプロセスを起こさない。
+
+  - id: UT-574
+    type: blackbox
+    title: "中止は 10 秒で終わらなければ強制的に止めて後片付けの後に aborted を知らせ、中止の後の done は終わった扱い、異常終了は EXPORT_PROCESS_EXITED"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/export-host.ts ExportHost の中止と終わり"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §5.26"
+    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    implemented: false
+    input: |-
+      書き出し中にした ExportHost で、a. done が届く b. exportAbort の後に aborted が届く c. exportAbort の後 9,999 ms と 10,000 ms を見る d. exportAbort の後に done が届く e. 終わりを送らずに異常終了する f. 書き出し中でないときに exportAbort g. failed { code: NVR_FORMAT, params: { entry: 'd0/pano/00000.nvr' } } が届く
+    expected: |-
+      1. レンダラへの終わりの事象は a done・b aborted・c aborted・d done・e failed { code: EXPORT_PROCESS_EXITED }・g failed(届いたコードと引数のまま)。どれも後に状態は無し。
+      2. c は 9,999 ms では止めず、10,000 ms で強制的に 1 回止め、後片付けを終えてから aborted を送る。e も後片付けの後に failed を送る。
+      3. b で中止の指示は 1 回。f は何も送らず例外も出さない。
+
+  - id: UT-575
+    type: blackbox
+    title: "後片付けはその pid の作業領域と一時ファイルと、開始前に控えた dev・ino と違う出力・レポートだけを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/export-host.ts の書き出しの後片付け"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §2.10、detailed-design.md §2.7"
+    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    implemented: false
+    input: |-
+      一時フォルダに出力先 D と作業領域の親 W を作り、偽の書き出しプロセスの pid を 700 にして異常終了させる。W に bundle-editor-app-700-a・bundle-editor-app-701-b、D に core の tempSiblingPath で pid 700 の出力とレポートの一時ファイル各 1 つと pid 701 の出力の一時ファイルを置く。出力について a. 開始前に無く、終了までに out.bundle・out.report.json が置かれた b. 開始前の out.bundle・out.report.json があり触られない c. 開始前の out.bundle が改名で置き換わった(新しい ino)
+    expected: |-
+      1. W に残る集合は {bundle-editor-app-701-b}、D の一時ファイルで残るのは pid 701 のものだけ。
+      2. a は out.bundle・out.report.json が消える。b は 2 つとも残り中身が開始前と同じ。c は out.bundle が消え、触られない out.report.json は残る。
+
+  - id: UT-576
+    type: blackbox
+    title: "進捗は 100 ms に 1 回までにまとめ、終わりのメッセージの前に保留中の最後の進捗を必ず送る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/progress-throttle.ts ProgressThrottle"
+    design_ref: "detailed-design.md §4.29"
+    spec_file: bundle-editor/packages/app/test/main/progress-throttle.test.ts
+    implemented: false
+    input: |-
+      偽のタイマーで、0 ms に p1、30 ms に p2、60 ms に p3、99 ms に p4、150 ms に p5、250 ms に p6 を渡し、260 ms に終わりを渡す。別の ProgressThrottle で 0 ms に q1 を渡し、10 ms に終わり。
+    expected: |-
+      1. 送る列は p1(0 ms)・p4(100 ms)・p5(200 ms)・p6(260 ms、終わりの直前)・終わりと一致する(p2・p3 は捨てる)。
+      2. 2 つめは q1・終わりで、終わりの後にタイマーで何も送らない。
+
+  - id: UT-577
+    type: blackbox
+    title: "書き出し中に閉じると先に中止を訊き、中止を選べば ExportHost が無しに戻ってから未保存の確認へ進む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/window.ts CloseGuard の書き出しの扱い・before-quit"
+    design_ref: "detailed-design.md §4.29、functional-design.md §2.25"
+    spec_file: bundle-editor/packages/app/test/main/window.test.ts
+    implemented: false
+    input: |-
+      未保存の印を真にし、偽の ExportHost を a. 書き出し中で、中止の確認に「中止して閉じる」、ExportHost が 3 秒後に無しへ戻る b. 書き出し中で「キャンセル」 c. 書き出し中でない d. 書き出し中に before-quit を発火させる
+    expected: |-
+      1. a は中止の確認 → exportAbort → 無しへ戻るのを待つ → 未保存の確認の順で、未保存の確認は 3 秒後より前に出ない。
+      2. b は閉じず、exportAbort を呼ばず、未保存の確認を出さない。c は中止の確認を出さず、UT-532 と同じ流れ。
+      3. d は終了を止め、exportAbort と後片付けを終えてから終了を進める。
+
+  - id: UT-578
+    type: blackbox
+    title: "書き出しの ipc と preload の口は引数を検査し、事象の受け口は解除できる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/ipc.ts・preload/preload.ts の be:export: の口"
+    design_ref: "detailed-design.md §3.14、detailed-design.md §3.9"
+    spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
+    implemented: false
+    input: |-
+      信頼できる送り手から a. exportOutputDialog に 1 と "/d/x.bundle" b. exportStart に { input: "/a", project: "/p", output: 3 } と全部文字列の値 c. exportAbort。d. preload の onExportEvent に登録して progress を 1 通、解除してからもう 1 通送る。
+    expected: |-
+      1. 処理まで進む呼び出しの列が exportOutputDialog "/d/x.bundle"・exportStart(文字列の値)・exportAbort と完全一致し、不正な 2 つは拒否する。チャネルはどれも be:export: で始まる。
+      2. d のリスナーは 1 回だけ呼ばれる。
+
+  - id: UT-W155
+    type: whitebox
+    title: "ExportHost の残りの枝: 中止中の異常終了・終わりの後の重ねたメッセージ・確かめ中の abort・done の後の正常な終了"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/export-host.ts ExportHost の状態遷移"
+    design_ref: "detailed-design.md §4.29"
+    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    implemented: false
+    input: |-
+      a. exportAbort の後、10 秒より前に異常終了する b. done の後に aborted と failed が続けて届く c. 上書きの確認を出している間(確かめ中)に exportAbort を呼び、確認で「上書きする」を選ぶ d. done が届いてから正常に終了する
+    expected: |-
+      1. a は強制的に止めずに後片付けをして aborted を送り、10,000 ms のタイマーを解く(10,000 ms に止めない)。
+      2. b は done の 1 通だけ。d は done の 1 通だけで後片付けをしない(控えと違う出力も消さない)。
+      3. c の exportAbort は何も送らず、確認の後に開始を送って started を返す。

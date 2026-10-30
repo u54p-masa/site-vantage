@@ -172,13 +172,13 @@ cases:
     status: active
     priority: normal
     target: "packages/core/src/index.ts"
-    design_ref: "detailed-design.md §3.1、detailed-design.md §1.1、detailed-design.md §3.8"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §1.1、detailed-design.md §3.8、detailed-design.md §3.12"
     spec_file: bundle-editor/packages/core/test/index.test.ts
     implemented: true
     input: |-
       import * as core from '@bundle-editor/core' の値の名前の集合。
     expected: |-
-      1. 値の名前の集合が ZipReader・ZipWriter・Bundle・siteTransformOf・toSitePose・NvrArchive・PotreeCloud・decodeNode・encodeNode・PlyCloud・MaskProject・inspectBundle・roundtrip・exportBundle・initProject・validateProject・BundleEditorError・ERROR_CODES・WARNING_CODES・WORK_DIR_PREFIX・defaultProjectPath と完全一致する(型は数えない。マスクの適用で値は増えず、mask/ の名前・EXPORT_DEFAULTS・PROGRESS_PHASES を含まない。アプリのために足す値は defaultProjectPath だけ)。
+      1. 値の名前の集合が ZipReader・ZipWriter・Bundle・siteTransformOf・toSitePose・NvrArchive・PotreeCloud・decodeNode・encodeNode・PlyCloud・MaskProject・inspectBundle・roundtrip・exportBundle・initProject・validateProject・BundleEditorError・ERROR_CODES・WARNING_CODES・WORK_DIR_PREFIX・defaultProjectPath・PanoramaMaskSession・checkExportOutput と完全一致する(型は数えない。EXPORT_DEFAULTS・PROGRESS_PHASES と幾何の入口だけの名前は含まない。アプリのために足す値は defaultProjectPath・PanoramaMaskSession・checkExportOutput だけ)。
 
   - id: UT-160
     type: blackbox

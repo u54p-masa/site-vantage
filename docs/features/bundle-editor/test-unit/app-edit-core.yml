@@ -1,0 +1,187 @@
+# test-unit.yml の分割パーツ(編集のために core へ足す口: 幾何の入口・正規化と設定の移動・PanoramaMaskSession の 3 段の口・checkExportOutput UT-550〜UT-559 / UT-W150。詳細設計 §1.9・§3.12・§5.27)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 3 段の口の期待は、同じ入力を書き出しの側(nvrMask を InlinePool で回した結果・maskPanoramaWith の段の関数)に通した結果と照らし、手で決めた値は既存の UT-258 の列を使う。合成データは makeMaskNvr・sceneDepth(詳細設計 §5.7)。
+# 「壁」は sceneDepth の平面 x = 100。V1 は柱 [2,4] × [−1,1] z −1〜1(壁の手前・UT-258 と同じ)、V2 は柱 [150,152] × [−1,1] z −1〜1(壁の向こう)、V3 は柱 [−0.01,0.01] × [−0.01,0.01] z 100〜100.01(画素の中心の視線が当たらない。UT-257 b)。
+cases:
+  - id: UT-550
+    type: blackbox
+    title: "幾何の入口 @bundle-editor/core/geometry は §1.9 の表の値だけを出し、どれも元のモジュールと同じ参照"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/geometry.ts・package.json の exports"
+    design_ref: "detailed-design.md §1.9、functional-design.md §3.15"
+    spec_file: bundle-editor/packages/core/test/geometry.test.ts
+    implemented: false
+    input: |-
+      import * as g from '@bundle-editor/core/geometry' の値の名前の集合と、各名前を元のモジュール(mask/projection・mask/geometry・mask/normalize・mask/settings・mask/report・bundle/transform)から直に import した値。packages/core/package.json の exports のキー。
+    expected: |-
+      1. 値の名前の集合が §1.9 の表の 30 個(rotateByQuat〜reportPathFor)と完全一致する(型は数えない)。
+      2. 各値が元のモジュールの値と === で等しい(写しでなく再 export)。
+      3. exports のキーの集合が {".", "./geometry"} と完全一致する。
+
+  - id: UT-551
+    type: blackbox
+    title: "入口から値の import で辿れるモジュールは node:・sharp・yauzl・zod・fast-png を import しない(型だけの import は辿らない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/geometry.ts から辿れるモジュールの import の原文"
+    design_ref: "detailed-design.md §1.9、detailed-design.md §5.27"
+    spec_file: bundle-editor/packages/core/test/geometry.test.ts
+    implemented: false
+    input: |-
+      試験の中の辿る関数(import・export … from・import() の指定子を拾い、import type・export type は飛ばし、相対パスは .ts へ解決して辿る)で、a. join(process.cwd(), 'packages/core/src/geometry.ts') から辿る b. 一時フォルダに作った a.ts(b.ts を値で import)・b.ts(import { readFileSync } from 'node:fs')・c.ts(import type { Z } from 'zod')・d.ts(export type { S } from 'sharp')・e.ts(await import('yauzl'))から、a・c・d・e をそれぞれ起点に辿る
+    expected: |-
+      1. a の禁じた指定子は 0 件。辿った集合が mask/projection.ts・mask/geometry.ts・mask/normalize.ts・mask/settings.ts・mask/report.ts・bundle/transform.ts を含み、project/schema.ts を含まない。
+      2. b は起点 a が node:fs(b.ts 経由)、e が yauzl を 1 件ずつ報告し、c・d は 0 件(辿る関数が壊れていれば 1 か 2 が落ちる)。
+
+  - id: UT-552
+    type: blackbox
+    title: "normalizeVolume・normalizeMask2d は移す前の planVolume・planMask2d と同じ値を返し、拒む形は同じコードで投げる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/normalize.ts normalizeVolume・normalizeMask2d"
+    design_ref: "detailed-design.md §1.9、detailed-design.md §4.12"
+    spec_file: bundle-editor/packages/core/test/mask-normalize.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で a. UT-233 の a〜d のボリューム b. UT-234 の 2D 矩形と、±180° をまたぐ 2D 矩形 c. 自己交差の多角形 (0,0)・(2,2)・(2,0)・(0,2) d. 極を囲む 2D 多角形(緯度 80 で経度 0・120・−120) を、入口の正規化と mask/plan.ts の計画(既存の経路)の両方に通す。
+    expected: |-
+      1. a・b は入口の結果と計画のボリューム・2D マスクの頂点・外接箱・外接球が深く等しい。
+      2. c は VOLUME_SELF_INTERSECT、d は MASK2D_ENCLOSES_POLE の BundleEditorError を、どちらの経路でも同じ引数で投げる。
+
+  - id: UT-553
+    type: blackbox
+    title: "入口の書き出し設定の既定値・解決・強さの上限・レポートの置き場は書き出しの値と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/settings.ts EXPORT_DEFAULTS・resolveExportSettings・STRENGTH_DEG_MAX、mask/report.ts reportPathFor(入口から)"
+    design_ref: "detailed-design.md §1.9、detailed-design.md §4.12、detailed-design.md §4.18"
+    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    implemented: false
+    input: |-
+      入口から import して a. resolveExportSettings に UT-232 の a〜d の export を渡す b. STRENGTH_DEG_MAX c. 合成 bundle K をマスクの無いプロジェクトで一時フォルダの out.bundle へ exportBundle し、結果のレポートのパスと reportPathFor(出力) を比べる
+    expected: |-
+      1. a は UT-232 の期待の 4 組と一致する。
+      2. b は 5 で、validateProject が export.panorama.strengthDeg 5 を通し 5.0001 を拒む。
+      3. c の 2 つのパスが等しい。
+
+  - id: UT-554
+    type: blackbox
+    title: "PanoramaMaskSession.open は壊れた nvr・深度を書き出しと同じコードで拒み、正しい nvr は開く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-session.ts PanoramaMaskSession.open"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §5.9"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: false
+    input: |-
+      makeMaskNvr の正距円筒とキューブ(エントリ名 d0/pano/00000.nvr)で a. そのまま b. 先頭 16 バイトを 0 にした変種 c. 深度の 1 エントリを 64 バイトの 0 にした変種 を open し、同じ変種を nvrMask(InlinePool)にも通す。
+    expected: |-
+      1. a は開けて、型が渡した型と一致する。
+      2. b・c は open と nvrMask の誤りのコードと引数が一致する(b は NVR_FORMAT、c は DEPTH_FORMAT)。
+
+  - id: UT-555
+    type: blackbox
+    title: "overlay の区分 1 は書き出しの対象(1 px の広げの前)と同じ画素、区分 2 は当たるが壁で隠れる画素で、当たらないボリュームは矩形を返さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-session.ts session.overlay(精密)"
+    design_ref: "detailed-design.md §3.12、functional-design.md §3.16"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: false
+    input: |-
+      正距円筒・壁の makeMaskNvr を open し、ボリューム V1・V2・V3(共通の注記)と既定の隠れの設定で overlay(level は最上段、coarse 偽)を呼ぶ。同じ入力で maskPanoramaWith の対象の段の結果(広げる前と広げた後)を取る。
+    expected: |-
+      1. V1 の区分 1 の画素の集合が、対象の段の広げる前の V1 の画素と完全一致し、広げた後とは一致しない(広げの有無の差を捉える)。y = 127・128 の行の区分 1 の列は 218〜293(UT-258)。V1 の区分 2 は 0 画素。
+      2. V2 は区分 1 が 0 画素で、区分 2 が 1 画素以上。V2 を x 50〜52 へ動かすと区分 1 になる。
+      3. V3 は矩形を返さない。どの矩形の外にも区分 1・2 の画素は無い。
+
+  - id: UT-556
+    type: blackbox
+    title: "overlay は ±180° をまたぐ範囲を継ぎ目で 2 つの矩形に分け、キューブは面ごとに矩形を返し、粗いは区分を出す段の大きさを変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-session.ts session.overlay の矩形と coarse"
+    design_ref: "detailed-design.md §3.12、functional-design.md §4.19"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: false
+    input: |-
+      壁の代わりに sceneDepth の球(半径 200。隠れない)で、a. 正距円筒に柱 [−4,−2] × [−1,1] z −1〜1(経度 180° の向き) b. キューブに柱 [2.5,3.5] × [−3.5,−2.5] z −0.5〜0.5(前と右の面にまたがる) c. a を level 0・coarse 真と、level 2・coarse 真・偽で呼ぶ
+    expected: |-
+      1. a の V の矩形は 2 つで、一方は列 0 を、もう一方は列 W − 1 を含み、互いに重ならない。
+      2. b の矩形の面の集合が {0(前), 3(右)} と完全一致する。
+      3. c の段の大きさは levelGeometry のその段の大きさと一致し、隠れの無い場面では level 2 の coarse 真と偽の区分が一致する。
+
+  - id: UT-557
+    type: blackbox
+    title: "hits は同じ入力の nvrMask の当たりと一致し、渡したボリュームをどれも「ぼかす」として数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-session.ts session.hits"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §5.27、functional-design.md §3.16"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: false
+    input: |-
+      正距円筒とキューブの壁の makeMaskNvr で、a. V1・V2・V3 b. a の V2 を x 50〜52 へ動かしたもの c. a を隠れの設定 marginPx 0 と 6・toleranceM 0 と 60 の 4 通りで を hits に渡し、同じボリューム(panorama を blur にしたもの)と同じ設定で nvrMask(InlinePool)を回す。
+    expected: |-
+      1. a は {V1}、b は {V1, V2} と完全一致し、それぞれ nvrMask の当たりのボリュームの集合と一致する。
+      2. c の 4 通りとも nvrMask の当たりの集合と一致し、toleranceM 60 では V2 が当たる(隠れの設定が効いていることを捉える)。
+
+  - id: UT-558
+    type: blackbox
+    title: "preview は最上段の変わるタイルだけを返し、バイト列は書き出しの同じ番号のタイルと一致し、signal の中断は ABORTED"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-session.ts session.preview"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §5.27、detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: false
+    input: |-
+      a. UT-265 a の nvr と 2D 矩形を、gaussian・mosaic・fill の 3 つの設定で preview に渡し、同じ入力で nvrMask を回す b. UT-265 c の単色の nvr と 2D 矩形 c. a(gaussian)に中断済みの signal d. a に、最初のタイルを返す前に中断する signal
+    expected: |-
+      1. a の番号の集合は nvrMask の変えたタイルのうち最上段のものと完全一致し({107, 108})、各タイルのバイト列と MIME が nvrMask の梱包した nvr の同じ番号のエントリと一致する(3 つの設定とも)。
+      2. b は空の配列。
+      3. c・d は ABORTED を投げる。
+
+  - id: UT-W150
+    type: whitebox
+    title: "hits は対象を持つ最初のタイルを書き出しと同じく復号し、復号できなければ書き出しと同じコードで止まる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-session.ts session.hits の段の大きさの確かめ"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §4.13"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: false
+    input: |-
+      UT-265 a の nvr(エントリ名 d0/pano/00000.nvr)で、当たる柱 Vt を置き、壊していない nvr で nvrMask を回して変えたタイルの番号の集合 T(最小 t0・最大 t1、t0 < t1)を得る。Vt を hits に渡す: a. 壊していない nvr b. タイル t0 を 64 バイトの 0 にした変種 c. タイル t1 だけを 64 バイトの 0 にした変種。b・c は nvrMask にも通す。
+    expected: |-
+      1. a は {Vt} を返す。
+      2. b は TILE_FORMAT { entry: d0/pano/00000.nvr, index: t0 } を投げ、nvrMask の誤りとコード・引数が一致する。
+      3. c は投げずに {Vt} を返す(nvrMask は index t1 の TILE_FORMAT を投げる。hits が最初のタイルの後の画素を読まないことを捉える)。
+
+  - id: UT-559
+    type: blackbox
+    title: "checkExportOutput は出力とレポートの在りかを返し、同じファイル・親フォルダが無い・プロジェクトと同じは書き出しと同じコードで投げ、何も書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "pipeline/output-guard.ts checkExportOutput"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §4.10、functional-design.md §4.22"
+    spec_file: bundle-editor/packages/core/test/output-guard.test.ts
+    implemented: false
+    input: |-
+      入力 in.bundle・プロジェクト p.mask.json の一時フォルダで出力を a. out.bundle(何も無い) b. out.bundle が在る c. out.report.json だけが在る d. 両方が在る e. in.bundle f. 無いフォルダの下 g. p.mask.json
+    expected: |-
+      1. 返す既にあるものの集合は a 空・b {bundle}・c {report}・d {bundle, report}、出力のパスと reportPathFor(出力) のレポートのパスを返す。
+      2. e は OUTPUT_SAME_AS_INPUT、f は OUTPUT_DIR_NOT_FOUND、g は OUTPUT_SAME_AS_PROJECT を投げる(UT-131 と同じコード)。
+      3. どの場合も一時フォルダのファイルの一覧と中身が変わらない。

@@ -1,0 +1,448 @@
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態・床の点・点の強調・ポインタの振り分け UT-600〜UT-622 / UT-W165〜UT-W167。詳細設計 §2.11・§4.26・§4.27・§5.19〜§5.25)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: renderer/edit は関数を直に呼ぶ。サービスは TestBed を使わずにクラスを直接作り、重ね表示・数え上げ・プレビューの要求の口と BridgeService は偽物、ProjectStore は閲覧の実物(UT-500〜UT-502 の偽の口でつなぐ)を渡す。要求の口がどのプロセスへ届くかは見ない(プロセス構成の見直し待ち)。時間は vi.useFakeTimers。浮動小数の比較は差 1e-9 以内。
+# 基準の値 V0: source・export { occlusion: { marginPx: 3 }, x: 1 }(知らない項目 x を含む)・volumes [A, B]・masks2d [M] のプロジェクト。A は rect { center [0, 0], width 4, depth 2, rotationDeg 0 }・z 0〜2、B は polygon (0,0)・(2,0)・(2,2)・(0,2)・z 0〜1、M は rect { latMin 10, latMax 20, lonMin 30, lonMax 40 }。
+cases:
+  - id: UT-600
+    type: blackbox
+    title: "値の操作は新しい値を返し、変わらないマスクと source・export は同じ参照で、キーの順と知らない項目を保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/mask-ops.ts の足す・消す・形の置き換え・属性"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、functional-design.md §4.18"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: false
+    input: |-
+      V0 を深く凍結(Object.freeze)し、A に知らない項目 tag を持たせて a. ボリューム C を足す b. B を消す c. A の形を width 5 に置き換える d. A の名前を "x" にする e. M を消す
+    expected: |-
+      1. どれも例外を出さず(凍結した V0 を書き換えない)、V0 と別の値を返す。
+      2. 結果の source・export と、操作の対象でないマスク(a の A・B・M、c の B・M など)は V0 のものと === で等しい。
+      3. c・d の A は tag を保ち、JSON.stringify の結果のキーの順が V0 の A と同じ。c の JSON は V0 の width だけが違う。
+
+  - id: UT-601
+    type: blackbox
+    title: "確定の丸めは座標と高さ 0.001 m・角度 1°(Shift で 15°)で、矩形の幅・奥行き 0.05 m・高さ 0.01 m で止まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/mask-ops.ts の丸めと下限"
+    design_ref: "detailed-design.md §2.11、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: false
+    input: |-
+      A に a. center [1.23449, −0.0004]・width 2.0004・zTop 2.0006 b. rotationDeg 37.4・37.5・−0.4(Shift なし)と 37.4・52.4(Shift あり) c. width 0.0499・0.05、depth 0.01 d. zTop を zBottom + 0.0099・+ 0.01 に e. B の頂点 (1.0004, 1.0006)
+    expected: |-
+      1. a は center [1.234, 0]・width 2・zTop 2.001(0.001 の格子の最も近い値。−0 と 0 は等しいとみなす)。e は (1, 1.001)。
+      2. b は 37・38・0 と 30・45(−0 と 0 は等しいとみなす)。
+      3. c は width 0.05・0.05・depth 0.05、d は zTop が zBottom + 0.01(両方とも)。
+
+  - id: UT-602
+    type: blackbox
+    title: "置き終えたボリュームの既定は「ボリューム N」(既存の番号の最大 + 1)・切り取り・ぼかす・床の点 −0.1 m〜+2.0 m"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/mask-ops.ts の次の既定の名前と新しいボリューム"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §3.16、functional-design.md §2.18"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: false
+    input: |-
+      既存の名前が a. なし b. "ボリューム 3"・"ボリューム 10"・"別名" c. "ボリューム 2a"・"ボリューム"・"ボリューム -1" のとき、床の点の高さ 1.25 で新しいボリュームを作る。
+    expected: |-
+      1. 名前は a "ボリューム 1"・b "ボリューム 11"・c "ボリューム 1"。
+      2. pointCloud は cut、panorama は blur、zBottom 1.15・zTop 3.25、id は空でない文字列で既存と重ならない。
+
+  - id: UT-603
+    type: blackbox
+    title: "多角形にするは矩形の 4 隅を反時計回りの頂点にし、id・名前・高さ・処理を保つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/mask-ops.ts の多角形にする"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: false
+    input: |-
+      a. A b. A の rotationDeg 90 c. B(多角形)に同じ操作
+    expected: |-
+      1. a の頂点の集合は (−2,−1)・(2,−1)・(2,1)・(−2,1)、b は (1,−2)・(1,2)・(−1,2)・(−1,−2)。どちらも符号付き面積が正で、id・name・zBottom・zTop・pointCloud・panorama が A と等しい。
+      2. c は V0 と同じ参照の値を返す(変えない)。
+
+  - id: UT-604
+    type: blackbox
+    title: "EditHistory は push でやり直しを捨て、200 操作を超えると古いものから捨て、clear で空にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/edit-history.ts EditHistory"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §2.11、functional-design.md §2.24"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-history.test.ts
+    implemented: false
+    input: |-
+      前後の組 h1〜h201 を用意して a. h1・h2 を push し、undo・undo・undo・redo b. a の後に h3 を push して redo c. h1〜h200 を push して undo を 201 回 d. 新しい履歴で h1〜h201 を push して undo を 201 回 e. clear の後の undo・redo
+    expected: |-
+      1. a の undo は h2 の前・h1 の前・null、redo は h1 の後。
+      2. b の redo は null(h2 は捨てる)。
+      3. c は 200 回目まで値を返し 201 回目が null。d は 200 回目に h2 の前を返し、201 回目が null(h1 は捨てる)。
+      4. e はどちらも null。
+
+  - id: UT-605
+    type: blackbox
+    title: "EditStore は操作を setValue と push の 1 か所で行い、取り消しで保存した時点に戻ると未保存の印が下り、export は戻さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/edit-store.service.ts EditStore の操作と取り消し"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §5.20、functional-design.md §2.24"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: false
+    input: |-
+      V0 を開いて保存した状態から a. ボリューム C を足す b. undo c. redo d. a の後に書き出し設定を strengthDeg 2 に変えてから undo e. undo を 2 回(履歴が 1 つ)
+    expected: |-
+      1. a は setValue 1 回・push 1 回で、印が真。選択は C。
+      2. b の後の JSON が保存した時点の文字列と一致し、印が偽。setDirty の列は true・false。
+      3. c で C が戻り、選択は C(同じ id)。
+      4. d の undo の後も export.panorama.strengthDeg は 2 で、書き出し設定の変更は履歴に入らない(undo 1 回で volumes が V0 に戻る)。
+      5. e の 2 回目は値も印も変えない。
+
+  - id: UT-606
+    type: blackbox
+    title: "取り消し・やり直しの後は前後で参照の変わったマスクのうち値にある最初のものを選び、無ければ選択を外す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-store.service.ts EditStore の選択"
+    design_ref: "detailed-design.md §5.20、detailed-design.md §4.26"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: false
+    input: |-
+      V0 で a. B を選び、B の頂点 2 を選んで B を消してから undo b. a の後に redo c. M を選んで A の名前を変えてから undo d. 選択中の B が undo で値から消える(B を足した操作の取り消し)
+    expected: |-
+      1. a の選択は B(頂点の選択は外れる)、b は選択なし。
+      2. c の選択は A。
+      3. d は選択なしで、その後に redo すると B を選べる(id が同じ)。
+
+  - id: UT-607
+    type: blackbox
+    title: "EditStore は書き出し中(readOnly)に操作を受けず、clear は開く・新規で呼び保存では呼ばず、cancelPending は途中のものを捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-store.service.ts の readOnly・clear・cancelPending"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.20、detailed-design.md §5.21"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: false
+    input: |-
+      a. readOnly を立てて足す・消す・属性・undo b. 操作を 1 つした後に BundleSession の開く・ProjectStore の開く・新規・保存をそれぞれ行い undo c. 多角形を 2 点置いている途中と、A をドラッグ中に cancelPending d. 開き直しの後の道具・選択・プレビューと強調の ON / OFF
+    expected: |-
+      1. a はどれも値・履歴・印を変えない。
+      2. b の undo が値を変えないのは開く・開く・新規の 3 つで、保存の後は undo が効く。
+      3. c は下書きを捨て、A の値は押した時点のまま、履歴は増えない。
+      4. d は既定(道具は選ぶ・選択なし・どちらも OFF)。
+
+  - id: UT-608
+    type: blackbox
+    title: "置く道具: 矩形は 0.05 m 未満を捨て、多角形は 3〜64 点で最初の頂点の 10 px 以内・Enter で閉じ、自己交差は理由を返して拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/placement.ts の 3D ボリューム"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.19、functional-design.md §2.18"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: false
+    input: |-
+      床の点 (0, 0, 1)。a. 矩形を (0.049, 3) と (2, 3) まで引いて離す b. 多角形 (0,0)・(4,0)・(4,4) の後、画面で最初の頂点から 9.9 px と 10.1 px をクリック c. 2 点で Enter と 3 点で Enter d. 64 点を置いた後に 65 点目 e. (0,0)・(4,4)・(4,0) の後に (0,4) を足す
+    expected: |-
+      1. a は (0.049, 3) で何も置かず、(2, 3) で rect { center [1, 1.5], width 2, depth 3, rotationDeg 0 }・z 0.9〜3。
+      2. b の 9.9 px は閉じて 3 点の多角形、10.1 px は 4 点目を足す。
+      3. c は 2 点では閉じず、3 点で閉じる。d は 65 点目を拒み理由は頂点の上限。
+      4. e は拒み理由は自己交差(判定は core の isSelfIntersecting と同じ結果)。
+
+  - id: UT-609
+    type: blackbox
+    title: "置く道具: 2D 矩形は 0.2° 未満を捨て ±180° をまたぐ短い弧を取り、極を囲む多角形は拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/placement.ts の 2D マスク"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: false
+    input: |-
+      (緯度, 経度) で a. (10, 170) から (20, −170) b. (10, −170) から (20, 170) c. (10, 30) から (10.19, 40) と (10.2, 40) d. 多角形 (80, 0)・(80, 120)・(80, −120) を閉じる e. (10, 0)・(20, 10)・(10, 20) を閉じる
+    expected: |-
+      1. a は lonMin 170・lonMax −170、b は lonMin 170・lonMax −170(どちらも 20° の弧)。緯度は 10〜20。
+      2. c の 10.19 は置かず、10.2 は置く。
+      3. d は拒み理由は極、e は 3 点の多角形を置く。
+
+  - id: UT-610
+    type: blackbox
+    title: "ハンドルの当たりは選択中のマスクだけ、中心の投影から 12 px 以内で、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順に勝つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/handles.ts の当たり"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: false
+    input: |-
+      ハンドルの中心の画面の位置を与える: a. 頂点 (100,100) と本体の塗りの上の点 (100,100) b. 中点と角を (200,200) に重ねる c. 角・辺・回転・高さを同じ位置に重ねる d. 頂点 (0,0) にカーソル (12,0) と (12.01,0) e. 選択していないマスクのハンドルの上
+    expected: |-
+      1. a は頂点、b は中点、c は角。c から角を外すと辺、さらに辺を外すと回転、回転を外すと高さ。
+      2. d の (12,0) は当たり、(12.01,0) は当たらない。e は当たらない。
+
+  - id: UT-611
+    type: blackbox
+    title: "ハンドルのドラッグ: 角は対角を、辺は向かいの辺を固定し、回転は中心まわり、本体は平行移動、高さは鉛直線の最も近い点で、下限で止まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/handles.ts のドラッグの式"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: false
+    input: |-
+      A を床の面の上の点で動かす: a. 角 (2,1) を (3,2) へ b. 右の辺 (2,0) を (3,0.7) へ c. 回転を中心まわりの角で +37.4°(Shift なし・あり) d. 本体を (0.5,0) から (1.5,−1) へ e. 角 (2,1) を (−1.99,0) へ f. 上面の高さを、(10,0,2.5) から −x 向きの視線で g. A を 30° 回した後に角を動かす
+    expected: |-
+      1. a は center (0.5,0.5)・width 5・depth 3、b は center (0.5,0)・width 5・depth 2、c は rotationDeg 37 と 30、d は center (1,−1)。
+      2. e は width 0.05 で止まり、対角 (−2,−1) は動かない。
+      3. f の zTop は 2.5(押した時点の zBottom は 0 のまま)。g は対角の角のサイトの位置が動かず、rotationDeg 30 のまま。
+
+  - id: UT-612
+    type: blackbox
+    title: "離したときの扱い: 動かさずに離す・自己交差・Esc は履歴に入れず、属性の確定で高さの差 0.01 m 未満と空の名前は元に戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-store.service.ts のドラッグの確定と属性の確定"
+    design_ref: "detailed-design.md §5.19、functional-design.md §2.19、functional-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: false
+    input: |-
+      a. A の角を押して動かさずに離す b. B の中点を押して動かさずに離す c. B の頂点 (2,2) を (−1,1) へ(自己交差)離す d. A の角をドラッグ中に Esc e. A の zTop を 0.009・0.01 にする確定 f. 名前を "" と "壁" にする確定
+    expected: |-
+      1. a・b・c・d は push しない。b は頂点を足さず、c・d の値は押した時点の形のまま。c は知らせの行に自己交差の理由を出す。
+      2. e の 0.009 は値を変えず入力を元に戻し、0.01 は push を 1 回。f の "" は値を変えず、"壁" は push を 1 回。
+
+  - id: UT-613
+    type: blackbox
+    title: "一覧の項目はボリュームの後に 2D マスクを並べ、効く範囲と左の一覧の「● N」は今の鍵の数え上げの結果から作る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/mask-list.ts の項目と印"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.23、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    implemented: false
+    input: |-
+      V0 に、地点 P を対象にする M、panorama none の B とする。数えた結果は A の鍵が done 4・total 4・写る {P, Q}、B の鍵が done 1・total 4・写る {P}。a. 一覧の項目 b. A の結果を空(写る 0)にする c. 左の一覧の P・Q・R の印 d. A を名前だけ変えた値
+    expected: |-
+      1. a は A・B・M の順で、M の名前は「2D マスク 1」。効く範囲は A「写る 2 枚」、B「数え中 1 / 4(当てない)」、M は P の表示名 / 番号。
+      2. b の A は「写らない」。
+      3. c は P が 2(M と A。B は none なので数えない)、Q が 1、R は印なし。
+      4. d は a と同じ効く範囲(鍵が変わらない)。
+
+  - id: UT-614
+    type: blackbox
+    title: "一覧から移るとき、ボリュームは水平の向きを保って全体を画面の 6 割に収め、2D マスクは中心の方向を向く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/mask-list.ts の移り方"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    implemented: false
+    input: |-
+      縦の画角 60°・縦横比 1.5、今のカメラの水平の向き +y。a. A を z 0〜2 と z 0〜20 で b. 2D 矩形 M と、(10, 170)〜(20, −170) の 2D 矩形
+    expected: |-
+      1. a はどちらもカメラの水平の向きが +y のままで、注視点が A の外接箱の中心。外接箱の 8 隅の投影はどれも画面の中心から縦横それぞれ半幅の 0.6 倍以内で、1 隅以上が 0.5 倍を超える。
+      2. b の向きの (緯度, 経度) は (15, 35) と (15, 180)(180 と −180 は同じとみなす)。
+
+  - id: UT-615
+    type: blackbox
+    title: "書き出しのダイアログの値: 初期値は既定値で埋め、強さは前の方式の既定値のままなら替え、書き込むのは 3 つの設定だけで、出力の既定は <元の名前>_masked.bundle"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/export-form.ts"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.25、functional-design.md §2.26"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    implemented: false
+    input: |-
+      幾何の入口の EXPORT_DEFAULTS を vi.mock で gaussian 1.0・mosaic 2.0 にした上で a. export {} の初期値 b. 強さ 1.0 で gaussian → mosaic、強さ 1.5 で gaussian → mosaic、mosaic → fill c. V0 の export に mosaic・2.5・gray を書き込む d. 未保存の印・設定の変更の有無の 4 通りのボタン e. 元 /d/site.bundle・/d/SITE.BUNDLE の既定の出力 f. 進捗のエントリ名 d0/pano/00012.nvr と d0/cloud/octree.bin
+    expected: |-
+      1. a は gaussian・1.0・average で、隠れの余裕は既定値(読むだけ)。
+      2. b は 2.0・1.5、fill は強さを押せない。
+      3. c の export は panorama { method mosaic, strengthDeg 2.5 }・pointCloud { color gray } で、occlusion と x が V0 と === で等しい。
+      4. d の文言は印か変更のどちらかが真なら「保存して書き出す」、両方偽なら「書き出す」。
+      5. e は /d/site_masked.bundle・/d/SITE_masked.bundle。f は d0 の表示名と 00012、点群のノード。
+
+  - id: UT-616
+    type: blackbox
+    title: "2D マスクの塗りの画素は core の mask2dContains の画素の中心の判定と同じで、輪郭は緯度経度の直線を分けた方向の列"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/pano-mask-raster.ts"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §4.27、functional-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/pano-mask-raster.test.ts
+    implemented: false
+    input: |-
+      正距円筒 64 × 32 とキューブの面 16 で a. M b. (10, 170)〜(20, −170) の 2D 矩形 c. 多角形 (0, 0)・(10, 40)・(−10, 40) の塗り d. c の辺 (0, 0)→(10, 40) と、辺 (0, 170)→(0, −170) の輪郭
+    expected: |-
+      1. a〜c の塗りの画素の集合は、試験が画素の中心の方向を手で求めて mask2dContains に通した集合と完全一致する。b は列 0 と列 63 の両側に画素を持つ。
+      2. d の 1 本目の点の緯度経度はどれも lat = lon / 4(差 1e-9)で端の 2 点を含み、点は 3 つ以上。2 本目の点の経度はどれも 170 以上か −170 以下で、0 を通らない。
+
+  - id: UT-617
+    type: blackbox
+    title: "重ね表示は精密の要求を世代つきで送り、ドラッグの間は 100 ms おき・応答待ちでないときだけ粗い要求を送り、古い世代と ABORTED は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/overlay.service.ts OverlayService"
+    design_ref: "detailed-design.md §5.22、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    implemented: false
+    input: |-
+      偽の要求の口(重ね表示の要求と応答を外から決める)で、パノラマ表示の地点 P で a. 最下段の表示の後 b. A の zTop・panorama・名前・pointCloud をそれぞれ変える c. ドラッグを 0〜350 ms で 10 ms ごとに動かし、応答は 30 ms 後に返す。別の回で応答を返さない d. 自己交差の下書き e. 世代 1 の応答が世代 2 の後に届く・ABORTED・NVR_FORMAT の失敗
+    expected: |-
+      1. a は重ね表示の要求を精密(段 2)で 1 回。b で送るのは zTop と panorama の 2 回。
+      2. c の粗い要求(段 0)は 0・100・200・300 ms の 4 回、応答の無い回は 1 回だけ。d は送らない。
+      3. e の世代 1 は捨て、ABORTED は層を変えず、失敗は層を消してビューに理由を出す。正規化できなかった id のボリュームは描く区分に含めない。
+
+  - id: UT-618
+    type: blackbox
+    title: "数え上げは契機のたびに 0.5 秒の待ちを張り直し、countProgress を鍵ごとに足し、書き出しの間は取り消して終わったら送り直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/hit-count.service.ts HitCountService"
+    design_ref: "detailed-design.md §5.23、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
+    implemented: false
+    input: |-
+      偽の要求の口(数え上げの要求・進み具合・応答を外から決める)で a. 0 ms と 300 ms に A の形を変え、799 ms と 800 ms を見る b. 名前・処理の変更と削除 c. 全部の状態 {A: done 0/4} の後に差分 {A: done 1, found [P]}・{A: done 2, found []} d. 書き出しの開始と終わり(終わった・中止・失敗の 3 通り) e. 応答が MASK_WORKER_FAILED
+    expected: |-
+      1. a は 800 ms に数え上げの要求を 1 回、全ボリュームと export.occlusion で送る(799 ms では送らない)。b は送らない。
+      2. c の A の結果は done 2・total 4・写る {P}。
+      3. d は開始で要求を取り消し、終わりの 3 通りとも同じ一覧で送り直す。
+      4. e は一覧の効く範囲を「数えられません」にし、状態の欄に出す。
+
+  - id: UT-619
+    type: blackbox
+    title: "プレビューは ON の間、契機ごとに今の地点の「ぼかす」ボリュームとその地点の 2D マスクで送り、届いたタイルを差し替え、OFF で元へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/preview.service.ts PreviewService"
+    design_ref: "detailed-design.md §5.24、detailed-design.md §2.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    implemented: false
+    input: |-
+      V0 に地点 P を対象の M と地点 Q を対象の 2D マスク N を足し、B を panorama none にする。偽の PanoView の区画の差し替えを記録する。a. P で ON b. 応答のタイル {3, 7}、続く要求の応答 {7, 9} c. ドラッグ中 d. 世代 1 の応答が世代 2 の後に届く e. OFF(区画 9 の元のタイルは無い)
+    expected: |-
+      1. a のプレビューの要求のボリュームは [A]、2D マスクは [M]、設定は今の export。
+      2. b は 3・7 を差し替え、次で 3 を元へ戻し 7・9 を差し替える。
+      3. c は送らない。d の世代 1 は捨てる。
+      4. e は要求を取り消し、7 を元へ戻し、9 は区画を外す。
+
+  - id: UT-620
+    type: blackbox
+    title: "書き出しの状態: 設定を書いて未保存なら保存し、exportStart の結果で分け、started で readOnly を立て、中止の後の done は終わった扱い"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/export-session.service.ts ExportSession"
+    design_ref: "detailed-design.md §5.25、detailed-design.md §5.26、detailed-design.md §4.26"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: false
+    input: |-
+      偽の BridgeService で「書き出す」を押す: a. 未保存で保存が成功し exportStart が started b. 保存済みで started c. 保存が失敗 d. exportStart が invalid・cancelled・busy e. a の後に事象 progress・done f. 中止を押した後に done g. aborted・failed h. 終わった表示から「書き出した bundle を開く」
+    expected: |-
+      1. a は save → exportStart(bundle・保存したパス・出力)の順、b は save を呼ばない。c は exportStart を呼ばずダイアログに理由。
+      2. d の invalid は理由、cancelled はダイアログに戻る。どれも readOnly を立てない。
+      3. a の started で状態は書き出し中、readOnly が真、数え上げを取り消す。e の done で終わった(出力・レポートのパス・所要時間)、readOnly が偽。
+      4. f は「中止しています」の後に終わった。g は中止した・失敗した。
+      5. h は confirmUnsaved('openBundle') の後に出力のパスで開く入口を呼ぶ。
+
+  - id: UT-621
+    type: blackbox
+    title: "床の点は画面で 6 px 以内に描いている点のうちカメラに最も近い点で、視線の 6 px の円錐に交わるノードだけを見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/point-pick.ts"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.18"
+    spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
+    implemented: false
+    input: |-
+      カメラ (0,0,10) から −z を向き、縦の画角 60°・高さ 600 px。今描いているノード N1(箱が視線の円錐に交わる)に点 p1 (0,0,0)・p2 (0.05,0,1)・p3 (0.5,0,2)、N2(交わらない箱)に p4。描いていないノード N3 に (0,0,5)。a. 画面の中心を押す b. p2 を写す画素から横へ 5.9 px と 6.1 px の位置 c. 点の無い所
+    expected: |-
+      1. a は p2(p1 より近い。p3 は 6 px の外、N3 は描いていない)。
+      2. b は p2 を写す画素から 5.9 px ずれた位置では p2 を選び、6.1 px では p2 を選ばない。c は null。
+      3. N2 の点の座標を読まない(N2 の位置の配列を読むと例外を投げる偽物で確かめる)。
+
+  - id: UT-622
+    type: blackbox
+    title: "点の強調はノードの位置を箱の最小の角と site_transform でサイトへ移して core の pointInPrism で判定する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/highlight-core.ts"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/view/highlight-core.test.ts
+    implemented: false
+    input: |-
+      site_transform を z まわり 90° に回してから (10, 0, 0) 平行移動するもの、ノードの箱の最小の角 (1, 1, 0)、正規化した A(z 0〜2)。ノードの位置(float32): (−1, 9, 1)・(−1, 13, 1)・(−1, 9, 3)・(−1, 10, 0.5)
+    expected: |-
+      1. 印の列は 中・外・外・中 と一致し、各点の判定は試験が手で移したサイトの座標を pointInPrism に通した結果と一致する。
+      2. site_transform を単位行列にすると印の列が変わる(変換を当てていることを捉える)。
+
+  - id: UT-W165
+    type: whitebox
+    title: "EditPointer はハンドル → 置く道具 → 視点の操作の順に振り分け、多角形の道具では 5 px 以上の左ドラッグを視点に回す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-pointer.ts EditPointer"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.17"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    implemented: false
+    input: |-
+      偽のハンドルの当たり・置く道具・視点の操作で a. ハンドルの上で左を押す b. ハンドルの外・矩形の道具で左と右を押す c. 多角形の道具で左を 4.9 px と 5 px 動かして離す d. 選ぶ道具でハンドルの外を左で押す
+    expected: |-
+      1. a はハンドル、b の左は置く道具・右は視点の操作、d は視点の操作へ渡る。
+      2. c の 4.9 px は頂点を 1 つ足し、5 px は頂点を足さず視点の操作へ渡る。
+
+  - id: UT-W166
+    type: whitebox
+    title: "OverlayService・PreviewService は地点の移動と bundle を閉じる時に要求を取り消して持ち物を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/overlay.service.ts・preview.service.ts の捨てる時"
+    design_ref: "detailed-design.md §2.12、detailed-design.md §5.24"
+    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    implemented: false
+    input: |-
+      P で区分とプレビューのタイルを持った状態から a. Q へ移る b. bundle を閉じる c. 点群表示へ切り替える
+    expected: |-
+      1. a・b は両サービスとも走っている要求を取り消し、区分を捨て、差し替えたタイルを元へ戻す。a は Q の最下段の表示の後に精密の要求を送る。
+      2. c は重ね表示の要求を送らない。
+
+  - id: UT-W167
+    type: whitebox
+    title: "書き出しの行は読み取りプロセスの異常終了と bundle の片付けで消えず、次の書き出しで置き換わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/export-session.service.ts の状態の欄の行"
+    design_ref: "detailed-design.md §5.26、functional-design.md §2.26"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: false
+    input: |-
+      書き出し中に a. 読み取りプロセスの異常終了(BundleSession の片付け) b. a の後に done c. 終わった表示から次の書き出しを started にする
+    expected: |-
+      1. a は書き出しの行と状態を残し、exportAbort を呼ばない。
+      2. b は終わったになり、出力のパスを持つ。c は行を新しい書き出し中に置き換える。
