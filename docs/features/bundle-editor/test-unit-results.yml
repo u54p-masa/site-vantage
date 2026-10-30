@@ -23,7 +23,7 @@ meta:
       - "renderer/services/ 全体: 99.06(525/530)・renderer/view/ 全体(描画クラスを除く): 100(94/94)・renderer/map/: 100(64/64)"
     unreached_branches:      # 分岐 100% でない箇所(編集の層の全件。それ以外のファイルの未到達は below_100_files)
       - "届かない(目標の例外)5 件 → common_causes[0]: export-lines.ts 行 26・export-form.ts 行 88・edit-store.service.ts 行 185(addVolume)と 196(addMask2d)・export-session.service.ts 行 97(projectPath === null)。うち 4 件が編集の層の未到達に数えられる(export-lines は shared)"
-      - "受け皿の穴(届くのに試験が無い)2 件: overlay.service.ts 行 129(失敗の応答が古い世代で届いた場合の if (generation !== this.#generation) return)と行 142(signatureOf の value === null。valueChanged は #pano が非 null のとき deps.value() が null でも呼べる)。UT-617 は成功側の古い世代(行 122)だけを見ている。対応する観点(古い世代の拒否は何も変えない・値が無いときの valueChanged)を足す必要あり(試験仕様作成者・実装者の仕事)"
+      - "受け皿の穴(届くのに試験が無い)2 件: overlay.service.ts 行 129(失敗の応答が古い世代で届いた場合の if (generation !== this.#generation) return)と行 142(signatureOf の value === null。valueChanged は #pano が非 null のとき deps.value() が null でも呼べる)。UT-617 は成功側の古い世代(行 122)だけを見ている。対応する観点(古い世代の拒否は何も変えない・値が無いときの valueChanged)を足す必要あり(試験仕様作成者・実装者の仕事)。→ 2026-10-30 に UT-672(行 129)・UT-673(行 142)を足して塞いだ(各分岐を外すと落ちることを実測。カバレッジの数値は再実測していない)"
     below_100_files:         # 分岐 100% でないファイル(参考。編集の層以外)
       - "core: mask/pano-session.ts 88.0%・mask/plan.ts 86.5%・pipeline/progress.ts 37.5%・bundle/bundle.ts 90.1%・errors.ts 85.7%・mask/cloud-mask.ts・mask/pano-mask.ts・mask/tile-blur.ts・pipeline/cloud-group.ts・pipeline/verify.ts・pipeline/plan.ts・project/mask-project.ts・zip/reader.ts・zip/writer.ts・workers/tasks.ts・pool.ts・ply-cloud・potree-cloud(各 90〜99%)"
       - "cli: mask-service/service.ts 80.5%・mask-service/worker.ts 75.5%・main.ts 90.6%・output/table.ts 95.2%・commands/export.ts 94.4%"
@@ -495,3 +495,5 @@ results:
   UT-W179: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 6 本が全て合格"}
   UT-W190: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
   UT-W191: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
+  UT-672: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の失敗側の古い世代の判定)を塞ぐために足したケース。名乗る試験 2 本が全て合格。判定を外すと 2 本とも落ちることを実測"}
+  UT-673: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の signatureOf の value === null)を塞ぐために足したケース。名乗る試験 1 本が合格。判定を外すと TypeError で落ちることを実測"}

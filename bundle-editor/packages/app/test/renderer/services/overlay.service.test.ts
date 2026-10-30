@@ -1,4 +1,4 @@
-// renderer/services/overlay.service.ts(詳細設計 §5.22・§2.12。test-unit/app-edit.yml の UT-617・UT-669)。
+// renderer/services/overlay.service.ts(詳細設計 §5.22・§2.12。test-unit/app-edit.yml の UT-617・UT-669・UT-672・UT-673)。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
@@ -113,5 +113,67 @@ describe('UT-669 重ね表示のエラーは地点が替わると消え(移動�
     w.overlay.panoShown('Q');
     expect(w.overlay.error()).toBeNull();
     expect(w.f.overlay.map((r) => r.args.pano)).toEqual(['P', 'P', 'Q']);
+  });
+});
+
+describe('UT-672 重ね表示の失敗の応答が古い世代で届いたときは捨て、層・error・応答待ちの印を変えない', () => {
+  it('UT-672 1. 世代 2 の層を描いた後に世代 1 が失敗しても、層は世代 2 のまま・error は null', async () => {
+    const w = world();
+    w.overlay.panoShown('P');
+    w.overlay.panoShown('P');
+    w.f.overlay[1]!.resolve(result(['A']));
+    await vi.advanceTimersByTimeAsync(0);
+    const layer = w.overlay.layer();
+    expect(layer?.generation).toBe(2);
+    w.f.overlay[0]!.reject({ code: 'NVR_FORMAT', params: { entry: 'd0/pano/00000.nvr' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.overlay.layer()).toBe(layer);
+    expect(w.overlay.error()).toBeNull();
+  });
+
+  it('UT-672 2. 世代 2 を待つ間に世代 1 が失敗しても、層・error は null のままで、応答待ちが続くのでドラッグの粗い要求を送らない', async () => {
+    const w = world();
+    w.overlay.panoShown('P');
+    w.overlay.panoShown('P');
+    w.f.overlay[0]!.reject({ code: 'NVR_FORMAT', params: { entry: 'd0/pano/00000.nvr' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.overlay.layer()).toBeNull();
+    expect(w.overlay.error()).toBeNull();
+    w.overlay.dragMove([A, B], false);
+    expect(w.f.overlay.map((r) => [r.args.level, r.args.coarse])).toEqual([
+      [2, false],
+      [2, false],
+    ]);
+  });
+});
+
+describe('UT-673 重ね表示は、地点を表示した後に値が無くなって値の変更が来ても要求を送らず、層・error を変えない', () => {
+  it('UT-673 1〜3. 値が null の valueChanged は何も変えず、同じ形の値に戻しても送らず、形を変えたら精密で 1 回送る', async () => {
+    let value: ProjectValue | null = v0();
+    const f = fakeRequests();
+    const overlay = new OverlayService({ requests: f.requests, value: () => value });
+    overlay.setServiceState('ready');
+    overlay.panoShown('P');
+    f.overlay[0]!.resolve(result(['A']));
+    await vi.advanceTimersByTimeAsync(0);
+    const layer = overlay.layer();
+    expect(layer).not.toBeNull();
+    // 1. 値が無い(#pano は非 null のまま)。
+    value = null;
+    expect(() => overlay.valueChanged()).not.toThrow();
+    expect(f.overlay).toHaveLength(1);
+    expect(overlay.layer()).toBe(layer);
+    expect(overlay.error()).toBeNull();
+    // 2. 同じ形の値に戻す。
+    value = v0();
+    overlay.valueChanged();
+    expect(f.overlay).toHaveLength(1);
+    // 3. 形を変える。
+    value = { ...v0(), volumes: [{ ...A, zTop: 3 }, B] };
+    overlay.valueChanged();
+    expect(f.overlay.map((r) => [r.args.level, r.args.coarse])).toEqual([
+      [2, false],
+      [2, false],
+    ]);
   });
 });
