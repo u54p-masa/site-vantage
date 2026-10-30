@@ -18,7 +18,7 @@ import { TileScheduler } from './tile-scheduler.ts';
 import type { ViewEngine } from './view-engine.ts';
 import { latLonOf, mask2dContains, normalizeMask2d, normalizeVolume, pointInPolygon, rayEntry, rotateByQuat, type Mask2d, type Point2, type Vec3, type Volume } from '@bundle-editor/core/geometry';
 import { panoKeyOfTarget, targetOfPanoKey } from '../../shared/edit-keys.ts';
-import { dragHeight, dragMask2d, dragVolume, heightFromScreen, mask2dHandles, pickHandle, volumeHandles, type Handle, type PlacedHandle, type ScreenHandle } from '../edit/handles.ts';
+import { dragHeight, dragMask2d, dragVolume, heightFromScreen, mask2dHandles, needsPressPoint, pickHandle, volumeHandles, type Handle, type PlacedHandle, type ScreenHandle } from '../edit/handles.ts';
 import { volumeCamera } from '../edit/mask-list.ts';
 import { findMask } from '../edit/mask-ops.ts';
 import { latLonDirection } from '../edit/pano-mask-raster.ts';
@@ -658,9 +658,10 @@ export class ViewController {
       const [x, y] = local(e);
       pointer.up(x, y);
     };
+    // 閉じた多角形は EditStore が足す(2D マスクの対象はここでつなぐ口から引く)。
+    deps.edit.setMask2dTarget(() => this.#currentTarget());
     const dbl = (): void => {
-      const points = deps.edit.closePolygon();
-      if (points !== null) this.#finishPolygon(points);
+      if (deps.edit.closePolygon() !== null) this.refreshEdit();
     };
     canvas.addEventListener('pointerdown', down, { capture: true });
     canvas.addEventListener('pointermove', move, { capture: true });
@@ -676,6 +677,7 @@ export class ViewController {
       canvas.removeEventListener('pointermove', move, { capture: true });
       canvas.removeEventListener('pointerup', up, { capture: true });
       canvas.removeEventListener('dblclick', dbl);
+      deps.edit.setMask2dTarget(null);
       this.#editLayer?.dispose();
       this.#overlayLayer?.dispose();
       this.#edit = null;
@@ -782,7 +784,9 @@ export class ViewController {
     const sel = this.#selectedMask();
     const handle = this.#pickHandle(x, y);
     if (deps === null || sel === null || handle === null) return;
-    const start = sel.kind === 'volume' ? this.#onPlane(x, y, sel.mask.zBottom) : this.#latLon(x, y);
+    // 高さのハンドルは押した位置を使わない(鉛直線の上で決める)。上面のハンドルは水平線より上にあり、底面の水平面と交わらないことがある。
+    const start =
+      sel.kind !== 'volume' ? this.#latLon(x, y) : needsPressPoint(handle) ? this.#onPlane(x, y, sel.mask.zBottom) : handleXY(sel.mask);
     if (start === null || !deps.edit.beginDrag(sel.mask.id, handle)) return;
     this.#press = { start, handle, screenY: y, startZ: handle.kind === 'height' && sel.kind === 'volume' ? (handle.which === 'top' ? sel.mask.zTop : sel.mask.zBottom) : 0 };
     deps.preview.setDragging(true);
@@ -914,19 +918,7 @@ export class ViewController {
     const first = p?.kind === 'polygon' ? p.draft.points[0] : undefined;
     const firstScreen = first === undefined ? null : this.#project(this.#placingPoint(first, volume, floorZ));
     const pxToFirst = firstScreen === null ? Number.POSITIVE_INFINITY : Math.hypot(firstScreen[0] - x, firstScreen[1] - y);
-    const closed = deps.edit.clickPolygon(volume ? 'volume' : 'mask2d', point, pxToFirst, floorZ);
-    if (closed !== null) this.#finishPolygon(closed, volume, floorZ);
-    this.refreshEdit();
-  }
-
-  #finishPolygon(points: readonly Point2[], volume = this.#edit?.edit.tool() === 'volumePolygon', floorZ = this.#edit?.edit.placingFloorZ() ?? 0): void {
-    const deps = this.#edit;
-    if (deps === null) return;
-    if (volume) deps.edit.addVolume({ type: 'polygon', points: [...points] }, floorZ);
-    else {
-      const target = this.#currentTarget();
-      if (target !== null) deps.edit.addMask2d(target, { type: 'polygon', points: [...points] });
-    }
+    deps.edit.clickPolygon(volume ? 'volume' : 'mask2d', point, pxToFirst, floorZ);
     this.refreshEdit();
   }
 

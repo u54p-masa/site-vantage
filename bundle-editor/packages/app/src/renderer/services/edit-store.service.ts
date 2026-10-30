@@ -26,8 +26,18 @@ import {
 } from '../edit/mask-ops.ts';
 import { clickPolygon, closePolygon, popPolygon, startPolygon, type PolygonDraft, type RejectReason } from '../edit/placement.ts';
 import type { ProjectStore } from './project-store.service.ts';
+import type { ViewMode } from './navigation.service.ts';
 
 export type EditTool = 'select' | 'volumeRect' | 'volumePolygon' | 'maskRect' | 'maskPolygon';
+
+/**
+ * 道具がその表示の道具の列にあるか(機能設計 §2.17 の表。「選ぶ」はどちらにもある)。表示を切り替えたとき、合わない道具だけを
+ * 「選ぶ」へ戻す(「+ ボリューム」「+ 2D マスク」が表示を切り替えて選んだ道具は残す)。
+ */
+export function toolFitsMode(tool: EditTool, mode: ViewMode): boolean {
+  if (tool === 'select') return true;
+  return mode === 'cloud' ? tool === 'volumeRect' || tool === 'volumePolygon' : tool === 'maskRect' || tool === 'maskPolygon';
+}
 
 export interface EditSelection {
   readonly id: string;
@@ -65,8 +75,16 @@ export interface EditKey {
   readonly shiftKey?: boolean;
 }
 
+/** 2D マスクの対象(今の地点のデータセットと番号)。 */
+export interface Mask2dTarget {
+  readonly dataset: string;
+  readonly index: number;
+}
+
 export class EditStore {
   readonly #project: ProjectStore;
+  /** 2D マスクの多角形を閉じたときの対象を引く口(ビューが attachEdit でつなぐ。無ければ足さない)。 */
+  #mask2dTarget: () => Mask2dTarget | null = () => null;
   readonly #history: EditHistory;
   readonly #volumeLabel: () => string;
   readonly #newId: () => string;
@@ -115,6 +133,11 @@ export class EditStore {
   cancelPending(): void {
     this.placing.set(null);
     this.drag.set(null);
+  }
+
+  /** 2D マスクの対象を引く口をつなぐ(null で外す)。 */
+  setMask2dTarget(fn: (() => Mask2dTarget | null) | null): void {
+    this.#mask2dTarget = fn ?? (() => null);
   }
 
   setTool(tool: EditTool): void {
@@ -166,7 +189,7 @@ export class EditStore {
   }
 
   /** 2D マスクを置き終えた(今の地点を対象にして選ぶ)。 */
-  addMask2d(target: { readonly dataset: string; readonly index: number }, shape: Mask2dShape): Mask2d | null {
+  addMask2d(target: Mask2dTarget, shape: Mask2dShape): Mask2d | null {
     const value = this.value();
     if (value === null || this.readOnly()) return null;
     const mask = newMask2d({ id: this.#newId(), target, shape });
@@ -283,7 +306,10 @@ export class EditStore {
     if (p?.kind === 'rect') this.placing.set({ ...p, current });
   }
 
-  /** 多角形のクリック(最初の頂点で始める)。閉じたら形を返す。 */
+  /**
+   * 多角形のクリック(最初の頂点で始める)。閉じたら(最初の頂点の近く)値へ足して形を返す。
+   * 閉じ方(最初の頂点・ダブルクリック・Enter)によらず、足すのはここ(#polygonStep)の 1 か所。
+   */
   clickPolygon(target: 'volume' | 'mask2d', point: Point2, pxToFirst: number, floorZ = 0): readonly Point2[] | null {
     if (this.readOnly()) return null;
     const p = this.placing();
@@ -292,17 +318,20 @@ export class EditStore {
       this.placing.set({ kind: 'polygon', draft: startPolygon(target, point, floorZ) });
       return null;
     }
-    return this.#polygonStep(clickPolygon(p.draft, point, pxToFirst));
+    return this.#polygonStep(p.draft, clickPolygon(p.draft, point, pxToFirst));
   }
 
-  /** Enter・ダブルクリックで閉じる。 */
+  /** Enter・ダブルクリックで閉じる(閉じたら値へ足して形を返す)。 */
   closePolygon(): readonly Point2[] | null {
     const p = this.placing();
     if (p?.kind !== 'polygon') return null;
-    return this.#polygonStep(closePolygon(p.draft));
+    return this.#polygonStep(p.draft, closePolygon(p.draft));
   }
 
-  #polygonStep(step: ReturnType<typeof clickPolygon>): readonly Point2[] | null {
+  /**
+   * 閉じたら、3D は下書きの床の高さで、2D は今の地点を対象にして足す(置き終える。下書きを捨てる前の draft から読む)。
+   */
+  #polygonStep(draft: PolygonDraft, step: ReturnType<typeof clickPolygon>): readonly Point2[] | null {
     if (step.kind === 'rejected') {
       this.notice.set(step.reason);
       return null;
@@ -312,6 +341,12 @@ export class EditStore {
       return null;
     }
     this.placing.set(null);
+    const shape = { type: 'polygon' as const, points: [...step.points] };
+    if (draft.kind === 'volume') this.addVolume(shape, draft.floorZ);
+    else {
+      const target = this.#mask2dTarget();
+      if (target !== null) this.addMask2d(target, shape);
+    }
     return step.points;
   }
 

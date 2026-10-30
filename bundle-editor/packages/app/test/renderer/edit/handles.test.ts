@@ -1,7 +1,7 @@
-// renderer/edit/handles.ts(詳細設計 §4.26・機能設計 §2.19。test-unit/app-edit.yml の UT-610・UT-611、app-edit-branches.yml の UT-W172)。
+// renderer/edit/handles.ts(詳細設計 §4.26・機能設計 §2.19。test-unit/app-edit.yml の UT-610・UT-611・UT-631、app-edit-branches.yml の UT-W172)。
 import { describe, expect, it } from 'vitest';
 import { rectPolygon, type Volume } from '@bundle-editor/core/geometry';
-import { dragHeight, dragVolume, pickHandle, type Handle, type ScreenHandle } from '../../../src/renderer/edit/handles.ts';
+import { dragHeight, dragVolume, needsPressPoint, pickHandle, type Handle, type ScreenHandle } from '../../../src/renderer/edit/handles.ts';
 import { A, near } from './fixtures.ts';
 
 const rect = (v: Volume) => v.shape as Extract<Volume['shape'], { type: 'rect' }>;
@@ -141,5 +141,21 @@ describe('UT-W172 ハンドルの残りの枝: 選択なし・本体の当たり
     expect(r(dragMask2d(M, { kind: 'corner', index: 3 }, [20, 30], [22, 28]))).toEqual({ type: 'rect', latMin: 10, latMax: 22, lonMin: 28, lonMax: 40 });
     expect(r(dragMask2d(M, { kind: 'edge', index: 0 }, [10, 35], [-95, 35]))).toEqual({ type: 'rect', latMin: -90, latMax: 20, lonMin: 30, lonMax: 40 });
     expect(dragMask2d(M, { kind: 'vertex', index: 0 }, [10, 30], [0, 0])).toBe(M);
+  });
+});
+
+describe('UT-631 ハンドルを押した位置を使うのは高さ以外のハンドルだけ(上面の高さのハンドルは視線が底面の水平面と交わらなくても掴める)', () => {
+  it('UT-631 8 種のハンドル', () => {
+    const handles: Handle[] = [
+      { kind: 'vertex', index: 0 },
+      { kind: 'midpoint', index: 0 },
+      { kind: 'corner', index: 0 },
+      { kind: 'edge', index: 0 },
+      { kind: 'rotate' },
+      { kind: 'height', which: 'top' },
+      { kind: 'height', which: 'bottom' },
+      { kind: 'body' },
+    ];
+    expect(handles.map(needsPressPoint)).toEqual([true, true, true, true, true, false, false, true]);
   });
 });

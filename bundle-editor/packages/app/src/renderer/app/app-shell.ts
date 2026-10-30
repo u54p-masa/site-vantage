@@ -1,7 +1,7 @@
 // 全体(詳細設計 §4.22・§4.26)。格子・キー・ウィンドウの題と、編集のサービスへ値・地点・表示・ヘルパーの状態の変化を渡す配線。
 // 編集のキーは入力欄にフォーカスがあるとき・書き出し中は EditStore へ渡さない。
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
-import { EditStore } from '../services/edit-store.service.ts';
+import { EditStore, toolFitsMode } from '../services/edit-store.service.ts';
 import { ExportSession } from '../services/export-session.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
@@ -93,11 +93,12 @@ export class AppShell {
         this.#preview.setPano(pano);
       });
     });
-    // 置く道具を選んだまま表示を切り替えると、道具は「選ぶ」へ戻る(機能設計 §2.17)。
+    // 置く道具を選んだまま表示を切り替えると、道具は「選ぶ」へ戻る(機能設計 §2.17)。戻すのは切り替え後の表示に無い道具だけで、
+    // 「+ ボリューム」「+ 2D マスク」が切り替えと一緒に選んだ道具は残す(この effect は setTool の後に走るため)。
     effect(() => {
-      this.#nav.mode();
+      const mode = this.#nav.mode();
       untracked(() => {
-        if (this.#edit.tool() !== 'select' || this.#edit.placing() !== null) this.#edit.setTool('select');
+        if (!toolFitsMode(this.#edit.tool(), mode)) this.#edit.setTool('select');
       });
     });
     effect(() => {

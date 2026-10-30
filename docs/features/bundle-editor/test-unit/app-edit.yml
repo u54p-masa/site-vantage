@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調・ポインタの振り分け UT-600〜UT-626 / UT-W165〜UT-W167。詳細設計 §2.11・§4.26・§4.27・§4.29・§5.19〜§5.26)。読み取りプロセスと話す口(UT-627・UT-628 / UT-W168・UT-W169・UT-W192)は app-edit-ports.yml、分岐の網羅のために足した残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191)は app-edit-branches.yml。
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調・ポインタの振り分け UT-600〜UT-626・UT-629〜UT-631 / UT-W165〜UT-W167。詳細設計 §2.11・§4.26・§4.27・§4.29・§5.19〜§5.26)。読み取りプロセスと話す口(UT-627・UT-628 / UT-W168・UT-W169・UT-W192)は app-edit-ports.yml、分岐の網羅のために足した残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191)は app-edit-branches.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: renderer/edit は関数を直に呼ぶ。サービスは TestBed を使わずにクラスを直接作り、読み取りプロセスの口(maskOverlay・maskPreview・maskCount・maskCheckOutput の要求と応答、ヘルパーの状態の知らせ)と BridgeService は偽物、ProjectStore は閲覧の実物(UT-500〜UT-502 の偽の口でつなぐ)を渡す。読み取りプロセスから先(ヘルパー・書き出しの CLI)は app-edit-helper.yml・app-edit-process.yml が見る。時間は vi.useFakeTimers。浮動小数の比較は差 1e-9 以内。
 # 基準の値 V0: source・export { occlusion: { marginPx: 3 }, x: 1 }(知らない項目 x を含む)・volumes [A, B]・masks2d [M] のプロジェクト。A は rect { center [0, 0], width 4, depth 2, rotationDeg 0 }・z 0〜2、B は polygon (0,0)・(2,0)・(2,2)・(0,2)・z 0〜1、M は rect { latMin 10, latMax 20, lonMin 30, lonMax 40 }。
@@ -463,6 +463,54 @@ cases:
       1. a は starting で層を消し、ready で精密の重ね表示の要求を 1 回送る。b は重ね表示もプレビューも要求しない。
       2. c は maskCount を送らない。c・d の一覧の効く範囲は「—」、属性の写るパノラマは「数えられません」(どちらも辞書の文言)。f は maskCount を送る(控えるのは読み取りプロセス)。
       3. e は層を消し、ビューに理由を出さない(NVR_FORMAT の失敗の UT-617 との差)。
+
+  - id: UT-629
+    type: blackbox
+    title: "多角形は最初の頂点のクリック・ダブルクリック・Enter のどれで閉じても EditStore が足し、3D は始めの床の高さ、2D は今の地点を対象にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/edit-store.service.ts EditStore の clickPolygon・closePolygon・handleKey の Enter・setMask2dTarget"
+    design_ref: "detailed-design.md §5.19、detailed-design.md §4.26、functional-design.md §2.18、functional-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      V0 で (0,0)・(4,0)・(4,4)・(0,4) を置き a. 3D を床 1.5 で始めて Enter b. 3D を床 −0.5 で始めて closePolygon(ダブルクリック)c. 3D を床 2 で始めて最初の頂点から 3 px をクリック d. 2D を口をつながずに Enter e. 2D を口 { dataset ds-a, index 3 } につないで closePolygon f. 口を外して 2D を closePolygon
+    expected: |-
+      1. a は 4 点の多角形のボリュームを足し(z 1.4〜3.5)、選択中にし、道具は選ぶ・下書きなし・取り消せる。
+      2. b は z −0.6〜1.5(床の高さが 0 にならない)、c は z 1.9〜4。
+      3. d・f は 2D マスクを足さず下書きを捨てる。e は対象 ds-a・3 の 4 点の多角形を足して選択中にする。
+
+  - id: UT-630
+    type: blackbox
+    title: "道具がその表示の道具の列にあるか: 「選ぶ」はどちらにもあり、点群はボリュームの道具、パノラマは 2D マスクの道具だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-store.service.ts の toolFitsMode(AppShell の表示の切り替えで道具を戻す判定)"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.17、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      道具 select・volumeRect・volumePolygon・maskRect・maskPolygon と表示 cloud・pano の 10 通り
+    expected: |-
+      1. cloud で真になるのは select・volumeRect・volumePolygon だけ。
+      2. pano で真になるのは select・maskRect・maskPolygon だけ(「+ ボリューム」で点群表示に切り替えて選んだ volumeRect は戻されない)。
+
+  - id: UT-631
+    type: blackbox
+    title: "ハンドルを押した位置を使うのは高さ以外のハンドルだけ(上面の高さのハンドルは視線が底面の水平面と交わらなくても掴める)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/handles.ts の needsPressPoint"
+    design_ref: "detailed-design.md §5.19、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: true
+    input: |-
+      頂点・中点・角・辺・回転・上面の高さ・底面の高さ・本体の 8 種のハンドル
+    expected: |-
+      1. 上面の高さ・底面の高さだけが偽、ほかの 6 種は真。
 
   - id: UT-W165
     type: whitebox

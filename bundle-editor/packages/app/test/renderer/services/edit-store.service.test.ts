@@ -1,10 +1,10 @@
-// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612、app-edit-branches.yml の UT-W177)。
+// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612・UT-629・UT-630、app-edit-branches.yml の UT-W177)。
 // ProjectStore は閲覧の実物を偽の口(fakes.ts)でつなぐ。
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import { EditHistory } from '../../../src/renderer/edit/edit-history.ts';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
-import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
+import { EditStore, toolFitsMode, type EditTool } from '../../../src/renderer/services/edit-store.service.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
 import { A, B, v0 } from '../edit/fixtures.ts';
 import { fakeProjectDeps } from './fakes.ts';
@@ -353,5 +353,67 @@ describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無�
     w.edit.cancelPending();
     w.edit.clickPolygon('volume', [0, 0], 100, -0.5);
     expect(w.edit.placingFloorZ()).toBe(-0.5);
+  });
+});
+
+describe('UT-629 多角形は最初の頂点のクリック・ダブルクリック・Enter のどれで閉じても EditStore が足し、3D は始めの床の高さ、2D は今の地点を対象にする', () => {
+  const square = (w: ReturnType<typeof world>, kind: 'volume' | 'mask2d', floorZ: number): void => {
+    w.edit.clickPolygon(kind, [0, 0], 100, floorZ);
+    w.edit.clickPolygon(kind, [4, 0], 100);
+    w.edit.clickPolygon(kind, [4, 4], 100);
+    w.edit.clickPolygon(kind, [0, 4], 100);
+  };
+
+  it('UT-629 1. Enter で閉じた 3D の多角形は床 1.5 の高さで足され、選択中になり、道具は「選ぶ」へ戻る', () => {
+    const w = world();
+    w.edit.setTool('volumePolygon');
+    square(w, 'volume', 1.5);
+    expect(w.edit.handleKey({ key: 'Enter' })).toBe(true);
+    const added = w.v().volumes[2]!;
+    expect(added.shape).toEqual({ type: 'polygon', points: [[0, 0], [4, 0], [4, 4], [0, 4]] });
+    expect([added.zBottom, added.zTop]).toEqual([1.4, 3.5]);
+    expect(w.edit.selection()).toEqual({ id: added.id, vertex: null });
+    expect([w.edit.tool(), w.edit.placing()]).toEqual(['select', null]);
+    expect(w.history.canUndo).toBe(true);
+  });
+
+  it('UT-629 2. ダブルクリック(closePolygon)で閉じても床の高さは始めの床(0 にならない)、最初の頂点のクリックでも同じ', () => {
+    const w = world();
+    w.edit.setTool('volumePolygon');
+    square(w, 'volume', -0.5);
+    expect(w.edit.closePolygon()).toEqual([[0, 0], [4, 0], [4, 4], [0, 4]]);
+    expect([w.v().volumes[2]!.zBottom, w.v().volumes[2]!.zTop]).toEqual([-0.6, 1.5]);
+    w.edit.setTool('volumePolygon');
+    square(w, 'volume', 2);
+    expect(w.edit.clickPolygon('volume', [0, 0], 3)).not.toBeNull();
+    expect([w.v().volumes[3]!.zBottom, w.v().volumes[3]!.zTop]).toEqual([1.9, 4]);
+    expect(w.v().volumes).toHaveLength(4);
+  });
+
+  it('UT-629 3. 2D は今の地点の口が返す対象で足し、口が無い・null なら足さずに下書きだけを捨てる', () => {
+    const w = world();
+    w.edit.setTool('maskPolygon');
+    square(w, 'mask2d', 0);
+    expect(w.edit.handleKey({ key: 'Enter' })).toBe(true);
+    expect(w.v().masks2d).toHaveLength(1);
+    expect(w.edit.placing()).toBeNull();
+    w.edit.setMask2dTarget(() => ({ dataset: 'ds-a', index: 3 }));
+    square(w, 'mask2d', 0);
+    expect(w.edit.closePolygon()).not.toBeNull();
+    const m = w.v().masks2d[1]!;
+    expect([m.target, m.shape]).toEqual([{ dataset: 'ds-a', index: 3 }, { type: 'polygon', points: [[0, 0], [4, 0], [4, 4], [0, 4]] }]);
+    expect(w.edit.selection()?.id).toBe(m.id);
+    w.edit.setMask2dTarget(null);
+    square(w, 'mask2d', 0);
+    w.edit.closePolygon();
+    expect(w.v().masks2d).toHaveLength(2);
+  });
+});
+
+describe('UT-630 道具がその表示の道具の列にあるか: 「選ぶ」はどちらにもあり、点群はボリュームの道具、パノラマは 2D マスクの道具だけ', () => {
+  it('UT-630 5 つの道具 × 2 つの表示', () => {
+    const tools: EditTool[] = ['select', 'volumeRect', 'volumePolygon', 'maskRect', 'maskPolygon'];
+    expect(tools.filter((t) => toolFitsMode(t, 'cloud'))).toEqual(['select', 'volumeRect', 'volumePolygon']);
+    expect(tools.filter((t) => toolFitsMode(t, 'pano'))).toEqual(['select', 'maskRect', 'maskPolygon']);
   });
 });
