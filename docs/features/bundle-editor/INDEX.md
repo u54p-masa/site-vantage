@@ -23,26 +23,26 @@
 | | 　2.5. PLY (L146) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
 | | 　2.6. プロジェクトファイルのスキーマ (L155) | 4.0KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
 | | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L190) | 2.3KB | もの | 置き場 | 作る時 | 消す時 | |
-| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 18.8KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
-| | 　1.5. アプリのファイル構成 (L3) | 2.6KB |  |
+| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 19.2KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
+| | 　1.5. アプリのファイル構成 (L3) | 2.7KB |  |
 | | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.5KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
-| | 　1.7. アプリと既存コードの結合点 (L50) | 0.8KB | core: 公開 API と §3.8・§3.12 で足す口と、幾何の入口(§1.9)だけを使う。方… |
+| | 　1.7. アプリと既存コードの結合点 (L50) | 1.0KB | core: 公開 API と §3.8 で足す口と、幾何の入口(§1.9)だけを使う(§3.12 で… |
 | | 　2.8. 構造の要約(読み取りプロセス → レンダラ) (L57) | 1.5KB | open の結果で、型の正は shared/summary.ts。構造化複製で送れる値だけにする。位… |
 | | 　2.9. 地図の素材と site_model.json の読み方 (L74) | 1.3KB | 対象 | エントリ名 | 読む値 | |
-| | 　2.10. アプリの一時作業領域 (L86) | 1.2KB | 点群の作業領域は、読み取りプロセスが最初の cloudPrepare で親フォルダ(メインが決めて … |
+| | 　2.10. アプリの一時作業領域 (L86) | 1.3KB | 点群の作業領域は、読み取りプロセスが最初の cloudPrepare で親フォルダ(メインが決めて … |
 | | 　3.8. core の公開 API に足すもの (L93) | 1.1KB | 名前 | 変更 | 責務 | |
 | | 　3.9. preload の口と ipc (L104) | 1.8KB | window に出す口の型 BundleEditorBridge とチャネル名(be: で始める)の… |
 | | 　3.10. 読み取りプロセスの口(MessagePort) (L122) | 4.0KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
 | | 　3.11. アプリの辞書 (L157) | 1.1KB | アプリの辞書 src/renderer/i18n/ja.json はアプリの文言だけを持つ。名前空間… |
-| [detailed-design/03-interface.md](detailed-design/03-interface.md) | (全体) | 21.5KB | index.ts が値として export するのはこの表の 21 個だけで、表と index.ts… |
+| [detailed-design/03-interface.md](detailed-design/03-interface.md) | (全体) | 26.7KB | index.ts が値として export するのはこの表の 21 個だけで、表と index.ts… |
 | | 3. I/F 詳細設計(API / I/F ファイル) (L3) | 0.0KB |  |
 | | 　3.1. core の公開 API (L5) | 4.1KB |  |
 | | 　3.2. エラー (L34) | 3.6KB | core が投げる例外は BundleEditorError だけで、code(下表)・params… |
 | | 　3.3. 警告 (L69) | 1.5KB | onWarning に { code, params } で渡し、処理は続ける。code は DUP… |
 | | 　3.4. 進捗イベント (L84) | 1.0KB | onProgress に { phase, done, total, entry } を渡す。pha… |
-| | 　3.5. CLI のコマンドと終了コード (L88) | 1.9KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
-| | 　3.6. --json の形 (L105) | 6.6KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
-| | 　3.7. 表示文言の辞書 (L162) | 2.4KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
+| | 　3.5. CLI のコマンドと終了コード (L88) | 7.0KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
+| | 　3.6. --json の形 (L149) | 6.6KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
+| | 　3.7. 表示文言の辞書 (L206) | 2.4KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
 | [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 25.5KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
 | | 　4.20. メイン(main/) (L3) | 2.1KB |  |
 | | 　4.21. 読み取りプロセス(reader/) (L13) | 4.0KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
@@ -58,7 +58,7 @@
 | | 　5.16. 2D 地図の合成と階 (L120) | 0.3KB | 地図を持つデータセットごとに mapAssets を求め、createImageBitmap で復号… |
 | | 　5.17. プロジェクト・閉じる・切り替え (L125) | 1.1KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
 | | 　5.18. 単体試験の合成データと試験用の口 (L132) | 3.3KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
-| [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 25.3KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
+| [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 25.4KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
 | | 　4.12. マスクの計画(mask/plan.ts) (L3) | 2.6KB |  |
 | | 　4.13. 方向と画素(mask/projection.ts) (L17) | 2.8KB | 式は機能設計 §3.9 のとおり。局所座標の方向 d をサイト座標へは siteQuaternion… |
 | | 　4.14. 柱と 2D マスクの判定(mask/geometry.ts) (L29) | 2.5KB | 点の内外: 高さ → 外接矩形 → 多角形。多角形は先に辺の上(外積が 0 で線分の範囲)なら中とし… |
@@ -70,7 +70,7 @@
 | | 　5.8. マスクを当てる書き出しの流れ (L103) | 1.1KB | 1. §5.1 のとおり開く。出力先の検査に続けてレポートの書き先を検査する(§4.18)。 |
 | | 　5.9. パノラマ 1 枚(nvrMask) (L114) | 0.5KB | 1. nvr を解析し(§2.3)、深度タイルを全部復号して大きさを検査する(§4.13)。 |
 | | 　5.10. 平均色の集計(段 3) (L121) | 0.7KB | 1. 集計の候補ノードを持つデータセットごとに、候補ノードを元の offset の昇順に並べる。 |
-| [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 28.5KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
+| [detailed-design/04-05-program-flow.md](detailed-design/04-05-program-flow.md) | (全体) | 30.8KB | yauzl を lazyEntries・autoClose: false・decodeStrings… |
 | | 4. 関数・クラス等プログラムレベル設計 (L3) | 0.0KB |  |
 | | 　4.1. ZipReader (L5) | 1.0KB |  |
 | | 　4.2. ZipWriter と records (L13) | 2.1KB | records.ts はローカルヘッダ・中央ディレクトリの記録・ZIP64 の拡張フィールド・ZIP… |
@@ -82,42 +82,42 @@
 | | 　4.8. 書き出しの流れ(pipeline) (L58) | 1.2KB | plan.ts はエントリごとの扱いを決める: copy・nvr(データセットとパノラマの番号)・c… |
 | | 　4.9. worker プール (L65) | 2.6KB | WorkerPool は「仕事を渡して結果の Promise を得る」「閉じる」の 2 つの口を持ち… |
 | | 　4.10. 非破壊の判定(output-guard) (L77) | 1.2KB | 入力は realpath、出力先は在れば realpath、無ければ親フォルダの realpath … |
-| | 　4.11. CLI (L84) | 2.4KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
-| | 5. 主要な処理のプログラムレベル処理フロー (L92) | 0.0KB |  |
-| | 　5.1. 開くと仕分け(段 1・2) (L94) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND。§4.10 の判定の最初に置く)… |
-| | 　5.2. 書き出しのループ(段 3・4) (L102) | 1.4KB | 1. 書き始める前に、変換の単位の総数を数えて進捗の transform を始める(点群は hier… |
-| | 　5.3. 点群のまとまり (L112) | 0.7KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
-| | 　5.4. 検証(段 5。roundtrip のみ) (L119) | 1.3KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
-| | 　5.5. 中断と後片付け (L127) | 1.5KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
-| | 　5.6. init (L134) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
-| | 　5.7. 単体試験の合成データ (L140) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
-| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 11.0KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
-| | 6. 対応関係 (L3) | 6.8KB |  |
-| | 7. 既知の制約 (L51) | 4.0KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
-| [detailed-design/08-app-edit.md](detailed-design/08-app-edit.md) | (全体) | 37.4KB | 閲覧の構成(§1.5)に、書き出しプロセスのフォルダ exporter/ と、レンダラの編集の判定 … |
-| | 　1.8. 編集で足すファイル (L3) | 3.1KB |  |
-| | 　1.9. core の幾何の入口 (L29) | 2.7KB | packages/core/src/geometry.ts を入口にし、package.json の… |
-| | 　1.10. `shared/pano-geometry.ts` の置き換え (L47) | 1.5KB | 閲覧(03)で shared/pano-geometry.ts に持った機能設計 §3.9 の式を、… |
-| | 　2.11. 編集の状態 (L56) | 2.3KB | 正はプロジェクトの値で、閲覧の ProjectStore.value がそのまま持つ(機能設計 §4… |
-| | 　2.12. 結果の持ち方(重ね表示・数え上げ・プレビュー) (L74) | 1.3KB | もの | 持つ所 | 鍵 | 捨てる時 | |
-| | 　3.12. core の公開 API に足すもの(編集) (L88) | 3.1KB | 名前 | 責務 | |
-| | 　3.13. 読み取りプロセスの口に足すもの (L105) | 2.1KB | 型の正は shared/protocol.ts。マスクの op は Scheduler の列に入れず… |
-| | 　3.14. preload の口に足すもの (L120) | 1.1KB | 型とチャネル名の正は shared/bridge-api.ts(チャネルは be:export: で… |
-| | 　3.15. メインと書き出しプロセスの口 (L134) | 1.1KB | 型の正は shared/export-protocol.ts。メインと書き出しプロセスは paren… |
-| | 　3.16. 辞書に足すもの (L151) | 0.4KB | 名前空間 edit・maskList・maskAttr・export を足し、confirm・app… |
-| | 　4.26. 編集の判定とサービス(renderer/edit・services) (L156) | 2.3KB | 名前 | 受け持ち | |
-| | 　4.27. 編集のビュー(renderer/view) (L176) | 1.9KB | EditLayer: ボリュームの辺・面・ハンドルと 2D マスクの輪郭。隠れる辺は深度の比較を逆に… |
-| | 　4.28. マスクの worker(reader) (L186) | 1.9KB | MaskWorkers が worker_threads を 2 本(急ぐ・数え上げ)持つ。最初のマ… |
-| | 　4.29. 書き出しのホストと書き出しプロセス(main・exporter) (L196) | 4.3KB | ExportHost は書き出しプロセスを 1 つまで持ち、次の状態で動く。 |
-| | 　5.19. 置く・直す (L225) | 1.3KB | 1. ポインタを EditPointer が振り分ける(§4.27)。置く道具なら placemen… |
-| | 　5.20. 取り消し・やり直し (L235) | 0.5KB | 1. EditHistory.undo が前の { volumes, masks2d } を返し、E… |
-| | 　5.21. 保存と未保存(編集の追加) (L243) | 0.2KB | 確かめる操作(機能設計 §2.25)は閲覧の confirmUnsaved の流れ(§5.11・§5… |
-| | 　5.22. 重ね表示 (L247) | 0.9KB | 1. パノラマ表示で、最下段の表示を始めた後(地点の移動の後)と、ボリュームの形・高さ・パノラマへの… |
-| | 　5.23. 数え上げ (L256) | 0.9KB | 1. 契機(機能設計 §4.20)のたびに 0.5 秒の待ちを張り直し、満了で全ボリュームと隠れの設… |
-| | 　5.24. プレビュー (L265) | 0.7KB | 1. ON の間、契機(機能設計 §2.21)ごとに世代を進め、今の地点の「ぼかす」のボリューム・そ… |
-| | 　5.25. 書き出し(開始・進捗・終わり) (L271) | 0.8KB | 1. 「書き出す」で export-form が設定を値の export に書き込み(履歴の外)、未… |
-| | 　5.26. 中止・異常終了・閉じる (L278) | 0.5KB | 中止の後に done が先に来たら終わった表示にする(中止より先に書き終えた。出力は残る)。 |
-| | 　5.27. 単体試験の合成データと試験用の口(編集) (L284) | 1.2KB | core: PanoramaMaskSession は §5.7 の合成 nvr(正距円筒・キューブ… |
+| | 　4.11. CLI (L84) | 4.4KB | main.ts は commander でコマンドを組み、各コマンドの関数を呼ぶ。コマンドの関数は … |
+| | 5. 主要な処理のプログラムレベル処理フロー (L103) | 0.0KB |  |
+| | 　5.1. 開くと仕分け(段 1・2) (L105) | 0.6KB | 1. 入力が在るファイルか確かめる(INPUT_NOT_FOUND。§4.10 の判定の最初に置く)… |
+| | 　5.2. 書き出しのループ(段 3・4) (L113) | 1.4KB | 1. 書き始める前に、変換の単位の総数を数えて進捗の transform を始める(点群は hier… |
+| | 　5.3. 点群のまとまり (L123) | 0.7KB | 1. metadata.json と hierarchy.bin を解凍してメモリに読み、octre… |
+| | 　5.4. 検証(段 5。roundtrip のみ) (L130) | 1.3KB | 1. 出力を ZipReader で開き直し、エントリ数・名前のバイト列・順を元と比べる。 |
+| | 　5.5. 中断と後片付け (L138) | 1.7KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
+| | 　5.6. init (L146) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
+| | 　5.7. 単体試験の合成データ (L152) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
+| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 12.1KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 6. 対応関係 (L3) | 7.2KB |  |
+| | 7. 既知の制約 (L52) | 4.7KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
+| [detailed-design/08-app-edit.md](detailed-design/08-app-edit.md) | (全体) | 42.7KB | 閲覧の構成(§1.5)に、レンダラの編集の判定 renderer/edit/ と、Electron … |
+| | 　1.8. 編集で足すファイル (L3) | 3.9KB |  |
+| | 　1.9. core の幾何の入口 (L34) | 1.9KB | packages/core/src/geometry.ts を入口にし、package.json の… |
+| | 　1.10. `shared/pano-geometry.ts` の置き換え (L51) | 0.9KB | 閲覧(03)で shared/pano-geometry.ts に持った機能設計 §3.9 の式を、… |
+| | 　2.11. 編集の状態 (L59) | 2.3KB | 正はプロジェクトの値で、閲覧の ProjectStore.value がそのまま持つ(機能設計 §4… |
+| | 　2.12. 結果の持ち方(重ね表示・数え上げ・プレビュー) (L76) | 1.6KB | もの | 持つ所 | 鍵 | 捨てる時 | |
+| | 　3.12. core の公開 API に足すもの(編集) (L91) | 3.4KB | 名前 | 責務 | |
+| | 　3.13. 読み取りプロセスの口に足すもの (L109) | 2.8KB | 型の正は shared/protocol.ts。マスクの op は Scheduler の列に入れず… |
+| | 　3.14. preload の口に足すもの (L127) | 1.7KB | 型とチャネル名の正は shared/bridge-api.ts(チャネルは be:export: と… |
+| | 　3.15. メインと外の Node の口 (L144) | 1.7KB | メインと書き出しの CLI、読み取りプロセスとマスクのヘルパーは、どちらも子プロセスの標準入出力で話… |
+| | 　3.16. 辞書に足すもの (L158) | 0.5KB | 名前空間 edit・maskList・maskAttr・export を足し、confirm・app… |
+| | 　4.26. 編集の判定とサービス(renderer/edit・services) (L164) | 3.0KB | 名前 | 受け持ち | |
+| | 　4.27. 編集のビュー(renderer/view) (L185) | 1.6KB | EditLayer: ボリュームの辺・面・ハンドルと 2D マスクの輪郭。隠れる辺は深度の比較を逆に… |
+| | 　4.28. マスクのヘルパーの持ち方(reader) (L194) | 3.1KB | MaskServiceHost が読み取りプロセスの中でマスクのヘルパー(CLI の mask-se… |
+| | 　4.29. 書き出しのホストと Node の確かめ(main) (L221) | 4.4KB | ExportHost は書き出しの CLI を 1 つまで持ち、次の状態で動く。レンダラの Expo… |
+| | 　5.19. 置く・直す (L266) | 1.0KB | 1. 置く道具は placement が頂点を受け、受け付けないときは理由を知らせの行に出す。点群表… |
+| | 　5.20. 取り消し・やり直し (L275) | 0.5KB | 1. EditHistory.undo が前の { volumes, masks2d } を返し、E… |
+| | 　5.21. 保存と未保存(編集の追加) (L283) | 0.2KB | 確かめる操作(機能設計 §2.25)は閲覧の confirmUnsaved の流れ(§5.11・§5… |
+| | 　5.22. 重ね表示 (L287) | 1.1KB | 1. パノラマ表示でヘルパーが ready のとき、最下段の表示を始めた後(地点の移動の後)と、ボリ… |
+| | 　5.23. 数え上げ (L297) | 1.0KB | 1. 契機(機能設計 §4.20)のたびに 0.5 秒の待ちを張り直し、満了で全ボリュームと隠れの設… |
+| | 　5.24. プレビュー (L306) | 0.9KB | 1. ON の間、契機(機能設計 §2.21)ごとに世代を進め、今の地点の「ぼかす」のボリューム・そ… |
+| | 　5.25. 書き出し(開始・進捗・終わり) (L314) | 1.5KB | 1. 「書き出す」で export-form が設定を値の export に書き込み(履歴の外)、未… |
+| | 　5.26. 中止・異常終了・閉じる (L325) | 0.6KB | 中止の後に done が先に来たら終わった表示にする(中止より先に書き終えた。出力は残る)。 |
+| | 　5.27. 単体試験の合成データと試験用の口(編集) (L331) | 1.6KB | core: PanoramaMaskSession は §5.7 の合成 nvr(正距円筒・キューブ… |
 | [detailed-design.md](detailed-design.md) | (全体) | 2.7KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 2.1KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 18.5KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |

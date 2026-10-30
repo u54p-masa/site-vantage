@@ -102,6 +102,50 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 - `--jobs` は 1 以上の整数。`--work-dir` は在るフォルダ。違えば引数の誤り。`--jobs` を省いたとき CLI は core へ `jobs` を渡さず(`WriteCommandOptions.jobs` は省略可)、既定の数は core が決める(§4.9。既定値を持つのは core の 1 か所だけ)。
 - SIGINT を受けたら AbortController を中断し、後片付けの完了を待って 130 で終える。後片付けの途中で 2 度目の SIGINT を受けたら、CLI が書き出しのコマンドの出力先のフォルダと `--work-dir`(無ければ OS の一時フォルダ)の直下から、自分の pid を名前に持つ `.partial` のファイルと `WORK_DIR_PREFIX` + pid で始まる作業領域だけを同期で消し、直ちに 130 で終える(他のプロセスのものは名前で除く。§2.7)。
 
+#### 3.5.1. `--progress-json` の行
+
+アプリから起こすための `export` の任意指定(ヘルプに出さない。commander の `hideHelp`)。付けると標準エラーに人が読む進捗・警告・エラーを出さず、下の JSON の行だけを 1 行 1 つで出す(端末かどうかに関わらない)。標準出力は `--json` の有無のとおり。
+
+| `t` | 項目 | 出す時 |
+|---|---|---|
+| `progress` | `phase`・`done`・`total`・`entry`(core の進捗イベントそのまま。間引かない) | 進捗イベントごと |
+| `warning` | `code`・`params` | 警告ごと |
+| `renamed` | `kind`(`bundle` / `report`)・`path`(絶対パス) | core の `onCommitted` ごと(改名の直後) |
+| `error` | `code`・`params`(`BundleEditorError`。それ以外の例外は `INTERNAL`) | 終了コード 2 で終える直前に 1 度 |
+| `result` | `maxRssBytes`・`elapsedMs` | 終了コード 0 で終える直前に 1 度 |
+
+- 間引きは読み手(アプリのメイン)が行う。CLI は件数を落とさない(最後の進捗を読み手が必ず届けられるようにするため)。
+- `renamed` を改名の後に出すのは、読み手がそれを見て消すものが、この書き出しが置いたものに限られるようにするため(改名の前に出すと、上書きの前の元のファイルを消しうる)。改名の後・行が読み手に届く前に kill された場合は残る(§7)。
+- 標準入力: `--progress-json` のときだけ標準入力を読み捨てで流し、`end`・`close`・`error` のどれかを 1 度目の SIGINT と同じ中断として扱う(後片付けの完了を待って 130)。付けないときは標準入力に触らない(`< /dev/null` で流すスクリプトがすぐ中断しないため)。標準入力の終わりの後に SIGINT を受けたら 2 度目として扱う。
+- 中断で終えるとき(130)は行を出さない。2 度目の中断の同期の後片付け(§3.5)でも行を出さない。
+- 引数の誤り(commander の段)は `--progress-json` を読む前に起きうるので、人が読む文言で出る。読み手は `error` の行が無い 2 を、起こし方の誤りとして扱う。
+
+#### 3.5.2. `mask-service` の行
+
+隠しサブコマンド `mask-service <bundle>`(ヘルプに出さない)。標準入力で要求を受け、標準出力へ応答と通知を返す。行は 1 行 1 JSON で、型の正は core の `mask/service-protocol.ts`(型だけ。幾何の入口から `export type` で出す)。標準エラーには何も約束しない(読み手は捨てる)。
+
+| 向き | `t` | 項目 |
+|---|---|---|
+| → | `req` | `id`(整数)・`op`・`args` |
+| → | `cancel` | `id`。応答済み・知らない `id` は無視 |
+| ← | `ready` | なし。bundle を開き、worker 2 本が開き終えた時に 1 度 |
+| ← | `res` | `id`・`ok: true`・`value`、または `id`・`ok: false`・`error: { code, params }`。要求ごとにちょうど 1 度(取り消し・差し替えは `ABORTED`) |
+| ← | `counted` | `id`・`pano`・`hits`(当たった鍵)・`examinedTiles`、または `id`・`pano`・`error: { code, params }`(その地点が読めない) |
+| ← | `fatal` | `code`・`params`。続けられない失敗(bundle を開けない・worker が止まった)の後、終了コード 2 で終える |
+
+| op | args → value | worker |
+|---|---|---|
+| `overlay` | `pano`(データセットと番号)・`volumes`(`[{ id, key, volume }]`。プロジェクトの形)・`occlusion`・`level`・`coarse` → 型・段の大きさ・`volumes: [{ id, rects: [{ face, x, y, width, height, classes }] }]`・`invalid`(正規化できなかった id) | 急ぐ |
+| `preview` | `pano`・`volumes`・`masks2d`・`export` → `tiles: [{ index, mime, data }]` | 急ぐ |
+| `checkOutput` | `input`・`project`・`output` → `checkExportOutput` の結果 | 急ぐ |
+| `count` | `volumes`(`[{ key, volume }]`)・`occlusion`・`items: [{ pano, keys }]` → 値なし(全 item の `counted` を出した後) | 後回し |
+
+- バイト列(`classes` の区分・`data` のタイル)は base64 の文字列で載せる。
+- 差し替え: 急ぐ worker は同時に 1 つの要求だけを走らせ、着手前の要求は op ごとに最後の 1 つだけ持つ(着手の順は `checkOutput` → `overlay` → `preview`)。差し替えられた要求と、取り消された着手前の要求は `ABORTED`。走っている `preview` の取り消しは `signal` で中断する。`count` は新しい `count` が来たら前のものを中断して `ABORTED` にする(中断は地点の区切りで見る)。
+- 正規化(`normalizeVolume`・`normalizeMask2d`)と既定値の解決(`resolveExportSettings`)は worker が行う。鍵は受けたものを返すだけで作らない。
+- 終わり方: 標準入力の終わりで worker を止めて bundle を閉じ、0 で終える。SIGINT も同じ。何も書かない(作業領域を作らない)ので後片付けは無い。
+- `count` の item の地点が nvr を読めないときは、その item に `error` を付けた `counted` を出して続ける(要求は失敗にしない)。`overlay`・`preview` の地点が読めないときは、その要求を core のコードで失敗させる。
+
 ### 3.6. --json の形
 
 数値はバイト・件数・ミリ秒。位置は `[x, y, z]`、向きは `[w, x, y, z]`(サイト座標)。

@@ -2,7 +2,7 @@
 
 ### 1.8. 編集で足すファイル
 
-閲覧の構成(§1.5)に、書き出しプロセスのフォルダ `exporter/` と、レンダラの編集の判定 `renderer/edit/` を足す。足すファイルは次のとおり(既存のファイルへの追記は各節で述べる)。
+閲覧の構成(§1.5)に、レンダラの編集の判定 `renderer/edit/` と、Electron の外の Node のプロセス(書き出しの CLI・マスクのヘルパー)を起こして話す口を足す。sharp を辿る処理(重ね表示・数え上げ・プレビュー・書き出し・出力先の検査)はアプリのプロセスでは動かさず、CLI 側(`packages/cli`)に置く(機能設計 §4.17)。
 
 ```
 packages/core/src/
@@ -10,48 +10,51 @@ packages/core/src/
   mask/normalize.ts      ボリュームと 2D マスクの正規化(plan.ts の planVolume・planMask2d を移す)
   mask/settings.ts       EXPORT_DEFAULTS・resolveExportSettings・STRENGTH_DEG_MAX(plan.ts・schema.ts から移す)
   mask/pano-session.ts   PanoramaMaskSession(§3.12)
+  mask/service-protocol.ts  mask-service の行の型(型だけ。§3.5.2)
+packages/cli/src/
+  mask-service/  service.ts(MaskService。行の読み書きと振り分け)・worker.ts(MaskServiceWorker)・worker-entry.ts(§4.11.1)
+  output/        progress-json.ts(--progress-json の行の書き手。§3.5.1)
 packages/app/src/
-  shared/    edit-keys.ts(volumeShapeKey・mask2d の対象と地点の鍵の対応)・export-protocol.ts(§3.15)・child-env.ts(§4.29)
-  main/      export-host.ts(ExportHost・書き出しの後片付け)・progress-throttle.ts
-  exporter/  exporter-entry.ts(parentPort の配線)・exporter-service.ts(ExporterService)
-  reader/    mask-workers.ts(MaskWorkers)・mask-worker-entry.ts・mask-worker.ts(MaskWorkerService)・hit-counter.ts・mask-worker-protocol.ts
+  shared/    edit-keys.ts(volumeShapeKey・2D マスクの対象と地点の鍵の対応)・export-lines.ts(--progress-json の行の読み手)
+  main/      node-locator.ts(NodeLocator)・export-host.ts(ExportHost)・export-cleanup.ts・progress-throttle.ts
+  reader/    mask-service-host.ts(MaskServiceHost)・hit-ledger.ts(HitLedger)・hit-counter.ts
   renderer/edit/      mask-ops.ts・edit-history.ts・placement.ts・handles.ts・mask-list.ts・export-form.ts・pano-mask-raster.ts
   renderer/services/  edit-store.service.ts・overlay.service.ts・hit-count.service.ts・preview.service.ts・export-session.service.ts
   renderer/view/      edit-layer.ts・overlay-layer.ts・edit-pointer.ts・point-pick.ts・highlight.worker.ts・highlight-core.ts
   renderer/app/       edit-toolbar.ts・mask-list-panel.ts・mask-attributes.ts・export-dialog.ts
 ```
 
-- 依存の向き(§1.5 を改める): core の公開 API(`@bundle-editor/core`)を import するのは `reader/` と `exporter/` だけ。幾何の入口(`@bundle-editor/core/geometry`)は `shared/`・`renderer/`・`reader/` が import してよい。`main/` はどちらも import しない(書き出しの判定は書き出しプロセスに行わせる。§4.29)。`exporter/` は `main/`・`reader/`・`renderer/` と互いに import しない。
+- 依存の向き(§1.5 を改める): core の公開 API(`@bundle-editor/core`)を import するのは `reader/` だけ。幾何の入口(`@bundle-editor/core/geometry`)は `shared/`・`renderer/`・`reader/` が import してよい。`main/` はどちらも import しない(`import type` も含めて)。アプリは CLI のコードを import しない(CLI はプロセスとして起こすだけ)。
+- 不変条件: `reader/` は公開 API のうち sharp を辿る口(`PanoramaMaskSession`・`checkExportOutput`・`exportBundle`)を呼ばない。Electron の中で sharp を読み込むと Linux で落ちるため(機能設計 §1.5)。単体試験は `reader/` の原文にこれらの名前が現れないことで見る。
+- `--progress-json` の行の型は CLI の書き手とアプリの読み手(`shared/export-lines.ts`)に 1 つずつ持つ(メインが core を import しないため)。食い違いは単体試験で書き手の出力を読み手に通して見る。mask-service の行の型は core の 1 か所に置く(読み取りプロセスは core を import できる)。
 - `renderer/edit/` は Angular・DOM・three に依存しない純粋な判定と値の操作だけを置き、vitest で試す。three の数学のクラスを要る判定(当たり・カメラ)は `view/` の純粋なクラスに置く(§1.5 と同じ規則)。
-- ビルド(`scripts/build.ts`)に 3 つの束を足す: `dist/exporter/exporter.mjs`(`exporter-entry.ts`)、`dist/exporter/worker-entry.js`(core の `workers/worker-entry.ts`)、`dist/reader/mask-worker.mjs`(`mask-worker-entry.ts`)。core の `ThreadPool` は自分のモジュールの URL の隣の `worker-entry.js` を開く(`resolveWorkerEntry`)ので、プールを束ねた `exporter.mjs` と同じフォルダに置けばそのまま解決できる(アプリの `package.json` は `"type": "module"` なので `.js` は ESM で読まれる)。
-- 置き方の UI は mmview2 の `pc-hide-volume/` のうち、変形の純関数(`pc-hide-volume-transform.ts`)とギズモの当たり・ドラッグの式を `renderer/edit/handles.ts` に写す。自己交差の判定だけは写さず core の `isSelfIntersecting` を使う(書き出しと同じ判定にするため)。
+- ビルド(`scripts/build.ts`)は、辞書の合成の後・esbuild の前に CLI を `tsc -b`(ルートの `packages/cli`。core も参照で一緒にビルドされる)でビルドし、失敗したらその終了コードで止める。アプリが起こすのは `packages/cli/dist/main.js` で、束を足さない(CLI の worker と core の worker はそれぞれの `dist` の隣のファイルを開くので、tsc の出力のまま動く)。
+- ハンドルの式は mmview2 の `pc-hide-volume/` から `renderer/edit/handles.ts` に写す。自己交差の判定だけは写さず core の `isSelfIntersecting` を使う(書き出しと同じ判定にするため)。
 
 ### 1.9. core の幾何の入口
 
 `packages/core/src/geometry.ts` を入口にし、`package.json` の `exports` に `"./geometry"` を足す(公開 API の `"."` は変えない)。機能設計 §3.15 の 4 つの口に、レンダラが 2 か所目を持たずに済むよう書き出し設定の既定値とレポートの置き場の名前を足して出す。
 
-| 口 | 出すもの(元のモジュール) |
+| 口 | 元のモジュール |
 |---|---|
-| 方向と画素 | `mask/projection.ts` の `rotateByQuat`・`equirectDirection`・`equirectPosition`・`cubeDirection`・`cubePosition`・`levelGeometry`・`pixelsPerDegree`・`LEVEL_COUNT`・`FACE` |
-| ボリュームの判定 | `mask/geometry.ts` の `pointInPrism`・`rayEntry`・`sphereCone`・`inCone`・`isSelfIntersecting`・`rectPolygon`・`toCounterClockwise`、`mask/normalize.ts` の `normalizeVolume` |
-| 2D マスクの形 | `mask/geometry.ts` の `unwrapLongitudes`・`enclosesPole`・`mask2dContains`・`latLonOf`、`mask/normalize.ts` の `normalizeMask2d` |
-| 座標の変換 | `bundle/transform.ts` の `siteTransformOf`・`toSitePose`、`mask/geometry.ts` の `toSite`・`transformBox` |
-| 書き出し設定・レポート | `mask/settings.ts` の `EXPORT_DEFAULTS`・`resolveExportSettings`・`STRENGTH_DEG_MAX`、`mask/report.ts` の `reportPathFor` |
+| 方向と画素 | `mask/projection.ts` |
+| ボリュームの判定 | `mask/geometry.ts`・`mask/normalize.ts` の `normalizeVolume` |
+| 2D マスクの形 | `mask/geometry.ts`・`mask/normalize.ts` の `normalizeMask2d` |
+| 座標の変換 | `bundle/transform.ts`・`mask/geometry.ts` の `toSite`・`transformBox` |
+| 書き出し設定・レポート | `mask/settings.ts`・`mask/report.ts` の `reportPathFor` |
 
-- 型は `export type` で出す(`Volume`・`Mask2d`・`ProjectExport`・`ExportSettings`・`PlannedVolume`・`PlannedMask2d` など)。`project/schema.ts` は zod を値で読むので、型だけを辿らせ値では辿らせない。
+- 型は `export type` で出す(mask-service の行の型を含む)。`project/schema.ts` は zod を値で読むので、型だけを辿らせ値では辿らせない。
 - 不変条件: 入口から値の import(`import type`・`export type` を除く)で辿れるモジュールは `node:` で始まる指定子・`sharp`・`yauzl`・`zod`・`fast-png` を import しない。単体試験は入口から import の指定子を辿って確かめる(ビルドの成否に頼らない。束ねる側が差し替えて通ってしまうため)。
-- 正規化の失敗は今までどおり `BundleEditorError`(`VOLUME_SELF_INTERSECT`・`MASK2D_ENCLOSES_POLE` など)で投げる。`errors.ts` は Node を読まないので入口から辿ってよい。
-- 解決の設定: レンダラは `tsconfig.renderer.json` の `paths` で、`main`・`reader`・`exporter` は esbuild の `alias` で、試験はルートの `vitest.config.ts` の `alias` で、どれも `packages/core/src/geometry.ts` へ向ける。既存の `@bundle-editor/core` の別名は前方一致で部分パスまで掴み `index.ts/geometry` に化けるので、`@bundle-editor/core/geometry` の別名を先に(vitest は配列の先頭に)置き、完全一致で引く。
+- 解決の設定: レンダラは `tsconfig.renderer.json` の `paths` で、`reader` は esbuild の `alias` で、試験はルートの `vitest.config.ts` の `alias` で、どれも `packages/core/src/geometry.ts` へ向ける。既存の `@bundle-editor/core` の別名は前方一致で部分パスまで掴み `index.ts/geometry` に化けるので、`@bundle-editor/core/geometry` の別名を先に(vitest は配列の先頭に)置き、完全一致で引く。
 - 移す関数は移す前と同じ値を返す(移した先を元のモジュールが import する)。書き出しの単体試験がそのまま回帰の番人になる。
 
 ### 1.10. `shared/pano-geometry.ts` の置き換え
 
 閲覧(03)で `shared/pano-geometry.ts` に持った機能設計 §3.9 の式を、§1.9 の入口の再 export に替える。ファイルと関数名は残し、閲覧のコードの import は書き換えない。
 
-- 再 export に替えるもの: `rotateByQuat`・`equirectDirection`・`equirectPosition`・`cubeDirection`・`cubePosition`・`LEVEL_COUNT`・型の `Vec3`・`Quat`・`FacePosition`。`PanoFormat` は core の `NvrFormat` の別名にする。
-- 残すもの: 区画の割り当てと視野の区画(`regionCell`・`regionOrigin`・`regionDirection`・`regionCone`・`visibleRegions`・`halfDiagonal`)、深度を引く位置(`pixelOfDirection`)、ベクトルの補助(`normalize`・`angleBetween`・`rotateByQuatInverse`。逆回転は core の `rotateByQuat` に共役を渡すだけにする)。これらはアプリの表示の都合で、§3.9 の式を持たない。
-- 移す順: (1) core に入口を足して単体試験を通す、(2) `pano-geometry.ts` の該当関数を再 export に替える、(3) 既存の `pano-geometry.test.ts` と閲覧の単体試験・機能試験を流す。`pano-geometry.test.ts` は手で決めた方向の期待値を持つ(§5.18)ので、置き換えで値が変わればここで落ちる。core と閲覧の式は字面まで同じなので値は変わらない見込み。
-- 依存の検査(UT-432)の規則を §1.8 の向きに改める: `shared/` は `./` と `@bundle-editor/core/geometry` だけ、`@bundle-editor/core` は `reader`・`exporter` だけ。
+- 再 export に替えるのは §3.9 の式(方向と画素の往復・四元数の回転・段の数)。残すのは区画の割り当てと視野の区画・深度を引く位置・ベクトルの補助で、これらはアプリの表示の都合だけを持つ(逆回転は core の `rotateByQuat` に共役を渡す)。
+- 既存の `pano-geometry.test.ts` は手で決めた方向の期待値を持つ(§5.18)ので、置き換えで値が変わればそこで落ちる。
+- 依存の検査(UT-432)の規則を §1.8 の向きに改める: `shared/` は `./` と `@bundle-editor/core/geometry` だけ、`@bundle-editor/core` は `reader` だけ、`main` は core のどちらの入口も指さない。
 
 ### 2.11. 編集の状態
 
@@ -66,91 +69,96 @@ packages/app/src/
 - 値の操作(`renderer/edit/mask-ops.ts`)は値を書き換えず新しい値を返す。変わらないマスクと `source`・`export` は同じ参照のまま渡し、オブジェクトのキーの順と知らない項目を保つ。未保存の印は文字列の比較(§4.22)なので、キーの順が変わると中身が同じでも印が立つため。
 - 履歴の前後は `volumes`・`masks2d` の配列の参照で持つ(写さない。値を書き換えないので参照で足りる)。取り消しは `{ ...value, volumes: before.volumes, masks2d: before.masks2d }` を入れる。これで保存した時点に戻ると文字列が一致して印が下りる。
 - 丸め(座標と高さ 0.001 m、角度 1° / 15°)と下限は、確定の時点(離した・属性の確定)で `mask-ops.ts` が当てる。ドラッグ中の下書きにも同じ関数を当てて描く(離した時に形が跳ねないため)。
-- 識別子はレンダラの `crypto.randomUUID()`。取り消し・やり直しで変えない。
 - 書き出し設定(`export`)は履歴の外。ダイアログの値の書き込みは `ProjectStore.setValue` を直に呼び、`EditHistory` を通さない。
 
-ボリュームの形の鍵 `volumeShapeKey`(`shared/edit-keys.ts`): 形(`shape` の型と数値)・`zBottom`・`zTop` と、解決した隠れの設定(`marginPx`・`toleranceM`)を決まった順で並べた文字列。名前・処理は含めない。数え上げの結果と見えの段の結果は、この鍵で引く(機能設計 §4.19・§4.20 の「形が変わったものだけを求め直す」)。レンダラと読み取りプロセスが同じ関数で作るので、両側の鍵は食い違わない。
+ボリュームの形の鍵 `volumeShapeKey`(`shared/edit-keys.ts`): 形(`shape` の型と数値)・`zBottom`・`zTop` と、解決した隠れの設定(`marginPx`・`toleranceM`)を決まった順で並べた文字列。名前・処理は含めない。数え上げの結果と見えの段の結果は、この鍵で引く(機能設計 §4.19・§4.20 の「形が変わったものだけを求め直す」)。レンダラと読み取りプロセスが同じ関数で作るので、両側の鍵は食い違わない。マスクのヘルパーは鍵を作らず、読み取りプロセスが付けた鍵をそのまま使う。
 
 ### 2.12. 結果の持ち方(重ね表示・数え上げ・プレビュー)
 
 | もの | 持つ所 | 鍵 | 捨てる時 |
 |---|---|---|---|
-| 深度と段の大きさ(`PanoramaMaskSession`) | マスクの worker ごと | 地点の鍵 | 急ぐ worker は今の地点だけ、数え上げの worker は最近の 16 地点 |
+| 深度と段の大きさ(`PanoramaMaskSession`) | マスクのヘルパーの worker ごと | 地点の鍵 | 急ぐ worker は今の地点だけ、後回しの worker は最近の 16 地点 |
 | 見えの段の結果 | 急ぐ worker のセッションの中 | `volumeShapeKey` + 精密 / 粗い | 地点を替えた時 |
-| 当たり(数え上げ) | 数え上げの worker | (地点の鍵, `volumeShapeKey`) → 当たったか | 読み取りプロセスを替えた時(bundle を開き直す) |
+| 当たり(数え上げ) | 読み取りプロセスの `HitLedger` | (地点の鍵, `volumeShapeKey`) → 当たった / 当たらない / 読めない | 読み取りプロセスを替えた時(bundle を開き直す) |
 | 数えた結果の表示 | `HitCountService` | `volumeShapeKey` → 数えた数・全数・写る地点の集合 | 鍵がどのボリュームにも使われなくなった時 |
 | 重ね表示の区分 | `OverlayService` | 地点・世代 | 地点を替えた時・新しい世代が届いた時 |
 | プレビューのタイル | `PreviewService` | 地点・世代 | OFF・地点の移動・bundle を閉じた時 |
 
 - どれもメモリの中だけに持ち、ファイルに書かない(機能設計 §4.25)。
-- 当たりの数え上げは worker が当たったかどうかを鍵ごとに覚えているので、数え上げを止めて(書き出し中・要求の差し替え)もう一度頼むと、変わらないボリュームは数え終えた所から続く。
+- 当たりを読み取りプロセスに持つのは、ヘルパーを起こし直しても数え終えた分を失わないため(機能設計 §4.20)。ヘルパーの中の表(深度・見え)は起こし直すと空から作り直す。
+- 数え上げを止めて(書き出し中・要求の差し替え・ヘルパーの起こし直し)もう一度頼むと、`HitLedger` に無い組だけを数えるので、変わらないボリュームは数え終えた所から続く。
 
 ### 3.12. core の公開 API に足すもの(編集)
 
 | 名前 | 責務 |
 |---|---|
-| `PanoramaMaskSession.open(bytes, format, entry)` | nvr を解析し、深度を全部復号して大きさを検査し、段の大きさを仮定する(§5.9 の手順 1 と §4.13 の仮定)。失敗は書き出しと同じコード(`NVR_FORMAT`・`DEPTH_FORMAT` など) |
+| `PanoramaMaskSession.open(bytes, format, entry)` | §5.9 の手順 1 と §4.13 の仮定まで。失敗は書き出しと同じコード |
 | `session.overlay(volumes, occlusion, { level, coarse })` | 機能設計 §3.16 の重ね表示の口。ボリュームごとに、指定の段の画素の区分(0 当たらない・1 当たって見えている・2 当たって隠れる)を当たる範囲を囲む矩形の中だけ返す |
-| `session.hits(volumes, occlusion)` | 当たりの数え上げの口。当たったボリュームの id を返す |
-| `session.preview(volumes, masks2d, settings, { signal })` | プレビューの口。最上段の変わったタイル(番号・MIME・バイト列)を返す |
+| `session.hits(volumes, occlusion)` | 当たりの数え上げの口。当たったボリュームの id と、診断として調べたタイルの数(`examinedTiles`)を返す |
+| `session.preview(volumes, masks2d, settings, { signal })` | プレビューの口。最上段の変わったタイルを返す |
 | `checkExportOutput({ input, project, output })` | 書き出しの前の出力先の検査。`checkOutput` を上書きの指定ありで呼び、同じファイル・親フォルダが無いは書き出しと同じコードで投げる。返すのは出力とレポートのパスと、既にあるもの(`bundle` / `report`) |
+| `exportBundle` の `onCommitted` | 出力の bundle・レポートを一時ファイルから改名した直後に `{ kind: 'bundle' \| 'report', path }` で呼ぶ(任意。CLI の `renamed` の行の出どころ。§3.5.1) |
 
+- これらの口(`onCommitted` を除く)を呼ぶのは CLI の `mask-service` だけ(§1.8 の不変条件)。
 - `volumes`・`masks2d` は正規化済み(`normalizeVolume`・`normalizeMask2d`)で受ける。どの口も渡されたボリュームを「ぼかす」として扱う(機能設計 §3.16)。
 - 3 段の分け方: `pano-mask.ts` の本体を、見え(`computeVisibility`)・対象(タイルごとの `evaluate` と 1 px の広げ)・ぼかし(`blurTilePixels`・`encodeTile`)の 3 つの関数に切り出し、`maskPanoramaWith` はそれを続けて呼ぶ形にする。書き出しの出力は変えない(既存の `nvrMask` の単体試験とバイト一致の試験が番人)。
 - `overlay` の `coarse` は見えの段だけを最下段の画素で求める(区分を出す段は `level` で別に決める)。区分は対象の段と同じ判定(画素の中心の視線と、余裕で広げた後の見えの印)で、1 px の広げは入れない。正距円筒で ±180° をまたぐ範囲は継ぎ目で 2 つの矩形に分け、キューブは面ごとに矩形を返す。
-- `hits` は対象の段の判定をタイルの順(書き出しと同じ)に行い、全ボリュームが当たった時点で打ち切る。段の大きさを確かめるため、対象を持った最初のタイルだけは書き出しと同じく復号し、仮定と違えばやり直す(画素は見ない)。これで当たりはレポートの `panoramas[].volumes` と同じになる。
+- `hits` は対象の段の判定をタイルの順(書き出しと同じ)に行い、全ボリュームが当たった時点で打ち切る。`examinedTiles` は判定に入ったタイルの数で、打ち切りが効いたかを試験で観測するためだけに返す(`onExamined` と同じ考え方。結果の当たりには関わらない)。段の大きさを確かめるため、対象を持った最初のタイルだけは書き出しと同じく復号し、仮定と違えばやり直す(画素は見ない)。これで当たりはレポートの `panoramas[].volumes` と同じになる。
 - `preview` は最上段のタイルだけを書き出しと同じ順と処理で作り、符号化し直して元と同じバイト列のタイルは返さない(§4.15)。返すタイルは書き出しの同じ番号のタイルとバイト一致する(ぼかしの縁はいつも元のタイルから引くので、下の段を処理しなくても変わらない)。`signal` はタイルの区切りごとに見て、中断なら `ABORTED`。
-- `open` で sharp を読み込む(`loadSharp`。段の大きさの仮定にタイルの見出しを読むため)。
 
 ### 3.13. 読み取りプロセスの口に足すもの
 
-型の正は `shared/protocol.ts`。マスクの op は `Scheduler` の列に入れず、マスクの worker(§4.28)へ回す(`priority` は `current` を付けるが使わない)。
+型の正は `shared/protocol.ts`。マスクの op は `Scheduler` の列に入れず、`MaskServiceHost`(§4.28)へ回す(`priority` は `current` を付けるが使わない)。
 
-| op | args → value | 差し替え |
-|---|---|---|
-| `maskOverlay` | 地点・ボリューム(プロジェクトの形)・隠れの設定(`export.occlusion`)・段・粗いか → 型・段の大きさ・ボリュームごとの矩形と区分(`Uint8Array`)・正規化できなかったボリュームの id | 着手前の前の `maskOverlay` は `ABORTED` で応答して捨てる |
-| `maskPreview` | 地点・「ぼかす」のボリューム・その地点の 2D マスク・書き出し設定 → 最上段の区画の番号・MIME・バイト列の配列 | 前の `maskPreview` は着手前なら捨て、走っていれば中断する(どちらも `ABORTED`) |
-| `maskCount` | 全ボリューム・隠れの設定 → 値なし(数え終えたら応答) | 前の `maskCount` は中断して `ABORTED`。worker の覚えた当たりは引き継ぐ |
+| op | args → value |
+|---|---|
+| `maskOverlay` | 地点・ボリューム(プロジェクトの形)・隠れの設定(`export.occlusion`)・段・粗いか → 型・段の大きさ・ボリュームごとの矩形と区分(`Uint8Array`)・正規化できなかったボリュームの id |
+| `maskPreview` | 地点・「ぼかす」のボリューム・その地点の 2D マスク・書き出し設定 → 最上段の区画の番号・MIME・バイト列の配列 |
+| `maskCount` | 全ボリューム・隠れの設定 → 値なし(数え終えたら応答) |
+| `maskCheckOutput` | bundle・プロジェクトファイル・出力のパス → `checkExportOutput` の結果。使えないときは core のコードで失敗 |
 
-- 数え上げの進み具合は新しいメッセージ `{ t: 'countProgress', id, volumes: [{ key, done, total, found }] }` で送る(`key` は `volumeShapeKey`、`found` は新たに写ると分かった地点の鍵)。要求の最初の 1 通は引き継いだ分を含む今の状態の全部、以後は地点を 1 つ数えるごとの差分。`progress` メッセージ(閲覧の `open` の段階)とは分ける(形が違い、件数がボリュームごとにあるため)。
-- 隠れの設定はレンダラが解決せずに渡し、worker が `resolveExportSettings` で既定値を埋める(書き出しと同じ場所で埋める)。
-- アプリのエラーコードに `MASK_WORKER_FAILED`(マスクの worker が 2 度続けて止まった。§4.28)を、警告コードに `MASK_PANO_UNREADABLE`(`pano` と原因の `code`。数え上げで読めなかった地点。1 地点 1 回)を足す。
+- 差し替え: 着手前の前の `maskOverlay`・`maskPreview` はヘルパーが `ABORTED` で応答して捨て、走っている `maskPreview` は中断する。`maskCount` は新しいものが来たら前のものを `ABORTED` にする。読み取りプロセスは差し替えを判定せず、取り消しと応答を中継するだけ(判定を 1 か所に置くため)。
+- 数え上げの進み具合は `{ t: 'countProgress', id, volumes: [{ key, done, total, found }] }` で送る(`key` は `volumeShapeKey`、`found` は新たに写ると分かった地点の鍵)。要求の最初の 1 通は `HitLedger` にある分を含む今の状態の全部、以後は地点を 1 つ数えるごとの差分。
+- ヘルパーの状態は `{ t: 'maskService', state }` で送る。`state` は `unavailable`(Node が使えない。理由はメインから別に届く)・`starting`(起動中・起こし直し中)・`ready`・`stopped`(続けて止まって起こし直しをやめた)。レンダラは `ready` 以外の間は重ね表示・プレビューを求めず、`ready` に戻ったら今の地点の重ね表示を求め直す。
+- 隠れの設定はレンダラが解決せずに渡し、ヘルパーの worker が `resolveExportSettings` で既定値を埋める(書き出しと同じ場所で埋める)。
+- アプリのエラーコードに `MASK_SERVICE_UNAVAILABLE`(Node が使えない・`stopped` の後の要求)・`MASK_SERVICE_EXITED`(`maskCheckOutput` の途中でヘルパーが止まった。送り直さない。§4.28)を、警告コードに `MASK_PANO_UNREADABLE`(`pano` と原因の `code`。数え上げで読めなかった地点。1 地点 1 回)を足す。
 - `maskOverlay`・`maskPreview` で地点の nvr が読めないときは、その要求を core のエラーのコードで失敗させる(レンダラはビューにその旨を出す。機能設計 §4.24)。
 
 ### 3.14. preload の口に足すもの
 
-型とチャネル名の正は `shared/bridge-api.ts`(チャネルは `be:export:` で始める)。
+型とチャネル名の正は `shared/bridge-api.ts`(チャネルは `be:export:` と `be:node:` で始める)。
 
 | 口 | 向き | 内容 |
 |---|---|---|
+| `nodeStatus()` | invoke | `{ ok: true }` か `{ ok: false, reason: 'notFound' \| 'tooOld' \| 'unlaunchable', version?, path? }`。起動時の確かめ(§4.29)が済むまで待って返す |
 | `exportOutputDialog(defaultPath)` | invoke | 保存のファイルダイアログ。パスか null |
-| `exportStart({ input, project, output })` | invoke | `started` / `cancelled`(上書きを断った)/ `{ invalid: { code, params } }`(出力先が使えない)/ `busy`(書き出し中) |
+| `exportConfirmOverwrite({ bundle, report })` | invoke | 既にあるファイルのパスを渡し、上書きの確認を出す。`true` / `false` |
+| `exportStart({ input, project, output, force })` | invoke | `started` / `busy`(書き出し中)/ `unavailable`(Node が使えない) |
 | `exportAbort()` | invoke | 中止を始める。書き出し中でなければ何もしない |
 | `onExportEvent(listener)` | メイン → レンダラ | `progress`(段階・件数・エントリ名)・`warning`・`done`(出力とレポートのパス・所要時間)・`aborted`・`failed`(`{ code, params }`)。解除の関数を返す |
 
 - 「書き出した bundle を開く」の未保存の確かめは、既存の `confirmUnsaved('openBundle')` を使う(種類を足さない)。
-- 上書きの確認と「書き出しを中止して閉じますか」はメインが出す(文言はメインが辞書から引く。§3.9 と同じ)。
+- 上書きの確認と「書き出しを中止して閉じますか」はメインが出す(文言はメインが辞書から引く。§3.9 と同じ)。出力先の検査はレンダラが読み取りプロセス経由で行い(§3.13)、メインは検査しない(core を import しないため)。
+- `exportStart` の `input`・`project`・`output` はメインが絶対パスであることだけを確かめる。中身の検査は CLI が始めに行う(§5.25)。
 
-### 3.15. メインと書き出しプロセスの口
+### 3.15. メインと外の Node の口
 
-型の正は `shared/export-protocol.ts`。メインと書き出しプロセスは `parentPort` の構造化複製で話す(レンダラとの port は持たない)。
+メインと書き出しの CLI、読み取りプロセスとマスクのヘルパーは、どちらも子プロセスの標準入出力で話す(Electron の中の口は使わない)。行の形は CLI の側に書く。
 
-| メッセージ | 向き | 内容 |
+| 組 | 起こす形 | 行の形 |
 |---|---|---|
-| `check` | メイン → | 入力・プロジェクトファイル・出力 |
-| `checked` | → メイン | `checkExportOutput` の結果か `{ code, params }` |
-| `start` | メイン → | 入力・プロジェクトファイル・出力・上書きの指定・一時作業領域の親フォルダ |
-| `abort` | メイン → | 中止 |
-| `progress`・`warning` | → メイン | core の進捗イベントと警告そのまま |
-| `done` | → メイン | 出力とレポートのパス・所要時間・最大 RSS(`ExportResult.maxRssBytes`) |
-| `aborted`・`failed` | → メイン | 中止を終えた / core のエラー(`{ code, params }`) |
+| メイン → 書き出しの CLI | `<node> <CLI の入口> export <bundle> --project <保存したプロジェクトファイル> -o <出力> --json --progress-json`、上書きを確認したときだけ `--force`。`--jobs`・`--work-dir` は渡さない | 標準エラーの行は §3.5.1、標準出力はレポートと同じ JSON(§3.6)、終了コードは §3.5 |
+| 読み取りプロセス → マスクのヘルパー | `<node> <CLI の入口> mask-service <bundle>` | 標準入出力の行は §3.5.2 |
 
-- 書き出しプロセスは `done`・`aborted`・`failed` のどれかを送ったら、自分の作業領域を消して終える。
-- 不変条件: 1 つの書き出しプロセスが受ける `start` は 1 回だけ(2 回目は `failed` の `INTERNAL`)。
+- `<node>` と `<CLI の入口>` はメインが起動時に決め(§4.29)、読み取りプロセスへは `init` の `maskService: { node, cliEntry } | null`(null は Node が使えない)で渡す。
+- どちらも `child_process.spawn` で、シェルを通さず、`windowsHide: true`、標準入出力は 3 本ともパイプにする。環境変数は起こす側の `process.env` のままにし、malloc の環境変数は付けない(CLI の入口が付ける。機能設計 §4.22)。
+- 終わりの判定は `close`(標準入出力が閉じ切った後)で行い、`exit` では行わない。`exit` の後にもパイプに読み残しがあり、標準出力の JSON と最後の行を取りこぼすため。
+- 標準出力・標準エラーの行のうち JSON として読めないもの(Node 自身の警告など)は捨てる。1 行の長さに上限は置かない(重ね表示の区分は数 MB の行になる。§7)。
 
 ### 3.16. 辞書に足すもの
 
-- 名前空間 `edit`・`maskList`・`maskAttr`・`export` を足し、`confirm`・`appError`(`MASK_WORKER_FAILED`・`EXPORT_PROCESS_EXITED`)・`appWarning`(`MASK_PANO_UNREADABLE`)に足す。書き出しの失敗は core のエラーの文言を使う(機能設計 §2.26)。
+- 名前空間 `edit`・`maskList`・`maskAttr`・`export` を足し、`confirm`・`appError`(`MASK_SERVICE_UNAVAILABLE`・`MASK_SERVICE_EXITED`・`EXPORT_PROCESS_EXITED`)・`appWarning`(`MASK_PANO_UNREADABLE`)に足す。書き出しの失敗は core のエラーの文言を使う(機能設計 §2.26)。
+- Node が使えないときとヘルパーを止めたときの知らせ(機能設計 §2.27)は `edit` の中に置く(名前空間を足さない)。
 - 「ボリューム N」は置いた時点の辞書の文言で値に書く(言語は ja 固定)。
 
 ### 4.26. 編集の判定とサービス(renderer/edit・services)
@@ -158,18 +166,19 @@ packages/app/src/
 | 名前 | 受け持ち |
 |---|---|
 | `mask-ops.ts` | 値の操作(足す・消す・形の置き換え・属性・多角形にする)、丸めと下限、次の既定の名前。§2.11 の不変条件はここだけが守る |
-| `EditHistory` | 前後の組の列と位置。`push`(やり直しを捨て、200 を超えたら古いものを捨てる)・`undo`・`redo`・`clear` |
+| `EditHistory` | 前後の組の列と位置(200 を超えたら古いものを捨てる) |
 | `placement.ts` | 置く道具の状態(機能設計 §2.17 の図)。矩形・多角形の頂点の受け付けと拒む理由(自己交差・極・上限・小さすぎ)を返す |
-| `handles.ts` | ハンドルの並び・当たり(中心の投影から 12 px、選択中のマスクだけ、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順)・ドラッグの式 |
-| `mask-list.ts` | 一覧の項目・左の一覧の「● N」・移り方(ボリュームを画面の 6 割に収めるカメラの位置、2D マスクの中心の方向) |
-| `export-form.ts` | ダイアログの初期値・強さの既定の切り替え・ボタンの文言・設定の書き込み・既定の出力先・進捗のエントリ名から表示名と番号を引く |
+| `handles.ts` | ハンドルの並び・当たり(選択中のマスクだけ、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順)・ドラッグの式 |
+| `mask-list.ts` | 一覧の項目・左の一覧の「● N」・移り方(ボリュームへのカメラの位置、2D マスクの中心の方向) |
+| `export-form.ts` | ダイアログの初期値・強さの既定の切り替え・設定の書き込み・既定の出力先・進捗のエントリ名から表示名と番号を引く |
 | `pano-mask-raster.ts` | 2D マスクの塗りの画素(core の `mask2dContains`)と輪郭の分割(緯度経度の直線を細かく分けた方向の列) |
 | `EditStore` | §2.11 の編集の状態。操作を `mask-ops` で値にして `ProjectStore.setValue` と `EditHistory.push` を 1 か所で行う。書き出し中は操作を受けない(`readOnly`) |
-| `OverlayService` | 重ね表示の要求・世代・区分の保持(§5.22) |
-| `HitCountService` | 数え上げの契機・待ち・結果の保持(§5.23) |
-| `PreviewService` | プレビューの要求・世代・差し替えるタイル(§5.24) |
-| `ExportSession` | ダイアログの開閉・書き出しの状態(なし / 書き出し中 / 中止しています / 終わった / 中止した / 失敗した)と状態の欄の行(§5.25) |
+| `OverlayService`・`HitCountService`・`PreviewService` | 重ね表示・数え上げ・プレビューの要求と結果(§5.22〜§5.24) |
+| `ExportSession` | ダイアログの開閉・書き出しの状態(§4.29 の図)と状態の欄の行・Node とヘルパーの状態から書き出しを押せるか(§5.25) |
 
+- ボリュームへ移るカメラの位置(機能設計 §2.22 の「画面の 6 割」): ボリュームの外接球(中心は柱の箱の中心、半径はその対角の半分)が、画面の縦と横のうち短い方の 6 割に収まる距離に置く。短い方の画角を f とすると距離は `r / sin(atan(0.6 · tan(f / 2)))`。向きは今のカメラの向き(水平の向きと俯角)のまま、視線が球の中心を通る位置にする。
+- 既定の出力名: 元の名前の最後の拡張子を外して `_masked.bundle` を付ける(`site.bundle` → `site_masked.bundle`、`site.zip` → `site_masked.bundle`、拡張子が無ければそのまま付ける)。拡張子の外し方は Node の `path.parse` の `name` と同じ規則(先頭の `.` だけの名前は拡張子と見ない)。
+- 強さの既定の切り替え(機能設計 §2.26)は `EXPORT_DEFAULTS` の方式ごとの値と比べる。試験は既定値を差し替えて行う(式を持たないので設計の手当ては要らない)。
 - `EditStore` の操作は、選択中のマスクが値から消えていれば(取り消しで消えた)選択を外す。選択は id で引くので、取り消しで戻ったマスクはまた選べる。
 - キーは `AppShell` が受けて `EditStore` へ渡す(入力欄にフォーカスがあるとき・書き出し中は渡さない)。
 
@@ -177,60 +186,91 @@ packages/app/src/
 
 - `EditLayer`: ボリュームの辺・面・ハンドルと 2D マスクの輪郭。隠れる辺は深度の比較を逆にした点線でもう 1 度描き、ハンドルは深度を見ずに最後に描く。
 - `OverlayLayer`: 区画と同じ割り当ての `CanvasTexture` を背景の球・立方体の内側に重ね、区分の矩形を塗り、区分の境目の画素を輪郭にする。2D マスクの塗りもこの層に描く(重ね表示と 2D マスクの塗りを書き出しと同じ画素の判定から作るため、three の図形では描かない)。
-- `EditPointer`: ポインタの振り分け(ハンドル → 置く道具 → `LookControls`・`OrbitControls` の順。ボタンと 5 px の扱いは機能設計 §2.17)。
-- `point-pick.ts`: 床の点の選び方(画面で 6 px 以内に描いている点のうち、カメラに最も近い点)。今描いているノードだけを、ノードの箱が押した画素の視線の 6 px の円錐に交わるものから見る。
-- パノラマ表示のカーソルの方向: カメラの視線(サイト座標)を地点の `siteQuaternion` の逆で局所へ移し、core の `latLonOf` で緯度経度にする。
-- 点の強調: `highlight.worker.ts`(Angular の module worker。同じオリジンなので CSP の `script-src 'self'` で読める)が `highlight-core.ts` の判定を走らせる。渡すのはノードの位置(float32 の写し)・ノードの箱の最小の角・データセットの `site_transform`・正規化したボリューム。返すのは点ごとの中かの印で、`CloudView` が色の属性を差し替える(元の色の配列は持ったまま戻す)。ノードは worker に持たせない(ノードの破棄と同期を取らずに済むため)。
+- `EditPointer`: ポインタの振り分けはハンドル → 置く道具 → 見回しの順。
+- `point-pick.ts`: 床の点は今描いているノードだけから選ぶ(ノードの箱が押した画素の視線の円錐に交わるもの)。
+- 点の強調: `highlight.worker.ts`(Angular の module worker。同じオリジンなので CSP の `script-src 'self'` で読める)が `highlight-core.ts` の判定を走らせる。渡すのはノードの位置(float32 の写し)・ノードの箱の最小の角・データセットの `site_transform`・正規化したボリューム。返すのは点ごとの中かの印で、`CloudView` が色の属性を差し替える(元の色の配列は持ったまま戻す)。ノードは worker に持たせない(ノードの破棄と同期を取らずに済むため)。強調は Node を要らないので、Node が使えないときも動く。
 - 強調の作り直しは、選択中のノードの中から描いている順に送り、古い世代の結果は捨てる。ドラッグの間は 200 ms おき(機能設計 §2.19)。
 
-### 4.28. マスクの worker(reader)
+### 4.28. マスクのヘルパーの持ち方(reader)
 
-- `MaskWorkers` が worker_threads を 2 本(急ぐ・数え上げ)持つ。最初のマスクの op で起こし、各 worker は `init` で bundle のパスを受けて core で読み取り専用に開く。
-- 起こす前に読み取りプロセスの主スレッドで sharp を読み込む(core §4.16 と同じく、ネイティブの共有ライブラリを worker より先に載せるため)。worker の V8 の若い世代の上限は core と同じ 16 MB にする(`WORKER_YOUNG_GENERATION_MB` の値を同じ名前で持ち、単体試験で core の値と一致を見る)。
-- 急ぐ worker は同時に 1 つの要求だけを走らせ、着手前の要求は種類ごとに最後の 1 つだけ持つ(重ね表示を先、プレビューを後)。
-- `MaskWorkerService`(worker の中身)は口の抽象を受け worker_threads に依存しない(`ReaderService` と同じ形。単体試験は主スレッドでつなぐ)。worker の URL は自分のモジュールの拡張子で `mask-worker-entry.ts` / `mask-worker.mjs` を選ぶ(core の `resolveWorkerEntry` と同じ考え方)。
-- 異常終了: 予期しない `exit`・`error` で起こし直し、走っていた要求を 1 度だけ送り直す。成功を挟まずに 2 度続けて止まったら、その worker の要求と以後の要求を `MASK_WORKER_FAILED` で応答する(閲覧の op は影響を受けない)。bundle を開き直すと読み取りプロセスごと替わるので数えは戻る。
-- `shutdown` は worker を止めてから作業領域を消し bundle を閉じる(worker が開いた bundle の記述子を残さないため。§4.21 の Windows の理由と同じ)。
-- `hit-counter.ts`(純粋): 数えの順を決める。数え直しの要るボリュームの集合について、各地点の「ボリュームの中心との水平の距離の最小」の昇順に並べる。数えている途中で集合が変われば、残りの地点を並べ直す。
+`MaskServiceHost` が読み取りプロセスの中でマスクのヘルパー(CLI の `mask-service`)を 1 つまで持ち、次の状態で動く。
 
-### 4.29. 書き出しのホストと書き出しプロセス(main・exporter)
+```mermaid
+stateDiagram-v2
+  [*] --> 使えない: init の maskService が null
+  [*] --> 起動中: open が成功した
+  起動中 --> 動作中: ready の行
+  動作中 --> 起動中: 異常終了(続けて止まった回数が 2 未満)
+  起動中 --> 起動中: 異常終了(続けて止まった回数が 2 未満)
+  起動中 --> 止めた: 異常終了(続けて止まった回数が 2)
+  動作中 --> 止めた: 異常終了(続けて止まった回数が 2)
+  動作中 --> 終わり: shutdown
+  起動中 --> 終わり: shutdown
+```
 
-`ExportHost` は書き出しプロセスを 1 つまで持ち、次の状態で動く。
+- 起こす時機: `open` が成功した直後(閲覧の最初の表示と並べる。機能設計 §4.23 の 3 秒)。`ready` までに来た要求は控えて、`ready` で送る。
+- 続けて止まった回数: 異常終了のたびに 1 足し、ヘルパーが要求に応答する(成功・失敗を問わない)たびに 0 に戻す。`ready` では戻さない。同じ要求で落ち続ける(起動はできるが特定の地点で落ちる)場合も 2 度で止めるため。
+- 異常終了: 止める指示をしていない `close`。走っていた・控えていた `maskOverlay`・`maskPreview` は新しいヘルパーへ送り直し、`maskCount` は `HitLedger` から残りを組み直して送る。`maskCheckOutput` は送り直さず `MASK_SERVICE_EXITED` で応答する(書き出しを始めない。§4.29)。
+- 止めた: 控えていた要求と以後の要求を `MASK_SERVICE_UNAVAILABLE` で応答する。bundle を開き直すと読み取りプロセスごと替わるので戻る(閲覧の op は影響を受けない)。
+- 要求の id は読み取りプロセスが振り直してレンダラの id と対にする(起こし直すと id の空間が変わるため)。
+- `HitLedger`(純粋)が当たりを持ち、`hit-counter.ts`(純粋)が数えの順を決める。数え直しの要るボリュームの集合について、各地点の「ボリュームの中心との水平の距離の最小」の昇順に並べ、地点ごとに数える鍵の組を作って `count` で送る。数えている途中で集合が変われば、前の `count` を取り消して残りを並べ直す。数えるのは nvr を持つ全地点(hidden を含む)。
+- 読めない地点: `counted` の行が `error` を持てば、`HitLedger` にその地点を「読めない」と記し、`MASK_PANO_UNREADABLE` を 1 地点 1 回出す。読めない地点は全数から外さず、数えた数には入れる(終わりを確定させるため)。
+- `shutdown`: ヘルパーの標準入力を閉じ、2 秒待って終わらなければ kill してから、作業領域を消して bundle を閉じる(§4.21 の順。ヘルパーが bundle を開いたまま Windows で残らないよう、読み取りプロセスより先に止める)。読み取りプロセスが異常終了したときは、ヘルパーは標準入力の終わりで自分で終わる(§3.5.2)。
+- ヘルパーは何も書かないので、異常終了の後片付けは要らない。
+
+### 4.29. 書き出しのホストと Node の確かめ(main)
+
+`ExportHost` は書き出しの CLI を 1 つまで持ち、次の状態で動く。レンダラの `ExportSession` の状態(図の後)と組で読む。
 
 ```mermaid
 stateDiagram-v2
   [*] --> 無し
-  無し --> 確かめ中: exportStart(プロセスを起こし check を送る)
-  確かめ中 --> 無し: 出力先が使えない・上書きを断った(プロセスを止める)
-  確かめ中 --> 書き出し中: start を送る
-  書き出し中 --> 中止中: exportAbort・閉じるで中止を選んだ
-  書き出し中 --> 後片付け: 異常終了
-  中止中 --> 後片付け: 10 秒たっても終わらない(kill)・異常終了
-  書き出し中 --> 無し: done・failed
-  中止中 --> 無し: aborted・done
-  後片付け --> 無し: 片付け終えて failed か aborted を知らせる
+  無し --> 書き出し中: exportStart(CLI を起こす)
+  書き出し中 --> 無し: 終了コード 0(done)・2(failed)・130(aborted)
+  書き出し中 --> 中止中: exportAbort・閉じるで中止を選んだ(標準入力を閉じる)
+  中止中 --> 無し: 終了コード 130(aborted)・0(done)・2(failed)
+  書き出し中 --> 後片付け: 起こせない(spawn の error)・ほかの終了コード・シグナルでの終了
+  中止中 --> 後片付け: 10 秒たっても終わらない(kill)・ほかの終了コード・シグナルでの終了
+  後片付け --> 無し: 片付け終えて failed(EXPORT_PROCESS_EXITED)か aborted(中止中から来たとき)を知らせる
 ```
 
-- 起こし方: `utilityProcess.fork(dist/exporter/exporter.mjs, [], { serviceName: 'bundle-editor-exporter', stdio: 'inherit', env })`。`env` は `shared/child-env.ts` の `childProcessEnv(platform, env)` で作る: Linux でまだ `MALLOC_MMAP_THRESHOLD_` が無ければ `MALLOC_MMAP_THRESHOLD_=262144` を足した `process.env` の写し、それ以外は `process.env` のまま。CLI の `reexecWithMallocEnv` と同じ規則(利用者が自分で決めた値は変えない)。
-- 値の出どころ: 値は CLI の `MALLOC_ENV`(core §4.11・§4.19)と同じで、メインは core も CLI も import しないので `child-env.ts` に値で持ち、単体試験で CLI の `MALLOC_ENV` と一致を見る(`APP_WORK_DIR_PREFIX` と同じ扱い)。§4.19 の実測の効き目(VLX の最大 RSS 1,179 MB → 811 MB)は、起動の時点で環境にあることが前提で、CLI は execve し直して、アプリは起こす時に渡して満たす。書き出しプロセスは自分を起こし直さない。
-- 読み取りプロセスも同じ `env` で起こす(マスクの worker がプレビューで同じ sharp の処理を行い、§4.23 の 900 MB の目安に同じ理由で効くため)。
-- 出力先の検査はメインの指示で書き出しプロセスが core の `checkExportOutput` で行う(機能設計 §4.22 の「メインが core と同じ判定」を、メインが core を import しない規則のまま満たすため)。メインは結果で上書きを訊き、断れば何も書かずにプロセスを止める。
-- 開始の直前に、メインは出力とレポートの今の有無と `stat`(bigint)の dev・ino を控える。後片付けではこれと違う(この書き出しが改名して置いた)ものだけを消す。上書きの前の古い出力を、改名の前に止まった書き出しの後片付けで消さないため。
-- 後片付け(kill の後・異常終了の後): (1) 一時作業領域の親フォルダの `bundle-editor-app-<書き出しプロセスの pid>-*`(§2.10 の `removeWorkDirsOf`)、(2) 出力先のフォルダの `.<出力の名前>.<pid>-*.partial` と `.<レポートの名前>.<pid>-*.partial`(core §2.7 の一時ファイルの名前)、(3) 控えと違う出力とレポート。一時ファイルの名前の形は `shared/export-protocol.ts` に値で持ち、単体試験で core の `tempSiblingPath` が作る名前と照らす。
-- 書き出しプロセスの作業領域: `ExporterService` が親フォルダの下に `bundle-editor-app-<自分の pid>-<乱数>` を作り、それを `exportBundle` の `workDir` に渡す(core はその中に自分の作業領域を作る)。名前の頭を読み取りプロセスとそろえるので、起動時の前回の残りの掃除(§2.10)がそのまま効く。
-- `ExporterService` は `exportBundle({ input, project, output, force, workDir, signal, onProgress, onWarning })` を呼ぶ。`jobs` と `pool` は渡さない(CLI の既定と同じ。機能設計 §4.22)。口の抽象を受け Electron に依存しない(単体試験だけ `pool: 'inline'` を差して主スレッドで回す)。
-- 進捗の中継: `ProgressThrottle` が 100 ms に 1 回までにまとめ、終わりのメッセージの前に保留中の最後の進捗を必ず送る。
-- 閉じる: `CloseGuard` は書き出し中なら先に「書き出しを中止して閉じますか」を訊き、中止を選べば `ExportHost` が無しに戻るのを待ってから未保存の確認へ進む。`before-quit` でも書き出しプロセスを中止して後片付けを終えてから進める。
+```mermaid
+stateDiagram-v2
+  [*] --> なし
+  なし --> 検査中: 保存して書き出す(保存の後に maskCheckOutput)
+  検査中 --> ダイアログ: 出力先が使えない(理由を出す)・上書きを断った
+  検査中 --> 失敗した: ヘルパーが止まった(MASK_SERVICE_EXITED・MASK_SERVICE_UNAVAILABLE)
+  検査中 --> 書き出し中: exportStart が started
+  書き出し中 --> 中止しています: 中止
+  書き出し中 --> 終わった: done
+  書き出し中 --> 失敗した: failed
+  中止しています --> 中止した: aborted
+  中止しています --> 終わった: done(中止より先に書き終えた)
+  中止しています --> 失敗した: failed
+```
+
+- 検査中に止まったときは書き出しを始めないので、出力は作られない。CLI が自分の検査(§5.25)の途中で止まったときは `ExportHost` の後片付けを通って `failed` になる(まだ何も作っていないので消すものは無い)。
+- `progress` は `ProgressThrottle` で 100 ms に 1 回までにまとめ、終わりを知らせる前に保留中の最後のものを必ず送る。`done` のレポートのパスは `renamed`(`report`)の行から取る。2 で `error` の行が無ければ(引数の誤りなど)`EXPORT_PROCESS_EXITED` にする。
+- 後片付け(kill の後・異常終了の後): 出力先のフォルダと OS の一時フォルダの直下から、名前に CLI の pid を持つ `.partial` のファイルと `bundle-editor-<pid>-` で始まる作業領域を消し(CLI の `removeLeftoversSync` と同じ規則)、続けて `renamed` の行で知らされたパスを消す。規則は `export-cleanup.ts` に値で持ち、単体試験で CLI の `removeLeftoversSync` と同じ結果になることを見る。pid は spawn の時点で控える(execve し直しても変わらない)。
+- メインが消すのは CLI が自分で片付けられなかった経路(kill・異常終了)だけ。終了コード 2・130 では CLI が片付け済み。
+- 閉じる: `CloseGuard` は書き出し中なら先に「書き出しを中止して閉じますか」を訊き、中止を選べば `ExportHost` が無しに戻るのを待ってから未保存の確認へ進む。`before-quit` でも中止して後片付けを終えてから進める。メインが落ちたときは CLI の標準入力が閉じ、CLI が自分で中断して後片付けをする。
+- 前回の残り: 起動時の掃除(§2.10)に、OS の一時フォルダの `bundle-editor-<pid>-*`(CLI の作業領域)のうち pid が生きていないものを足す。アプリと CLI の両方が落ちたときの残りを消すため。
+
+`NodeLocator` は起動時に 1 度だけ Node を確かめる(機能設計 §4.27)。
+
+- 見つけ方: `BUNDLE_EDITOR_NODE` があればそのパスだけを見る(在るファイルでなければ `unlaunchable`)。無ければ `PATH` を順に探す(win32 では `PATHEXT` の拡張子を付ける)。無ければ `notFound`。シェルの `which`・`where` は使わない(シェルを通さず、OS で振る舞いを変えないため)。
+- 版の確かめ: `--version` で起こし(5 秒で打ち切る)、22.18 以上なら使う。起こせない・時間切れ・読めないは `unlaunchable`、22.18 未満は `tooOld`。
+- CLI の入口: `app.getAppPath()` から `../cli/dist/main.js` を引き、無ければ `unlaunchable` とそのパスにする(開発用の起動の前提。配布での置き場は後続のタスク)。
+- `ReaderHost.start` と `nodeStatus()` は確かめの終わりを待つ。
 
 ### 5.19. 置く・直す
 
-1. ポインタを `EditPointer` が振り分ける(§4.27)。置く道具なら `placement` が頂点を受け、受け付けないときは理由を知らせの行に出す。点群表示の最初の頂点は `point-pick` で床の点を決め、点が無ければ始めない。
-2. 置き終えたら `mask-ops` で新しいマスクを足した値を作り、`EditStore` が `setValue` と `push` を 1 度に行い、そのマスクを選択中にする。
-3. ハンドルを押したら、押した時点の形を下書きに写し、ドラッグの間は `handles` の式で下書きを作り直して描く。値と履歴には触らない。
-4. 離したら、下書きの結果が下限で止まった形・丸めた形になっているかを見て値へ書き込み、`push` する。多角形が自己交差なら押した時点の形へ戻して知らせる(履歴に入れない)。Esc は押した時点の形へ戻すだけ。
-5. 属性の確定は `mask-ops` の属性の操作 1 回を `push` する。高さの差が 0.01 m に満たない値と空の名前は値を変えずに入力欄を元に戻す。
+1. 置く道具は `placement` が頂点を受け、受け付けないときは理由を知らせの行に出す。点群表示の最初の頂点で床の点が無ければ始めない。置き終えたら `EditStore` が値と履歴に 1 度に入れ、選択中にする。
+2. ハンドルを押したら押した時点の形を下書きに写し、ドラッグの間は下書きだけを作り直す(値と履歴に触らない)。
+3. 離したら、下書きの結果が下限で止まった形・丸めた形になっているかを見て値へ書き込み、`push` する。多角形が自己交差なら押した時点の形へ戻して知らせる(履歴に入れない)。Esc は押した時点の形へ戻すだけ。
+4. 属性の確定は `mask-ops` の属性の操作 1 回を `push` する。高さの差が 0.01 m に満たない値と空の名前は値を変えずに入力欄を元に戻す。
 
-- 境界: 動かさずに離したドラッグ(形が押した時点と同じ)は履歴に入れない。中点のハンドルを動かさずに離したときも頂点を足さない。
+- 境界: 動かさずに離したドラッグは履歴に入れず、中点のハンドルなら頂点も足さない。
 
 ### 5.20. 取り消し・やり直し
 
@@ -246,21 +286,22 @@ stateDiagram-v2
 
 ### 5.22. 重ね表示
 
-1. パノラマ表示で、最下段の表示を始めた後(地点の移動の後)と、ボリュームの形・高さ・パノラマへの処理が変わった時に、精密(`level` 2・`coarse` 偽)で `maskOverlay` を送る。世代を 1 つ進める。
+1. パノラマ表示でヘルパーが `ready` のとき、最下段の表示を始めた後(地点の移動の後)と、ボリュームの形・高さ・パノラマへの処理が変わった時に、精密(`level` 2・`coarse` 偽)で `maskOverlay` を送る。世代を 1 つ進める。
 2. ドラッグの間は 100 ms おきに、応答待ちでなければ、下書きを入れたボリュームの一覧で粗い(`level` 0・`coarse` 真)要求を送る。自己交差の下書きは送らない(前の区分を残す)。
-3. 応答の世代が最新でなければ捨てる。`ABORTED` は無視する。失敗はビューにその旨を出して層を消す。
+3. 応答の世代が最新でなければ捨てる。`ABORTED` は無視する。core のエラーはビューにその旨を出して層を消す。`MASK_SERVICE_UNAVAILABLE` は層を消すだけ(知らせは状態の欄。機能設計 §2.27)。
 4. 区分を `OverlayLayer` に渡して描き直す。
 
 - 境界: 正規化できなかったボリューム(応答の id)は描かない。パノラマへの処理が「当てない」のボリュームも同じ要求に含め、描き方だけを変える(機能設計 §2.21)。
+- ヘルパーが `starting` に入ったら層を消し、`ready` に戻ったら手順 1 を行う。
 
 ### 5.23. 数え上げ
 
-1. 契機(機能設計 §4.20)のたびに 0.5 秒の待ちを張り直し、満了で全ボリュームと隠れの設定で `maskCount` を送る(前の要求は読み取りプロセスが中断する)。
+1. 契機(機能設計 §4.20)のたびに 0.5 秒の待ちを張り直し、満了で全ボリュームと隠れの設定で `maskCount` を送る(前の要求は取り消す)。
 2. `countProgress` を受けて、鍵ごとに数えた数・全数・写る地点を足していく。一覧・属性・左の一覧の印は、ボリュームの今の鍵で結果を引いて描く。
-3. 書き出しが始まったら要求を取り消し、終わったら(終わった・中止・失敗のどれでも)同じ一覧でもう一度送る。worker が当たりを覚えているので続きから数える。
+3. 書き出しが始まったら要求を取り消し、終わったら(終わった・中止・失敗のどれでも)同じ一覧でもう一度送る。読み取りプロセスの `HitLedger` にある分は数え直さない。
 
 - 削除では送らない(結果を引かなくなるだけ)。名前・処理の変更は鍵が変わらないので送らない。
-- 数え上げの worker の `MASK_WORKER_FAILED` では一覧の効く範囲を「数えられません」にし、状態の欄に出す。
+- ヘルパーが `unavailable`・`stopped` のときは送らず、一覧の効く範囲を「—」、属性の写るパノラマを「数えられません」にする(機能設計 §2.27)。`starting` の間は送った要求を読み取りプロセスが控えるので、レンダラは何もしない。
 
 ### 5.24. プレビュー
 
@@ -268,22 +309,29 @@ stateDiagram-v2
 2. 届いたタイルを `createImageBitmap` で復号し、`PanoView` の最上段の区画へ差し替える(読んでいない区画にも貼る)。前の差し替えのうち今回に無い区画は元のタイルへ戻す。
 3. OFF・地点の移動・bundle を閉じる時は要求を取り消し、差し替えをすべて元へ戻す(元のタイルが無い最上段の区画は外す)。
 
+- 作っている途中でヘルパーが止まったときは、読み取りプロセスが新しいヘルパーへ同じ要求を送り直す(§4.28)。レンダラは応答まで前のプレビューを残す。
+
 ### 5.25. 書き出し(開始・進捗・終わり)
 
 1. 「書き出す」で `export-form` が設定を値の `export` に書き込み(履歴の外)、未保存か新規なら `ProjectStore.save()` する。失敗したらダイアログに理由を出して止める。
-2. `exportStart` に bundle のパス・保存したプロジェクトファイルのパス・出力を渡す。`invalid` はダイアログに理由を出し、`cancelled` はダイアログに戻る。
-3. `started` でダイアログを閉じ、`ExportSession` を書き出し中にする(`EditStore.readOnly` が立ち、数え上げを取り消す)。
-4. 「書き出した bundle を開く」は、`ExportSession` の終わった値の出力のパスで、閲覧の bundle を開く流れ(§5.11)のファイルダイアログを省いた入口を呼ぶ。
+2. `ExportSession` を検査中にし、`maskCheckOutput` に bundle・保存したプロジェクトファイル・出力のパスを渡す。core のコードの失敗はダイアログに理由を出して戻る。`MASK_SERVICE_EXITED`・`MASK_SERVICE_UNAVAILABLE` はダイアログを閉じて失敗した(出力なし)にする。
+3. 既にあるもの(`bundle` / `report`)があれば `exportConfirmOverwrite` を呼び、断ればダイアログに戻る。
+4. `exportStart` に 3 つのパスと `force`(確認して上書きにしたときだけ真)を渡す。`started` でダイアログを閉じ、書き出し中にする(`EditStore.readOnly` が立ち、数え上げを取り消す)。
+5. CLI も始めに同じ検査を行う(検査と開始の間にファイルができたときは、CLI が `OUTPUT_EXISTS` で 2 を返し、失敗した になる)。
+6. 「書き出した bundle を開く」は、`ExportSession` の終わった値の出力のパスで、閲覧の bundle を開く流れ(§5.11)のファイルダイアログを省いた入口を呼ぶ。
+
+- 書き出しのボタンは、bundle を開いていて、書き出し中でなく、`nodeStatus` が `ok` で、ヘルパーが `ready` のときだけ押せる(機能設計 §2.26)。
 
 ### 5.26. 中止・異常終了・閉じる
 
 - 中止の後に `done` が先に来たら終わった表示にする(中止より先に書き終えた。出力は残る)。
 - 異常終了・中止の 10 秒超えは、メインが後片付け(§4.29)を終えてから前者は `failed`(`EXPORT_PROCESS_EXITED`)、後者は `aborted` を送る。
-- 書き出し中の読み取りプロセスの異常終了では書き出しに触らず、状態の欄の書き出しの行も残す(行は `ExportSession` が持ち、`BundleSession` の片付けの対象にしない)。
+- 書き出し中の読み取りプロセスの異常終了では書き出しに触らず、状態の欄の書き出しの行も残す(行は `ExportSession` が持ち、`BundleSession` の片付けの対象にしない)。ヘルパーは標準入力の終わりで自分で終わる。
 
 ### 5.27. 単体試験の合成データと試験用の口(編集)
 
-- core: `PanoramaMaskSession` は §5.7 の合成 nvr(正距円筒・キューブ)と、壁の深度を持つ `sceneDepth` で試す。見るのは、`hits` が同じ入力の `maskPanorama` の当たりと一致すること、`preview` のタイルが `maskPanorama` の梱包した nvr の同じ番号のタイルとバイト一致すること、`overlay` の区分 1 の画素が書き出しの対象(1 px の広げの前)と一致すること。
+- core: `PanoramaMaskSession` は §5.7 の合成 nvr(正距円筒・キューブ)と、壁の深度を持つ `sceneDepth` で試す。見るのは、`hits` が同じ入力の `maskPanorama` の当たりと一致すること、全ボリュームが当たった地点で `examinedTiles` が全タイルの数より小さいこと、`preview` のタイルが `maskPanorama` の梱包した nvr の同じ番号のタイルとバイト一致すること、`overlay` の区分 1 の画素が書き出しの対象(1 px の広げの前)と一致すること。
 - 入口の Node 非依存(§1.9)は、入口からの値の import を辿る試験で見る。
-- アプリ: `MaskWorkerService` は `connectReader` と同じく Node の `MessageChannel` でつなぐ。`ExporterService` は `pool: 'inline'` と合成の bundle・プロジェクトファイルで、`done`・`aborted`・`failed` と作業領域の後始末を見る。`ExportHost` は偽の `fork`(メッセージと終了を外から決める)で状態の遷移と後片付けの対象を見る。
-- 試験用の口(`main/test-hooks.ts`)に、書き出しプロセスの pid・起こした時の `env` の `MALLOC_MMAP_THRESHOLD_`・最後の `done` の最大 RSS を読む口と、書き出しプロセスを kill する口を足す(機能試験で環境変数・異常終了・AC-31 のメモリを見るため)。
+- CLI: `--progress-json` と `mask-service` は、合成の bundle を使い、CLI の関数を標準入出力の受け手を差し替えて呼ぶ(§3.5.1・§3.5.2)。標準入力の終わりは差し替えた入力の口を閉じて起こす。
+- アプリ: `ExportHost`・`MaskServiceHost` は `spawn` を、`NodeLocator` は環境変数・ファイルの有無・`--version` の起こし方を差し替えて試す。CLI そのものを起こす結合は機能試験で見る。
+- 試験用の口(`main/test-hooks.ts`)に、書き出しの CLI の pid とそれを kill する口、マスクのヘルパーの pid(読み取りプロセスに問い合わせる)とそれを kill する口、最後の `result` の行の最大 RSS を読む口を足す(機能試験で環境変数・異常終了・起こし直し・AC-31 のメモリを見るため)。Node を見つけられない起動は `BUNDLE_EDITOR_NODE` に無いパスを指して作るので口は要らない。

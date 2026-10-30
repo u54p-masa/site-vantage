@@ -79,11 +79,13 @@ flow: impl-first
   - 人間の指示による追加の Codex レビュー:
 - 実物レビュー:
 - 主な実装(ファイル・コミット):
-- 詳細設計からの申し送り:
-  - 期待値が変わる既存の単体試験: UT-432(依存の向き)。`shared/` が `@bundle-editor/core/geometry` を、`exporter/` が `@bundle-editor/core` を import してよい形に改める(§1.10)。`exporter` を領域に足す。
-  - 回帰の番人として流し直すもの: core の `nvrMask`・書き出しのバイト一致の試験(`pano-mask.ts` の 3 段への切り出しと `planVolume`・`resolveExportSettings` の移動。§1.9・§3.12)、アプリの `pano-geometry.test.ts` と閲覧の単体試験・機能試験(再 export への置き換え。§1.10)、ビルドの試験(束を 3 つ足す・別名の順)。
-  - 実装で最初に確かめること: Electron 44 の `utilityProcess.fork` の `env` で付けた `MALLOC_MMAP_THRESHOLD_` が、書き出しプロセスの glibc に読まれるか(Chromium が exec せずに fork だけで起こすと読まれない)。`/proc/<pid>/environ` に載ることに加え、VLX のマスク付き書き出しの最大 RSS が 1 GB 以下になることで見る。効かなければ `child_process` で Electron を Node として起こす形への切り替えを相談する(§4.29・§7)。
-  - 機能設計からの補い(機能設計とは食い違わない): 出力先の検査はメインの指示で書き出しプロセスが core の `checkExportOutput` で行う(メインは core を import しない規則のため)。読み取りプロセスにも書き出しと同じ malloc の環境変数を付ける。重ね表示の区分は 1 px の広げを入れない。
+- 詳細設計からの申し送り(2026-10-30 に機能設計の構成の見直しへ合わせて書き直した):
+  - 構成: アプリの書き出しプロセス(utilityProcess)・`exporter/`・読み取りプロセスの worker_threads・`childProcessEnv` は無くした。書き出しはメインの `ExportHost` が Node で CLI の `export --json --progress-json` を起こし(08 §3.15・§4.29、CLI の行は 03 §3.5.1)、重ね表示・数え上げ・プレビュー・出力先の検査は読み取りプロセスの `MaskServiceHost` が起こす CLI の `mask-service` が行う(08 §4.28、行は 03 §3.5.2、中の構成は 04-05-program-flow §4.11.1)。Node は `NodeLocator` が起動時に確かめる(08 §4.29)。当たりの結果は読み取りプロセスの `HitLedger` が持つ(08 §2.12)。
+  - core に足すもの: `exportBundle` の `onCommitted`(改名の直後の知らせ)と `session.hits` の `examinedTiles`(08 §3.12)。
+  - 期待値が変わる既存の単体試験: UT-432(依存の向き。`exporter` を外し、`@bundle-editor/core` は reader だけ、main は core のどちらの入口も指さない。08 §1.8・§1.10)、UT-431(op に `maskOverlay`・`maskPreview`・`maskCount`・`maskCheckOutput`、エラーコードに `MASK_SERVICE_UNAVAILABLE`・`MASK_SERVICE_EXITED`、警告に `MASK_PANO_UNREADABLE`、チャネルに `be:export:`・`be:node:` の口。08 §3.13・§3.14)、UT-539(ビルドは辞書の合成の後に CLI の `tsc -b` を挟み、失敗で止まる。束は足さない。08 §1.8)、UT-529(preload の口に `nodeStatus`・`exportConfirmOverwrite`、`exportStart` の戻りが変わる)、UT-538(辞書の appError のコード)。
+  - 回帰の番人として流し直すもの: core の `nvrMask`・書き出しのバイト一致の試験(`pano-mask.ts` の 3 段への切り出しと `planVolume`・`resolveExportSettings` の移動。08 §1.9・§3.12)、CLI の export・SIGINT の試験(`--progress-json` の追加と `onSigint` の切り出し)、アプリの `pano-geometry.test.ts` と閲覧の単体試験・機能試験(再 export への置き換え。08 §1.10)、`stale-work-dirs` の試験(CLI の作業領域の頭を足す。01-03 §2.10)。
+  - 実装で最初に確かめること: `--progress-json` の CLI を Windows で起こし、標準入力を閉じて 130 で終わり一時ファイルが残らないこと(全 OS で同じ中止の形にした前提)。mask-service の重ね表示の行(段 2・base64)が追従の目安に間に合うか(06-07 §7)。
+  - 機能設計からの補い(食い違わない): `--progress-json` の行に `result`(最大 RSS・所要時間)を足した(試験用の口で AC-31 を見るため。03 §3.5.1)。`renamed` は改名の後に出す。mask-service の worker の異常終了は mask-service ごと終えて、起こし直しは読み取りプロセスの 1 か所で行う。ヘルパーの「続けて止まった回数」は要求への応答で 0 に戻す(`ready` では戻さない)。検査の途中でヘルパーが止まったら送り直さず書き出しを始めない。CLI の入口が無いときは Node の `unlaunchable` として扱う。Node・ヘルパーの知らせの文言は `edit` の名前空間に置く。
 - **実施記録**
   - 単体 / 機能 / 総合:
   - 実施しなかった範囲とその理由:
