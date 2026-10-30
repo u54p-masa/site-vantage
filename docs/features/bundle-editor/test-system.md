@@ -215,7 +215,7 @@ updated: 2026-10-30
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(マスクの適用 ST-18 の再実施と ST-37 の新規実施。1b8a56d84 のビルド): pass 1(ST-18: VLX の入隅 (-6.871,-0.003) を点群の数値で決め、P=0/37・P4=0/17 で灰色が目視の入隅に重なる。継ぎ目をまたぐ地点は無く ST-13 で代え、被覆 9 割は見分け条件を満たさず未判定)、ST-37 は初回 fail(1 枚ごとの一致率の下限 0.5 を 16 枚が下回る。向きと無関係)のあと §2.12 の判定を ±9° との比 2 倍以上と中央値 0.5 以上に改め、同じ測定値で pass(|sh*| ≤ 0.75°・比の最小 2.56)。ファイル全体は pass 49・fail 0・blocked 11
-- 実施したタスク: [20261029-02-bundle-editor-mask-apply](../../tasks/doing/20261029-02-bundle-editor-mask-apply.md)(アプリ閲覧は [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)・CLI 側 01 は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)。記録は結果ファイルの meta.last_run)
+- 最終実施: 2026-10-30(04 の総合試験 27 件・devcontainer): pass 15・fail 4(ST-42・49 は照合 V の (2) 基準 0.8 に届かず仕様の基準の疑い、ST-P10 は VLX 305 秒、ST-P15 はヘルパーの RSS 超過)・blocked 8(Windows の実機 5 件、判定材料不足 ST-38・40・P13)。ファイル全体は pass 64・fail 4・blocked 19
+- 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)(記録は結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
