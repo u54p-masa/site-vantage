@@ -1,17 +1,24 @@
-// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80)。
+// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80・UT-W200・UT-W201)。
 // 期待の画素の集合は、試験の中で光線と箱・2D マスクの式を素朴に解いて作る(本体の geometry.ts・projection.ts を使わない)。
 import { beforeAll, describe, expect, it } from 'vitest';
-import { inCone, latLonOf, mask2dContains, sphereCone, type Cone } from '../src/mask/geometry.ts';
+import { inCone, latLonOf, mask2dContains, rayEntry, sphereCone, type Cone } from '../src/mask/geometry.ts';
 import {
+  computeVisibility,
+  depthIndexOf,
+  depthLookup,
   dilateVisible,
   footprintMayEnterCone,
   footprintMayEnterMask2d,
   isHidden,
   maskPanoramaWith,
+  pixelDirection,
   pixelFootprint,
+  type DepthImage,
+  type PanoPose,
   type PixelFootprint,
 } from '../src/mask/pano-mask.ts';
-import { levelGeometry, type LevelGeometry } from '../src/mask/projection.ts';
+import { levelGeometry, rotateByQuat, type LevelGeometry } from '../src/mask/projection.ts';
+import type { PlannedVolume } from '../src/mask/types.ts';
 import { wrapLevelPixel } from '../src/mask/tile-blur.ts';
 import type { PanoMaskJob } from '../src/mask/types.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
@@ -443,5 +450,99 @@ describe('UT-W80 円錐の小さいボリュームと狭い 2D マスクは、�
     expect(volumeCount).toBeGreaterThan(0);
     expect(expected.size).toBeGreaterThan(volumeCount);
     expect(sorted(targets.beforeOf(3))).toEqual(sorted(expected));
+  });
+});
+
+/** 隠れの定義どおりの見えの印: 最上段の全画素の t_in を深度の画素ごとの最小へ集め、隠れを判定して広げる(打ち切りも表も使わない)。 */
+function naiveVisibility(pose: PanoPose, volumes: readonly PlannedVolume[], top: LevelGeometry, depth: DepthImage, toleranceM: number, marginPx: number) {
+  const faces = top.format === 'equirect' ? 1 : 6;
+  return volumes.flatMap((volume, index) => {
+    const cone = sphereCone(volume.sphere, pose.sitePosition);
+    const nearest = new Float32Array(depth.values.length).fill(Number.POSITIVE_INFINITY);
+    let seen = false;
+    for (let f = 0; f < faces; f++) {
+      for (let y = 0; y < top.height; y++) {
+        for (let x = 0; x < top.width; x++) {
+          const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(top, f, x, y));
+          if (!inCone(cone, dir)) continue;
+          seen = true;
+          const t = rayEntry(volume, pose.sitePosition, dir);
+          const at = depthIndexOf(top, depth.geometry, f, x, y);
+          if (t !== null && t < (nearest[at] as number)) nearest[at] = t;
+        }
+      }
+    }
+    if (!seen) return [];
+    const visible = new Uint8Array(depth.values.length);
+    nearest.forEach((t, n) => {
+      if (t !== Number.POSITIVE_INFINITY && !isHidden(depth.values[n] as number, t, toleranceM)) visible[n] = 1;
+    });
+    return [{ index, visible: dilateVisible(depth.geometry, visible, marginPx) }];
+  });
+}
+
+describe('UT-W200 見えの印は、深度の画素が見えると決まった後の画素を飛ばしても、全画素の t_in を集めた定義どおりの印と一致する', () => {
+  // 乱数の深度(0 = 距離なしを含む)で、見える・隠れる深度の画素が混ざるようにする。
+  let seed = 11;
+  const random = (): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const depthOf = (geometry: DepthImage['geometry']): DepthImage => {
+    const faces = geometry.format === 'equirect' ? 1 : 6;
+    const values = new Uint32Array(faces * geometry.width * geometry.height);
+    for (let n = 0; n < values.length; n++) values[n] = random() < 0.1 ? 0 : Math.floor(random() * 4000);
+    return { geometry, values };
+  };
+  const pose: PanoPose = { sitePosition: [0.3, -0.2, 1.1], siteQuaternion: [0.9238795, 0.1, -0.2, 0.3] };
+  const volumes = [
+    plannedBoxVolume('Vc', [0.1, 0.5], [-0.4, 0], [0.9, 1.3]),
+    plannedBoxVolume('V1', [1.5, 2.5], [-1, 1], [0, 2]),
+    plannedBoxVolume('V2', [-3, -2.2], [0.5, 1.5], [0.5, 1]),
+    plannedBoxVolume('V3', [10, 11], [10, 11], [5, 6]),
+  ] as unknown as PlannedVolume[];
+  const cases = [
+    { name: 'キューブ(深度 1 面 16、最上段 1 面 128)', top: levelGeometry('cubemap', 3, 64, 32), depth: levelGeometry('cubemap', 0, 8, 4) },
+    { name: '正距円筒(深度 64 × 32、最上段 192 × 96)', top: levelGeometry('equirect', 3, 24, 24), depth: levelGeometry('equirect', 0, 8, 8) },
+  ];
+
+  for (const { name, top, depth: depthGeometry } of cases) {
+    it(`UT-W200 ${name}: カメラを囲む Vc・近い V1・後ろの V2・遠い V3 を同時に、marginPx 0・1、τ 0・0.05`, () => {
+      const depth = depthOf(depthGeometry);
+      let mixed = 0;
+      for (const marginPx of [0, 1]) {
+        for (const toleranceM of [0, 0.05]) {
+          const got = computeVisibility(pose, volumes, { marginPx, toleranceM }, top, depth).map((v) => ({ index: v.index, visible: v.visible }));
+          const want = naiveVisibility(pose, volumes, top, depth, toleranceM, marginPx);
+          expect(got.map((v) => v.index)).toEqual(want.map((v) => v.index));
+          got.forEach((v, i) => expect(Buffer.from(v.visible).equals(Buffer.from((want[i] as { visible: Uint8Array }).visible))).toBe(true));
+          // 意味のある比較であること: 見える深度の画素と隠れる(見えない)深度の画素の両方を持つボリュームがある。
+          for (const v of want) if (v.visible.includes(0) && v.visible.includes(1)) mixed++;
+        }
+      }
+      expect(mixed).toBeGreaterThan(0);
+    });
+  }
+});
+
+describe('UT-W201 段の画素 → 深度の画素の番号の表は、全画素で depthIndexOf と同じ番号を引く', () => {
+  it('UT-W201 割り切れる比(キューブ 128 / 16・正距円筒 192 × 96 / 64 × 32)と割り切れない比(キューブ 24 / 16・正距円筒 40 × 20 / 64 × 32)', () => {
+    const pairs = [
+      [levelGeometry('cubemap', 3, 64, 32), levelGeometry('cubemap', 0, 8, 4)],
+      [levelGeometry('equirect', 3, 24, 24), levelGeometry('equirect', 0, 8, 8)],
+      [levelGeometry('cubemap', 1, 12, 6), levelGeometry('cubemap', 0, 8, 4)],
+      [levelGeometry('equirect', 0, 5, 5), levelGeometry('equirect', 0, 8, 8)],
+    ] as const;
+    for (const [geometry, depth] of pairs) {
+      const { faceSize, rows, columns } = depthLookup(geometry, depth);
+      const faces = geometry.format === 'equirect' ? 1 : 6;
+      for (let f = 0; f < faces; f++) {
+        for (let y = 0; y < geometry.height; y++) {
+          for (let x = 0; x < geometry.width; x++) {
+            expect(f * faceSize + (rows[y] as number) + (columns[x] as number)).toBe(depthIndexOf(geometry, depth, f, x, y));
+          }
+        }
+      }
+    }
   });
 });

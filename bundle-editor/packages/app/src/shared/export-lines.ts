@@ -42,22 +42,32 @@ export function parseExportLine(line: string): ExportLine | null {
   }
 }
 
-/** 塊に割れて届く文字列を行に分ける(1 行の長さに上限を置かない。§3.15)。 */
+/**
+ * 塊に割れて届く文字列を行に分ける(1 行の長さに上限を置かない。§3.15)。改行を含まない塊は溜めるだけにし、改行が来た塊でだけ
+ * 溜めた分とつなぐ。溜めた全体を塊ごとにつないで分け直すと、重ね表示の応答のような数十 MB の 1 行で塊の数 × 行の長さの写しになり、
+ * 読み取りプロセスで数秒かかるため(2026-10-30 の FT-109 の観察の対処。§3.15)。返す行は分け直す形と同じ。
+ */
 export class LineSplitter {
-  #buffer = '';
+  /** 改行の来ていない行の塊(つなげると今の行の頭)。 */
+  #pending: string[] = [];
 
   /** 塊を足し、揃った行を返す(改行は含めない)。 */
   push(chunk: string): string[] {
-    this.#buffer += chunk;
-    const lines = this.#buffer.split('\n');
-    this.#buffer = lines.pop() as string;
+    if (!chunk.includes('\n')) {
+      if (chunk !== '') this.#pending.push(chunk);
+      return [];
+    }
+    const lines = chunk.split('\n');
+    lines[0] = this.#pending.join('') + (lines[0] as string);
+    const rest = lines.pop() as string;
+    this.#pending = rest === '' ? [] : [rest];
     return lines;
   }
 
   /** 終わり: 改行で終わらない残りを 1 行として返す(空なら無し)。 */
   end(): string[] {
-    const rest = this.#buffer;
-    this.#buffer = '';
+    const rest = this.#pending.join('');
+    this.#pending = [];
     return rest === '' ? [] : [rest];
   }
 }

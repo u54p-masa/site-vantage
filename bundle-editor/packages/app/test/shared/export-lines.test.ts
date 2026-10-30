@@ -1,4 +1,4 @@
-// --progress-json の行の読み手 shared/export-lines.ts と CLI の書み手の突き合わせ(詳細設計 §1.8・§3.5.1。test-unit/app-edit-process.yml の UT-581・UT-W156)。
+// --progress-json の行の読み手 shared/export-lines.ts と CLI の書み手の突き合わせ(詳細設計 §1.8・§3.5.1。test-unit/app-edit-process.yml の UT-581・UT-W156・UT-W202)。
 import { describe, expect, it } from 'vitest';
 import { ProgressJsonWriter } from '../../../cli/src/output/progress-json.ts';
 import { LineSplitter, parseExportLine } from '../../src/shared/export-lines.ts';
@@ -56,5 +56,60 @@ describe('UT-W156 行の読み手は種類ごとの欄の形が違う行を捨�
       expect(parseExportLine(bad), bad).toBeNull();
       expect(parseExportLine(JSON.stringify(good))).toEqual(good);
     }
+  });
+});
+
+describe('UT-W202 行の読み手は改行を含まない塊を溜め、改行が来た塊でだけつなぐ(返す行は全体をつないで分け直す形と同じ)', () => {
+  /** 前の形(溜めた全体に塊をつないで改行で分け直す)。 */
+  const reference = (chunks: readonly string[]): string[] => {
+    let buffer = '';
+    const out: string[] = [];
+    for (const chunk of chunks) {
+      buffer += chunk;
+      const lines = buffer.split('\n');
+      buffer = lines.pop() as string;
+      out.push(...lines);
+    }
+    if (buffer !== '') out.push(buffer);
+    return out;
+  };
+  const viaSplitter = (chunks: readonly string[]): { lines: string[]; perPush: number[] } => {
+    const splitter = new LineSplitter();
+    const lines: string[] = [];
+    const perPush: number[] = [];
+    for (const chunk of chunks) {
+      const got = splitter.push(chunk);
+      perPush.push(got.length);
+      lines.push(...got);
+    }
+    lines.push(...splitter.end());
+    return { lines, perPush };
+  };
+
+  it('UT-W202 a. 空の塊・改行だけの塊・改行で終わる塊・1 塊に複数の改行・改行の無い塊の連続を、前の形と同じ行に分ける', () => {
+    const chunks = ['', 'ab', 'c', '', 'd\n', '\n', 'e\nf\ng', 'h', 'i', '\n', '\n\n', 'tail'];
+    expect(viaSplitter(chunks).lines).toEqual(reference(chunks));
+    expect(viaSplitter(chunks).lines).toEqual(['abcd', '', 'e', 'f', 'ghi', '', '', 'tail']);
+  });
+
+  it('UT-W202 b. 乱数で 1〜7 文字に割った 200 行(長い行を含む)を前の形と同じ行に戻し、改行の無い塊では行を返さない', () => {
+    let seed = 5;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const text = Array.from({ length: 200 }, (_, i) => (i % 17 === 0 ? 'x'.repeat(500) : `{"n":${i}}`)).join('\n');
+    const chunks: string[] = [];
+    for (let at = 0; at < text.length; ) {
+      const size = 1 + Math.floor(random() * 7);
+      chunks.push(text.slice(at, at + size));
+      at += size;
+    }
+    const { lines, perPush } = viaSplitter(chunks);
+    expect(lines).toEqual(reference(chunks));
+    expect(lines).toHaveLength(200);
+    chunks.forEach((chunk, i) => {
+      if (!chunk.includes('\n')) expect(perPush[i]).toBe(0);
+    });
   });
 });

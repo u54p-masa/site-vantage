@@ -201,6 +201,22 @@ cases:
       1. a の出力は 6 行で、各行が改行で終わり 1 行に収まる。読み手の結果の t の列が progress・warning・renamed・renamed・error・result で、各値が書いた値と深く等しい。
       2. b はどれも捨てる(値を返さず、例外を出さない)。
 
+  - id: UT-W202
+    type: whitebox
+    title: "行の読み手は改行を含まない塊を溜め、改行が来た塊でだけつなぐ(返す行は全体をつないで分け直す形と同じ)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/export-lines.ts LineSplitter"
+    design_ref: "detailed-design.md §3.15"
+    spec_file: bundle-editor/packages/app/test/shared/export-lines.test.ts
+    implemented: true
+    input: |-
+      a. 塊 ''・'ab'・'c'・''・'d\n'・'\n'・'e\nf\ng'・'h'・'i'・'\n'・'\n\n'・'tail' を順に渡して終える b. 長い行(500 文字)を含む 200 行を改行でつないだ文字列を、乱数で 1〜7 文字の塊に割って渡し終える。比べる相手は、溜めた全体に塊をつないで改行で分け直す前の形。
+    expected: |-
+      1. a の行は比べる相手と同じで、'abcd'・''・'e'・'f'・'ghi'・''・''・'tail'。
+      2. b の行は比べる相手と同じ 200 行で、改行を含まない塊を渡したときは行を返さない。
+
   - id: UT-582
     type: blackbox
     title: "Node の見つけ方: BUNDLE_EDITOR_NODE があればそれだけを見て(無ければ unlaunchable で PATH へ回らない)、無ければ PATH を順に(win32 は PATHEXT を付けて)探し、無ければ notFound"

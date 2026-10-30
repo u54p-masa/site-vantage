@@ -361,3 +361,34 @@ cases:
       1. 隠れの最上段で画素ごとに判定した画素は 1 以上で、最上段の画素(512 × 256)の 1/20 未満。
       2. タイルは 128 枚とも数え口を通り、最上段(段 3)の 32 枚のうち画素ごとに判定したタイルは 1 枚以上 32/3 枚未満。
       3. 最上段の広げる前の対象は、柱に中心の視線が当たる画素(素朴な式)と、中心の緯度経度がマスクの中の画素の和と完全一致する(間引いても対象は変わらない)。
+
+  - id: UT-W200
+    type: whitebox
+    title: "見えの印は、深度の画素が見えると決まった後の画素を飛ばしても、全画素の t_in を集めた定義どおりの印と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-mask.ts computeVisibility の深度の画素ごとの打ち切り(visibilityBlock)"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      キューブ(深度 1 面 16、最上段 1 面 128)と正距円筒(深度 64 × 32、最上段 192 × 96)の乱数の深度(1 割は 0)に、回した姿勢(位置 (0.3, −0.2, 1.1))からカメラを囲む Vc・近い V1・後ろの V2・遠い V3 を同時に渡し、marginPx 0・1 と τ 0・0.05 の組で computeVisibility を求める。比べる相手は、最上段の全画素の t_in を深度の画素ごとの最小に集めて隠れを判定し広げた印(打ち切りも番号の表も使わない)。
+    expected: |-
+      1. どの組でも、返すボリュームの位置の並びと各ボリュームの見えの印が、比べる相手と完全一致する。
+      2. 見える深度の画素と見えない深度の画素の両方を持つボリュームが 1 つ以上ある(隠れの判定を通る比較であること)。
+
+  - id: UT-W201
+    type: whitebox
+    title: "段の画素 → 深度の画素の番号の表は、全画素で depthIndexOf と同じ番号を引く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts depthLookup"
+    design_ref: "detailed-design.md §4.15、detailed-design.md §4.13"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      段と深度の組: 割り切れる比(キューブ 1 面 128 / 16、正距円筒 192 × 96 / 64 × 32)と割り切れない比(キューブ 1 面 24 / 16、正距円筒 40 × 20 / 64 × 32)。全面・全画素で、表の faceSize × 面 + rows[y] + columns[x] と depthIndexOf を比べる。
+    expected: |-
+      1. どの組のどの画素でも同じ番号になる。

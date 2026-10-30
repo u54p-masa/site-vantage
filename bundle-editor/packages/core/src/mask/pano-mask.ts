@@ -257,6 +257,8 @@ export function computeVisibility(
   const count = depth.values.length;
   const nearest = volumes.map(() => new Float32Array(count).fill(Number.POSITIVE_INFINITY));
   const seen = volumes.map(() => false);
+  const { toleranceM, marginPx } = occlusion;
+  const lookup = depthLookup(top, depth.geometry);
   // 段を VISIBILITY_BLOCK 四方の区画に分け、外接円が円錐に入り得ないボリュームは区画ごと飛ばす(円錐の外の画素は記録しないので結果は同じ)。
   for (let f = 0; f < faceCount(top.format); f++) {
     for (let by = 0; by < top.height; by += VISIBILITY_BLOCK) {
@@ -268,26 +270,10 @@ export function computeVisibility(
         const active = volumes.flatMap((v, i) => (footprintMayEnterCone(v.cone, center, footprint.radius) ? [i] : []));
         hooks.onExamined?.('visibility', active.length === 0 ? 0 : (ex - bx) * (ey - by));
         if (active.length === 0) continue;
-        for (let y = by; y < ey; y++) {
-          for (let x = bx; x < ex; x++) {
-            const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(top, f, x, y));
-            let at = -1;
-            for (const i of active) {
-              const { volume, cone } = volumes[i] as (typeof volumes)[number];
-              if (!inCone(cone, dir)) continue;
-              seen[i] = true;
-              const t = rayEntry(volume, origin, dir);
-              if (t === null) continue;
-              if (at < 0) at = depthIndexOf(top, depth.geometry, f, x, y);
-              const table = nearest[i] as Float32Array;
-              if (t < (table[at] as number)) table[at] = t;
-            }
-          }
-        }
+        visibilityBlock({ pose, top, depth, volumes, active, nearest, seen, toleranceM, lookup }, f, bx, by, ex, ey);
       }
     }
   }
-  const { toleranceM, marginPx } = occlusion;
   const out: VolumeVisibility[] = [];
   volumes.forEach(({ volume, cone }, i) => {
     if (!seen[i]) return;
@@ -303,6 +289,86 @@ export function computeVisibility(
 }
 
 /** タイル 1 枚の対象(試験で段全体の対象を組むために渡す)。 */
+/** 見えの区画 1 つ分の入力(computeVisibility の中の値)。 */
+interface VisibilityScratch {
+  readonly pose: PanoPose;
+  readonly top: LevelGeometry;
+  readonly depth: DepthImage;
+  readonly volumes: readonly { readonly volume: PlannedVolume; readonly cone: Cone }[];
+  readonly active: readonly number[];
+  readonly nearest: readonly Float32Array[];
+  readonly seen: boolean[];
+  readonly toleranceM: number;
+  readonly lookup: DepthLookup;
+}
+
+/**
+ * 区画 [bx, ex) × [by, ey) の画素の t_in を深度の画素ごとの最小へ集める(§4.15)。画素の 2 重の繰り返しを区画ごとに呼ぶ関数に分けるのは、
+ * 1 度だけ呼ぶ computeVisibility の中に置くと V8 が内側の繰り返しだけを途中から最適化し(OSR)、その繰り返しを出るたびに最適化を捨てて
+ * 遅くなる(VLX のカメラを囲むボリュームで 1 回の計算で 150 万回。前に何を求めたかで 20 倍まで変わる)ため。
+ * 深度の画素が既に見えると決まったボリューム(記録した最小で隠れない)は、その深度の画素の残りの画素の t_in を求めない。最小は小さくなる
+ * ほうへしか動かず、隠れは t_in が小さいほど成り立たないので、見えの印は全画素を求めた場合と同じになる。
+ */
+function visibilityBlock(s: VisibilityScratch, f: number, bx: number, by: number, ex: number, ey: number): void {
+  const { pose, top, depth, volumes, active, nearest, seen, toleranceM } = s;
+  const origin = pose.sitePosition;
+  const { faceSize, rows, columns } = s.lookup;
+  for (let y = by; y < ey; y++) {
+    const row = f * faceSize + (rows[y] as number);
+    for (let x = bx; x < ex; x++) {
+      const at = row + (columns[x] as number);
+      const depthMm = depth.values[at] as number;
+      let pending = false;
+      for (const i of active) {
+        if (!seen[i] || !settled((nearest[i] as Float32Array)[at] as number, depthMm, toleranceM)) {
+          pending = true;
+          break;
+        }
+      }
+      if (!pending) continue;
+      const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(top, f, x, y));
+      for (const i of active) {
+        const { volume, cone } = volumes[i] as (typeof volumes)[number];
+        if (!inCone(cone, dir)) continue;
+        seen[i] = true;
+        const table = nearest[i] as Float32Array;
+        if (settled(table[at] as number, depthMm, toleranceM)) continue;
+        const t = rayEntry(volume, origin, dir);
+        if (t === null) continue;
+        if (t < (table[at] as number)) table[at] = t;
+      }
+    }
+  }
+}
+
+/** 段の画素 → 深度の画素の番号の表(depthIndexOf を列の分・行の分・面の分に分けたもの)。 */
+export interface DepthLookup {
+  /** 深度の 1 面の画素の数。 */
+  readonly faceSize: number;
+  /** 段の行 y → 深度の行の頭の番号(面の中)。 */
+  readonly rows: Int32Array;
+  /** 段の列 x → 深度の列。 */
+  readonly columns: Int32Array;
+}
+
+/**
+ * 段 geometry の画素 → 深度の画素の番号の表。depthIndexOf は列と行で別々に決まる((面 × 高さ + 行) × 幅 + 列)ので、段ごとに 1 度だけ
+ * 表にして、画素ごとの番号を faceSize × 面 + rows[y] + columns[x] で引く(値は depthIndexOf と同じ)。画素ごとに幾何の値の欄を読むと
+ * V8 が区画の関数の最適化を捨て続けて遅くなるためでもある(2026-10-30 の FT-109 の観察の対処。詳細設計 §4.15)。
+ */
+export function depthLookup(geometry: LevelGeometry, depth: DepthGeometry): DepthLookup {
+  const rows = new Int32Array(geometry.height);
+  for (let y = 0; y < geometry.height; y++) rows[y] = depthPixelOf(geometry.height, depth.height, y) * depth.width;
+  const columns = new Int32Array(geometry.width);
+  for (let x = 0; x < geometry.width; x++) columns[x] = depthPixelOf(geometry.width, depth.width, x);
+  return { faceSize: depth.width * depth.height, rows, columns };
+}
+
+/** 深度の画素の t_in の最小 t で、見えると決まっているか(当たりがあり隠れない)。 */
+function settled(t: number, depthMm: number, toleranceM: number): boolean {
+  return t !== Number.POSITIVE_INFINITY && !isHidden(depthMm, t, toleranceM);
+}
+
 export interface TileTargets {
   readonly index: number;
   readonly level: number;

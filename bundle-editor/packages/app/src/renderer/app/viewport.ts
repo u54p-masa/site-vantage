@@ -101,6 +101,9 @@ export class Viewport implements OnDestroy {
     if (notice?.kind === 'openFailed') return this.#errors.error(notice.error);
     const error = this.nav.panoError();
     if (error !== null && this.nav.mode() === 'pano') return this.i18n.t('view.panoFailed', { reason: this.#errors.error(error) });
+    // 重ね表示の core のエラーはビューにその旨を出す(詳細設計 §5.22・機能設計 §4.24)。地点を移る・点群表示へ切り替えると OverlayService が消す。
+    const overlayError = this.#overlay.error();
+    if (overlayError !== null && this.nav.mode() === 'pano') return this.i18n.t('edit.overlayFailed', { message: this.#errors.error(overlayError) });
     if (this.nav.current() === null && this.nav.mode() === 'pano') return this.i18n.t('view.noPanorama');
     if (this.nav.mode() === 'cloud' && this.settings.unavailable() !== null) return this.i18n.t('cloud.workDirUnavailable');
     return null;

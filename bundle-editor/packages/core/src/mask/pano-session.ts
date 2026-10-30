@@ -9,7 +9,7 @@ import {
   blurTile,
   computeVisibility,
   decodeChecked,
-  depthIndexOf,
+  depthLookup,
   footprintMayEnterCone,
   levelOf,
   openPanorama,
@@ -19,6 +19,7 @@ import {
   tileTargets,
   VISIBILITY_BLOCK,
   type BaseTile,
+  type DepthLookup,
   type OpenedPanorama,
   type PanoPose,
   type TargetStage,
@@ -215,6 +216,7 @@ interface FaceBlocks {
 function classify(pose: PanoPose, geometry: LevelGeometry, depth: TargetStage['depth']['geometry'], v: VolumeVisibility): OverlayRect[] {
   const faces: FaceBlocks[] = [];
   const faceCount = geometry.format === 'equirect' ? 1 : 6;
+  const lookup = depthLookup(geometry, depth);
   for (let f = 0; f < faceCount; f++) {
     const found: FaceBlocks = { face: f, blocks: [] };
     for (let by = 0; by < geometry.height; by += VISIBILITY_BLOCK) {
@@ -223,19 +225,8 @@ function classify(pose: PanoPose, geometry: LevelGeometry, depth: TargetStage['d
         const ey = Math.min(geometry.height, by + VISIBILITY_BLOCK);
         const footprint = pixelFootprint(geometry, f, bx, by, ex, ey);
         if (!footprintMayEnterCone(v.cone, rotateByQuat(pose.siteQuaternion, footprint.center), footprint.radius)) continue;
-        const w = ex - bx;
-        const h = ey - by;
-        const classes = new Uint8Array(w * h);
-        let any = false;
-        for (let y = by; y < ey; y++) {
-          for (let x = bx; x < ex; x++) {
-            const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(geometry, f, x, y));
-            if (!inCone(v.cone, dir) || rayEntry(v.volume, pose.sitePosition, dir) === null) continue;
-            classes[(y - by) * w + (x - bx)] = v.visible[depthIndexOf(geometry, depth, f, x, y)] === 0 ? 2 : 1;
-            any = true;
-          }
-        }
-        if (any) found.blocks.push({ bx, by, w, h, classes });
+        const classes = classifyBlock(pose, geometry, lookup, v, f, bx, by, ex, ey);
+        if (classes !== null) found.blocks.push({ bx, by, w: ex - bx, h: ey - by, classes });
       }
     }
     if (found.blocks.length > 0) faces.push(found);
@@ -249,6 +240,37 @@ function classify(pose: PanoPose, geometry: LevelGeometry, depth: TargetStage['d
     }
   }
   return rects;
+}
+
+/**
+ * 区画 [bx, ex) × [by, ey) の区分(当たる画素が無ければ null)。画素の 2 重の繰り返しを区画ごとに呼ぶ関数に分けるのは、1 度だけ呼ぶ
+ * classify の中に置くと V8 が内側の繰り返しだけを途中から最適化し(OSR)、出るたびに最適化を捨てて遅くなるため(computeVisibility と同じ。詳細設計 §4.15)。
+ */
+function classifyBlock(
+  pose: PanoPose,
+  geometry: LevelGeometry,
+  lookup: DepthLookup,
+  v: VolumeVisibility,
+  f: number,
+  bx: number,
+  by: number,
+  ex: number,
+  ey: number,
+): Uint8Array | null {
+  const w = ex - bx;
+  const classes = new Uint8Array(w * (ey - by));
+  let any = false;
+  const { faceSize, rows, columns } = lookup;
+  for (let y = by; y < ey; y++) {
+    const row = f * faceSize + (rows[y] as number);
+    for (let x = bx; x < ex; x++) {
+      const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(geometry, f, x, y));
+      if (!inCone(v.cone, dir) || rayEntry(v.volume, pose.sitePosition, dir) === null) continue;
+      classes[(y - by) * w + (x - bx)] = v.visible[row + (columns[x] as number)] === 0 ? 2 : 1;
+      any = true;
+    }
+  }
+  return any ? classes : null;
 }
 
 /**
