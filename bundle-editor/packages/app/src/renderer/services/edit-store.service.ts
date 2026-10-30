@@ -1,0 +1,411 @@
+// 編集の状態(詳細設計 §2.11・§4.26・§5.19〜§5.21)。正はプロジェクトの値で ProjectStore.value が持ち、ここは道具・選択・下書き・
+// 知らせの行・強調とプレビューの ON / OFF を持つ。操作は mask-ops で値にして ProjectStore.setValue と EditHistory.push を 1 か所で行う。
+// 書き出し中(readOnly)は操作を受けない。
+import { computed, signal } from '@angular/core';
+import type { Mask2d, Mask2dShape, Point2, Volume, VolumeShape } from '@bundle-editor/core/geometry';
+import { isSelfIntersecting, normalizeMask2d } from '@bundle-editor/core/geometry';
+import { EditHistory, type HistoryEntry } from '../edit/edit-history.ts';
+import type { Handle } from '../edit/handles.ts';
+import {
+  addMask2d,
+  addVolume,
+  findMask,
+  MIN_HEIGHT,
+  newMask2d,
+  newVolume,
+  nextVolumeName,
+  removeMask,
+  replaceMask2d,
+  replaceVolume,
+  round3,
+  setVolumeAttrs,
+  toPolygon,
+  type MaskSet,
+  type ProjectValue,
+  type VolumeAttrs,
+} from '../edit/mask-ops.ts';
+import { clickPolygon, closePolygon, popPolygon, startPolygon, type PolygonDraft, type RejectReason } from '../edit/placement.ts';
+import type { ProjectStore } from './project-store.service.ts';
+
+export type EditTool = 'select' | 'volumeRect' | 'volumePolygon' | 'maskRect' | 'maskPolygon';
+
+export interface EditSelection {
+  readonly id: string;
+  /** 選んでいる多角形の頂点の番号(無ければ null)。 */
+  readonly vertex: number | null;
+}
+
+/** ハンドルのドラッグの下書き。original は押した時点の形、current は今の形(値と履歴には触らない)。 */
+export interface DragDraft {
+  readonly id: string;
+  readonly handle: Handle;
+  readonly original: Volume | Mask2d;
+  readonly current: Volume | Mask2d;
+  readonly moved: boolean;
+}
+
+/** 置いている途中のもの。 */
+export type PlacingDraft =
+  | { readonly kind: 'rect'; readonly target: 'volume' | 'mask2d'; readonly start: Point2; readonly current: Point2; readonly floorZ: number }
+  | { readonly kind: 'polygon'; readonly draft: PolygonDraft };
+
+export interface EditStoreDeps {
+  readonly project: ProjectStore;
+  /** 「ボリューム」の文言(置いた時点の辞書の文言で値に書く。詳細設計 §3.16)。 */
+  volumeLabel(): string;
+  newId?(): string;
+  history?: EditHistory;
+}
+
+/** キーの入力(AppShell が受けて渡す)。 */
+export interface EditKey {
+  readonly key: string;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly shiftKey?: boolean;
+}
+
+export class EditStore {
+  readonly #project: ProjectStore;
+  readonly #history: EditHistory;
+  readonly #volumeLabel: () => string;
+  readonly #newId: () => string;
+  readonly tool = signal<EditTool>('select');
+  readonly selection = signal<EditSelection | null>(null);
+  readonly placing = signal<PlacingDraft | null>(null);
+  readonly drag = signal<DragDraft | null>(null);
+  /** 知らせの行(受け付けなかった理由。次の操作で消す)。 */
+  readonly notice = signal<RejectReason | null>(null);
+  readonly highlight = signal(false);
+  readonly preview = signal(false);
+  /** 書き出し中は操作を受けない。 */
+  readonly readOnly = signal(false);
+  readonly #historyVersion = signal(0);
+  readonly canUndo = computed(() => (this.#historyVersion(), !this.readOnly() && this.#history.canUndo));
+  readonly canRedo = computed(() => (this.#historyVersion(), !this.readOnly() && this.#history.canRedo));
+
+  constructor(deps: EditStoreDeps) {
+    this.#project = deps.project;
+    this.#history = deps.history ?? new EditHistory();
+    this.#volumeLabel = deps.volumeLabel;
+    this.#newId = deps.newId ?? (() => crypto.randomUUID());
+    deps.project.onReset(() => this.clear());
+  }
+
+  /** 今のプロジェクトの値(無ければ null)。 */
+  value(): ProjectValue | null {
+    const v = this.#project.value() as ProjectValue | null;
+    return v === null || typeof v !== 'object' || !Array.isArray(v.volumes) ? null : v;
+  }
+
+  /** 開く・新規・閉じるで呼ぶ(ProjectStore の onReset から)。履歴を空にし、道具・選択・下書き・切り替えを既定へ戻す。 */
+  clear(): void {
+    this.#history.clear();
+    this.#bumpHistory();
+    this.tool.set('select');
+    this.selection.set(null);
+    this.placing.set(null);
+    this.drag.set(null);
+    this.notice.set(null);
+    this.highlight.set(false);
+    this.preview.set(false);
+  }
+
+  /** 途中のもの(置いている途中・ドラッグ中)を捨てる。ドラッグは押した時点の形へ戻す(値に触らないので下書きを捨てるだけ)。 */
+  cancelPending(): void {
+    this.placing.set(null);
+    this.drag.set(null);
+  }
+
+  setTool(tool: EditTool): void {
+    if (this.readOnly() && tool !== 'select') return;
+    this.cancelPending();
+    this.notice.set(null);
+    this.tool.set(tool);
+  }
+
+  select(id: string | null, vertex: number | null = null): void {
+    this.notice.set(null);
+    this.selection.set(id === null ? null : { id, vertex });
+  }
+
+  // ---- 1 か所の書き込み ----
+
+  /** 値へ入れて履歴に積む(1 操作)。書き出し中・値が変わらないときは何もせず偽。 */
+  #apply(next: ProjectValue): boolean {
+    const current = this.value();
+    if (this.readOnly() || current === null || next === current) return false;
+    const entry: HistoryEntry = { before: setOf(current), after: setOf(next) };
+    this.#project.setValue(next);
+    this.#history.push(entry);
+    this.#bumpHistory();
+    this.#dropMissingSelection(next);
+    return true;
+  }
+
+  #bumpHistory(): void {
+    this.#historyVersion.update((n) => n + 1);
+  }
+
+  #dropMissingSelection(value: ProjectValue): void {
+    const sel = this.selection();
+    if (sel !== null && findMask(value, sel.id) === null) this.selection.set(null);
+  }
+
+  // ---- 足す・消す・属性 ----
+
+  /** ボリュームを置き終えた(既定の名前・処理・高さで足して選ぶ)。 */
+  addVolume(shape: VolumeShape, floorZ: number): Volume | null {
+    const value = this.value();
+    if (value === null || this.readOnly()) return null;
+    const volume = newVolume({ id: this.#newId(), name: nextVolumeName(value.volumes, this.#volumeLabel()), shape, floorZ });
+    if (!this.#apply(addVolume(value, volume))) return null;
+    this.tool.set('select');
+    this.select(volume.id);
+    return volume;
+  }
+
+  /** 2D マスクを置き終えた(今の地点を対象にして選ぶ)。 */
+  addMask2d(target: { readonly dataset: string; readonly index: number }, shape: Mask2dShape): Mask2d | null {
+    const value = this.value();
+    if (value === null || this.readOnly()) return null;
+    const mask = newMask2d({ id: this.#newId(), target, shape });
+    if (!this.#apply(addMask2d(value, mask))) return null;
+    this.tool.set('select');
+    this.select(mask.id);
+    return mask;
+  }
+
+  /** マスクを消す(省けば選択中のもの)。 */
+  remove(id: string | null = this.selection()?.id ?? null): boolean {
+    const value = this.value();
+    if (value === null || id === null) return false;
+    return this.#apply(removeMask(value, id));
+  }
+
+  /** 選んでいる多角形の頂点を消す(3 点より少なくはしない)。 */
+  removeVertex(): boolean {
+    const value = this.value();
+    const sel = this.selection();
+    if (value === null || sel === null || sel.vertex === null) return false;
+    const found = findMask(value, sel.id);
+    if (found === null || found.mask.shape.type !== 'polygon' || found.mask.shape.points.length <= 3) return false;
+    const points = found.mask.shape.points.filter((_, i) => i !== sel.vertex);
+    const done =
+      found.kind === 'volume'
+        ? this.#apply(replaceVolume(value, { ...found.mask, shape: { ...found.mask.shape, points } } as Volume))
+        : this.#apply(replaceMask2d(value, { ...found.mask, shape: { ...found.mask.shape, points } } as Mask2d));
+    if (done) this.selection.set({ id: sel.id, vertex: null });
+    return done;
+  }
+
+  /**
+   * 属性の確定(1 操作)。空の名前と、上面 − 底面が 0.01 m に満たない高さは値を変えずに偽を返す(入力欄を元へ戻すのは部品)。
+   * 高さは 0.001 m に丸める。
+   */
+  setAttrs(id: string, attrs: VolumeAttrs): boolean {
+    const value = this.value();
+    const volume = value?.volumes.find((v) => v.id === id);
+    if (value === null || volume === undefined) return false;
+    if (attrs.name !== undefined && attrs.name.trim() === '') return false;
+    const zBottom = round3(attrs.zBottom ?? volume.zBottom);
+    const zTop = round3(attrs.zTop ?? volume.zTop);
+    if ((attrs.zBottom !== undefined || attrs.zTop !== undefined) && round3(zTop - zBottom) < MIN_HEIGHT) return false;
+    return this.#apply(setVolumeAttrs(value, id, attrs));
+  }
+
+  /** 多角形にする(1 操作)。 */
+  toPolygon(id: string): boolean {
+    const value = this.value();
+    return value !== null && this.#apply(toPolygon(value, id));
+  }
+
+  // ---- ドラッグ ----
+
+  /** ハンドルを押した(押した時点の形を下書きに写す)。頂点は選ぶ。 */
+  beginDrag(id: string, handle: Handle): boolean {
+    const value = this.value();
+    const found = value === null ? null : findMask(value, id);
+    if (found === null || this.readOnly()) return false;
+    this.notice.set(null);
+    this.drag.set({ id, handle, original: found.mask, current: found.mask, moved: false });
+    if (handle.kind === 'vertex') this.selection.set({ id, vertex: handle.index });
+    return true;
+  }
+
+  /** ドラッグの間の形(下書きだけを作り直す)。 */
+  dragTo(next: Volume | Mask2d): void {
+    const d = this.drag();
+    if (d === null) return;
+    this.drag.set({ ...d, current: next, moved: true });
+  }
+
+  /** 今の下書きが自己交差か(輪郭を赤くする・重ね表示を送らない)。 */
+  dragInvalid(): boolean {
+    const d = this.drag();
+    return d !== null && shapeRejected(d.current) !== null;
+  }
+
+  /**
+   * 離した。動かさずに離したなら何もしない。多角形が自己交差(2D は極も)なら押した時点の形へ戻して知らせる(履歴に入れない)。
+   * そうでなければ値へ書き込み、1 操作として積む。
+   */
+  endDrag(): boolean {
+    const d = this.drag();
+    this.drag.set(null);
+    const value = this.value();
+    if (d === null || value === null || !d.moved) return false;
+    const problem = shapeRejected(d.current);
+    if (problem !== null) {
+      this.notice.set(problem);
+      return false;
+    }
+    const isVolume = value.volumes.some((v) => v.id === d.id);
+    return this.#apply(isVolume ? replaceVolume(value, d.current as Volume) : replaceMask2d(value, d.current as Mask2d));
+  }
+
+  /** Esc のドラッグ: 押した時点の形へ戻すだけ。 */
+  cancelDrag(): void {
+    this.drag.set(null);
+  }
+
+  // ---- 置く ----
+
+  /** 矩形を置き始める(3D は床の点、2D は [緯度, 経度])。 */
+  beginRect(target: 'volume' | 'mask2d', start: Point2, floorZ = 0): void {
+    if (this.readOnly()) return;
+    this.notice.set(null);
+    this.placing.set({ kind: 'rect', target, start, current: start, floorZ });
+  }
+
+  moveRect(current: Point2): void {
+    const p = this.placing();
+    if (p?.kind === 'rect') this.placing.set({ ...p, current });
+  }
+
+  /** 多角形のクリック(最初の頂点で始める)。閉じたら形を返す。 */
+  clickPolygon(target: 'volume' | 'mask2d', point: Point2, pxToFirst: number, floorZ = 0): readonly Point2[] | null {
+    if (this.readOnly()) return null;
+    const p = this.placing();
+    this.notice.set(null);
+    if (p?.kind !== 'polygon') {
+      this.placing.set({ kind: 'polygon', draft: startPolygon(target, point, floorZ) });
+      return null;
+    }
+    return this.#polygonStep(clickPolygon(p.draft, point, pxToFirst));
+  }
+
+  /** Enter・ダブルクリックで閉じる。 */
+  closePolygon(): readonly Point2[] | null {
+    const p = this.placing();
+    if (p?.kind !== 'polygon') return null;
+    return this.#polygonStep(closePolygon(p.draft));
+  }
+
+  #polygonStep(step: ReturnType<typeof clickPolygon>): readonly Point2[] | null {
+    if (step.kind === 'rejected') {
+      this.notice.set(step.reason);
+      return null;
+    }
+    if (step.kind === 'added') {
+      this.placing.set({ kind: 'polygon', draft: step.draft });
+      return null;
+    }
+    this.placing.set(null);
+    return step.points;
+  }
+
+  /** 置いている途中の床の点の高さ(3D の多角形を閉じたとき)。 */
+  placingFloorZ(): number {
+    const p = this.placing();
+    return p === null ? 0 : p.kind === 'rect' ? p.floorZ : p.draft.floorZ;
+  }
+
+  /** 知らせの行に出す(点の無い所から始めた等)。 */
+  reject(reason: RejectReason): void {
+    this.notice.set(reason);
+  }
+
+  // ---- 取り消し ----
+
+  undo(): boolean {
+    return this.#travel(true);
+  }
+
+  redo(): boolean {
+    return this.#travel(false);
+  }
+
+  #travel(back: boolean): boolean {
+    if (this.readOnly()) return false;
+    this.cancelPending();
+    const value = this.value();
+    if (value === null) return false;
+    const entry = back ? this.#history.undo() : this.#history.redo();
+    this.#bumpHistory();
+    if (entry === null) return false;
+    const from = back ? entry.after : entry.before;
+    const to = back ? entry.before : entry.after;
+    // export は今の値のまま(書き出し設定は履歴の外)。
+    const next: ProjectValue = { ...value, volumes: to.volumes, masks2d: to.masks2d };
+    this.#project.setValue(next);
+    this.selection.set(firstChanged(from, to));
+    return true;
+  }
+
+  // ---- キー ----
+
+  /** キーを受ける(受けたら真)。入力欄にフォーカスがあるとき・書き出し中は AppShell が渡さない。 */
+  handleKey(k: EditKey): boolean {
+    const mod = k.ctrlKey === true || k.metaKey === true;
+    const key = k.key.toLowerCase();
+    if (mod && key === 'z') return k.shiftKey === true ? this.redo() : this.undo();
+    if (mod) return false;
+    if (k.key === 'Escape') {
+      if (this.placing() !== null) this.placing.set(null);
+      else if (this.drag() !== null) this.cancelDrag();
+      else if (this.tool() !== 'select') this.tool.set('select');
+      else if (this.selection() !== null) this.selection.set(null);
+      else return false;
+      return true;
+    }
+    if (k.key === 'Enter') return this.closePolygon() !== null || this.placing()?.kind === 'polygon';
+    if (k.key === 'Delete' || k.key === 'Backspace') {
+      const p = this.placing();
+      if (p?.kind === 'polygon' && k.key === 'Backspace') {
+        const draft = popPolygon(p.draft);
+        this.placing.set(draft === null ? null : { kind: 'polygon', draft });
+        return true;
+      }
+      if ((this.selection()?.vertex ?? null) !== null && this.removeVertex()) return true;
+      return this.remove();
+    }
+    return false;
+  }
+}
+
+function setOf(value: ProjectValue): MaskSet {
+  return { volumes: value.volumes, masks2d: value.masks2d };
+}
+
+/** 前後で参照の変わったマスクの id のうち、操作の後の値にある最初のもの(ボリューム → 2D マスクの順)。 */
+function firstChanged(from: MaskSet, to: MaskSet): EditSelection | null {
+  const before = new Map<string, unknown>([...from.volumes.map((v) => [v.id, v] as const), ...from.masks2d.map((m) => [m.id, m] as const)]);
+  for (const m of [...to.volumes, ...to.masks2d]) {
+    if (before.get(m.id) !== m) return { id: m.id, vertex: null };
+  }
+  return null;
+}
+
+/** 形を受け付けない理由(多角形の自己交差、2D は極も)。無ければ null。 */
+function shapeRejected(mask: Volume | Mask2d): RejectReason | null {
+  if ('target' in mask) {
+    try {
+      normalizeMask2d(mask as Mask2d);
+      return null;
+    } catch (error) {
+      return (error as { code?: string }).code === 'MASK2D_ENCLOSES_POLE' ? 'pole' : 'selfIntersect';
+    }
+  }
+  return mask.shape.type === 'polygon' && isSelfIntersecting(mask.shape.points) ? 'selfIntersect' : null;
+}

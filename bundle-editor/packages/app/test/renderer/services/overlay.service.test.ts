@@ -1,0 +1,100 @@
+// renderer/services/overlay.service.ts(詳細設計 §5.22・§2.12。test-unit/app-edit.yml の UT-617)。
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Volume } from '@bundle-editor/core/geometry';
+import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
+import type { MaskOverlayValue } from '../../../src/renderer/services/edit-ports.ts';
+import { OverlayService } from '../../../src/renderer/services/overlay.service.ts';
+import { A, B, v0 } from '../edit/fixtures.ts';
+import { aborted, fakeRequests } from './edit-fakes.ts';
+
+const result = (ids: string[], invalid: string[] = []): MaskOverlayValue => ({
+  format: 'equirect',
+  width: 2048,
+  height: 1024,
+  volumes: ids.map((id) => ({ id, rects: [{ face: 0, x: 0, y: 0, width: 1, height: 1, classes: new Uint8Array([1]) }] })),
+  invalid,
+});
+
+function world() {
+  let value: ProjectValue = v0();
+  const f = fakeRequests();
+  const overlay = new OverlayService({ requests: f.requests, value: () => value });
+  overlay.setServiceState('ready');
+  return { f, overlay, set: (v: ProjectValue) => (value = v), get: () => value };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('UT-617 重ね表示は精密の要求を世代つきで送り、ドラッグの間は 100 ms おき・応答待ちでないときだけ粗い要求を送り、古い世代と ABORTED は捨てる', () => {
+  it('UT-617 1. 最下段の表示の後に精密で 1 回、形・高さ・パノラマへの処理の変更でだけ送る', () => {
+    const w = world();
+    w.overlay.panoShown('P');
+    expect(w.f.overlay.map((r) => [r.args.pano, r.args.level, r.args.coarse])).toEqual([['P', 2, false]]);
+    const change = (patch: Partial<Volume>) => {
+      w.set({ ...w.get(), volumes: [{ ...(w.get().volumes[0] as Volume), ...patch }, B] });
+      w.overlay.valueChanged();
+    };
+    change({ zTop: 3 });
+    change({ panorama: 'none' });
+    change({ name: '別' });
+    change({ pointCloud: 'blurColor' });
+    expect(w.f.overlay).toHaveLength(3);
+  });
+
+  it('UT-617 2. ドラッグの粗い要求は 0・100・200・300 ms の 4 回、応答が無ければ 1 回、自己交差の下書きは送らない', async () => {
+    for (const respond of [true, false]) {
+      const w = world();
+      w.overlay.panoShown('P');
+      w.f.overlay[0]!.resolve(result(['A']));
+      await vi.advanceTimersByTimeAsync(0);
+      const coarseAt: number[] = [];
+      const start = Date.now();
+      for (let t = 0; t <= 350; t += 10) {
+        const before = w.f.overlay.length;
+        w.overlay.dragMove([A, B], false);
+        if (w.f.overlay.length > before) {
+          coarseAt.push(t);
+          const req = w.f.overlay[w.f.overlay.length - 1]!;
+          expect([req.args.level, req.args.coarse]).toEqual([0, true]);
+          if (respond) setTimeout(() => req.resolve(result(['A'])), 30);
+        }
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      expect(Date.now() - start).toBeGreaterThanOrEqual(350);
+      expect(coarseAt).toEqual(respond ? [0, 100, 200, 300] : [0]);
+    }
+    const d = world();
+    d.overlay.panoShown('P');
+    d.f.overlay[0]!.resolve(result(['A']));
+    await vi.advanceTimersByTimeAsync(0);
+    d.overlay.dragMove([A, B], true);
+    expect(d.f.overlay).toHaveLength(1);
+  });
+
+  it('UT-617 3. 古い世代は捨て、ABORTED は層を変えず、失敗は層を消して理由を出し、正規化できなかったボリュームは描かない', async () => {
+    const w = world();
+    w.overlay.panoShown('P');
+    w.overlay.panoShown('P');
+    w.f.overlay[1]!.resolve(result(['A', 'B'], ['B']));
+    await vi.advanceTimersByTimeAsync(0);
+    w.f.overlay[0]!.resolve(result(['X']));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.overlay.layer()?.generation).toBe(2);
+    expect(w.overlay.layer()?.value.volumes.map((v) => v.id)).toEqual(['A']);
+    const layer = w.overlay.layer();
+    w.overlay.panoShown('P');
+    w.f.overlay[2]!.reject(aborted);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.overlay.layer()).toBe(layer);
+    w.overlay.panoShown('P');
+    w.f.overlay[3]!.reject({ code: 'NVR_FORMAT', params: { entry: 'd0/pano/00000.nvr' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.overlay.layer()).toBeNull();
+    expect(w.overlay.error()?.code).toBe('NVR_FORMAT');
+  });
+});

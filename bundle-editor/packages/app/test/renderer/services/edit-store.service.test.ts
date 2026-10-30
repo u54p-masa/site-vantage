@@ -1,0 +1,191 @@
+// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612)。
+// ProjectStore は閲覧の実物を偽の口(fakes.ts)でつなぐ。
+import { describe, expect, it, vi } from 'vitest';
+import type { Volume } from '@bundle-editor/core/geometry';
+import { EditHistory } from '../../../src/renderer/edit/edit-history.ts';
+import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
+import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
+import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
+import { A, B, v0 } from '../edit/fixtures.ts';
+import { fakeProjectDeps } from './fakes.ts';
+
+const P = '/d/s.mask.json';
+const SOURCE = { fileName: 's.bundle', size: 10, serial: '1' };
+const C_SHAPE = { type: 'rect', center: [5, 5], width: 1, depth: 1, rotationDeg: 0 } as const;
+
+function world(value: ProjectValue = v0()) {
+  let n = 0;
+  const f = fakeProjectDeps({ projectOpen: async () => ({ kind: 'opened', defaultPath: P, path: P, value }) , openProjectDialog: async () => P });
+  const project = new ProjectStore(f.deps);
+  project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value }, '/d/s.bundle', SOURCE);
+  const history = new EditHistory();
+  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', newId: () => `id-${++n}`, history });
+  const v = () => edit.value() as ProjectValue;
+  return { project, edit, history, calls: f.calls, v, saved: JSON.stringify(value, null, 2) + '\n' };
+}
+
+describe('UT-605 EditStore は操作を setValue と push の 1 か所で行い、取り消しで保存した時点に戻ると未保存の印が下り、export は戻さない', () => {
+  it('UT-605 1〜3', () => {
+    const w = world();
+    const setValue = vi.spyOn(w.project, 'setValue');
+    const push = vi.spyOn(w.history, 'push');
+    const c = w.edit.addVolume(C_SHAPE, 0)!;
+    expect([setValue.mock.calls.length, push.mock.calls.length]).toEqual([1, 1]);
+    expect(w.project.dirty()).toBe(true);
+    expect(w.edit.selection()).toEqual({ id: c.id, vertex: null });
+    w.edit.undo();
+    expect(JSON.stringify(w.v(), null, 2) + '\n').toBe(w.saved);
+    expect(w.project.dirty()).toBe(false);
+    expect(w.calls.filter((x) => x.name === 'setDirty').map((x) => x.args[0])).toEqual([true, false]);
+    w.edit.redo();
+    expect(w.v().volumes.map((x) => x.id)).toEqual(['A', 'B', c.id]);
+    expect(w.edit.selection()?.id).toBe(c.id);
+  });
+
+  it('UT-605 4・5', () => {
+    const w = world();
+    w.edit.addVolume(C_SHAPE, 0);
+    const value = w.v();
+    w.project.setValue({ ...value, export: { ...value.export, panorama: { strengthDeg: 2 } } });
+    w.edit.undo();
+    expect((w.v().export['panorama'] as { strengthDeg: number }).strengthDeg).toBe(2);
+    expect(w.v().volumes).toEqual([A, B]);
+    const e = world();
+    e.edit.addVolume(C_SHAPE, 0);
+    expect(e.edit.undo()).toBe(true);
+    const before = e.v();
+    const dirty = e.project.dirty();
+    expect(e.edit.undo()).toBe(false);
+    expect(e.v()).toBe(before);
+    expect(e.project.dirty()).toBe(dirty);
+  });
+});
+
+describe('UT-606 取り消し・やり直しの後は前後で参照の変わったマスクのうち値にある最初のものを選び、無ければ選択を外す', () => {
+  it('UT-606 1〜3', () => {
+    const w = world();
+    w.edit.select('B', 2);
+    w.edit.remove();
+    w.edit.undo();
+    expect(w.edit.selection()).toEqual({ id: 'B', vertex: null });
+    w.edit.redo();
+    expect(w.edit.selection()).toBeNull();
+
+    const c = world();
+    c.edit.select('M');
+    c.edit.setAttrs('A', { name: '壁' });
+    c.edit.undo();
+    expect(c.edit.selection()?.id).toBe('A');
+
+    const d = world({ ...v0(), volumes: [A] });
+    const added = d.edit.addVolume(B.shape, 0)!;
+    expect(d.edit.selection()?.id).toBe(added.id);
+    d.edit.undo();
+    expect(d.edit.selection()).toBeNull();
+    d.edit.redo();
+    expect(d.edit.selection()?.id).toBe(added.id);
+  });
+});
+
+describe('UT-607 EditStore は書き出し中(readOnly)に操作を受けず、clear は開く・新規で呼び保存では呼ばず、cancelPending は途中のものを捨てる', () => {
+  it('UT-607 1. readOnly の間は足す・消す・属性・undo が値・履歴・印を変えない', () => {
+    const w = world();
+    w.edit.addVolume(C_SHAPE, 0);
+    w.edit.readOnly.set(true);
+    const before = w.v();
+    const push = vi.spyOn(w.history, 'push');
+    expect(w.edit.addVolume(C_SHAPE, 0)).toBeNull();
+    expect(w.edit.remove('A')).toBe(false);
+    expect(w.edit.setAttrs('A', { name: 'x' })).toBe(false);
+    expect(w.edit.undo()).toBe(false);
+    expect(w.v()).toBe(before);
+    expect(push).not.toHaveBeenCalled();
+    expect(w.project.dirty()).toBe(true);
+  });
+
+  it('UT-607 2. 開く・開く・新規の後の undo は値を変えず、保存の後は効く', async () => {
+    const opens: [string, (w: ReturnType<typeof world>) => Promise<unknown> | void][] = [
+      ['BundleSession の開く', (w) => {
+        w.project.clear();
+        w.project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0() }, '/d/s.bundle', SOURCE);
+      }],
+      ['ProjectStore の開く', (w) => w.project.openFromDialog()],
+      ['新規', (w) => w.project.newProject()],
+    ];
+    for (const [label, open] of opens) {
+      const w = world();
+      w.edit.addVolume(C_SHAPE, 0);
+      await open(w);
+      const before = w.v();
+      expect(w.edit.undo(), label).toBe(false);
+      expect(w.v(), label).toBe(before);
+    }
+    const s = world();
+    s.edit.addVolume(C_SHAPE, 0);
+    expect(await s.project.save()).toBe(true);
+    expect(s.edit.undo()).toBe(true);
+    expect(s.v().volumes).toEqual([A, B]);
+  });
+
+  it('UT-607 3・4. cancelPending は下書きを捨て、開き直しの後は既定へ戻る', () => {
+    const w = world();
+    w.edit.setTool('volumePolygon');
+    w.edit.clickPolygon('volume', [0, 0], 100);
+    w.edit.clickPolygon('volume', [1, 0], 100);
+    expect(w.edit.placing()).not.toBeNull();
+    w.edit.cancelPending();
+    expect(w.edit.placing()).toBeNull();
+    const push = vi.spyOn(w.history, 'push');
+    w.edit.beginDrag('A', { kind: 'body' });
+    w.edit.dragTo({ ...A, shape: { ...(A.shape as object), center: [3, 3] } } as unknown as Volume);
+    w.edit.cancelPending();
+    expect(w.edit.drag()).toBeNull();
+    expect(w.v().volumes[0]).toBe(A);
+    expect(push).not.toHaveBeenCalled();
+
+    w.edit.setTool('maskRect');
+    w.edit.select('A');
+    w.edit.highlight.set(true);
+    w.edit.preview.set(true);
+    w.project.clear();
+    w.project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0() }, '/d/s.bundle', SOURCE);
+    expect([w.edit.tool(), w.edit.selection(), w.edit.preview(), w.edit.highlight()]).toEqual(['select', null, false, false]);
+  });
+});
+
+describe('UT-612 離したときの扱い: 動かさずに離す・自己交差・Esc は履歴に入れず、属性の確定で高さの差 0.01 m 未満と空の名前は元に戻す', () => {
+  it('UT-612 1. 動かさずに離す・自己交差・Esc', () => {
+    const w = world();
+    const push = vi.spyOn(w.history, 'push');
+    w.edit.beginDrag('A', { kind: 'corner', index: 2 });
+    expect(w.edit.endDrag()).toBe(false);
+    w.edit.beginDrag('B', { kind: 'midpoint', index: 0 });
+    expect(w.edit.endDrag()).toBe(false);
+    expect((w.v().volumes[1]!.shape as unknown as { points: unknown[] }).points).toHaveLength(4);
+    w.edit.beginDrag('B', { kind: 'vertex', index: 2 });
+    w.edit.dragTo({ ...B, shape: { type: 'polygon', points: [[0, 0], [2, 0], [-1, 1], [0, 2]] } });
+    expect(w.edit.endDrag()).toBe(false);
+    expect(w.edit.notice()).toBe('selfIntersect');
+    expect(w.v().volumes[1]).toBe(B);
+    w.edit.beginDrag('A', { kind: 'corner', index: 2 });
+    w.edit.dragTo({ ...A, zTop: 5 });
+    expect(w.edit.handleKey({ key: 'Escape' })).toBe(true);
+    expect(w.edit.drag()).toBeNull();
+    expect(w.v().volumes[0]).toBe(A);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('UT-612 2. 高さの差 0.009 と空の名前は値を変えず、0.01 と「壁」は 1 回ずつ積む', () => {
+    const w = world();
+    const push = vi.spyOn(w.history, 'push');
+    expect(w.edit.setAttrs('A', { zTop: 0.009 })).toBe(false);
+    expect(push).toHaveBeenCalledTimes(0);
+    expect(w.edit.setAttrs('A', { zTop: 0.01 })).toBe(true);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(w.edit.setAttrs('A', { name: '' })).toBe(false);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(w.edit.setAttrs('A', { name: '壁' })).toBe(true);
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(w.v().volumes[0]!.name).toBe('壁');
+  });
+});

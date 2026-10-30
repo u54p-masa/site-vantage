@@ -1,0 +1,104 @@
+// renderer/edit/mask-ops.ts(詳細設計 §2.11・§4.26。test-unit/app-edit.yml の UT-600〜UT-603)。
+import { describe, expect, it } from 'vitest';
+import type { Volume } from '@bundle-editor/core/geometry';
+import {
+  addVolume,
+  finalizeVolume,
+  newVolume,
+  nextVolumeName,
+  removeMask,
+  replaceVolumeShape,
+  setVolumeAttrs,
+  toPolygon,
+  type ProjectValue,
+} from '../../../src/renderer/edit/mask-ops.ts';
+import { A, B, deepFreeze, M, near, v0 } from './fixtures.ts';
+
+const rect = (v: Volume) => v.shape as Extract<Volume['shape'], { type: 'rect' }>;
+
+describe('UT-600 値の操作は新しい値を返し、変わらないマスクと source・export は同じ参照で、キーの順と知らない項目を保つ', () => {
+  it('UT-600 1〜3', () => {
+    const base = v0();
+    const tagged: Volume = { ...A, tag: 'keep' };
+    const V0 = deepFreeze<ProjectValue>({ ...base, volumes: [tagged, B] });
+    const C: Volume = { ...A, id: 'C' };
+    const a = addVolume(V0, C);
+    const b = removeMask(V0, 'B');
+    const c = replaceVolumeShape(V0, 'A', { ...rect(tagged), width: 5 });
+    const d = setVolumeAttrs(V0, 'A', { name: 'x' });
+    const e = removeMask(V0, 'M');
+    for (const r of [a, b, c, d, e]) {
+      expect(r).not.toBe(V0);
+      expect(r['source']).toBe(V0['source']);
+      expect(r.export).toBe(V0.export);
+    }
+    expect(a.volumes[0]).toBe(V0.volumes[0]);
+    expect(a.volumes[1]).toBe(V0.volumes[1]);
+    expect(a.masks2d[0]).toBe(M);
+    expect(b.volumes[0]).toBe(V0.volumes[0]);
+    expect(c.volumes[1]).toBe(B);
+    expect(c.masks2d).toBe(V0.masks2d);
+    expect(e.volumes).toBe(V0.volumes);
+    for (const r of [c, d]) {
+      const got = r.volumes[0] as Volume;
+      expect(got['tag']).toBe('keep');
+      expect(Object.keys(got)).toEqual(Object.keys(tagged));
+      expect(Object.keys(got.shape)).toEqual(Object.keys(tagged.shape));
+    }
+    expect(JSON.stringify(c.volumes[0])).toBe(JSON.stringify(tagged).replace('"width":4', '"width":5'));
+  });
+});
+
+describe('UT-601 確定の丸めは座標と高さ 0.001 m・角度 1°(Shift で 15°)で、矩形の幅・奥行き 0.05 m・高さ 0.01 m で止まる', () => {
+  it('UT-601 1〜3', () => {
+    const withShape = (s: Partial<ReturnType<typeof rect>>, z: Partial<Pick<Volume, 'zBottom' | 'zTop'>> = {}) =>
+      finalizeVolume({ ...A, ...z, shape: { ...rect(A), ...s } });
+    const a = withShape({ center: [1.23449, -0.0004], width: 2.0004 }, { zTop: 2.0006 });
+    expect(rect(a).center).toEqual([1.234, 0]);
+    expect(Object.is(rect(a).center[1], -0)).toBe(false);
+    expect(rect(a).width).toBe(2);
+    expect(a.zTop).toBe(2.001);
+    const e = finalizeVolume({ ...B, shape: { type: 'polygon', points: [[0, 0], [2, 0], [1.0004, 1.0006]] } });
+    expect((e.shape as unknown as { points: number[][] }).points[2]).toEqual([1, 1.001]);
+    expect([37.4, 37.5, -0.4].map((r) => rect(withShape({ rotationDeg: r })).rotationDeg)).toEqual([37, 38, 0]);
+    expect([37.4, 52.4].map((r) => rect(finalizeVolume({ ...A, shape: { ...rect(A), rotationDeg: r } }, { shift: true })).rotationDeg)).toEqual([30, 45]);
+    expect(rect(withShape({ width: 0.0499 })).width).toBe(0.05);
+    expect(rect(withShape({ width: 0.05 })).width).toBe(0.05);
+    expect(rect(withShape({ depth: 0.01 })).depth).toBe(0.05);
+    for (const dz of [0.0099, 0.01]) {
+      const v = finalizeVolume({ ...A, zBottom: 1, zTop: 1 + dz });
+      expect(near(v.zTop, 1.01)).toBe(true);
+    }
+  });
+});
+
+describe('UT-602 置き終えたボリュームの既定は「ボリューム N」(既存の番号の最大 + 1)・切り取り・ぼかす・床の点 −0.1 m〜+2.0 m', () => {
+  it('UT-602 1・2', () => {
+    const names = (list: string[]) => list.map((name) => ({ name }));
+    expect(nextVolumeName([], 'ボリューム')).toBe('ボリューム 1');
+    expect(nextVolumeName(names(['ボリューム 3', 'ボリューム 10', '別名']), 'ボリューム')).toBe('ボリューム 11');
+    expect(nextVolumeName(names(['ボリューム 2a', 'ボリューム', 'ボリューム -1']), 'ボリューム')).toBe('ボリューム 1');
+    const v = newVolume({ id: crypto.randomUUID(), name: 'ボリューム 1', shape: rect(A), floorZ: 1.25 });
+    expect([v.pointCloud, v.panorama, v.zBottom, v.zTop]).toEqual(['cut', 'blur', 1.15, 3.25]);
+    expect(v.id.length).toBeGreaterThan(0);
+    expect([A.id, B.id]).not.toContain(v.id);
+  });
+});
+
+describe('UT-603 多角形にするは矩形の 4 隅を反時計回りの頂点にし、id・名前・高さ・処理を保つ', () => {
+  it('UT-603 1・2', () => {
+    const asSet = (v: Volume) => (v.shape as unknown as { points: number[][] }).points.map((p) => `${p[0]},${p[1]}`).sort();
+    const signed = (pts: readonly (readonly number[])[]) => pts.reduce((s, p, i) => s + p[0]! * pts[(i + 1) % pts.length]![1]! - pts[(i + 1) % pts.length]![0]! * p[1]!, 0);
+    const a = toPolygon(v0(), 'A').volumes[0] as Volume;
+    expect(asSet(a)).toEqual(['-2,-1', '-2,1', '2,-1', '2,1'].sort());
+    const rotated = { ...v0(), volumes: [{ ...A, shape: { ...rect(A), rotationDeg: 90 } }, B] };
+    const b = toPolygon(rotated, 'A').volumes[0] as Volume;
+    expect(asSet(b)).toEqual(['1,-2', '1,2', '-1,2', '-1,-2'].sort());
+    for (const v of [a, b]) {
+      expect(signed((v.shape as unknown as { points: number[][] }).points)).toBeGreaterThan(0);
+      expect([v.id, v.name, v.zBottom, v.zTop, v.pointCloud, v.panorama]).toEqual([A.id, A.name, A.zBottom, A.zTop, A.pointCloud, A.panorama]);
+    }
+    const value = v0();
+    expect(toPolygon(value, 'B')).toBe(value);
+  });
+});

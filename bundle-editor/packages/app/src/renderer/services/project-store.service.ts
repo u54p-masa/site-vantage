@@ -49,11 +49,23 @@ export class ProjectStore {
   /** 次の「保存」を別名で保存に回す。 */
   #forceSaveAs = false;
   #lastDirty = false;
+  /** 開く・新規・閉じるで値を入れ替えたときに呼ぶ(編集の履歴を空にするため。保存では呼ばない。詳細設計 §5.20)。 */
+  readonly #resetListeners = new Set<() => void>();
 
   readonly dirty = computed(() => this.kind() !== 'none' && this.#savedText() !== null && toText(this.value()) !== this.#savedText());
 
   constructor(deps: ProjectDeps) {
     this.#deps = deps;
+  }
+
+  /** 開く・新規・閉じるで値を入れ替えたときの知らせを受ける。解除の関数を返す。 */
+  onReset(listener: () => void): () => void {
+    this.#resetListeners.add(listener);
+    return () => this.#resetListeners.delete(listener);
+  }
+
+  #notifyReset(): void {
+    for (const l of this.#resetListeners) l();
   }
 
   get defaultPath(): string {
@@ -147,6 +159,7 @@ export class ProjectStore {
     this.#source = null;
     this.#forceSaveAs = false;
     this.#syncDirty();
+    this.#notifyReset();
   }
 
   /** 保存の要求の材料(異常終了の後の保存に使う)。 */
@@ -181,6 +194,7 @@ export class ProjectStore {
     this.#forceSaveAs = false;
     this.#savedText.set(toText(value));
     this.#syncDirty();
+    this.#notifyReset();
   }
 
   #setNew(): void {
@@ -191,6 +205,7 @@ export class ProjectStore {
     this.#forceSaveAs = false;
     this.#savedText.set(toText(value));
     this.#syncDirty();
+    this.#notifyReset();
   }
 
   /** 印が変わったときだけ setDirty を送る。 */
