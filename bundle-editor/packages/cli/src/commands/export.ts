@@ -4,6 +4,7 @@ import { exportBundle, type BundleWarning, type ExportResult } from '@bundle-edi
 import { t } from '../i18n/t.ts';
 import { writeJson, writeWarning, type CommandContext, type WriteCommandOptions } from '../output/json.ts';
 import { ProgressPrinter } from '../output/progress.ts';
+import { ProgressJsonWriter } from '../output/progress-json.ts';
 import { formatNumber, renderTable } from '../output/table.ts';
 import { secondsOf } from './roundtrip.ts';
 
@@ -11,6 +12,8 @@ export interface ExportCommandOptions extends WriteCommandOptions {
   readonly project: string;
   readonly output: string;
   readonly json: boolean;
+  /** 標準エラーへ人が読む文言の代わりに --progress-json の行を出す(詳細設計 §3.5.1)。 */
+  readonly progressJson?: boolean;
 }
 
 /** 1 MB(1,048,576 バイト)。 */
@@ -67,6 +70,7 @@ export async function exportCommand(
   context: CommandContext,
 ): Promise<number> {
   const { stdout, stderr } = context.io;
+  if (options.progressJson === true) return exportWithProgressJson(bundle, options, context);
   const progress = new ProgressPrinter(stderr);
   const onWarning = (warning: BundleWarning): void => {
     progress.finish();
@@ -75,13 +79,7 @@ export async function exportCommand(
   let result: ExportResult;
   try {
     result = await exportBundle({
-      ...(bundle === undefined ? {} : { input: bundle }),
-      project: options.project,
-      output: options.output,
-      ...(options.workDir === undefined ? {} : { workDir: options.workDir }),
-      ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
-      force: options.force,
-      signal: context.signal,
+      ...exportInputOf(bundle, options, context),
       onProgress: progress.onProgress,
       onWarning,
     });
@@ -91,5 +89,36 @@ export async function exportCommand(
   // --json はレポートと同じ値(ファイルとバイト一致。詳細設計 §3.6)。
   if (options.json) writeJson(stdout, result.report);
   else stdout.write(renderExport(result));
+  return 0;
+}
+
+/** progressJson と表示の口を除いた exportBundle の引数。 */
+function exportInputOf(bundle: string | undefined, options: ExportCommandOptions, context: CommandContext) {
+  return {
+    ...(bundle === undefined ? {} : { input: bundle }),
+    project: options.project,
+    output: options.output,
+    ...(options.workDir === undefined ? {} : { workDir: options.workDir }),
+    ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
+    force: options.force,
+    signal: context.signal,
+  };
+}
+
+/**
+ * --progress-json の export(詳細設計 §3.5.1)。進捗・警告・改名を標準エラーへ行で出し、終了コード 0 の直前に result を 1 度出す。
+ * error の行は main が出す(終了コード 2 の直前。中断の 130 では出さない)。
+ */
+async function exportWithProgressJson(bundle: string | undefined, options: ExportCommandOptions, context: CommandContext): Promise<number> {
+  const writer = new ProgressJsonWriter(context.io.stderr);
+  const result = await exportBundle({
+    ...exportInputOf(bundle, options, context),
+    onProgress: writer.progress,
+    onWarning: writer.warning,
+    onCommitted: writer.renamed,
+  });
+  if (options.json) writeJson(context.io.stdout, result.report);
+  else context.io.stdout.write(renderExport(result));
+  writer.result(result.maxRssBytes, result.report.elapsedMs);
   return 0;
 }

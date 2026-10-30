@@ -15,10 +15,29 @@ export function writeWarning(out: OutputSink, warning: BundleWarning): void {
   out.write(`${t(`warning.${warning.code}`, warning.params)}\n`);
 }
 
-/** コマンドの関数に渡す受け手。 */
+/**
+ * 標準入力の口(process.stdin か試験の差し替え)。読むのは --progress-json の中断の見張り(詳細設計 §3.5.1)と mask-service の行(§3.5.2)だけ。
+ * process.stdin は触れた時点で読み取りを始めうるので、口を省いたときは要る時に初めて引く。
+ */
+export interface InputSource {
+  on(event: 'data', listener: (chunk: Buffer | string) => void): unknown;
+  on(event: 'end' | 'close', listener: () => void): unknown;
+  on(event: 'error', listener: (error: Error) => void): unknown;
+  off(event: 'data', listener: (chunk: Buffer | string) => void): unknown;
+  off(event: 'end' | 'close', listener: () => void): unknown;
+  off(event: 'error', listener: (error: Error) => void): unknown;
+}
+
+/** コマンドの関数に渡す受け手。stdin を省けば process.stdin(要る時に引く)。 */
 export interface CliIO {
   readonly stdout: OutputSink;
   readonly stderr: OutputSink;
+  readonly stdin?: InputSource;
+}
+
+/** 標準入力の口を引く(省いていれば process.stdin)。 */
+export function stdinOf(io: CliIO): InputSource {
+  return io.stdin ?? process.stdin;
 }
 
 /** --json で出す値。 */

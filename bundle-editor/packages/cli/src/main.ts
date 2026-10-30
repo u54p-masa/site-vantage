@@ -6,14 +6,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Command, CommanderError } from 'commander';
+import { Command, CommanderError, Option } from 'commander';
 import { BundleEditorError, ERROR_CODES, WORK_DIR_PREFIX } from '@bundle-editor/core';
 import { exportCommand } from './commands/export.ts';
 import { initCommand } from './commands/init.ts';
 import { inspectCommand } from './commands/inspect.ts';
 import { roundtripCommand } from './commands/roundtrip.ts';
+import { maskServiceCommand } from './mask-service/service.ts';
 import { t, type TParams } from './i18n/t.ts';
-import type { CliIO, CommandContext, OutputSink, WriteCommandOptions } from './output/json.ts';
+import { stdinOf, type CliIO, type CommandContext, type InputSource, type OutputSink, type WriteCommandOptions } from './output/json.ts';
+import { ProgressJsonWriter } from './output/progress-json.ts';
 
 /** 終了コード(詳細設計 §3.5)。 */
 export const EXIT_CODE = { OK: 0, MISMATCH: 1, ERROR: 2, INTERRUPTED: 130 } as const;
@@ -93,11 +95,13 @@ const writeOptionsOf = (raw: RawWriteOptions): WriteCommandOptions => {
 /**
  * commander のプログラムを組む。各コマンドの終了コードは setExitCode で受ける。
  * exitOverride にして commander の既定の終了コード 1(不一致と衝突する)を使わない。英語の既定文言は出さない。
+ * onProgressJson は export に --progress-json が付いていたとき、任意指定の検査より前に 1 度呼ぶ(詳細設計 §3.5.1)。
  */
 export function buildProgram(
   context: CommandContext,
   setExitCode: (code: number) => void,
   onWriteTarget: (dirs: readonly string[]) => void = () => undefined,
+  onProgressJson: () => void = () => undefined,
 ): Command {
   const program = new BundleEditorCommand();
   program
@@ -158,13 +162,28 @@ export function buildProgram(
     .option('--jobs <n>', t('cli.optJobs'))
     .option('--work-dir <dir>', t('cli.optWorkDir'))
     .option('--force', t('cli.optForce'))
+    // アプリから起こすための任意指定(ヘルプに出さない。詳細設計 §3.5.1)。
+    .addOption(new Option('--progress-json').hideHelp())
     .action(
-      async (bundle: string | undefined, opts: RawWriteOptions & { project: string; output: string; json?: boolean }) => {
-        const options = { ...writeOptionsOf(opts), project: opts.project, output: opts.output, json: opts.json === true };
+      async (
+        bundle: string | undefined,
+        opts: RawWriteOptions & { project: string; output: string; json?: boolean; progressJson?: boolean },
+      ) => {
+        const progressJson = opts.progressJson === true;
+        if (progressJson) onProgressJson();
+        const options = { ...writeOptionsOf(opts), project: opts.project, output: opts.output, json: opts.json === true, progressJson };
         onWriteTarget(leftoverDirsOf(options.output, options.workDir));
         setExitCode(await exportCommand(bundle, options, context));
       },
     );
+
+  // 隠しサブコマンド(ヘルプに出さない。詳細設計 §3.5.2)。読み取りプロセスのマスクのヘルパーとして起こされる。
+  program
+    .command('mask-service', { hidden: true })
+    .argument('<bundle>', t('cli.argBundle'))
+    .action(async (bundle: string) => {
+      setExitCode(await maskServiceCommand(bundle, context));
+    });
 
   program
     .command('init')
@@ -180,8 +199,11 @@ export function buildProgram(
   return program;
 }
 
-/** 例外を表示して終了コードを決める。 */
-export function reportError(error: unknown, io: CliIO, interrupted: boolean): number {
+/**
+ * 例外を表示して終了コードを決める。progressJson のときは core の失敗を error の行 1 つで出し、中断の 130 では何も出さない(詳細設計 §3.5.1)。
+ * 引数の誤り(commander・UsageError)はどちらでも人が読む文言で出す(読み手は error の行の無い 2 を起こし方の誤りとして扱う)。
+ */
+export function reportError(error: unknown, io: CliIO, interrupted: boolean, progressJson = false): number {
   if (error instanceof CommanderError) {
     if (error.code === 'commander.helpDisplayed' || error.code === 'commander.help' || error.code === 'commander.version') {
       return EXIT_CODE.OK;
@@ -201,14 +223,15 @@ export function reportError(error: unknown, io: CliIO, interrupted: boolean): nu
     return EXIT_CODE.ERROR;
   }
   if (error instanceof BundleEditorError && error.code === ERROR_CODES.ABORTED && interrupted) {
-    io.stderr.write(`${t('error.interrupted')}\n`);
+    if (!progressJson) io.stderr.write(`${t('error.interrupted')}\n`);
     return EXIT_CODE.INTERRUPTED;
   }
   const e =
     error instanceof BundleEditorError
       ? error
       : new BundleEditorError(ERROR_CODES.INTERNAL, { message: error instanceof Error ? error.message : String(error) }, { cause: error });
-  io.stderr.write(`${t(`error.${e.code}`, e.params)}\n`);
+  if (progressJson) new ProgressJsonWriter(io.stderr).error(e.code, e.params);
+  else io.stderr.write(`${t(`error.${e.code}`, e.params)}\n`);
   return EXIT_CODE.ERROR;
 }
 
@@ -250,23 +273,49 @@ export function removeLeftoversSync(dirs: readonly string[], pid: number = proce
 }
 
 /**
+ * 標準入力の終わり(end・close・error のどれか)を見張る(詳細設計 §3.5.1)。データは読み捨てる。見張りを解く関数を返す。
+ * --progress-json のときだけ呼ぶ(付けないときは標準入力に触らない。< /dev/null で流すスクリプトがすぐ中断しないため)。
+ */
+export function watchStdinEnd(stdin: InputSource, onEnd: () => void): () => void {
+  const drain = (): void => undefined;
+  const end = (): void => onEnd();
+  const error = (): void => onEnd();
+  stdin.on('data', drain);
+  stdin.on('end', end);
+  stdin.on('close', end);
+  stdin.on('error', error);
+  return () => {
+    stdin.off('data', drain);
+    stdin.off('end', end);
+    stdin.off('close', end);
+    stdin.off('error', error);
+  };
+}
+
+/**
  * 引数の列(process.argv.slice(2) の形)を受けて実行し、終了コードを返す。実行中は SIGINT を受け、
  * 1 度目で中断して後片付けの完了を待ち 130、後片付けの途中の 2 度目は同期で消して直ちに process.exit(130)。
+ * export --progress-json のときは標準入力の終わりも 1 度目の中断として扱い、その後の SIGINT は 2 度目になる(詳細設計 §3.5.1・§5.5)。
  */
 export async function main(argv: readonly string[], io: CliIO = { stdout: process.stdout, stderr: process.stderr }): Promise<number> {
   const controller = new AbortController();
   let interrupted = false;
+  let progressJson = false;
+  let unwatchStdin: (() => void) | null = null;
   let leftoverDirs: readonly string[] = [];
+  /** 1 度目の中断(SIGINT・標準入力の終わり)。既に中断していれば false。 */
+  const interruptOnce = (): boolean => {
+    if (interrupted) return false;
+    interrupted = true;
+    controller.abort();
+    return true;
+  };
   const onSigint = (): void => {
-    if (!interrupted) {
-      interrupted = true;
-      controller.abort();
-      return;
-    }
+    if (interruptOnce()) return;
     try {
       removeLeftoversSync(leftoverDirs);
     } finally {
-      io.stderr.write(`${t('error.interrupted')}\n`);
+      if (!progressJson) io.stderr.write(`${t('error.interrupted')}\n`);
       process.exit(EXIT_CODE.INTERRUPTED);
     }
   };
@@ -281,13 +330,20 @@ export async function main(argv: readonly string[], io: CliIO = { stdout: proces
       (dirs) => {
         leftoverDirs = dirs;
       },
+      () => {
+        progressJson = true;
+        unwatchStdin = watchStdinEnd(stdinOf(io), () => {
+          interruptOnce();
+        });
+      },
     );
     await program.parseAsync([...argv], { from: 'user' });
     return exitCode;
   } catch (error) {
-    return reportError(error, io, interrupted);
+    return reportError(error, io, interrupted, progressJson);
   } finally {
     process.off('SIGINT', onSigint);
+    (unwatchStdin as (() => void) | null)?.();
   }
 }
 

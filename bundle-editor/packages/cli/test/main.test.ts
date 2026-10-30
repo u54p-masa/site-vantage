@@ -1,24 +1,27 @@
-// CLI の入口(詳細設計 §3.5・§3.7・§4.19・§5.5。test-unit/cli.yml の UT-184〜UT-186・UT-W55・UT-W56・UT-W58・UT-W59)。
+// CLI の入口(詳細設計 §3.5・§3.7・§4.19・§5.5。test-unit/cli.yml の UT-184〜UT-186・UT-W55・UT-W56・UT-W58・UT-W59、
+// test-unit/cli-edit.yml の UT-643〜UT-646(--progress-json の標準入力での中断・隠したコマンドと任意指定。§3.5.1))。
 // main に引数の列を渡し、標準出力・標準エラーの受け手を差し替えて、返った終了コードを見る。
 // core の roundtrip は既定で本物を通し、終了コードと SIGINT の白箱の試験だけ差し替える。期待する文言は t() で引く。
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import * as core from '@bundle-editor/core';
-import type { RoundtripOptions, RoundtripResult } from '@bundle-editor/core';
+import type { ExportOptions, RoundtripOptions, RoundtripResult } from '@bundle-editor/core';
 import { bundleMOptions, makeBundle, makeBundleM, makeNvr, makeTempDir, type TempDir } from '../../core/test/synth/index.ts';
 import { t } from '../src/i18n/t.ts';
 import { CommanderError } from 'commander';
 import { EXIT_CODE, MALLOC_ENV, main, reexecWithMallocEnv, removeLeftoversSync, reportError, run, type ReexecProcess } from '../src/main.ts';
-import type { CliIO, OutputSink } from '../src/output/json.ts';
+import type { CliIO, InputSource, OutputSink } from '../src/output/json.ts';
 
 vi.mock('@bundle-editor/core', async (importOriginal) => {
   const actual = await importOriginal<typeof core>();
-  return { ...actual, roundtrip: vi.fn(actual.roundtrip) };
+  return { ...actual, roundtrip: vi.fn(actual.roundtrip), exportBundle: vi.fn(actual.exportBundle) };
 });
 
 const roundtripMock = vi.mocked(core.roundtrip);
+const exportMock = vi.mocked(core.exportBundle);
 
 class Collector implements OutputSink {
   text = '';
@@ -70,6 +73,9 @@ beforeEach(async () => {
   savedSigint = process.listeners('SIGINT') as NodeJS.SignalsListener[];
   process.removeAllListeners('SIGINT');
   exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+  const actual = await vi.importActual<typeof core>('@bundle-editor/core');
+  exportMock.mockReset();
+  exportMock.mockImplementation(actual.exportBundle);
 });
 afterEach(async () => {
   exitSpy.mockRestore();
@@ -509,5 +515,152 @@ describe('UT-W59 run は標準出力・標準エラーをパイプで受けて�
     expect(out.length).toBeGreaterThan(size);
     expect(out.startsWith(payload('o', size))).toBe(true);
     expect(err).toBe(payload('e', size));
+  });
+});
+
+/** 標準入力の差し替え(EventEmitter に InputSource の口だけを持たせ、リスナーの登録を数える)。 */
+class FakeStdin extends EventEmitter implements InputSource {
+  registered = 0;
+  override on(event: string, listener: (...args: never[]) => void): this {
+    this.registered++;
+    return super.on(event, listener as (...args: unknown[]) => void);
+  }
+  override off(event: string, listener: (...args: never[]) => void): this {
+    return super.off(event, listener as (...args: unknown[]) => void);
+  }
+}
+
+/** 合成 bundle M と、マスクの無いプロジェクト(init で作る)を置く。 */
+async function placeExportInput(): Promise<{ input: string; project: string; workDir: string; out: string }> {
+  const input = await dir.write('in.bundle', makeBundleM().bytes);
+  const project = join(dir.path, 'in.mask.json');
+  expect((await exec(['init', input, '-o', project])).code).toBe(0);
+  const workDir = join(dir.path, 'work');
+  mkdirSync(workDir);
+  return { input, project, workDir, out: join(dir.path, 'out.bundle') };
+}
+
+describe('UT-643 --progress-json のとき標準入力の end・close・error は 1 度目の SIGINT と同じ中断で、後片付けを待って 130、行を出さない', () => {
+  const fires: readonly (readonly [string, (s: FakeStdin) => void])[] = [
+    ['a. end', (s) => s.emit('end')],
+    ['b. close だけ', (s) => s.emit('close')],
+    ['c. error だけ', (s) => s.emit('error', new Error('EPIPE'))],
+  ];
+  for (const [label, fire] of fires) {
+    it(`UT-643 ${label}`, async () => {
+      const { input, project, workDir, out } = await placeExportInput();
+      const actual = await vi.importActual<typeof core>('@bundle-editor/core');
+      const stdin = new FakeStdin();
+      const { io: base, stdout, stderr } = newIO();
+      let stderrAtFire = -1;
+      exportMock.mockImplementationOnce((o: ExportOptions) =>
+        actual.exportBundle({
+          ...o,
+          onProgress: (event: core.ProgressEvent) => {
+            o.onProgress?.(event);
+            if (event.phase === 'write' && stderrAtFire < 0) {
+              stderrAtFire = stderr.text.length;
+              fire(stdin);
+            }
+          },
+        }),
+      );
+      const code = await main(['export', input, '--project', project, '-o', out, '--json', '--progress-json', '--work-dir', workDir], { ...base, stdin });
+      expect(stderrAtFire).toBeGreaterThanOrEqual(0);
+      expect(code).toBe(130);
+      expectCleaned(dir.path, 'out.bundle', workDir);
+      expect(existsSync(join(dir.path, 'out.report.json'))).toBe(false);
+      expect(stderr.text.slice(stderrAtFire)).toBe('');
+      expect(stderr.text).not.toContain(t('error.interrupted'));
+      expect(stdout.text).toBe('');
+    });
+  }
+});
+
+describe('UT-644 --progress-json を付けないときは標準入力に触らず、標準入力が閉じていても中断しない', () => {
+  it('UT-644 a. 付けない: 登録 0・終了コード 0・出力とレポートを書く b. 付ける: 登録 1 以上', async () => {
+    const { input, project, out } = await placeExportInput();
+    const stdin = new FakeStdin();
+    const { io } = newIO();
+    const running = main(['export', input, '--project', project, '-o', out, '--json'], { ...io, stdin });
+    stdin.emit('end');
+    expect(await running).toBe(0);
+    expect(stdin.registered).toBe(0);
+    expect(existsSync(out)).toBe(true);
+    expect(existsSync(join(dir.path, 'out.report.json'))).toBe(true);
+
+    const watched = new FakeStdin();
+    const { io: io2 } = newIO();
+    expect(await main(['export', input, '--project', project, '-o', join(dir.path, 'out2.bundle'), '--json', '--progress-json'], { ...io2, stdin: watched })).toBe(0);
+    expect(watched.registered).toBeGreaterThanOrEqual(1);
+    // 終えた後は見張りを解く。
+    expect(watched.listenerCount('end') + watched.listenerCount('close') + watched.listenerCount('data')).toBe(0);
+  });
+});
+
+describe('UT-645 標準入力の終わりの後の SIGINT は 2 度目として、自分の pid の .partial と作業領域を同期で消して直ちに 130、行も文言も出さない', () => {
+  it('UT-645 後片付けを遅らせて途中で SIGINT', async () => {
+    const workDir = join(dir.path, 'work');
+    mkdirSync(workDir);
+    const out = join(dir.path, 'out.bundle');
+    const pid = process.pid;
+    const partial = join(dir.path, `.out.bundle.${pid}-abc.partial`);
+    const work = join(workDir, `${core.WORK_DIR_PREFIX}${pid}-xyz`);
+    const otherPartial = join(dir.path, `.out.bundle.${pid + 1}-abc.partial`);
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let inCleanup!: () => void;
+    const cleanupStarted = new Promise<void>((resolve) => {
+      inCleanup = resolve;
+    });
+    const stdin = new FakeStdin();
+    exportMock.mockImplementationOnce(async (o: ExportOptions) => {
+      writeFileSync(partial, 'x');
+      mkdirSync(work);
+      writeFileSync(otherPartial, 'x');
+      o.onProgress?.({ phase: 'write', done: 1, total: 2, entry: 'a' });
+      stdin.emit('end');
+      expect(o.signal?.aborted).toBe(true);
+      inCleanup();
+      await delayed;
+      throw new core.BundleEditorError(core.ERROR_CODES.ABORTED, {});
+    });
+    const { io, stderr, stdout } = newIO();
+    const running = main(['export', 'in.bundle', '--project', 'p.mask.json', '-o', out, '--json', '--progress-json', '--work-dir', workDir], { ...io, stdin });
+    await cleanupStarted;
+    const stderrBefore = stderr.text.length;
+    expect(exitSpy).not.toHaveBeenCalled();
+    process.emit('SIGINT', 'SIGINT');
+    expect(exitSpy).toHaveBeenCalledTimes(1);
+    expect(exitSpy).toHaveBeenCalledWith(130);
+    expect(existsSync(partial)).toBe(false);
+    expect(existsSync(work)).toBe(false);
+    expect(existsSync(otherPartial)).toBe(true);
+    expect(stderr.text.slice(stderrBefore)).toBe('');
+    expect(stderr.text).not.toContain(t('error.interrupted'));
+    release();
+    expect(await running).toBe(130);
+    expect(stdout.text).toBe('');
+  });
+});
+
+describe('UT-646 --progress-json と mask-service はヘルプに出ない', () => {
+  it('UT-646 a. --help b. export --help は 0 で隠したものを含まない', async () => {
+    const a = await exec(['--help']);
+    const b = await exec(['export', '--help']);
+    for (const r of [a, b]) {
+      expect(r.code).toBe(0);
+      expect(r.stdout).not.toContain('progress-json');
+      expect(r.stdout).not.toContain('mask-service');
+    }
+    expect(b.stdout).toContain('--project');
+  });
+
+  it('UT-646 c. mask-service に bundle を渡さないと 2 で usage.missingArgument', async () => {
+    const c = await exec(['mask-service']);
+    expect(c.code).toBe(2);
+    expect(c.stderr).toContain(t('usage.missingArgument'));
   });
 });
