@@ -189,3 +189,67 @@ describe('UT-612 離したときの扱い: 動かさずに離す・自己交差�
     expect(w.v().volumes[0]!.name).toBe('壁');
   });
 });
+
+describe('EditStore のキー・頂点の削除・2D マスク・多角形の置き方(詳細設計 §4.26・機能設計 §2.17。分岐の網羅)', () => {
+  it('Esc・Delete・Backspace・Enter・Ctrl+Z / Ctrl+Shift+Z', () => {
+    const w = world();
+    expect(w.edit.handleKey({ key: 'Escape' })).toBe(false);
+    w.edit.select('B', 1);
+    expect(w.edit.handleKey({ key: 'Delete' })).toBe(true);
+    expect((w.v().volumes[1]!.shape as unknown as { points: unknown[] }).points).toHaveLength(3);
+    expect(w.edit.selection()).toEqual({ id: 'B', vertex: null });
+    w.edit.select('B', 0);
+    expect(w.edit.removeVertex()).toBe(false);
+    expect(w.edit.handleKey({ key: 'Backspace' })).toBe(true);
+    expect(w.v().volumes.map((v) => v.id)).toEqual(['A']);
+    expect(w.edit.handleKey({ key: 'z', ctrlKey: true })).toBe(true);
+    expect(w.v().volumes.map((v) => v.id)).toEqual(['A', 'B']);
+    expect(w.edit.handleKey({ key: 'Z', metaKey: true, shiftKey: true })).toBe(true);
+    expect(w.v().volumes.map((v) => v.id)).toEqual(['A']);
+    expect(w.edit.handleKey({ key: 's', ctrlKey: true })).toBe(false);
+    expect(w.edit.handleKey({ key: 'x' })).toBe(false);
+    w.edit.select('A');
+    expect(w.edit.handleKey({ key: 'Escape' })).toBe(true);
+    expect(w.edit.selection()).toBeNull();
+    w.edit.setTool('maskRect');
+    expect(w.edit.handleKey({ key: 'Escape' })).toBe(true);
+    expect(w.edit.tool()).toBe('select');
+  });
+
+  it('多角形を置いて閉じる・Backspace・Enter・拒む理由、2D マスクの矩形を足す、ドラッグの 2D マスク', () => {
+    const w = world();
+    w.edit.setTool('volumePolygon');
+    expect(w.edit.clickPolygon('volume', [0, 0], 100, 1)).toBeNull();
+    w.edit.clickPolygon('volume', [4, 0], 100);
+    w.edit.clickPolygon('volume', [4, 4], 100);
+    expect(w.edit.handleKey({ key: 'Backspace' })).toBe(true);
+    w.edit.clickPolygon('volume', [4, 4], 100);
+    expect(w.edit.placingFloorZ()).toBe(1);
+    expect(w.edit.handleKey({ key: 'Enter' })).toBe(true);
+    expect(w.edit.placing()).toBeNull();
+    w.edit.clickPolygon('volume', [0, 0], 100);
+    w.edit.clickPolygon('volume', [4, 4], 100);
+    w.edit.clickPolygon('volume', [4, 0], 100);
+    expect(w.edit.clickPolygon('volume', [0, 4], 100)).toBeNull();
+    expect(w.edit.notice()).toBe('selfIntersect');
+    w.edit.handleKey({ key: 'Escape' });
+    w.edit.reject('noPoint');
+    expect(w.edit.notice()).toBe('noPoint');
+    w.edit.beginRect('mask2d', [10, 10]);
+    w.edit.moveRect([20, 20]);
+    expect(w.edit.placing()).toMatchObject({ kind: 'rect', current: [20, 20] });
+    const m = w.edit.addMask2d({ dataset: 'ds-a', index: 0 }, { type: 'rect', latMin: 0, latMax: 1, lonMin: 0, lonMax: 1 })!;
+    expect(w.edit.selection()?.id).toBe(m.id);
+    w.edit.beginDrag(m.id, { kind: 'body' });
+    w.edit.dragTo({ ...m, shape: { type: 'polygon', points: [[80, 0], [80, 120], [80, -120]] } });
+    expect(w.edit.dragInvalid()).toBe(true);
+    expect(w.edit.endDrag()).toBe(false);
+    expect(w.edit.notice()).toBe('pole');
+    w.edit.beginDrag(m.id, { kind: 'body' });
+    w.edit.dragTo({ ...m, shape: { type: 'rect', latMin: 1, latMax: 2, lonMin: 0, lonMax: 1 } });
+    expect(w.edit.endDrag()).toBe(true);
+    expect(w.edit.beginDrag('nothing', { kind: 'body' })).toBe(false);
+    expect(w.edit.toPolygon('A')).toBe(true);
+    expect(w.edit.canUndo()).toBe(true);
+  });
+});

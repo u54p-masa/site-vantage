@@ -44,7 +44,8 @@ function regionGeometry(format: PanoFormat, m: number): BufferGeometry {
 
 const GEOMETRY_CACHE: Partial<Record<PanoFormat, BufferGeometry[]>> = {};
 
-function geometries(format: PanoFormat): BufferGeometry[] {
+/** 区画ごとの面(背景と重ね表示の層が同じ割り当てを使う。詳細設計 §4.27)。 */
+export function geometries(format: PanoFormat): BufferGeometry[] {
   let list = GEOMETRY_CACHE[format];
   if (list === undefined) {
     list = Array.from({ length: REGION_COUNT[format] }, (_, m) => regionGeometry(format, m));

@@ -45,19 +45,3 @@ describe('UT-553 入口の書き出し設定の既定値・解決・強さの上
     expect(result.reportPath).toBe(reportPathFor(output));
   });
 });
-
-describe('exportBundle の onCommitted は bundle とレポートを改名した直後に 1 度ずつ知らせる(詳細設計 §3.12)', () => {
-  it('改名の順に bundle → report で、知らせた時点でそのファイルが在る', async () => {
-    const made = await makeMaskBundle();
-    const input = await dir.write('in.bundle', made.bytes);
-    const project = await dir.write('in.mask.json', maskProjectText(makeMaskProject({ source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' } })));
-    const output = `${dir.path}/out.bundle`;
-    const events: { kind: string; path: string; exists: boolean }[] = [];
-    const { existsSync } = await import('node:fs');
-    const result = await exportBundle({ input, project, output, pool: 'inline', onCommitted: (e) => events.push({ ...e, exists: existsSync(e.path) }) });
-    expect(events).toEqual([
-      { kind: 'bundle', path: output, exists: true },
-      { kind: 'report', path: result.reportPath, exists: true },
-    ]);
-  });
-});

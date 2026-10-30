@@ -1,7 +1,10 @@
-// データセットとパノラマの一覧(機能設計 §2.8)。開閉は dataset-open.ts(既定は畳み、今の地点を含むデータセットを広げる)。
+// データセットとパノラマの一覧(機能設計 §2.8・§2.22 の「● N」)。開閉は dataset-open.ts(既定は畳み、今の地点を含むデータセットを広げる)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
+import { panoMarks } from '../edit/mask-list.ts';
+import { EditStore } from '../services/edit-store.service.ts';
+import { HitCountService } from '../services/hit-count.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './dataset-open.ts';
@@ -33,6 +36,9 @@ import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './
               (click)="nav.moveTo(p.key)"
             >
               {{ p.name }}
+              @if (marks().get(p.key); as n) {
+                <span class="mark" [attr.data-testid]="'mark-' + p.key">{{ i18n.t('maskList.mark', { count: n }) }}</span>
+              }
               @if (p.hidden) {
                 <span class="note">{{ i18n.t('list.hidden') }}</span>
               }
@@ -58,6 +64,7 @@ import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './
     .pano.selected { background: var(--accent); color: #fff; }
     .gray { color: var(--muted); }
     .note { font-size: 11px; }
+    .mark { margin-left: auto; color: var(--warn); font-size: 11px; }
   `,
 })
 export class DatasetList {
@@ -66,6 +73,14 @@ export class DatasetList {
   readonly #session = inject(BundleSession);
   readonly #host = inject(ElementRef<HTMLElement>);
   readonly #open = signal<DatasetOpenState>(NO_OPEN);
+  readonly #edit = inject(EditStore);
+  readonly #hits = inject(HitCountService);
+  /** 効くマスクのある地点の「● N」(機能設計 §2.22)。 */
+  protected readonly marks = computed(() => {
+    const value = this.#edit.value();
+    const summary = this.#session.summary();
+    return value === null || summary === null ? new Map<string, number>() : panoMarks(value, this.#hits.results(), summary, this.#hits.availability());
+  });
 
   protected readonly groups = computed(() => {
     const summary = this.#session.summary();

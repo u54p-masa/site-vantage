@@ -1,6 +1,9 @@
-// 上のバー(機能設計 §2.7)。開く ▾・保存 ▾・書き出し(押せない)・パノラマ / 点群・プロジェクト名と未保存の印。
+// 上のバー(機能設計 §2.7・§2.17・§2.26)。開く ▾・保存 ▾・取り消し・やり直し・書き出し・パノラマ / 点群・プロジェクト名と未保存の印。
+// 書き出し中は開く・保存を止める。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { BundleSession } from '../services/bundle-session.service.ts';
+import { EditStore } from '../services/edit-store.service.ts';
+import { ExportSession } from '../services/export-session.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
@@ -11,7 +14,7 @@ import { ProjectStore } from '../services/project-store.service.ts';
   template: `
     <div class="group">
       <div class="menu">
-        <button data-testid="menu-open" (click)="toggle('open')">{{ i18n.t('topBar.open') }} ▾</button>
+        <button data-testid="menu-open" [disabled]="edit.readOnly()" (click)="toggle('open')">{{ i18n.t('topBar.open') }} ▾</button>
         @if (menu() === 'open') {
           <div class="items">
             <button data-testid="open-bundle" (click)="run(openBundle)">{{ i18n.t('topBar.openBundle') }}</button>
@@ -21,7 +24,7 @@ import { ProjectStore } from '../services/project-store.service.ts';
         }
       </div>
       <div class="menu">
-        <button data-testid="menu-save" [disabled]="!hasBundle()" (click)="toggle('save')">{{ i18n.t('topBar.save') }} ▾</button>
+        <button data-testid="menu-save" [disabled]="!hasBundle() || edit.readOnly()" (click)="toggle('save')">{{ i18n.t('topBar.save') }} ▾</button>
         @if (menu() === 'save') {
           <div class="items">
             <button data-testid="save-project" (click)="run(save)">{{ i18n.t('topBar.saveProject') }}</button>
@@ -29,7 +32,9 @@ import { ProjectStore } from '../services/project-store.service.ts';
           </div>
         }
       </div>
-      <button disabled data-testid="export">{{ i18n.t('topBar.export') }}</button>
+      <button data-testid="undo" [title]="i18n.t('edit.undo')" [disabled]="!edit.canUndo()" (click)="edit.undo()">↶</button>
+      <button data-testid="redo" [title]="i18n.t('edit.redo')" [disabled]="!edit.canRedo()" (click)="edit.redo()">↷</button>
+      <button data-testid="export" [disabled]="!exporter.canExport()" [title]="exportHint()" (click)="exporter.openDialog()">{{ i18n.t('topBar.export') }}</button>
     </div>
     <div class="group modes">
       <button data-testid="mode-pano" [class.active]="nav.mode() === 'pano'" [disabled]="!hasBundle()" (click)="nav.setMode('pano')">{{ i18n.t('topBar.pano') }}</button>
@@ -52,7 +57,11 @@ import { ProjectStore } from '../services/project-store.service.ts';
 export class TopBar {
   protected readonly i18n = inject(I18nService);
   protected readonly nav = inject(NavigationService);
+  protected readonly edit = inject(EditStore);
+  protected readonly exporter = inject(ExportSession);
   readonly #session = inject(BundleSession);
+  /** 書き出しを押せない理由(Node が使えないとき)。 */
+  protected readonly exportHint = computed(() => (this.exporter.node()?.ok === false ? this.i18n.t('edit.nodeShort') : ''));
   readonly #project = inject(ProjectStore);
   protected readonly menu = signal<'open' | 'save' | null>(null);
   protected readonly hasBundle = computed(() => this.#session.summary() !== null);
@@ -73,11 +82,17 @@ export class TopBar {
     void fn();
   }
 
-  protected readonly openBundle = (): Promise<boolean> => this.#session.openBundle();
+  // 確かめる前に、置いている途中・ドラッグ中のものを捨てる(詳細設計 §5.21)。
+  protected readonly openBundle = (): Promise<boolean> => {
+    this.edit.cancelPending();
+    return this.#session.openBundle();
+  };
   protected readonly openProject = async (): Promise<void> => {
+    this.edit.cancelPending();
     if (await this.#session.confirmLeave('openProject')) await this.#project.openFromDialog();
   };
   protected readonly newProject = async (): Promise<void> => {
+    this.edit.cancelPending();
     if (await this.#session.confirmLeave('newProject')) this.#project.newProject();
   };
   protected readonly save = (): Promise<boolean> => this.#project.save();

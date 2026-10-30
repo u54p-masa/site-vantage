@@ -47,6 +47,11 @@ export function volumeRange(volume: Volume, result: CountResult | undefined, ava
   return (result.found.size === 0 ? t('maskList.noPano') : t('maskList.panoCount', { count: result.found.size })) + suffix;
 }
 
+/** 属性の写るパノラマの代わりに出す文言(数えられないとき。一覧を出せるときは null)。 */
+export function panoramasNote(availability: CountAvailability, t: Translate): string | null {
+  return availability === 'available' ? null : t('maskAttr.countUnavailable');
+}
+
 /** 一覧の項目(ボリュームの後に 2D マスク)。 */
 export function maskListItems(
   value: ProjectValue,

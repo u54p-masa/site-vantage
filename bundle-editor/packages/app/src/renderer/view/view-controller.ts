@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { cloudPrepareOrder, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
-import { LEVEL_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
+import { LEVEL_COUNT, REGION_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
 import { APP_ERROR_CODES, type PanoTile } from '../../shared/protocol.ts';
 import { firstPanorama, type BundleSummary, type SummaryPanorama } from '../../shared/summary.ts';
 import type { BundleSession } from '../services/bundle-session.service.ts';
@@ -16,6 +16,35 @@ import { MarkerLayer } from './marker-layer.ts';
 import { PanoNode } from './pano-node.ts';
 import { TileScheduler } from './tile-scheduler.ts';
 import type { ViewEngine } from './view-engine.ts';
+import { latLonOf, mask2dContains, normalizeMask2d, normalizeVolume, pointInPolygon, rayEntry, rotateByQuat, type Mask2d, type Point2, type Vec3, type Volume } from '@bundle-editor/core/geometry';
+import { panoKeyOfTarget, targetOfPanoKey } from '../../shared/edit-keys.ts';
+import { dragHeight, dragMask2d, dragVolume, heightFromScreen, mask2dHandles, pickHandle, volumeHandles, type Handle, type PlacedHandle, type ScreenHandle } from '../edit/handles.ts';
+import { volumeCamera } from '../edit/mask-list.ts';
+import { findMask } from '../edit/mask-ops.ts';
+import { latLonDirection } from '../edit/pano-mask-raster.ts';
+import { rectMask2dShape, rectVolumeShape } from '../edit/placement.ts';
+import type { EditStore } from '../services/edit-store.service.ts';
+import type { OverlayService } from '../services/overlay.service.ts';
+import type { PreviewService, PreviewTileSink } from '../services/preview.service.ts';
+import { EditLayer, footprintOf, maskHandlePoints, maskPoint } from './edit-layer.ts';
+import { EditPointer } from './edit-pointer.ts';
+import { OverlayLayer } from './overlay-layer.ts';
+import { pickFloorPoint } from './point-pick.ts';
+
+/** 編集をつなぐ口(詳細設計 §4.27)。 */
+export interface EditViewDeps {
+  readonly edit: EditStore;
+  readonly overlay: OverlayService;
+  readonly preview: PreviewService;
+  /** 一覧の項目にカーソルを載せたマスク。 */
+  hoverId(): string | null;
+}
+
+/** 高さのハンドルを通る鉛直線の xy(底面の中心)。 */
+function handleXY(volume: Volume): Point2 {
+  const h = volumeHandles(volume).find((x) => x.handle.kind === 'height');
+  return h === undefined ? [0, 0] : [h.position[0], h.position[1]];
+}
 
 export interface ViewDeps {
   readonly session: BundleSession;
@@ -65,6 +94,12 @@ export class ViewController {
   #prepareStarted = false;
   /** 段 → タイルの一辺(px)。 */
   readonly #levelSizes = new Map<number, number>();
+  #edit: EditViewDeps | null = null;
+  #editLayer: EditLayer | null = null;
+  #overlayLayer: OverlayLayer | null = null;
+  #press: { readonly start: Point2; readonly handle: Handle; readonly screenY: number; readonly startZ: number } | null = null;
+  #editShift = false;
+  #editCursor: [number, number] | null = null;
 
   constructor(engine: ViewEngine, deps: ViewDeps) {
     this.#engine = engine;
@@ -572,6 +607,518 @@ export class ViewController {
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointermove', onMove);
     });
+  }
+
+
+  // ---- 編集(詳細設計 §4.27・§5.19。ポインタの振り分けは EditPointer、判定は renderer/edit と EditStore) ----
+
+  /** 編集をつなぐ。描き直しは refreshEdit を呼ぶ(部品の effect から)。 */
+  attachEdit(deps: EditViewDeps): void {
+    this.#edit = deps;
+    this.#editLayer = new EditLayer(this.#engine.scene);
+    this.#overlayLayer = new OverlayLayer(this.#engine.scene);
+    const canvas = this.#engine.renderer.domElement;
+    const local = (e: PointerEvent): [number, number] => {
+      const r = canvas.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    };
+    const pointer = new EditPointer({
+      tool: () => deps.edit.tool(),
+      hitsHandle: (x, y) => this.#pickHandle(x, y) !== null,
+      handle: { down: (x, y) => this.#handleDown(x, y), move: (x, y) => this.#handleMove(x, y), up: () => this.#handleUp() },
+      rect: { down: (x, y) => this.#rectDown(x, y), move: (x, y) => this.#rectMove(x, y), up: (x, y) => this.#rectUp(x, y) },
+      polygonClick: (x, y) => this.#polygonClick(x, y),
+      selectClick: (x, y) => this.#selectClick(x, y),
+      look: { down: () => undefined, move: () => undefined, up: () => undefined },
+    });
+    // 見回し・オービットより先に受ける(ハンドル・矩形の道具の左ドラッグは見回しへ渡さない)。
+    const down = (e: PointerEvent): void => {
+      if (this.#summary === null || deps.edit.readOnly()) return;
+      shift = e.shiftKey;
+      const [x, y] = local(e);
+      pointer.down(x, y, e.button);
+      if (pointer.route === 'handle' || pointer.route === 'rect') {
+        e.stopImmediatePropagation();
+        canvas.setPointerCapture(e.pointerId);
+      }
+    };
+    let shift = false;
+    const move = (e: PointerEvent): void => {
+      shift = e.shiftKey;
+      this.#editShift = shift;
+      const [x, y] = local(e);
+      if (pointer.route === 'handle' || pointer.route === 'rect') e.stopImmediatePropagation();
+      pointer.move(x, y);
+      if (deps.edit.placing()?.kind === 'polygon') {
+        this.#editCursor = [x, y];
+        this.refreshEdit();
+      }
+    };
+    const up = (e: PointerEvent): void => {
+      const [x, y] = local(e);
+      pointer.up(x, y);
+    };
+    const dbl = (): void => {
+      const points = deps.edit.closePolygon();
+      if (points !== null) this.#finishPolygon(points);
+    };
+    canvas.addEventListener('pointerdown', down, { capture: true });
+    canvas.addEventListener('pointermove', move, { capture: true });
+    canvas.addEventListener('pointerup', up, { capture: true });
+    canvas.addEventListener('dblclick', dbl);
+    this.#engine.onBeforeRender(() => {
+      const c = this.#engine.camera.position;
+      this.#overlayLayer?.placeAt(c.x, c.y, c.z);
+      return this.#edit !== null;
+    });
+    this.#cleanup.push(() => {
+      canvas.removeEventListener('pointerdown', down, { capture: true });
+      canvas.removeEventListener('pointermove', move, { capture: true });
+      canvas.removeEventListener('pointerup', up, { capture: true });
+      canvas.removeEventListener('dblclick', dbl);
+      this.#editLayer?.dispose();
+      this.#overlayLayer?.dispose();
+      this.#edit = null;
+    });
+  }
+
+  /** 今の地点(パノラマ表示で背景のあるとき)。 */
+  #currentPano(): SummaryPanorama | null {
+    const key = this.#deps.nav.current();
+    if (key === null || this.#deps.nav.mode() !== 'pano' || this.#node === null) return null;
+    return this.#byKey.get(key) ?? null;
+  }
+
+  /** 選択中のマスクと、今描いている形(ドラッグの下書きを入れたもの)。 */
+  #selectedMask(): { readonly kind: 'volume'; readonly mask: Volume } | { readonly kind: 'mask2d'; readonly mask: Mask2d } | null {
+    const deps = this.#edit;
+    const value = deps?.edit.value();
+    const sel = deps?.edit.selection();
+    if (deps === undefined || deps === null || value === null || value === undefined || sel === null || sel === undefined) return null;
+    const drag = deps.edit.drag();
+    const found = findMask(value, sel.id);
+    if (found === null) return null;
+    if (drag !== null && drag.id === sel.id) return found.kind === 'volume' ? { kind: 'volume', mask: drag.current as Volume } : { kind: 'mask2d', mask: drag.current as Mask2d };
+    return found;
+  }
+
+  /** 選択中のマスクのハンドル(画面の位置つき)。2D マスクは対象の地点に立っているときだけ。 */
+  #screenHandles(): { readonly handles: PlacedHandle[]; readonly points: Vec3[]; readonly screen: ScreenHandle[] } {
+    const sel = this.#selectedMask();
+    const pano = this.#currentPano();
+    const summary = this.#summary;
+    if (sel === null || summary === null) return { handles: [], points: [], screen: [] };
+    let handles: PlacedHandle[];
+    let points: Vec3[];
+    if (sel.kind === 'volume') {
+      handles = volumeHandles(sel.mask);
+      points = handles.map((h) => h.position);
+    } else {
+      if (pano === null || panoKeyOfTarget(summary, sel.mask.target) !== pano.key) return { handles: [], points: [], screen: [] };
+      handles = mask2dHandles(sel.mask);
+      points = maskHandlePoints({ position: pano.position, quaternion: pano.quaternion }, handles);
+    }
+    const screen: ScreenHandle[] = [];
+    handles.forEach((h, i) => {
+      const s = this.#project(points[i] as Vec3);
+      if (s !== null) screen.push({ maskId: sel.mask.id, handle: h.handle, x: s[0], y: s[1] });
+    });
+    return { handles, points, screen };
+  }
+
+  /** サイト座標の点 → 画面の px(カメラの後ろは null)。 */
+  #project(p: Vec3): [number, number] | null {
+    const v = new Vector3(...p).project(this.#engine.camera);
+    if (v.z < -1 || v.z > 1) return null;
+    return [((v.x + 1) / 2) * this.#engine.width, ((1 - v.y) / 2) * this.#engine.height];
+  }
+
+  /** 画面の px の視線(サイト座標)。 */
+  #ray(x: number, y: number): { readonly origin: Vec3; readonly dir: Vec3 } {
+    const cam = this.#engine.camera;
+    const p = new Vector3((x / this.#engine.width) * 2 - 1, -(y / this.#engine.height) * 2 + 1, 0.5).unproject(cam);
+    const d = p.sub(cam.position).normalize();
+    return { origin: [cam.position.x, cam.position.y, cam.position.z], dir: [d.x, d.y, d.z] };
+  }
+
+  /** 視線と水平面 z の交点の xy(交わらなければ null)。 */
+  #onPlane(x: number, y: number, z: number): Point2 | null {
+    const { origin, dir } = this.#ray(x, y);
+    if (Math.abs(dir[2]) < 1e-9) return null;
+    const t = (z - origin[2]) / dir[2];
+    return t <= 0 ? null : [origin[0] + dir[0] * t, origin[1] + dir[1] * t];
+  }
+
+  /** 視線の [緯度, 経度](今の地点の cam_head の局所)。 */
+  #latLon(x: number, y: number): Point2 | null {
+    const pano = this.#currentPano();
+    if (pano === null) return null;
+    const { dir } = this.#ray(x, y);
+    const [lat, lon] = latLonOf(rotateByQuatInverse(pano.quaternion, dir));
+    return [lat, lon];
+  }
+
+  #pickHandle(x: number, y: number): Handle | null {
+    const sel = this.#selectedMask();
+    if (sel === null) return null;
+    const { screen } = this.#screenHandles();
+    let body: string | null = null;
+    if (sel.kind === 'volume') {
+      const p = this.#onPlane(x, y, sel.mask.zBottom);
+      if (p !== null && pointInPolygon(footprintOf(sel.mask), p[0], p[1])) body = sel.mask.id;
+    } else {
+      const ll = this.#latLon(x, y);
+      try {
+        if (ll !== null && mask2dContains(normalizeMask2d(sel.mask), ll[0], ll[1])) body = sel.mask.id;
+      } catch {
+        // 形が正規化できない(下書きの途中)。
+      }
+    }
+    return pickHandle(screen, [x, y], sel.mask.id, body);
+  }
+
+  #handleDown(x: number, y: number): void {
+    const deps = this.#edit;
+    const sel = this.#selectedMask();
+    const handle = this.#pickHandle(x, y);
+    if (deps === null || sel === null || handle === null) return;
+    const start = sel.kind === 'volume' ? this.#onPlane(x, y, sel.mask.zBottom) : this.#latLon(x, y);
+    if (start === null || !deps.edit.beginDrag(sel.mask.id, handle)) return;
+    this.#press = { start, handle, screenY: y, startZ: handle.kind === 'height' && sel.kind === 'volume' ? (handle.which === 'top' ? sel.mask.zTop : sel.mask.zBottom) : 0 };
+    deps.preview.setDragging(true);
+  }
+
+  #handleMove(x: number, y: number): void {
+    const deps = this.#edit;
+    const press = this.#press;
+    const drag = deps?.edit.drag();
+    if (deps === null || press === null || drag === null || drag === undefined) return;
+    const original = drag.original;
+    let next: Volume | Mask2d | null = null;
+    if ('target' in original) {
+      const ll = this.#latLon(x, y);
+      if (ll !== null) next = dragMask2d(original as Mask2d, press.handle, press.start, ll);
+    } else {
+      const volume = original as Volume;
+      if (press.handle.kind === 'height') {
+        const { origin, dir } = this.#ray(x, y);
+        const center = handleXY(volume);
+        next =
+          dragHeight(volume, press.handle.which, center, origin, dir) ??
+          heightFromScreen(volume, press.handle.which, press.startZ, y - press.screenY, this.#metersPerPx(center, press.startZ));
+      } else {
+        const p = this.#onPlane(x, y, volume.zBottom);
+        if (p !== null) next = dragVolume({ volume, handle: press.handle, start: press.start, current: p, shift: this.#editShift });
+      }
+    }
+    if (next === null) return;
+    deps.edit.dragTo(next);
+    if (!('target' in next)) {
+      const value = deps.edit.value();
+      if (value !== null) deps.overlay.dragMove(value.volumes.map((v) => (v.id === next.id ? (next as Volume) : v)), deps.edit.dragInvalid());
+    }
+    this.refreshEdit();
+  }
+
+  #handleUp(): void {
+    const deps = this.#edit;
+    if (deps === null) return;
+    this.#press = null;
+    deps.edit.endDrag();
+    deps.overlay.dragEnd();
+    deps.preview.setDragging(false);
+    this.refreshEdit();
+  }
+
+  /** 画面の 1 px あたりの高さ(点の深さでの縦の画角から)。 */
+  #metersPerPx(xy: Point2, z: number): number {
+    const cam = this.#engine.camera;
+    const dist = cam.position.distanceTo(new Vector3(xy[0], xy[1], z));
+    return (2 * dist * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, this.#engine.height);
+  }
+
+  #rectDown(x: number, y: number): void {
+    const deps = this.#edit;
+    if (deps === null) return;
+    if (deps.edit.tool() === 'volumeRect') {
+      const floor = this.#floorPoint(x, y);
+      if (floor === null) {
+        deps.edit.reject('noPoint');
+        return;
+      }
+      deps.edit.beginRect('volume', [floor[0], floor[1]], floor[2]);
+    } else {
+      const ll = this.#latLon(x, y);
+      if (ll !== null) deps.edit.beginRect('mask2d', ll);
+    }
+    this.refreshEdit();
+  }
+
+  #rectMove(x: number, y: number): void {
+    const deps = this.#edit;
+    const p = deps?.edit.placing();
+    if (deps === null || p?.kind !== 'rect') return;
+    const current = p.target === 'volume' ? this.#onPlane(x, y, p.floorZ) : this.#latLon(x, y);
+    if (current !== null) deps.edit.moveRect(current);
+    this.refreshEdit();
+  }
+
+  #rectUp(x: number, y: number): void {
+    const deps = this.#edit;
+    const p = deps?.edit.placing();
+    if (deps === null || p?.kind !== 'rect') return;
+    this.#rectMove(x, y);
+    const latest = deps.edit.placing();
+    deps.edit.cancelPending();
+    if (latest?.kind !== 'rect') return;
+    if (latest.target === 'volume') {
+      const shape = rectVolumeShape(latest.start, latest.current);
+      if (shape !== null) deps.edit.addVolume(shape, latest.floorZ);
+    } else {
+      const shape = rectMask2dShape(latest.start, latest.current);
+      const target = this.#currentTarget();
+      if (shape !== null && target !== null) deps.edit.addMask2d(target, shape);
+    }
+    this.refreshEdit();
+  }
+
+  #currentTarget(): { readonly dataset: string; readonly index: number } | null {
+    const pano = this.#currentPano();
+    return pano === null || this.#summary === null ? null : targetOfPanoKey(this.#summary, pano.key);
+  }
+
+  #polygonClick(x: number, y: number): void {
+    const deps = this.#edit;
+    if (deps === null) return;
+    const volume = deps.edit.tool() === 'volumePolygon';
+    const p = deps.edit.placing();
+    let point: Point2 | null;
+    let floorZ = 0;
+    if (p?.kind !== 'polygon') {
+      if (volume) {
+        const floor = this.#floorPoint(x, y);
+        if (floor === null) {
+          deps.edit.reject('noPoint');
+          return;
+        }
+        point = [floor[0], floor[1]];
+        floorZ = floor[2];
+      } else {
+        point = this.#latLon(x, y);
+      }
+    } else {
+      floorZ = p.draft.floorZ;
+      point = volume ? this.#onPlane(x, y, floorZ) : this.#latLon(x, y);
+    }
+    if (point === null) return;
+    const first = p?.kind === 'polygon' ? p.draft.points[0] : undefined;
+    const firstScreen = first === undefined ? null : this.#project(this.#placingPoint(first, volume, floorZ));
+    const pxToFirst = firstScreen === null ? Number.POSITIVE_INFINITY : Math.hypot(firstScreen[0] - x, firstScreen[1] - y);
+    const closed = deps.edit.clickPolygon(volume ? 'volume' : 'mask2d', point, pxToFirst, floorZ);
+    if (closed !== null) this.#finishPolygon(closed, volume, floorZ);
+    this.refreshEdit();
+  }
+
+  #finishPolygon(points: readonly Point2[], volume = this.#edit?.edit.tool() === 'volumePolygon', floorZ = this.#edit?.edit.placingFloorZ() ?? 0): void {
+    const deps = this.#edit;
+    if (deps === null) return;
+    if (volume) deps.edit.addVolume({ type: 'polygon', points: [...points] }, floorZ);
+    else {
+      const target = this.#currentTarget();
+      if (target !== null) deps.edit.addMask2d(target, { type: 'polygon', points: [...points] });
+    }
+    this.refreshEdit();
+  }
+
+  /** 置いている途中の頂点の 3D の位置。 */
+  #placingPoint(p: Point2, volume: boolean, floorZ: number): Vec3 {
+    if (volume) return [p[0], p[1], floorZ];
+    const pano = this.#currentPano();
+    return pano === null ? [0, 0, 0] : maskPoint({ position: pano.position, quaternion: pano.quaternion }, p[0], p[1]);
+  }
+
+  /** 選ぶ道具のクリック: 今の地点の 2D マスク → ボリュームの順に、押した位置のものを選ぶ(無ければ外す)。 */
+  #selectClick(x: number, y: number): void {
+    const deps = this.#edit;
+    const value = deps?.edit.value();
+    if (deps === null || value === null || value === undefined || this.#summary === null) return;
+    const pano = this.#currentPano();
+    if (pano !== null) {
+      const ll = this.#latLon(x, y);
+      for (const m of value.masks2d) {
+        if (ll === null || panoKeyOfTarget(this.#summary, m.target) !== pano.key) continue;
+        try {
+          if (mask2dContains(normalizeMask2d(m), ll[0], ll[1])) {
+            deps.edit.select(m.id);
+            this.refreshEdit();
+            return;
+          }
+        } catch {
+          // 正規化できない形は選べない。
+        }
+      }
+    }
+    const { origin, dir } = this.#ray(x, y);
+    let best: { id: string; t: number } | null = null;
+    for (const v of value.volumes) {
+      let t: number | null = null;
+      try {
+        t = rayEntry(normalizeVolume(v), origin, dir);
+      } catch {
+        t = null;
+      }
+      if (t !== null && (best === null || t < best.t)) best = { id: v.id, t };
+    }
+    deps.edit.select(best?.id ?? null);
+    this.refreshEdit();
+  }
+
+  /** 点群表示の床の点(描いているノードから)。 */
+  #floorPoint(x: number, y: number): Vec3 | null {
+    if (this.#deps.nav.mode() !== 'cloud') return null;
+    return pickFloorPoint(this.#cloud.pickNodes(), this.#engine.camera, [x, y], this.#engine.width, this.#engine.height);
+  }
+
+  /** 編集の層を描き直す(値・選択・下書き・重ね表示・表示の変化で呼ぶ)。 */
+  refreshEdit(): void {
+    const deps = this.#edit;
+    if (deps === null || this.#editLayer === null || this.#overlayLayer === null) return;
+    const value = deps.edit.value();
+    const summary = this.#summary;
+    const mode = this.#deps.nav.mode();
+    const pano = this.#currentPano();
+    const drag = deps.edit.drag();
+    const preview = deps.edit.preview();
+    const volumes = (value?.volumes ?? []).map((v) => (drag !== null && drag.id === v.id ? (drag.current as Volume) : v));
+    const masks = pano === null || summary === null ? [] : (value?.masks2d ?? []).filter((m) => panoKeyOfTarget(summary, m.target) === pano.key).map((m) => (drag !== null && drag.id === m.id ? (drag.current as Mask2d) : m));
+    const placing = deps.edit.placing();
+    let line: Vec3[] = [];
+    if (placing !== null) {
+      const volume = placing.kind === 'rect' ? placing.target === 'volume' : placing.draft.kind === 'volume';
+      const z = placing.kind === 'rect' ? placing.floorZ : placing.draft.floorZ;
+      if (placing.kind === 'rect') {
+        const [a, b] = [placing.start, placing.current];
+        const corners: Point2[] = volume ? [a, [b[0], a[1]], b, [a[0], b[1]], a] : [a, [a[0], b[1]], b, [b[0], a[1]], a];
+        line = corners.map((p) => this.#placingPoint(p, volume, z));
+      } else {
+        line = placing.draft.points.map((p) => this.#placingPoint(p, volume, z));
+        const cursor = this.#editCursor;
+        const tail = cursor === null ? null : volume ? this.#onPlane(cursor[0], cursor[1], z) : this.#latLon(cursor[0], cursor[1]);
+        if (tail !== null) line.push(this.#placingPoint(tail, volume, z));
+      }
+    }
+    const { points } = this.#screenHandles();
+    this.#editLayer.update({
+      mode,
+      volumes,
+      selectedId: deps.edit.selection()?.id ?? null,
+      invalidId: drag !== null && deps.edit.dragInvalid() ? drag.id : null,
+      hoverId: deps.hoverId(),
+      masks2d: masks,
+      pano: pano === null ? null : { position: pano.position, quaternion: pano.quaternion },
+      handles: points,
+      placing: line,
+      outlinesOnly: preview && mode === 'pano',
+    });
+    const layer = deps.overlay.layer();
+    const format = summary === null || pano === null ? undefined : summary.datasets[pano.dataset]?.panoramaFormat;
+    this.#overlayLayer.update(
+      pano === null || format === undefined || !isPanoFormat(format)
+        ? null
+        : {
+            format,
+            quaternion: pano.quaternion,
+            overlay: layer !== null && layer.pano === pano.key ? layer.value : null,
+            volumes,
+            masks2d: masks,
+            selectedId: deps.edit.selection()?.id ?? null,
+            fills: !preview,
+          },
+    );
+    this.#engine.requestRender();
+  }
+
+  /**
+   * プレビューのタイルの差し替え口(詳細設計 §5.24)。最上段の区画へ貼り、戻すときは最上段を読み直す。
+   * 最上段を読んでいない区画は、貼っていた段の最大を読み直して外す。
+   */
+  previewSink(): PreviewTileSink {
+    const top = LEVEL_COUNT - 1;
+    const regionOf = (index: number): number => {
+      const format = this.#node?.format;
+      return format === undefined ? -1 : index - top * REGION_COUNT[format];
+    };
+    const reload = (index: number, level: number): void => {
+      const node = this.#node;
+      const client = this.#client();
+      const region = regionOf(index);
+      if (node === null || client === null || region < 0 || level < 0) return;
+      const key = node.key;
+      void client
+        .request('panoLevel', { pano: key, level, regions: [region] }, 'current', { signal: this.#currentAbort.signal })
+        .then((tiles) => decodeTiles(tiles))
+        .then((bitmaps) => {
+          for (const b of bitmaps) {
+            if (this.#node?.key === key) this.#node.setTile(b.region, b.bitmap);
+            else b.bitmap.close();
+          }
+          this.#engine.requestRender();
+        })
+        .catch(() => undefined);
+    };
+    return {
+      replace: (index, image) => {
+        const region = regionOf(index);
+        if (region < 0 || this.#node === null) return;
+        this.#node.setTile(region, image as ImageBitmap);
+        this.#engine.requestRender();
+      },
+      restore: (index) => reload(index, top),
+      hasOriginal: (index) => this.#tiles.levelOf(regionOf(index)) >= top,
+      remove: (index) => reload(index, this.#tiles.levelOf(regionOf(index))),
+    };
+  }
+
+  /** 点の強調を作り直す(選択中のボリュームの中の点)。 */
+  refreshHighlight(request: Parameters<CloudView['highlight']>[0]): void {
+    this.#cloud.highlight(request);
+    this.#engine.requestRender();
+  }
+
+  /** 一覧からボリュームへ移る: 点群表示で、水平の向きを保って全体を画面の 6 割に収める(§4.26)。 */
+  focusVolume(volume: Volume): void {
+    if (this.#deps.nav.mode() !== 'cloud') this.setMode('cloud');
+    const cam = this.#engine.camera;
+    const d = cam.getWorldDirection(new Vector3());
+    const fit = volumeCamera(volume, [d.x, d.y, d.z], cam.fov, cam.aspect);
+    cam.position.set(...fit.position);
+    this.#orbit.target.set(...fit.target);
+    this.#orbit.update();
+    this.#engine.requestRender();
+  }
+
+  /** 写るパノラマへ移り、ボリュームの中心の方向を向く(機能設計 §2.23)。 */
+  lookAtVolume(key: string, volume: Volume): void {
+    const pano = this.#byKey.get(key);
+    if (pano === undefined) return;
+    const fit = volumeCamera(volume, [1, 0, 0], this.#look.fov, this.#engine.camera.aspect);
+    const d: Vec3 = [fit.target[0] - pano.position[0], fit.target[1] - pano.position[1], fit.target[2] - pano.position[2]];
+    const [lat, lon] = latLonOf(rotateByQuatInverse(pano.quaternion, d));
+    this.lookAtLatLon(key, lat, lon);
+  }
+
+  /** 地点のパノラマ表示へ移り、[緯度, 経度] の方向を向く(画角は保つ)。 */
+  lookAtLatLon(key: string, lat: number, lon: number): void {
+    const pano = this.#byKey.get(key);
+    if (pano === undefined) return;
+    const local = latLonDirection(lat, lon);
+    const site = rotateByQuat(pano.quaternion, local);
+    this.#look.setYaw((Math.atan2(site[1], site[0]) * 180) / Math.PI);
+    this.#look.setPitch((Math.asin(Math.max(-1, Math.min(1, site[2]))) * 180) / Math.PI);
+    if (this.#deps.nav.current() === key && this.#deps.nav.mode() === 'pano') {
+      this.#lookAt();
+      this.#engine.requestRender();
+    } else this.moveTo(key);
   }
 
   #abortAll(): void {

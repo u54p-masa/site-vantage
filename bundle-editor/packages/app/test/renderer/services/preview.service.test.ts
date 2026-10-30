@@ -36,6 +36,7 @@ function world() {
   const preview = new PreviewService({ requests: f.requests, value: () => value, summary: () => SUMMARY, decode: async (t) => t.index, sink: () => view.s });
   const overlay = new OverlayService({ requests: f.requests, value: () => value });
   overlay.setServiceState('ready');
+  preview.setServiceState('ready');
   return { f, view, preview, overlay, value };
 }
 

@@ -1,13 +1,30 @@
 // 点群の描画と LOD(詳細設計 §4.23・§5.14)。データセットごとの Group に site_transform の行列を当て、ノードごとの Points を
 // ノードの箱の最小の角に置く。読み込みは同時に 4 つまで、選ばれなくなったノードの読み込みは取り消す。
-import { BufferAttribute, BufferGeometry, Group, Matrix4, Points, PointsMaterial, type PerspectiveCamera, type Scene } from 'three';
-import { nodeBox } from '../../shared/node-box.ts';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Points, PointsMaterial, Vector3, type PerspectiveCamera, type Scene } from 'three';
+import { nodeBox, type Box3 } from '../../shared/node-box.ts';
+import type { Vec3 } from '../../shared/pano-geometry.ts';
 import type { CloudPrepared } from '../../shared/protocol.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { MAX_NODE_LOADS } from './constants.ts';
 import { LodSelector, type LodSelection, type LodTree } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
+import type { PickNode } from './point-pick.ts';
+
+/** データセット座標の箱をサイト座標の外接箱へ。 */
+function siteBox(box: Box3, matrix: Matrix4): Box3 {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  const v = new Vector3();
+  for (let c = 0; c < 8; c++) {
+    v.set(c & 4 ? box.max[0] : box.min[0], c & 2 ? box.max[1] : box.min[1], c & 1 ? box.max[2] : box.min[2]).applyMatrix4(matrix);
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i]!, v.getComponent(i));
+      max[i] = Math.max(max[i]!, v.getComponent(i));
+    }
+  }
+  return { min, max };
+}
 
 export interface CloudViewEvents {
   /** 描いている点数・読み込み中の数が変わった。 */
@@ -31,6 +48,7 @@ export class CloudView {
   readonly #client: () => ReaderClient | null;
   readonly #events: CloudViewEvents;
   #selected: LodSelection[] = [];
+  #highlightGeneration = 0;
   #budget = 1_000_000;
   #time = 0;
   #active = false;
@@ -175,6 +193,59 @@ export class CloudView {
   #disposePoints(points: Points): void {
     points.removeFromParent();
     points.geometry.dispose();
+  }
+
+  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードは見ない)。 */
+  pickNodes(): PickNode[] {
+    const out: PickNode[] = [];
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      const group = points.parent;
+      if (!points.visible || group === null) continue;
+      const position = points.geometry.getAttribute('position');
+      const offset: Vec3 = [points.position.x, points.position.y, points.position.z];
+      const tree = this.#trees.get(Number(n.key.split('/')[0]));
+      if (tree === undefined) continue;
+      const box = nodeBox(tree.rootBox, n.key.split('/')[1] as string);
+      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number> });
+    }
+    return out;
+  }
+
+  /**
+   * 点の強調(機能設計 §2.19): prism の中の点を橙で描く。判定は highlight.worker.ts へ送り、古い世代の結果は捨てる。
+   * null で元の色へ戻す(元の色の配列は持ったまま差し替える)。
+   */
+  highlight(request: ((positions: Float32Array, min: Vec3, rotation: readonly number[], translation: readonly number[]) => Promise<Uint8Array>) | null): void {
+    const generation = ++this.#highlightGeneration;
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      const original = (points.userData['originalColor'] as BufferAttribute | undefined) ?? (points.geometry.getAttribute('color') as BufferAttribute);
+      if (request === null || !points.visible) {
+        if (points.userData['originalColor'] !== undefined) {
+          points.geometry.setAttribute('color', original);
+          delete points.userData['originalColor'];
+        }
+        continue;
+      }
+      const group = points.parent;
+      if (group === null) continue;
+      const e = group.matrix.elements;
+      const positions = Float32Array.from(points.geometry.getAttribute('position').array as ArrayLike<number>);
+      void request(positions, [points.position.x, points.position.y, points.position.z], [e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!], [e[12]!, e[13]!, e[14]!]).then((flags) => {
+        if (generation !== this.#highlightGeneration) return;
+        const colors = Float32Array.from(original.array as ArrayLike<number>, (v) => v / (original.normalized ? 255 : 1));
+        for (let i = 0; i < flags.length; i++) {
+          if (flags[i] !== 1) continue;
+          colors[i * 3] = 1;
+          colors[i * 3 + 1] = 0.6;
+          colors[i * 3 + 2] = 0.18;
+        }
+        points.userData['originalColor'] = original;
+        points.geometry.setAttribute('color', new BufferAttribute(colors, 3));
+        this.#events.changed();
+      });
+    }
   }
 
   reset(): void {

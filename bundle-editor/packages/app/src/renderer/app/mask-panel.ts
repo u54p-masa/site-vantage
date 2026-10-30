@@ -1,17 +1,59 @@
-// マスクの枠(機能設計 §2.6)。本タスクの範囲では空。
+// マスクの枠(機能設計 §2.6・§2.22・§2.23)。上半分にマスクの一覧、下半分に選択中のマスクの属性を出す。
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { I18nService } from '../services/i18n.service.ts';
+import { mask2dCenter } from '../edit/mask-list.ts';
+import { findMask } from '../edit/mask-ops.ts';
+import { panoKeyOfTarget } from '../../shared/edit-keys.ts';
+import { BundleSession } from '../services/bundle-session.service.ts';
+import { EditStore } from '../services/edit-store.service.ts';
+import { EditViewRef } from './edit-view-ref.ts';
+import { MaskAttributes } from './mask-attributes.ts';
+import { MaskListPanel } from './mask-list-panel.ts';
 
 @Component({
   selector: 'be-mask-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div class="title">{{ i18n.t('app.maskTitle') }}</div><div class="empty" data-testid="mask-empty">{{ i18n.t('app.maskEmpty') }}</div>`,
+  imports: [MaskListPanel, MaskAttributes],
+  template: `
+    <be-mask-list-panel class="list" (choose)="choose($event)" (hover)="view.hoverId.set($event)" />
+    <be-mask-attributes class="attrs" (openPano)="openPano($event)" />
+  `,
   styles: `
-    :host { display: block; background: var(--panel); border-left: 1px solid var(--line); overflow: auto; }
-    .title { padding: 8px 10px; color: var(--muted); font-weight: 600; }
-    .empty { padding: 8px 10px; color: var(--muted); }
+    :host { display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
+    .list { flex: 1 1 50%; min-height: 0; }
+    .attrs { flex: 1 1 50%; min-height: 0; }
   `,
 })
 export class MaskPanel {
-  protected readonly i18n = inject(I18nService);
+  readonly #edit = inject(EditStore);
+  readonly #session = inject(BundleSession);
+  protected readonly view = inject(EditViewRef);
+
+  /** 項目を選ぶ: 選択中にして、ボリュームは点群表示で全体を収め、2D マスクは対象の地点で中心の方向を向く(§2.22)。 */
+  protected choose(id: string): void {
+    const value = this.#edit.value();
+    const summary = this.#session.summary();
+    const found = value === null ? null : findMask(value, id);
+    if (found === null || summary === null) return;
+    this.#edit.select(id);
+    if (found.kind === 'volume') {
+      this.view.controller?.focusVolume(found.mask);
+      return;
+    }
+    const key = panoKeyOfTarget(summary, found.mask.target);
+    const [lat, lon] = mask2dCenter(found.mask);
+    if (key !== null) this.view.controller?.lookAtLatLon(key, lat, lon);
+  }
+
+  /** 写るパノラマ・対象のパノラマを選ぶ: そのパノラマへ移り、マスクの中心の方向を向く。 */
+  protected openPano(event: { key: string; id: string }): void {
+    const value = this.#edit.value();
+    const found = value === null ? null : findMask(value, event.id);
+    if (found === null || event.key === '') return;
+    if (found.kind === 'mask2d') {
+      const [lat, lon] = mask2dCenter(found.mask);
+      this.view.controller?.lookAtLatLon(event.key, lat, lon);
+      return;
+    }
+    this.view.controller?.lookAtVolume(event.key, found.mask);
+  }
 }

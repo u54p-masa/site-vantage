@@ -676,3 +676,48 @@ describe('UT-W44 未完了の仕事は jobs × 2 までに抑え、主スレッ�
     expect(b.map(nameOf)).toEqual(a.map(nameOf));
   });
 });
+
+describe('UT-560 exportBundle の onCommitted は出力の bundle とレポートを改名した直後に kind と絶対パスで 1 度ずつ呼ばれ、改名の前に止まれば呼ばれない', () => {
+  it('UT-560 1〜3', async () => {
+    const input = await writeInput(makeBundleM());
+    const { path: project } = await initProject(input, join(inDir, 'in.mask.json'));
+    const cwd = process.cwd();
+    process.chdir(outDir);
+    try {
+      const { existsSync, realpathSync } = await import('node:fs');
+      const { reportPathFor } = await import('../src/mask/report.ts');
+      const absolute = join(realpathSync(outDir), 'out.bundle');
+      const events: { kind: string; path: string; exists: boolean }[] = [];
+      await exportBundle({ input, project, output: 'out.bundle', workDir, onCommitted: (e) => events.push({ ...e, exists: existsSync(e.path) }) });
+      expect(events).toEqual([
+        { kind: 'bundle', path: absolute, exists: true },
+        { kind: 'report', path: reportPathFor(absolute), exists: true },
+      ]);
+      const withEvents = await readFile(absolute);
+
+      const controller = new AbortController();
+      let writes = 0;
+      const aborted: unknown[] = [];
+      const error = await rejectionOf(
+        exportBundle({
+          input,
+          project,
+          output: 'out2.bundle',
+          workDir,
+          signal: controller.signal,
+          onProgress: (e) => {
+            if (e.phase === 'write' && ++writes === 1) controller.abort();
+          },
+          onCommitted: (e) => aborted.push(e),
+        }),
+      );
+      expect(error.code).toBe('ABORTED');
+      expect(aborted).toEqual([]);
+
+      await exportBundle({ input, project, output: 'out3.bundle', workDir });
+      expect((await readFile('out3.bundle')).equals(withEvents)).toBe(true);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+});

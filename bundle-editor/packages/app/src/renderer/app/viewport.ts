@@ -7,12 +7,28 @@ import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ViewController } from '../view/view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
+import { normalizeVolume } from '@bundle-editor/core/geometry';
+import { PREVIEW_SINK } from '../app.config.ts';
+import { findMask } from '../edit/mask-ops.ts';
+import { EditStore } from '../services/edit-store.service.ts';
+import { OverlayService } from '../services/overlay.service.ts';
+import { PreviewService } from '../services/preview.service.ts';
+import type { HighlightRequest, HighlightResponse } from '../view/highlight-core.ts';
+import { EditToolbar } from './edit-toolbar.ts';
+import { EditViewRef } from './edit-view-ref.ts';
 
 @Component({
   selector: 'be-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [EditToolbar],
   template: `
     <canvas #canvas data-testid="view-canvas"></canvas>
+    @if (session.summary() !== null) {
+      <be-edit-toolbar />
+      @if (preview.busy()) {
+        <div class="badge" data-testid="preview-busy">{{ i18n.t('edit.previewBusy') }}</div>
+      }
+    }
     @if (message(); as m) {
       <div class="message" data-testid="view-message">{{ m }}</div>
     }
@@ -50,6 +66,7 @@ import { ViewEngine } from '../view/view-engine.ts';
       color: var(--text); pointer-events: none; font-size: 15px; text-shadow: 0 1px 2px #000; }
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; }
+    .badge { position: absolute; right: 8px; top: 8px; padding: 2px 8px; background: rgba(30, 31, 34, 0.85); border-radius: 3px; }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
   `,
 })
@@ -59,6 +76,16 @@ export class Viewport implements OnDestroy {
   protected readonly session = inject(BundleSession);
   protected readonly settings = inject(CloudSettings);
   readonly #errors = inject(ErrorMessageService);
+  readonly #edit = inject(EditStore);
+  readonly #overlay = inject(OverlayService);
+  protected readonly preview = inject(PreviewService);
+  readonly #ref = inject(EditViewRef);
+  readonly #sink = inject(PREVIEW_SINK);
+  #worker: Worker | null = null;
+  #workerId = 0;
+  readonly #pending = new Map<number, (flags: Uint8Array) => void>();
+  #lastHighlight = 0;
+  #highlightTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   #engine: ViewEngine | null = null;
   #controller: ViewController | null = null;
@@ -106,6 +133,32 @@ export class Viewport implements OnDestroy {
       });
       this.nav.attach(this.#controller);
       this.#controller.setSummary(untracked(() => this.session.summary()));
+      this.#controller.attachEdit({ edit: this.#edit, overlay: this.#overlay, preview: this.preview, hoverId: () => this.#ref.hoverId() });
+      this.#ref.controller = this.#controller;
+      this.#sink.sink = this.#controller.previewSink();
+    });
+    // 編集の層を描き直す(値・選択・下書き・重ね表示・表示・プレビュー・カーソルを載せたマスク)。
+    effect(() => {
+      this.#edit.value();
+      this.#edit.selection();
+      this.#edit.drag();
+      this.#edit.placing();
+      this.#edit.preview();
+      this.#overlay.layer();
+      this.nav.current();
+      this.nav.mode();
+      this.nav.moving();
+      this.#ref.hoverId();
+      untracked(() => this.#controller?.refreshEdit());
+    });
+    // 点の強調(選択中のボリュームの中の点。ドラッグの間は 200 ms おき)。
+    effect(() => {
+      const on = this.#edit.highlight() && this.nav.mode() === 'cloud';
+      const value = this.#edit.value();
+      const sel = this.#edit.selection();
+      const drag = this.#edit.drag();
+      this.settings.drawn();
+      untracked(() => this.#scheduleHighlight(on, value, sel?.id ?? null, drag));
     });
     effect(() => {
       const summary = this.session.summary();
@@ -118,6 +171,47 @@ export class Viewport implements OnDestroy {
     });
   }
 
+  #scheduleHighlight(on: boolean, value: ReturnType<EditStore['value']>, id: string | null, drag: ReturnType<EditStore['drag']>): void {
+    const found = value === null || id === null ? null : findMask(value, id);
+    if (!on || found?.kind !== 'volume') {
+      this.#controller?.refreshHighlight(null);
+      return;
+    }
+    const volume = drag !== null && drag.id === id ? drag.current : found.mask;
+    const run = (): void => {
+      this.#lastHighlight = Date.now();
+      let prism: HighlightRequest['prism'];
+      try {
+        prism = normalizeVolume(volume as typeof found.mask);
+      } catch {
+        return;
+      }
+      this.#controller?.refreshHighlight((positions, min, rotation, translation) => this.#askWorker({ positions, min, transform: { rotation: rotation as never, translation: translation as never }, prism }));
+    };
+    if (this.#highlightTimer !== null) clearTimeout(this.#highlightTimer);
+    const wait = drag !== null ? Math.max(0, 200 - (Date.now() - this.#lastHighlight)) : 0;
+    this.#highlightTimer = setTimeout(run, wait);
+  }
+
+  #askWorker(request: Omit<HighlightRequest, 'id' | 'generation'>): Promise<Uint8Array> {
+    this.#worker ??= this.#createWorker();
+    const id = ++this.#workerId;
+    return new Promise((resolve) => {
+      this.#pending.set(id, resolve);
+      this.#worker?.postMessage({ ...request, id, generation: id } satisfies HighlightRequest, [request.positions.buffer]);
+    });
+  }
+
+  #createWorker(): Worker {
+    const worker = new Worker(new URL('../view/highlight.worker.ts', import.meta.url), { type: 'module' });
+    worker.addEventListener('message', (event: MessageEvent<HighlightResponse>) => {
+      const resolve = this.#pending.get(event.data.id);
+      this.#pending.delete(event.data.id);
+      resolve?.(event.data.flags);
+    });
+    return worker;
+  }
+
   protected setPointSize(event: Event): void {
     this.settings.setPointSize(Number((event.target as HTMLSelectElement).value));
   }
@@ -127,6 +221,9 @@ export class Viewport implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.#worker?.terminate();
+    this.#ref.controller = null;
+    this.#sink.sink = null;
     this.nav.attach(null);
     this.#controller?.dispose();
     this.#engine?.dispose();

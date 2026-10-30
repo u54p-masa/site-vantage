@@ -63,3 +63,45 @@ describe('UT-611 ハンドルのドラッグ: 角は対角を、辺は向かい�
     expect(Math.abs(after[0]![1] - before[0]![1])).toBeLessThanOrEqual(0.001);
   });
 });
+
+describe('ハンドルの並びと 2D マスク・高さの補いの分岐(詳細設計 §4.26。分岐の網羅)', () => {
+  it('矩形・多角形・2D マスクのハンドルの並び', async () => {
+    const { mask2dHandles, volumeHandles } = await import('../../../src/renderer/edit/handles.ts');
+    const { B, M } = await import('./fixtures.ts');
+    expect(volumeHandles(A).map((h) => h.handle.kind)).toEqual(['corner', 'corner', 'corner', 'corner', 'edge', 'edge', 'edge', 'edge', 'rotate', 'height', 'height']);
+    expect(volumeHandles(B).filter((h) => h.handle.kind === 'midpoint')).toHaveLength(4);
+    expect(mask2dHandles(M)).toHaveLength(8);
+    expect(mask2dHandles({ ...M, shape: { type: 'polygon', points: [[0, 170], [10, -170], [-10, 175]] } })).toHaveLength(6);
+  });
+
+  it('2D マスクの角・辺・本体・頂点・中点のドラッグ', async () => {
+    const { dragMask2d } = await import('../../../src/renderer/edit/handles.ts');
+    const { M } = await import('./fixtures.ts');
+    const r = (m: ReturnType<typeof dragMask2d>) => m.shape as { latMin: number; latMax: number; lonMin: number; lonMax: number };
+    expect(r(dragMask2d(M, { kind: 'corner', index: 2 }, [20, 40], [25, 45]))).toMatchObject({ latMax: 25, lonMax: 45, latMin: 10, lonMin: 30 });
+    expect(r(dragMask2d(M, { kind: 'edge', index: 3 }, [15, 30], [15, 25]))).toMatchObject({ lonMin: 25, lonMax: 40 });
+    expect(r(dragMask2d(M, { kind: 'body' }, [15, 35], [90, 40]))).toMatchObject({ latMax: 90, latMin: 80, lonMin: 35 });
+    const poly = { ...M, shape: { type: 'polygon' as const, points: [[0, 0], [10, 10], [0, 20]] as [number, number][] } };
+    const v = dragMask2d(poly, { kind: 'vertex', index: 1 }, [10, 10], [12, 11]).shape as unknown as { points: number[][] };
+    expect(v.points[1]).toEqual([12, 11]);
+    expect((dragMask2d(poly, { kind: 'midpoint', index: 0 }, [5, 5], [6, 4]).shape as unknown as { points: unknown[] }).points).toHaveLength(4);
+    expect((dragMask2d(poly, { kind: 'body' }, [0, 0], [-95, 1]).shape as unknown as { points: number[][] }).points.map((p) => p[0])).toEqual([-90, -80, -90]);
+    expect(dragMask2d(poly, { kind: 'rotate' }, [0, 0], [1, 1])).toBe(poly);
+  });
+
+  it('多角形のボリュームの頂点・中点・本体、視線が鉛直に近い高さ、画面の移動量の高さ', async () => {
+    const { heightFromScreen } = await import('../../../src/renderer/edit/handles.ts');
+    const { B } = await import('./fixtures.ts');
+    const points = (v: Volume) => (v.shape as unknown as { points: number[][] }).points;
+    expect(points(dragVolume({ volume: B, handle: { kind: 'vertex', index: 2 }, start: [2, 2], current: [3, 3] }))[2]).toEqual([3, 3]);
+    expect(points(dragVolume({ volume: B, handle: { kind: 'midpoint', index: 0 }, start: [1, 0], current: [1, -1] }))).toHaveLength(5);
+    expect(points(dragVolume({ volume: B, handle: { kind: 'body' }, start: [0, 0], current: [1, 1] }))[0]).toEqual([1, 1]);
+    expect(dragVolume({ volume: B, handle: { kind: 'corner', index: 0 }, start: [0, 0], current: [1, 1] })).toBe(B);
+    expect(dragHeight(A, 'top', [0, 0], [0, 0, 10], [0, 0.1, -1])).toBeNull();
+    expect(heightFromScreen(A, 'top', 2, -100, 0.01).zTop).toBe(3);
+    expect(heightFromScreen(A, 'bottom', 0, 300, 0.01).zBottom).toBe(-3);
+    expect(dragHeight(A, 'bottom', [0, 0], [10, 0, 5], [-1, 0, 0])?.zBottom).toBe(1.99);
+    const edge0 = rect(dragVolume({ volume: A, handle: { kind: 'edge', index: 2 }, start: [0, 1], current: [0, 3] }));
+    expect([edge0.center, edge0.depth]).toEqual([[0, 1], 4]);
+  });
+});

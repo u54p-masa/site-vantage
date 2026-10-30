@@ -37,6 +37,11 @@ export class EditPointer {
     this.#deps = deps;
   }
 
+  /** 押している間の行き先(押していなければ null)。 */
+  get route(): Route | null {
+    return this.#route;
+  }
+
   down(x: number, y: number, button: number): void {
     const d = this.#deps;
     const tool = d.tool();

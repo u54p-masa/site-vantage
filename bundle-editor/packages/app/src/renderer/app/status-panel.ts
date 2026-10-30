@@ -1,4 +1,4 @@
-// 状態の欄(機能設計 §2.14)。bundle・表示・読み込み・警告。
+// 状態の欄(機能設計 §2.14・§2.26・§2.27)。bundle・表示・読み込み・警告・書き出しの行と、Node・ヘルパーが使えないときの知らせ。
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { CloudSettings } from '../services/cloud-settings.service.ts';
@@ -6,6 +6,9 @@ import { ErrorMessageService } from '../services/error-message.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
+import { entryLabel } from '../edit/export-form.ts';
+import { ExportSession } from '../services/export-session.service.ts';
+import { HitCountService } from '../services/hit-count.service.ts';
 
 @Component({
   selector: 'be-status-panel',
@@ -21,7 +24,34 @@ import { ProjectStore } from '../services/project-store.service.ts';
           <td><button class="link" data-testid="status-warnings" (click)="showWarnings.emit()">{{ i18n.t('status.warningCount', { count: session.warnings().length }) }}</button></td>
         </tr>
       }
+      @if (exportRow(); as row) {
+        <tr data-testid="status-export">
+          <th>{{ i18n.t('export.rowTitle') }}</th>
+          <td>
+            <div>{{ row.text }}</div>
+            @if (row.detail) {
+              <div class="detail">{{ row.detail }}</div>
+            }
+            @if (row.progress !== null) {
+              <progress [value]="row.progress" max="1"></progress>
+            }
+            @if (row.state === 'running') {
+              <button data-testid="export-abort" (click)="exporter.abort()">{{ i18n.t('export.abort') }}</button>
+            } @else if (row.state === 'aborting') {
+              <button disabled>{{ i18n.t('export.aborting') }}</button>
+            } @else if (row.state === 'done') {
+              <button data-testid="export-open" (click)="exporter.openExported()">{{ i18n.t('export.openExported') }}</button>
+            }
+          </td>
+        </tr>
+      }
     </table>
+    @if (nodeText(); as text) {
+      <div class="notice" data-testid="node-notice">{{ text }}</div>
+    }
+    @if (countText(); as text) {
+      <div class="notice" data-testid="count-notice">{{ text }}</div>
+    }
     @if (projectText(); as text) {
       <div class="notice" data-testid="project-notice">{{ text }}</div>
     }
@@ -33,6 +63,8 @@ import { ProjectStore } from '../services/project-store.service.ts';
     td { padding: 2px 0; word-break: break-all; }
     .link { border: none; background: none; padding: 0; color: var(--warn); text-decoration: underline; }
     .notice { margin-top: 6px; color: var(--warn); }
+    .detail { color: var(--muted); font-size: 12px; }
+    progress { width: 100%; }
   `,
 })
 export class StatusPanel {
@@ -43,6 +75,54 @@ export class StatusPanel {
   readonly #project = inject(ProjectStore);
   readonly #errors = inject(ErrorMessageService);
   readonly showWarnings = output<void>();
+  protected readonly exporter = inject(ExportSession);
+  readonly #hits = inject(HitCountService);
+
+  /** 書き出しの行(書き出し中は段階・件数・処理中のもの、終わりはパスと所要時間)。 */
+  protected readonly exportRow = computed(() => {
+    const row = this.exporter.row();
+    if (row === null) return null;
+    if (row.state === 'running' || row.state === 'aborting') {
+      const p = row.progress;
+      if (p === null) return { state: row.state, text: this.i18n.t('export.busy'), detail: '', progress: null };
+      const phase = this.i18n.t(`export.phase${p.phase.charAt(0).toUpperCase()}${p.phase.slice(1)}`);
+      const summary = this.session.summary();
+      const label = p.entry === undefined || summary === null ? null : entryLabel(p.entry, summary);
+      const detail =
+        label === null || label.kind === 'other'
+          ? (p.entry ?? '')
+          : label.kind === 'pano'
+            ? this.i18n.t('export.entryPano', { dataset: label.dataset, panorama: label.panorama })
+            : this.i18n.t('export.entryCloud', { dataset: label.dataset });
+      return { state: row.state, text: this.i18n.t('export.running', { phase, done: p.done, total: p.total }), detail, progress: p.total > 0 ? p.done / p.total : null };
+    }
+    if (row.state === 'done') {
+      return {
+        state: row.state,
+        text: this.i18n.t('export.done'),
+        detail: `${row.output} / ${row.report} / ${this.i18n.t('export.elapsed', { seconds: (row.elapsedMs / 1000).toFixed(1) })}`,
+        progress: null,
+      };
+    }
+    if (row.state === 'failed') return { state: row.state, text: this.i18n.t('export.failed'), detail: this.#errors.error(row.error), progress: null };
+    return { state: row.state, text: this.i18n.t('export.aborted'), detail: '', progress: null };
+  });
+
+  /** Node が使えない・ヘルパーを止めたときの知らせ(機能設計 §2.27)。 */
+  protected readonly nodeText = computed(() => {
+    const node = this.exporter.node();
+    if (node !== null && !node.ok) {
+      const extra = node.reason === 'tooOld' ? this.i18n.t('edit.nodeTooOld', { version: node.version ?? '' }) : node.path !== undefined ? this.i18n.t('edit.nodePath', { path: node.path }) : '';
+      return `${this.i18n.t('edit.nodeNotFound')}${extra === '' ? '' : ` ${extra}`}`;
+    }
+    return this.exporter.serviceState() === 'stopped' ? this.i18n.t('edit.serviceStopped') : null;
+  });
+
+  /** 数え上げの失敗。 */
+  protected readonly countText = computed(() => {
+    const e = this.#hits.error();
+    return e === null ? null : this.i18n.t('edit.countFailed', { message: this.#errors.error(e) });
+  });
 
   protected readonly bundleText = computed(() => {
     const s = this.session.summary();

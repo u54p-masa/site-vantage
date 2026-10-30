@@ -12,6 +12,12 @@ import { NavigationService } from './services/navigation.service.ts';
 import { ProjectStore } from './services/project-store.service.ts';
 import { ReaderPortReceiver } from './services/reader-port-receiver.service.ts';
 import type { ClientPort, ReaderClient } from './services/reader-client.service.ts';
+import { unavailableEditPorts, type ExportBridge, type MaskRequests } from './services/edit-ports.ts';
+import { EditStore } from './services/edit-store.service.ts';
+import { ExportSession } from './services/export-session.service.ts';
+import { HitCountService } from './services/hit-count.service.ts';
+import { OverlayService } from './services/overlay.service.ts';
+import { PreviewService, type PreviewTileSink } from './services/preview.service.ts';
 
 export const BRIDGE = new InjectionToken<BundleEditorBridge>('BRIDGE');
 
@@ -21,6 +27,22 @@ export interface ClientRef {
   getCurrent: () => ReaderClient | null;
 }
 export const CLIENT_REF = new InjectionToken<ClientRef>('CLIENT_REF');
+
+/**
+ * 編集がプロセスの外と話す口(読み取りプロセスのマスクの op と preload の書き出しの口。詳細設計 §3.13・§3.14)。
+ * 後半の担当が本物(ReaderClient の maskOverlay など・window.bundleEditor の export の口)に差し替えるまでは「使えない」を返す口でつなぐ。
+ */
+export interface EditPorts {
+  readonly requests: MaskRequests;
+  readonly exporter: ExportBridge;
+}
+export const EDIT_PORTS = new InjectionToken<EditPorts>('EDIT_PORTS');
+
+/** プレビューのタイルを差し替える口(ビューができたら Viewport が入れる)。 */
+export interface PreviewSinkRef {
+  sink: PreviewTileSink | null;
+}
+export const PREVIEW_SINK = new InjectionToken<PreviewSinkRef>('PREVIEW_SINK');
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -39,6 +61,58 @@ export const appConfig: ApplicationConfig = {
       return new ErrorMessageService((key, params) => i18n.t(key, params));
     } },
     { provide: CLIENT_REF, useFactory: (): ClientRef => ({ get: () => null, getCurrent: () => null }) },
+    { provide: EDIT_PORTS, useFactory: (): EditPorts => unavailableEditPorts() },
+    { provide: PREVIEW_SINK, useFactory: (): PreviewSinkRef => ({ sink: null }) },
+    {
+      provide: EditStore,
+      useFactory: () => {
+        const i18n = inject(I18nService);
+        return new EditStore({ project: inject(ProjectStore), volumeLabel: () => i18n.t('edit.volumeLabel') });
+      },
+    },
+    {
+      provide: OverlayService,
+      useFactory: () => {
+        const edit = inject(EditStore);
+        return new OverlayService({ requests: inject(EDIT_PORTS).requests, value: () => edit.value() });
+      },
+    },
+    {
+      provide: HitCountService,
+      useFactory: () => {
+        const edit = inject(EditStore);
+        return new HitCountService({ requests: inject(EDIT_PORTS).requests, value: () => edit.value() });
+      },
+    },
+    {
+      provide: PreviewService,
+      useFactory: () => {
+        const edit = inject(EditStore);
+        const session = inject(BundleSession);
+        const sink = inject(PREVIEW_SINK);
+        return new PreviewService({
+          requests: inject(EDIT_PORTS).requests,
+          value: () => edit.value(),
+          summary: () => session.summary(),
+          decode: (tile) => createImageBitmap(new Blob([tile.data as Uint8Array<ArrayBuffer>], { type: tile.mime }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }),
+          sink: () => sink.sink,
+        });
+      },
+    },
+    {
+      provide: ExportSession,
+      useFactory: () => {
+        const ports = inject(EDIT_PORTS);
+        return new ExportSession({
+          exporter: ports.exporter,
+          requests: ports.requests,
+          project: inject(ProjectStore),
+          edit: inject(EditStore),
+          hitCount: inject(HitCountService),
+          session: inject(BundleSession),
+        });
+      },
+    },
     {
       provide: BundleSession,
       useFactory: () => {

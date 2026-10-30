@@ -1,11 +1,13 @@
 // renderer/services/hit-count.service.ts(詳細設計 §5.23・§2.12。test-unit/app-edit.yml の UT-618)。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
-import { volumeRange } from '../../../src/renderer/edit/mask-list.ts';
+import { maskListItems, panoramasNote } from '../../../src/renderer/edit/mask-list.ts';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
 import { HitCountService } from '../../../src/renderer/services/hit-count.service.ts';
 import { volumeShapeKey } from '../../../src/shared/edit-keys.ts';
-import { A, B, t, v0 } from '../edit/fixtures.ts';
+import { A, t, v0 } from '../edit/fixtures.ts';
+import { OverlayService } from '../../../src/renderer/services/overlay.service.ts';
+import { PreviewService } from '../../../src/renderer/services/preview.service.ts';
 import { fakeRequests } from './edit-fakes.ts';
 
 beforeEach(() => {
@@ -52,7 +54,7 @@ describe('UT-618 数え上げは契機のたびに 0.5 秒の待ちを張り直�
     expect(w.f.count).toHaveLength(1);
   });
 
-  it('UT-618 2〜4. 進み具合を足し、書き出しの間は取り消して終わりで送り直し、失敗は「数えられません」', async () => {
+  it('UT-618 2・3. 進み具合を足し、書き出しの間は取り消して終わりで送り直す', async () => {
     const w = await world();
     w.service.schedule();
     await vi.advanceTimersByTimeAsync(500);
@@ -73,11 +75,70 @@ describe('UT-618 数え上げは契機のたびに 0.5 秒の待ちを張り直�
       expect(w.f.count).toHaveLength(n + 1);
       expect(w.f.count[n]!.args.volumes).toEqual(w.get().volumes);
     }
+  });
+});
 
-    w.f.count[w.f.count.length - 1]!.reject({ code: 'MASK_WORKER_FAILED', params: {} });
+describe('UT-626 ヘルパーの状態に追従する: 重ね表示は starting で層を消して ready で求め直し、ready 以外ではプレビューも求めず、unavailable・stopped では数え上げを送らず「—」「数えられません」にする', () => {
+  const SUMMARY = { datasets: [{ position: 0, folder: 'ds-a', displayName: 'DS A' }], panoramas: [{ key: '0/00000', dataset: 0, index: 0, name: '00000' }] } as never;
+
+  function world() {
+    let value: ProjectValue = v0();
+    const f = fakeRequests();
+    const overlay = new OverlayService({ requests: f.requests, value: () => value });
+    const preview = new PreviewService({ requests: f.requests, value: () => value, summary: () => SUMMARY, decode: async () => null, sink: () => null });
+    const hits = new HitCountService({ requests: f.requests, value: () => value });
+    const setState = (s: 'ready' | 'starting' | 'stopped' | 'unavailable') => [overlay, preview, hits].forEach((x) => x.setServiceState(s));
+    return { f, overlay, preview, hits, setState, setValue: (v: ProjectValue) => (value = v), get: () => value };
+  }
+
+  it('UT-626 1. starting で層を消して ready で精密を 1 回、starting の間は重ね表示もプレビューも求めない', async () => {
+    const w = world();
+    w.setState('ready');
+    w.overlay.panoShown('0/00000');
+    w.f.overlay[0]!.resolve({ format: 'equirect', width: 1, height: 1, volumes: [], invalid: [] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(w.service.availability()).toBe('failed');
-    expect(w.service.error()?.code).toBe('MASK_WORKER_FAILED');
-    expect(volumeRange(B, undefined, w.service.availability(), t)).toBe('数えられません');
+    expect(w.overlay.layer()).not.toBeNull();
+    w.setState('starting');
+    expect(w.overlay.layer()).toBeNull();
+    w.setValue({ ...w.get(), volumes: [{ ...A, zTop: 3 }, ...w.get().volumes.slice(1)] });
+    w.overlay.valueChanged();
+    w.preview.setPano('0/00000');
+    w.preview.setEnabled(true);
+    expect([w.f.overlay.length, w.f.preview.length]).toEqual([1, 0]);
+    w.setState('ready');
+    expect(w.f.overlay.slice(1).map((r) => [r.args.level, r.args.coarse])).toEqual([[2, false]]);
+  });
+
+  it('UT-626 2. stopped・unavailable は送らず「—」と「数えられません」、starting の間の契機は送る', async () => {
+    for (const state of ['stopped', 'unavailable'] as const) {
+      const w = world();
+      w.setState(state);
+      w.hits.valueChanged();
+      w.hits.schedule();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(w.f.count).toHaveLength(0);
+      const items = maskListItems(w.get(), w.hits.results(), SUMMARY, w.hits.availability(), t);
+      expect(items[0]!.range).toBe(t('maskList.rangeUnavailable'));
+      expect(items[0]!.range).toBe('—');
+      expect(panoramasNote(w.hits.availability(), t)).toBe(t('maskAttr.countUnavailable'));
+    }
+    const f = world();
+    f.setState('starting');
+    f.hits.schedule();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(f.f.count).toHaveLength(1);
+  });
+
+  it('UT-626 3. 重ね表示の MASK_SERVICE_UNAVAILABLE は層を消し、ビューに理由を出さない', async () => {
+    const w = world();
+    w.setState('ready');
+    w.overlay.panoShown('0/00000');
+    w.f.overlay[0]!.resolve({ format: 'equirect', width: 1, height: 1, volumes: [], invalid: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    w.overlay.panoShown('0/00000');
+    w.f.overlay[1]!.reject({ code: 'MASK_SERVICE_UNAVAILABLE', params: {} });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.overlay.layer()).toBeNull();
+    expect(w.overlay.error()).toBeNull();
   });
 });

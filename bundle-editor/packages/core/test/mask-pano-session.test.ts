@@ -226,13 +226,20 @@ describe('UT-557 hits は同じ入力の nvrMask の当たりと一致し、渡�
       }
     }
   });
+});
 
-  it('UT-557 補 全ボリュームが当たった地点では、調べたタイルの数が全タイルの数より小さい', async () => {
+describe('UT-561 hits の examinedTiles は全ボリュームが当たった時点で打ち切った数で、当たらないボリュームを足すと増え、当たりは変わらない', () => {
+  it('UT-561 1・2', async () => {
     const session = await open(await wallNvr('equirect'));
-    const result = await session.hits([V1], occlusionOf());
-    expect(result.volumes).toEqual(['V1']);
-    expect(result.examinedTiles).toBeGreaterThan(0);
-    expect(result.examinedTiles).toBeLessThan(128);
+    const N = 128;
+    const a = await session.hits([V1], occlusionOf());
+    const b = await session.hits([V1, V2], occlusionOf());
+    const c = await session.hits([V1, V3], occlusionOf());
+    expect(a.examinedTiles).toBeGreaterThanOrEqual(1);
+    expect(a.examinedTiles).toBeLessThan(N);
+    expect(b.examinedTiles).toBeGreaterThan(a.examinedTiles);
+    expect(c.examinedTiles).toBeGreaterThan(a.examinedTiles);
+    for (const r of [a, b, c]) expect(r.volumes).toEqual(['V1']);
   });
 });
 

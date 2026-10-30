@@ -88,7 +88,13 @@
     "closeBundle": "プロジェクトに未保存の変更があります。閉じる前に保存しますか?",
     "save": "保存する",
     "discard": "保存しない",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "exportOverwriteTitle": "上書きの確認",
+    "exportOverwrite": "書き出し先に同じ名前のファイルがあります。上書きしますか?",
+    "overwrite": "上書きする",
+    "exportAbortTitle": "書き出し中",
+    "exportAbort": "書き出し中です。書き出しを中止して閉じますか?",
+    "abortAndClose": "中止して閉じる"
   },
   "appError": {
     "WORK_DIR_UNAVAILABLE": "一時作業領域を作れない・書けません",

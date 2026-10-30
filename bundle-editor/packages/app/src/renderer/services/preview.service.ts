@@ -5,7 +5,7 @@ import { signal } from '@angular/core';
 import { panoKeyOfTarget } from '../../shared/edit-keys.ts';
 import type { BundleSummary, ProtocolError } from '../../shared/summary.ts';
 import type { ProjectValue } from '../edit/mask-ops.ts';
-import { errorCode, toProtocolError, type MaskPreviewValue, type MaskRequests } from './edit-ports.ts';
+import { errorCode, toProtocolError, type MaskPreviewValue, type MaskRequests, type MaskServiceState } from './edit-ports.ts';
 
 /** 最上段の区画の差し替え(PanoView が持つ)。 */
 export interface PreviewTileSink {
@@ -41,9 +41,17 @@ export class PreviewService {
   /** 差し替えている区画。 */
   #replaced = new Set<number>();
   #sink: PreviewTileSink | null = null;
+  #state: MaskServiceState = 'unavailable';
 
   constructor(deps: PreviewDeps) {
     this.#deps = deps;
+  }
+
+  /** ヘルパーの状態。ready 以外の間は求めず(前のプレビューは残す)、ready に戻ったら作り直す。 */
+  setServiceState(state: MaskServiceState): void {
+    const before = this.#state;
+    this.#state = state;
+    if (state === 'ready' && before !== 'ready') this.refresh();
   }
 
   setEnabled(on: boolean): void {
@@ -69,7 +77,7 @@ export class PreviewService {
     const value = this.#deps.value();
     const summary = this.#deps.summary();
     const pano = this.#pano;
-    if (!this.enabled() || this.#dragging || pano === null || value === null || summary === null) return;
+    if (!this.enabled() || this.#dragging || this.#state !== 'ready' || pano === null || value === null || summary === null) return;
     this.#controller?.abort();
     const controller = new AbortController();
     this.#controller = controller;

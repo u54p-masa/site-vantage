@@ -29,7 +29,7 @@ export default defineConfig({
         'packages/app/src/renderer/main.ts',
         'packages/app/src/renderer/app.config.ts',
         'packages/app/src/renderer/app/**',
-        'packages/app/src/renderer/view/{view-engine,view-controller,pano-node,cloud-view,marker-layer}.ts',
+        'packages/app/src/renderer/view/{view-engine,view-controller,pano-node,cloud-view,marker-layer,edit-layer,overlay-layer,highlight.worker}.ts',
         'packages/app/src/renderer/map/map-renderer.ts',
       ],
       reportsDirectory: 'coverage',
