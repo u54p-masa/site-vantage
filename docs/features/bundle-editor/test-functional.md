@@ -10,7 +10,7 @@ updated: 2026-10-30
 
 ## 1. テストケース
 
-**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66 以降)**(このファイルには書かない)。
+**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機。FT-104 以降)**(このファイルには書かない)。
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -23,7 +23,7 @@ updated: 2026-10-30
 - devcontainer(Linux)の Node 22 で、`bundle-editor/` を詳細設計の手順でビルドした CLI を使う。ケースでは CLI を `bundle-editor <コマンド>` と書く(起動の形は詳細設計に従う)。
 - 各実行で、終了コード・標準出力・標準エラーを別々に採る。標準エラーは、進捗を見るケース(FT-12)以外はファイルへ向ける(端末にしない)。
 - 独立の確かめには Python 3 の `zipfile`・`json`・`hashlib` と、Brotli の解凍に Node の標準 `zlib`(`brotliDecompressSync`)を使う。試験対象の CLI・core のコードは使わない。
-- 実装は本タスクのフェーズ 8 で行うため、全ケースは実装後に実施する(個々の `precondition` には書かない)。FT-33〜FT-51 はタスク 20261029-02、FT-52 以降はタスク 20261029-03 の実装後に実施する。
+- 実装は本タスクのフェーズ 8 で行うため、全ケースは実装後に実施する(個々の `precondition` には書かない)。FT-33〜FT-51 はタスク 20261029-02、FT-52〜FT-79 はタスク 20261029-03、FT-80 以降はタスク 20261029-04 の実装後に実施する。
 - 画素の比べ(§2.10)には、Python の Pillow か、`bundle-editor/node_modules` の sharp を試験の script から直接使う(core・cli のコードは使わない)。
 
 ### 2.2. 試験データと作業フォルダ
@@ -157,6 +157,51 @@ updated: 2026-10-30
 - サンプルは `temp/` 直下のものをじかに開かない。開くと隣の `.mask.json` を読み、保存すると `temp/` 直下へ書くため。
 - 後片付け: アプリを閉じ(残っていれば kill)、作業フォルダをフォルダごと消す。`temp/bundle-editor-ft-shots/<ケース ID>/` は実施の証跡として残し、同じケースを流し直すときに中身を消してから採り直す。Electron の `userData`(OS のアプリのデータのフォルダ)は判定に使わず、消さない。
 
+### 2.17. 編集のケースの記号と準備(FT-80 以降)
+
+- p: 最初の地点(§2.13)。D_p・n_p はそのデータセットのフォルダ名と番号、(p.x, p.y, p.z) はコピーへの `inspect --json` の位置(§2.7 と同じ)。q: 一覧の順で p の次の、hidden でなく nvr のある地点(D_q・n_q も同じ)。
+- 手順 Q: §2.7 の手順 P で作ったファイルを、コピーの隣の `<bundle 名>.mask.json` として置く。
+- 柱 Vc: 柱 Vc(中心 (p.x, p.y), 0.4 × 0.4, p.z − 0.2〜p.z + 0.2, 点群 cut, パノラマ blur)。p の全方向が当たる(FT-39)。
+- 2D 全面 Mf: 2D 矩形 Mf(対象 (D_p, n_p), 緯度 −60〜60, 経度 −179〜179)。
+- c: ビューの中心の画面座標。R_c: ビューの中央の、幅・高さとも半分の矩形。位置 c + (a, b) は c から右へ a、下へ b の px。
+- 灰の判定: R_c の画素の値の標準偏差が 5 未満で、各チャネルの平均が 128 ± 6(塗りつぶしの 128 と再符号化の誤差。機能設計書 §3.12)。
+- 手順 J(保存して読む): Ctrl+S を押し、プロジェクト名の後ろの ● が消えるまで待って、開いているプロジェクトファイルを JSON として読む。
+
+### 2.18. 編集の操作(手順 V・手順 G・手順 K)
+
+- ドラッグ: 押して 10 px おきに動かし(各 16 ms 以上空ける)、離す。クリックは動かさずに押して離す。
+- 手順 V(点群表示で置く): 点群を押し、読み込みの行から準備の進みが消えるまで待つ。Esc で選択を外してから道具の列で道具を選ぶ。最初の位置 s は c とし、押したときに知らせの行に点の無い所である旨が出たら、c から 40 px おきの格子の点を c に近い順に試して最初に受け付けられた位置を s とする。矩形は s で押して s + (160, 80) までドラッグする。多角形はケースが示す位置を順にクリックする。
+- 手順 G(パノラマ表示で置く): 段を待ち、Esc で選択を外してから「矩形の 2D マスク」を選び、c + (−120, −80) で押して c + (120, 80) までドラッグする。多角形はケースが示す位置を順にクリックする。
+- 手順 K(ハンドルの候補): 選択中でカメラを動かしていない状態でビューのスクリーンショット A を採り、Esc で選択を外して B を採る。置いた形の頂点の画面上の重心をクリックして選び直す。A と B でいずれかのチャネルの差が 16 以上の画素に 9 × 9 の opening を掛け、面積 150〜700 画素の連結成分の重心を候補とする。頂点 v のハンドルは v をクリックした位置から 20 px 以内の候補、上面の高さのハンドルは頂点と辺の中点から 20 px 以上離れた候補のうち最も上のもの。
+
+### 2.19. 確認の差し替え(手順 D2)と口 H の追加
+
+- 手順 D2: メインの evaluate で `dialog.showMessageBox` を、渡された `options.buttons` のうちケースが積んだ文字を含むボタンの番号を `response` に返す関数に差し替え、呼ばれた回数と `options`(message・buttons)を `globalThis` に控える。積んだ指定は呼ばれるたびに先頭から使い、指定が無いまま呼ばれたら「キャンセル」を含むボタンを返して印を立てる(印が立ったら不合格)。
+- 口 H の追加(詳細設計 §5.27): 書き出しの CLI の pid(`exportPid`)と kill(`killExport`)、マスクのヘルパーの pid(`maskServicePid`)と kill(`killMaskService`)、最後の書き出しの最大 RSS(`lastExportMaxRss`)。
+- プロセスの有無: `kill(pid, 0)` が ESRCH なら無い。`/proc/<pid>/cmdline`・`/proc/<pid>/environ` は NUL 区切りで読む。
+- 窓を閉じる: メインの evaluate で `BrowserWindow.getAllWindows()[0].close()` を呼ぶ(閉じる前の確認を経るため)。
+
+### 2.20. 書き出しの待ちと判定 E
+
+- 書き出しを待つ: 状態の欄の書き出しの行が「書き出しました」「書き出しを中止しました」「書き出しに失敗しました」のどれかで始まるまで待つ(上限 600 秒)。
+- 進み始めを待つ: 書き出しの行に件数 n / m が出て n ≥ 1 になるまで待つ。
+- 手順 X2(CLI と比べる): アプリが書き出しに使ったプロジェクトファイルで、§2.7 の手順 X を作業フォルダの cli.bundle へ行う。
+- 判定 E(書き出しの後片付け): 書き出し中に口 H で読んだ pid を e として、次のすべてが成り立つ。(1) e のプロセスが無い。(2) 出力先のフォルダに、名前に `.partial` を含むファイルが無い。(3) `TMPDIR` の下に `bundle-editor-<e>-` で始まるものが無い。(4) ケースが「出力なし」と示すときは、出力の bundle とレポートが無い。
+
+### 2.21. Node の状態の作り方
+
+- 前提: devcontainer の `PATH` の `node` が 22.18 以上(`node --version`)で、`packages/cli/dist/main.js` がある(アプリのビルドで作られる)。
+- 無いパス: `BUNDLE_EDITOR_NODE=<作業フォルダ>/no-such-node`(ファイルを作らない)。
+- 古い版: 作業フォルダの `old-node` に、`v22.17.0` を出して 0 で終わる sh のスクリプトを置き、chmod 755 にする。
+- 起こせない: `old-node` と同じ中身の `noexec-node` を chmod 644 で置く。
+- `PATH` に無い: `BUNDLE_EDITOR_NODE` を消し、`PATH` を作業フォルダの空のフォルダ `empty-bin` だけにする(手順 L で渡す `env` だけを変える)。
+
+### 2.22. Windows の実機で流すケース
+
+- note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Windows 11 の実機で、`PATH` に Node 22.18 以上を入れ、`bundle-editor/` をビルドして流す。devcontainer で流すときは実施不能として記録する。
+- 手順 L は、`xvfb-run`・SwiftShader の引数・`--disable-dev-shm-usage`・`--no-sandbox` を付けずに行い、`TMPDIR` の代わりに `TEMP`・`TMP` をケースの作業フォルダの `tmp` にする。判定 E の (3) は `TEMP` の下で見る。
+- プロセスの有無は PowerShell の `Get-Process -Id <pid>` で見る(見つからなければ無い)。
+
 ## 3. 方針
 
 - **層の分担**: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・`--json`・出力先の扱い・終了コード 0/1/2・非破壊・§4.4 の異常系の表の各行)を見る。nvr のタイルへの段・面・行・列の割り当て、深度の mm への換算、morton の復号、PLY の頂点ごとの値、プロジェクトファイルの知らない項目の書き戻し、ZIP64・同名エントリの扱いは CLI からは観測できないため、合成データの単体試験([test-unit.md](test-unit.md))が持つ。
@@ -164,7 +209,9 @@ updated: 2026-10-30
 - **マスクの適用の分担**: 機能試験は、範囲が式から決まる 2D マスクのタイルと画素、深度を一定にした加工品での隠れ(全部見える・全部隠れる・許容 τ の境目)、点の内外と色、レポートと実際の差分の一致を見る。実物の深度での隠れの縁・余裕の幅・継ぎ目の画素の値・ぼかしの値そのもの・再符号化の品質は、合成の nvr を使う単体試験が持つ(機能設計書 §4.5)。実物の見た目は実物レビューと総合試験が持つ。
 - 大文字小文字を区別しない同一パスの判定(Windows・macOS)は devcontainer(Linux)で観測できないため、機能試験では扱わない。
 - アプリの分担(機能設計書 §4.16): 機能試験は、画面の構成と押せる状態・一覧と状態の欄の値・地点の移動の 4 つの入口と途中の取り消し・段の上がり方・表示の切り替え・マーカーの出る / 出ないとクリック・2D 地図の階とマーカー・プロジェクトファイルの開く / 保存・§4.14 の異常系・非破壊とオフライン・辞書の引き方を見る。マーカーの距離・階・隠れの判定の境目、ノードの選び方、地図の置き方の数値、タイルの区画と方向の対応は単体試験が持つ。見た目・滑らかさ・クロスフェードの見え方・30 秒と 2 秒の目安・キューブの面の向きは、GPU のある Windows の実機で実物レビューと総合試験が持つ(devcontainer はソフトウェア描画のため、表示の速さは判定しない)。
-- 未保存の印と、閉じる・切り替える前の確認は、本タスクの範囲に中身を変える操作が無いため、UI での編集のタスク(04)で機能試験を起こす。
+- 未保存の印と、閉じる・切り替える前の確認は、編集の操作で中身を変えて確かめる(FT-90〜FT-92)。
+- 編集の分担(機能設計書 §4.26): 機能試験は操作の結果を一覧・属性・窓の題・保存したファイルで、書き出しを CLI の結果との一致・後片付け・CLI の引数と環境変数で見る。重ね表示とプレビューは画素の変化だけを見て、範囲の一致は総合試験、ハンドルの式・丸め・上限は単体試験、追従の速さは実機が持つ。
+- Windows でしか起きないことは FT-112〜FT-114(§2.22)に分ける。CLI の入口が無いときは共有のビルド成果を動かさずに作れないため単体試験が持つ。
 
 ## 4. 最新の実施状況
 

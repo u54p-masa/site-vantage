@@ -47,9 +47,9 @@ flow: impl-first
 - [ ] 5. 実装
 - [ ] 6. 単体試験 実施・デバッグ
 - [ ] 7. 【対話】実物レビュー: サンプル bundle で機器を囲い、文書をなぞり、書き出して開き直す一連を人間が確認 → 確定
-- [ ] 8. 総合試験仕様の差分 作成(`test-system.yml` + `.md`)
+- [x] 8. 総合試験仕様の差分 作成(`test-system.yml` + `.md`)
 - [ ] 9. 総合試験仕様レビュー(Codex・1 回)+ 指摘反映
-- [ ] 10. 機能試験仕様の差分 作成(`test-functional.md`)
+- [x] 10. 機能試験仕様の差分 作成(`test-functional.md`)
 - [ ] 11. 機能試験(E2E)実施・デバッグ
 - [ ] 12. 総合試験(受入 + 非機能)実施・デバッグ(書き出した bundle を IVION に上げて確認。アップロードはユーザーが行う)
 
@@ -74,12 +74,20 @@ flow: impl-first
   - 直した文書: `functional-design/06-app-edit-flow.md`(§3.15・§3.16 の口の置き場、§4.17・§4.19〜§4.26、§4.27 を新設)、`05-app-edit-ui.md`(§2.21・§2.22・§2.26、§2.27 を新設)、`01-02-architecture-cli.md`(§1.1・§1.3・§1.4・§1.5 の sharp、§2.1・§2.4 の CLI の口)、`04-app-viewer.md`(§4.13 の読み取りプロセスのメモリ)、`04-05-sequence-mapping.md`(§5 の行)、`functional-design.md`(目次の範囲)、図 `diagrams/bundle-editor-edit-processes`(.drawio・.png)。
   - 詳細設計へ戻すもの: `detailed-design/08-app-edit.md` の書き出しプロセス(utilityProcess)・マスクの worker(読み取りプロセスの worker_threads)・書き出しのホストを、書き出しの CLI の起こし方・ヘルパー(`mask-service`)・Node の確かめに置き換える。「読み取りプロセスにも malloc の環境変数を付ける」は効かないので外す。申し送りの「`utilityProcess.fork` の `env` が glibc に読まれるか」は確かめ済み(読まれない)。
 - 詳細設計(7e9137efc)の補いを機能設計へ戻した(2026-10-30): `01-02-architecture-cli.md` §2.1 に `--progress-json` の 5 種類目 `result`(最大 RSS・所要時間)を足し、`06-app-edit-flow.md` §4.27 と `05-app-edit-ui.md` §2.27 に「CLI の入口が無いときは Node を起こせないのと同じ扱い(入口のパスを添える)」を足した。知らせの文言の辞書の名前空間は機能設計に記述が無いので触っていない(詳細設計 08 §3.16 の `edit` のまま)。
+- 総合試験仕様の差分(フェーズ 8、2026-10-30): 新しいパーツ `test-system/app-edit.yml`(受入 ST-38〜ST-50)と `test-system/app-edit-nfr.yml`(性能 ST-P10〜ST-P15・セキュリティ ST-S6・ST-S7・その他 ST-O10〜ST-O14)を起こし、`test-system.yml` の `meta.parts` と冒頭の注記に足した。`test-system.md` に §2.13(編集のアプリの起こし方・確認のダイアログの差し替え・試験用の口)・§2.14(照合 V: 重ね表示の濃い・薄い範囲と書き出しでぼけた範囲をスクリーンショットで比べる。α の推定で濃い・薄いを分け、判定 (1)〜(4))・§2.15(照合 N: 単ボリュームの CLI の書き出しで nvr の変わったパノラマの集合 H(V) を Python で出し、一覧・属性・左の一覧の印と比べる)・§2.16(Windows の実機の編集の順と渡し方)を足し、§3 に編集の方針を足した(REQ-17 の未保存の項を ST-45・ST-46 へ向けた)。`requirements.md` の REQ-25〜REQ-35 と AC-21〜AC-33 の「対応する総合試験」を埋めた。実施環境は各ケースの precondition の先頭に書いた(Windows の実機は ST-39・ST-P12・ST-P14・ST-S7・ST-O13、残りは devcontainer)。AC-23・AC-24・AC-30 の判定は画面と出力のバイト列だけで行い core・cli を使わない。アプリの書き出しの IVION への取り込みは、CLI とのバイト一致(ST-47)で ST-19 に任せた
+- 機能試験仕様(フェーズ 10、2026-10-30): 新しいパーツ `test-functional/app-edit.yml`(FT-80〜FT-92。道具とキー・3D ボリュームと 2D マスクを置く・直す・点の強調・一覧と移り方・属性・削除・取り消し・未保存と開き直し)・`test-functional/app-edit-export.yml`(FT-93〜FT-103。ダイアログ・保存して書き出すと CLI との一致・進捗と止まる操作と CLI の引数と環境変数・中止・異常終了・出力先の検査と上書き・保存できないとき・失敗・書き出した bundle を開く・書き出し中に閉じる・読み取りプロセスが落ちる)・`test-functional/app-edit-guard.yml`(FT-104〜FT-114。重ね表示・プレビュー・数え上げとレポートの一致・Node が使えない 4 通り・ヘルパーの起こし直しと停止・非破壊とオフライン・Windows の実機の 3 件)を起こし、`test-functional.yml` の parts と `test-functional.md`(§1 のパーツ、§2.1 の実施時期、§2.17〜§2.22 の記号・編集の操作(手順 V・G・K)・確認の差し替え(手順 D2)と口 H の追加・書き出しの待ちと判定 E・Node の状態の作り方・Windows の実機、§3 の編集の分担)を更新した。high は FT-81・FT-86・FT-90・FT-94・FT-111。FT-112〜FT-114 は Windows の実機でだけ流す。
 - **レビュー記録**
   - 上流レビュー(Codex):
-  - 総合試験仕様レビュー(Codex):
+  - 総合試験仕様レビュー(Codex): 実施しない方針(2026-09-07)
   - 人間の指示による追加の Codex レビュー:
 - 実物レビュー:
 - 主な実装(ファイル・コミット):
+  - 5068d1bec: core に幾何の入口(`geometry.ts`)・正規化と設定の移動(`mask/normalize.ts`・`mask/settings.ts`)・`PanoramaMaskSession`(地点の姿勢を受ける)・`checkExportOutput`・`onCommitted` を足し、アプリの `shared/pano-geometry.ts` を入口の再 export にした(08 §1.9・§1.10・§3.12)。
+  - e40a0a4d2: レンダラの編集の判定(`renderer/edit/`)とサービス(`EditStore`・重ね表示・数え上げ・プレビュー・書き出しの状態・`edit-ports.ts`)と、ビューの床の点・点の強調・ポインタの振り分けを足した(08 §4.26・§4.27)。
+  - 93c6bd7d2: 編集の画面(道具の列・マスクの一覧と属性・書き出しのダイアログ・状態の欄の行・左の一覧の印・編集の層と重ね表示の層・`edit-view-ref.ts`)をつないだ(08 §1.8・§4.27)。
+  - 5c50feb49: CLI に `export --progress-json` と隠しサブコマンド `mask-service`(急ぐ・後回しの worker)を足した(03 §3.5.1・§3.5.2、04-05-program-flow §4.11.1)。
+  - 3979b383b: メインの `ExportHost`・`NodeLocator`・後片付け・進捗の間引き、読み取りプロセスの `MaskServiceHost`・`HitLedger`・`hit-counter`、preload・protocol の口を足し、レンダラの口を本物へ差し替えた(08 §3.13〜§3.15・§4.28・§4.29)。
+  - 実装で分かったことを詳細設計へ戻した(2026-10-30): `open` の `pose`、§1.8 の 2 ファイルと CLI の sharp の宣言、§1.9 の値 30 個、若い世代の上限の持ち方(04-05-program-flow §4.11.1)、移る距離の試験の見方・設定の書き込み・多角形の極・右ドラッグ・辞書(08 §4.26・§4.27・§3.16・§5.25)、`init` の `maskService` と試験用の口(08 §3.13)。
 - 詳細設計からの申し送り(2026-10-30 に機能設計の構成の見直しへ合わせて書き直した):
   - 構成: アプリの書き出しプロセス(utilityProcess)・`exporter/`・読み取りプロセスの worker_threads・`childProcessEnv` は無くした。書き出しはメインの `ExportHost` が Node で CLI の `export --json --progress-json` を起こし(08 §3.15・§4.29、CLI の行は 03 §3.5.1)、重ね表示・数え上げ・プレビュー・出力先の検査は読み取りプロセスの `MaskServiceHost` が起こす CLI の `mask-service` が行う(08 §4.28、行は 03 §3.5.2、中の構成は 04-05-program-flow §4.11.1)。Node は `NodeLocator` が起動時に確かめる(08 §4.29)。当たりの結果は読み取りプロセスの `HitLedger` が持つ(08 §2.12)。
   - core に足すもの: `exportBundle` の `onCommitted`(改名の直後の知らせ)と `session.hits` の `examinedTiles`(08 §3.12)。
@@ -88,6 +96,7 @@ flow: impl-first
   - 実装で最初に確かめること: `--progress-json` の CLI を Windows で起こし、標準入力を閉じて 130 で終わり一時ファイルが残らないこと(全 OS で同じ中止の形にした前提)。mask-service の重ね表示の行(段 2・base64)が追従の目安に間に合うか(06-07 §7)。
   - 機能設計からの補い(食い違わない): `--progress-json` の行に `result`(最大 RSS・所要時間)を足した(試験用の口で AC-31 を見るため。03 §3.5.1)。`renamed` は改名の後に出す。mask-service の worker の異常終了は mask-service ごと終えて、起こし直しは読み取りプロセスの 1 か所で行う。ヘルパーの「続けて止まった回数」は要求への応答で 0 に戻す(`ready` では戻さない)。検査の途中でヘルパーが止まったら送り直さず書き出しを始めない。CLI の入口が無いときは Node の `unlaunchable` として扱う。Node・ヘルパーの知らせの文言は `edit` の名前空間に置く。
 - 単体試験仕様の追補(2026-10-30。詳細設計の書き直し 7e9137efc に合わせ、プロセス構成の見直し待ちで置かなかったケースを書いた): 新しいパーツ `test-unit/cli-edit.yml`(UT-640〜UT-653・UT-W180・UT-W181。`--progress-json` の行・標準入力での中断・mask-service)と `test-unit/app-edit-helper.yml`(UT-660〜UT-667・UT-W185。MaskServiceHost・HitLedger・hit-counter)を起こし、`app-edit-process.yml` は書き出しの CLI の起こし方と終わり・中止・後片付け(UT-573〜UT-575・UT-W155 を書き直し)と UT-579〜UT-587(close の判定・removeLeftoversSync との突き合わせ・行の読み手・Node の見つけ方・前回の残り・試験用の口・上書きの確認)を足した。core に UT-560(onCommitted)・UT-561(examinedTiles)、レンダラに UT-623〜UT-626(検査中の失敗・事象・押せる条件・ヘルパーの状態への追従)を足し、UT-620 を検査の流れに書き直し、UT-618 から旧コードの枝を外した。既存の UT-431・UT-432・UT-529・UT-533・UT-538・UT-539 の期待値を新しい構成に改めた(結果を untested に戻す対象)。`test-unit.yml`(parts・coverage_basis・coverage_target・command_scoped)と `test-unit.md` §1・§3 を更新。
+- 単体試験仕様を実装へ合わせた(2026-10-30): UT-614 の期待を外接球の見かけの半径の比 0.6 ± 1e-6 に(08 §4.26 の式が正)、UT-541 の init に `maskService: null`、UT-W180 を CLI の定数 `MASK_SERVICE_YOUNG_GENERATION_MB` と core の値の突き合わせに改め、新しいパーツ `test-unit/app-edit-ports.yml`(UT-627・UT-628・UT-W168・UT-W169。ReaderClient の知らせの振り分けと `readerMaskRequests`。app-edit の帯を共有)を足し、編集の 5 パーツの全ケースを `implemented: true` にした(結果を untested に戻す対象は UT-614・UT-541・UT-W180)。
 - **実施記録**
   - 単体 / 機能 / 総合:
   - 実施しなかった範囲とその理由:
