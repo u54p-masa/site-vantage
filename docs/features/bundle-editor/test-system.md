@@ -142,7 +142,7 @@ updated: 2026-10-30
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(マスクの適用 ST-12・13・17・18・22・P3・P4・ST-6 の再実施。64696cacb のビルド): pass 4(ST-22・P3・P4・6)、fail 3(ST-12・13 は判定 G の残した画素・継ぎ目の基準、ST-17 は画素の基準)、blocked 1(ST-18)。ファイル全体は pass 44・fail 3・blocked 12。export は M6 186 秒・VLX 251 秒(5 分以内)、メモリは ST-6 の構成で CLI 表示 1,115 MB(common_causes[17])
+- 最終実施: 2026-10-30(マスクの適用 ST-12・13・17・18・6 の再実施。df7a7d1ab のビルド): pass 3(ST-12・13・6)、fail 1(ST-17: P3 の下側のはみ出し 3.78° が基準 3° 超)、blocked 1(ST-18: 色の条件を満たす物と地点の組を選び切れず)。ファイル全体は pass 46・fail 1・blocked 12
 - 実施したタスク: [20261029-02-bundle-editor-mask-apply](../../tasks/doing/20261029-02-bundle-editor-mask-apply.md)(アプリ閲覧は [20261029-03-bundle-editor-ui-viewer](../../tasks/doing/20261029-03-bundle-editor-ui-viewer.md)・CLI 側 01 は [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md)。記録は結果ファイルの meta.last_run)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
