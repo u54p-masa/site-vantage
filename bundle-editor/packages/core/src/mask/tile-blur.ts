@@ -272,13 +272,34 @@ export async function blurTilePixels(sharp: Sharp, decoder: TileDecoder, input: 
     });
   } else if (input.method === 'gaussian') {
     const { sigma, radius } = gaussianParams(input.geometry.format, input.geometry.width, input.strengthDeg as number);
-    const canvas = await buildCanvas(decoder, input.geometry, input.face, input.left - radius, input.top - radius, tw + 2 * radius, th + 2 * radius);
+    // キャンバスは対象の画素の外接矩形に幅 r の縁を足した範囲だけにする(sharp の blur の核の半径は約 1.8σ_px で r = ⌈3σ_px⌉ より小さく、
+    // 対象の画素の値は外接矩形から r より外の画素に依らない。対象から離れた隣のタイルを復号しない。§4.16)。
+    let minX = tw;
+    let maxX = -1;
+    let minY = th;
+    let maxY = -1;
+    each((x, y) => {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    });
+    if (maxX < 0) return { ...tile, blurred: out };
+    const canvas = await buildCanvas(
+      decoder,
+      input.geometry,
+      input.face,
+      input.left + minX - radius,
+      input.top + minY - radius,
+      maxX - minX + 1 + 2 * radius,
+      maxY - minY + 1 + 2 * radius,
+    );
     const blurred = await sharp(canvas.data, { raw: { width: canvas.width, height: canvas.height, channels: 3 } })
       .blur(sigma)
       .raw()
       .toBuffer();
     each((x, y, o) => {
-      const from = ((y + radius) * canvas.width + (x + radius)) * 3;
+      const from = ((y - minY + radius) * canvas.width + (x - minX + radius)) * 3;
       out[o] = blurred[from] as number;
       out[o + 1] = blurred[from + 1] as number;
       out[o + 2] = blurred[from + 2] as number;

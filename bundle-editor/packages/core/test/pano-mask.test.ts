@@ -1,7 +1,18 @@
-// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77)。
+// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80)。
 // 期待の画素の集合は、試験の中で光線と箱・2D マスクの式を素朴に解いて作る(本体の geometry.ts・projection.ts を使わない)。
 import { beforeAll, describe, expect, it } from 'vitest';
-import { dilateVisible, isHidden, maskPanoramaWith } from '../src/mask/pano-mask.ts';
+import { inCone, latLonOf, mask2dContains, sphereCone, type Cone } from '../src/mask/geometry.ts';
+import {
+  dilateVisible,
+  footprintMayEnterCone,
+  footprintMayEnterMask2d,
+  isHidden,
+  maskPanoramaWith,
+  pixelFootprint,
+  type PixelFootprint,
+} from '../src/mask/pano-mask.ts';
+import { levelGeometry, type LevelGeometry } from '../src/mask/projection.ts';
+import { wrapLevelPixel } from '../src/mask/tile-blur.ts';
 import type { PanoMaskJob } from '../src/mask/types.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
 import { InlinePool } from '../src/workers/pool.ts';
@@ -11,6 +22,7 @@ import {
   makeMaskNvr,
   maskPanoJob,
   naiveCubeDirection,
+  naiveEquirectDirection,
   pixelRect,
   plannedBoxVolume,
   plannedRectMask,
@@ -293,5 +305,143 @@ describe('UT-W77 余裕の広げは深度の画素で輪・極の向こう・隣
     expect(pixelsOf(equirect, dilateVisible(equirect, input, 0))).toEqual(['0:5:5']);
     dilateVisible(equirect, input, 2);
     expect(pixelsOf(equirect, input)).toEqual(['0:5:5']);
+  });
+});
+
+/** 段の画素 (face, x, y) の中心の局所座標の方向(本体の式を使わない素朴な式)。 */
+const centerDirection = (geometry: LevelGeometry, face: number, x: number, y: number): readonly [number, number, number] =>
+  geometry.format === 'equirect'
+    ? naiveEquirectDirection(geometry.width, geometry.height, x + 0.5, y + 0.5)
+    : naiveCubeDirection(geometry.width, face, x + 0.5, y + 0.5);
+
+const angleOf = (a: readonly number[], b: readonly number[]): number => {
+  const dot = (a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!) / (Math.hypot(a[0]!, a[1]!, a[2]!) * Math.hypot(b[0]!, b[1]!, b[2]!));
+  return Math.acos(Math.min(1, Math.max(-1, dot)));
+};
+
+/** 段の全タイルについて、周り 1 px を含む範囲の画素(段の外は §4.13 の引き方で引いた先)と外接円を返す。 */
+function tilesWithFootprints(geometry: LevelGeometry): { readonly footprint: PixelFootprint; readonly pixels: readonly [number, number, number][] }[] {
+  const out: { footprint: PixelFootprint; pixels: [number, number, number][] }[] = [];
+  const faces = geometry.format === 'equirect' ? 1 : 6;
+  const { tileWidth: tw, tileHeight: th } = geometry;
+  for (let face = 0; face < faces; face++) {
+    for (let top = 0; top < geometry.height; top += th) {
+      for (let left = 0; left < geometry.width; left += tw) {
+        const pixels: [number, number, number][] = [];
+        for (let j = -1; j <= th; j++) {
+          for (let i = -1; i <= tw; i++) {
+            const p = wrapLevelPixel(geometry, face, left + i, top + j);
+            pixels.push([p.face, p.x, p.y]);
+          }
+        }
+        out.push({ footprint: pixelFootprint(geometry, face, left - 1, top - 1, left + tw + 1, top + th + 1), pixels });
+      }
+    }
+  }
+  return out;
+}
+
+describe('UT-W79 外接円は範囲の画素の方向をすべて含み、入り得ないと判定した円錐・2D マスクには範囲のどの画素も入らない', () => {
+  const geometries: LevelGeometry[] = [
+    levelGeometry('equirect', 0, 8, 8),
+    levelGeometry('equirect', 1, 16, 16),
+    levelGeometry('cubemap', 0, 8, 4),
+    levelGeometry('cubemap', 1, 16, 8),
+  ];
+  let seed = 7;
+  const random = (): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+
+  it('UT-W79 a. 周り 1 px を含む範囲(段の外は引いた先)の画素の中心の方向は、外接円の中心から半径以内', () => {
+    for (const geometry of geometries) {
+      for (const { footprint, pixels } of tilesWithFootprints(geometry)) {
+        for (const [face, x, y] of pixels) expect(angleOf(footprint.center, centerDirection(geometry, face, x, y))).toBeLessThanOrEqual(footprint.radius);
+      }
+    }
+  });
+
+  it('UT-W79 b. 入り得ないとした円錐には範囲のどの画素の方向も入らない(間引きが起きることも確かめる)', () => {
+    let culled = 0;
+    for (const geometry of geometries) {
+      const tiles = tilesWithFootprints(geometry);
+      for (let n = 0; n < 40; n++) {
+        const center: [number, number, number] = [random() * 20 - 10, random() * 20 - 10, random() * 20 - 10];
+        const cone: Cone = sphereCone({ center, radius: random() * 3 }, [0, 0, 0]);
+        for (const { footprint, pixels } of tiles) {
+          if (footprintMayEnterCone(cone, footprint.center, footprint.radius)) continue;
+          culled++;
+          for (const [face, x, y] of pixels) expect(inCone(cone, centerDirection(geometry, face, x, y))).toBe(false);
+        }
+      }
+    }
+    expect(culled).toBeGreaterThan(0);
+  });
+
+  it('UT-W79 c. 入り得ないとした 2D マスク(rect・±180° をまたぐ rect・polygon)には範囲のどの画素の緯度経度も入らない', () => {
+    const masks = [
+      plannedRectMask('A', [0, 20], [0, 20]),
+      plannedRectMask('B', [-40, -30], [170, -170]),
+      plannedRectMask('C', [80, 90], [-180, 180]),
+      { id: 'D', type: 'polygon' as const, points: [[20, 30], [40, 35], [35, 60], [20, 55]] as [number, number][] },
+      { id: 'E', type: 'polygon' as const, points: [[-10, 170], [10, 175], [5, 190]] as [number, number][] },
+    ];
+    let culled = 0;
+    for (const geometry of geometries) {
+      for (const { footprint, pixels } of tilesWithFootprints(geometry)) {
+        for (const mask of masks) {
+          if (footprintMayEnterMask2d(mask, footprint)) continue;
+          culled++;
+          for (const [face, x, y] of pixels) {
+            const [lat, lon] =
+              geometry.format === 'equirect'
+                ? [90 - ((y + 0.5) / geometry.height) * 180, 180 - ((x + 0.5) / geometry.width) * 360]
+                : latLonOf(centerDirection(geometry, face, x, y));
+            expect(mask2dContains(mask, lat, lon)).toBe(false);
+          }
+        }
+      }
+    }
+    expect(culled).toBeGreaterThan(0);
+  });
+});
+
+describe('UT-W80 円錐の小さいボリュームと狭い 2D マスクは、外接円で間引いた範囲を画素ごとに判定しない', () => {
+  it('UT-W80 a. 遠い小さなボリュームと 2D マスクで、画素ごとに判定するのは隠れの最上段の画素の 1/20 未満・最上段のタイルの 1/3 未満で、対象は素朴な式と一致', async () => {
+    const V = plannedBoxVolume('V', [20, 21], [-0.5, 0.5], [-0.5, 0.5]);
+    const M = plannedRectMask('M', [5, 15], [100, 110]);
+    const nvr = await equirectNvr([{ type: 'plane', axis: 'x', value: 100 }]);
+    const examined = { visibility: 0, tile: 0, tiles: 0, examinedTiles: 0 };
+    const targets = new LevelTargets();
+    await maskPanoramaWith(nvr.bytes, job({ format: 'equirect', volumes: [V], masks2d: [M] }), {
+      onTile: targets.onTile,
+      onExamined: (stage, pixels) => {
+        examined[stage] += pixels;
+        if (stage === 'tile') {
+          // タイルは段の昇順に 32 枚ずつ来るので、最上段(段 3)は 97 枚目から。
+          if (examined.tiles >= 96 && pixels > 0) examined.examinedTiles++;
+          examined.tiles++;
+        }
+      },
+    });
+    // 最上段は 512 × 256 画素、タイルは 4 段 × 32 枚。
+    expect(examined.visibility).toBeGreaterThan(0);
+    expect(examined.visibility).toBeLessThan((512 * 256) / 20);
+    expect(examined.tiles).toBe(128);
+    expect(examined.examinedTiles).toBeGreaterThan(0);
+    expect(examined.examinedTiles).toBeLessThan(32 / 3);
+    const expected = new Set(equirectBoxHits(3, V.box.min, V.box.max));
+    const volumeCount = expected.size;
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 512; x++) {
+        const lat = 90 - ((y + 0.5) / 256) * 180;
+        const lon = 180 - ((x + 0.5) / 512) * 360;
+        if (lat >= 5 && lat <= 15 && lon >= 100 && lon <= 110) expected.add(`0:${x}:${y}`);
+      }
+    }
+    expect(volumeCount).toBeGreaterThan(0);
+    expect(expected.size).toBeGreaterThan(volumeCount);
+    expect(sorted(targets.beforeOf(3))).toEqual(sorted(expected));
   });
 });

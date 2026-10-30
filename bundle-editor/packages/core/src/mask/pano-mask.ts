@@ -127,6 +127,102 @@ function depthIndexOf(geometry: LevelGeometry, depth: DepthGeometry, face: numbe
   return (face * depth.height + dy) * depth.width + dx;
 }
 
+// ---- 画素の範囲の外接円による間引き(§4.15)。結果を変えずに、当たり得ない範囲の画素ごとの判定を飛ばす ----
+
+/** 間引きの判定に足す余裕(ラジアン)。浮動小数の誤差(1e−8 程度)より十分に大きく、間引く範囲はほとんど変えない値。 */
+const FOOTPRINT_SLACK_RAD = 1e-6;
+const FOOTPRINT_SLACK_DEG = FOOTPRINT_SLACK_RAD / (Math.PI / 180);
+/** 外接円の格子の目の一辺の目安(画素)と、1 辺の目の数の上限。 */
+const FOOTPRINT_CELL_PX = 4;
+const FOOTPRINT_GRID_MAX = 64;
+/** 隠れを求める最上段の区画の一辺(画素)。 */
+const VISIBILITY_BLOCK = 32;
+
+/** 画素の範囲の方向がすべて入る円(局所座標の単位方向 center から角 radius ラジアン以内)。 */
+export interface PixelFootprint {
+  readonly center: Vec3;
+  readonly radius: number;
+}
+
+/** 2 つの方向(正規化しなくてよい)のなす角(ラジアン)。 */
+function angleBetween(a: Vec3, b: Vec3): number {
+  const cx = a[1] * b[2] - a[2] * b[1];
+  const cy = a[2] * b[0] - a[0] * b[2];
+  const cz = a[0] * b[1] - a[1] * b[0];
+  return Math.atan2(Math.hypot(cx, cy, cz), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+}
+
+/** 段の上の連続な位置 (x, y)(画素の左上の角が整数)の局所座標の方向。キューブの面の外は面の平面を延ばす。 */
+function positionDirection(geometry: LevelGeometry, face: number, x: number, y: number): Vec3 {
+  return geometry.format === 'equirect' ? equirectDirection(geometry.width, geometry.height, x, y) : cubeDirection(geometry.width, face, x, y);
+}
+
+/**
+ * 段 geometry の面 face の連続な範囲 [x0, x1] × [y0, y1] の外接円(§4.15)。範囲の中の点の方向は、格子の点のどれかから
+ * 「1 画素あたりの角の上限 × 格子の目の一辺」以内にある(方向の写像の 1 画素あたりの変化は、正距円筒は 2π / W、キューブは 2 / N 以下)。
+ * そこで半径を「中心から格子の点までの角の最大 + 格子の目の一辺ぶんの角 + 4 画素ぶんの角(タイルの周り 1 px を隣の面・極の向こうから
+ * 引いた画素が延ばした平面の位置とずれる分)+ 余裕」にする。
+ */
+export function pixelFootprint(geometry: LevelGeometry, face: number, x0: number, y0: number, x1: number, y1: number): PixelFootprint {
+  const step = geometry.format === 'equirect' ? (2 * Math.PI) / geometry.width : 2 / geometry.width;
+  const nx = Math.max(1, Math.min(FOOTPRINT_GRID_MAX, Math.ceil((x1 - x0) / FOOTPRINT_CELL_PX)));
+  const ny = Math.max(1, Math.min(FOOTPRINT_GRID_MAX, Math.ceil((y1 - y0) / FOOTPRINT_CELL_PX)));
+  const cell = Math.max((x1 - x0) / nx, (y1 - y0) / ny);
+  const center = positionDirection(geometry, face, (x0 + x1) / 2, (y0 + y1) / 2);
+  let farthest = 0;
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const d = positionDirection(geometry, face, x0 + ((x1 - x0) * i) / nx, y0 + ((y1 - y0) * j) / ny);
+      farthest = Math.max(farthest, angleBetween(center, d));
+    }
+  }
+  return { center, radius: farthest + step * (cell + 4) + FOOTPRINT_SLACK_RAD };
+}
+
+/** 外接円の中の方向が円錐に入り得るか(入り得ないときだけ false)。center はサイト座標へ回した外接円の中心。 */
+export function footprintMayEnterCone(cone: Cone, center: Vec3, radius: number): boolean {
+  if (cone.all) return true;
+  const half = Math.acos(Math.min(1, Math.max(-1, cone.cosHalf)));
+  return angleBetween(center, cone.axis) - radius <= half + FOOTPRINT_SLACK_RAD;
+}
+
+/** 経度の区間 [a, b] と [c, d](度。360° 周期で同じとみなす)が重なり得るか。 */
+function longitudesMayOverlap(a: number, b: number, c: number, d: number): boolean {
+  if (b - a >= 360 || d - c >= 360) return true;
+  for (let k = -2; k <= 2; k++) {
+    if (a <= d + 360 * k && c + 360 * k <= b) return true;
+  }
+  return false;
+}
+
+/**
+ * 外接円の中の方向の緯度・経度が 2D マスクの形の中に入り得るか(入り得ないときだけ false)。緯度は中心の緯度 ± 半径の中にあり、
+ * 外接円が極に届かなければ経度は中心の経度 ± asin(sin 半径 / cos 中心の緯度) の中にある。多角形は頂点の緯度・(ほどいた)経度の範囲で見る。
+ */
+export function footprintMayEnterMask2d(mask: PanoMaskJob['masks2d'][number], footprint: PixelFootprint): boolean {
+  const [lat, lon] = latLonOf(footprint.center);
+  const r = footprint.radius / (Math.PI / 180) + FOOTPRINT_SLACK_DEG;
+  let latMin: number;
+  let latMax: number;
+  let lonMin: number;
+  let lonMax: number;
+  if (mask.type === 'rect') {
+    latMin = mask.latMin;
+    latMax = mask.latMax;
+    lonMin = mask.lonMin;
+    lonMax = mask.lonMin <= mask.lonMax ? mask.lonMax : mask.lonMax + 360;
+  } else {
+    latMin = Math.min(...mask.points.map((p) => p[0]));
+    latMax = Math.max(...mask.points.map((p) => p[0]));
+    lonMin = Math.min(...mask.points.map((p) => p[1]));
+    lonMax = Math.max(...mask.points.map((p) => p[1]));
+  }
+  if (lat + r < latMin || lat - r > latMax) return false;
+  if (Math.abs(lat) + r >= 89) return true;
+  const spread = Math.asin(Math.min(1, Math.sin(footprint.radius) / Math.cos(lat * (Math.PI / 180)))) / (Math.PI / 180) + FOOTPRINT_SLACK_DEG;
+  return longitudesMayOverlap(lon - spread, lon + spread, lonMin, lonMax);
+}
+
 /** ボリュームの見え(広げた後)。 */
 interface VolumeVisibility {
   /** job.volumes の中の位置。 */
@@ -140,27 +236,40 @@ interface VolumeVisibility {
  * ボリュームごとに隠れと見えを求める(§4.15)。最上段の円錐の中の画素の t_in を深度の画素ごとに最小で集め、
  * 隠れでなければ見えるとして marginPx 回広げる。円錐の中に画素が無いボリュームは飛ばす(§5.9 の 2)。
  */
-function computeVisibility(job: PanoMaskJob, top: LevelGeometry, depth: DepthImage): VolumeVisibility[] {
+function computeVisibility(job: PanoMaskJob, top: LevelGeometry, depth: DepthImage, hooks: PanoMaskHooks = {}): VolumeVisibility[] {
   const origin = job.sitePosition;
   const volumes = job.volumes.map((volume) => ({ volume, cone: sphereCone(volume.sphere, origin) }));
   if (volumes.length === 0) return [];
   const count = depth.values.length;
   const nearest = volumes.map(() => new Float32Array(count).fill(Number.POSITIVE_INFINITY));
   const seen = volumes.map(() => false);
+  // 段を VISIBILITY_BLOCK 四方の区画に分け、外接円が円錐に入り得ないボリュームは区画ごと飛ばす(円錐の外の画素は記録しないので結果は同じ)。
   for (let f = 0; f < faceCount(top.format); f++) {
-    for (let y = 0; y < top.height; y++) {
-      for (let x = 0; x < top.width; x++) {
-        const dir = rotateByQuat(job.siteQuaternion, pixelDirection(top, f, x, y));
-        let at = -1;
-        volumes.forEach(({ volume, cone }, i) => {
-          if (!inCone(cone, dir)) return;
-          seen[i] = true;
-          const t = rayEntry(volume, origin, dir);
-          if (t === null) return;
-          if (at < 0) at = depthIndexOf(top, depth.geometry, f, x, y);
-          const table = nearest[i] as Float32Array;
-          if (t < (table[at] as number)) table[at] = t;
-        });
+    for (let by = 0; by < top.height; by += VISIBILITY_BLOCK) {
+      for (let bx = 0; bx < top.width; bx += VISIBILITY_BLOCK) {
+        const ex = Math.min(top.width, bx + VISIBILITY_BLOCK);
+        const ey = Math.min(top.height, by + VISIBILITY_BLOCK);
+        const footprint = pixelFootprint(top, f, bx, by, ex, ey);
+        const center = rotateByQuat(job.siteQuaternion, footprint.center);
+        const active = volumes.flatMap((v, i) => (footprintMayEnterCone(v.cone, center, footprint.radius) ? [i] : []));
+        hooks.onExamined?.('visibility', active.length === 0 ? 0 : (ex - bx) * (ey - by));
+        if (active.length === 0) continue;
+        for (let y = by; y < ey; y++) {
+          for (let x = bx; x < ex; x++) {
+            const dir = rotateByQuat(job.siteQuaternion, pixelDirection(top, f, x, y));
+            let at = -1;
+            for (const i of active) {
+              const { volume, cone } = volumes[i] as (typeof volumes)[number];
+              if (!inCone(cone, dir)) continue;
+              seen[i] = true;
+              const t = rayEntry(volume, origin, dir);
+              if (t === null) continue;
+              if (at < 0) at = depthIndexOf(top, depth.geometry, f, x, y);
+              const table = nearest[i] as Float32Array;
+              if (t < (table[at] as number)) table[at] = t;
+            }
+          }
+        }
       }
     }
   }
@@ -207,6 +316,11 @@ export interface PanoMaskHooks {
   readonly onPixels?: (index: number, pixels: Buffer) => void;
   /** sharp で画素を復号するたびに呼ぶ。 */
   readonly onDecode?: (index: number) => void;
+  /**
+   * 外接円で間引いた後に画素ごとに判定する画素の数(§4.15)。隠れの最上段は区画ごと、段ごとの対象はタイル(周り 1 px を含む)ごとに呼ぶ。
+   * 間引いて画素ごとに見なかった区画・タイルは 0。
+   */
+  readonly onExamined?: (stage: 'visibility' | 'tile', pixels: number) => void;
 }
 
 /** 段の大きさの仮定が、最初に変えるタイルを復号して決まった大きさと違った(その大きさでやり直す)。 */
@@ -247,17 +361,28 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
 
   for (;;) {
     const top = levelOf(format, base, LEVEL_COUNT - 1);
-    const volumes = computeVisibility(job, top, depth);
+    const volumes = computeVisibility(job, top, depth, hooks);
     const volumeHit = job.volumes.map(() => false);
     const maskHit = job.masks2d.map(() => false);
 
-    /** 段の画素 (face, x, y) が対象か。record なら当たった id を記録する(広げる前の対象。§4.15)。 */
-    const evaluate = (geometry: LevelGeometry, face: number, x: number, y: number, record: boolean): boolean => {
+    /**
+     * 段の画素 (face, x, y) が対象か。record なら当たった id を記録する(広げる前の対象。§4.15)。
+     * 見るのはタイルの外接円で間引いた後の 2D マスク(masks。job.masks2d の位置)とボリュームだけ(間引いたものはその画素に当たらない)。
+     */
+    const evaluate = (
+      geometry: LevelGeometry,
+      face: number,
+      x: number,
+      y: number,
+      record: boolean,
+      masks: readonly number[],
+      candidates: readonly VolumeVisibility[],
+    ): boolean => {
       let hit = false;
-      if (job.masks2d.length > 0) {
+      if (masks.length > 0) {
         const [lat, lon] =
           format === 'equirect' ? equirectPixelLatLon(geometry.width, geometry.height, x, y) : latLonOf(pixelDirection(geometry, face, x, y));
-        for (let m = 0; m < job.masks2d.length; m++) {
+        for (const m of masks) {
           if (hit && (!record || maskHit[m])) continue;
           if (mask2dContains(job.masks2d[m] as PanoMaskJob['masks2d'][number], lat, lon)) {
             hit = true;
@@ -265,10 +390,10 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
           }
         }
       }
-      if (volumes.length > 0) {
+      if (candidates.length > 0) {
         const at = depthIndexOf(geometry, depth.geometry, face, x, y);
         let dir: Vec3 | null = null;
-        for (const v of volumes) {
+        for (const v of candidates) {
           if ((hit && (!record || volumeHit[v.index])) || v.visible[at] === 0) continue;
           dir ??= rotateByQuat(job.siteQuaternion, pixelDirection(geometry, face, x, y));
           if (inCone(v.cone, dir) && rayEntry(v.volume, job.sitePosition, dir) !== null) {
@@ -295,11 +420,20 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
       // タイルの周り 1 px を含めて対象を求め、8 近傍で広げてからタイルの範囲を取る(§4.15)。
       const ew = tw + 2;
       const extended = new Uint8Array(ew * (th + 2));
-      for (let j = 0; j < th + 2; j++) {
-        for (let i = 0; i < ew; i++) {
-          const inner = i >= 1 && i <= tw && j >= 1 && j <= th;
-          const p = wrapLevelPixel(geometry, face, left - 1 + i, top - 1 + j);
-          if (evaluate(geometry, p.face, p.x, p.y, inner)) extended[j * ew + i] = 1;
+      // タイルの周り 1 px を含む範囲の外接円に入り得ない 2D マスク・ボリュームは、このタイルでは画素ごとに見ない。
+      const footprint = pixelFootprint(geometry, face, left - 1, top - 1, left + tw + 1, top + th + 1);
+      const center = rotateByQuat(job.siteQuaternion, footprint.center);
+      const masks = job.masks2d.flatMap((mask, m) => (footprintMayEnterMask2d(mask, footprint) ? [m] : []));
+      const candidates = volumes.filter((v) => footprintMayEnterCone(v.cone, center, footprint.radius));
+      const examine = masks.length > 0 || candidates.length > 0;
+      hooks.onExamined?.('tile', examine ? ew * (th + 2) : 0);
+      if (examine) {
+        for (let j = 0; j < th + 2; j++) {
+          for (let i = 0; i < ew; i++) {
+            const inner = i >= 1 && i <= tw && j >= 1 && j <= th;
+            const p = wrapLevelPixel(geometry, face, left - 1 + i, top - 1 + j);
+            if (evaluate(geometry, p.face, p.x, p.y, inner, masks, candidates)) extended[j * ew + i] = 1;
+          }
         }
       }
       const before = new Uint8Array(tw * th);

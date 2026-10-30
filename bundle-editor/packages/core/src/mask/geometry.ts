@@ -39,6 +39,9 @@ export function pointInPrism(prism: Prism, p: Vec3): boolean {
   return pointInPolygon(prism.polygon, x, y);
 }
 
+/** rayEntry の交点の t の置き場(使い回す)。 */
+let rayScratch = new Float64Array(16);
+
 /**
  * 視線 origin + t · dir(t ≥ 0)が柱に入る最初の距離 t_in(dir の長さを単位にする)。当たらなければ null。
  * z の板で [t0, t1] を、xy の直線と各辺の交点で多角形の中の区間を求め、両方と t ≥ 0 の共通部分の最小を t_in とする。
@@ -67,7 +70,10 @@ export function rayEntry(prism: Prism, origin: Vec3, dir: Vec3): number | null {
   // xy の直線と各辺の交点の t を集め、隣り合う t の間の中点で内外を見て、中の区間を作る。
   const polygon = prism.polygon;
   const n = polygon.length;
-  const ts: number[] = [];
+  // 交点の t は使い回す型付き配列に集める(画素ごとに呼ばれるので配列を作らない。§4.14)。並べ方・重なりの除き方は昇順・同じ値を 1 つ。
+  if (rayScratch.length < 2 * n) rayScratch = new Float64Array(2 * n);
+  const ts = rayScratch;
+  let m = 0;
   const dd = dx * dx + dy * dy;
   for (let i = 0; i < n; i++) {
     const p = polygon[i] as Point2;
@@ -79,30 +85,41 @@ export function rayEntry(prism: Prism, origin: Vec3, dir: Vec3): number | null {
     const denom = cross(dx, dy, ex, ey);
     if (denom !== 0) {
       const s = cross(px, py, dx, dy) / denom;
-      if (s >= 0 && s <= 1) ts.push(cross(px, py, ex, ey) / denom);
+      if (s >= 0 && s <= 1) ts[m++] = cross(px, py, ex, ey) / denom;
     } else if (cross(px, py, dx, dy) === 0) {
       // 辺が視線の直線の上に重なる: 両端の t を足す。
-      ts.push((px * dx + py * dy) / dd, ((q[0] - ox) * dx + (q[1] - oy) * dy) / dd);
+      ts[m++] = (px * dx + py * dy) / dd;
+      ts[m++] = ((q[0] - ox) * dx + (q[1] - oy) * dy) / dd;
     }
   }
-  ts.sort((a, b) => a - b);
-  const unique = ts.filter((t, i) => i === 0 || t !== ts[i - 1]);
-  const inside = (t: number): boolean => pointInPolygon(polygon, ox + t * dx, oy + t * dy);
-
-  let best: number | null = null;
-  const consider = (a: number, b: number): void => {
-    const start = Math.max(a, lo);
-    const end = Math.min(b, z1);
-    if (start <= end && (best === null || start < best)) best = start;
-  };
-  for (let i = 0; i < unique.length; i++) {
-    const t = unique[i] as number;
-    const next = unique[i + 1];
-    // 交点は辺の上(境界は中)なので、次の交点までの間が外でも、その点だけは当たりにする(接するだけの視線)。
-    if (next !== undefined && inside((t + next) / 2)) consider(t, next);
-    else consider(t, t);
+  // 挿入で昇順に並べる(交点は辺の数の 2 倍までで少ない)。
+  for (let i = 1; i < m; i++) {
+    const v = ts[i] as number;
+    let j = i - 1;
+    while (j >= 0 && (ts[j] as number) > v) {
+      ts[j + 1] = ts[j] as number;
+      j--;
+    }
+    ts[j + 1] = v;
   }
-  return best;
+
+  // 交点は辺の上(境界は中)なので、次の交点までの間が外でも、その点だけは当たりにする(接するだけの視線)。区間 [t, 次の交点]
+  // (中なら)か [t, t] と [lo, z1] の共通部分の始まり max(t, lo) は t の昇順に減らないので、最初に空でない共通部分の始まりが t_in。
+  // t ≥ lo なら [t, t] だけで始まり t の共通部分ができる(中かどうかで変わらない)ので、内外は t < lo の区間でだけ見る
+  // (詳細設計 §4.14。画素ごとに呼ばれ、書き出しの所要時間の大半を占めるため)。
+  for (let i = 0; i < m; i++) {
+    const t = ts[i] as number;
+    if (i > 0 && t === ts[i - 1]) continue;
+    if (t > z1) return null;
+    if (t >= lo) return Math.max(t, lo);
+    let k = i + 1;
+    while (k < m && ts[k] === t) k++;
+    if (k < m) {
+      const next = ts[k] as number;
+      if (lo <= Math.min(next, z1) && pointInPolygon(polygon, ox + ((t + next) / 2) * dx, oy + ((t + next) / 2) * dy)) return lo;
+    }
+  }
+  return null;
 }
 
 /** 外接球の円錐(中心への向きと半角)。カメラが球の中なら全周。 */

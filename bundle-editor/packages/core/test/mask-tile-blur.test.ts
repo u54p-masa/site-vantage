@@ -377,6 +377,8 @@ describe('UT-263 変えたタイルは jpeg を品質 92・元のプログレッ
 
 describe('UT-264 変えるタイルや縁に使うタイルが jpeg・webp でない・復号できないと TILE_FORMAT', () => {
   const gaussian = (nvr: MaskNvr): Promise<unknown> => maskPanoramaWith(nvr.bytes, job({ masks2d: [M255a] }));
+  /** 最上段の対象を k = 107 の左端(x = 192)から r(5 px)以内の x = 193〜 に寄せた矩形(k = 106 は縁にだけ使う)。 */
+  const nearEdge = (nvr: MaskNvr): Promise<unknown> => maskPanoramaWith(nvr.bytes, job({ masks2d: [plannedRectMask('M1', [5, 15], [40, 43.5])] }));
 
   it('UT-264 a・b は index 107、c は縁にだけ使う index 106、d は誤りにならない', async () => {
     const png = await sharp(Buffer.alloc(64 * 64 * 3, 90), { raw: { width: 64, height: 64, channels: 3 } }).png().toBuffer();
@@ -386,8 +388,11 @@ describe('UT-264 変えるタイルや縁に使うタイルが jpeg・webp で�
     const d = await makeMaskNvr({ format: 'equirect' });
     expect(await errorOf(gaussian(a))).toEqual({ code: 'TILE_FORMAT', params: { entry: ENTRY, index: 107 } });
     expect(await errorOf(gaussian(b))).toEqual({ code: 'TILE_FORMAT', params: { entry: ENTRY, index: 107 } });
-    expect(await errorOf(gaussian(c))).toEqual({ code: 'TILE_FORMAT', params: { entry: ENTRY, index: 106 } });
+    expect(await errorOf(nearEdge(c))).toEqual({ code: 'TILE_FORMAT', params: { entry: ENTRY, index: 106 } });
+    // 対象が k = 106 から r より離れていれば、キャンバスは k = 106 に届かず、復号しない(§4.16)。
+    expect(await errorOf(gaussian(c))).toBeNull();
     expect(await errorOf(gaussian(d))).toBeNull();
+    expect(await errorOf(nearEdge(d))).toBeNull();
   });
 
   it('UT-264 補 範囲外の番号は見出しを読めず(null)、復号は RangeError', async () => {

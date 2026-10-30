@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(深度のインデックスカラー nvr/depth.ts・パノラマのマスク mask/pano-mask.ts・タイルのぼかし mask/tile-blur.ts・nvrMask の UT-250〜UT-265 / UT-W75〜UT-W78。詳細設計 §2.3・§4.13・§4.15・§4.16・§4.19・§5.9)。
+# test-unit.yml の分割パーツ(深度のインデックスカラー nvr/depth.ts・パノラマのマスク mask/pano-mask.ts・タイルのぼかし mask/tile-blur.ts・nvrMask の UT-250〜UT-265 / UT-W75〜UT-W80。詳細設計 §2.3・§4.13・§4.15・§4.16・§4.19・§5.9)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: nvr は makeMaskNvr(正距円筒は段 0 のタイル 8 px 角で最上段 W = 512・H = 256、キューブは段 0 のタイル 8 × 4 で最上段の面 N = 128)、深度は sceneDepth(正距円筒は最上段との比 8 で 64 × 32、キューブは比 4 で面 32)で作る(詳細設計 §5.7)。
 # 姿勢は特に断らない限り sitePosition (0, 0, 0)・siteQuaternion [1, 0, 0, 0]。「柱 [x0,x1] × [y0,y1] z a〜b」はサイト座標の底面の矩形と高さ。設定は特に断らない限り既定(gaussian 1.0°・marginPx 2・toleranceM 0.1)。
@@ -242,10 +242,10 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
     implemented: true
     input: |-
-      makeMaskNvr の正距円筒(エントリ名 d0/pano/00000.nvr)に UT-255 a の 2D 矩形を gaussian で当てる: a. k = 107 を png にした変種 b. k = 107 を 64 バイトの 0 c. 縁にだけ使う k = 106 を 64 バイトの 0 d. 対照(壊さない)
+      makeMaskNvr の正距円筒(エントリ名 d0/pano/00000.nvr)に UT-255 a の 2D 矩形を gaussian で当てる: a. k = 107 を png にした変種 b. k = 107 を 64 バイトの 0 c. k = 106 を 64 バイトの 0 にした変種に、最上段の対象を k = 107 の左端から r 以内に寄せた 2D 矩形(緯度 5〜15・経度 40〜43.5。k = 106 は縁にだけ使う)と UT-255 a の 2D 矩形(対象は k = 106 から r より離れる)を当てる d. 対照(壊さない)に c の 2 つの矩形を当てる
     expected: |-
-      1. a・b は TILE_FORMAT { entry: d0/pano/00000.nvr, index: 107 }、c は TILE_FORMAT(index 106)。
-      2. d は誤りにならない。
+      1. a・b は TILE_FORMAT { entry: d0/pano/00000.nvr, index: 107 }、c の経度 40〜43.5 は TILE_FORMAT(index 106)。
+      2. c の UT-255 a の矩形は誤りにならない(キャンバスは対象の外接矩形 + r で、k = 106 を復号しない)。d はどちらも誤りにならない。
 
   - id: UT-265
     type: blackbox
@@ -327,3 +327,37 @@ cases:
     expected: |-
       1. (σ_px, r) は a (0.3, 1)、b (0.5585, 2)、c (7.1111, 22)(σ_px は差 1e-4 以内)。
       2. c(マスの一辺)は d 1・1、e 6・7、f 2。
+
+  - id: UT-W79
+    type: whitebox
+    title: "外接円は範囲の画素の方向をすべて含み、入り得ないと判定した円錐・2D マスクには範囲のどの画素も入らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-mask.ts pixelFootprint・footprintMayEnterCone・footprintMayEnterMask2d"
+    design_ref: "detailed-design.md §4.15、detailed-design.md §4.14"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      正距円筒の段(タイル 8 px 角・16 px 角)とキューブの段(タイル 8 × 4・16 × 8)の全タイルについて、タイルの周り 1 px を含む範囲の外接円を求める(範囲の画素は段の外を §4.13 の引き方で引いた先)。a. 範囲の各画素の中心の方向(素朴な式) b. 原点から見た乱数の球(中心は各軸 −10〜10、半径 0〜3)の円錐 40 個 c. 2D マスク 5 個(rect 緯度 0〜20・経度 0〜20、±180° をまたぐ rect 緯度 −40〜−30・経度 170〜−170、極を含む rect 緯度 80〜90、polygon (20,30)(40,35)(35,60)(20,55)、経度 180° をまたぐ polygon (−10,170)(10,175)(5,190))
+    expected: |-
+      1. a の方向は、どのタイルでも外接円の中心から半径以内。
+      2. b で入り得ないとしたタイルでは、範囲のどの画素の方向も円錐の判定(inCone)で外。入り得ないとしたタイルが 1 つ以上ある。
+      3. c で入り得ないとしたタイル・マスクの組では、範囲のどの画素の緯度経度もマスクの判定(mask2dContains)で外。そうした組が 1 つ以上ある。
+
+  - id: UT-W80
+    type: whitebox
+    title: "円錐の小さいボリュームと狭い 2D マスクは、外接円で間引いた範囲を画素ごとに判定しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-mask.ts の外接円による間引き(隠れの最上段の区画・段ごとの対象のタイル)"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      正距円筒(平面 x = 100)に、柱 [20,21] × [−0.5,0.5] z −0.5〜0.5 と 2D マスク 緯度 5〜15・経度 100〜110 を当て、試験用の口 onExamined で画素ごとに判定した画素の数を、隠れの最上段の区画ごと・タイルごとに数える。
+    expected: |-
+      1. 隠れの最上段で画素ごとに判定した画素は 1 以上で、最上段の画素(512 × 256)の 1/20 未満。
+      2. タイルは 128 枚とも数え口を通り、最上段(段 3)の 32 枚のうち画素ごとに判定したタイルは 1 枚以上 32/3 枚未満。
+      3. 最上段の広げる前の対象は、柱に中心の視線が当たる画素(素朴な式)と、中心の緯度経度がマスクの中の画素の和と完全一致する(間引いても対象は変わらない)。
