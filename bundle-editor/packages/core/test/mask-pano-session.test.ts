@@ -1,4 +1,4 @@
-// 編集から使うパノラマのマスクの口 PanoramaMaskSession(詳細設計 §3.12・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-554〜UT-558・UT-W150)。
+// 編集から使うパノラマのマスクの口 PanoramaMaskSession(詳細設計 §3.12・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-554〜UT-558・UT-W150・UT-W203)。
 // 期待は同じ入力を書き出しの側(nvrMask を InlinePool で回した結果・maskPanoramaWith の段の関数)に通した結果と照らす。
 import { describe, expect, it } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
@@ -314,4 +314,35 @@ describe('UT-W150 hits は対象を持つ最初のタイルを書き出しと同
       params: { entry: ENTRY, index: t1 },
     });
   });
+});
+
+describe('UT-W203 カメラを囲むボリュームは視線ごとの判定を省いても、区分が書き出しの対象(視線ごとに rayEntry で判定する側)と一致する', () => {
+  // 隠れない場面(深度 0 は距離なし)と壁の場面。カメラは原点。
+  const Vc = plannedBoxVolume('Vc', [-0.5, 0.5], [-0.4, 0.3], [-0.2, 0.6]) as PlannedVolume;
+  // 外接球はカメラを含む(円錐が全周)が、柱はカメラを含まない(多角形の外)。近道に入ってはいけない側。
+  const Vside = plannedBoxVolume('Vs', [0.2, 1], [0.2, 1], [-3, 3]) as PlannedVolume;
+  // 高さの外(z の板の外)。外接球はカメラを含む。
+  const Vabove = plannedBoxVolume('Va', [-0.5, 0.5], [-0.5, 0.5], [0.1, 3]) as PlannedVolume;
+
+  for (const format of ['equirect', 'cubemap'] as const) {
+    it(`UT-W203 ${format}: Vc は全画素が区分 1 で書き出しの対象と一致し、円錐が全周でも柱の外の Vs・Va は書き出しの対象と一致する`, async () => {
+      const nvr = await wallNvr(format);
+      const session = await open(nvr);
+      const result = await session.overlay([Vc, Vside, Vabove], occlusionOf(), { level: 3, coarse: false });
+      for (const v of [Vc, Vside, Vabove]) {
+        const targets = new LevelTargets();
+        await maskPanoramaWith(nvr.bytes, job({ format, volumes: [v] as never }), { onTile: targets.onTile });
+        expect(sorted(classPixels(result, v.id, 1)), v.id).toEqual(sorted(targets.beforeOf(3)));
+        expect(classPixels(result, v.id, 2).size, v.id).toBe(0);
+      }
+      // Vc は段の全画素(隠れない)。Vs・Va は一部だけ(近道に入っていない)。
+      const faces = format === 'equirect' ? 1 : 6;
+      expect(classPixels(result, 'Vc', 1).size).toBe(faces * result.width * result.height);
+      for (const id of ['Vs', 'Va']) {
+        const size = classPixels(result, id, 1).size;
+        expect(size, id).toBeGreaterThan(0);
+        expect(size, id).toBeLessThan(faces * result.width * result.height);
+      }
+    });
+  }
 });

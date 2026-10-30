@@ -7,6 +7,7 @@ import { inCone, rayEntry } from './geometry.ts';
 import {
   assumeBaseTile,
   blurTile,
+  cameraInside,
   computeVisibility,
   decodeChecked,
   depthLookup,
@@ -217,15 +218,19 @@ function classify(pose: PanoPose, geometry: LevelGeometry, depth: TargetStage['d
   const faces: FaceBlocks[] = [];
   const faceCount = geometry.format === 'equirect' ? 1 : 6;
   const lookup = depthLookup(geometry, depth);
+  // カメラを囲むボリュームはどの視線も当たる(rayEntry が 0。§4.15)ので、視線を求めずに全画素を当たりとする。
+  const surrounding = cameraInside(v, pose.sitePosition);
   for (let f = 0; f < faceCount; f++) {
     const found: FaceBlocks = { face: f, blocks: [] };
     for (let by = 0; by < geometry.height; by += VISIBILITY_BLOCK) {
       for (let bx = 0; bx < geometry.width; bx += VISIBILITY_BLOCK) {
         const ex = Math.min(geometry.width, bx + VISIBILITY_BLOCK);
         const ey = Math.min(geometry.height, by + VISIBILITY_BLOCK);
-        const footprint = pixelFootprint(geometry, f, bx, by, ex, ey);
-        if (!footprintMayEnterCone(v.cone, rotateByQuat(pose.siteQuaternion, footprint.center), footprint.radius)) continue;
-        const classes = classifyBlock(pose, geometry, lookup, v, f, bx, by, ex, ey);
+        if (!v.cone.all) {
+          const footprint = pixelFootprint(geometry, f, bx, by, ex, ey);
+          if (!footprintMayEnterCone(v.cone, rotateByQuat(pose.siteQuaternion, footprint.center), footprint.radius)) continue;
+        }
+        const classes = classifyBlock(pose, geometry, lookup, v, surrounding, f, bx, by, ex, ey);
         if (classes !== null) found.blocks.push({ bx, by, w: ex - bx, h: ey - by, classes });
       }
     }
@@ -251,6 +256,7 @@ function classifyBlock(
   geometry: LevelGeometry,
   lookup: DepthLookup,
   v: VolumeVisibility,
+  surrounding: boolean,
   f: number,
   bx: number,
   by: number,
@@ -264,8 +270,10 @@ function classifyBlock(
   for (let y = by; y < ey; y++) {
     const row = f * faceSize + (rows[y] as number);
     for (let x = bx; x < ex; x++) {
-      const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(geometry, f, x, y));
-      if (!inCone(v.cone, dir) || rayEntry(v.volume, pose.sitePosition, dir) === null) continue;
+      if (!surrounding) {
+        const dir = rotateByQuat(pose.siteQuaternion, pixelDirection(geometry, f, x, y));
+        if (!inCone(v.cone, dir) || rayEntry(v.volume, pose.sitePosition, dir) === null) continue;
+      }
       classes[(y - by) * w + (x - bx)] = v.visible[row + (columns[x] as number)] === 0 ? 2 : 1;
       any = true;
     }

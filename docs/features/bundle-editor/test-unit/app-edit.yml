@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調・ポインタの振り分け UT-600〜UT-626・UT-629〜UT-631 / UT-W165〜UT-W167。詳細設計 §2.11・§4.26・§4.27・§4.29・§5.19〜§5.26)。読み取りプロセスと話す口(UT-627・UT-628 / UT-W168・UT-W169・UT-W192)は app-edit-ports.yml、分岐の網羅のために足した残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191)は app-edit-branches.yml。
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調・ポインタの振り分け UT-600〜UT-626・UT-629〜UT-631・UT-669・UT-670 / UT-W165〜UT-W167。詳細設計 §2.11・§4.26・§4.27・§4.29・§5.19〜§5.26)。読み取りプロセスと話す口(UT-627・UT-628 / UT-W168・UT-W169・UT-W192)は app-edit-ports.yml、分岐の網羅のために足した残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191)は app-edit-branches.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: renderer/edit は関数を直に呼ぶ。サービスは TestBed を使わずにクラスを直接作り、読み取りプロセスの口(maskOverlay・maskPreview・maskCount・maskCheckOutput の要求と応答、ヘルパーの状態の知らせ)と BridgeService は偽物、ProjectStore は閲覧の実物(UT-500〜UT-502 の偽の口でつなぐ)を渡す。読み取りプロセスから先(ヘルパー・書き出しの CLI)は app-edit-helper.yml・app-edit-process.yml が見る。時間は vi.useFakeTimers。浮動小数の比較は差 1e-9 以内。
 # 基準の値 V0: source・export { occlusion: { marginPx: 3 }, x: 1 }(知らない項目 x を含む)・volumes [A, B]・masks2d [M] のプロジェクト。A は rect { center [0, 0], width 4, depth 2, rotationDeg 0 }・z 0〜2、B は polygon (0,0)・(2,0)・(2,2)・(0,2)・z 0〜1、M は rect { latMin 10, latMax 20, lonMin 30, lonMax 40 }。
@@ -559,3 +559,37 @@ cases:
     expected: |-
       1. a は書き出しの行と状態を残し、exportAbort を呼ばない。
       2. b は終わったになり、出力のパスを持つ。c は行を新しい書き出し中に置き換える。
+
+  - id: UT-669
+    type: blackbox
+    title: "重ね表示のエラーは地点が替わると消え(移動中の印を経ずに panoShown だけが来ても)、同じ地点を求め直すだけでは残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/overlay.service.ts OverlayService.panoShown"
+    design_ref: "detailed-design.md §5.22"
+    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    implemented: true
+    input: |-
+      偽の要求の口で、地点 P の精密の要求を NVR_FORMAT で失敗させた後に a. 同じ地点 P の panoShown b. leave を呼ばずに別の地点 Q の panoShown。前の地点の失敗が地点を移っても残った不具合(2026-10-30)の回帰。
+    expected: |-
+      1. 失敗の後の error は NVR_FORMAT で、a の後も NVR_FORMAT のまま(応答を待つ)。
+      2. b の直後に error が null になる(応答を待たない)。要求の地点は順に P・P・Q。
+
+  - id: UT-670
+    type: blackbox
+    title: "プレビューのエラーは地点の移動・OFF・bundle を閉じる時に消え、同じ地点で作り直すだけでは次の応答まで残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/preview.service.ts PreviewService(setPano・setEnabled・reset)"
+    design_ref: "detailed-design.md §5.24"
+    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    implemented: true
+    input: |-
+      偽の要求の口で、地点 P・ON のプレビューの要求を NVR_FORMAT で失敗させるごとに a. 同じ地点 P の setPano と refresh b. 地点 Q の setPano c. OFF(setEnabled(false)) d. bundle を閉じる(reset)。古い失敗を残さないための回帰(2026-10-30)。
+    expected: |-
+      1. a の後も error は NVR_FORMAT のまま。
+      2. b の直後に error が null。
+      3. c の直後に error が null。
+      4. d の直後に error が null。

@@ -132,8 +132,9 @@ export class PreviewService {
     else sink.remove(index);
   }
 
-  /** 要求を取り消し、差し替えをすべて元へ戻す。 */
+  /** 要求を取り消し、差し替えをすべて元へ戻し、エラーを消す(OFF・地点の移動・bundle を閉じる。詳細設計 §5.24)。 */
   #drop(): void {
+    this.error.set(null);
     this.#generation++;
     this.#controller?.abort();
     this.#controller = null;

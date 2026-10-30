@@ -1,4 +1,4 @@
-// renderer/services/preview.service.ts・overlay.service.ts の捨てる時(詳細設計 §5.24・§2.12。test-unit/app-edit.yml の UT-619・UT-W166、app-edit-branches.yml の UT-W178)。
+// renderer/services/preview.service.ts・overlay.service.ts の捨てる時(詳細設計 §5.24・§2.12。test-unit/app-edit.yml の UT-619・UT-W166・UT-670、app-edit-branches.yml の UT-W178)。
 import { describe, expect, it } from 'vitest';
 import type { Mask2d } from '@bundle-editor/core/geometry';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
@@ -194,5 +194,36 @@ describe('UT-W178 プレビューの残りの枝: 同じ地点・地点なし、
     expect([preview.busy(), preview.error()]).toEqual([false, null]);
     preview.setEnabled(false);
     expect(f.preview).toHaveLength(1);
+  });
+});
+
+describe('UT-670 プレビューのエラーは地点の移動・OFF・bundle を閉じる時に消え、同じ地点で作り直すだけでは次の応答まで残る', () => {
+  const fail = async (w: ReturnType<typeof world>): Promise<void> => {
+    w.f.preview[w.f.preview.length - 1]!.reject({ code: 'NVR_FORMAT', params: { entry: 'e' } });
+    await tick();
+    expect(w.preview.error()?.code).toBe('NVR_FORMAT');
+  };
+  it('UT-670 1〜4', async () => {
+    const w = world();
+    w.preview.setPano(P);
+    w.preview.setEnabled(true);
+    await fail(w);
+    // 1. 同じ地点を渡す・作り直すだけでは消さない。
+    w.preview.setPano(P);
+    w.preview.refresh();
+    expect(w.preview.error()?.code).toBe('NVR_FORMAT');
+    await fail(w);
+    // 2. 地点の移動で消す。
+    w.preview.setPano(Q);
+    expect(w.preview.error()).toBeNull();
+    await fail(w);
+    // 3. OFF で消す。
+    w.preview.setEnabled(false);
+    expect(w.preview.error()).toBeNull();
+    w.preview.setEnabled(true);
+    await fail(w);
+    // 4. bundle を閉じる時に消す。
+    w.preview.reset();
+    expect(w.preview.error()).toBeNull();
   });
 });

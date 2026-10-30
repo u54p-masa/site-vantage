@@ -1,4 +1,4 @@
-// renderer/services/overlay.service.ts(詳細設計 §5.22・§2.12。test-unit/app-edit.yml の UT-617)。
+// renderer/services/overlay.service.ts(詳細設計 §5.22・§2.12。test-unit/app-edit.yml の UT-617・UT-669)。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
@@ -96,5 +96,22 @@ describe('UT-617 重ね表示は精密の要求を世代つきで送り、ドラ
     await vi.advanceTimersByTimeAsync(0);
     expect(w.overlay.layer()).toBeNull();
     expect(w.overlay.error()?.code).toBe('NVR_FORMAT');
+  });
+});
+
+describe('UT-669 重ね表示のエラーは地点が替わると消え(移動中の印を経ずに panoShown だけが来ても)、同じ地点を求め直すだけでは残る', () => {
+  it('UT-669 1・2', async () => {
+    const w = world();
+    w.overlay.panoShown('P');
+    w.f.overlay[0]!.reject({ code: 'NVR_FORMAT', params: { entry: 'd0/pano/00000.nvr' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.overlay.error()?.code).toBe('NVR_FORMAT');
+    // 1. 同じ地点の panoShown(ヘルパーの ready への戻りなど)では消さない(次の応答まで残す)。
+    w.overlay.panoShown('P');
+    expect(w.overlay.error()?.code).toBe('NVR_FORMAT');
+    // 2. leave を経ずに別の地点の panoShown が来たら、応答を待たずに消す。
+    w.overlay.panoShown('Q');
+    expect(w.overlay.error()).toBeNull();
+    expect(w.f.overlay.map((r) => r.args.pano)).toEqual(['P', 'P', 'Q']);
   });
 });

@@ -4,7 +4,7 @@
 import type { Quat, Vec3 } from '../bundle/transform.ts';
 import { NVR_IMAGE_COUNT, slotOf, type NvrFormat } from '../nvr/layout.ts';
 import { NvrArchive } from '../nvr/nvr-archive.ts';
-import { equirectPixelLatLon, inCone, latLonOf, mask2dContains, rayEntry, sphereCone, type Cone } from './geometry.ts';
+import { equirectPixelLatLon, inCone, latLonOf, mask2dContains, pointInPrism, rayEntry, sphereCone, type Cone } from './geometry.ts';
 import {
   checkDepthTiles,
   cubeDirection,
@@ -259,18 +259,27 @@ export function computeVisibility(
   const seen = volumes.map(() => false);
   const { toleranceM, marginPx } = occlusion;
   const lookup = depthLookup(top, depth.geometry);
+  // カメラを囲むボリューム(円錐が全周でカメラが柱の中)は、どの視線も t_in = 0 なので、段の画素が入る深度の画素の最小を 0 にして画素ごとに求めない(§4.15)。
+  const surrounding = volumes.map((v) => cameraInside(v, origin));
+  volumes.forEach((_, i) => {
+    if (!surrounding[i]) return;
+    seen[i] = true;
+    fillCovered(top, lookup, nearest[i] as Float32Array, 0);
+  });
+  const allWhole = volumes.every((v) => v.cone.all);
+  const everyVolume = volumes.map((_, i) => i);
   // 段を VISIBILITY_BLOCK 四方の区画に分け、外接円が円錐に入り得ないボリュームは区画ごと飛ばす(円錐の外の画素は記録しないので結果は同じ)。
   for (let f = 0; f < faceCount(top.format); f++) {
     for (let by = 0; by < top.height; by += VISIBILITY_BLOCK) {
       for (let bx = 0; bx < top.width; bx += VISIBILITY_BLOCK) {
         const ex = Math.min(top.width, bx + VISIBILITY_BLOCK);
         const ey = Math.min(top.height, by + VISIBILITY_BLOCK);
-        const footprint = pixelFootprint(top, f, bx, by, ex, ey);
-        const center = rotateByQuat(pose.siteQuaternion, footprint.center);
-        const active = volumes.flatMap((v, i) => (footprintMayEnterCone(v.cone, center, footprint.radius) ? [i] : []));
+        // 全周の円錐は間引かないので、全ボリュームが全周なら外接円を求めない(結果は同じ)。
+        const active = allWhole ? everyVolume : activeVolumes(volumes, pose, top, f, bx, by, ex, ey);
         hooks.onExamined?.('visibility', active.length === 0 ? 0 : (ex - bx) * (ey - by));
-        if (active.length === 0) continue;
-        visibilityBlock({ pose, top, depth, volumes, active, nearest, seen, toleranceM, lookup }, f, bx, by, ex, ey);
+        const pending = active.filter((i) => !surrounding[i]);
+        if (pending.length === 0) continue;
+        visibilityBlock({ pose, top, depth, volumes, active: pending, nearest, seen, toleranceM, lookup }, f, bx, by, ex, ey);
       }
     }
   }
@@ -286,6 +295,22 @@ export function computeVisibility(
     out.push({ index: i, volume, cone, visible: dilateVisible(depth.geometry, visible, marginPx) });
   });
   return out;
+}
+
+/** 区画 [bx, ex) × [by, ey) の外接円が円錐に入り得るボリュームの番号。 */
+function activeVolumes(
+  volumes: readonly { readonly cone: Cone }[],
+  pose: PanoPose,
+  top: LevelGeometry,
+  f: number,
+  bx: number,
+  by: number,
+  ex: number,
+  ey: number,
+): number[] {
+  const footprint = pixelFootprint(top, f, bx, by, ex, ey);
+  const center = rotateByQuat(pose.siteQuaternion, footprint.center);
+  return volumes.flatMap((v, i) => (footprintMayEnterCone(v.cone, center, footprint.radius) ? [i] : []));
 }
 
 /** タイル 1 枚の対象(試験で段全体の対象を組むために渡す)。 */
@@ -338,6 +363,24 @@ function visibilityBlock(s: VisibilityScratch, f: number, bx: number, by: number
         if (t < (table[at] as number)) table[at] = t;
       }
     }
+  }
+}
+
+/**
+ * カメラがボリュームの柱の中(底面と上面の間で、多角形の内側か辺の上)で、外接球の円錐が全周か。このとき rayEntry はどの視線でも
+ * z の板の始まり lo = max(min(t_a, t_b), 0) = 0 を返す(カメラが中なので t_a ≤ 0 ≤ t_b。多角形の中の区間に t = 0 が入る)。
+ * 視線ごとの判定を省く近道に使う(詳細設計 §4.15。結果が近道の前とビット単位で同じことは VLX の 5 ボリュームで確かめた)。
+ */
+export function cameraInside(v: { readonly volume: PlannedVolume; readonly cone: Cone }, origin: Vec3): boolean {
+  return v.cone.all && pointInPrism(v.volume, origin);
+}
+
+/** 段 geometry の画素が入る深度の画素(全面の行の表 × 列の表の組)の table を value にする。 */
+function fillCovered(geometry: LevelGeometry, lookup: DepthLookup, table: Float32Array, value: number): void {
+  const rows = new Set(lookup.rows);
+  const columns = new Set(lookup.columns);
+  for (let f = 0; f < faceCount(geometry.format); f++) {
+    for (const r of rows) for (const c of columns) table[f * lookup.faceSize + r + c] = value;
   }
 }
 

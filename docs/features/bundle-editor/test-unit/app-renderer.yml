@@ -248,6 +248,22 @@ cases:
     expected: |-
       1. 引いたキーが、APP_ERROR_KEYS の各コードについて appError.<code> と全件一致し、EXPORT_PROCESS_EXITED は appError.EXPORT_PROCESS_EXITED になる(error.EXPORT_PROCESS_EXITED にならない)。
 
+  - id: UT-671
+    type: blackbox
+    title: "ビューの知らせは、パノラマ表示の間、地点の表示の失敗・重ね表示の失敗・プレビューの失敗の順で 1 つ出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts Viewport の message"
+    design_ref: "detailed-design.md §5.24、detailed-design.md §5.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-message.test.ts
+    implemented: true
+    input: |-
+      部品は試験で組み立てないので、viewport.ts の message の算出の原文を読む(UT-512 g と同じ扱い)。PreviewService.error を出す画面が無かった不具合(2026-10-30)の回帰。
+    expected: |-
+      1. PreviewService.error を読み、null でなくパノラマ表示のときだけ edit.previewFailed に ErrorMessageService で引いた理由を渡して返す。
+      2. 返す順位は view.panoFailed → edit.overlayFailed → edit.previewFailed → view.noPanorama。
+
   - id: UT-504
     type: blackbox
     title: "ReaderClient は単調に増える id で要求し、中断で cancel を送って ABORTED で拒否し、port が閉じたら残りを INTERNAL で拒否する"

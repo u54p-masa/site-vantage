@@ -59,8 +59,9 @@ export class OverlayService {
     if (before !== 'ready' && this.#pano !== null) this.#request(false);
   }
 
-  /** パノラマ表示で最下段を出し始めた(地点の移動の後)。 */
+  /** パノラマ表示で最下段を出し始めた(地点の移動の後)。地点が替わったら前の地点のエラーを消す(詳細設計 §5.22)。 */
   panoShown(key: string): void {
+    if (key !== this.#pano) this.error.set(null);
     this.#pano = key;
     this.#request(false);
   }
