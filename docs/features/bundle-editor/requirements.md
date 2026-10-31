@@ -21,5 +21,5 @@ updated: 2026-10-31
 | 3. 機能要件(REQ-1〜REQ-14。CLI・コア・マスクを当てた書き出し) | [s01-s03-core.md](requirements/s01-s03-core.md) |
 | 3. 機能要件(REQ-15〜REQ-41。アプリ) | [s03-app.md](requirements/s03-app.md) |
 | 4. 非機能要件 | [s04-s06.md](requirements/s04-s06.md) |
-| 5. 受入基準(AC-1〜AC-49) | [s04-s06.md](requirements/s04-s06.md) |
+| 5. 受入基準(AC-1〜AC-59) | [s04-s06.md](requirements/s04-s06.md) |
 | 6. 制約・前提 | [s04-s06.md](requirements/s04-s06.md) |

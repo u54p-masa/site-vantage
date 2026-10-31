@@ -21,6 +21,7 @@ updated: 2026-10-31
 | 2. フロントエンド・UI 機能設計のうちアプリの編集(2.17.〜2.27.) | [05-app-edit-ui.md](functional-design/05-app-edit-ui.md) |
 | 2. フロントエンド・UI 機能設計のうちパノラマの正距円筒の表示(2.28.) | [07-pano-equirect.md](functional-design/07-pano-equirect.md) |
 | 2. フロントエンド・UI 機能設計のうちデータセットごとの点群の表示(2.11.3.) | [08-cloud-dataset-visibility.md](functional-design/08-cloud-dataset-visibility.md) |
+| 2. フロントエンド・UI 機能設計のうち垂直のボリューム(2.29.) | [10-vertical-volume.md](functional-design/10-vertical-volume.md) |
 | 3. サーバサイド機能設計(3.1.〜3.14.) | [03-core.md](functional-design/03-core.md) |
 | 3. サーバサイド機能設計のうち編集から使う core の口(3.15.〜3.16.) | [06-app-edit-flow.md](functional-design/06-app-edit-flow.md) |
 | 4. 主要な処理の処理方式・シーケンスのうち書き出し(4.1.〜4.8.) | [04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) |
