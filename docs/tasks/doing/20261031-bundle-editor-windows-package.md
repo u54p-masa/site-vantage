@@ -51,12 +51,12 @@ flow: spec-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件定義の差分 清書(`requirements.md`)(壁打ちは `interactive: false` のため省き、§2.2 の決定を確定事項として渡す)
-- [ ] 2. 機能設計の差分 清書(`functional-design.md`)
+- [x] 1. 要件定義の差分 清書(`requirements.md`)(壁打ちは `interactive: false` のため省き、§2.2 の決定を確定事項として渡す)
+- [x] 2. 機能設計の差分 清書(`functional-design.md`)
 - [x] 3. 上流レビュー(feature-modify のため Codex に出さない。Codex のレビューゲートは実施しない方針(2026-09-07))
 - [ ] 4. 詳細設計 + 単体試験仕様の差分 作成(`detailed-design.md` / `test-unit.md`)
-- [ ] 5. 総合試験仕様の差分 作成(`test-system.yml` + `.md`)
-- [ ] 6. 機能試験仕様の差分 作成(`test-functional.md`)
+- [x] 5. 総合試験仕様の差分 作成(`test-system.yml` + `.md`)
+- [x] 6. 機能試験仕様の差分 作成(`test-functional.md`)
 - [ ] 7. 実装
 - [ ] 8. 単体試験 実施・デバッグ
 - [ ] 9. 機能試験 実施・デバッグ(devcontainer で確かめられる範囲)
