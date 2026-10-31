@@ -11,10 +11,10 @@ meta:
     date: 2026-10-31
     by: "system-test-runner (Claude)"
     task: "../../tasks/doing/20261031-bundle-editor-windows-package.md"
-    environment: "Windows 向けの配布物の総合試験(devcontainer 判定分 5 件): devcontainer(Linux)・HEAD aab7f8fa2 の自分専用の git worktree(temp/bundle-editor-st-pkg/wt。node_modules は symlink、dirty 判定は GIT_CONFIG の core.excludesFile で symlink を除外)で npm run package:win -w @bundle-editor/app -- --keep-work を流した(終了後 worktree 削除済み。共有の bundle-editor/release/ とキャッシュは不変)。ST-51・54・O15 は同じ組み立ての X を使い、ST-52・S8 は同じ worktree で続けて組み直した。7za は 7zip-bin。公式の配布元は curl で取得。"
+    environment: "Windows 向けの配布物の総合試験(devcontainer 判定分 5 件): devcontainer(Linux)・HEAD aab7f8fa2(ST-51・54 の再実施は HEAD 6e71beade、temp/bundle-editor-st-pkg2/wt)の自分専用の git worktree(temp/bundle-editor-st-pkg/wt。node_modules は symlink、dirty 判定は GIT_CONFIG の core.excludesFile で symlink を除外)で npm run package:win -w @bundle-editor/app -- --keep-work を流した(終了後 worktree 削除済み。共有の bundle-editor/release/ とキャッシュは不変)。ST-51・54・O15 は同じ組み立ての X を使い、ST-52・S8 は同じ worktree で続けて組み直した。7za は 7zip-bin。公式の配布元は curl で取得。"
     renderer: "該当なし(GUI を起動しない。組み立てと配布物の中身の検査のみ)"
-    summary: {pass: 73, fail: 2, blocked: 22, untested: 0}
-    not_executed: "今回の対象 9 件: pass 3(ST-52・ST-S8・ST-O15)・fail 2(ST-51: resources/default_app.asar が在り「.asar が無い」に外れる。ST-54: resources/elevate.exe が x86 で「どれも x64」に外れる。ほかの確認項目は合格)・blocked 4(ST-53・ST-P18・ST-S9・ST-O16 は Windows の実機と利用者が要る。→ common_causes[24])。未確認のまま残った要件: REQ-36・AC-34 の Windows の実機での起動・閲覧・書き出しの通し(ST-53)、起動時間(ST-P18)、オフライン動作(ST-S9)、SmartScreen の案内どおりの起動と展開先の消去(ST-O16)。"
+    summary: {pass: 75, fail: 0, blocked: 22, untested: 0}
+    not_executed: "今回の対象(ST-51・ST-54 の再実施。期待の修正: default_app.asar・elevate.exe): pass 2(ST-51・ST-54)。ほかのケースは前回の結果のまま(ST-52・ST-S8・ST-O15 pass、blocked 4 = ST-53・ST-P18・ST-S9・ST-O16 は Windows の実機と利用者が要る → common_causes[24])。未確認のまま残った要件: REQ-36・AC-34 の Windows の実機での起動・閲覧・書き出しの通し(ST-53)、起動時間(ST-P18)、オフライン動作(ST-S9)、SmartScreen の案内どおりの起動と展開先の消去(ST-O16)。"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
       - "[1] ST-O2: Windows の PC と Node 22.18 以上、ビルドした CLI と手順書。サンプルを PC 上の作業フォルダへコピーし inspect <bundle>・roundtrip <bundle> -o <out>・export --project <mask.json> -o <out> を実行して Node の版・出力・終了コードを返す"
@@ -414,7 +414,10 @@ results:
     date: 2026-10-31
     note: "VLX。負荷用のプロジェクトを開いた状態で GPU プロセスの CPU(utime+stime)を測定: bundle を開く前の待機 0.008 コア、パノラマ表示で 20 秒待った後の待機 0.000 コア、数え上げが終わって 10 秒後の待機 0.000 コア、書き出し(変換の段階)の 60 秒間 0.087 コア(いずれも ≤0.5。pid の替わりなし)。修正前の実測(待機 6.56・書き出し中 6.47 コア)から下がっている。ソフトウェア描画(SwiftShader)での値。"
     measured: {"gpu_cores": {"before_open": 0.008, "pano_idle": 0.0, "after_count_idle": 0.0, "exporting_60s": 0.087}, "limit_cores": 0.5}
-  ST-51: {status: untested}
+  ST-51:
+    status: pass
+    date: 2026-10-31
+    note: "再実施の理由: 期待の修正(default_app.asar)。HEAD 6e71beade。組み立て終了 0、release/ は bundle-editor-0.1.0-win-x64.exe 1 本のみ。exe は PE x86 署名なし、bundle-editor.exe・node.exe は 0x8664。手順 X の確かめ(7z 1 つ・exe 内に在る・7za t 0・1051 ファイルのパス/大きさ/CRC32 一致)通る。app.asar 無し、.asar は resources/default_app.asar だけ。構成物・相対パス ../../../cli/dist/main.js・devDependencies のみのパッケージ 0・.map/.d.ts/test 0・README の SmartScreen 案内あり(注: yauzl は app の devDependencies だが core の dependencies でもあるので同梱は正)。"
   ST-52:
     status: pass
     date: 2026-10-31
@@ -423,7 +426,10 @@ results:
     status: blocked
     date: 2026-10-31
     note: "Windows の実機で利用者が行う。実施せず(devcontainer では判定できない)。渡す exe は手順 W で作る(dirty false のものは bundle-editor/release/ に在る)。必要なもの→ common_causes[24]"
-  ST-54: {status: untested}
+  ST-54:
+    status: pass
+    date: 2026-10-31
+    note: "再実施の理由: 期待の修正(elevate.exe)。HEAD 6e71beade の ST-51 と同じ X(1051 ファイル)。ELF・Mach-O 0 件(PE 12、残りは非実行形式)。.node・.dll・.exe のうち Machine が 0x8664 でないのは resources/elevate.exe(0x14c)だけで集合が完全一致。sharp は resources/node_modules/sharp、@img/sharp-win32-x64 に sharp-win32-x64-0.35.5.node と libvips の DLL 2 本。注: @img の下に JS だけの @img/colour(sharp の依存、ネイティブ無し)があり「sharp-win32-x64 だけ」の字義とずれる。ネイティブ判定としては合格、期待の文言は仕様側で直す余地あり。"
   ST-P18:
     status: blocked
     date: 2026-10-31
