@@ -7,7 +7,7 @@ import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
 import { entryLabel } from '../edit/export-form.ts';
-import { ExportSession } from '../services/export-session.service.ts';
+import { ExportSession, nodeNoticeText } from '../services/export-session.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 
 @Component({
@@ -110,11 +110,8 @@ export class StatusPanel {
 
   /** Node が使えない・ヘルパーを止めたときの知らせ(機能設計 §2.27)。 */
   protected readonly nodeText = computed(() => {
-    const node = this.exporter.node();
-    if (node !== null && !node.ok) {
-      const extra = node.reason === 'tooOld' ? this.i18n.t('edit.nodeTooOld', { version: node.version ?? '' }) : node.path !== undefined ? this.i18n.t('edit.nodePath', { path: node.path }) : '';
-      return `${this.i18n.t('edit.nodeNotFound')}${extra === '' ? '' : ` ${extra}`}`;
-    }
+    const node = nodeNoticeText(this.exporter.node(), (key, params) => this.i18n.t(key, params));
+    if (node !== null) return node;
     return this.exporter.serviceState() === 'stopped' ? this.i18n.t('edit.serviceStopped') : null;
   });
 

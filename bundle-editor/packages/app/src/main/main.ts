@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrowserWindow, Menu, MessageChannelMain, app, ipcMain, protocol, session, utilityProcess } from 'electron';
 import { CHANNELS } from '../shared/bridge-api.ts';
+import { createAppInfo, readBuildInfo } from './build-info-reader.ts';
 import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
 import {
   confirmAbortExport,
@@ -60,8 +61,18 @@ async function start(): Promise<void> {
   // 書き出しの CLI の作業領域(OS の一時フォルダの bundle-editor-<pid>-*)も同じ規則で消す(§4.29)。
   void cleanStaleWorkDirs(workRoot, { cliRoot: tmpdir() });
   // Node の確かめは起動時に 1 度だけ始め、nodeStatus・読み取りプロセスの起動・書き出しはその終わりを待つ。
-  const nodeLocator = new NodeLocator({ env: process.env, platform: process.platform, appPath: app.getAppPath(), spawn: spawnChild });
+  // 配布物から起こしたときは同梱の Node を PATH より先に見る(詳細設計 §4.31)。
+  const nodeLocator = new NodeLocator({
+    env: process.env,
+    platform: process.platform,
+    appPath: app.getAppPath(),
+    spawn: spawnChild,
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+  });
   void nodeLocator.locate();
+  // 開く前のビューに出す版と出自の記録は起動時に 1 度だけ作る(§3.19)。
+  const appInfo = createAppInfo(app.getVersion(), readBuildInfo({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath }));
 
   const guard = new NetworkGuard({ allowDevtools: devTools });
   const ses = session.defaultSession;
@@ -124,6 +135,7 @@ async function start(): Promise<void> {
     exportConfirmOverwrite: (targets) => exportConfirmOverwrite(win, strings, targets),
     exportStart: (args) => exporter.start(args),
     exportAbort: () => exporter.abort(),
+    appInfo: () => Promise.resolve(appInfo),
   });
 
   // アプリの終了は書き出しを中止して後片付けを終え、全世代を止め終えてから進める。

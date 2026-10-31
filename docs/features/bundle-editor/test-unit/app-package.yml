@@ -12,7 +12,7 @@ cases:
     target: "scripts/package/fetch.ts parseShasums"
     design_ref: "detailed-design.md §4.30、detailed-design.md §1.12"
     spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
-    implemented: false
+    implemented: true
     input: |-
       64 桁の 16 進 H1〜H4 で、本文 S = "H1  node-v22.23.4-win-x64.zip\nH2  win-x64/node.exe\nH3 *electron-v44.7.2-win32-x64.zip\nH4  node-v22.23.4-win-x64.zip.sig\n"。S から a. node-v22.23.4-win-x64.zip b. win-x64/node.exe c. electron-v44.7.2-win32-x64.zip d. node-v22.23.4-win-x64.7z(無い名前) e. win-x64(他の名前の頭) を求める
     expected: |-
@@ -28,7 +28,7 @@ cases:
     target: "scripts/package/fetch.ts ensureVerified の取得とキャッシュ"
     design_ref: "detailed-design.md §4.30、detailed-design.md §3.17、detailed-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
-    implemented: false
+    implemented: true
     input: |-
       Electron の取得元 U(https://github.com/electron/electron/releases/download/v44.7.2/)、版のフォルダ C(一時フォルダ)、zip の名前 Z = electron-v44.7.2-win32-x64.zip、合成の zip のバイト列 B と、その sha256 を書いた SHASUMS256 の本文。fetch の偽物は呼ばれた URL を記録して本文を返す。a. C が空 b. a の直後にもう 1 度 c. C に SHASUMS256.txt だけが在る d. C に SHASUMS256.txt と、中身の違う Z.part(前回の途中)が在る
     expected: |-
@@ -44,7 +44,7 @@ cases:
     target: "scripts/package/fetch.ts ensureVerified の照合の失敗"
     design_ref: "detailed-design.md §4.30、detailed-design.md §3.17、detailed-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-681 の U・C・Z・B と SHASUMS256 で、a. C に SHASUMS256.txt と、B の 1 バイトを変えた Z が在る b. C に SHASUMS256.txt だけが在り、fetch は Z に B の 1 バイトを変えた本文を返す c. C が空で、fetch は Z で reject する d. C が空で、fetch は Z に HTTP 404 を返す
     expected: |-
@@ -60,7 +60,7 @@ cases:
     target: "scripts/package/verify.ts readPeMachine・nativeKind"
     design_ref: "detailed-design.md §4.30、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 合成の PE で machine 0x8664・0x14c・0xaa64・0x1c0 b. 先頭が MZ でない(ZM)・0x80 が PE\0\1・全体が 0x40 バイト(0x80 に届かない)・全体が 2 バイト c. nativeKind に先頭 4 バイトが 7F 45 4C 46・FE ED FA CE・CE FA ED FE・FE ED FA CF・CF FA ED FE・CA FE BA BE のもの、合成の PE、"#!/b"、2 バイトのもの
     expected: |-
@@ -76,7 +76,7 @@ cases:
     target: "scripts/package/verify.ts expectedPackages"
     design_ref: "detailed-design.md §4.30、detailed-design.md §2.13、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成ロック L の packages: packages/cli(dependencies @bundle-editor/core・a・d、devDependencies t)、packages/core(dependencies b・e・sharp)、packages/app(dependencies ng)、node_modules/@bundle-editor/core と node_modules/@bundle-editor/cli(link・resolved が packages/core・packages/cli)、node_modules/a(dependencies c)、node_modules/a/node_modules/c、node_modules/b(dependencies c)、node_modules/c、packages/cli/node_modules/d、packages/core/node_modules/e、node_modules/sharp(optionalDependencies @img/sharp-win32-x64・@img/sharp-linux-x64・@img/sharp-win32-arm64)、node_modules/@img/sharp-win32-x64(os [win32]・cpu [x64])、node_modules/@img/sharp-linux-x64(os [linux]・cpu [x64])、node_modules/@img/sharp-win32-arm64(os [win32]・cpu [arm64])、node_modules/t(dev 真)、node_modules/ng
     expected: |-
@@ -91,7 +91,7 @@ cases:
     target: "scripts/package/verify.ts findEmbedded"
     design_ref: "detailed-design.md §4.30、detailed-design.md §5.28"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       書庫 A = 7z の signature(37 7A BC AF 27 1C)に乱数 4,096 バイトを続けたもの。exe の合成: a. A + 乱数 1,000 b. 乱数 1,000 + A + 乱数 1,000 c. 乱数 1,000 + A d. 乱数 1,000 + (A の 2,000 バイト目を変えたもの) + 乱数 1,000 e. 乱数 1,000 + A の先頭 4,000 バイト f. 乱数 100 + signature + 乱数 300 + A + 乱数 10(手前に signature だけの偽の候補)
     expected: |-
@@ -107,7 +107,7 @@ cases:
     target: "scripts/package/verify.ts listArchive"
     design_ref: "detailed-design.md §4.30、detailed-design.md §5.28"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       子プロセスの偽物は引数を記録し、l -slt には次の出力を返す: 書庫の見出し(Path = x.7z・Type = 7z・Physical Size = 900)、"----------"、空行で区切った 3 つの塊 [Path = bundle-editor.exe・Folder = -・Size = 1000・Attributes = A・CRC = 0A1B2C3D]・[Path = resources/app・Folder = +・Size = 0・Attributes = D]・[Path = resources/app/package.json・Folder = -・Size = 120・Attributes = A・CRC = FFFFFFFF]。t には終了コード 0 を返す。書庫のパス /w/check/x.7z で listArchive を呼ぶ。
     expected: |-
@@ -123,7 +123,7 @@ cases:
     target: "scripts/package/verify.ts verifyUnpacked・verifyArtifact の依存と混入の箇条"
     design_ref: "detailed-design.md §5.28、detailed-design.md §4.30、detailed-design.md §2.13、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       G: §2.13 の置き場どおりの win-unpacked(依存は L の集合、@img/sharp-win32-x64 の .node と core の .dll は PE x64)・外側の exe(PE x86 + 書庫の写し + 埋め草)・check/ の写し 1 つ・Electron の zip と SHASUMS256・出自の記録。7za の偽物の出力はそのときの win-unpacked から作る(書庫の箇条を巻き込まない)。G から 1 つずつ壊す: a. @img/sharp-linux-x64/package.json を足す b. node_modules/b を消す c. sharp の .node を PE x86 にする d. resources/app/dist/x.bin を ELF にする e. resources/cli/dist に Mach-O のファイルを足す f. win-unpacked にシンボリックリンクを足す g. resources/cli/dist/main.js.map を足す h. resources/node_modules/@bundle-editor/core/dist/index.d.ts を足す i. resources/app/dist/main/main.mjs を消す
     expected: |-
@@ -139,7 +139,7 @@ cases:
     target: "scripts/package/verify.ts verifyUnpacked・verifyArtifact の exe・書庫・出自の箇条と大きさの上限"
     design_ref: "detailed-design.md §5.28、detailed-design.md §4.30、detailed-design.md §3.17、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-687 の G と、外側の exe の大きさ N。G から: a. 上限を N バイトと N − 1 バイト b. 外側の exe の machine を arm64 c. bundle-editor.exe の末尾 1 バイトを変える(PE x64 のまま) d. node.exe の末尾 1 バイトを変える(PE x64 のまま) e. check/ の写しを 0 個・2 個 f. 外側の exe から書庫の写しのバイト列を抜く g. 7za の偽物の出力の CRC を 1 つ変える h. 7za t の終了コードを 2 i. 出自の記録の commit を変える・JSON でなくする j. b と d を同時に
     expected: |-
@@ -155,7 +155,7 @@ cases:
     target: "scripts/package/builder-config.ts builderConfig"
     design_ref: "detailed-design.md §3.18、detailed-design.md §2.13、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
-    implemented: false
+    implemented: true
     input: |-
       作業フォルダ /w/.package/work、Electron の版 44.7.2、Electron のキャッシュ /w/.package/cache/electron/v44.7.2 で builderConfig を呼ぶ。
     expected: |-
@@ -173,7 +173,7 @@ cases:
     target: "scripts/package/builder-config.ts builderConfig の artifactBuildCompleted"
     design_ref: "detailed-design.md §3.18、detailed-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一時フォルダを作業フォルダにして builderConfig を作り、out/ に bundle-editor-0.4.0-x64.nsis.7z(乱数 1,000 バイト)と bundle-editor-0.4.0-win-x64.exe を置いて、exe のパスを持つ事象で artifactBuildCompleted を呼ぶ。
     expected: |-
@@ -188,7 +188,7 @@ cases:
     target: "scripts/package/stage.ts stageApp"
     design_ref: "detailed-design.md §4.30、detailed-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一時フォルダの packages/app に package.json(name @bundle-editor/app・version 0.4.0・dependencies と scripts あり)と、dist/main/main.mjs・main.mjs.map、dist/preload/preload.cjs、dist/reader/reader.mjs・reader.d.ts、dist/renderer/browser/index.html・app.tsbuildinfo、dist/other/x.js、node_modules/z/index.js を置いて stageApp を呼ぶ。
     expected: |-
@@ -204,7 +204,7 @@ cases:
     target: "scripts/package/stage.ts installWinDeps"
     design_ref: "detailed-design.md §4.30"
     spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一時フォルダのリポジトリ R に package.json・package-lock.json・packages/{core,cli,app}/package.json と、packages/core/src/x.ts・node_modules/q/index.js を置き、子プロセスの偽物(引数と cwd を記録する)で a. 0 で終わる b. 1 で終わる
     expected: |-
@@ -221,7 +221,7 @@ cases:
     target: "scripts/package/stage.ts stageResources"
     design_ref: "detailed-design.md §4.30、detailed-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
-    implemented: false
+    implemented: true
     input: |-
       work/deps に node_modules/a/index.js・node_modules/.bin/a・node_modules/.package-lock.json・node_modules/@bundle-editor/core と cli(packages/core・packages/cli へのシンボリックリンク)・packages/cli/node_modules/d/index.js・packages/core/node_modules/e/index.js を作る。リポジトリ側に packages/core/package.json・dist/index.js・dist/index.d.ts・dist/index.js.map、packages/cli/package.json・dist/main.js・dist/main.js.map、取り出した node.exe・LICENSE、出自の記録の値を置いて stageResources を呼ぶ。
     expected: |-
@@ -237,7 +237,7 @@ cases:
     target: "scripts/package の出自の記録を作る部品(git・時計を引数で受ける)"
     design_ref: "detailed-design.md §2.14、detailed-design.md §5.28"
     spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
-    implemented: false
+    implemented: true
     input: |-
       git の偽物は引数を記録し、rev-parse HEAD に 40 桁の C と改行を返す。時計は 2026-10-31T03:04:05Z、版はアプリ 0.4.0・Electron 44.7.2・Node 22.23.4。status --porcelain に a. 空 b. " M bundle-editor/packages/app/x.ts\n" を返す c. git を起こせない(error) d. rev-parse が 128 で終わる
     expected: |-
@@ -254,7 +254,7 @@ cases:
     target: "入口(package-win.ts)から切り出した引数と環境変数の読み方"
     design_ref: "detailed-design.md §3.17、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/options.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 環境変数なし・引数なし b. "1"・"250"・"4096" c. "0"・"-1"・"1.5"・"abc"・"10MB" d. 引数 ['--keep-work'] e. 引数 ['--keep'] と ['--keep-work', 'x']
     expected: |-
@@ -270,7 +270,7 @@ cases:
     target: "shared/build-info.ts parseBuildInfo"
     design_ref: "detailed-design.md §2.14、detailed-design.md §1.11"
     spec_file: bundle-editor/packages/app/test/shared/build-info.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-694 の a の値 V(受ける形が文字列なら JSON の文字列にして渡す)。a. V b. V に extra: 1 を足す c. V から 8 つのキーを 1 つずつ抜いた 8 個 d. name 1・version null・commit 7・dirty "false"・builtAt 0・electron []・node {}・target true にした 8 個
     expected: |-
@@ -286,7 +286,7 @@ cases:
     target: "main/build-info-reader.ts"
     design_ref: "detailed-design.md §3.19、detailed-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/main/build-info-reader.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一時フォルダ R を resourcesPath にする。a. isPackaged 偽で、R/build-info.json に V(UT-696)を置く b. isPackaged 真で同じ c. isPackaged 真で R に記録が無い d. 中身が "{" e. 中身が commit を欠いた JSON f. isPackaged 真で、読み取りの偽物が EACCES を投げる
     expected: |-
@@ -302,7 +302,7 @@ cases:
     target: "main/node-locator.ts NodeLocator の同梱の段"
     design_ref: "detailed-design.md §4.31、detailed-design.md §4.29"
     spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
-    implemented: false
+    implemented: true
     input: |-
       platform win32・resourcesPath C:\r・PATH 'C:\p1'・PATHEXT '.EXE'・CLI の入口は在る。同梱 B = C:\r\node\node.exe、PATH の候補 P = C:\p1\node.EXE は在り、--version の偽物は呼ばれたパスを記録する。a. isPackaged 真・B が在って v22.23.4 b. 真・B が v22.17.0 c. 真・B を起こせない d. 真・B が無い(P は v22.18.0) e. 真・BUNDLE_EDITOR_NODE=C:\x\node.exe(在る、v22.18.0)・B も在る f. 偽・B が在る g. 真・B も P も無い h. platform linux・resourcesPath /r・PATH /p1・isPackaged 真・/r/node/node が在る
     expected: |-
@@ -319,7 +319,7 @@ cases:
     target: "main/node-locator.ts NodeLocator の失敗の形"
     design_ref: "detailed-design.md §4.31、detailed-design.md §3.19"
     spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-698 の配置で、isPackaged 真と偽それぞれに a. どこにも Node が無い(notFound) b. 見つけた Node が v22.17.0(tooOld) c. Node は使えるが CLI の入口が無い(unlaunchable) d. Node が使える
     expected: |-
@@ -335,7 +335,7 @@ cases:
     target: "main/ipc.ts の appInfo の口"
     design_ref: "detailed-design.md §3.19、detailed-design.md §3.9"
     spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
-    implemented: false
+    implemented: true
     input: |-
       AppInfo I1 = { version: 0.4.0, build: { commit: C, builtAt: '2026-10-31T03:04:05.000Z' } } と I2 = { version: 0.4.0, build: null } をそれぞれ渡して ipc を登録し、be:app:info を a. 信頼できる送り手から 2 回 b. フレームの URL が https://example.com/ の送り手から invoke する
     expected: |-
@@ -350,7 +350,7 @@ cases:
     target: "renderer/services/app-info.service.ts AppInfoService"
     design_ref: "detailed-design.md §3.19、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/renderer/services/app-info.service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       bridge の偽物の appInfo と、キーと引数を記録する辞書の引き手で、C = 0123456789abcdef0123456789abcdef01234567。a. { version: 0.4.0, build: null } b. TZ=Asia/Tokyo で { 0.4.0, { C, builtAt: '2026-10-31T15:30:00.000Z' } } c. TZ=UTC で b と同じ
     expected: |-
@@ -366,7 +366,7 @@ cases:
     target: "Node の失敗の NodeStatus から状態の欄・上のバー・道具の列の文言のキーを選ぶ判定"
     design_ref: "detailed-design.md §3.19"
     spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       キーと引数を記録する辞書の引き手で、NodeStatus a. { ok: false, reason: notFound } b. a に packaged: true c. { false, tooOld, version: v20.1.0 } d. c に packaged: true e. { false, unlaunchable, path: C:\r\node\node.exe, packaged: true } f. { ok: true }
     expected: |-
@@ -382,7 +382,7 @@ cases:
     target: "renderer/i18n/ja.json の view.appVersion・view.appBuild・edit.nodeBundledUnusable・edit.nodeBundledShort"
     design_ref: "detailed-design.md §3.19"
     spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
-    implemented: false
+    implemented: true
     input: |-
       join(process.cwd(), …) で packages/app/src/renderer/i18n/ja.json を読む。
     expected: |-
@@ -398,7 +398,7 @@ cases:
     target: "scripts/package/fetch.ts の SHASUMS256 の有無と行の検査の枝"
     design_ref: "detailed-design.md §4.30"
     spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-681 の C に B の Z だけが在る b. a の Z を 1 バイト変えたもの c. parseShasums に空行・63 桁の hash の行(名前 Z)・正しい行(名前 Z、H1)を並べた本文 d. 63 桁の行だけの本文
     expected: |-
@@ -414,7 +414,7 @@ cases:
     target: "scripts/package/verify.ts readPeMachine・nativeKind の長さの枝"
     design_ref: "detailed-design.md §4.30"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. e_lfanew が全体の長さ以上 b. e_lfanew が負(0x3C の 4 バイトが FF FF FF FF) c. PE\0\0 の直後で切れる(machine の 2 バイトが無い) d. machine の 1 バイト目で切れる e. nativeKind に 7F 45 4C の 3 バイト・CA FE BA の 3 バイト
     expected: |-
@@ -429,7 +429,7 @@ cases:
     target: "scripts/package/verify.ts expectedPackages の辿り方の枝"
     design_ref: "detailed-design.md §4.30"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       packages/cli の dependencies を起点に a. p → q → p の循環 b. optionalDependencies の r がロックに無い c. os [win32] だけの s1・os [darwin] だけの s2・cpu [x64] だけの s3・cpu [arm64] だけの s4 d. dependencies の u がロックに無い
     expected: |-
@@ -445,7 +445,7 @@ cases:
     target: "main/node-locator.ts の同梱の段の枝"
     design_ref: "detailed-design.md §4.31"
     spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-698 の配置で isPackaged 真。a. B がフォルダで P は v22.18.0 b. BUNDLE_EDITOR_NODE が空文字で B が v22.23.4
     expected: |-
@@ -460,7 +460,7 @@ cases:
     target: "shared/build-info.ts parseBuildInfo の形の枝"
     design_ref: "detailed-design.md §2.14"
     spec_file: bundle-editor/packages/app/test/shared/build-info.test.ts
-    implemented: false
+    implemented: true
     input: |-
       parseBuildInfo に null・1・"x"・[]・[V](V は UT-696)を渡す。
     expected: |-

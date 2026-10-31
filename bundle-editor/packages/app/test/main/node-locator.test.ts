@@ -1,4 +1,4 @@
-// main/node-locator.ts NodeLocator(詳細設計 §4.29・§3.15・§3.14。test-unit/app-edit-process.yml の UT-582〜UT-584)。
+// main/node-locator.ts NodeLocator(詳細設計 §4.29・§4.31・§3.15・§3.14。test-unit/app-edit-process.yml の UT-582〜UT-584、app-package.yml の UT-698・UT-699・UT-W213)。
 // 環境変数・在るファイルの集合・platform を差し替え、--version の起こし方は呼ばれたパスを記録して偽の出力を返す偽物にする。
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -29,14 +29,23 @@ class VersionChild extends EventEmitter implements ChildLike {
 
 type Reply = string | 'error' | 'hang';
 
-function locator(options: { env: NodeJS.ProcessEnv; platform?: NodeJS.Platform; files: readonly string[]; reply?: Reply; appPath?: string }) {
+function locator(options: {
+  env: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  files: readonly string[];
+  reply?: Reply | ((path: string) => Reply);
+  appPath?: string;
+  isPackaged?: boolean;
+  resourcesPath?: string;
+}) {
+  const asked: string[] = [];
   const spawned: { command: string; args: readonly string[] }[] = [];
   const children: VersionChild[] = [];
   const spawn: SpawnLike = (command, args) => {
     spawned.push({ command, args });
     const child = new VersionChild();
     children.push(child);
-    const reply = options.reply ?? 'v22.18.0\n';
+    const reply = typeof options.reply === 'function' ? options.reply(command) : (options.reply ?? 'v22.18.0\n');
     queueMicrotask(() => {
       if (reply === 'error') child.emit('error', new Error('EACCES'));
       else if (reply !== 'hang') child.answer(reply);
@@ -49,20 +58,24 @@ function locator(options: { env: NodeJS.ProcessEnv; platform?: NodeJS.Platform; 
     platform: options.platform ?? 'linux',
     appPath: options.appPath ?? '/a/app',
     spawn,
-    isFile: (p) => files.has(p),
+    isFile: (p) => (asked.push(p), files.has(p)),
+    isPackaged: options.isPackaged ?? false,
+    resourcesPath: options.resourcesPath ?? '/r',
   });
-  return { node, spawned, children, paths: () => spawned.map((s) => s.command) };
+  return { node, spawned, children, asked, paths: () => spawned.map((s) => s.command) };
 }
 
 const CLI = '/a/cli/dist/main.js';
 
 describe('UT-582 Node の見つけ方: BUNDLE_EDITOR_NODE があればそれだけを見て(無ければ unlaunchable で PATH へ回らない)、無ければ PATH を順に(win32 は PATHEXT を付けて)探し、無ければ notFound', () => {
   it('UT-582 a〜e', async () => {
-    const a = locator({ env: { BUNDLE_EDITOR_NODE: '/x/node', PATH: '/p1' }, files: ['/x/node', '/p1/node', CLI] });
-    const b = locator({ env: { BUNDLE_EDITOR_NODE: '/x/none', PATH: '/p1' }, files: ['/p1/node', CLI] });
-    const c = locator({ env: { PATH: '/p0:/p1:/p2' }, files: ['/p1/node', '/p2/node', CLI] });
-    const d = locator({ env: { PATH: 'C:\\p0;C:\\p1', PATHEXT: '.COM;.EXE' }, platform: 'win32', files: ['C:\\p1\\node.EXE', 'C:\\a\\cli\\dist\\main.js'], appPath: 'C:\\a\\app' });
-    const e = locator({ env: { PATH: '/p0' }, files: [CLI] });
+    // isPackaged は偽で、同梱の /r/node/node・/r/node/node.exe は在るファイルにする(見ないことを確かめる)。
+    const BUNDLED = ['/r/node/node', '/r/node/node.exe'];
+    const a = locator({ env: { BUNDLE_EDITOR_NODE: '/x/node', PATH: '/p1' }, files: [...BUNDLED, '/x/node', '/p1/node', CLI] });
+    const b = locator({ env: { BUNDLE_EDITOR_NODE: '/x/none', PATH: '/p1' }, files: [...BUNDLED, '/p1/node', CLI] });
+    const c = locator({ env: { PATH: '/p0:/p1:/p2' }, files: [...BUNDLED, '/p1/node', '/p2/node', CLI] });
+    const d = locator({ env: { PATH: 'C:\\p0;C:\\p1', PATHEXT: '.COM;.EXE' }, platform: 'win32', files: [...BUNDLED, 'C:\\p1\\node.EXE', 'C:\\a\\cli\\dist\\main.js'], appPath: 'C:\\a\\app' });
+    const e = locator({ env: { PATH: '/p0' }, files: [...BUNDLED, CLI] });
     expect(await a.node.locate()).toEqual({ status: { ok: true }, launch: { node: '/x/node', cliEntry: CLI } });
     expect(await b.node.status()).toEqual({ ok: false, reason: 'unlaunchable', path: '/x/none' });
     expect(await c.node.locate()).toEqual({ status: { ok: true }, launch: { node: '/p1/node', cliEntry: CLI } });
@@ -71,6 +84,9 @@ describe('UT-582 Node の見つけ方: BUNDLE_EDITOR_NODE があればそれだ�
     expect([a, b, c, d, e].map((x) => x.paths())).toEqual([['/x/node'], [], ['/p1/node'], ['C:\\p1\\node.EXE'], []]);
     // which・where を起こさない(起こすのは見つけた Node の --version だけ)。
     for (const x of [a, b, c, d, e]) for (const s of x.spawned) expect(s.args).toEqual(['--version']);
+    // 3. b・e の失敗の値は packaged のキーを持たない。
+    expect('packaged' in (await b.node.status())).toBe(false);
+    expect('packaged' in (await e.node.status())).toBe(false);
   });
 });
 
@@ -149,5 +165,87 @@ describe('UT-584 CLI の入口は app.getAppPath() の ../cli/dist/main.js で�
     // e: 3 回呼んでも --version を起こすのは 1 回。
     await Promise.all([l.node.status(), l.node.status(), l.node.status()]);
     expect(l.spawned).toHaveLength(1);
+  });
+});
+
+// ---- 配布物(同梱の Node の段。詳細設計 §4.31)----
+
+const B = 'C:\\r\\node\\node.exe';
+const P = 'C:\\p1\\node.EXE';
+const WIN_CLI = 'C:\\a\\cli\\dist\\main.js';
+const X = 'C:\\x\\node.exe';
+
+/** UT-698 の配置(win32・resourcesPath C:\r・PATH C:\p1・PATHEXT .EXE・CLI の入口は在る)。versions はパスごとの --version の答え。 */
+function winLocator(options: { isPackaged: boolean; files: readonly string[]; versions: Readonly<Record<string, Reply>>; env?: NodeJS.ProcessEnv; cli?: boolean }) {
+  return locator({
+    env: { PATH: 'C:\\p1', PATHEXT: '.EXE', ...options.env },
+    platform: 'win32',
+    files: [...options.files, ...(options.cli === false ? [] : [WIN_CLI])],
+    appPath: 'C:\\a\\app',
+    isPackaged: options.isPackaged,
+    resourcesPath: 'C:\\r',
+    reply: (path) => options.versions[path] ?? 'error',
+  });
+}
+
+describe('UT-698 Node の見つけ方の 3 段: BUNDLE_EDITOR_NODE → パッケージのときだけ同梱の Node → PATH。同梱が在るのに使えなければ PATH へ回らず、無ければ PATH へ回る', () => {
+  it('UT-698 a〜h', async () => {
+    const pOk = { [P]: 'v22.18.0\n' };
+    const a = winLocator({ isPackaged: true, files: [B, P], versions: { ...pOk, [B]: 'v22.23.4\n' } });
+    const b = winLocator({ isPackaged: true, files: [B, P], versions: { ...pOk, [B]: 'v22.17.0\n' } });
+    const c = winLocator({ isPackaged: true, files: [B, P], versions: { ...pOk, [B]: 'error' } });
+    const d = winLocator({ isPackaged: true, files: [P], versions: pOk });
+    const e = winLocator({ isPackaged: true, files: [B, P, X], versions: { ...pOk, [B]: 'v22.23.4\n', [X]: 'v22.18.0\n' }, env: { BUNDLE_EDITOR_NODE: X } });
+    const f = winLocator({ isPackaged: false, files: [B, P], versions: { ...pOk, [B]: 'v22.23.4\n' } });
+    const g = winLocator({ isPackaged: true, files: [], versions: {} });
+    const h = locator({ env: { PATH: '/p1' }, platform: 'linux', files: ['/r/node/node', CLI], isPackaged: true, resourcesPath: '/r', appPath: '/a/app' });
+    // 1. 結果。
+    expect(await a.node.locate()).toEqual({ status: { ok: true }, launch: { node: B, cliEntry: WIN_CLI } });
+    expect(await b.node.status()).toMatchObject({ ok: false, reason: 'tooOld', path: B });
+    expect(await c.node.status()).toMatchObject({ ok: false, reason: 'unlaunchable', path: B });
+    expect(await d.node.locate()).toEqual({ status: { ok: true }, launch: { node: P, cliEntry: WIN_CLI } });
+    expect(await e.node.locate()).toEqual({ status: { ok: true }, launch: { node: X, cliEntry: WIN_CLI } });
+    expect(await f.node.locate()).toEqual({ status: { ok: true }, launch: { node: P, cliEntry: WIN_CLI } });
+    expect(await g.node.status()).toMatchObject({ ok: false, reason: 'notFound' });
+    expect(await h.node.locate()).toEqual({ status: { ok: true }, launch: { node: '/r/node/node', cliEntry: CLI } });
+    // 2. --version を起こしたパスの列。
+    expect([a, b, c, d, e, f, g, h].map((x) => x.paths())).toEqual([[B], [B], [B], [P], [X], [P], [], ['/r/node/node']]);
+    // 3. f は B の有無を問わない。
+    expect(f.asked).not.toContain(B);
+  });
+});
+
+describe('UT-699 失敗の NodeStatus には isPackaged が真のときだけ packaged: true を付け、偽ならそのキーを持たない', () => {
+  it('UT-699 a〜d', async () => {
+    const cases = (isPackaged: boolean) => [
+      winLocator({ isPackaged, files: [], versions: {} }),
+      winLocator({ isPackaged, files: [P], versions: { [P]: 'v22.17.0\n' } }),
+      winLocator({ isPackaged, files: [P], versions: { [P]: 'v22.18.0\n' }, cli: false }),
+      winLocator({ isPackaged, files: [P], versions: { [P]: 'v22.18.0\n' } }),
+    ];
+    const packed = await Promise.all(cases(true).map((x) => x.node.status()));
+    const source = await Promise.all(cases(false).map((x) => x.node.status()));
+    expect(source.slice(0, 3)).toEqual([
+      { ok: false, reason: 'notFound' },
+      { ok: false, reason: 'tooOld', version: 'v22.17.0', path: P },
+      { ok: false, reason: 'unlaunchable', path: WIN_CLI },
+    ]);
+    for (const s of source.slice(0, 3)) expect('packaged' in s).toBe(false);
+    expect(packed.slice(0, 3)).toEqual(source.slice(0, 3).map((s) => ({ ...s, packaged: true })));
+    expect(packed[3]).toEqual({ ok: true });
+    expect(source[3]).toEqual({ ok: true });
+  });
+});
+
+describe('UT-W213 同梱の段の残りの枝: 同梱のパスがフォルダなら無いものとして PATH へ回り、空の BUNDLE_EDITOR_NODE は無いものとして同梱を見る', () => {
+  it('UT-W213 a・b', async () => {
+    // a. B はフォルダ(在るファイルの集合に入れない)。
+    const a = winLocator({ isPackaged: true, files: [P], versions: { [P]: 'v22.18.0\n' } });
+    const b = winLocator({ isPackaged: true, files: [B, P], versions: { [B]: 'v22.23.4\n', [P]: 'v22.18.0\n' }, env: { BUNDLE_EDITOR_NODE: '' } });
+    expect(await a.node.locate()).toEqual({ status: { ok: true }, launch: { node: P, cliEntry: WIN_CLI } });
+    expect(await b.node.locate()).toEqual({ status: { ok: true }, launch: { node: B, cliEntry: WIN_CLI } });
+    expect(a.paths()).toEqual([P]);
+    expect(b.paths()).toEqual([B]);
+    expect(a.asked).toContain(B);
   });
 });

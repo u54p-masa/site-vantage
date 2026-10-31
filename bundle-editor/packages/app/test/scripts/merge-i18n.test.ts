@@ -1,4 +1,4 @@
-// scripts/merge-i18n.ts と実物の辞書(詳細設計 §3.11。test-unit/app-main.yml の UT-537・UT-538)。
+// scripts/merge-i18n.ts と実物の辞書(詳細設計 §3.11・§3.19。test-unit/app-main.yml の UT-537・UT-538、app-package.yml の UT-703)。
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -71,5 +71,18 @@ describe('UT-538 実物の辞書: アプリの名前空間が設計どおりで�
     const keys = new Set(sources.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(literal)].map((m) => m[1]!)));
     expect(keys.size).toBeGreaterThan(0);
     expect([...keys].filter((k) => !has(k))).toEqual([]);
+  });
+});
+
+describe('UT-703 実物の辞書に配布物の 4 つのキーが在り、版の文言は差し込みの名前を持つ', () => {
+  it('UT-703', () => {
+    const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+    const names = (text: unknown): Set<string> => new Set([...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string));
+    const values = { appVersion: dict['view']?.['appVersion'], appBuild: dict['view']?.['appBuild'], bundledUnusable: dict['edit']?.['nodeBundledUnusable'], bundledShort: dict['edit']?.['nodeBundledShort'] };
+    for (const v of Object.values(values)) expect(typeof v === 'string' && v !== '').toBe(true);
+    expect(names(values.appVersion)).toEqual(new Set(['version']));
+    expect(names(values.appBuild)).toEqual(new Set(['version', 'commit', 'date']));
+    expect(names(values.bundledUnusable).size).toBe(0);
+    expect(names(values.bundledShort).size).toBe(0);
   });
 });

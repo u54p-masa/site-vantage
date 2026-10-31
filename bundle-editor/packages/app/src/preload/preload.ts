@@ -80,6 +80,7 @@ const bridge: BundleEditorBridge = {
     ipcRenderer.on(CHANNELS.exportEvent, fn);
     return () => ipcRenderer.removeListener(CHANNELS.exportEvent, fn);
   },
+  appInfo: () => ipcRenderer.invoke(CHANNELS.appInfo),
 };
 
 contextBridge.exposeInMainWorld('bundleEditor', bridge);

@@ -35,5 +35,7 @@ describe('UT-431 口の定義: 優先度の列・op・アプリのコード・�
     expect(channels).toContain('be:reader:port');
     for (const key of ['exportOutputDialog', 'exportConfirmOverwrite', 'exportStart', 'exportAbort', 'exportEvent'] as const) expect(CHANNELS[key].startsWith('be:export:')).toBe(true);
     expect(CHANNELS.nodeStatus.startsWith('be:node:')).toBe(true);
+    // appInfo のチャネルは be:app:info(詳細設計 §3.19)。
+    expect(CHANNELS.appInfo).toBe('be:app:info');
   });
 });

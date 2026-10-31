@@ -39,6 +39,7 @@ describe('UT-529 preload は BundleEditorBridge の口だけを出し、引数�
         'exportStart',
         'exportAbort',
         'onExportEvent',
+        'appInfo',
       ]),
     );
     expect(Object.values(api)).not.toContain(ipcRenderer);
@@ -62,8 +63,12 @@ describe('UT-529 preload は BundleEditorBridge の口だけを出し、引数�
     await api.confirmUnsaved('openBundle');
     await api.commitReader(2);
     api.setDirty(true);
+    await api.appInfo();
     const channels = [...ipcRenderer.invoke.mock.calls.map((c) => c[0]), ...ipcRenderer.send.mock.calls.map((c) => c[0])];
-    expect(channels).toHaveLength(3);
+    expect(channels).toHaveLength(4);
+    // appInfo は be:app:info を引数なしで invoke する。
+    expect(ipcRenderer.invoke.mock.calls).toContainEqual([CHANNELS.appInfo]);
+    expect(CHANNELS.appInfo).toBe('be:app:info');
     expect(channels.every((c) => String(c).startsWith('be:'))).toBe(true);
     const port = { p: 1 };
     ipcRenderer.emit(CHANNELS.readerPort, { ports: [port] }, { generation: 2 });

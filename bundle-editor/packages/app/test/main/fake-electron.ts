@@ -98,6 +98,7 @@ export function createFakeElectron(options: { lock?: boolean; isPackaged?: boole
   const app = Object.assign(new EventEmitter(), {
     isPackaged: options.isPackaged ?? false,
     getAppPath: vi.fn(() => '/fake/app'),
+    getVersion: vi.fn(() => '0.1.0'),
     setName: vi.fn((n: string) => calls.push(`setName:${n}`)),
     requestSingleInstanceLock: vi.fn(() => options.lock ?? true),
     quit: vi.fn(() => calls.push('quit')),

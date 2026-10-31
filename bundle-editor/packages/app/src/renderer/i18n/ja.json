@@ -33,6 +33,8 @@
   },
   "view": {
     "openPrompt": "bundle を開いてください",
+    "appVersion": "v{version}",
+    "appBuild": "v{version} · {commit} · {date}",
     "opening": "bundle を開いています…",
     "noPanorama": "表示できる地点がありません。点群表示は選べます",
     "panoFailed": "この地点は表示できません: {reason}",
@@ -128,10 +130,12 @@
     "overlayFailed": "投影の範囲を求められません({message})",
     "previewFailed": "プレビューを作れません({message})",
     "nodeNotFound": "Node.js 22.18 以上が見つからないため、投影の重ね表示・写るパノラマの数え上げ・ぼかしのプレビュー・書き出しは使えません。Node.js を入れるか、環境変数 BUNDLE_EDITOR_NODE に場所を指定して、アプリを起動し直してください",
+    "nodeBundledUnusable": "同梱の Node.js を使えないため、投影の重ね表示・写るパノラマの数え上げ・ぼかしのプレビュー・書き出しは使えません。配布物の exe を置き直して、アプリを起動し直してください",
     "nodeTooOld": "見つかった Node.js は {version} です",
     "nodePath": "{path}",
     "serviceStopped": "マスクを計算するプロセスが止まったため、投影の重ね表示・写るパノラマの数え上げ・ぼかしのプレビュー・書き出しを止めました。bundle を開き直すと再開します",
     "nodeShort": "Node.js 22.18 以上が必要です",
+    "nodeBundledShort": "同梱の Node.js を使えません",
     "countFailed": "写るパノラマを数えられません({message})"
   },
   "maskList": {

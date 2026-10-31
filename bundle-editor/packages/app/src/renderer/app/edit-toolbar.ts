@@ -1,7 +1,7 @@
 // 道具の列と知らせの行(機能設計 §2.17・§2.19・§2.21)。表示ごとの道具と、点の強調・ぼかしのプレビューの切り替え。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { EditStore, type EditTool } from '../services/edit-store.service.ts';
-import { ExportSession } from '../services/export-session.service.ts';
+import { ExportSession, nodeShortText } from '../services/export-session.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 
@@ -37,7 +37,7 @@ const NOTICE_KEYS = { selfIntersect: 'edit.rejectSelfIntersect', pole: 'edit.rej
       @if (nav.mode() === 'cloud') {
         <label><input type="checkbox" data-testid="toggle-highlight" [checked]="edit.highlight()" (change)="edit.highlight.set(!edit.highlight())" />{{ i18n.t('edit.highlight') }}</label>
       } @else {
-        <label [title]="previewDisabled() ? i18n.t('edit.nodeShort') : ''">
+        <label [title]="previewDisabled() ? previewHint() : ''">
           <input type="checkbox" data-testid="toggle-preview" [disabled]="previewDisabled()" [checked]="edit.preview()" (change)="edit.preview.set(!edit.preview())" />{{ i18n.t('edit.preview') }}
         </label>
       }
@@ -58,6 +58,8 @@ export class EditToolbar {
   protected readonly edit = inject(EditStore);
   readonly #export = inject(ExportSession);
   protected readonly tools = computed(() => TOOLS[this.nav.mode()]);
+  /** プレビューを押せない理由(Node が使えなければ起こし方で選んだ文言、ヘルパーを待つ間は edit.nodeShort。詳細設計 §3.19)。 */
+  protected readonly previewHint = computed(() => nodeShortText(this.#export.node(), (key, params) => this.i18n.t(key, params)) ?? this.i18n.t('edit.nodeShort'));
   protected readonly previewDisabled = computed(() => this.#export.node()?.ok !== true || this.#export.serviceState() !== 'ready');
   protected readonly notice = computed(() => {
     const n = this.edit.notice();

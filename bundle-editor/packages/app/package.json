@@ -12,7 +12,8 @@
     "build:dev": "node scripts/build.ts",
     "start": "npm run build:dev && electron .",
     "test:e2e": "npm run build && xvfb-run -a playwright test",
-    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.renderer.json && tsc -p tsconfig.test.json"
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.renderer.json && tsc -p tsconfig.test.json",
+    "package:win": "node scripts/package-win.ts"
   },
   "dependencies": {
     "@angular/common": "22.2.1",
@@ -31,7 +32,10 @@
     "@angular/compiler-cli": "22.2.1",
     "@playwright/test": "1.64.1",
     "@types/three": "0.186.0",
+    "7zip-bin": "5.2.0",
     "electron": "44.7.2",
-    "esbuild": "0.28.2"
+    "electron-builder": "26.17.0",
+    "esbuild": "0.28.2",
+    "yauzl": "3.4.0"
   }
 }

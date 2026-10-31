@@ -3,7 +3,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { EditStore } from '../services/edit-store.service.ts';
-import { ExportSession } from '../services/export-session.service.ts';
+import { ExportSession, nodeShortText } from '../services/export-session.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
@@ -61,7 +61,7 @@ export class TopBar {
   protected readonly exporter = inject(ExportSession);
   readonly #session = inject(BundleSession);
   /** 書き出しを押せない理由(Node が使えないとき)。 */
-  protected readonly exportHint = computed(() => (this.exporter.node()?.ok === false ? this.i18n.t('edit.nodeShort') : ''));
+  protected readonly exportHint = computed(() => nodeShortText(this.exporter.node(), (key, params) => this.i18n.t(key, params)) ?? '');
   readonly #project = inject(ProjectStore);
   protected readonly menu = signal<'open' | 'save' | null>(null);
   protected readonly hasBundle = computed(() => this.#session.summary() !== null);

@@ -1,11 +1,12 @@
-// renderer/services/export-session.service.ts(詳細設計 §5.25・§5.26・§4.26。test-unit/app-edit.yml の UT-620・UT-W167、app-edit-branches.yml の UT-W179)。
+// renderer/services/export-session.service.ts(詳細設計 §5.25・§5.26・§4.26・§3.19。test-unit/app-edit.yml の UT-620・UT-W167、app-edit-branches.yml の UT-W179、app-package.yml の UT-702)。
 import { MessageChannel } from 'node:worker_threads';
 import { signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
 import { BundleSession, type SessionBridge } from '../../../src/renderer/services/bundle-session.service.ts';
 import type { MaskCheckOutputValue, MaskRequests } from '../../../src/renderer/services/edit-ports.ts';
-import { ExportSession, type ExportSessionDeps } from '../../../src/renderer/services/export-session.service.ts';
+import { ExportSession, nodeNoticeText, nodeShortText, type ExportSessionDeps } from '../../../src/renderer/services/export-session.service.ts';
+import type { NodeStatus } from '../../../src/shared/bridge-api.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
 import type { ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { ToReader } from '../../../src/shared/protocol.ts';
@@ -385,5 +386,49 @@ describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開
     w.ex.emit({ kind: 'aborted' });
     w.ex.emit(progress);
     expect(w.exportSession.row()).toEqual({ state: 'aborted' });
+  });
+});
+
+describe('UT-702 Node の知らせの文言は packaged の有無で選び、状態の欄は nodeBundledUnusable か nodeNotFound、上のバーと道具の列は nodeBundledShort か nodeShort で、tooOld・path の添えはどちらにも続ける', () => {
+  it('UT-702 a〜f', () => {
+    const record = () => {
+      const calls: { key: string; params: Readonly<Record<string, unknown>> | undefined }[] = [];
+      return { calls, t: (key: string, params?: Readonly<Record<string, unknown>>) => (calls.push({ key, params }), key) };
+    };
+    const a: NodeStatus = { ok: false, reason: 'notFound' };
+    const c: NodeStatus = { ok: false, reason: 'tooOld', version: 'v20.1.0' };
+    const cases: NodeStatus[] = [
+      a,
+      { ...a, packaged: true },
+      c,
+      { ...c, packaged: true },
+      { ok: false, reason: 'unlaunchable', path: 'C:\\r\\node\\node.exe', packaged: true },
+      { ok: true },
+    ];
+    const notice = cases.map((s) => {
+      const r = record();
+      const text = nodeNoticeText(s, r.t);
+      return { text, keys: r.calls };
+    });
+    const short = cases.map((s) => {
+      const r = record();
+      const text = nodeShortText(s, r.t);
+      return { text, keys: r.calls };
+    });
+    // 1. 先頭のキーと短い文言のキー。
+    expect(notice.slice(0, 5).map((n) => n.keys[0]?.key)).toEqual(['edit.nodeNotFound', 'edit.nodeBundledUnusable', 'edit.nodeNotFound', 'edit.nodeBundledUnusable', 'edit.nodeBundledUnusable']);
+    expect(short.slice(0, 5).map((n) => n.keys.map((k) => k.key))).toEqual([['edit.nodeShort'], ['edit.nodeBundledShort'], ['edit.nodeShort'], ['edit.nodeBundledShort'], ['edit.nodeBundledShort']]);
+    // 2. 添え: c・d は nodeTooOld、e は nodePath、a・b は無し。f は何も出さない。
+    expect(notice.slice(0, 5).map((n) => n.keys.slice(1))).toEqual([
+      [],
+      [],
+      [{ key: 'edit.nodeTooOld', params: { version: 'v20.1.0' } }],
+      [{ key: 'edit.nodeTooOld', params: { version: 'v20.1.0' } }],
+      [{ key: 'edit.nodePath', params: { path: 'C:\\r\\node\\node.exe' } }],
+    ]);
+    expect(notice[3]?.text).toBe('edit.nodeBundledUnusable edit.nodeTooOld');
+    expect(notice[0]?.text).toBe('edit.nodeNotFound');
+    expect(notice[5]).toEqual({ text: null, keys: [] });
+    expect(short[5]).toEqual({ text: null, keys: [] });
   });
 });

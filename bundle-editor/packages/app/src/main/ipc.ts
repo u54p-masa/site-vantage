@@ -1,6 +1,7 @@
 // ipc の受け口(詳細設計 §3.9・§3.14)。送り手がアプリのウィンドウで、フレームの URL が app://bundle-editor/ で始まるものにだけ応じる。
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import {
+  type AppInfo,
   CHANNELS,
   CONFIRM_KINDS,
   type ConfirmKind,
@@ -29,6 +30,7 @@ export interface IpcHandlers {
   exportConfirmOverwrite(targets: OverwriteTargets): Promise<boolean>;
   exportStart(args: ExportStartArgs): Promise<ExportStartResult>;
   exportAbort(): void;
+  appInfo(): Promise<AppInfo>;
 }
 
 
@@ -83,6 +85,7 @@ export function registerIpc(ipcMain: IpcMain, getApp: () => WebContents | null, 
     return handlers.exportStart(args);
   });
   handle(CHANNELS.exportAbort, () => handlers.exportAbort());
+  handle(CHANNELS.appInfo, () => handlers.appInfo());
   ipcMain.on(CHANNELS.setDirty, (event, dirty: unknown) => {
     if (!isTrustedSender(event, getApp()) || typeof dirty !== 'boolean') return;
     handlers.setDirty(dirty);

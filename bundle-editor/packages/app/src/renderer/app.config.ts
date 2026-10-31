@@ -3,6 +3,7 @@ import { InjectionToken, effect, inject, provideAppInitializer, provideZonelessC
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import type { BundleEditorBridge } from '../shared/bridge-api.ts';
+import { AppInfoService } from './services/app-info.service.ts';
 import { getBridge } from './services/bridge.service.ts';
 import { BundleSession } from './services/bundle-session.service.ts';
 import { CloudSettings } from './services/cloud-settings.service.ts';
@@ -55,6 +56,13 @@ export const appConfig: ApplicationConfig = {
     { provide: BRIDGE, useFactory: () => getBridge(window as unknown as { bundleEditor?: BundleEditorBridge }) },
     { provide: ReaderPortReceiver, useFactory: () => new ReaderPortReceiver(window as never) },
     { provide: CloudSettings, useFactory: () => new CloudSettings() },
+    {
+      provide: AppInfoService,
+      useFactory: () => {
+        const i18n = inject(I18nService);
+        return new AppInfoService({ bridge: inject(BRIDGE), t: (key, params) => i18n.t(key, params) });
+      },
+    },
     { provide: NavigationService, useFactory: () => new NavigationService() },
     { provide: ErrorMessageService, useFactory: () => {
       const i18n = inject(I18nService);

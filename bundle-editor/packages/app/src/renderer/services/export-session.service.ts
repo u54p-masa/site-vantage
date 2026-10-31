@@ -24,6 +24,32 @@ export type ExportDialogError =
   | { readonly kind: 'unavailable' }
   | { readonly kind: 'error'; readonly error: ProtocolError };
 
+/** 文言を引く口(I18nService.t)。 */
+type Translate = (key: string, params?: Readonly<Record<string, unknown>>) => string;
+
+/** Node の失敗の添え(版が古いときの版か、起こせなかったパス)。 */
+function nodeExtra(node: Extract<NodeStatus, { ok: false }>, t: Translate): string {
+  if (node.reason === 'tooOld') return t('edit.nodeTooOld', { version: node.version ?? '' });
+  return node.path !== undefined ? t('edit.nodePath', { path: node.path }) : '';
+}
+
+/**
+ * 状態の欄の Node の知らせ(機能設計 §2.27・詳細設計 §3.19)。配布物から起こしたとき(packaged)は配布物向けの文言を選び、添えはどちらにも続ける。
+ * 使えるか、まだ確かめていなければ null。
+ */
+export function nodeNoticeText(node: NodeStatus | null, t: Translate): string | null {
+  if (node === null || node.ok) return null;
+  const lead = t(node.packaged === true ? 'edit.nodeBundledUnusable' : 'edit.nodeNotFound');
+  const extra = nodeExtra(node, t);
+  return extra === '' ? lead : `${lead} ${extra}`;
+}
+
+/** 上のバーの「書き出し」と道具の列のプレビューに出す短い理由。使えるか、まだ確かめていなければ null。 */
+export function nodeShortText(node: NodeStatus | null, t: Translate): string | null {
+  if (node === null || node.ok) return null;
+  return t(node.packaged === true ? 'edit.nodeBundledShort' : 'edit.nodeShort');
+}
+
 export interface ExportSessionDeps {
   readonly exporter: ExportBridge;
   readonly requests: Pick<MaskRequests, 'checkOutput'>;

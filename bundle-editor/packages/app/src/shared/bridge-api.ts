@@ -20,6 +20,8 @@ export const CHANNELS = {
   exportAbort: 'be:export:abort',
   exportEvent: 'be:export:event',
   nodeStatus: 'be:node:status',
+  // 版の表示(詳細設計 §3.19)。
+  appInfo: 'be:app:info',
 } as const;
 
 export const CONFIRM_KINDS = ['openBundle', 'openProject', 'newProject', 'closeBundle'] as const;
@@ -31,10 +33,22 @@ export const READER_PORT_MESSAGE = 'bundle-editor:reader-port';
 /** アプリのオリジン。 */
 export const APP_ORIGIN = 'app://bundle-editor';
 
-/** Node の確かめの結果(§3.14・§4.29)。 */
+/** Node の確かめの結果(§3.14・§4.29)。packaged は配布物から起こしたときの失敗にだけ付く(§3.19)。 */
 export type NodeStatus =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'notFound' | 'tooOld' | 'unlaunchable'; readonly version?: string; readonly path?: string };
+  | {
+      readonly ok: false;
+      readonly reason: 'notFound' | 'tooOld' | 'unlaunchable';
+      readonly version?: string;
+      readonly path?: string;
+      readonly packaged?: true;
+    };
+
+/** アプリの版と、配布物から起こして出自の記録を読めたときだけその要点(§3.19)。 */
+export interface AppInfo {
+  readonly version: string;
+  readonly build: { readonly commit: string; readonly builtAt: string } | null;
+}
 
 /** exportStart の引数(3 つとも絶対パス。force は上書きを確認したときだけ真)。 */
 export interface ExportStartArgs {
@@ -81,6 +95,8 @@ export interface BundleEditorBridge {
   /** 中止を始める(書き出し中でなければ何もしない)。 */
   exportAbort(): Promise<void>;
   onExportEvent(listener: (event: ExportEvent) => void): () => void;
+  /** アプリの版と出自の記録(メインが起動時に 1 度だけ作る)。 */
+  appInfo(): Promise<AppInfo>;
 }
 
 /**

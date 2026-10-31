@@ -1,6 +1,7 @@
 // 起動時に 1 度だけ Node を確かめる(詳細設計 §4.29・機能設計 §4.27)。重ね表示・数え上げ・プレビュー・書き出しは Electron の外の Node で
 // CLI を起こすので、その Node と CLI の入口をここで決める。
-// 見つけ方: BUNDLE_EDITOR_NODE があればそれだけを見る(無ければ unlaunchable で PATH へ回らない)。無ければ PATH を順に探す(win32 は PATHEXT を付ける)。
+// 見つけ方(§4.31): BUNDLE_EDITOR_NODE があればそれだけを見る(無ければ unlaunchable で PATH へ回らない)。次に配布物から起こしたときだけ同梱の Node を見る
+// (在れば PATH より先に使い、使えなければ PATH へ回らない)。無ければ PATH を順に探す(win32 は PATHEXT を付ける)。
 // シェルの which・where は使わない(シェルを通さず、OS で振る舞いを変えないため)。版は --version で起こして 22.18 以上を使う(5 秒で打ち切る)。
 import { spawn, type StdioOptions } from 'node:child_process';
 import { statSync } from 'node:fs';
@@ -48,6 +49,10 @@ export interface NodeLocatorDeps {
   readonly spawn: SpawnLike;
   /** 在るファイルか(既定は statSync)。 */
   readonly isFile?: (path: string) => boolean;
+  /** app.isPackaged(配布物から起こしたか)。真のときだけ同梱の Node を見て、失敗に packaged を付ける。 */
+  readonly isPackaged: boolean;
+  /** process.resourcesPath。同梱の Node は <resourcesPath>/node/node.exe(win32 以外は node)。 */
+  readonly resourcesPath: string;
 }
 
 /** 確かめの結果。launch は Node と CLI の入口がどちらも使えるときだけ。 */
@@ -104,7 +109,7 @@ export class NodeLocator {
     return this.#deps.platform === 'win32' ? path.win32 : path.posix;
   }
 
-  /** Node の候補(BUNDLE_EDITOR_NODE か PATH を順に)。見つからなければ notFound / unlaunchable。 */
+  /** Node の候補(BUNDLE_EDITOR_NODE → 同梱の Node(パッケージのときだけ)→ PATH を順に)。見つからなければ notFound / unlaunchable。 */
   #find(): { readonly node: string } | NodeStatus {
     const isFile = this.#deps.isFile ?? defaultIsFile;
     const explicit = this.#deps.env[NODE_ENV];
@@ -113,6 +118,10 @@ export class NodeLocator {
     }
     const p = this.#path;
     const win = this.#deps.platform === 'win32';
+    if (this.#deps.isPackaged) {
+      const bundled = p.join(this.#deps.resourcesPath, 'node', win ? 'node.exe' : 'node');
+      if (isFile(bundled)) return { node: bundled };
+    }
     const names = win ? (this.#deps.env['PATHEXT'] ?? DEFAULT_PATHEXT).split(';').filter((e) => e !== '').map((e) => `node${e}`) : ['node'];
     const dirs = (this.#deps.env['PATH'] ?? (win ? this.#deps.env['Path'] : undefined) ?? '').split(p.delimiter).filter((d) => d !== '');
     for (const dir of dirs) {
@@ -125,6 +134,13 @@ export class NodeLocator {
   }
 
   async #locate(): Promise<NodeLocation> {
+    const located = await this.#locateOnce();
+    // 配布物から起こしたときの失敗には packaged を付ける(レンダラが配布物向けの文言を選ぶ。§3.19)。
+    if (this.#deps.isPackaged && !located.status.ok) return { status: { ...located.status, packaged: true }, launch: null };
+    return located;
+  }
+
+  async #locateOnce(): Promise<NodeLocation> {
     const found = this.#find();
     if (!('node' in found)) return { status: found, launch: null };
     const checked = await this.#checkVersion(found.node);

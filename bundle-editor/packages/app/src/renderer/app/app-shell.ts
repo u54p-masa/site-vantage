@@ -8,6 +8,7 @@ import { NavigationService } from '../services/navigation.service.ts';
 import { OverlayService } from '../services/overlay.service.ts';
 import { PreviewService } from '../services/preview.service.ts';
 import { ExportDialog } from './export-dialog.ts';
+import { AppInfoService } from '../services/app-info.service.ts';
 import { BRIDGE } from '../app.config.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -74,6 +75,7 @@ export class AppShell {
     });
     inject(DestroyRef).onDestroy(off);
     void this.exporter.loadNodeStatus();
+    void inject(AppInfoService).load();
     // 値の変化: 重ね表示は形・高さ・処理の変化で、数え上げは新しい鍵で、プレビューはマスクと書き出し設定の変化で求め直す。
     effect(() => {
       this.#edit.value();

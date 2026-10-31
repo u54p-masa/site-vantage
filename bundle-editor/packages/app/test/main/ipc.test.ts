@@ -1,4 +1,4 @@
-// main/ipc.ts(詳細設計 §3.9・§3.14。test-unit/app-main.yml の UT-528、test-unit/app-edit-process.yml の UT-578)。
+// main/ipc.ts(詳細設計 §3.9・§3.14・§3.19。test-unit/app-main.yml の UT-528、test-unit/app-edit-process.yml の UT-578、app-package.yml の UT-700)。
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IpcMain, WebContents } from 'electron';
@@ -12,6 +12,7 @@ const exportNoop = {
   exportConfirmOverwrite: async () => false,
   exportStart: async () => 'started' as const,
   exportAbort: () => undefined,
+  appInfo: async () => ({ version: '0.1.0', build: null }),
 };
 
 afterEach(() => {
@@ -156,6 +157,7 @@ describe('UT-578 書き出しと Node の ipc・preload の口は引数を検査
       exportConfirmOverwrite: async (t) => (called.push(['exportConfirmOverwrite', t]), false),
       exportStart: async (a) => (called.push(['exportStart', a]), 'started'),
       exportAbort: () => void called.push(['exportAbort']),
+      appInfo: async () => ({ version: '0.1.0', build: null }),
     };
     registerIpc(ipcMain, () => app, impl);
     const trusted = { sender: app, senderFrame: { url: 'app://bundle-editor/index.html' } };
@@ -217,5 +219,36 @@ describe('UT-578 書き出しと Node の ipc・preload の口は引数を検査
       await settle(api.exportStart({ input: '/a', project: '/p', output: '/o/out.bundle', force: 'yes' } as never)),
     ]).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
     expect(ipcRenderer.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-700 メインは appInfo を be:app:info で信頼できる送り手にだけ返し、起動時に作った値をそのまま返す', () => {
+  it('UT-700 a・b', async () => {
+    const I1 = { version: '0.4.0', build: { commit: '0123456789abcdef0123456789abcdef01234567', builtAt: '2026-10-31T03:04:05.000Z' } };
+    const I2 = { version: '0.4.0', build: null };
+    for (const info of [I1, I2]) {
+      const invokeHandlers = new Map<string, (...a: unknown[]) => unknown>();
+      const ipcMain = { handle: (ch: string, h: (...a: unknown[]) => unknown) => invokeHandlers.set(ch, h), on: vi.fn() } as unknown as IpcMain;
+      const app = {} as WebContents;
+      const noop = async () => null;
+      registerIpc(ipcMain, () => app, {
+        openBundleDialog: noop,
+        openProjectDialog: noop,
+        saveProjectDialog: noop,
+        confirmUnsaved: async () => 'cancel',
+        startReader: async () => 1,
+        commitReader: async () => undefined,
+        discardReader: async () => undefined,
+        setDirty: () => undefined,
+        saveBeforeCloseResult: () => undefined,
+        ...exportNoop,
+        appInfo: () => Promise.resolve(info),
+      });
+      const handler = invokeHandlers.get(CHANNELS.appInfo)!;
+      // a. 信頼できる送り手から 2 回。
+      for (let i = 0; i < 2; i++) expect(await handler({ sender: app, senderFrame: { url: 'app://bundle-editor/index.html' } })).toEqual(info);
+      // b. フレームの URL が https://example.com/ の送り手は拒否する。
+      expect(() => handler({ sender: app, senderFrame: { url: 'https://example.com/' } })).toThrow();
+    }
   });
 });

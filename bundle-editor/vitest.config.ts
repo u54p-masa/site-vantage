@@ -19,13 +19,14 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       // アプリのビルドの scripts も数える。除外は test-unit.yml の meta.coverage_target どおり:
-      // worker スレッドの入口(core の workers と CLI の mask-service)、アプリの部品(renderer/app/)・描画のクラス・配線(main.ts・reader-entry.ts・renderer の起動と設定)。
+      // worker スレッドの入口(core の workers と CLI の mask-service)、アプリの部品(renderer/app/)・描画のクラス・配線(main.ts・reader-entry.ts・renderer の起動と設定・配布物の組み立ての入口 package-win.ts)。
       // view-controller.ts は PanoView(段の差し替え・フェード)と CloudControls(OrbitControls)を束ねる描画の側、pano-node.ts は PanoView の地点ごとのメッシュ。
       include: ['packages/*/src/**/*.ts', 'packages/app/scripts/**/*.ts'],
       exclude: [
         'packages/core/src/workers/worker-entry.ts',
         'packages/cli/src/mask-service/worker-entry.ts',
         'packages/app/src/main/main.ts',
+        'packages/app/scripts/package-win.ts',
         'packages/app/src/reader/reader-entry.ts',
         'packages/app/src/renderer/main.ts',
         'packages/app/src/renderer/app.config.ts',

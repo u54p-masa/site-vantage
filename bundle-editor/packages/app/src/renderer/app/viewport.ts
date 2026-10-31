@@ -1,5 +1,6 @@
 // 中央のビュー(機能設計 §2.9〜§2.12)。three.js のビューと、その上の文言(状態・段・点群の設定・マーカーの吹き出し)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, untracked, viewChild, type OnDestroy } from '@angular/core';
+import { AppInfoService } from '../services/app-info.service.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { CloudSettings } from '../services/cloud-settings.service.ts';
 import { ErrorMessageService } from '../services/error-message.service.ts';
@@ -30,7 +31,12 @@ import { EditViewRef } from './edit-view-ref.ts';
       }
     }
     @if (message(); as m) {
-      <div class="message" data-testid="view-message">{{ m }}</div>
+      <div class="message" data-testid="view-message">
+        <span>{{ m }}</span>
+        @if (session.summary() === null && appInfo.text(); as v) {
+          <span class="app-version" data-testid="view-app-version">{{ v }}</span>
+        }
+      </div>
     }
     @if (hoverLabel(); as h) {
       <div class="hover" [style.left.px]="h.x + 12" [style.top.px]="h.y - 8">{{ h.text }}</div>
@@ -63,7 +69,8 @@ import { EditViewRef } from './edit-view-ref.ts';
     :host { position: relative; display: block; overflow: hidden; background: #111214; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     .message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center;
-      color: var(--text); pointer-events: none; font-size: 15px; text-shadow: 0 1px 2px #000; }
+      flex-direction: column; gap: 6px; color: var(--text); pointer-events: none; font-size: 15px; text-shadow: 0 1px 2px #000; }
+    .app-version { color: var(--muted); font-size: 11px; }
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; }
     .badge { position: absolute; right: 8px; top: 8px; padding: 2px 8px; background: rgba(30, 31, 34, 0.85); border-radius: 3px; }
@@ -75,6 +82,7 @@ export class Viewport implements OnDestroy {
   protected readonly nav = inject(NavigationService);
   protected readonly session = inject(BundleSession);
   protected readonly settings = inject(CloudSettings);
+  protected readonly appInfo = inject(AppInfoService);
   readonly #errors = inject(ErrorMessageService);
   readonly #edit = inject(EditStore);
   readonly #overlay = inject(OverlayService);
