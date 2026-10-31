@@ -43,10 +43,10 @@ flow: impl-first
 
 ## 4. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 影響層の設計を修正(推奨案で決定済み。§2.2)
-- [ ] 2. 人間が設計変更を承認(Codex の上流レビューは通さない)
-- [ ] 3. 詳細設計 + 単体試験仕様を修正
-- [ ] 4. 実装 → 単体試験
+- [x] 1. 影響層の設計を修正(推奨案で決定済み。§2.2)
+- [x] 2. 人間が設計変更を承認(Codex の上流レビューは通さない)
+- [x] 3. 詳細設計 + 単体試験仕様を修正
+- [x] 4. 実装 → 単体試験
 - [ ] 5. 【対話】実物レビュー
 - [ ] 6. 総合・機能試験仕様を修正(**正は設計書、実装を根拠にしない**)
 - [ ] 7. 総合試験仕様レビュー(Codex・1 回)+ 指摘反映
@@ -56,3 +56,9 @@ flow: impl-first
 
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。表示の見た目と使い勝手が論点のため。
 - 既知の問題(2026-10-31 の原因調査。debugger による分析のみ・修正なし): VLX のサンプル(level-scan)はサイト地図と地点が合わない(最深段の不透明な画素に載る地点 17/51)。原因はアプリではなく bundle のデータの食い違い。サイト地図はデータセットをサイトへ回転 −103.0°・ずれ (7.157, −9.902) m で置いた状態で描かれている(点群の上位ノード約 73 万点と地図の FFT 相関で一意に特定。当てると 51/51)が、alignment.json の site_transform・anchors・quality_voxels_sidecar はすべて恒等で、その変換は bundle のどこにも無い。M6 は site_transform で 91/91 合い、今の置き方の規則(01-03 §2.9)と地点の求め方は正しい。経緯の仮説: IVION で地図を作った後に位置合わせが戻された、または書き出しが位置合わせ前の値を書いた(alignment.json 06:28・info.xml と nvr 06:35)。対処案: A) IVION で位置合わせを確かめて書き出し直す(ユーザーに確認を依頼)、B) 地図と地点が合わない bundle で開いたときに警告(SITE_MAP_MISALIGNED。地点の載る割合が閾値未満)を出す(新しい要件。ユーザーの判断待ち)、C) 手で合わせる UI(規模大。推奨しない)。
+- 更新したドキュメント: 要件 REQ-20・REQ-23・REQ-37・AC-15・AC-37〜39、機能設計 02 §2.6〜§2.13(§2.7.1・§2.13.1・§2.13.2 を新設)・04 §4.9〜§4.16、詳細設計 01-03 §1.5・§2.8・§2.9・§3.8・§3.10・§3.11・04-05 §4.21〜§4.24・§5.12・§5.14・§5.16・§5.18、単体試験 app-sitemap.yml・app-floors.yml(UT-730〜747・750〜764・UT-W230〜232・W240〜243)・nvr.yml、既存 14 件を直した。
+- 設計変更の承認: interactive: false。ユーザー指示「可能な限り推奨で続けて」により推奨案で決め、要件の清書で出た要確認(パノラマ表示のマーカーは絞らない・別の階を選ぶと最寄りの地点へ移る・全階の地図は今の地点の階)はオーケストレータが決め、ユーザーが「OK」と応じた。
+- 主な実装(e529c83a3 ほか): core の NvrArchive.parseContainer、shared/site-map.ts・floors.ts、reader/site-map.ts・site-model.ts・cloud-store.ts(spacing)、renderer の FloorService・cloud-material.ts(ノードごとの ShaderMaterial・z の範囲)・point-size.ts・lod-selector.ts・point-pick.ts・map/site-map-plan.ts・site-map-layer.ts・map-model.ts・top-bar.ts の floor-select・dataset-list の薄め。
+- **実施記録**
+  - 単体試験(2026-10-31 / devcontainer): 対象 51 件 pass、カバレッジの補いの UT-W241〜243 も pass。新モジュールの分岐は shared/site-map.ts・point-size.ts・floors.ts・reader/site-map.ts・floor.service.ts が 100%、site-map-plan.ts 91.66%(目標 85%)。全テスト 140 ファイル 1,240 本・型検査・production ビルドは実装時に pass(実装者の報告)。
+  - 画面の撮影(2026-10-31 / devcontainer の Electron・SwiftShader): temp/bundle-editor-repro-floors/。M6 は 10FL のサイト地図に地点 91/91 が載り、9FL を選ぶと点群が階の範囲で切れ、アダプティブで近い点が大きくなる。VLX はフロアセレクタが出ず(階 1 つ)、サイト地図は出るが地点と合わない(上の既知の問題)。地図を拡大するとタイルの継ぎ目に細い線が見える(未対処)。
