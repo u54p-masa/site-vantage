@@ -1,5 +1,6 @@
-// 階の判定とマーカーの候補(詳細設計 §2.9・§4.21、機能設計 §2.11・§2.13)。
+// 階の判定・マーカーの候補・フロアセレクタの判定(詳細設計 §2.9・§4.21・§4.22、機能設計 §2.7.1・§2.11・§2.13)。
 import type { Vec3 } from './pano-geometry.ts';
+import { firstPanorama } from './summary.ts';
 
 /** 階の高さの範囲(下端を含み上端を含まない)。scs_z_min の昇順に並べたものを渡す。 */
 export interface FloorRange {
@@ -53,8 +54,6 @@ export function isMarkerPoint(p: { readonly hidden: boolean; readonly hasNvr: bo
 
 /** 水平の距離の閾値(m)。機能設計 §2.11。 */
 export const MARKER_DISTANCE_M = 10;
-/** 階の情報が無い bundle で同じ階とみなす高さの差(m)。 */
-export const SAME_FLOOR_DZ_M = 1.5;
 
 /** 水平の距離。 */
 export function horizontalDistance(a: Vec3, b: Vec3): number {
@@ -62,17 +61,11 @@ export function horizontalDistance(a: Vec3, b: Vec3): number {
 }
 
 /**
- * マーカーの候補: 今の地点から水平 10 m 以内・同じ階の地点(今の地点・hidden・nvr の無い地点を除く)。
- * 階の判定は footprint の高さ。階の情報が無ければ高さの差 1.5 m 以内を同じ階とする。
+ * マーカーの候補: 今の地点から水平 10 m 以内の地点(今の地点・hidden・nvr の無い地点を除く)。
+ * 階では絞らない(他の階の地点でも深度で隠れなければ出す。機能設計 §2.11・詳細設計 §3.10)。
  */
-export function markerCandidates<T extends MarkerPoint>(current: MarkerPoint, points: readonly T[], floors: readonly FloorRange[]): T[] {
-  const currentFloor = floorIndexOf(floors, current.footprint[2]);
-  return points.filter((p) => {
-    if (p.key === current.key || !isMarkerPoint(p)) return false;
-    if (horizontalDistance(p.footprint, current.footprint) > MARKER_DISTANCE_M) return false;
-    if (floors.length === 0) return Math.abs(p.footprint[2] - current.footprint[2]) <= SAME_FLOOR_DZ_M;
-    return floorIndexOf(floors, p.footprint[2]) === currentFloor;
-  });
+export function markerCandidates<T extends MarkerPoint>(current: MarkerPoint, points: readonly T[]): T[] {
+  return points.filter((p) => p.key !== current.key && isMarkerPoint(p) && horizontalDistance(p.footprint, current.footprint) <= MARKER_DISTANCE_M);
 }
 
 /** 先読みする地点の数(機能設計 §4.10)。 */
@@ -101,4 +94,73 @@ export function cloudPrepareOrder(
     }))
     .sort((a, b) => a.d - b.d || a.position - b.position)
     .map((d) => d.position);
+}
+
+// ---- フロアセレクタ(詳細設計 §4.22) ----
+
+/** 階の判定に使う地点。 */
+export interface FloorPoint {
+  readonly key: string;
+  readonly footprint: Vec3;
+  readonly hidden: boolean;
+  readonly hasNvr: boolean;
+  readonly floor: number | null;
+}
+
+/** 既定の選択: 階が 2 つ以上なら最初に表示する地点の階、その地点が無ければ(または 1 つ以下なら)null(全階)。 */
+export function initialFloor(floorCount: number, panoramas: readonly FloorPoint[]): number | null {
+  if (floorCount < 2) return null;
+  return firstPanorama(panoramas)?.floor ?? null;
+}
+
+/** フロアセレクタの選択肢(floor が null は全階)。 */
+export interface FloorOption {
+  readonly floor: number | null;
+  readonly disabled: boolean;
+}
+
+/**
+ * 選択肢: 階が 2 つ以上のときだけ、先頭に全階、続いて floors の順。パノラマ表示の間は、移れる地点(isMarkerPoint)を
+ * 1 つも持たない階を選べなくする。
+ */
+export function floorOptions(floorCount: number, panoramas: readonly FloorPoint[], pano: boolean): FloorOption[] {
+  if (floorCount < 2) return [];
+  const movable = new Set(panoramas.filter(isMarkerPoint).map((p) => p.floor));
+  return [{ floor: null, disabled: false }, ...Array.from({ length: floorCount }, (_, floor) => ({ floor, disabled: pano && !movable.has(floor) }))];
+}
+
+/** その階の移れる地点のうち、from から水平の距離が最小のもの(同じなら一覧の順で先)。無ければ null。 */
+export function nearestOnFloor<T extends FloorPoint>(from: Vec3, panoramas: readonly T[], floor: number): T | null {
+  let best: T | null = null;
+  let bestDistance = Infinity;
+  for (const p of panoramas) {
+    if (p.floor !== floor || !isMarkerPoint(p)) continue;
+    const d = horizontalDistance(from, p.footprint);
+    if (d < bestDistance) {
+      best = p;
+      bestDistance = d;
+    }
+  }
+  return best;
+}
+
+/** 点群表示のロケーションマーカーの地点: 移れる地点のうち、選択が null(全階)なら全部、そうでなければその階のもの(§4.23)。 */
+export function cloudMarkerPoints<T extends FloorPoint>(panoramas: readonly T[], selected: number | null): T[] {
+  return panoramas.filter((p) => isMarkerPoint(p) && (selected === null || p.floor === selected));
+}
+
+/** 地点の移動のフェードの始めの追従: 選択が null(全階)なら変えず、そうでなければ移動先の地点の階(null なら変えない)。 */
+export function followFloor(selected: number | null, destinationFloor: number | null): number | null {
+  if (selected === null || destinationFloor === null) return selected;
+  return destinationFloor;
+}
+
+/**
+ * 2D 地図の表示中の階: 選択が null でなければ選択。null なら今の地点(点群表示では最後のパノラマの地点)の階、
+ * それも無ければ floors があるとき 0、無いとき null。
+ */
+export function displayFloor(selected: number | null, pointFloor: number | null, floorCount: number): number | null {
+  if (selected !== null) return selected;
+  if (pointFloor !== null) return pointFloor;
+  return floorCount > 0 ? 0 : null;
 }

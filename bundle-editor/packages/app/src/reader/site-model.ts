@@ -24,12 +24,24 @@ function outerRing(node: JsonRecord): [number, number][] {
   return ring.filter((p): p is number[] => Array.isArray(p) && finite(p[0]) && finite(p[1])).map((p) => [p[0]!, p[1]!]);
 }
 
-/** site_model.json の文字列から階を返す(scs_z_min の昇順)。形が崩れていれば例外。 */
+/** 階と、サイト地図との対応に使う FLOOR の geometry_hash・scs_geometry_hash(数でなければ null。§2.9)。 */
+export interface SiteModelFloor {
+  readonly floor: SummaryFloor;
+  readonly geometryHash: number | null;
+  readonly scsGeometryHash: number | null;
+}
+
+/** site_model.json の文字列から階を返す(scs_z_min の昇順。siteMap はまだ null)。形が崩れていれば例外。 */
 export function parseSiteModel(text: string): SummaryFloor[] {
+  return parseSiteModelFloors(text).map((f) => f.floor);
+}
+
+/** parseSiteModel と同じ順の階に、FLOOR のハッシュを添えて返す。 */
+export function parseSiteModelFloors(text: string): SiteModelFloor[] {
   let json: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   if (isRecord(json)) json = [json];
   if (!Array.isArray(json)) throw new SiteModelShapeError('最上位が配列でもオブジェクトでもない');
-  const floors: (SummaryFloor & { readonly building: string | null })[] = [];
+  const floors: (Omit<SummaryFloor, 'siteMap'> & { readonly building: string | null; readonly hashes: readonly [number | null, number | null] })[] = [];
   const buildings = new Set<unknown>();
   const visit = (nodes: unknown, building: string | null): void => {
     if (!Array.isArray(nodes)) throw new SiteModelShapeError('children が配列でない');
@@ -42,7 +54,8 @@ export function parseSiteModel(text: string): SummaryFloor[] {
         buildings.add(node['id'] ?? node);
         next = name;
       } else if (type === 'FLOOR' && finite(node['scs_z_min']) && finite(node['scs_z_max'])) {
-        floors.push({ id: String(node['id'] ?? ''), name, zMin: node['scs_z_min'], zMax: node['scs_z_max'], polygon: outerRing(node), building });
+        const hashes = [finite(node['geometry_hash']) ? node['geometry_hash'] : null, finite(node['scs_geometry_hash']) ? node['scs_geometry_hash'] : null] as const;
+        floors.push({ id: String(node['id'] ?? ''), name, zMin: node['scs_z_min'], zMax: node['scs_z_max'], polygon: outerRing(node), building, hashes });
       }
       if (node['children'] !== undefined) visit(node['children'], next);
     }
@@ -54,16 +67,22 @@ export function parseSiteModel(text: string): SummaryFloor[] {
     .map((f, i) => ({ f, i }))
     .sort((a, b) => a.f.zMin - b.f.zMin || a.i - b.i)
     .map(({ f }) => ({
-      id: f.id,
-      name: multi && f.building !== null ? `${f.building} / ${f.name}` : f.name,
-      zMin: f.zMin,
-      zMax: f.zMax,
-      polygon: f.polygon,
+      floor: {
+        id: f.id,
+        name: multi && f.building !== null ? `${f.building} / ${f.name}` : f.name,
+        zMin: f.zMin,
+        zMax: f.zMax,
+        polygon: f.polygon,
+        siteMap: null,
+      },
+      geometryHash: f.hashes[0],
+      scsGeometryHash: f.hashes[1],
     }));
 }
 
 export interface SiteModelResult {
-  readonly floors: readonly SummaryFloor[];
+  /** 階(scs_z_min の昇順)とハッシュ。 */
+  readonly floors: readonly SiteModelFloor[];
   readonly warning: ProtocolError | null;
 }
 
@@ -74,7 +93,7 @@ export async function readSiteModel(bundle: Bundle): Promise<SiteModelResult> {
   if (entry === undefined) return { floors: [], warning: null };
   try {
     const text = (await bundle.reader.readBuffer(entry)).toString('utf8');
-    return { floors: parseSiteModel(text), warning: null };
+    return { floors: parseSiteModelFloors(text), warning: null };
   } catch {
     return { floors: [], warning: { code: APP_WARNING_CODES.SITE_MODEL_UNREADABLE, params: { entry: name } } };
   }

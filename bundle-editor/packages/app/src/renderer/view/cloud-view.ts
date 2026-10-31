@@ -1,15 +1,19 @@
 // 点群の描画と LOD(詳細設計 §4.23・§5.14)。データセットごとの Group に site_transform の行列を当て、ノードごとの Points を
 // ノードの箱の最小の角に置く。読み込みは同時に 4 つまで、選ばれなくなったノードの読み込みは取り消す。
-import { BufferAttribute, BufferGeometry, Group, Matrix4, Points, PointsMaterial, Vector3, type PerspectiveCamera, type Scene } from 'three';
+// 材質はノードごとの ShaderMaterial(cloud-material.ts)で、点の大きさ・階の切り取りは共有の uniform を書き換えるだけにする。
+import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
 import type { CloudPrepared } from '../../shared/protocol.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
+import { createCloudMaterial, createSharedUniforms, setMaterialSpacing } from './cloud-material.ts';
 import { MAX_NODE_LOADS } from './constants.ts';
-import { LodSelector, type LodSelection, type LodTree } from './lod-selector.ts';
+import { LodSelector, type FloorClip, type LodSelection, type LodTree } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { PickNode } from './point-pick.ts';
+import { nodeSpacings, projectionScale } from './point-size.ts';
 
 /** データセット座標の箱をサイト座標の外接箱へ。 */
 function siteBox(box: Box3, matrix: Matrix4): Box3 {
@@ -35,6 +39,10 @@ export interface CloudViewEvents {
 }
 
 const key = (dataset: number, name: string): string => `${dataset}/${name}`;
+const splitKey = (k: string): [number, string] => {
+  const i = k.indexOf('/');
+  return [Number(k.slice(0, i)), k.slice(i + 1)];
+};
 
 export class CloudView {
   readonly root = new Group();
@@ -43,8 +51,13 @@ export class CloudView {
   readonly #failed = new Set<number>();
   readonly #cache = new NodeCache<Points>();
   readonly #loading = new Map<string, AbortController>();
-  readonly #selector = new LodSelector();
-  readonly #material = new PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true });
+  readonly #selector: Pick<LodSelector, 'select'>;
+  /** 全ノードの材質で共有する uniform。 */
+  readonly #uniforms = createSharedUniforms();
+  /** データセット → 根の段の点の間隔。 */
+  readonly #rootSpacing = new Map<number, number>();
+  /** 階の範囲(null は全階)。 */
+  #clip: FloorClip | null = null;
   readonly #client: () => ReaderClient | null;
   readonly #events: CloudViewEvents;
   #selected: LodSelection[] = [];
@@ -53,7 +66,9 @@ export class CloudView {
   #time = 0;
   #active = false;
 
-  constructor(scene: Scene, client: () => ReaderClient | null, events: CloudViewEvents) {
+  /** selector は試験で差し替える(既定は LodSelector)。 */
+  constructor(scene: Scene, client: () => ReaderClient | null, events: CloudViewEvents, selector: Pick<LodSelector, 'select'> = new LodSelector()) {
+    this.#selector = selector;
     scene.add(this.root);
     this.root.visible = false;
     this.#client = client;
@@ -84,15 +99,35 @@ export class CloudView {
       rootBox: prepared.box,
       nodes: new Map(prepared.nodes.map((n) => [n.name, n.points])),
     });
+    this.#rootSpacing.set(dataset, prepared.spacing);
   }
 
   get preparedCount(): number {
     return this.#trees.size;
   }
 
-  setPointSize(size: number): void {
-    this.#material.size = size;
-    this.#material.needsUpdate = true;
+  /** 点の大きさの別と固定の px(共有の uniform を書き換えるだけ。選び直さない)。 */
+  setPointSize(mode: 'fixed' | 'adaptive', fixedPx: number): void {
+    this.#uniforms.uAdaptive.value = mode === 'adaptive';
+    this.#uniforms.uFixedPx.value = fixedPx;
+  }
+
+  /** 階の範囲(null は全階)。共有の uniform と選び直しの範囲に渡す(読み込み済みのノードは捨てない)。 */
+  setClip(clip: FloorClip | null): void {
+    this.#clip = clip;
+    this.#uniforms.uClip.value = clip !== null;
+    this.#uniforms.uZMin.value = clip?.zMin ?? 0;
+    this.#uniforms.uZMax.value = clip?.zMax ?? 0;
+  }
+
+  get clip(): FloorClip | null {
+    return this.#clip;
+  }
+
+  /** 投影の倍率と画素比を合わせる(描くたびに直前に呼ぶ)。 */
+  syncView(camera: PerspectiveCamera, heightPx: number, pixelRatio: number): void {
+    this.#uniforms.uProjScale.value = projectionScale(heightPx, camera.fov);
+    this.#uniforms.uPixelRatio.value = pixelRatio;
   }
 
   setBudget(budget: number): void {
@@ -110,15 +145,32 @@ export class CloudView {
   update(camera: PerspectiveCamera, height: number): void {
     if (!this.#active) return;
     const trees = [...this.#trees.values()].filter((t) => !this.#failed.has(t.dataset));
-    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget);
+    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#clip);
     const selectedKeys = new Set(this.#selected.map((s) => key(s.dataset, s.name)));
     this.#time++;
     this.#cache.touch(selectedKeys, this.#time);
     this.#cancelLoads((k) => !selectedKeys.has(k));
     for (const n of this.#cache.values()) n.value.visible = selectedKeys.has(n.key);
     for (const removed of this.#cache.evict(this.#budget, selectedKeys)) this.#disposePoints(removed.value);
+    this.#applySpacings();
     this.#pump();
     this.#stats();
+  }
+
+  /** 描いているノード(選ばれて読み込み済み)の名前から、各ノードの材質の点の間隔を求め直す(§5.14)。 */
+  #applySpacings(): void {
+    const drawn = new Map<number, Map<string, Points>>();
+    for (const n of this.#cache.values()) {
+      if (!n.value.visible) continue;
+      const [dataset, name] = splitKey(n.key);
+      let names = drawn.get(dataset);
+      if (names === undefined) drawn.set(dataset, (names = new Map()));
+      names.set(name, n.value);
+    }
+    for (const [dataset, names] of drawn) {
+      const spacings = nodeSpacings(names.keys(), this.#rootSpacing.get(dataset)!);
+      for (const [name, points] of names) setMaterialSpacing(points.material as ShaderMaterial, spacings.get(name) as number);
+    }
   }
 
   #pump(): void {
@@ -141,13 +193,15 @@ export class CloudView {
             const geometry = new BufferGeometry();
             geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
             geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
-            const points = new Points(geometry, this.#material);
+            const points = new Points(geometry, createCloudMaterial(this.#uniforms, this.#rootSpacing.get(s.dataset)!));
             const box = nodeBox(tree.rootBox, s.name);
             points.position.set(box.min[0], box.min[1], box.min[2]);
             points.frustumCulled = false;
+            points.name = k;
             group.add(points);
             this.#cache.add(k, data.points, points, this.#time);
             points.visible = this.#selected.some((x) => key(x.dataset, x.name) === k);
+            this.#applySpacings();
           },
           (error: unknown) => {
             if (isAborted(error)) return;
@@ -193,9 +247,10 @@ export class CloudView {
   #disposePoints(points: Points): void {
     points.removeFromParent();
     points.geometry.dispose();
+    (points.material as ShaderMaterial).dispose();
   }
 
-  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードは見ない)。 */
+  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードは見ない)。階の切り取りの範囲を添える(§4.23)。 */
   pickNodes(): PickNode[] {
     const out: PickNode[] = [];
     for (const n of this.#cache.values()) {
@@ -207,13 +262,13 @@ export class CloudView {
       const tree = this.#trees.get(Number(n.key.split('/')[0]));
       if (tree === undefined) continue;
       const box = nodeBox(tree.rootBox, n.key.split('/')[1] as string);
-      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number> });
+      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number>, clip: this.#clip });
     }
     return out;
   }
 
   /**
-   * 点の強調(機能設計 §2.19): prism の中の点を橙で描く。判定は highlight.worker.ts へ送り、古い世代の結果は捨てる。
+   * 点の強調(機能設計 §2.19): prism の中の点を強調色(マゼンタ)で描く。判定は highlight.worker.ts へ送り、古い世代の結果は捨てる。
    * null で元の色へ戻す(元の色の配列は持ったまま差し替える)。
    */
   highlight(request: ((positions: Float32Array, min: Vec3, rotation: readonly number[], translation: readonly number[]) => Promise<Uint8Array>) | null): void {
@@ -237,9 +292,9 @@ export class CloudView {
         const colors = Float32Array.from(original.array as ArrayLike<number>, (v) => v / (original.normalized ? 255 : 1));
         for (let i = 0; i < flags.length; i++) {
           if (flags[i] !== 1) continue;
-          colors[i * 3] = 1;
-          colors[i * 3 + 1] = 0.6;
-          colors[i * 3 + 2] = 0.18;
+          colors[i * 3] = ((POINT_HIGHLIGHT_COLOR >> 16) & 0xff) / 255;
+          colors[i * 3 + 1] = ((POINT_HIGHLIGHT_COLOR >> 8) & 0xff) / 255;
+          colors[i * 3 + 2] = (POINT_HIGHLIGHT_COLOR & 0xff) / 255;
         }
         points.userData['originalColor'] = original;
         points.geometry.setAttribute('color', new BufferAttribute(colors, 3));
@@ -254,6 +309,7 @@ export class CloudView {
     for (const g of this.#groups.values()) g.removeFromParent();
     this.#groups.clear();
     this.#trees.clear();
+    this.#rootSpacing.clear();
     this.#failed.clear();
     this.#selected = [];
   }

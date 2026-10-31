@@ -7,7 +7,7 @@ import { A, near } from './fixtures.ts';
 const rect = (v: Volume) => v.shape as Extract<Volume['shape'], { type: 'rect' }>;
 const at = (handle: Handle, x: number, y: number, maskId = 'A'): ScreenHandle => ({ maskId, handle, x, y });
 
-describe('UT-610 ハンドルの当たりは選択中のマスクだけ、中心の投影から 12 px 以内で、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順に勝つ', () => {
+describe('UT-610 ハンドルの当たりは選択中のマスクだけ、中心の投影から 12 px 以内(回転だけ 18 px 以内)で、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順に勝つ', () => {
   it('UT-610 1・2', () => {
     const vertex: Handle = { kind: 'vertex', index: 0 };
     const midpoint: Handle = { kind: 'midpoint', index: 0 };
@@ -25,6 +25,28 @@ describe('UT-610 ハンドルの当たりは選択中のマスクだけ、中心
     expect(pickHandle([at(vertex, 0, 0)], [12, 0], 'A', null)).toEqual(vertex);
     expect(pickHandle([at(vertex, 0, 0)], [12.01, 0], 'A', null)).toBeNull();
     expect(pickHandle([at(vertex, 0, 0, 'B')], [0, 0], 'A', null)).toBeNull();
+  });
+
+  it('UT-610 3・4. 回転だけ 18 px で当たり、角と重なる所は順で角が勝つ', () => {
+    const rotate: Handle = { kind: 'rotate' };
+    const corner: Handle = { kind: 'corner', index: 0 };
+    expect(pickHandle([at(rotate, 0, 0)], [12.01, 0], 'A', null)).toEqual(rotate);
+    expect(pickHandle([at(rotate, 0, 0)], [18, 0], 'A', null)).toEqual(rotate);
+    expect(pickHandle([at(rotate, 0, 0)], [18.01, 0], 'A', null)).toBeNull();
+    const g = [at(corner, 0, 0), at(rotate, 0, 15)];
+    expect(pickHandle(g, [0, 11], 'A', null)).toEqual(corner);
+    expect(pickHandle(g, [0, 13], 'A', null)).toEqual(rotate);
+    const kinds: Handle[] = [
+      { kind: 'vertex', index: 0 },
+      { kind: 'midpoint', index: 0 },
+      corner,
+      { kind: 'edge', index: 0 },
+      rotate,
+      { kind: 'height', which: 'top' },
+      { kind: 'height', which: 'bottom' },
+    ];
+    const wide = new Set(kinds.filter((h) => pickHandle([at(h, 0, 0)], [12.01, 0], 'A', null) !== null).map((h) => h.kind));
+    expect(wide).toEqual(new Set(['rotate']));
   });
 });
 

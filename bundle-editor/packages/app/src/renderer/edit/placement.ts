@@ -3,6 +3,8 @@
 import { enclosesPole, isSelfIntersecting, normalizeMask2d, unwrapLongitudes, type Mask2dShape, type Point2, type VolumeShape } from '@bundle-editor/core/geometry';
 import { MIN_RECT_SIDE, round3 } from './mask-ops.ts';
 
+/** クリックとドラッグの見分け(画面の px)。押してから離すまでの移動がこれ未満ならクリック。全道具で共有する(詳細設計 §2.11)。 */
+export const CLICK_PX = 5;
 /** 多角形の頂点の上限。 */
 export const MAX_POLYGON_POINTS = 64;
 /** 最初の頂点で閉じる距離(画面の px)。 */
@@ -27,6 +29,90 @@ export type PolygonStep =
   | { readonly kind: 'added'; readonly draft: PolygonDraft }
   | { readonly kind: 'closed'; readonly points: readonly Point2[] }
   | { readonly kind: 'rejected'; readonly reason: RejectReason; readonly draft: PolygonDraft };
+
+/**
+ * 置いている途中の矩形(3D は床の xy、2D は [緯度, 経度])。段階は pressed(押している)と armed(1 つ目の角を置き 2 回目を待つ)。
+ * current は対角(最後に平面の座標へ直せたカーソルの位置)。
+ */
+export interface RectDraft {
+  readonly kind: 'rect';
+  readonly target: 'volume' | 'mask2d';
+  readonly phase: 'pressed' | 'armed';
+  readonly start: Point2;
+  readonly current: Point2;
+  /** 3D の床の点の高さ(2D は 0)。 */
+  readonly floorZ: number;
+}
+
+/** 置いている途中のもの(EditStore.placing。詳細設計 §2.11)。 */
+export type PlacingDraft = RectDraft | { readonly kind: 'polygon'; readonly draft: PolygonDraft };
+
+/** 矩形の離した時の結果: 置いた(形)か、1 つ目の角を置いて 2 回目を待つ(armed の下書き)。 */
+export type RectStep =
+  | { readonly kind: 'placed'; readonly shape: Extract<VolumeShape, { type: 'rect' }> | Extract<Mask2dShape, { type: 'rect' }> }
+  | { readonly kind: 'armed'; readonly draft: RectDraft };
+
+/** 矩形を始める(押した)。 */
+export function startRect(target: RectDraft['target'], start: Point2, floorZ = 0): RectDraft {
+  return { kind: 'rect', target, phase: 'pressed', start, current: start, floorZ };
+}
+
+/**
+ * 矩形の離した時の遷移(詳細設計 §2.11 の図)。current は離した位置の平面の座標(直せなければ null)、click は押してから離すまでの
+ * 移動が CLICK_PX 未満だったか。pressed はクリックか小さすぎれば armed へ、armed は小さすぎる・交わらない位置なら armed のまま。
+ * 小さすぎるかは置き終えた形の下限(rectVolumeShape・rectMask2dShape が null)で見る。
+ */
+export function releaseRect(draft: RectDraft, current: Point2 | null, click: boolean): RectStep {
+  const armed: RectDraft = { ...draft, phase: 'armed', current: current ?? draft.current };
+  if (current === null || (draft.phase === 'pressed' && click)) return { kind: 'armed', draft: armed };
+  const shape = draft.target === 'volume' ? rectVolumeShape(draft.start, current) : rectMask2dShape(draft.start, current);
+  return shape === null ? { kind: 'armed', draft: armed } : { kind: 'placed', shape };
+}
+
+/** 平面の座標の線分(3D は床の xy、2D は [緯度, 経度]。2D の辺は経度の短い方の弧で、ビューが splitEdge で細分する)。 */
+export type Segment2 = readonly [Point2, Point2];
+
+/**
+ * 置いている途中の図形(機能設計 §2.17 の見え方の表の行。平面の座標)。3D への持ち上げと 2D の辺の細分はビューが行う。
+ */
+export interface DraftFigure {
+  /** 押した頂点(矩形は 1 つ目の角)。 */
+  readonly points: readonly Point2[];
+  /** 閉じられるときの最初の頂点(強調して描く)。閉じられなければ null。 */
+  readonly closable: Point2 | null;
+  /** 置いた辺(太い実線)。 */
+  readonly solid: readonly Segment2[];
+  /** 仮の辺・戻る辺・矩形の下書きの 4 辺(破線)。 */
+  readonly dashed: readonly Segment2[];
+  /** 受け付けない位置(仮の辺・戻る辺を赤で描く)。 */
+  readonly invalid: boolean;
+}
+
+/**
+ * 置いている途中の図形を作る(詳細設計 §4.26)。cursor はカーソルの平面の座標(直せなければ null)、pxToFirst は多角形の最初の頂点から
+ * カーソルまでの画面の距離。矩形は下書きの対角(current)で 4 辺を描き、cursor は見ない(動きで current が追う)。
+ * 多角形は cursor が null なら仮の辺・戻る辺を描かない。受け付けない位置は頂点を足す・閉じる時と同じ polygonProblem で見る。
+ */
+export function draftFigure(placing: PlacingDraft, cursor: Point2 | null, pxToFirst: number): DraftFigure {
+  if (placing.kind === 'rect') {
+    const a = placing.start;
+    const b = placing.current;
+    const corners: Point2[] = [a, [a[0], b[1]], b, [b[0], a[1]]];
+    const dashed = corners.map((p, i): Segment2 => [p, corners[(i + 1) % 4] as Point2]);
+    return { points: [a], closable: null, solid: [], dashed, invalid: false };
+  }
+  const { kind, points } = placing.draft;
+  const solid: Segment2[] = [];
+  for (let i = 0; i + 1 < points.length; i++) solid.push([points[i] as Point2, points[i + 1] as Point2]);
+  const closable = points.length >= 3 && pxToFirst <= CLOSE_DISTANCE_PX ? (points[0] as Point2) : null;
+  if (cursor === null) return { points, closable, solid, dashed: [], invalid: false };
+  const last = points[points.length - 1] as Point2;
+  const first = points[0] as Point2;
+  const dashed: Segment2[] = [[last, cursor]];
+  if (points.length >= 3) dashed.push([cursor, first]);
+  const problem = closable !== null ? polygonProblem(kind, points, true) : polygonProblem(kind, [...points, cursor], false);
+  return { points, closable, solid, dashed, invalid: problem === 'selfIntersect' || problem === 'pole' };
+}
 
 /** 多角形の頂点の並びが受け付けられない理由(無ければ null)。closing は閉じる時点(極を見る)。 */
 function polygonProblem(kind: PolygonDraft['kind'], points: readonly Point2[], closing: boolean): RejectReason | null {

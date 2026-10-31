@@ -8,6 +8,7 @@ import { getBridge } from './services/bridge.service.ts';
 import { BundleSession } from './services/bundle-session.service.ts';
 import { CloudSettings } from './services/cloud-settings.service.ts';
 import { ErrorMessageService } from './services/error-message.service.ts';
+import { FloorService } from './services/floor.service.ts';
 import { AppTranslocoLoader, I18nService } from './services/i18n.service.ts';
 import { NavigationService } from './services/navigation.service.ts';
 import { ProjectStore } from './services/project-store.service.ts';
@@ -159,6 +160,10 @@ export const appConfig: ApplicationConfig = {
         ref.getCurrent = () => session.client();
         return session;
       },
+    },
+    {
+      provide: FloorService,
+      useFactory: () => new FloorService({ summary: inject(BundleSession).summary, nav: inject(NavigationService) }),
     },
     {
       provide: ProjectStore,

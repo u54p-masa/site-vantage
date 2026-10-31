@@ -86,6 +86,8 @@ export interface MakePotreeOptions {
   readonly boundingBox?: { readonly min: readonly number[]; readonly max: readonly number[] } | null;
   /** metadata の rgb の属性に書く max(既定は書かない)。 */
   readonly rgbMax?: readonly number[];
+  /** metadata の spacing(既定は 1。null は書かない)。 */
+  readonly spacing?: number | null;
 }
 
 export interface SynthPotreeNode {
@@ -321,6 +323,7 @@ export function makePotree(options: MakePotreeOptions = {}): SynthPotree {
     offset: options.offset ?? [-10, -20, -3],
     ...(options.boundingBox === undefined ? {} : { boundingBox: options.boundingBox }),
     ...(options.rgbMax === undefined ? {} : { rgbMax: options.rgbMax }),
+    ...(options.spacing === undefined ? {} : { spacing: options.spacing }),
   });
 
   return {
@@ -355,6 +358,8 @@ export function buildMetadataText(m: {
   readonly boundingBox?: { readonly min: readonly number[]; readonly max: readonly number[] } | null;
   /** rgb の属性に書く min [0,0,0] と max(既定は書かない)。 */
   readonly rgbMax?: readonly number[];
+  /** spacing(既定は 1。null は書かない)。 */
+  readonly spacing?: number | null;
 }): string {
   const attributes = m.attributes.map((a) =>
     a === 'position'
@@ -372,7 +377,7 @@ export function buildMetadataText(m: {
     hierarchy: { firstChunkSize: m.firstChunkSize, stepSize: 4, depth: 3 },
     offset: m.offset,
     scale: m.scale,
-    spacing: 1,
+    ...(m.spacing === null ? {} : { spacing: m.spacing ?? 1 }),
     ...(m.boundingBox === null ? {} : { boundingBox: m.boundingBox ?? { min: [0, 0, 0], max: [1, 1, 1] } }),
     encoding: m.encoding,
     attributes,

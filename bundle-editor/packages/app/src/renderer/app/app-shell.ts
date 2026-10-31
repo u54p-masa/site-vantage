@@ -1,6 +1,6 @@
 // 全体(詳細設計 §4.22・§4.26)。格子・キー・ウィンドウの題と、編集のサービスへ値・地点・表示・ヘルパーの状態の変化を渡す配線。
 // 編集のキーは入力欄にフォーカスがあるとき・書き出し中は EditStore へ渡さない。
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EditStore, toolFitsMode } from '../services/edit-store.service.ts';
 import { ExportSession } from '../services/export-session.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
@@ -21,6 +21,30 @@ import { TopBar } from './top-bar.ts';
 import { Viewport } from './viewport.ts';
 import { WarningsDialog } from './warnings-dialog.ts';
 
+/** 中央の列の境目の太さと、ビュー・地図それぞれに残す最小の高さ(px)。 */
+const SPLITTER_PX = 6;
+const MIN_PANE_PX = 120;
+const MAP_RATIO_KEY = 'bundle-editor.mapRatio';
+const MAP_RATIO_DEFAULT = 0.3;
+
+/** 覚えた比率(読めない・範囲の外なら既定)。 */
+function readMapRatio(): number {
+  try {
+    const v = Number(localStorage.getItem(MAP_RATIO_KEY));
+    return Number.isFinite(v) && v > 0 && v < 1 ? v : MAP_RATIO_DEFAULT;
+  } catch {
+    return MAP_RATIO_DEFAULT;
+  }
+}
+
+function writeMapRatio(ratio: number): void {
+  try {
+    localStorage.setItem(MAP_RATIO_KEY, String(ratio));
+  } catch {
+    // 覚えられなくても動きは変わらない。
+  }
+}
+
 @Component({
   selector: 'be-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,10 +53,15 @@ import { WarningsDialog } from './warnings-dialog.ts';
   template: `
     <be-top-bar class="top" />
     <be-dataset-list class="list" />
-    <be-viewport class="view" />
-    <be-mask-panel class="mask" />
-    <be-map-panel class="map" />
-    <be-status-panel class="status" (showWarnings)="warningsOpen.set(true)" />
+    <div class="center" #center [style.grid-template-rows]="centerRows()">
+      <be-viewport class="view" />
+      <div class="splitter" data-testid="center-splitter" (pointerdown)="startSplit($event, center)"></div>
+      <be-map-panel class="map" />
+    </div>
+    <div class="side">
+      <be-mask-panel class="mask" />
+      <be-status-panel class="status" (showWarnings)="warningsOpen.set(true)" />
+    </div>
     @if (warningsOpen()) {
       <be-warnings-dialog (closed)="warningsOpen.set(false)" />
     }
@@ -41,17 +70,18 @@ import { WarningsDialog } from './warnings-dialog.ts';
     }
   `,
   styles: `
-    :host { display: grid; height: 100vh; grid-template-columns: 260px minmax(0, 1fr) 280px; grid-template-rows: auto minmax(0, 1fr) 300px;
-      grid-template-areas: 'top top top' 'list view mask' 'map map status'; }
+    /* 左の一覧・中央の列・右の列は上のバーの下から下端まで。中央は 3D のビューと 2D 地図を縦に並べ、境目のドラッグで比率を変える(機能設計 §2.6)。 */
+    :host { display: grid; height: 100vh; grid-template-columns: 260px minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: 'top top top' 'list center side'; }
     .top { grid-area: top; }
     .list { grid-area: list; min-height: 0; }
-    .view { grid-area: view; min-height: 0; }
-    .mask { grid-area: mask; min-height: 0; }
-    .map { grid-area: map; min-height: 0; }
-    .status { grid-area: status; min-height: 0; }
-    :host { grid-template-columns: 260px minmax(0, 1fr) 360px; }
-    .map { grid-column: 1 / 3; }
-    .status { grid-column: 3; }
+    .center { grid-area: center; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+    .view, .map { min-height: 0; min-width: 0; }
+    .splitter { cursor: row-resize; background: var(--line); }
+    .splitter:hover { background: var(--accent); }
+    .side { grid-area: side; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+    .mask { flex: 1 1 auto; min-height: 0; }
+    .status { flex: 0 0 auto; max-height: 40%; min-height: 0; }
   `,
 })
 export class AppShell {
@@ -65,6 +95,36 @@ export class AppShell {
   readonly #preview = inject(PreviewService);
   protected readonly exporter = inject(ExportSession);
   protected readonly warningsOpen = signal(false);
+  /** 中央の列で 2D 地図が占める比率(境目のドラッグで変え、localStorage に覚える)。 */
+  protected readonly mapRatio = signal(readMapRatio());
+  protected readonly centerRows = computed(() => {
+    const r = this.mapRatio();
+    return `minmax(${MIN_PANE_PX}px, ${1 - r}fr) ${SPLITTER_PX}px minmax(${MIN_PANE_PX}px, ${r}fr)`;
+  });
+
+  /** 境目のドラッグ。ビューと地図はそれぞれ MIN_PANE_PX 以上を残す。 */
+  protected startSplit(e: PointerEvent, center: HTMLElement): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const target = e.target as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent): void => {
+      const rect = center.getBoundingClientRect();
+      const usable = rect.height - SPLITTER_PX;
+      if (usable <= 2 * MIN_PANE_PX) return;
+      const mapPx = Math.min(Math.max(rect.bottom - ev.clientY, MIN_PANE_PX), usable - MIN_PANE_PX);
+      this.mapRatio.set(mapPx / usable);
+    };
+    const up = (): void => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      writeMapRatio(this.mapRatio());
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  }
 
   constructor() {
     const bridge = inject(BRIDGE);

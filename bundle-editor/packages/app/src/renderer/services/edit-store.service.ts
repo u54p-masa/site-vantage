@@ -24,7 +24,17 @@ import {
   type ProjectValue,
   type VolumeAttrs,
 } from '../edit/mask-ops.ts';
-import { clickPolygon, closePolygon, popPolygon, startPolygon, type PolygonDraft, type RejectReason } from '../edit/placement.ts';
+import {
+  clickPolygon,
+  closePolygon,
+  popPolygon,
+  releaseRect,
+  startPolygon,
+  startRect,
+  type PlacingDraft,
+  type PolygonDraft,
+  type RejectReason,
+} from '../edit/placement.ts';
 import type { ProjectStore } from './project-store.service.ts';
 import type { ViewMode } from './navigation.service.ts';
 
@@ -54,10 +64,8 @@ export interface DragDraft {
   readonly moved: boolean;
 }
 
-/** 置いている途中のもの。 */
-export type PlacingDraft =
-  | { readonly kind: 'rect'; readonly target: 'volume' | 'mask2d'; readonly start: Point2; readonly current: Point2; readonly floorZ: number }
-  | { readonly kind: 'polygon'; readonly draft: PolygonDraft };
+/** 置いている途中のもの(型の正は placement.ts。詳細設計 §2.11)。 */
+export type { PlacingDraft };
 
 export interface EditStoreDeps {
   readonly project: ProjectStore;
@@ -294,16 +302,37 @@ export class EditStore {
 
   // ---- 置く ----
 
-  /** 矩形を置き始める(3D は床の点、2D は [緯度, 経度])。 */
+  /**
+   * 矩形を押した(3D は床の点、2D は [緯度, 経度])。下書きが無ければ pressed で始め、1 つ目の角を置いた後(armed)なら始め直さない。
+   */
   beginRect(target: 'volume' | 'mask2d', start: Point2, floorZ = 0): void {
-    if (this.readOnly()) return;
+    if (this.readOnly() || this.placing()?.kind === 'rect') return;
     this.notice.set(null);
-    this.placing.set({ kind: 'rect', target, start, current: start, floorZ });
+    this.placing.set(startRect(target, start, floorZ));
   }
 
+  /** 矩形の対角を追う(押している間とホバー)。 */
   moveRect(current: Point2): void {
     const p = this.placing();
     if (p?.kind === 'rect') this.placing.set({ ...p, current });
+  }
+
+  /**
+   * 矩形を離した(current は離した位置の平面の座標、直せなければ null。click は押してから離すまでの動きがクリックだったか)。
+   * 置き終えたら、3D は下書きの床の高さで、2D は今の地点を対象にして足して形を返す。そうでなければ 1 つ目の角を置いたまま待つ(null)。
+   */
+  releaseRect(current: Point2 | null, click: boolean): Volume | Mask2d | null {
+    const p = this.placing();
+    if (p?.kind !== 'rect' || this.readOnly()) return null;
+    const step = releaseRect(p, current, click);
+    if (step.kind === 'armed') {
+      this.placing.set(step.draft);
+      return null;
+    }
+    this.placing.set(null);
+    if (p.target === 'volume') return this.addVolume(step.shape as Extract<VolumeShape, { type: 'rect' }>, p.floorZ);
+    const target = this.#mask2dTarget();
+    return target === null ? null : this.addMask2d(target, step.shape as Extract<Mask2dShape, { type: 'rect' }>);
   }
 
   /**

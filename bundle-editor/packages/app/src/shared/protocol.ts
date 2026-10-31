@@ -16,6 +16,7 @@ export const OPS = [
   'cloudPrepare',
   'cloudNode',
   'mapAssets',
+  'siteMapTiles',
   'projectProbe',
   'projectOpen',
   'projectSave',
@@ -36,6 +37,8 @@ export const APP_ERROR_CODES = {
   NOT_OPEN: 'NOT_OPEN',
   MASK_SERVICE_UNAVAILABLE: 'MASK_SERVICE_UNAVAILABLE',
   MASK_SERVICE_EXITED: 'MASK_SERVICE_EXITED',
+  /** サイト地図の nvr のエントリ数が四分木のノードの数と違う(§3.10)。 */
+  SITE_MAP_MISMATCH: 'SITE_MAP_MISMATCH',
 } as const;
 export type AppErrorCode = keyof typeof APP_ERROR_CODES;
 /** メインの書き出し(ExportHost)が failed に使うアプリのエラーコード(params は空。§4.29)。 */
@@ -52,6 +55,10 @@ export const APP_WARNING_CODES = {
   CLOUD_UNREADABLE: 'CLOUD_UNREADABLE',
   /** 数え上げで読めなかった地点(pano と原因の code。1 地点 1 回。§3.13)。 */
   MASK_PANO_UNREADABLE: 'MASK_PANO_UNREADABLE',
+  /** 使えない info.xml(entry。§2.9)。 */
+  SITE_MAP_INFO_UNREADABLE: 'SITE_MAP_INFO_UNREADABLE',
+  /** サイト地図を諦めた階(floor の表示名と原因の code。レンダラが 1 階 1 回だけ一覧に足す。§5.16)。 */
+  SITE_MAP_UNREADABLE: 'SITE_MAP_UNREADABLE',
 } as const;
 export type AppWarningCode = keyof typeof APP_WARNING_CODES;
 
@@ -75,6 +82,8 @@ export interface CloudPrepared {
   readonly nodes: readonly { readonly name: string; readonly points: number }[];
   /** 色の倍率(1 か 256)。 */
   readonly colorDivisor: number;
+  /** 根の段の点の間隔(m。§3.10)。 */
+  readonly spacing: number;
 }
 
 export interface CloudNodeData {
@@ -83,6 +92,12 @@ export interface CloudNodeData {
   readonly positions: Float32Array;
   /** uint8 の RGB。 */
   readonly colors: Uint8Array;
+}
+
+/** サイト地図のタイル(ノードの番号と png のバイト列)。 */
+export interface SiteMapTile {
+  readonly node: number;
+  readonly png: Uint8Array;
 }
 
 export interface MapAssets {
@@ -132,6 +147,8 @@ export interface OpTypes {
   cloudPrepare: { args: { readonly dataset: number }; value: CloudPrepared };
   cloudNode: { args: { readonly dataset: number; readonly node: string }; value: CloudNodeData };
   mapAssets: { args: { readonly dataset: number }; value: MapAssets | null };
+  /** 階(floors の位置)・ノードの番号の配列 → 求めた順のタイル。 */
+  siteMapTiles: { args: { readonly floor: number; readonly nodes: readonly number[] }; value: readonly SiteMapTile[] };
   projectProbe: { args: Record<string, never>; value: ProjectState };
   projectOpen: { args: { readonly path: string }; value: ProjectState };
   projectSave: {

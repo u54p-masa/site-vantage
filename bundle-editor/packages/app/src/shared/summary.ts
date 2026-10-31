@@ -1,6 +1,7 @@
 // 構造の要約(読み取りプロセス → レンダラ。詳細設計 §2.8)。構造化複製で送れる値だけにする。
 // 位置はサイト座標、四元数は core と同じ [w, x, y, z]。
 import type { PanoFormat, Quat, Vec3 } from './pano-geometry.ts';
+import type { SiteMapInfo } from './site-map.ts';
 
 export interface ProtocolError {
   readonly code: string;
@@ -59,6 +60,8 @@ export interface SummaryFloor {
   readonly zMax: number;
   /** 多角形の外周(サイト座標の xy)。 */
   readonly polygon: readonly (readonly [number, number])[];
+  /** サイト地図(使えなければ null。§2.9)。 */
+  readonly siteMap: SiteMapInfo | null;
 }
 
 export interface BundleSummary {

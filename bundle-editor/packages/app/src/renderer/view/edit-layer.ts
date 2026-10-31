@@ -1,8 +1,10 @@
-// 編集の層(詳細設計 §4.27・機能設計 §2.19・§2.20)。ボリュームの辺・面・ハンドルと、パノラマ表示の 2D マスクの輪郭を描く。
-// 隠れる辺は深度の比較を逆にした点線でもう 1 度描き、ハンドルは深度を見ずに最後に描く。
+// 編集の層(詳細設計 §4.27・機能設計 §2.17・§2.19・§2.20)。ボリュームの辺・面・ハンドル、パノラマ表示の 2D マスクの輪郭、置いている途中の図形、
+// 回転の案内の円を描く。隠れる辺は深度の比較を逆にした点線でもう 1 度描く。
+// 置いている途中の図形・ハンドル・案内の円は transparent・depthTest なしで、高い renderOrder で描く。three は不透明の組を透明の組より先に描き
+// (renderOrder は組の中の順だけ)、パノラマの面(PanoNode)は透明の組なので、不透明の線は上から塗られて消えるため。
+// 太い線は examples の LineSegments2 + LineMaterial(太さは px)で描き、resolution は setResolution で描く前に合わせる。
 import {
   BufferGeometry,
-  Color,
   DoubleSide,
   Float32BufferAttribute,
   GreaterDepth,
@@ -16,16 +18,37 @@ import {
   PointsMaterial,
   ShapeUtils,
   Vector2,
+  type CanvasTexture,
   type Scene,
 } from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { rectPolygon, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
+import { DRAFT_LOOK, EDIT_COLORS, GUIDE_LOOK, HANDLE_LOOKS, type PointLook } from '../edit/edit-look.ts';
 import type { PlacedHandle } from '../edit/handles.ts';
 import { latLonDirection, outlineMask2d } from '../edit/pano-mask-raster.ts';
+import { iconTexture } from './edit-icons.ts';
 
-/** 強調色・ほかのボリューム・誤りの色。 */
-export const EDIT_COLORS = { accent: 0xff9a2e, other: 0x8fa3bf, invalid: 0xff4040, mask: 0xffd24a } as const;
+export { EDIT_COLORS };
 /** 2D マスクの輪郭を置く半径(背景の球より内側)。 */
 const MASK_RADIUS = 40;
+/** 描く順(group の中)。置いている途中の図形・案内の円・ハンドルは他のものより後。 */
+const ORDER = { faces: 19, edges: 20, maskOutline: 21, draftLines: 40, guide: 41, draftPoints: 42, handles: 43 } as const;
+
+/** 置いている途中の図形(サイト座標へ持ち上げたもの。2D の辺は細分済みの折れ線)。 */
+export interface DraftScene {
+  /** 押した頂点(矩形は 1 つ目の角)。 */
+  readonly points: readonly Vec3[];
+  /** 閉じられるときの最初の頂点。 */
+  readonly closable: Vec3 | null;
+  /** 置いた辺(実線の折れ線)。 */
+  readonly solid: readonly (readonly Vec3[])[];
+  /** 仮の辺・戻る辺・矩形の下書き(破線の折れ線)。 */
+  readonly dashed: readonly (readonly Vec3[])[];
+  /** 仮の辺・戻る辺を赤で描く。 */
+  readonly invalid: boolean;
+}
 
 export interface EditSceneState {
   readonly mode: 'pano' | 'cloud';
@@ -37,12 +60,16 @@ export interface EditSceneState {
   /** 今の地点の 2D マスク(パノラマ表示)。 */
   readonly masks2d: readonly Mask2d[];
   readonly pano: { readonly position: Vec3; readonly quaternion: Quat } | null;
-  /** 選択中のマスクのハンドルの 3D の位置(サイト座標)。 */
-  readonly handles: readonly Vec3[];
-  /** 置いている途中の線(サイト座標)。 */
-  readonly placing: readonly Vec3[];
+  /** 選択中のマスクのハンドル(位置はサイト座標)。 */
+  readonly handles: readonly PlacedHandle[];
+  /** 置いている途中の図形(無ければ null)。 */
+  readonly draft: DraftScene | null;
+  /** 回転の案内の円(ボリュームの中心を通る鉛直線を軸にした水平の円。無ければ null)。 */
+  readonly guide: { readonly center: Vec3; readonly radius: number } | null;
   /** プレビューの間は選択中のマスクの輪郭だけを描く。 */
   readonly outlinesOnly: boolean;
+  /** その点での画面の 1 px のワールドの長さ(破線の長さの換算)。 */
+  worldPerPx(p: Vec3): number;
 }
 
 export function footprintOf(volume: Volume): Point2[] {
@@ -64,10 +91,20 @@ export function maskHandlePoints(pano: NonNullable<EditSceneState['pano']>, hand
 export class EditLayer {
   readonly group = new Group();
   readonly #disposables: { dispose(): void }[] = [];
+  readonly #lineMaterials: LineMaterial[] = [];
+  /** 形ごとの texture(作り直しをまたいで持ち、dispose で捨てる)。 */
+  readonly #icons = new Map<string, CanvasTexture>();
+  readonly #resolution = new Vector2(1, 1);
 
   constructor(scene: Scene) {
     this.group.renderOrder = 20;
     scene.add(this.group);
+  }
+
+  /** 太い線の resolution を画面の大きさ(px)に合わせる(描く前に毎回呼ぶ)。 */
+  setResolution(width: number, height: number): void {
+    this.#resolution.set(Math.max(1, width), Math.max(1, height));
+    for (const m of this.#lineMaterials) m.resolution.copy(this.#resolution);
   }
 
   update(state: EditSceneState): void {
@@ -85,7 +122,8 @@ export class EditLayer {
         this.#maskOutline(state.pano, m, m.id === state.invalidId ? EDIT_COLORS.invalid : selected ? EDIT_COLORS.accent : EDIT_COLORS.mask);
       }
     }
-    if (state.placing.length > 0) this.#polyline(state.placing, EDIT_COLORS.accent);
+    if (state.draft !== null) this.#draft(state.draft, state.worldPerPx);
+    if (state.guide !== null) this.#guide(state.guide, state.worldPerPx);
     if (state.handles.length > 0) this.#handles(state.handles);
   }
 
@@ -96,6 +134,7 @@ export class EditLayer {
   #clear(): void {
     for (const c of [...this.group.children]) c.removeFromParent();
     for (const d of this.#disposables.splice(0)) d.dispose();
+    this.#lineMaterials.length = 0;
   }
 
   #volume(v: Volume, color: number, bold: boolean, fill: boolean): void {
@@ -112,7 +151,7 @@ export class EditLayer {
     const a = new LineSegments(geometry, solid);
     const b = new LineSegments(geometry, dashed);
     b.computeLineDistances();
-    a.renderOrder = b.renderOrder = 20;
+    a.renderOrder = b.renderOrder = ORDER.edges;
     this.group.add(a, b);
     this.#add(geometry, solid, dashed);
     if (!fill) return;
@@ -129,7 +168,7 @@ export class EditLayer {
     faces.setAttribute('position', new Float32BufferAttribute(pos, 3));
     const material = new MeshBasicMaterial({ color, transparent: true, opacity: 0.15, side: DoubleSide, depthWrite: false });
     const mesh = new Mesh(faces, material);
-    mesh.renderOrder = 19;
+    mesh.renderOrder = ORDER.faces;
     this.group.add(mesh);
     this.#add(faces, material);
   }
@@ -147,37 +186,112 @@ export class EditLayer {
     geometry.setAttribute('position', new Float32BufferAttribute(segs, 3));
     const material = new LineBasicMaterial({ color, depthTest: false, transparent: true });
     const lines = new LineSegments(geometry, material);
-    lines.renderOrder = 21;
+    lines.renderOrder = ORDER.maskOutline;
     this.group.add(lines);
     this.#add(geometry, material);
   }
 
-  #polyline(points: readonly Vec3[], color: number): void {
+  /** 置いている途中の図形: 置いた辺は太い実線、仮の辺・戻る辺・矩形の下書きは破線、頂点は頂点のハンドルと同じ点。 */
+  #draft(draft: DraftScene, worldPerPx: (p: Vec3) => number): void {
+    const ref = draft.points[0] ?? draft.dashed[0]?.[0] ?? null;
+    const perPx = ref === null ? 0 : worldPerPx(ref);
+    if (draft.solid.length > 0) this.#thickLines(draft.solid, EDIT_COLORS.accent, DRAFT_LOOK.solidWidth, null, ORDER.draftLines);
+    if (draft.dashed.length > 0) {
+      const dash = { dash: DRAFT_LOOK.dashPx * perPx, gap: DRAFT_LOOK.gapPx * perPx };
+      this.#thickLines(draft.dashed, draft.invalid ? EDIT_COLORS.invalid : EDIT_COLORS.accent, DRAFT_LOOK.dashedWidth, dash, ORDER.draftLines);
+    }
+    const plain = draft.closable === null ? draft.points : draft.points.slice(1);
+    if (plain.length > 0) this.#points(plain, DRAFT_LOOK.point, ORDER.draftPoints);
+    if (draft.closable !== null) this.#points([draft.closable], DRAFT_LOOK.closable, ORDER.draftPoints);
+  }
+
+  /** 回転の案内の円(紫の破線)。 */
+  #guide(guide: NonNullable<EditSceneState['guide']>, worldPerPx: (p: Vec3) => number): void {
+    const n = 96;
+    const ring: Vec3[] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      ring.push([guide.center[0] + guide.radius * Math.cos(a), guide.center[1] + guide.radius * Math.sin(a), guide.center[2]]);
+    }
+    const perPx = worldPerPx(ring[0] as Vec3);
+    this.#thickLines([ring], GUIDE_LOOK.color, GUIDE_LOOK.width, { dash: GUIDE_LOOK.dashPx * perPx, gap: GUIDE_LOOK.gapPx * perPx }, ORDER.guide);
+  }
+
+  /** 画面の px で太さが一定の線(折れ線の並び)。dash が null なら実線。 */
+  #thickLines(lines: readonly (readonly Vec3[])[], color: number, width: number, dash: { dash: number; gap: number } | null, order: number): void {
     const segs: number[] = [];
-    for (let i = 0; i + 1 < points.length; i++) segs.push(...points[i]!, ...points[i + 1]!);
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(segs, 3));
-    const material = new LineBasicMaterial({ color, depthTest: false });
-    const lines = new LineSegments(geometry, material);
-    lines.renderOrder = 22;
-    this.group.add(lines);
+    for (const line of lines) for (let i = 0; i + 1 < line.length; i++) segs.push(...(line[i] as Vec3), ...(line[i + 1] as Vec3));
+    if (segs.length === 0) return;
+    const geometry = new LineSegmentsGeometry();
+    geometry.setPositions(segs);
+    const material = new LineMaterial({
+      color,
+      linewidth: width,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      dashed: dash !== null && dash.dash > 0,
+      dashSize: dash?.dash ?? 1,
+      gapSize: dash?.gap ?? 1,
+    });
+    material.resolution.copy(this.#resolution);
+    const lines2 = new LineSegments2(geometry, material);
+    if (material.dashed) lines2.computeLineDistances();
+    lines2.renderOrder = order;
+    lines2.frustumCulled = false;
+    this.group.add(lines2);
+    this.#lineMaterials.push(material);
     this.#add(geometry, material);
   }
 
-  /** ハンドルは画面で一定の大きさ(20 px)で、深度を見ずに最後に描く。 */
-  #handles(points: readonly Vec3[]): void {
+  /** 同じ見た目の点を 1 つの Points で、画面で一定の大きさで描く。 */
+  #points(points: readonly Vec3[], look: PointLook, order: number): void {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(points.flatMap((p) => [...p]), 3));
-    const material = new PointsMaterial({ color: new Color(EDIT_COLORS.accent), size: 12, sizeAttenuation: false, depthTest: false, transparent: true });
-    const handles = new Points(geometry, material);
-    handles.renderOrder = 30;
-    handles.frustumCulled = false;
-    this.group.add(handles);
+    const material = new PointsMaterial({
+      map: this.#icon(look),
+      size: look.size,
+      sizeAttenuation: false,
+      transparent: true,
+      opacity: look.opacity,
+      alphaTest: 0.02,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const mesh = new Points(geometry, material);
+    mesh.renderOrder = order;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
     this.#add(geometry, material);
+  }
+
+  #icon(look: PointLook): CanvasTexture {
+    const key = `${look.shape}|${look.color}|${look.size}`;
+    let texture = this.#icons.get(key);
+    if (texture === undefined) {
+      texture = iconTexture(look);
+      this.#icons.set(key, texture);
+    }
+    return texture;
+  }
+
+  /** ハンドルは種類ごとの形と色(edit-look.ts)で、深度を見ずに最後に描く。本体は描かない。 */
+  #handles(handles: readonly PlacedHandle[]): void {
+    const byLook = new Map<PointLook, Vec3[]>();
+    for (const h of handles) {
+      const look = HANDLE_LOOKS[h.handle.kind];
+      if (look === null) continue;
+      const list = byLook.get(look) ?? [];
+      list.push(h.position);
+      byLook.set(look, list);
+    }
+    for (const [look, points] of byLook) this.#points(points, look, ORDER.handles);
   }
 
   dispose(): void {
     this.#clear();
+    for (const t of this.#icons.values()) t.dispose();
+    this.#icons.clear();
     this.group.removeFromParent();
   }
 }

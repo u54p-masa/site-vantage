@@ -2,7 +2,7 @@
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { encode } from 'fast-png';
 import { IDENTITY_SITE_TRANSFORM, makeBundle, type SynthBundle, type SynthDatasetSpec } from '../../../core/test/synth/bundle.ts';
-import { makeDepthPng, makeNvr } from '../../../core/test/synth/nvr.ts';
+import { makeDepthPng, makeNvr, packSynthNvr, SYNTH_NVR_VERSION, type NvrCorruption } from '../../../core/test/synth/nvr.ts';
 import { makeIndexedPng, naiveCubeDirection, naiveEquirectDirection } from '../../../core/test/synth/mask.ts';
 import type { MakePotreeOptions } from '../../../core/test/synth/potree.ts';
 import type { SynthZipEntry } from '../../../core/test/synth/zip.ts';
@@ -22,6 +22,9 @@ export interface SynthFloor {
   /** 深い入れ子の下に置く。 */
   readonly nested?: boolean;
   readonly polygon?: readonly (readonly [number, number])[];
+  /** サイト地図との対応に使う hash(書かなければ持たない)。 */
+  readonly geometryHash?: number;
+  readonly scsGeometryHash?: number;
 }
 
 export interface SynthBuilding {
@@ -43,6 +46,8 @@ export function makeSiteModel(buildings: readonly SynthBuilding[]): string {
     children: [],
     scs_z_min: f.zMin ?? null,
     scs_z_max: f.zMax ?? null,
+    ...(f.geometryHash !== undefined ? { geometry_hash: f.geometryHash } : {}),
+    ...(f.scsGeometryHash !== undefined ? { scs_geometry_hash: f.scsGeometryHash } : {}),
   });
   return JSON.stringify(
     buildings.map((b) => ({
@@ -171,8 +176,86 @@ export interface ViewerDataset {
   readonly visibility?: 'absent';
 }
 
+// ---- サイト地図(maps/building_<id>/info.xml と maps-<floor_id>.nvr。詳細設計 §5.18) ----
+
+export interface SynthInfoFloor {
+  readonly depth?: number | null;
+  readonly quadtree?: string | null;
+  readonly tileSize?: number | string | null;
+  readonly tileSizePx?: number | string | null;
+  readonly floorId: string | number;
+  readonly geometryHash: number;
+  /** 子の要素の並び(既定は depth・quadtree・tile_size・tile_size_px・floor_id・geometry_hash)。 */
+  readonly order?: readonly ('depth' | 'quadtree' | 'tile_size' | 'tile_size_px' | 'floor_id' | 'geometry_hash')[];
+}
+
+export interface SynthInfoXml {
+  readonly buildingId?: string | number;
+  readonly offset?: { readonly x?: number | string | null; readonly y?: number | string | null };
+  readonly pixelSize?: number | string | null;
+  /** 最上位の orientation(null・省略は書かない)。 */
+  readonly orientation?: number | string | null;
+  readonly floors: readonly SynthInfoFloor[];
+}
+
+/** info.xml の文字列(値が null の要素は書かない)。 */
+export function makeInfoXml(x: SynthInfoXml): string {
+  const el = (tag: string, v: unknown): string => (v === null || v === undefined ? '' : `<${tag}>${String(v)}</${tag}>`);
+  const floor = (f: SynthInfoFloor): string => {
+    const values: Record<string, unknown> = {
+      depth: f.depth === undefined ? 2 : f.depth,
+      quadtree: f.quadtree === undefined ? '610' : f.quadtree,
+      tile_size: f.tileSize === undefined ? 8 : f.tileSize,
+      tile_size_px: f.tileSizePx === undefined ? 256 : f.tileSizePx,
+      floor_id: f.floorId,
+      geometry_hash: f.geometryHash,
+    };
+    const order = f.order ?? ['depth', 'quadtree', 'tile_size', 'tile_size_px', 'floor_id', 'geometry_hash'];
+    return `    <floor>\n${order.map((k) => `        ${el(k, values[k])}`).join('\n')}\n    </floor>`;
+  };
+  const offset = x.offset ?? {};
+  return [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<map>',
+    '    <building>',
+    `        ${el('id', x.buildingId ?? 1)}`,
+    '        <name>b</name>',
+    `        <offset>${el('x', offset.x === undefined ? 0 : offset.x)}${el('y', offset.y === undefined ? 0 : offset.y)}</offset>`,
+    `        ${el('pixel_size', x.pixelSize === undefined ? 0.01 : x.pixelSize)}`,
+    '    </building>',
+    ...x.floors.map(floor),
+    x.orientation === null || x.orientation === undefined ? '' : `    ${el('orientation', x.orientation)}`,
+    '</map>',
+  ].join('\n');
+}
+
+/** サイト地図のタイル k の中身(png ではない数バイト。読み取りプロセスは中身を確かめない)。 */
+export function siteTile(k: number): Buffer {
+  return Buffer.from(`tile-${k}`, 'ascii');
+}
+
+/** エントリ count 件の nvr(エントリ k は siteTile(k))。corrupt は core の makeNvr の壊し方。 */
+export function makeSiteMapNvr(count: number, corrupt?: NvrCorruption): Buffer {
+  const entries = Array.from({ length: count }, (_, k) => siteTile(k));
+  if (corrupt === undefined) return packSynthNvr(entries, SYNTH_NVR_VERSION.equirect);
+  return makeNvr({ format: 'equirect', entryCount: count, entry: siteTile, corrupt }).bytes;
+}
+
+export interface SynthSiteMapBuilding {
+  /** maps/ の下のフォルダ名(building_<id>)。 */
+  readonly folder: string;
+  /** info.xml の中身(null は置かない)。 */
+  readonly infoXml: string | null;
+  /** info.xml.bak の中身。 */
+  readonly bak?: string;
+  /** floor_id → maps-<floor_id>.nvr の中身。 */
+  readonly nvrs: Readonly<Record<string, Buffer>>;
+}
+
 export interface MakeViewerBundleOptions {
   readonly serial?: string;
+  /** サイト地図。 */
+  readonly siteMaps?: readonly SynthSiteMapBuilding[];
   readonly datasets?: readonly ViewerDataset[];
   /** site_model.json の中身。null は置かない。 */
   readonly siteModel?: string | null;
@@ -254,6 +337,12 @@ export function makeViewerBundle(options: MakeViewerBundleOptions = {}): SynthBu
   const extraEntries: SynthZipEntry[] = [];
   if (options.siteModel !== null) extraEntries.push({ name: `bundle_${serial}/site_model.json`, data: options.siteModel ?? DEFAULT_SITE_MODEL });
   if (options.backupSiteModel !== undefined) extraEntries.push({ name: `bundle_${serial}/metadata-backup/site_model.json`, data: options.backupSiteModel });
+  for (const b of options.siteMaps ?? []) {
+    const dir = `bundle_${serial}/maps/${b.folder}`;
+    if (b.infoXml !== null) extraEntries.push({ name: `${dir}/info.xml`, data: b.infoXml });
+    if (b.bak !== undefined) extraEntries.push({ name: `${dir}/info.xml.bak`, data: b.bak });
+    for (const [id, bytes] of Object.entries(b.nvrs)) extraEntries.push({ name: `${dir}/maps-${id}.nvr`, data: bytes });
+  }
   return makeBundle({ serial, datasets, extraEntries });
 }
 

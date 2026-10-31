@@ -1,9 +1,10 @@
-// 上のバー(機能設計 §2.7・§2.17・§2.26)。開く ▾・保存 ▾・取り消し・やり直し・書き出し・パノラマ / 点群・プロジェクト名と未保存の印。
+// 上のバー(機能設計 §2.7・§2.7.1・§2.17・§2.26)。開く ▾・保存 ▾・取り消し・やり直し・書き出し・パノラマ / 点群・フロアセレクタ・プロジェクト名と未保存の印。
 // 書き出し中は開く・保存を止める。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { ExportSession, nodeShortText } from '../services/export-session.service.ts';
+import { FloorService } from '../services/floor.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
@@ -40,12 +41,22 @@ import { ProjectStore } from '../services/project-store.service.ts';
       <button data-testid="mode-pano" [class.active]="nav.mode() === 'pano'" [disabled]="!hasBundle()" (click)="nav.setMode('pano')">{{ i18n.t('topBar.pano') }}</button>
       <button data-testid="mode-cloud" [class.active]="nav.mode() === 'cloud'" [disabled]="!hasBundle()" (click)="nav.setMode('cloud')">{{ i18n.t('topBar.cloud') }}</button>
     </div>
+    @if (floorOptions().length > 0) {
+      <label class="group floors">{{ i18n.t('topBar.floor') }}
+        <select data-testid="floor-select" (change)="selectFloor($event)">
+          @for (o of floorOptions(); track o.value) {
+            <option [value]="o.value" [disabled]="o.disabled" [selected]="o.selected" [attr.data-testid]="'floor-option-' + o.value">{{ o.name }}</option>
+          }
+        </select>
+      </label>
+    }
     <div class="project" data-testid="project-name">{{ projectName() }}</div>
   `,
   styles: `
     :host { display: flex; align-items: center; gap: 16px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
     .group { display: flex; gap: 6px; align-items: center; }
     .modes { margin-left: 12px; }
+    .floors { color: var(--muted); }
     .menu { position: relative; }
     .items { position: absolute; top: 100%; left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 200px; margin-top: 2px;
       background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 4px; gap: 2px; }
@@ -60,6 +71,18 @@ export class TopBar {
   protected readonly edit = inject(EditStore);
   protected readonly exporter = inject(ExportSession);
   readonly #session = inject(BundleSession);
+  readonly #floors = inject(FloorService);
+  /** フロアセレクタの選択肢(階が 2 つ以上のときだけ。value は全階が "all"、階は floors の位置)。 */
+  protected readonly floorOptions = computed(() => {
+    const floors = this.#session.summary()?.floors ?? [];
+    const selected = this.#floors.selected();
+    return this.#floors.options().map((o) => ({
+      value: o.floor === null ? 'all' : String(o.floor),
+      name: o.floor === null ? this.i18n.t('topBar.allFloors') : (floors[o.floor]?.name ?? ''),
+      disabled: o.disabled,
+      selected: o.floor === selected,
+    }));
+  });
   /** 書き出しを押せない理由(Node が使えないとき)。 */
   protected readonly exportHint = computed(() => nodeShortText(this.exporter.node(), (key, params) => this.i18n.t(key, params)) ?? '');
   readonly #project = inject(ProjectStore);
@@ -72,6 +95,15 @@ export class TopBar {
     const name = kind === 'new' || path === null ? this.i18n.t('topBar.newProjectName') : path.split(/[\\/]/).pop();
     return this.#project.dirty() ? `${name} ${this.i18n.t('topBar.dirtyMark')}` : name;
   });
+
+  protected selectFloor(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const value = select.value;
+    this.#floors.select(value === 'all' ? null : Number(value));
+    // 選べなかった(移れる地点の無い階など)ときに表示を今の選択へ戻す。
+    const selected = this.#floors.selected();
+    select.value = selected === null ? 'all' : String(selected);
+  }
 
   protected toggle(menu: 'open' | 'save'): void {
     this.menu.update((m) => (m === menu ? null : menu));

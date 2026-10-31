@@ -1,12 +1,18 @@
-// 2D 地図(機能設計 §2.13・詳細設計 §4.24・§5.16)。
+// 2D 地図(機能設計 §2.13・詳細設計 §4.24・§5.16)。表示中の階は FloorService の displayFloor で、地図に階の切り替えは置かない。
+// 素材は表示中の階のサイト地図(maps-<階>.nvr。諦めていなければ)、無ければその階に置く占有図、どちらも無ければマーカーと階の輪郭だけ。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { APP_WARNING_CODES } from '../../shared/protocol.ts';
+import { parseQuadtree, type QuadNode } from '../../shared/site-map.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
-import { MapModel, hitMarker, mapPlacement } from '../map/map-model.ts';
-import { MapRenderer } from '../map/map-renderer.ts';
+import { MapModel, hitMarker, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp } from '../map/map-model.ts';
+import { MapRenderer, type SiteTileDraw } from '../map/map-renderer.ts';
+import { SiteMapLayer } from '../map/site-map-layer.ts';
+import { byDistance, chooseLevel, drawPlan, tilePlacement, treeBounds, visibleTargets } from '../map/site-map-plan.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
+import { FloorService } from '../services/floor.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
+import { isAborted } from '../services/reader-client.service.ts';
 
 @Component({
   selector: 'be-map-panel',
@@ -14,9 +20,6 @@ import { NavigationService } from '../services/navigation.service.ts';
   template: `
     <div class="head">
       <span class="title">{{ i18n.t('map.title') }}</span>
-      @for (tab of tabs(); track tab.index) {
-        <button [class.active]="tab.index === floor()" [attr.data-testid]="'floor-tab-' + tab.index" (click)="selectFloor(tab.index)">{{ tab.name }}</button>
-      }
     </div>
     <div class="body">
       <canvas #canvas data-testid="map-canvas"></canvas>
@@ -32,7 +35,6 @@ import { NavigationService } from '../services/navigation.service.ts';
     :host { display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); border-right: 1px solid var(--line); min-height: 0; }
     .head { display: flex; gap: 4px; align-items: center; padding: 4px 8px; flex-wrap: wrap; }
     .title { color: var(--muted); font-weight: 600; margin-right: 8px; }
-    .head button { padding: 1px 8px; }
     .body { position: relative; flex: 1; min-height: 0; }
     canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
@@ -43,23 +45,21 @@ export class MapPanel implements OnDestroy {
   protected readonly i18n = inject(I18nService);
   protected readonly session = inject(BundleSession);
   readonly #nav = inject(NavigationService);
+  readonly #floors = inject(FloorService);
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   readonly #model = new MapModel();
   #renderer: MapRenderer | null = null;
+  /** 占有図(データセットの位置 → 画像)。 */
   readonly #bitmaps = new Map<number, ImageBitmap>();
-  readonly #version = signal(0);
+  /** 占有図を求めたデータセット。 */
+  readonly #requested = new Set<number>();
+  /** 階の位置 → サイト地図の四分木。 */
+  #quads = new Map<number, QuadNode[]>();
+  readonly #layer: SiteMapLayer;
   readonly #hover = signal<{ key: string; x: number; y: number } | null>(null);
   #resize: ResizeObserver | null = null;
   #loadToken = 0;
 
-  protected readonly tabs = computed(() => {
-    this.#version();
-    return this.#model.tabs();
-  });
-  protected readonly floor = computed(() => {
-    this.#version();
-    return this.#model.floor;
-  });
   protected readonly hoverText = computed(() => {
     const h = this.#hover();
     const summary = this.session.summary();
@@ -69,6 +69,19 @@ export class MapPanel implements OnDestroy {
   });
 
   constructor() {
+    this.#layer = new SiteMapLayer({
+      request: (floor, nodes, signal) => {
+        const client = this.session.client();
+        if (client === null) return Promise.reject(new Error('読み取りプロセスがありません'));
+        return client.request('siteMapTiles', { floor, nodes }, 'map', { signal });
+      },
+      decode: (png) => createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' })),
+      isAborted,
+      changed: () => this.#redraw(),
+      gaveUp: (floor) => this.#onGiveUp(floor),
+      floorName: (floor) => this.session.summary()?.floors[floor]?.name ?? String(floor),
+      addWarning: (warning) => this.session.addWarning(warning),
+    });
     afterNextRender(() => {
       const canvas = this.canvasRef().nativeElement;
       this.#renderer = new MapRenderer(canvas);
@@ -86,22 +99,29 @@ export class MapPanel implements OnDestroy {
       const summary = this.session.summary();
       untracked(() => this.#onSummary(summary));
     });
+    // 表示中の階が変わったら(フロアセレクタ・全階での地点の移動)、その階の地図とマーカーが全部入る大きさにする(§5.16)。
+    effect(() => {
+      const floor = this.#floors.displayFloor();
+      untracked(() => {
+        if (floor === this.#model.floor) return;
+        this.#applyFloor(floor);
+        this.#model.fit();
+        this.#redraw();
+      });
+    });
+    // 同じ階の中の地点の移動では、今の地点が外へ出たときだけ中央へ動かす。
     effect(() => {
       const key = this.#nav.current();
       const summary = this.session.summary();
       untracked(() => {
-        const p = summary?.panoramas.find((x) => x.key === key) ?? null;
-        if (this.#model.onCurrent(p)) {
-          this.#model.fit();
-          this.#version.update((v) => v + 1);
-        }
-        if (p !== null) this.#model.ensureVisible(p.footprint[0], p.footprint[1]);
+        const p = summary?.panoramas.find((x) => x.key === key);
+        if (p !== undefined) this.#model.ensureVisible(p.footprint[0], p.footprint[1]);
         this.#redraw();
       });
     });
     effect(() => {
       this.#nav.yaw();
-      this.#nav.cameraXY();
+      this.#nav.cameraPosition();
       this.#nav.mode();
       untracked(() => this.#redraw());
     });
@@ -110,74 +130,131 @@ export class MapPanel implements OnDestroy {
   #onSummary(summary: BundleSummary | null): void {
     for (const b of this.#bitmaps.values()) b.close();
     this.#bitmaps.clear();
-    this.#model.setSummary(summary);
-    this.#model.fit();
-    this.#version.update((v) => v + 1);
-    this.#redraw();
-    const token = ++this.#loadToken;
-    const client = this.session.client();
-    if (summary === null || client === null) return;
-    for (const ds of summary.datasets) {
-      if (!ds.hasMap) continue;
-      void client
-        .request('mapAssets', { dataset: ds.position }, 'map')
-        .then(async (assets) => {
-          if (assets === null || token !== this.#loadToken) return;
-          let bitmap: ImageBitmap;
-          try {
-            bitmap = await createImageBitmap(new Blob([assets.png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
-          } catch {
-            this.session.addWarning({ code: APP_WARNING_CODES.MAP_UNREADABLE, params: { dataset: ds.folder } });
-            return;
-          }
-          if (token !== this.#loadToken) {
-            bitmap.close();
-            return;
-          }
-          this.#bitmaps.set(ds.position, bitmap);
-          this.#model.addImage({
-            dataset: ds.position,
-            floor: ds.mapFloor,
-            width: bitmap.width,
-            height: bitmap.height,
-            placement: mapPlacement(bitmap.height, assets.resolution, assets.origin, ds.rotation, ds.translation),
-          });
-          this.#model.fit();
-          const current = this.#nav.current();
-          const p = summary.panoramas.find((x) => x.key === current);
-          if (p !== undefined) this.#model.ensureVisible(p.footprint[0], p.footprint[1]);
-          this.#redraw();
-        })
-        .catch(() => undefined);
+    this.#requested.clear();
+    this.#layer.clear();
+    this.#quads = new Map();
+    for (const [i, f] of (summary?.floors ?? []).entries()) {
+      // 要約の siteMap は読み取りプロセスが四分木を読めたものだけなので、ここでも読める。
+      if (f.siteMap !== null) this.#quads.set(i, parseQuadtree(f.siteMap.quadtree, f.siteMap.depth)!);
     }
+    this.#model.setSummary(summary);
+    this.#applyFloor(untracked(() => this.#floors.displayFloor()));
+    this.#model.fit();
+    this.#redraw();
+    ++this.#loadToken;
+    if (summary === null) return;
+    // 地図の階がサイト地図を使える階でないデータセットの占有図を求める(§5.16)。
+    for (const dataset of initialOccupancy(summary)) this.#loadOccupancy(summary, dataset);
   }
 
-  protected selectFloor(index: number): void {
-    this.#model.selectFloor(index);
-    this.#model.fit();
-    this.#version.update((v) => v + 1);
+  /** 表示中の階と素材(サイト地図か占有図)を決める。 */
+  #applyFloor(floor: number | null): void {
+    this.#model.setDisplayFloor(floor);
+    const summary = this.session.summary();
+    const useSite = summary !== null && floor !== null && mapSource(summary, floor, (f) => this.#layer.isGivenUp(f)).kind === 'site';
+    // サイト地図を出す階は要約の siteMap を持ち、その四分木は #onSummary で読んである。
+    this.#model.setSiteMapBounds(useSite ? treeBounds(summary.floors[floor]!.siteMap!, this.#quads.get(floor)!) : null);
+  }
+
+  #loadOccupancy(summary: BundleSummary, dataset: number): void {
+    const ds = summary.datasets[dataset];
+    const client = this.session.client();
+    if (ds === undefined || client === null || this.#requested.has(dataset)) return;
+    this.#requested.add(dataset);
+    const token = this.#loadToken;
+    void client
+      .request('mapAssets', { dataset: ds.position }, 'map')
+      .then(async (assets) => {
+        if (assets === null || token !== this.#loadToken) return;
+        let bitmap: ImageBitmap;
+        try {
+          bitmap = await createImageBitmap(new Blob([assets.png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
+        } catch {
+          this.session.addWarning({ code: APP_WARNING_CODES.MAP_UNREADABLE, params: { dataset: ds.folder } });
+          return;
+        }
+        if (token !== this.#loadToken) {
+          bitmap.close();
+          return;
+        }
+        this.#bitmaps.set(ds.position, bitmap);
+        this.#model.addImage({
+          dataset: ds.position,
+          floor: ds.mapFloor,
+          width: bitmap.width,
+          height: bitmap.height,
+          placement: mapPlacement(bitmap.height, assets.resolution, assets.origin, ds.rotation, ds.translation),
+        });
+        this.#model.fit();
+        const current = this.#nav.current();
+        const p = summary.panoramas.find((x) => x.key === current);
+        if (p !== undefined) this.#model.ensureVisible(p.footprint[0], p.footprint[1]);
+        this.#redraw();
+      })
+      .catch(() => undefined);
+  }
+
+  /** その階のサイト地図を諦めた(警告は SiteMapLayer が足す): その階に置くデータセットの占有図を求めて切り替える(§5.16)。 */
+  #onGiveUp(floor: number): void {
+    const summary = this.session.summary();
+    if (summary === null) return;
+    for (const dataset of occupancyOnGiveUp(summary, floor)) this.#loadOccupancy(summary, dataset);
+    if (this.#model.floor === floor) this.#applyFloor(floor);
     this.#redraw();
+  }
+
+  /** 描くサイト地図のタイルを決め、足りないものを求める。サイト地図を出さないなら null。 */
+  #siteTargets(): { readonly floor: number; readonly targets: readonly number[] } | null {
+    const floor = this.#model.floor;
+    const info = floor === null ? null : (this.session.summary()?.floors[floor]?.siteMap ?? null);
+    const quad = floor === null ? undefined : this.#quads.get(floor);
+    if (!this.#model.usesSiteMap || floor === null || info === null || quad === undefined) {
+      this.#layer.want(null, []);
+      return null;
+    }
+    const level = chooseLevel(info, this.#model.scale);
+    const targets = visibleTargets(info, quad, level, this.#model.screenCorners());
+    this.#layer.want(floor, byDistance(info, quad, targets, [this.#model.centerX, this.#model.centerY]));
+    return { floor, targets };
   }
 
   #redraw(): void {
     if (this.#renderer === null) return;
     const summary = this.session.summary();
+    const site = this.#siteTargets();
     this.#renderer.request(this.#model, () => {
       const current = this.#nav.current();
       const p = summary?.panoramas.find((x) => x.key === current);
       const floorIndex = this.#model.floor;
       const polygons = summary === null ? [] : summary.floors.filter((_, i) => floorIndex === null || i === floorIndex).map((f) => f.polygon);
-      const cam = this.#nav.cameraXY();
-      const fanAt = this.#nav.mode() === 'cloud' ? cam : p === undefined ? null : ([p.footprint[0], p.footprint[1]] as const);
+      const cam = this.#nav.cameraPosition();
+      const fanAt = this.#nav.mode() === 'cloud' ? cam : p === undefined ? null : p.footprint;
+      const fanShown = fanAt !== null && this.#model.fanVisible(fanAt[2]);
       return {
         bitmaps: this.#bitmaps,
+        siteTiles: site === null ? null : this.#siteTiles(site.floor, site.targets),
         panoramas: summary?.panoramas ?? [],
         polygons,
         current: this.#nav.mode() === 'pano' ? current : null,
         hover: this.#hover()?.key ?? null,
-        fan: fanAt === null ? null : { x: fanAt[0], y: fanAt[1], yaw: this.#nav.yaw(), fovY: this.#nav.fovY(), aspect: this.#nav.aspect() },
+        fan: !fanShown ? null : { x: fanAt[0], y: fanAt[1], yaw: this.#nav.yaw(), fovY: this.#nav.fovY(), aspect: this.#nav.aspect() },
       };
     });
+  }
+
+  /** 描く時点で持っている画像で、対象ごとの描き方(祖先での代わりを含む)を決める。 */
+  #siteTiles(floor: number, targets: readonly number[]): SiteTileDraw[] {
+    const info = this.session.summary()?.floors[floor]?.siteMap;
+    const quad = this.#quads.get(floor);
+    if (info === undefined || info === null || quad === undefined) return [];
+    return drawPlan(quad, targets, (k) => this.#layer.has(floor, k)).map((item) => ({
+      placement: tilePlacement(info, quad[item.target]!),
+      tileSizePx: info.tileSizePx,
+      bitmap: this.#layer.bitmap(floor, item.source)!,
+      u: item.u,
+      v: item.v,
+      size: item.size,
+    }));
   }
 
   #bindPointer(canvas: HTMLCanvasElement): void {
@@ -224,6 +301,7 @@ export class MapPanel implements OnDestroy {
   ngOnDestroy(): void {
     this.#resize?.disconnect();
     this.#renderer?.dispose();
+    this.#layer.dispose();
     for (const b of this.#bitmaps.values()) b.close();
   }
 }

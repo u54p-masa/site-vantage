@@ -1,4 +1,5 @@
-// データセットとパノラマの一覧(機能設計 §2.8・§2.22 の「● N」)。開閉は dataset-open.ts(既定は畳み、今の地点を含むデータセットを広げる)。
+// データセットとパノラマの一覧(機能設計 §2.8・§2.22 の「● N」)。開閉と階は dataset-open.ts(既定は畳み、今の地点を含むデータセットを広げる。
+// 1 つの階を選んでいるときは他の階の行と、選んだ階の地点を持たないデータセットの見出しを薄くする)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
@@ -7,7 +8,8 @@ import { EditStore } from '../services/edit-store.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
-import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './dataset-open.ts';
+import { FloorService } from '../services/floor.service.ts';
+import { NO_OPEN, isRowDimmed, offFloorDatasets, openOf, toggled, withCurrent, withFloor, type DatasetOpenState } from './dataset-open.ts';
 
 @Component({
   selector: 'be-dataset-list',
@@ -19,7 +21,7 @@ import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './
     }
     @for (g of groups(); track g.position) {
       <div class="dataset" [attr.data-testid]="'dataset-' + g.position">
-        <button class="head" (click)="toggle(g.position)">
+        <button class="head" [class.dim]="offFloor().has(g.position)" (click)="toggle(g.position)">
           <span class="caret">{{ isOpen(g.position) ? '▾' : '▸' }}</span>
           <span class="name">{{ g.name }}</span>
           <span class="count">{{ i18n.t('list.count', { count: g.panoramas.length }) }}</span>
@@ -32,6 +34,7 @@ import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './
               [attr.data-key]="p.key"
               [class.selected]="p.key === nav.current()"
               [class.gray]="p.hidden || !p.hasNvr"
+              [class.dim]="isRowDimmed(floor(), p.floor)"
               [disabled]="!p.hasNvr"
               (click)="nav.moveTo(p.key)"
             >
@@ -63,6 +66,7 @@ import { NO_OPEN, openOf, toggled, withCurrent, type DatasetOpenState } from './
     .pano:hover:not(:disabled) { background: var(--panel-2); }
     .pano.selected { background: var(--accent); color: #fff; }
     .gray { color: var(--muted); }
+    .dim { opacity: 0.45; }
     .note { font-size: 11px; }
     .mark { margin-left: auto; color: var(--warn); font-size: 11px; }
   `,
@@ -75,6 +79,16 @@ export class DatasetList {
   readonly #open = signal<DatasetOpenState>(NO_OPEN);
   readonly #edit = inject(EditStore);
   readonly #hits = inject(HitCountService);
+  readonly #floors = inject(FloorService);
+  protected readonly isRowDimmed = isRowDimmed;
+  /** フロアセレクタの選択(全階は null)。 */
+  protected readonly floor = computed(() => this.#floors.selected());
+  /** 見出しを薄くするデータセット。 */
+  protected readonly offFloor = computed(() => {
+    const summary = this.#session.summary();
+    if (summary === null) return new Set<number>();
+    return offFloorDatasets(this.floor(), summary.panoramas, summary.datasets.map((d) => d.position), this.nav.current());
+  });
   /** 効くマスクのある地点の「● N」(機能設計 §2.22)。 */
   protected readonly marks = computed(() => {
     const value = this.#edit.value();
@@ -102,6 +116,16 @@ export class DatasetList {
       requestAnimationFrame(() => {
         const el = (this.#host.nativeElement as HTMLElement).querySelector(`[data-key="${key}"]`);
         el?.scrollIntoView({ block: 'nearest' });
+      });
+    });
+    // フロアセレクタの選択が変わった時点で、選んだ階の地点を持たず今の地点も含まないデータセットを畳む(他の開閉は変えない)。
+    effect(() => {
+      const floor = this.floor();
+      untracked(() => {
+        const summary = this.#session.summary();
+        if (summary === null) return;
+        const off = offFloorDatasets(floor, summary.panoramas, summary.datasets.map((d) => d.position), this.nav.current());
+        this.#open.set(withFloor(this.#open(), summary, off));
       });
     });
   }

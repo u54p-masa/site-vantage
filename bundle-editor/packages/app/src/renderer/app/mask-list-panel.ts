@@ -27,7 +27,7 @@ import { NavigationService } from '../services/navigation.service.ts';
         <span class="kind">{{ item.kind === 'volume' ? i18n.t('maskList.kindVolume') : i18n.t('maskList.kindMask2d') }}</span>
         <span class="name">{{ item.name }}</span>
         <span class="process">{{ item.process }}</span>
-        <span class="range">{{ item.range }}</span>
+        <span class="range" [attr.title]="item.range">{{ item.range }}</span>
       </button>
     }
     <div class="add">
@@ -39,11 +39,16 @@ import { NavigationService } from '../services/navigation.service.ts';
     :host { display: block; overflow: auto; }
     .title { padding: 8px 10px; color: var(--muted); font-weight: 600; }
     .empty { padding: 4px 10px; color: var(--muted); }
-    .item { display: grid; grid-template-columns: 32px 1fr; gap: 0 6px; width: 100%; border: none; border-radius: 0; background: transparent; text-align: left; padding: 4px 10px; }
+    /* 1 件 2 行: 種類・名前・処理 / 効く範囲(機能設計 §2.22)。長い文字は省略し、範囲の全文はツールチップに出す。 */
+    .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'kind name process' 'kind range range'; align-items: baseline; gap: 0 8px; width: 100%; border: none; border-radius: 0; background: transparent; text-align: left; padding: 4px 10px; }
     .item:hover { background: var(--panel-2); }
     .item.selected { background: var(--accent); color: #fff; }
-    .kind { grid-row: span 2; color: var(--muted); }
-    .process, .range { font-size: 11px; color: var(--muted); }
+    .kind { grid-area: kind; color: var(--muted); font-size: 11px; }
+    .name { grid-area: name; }
+    .process { grid-area: process; }
+    .range { grid-area: range; }
+    .name, .range { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .process, .range { font-size: 11px; color: var(--muted); white-space: nowrap; }
     .item.selected .process, .item.selected .range, .item.selected .kind { color: #fff; }
     .add { display: flex; gap: 6px; padding: 6px 10px; }
   `,

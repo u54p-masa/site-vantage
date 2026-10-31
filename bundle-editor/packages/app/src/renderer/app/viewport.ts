@@ -1,15 +1,17 @@
 // 中央のビュー(機能設計 §2.9〜§2.12)。three.js のビューと、その上の文言(状態・段・点群の設定・マーカーの吹き出し)。
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, untracked, viewChild, type OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { AppInfoService } from '../services/app-info.service.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { CloudSettings } from '../services/cloud-settings.service.ts';
 import { ErrorMessageService } from '../services/error-message.service.ts';
+import { FloorService } from '../services/floor.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ViewController } from '../view/view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
 import { normalizeVolume } from '@bundle-editor/core/geometry';
 import { PREVIEW_SINK } from '../app.config.ts';
+import type { DragValueLabel } from '../edit/edit-look.ts';
 import { findMask } from '../edit/mask-ops.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { OverlayService } from '../services/overlay.service.ts';
@@ -38,6 +40,9 @@ import { EditViewRef } from './edit-view-ref.ts';
         }
       </div>
     }
+    @if (valueLabel(); as v) {
+      <div class="value-label" data-testid="edit-value-label" [style.left.px]="v.x" [style.top.px]="v.y">{{ i18n.t(v.key, v.params) }}</div>
+    }
     @if (hoverLabel(); as h) {
       <div class="hover" [style.left.px]="h.x + 12" [style.top.px]="h.y - 8">{{ h.text }}</div>
     }
@@ -48,11 +53,18 @@ import { EditViewRef } from './edit-view-ref.ts';
         } @else {
           <span data-testid="cloud-counts">{{ i18n.t('cloud.counts', { drawn: settings.drawn().toLocaleString(), budget: settings.budget().toLocaleString() }) }}</span>
           <label>{{ i18n.t('cloud.pointSize') }}
-            <select data-testid="cloud-point-size" [value]="settings.pointSize()" (change)="setPointSize($event)">
-              @for (s of settings.pointSizeOptions; track s) {
-                <option [value]="s" [selected]="s === settings.pointSize()">{{ i18n.t('cloud.pointSizeOption', { size: s }) }}</option>
+            <select data-testid="cloud-point-size-mode" (change)="setSizeMode($event)">
+              @for (m of settings.pointSizeModes; track m) {
+                <option [value]="m" [selected]="m === settings.sizeMode()">{{ i18n.t(m === 'fixed' ? 'cloud.sizeFixed' : 'cloud.sizeAdaptive') }}</option>
               }
             </select>
+            @if (settings.sizeMode() === 'fixed') {
+              <select data-testid="cloud-point-size" [value]="settings.pointSize()" (change)="setPointSize($event)">
+                @for (s of settings.pointSizeOptions; track s) {
+                  <option [value]="s" [selected]="s === settings.pointSize()">{{ i18n.t('cloud.pointSizeOption', { size: s }) }}</option>
+                }
+              </select>
+            }
           </label>
           <label>{{ i18n.t('cloud.budget') }}
             <select data-testid="cloud-budget" (change)="setBudget($event)">
@@ -74,6 +86,8 @@ import { EditViewRef } from './edit-view-ref.ts';
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; }
     .badge { position: absolute; right: 8px; top: 8px; padding: 2px 8px; background: rgba(30, 31, 34, 0.85); border-radius: 3px; }
+    .value-label { position: absolute; padding: 1px 6px; background: #ffffff; color: #333333; border-radius: 3px; font-size: 12px;
+      pointer-events: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
   `,
 })
@@ -82,6 +96,7 @@ export class Viewport implements OnDestroy {
   protected readonly nav = inject(NavigationService);
   protected readonly session = inject(BundleSession);
   protected readonly settings = inject(CloudSettings);
+  readonly #floors = inject(FloorService);
   protected readonly appInfo = inject(AppInfoService);
   readonly #errors = inject(ErrorMessageService);
   readonly #edit = inject(EditStore);
@@ -97,6 +112,8 @@ export class Viewport implements OnDestroy {
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   #engine: ViewEngine | null = null;
   #controller: ViewController | null = null;
+  /** ドラッグ中の値の札(機能設計 §2.19。ViewController が中身と位置を渡す)。 */
+  protected readonly valueLabel = signal<(DragValueLabel & { readonly x: number; readonly y: number }) | null>(null);
 
   protected readonly message = computed(() => {
     const notice = this.session.notice();
@@ -143,11 +160,12 @@ export class Viewport implements OnDestroy {
         session: this.session,
         nav: this.nav,
         settings: this.settings,
+        floors: this.#floors,
         addWarning: (code, params) => this.session.addWarning({ code, params }),
       });
       this.nav.attach(this.#controller);
       this.#controller.setSummary(untracked(() => this.session.summary()));
-      this.#controller.attachEdit({ edit: this.#edit, overlay: this.#overlay, preview: this.preview, hoverId: () => this.#ref.hoverId() });
+      this.#controller.attachEdit({ edit: this.#edit, overlay: this.#overlay, preview: this.preview, hoverId: () => this.#ref.hoverId(), valueLabel: (label) => this.valueLabel.set(label) });
       this.#ref.controller = this.#controller;
       this.#sink.sink = this.#controller.previewSink();
     });
@@ -179,9 +197,20 @@ export class Viewport implements OnDestroy {
       untracked(() => this.#controller?.setSummary(summary));
     });
     effect(() => {
-      this.settings.pointSize();
       this.settings.budget();
       untracked(() => this.#controller?.refreshCloudSettings());
+    });
+    // 点の大きさは共有の uniform を書き換えるだけ(選び直さない。詳細設計 §5.14)。
+    effect(() => {
+      this.settings.sizeMode();
+      this.settings.pointSize();
+      untracked(() => this.#controller?.refreshPointSize());
+    });
+    // フロアセレクタの選択(と、同じ位置でも階の範囲が替わる要約)で、点群の切り取りと点群表示のマーカーを替える(§5.14)。
+    effect(() => {
+      this.session.summary();
+      this.#floors.selected();
+      untracked(() => this.#controller?.refreshFloor());
     });
   }
 
@@ -224,6 +253,10 @@ export class Viewport implements OnDestroy {
       resolve?.(event.data.flags);
     });
     return worker;
+  }
+
+  protected setSizeMode(event: Event): void {
+    this.settings.setSizeMode((event.target as HTMLSelectElement).value);
   }
 
   protected setPointSize(event: Event): void {

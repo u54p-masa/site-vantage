@@ -1,5 +1,5 @@
 // 床の点(詳細設計 §4.27・機能設計 §2.18)。押した位置から画面で 6 px 以内に描いている点のうち、カメラに最も近い点を取る。
-// 見るのは今描いているノードのうち、ノードの箱(の外接球)が押した画素の視線の円錐に交わるものだけ(交わらないノードの点は読まない)。
+// 階を選んでいれば、その範囲の外の点(描いていない点)は拾わない。見るのは今描いているノードのうち、ノードの箱(の外接球)が押した画素の視線の円錐に交わるものだけ(交わらないノードの点は読まない)。
 import { Matrix4, Vector3, type PerspectiveCamera } from 'three';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
 
@@ -14,6 +14,8 @@ export interface PickNode {
   /** データセット → サイト(site_transform)。 */
   readonly matrix: Matrix4;
   readonly positions: ArrayLike<number>;
+  /** 階の切り取りの範囲(サイト座標の z。下端を含み上端を含まない)。範囲の外の点は描いていないので拾わない(詳細設計 §4.23)。 */
+  readonly clip?: { readonly zMin: number; readonly zMax: number } | null;
 }
 
 /**
@@ -34,9 +36,11 @@ export function pickFloorPoint(nodes: readonly PickNode[], camera: PerspectiveCa
   let bestDepth = Number.POSITIVE_INFINITY;
   for (const node of nodes) {
     if (!boxMayEnterCone(node.box, origin, axis, half)) continue;
+    const clip = node.clip ?? null;
     const pos = node.positions;
     for (let i = 0; i + 2 < pos.length; i += 3) {
       p.set((pos[i] as number) + node.offset[0], (pos[i + 1] as number) + node.offset[1], (pos[i + 2] as number) + node.offset[2]).applyMatrix4(node.matrix);
+      if (clip !== null && (p.z < clip.zMin || p.z >= clip.zMax)) continue;
       projected.copy(p).project(camera);
       if (projected.z < -1 || projected.z > 1) continue;
       const sx = ((projected.x + 1) / 2) * width;

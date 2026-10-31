@@ -206,7 +206,7 @@ cases:
     target: "NvrArchive.parseContainer(bytes, context?)"
     design_ref: "detailed-design.md §3.8、detailed-design.md §2.3、detailed-design.md §4.4"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       makeNvr の形で、エントリを a. 正距円筒の 160 件 b. 任意のバイト列 18 件 c. 1 件 d. 0 件(46 バイト) にした容れ物。
     expected: |-
@@ -222,7 +222,7 @@ cases:
     target: "NvrArchive.parseContainer の検査と parse の検査の順"
     design_ref: "detailed-design.md §3.8、detailed-design.md §2.3"
     spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-54 の a〜f の変種 b. 本体の 1 バイトを書き換えた変種 c. フッタの SHA-256 の 1 バイトを書き換えた変種 d. エントリ 159 件 + 本体の書き換え e. エントリ 18 件の整合した容れ物。どれも parseContainer と parse(bytes, 'equirect') の両方に渡す。
     expected: |-

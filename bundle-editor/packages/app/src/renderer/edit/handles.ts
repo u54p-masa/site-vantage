@@ -7,6 +7,8 @@ import { lonDelta, wrapLon } from './placement.ts';
 
 /** 当たりの半径(画面の px。ハンドルの中心の投影から)。 */
 export const HANDLE_HIT_PX = 12;
+/** 回転のハンドルの当たりの半径(画面の px。他のハンドルより大きく描くため。機能設計 §2.19)。 */
+export const ROTATE_HIT_PX = 18;
 /** 回転のハンドルを手前の辺の外へ出す距離(m)。 */
 export const ROTATE_OFFSET_M = 0.3;
 /** 視線と鉛直の成す角がこれ未満なら、高さは画面の上下の移動量で決める(度)。 */
@@ -115,19 +117,20 @@ export function needsPressPoint(handle: Handle): boolean {
 }
 
 /**
- * ハンドルの当たり: 選択中のマスクのハンドルだけを、中心の投影から 12 px 以内で見て、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順に勝たせる。
+ * ハンドルの当たり: 選択中のマスクのハンドルだけを、中心の投影から 12 px(回転だけ 18 px)以内で見て、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順に勝たせる。
  * bodyUnder は押した位置の下にある本体(塗り)のマスクの id(無ければ null)。
  */
 export function pickHandle(handles: readonly ScreenHandle[], cursor: readonly [number, number], selectedId: string | null, bodyUnder: string | null): Handle | null {
   if (selectedId === null) return null;
   for (const kind of ORDER) {
     if (kind === 'body') return bodyUnder === selectedId ? { kind: 'body' } : null;
+    const radius = kind === 'rotate' ? ROTATE_HIT_PX : HANDLE_HIT_PX;
     let best: ScreenHandle | null = null;
     let bestDist = Number.POSITIVE_INFINITY;
     for (const h of handles) {
       if (h.maskId !== selectedId || h.handle.kind !== kind) continue;
       const d = Math.hypot(h.x - cursor[0], h.y - cursor[1]);
-      if (d <= HANDLE_HIT_PX && d < bestDist) {
+      if (d <= radius && d < bestDist) {
         best = h;
         bestDist = d;
       }

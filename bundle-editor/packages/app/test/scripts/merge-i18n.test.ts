@@ -1,4 +1,4 @@
-// scripts/merge-i18n.ts と実物の辞書(詳細設計 §3.11・§3.19。test-unit/app-main.yml の UT-537・UT-538、app-package.yml の UT-703)。
+// scripts/merge-i18n.ts と実物の辞書(詳細設計 §3.11・§3.19。test-unit/app-main.yml の UT-537・UT-538、app-package.yml の UT-703、app-floors.yml の UT-764)。
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -84,5 +84,15 @@ describe('UT-703 実物の辞書に配布物の 4 つのキーが在り、版の
     expect(names(values.appBuild)).toEqual(new Set(['version', 'commit', 'date']));
     expect(names(values.bundledUnusable).size).toBe(0);
     expect(names(values.bundledShort).size).toBe(0);
+  });
+});
+
+describe('UT-764 フロアセレクタと点の大きさの語は topBar と cloud に、サイト地図のコードの文言は appError・appWarning にあり、地図の階のタブの語は無い', () => {
+  it('UT-764 1〜3', () => {
+    const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+    const has = (ns: string, key: string) => typeof dict[ns]?.[key] === 'string' && dict[ns]?.[key] !== '';
+    expect([has('topBar', 'floor'), has('topBar', 'allFloors'), has('cloud', 'sizeFixed'), has('cloud', 'sizeAdaptive')]).toEqual([true, true, true, true]);
+    expect([has('appError', 'SITE_MAP_MISMATCH'), has('appWarning', 'SITE_MAP_INFO_UNREADABLE'), has('appWarning', 'SITE_MAP_UNREADABLE')]).toEqual([true, true, true]);
+    expect(new Set(Object.keys(dict['map'] ?? {}))).toEqual(new Set(['title', 'empty']));
   });
 });

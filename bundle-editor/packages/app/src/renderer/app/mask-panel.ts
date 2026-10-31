@@ -1,4 +1,4 @@
-// マスクの枠(機能設計 §2.6・§2.22・§2.23)。上半分にマスクの一覧、下半分に選択中のマスクの属性を出す。
+// マスクの枠(機能設計 §2.6・§2.22・§2.23)。マスクの一覧が残りの高さを使い、その下に選択中のマスクの属性を中身の高さで出す。
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { mask2dCenter } from '../edit/mask-list.ts';
 import { findMask } from '../edit/mask-ops.ts';
@@ -19,8 +19,8 @@ import { MaskListPanel } from './mask-list-panel.ts';
   `,
   styles: `
     :host { display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
-    .list { flex: 1 1 50%; min-height: 0; }
-    .attrs { flex: 1 1 50%; min-height: 0; }
+    .list { flex: 1 1 auto; min-height: 0; }
+    .attrs { flex: 0 0 auto; max-height: 50%; overflow: auto; border-top: 1px solid var(--line); }
   `,
 })
 export class MaskPanel {

@@ -1,0 +1,172 @@
+// renderer/map/site-map-layer.ts(詳細設計 §4.24・§5.16。test-unit/app-sitemap.yml の UT-742・UT-743・UT-W232)。
+// 描き直しは MapPanel と同じく、site-map-plan.ts で描く対象を決めて中心に近い順に並べ、SiteMapLayer.want に渡すこととする。
+import { describe, expect, it } from 'vitest';
+import { SiteMapLayer, type SiteMapLayerDeps } from '../../../src/renderer/map/site-map-layer.ts';
+import { byDistance, drawPlan, tilePlacement, visibleTargets } from '../../../src/renderer/map/site-map-plan.ts';
+import { applyAffine } from '../../../src/renderer/map/map-model.ts';
+import { ReaderRequestError, isAborted } from '../../../src/renderer/services/reader-client.service.ts';
+import type { SiteMapTile } from '../../../src/shared/protocol.ts';
+import { parseQuadtree, type SiteMapInfo } from '../../../src/shared/site-map.ts';
+import type { ProtocolError } from '../../../src/shared/summary.ts';
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+interface Call {
+  readonly floor: number;
+  readonly nodes: readonly number[];
+  readonly signal: AbortSignal;
+  resolve(tiles: readonly SiteMapTile[]): void;
+  reject(error: unknown): void;
+}
+
+/** close を数える偽の ImageBitmap。 */
+interface FakeBitmap {
+  readonly node: number;
+  readonly width: number;
+  readonly height: number;
+  closed: number;
+  close(): void;
+}
+
+function harness(options: { failDecode?: (node: number) => boolean } = {}) {
+  const calls: Call[] = [];
+  const warnings: ProtocolError[] = [];
+  const bitmaps: FakeBitmap[] = [];
+  const gaveUp: number[] = [];
+  const deps: SiteMapLayerDeps = {
+    request: (floor, nodes, signal) =>
+      new Promise((resolve, reject) => {
+        calls.push({ floor, nodes: [...nodes], signal, resolve, reject });
+      }),
+    decode: async (png) => {
+      const node = Number(Buffer.from(png).toString('ascii').slice('tile-'.length));
+      if (options.failDecode?.(node) === true) throw new Error('decode');
+      const b: FakeBitmap = { node, width: 256, height: 256, closed: 0, close: () => void b.closed++ };
+      bitmaps.push(b);
+      return b as unknown as ImageBitmap;
+    },
+    isAborted,
+    changed: () => undefined,
+    gaveUp: (floor) => void gaveUp.push(floor),
+    floorName: (floor) => (floor === 0 ? '9FL' : `F${floor}`),
+    addWarning: (w) => void warnings.push(w),
+  };
+  return { layer: new SiteMapLayer(deps), calls, warnings, bitmaps, gaveUp };
+}
+
+const tilesOf = (nodes: readonly number[]): SiteMapTile[] => nodes.map((node) => ({ node, png: new Uint8Array(Buffer.from(`tile-${node}`)) }));
+const info = (extra: Partial<SiteMapInfo>): SiteMapInfo => ({ offset: [0, 0], orientation: 0, pixelSize: 0.01, depth: 2, quadtree: '610', tileSize: 8, tileSizePx: 256, floorId: '1', nodeCount: 4, ...extra });
+const rect = (x0: number, x1: number, y0: number, y1: number): [number, number][] => [[x0, y1], [x1, y1], [x0, y0], [x1, y0]];
+
+describe('UT-742 タイルの要求は、画像も要求中も失敗も無い対象を見えている範囲の中心に近い順に最大 32 ノードずつ、同時に 1 本までの siteMapTiles にまとめる', () => {
+  it('UT-742 a〜d', async () => {
+    const quadtree = 'F' + 'FFFF' + 'F'.repeat(16);
+    const i = info({ depth: 3, quadtree, nodeCount: 85 });
+    const T = parseQuadtree(quadtree, 3)!;
+    const { layer, calls } = harness();
+    const redraw = () => layer.want(0, byDistance(i, T, visibleTargets(i, T, 3, rect(-10, 10, -10, 10)), [0, 0]));
+    const center = (k: number) => applyAffine(tilePlacement(i, T[k]!), 128, 128);
+    const dist = (k: number) => Math.hypot(...center(k));
+    // a. 1 本・32 ノード・√34 / 2 以内と完全一致・近い順
+    redraw();
+    expect(calls).toHaveLength(1);
+    const first = calls[0]!.nodes;
+    expect(first).toHaveLength(32);
+    const within = T.flatMap((n, k) => (n.level === 3 && dist(k) <= Math.sqrt(34) / 2 + 1e-9 ? [k] : []));
+    expect(new Set(first)).toEqual(new Set(within));
+    for (let j = 1; j < first.length; j++) expect(dist(first[j]!)).toBeGreaterThanOrEqual(dist(first[j - 1]!) - 1e-9);
+    // b. 応答の前の描き直しは送らない
+    redraw();
+    expect(calls).toHaveLength(1);
+    // c. 1 本目に応答してから描き直すと残りの 32 ノードの 1 本
+    calls[0]!.resolve(tilesOf(first));
+    await flush();
+    redraw();
+    expect(calls).toHaveLength(2);
+    expect(new Set([...first, ...calls[1]!.nodes]).size).toBe(64);
+    // d. 2 本目に応答してから描き直しても何も送らない
+    calls[1]!.resolve(tilesOf(calls[1]!.nodes));
+    await flush();
+    redraw();
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('UT-743 siteMapTiles が失敗したらその階のサイト地図を諦めて SITE_MAP_UNREADABLE を 1 回足し、タイルの復号の失敗はそのタイルだけ諦めて階ごとに 1 回だけ TILE_FORMAT で足す', () => {
+  const i = info({});
+  const T = parseQuadtree('610', 2)!;
+  const targets = (level: number) => visibleTargets(i, T, level, rect(-10, 10, -10, 10));
+
+  it('UT-743 a NVR_HASH で諦める', async () => {
+    const h = harness();
+    h.layer.want(0, targets(2));
+    h.calls[0]!.reject(new ReaderRequestError({ code: 'NVR_HASH', params: { entry: 'x' } }));
+    await flush();
+    h.layer.want(0, targets(2));
+    h.layer.want(0, targets(2));
+    expect(h.layer.isGivenUp(0)).toBe(true);
+    expect(h.gaveUp).toEqual([0]);
+    expect(h.warnings).toEqual([{ code: 'SITE_MAP_UNREADABLE', params: { floor: '9FL', code: 'NVR_HASH' } }]);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it('UT-743 b ABORTED では諦めない', async () => {
+    const h = harness();
+    h.layer.want(0, targets(2));
+    h.calls[0]!.reject(new ReaderRequestError({ code: 'ABORTED', params: {} }));
+    await flush();
+    expect(h.calls).toHaveLength(1);
+    h.layer.want(0, targets(2));
+    expect([h.layer.isGivenUp(0), h.warnings, h.calls.length]).toEqual([false, [], 2]);
+    expect(h.calls[1]!.nodes).toEqual(h.calls[0]!.nodes);
+  });
+
+  it('UT-743 c タイルの復号の失敗', async () => {
+    const h = harness({ failDecode: (n) => n === 3 || n === 2 });
+    h.layer.want(0, targets(0));
+    h.calls[0]!.resolve(tilesOf(h.calls[0]!.nodes));
+    await flush();
+    h.layer.want(0, targets(2));
+    h.calls[1]!.resolve(tilesOf(h.calls[1]!.nodes));
+    await flush();
+    h.layer.want(0, targets(2));
+    expect(h.calls).toHaveLength(2);
+    expect(h.warnings).toEqual([{ code: 'SITE_MAP_UNREADABLE', params: { floor: '9FL', code: 'TILE_FORMAT' } }]);
+    expect(h.layer.isGivenUp(0)).toBe(false);
+    const plan = drawPlan(T, [3, 2], (k) => h.layer.has(0, k)).map((d) => [d.target, d.source, d.u * 256, d.v * 256, d.size * 256]);
+    expect(plan).toEqual([[3, 0, 128, 0, 64], [2, 0, 0, 128, 128]]);
+  });
+});
+
+describe('UT-W232 SiteMapLayer は ImageBitmap を最近に使った 256 枚まで持って追い出すときに close し、表示中の階が変わったらその階でない要求を取り消す', () => {
+  it('UT-W232 a・c', async () => {
+    const h = harness();
+    const nodes = Array.from({ length: 257 }, (_, k) => k);
+    h.layer.want(0, nodes);
+    while (h.bitmaps.length < 257) {
+      const call = h.calls[h.calls.length - 1]!;
+      call.resolve(tilesOf(call.nodes));
+      await flush();
+    }
+    const closed = h.bitmaps.filter((b) => b.closed > 0);
+    expect(closed.map((b) => [b.node, b.closed])).toEqual([[0, 1]]);
+    // 追い出した最初のノードは持っていないので、描き直しの対象にすると求め直す(続きの要求に入っていればそれで足りる)。
+    h.layer.want(0, [0]);
+    expect(h.layer.has(0, 0)).toBe(false);
+    expect(h.calls[h.calls.length - 1]!.nodes).toEqual([0]);
+    h.layer.clear();
+    expect(h.bitmaps.slice(1).every((b) => b.closed === 1)).toBe(true);
+    expect(h.bitmaps.slice(1)).toHaveLength(256);
+  });
+
+  it('UT-W232 b 表示中の階が変わったら前の階の要求を取り消す', () => {
+    const h = harness();
+    h.layer.want(0, [0, 1]);
+    expect(h.calls[0]!.signal.aborted).toBe(false);
+    h.layer.want(1, [0, 1]);
+    expect(h.calls[0]!.signal.aborted).toBe(true);
+    expect(h.calls.map((c) => c.floor)).toEqual([0, 1]);
+  });
+});

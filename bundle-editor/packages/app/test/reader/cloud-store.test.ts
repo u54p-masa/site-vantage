@@ -18,12 +18,12 @@ afterEach(async () => {
 const BOX = { min: [0, 0, 0], max: [8, 8, 8] } as const;
 const ownDirs = async (): Promise<string[]> => (await fsp.readdir(tmpdir())).filter((n) => n.startsWith(`${WORK_DIR_PREFIX}app-${process.pid}-`));
 
-describe('UT-464 cloudPrepare は作業領域に octree.bin を解凍し、根の箱・実ノードの名前と点数・色の倍率を返す', () => {
-  it('UT-464 rgbMax 3 通り', async () => {
+describe('UT-464 cloudPrepare は作業領域に octree.bin を解凍し、根の箱・実ノードの名前と点数・色の倍率・根の段の点の間隔を返す', () => {
+  it('UT-464 rgbMax・spacing 3 通り', async () => {
     const clouds: MakePotreeOptions[] = [
-      { tree: TREE_T, boundingBox: BOX, rgbMax: [255, 255, 255] },
-      { tree: TREE_T, boundingBox: BOX, rgbMax: [255, 256, 255] },
-      { tree: TREE_T, boundingBox: BOX },
+      { tree: TREE_T, boundingBox: BOX, rgbMax: [255, 255, 255], spacing: 0.25 },
+      { tree: TREE_T, boundingBox: BOX, rgbMax: [255, 256, 255], spacing: 0 },
+      { tree: TREE_T, boundingBox: BOX, spacing: null },
     ];
     opened = await openViewer({ siteModel: null, datasets: clouds.map((cloud, i) => ({ folder: `c${i}`, panoramas: [{ name: '00000' }], cloud })) });
     const before = await ownDirs();
@@ -35,6 +35,8 @@ describe('UT-464 cloudPrepare は作業領域に octree.bin を解凍し、根�
       expect(new Set(r.nodes.map((n) => `${n.name}:${n.points}`))).toEqual(new Set(synth.nodes.map((n) => `${n.name}:${n.pointCount}`)));
     }
     expect(results.map((r) => r.colorDivisor)).toEqual([1, 256, 256]);
+    // 正の数でなければ根の箱の最長の辺 8 ÷ 128。
+    expect(results.map((r) => r.spacing)).toEqual([0.25, 0.0625, 0.0625]);
     const dirs = (await ownDirs()).filter((n) => !before.includes(n));
     expect(dirs).toHaveLength(1);
     const stat = await fsp.stat(join(tmpdir(), dirs[0]!, 'cloud-0', 'octree.bin'));

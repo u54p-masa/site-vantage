@@ -1,4 +1,4 @@
-// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612・UT-629・UT-630、app-edit-branches.yml の UT-W177)。
+// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612・UT-629・UT-630、app-edit-branches.yml の UT-W177、app-edit-draft.yml の UT-708・UT-709)。
 // ProjectStore は閲覧の実物を偽の口(fakes.ts)でつなぐ。
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
@@ -289,7 +289,14 @@ describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無�
   it('UT-W177 3. 書き出し中は select 以外の道具・矩形・多角形・2D マスクを受けず、select には替えられる', () => {
     const w = world();
     w.edit.setTool('volumeRect');
+    w.edit.beginRect('volume', [0, 0]);
+    w.edit.releaseRect([0, 0], true);
+    const armed = w.edit.placing();
+    const before = w.v();
     w.edit.readOnly.set(true);
+    expect(w.edit.releaseRect([2, 3], false)).toBeNull();
+    expect([w.edit.placing(), w.v(), w.edit.canUndo()]).toEqual([armed, before, false]);
+    w.edit.cancelPending();
     w.edit.setTool('maskPolygon');
     expect(w.edit.tool()).toBe('volumeRect');
     w.edit.beginRect('volume', [0, 0]);
@@ -312,6 +319,7 @@ describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無�
     expect(w.edit.drag()).toBeNull();
     w.edit.clickPolygon('volume', [0, 0], 100);
     w.edit.moveRect([5, 5]);
+    expect(w.edit.releaseRect([5, 5], false)).toBeNull();
     expect(w.edit.placing()).toEqual({ kind: 'polygon', draft: { kind: 'volume', points: [[0, 0]], floorZ: 0 } });
     expect(w.edit.handleKey({ key: 'Backspace' })).toBe(true);
     expect(w.edit.placing()).toBeNull();
@@ -350,6 +358,8 @@ describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無�
     expect(w.edit.placingFloorZ()).toBe(0);
     w.edit.beginRect('volume', [0, 0], 1.5);
     expect(w.edit.placingFloorZ()).toBe(1.5);
+    w.edit.releaseRect([0, 0], true);
+    expect([w.edit.placing()?.kind === 'rect' && w.edit.placing()!.kind === 'rect' ? (w.edit.placing() as { phase: string }).phase : null, w.edit.placingFloorZ()]).toEqual(['armed', 1.5]);
     w.edit.cancelPending();
     w.edit.clickPolygon('volume', [0, 0], 100, -0.5);
     expect(w.edit.placingFloorZ()).toBe(-0.5);
@@ -415,5 +425,78 @@ describe('UT-630 道具がその表示の道具の列にあるか: 「選ぶ」�
     const tools: EditTool[] = ['select', 'volumeRect', 'volumePolygon', 'maskRect', 'maskPolygon'];
     expect(tools.filter((t) => toolFitsMode(t, 'cloud'))).toEqual(['select', 'volumeRect', 'volumePolygon']);
     expect(tools.filter((t) => toolFitsMode(t, 'pano'))).toEqual(['select', 'maskRect', 'maskPolygon']);
+  });
+});
+
+describe('UT-708 EditStore の矩形のクリック 2 回: クリックで armed、ホバーで対角を追い、2 回目の押しで始め直さず、離して置く。小さすぎる位置では armed のまま、ドラッグでも置ける', () => {
+  const RECT = { type: 'rect', center: [1, 1.5], width: 2, depth: 3, rotationDeg: 0 };
+
+  it('UT-708 1・2. クリック → ホバー → 押す → 離す', () => {
+    const w = world();
+    const setValue = vi.spyOn(w.project, 'setValue');
+    const push = vi.spyOn(w.history, 'push');
+    w.edit.setTool('volumeRect');
+    const before = w.v();
+    w.edit.beginRect('volume', [0, 0], 1.5);
+    expect(w.edit.releaseRect([0, 0], true)).toBeNull();
+    expect(w.edit.placing()).toMatchObject({ kind: 'rect', phase: 'armed', start: [0, 0], floorZ: 1.5 });
+    expect([w.v(), setValue.mock.calls.length, push.mock.calls.length]).toEqual([before, 0, 0]);
+    w.edit.moveRect([2, 3]);
+    expect(w.edit.placing()).toMatchObject({ current: [2, 3] });
+    w.edit.beginRect('volume', [2, 3], 9);
+    expect(w.edit.placing()).toMatchObject({ phase: 'armed', start: [0, 0], floorZ: 1.5 });
+    const added = w.edit.releaseRect([2, 3], true) as Volume;
+    expect([added.shape, added.zBottom, added.zTop]).toEqual([RECT, 1.4, 3.5]);
+    expect([setValue.mock.calls.length, push.mock.calls.length]).toEqual([1, 1]);
+    expect([w.edit.selection()?.id, w.edit.placing()]).toEqual([added.id, null]);
+  });
+
+  it('UT-708 3. 小さすぎる位置では armed のまま、ドラッグは 1 回の離しで置く', () => {
+    const w = world();
+    w.edit.setTool('volumeRect');
+    const before = w.v();
+    w.edit.beginRect('volume', [0, 0], 1.5);
+    w.edit.releaseRect([0, 0], true);
+    expect(w.edit.releaseRect([0.04, 3], true)).toBeNull();
+    expect(w.edit.placing()).toMatchObject({ phase: 'armed', start: [0, 0] });
+    expect([w.v(), w.edit.canUndo()]).toEqual([before, false]);
+    const f = world();
+    f.edit.setTool('volumeRect');
+    f.edit.beginRect('volume', [0, 0], 1.5);
+    f.edit.moveRect([2, 3]);
+    const added = f.edit.releaseRect([2, 3], false) as Volume;
+    expect([added.shape, added.zBottom, added.zTop]).toEqual([RECT, 1.4, 3.5]);
+    expect(f.v().volumes).toHaveLength(3);
+  });
+});
+
+describe('UT-709 矩形の armed・pressed は Esc と道具の切り替えで取りやめ(選択は外さない)、2D の矩形もクリック 2 回で今の地点に置く', () => {
+  it('UT-709 1. Esc・道具の切り替え', () => {
+    for (const cancel of ['esc', 'tool', 'pressedEsc'] as const) {
+      const w = world();
+      w.edit.select('A');
+      w.edit.setTool('volumeRect');
+      const before = w.v();
+      w.edit.beginRect('volume', [5, 5], 0);
+      if (cancel !== 'pressedEsc') w.edit.releaseRect([5, 5], true);
+      if (cancel === 'tool') w.edit.setTool('volumePolygon');
+      else expect(w.edit.handleKey({ key: 'Escape' })).toBe(true);
+      expect([w.edit.placing(), w.v(), w.edit.canUndo()]).toEqual([null, before, false]);
+      if (cancel !== 'tool') expect(w.edit.selection()?.id).toBe('A');
+    }
+  });
+
+  it('UT-709 2. 2D の矩形のクリック 2 回は今の地点を対象に足す', () => {
+    const w = world();
+    const push = vi.spyOn(w.history, 'push');
+    w.edit.setMask2dTarget(() => ({ dataset: 'ds-a', index: 2 }));
+    w.edit.setTool('maskRect');
+    const count = w.v().masks2d.length;
+    w.edit.beginRect('mask2d', [10, 30]);
+    w.edit.releaseRect([10, 30], true);
+    w.edit.beginRect('mask2d', [20, 40]);
+    w.edit.releaseRect([20, 40], true);
+    expect(w.v().masks2d.slice(count).map((m) => [m.target, m.shape])).toEqual([[{ dataset: 'ds-a', index: 2 }, { type: 'rect', latMin: 10, latMax: 20, lonMin: 30, lonMax: 40 }]]);
+    expect(push).toHaveBeenCalledTimes(1);
   });
 });

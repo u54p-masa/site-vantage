@@ -11,6 +11,7 @@ interface Prepared {
   readonly cloud: PotreeCloud;
   readonly box: Box3;
   readonly colorDivisor: number;
+  readonly spacing: number;
 }
 
 type JsonRecord = { readonly [key: string]: unknown };
@@ -18,8 +19,14 @@ const isRecord = (v: unknown): v is JsonRecord => typeof v === 'object' && v !==
 const vec3 = (v: unknown): Vec3 | null =>
   Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (v as unknown as Vec3) : null;
 
-/** metadata.json の boundingBox と色の倍率(rgb の max の最大が 255 以下なら 1、それ以外・無ければ 256)。 */
-export function readCloudExtras(metadataText: string, entry: string): { readonly box: Box3; readonly colorDivisor: number } {
+/** 根の段の点の間隔が無いときの割り(PotreeConverter 2.0 の spacing = 根の箱の最長の辺 ÷ 128。§3.10)。 */
+export const SPACING_DIVISOR = 128;
+
+/**
+ * metadata.json の boundingBox と色の倍率(rgb の max の最大が 255 以下なら 1、それ以外・無ければ 256)と、
+ * 根の段の点の間隔(spacing が正の数でなければ根の箱の最長の辺 ÷ 128)。
+ */
+export function readCloudExtras(metadataText: string, entry: string): { readonly box: Box3; readonly colorDivisor: number; readonly spacing: number } {
   const json: unknown = JSON.parse(metadataText);
   const bb = isRecord(json) ? json['boundingBox'] : undefined;
   const min = isRecord(bb) ? vec3(bb['min']) : null;
@@ -29,7 +36,11 @@ export function readCloudExtras(metadataText: string, entry: string): { readonly
   const rgb = attributes.find((a) => isRecord(a) && a['name'] === 'rgb');
   const rgbMax = isRecord(rgb) ? vec3(rgb['max']) : null;
   const colorDivisor = rgbMax !== null && Math.max(...rgbMax) <= 255 ? 1 : 256;
-  return { box: { min, max }, colorDivisor };
+  // 箱が読めたので json はオブジェクト。
+  const raw = (json as JsonRecord)['spacing'];
+  const spacing =
+    typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / SPACING_DIVISOR;
+  return { box: { min, max }, colorDivisor, spacing };
 }
 
 export class CloudStore {
@@ -51,6 +62,7 @@ export class CloudStore {
       box: p.box,
       nodes: p.cloud.nodes.map((n) => ({ name: n.name, points: n.pointCount })),
       colorDivisor: p.colorDivisor,
+      spacing: p.spacing,
     };
   }
 
@@ -104,7 +116,7 @@ export class CloudStore {
     const dir = await this.#workDir.get();
     // openCloud が null を返すのは ds.cloud が null のときだけで、それは上で弾いている。
     const cloud = (await this.#bundle.openCloud(ds, dir)) as PotreeCloud;
-    return { cloud, box: extras.box, colorDivisor: extras.colorDivisor };
+    return { cloud, box: extras.box, colorDivisor: extras.colorDivisor, spacing: extras.spacing };
   }
 
   /** 開いた点群の octree.bin の記述子をすべて閉じる(作業領域を消す前に呼ぶ)。準備中のものは済むのを待って閉じ、失敗したものは飛ばす。 */

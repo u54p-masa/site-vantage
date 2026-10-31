@@ -202,3 +202,93 @@ describe('UT-W16 長さの検査の境界', () => {
     expect(catchError(() => NvrArchive.parse(short, 'equirect')).code).toBe('NVR_FORMAT');
   });
 });
+
+describe('UT-746 parseContainer は型とエントリ数を問わずに容れ物を検査して分け、エントリを入力の部分の view の配列で返す', () => {
+  const any = (k: number): Buffer => Buffer.from(`any-${k}-`.repeat((k % 3) + 1), 'ascii');
+  const variants: [string, Buffer[]][] = [
+    ['a. 正距円筒の 160 件', makeNvr({ format: 'equirect' }).entries.map((e) => Buffer.from(e))],
+    ['b. 任意のバイト列 18 件', Array.from({ length: 18 }, (_, k) => any(k))],
+    ['c. 1 件', [any(0)]],
+    ['d. 0 件', []],
+  ];
+  for (const [name, entries] of variants) {
+    it(`UT-746 ${name}`, () => {
+      // 前に余白を置いて、入力の byteOffset が 0 でない view を渡す。
+      const packed = packSynthNvr(entries, SYNTH_NVR_VERSION.equirect);
+      const backing = Buffer.alloc(packed.length + 7);
+      packed.copy(backing, 7);
+      const bytes = backing.subarray(7);
+      if (entries.length === 0) expect(bytes.length).toBe(46);
+      const parts = NvrArchive.parseContainer(bytes);
+      expect(parts).toHaveLength(entries.length);
+      let offset = 4;
+      parts.forEach((p, k) => {
+        expect(p.equals(entries[k]!)).toBe(true);
+        expect(p.buffer).toBe(bytes.buffer);
+        expect(p.byteOffset).toBe(bytes.byteOffset + offset);
+        offset += entries[k]!.length;
+      });
+    });
+  }
+});
+
+describe('UT-747 parseContainer の誤りは parse と同じ NVR_FORMAT・NVR_HASH で、parse の検査の順(型とエントリ数を SHA-256 より先)は変わらない', () => {
+  const base = makeNvr({ format: 'equirect' });
+  const withSize = (value: number): Buffer => {
+    const b = Buffer.from(base.bytes);
+    b.writeUInt32BE(value, base.sizeTableOffset);
+    return b;
+  };
+  const withCount = (value: number): Buffer => {
+    const b = Buffer.from(base.bytes);
+    b.writeUInt32BE(value, base.footerOffset + 32);
+    return b;
+  };
+  const formatVariants = [
+    Buffer.from(base.bytes.subarray(0, 45)),
+    makeNvr({ format: 'equirect', corrupt: 'magic' }).bytes,
+    makeNvr({ format: 'equirect', corrupt: 'trailer' }).bytes,
+    withSize(0xffffffff),
+    makeNvr({ format: 'equirect', corrupt: 'sizeTable' }).bytes,
+    withCount(0x7fffffff),
+  ];
+  const run = (bytes: Buffer) => {
+    const before = sha256(bytes);
+    const container = (() => {
+      try {
+        return { count: NvrArchive.parseContainer(bytes, { entry: 'x.nvr' }).length };
+      } catch (error) {
+        return { code: (error as BundleEditorError).code };
+      }
+    })();
+    const parsed = (() => {
+      try {
+        NvrArchive.parse(bytes, 'equirect', { entry: 'x.nvr' });
+        return { code: 'ok' };
+      } catch (error) {
+        return { code: (error as BundleEditorError).code };
+      }
+    })();
+    expect(sha256(bytes)).toBe(before);
+    return { container, parsed };
+  };
+
+  it('UT-747 a. UT-54 の a〜f の変種', () => {
+    for (const bytes of formatVariants) {
+      expect(run(bytes)).toEqual({ container: { code: 'NVR_FORMAT' }, parsed: { code: 'NVR_FORMAT' } });
+      expect(catchError(() => NvrArchive.parseContainer(bytes, { entry: 'x.nvr' })).params).toEqual({ entry: 'x.nvr' });
+    }
+  });
+
+  it('UT-747 b〜e', () => {
+    const footer = Buffer.from(base.bytes);
+    footer[base.footerOffset + 5] = (footer[base.footerOffset + 5] ?? 0) ^ 0x01;
+    const d = makeNvr({ format: 'equirect', entryCount: 159, corrupt: 'body' }).bytes;
+    const e = packSynthNvr(Array.from({ length: 18 }, (_, k) => Buffer.from(`t${k}`)), SYNTH_NVR_VERSION.equirect);
+    expect(run(makeNvr({ format: 'equirect', corrupt: 'body' }).bytes)).toEqual({ container: { code: 'NVR_HASH' }, parsed: { code: 'NVR_HASH' } });
+    expect(run(footer)).toEqual({ container: { code: 'NVR_HASH' }, parsed: { code: 'NVR_HASH' } });
+    expect(run(d)).toEqual({ container: { code: 'NVR_HASH' }, parsed: { code: 'NVR_TYPE' } });
+    expect(run(e)).toEqual({ container: { count: 18 }, parsed: { code: 'NVR_TYPE' } });
+    expect(catchError(() => NvrArchive.parseContainer(footer, { entry: 'y.nvr' })).params).toEqual({ entry: 'y.nvr' });
+  });
+});

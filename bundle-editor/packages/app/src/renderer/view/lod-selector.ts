@@ -1,5 +1,6 @@
 // 点群の LOD(詳細設計 §4.23・§5.14、機能設計 §4.11)。視野の外の箱と画面上 100 px に満たないノードは選ばず、
 // カメラが箱の中にあれば最優先にし、優先度の順に点の合計が上限を超えないノードを選んで子を候補に足す。
+// 階の範囲を受けたら、サイト座標の箱の高さがその範囲に交わらないノードを選ばず、子も候補にしない。
 import { Box3, Frustum, Matrix4, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import { childBox, type Box3 as PlainBox } from '../../shared/node-box.ts';
 
@@ -31,6 +32,25 @@ export interface LodCamera {
   readonly height: number;
 }
 
+/** 階の範囲(サイト座標の z。下端を含み上端を含まない)。 */
+export interface FloorClip {
+  readonly zMin: number;
+  readonly zMax: number;
+}
+
+/** 箱(データセット座標)の 8 隅を行列で移した外接の箱の z が [下端, 上端) に交わるか。 */
+export function boxMeetsClip(box: PlainBox, matrix: Matrix4, clip: FloorClip): boolean {
+  let lo = Infinity;
+  let hi = -Infinity;
+  const v = new Vector3();
+  for (let c = 0; c < 8; c++) {
+    v.set(c & 4 ? box.max[0] : box.min[0], c & 2 ? box.max[1] : box.min[1], c & 1 ? box.max[2] : box.min[2]).applyMatrix4(matrix);
+    lo = Math.min(lo, v.z);
+    hi = Math.max(hi, v.z);
+  }
+  return !(hi < clip.zMin || lo >= clip.zMax);
+}
+
 interface Candidate {
   readonly tree: LodTree;
   readonly name: string;
@@ -40,8 +60,8 @@ interface Candidate {
 }
 
 export class LodSelector {
-  /** 選んだノードを優先度の順に返す。 */
-  select(view: LodCamera, trees: readonly LodTree[], budget: number): LodSelection[] {
+  /** 選んだノードを優先度の順に返す。clip は階の範囲(null は全階)。 */
+  select(view: LodCamera, trees: readonly LodTree[], budget: number, clip: FloorClip | null = null): LodSelection[] {
     const { camera, height } = view;
     camera.updateMatrixWorld();
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -69,6 +89,7 @@ export class LodSelector {
       queue.sort((a, b) => b.priority - a.priority);
       const c = queue.shift() as Candidate;
       if (!c.inFrustum || c.priority < MIN_NODE_PIXELS) continue;
+      if (clip !== null && !boxMeetsClip(c.box, c.tree.matrix, clip)) continue;
       // 候補に入れるのは nodes にある名前だけ(根も子も has で確かめてから足す)なので、点数は必ずある。
       const points = c.tree.nodes.get(c.name) as number;
       if (total + points > budget) continue;

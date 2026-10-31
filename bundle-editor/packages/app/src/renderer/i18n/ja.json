@@ -20,6 +20,8 @@
     "export": "書き出し",
     "pano": "パノラマ",
     "cloud": "点群",
+    "floor": "階",
+    "allFloors": "全階",
     "noProject": "プロジェクトなし",
     "newProjectName": "(新規)",
     "dirtyMark": "●"
@@ -47,6 +49,8 @@
     "pointSize": "点の大きさ",
     "budget": "上限",
     "pointSizeOption": "{size} px",
+    "sizeFixed": "固定",
+    "sizeAdaptive": "アダプティブ",
     "budgetOption": "{count} 万点",
     "workDirUnavailable": "一時作業領域を作れないため、点群を描けません",
     "preparing": "点群を準備しています({done} / {total} データセット)"
@@ -103,13 +107,16 @@
     "NOT_OPEN": "bundle を開いていません",
     "MASK_SERVICE_UNAVAILABLE": "マスクを計算するプロセスが使えません",
     "MASK_SERVICE_EXITED": "マスクを計算するプロセスが止まりました",
-    "EXPORT_PROCESS_EXITED": "書き出しのプロセスが止まりました"
+    "EXPORT_PROCESS_EXITED": "書き出しのプロセスが止まりました",
+    "SITE_MAP_MISMATCH": "サイト地図のタイルの数が四分木と合いません"
   },
   "appWarning": {
     "SITE_MODEL_UNREADABLE": "階の情報(site_model.json)を読めませんでした: {entry}",
     "MAP_UNREADABLE": "地図の置き方(map.2cm.yaml)を読めませんでした: {dataset}",
     "CLOUD_UNREADABLE": "点群を読めませんでした({code}): {dataset}",
-    "MASK_PANO_UNREADABLE": "パノラマ {pano} を読めないため、写るパノラマの数に入れていません({code})"
+    "MASK_PANO_UNREADABLE": "パノラマ {pano} を読めないため、写るパノラマの数に入れていません({code})",
+    "SITE_MAP_INFO_UNREADABLE": "サイト地図の諸元(info.xml)を読めませんでした: {entry}",
+    "SITE_MAP_UNREADABLE": "階 {floor} のサイト地図を読めないため、占有図で表示します({code})"
   },
   "edit": {
     "toolSelect": "選ぶ",
@@ -136,7 +143,9 @@
     "serviceStopped": "マスクを計算するプロセスが止まったため、投影の重ね表示・写るパノラマの数え上げ・ぼかしのプレビュー・書き出しを止めました。bundle を開き直すと再開します",
     "nodeShort": "Node.js 22.18 以上が必要です",
     "nodeBundledShort": "同梱の Node.js を使えません",
-    "countFailed": "写るパノラマを数えられません({message})"
+    "countFailed": "写るパノラマを数えられません({message})",
+    "dragHeight": "底面 {bottom} m / 上面 {top} m",
+    "dragRotation": "回転 {deg}°"
   },
   "maskList": {
     "title": "マスク",

@@ -12,6 +12,7 @@ import {
   type OpTypes,
   type PanoTile,
   type RequestMessage,
+  type SiteMapTile,
   type ToReader,
 } from '../shared/protocol.ts';
 import type { BundleSummary, ProtocolError, SummaryPanorama } from '../shared/summary.ts';
@@ -24,6 +25,7 @@ import { projectOpen, projectProbe, projectSave, type BundleIdentity } from './p
 import { NvrCache } from './nvr-cache.ts';
 import { Scheduler, SerialQueue } from './scheduler.ts';
 import { readSiteModel } from './site-model.ts';
+import { SiteMapStore, loadSiteMapEntries, readSiteMaps } from './site-map.ts';
 import { buildSummary } from './summary-builder.ts';
 import { WorkDir } from './work-dir.ts';
 
@@ -54,6 +56,7 @@ interface OpenState {
   readonly byKey: ReadonlyMap<string, { readonly dataset: DatasetInfo; readonly panorama: PanoramaInfo; readonly summary: SummaryPanorama }>;
   readonly nvrs: NvrCache;
   readonly clouds: CloudStore;
+  readonly siteMaps: SiteMapStore;
 }
 
 /** 画像のエントリの MIME(先頭の印)。 */
@@ -201,6 +204,10 @@ export class ReaderService {
         const ds = state.bundle.datasets[(m.args as OpTypes['mapAssets']['args']).dataset];
         return ds === undefined ? null : readMapAssets(state.bundle, ds);
       }
+      case 'siteMapTiles': {
+        const args = m.args as OpTypes['siteMapTiles']['args'];
+        return this.#siteMapTiles(state, args.floor, args.nodes);
+      }
       default:
         throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `知らない op: ${m.op}` });
     }
@@ -226,13 +233,16 @@ export class ReaderService {
       const warnings: ProtocolError[] = [];
       const site = await readSiteModel(bundle);
       if (site.warning !== null) warnings.push(site.warning);
+      const siteMaps = await readSiteMaps(bundle, site.floors);
+      warnings.push(...siteMaps.warnings);
+      const floors = site.floors.map((f, i) => ({ ...f.floor, siteMap: siteMaps.maps[i]! }));
       const maps = new Map<number, boolean>();
       for (const ds of bundle.datasets) {
         const yaml = await readMapYaml(bundle, ds);
         if (yaml === 'unreadable') warnings.push({ code: APP_WARNING_CODES.MAP_UNREADABLE, params: { dataset: ds.folder } });
         maps.set(ds.position, typeof yaml === 'object');
       }
-      const summary = buildSummary(bundle, { floors: site.floors, maps, warnings });
+      const summary = buildSummary(bundle, { floors, maps, warnings });
       const byKey = new Map<string, { dataset: DatasetInfo; panorama: PanoramaInfo; summary: SummaryPanorama }>();
       let i = 0;
       for (const ds of bundle.datasets) {
@@ -247,7 +257,9 @@ export class ReaderService {
         return bundle.openPanoramaNvr(hit.dataset, hit.panorama);
       });
       const clouds = new CloudStore(bundle, this.#workDir, (code, params) => this.#warn(code, params));
-      this.#state = { bundle, summary, byKey, nvrs, clouds };
+      // サイト地図の nvr は要約が siteMap を持つ階だけに求められる(#siteMapTiles が確かめる)ので、エントリは必ずある。
+      const siteMapStore = new SiteMapStore((floor) => loadSiteMapEntries(bundle, siteMaps.entries[floor]!, floors[floor]!.siteMap!.nodeCount));
+      this.#state = { bundle, summary, byKey, nvrs, clouds, siteMaps: siteMapStore };
       this.#startMaskService(bundle, byKey);
       return summary;
     } catch (error) {
@@ -310,7 +322,7 @@ export class ReaderService {
 
   async #markers(state: OpenState, key: string): Promise<string[]> {
     const current = this.#pano(state, key);
-    const candidates = markerCandidates(current.summary, state.summary.panoramas, state.summary.floors);
+    const candidates = markerCandidates(current.summary, state.summary.panoramas);
     let lookup: DepthLookup;
     try {
       if (this.#depth?.key === key) {
@@ -326,6 +338,17 @@ export class ReaderService {
       // 深度が読めない地点は全候補を見えるとする(マーカーが出ないと移れなくなるため。§7)。
       return candidates.map((c) => c.key);
     }
+  }
+
+  /** サイト地図のタイル(求めた順)。サイト地図を持たない階・範囲の外のノードは呼び手の誤り(§3.10)。 */
+  async #siteMapTiles(state: OpenState, floor: number, nodes: readonly number[]): Promise<SiteMapTile[]> {
+    const info = state.summary.floors[floor]?.siteMap;
+    if (info === undefined || info === null) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `サイト地図の無い階: ${floor}` });
+    const outside = nodes.find((n) => !inRange(n, info.nodeCount));
+    if (outside !== undefined) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `ノードが範囲外: ${floor} ${outside}` });
+    const entries = await state.siteMaps.get(floor);
+    // nvr 全体の view を送らないよう写す。
+    return nodes.map((node) => ({ node, png: new Uint8Array(entries[node]!) }));
   }
 
   /** 前の prefetch の未着手分を置き換える。 */

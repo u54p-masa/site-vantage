@@ -1,11 +1,24 @@
 // 2D 地図を描く(詳細設計 §4.24)。描き直しは次のアニメーションフレームで 1 回にまとめる。
-// 暗い地を塗ってから、その階の地図を lighten で重ねる(明るい方を採る)。
-import { applyAffine, fanOf, multiplyAffine, type MapModel } from './map-model.ts';
+// 暗い地を塗ってから、サイト地図ならタイルを source-over で描き、占有図ならその階の地図を lighten で重ねる(明るい方を採る)。
+import { applyAffine, fanOf, multiplyAffine, type Affine, type MapModel } from './map-model.ts';
 import { isMarkerPoint } from '../../shared/floors.ts';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 
+/** サイト地図のタイル 1 枚の描き方(画像の左上 (u, v)・一辺 size は画像の幅に対する割合)。 */
+export interface SiteTileDraw {
+  /** タイルの画素(0〜tile_size_px)→ サイト座標。 */
+  readonly placement: Affine;
+  readonly tileSizePx: number;
+  readonly bitmap: ImageBitmap;
+  readonly u: number;
+  readonly v: number;
+  readonly size: number;
+}
+
 export interface MapDrawState {
   readonly bitmaps: ReadonlyMap<number, ImageBitmap>;
+  /** サイト地図のタイル(サイト地図を出さないときは null)。 */
+  readonly siteTiles: readonly SiteTileDraw[] | null;
   readonly panoramas: readonly SummaryPanorama[];
   readonly polygons: readonly (readonly (readonly [number, number])[])[];
   readonly current: string | null;
@@ -60,14 +73,25 @@ export class MapRenderer {
 
     const view = model.viewTransform();
     ctx.imageSmoothingEnabled = true;
-    ctx.globalCompositeOperation = 'lighten';
-    for (const img of model.images) {
-      if (model.floor !== null && img.floor !== model.floor) continue;
-      const bitmap = state.bitmaps.get(img.dataset);
-      if (bitmap === undefined) continue;
-      const m = multiplyAffine(view, img.placement);
-      ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
-      ctx.drawImage(bitmap, 0, 0);
+    if (state.siteTiles !== null) {
+      // サイト地図: 色のあるタイルを透過のまま普通の重ね方で描く(占有図とは重ねない)。
+      for (const t of state.siteTiles) {
+        const m = multiplyAffine(view, t.placement);
+        ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
+        const w = t.bitmap.width;
+        const h = t.bitmap.height;
+        ctx.drawImage(t.bitmap, t.u * w, t.v * h, t.size * w, t.size * h, 0, 0, t.tileSizePx, t.tileSizePx);
+      }
+    } else {
+      ctx.globalCompositeOperation = 'lighten';
+      for (const img of model.images) {
+        if (!model.isImageShown(img)) continue;
+        const bitmap = state.bitmaps.get(img.dataset);
+        if (bitmap === undefined) continue;
+        const m = multiplyAffine(view, img.placement);
+        ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
+        ctx.drawImage(bitmap, 0, 0);
+      }
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

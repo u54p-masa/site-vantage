@@ -24,6 +24,46 @@ export interface NvrParseContext {
   readonly entry?: string;
 }
 
+interface NvrFrame {
+  readonly count: number;
+  readonly sizes: readonly number[];
+  readonly tableOffset: number;
+  readonly footerOffset: number;
+}
+
+/** 長さ → 先頭の印 → 末尾の RVN → サイズ表を確かめる(どれも NVR_FORMAT)。 */
+function readFrame(bytes: Buffer, entry: string): NvrFrame {
+  const formatError = (): BundleEditorError => new BundleEditorError(ERROR_CODES.NVR_FORMAT, { entry });
+  const length = bytes.length;
+  if (length < NVR_MIN_SIZE) throw formatError();
+  if (!bytes.subarray(0, NVR_MAGIC.length).equals(NVR_MAGIC)) throw formatError();
+  if (!bytes.subarray(length - NVR_TRAILER.length).equals(NVR_TRAILER)) throw formatError();
+
+  const footerOffset = length - NVR_FOOTER_SIZE;
+  const count = bytes.readUInt32BE(footerOffset + 32);
+  // サイズ表がファイルに収まるか(印 4 + 表 + フッタ 42 ≦ ファイル長)。count は 2^32 未満なので number で足りる。
+  const tableOffset = footerOffset - count * 4;
+  if (tableOffset < NVR_MAGIC.length) throw formatError();
+  const sizes: number[] = [];
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    const size = bytes.readUInt32BE(tableOffset + i * 4);
+    sizes.push(size);
+    total += size;
+  }
+  if (NVR_MAGIC.length + total !== tableOffset) throw formatError();
+  return { count, sizes, tableOffset, footerOffset };
+}
+
+/** 本体の SHA-256 がフッタと一致するか(違えば NVR_HASH)。 */
+function checkHash(bytes: Buffer, tableOffset: number, footerOffset: number, entry: string): void {
+  const body = bytes.subarray(NVR_MAGIC.length, tableOffset);
+  const digest = createHash('sha256').update(body).digest();
+  if (!digest.equals(bytes.subarray(footerOffset, footerOffset + 32))) {
+    throw new BundleEditorError(ERROR_CODES.NVR_HASH, { entry });
+  }
+}
+
 export class NvrArchive {
   readonly format: NvrFormat;
   /** フッタの版の 3 バイト(梱包でそのまま書く)。 */
@@ -47,35 +87,12 @@ export class NvrArchive {
    */
   static parse(bytes: Buffer, format: string, context?: NvrParseContext): NvrArchive {
     const entry = context?.entry ?? '';
-    const formatError = (): BundleEditorError => new BundleEditorError(ERROR_CODES.NVR_FORMAT, { entry });
-    const length = bytes.length;
-    if (length < NVR_MIN_SIZE) throw formatError();
-    if (!bytes.subarray(0, NVR_MAGIC.length).equals(NVR_MAGIC)) throw formatError();
-    if (!bytes.subarray(length - NVR_TRAILER.length).equals(NVR_TRAILER)) throw formatError();
-
-    const footerOffset = length - NVR_FOOTER_SIZE;
-    const count = bytes.readUInt32BE(footerOffset + 32);
-    // サイズ表がファイルに収まるか(印 4 + 表 + フッタ 42 ≦ ファイル長)。count は 2^32 未満なので number で足りる。
-    const tableOffset = footerOffset - count * 4;
-    if (tableOffset < NVR_MAGIC.length) throw formatError();
-    const sizes: number[] = [];
-    let total = 0;
-    for (let i = 0; i < count; i++) {
-      const size = bytes.readUInt32BE(tableOffset + i * 4);
-      sizes.push(size);
-      total += size;
-    }
-    if (NVR_MAGIC.length + total !== tableOffset) throw formatError();
+    const { count, sizes, tableOffset, footerOffset } = readFrame(bytes, entry);
 
     if (!isNvrFormat(format) || count !== NVR_ENTRY_COUNT[format]) {
       throw new BundleEditorError(ERROR_CODES.NVR_TYPE, { entry, format, count });
     }
-
-    const body = bytes.subarray(NVR_MAGIC.length, tableOffset);
-    const digest = createHash('sha256').update(body).digest();
-    if (!digest.equals(bytes.subarray(footerOffset, footerOffset + 32))) {
-      throw new BundleEditorError(ERROR_CODES.NVR_HASH, { entry });
-    }
+    checkHash(bytes, tableOffset, footerOffset, entry);
 
     // エントリは入力の部分の view(写さない。詳細設計 §4.4)。版の 3 バイトだけは小さいので写して持つ。
     const entries: NvrEntry[] = [];
@@ -88,6 +105,23 @@ export class NvrArchive {
     const archive = new NvrArchive(format, version, entries);
     archive.entryName = entry;
     return archive;
+  }
+
+  /**
+   * 型とエントリ数を問わない容れ物の検査と分解(サイト地図の nvr に使う。詳細設計 §3.8)。検査は parse と同じ
+   * 長さ → 先頭の印 → 末尾の RVN → サイズ表 → SHA-256 で、エラーも同じ NVR_FORMAT・NVR_HASH。エントリのバイト列(入力の view)の配列を返す。
+   */
+  static parseContainer(bytes: Buffer, context?: NvrParseContext): Buffer[] {
+    const entry = context?.entry ?? '';
+    const { sizes, tableOffset, footerOffset } = readFrame(bytes, entry);
+    checkHash(bytes, tableOffset, footerOffset, entry);
+    const out: Buffer[] = [];
+    let offset = NVR_MAGIC.length;
+    for (const size of sizes) {
+      out.push(bytes.subarray(offset, offset + size));
+      offset += size;
+    }
+    return out;
   }
 
   /** k のエントリを差し替える(梱包でサイズ表・SHA-256 を計算し直す)。 */

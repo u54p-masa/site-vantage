@@ -1,6 +1,6 @@
-// 2D 地図の純粋な部分(詳細設計 §4.24・機能設計 §2.13)。階ごとの範囲・画面とサイト座標の変換・マーカーの当たり・扇。
-// 画面の向きはサイト座標の +y を上にする。
-import { isMarkerPoint } from '../../shared/floors.ts';
+// 2D 地図の純粋な部分(詳細設計 §4.24・機能設計 §2.13)。表示中の階の範囲・画面とサイト座標の変換・マーカーの当たり・扇。
+// 表示中の階は FloorService の displayFloor を受け取る(階を選ばず、タブも持たない)。画面の向きはサイト座標の +y を上にする。
+import { floorIndexOf, isMarkerPoint } from '../../shared/floors.ts';
 import type { BundleSummary, SummaryPanorama } from '../../shared/summary.ts';
 
 /** canvas の setTransform と同じ 6 つの数(x' = a x + c y + e、y' = b x + d y + f)。 */
@@ -85,11 +85,11 @@ export interface ScreenMarker {
   readonly x: number;
   readonly y: number;
   readonly hidden: boolean;
-  /** 選んだ階のものか。 */
+  /** 表示中の階のものか。 */
   readonly onFloor: boolean;
 }
 
-/** 押した位置から 8 px 以内で最も近い、選んだ階の hidden でない地点(無ければ null)。 */
+/** 押した位置から 8 px 以内で最も近い、表示中の階の hidden でない地点(無ければ null)。 */
 export function hitMarker(markers: readonly ScreenMarker[], x: number, y: number): string | null {
   let best: string | null = null;
   let bestD = Infinity;
@@ -102,11 +102,6 @@ export function hitMarker(markers: readonly ScreenMarker[], x: number, y: number
     }
   }
   return best;
-}
-
-export interface FloorTab {
-  readonly index: number;
-  readonly name: string;
 }
 
 export interface MapBounds {
@@ -128,12 +123,13 @@ export interface MapImageInfo {
   readonly placement: Affine;
 }
 
-/** 階の選び方・表示の範囲・画面との変換を持つ。 */
+/** 表示中の階・表示の範囲・画面との変換を持つ。 */
 export class MapModel {
   #summary: BundleSummary | null = null;
   #floor: number | null = null;
-  #currentFloorSeen: number | null | undefined = undefined;
   readonly #images: MapImageInfo[] = [];
+  /** サイト地図を出しているときの範囲(四分木の子を持たないタイルの範囲。占有図を出すときは null)。 */
+  #siteMapBounds: MapBounds | null = null;
   /** サイト → 画面の変換(scale・中心)。 */
   scale = 1;
   centerX = 0;
@@ -144,8 +140,8 @@ export class MapModel {
   setSummary(summary: BundleSummary | null): void {
     this.#summary = summary;
     this.#images.length = 0;
-    this.#floor = summary !== null && summary.floors.length > 0 ? 0 : null;
-    this.#currentFloorSeen = undefined;
+    this.#floor = null;
+    this.#siteMapBounds = null;
   }
 
   addImage(image: MapImageInfo): void {
@@ -156,38 +152,42 @@ export class MapModel {
     return this.#images;
   }
 
-  /** 階のタブ(階が無ければ空)。要約の floors は scs_z_min の昇順。 */
-  tabs(): FloorTab[] {
-    return (this.#summary?.floors ?? []).map((f, index) => ({ index, name: f.name }));
-  }
-
+  /** 表示中の階(FloorService の displayFloor)。 */
   get floor(): number | null {
     return this.#floor;
   }
 
-  /** タブで選ぶ。 */
-  selectFloor(index: number): void {
-    this.#floor = index;
+  setDisplayFloor(floor: number | null): void {
+    this.#floor = floor;
   }
 
-  /** 今の地点が変わった。地点の階が前と変わったときだけ、選んだ階をその階へ移す。戻り値は階を移したか。 */
-  onCurrent(pano: SummaryPanorama | null): boolean {
-    if (pano === null || this.#summary === null || this.#summary.floors.length === 0) return false;
-    const changed = this.#currentFloorSeen !== pano.floor;
-    this.#currentFloorSeen = pano.floor;
-    if (changed && pano.floor !== null && pano.floor !== this.#floor) {
-      this.#floor = pano.floor;
-      return true;
-    }
-    return false;
+  /** サイト地図を出すならその範囲、占有図を出すなら null(§4.24)。 */
+  setSiteMapBounds(bounds: MapBounds | null): void {
+    this.#siteMapBounds = bounds;
   }
 
-  /** その地点を選んだ階で出すか(階が無ければ全地点)。 */
+  /** サイト地図を出しているか。 */
+  get usesSiteMap(): boolean {
+    return this.#siteMapBounds !== null;
+  }
+
+  /** その地点を表示中の階で出すか(表示中の階が null なら全地点)。 */
   isOnFloor(pano: SummaryPanorama): boolean {
     return this.#floor === null || pano.floor === this.#floor;
   }
 
-  /** 選んだ階の地図とマーカー(hidden でなく nvr のある地点)の範囲。 */
+  /** 占有図の画像を表示中の階で出すか(サイト地図を出しているときは出さない。表示中の階が null なら全部)。 */
+  isImageShown(image: MapImageInfo): boolean {
+    return this.#siteMapBounds === null && (this.#floor === null || image.floor === this.#floor);
+  }
+
+  /** 扇を出すか: 扇の位置の高さの階が表示中の階であるとき(表示中の階が null なら出す。§4.24)。 */
+  fanVisible(z: number): boolean {
+    if (this.#floor === null) return true;
+    return floorIndexOf(this.#summary?.floors ?? [], z) === this.#floor;
+  }
+
+  /** 表示中の階の地図(サイト地図か占有図)とマーカー(hidden でなく nvr のある地点)の範囲。 */
   floorBounds(): MapBounds | null {
     const xs: number[] = [];
     const ys: number[] = [];
@@ -196,8 +196,13 @@ export class MapModel {
       xs.push(p.footprint[0]);
       ys.push(p.footprint[1]);
     }
+    const site = this.#siteMapBounds;
+    if (site !== null) {
+      xs.push(site.minX, site.maxX);
+      ys.push(site.minY, site.maxY);
+    }
     for (const img of this.#images) {
-      if (this.#floor !== null && img.floor !== this.#floor) continue;
+      if (!this.isImageShown(img)) continue;
       for (const [i, j] of [[0, 0], [img.width, 0], [0, img.height], [img.width, img.height]] as const) {
         const [x, y] = applyAffine(img.placement, i, j);
         xs.push(x);
@@ -208,12 +213,17 @@ export class MapModel {
     return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
   }
 
+  /** 画面の四隅のサイト座標(左上・右上・左下・右下)。 */
+  screenCorners(): [number, number][] {
+    return [this.toSite(0, 0), this.toSite(this.width, 0), this.toSite(0, this.height), this.toSite(this.width, this.height)];
+  }
+
   setViewport(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
   }
 
-  /** 選んだ階が全部入る大きさにする。 */
+  /** 表示中の階が全部入る大きさにする。 */
   fit(): void {
     const b = this.floorBounds();
     if (b === null) return;
@@ -272,4 +282,27 @@ export class MapModel {
       return { key: p.key, x, y, hidden: p.hidden, onFloor: this.isOnFloor(p) };
     });
   }
+}
+
+/** 表示中の階の地図の素材(§4.24・§5.16)。サイト地図と占有図は重ねない。 */
+export type MapSource = { readonly kind: 'site' } | { readonly kind: 'occupancy'; readonly datasets: readonly number[] } | { readonly kind: 'none' };
+
+/**
+ * 素材の選び方: 表示中の階が siteMap を持ち、その階のサイト地図を諦めていなければサイト地図、そうでなければその階に置く占有図
+ * (表示中の階が null なら地図を持つ全データセット)、どちらも無ければマーカーと階の輪郭だけ。
+ */
+export function mapSource(summary: BundleSummary, floor: number | null, gaveUp: (floor: number) => boolean): MapSource {
+  if (floor !== null && summary.floors[floor]?.siteMap != null && !gaveUp(floor)) return { kind: 'site' };
+  const datasets = summary.datasets.filter((d) => d.hasMap && (floor === null || d.mapFloor === floor)).map((d) => d.position);
+  return datasets.length > 0 ? { kind: 'occupancy', datasets } : { kind: 'none' };
+}
+
+/** 最初に占有図を求めるデータセット: 地図を持ち、地図の階がサイト地図を使える階でないもの。 */
+export function initialOccupancy(summary: BundleSummary): number[] {
+  return summary.datasets.filter((d) => d.hasMap && (d.mapFloor === null || summary.floors[d.mapFloor]?.siteMap == null)).map((d) => d.position);
+}
+
+/** ある階のサイト地図を諦めたときに足して求めるデータセット: 地図を持ち、その階に置くもの。 */
+export function occupancyOnGiveUp(summary: BundleSummary, floor: number): number[] {
+  return summary.datasets.filter((d) => d.hasMap && d.mapFloor === floor).map((d) => d.position);
 }
