@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — ぼかしの方式・強さを編集中の画面で変える・塗りつぶしの色を選ぶ
 feature: bundle-editor
 target: bundle-editor/packages/core(プロジェクトの書き出し設定・タイルのぼかし)・packages/cli・packages/app(パノラマ表示の道具の行・書き出しのダイアログ・プレビュー)
-status: todo
+status: doing
 created: 2026-10-31
 issue: "2026-10-31 のユーザー指示「ぼかしの強度を変えられるようにして。あとモザイクとブラーと、単純にべた塗りを選べるようにして。べた塗は強度ではなく色をえらべるようにして」"
 interactive: false
