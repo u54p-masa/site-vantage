@@ -27,5 +27,6 @@ updated: 2026-10-31
 | デスクトップアプリの編集: 1. ファイル構成(1.8.〜1.10.)/ 2. データ(2.11.〜2.12.)/ 3. I/F(3.12.〜3.16.)/ 4. プログラム(4.26.〜4.29.)/ 5. 処理フロー(5.19.〜5.27.) | [08-app-edit.md](detailed-design/08-app-edit.md) |
 | 配布物(Windows x64): 1. ファイル構成(1.11.〜1.12.)/ 2. データ(2.13.〜2.15.)/ 3. I/F(3.17.〜3.19.)/ 4. プログラム(4.30.〜4.31.)/ 5. 処理フロー(5.28.〜5.29.) | [09-package.md](detailed-design/09-package.md) |
 | 点群表示のカメラ・地点の移動・投影と向きのボタン・回り込み・クロップ: 1. ファイル構成(1.13.)/ 2. データ(2.16.)/ 4. プログラム(4.32.〜4.35.)/ 5. 処理フロー(5.30.〜5.32.) | [10-cloud-camera.md](detailed-design/10-cloud-camera.md) |
+| データセットの色とパノラマの番号: 1. ファイル構成(1.14.)/ 2. データ(2.17.)/ 4. プログラム(4.36.〜4.37.)/ 5. 処理フロー(5.33.) | [11-dataset-style.md](detailed-design/11-dataset-style.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
