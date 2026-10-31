@@ -264,20 +264,20 @@ cases:
 
   - id: UT-615
     type: blackbox
-    title: "書き出しのダイアログの値: 初期値は既定値で埋め、強さは前の方式の既定値のままなら替え、書き込むのは 3 つの設定だけで、出力の既定は <元の名前>_masked.bundle"
+    title: "書き出しのダイアログの値: 初期値は既定値で埋め、強さは前の方式の既定値のままなら替え、書き込むのは 4 つの設定だけで、出力の既定は <元の名前>_masked.bundle"
     origin: agent
     status: active
     priority: high
     target: "renderer/edit/export-form.ts"
-    design_ref: "detailed-design.md §4.26、detailed-design.md §5.25、functional-design.md §2.26"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.25、detailed-design.md §4.42、functional-design.md §2.26"
     spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
     implemented: true
     input: |-
-      幾何の入口の EXPORT_DEFAULTS を vi.mock で gaussian 1.0・mosaic 2.0 にした上で a. export {} の初期値 b. 強さ 1.0 で gaussian → mosaic、強さ 1.5 で gaussian → mosaic、mosaic → fill c. V0 の export に mosaic・2.5・gray を書き込む d. 未保存の印・設定の変更の有無の 4 通りのボタン e. 元 /d/site.bundle・/d/SITE.BUNDLE の既定の出力 f. 進捗のエントリ名 d0/pano/00012.nvr と d0/cloud/octree.bin
+      幾何の入口の EXPORT_DEFAULTS を vi.mock で gaussian 1.0・mosaic 2.0 にした上で a. export {} の初期値 b. 強さ 1.0 で gaussian → mosaic、強さ 1.5 で gaussian → mosaic、mosaic → fill c. V0 の export に mosaic・2.5・塗りつぶしの色 #000000・点群の強さ 10 を書き込む d. 未保存の印・設定の変更の有無の 4 通りのボタン e. 元 /d/site.bundle・/d/SITE.BUNDLE の既定の出力 f. 進捗のエントリ名 d0/pano/00012.nvr と d0/cloud/octree.bin
     expected: |-
-      1. a は gaussian・1.0・average で、隠れの余裕は既定値(読むだけ)。
+      1. a は gaussian・1.0・塗りつぶしの色は省いた状態(表示は #808080)・点群の強さ 5 で、隠れの余裕は既定値(読むだけ)。
       2. b は 2.0・1.5、fill は強さを押せない。
-      3. c の export は panorama { method mosaic, strengthDeg 2.5 }・pointCloud { color gray } で、occlusion と x が V0 と === で等しい。
+      3. c の export は panorama { method mosaic, strengthDeg 2.5, fillColor "#000000" }・pointCloud { strengthCm 10 } で、occlusion と x が V0 と === で等しい。
       4. d の文言は印か変更のどちらかが真なら「保存して書き出す」、両方偽なら「書き出す」。
       5. e は /d/site_masked.bundle・/d/SITE_masked.bundle。f は d0 の表示名と 00012、点群のノード。
 
@@ -308,7 +308,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
     implemented: true
     input: |-
-      偽の要求の口(重ね表示の要求と応答を外から決める)で、パノラマ表示の地点 P で a. 最下段の表示の後 b. A の zTop・panorama・名前・pointCloud をそれぞれ変える c. ドラッグを 0〜350 ms で 10 ms ごとに動かし、応答は 30 ms 後に返す。別の回で応答を返さない d. 自己交差の下書き e. 世代 1 の応答が世代 2 の後に届く・ABORTED・NVR_FORMAT の失敗
+      偽の要求の口(重ね表示の要求と応答を外から決める)で、パノラマ表示の地点 P で a. 最下段の表示の後 b. A の zTop・panorama・名前・pointCloud(cut → mosaic)をそれぞれ変える c. ドラッグを 0〜350 ms で 10 ms ごとに動かし、応答は 30 ms 後に返す。別の回で応答を返さない d. 自己交差の下書き e. 世代 1 の応答が世代 2 の後に届く・ABORTED・NVR_FORMAT の失敗
     expected: |-
       1. a は重ね表示の要求を精密(段 2)で 1 回。b で送るのは zTop と panorama の 2 回。
       2. c の粗い要求(段 0)は 0・100・200・300 ms の 4 回、応答の無い回は 1 回だけ。d は送らない。
@@ -325,7 +325,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
     implemented: true
     input: |-
-      偽の要求の口(数え上げの要求・進み具合・応答を外から決める。ヘルパーは ready)で a. 0 ms と 300 ms に A の形を変え、799 ms と 800 ms を見る b. 名前・処理の変更と削除 c. 全部の状態 {A: done 0/4} の後に差分 {A: done 1, found [P]}・{A: done 2, found []} d. 書き出しの開始と終わり(終わった・中止・失敗の 3 通り)
+      偽の要求の口(数え上げの要求・進み具合・応答を外から決める。ヘルパーは ready)で a. 0 ms と 300 ms に A の形を変え、799 ms と 800 ms を見る b. 名前・点群への処理(cut → fill)の変更と削除 c. 全部の状態 {A: done 0/4} の後に差分 {A: done 1, found [P]}・{A: done 2, found []} d. 書き出しの開始と終わり(終わった・中止・失敗の 3 通り)
     expected: |-
       1. a は 800 ms に maskCount を 1 回、全ボリュームと export.occlusion で送る(799 ms では送らない)。b は送らない。
       2. c の A の結果は done 2・total 4・写る {P}。

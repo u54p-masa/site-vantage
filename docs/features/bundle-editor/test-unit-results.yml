@@ -83,7 +83,7 @@ results:
   UT-W45: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-W46: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-W47: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-158: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-158: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-159: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格。期待を直した版(20261029-04)で再実施"}
   UT-160: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-50: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -177,8 +177,8 @@ results:
   UT-W3: {status: pass, date: 2026-10-30, note: "名乗る試験 7 本が全て合格"}
   UT-W4: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-W5: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-191: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
-  UT-192: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-191: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-192: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-210: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-211: {status: pass, date: 2026-10-30, note: "名乗る試験 5 本が全て合格"}
   UT-212: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
@@ -196,18 +196,18 @@ results:
   UT-W66: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-230: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-231: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-232: {status: pass, date: 2026-10-30, note: "名乗る試験 9 本が全て合格"}
+  UT-232: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-233: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-234: {status: pass, date: 2026-10-30, note: "名乗る試験 5 本が全て合格"}
   UT-235: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-236: {status: pass, date: 2026-10-30, note: "名乗る試験 5 本が全て合格"}
-  UT-237: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-237: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-238: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-239: {status: pass, date: 2026-10-30, note: "describe で名乗る試験が全て合格"}
   UT-240: {status: pass, date: 2026-10-30, note: "名乗る試験 8 本が全て合格"}
   UT-241: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-W70: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
-  UT-W71: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-W71: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-250: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-251: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-252: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
@@ -219,39 +219,39 @@ results:
   UT-258: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-259: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-260: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
-  UT-261: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-261: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-262: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-263: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-264: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-265: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
+  UT-265: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-W75: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-W76: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-W77: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-W78: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-280: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-281: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-282: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
-  UT-283: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
-  UT-284: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
+  UT-281: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-282: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-283: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-284: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-285: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-286: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-287: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
-  UT-288: {status: pass, date: 2026-10-30, note: "名乗る試験 5 本が全て合格"}
-  UT-W85: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
-  UT-W86: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
+  UT-286: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-287: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-288: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-W85: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-W86: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-300: {status: pass, date: 2026-10-30, note: "describe で名乗る試験が全て合格"}
   UT-301: {status: pass, date: 2026-10-30, note: "名乗る試験 6 本が全て合格"}
   UT-302: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-303: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-304: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-305: {status: pass, date: 2026-10-30, note: "名乗る試験 6 本が全て合格"}
-  UT-306: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-307: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
+  UT-305: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-306: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-307: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-308: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-309: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-310: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
+  UT-310: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-W90: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-W91: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-W91: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-W92: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-401: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-402: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
@@ -376,7 +376,7 @@ results:
   UT-555: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-556: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-557: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-558: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
+  UT-558: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-W150: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-559: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-560: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -395,7 +395,7 @@ results:
   UT-W168: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-W169: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-570: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
-  UT-571: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
+  UT-571: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-572: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-573: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-574: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -428,10 +428,10 @@ results:
   UT-612: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-613: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-614: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-615: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
+  UT-615: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-616: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
-  UT-617: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-618: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
+  UT-617: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-618: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-619: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-620: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-621: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -497,7 +497,7 @@ results:
   UT-W176: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
   UT-W177: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 7 本が全て合格"}
   UT-W178: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
-  UT-W179: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 6 本が全て合格"}
+  UT-W179: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
   UT-W190: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
   UT-W191: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 4 本が全て合格"}
   UT-672: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の失敗側の古い世代の判定)を塞ぐために足したケース。名乗る試験 2 本が全て合格。判定を外すと 2 本とも落ちることを実測"}

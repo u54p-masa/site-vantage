@@ -47,10 +47,10 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
-      合成 bundle K と 2D マスク 1 つのプロジェクトで、export を a. {} b. { panorama: { method: mosaic } } c. { panorama: { method: fill, strengthDeg: 3 } } d. { panorama: { method: gaussian, strengthDeg: 5 }, pointCloud: { color: gray }, occlusion: { marginPx: 0, toleranceM: 0 } } にして計画を作る。
+      合成 bundle K と 2D マスク 1 つのプロジェクトで、export を a. {} b. { panorama: { method: mosaic } } c. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" } } d. { panorama: { method: gaussian, strengthDeg: 5, fillColor: "average" }, pointCloud: { strengthCm: 30 }, occlusion: { marginPx: 0, toleranceM: 0 } } にして計画を作る。
     expected: |-
-      1. 計画の設定(method・strengthDeg・color・marginPx・toleranceM)が a (gaussian, 1.0, average, 2, 0.1)、b (mosaic, 1.0, average, 2, 0.1)、c (fill, null, average, 2, 0.1)、d (gaussian, 5, gray, 0, 0)。
-      2. EXPORT_DEFAULTS の値が a の値(strengthDeg は gaussian 1.0・mosaic 1.0)と一致する。
+      1. 計画の設定(method・strengthDeg・fillColor・strengthCm・marginPx・toleranceM)が a (gaussian, 1.0, #808080, 5, 2, 0.1)、b (mosaic, 1.0, #808080, 5, 2, 0.1)、c (fill, null, #abcdef, 5, 2, 0.1)、d (gaussian, 5, average, 30, 0, 0)。
+      2. EXPORT_DEFAULTS の値が a の値(strengthDeg は gaussian 1.0・mosaic 1.0、fillColor #808080、strengthCm 5)と一致する。
 
   - id: UT-233
     type: blackbox
@@ -120,7 +120,7 @@ cases:
 
   - id: UT-237
     type: blackbox
-    title: "平均色の集計の候補は、候補ノードのうち average の色のぼかしのボリュームと交わるものだけ"
+    title: "色の集計の候補は、候補ノードのうち blur・mosaic のボリュームか、fillColor が average のときの fill のボリュームと交わるものだけ"
     origin: agent
     status: active
     priority: normal
@@ -129,10 +129,11 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
-      UT-236 の bundle で、ボリューム V1 cut 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5・V2 blurColor 柱 [7,7.5] × [7,7.5] z 7〜7.5 を持ち、export を a. {}(average) b. { pointCloud: { color: gray } } にする。
+      UT-236 の bundle で、ボリューム V1 cut 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5・V2 柱 [7,7.5] × [7,7.5] z 7〜7.5 を持ち、V2 の pointCloud と export.panorama.fillColor を a. fill・average b. fill・省く(#808080) c. blur・省く d. mosaic・省く e. cut・average にする。
     expected: |-
-      1. 候補ノードはどちらも { r, r0, r00, r7 }。
-      2. 集計の候補が a は { r, r7 }、b は空。
+      1. 候補ノードはどれも { r, r0, r00, r7 }。
+      2. 集計の候補が a・c・d は { r, r7 }、b・e は空。
+      3. ボクセルの集計の対象のボリュームの集合は c・d が { V2 }、a・b・e は空。平均色の集計の対象は a が { V2 }、ほかは空。
 
   - id: UT-238
     type: blackbox
@@ -224,6 +225,6 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
-      合成 bundle K で、ボリューム 2 つ(blur・average)と 2D マスク 1 つの計画を作り、パノラマごと・データセットごとに worker へ渡す値を取り出す。
+      合成 bundle K で、export.panorama.fillColor を average にし、ボリューム 3 つ(panorama blur の fill・blur・mosaic)と 2D マスク 1 つの計画を作り、パノラマごと・データセットごとに worker へ渡す値を取り出す。
     expected: |-
       1. どの値も structuredClone の結果と深く等しく、関数・クラスのインスタンス(Bundle・ZipReader・Map を含む)・undefined を持たない。

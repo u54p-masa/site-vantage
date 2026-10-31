@@ -146,9 +146,9 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
     implemented: true
     input: |-
-      a. UT-265 a の nvr と 2D 矩形を、gaussian・mosaic・fill の 3 つの設定で preview に渡し、同じ入力で nvrMask を回す b. UT-265 c の単色の nvr と 2D 矩形 c. a(gaussian)に中断済みの signal d. a に、最初のタイルを返す前に中断する signal
+      a. UT-265 a の nvr と 2D 矩形を、gaussian・mosaic・fill(fillColor 省く)・fill(fillColor "#1f2a44")・fill(fillColor average)の 5 つの設定で preview に渡し、同じ入力で nvrMask を回す b. UT-265 c の単色の nvr と 2D 矩形 c. a(gaussian)に中断済みの signal d. a に、最初のタイルを返す前に中断する signal
     expected: |-
-      1. a の番号の集合は nvrMask の変えたタイルのうち最上段のものと完全一致し({107, 108})、各タイルのバイト列と MIME が nvrMask の梱包した nvr の同じ番号のエントリと一致する(3 つの設定とも)。
+      1. a の番号の集合は nvrMask の変えたタイルのうち最上段のものと完全一致し({107, 108})、各タイルのバイト列と MIME が nvrMask の梱包した nvr の同じ番号のエントリと一致する(5 つの設定とも。average は平均色を求め直しても同じ色になる)。
       2. b は空の配列。
       3. c・d は ABORTED を投げる。
 

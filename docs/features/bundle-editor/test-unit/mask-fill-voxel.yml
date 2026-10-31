@@ -1,0 +1,357 @@
+# test-unit.yml の分割パーツ(塗りつぶしの色と点群の 4 つの処理の core: 設定 mask/settings.ts・計画 mask/plan.ts のボクセルの格子と集計の対象・ボクセルの色 mask/voxel.ts・点群の塗り mask/cloud-mask.ts・パノラマの fill の色 mask/tile-blur.ts・レポート・読み替えの警告・進捗 の UT-885〜UT-899 / UT-W321〜UT-W326。詳細設計 §2.6・§3.2〜§3.4・§3.6・§4.12・§4.16〜§4.19・§5.8〜§5.10)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 「合成 bundle K」「柱」「後片付けの判定 C」は mask-plan.yml・mask-export.yml・pipeline.yml の冒頭の定義どおり。点群は makeMaskPotree、PLY は makePly、nvr は makeMaskNvr(詳細設計 §5.7)。特に断らない限り site_transform は単位、色の倍率 1。
+# 色は r・g・b を同じ値で置くときは 1 つの数で書く。ボクセルの一辺 s は strengthCm / 100 m で、浮動小数で丸めずに表せる 25 cm(s = 0.25)を主に使う。期待の色・鍵は試験が手で求める(voxel.ts の式を通さない)。
+cases:
+  - id: UT-885
+    type: blackbox
+    title: "既定値は fillColor #808080・strengthCm 5、強さ(cm)の範囲は 1〜30、fillColor は小文字にそろえ、#rrggbb を 8 ビットの色へ直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/settings.ts EXPORT_DEFAULTS・resolveExportSettings・強さ(cm)の範囲の定数・fillColor を 8 ビットの色へ直す関数(幾何の入口から)"
+    design_ref: "detailed-design.md §1.16、detailed-design.md §4.12、functional-design.md §3.8"
+    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    implemented: false
+    input: |-
+      幾何の入口から import して a. EXPORT_DEFAULTS の fillColor・strengthCm と強さ(cm)の範囲の定数 b. resolveExportSettings に panorama.fillColor "#AbCdEf"・"average"・省く、pointCloud.strengthCm 1・30・省く を渡す c. 8 ビットへ直す関数に "#808080"・"#000000"・"#ffffff"・"#AbCdEf"・"#1f2a44" d. validateProject に strengthCm を範囲の上限・上限 + 1 で渡す
+    expected: |-
+      1. a は #808080・5・下限 1・上限 30。
+      2. b の fillColor は #abcdef・average・#808080、strengthCm は 1・30・5。
+      3. c は [128, 128, 128]・[0, 0, 0]・[255, 255, 255]・[171, 205, 239]・[31, 42, 68]。
+      4. d は上限を通し、上限 + 1 を PROJECT_INVALID にする。
+
+  - id: UT-886
+    type: blackbox
+    title: "PLY は blur・mosaic のボリュームがあるときだけ色の集計の対象にし、fill の平均色だけなら集計しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts の集計する PLY"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §4.17"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      PLY を d0・d1 の両方に持つ合成 bundle K の変種で、どの点群の箱とも交わらない柱 [100,101] × [100,101] z 0〜1 を a. blur b. mosaic c. fill(fillColor average) d. cut にして計画を作る。
+    expected: |-
+      1. 集計する PLY の集合は a・b が { d0, d1 }、c・d は空。
+      2. PLY を処理する計画は a〜d とも { d0, d1 }。集計の候補ノードは a〜d とも空。
+
+  - id: UT-887
+    type: blackbox
+    title: "ボクセルの格子は外接箱の min・max の添字から範囲を持ち、升の数が 2^53 を超える blur・mosaic のボリュームは計画で VOXEL_LIMIT"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/plan.ts のボクセルの格子"
+    design_ref: "detailed-design.md §4.12、detailed-design.md §4.17.1、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で計画を作る。a. strengthCm 25 で blur の柱 [0,1] × [−0.5,0.25] z −0.1〜0.3 b. strengthCm 1 で、添字の範囲が x・y 0〜262143、z 0〜131071(数 2^18・2^18・2^17。升の数ちょうど 2^53)になる mosaic の柱 [0,2621.435] × [0,2621.435] z 0〜1310.715 c. b の zTop を 1310.725(z の数 2^17 + 1) d. c と同じ箱の cut の柱 e. c に exportBundle
+    expected: |-
+      1. a の範囲は (bx, by, bz) = (0, −2, −1)・(nx, ny, nz) = (5, 4, 3)。
+      2. b は誤りにならない。d は格子を持たず誤りにならない。
+      3. c は VOXEL_LIMIT で、params が id・name・limit・strengthCm の 4 項目を持ち、id・name が c の柱、strengthCm が 1。
+      4. e も同じ誤りで止まり、出力のフォルダと workDir のファイルの一覧が呼ぶ前と同じ。
+
+  - id: UT-888
+    type: blackbox
+    title: "点の添字は各軸 ⌊座標 / s⌋ でサイト座標の原点に揃い、負の座標・境界ちょうども同じ規則で、鍵は範囲からの差で 0〜升の数 − 1"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/voxel.ts の添字と鍵"
+    design_ref: "detailed-design.md §4.17.1"
+    spec_file: bundle-editor/packages/core/test/mask-voxel.test.ts
+    implemented: false
+    input: |-
+      s = 0.25。a. x 座標 0・0.2499・0.25・0.5・−0.0001・−0.25・−0.2501 の x の添字 b. UT-887 a の範囲で、点 (0, −0.5, −0.1)・(1, 0.25, 0.3)・(0.3, 0.1, 0.2) の鍵 c. UT-887 a の範囲と、x だけを 0.6〜2 にした範囲の 2 つで、点 (0.6, 0, 0)・(0.74, 0, 0)・(0.76, 0, 0) の鍵
+    expected: |-
+      1. a は 0・0・1・2・−1・−1・−2。
+      2. b は 0・59・19(59 は 5 × 4 × 3 − 1)。
+      3. c はどちらの範囲でも (0.6, 0, 0) と (0.74, 0, 0) の鍵が等しく、(0.76, 0, 0) の鍵はそれと違う(格子が外接箱の位置によらない)。
+
+  - id: UT-889
+    type: blackbox
+    title: "ボクセルの和は 16 ビットの単位(八分木は × 256 ÷ 色の倍率、PLY は × 256)で足し、足す順によらず同じ和と数になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/voxel.ts の和の表・workers/tasks.ts の octreeNodeCollect・plyCollect"
+    design_ref: "detailed-design.md §4.17.1、detailed-design.md §4.19"
+    spec_file: bundle-editor/packages/core/test/mask-voxel.test.ts
+    implemented: false
+    input: |-
+      1 つのボクセルに収まる blur の柱 V(s = 0.25)の中に、倍率 1 の八分木の点 (10, 20, 30)、倍率 256 の八分木の点 (2560, 5120, 65535)、PLY の頂点 (1, 2, 3) を置き、octreeNodeCollect・plyCollect を InlinePool で回して主スレッドの表へ a. この順 b. 逆の順 で足す。
+    expected: |-
+      1. octreeNodeCollect・plyCollect が返すボクセルの値は鍵・和・数の配列で、鍵は 1 件。plyCollect は平均色の和を返さない。
+      2. V の表の和が (5376, 10752, 73983)・数 3 で、a・b で同じ。
+
+  - id: UT-890
+    type: blackbox
+    title: "色の表は mosaic が自分のボクセル、blur が自分と周り 26 個(範囲の外は飛ばす)の和で、⌊(2 × 和 + 256 × 数) ÷ (2 × 256 × 数)⌋ を 255 で頭打ちにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/voxel.ts の色の表"
+    design_ref: "detailed-design.md §4.17.1"
+    spec_file: bundle-editor/packages/core/test/mask-voxel.test.ts
+    implemented: false
+    input: |-
+      範囲 (nx, ny, nz) = (4, 1, 1) の格子の和の表に、x の添字 0 に 8 ビットで 10 と 11 の 2 点(16 ビットの和 5376・数 2)、添字 1 に 100 の 1 点(25600・1)、添字 3 に 16 ビットで 65535 の 1 点を足す(添字 2 は空)。a. mosaic b. blur で色の表を作る。
+    expected: |-
+      1. a の鍵 → 色は 添字 0 が 11(10.5 の切り上げ)・1 が 100・3 が 255(256 の頭打ち)。
+      2. b は 添字 0 が 40・1 が 40(どちらも添字 0・1 の 3 点の平均 40.33)・3 が 255。
+      3. a・b とも表の鍵の集合が { 0, 1, 3 }(点の無い添字 2 を持たない)。
+
+  - id: UT-891
+    type: blackbox
+    title: "blur・mosaic は全段の八分木の点と PLY をまとめて集計し、同じボクセルの点は段・ノード・PLY・並列数によらず同じ色になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "exportBundle の色の集計とボクセルの塗り(octreeNodeMask・plyMask)"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §4.17.1、detailed-design.md §5.10"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      strengthCm 25 で、d0 の八分木の r・r0・r00 に同じボクセル Q1 の点を 1 つずつ(色 10・20・30)、d0 の PLY に Q1 の頂点 1 つ(40)、x の隣のボクセル Q2 に r0 の点 1 つ(200)を置き、Q1・Q2 だけに点を持つ柱 V を a. mosaic b. blur にして exportBundle を pool: 'inline' と ThreadPool jobs 2 で回す。
+    expected: |-
+      1. a の Q1 の点は r・r0・r00 とも 25、PLY の頂点も 25。Q2 の点は 200。
+      2. b の Q1・Q2 の点と頂点はどれも 60((10 + 20 + 30 + 40 + 200) ÷ 5)。
+      3. レポートの V は pointCloud が a mosaic・b blur、color null、paintedPoints 4・paintedPlyVertices 1。
+      4. 並列数の 2 通りで out.bundle の SHA-256 が一致する。
+
+  - id: UT-892
+    type: blackbox
+    title: "ボクセルの鍵の数が全ボリュームの合計で VOXEL_LIMIT を超えた時点で止め、ちょうどなら通る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の色の集計の上限(mask/voxel.ts の VOXEL_LIMIT)"
+    design_ref: "detailed-design.md §4.17.1、detailed-design.md §5.10、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      VOXEL_LIMIT の値を読む。上限を vi.mock で 6 にし(試験は定数を参照する)、strengthCm 5 で、d0 の点のあるボクセル 4 つを持つ blur の柱 V1 と、d1 の点のあるボクセル 2 つを持つ mosaic の柱 V2(どちらも PLY の頂点を含まない。並びは V1 が先)で exportBundle を回す。a. そのまま b. V2 に点のあるボクセルを 1 つ足す c. 上限を 3 にして a。octreeNodeCollect を vi.spyOn で数える。
+    expected: |-
+      1. 定数の値は 2,000,000。
+      2. a は誤りにならない(合計 6 = 上限)。
+      3. b は VOXEL_LIMIT { id: V2, name: V2 の名前, limit: 6, strengthCm: 5 }、c は { id: V1, name: V1 の名前, limit: 3, strengthCm: 5 }。
+      4. b・c は投げた後に octreeNodeCollect の呼び出しが増えず、後片付けの判定 C を満たす。
+
+  - id: UT-893
+    type: blackbox
+    title: "点群の fill の #rrggbb は集計をせずにその色で八分木と PLY を塗り、レポートの volumes[].color に点が 0 でも入れる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の fill の色・mask/report.ts の volumes[]"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §3.6、detailed-design.md §5.10"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、export.panorama.fillColor "#1F2A44" と、並び V1 fill・none(d0 の点と d0 の PLY の頂点を含む)・V2 fill・none(点の無い所)・V3 cut・none(d1 の点を含む)のプロジェクトで exportBundle を回す。onProgress と octreeNodeCollect・plyCollect の呼び出しを記録する。
+    expected: |-
+      1. V1 の中の d0 の点と PLY の頂点の色が (31, 42, 68)。
+      2. レポートの volumes[] の pointCloud が fill・fill・cut、color が [31, 42, 68]・[31, 42, 68]・null。
+      3. octreeNodeCollect・plyCollect を呼ばず、aggregate の進捗が来ない。
+      4. 警告に V2 の VOLUME_NO_POINTS があり、VOLUME_NO_POINTS_GRAY は無い。
+
+  - id: UT-894
+    type: blackbox
+    title: "blur・mosaic の塗り方はボクセルの色の表を引いて点ごとに塗り、八分木には色 × 倍率、PLY には色を書き、元と同じ色でも塗った点に数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "workers/tasks.ts の octreeNodeMask・plyMask(ボクセルの色の表)"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §4.17.1、detailed-design.md §4.19"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      範囲 (2, 1, 1)・s 0.25 の格子の mosaic の柱 V に、鍵 0 → (10, 20, 30)・鍵 1 → (40, 50, 60) の色の表を試験が作って渡す。ボクセル 0 に 2 点(1 つは元の色が (10, 20, 30))、ボクセル 1 に 1 点を持つ a. 倍率 1 のノード b. 倍率 256 のノード c. PLY で octreeNodeMask・plyMask を回す。
+    expected: |-
+      1. a の点の色はボクセル 0 の 2 点が (10, 20, 30)、ボクセル 1 が (40, 50, 60)。b はその 256 倍。c の頂点は a と同じ値。
+      2. 塗りは a・b・c とも 3、切り取りは 0。
+
+  - id: UT-895
+    type: blackbox
+    title: "パノラマの fill は対象の画素を fillColor の #rrggbb にし、nvrMask の結果とレポートの panoramas[].color に塗った色を載せ、ほかの方式は null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/tile-blur.ts の fill・nvrMask・mask/report.ts の panoramas[].color"
+    design_ref: "detailed-design.md §4.16、detailed-design.md §4.18、detailed-design.md §3.6"
+    spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
+    implemented: false
+    input: |-
+      a. UT-261 の入力で fillColor を "#1F2A44" にする。b. 合成 bundle K と M1 だけのプロジェクトで、export.panorama を { method: fill, fillColor: "#1F2A44" } と { method: gaussian } にして exportBundle を回す。
+    expected: |-
+      1. a の対象の画素がすべて (31, 42, 68)、対象でない画素は元と一致し、nvrMask の結果の塗った色が [31, 42, 68]。
+      2. b のレポートの panoramas[] の color は fill がどれも [31, 42, 68]、gaussian がどれも null。
+
+  - id: UT-896
+    type: blackbox
+    title: "パノラマの fill の average は最上段の対象の画素(1 px 広げた後)の元の色の平均 1 色を全段に使い、最上段に対象が無ければ灰色"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/tile-blur.ts の fill(average)・nvrMask・session.preview"
+    design_ref: "detailed-design.md §4.16、detailed-design.md §5.9、detailed-design.md §3.12"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: false
+    input: |-
+      タイルの中身を格子(タイルごとに 2 色)にした makeMaskNvr の正距円筒に、fillColor average の fill で a. UT-255 a の 2D 矩形 b. 段 0 の画素の中心を 1 つ含み、最上段の画素の中心を含まない ±0.05° の 2D 矩形 を当てて nvrMask を回す。a は同じ入力で session.preview も呼ぶ。
+    expected: |-
+      1. a の色は、試験が最上段の対象の画素(UT-255 a の 1 px 広げた後の集合)の元の RGB を足して数で割り、チャネルごとに四捨五入した値で、どの段の対象の画素もその色。結果の塗った色と等しい。
+      2. b の段 0 の対象の画素は (128, 128, 128) で、結果の塗った色が [128, 128, 128]。
+      3. a の preview の各タイルのバイト列が nvrMask の梱包した同じ番号のエントリと一致する。
+
+  - id: UT-897
+    type: blackbox
+    title: "レポートの settings は既定値で埋めて読み替えた 6 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/report.ts の settings・volumes[].pointCloud"
+    design_ref: "detailed-design.md §3.6、detailed-design.md §4.18、detailed-design.md §2.6"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K とマスク一式で、export を a. {} b. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" }, pointCloud: { strengthCm: 12 } } c. 前の形 { pointCloud: { color: average } } にし、c は V2 を blurColor にして exportBundle を回す。
+    expected: |-
+      1. a の settings が { panorama: { method: gaussian, strengthDeg: 1.0, fillColor: "#808080" }, pointCloud: { strengthCm: 5 }, occlusion: { marginPx: 2, toleranceM: 0.1 } } と深く等しい。
+      2. b は panorama が { fill, null, "#abcdef" }、pointCloud が { strengthCm: 12 }。c は fillColor が average で、pointCloud に color のキーが無い。
+      3. settings のキーの列が panorama・pointCloud・occlusion、panorama の中が method・strengthDeg・fillColor と完全一致する。
+      4. c の volumes[] の V2 の pointCloud が fill。
+
+  - id: UT-898
+    type: blackbox
+    title: "前の形のプロジェクトの export は開いた後に PROJECT_LEGACY_MIGRATED(パノラマの色が変われば _PANO_FILL)を 1 件出し、プロジェクトファイルを書き換えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の読み替えの警告"
+    design_ref: "detailed-design.md §5.8、detailed-design.md §3.3、detailed-design.md §2.6"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、blurColor のボリュームを 2 つと 2D マスク M2(対象 d1 の 1)を持つ前の形のプロジェクトを a. color gray・method fill b. color average・method gaussian c. color 無し・method fill・fillColor 無し d. 今の形(fill・fillColor 省く) にして exportBundle を回す。
+    expected: |-
+      1. 読み替えの警告は a・b が PROJECT_LEGACY_MIGRATED { volumes: 2 }、c が PROJECT_LEGACY_MIGRATED_PANO_FILL { volumes: 2 } の 1 件ずつで、MASK2D_NVR_MISSING(M2)より前。d には無い。レポートの warnings[] も同じ順。
+      2. a〜c の p.mask.json の SHA-256 が前後で同じ。
+      3. レポートの settings.panorama.fillColor が a #808080・b average・c average。
+
+  - id: UT-899
+    type: blackbox
+    title: "blur・mosaic があるとき aggregate の総数は集計の候補ノードの数と集計する PLY の数の和で、entry は octree.bin か PLY のエントリ名"
+    origin: agent
+    status: active
+    priority: normal
+    target: "onProgress の aggregate(段 3)"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §5.10"
+    spec_file: bundle-editor/packages/core/test/progress.test.ts
+    implemented: false
+    input: |-
+      PLY を d0 だけに持つ合成 bundle K で、d0・d1 の点を含む柱を a. blur b. mosaic にして exportBundle の onProgress を全部記録する。
+    expected: |-
+      1. aggregate の total は d0・d1 の集計の候補ノードの数の和 + 1、done は 1 ずつ増えて最後が total。
+      2. aggregate の entry ごとの回数が d0/cloud/octree.bin は d0 の候補の数、d1 の octree.bin は d1 の候補の数、d0 の PLY のエントリは 1 と完全一致する。
+      3. phase の現れる順は open → aggregate → (transform と write)。
+
+  - id: UT-W321
+    type: whitebox
+    title: "和の表の開番地法は埋まりを半分以下に保って広げ、広げた後も全部の鍵の和と数を引ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/voxel.ts の和の表(広げる枝)"
+    design_ref: "detailed-design.md §4.17.1"
+    spec_file: bundle-editor/packages/core/test/mask-voxel.test.ts
+    implemented: false
+    input: |-
+      空の和の表に、鍵 0〜999 と 2^52 + 0〜99 の 1,100 個を a. 昇順 b. 逆順 に、鍵 k の和を (k mod 7, k mod 11, k mod 13)・数 1 で足し、さらに鍵 0〜99 をもう 1 回足す。足すたびに表の大きさを読む。
+    expected: |-
+      1. どの時点でも表の大きさ ≥ 2 × 鍵の数。
+      2. 足し終えた表の鍵 → (和, 数) の対応が、試験が持つ期待の表と完全一致し(鍵 0〜99 は和が 2 倍・数 2)、a・b で同じ。
+
+  - id: UT-W322
+    type: whitebox
+    title: "rgb の無い点群の点はボクセルの和にも平均色にも足さず、塗らず、表を引かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/voxel.ts・mask/cloud-mask.ts の rgb の無い点群"
+    design_ref: "detailed-design.md §4.17、detailed-design.md §4.17.1"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      d1 の点群を属性 position・intensity だけにした合成 bundle K の変種で、fillColor average にし、a. d0 の点 2 つ(色 10・30)と d1 の点を同じボクセルに含む mosaic の柱 b. d1 の点だけを含む fill の柱 で exportBundle を回す。
+    expected: |-
+      1. a は誤りにならず、d0 の 2 点が 20、d1 の点の intensity のバイト列が元と同じ。
+      2. b の volumes[].color が [128, 128, 128] で、警告 VOLUME_NO_POINTS_GRAY が 1 件。
+
+  - id: UT-W323
+    type: whitebox
+    title: "塗るボリュームの中の点の鍵が色の表に無ければ INTERNAL"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/cloud-mask.ts の表の引き損ね"
+    design_ref: "detailed-design.md §4.17.1、detailed-design.md §3.2"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: false
+    input: |-
+      UT-894 の入力で、色の表から鍵 1 を除いて a. octreeNodeMask b. plyMask を回す。c. 対照に除かない表で回す。
+    expected: |-
+      1. a・b は BundleEditorError(code INTERNAL)。
+      2. c は誤りにならない。
+
+  - id: UT-W324
+    type: whitebox
+    title: "ボクセルの色の表は SharedArrayBuffer の上に 1 つだけ作り、塗りの仕事へ写さずに同じものを渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の色の表の渡し方・workers/pool.ts"
+    design_ref: "detailed-design.md §4.17.1、detailed-design.md §4.19"
+    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    implemented: false
+    input: |-
+      合成 bundle K で、d0 の複数のノードと PLY の点を含む blur の柱で、ThreadPool jobs 2 の exportBundle を回す。プールに渡る octreeNodeMask・plyMask の仕事の引数を記録する。
+    expected: |-
+      1. どの仕事の塗り方の表も、鍵と色の配列の buffer が SharedArrayBuffer で、全部の仕事で同じ buffer。
+      2. 出力が pool: 'inline' で回したものと SHA-256 で一致する。
+
+  - id: UT-W325
+    type: whitebox
+    title: "blur の周りは 3 軸の 26 個で、隅のボクセルは範囲の中の 7 個だけを足し、2 つ離れたボクセルは混ぜない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/voxel.ts の色の表(周りの和の枝)"
+    design_ref: "detailed-design.md §4.17.1"
+    spec_file: bundle-editor/packages/core/test/mask-voxel.test.ts
+    implemented: false
+    input: |-
+      範囲 (3, 3, 3) の格子の和の表に、添字 (0,0,0) に 8 ビットで 0 の 1 点、(1,1,1) に 90 の 1 点、(2,2,2) に 255 の 1 点を足し、blur と mosaic で色の表を作る。
+    expected: |-
+      1. blur の (0,0,0) は 45((0 + 90) ÷ 2)、(1,1,1) は 115((0 + 90 + 255) ÷ 3)、(2,2,2) は 173((90 + 255) ÷ 2 = 172.5 の切り上げ)。
+      2. mosaic は 0・90・255。
+
+  - id: UT-W326
+    type: whitebox
+    title: "ボクセルの集計の結果を受ける順が逆でも、色の表と出力が同じになる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "exportBundle の集計の先読みの窓(ボクセル)"
+    design_ref: "detailed-design.md §5.10、detailed-design.md §4.17.1"
+    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    implemented: false
+    input: |-
+      UT-W92 の変種(d0 の集計の候補ノード 10 個)で、d0 の点と PLY の頂点を含む blur の柱を持ち、octreeNodeCollect・plyCollect を vi.spyOn で包んで受け取った順と逆の順に解決させ、jobs 2 で回す。包まずにも回す。
+    expected: |-
+      1. どの時点でも未完了の集計の仕事は 4 件以下。
+      2. 包んだ回と包まない回で out.bundle の SHA-256 が一致する。

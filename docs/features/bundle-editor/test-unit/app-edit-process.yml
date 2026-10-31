@@ -30,7 +30,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
     implemented: true
     input: |-
-      基準 B = rect { center [1, 2], width 2, depth 4, rotationDeg 0 }・z 0〜2・名前 "ボリューム 1"・cut・blur、隠れの設定 undefined。a. B の名前・pointCloud・panorama を変えたもの、shape のキーの順を逆にしたもの、隠れの設定 { marginPx: 2, toleranceM: 0.1 } b. B の center[0]・center[1]・width・depth・rotationDeg・zBottom・zTop をそれぞれ 0.001 変えたもの、隠れの設定 marginPx 3・toleranceM 0.2、同じ 4 頂点の polygon
+      基準 B = rect { center [1, 2], width 2, depth 4, rotationDeg 0 }・z 0〜2・名前 "ボリューム 1"・cut・blur、隠れの設定 undefined。a. B の名前・pointCloud(cut → blur・mosaic・fill の 3 通り)・panorama を変えたもの、shape のキーの順を逆にしたもの、隠れの設定 { marginPx: 2, toleranceM: 0.1 } b. B の center[0]・center[1]・width・depth・rotationDeg・zBottom・zTop をそれぞれ 0.001 変えたもの、隠れの設定 marginPx 3・toleranceM 0.2、同じ 4 頂点の polygon
     expected: |-
       1. a の鍵はどれも B の鍵と等しい(既定値で解決してから並べる)。
       2. b の鍵はどれも B の鍵と違い、互いにも違う(10 個の鍵の集合の大きさが 10)。

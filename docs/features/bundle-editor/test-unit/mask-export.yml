@@ -2,7 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 「合成 bundle K」は mask-plan.yml の冒頭の定義どおりで、深度は sceneDepth の平面 x = 50 と x = −50(どのパノラマからもボリュームが見える)。プロジェクトは makeMaskProject で作り、bundle と同じ一時フォルダに p.mask.json として書く。
 # exportBundle は特に断らない限り { input, project, output: out.bundle, workDir, pool: 'inline' } で呼ぶ。「後片付けの判定 C」は pipeline.yml の冒頭の定義(.partial にはレポートの一時ファイルも含む)。
-# 「マスク一式」: V1(柱・cut・blur。d0 のパノラマ 0 の近くで d0 の点を含む)・V2(柱・blurColor・none。d1 の色の違う点 2 つを含む)・M1(2D 矩形。対象 d1 のパノラマ 1)。synth/mask.ts の maskSetK。
+# 「マスク一式」: V1(柱・cut・blur。d0 のパノラマ 0 の近くで d0 の点を含む)・V2(柱・fill・none。d1 の色の違う点 2 つを含む。export は {} で塗るのは既定の #808080)・M1(2D 矩形。対象 d1 のパノラマ 1)。synth/mask.ts の maskSetK。
 # 「格子の K」: 合成 bundle K の画像タイルを格子にし、V1 が切る点のノードに V1 の外の点を 1 つ足した変種(synth/mask.ts の MASK_K_GRID)。単色のタイルはぼかしても、1 点だけのノードは keptOne で残しても元と同じバイト列に戻りうるので、変えたものとバイト列の違いを突き合わせるケースで使う。
 cases:
   - id: UT-300
@@ -102,7 +102,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
-      合成 bundle K で、a. d0 の候補ノードはあるが中に点が無い cut の柱 b. d0 の点を含む gray の blurColor の柱 c. d0 の点 3 つ(どのノードも空にしない)を含む cut の柱 で exportBundle を呼ぶ。
+      合成 bundle K で、a. d0 の候補ノードはあるが中に点が無い cut の柱 b. d0 の点を含む fill の柱(fillColor は省く) c. d0 の点 3 つ(どのノードも空にしない)を含む cut の柱 で exportBundle を呼ぶ。
     expected: |-
       1. a は d0 の metadata.json・hierarchy.bin・octree.bin の圧縮済みのバイト列・圧縮方式が入力と同じで、pointClouds[] が空。
       2. b は metadata.json が入力と同じ圧縮済みのバイト列、hierarchy.bin・octree.bin は圧縮方式 8。
@@ -119,7 +119,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
-      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、sceneDepth を全パノラマで平面 x = ±1・y = ±1(1 m 先の壁)にする。並びは V1 blurColor・none(点の無い所)・V2 cut・none(点の無い所)・V3 cut・blur(d0 の点を含み、壁の向こう)・M1 2D 矩形(緯度・経度 ±0.001。対象 d0 の 0)・M2 2D 矩形(対象 d1 の 1)。a. export {}(average) b. { pointCloud: { color: gray } }
+      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、sceneDepth を全パノラマで平面 x = ±1・y = ±1(1 m 先の壁)にする。並びは V1 fill・none(点の無い所)・V2 cut・none(点の無い所)・V3 cut・blur(d0 の点を含み、壁の向こう)・M1 2D 矩形(緯度・経度 ±0.001。対象 d0 の 0)・M2 2D 矩形(対象 d1 の 1)。a. export { panorama: { fillColor: "average" } } b. export {}(#808080)
     expected: |-
       1. a の onWarning の code の列が PANO_NVR_MISSING・MASK2D_NVR_MISSING(M2)・VOLUME_NO_POINTS_GRAY(V1)・VOLUME_NO_POINTS(V2)・VOLUME_NOT_VISIBLE(V3)・MASK2D_NOT_VISIBLE(M1)と完全一致し、params が §3.3 の項目(id・name 等)を持つ。
       2. b は a の VOLUME_NO_POINTS_GRAY(V1)が VOLUME_NO_POINTS(V1)に替わるだけ。
@@ -136,10 +136,10 @@ cases:
     spec_file: bundle-editor/packages/core/test/progress.test.ts
     implemented: true
     input: |-
-      合成 bundle K で、a. マスク一式に average の blurColor の柱(d0・d1 の点を含む)を足す b. a を gray にする で exportBundle の onProgress を全部記録する。PROGRESS_PHASES の値を読む。
+      合成 bundle K で、a. マスク一式に fill の柱(d0・d1 の点を含む)を足し、export.panorama.fillColor を average にする b. a の fillColor を省く で exportBundle の onProgress を全部記録する。PROGRESS_PHASES の値を読む。
     expected: |-
       1. PROGRESS_PHASES が [open, aggregate, transform, write, verify] と完全一致する。
-      2. a の phase の現れる順が open → aggregate → (transform と write) で、verify が来ない。aggregate の total が集計の候補ノードの数、entry が octree.bin のエントリ名、done が 1 ずつ増えて最後が total。
+      2. a の phase の現れる順が open → aggregate → (transform と write) で、verify が来ない。aggregate の total が集計の候補ノードの数(平均色だけなので PLY を数えない。PLY を数える回は UT-899)、entry が octree.bin のエントリ名、done が 1 ずつ増えて最後が total。
       3. transform の total が開くパノラマの数 + 候補ノードの数 + 処理する PLY の数。b には aggregate が来ない。
 
   - id: UT-308
@@ -185,7 +185,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/pool.test.ts
     implemented: true
     input: |-
-      合成 bundle K とマスク一式に average の blurColor の柱を足したプロジェクトで、exportBundle を a. pool: 'inline' b. 既定のプール・jobs 1 c. 既定のプール・jobs 2 で回す。d. c で M1 の当たるタイルを壊した変種。
+      合成 bundle K とマスク一式に、fill の柱(export.panorama.fillColor average)と、d0・d1 の点と d0 の PLY の頂点を含む blur・mosaic の柱を足したプロジェクトで、exportBundle を a. pool: 'inline' b. 既定のプール・jobs 1 c. 既定のプール・jobs 2 で回す。d. c で M1 の当たるタイルを壊した変種。
     expected: |-
       1. a〜c の出力の SHA-256 が一致し、レポートが startedAt・elapsedMs を除いて深く等しい。
       2. d は BundleEditorError(code TILE_FORMAT)で、params が a の同じ変種で得たものと等しい。
@@ -217,7 +217,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/pool.test.ts
     implemented: true
     input: |-
-      Worker の生成を vi.spyOn で数え、合成 bundle K で jobs 2 の exportBundle を a. average の blurColor の柱を含むマスク一式 b. 2D マスクだけ で回す。
+      Worker の生成を vi.spyOn で数え、合成 bundle K で jobs 2 の exportBundle を a. fill の柱(fillColor average)を足したマスク一式 b. 2D マスクだけ で回す。
     expected: |-
       1. a・b とも生成は 2 回。a は aggregate の 1 回目の時点で 2 回で、以後増えない。
 

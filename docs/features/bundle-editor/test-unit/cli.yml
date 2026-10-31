@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(CLI packages/cli の UT-180〜UT-192 / UT-W55〜UT-W59。詳細設計 §3.5〜§3.7・§4.11・§4.19・§5.6)。
+# test-unit.yml の分割パーツ(CLI packages/cli の UT-180〜UT-192 / UT-W55〜UT-W59、前の形のプロジェクトと VOXEL_LIMIT の UT-900・UT-901(番号は ぼかしの設定の帯から採る)。詳細設計 §3.5〜§3.7・§4.11・§4.19・§5.6)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: コマンドの関数を、標準出力・標準エラーの受け手(書かれた文字列を溜めるもの。isTTY を指定できる)を差し替えて呼び、返った終了コードを見る。process.exit は呼ばれない。
 # 入力の bundle は core の makeBundle(UT-30 の M6 型の bundle と、pipeline.yml の合成 bundle M)を試験ごとの一時フォルダに置く。期待する文言は ja.json から t() で引いた文字列で比べる(文言の直書きをしない)。
@@ -197,15 +197,15 @@ cases:
     spec_file: bundle-editor/packages/cli/test/init.test.ts
     implemented: true
     input: |-
-      手で組んだ結果を renderExport に渡す: report の output { fileName: out.bundle, size: 1234 }・elapsedMs 1500、panoramas 2 件(tiles の level が 0・3・3 と 3)、pointClouds 1 件(nodes 3 件、ply { verticesBefore 10, verticesAfter 7, paintedVertices 2 })、volumes [V1 cut(name 柱1・removedPoints 1234567・removedPlyVertices 3)、V2 blurColor(name 柱2・paintedPoints 5・paintedPlyVertices 2・color [1, 2, 3])]・reportPath /t/out.report.json・maxRssBytes 104,857,600。
+      手で組んだ結果を renderExport に渡す: report の output { fileName: out.bundle, size: 1234 }・elapsedMs 1500、panoramas 2 件(tiles の level が 0・3・3 と 3)、pointClouds 1 件(nodes 3 件、ply { verticesBefore 10, verticesAfter 7, paintedVertices 2 })、volumes [V1 cut(name 柱1・removedPoints 1234567・removedPlyVertices 3)、V2 fill(name 柱2・paintedPoints 5・paintedPlyVertices 2・color [1, 2, 3])、V3 blur(name 柱3・各数 0・color null)]・reportPath /t/out.report.json・maxRssBytes 104,857,600。
     expected: |-
       1. 各行が辞書の export の下のキーを t() で引いた文言で、変えたパノラマ 2・段 0 のタイル 1・段 3 のタイル 3・変えたノード 3・切り取った点 1,234,567・塗った点 5 が formatNumber の書式で入る。
-      2. ボリュームの行が V1・V2 の順で、各行に volumes[] の name が入り、V2 の色 [1, 2, 3] が入り、V1 の色は無い値の表示 `-`(roundtrip と同じ)。PLY の変えた頂点の数は切り取り + 塗りの 5(removedPlyVertices 3 + paintedPlyVertices 2)。
+      2. ボリュームの行が V1・V2・V3 の順で、各行に volumes[] の name が入り、V2 の色 [1, 2, 3] が入り、V1・V3 の色は無い値の表示 `-`(roundtrip と同じ)。PLY の変えた頂点の数は切り取り + 塗りの 5(removedPlyVertices 3 + paintedPlyVertices 2)。
       3. レポートのパス /t/out.report.json、所要時間 1.5 秒、最大メモリ 100 MB の行がある。export.kinds を引かない。
 
   - id: UT-192
     type: blackbox
-    title: "export は aggregate の進捗とマスクの警告 5 種を辞書の文言で標準エラーへ出す"
+    title: "export は aggregate の進捗とマスクの警告 7 種を辞書の文言で標準エラーへ出す"
     origin: agent
     status: active
     priority: normal
@@ -214,9 +214,9 @@ cases:
     spec_file: bundle-editor/packages/cli/test/init.test.ts
     implemented: true
     input: |-
-      core の exportBundle を vi.mock で差し替え、onProgress に { phase: aggregate, done: 1, total: 3, entry: d0/cloud/octree.bin } を渡し、onWarning に MASK2D_NVR_MISSING・VOLUME_NOT_VISIBLE・VOLUME_NO_POINTS・VOLUME_NO_POINTS_GRAY・MASK2D_NOT_VISIBLE を §3.3 の params で渡してから結果を返す。標準エラーの isTTY は true。
+      core の exportBundle を vi.mock で差し替え、onProgress に { phase: aggregate, done: 1, total: 3, entry: d0/cloud/octree.bin } を渡し、onWarning に PROJECT_LEGACY_MIGRATED・PROJECT_LEGACY_MIGRATED_PANO_FILL・MASK2D_NVR_MISSING・VOLUME_NOT_VISIBLE・VOLUME_NO_POINTS・VOLUME_NO_POINTS_GRAY・MASK2D_NOT_VISIBLE を §3.3 の params で渡してから結果を返す。標準エラーの isTTY は true。
     expected: |-
-      1. 標準エラーに t('progress.line', { phase: t('progress.aggregate'), … }) の文言と、5 件の t('warning.<コード>', params) の文言がこの順で 1 行ずつある。
+      1. 標準エラーに t('progress.line', { phase: t('progress.aggregate'), … }) の文言と、7 件の t('warning.<コード>', params) の文言がこの順で 1 行ずつある。読み替えの 2 件には volumes の値が差し込まれる。
       2. 標準出力に進捗・警告を含まない。終了コード 0。
 
   - id: UT-W55
@@ -301,3 +301,37 @@ cases:
       1. 子の終了コードが 0。
       2. 標準出力が書いた 200,000 バイトで始まり、その後にヘルプが続く(長さが 200,000 を超える)。
       3. 標準エラーが書いた 200,000 バイトと完全一致する。
+
+  - id: UT-900
+    type: blackbox
+    title: "init は export を {} で書き、前の形のプロジェクトの export は読み替えの警告を出してプロジェクトファイルを書き換えず、今の形のレポートを出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/init.ts・export.ts の前の形のプロジェクト"
+    design_ref: "detailed-design.md §5.6、detailed-design.md §5.8、detailed-design.md §3.5.1、functional-design.md §3.8.1"
+    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    implemented: false
+    input: |-
+      a. 合成 bundle M を init b. 合成 bundle M の点を含まない blurColor の柱 1 つと export { pointCloud: { color: average } } の前の形の p.mask.json で export --project p.mask.json -o out.bundle --json c. b を --progress-json も付けて(出力先は out2.bundle)
+    expected: |-
+      1. a のファイルの export は {} で、ファイルに fillColor・strengthCm・"color": の文字列が無い。
+      2. b は終了コード 0。標準エラーに t('warning.PROJECT_LEGACY_MIGRATED', { volumes: 1 }) の文言が 1 行。標準出力の JSON の settings.panorama.fillColor が average、volumes[0].pointCloud が fill。p.mask.json のバイト列が前後で同じ。
+      3. c の標準エラーの warning の行は { t: warning, code: PROJECT_LEGACY_MIGRATED, params: { volumes: 1 } } の 1 行だけ。
+
+  - id: UT-901
+    type: blackbox
+    title: "VOXEL_LIMIT は辞書の文言に params を差し込んで 2 で終わり、--progress-json では error の行になり、段階名 aggregate は「色の集計」"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/export.ts・i18n/ja.json の VOXEL_LIMIT と progress.aggregate"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §3.5.1、detailed-design.md §3.7"
+    spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
+    implemented: false
+    input: |-
+      core の exportBundle を vi.mock で差し替え、onProgress に aggregate を 1 回渡してから BundleEditorError(VOXEL_LIMIT, { id: V1, name: 柱1, limit: 2000000, strengthCm: 2 })を投げる。a. export --project p -o out.bundle b. a に --json --progress-json c. t('progress.aggregate') を引く
+    expected: |-
+      1. a は終了コード 2 で、標準エラーに t('error.VOXEL_LIMIT', params) の文言があり、柱1 と strengthCm の 2 が入る。標準出力は空。
+      2. b は終了コード 2 で、標準エラーの最後の行が error { code: VOXEL_LIMIT, params } で、params が渡したものと深く等しい。
+      3. c は「色の集計」。

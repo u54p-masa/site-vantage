@@ -184,7 +184,7 @@ cases:
 
   - id: UT-261
     type: blackbox
-    title: "fill は縁を作らず、対象の画素だけを (128, 128, 128) にする"
+    title: "fill は縁を作らず、対象の画素だけを塗りつぶしの色(fillColor を省いた既定で (128, 128, 128))にする"
     origin: agent
     status: active
     priority: normal
@@ -193,7 +193,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
     implemented: true
     input: |-
-      UT-255 a の 2D 矩形を fill で当て、最上段の k = 107・108 の再符号化する前の RGB の画素を見る。隣のタイル k = 106 を 64 バイトの 0(復号できない)に差し替えた変種でも当てる。
+      UT-255 a の 2D 矩形を fill(fillColor は省く)で当て、最上段の k = 107・108 の再符号化する前の RGB の画素を見る。隣のタイル k = 106 を 64 バイトの 0(復号できない)に差し替えた変種でも当てる。
     expected: |-
       1. 対象の画素はすべて (128, 128, 128)、対象でない画素は元の画素と一致する。
       2. 差し替えた変種も誤りにならず同じ結果(隣のタイルを復号しない)。
@@ -254,7 +254,7 @@ cases:
     status: active
     priority: high
     target: "workers/tasks.ts の nvrMask(InlinePool)"
-    design_ref: "detailed-design.md §4.19、detailed-design.md §5.9、detailed-design.md §4.4"
+    design_ref: "detailed-design.md §4.19、detailed-design.md §5.9、detailed-design.md §4.4、detailed-design.md §4.16"
     spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
     implemented: true
     input: |-
@@ -263,6 +263,7 @@ cases:
       1. a は梱包した nvr と変えたタイルの一覧を返し、一覧の番号は { 11, 12, 43, 44, 75, 76, 107, 108 } を昇順に並べたもの。NvrArchive.parse で読むと、その 8 エントリのバイト列は元と違い、それ以外(深度の 32 エントリを含む)のバイト列と版バイトが元と一致する。
       2. b は変えないの印と空の当たりを返し、nvr のバイト列を返さない。
       3. c の単色は、符号化し直したバイト列が元と同じなので変えないの印を返し、当たりは { M1 } のまま。変種は変えたタイルが { 107 } だけで、ほかのエントリは元のバイト列のまま。
+      4. 変えたときの結果の塗った色は、c の変種(fill。fillColor は省く)が [128, 128, 128]、a(gaussian)が null。
 
   - id: UT-W75
     type: whitebox
