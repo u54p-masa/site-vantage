@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — パノラマを正距円筒(equirectangular)の 1 枚で見る表示
 feature: bundle-editor
 target: bundle-editor/packages/app(renderer/view のパノラマ表示・2D マスクの編集・重ね表示)
-status: todo
+status: doing
 created: 2026-10-31
 issue: "2026-10-31 のユーザー指示「パノラマはぐりぐり回せる通常表示とは別に、equirectangularで表示するモードも欲しい」"
 interactive: false
