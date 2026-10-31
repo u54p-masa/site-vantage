@@ -1,0 +1,263 @@
+# test-unit.yml の分割パーツ(フロアセレクタと階の絞り込み・点の大きさ: 選択肢・既定・移動先・追従・地図の表示中の階・一覧の薄め・点群のマーカー・LOD と点の拾い方の階の範囲・点の間隔・アダプティブの px・点の材質 UT-750〜UT-764 / UT-W240。詳細設計 §4.22・§4.23・§5.12・§5.14)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 階は F1 [0, 3)・F2 [3, 6)・F3 [6, 9)(scs_z_min の昇順。別に書くときを除く)。地点は「鍵(footprint)」で書き、階は footprint の高さで UT-427 の規則で決まる。hidden・nvr の無い地点は移れない地点(isMarkerPoint が偽)。
+# サービスは TestBed を使わずに直接作り、NavigationService・ReaderClient は呼ばれた引数を記録する偽物にする。比較は集合か列の完全一致、数は差 1e-9 以内。
+cases:
+  - id: UT-750
+    type: blackbox
+    title: "選択肢は先頭に全階、続いて floors の順で、パノラマ表示の間は移れる地点を持たない階を選べなくする"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/floors.ts の floorOptions"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.7.1"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: false
+    input: |-
+      地点: A(0, 0, 1)・B(0, 0, 4)で hidden・C(1, 0, 5)で nvr なし・D(0, 0, 7)。a. パノラマ表示 b. 点群表示
+    expected: |-
+      1. a の (選択, 選べるか) の列が (全階, 真)・(F1, 真)・(F2, 偽)・(F3, 真) と一致する。
+      2. b は 4 つとも選べる。
+
+  - id: UT-751
+    type: blackbox
+    title: "選択の既定は階が 2 つ以上なら最初に表示する地点の階で、階が 1 つ以下なら選択肢を出さず選択はいつも全階"
+    origin: agent
+    status: active
+    priority: high
+    target: "FloorService の既定と階の数"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.7.1"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: false
+    input: |-
+      a. 階 3 つで、最初に表示する地点が F2 の要約 b. 階 3 つで、全地点が hidden の要約 c. 階 1 つの要約を受けてから F1 を選ぶ d. 階の無い要約 e. a の後に F3 を選び、続けて別の a と同じ要約を受ける
+    expected: |-
+      1. 選択は a F2・b 全階(null)。a・b の選択肢は 4 つ。
+      2. c は選択肢が空で、選んだ後も選択は null。表示中の階は 0。
+      3. d は選択肢が空・選択 null・表示中の階 null。
+      4. e の新しい要約の後の選択は F2(前の選択を引き継がない)。
+
+  - id: UT-752
+    type: blackbox
+    title: "移動先は、その階の移れる地点のうち今の地点の footprint から水平の距離が最小のもので、同じなら一覧の順で先"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/floors.ts の nearestOnFloor"
+    design_ref: "detailed-design.md §4.22"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: false
+    input: |-
+      今の地点 P (0, 0, 1)。一覧の順の F2 の地点: H (0.5, 0, 4) で hidden・N (0.2, 0, 4) で nvr なし・A (3, 4, 5)・E (6, 0, 3)・B (0, 5, 3)。a. F2 b. F2 から A を除く c. F3(地点なし)
+    expected: |-
+      1. 順に A(B と同じ 5 m で一覧の順で先。H・N は近いが移れない)・B・null。
+
+  - id: UT-753
+    type: blackbox
+    title: "パノラマ表示で今の地点と違う階を選ぶとその階の移動先へ moveTo で移り、同じ階・全階・点群表示では移らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "FloorService の選ぶ操作"
+    design_ref: "detailed-design.md §4.22、detailed-design.md §5.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: false
+    input: |-
+      UT-752 の地点に F1 の地点 P を加えた要約で、今の地点 P。a. パノラマ表示で F2 を選び、続けて A へのフェードの始めの追従を通す b. パノラマ表示で F1 を選ぶ c. パノラマ表示で全階を選ぶ d. 点群表示で F2 を選ぶ
+    expected: |-
+      1. a の moveTo の呼び出しは A への 1 回だけで、追従の後の選択は F2。
+      2. b・c・d は moveTo を呼ばない。d は今の地点と最後のパノラマの地点を変えず、選択は F2。
+
+  - id: UT-754
+    type: blackbox
+    title: "追従は、選択が全階でなければ移動先の地点の階にし、全階か移動先の階が null なら変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/floors.ts の followFloor"
+    design_ref: "detailed-design.md §4.22、detailed-design.md §5.12"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: false
+    input: |-
+      (選択, 移動先の地点の階) を a. (null, F2) b. (F1, F2) c. (F1, null) d. (F1, F1)
+    expected: |-
+      1. 順に null・F2・F1・F1。
+
+  - id: UT-755
+    type: blackbox
+    title: "2D 地図の表示中の階は、選択があれば選択、全階なら基準の地点の階、それも無ければ floors があるとき 0、無いとき null"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/floors.ts の displayFloor"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: false
+    input: |-
+      基準の地点はパノラマ表示では今の地点、点群表示では最後のパノラマの地点。a. 選択 F2・基準の地点 F3 b. 全階・基準の地点 F3 c. 全階・基準の地点なし・階 3 つ d. 全階・基準の地点なし・階なし e. 全階・階なしで基準の地点あり(階 null)
+    expected: |-
+      1. 順に F2・F3・0・null・null。
+
+  - id: UT-756
+    type: blackbox
+    title: "一覧は 1 つの階を選んでいるとき他の階の地点の行を薄くし、その階の地点も今の地点も持たないデータセットの見出しを薄くして、選択が変わった時点で畳む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/dataset-open.ts の階の薄めと畳み方"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-open.test.ts
+    implemented: false
+    input: |-
+      データセット D0(0/0・0/1 が F1)・D1(1/0 が F1・1/1 が F2)・D2(2/0 が F1。今の地点)・D3(3/0 が F2)で、全部を広げた状態から: a. 選択を F2 にする b. a の後に D0 を広げ、同じ選択のまま読み直す c. 選択を F1 にする d. 選択を全階にする
+    expected: |-
+      1. a の薄い行の集合が {0/0, 0/1, 1/0, 2/0}、薄い見出しの集合が {D0} で、広げているデータセットは {D1, D2, D3}。
+      2. b は {D0, D1, D2, D3} を広げたまま。
+      3. c の薄い見出しは {D3} で、広げているのは {D0, D1, D2}(D0 は畳み直さない)。
+      4. d は薄い行・薄い見出しとも空で、開閉は c のまま。
+
+  - id: UT-757
+    type: blackbox
+    title: "点群表示のロケーションマーカーは、全階なら移れる全地点、1 つの階ならその階の地点に出し、パノラマ表示のマーカーは階で絞らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController の点群表示のマーカーの絞り込み"
+    design_ref: "detailed-design.md §4.23、detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: false
+    input: |-
+      地点 P1 (0, 0, 1)・P2 (5, 0, 4)・P3 (6, 0, 4) で hidden、今の地点 P0 (0, 0, 2)。MarkerLayer は渡された地点を記録する偽物。a. 点群表示・全階 b. 点群表示・選択 F2 c. パノラマ表示・選択 F2 で、markers の応答が {P1}
+    expected: |-
+      1. 渡す地点の集合は a {P0, P1, P2}・b {P2}・c {P1}。
+
+  - id: UT-758
+    type: blackbox
+    title: "LOD は階の範囲 [下端, 上端) を受け、site_transform で移した箱の z が交わらない(上 < 下端 か 下 ≥ 上端)ノードを選ばず、子も候補にしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view の LodSelector の階の範囲"
+    design_ref: "detailed-design.md §5.14、detailed-design.md §4.23、functional-design.md §4.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: |-
+      boundingBox [0, 8]³、実ノード r・r0・r1(各 1,000 点)、上限 100 万。site_transform は並進 (0, 0, 10) だけ(r の z は [10, 18]、r0 は [10, 14]、r1 は [14, 18])。カメラは (2, 2, 14) で +x を向く。範囲を a. null b. [14, 20) c. [14.001, 20) d. [6, 10) e. [6, 10.001) f. [18, 30) にする。g. 回転を x 軸まわり +90° に替えて r2 を足し(r0・r1 の z は [10, 14]、r2 は [14, 18])、カメラ (2, −4, 14) で null と [14.001, 20)
+    expected: |-
+      1. 選ぶノードの集合は a {r, r0, r1}・b {r, r0, r1}・c {r, r1}・d {}・e {r, r0}・f {r, r1} と完全一致する。
+      2. g は null で {r, r0, r1, r2}、[14.001, 20) で {r, r2}。
+
+  - id: UT-759
+    type: blackbox
+    title: "ノードの点の間隔は根の間隔 ÷ 2^L で、L はそのノードと描いている子孫(名前が前方一致)のうち最も深い段"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/point-size.ts の nodeSpacings"
+    design_ref: "detailed-design.md §4.23、detailed-design.md §5.14"
+    spec_file: bundle-editor/packages/app/test/renderer/view/point-size.test.ts
+    implemented: false
+    input: |-
+      a. 描いているノード {r, r0, r00, r1, r2, r213}・根の間隔 1 b. {r}・0.7 c. 空の集合・1
+    expected: |-
+      1. a は r 0.125・r0 0.25・r00 0.25・r1 0.5・r2 0.125・r213 0.125 と完全一致する(r21 を描いていなくても r213 は r2 の子孫)。
+      2. b は r 0.7。c は空。
+
+  - id: UT-760
+    type: blackbox
+    title: "アダプティブの点の大きさは s × 投影の倍率 ÷ 奥行きを下限 1 px・上限 8 px で挟む"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/point-size.ts の adaptivePointPx と下限・上限の定数"
+    design_ref: "detailed-design.md §4.23、functional-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/renderer/view/point-size.test.ts
+    implemented: false
+    input: |-
+      投影の倍率 100(画面の高さ 200 px・縦の画角 90°)・s 0.1 で、奥行きを 10・10.001・20・4・2・1.25・1.2499・1・0.01 にする。加えて s 0・奥行き 1。
+    expected: |-
+      1. 下限は 1、上限は 8。
+      2. px は順に 1・1・1・2.5・5・8・8・8・8 で、s 0 は 1。
+
+  - id: UT-761
+    type: blackbox
+    title: "点の材質はノードごとに作り、共有の uniform は全材質で同じ参照・点の間隔 s だけ材質ごと、頂点シェーダは modelMatrix を当てた z が下端以上・上端未満の点だけを描く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-material.ts"
+    design_ref: "detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-material.test.ts
+    implemented: false
+    input: |-
+      a. s 0.5・0.25・0.125 の 3 つの材質を作る b. 共有の値の切り取りを有効・下端 3・上端 6・別をアダプティブにする c. 頂点シェーダの原文
+    expected: |-
+      1. a の 3 つの材質で、階の範囲の下端と上端・切り取りの有無・点の大きさの別・固定の px・投影の倍率・下限と上限・画素比の uniform は同じ { value } の参照で、s はそれぞれ 0.5・0.25・0.125。頂点シェーダの原文は 3 つとも同じ。
+      2. b の後は 3 つの材質がどれも新しい値を読み、材質は作り直さない(同じオブジェクト)。
+      3. c は modelMatrix を当てた z を下端と「以上で残す」・上端と「未満で残す」で比べ、固定とアダプティブのどちらの px にも画素比を掛け、下限・上限の値は point-size.ts の定数から組む(比較を逆の境に変えると落ちる)。
+
+  - id: UT-762
+    type: blackbox
+    title: "描いているノードが変わるたびに点の間隔を求め直して材質の s を書き換え、点の大きさの別と固定の px の変更は共有の uniform だけ書き換え、階の選択は LodSelector と uniform に範囲を渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController・CloudView の点の間隔と共有の uniform の配線"
+    design_ref: "detailed-design.md §5.14、detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: false
+    input: |-
+      cloudPrepare の spacing 1 のデータセットを点群表示にし、LodSelector は {r, r0, r00} を返す偽物で呼ばれた引数を記録する。a. r・r0 の読み込みが済む b. r00 の読み込みが済む c. 別をアダプティブ・固定の px を 4 にする d. 選択を F2 にし、続けて全階にする
+    expected: |-
+      1. a の s は r 0.5・r0 0.5。b の後は r・r0・r00 とも 0.25(固定のままでも書き換える)。
+      2. c は共有の uniform の別と固定の px を書き換えて描き直しを求め、LodSelector を呼ばず、材質を作り直さない。
+      3. d は LodSelector に範囲 [3, 6) と null を順に渡し、共有の uniform の切り取りは有効(下端 3・上端 6)→ 無効。読み込み済みのノードを捨てない。
+
+  - id: UT-763
+    type: blackbox
+    title: "床の点を拾う判定は、渡した階の範囲 [下端, 上端) の外の点を拾わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/point-pick.ts の pickFloorPoint の階の範囲"
+    design_ref: "detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
+    implemented: false
+    input: |-
+      UT-621 の配置(カメラ (0, 0, 10) から −z、描いているノード N1 に p1 (0, 0, 0)・p2 (0.05, 0, 1))で画面の中心を押し、範囲を a. null b. [0, 1) c. [0, 1.0001) d. [0.0001, 1)
+    expected: |-
+      1. 順に p2・p1(p2 は上端ちょうどで外)・p2・null。
+
+  - id: UT-764
+    type: blackbox
+    title: "フロアセレクタと点の大きさの語は topBar と cloud に、サイト地図のコードの文言は appError・appWarning にあり、地図の階のタブの語は無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/i18n/ja.json と shared/protocol.ts のコード"
+    design_ref: "detailed-design.md §3.11、detailed-design.md §3.10"
+    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    implemented: false
+    input: |-
+      アプリの辞書を読む。
+    expected: |-
+      1. topBar に階と全階の語、cloud に固定とアダプティブの語がある。
+      2. appError.SITE_MAP_MISMATCH・appWarning.SITE_MAP_INFO_UNREADABLE・appWarning.SITE_MAP_UNREADABLE がある。
+      3. map の名前空間に階のタブの語のキーが無い。
+
+  - id: UT-W240
+    type: whitebox
+    title: "地点の移動はフェードの始めに FloorService へ移動先を知らせ、点群表示から入るときと同じ地点へ戻るときも知らせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NavigationService の moveTo と追従の呼び出し"
+    design_ref: "detailed-design.md §5.12"
+    spec_file: bundle-editor/packages/app/test/renderer/services/navigation.service.test.ts
+    implemented: false
+    input: |-
+      最下段の応答とフェードを試験が進める偽物で、選択 F1 の FloorService を渡す。a. パノラマ表示で F2 の地点 A へ moveTo し、最下段の応答の前・フェードの始め・フェードの終わりで選択を読む b. 点群表示から最後のパノラマの地点(F1)へ入る c. 今の地点へもう 1 度 moveTo する d. a の最下段を失敗させる
+    expected: |-
+      1. a の選択は順に F1・F2・F2(追従はフェードの始めに 1 回)。
+      2. b・c も追従を 1 回ずつ呼ぶ。
+      3. d は追従を呼ばず、選択は F1 のまま。

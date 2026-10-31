@@ -285,9 +285,9 @@ results:
   UT-W145: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W146: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-450: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-451: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-451: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-452: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
-  UT-453: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
+  UT-453: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-454: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-455: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 2 本が全て合格"}
   UT-456: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -298,7 +298,7 @@ results:
   UT-461: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-462: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-463: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-464: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-464: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-465: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-466: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-467: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -314,22 +314,22 @@ results:
   UT-472: {status: pass, date: 2026-10-30, note: "入力 h(段と区画の境目のちょうどとその外)を足して流し直した。名乗る試験 1 本が全て合格"}
   UT-473: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W120: {status: pass, date: 2026-10-30, note: "c の期待を画素の求め直しに合わせて直し、流し直した。名乗る試験 3 本が全て合格"}
-  UT-W121: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 3 本が全て合格"}
+  UT-W121: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-W122: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W123: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W124: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W125: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W126: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W127: {status: pass, date: 2026-10-30, note: "画素の求め直しの是正で足したケース。名乗る試験 1 本が全て合格"}
-  UT-490: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 1 本が全て合格"}
-  UT-491: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
+  UT-490: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-491: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-492: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 1 本が全て合格"}
   UT-493: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 1 本が全て合格"}
   UT-494: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-495: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-496: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-497: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-498: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 1 本が全て合格"}
+  UT-496: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-497: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-498: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-499: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-500: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-501: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -343,7 +343,7 @@ results:
   UT-508: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-509: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 3 本が全て合格"}
   UT-510: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 3 本が全て合格"}
-  UT-W131: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
+  UT-W131: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-W132: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 4 本が全て合格"}
   UT-W133: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 3 本が全て合格"}
   UT-W134: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
@@ -356,9 +356,9 @@ results:
   UT-426: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-427: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-428: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 2 本が全て合格"}
-  UT-429: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-430: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-431: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-429: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-430: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-431: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-432: {status: pass, date: 2026-10-30, note: "期待を直した版(20261029-04)で再実施。名乗る試験 2 本が全て合格"}
   UT-433: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-W105: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -447,7 +447,7 @@ results:
   UT-541: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-542: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-W128: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
-  UT-511: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
+  UT-511: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
   UT-512: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-640: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-641: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}

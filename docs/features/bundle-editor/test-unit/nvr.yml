@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(nvr の検査・割り当て・梱包・深度 nvr/nvr-archive.ts・layout.ts・depth.ts の UT-50〜UT-59 / UT-W15・UT-W16。詳細設計 §2.3・§4.4)。
+# test-unit.yml の分割パーツ(nvr の検査・割り当て・梱包・深度 nvr/nvr-archive.ts・layout.ts・depth.ts の UT-50〜UT-59 / UT-W15・UT-W16 と、サイト地図のために足す parseContainer の UT-746・UT-747。詳細設計 §2.3・§3.8・§4.4)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 入力は makeNvr(詳細設計 §5.7)。画像タイルは番号を埋めた数バイトの任意のバイト列、深度は fast-png で作る 2 × 2 の 8 ビット RGB png。番号 k はエントリの並びの 0 始まり。
 cases:
@@ -196,3 +196,36 @@ cases:
     expected: |-
       1. a は長さ・印・サイズ表の検査を通り、型とエントリ数の検査で NVR_TYPE。
       2. b は NVR_FORMAT。
+
+  - id: UT-746
+    type: blackbox
+    title: "parseContainer は型とエントリ数を問わずに容れ物を検査して分け、エントリを入力の部分の view の配列で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "NvrArchive.parseContainer(bytes, context?)"
+    design_ref: "detailed-design.md §3.8、detailed-design.md §2.3、detailed-design.md §4.4"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      makeNvr の形で、エントリを a. 正距円筒の 160 件 b. 任意のバイト列 18 件 c. 1 件 d. 0 件(46 バイト) にした容れ物。
+    expected: |-
+      1. エントリの数は順に 160・18・1・0 で、各エントリのバイト列が渡したものと一致する。
+      2. 各エントリの buffer は入力と同じ ArrayBuffer で、byteOffset が 4 + それより前のエントリの大きさの合計(入力の byteOffset を足した値)。
+
+  - id: UT-747
+    type: blackbox
+    title: "parseContainer の誤りは parse と同じ NVR_FORMAT・NVR_HASH で、parse の検査の順(型とエントリ数を SHA-256 より先)は変わらない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "NvrArchive.parseContainer の検査と parse の検査の順"
+    design_ref: "detailed-design.md §3.8、detailed-design.md §2.3"
+    spec_file: bundle-editor/packages/core/test/nvr-archive.test.ts
+    implemented: false
+    input: |-
+      a. UT-54 の a〜f の変種 b. 本体の 1 バイトを書き換えた変種 c. フッタの SHA-256 の 1 バイトを書き換えた変種 d. エントリ 159 件 + 本体の書き換え e. エントリ 18 件の整合した容れ物。どれも parseContainer と parse(bytes, 'equirect') の両方に渡す。
+    expected: |-
+      1. parseContainer は a が NVR_FORMAT、b・c・d が NVR_HASH、e は 18 件を返す。
+      2. parse は a が NVR_FORMAT、b・c が NVR_HASH、d・e が NVR_TYPE(d は SHA-256 より先に型とエントリ数で止まる)。
+      3. どちらも例外を投げるまでに入力の Buffer を書き換えていない(入力の SHA-256 が前後で同じ)。

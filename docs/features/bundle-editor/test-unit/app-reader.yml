@@ -37,6 +37,7 @@ cases:
       2. hidden は core の true だけが真(null と false は偽)。nvr の有無は nvr のエントリの有無。階は footprint の高さで UT-427 の規則で決めた floors の位置。
       3. datasets[] の表示名は name が "" ならフォルダ名。点群の点数は点群の無いデータセットで null、地図の有無は地図の無いデータセットで偽。
       4. warnings[] が core の構造の警告(PANO_NVR_MISSING・VISIBILITY_MISSING)を含む。
+      5. floors[] の各階は識別子・表示名・scs_z_min・scs_z_max・外周・siteMap だけを持ち(geometry_hash・scs_geometry_hash は要約に出さない)、サイト地図の無いこの bundle では siteMap が null。
 
   - id: UT-452
     type: blackbox
@@ -57,7 +58,7 @@ cases:
 
   - id: UT-453
     type: blackbox
-    title: "site_model.json を深さ優先で辿り、範囲を持つ FLOOR だけを階にし、建物が 2 つ以上なら「建物名 / 階名」と名付ける"
+    title: "site_model.json を深さ優先で辿り、範囲を持つ FLOOR だけを階にし、建物が 2 つ以上なら「建物名 / 階名」と名付け、階との対応に使う hash を保つ"
     origin: agent
     status: active
     priority: normal
@@ -66,9 +67,9 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
     implemented: true
     input: |-
-      makeSiteModel で a. 建物 B1 の下に 2F [3, 6)・1F [0, 3)(この順)・範囲の無い RF・入れ子の深い所の B1F [−3, 0) b. 建物 B1(1F [0, 3))と B2(1F [0.5, 4)) c. a と同じ木を bundle_<serial>/site_model.json に、別の木を metadata-backup/ の下に置いた bundle
+      makeSiteModel で a. 建物 B1 の下に 2F [3, 6)(scs_geometry_hash 22 だけ)・1F [0, 3)(geometry_hash 11・scs_geometry_hash 21)(この順)・範囲の無い RF・入れ子の深い所の B1F [−3, 0)(hash なし) b. 建物 B1(1F [0, 3))と B2(1F [0.5, 4)) c. a と同じ木を bundle_<serial>/site_model.json に、別の木を metadata-backup/ の下に置いた bundle
     expected: |-
-      1. a の階は B1F・1F・2F の順(scs_z_min の昇順)で、表示名は階名だけ。RF は無い。各階は識別子・scs_z_min・scs_z_max・scs_polygon の外周の xy を持つ。
+      1. a の階は B1F・1F・2F の順(scs_z_min の昇順)で、表示名は階名だけ。RF は無い。各階は識別子・scs_z_min・scs_z_max・scs_polygon の外周の xy を持つ。(geometry_hash, scs_geometry_hash) は B1F (null, null)・1F (11, 21)・2F (null, 22)。
       2. b の表示名は "B1 / 1F"・"B2 / 1F" の順。
       3. c の階は metadata-backup/ の木を読まず、a と同じ。
 
@@ -239,7 +240,7 @@ cases:
 
   - id: UT-464
     type: blackbox
-    title: "cloudPrepare は作業領域に octree.bin を解凍し、根の箱・実ノードの名前と点数・色の倍率を返す"
+    title: "cloudPrepare は作業領域に octree.bin を解凍し、根の箱・実ノードの名前と点数・色の倍率・根の段の点の間隔を返す"
     origin: agent
     status: active
     priority: high
@@ -248,10 +249,10 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/cloud-store.test.ts
     implemented: true
     input: |-
-      core の makePotree の TREE_T(プロキシの r0 を持つ)で、データセットごとに rgbMax を a. [255, 255, 255] b. [255, 256, 255] c. 書かない にした 3 データセットの makeViewerBundle。boundingBox は min (0, 0, 0)・max (8, 8, 8)。各データセットの cloudPrepare を送る。
+      core の makePotree の TREE_T(プロキシの r0 を持つ)で、データセットごとに rgbMax と metadata.json の spacing を a. [255, 255, 255]・0.25 b. [255, 256, 255]・0 c. 書かない・書かない にした 3 データセットの makeViewerBundle。boundingBox は min (0, 0, 0)・max (8, 8, 8)。各データセットの cloudPrepare を送る。
     expected: |-
       1. 根の箱は boundingBox と等しい。ノードの名前と点数の集合が makePotree に渡した木の実ノード(プロキシの記録を除く)と完全一致する。
-      2. 色の倍率は a 1・b 256・c 256。
+      2. 色の倍率は a 1・b 256・c 256。spacing は a 0.25・b 0.0625・c 0.0625(正の数でなければ根の箱の最長の辺 8 ÷ 128)。
       3. os.tmpdir() の直下に、名前が WORK_DIR_PREFIX + "app-" + process.pid + "-" で始まるフォルダが 1 つでき、その下の cloud-<データセットの位置>/octree.bin の大きさが元の解凍後の大きさと等しい。
 
   - id: UT-465
@@ -512,9 +513,9 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
     implemented: true
     input: |-
-      parseSiteModel に a. BOM 付きで最上位が 1 つの BUILDING(名前・識別子なし)、その下に名前の無い FLOOR(識別子 3・[0, 3)・scs_polygon なし) b. 識別子の無い建物 A(F1: 識別子 1・[0, 3)・外周 [[0,0],[1,"x"],[2,2],7])と B(名前・識別子の無い [0, 2) で coordinates が文字列、G: [−1, 0) で scs_polygon が配列、H: [5, 6) で外周が数) c. 5・"x"・children が文字列の建物・[1]・[[]]・[] と、{} を渡す。
+      parseSiteModel に a. BOM 付きで最上位が 1 つの BUILDING(名前・識別子なし)、その下に名前の無い FLOOR(識別子 3・[0, 3)・scs_polygon なし・hash なし) b. 識別子の無い建物 A(F1: 識別子 1・[0, 3)・外周 [[0,0],[1,"x"],[2,2],7])と B(名前・識別子の無い [0, 2) で coordinates が文字列、G: [−1, 0) で scs_polygon が配列、H: [5, 6) で外周が数) c. 5・"x"・children が文字列の建物・[1]・[[]]・[] と、{} を渡す。
     expected: |-
-      1. a は [{ id '3', name '3', [0, 3), 外周 [] }]。
+      1. a は [{ id '3', name '3', [0, 3), 外周 [], geometry_hash null, scs_geometry_hash null }]。
       2. b は G・F1・名前なし・H の順(同じ下端の F1 と名前なしは来た順)で、名前は "B / G"・"A / F1"・"B / "・"B / H"、識別子は ''・'1'・''・''、外周は []・[[0,0],[2,2]]・[]・[]。
       3. c の例外になる集合が 5・"x"・children が文字列・[1]・[[]]・[] と完全一致し、{} は階なし []。
 
