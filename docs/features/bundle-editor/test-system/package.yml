@@ -1,0 +1,192 @@
+# test-system.yml の分割パーツ(Windows 向けの配布物。ST-51〜ST-54 / ST-P18 / ST-S8・ST-S9 / ST-O15・ST-O16。requirements.md REQ-36・AC-34・§4 可用性・運用・§6.1 sharp)。
+# ケースの正の一部(インデックスは ../test-system.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 作業フォルダとサンプルのコピーは test-system.md §2.2、標準形のマスクは §2.5。機能設計は 01-02 §1.6(配布物)・06 §4.27(Node の実行ファイル)。
+# 各ケースの precondition の先頭に実施環境(devcontainer / Windows の実機)を書く。
+#
+# 手順 W(devcontainer の組み立て): 作業フォルダ temp/bundle-editor-st/<ケース ID>/ の下 wt/ に `git worktree add --detach` で HEAD の worktree を作り、
+#   wt で `git status --porcelain` が空であることを確かめ、wt/bundle-editor/ で npm ci を行う。組み立ては wt/bundle-editor/ で組み立てのスクリプト(機能設計 §1.6.3)を 1 コマンドで流す。
+#   出力・キャッシュ・作業用のフォルダはこの worktree の中にできるので、共有の bundle-editor/release/ とキャッシュには触れない。
+# 手順 X(中身の展開): 7z(NSIS の書庫を展開できるもの)で exe を作業フォルダの x/ へ展開し、出てきた書庫(.7z)をさらに展開する。展開した中身を X と呼ぶ。
+# 判定 PE: Python で先頭が MZ、0x3C の値が指す位置が PE\0\0 のとき PE とし、続く 2 バイト(Machine)を読む(x64 は 0x8664)。署名の有無はオプションヘッダのデータディレクトリの 5 番目(セキュリティ)の大きさが 0 かで見る。
+#   ELF は先頭 \x7fELF、Mach-O は先頭 4 バイトが FEEDFACE・FEEDFACF・CAFEBABE かその逆順。
+# Windows の実機(利用者): 実行者は devcontainer で手順 W の exe(出自の記録の汚れが「無し」のもの)を作って渡す。1 回の作業で ST-O16 → ST-P18 → ST-53 → ST-S9(ネットワークを切る)の順に行ってよい。
+#   Node を入れていない PC か Windows サンドボックスで行う(PowerShell の Get-Command node・npm・git がどれも見つからず、環境変数 BUNDLE_EDITOR_NODE が無い)。利用者の PC 上の作業フォルダの削除は利用者に依頼する。
+
+cases:
+  # ── 受入シナリオ(category: acceptance)──
+  - id: ST-51
+    category: acceptance
+    title: devcontainer で 1 コマンドの組み立てから Windows x64 の exe 1 本ができ、中身が配布物の構成になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-36, AC-34"
+    precondition: "実施環境: devcontainer。組み立てのスクリプトが HEAD にコミット済み。devcontainer から Electron と Node の公式の配布元へ出られる。7z と Python が使える。冒頭の手順 W で作業フォルダ temp/bundle-editor-st/ST-51/ と worktree を作り、npm ci まで行う。"
+    steps:
+      - "wt/bundle-editor/ で組み立てのスクリプトを 1 コマンドで流す(core・CLI・アプリのビルドを別に流さない)。終了コードを控える。"
+      - "wt/bundle-editor/release/ の一覧を取る。"
+      - "手順 X で中身 X を得て、X の全ファイルの一覧を取る。"
+      - "判定 PE で、exe・X の最上位の bundle-editor.exe・X の resources の下の node.exe の Machine と、exe の署名の有無を読む。"
+      - "X の node_modules の下のパッケージ名を全部挙げ、wt/bundle-editor の各 package.json で dependencies に無く devDependencies にだけ書いたパッケージ名の集合と突き合わせる。"
+      - "wt/bundle-editor/README.md の利用者向けの説明を読む。"
+    expected:
+      - "終了コード 0。release/ に bundle-editor-<版>-win-x64.exe が 1 本だけあり(<版> は packages/app/package.json の version)、インストーラーなど他の配布物が無い。"
+      - "exe が PE(外側は NSIS の自己展開の部分で Machine は 0x14c(x86)でよい)、bundle-editor.exe・node.exe が PE で Machine が 0x8664。exe に署名が無い。"
+      - "X の最上位に bundle-editor.exe があり、resources の下に、アプリのビルドの成果(メイン・preload・読み取りプロセス・レンダラ)、CLI と core のビルドの成果、node.exe とその使用許諾の文書、出自の記録(JSON)がある。X のどこにも .asar のファイルが無い。"
+      - "X の中のアプリのメインの入口から CLI の入口への相対パスが、ワークスペースの packages/app のビルドの成果のメインの入口から packages/cli/dist/main.js への相対パスと同じ(機能設計 §4.27)。"
+      - "突き合わせで、devDependencies にだけ書いたパッケージが X に 1 つも無い。core・CLI・アプリのビルドの成果に .map・.d.ts のファイルと test のフォルダが無い。"
+      - "README に、SmartScreen の警告が出たら「詳細情報」→「実行」で起こす旨の案内がある。"
+    cleanup: "同じ回の ST-54・ST-O15 がこの worktree を使い終えてから、git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-51/ をフォルダごと消す。"
+
+  - id: ST-52
+    category: acceptance
+    title: 配布物の中の出自の記録が、作った元のコミット・作業ツリーの汚れ・同梱した Electron と Node の実物・作った日時と一致する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-36, AC-34"
+    precondition: "実施環境: devcontainer。ST-51 と同じ前提で、冒頭の手順 W で作業フォルダ temp/bundle-editor-st/ST-52/ と worktree を作り、npm ci まで行う。"
+    steps:
+      - "wt で git rev-parse HEAD を控え、組み立てのスクリプトを流す。流す直前と終わった直後の時刻を UTC で控える。"
+      - "手順 X で中身 X を得て、resources の下の出自の記録を読む。X の bundle-editor.exe と node.exe の SHA-256 を出す。"
+      - "wt のキャッシュのフォルダの Electron の zip と Node の zip を Python の zipfile で読み、Electron の zip の version の中身、electron.exe と node.exe の SHA-256 を出す。"
+      - "wt/bundle-editor/README.md の末尾に 1 行足し、git status に出ることを確かめてから、もう一度組み立てのスクリプトを流して、手順 X で出自の記録を読む。"
+    expected:
+      - "記録に、コミット・作業ツリーの汚れの有無・アプリの版・Electron の版・Node の版・作った日時がある。"
+      - "手順 1・2 の記録のコミットが控えた HEAD と一致し、汚れが無しを示す。アプリの版が packages/app/package.json の version と exe の名前の <版> に一致する。"
+      - "Electron の版が、ワークスペースの package.json に固定した electron の版と、Electron の zip の version に一致する。Node の版が Node の zip の名前の版に一致する。作った日時が控えた 2 つの時刻の間にある。"
+      - "X の bundle-editor.exe が Electron の zip の electron.exe と、X の node.exe が Node の zip の node.exe と、SHA-256 で一致する(機能設計 §1.6.1 の書き換えない形)。"
+      - "手順 4 の記録の汚れが有りを示し、コミットは手順 1 と同じ。"
+    cleanup: "git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-52/ をフォルダごと消す。"
+
+  - id: ST-53
+    category: acceptance
+    title: Node の入っていない Windows の PC で、exe 1 本を起こして両サンプルの閲覧・編集・重ね表示・数え上げ・プレビュー・書き出しまでできる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-34, REQ-36, requirements.md §4 可用性・運用(配布物の Node), requirements.md §6.1 sharp"
+    precondition: "実施環境: Windows の実機(利用者。冒頭の Windows の実機の項)。渡した exe と、その出自の記録の版・コミットの短縮形・作った日を控える。devcontainer で作業フォルダ temp/bundle-editor-st/ST-53/ に両サンプルをコピーし、各コピーに init と §2.5 の標準形を当てたプロジェクトファイルを作り、CLI の export --project を流したレポート Rc を控える。同じプロジェクトファイルを利用者の PC の各コピーの隣へ <bundle 名>.mask.json の名前で置いてもらう。"
+    steps:
+      - "利用者に exe を作業フォルダへ置いてダブルクリックで起こしてもらい(SmartScreen が出たら「詳細情報」→「実行」)、最初の画面を撮ってもらう。"
+      - "M6 のコピーを開いて状態の欄を撮り、§2.5 の P へ移って重ね表示を撮る。一覧の「数え中」が消えたら VA の写るパノラマ N を記録し、プレビューを ON にして撮り、OFF に戻す。"
+      - "2D マスクを 1 つ置いて頂点を動かし、Ctrl+Z で置く前まで取り消す。地点を 2 つ移り、点群表示へ切り替えて戻る。"
+      - "既定のまま書き出し(保存を訊かれたら保存する)、書き出し中にタスクマネージャーの詳細で、コマンド ラインに export を含む node.exe のコマンド ラインを撮る。終わった表示から書き出した bundle を開き、P を撮る。"
+      - "VLX で手順 2〜4 を行う。"
+      - "返してもらうもの: スクリーンショット、両サンプルの書き出しのレポート(.report.json)、作業フォルダの dir。"
+    expected:
+      - "最初の画面に「bundle を開いてください」と、控えた版・コミットの短縮形・作った日が出る。"
+      - "両サンプルで、Node.js が要る旨の知らせが出ず、閲覧・編集の操作ができ、重ね表示・写るパノラマ N・プレビューのぼかしが出て、書き出しが終わった表示になり、書き出した bundle の P にぼかしが見える。"
+      - "export の node.exe の実行ファイルが、exe の展開先(%TEMP% の下)の resources の下にある。"
+      - "返してもらった両サンプルのレポートの、変えたパノラマ・タイル・ノードの一覧が Rc と一致し、VA の N がレポートで VA が変えたパノラマの数と一致する。"
+    cleanup: "devcontainer の作業フォルダ temp/bundle-editor-st/ST-53/ をフォルダごと消す。利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
+
+  - id: ST-54
+    category: acceptance
+    title: 配布物のネイティブのバイナリが Windows x64 用だけで、sharp は Windows x64 用が入り Linux 用・macOS 用が無い
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-36, requirements.md §6.1 sharp"
+    precondition: "実施環境: devcontainer。ST-51 と同じ回なら ST-51 の中身 X を使う。別の回なら冒頭の手順 W で作業フォルダ temp/bundle-editor-st/ST-54/ と worktree を作って組み立て、手順 X で X を得る。"
+    steps:
+      - "X の全ファイルの先頭のバイトを読み、判定 PE で ELF・Mach-O・PE を数える。"
+      - "X の中の node_modules/@img の下のパッケージ名と、node_modules/sharp の置き場を全部挙げる。"
+      - "X の拡張子 .node・.dll・.exe のファイルの Machine を読む。"
+    expected:
+      - "ELF と Mach-O のファイルが 0 件。"
+      - "@img の下が sharp-win32-x64 だけで(sharp-linux*・sharp-libvips-linux*・sharp-darwin*・sharp-wasm32 などが無い)、その中に sharp-win32-x64.node と libvips の DLL がある。"
+      - "sharp と @img/sharp-win32-x64 が、CLI と core の本番の依存の置き場(CLI の入口から Node の解決で届く node_modules)にある。"
+      - ".node・.dll・.exe のファイルがどれも PE で Machine が 0x8664。"
+    cleanup: "自分で組み立てた場合は git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-54/ をフォルダごと消す。ST-51 のものを使った場合は何もしない。"
+
+  # ── 性能(category: performance)──
+  - id: ST-P18
+    category: performance
+    title: Windows の実機で exe を起こしてから最初の画面が出るまでの時間
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 可用性・運用(配布物), REQ-36"
+    precondition: "実施環境: Windows の実機(利用者。冒頭の Windows の実機の項)。ST-O16 を済ませ、SmartScreen の警告が出ない状態の exe を使う。"
+    steps:
+      - "利用者に画面を録画しながら exe をダブルクリックしてもらい、録画のコマで、ダブルクリックから最初の画面(「bundle を開いてください」)が出るまでを計る。"
+      - "アプリを閉じ、タスクマネージャーで bundle-editor.exe が無くなってから 10 秒待って次を行う。これを 5 回行う。"
+      - "返してもらうもの: 録画、PC の CPU・メモリ・ストレージの種類、Windows サンドボックスで行ったかどうか。"
+    target: "5 回とも 20 秒以内(要件 §4 の「数秒〜十数秒」)。各回の値は note に残す。"
+    cleanup: "利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
+
+  # ── セキュリティ(category: security)──
+  - id: ST-S8
+    category: security
+    title: 組み立ては取得した Electron と Node を公式の SHASUMS256 で照合し、合わないと出力を残さずに止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-36, requirements.md §4 セキュリティ"
+    precondition: "実施環境: devcontainer。冒頭の手順 W で作業フォルダ temp/bundle-editor-st/ST-S8/ と worktree を作って組み立て、終了コード 0 で exe ができていることを確かめる。"
+    steps:
+      - "wt のキャッシュのフォルダの Electron の zip と Node の zip の SHA-256 を出し、公式の配布元の SHASUMS256.txt(Electron は GitHub のその版のリリース、Node は nodejs.org/dist/v<版>/)を curl で別に取得して、該当する行と突き合わせる。"
+      - "wt/bundle-editor/release/ の exe を消す(手順 W で自分が作ったもの)。キャッシュの Node の zip の中ほどの 1 バイトを反転させ、組み立てのスクリプトを流す。終了コード・表示と、release/ の一覧を取る。"
+      - "反転させた Node の zip を消して、組み立てのスクリプトを流し直す。終了コードと release/ の一覧を取る。"
+      - "release/ の exe を消し、Electron の zip で手順 2・3 を行う。"
+    expected:
+      - "手順 1 で、2 つの zip の SHA-256 が公式の SHASUMS256 の該当する行と一致する。"
+      - "壊した 2 回とも、終了コードが 0 以外で、照合が合わない旨と対象の zip の名前が出て、release/ に exe も書きかけのファイルも無い。"
+      - "壊した zip を消した 2 回とも、取得し直して終了コード 0 になり、release/ に exe が 1 本できる。"
+    cleanup: "git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-S8/ をフォルダごと消す。"
+
+  - id: ST-S9
+    category: security
+    title: ネットワークを切った Node の無い Windows の PC で、exe から重ね表示・数え上げ・プレビュー・書き出しができる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 セキュリティ, REQ-36, AC-34"
+    precondition: "実施環境: Windows の実機(利用者。冒頭の Windows の実機の項)。ST-53 が済み、M6 のコピーとその隣のプロジェクトファイル(ST-53 と同じもの)が利用者の PC の作業フォルダにある。ST-53 の書き出しの出力は別の名前へ移すか消してもらう。"
+    steps:
+      - "利用者に PC のネットワークを切ってもらい(Wi-Fi を切り、有線を抜く)、外のサイトをブラウザで開けないことを確かめてもらう。作業フォルダの dir を取ってもらう。"
+      - "exe を起こし、M6 のコピーを開いて P の重ね表示を見て、「数え中」が消えるまで待ち、プレビューを ON にし、既定のまま書き出し、書き出した bundle を開いてもらう。"
+      - "返してもらうもの: 各操作のスクリーンショット、前後の作業フォルダの dir。"
+    expected:
+      - "アプリが起動し、Node.js が要る旨の知らせが出ず、重ね表示・写るパノラマ N・プレビューのぼかし・書き出しの終わった表示・書き出した bundle の表示が出る。"
+      - "通信の失敗・外のページを示す表示やダイアログが出ない。"
+      - "作業フォルダで増えたファイルが、書き出した bundle とレポートだけ(保存を訊かれて保存したときはプロジェクトファイルの更新も可)。"
+    cleanup: "利用者にネットワークを戻してもらう。利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
+
+  # ── その他の非機能(category: other)──
+  - id: ST-O15
+    category: other
+    title: 配布物の exe が 250 MB 以下で、同梱の Node が 22 系の 22.18 以上
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 可用性・運用(配布物), REQ-36"
+    precondition: "実施環境: devcontainer。ST-51 と同じ回なら ST-51 の exe と中身 X を使う。別の回なら冒頭の手順 W で作業フォルダ temp/bundle-editor-st/ST-O15/ と worktree を作って組み立て、手順 X で X を得る。"
+    steps:
+      - "release/ の exe のバイト数を読む。"
+      - "X の出自の記録の Node の版と、wt のキャッシュのフォルダの Node の zip の名前の版を読む。"
+    expected:
+      - "exe のバイト数が 262,144,000(250 × 1024 × 1024)以下。値を note に残す。"
+      - "記録と zip の名前の Node の版が同じで、メジャーが 22 かつ 22.18.0 以上。"
+    cleanup: "自分で組み立てた場合は git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-O15/ をフォルダごと消す。ST-51 のものを使った場合は何もしない。"
+
+  - id: ST-O16
+    category: other
+    title: Windows の実機で、インストールせずに SmartScreen の案内どおりに起こせ、閉じると展開先が消える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-36, requirements.md §4 可用性・運用(配布物)"
+    precondition: "実施環境: Windows の実機(利用者。冒頭の Windows の実機の項)。exe をブラウザでダウンロードして作業フォルダへ置いてもらう(ダウンロードでない置き方のときは、PowerShell で exe の Zone.Identifier の代替データストリームに [ZoneTransfer] と ZoneId=3 を書いてもらう)。"
+    steps:
+      - "利用者に dir $env:TEMP の一覧を取ってもらう。"
+      - "exe をダブルクリックしてもらう。SmartScreen の「Windows によって PC が保護されました」が出たら撮ってから README の案内どおり「詳細情報」→「実行」を選んでもらう。"
+      - "最初の画面が出たら dir $env:TEMP を取り、増えたフォルダの中に bundle-editor.exe と resources の下の node.exe があるかを見てもらう。"
+      - "ウィンドウを閉じ、タスクマネージャーで bundle-editor.exe が無くなってから 10 秒後に dir $env:TEMP を取ってもらう。"
+      - "返してもらうもの: スクリーンショットと 3 つの dir。"
+    expected:
+      - "起動までに管理者の確認(UAC)もインストールの画面も出ない。SmartScreen の警告が出た場合は案内の操作で起動する(出なかった場合はその旨を note に残す)。"
+      - "手順 3 で %TEMP% の下に展開先のフォルダが増え、その中に bundle-editor.exe と node.exe がある。"
+      - "手順 4 で、手順 3 で増えたフォルダが無い。"
+    cleanup: "利用者の PC 上の作業フォルダの削除は利用者に依頼する。"

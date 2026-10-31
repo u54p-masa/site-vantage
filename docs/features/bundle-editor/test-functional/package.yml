@@ -19,7 +19,7 @@ cases:
       - "bundle-editor/node_modules/@img の下のフォルダ名の一覧と package-lock.json の SHA-256 を取り直す。"
     expected:
       - "手順 1 が終了コード 0 で終わる(コマンドは 1 つだけ)。"
-      - "release/ に bundle-editor-<版>-win-x64.exe が 1 本あり、Windows x64 の実行形式で、大きさが 250 MB 以下。"
+      - "release/ に bundle-editor-<版>-win-x64.exe が 1 本あり、Windows の実行形式(PE。外側は NSIS の自己展開の部分で x86 でよい)で、大きさが 250 MB 以下。"
       - "展開先の最上位に bundle-editor.exe(Windows x64 の実行形式)がある。resources の下に、アプリのビルドの成果(メイン・preload・読み取りプロセス・レンダラ)がフォルダのまま(app.asar が無い)あり、CLI のビルドの成果の入口・core のビルドの成果・node.exe(Windows x64 の実行形式)・Node の使用許諾の文書・出自の記録の JSON がある。"
       - "アプリから見た CLI の入口の相対位置が、ワークスペースの packages/app から packages/cli のビルドの成果の入口への相対位置と同じ。"
       - "手順 4 の値が控えた値と同じ。"

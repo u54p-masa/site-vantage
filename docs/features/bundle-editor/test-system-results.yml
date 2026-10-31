@@ -414,3 +414,12 @@ results:
     date: 2026-10-31
     note: "VLX。負荷用のプロジェクトを開いた状態で GPU プロセスの CPU(utime+stime)を測定: bundle を開く前の待機 0.008 コア、パノラマ表示で 20 秒待った後の待機 0.000 コア、数え上げが終わって 10 秒後の待機 0.000 コア、書き出し(変換の段階)の 60 秒間 0.087 コア(いずれも ≤0.5。pid の替わりなし)。修正前の実測(待機 6.56・書き出し中 6.47 コア)から下がっている。ソフトウェア描画(SwiftShader)での値。"
     measured: {"gpu_cores": {"before_open": 0.008, "pano_idle": 0.0, "after_count_idle": 0.0, "exporting_60s": 0.087}, "limit_cores": 0.5}
+  ST-51: {status: untested}
+  ST-52: {status: untested}
+  ST-53: {status: untested}
+  ST-54: {status: untested}
+  ST-P18: {status: untested}
+  ST-S8: {status: untested}
+  ST-S9: {status: untested}
+  ST-O15: {status: untested}
+  ST-O16: {status: untested}

@@ -128,7 +128,7 @@
   2. 公式の配布元から Electron の win32-x64 の zip と Node の win-x64 の zip を取得し、同じ配布元の SHASUMS256 で照合する。照合が合わなければ止める。取得物は gitignore したキャッシュのフォルダに置き、照合が合えば次から取得し直さない。electron-builder が自分で取得する道具(NSIS など)の置き場も同じキャッシュのフォルダに寄せる。
   3. 本番の依存を Windows x64 向けとして別の作業フォルダに入れ、Windows x64 用の sharp を得る(ワークスペースの node_modules は変えない)。
   4. 取得して照合した Electron の zip を electron-builder に渡し(electron-builder に Electron を取りに行かせない)、Node の `node.exe` と出自の記録は resources の下へ置くものとして渡して、exe を組み立てる。
-  5. 出力を確かめる: exe と、中の `bundle-editor.exe`・`node.exe` が Windows x64 の実行形式であること、sharp のネイティブのバイナリが Windows x64 用だけであること、出自の記録の版が実物と一致すること、大きさの目安。どれかが外れたら出力を残さずに止める。
+  5. 出力を確かめる: exe が Windows の実行形式(PE)であること(外側の exe は NSIS の自己展開の部分で、x86 の形式でよい)、中の `bundle-editor.exe`・`node.exe` が Windows x64 の実行形式であること、sharp のネイティブのバイナリが Windows x64 用だけであること、出自の記録の版が実物と一致すること、大きさの目安。どれかが外れたら出力を残さずに止める。
 - 出力先は `bundle-editor/release/`(gitignore)。作業フォルダとキャッシュも gitignore する。
 - ネットワークに出るのは組み立ての取得だけで、組み立てたアプリは実行中にネットワークへ出ない(§1.2)。
 
