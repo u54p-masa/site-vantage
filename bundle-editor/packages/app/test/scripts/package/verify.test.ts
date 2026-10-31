@@ -273,7 +273,7 @@ const flipLast = (path: string): void => {
 };
 
 describe('UT-687 verifyUnpacked・verifyArtifact は正しい木 G で外れ 0、依存・混入の箇条を 1 つずつ壊した木でその箇条だけが外れ、投げない', () => {
-  it('UT-687 G と a〜i', async () => {
+  it('UT-687 G と a〜j', async () => {
     expect((await verifyG()).problems).toEqual([]);
     const cases: [string, Breaks['tree'], VerifyItem, string][] = [
       ['a', (g) => put(join(g.resources, 'node_modules/@img/sharp-linux-x64/package.json'), '{}'), '依存', 'sharp-linux-x64'],
@@ -285,6 +285,7 @@ describe('UT-687 verifyUnpacked・verifyArtifact は正しい木 G で外れ 0�
       ['g', (g) => put(join(g.resources, 'cli/dist/main.js.map'), '{}'), 'map・d.ts', 'resources/cli/dist/main.js.map'],
       ['h', (g) => put(join(g.resources, 'node_modules/@bundle-editor/core/dist/index.d.ts'), 'x'), 'map・d.ts', 'index.d.ts'],
       ['i', (g) => unlinkSync(join(g.resources, 'app/dist/main/main.mjs')), 'app の置き場', 'dist/main/main.mjs'],
+      ['j', (g) => put(join(g.resources, 'node_modules/b/index.js.map'), '{}'), 'map・d.ts', 'resources/node_modules/b/index.js.map'],
     ];
     for (const [label, tree, item, path] of cases) {
       const r = await verifyG({ tree });

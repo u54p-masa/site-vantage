@@ -125,10 +125,10 @@ cases:
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
     implemented: true
     input: |-
-      G: §2.13 の置き場どおりの win-unpacked(依存は L の集合、@img/sharp-win32-x64 の .node と core の .dll は PE x64)・外側の exe(PE x86 + 書庫の写し + 埋め草)・check/ の写し 1 つ・Electron の zip と SHASUMS256・出自の記録。7za の偽物の出力はそのときの win-unpacked から作る(書庫の箇条を巻き込まない)。G から 1 つずつ壊す: a. @img/sharp-linux-x64/package.json を足す b. node_modules/b を消す c. sharp の .node を PE x86 にする d. resources/app/dist/x.bin を ELF にする e. resources/cli/dist に Mach-O のファイルを足す f. win-unpacked にシンボリックリンクを足す g. resources/cli/dist/main.js.map を足す h. resources/node_modules/@bundle-editor/core/dist/index.d.ts を足す i. resources/app/dist/main/main.mjs を消す
+      G: §2.13 の置き場どおりの win-unpacked(依存は L の集合、@img/sharp-win32-x64 の .node と core の .dll は PE x64)・外側の exe(PE x86 + 書庫の写し + 埋め草)・check/ の写し 1 つ・Electron の zip と SHASUMS256・出自の記録。7za の偽物の出力はそのときの win-unpacked から作る(書庫の箇条を巻き込まない)。G から 1 つずつ壊す: a. @img/sharp-linux-x64/package.json を足す b. node_modules/b を消す c. sharp の .node を PE x86 にする d. resources/app/dist/x.bin を ELF にする e. resources/cli/dist に Mach-O のファイルを足す f. win-unpacked にシンボリックリンクを足す g. resources/cli/dist/main.js.map を足す h. resources/node_modules/@bundle-editor/core/dist/index.d.ts を足す i. resources/app/dist/main/main.mjs を消す j. 依存の中の resources/node_modules/b/index.js.map を足す
     expected: |-
       1. G の外れの一覧は空。どの木でも例外を出さない。
-      2. 外れの各要素が属する §5.28 の 6 の箇条の集合は a・b・c {依存の集合と .node・.dll}、d・e・f {ELF・Mach-O・リンク}、g・h {map・d.ts}、i {app の置き場} と完全一致し、要素は壊したパスを示す。
+      2. 外れの各要素が属する §5.28 の 6 の箇条の集合は a・b・c {依存の集合と .node・.dll}、d・e・f {ELF・Mach-O・リンク}、g・h・j {map・d.ts}、i {app の置き場} と完全一致し、要素は壊したパスを示す。
 
   - id: UT-688
     type: blackbox
