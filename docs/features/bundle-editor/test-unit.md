@@ -47,7 +47,7 @@ updated: 2026-10-31
   - 除外 `workers/worker-entry.ts`: worker スレッドの中で動き、主スレッドのカバレッジ計測に乗らない。振る舞いは UT-155・UT-W45 が ThreadPool 越しに見る。
   - 除外 `test/synth/`: 試験の道具。
   - 除外(アプリ)`renderer/app/` の部品、`view/`・`map/` の描画のクラス、`reader/reader-entry.ts`・`main/main.ts` の配線、`e2e/`: 画面と Electron の配線で、機能試験が持つ。
-  - 除外(配布物)`scripts/package-win.ts`: 部品を順に呼ぶ配線だけ(詳細設計 §1.11)。判定は `scripts/package/` の部品と入口から切り出した読み方(UT-695)で持つ。
+  - 除外(配布物)`scripts/package-win.ts`: 部品を順に呼ぶ配線だけ(詳細設計 §1.11)。判定は `scripts/package/` の部品と入口から切り出した読み方 `scripts/package/options.ts`(UT-695)で持つ。
 - 未到達分岐と理由: 実データで 4 GiB を超える zip は作らない。ZIP64 の判定とレコードの組み立ては値を渡す純関数で境界を通し(UT-W1〜UT-W4)、書きの経路は `zip64: 'always'` で通す(UT-13・UT-W5)。`auto` で実際に ZIP64 へ切り替わる経路(32 ビットを超える位置への書き込み)は単体試験では通らない。
 - Windows・macOS の大文字小文字と Unicode の正規化による同一パスの判定は、platform を差し替えて枝だけを通す(UT-W40)。実ファイルシステムでの確認は総合試験の他 OS の項目が持つ。
 

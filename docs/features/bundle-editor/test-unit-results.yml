@@ -526,3 +526,5 @@ results:
   UT-W212: {status: untested}
   UT-W213: {status: untested}
   UT-W214: {status: untested}
+  UT-704: {status: untested}
+  UT-705: {status: untested}
