@@ -1,0 +1,237 @@
+# test-unit.yml の分割パーツ(アプリの編集のうち置いている途中の見え方・矩形のクリック 2 回・ハンドルの見た目・値の札・カーソル・描く材質 UT-706〜UT-716 / UT-W220〜UT-W222。詳細設計 §2.11・§3.16・§4.26・§4.27・§5.19)。帯は UT-706〜UT-729 / UT-W220〜UT-W229。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 前提・偽物の渡し方は app-edit.yml の冒頭と同じ。座標は 3D が床の面の (x, y)、2D が [緯度, 経度]。「置いている途中の図形」は placement.ts が返す種類(点・閉じられる印・実線・破線・受け付けない位置)ごとの平面の座標で、線は端点の組の集合(順は問わない)で比べる。
+cases:
+  - id: UT-706
+    type: blackbox
+    title: "3D の矩形の離した時の遷移: pressed はクリックか小さすぎれば armed、ドラッグで小さすぎなければ置き、armed は小さすぎない位置でだけ置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/placement.ts の矩形の離した時の遷移(3D)"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §5.19、functional-design.md §2.18"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: |-
+      床 1・1 つ目の角 (0,0) の下書きで、段階 × クリックか × 離した位置: a. pressed・真・(2,3) b. pressed・真・(0.01,0.01) c. pressed・偽・(0.049,3) d. pressed・偽・(2,3) e. armed・真・(2,3) f. armed・偽・(2,3) g. armed・真と偽・(0.049,3) h. armed・平面の座標に直せない位置(null)
+    expected: |-
+      1. a・b・c は armed で 1 つ目の角 (0,0)・床 1。g・h は armed のままで 1 つ目の角 (0,0)。
+      2. d・e・f は置いた rect { center [1, 1.5], width 2, depth 3, rotationDeg 0 }。
+      3. a〜h の結果の種類の集合は {armed, 置いた} と完全一致(pressed・取りやめを返す行が無い)。
+
+  - id: UT-707
+    type: blackbox
+    title: "2D の矩形の離した時の遷移は 3D と同じで、クリックの後の対角で ±180° をまたぐ範囲を置き、0.2° 未満の位置では armed のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/placement.ts の矩形の離した時の遷移(2D)"
+    design_ref: "detailed-design.md §2.11、functional-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: |-
+      1 つ目の角 (10, 170) の下書きで a. pressed・クリック・(10, 170) b. a の armed で (20, −170) で離す c. a の armed で (10.19, 175) で離す d. a の armed で null で離す
+    expected: |-
+      1. a・c・d は armed で 1 つ目の角 (10, 170)。
+      2. b は置いた rect { latMin 10, latMax 20, lonMin 170, lonMax −170 }。
+
+  - id: UT-708
+    type: blackbox
+    title: "EditStore の矩形のクリック 2 回: クリックで armed、ホバーで対角を追い、2 回目の押しで始め直さず、離して置く。小さすぎる位置では armed のまま、ドラッグでも置ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/edit-store.service.ts EditStore の矩形の押す・動き・離す"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §5.19、functional-design.md §2.18"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      V0・道具 volumeRect・床の点の高さ 1.5 で a. (0,0) で押して動かさず離す(クリック) b. 押さずに (2,3) へ動かす c. (2,3) で押す d. (2,3) で離す(クリック)。別に e. a の後に (0.04,3) で離す f. (0,0) で押して (2,3) までドラッグして離す(クリックでない)
+    expected: |-
+      1. a の後の置いている途中は armed・1 つ目の角 (0,0)・床 1.5 で、値と履歴は変わらない。b の後は対角 (2,3)。c の後も 1 つ目の角は (0,0)。
+      2. d は rect { center [1, 1.5], width 2, depth 3, rotationDeg 0 }・zBottom 1.4・zTop 3.5 のボリュームを足し、setValue 1 回・push 1 回、選択中にし、置いている途中は null。
+      3. e は armed のまま 1 つ目の角 (0,0) で、値と履歴は変わらない。f は d と同じ形を 1 回の離しで足す。
+
+  - id: UT-709
+    type: blackbox
+    title: "矩形の armed・pressed は Esc と道具の切り替えで取りやめ(選択は外さない)、2D の矩形もクリック 2 回で今の地点に置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/edit-store.service.ts EditStore の矩形の取りやめと 2D の矩形"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §5.19、functional-design.md §2.17、functional-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      V0 で A を選んだまま、道具 volumeRect で a. (5,5) でクリックして armed にしてから Esc b. armed にしてから道具を volumePolygon へ c. (5,5) で押した(pressed)まま Esc。道具 maskRect・今の地点 P で d. (10, 30) でクリックし (20, 40) でクリック
+    expected: |-
+      1. a・b・c の置いている途中は null で、値と履歴は変わらない。a・c の選択は A のまま。
+      2. d は対象 P・rect { latMin 10, latMax 20, lonMin 30, lonMax 40 } の 2D マスクを 1 つ足し、push 1 回。
+
+  - id: UT-710
+    type: blackbox
+    title: "多角形の置いている途中の図形は機能設計 §2.17 の見え方の表の行と 1 対 1(点・実線・破線・閉じられる印・受け付けない位置)"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/placement.ts の置いている途中の図形(多角形)"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.17"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: |-
+      3D の下書きとカーソル・最初の頂点までの px で a. (0,0)・カーソル (4,0)・50 b. (0,0)・(4,0)・カーソル (4,4)・50 c. (0,0)・(4,0)・(4,4)・カーソル (0,4)・50 d. c と同じでカーソルまで 10 と 10.1 e. (0,0)・(4,4)・(4,0)・カーソル (0,4) と (2,−2)・50
+    expected: |-
+      1. a は 点 [(0,0)]・破線 {(0,0)-(4,0)}、実線・閉じられる印は空、受け付けない位置は偽。
+      2. b は 点 [(0,0),(4,0)]・実線 {(0,0)-(4,0)}・破線 {(4,0)-(4,4)}(戻る辺なし)、閉じられる印は空、偽。
+      3. c は 点 3 つ・実線 {(0,0)-(4,0), (4,0)-(4,4)}・破線 {(4,4)-(0,4), (0,4)-(0,0)}、閉じられる印は空、偽。
+      4. d の 10 は閉じられる印 [(0,0)] で実線・破線・受け付けない位置は c と同じ、10.1 は閉じられる印が空。
+      5. e の (0,4) は受け付けない位置が真(core の isSelfIntersecting と同じ)、(2,−2) は偽。返す種類の集合はどの行も 5 種と完全一致。
+
+  - id: UT-711
+    type: blackbox
+    title: "矩形の置いている途中の図形は 1 つ目の角の点と、角とカーソルを対角とする 4 辺の破線で、pressed と armed で同じ、カーソルが直せなければ最後の対角のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/placement.ts の置いている途中の図形(矩形)"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.19、functional-design.md §2.17"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: |-
+      1 つ目の角 (0,0) の 3D の下書きで a. pressed・カーソル (2,3) b. armed・カーソル (2,3) c. b の後にカーソル null d. 2D の 1 つ目の角 (10, 30)・armed・カーソル (20, 40)
+    expected: |-
+      1. a・b・c はどれも 点 [(0,0)]・破線 {(0,0)-(2,0), (2,0)-(2,3), (2,3)-(0,3), (0,3)-(0,0)}、実線・閉じられる印は空、受け付けない位置は偽。
+      2. d は 点 [(10,30)]・破線 {(10,30)-(20,30), (20,30)-(20,40), (20,40)-(10,40), (10,40)-(10,30)}、ほかは a と同じく空・偽。
+
+  - id: UT-712
+    type: blackbox
+    title: "2D の多角形の受け付けない位置は、足す位置では自己交差だけ、閉じられる位置では極を囲む形も見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/placement.ts の置いている途中の図形(2D の受け付けない位置)"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.17、functional-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: |-
+      2D の下書きで a. (80,0)・(80,120)・(80,−120)・カーソル (70,60)・50 px b. a の下書き・カーソル (80,1)・5 px c. (0,0)・(10,10)・(10,0)・カーソル (0,10)・50 px d. c の下書き・カーソル (5,−5)・50 px
+    expected: |-
+      1. a は偽(足す途中は極を問わない)、b は真で閉じられる印 [(80,0)]。
+      2. c は真、d は偽。
+
+  - id: UT-713
+    type: blackbox
+    title: "ハンドルの見た目の表: 角・辺・頂点は橙の四角 20 px、中点は同じ四角の半透明、高さは水色の縦の矢印、回転は紫の円弧で他より大きく、色の値は機能設計の値と完全一致"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/edit-look.ts の見た目の表"
+    design_ref: "detailed-design.md §4.26、functional-design.md §2.19、functional-design.md §2.17"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    implemented: true
+    input: |-
+      見た目の表を読む: a. ハンドルの種類ごとの形・色・大きさ・不透明度 b. 強調色・灰青・赤・水色・紫の値 c. 置いている途中の点・閉じられる印・置いた辺・仮の辺・案内の円
+    expected: |-
+      1. a のキーの集合は handles.ts のハンドルの種類から本体を除いた {頂点, 中点, 角, 辺, 回転, 高さ} と完全一致。角・辺・頂点は四角・#ff9a2e・幅 20 px・不透明度 1、中点は四角・#ff9a2e・幅 20 px・不透明度 0.5、高さは縦の矢印・#29b6f6・幅 20 px・高さ 32 px、回転は円弧の矢印・#b26cff・32 px。
+      2. b は #ff9a2e・#8fa3bf・#ff4040・#29b6f6・#b26cff。
+      3. c の点は頂点のハンドルと同じ形・色・大きさ、閉じられる印は幅 28 px で白の縁取り、置いた辺は実線 3 px、仮の辺は破線 2 px、案内の円は #b26cff の破線 2 px。
+
+  - id: UT-714
+    type: blackbox
+    title: "値の札は高さのドラッグで底面・上面を 0.001 m の桁、回転で −180〜180 に畳んだ角度を 0.1° の桁で返し、ほかのハンドルとドラッグなしは無し"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/edit-look.ts の値の札、辞書 edit の dragHeight・dragRotation"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §3.16、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    implemented: true
+    input: |-
+      a. 高さ(上面・底面)のドラッグで zBottom 1.2・zTop 3.456 と zBottom −0.05 b. 回転のドラッグで rotationDeg 12・12.06・180・−180・181・−181・540・−540 c. 角・辺・頂点・中点・本体のドラッグとドラッグなし d. a の 1 つ目と b の 12 を辞書 ja.json の文言へ差し込む
+    expected: |-
+      1. a は底面 "1.200"・上面 "3.456" と底面 "-0.050"(上面・底面のどちらのハンドルでも同じ)。
+      2. b は "12.0"・"12.1"・"180.0"・"-180.0"・"-179.0"・"179.0"・"180.0"・"-180.0"。
+      3. c はどれも無し(札を返すハンドルの種類の集合は {高さ, 回転} と完全一致)。
+      4. d は「底面 1.200 m / 上面 3.456 m」と「回転 12.0°」。差し込む名前の集合は辞書の文言の差し込みの名前の集合と一致。
+
+  - id: UT-715
+    type: blackbox
+    title: "置いている途中の図形・ハンドル・回転の案内の円は、パノラマ表示・点群表示とも transparent: true・depthTest: false の材質で、線は LineSegments2、点は Points で描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/edit-layer.ts EditLayer の update"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.17、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    implemented: true
+    input: |-
+      three の Scene に EditLayer を作り(edit-icons.ts の canvas は vi.mock で空のテクスチャに差し替える)、ボリューム・2D マスクを持たせず、表示 pano と cloud のそれぞれで a. 多角形の図形(点・閉じられる印・実線・破線・受け付けない位置)だけ b. 矩形の下書きの図形だけ c. 本体を除く全種のハンドルだけ d. 回転の案内の円だけ を持つ状態で update する
+    expected: |-
+      1. a〜d のどれも group の下に描くものが 1 つ以上あり、その材質はすべて transparent が真・depthTest が偽。
+      2. 線は LineSegments2 で材質は LineMaterial(実線は linewidth 3・dashed 偽、破線と案内の円は linewidth 2・dashed 真)、点は Points で材質は PointsMaterial・sizeAttenuation 偽。
+    note: |-
+      不透明の組で描くとパノラマの面(透明の組)に上塗りされて消える(§4.27)ことの番人。
+
+  - id: UT-716
+    type: blackbox
+    title: "カーソルは回転のハンドル > マーカー > 既定の順に 1 か所で決める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/view-controller.ts ViewController のカーソルを決める所"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      回転のハンドルに載っているか × マーカーに載っているか の 4 通り: a. 真・真 b. 真・偽 c. 偽・真 d. 偽・偽
+    expected: |-
+      1. a・b は回転のカーソル(edit-look.ts が持つ値)、c は pointer、d は既定(空の文字列)。
+      2. 4 通りの結果の集合は {回転のカーソル, pointer, 空} と完全一致。
+
+  - id: UT-W220
+    type: whitebox
+    title: "クリックの閾値は placement.ts の 1 つの定数を矩形・多角形・選ぶの全道具で共有する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-pointer.ts の閾値の参照、renderer/edit/placement.ts のクリックの閾値の定数"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.27、functional-design.md §2.17"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    implemented: true
+    input: |-
+      a. placement.ts の閾値の定数の値 b. vi.mock で定数を 8 に差し替え、矩形・多角形・選ぶの道具でそれぞれ 7.9 px と 8 px 動かして離す
+    expected: |-
+      1. a は 5。
+      2. b はどの道具も 7.9 px がクリック(矩形の離しはクリックが真・多角形は頂点を足す・選ぶは選ぶクリック)、8 px がドラッグ(矩形は偽・多角形と選ぶは視点の操作だけ)。
+
+  - id: UT-W221
+    type: whitebox
+    title: "置いている途中の図形の残りの枝: 64 点に足す位置は上限でも受け付けない位置にしない、3 点未満は 0 px でも閉じられる印を出さない、カーソルが直せない多角形は仮の辺・戻る辺を出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/placement.ts の置いている途中の図形の残りの枝"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §5.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: |-
+      3D の下書きで a. 半径 10 の円の 64 点・カーソル (0,0)・50 px b. (0,0)・(4,0)・カーソル (0,0.1)・0 px c. (0,0)・(4,0)・(4,4)・カーソル null・50 px d. 2D の (0,0) だけ・カーソル (5,5)・50 px
+    expected: |-
+      1. a は受け付けない位置が偽。b は閉じられる印が空で戻る辺なし(破線 {(4,0)-(0,0.1)})。
+      2. c は点 3 つ・実線 2 本で破線と閉じられる印は空。d は点 [(0,0)]・破線 {(0,0)-(5,5)}。
+
+  - id: UT-W222
+    type: whitebox
+    title: "ビューの編集の色は edit-look.ts からだけ引き、edit-layer.ts・edit-icons.ts は色の値を直に書かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-layer.ts・renderer/view/edit-icons.ts・renderer/edit/edit-look.ts の原文"
+    design_ref: "detailed-design.md §4.26、detailed-design.md §1.8"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    implemented: true
+    input: |-
+      join(process.cwd(), …) で 3 ファイルの原文を読み、0x に続く 16 進 6 桁と、引用符の中の # に続く 16 進 6 桁を数える
+    expected: |-
+      1. edit-layer.ts・edit-icons.ts は 0 件。
+      2. edit-look.ts は #ff9a2e・#29b6f6・#b26cff を含む(0x と # のどちらの書き方でもよい)。

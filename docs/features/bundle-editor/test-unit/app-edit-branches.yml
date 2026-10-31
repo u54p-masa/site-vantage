@@ -25,11 +25,11 @@ cases:
     status: active
     priority: normal
     target: "renderer/edit/placement.ts の 2D マスクの自己交差・popPolygon・rectMask2dShape の lonMax"
-    design_ref: "detailed-design.md §4.26、detailed-design.md §5.19"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、detailed-design.md §5.19"
     spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
-      a. 2D マスクの (0,0)・(10,10)・(10,0) に (0,10) を足す b. 2D マスクの下書き (0,0)・(10,10)・(10,0)・(0,10) を閉じる・(0,0)・(10,0)・(10,10)・(0,10) を閉じる c. 2 点と 1 点の下書きの Backspace d. 矩形 [0, 170] → [10, −180] と [0, 170] → [10, 179]
+      a. 2D マスクの (0,0)・(10,10)・(10,0) に (0,10) を足す b. 2D マスクの下書き (0,0)・(10,10)・(10,0)・(0,10) を閉じる・(0,0)・(10,0)・(10,10)・(0,10) を閉じる c. 2 点と 1 点の下書きの Backspace d. 2D の矩形の下書きを [0, 170] で押し、ドラッグして [10, −180] と [10, 179] で離す
     expected: |-
       1. a・b の交差は rejected・selfIntersect、b の交差しない並びは closed。
       2. c は 1 点の下書きと null。d は lonMin 170・lonMax 180 と lonMin 170・lonMax 179。
@@ -127,11 +127,11 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
-      a. 履歴と id を渡さずに作って足す・取り消す・書き出し中にする b. 閉じた値・形の違う値で足す・消す・属性・多角形にする・ドラッグ・取り消し・やり直し c. 書き出し中に道具・矩形・多角形・2D マスク、select への切り替え d. 選択なしで消す・頂点・無い id の属性・Delete・Enter・ドラッグなしの dragTo・1 点の多角形に moveRect と Backspace・閉じる e. 2D 多角形の頂点 1 を消す・頂点のドラッグで交差 f. A を本体のドラッグで中心 (3,3) へ g. 置いていない・矩形の床 1.5・多角形の床 −0.5 の床の高さ
+      a. 履歴と id を渡さずに作って足す・取り消す・書き出し中にする b. 閉じた値・形の違う値で足す・消す・属性・多角形にする・ドラッグ・取り消し・やり直し c. 書き出し中に道具・矩形を押す・armed の矩形で離す・多角形・2D マスク、select への切り替え d. 選択なしで消す・頂点・無い id の属性・Delete・Enter・ドラッグなしの dragTo・1 点の多角形に矩形の動きと Backspace・閉じる e. 2D 多角形の頂点 1 を消す・頂点のドラッグで交差 f. A を本体のドラッグで中心 (3,3) へ g. 置いていない・矩形の pressed と armed の床 1.5・多角形の床 −0.5 の床の高さ
     expected: |-
-      1. a の id は UUID v4 の形、canRedo は取り消しの後だけ真で書き出し中は偽。b は null か偽で値を作らない。c は道具を変えず置かず null、select には替わる。
-      2. d はどれも偽か変化なしで、Backspace は置いている途中を取りやめる。e は頂点を 3 つにし、交差は selfIntersect で戻す。
-      3. f は確定して B は同じ参照、取り消せる。g は 0・1.5・−0.5。
+      1. a の id は UUID v4 の形、canRedo は取り消しの後だけ真で書き出し中は偽。b は null か偽で値を作らない。c は道具を変えず置かず(armed の離しも値と履歴を変えない)null、select には替わる。
+      2. d はどれも偽か変化なしで(矩形の動きは多角形の下書きを変えない)、Backspace は置いている途中を取りやめる。e は頂点を 3 つにし、交差は selfIntersect で戻す。
+      3. f は確定して B は同じ参照、取り消せる。g は 0・1.5・1.5・−0.5。
 
   - id: UT-W178
     type: whitebox
@@ -182,16 +182,17 @@ cases:
 
   - id: UT-W191
     type: whitebox
-    title: "EditPointer は押していない間の動き・離しを捨て、ハンドルと矩形の道具の動き・離しはそれぞれへ渡し、選ぶ道具は 5 px 未満の離しだけを選ぶクリックにする"
+    title: "EditPointer は押していない間の動き・離しを捨て、ハンドルと矩形の道具の動き・離しはそれぞれへ渡し(矩形の離しにはクリックかを添える)、選ぶ道具は 5 px 未満の離しだけを選ぶクリックにする"
     origin: agent
     status: active
     priority: normal
     target: "renderer/view/edit-pointer.ts EditPointer の move・up"
-    design_ref: "detailed-design.md §4.27、functional-design.md §2.17"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.27、functional-design.md §2.17"
     spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
-      a. 押さずに move・up b. ハンドルの上と矩形の道具で押して 3 px 動かして離す c. 選ぶ道具で 4.9 px と 5 px 動かして離す
+      a. 押さずに move・up b. ハンドルの上と矩形の道具で押して 3 px 動かして離す c. 選ぶ道具で 4.9 px と 5 px 動かして離す d. 矩形の道具で 4.9 px と 5 px 動かして離す
     expected: |-
-      1. a は何も渡さず行き先は null。b は押す・動かす・離すがハンドル・矩形の道具だけへ届く。
+      1. a は何も渡さず行き先は null。b は押す・動かす・離すがハンドル・矩形の道具だけへ届き、矩形の離しはクリック。
       2. c の 4.9 px は視点の操作の後に選ぶクリック、5 px は視点の操作だけ。
+      3. d の矩形の離しに添えるクリックかは 4.9 px が真、5 px が偽。

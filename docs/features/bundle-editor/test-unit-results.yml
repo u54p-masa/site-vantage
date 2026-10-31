@@ -34,12 +34,12 @@ meta:
   last_run:
     date: 2026-10-31
     by: unit-test-runner
-    task: ../../tasks/doing/20261031-bundle-editor-windows-package.md
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD aab7f8fa2。AWS 非接触
+    task: ../../tasks/doing/20261031-bundle-editor-edit-draft-feedback.md
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD f469ad8a7 + 未コミットの変更。AWS 非接触
     command: |-
-      cd bundle-editor && npm run build && npm run build -w @bundle-editor/app → npx vitest run packages/app/test/scripts packages/app/test/shared packages/app/test/main packages/app/test/renderer/services(絞り込み)→ npm test(全体)→ npm run test:coverage
-    summary: {pass: 493, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は今回 untested だった 34 件(UT-680〜705・UT-W210〜214・UT-431・UT-529・UT-582)。全て pass。それ以外の既存 455 件の status は触っていない(全体回 1144 本は合格)。注意 1) npm test の初回 1 回だけ 1 ファイル 1 本が失敗した(どのテストかは出力を絞っていて取れず、その後の全体回 4 回とカバレッジ回は 1144 本全て合格)= 間欠失敗で原因未特定。2) カバレッジ: 配布物 scripts/package の分岐が 82.57%(251/304)で目標 85% 未達(common_causes[1])。"
+      cd /workspace/bundle-editor && npx vitest run --coverage --coverage.include='packages/app/src/renderer/edit/**' packages/app/test/renderer/edit/placement.test.ts edit/edit-look.test.ts edit/handles.test.ts services/edit-store.service.test.ts view/edit-pointer.test.ts view/edit-layer.test.ts view/view-controller.test.ts(絞り込みのみ。全体回帰・typecheck・build は未実施)
+    summary: {pass: 507, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は新設 14 件(UT-706〜716・UT-W220〜222)と untested に戻した 7 件(UT-608・609・610・W165・W171・W177・W191)の 21 件。全て pass(7 ファイル 75 本合格)。それ以外の既存ケースの status は触っていない。全体回帰・全体カバレッジ(npm run test:coverage)は今回の範囲外で未実施(別タスクが点群・地図・reader を編集中のため)。coverage_measured は前回の全体回の値のまま。今回の絞り込みの実測は renderer/edit の対象ファイルに限る: placement.ts 分岐 98.55%(未到達 行 184)、handles.ts 100%、edit-look.ts 78.94%(15/19。未到達 行 102 ほか。目標 100% に未達 → 判断はオーケストレータへ)、edit-history.ts 66.66%・mask-ops.ts 75% は今回の対象外のテストで測っていないため参考値"
     common_causes:
       - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
       - "[1] 配布物の scripts/package の分岐が目標 85% に届かない(2026-10-31 実測 251/304 = 82.57%。fetch 23/35・stage 35/50・verify 184/209・builder-config 1/2・options 8/8)。目標達成には約 8 分岐の追加が要る(未到達の行は fetch 47・73・137・155・163・167・179、stage 24〜34・56・120・154・178・184、verify 65〜170・209〜277・358・385、builder-config 23)。試験仕様作成者・実装者の仕事。ケースの合否には影響しない(名乗るケースは全て pass)。"
@@ -421,9 +421,9 @@ results:
   UT-605: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-606: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-607: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-608: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 4 本が全て合格"}
-  UT-609: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
-  UT-610: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
+  UT-608: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 4 本が全て合格"}
+  UT-609: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
+  UT-610: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 2 本が全て合格"}
   UT-611: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-612: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-613: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -440,7 +440,7 @@ results:
   UT-624: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-625: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-626: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-W165: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
+  UT-W165: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 3 本が全て合格"}
   UT-W166: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-W167: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-540: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -489,17 +489,17 @@ results:
   UT-670: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
   UT-W192: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
   UT-W170: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
-  UT-W171: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
+  UT-W171: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 3 本が全て合格"}
   UT-W172: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
   UT-W173: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
   UT-W174: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
   UT-W175: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 2 本が全て合格"}
   UT-W176: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
-  UT-W177: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 7 本が全て合格"}
+  UT-W177: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 7 本が全て合格"}
   UT-W178: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
   UT-W179: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 6 本が全て合格"}
   UT-W190: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 1 本が全て合格"}
-  UT-W191: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
+  UT-W191: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 4 本が全て合格"}
   UT-672: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の失敗側の古い世代の判定)を塞ぐために足したケース。名乗る試験 2 本が全て合格。判定を外すと 2 本とも落ちることを実測"}
   UT-673: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の signatureOf の value === null)を塞ぐために足したケース。名乗る試験 1 本が合格。判定を外すと TypeError で落ちることを実測"}
   UT-680: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
@@ -538,3 +538,17 @@ results:
   UT-W217: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-W218: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-W219: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-706: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
+  UT-707: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
+  UT-708: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 2 本が全て合格"}
+  UT-709: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 2 本が全て合格"}
+  UT-710: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 3 本が全て合格"}
+  UT-711: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
+  UT-712: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
+  UT-713: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 3 本が全て合格"}
+  UT-714: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 4 本が全て合格"}
+  UT-715: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 2 本が全て合格"}
+  UT-716: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 2 本が全て合格"}
+  UT-W220: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 2 本が全て合格"}
+  UT-W221: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
+  UT-W222: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}

@@ -143,42 +143,42 @@ cases:
 
   - id: UT-608
     type: blackbox
-    title: "置く道具: 矩形は 0.05 m 未満を捨て、多角形は 3〜64 点で最初の頂点の 10 px 以内・Enter で閉じ、自己交差は理由を返して拒む"
+    title: "置く道具: 矩形は 0.05 m 未満で離すと置かずに 1 つ目の角を置き、多角形は 3〜64 点で最初の頂点の 10 px 以内・Enter で閉じ、自己交差は理由を返して拒む"
     origin: agent
     status: active
     priority: high
     target: "renderer/edit/placement.ts の 3D ボリューム"
-    design_ref: "detailed-design.md §4.26、detailed-design.md §5.19、functional-design.md §2.18"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、detailed-design.md §5.19、functional-design.md §2.18"
     spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
-      床の点 (0, 0, 1)。a. 矩形を (0.049, 3) と (2, 3) まで引いて離す b. 多角形 (0,0)・(4,0)・(4,4) の後、画面で最初の頂点から 9.9 px と 10.1 px をクリック c. 2 点で Enter と 3 点で Enter d. 64 点を置いた後に 65 点目 e. (0,0)・(4,4)・(4,0) の後に (0,4) を足す
+      床の点 (0, 0, 1)。a. 矩形を (0,0) で押し(pressed)、ドラッグして (0.049, 3) と (2, 3) で離す b. 多角形 (0,0)・(4,0)・(4,4) の後、画面で最初の頂点から 9.9 px と 10.1 px をクリック c. 2 点で Enter と 3 点で Enter d. 64 点を置いた後に 65 点目 e. (0,0)・(4,4)・(4,0) の後に (0,4) を足す
     expected: |-
-      1. a は (0.049, 3) で何も置かず、(2, 3) で rect { center [1, 1.5], width 2, depth 3, rotationDeg 0 }・z 0.9〜3。
+      1. a は (0.049, 3) で何も置かず armed(1 つ目の角 (0,0))、(2, 3) で rect { center [1, 1.5], width 2, depth 3, rotationDeg 0 }・z 0.9〜3。
       2. b の 9.9 px は閉じて 3 点の多角形、10.1 px は 4 点目を足す。
       3. c は 2 点では閉じず、3 点で閉じる。d は 65 点目を拒み理由は頂点の上限。
       4. e は拒み理由は自己交差(判定は core の isSelfIntersecting と同じ結果)。
 
   - id: UT-609
     type: blackbox
-    title: "置く道具: 2D 矩形は 0.2° 未満を捨て ±180° をまたぐ短い弧を取り、極を囲む多角形は拒む"
+    title: "置く道具: 2D 矩形は 0.2° 未満で離すと置かずに 1 つ目の角を置き、±180° をまたぐ短い弧を取り、極を囲む多角形は拒む"
     origin: agent
     status: active
     priority: normal
     target: "renderer/edit/placement.ts の 2D マスク"
-    design_ref: "detailed-design.md §4.26、functional-design.md §2.20"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、functional-design.md §2.20"
     spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
-      (緯度, 経度) で a. (10, 170) から (20, −170) b. (10, −170) から (20, 170) c. (10, 30) から (10.19, 40) と (10.2, 40) d. 多角形 (80, 0)・(80, 120)・(80, −120) を閉じる e. (10, 0)・(20, 10)・(10, 20) を閉じる
+      (緯度, 経度) で押し(pressed)、ドラッグして離す: a. (10, 170) から (20, −170) b. (10, −170) から (20, 170) c. (10, 30) から (10.19, 40) と (10.2, 40)。多角形: d. (80, 0)・(80, 120)・(80, −120) を閉じる e. (10, 0)・(20, 10)・(10, 20) を閉じる
     expected: |-
       1. a は lonMin 170・lonMax −170、b は lonMin 170・lonMax −170(どちらも 20° の弧)。緯度は 10〜20。
-      2. c の 10.19 は置かず、10.2 は置く。
+      2. c の 10.19 は置かず armed(1 つ目の角 (10, 30))、10.2 は置く。
       3. d は拒み理由は極、e は 3 点の多角形を置く。
 
   - id: UT-610
     type: blackbox
-    title: "ハンドルの当たりは選択中のマスクだけ、中心の投影から 12 px 以内で、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順に勝つ"
+    title: "ハンドルの当たりは選択中のマスクだけ、中心の投影から 12 px 以内(回転だけ 18 px 以内)で、頂点 → 中点 → 角 → 辺 → 回転 → 高さ → 本体の順に勝つ"
     origin: agent
     status: active
     priority: normal
@@ -187,10 +187,12 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
-      ハンドルの中心の画面の位置を与える: a. 頂点 (100,100) と本体の塗りの上の点 (100,100) b. 中点と角を (200,200) に重ねる c. 角・辺・回転・高さを同じ位置に重ねる d. 頂点 (0,0) にカーソル (12,0) と (12.01,0) e. 選択していないマスクのハンドルの上
+      ハンドルの中心の画面の位置を与える: a. 頂点 (100,100) と本体の塗りの上の点 (100,100) b. 中点と角を (200,200) に重ねる c. 角・辺・回転・高さを同じ位置に重ねる d. 頂点 (0,0) にカーソル (12,0) と (12.01,0) e. 選択していないマスクのハンドルの上 f. 回転 (0,0) にカーソル (12.01,0)・(18,0)・(18.01,0) g. 角 (0,0) と回転 (0,15) にカーソル (0,11)・(0,13)
     expected: |-
       1. a は頂点、b は中点、c は角。c から角を外すと辺、さらに辺を外すと回転、回転を外すと高さ。
       2. d の (12,0) は当たり、(12.01,0) は当たらない。e は当たらない。
+      3. f の (12.01,0)・(18,0) は回転、(18.01,0) は当たらない。g の (0,11) は角(順で勝つ)、(0,13) は回転。
+      4. 当たりの半径を 18 px で見るハンドルの種類の集合は {回転} だけ(ほかの 6 種は (12.01,0) で当たらない)。
 
   - id: UT-611
     type: blackbox
@@ -514,19 +516,20 @@ cases:
 
   - id: UT-W165
     type: whitebox
-    title: "EditPointer はハンドル → 置く道具 → 視点の操作の順に振り分け、多角形の道具では 5 px 以上の左ドラッグを視点に回す"
+    title: "EditPointer はハンドル → 置く道具 → 視点の操作の順に振り分け、置いている途中はハンドルより置く道具を先にし、多角形の道具では 5 px 以上の左ドラッグを視点に回す"
     origin: agent
     status: active
     priority: normal
     target: "renderer/view/edit-pointer.ts EditPointer"
-    design_ref: "detailed-design.md §4.27、functional-design.md §2.17"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.17、functional-design.md §2.19"
     spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
-      偽のハンドルの当たり・置く道具・視点の操作で a. ハンドルの上で左を押す b. ハンドルの外・矩形の道具で左と右を押す c. 多角形の道具で左を 4.9 px と 5 px 動かして離す d. 選ぶ道具でハンドルの外を左で押す
+      偽のハンドルの当たり・置く道具・視点の操作・置いている途中かの口で a. 置いていないときハンドルの上で左を押す b. ハンドルの外・矩形の道具で左と右を押す c. 多角形の道具で左を 4.9 px と 5 px 動かして離す d. 選ぶ道具でハンドルの外を左で押す e. ハンドルの上で、矩形の armed・多角形の頂点 1 個以上を置いている途中に左を押す
     expected: |-
       1. a はハンドル、b の左は置く道具・右は視点の操作、d は視点の操作へ渡る。
       2. c の 4.9 px は頂点を 1 つ足し、5 px は頂点を足さず視点の操作へ渡る。
+      3. e はどちらもハンドルへ渡らず、矩形の道具・多角形の道具へ渡る。
 
   - id: UT-W166
     type: whitebox

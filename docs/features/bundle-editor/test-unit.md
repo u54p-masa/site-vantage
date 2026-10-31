@@ -13,7 +13,7 @@ updated: 2026-10-31
 **ケースの正は [`test-unit.yml`](test-unit.yml) と `meta.parts` のパーツ([`test-unit/`](test-unit/))**(このファイルには書かない)。
 
 - ブラックボックス(`type: blackbox`)とホワイトボックス網羅(`type: whitebox`)を YAML で管理する
-- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / cli-edit / app-edit-process / app-edit-helper / app-edit / app-edit-ports / app-edit-branches)、配布物(app-package)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント。app-edit-ports と app-edit-branches は app-edit の帯を共有する)
+- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / cli-edit / app-edit-process / app-edit-helper / app-edit / app-edit-ports / app-edit-branches / app-edit-draft)、配布物(app-package)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント。app-edit-ports と app-edit-branches は app-edit の帯を共有する)
 - 実行コマンド・フレームワーク・カバレッジ目標は YAML の `meta:` に、カバレッジ実測は結果ファイルの `meta.coverage_measured` に記録する
 - 人間が観点を足すときは該当パーツに `id / title / origin: human / status: draft` の数行を追記するだけでよい
 - 実行結果は `test-unit-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -36,7 +36,7 @@ updated: 2026-10-31
 - マスクの適用の層の分担: 機能試験(FT-33〜FT-51)はサンプル bundle での変わったタイル・点とレポートの一致を持つ。単体試験は機能試験が持たない細部を合成データで持つ: 方向と画素の式(UT-210〜UT-215)、柱と 2D マスクの境界(UT-216〜UT-222)、隠れの境目 τ と余裕の幅そのもの(UT-251・UT-254・UT-W77)、1 px の広げと変えるタイルの集合(UT-255・UT-256・UT-258)、継ぎ目の縁の画素の出どころ(UT-262)、mosaic の格子(UT-260)、σ と強さの上限 5 の換算(UT-259・UT-W78)、再符号化の品質の設定(UT-263)、平均色の整数の和と丸め(UT-283)、点群の候補の箱(UT-236・UT-W70)。
 - アプリ(閲覧)の層の分担: 単体試験は画面を持たない判定だけを持つ(機能設計 §4.16)。描画そのもの(球・立方体・点・地図の見た目、フェード)と、段の差し替えや LOD の間引きの時機、性能(最初の表示 30 秒・地点の切り替え 2 秒)は機能試験と実物レビュー・総合試験に任せる。単体で持つのは、方向と画素の式と区画(UT-420〜UT-425)、階とマーカーの候補の境目(10 m・1.5 m・下端を含み上端を含まない。UT-427〜UT-430)、隠れの境目 0.3 m と深度が読めないとき(UT-458・UT-459)、LOD の 100 px と上限ちょうど(UT-490・UT-491)、2D 地図の座標の合成(UT-495)、画角 30〜100°・上下 ±85°・点数の上限の選び口(UT-498・UT-499)、優先度の列と取り消し(UT-460〜UT-462)、プロジェクトを自動で開く条件と未保存の印(UT-468・UT-500〜UT-502)、安全の設定と試験用の口の有効条件(UT-520〜UT-529)、辞書の合成(UT-536〜UT-538)。
 - アプリの方向と画素の期待値は shared/pano-geometry.ts を通さず、core の UT-210・UT-211 と同じ手で決めた値で持つ(式を 2 か所に持つので、食い違いを両方の試験で捉える。詳細設計 §7)。
-- アプリ(編集)の層の分担: 単体試験は画面を持たない判定(値の操作と丸め・下限、履歴と未保存の印、置く・ハンドルの式、一覧と移り方、書き出しのダイアログの値、重ね表示・数え上げ・プレビューの要求の時機と世代、書き出しのホストの状態遷移と後片付け)と、core の 3 段の口が書き出しと同じ結果を出すこと(UT-555〜UT-558。期待は同じ入力の nvrMask の結果と照らす)を持つ。描画の見た目・追従の滑らかさ・性能と、重ね表示の範囲と書き出しのぼかしの範囲の一致(AC-23)・写る枚数とレポートの一致(AC-24)のサンプルでの確認は機能試験・総合試験・実物レビューが持つ。
+- アプリ(編集)の層の分担: 単体試験は画面を持たない判定(値の操作と丸め・下限、履歴と未保存の印、置く・ハンドルの式、一覧と移り方、書き出しのダイアログの値、重ね表示・数え上げ・プレビューの要求の時機と世代、書き出しのホストの状態遷移と後片付け、置いている途中の図形とハンドルの見た目の表・値の札)と、描画のクラスのうち置いている途中の図形・ハンドル・案内の円の材質(透明の組で深度を見ない。UT-715)と、core の 3 段の口が書き出しと同じ結果を出すこと(UT-555〜UT-558。期待は同じ入力の nvrMask の結果と照らす)を持つ。描画の見た目・追従の滑らかさ・性能と、重ね表示の範囲と書き出しのぼかしの範囲の一致(AC-23)・写る枚数とレポートの一致(AC-24)のサンプルでの確認は機能試験・総合試験・実物レビューが持つ。
 - 編集の期待は試験が自分で作った差分で書く: 判定を変える入力(壁の向こうへ動かす・隠れの設定を変える・タイルを壊す)を対にして結果が変わることを見る。原文や import を辿る検査(UT-432・UT-551)は、違反を仕込んだ一時フォルダにも当てて検査そのものが働くことを確かめる。
 - 書き出しとマスクの処理のプロセス(詳細設計 §3.15): CLI 側の `--progress-json` と `mask-service` は、コマンドの関数を標準入出力の口を差し替えて呼び、mask-service の worker は主スレッドでつないで回す(cli-edit)。アプリ側の `ExportHost`・`MaskServiceHost` は `spawn` を、`NodeLocator` は環境変数・ファイルの有無・`--version` の起こし方を偽物にして、起こす引数・終わりの判定・中止・後片付け・起こし直し・送り直しを見る(app-edit-process・app-edit-helper)。両側の食い違いは、CLI の行の書き手の出力をアプリの読み手に通す(UT-581)・CLI の `removeLeftoversSync` とアプリの後片付けを同じ配置に当てる(UT-580)ことで捉える。実物の CLI を起こす結合・Windows で標準入力を閉じて止まること・malloc の環境変数が当たることは機能試験と実物レビューが持つ。
 - 配布物(詳細設計 §5.29)の層の分担: 単体試験は組み立ての部品を、fetch・npm・git・7za・時計を偽物にし、合成した木とバイト列(PE のヘッダ・書庫の写し・ロック)で持つ。出力の確かめ(UT-687・UT-688)は正しい木で外れ 0 と、箇条を 1 つずつ壊した木でその箇条だけが外れることの対で書く。実際に electron-builder で exe を組み立てること・取得と照合の実物・`release/` への出力は機能試験が、展開して起こすことと Node の無い PC での動作は総合試験(Windows の実機)が持つ。
@@ -55,7 +55,7 @@ updated: 2026-10-31
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-31(合格 488 / 不合格 0 / 実施不能 0 / 未実施 0・vitest 1144 本合格。配布物の scripts/package の分岐 82.57% は目標 85% 未達(common_causes[1])。npm test 初回に原因未特定の間欠失敗 1 本)
-- 実施したタスク: [20261031-bundle-editor-windows-package](../../tasks/doing/20261031-bundle-editor-windows-package.md)
+- 最終実施: 2026-10-31(合格 507 / 不合格 0 / 実施不能 0 / 未実施 0・絞り込み回 renderer 7 ファイル 75 本合格。対象 21 件 pass。edit-look.ts の分岐 78.94% は目標 100% 未達)
+- 実施したタスク: [20261031-bundle-editor-edit-draft-feedback](../../tasks/doing/20261031-bundle-editor-edit-draft-feedback.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
