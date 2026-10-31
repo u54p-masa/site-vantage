@@ -16,8 +16,8 @@
 | `PotreeCloud.open(metadataText, hierarchyBytes, octreePath)` | クラス | ノードの一覧、ノードの圧縮済み・解凍後の読み出し、詰め直し(§4.5) |
 | `decodeNode`・`encodeNode` | 関数 | ノードの解凍後の中身と、点(整数座標・色・その他の属性のバイト列)の相互変換 |
 | `PlyCloud.parse(bytes)`・`serialize()` | クラス | §2.5 |
-| `MaskProject.load(path)`・`save(path, options?)`・`createEmpty(source)`・`fromValue(value, path?)` | クラス | §2.6・§4.7。`fromValue`・`save` の `options.inputPath` はデスクトップアプリのために足したもの(§3.8) |
-| `validateProject(value, path?)` | 関数 | プロジェクトファイルの値の版と検査(§2.6)。ファイルを経ない値にも使う |
+| `MaskProject.load(path)`・`save(path, options?)`・`createEmpty(source)`・`fromValue(value, path?)` | クラス | §2.6・§4.7。`fromValue`・`save` の `options.inputPath` はデスクトップアプリのために足したもの(§3.8)。前の形の読み替えの結果を `migration` に持つ(§2.6) |
+| `validateProject(value, path?)` | 関数 | プロジェクトファイルの値の版と検査と前の形の読み替え(§2.6)。ファイルを経ない値にも使う |
 | `inspectBundle(path, options)` | 関数 | inspect の結果(§3.6 と同じ形のオブジェクト)を返す |
 | `roundtrip(options)`・`exportBundle(options)` | 関数 | 書き出しの流れ(§4.8)。結果の報告を返す |
 | `initProject(bundlePath, outPath, options)` | 関数 | 空のプロジェクトファイルを作る |
@@ -55,6 +55,7 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 | `VOLUME_SELF_INTERSECT` | ボリュームの底面の多角形が自己交差する(`id`・`name`) |
 | `MASK2D_SELF_INTERSECT`・`MASK2D_ENCLOSES_POLE` | 2D マスクの多角形が自己交差する・極を囲む(`id`) |
 | `MASK2D_TARGET_NOT_FOUND` | 2D マスクの対象のデータセットのフォルダか、パノラマの番号が構造に無い(`id`・`dataset`・`index`) |
+| `VOXEL_LIMIT` | 点群の `blur`・`mosaic` のボクセルが上限を超える(`id`・`name`・`limit`・`strengthCm`。§4.17.1)。色の集計の途中、超えた時点で止める |
 | `ABORTED` | `signal` による中断 |
 | `INTERNAL` | 上のどれでもない想定外 |
 
@@ -76,14 +77,15 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 |---|---|---|
 | `MASK2D_NVR_MISSING` | `id`・`dataset`・`panorama`(元の桁の文字列)・`entry` | 計画のとき。そのマスクは当てない |
 | `VOLUME_NOT_VISIBLE` | `id`・`name` | 書き終えた後。`panorama` が `blur` で、どのパノラマにも対象の画素を持たなかった |
-| `VOLUME_NO_POINTS`・`VOLUME_NO_POINTS_GRAY` | `id`・`name` | 書き終えた後。八分木の点が中に 1 つも無かった。`average` の色のぼかしで灰色にしたときは後者 |
+| `PROJECT_LEGACY_MIGRATED`・`PROJECT_LEGACY_MIGRATED_PANO_FILL` | `volumes`(読み替えたボリュームの数) | 開いた後。前の形の点群の処理を読み替えた(§2.6)。パノラマの塗りつぶしの色が平均色に変わったときは後者 |
+| `VOLUME_NO_POINTS`・`VOLUME_NO_POINTS_GRAY` | `id`・`name` | 書き終えた後。八分木の点が中に 1 つも無かった。平均色の `fill` で灰色にしたときは後者 |
 | `MASK2D_NOT_VISIBLE` | `id` | 書き終えた後。どの段でも対象の画素を持たなかった |
 
 - 書き終えた後の警告は、ボリューム(プロジェクトの並び)→ 2D マスクの順に出す。真偽の引数を持たせず 2 つのコードに分けたのは、params の値を文字列と数に限る約束(`errors.ts`)と、辞書の文言をコードで引き分けるため。
 
 ### 3.4. 進捗イベント
 
-`onProgress` に `{ phase, done, total, entry }` を渡す。`phase` は `open`・`aggregate`・`transform`・`write`・`verify`。`aggregate` は export の平均色の集計(§5.10)で、総数は集計する候補ノードの数、`entry` は octree.bin のエントリ名。集計が要らなければ来ない。`open` は総数 1 で、構造を読み終えた時に `entry` を `bundle_<serial>.json` のエントリ名にして 1 回来る。`transform` の総数は変換の単位(パノラマの nvr・八分木のノード・PLY)の数で(export は開くパノラマ・候補ノード・処理する PLY の数)、八分木のノードの数は書き始める前に各点群の hierarchy.bin を解析して数える(このため hierarchy.bin の `POTREE_FORMAT` は書き出しのループより前に出る)。`write` と `verify` の総数はエントリ数。`transform` と `write` は交互に来る(書き手は元の順に待つため)。呼ぶ頻度は core で間引かない(表示の間引きは受け手の責務)。
+`onProgress` に `{ phase, done, total, entry }` を渡す。`phase` は `open`・`aggregate`・`transform`・`write`・`verify`。`aggregate` は export の色の集計(§5.10)で、総数は集計する候補ノードの数と集計する PLY の数の和、`entry` は octree.bin か PLY のエントリ名。集計が要らなければ来ない。`open` は総数 1 で、構造を読み終えた時に `entry` を `bundle_<serial>.json` のエントリ名にして 1 回来る。`transform` の総数は変換の単位(パノラマの nvr・八分木のノード・PLY)の数で(export は開くパノラマ・候補ノード・処理する PLY の数)、八分木のノードの数は書き始める前に各点群の hierarchy.bin を解析して数える(このため hierarchy.bin の `POTREE_FORMAT` は書き出しのループより前に出る)。`write` と `verify` の総数はエントリ数。`transform` と `write` は交互に来る(書き手は元の順に待つため)。呼ぶ頻度は core で間引かない(表示の間引きは受け手の責務)。
 
 ### 3.5. CLI のコマンドと終了コード
 
@@ -191,17 +193,17 @@ export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能
 | `source` | `fileName`・`size`・`serial`(開いた bundle の値) |
 | `project` | `fileName`(フォルダを含まない)・`sha256`(読んだバイト列の 16 進小文字) |
 | `output` | `fileName`・`size` |
-| `settings` | 既定値で埋めた `panorama.method`・`panorama.strengthDeg`(`fill` は null)・`pointCloud.color`・`occlusion.marginPx`・`occlusion.toleranceM` |
+| `settings` | 既定値で埋め、前の形を読み替えた `panorama.method`・`panorama.strengthDeg`(`fill` は null)・`panorama.fillColor`(小文字の `#rrggbb` か `average`)・`pointCloud.strengthCm`・`occlusion.marginPx`・`occlusion.toleranceM` |
 | `startedAt`・`elapsedMs` | 開始の時刻(ミリ秒までの UTC の ISO 8601)・レポートを組んだ時までの時間 |
-| `panoramas[]` | `dataset`(フォルダ名)・`index`(数)・`entry`・`volumes[]`・`masks2d[]`(当たった id。プロジェクトの並び)・`tiles[]`(`index`・`level`・`face`(正距円筒は null)・`row`・`col`。`index` の昇順) |
+| `panoramas[]` | `dataset`(フォルダ名)・`index`(数)・`entry`・`volumes[]`・`masks2d[]`(当たった id。プロジェクトの並び)・`tiles[]`(`index`・`level`・`face`(正距円筒は null)・`row`・`col`。`index` の昇順)・`color`(方式が `fill` のとき塗った 8 ビットの `[r, g, b]`。平均色なら求めた色。ほかの方式は null) |
 | `pointClouds[]` | `dataset`・`nodes[]`(`name`・`pointsBefore`・`pointsAfter`・`paintedPoints`・`keptOne`。元の offset の順)・`ply`(`verticesBefore`・`verticesAfter`・`paintedVertices`。PLY が無い・変えなければ null) |
-| `volumes[]` | `id`・`name`・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`cut` は null) |
+| `volumes[]` | `id`・`name`・`pointCloud`(点群への処理)・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`fill` だけで、ほかは null) |
 | `warnings[]` | `code`・`params`(export の間に出た全部の警告。01 の警告を含む) |
 
 - 載せるのは変えたものだけ(機能設計 §3.14)。`panoramas[]` は zip の中の nvr の順、`pointClouds[]` はデータセットの並びで、ノードか PLY のどちらかを変えたものだけ。`volumes[]` は全部のボリュームをプロジェクトの並びで載せる。
 - 「当たった」は、そのボリューム・マスクが 1 px 広げる前の対象の画素を 1 つ以上持ったこと(§4.15)。`volumes[].panoramas` は当たったパノラマの数。
 - 点の数の帰属: 切り取りはその点を含む最初の `cut` のボリューム、塗りはその点を塗った色のボリュームに数える(1 点を 2 度数えない)。`keptOne` で残した 1 点は切り取りに数えない。
-- `color` は色のぼかしのボリュームで決めた色で、塗った点が 0 でも入れる(点が無い `average` は灰色)。
+- `volumes[].color` は `fill` のボリュームで決めた色で、塗った点が 0 でも入れる(点が無い平均色は灰色)。`blur`・`mosaic` は点ごとに色が違うので null にする。
 
 ### 3.7. 表示文言の辞書
 
@@ -216,7 +218,7 @@ export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能
 | `roundtrip` | 種類名・列名・不一致の箇所の書式・検証・所要時間・最大メモリ・一致 / 不一致の結論 |
 | `export` | 書き出しの結果(書いた bundle、変えたパノラマの数、段ごとのタイルの数、変えたノード・切り取り・塗りの点の数、PLY の変えた頂点の数(切り取り + 塗り)、ボリュームの表の見出しと行、レポートのパス、所要時間、最大メモリ)。キーの名前の正は `ja.json` |
 | `init` | 完了の表示 |
-| `progress` | 段階名(`aggregate` を含む)と進捗の行 |
+| `progress` | 段階名(`aggregate` は「色の集計」)と進捗の行 |
 | `warning` | `warning.<警告コード>` |
 | `error` | `error.<エラーコード>`、`error.interrupted`(SIGINT) |
 

@@ -29,5 +29,6 @@ updated: 2026-10-31
 | 点群表示のカメラ・地点の移動・投影と向きのボタン・回り込み・クロップ: 1. ファイル構成(1.13.)/ 2. データ(2.16.)/ 4. プログラム(4.32.〜4.35.)/ 5. 処理フロー(5.30.〜5.32.) | [10-cloud-camera.md](detailed-design/10-cloud-camera.md) |
 | データセットの色とパノラマの番号: 1. ファイル構成(1.14.)/ 2. データ(2.17.)/ 4. プログラム(4.36.〜4.37.)/ 5. 処理フロー(5.33.) | [11-dataset-style.md](detailed-design/11-dataset-style.md) |
 | パノラマの正距円筒の表示: 1. ファイル構成(1.15.)/ 2. データ(2.18.)/ 4. プログラム(4.38.〜4.40.)/ 5. 処理フロー(5.34.〜5.36.) | [12-pano-equirect.md](detailed-design/12-pano-equirect.md) |
+| ぼかしの設定と塗りつぶしの色(道具の行・属性の欄・書き出しのダイアログ・前の形の知らせ): 1. ファイル構成(1.16.)/ 2. データ(2.19.)/ 4. プログラム(4.41.〜4.42.)/ 5. 処理フロー(5.37.) | [13-blur-settings.md](detailed-design/13-blur-settings.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

@@ -167,7 +167,7 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 | `volumes[].name` | 文字列 | 表示名 |
 | `volumes[].shape` | `type` で分ける | `polygon`: `points`(サイト座標の `[x, y]` の配列、3 点以上。閉じる点は繰り返さない)/ `rect`: `center`(`[x, y]`)・`width`(> 0)・`depth`(> 0)・`rotationDeg`(+z 軸まわりの反時計回り、度) |
 | `volumes[].zBottom`・`zTop` | 数 | サイト座標の z。`zBottom` < `zTop` |
-| `volumes[].pointCloud` | `cut` / `blurColor` | 点群への処理(切り取り / 色のぼかし) |
+| `volumes[].pointCloud` | `cut` / `blur` / `mosaic` / `fill` | 点群への処理(切り取り / ぼかす / モザイク / べた塗り)。前の形の `blurColor` も読み、読み替える(下の項) |
 | `volumes[].panorama` | `blur` / `none` | パノラマへの処理(ぼかす / 当てない) |
 | `masks2d[]` | 配列 | 2D マスク。`id` は配列の中で重複しない |
 | `masks2d[].id` | 文字列(空でない) | 識別子 |
@@ -176,7 +176,9 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 | `export` | オブジェクト | 書き出し設定(機能設計 §3.8)。下の項目はどれも省ける。省いた項目は検査では埋めず、書き戻しても現れない(既定値で埋めるのはマスクの計画。§4.12) |
 | `export.panorama.method` | `gaussian` / `mosaic` / `fill` | パノラマのぼかし方 |
 | `export.panorama.strengthDeg` | 数 > 0 かつ ≤ 5 | 強さ(視角の度)。`fill` のときも値があれば検査し、使わない |
-| `export.pointCloud.color` | `average` / `gray` | 色のぼかしの色 |
+| `export.panorama.fillColor` | `#` と 16 進 6 桁(大文字・小文字を問わない)か `average` | 塗りつぶしの色。パノラマの `fill` と点群の `fill` の両方に使う。`#rgb`・色の名前・`#` の無い値は違反 |
+| `export.pointCloud.strengthCm` | 整数 1〜30 | 点群のぼかしの強さ(ボクセルの一辺の cm) |
+| `export.pointCloud.color` | `average` / `gray` | 前の形の項目。読むときだけ検査し、読み替えで消す(下の項) |
 | `export.occlusion.marginPx` | 整数 ≥ 0 | 隠れの余裕(深度の画素の数) |
 | `export.occlusion.toleranceM` | 数 ≥ 0 | 隠れの距離の許容(m) |
 
@@ -185,6 +187,10 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 - `export` の下の `panorama`・`pointCloud`・`occlusion` も loose なオブジェクトにする。違反の位置は `export.panorama.strengthDeg` の形。
 - 既定値を zod の `default` で入れない。入れると保存のたびに既定値がファイルへ書き込まれ、後で既定を見直しても古いファイルが古い値に固定されるため。
 - 多角形の自己交差・極を囲む 2D マスク・2D マスクの対象の在りかは検査しない(bundle が要る判定なので、マスクの計画で扱う。§4.12)。
+- 前の形の読み替え(機能設計 §3.8.1)は `project/migrate.ts` の純関数に置き、検査の後に毎回当てる。`validateProject` は読み替えた後の値を返し、`MaskProject`(`load`・`fromValue`)は加えて読み替えの結果 `migration`(読み替えたボリュームの数と、パノラマの塗りつぶしの色が平均色に変わったか。読み替えたボリュームが無ければ null)を持つ。CLI の `export` とアプリが同じ関数を通るので規則は 1 か所にある。
+  - 不変条件: `validateProject`・`MaskProject` が外へ返す値に `blurColor` と `export.pointCloud.color` は現れない。zod のスキーマは前の形を受ける読む形で、コードの型(`MaskProjectData`)は読み替えた後の形にする。
+  - 書き換えは値の置き換えと項目の削除・末尾への追加だけで、ほかの項目のキーの順と知らない項目を保つ(`volumes[].pointCloud` はその位置で値を替え、`fillColor` は `export.panorama` の末尾に足し、`export.panorama` が無ければ `export` の末尾に作る)。`export.pointCloud` は `color` を消して空になったら枠ごと消す(知らない項目が残れば残す)。
+  - パノラマの塗りつぶしの色が変わったかは、前の形の `export.panorama.method` が `fill` で、読み替えで `fillColor` を `average` にしたときだけ真にする(`method` を省いた既定は `gaussian` なので当たらない)。
 - 2D マスクの緯度・経度は `cam_head` の局所座標の方向(機能設計 §3.9。経度 0 が +x、経度 +90° が +y、緯度 +90° が +z)。
 
 ### 2.7. 一時ファイルと一時作業領域のライフサイクル
