@@ -1,0 +1,351 @@
+# test-unit.yml の分割パーツ(点群表示のクロップと押した点: 初期の箱と出し入れ・逆の変換と内外・箱どうしの交わり・地図の外形・ハンドルの置き方と当たり・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer UT-812〜UT-829 / UT-W280〜UT-W282。詳細設計 §2.16・§4.23・§4.24・§4.34・§4.35・§5.14・§5.31)。帯は UT-812〜UT-829 / UT-W280〜UT-W289。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 座標と向き・比較の許容・偽物の作り方は app-cloud-camera.yml と app-cloud-view.yml の冒頭と同じ。箱は「中心・大きさ (x, y, z)・回転」で書き、回転は Rz(θ) のように軸と角で書く(なしは単位の四元数)。
+# ハンドルの試験の画面への写像は、別に書かなければ上から −z を見るオルソ(1 px = 0.01 m、画面の右が +x・上が +y)で、光線はその画素を通る鉛直の直線。
+cases:
+  - id: UT-812
+    type: blackbox
+    title: "クロップを出すと視線の 2 m 先を中心に 10 × 10 × 3 m・回転なしの箱を作ってオービットにし、位置と向きは変えず、消すとオルソでなければ一人称へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/crop-box.ts の初期の箱と CloudNavigator の control の切り替え"
+    design_ref: "detailed-design.md §4.34、detailed-design.md §5.31、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      a. 一人称・位置 (0, 0, 1.5)・yaw 90・pitch 0 で出す b. yaw 0・pitch −30 で出す c. a の後に左で回ってから消す d. a の後に箱を (5, 5, 0) へ動かす e. オルソで出して消す
+    expected: |-
+      1. a は箱の中心 (0, 2, 1.5)・大きさ (10, 10, 3)・回転なし、オービット・注視点 (0, 2, 1.5)、位置・yaw・pitch は出す前のまま。
+      2. b の中心は (1.7320508, 0, 0.5)。
+      3. c は一人称で、位置・yaw・pitch は消す直前のまま。
+      4. d の注視点は (0, 2, 1.5) のまま。e はオービット・オルソのまま。
+
+  - id: UT-813
+    type: blackbox
+    title: "箱の逆の変換は中心を原点・箱の軸を座標軸・半分の辺を 1 にし、内外は 3 軸とも絶対値 1 以下を内側とする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の cropInverse と cropContains"
+    design_ref: "detailed-design.md §4.34"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      箱 中心 (1, 2, 3)・大きさ (4, 6, 2)・Rz(90°)。点 a. (1, 2, 3) b. (1, 4, 3) c. (−2, 2, 3) d. (1, 2, 4) e. (1, 4.001, 3) f. (1, 2, 4.0001) g. (−2.001, 2, 3)
+    expected: |-
+      1. 逆の変換で a (0, 0, 0)・b (1, 0, 0)・c (0, 1, 0)・d (0, 0, 1)・e (1.0005, 0, 0)。
+      2. 内側は a〜d、外側は e〜g。
+
+  - id: UT-814
+    type: blackbox
+    title: "箱どうしの交わりは両方の 3 軸と外積の 9 軸の分離軸で判定し、どれか 1 軸で分かれれば交わらない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の boxesIntersect"
+    design_ref: "detailed-design.md §4.34、detailed-design.md §5.14"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      A は中心 (0, 0, 0)・大きさ (2, 2, 2)・回転なし。B は大きさ (2, 2, 2) で a. 中心 (1, 0, 0)・回転なし b. 中心 (2.01, 0, 0)・回転なし c. 中心 (2.4, 2.4, 0)・Rz(45°) d. 面の 6 軸ではどれも重なり、辺の外積の軸でだけ 0.01 m 分かれる配置(試験が 6 軸の重なりを確かめて作る) e. d の B を分かれる軸の向きへ A 側に 0.02 m 寄せる
+    expected: |-
+      1. a 真・b 偽・c 偽・d 偽・e 真。
+      2. 引数の順を入れ替えても同じ。
+
+  - id: UT-815
+    type: blackbox
+    title: "地図の外形は 8 頂点の xy の凸包を反時計回りに並べたもので、内側の頂点を含まない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の cropOutline"
+    design_ref: "detailed-design.md §4.34、detailed-design.md §4.24"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      中心 (0, 0, 0)・大きさ (4, 2, 3) で回転 a. なし b. Rx(30°) c. Rz(45°) d. Rx(30°)·Rz(45°)(先に Rz)
+    expected: |-
+      1. a は (−2, −1)・(2, −1)・(2, 1)・(−2, 1)、b は (−2, −1.6160254)・(2, −1.6160254)・(2, 1.6160254)・(−2, 1.6160254)、c は (2.1213203, 0.7071068)・(0.7071068, 2.1213203)・(−2.1213203, −0.7071068)・(−0.7071068, −2.1213203) を、反時計回りの巡回の並びとして一致(始点は問わない)。
+      2. d は試験が素朴な凸包で作った 6 点と巡回の並びで一致する。
+      3. どれも符号付きの面積が正。
+
+  - id: UT-816
+    type: blackbox
+    title: "ハンドルは面の丸を 6 面の中心に、軸の線を向かいの面の中心どうしに、回転の円弧を画面で半径 70 px・カメラ側の象限の 90° に置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の cropHandles"
+    design_ref: "detailed-design.md §4.34、detailed-design.md §2.16"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      箱 中心 (0, 0, 0)・大きさ (4, 2, 6)・回転なし。写像は 1 px = 0.01 m のオルソで、視線は a. (10, 10, 10) から中心へ b. (−10, 10, 10) から中心へ
+    expected: |-
+      1. 面の丸は (±2, 0, 0)・(0, ±1, 0)・(0, 0, ±3) の 6 個、軸の線は x (−2, 0, 0)〜(2, 0, 0)・y (0, −1, 0)〜(0, 1, 0)・z (0, 0, −3)〜(0, 0, 3) の 3 本。
+      2. 円弧は半径 0.7 m の 3 本で、a は z の円弧が +x〜+y、x の円弧が +y〜+z、y の円弧が +z〜+x の象限。b は z の円弧が −x〜+y、x の円弧が +y〜+z、y の円弧が +z〜−x。
+
+  - id: UT-817
+    type: blackbox
+    title: "ハンドルの当たりは面の丸 10 px・円弧 6 px・軸の線 6 px 以内で、面の丸 > 円弧 > 軸の線、同じ種類なら画面で近い方"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の pickCropHandle"
+    design_ref: "detailed-design.md §4.34、detailed-design.md §2.16"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      画面に写したハンドルからの距離でカーソルを置く: a. 面の丸から 10 px と 10.1 px b. 円弧から 6 px と 6.1 px c. 軸の線から 6 px と 6.1 px d. 面の丸 8 px・軸の線 2 px e. 円弧 5 px・軸の線 1 px f. 面の丸 2 つから 7 px と 3 px g. どれからも 20 px
+    expected: |-
+      1. a・b・c はちょうどの距離で当たり、0.1 px 外で null。
+      2. d は面の丸、e は円弧、f は 3 px の面の丸、g は null。
+
+  - id: UT-818
+    type: blackbox
+    title: "面の丸のドラッグはその面だけを法線の向きに動かし、辺の長さを 0.1 m で止め、向かいの面を動かさない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の dragCropBox(面の丸)"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      押した時の箱 中心 (0, 0, 0)・大きさ (10, 10, 3)。+x の面の丸を (5, 0) で押し、今の光線 a. (7, 0.5) b. (−4.95, 0) c. a の後に (5, 0) へ戻す。d. 箱を Rz(90°) にし、+x の面の丸(世界の (0, 5, 0))を押して (0.3, 6) へ
+    expected: |-
+      1. a は大きさ (12, 10, 3)・中心 (1, 0, 0)。b は大きさ (0.1, 10, 3)・中心 (−4.95, 0, 0)。a・b とも −x の面は x = −5 のまま。
+      2. c は押した時の箱と一致する。
+      3. d は大きさ (11, 10, 3)・中心 (0, 0.5, 0)。回転は変わらない。
+
+  - id: UT-819
+    type: blackbox
+    title: "軸の線のドラッグは箱をその軸に沿って動かし、視線とのなす角の余弦の絶対値が 0.995 を超える軸の線と面の丸は箱を変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の dragCropBox(軸の線と平行の扱い)"
+    design_ref: "detailed-design.md §4.34、detailed-design.md §2.16"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      押した時の箱は UT-818 と同じ。a. x の線を (0, 0) で押して (3, 0.2) へ b. Rz(90°) の箱の x の線を (0, 0) で押して (0.2, 3) へ c. 上から見て z の線と +z の面の丸を動かす。視線を (sin α, 0, −cos α) にして z の線を動かす d. cos α = 0.995 e. cos α = 0.9951
+    expected: |-
+      1. a は中心 (3, 0, 0)、b は中心 (0, 3, 0)。大きさと回転は変わらない。
+      2. c と e は押した時の箱のまま。d は中心の z が変わる。
+
+  - id: UT-820
+    type: blackbox
+    title: "回転の円弧のドラッグは画面で回った角だけ押した時の軸の周りに中心を保って回し、軸がカメラを向いているかで符号を決める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の dragCropBox(回転の円弧)"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      押した時の箱は UT-818 と同じ。z の円弧を、画面に写した中心の周りで反時計回りに 30° 動かす: a. 上(+z 側)から見る b. 下(−z 側)から見る(画面の右が −x)。c. 箱を Rx(90°) にし、−y 側から見て局所の z の円弧で同じ動き d. a で 60° まで動かしてから 0° へ戻す
+    expected: |-
+      1. a の回転は Rz(30°)、b は Rz(−30°)。中心と大きさは変わらない。
+      2. c は Rx(90°) に、世界の (0, −1, 0)(局所の z 軸)の周りの +30° を左から掛けた回転。
+      3. d は押した時の箱と一致する。
+
+  - id: UT-821
+    type: blackbox
+    title: "点の頂点シェーダはクロップが有効なとき箱の逆の変換を当てた 3 軸のどれかの絶対値が 1 を超える点を描かず、オルソでは奥行きを 1 にして投影の倍率を当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-material.ts のクロップとオルソ"
+    design_ref: "detailed-design.md §4.23、detailed-design.md §4.34"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-material.test.ts
+    implemented: false
+    input: |-
+      a. 材質を 2 つ作り共有の uniform を比べる b. 箱を動かして逆の変換を書き換える c. 頂点シェーダの原文
+    expected: |-
+      1. a のクロップの有無・逆の変換・オルソかの uniform は 2 つの材質で同じ { value } の参照。
+      2. b の後も材質は同じオブジェクトで、どちらも新しい変換を読む。
+      3. c は modelMatrix を当てたサイト座標に逆の変換を当て、絶対値と 1 を「超えたら描かない」で比べ、クロップが無効なら比べない。オルソのときアダプティブの奥行きに 1 を使う(比較を 1 以上で捨てる形に変えると落ちる)。
+
+  - id: UT-822
+    type: blackbox
+    title: "LOD はクロップの箱に交わらないノード(site_transform で移した有向の箱で判定)を選ばず、子も候補にしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の LodSelector のクロップの箱"
+    design_ref: "detailed-design.md §5.14、detailed-design.md §4.34"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: |-
+      boundingBox [0, 8]³・実ノード r・r0・r00・r7・r70・site_transform は並進 (10, 0, 0)。カメラと上限は箱なしで全ノードを選ぶ配置(a で確かめる)。a. 箱なし b. 箱 中心 (16, 6, 6)・大きさ (2, 2, 2) c. 箱 中心 (12, 2, 2)・大きさ (1, 1, 1) d. 外接の軸に沿った箱は r0 に重なるが分離軸では分かれる回した箱(試験が作る)
+    expected: |-
+      1. 選ぶ集合は a {r, r0, r00, r7, r70}・b {r, r7, r70}・c {r, r0, r00}。
+      2. d は r0 と r00 を含まない。
+      3. a〜d で読み込み済みのノードを捨てない。
+
+  - id: UT-823
+    type: blackbox
+    title: "オルソの LOD は画面上の大きさを外接球の半径 ÷ 画面の 1 px の長さで求め、カメラを含む箱を最優先にせず、近い面 −10,000 m の内側にあるカメラの後ろの箱も選ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の LodSelector のオルソ"
+    design_ref: "detailed-design.md §5.14、detailed-design.md §2.16"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: |-
+      オルソ・カメラは原点で +x を向く・H 200・orthoHeight 6(1 px = 0.03 m)・縦横比 1。根だけのデータセット(中心, 外接球の半径): D1 (5, 0, 0), 4 / D2 (5, 0, 0), 2.985 / D3 (−5, 0, 0), 3.015 / D4 (0, 0, 0), 3.015 / D5 (5, 10, 0), 3.015
+    expected: |-
+      1. 選ぶ集合は {D1, D3, D4} と完全一致(D2 は 99.5 px、D5 は画面の外)。
+      2. 優先度の順は D1 が先頭(パースペクティブなら先頭になる D4 が先頭でない)。
+
+  - id: UT-824
+    type: blackbox
+    title: "押した点はオルソでは半径 6 px × metersPerPx の視線の円柱に交わるノードだけを見て奥行きの最も小さい点を取り、どちらの投影でもクロップの箱の外の点を拾わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/point-pick.ts のオルソとクロップの箱"
+    design_ref: "detailed-design.md §4.35、detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
+    implemented: false
+    input: |-
+      a. オルソ・カメラ (0, 0, 10) から −z・orthoHeight 6・H 600 で画面の中心を押す。描いているノードに p1 (0.059, 0, 0)・p2 (0.061, 0, 1)・p3 (0, 0, −1)、円柱に交わらない N2(位置を読むと例外を投げる偽物)。UT-621 の配置(パースペクティブ)で箱 b. 中心 (0, 0, 0)・大きさ (2, 2, 2) c. 大きさ (2, 2, 1.998)
+    expected: |-
+      1. a は p1 で、N2 の位置を読まない。
+      2. b は p2(z = 1 は面の上で内側)、c は p1。
+
+  - id: UT-825
+    type: blackbox
+    title: "点群表示のマーカーはクロップ中に footprint が箱の内側の地点に絞り、階の絞り込みと両方を当て、パノラマ表示のマーカーは絞らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController の点群表示のマーカーの絞り込み(クロップ)"
+    design_ref: "detailed-design.md §4.23、detailed-design.md §4.34、functional-design.md §2.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: false
+    input: |-
+      UT-757 の地点と MarkerLayer。箱 中心 (0, 0, 1.5)・大きさ (2, 2, 1) で a. 点群表示・全階 b. 点群表示・F2。c. 箱を中心 (5, 0, 4) に動かして F2 d. パノラマ表示・箱あり・markers の応答 {P1}
+    expected: |-
+      1. 渡す地点の集合は a {P0, P1}・b {}・c {P2}・d {P1}。
+
+  - id: UT-826
+    type: blackbox
+    title: "クロップは取り消しの履歴と未保存の印に関わらず、パノラマ表示の間は箱を残して材質と CropLayer から外し、点群表示へ戻ると当て直し、bundle を閉じる・開き直す・読み取りプロセスが止まると既定へ戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController・CloudViewService のクロップの寿命"
+    design_ref: "detailed-design.md §2.16、detailed-design.md §5.30、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-view.service.test.ts
+    implemented: false
+    input: |-
+      a. 箱を出す・動かす・消す b. 箱を出してパノラマ表示へ c. b から点群表示へ戻る d. 箱・オルソ・行ありの状態で bundle を閉じる・別の bundle を開く・読み取りプロセスが止まる
+    expected: |-
+      1. a で EditStore の履歴の長さと ProjectStore の未保存の印が変わらない。
+      2. b は CloudViewService の箱がそのまま、材質のクロップが無効、CropLayer が隠れる。
+      3. c は同じ箱の逆の変換で材質のクロップが有効、CropLayer が見え、マーカーを箱で絞る。
+      4. d はどの契機でも投影パースペクティブ・箱 null・行 null。
+
+  - id: UT-827
+    type: blackbox
+    title: "箱のドラッグは動きのたびに CloudViewService と材質の uniform と CropLayer を書き、点の配列を作り直さず、LOD とマーカーの絞り込みは最短 100 ms おきにする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController の箱のドラッグの配線"
+    design_ref: "detailed-design.md §5.31、detailed-design.md §4.34"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: false
+    input: |-
+      選ぶ道具・箱あり。面の丸を押し、20 ms ごとに 10 回動かして離す
+    expected: |-
+      1. CloudViewService の箱・材質の逆の変換・CropLayer の書き換えはどれも 10 回。
+      2. 点の配列とノードの Points を作り直さない。
+      3. LodSelector とマーカーの絞り込みの呼び出しの間隔はどれも 100 ms 以上。
+      4. 押下は伝播を止め、視点の操作へ届かない。
+
+  - id: UT-828
+    type: blackbox
+    title: "2D 地図は点群表示で箱があれば外形を CROP_COLOR の線で、地図と階の輪郭の後・マーカーと扇の前に描き、表示中の階で絞らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/map/map-renderer.ts のクロップの外形"
+    design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    implemented: false
+    input: |-
+      呼び出しを記録する偽の 2D context。a. 点群表示・箱(UT-815 の a)・表示中の階 F2(箱は F1 の高さ) b. 点群表示・箱なし c. パノラマ表示・箱あり
+    expected: |-
+      1. a の描く順は地図・階の輪郭・外形・マーカー・扇で、外形は cropOutline の 4 点を画面に写した閉じた線、色は CROP_COLOR。
+      2. b・c は外形を描かない。
+
+  - id: UT-829
+    type: blackbox
+    title: "CropLayer の辺とハンドルの材質は transparent 真・depthTest 偽で、色は crop-box.ts の CROP_COLOR とカーソルを載せた白、パノラマ表示の間は群ごと隠す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-layer.ts CropLayer"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    implemented: false
+    input: |-
+      a. 箱を当てた CropLayer の群の下の材質 b. 面の丸にカーソルを載せる c. パノラマ表示にする d. crop-layer.ts と map-renderer.ts の原文の色の出どころ
+    expected: |-
+      1. a の材質はすべて transparent 真・depthTest 偽で、色は CROP_COLOR。
+      2. b は載せた丸だけ白で、ほかは CROP_COLOR。c は群の visible が偽。
+      3. d はどちらも色を crop-box.ts から import し、色の値を直書きしない。
+
+  - id: UT-W280
+    type: whitebox
+    title: "boxesIntersect は辺が平行で外積が 0 になる軸を分離軸に使わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の boxesIntersect の外積の軸"
+    design_ref: "detailed-design.md §4.34"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      A は UT-814 の A。B は大きさ (2, 2, 2) で a. 中心 (0.5, 0.5, 0.5)・回転なし b. 中心 (0, 0, 0.5)・Rz(30°)
+    expected: |-
+      1. a・b とも真(0 の軸で 0 と 0 を比べて分かれたと判定しない)。
+
+  - id: UT-W281
+    type: whitebox
+    title: "ハンドルの置き方と当たりの残りの枝: カメラの象限の 8 通り、回した箱の円弧、同じ距離の当たり"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の cropHandles・pickCropHandle の残りの枝"
+    design_ref: "detailed-design.md §4.34"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: false
+    input: |-
+      a. UT-816 の箱を (±10, ±10, ±10) の 8 通りから見る b. Rz(45°) の箱を (10, 1, 10) から見る c. 同じ種類の 2 つから同じ 4 px
+    expected: |-
+      1. a は 3 本の円弧の象限がどれもカメラのある側の符号の 2 軸の間。
+      2. b の z の円弧の両端は中心から (0.4949747, 0.4949747, 0) と (0.4949747, −0.4949747, 0)(局所の +x と −y。世界の軸で決めると外れる)。
+      3. c は null でなく、2 つのどちらか 1 つ(同じ入力で毎回同じもの)。
+
+  - id: UT-W282
+    type: whitebox
+    title: "LodSelector は階の範囲とクロップの箱を両方当て、どちらか一方に交わらないノードを選ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の LodSelector の階の範囲とクロップの箱の重ね"
+    design_ref: "detailed-design.md §5.14"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: |-
+      UT-822 のノード(z は r [0, 8]・r0 [0, 4]・r00 [0, 2]・r7 [4, 8]・r70 [4, 6])。a. 範囲 [0, 4)・箱は UT-822 の b b. 範囲 [0, 8)・箱は UT-822 の c c. 範囲 [4.001, 8)・箱なし
+    expected: |-
+      1. a は r だけ(r7 は箱に交わるが範囲に交わらない)。
+      2. b は {r, r0, r00}。c は r0 と r00 を含まない。

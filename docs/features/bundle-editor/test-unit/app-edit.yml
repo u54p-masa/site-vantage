@@ -374,11 +374,11 @@ cases:
     status: active
     priority: normal
     target: "renderer/view/point-pick.ts"
-    design_ref: "detailed-design.md §4.27、functional-design.md §2.18"
+    design_ref: "detailed-design.md §4.27、detailed-design.md §4.35、functional-design.md §2.18"
     spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
     implemented: true
     input: |-
-      カメラ (0,0,10) から −z を向き、縦の画角 60°・高さ 600 px。今描いているノード N1(箱が視線の円錐に交わる)に点 p1 (0,0,0)・p2 (0.05,0,1)・p3 (0.5,0,2)、N2(交わらない箱)に p4。描いていないノード N3 に (0,0,5)。a. 画面の中心を押す b. p2 を写す画素から横へ 5.9 px と 6.1 px の位置 c. 点の無い所
+      パースペクティブ・クロップの箱なし。カメラ (0,0,10) から −z を向き、縦の画角 60°・高さ 600 px。今描いているノード N1(箱が視線の円錐に交わる)に点 p1 (0,0,0)・p2 (0.05,0,1)・p3 (0.5,0,2)、N2(交わらない箱)に p4。描いていないノード N3 に (0,0,5)。a. 画面の中心を押す b. p2 を写す画素から横へ 5.9 px と 6.1 px の位置 c. 点の無い所
     expected: |-
       1. a は p2(p1 より近い。p3 は 6 px の外、N3 は描いていない)。
       2. b は p2 を写す画素から 5.9 px ずれた位置では p2 を選び、6.1 px では p2 を選ばない。c は null。
@@ -521,11 +521,11 @@ cases:
     status: active
     priority: normal
     target: "renderer/view/edit-pointer.ts EditPointer"
-    design_ref: "detailed-design.md §4.27、functional-design.md §2.17、functional-design.md §2.19"
+    design_ref: "detailed-design.md §4.27、detailed-design.md §4.32.2、functional-design.md §2.17、functional-design.md §2.19"
     spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
-      偽のハンドルの当たり・置く道具・視点の操作・置いている途中かの口で a. 置いていないときハンドルの上で左を押す b. ハンドルの外・矩形の道具で左と右を押す c. 多角形の道具で左を 4.9 px と 5 px 動かして離す d. 選ぶ道具でハンドルの外を左で押す e. ハンドルの上で、矩形の armed・多角形の頂点 1 個以上を置いている途中に左を押す
+      偽のハンドルの当たり・置く道具・視点の操作・置いている途中かの口で(修飾キーなし・書き出し中でない・クロップのハンドルに当たらない) a. 置いていないときハンドルの上で左を押す b. ハンドルの外・矩形の道具で左と右を押す c. 多角形の道具で左を 4.9 px と 5 px 動かして離す d. 選ぶ道具でハンドルの外を左で押す e. ハンドルの上で、矩形の armed・多角形の頂点 1 個以上を置いている途中に左を押す
     expected: |-
       1. a はハンドル、b の左は置く道具・右は視点の操作、d は視点の操作へ渡る。
       2. c の 4.9 px は頂点を 1 つ足し、5 px は頂点を足さず視点の操作へ渡る。

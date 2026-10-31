@@ -172,11 +172,11 @@ cases:
     status: active
     priority: normal
     target: "renderer/view/point-pick.ts pickFloorPoint の残りの枝"
-    design_ref: "detailed-design.md §4.27、functional-design.md §2.18"
+    design_ref: "detailed-design.md §4.27、detailed-design.md §4.35、functional-design.md §2.18"
     spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
     implemented: true
     input: |-
-      カメラ (0,0,10)・原点向き・画面の真ん中で、カメラを含む箱 [−1,1]² × [−1,21] のノードに a. 後ろ (0,0,20)・近い (0,0,1)・遠い (0,0,0) b. 後ろ・遠い・近い c. 後ろだけ
+      パースペクティブ・クロップの箱なし。カメラ (0,0,10)・原点向き・画面の真ん中で、カメラを含む箱 [−1,1]² × [−1,21] のノードに a. 後ろ (0,0,20)・近い (0,0,1)・遠い (0,0,0) b. 後ろ・遠い・近い c. 後ろだけ
     expected: |-
       1. a・b は (0,0,1)、c は null。
 
@@ -187,11 +187,11 @@ cases:
     status: active
     priority: normal
     target: "renderer/view/edit-pointer.ts EditPointer の move・up"
-    design_ref: "detailed-design.md §2.11、detailed-design.md §4.27、functional-design.md §2.17"
+    design_ref: "detailed-design.md §2.11、detailed-design.md §4.27、detailed-design.md §4.32.2、functional-design.md §2.17"
     spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
-      a. 押さずに move・up b. ハンドルの上と矩形の道具で押して 3 px 動かして離す c. 選ぶ道具で 4.9 px と 5 px 動かして離す d. 矩形の道具で 4.9 px と 5 px 動かして離す
+      修飾キーなし・書き出し中でない・クロップのハンドルに当たらない。a. 押さずに move・up b. ハンドルの上と矩形の道具で押して 3 px 動かして離す c. 選ぶ道具で 4.9 px と 5 px 動かして離す d. 矩形の道具で 4.9 px と 5 px 動かして離す
     expected: |-
       1. a は何も渡さず行き先は null。b は押す・動かす・離すがハンドル・矩形の道具だけへ届き、矩形の離しはクリック。
       2. c の 4.9 px は視点の操作の後に選ぶクリック、5 px は視点の操作だけ。

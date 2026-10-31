@@ -1,0 +1,427 @@
+# test-unit.yml の分割パーツ(点群表示のカメラ: 入力の割り当て・ドラッグの始めの閾値・修飾キーの振り分け・見回し・仰角の制限・1 px の長さ・平行移動・押した点のオービット・ホイール・FOV・点の大きさ・移動のキー・キーを受ける条件・慣性・オービットのカメラ・矢印キーの隣・ダブルクリック UT-780〜UT-799 / UT-W260〜UT-W264。詳細設計 §2.16・§4.32・§4.35・§5.32)。帯は UT-780〜UT-799 / UT-W260〜UT-W269。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: サイト座標で +z が上。yaw は +x から反時計回りの度、pitch は上が正。カメラの右の軸は yaw 0 のとき (0, −1, 0)、上の軸は右の軸 × 視線。画面の幅 W・高さ H(px)。dx は右・dy は下が正。比較は角度が差 1e-9 以内、長さが差 1e-6 以内、集合と列は完全一致。
+# CloudNavigator は ViewEngine・時計・押した点の取り方・NavigationService を偽物にして直接作り、フレームは試験が時刻を進めて onBeforeRender の関数を呼ぶ。
+cases:
+  - id: UT-780
+    type: blackbox
+    title: "視点の操作の種類は、ボタン 3 種 × 修飾キー 8 通り × カメラ 2 種の 48 通りで表のとおり(Ctrl が Shift に勝ち、Alt は見ない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-gesture.ts の dragKind"
+    design_ref: "detailed-design.md §4.32.2、functional-design.md §2.10.1、functional-design.md §2.10.4"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-gesture.test.ts
+    implemented: false
+    input: |-
+      ボタン {左, 中, 右} × 修飾キー {なし, Shift, Ctrl, Alt, Shift+Ctrl, Shift+Alt, Ctrl+Alt, Shift+Ctrl+Alt} × control {一人称, オービット} の 48 通り
+    expected: |-
+      1. 左: Ctrl を含む 4 通りは押した点のオービット、Ctrl が無く Shift を含む 2 通りは平行移動、なし・Alt は一人称で見回し・オービットで注視点のオービット。
+      2. 右は 16 通りとも平行移動、中は 16 通りとも押した点のオービット。
+      3. (ボタン, 修飾キー, control) → 種類の対応が 48 行の期待の表と完全一致し、種類の集合は {見回し, 平行移動, 注視点のオービット, 押した点のオービット}。
+
+  - id: UT-781
+    type: blackbox
+    title: "ドラッグの始めの閾値は右・中 3 px、多角形の道具の行き先の左 5 px、ほか 0 で、達するまでは状態を変えず、達したら押した位置から測った量で始める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-gesture.ts の dragStartPx と CloudNavigator のドラッグの始め"
+    design_ref: "detailed-design.md §4.32.2、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-navigator.test.ts
+    implemented: false
+    input: |-
+      一人称・UT-786 のカメラ・押した点なし。a. dragStartPx の (右, look)・(中, look)・(左, look)・(左, polygon)・(右, polygon) b. 右で押して 2.9 px → 3 px と動かす c. 右で押して 2.9 px で離す d. 左(行き先 polygon)で 4.9 px → 5 px e. 左(行き先 select)で 0.5 px
+    expected: |-
+      1. a は 3・3・0・5(placement.ts の CLICK_PX)・3。
+      2. b は 2.9 px の間は位置が変わらず、3 px で 3 px 分の平行移動(位置 (0, 0.03, 0))。
+      3. c は状態が変わらず、contextmenu の既定の動作を止める。
+      4. d は 4.9 px で向きが変わらず、5 px で 5 px 分の見回し。e は 0.5 px で向きが変わる。
+
+  - id: UT-782
+    type: blackbox
+    title: "EditPointer は Shift・Ctrl の左を視点の操作に、Alt の左を矩形の道具のときだけ視点の操作にし、選ぶ道具ではクロップのハンドルを受け、書き出し中は編集の行き先だけを外す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-pointer.ts EditPointer の down の修飾キー・クロップの行き先・readOnly"
+    design_ref: "detailed-design.md §4.32.2、functional-design.md §2.17"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    implemented: false
+    input: |-
+      左で押す。(道具, マスクのハンドルに当たるか, クロップのハンドルに当たるか, 修飾キー, 書き出し中か): a. (select, 真, 偽, Shift / Ctrl / Alt, 偽) b. (volumeRect, 偽, 偽, なし / Alt / Shift, 偽) c. (maskPolygon, 偽, 偽, Alt / Shift, 偽) d. (select / volumeRect / volumePolygon, 偽, 真, なし, 偽) e. (select, 真, 真, なし, 偽) f. (select, 真, 偽, なし, 真) と (select, 偽, 真, なし, 真) と (volumeRect, 偽, 偽, なし, 真)
+    expected: |-
+      1. a は Shift・Ctrl が look、Alt が handle。b はなし rect・Alt look・Shift look。c は Alt polygon・Shift look。
+      2. d は select だけ crop で、volumeRect は rect、volumePolygon は polygon。e は handle。
+      3. f は順に look(離しても選ぶクリックを出さない)・crop・look。
+      4. crop の行き先では押す・動かす・離すがクロップの口だけへ届き、視点の操作へ届かない。
+
+  - id: UT-783
+    type: blackbox
+    title: "見回しは位置を変えず、yaw を dx ÷ W × 100°・pitch を dy ÷ W × 100° だけ足し、yaw を [0, 360) に回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-camera.ts の見回し"
+    design_ref: "detailed-design.md §4.32.1、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      一人称・位置 (1, 2, 3)・yaw 358・pitch 10・W 1000・H 500。a. (dx, dy) = (50, −20) b. a の後に (−100, 0)
+    expected: |-
+      1. a は yaw 3・pitch 8・位置 (1, 2, 3)。
+      2. b は yaw 353・pitch 8。
+      3. 分母を H にすると a の yaw が 8 になって落ちる(分母が W であることの番人)。
+
+  - id: UT-784
+    type: blackbox
+    title: "仰角は ±89.99° で止め、見回し・オービット・慣性・向きのボタンに同じ制限を当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts の仰角の制限"
+    design_ref: "detailed-design.md §2.16、detailed-design.md §4.32.1、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      a. 制限の関数に 89.98・89.99・90・−89.99・−95 b. pitch 89・W 1000 で見回し dy 20 c. pitch −89 で見回し dy −20
+    expected: |-
+      1. a は 89.98・89.99・89.99・−89.99・−89.99。
+      2. b は 89.99、c は −89.99。
+      3. オービット(UT-795)・慣性(UT-794)・向きのボタン(UT-803)の結果の pitch もこの範囲に入る。
+
+  - id: UT-785
+    type: blackbox
+    title: "画面の 1 px の長さはパースペクティブで 2 × 奥行き × tan(fov / 2) ÷ H、オルソで orthoHeight ÷ H(奥行きによらない)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts の metersPerPx"
+    design_ref: "detailed-design.md §4.32"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      H 200。a. パースペクティブ fov 90・奥行き 10 b. fov 60・奥行き 10 c. オルソ orthoHeight 4・奥行き 1 と 100
+    expected: |-
+      1. a 0.1、b 0.0577350269、c はどちらも 0.02。
+
+  - id: UT-786
+    type: blackbox
+    title: "一人称の平行移動は押した点の視線の方向の奥行きで 1 px の長さを押した時に決めて保ち、押した点をカーソルに付いてこさせ、点が無ければ 0.01 m/px"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-camera.ts の平行移動"
+    design_ref: "detailed-design.md §4.32.1、detailed-design.md §5.32、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      一人称・位置 (0, 0, 0)・yaw 0・pitch 0・fov 90・W 300・H 200。a. 押した点 (10, 3, 0) で (dx, dy) = (20, 10) b. a に続けて (40, 10) c. 押した点なしで (20, 10)
+    expected: |-
+      1. a の位置は (0, 2, 1)(1 px = 0.1 m。距離 10.44 でなく奥行き 10 から)。押した点は押した位置から (20, 10) px ずれた所に写る。
+      2. b の位置は (0, 4, 1)。
+      3. c の位置は (0, 0.2, 0.1)。
+      4. どれも yaw・pitch・fov は変わらない。
+
+  - id: UT-787
+    type: blackbox
+    title: "押した点のオービットは押した点の周りに見回しの 5 倍・逆向きに回し、注視点を視線の上の押した点の奥行きへ置き直して一緒に回し、点が無ければ一人称は何もせずオービットは注視点の周り"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-camera.ts のオービット"
+    design_ref: "detailed-design.md §4.32.1、functional-design.md §2.10.1、functional-design.md §2.10.4"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      位置 (0, 0, 0)・yaw 90・pitch 0・W 1000。a. 一人称で押した点 P (1, 10, 0)、dx 180 b. オービット・注視点 (0, 20, 0) で P を押し dx 180、続けて押した点の無い左ドラッグ c. 一人称で点なし、dx 180 d. オービット・注視点 (0, 20, 0) で点なし、dx 180
+    expected: |-
+      1. a は位置 (−9, 11, 0)・yaw 0・pitch 0。P は押した時と同じ画面の位置に写り、P までの距離は √101 のまま。
+      2. b は位置 (−9, 11, 0)・注視点 (1, 11, 0)・距離 10。続くドラッグは (1, 11, 0) の周りを回る。
+      3. c は状態が変わらない。
+      4. d は (0, 20, 0) の周りを回り、位置 (−20, 20, 0)・yaw 0。
+
+  - id: UT-788
+    type: blackbox
+    title: "一人称のホイールはカーソルの光線に沿って −deltaY ÷ 80 m 動き、物までの距離によらず向きを変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-camera.ts のホイール(一人称)"
+    design_ref: "detailed-design.md §4.32.1、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      一人称・位置 (0, 0, 0)・yaw 0・pitch 0・fov 90・W 200・H 200。(カーソル, deltaY): a. (100, 100), −80 b. (100, 100), 160 c. (200, 100), −160 d. (100, 0), −80 e. a を、カーソルの先の点が 2 m と 1,000 m の 2 通りで
+    expected: |-
+      1. 位置は a (1, 0, 0)・b (−2, 0, 0)・c (1.41421356, −1.41421356, 0)・d (0.70710678, 0, 0.70710678)。
+      2. e は 2 通りとも (1, 0, 0)。
+      3. どれも yaw・pitch は変わらない。
+
+  - id: UT-789
+    type: blackbox
+    title: "Shift + ホイールは縦の FOV に deltaY × 0.05 を足して 20°〜100° に挟み、deltaY が 0 なら deltaX を使い、オルソでは見え方を変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts の FOV のホイール"
+    design_ref: "detailed-design.md §4.32.1、detailed-design.md §2.16、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      fov 75 から (deltaY, deltaX): a. (100, 0) b. (−1100, 0) c. (−1120, 0) d. (0, 40) e. (0, 0)。f. fov 99 で (40, 0) g. オルソ・orthoHeight 10 で a
+    expected: |-
+      1. fov は a 80・b 20・c 20・d 77・e 75・f 100。
+      2. g は fov 80・orthoHeight 10 のまま。どれも位置・yaw・pitch は変わらない。
+
+  - id: UT-790
+    type: blackbox
+    title: "Alt + ホイールは固定の点の大きさを 1 回の知らせで 1 px ずつ 1〜5 px の間で変え、アダプティブでは何もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "CloudNavigator の Alt + ホイールと CloudSettings"
+    design_ref: "detailed-design.md §4.32.1、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-navigator.test.ts
+    implemented: false
+    input: |-
+      a. 固定 2 px で大きくする向きに 1 回 b. 固定 5 px で大きくする向きに 1 回 c. 固定 1 px で小さくする向きに 1 回 d. アダプティブで両向きに 1 回ずつ
+    expected: |-
+      1. CloudSettings の固定の px は a 3・b 5・c 1。
+      2. d は点の大きさの別も固定の px も変わらない。
+      3. どれもカメラの状態が変わらない。
+    note: |-
+      ホイールの向きと大きさの対応は詳細設計に無い(要確認)。
+
+  - id: UT-791
+    type: blackbox
+    title: "移動のキーは 1/60 秒あたり fov ÷ 1000 m を経過時間で割り振り(上限 100 ms)、Shift で 5 倍、押しているキーの向きを正規化せずに足す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts の移動のキー"
+    design_ref: "detailed-design.md §4.32.1、detailed-design.md §2.16、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      位置 (0, 0, 0)・yaw 0・pitch 0・fov 75。(キー, 経過 ms): a. W, 1000/60 b. W, 50 c. W, 150 d. Shift+W, 50 e. W+D, 1000/60 f. W+S, 50 g. A, 1000/60 h. fov 20 で W, 1000/60。pitch 30 で i. W j. E k. Q(どれも 1000/60)
+    expected: |-
+      1. 位置は a (0.075, 0, 0)・b (0.225, 0, 0)・c (0.45, 0, 0)・d (1.125, 0, 0)・e (0.075, −0.075, 0)・f (0, 0, 0)・g (0, 0.075, 0)・h (0.02, 0, 0)。
+      2. i (0.0649519053, 0, 0.0375)・j (−0.0375, 0, 0.0649519053)・k (0.0375, 0, −0.0649519053)。
+      3. どれも yaw・pitch は変わらない。
+
+  - id: UT-792
+    type: blackbox
+    title: "移動のキーと矢印キーを受けるのは、点群表示・一人称・回り込みの行なし・Alt と Ctrl なし・入力欄と選択欄とスライダにフォーカスなし・bundle を開いているときだけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-gesture.ts の keyAccepted"
+    design_ref: "detailed-design.md §4.32.2、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-gesture.test.ts
+    implemented: false
+    input: |-
+      基準(点群表示・一人称・行なし・修飾なし・フォーカスなし・bundle あり)と、基準から 1 つだけ変えた行: パノラマ表示 / オービット / 行あり / Alt / Ctrl / Shift / テキストの入力欄 / 選択欄 / スライダ / ボタン にフォーカス / bundle なし
+    expected: |-
+      1. 受ける行の集合は {基準, Shift, ボタンにフォーカス} と完全一致し、ほかの 8 行は受けない。
+
+  - id: UT-793
+    type: blackbox
+    title: "慣性で経過 t ms までに回る量は v0 × (t − t² ÷ 1500)(t ≤ 750)で、750 ms で v0 × 375 に達して止まる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts の慣性"
+    design_ref: "detailed-design.md §4.32.1、functional-design.md §2.10.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      v0 = 0.2 °/ms。a. t = 0・375・750・900 の量 b. 16 ms ごとのフレームで前の量との差を足し続ける c. v0 = −0.2 で a
+    expected: |-
+      1. a は 0・56.25・75・75。
+      2. b の差は単調に減り、和は 750 ms 以降 75 で変わらない。
+      3. c は a の符号を反転した値。
+
+  - id: UT-794
+    type: blackbox
+    title: "慣性は左の見回しを最後の動きから 100 ms 以内に離したときだけ付き、750 ms で止まり、右・中・押した点のオービット・オービットのカメラには付かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "CloudNavigator の慣性の始め方"
+    design_ref: "detailed-design.md §4.32.1、detailed-design.md §4.32.2、functional-design.md §2.10.1、functional-design.md §2.10.4"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-navigator.test.ts
+    implemented: false
+    input: |-
+      一人称・pitch 0。左で 0 ms・16 ms に dx 10 ずつ動かし、a. 116 ms で離す b. 117 ms で離す。c. 右・中・Ctrl + 左・オービットのカメラの左で同じ動きをして 116 ms で離す d. pitch 89.9 から dy 正の向きの左で a
+    expected: |-
+      1. a は離した後のフレームで yaw が同じ向きに増え続け、離して 750 ms を過ぎたフレームで onBeforeRender が偽を返し、以後変わらない。
+      2. b と c は離した後に状態が変わらず、onBeforeRender が真を返さない。
+      3. d の慣性の間の pitch は 89.99 を超えない。
+
+  - id: UT-795
+    type: blackbox
+    title: "オービットのカメラの左は注視点の周りを見回しの 5 倍・逆向きに距離を保って回り、平行移動はパースペクティブで注視点までの距離、オルソで metersPerPx から 1 px を決めて注視点ごと動く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts のオービットのカメラの左と平行移動"
+    design_ref: "detailed-design.md §4.32.1、functional-design.md §2.10.4"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      オービット・注視点 (0, 0, 0)・位置 (−10, 0, 0)・yaw 0・pitch 0・fov 90・W 1000・H 200。a. 左 dx 180 b. 左 dy 20 c. pitch −85 から左 dy 20 d. 平行移動 (dx, dy) = (20, 10) e. オルソ・orthoHeight 4 で d
+    expected: |-
+      1. a は位置 (0, 10, 0)・yaw 270・注視点 (0, 0, 0)。
+      2. b は pitch −10・位置 (−9.8480775, 0, 1.7364818)。c は pitch −89.99。b・c とも注視点までの距離 10。
+      3. d は位置・注視点とも (0, 2, 1) だけ動く。e は (0, 0.4, 0.2) だけ動く。
+
+  - id: UT-796
+    type: blackbox
+    title: "オービットのカメラのホイールは距離に 0.9^(−deltaY ÷ 100) を掛けて 0.1 m で止め、オルソでは orthoHeight に掛けてカーソルの指す所を画面の同じ位置に残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts のホイール(オービット)"
+    design_ref: "detailed-design.md §4.32.1、detailed-design.md §2.16、functional-design.md §2.10.4"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      パースペクティブ・注視点 (0, 0, 0)・yaw 0・pitch 0。距離 10 で deltaY a. −100 b. 100 c. −200。d. 距離 0.105 で −100。オルソ・orthoHeight 10・W 500・H 500 で deltaY −100、カーソルを e. 中央 f. 中央から右へ 100 px
+    expected: |-
+      1. 距離は a 9・b 11.1111111・c 8.1・d 0.1。注視点・yaw・pitch は変わらない。
+      2. e は orthoHeight 9・注視点 (0, 0, 0)。f は orthoHeight 9・注視点 (0, −0.2, 0) で、カメラも同じだけ動き、(0, −2, 0) が中央から右へ 100 px に写ったまま。
+
+  - id: UT-797
+    type: blackbox
+    title: "矢印キーの隣は、移れる・選んだ階の・水平 0.3 m 以上の地点のうち、矢印の向きから ±45°(境界を含む)で最も近いもので、同じ距離なら一覧の順で先"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-hop.ts の arrowNeighbor と呼び手の階の絞り込み"
+    design_ref: "detailed-design.md §4.35、functional-design.md §2.10.2"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-hop.test.ts
+    implemented: false
+    input: |-
+      カメラ (0, 0, 1.5)・yaw 0。一覧の順の cam_head の xy(階): H (1, 0) hidden・B (0.29, 0)・P (1.5, 0) F2・C (2, 2)・A (3, 0)・D (0, 1)・E (−2, 0.1)・E2 (−2, −0.1)・N (0, −1) nvr なし・K (2, −2.03)・G (0, −4)(書かないものは F1)。a. 選択 F1 で ↑ ← ↓ → b. 全階で ↑ c. F1 で末尾に Q (0.3, 0) を足して ↑ d. F1 で E2 を E の前に並べて ↓ e. 地点を H・B だけにして 4 方向
+    expected: |-
+      1. a は ↑ C(45° ちょうど)・← D・↓ E・→ K。
+      2. b は P、c は Q、d は E2。
+      3. e は 4 方向とも null。
+
+  - id: UT-798
+    type: blackbox
+    title: "ダブルクリックの移動先は点の高さの階の移れる地点のうち footprint が水平に最も近い地点で、階に地点が無ければ null、階の無い bundle は全地点から選ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-hop.ts の dblclickTarget"
+    design_ref: "detailed-design.md §4.35、functional-design.md §2.10.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-hop.test.ts
+    implemented: false
+    input: |-
+      階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9)。footprint: A (0, 0, 0)・B (4, 3, 0)・C (5, 0, 0) hidden・D (5, 0, 3)。点 a. (5, 0, 1) b. (5, 0, 4) c. (5, 0, 3) d. (5, 0, 2.999) e. (0, 0, 7) f. 階の無い bundle で (5, 0, 1)
+    expected: |-
+      1. 順に B・D・D・B・null・D。
+
+  - id: UT-799
+    type: blackbox
+    title: "ダブルクリックは置く道具の間は道具の操作だけ、点群表示でない・マーカーの上・点が無いときは何もせず、ほかは移動先へ、移動先が無ければカメラを点へ移す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController の dblclick の振り分け"
+    design_ref: "detailed-design.md §4.35、detailed-design.md §5.30、functional-design.md §2.10.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: false
+    input: |-
+      押した点の取り方・dblclickTarget・moveTo・道具の操作を記録する偽物。a. 多角形の道具・矩形の道具 b. パノラマ表示 c. マーカーの上 d. 点なし e. 点 X・移動先 P f. 点 X・移動先 null で一人称と、オービット
+    expected: |-
+      1. a はどちらも道具の操作へ渡すだけ(多角形の道具は閉じる)で、押した点を取らず、moveTo も視点の移動も無い。b・c・d は何も呼ばない。
+      2. e は moveTo(P) を 1 回。
+      3. f は moveTo を呼ばず、0.5 秒の移動の動きで一人称は位置、オービットは注視点を X へ移し、今の地点は変えない。
+
+  - id: UT-W260
+    type: whitebox
+    title: "cloud-camera.ts の残りの枝: yaw の両向きの回し方、オービットの仰角を削った量で位置と向きを回す、押しているキーが無いと動かない、v0 0 の慣性は回らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-camera.ts の残りの枝"
+    design_ref: "detailed-design.md §2.16、detailed-design.md §4.32.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-camera.test.ts
+    implemented: false
+    input: |-
+      a. yaw 2 で見回し dx −70(W 1000)と、オービットで yaw 359 から +2° になる dx b. UT-795 の c c. キーの集合が空で 50 ms d. v0 0 で t 375
+    expected: |-
+      1. a は 355 と 1。
+      2. b は位置が注視点から距離 10 で、注視点が画面の中央に写る(削る前の量で位置を回すと外れる)。
+      3. c は位置が変わらない。d は 0。
+
+  - id: UT-W261
+    type: whitebox
+    title: "CloudNavigator は押した点を押した時に 1 回だけ取り、新しい押下・ホイール・移動のキーの押下で慣性と移動の動きを止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-navigator.ts の押した点と止め方"
+    design_ref: "detailed-design.md §4.32.2"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-navigator.test.ts
+    implemented: false
+    input: |-
+      a. Shift + 左で押して 10 回動かす b. 慣性の途中に左で押す・ホイール・KeyW の押下 c. 移動の動きの途中に同じ 3 つ
+    expected: |-
+      1. a の押した点の取り方の呼び出しは 1 回。
+      2. b・c はどれもその時刻の状態のまま止まり、以後のフレームで慣性・移動の動きが状態を変えない。
+
+  - id: UT-W262
+    type: whitebox
+    title: "移動の動きは途中の移動を今の位置から動かし直し、途中の操作で止めて移動先を残し、途中の矢印キーを捨て、bundle を閉じる・表示を切り替えると次のフレームで止まる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "CloudNavigator・ViewController の移動の動きの途中"
+    design_ref: "detailed-design.md §5.30、detailed-design.md §5.32、detailed-design.md §4.32.2"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-navigator.test.ts
+    implemented: false
+    input: |-
+      UT-811 の a の移動の 0.25 秒で: a. 地点 Q へ moveTo b. 左ドラッグを始める c. → の押下と押しっぱなしの繰り返し 3 回 d. bundle を閉じる e. パノラマ表示へ切り替える。f. 移動を終えてから →
+    expected: |-
+      1. a は (5, 0, 1.55) から Q の cam_head へ 0.5 秒で動く。
+      2. b は (5, 0, 1.55) で止まり、今の地点・最後のパノラマの地点は P のまま。
+      3. c は arrowNeighbor を呼ばない。f は 1 回呼ぶ。
+      4. d・e は次のフレームで onBeforeRender が偽を返し、古い動きが状態を変えない。
+
+  - id: UT-W263
+    type: whitebox
+    title: "移動のキーは KeyboardEvent.code で受け、keyup で外し、window の blur で空にし、押している間だけ onBeforeRender が真で、受けたキーだけ既定の動作を止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "CloudNavigator のキーの配線"
+    design_ref: "detailed-design.md §4.32.2"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-navigator.test.ts
+    implemented: false
+    input: |-
+      a. code KeyW・key が別の文字の keydown b. a の後に keyup c. KeyW・KeyD を押して blur d. ArrowUp の keydown を受ける条件と、Ctrl を押した条件で
+    expected: |-
+      1. a は前へ動き、onBeforeRender が真。b の後のフレームで偽を返し、位置が変わらない。
+      2. c の後は押しているキーが空で、動かない。
+      3. d は受ける条件だけ preventDefault を呼ぶ。
+
+  - id: UT-W264
+    type: whitebox
+    title: "EditPointer の修飾キーとクロップの残りの枝: Ctrl の矩形の道具、Alt の選ぶ道具のハンドル、書き出し中の多角形、右と中のボタン"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-pointer.ts の残りの枝"
+    design_ref: "detailed-design.md §4.32.2"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    implemented: false
+    input: |-
+      a. volumeRect・Ctrl・左 b. select・マスクのハンドルの上・Alt・左 c. 書き出し中・volumePolygon・左で 0 px で離す d. select・マスクとクロップのハンドルの上で右と中 e. 修飾キーの引数を省いた down
+    expected: |-
+      1. a は look、b は handle。
+      2. c は look で、多角形のクリックを出さない。
+      3. d はどちらも look。e は修飾キーなしと同じ行き先。
