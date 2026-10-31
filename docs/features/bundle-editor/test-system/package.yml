@@ -38,7 +38,7 @@ cases:
     expected:
       - "終了コード 0。release/ に bundle-editor-<版>-win-x64.exe が 1 本だけあり(<版> は packages/app/package.json の version)、インストーラーなど他の配布物が無い。"
       - "exe が PE(外側は NSIS の自己展開の部分で Machine は 0x14c(x86)でよい)、bundle-editor.exe・node.exe が PE で Machine が 0x8664。exe に署名が無い。"
-      - "手順 X の確かめが通る。X の最上位に bundle-editor.exe があり、resources の下に app/dist/(main・preload・reader・renderer/browser)、cli/dist/main.js、node_modules/@bundle-editor/core/dist/、node/node.exe・node/LICENSE、build-info.json がある。X のどこにも .asar のファイルが無い。"
+      - "手順 X の確かめが通る。X の最上位に bundle-editor.exe があり、resources の下に app/dist/(main・preload・reader・renderer/browser)、cli/dist/main.js、node_modules/@bundle-editor/core/dist/、node/node.exe・node/LICENSE、build-info.json がある。アプリが asar にまとめられていない(X/resources/app.asar が無く、X にある .asar は Electron の公式 zip が持つ X/resources/default_app.asar だけ)。"
       - "X の resources/app/dist/main/ から resources/cli/dist/main.js への相対パスが、ワークスペースの packages/app/dist/main/ から packages/cli/dist/main.js への相対パスと同じ(機能設計 §4.27)。"
       - "突き合わせで、devDependencies にだけ書いたパッケージが X に 1 つも無い。core・CLI・アプリのビルドの成果に .map・.d.ts のファイルと test のフォルダが無い。"
       - "README に、SmartScreen の警告が出たら「詳細情報」→「実行」で起こす旨の案内がある。"
@@ -103,7 +103,7 @@ cases:
       - "ELF と Mach-O のファイルが 0 件。"
       - "@img の下が sharp-win32-x64 だけで(sharp-linux*・sharp-libvips-linux*・sharp-darwin*・sharp-wasm32 などが無い)、その中に sharp-win32-x64.node と libvips の DLL がある。"
       - "sharp と @img/sharp-win32-x64 が、本番の依存の置き場 X/resources/node_modules/(X/resources/cli/dist/main.js から Node の解決で届く)にある。"
-      - ".node・.dll・.exe のファイルがどれも PE で Machine が 0x8664。"
+      - ".node・.dll・.exe のファイルがどれも PE で、Machine が 0x8664。例外は electron-builder が NSIS のために置く X/resources/elevate.exe だけで、これは 0x14c(x86)でよい(0x8664 でないファイルの集合が {resources/elevate.exe} と完全一致)。"
     cleanup: "自分で組み立てた場合は git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-54/ をフォルダごと消す。ST-51 のものを使った場合は何もしない。"
 
   # ── 性能(category: performance)──

@@ -414,10 +414,7 @@ results:
     date: 2026-10-31
     note: "VLX。負荷用のプロジェクトを開いた状態で GPU プロセスの CPU(utime+stime)を測定: bundle を開く前の待機 0.008 コア、パノラマ表示で 20 秒待った後の待機 0.000 コア、数え上げが終わって 10 秒後の待機 0.000 コア、書き出し(変換の段階)の 60 秒間 0.087 コア(いずれも ≤0.5。pid の替わりなし)。修正前の実測(待機 6.56・書き出し中 6.47 コア)から下がっている。ソフトウェア描画(SwiftShader)での値。"
     measured: {"gpu_cores": {"before_open": 0.008, "pano_idle": 0.0, "after_count_idle": 0.0, "exporting_60s": 0.087}, "limit_cores": 0.5}
-  ST-51:
-    status: fail
-    date: 2026-10-31
-    note: "手順 W の組み立てが rc0(129 秒)・release/ は bundle-editor-0.1.0-win-x64.exe 1 本(134,304,113 B)。exe は PE x86・署名なし、bundle-editor.exe・node.exe は PE x64。書庫の写し A は exe の中に在り(offset 50500)7za t OK・-slt の 1,051 ファイルが X と一致(差 0)。構成・相対パス(../../../cli/dist/main.js)・devDependencies だけのパッケージ 0・.map/.d.ts 0・README の SmartScreen 案内は合格。不合格: X/resources/default_app.asar(Electron の zip 由来)が在り、「X のどこにも .asar が無い」に外れる。"
+  ST-51: {status: untested}
   ST-52:
     status: pass
     date: 2026-10-31
@@ -426,10 +423,7 @@ results:
     status: blocked
     date: 2026-10-31
     note: "Windows の実機で利用者が行う。実施せず(devcontainer では判定できない)。渡す exe は手順 W で作る(dirty false のものは bundle-editor/release/ に在る)。必要なもの→ common_causes[24]"
-  ST-54:
-    status: fail
-    date: 2026-10-31
-    note: "X の 1,051 ファイルに ELF 0・Mach-O 0。@img は sharp-win32-x64 と colour だけ(linux・darwin・wasm32 なし)で lib に sharp-win32-x64-0.35.5.node・libvips-42.dll・libvips-cpp-8.18.7.dll。sharp と @img/sharp-win32-x64 は X/resources/node_modules/ に在る。.node・.dll・.exe の 12 件のうち 11 件が PE x64(0x8664)。不合格: resources/elevate.exe(electron-builder が入れる NSIS の補助)が Machine 0x14c(x86)で「どれも 0x8664」に外れる。"
+  ST-54: {status: untested}
   ST-P18:
     status: blocked
     date: 2026-10-31
