@@ -58,3 +58,11 @@ flow: impl-first
 ## 5. 記録
 
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。編集中の画面の見た目と使い勝手が論点のため。
+
+### 5.1. 再開メモ(2026-10-31、6 本まとめて)
+
+- 6 本(edit-draft-feedback・floors-sitemap-pointsize・cloud-navigation-ivion・pano-number-labels・pano-equirect-view・blur-settings-fill-color)とも実装済み。2・4・5・6 本目のコードは未コミットで、共有ファイルに混ざっているのでまとめてコミットする。
+- 6 本目の単体試験は全件 pass(結果ファイルに記録済み)。pure 層の分岐が 2 つ未到達(mask/settings.ts の fillColorRgb の RangeError、mask/report.ts の points の `??` の右辺)なので試験を足す。
+- 4 本目の単体試験(UT-830〜849・UT-W290〜W293、受け皿を直した UT-757・825・828)は途中で止めたので、やり直す。UT-848(見出しの行と DatasetColorPicker が引く list のキーが 4 つ)と UT-841(開き直しで getItem が 1 回増える)の仕様の文言を、実装に合わせて直す。
+- 不具合: パノラマを移ると、ぼかしのプレビューが一瞬見えて消える(オフにしてオンし直すと出る)。原因は、view-controller.ts の previewSink の replace が TileScheduler に知らせないため、段の読み込み(#applyPerFrame・#requestTop)が元のタイルで上書きすること。また restore の読み直しに世代の確認が無い。debugger は途中で止めたので、再現試験(UT-920〜924)から出し直す。止めた時点の部分的な編集が残っていないか、git diff で確かめる。
+- この後: 全件回帰・typecheck・build → スクリーンショット → exe(`npm run package:win -w @bundle-editor/app`)。
