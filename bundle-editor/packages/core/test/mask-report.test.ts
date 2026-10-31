@@ -1,4 +1,4 @@
-// 書き出しのレポート(詳細設計 §4.18・§3.6。単体試験仕様 test-unit/mask-export.yml の UT-300〜UT-303、test-unit/mask-fill-voxel.yml の UT-897・UT-W331)。
+// 書き出しのレポート(詳細設計 §4.18・§3.6。単体試験仕様 test-unit/mask-export.yml の UT-300〜UT-303、test-unit/mask-fill-voxel.yml の UT-897・UT-W331、test-unit/per-volume-settings.yml の UT-1106、test-unit/core-vertical-volume.yml の UT-1174)。
 // 合成 bundle K(in.bundle)とプロジェクト(p.mask.json)を試験ごとの一時フォルダに置き、exportBundle を pool: 'inline' で呼ぶ。
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import yauzl from 'yauzl';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BundleEditorError, ERROR_CODES } from '../src/errors.ts';
-import { maskWarnings, reportPathFor, type MaskResults } from '../src/mask/report.ts';
+import { buildReport, maskWarnings, reportPathFor, type MaskResults } from '../src/mask/report.ts';
+import { normalizeVolume } from '../src/mask/normalize.ts';
 import type { MaskPlan } from '../src/mask/plan.ts';
 import { resolveExportSettings } from '../src/mask/settings.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
@@ -21,9 +22,11 @@ import {
   maskProjectText,
   maskSetK,
   prismVolume,
+  rectMask2d,
   type MaskBundle,
   type TempDir,
 } from './synth/index.ts';
+import { H1, V1 } from './synth/vertical.ts';
 
 let dir: TempDir;
 let workDir: string;
@@ -146,7 +149,7 @@ describe('UT-301 レポートの書き先は bundle の出力先の後に同じ�
     const r = await run({}, ['out.report.json'], true);
     expect(r.error).toBeNull();
     const text = await readFile(join(dir.path, 'out.report.json'), 'utf8');
-    expect((JSON.parse(text) as { version: number }).version).toBe(1);
+    expect((JSON.parse(text) as { version: number }).version).toBe(2);
     expect(r.after.map(([n]) => n)).toContain('out.bundle');
     expect(r.work).toEqual([]);
   });
@@ -178,7 +181,7 @@ describe('UT-302 レポートは §3.6 の項目の並びで、2 字下げ・LF�
       'volumes',
       'warnings',
     ]);
-    expect(result.report.version).toBe(1);
+    expect(result.report.version).toBe(2);
     // 3.
     expect(result.report.source).toEqual({ fileName: 'in.bundle', size: made.bytes.length, serial: '777' });
     expect(result.report.project).toEqual({ fileName: 'p.mask.json', sha256: sha256(await readFile(project)) });
@@ -273,7 +276,9 @@ describe('UT-303 レポートは変えたものだけを決まった並びで載
     expect(volumes[2]).toEqual({
       id: 'V3',
       name: 'V3',
-      pointCloud: 'cut',
+      orientation: 'horizontal',
+      panorama: { method: 'none', strengthDeg: 1.0, fillColor: '#808080' },
+      pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' },
       panoramas: 0,
       removedPoints: 0,
       paintedPoints: 0,
@@ -287,13 +292,15 @@ describe('UT-303 レポートは変えたものだけを決まった並びで載
   });
 });
 
-describe('UT-897 レポートの settings は既定値で埋めて読み替えた 6 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字', () => {
+describe('UT-897 レポートの settings は既定値で埋めて読み替えた 7 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字', () => {
   const run = async (exportValue: Record<string, unknown>, legacy = false): Promise<ExportResult> => {
     const made = await K();
     const { V1, V2, M1 } = maskSetK();
     const volumes = [V1, legacy ? { ...V2, pointCloud: 'blurColor' } : V2];
     const input = await dir.write('in.bundle', made.bytes);
-    const text = maskProjectText(makeMaskProject({ source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, volumes, masks2d: [M1], export: exportValue }));
+    const text = maskProjectText(
+      makeMaskProject({ version: legacy ? 1 : 2, source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, volumes, masks2d: [M1], export: exportValue }),
+    );
     const project = await dir.write('p.mask.json', text);
     const output = join(dir.path, `out-${Math.random().toString(16).slice(2)}.bundle`);
     return exportBundle({ input, project, output, workDir, pool: 'inline' });
@@ -303,25 +310,26 @@ describe('UT-897 レポートの settings は既定値で埋めて読み替え�
     const a = (await run({})).report;
     expect(a.settings).toEqual({
       panorama: { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080' },
-      pointCloud: { strengthCm: 5 },
+      pointCloud: { strengthCm: 5, fillColor: '#808080' },
       occlusion: { marginPx: 2, toleranceM: 0.1 },
     });
-    const b = (await run({ panorama: { method: 'fill', strengthDeg: 3, fillColor: '#AbCdEf' }, pointCloud: { strengthCm: 12 } })).report;
+    const b = (await run({ panorama: { method: 'fill', strengthDeg: 3, fillColor: '#AbCdEf' }, pointCloud: { strengthCm: 12, fillColor: '#00FF00' } })).report;
     expect(b.settings.panorama).toEqual({ method: 'fill', strengthDeg: null, fillColor: '#abcdef' });
-    expect(b.settings.pointCloud).toEqual({ strengthCm: 12 });
+    expect(b.settings.pointCloud).toEqual({ strengthCm: 12, fillColor: '#00ff00' });
     const c = (await run({ pointCloud: { color: 'average' } }, true)).report;
-    expect(c.settings.panorama.fillColor).toBe('average');
-    expect('color' in c.settings.pointCloud).toBe(false);
+    expect(c.settings.panorama.fillColor).toBe('#808080');
+    expect(c.settings.pointCloud).toEqual({ strengthCm: 5, fillColor: '#808080' });
     for (const r of [a, b, c]) {
       expect(Object.keys(r.settings)).toEqual(['panorama', 'pointCloud', 'occlusion']);
       expect(Object.keys(r.settings.panorama)).toEqual(['method', 'strengthDeg', 'fillColor']);
+      expect(Object.keys(r.settings.pointCloud)).toEqual(['strengthCm', 'fillColor']);
     }
-    expect(c.volumes.find((v) => v.id === 'V2')?.pointCloud).toBe('fill');
+    expect(c.volumes.find((v) => v.id === 'V2')?.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: 'average' });
   }, 30_000);
 });
 
 describe('UT-W331 平均色の fill の灰色の警告は、集計で数えた点の数が無ければ八分木の中の点の数で決める', () => {
-  // ボリューム V1(pointCloud fill・panorama none)1 つ、2D マスク・パノラマ無し、fillColor average の計画。
+  // ボリューム V1(pointCloud fill・fillColor average・panorama none)1 つ、2D マスク・パノラマ無しの計画。
   const polygon = [
     [0, 0],
     [1, 0],
@@ -329,13 +337,13 @@ describe('UT-W331 平均色の fill の灰色の警告は、集計で数えた�
     [0, 1],
   ] as const;
   const plan: MaskPlan = {
-    settings: resolveExportSettings({ panorama: { fillColor: 'average' } }),
+    settings: resolveExportSettings({}),
     volumes: [
       {
         id: 'V1',
         name: 'V1 の名前',
-        pointCloud: 'fill',
-        panorama: 'none',
+        pointCloud: { method: 'fill', strengthCm: 5, fillColor: 'average' },
+        panorama: { method: 'none', strengthDeg: 1.0, fillColor: '#808080' },
         polygon,
         zBottom: 0,
         zTop: 1,
@@ -367,5 +375,65 @@ describe('UT-W331 平均色の fill の灰色の警告は、集計で数えた�
 
   it('UT-W331 2. b(points 省く・inside 3)は警告が空', () => {
     expect(maskWarnings(plan, results(3))).toEqual([]);
+  });
+});
+
+describe('UT-1106 レポートの版 2 は volumes[] にボリュームごとの方式と値を、panoramas[].fills にべた塗りを当てたマスクと色を持つ', () => {
+  it('UT-1106 1〜3. V1 べた塗り赤・V2 無し・2D マスク M1・M3 べた塗り青の書き出し', async () => {
+    const made = await K();
+    const { V1, V2, M1 } = maskSetK();
+    const M3 = rectMask2d('M3', { dataset: 'd1', index: 1 }, [-5, 5], [20, 30]);
+    const placed = await place(made, {
+      volumes: [
+        { ...V1, panorama: { method: 'fill', strengthDeg: 2.5, fillColor: '#FF0000' }, pointCloud: { method: 'mosaic', strengthCm: 12 } },
+        { ...V2, panorama: { method: 'none' }, pointCloud: { method: 'fill', fillColor: '#00FF00' } },
+      ],
+      masks2d: [M1, M3],
+    });
+    const text = await readFile(placed.project, 'utf8');
+    const value = JSON.parse(text) as { export: Record<string, unknown> };
+    value.export = { panorama: { method: 'fill', fillColor: '#0000ff' } };
+    await writeFile(placed.project, `${JSON.stringify(value, null, 2)}\n`);
+    const { report } = await exportBundle({ input: placed.input, project: placed.project, output: join(dir.path, 'out-1106.bundle'), workDir, pool: 'inline' });
+
+    expect(report.version).toBe(2);
+    expect(report.volumes.map((v) => [v.id, v.panorama, v.pointCloud])).toEqual([
+      ['V1', { method: 'fill', strengthDeg: 2.5, fillColor: '#ff0000' }, { method: 'mosaic', strengthCm: 12, fillColor: '#808080' }],
+      ['V2', { method: 'none', strengthDeg: 1.0, fillColor: '#808080' }, { method: 'fill', strengthCm: 5, fillColor: '#00ff00' }],
+    ]);
+    expect(report.panoramas.length).toBeGreaterThan(0);
+    for (const p of report.panoramas) {
+      // fills は当たったマスクだけで、ボリュームは 1 件ずつ赤、2D マスクは id を並べて 1 色の青、ボリューム → 2D マスクの順。
+      const want = [
+        ...(p.volumes.includes('V1') ? [{ ids: ['V1'], rgb: [255, 0, 0] }] : []),
+        ...(p.masks2d.length > 0 ? [{ ids: [...p.masks2d], rgb: [0, 0, 255] }] : []),
+      ];
+      expect(p.fills, p.entry).toEqual(want);
+      expect(p.volumes).not.toContain('V2');
+    }
+    const d1p1 = report.panoramas.find((p) => p.entry === 'd1/pano/00001.nvr');
+    expect(d1p1?.masks2d).toEqual(['M1', 'M3']);
+    expect(report.panoramas.some((p) => p.volumes.includes('V1'))).toBe(true);
+  }, 30_000);
+});
+
+// ---- 垂直のボリューム(詳細設計 §3.20。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1174) ----
+
+describe('UT-1174 レポートの volumes[] は name の次に orientation を持ち、向きを省いたボリュームは horizontal', () => {
+  it('UT-1174 1. キーの並びと向き', () => {
+    const plan: MaskPlan = { settings: resolveExportSettings({}), volumes: [normalizeVolume(V1), normalizeVolume(H1)], grids: [null, null], masks2d: [], panoramas: [], clouds: [], plys: [] };
+    const report = buildReport({
+      source: { fileName: 'in.bundle', size: 1, serial: '777' },
+      project: { fileName: 'p.mask.json', sha256: '0' },
+      output: { fileName: 'out.bundle', size: 1 },
+      startedAt: '2026-10-31T00:00:00.000Z',
+      elapsedMs: 0,
+      plan,
+      results: { panoramas: [], clouds: [], plys: [], colors: [null, null] },
+      warnings: [],
+    });
+    const keys = ['id', 'name', 'orientation', 'panorama', 'pointCloud', 'panoramas', 'removedPoints', 'paintedPoints', 'removedPlyVertices', 'paintedPlyVertices', 'color'];
+    for (const v of report.volumes) expect(Object.keys(v)).toEqual(keys);
+    expect(report.volumes.map((v) => v.orientation)).toEqual(['vertical', 'horizontal']);
   });
 });

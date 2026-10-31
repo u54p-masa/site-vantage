@@ -18,6 +18,7 @@ export interface FakeRequests {
   readonly preview: Pending<ArgsOf<'preview'>, ValueOf<'preview'>>[];
   readonly count: (Pending<ArgsOf<'count'>, void> & { progress(p: CountProgress): void })[];
   readonly checkOutput: Pending<ArgsOf<'checkOutput'>, ValueOf<'checkOutput'>>[];
+  readonly cloudPreview: Pending<ArgsOf<'cloudPreview'>, ValueOf<'cloudPreview'>>[];
 }
 
 export function fakeRequests(): FakeRequests {
@@ -26,12 +27,14 @@ export function fakeRequests(): FakeRequests {
     preview: [],
     count: [],
     checkOutput: [],
+    cloudPreview: [],
     requests: {
       overlay: (args, signal) => new Promise((resolve, reject) => f.overlay.push({ args, signal, resolve, reject })),
       preview: (args, signal) => new Promise((resolve, reject) => f.preview.push({ args, signal, resolve, reject })),
       count: (args, options) =>
         new Promise((resolve, reject) => f.count.push({ args, signal: options.signal, resolve, reject, progress: options.onProgress })),
       checkOutput: (args) => new Promise((resolve, reject) => f.checkOutput.push({ args, signal: new AbortController().signal, resolve, reject })),
+      cloudPreview: (args, signal) => new Promise((resolve, reject) => f.cloudPreview.push({ args, signal, resolve, reject })),
     },
   };
   return f;

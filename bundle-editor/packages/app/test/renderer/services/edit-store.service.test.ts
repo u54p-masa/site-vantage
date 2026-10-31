@@ -1,9 +1,10 @@
-// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612・UT-629・UT-630、app-edit-branches.yml の UT-W177、app-edit-draft.yml の UT-708・UT-709)。
+// renderer/services/edit-store.service.ts(詳細設計 §2.11・§4.26・§5.19〜§5.21。test-unit/app-edit.yml の UT-605〜UT-607・UT-612・UT-629・UT-630、app-edit-branches.yml の UT-W177、app-edit-draft.yml の UT-708・UT-709、app-vertical-volume.yml の UT-1193・UT-1202)。
 // ProjectStore は閲覧の実物を偽の口(fakes.ts)でつなぐ。
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import { EditHistory } from '../../../src/renderer/edit/edit-history.ts';
-import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
+import { thicknessToAttrs, type ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
+import { C, P1, P2, V1 } from '../edit/vertical-fixtures.ts';
 import { EditStore, toolFitsMode, type EditTool } from '../../../src/renderer/services/edit-store.service.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
 import { A, B, M, t, v0 } from '../edit/fixtures.ts';
@@ -382,7 +383,7 @@ describe('UT-629 多角形は最初の頂点のクリック・ダブルクリッ
     expect(w.edit.handleKey({ key: 'Enter' })).toBe(true);
     const added = w.v().volumes[2]!;
     expect(added.shape).toEqual({ type: 'polygon', points: [[0, 0], [4, 0], [4, 4], [0, 4]] });
-    expect([added.zBottom, added.zTop]).toEqual([1.4, 3.5]);
+    expect([added.zBottom, added.zTop]).toEqual([1.4, 1.6]);
     expect(w.edit.selection()).toEqual({ id: added.id, vertex: null });
     expect([w.edit.tool(), w.edit.placing()]).toEqual(['select', null]);
     expect(w.history.canUndo).toBe(true);
@@ -393,11 +394,11 @@ describe('UT-629 多角形は最初の頂点のクリック・ダブルクリッ
     w.edit.setTool('volumePolygon');
     square(w, 'volume', -0.5);
     expect(w.edit.closePolygon()).toEqual([[0, 0], [4, 0], [4, 4], [0, 4]]);
-    expect([w.v().volumes[2]!.zBottom, w.v().volumes[2]!.zTop]).toEqual([-0.6, 1.5]);
+    expect([w.v().volumes[2]!.zBottom, w.v().volumes[2]!.zTop]).toEqual([-0.6, -0.4]);
     w.edit.setTool('volumePolygon');
     square(w, 'volume', 2);
     expect(w.edit.clickPolygon('volume', [0, 0], 3)).not.toBeNull();
-    expect([w.v().volumes[3]!.zBottom, w.v().volumes[3]!.zTop]).toEqual([1.9, 4]);
+    expect([w.v().volumes[3]!.zBottom, w.v().volumes[3]!.zTop]).toEqual([1.9, 2.1]);
     expect(w.v().volumes).toHaveLength(4);
   });
 
@@ -422,9 +423,9 @@ describe('UT-629 多角形は最初の頂点のクリック・ダブルクリッ
 });
 
 describe('UT-630 道具がその表示の道具の列にあるか: 「選ぶ」はどちらにもあり、点群はボリュームの道具、パノラマは 2D マスクの道具だけ', () => {
-  it('UT-630 5 つの道具 × 2 つの表示', () => {
-    const tools: EditTool[] = ['select', 'volumeRect', 'volumePolygon', 'maskRect', 'maskPolygon'];
-    expect(tools.filter((t) => toolFitsMode(t, 'cloud'))).toEqual(['select', 'volumeRect', 'volumePolygon']);
+  it('UT-630 6 つの道具 × 2 つの表示', () => {
+    const tools: EditTool[] = ['select', 'volumeRect', 'volumePolygon', 'volumeVertical', 'maskRect', 'maskPolygon'];
+    expect(tools.filter((t) => toolFitsMode(t, 'cloud'))).toEqual(['select', 'volumeRect', 'volumePolygon', 'volumeVertical']);
     expect(tools.filter((t) => toolFitsMode(t, 'pano'))).toEqual(['select', 'maskRect', 'maskPolygon']);
   });
 });
@@ -447,7 +448,7 @@ describe('UT-708 EditStore の矩形のクリック 2 回: クリックで armed
     w.edit.beginRect('volume', [2, 3], 9);
     expect(w.edit.placing()).toMatchObject({ phase: 'armed', start: [0, 0], floorZ: 1.5 });
     const added = w.edit.releaseRect([2, 3], true) as Volume;
-    expect([added.shape, added.zBottom, added.zTop]).toEqual([RECT, 1.4, 3.5]);
+    expect([added.shape, added.zBottom, added.zTop]).toEqual([RECT, 1.4, 1.6]);
     expect([setValue.mock.calls.length, push.mock.calls.length]).toEqual([1, 1]);
     expect([w.edit.selection()?.id, w.edit.placing()]).toEqual([added.id, null]);
   });
@@ -466,7 +467,7 @@ describe('UT-708 EditStore の矩形のクリック 2 回: クリックで armed
     f.edit.beginRect('volume', [0, 0], 1.5);
     f.edit.moveRect([2, 3]);
     const added = f.edit.releaseRect([2, 3], false) as Volume;
-    expect([added.shape, added.zBottom, added.zTop]).toEqual([RECT, 1.4, 3.5]);
+    expect([added.shape, added.zBottom, added.zTop]).toEqual([RECT, 1.4, 1.6]);
     expect(f.v().volumes).toHaveLength(3);
   });
 });
@@ -559,5 +560,56 @@ describe('UT-872 EditStore は写しの口の経度の持ち方を矩形・多�
     e.edit.clickPolygon('mask2d', [10, -170], Number.POSITIVE_INFINITY);
     const q = e.edit.placing();
     expect(q?.kind === 'polygon' ? q.draft.points.length : -1).toBe(2);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.56・§4.59。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1193・UT-1202) ----
+
+const emptyValue = (): ProjectValue => ({ version: 2, source: SOURCE, volumes: [], masks2d: [], export: {} });
+
+describe('UT-1193 厚みの入力は手前を zTop、奥を符号を反転した zBottom にし、負の厚みを受け、合計 0.01 ちょうどは受け、下回れば値を変えない', () => {
+  it('UT-1193 1. thicknessToAttrs', () => {
+    expect([thicknessToAttrs('front', 0.3), thicknessToAttrs('back', 0.2)]).toEqual([{ zTop: 0.3 }, { zBottom: -0.2 }]);
+    expect(Object.is(thicknessToAttrs('back', 0).zBottom, 0)).toBe(true);
+  });
+
+  it('UT-1193 2. EditStore.setAttrs での手前 −0.05 → 奥 0.06 → 奥 0.055', () => {
+    const w = world({ ...emptyValue(), volumes: [V1] });
+    const push = vi.spyOn(w.history, 'push');
+    const vol = () => w.v().volumes[0]!;
+    expect(w.edit.setAttrs('V1', thicknessToAttrs('front', -0.05))).toBe(true);
+    expect([vol().zTop, vol().zBottom]).toEqual([-0.05, -0.25]);
+    expect(w.edit.setAttrs('V1', thicknessToAttrs('back', 0.06))).toBe(true);
+    expect(vol().zBottom).toBe(-0.06);
+    expect(w.edit.setAttrs('V1', thicknessToAttrs('back', 0.055))).toBe(false);
+    expect([vol().zBottom, vol().zTop]).toEqual([-0.06, -0.05]);
+    expect(push).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('UT-1202 道具 volumeVertical は点群表示だけで選べ、置けたら 1 操作で足して選択中にし「選ぶ」へ戻り、理由つきの待ちは知らせの行に出す', () => {
+  it('UT-1202 1〜5', () => {
+    expect([toolFitsMode('volumeVertical', 'cloud'), toolFitsMode('volumeVertical', 'pano')]).toEqual([true, false]);
+    const w = world(emptyValue());
+    const push = vi.spyOn(w.history, 'push');
+    w.edit.setTool('volumeVertical');
+    w.edit.beginVertical(P1);
+    const added = w.edit.releaseVertical(P2, false, C)!;
+    expect(w.v().volumes).toHaveLength(1);
+    const v = w.v().volumes[0]!;
+    expect([v.orientation, v.plane, v.shape, v.zBottom, v.zTop]).toEqual(['vertical', { origin: [1, 0], headingDeg: 0 }, { type: 'rect', center: [0, 1.5], width: 2, depth: 1, rotationDeg: 0 }, -0.1, 0.1]);
+    expect([w.edit.selection()?.id, w.edit.tool(), w.edit.placing()]).toEqual([added.id, 'select', null]);
+    expect(push).toHaveBeenCalledTimes(1);
+    w.edit.undo();
+    expect(w.v().volumes).toHaveLength(0);
+    w.edit.setTool('volumeVertical');
+    w.edit.beginVertical(P1);
+    w.edit.releaseVertical(P2, true, C);
+    w.edit.releaseVertical([0.05, 0, 2], false, C);
+    const p = w.edit.placing();
+    expect([w.edit.notice(), p?.kind === 'vertical' ? [p.phase, p.start] : p]).toEqual(['verticalStacked', ['armed', P1]]);
+    // 表示をパノラマへ切り替える(AppShell が toolFitsMode で道具を戻す)。
+    if (!toolFitsMode(w.edit.tool(), 'pano')) w.edit.setTool('select');
+    expect([w.edit.placing(), w.edit.tool()]).toEqual([null, 'select']);
   });
 });

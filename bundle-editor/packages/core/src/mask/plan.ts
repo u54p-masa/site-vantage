@@ -73,7 +73,7 @@ export interface MaskPlan {
   readonly settings: ExportSettings;
   /** 全部のボリューム(プロジェクトの並び)。 */
   readonly volumes: readonly PlannedVolume[];
-  /** ボリュームごとのボクセルの格子(volumes と同じ並び。blur・mosaic だけが持ち、ほかは null。§4.17.1)。 */
+  /** ボリュームごとのボクセルの格子(volumes と同じ並び。点群への処理が blur・mosaic のものだけが持ち、ほかは null。§4.17.1)。 */
   readonly grids: readonly (VoxelGrid | null)[];
   /** 全部の 2D マスク(プロジェクトの並び。nvr が無くて外したものも含む。当てるかはパノラマの job が決める)。 */
   readonly masks2d: readonly PlannedMask2d[];
@@ -92,7 +92,7 @@ export interface MaskPlan {
 export async function planMask(bundle: Bundle, project: MaskProjectData, onWarning: WarningListener): Promise<MaskPlan> {
   const settings = resolveExportSettings(project.export);
   const volumes = project.volumes.map(normalizeVolume);
-  const grids = voxelGrids(volumes, settings);
+  const grids = voxelGrids(volumes);
   const warnings: BundleWarning[] = [];
   /** 2D マスクごとの対象(nvr が無くて外したものは null)。 */
   const targets: { readonly mask: PlannedMask2d; readonly target: Target | null }[] = [];
@@ -121,7 +121,7 @@ export async function planMask(bundle: Bundle, project: MaskProjectData, onWarni
   if (hasVolumes) {
     for (const ds of bundle.datasets) {
       const siteTransform = siteTransformValues(ds);
-      const cloud = await planCloud(bundle, ds, siteTransform, volumes, settings);
+      const cloud = await planCloud(bundle, ds, siteTransform, volumes);
       if (cloud !== null) clouds.push(cloud);
       if (ds.ply !== null) plys.push({ dataset: ds.position, folder: ds.folder, entryIndex: ds.ply.index, context: { siteTransform, volumes } });
     }
@@ -136,20 +136,21 @@ export function aggregatePlys(plan: Pick<MaskPlan, 'grids' | 'plys'>): readonly 
 }
 
 /**
- * 色の集計(§5.10)の対象のボリュームか: blur・mosaic(ボクセルの集計)と、fillColor が average のときの fill(平均色の集計)。
+ * 色の集計(§5.10)の対象のボリュームか: 点群への処理が blur・mosaic(ボクセルの集計)と、fillColor が average の fill(平均色の集計)。
  */
-export function isCollectVolume(settings: ExportSettings, volume: Pick<PlannedVolume, 'pointCloud'>): boolean {
-  return volume.pointCloud === 'blur' || volume.pointCloud === 'mosaic' || (volume.pointCloud === 'fill' && settings.panorama.fillColor === 'average');
+export function isCollectVolume(volume: Pick<PlannedVolume, 'pointCloud'>): boolean {
+  const { method, fillColor } = volume.pointCloud;
+  return method === 'blur' || method === 'mosaic' || (method === 'fill' && fillColor === 'average');
 }
 
 /**
- * blur・mosaic のボリュームごとに、外接箱を一辺 strengthCm の格子で区切った範囲(ほかは null)。
+ * 点群への処理が blur・mosaic のボリュームごとに、外接箱をそのボリュームの strengthCm の格子で区切った範囲(ほかは null)。
  * 範囲の升の数が 2^53 を超える(ちょうどは通す)ボリュームは VOXEL_LIMIT(プロジェクトの並びで最初の 1 件)。
  */
-function voxelGrids(volumes: readonly PlannedVolume[], settings: ExportSettings): (VoxelGrid | null)[] {
-  const strengthCm = settings.pointCloud.strengthCm;
+function voxelGrids(volumes: readonly PlannedVolume[]): (VoxelGrid | null)[] {
   return volumes.map((v) => {
-    if (v.pointCloud !== 'blur' && v.pointCloud !== 'mosaic') return null;
+    const { method, strengthCm } = v.pointCloud;
+    if (method !== 'blur' && method !== 'mosaic') return null;
     const grid = voxelGridOf(v.box, strengthCm);
     if (voxelCellCount(grid) > VOXEL_KEY_SPACE) {
       throw new BundleEditorError(ERROR_CODES.VOXEL_LIMIT, { id: v.id, name: v.name, limit: VOXEL_LIMIT, strengthCm });
@@ -176,7 +177,7 @@ function findTarget(bundle: Bundle, mask: Mask2d): Target {
 }
 
 /**
- * 開くパノラマ: 「ぼかす」のボリュームが 1 つでもあれば nvr の有る全部(hidden を含む)、無ければ 2D マスクの対象だけ。
+ * 開くパノラマ: パノラマへの処理が「無し」以外のボリュームが 1 つでもあれば nvr の有る全部(hidden を含む)、無ければ 2D マスクの対象だけ。
  * 並びは zip の中の nvr の順。型が未知のデータセットのパノラマは NVR_TYPE(count は nvr を読まないので -1)。
  */
 function planPanoramas(
@@ -185,7 +186,7 @@ function planPanoramas(
   targets: readonly { readonly mask: PlannedMask2d; readonly target: Target | null }[],
   settings: ExportSettings,
 ): PanoramaPlan[] {
-  const blurVolumes = volumes.filter((v) => v.panorama === 'blur');
+  const blurVolumes = volumes.filter((v) => v.panorama.method !== 'none');
   const masksOf = (ds: DatasetInfo, p: PanoramaInfo): PlannedMask2d[] =>
     targets.filter((t) => t.target !== null && t.target.dataset === ds && t.target.panorama === p).map((t) => t.mask);
   const out: PanoramaPlan[] = [];
@@ -225,7 +226,6 @@ async function planCloud(
   ds: DatasetInfo,
   siteTransform: SiteTransformValues,
   volumes: readonly PlannedVolume[],
-  settings: ExportSettings,
 ): Promise<CloudPlan | null> {
   if (ds.cloud === null) return null;
   const entries = ds.cloud;
@@ -248,7 +248,7 @@ async function planCloud(
   } catch (error) {
     throw withEntry(error, entries.hierarchy.name);
   }
-  const collected = volumes.filter((v) => isCollectVolume(settings, v));
+  const collected = volumes.filter((v) => isCollectVolume(v));
   const candidates: CandidateNode[] = [];
   const aggregate: CandidateNode[] = [];
   for (const node of nodes) {

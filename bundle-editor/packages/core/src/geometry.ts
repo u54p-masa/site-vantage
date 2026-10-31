@@ -8,6 +8,8 @@ export { cubePixelLatLon, equirectPixelLatLon, latLonOf } from './mask/geometry.
 // ボリュームの判定
 export { inCone, isSelfIntersecting, pointInPolygon, pointInPrism, rayEntry, rectPolygon, sphereCone, toCounterClockwise } from './mask/geometry.ts';
 export { normalizeMask2d, normalizeVolume } from './mask/normalize.ts';
+// ボリュームの局所座標(詳細設計 §4.55・§3.20)
+export { dirToLocal, frameOf, fromLocal, toLocal, volumeCorners, volumeOrientation } from './mask/frame.ts';
 // 2D マスクの形
 export { enclosesPole, mask2dContains, unwrapLongitudes } from './mask/geometry.ts';
 // 座標の変換
@@ -15,21 +17,42 @@ export { siteTransformOf } from './bundle/transform.ts';
 export { toSite, transformBox } from './mask/geometry.ts';
 // 書き出し設定・レポート
 export {
+  defaultStrengthDeg,
   EXPORT_DEFAULTS,
   fillColorRgb,
+  newVolumeProcesses,
   resolveExportSettings,
+  resolveVolumePanorama,
+  resolveVolumePointCloud,
   STRENGTH_CM_MAX,
   STRENGTH_CM_MIN,
   STRENGTH_DEG_MAX,
 } from './mask/settings.ts';
 export { reportPathFor } from './mask/report.ts';
+// 点群のプレビューの判定(詳細設計 §4.50)
+export { CLOUD_PREVIEW_CUT, CLOUD_PREVIEW_KEEP, CloudPreviewJudge, localCloudPaint, needsCloudCollect } from './mask/cloud-preview.ts';
+export type { VolumePaint } from './mask/types.ts';
+export type { VoxelColorTable, VoxelGrid } from './mask/voxel.ts';
 
 export type { Mat3, Quat, SiteTransform, SiteTransformJson, Vec3 } from './bundle/transform.ts';
 export type { ErrorCode, ErrorParams } from './errors.ts';
 export type { NvrFormat } from './nvr/layout.ts';
 export type { Cone } from './mask/geometry.ts';
+export type { VolumeFrame } from './mask/frame.ts';
 export type { FacePosition, LevelGeometry } from './mask/projection.ts';
-export type { Box3, ExportSettings, PlannedMask2d, PlannedVolume, Point2, Prism, Rgb8, SiteTransformValues, Sphere } from './mask/types.ts';
+export type {
+  Box3,
+  CloudProcessValues,
+  ExportSettings,
+  PanoramaProcess,
+  PlannedMask2d,
+  PlannedVolume,
+  Point2,
+  Prism,
+  Rgb8,
+  SiteTransformValues,
+  Sphere,
+} from './mask/types.ts';
 export type {
   CloudColorMode,
   CloudProcess,
@@ -40,6 +63,11 @@ export type {
   PanoramaMethod,
   ProjectExport,
   Volume,
+  VolumePanorama,
+  VolumeOrientation,
+  VolumePanoramaMethod,
+  VolumePlane,
+  VolumePointCloud,
   VolumeShape,
 } from './project/schema.ts';
 export type * from './mask/service-protocol.ts';

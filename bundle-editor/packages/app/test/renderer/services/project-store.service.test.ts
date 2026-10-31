@@ -10,7 +10,7 @@ import { fakeProjectDeps } from './fakes.ts';
 const SOURCE = { fileName: 's.bundle', size: 10, serial: '1' };
 const P = '/d/s.mask.json';
 const V = { version: 1, source: SOURCE, volumes: [{ id: 'v' }], masks2d: [], export: {} };
-const VOLUME = { id: 'v1', name: 'x', shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 1, pointCloud: 'cut', panorama: 'blur' };
+const VOLUME = { id: 'v1', name: 'x', shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 1, pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' }, panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } };
 
 describe('UT-500 開いた直後の projectProbe の結果で、opened は開いている状態、none は新規、mismatch・invalid は新規にして理由を出し次の保存を別名で保存に回す', () => {
   it('UT-500 a〜d', async () => {
@@ -166,13 +166,13 @@ describe('UT-509 ダイアログから開くのは opened のときだけで、�
     const s = new ProjectStore(deps);
     s.applyProbe({ kind: 'opened', defaultPath: P, path: Q, value: W, migration: null }, '/d/s.bundle', SOURCE);
     s.newProject();
-    expect(view(s)).toEqual({ kind: 'new', path: null, value: { version: 1, source: SOURCE, volumes: [], masks2d: [], export: {} }, dirty: false, notice: null });
+    expect(view(s)).toEqual({ kind: 'new', path: null, value: { version: 2, source: SOURCE, volumes: [], masks2d: [], export: {} }, dirty: false, notice: null });
   });
 });
 
-// ---- 前の形のプロジェクトの読み替えの知らせ(詳細設計 §5.37。test-unit/app-blur-settings.yml の UT-916・UT-W329) ----
+// ---- 版 1 のプロジェクトの読み替えの知らせ(詳細設計 §5.37。test-unit/app-blur-settings.yml の UT-916・UT-W329) ----
 
-const MIGRATION_CODES = new Set(['PROJECT_MIGRATED', 'PROJECT_MIGRATED_PANO_FILL']);
+const MIGRATION_CODES = new Set(['PROJECT_MIGRATED']);
 
 /** 開くたびに probe の応答を返す読み取りプロセスの偽物でつないだ BundleSession と ProjectStore。 */
 function migrationWorld(opens: ProjectState[] = []) {
@@ -220,24 +220,24 @@ function migrationWorld(opens: ProjectState[] = []) {
 
 const openedWith = (migration: ProjectMigrationState | null): ProjectState => ({ kind: 'opened', defaultPath: P, path: P, value: V, migration });
 
-describe('UT-916 前の形を開くと状態の欄に PROJECT_MIGRATED(色が変われば _PANO_FILL)を出し、未保存の印は立てず、別のプロジェクト・新規作成で外す', () => {
-  it('UT-916 1・2. a・b・c の警告と未保存の印', async () => {
+describe('UT-916 版 1 を開くと状態の欄に PROJECT_MIGRATED を出し、保存するまで未保存の印を立て、別のプロジェクト・新規作成で外す', () => {
+  it('UT-916 1・2. a・b の警告と未保存の印、a を保存すると印が下りる', async () => {
     const out = [];
-    for (const migration of [{ volumes: 2, panoramaFill: false }, { volumes: 2, panoramaFill: true }, null]) {
+    for (const migration of [{ volumes: 2 }, null]) {
       const w = migrationWorld();
       await w.openBundle(openedWith(migration));
       out.push({ warnings: w.migrationWarnings(), dirty: w.project.dirty() });
     }
-    expect(out.map((o) => o.warnings)).toEqual([
-      [{ code: 'PROJECT_MIGRATED', params: { volumes: 2 } }],
-      [{ code: 'PROJECT_MIGRATED_PANO_FILL', params: { volumes: 2 } }],
-      [],
-    ]);
-    expect(out.map((o) => o.dirty)).toEqual([false, false, false]);
+    expect(out.map((o) => o.warnings)).toEqual([[{ code: 'PROJECT_MIGRATED', params: { volumes: 2 } }], []]);
+    expect(out.map((o) => o.dirty)).toEqual([true, false]);
+    const saved = migrationWorld();
+    await saved.openBundle(openedWith({ volumes: 2 }));
+    expect(await saved.project.save()).toBe(true);
+    expect(saved.project.dirty()).toBe(false);
   });
 
   it('UT-916 3. d 別のプロジェクトを開く・e 新規作成で外し、f 2 経路で同じ警告', async () => {
-    const a = { volumes: 2, panoramaFill: false };
+    const a = { volumes: 2 };
     const d = migrationWorld([openedWith(null)]);
     await d.openBundle(openedWith(a));
     await d.project.openFromDialog();
@@ -267,7 +267,7 @@ describe('UT-W329 読み替えの知らせの残りの枝: 別の bundle を開�
     ];
     for (const state of states) {
       const w = migrationWorld();
-      await w.openBundle(openedWith({ volumes: 2, panoramaFill: false }));
+      await w.openBundle(openedWith({ volumes: 2 }));
       expect(w.migrationWarnings()).toHaveLength(1);
       await w.openBundle(state);
       expect(w.migrationWarnings(), state.kind).toEqual([]);

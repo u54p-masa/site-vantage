@@ -5,17 +5,20 @@ import { EXPORT_DEFAULTS, resolveExportSettings, type PanoramaMethod, type Proje
 import type { BundleSummary } from '../../shared/summary.ts';
 import { strengthAfterSwitch, writeBlurSettings, type FillColorValue } from './blur-settings.ts';
 
+/** ダイアログの 5 つの設定(2D マスクのパノラマへの処理の 3 つと、新しいボリュームの点群への処理の既定の 2 つ。機能設計 §2.26)。 */
 export interface ExportForm {
   readonly method: PanoramaMethod;
-  /** 強さ(塗りつぶしでは使わないが、前の値を持つ)。 */
+  /** 強さ(べた塗りでは使わないが、前の値を持つ)。 */
   readonly strengthDeg: number;
-  /** 塗りつぶしの色(小文字の `#rrggbb` か `average`)。null は省いた状態(塗るのは既定の灰色)。 */
+  /** 2D マスクのべた塗りの色(小文字の `#rrggbb` か `average`)。null は省いた状態(塗るのは既定の灰色)。 */
   readonly fillColor: FillColorValue | null;
-  /** 点群のぼかしの強さ(cm)。 */
+  /** 新しいボリュームの点群のぼかしの強さ(cm)の既定。 */
   readonly strengthCm: number;
+  /** 新しいボリュームの点群のべた塗りの色の既定。null は省いた状態。 */
+  readonly cloudFillColor: FillColorValue | null;
 }
 
-/** 初期値: プロジェクトの書き出し設定(省いた項目は既定値)。塗りつぶしの強さは既定の方式の既定値。塗りつぶしの色は省いた状態を区別して持つ。 */
+/** 初期値: プロジェクトの書き出し設定(省いた項目は既定値)。べた塗りの強さは既定の方式の既定値。色は省いた状態を区別して持つ。 */
 export function initialExportForm(value: ProjectExport): ExportForm {
   const resolved = resolveExportSettings(value);
   return {
@@ -23,12 +26,18 @@ export function initialExportForm(value: ProjectExport): ExportForm {
     strengthDeg: resolved.panorama.strengthDeg ?? value.panorama?.strengthDeg ?? EXPORT_DEFAULTS.panorama.strengthDeg[EXPORT_DEFAULTS.panorama.method],
     fillColor: value.panorama?.fillColor?.toLowerCase() ?? null,
     strengthCm: resolved.pointCloud.strengthCm,
+    cloudFillColor: value.pointCloud?.fillColor?.toLowerCase() ?? null,
   };
 }
 
-/** フォームの塗りつぶしの色の解決した値(省いた状態は既定の灰色)。 */
+/** フォームの 2D マスクのべた塗りの色の解決した値(省いた状態は既定の灰色)。 */
 export function formFillColor(form: ExportForm): FillColorValue {
   return form.fillColor ?? EXPORT_DEFAULTS.panorama.fillColor;
+}
+
+/** フォームの点群のべた塗りの色の解決した値(省いた状態は既定の灰色)。 */
+export function formCloudFillColor(form: ExportForm): FillColorValue {
+  return form.cloudFillColor ?? EXPORT_DEFAULTS.pointCloud.fillColor;
 }
 
 /** 隠れの余裕(プロジェクトの値か既定値。画面では変えない)。 */
@@ -47,8 +56,9 @@ export function strengthEnabled(form: ExportForm): boolean {
 }
 
 /**
- * 4 つの設定(方式・強さ・塗りつぶしの色・点群のぼかしの強さ)を書き出し設定に書き込む(blur-settings.ts の writeBlurSettings の規則。
- * 変わらない項目は書かない。ほかの項目(隠れの余裕・知らない項目)は同じ参照のまま渡す)。塗りつぶしは強さを書かない(持っていた値は残す)。
+ * 5 つの設定(方式・強さ・2D マスクのべた塗りの色・点群のぼかしの強さ・点群のべた塗りの色)を書き出し設定に書き込む
+ * (blur-settings.ts の writeBlurSettings の規則。変わらない項目は書かない。ほかの項目(隠れの余裕・知らない項目)は同じ参照のまま渡す)。
+ * べた塗りは強さを書かない(持っていた値は残す)。
  */
 export function writeExportForm(value: ProjectExport, form: ExportForm): ProjectExport {
   return writeBlurSettings(value, {
@@ -56,10 +66,11 @@ export function writeExportForm(value: ProjectExport, form: ExportForm): Project
     ...(form.method === 'fill' ? {} : { strengthDeg: form.strengthDeg }),
     fillColor: form.fillColor,
     strengthCm: form.strengthCm,
+    cloudFillColor: form.cloudFillColor,
   });
 }
 
-/** 設定を変えたか(4 つの解決した値で比べる)。 */
+/** 設定を変えたか(5 つの解決した値で比べる)。 */
 export function formChanged(value: ProjectExport, form: ExportForm): boolean {
   const a = resolveExportSettings(value);
   const b = resolveExportSettings(writeExportForm(value, form));

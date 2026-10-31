@@ -1,4 +1,4 @@
-// renderer/edit/mask-ops.ts(詳細設計 §2.11・§4.26。test-unit/app-edit.yml の UT-600〜UT-603、app-edit-branches.yml の UT-W170)。
+// renderer/edit/mask-ops.ts(詳細設計 §2.11・§4.26。test-unit/app-edit.yml の UT-600〜UT-603、app-edit-branches.yml の UT-W170、app-vertical-volume.yml の UT-1184・UT-1185・UT-1192)。
 import { describe, expect, it } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import {
@@ -12,7 +12,9 @@ import {
   toPolygon,
   type ProjectValue,
 } from '../../../src/renderer/edit/mask-ops.ts';
+import { patchPanorama, patchPointCloud } from '../../../src/renderer/edit/mask-ops.ts';
 import { A, B, deepFreeze, M, near, v0 } from './fixtures.ts';
+import { V1, withoutOrientation, withPlane } from './vertical-fixtures.ts';
 
 const rect = (v: Volume) => v.shape as Extract<Volume['shape'], { type: 'rect' }>;
 
@@ -72,14 +74,30 @@ describe('UT-601 確定の丸めは座標と高さ 0.001 m・角度 1°(Shift �
   });
 });
 
-describe('UT-602 置き終えたボリュームの既定は「ボリューム N」(既存の番号の最大 + 1)・切り取り・ぼかす・床の点 −0.1 m〜+2.0 m', () => {
+describe('UT-602 置き終えたボリュームの既定は「ボリューム N」(既存の番号の最大 + 1)・書き出し設定から写した処理・点の高さ −0.1 m〜+0.1 m', () => {
   it('UT-602 1・2', () => {
     const names = (list: string[]) => list.map((name) => ({ name }));
     expect(nextVolumeName([], 'ボリューム')).toBe('ボリューム 1');
     expect(nextVolumeName(names(['ボリューム 3', 'ボリューム 10', '別名']), 'ボリューム')).toBe('ボリューム 11');
     expect(nextVolumeName(names(['ボリューム 2a', 'ボリューム', 'ボリューム -1']), 'ボリューム')).toBe('ボリューム 1');
     const v = newVolume({ id: crypto.randomUUID(), name: 'ボリューム 1', shape: rect(A), floorZ: 1.25 });
-    expect([v.pointCloud, v.panorama, v.zBottom, v.zTop]).toEqual(['cut', 'blur', 1.15, 3.25]);
+    expect([v.pointCloud, v.panorama, v.zBottom, v.zTop]).toEqual([
+      { method: 'cut', strengthCm: 5, fillColor: '#808080' },
+      { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' },
+      1.15,
+      1.35,
+    ]);
+    const w = newVolume({
+      id: 'w',
+      name: 'w',
+      shape: rect(A),
+      floorZ: 0,
+      exportValue: { panorama: { method: 'mosaic', strengthDeg: 2.5, fillColor: '#ABCDEF' }, pointCloud: { strengthCm: 12, fillColor: 'average' } },
+    });
+    expect([w.pointCloud, w.panorama]).toEqual([
+      { method: 'cut', strengthCm: 12, fillColor: 'average' },
+      { method: 'mosaic', strengthDeg: 2.5, fillColor: '#abcdef' },
+    ]);
     expect(v.id.length).toBeGreaterThan(0);
     expect([A.id, B.id]).not.toContain(v.id);
   });
@@ -124,5 +142,94 @@ describe('UT-W170 値の操作は対象の id が無ければ同じ値(参照)�
     const replaced = replaceMask2d(value, moved);
     expect(replaced.masks2d).toEqual([moved]);
     expect(replaced.volumes).toBe(value.volumes);
+  });
+});
+
+describe('UT-1111 処理の変更は変える項目だけを重ね、キーの順と知らない項目を保ち、変わらなければ同じ参照を返す', () => {
+  it('UT-1111 1. patchPanorama の表(方式を替えると前の方式の既定値のままの強さは新しい方式の既定値へ。色は小文字)', () => {
+    const base = { method: 'gaussian' as const, x: 1, strengthDeg: 1, fillColor: '#808080' };
+    const cases = [
+      patchPanorama(base, { method: 'mosaic' }),
+      patchPanorama({ ...base, strengthDeg: 2.5 }, { method: 'fill' }),
+      patchPanorama(base, { strengthDeg: 3 }),
+      patchPanorama(base, { fillColor: '#ABCDEF' }),
+      patchPanorama({ method: 'none' }, { method: 'gaussian' }),
+    ];
+    expect(cases).toEqual([
+      { method: 'mosaic', x: 1, strengthDeg: 1, fillColor: '#808080' },
+      { method: 'fill', x: 1, strengthDeg: 2.5, fillColor: '#808080' },
+      { method: 'gaussian', x: 1, strengthDeg: 3, fillColor: '#808080' },
+      { method: 'gaussian', x: 1, strengthDeg: 1, fillColor: '#abcdef' },
+      { method: 'gaussian', strengthDeg: 1 },
+    ]);
+    expect(Object.keys(cases[3]!)).toEqual(['method', 'x', 'strengthDeg', 'fillColor']);
+    for (const same of [{ method: 'gaussian' as const }, { strengthDeg: 1 }, { fillColor: '#808080' }, {}]) expect(patchPanorama(base, same)).toBe(base);
+  });
+
+  it('UT-1111 2. patchPointCloud の表', () => {
+    const base = { method: 'cut' as const, strengthCm: 5, fillColor: '#808080', y: 'k' };
+    expect([patchPointCloud(base, { method: 'blur' }), patchPointCloud(base, { strengthCm: 12 }), patchPointCloud(base, { fillColor: 'AVERAGE'.toLowerCase() })]).toEqual([
+      { method: 'blur', strengthCm: 5, fillColor: '#808080', y: 'k' },
+      { method: 'cut', strengthCm: 12, fillColor: '#808080', y: 'k' },
+      { method: 'cut', strengthCm: 5, fillColor: 'average', y: 'k' },
+    ]);
+    for (const same of [{ method: 'cut' as const }, { strengthCm: 5 }, { fillColor: '#808080' }, {}]) expect(patchPointCloud(base, same)).toBe(base);
+  });
+
+  it('UT-1111 3. setVolumeAttrs は処理の変更で A だけを替え、変わらない変更では同じ値を返す', () => {
+    const value = deepFreeze(v0());
+    const a = setVolumeAttrs(value, 'A', { panorama: { method: 'mosaic' }, pointCloud: { strengthCm: 12 } });
+    expect([a.volumes[0]!.panorama, a.volumes[0]!.pointCloud]).toEqual([
+      { method: 'mosaic', strengthDeg: 1, fillColor: '#808080' },
+      { method: 'cut', strengthCm: 12, fillColor: '#808080' },
+    ]);
+    expect(a.volumes[1]).toBe(value.volumes[1]);
+    expect(Object.keys(a.volumes[0]!)).toEqual(Object.keys(A));
+    expect(setVolumeAttrs(value, 'A', { panorama: { method: 'gaussian' }, pointCloud: { fillColor: '#808080' }, name: 'A' })).toBe(value);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §2.22・§4.56・§4.57。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1184・UT-1185・UT-1192) ----
+
+describe('UT-1184 newVolume は面を渡すと垂直で厚み −0.1〜0.1、渡さなければ水平で、どちらも向きを省かずに決まったキーの並びで書く', () => {
+  it('UT-1184 1・2', () => {
+    const shape = { type: 'rect', center: [0, 1.5], width: 2, depth: 1, rotationDeg: 0 } as const;
+    const a = newVolume({ id: 'v1', name: 'ボリューム 1', shape, plane: { origin: [1, 0], headingDeg: 0 }, exportValue: {} });
+    expect(Object.keys(a)).toEqual(['id', 'name', 'orientation', 'plane', 'shape', 'zBottom', 'zTop', 'pointCloud', 'panorama']);
+    expect([a.orientation, a.plane, a.zBottom, a.zTop]).toEqual(['vertical', { origin: [1, 0], headingDeg: 0 }, -0.1, 0.1]);
+    const b = newVolume({ id: 'h1', name: 'h1', shape: { type: 'rect', center: [1, 1], width: 2, depth: 2, rotationDeg: 0 }, floorZ: 1 });
+    expect(Object.keys(b)).toEqual(['id', 'name', 'orientation', 'shape', 'zBottom', 'zTop', 'pointCloud', 'panorama']);
+    expect([b.orientation, b.zBottom, b.zTop]).toEqual(['horizontal', 0.9, 1.1]);
+  });
+});
+
+describe('UT-1185 finalizeVolume は面の origin を 0.001 m に丸め、向きを −180〜180 に畳んで 0.001° に丸め、面の無いボリュームには面を足さない', () => {
+  it('UT-1185 1〜3', () => {
+    const plane = (p: NonNullable<Volume['plane']>) => finalizeVolume(withPlane(V1, p)).plane;
+    expect(plane({ origin: [1.23456, -0.0004], headingDeg: 190.25 })).toEqual({ origin: [1.235, 0], headingDeg: -169.75 });
+    expect(Object.is(plane({ origin: [1.23456, -0.0004], headingDeg: 190.25 })!.origin[1], 0)).toBe(true);
+    expect([plane({ origin: [2, 1], headingDeg: 540 })!.headingDeg, plane({ origin: [2, 1], headingDeg: -180 })!.headingDeg, plane({ origin: [2, 1], headingDeg: 12.34567 })!.headingDeg]).toEqual([180, -180, 12.346]);
+    const e = finalizeVolume({ ...V1, shape: { type: 'rect', center: [0, 1.5], width: 0.04, depth: 1, rotationDeg: 0 }, zTop: -0.245 });
+    expect([rect(e).width, e.zTop]).toEqual([0.05, -0.24]);
+    const f = finalizeVolume(withoutOrientation(V1));
+    expect(Object.keys(f)).not.toContain('orientation');
+    expect(Object.keys(f)).not.toContain('plane');
+  });
+});
+
+describe('UT-1192 多角形にするは垂直でも局所座標の 4 隅を頂点にし、向きと面を変えない', () => {
+  it('UT-1192 1', () => {
+    const value: ProjectValue = { volumes: [V1], masks2d: [], export: {} };
+    const v = toPolygon(value, 'V1').volumes[0]!;
+    expect(v.shape).toEqual({
+      type: 'polygon',
+      points: [
+        [-1, 1],
+        [1, 1],
+        [1, 2],
+        [-1, 2],
+      ],
+    });
+    expect([v.orientation, v.plane, v.zBottom, v.zTop]).toEqual([V1.orientation, V1.plane, V1.zBottom, V1.zTop]);
   });
 });

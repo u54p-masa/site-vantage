@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BundleEditorError, ERROR_CODES, WARNING_CODES } from '../src/errors.ts';
 
-describe('UT-158 ERROR_CODES は 27 種、WARNING_CODES は 14 種で、BundleEditorError は code・params・cause を持つ', () => {
+describe('UT-158 ERROR_CODES は 27 種、WARNING_CODES は 13 種で、BundleEditorError は code・params・cause を持つ', () => {
   it('UT-158 コードの集合が完全一致し、作った例外が code・params・cause を持つ', () => {
     expect(new Set(Object.values(ERROR_CODES))).toEqual(
       new Set([
@@ -18,10 +18,10 @@ describe('UT-158 ERROR_CODES は 27 種、WARNING_CODES は 14 種で、BundleEd
       new Set([
         'DUPLICATE_ENTRY_NAME', 'PANO_NVR_MISSING', 'PANO_INFO_MISSING', 'NVR_NOT_LISTED', 'VISIBILITY_MISSING',
         'PROJECT_SOURCE_NAME_DIFFERS', 'PROJECT_SOURCE_SIZE_DIFFERS', 'MASK2D_NVR_MISSING', 'VOLUME_NOT_VISIBLE',
-        'PROJECT_LEGACY_MIGRATED', 'PROJECT_LEGACY_MIGRATED_PANO_FILL', 'VOLUME_NO_POINTS', 'VOLUME_NO_POINTS_GRAY', 'MASK2D_NOT_VISIBLE',
+        'PROJECT_LEGACY_MIGRATED', 'VOLUME_NO_POINTS', 'VOLUME_NO_POINTS_GRAY', 'MASK2D_NOT_VISIBLE',
       ]),
     );
-    expect(Object.values(WARNING_CODES)).toHaveLength(14);
+    expect(Object.values(WARNING_CODES)).toHaveLength(13);
 
     const cause = new Error('e');
     const error = new BundleEditorError('NVR_HASH', { entry: 'x' }, { cause });

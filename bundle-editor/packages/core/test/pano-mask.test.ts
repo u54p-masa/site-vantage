@@ -1,5 +1,5 @@
 // パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80・UT-W200・UT-W201、
-// test-unit/mask-fill-voxel.yml の UT-896)。
+// test-unit/mask-fill-voxel.yml の UT-896、test-unit/per-volume-settings.yml の UT-1103、test-unit/core-vertical-volume.yml の UT-1172)。
 // 期待の画素の集合は、試験の中で光線と箱・2D マスクの式を素朴に解いて作る(本体の geometry.ts・projection.ts を使わない)。
 import { beforeAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
@@ -14,6 +14,7 @@ import {
   footprintMayEnterMask2d,
   isHidden,
   maskPanoramaWith,
+  panoRanking,
   pixelDirection,
   pixelFootprint,
   type DepthImage,
@@ -25,6 +26,7 @@ import type { PlannedVolume } from '../src/mask/types.ts';
 import { wrapLevelPixel } from '../src/mask/tile-blur.ts';
 import type { PanoMaskJob } from '../src/mask/types.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
+import { normalizeVolume } from '../src/mask/normalize.ts';
 import { InlinePool } from '../src/workers/pool.ts';
 import {
   equirectBoxHits,
@@ -227,8 +229,8 @@ describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印�
     expect(a.tiles.map((t) => t.index)).toEqual(changed);
     expect(a.tiles[0]).toEqual({ index: 11, level: 0, face: null, row: 1, col: 3 });
     expect(a.hits).toEqual({ volumes: [], masks2d: ['M1'] });
-    // 4. gaussian の結果の塗った色は null。
-    expect(a.color).toBeNull();
+    // 4. gaussian の結果の塗った色は空。
+    expect(a.fills).toEqual([]);
     const packed = NvrArchive.parse(Buffer.from(a.bytes), 'equirect');
     expect([...packed.version]).toEqual([0, 0, 2]);
     // 変えたタイル以外(深度の 32 エントリを含む)は元のバイト列のまま。
@@ -264,7 +266,7 @@ describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印�
     expect(outcome.tiles.map((t) => t.index)).toEqual([107]);
     expect(outcome.hits).toEqual({ volumes: [], masks2d: ['M1'] });
     // 4. fill(fillColor は省く)の結果の塗った色は既定の灰色。
-    expect(outcome.color).toEqual([128, 128, 128]);
+    expect(outcome.fills).toEqual([{ ids: ['M1'], rgb: [128, 128, 128] }]);
     NvrArchive.parse(Buffer.from(outcome.bytes), 'equirect').entries.forEach((e, k) => {
       expect(e.data.equals(mixed.entries[k] as Buffer), `k ${k}`).toBe(k !== 107);
     });
@@ -612,7 +614,7 @@ describe('UT-896 パノラマの fill の average は最上段の対象の画素
     expect(count).toBeGreaterThan(0);
     const expected = sum.map((v) => Math.floor(v / count + 0.5));
     if (!r.outcome.changed) throw new Error('変えたはず');
-    expect(r.outcome.color).toEqual(expected);
+    expect(r.outcome.fills).toEqual([{ ids: [mask.id], rgb: expected }]);
     expect(expectPainted(r, expected)).toBeGreaterThan(count);
     expect(new Set(r.targets.changed.map((k) => Math.floor(k / 32)))).toEqual(new Set([0, 1, 2, 3]));
 
@@ -629,7 +631,70 @@ describe('UT-896 パノラマの fill の average は最上段の対象の画素
     expect(r.targets.beforeOf(0).has('0:31:15')).toBe(true);
     expect(r.targets.beforeOf(3).size).toBe(0);
     if (!r.outcome.changed) throw new Error('段 0 を変えたはず');
-    expect(r.outcome.color).toEqual([128, 128, 128]);
+    expect(r.outcome.fills).toEqual([{ ids: ['M1'], rgb: [128, 128, 128] }]);
     expect(expectPainted(r, [128, 128, 128])).toBeGreaterThan(0);
+  });
+});
+
+describe('UT-1103 panoRanking はボリューム(プロジェクトの並び)→ 2D マスクの一覧に重なりの規則の順位を振り、2D マスクは書き出し設定の処理で比べる', () => {
+  const settings = (method: 'gaussian' | 'mosaic' | 'fill', strengthDeg: number | null) =>
+    ({ panorama: { method, strengthDeg, fillColor: '#808080' }, pointCloud: { strengthCm: 5, fillColor: '#808080' }, occlusion: { marginPx: 2, toleranceM: 0.1 } }) as const;
+  const v = (method: 'gaussian' | 'mosaic' | 'fill', strengthDeg: number) => ({ panorama: { method, strengthDeg, fillColor: '#808080' } });
+
+  it('UT-1103 1. 順位の列と byRank の並びが表と完全一致する', () => {
+    const a = panoRanking([v('fill', 1), v('gaussian', 2), v('mosaic', 1), v('gaussian', 1)], 2, settings('gaussian', 2));
+    // 弱い順: V4 g1 < V2 g2 < M1 g2 < M2 g2 < V3 m1 < V1 f(同じ g2 は一覧の後ろが上)。
+    expect([a.volumeRanks, a.maskRanks]).toEqual([
+      [6, 2, 5, 1],
+      [3, 4],
+    ]);
+    expect(a.byRank.map((r) => `${r.kind}:${r.index}`)).toEqual(['volume:3', 'volume:1', 'mask2d:0', 'mask2d:1', 'volume:2', 'volume:0']);
+    const b = panoRanking([v('fill', 1), v('fill', 5)], 1, settings('fill', null));
+    expect([b.volumeRanks, b.maskRanks]).toEqual([[1, 2], [3]]);
+    expect(b.byRank[2]?.process).toEqual({ method: 'fill', strengthDeg: 1.0, fillColor: '#808080' });
+    expect(panoRanking([], 0, settings('gaussian', 1))).toEqual({ volumeRanks: [], maskRanks: [], byRank: [] });
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.55。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1172) ----
+
+describe('UT-1172 パノラマのマスクで垂直のボリュームの対象の画素は、同じ範囲の水平のボリュームと一致する(向き 0° と 90°)', () => {
+  const verticalBox = (origin: readonly [number, number], headingDeg: number): PlannedVolume =>
+    normalizeVolume({
+      id: 'V',
+      name: 'V',
+      orientation: 'vertical',
+      plane: { origin, headingDeg },
+      shape: { type: 'rect', center: [0, 0], width: 2, depth: 2, rotationDeg: 0 },
+      zBottom: -1,
+      zTop: 1,
+      pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' },
+      panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' },
+    });
+  /** 変えたタイルの番号の集合と、タイルごとの対象の画素の集合。 */
+  const pixelsOf = (targets: LevelTargets): { changed: number[]; tiles: Record<number, string[]> } => {
+    const tiles: Record<number, string[]> = {};
+    for (const [index, tile] of targets.tiles) {
+      const set: string[] = [];
+      tile.after.forEach((v, i) => {
+        if (v !== 0) set.push(String(i));
+      });
+      if (set.length > 0) tiles[index] = set;
+    }
+    return { changed: [...targets.changed].sort((x, y) => x - y), tiles };
+  };
+
+  it('UT-1172 1・2. 0°・90° は水平の柱と同じ画素、壁の向こうは変えない', async () => {
+    const nvr = await equirectNvr([{ type: 'plane', axis: 'x', value: 100 }]);
+    const a = await run(nvr, { volumes: [plannedBoxVolume('V', [2, 4], [-1, 1], [-1, 1]) as PlannedVolume] });
+    const b = await run(nvr, { volumes: [verticalBox([3, 0], 0)] });
+    const c = await run(nvr, { volumes: [verticalBox([3, 0], 90)] });
+    const d = await run(nvr, { volumes: [verticalBox([150, 0], 0)] });
+    const expected = pixelsOf(a.targets);
+    expect(expected.changed.length).toBeGreaterThan(0);
+    expect(pixelsOf(b.targets)).toEqual(expected);
+    expect(pixelsOf(c.targets)).toEqual(expected);
+    expect(d.targets.changed).toEqual([]);
+    expect(d.outcome.hits.volumes).toEqual([]);
   });
 });

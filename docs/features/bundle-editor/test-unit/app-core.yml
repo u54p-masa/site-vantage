@@ -47,7 +47,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
-      createEmpty({ fileName: 'site.bundle', size: 10, serial: '123' }).data を JSON で写した値を元に: a. 最上位に extra { k: 1 }、volumes に知らない項目を持つ柱 1 つ(UT-115 の正しい柱に note: "x" を足したもの)を足した値 b. a を path '/p/site.mask.json' 付きで c. version 2 d. volumes が {} の値を path '/p/site.mask.json' 付きで
+      createEmpty({ fileName: 'site.bundle', size: 10, serial: '123' }).data を JSON で写した値を元に: a. 最上位に extra { k: 1 }、volumes に知らない項目を持つ柱 1 つ(UT-115 の正しい柱に note: "x" を足したもの)を足した値 b. a を path '/p/site.mask.json' 付きで c. version 3 d. volumes が {} の値を path '/p/site.mask.json' 付きで
     expected: |-
       1. a・b のインスタンスの data が渡した値と深く等しく、toText() が JSON.stringify(値, null, 2) + "\n" と一致する。
       2. c は BundleEditorError(code PROJECT_VERSION)。

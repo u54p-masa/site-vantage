@@ -1,5 +1,5 @@
 // renderer/view/edit-pointer.ts(詳細設計 §2.11・§4.27・§4.32.2。test-unit/app-edit.yml の UT-W165、app-edit-branches.yml の UT-W191、app-edit-draft.yml の UT-W220、
-// app-cloud-camera.yml の UT-782・UT-W264)。UT-W165・UT-W191 は修飾キーなし・書き出し中でない・クロップのハンドルに当たらない前提。
+// app-cloud-camera.yml の UT-782・UT-W264、app-vertical-volume.yml の UT-1203)。UT-W165・UT-W191 は修飾キーなし・書き出し中でない・クロップのハンドルに当たらない前提。
 import { describe, expect, it, vi } from 'vitest';
 import { CLICK_PX } from '../../../src/renderer/edit/placement.ts';
 import type { EditTool } from '../../../src/renderer/services/edit-store.service.ts';
@@ -219,5 +219,18 @@ describe('UT-W264 EditPointer の修飾キーとクロップの残りの枝: Ctr
       w.pointer.down(0, 0, 0);
       expect(w.pointer.route).toBe(routeOf(tool, false, {}).route);
     }
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.56。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1203) ----
+
+describe('UT-1203 ポインタの振り分けは volumeVertical を矩形の押し方にし、Alt は見回し', () => {
+  it('UT-1203 1', () => {
+    const a = world('volumeVertical', false);
+    a.pointer.down(10, 10, 0);
+    expect(a.pointer.route).toBe('rect');
+    const b = world('volumeVertical', false);
+    b.pointer.down(10, 10, 0, { alt: true });
+    expect(b.pointer.route).toBe('look');
   });
 });

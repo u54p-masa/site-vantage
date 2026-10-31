@@ -4,15 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BLUR_SLIDER_MIN_VIEW_WIDTH } from '../../../src/renderer/edit/blur-settings.ts';
 import { PanoBlurSettings } from '../../../src/renderer/app/pano-blur-settings.ts';
 import { v0 } from '../edit/fixtures.ts';
-import { inputOf, source, tagWith, world } from './component-world.ts';
+import { source, tagWith, world } from './component-world.ts';
 
 /** 部品の保護された口(試験から呼ぶ)。 */
 interface Exposed {
   write(patch: object): void;
-  commitStrength(input: HTMLInputElement): void;
   settings(): { method: string; strengthDeg: number | null; fillColor: string };
   strength(): number;
-  draft: { (): string | null; set(v: string | null): void };
+  parse(text: string): number | null;
   fillText(): string;
   ro(): boolean;
   wide(): boolean;
@@ -27,7 +26,7 @@ const make = (value = v0()) => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('UT-910 道具の行の方式は押した時点で書き、スライダーは input で表示だけを追って change で書き、数値は Enter・blur で書いて不正なら戻し、fill は強さの代わりに色を出す', () => {
+describe('UT-910 道具の行の方式は押した時点で書き、強さは be-strength-input の確定で書き、fill は強さの代わりに色を出す', () => {
   const src = source('pano-blur-settings.ts');
 
   it('UT-910 1. 方式のボタンは押した時点で 1 回書き、aria-pressed は選んでいる 1 つだけ真', () => {
@@ -39,38 +38,29 @@ describe('UT-910 道具の行の方式は押した時点で書き、スライダ
     expect(['gaussian', 'mosaic', 'fill'].map((m) => String(c.settings().method === m))).toEqual(['false', 'true', 'false']);
   });
 
-  it('UT-910 2. スライダーの input は表示だけ、change で 1 回書く', () => {
+  it('UT-910 2. 強さは be-strength-input(スライダーと度の数値)で受け、確定した値を 1 回書く', () => {
     const { w, c } = make();
-    const range = tagWith(src, 'data-testid="blur-strength-range"');
-    expect(range).toContain('(input)="draft.set($any($event.target).value)"');
-    expect(range).toContain('(change)="commitStrength($any($event.target))"');
-    expect(tagWith(src, 'data-testid="blur-strength-input"')).toContain('[value]="draft() ?? strength()"');
-    c.draft.set('2.3');
-    expect([w.setValues.length, c.draft() ?? c.strength()]).toEqual([0, '2.3']);
-    c.commitStrength(inputOf('2.3'));
+    const strength = tagWith(src, 'testId="blur-strength"');
+    expect(strength).toContain('(committed)="write({ strengthDeg: $event })"');
+    expect(strength).toContain('[parse]="parse"');
+    expect(strength).toContain('[value]="strength()"');
+    expect(strength).toContain('unit="°"');
+    c.write({ strengthDeg: 2.3 });
     expect(w.setValues).toHaveLength(1);
     expect(w.value().export.panorama?.strengthDeg).toBe(2.3);
-    expect(c.draft()).toBeNull();
+    expect(c.strength()).toBe(2.3);
   });
 
-  it('UT-910 3. 数値は Enter・blur で確定し、0.1 に丸め、範囲の外は書かずに表示を戻す', () => {
-    const { w, c } = make();
-    const number = tagWith(src, 'data-testid="blur-strength-input"');
-    expect(number).toContain('(keydown.enter)="$any($event.target).blur()"');
-    expect(number).toContain('(blur)="commitStrength($any($event.target))"');
-    c.commitStrength(inputOf('1.26'));
-    expect(w.value().export.panorama?.strengthDeg).toBe(1.3);
-    const bad = inputOf('9');
-    c.commitStrength(bad);
-    expect([w.setValues.length, bad.value]).toEqual([1, '1.3']);
+  it('UT-910 3. 入力の読み方は 0.1 に丸め、範囲の外と数でない値は拒む(parseStrengthDeg)', () => {
+    const { c } = make();
+    expect(['1.26', '9', 'x', '0.1', '5'].map((text) => c.parse(text))).toEqual([1.3, null, null, 0.1, 5]);
   });
 
   it('UT-910 4・5. fill は強さの欄を出さずに色の値を出し、どの書き込みも履歴に入れない', () => {
     // fill の枝(@if (settings().method === 'fill'))の中に強さの欄が無い。
     const fillBranch = src.slice(src.indexOf("@if (settings().method === 'fill') {"), src.indexOf('} @else {'));
     expect(fillBranch).toContain('data-testid="blur-fill-color"');
-    expect(fillBranch).not.toContain('blur-strength-range');
-    expect(fillBranch).not.toContain('blur-strength-input');
+    expect(fillBranch).not.toContain('blur-strength');
     const texts = [undefined, '#1f2a44', 'average'].map((fillColor) => {
       const value = v0();
       const { c } = make({ ...value, export: { ...value.export, panorama: fillColor === undefined ? { method: 'fill' } : { method: 'fill', fillColor } } });
@@ -79,7 +69,7 @@ describe('UT-910 道具の行の方式は押した時点で書き、スライダ
     expect(texts).toEqual(['#808080', '#1f2a44', '平均色']);
     const { w, c } = make();
     c.write({ method: 'mosaic' });
-    c.commitStrength(inputOf('2'));
+    c.write({ strengthDeg: 2 });
     expect([w.setValues.length, w.edit.canUndo()]).toEqual([2, false]);
   });
 });
@@ -99,7 +89,7 @@ describe('UT-911 道具の行の設定はパノラマ表示だけに置き、プ
     w.edit.readOnly.set(true);
     expect(c.ro()).toBe(true);
     const src = source('pano-blur-settings.ts');
-    for (const attr of ["[attr.data-testid]=\"'blur-method-' + m\"", 'data-testid="blur-strength-range"', 'data-testid="blur-strength-input"', 'data-testid="blur-fill-color"']) {
+    for (const attr of ["[attr.data-testid]=\"'blur-method-' + m\"", 'testId="blur-strength"', 'data-testid="blur-fill-color"']) {
       expect(tagWith(src, attr)).toContain('[disabled]="ro()"');
     }
     c.write({ method: 'mosaic' });
@@ -127,10 +117,7 @@ describe('UT-911 道具の行の設定はパノラマ表示だけに置き、プ
       return c.wide();
     };
     expect([at(BLUR_SLIDER_MIN_VIEW_WIDTH - 1), at(BLUR_SLIDER_MIN_VIEW_WIDTH), at(BLUR_SLIDER_MIN_VIEW_WIDTH + 1)]).toEqual([false, true, true]);
-    // 数値の入力は幅の条件の外(@if (wide()) の中はスライダーだけ)。
-    const src = source('pano-blur-settings.ts');
-    const wideBlock = src.slice(src.indexOf('@if (wide()) {'), src.indexOf('}', src.indexOf('@if (wide()) {')));
-    expect(wideBlock).toContain('blur-strength-range');
-    expect(wideBlock).not.toContain('blur-strength-input');
+    // 幅はスライダーだけを隠す(be-strength-input の slider。数値の入力は残る。UT-1110)。
+    expect(tagWith(source('pano-blur-settings.ts'), 'testId="blur-strength"')).toContain('[slider]="wide()"');
   });
 });

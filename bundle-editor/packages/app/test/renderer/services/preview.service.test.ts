@@ -34,7 +34,7 @@ function sink() {
 }
 
 function world() {
-  const value: ProjectValue = { ...v0(), volumes: [A, { ...B, panorama: 'none' }], masks2d: [M, N] };
+  const value: ProjectValue = { ...v0(), volumes: [A, { ...B, panorama: { method: 'none', strengthDeg: 1, fillColor: '#808080' } }], masks2d: [M, N] };
   const f = fakeRequests();
   const view = sink();
   const preview = new PreviewService({ requests: f.requests, value: () => value, summary: () => SUMMARY, decode: async (t) => t.index, sink: () => view.s });
@@ -44,7 +44,7 @@ function world() {
   return { f, view, preview, overlay, value };
 }
 
-describe('UT-619 プレビューは ON の間、契機ごとに今の地点の「ぼかす」ボリュームとその地点の 2D マスクで送り、届いたタイルを差し替え、OFF で元へ戻す', () => {
+describe('UT-619 プレビューは ON の間、契機ごとに今の地点のパノラマへの処理が「無し」以外のボリュームとその地点の 2D マスクで送り、届いたタイルを差し替え、OFF で元へ戻す', () => {
   it('UT-619 1〜4', async () => {
     const w = world();
     w.preview.setPano(P);

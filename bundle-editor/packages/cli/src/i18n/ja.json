@@ -111,6 +111,11 @@
     "plyVertices": "PLY の変えた頂点: {count}(切り取り + 塗り)",
     "volumes": "ボリューム:",
     "colName": "名前",
+    "colOrientation": "向き",
+    "orientationHorizontal": "水平",
+    "orientationVertical": "垂直",
+    "colPanoramaProcess": "パノラマへの処理",
+    "colCloudProcess": "点群への処理",
     "colPanoramas": "パノラマ",
     "colRemoved": "切り取った点",
     "colPainted": "塗った点",
@@ -118,6 +123,22 @@
     "colColor": "色",
     "color": "({r}, {g}, {b})",
     "none": "-",
+    "panoramaMethod": {
+      "gaussian": "ぼかす",
+      "mosaic": "モザイク",
+      "fill": "べた塗り",
+      "none": "無し"
+    },
+    "cloudMethod": {
+      "cut": "切り取り",
+      "blur": "ぼかす",
+      "mosaic": "モザイク",
+      "fill": "べた塗り"
+    },
+    "strengthDeg": "{method} {value}°",
+    "strengthCm": "{method} {value} cm",
+    "fillValue": "{method} {color}",
+    "average": "平均色",
     "report": "レポート: {path}",
     "elapsed": "所要時間: {seconds} 秒",
     "maxRss": "最大メモリ: {megabytes} MB"
@@ -143,8 +164,7 @@
     "PROJECT_SOURCE_SIZE_DIFFERS": "警告: bundle の大きさがプロジェクトファイルの記録と違います(記録 {expected} バイト・実際 {actual} バイト)",
     "MASK2D_NVR_MISSING": "警告: 2D マスクの対象のパノラマに nvr がありません(このマスクは当てません): {id} {entry}",
     "VOLUME_NOT_VISIBLE": "警告: ボリュームがどのパノラマにも見えませんでした: {name}({id})",
-    "PROJECT_LEGACY_MIGRATED": "警告: 前の形のプロジェクトファイルの点群の処理(色のぼかし)を、べた塗りとして読み替えました: {volumes} 個のボリューム",
-    "PROJECT_LEGACY_MIGRATED_PANO_FILL": "警告: 前の形のプロジェクトファイルの点群の処理(色のぼかし)を、べた塗りとして読み替えました: {volumes} 個のボリューム。塗りつぶしの色を平均色にしたため、パノラマの塗りつぶしも灰色から平均色に変わります",
+    "PROJECT_LEGACY_MIGRATED": "警告: 前の版のプロジェクトファイルを読み替えました: {volumes} 個のボリューム",
     "VOLUME_NO_POINTS": "警告: ボリュームの中に点群の点がありませんでした: {name}({id})",
     "VOLUME_NO_POINTS_GRAY": "警告: ボリュームの中に点群の点が無いため、平均色の代わりに灰色にしました: {name}({id})",
     "MASK2D_NOT_VISIBLE": "警告: 2D マスクがどの段の画素にも当たりませんでした: {id}"

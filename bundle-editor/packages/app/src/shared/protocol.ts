@@ -1,5 +1,5 @@
 // 読み取りプロセスの口(MessagePort。詳細設計 §3.10・§3.13)。型の正はこのファイル。
-import type { Mask2d, ProjectExport, Volume } from '@bundle-editor/core/geometry';
+import type { Mask2d, ProjectExport, Volume, VolumePaint } from '@bundle-editor/core/geometry';
 import type { Box3 } from './node-box.ts';
 import type { Vec3 } from './pano-geometry.ts';
 import type { BundleSummary, ProtocolError } from './summary.ts';
@@ -25,6 +25,7 @@ export const OPS = [
   'maskPreview',
   'maskCount',
   'maskCheckOutput',
+  'maskCloudPreview',
 ] as const;
 export type Op = (typeof OPS)[number];
 
@@ -59,17 +60,14 @@ export const APP_WARNING_CODES = {
   SITE_MAP_INFO_UNREADABLE: 'SITE_MAP_INFO_UNREADABLE',
   /** サイト地図を諦めた階(floor の表示名と原因の code。レンダラが 1 階 1 回だけ一覧に足す。§5.16)。 */
   SITE_MAP_UNREADABLE: 'SITE_MAP_UNREADABLE',
-  /** 前の形のプロジェクトの点群の処理を読み替えた(volumes。開いたときに ProjectStore が状態の欄の警告へ出す。§5.37)。 */
+  /** 版 1 のプロジェクトファイルを読み替えた(volumes。開いたときに ProjectStore が状態の欄の警告へ出す。§5.37)。 */
   PROJECT_MIGRATED: 'PROJECT_MIGRATED',
-  /** PROJECT_MIGRATED に加えて、パノラマの塗りつぶしの色が平均色に変わった。 */
-  PROJECT_MIGRATED_PANO_FILL: 'PROJECT_MIGRATED_PANO_FILL',
 } as const;
 export type AppWarningCode = keyof typeof APP_WARNING_CODES;
 
-/** 前の形のプロジェクトの読み替えの結果(core の ProjectMigration と同じ形)。 */
+/** 版 1 のプロジェクトの読み替えの結果(core の ProjectMigration と同じ形)。 */
 export interface ProjectMigrationState {
   readonly volumes: number;
-  readonly panoramaFill: boolean;
 }
 
 /** プロジェクトの状態(どれも隣のパスを添える)。 */
@@ -79,7 +77,7 @@ export type ProjectState =
       readonly kind: 'opened';
       readonly defaultPath: string;
       readonly path: string;
-      /** 前の形を読み替えた後の値(§5.37)。 */
+      /** 版 1 を読み替えた後の値(§5.37)。 */
       readonly value: unknown;
       /** 読み替えの結果(読み替えたボリュームの数とパノラマの塗りつぶしの色が変わったか。無ければ null)。 */
       readonly migration: ProjectMigrationState | null;
@@ -147,6 +145,18 @@ export interface MaskOverlayValue {
   readonly invalid: readonly string[];
 }
 
+/** 点群のプレビューの塗り方 1 つ(id は要求のボリュームの id。ヘルパーの base64 を読み取りプロセスが配列に戻したもの。詳細設計 §3.13・§4.51)。 */
+export interface MaskCloudPaint {
+  readonly id: string;
+  readonly paint: VolumePaint;
+}
+
+export interface MaskCloudPreviewValue {
+  readonly paints: readonly MaskCloudPaint[];
+  /** 正規化できなかったボリュームの id。 */
+  readonly invalid: readonly string[];
+}
+
 export interface MaskCheckOutputValue {
   readonly output: string;
   readonly report: string;
@@ -187,6 +197,8 @@ export interface OpTypes {
   maskCount: { args: { readonly volumes: readonly Volume[]; readonly occlusion: ProjectExport['occlusion'] }; value: undefined };
   /** bundle・保存したプロジェクトファイル・出力のパス → checkExportOutput の結果。 */
   maskCheckOutput: { args: { readonly bundle: string; readonly project: string; readonly output: string }; value: MaskCheckOutputValue };
+  /** 集計の要るボリューム(id は呼び手の鍵)→ その塗り方(書き出しと同じ求め方。§4.52)。 */
+  maskCloudPreview: { args: { readonly volumes: readonly Volume[] }; value: MaskCloudPreviewValue };
 }
 
 export interface RequestMessage<O extends Op = Op> {

@@ -76,8 +76,8 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 | code | params | 出す時 |
 |---|---|---|
 | `MASK2D_NVR_MISSING` | `id`・`dataset`・`panorama`(元の桁の文字列)・`entry` | 計画のとき。そのマスクは当てない |
-| `VOLUME_NOT_VISIBLE` | `id`・`name` | 書き終えた後。`panorama` が `blur` で、どのパノラマにも対象の画素を持たなかった |
-| `PROJECT_LEGACY_MIGRATED`・`PROJECT_LEGACY_MIGRATED_PANO_FILL` | `volumes`(読み替えたボリュームの数) | 開いた後。前の形の点群の処理を読み替えた(§2.6)。パノラマの塗りつぶしの色が平均色に変わったときは後者 |
+| `VOLUME_NOT_VISIBLE` | `id`・`name` | 書き終えた後。パノラマへの処理が「無し」以外で、どのパノラマにも対象の画素を持たなかった |
+| `PROJECT_LEGACY_MIGRATED` | `volumes`(読み替えたボリュームの数) | 開いた後。版 1 のプロジェクトファイルを読み替えた(§2.6) |
 | `VOLUME_NO_POINTS`・`VOLUME_NO_POINTS_GRAY` | `id`・`name` | 書き終えた後。八分木の点が中に 1 つも無かった。平均色の `fill` で灰色にしたときは後者 |
 | `MASK2D_NOT_VISIBLE` | `id` | 書き終えた後。どの段でも対象の画素を持たなかった |
 
@@ -140,10 +140,11 @@ core が投げる例外は `BundleEditorError` だけで、`code`(下表)・`par
 | `overlay` | `pano`(データセットと番号)・`volumes`(`[{ id, key, volume }]`。プロジェクトの形)・`occlusion`・`level`・`coarse` → 型・段の大きさ・`volumes: [{ id, rects: [{ face, x, y, width, height, classes }] }]`・`invalid`(正規化できなかった id) | 急ぐ |
 | `preview` | `pano`・`volumes`・`masks2d`・`export` → `tiles: [{ index, mime, data }]` | 急ぐ |
 | `checkOutput` | `input`・`project`・`output` → `checkExportOutput` の結果 | 急ぐ |
+| `cloudPreview` | `volumes`(`[{ id, volume }]`)→ `paints`・`invalid`(点群のプレビューの塗り方。§4.51) | 急ぐ |
 | `count` | `volumes`(`[{ key, volume }]`)・`occlusion`・`items: [{ pano, keys }]` → 値なし(全 item の `counted` を出した後) | 後回し |
 
 - バイト列(`classes` の区分・`data` のタイル)は base64 の文字列で載せる。
-- 差し替え: 急ぐ worker は同時に 1 つの要求だけを走らせ、着手前の要求は op ごとに最後の 1 つだけ持つ(着手の順は `checkOutput` → `overlay` → `preview`)。差し替えられた要求と、取り消された着手前の要求は `ABORTED`。走っている `preview` の取り消しは `signal` で中断する。`count` は新しい `count` が来たら前のものを中断して `ABORTED` にする(中断は地点の区切りで見る)。
+- 差し替え: 急ぐ worker は同時に 1 つの要求だけを走らせ、着手前の要求は op ごとに最後の 1 つだけ持つ(着手の順は `checkOutput` → `overlay` → `preview` → `cloudPreview`)。差し替えられた要求と、取り消された着手前の要求は `ABORTED`。走っている `preview` の取り消しは `signal` で中断する。`count` は新しい `count` が来たら前のものを中断して `ABORTED` にする(中断は地点の区切りで見る)。
 - 正規化(`normalizeVolume`・`normalizeMask2d`)と既定値の解決(`resolveExportSettings`)は worker が行う。鍵は受けたものを返すだけで作らない。
 - 終わり方: 標準入力の終わりで worker を止めて bundle を閉じ、0 で終える。SIGINT も同じ。何も書かない(作業領域を作らない)ので後片付けは無い。
 - `count` の item の地点が nvr を読めないときは、その item に `error` を付けた `counted` を出して続ける(要求は失敗にしない)。`overlay`・`preview` の地点が読めないときは、その要求を core のコードで失敗させる。
@@ -189,15 +190,15 @@ export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能
 
 | キー | 内容 |
 |---|---|
-| `version` | 1 |
+| `version` | 2 |
 | `source` | `fileName`・`size`・`serial`(開いた bundle の値) |
 | `project` | `fileName`(フォルダを含まない)・`sha256`(読んだバイト列の 16 進小文字) |
 | `output` | `fileName`・`size` |
-| `settings` | 既定値で埋め、前の形を読み替えた `panorama.method`・`panorama.strengthDeg`(`fill` は null)・`panorama.fillColor`(小文字の `#rrggbb` か `average`)・`pointCloud.strengthCm`・`occlusion.marginPx`・`occlusion.toleranceM` |
+| `settings` | 既定値で埋め、版 1 を読み替えた `panorama.method`・`panorama.strengthDeg`(`fill` は null)・`panorama.fillColor`(小文字の `#rrggbb` か `average`)・`pointCloud.strengthCm`・`pointCloud.fillColor`・`occlusion.marginPx`・`occlusion.toleranceM`。`panorama` は 2D マスクに当てた値と新しいボリュームの既定、`pointCloud` は新しいボリュームの既定 |
 | `startedAt`・`elapsedMs` | 開始の時刻(ミリ秒までの UTC の ISO 8601)・レポートを組んだ時までの時間 |
-| `panoramas[]` | `dataset`(フォルダ名)・`index`(数)・`entry`・`volumes[]`・`masks2d[]`(当たった id。プロジェクトの並び)・`tiles[]`(`index`・`level`・`face`(正距円筒は null)・`row`・`col`。`index` の昇順)・`color`(方式が `fill` のとき塗った 8 ビットの `[r, g, b]`。平均色なら求めた色。ほかの方式は null) |
+| `panoramas[]` | `dataset`(フォルダ名)・`index`(数)・`entry`・`volumes[]`・`masks2d[]`(当たった id。プロジェクトの並び)・`tiles[]`(`index`・`level`・`face`(正距円筒は null)・`row`・`col`。`index` の昇順)・`fills[]`(べた塗りを当てたマスクと色。1 件は `ids`(ボリュームは 1 つ、2D マスクは当てた id を並べる)と `rgb`(塗った 8 ビットの `[r, g, b]`。平均色なら求めた色)。ボリュームのプロジェクトの並び、続けて 2D マスクの 1 件。当てていなければ空) |
 | `pointClouds[]` | `dataset`・`nodes[]`(`name`・`pointsBefore`・`pointsAfter`・`paintedPoints`・`keptOne`。元の offset の順)・`ply`(`verticesBefore`・`verticesAfter`・`paintedVertices`。PLY が無い・変えなければ null) |
-| `volumes[]` | `id`・`name`・`pointCloud`(点群への処理)・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`fill` だけで、ほかは null) |
+| `volumes[]` | `id`・`name`・`panorama`(`method`・`strengthDeg`・`fillColor`)・`pointCloud`(`method`・`strengthCm`・`fillColor`。どちらも既定値で埋め、版 1 を読み替えた値。§2.21)・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`fill` だけで、ほかは null) |
 | `warnings[]` | `code`・`params`(export の間に出た全部の警告。01 の警告を含む) |
 
 - 載せるのは変えたものだけ(機能設計 §3.14)。`panoramas[]` は zip の中の nvr の順、`pointClouds[]` はデータセットの並びで、ノードか PLY のどちらかを変えたものだけ。`volumes[]` は全部のボリュームをプロジェクトの並びで載せる。
@@ -216,7 +217,7 @@ export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能
 | `usage` | 引数の誤り。キーは commander のエラーコード(`commander.unknownOption` → `usage.unknownOption` の形)。`usage.missingMandatoryOptionValue` は `{option}` に commander が渡す Option の `flags`(`--project <mask.json>` など)を差し込む(`main.ts` の Command の派生で受けて `UsageError` にする) |
 | `inspect` | 表の見出し・列名・「なし」・合計・パノラマの型の表示名 |
 | `roundtrip` | 種類名・列名・不一致の箇所の書式・検証・所要時間・最大メモリ・一致 / 不一致の結論 |
-| `export` | 書き出しの結果(書いた bundle、変えたパノラマの数、段ごとのタイルの数、変えたノード・切り取り・塗りの点の数、PLY の変えた頂点の数(切り取り + 塗り)、ボリュームの表の見出しと行、レポートのパス、所要時間、最大メモリ)。キーの名前の正は `ja.json` |
+| `export` | 書き出しの結果(書いた bundle、変えたパノラマの数、段ごとのタイルの数、変えたノード・切り取り・塗りの点の数、PLY の変えた頂点の数(切り取り + 塗り)、ボリュームの表の見出しと行(名前・パノラマへの処理・点群への処理・写ったパノラマ・数・色。処理は方式の表示名 `export.panoramaMethod`・`export.cloudMethod` に、ぼかす・モザイクは強さ(度は小数 1 桁、cm は整数)、べた塗りは色(平均色は `export.average`)を添える。`commands/export.ts` の `panoramaProcessText`・`cloudProcessText`)、レポートのパス、所要時間、最大メモリ)。キーの名前の正は `ja.json` |
 | `init` | 完了の表示 |
 | `progress` | 段階名(`aggregate` は「色の集計」)と進捗の行 |
 | `warning` | `warning.<警告コード>` |

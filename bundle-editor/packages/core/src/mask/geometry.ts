@@ -30,11 +30,24 @@ export function pointInPolygon(polygon: readonly Point2[], x: number, y: number)
   return inside;
 }
 
-/** 点(サイト座標)が柱の中か。高さ → 外接矩形 → 多角形の順で見る(境界は中)。 */
+/**
+ * 点(サイト座標)が柱の中か。柱の写像(frame)で局所座標へ直してから、高さ → 外接矩形 → 多角形の順で見る(境界は中。詳細設計 §4.55)。
+ * 局所座標への直し方は frame.ts の toLocal と同じ式で、点ごとに呼ばれるので配列を作らずに書く。
+ */
 export function pointInPrism(prism: Prism, p: Vec3): boolean {
-  const [x, y, z] = p;
+  let x = p[0];
+  let y = p[1];
+  let z = p[2];
+  const f = prism.frame;
+  if (f !== undefined && f !== null) {
+    const dx = x - f.origin[0];
+    const dy = y - f.origin[1];
+    x = dx * f.cos + dy * f.sin;
+    y = z;
+    z = dx * f.sin - dy * f.cos;
+  }
   if (z < prism.zBottom || z > prism.zTop) return false;
-  const { min, max } = prism.box;
+  const { min, max } = prism.bounds ?? prism.box;
   if (x < min[0] || x > max[0] || y < min[1] || y > max[1]) return false;
   return pointInPolygon(prism.polygon, x, y);
 }
@@ -44,12 +57,21 @@ let rayScratch = new Float64Array(16);
 
 /**
  * 視線 origin + t · dir(t ≥ 0)が柱に入る最初の距離 t_in(dir の長さを単位にする)。当たらなければ null。
+ * 柱の写像(frame)で起点と向きを局所座標へ直してから(回転と平行移動だけなので t の単位は変わらない。詳細設計 §4.55)、
  * z の板で [t0, t1] を、xy の直線と各辺の交点で多角形の中の区間を求め、両方と t ≥ 0 の共通部分の最小を t_in とする。
  * 視線が鉛直(xy の成分が 0)なら原点の xy の内外だけで決める。カメラが柱の中なら 0。
  */
 export function rayEntry(prism: Prism, origin: Vec3, dir: Vec3): number | null {
-  const [ox, oy, oz] = origin;
-  const [dx, dy, dz] = dir;
+  let [ox, oy, oz] = origin;
+  let [dx, dy, dz] = dir;
+  const f = prism.frame;
+  if (f !== undefined && f !== null) {
+    // frame.ts の toLocal・dirToLocal と同じ式(frame.ts は geometry.ts を読むので、ここからは読まない)。
+    const px = ox - f.origin[0];
+    const py = oy - f.origin[1];
+    [ox, oy, oz] = [px * f.cos + py * f.sin, oz, px * f.sin - py * f.cos];
+    [dx, dy, dz] = [dx * f.cos + dy * f.sin, dz, dx * f.sin - dy * f.cos];
+  }
   // z の板。
   let z0 = Number.NEGATIVE_INFINITY;
   let z1 = Number.POSITIVE_INFINITY;

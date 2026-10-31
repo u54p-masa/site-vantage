@@ -1,7 +1,10 @@
 // 2D 地図を描く(詳細設計 §4.24)。描き直しは次のアニメーションフレームで 1 回にまとめる。
 // 暗い地を塗ってから、サイト地図ならタイルを source-over で描き、占有図ならその階の地図を lighten で重ねる(明るい方を採る)。
 // 円はデータセットの色で塗り(普通 → カーソル → 今の地点の順)、扇の後に「#」が ON のデータセットの番号を描く(詳細設計 §4.37・§5.33)。
+// ボリュームは階の輪郭とクロップの外形の後、円の前に描く(円と扇を隠さない。詳細設計 §4.58)。
 import { applyAffine, fanOf, multiplyAffine, type Affine, type MapModel } from './map-model.ts';
+import { bandStroke, BAND_MIN_PX, type MapVolumeFigure } from './map-volumes.ts';
+import { EDIT_COLORS } from '../edit/edit-look.ts';
 import { isMarkerPoint } from '../../shared/floors.ts';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 import { CROP_COLOR } from '../view/crop-box.ts';
@@ -40,6 +43,13 @@ export interface MapDrawState {
   readonly colors: ReadonlyMap<number, string>;
   /** 番号を出すデータセットの位置(「#」)。 */
   readonly numbered: ReadonlySet<number>;
+  /** 重ねるボリューム(表示中の階と重なるもの。選択中が最後。§4.58)。 */
+  readonly volumes: readonly MapVolumeFigure[];
+}
+
+/** 色の数値(0xrrggbb)→ CSS の色。 */
+export function cssColor(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
 }
 
 export class MapRenderer {
@@ -137,6 +147,36 @@ export class MapRenderer {
       });
       ctx.closePath();
       ctx.stroke();
+    }
+
+    // ボリューム: 水平は輪郭の線、垂直は帯を塗る(画面で 2 px より細ければ太さ 2 px の中線)。選択中は強調色、ほかは灰青。
+    const pxPerM = Math.hypot(view.a, view.b);
+    for (const fig of state.volumes) {
+      const color = cssColor(fig.selected ? EDIT_COLORS.accent : EDIT_COLORS.other);
+      const path = (points: readonly (readonly [number, number])[], close: boolean): void => {
+        ctx.beginPath();
+        points.forEach(([x, y], i) => {
+          const [sx, sy] = applyAffine(view, x, y);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        if (close) ctx.closePath();
+      };
+      if (fig.kind === 'outline') {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = fig.selected ? 2 : 1.5;
+        path(fig.points, true);
+        ctx.stroke();
+      } else if (bandStroke(fig.thickness, pxPerM) === 'line') {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = BAND_MIN_PX;
+        path(fig.midline, false);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = color;
+        path(fig.corners, true);
+        ctx.fill();
+      }
     }
 
     // 円: 出す地点(isMarkerPoint と表示中の階)を、普通の円 → カーソルを載せた円 → 今の地点の円の順に描く(強調の輪を他の円で隠さない)。

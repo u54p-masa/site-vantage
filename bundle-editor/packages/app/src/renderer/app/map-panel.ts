@@ -1,11 +1,15 @@
 // 2D 地図(機能設計 §2.13・詳細設計 §4.24・§5.16)。表示中の階は FloorService の displayFloor で、地図に階の切り替えは置かない。
 // 素材は表示中の階のサイト地図(maps-<階>.nvr。諦めていなければ)、無ければその階に置く占有図、どちらも無ければマーカーと階の輪郭だけ。
+// ボリュームは EditStore の値(ドラッグ中は今の形に差し替え)と選択から、表示中の階と重なるものを重ねる(詳細設計 §4.58)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { APP_WARNING_CODES } from '../../shared/protocol.ts';
 import { parseQuadtree, type QuadNode } from '../../shared/site-map.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
 import { MapModel, hitMarker, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp } from '../map/map-model.ts';
 import { MapRenderer, type SiteTileDraw } from '../map/map-renderer.ts';
+import { mapVolumeFigures, type MapVolumeFigure } from '../map/map-volumes.ts';
+import { EditStore } from '../services/edit-store.service.ts';
+import type { Volume } from '@bundle-editor/core/geometry';
 import { SiteMapLayer } from '../map/site-map-layer.ts';
 import { byDistance, chooseLevel, drawPlan, tilePlacement, treeBounds, visibleTargets } from '../map/site-map-plan.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
@@ -51,6 +55,7 @@ export class MapPanel implements OnDestroy {
   readonly #cloudView = inject(CloudViewService);
   readonly #floors = inject(FloorService);
   readonly #style = inject(DatasetStyleService);
+  readonly #edit = inject(EditStore);
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   readonly #model = new MapModel();
   #renderer: MapRenderer | null = null;
@@ -134,6 +139,29 @@ export class MapPanel implements OnDestroy {
       this.#style.numbered();
       untracked(() => this.#redraw());
     });
+    // ボリューム: 値・選択・ドラッグが変わったら描き直す(§4.58)。
+    effect(() => {
+      this.#edit.value();
+      this.#edit.selection();
+      this.#edit.drag();
+      untracked(() => this.#redraw());
+    });
+  }
+
+  /** 地図に重ねるボリューム(編集の値が無い間は描かない。ドラッグ中は今の形に差し替える)。 */
+  #volumes(): MapVolumeFigure[] {
+    const value = this.#edit.value();
+    if (value === null) return [];
+    const drag = this.#edit.drag();
+    const volumes = value.volumes.map((v) => (drag !== null && drag.id === v.id ? (drag.current as Volume) : v));
+    const index = this.#model.floor;
+    const floor = index === null ? null : (this.session.summary()?.floors[index] ?? null);
+    try {
+      return mapVolumeFigures(volumes, floor === null ? null : { zMin: floor.zMin, zMax: floor.zMax }, this.#edit.selection()?.id ?? null);
+    } catch {
+      // 面の無い垂直のボリューム(検査を通った値では起きない)は描かない。
+      return [];
+    }
   }
 
   #onSummary(summary: BundleSummary | null): void {
@@ -252,6 +280,7 @@ export class MapPanel implements OnDestroy {
         crop: this.#nav.mode() === 'cloud' && crop !== null ? cropOutline(crop) : null,
         colors: this.#style.colors(),
         numbered: this.#style.numbered(),
+        volumes: this.#volumes(),
       };
     });
   }

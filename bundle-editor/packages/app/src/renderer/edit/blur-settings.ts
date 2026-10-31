@@ -1,7 +1,8 @@
-// ぼかしの設定(詳細設計 §2.19・§4.41・§4.42・機能設計 §2.21.1・§2.23・§2.26)。DOM を持たない純関数。
-// 入力の文字列 → 強さ(度・cm)の確定値か拒否、書き出し設定への書き込み、塗りつぶしの色の見本の表、押せるかの判定。
-// 書き出し設定は道具の行・属性の欄・書き出しのダイアログの 3 か所が同じ値(ProjectStore.value の export)を読むので、
+// ぼかしの設定(詳細設計 §2.19・§4.41・§4.49・機能設計 §2.21.1・§2.23・§2.26)。DOM を持たない純関数。
+// 入力の文字列 → 強さ(度・cm)の確定値か拒否、書き出し設定への書き込み、べた塗りの色の見本の表、押せるかの判定。
+// 書き出し設定は道具の行と書き出しのダイアログの 2 か所が同じ値(ProjectStore.value の export)を読むので、
 // 書き込みの規則はここだけが守る。既定値は core の EXPORT_DEFAULTS を幾何の入口から読む(2 か所目を持たない)。
+// ボリュームの処理の値(属性の欄)の書き込みは mask-ops.ts の patchPanorama・patchPointCloud が守る。
 import {
   EXPORT_DEFAULTS,
   resolveExportSettings,
@@ -10,7 +11,6 @@ import {
   STRENGTH_DEG_MAX,
   type PanoramaMethod,
   type ProjectExport,
-  type Volume,
 } from '@bundle-editor/core/geometry';
 
 /** 強さ(視角の度)の下限と刻み(機能設計 §2.21.1)。上限は core の STRENGTH_DEG_MAX。 */
@@ -22,6 +22,9 @@ export const STRENGTH_DEG_STEP = 0.1;
  * 抑えて折り返す(edit-toolbar.ts)ので、折り返した 2 行目に方式・スライダー・数値が収まる幅を目安にした(1600 × 1000 の窓でビューは約 980 px)。
  */
 export const BLUR_SLIDER_MIN_VIEW_WIDTH = 800;
+
+/** 属性の欄でスライダーを隠す欄の幅(px。仮の値。機能設計 §2.23。数値の入力と単位・ドロップダウンが 1 行に収まる幅)。 */
+export const ATTR_SLIDER_MIN_WIDTH = 220;
 
 /** 塗りつぶしの色の値(小文字の `#rrggbb` か `average`)。 */
 export type FillColorValue = string;
@@ -79,12 +82,14 @@ export function strengthAfterSwitch(from: PanoramaMethod, to: PanoramaMethod, st
   return before !== null && after !== null && strengthDeg === before ? after : strengthDeg;
 }
 
-/** 書き出し設定へ書く項目(省いた項目は書かない)。fillColor の null は「既定に戻す」(項目を消す)。 */
+/** 書き出し設定へ書く項目(省いた項目は書かない)。fillColor・cloudFillColor の null は「既定に戻す」(項目を消す)。 */
 export interface BlurSettingsPatch {
   readonly method?: PanoramaMethod;
   readonly strengthDeg?: number;
   readonly fillColor?: FillColorValue | null;
   readonly strengthCm?: number;
+  /** 新しいボリュームの点群のべた塗りの色の既定(export.pointCloud.fillColor)。 */
+  readonly cloudFillColor?: FillColorValue | null;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -93,7 +98,7 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
  * 書き出し設定に書き込む(詳細設計 §2.19)。項目ごとに、解決した値(resolveExportSettings)が変わるときだけ書く。
  * ほかの項目と知らない項目は同じ参照のまま渡し、キーの順を保つ(無かった項目は末尾に足す)。何も変わらなければ value をそのまま返す。
  * - 方式を変えたとき、強さが前の方式の既定値のままなら新しい方式の既定値に替える。fill へ変えても strengthDeg は消さない。
- * - fillColor の null は項目を消す(塗るのは既定の灰色)。消して export.panorama が空になったら枠ごと消す。
+ * - fillColor・cloudFillColor の null は項目を消す(塗るのは既定の灰色)。消して export.panorama・export.pointCloud が空になったら枠ごと消す。
  * - 色は小文字で書く。
  */
 export function writeBlurSettings(value: ProjectExport, patch: BlurSettingsPatch): ProjectExport {
@@ -130,11 +135,24 @@ export function writeBlurSettings(value: ProjectExport, patch: BlurSettingsPatch
     if (color !== resolved.panorama.fillColor) setPanorama('fillColor', color);
   }
 
-  let pointCloud = value.pointCloud;
+  let pointCloud: Mutable<NonNullable<ProjectExport['pointCloud']>> | undefined = value.pointCloud;
   let pointCloudChanged = false;
   if (patch.strengthCm !== undefined && patch.strengthCm !== resolved.pointCloud.strengthCm) {
     pointCloud = { ...(pointCloud ?? {}), strengthCm: patch.strengthCm };
     pointCloudChanged = true;
+  }
+  if (patch.cloudFillColor === null) {
+    if (pointCloud?.fillColor !== undefined) {
+      const { fillColor: _fillColor, ...rest } = pointCloud;
+      pointCloud = rest;
+      pointCloudChanged = true;
+    }
+  } else if (patch.cloudFillColor !== undefined) {
+    const color = patch.cloudFillColor.toLowerCase();
+    if (color !== resolved.pointCloud.fillColor) {
+      pointCloud = { ...(pointCloud ?? {}), fillColor: color };
+      pointCloudChanged = true;
+    }
   }
 
   if (!panoramaChanged && !pointCloudChanged) return value;
@@ -147,7 +165,14 @@ export function writeBlurSettings(value: ProjectExport, patch: BlurSettingsPatch
       out = { ...out, panorama };
     }
   }
-  if (pointCloudChanged) out = { ...out, pointCloud };
+  if (pointCloudChanged) {
+    if (pointCloud === undefined || Object.keys(pointCloud).length === 0) {
+      const { pointCloud: _pointCloud, ...rest } = out;
+      out = rest;
+    } else {
+      out = { ...out, pointCloud };
+    }
+  }
   return out as ProjectExport;
 }
 
@@ -156,14 +181,9 @@ export function settingsEditable(readOnly: boolean): boolean {
   return !readOnly;
 }
 
-/** 塗りつぶしの色を押せるか(書き出しのダイアログ): 方式が塗りつぶしか、べた塗りのボリュームがあるとき。 */
-export function fillColorEnabled(method: PanoramaMethod, volumes: readonly Pick<Volume, 'pointCloud'>[]): boolean {
-  return method === 'fill' || volumes.some((v) => v.pointCloud === 'fill');
-}
-
-/** 点群のぼかしの強さを押せるか(書き出しのダイアログ): ぼかす・モザイクのボリュームがあるとき。 */
-export function cloudStrengthEnabled(volumes: readonly Pick<Volume, 'pointCloud'>[]): boolean {
-  return volumes.some((v) => v.pointCloud === 'blur' || v.pointCloud === 'mosaic');
+/** 2D マスクのべた塗りの色を押せるか(書き出しのダイアログ): 方式がべた塗りのときだけ(機能設計 §2.26)。 */
+export function fillColorEnabled(method: PanoramaMethod): boolean {
+  return method === 'fill';
 }
 
 /** 道具の行でスライダーを出すか(ビューの幅がしきい値以上)。 */
@@ -171,12 +191,17 @@ export function sliderVisible(viewWidth: number): boolean {
   return viewWidth >= BLUR_SLIDER_MIN_VIEW_WIDTH;
 }
 
+/** 属性の欄でスライダーを出すか(欄の幅がしきい値以上)。 */
+export function attrSliderVisible(width: number): boolean {
+  return width >= ATTR_SLIDER_MIN_WIDTH;
+}
+
 /** 色を選ぶ枠に渡す見本(値と表示名)。t は辞書の引き方(`edit.fillSwatch.<key>`)。 */
 export function fillPickerSwatches(t: (key: string) => string): readonly { readonly value: string; readonly label: string }[] {
   return FILL_SWATCHES.map((s) => ({ value: s.value, label: t(`edit.fillSwatch.${s.key}`) }));
 }
 
-/** 塗りつぶしの色の値の表示(`#rrggbb` はそのまま、average は辞書の「平均色」)。 */
+/** べた塗りの色の値の表示(`#rrggbb` はそのまま、average は辞書の「平均色」)。 */
 export function fillColorText(fillColor: FillColorValue, t: (key: string) => string): string {
   return fillColor === 'average' ? t('edit.fillAverage') : fillColor;
 }

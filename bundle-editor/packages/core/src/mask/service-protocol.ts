@@ -2,6 +2,7 @@
 // 幾何の入口(geometry.ts)から export type で出す。バイト列(区分・タイル)は base64 の文字列で載せる。
 import type { ErrorCode, ErrorParams } from '../errors.ts';
 import type { Mask2d, ProjectExport, Volume } from '../project/schema.ts';
+import type { VoxelGrid } from './voxel.ts';
 
 /** パノラマの地点(データセットのフォルダ名とパノラマの番号)。 */
 export interface ServicePano {
@@ -58,6 +59,25 @@ export interface PreviewValue {
   readonly tiles: readonly { readonly index: number; readonly mime: string; readonly data: string }[];
 }
 
+/** 点群のプレビューの塗り方を求めるボリューム(集計の要るものだけ。id は呼び手が付けた鍵。詳細設計 §3.5.2・§4.51)。 */
+export interface CloudPreviewArgs {
+  readonly volumes: readonly { readonly id: string; readonly volume: Volume }[];
+}
+
+/**
+ * ボリューム 1 つの塗り方。べた塗りは 8 ビットの色、ぼかす・モザイクはボクセルの格子と色の表(VoxelColorTable の keys(Float64Array)・
+ * colors(Uint32Array)のバイト列をそのまま base64 にしたもの。capacity は表の大きさ)。
+ */
+export type CloudPreviewPaintLine =
+  | { readonly id: string; readonly kind: 'color'; readonly rgb: readonly [number, number, number] }
+  | { readonly id: string; readonly kind: 'voxel'; readonly grid: VoxelGrid; readonly capacity: number; readonly keys: string; readonly colors: string };
+
+export interface CloudPreviewValue {
+  readonly paints: readonly CloudPreviewPaintLine[];
+  /** 正規化できなかったボリュームの id。 */
+  readonly invalid: readonly string[];
+}
+
 export interface CheckOutputArgs {
   readonly input: string;
   readonly project: string;
@@ -81,6 +101,7 @@ export type ServiceRequest =
   | { readonly t: 'req'; readonly id: number; readonly op: 'preview'; readonly args: PreviewArgs }
   | { readonly t: 'req'; readonly id: number; readonly op: 'checkOutput'; readonly args: CheckOutputArgs }
   | { readonly t: 'req'; readonly id: number; readonly op: 'count'; readonly args: CountArgs }
+  | { readonly t: 'req'; readonly id: number; readonly op: 'cloudPreview'; readonly args: CloudPreviewArgs }
   | { readonly t: 'cancel'; readonly id: number };
 
 export interface ServiceError {
@@ -90,7 +111,7 @@ export interface ServiceError {
 
 export type ServiceResponse =
   | { readonly t: 'ready' }
-  | { readonly t: 'res'; readonly id: number; readonly ok: true; readonly value: OverlayValue | PreviewValue | CheckOutputValue | null }
+  | { readonly t: 'res'; readonly id: number; readonly ok: true; readonly value: OverlayValue | PreviewValue | CloudPreviewValue | CheckOutputValue | null }
   | { readonly t: 'res'; readonly id: number; readonly ok: false; readonly error: ServiceError }
   | { readonly t: 'counted'; readonly id: number; readonly pano: ServicePano; readonly hits: readonly string[]; readonly examinedTiles: number }
   | { readonly t: 'counted'; readonly id: number; readonly pano: ServicePano; readonly error: ServiceError }

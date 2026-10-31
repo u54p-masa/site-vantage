@@ -22,6 +22,7 @@ import { ExportSession } from './services/export-session.service.ts';
 import { HitCountService } from './services/hit-count.service.ts';
 import { OverlayService } from './services/overlay.service.ts';
 import { PreviewService, type PreviewTileSink } from './services/preview.service.ts';
+import { CloudPreviewService, type CloudPreviewSink } from './services/cloud-preview.service.ts';
 
 export const BRIDGE = new InjectionToken<BundleEditorBridge>('BRIDGE');
 
@@ -47,6 +48,12 @@ export interface PreviewSinkRef {
   sink: PreviewTileSink | null;
 }
 export const PREVIEW_SINK = new InjectionToken<PreviewSinkRef>('PREVIEW_SINK');
+
+/** 点群のプレビューの判定を当てる口(ビューができたら Viewport が入れる。詳細設計 §4.52)。 */
+export interface CloudPreviewSinkRef {
+  sink: CloudPreviewSink | null;
+}
+export const CLOUD_PREVIEW_SINK = new InjectionToken<CloudPreviewSinkRef>('CLOUD_PREVIEW_SINK');
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -84,6 +91,15 @@ export const appConfig: ApplicationConfig = {
       },
     },
     { provide: PREVIEW_SINK, useFactory: (): PreviewSinkRef => ({ sink: null }) },
+    { provide: CLOUD_PREVIEW_SINK, useFactory: (): CloudPreviewSinkRef => ({ sink: null }) },
+    {
+      provide: CloudPreviewService,
+      useFactory: () => {
+        const edit = inject(EditStore);
+        const sink = inject(CLOUD_PREVIEW_SINK);
+        return new CloudPreviewService({ requests: inject(EDIT_PORTS).requests, value: () => edit.value(), sink: () => sink.sink });
+      },
+    },
     {
       provide: EditStore,
       useFactory: () => {

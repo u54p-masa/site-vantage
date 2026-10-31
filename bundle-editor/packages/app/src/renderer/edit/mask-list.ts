@@ -1,5 +1,17 @@
 // 一覧の項目・左の一覧の「● N」・移り方(詳細設計 §4.26・機能設計 §2.22)。効く範囲と印は、ボリュームの今の鍵で数え上げの結果を引いて作る。
-import type { Mask2d, Vec3, Volume } from '@bundle-editor/core/geometry';
+import {
+  resolveExportSettings,
+  resolveVolumePanorama,
+  resolveVolumePointCloud,
+  volumeCorners,
+  volumeOrientation,
+  type CloudProcessValues,
+  type Mask2d,
+  type PanoramaProcess,
+  type Vec3,
+  type Volume,
+  type VolumeOrientation,
+} from '@bundle-editor/core/geometry';
 import { panoKeyOfTarget, volumeShapeKey } from '../../shared/edit-keys.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
 import type { ProjectValue } from './mask-ops.ts';
@@ -21,10 +33,12 @@ export type Translate = (key: string, params?: Readonly<Record<string, unknown>>
 export interface MaskListItem {
   readonly id: string;
   readonly kind: 'volume' | 'mask2d';
+  /** ボリュームの向き(2D マスクは null。一覧の印の見分け。詳細設計 §4.59)。 */
+  readonly orientation: VolumeOrientation | null;
   readonly name: string;
   readonly process: string;
   readonly range: string;
-  /** 行のツールチップ: 処理の表記(ボリュームは「点群: 〜 / パノラマ: 〜」)と、改行で効く範囲の全文(機能設計 §2.22)。 */
+  /** 行のツールチップ: 処理と値の表記(ボリュームは「点群: 〜 / パノラマ: 〜」、2D マスクは「パノラマ: 〜」)と、改行で効く範囲の全文(機能設計 §2.22)。 */
   readonly tooltip: string;
 }
 
@@ -42,7 +56,7 @@ export function panoLabel(summary: Summary, key: string): string {
 export function volumeRange(volume: Volume, result: CountResult | undefined, availability: CountAvailability, t: Translate): string {
   if (availability === 'unavailable') return t('maskList.rangeUnavailable');
   if (availability === 'failed') return t('maskList.rangeFailed');
-  const suffix = volume.panorama === 'none' ? t('maskList.notApplied') : '';
+  const suffix = volume.panorama.method === 'none' ? t('maskList.notApplied') : '';
   if (result === undefined || result.done < result.total) {
     return t('maskList.counting', { done: result?.done ?? 0, total: result?.total ?? 0 }) + suffix;
   }
@@ -54,6 +68,27 @@ export function panoramasNote(availability: CountAvailability, t: Translate): st
   return availability === 'available' ? null : t('maskAttr.countUnavailable');
 }
 
+/** べた塗りの色の表記(average は「平均色」)。 */
+function colorText(fillColor: string, t: Translate): string {
+  return fillColor === 'average' ? t('edit.fillAverage') : fillColor;
+}
+
+/** パノラマへの処理の値の表記: ぼかす・モザイクは強さ(度、小数 1 桁)、べた塗りは色、無しは方式だけ(機能設計 §2.22)。 */
+export function panoramaValueText(p: PanoramaProcess, t: Translate): string {
+  const method = t(`maskList.panorama.${p.method}`);
+  if (p.method === 'gaussian' || p.method === 'mosaic') return t('maskList.withDeg', { method, value: p.strengthDeg.toFixed(1) });
+  if (p.method === 'fill') return t('maskList.withColor', { method, color: colorText(p.fillColor, t) });
+  return method;
+}
+
+/** 点群への処理の値の表記: ぼかす・モザイクは強さ(cm)、べた塗りは色、切り取りは方式だけ(機能設計 §2.22)。 */
+export function cloudValueText(p: CloudProcessValues, t: Translate): string {
+  const method = t(`maskList.pointCloud.${p.method}`);
+  if (p.method === 'blur' || p.method === 'mosaic') return t('maskList.withCm', { method, value: p.strengthCm });
+  if (p.method === 'fill') return t('maskList.withColor', { method, color: colorText(p.fillColor, t) });
+  return method;
+}
+
 /** 一覧の項目(ボリュームの後に 2D マスク)。 */
 export function maskListItems(
   value: ProjectValue,
@@ -63,29 +98,35 @@ export function maskListItems(
   t: Translate,
 ): MaskListItem[] {
   const items: MaskListItem[] = value.volumes.map((v) => {
-    const pointCloud = t(`maskList.pointCloud.${v.pointCloud}`);
-    const panorama = t(`maskList.panorama.${v.panorama}`);
+    const cloud = resolveVolumePointCloud(v.pointCloud);
+    const pano = resolveVolumePanorama(v.panorama);
     const range = volumeRange(v, counts.get(volumeShapeKey(v, value.export.occlusion)), availability, t);
+    const tooltip = t('maskList.tooltip', { pointCloud: cloudValueText(cloud, t), panorama: panoramaValueText(pano, t) });
     return {
       id: v.id,
       kind: 'volume' as const,
+      orientation: volumeOrientation(v),
       name: v.name,
-      process: `${pointCloud}・${panorama}`,
+      process: `${t(`maskList.pointCloud.${cloud.method}`)}・${t(`maskList.panorama.${pano.method}`)}`,
       range,
-      tooltip: `${t('maskList.tooltip', { pointCloud, panorama })}\n${range}`,
+      tooltip: `${tooltip}\n${range}`,
     };
   });
+  // 2D マスクの処理は書き出し設定のパノラマの値(fill の強さは表記に出ないので null を 0 で埋めてよい)。
+  const mask2d = resolveExportSettings(value.export).panorama;
+  const mask2dPano: PanoramaProcess = { method: mask2d.method, strengthDeg: mask2d.strengthDeg ?? 0, fillColor: mask2d.fillColor };
   value.masks2d.forEach((m, i) => {
     const key = panoKeyOfTarget(summary, m.target);
-    const process = t('maskList.panorama.blur');
+    const process = t(`maskList.panorama.${mask2d.method}`);
     const range = key === null ? `${m.target.dataset} / ${m.target.index}` : panoLabel(summary, key);
-    items.push({ id: m.id, kind: 'mask2d', name: t('maskList.mask2dName', { n: i + 1 }), process, range, tooltip: `${process}\n${range}` });
+    const tooltip = t('maskList.mask2dTooltip', { panorama: panoramaValueText(mask2dPano, t) });
+    items.push({ id: m.id, kind: 'mask2d', orientation: null, name: t('maskList.mask2dName', { n: i + 1 }), process, range, tooltip: `${tooltip}\n${range}` });
   });
   return items;
 }
 
 /**
- * 左の一覧の「● N」: その地点を対象にする 2D マスクの数と、パノラマへの処理が「ぼかす」でその地点に写るボリュームの数の和。
+ * 左の一覧の「● N」: その地点を対象にする 2D マスクの数と、パノラマへの処理が「無し」以外でその地点に写るボリュームの数の和。
  * 数え上げが使えないときは 2D マスクの分だけを数える。0 の地点は載せない。
  */
 export function panoMarks(value: ProjectValue, counts: ReadonlyMap<string, CountResult>, summary: Summary, availability: CountAvailability): Map<string, number> {
@@ -99,7 +140,7 @@ export function panoMarks(value: ProjectValue, counts: ReadonlyMap<string, Count
   }
   if (availability === 'available') {
     for (const v of value.volumes) {
-      if (v.panorama !== 'blur') continue;
+      if (v.panorama.method === 'none') continue;
       for (const key of counts.get(volumeShapeKey(v, value.export.occlusion))?.found ?? []) add(key);
     }
   }
@@ -121,35 +162,14 @@ export interface CameraFit {
 }
 
 /**
- * ボリュームへ移るカメラ(機能設計 §2.22 の「画面の 6 割」): 外接球(中心は柱の箱の中心、半径はその対角の半分)が、
- * 画面の縦と横のうち短い方の 6 割に収まる距離 r / sin(atan(0.6 · tan(f / 2)))(f は短い方の画角)に置く。
- * 向きは今のカメラの向き(direction。水平の向きと俯角)のまま、視線が球の中心を通る位置にする。
+ * ボリュームへ移るカメラ(機能設計 §2.22 の「画面の 6 割」): 外接球(中心は柱の頂点のサイト座標の外接箱の中心、半径はその対角の半分)が、
+ * 画面の縦と横のうち短い方の 6 割に収まる距離 r / sin(atan(0.6 · tan(f / 2)))(f は短い方の画角)に置く。外接箱は core の volumeCorners から
+ * 求める(垂直の板が斜めでも全体が入る。詳細設計 §4.59)。向きは direction(水平の向きと俯角)のまま、視線が球の中心を通る位置にする。
  */
 export function volumeCamera(volume: Volume, direction: Vec3, fovYDeg: number, aspect: number): CameraFit {
-  const xs: number[] = [];
-  const ys: number[] = [];
-  if (volume.shape.type === 'rect') {
-    const s = volume.shape;
-    const r = (s.rotationDeg * Math.PI) / 180;
-    for (const [a, b] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ] as const) {
-      const x = (a * s.width) / 2;
-      const y = (b * s.depth) / 2;
-      xs.push(s.center[0] + Math.cos(r) * x - Math.sin(r) * y);
-      ys.push(s.center[1] + Math.sin(r) * x + Math.cos(r) * y);
-    }
-  } else {
-    for (const p of volume.shape.points) {
-      xs.push(p[0]);
-      ys.push(p[1]);
-    }
-  }
-  const min: Vec3 = [Math.min(...xs), Math.min(...ys), volume.zBottom];
-  const max: Vec3 = [Math.max(...xs), Math.max(...ys), volume.zTop];
+  const corners = volumeCorners(volume);
+  const min: Vec3 = [0, 1, 2].map((i) => Math.min(...corners.map((p) => p[i] as number))) as unknown as Vec3;
+  const max: Vec3 = [0, 1, 2].map((i) => Math.max(...corners.map((p) => p[i] as number))) as unknown as Vec3;
   const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
   const halfY = (fovYDeg * Math.PI) / 360;

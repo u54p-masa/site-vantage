@@ -1,7 +1,21 @@
 // 値の操作(詳細設計 §2.11・§4.26)。値を書き換えず新しい値を返す。変わらないマスクと source・export は同じ参照のまま渡し、
 // オブジェクトのキーの順と知らない項目を保つ(未保存の印は文字列の比較なので、キーの順が変わると中身が同じでも印が立つため)。
 // 丸め(座標と高さ 0.001 m、角度 1° / 15°)と下限は確定の時点でここが当てる。ドラッグ中の下書きにも同じ関数を当てる。
-import { rectPolygon, type Mask2d, type Mask2dShape, type Point2, type ProjectExport, type Volume, type VolumeShape } from '@bundle-editor/core/geometry';
+import {
+  defaultStrengthDeg,
+  newVolumeProcesses,
+  rectPolygon,
+  type Mask2d,
+  type Mask2dShape,
+  type Point2,
+  type ProjectExport,
+  type Volume,
+  type VolumePanorama,
+  type VolumePlane,
+  type VolumePointCloud,
+  type VolumeShape,
+} from '@bundle-editor/core/geometry';
+import { foldDeg } from './edit-look.ts';
 
 /** プロジェクトの値(.mask.json と同じ形。知らない項目を持つ)。 */
 export interface ProjectValue {
@@ -21,9 +35,9 @@ export interface MaskSet {
 export const MIN_RECT_SIDE = 0.05;
 /** 高さ(上面 − 底面)の下限(m)。 */
 export const MIN_HEIGHT = 0.01;
-/** 新しいボリュームの底面・上面の床の点からの高さ(m。仮の値。機能設計 §2.18)。 */
+/** 新しいボリュームの底面・上面の、始めにクリックした点の高さからの差(m。厚み 0.2 m で点の高さの面を中央にする。機能設計 §2.18)。 */
 export const NEW_VOLUME_BELOW = 0.1;
-export const NEW_VOLUME_ABOVE = 2.0;
+export const NEW_VOLUME_ABOVE = 0.1;
 
 /** 0.001 の格子の最も近い値(−0 は 0)。 */
 export function round3(n: number): number {
@@ -38,7 +52,10 @@ export function roundAngle(deg: number, shift = false): number {
   return r === 0 ? 0 : r;
 }
 
-/** ボリュームの形と高さに丸めと下限を当てる(キーの順と知らない項目を保つ)。shift は回転を 15° に丸める。 */
+/**
+ * ボリュームの形と高さに丸めと下限を当てる(キーの順と知らない項目を保つ)。shift は回転を 15° に丸める。
+ * 面(plane)があれば origin を 0.001 m に、向きを −180〜180 に畳んで 0.001° に丸める(詳細設計 §4.57)。面の無いボリュームには足さない。
+ */
 export function finalizeVolume(volume: Volume, options: { readonly shift?: boolean } = {}): Volume {
   const shape = volume.shape;
   let next: VolumeShape;
@@ -55,7 +72,10 @@ export function finalizeVolume(volume: Volume, options: { readonly shift?: boole
   }
   const zBottom = round3(volume.zBottom);
   const zTop = Math.max(round3(zBottom + MIN_HEIGHT), round3(volume.zTop));
-  return { ...volume, shape: next, zBottom, zTop };
+  const plane = volume.plane;
+  if (plane === undefined) return { ...volume, shape: next, zBottom, zTop };
+  const roundedPlane: VolumePlane = { ...plane, origin: [round3(plane.origin[0]), round3(plane.origin[1])], headingDeg: round3(foldDeg(plane.headingDeg)) };
+  return { ...volume, plane: roundedPlane, shape: next, zBottom, zTop };
 }
 
 /** 「ボリューム N」の次の既定の名前(既存の「<label> 数字」の最大 + 1。無ければ 1)。label は置いた時点の辞書の文言。 */
@@ -69,17 +89,81 @@ export function nextVolumeName(volumes: readonly Pick<Volume, 'name'>[], label: 
   return `${label} ${max + 1}`;
 }
 
-/** 置き終えたボリュームの既定(切り取り・ぼかす・床の点 −0.1 m〜+2.0 m)。 */
-export function newVolume(input: { readonly id: string; readonly name: string; readonly shape: VolumeShape; readonly floorZ: number }): Volume {
+/**
+ * 置き終えたボリュームの既定(機能設計 §2.18・§2.29.1): 水平は高さが点の高さ −0.1 m〜+0.1 m、面(plane)を渡せば垂直で厚みが面の奥 0.1 m〜手前 0.1 m。
+ * 処理は書き出し設定 exportValue から写す(パノラマは export.panorama の方式・強さ・色、点群は切り取りで強さと色は export.pointCloud の値。
+ * core の newVolumeProcesses)。向き・方式・強さ・色は省かずに書き、キーの並びは id・name・orientation・plane(垂直だけ)・shape・zBottom・zTop・
+ * pointCloud・panorama(詳細設計 §2.22)。
+ */
+export function newVolume(input: {
+  readonly id: string;
+  readonly name: string;
+  readonly shape: VolumeShape;
+  /** 水平の始めにクリックした点の高さ(垂直では使わない)。 */
+  readonly floorZ?: number;
+  /** 垂直の面。渡せば垂直のボリュームにする。 */
+  readonly plane?: Pick<VolumePlane, 'origin' | 'headingDeg'>;
+  readonly exportValue?: ProjectExport;
+}): Volume {
+  const processes = newVolumeProcesses(input.exportValue ?? {});
+  const floorZ = input.plane === undefined ? (input.floorZ ?? 0) : 0;
+  const head =
+    input.plane === undefined
+      ? { id: input.id, name: input.name, orientation: 'horizontal' as const }
+      : { id: input.id, name: input.name, orientation: 'vertical' as const, plane: { origin: input.plane.origin, headingDeg: input.plane.headingDeg } };
   return finalizeVolume({
-    id: input.id,
-    name: input.name,
+    ...head,
     shape: input.shape,
-    zBottom: input.floorZ - NEW_VOLUME_BELOW,
-    zTop: input.floorZ + NEW_VOLUME_ABOVE,
-    pointCloud: 'cut',
-    panorama: 'blur',
+    zBottom: floorZ - NEW_VOLUME_BELOW,
+    zTop: floorZ + NEW_VOLUME_ABOVE,
+    pointCloud: { ...processes.pointCloud },
+    panorama: { ...processes.panorama },
   });
+}
+
+/**
+ * 垂直のボリュームの厚みの入力を属性の変更にする(詳細設計 §4.59): 手前は zTop、奥は符号を反転した zBottom(0 は −0 にしない)。
+ * 厚みの合計の下限で戻す判定は EditStore.setAttrs の高さの検査が持つ。
+ */
+export function thicknessToAttrs(which: 'front' | 'back', value: number): Pick<VolumeAttrs, 'zBottom' | 'zTop'> {
+  return which === 'front' ? { zTop: value } : { zBottom: value === 0 ? 0 : -value };
+}
+
+/** パノラマへの処理の変更(どれか 1 つ以上)。 */
+export type PanoramaPatch = Partial<Pick<VolumePanorama, 'method' | 'strengthDeg' | 'fillColor'>>;
+/** 点群への処理の変更(どれか 1 つ以上)。 */
+export type PointCloudPatch = Partial<Pick<VolumePointCloud, 'method' | 'strengthCm' | 'fillColor'>>;
+
+/**
+ * パノラマへの処理を変えた値(機能設計 §2.23)。キーの順と知らない項目を保ち、変わらなければ同じ参照を返す。
+ * 方式を変えたとき、強さが前の方式の既定値のままなら新しい方式の既定値に替える(core の defaultStrengthDeg。§2.21.1 と同じ規則)。
+ * 色は小文字にそろえる。使わなくなった強さ・色は消さない。
+ */
+export function patchPanorama(current: VolumePanorama, patch: PanoramaPatch): VolumePanorama {
+  let next: VolumePanorama = current;
+  const set = (key: keyof PanoramaPatch, value: unknown): void => {
+    if (next[key] !== value) next = { ...next, [key]: value };
+  };
+  if (patch.method !== undefined && patch.method !== current.method) {
+    const strength = current.strengthDeg ?? defaultStrengthDeg(current.method);
+    set('method', patch.method);
+    if (patch.strengthDeg === undefined && strength === defaultStrengthDeg(current.method)) set('strengthDeg', defaultStrengthDeg(patch.method));
+  }
+  if (patch.strengthDeg !== undefined) set('strengthDeg', patch.strengthDeg);
+  if (patch.fillColor !== undefined) set('fillColor', patch.fillColor.toLowerCase());
+  return next;
+}
+
+/** 点群への処理を変えた値(機能設計 §2.23)。キーの順と知らない項目を保ち、変わらなければ同じ参照を返す。色は小文字にそろえる。 */
+export function patchPointCloud(current: VolumePointCloud, patch: PointCloudPatch): VolumePointCloud {
+  let next: VolumePointCloud = current;
+  const set = (key: keyof PointCloudPatch, value: unknown): void => {
+    if (next[key] !== value) next = { ...next, [key]: value };
+  };
+  if (patch.method !== undefined) set('method', patch.method);
+  if (patch.strengthCm !== undefined) set('strengthCm', patch.strengthCm);
+  if (patch.fillColor !== undefined) set('fillColor', patch.fillColor.toLowerCase());
+  return next;
 }
 
 /** 置き終えた 2D マスク(名前を持たない)。 */
@@ -125,13 +209,33 @@ export function replaceVolumeShape(value: ProjectValue, id: string, shape: Volum
   return v === undefined ? value : replaceVolume(value, finalizeVolume({ ...v, shape }));
 }
 
-/** 属性の変更(名前・高さ・処理)。値の検査は呼ぶ側(EditStore)が行う。 */
-export type VolumeAttrs = Partial<Pick<Volume, 'name' | 'zBottom' | 'zTop' | 'pointCloud' | 'panorama'>>;
+/**
+ * 属性の変更(名前・高さ・処理)。処理は変える項目だけを渡し、patchPanorama・patchPointCloud で今の値に重ねる。
+ * 値の検査は呼ぶ側(EditStore)が行う。
+ */
+export interface VolumeAttrs {
+  readonly name?: string;
+  readonly zBottom?: number;
+  readonly zTop?: number;
+  readonly panorama?: PanoramaPatch;
+  readonly pointCloud?: PointCloudPatch;
+}
 
+/** 属性を変えた値。どの項目も変わらなければ同じ値(履歴に入れない)。 */
 export function setVolumeAttrs(value: ProjectValue, id: string, attrs: VolumeAttrs): ProjectValue {
   const v = value.volumes.find((x) => x.id === id);
   if (v === undefined) return value;
-  const merged: Volume = { ...v, ...attrs };
+  const { panorama, pointCloud, ...plain } = attrs;
+  const nextPanorama = panorama === undefined ? v.panorama : patchPanorama(v.panorama, panorama);
+  const nextPointCloud = pointCloud === undefined ? v.pointCloud : patchPointCloud(v.pointCloud, pointCloud);
+  const plainChanged = (Object.keys(plain) as (keyof typeof plain)[]).some((k) => plain[k] !== undefined && plain[k] !== v[k]);
+  if (!plainChanged && nextPanorama === v.panorama && nextPointCloud === v.pointCloud) return value;
+  const merged: Volume = {
+    ...v,
+    ...Object.fromEntries(Object.entries(plain).filter(([, x]) => x !== undefined)),
+    ...(nextPanorama === v.panorama ? {} : { panorama: nextPanorama }),
+    ...(nextPointCloud === v.pointCloud ? {} : { pointCloud: nextPointCloud }),
+  };
   return replaceVolume(value, attrs.zBottom === undefined && attrs.zTop === undefined ? merged : { ...merged, zBottom: round3(merged.zBottom), zTop: round3(merged.zTop) });
 }
 

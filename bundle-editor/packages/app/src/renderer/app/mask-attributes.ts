@@ -1,93 +1,172 @@
-// 選択中のマスクの属性(機能設計 §2.23)。値の変更は確定した時点で 1 操作として履歴に入る。書き出し中は読むだけ。
-// 点群への処理の右の強さ(cm)と塗りつぶしの色は書き出し設定なので、履歴に入れず blur-settings.ts の規則で書く(詳細設計 §4.42・§2.19)。
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, output } from '@angular/core';
-import { resolveExportSettings, STRENGTH_CM_MAX, STRENGTH_CM_MIN, type CloudProcess, type Volume } from '@bundle-editor/core/geometry';
+// 選択中のマスクの属性(機能設計 §2.23・詳細設計 §4.49.3)。値の変更は確定した時点で 1 操作として履歴に入る。書き出し中は読むだけ。
+// 3D ボリュームは、パノラマへの処理と点群への処理のそれぞれの方式(ドロップダウン)と、強さ(be-strength-input のスライダーと数値)か
+// べた塗りの色(見本と値。押すと色を選ぶ枠)を並べる。値はそのボリュームの panorama・pointCloud で、EditStore.setAttrs で書く(履歴に入る)。
+// 2D マスクの処理は書き出し設定のパノラマの方式の名前を出すだけ(道具の行 §2.21.1 で変える)。
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, output, signal } from '@angular/core';
+import {
+  EXPORT_DEFAULTS,
+  resolveExportSettings,
+  resolveVolumePanorama,
+  resolveVolumePointCloud,
+  STRENGTH_CM_MAX,
+  STRENGTH_CM_MIN,
+  STRENGTH_DEG_MAX,
+  type CloudProcess,
+  type Volume,
+  type VolumePanoramaMethod,
+  volumeOrientation,
+} from '@bundle-editor/core/geometry';
 import { panoKeyOfTarget } from '../../shared/edit-keys.ts';
-import { colorInputValue, fillColorText, fillPickerSwatches, parseStrengthCm, settingsEditable, writeBlurSettings, type BlurSettingsPatch } from '../edit/blur-settings.ts';
-import type { ProjectValue } from '../edit/mask-ops.ts';
+import {
+  attrSliderVisible,
+  colorInputValue,
+  fillColorText,
+  fillPickerSwatches,
+  parseStrengthCm,
+  parseStrengthDeg,
+  settingsEditable,
+  STRENGTH_DEG_MIN,
+  STRENGTH_DEG_STEP,
+} from '../edit/blur-settings.ts';
+import type { PanoramaPatch, PointCloudPatch, ProjectValue } from '../edit/mask-ops.ts';
 import { foundPanoramas, panoLabel, panoramasNote } from '../edit/mask-list.ts';
-import { findMask } from '../edit/mask-ops.ts';
+import { findMask, thicknessToAttrs } from '../edit/mask-ops.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
 import { closeColorPicker, ColorSwatchPicker, colorPickerOpen, openColorPicker } from './color-swatch-picker.ts';
+import { StrengthInput } from './strength-input.ts';
 
+/** パノラマへの処理の選択肢(機能設計 §2.23)。 */
+const PANORAMA_METHODS: readonly VolumePanoramaMethod[] = ['gaussian', 'mosaic', 'fill', 'none'];
 /** 点群への処理の選択肢(機能設計 §2.23)。 */
 const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill'];
 
 @Component({
   selector: 'be-mask-attributes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ColorSwatchPicker],
+  imports: [ColorSwatchPicker, StrengthInput],
   template: `
     @if (selected(); as s) {
       @if (s.kind === 'volume') {
         <label>{{ i18n.t('maskAttr.name') }}
           <input data-testid="attr-name" [value]="s.mask.name" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitName($event, s.mask)" />
         </label>
+        <div class="row" data-testid="attr-orientation">{{ i18n.t('maskAttr.orientation') }}: {{ orientationText(s.mask) }}</div>
         <div class="row">{{ i18n.t('maskAttr.shape') }}: {{ shapeText(s.mask) }}
           @if (s.mask.shape.type === 'rect') {
             <button data-testid="attr-to-polygon" [title]="i18n.t('maskAttr.toPolygonHint')" [disabled]="ro()" (click)="edit.toPolygon(s.mask.id)">{{ i18n.t('maskAttr.toPolygon') }}</button>
           }
         </div>
-        <label>{{ i18n.t('maskAttr.zBottom') }}
-          <input data-testid="attr-z-bottom" type="number" step="0.001" [value]="s.mask.zBottom" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitHeight($event, s.mask, 'zBottom')" />
-        </label>
-        <label>{{ i18n.t('maskAttr.zTop') }}
-          <input data-testid="attr-z-top" type="number" step="0.001" [value]="s.mask.zTop" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitHeight($event, s.mask, 'zTop')" />
-        </label>
-        <label>{{ i18n.t('maskAttr.pointCloud') }}
-          <span class="row">
-            <select data-testid="attr-point-cloud" [disabled]="ro()" (change)="edit.setAttrs(s.mask.id, { pointCloud: $any($event.target).value })">
-              @for (p of processes; track p) {
-                <option [value]="p" [selected]="s.mask.pointCloud === p">{{ i18n.t('maskList.pointCloud.' + p) }}</option>
+        @if (isVertical(s.mask)) {
+          <label>{{ i18n.t('maskAttr.thicknessFront') }}
+            <input data-testid="attr-thickness-front" type="number" step="0.001" [value]="thickness(s.mask, 'front')" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitThickness($event, s.mask, 'front')" />
+          </label>
+          <label>{{ i18n.t('maskAttr.thicknessBack') }}
+            <input data-testid="attr-thickness-back" type="number" step="0.001" [value]="thickness(s.mask, 'back')" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitThickness($event, s.mask, 'back')" />
+          </label>
+        } @else {
+          <label>{{ i18n.t('maskAttr.zBottom') }}
+            <input data-testid="attr-z-bottom" type="number" step="0.001" [value]="s.mask.zBottom" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitHeight($event, s.mask, 'zBottom')" />
+          </label>
+          <label>{{ i18n.t('maskAttr.zTop') }}
+            <input data-testid="attr-z-top" type="number" step="0.001" [value]="s.mask.zTop" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitHeight($event, s.mask, 'zTop')" />
+          </label>
+        }
+        @if (pano(); as p) {
+          <label>{{ i18n.t('maskAttr.panorama') }}
+            <select data-testid="attr-panorama" [disabled]="ro()" (change)="setPanorama(s.mask, { method: $any($event.target).value })">
+              @for (m of panoramaMethods; track m) {
+                <option [value]="m" [selected]="p.method === m">{{ i18n.t('maskList.panorama.' + m) }}</option>
               }
             </select>
-            @if (s.mask.pointCloud === 'blur' || s.mask.pointCloud === 'mosaic') {
-              <input
-                class="cm"
-                data-testid="attr-cloud-strength"
-                type="number"
-                [min]="cmMin"
-                [max]="cmMax"
-                step="1"
-                [title]="i18n.t('maskAttr.cloudStrengthHint')"
-                [value]="settings().pointCloud.strengthCm"
+          </label>
+          <div class="row value" data-testid="attr-panorama-value">
+            @if (p.method === 'gaussian' || p.method === 'mosaic') {
+              <be-strength-input
+                testId="attr-pano-strength"
+                unit="°"
+                [value]="p.strengthDeg"
+                [min]="degMin"
+                [max]="degMax"
+                [step]="degStep"
+                [parse]="parseDeg"
+                [slider]="wide()"
+                [sliderWidth]="100"
                 [disabled]="ro()"
-                (keydown.enter)="blur($event)"
-                (blur)="commitCloudStrength($event)"
-              />cm
-            } @else if (s.mask.pointCloud === 'fill') {
-              <button #fillAnchor class="fill" data-testid="attr-fill-color" [title]="i18n.t('maskAttr.fillColorHint')" [disabled]="ro()" (click)="togglePicker()">
-                <span class="chip" [class.average]="settings().panorama.fillColor === 'average'" [style.background]="settings().panorama.fillColor === 'average' ? null : settings().panorama.fillColor"></span>
-                {{ fillText() }}
+                (committed)="setPanorama(s.mask, { strengthDeg: $event })"
+              />
+            } @else if (p.method === 'fill') {
+              <button #panoAnchor class="fill" data-testid="attr-pano-fill-color" [title]="i18n.t('maskAttr.fillColorHint')" [disabled]="ro()" (click)="toggle(panoOwner)">
+                <span class="chip" [class.average]="p.fillColor === 'average'" [style.background]="p.fillColor === 'average' ? null : p.fillColor"></span>
+                {{ fillText(p.fillColor) }}
               </button>
-              @if (pickerOpen()) {
+              @if (open(panoOwner)) {
                 <be-color-swatch-picker
-                  testId="fill-color"
-                  [anchor]="fillAnchor"
+                  testId="pano-fill-color"
+                  [anchor]="panoAnchor"
                   [swatches]="swatches()"
-                  [current]="settings().panorama.fillColor"
-                  [otherValue]="otherValue()"
+                  [current]="p.fillColor"
+                  [otherValue]="otherValue(p.fillColor)"
                   [otherLabel]="i18n.t('edit.fillOther')"
                   [resetLabel]="i18n.t('edit.fillReset')"
                   [averageMark]="i18n.t('edit.fillAverageMark')"
-                  (picked)="pickFill($event)"
-                  (reset)="pickFill(null)"
-                  (closed)="closePicker()"
+                  (picked)="pickPanorama(s.mask, $event)"
+                  (reset)="pickPanorama(s.mask, null)"
+                  (closed)="close(panoOwner)"
                 />
               }
             }
-          </span>
-        </label>
-        <label>{{ i18n.t('maskAttr.panorama') }}
-          <select data-testid="attr-panorama" [disabled]="ro()" (change)="edit.setAttrs(s.mask.id, { panorama: $any($event.target).value })">
-            <option value="blur" [selected]="s.mask.panorama === 'blur'">{{ i18n.t('maskList.panorama.blur') }}</option>
-            <option value="none" [selected]="s.mask.panorama === 'none'">{{ i18n.t('maskList.panorama.none') }}</option>
-          </select>
-        </label>
+          </div>
+        }
+        @if (cloud(); as c) {
+          <label>{{ i18n.t('maskAttr.pointCloud') }}
+            <select data-testid="attr-point-cloud" [disabled]="ro()" (change)="setPointCloud(s.mask, { method: $any($event.target).value })">
+              @for (m of processes; track m) {
+                <option [value]="m" [selected]="c.method === m">{{ i18n.t('maskList.pointCloud.' + m) }}</option>
+              }
+            </select>
+          </label>
+          <div class="row value" data-testid="attr-point-cloud-value">
+            @if (c.method === 'blur' || c.method === 'mosaic') {
+              <be-strength-input
+                testId="attr-cloud-strength"
+                unit="cm"
+                [value]="c.strengthCm"
+                [min]="cmMin"
+                [max]="cmMax"
+                [step]="1"
+                [parse]="parseCm"
+                [slider]="wide()"
+                [sliderWidth]="100"
+                [disabled]="ro()"
+                (committed)="setPointCloud(s.mask, { strengthCm: $event })"
+              />
+            } @else if (c.method === 'fill') {
+              <button #cloudAnchor class="fill" data-testid="attr-cloud-fill-color" [title]="i18n.t('maskAttr.fillColorHint')" [disabled]="ro()" (click)="toggle(cloudOwner)">
+                <span class="chip" [class.average]="c.fillColor === 'average'" [style.background]="c.fillColor === 'average' ? null : c.fillColor"></span>
+                {{ fillText(c.fillColor) }}
+              </button>
+              @if (open(cloudOwner)) {
+                <be-color-swatch-picker
+                  testId="cloud-fill-color"
+                  [anchor]="cloudAnchor"
+                  [swatches]="swatches()"
+                  [current]="c.fillColor"
+                  [otherValue]="otherValue(c.fillColor)"
+                  [otherLabel]="i18n.t('edit.fillOther')"
+                  [resetLabel]="i18n.t('edit.fillReset')"
+                  [averageMark]="i18n.t('edit.fillAverageMark')"
+                  (picked)="pickPointCloud(s.mask, $event)"
+                  (reset)="pickPointCloud(s.mask, null)"
+                  (closed)="close(cloudOwner)"
+                />
+              }
+            }
+          </div>
+        }
         <div class="label">{{ i18n.t('maskAttr.panoramas') }}</div>
         @if (note(); as n) {
           <div class="muted" data-testid="attr-panoramas-note">{{ n }}</div>
@@ -103,7 +182,7 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
         <div class="row">{{ i18n.t('maskAttr.target') }}:
           <button class="link" (click)="openPano.emit({ key: targetKey() ?? '', id: s.mask.id })">{{ targetLabel() }}</button>
         </div>
-        <div class="row">{{ i18n.t('maskAttr.process') }}: {{ i18n.t('maskList.panorama.blur') }}</div>
+        <div class="row" data-testid="attr-mask2d-process">{{ i18n.t('maskAttr.process') }}: {{ i18n.t('maskList.panorama.' + mask2dMethod()) }}</div>
       }
       <button data-testid="attr-remove" [disabled]="ro()" (click)="edit.remove(s.mask.id)">{{ i18n.t('maskAttr.remove') }}</button>
     } @else {
@@ -114,10 +193,10 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
     :host { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); overflow: auto; }
     label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
     .row { display: flex; gap: 6px; align-items: center; }
+    .value { min-height: 22px; }
     .label { color: var(--muted); }
     .muted { color: var(--muted); }
     .link { border: none; background: none; padding: 0; text-align: left; color: var(--accent); text-decoration: underline; }
-    .cm { width: 4em; }
     .fill { display: flex; gap: 6px; align-items: center; }
     .chip { display: inline-block; width: 16px; height: 16px; border: 1px solid var(--line); }
     .chip.average { background: repeating-linear-gradient(45deg, #d8d8d8 0 3px, #f4f4f4 3px 6px); }
@@ -131,15 +210,23 @@ export class MaskAttributes {
   readonly #project = inject(ProjectStore);
   readonly openPano = output<{ key: string; id: string }>();
   protected readonly processes = CLOUD_PROCESSES;
+  protected readonly panoramaMethods = PANORAMA_METHODS;
   protected readonly cmMin = STRENGTH_CM_MIN;
   protected readonly cmMax = STRENGTH_CM_MAX;
+  protected readonly degMin = STRENGTH_DEG_MIN;
+  protected readonly degMax = STRENGTH_DEG_MAX;
+  protected readonly degStep = STRENGTH_DEG_STEP;
+  protected readonly parseDeg = parseStrengthDeg;
+  protected readonly parseCm = parseStrengthCm;
+  /** 色を選ぶ枠の持ち主(パノラマと点群で 1 つずつ)。 */
+  protected readonly panoOwner = {};
+  protected readonly cloudOwner = {};
   protected readonly ro = computed(() => !settingsEditable(this.edit.readOnly()));
-  /** 書き出し設定の解決した値(点群のぼかしの強さと塗りつぶしの色)。 */
-  protected readonly settings = computed(() => resolveExportSettings((this.#project.value() as ProjectValue | null)?.export ?? {}));
+  /** 右の枠の幅が足りないときはスライダーを隠す。 */
+  protected readonly wide = signal(true);
   protected readonly swatches = computed(() => fillPickerSwatches((k) => this.i18n.t(k)));
-  protected readonly fillText = computed(() => fillColorText(this.settings().panorama.fillColor, (k) => this.i18n.t(k)));
-  protected readonly otherValue = computed(() => colorInputValue(this.settings().panorama.fillColor));
-  protected readonly pickerOpen = computed(() => colorPickerOpen(this));
+  /** 2D マスクに当てるパノラマの方式(書き出し設定を既定値で埋めた値)。 */
+  protected readonly mask2dMethod = computed(() => resolveExportSettings((this.#project.value() as ProjectValue | null)?.export ?? {}).panorama.method);
   protected readonly selected = computed(() => {
     const value = this.edit.value();
     const sel = this.edit.selection();
@@ -156,6 +243,16 @@ export class MaskAttributes {
       return { key, label: panoLabel(summary, key) + (hidden ? this.i18n.t('maskAttr.hiddenMark') : '') };
     });
   });
+  /** 選択中のボリュームのパノラマへの処理(既定値で埋めた値)。 */
+  protected readonly pano = computed(() => {
+    const s = this.selected();
+    return s?.kind === 'volume' ? resolveVolumePanorama(s.mask.panorama) : null;
+  });
+  /** 選択中のボリュームの点群への処理(既定値で埋めた値)。 */
+  protected readonly cloud = computed(() => {
+    const s = this.selected();
+    return s?.kind === 'volume' ? resolveVolumePointCloud(s.mask.pointCloud) : null;
+  });
   protected readonly targetKey = computed(() => {
     const s = this.selected();
     const summary = this.#session.summary();
@@ -167,39 +264,73 @@ export class MaskAttributes {
     return key === null || summary === null ? '' : panoLabel(summary, key);
   });
 
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  #observer: ResizeObserver | null = null;
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => closeColorPicker(this));
+    afterNextRender(() => this.observeWidth(this.#host.nativeElement));
+    inject(DestroyRef).onDestroy(() => {
+      this.#observer?.disconnect();
+      closeColorPicker(this.panoOwner);
+      closeColorPicker(this.cloudOwner);
+    });
   }
 
-  /** 書き出し設定へ書く(履歴の外。書き出し中は書かない)。 */
-  #writeExport(patch: BlurSettingsPatch): void {
-    const value = this.#project.value() as ProjectValue | null;
-    if (value === null || this.ro()) return;
-    const next = writeBlurSettings(value.export, patch);
-    if (next !== value.export) this.#project.setValue({ ...value, export: next });
+  /** 欄の幅を見て、しきい値を下回ればスライダーを隠す(blur-settings.ts の attrSliderVisible)。 */
+  observeWidth(element: HTMLElement): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    this.#observer?.disconnect();
+    this.#observer = new ResizeObserver(() => this.wide.set(attrSliderVisible(element.clientWidth)));
+    this.#observer.observe(element);
   }
 
-  /** 点群のぼかしの強さ(cm)の確定。1〜30 の整数でなければ書かずに戻す。 */
-  protected commitCloudStrength(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const parsed = parseStrengthCm(input.value);
-    if (parsed !== null) this.#writeExport({ strengthCm: parsed });
-    input.value = String(this.settings().pointCloud.strengthCm);
+  /** パノラマへの処理を変える(1 操作として履歴に入る。変わらなければ何もしない)。 */
+  protected setPanorama(volume: Volume, patch: PanoramaPatch): void {
+    if (this.ro()) return;
+    this.edit.setAttrs(volume.id, { panorama: patch });
   }
 
-  protected togglePicker(): void {
-    if (colorPickerOpen(this)) closeColorPicker(this);
-    else openColorPicker(this);
+  /** 点群への処理を変える(1 操作として履歴に入る。変わらなければ何もしない)。 */
+  protected setPointCloud(volume: Volume, patch: PointCloudPatch): void {
+    if (this.ro()) return;
+    this.edit.setAttrs(volume.id, { pointCloud: patch });
   }
 
-  protected closePicker(): void {
-    closeColorPicker(this);
+  protected fillText(fillColor: string): string {
+    return fillColorText(fillColor, (k) => this.i18n.t(k));
   }
 
-  /** 塗りつぶしの色を選んだ(null は既定に戻す)。選んだら閉じる。 */
-  protected pickFill(color: string | null): void {
-    this.#writeExport({ fillColor: color });
-    closeColorPicker(this);
+  protected otherValue(fillColor: string): string {
+    return colorInputValue(fillColor);
+  }
+
+  protected open(owner: object): boolean {
+    return colorPickerOpen(owner);
+  }
+
+  protected toggle(owner: object): void {
+    if (colorPickerOpen(owner)) closeColorPicker(owner);
+    else {
+      // 開くのは 1 つだけ。
+      closeColorPicker(owner === this.panoOwner ? this.cloudOwner : this.panoOwner);
+      openColorPicker(owner);
+    }
+  }
+
+  protected close(owner: object): void {
+    closeColorPicker(owner);
+  }
+
+  /** パノラマのべた塗りの色を選んだ(null は既定に戻す = #808080)。選んだら閉じる。 */
+  protected pickPanorama(volume: Volume, color: string | null): void {
+    this.setPanorama(volume, { fillColor: color ?? EXPORT_DEFAULTS.panorama.fillColor });
+    closeColorPicker(this.panoOwner);
+  }
+
+  /** 点群のべた塗りの色を選んだ(null は既定に戻す = #808080)。選んだら閉じる。 */
+  protected pickPointCloud(volume: Volume, color: string | null): void {
+    this.setPointCloud(volume, { fillColor: color ?? EXPORT_DEFAULTS.pointCloud.fillColor });
+    closeColorPicker(this.cloudOwner);
   }
 
   protected shapeText(volume: Volume): string {
@@ -215,6 +346,29 @@ export class MaskAttributes {
     const input = event.target as HTMLInputElement;
     if (input.value === volume.name) return;
     if (!this.edit.setAttrs(volume.id, { name: input.value })) input.value = volume.name;
+  }
+
+  /** 向きの行の文言(水平 / 垂直。読むだけ。詳細設計 §4.59)。 */
+  protected orientationText(volume: Volume): string {
+    return volumeOrientation(volume) === 'vertical' ? this.i18n.t('maskAttr.orientationVertical') : this.i18n.t('maskAttr.orientationHorizontal');
+  }
+
+  protected isVertical(volume: Volume): boolean {
+    return volumeOrientation(volume) === 'vertical';
+  }
+
+  /** 垂直のボリュームの厚み(手前は zTop、奥は −zBottom。−0 は 0)。 */
+  protected thickness(volume: Volume, which: 'front' | 'back'): number {
+    const v = which === 'front' ? volume.zTop : -volume.zBottom;
+    return v === 0 ? 0 : v;
+  }
+
+  /** 厚みの確定: thicknessToAttrs の値を setAttrs に渡し、手前 + 奥が 0.01 m に満たない値は受け付けず元に戻す。 */
+  protected commitThickness(event: Event, volume: Volume, which: 'front' | 'back'): void {
+    const input = event.target as HTMLInputElement;
+    const current = this.thickness(volume, which);
+    const value = Number(input.value);
+    if (!Number.isFinite(value) || value === current || !this.edit.setAttrs(volume.id, thicknessToAttrs(which, value))) input.value = String(current);
   }
 
   /** 上面 − 底面が 0.01 m に満たない値は受け付けず元に戻す。 */

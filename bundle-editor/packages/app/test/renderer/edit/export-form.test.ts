@@ -6,6 +6,7 @@ import {
   defaultOutputPath,
   entryLabel,
   formChanged,
+  formCloudFillColor,
   formFillColor,
   initialExportForm,
   occlusionOf,
@@ -24,20 +25,23 @@ vi.mock('@bundle-editor/core/geometry', async (original) => {
   };
 });
 
-describe('UT-615 書き出しのダイアログの値: 初期値は既定値で埋め、強さは前の方式の既定値のままなら替え、書き込むのは 4 つの設定だけで、出力の既定は <元の名前>_masked.bundle', () => {
+describe('UT-615 書き出しのダイアログの値: 初期値は既定値で埋め、強さは前の方式の既定値のままなら替え、書き込むのは 5 つの設定だけで、出力の既定は <元の名前>_masked.bundle', () => {
   it('UT-615 1〜5', () => {
-    expect(initialExportForm({})).toEqual({ method: 'gaussian', strengthDeg: 1.0, fillColor: null, strengthCm: 5 });
+    expect(initialExportForm({})).toEqual({ method: 'gaussian', strengthDeg: 1.0, fillColor: null, strengthCm: 5, cloudFillColor: null });
     expect(formFillColor(initialExportForm({}))).toBe('#808080');
     expect(occlusionOf({})).toEqual({ marginPx: 2, toleranceM: 0.1 });
 
-    expect(switchMethod({ method: 'gaussian', strengthDeg: 1.0, fillColor: null, strengthCm: 5 }, 'mosaic').strengthDeg).toBe(2.0);
-    expect(switchMethod({ method: 'gaussian', strengthDeg: 1.5, fillColor: null, strengthCm: 5 }, 'mosaic').strengthDeg).toBe(1.5);
-    expect(strengthEnabled(switchMethod({ method: 'mosaic', strengthDeg: 2.0, fillColor: null, strengthCm: 5 }, 'fill'))).toBe(false);
+    expect(switchMethod({ method: 'gaussian', strengthDeg: 1.0, fillColor: null, strengthCm: 5, cloudFillColor: null }, 'mosaic').strengthDeg).toBe(2.0);
+    expect(switchMethod({ method: 'gaussian', strengthDeg: 1.5, fillColor: null, strengthCm: 5, cloudFillColor: null }, 'mosaic').strengthDeg).toBe(1.5);
+    expect(strengthEnabled(switchMethod({ method: 'mosaic', strengthDeg: 2.0, fillColor: null, strengthCm: 5, cloudFillColor: null }, 'fill'))).toBe(false);
 
     const value = v0();
-    const written = writeExportForm(value.export, { method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000', strengthCm: 10 });
+    const written = writeExportForm(value.export, { method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000', strengthCm: 10, cloudFillColor: '#ABCDEF' });
     expect(written['panorama']).toEqual({ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000' });
-    expect(written['pointCloud']).toEqual({ strengthCm: 10 });
+    expect(written['pointCloud']).toEqual({ strengthCm: 10, fillColor: '#abcdef' });
+    expect(formCloudFillColor(initialExportForm({}))).toBe('#808080');
+    expect(initialExportForm({ pointCloud: { fillColor: '#ABCDEF' } }).cloudFillColor).toBe('#abcdef');
+    expect(writeExportForm({ pointCloud: { strengthCm: 7, fillColor: '#000000' } }, { ...initialExportForm({}), strengthCm: 7 })['pointCloud']).toEqual({ strengthCm: 7 });
     expect(written.occlusion).toBe(value.export.occlusion);
     expect(written['x']).toBe(value.export['x']);
 
@@ -66,15 +70,15 @@ describe('UT-615 書き出しのダイアログの値: 初期値は既定値で�
 
 describe('UT-W174 書き出しのダイアログの値の残りの枝: 塗りつぶしの強さの初期値、塗りつぶしの書き込み、要約に無いデータセットと点群でも地点でもないエントリ', () => {
   it('UT-W174 1. 塗りつぶしの強さはプロジェクトの値、無ければ既定の方式の既定値', () => {
-    expect(initialExportForm({ panorama: { method: 'fill', strengthDeg: 7 } })).toEqual({ method: 'fill', strengthDeg: 7, fillColor: null, strengthCm: 5 });
-    expect(initialExportForm({ panorama: { method: 'fill' } })).toEqual({ method: 'fill', strengthDeg: 1.0, fillColor: null, strengthCm: 5 });
+    expect(initialExportForm({ panorama: { method: 'fill', strengthDeg: 7 } })).toEqual({ method: 'fill', strengthDeg: 7, fillColor: null, strengthCm: 5, cloudFillColor: null });
+    expect(initialExportForm({ panorama: { method: 'fill' } })).toEqual({ method: 'fill', strengthDeg: 1.0, fillColor: null, strengthCm: 5, cloudFillColor: null });
   });
 
   it('UT-W174 2. 塗りつぶしの書き込みは強さを書かず、持っていた強さを残す', () => {
     const value = { panorama: { method: 'gaussian' as const, strengthDeg: 3 } };
-    expect(writeExportForm(value, { method: 'fill', strengthDeg: 9, fillColor: null, strengthCm: 5 })['panorama']).toEqual({ method: 'fill', strengthDeg: 3 });
-    expect(writeExportForm({}, { method: 'fill', strengthDeg: 9, fillColor: null, strengthCm: 5 })['panorama']).toEqual({ method: 'fill' });
-    expect(writeExportForm(value, { method: 'mosaic', strengthDeg: 9, fillColor: null, strengthCm: 5 })['panorama']).toEqual({ method: 'mosaic', strengthDeg: 9 });
+    expect(writeExportForm(value, { method: 'fill', strengthDeg: 9, fillColor: null, strengthCm: 5, cloudFillColor: null })['panorama']).toEqual({ method: 'fill', strengthDeg: 3 });
+    expect(writeExportForm({}, { method: 'fill', strengthDeg: 9, fillColor: null, strengthCm: 5, cloudFillColor: null })['panorama']).toEqual({ method: 'fill' });
+    expect(writeExportForm(value, { method: 'mosaic', strengthDeg: 9, fillColor: null, strengthCm: 5, cloudFillColor: null })['panorama']).toEqual({ method: 'mosaic', strengthDeg: 9 });
   });
 
   it('UT-W174 3. 要約に無いデータセットはフォルダ名で出し、地点でも点群でもないエントリは other', () => {

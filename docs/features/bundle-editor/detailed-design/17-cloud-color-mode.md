@@ -30,7 +30,7 @@
 - 材質ごとの uniform に `uDatasetColor`(three の `Color`。各成分 0〜1)を足す。`createCloudMaterial(shared, spacing, datasetColor)` は第 3 引数の色の成分で作り、`setMaterialDatasetColor(material, rgb)` は成分だけを書き換える(材質は作り直さない)。
 - 色の換算は純関数 `datasetColorRgb('#rrggbb')`: 各 2 桁を 255 で割った `[r, g, b]`。three の `Color.set` を通さず成分を直に入れる(three の色の管理が有効なテストの環境でも、切っているアプリと同じ値にするため。§4.23 の「色」)。
 - 強調の印の属性 `aHighlight`(1 点 1 成分。1 が強調の点)を頂点のシェーダで受ける。属性の無いノードは 0 として読ませるため、材質の `defaultAttributeValues` に `aHighlight: [0]` を足す(three は属性の無いときにこの値を `vertexAttrib1fv` で入れる)。
-- 頂点のシェーダは `vColor` を「`uColorMode == 1` かつ `aHighlight < 0.5` なら `uDatasetColor`、そうでなければ頂点の色」で選ぶ。陰影は付けない(単色)。切り取りの外へ置く点は今までどおり黒にする。
+- 頂点のシェーダは `vColor` を「`uColorMode == 1` かつ `aHighlight < 0.5` かつ `aPreview < 0.5` なら `uDatasetColor`、そうでなければ頂点の色」で選ぶ(`aPreview` は点群のプレビューの印。§4.53)。陰影は付けない(単色)。切り取りの外へ置く点は今までどおり黒にする。
 - 色を uniform で選ぶのは、点の色の配列を作り直さず、ノードを読み直さないため。シェーダの文字列は 1 つのままなので three のプログラムも 1 つのまま。
 - 強調の点は、どちらの選び方でも強調色(機能設計 §2.19)で描く。強調は点の色の配列を差し替える形(§4.23)なので、データセットの色で描くときに配列の色だけを見ると強調が消える。印を別の属性で持つのはそのため。
 

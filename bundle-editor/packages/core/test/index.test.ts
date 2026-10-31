@@ -34,6 +34,7 @@ describe('UT-159 公開 API の入口は詳細設計 §3.1 の名前だけを ex
         'defaultProjectPath',
         'PanoramaMaskSession',
         'checkExportOutput',
+        'collectCloudPreview',
       ].sort(),
     );
   });

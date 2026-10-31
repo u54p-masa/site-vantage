@@ -1,6 +1,7 @@
 // ボクセルの色(詳細設計 §4.17.1)。点群の blur・mosaic の色を決める集計と表を、純粋な関数とデータ構造として置く。
 // worker(集計と塗り)と主スレッド(和の合流と色の表の作成)が同じ関数で鍵を作るので、両者の鍵は食い違わない。
-// 幾何の入口から辿らない(SharedArrayBuffer を使い、レンダラには要らないため)。
+// 幾何の入口(geometry.ts)から cloud-preview.ts を通して値で辿る(点群のプレビューの判定が lookupVoxelColor・voxelKey を使う。詳細設計 §4.50)ので、
+// Node の API・zod を import しない(入口の不変条件。§1.9)。和の表と色の表を作る集計(VoxelSumTable・buildVoxelColorTable)はレンダラから呼ばない。
 import type { Box3, VoxelPartial } from './types.ts';
 
 /** 全ボリュームの和の表の鍵の数の合計の上限(§4.17.1。1 GB の目安から決めた)。 */

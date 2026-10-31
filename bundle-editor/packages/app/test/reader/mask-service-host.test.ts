@@ -1,4 +1,5 @@
 // reader/mask-service-host.ts MaskServiceHost(詳細設計 §4.28・§3.13・§3.15。test-unit/app-edit-helper.yml の UT-660〜UT-664・UT-667・UT-W185)。
+// 点群のプレビューの中継(詳細設計 §4.51。test-unit/app-cloud-process-preview.yml の UT-1066)。
 // child_process の spawn は偽物にする(子ごとに pid を振り、標準入力に書かれた行を記録し、標準出力へ塊を流し、close を外から起こす)。
 // レンダラ側は Node の MessageChannel でつないだ読み取りプロセスの口(connectReader)で、子が返す行は mask-service の形を試験が手で作る。
 import { EventEmitter } from 'node:events';
@@ -85,7 +86,7 @@ const PANOS = { P: '0/00000', Q: '0/00001', R: '0/00002' } as const;
 const servicePano = (key: string): { dataset: string; index: number } => ({ dataset: 'ds-a', index: Number(key.split('/')[1]) });
 
 const volume = (id: string, x: number): Volume =>
-  ({ id, name: id, shape: { type: 'rect', center: [x, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 2, pointCloud: 'cut', panorama: 'blur' }) as Volume;
+  ({ id, name: id, shape: { type: 'rect', center: [x, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 2, pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' }, panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } }) as Volume;
 const A = volume('a', 2);
 const B = volume('b', 4);
 const C = volume('c', 6);
@@ -569,5 +570,58 @@ describe('UT-W185 MaskServiceHost の残りの枝: 標準エラーの行・fatal
     } finally {
       await next.dispose();
     }
+  });
+});
+
+describe('UT-1066 maskCloudPreview は子へ cloudPreview として id とボリュームを渡し、応答の表の base64 を新しい ArrayBuffer の配列へ戻してレンダラへ返す', () => {
+  const keysB64 = (values: number[]): string => Buffer.from(new Float64Array(values).buffer).toString('base64');
+  const colorsB64 = (values: number[]): string => Buffer.from(new Uint32Array(values).buffer).toString('base64');
+  const grid = { size: 0.3, bx: 1, by: 2, bz: 3, nx: 4, ny: 5, nz: 6 };
+
+  it('UT-1066 1. 子への行と、応答の変換', async () => {
+    const w = await world();
+    try {
+      w.child().ready();
+      const blur = { ...A, pointCloud: { method: 'blur' as const, strengthCm: 30 } };
+      const response = w.reader.request('maskCloudPreview', { volumes: [blur] }).response;
+      await until(() => w.child().reqs('cloudPreview').length === 1, 'req');
+      const req = w.child().reqs('cloudPreview')[0]!;
+      expect(req['args']).toEqual({ volumes: [{ id: 'a', volume: blur }] });
+      w.child().send({
+        t: 'res',
+        id: req['id'],
+        ok: true,
+        value: {
+          paints: [
+            { id: 'a', kind: 'voxel', grid, capacity: 2, keys: keysB64([7, -1]), colors: colorsB64([0x0a0b0c, 0]) },
+            { id: 'f', kind: 'color', rgb: [1, 2, 3] },
+          ],
+          invalid: ['z'],
+        },
+      });
+      const r = await response;
+      expect(r.ok).toBe(true);
+      const value = (r as Extract<Res, { ok: true }>).value as { paints: { id: string; paint: { kind: string; table?: { keys: Float64Array; colors: Uint32Array } } }[]; invalid: string[] };
+      expect(value.invalid).toEqual(['z']);
+      expect(value.paints.map((p) => p.id)).toEqual(['a', 'f']);
+      const table = value.paints[0]!.paint.table!;
+      expect([Array.from(table.keys), Array.from(table.colors)]).toEqual([
+        [7, -1],
+        [0x0a0b0c, 0],
+      ]);
+      expect([table.keys instanceof Float64Array, table.colors instanceof Uint32Array]).toEqual([true, true]);
+      expect(value.paints[0]!.paint).toMatchObject({ kind: 'voxel', grid });
+      expect(value.paints[1]!.paint).toEqual({ kind: 'color', rgb: [1, 2, 3] });
+    } finally {
+      await w.dispose();
+    }
+  });
+
+  it('UT-1066 2. 表の長さが capacity と違えば INTERNAL', async () => {
+    const { cloudPreviewValue } = await import('../../src/reader/mask-service-host.ts');
+    expect(() => cloudPreviewValue({ paints: [{ id: 'a', kind: 'voxel', grid, capacity: 3, keys: keysB64([1, 2]), colors: colorsB64([1, 2]) }], invalid: [] })).toThrow(
+      expect.objectContaining({ code: 'INTERNAL' }),
+    );
+    expect(cloudPreviewValue({ paints: [], invalid: [] })).toEqual({ paints: [], invalid: [] });
   });
 });

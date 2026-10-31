@@ -6,10 +6,11 @@ import type { Mat3, Quat, Vec3 } from '../bundle/transform.ts';
 import type { BundleWarning } from '../errors.ts';
 import type { NvrFormat } from '../nvr/layout.ts';
 import type { PotreeAttribute } from '../potree/node-codec.ts';
-import type { CloudColorMode, CloudProcess, PanoramaMethod } from '../project/schema.ts';
+import type { CloudColorMode, CloudProcess, PanoramaMethod, VolumeOrientation, VolumePanoramaMethod } from '../project/schema.ts';
+import type { VolumeFrame } from './frame.ts';
 import type { VoxelColorTable, VoxelGrid } from './voxel.ts';
 
-export type { CloudColorMode, CloudProcess, PanoramaMethod };
+export type { CloudColorMode, CloudProcess, PanoramaMethod, VolumePanoramaMethod };
 
 /** xy(ボリュームの底面)か [lat, lon](2D マスク)の 2 次元の点。 */
 export type Point2 = readonly [number, number];
@@ -28,12 +29,18 @@ export interface Sphere {
   readonly radius: number;
 }
 
-/** 柱(サイト座標)。polygon は反時計回りで自己交差しない。box は外接箱(xy は polygon の外接矩形、z は zBottom〜zTop)。 */
+/**
+ * 柱。polygon・zBottom・zTop は局所座標(水平はサイト座標と同じ。詳細設計 §4.55)で、polygon は反時計回りで自己交差しない。
+ * box はサイト座標の外接箱(枝刈り・円錐・ボクセルの格子)、bounds は局所座標の外接箱(判定の 2 段目)、frame は局所座標の写像。
+ * frame・bounds は省ける(手で組む柱は水平で、bounds は box と同じとみなす)。normalizeVolume はいつも両方を入れる。
+ */
 export interface Prism {
   readonly polygon: readonly Point2[];
   readonly zBottom: number;
   readonly zTop: number;
   readonly box: Box3;
+  readonly bounds?: Box3;
+  readonly frame?: VolumeFrame | null;
 }
 
 // ---- 書き出し設定(詳細設計 §2.6・§4.12) ----
@@ -44,12 +51,15 @@ export interface ExportSettings {
     readonly method: PanoramaMethod;
     /** 視角の度。fill は null。 */
     readonly strengthDeg: number | null;
-    /** 塗りつぶしの色(小文字の `#rrggbb` か `average`)。パノラマの fill と点群の fill の両方に使う。 */
+    /** べた塗りの色(小文字の `#rrggbb` か `average`)。 */
     readonly fillColor: string;
   };
+  /** 新しく置くボリュームの点群への処理の既定(書き出しでは使わない)。 */
   readonly pointCloud: {
     /** 点群のぼかしの強さ(ボクセルの一辺の cm)。 */
     readonly strengthCm: number;
+    /** べた塗りの色(小文字の `#rrggbb` か `average`)。 */
+    readonly fillColor: string;
   };
   readonly occlusion: {
     /** 隠れの余裕(深度の画素の数)。 */
@@ -59,14 +69,38 @@ export interface ExportSettings {
   };
 }
 
+// ---- 既定値で埋めたボリュームの処理(詳細設計 §2.6・§4.12) ----
+
+/** 既定値で埋めたパノラマへの処理(ボリュームの panorama と、2D マスクに当てる書き出し設定)。レポートの volumes[].panorama と同じ形。 */
+export interface PanoramaProcess {
+  readonly method: VolumePanoramaMethod;
+  /** 視角の度(方式が使わないときも持つ)。 */
+  readonly strengthDeg: number;
+  /** べた塗りの色(小文字の `#rrggbb` か `average`)。 */
+  readonly fillColor: string;
+}
+
+/** 既定値で埋めた点群への処理。レポートの volumes[].pointCloud と同じ形。 */
+export interface CloudProcessValues {
+  readonly method: CloudProcess;
+  /** ボクセルの一辺の cm(方式が使わないときも持つ)。 */
+  readonly strengthCm: number;
+  /** べた塗りの色(小文字の `#rrggbb` か `average`)。 */
+  readonly fillColor: string;
+}
+
 // ---- 計画が正規化したマスク(詳細設計 §4.12) ----
 
 /** 正規化したボリューム。プロジェクトの並びを保つ。 */
 export interface PlannedVolume extends Prism {
   readonly id: string;
   readonly name: string;
-  readonly pointCloud: CloudProcess;
-  readonly panorama: 'blur' | 'none';
+  /** 向き(normalizeVolume はいつも入れる。手で組む柱は省いてよく、水平とみなす)。 */
+  readonly orientation?: VolumeOrientation;
+  /** 既定値で埋めた点群への処理。 */
+  readonly pointCloud: CloudProcessValues;
+  /** 既定値で埋めたパノラマへの処理。 */
+  readonly panorama: PanoramaProcess;
   /** 外接箱の 8 隅を含む外接球(パノラマの円錐の枝刈り。§4.14)。 */
   readonly sphere: Sphere;
 }
@@ -99,11 +133,20 @@ export interface PanoMaskJob {
   /** cam_head のサイト座標の位置と四元数([w, x, y, z]。R(q) が局所 → サイト)。 */
   readonly sitePosition: Vec3;
   readonly siteQuaternion: Quat;
-  /** panorama が blur のボリュームだけ(プロジェクトの並び)。 */
+  /** パノラマへの処理が none 以外のボリュームだけ(プロジェクトの並び。それぞれの panorama で当てる)。 */
   readonly volumes: readonly PlannedVolume[];
   /** このパノラマを対象にする 2D マスク(プロジェクトの並び)。 */
   readonly masks2d: readonly PlannedMask2d[];
+  /** 2D マスクは settings.panorama で当てる。隠れは settings.occlusion。 */
   readonly settings: ExportSettings;
+}
+
+/** べた塗りを当てたマスクと塗った色(レポートの panoramas[].fills[])。 */
+export interface PanoFill {
+  /** ボリュームは 1 つ、2D マスクは当てた 2D マスクを並べる(2D マスクは 1 色)。 */
+  readonly ids: readonly string[];
+  /** 塗った 8 ビットの色(平均色なら求めた色)。 */
+  readonly rgb: Rgb8;
 }
 
 /** パノラマごとの当たり(1 px 広げる前の対象の画素を 1 つ以上持った id。プロジェクトの並び)。 */
@@ -133,8 +176,8 @@ export type PanoMaskOutcome =
       readonly bytes: Uint8Array;
       /** index の昇順。 */
       readonly tiles: readonly ChangedTile[];
-      /** 方式が fill のとき塗った 8 ビットの色(平均色なら求めた色)。ほかの方式は null。 */
-      readonly color: Rgb8 | null;
+      /** べた塗りを当てたマスクと塗った色(ボリュームのプロジェクトの並び、続けて 2D マスク)。当てていなければ空。 */
+      readonly fills: readonly PanoFill[];
     };
 
 // ---- 点群の仕事(octreeNodeMask・octreeNodeCollect・plyMask。詳細設計 §4.17・§4.19・§5.10) ----
@@ -259,8 +302,8 @@ export interface ReportPanorama {
   readonly volumes: readonly string[];
   readonly masks2d: readonly string[];
   readonly tiles: readonly ChangedTile[];
-  /** 方式が fill のとき塗った 8 ビットの色。ほかの方式は null。 */
-  readonly color: Rgb8 | null;
+  /** べた塗りを当てたマスクと塗った色。当てていなければ空。 */
+  readonly fills: readonly PanoFill[];
 }
 
 export interface ReportNode {
@@ -288,8 +331,12 @@ export interface ReportPointCloud {
 export interface ReportVolume {
   readonly id: string;
   readonly name: string;
-  /** 点群への処理。 */
-  readonly pointCloud: CloudProcess;
+  /** 向き(向きを省いたボリュームは horizontal。§3.20)。 */
+  readonly orientation: VolumeOrientation;
+  /** 既定値で埋めたパノラマへの処理。 */
+  readonly panorama: PanoramaProcess;
+  /** 既定値で埋めた点群への処理。 */
+  readonly pointCloud: CloudProcessValues;
   /** 当たったパノラマの数。 */
   readonly panoramas: number;
   readonly removedPoints: number;
@@ -302,7 +349,7 @@ export interface ReportVolume {
 
 /** 書き出しのレポート(<名前>.report.json と export --json の中身)。キーの並びは §3.6 のとおり。 */
 export interface ExportReport {
-  readonly version: 1;
+  readonly version: 2;
   readonly source: { readonly fileName: string; readonly size: number; readonly serial: string };
   readonly project: { readonly fileName: string; readonly sha256: string };
   readonly output: { readonly fileName: string; readonly size: number };

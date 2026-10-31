@@ -1,6 +1,6 @@
 // 隠しサブコマンド mask-service(詳細設計 §3.5.2・§4.11.1)。標準入力で要求を受け、標準出力へ応答と通知を 1 行 1 JSON で返す。
 // 主スレッド(MaskService)は行の読み書きと振り分けだけを行い計算をしない。worker を 2 本(急ぐ・後回し)持つ。
-// 急ぐ worker は同時に 1 つだけ走らせ、着手前は op ごとに最後の 1 つだけを持つ(着手の順は checkOutput → overlay → preview)。
+// 急ぐ worker は同時に 1 つだけ走らせ、着手前は op ごとに最後の 1 つだけを持つ(着手の順は checkOutput → overlay → preview → cloudPreview)。
 // 後回しの worker は count を 1 つずつ走らせ、新しい count が来たら前のものを中断する。差し替え・取り消しは ABORTED。
 // worker の異常終了・error では起こし直さず fatal を出して 2 で終える(起こし直しの判定は読み取りプロセスの 1 か所。アプリの §4.28)。
 import { StringDecoder } from 'node:string_decoder';
@@ -17,7 +17,7 @@ import { serviceErrorOf, type FromWorker, type ServiceOp, type ToWorker, type Wo
 export const MASK_SERVICE_YOUNG_GENERATION_MB = 16;
 
 /** 着手の順(急ぐ worker)。 */
-const URGENT_ORDER: readonly ServiceOp[] = ['checkOutput', 'overlay', 'preview'];
+const URGENT_ORDER: readonly ServiceOp[] = ['checkOutput', 'overlay', 'preview', 'cloudPreview'];
 const OPS: readonly ServiceOp[] = [...URGENT_ORDER, 'count'];
 
 /** 主スレッドが使う worker の口(node:worker_threads の Worker が満たす形。試験は主スレッドでつないだ偽物)。 */

@@ -59,7 +59,7 @@ describe('UT-888 点の添字は各軸 ⌊座標 / s⌋ でサイト座標の原
 });
 
 /** 柱 [x0,x1] × [y0,y1] z a〜b(サイト座標)の計画済みのボリューム。 */
-function prism(id: string, pointCloud: PlannedVolume['pointCloud'], x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]): PlannedVolume {
+function prism(id: string, method: PlannedVolume['pointCloud']['method'], x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]): PlannedVolume {
   const polygon = [
     [x[0], y[0]],
     [x[1], y[0]],
@@ -67,7 +67,17 @@ function prism(id: string, pointCloud: PlannedVolume['pointCloud'], x: readonly 
     [x[0], y[1]],
   ] as const;
   const box = prismBox(polygon, z[0], z[1]);
-  return { id, name: id, pointCloud, panorama: 'none', polygon, zBottom: z[0], zTop: z[1], box, sphere: boundingSphere(box) };
+  return {
+    id,
+    name: id,
+    pointCloud: { method, strengthCm: 5, fillColor: '#808080' },
+    panorama: { method: 'none', strengthDeg: 1, fillColor: '#808080' },
+    polygon,
+    zBottom: z[0],
+    zTop: z[1],
+    box,
+    sphere: boundingSphere(box),
+  };
 }
 
 const IDENTITY = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] as const, translation: [0, 0, 0] as const };

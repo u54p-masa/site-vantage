@@ -293,11 +293,8 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
     warnings.push(warning);
     options.onWarning?.(warning);
   };
-  // 前の形のプロジェクトを読み替えたら知らせる(§5.8 の手順 1・§2.6)。
-  if (project.migration !== null) {
-    const code = project.migration.panoramaFill ? WARNING_CODES.PROJECT_LEGACY_MIGRATED_PANO_FILL : WARNING_CODES.PROJECT_LEGACY_MIGRATED;
-    warn({ code, params: { volumes: project.migration.volumes } });
-  }
+  // 版 1 のプロジェクトを読み替えたら知らせる(§5.8 の手順 1・§2.6)。
+  if (project.migration !== null) warn({ code: WARNING_CODES.PROJECT_LEGACY_MIGRATED, params: { volumes: project.migration.volumes } });
   const bundle = await Bundle.open(input, { onWarning: warn });
   try {
     const source = project.source;

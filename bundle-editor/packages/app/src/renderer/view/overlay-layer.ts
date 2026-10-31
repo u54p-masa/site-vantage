@@ -102,11 +102,11 @@ export class OverlayLayer {
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (plane[y * w + x] === 1) put(face, x, y, mask.id === input.selectedId ? ACCENT : MASK, alpha);
       });
     }
-    // 区分(当たって見えている 0.35、隠れる 0.1、境目は輪郭。「当てない」は灰色の輪郭だけ)。
+    // 区分(当たって見えている 0.35、隠れる 0.1、境目は輪郭。パノラマへの処理が「無し」は灰色の輪郭だけ)。
     for (const v of input.overlay?.volumes ?? []) {
       const volume = input.volumes.find((x) => x.id === v.id);
       if (volume === undefined) continue;
-      const none = volume.panorama === 'none';
+      const none = volume.panorama.method === 'none';
       const color = none ? GREY : v.id === input.selectedId ? ACCENT : BLUE;
       for (const r of v.rects) {
         const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= r.width || y >= r.height ? 0 : (r.classes[y * r.width + x] as number));

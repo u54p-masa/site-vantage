@@ -1,6 +1,6 @@
 // マスクの一覧(機能設計 §2.22)。ボリュームの後に 2D マスクを並べ、効く範囲は今の鍵の数え上げの結果から作る。
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
-import { maskListItems } from '../edit/mask-list.ts';
+import { maskListItems, type MaskListItem } from '../edit/mask-list.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
@@ -30,7 +30,7 @@ import { NavigationService } from '../services/navigation.service.ts';
         (mouseenter)="hover.emit(item.id)"
         (mouseleave)="hover.emit(null)"
       >
-        <span class="kind">{{ item.kind === 'volume' ? i18n.t('maskList.kindVolume') : i18n.t('maskList.kindMask2d') }}</span>
+        <span class="kind" [attr.title]="kindHint(item)">{{ kindText(item) }}</span>
         <span class="name">{{ item.name }}</span>
         <span class="process">{{ item.process }}</span>
         <button
@@ -98,6 +98,18 @@ export class MaskListPanel {
     if (value === null || summary === null) return [];
     return maskListItems(value, this.#hits.results(), summary, this.#hits.availability(), (k, p) => this.i18n.t(k, p));
   });
+
+  /** 種類の印: 水平のボリューム・垂直のボリューム(文字の「垂直」)・2D マスク(詳細設計 §4.59)。 */
+  protected kindText(item: MaskListItem): string {
+    if (item.kind === 'mask2d') return this.i18n.t('maskList.kindMask2d');
+    return item.orientation === 'vertical' ? this.i18n.t('maskList.kindVolumeVertical') : this.i18n.t('maskList.kindVolume');
+  }
+
+  /** 種類の印のツールチップ(ボリュームだけ。2D マスクは null)。 */
+  protected kindHint(item: MaskListItem): string | null {
+    if (item.kind === 'mask2d') return null;
+    return item.orientation === 'vertical' ? this.i18n.t('maskList.kindVolumeVerticalHint') : this.i18n.t('maskList.kindVolumeHint');
+  }
 
   protected addVolume(): void {
     this.#nav.setMode('cloud');

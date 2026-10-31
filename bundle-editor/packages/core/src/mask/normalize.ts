@@ -2,30 +2,53 @@
 // Node の API・zod を値で辿らない(入口の不変条件)。
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
 import type { Mask2d, Volume } from '../project/schema.ts';
-import { boundingSphere, checkMask2dPolygon, isSelfIntersecting, prismBox, rectPolygon, toCounterClockwise } from './geometry.ts';
-import type { PlannedMask2d, PlannedVolume, Point2 } from './types.ts';
+import { frameOf, fromLocal, localPolygon, volumeOrientation } from './frame.ts';
+import { boundingSphere, checkMask2dPolygon, isSelfIntersecting, prismBox, toCounterClockwise } from './geometry.ts';
+import { resolveVolumePanorama, resolveVolumePointCloud } from './settings.ts';
+import type { Box3, PlannedMask2d, PlannedVolume, Point2 } from './types.ts';
 
-/** ボリュームを正規化する: rect は反時計回りの 4 頂点、polygon は反時計回りにそろえ、自己交差を見て外接箱と外接球を持たせる。 */
+/**
+ * ボリュームを正規化する: 形(局所座標)の rect は反時計回りの 4 頂点、polygon は反時計回りにそろえ、自己交差を見る。
+ * 局所座標の外接箱 bounds と、柱の頂点をサイト座標へ戻した外接箱 box・外接球 sphere、写像 frame を持たせる(詳細設計 §4.55。水平は frame が null で
+ * bounds と box が同じ)。パノラマへの処理と点群への処理は既定値で埋める(settings.ts の resolveVolumePanorama・resolveVolumePointCloud)。
+ */
 export function normalizeVolume(volume: Volume): PlannedVolume {
-  const shape = volume.shape;
-  const raw: Point2[] =
-    shape.type === 'rect'
-      ? rectPolygon([shape.center[0], shape.center[1]], shape.width, shape.depth, shape.rotationDeg)
-      : shape.points.map((p) => [p[0], p[1]] as const);
+  const raw: Point2[] = localPolygon(volume);
   if (isSelfIntersecting(raw)) throw new BundleEditorError(ERROR_CODES.VOLUME_SELF_INTERSECT, { id: volume.id, name: volume.name });
   const polygon = toCounterClockwise(raw);
-  const box = prismBox(polygon, volume.zBottom, volume.zTop);
+  const frame = frameOf(volume);
+  const bounds = prismBox(polygon, volume.zBottom, volume.zTop);
+  const box = frame === null ? bounds : siteBox(polygon, volume.zBottom, volume.zTop, frame);
   return {
     id: volume.id,
     name: volume.name,
-    pointCloud: volume.pointCloud,
-    panorama: volume.panorama,
+    orientation: volumeOrientation(volume),
+    pointCloud: resolveVolumePointCloud(volume.pointCloud),
+    panorama: resolveVolumePanorama(volume.panorama),
     polygon,
     zBottom: volume.zBottom,
     zTop: volume.zTop,
     box,
+    bounds,
     sphere: boundingSphere(box),
+    frame,
   };
+}
+
+/** 柱の頂点(局所座標の多角形 × 下端・上端)をサイト座標へ戻した外接箱。 */
+function siteBox(polygon: readonly Point2[], zBottom: number, zTop: number, frame: NonNullable<ReturnType<typeof frameOf>>): Box3 {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (const [u, v] of polygon) {
+    for (const w of [zBottom, zTop]) {
+      const p = fromLocal(frame, [u, v, w]);
+      for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i] as number, p[i] as number);
+        max[i] = Math.max(max[i] as number, p[i] as number);
+      }
+    }
+  }
+  return { min, max };
 }
 
 /** 2D マスクを正規化する。多角形は経度を連続にほどき、極・自己交差を見る(geometry.ts の checkMask2dPolygon)。 */

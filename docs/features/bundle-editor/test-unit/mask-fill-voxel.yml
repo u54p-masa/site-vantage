@@ -120,7 +120,7 @@ cases:
     expected: |-
       1. a の Q1 の点は r・r0・r00 とも 25、PLY の頂点も 25。Q2 の点は 200。
       2. b の Q1・Q2 の点と頂点はどれも 60((10 + 20 + 30 + 40 + 200) ÷ 5)。
-      3. レポートの V は pointCloud が a mosaic・b blur、color null、paintedPoints 4・paintedPlyVertices 1。
+      3. レポートの V は orientation が horizontal、panorama が { none, 1.0, "#808080" }、pointCloud が { a mosaic・b blur, 25, "#808080" }、color null、paintedPoints 4・paintedPlyVertices 1。
       4. 並列数の 2 通りで out.bundle の SHA-256 が一致する。
 
   - id: UT-892
@@ -152,10 +152,10 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
-      合成 bundle K で、export.panorama.fillColor "#1F2A44" と、並び V1 fill・none(d0 の点と d0 の PLY の頂点を含む)・V2 fill・none(点の無い所)・V3 cut・none(d1 の点を含む)のプロジェクトで exportBundle を回す。onProgress と octreeNodeCollect・plyCollect の呼び出しを記録する。
+      合成 bundle K で、export.panorama.fillColor "#1F2A44"(版 2 の V1・V2 の pointCloud.fillColor にも同じ色を書く)と、並び V1 fill・none(d0 の点と d0 の PLY の頂点を含む)・V2 fill・none(点の無い所)・V3 cut・none(d1 の点を含む)のプロジェクトで exportBundle を回す。onProgress と octreeNodeCollect・plyCollect の呼び出しを記録する。
     expected: |-
       1. V1 の中の d0 の点と PLY の頂点の色が (31, 42, 68)。
-      2. レポートの volumes[] の pointCloud が fill・fill・cut、color が [31, 42, 68]・[31, 42, 68]・null。
+      2. レポートの volumes[] の pointCloud.method が fill・fill・cut、color が [31, 42, 68]・[31, 42, 68]・null。
       3. octreeNodeCollect・plyCollect を呼ばず、aggregate の進捗が来ない。
       4. 警告に V2 の VOLUME_NO_POINTS があり、VOLUME_NO_POINTS_GRAY は無い。
 
@@ -177,19 +177,19 @@ cases:
 
   - id: UT-895
     type: blackbox
-    title: "パノラマの fill は対象の画素を fillColor の #rrggbb にし、nvrMask の結果とレポートの panoramas[].color に塗った色を載せ、ほかの方式は null"
+    title: "パノラマの fill は対象の画素を fillColor の #rrggbb にし、nvrMask の結果とレポートの panoramas[].fills に塗ったマスクと色を載せ、ほかの方式は空"
     origin: agent
     status: active
     priority: normal
-    target: "mask/tile-blur.ts の fill・nvrMask・mask/report.ts の panoramas[].color"
+    target: "mask/tile-blur.ts の fill・nvrMask・mask/report.ts の panoramas[].fills"
     design_ref: "detailed-design.md §4.16、detailed-design.md §4.18、detailed-design.md §3.6"
     spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
     implemented: true
     input: |-
       a. UT-261 の入力で fillColor を "#1F2A44" にする。b. 合成 bundle K と M1 だけのプロジェクトで、export.panorama を { method: fill, fillColor: "#1F2A44" } と { method: gaussian } にして exportBundle を回す。
     expected: |-
-      1. a の対象の画素がすべて (31, 42, 68)、対象でない画素は元と一致し、nvrMask の結果の塗った色が [31, 42, 68]。
-      2. b のレポートの panoramas[] の color は fill がどれも [31, 42, 68]、gaussian がどれも null。
+      1. a の対象の画素がすべて (31, 42, 68)、対象でない画素は元と一致し、nvrMask の結果の fills が [{ ids: [a の矩形の id], rgb: [31, 42, 68] }]。
+      2. b のレポートの panoramas[] の fills は fill がどれも [{ ids: [M1], rgb: [31, 42, 68] }]、gaussian がどれも []。
 
   - id: UT-896
     type: blackbox
@@ -204,13 +204,13 @@ cases:
     input: |-
       タイルの中身を格子(タイルごとに 2 色)にした makeMaskNvr の正距円筒に、fillColor average の fill で a. UT-255 a の 2D 矩形 b. 段 0 の画素の中心を 1 つ含み、最上段の画素の中心を含まない ±0.05° の 2D 矩形 を当てて nvrMask を回す。a は同じ入力で session.preview も呼ぶ。
     expected: |-
-      1. a の色は、試験が最上段の対象の画素(UT-255 a の 1 px 広げた後の集合)の元の RGB を足して数で割り、チャネルごとに四捨五入した値で、どの段の対象の画素もその色。結果の塗った色と等しい。
-      2. b の段 0 の対象の画素は (128, 128, 128) で、結果の塗った色が [128, 128, 128]。
+      1. a の色は、試験が最上段の対象の画素(UT-255 a の 1 px 広げた後の集合)の元の RGB を足して数で割り、チャネルごとに四捨五入した値で、どの段の対象の画素もその色。結果の fills が [{ ids: [その矩形の id], rgb: その色 }]。
+      2. b の段 0 の対象の画素は (128, 128, 128) で、結果の fills が [{ ids: [M1], rgb: [128, 128, 128] }]。
       3. a の preview の各タイルのバイト列が nvrMask の梱包した同じ番号のエントリと一致する。
 
   - id: UT-897
     type: blackbox
-    title: "レポートの settings は既定値で埋めて読み替えた 6 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字"
+    title: "レポートの settings は既定値で埋めて読み替えた 7 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字"
     origin: agent
     status: active
     priority: normal
@@ -219,16 +219,16 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
-      合成 bundle K とマスク一式で、export を a. {} b. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" }, pointCloud: { strengthCm: 12 } } c. 前の形 { pointCloud: { color: average } } にし、c は V2 を blurColor にして exportBundle を回す。
+      合成 bundle K とマスク一式で、export を a. {} b. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" }, pointCloud: { strengthCm: 12, fillColor: "#00FF00" } } c. 版 1 の { pointCloud: { color: average } } にし、c は版 1 のファイルで V2 を blurColor にして exportBundle を回す。
     expected: |-
-      1. a の settings が { panorama: { method: gaussian, strengthDeg: 1.0, fillColor: "#808080" }, pointCloud: { strengthCm: 5 }, occlusion: { marginPx: 2, toleranceM: 0.1 } } と深く等しい。
-      2. b は panorama が { fill, null, "#abcdef" }、pointCloud が { strengthCm: 12 }。c は fillColor が average で、pointCloud に color のキーが無い。
-      3. settings のキーの列が panorama・pointCloud・occlusion、panorama の中が method・strengthDeg・fillColor と完全一致する。
-      4. c の volumes[] の V2 の pointCloud が fill。
+      1. a の settings が { panorama: { method: gaussian, strengthDeg: 1.0, fillColor: "#808080" }, pointCloud: { strengthCm: 5, fillColor: "#808080" }, occlusion: { marginPx: 2, toleranceM: 0.1 } } と深く等しい。
+      2. b は panorama が { fill, null, "#abcdef" }、pointCloud が { strengthCm: 12, fillColor: "#00ff00" }。c は panorama.fillColor が "#808080" で、pointCloud が { strengthCm: 5, fillColor: "#808080" }(color のキーが無い)。
+      3. settings のキーの列が panorama・pointCloud・occlusion、panorama の中が method・strengthDeg・fillColor、pointCloud の中が strengthCm・fillColor と完全一致する。
+      4. c の volumes[] の V2 の pointCloud が { method: fill, strengthCm: 5, fillColor: average }。
 
   - id: UT-898
     type: blackbox
-    title: "前の形のプロジェクトの export は開いた後に PROJECT_LEGACY_MIGRATED(パノラマの色が変われば _PANO_FILL)を 1 件出し、プロジェクトファイルを書き換えない"
+    title: "版 1 のプロジェクトの export は開いた後に PROJECT_LEGACY_MIGRATED を 1 件出し、プロジェクトファイルを書き換えない"
     origin: agent
     status: active
     priority: normal
@@ -237,11 +237,11 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
-      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、blurColor のボリュームを 2 つと 2D マスク M2(対象 d1 の 1)を持つ前の形のプロジェクトを a. color gray・method fill b. color average・method gaussian c. color 無し・method fill・fillColor 無し d. 今の形(fill・fillColor 省く) にして exportBundle を回す。
+      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、blurColor のボリュームを 2 つと 2D マスク M2(対象 d1 の 1)を持つ版 1 のプロジェクトを a. color gray・method fill b. color average・method gaussian c. color 無し・method fill・fillColor 無し d. 版 2(fill・fillColor 省く) にして exportBundle を回す。
     expected: |-
-      1. 読み替えの警告は a・b が PROJECT_LEGACY_MIGRATED { volumes: 2 }、c が PROJECT_LEGACY_MIGRATED_PANO_FILL { volumes: 2 } の 1 件ずつで、MASK2D_NVR_MISSING(M2)より前。d には無い。レポートの warnings[] も同じ順。
+      1. 読み替えの警告は a〜c が PROJECT_LEGACY_MIGRATED { volumes: 2 } の 1 件ずつで、MASK2D_NVR_MISSING(M2)より前。d には無い。レポートの warnings[] も同じ順。
       2. a〜c の p.mask.json の SHA-256 が前後で同じ。
-      3. レポートの settings.panorama.fillColor が a #808080・b average・c average。
+      3. レポートの settings.panorama.fillColor はどれも #808080 で、volumes[] の 2 つの pointCloud.fillColor が a #808080・b average・c average・d #808080。
 
   - id: UT-899
     type: blackbox
@@ -383,7 +383,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
-      ボリューム V1(pointCloud fill・panorama none)1 つ、2D マスク・パノラマ無し、settings.panorama.fillColor "average" の計画で maskWarnings を呼ぶ。結果の points と V1 の中の点の数(inside)を a. points を省く・inside 0 b. points を省く・inside 3 c. points []・inside 0 d. 対照に points [0]・inside 3 の組で渡す。
+      ボリューム V1(pointCloud { fill, 5, average }・panorama { none })1 つ、2D マスク・パノラマ無しの計画で maskWarnings を呼ぶ。結果の points と V1 の中の点の数(inside)を a. points を省く・inside 0 b. points を省く・inside 3 c. points []・inside 0 d. 対照に points [0]・inside 3 の組で渡す。
     expected: |-
       1. a・c・d の警告は V1 の VOLUME_NO_POINTS_GRAY(params の id・name が V1)の 1 件だけ。
       2. b の警告は空。

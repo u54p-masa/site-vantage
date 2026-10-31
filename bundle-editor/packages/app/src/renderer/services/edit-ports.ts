@@ -6,6 +6,7 @@ import type { BundleEditorBridge, ExportEvent as BridgeExportEvent, NodeStatus a
 import type {
   CountProgressMessage,
   MaskCheckOutputValue as ProtocolCheckOutputValue,
+  MaskCloudPreviewValue as ProtocolCloudPreviewValue,
   MaskOverlayRect,
   MaskOverlayValue as ProtocolOverlayValue,
   MaskServiceState as ProtocolServiceState,
@@ -61,12 +62,20 @@ export interface MaskCheckOutputArgs {
 
 export type MaskCheckOutputValue = ProtocolCheckOutputValue;
 
-/** 読み取りプロセスへのマスクの要求(§3.13 の maskOverlay・maskPreview・maskCount・maskCheckOutput)。失敗は ProtocolError の形で拒否する。 */
+/** 点群のプレビューの塗り方を求めるボリューム(集計の要るものだけ。id は CloudPreviewService が付けた鍵。§4.52)。 */
+export interface MaskCloudPreviewArgs {
+  readonly volumes: readonly Volume[];
+}
+
+export type MaskCloudPreviewValue = ProtocolCloudPreviewValue;
+
+/** 読み取りプロセスへのマスクの要求(§3.13 の maskOverlay・maskPreview・maskCount・maskCheckOutput・maskCloudPreview)。失敗は ProtocolError の形で拒否する。 */
 export interface MaskRequests {
   overlay(args: MaskOverlayArgs, signal: AbortSignal): Promise<MaskOverlayValue>;
   preview(args: MaskPreviewArgs, signal: AbortSignal): Promise<MaskPreviewValue>;
   count(args: MaskCountArgs, options: { readonly signal: AbortSignal; readonly onProgress: (progress: CountProgress) => void }): Promise<void>;
   checkOutput(args: MaskCheckOutputArgs): Promise<MaskCheckOutputValue>;
+  cloudPreview(args: MaskCloudPreviewArgs, signal: AbortSignal): Promise<MaskCloudPreviewValue>;
 }
 
 /** 書き出しの事象(§3.14 の onExportEvent)。 */
@@ -88,7 +97,7 @@ export const SERVICE_UNAVAILABLE: ProtocolError = { code: 'MASK_SERVICE_UNAVAILA
 export function unavailableEditPorts(): { readonly requests: MaskRequests; readonly exporter: ExportBridge } {
   const reject = (): Promise<never> => Promise.reject(SERVICE_UNAVAILABLE);
   return {
-    requests: { overlay: reject, preview: reject, count: reject, checkOutput: reject },
+    requests: { overlay: reject, preview: reject, count: reject, checkOutput: reject, cloudPreview: reject },
     exporter: {
       nodeStatus: async () => ({ ok: false, reason: 'unlaunchable' }),
       exportOutputDialog: async () => null,
@@ -148,5 +157,6 @@ export function readerMaskRequests(deps: {
       await clientOrReject().request('maskCount', args, 'current', { signal: options.signal, onCountProgress: options.onProgress });
     },
     checkOutput: async (args) => clientOrReject().request('maskCheckOutput', args, 'current'),
+    cloudPreview: async (args, signal) => clientOrReject().request('maskCloudPreview', args, 'current', { signal }),
   };
 }

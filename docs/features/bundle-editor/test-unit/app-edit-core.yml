@@ -16,7 +16,7 @@ cases:
     input: |-
       import * as g from '@bundle-editor/core/geometry' の値の名前の集合と、各名前を元のモジュール(mask/projection・mask/geometry・mask/normalize・mask/settings・mask/report・bundle/transform)から直に import した値。packages/core/package.json の exports のキー。
     expected: |-
-      1. 値の名前の集合が §1.9 の表の 30 個(rotateByQuat〜reportPathFor)と完全一致する(型は数えない)。
+      1. 値の名前の集合が §1.9 の表の 48 個(rotateByQuat〜reportPathFor と、§4.50 の点群のプレビューの判定の CLOUD_PREVIEW_CUT・CLOUD_PREVIEW_KEEP・CloudPreviewJudge・localCloudPaint・needsCloudCollect、§4.55 の局所座標の frameOf・volumeOrientation・toLocal・fromLocal・dirToLocal・volumeCorners)と完全一致する(型は数えない)。
       2. 各値が元のモジュールの値と === で等しい(写しでなく再 export)。
       3. exports のキーの集合が {".", "./geometry"} と完全一致する。
 
@@ -121,7 +121,7 @@ cases:
 
   - id: UT-557
     type: blackbox
-    title: "hits は同じ入力の nvrMask の当たりと一致し、渡したボリュームをどれも「ぼかす」として数える"
+    title: "hits は同じ入力の nvrMask の当たりと一致し、渡したボリュームをパノラマへの処理によらず当てるものとして数える"
     origin: agent
     status: active
     priority: high
@@ -130,7 +130,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
     implemented: true
     input: |-
-      正距円筒とキューブの壁の makeMaskNvr で、a. V1・V2・V3 b. a の V2 を x 50〜52 へ動かしたもの c. a を隠れの設定 marginPx 0 と 6・toleranceM 0 と 60 の 4 通りで を hits に渡し、同じボリューム(panorama を blur にしたもの)と同じ設定で nvrMask(InlinePool)を回す。
+      正距円筒とキューブの壁の makeMaskNvr で、a. V1・V2・V3(パノラマへの処理を none にして渡す) b. a の V2 を x 50〜52 へ動かしたもの c. a を隠れの設定 marginPx 0 と 6・toleranceM 0 と 60 の 4 通りで を hits に渡し、同じボリューム(パノラマへの処理を gaussian にしたもの)と同じ設定で nvrMask(InlinePool)を回す。
     expected: |-
       1. a は {V1}、b は {V1, V2} と完全一致し、それぞれ nvrMask の当たりのボリュームの集合と一致する。
       2. c の 4 通りとも nvrMask の当たりの集合と一致し、toleranceM 60 では V2 が当たる(隠れの設定が効いていることを捉える)。

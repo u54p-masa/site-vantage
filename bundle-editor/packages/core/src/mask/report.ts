@@ -131,8 +131,8 @@ export function maskWarnings(plan: MaskPlan, results: MaskResults): BundleWarnin
   plan.volumes.forEach((v, i) => {
     const tally = tallies[i] as VolumeTally;
     const params = { id: v.id, name: v.name };
-    if (v.panorama === 'blur' && tally.panoramas === 0) warnings.push({ code: WARNING_CODES.VOLUME_NOT_VISIBLE, params });
-    const average = v.pointCloud === 'fill' && plan.settings.panorama.fillColor === 'average';
+    if (v.panorama.method !== 'none' && tally.panoramas === 0) warnings.push({ code: WARNING_CODES.VOLUME_NOT_VISIBLE, params });
+    const average = v.pointCloud.method === 'fill' && v.pointCloud.fillColor === 'average';
     // 平均色の fill は、色を持つ点が 1 つも無ければ灰色で塗る(rgb の無い点群の点しか無いときも。§4.17)。
     const counted = average ? (results.points?.[i] ?? tally.inside) : tally.inside;
     if (counted === 0) warnings.push({ code: average ? WARNING_CODES.VOLUME_NO_POINTS_GRAY : WARNING_CODES.VOLUME_NO_POINTS, params });
@@ -164,7 +164,7 @@ export function buildReport(input: ReportInput): ExportReport {
               volumes: [...outcome.hits.volumes],
               masks2d: [...outcome.hits.masks2d],
               tiles: [...outcome.tiles].sort((a, b) => a.index - b.index).map((t) => ({ ...t })),
-              color: outcome.color === null ? null : ([outcome.color[0], outcome.color[1], outcome.color[2]] as const),
+              fills: outcome.fills.map((f) => ({ ids: [...f.ids], rgb: [f.rgb[0], f.rgb[1], f.rgb[2]] as const })),
             },
           ]
         : [],
@@ -204,20 +204,22 @@ export function buildReport(input: ReportInput): ExportReport {
     return {
       id: v.id,
       name: v.name,
-      pointCloud: v.pointCloud,
+      orientation: v.orientation ?? 'horizontal',
+      panorama: { ...v.panorama },
+      pointCloud: { ...v.pointCloud },
       panoramas: tally.panoramas,
       removedPoints: tally.removedPoints,
       paintedPoints: tally.paintedPoints,
       removedPlyVertices: tally.removedPlyVertices,
       paintedPlyVertices: tally.paintedPlyVertices,
       // fill だけが 1 色を持つ(blur・mosaic は点ごとに色が違う。§3.6)。
-      color: v.pointCloud !== 'fill' || color === null ? null : [color[0], color[1], color[2]],
+      color: v.pointCloud.method !== 'fill' || color === null ? null : [color[0], color[1], color[2]],
     };
   });
 
   const settings: ExportSettings = plan.settings;
   return {
-    version: 1,
+    version: 2,
     source: input.source,
     project: input.project,
     output: input.output,

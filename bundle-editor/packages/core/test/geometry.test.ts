@@ -1,4 +1,4 @@
-// 幾何の入口 @bundle-editor/core/geometry(詳細設計 §1.9・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-550・UT-551)。
+// 幾何の入口 @bundle-editor/core/geometry(詳細設計 §1.9・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-550・UT-551。test-unit/core-vertical-volume.yml の UT-1176)。
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,8 @@ import * as transform from '../src/bundle/transform.ts';
 import * as geometry from '../src/mask/geometry.ts';
 import * as normalize from '../src/mask/normalize.ts';
 import * as projection from '../src/mask/projection.ts';
+import * as cloudPreview from '../src/mask/cloud-preview.ts';
+import * as frame from '../src/mask/frame.ts';
 import * as report from '../src/mask/report.ts';
 import * as settings from '../src/mask/settings.ts';
 
@@ -42,16 +44,31 @@ const EXPECTED: Record<string, Record<string, unknown>> = {
   transformBox: geometry,
   EXPORT_DEFAULTS: settings,
   resolveExportSettings: settings,
+  resolveVolumePanorama: settings,
+  resolveVolumePointCloud: settings,
+  newVolumeProcesses: settings,
+  defaultStrengthDeg: settings,
   STRENGTH_DEG_MAX: settings,
   STRENGTH_CM_MIN: settings,
   STRENGTH_CM_MAX: settings,
   fillColorRgb: settings,
   reportPathFor: report,
+  CLOUD_PREVIEW_CUT: cloudPreview,
+  CLOUD_PREVIEW_KEEP: cloudPreview,
+  CloudPreviewJudge: cloudPreview,
+  localCloudPaint: cloudPreview,
+  needsCloudCollect: cloudPreview,
+  frameOf: frame,
+  volumeOrientation: frame,
+  toLocal: frame,
+  fromLocal: frame,
+  dirToLocal: frame,
+  volumeCorners: frame,
 };
 
 describe('UT-550 幾何の入口 @bundle-editor/core/geometry は §1.9 の表の値だけを出し、どれも元のモジュールと同じ参照', () => {
-  it('UT-550 1. 値の名前の集合が §1.9 の表の 33 個と完全一致する', () => {
-    expect(Object.keys(EXPECTED)).toHaveLength(33);
+  it('UT-550 1. 値の名前の集合が §1.9 の表の 48 個と完全一致する', () => {
+    expect(Object.keys(EXPECTED)).toHaveLength(48);
     expect(Object.keys(g).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 
@@ -133,5 +150,20 @@ describe('UT-551 入口から値の import で辿れるモジュールは node:�
     expect(trace(join(tmp, 'c.ts')).forbidden).toEqual([]);
     expect(trace(join(tmp, 'd.ts')).forbidden).toEqual([]);
     expect(trace(join(tmp, 'e.ts')).forbidden).toEqual([{ file: join(tmp, 'e.ts'), spec: 'yauzl' }]);
+  });
+});
+
+describe('UT-1176 幾何の入口は frame.ts の 6 つの値を元のモジュールと同じ参照で出し、入口から辿る import に frame.ts が入っても禁じた指定子は 0 件', () => {
+  it('UT-1176 1. 入口の 6 つの値は frame.ts の値と === で等しい', () => {
+    for (const name of ['frameOf', 'volumeOrientation', 'toLocal', 'fromLocal', 'dirToLocal', 'volumeCorners'] as const) {
+      expect((g as Record<string, unknown>)[name], name).toBe(frame[name]);
+    }
+  });
+
+  it('UT-1176 2. 辿った集合は mask/frame.ts を含み、禁じた指定子は 0 件', () => {
+    const src = join(process.cwd(), 'packages/core/src');
+    const { files, forbidden } = trace(join(src, 'geometry.ts'));
+    expect(files.has(join(src, 'mask/frame.ts'))).toBe(true);
+    expect(forbidden).toEqual([]);
   });
 });

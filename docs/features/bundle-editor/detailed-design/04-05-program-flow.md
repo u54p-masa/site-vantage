@@ -50,10 +50,10 @@
 
 ### 4.7. MaskProject
 
-- `load` は BOM を除いて JSON として読み、`version` を先に見てから zod で検査する(版の違いを検査違反に埋もれさせないため)。保持するのは zod の出力(知らない項目を含む)。
+- `load` は BOM を除いて JSON として読み、`version` を先に見てから その版の zod のスキーマで検査する(版の違いを検査違反に埋もれさせないため)。保持するのは検査を通った値の写し(知らない項目を含む。版 1 は読み替えた値。§2.6)。
 - 版と検査は `validateProject`(§2.6)が行う。版の違いは `PROJECT_VERSION` の `kind`(`missing` / `newer`)で分け、CLI は `newer` のときだけ新しい版のツールで作られた旨を示す。
 - `save` は同じフォルダの一時ファイルへ書いて改名する(§2.7)。書き先のフォルダが無ければ `OUTPUT_DIR_NOT_FOUND`(出力先の判定と同じコードに寄せる)、それ以外の失敗は `INTERNAL`(元の例外を `cause` に残す)。どちらでも一時ファイルは消す。
-- `createEmpty(source)` は `version: 1`・`source`・空の `volumes`・`masks2d`・空の `export` を作る。
+- `createEmpty(source)` は `version: 2`・`source`・空の `volumes`・`masks2d`・空の `export` を作る。
 
 ### 4.8. 書き出しの流れ(pipeline)
 

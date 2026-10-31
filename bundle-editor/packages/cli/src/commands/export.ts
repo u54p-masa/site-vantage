@@ -1,6 +1,6 @@
 // export(詳細設計 §4.11・機能設計 §2.1)。完了を表示して 0 を返す。bundle を省けばプロジェクトファイルの隣から探す(core が行う)。
 // 識別の食い違いは core が決める(serial は PROJECT_SOURCE_MISMATCH で 2、ファイル名・大きさは警告)。警告は標準エラーへ。
-import { exportBundle, type BundleWarning, type ExportResult } from '@bundle-editor/core';
+import { exportBundle, type BundleWarning, type CloudProcessValues, type ExportResult, type PanoramaProcess } from '@bundle-editor/core';
 import { t } from '../i18n/t.ts';
 import { writeJson, writeWarning, type CommandContext, type WriteCommandOptions } from '../output/json.ts';
 import { ProgressPrinter } from '../output/progress.ts';
@@ -19,10 +19,32 @@ export interface ExportCommandOptions extends WriteCommandOptions {
 /** 1 MB(1,048,576 バイト)。 */
 const MEGABYTE = 1_048_576;
 
+/** べた塗りの色の表記(average は「平均色」)。 */
+function fillText(fillColor: string): string {
+  return fillColor === 'average' ? t('export.average') : fillColor;
+}
+
+/** パノラマへの処理の表記: ぼかす・モザイクは強さ(度、小数 1 桁)、べた塗りは色、無しは方式だけ(機能設計 §2.5)。 */
+export function panoramaProcessText(p: PanoramaProcess): string {
+  const method = t(`export.panoramaMethod.${p.method}`);
+  if (p.method === 'gaussian' || p.method === 'mosaic') return t('export.strengthDeg', { method, value: p.strengthDeg.toFixed(1) });
+  if (p.method === 'fill') return t('export.fillValue', { method, color: fillText(p.fillColor) });
+  return method;
+}
+
+/** 点群への処理の表記: ぼかす・モザイクは強さ(cm)、べた塗りは色、切り取りは方式だけ(機能設計 §2.5)。 */
+export function cloudProcessText(p: CloudProcessValues): string {
+  const method = t(`export.cloudMethod.${p.method}`);
+  if (p.method === 'blur' || p.method === 'mosaic') return t('export.strengthCm', { method, value: p.strengthCm });
+  if (p.method === 'fill') return t('export.fillValue', { method, color: fillText(p.fillColor) });
+  return method;
+}
+
 /**
  * 人が読む完了の表示(改行で終わる行の列。詳細設計 §3.7・機能設計 §2.5)。結果の report・reportPath・maxRssBytes から組む。
  * 書いた bundle、変えたパノラマの数と段ごとの変えたタイルの数、変えたノード・切り取った点・塗った点の数、PLY の変えた頂点の数(切り取り + 塗り)、
- * ボリュームの表、レポートのパス、所要時間、最大メモリ。無い値(cut のボリュームの色)は '-'(roundtrip と同じ)。
+ * ボリュームの表(名前・パノラマへの処理・点群への処理・写ったパノラマ・数・塗った色)、レポートのパス、所要時間、最大メモリ。
+ * 無い値(cut のボリュームの色)は '-'(roundtrip と同じ)。
  */
 export function renderExport(result: ExportResult): string {
   const { report } = result;
@@ -44,9 +66,22 @@ export function renderExport(result: ExportResult): string {
     lines.push(
       t('export.volumes'),
       ...renderTable(
-        [t('export.colName'), t('export.colPanoramas'), t('export.colRemoved'), t('export.colPainted'), t('export.colPly'), t('export.colColor')],
+        [
+          t('export.colName'),
+          t('export.colOrientation'),
+          t('export.colPanoramaProcess'),
+          t('export.colCloudProcess'),
+          t('export.colPanoramas'),
+          t('export.colRemoved'),
+          t('export.colPainted'),
+          t('export.colPly'),
+          t('export.colColor'),
+        ],
         report.volumes.map((v) => [
           v.name,
+          v.orientation === 'vertical' ? t('export.orientationVertical') : t('export.orientationHorizontal'),
+          panoramaProcessText(v.panorama),
+          cloudProcessText(v.pointCloud),
           formatNumber(v.panoramas),
           formatNumber(v.removedPoints),
           formatNumber(v.paintedPoints),

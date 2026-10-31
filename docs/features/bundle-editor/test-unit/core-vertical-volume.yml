@@ -1,0 +1,287 @@
+# test-unit.yml の分割パーツ(垂直のボリュームの core と CLI: 局所座標の写像・柱の頂点・点の内外と t_in・正規化・スキーマと読み替え・点群とパノラマのマスク・計画の枝刈り・レポートと CLI の向き・幾何の入口 UT-1160〜UT-1176。帯は UT-1160〜UT-1179。詳細設計 §2.22・§3.20・§4.55)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: V1 は垂直のボリューム(plane の origin [2, 1]・headingDeg 90、rect の中心 [0, 1.5]・幅 2・奥行き 1・回転 0、zBottom −0.25・zTop 0.125)。局所座標は u ∈ [−1, 1]・v ∈ [1, 2]・w ∈ [−0.25, 0.125] で、サイト座標の箱 x ∈ [1.75, 2.125]・y ∈ [0, 2]・z ∈ [1, 2] と同じ範囲になる。
+# 共通: H1 は V1 と同じ範囲の水平のボリューム(向きを省き、polygon [[1.75, 0], [2.125, 0], [2.125, 2], [1.75, 2]]、zBottom 1・zTop 2)。期待は本体の frame.ts を通さず、機能設計 §3.10 の式を試験の中で書いた値か、H1 との差分で持つ。値は 2 進で割り切れるものを選び、境界ちょうどを === で比べる。
+cases:
+  - id: UT-1160
+    type: blackbox
+    title: "toLocal・fromLocal は向き 0°・90°・180°・−90°・270° で手で決めた値と === で一致し、30° は往復で元へ戻り、水平は値を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/frame.ts の toLocal・fromLocal"
+    design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
+    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    implemented: true
+    input: |-
+      origin [2, 1] で headingDeg 0・90・180・−90・270・30 の垂直の frameOf と、水平(null)。点 p = [3, 4, 5] を toLocal し、その結果を fromLocal する。
+    expected: |-
+      1. toLocal は 0° → [1, 5, −3]、90° → [3, 5, 1]、180° → [−1, 5, 3]、−90° と 270° → [−3, 5, −1] で、各成分が === で一致する。
+      2. それぞれの fromLocal は [3, 4, 5] と === で一致する。
+      3. 30° の toLocal は [√3/2 + 1.5, 5, 0.5 − 3·√3/2] と差 1e-12 以内、fromLocal で [3, 4, 5] と差 1e-12 以内。
+      4. 水平の toLocal・fromLocal は [3, 4, 5] を返す。
+
+  - id: UT-1161
+    type: blackbox
+    title: "dirToLocal は回転だけで面の点を足さず、長さを保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/frame.ts の dirToLocal"
+    design_ref: "detailed-design.md §4.55"
+    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    implemented: true
+    input: |-
+      a. origin [2, 1]・90° の frame で [1, 0, 0]・[0, 1, 0]・[0, 0, 1] b. origin [2, 1]・30° の frame で [1, 2, 3] c. 水平(null)で [1, 2, 3]
+    expected: |-
+      1. a は順に [0, 0, 1]・[1, 0, 0]・[0, 1, 0] と === で一致する。
+      2. b は toLocal(frame, [3, 3, 3]) − toLocal(frame, [2, 1, 0]) と差 1e-12 以内で、長さは √14 と差 1e-12 以内。
+      3. c は [1, 2, 3]。
+
+  - id: UT-1162
+    type: blackbox
+    title: "frameOf は水平(向きを省いたものを含む)を null にし、垂直は 90° の倍数で余弦・正弦を 0・±1 ちょうどにし、面の無い垂直は INTERNAL"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/frame.ts の frameOf・volumeOrientation"
+    design_ref: "detailed-design.md §4.55・§2.22"
+    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    implemented: true
+    input: |-
+      a. 向きを省いたボリューム b. orientation 'horizontal' で plane {origin [2, 1], headingDeg 90} を持つもの c. 垂直で headingDeg 90・180・−90・450・30 d. 垂直で plane を持たないもの e. a・b・c の volumeOrientation f. c の 90° の frame を structuredClone したもの
+    expected: |-
+      1. a・b の frameOf は null。
+      2. c の frame のキーの集合は {origin, cos, sin} で、origin は [2, 1]。(cos, sin) は 90° → (0, 1)、180° → (−1, 0)、−90° → (0, −1)、450° → (0, 1) で、0 は === 0、±1 は === で一致する。30° は Math.cos・Math.sin の値と === で一致する。
+      3. d は BundleEditorError で code は INTERNAL。
+      4. e は順に 'horizontal'・'horizontal'・'vertical'。
+      5. f は元の frame と toEqual で等しい(素のデータ)。
+
+  - id: UT-1163
+    type: blackbox
+    title: "volumeCorners は柱の頂点をサイト座標の 8 点にし、自己交差する形でも投げない"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/frame.ts の volumeCorners"
+    design_ref: "detailed-design.md §4.55"
+    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    implemented: true
+    input: |-
+      a. V1 b. H1 c. V1 の形を自己交差する polygon [[−1, 1], [1, 2], [1, 1], [−1, 2]] にしたもの
+    expected: |-
+      1. a の集合は {[1.75, 0, 1], [1.75, 2, 1], [1.75, 2, 2], [1.75, 0, 2], [2.125, 0, 1], [2.125, 2, 1], [2.125, 2, 2], [2.125, 0, 2]} と完全一致する(各成分 ===)。
+      2. b の集合は a と完全一致する。
+      3. c は投げずに 8 点を返し、x の値の集合は {1.75, 2.125}。
+
+  - id: UT-1164
+    type: blackbox
+    title: "垂直の柱の点の内外は局所座標で 3 段に判定し、境界ちょうどは中、0.001 外は外。frame と bounds を持たない手組みの柱は今のまま水平で判定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/geometry.ts の pointInPrism"
+    design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: true
+    input: |-
+      a. normalizeVolume(V1) に点 [2.125, 0, 1]・[1.75, 2, 2]・[2, 1, 1.5]・[2.126, 1, 1.5]・[1.749, 1, 1.5]・[2, 2.001, 1.5]・[2, −0.001, 1.5]・[2, 1, 2.001]・[2, 1, 0.999] b. a と同じ点を normalizeVolume(H1) に c. polygon [[0, 0], [1, 0], [1, 1], [0, 1]]・zBottom 0・zTop 1・box だけの手組みの柱に [0.5, 0.5, 0.5]・[1, 1, 1]・[1.5, 0.5, 0.5]
+    expected: |-
+      1. a の結果の列は [true, true, true, false, false, false, false, false, false] と完全一致する。
+      2. b の結果の列は a と完全一致する。
+      3. c は [true, true, false]。
+
+  - id: UT-1165
+    type: blackbox
+    title: "垂直の柱の t_in は局所座標で求め、同じ範囲の水平の柱と同じ値になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/geometry.ts の rayEntry"
+    design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: true
+    input: |-
+      normalizeVolume(V1) と normalizeVolume(H1) に、(起点, 向き) の組 a. ([4, 1, 1.5], [−1, 0, 0]) b. ([4, 1, 1.5], [−2, 0, 0]) c. ([2, 1, 1.5], [1, 0, 0]) d. ([4, 1, 1.5], [1, 0, 0]) e. ([4, 1, 2.5], [−1, 0, 0]) f. ([4, 3, 1.5], [−1, 0, 0]) g. ([4, 1, 1.5], [−1, 0.5, 0]) h. ([4, −1, 3], [−1, 1, −1])
+    expected: |-
+      1. V1 の結果の列は [1.875, 0.9375, 0, null, null, null, 1.875, 1.875] と完全一致する。
+      2. V1 と H1 の結果は a〜h のすべてで、どちらも null か、差 1e-12 以内。
+
+  - id: UT-1166
+    type: whitebox
+    title: "垂直の柱で、局所座標の視線の w 成分が 0(面に平行)の枝と、u・v 成分が 0(法線に沿う)の枝を通す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "packages/core/src/mask/geometry.ts の rayEntry の dz === 0 の枝と dx === 0 && dy === 0 の枝(局所座標で)"
+    design_ref: "detailed-design.md §4.55"
+    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    implemented: true
+    input: |-
+      normalizeVolume(V1) に a. ([2, 3, 1.5], [0, −1, 0]) b. ([2.5, 3, 1.5], [0, −1, 0]) c. ([4, 1, 1.5], [−1, 0, 0]) d. ([4, 3, 1.5], [−1, 0, 0])
+    expected: |-
+      1. a は 1、b は null(面に平行で w が範囲の外)。
+      2. c は 1.875、d は null(法線に沿い、u が範囲の外)。
+
+  - id: UT-1167
+    type: blackbox
+    title: "normalizeVolume は垂直で局所座標の多角形・bounds とサイト座標の box・sphere・frame・向きを作り、水平は frame null で bounds が box と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/normalize.ts の normalizeVolume"
+    design_ref: "detailed-design.md §4.55"
+    spec_file: bundle-editor/packages/core/test/mask-normalize.test.ts
+    implemented: true
+    input: |-
+      a. V1 b. H1 c. V1 の形を自己交差する polygon [[−1, 1], [1, 2], [1, 1], [−1, 2]] にしたもの
+    expected: |-
+      1. a の polygon は [[−1, 1], [1, 1], [1, 2], [−1, 2]]、zBottom −0.25・zTop 0.125、bounds は {min [−1, 1, −0.25], max [1, 2, 0.125]}、box は {min [1.75, 0, 1], max [2.125, 2, 2]}、sphere の中心は [1.9375, 1, 1.5] で半径は hypot(0.1875, 1, 0.5) と差 1e-12 以内、frame は {origin [2, 1], cos 0, sin 1}、orientation は 'vertical'。
+      2. b の frame は null、orientation は 'horizontal'、bounds は box と toEqual で等しく、box は a の box と等しい。
+      3. c は BundleEditorError で code は VOLUME_SELF_INTERSECT。
+
+  - id: UT-1168
+    type: blackbox
+    title: "版 2 のスキーマは垂直のボリュームを受け、面の無い垂直・知らない向き・数でない向きの角を違反にし、水平の面と面の知らない項目は保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/project/schema.ts の volumeSchema(validateProject 経由)"
+    design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: true
+    input: |-
+      ボリューム 1 件の版 2 のプロジェクトで、ボリュームを a. V1(orientation 'vertical') b. a から plane を除いたもの c. a の orientation を 'diagonal' にしたもの d. a の plane.headingDeg を '90' にしたもの e. H1 に orientation 'horizontal' と plane {origin [0, 0], headingDeg 0, note: 'x'} を足したもの f. a の plane に memo: 1 を足したもの
+    expected: |-
+      1. a・e・f は通り、返る値は入力と toEqual で等しく、キーの並びも入力と同じ(e の plane.note・f の plane.memo を含む)。
+      2. b・c・d は PROJECT_INVALID で、params.issues は順に [{path 'volumes.0.plane', kind 'required'}]・[{path 'volumes.0.orientation', kind 'invalid_value'}]・[{path 'volumes.0.plane.headingDeg', kind 'invalid_type'}] と完全一致する。
+
+  - id: UT-1169
+    type: blackbox
+    title: "版 2 で向きを省いたボリュームは、検査で向きを足されずに返り、水平として判定される"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/project/schema.ts の validateProject と mask/normalize.ts の normalizeVolume"
+    design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: true
+    input: |-
+      a. H1(向きを省く)だけの版 2 のプロジェクトを validateProject に通す b. a の結果のボリュームを normalizeVolume c. H1 に orientation 'horizontal' を足して normalizeVolume
+    expected: |-
+      1. a のボリュームのキーの集合に orientation・plane が無い。
+      2. b の orientation は 'horizontal'、frame は null。
+      3. b と c は toEqual で等しい。
+
+  - id: UT-1170
+    type: blackbox
+    title: "版 1 の読み替えは各ボリュームの向きを horizontal にし、知らない項目の vertical を置き換え、plane は知らない項目として残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/project/migrate.ts の migrateProject(validateAndMigrate 経由)"
+    design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
+    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    implemented: true
+    input: |-
+      版 1 のプロジェクトで、ボリューム a. 向きを持たない H1 相当(pointCloud 'cut'・panorama 'blur') b. a に orientation 'vertical' と plane {origin [2, 1], headingDeg 90} を足したもの
+    expected: |-
+      1. a の読み替えたボリュームのキーの並びは、読み替える前のキーの並びの末尾に orientation を足したもので、orientation は 'horizontal'。
+      2. b の orientation は 'horizontal' で位置は読み替える前と同じ、plane は元の値のまま残る。
+      3. a・b を normalizeVolume した frame はどちらも null。
+
+  - id: UT-1171
+    type: blackbox
+    title: "点群のマスクで垂直のボリュームが切り取る点・中の点の数は、同じ範囲の水平のボリュームと一致し、範囲を外せば変わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/cloud-mask.ts の maskOctreeNode・collectOctreeNode"
+    design_ref: "detailed-design.md §4.55、functional-design.md §3.10・§3.13"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: true
+    input: |-
+      makeMaskPotree で x ∈ {1.5, 1.75, 2, 2.125, 2.22}・y ∈ {−0.5, 0, 1, 2, 2.5}・z ∈ {0.5, 1, 1.5, 2, 2.5} の格子 125 点を 1 ノードに持つ点群(scale は各軸 0.125・offset 0、site_transform は恒等)。a. 点群への処理 cut の V1 b. 同じ処理の H1 c. V1 の zTop を 0.25 にしたもの d. V1 を平均色の集計の対象(fill・average)にして collectOctreeNode
+    expected: |-
+      1. a で切り取る点の集合は、x ∈ {1.75, 2, 2.125}・y ∈ {0, 1, 2}・z ∈ {1, 1.5, 2} の 27 点と完全一致し、b の集合と完全一致する。中の点の数は a と b で等しい。
+      2. c で切り取る点の集合は a の集合に x = 2.22 の 9 点を足したものと完全一致する。
+      3. d の点の数は a の中の点の数と等しい。
+
+  - id: UT-1172
+    type: blackbox
+    title: "パノラマのマスクで垂直のボリュームの対象の画素は、同じ範囲の水平のボリュームと一致する(向き 0° と 90°)"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/pano-mask.ts の computeVisibility・maskPanoramaWith"
+    design_ref: "detailed-design.md §4.55、functional-design.md §3.10・§3.11"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      makeMaskNvr・sceneDepth(UT-258 と同じ地点と壁 x = 100)で、ボリューム a. 柱 [2, 4] × [−1, 1] z −1〜1 の水平 b. 垂直 origin [3, 0]・headingDeg 0、rect 中心 [0, 0]・幅 2・奥行き 2、zBottom −1・zTop 1 c. b の headingDeg を 90 にしたもの d. b の origin を [150, 0] にしたもの(壁の向こう)。それぞれ 1 つだけを持つ計画で maskPanoramaWith を回す
+    expected: |-
+      1. b・c の変えたタイルの番号の集合と各タイルの対象の画素の集合は、a のものと完全一致する。
+      2. d の変えたタイルは空で、hits.volumes は空。
+
+  - id: UT-1173
+    type: blackbox
+    title: "計画の点群のノードの候補とボクセルの格子は、垂直のボリュームのサイト座標の箱で決まる"
+    origin: agent
+    status: active
+    priority: medium
+    target: "packages/core/src/mask/plan.ts の planMask(点群の候補・blur の格子)"
+    design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
+    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    implemented: true
+    input: |-
+      makeMaskBundle で、boundingBox がサイト座標の [0, 1]³ のデータセット A と [1.5, 2.5]³ のデータセット B を持つ bundle。ボリューム a. 点群への処理 cut の V1 b. 点群への処理 blur・強さ 25 の V1
+    expected: |-
+      1. a の点群の候補のデータセットの集合は {B} と完全一致する。
+      2. b の V1 の格子は {size 0.25, bx 7, by 0, bz 4, nx 2, ny 9, nz 5} と完全一致する(サイト座標の box {min [1.75, 0, 1], max [2.125, 2, 2]} を区切ったもの)。
+
+  - id: UT-1174
+    type: blackbox
+    title: "レポートの volumes[] は name の次に orientation を持ち、向きを省いたボリュームは horizontal"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/mask/report.ts の buildReport"
+    design_ref: "detailed-design.md §3.20、functional-design.md §3.14"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: true
+    input: |-
+      計画のボリュームが a. V1 b. H1(向きを省く)の 2 件の buildReport
+    expected: |-
+      1. volumes[] の各要素のキーの並びは id・name・orientation の後に今の並び(panorama 以降)が続き、orientation は順に 'vertical'・'horizontal'。
+
+  - id: UT-1175
+    type: blackbox
+    title: "CLI の export の表は名前の次に「向き」の列を持ち、水平・垂直を出す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "packages/cli/src/commands/export.ts の renderExport と i18n/ja.json の export.colOrientation・export.orientationHorizontal・export.orientationVertical"
+    design_ref: "detailed-design.md §3.20、functional-design.md §2.29.4"
+    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    implemented: true
+    input: |-
+      volumes[] が orientation 'horizontal' の「水平の板」と 'vertical' の「壁の掲示」の 2 件のレポートを持つ結果を renderExport に渡す
+    expected: |-
+      1. ボリュームの表の見出しの列の並びは 名前・向き・パノラマへの処理・点群への処理・パノラマ・切り取った点・塗った点・PLY の変えた頂点・色 と完全一致する。
+      2. 「水平の板」の行の向きは「水平」、「壁の掲示」の行は「垂直」。
+
+  - id: UT-1176
+    type: blackbox
+    title: "幾何の入口は frame.ts の 6 つの値を元のモジュールと同じ参照で出し、入口から辿る import に frame.ts が入っても禁じた指定子は 0 件"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/geometry.ts と mask/frame.ts の import"
+    design_ref: "detailed-design.md §3.20・§1.9"
+    spec_file: bundle-editor/packages/core/test/geometry.test.ts
+    implemented: true
+    input: |-
+      import * as g from '@bundle-editor/core/geometry' と mask/frame.ts を直に import した値。UT-551 と同じ辿る関数で join(process.cwd(), 'packages/core/src/geometry.ts') から辿る。
+    expected: |-
+      1. g の frameOf・volumeOrientation・toLocal・fromLocal・dirToLocal・volumeCorners は、frame.ts の値と === で等しい。
+      2. 辿った集合は mask/frame.ts を含み、node: で始まる指定子・sharp・yauzl・zod・fast-png は 0 件。

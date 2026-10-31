@@ -39,6 +39,8 @@ meta:
     # フロアセレクタ・サイト地図・点の大きさを触ったとき: npx vitest run packages/core/test/nvr-archive packages/app/test/shared/site-map packages/app/test/shared/floors packages/app/test/shared/protocol packages/app/test/reader/site-map packages/app/test/reader/site-model packages/app/test/reader/summary-builder packages/app/test/reader/cloud-store packages/app/test/renderer/map packages/app/test/renderer/view packages/app/test/renderer/services packages/app/test/renderer/app/dataset-open packages/app/test/scripts/merge-i18n
     # データセットごとの点群の表示を触ったとき: npx vitest run packages/app/test/renderer/services/dataset-style packages/app/test/renderer/view/cloud-view packages/app/test/renderer/view/view-controller packages/app/test/renderer/app/dataset-list packages/app/test/renderer/app/viewport-message
     # 点の色の選び方を触ったとき: npx vitest run packages/app/test/renderer/services/cloud-settings packages/app/test/renderer/view/cloud-material packages/app/test/renderer/view/cloud-view packages/app/test/renderer/view/view-controller packages/app/test/renderer/app/viewport-mode
+    # 点群のプレビューを触ったとき: npx vitest run packages/core/test/cloud-preview packages/core/test/geometry packages/core/test/index packages/cli/test/mask-service-cloud-preview packages/app/test/reader/mask-service-host packages/app/test/shared/protocol packages/app/test/renderer/services/cloud-preview packages/app/test/renderer/services/edit-ports packages/app/test/renderer/view/cloud-preview-apply packages/app/test/renderer/view/cloud-material packages/app/test/renderer/view/cloud-view packages/app/test/renderer/app/cloud-process-settings
+    # 垂直のボリュームを触ったとき: npx vitest run packages/core/test/mask- packages/core/test/migrate packages/core/test/cloud-mask packages/core/test/pano-mask packages/core/test/geometry packages/cli/test/init packages/app/test/renderer packages/app/test/shared/edit-keys
     # データセットとパノラマの一覧を触ったとき: npx vitest run packages/app/test/renderer/app/dataset- packages/app/test/renderer/app/panorama-list packages/app/test/renderer/app/split-ratio packages/app/test/renderer/app/app-shell packages/app/test/scripts/merge-i18n
     # データセットの色とパノラマの番号を触ったとき: npx vitest run packages/app/test/renderer/services/dataset-style packages/app/test/renderer/view/number-label packages/app/test/renderer/view/marker-layer packages/app/test/renderer/view/view-controller packages/app/test/renderer/map packages/app/test/renderer/app/dataset- packages/app/test/scripts/merge-i18n
     # 点群表示のカメラ・投影・クロップを触ったとき: npx vitest run packages/app/test/renderer/view packages/app/test/renderer/services/cloud-view packages/app/test/renderer/services/cloud-settings packages/app/test/renderer/app/view-bar packages/app/test/renderer/map
@@ -107,6 +109,10 @@ meta:
     UT-1011〜UT-1014(除外した renderer/app の部品 DatasetList・PanoramaList の振る舞いと原文)・UT-1017(部品 AppShell の原文)・UT-1018(辞書の原文)は分母に数えない。
     - 点群の読み込みを IVION に合わせる §4.22・§5.14: 子を候補にする大きさ = UT-960、重みの 1 ÷ 距離 = UT-961、データセットの重み = UT-962 / UT-963、子孫ごとの破棄 = UT-964、GPU のメモリ不足で上限を下げる = UT-965 / UT-968 / UT-969、読み込みと GPU へ載せる数 = UT-966、重みの配線 = UT-967、上限の選び口の表示 = UT-970(LOD の打ち切りと根の扱いは UT-490 / UT-491 / UT-823、上限の選び口は UT-498 を直した)
     - 点の色の選び方 §4.48・§5.41: 選択肢と既定 = UT-1030、色の換算と uniform = UT-1031。UT-1032(シェーダの原文)・UT-1033〜UT-1035(除外した描画のクラス CloudView の振る舞いの固定)・UT-1036(ViewController の配線)・UT-1037(部品 Viewport の原文と辞書の照合)は分母に数えない。
+    - 点群の処理の切り替えとプレビュー §4.50〜§4.53・§5.43: 集計の要否と点を見ずに決まる塗り方 = UT-1060、判定 = UT-1061、塗り方の集計 = UT-1062 / UT-1064、書き出しとの一致 = UT-1063、mask-service = UT-1065、中継 = UT-1066、口 = UT-1067、状態 = UT-1068〜UT-1072、ノードへの当て方 = UT-1073。UT-1074(シェーダの原文)・UT-1075(除外した描画のクラス CloudView の振る舞いの固定)・UT-1076・UT-1077(除外した renderer/app の部品と原文・辞書の照合)は分母に数えない。
+    - 垂直のボリューム §2.22・§4.55〜§4.59: UT-1160〜UT-1175・UT-1180〜UT-1203・UT-1208
+    UT-1176・UT-1204〜UT-1207・UT-1209・UT-1210(入口と原文の照合・ViewController の配線・除外した MapRenderer と部品)は分母に数えない。
+    UT-1220〜UT-1222(除外した renderer/app の EditToolbar・Viewport の置き方と原文)は分母に数えない。
     配布物の届かない防御の分岐は目標の例外にする(ケースを作らない): stage.ts copyTree の「フォルダでもファイルでもリンクでもない」と verify.ts walk の 'other'(ビルドの成果と npm ci の木に FIFO・ソケットは現れず、Node に作る口も無い)、stage.ts readdirSafe の「在るがフォルダでない」(npm ci の木の node_modules とスコープはフォルダ)、verify.ts expectedPackages の link で resolved が文字列でないものと packages[resolved] ?? {}(npm の書くロックの link は必ず在る resolved を持つ)。
     UT-158・UT-159・UT-160 は定数・公開の入口・原文の照合で分岐を持たないので分母に数えない。UT-703 も辞書の原文の照合なので数えない。UT-761(点の材質とシェーダの原文)・UT-764(辞書の原文)も数えない。UT-431・UT-432・UT-W119・UT-550・UT-551・UT-646 も定数と原文の照合なので数えない。
   coverage_target: |-
@@ -121,6 +127,7 @@ meta:
     点群表示のカメラ・投影・クロップ(20261031)で足すもの: view/cloud-camera.ts・cloud-gesture.ts・cloud-preset.ts・cloud-hop.ts・crop-box.ts は分岐 100%、view/cloud-navigator.ts と services/cloud-view.service.ts は renderer の 85% に含める。view/crop-layer.ts(three で描く)は描画として除外に足し、app/view-bar.ts は renderer/app/ の除外に入る。CloudControls(OrbitControls)は撤去したので除外から外す。
     パノラマの正距円筒の表示(20261031)で足すもの: view/equirect-plane.ts と view/pano-plane.ts(面の基底・区画の判定)は分岐 100%、shared/pano-geometry.ts の区画の外接は shared の 100%、placement.ts・handles.ts の続けて読む経度は renderer/edit の 100%、services/navigation.service.ts は renderer の 85% に含める。view/equirect-view.ts は描画として除外に足す。UT-W302〜UT-W305(除外したクラスの振る舞いの固定)と UT-W307・UT-W308(見た目の値・原文と辞書)は分母に数えない。
     ぼかしの設定と塗りつぶしの色(20261031)で足すもの: core の project/migrate.ts・mask/voxel.ts は純関数の層に加えて分岐 100%、mask/settings.ts の足した定数と関数は既存の 100% に含める。アプリの renderer/edit/blur-settings.ts は renderer/edit の 100% に含める。app/pano-blur-settings.ts・app/color-swatch-picker.ts は renderer/app/ の除外に入る。
+    点群のプレビュー(20261031)で足すもの: core の mask/cloud-preview.ts は純関数の層に加えて分岐 100%、pipeline/cloud-preview-collect.ts は core の 90% に含める。CLI の mask-service/worker.ts の cloudPreview は cli の 85% に含める。アプリの renderer/view/cloud-preview-apply.ts は分岐 100%、services/cloud-preview.service.ts は renderer の 85% に含める。app/cloud-process-settings.ts は renderer/app の除外に入る。
     加えて coverage_basis に挙げた分岐を受け持つケースが全件 pass であること。
   parts:                          # ケース本体(この順で連結して読む。規約: writing-conventions.md §4)
     - test-unit/zip.yml           # zip の読み書きと records(UT-1〜UT-17 / UT-W1〜UT-W5。帯は UT-1〜UT-29 / UT-W1〜UT-W9)
@@ -150,7 +157,7 @@ meta:
     - test-unit/app-edit-helper.yml # 編集の reader: マスクのヘルパー(MaskServiceHost)・HitLedger・hit-counter(UT-660〜UT-667 / UT-W185。帯は UT-660〜UT-679 / UT-W185〜UT-W189)
     - test-unit/app-edit.yml      # 編集のレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログ・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調(UT-600〜UT-626・UT-629〜UT-631・UT-669・UT-670・UT-672・UT-673 / UT-W165〜UT-W167。帯は UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199。app-edit-ports.yml・app-edit-branches.yml と共有)
     - test-unit/app-edit-ports.yml # 編集のレンダラが読み取りプロセスと話す口: ReaderClient の知らせの振り分け・readerMaskRequests・誤りのコードと口の形(UT-627・UT-628 / UT-W168・UT-W169・UT-W192。番号は app-edit.yml の帯から採る)
-    - test-unit/app-edit-branches.yml # 編集のレンダラの分岐の網羅: renderer/edit・編集のサービス・view の床の点とポインタの残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191。番号は app-edit.yml の帯から採る)と、プレビューの差し替え口と段の読み込みの取り合い(UT-920〜UT-923。帯は UT-920〜UT-924)と、マスクの一覧のクリックとダブルクリック(UT-925〜UT-927。帯は UT-925〜UT-929)と、マスクの一覧の削除のボタン(UT-990〜UT-994。帯は UT-990〜UT-994)と、プレビューの作成中の札と回る印(UT-935〜UT-939。帯は UT-935〜UT-939)
+    - test-unit/app-edit-branches.yml # 編集のレンダラの分岐の網羅: renderer/edit・編集のサービス・view の床の点とポインタの残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191。番号は app-edit.yml の帯から採る)と、プレビューの差し替え口と段の読み込みの取り合い(UT-920〜UT-923。帯は UT-920〜UT-924)と、マスクの一覧のクリックとダブルクリック(UT-925〜UT-927。帯は UT-925〜UT-929)・削除のボタン(UT-990〜UT-994 で帯も同じ)と、プレビューの作成中の札と回る印(UT-935〜UT-939 で帯も同じ)
     - test-unit/app-edit-draft.yml # 編集のレンダラの置いている途中の見え方: 矩形のクリック 2 回の遷移・置いている途中の図形・ハンドルの見た目の表・値の札・カーソル・描く材質・クリックの閾値の共有(UT-706〜UT-716 / UT-W220〜UT-W222。帯は UT-706〜UT-729 / UT-W220〜UT-W229)
     - test-unit/app-cloud-camera.yml # 点群表示のカメラ: 入力の割り当て・ドラッグの始めの閾値・修飾キーの振り分け・見回し・仰角・1 px の長さ・平行移動・オービット・ホイール・移動のキー・キーを受ける条件・慣性・矢印キーの隣・ダブルクリック(UT-780〜UT-799 / UT-W260〜UT-W264。帯は UT-780〜UT-799 / UT-W260〜UT-W269)
     - test-unit/app-cloud-view.yml # 点群表示の投影・向きのボタン・回り込み・表示の切り替えと点群表示での移動(UT-800〜UT-811 / UT-W270・UT-W271。帯は UT-800〜UT-811 / UT-W270〜UT-W279)
@@ -165,3 +172,8 @@ meta:
     - test-unit/app-dataset-list.yml # データセットとパノラマの一覧: 選ぶデータセット・上の枠の選ぶ操作と配線・下の枠の並びと配線・境目の比率・AppShell の左の列・辞書(UT-1010〜UT-1018。帯は UT-1010〜UT-1029)
     - test-unit/app-cloud-dataset-visibility.yml # データセットごとの点群の表示: 目を押した後の集合・すべて消えているか・DatasetStyleService の状態・CloudView の選び直しと重み・隠し方と点数・床の点の候補・点の強調・読み込みと描ける印・控えの捨て方・ViewController の配線・一覧の目のボタン・Viewport の配線と辞書(UT-995〜UT-999 / UT-1000〜UT-1006。帯は UT-995〜UT-999 / UT-1000〜UT-1009)
     - test-unit/app-cloud-color-mode.yml # 点群の点の色の選び方: 選択肢と既定・色の換算と uniform・頂点シェーダの原文・CloudView の選び方と色の表・強調の印・ViewController の配線・Viewport の選び口と辞書(UT-1030〜UT-1037。帯は UT-1030〜UT-1039)
+    - test-unit/app-cloud-process-preview.yml # 点群の処理の切り替えとプレビュー(UT-1060〜UT-1077。帯は UT-1060〜UT-1099。中身はパーツの冒頭)
+    - test-unit/core-vertical-volume.yml # 垂直のボリュームの core と CLI(UT-1160〜UT-1176。帯は UT-1160〜UT-1179)
+    - test-unit/app-vertical-volume.yml # 垂直のボリュームのアプリ(UT-1180〜UT-1210。帯は UT-1180〜UT-1219)
+    - test-unit/per-volume-settings.yml # ボリュームごとの処理(UT-1100〜UT-1108・UT-1110〜UT-1112。帯は UT-1100〜UT-1159)
+    - test-unit/app-toolbar-layout.yml # 道具の行と右下の欄の置き方(UT-1220〜UT-1222。帯は UT-1220〜UT-1224)

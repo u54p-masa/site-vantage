@@ -48,7 +48,7 @@ export interface ReaderServiceOptions {
 }
 
 /** マスクの op(Scheduler の列に入れず MaskServiceHost へ回す。§3.13)。 */
-const MASK_OPS = new Set(['maskOverlay', 'maskPreview', 'maskCount', 'maskCheckOutput']);
+const MASK_OPS = new Set(['maskOverlay', 'maskPreview', 'maskCount', 'maskCheckOutput', 'maskCloudPreview']);
 
 interface OpenState {
   readonly bundle: Bundle;

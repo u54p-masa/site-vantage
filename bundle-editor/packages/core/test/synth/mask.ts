@@ -649,9 +649,13 @@ export async function makeMaskBundle(options: MakeMaskBundleOptions = {}): Promi
 
 export interface MaskVolumeOptions {
   readonly name?: string;
-  /** 点群への処理。blurColor は前の形(読み替えの試験用)。 */
-  readonly pointCloud?: 'cut' | 'blur' | 'mosaic' | 'fill' | 'blurColor';
-  readonly panorama?: 'blur' | 'none';
+  /**
+   * 点群への処理。文字列は版 1 の形(blurColor は前の形。読み替えの試験用)で、makeMaskProject が版 2 で組むときは書き出し設定の値を写して
+   * 版 2 の形にする(toV2Volume)。オブジェクトは版 2 の形をそのまま置く。
+   */
+  readonly pointCloud?: 'cut' | 'blur' | 'mosaic' | 'fill' | 'blurColor' | Readonly<Record<string, unknown>>;
+  /** パノラマへの処理。文字列は版 1 の形(pointCloud と同じ扱い)、オブジェクトは版 2 の形。 */
+  readonly panorama?: 'blur' | 'none' | Readonly<Record<string, unknown>>;
 }
 
 /** 柱 [x0, x1] × [y0, y1] z zBottom〜zTop の polygon のボリューム(既定は cut・blur、名前は id と同じ)。 */
@@ -726,6 +730,8 @@ export const POLE_POINTS: readonly (readonly [number, number])[] = [
 ];
 
 export interface MakeMaskProjectOptions {
+  /** 形式の版(既定 2)。1 なら値をそのまま版 1 として組む(読み替えの試験用)。 */
+  readonly version?: 1 | 2;
   /** 元 bundle の識別(fileName・size・serial)。 */
   readonly source: { readonly fileName: string; readonly size: number; readonly serial: string };
   readonly volumes?: readonly Record<string, unknown>[];
@@ -733,14 +739,40 @@ export interface MakeMaskProjectOptions {
   readonly export?: Readonly<Record<string, unknown>>;
 }
 
-/** プロジェクトファイルの値(ボリューム・2D マスク・設定)を組む。 */
+/**
+ * 版 1 の文字列の処理を持つボリュームを、書き出し設定 exportValue の値を写した版 2 の形にする(本体の読み替えを使わない素朴な写し)。
+ * パノラマの blur は export.panorama の method(無ければ gaussian)と、書いてある strengthDeg・fillColor だけを写す(省いた値は本体が既定で埋める)。
+ * 点群は同じ方式で、書いてある export.pointCloud.strengthCm と export.panorama.fillColor だけを写す。オブジェクトの処理はそのまま。
+ */
+export function toV2Volume(volume: Readonly<Record<string, unknown>>, exportValue: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  const panoramaExport = (exportValue['panorama'] ?? {}) as Record<string, unknown>;
+  const cloudExport = (exportValue['pointCloud'] ?? {}) as Record<string, unknown>;
+  const defined = (entries: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(entries).filter(([, v]) => v !== undefined));
+  const out: Record<string, unknown> = { ...volume };
+  if (typeof volume['panorama'] === 'string') {
+    out['panorama'] = defined({
+      method: volume['panorama'] === 'none' ? 'none' : (panoramaExport['method'] ?? 'gaussian'),
+      strengthDeg: panoramaExport['strengthDeg'],
+      fillColor: panoramaExport['fillColor'],
+    });
+  }
+  if (typeof volume['pointCloud'] === 'string') {
+    out['pointCloud'] = defined({ method: volume['pointCloud'], strengthCm: cloudExport['strengthCm'], fillColor: panoramaExport['fillColor'] });
+  }
+  return out;
+}
+
+/** プロジェクトファイルの値(ボリューム・2D マスク・設定)を組む。版 2(既定)では文字列の処理のボリュームを toV2Volume で写す。 */
 export function makeMaskProject(options: MakeMaskProjectOptions): Record<string, unknown> {
+  const version = options.version ?? 2;
+  const exportValue = { ...(options.export ?? {}) };
+  const volumes = [...(options.volumes ?? [])];
   return {
-    version: 1,
+    version,
     source: { ...options.source },
-    volumes: [...(options.volumes ?? [])],
+    volumes: version === 1 ? volumes : volumes.map((v) => toV2Volume(v, exportValue)),
     masks2d: [...(options.masks2d ?? [])],
-    export: { ...(options.export ?? {}) },
+    export: exportValue,
   };
 }
 
@@ -766,17 +798,32 @@ export function maskSetK(): { readonly V1: Record<string, unknown>; readonly V2:
 
 // ---- パノラマのマスクの試験(test-unit/mask-pano.yml の UT-251〜UT-265・UT-W75〜UT-W78) ----
 
+/** 既定値で埋めたパノラマへの処理(PanoramaProcess と同じ形)。 */
+export interface SynthPanoramaProcess {
+  readonly method: 'gaussian' | 'mosaic' | 'fill' | 'none';
+  readonly strengthDeg: number;
+  readonly fillColor: string;
+}
+
+/** 既定値で埋めた点群への処理(CloudProcessValues と同じ形)。 */
+export interface SynthCloudProcess {
+  readonly method: 'cut' | 'blur' | 'mosaic' | 'fill';
+  readonly strengthCm: number;
+  readonly fillColor: string;
+}
+
 /** 計画が作るボリューム(PlannedVolume)と同じ形の値を、軸に沿った柱 [x0,x1] × [y0,y1] z z0〜z1 から素朴に組む。 */
 export function plannedBoxVolume(
   id: string,
   x: readonly [number, number],
   y: readonly [number, number],
   z: readonly [number, number],
+  processes: { readonly panorama?: SynthPanoramaProcess; readonly pointCloud?: SynthCloudProcess } = {},
 ): {
   readonly id: string;
   readonly name: string;
-  readonly pointCloud: 'cut';
-  readonly panorama: 'blur';
+  readonly pointCloud: SynthCloudProcess;
+  readonly panorama: SynthPanoramaProcess;
   readonly polygon: readonly (readonly [number, number])[];
   readonly zBottom: number;
   readonly zTop: number;
@@ -789,8 +836,8 @@ export function plannedBoxVolume(
   return {
     id,
     name: id,
-    pointCloud: 'cut',
-    panorama: 'blur',
+    pointCloud: processes.pointCloud ?? { method: 'cut', strengthCm: 5, fillColor: '#808080' },
+    panorama: processes.panorama ?? { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080' },
     polygon: [
       [x[0], y[0]],
       [x[1], y[0]],
@@ -826,9 +873,17 @@ export interface MaskPanoJobOptions {
   readonly toleranceM?: number;
   readonly sitePosition?: MaskVec3;
   readonly siteQuaternion?: readonly [number, number, number, number];
+  /**
+   * 真ならボリュームのパノラマへの処理をそのまま使う。偽(既定)なら、ボリュームのパノラマへの処理を method・strengthDeg・fillColor で
+   * 置き換える(全マスクを 1 つの処理で当てる試験のため。fill の強さは 1.0)。
+   */
+  readonly keepVolumeProcess?: boolean;
 }
 
-/** nvrMask の仕事の値(PanoMaskJob と同じ形)。既定は姿勢 (0,0,0)・[1,0,0,0]、gaussian 1.0°・marginPx 2・toleranceM 0.1。 */
+/**
+ * nvrMask の仕事の値(PanoMaskJob と同じ形)。既定は姿勢 (0,0,0)・[1,0,0,0]、gaussian 1.0°・marginPx 2・toleranceM 0.1。
+ * 2D マスクは settings.panorama で当て、ボリュームは keepVolumeProcess が偽なら同じ値に置き換える。
+ */
 export function maskPanoJob(options: MaskPanoJobOptions = {}) {
   const method = options.method ?? 'gaussian';
   const strengthDeg = options.strengthDeg !== undefined ? options.strengthDeg : method === 'gaussian' ? 1.0 : method === 'mosaic' ? 1.0 : null;
@@ -837,11 +892,13 @@ export function maskPanoJob(options: MaskPanoJobOptions = {}) {
     format: options.format ?? 'equirect',
     sitePosition: options.sitePosition ?? ([0, 0, 0] as MaskVec3),
     siteQuaternion: options.siteQuaternion ?? ([1, 0, 0, 0] as const),
-    volumes: [...(options.volumes ?? [])],
+    volumes: (options.volumes ?? []).map((v) =>
+      options.keepVolumeProcess === true ? v : { ...v, panorama: { method, strengthDeg: strengthDeg ?? 1.0, fillColor: options.fillColor ?? '#808080' } },
+    ),
     masks2d: [...(options.masks2d ?? [])],
     settings: {
       panorama: { method, strengthDeg, fillColor: options.fillColor ?? '#808080' },
-      pointCloud: { strengthCm: 5 },
+      pointCloud: { strengthCm: 5, fillColor: '#808080' },
       occlusion: { marginPx: options.marginPx ?? 2, toleranceM: options.toleranceM ?? 0.1 },
     },
   };

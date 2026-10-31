@@ -1,6 +1,7 @@
 // 道具の行のぼかしの設定(詳細設計 §4.41・§2.19・機能設計 §2.21.1)。パノラマ表示の「ぼかしのプレビュー」の右に置き、
-// 方式(3 つのボタンの切り替え)・強さ(スライダーと度の数値)・塗りつぶしの色(見本と値)を出す。値は export.panorama そのもので、
-// 確定した時点で blur-settings.ts の writeBlurSettings を通して ProjectStore.setValue に書く(履歴の外。プレビューは値の変化で作り直る)。
+// 方式(3 つのボタンの切り替え)・強さ(be-strength-input のスライダーと度の数値)・べた塗りの色(見本と値)を出す。値は export.panorama
+// そのもの(2D マスクの処理と、新しく置くボリュームのパノラマへの処理の既定)で、確定した時点で blur-settings.ts の writeBlurSettings を
+// 通して ProjectStore.setValue に書く(履歴の外。プレビューは値の変化で作り直る)。置いたボリュームの処理は変わらない。
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { resolveExportSettings, STRENGTH_DEG_MAX, type PanoramaMethod } from '@bundle-editor/core/geometry';
 import {
@@ -20,13 +21,15 @@ import { EditStore } from '../services/edit-store.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
 import { closeColorPicker, ColorSwatchPicker, colorPickerOpen, openColorPicker } from './color-swatch-picker.ts';
+import { StrengthInput } from './strength-input.ts';
 
 const METHODS: readonly PanoramaMethod[] = ['gaussian', 'mosaic', 'fill'];
 
 @Component({
   selector: 'be-pano-blur-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ColorSwatchPicker],
+  imports: [ColorSwatchPicker, StrengthInput],
+  host: { '[attr.title]': 'i18n.t("edit.blurSettingsHint")' },
   template: `
     <span class="methods" role="group">
       @for (m of methods; track m) {
@@ -57,32 +60,19 @@ const METHODS: readonly PanoramaMethod[] = ['gaussian', 'mosaic', 'fill'];
         />
       }
     } @else {
-      @if (wide()) {
-        <input
-          class="range"
-          type="range"
-          data-testid="blur-strength-range"
-          [min]="min"
-          [max]="max"
-          [step]="step"
-          [disabled]="ro()"
-          [value]="draft() ?? strength()"
-          (input)="draft.set($any($event.target).value)"
-          (change)="commitStrength($any($event.target))"
-        />
-      }
-      <input
-        class="number"
-        type="number"
-        data-testid="blur-strength-input"
+      <be-strength-input
+        testId="blur-strength"
+        unit="°"
+        [value]="strength()"
         [min]="min"
         [max]="max"
         [step]="step"
+        [parse]="parse"
+        [slider]="wide()"
+        [sliderWidth]="120"
         [disabled]="ro()"
-        [value]="draft() ?? strength()"
-        (keydown.enter)="$any($event.target).blur()"
-        (blur)="commitStrength($any($event.target))"
-      />°
+        (committed)="write({ strengthDeg: $event })"
+      />
     }
   `,
   styles: `
@@ -93,8 +83,6 @@ const METHODS: readonly PanoramaMethod[] = ['gaussian', 'mosaic', 'fill'];
     .methods button:first-child { border-radius: 3px 0 0 3px; }
     .methods button:last-child { border-radius: 0 3px 3px 0; }
     .methods button.active { background: var(--accent); color: #fff; }
-    .range { width: 120px; }
-    .number { width: 4em; }
     .fill { display: flex; gap: 6px; align-items: center; }
     .chip { display: inline-block; width: 16px; height: 16px; border: 1px solid var(--line); }
     .chip.average { background: repeating-linear-gradient(45deg, #d8d8d8 0 3px, #f4f4f4 3px 6px); }
@@ -109,12 +97,11 @@ export class PanoBlurSettings {
   protected readonly min = STRENGTH_DEG_MIN;
   protected readonly max = STRENGTH_DEG_MAX;
   protected readonly step = STRENGTH_DEG_STEP;
+  protected readonly parse = parseStrengthDeg;
   protected readonly ro = computed(() => !settingsEditable(this.#edit.readOnly()));
   readonly #export = computed(() => (this.#project.value() as ProjectValue | null)?.export ?? {});
   protected readonly settings = computed(() => resolveExportSettings(this.#export()).panorama);
   protected readonly strength = computed(() => this.settings().strengthDeg ?? 0);
-  /** スライダーのドラッグの間の表示の値(離した時点で確定して消す)。 */
-  protected readonly draft = signal<string | null>(null);
   /** ビューの幅が足りないときはスライダーを隠す。 */
   protected readonly wide = signal(true);
   protected readonly swatches = computed(() => fillPickerSwatches((k) => this.i18n.t(k)));
@@ -150,14 +137,6 @@ export class PanoBlurSettings {
     if (value === null || this.ro()) return;
     const next = writeBlurSettings(value.export, patch);
     if (next !== value.export) this.#project.setValue({ ...value, export: next });
-  }
-
-  /** 強さの確定(スライダーを離した・数値の Enter と blur)。範囲の外・数でない値は書かずに表示を今の値へ戻す。 */
-  protected commitStrength(input: HTMLInputElement): void {
-    this.draft.set(null);
-    const parsed = parseStrengthDeg(input.value);
-    if (parsed !== null) this.write({ strengthDeg: parsed });
-    input.value = String(this.strength());
   }
 
   protected togglePicker(_anchor: HTMLElement): void {

@@ -1,0 +1,520 @@
+# test-unit.yml の分割パーツ(垂直のボリュームのアプリ: 2 点からの面と矩形・小さすぎる形・置いている途中の遷移と図形・作る値と丸め・ハンドルの並びとドラッグ・厚み・面の回転・値の札・多角形にする・厚みの属性・形の鍵・一覧・正対して寄る・2D 地図・描く頂点・厚みの矢印の角・道具と配線・原文 UT-1180〜UT-1210。帯は UT-1180〜UT-1219。詳細設計 §2.22・§4.56〜§4.59・§5.44・§5.45)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: V1 は core-vertical-volume.yml の V1(plane の origin [2, 1]・headingDeg 90、rect の中心 [0, 1.5]・幅 2・奥行き 1・回転 0、zBottom −0.25・zTop 0.125。サイト座標の箱 x ∈ [1.75, 2.125]・y ∈ [0, 2]・z ∈ [1, 2])。P1 = [0, 0, 1]・P2 = [2, 0, 2]・C = [1, −3, 1.5](カメラの位置)。
+# 共通: 期待は本体の frame.ts を通さず、機能設計 §2.29・§3.10 の式を試験の中で書いた値で持つ。位置の比較は差 1e-12 以内、丸めた値(0.001 の格子)は === で比べる。ViewController は view-harness.ts の偽物(CloudView は実物)で作り、部品(EditToolbar・MaskAttributes・MaskListPanel)は原文で照らす。
+cases:
+  - id: UT-1180
+    type: blackbox
+    title: "2 点からの面は 2 点の水平の向きで、カメラが手前(w > 0)になるよう向きを 180° 回し、w = 0 ちょうどは回さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/vertical-volume.ts の verticalPlaneOf"
+    design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    implemented: true
+    input: |-
+      (p1, p2, camera) を a. (P1, P2, C) b. (P1, P2, [1, 3, 1.5]) c. (P1, P2, [5, 0, 1.5]) d. ([0, 0, 1], [0, 2, 2], [3, 1, 1.5]) e. (P2, P1, C) f. ([0, 0, 0], [1, 1, 1], [1, 0, 0.5])
+    expected: |-
+      1. a は plane {origin [1, 0], headingDeg 0}、rect {center [0, 1.5], width 2, depth 1, rotationDeg 0}、zBottom −0.1・zTop 0.1。
+      2. b は a の headingDeg を 180 にしたもの(ほかは a と同じ)、c は a と同じ。
+      3. d は plane {origin [0, 1], headingDeg 90}、rect {center [0, 1.5], width 2, depth 1, rotationDeg 0}。
+      4. e の headingDeg は 0 と差 1e-9 以内で、ほかは a と同じ。
+      5. f の headingDeg は 45 と差 1e-9 以内、origin は [0.5, 0.5]、幅は √2 と差 1e-9 以内、奥行き 1、中心 [0, 0.5]。
+
+  - id: UT-1181
+    type: blackbox
+    title: "小さすぎる形は水平の距離 0.1 m 未満が verticalStacked、高さの差 0.05 m 未満が verticalFlat で、下限ちょうどは受け付け、両方なら verticalStacked"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/vertical-volume.ts の verticalPlaneOf・MIN_PLANE_SPAN・MIN_VERTICAL_RISE"
+    design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    implemented: true
+    input: |-
+      p1 = [0, 0, 0]、camera C で p2 を a. [0.1, 0, 1] b. [0.099, 0, 1] c. [1, 0, 0.05] d. [1, 0, 0.049] e. [0.05, 0, 0.01] f. [0, 0, 1]。定数 MIN_PLANE_SPAN・MIN_VERTICAL_RISE。
+    expected: |-
+      1. a・c は面と矩形を返し、a の幅は 0.1、c の奥行きは 0.05。
+      2. b・e・f は 'verticalStacked'、d は 'verticalFlat'。
+      3. MIN_PLANE_SPAN は 0.1、MIN_VERTICAL_RISE は 0.05。
+
+  - id: UT-1182
+    type: blackbox
+    title: "垂直の下書きの離した時の遷移: 押しているときはクリック・点なし・小さすぎるで理由なしの armed、armed では理由つきで待ち、それ以外は置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/vertical-volume.ts の startVertical・releaseVertical"
+    design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    implemented: true
+    input: |-
+      start = P1、camera C で (段階, current, click) を a. (pressed, P2, true) b. (pressed, null, false) c. (pressed, [0.05, 0, 2], false) d. (pressed, P2, false) e. (armed, null, false) f. (armed, [0.05, 0, 2], false) g. (armed, [2, 0, 1.01], false) h. (armed, P2, true)
+    expected: |-
+      1. a・b・c は armed で理由は null、下書きの start は P1 のまま。
+      2. e は armed・'noPoint'、f は armed・'verticalStacked'、g は armed・'verticalFlat'。どれも start は P1 のまま。
+      3. d・h は placed で、面と矩形は UT-1180 の a と同じ。
+
+  - id: UT-1183
+    type: blackbox
+    title: "置いている途中の図形は 1 つ目の角とカーソルの下の点の面の上の矩形の 4 隅で、点が無ければ角の点だけ、小さすぎれば invalid"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/edit/vertical-volume.ts の verticalDraftFigure"
+    design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    implemented: true
+    input: |-
+      armed の下書き(start P1)、camera C で、カーソルの下の点を a. P2 b. null c. [0.05, 0, 2]
+    expected: |-
+      1. a の points は [P1]、dashed は 1 本の折れ線で、点の列は [0, 0, 1]・[2, 0, 1]・[2, 0, 2]・[0, 0, 2]・[0, 0, 1](先頭で閉じる)、invalid は false。
+      2. b の points は [P1]、dashed は空、invalid は false。
+      3. c の dashed は 1 本で invalid は true。
+
+  - id: UT-1184
+    type: blackbox
+    title: "newVolume は面を渡すと垂直で厚み −0.1〜0.1、渡さなければ水平で、どちらも向きを省かずに決まったキーの並びで書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/mask-ops.ts の newVolume"
+    design_ref: "detailed-design.md §2.22・§4.56"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: true
+    input: |-
+      a. id 'v1'・名前「ボリューム 1」・UT-1180 の a の rect・plane {origin [1, 0], headingDeg 0}・exportValue {} b. id 'h1'・rect {center [1, 1], width 2, depth 2, rotationDeg 0}・floorZ 1・面なし
+    expected: |-
+      1. a のキーの並びは id・name・orientation・plane・shape・zBottom・zTop・pointCloud・panorama と完全一致し、orientation 'vertical'、plane は入力と等しく、zBottom −0.1・zTop 0.1。
+      2. b のキーの並びは id・name・orientation・shape・zBottom・zTop・pointCloud・panorama と完全一致し、orientation 'horizontal'、zBottom 0.9・zTop 1.1。
+
+  - id: UT-1185
+    type: blackbox
+    title: "finalizeVolume は面の origin を 0.001 m に丸め、向きを −180〜180 に畳んで 0.001° に丸め、面の無いボリュームには面を足さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/mask-ops.ts の finalizeVolume"
+    design_ref: "detailed-design.md §4.57・§2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: true
+    input: |-
+      V1 の plane を a. {origin [1.23456, −0.0004], headingDeg 190.25} b. {origin [2, 1], headingDeg 540} c. {origin [2, 1], headingDeg −180} d. {origin [2, 1], headingDeg 12.34567} にしたもの e. V1 の幅を 0.04、zTop を −0.245 にしたもの f. 向きと面を省いた水平のボリューム
+    expected: |-
+      1. a の plane は {origin [1.235, 0], headingDeg −169.75}、b は headingDeg 180、c は −180、d は 12.346。
+      2. e の幅は 0.05、zTop は −0.24(zBottom + 0.01)。
+      3. f のキーの集合に orientation・plane が無い。
+
+  - id: UT-1186
+    type: blackbox
+    title: "垂直の矩形のハンドルは手前の面に角・辺・回転を、手前と奥の面の中央に厚みを置き、厚みは法線の向きを持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/handles.ts の volumeHandles"
+    design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: true
+    input: |-
+      V1 の volumeHandles と、rect {center [1, 1], width 2, depth 2, rotationDeg 0}・zBottom 0・zTop 1 の水平のボリュームの volumeHandles
+    expected: |-
+      1. V1 の (ハンドル, 位置) は corner 0〜3 が [2.125, 0, 1]・[2.125, 2, 1]・[2.125, 2, 2]・[2.125, 0, 2]、edge 0〜3 が [2.125, 1, 1]・[2.125, 2, 1.5]・[2.125, 1, 2]・[2.125, 0, 1.5]、rotate が [2.125, 2.3, 1.5]、height top が [2.125, 1, 1.5]、height bottom が [1.75, 1, 1.5] で、この 11 個と完全一致する。
+      2. V1 の height の 2 つの axis は [1, 0, 0]、ほかのハンドルは axis を持たない。
+      3. 水平のハンドルは axis を持たず、corner 0〜3 の位置は [0, 0, 0]・[2, 0, 0]・[2, 2, 0]・[0, 2, 0]。
+
+  - id: UT-1187
+    type: blackbox
+    title: "垂直の多角形のハンドルは手前の面に頂点・中点を置き、回転は外接矩形の右の辺の外。押す面は垂直が zTop・水平が zBottom、厚みの軸は形の中心"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/edit/handles.ts の volumeHandles・faceW・heightAxis"
+    design_ref: "detailed-design.md §4.57"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: true
+    input: |-
+      a. V1 の形を polygon [[−1, 1], [1, 1], [1, 2], [−1, 2]] にしたもの b. V1 c. zBottom 0.5 の水平のボリューム
+    expected: |-
+      1. a の vertex 0〜3 の位置は UT-1186 の corner 0〜3 と同じ、midpoint 0〜3 は edge 0〜3 と同じ、rotate は [2.125, 2.3, 1.5]。
+      2. faceW は a・b が 0.125、c が 0.5。
+      3. heightAxis は a・b とも [0, 1.5]。
+
+  - id: UT-1188
+    type: blackbox
+    title: "垂直のボリュームの角・本体のドラッグは局所座標の値で動かし、同じ形の水平のボリュームと同じ形になり、面と厚みは変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/handles.ts の dragVolume"
+    design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: true
+    input: |-
+      V1 と、V1 から向きと面を除いた水平のボリューム V1h に、a. corner 2 を start [1, 2] → current [1.5, 2.5] b. body を start [0, 1.5] → current [0.2, 1.4]
+    expected: |-
+      1. V1 の a の形は {center [0.25, 1.75], width 2.5, depth 1.5, rotationDeg 0}、b は center [0.2, 1.4]。
+      2. V1 と V1h の結果の形は a・b とも toEqual で等しい。
+      3. V1 の結果の orientation・plane・zBottom・zTop は V1 と同じ。
+
+  - id: UT-1189
+    type: blackbox
+    title: "厚みのドラッグは局所座標の視線で w の直線の最近点にし、法線との角 15° 未満は null、下限で止まり、面を越えて負になれる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/handles.ts の dragHeight(局所座標の視線)"
+    design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    implemented: true
+    input: |-
+      V1・軸 [0, 1.5] で (which, 局所座標の起点, 向き) を a. (top, [2, 1.5, 0.5], [−1, 0, 0]) b. (top, [2, 1.5, 0.5], [sin 14.9°, 0, −cos 14.9°]) c. (top, [2, 1.5, 0.5], [sin 15.1°, 0, −cos 15.1°]) d. (bottom, [2, 1.5, 0.2], [−1, 0, 0]) e. (top, [2, 1.5, −0.1], [−1, 0, 0])
+    expected: |-
+      1. a の zTop は 0.5、zBottom は −0.25。
+      2. b は null、c は null でない。
+      3. d の zBottom は 0.115(zTop − 0.01)。
+      4. e の zTop は −0.1。
+
+  - id: UT-1190
+    type: blackbox
+    title: "垂直の回転は形の中心の周りの角の差を 1°(Shift で 15°)に丸めて向きに足し、中心を動かさないよう origin を求め直し、−180〜180 に畳む"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/vertical-volume.ts の rotateVerticalVolume"
+    design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    implemented: true
+    input: |-
+      a. V1 で start [2, 3] → current [1, 1] b. V1 で start [2, 3] → current [2 + 2 cos 100.4°, 1 + 2 sin 100.4°] c. b を Shift で d. V1 の headingDeg を 170 にし、start [2, 3] → current [2 + 2 cos 110°, 1 + 2 sin 110°] e. V1 の rect の中心を [0.5, 1.5] にし、start [2, 3.5] → current [1, 1.5]
+    expected: |-
+      1. a の headingDeg は 180、origin は [2, 1]。
+      2. b は 100、c は 105、d は −170。
+      3. e の headingDeg は 180、origin は [2.5, 1.5]。
+      4. どれも shape・zBottom・zTop は回す前と同じ。
+
+  - id: UT-1191
+    type: blackbox
+    title: "値の札は垂直の厚みで手前・奥(奥は −zBottom)を、垂直の回転で面の向きを出し、水平は今のまま"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/edit/edit-look.ts の dragValueLabel"
+    design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    implemented: true
+    input: |-
+      a. V1 で height top b. V1 の headingDeg を 100 にして rotate c. 水平の rect(rotationDeg 30)で rotate d. 水平(zBottom 0・zTop 1)で height bottom
+    expected: |-
+      1. a は {key 'edit.dragThickness', params {front '0.125', back '0.250'}}。
+      2. b は {key 'edit.dragRotation', params {deg '100.0'}}、c は {key 'edit.dragRotation', params {deg '30.0'}}。
+      3. d は {key 'edit.dragHeight', params {bottom '0.000', top '1.000'}}。
+
+  - id: UT-1192
+    type: blackbox
+    title: "多角形にするは垂直でも局所座標の 4 隅を頂点にし、向きと面を変えない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/edit/mask-ops.ts の toPolygon"
+    design_ref: "detailed-design.md §4.57、functional-design.md §2.29.4"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: true
+    input: |-
+      V1 だけの値に toPolygon('V1 の id')
+    expected: |-
+      1. 形は {type 'polygon', points [[−1, 1], [1, 1], [1, 2], [−1, 2]]}、orientation・plane・zBottom・zTop は V1 と同じ。
+
+  - id: UT-1193
+    type: blackbox
+    title: "厚みの入力は手前を zTop、奥を符号を反転した zBottom にし、負の厚みを受け、合計 0.01 ちょうどは受け、下回れば値を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/mask-ops.ts の thicknessToAttrs と services/edit-store.service.ts の setAttrs"
+    design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      a. thicknessToAttrs('front', 0.3)・('back', 0.2)・('back', 0) b. V1 を持つ EditStore で、順に 手前 −0.05 → 奥 0.06 → 奥 0.055 を thicknessToAttrs を通して setAttrs
+    expected: |-
+      1. a は順に {zTop 0.3}・{zBottom −0.2}・{zBottom 0}(0 は === 0 で −0 でない)。
+      2. b の 1 つめの後は zTop −0.05・zBottom −0.25、2 つめの後は zBottom −0.06(戻り値 true)、3 つめは戻り値 false で zBottom −0.06・zTop −0.05 のまま、履歴の数は 2。
+
+  - id: UT-1194
+    type: blackbox
+    title: "形の鍵は水平(向きを省いたものを含む)で今の文字列のまま、垂直は末尾に面を足し、向き・origin が変われば鍵が変わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/edit-keys.ts の volumeShapeKey"
+    design_ref: "detailed-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
+    implemented: true
+    input: |-
+      隠れの設定は省く(既定)。a. rect {center [1, 1], width 2, depth 2, rotationDeg 0}・zBottom 0・zTop 1 で向きを省いたもの b. a に orientation 'horizontal' c. V1 d. V1 の headingDeg を 91 e. V1 の origin を [2, 1.5]
+    expected: |-
+      1. a・b は '[["rect",1,1,2,2,0],0,1,2,0.1]' と完全一致する。
+      2. c は '[["rect",0,1.5,2,1,0],-0.25,0.125,2,0.1,["vertical",2,1,90]]' と完全一致する。
+      3. c・d・e の鍵の集合は 3 つの異なる文字列。
+
+  - id: UT-1195
+    type: blackbox
+    title: "点群の塗り方の控えの鍵は向きと面を含み、向きを省いたものと horizontal は同じ鍵"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/services/cloud-preview.service.ts の cloudPaintKey"
+    design_ref: "detailed-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-preview.service.test.ts
+    implemented: true
+    input: |-
+      点群への処理 blur・強さ 5 で a. 向きを省いた水平 b. a に orientation 'horizontal' c. V1 d. V1 の headingDeg を 91
+    expected: |-
+      1. a と b の鍵は等しい。
+      2. a・c・d の鍵の集合は 3 つの異なる文字列。
+
+  - id: UT-1196
+    type: blackbox
+    title: "一覧の項目はボリュームに向きを、2D マスクに null を持つ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/edit/mask-list.ts の maskListItems"
+    design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    implemented: true
+    input: |-
+      ボリューム 向きを省いた水平・V1、2D マスク 1 件の値
+    expected: |-
+      1. 項目の (kind, orientation) の列は [('volume', 'horizontal'), ('volume', 'vertical'), ('mask2d', null)] と完全一致する。
+
+  - id: UT-1197
+    type: blackbox
+    title: "正対する向きは垂直で −e_w(水平)、水平で null。volumeCamera の箱は柱の頂点のサイト座標から求める"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/vertical-volume.ts の volumeFacing と renderer/edit/mask-list.ts の volumeCamera"
+    design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    implemented: true
+    input: |-
+      a. volumeFacing の V1・V1 の headingDeg を 0 にしたもの・水平 b. volumeCamera(V1, [−1, 0, 0], 60, 1)
+    expected: |-
+      1. a は順に [−1, 0, 0]・[0, 1, 0]・null。
+      2. b の target は [1.9375, 1, 1.5]、position は target + [D, 0, 0](D = r ÷ sin(atan(0.6 tan 30°))、r = hypot(0.375, 2, 1) ÷ 2)。
+
+  - id: UT-1198
+    type: blackbox
+    title: "2D 地図のボリュームは階の高さの半開区間と重なるものだけで、水平は輪郭、垂直は u × w の 4 隅の帯と中線・厚み、選択中を最後に並べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-volumes.ts の mapVolumeFigures"
+    design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-volumes.test.ts
+    implemented: true
+    input: |-
+      ボリューム H2(rect {center [0, 0], width 2, depth 2, rotationDeg 0}・zBottom 0・zTop 1)・V1・V2(origin [5, 5]・headingDeg 0、rect {center [0, 3.5], width 2, depth 1, rotationDeg 0}・zBottom −0.1・zTop 0.1)の順。階 a. {zMin 0, zMax 1} b. {zMin 1, zMax 3} c. null。選択は d. V1 e. null(階 c)
+    expected: |-
+      1. a の id の列は [H2]、b は [H2, V1]、e は [H2, V1, V2]、d(階 c)は [H2, V2, V1]。
+      2. H2 は outline で、点は [[−1, −1], [1, −1], [1, 1], [−1, 1]]。
+      3. V1 は band で、4 隅の集合は {[1.75, 0], [1.75, 2], [2.125, 2], [2.125, 0]}、中線は [[1.9375, 0], [1.9375, 2]](端の順は問わない)、厚みは 0.375。selected は d の V1 だけ true。
+
+  - id: UT-1199
+    type: blackbox
+    title: "細い帯は画面の太さ 2 px 未満で線、2 px ちょうど以上で塗る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/map/map-volumes.ts の bandStroke"
+    design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-volumes.test.ts
+    implemented: true
+    input: |-
+      (厚み m, 1 m の px) を a. (0.5, 4) b. (0.5, 3.99) c. (0, 100) d. (1, 10)
+    expected: |-
+      1. a・d は 'band'、b・c は 'line'。
+
+  - id: UT-1200
+    type: blackbox
+    title: "柱の辺と面は局所座標で組んでサイト座標にし、垂直では手前・奥の面と厚みの辺になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/edit-layer.ts の volumeEdgeSegments・volumeFaceTriangles"
+    design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    implemented: true
+    input: |-
+      a. V1 b. V1 と同じ範囲の水平のボリューム H1(core-vertical-volume.yml の H1)
+    expected: |-
+      1. a の辺(端の順を問わない線分)の集合は、x = 1.75 と x = 2.125 の面それぞれの矩形 (y, z) ∈ {(0, 1), (2, 1), (2, 2), (0, 2)} の 4 辺と、2 つの面の同じ (y, z) を結ぶ 4 本の、12 本と完全一致する。
+      2. a の三角形の頂点はすべて UT-1163 の 8 点の集合に入り、面積の和は 6.25 と差 1e-12 以内。
+      3. b の辺の集合と面積の和は a と等しい。
+
+  - id: UT-1201
+    type: blackbox
+    title: "厚みの矢印の角は画面の 2 点の向きで、2 点の距離が 1 px 未満なら null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/view/edit-layer.ts の axisScreenAngle"
+    design_ref: "detailed-design.md §4.58"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    implemented: true
+    input: |-
+      (p0, p1) を a. ([100, 100], [110, 100]) b. ([100, 100], [100, 90]) c. ([100, 100], [100.5, 100.5]) d. ([100, 100], [101, 100])
+    expected: |-
+      1. a は 0、b は −π/2、c は null、d は 0。
+
+  - id: UT-1202
+    type: blackbox
+    title: "道具 volumeVertical は点群表示だけで選べ、置けたら 1 操作で足して選択中にし「選ぶ」へ戻り、理由つきの待ちは知らせの行に出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/edit-store.service.ts の toolFitsMode・setTool・beginVertical・moveVertical・releaseVertical"
+    design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      空の値の EditStore。a. 点群表示とパノラマ表示の toolFitsMode('volumeVertical', 表示) b. 点群表示で setTool('volumeVertical')、beginVertical(P1)、releaseVertical(P2, false, C) c. b を undo d. beginVertical(P1)、releaseVertical(P2, true, C)、releaseVertical([0.05, 0, 2], false, C) e. d の途中で表示をパノラマへ切り替える
+    expected: |-
+      1. a は点群表示が true、パノラマ表示が false。
+      2. b の後のボリュームは 1 件で、向き 'vertical'・面と矩形は UT-1180 の a、選択はその id、道具は 'select'、placing は null、履歴の数は 1。
+      3. c の後のボリュームは 0 件。
+      4. d の後の notice は 'verticalStacked' で、placing は armed のまま start は P1。
+      5. e の後の placing は null、道具は 'select'。
+
+  - id: UT-1203
+    type: blackbox
+    title: "ポインタの振り分けは volumeVertical を矩形の押し方にし、Alt は見回し"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/view/edit-pointer.ts"
+    design_ref: "detailed-design.md §4.56"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    implemented: true
+    input: |-
+      編集中・道具 volumeVertical で a. 修飾キーなし b. Alt
+    expected: |-
+      1. a は 'rect'、b は 'look'。
+
+  - id: UT-1204
+    type: blackbox
+    title: "ViewController は垂直の道具で、押した点・離した点の点群の点とカメラの位置で置き、点の無い所の押下は noPoint を出して始めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts の矩形の押す・動く・離す(垂直の道具)"
+    design_ref: "detailed-design.md §5.44"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-vertical.test.ts
+    implemented: true
+    input: |-
+      点群表示・道具 volumeVertical。床の点の引き方を、画面の位置 A → P1、B → P2、それ以外 → null に差し替える。a. A で押して離し(移動 0)、B で押して離す b. A で押して B までドラッグして離す c. 点の無い位置で押す
+    expected: |-
+      1. a・b の後のボリュームは 1 件で、面は UT-1180 の a(カメラの位置の側が手前)。a は 1 回目の離しの後に placing が armed。
+      2. c の後の notice は 'noPoint' で、placing は null。
+
+  - id: UT-1205
+    type: blackbox
+    title: "ViewController は垂直のボリュームの角を手前の面との交点で、回転を回転のハンドルの高さの水平面との交点で動かす"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts のハンドルの押す・動く(垂直)"
+    design_ref: "detailed-design.md §5.45"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-vertical.test.ts
+    implemented: true
+    input: |-
+      V1 を選び、カメラを [5, 1, 3] に置いて V1 の中心 [2, 1, 1.5] を見る。a. corner 2 の画面の位置で押し、サイト座標 [2.125, 2.5, 2.5](局所座標 [1.5, 2.5, 0.125])の画面の位置へ動かす b. rotate の画面の位置で押し、サイト座標 [0.7, 1.125, 1.5](回転のハンドル [2.125, 2.3, 1.5] を中心 [2, 1] の周りに 90° 回した点)の画面の位置へ動かす
+    expected: |-
+      1. a の drag.current の形は {center [0.25, 1.75], width 2.5, depth 1.5, rotationDeg 0} と差 0.001 以内。
+      2. b の drag.current の headingDeg は 180、origin は [2, 1]。
+
+  - id: UT-1206
+    type: blackbox
+    title: "一覧からの移り方は垂直で手前から面に正対する向き、水平で今の向きのまま"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/view/view-controller.ts の focusVolume"
+    design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-vertical.test.ts
+    implemented: true
+    input: |-
+      点群表示で今の向きを [0, 1, −0.5] にして a. focusVolume(V1) b. focusVolume(水平の H2)
+    expected: |-
+      1. a の flyTo の position・target は volumeCamera(V1, [−1, 0, 0], 画角, 縦横比)と同じ。
+      2. b は volumeCamera(H2, 今の向き, 画角, 縦横比)と同じ。
+
+  - id: UT-1207
+    type: blackbox
+    title: "MapRenderer はボリュームを階の輪郭とクロップの後、円の前に描き、細い帯は太さ 2 px の線、選択中は強調色"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/map/map-renderer.ts の #draw(MapDrawState.volumes)"
+    design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    implemented: true
+    input: |-
+      記録する偽の 2D の文脈で、volumes に H2(outline)・V1(band、選択中)を持ち、1 m が a. 10 px b. 2 px の状態を描く
+    expected: |-
+      1. 呼び出しの記録で、ボリュームの線と塗りは階の輪郭・クロップの線の後、地点の円(arc)の前にある。
+      2. a の V1 は塗り(fill)で色は EDIT_COLORS.accent、H2 は線(stroke)で色は EDIT_COLORS.other。
+      3. b の V1 は lineWidth 2 の stroke。
+
+  - id: UT-1208
+    type: blackbox
+    title: "点の強調は構造化複製した垂直の柱でも、写す前と同じ点を中とする"
+    origin: agent
+    status: active
+    priority: medium
+    target: "renderer/view/highlight-core.ts の insideFlags"
+    design_ref: "detailed-design.md §4.55"
+    spec_file: bundle-editor/packages/app/test/renderer/view/highlight-core.test.ts
+    implemented: true
+    input: |-
+      structuredClone(normalizeVolume(V1)) と、UT-1164 の a の 9 点を positions(min 0・恒等の変換)にして insideFlags
+    expected: |-
+      1. 印の列は [1, 1, 1, 0, 0, 0, 0, 0, 0] と完全一致する。
+
+  - id: UT-1209
+    type: blackbox
+    title: "道具の行・属性の欄・一覧の印の原文と、辞書の垂直のボリュームのキー"
+    origin: agent
+    status: active
+    priority: low
+    target: "renderer/app/edit-toolbar.ts・mask-attributes.ts・mask-list-panel.ts・renderer/i18n/ja.json の原文"
+    design_ref: "detailed-design.md §3.20・§4.59"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: |-
+      join(process.cwd(), 'packages/app/src/renderer/...') の各原文と ja.json
+    expected: |-
+      1. edit-toolbar.ts の点群表示の道具の列は select・volumeRect・volumePolygon・volumeVertical の順で、volumeVertical は edit.toolVolumeVerticalHint をツールチップに持つ。
+      2. mask-attributes.ts は attr-orientation・attr-thickness-front・attr-thickness-back の testid を持ち、attr-z-bottom・attr-z-top は垂直でない枝にある。
+      3. mask-list-panel.ts は maskList.kindVolumeVertical・maskList.kindVolumeHint・maskList.kindVolumeVerticalHint を引く。
+      4. ja.json に詳細設計 §3.20 のアプリの辞書のキーがすべてある。
+
+  - id: UT-1210
+    type: blackbox
+    title: "属性の欄は垂直で向き「垂直」と手前・奥の厚みを出し、確定で thicknessToAttrs の値を渡し、受け付けなければ元に戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/mask-attributes.ts の MaskAttributes(垂直の枝)"
+    design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: |-
+      a. V1 を選ぶ b. 奥の厚みに 0.3 を入れて確定 c. 手前の厚みに −0.3 を入れて確定 d. 向きを省いた水平のボリュームを選ぶ
+    expected: |-
+      1. a の向きの行は「垂直」、手前の入力は 0.125、奥の入力は 0.25 で、底面・上面の入力は無い。
+      2. b の後の zBottom は −0.3。
+      3. c は受け付けられず、手前の入力は 0.125 に戻る。
+      4. d の向きの行は「水平」で、底面・上面の入力があり、厚みの入力は無い。

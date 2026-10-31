@@ -37,8 +37,8 @@ flow: impl-first
 ## 4. フェーズ
 
 - [x] 1. 要件・機能設計の更新
-- [ ] 2. 詳細設計・単体試験仕様の更新(UT-1060〜UT-1099 の帯)
-- [ ] 3. 実装・単体試験
+- [x] 2. 詳細設計・単体試験仕様の更新(UT-1060〜UT-1099 の帯)
+- [x] 3. 実装・単体試験
 - [ ] 4. 実物レビュー
 - [ ] 5. 総合試験仕様(AC-54 のケース)・機能試験仕様の更新
 
@@ -47,3 +47,8 @@ flow: impl-first
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。見え方と応答の速さは実物で決めるため。
 - ボリュームごとの処理の設定のタスク(20261031-bundle-editor-per-volume-settings)の形の上に作る。道具の行の強さ・色は選択中のボリュームの値を指す。
 - 点群の色(cloud-material・cloud-view)とエッジの強調(cloud-depth)を直している別のタスクと同じファイルを触るので、それらの実装が終わってから実装に入る。
+- 詳細設計は新しいパーツ 19-cloud-process-preview.md(§1.22・§4.50〜§4.54・§5.43)。点の判定は core の新しい mask/cloud-preview.ts(CloudPreviewJudge。書き出しと同じ部品 pointInPrism・overlapRanks・compareCloudProcess・voxelKey・lookupVoxelColor で組み、書き出しの judge は変えない)を幾何の入口から出す。全部の点が要る塗り方(ボクセルの色の表・平均色)は core の新しい pipeline/cloud-preview-collect.ts(planMask と aggregateCloudColors をそのまま通す)を mask-service の op cloudPreview → 読み取りプロセスの maskCloudPreview で求める。
+- レンダラは CloudPreviewService が塗り方を形・高さ・方式とその値の鍵で控え、変わったボリュームだけを求め直す。CloudView は描いているノードに当て、色の配列は元を残して差し替え用を別に作り、落とす点は材質の印 aPreview(2)で描かない。ノードは読み直さない。ON の間は強調を止める。
+- 単体試験は UT-1060〜UT-1077(app-cloud-process-preview.yml)。書き出しとの一致は合成 bundle の全候補ノードで maskOctreeNode と点ごとに突き合わせる(UT-1063)。全体回 1786 本合格。
+- M6 で撮った画像は temp/bundle-editor-repro-cloudprev/(0-off・1-cut・2-blur・3-mosaic・4-fill・5-toolbar。ぼかす・モザイクは強さ 20 cm)。撮影の手順は temp/bundle-editor-st-edit/repro-cloudprev.mjs。
+

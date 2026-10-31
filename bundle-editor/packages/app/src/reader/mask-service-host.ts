@@ -4,13 +4,14 @@
 // (成功・失敗を問わない)たびに 0 に戻す(ready では戻さない)。2 で止める。異常終了では maskOverlay・maskPreview を新しいヘルパーへ送り直し、
 // maskCount は HitLedger の残りで組み直し、maskCheckOutput は送り直さず MASK_SERVICE_EXITED で応える(書き出しを始めない)。
 import { spawn, type StdioOptions } from 'node:child_process';
-import type { Mask2d, ProjectExport, ServiceResponse, Volume } from '@bundle-editor/core/geometry';
+import type { CloudPreviewValue, Mask2d, ProjectExport, ServiceResponse, Volume } from '@bundle-editor/core/geometry';
 import { volumeShapeKey } from '../shared/edit-keys.ts';
 import { LineSplitter } from '../shared/export-lines.ts';
 import {
   APP_ERROR_CODES,
   APP_WARNING_CODES,
   type FromReader,
+  type MaskCloudPreviewValue,
   type MaskOverlayValue,
   type MaskServiceLaunch,
   type MaskServiceState,
@@ -70,8 +71,8 @@ export interface MaskServiceHostDeps {
   readonly env?: NodeJS.ProcessEnv;
 }
 
-type MaskOp = 'maskOverlay' | 'maskPreview' | 'maskCount' | 'maskCheckOutput';
-const CHILD_OP = { maskOverlay: 'overlay', maskPreview: 'preview', maskCount: 'count', maskCheckOutput: 'checkOutput' } as const;
+type MaskOp = 'maskOverlay' | 'maskPreview' | 'maskCount' | 'maskCheckOutput' | 'maskCloudPreview';
+const CHILD_OP = { maskOverlay: 'overlay', maskPreview: 'preview', maskCount: 'count', maskCheckOutput: 'checkOutput', maskCloudPreview: 'cloudPreview' } as const;
 
 interface Pending {
   readonly rid: number;
@@ -370,6 +371,10 @@ export class MaskServiceHost {
         const a = p.args as OpTypes['maskCheckOutput']['args'];
         return { input: a.bundle, project: a.project, output: a.output };
       }
+      case 'maskCloudPreview': {
+        const a = p.args as OpTypes['maskCloudPreview']['args'];
+        return { volumes: a.volumes.map((volume) => ({ id: volume.id, volume })) };
+      }
       case 'maskCount': {
         const count = p.count as NonNullable<Pending['count']>;
         const items = countItems(
@@ -409,6 +414,8 @@ export class MaskServiceHost {
         return undefined;
       case 'maskCheckOutput':
         return value;
+      case 'maskCloudPreview':
+        return cloudPreviewValue(value as CloudPreviewValue);
     }
   }
 
@@ -432,6 +439,25 @@ export class MaskServiceHost {
 
 /** base64 をバイト列に戻す(Buffer の共有の領域を構造化複製で丸ごと写さないよう、ちょうどの大きさに写す)。 */
 const fromBase64 = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'base64'));
+
+/**
+ * 点群のプレビューの塗り方をレンダラの形にする(詳細設計 §4.51): ボクセルの色の表の base64 を、新しい ArrayBuffer の Float64Array・Uint32Array
+ * (先頭から並ぶので型の境界に揃う)へ戻す。表の長さが capacity と合わなければ INTERNAL。
+ */
+export function cloudPreviewValue(value: CloudPreviewValue): MaskCloudPreviewValue {
+  return {
+    invalid: [...value.invalid],
+    paints: value.paints.map((line) => {
+      if (line.kind === 'color') return { id: line.id, paint: { kind: 'color', rgb: [line.rgb[0], line.rgb[1], line.rgb[2]] } };
+      const keys = new Float64Array(fromBase64(line.keys).buffer);
+      const colors = new Uint32Array(fromBase64(line.colors).buffer);
+      if (keys.length !== line.capacity || colors.length !== line.capacity) {
+        throw new AppError('INTERNAL', { message: `点群のプレビューの表の長さが違う: ${line.id}` });
+      }
+      return { id: line.id, paint: { kind: 'voxel', grid: line.grid, table: { capacity: line.capacity, keys, colors } } };
+    }),
+  };
+}
 
 /** done が先に済めば false、ms が先に過ぎれば true(どちらでもタイマーは解く)。 */
 function timedOut(done: Promise<void>, ms: number): Promise<boolean> {

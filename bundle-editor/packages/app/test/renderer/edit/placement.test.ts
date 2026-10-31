@@ -12,7 +12,7 @@ import {
   startPolygon,
   startRect,
   type DraftFigure,
-  type PlacingDraft,
+  type PlanarDraft,
   type PolygonDraft,
   type RectDraft,
   type Segment2,
@@ -38,7 +38,7 @@ describe('UT-608 置く道具: 矩形は 0.05 m 未満で離すと置かずに 1
     const shape = step.kind === 'placed' ? (step.shape as ReturnType<typeof rectVolumeShape>) : null;
     expect(shape).toEqual({ type: 'rect', center: [1, 1.5], width: 2, depth: 3, rotationDeg: 0 });
     const v = newVolume({ id: 'n', name: 'n', shape: shape!, floorZ: 1 });
-    expect([v.zBottom, v.zTop]).toEqual([0.9, 3]);
+    expect([v.zBottom, v.zTop]).toEqual([0.9, 1.1]);
   });
 
   it('UT-608 2. 最初の頂点から 9.9 px は閉じ、10.1 px は頂点を足す', () => {
@@ -106,7 +106,7 @@ describe('UT-W171 2D マスクの多角形は足す途中の自己交差を拒�
 
 /** 線分の集合(向きと順を問わない)。 */
 const segs = (list: readonly Segment2[]): Set<string> => new Set(list.map((s) => [JSON.stringify(s[0]), JSON.stringify(s[1])].sort().join('-')));
-const poly = (kind: PolygonDraft['kind'], points: readonly Point2[]): PlacingDraft => ({ kind: 'polygon', draft: { kind, points, floorZ: 0 } });
+const poly = (kind: PolygonDraft['kind'], points: readonly Point2[]): PlanarDraft => ({ kind: 'polygon', draft: { kind, points, floorZ: 0 } });
 const FIGURE_KEYS = new Set(['points', 'closable', 'solid', 'dashed', 'invalid']);
 const RECT_3D: Extract<ReturnType<typeof rectVolumeShape>, object> = { type: 'rect', center: [1, 1.5], width: 2, depth: 3, rotationDeg: 0 };
 
@@ -283,7 +283,7 @@ describe('UT-870 続の多角形は頂点を続けた値で持ち、前の頂点
 });
 
 describe('UT-878 続の多角形の置いている途中の図形は、経度の差の拒否になる位置を受け付けない位置(赤)として描く', () => {
-  const build = (points: Point2[], lonMode: 'short' | 'continuous' = 'continuous'): PlacingDraft => ({ kind: 'polygon', draft: { ...startPolygon('mask2d', points[0]!, 0, lonMode), points } });
+  const build = (points: Point2[], lonMode: 'short' | 'continuous' = 'continuous'): PlanarDraft => ({ kind: 'polygon', draft: { ...startPolygon('mask2d', points[0]!, 0, lonMode), points } });
   it('UT-878 1. 仮の辺の経度の差', () => {
     expect(draftFigure(build([[0, 0]]), [10, 180], Number.POSITIVE_INFINITY).invalid).toBe(true);
     expect(draftFigure(build([[0, 0]]), [10, 179.9], Number.POSITIVE_INFINITY).invalid).toBe(false);

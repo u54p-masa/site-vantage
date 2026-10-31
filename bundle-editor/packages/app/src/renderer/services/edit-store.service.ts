@@ -2,7 +2,7 @@
 // 知らせの行・強調とプレビューの ON / OFF を持つ。操作は mask-ops で値にして ProjectStore.setValue と EditHistory.push を 1 か所で行う。
 // 書き出し中(readOnly)は操作を受けない。
 import { computed, signal } from '@angular/core';
-import type { Mask2d, Mask2dShape, Point2, Volume, VolumeShape } from '@bundle-editor/core/geometry';
+import type { Mask2d, Mask2dShape, Point2, Vec3, Volume, VolumePlane, VolumeShape } from '@bundle-editor/core/geometry';
 import { isSelfIntersecting, normalizeMask2d } from '@bundle-editor/core/geometry';
 import { EditHistory, type HistoryEntry } from '../edit/edit-history.ts';
 import type { Handle } from '../edit/handles.ts';
@@ -36,18 +36,19 @@ import {
   type PolygonDraft,
   type RejectReason,
 } from '../edit/placement.ts';
+import { releaseVertical as releaseVerticalStep, startVertical } from '../edit/vertical-volume.ts';
 import type { ProjectStore } from './project-store.service.ts';
 import type { ViewMode } from './navigation.service.ts';
 
-export type EditTool = 'select' | 'volumeRect' | 'volumePolygon' | 'maskRect' | 'maskPolygon';
+export type EditTool = 'select' | 'volumeRect' | 'volumePolygon' | 'volumeVertical' | 'maskRect' | 'maskPolygon';
 
 /**
- * 道具がその表示の道具の列にあるか(機能設計 §2.17 の表。「選ぶ」はどちらにもある)。表示を切り替えたとき、合わない道具だけを
- * 「選ぶ」へ戻す(「+ ボリューム」「+ 2D マスク」が表示を切り替えて選んだ道具は残す)。
+ * 道具がその表示の道具の列にあるか(機能設計 §2.17・§2.29.1 の表。「選ぶ」はどちらにもある)。表示を切り替えたとき、合わない道具だけを
+ * 「選ぶ」へ戻す(「+ ボリューム」「+ 2D マスク」が表示を切り替えて選んだ道具は残す)。垂直のボリュームは点群表示だけ。
  */
 export function toolFitsMode(tool: EditTool, mode: ViewMode): boolean {
   if (tool === 'select') return true;
-  return mode === 'cloud' ? tool === 'volumeRect' || tool === 'volumePolygon' : tool === 'maskRect' || tool === 'maskPolygon';
+  return mode === 'cloud' ? tool === 'volumeRect' || tool === 'volumePolygon' || tool === 'volumeVertical' : tool === 'maskRect' || tool === 'maskPolygon';
 }
 
 export interface EditSelection {
@@ -186,11 +187,15 @@ export class EditStore {
 
   // ---- 足す・消す・属性 ----
 
-  /** ボリュームを置き終えた(既定の名前・処理・高さで足して選ぶ)。 */
-  addVolume(shape: VolumeShape, floorZ: number): Volume | null {
+  /** ボリュームを置き終えた(既定の名前・処理・高さで足して選ぶ)。面を渡せば垂直のボリューム(厚みは面の手前と奥へ 0.1 m ずつ)。 */
+  addVolume(shape: VolumeShape, floorZ: number, plane?: Pick<VolumePlane, 'origin' | 'headingDeg'>): Volume | null {
     const value = this.value();
     if (value === null || this.readOnly()) return null;
-    const volume = newVolume({ id: this.#newId(), name: nextVolumeName(value.volumes, this.#volumeLabel()), shape, floorZ });
+    const name = nextVolumeName(value.volumes, this.#volumeLabel());
+    const volume =
+      plane === undefined
+        ? newVolume({ id: this.#newId(), name, shape, floorZ, exportValue: value.export })
+        : newVolume({ id: this.#newId(), name, shape, plane, exportValue: value.export });
     if (!this.#apply(addVolume(value, volume))) return null;
     this.tool.set('select');
     this.select(volume.id);
@@ -380,10 +385,42 @@ export class EditStore {
     return step.points;
   }
 
-  /** 置いている途中の床の点の高さ(3D の多角形を閉じたとき)。 */
+  // ---- 垂直の矩形(詳細設計 §4.56・§5.44) ----
+
+  /** 垂直の矩形を押した(点群の点)。1 つ目の角を置いた後(armed)なら始め直さない。 */
+  beginVertical(start: Vec3): void {
+    if (this.readOnly() || this.placing()?.kind === 'vertical') return;
+    this.notice.set(null);
+    this.placing.set(startVertical(start));
+  }
+
+  /** カーソルの下の点を追う(押している間とホバー。点が無ければ null)。 */
+  moveVertical(current: Vec3 | null): void {
+    const p = this.placing();
+    if (p?.kind === 'vertical') this.placing.set({ ...p, current });
+  }
+
+  /**
+   * 垂直の矩形を離した(current は離した位置の点、無ければ null。click は押してから離すまでの動きがクリックだったか。camera は点群表示のカメラの位置)。
+   * 置けたら面と矩形でボリュームを足して返す(1 操作)。理由つきで待つときは知らせの行に出す。
+   */
+  releaseVertical(current: Vec3 | null, click: boolean, camera: Vec3): Volume | null {
+    const p = this.placing();
+    if (p?.kind !== 'vertical' || this.readOnly()) return null;
+    const step = releaseVerticalStep(p, current, click, camera);
+    if (step.kind === 'armed') {
+      this.placing.set(step.draft);
+      if (step.reason !== null) this.reject(step.reason);
+      return null;
+    }
+    this.placing.set(null);
+    return this.addVolume(step.placement.shape, 0, step.placement.plane);
+  }
+
+  /** 置いている途中の床の点の高さ(3D の多角形を閉じたとき。垂直の矩形は床の高さを持たないので 0)。 */
   placingFloorZ(): number {
     const p = this.placing();
-    return p === null ? 0 : p.kind === 'rect' ? p.floorZ : p.draft.floorZ;
+    return p === null || p.kind === 'vertical' ? 0 : p.kind === 'rect' ? p.floorZ : p.draft.floorZ;
   }
 
   /** 知らせの行に出す(点の無い所から始めた等)。 */

@@ -1,4 +1,4 @@
-// ボリュームと 2D マスクの正規化(詳細設計 §1.9・§4.12。単体試験仕様 test-unit/app-edit-core.yml の UT-552)。
+// ボリュームと 2D マスクの正規化(詳細設計 §1.9・§4.12。単体試験仕様 test-unit/app-edit-core.yml の UT-552、test-unit/core-vertical-volume.yml の UT-1167)。
 // 入口の normalizeVolume・normalizeMask2d と、書き出しの計画(mask/plan.ts の planMask)の両方に同じ値を通して比べる。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeMask2d, normalizeVolume } from '@bundle-editor/core/geometry';
@@ -7,6 +7,7 @@ import { BundleEditorError } from '../src/errors.ts';
 import { planMask, type MaskPlan } from '../src/mask/plan.ts';
 import { validateProject, type MaskProjectData } from '../src/project/schema.ts';
 import { makeMaskBundle, makeMaskProject, makeTempDir, polygonMask2d, polygonVolume, rectMask2d, type MaskBundle, type TempDir } from './synth/index.ts';
+import { H1, V1, V1_CROSSED } from './synth/vertical.ts';
 
 let dir: TempDir;
 let made: MaskBundle;
@@ -102,5 +103,43 @@ describe('UT-552 normalizeVolume・normalizeMask2d は移す前の planVolume・
     const d2 = await errorOf(() => planOf(pole));
     expect(d1.code).toBe('MASK2D_ENCLOSES_POLE');
     expect([d2.code, d2.params]).toEqual([d1.code, d1.params]);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.55。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1167) ----
+
+describe('UT-1167 normalizeVolume は垂直で局所座標の多角形・bounds とサイト座標の box・sphere・frame・向きを作り、水平は frame null で bounds が box と同じ', () => {
+  it('UT-1167 1. V1', () => {
+    const v = normalizeVolume(V1);
+    expect(v.polygon).toEqual([
+      [-1, 1],
+      [1, 1],
+      [1, 2],
+      [-1, 2],
+    ]);
+    expect([v.zBottom, v.zTop]).toEqual([-0.25, 0.125]);
+    expect(v.bounds).toEqual({ min: [-1, 1, -0.25], max: [1, 2, 0.125] });
+    expect(v.box).toEqual({ min: [1.75, 0, 1], max: [2.125, 2, 2] });
+    expect(v.sphere.center).toEqual([1.9375, 1, 1.5]);
+    expect(Math.abs(v.sphere.radius - Math.hypot(0.1875, 1, 0.5))).toBeLessThanOrEqual(1e-12);
+    expect(v.frame).toEqual({ origin: [2, 1], cos: 0, sin: 1 });
+    expect(v.orientation).toBe('vertical');
+  });
+
+  it('UT-1167 2. H1 は frame null・horizontal で、bounds は box と等しく、box は V1 の box と等しい', () => {
+    const h = normalizeVolume(H1);
+    expect(h.frame).toBeNull();
+    expect(h.orientation).toBe('horizontal');
+    expect(h.bounds).toEqual(h.box);
+    expect(h.box).toEqual(normalizeVolume(V1).box);
+  });
+
+  it('UT-1167 3. 自己交差する形は VOLUME_SELF_INTERSECT', () => {
+    expect(() => normalizeVolume(V1_CROSSED)).toThrow(BundleEditorError);
+    try {
+      normalizeVolume(V1_CROSSED);
+    } catch (e) {
+      expect((e as BundleEditorError).code).toBe('VOLUME_SELF_INTERSECT');
+    }
   });
 });

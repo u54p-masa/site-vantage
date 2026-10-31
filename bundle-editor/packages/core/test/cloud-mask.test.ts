@@ -1,12 +1,15 @@
 // 点群のマスク(詳細設計 §4.17・§4.19)。ノードの仕事は InlinePool で workers/tasks.ts の octreeNodeMask・plyMask を呼び、
 // 返った圧縮済みのバイト列は Brotli で解凍して decodeNode で点に戻して比べる(test-unit/mask-cloud.yml の冒頭)。
+// 重なりの規則は test-unit/per-volume-settings.yml の UT-1105。垂直のボリュームは test-unit/core-vertical-volume.yml の UT-1171。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Mat3, Vec3 } from '../src/bundle/transform.ts';
 import { averageColor, collectOctreeNode, GRAY_RGB, maskOctreeNode } from '../src/mask/cloud-mask.ts';
 import { BundleEditorError, ERROR_CODES } from '../src/errors.ts';
 import { boundingSphere, prismBox } from '../src/mask/geometry.ts';
-import type { CloudMaskContext, CloudProcess, PlannedVolume, Rgb8, SiteTransformValues, VolumeColors, VolumePaints } from '../src/mask/types.ts';
+import type { CloudMaskContext, CloudProcess, CloudProcessValues, PlannedVolume, Rgb8, SiteTransformValues, VolumeColors, VolumePaints } from '../src/mask/types.ts';
 import { buildVoxelColorTable, VoxelSumTable, type VoxelColorTable } from '../src/mask/voxel.ts';
+import { normalizeVolume } from '../src/mask/normalize.ts';
+import type { Volume } from '../src/project/schema.ts';
 import { PlyCloud } from '../src/ply/ply-cloud.ts';
 import { decodeNode, decompressNode, type DecodedNode, type PotreeAttribute } from '../src/potree/node-codec.ts';
 import { parsePotreeMetadata } from '../src/potree/potree-cloud.ts';
@@ -21,6 +24,7 @@ import {
   type SynthPlyVertex,
   type TempDir,
 } from './synth/index.ts';
+import { H1, V1 } from './synth/vertical.ts';
 
 let dir: TempDir;
 const pool = new InlinePool();
@@ -38,7 +42,13 @@ const IDENTITY: SiteTransformValues = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], t
 const ROT90: SiteTransformValues = { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1] as Mat3, translation: [10, 0, 0] };
 
 /** 柱 [x0,x1] × [y0,y1] z a〜b(サイト座標)の計画済みのボリューム。 */
-function prism(id: string, pointCloud: CloudProcess, x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]): PlannedVolume {
+function prism(
+  id: string,
+  pointCloud: CloudProcess | CloudProcessValues,
+  x: readonly [number, number],
+  y: readonly [number, number],
+  z: readonly [number, number],
+): PlannedVolume {
   const polygon = [
     [x[0], y[0]],
     [x[1], y[0]],
@@ -46,7 +56,18 @@ function prism(id: string, pointCloud: CloudProcess, x: readonly [number, number
     [x[0], y[1]],
   ] as const;
   const box = prismBox(polygon, z[0], z[1]);
-  return { id, name: id, pointCloud, panorama: 'none', polygon, zBottom: z[0], zTop: z[1], box, sphere: boundingSphere(box) };
+  const cloud: CloudProcessValues = typeof pointCloud === 'string' ? { method: pointCloud, strengthCm: 5, fillColor: '#808080' } : pointCloud;
+  return {
+    id,
+    name: id,
+    pointCloud: cloud,
+    panorama: { method: 'none', strengthDeg: 1, fillColor: '#808080' },
+    polygon,
+    zBottom: z[0],
+    zTop: z[1],
+    box,
+    sphere: boundingSphere(box),
+  };
 }
 
 /** 1 色の塗り方の並び(null は塗らない)。fill のボリュームに色を渡す形。 */
@@ -147,7 +168,7 @@ describe('UT-280 点のサイト座標は整数座標 × scale + offset を site
   });
 });
 
-describe('UT-281 切り取りが塗りに勝ち、塗りは並びの先の色で、数は帰属で、中の点の数は優先によらずボリュームごとに数える', () => {
+describe('UT-281 切り取りが塗りに勝ち、同じ方式の塗りは並びの後ろの色で、数は帰属で、中の点の数は優先によらずボリュームごとに数える', () => {
   it('UT-281 残る点・色・塗り・切り取り・中の点の数', async () => {
     const xs = [0.5, 1.5, 2.25, 3, 3.25, 4];
     const cs = [10, 20, 30, 41, 50, 60];
@@ -159,8 +180,8 @@ describe('UT-281 切り取りが塗りに勝ち、塗りは並びの先の色で
     const d = run.decoded as DecodedNode;
     expect(d.pointCount).toBe(4);
     expect(Array.from({ length: 4 }, (_, i) => d.positions[i * 3])).toEqual([0.5, 1.5, 2.25, 4].map((x) => (x + 5) / 0.125));
-    expect(Array.from({ length: 4 }, (_, i) => [...(d.colors as Uint16Array).subarray(i * 3, i * 3 + 3)])).toEqual([15, 15, 30, 60].map((c) => [c, c, c]));
-    expect(run.result.counts.map((c) => c.painted)).toEqual([2, 1, 0]);
+    expect(Array.from({ length: 4 }, (_, i) => [...(d.colors as Uint16Array).subarray(i * 3, i * 3 + 3)])).toEqual([15, 30, 30, 60].map((c) => [c, c, c]));
+    expect(run.result.counts.map((c) => c.painted)).toEqual([1, 2, 0]);
     expect(run.result.counts.map((c) => c.removed)).toEqual([0, 0, 2]);
     expect(run.result.counts.map((c) => c.inside)).toEqual([2, 3, 2]);
   });
@@ -454,5 +475,83 @@ describe('UT-W323 塗るボリュームの中の点の鍵が色の表に無け�
     const full = colorTable(FULL_TABLE);
     await expect(runVoxelNode(1, full)).resolves.toBeDefined();
     await expect(runVoxelPly(full)).resolves.toBeDefined();
+  });
+});
+
+describe('UT-1105 点を含む塗るボリュームが重なると、方式の強さ → 強さ(cm)の大きさ → 並びの後ろの順で 1 つを選び、cut はどれにも勝つ', () => {
+  const v = (id: string, method: 'cut' | 'blur' | 'mosaic' | 'fill', strengthCm: number, x: readonly [number, number]) =>
+    prism(id, { method, strengthCm, fillColor: '#808080' }, x, [0, 1], [0, 1]);
+  const volumes = [
+    v('A', 'blur', 5, [0, 6]),
+    v('B', 'mosaic', 5, [1, 6]),
+    v('C', 'fill', 5, [2, 6]),
+    v('D', 'fill', 30, [3, 6]),
+    v('E', 'blur', 10, [0, 1]),
+    v('F', 'mosaic', 10, [1, 2]),
+    v('G', 'cut', 1, [5, 6]),
+  ];
+  // 塗り方は A〜F が 1 色ずつ(10・20・…・60)、G は cut。
+  const colors: VolumeColors = [gray(10), gray(20), gray(30), gray(40), gray(50), gray(60), null];
+  const points = [0.5, 1.5, 2.5, 3.5, 5.5].map((x) => ({ position: [x, 0.5, 0.5] as Vec3, color: gray(1) }));
+
+  it('UT-1105 1. 並びのとおりなら色は E・F・C・D の色、塗りは C・D・E・F に 1 つずつ、切り取りは G に 1', async () => {
+    const run = await runNode({ points, volumes, colors });
+    const d = run.decoded as DecodedNode;
+    expect(d.pointCount).toBe(4);
+    expect(Array.from({ length: 4 }, (_, i) => (d.colors as Uint16Array)[i * 3])).toEqual([50, 60, 30, 40]);
+    expect(run.result.counts.map((c) => c.painted)).toEqual([0, 0, 1, 1, 1, 1, 0]);
+    expect(run.result.counts.map((c) => c.removed)).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    expect(run.result.counts.map((c) => c.inside)).toEqual([5, 4, 3, 2, 1, 1, 1]);
+  });
+
+  it('UT-1105 2. 並びを逆にすると、fill どうしの x = 3.5 だけが並びの後ろの C の色になる', async () => {
+    const run = await runNode({ points, volumes: [...volumes].reverse(), colors: [...colors].reverse() });
+    const d = run.decoded as DecodedNode;
+    expect(Array.from({ length: 4 }, (_, i) => (d.colors as Uint16Array)[i * 3])).toEqual([50, 60, 30, 30]);
+    expect(run.result.counts.map((c) => c.painted).reverse()).toEqual([0, 0, 2, 0, 1, 1, 0]);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.55。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1171) ----
+
+describe('UT-1171 点群のマスクで垂直のボリュームが切り取る点・中の点の数は、同じ範囲の水平のボリュームと一致し、範囲を外せば変わる', () => {
+  const grid: Vec3[] = [];
+  for (const x of [1.5, 1.75, 2, 2.125, 2.22]) for (const y of [-0.5, 0, 1, 2, 2.5]) for (const z of [0.5, 1, 1.5, 2, 2.5]) grid.push([x, y, z]);
+  /** 復号した点の位置の集合(サイト座標。site_transform は恒等)。 */
+  const positionsOf = (node: DecodedNode): Set<string> =>
+    new Set(Array.from({ length: node.pointCount }, (_, i) => [0, 1, 2].map((a) => (node.positions[i * 3 + a] as number) * 0.125 - 5).join(',')));
+  const removedOf = (run: NodeRun): Set<string> => {
+    const kept = positionsOf(run.decoded as DecodedNode);
+    return new Set([...positionsOf(run.original)].filter((p) => !kept.has(p)));
+  };
+  const cutOf = (v: Volume): PlannedVolume => normalizeVolume(v);
+  const run = (v: Volume): Promise<NodeRun> => runNode({ points: grid.map((position) => ({ position })), volumes: [cutOf(v)], colors: [null] });
+
+  it('UT-1171 1〜3. 切り取る点の集合と中の点の数', async () => {
+    const expected = new Set<string>();
+    for (const x of [1.75, 2, 2.125]) for (const y of [0, 1, 2]) for (const z of [1, 1.5, 2]) expected.add([x, y, z].join(','));
+    const a = await run(V1);
+    const b = await run(H1);
+    expect(removedOf(a)).toEqual(expected);
+    expect(removedOf(b)).toEqual(expected);
+    expect(a.result.counts[0]?.inside).toBe(b.result.counts[0]?.inside);
+
+    const c = await run({ ...V1, zTop: 0.25 });
+    const wider = new Set(expected);
+    // x = 2.22 は格子(0.125)へ丸めて 2.25 に置かれ、手前の厚み 0.25 の面の上に乗る。
+    for (const y of [0, 1, 2]) for (const z of [1, 1.5, 2]) wider.add([2.25, y, z].join(','));
+    expect(removedOf(c)).toEqual(wider);
+
+    const fill: Volume = { ...V1, pointCloud: { method: 'fill', strengthCm: 5, fillColor: 'average' } };
+    const potree = makeMaskPotree({ nodes: { r: grid.map((position) => ({ position })) }, depth: 0 });
+    const input = {
+      entry: 'd0/cloud/octree.bin',
+      node: 'r',
+      pointCount: potree.node('r').pointCount,
+      attributes: parsePotreeMetadata(potree.metadataText).attributes,
+      context: { siteTransform: IDENTITY, volumes: [normalizeVolume(fill)], scale: [0.125, 0.125, 0.125] as Vec3, offset: [-5, -5, -5] as Vec3, colorScale: 1 as const },
+    };
+    const d = collectOctreeNode(potree.node('r').compressed, input, [{ grid: null }]);
+    expect(d.sums[0]?.points).toBe(a.result.counts[0]?.inside);
   });
 });

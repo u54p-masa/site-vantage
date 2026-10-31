@@ -13,12 +13,13 @@ import { ViewEngine } from '../view/view-engine.ts';
 import { NumberLabelLayer } from '../view/number-label-layer.ts';
 import { normalizeVolume } from '@bundle-editor/core/geometry';
 import { formatDeg, formatZoom } from '../view/equirect-plane.ts';
-import { PREVIEW_SINK } from '../app.config.ts';
+import { CLOUD_PREVIEW_SINK, PREVIEW_SINK } from '../app.config.ts';
 import type { DragValueLabel } from '../edit/edit-look.ts';
 import { findMask } from '../edit/mask-ops.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { OverlayService } from '../services/overlay.service.ts';
 import { PreviewService } from '../services/preview.service.ts';
+import { CloudPreviewService } from '../services/cloud-preview.service.ts';
 import type { HighlightRequest, HighlightResponse } from '../view/highlight-core.ts';
 import { EditToolbar } from './edit-toolbar.ts';
 import { CloudViewService } from '../services/cloud-view.service.ts';
@@ -42,6 +43,10 @@ import { BusyClock } from './busy-clock.ts';
       @if (preview.busy()) {
         <!-- 上端の中央(左上の見せ方の切り替えとパノラマの名前の行の下)に強調色の地で、回る印と経過の秒数を添える(詳細設計 §4.22)。 -->
         <div class="badge" data-testid="preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.previewBusy', { seconds: busyClock.seconds() }) }}</div>
+      }
+      @if (cloudPreview.busy() && nav.mode() === 'cloud') {
+        <!-- 点群のプレビューを作っている間(パノラマのプレビューの札と同じ形。詳細設計 §4.52)。 -->
+        <div class="badge" data-testid="cloud-preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.cloudPreviewBusy', { seconds: cloudBusyClock.seconds() }) }}</div>
       }
     }
     @if (message(); as m) {
@@ -127,7 +132,9 @@ import { BusyClock } from './busy-clock.ts';
       flex-direction: column; gap: 6px; color: var(--text); pointer-events: none; font-size: 15px; text-shadow: 0 1px 2px #000; }
     .app-version { color: var(--muted); font-size: 11px; }
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
-      background: rgba(30, 31, 34, 0.8); border-radius: 4px; }
+      background: rgba(30, 31, 34, 0.8); border-radius: 4px; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; max-width: calc(100% - 16px); }
+    /* 狭いビューでは欄ごと折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
+    .corner > * { white-space: nowrap; }
     .badge { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;
       padding: 4px 12px; background: var(--accent); color: #fff; border-radius: 4px; font-weight: 600; white-space: nowrap; pointer-events: none;
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
@@ -166,6 +173,10 @@ export class Viewport implements OnDestroy {
   protected readonly preview = inject(PreviewService);
   /** プレビューを作っている間の経過の秒数(札に出す)。 */
   protected readonly busyClock = new BusyClock();
+  protected readonly cloudPreview = inject(CloudPreviewService);
+  /** 点群のプレビューを作っている間の経過の秒数(札に出す)。 */
+  protected readonly cloudBusyClock = new BusyClock();
+  readonly #cloudSink = inject(CLOUD_PREVIEW_SINK);
   readonly #ref = inject(EditViewRef);
   readonly #sink = inject(PREVIEW_SINK);
   #worker: Worker | null = null;
@@ -197,6 +208,9 @@ export class Viewport implements OnDestroy {
     // プレビューの core のエラーも同じ行に出す(詳細設計 §5.24 の 4)。OFF・地点の移動・bundle を閉じると PreviewService が消す。
     const previewError = this.preview.error();
     if (previewError !== null && this.nav.mode() === 'pano') return this.i18n.t('edit.previewFailed', { message: this.#errors.error(previewError) });
+    // 点群のプレビューの core のエラー(詳細設計 §5.43)。OFF・bundle を閉じると CloudPreviewService が消す。
+    const cloudPreviewError = this.cloudPreview.error();
+    if (cloudPreviewError !== null && this.nav.mode() === 'cloud') return this.i18n.t('edit.cloudPreviewFailed', { message: this.#errors.error(cloudPreviewError) });
     if (this.nav.current() === null && this.nav.mode() === 'pano') return this.i18n.t('view.noPanorama');
     if (this.nav.mode() === 'cloud' && this.settings.unavailable() !== null) return this.i18n.t('cloud.workDirUnavailable');
     // 点群を持つデータセットをすべて消している(詳細設計 §5.39)。
@@ -263,14 +277,21 @@ export class Viewport implements OnDestroy {
       }, { numberLabels: new NumberLabelLayer(this.labelsRef().nativeElement) });
       this.nav.attach(this.#controller);
       this.#controller.setSummary(untracked(() => this.session.summary()));
-      this.#controller.attachEdit({ edit: this.#edit, overlay: this.#overlay, preview: this.preview, hoverId: () => this.#ref.hoverId(), valueLabel: (label) => this.valueLabel.set(label) });
+      this.#controller.attachEdit({ edit: this.#edit, overlay: this.#overlay, preview: this.preview, cloudPreview: this.cloudPreview, hoverId: () => this.#ref.hoverId(), valueLabel: (label) => this.valueLabel.set(label) });
       this.#ref.controller = this.#controller;
       this.#sink.sink = this.#controller.previewSink();
+      this.#cloudSink.sink = this.#controller.cloudPreviewSink();
+      // ビューができる前に ON にされていたら、ここで当てる。
+      this.cloudPreview.refresh();
     });
     // プレビューを作っている間だけ経過の秒数を数える(詳細設計 §4.22)。
     effect(() => {
       const busy = this.preview.busy();
       untracked(() => this.busyClock.set(busy));
+    });
+    effect(() => {
+      const busy = this.cloudPreview.busy();
+      untracked(() => this.cloudBusyClock.set(busy));
     });
     // 編集の層を描き直す(値・選択・下書き・重ね表示・表示・プレビュー・カーソルを載せたマスク)。
     effect(() => {
@@ -286,9 +307,9 @@ export class Viewport implements OnDestroy {
       this.#ref.hoverId();
       untracked(() => this.#controller?.refreshEdit());
     });
-    // 点の強調(選択中のボリュームの中の点。ドラッグの間は 200 ms おき)。
+    // 点の強調(選択中のボリュームの中の点。ドラッグの間は 200 ms おき)。点群のプレビューの間は止める(詳細設計 §5.43)。
     effect(() => {
-      const on = this.#edit.highlight() && this.nav.mode() === 'cloud';
+      const on = this.#edit.highlight() && this.nav.mode() === 'cloud' && !this.cloudPreview.enabled();
       const value = this.#edit.value();
       const sel = this.#edit.selection();
       const drag = this.#edit.drag();
@@ -402,6 +423,8 @@ export class Viewport implements OnDestroy {
 
   ngOnDestroy(): void {
     this.busyClock.dispose();
+    this.cloudBusyClock.dispose();
+    this.#cloudSink.sink = null;
     this.#worker?.terminate();
     this.#ref.controller = null;
     this.#sink.sink = null;

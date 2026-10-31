@@ -6,6 +6,7 @@ import { BundleEditorError, ERROR_CODES } from '../errors.ts';
 import { PlyCloud } from '../ply/ply-cloud.ts';
 import { compressNode, decodeNode, decompressNode, encodeNode, type DecodedNode } from '../potree/node-codec.ts';
 import { pointInPrism, toSite } from './geometry.ts';
+import { cloudRanks, judgeCloudPoint, paintPacked, type PointVerdict } from './cloud-preview.ts';
 import type {
   CollectTarget,
   ColorSum,
@@ -20,18 +21,13 @@ import type {
   VolumePaint,
   VolumePaints,
 } from './types.ts';
-import { lookupVoxelColor, voxelKey, VoxelSumTable } from './voxel.ts';
+import { voxelKey, VoxelSumTable } from './voxel.ts';
 
 /** 点の無い average のボリュームの色(8 ビット。既定の塗りつぶしの色 #808080 と同じ)。 */
 export const GRAY_RGB: Rgb8 = [128, 128, 128];
 
-/** 点 1 つの判定の結果。cut・paint は当たったボリュームの位置(無ければ −1)。 */
-interface PointVerdict {
-  /** その点を含む最初の cut のボリューム。 */
-  cut: number;
-  /** その点を含む最初の塗るボリューム(blur・mosaic・fill。cut が当たれば使わない)。 */
-  paint: number;
-}
+// 点の判定・重なりの順位・塗る色の式はプレビューと同じ 1 か所(cloud-preview.ts の judgeCloudPoint・cloudRanks・paintPacked)を使う。
+export { cloudRanks };
 
 /** ボリュームごとの数を数える器(VolumeCount の書ける形)。 */
 interface MutableVolumeCount {
@@ -40,21 +36,9 @@ interface MutableVolumeCount {
   painted: number;
 }
 
-/**
- * サイト座標の点をボリュームの並びで判定する。中の点の数は優先によらずボリュームごとに足す(§4.17)。
- * 切り取りは並びの最初の cut、塗りは並びの最初の塗るボリューム(blur・mosaic・fill)を返す(切り取りが勝つのは呼び手が決める)。
- */
-function judge(volumes: readonly PlannedVolume[], p: Vec3, counts: MutableVolumeCount[], out: PointVerdict): void {
-  out.cut = -1;
-  out.paint = -1;
-  for (let v = 0; v < volumes.length; v++) {
-    const volume = volumes[v] as PlannedVolume;
-    if (!pointInPrism(volume, p)) continue;
-    (counts[v] as MutableVolumeCount).inside++;
-    if (volume.pointCloud === 'cut') {
-      if (out.cut < 0) out.cut = v;
-    } else if (out.paint < 0) out.paint = v;
-  }
+/** 点の判定(中の点の数をボリュームごとに足す)。 */
+function judge(volumes: readonly PlannedVolume[], ranks: readonly number[], p: Vec3, counts: MutableVolumeCount[], out: PointVerdict): void {
+  judgeCloudPoint(volumes, ranks, p, out, counts);
 }
 
 /** 塗る色を out に入れる。fill は 1 色、blur・mosaic はサイト座標 p のボクセルの色。塗り方が無い・表に鍵が無ければ呼び手の誤り(INTERNAL)。 */
@@ -63,13 +47,7 @@ function paintColor(paints: VolumePaints, v: number, p: Vec3, out: [number, numb
   if (paint === null || paint === undefined) {
     throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `cloud-mask: 塗るボリューム ${v} の塗り方が無い` });
   }
-  if (paint.kind === 'color') {
-    out[0] = paint.rgb[0];
-    out[1] = paint.rgb[1];
-    out[2] = paint.rgb[2];
-    return;
-  }
-  const packed = lookupVoxelColor(paint.table, voxelKey(paint.grid, p[0], p[1], p[2]));
+  const packed = paintPacked(paint, p);
   // 塗るボリュームの中の点は集計でそのボリュームの和に入っているので必ず見つかる。無ければ集計と塗りの候補の食い違い(§4.17.1)。
   if (packed < 0) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `cloud-mask: ボリューム ${v} のボクセルの色が無い` });
   out[0] = (packed >>> 16) & 0xff;
@@ -124,10 +102,11 @@ export function maskOctreeNode(compressed: Uint8Array, input: OctreeNodeInput, p
   /** 先頭の点を切り取ったボリューム(全部落ちたときに数を戻す)。 */
   let firstCut = -1;
   const verdict: PointVerdict = { cut: -1, paint: -1 };
+  const ranks = cloudRanks(volumes);
   const c: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < n; i++) {
     const p = sitePointOf(node, input, i);
-    judge(volumes, p, counts, verdict);
+    judge(volumes, ranks, p, counts, verdict);
     if (verdict.cut >= 0) {
       (counts[verdict.cut] as MutableVolumeCount).removed++;
       if (i === 0) firstCut = verdict.cut;
@@ -258,10 +237,11 @@ export function maskPly(bytes: Uint8Array, entry: string, context: MaskVolumesCo
   let changed = false;
   let firstCut = -1;
   const verdict: PointVerdict = { cut: -1, paint: -1 };
+  const ranks = cloudRanks(volumes);
   const c: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < n; i++) {
     const p = toSite(context.siteTransform, cloud.getPosition(i));
-    judge(volumes, p, counts, verdict);
+    judge(volumes, ranks, p, counts, verdict);
     if (verdict.cut >= 0) {
       (counts[verdict.cut] as MutableVolumeCount).removed++;
       if (i === 0) firstCut = verdict.cut;

@@ -1,0 +1,203 @@
+# test-unit.yml の分割パーツ(ボリュームごとの処理の方式・強さ・色: 値の解決と新しいボリュームの既定・重なりの規則の比較と順位 mask/settings.ts、版 2 の検査 project/schema.ts、パノラマの順位と重なり mask/pano-mask.ts・pano-session.ts、点群の重なり mask/cloud-mask.ts、レポートの版 2 mask/report.ts、CLI のボリュームの表、アプリの強さの入力 StrengthInput・処理の変更 mask-ops.ts・重ね表示の求め直し の UT-1100〜UT-1108・UT-1110〜UT-1112。帯は UT-1100〜UT-1159。詳細設計 §2.6・§2.21・§4.15〜§4.18・§3.6・§3.7・§4.49)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 期待は試験の中で手で書いた表か、同じ入力を単独のマスクで回した結果との画素ごとの照合で作り、mask/settings.ts の比較の式を通さない。
+# 共通: アプリの基準の値 V0 は app-edit.yml の冒頭の定義(A・B は pointCloud { cut, 5, #808080 }・panorama { gaussian, 1, #808080 })。
+cases:
+  - id: UT-1100
+    type: blackbox
+    title: "ボリュームの処理は省いた値を方式ごとの既定で埋め、新しいボリュームの既定は書き出し設定から写す"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/settings.ts の defaultStrengthDeg・resolveVolumePanorama・resolveVolumePointCloud・newVolumeProcesses・mask2dPanorama"
+    design_ref: "detailed-design.md §2.21、functional-design.md §3.7、functional-design.md §3.8"
+    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    implemented: true
+    input: |-
+      a. defaultStrengthDeg を gaussian・mosaic・fill・none で呼ぶ b. resolveVolumePanorama に { gaussian }・{ mosaic, 2.5 }・{ fill, "#ABCDEF" }・{ none, 0.1, average }、resolveVolumePointCloud に { cut }・{ blur, 30 }・{ fill, "#00FF00" }・{ mosaic, 1, average } を渡す c. newVolumeProcesses に {}・{ panorama: { fill, 3, average }, pointCloud: { 12, "#ABCDEF" } }・{ panorama: { mosaic, 2.5 } } を渡し、mask2dPanorama に { panorama: { fill } } を解決した設定を渡す
+    expected: |-
+      1. a は 1.0・1.0・1.0・1.0。
+      2. b は { gaussian, 1.0, #808080 }・{ mosaic, 2.5, #808080 }・{ fill, 1.0, #abcdef }・{ none, 0.1, average } と { cut, 5, #808080 }・{ blur, 30, #808080 }・{ fill, 5, #00ff00 }・{ mosaic, 1, average } に完全一致する。
+      3. c は panorama { gaussian, 1.0, #808080 }・pointCloud { cut, 5, #808080 }、panorama { fill, 1.0, average }・pointCloud { cut, 12, #abcdef }、panorama { mosaic, 2.5, #808080 }。mask2dPanorama は { fill, 1.0, #808080 }。
+
+  - id: UT-1101
+    type: blackbox
+    title: "重なりの規則の比較と順位は、方式の強さ → 強さの大きさ → 並びの後ろの順に決まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/settings.ts の comparePanoramaProcess・compareCloudProcess・overlapRanks"
+    design_ref: "detailed-design.md §2.21、functional-design.md §3.12、functional-design.md §3.13"
+    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    implemented: true
+    input: |-
+      a. パノラマの組 (fill 0.1, mosaic 5)・(mosaic 0.1, gaussian 5)・(gaussian 5, fill 0.1)・(gaussian 2, gaussian 1)・(mosaic 1, mosaic 2)・(fill 1, fill 5)・(gaussian 1, gaussian 1) b. 点群の組 (cut 1, fill 30)・(fill 1, mosaic 30)・(mosaic 1, blur 30)・(blur 30, cut 1)・(blur 10, blur 5)・(mosaic 5, mosaic 10)・(fill 1, fill 30)・(cut 1, cut 30) c. パノラマの並び [fill 1, gaussian 1, mosaic 2, fill 5, gaussian 3, mosaic 2] と空の並びの順位
+    expected: |-
+      1. a の比較の符号は 1・1・−1・1・−1・0・0。
+      2. b の比較の符号は 1・1・1・−1・1・−1・0・0。
+      3. c の順位は [5, 1, 3, 6, 2, 4](同じ fill・同じ mosaic 2 は後ろが上)と []。
+
+  - id: UT-1102
+    type: blackbox
+    title: "版 2 のボリュームの処理は方式と強さ・色を検査し、違反の位置を列挙する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "validateProject・project/schema.ts の volumes[].panorama・pointCloud"
+    design_ref: "detailed-design.md §2.6、functional-design.md §3.7"
+    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    implemented: true
+    input: |-
+      正しい全項目のプロジェクト(project.yml の冒頭。版 2)の volumes[0] の処理を次にする。a. 通る値: panorama { gaussian・mosaic・fill・none }・{ gaussian, 0.1, average }・{ fill, 5, "#AbCdEf" }、pointCloud { cut・blur・mosaic・fill }・{ blur, 1, average }・{ fill, 30, "#000000" } b. 違反: panorama { blur }・{ strengthDeg 1 だけ }・{ gaussian, 0 }・{ gaussian, 5.0001 }・{ fill, "#abc" }・文字列 "blur"、pointCloud { blurColor }・{ blur, 1.5 }・{ blur, 31 }・{ fill, "red" }・文字列 "cut"、panorama を消す c. 版 1 の処理のまま version 2 にした版 1 のプロジェクト、版 2 の処理のまま version 1 にした全項目のプロジェクト
+    expected: |-
+      1. a はどれも誤りにならない。
+      2. b の issues の位置の集合はこの順に { volumes.0.panorama.method }・{ volumes.0.panorama.method }・{ volumes.0.panorama.strengthDeg }・{ volumes.0.panorama.strengthDeg }・{ volumes.0.panorama.fillColor }・{ volumes.0.panorama }・{ volumes.0.pointCloud.method }・{ volumes.0.pointCloud.strengthCm }・{ volumes.0.pointCloud.strengthCm }・{ volumes.0.pointCloud.fillColor }・{ volumes.0.pointCloud }・{ volumes.0.panorama } と完全一致する(どれも PROJECT_INVALID)。
+      3. c は前者が { volumes.0.panorama, volumes.0.pointCloud }、後者が volumes.0・volumes.1 の panorama・pointCloud の 4 つ(読み替えない)。
+
+  - id: UT-1103
+    type: blackbox
+    title: "panoRanking はボリューム(プロジェクトの並び)→ 2D マスクの一覧に重なりの規則の順位を振り、2D マスクは書き出し設定の処理で比べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts の panoRanking"
+    design_ref: "detailed-design.md §4.15、detailed-design.md §2.21、functional-design.md §3.12"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      a. ボリューム [fill 1, gaussian 2, mosaic 1, gaussian 1]・2D マスク 2 つ・設定 gaussian 2 b. ボリューム [fill 1, fill 5]・2D マスク 1 つ・設定 fill(強さ null) c. 空
+    expected: |-
+      1. a のボリュームの順位 [6, 2, 5, 1]・2D マスクの順位 [3, 4]、byRank の並びが volume:3・volume:1・mask2d:0・mask2d:1・volume:2・volume:0。
+      2. b のボリュームの順位 [1, 2]・2D マスク [3](べた塗りどうしは一覧の後ろ)、順位 3 の処理は { fill, 1.0, #808080 }。
+      3. c は空の 3 つ。
+
+  - id: UT-1104
+    type: blackbox
+    title: "方式・強さ・色の違うマスクが重なる画素は、重なりの規則で選んだ 1 つのマスクの処理だけを当てる(パノラマ)"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-mask.ts の tileTargets(選ぶマスク)・panoFillColors・blurTile(処理の組)・panoFillsOf"
+    design_ref: "detailed-design.md §4.15、detailed-design.md §4.16、functional-design.md §3.11、functional-design.md §3.12"
+    spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
+    implemented: true
+    input: |-
+      格子の正距円筒の makeMaskNvr、カメラの +x の柱 V(緯度経度で約 ±2.9°)と 2D 矩形 M(緯度 0〜10°・経度 0〜10°)で maskPanoramaWith を回す。各組で V だけ・M だけ・両方の 3 回を回し、両方の結果の画素を単独の結果の画素と照らす。a. V べた塗り #ff0000・M ぼかす 1.0° b. V ぼかす 2.0°・M ぼかす 1.0° と、V ぼかす 1.0°・M ぼかす 2.0° c. V モザイク 1.0°・M ぼかす 5.0° d. V べた塗り #ff0000・M べた塗り #0000ff e. 同じ柱の V1 べた塗り #ff0000・V2 べた塗り #00ff00(2D マスク無し)
+    expected: |-
+      1. どの組も、両方の結果の変えたタイルの画素は、選ぶ側(a・c は V、b は強い方、d・e は一覧の後ろ)の単独の結果の対象ならその画素、選ぶ側でなく他方の対象なら他方の単独の結果の画素、どちらでもなければ元の画素と一致する。a〜d は両方の対象の画素が 1 つ以上ある。
+      2. a の fills は [{ ids [V], rgb (255, 0, 0) }]、d は [{ ids [V], (255, 0, 0) }, { ids [M], (0, 0, 255) }]。
+      3. e の変えたタイルの集合は V2 だけの結果と同じで、fills は [{ ids [V2], (0, 255, 0) }]、当たりは { volumes [V1, V2] }。
+
+  - id: UT-1105
+    type: blackbox
+    title: "点を含む塗るボリュームが重なると、方式の強さ → 強さ(cm)の大きさ → 並びの後ろの順で 1 つを選び、cut はどれにも勝つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/cloud-mask.ts の cloudRanks・判定(maskOctreeNode)"
+    design_ref: "detailed-design.md §4.17、functional-design.md §3.13"
+    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    implemented: true
+    input: |-
+      y・z が [0,1] の柱を x の範囲で A blur 5 [0,6]・B mosaic 5 [1,6]・C fill [2,6]・D fill 30 [3,6]・E blur 10 [0,1]・F mosaic 10 [1,2]・G cut [5,6] の順に並べ、塗り方は A〜F に 1 色(10・20・30・40・50・60 の灰)を与え、x = 0.5・1.5・2.5・3.5・5.5 の点で octreeNodeMask を回す。a. この並び b. 並びと塗り方を逆にする
+    expected: |-
+      1. a は 4 点が残り、色が順に 50・60・30・40(E・F・C・D)。塗りは A〜G で [0, 0, 1, 1, 1, 1, 0]、切り取りは G だけ 1、中の点の数は [5, 4, 3, 2, 1, 1, 1]。
+      2. b は色が 50・60・30・30(fill どうしの x = 3.5 は並びの後ろの C)、元の並びに直した塗りの数は [0, 0, 2, 0, 1, 1, 0]。
+
+  - id: UT-1106
+    type: blackbox
+    title: "レポートの版 2 は volumes[] にボリュームごとの方式と値を、panoramas[].fills にべた塗りを当てたマスクと色を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/report.ts の buildReport(版 2)"
+    design_ref: "detailed-design.md §3.6、detailed-design.md §4.18、functional-design.md §3.14"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: true
+    input: |-
+      合成 bundle K で、V1 { panorama { fill, 2.5, "#FF0000" }, pointCloud { mosaic, 12 } }・V2 { panorama { none }, pointCloud { fill, "#00FF00" } }、2D マスク M1 と M3(どちらも d1 のパノラマ 1)、書き出し設定 { panorama: { fill, "#0000ff" } } で exportBundle を回す。
+    expected: |-
+      1. version は 2。volumes の (id, panorama, pointCloud) が (V1, { fill, 2.5, #ff0000 }, { mosaic, 12, #808080 })・(V2, { none, 1.0, #808080 }, { fill, 5, #00ff00 }) と完全一致する。
+      2. panoramas はどれも、fills が [V1 が当たっていれば { ids [V1], (255, 0, 0) }] + [2D マスクが当たっていれば { ids [当たった 2D マスク], (0, 0, 255) }] と一致し、V2 は当たりに無い。
+      3. d1/pano/00001.nvr の当たりの 2D マスクは [M1, M3] で、V1 の当たったパノラマが 1 つ以上ある。
+
+  - id: UT-1107
+    type: blackbox
+    title: "preview はボリュームごとのパノラマへの処理で当て、「無し」のボリュームを除き、書き出しの同じ番号のタイルとバイト一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-session.ts PanoramaMaskSession.preview"
+    design_ref: "detailed-design.md §4.49.4、detailed-design.md §3.12、functional-design.md §4.21"
+    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    implemented: true
+    input: |-
+      格子の正距円筒で、柱 V(a. べた塗り #ff0000 b. モザイク 2.0°)・同じ柱の W(無し)・2D 矩形 M と設定 gaussian で、preview([V, W], [M]) と preview([V], [M]) を呼び、同じ V・M で maskPanoramaWith を回す。c. preview([W], [])
+    expected: |-
+      1. a・b とも 2 つの preview の番号が書き出しの段 3 の変えたタイルと一致し、バイト列が梱包した nvr の同じエントリと、互いに一致する。
+      2. c は空の配列。
+
+  - id: UT-1108
+    type: blackbox
+    title: "export の表示のボリュームの行は、パノラマへの処理と点群への処理の方式をアプリと同じ表示名で、値を添えて出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "packages/cli/src/commands/export.ts の panoramaProcessText・cloudProcessText・renderExport"
+    design_ref: "detailed-design.md §3.7、functional-design.md §2.5"
+    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    implemented: true
+    input: |-
+      a. パノラマ { gaussian 1・mosaic 0.5・fill #010203・fill average・none } と点群 { cut・blur 12・mosaic 30 average・fill #010203・fill average } を表記にする b. UT-191 の手で組んだ結果を renderExport に渡す
+    expected: |-
+      1. a は「ぼかす 1.0°」「モザイク 0.5°」「べた塗り #010203」「べた塗り 平均色」「無し」「切り取り」「ぼかす 12 cm」「モザイク 30 cm」「べた塗り #010203」「べた塗り 平均色」と完全一致する。
+      2. b の見出しの 2〜4 列目が export.colOrientation・export.colPanoramaProcess・export.colCloudProcess の文言で、V1〜V4 の行の 1〜4 列目が (柱1, 水平, ぼかす 1.0°, 切り取り)・(柱2, 水平, べた塗り 平均色, べた塗り #010203)・(柱3, 水平, 無し, ぼかす 12 cm)・(柱4, 水平, モザイク 0.5°, モザイク 30 cm)。
+
+  - id: UT-1110
+    type: blackbox
+    title: "be-strength-input はスライダーを離した時点・数値の Enter と blur で確定し、parse が拒む値は渡さずに表示を元の値へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/strength-input.ts StrengthInput"
+    design_ref: "detailed-design.md §4.49.2、functional-design.md §2.21.1"
+    spec_file: bundle-editor/packages/app/test/renderer/app/strength-input.test.ts
+    implemented: true
+    input: |-
+      a. テンプレートの配線を読む b. value 1.0・parse parseStrengthDeg で、draft 2.4 にしてから "1.26"・"9"・"x" で確定する c. value 5・parse parseStrengthCm で "12"・"1.5"・"31"・"0" で確定する
+    expected: |-
+      1. a のスライダーは input で draft を書き、change で確定、数値は Enter で blur、blur で確定。どちらも表示は draft ?? value、disabled を受ける。スライダーだけが slider の条件の中にある。
+      2. b は draft の間は渡さず、"1.26" で 1.3 を渡して表示 1.3・draft 消去、"9"・"x" は渡さずに表示を 1 に戻す。渡した値の列は [1.3]。
+      3. c の表示は 12・5・5・5、渡した値の列は [12]。
+
+  - id: UT-1111
+    type: blackbox
+    title: "処理の変更は変える項目だけを重ね、キーの順と知らない項目を保ち、変わらなければ同じ参照を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/mask-ops.ts の patchPanorama・patchPointCloud・setVolumeAttrs"
+    design_ref: "detailed-design.md §4.49.1、functional-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: true
+    input: |-
+      a. { gaussian, x: 1, 1, #808080 } に { mosaic }・(強さ 2.5 のもの)に { fill }・{ strengthDeg 3 }・{ fillColor "#ABCDEF" }、{ none } に { gaussian }、同じ値の変更 4 つ b. { cut, 5, #808080, y } に { blur }・{ 12 }・{ average }、同じ値の変更 4 つ c. V0 の A に { panorama: { mosaic }, pointCloud: { 12 } }、変わらない変更
+    expected: |-
+      1. a は { mosaic, x, 1, #808080 }・{ fill, x, 2.5, #808080 }・{ gaussian, x, 3, #808080 }・{ gaussian, x, 1, #abcdef }・{ gaussian, 1 } で、キーの順は入力のまま。同じ値の変更は同じ参照。
+      2. b は { blur, 5, #808080, y }・{ cut, 12, #808080, y }・{ cut, 5, average, y }。同じ値の変更は同じ参照。
+      3. c の A は panorama { mosaic, 1, #808080 }・pointCloud { cut, 12, #808080 } で、B は同じ参照、A のキーの順は元のまま。変わらない変更は同じ値。
+
+  - id: UT-1112
+    type: blackbox
+    title: "重ね表示はパノラマへの処理が「無し」とそれ以外の間で変わったときだけ求め直し、「無し」以外の方式どうし・強さ・色・点群への処理では求め直さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/overlay.service.ts の求め直しの鍵"
+    design_ref: "detailed-design.md §4.49.4、functional-design.md §2.21"
+    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    implemented: true
+    input: |-
+      地点 P を表示した後、A のパノラマへの処理を mosaic → 強さ 2.5 → fill #ff0000 → none → none の強さ 1 → gaussian、続けて点群への処理を { fill, 12, average } に順に変える。
+    expected: |-
+      1. 変えるたびの重ね表示の要求の数が 1・1・1・2・2・3・3。

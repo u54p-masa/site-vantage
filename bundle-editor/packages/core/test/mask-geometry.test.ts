@@ -1,4 +1,4 @@
-// 柱と 2D マスクの判定(詳細設計 §4.14。単体試験仕様 test-unit/mask-geometry.yml の UT-216〜UT-222・UT-W65〜UT-W67)。
+// 柱と 2D マスクの判定(詳細設計 §4.14。単体試験仕様 test-unit/mask-geometry.yml の UT-216〜UT-222・UT-W65〜UT-W67、test-unit/core-vertical-volume.yml の UT-1164〜UT-1166)。
 // 期待値は本体の geometry.ts を通さず手で決めた値で持つ(詳細設計 §5.7)。浮動小数の比較は差 1e-9 以内。
 import { describe, expect, it } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
@@ -27,6 +27,9 @@ import {
 } from '../src/mask/geometry.ts';
 import { FACE } from '../src/mask/projection.ts';
 import type { Point2, Prism } from '../src/mask/types.ts';
+import { normalizeVolume } from '../src/mask/normalize.ts';
+import type { Vec3 } from '../src/bundle/transform.ts';
+import { H1, V1 } from './synth/vertical.ts';
 
 type V3 = readonly [number, number, number];
 
@@ -483,5 +486,83 @@ describe('計画の部品の正規化と箱(計画の担当が計画を通して
     const rotated = transformBox({ rotation: [c, -c, 0, c, c, 0, 0, 0, 1], translation: [0, 0, 0] }, unitBox);
     expect(rotated.min.map((v) => Math.round(v * 1e4) / 1e4)).toEqual([-0.7071, 0, 0]);
     expect(rotated.max.map((v) => Math.round(v * 1e4) / 1e4)).toEqual([0.7071, 1.4142, 1]);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.55。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1164〜UT-1166) ----
+
+describe('UT-1164 垂直の柱の点の内外は局所座標で 3 段に判定し、境界ちょうどは中、0.001 外は外。frame と bounds を持たない手組みの柱は今のまま水平で判定する', () => {
+  const points: readonly Vec3[] = [
+    [2.125, 0, 1],
+    [1.75, 2, 2],
+    [2, 1, 1.5],
+    [2.126, 1, 1.5],
+    [1.749, 1, 1.5],
+    [2, 2.001, 1.5],
+    [2, -0.001, 1.5],
+    [2, 1, 2.001],
+    [2, 1, 0.999],
+  ];
+  const expected = [true, true, true, false, false, false, false, false, false];
+
+  it('UT-1164 1・2. V1 と、同じ範囲の水平の H1 の結果の列', () => {
+    expect(points.map((p) => pointInPrism(normalizeVolume(V1), p))).toEqual(expected);
+    expect(points.map((p) => pointInPrism(normalizeVolume(H1), p))).toEqual(expected);
+  });
+
+  it('UT-1164 3. frame と bounds を持たない手組みの柱は box で 2 段目を判定する', () => {
+    const prism: Prism = {
+      polygon: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      zBottom: 0,
+      zTop: 1,
+      box: { min: [0, 0, 0], max: [1, 1, 1] },
+    };
+    expect([pointInPrism(prism, [0.5, 0.5, 0.5]), pointInPrism(prism, [1, 1, 1]), pointInPrism(prism, [1.5, 0.5, 0.5])]).toEqual([true, true, false]);
+  });
+});
+
+describe('UT-1165 垂直の柱の t_in は局所座標で求め、同じ範囲の水平の柱と同じ値になる', () => {
+  const rays: readonly (readonly [Vec3, Vec3])[] = [
+    [[4, 1, 1.5], [-1, 0, 0]],
+    [[4, 1, 1.5], [-2, 0, 0]],
+    [[2, 1, 1.5], [1, 0, 0]],
+    [[4, 1, 1.5], [1, 0, 0]],
+    [[4, 1, 2.5], [-1, 0, 0]],
+    [[4, 3, 1.5], [-1, 0, 0]],
+    [[4, 1, 1.5], [-1, 0.5, 0]],
+    [[4, -1, 3], [-1, 1, -1]],
+  ];
+
+  it('UT-1165 1. V1 の結果の列', () => {
+    const v = normalizeVolume(V1);
+    expect(rays.map(([o, d]) => rayEntry(v, o, d))).toEqual([1.875, 0.9375, 0, null, null, null, 1.875, 1.875]);
+  });
+
+  it('UT-1165 2. V1 と H1 はどちらも null か、差 1e-12 以内', () => {
+    const v = normalizeVolume(V1);
+    const h = normalizeVolume(H1);
+    for (const [o, d] of rays) {
+      const a = rayEntry(v, o, d);
+      const b = rayEntry(h, o, d);
+      if (a === null || b === null) expect([a, b]).toEqual([null, null]);
+      else expect(Math.abs(a - b)).toBeLessThanOrEqual(1e-12);
+    }
+  });
+});
+
+describe('UT-1166 垂直の柱で、局所座標の視線の w 成分が 0(面に平行)の枝と、u・v 成分が 0(法線に沿う)の枝を通す', () => {
+  const v = normalizeVolume(V1);
+  it('UT-1166 1. 面に平行な視線: w が範囲の中なら 1、外なら null', () => {
+    expect(rayEntry(v, [2, 3, 1.5], [0, -1, 0])).toBe(1);
+    expect(rayEntry(v, [2.5, 3, 1.5], [0, -1, 0])).toBeNull();
+  });
+  it('UT-1166 2. 法線に沿う視線: u が範囲の中なら 1.875、外なら null', () => {
+    expect(rayEntry(v, [4, 1, 1.5], [-1, 0, 0])).toBe(1.875);
+    expect(rayEntry(v, [4, 3, 1.5], [-1, 0, 0])).toBeNull();
   });
 });

@@ -7,7 +7,9 @@ import { FILL_COLOR_HEX, STRENGTH_CM_MAX, STRENGTH_CM_MIN, STRENGTH_DEG_MAX } fr
 import { migrateProject, type ProjectMigration } from './migrate.ts';
 
 /** 今の版。 */
-export const PROJECT_FILE_VERSION = 1;
+export const PROJECT_FILE_VERSION = 2;
+/** 読み替えて読む前の版(機能設計 §3.8.1)。 */
+export const PROJECT_FILE_VERSION_V1 = 1;
 
 /** 知らない項目(loose なオブジェクトが保持する)。 */
 export type UnknownFields = { readonly [key: string]: unknown };
@@ -38,19 +40,56 @@ export type VolumeShape =
       readonly rotationDeg: number;
     });
 
+/** ボリュームの向き(水平 / 垂直。省けば水平。§2.22)。 */
+export type VolumeOrientation = 'horizontal' | 'vertical';
+
+/** 垂直のボリュームの面(§2.22)。 */
+export interface VolumePlane extends UnknownFields {
+  /** 面の上の点(サイト座標の [x, y])。 */
+  readonly origin: Point2;
+  /** 局所座標の u 軸の、サイトの X 軸から反時計回りの角度(度)。 */
+  readonly headingDeg: number;
+}
+
 export interface Volume extends UnknownFields {
   readonly id: string;
   readonly name: string;
+  /** 向き(省けば水平)。 */
+  readonly orientation?: VolumeOrientation;
+  /** 垂直のときの面(水平では使わない)。 */
+  readonly plane?: VolumePlane;
+  /** 水平はサイト座標の xy、垂直は面の上の (u, v)(局所座標。§2.22)。 */
   readonly shape: VolumeShape;
   readonly zBottom: number;
   readonly zTop: number;
-  /** 点群への処理(切り取り / ぼかす / モザイク / べた塗り)。前の形の blurColor は読み替えて現れない(§2.6)。 */
-  readonly pointCloud: CloudProcess;
-  readonly panorama: 'blur' | 'none';
+  /** 点群への処理(方式と強さ・色。§2.6)。 */
+  readonly pointCloud: VolumePointCloud;
+  /** パノラマへの処理(方式と強さ・色。§2.6)。 */
+  readonly panorama: VolumePanorama;
 }
 
-/** 点群への処理。 */
+/** 点群への処理の方式(切り取り / ぼかす / モザイク / べた塗り)。 */
 export type CloudProcess = 'cut' | 'blur' | 'mosaic' | 'fill';
+/** ボリュームのパノラマへの処理の方式(ぼかす / モザイク / べた塗り / 無し)。 */
+export type VolumePanoramaMethod = PanoramaMethod | 'none';
+
+/** ボリュームのパノラマへの処理。強さと色は方式が使わないときも持ち続ける(機能設計 §3.7)。 */
+export interface VolumePanorama extends UnknownFields {
+  readonly method: VolumePanoramaMethod;
+  /** 0 < 強さ ≤ 5(視角の度)。省けば方式ごとの既定。 */
+  readonly strengthDeg?: number;
+  /** べた塗りの色(`#rrggbb` か `average`)。省けば #808080。 */
+  readonly fillColor?: string;
+}
+
+/** ボリュームの点群への処理。強さと色は方式が使わないときも持ち続ける(機能設計 §3.7)。 */
+export interface VolumePointCloud extends UnknownFields {
+  readonly method: CloudProcess;
+  /** ボクセルの一辺の cm(整数 1〜30)。省けば 5。 */
+  readonly strengthCm?: number;
+  /** べた塗りの色(`#rrggbb` か `average`)。省けば #808080。 */
+  readonly fillColor?: string;
+}
 
 export type Mask2dShape =
   | (UnknownFields & {
@@ -82,7 +121,7 @@ export interface Mask2d extends UnknownFields {
 
 /** パノラマのぼかし方(機能設計 §3.8)。 */
 export type PanoramaMethod = 'gaussian' | 'mosaic' | 'fill';
-/** 前の形の点群の色のぼかしの色(export.pointCloud.color。読むときだけ検査し、読み替えで消す)。 */
+/** 版 1 の点群の色のぼかしの色(export.pointCloud.color。読むときだけ検査し、読み替えで消す)。 */
 export type CloudColorMode = 'average' | 'gray';
 
 // 強さの上限は幾何の入口から出すため mask/settings.ts に置く(詳細設計 §1.9)。
@@ -97,12 +136,14 @@ export interface ProjectExport extends UnknownFields {
     readonly method?: PanoramaMethod;
     /** 0 < 強さ ≤ 5(視角の度)。fill のときも値があれば検査し、使わない。 */
     readonly strengthDeg?: number;
-    /** 塗りつぶしの色(`#rrggbb` か `average`)。パノラマの fill と点群の fill の両方に使う。 */
+    /** べた塗りの色(`#rrggbb` か `average`)。2D マスクと新しいボリュームのパノラマの既定。 */
     readonly fillColor?: string;
   };
   readonly pointCloud?: UnknownFields & {
-    /** 点群のぼかしの強さ(ボクセルの一辺の cm。整数 1〜30)。 */
+    /** 新しいボリュームの点群のぼかしの強さの既定(ボクセルの一辺の cm。整数 1〜30)。 */
     readonly strengthCm?: number;
+    /** 新しいボリュームの点群のべた塗りの色の既定(`#rrggbb` か `average`)。 */
+    readonly fillColor?: string;
   };
   readonly occlusion?: UnknownFields & {
     /** 整数 ≥ 0(深度の画素の数)。 */
@@ -113,15 +154,15 @@ export interface ProjectExport extends UnknownFields {
 }
 
 export interface MaskProjectData extends UnknownFields {
-  readonly version: 1;
+  readonly version: 2;
   readonly source: ProjectSource;
   readonly volumes: readonly Volume[];
   readonly masks2d: readonly Mask2d[];
   readonly export: ProjectExport;
 }
 
-/** 読む形のボリューム(前の形の blurColor を受ける)。Omit は知らない項目の索引の型で既知の項目を落とすので使わない。 */
-export interface ReadVolume extends UnknownFields {
+/** 版 1 のボリューム(処理は方式の文字列だけ。前の形の blurColor を受ける)。Omit は知らない項目の索引の型で既知の項目を落とすので使わない。 */
+export interface ReadVolumeV1 extends UnknownFields {
   readonly id: string;
   readonly name: string;
   readonly shape: VolumeShape;
@@ -131,20 +172,20 @@ export interface ReadVolume extends UnknownFields {
   readonly panorama: 'blur' | 'none';
 }
 
-/** 読む形の書き出し設定(前の形の export.pointCloud.color を受ける)。 */
-export interface ReadProjectExport extends UnknownFields {
+/** 版 1 の書き出し設定(export.pointCloud.color を受け、export.pointCloud.fillColor は無い)。 */
+export interface ReadProjectExportV1 extends UnknownFields {
   readonly panorama?: ProjectExport['panorama'];
   readonly pointCloud?: UnknownFields & { readonly strengthCm?: number; readonly color?: CloudColorMode };
   readonly occlusion?: ProjectExport['occlusion'];
 }
 
-/** zod のスキーマが受ける読む形(読み替える前)。コードの型 MaskProjectData は読み替えた後の形(§2.6)。 */
-export interface ReadProjectData extends UnknownFields {
+/** 版 1 の zod のスキーマが受ける形(読み替える前)。コードの型 MaskProjectData は版 2 の形(§2.6)。 */
+export interface ReadProjectDataV1 extends UnknownFields {
   readonly version: 1;
   readonly source: ProjectSource;
-  readonly volumes: readonly ReadVolume[];
+  readonly volumes: readonly ReadVolumeV1[];
   readonly masks2d: readonly Mask2d[];
-  readonly export: ReadProjectExport;
+  readonly export: ReadProjectExportV1;
 }
 
 /** 検査の違反 1 件(params.issues の要素)。 */
@@ -181,7 +222,37 @@ const volumeShapeSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+const fillColor = z.string().refine((v) => v === 'average' || FILL_COLOR_HEX.test(v), { message: '#rrggbb or average', params: { kind: 'format' } });
+const strengthDeg = z.number().positive().max(STRENGTH_DEG_MAX);
+const strengthCm = z.number().int().min(STRENGTH_CM_MIN).max(STRENGTH_CM_MAX);
+
+/** 版 2 のボリューム(処理は方式と強さ・色の組。§2.6)。 */
 const volumeSchema = z
+  .looseObject({
+    id: z.string().min(1),
+    name: z.string(),
+    orientation: z.enum(['horizontal', 'vertical']).optional(),
+    plane: z.looseObject({ origin: point2, headingDeg: z.number() }).optional(),
+    shape: volumeShapeSchema,
+    zBottom: z.number(),
+    zTop: z.number(),
+    pointCloud: z.looseObject({
+      method: z.enum(['cut', 'blur', 'mosaic', 'fill']),
+      strengthCm: strengthCm.optional(),
+      fillColor: fillColor.optional(),
+    }),
+    panorama: z.looseObject({
+      method: z.enum(['gaussian', 'mosaic', 'fill', 'none']),
+      strengthDeg: strengthDeg.optional(),
+      fillColor: fillColor.optional(),
+    }),
+  })
+  .refine((v) => v.zBottom < v.zTop, { path: ['zTop'], message: 'zBottom < zTop', params: { kind: 'order' } })
+  // 垂直は面が要る(水平の面は受け付けて使わない。§2.22)。
+  .refine((v) => v.orientation !== 'vertical' || v.plane !== undefined, { path: ['plane'], message: 'plane required', params: { kind: 'required' } });
+
+/** 版 1 のボリューム(処理は方式の文字列)。 */
+const volumeSchemaV1 = z
   .looseObject({
     id: z.string().min(1),
     name: z.string(),
@@ -221,50 +292,75 @@ const mask2dSchema = z.looseObject({
   shape: mask2dShapeSchema,
 });
 
-/** 書き出し設定のスキーマ。下の panorama・pointCloud・occlusion も loose なオブジェクトにする。既定値を zod の default で入れない。 */
+const panoramaExportSchema = z
+  .looseObject({
+    method: z.enum(['gaussian', 'mosaic', 'fill']).optional(),
+    strengthDeg: strengthDeg.optional(),
+    fillColor: fillColor.optional(),
+  })
+  .optional();
+const occlusionSchema = z
+  .looseObject({
+    marginPx: z.number().int().min(0).optional(),
+    toleranceM: z.number().min(0).optional(),
+  })
+  .optional();
+
+/** 版 2 の書き出し設定のスキーマ。下の panorama・pointCloud・occlusion も loose なオブジェクトにする。既定値を zod の default で入れない。 */
 const exportSchema = z.looseObject({
-  panorama: z
-    .looseObject({
-      method: z.enum(['gaussian', 'mosaic', 'fill']).optional(),
-      strengthDeg: z.number().positive().max(STRENGTH_DEG_MAX).optional(),
-      fillColor: z
-        .string()
-        .refine((v) => v === 'average' || FILL_COLOR_HEX.test(v), { message: '#rrggbb or average', params: { kind: 'format' } })
-        .optional(),
-    })
-    .optional(),
+  panorama: panoramaExportSchema,
   pointCloud: z
     .looseObject({
-      strengthCm: z.number().int().min(STRENGTH_CM_MIN).max(STRENGTH_CM_MAX).optional(),
+      strengthCm: strengthCm.optional(),
+      fillColor: fillColor.optional(),
+    })
+    .optional(),
+  occlusion: occlusionSchema,
+});
+
+/** 版 1 の書き出し設定のスキーマ(export.pointCloud.color を受ける)。 */
+const exportSchemaV1 = z.looseObject({
+  panorama: panoramaExportSchema,
+  pointCloud: z
+    .looseObject({
+      strengthCm: strengthCm.optional(),
       color: z.enum(['average', 'gray']).optional(),
     })
     .optional(),
-  occlusion: z
-    .looseObject({
-      marginPx: z.number().int().min(0).optional(),
-      toleranceM: z.number().min(0).optional(),
-    })
-    .optional(),
+  occlusion: occlusionSchema,
 });
 
-/** プロジェクトファイルのスキーマ(version は validateProject が先に見る)。 */
+const sourceSchema = z.looseObject({
+  fileName: z.string(),
+  size: z.number().int().min(0),
+  serial: z.string(),
+});
+
+/** 版 2 のプロジェクトファイルのスキーマ(version は validateAndMigrate が先に見る)。 */
 const projectSchema = z.looseObject({
   version: z.literal(PROJECT_FILE_VERSION),
-  source: z.looseObject({
-    fileName: z.string(),
-    size: z.number().int().min(0),
-    serial: z.string(),
-  }),
+  source: sourceSchema,
   volumes: z.array(volumeSchema).superRefine(uniqueIds),
   masks2d: z.array(mask2dSchema).superRefine(uniqueIds),
   export: exportSchema,
 });
 
-// z.infer が上の手書きの読む形の型へ代入できることを型で確かめる(食い違えば型検査が落ちる)。
-type Assignable<T extends ReadProjectData> = T;
-type ProjectSchemaOutput = Assignable<z.infer<typeof projectSchema>>;
+/** 版 1 のプロジェクトファイルのスキーマ。 */
+const projectSchemaV1 = z.looseObject({
+  version: z.literal(PROJECT_FILE_VERSION_V1),
+  source: sourceSchema,
+  volumes: z.array(volumeSchemaV1).superRefine(uniqueIds),
+  masks2d: z.array(mask2dSchema).superRefine(uniqueIds),
+  export: exportSchemaV1,
+});
 
-/** zod の issue を ProjectIssue にする。refine の違反は params.kind(duplicate・order)を種類にする。 */
+// z.infer が上の手書きの型へ代入できることを型で確かめる(食い違えば型検査が落ちる)。
+type Assignable<T extends MaskProjectData> = T;
+type AssignableV1<T extends ReadProjectDataV1> = T;
+type ProjectSchemaOutput = Assignable<z.infer<typeof projectSchema>>;
+type ProjectSchemaV1Output = AssignableV1<z.infer<typeof projectSchemaV1>>;
+
+/** zod の issue を ProjectIssue にする。refine の違反は params.kind(duplicate・order・required)を種類にする。 */
 function toProjectIssue(issue: z.core.$ZodIssue): ProjectIssue {
   const params = issue.code === 'custom' ? (issue.params as { kind?: unknown } | undefined) : undefined;
   const kind = typeof params?.kind === 'string' ? params.kind : issue.code;
@@ -276,30 +372,41 @@ function versionError(path: string, kind: 'missing' | 'newer', version: unknown)
   return new BundleEditorError(ERROR_CODES.PROJECT_VERSION, { path, kind, version: text });
 }
 
-/**
- * version を見てから(無い・整数でない・1 未満・2 以上は PROJECT_VERSION)スキーマで検査し、前の形を読み替えた値(知らない項目を含む)を返す。
- * 違反は PROJECT_INVALID(params.issues に ProjectIssue の配列)。path はエラーの params に入れるファイルのパス。
- */
-export function validateProject(value: unknown, path = ''): MaskProjectData {
-  return validateAndMigrate(value, path).data;
-}
-
-/** validateProject に読み替えの結果(読み替えたボリュームが無ければ null)を添えたもの。MaskProject が使う。 */
-export function validateAndMigrate(value: unknown, path = ''): { readonly data: MaskProjectData; readonly migration: ProjectMigration | null } {
-  // 版の違いを検査違反に埋もれさせないため、version を先に見る(詳細設計 §4.7)。
-  const version = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { version?: unknown }).version : undefined;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < PROJECT_FILE_VERSION) {
-    throw versionError(path, 'missing', version);
-  }
-  if (version > PROJECT_FILE_VERSION) throw versionError(path, 'newer', version);
-
-  const result = projectSchema.safeParse(value);
+/** zod の検査。違反は PROJECT_INVALID(params.issues に ProjectIssue の配列)。 */
+function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, path: string): T {
+  const result = schema.safeParse(value);
   if (!result.success) {
     const issues = result.error.issues.map(toProjectIssue);
     const detail = issues.map((i) => `${i.path}: ${i.kind}`).join(', ');
     throw new BundleEditorError(ERROR_CODES.PROJECT_INVALID, { path, issues, detail });
   }
-  // 前の形の読み替え(§2.6)は検査の後に毎回当てる。zod の出力は既知の項目をスキーマの順に並べ直す(知らない項目は後ろへ回る)ので、
-  // キーの順を保つために検査を通った入力の写しを読み替える(既定値を入れない検査なので値は zod の出力と同じ)。
-  return migrateProject(structuredClone(value) as ReadProjectData);
+  return result.data;
+}
+
+/**
+ * version を見てから(無い・整数でない・1 未満は PROJECT_VERSION の missing、3 以上は newer)その版のスキーマで検査し、
+ * 版 1 は版 2 の形へ読み替えた値(知らない項目を含む)を返す。違反は PROJECT_INVALID。path はエラーの params に入れるファイルのパス。
+ */
+export function validateProject(value: unknown, path = ''): MaskProjectData {
+  return validateAndMigrate(value, path).data;
+}
+
+/** validateProject に読み替えの結果(版 2 なら null)を添えたもの。MaskProject が使う。 */
+export function validateAndMigrate(value: unknown, path = ''): { readonly data: MaskProjectData; readonly migration: ProjectMigration | null } {
+  // 版の違いを検査違反に埋もれさせないため、version を先に見る(詳細設計 §4.7)。
+  const version = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { version?: unknown }).version : undefined;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < PROJECT_FILE_VERSION_V1) {
+    throw versionError(path, 'missing', version);
+  }
+  if (version > PROJECT_FILE_VERSION) throw versionError(path, 'newer', version);
+
+  // zod の出力は既知の項目をスキーマの順に並べ直す(知らない項目は後ろへ回る)ので、キーの順を保つために検査を通った入力の写しを返す
+  // (既定値を入れない検査なので値は zod の出力と同じ)。
+  if (version === PROJECT_FILE_VERSION_V1) {
+    parseOrThrow(projectSchemaV1, value, path);
+    // 版 1 の読み替え(§2.6)は検査の後に毎回当てる。
+    return migrateProject(structuredClone(value) as ReadProjectDataV1);
+  }
+  parseOrThrow(projectSchema, value, path);
+  return { data: structuredClone(value) as MaskProjectData, migration: null };
 }

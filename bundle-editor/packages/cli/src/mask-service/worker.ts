@@ -5,6 +5,7 @@ import {
   Bundle,
   BundleEditorError,
   checkExportOutput,
+  collectCloudPreview,
   ERROR_CODES,
   PanoramaMaskSession,
   type OverlayRect,
@@ -15,6 +16,9 @@ import {
   resolveExportSettings,
   type CheckOutputArgs,
   type CheckOutputValue,
+  type CloudPreviewArgs,
+  type CloudPreviewPaintLine,
+  type CloudPreviewValue,
   type CountArgs,
   type ExportSettings,
   type OverlayArgs,
@@ -28,9 +32,10 @@ import {
   type ServicePano,
   type ServiceResponse,
   type Volume,
+  type VolumePaint,
 } from '@bundle-editor/core/geometry';
 
-/** worker の役目(急ぐ: overlay・preview・checkOutput、後回し: count)。 */
+/** worker の役目(急ぐ: overlay・preview・cloudPreview・checkOutput、後回し: count)。 */
 export type WorkerRole = 'urgent' | 'deferred';
 
 /** worker を起こすときに渡す値(worker_threads の workerData)。 */
@@ -39,7 +44,7 @@ export interface WorkerInit {
   readonly role: WorkerRole;
 }
 
-export type ServiceOp = 'overlay' | 'preview' | 'checkOutput' | 'count';
+export type ServiceOp = 'overlay' | 'preview' | 'cloudPreview' | 'checkOutput' | 'count';
 
 /** 主スレッド → worker。 */
 export type ToWorker =
@@ -74,6 +79,14 @@ const toBase64 = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.
 const panoKeyOf = (pano: ServicePano): string => `${pano.dataset}/${pano.index}`;
 const occlusionOf = (occlusion: ProjectExport['occlusion']): ExportSettings['occlusion'] =>
   resolveExportSettings(occlusion === undefined ? {} : { occlusion }).occlusion;
+
+/** 塗り方を行の形にする(切り取りの null は集計の対象に来ないので出さない)。表の配列はバイト列のまま base64 にする。 */
+export function cloudPaintLine(id: string, paint: VolumePaint): CloudPreviewPaintLine[] {
+  if (paint === null) return [];
+  if (paint.kind === 'color') return [{ id, kind: 'color', rgb: [paint.rgb[0], paint.rgb[1], paint.rgb[2]] }];
+  const { table } = paint;
+  return [{ id, kind: 'voxel', grid: paint.grid, capacity: table.capacity, keys: toBase64(new Uint8Array(table.keys.buffer, table.keys.byteOffset, table.keys.byteLength)), colors: toBase64(new Uint8Array(table.colors.buffer, table.colors.byteOffset, table.colors.byteLength)) }];
+}
 
 /** 正規化できたボリューム(id を差し替える)と、できなかったものの id。 */
 function normalizeAll(volumes: readonly { readonly id: string; readonly volume: Volume }[]): { planned: PlannedVolume[]; invalid: string[] } {
@@ -150,7 +163,7 @@ export class MaskServiceWorker {
     this.#port.postMessage({ t: 'stopped' });
   }
 
-  async #run(id: number, op: ServiceOp, args: unknown, signal: AbortSignal): Promise<OverlayValue | PreviewValue | CheckOutputValue | null> {
+  async #run(id: number, op: ServiceOp, args: unknown, signal: AbortSignal): Promise<OverlayValue | PreviewValue | CloudPreviewValue | CheckOutputValue | null> {
     const bundle = await this.#opened;
     if (bundle === null) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: 'bundle を開けていない' });
     switch (op) {
@@ -158,6 +171,8 @@ export class MaskServiceWorker {
         return this.#overlay(bundle, args as OverlayArgs);
       case 'preview':
         return this.#preview(bundle, args as PreviewArgs, signal);
+      case 'cloudPreview':
+        return this.#cloudPreview(bundle, args as CloudPreviewArgs, signal);
       case 'checkOutput':
         return checkExportOutput(args as CheckOutputArgs);
       case 'count':
@@ -261,6 +276,18 @@ export class MaskServiceWorker {
     }
     const tiles = await session.preview(planned, masks2d, resolveExportSettings(args.export), { signal });
     return { tiles: tiles.map((tile) => ({ index: tile.index, mime: tile.mime, data: toBase64(tile.data) })) };
+  }
+
+  /**
+   * 点群のプレビューの塗り方(詳細設計 §4.51): 正規化できないボリュームを除いて core の collectCloudPreview に通し、ボクセルの色の表は
+   * keys・colors のバイト列を base64 にして返す。中断は core が区切りごとに見て ABORTED で止まる。
+   */
+  async #cloudPreview(bundle: Bundle, args: CloudPreviewArgs, signal: AbortSignal): Promise<CloudPreviewValue> {
+    const { invalid } = normalizeAll(args.volumes);
+    const bad = new Set(invalid);
+    const volumes = args.volumes.filter((v) => !bad.has(v.id)).map((v) => ({ ...v.volume, id: v.id }));
+    const paints = await collectCloudPreview(bundle, volumes, { signal });
+    return { paints: paints.flatMap((p) => cloudPaintLine(p.id, p.paint)), invalid };
   }
 
   /** 数え上げ: item ごとに当たった鍵の counted を出す。読めない地点は error の counted で続ける。中断は地点の区切りで見る。 */

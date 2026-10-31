@@ -1,11 +1,15 @@
 // プロジェクトファイル(詳細設計 §2.6・§2.7・§4.7。test-unit/project.yml の UT-110〜UT-117・UT-W35)。
-// UT-118(initProject・defaultProjectPath)・UT-880・UT-881・UT-884(点群の 4 つの処理と読み替えの結果)。test-unit/mask-plan.yml の UT-230・UT-231(書き出し設定の検査と保存)。
+// UT-118(initProject・defaultProjectPath)・UT-880・UT-881・UT-884(点群の 4 つの処理と読み替えの結果)。
+// test-unit/per-volume-settings.yml の UT-1102(版 2 のボリュームの処理の検査)。test-unit/mask-plan.yml の UT-230・UT-231(書き出し設定の検査と保存)。
+// test-unit/core-vertical-volume.yml の UT-1168・UT-1169(垂直のボリュームの向きと面)。
 import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
 import { MaskProject, defaultProjectPath, initProject } from '../src/project/mask-project.ts';
-import { validateProject } from '../src/project/schema.ts';
+import { validateProject, type Volume } from '../src/project/schema.ts';
+import { normalizeVolume } from '../src/mask/normalize.ts';
+import { H1, V1 } from './synth/vertical.ts';
 import { makeBundle } from './synth/bundle.ts';
 import { makeTempDir, type TempDir } from './synth/util.ts';
 
@@ -23,7 +27,20 @@ afterEach(async () => {
 type Json = Record<string, unknown>;
 
 function minimalProject(): Json {
-  return { version: 1, source: { fileName: 'a.bundle', size: 10, serial: '123' }, volumes: [], masks2d: [], export: {} };
+  return { version: 2, source: { fileName: 'a.bundle', size: 10, serial: '123' }, volumes: [], masks2d: [], export: {} };
+}
+
+/** 版 1 のプロジェクト(ボリューム 1 件。処理は方式の文字列)。 */
+function v1Project(exportValue: Json = {}): Json {
+  return {
+    version: 1,
+    source: { fileName: 'a.bundle', size: 10, serial: '123' },
+    volumes: [
+      { id: 'v1', name: '柱', shape: { type: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1]] }, zBottom: -1, zTop: 2, pointCloud: 'cut', panorama: 'blur' },
+    ],
+    masks2d: [],
+    export: exportValue,
+  };
 }
 
 function fullProject(): Json {
@@ -36,8 +53,8 @@ function fullProject(): Json {
         shape: { type: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1]] },
         zBottom: -1,
         zTop: 2,
-        pointCloud: 'cut',
-        panorama: 'blur',
+        pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' },
+        panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' },
       },
       {
         id: 'v2',
@@ -45,8 +62,8 @@ function fullProject(): Json {
         shape: { type: 'rect', center: [5, 6], width: 2, depth: 3, rotationDeg: 45 },
         zBottom: 0,
         zTop: 1,
-        pointCloud: 'fill',
-        panorama: 'none',
+        pointCloud: { method: 'fill', fillColor: 'average' },
+        panorama: { method: 'none' },
       },
     ],
     masks2d: [
@@ -115,6 +132,8 @@ describe('UT-111 どの階層の知らない項目も load → save で保持し
     const volumes = value['volumes'] as Json[];
     Object.assign(volumes[0] as Json, extra('volume'));
     Object.assign((volumes[0] as Json)['shape'] as Json, extra('volumeShape'));
+    Object.assign((volumes[0] as Json)['panorama'] as Json, extra('volumePanorama'));
+    Object.assign((volumes[0] as Json)['pointCloud'] as Json, extra('volumePointCloud'));
     Object.assign((volumes[1] as Json)['shape'] as Json, extra('rectShape'));
     const masks = value['masks2d'] as Json[];
     Object.assign(masks[0] as Json, extra('mask'));
@@ -140,13 +159,13 @@ describe('UT-112 先頭の BOM を許して読む', () => {
   });
 });
 
-describe('UT-113 version が無い・整数でないときと 2 以上のときは PROJECT_VERSION で、他の検査より先に見る', () => {
+describe('UT-113 version が無い・整数でないときと 3 以上のときは PROJECT_VERSION で、他の検査より先に見る', () => {
   const variants: readonly (readonly [string, (v: Json) => Json, 'missing' | 'newer', string])[] = [
     ['a 消す', (v) => setAt(v, 'version', undefined), 'missing', ''],
     ['b "1"', (v) => setAt(v, 'version', '1'), 'missing', '"1"'],
     ['c 1.5', (v) => setAt(v, 'version', 1.5), 'missing', '1.5'],
-    ['d 2', (v) => setAt(v, 'version', 2), 'newer', '2'],
-    ['e 2 で volumes も壊す', (v) => setAt(setAt(v, 'version', 2), 'volumes', 'x'), 'newer', '2'],
+    ['d 3', (v) => setAt(v, 'version', 3), 'newer', '3'],
+    ['e 3 で volumes も壊す', (v) => setAt(setAt(v, 'version', 3), 'volumes', 'x'), 'newer', '3'],
     ['f null', (v) => setAt(v, 'version', null), 'missing', 'null'],
     ['0(1 未満の整数)', (v) => setAt(v, 'version', 0), 'missing', '0'],
   ];
@@ -340,7 +359,7 @@ describe('UT-118 initProject は bundle の名前・大きさ・serial で空の
       expect(result.path).toBe(join(dir.path, expected));
       const text = await fsp.readFile(join(dir.path, expected), 'utf8');
       expect(JSON.parse(text)).toEqual({
-        version: 1,
+        version: 2,
         source: { fileName: name, size: bytes.length, serial: '123' },
         volumes: [],
         masks2d: [],
@@ -432,13 +451,13 @@ describe('UT-230 書き出し設定の値の検査は強さ 0 < s ≤ 5 の両�
 
   it('UT-230 2. g 方式 blur・h 色 red・j 余裕 1.5・k 余裕 −1・l 許容 −0.1 はそれぞれの位置、m は 4 つの位置', () => {
     expect(issuePaths({ panorama: { method: 'blur' } })).toEqual(['export.panorama.method']);
-    expect(issuePaths({ pointCloud: { color: 'red' } })).toEqual(['export.pointCloud.color']);
+    expect(issuePaths({ pointCloud: { fillColor: 'red' } })).toEqual(['export.pointCloud.fillColor']);
     expect(issuePaths({ occlusion: { marginPx: 1.5 } })).toEqual(['export.occlusion.marginPx']);
     expect(issuePaths({ occlusion: { marginPx: -1 } })).toEqual(['export.occlusion.marginPx']);
     expect(issuePaths({ occlusion: { toleranceM: -0.1 } })).toEqual(['export.occlusion.toleranceM']);
     expect(
-      issuePaths({ panorama: { method: 'blur' }, pointCloud: { color: 'red' }, occlusion: { marginPx: 1.5, toleranceM: -0.1 } }),
-    ).toEqual(['export.occlusion.marginPx', 'export.occlusion.toleranceM', 'export.panorama.method', 'export.pointCloud.color']);
+      issuePaths({ panorama: { method: 'blur' }, pointCloud: { fillColor: 'red' }, occlusion: { marginPx: 1.5, toleranceM: -0.1 } }),
+    ).toEqual(['export.occlusion.marginPx', 'export.occlusion.toleranceM', 'export.panorama.method', 'export.pointCloud.fillColor']);
   });
 });
 
@@ -488,7 +507,7 @@ describe('UT-402 MaskProject.fromValue は validateProject を通した値でイ
       }
       return expect.unreachable('例外にならなかった');
     };
-    expect(error(() => MaskProject.fromValue({ ...base(), version: 2 })).code).toBe('PROJECT_VERSION');
+    expect(error(() => MaskProject.fromValue({ ...base(), version: 3 })).code).toBe('PROJECT_VERSION');
     const d = error(() => MaskProject.fromValue({ ...base(), volumes: {} }, '/p/site.mask.json'));
     expect(d.code).toBe('PROJECT_INVALID');
     expect(d.params['path']).toBe('/p/site.mask.json');
@@ -541,16 +560,16 @@ describe('UT-W100 save は inputPath があっても既にある別のファイ�
 
 // ---- 点群への処理の 4 つ・塗りつぶしの色・点群のぼかしの強さと読み替えの結果(test-unit/project.yml の UT-880・UT-881・UT-884) ----
 
-describe('UT-880 点群への処理の 4 つと前の形の blurColor、fillColor の #rrggbb(大文字・小文字)と average、strengthCm 1・30 は検査を通る', () => {
+describe('UT-880 点群への処理の 4 つ、fillColor の #rrggbb(大文字・小文字)と average、strengthCm 1・30 は検査を通り、版 1 の blurColor は読み替えて読む', () => {
   const withExport = (exportValue: Json): Json => ({ ...fullProject(), export: exportValue });
 
   it('UT-880 1・2. a〜c は誤りにならず、返した値は入力と深く等しい', () => {
-    for (const pointCloud of ['cut', 'blur', 'mosaic', 'fill']) {
-      const value = setAt(fullProject(), 'volumes.0.pointCloud', pointCloud);
+    for (const method of ['cut', 'blur', 'mosaic', 'fill']) {
+      const value = setAt(fullProject(), 'volumes.0.pointCloud', { method });
       expect(validateProject(structuredClone(value))).toEqual(value);
     }
     for (const fillColor of ['#000000', '#FFFFFF', '#AbCdEf', 'average']) {
-      const value = withExport({ panorama: { fillColor } });
+      const value = withExport({ panorama: { fillColor }, pointCloud: { fillColor } });
       expect(validateProject(structuredClone(value))).toEqual(value);
     }
     for (const strengthCm of [1, 30]) {
@@ -559,9 +578,9 @@ describe('UT-880 点群への処理の 4 つと前の形の blurColor、fillColo
     }
   });
 
-  it('UT-880 1・3. d(blurColor・color gray)は誤りにならず、volumes[0].pointCloud は fill', () => {
-    const value = setAt(withExport({ pointCloud: { color: 'gray' } }), 'volumes.0.pointCloud', 'blurColor');
-    expect(validateProject(value).volumes[0]?.pointCloud).toBe('fill');
+  it('UT-880 1・3. d(版 1 の blurColor・color gray)は誤りにならず、volumes[0].pointCloud は fill・#808080', () => {
+    const value = setAt(v1Project({ pointCloud: { color: 'gray' } }), 'volumes.0.pointCloud', 'blurColor');
+    expect(validateProject(value).volumes[0]?.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: '#808080' });
   });
 });
 
@@ -586,28 +605,23 @@ describe('UT-881 fillColor の短縮・色の名前・# の無い値・桁の違
   it('UT-881 h〜l は export.pointCloud.strengthCm', () => {
     for (const v of [0, 31, 1.5, '5', -1]) expect(issuePaths(cm(v))).toEqual(['export.pointCloud.strengthCm']);
   });
-  it('UT-881 m は export.pointCloud.color、n は volumes.0.pointCloud、o は 3 つの位置', () => {
-    expect(issuePaths(setAt(fullProject(), 'export', { pointCloud: { color: 'red' } }))).toEqual(['export.pointCloud.color']);
-    expect(issuePaths(setAt(fullProject(), 'volumes.0.pointCloud', 'delete'))).toEqual(['volumes.0.pointCloud']);
-    const o = setAt(setAt(fullProject(), 'export', { panorama: { fillColor: '#abc' }, pointCloud: { strengthCm: 0 } }), 'volumes.0.pointCloud', 'delete');
-    expect(issuePaths(o)).toEqual(['export.panorama.fillColor', 'export.pointCloud.strengthCm', 'volumes.0.pointCloud']);
+  it('UT-881 m は版 1 の export.pointCloud.color、n は volumes.0.pointCloud.method、o は 3 つの位置', () => {
+    expect(issuePaths(v1Project({ pointCloud: { color: 'red' } }))).toEqual(['export.pointCloud.color']);
+    expect(issuePaths(setAt(fullProject(), 'volumes.0.pointCloud', { method: 'delete' }))).toEqual(['volumes.0.pointCloud.method']);
+    const o = setAt(setAt(fullProject(), 'export', { panorama: { fillColor: '#abc' }, pointCloud: { strengthCm: 0 } }), 'volumes.0.pointCloud', { method: 'delete' });
+    expect(issuePaths(o)).toEqual(['export.panorama.fillColor', 'export.pointCloud.strengthCm', 'volumes.0.pointCloud.method']);
   });
 });
 
 describe('UT-884 MaskProject の load・fromValue は読み替えの結果を migration に持ち、ファイルを書き換えず、save は今の形で書く', () => {
-  const legacy = (): Json => {
-    const value = setAt(fullProject(), 'export', { panorama: { method: 'fill' }, pointCloud: { color: 'gray' } });
-    (value['volumes'] as Json[]).splice(0, 1);
-    setAt(value, 'volumes.0.pointCloud', 'blurColor');
-    return value;
-  };
+  const legacy = (): Json => setAt(v1Project({ panorama: { method: 'fill' }, pointCloud: { color: 'gray' } }), 'volumes.0.pointCloud', 'blurColor');
 
   it('UT-884 1〜3. load の migration と値、save の中身、fromValue、今の形と createEmpty の migration', async () => {
     const path = await writeJson('legacy.mask.json', legacy());
     const before = await fsp.readFile(path);
     const a = await MaskProject.load(path);
-    expect(a.migration).toEqual({ volumes: 1, panoramaFill: false });
-    expect(a.data.volumes[0]?.pointCloud).toBe('fill');
+    expect(a.migration).toEqual({ volumes: 1 });
+    expect(a.data.volumes[0]?.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: '#808080' });
     expect((await fsp.readFile(path)).equals(before)).toBe(true);
 
     const out = join(dir.path, 'saved.mask.json');
@@ -625,5 +639,118 @@ describe('UT-884 MaskProject の load・fromValue は読み替えの結果を mi
 
     expect((await MaskProject.load(await writeJson('now.mask.json', fullProject()))).migration).toBeNull();
     expect(MaskProject.createEmpty({ fileName: 'a.bundle', size: 1, serial: '1' }).migration).toBeNull();
+  });
+});
+
+describe('UT-1102 版 2 のボリュームの処理は方式と強さ・色を検査し、違反の位置を列挙する', () => {
+  /** 違反の位置の集合(通れば null)。 */
+  const issuePaths = (value: Json): string[] | null => {
+    try {
+      validateProject(value);
+      return null;
+    } catch (e) {
+      expect(e).toBeInstanceOf(BundleEditorError);
+      expect((e as BundleEditorError).code).toBe('PROJECT_INVALID');
+      return ((e as BundleEditorError).params['issues'] as { path: string }[]).map((i) => i.path).sort();
+    }
+  };
+  const withPano = (panorama: unknown): Json => setAt(fullProject(), 'volumes.0.panorama', panorama);
+  const withCloud = (pointCloud: unknown): Json => setAt(fullProject(), 'volumes.0.pointCloud', pointCloud);
+
+  it('UT-1102 1. 通る値: 4 つのパノラマの方式・強さ 0.1 と 5・色 average と #AbCdEf、4 つの点群の方式・強さ 1 と 30、強さ・色を省いたもの', () => {
+    const ok = [
+      ...['gaussian', 'mosaic', 'fill', 'none'].map((method) => withPano({ method })),
+      withPano({ method: 'gaussian', strengthDeg: 0.1, fillColor: 'average' }),
+      withPano({ method: 'fill', strengthDeg: 5, fillColor: '#AbCdEf' }),
+      ...['cut', 'blur', 'mosaic', 'fill'].map((method) => withCloud({ method })),
+      withCloud({ method: 'blur', strengthCm: 1, fillColor: 'average' }),
+      withCloud({ method: 'fill', strengthCm: 30, fillColor: '#000000' }),
+    ];
+    for (const value of ok) expect(issuePaths(value), JSON.stringify((value['volumes'] as Json[])[0])).toBeNull();
+  });
+
+  it('UT-1102 2. 違反の位置の表', () => {
+    expect([
+      issuePaths(withPano({ method: 'blur' })),
+      issuePaths(withPano({ strengthDeg: 1 })),
+      issuePaths(withPano({ method: 'gaussian', strengthDeg: 0 })),
+      issuePaths(withPano({ method: 'gaussian', strengthDeg: 5.0001 })),
+      issuePaths(withPano({ method: 'fill', fillColor: '#abc' })),
+      issuePaths(withPano('blur')),
+      issuePaths(withCloud({ method: 'blurColor' })),
+      issuePaths(withCloud({ method: 'blur', strengthCm: 1.5 })),
+      issuePaths(withCloud({ method: 'blur', strengthCm: 31 })),
+      issuePaths(withCloud({ method: 'fill', fillColor: 'red' })),
+      issuePaths(withCloud('cut')),
+      issuePaths(setAt(fullProject(), 'volumes.0.panorama', undefined)),
+    ]).toEqual([
+      ['volumes.0.panorama.method'],
+      ['volumes.0.panorama.method'],
+      ['volumes.0.panorama.strengthDeg'],
+      ['volumes.0.panorama.strengthDeg'],
+      ['volumes.0.panorama.fillColor'],
+      ['volumes.0.panorama'],
+      ['volumes.0.pointCloud.method'],
+      ['volumes.0.pointCloud.strengthCm'],
+      ['volumes.0.pointCloud.strengthCm'],
+      ['volumes.0.pointCloud.fillColor'],
+      ['volumes.0.pointCloud'],
+      ['volumes.0.panorama'],
+    ]);
+  });
+
+  it('UT-1102 3. 版 1 の処理を持つ版 2 のファイルは読み替えず違反、版 2 の処理を持つ版 1 のファイルも違反', () => {
+    expect(issuePaths(setAt(v1Project(), 'version', 2))).toEqual(['volumes.0.panorama', 'volumes.0.pointCloud']);
+    expect(issuePaths(setAt(fullProject(), 'version', 1))).toEqual(['volumes.0.panorama', 'volumes.0.pointCloud', 'volumes.1.panorama', 'volumes.1.pointCloud']);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §2.22。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1168・UT-1169) ----
+
+describe('UT-1168 版 2 のスキーマは垂直のボリュームを受け、面の無い垂直・知らない向き・数でない向きの角を違反にし、水平の面と面の知らない項目は保つ', () => {
+  const withVolume = (volume: Json): Json => ({ ...minimalProject(), volumes: [volume] });
+  const a = structuredClone(V1) as unknown as Json;
+  const issuesOf = (value: Json): unknown => {
+    try {
+      validateProject(value);
+    } catch (e) {
+      const err = e as BundleEditorError;
+      expect(err.code).toBe('PROJECT_INVALID');
+      return err.params['issues'];
+    }
+    throw new Error('違反になりませんでした');
+  };
+
+  it('UT-1168 1. a・e・f は通り、入力と等しくキーの並びも同じ', () => {
+    const e: Json = { ...(structuredClone(H1) as unknown as Json), orientation: 'horizontal', plane: { origin: [0, 0], headingDeg: 0, note: 'x' } };
+    const f: Json = { ...a, plane: { origin: [2, 1], headingDeg: 90, memo: 1 } };
+    for (const volume of [a, e, f]) {
+      const out = validateProject(withVolume(volume)).volumes[0] as unknown as Json;
+      expect(out).toEqual(volume);
+      expect(Object.keys(out)).toEqual(Object.keys(volume));
+      expect(Object.keys(out['plane'] as Json)).toEqual(Object.keys(volume['plane'] as Json));
+    }
+  });
+
+  it('UT-1168 2. b・c・d は PROJECT_INVALID で、issues は 1 件ずつ', () => {
+    const { plane: _plane, ...b } = a;
+    const c: Json = { ...a, orientation: 'diagonal' };
+    const d: Json = { ...a, plane: { origin: [2, 1], headingDeg: '90' } };
+    expect(issuesOf(withVolume(b))).toEqual([{ path: 'volumes.0.plane', kind: 'required' }]);
+    expect(issuesOf(withVolume(c))).toEqual([{ path: 'volumes.0.orientation', kind: 'invalid_value' }]);
+    expect(issuesOf(withVolume(d))).toEqual([{ path: 'volumes.0.plane.headingDeg', kind: 'invalid_type' }]);
+  });
+});
+
+describe('UT-1169 版 2 で向きを省いたボリュームは、検査で向きを足されずに返り、水平として判定される', () => {
+  it('UT-1169 1〜3. 検査の結果に orientation・plane が無く、正規化は水平で、horizontal を書いたものと等しい', () => {
+    const data = validateProject({ ...minimalProject(), volumes: [structuredClone(H1)] });
+    const volume = data.volumes[0] as Volume;
+    expect(Object.keys(volume)).not.toContain('orientation');
+    expect(Object.keys(volume)).not.toContain('plane');
+    const b = normalizeVolume(volume);
+    expect(b.orientation).toBe('horizontal');
+    expect(b.frame).toBeNull();
+    expect(b).toEqual(normalizeVolume({ ...H1, orientation: 'horizontal' }));
   });
 });

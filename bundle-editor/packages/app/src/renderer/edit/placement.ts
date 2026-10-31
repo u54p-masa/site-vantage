@@ -2,6 +2,7 @@
 // 自己交差・極の判定は core の幾何の入口を使う(書き出しと同じ判定にするため。詳細設計 §1.8)。画面の距離は呼ぶ側(ビュー)が求めて渡す。
 import { enclosesPole, isSelfIntersecting, normalizeMask2d, unwrapLongitudes, type Mask2dShape, type Point2, type VolumeShape } from '@bundle-editor/core/geometry';
 import { MIN_RECT_SIDE, round3 } from './mask-ops.ts';
+import type { VerticalDraft } from './vertical-volume.ts';
 
 /** クリックとドラッグの見分け(画面の px)。押してから離すまでの移動がこれ未満ならクリック。全道具で共有する(詳細設計 §2.11)。 */
 export const CLICK_PX = 5;
@@ -14,8 +15,11 @@ export const MIN_MASK2D_SPAN_DEG = 0.2;
 /** 比較の余裕(浮動小数の誤差で下限ちょうどを落とさない)。 */
 const EPS = 1e-9;
 
-/** 受け付けなかった理由(知らせの行に出す)。lonSpan は正距円筒の表示で隣り合う頂点の経度の差が 180° 以上(詳細設計 §4.40)。 */
-export type RejectReason = 'selfIntersect' | 'pole' | 'limit' | 'noPoint' | 'lonSpan';
+/**
+ * 受け付けなかった理由(知らせの行に出す)。lonSpan は正距円筒の表示で隣り合う頂点の経度の差が 180° 以上(詳細設計 §4.40)。
+ * verticalStacked・verticalFlat は垂直のボリュームの 2 点の水平の距離・高さの差が下限未満(詳細設計 §4.56)。
+ */
+export type RejectReason = 'selfIntersect' | 'pole' | 'limit' | 'noPoint' | 'lonSpan' | 'verticalStacked' | 'verticalFlat';
 
 /**
  * 2D の経度の持ち方(詳細設計 §2.18): 'short' は短い方の弧で読む(通常の表示)、'continuous' は与えた値のまま続けて読む(正距円筒の表示)。
@@ -54,8 +58,11 @@ export interface RectDraft {
   readonly lonMode?: LonMode;
 }
 
-/** 置いている途中のもの(EditStore.placing。詳細設計 §2.11)。 */
-export type PlacingDraft = RectDraft | { readonly kind: 'polygon'; readonly draft: PolygonDraft };
+/** 置いている途中のもの(EditStore.placing。詳細設計 §2.11。垂直の矩形は §4.56)。 */
+export type PlacingDraft = RectDraft | { readonly kind: 'polygon'; readonly draft: PolygonDraft } | VerticalDraft;
+
+/** 平面の座標で置いているもの(矩形・多角形。垂直の矩形の図形は vertical-volume.ts の verticalDraftFigure)。 */
+export type PlanarDraft = Exclude<PlacingDraft, VerticalDraft>;
 
 /** 矩形の離した時の結果: 置いた(形)か、1 つ目の角を置いて 2 回目を待つ(armed の下書き)。 */
 export type RectStep =
@@ -103,7 +110,7 @@ export interface DraftFigure {
  * カーソルまでの画面の距離。矩形は下書きの対角(current)で 4 辺を描き、cursor は見ない(動きで current が追う)。
  * 多角形は cursor が null なら仮の辺・戻る辺を描かない。受け付けない位置は頂点を足す・閉じる時と同じ polygonProblem で見る。
  */
-export function draftFigure(placing: PlacingDraft, cursor: Point2 | null, pxToFirst: number): DraftFigure {
+export function draftFigure(placing: PlanarDraft, cursor: Point2 | null, pxToFirst: number): DraftFigure {
   if (placing.kind === 'rect') {
     const a = placing.start;
     const b = placing.current;

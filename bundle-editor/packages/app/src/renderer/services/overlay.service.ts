@@ -137,8 +137,11 @@ export class OverlayService {
   }
 }
 
-/** 重ね表示を求め直す値の鍵(ボリュームの id・形の鍵・パノラマへの処理)。 */
+/**
+ * 重ね表示を求め直す値の鍵(ボリュームの id・形の鍵・パノラマへの処理が「無し」か)。「無し」以外の方式どうしの変更と強さ・色では
+ * 求め直さない(範囲は変わらないため。機能設計 §2.21)。
+ */
 function signatureOf(value: ProjectValue | null): string {
   if (value === null) return '';
-  return JSON.stringify(value.volumes.map((v) => [v.id, volumeShapeKey(v, value.export.occlusion), v.panorama]));
+  return JSON.stringify(value.volumes.map((v) => [v.id, volumeShapeKey(v, value.export.occlusion), v.panorama.method === 'none']));
 }

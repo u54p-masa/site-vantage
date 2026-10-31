@@ -339,7 +339,7 @@ async function placeMaskExport(made: MaskBundle, masks2dOnly = false, voxels = t
   const { V1, V2, M1 } = maskSetK();
   const V4 = prismVolume('V4', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: 'fill', panorama: 'none' });
   const V5 = prismVolume('V5', [-1, 12.5], [-1, 9], [-0.5, 3.5], { pointCloud: 'blur', panorama: 'none' });
-  const V6 = prismVolume('V6', [-1, 12.5], [-1, 9], [-0.5, 4.5], { pointCloud: 'mosaic', panorama: 'none' });
+  const V6 = prismVolume('V6', [-1, 12.5], [-1, 9], [3.6, 4.5], { pointCloud: 'mosaic', panorama: 'none' });
   const value = makeMaskProject({
     source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' },
     export: { panorama: { fillColor: 'average' }, pointCloud: { strengthCm: 25 } },

@@ -63,13 +63,19 @@ export type {
   ProjectIssue,
   ProjectSource,
   Volume,
+  VolumePanorama,
+  VolumePanoramaMethod,
+  VolumePointCloud,
   VolumeShape,
 } from './project/schema.ts';
 // マスクの適用(mask/)は値を公開しない。外から見えるのは exportBundle の結果とレポートの型だけ(詳細設計 §1.1)。
 export type {
   ChangedTile,
+  CloudProcessValues,
   ExportReport,
   ExportSettings,
+  PanoFill,
+  PanoramaProcess,
   ReportNode,
   ReportPanorama,
   ReportPly,
@@ -86,6 +92,9 @@ export { PanoramaMaskSession } from './mask/pano-session.ts';
 export type { HitsResult, OverlayOptions, OverlayRect, OverlayResult, PreviewTile } from './mask/pano-session.ts';
 export type { PanoPose } from './mask/pano-mask.ts';
 export { WORK_DIR_PREFIX } from './pipeline/pipeline.ts';
+// 点群のプレビューの塗り方の集計(詳細設計 §4.51)。呼ぶのは CLI の mask-service だけ。
+export { collectCloudPreview } from './pipeline/cloud-preview-collect.ts';
+export type { CloudPreviewCollectOptions, CloudPreviewPaintOf } from './pipeline/cloud-preview-collect.ts';
 export type {
   CommittedEvent,
   ExportOptions,

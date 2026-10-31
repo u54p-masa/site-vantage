@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 function project(source: { fileName: string; size: number; serial: string }, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { version: 1, source, volumes: [], masks2d: [], export: {}, ...extra };
+  return { version: 2, source, volumes: [], masks2d: [], export: {}, ...extra };
 }
 
 describe('UT-468 projectProbe は隣のパスを添えて none・opened・mismatch(食い違った項目)・invalid のどれかを返し、識別は 3 つとも一致を要する', () => {
@@ -33,7 +33,7 @@ describe('UT-468 projectProbe は隣のパスを添えて none・opened・mismat
       ['e', JSON.stringify(project({ ...right, serial: '999' }))],
       ['f', JSON.stringify(project({ fileName: 'x', size: 1, serial: '999' }))],
       ['g', '{'],
-      ['h', JSON.stringify({ ...project(right), version: 2 })],
+      ['h', JSON.stringify({ ...project(right), version: 3 })],
     ];
     const states: Record<string, ProjectState> = {};
     for (const [label, text] of cases) {
@@ -105,27 +105,29 @@ describe('UT-470 projectSave は fromValue で検査し、create は既にあれ
   });
 });
 
-describe('UT-915 読み取りプロセスの projectProbe・projectOpen は前の形を読み替えた値と、読み替えの結果(数・パノラマの色の変化。無ければ null)を opened で返す', () => {
+describe('UT-915 読み取りプロセスの projectProbe・projectOpen は版 1 を読み替えた値と、読み替えの結果(読み替えたボリュームの数。版 2 なら null)を opened で返す', () => {
   it('UT-915 1〜3', async () => {
     opened = await openViewer();
     const { path, summary } = opened;
     const right = { fileName: 'site.bundle', size: summary.bundle.size, serial: '123' };
     const neighbor = defaultProjectPath(path);
-    const vol = (id: string, pointCloud: string) => ({
+    const vol = (id: string, pointCloud: unknown, panorama: unknown = 'none') => ({
       id,
       name: id,
       shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 },
       zBottom: 0,
       zTop: 1,
       pointCloud,
-      panorama: 'none',
+      panorama,
     });
     const texts = {
-      a: JSON.stringify(project(right, { volumes: [vol('v1', 'blurColor'), vol('v2', 'blurColor')], export: { panorama: { method: 'fill' }, pointCloud: { color: 'average' } } })),
-      b: JSON.stringify(project(right, { volumes: [vol('v1', 'blurColor')], export: { pointCloud: { color: 'gray' } } })),
-      c: JSON.stringify(project(right, { volumes: [vol('v1', 'fill')] })),
+      a: JSON.stringify(
+        project(right, { version: 1, volumes: [vol('v1', 'blurColor'), vol('v2', 'blurColor')], export: { panorama: { method: 'fill' }, pointCloud: { color: 'average' } } }),
+      ),
+      b: JSON.stringify(project(right, { version: 1, volumes: [vol('v1', 'blurColor')], export: { pointCloud: { color: 'gray' } } })),
+      c: JSON.stringify(project(right, { volumes: [vol('v1', { method: 'fill' }, { method: 'none' })] })),
     };
-    const want = { a: { volumes: 2, panoramaFill: true }, b: { volumes: 1, panoramaFill: false }, c: null };
+    const want = { a: { volumes: 2 }, b: { volumes: 1 }, c: null };
     for (const [label, text] of Object.entries(texts) as [keyof typeof texts, string][]) {
       await fsp.writeFile(neighbor, text);
       const probed = await valueOf<ProjectState>(opened.reader.request('projectProbe', {}).response);
@@ -135,6 +137,7 @@ describe('UT-915 読み取りプロセスの projectProbe・projectOpen は前�
         if (state.kind !== 'opened') continue;
         const json = JSON.stringify(state.value);
         expect(json.includes('blurColor'), label).toBe(false);
+        expect((state.value as { version: number }).version, label).toBe(2);
         expect((state.value as { export: { pointCloud?: { color?: string } } }).export.pointCloud?.color, label).toBeUndefined();
         expect(state.migration, label).toEqual(want[label]);
       }

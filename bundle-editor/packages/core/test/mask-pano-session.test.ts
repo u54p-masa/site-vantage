@@ -1,4 +1,4 @@
-// 編集から使うパノラマのマスクの口 PanoramaMaskSession(詳細設計 §3.12・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-554〜UT-558・UT-W150・UT-W203)。
+// 編集から使うパノラマのマスクの口 PanoramaMaskSession(詳細設計 §3.12・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-554〜UT-558・UT-W150・UT-W203、test-unit/per-volume-settings.yml の UT-1107)。
 // 期待は同じ入力を書き出しの側(nvrMask を InlinePool で回した結果・maskPanoramaWith の段の関数)に通した結果と照らす。
 import { describe, expect, it } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
@@ -184,9 +184,9 @@ describe('UT-556 overlay は ±180° をまたぐ範囲を継ぎ目で 2 つの�
   });
 });
 
-describe('UT-557 hits は同じ入力の nvrMask の当たりと一致し、渡したボリュームをどれも「ぼかす」として数える', () => {
-  const blurOf = (v: PlannedVolume): PlannedVolume => ({ ...v, panorama: 'blur' });
-  const noneOf = (v: PlannedVolume): PlannedVolume => ({ ...v, panorama: 'none' });
+describe('UT-557 hits は同じ入力の nvrMask の当たりと一致し、渡したボリュームをパノラマへの処理によらず当てるものとして数える', () => {
+  const blurOf = (v: PlannedVolume): PlannedVolume => ({ ...v, panorama: { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080' } });
+  const noneOf = (v: PlannedVolume): PlannedVolume => ({ ...v, panorama: { method: 'none', strengthDeg: 1.0, fillColor: '#808080' } });
 
   async function exportHits(nvr: MaskNvr, volumes: readonly PlannedVolume[], marginPx: number, toleranceM: number): Promise<string[]> {
     const pool = new InlinePool();
@@ -206,7 +206,7 @@ describe('UT-557 hits は同じ入力の nvrMask の当たりと一致し、渡�
   it.each(['equirect', 'cubemap'] as const)('UT-557 1. %s で a は {V1}、b は {V1, V2} と nvrMask の当たりに一致する', async (format) => {
     const nvr = await wallNvr(format);
     const session = await open(nvr);
-    // 「当てない」のボリュームを渡しても「ぼかす」として数える。
+    // パノラマへの処理が「無し」のボリュームを渡しても当てるものとして数える。
     const a = await session.hits([V1, V2, V3].map(noneOf), occlusionOf());
     expect([...a.volumes].sort()).toEqual(['V1']);
     expect([...a.volumes].sort()).toEqual((await exportHits(nvr, [V1, V2, V3], 2, 0.1)).sort());
@@ -355,4 +355,36 @@ describe('UT-W203 カメラを囲むボリュームは視線ごとの判定を�
       }
     });
   }
+});
+
+describe('UT-1107 preview はボリュームごとのパノラマへの処理で当て、「無し」のボリュームを除き、書き出しの同じ番号のタイルとバイト一致する', () => {
+  type PanoProc = { readonly method: 'gaussian' | 'mosaic' | 'fill' | 'none'; readonly strengthDeg: number; readonly fillColor: string };
+  const V = (id: string, panorama: PanoProc) => plannedBoxVolume(id, [10, 11], [-0.5, 0.5], [-0.5, 0.5], { panorama }) as unknown as PlannedVolume;
+  const M = plannedRectMask('M', [0, 10], [0, 10]);
+  const red: PanoProc = { method: 'fill', strengthDeg: 1, fillColor: '#ff0000' };
+  const mosaic: PanoProc = { method: 'mosaic', strengthDeg: 2, fillColor: '#808080' };
+  const none: PanoProc = { method: 'none', strengthDeg: 1, fillColor: '#808080' };
+
+  it('UT-1107 1・2. [V べた塗り赤, W 無し] と M(ぼかす)の preview は、W を除いた書き出しの最上段と一致し、W を渡さない preview と同じ', async () => {
+    const nvr = await makeMaskNvr({ format: 'equirect', version: Buffer.from([0, 0, 2]), content: 'grid' });
+    const session = await PanoramaMaskSession.open(nvr.bytes, 'equirect', ENTRY, POSE);
+    const settings = resolveExportSettings({ panorama: { method: 'gaussian' } });
+    for (const first of [red, mosaic]) {
+      const label = first.method;
+      const tiles = await session.preview([V('V', first), V('W', none)], [M], settings);
+      const without = await session.preview([V('V', first)], [M], settings);
+      const outcome = await maskPanoramaWith(nvr.bytes, job({ volumes: [V('V', first)] as never, masks2d: [M], method: 'gaussian', keepVolumeProcess: true }));
+      if (!outcome.changed) throw new Error(`${label} は変えたはず`);
+      const top = outcome.tiles.filter((t) => t.level === 3).map((t) => t.index);
+      expect(tiles.map((t) => t.index), label).toEqual(top);
+      expect(without.map((t) => t.index), label).toEqual(top);
+      const packed = NvrArchive.parse(Buffer.from(outcome.bytes), 'equirect');
+      tiles.forEach((tile, i) => {
+        expect(tile.data.equals(packed.entries[tile.index]!.data), `${label} ${tile.index}`).toBe(true);
+        expect(tile.data.equals(without[i]!.data), `${label} ${tile.index}`).toBe(true);
+      });
+    }
+    // 無しのボリュームだけなら空。
+    expect(await session.preview([V('W', none)], [], settings)).toEqual([]);
+  }, 30_000);
 });

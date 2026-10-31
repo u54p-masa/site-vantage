@@ -275,6 +275,6 @@ describe('合成のマスクの部品', () => {
       volumes: [prismVolume('V1', [0, 1], [0, 1], [0, 1])],
       masks2d: [rectMask2d('M1', { dataset: 'd0', index: 0 }, [5, 15], [0, 10])],
     });
-    expect(project).toMatchObject({ version: 1, source: { serial: '777' }, export: {} });
+    expect(project).toMatchObject({ version: 2, source: { serial: '777' }, export: {} });
   });
 });

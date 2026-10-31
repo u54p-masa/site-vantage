@@ -1,5 +1,5 @@
 // タイルのぼかし(詳細設計 §4.16・UT-W75 の d・e は書き出しの流れ §5.8。単体試験仕様 test-unit/mask-pano.yml の UT-259〜UT-264・UT-W75・UT-W76・UT-W78、
-// test-unit/mask-fill-voxel.yml の UT-895)。
+// test-unit/mask-fill-voxel.yml の UT-895、test-unit/per-volume-settings.yml の UT-1104)。
 // 期待値は、元のバイト列から sharp で復号した画素で試験の中で組む(キャンバスの引き方は UT-214 の素朴な式)。
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
@@ -20,6 +20,7 @@ import {
   makeTempDir,
   maskPanoJob,
   naiveWrapEquirect,
+  plannedBoxVolume,
   plannedRectMask,
   type MakeMaskNvrOptions,
   type MaskNvr,
@@ -285,7 +286,7 @@ describe('UT-261 fill は縁を作らず、対象の画素だけを塗りつぶ�
   });
 });
 
-describe('UT-895 パノラマの fill は対象の画素を fillColor の #rrggbb にし、nvrMask の結果とレポートの panoramas[].color に塗った色を載せ、ほかの方式は null', () => {
+describe('UT-895 パノラマの fill は対象の画素を fillColor の #rrggbb にし、nvrMask の結果とレポートの panoramas[].fills に塗ったマスクと色を載せ、ほかの方式は空', () => {
   it('UT-895 a. UT-261 の入力で fillColor "#1F2A44" は対象の画素が (31, 42, 68)、対象でない画素は元のまま、結果の塗った色が [31, 42, 68]', async () => {
     const nvr = await makeMaskNvr({ format: 'equirect' });
     const captured = await run(nvr, { masks2d: [M255a], method: 'fill', fillColor: '#1F2A44' });
@@ -299,10 +300,10 @@ describe('UT-895 パノラマの fill は対象の画素を fillColor の #rrggb
       });
     }
     expect(captured.outcome.changed).toBe(true);
-    expect(captured.outcome.changed && captured.outcome.color).toEqual([31, 42, 68]);
+    expect(captured.outcome.changed && captured.outcome.fills).toEqual([{ ids: [M255a.id], rgb: [31, 42, 68] }]);
   });
 
-  it('UT-895 b. 合成 bundle K と M1 だけの書き出しで、レポートの panoramas[].color は fill が [31, 42, 68]、gaussian が null', async () => {
+  it('UT-895 b. 合成 bundle K と M1 だけの書き出しで、レポートの panoramas[].fills は fill が [{ ids [M1], rgb [31, 42, 68] }]、gaussian が []', async () => {
     const dir = await makeTempDir('be-ut895-');
     try {
       const made = await makeMaskBundle();
@@ -313,12 +314,12 @@ describe('UT-895 パノラマの fill は対象の画素を fillColor の #rrggb
         const project = await dir.write(`${name}.mask.json`, maskProjectText(makeMaskProject({ source, masks2d, export: { panorama } })));
         const { report } = await exportBundle({ input, project, output: `${dir.path}/${name}.bundle`, workDir: dir.path, pool: 'inline' });
         expect(report.panoramas.length).toBeGreaterThan(0);
-        return report.panoramas.map((p) => p.color);
+        return report.panoramas.map((p) => p.fills);
       };
       const fill = await colors('fill', { method: 'fill', fillColor: '#1F2A44' });
-      expect(fill.every((c) => JSON.stringify(c) === JSON.stringify([31, 42, 68]))).toBe(true);
+      expect(fill.every((c) => JSON.stringify(c) === JSON.stringify([{ ids: ['M1'], rgb: [31, 42, 68] }]))).toBe(true);
       const gaussian = await colors('gaussian', { method: 'gaussian' });
-      expect(gaussian.every((c) => c === null)).toBe(true);
+      expect(gaussian.every((c) => JSON.stringify(c) === '[]')).toBe(true);
     } finally {
       await dir.dispose();
     }
@@ -533,4 +534,93 @@ describe('UT-W75 sharp は export でパノラマを開くときだけ読み込�
     expect(sharp.concurrency).toHaveBeenCalledWith(1);
     expect(sharp.cache).toHaveBeenCalledWith(false);
   });
+});
+
+describe('UT-1104 方式・強さ・色の違うマスクが重なる画素は、重なりの規則で選んだ 1 つのマスクの処理だけを当てる(パノラマ)', () => {
+  // V はカメラの +x(経度 0・緯度 0)の柱、M は緯度 0〜10°・経度 0〜10° の 2D 矩形で、V の右上の 4 分の 1 ほどと重なる。
+  type PanoProc = { readonly method: 'gaussian' | 'mosaic' | 'fill' | 'none'; readonly strengthDeg: number; readonly fillColor: string };
+  const V = (id: string, panorama: PanoProc) => plannedBoxVolume(id, [10, 11], [-0.5, 0.5], [-0.5, 0.5], { panorama });
+  const M = plannedRectMask('M', [0, 10], [0, 10]);
+  let nvr: MaskNvr;
+  beforeAll(async () => {
+    nvr = await makeMaskNvr({ format: 'equirect', content: 'grid' });
+  });
+
+  /** 2D マスクの処理を settings で、ボリュームはそれぞれの処理で回す。 */
+  const runWith = (volumes: readonly ReturnType<typeof V>[], masks: readonly (typeof M)[], method: 'gaussian' | 'mosaic' | 'fill', strengthDeg: number | null, fillColor = '#808080') =>
+    run(nvr, { volumes, masks2d: masks, method, strengthDeg, fillColor, keepVolumeProcess: true });
+
+  /**
+   * 合わせた結果 c の、変えたタイルの画素ごとの期待: winner(p) が返す単独の結果の、その画素の値(単独で変えていなければ元の画素)。
+   * どの単独の結果の対象でもない画素は元のまま。単独の結果の対象(1 px 広げた後)は LevelTargets.tiles の after。
+   */
+  async function expectComposed(c: Captured, singles: readonly Captured[], winner: (inside: readonly boolean[]) => number): Promise<number> {
+    let checked = 0;
+    for (const [k, pixels] of c.pixels) {
+      const original = (await decodeRgb(nvr.entries[k] as Buffer)).data;
+      const tile = c.targets.tiles.get(k);
+      if (tile === undefined) throw new Error(`k ${k} の対象が無い`);
+      for (let p = 0; p < tile.after.length; p++) {
+        const inside = singles.map((s) => (s.targets.tiles.get(k)?.after[p] ?? 0) !== 0);
+        const w = inside.some(Boolean) ? winner(inside) : -1;
+        const source = w < 0 ? original : (singles[w]?.pixels.get(k) ?? original);
+        expect([...pixels.subarray(p * 3, p * 3 + 3)], `k ${k} p ${p}`).toEqual([...source.subarray(p * 3, p * 3 + 3)]);
+        if (inside.filter(Boolean).length === 2) checked++;
+      }
+    }
+    return checked;
+  }
+
+  it('UT-1104 a. V べた塗り赤と M ぼかす 1.0° は、重なりを赤、M だけの画素を M のぼかし、fills は V だけ', async () => {
+    const red: PanoProc = { method: 'fill', strengthDeg: 1, fillColor: '#ff0000' };
+    const a = await runWith([V('V', red)], [], 'gaussian', 1.0);
+    const b = await runWith([], [M], 'gaussian', 1.0);
+    const c = await runWith([V('V', red)], [M], 'gaussian', 1.0);
+    expect(await expectComposed(c, [a, b], (inside) => (inside[0] ? 0 : 1))).toBeGreaterThan(0);
+    expect(c.outcome.changed && c.outcome.fills).toEqual([{ ids: ['V'], rgb: [255, 0, 0] }]);
+  }, 30_000);
+
+  it('UT-1104 b. 同じぼかすなら強さの大きい方: V 2.0° と M 1.0° は重なりを V、V 1.0° と M 2.0° は重なりを M', async () => {
+    const strong: PanoProc = { method: 'gaussian', strengthDeg: 2, fillColor: '#808080' };
+    const weak: PanoProc = { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' };
+    const a = await runWith([V('V', strong)], [], 'gaussian', 1.0);
+    const b = await runWith([], [M], 'gaussian', 1.0);
+    const c = await runWith([V('V', strong)], [M], 'gaussian', 1.0);
+    expect(await expectComposed(c, [a, b], (inside) => (inside[0] ? 0 : 1))).toBeGreaterThan(0);
+    const a2 = await runWith([V('V', weak)], [], 'gaussian', 2.0);
+    const b2 = await runWith([], [M], 'gaussian', 2.0);
+    const c2 = await runWith([V('V', weak)], [M], 'gaussian', 2.0);
+    expect(await expectComposed(c2, [a2, b2], (inside) => (inside[1] ? 1 : 0))).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('UT-1104 c. 方式は強さより先: V モザイク 1.0° と M ぼかす 5.0° は重なりを V のモザイク', async () => {
+    const mosaic: PanoProc = { method: 'mosaic', strengthDeg: 1, fillColor: '#808080' };
+    const a = await runWith([V('V', mosaic)], [], 'gaussian', 5.0);
+    const b = await runWith([], [M], 'gaussian', 5.0);
+    const c = await runWith([V('V', mosaic)], [M], 'gaussian', 5.0);
+    expect(await expectComposed(c, [a, b], (inside) => (inside[0] ? 0 : 1))).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('UT-1104 d. べた塗りどうしは一覧の後ろ: V 赤と M 青は重なりを青(2D マスクはボリュームの後ろ)、fills は V と M の 2 件', async () => {
+    const red: PanoProc = { method: 'fill', strengthDeg: 1, fillColor: '#ff0000' };
+    const a = await runWith([V('V', red)], [], 'fill', null, '#0000ff');
+    const b = await runWith([], [M], 'fill', null, '#0000ff');
+    const c = await runWith([V('V', red)], [M], 'fill', null, '#0000ff');
+    expect(await expectComposed(c, [a, b], (inside) => (inside[1] ? 1 : 0))).toBeGreaterThan(0);
+    expect(c.outcome.changed && c.outcome.fills).toEqual([
+      { ids: ['V'], rgb: [255, 0, 0] },
+      { ids: ['M'], rgb: [0, 0, 255] },
+    ]);
+  }, 30_000);
+
+  it('UT-1104 e. 同じ柱の V1 赤・V2 緑は全部が V2 の緑で、fills は V2 だけ', async () => {
+    const red: PanoProc = { method: 'fill', strengthDeg: 1, fillColor: '#ff0000' };
+    const green: PanoProc = { method: 'fill', strengthDeg: 1, fillColor: '#00ff00' };
+    const b = await runWith([V('V2', green)], [], 'gaussian', 1.0);
+    const c = await runWith([V('V1', red), V('V2', green)], [], 'gaussian', 1.0);
+    await expectComposed(c, [b], () => 0);
+    expect([...c.pixels.keys()].sort((x, y) => x - y)).toEqual([...b.pixels.keys()].sort((x, y) => x - y));
+    expect(c.outcome.changed && c.outcome.fills).toEqual([{ ids: ['V2'], rgb: [0, 255, 0] }]);
+    expect(c.outcome.hits).toEqual({ volumes: ['V1', 'V2'], masks2d: [] });
+  }, 30_000);
 });

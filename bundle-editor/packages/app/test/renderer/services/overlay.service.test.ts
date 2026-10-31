@@ -1,4 +1,4 @@
-// renderer/services/overlay.service.ts(詳細設計 §5.22・§2.12。test-unit/app-edit.yml の UT-617・UT-669・UT-672・UT-673)。
+// renderer/services/overlay.service.ts(詳細設計 §5.22・§2.12・§4.49.4。test-unit/app-edit.yml の UT-617・UT-669・UT-672・UT-673、per-volume-settings.yml の UT-1112)。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
@@ -40,9 +40,9 @@ describe('UT-617 重ね表示は精密の要求を世代つきで送り、ドラ
       w.overlay.valueChanged();
     };
     change({ zTop: 3 });
-    change({ panorama: 'none' });
+    change({ panorama: { method: 'none', strengthDeg: 1, fillColor: '#808080' } });
     change({ name: '別' });
-    change({ pointCloud: 'mosaic' });
+    change({ pointCloud: { method: 'mosaic', strengthCm: 5, fillColor: '#808080' } });
     expect(w.f.overlay).toHaveLength(3);
   });
 
@@ -175,5 +175,27 @@ describe('UT-673 重ね表示は、地点を表示した後に値が無くなっ
       [2, false],
       [2, false],
     ]);
+  });
+});
+
+describe('UT-1112 重ね表示はパノラマへの処理が「無し」とそれ以外の間で変わったときだけ求め直し、「無し」以外の方式どうし・強さ・色・点群への処理では求め直さない', () => {
+  it('UT-1112 1', () => {
+    const w = world();
+    w.overlay.panoShown('P');
+    const pano = (method: 'gaussian' | 'mosaic' | 'fill' | 'none', strengthDeg = 1, fillColor = '#808080') => ({ panorama: { method, strengthDeg, fillColor } });
+    const change = (patch: Partial<Volume>) => {
+      w.set({ ...w.get(), volumes: [{ ...(w.get().volumes[0] as Volume), ...patch }, B] });
+      w.overlay.valueChanged();
+      return w.f.overlay.length;
+    };
+    expect([
+      change(pano('mosaic')),
+      change(pano('mosaic', 2.5)),
+      change(pano('fill', 2.5, '#ff0000')),
+      change(pano('none', 2.5, '#ff0000')),
+      change(pano('none', 1)),
+      change(pano('gaussian')),
+      change({ pointCloud: { method: 'fill', strengthCm: 12, fillColor: 'average' } }),
+    ]).toEqual([1, 1, 1, 2, 2, 3, 3]);
   });
 });

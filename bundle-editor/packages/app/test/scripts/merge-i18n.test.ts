@@ -97,13 +97,21 @@ describe('UT-764 フロアセレクタと点の大きさの語は topBar と clo
   });
 });
 
-describe('UT-917 辞書は点群への処理の 4 つ、読み替えの知らせ 2 つ(保存の案内を含む)、段階名「色の集計」を持ち、blurColor の語を持たない', () => {
+describe('UT-917 辞書は点群への処理の 4 つ、パノラマへの処理の 4 つ、読み替えの知らせ 1 つ(保存の案内を含む)、段階名「色の集計」を持ち、blurColor の語を持たない', () => {
   it('UT-917 1〜4', () => {
     const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, unknown>>;
     const pointCloud = (dict['maskList'] as Record<string, Record<string, string>>)['pointCloud']!;
     expect(new Set(Object.keys(pointCloud))).toEqual(new Set(['cut', 'blur', 'mosaic', 'fill']));
     expect(['cut', 'blur', 'mosaic', 'fill'].map((k) => pointCloud[k])).toEqual(['切り取り', 'ぼかす', 'モザイク', 'べた塗り']);
-    for (const code of ['PROJECT_MIGRATED', 'PROJECT_MIGRATED_PANO_FILL']) {
+    const panorama = (dict['maskList'] as Record<string, Record<string, string>>)['panorama']!;
+    expect(Object.entries(panorama)).toEqual([
+      ['gaussian', 'ぼかす'],
+      ['mosaic', 'モザイク'],
+      ['fill', 'べた塗り'],
+      ['none', '無し'],
+    ]);
+    expect(Object.keys(dict['appWarning']!).filter((k) => k.startsWith('PROJECT_MIGRATED'))).toEqual(['PROJECT_MIGRATED']);
+    for (const code of ['PROJECT_MIGRATED']) {
       const text = dict['appWarning']![code] as string;
       expect(text, code).toContain('{volumes}');
       expect(text, code).toContain('保存すると新しい形で書きます');

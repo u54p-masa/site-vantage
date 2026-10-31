@@ -29,10 +29,13 @@ updated: 2026-10-31
 | 点群表示のカメラ・地点の移動・投影と向きのボタン・回り込み・クロップ: 1. ファイル構成(1.13.)/ 2. データ(2.16.)/ 4. プログラム(4.32.〜4.35.)/ 5. 処理フロー(5.30.〜5.32.) | [10-cloud-camera.md](detailed-design/10-cloud-camera.md) |
 | データセットの色とパノラマの番号: 1. ファイル構成(1.14.)/ 2. データ(2.17.)/ 4. プログラム(4.36.〜4.37.)/ 5. 処理フロー(5.33.) | [11-dataset-style.md](detailed-design/11-dataset-style.md) |
 | パノラマの正距円筒の表示: 1. ファイル構成(1.15.)/ 2. データ(2.18.)/ 4. プログラム(4.38.〜4.40.)/ 5. 処理フロー(5.34.〜5.36.) | [12-pano-equirect.md](detailed-design/12-pano-equirect.md) |
-| ぼかしの設定と塗りつぶしの色(道具の行・属性の欄・書き出しのダイアログ・前の形の知らせ): 1. ファイル構成(1.16.)/ 2. データ(2.19.)/ 4. プログラム(4.41.〜4.42.)/ 5. 処理フロー(5.37.) | [13-blur-settings.md](detailed-design/13-blur-settings.md) |
+| ぼかしの設定とべた塗りの色(道具の行・書き出しのダイアログ・版 1 の知らせ): 1. ファイル構成(1.16.)/ 2. データ(2.19.)/ 4. プログラム(4.41.〜4.42.)/ 5. 処理フロー(5.37.) | [13-blur-settings.md](detailed-design/13-blur-settings.md) |
 | 点群表示のボリュームの見え方(点群の裏の判定・描画先と描く順)とエッジの強調(Eye-Dome Lighting): 1. ファイル構成(1.17.)/ 4. プログラム(4.43.)/ 5. 処理フロー(5.38.) | [14-volume-occlusion.md](detailed-design/14-volume-occlusion.md) |
 | データセットごとの点群の表示(目のボタン・LOD と床の点・強調からの外し方・すべて消したときの文言): 1. ファイル構成(1.18.)/ 4. プログラム(4.44.〜4.45.)/ 5. 処理フロー(5.39.) | [15-cloud-dataset-visibility.md](detailed-design/15-cloud-dataset-visibility.md) |
 | データセットとパノラマの一覧(左の列の上下 2 枠・選ぶデータセット・境目の比率): 1. ファイル構成(1.19.)/ 2. データ(2.20.)/ 4. プログラム(4.46.〜4.47.)/ 5. 処理フロー(5.40.) | [16-dataset-list.md](detailed-design/16-dataset-list.md) |
 | 点群の点の色の選び方(カラー / データセットの色・色の表の当て方・選び口): 1. ファイル構成(1.20.)/ 4. プログラム(4.48.)/ 5. 処理フロー(5.41.) | [17-cloud-color-mode.md](detailed-design/17-cloud-color-mode.md) |
+| ボリュームごとの処理の方式・強さ・色(値の解決と重なりの規則・属性の欄・強さの入力・一覧の表記): 1. ファイル構成(1.21.)/ 2. データ(2.21.)/ 4. プログラム(4.49.) | [18-per-volume-settings.md](detailed-design/18-per-volume-settings.md) |
+| 点群の処理の切り替えとプレビュー(点の判定・塗り方の集計・状態・ノードへの当て方・道具の行): 1. ファイル構成(1.22.)/ 4. プログラム(4.50.〜4.54.)/ 5. 処理フロー(5.43.) | [19-cloud-process-preview.md](detailed-design/19-cloud-process-preview.md) |
+| 垂直のボリューム(向きと面・局所座標の判定・置く・ハンドル・描き方と 2D 地図・一覧と属性・正対して寄る): 1. ファイル構成(1.23.)/ 2. データ(2.22.)/ 3. I/F(3.20.)/ 4. プログラム(4.55.〜4.59.)/ 5. 処理フロー(5.44.〜5.45.) | [20-vertical-volume.md](detailed-design/20-vertical-volume.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

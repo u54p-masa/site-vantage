@@ -2,9 +2,11 @@
 // 読み込みと GPU へ載せる数・データセットの重みの配線・GPU のメモリ不足(test-unit/app-cloud-lod.yml の UT-966〜UT-969)。
 // 点群を消したデータセットの外し方(詳細設計 §4.45。test-unit/app-cloud-dataset-visibility.yml の UT-998〜UT-1003)。
 // 点の色の選び方とデータセットの色の当て方(詳細設計 §4.48。test-unit/app-cloud-color-mode.yml の UT-1033〜UT-1035)。
+// 点群のプレビューの当て方(詳細設計 §4.53。test-unit/app-cloud-process-preview.yml の UT-1075)。
 // WebGL を持たない three の Scene と、偽の port の上の実物の ReaderClient で試す。LodSelector は呼ばれた引数を記録する偽物。
 import { BufferAttribute, Color, OrthographicCamera, PerspectiveCamera, Scene, type Group, type Points, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
+import { CloudPreviewJudge } from '@bundle-editor/core/geometry';
 import { CloudView, gpuOutOfMemory } from '../../../src/renderer/view/cloud-view.ts';
 import { datasetWeights, LodSelector, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
 import { controllerHarness } from './view-harness.ts';
@@ -496,5 +498,84 @@ describe('UT-1035 点の強調は強調の点を 1・ほかを 0 にした aHigh
     expect([mark.itemSize, [...(mark.array as Float32Array)]]).toEqual([1, [0, 1, 0]]);
     h.view.highlight(null);
     expect(node.geometry.getAttribute('aHighlight')).toBeUndefined();
+  });
+});
+
+describe('UT-1075 点群のプレビューは描いているノードの色を差し替え用に作って印 aPreview を付け(元の配列は残す)、強調を止め、描くときに当て、null で元へ戻す', () => {
+  /** サイトの x 0〜2 を切り取り・2〜4 を赤で塗る判定(y・z は 0〜2)と、どれとも交わらない判定。 */
+  const box = (x0: number, x1: number) => {
+    const polygon = [
+      [x0, 0],
+      [x1, 0],
+      [x1, 2],
+      [x0, 2],
+    ] as const;
+    const b = { min: [x0, 0, 0] as [number, number, number], max: [x1, 2, 2] as [number, number, number] };
+    return { polygon, zBottom: 0, zTop: 2, box: b, sphere: { center: [0, 0, 0] as [number, number, number], radius: 1 }, panorama: { method: 'none' as const, strengthDeg: 1, fillColor: '#808080' } };
+  };
+  const judgeOf = (x0: number): CloudPreviewJudge =>
+    new CloudPreviewJudge(
+      [
+        { id: 'c', name: 'c', pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' }, ...box(x0, x0 + 2) },
+        { id: 'f', name: 'f', pointCloud: { method: 'fill', strengthCm: 5, fillColor: '#ff0000' }, ...box(x0 + 2, x0 + 4) },
+      ],
+      [null, { kind: 'color', rgb: [255, 0, 0] }],
+    );
+  const shape = (n: Points) => [n.geometry.getAttribute('color') instanceof BufferAttribute ? Array.from((n.geometry.getAttribute('color') as BufferAttribute).array as ArrayLike<number>) : null, n.geometry.getAttribute('aPreview') === undefined ? null : [...((n.geometry.getAttribute('aPreview') as BufferAttribute).array as Float32Array)]];
+  const setNode = (n: Points) => {
+    n.geometry.setAttribute('position', new BufferAttribute(new Float32Array([1, 1, 1, 3, 1, 1, 7, 7, 7]), 3));
+    const original = new BufferAttribute(new Uint8Array([255, 255, 255, 0, 0, 255, 0, 255, 0]), 3, true);
+    n.geometry.setAttribute('color', original);
+    return original;
+  };
+
+  it('UT-1075 1. 当てる・同じ世代は作り直さない・交わらない判定は元へ・null で元へ', async () => {
+    const h = await loadedRoots(1);
+    const node = h.nodes().get('0/r')!;
+    const original = setNode(node);
+    h.view.setCloudPreview(judgeOf(0));
+    expect(shape(node)).toEqual([[1, 1, 1, 1, 0, 0, 0, 1, 0], [2, 1, 0]]);
+    expect(node.userData['previewOriginalColor']).toBe(original);
+    const applied = node.geometry.getAttribute('color');
+    h.view.update(h.camera, 200);
+    expect(node.geometry.getAttribute('color')).toBe(applied);
+    h.view.setCloudPreview(judgeOf(100));
+    expect([node.geometry.getAttribute('color'), node.geometry.getAttribute('aPreview'), node.userData['previewOriginalColor']]).toEqual([original, undefined, undefined]);
+    h.view.setCloudPreview(judgeOf(0));
+    h.view.setCloudPreview(null);
+    expect([node.geometry.getAttribute('color'), node.geometry.getAttribute('aPreview'), node.userData['previewGeneration']]).toEqual([original, undefined, undefined]);
+  });
+
+  it('UT-1075 2. 当てる前に強調を外して元の色から作り、当てている間の強調の要求は判定へ送らない', async () => {
+    const h = await loadedRoots(1);
+    const node = h.nodes().get('0/r')!;
+    const original = setNode(node);
+    h.view.highlight(() => Promise.resolve(new Uint8Array([1, 1, 1])));
+    await flush();
+    expect(node.geometry.getAttribute('aHighlight')).toBeDefined();
+    h.view.setCloudPreview(judgeOf(0));
+    expect(node.geometry.getAttribute('aHighlight')).toBeUndefined();
+    expect(shape(node)).toEqual([[1, 1, 1, 1, 0, 0, 0, 1, 0], [2, 1, 0]]);
+    let asked = 0;
+    h.view.highlight(() => {
+      asked++;
+      return Promise.resolve(new Uint8Array([1, 1, 1]));
+    });
+    await flush();
+    expect([asked, node.geometry.getAttribute('aHighlight')]).toEqual([0, undefined]);
+    h.view.setCloudPreview(null);
+    expect(node.geometry.getAttribute('color')).toBe(original);
+  });
+
+  it('UT-1075 3. 描いていないノードは描くときに当てる(消したデータセットを出し直した選び直し)', async () => {
+    const h = await loadedRoots(2);
+    for (const n of h.nodes().values()) setNode(n);
+    h.view.setHidden(new Set([1]));
+    h.view.update(h.camera, 200);
+    h.view.setCloudPreview(judgeOf(0));
+    expect([shape(h.nodes().get('0/r')!)[1], shape(h.nodes().get('1/r')!)[1]]).toEqual([[2, 1, 0], null]);
+    h.view.setHidden(new Set());
+    h.view.update(h.camera, 200);
+    expect(shape(h.nodes().get('1/r')!)[1]).toEqual([2, 1, 0]);
   });
 });

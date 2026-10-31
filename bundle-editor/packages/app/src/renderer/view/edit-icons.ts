@@ -11,14 +11,22 @@ const SHADOW = 'rgba(0, 0, 0, 0.75)';
 
 const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
-/** 形を描いた canvas の texture。呼ぶ側が dispose する。 */
-export function iconTexture(look: PointLook): CanvasTexture {
+/**
+ * 形を描いた canvas の texture。呼ぶ側が dispose する。rotation は形を四角の中心の周りに回す角(ラジアン。画面の x 右・y 下の向きで時計回り。
+ * 垂直のボリュームの厚みの矢印を法線の向きに倒すとき。詳細設計 §4.58)。
+ */
+export function iconTexture(look: PointLook, rotation = 0): CanvasTexture {
   const n = look.size * SCALE;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
   const g = canvas.getContext('2d');
   if (g !== null) {
     g.scale(SCALE, SCALE);
+    if (rotation !== 0) {
+      g.translate(look.size / 2, look.size / 2);
+      g.rotate(rotation);
+      g.translate(-look.size / 2, -look.size / 2);
+    }
     drawIcon(g, look);
   }
   const texture = new CanvasTexture(canvas);

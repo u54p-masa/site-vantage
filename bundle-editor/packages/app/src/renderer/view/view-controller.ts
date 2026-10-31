@@ -28,9 +28,42 @@ import { PanoNode } from './pano-node.ts';
 import { TileScheduler } from './tile-scheduler.ts';
 import type { ViewEngine } from './view-engine.ts';
 import type { CloudViewService } from '../services/cloud-view.service.ts';
-import { latLonOf, mask2dContains, normalizeMask2d, normalizeVolume, pointInPolygon, rayEntry, rotateByQuat, type Mask2d, type Point2, type Vec3, type Volume } from '@bundle-editor/core/geometry';
+import {
+  dirToLocal,
+  frameOf,
+  fromLocal,
+  latLonOf,
+  mask2dContains,
+  normalizeMask2d,
+  normalizeVolume,
+  pointInPolygon,
+  rayEntry,
+  rotateByQuat,
+  toLocal,
+  volumeOrientation,
+  type Mask2d,
+  type Point2,
+  type Vec3,
+  type Volume,
+} from '@bundle-editor/core/geometry';
 import { panoKeyOfTarget, targetOfPanoKey } from '../../shared/edit-keys.ts';
-import { dragHeight, dragLonSpanTooWide, dragMask2d, dragVolume, heightFromScreen, mask2dHandles, needsPressPoint, pickHandle, volumeHandles, type Handle, type PlacedHandle, type ScreenHandle } from '../edit/handles.ts';
+import {
+  dragHeight,
+  dragLonSpanTooWide,
+  dragMask2d,
+  dragVolume,
+  faceW,
+  heightAxis,
+  heightFromScreen,
+  mask2dHandles,
+  needsPressPoint,
+  pickHandle,
+  volumeHandles,
+  type Handle,
+  type PlacedHandle,
+  type ScreenHandle,
+} from '../edit/handles.ts';
+import { rotateVerticalVolume, verticalCenterXY, verticalDraftFigure, volumeFacing } from '../edit/vertical-volume.ts';
 import { volumeCamera } from '../edit/mask-list.ts';
 import { findMask } from '../edit/mask-ops.ts';
 import { latLonDirection } from '../edit/pano-mask-raster.ts';
@@ -41,8 +74,9 @@ import { EquirectView, type PlaneChange } from './equirect-view.ts';
 import { outlineMask2d, splitEdge } from '../edit/pano-mask-raster.ts';
 import type { EditStore } from '../services/edit-store.service.ts';
 import type { OverlayService } from '../services/overlay.service.ts';
+import type { CloudPreviewService, CloudPreviewSink } from '../services/cloud-preview.service.ts';
 import type { PreviewService, PreviewTileSink } from '../services/preview.service.ts';
-import { EditLayer, footprintOf, maskHandlePoints, maskPoint, type DraftScene, type EditSceneState } from './edit-layer.ts';
+import { axisScreenAngle, EditLayer, footprintOf, maskHandlePoints, maskPoint, type DraftScene, type EditSceneState } from './edit-layer.ts';
 import { EditPointer, type PointerModifiers } from './edit-pointer.ts';
 import { OverlayLayer } from './overlay-layer.ts';
 import { pickFloorPoint } from './point-pick.ts';
@@ -52,6 +86,8 @@ export interface EditViewDeps {
   readonly edit: EditStore;
   readonly overlay: OverlayService;
   readonly preview: PreviewService;
+  /** 点群のプレビュー(ドラッグの間は作り直さない。§4.52)。 */
+  readonly cloudPreview: Pick<CloudPreviewService, 'setDragging'>;
   /** 一覧の項目にカーソルを載せたマスク。 */
   hoverId(): string | null;
   /** ドラッグ中の値の札(中身とビューの中の位置 px。無ければ null。Viewport が canvas に重ねた DOM に出す)。 */
@@ -61,10 +97,14 @@ export interface EditViewDeps {
 /** 値の札をカーソルの右下に出すずれ(px)。 */
 const VALUE_LABEL_OFFSET_PX = 16;
 
-/** 高さのハンドルを通る鉛直線の xy(底面の中心)。 */
-function handleXY(volume: Volume): Point2 {
-  const h = volumeHandles(volume).find((x) => x.handle.kind === 'height');
-  return h === undefined ? [0, 0] : [h.position[0], h.position[1]];
+/** 垂直のボリュームの回転のハンドルか(押した点・今の点を回転のハンドルの高さの水平面の上のサイト座標で取る。§5.45)。 */
+function verticalRotate(volume: Volume, handle: Handle): boolean {
+  return handle.kind === 'rotate' && volumeOrientation(volume) === 'vertical';
+}
+
+/** 回転のハンドルのサイト座標(無ければ null)。 */
+function rotateHandleOf(volume: Volume): Vec3 | null {
+  return volumeHandles(volume).find((x) => x.handle.kind === 'rotate')?.position ?? null;
 }
 
 export interface ViewDeps {
@@ -750,6 +790,7 @@ export class ViewController {
       this.#press = null;
       deps.overlay.dragEnd();
       deps.preview.setDragging(false);
+      deps.cloudPreview.setDragging(false);
     }
     deps.edit.cancelPending();
   }
@@ -1275,6 +1316,21 @@ export class ViewController {
     return t <= 0 ? null : [origin[0] + dir[0] * t, origin[1] + dir[1] * t];
   }
 
+  /** 画面の px の視線を、ボリュームの局所座標へ直したもの(水平はサイト座標のまま。§4.57)。 */
+  #localRay(x: number, y: number, volume: Volume): { readonly origin: Vec3; readonly dir: Vec3 } {
+    const { origin, dir } = this.#ray(x, y);
+    const frame = frameOf(volume);
+    return { origin: toLocal(frame, origin), dir: dirToLocal(frame, dir) };
+  }
+
+  /** 視線とボリュームの局所座標の面 w の交点の (u, v)(水平は水平面 z との交点の xy。交わらなければ null。§5.45)。 */
+  #onFace(x: number, y: number, volume: Volume, w: number): Point2 | null {
+    const { origin, dir } = this.#localRay(x, y, volume);
+    if (Math.abs(dir[2]) < 1e-9) return null;
+    const t = (w - origin[2]) / dir[2];
+    return t <= 0 ? null : [origin[0] + dir[0] * t, origin[1] + dir[1] * t];
+  }
+
   /** 2D マスクの経度の持ち方(写しの口。通常の表示は短い方の弧、正距円筒の表示は続けて読む。§2.18・§4.40)。 */
   #lonMode(): LonMode {
     return this.#planeActive() ? 'continuous' : 'short';
@@ -1305,7 +1361,8 @@ export class ViewController {
     let body: string | null = null;
     if (sel.kind === 'volume') {
       if (this.#planeActive()) return null;
-      const p = this.#onPlane(x, y, sel.mask.zBottom);
+      // 本体の当たり: 押す面(水平は底面、垂直は手前の面)と局所座標の視線の交点が形の中か(§5.45)。
+      const p = this.#onFace(x, y, sel.mask, faceW(sel.mask));
       if (p !== null && pointInPolygon(footprintOf(sel.mask), p[0], p[1])) body = sel.mask.id;
     } else {
       const ll = this.#latLon(x, y);
@@ -1323,12 +1380,17 @@ export class ViewController {
     const sel = this.#selectedMask();
     const handle = this.#pickHandle(x, y);
     if (deps === null || sel === null || handle === null) return;
-    // 高さのハンドルは押した位置を使わない(鉛直線の上で決める)。上面のハンドルは水平線より上にあり、底面の水平面と交わらないことがある。
-    const start =
-      sel.kind !== 'volume' ? this.#latLon(x, y) : needsPressPoint(handle) ? this.#onPlane(x, y, sel.mask.zBottom) : handleXY(sel.mask);
+    // 高さのハンドルは押した位置を使わない(局所座標の w の直線の上で決める)。上面のハンドルは水平線より上にあり、底面の水平面と交わらないことがある。
+    // 垂直の回転は回転のハンドルの高さの水平面との交点(サイト座標)、ほかは押す面との交点(局所座標。§5.45)。
+    let start: Point2 | null;
+    if (sel.kind !== 'volume') start = this.#latLon(x, y);
+    else if (!needsPressPoint(handle)) start = heightAxis(sel.mask);
+    else if (verticalRotate(sel.mask, handle)) start = this.#onPlane(x, y, rotateHandleOf(sel.mask)?.[2] ?? 0);
+    else start = this.#onFace(x, y, sel.mask, faceW(sel.mask));
     if (start === null || !deps.edit.beginDrag(sel.mask.id, handle)) return;
     this.#press = { start, handle, screenY: y, startZ: handle.kind === 'height' && sel.kind === 'volume' ? (handle.which === 'top' ? sel.mask.zTop : sel.mask.zBottom) : 0 };
     deps.preview.setDragging(true);
+    deps.cloudPreview.setDragging(true);
   }
 
   #handleMove(x: number, y: number): void {
@@ -1351,13 +1413,18 @@ export class ViewController {
     } else {
       const volume = original as Volume;
       if (press.handle.kind === 'height') {
-        const { origin, dir } = this.#ray(x, y);
-        const center = handleXY(volume);
+        // 厚み・高さは局所座標の視線で w の直線の最近点(視線が軸に近ければ画面の上下の移動量。§5.45)。
+        const { origin, dir } = this.#localRay(x, y, volume);
+        const center = heightAxis(volume);
+        const site = fromLocal(frameOf(volume), [center[0], center[1], press.startZ]);
         next =
           dragHeight(volume, press.handle.which, center, origin, dir) ??
-          heightFromScreen(volume, press.handle.which, press.startZ, y - press.screenY, this.#metersPerPx(center, press.startZ));
+          heightFromScreen(volume, press.handle.which, press.startZ, y - press.screenY, this.#metersPerPx([site[0], site[1]], site[2]));
+      } else if (verticalRotate(volume, press.handle)) {
+        const p = this.#onPlane(x, y, rotateHandleOf(volume)?.[2] ?? 0);
+        if (p !== null) next = rotateVerticalVolume({ volume, start: press.start, current: p, shift: this.#editShift });
       } else {
-        const p = this.#onPlane(x, y, volume.zBottom);
+        const p = this.#onFace(x, y, volume, faceW(volume));
         if (p !== null) next = dragVolume({ volume, handle: press.handle, start: press.start, current: p, shift: this.#editShift });
       }
     }
@@ -1377,6 +1444,7 @@ export class ViewController {
     deps.edit.endDrag();
     deps.overlay.dragEnd();
     deps.preview.setDragging(false);
+    deps.cloudPreview.setDragging(false);
     this.refreshEdit();
   }
 
@@ -1394,8 +1462,17 @@ export class ViewController {
   #rectDown(x: number, y: number): void {
     const deps = this.#edit;
     if (deps === null) return;
-    if (deps.edit.placing()?.kind === 'rect') {
+    const kind = deps.edit.placing()?.kind;
+    if (kind === 'rect' || kind === 'vertical') {
       this.#rectMove(x, y);
+      return;
+    }
+    if (deps.edit.tool() === 'volumeVertical') {
+      // 垂直のボリューム: 押した位置の点群の点で始める(点が無ければ始めない。§5.44)。
+      const point = this.#floorPoint(x, y);
+      if (point === null) deps.edit.reject('noPoint');
+      else deps.edit.beginVertical(point);
+      this.refreshEdit();
       return;
     }
     if (deps.edit.tool() === 'volumeRect') {
@@ -1415,6 +1492,11 @@ export class ViewController {
   #rectMove(x: number, y: number): void {
     const deps = this.#edit;
     const p = deps?.edit.placing();
+    if (deps !== null && p?.kind === 'vertical') {
+      deps.edit.moveVertical(this.#floorPoint(x, y));
+      this.refreshEdit();
+      return;
+    }
     if (deps === null || p?.kind !== 'rect') return;
     const current = p.target === 'volume' ? this.#onPlane(x, y, p.floorZ) : this.#latLon(x, y);
     if (current !== null) deps.edit.moveRect(current);
@@ -1425,6 +1507,12 @@ export class ViewController {
   #rectUp(x: number, y: number, click: boolean): void {
     const deps = this.#edit;
     const p = deps?.edit.placing();
+    if (deps !== null && p?.kind === 'vertical') {
+      // 離した位置の点とカメラの位置で置くか待つ(手前の側はカメラの位置で決める。§5.44)。
+      deps.edit.releaseVertical(this.#floorPoint(x, y), click, this.#cameraPosition());
+      this.refreshEdit();
+      return;
+    }
     if (deps === null || p?.kind !== 'rect') return;
     const current = p.target === 'volume' ? this.#onPlane(x, y, p.floorZ) : this.#latLon(x, y);
     deps.edit.releaseRect(current, click);
@@ -1443,7 +1531,7 @@ export class ViewController {
     const changed = (hovered?.kind === 'rotate') !== (this.#hoverHandle?.kind === 'rotate');
     this.#hoverHandle = hovered;
     if (changed) this.#applyCursor();
-    if (p?.kind === 'rect') this.#rectMove(x, y);
+    if (p?.kind === 'rect' || p?.kind === 'vertical') this.#rectMove(x, y);
     else if (p?.kind === 'polygon' || changed) this.refreshEdit();
   }
 
@@ -1558,6 +1646,11 @@ export class ViewController {
   #draftScene(): DraftScene | null {
     const placing = this.#edit?.edit.placing() ?? null;
     if (placing === null) return null;
+    if (placing.kind === 'vertical') {
+      // 垂直の矩形: カーソルの下の点で面を求めた 4 隅(サイト座標。§5.44)。
+      const c = this.#editCursor;
+      return verticalDraftFigure(placing, c === null ? null : this.#floorPoint(c[0], c[1]), this.#cameraPosition());
+    }
     const volume = placing.kind === 'rect' ? placing.target === 'volume' : placing.draft.kind === 'volume';
     const z = placing.kind === 'rect' ? placing.floorZ : placing.draft.floorZ;
     if (!volume && this.#currentPano() === null) return null;
@@ -1594,8 +1687,25 @@ export class ViewController {
     };
   }
 
-  /** 回転の案内の円: ボリュームの中心を通る鉛直線を軸に、回転のハンドルを通る水平の円(矩形だけ)。 */
+  /** 点群表示のカメラの位置(垂直の面の手前の側を決める。無ければ今のカメラの位置)。 */
+  #cameraPosition(): Vec3 {
+    const cloud = this.#nav.camera;
+    if (cloud !== null) return cloud.position;
+    const p = this.#engine.cameras.perspective.position;
+    return [p.x, p.y, p.z];
+  }
+
+  /**
+   * 回転の案内の円: ボリュームの中心を通る鉛直線を軸に、回転のハンドルを通る水平の円(水平は矩形だけ)。垂直は形の中心(w = 0)のサイト座標を
+   * 中心に、回転のハンドルまでの水平の距離を半径にする(§4.58)。
+   */
   #rotateGuide(volume: Volume): { readonly center: Vec3; readonly radius: number } | null {
+    if (volumeOrientation(volume) === 'vertical') {
+      const h = rotateHandleOf(volume);
+      if (h === null) return null;
+      const [cx, cy] = verticalCenterXY(volume);
+      return { center: [cx, cy, h[2]], radius: Math.hypot(h[0] - cx, h[1] - cy) };
+    }
     if (volume.shape.type !== 'rect') return null;
     const h = volumeHandles(volume).find((x) => x.handle.kind === 'rotate');
     if (h === undefined) return null;
@@ -1688,9 +1798,15 @@ export class ViewController {
         hoverId: deps.hoverId(),
         masks2d: masks,
         pano: pano === null ? null : { position: pano.position, quaternion: pano.quaternion },
-        handles: handles.map((h, i) => ({ handle: h.handle, position: points[i] as Vec3 })),
+        handles: handles.map((h, i) => (h.axis === undefined ? { handle: h.handle, position: points[i] as Vec3 } : { handle: h.handle, position: points[i] as Vec3, axis: h.axis })),
         draft: this.#draftScene(),
         guide: sel?.kind === 'volume' && this.#rotateActive() ? this.#rotateGuide(sel.mask) : null,
+        screenAngle: (position, axis) => {
+          // 厚みの矢印の向き: ハンドルの位置と法線の向きへ 1 m 進めた点の画面の位置から(§4.58)。
+          const a = this.#project(position);
+          const b = this.#project([position[0] + axis[0], position[1] + axis[1], position[2] + axis[2]]);
+          return a === null || b === null ? null : axisScreenAngle(a, b);
+        },
         outlinesOnly: preview && mode === 'pano',
         worldPerPx: (p) => this.#metersPerPx([p[0], p[1]], p[2]),
       });
@@ -1760,20 +1876,30 @@ export class ViewController {
     };
   }
 
+  /** 点群のプレビューの判定を当てる口(CloudPreviewService が使う。§4.52・§4.53)。 */
+  cloudPreviewSink(): CloudPreviewSink {
+    return {
+      apply: (judge) => {
+        this.#cloud.setCloudPreview(judge);
+        this.#engine.requestRender();
+      },
+    };
+  }
+
   /** 点の強調を作り直す(選択中のボリュームの中の点)。 */
   refreshHighlight(request: Parameters<CloudView['highlight']>[0]): void {
     this.#cloud.highlight(request);
     this.#engine.requestRender();
   }
 
-  /** 一覧からボリュームへ移る: 点群表示で、水平の向きを保って全体を画面の 6 割に収める(§4.26)。 */
+  /** 一覧からボリュームへ移る: 点群表示で、水平は今の向きを保ち、垂直は手前から面に正対する向きで、全体を画面の 6 割に収める(§4.26・§4.59)。 */
   focusVolume(volume: Volume): void {
     if (this.#deps.nav.mode() !== 'cloud') this.setMode('cloud');
     const cam = this.#nav.camera;
     if (cam === null) return;
-    // 一人称のカメラのまま、今の方位を保ってボリュームの中心を画面の中央に見る位置へ 0.5 秒で移る(全体が画面に入る距離)。
+    // 一人称のカメラのまま、向き(垂直は volumeFacing、水平は今の方位)でボリュームの中心を画面の中央に見る位置へ 0.5 秒で移る(全体が画面に入る距離)。
     // オルソは中心を移して範囲を合わせる。
-    const fit = volumeCamera(volume, viewDirection(cam), cam.fov, this.#engine.cameras.aspect);
+    const fit = volumeCamera(volume, volumeFacing(volume) ?? viewDirection(cam), cam.fov, this.#engine.cameras.aspect);
     const distance = lengthVec(subVec(fit.target, fit.position));
     this.#nav.flyTo({
       ...cam,

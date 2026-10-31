@@ -10,8 +10,8 @@ export const A: Volume = {
   shape: { type: 'rect', center: [0, 0], width: 4, depth: 2, rotationDeg: 0 },
   zBottom: 0,
   zTop: 2,
-  pointCloud: 'cut',
-  panorama: 'blur',
+  pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' },
+  panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' },
 };
 
 export const B: Volume = {
@@ -28,15 +28,15 @@ export const B: Volume = {
   },
   zBottom: 0,
   zTop: 1,
-  pointCloud: 'cut',
-  panorama: 'blur',
+  pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' },
+  panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' },
 };
 
 export const M: Mask2d = { id: 'M', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 30, lonMax: 40 } };
 
 export function v0(): ProjectValue {
   return {
-    version: 1,
+    version: 2,
     source: { fileName: 's.bundle', size: 10, serial: '1' },
     volumes: [A, B],
     masks2d: [M],

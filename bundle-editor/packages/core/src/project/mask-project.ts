@@ -20,9 +20,9 @@ export interface ProjectSourceInput {
 }
 
 export class MaskProject {
-  /** 前の形を読み替えた後の値(§2.6)。 */
+  /** 版 1 を読み替えた後の値(§2.6)。 */
   readonly data: MaskProjectData;
-  /** 前の形の読み替えの結果(読み替えたボリュームが無ければ null)。 */
+  /** 版 1 の読み替えの結果(版 2 なら null)。 */
   readonly migration: ProjectMigration | null;
 
   protected constructor(data: MaskProjectData, migration: ProjectMigration | null = null) {
@@ -54,13 +54,13 @@ export class MaskProject {
     return new MaskProject(data, migration);
   }
 
-  /** validateProject を通した値でインスタンスを作る(詳細設計 §3.8。レンダラが持つ値を保存するため)。前の形なら読み替える。 */
+  /** validateProject を通した値でインスタンスを作る(詳細設計 §3.8。レンダラが持つ値を保存するため)。版 1 なら読み替える。 */
   static fromValue(value: unknown, path?: string): MaskProject {
     const { data, migration } = validateAndMigrate(value, path);
     return new MaskProject(data, migration);
   }
 
-  /** version 1・source・空の volumes と masks2d・空の export を作る。 */
+  /** version 2・source・空の volumes と masks2d・空の export を作る。 */
   static createEmpty(source: ProjectSourceInput): MaskProject {
     return new MaskProject({
       version: PROJECT_FILE_VERSION,

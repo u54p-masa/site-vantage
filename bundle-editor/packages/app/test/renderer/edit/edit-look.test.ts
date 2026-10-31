@@ -1,4 +1,4 @@
-// renderer/edit/edit-look.ts(詳細設計 §1.8・§3.16・§4.26。test-unit/app-edit-draft.yml の UT-713・UT-714・UT-W222、app-volume-occlusion.yml の UT-940)。
+// renderer/edit/edit-look.ts(詳細設計 §1.8・§3.16・§4.26。test-unit/app-edit-draft.yml の UT-713・UT-714・UT-W222、app-volume-occlusion.yml の UT-940、app-vertical-volume.yml の UT-1191)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import type { Volume } from '@bundle-editor/core/geometry';
 import { CLOUD_HIDE, DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, VOLUME_LOOK, dragValueLabel } from '../../../src/renderer/edit/edit-look.ts';
 import type { Handle } from '../../../src/renderer/edit/handles.ts';
 import { A, M, t } from './fixtures.ts';
+import { horizontal, V1, withPlane } from './vertical-fixtures.ts';
 
 const ORANGE = 0xff9a2e;
 
@@ -105,5 +106,20 @@ describe('UT-940 ボリュームの見た目の表と点群の裏の判定の値
   it('UT-940 1・2', () => {
     expect(VOLUME_LOOK).toEqual({ selectedWidth: 3, otherWidth: 2, boldOpacity: 1, otherOpacity: 0.7, faceOpacity: 0.3, dashPx: 6, gapPx: 4 });
     expect(CLOUD_HIDE).toEqual({ spreadPx: 3, maxSpreadPx: 8, marginRel: 0.015, marginMinM: 0.02 });
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.57。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1191) ----
+
+describe('UT-1191 値の札は垂直の厚みで手前・奥(奥は −zBottom)を、垂直の回転で面の向きを出し、水平は今のまま', () => {
+  it('UT-1191 1〜3', () => {
+    const rotate: Handle = { kind: 'rotate' };
+    const top: Handle = { kind: 'height', which: 'top' };
+    const bottom: Handle = { kind: 'height', which: 'bottom' };
+    expect(dragValueLabel({ handle: top, current: V1 })).toEqual({ key: 'edit.dragThickness', params: { front: '0.125', back: '0.250' } });
+    expect(dragValueLabel({ handle: rotate, current: withPlane(V1, { headingDeg: 100 }) })).toEqual({ key: 'edit.dragRotation', params: { deg: '100.0' } });
+    const flat = horizontal('H', { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 30 }, 0, 1);
+    expect(dragValueLabel({ handle: rotate, current: flat })).toEqual({ key: 'edit.dragRotation', params: { deg: '30.0' } });
+    expect(dragValueLabel({ handle: bottom, current: flat })).toEqual({ key: 'edit.dragHeight', params: { bottom: '0.000', top: '1.000' } });
   });
 });

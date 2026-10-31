@@ -1,4 +1,5 @@
 // renderer/services/edit-ports.ts の readerMaskRequests と誤りの形(詳細設計 §3.13・§5.23・§5.24。test-unit/app-edit-ports.yml の UT-628・UT-W169・UT-W192)。
+// 点群のプレビューの口(詳細設計 §4.52。test-unit/app-cloud-process-preview.yml の UT-1067)。
 // UT-628 は request の引数を記録して応答を外から決める偽の ReaderClient(型は実物の request だけを Pick する)、UT-W169 は MessageChannel でつないだ本物の ReaderClient。
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
@@ -189,5 +190,27 @@ describe('UT-W192 誤りのコードと口の形: ProtocolError の形でない�
     expect(toProtocolError(new Error('boom'))).toEqual({ code: 'INTERNAL', params: { message: 'boom' } });
     expect(toProtocolError('text')).toEqual({ code: 'INTERNAL', params: { message: 'text' } });
     expect(toProtocolError(null)).toEqual({ code: 'INTERNAL', params: { message: 'null' } });
+  });
+});
+
+describe('UT-1067 cloudPreview は maskCloudPreview を current と signal で頼んで応答をそのまま返し、口の無い間の既定は MASK_SERVICE_UNAVAILABLE で拒否する', () => {
+  it('UT-1067 1. request の引数と返す値', async () => {
+    const f = fakeClient();
+    const requests = readerMaskRequests({ client: () => f.client, summary: () => SUMMARY });
+    const signal = new AbortController().signal;
+    const args = { volumes: [] };
+    const pending = requests.cloudPreview(args, signal);
+    await Promise.resolve();
+    expect(f.calls.map((c) => c.args)).toEqual([['maskCloudPreview', args, 'current', { signal }]]);
+    const value = { paints: [], invalid: ['x'] };
+    f.calls[0]!.resolve(value);
+    expect(await pending).toBe(value);
+  });
+
+  it('UT-1067 2. 読み取りプロセスが無い・口の無い間は MASK_SERVICE_UNAVAILABLE', async () => {
+    const requests = readerMaskRequests({ client: () => null, summary: () => SUMMARY });
+    await expect(requests.cloudPreview({ volumes: [] }, new AbortController().signal)).rejects.toMatchObject({ code: 'MASK_SERVICE_UNAVAILABLE' });
+    const { unavailableEditPorts } = await import('../../../src/renderer/services/edit-ports.ts');
+    await expect(unavailableEditPorts().requests.cloudPreview({ volumes: [] }, new AbortController().signal)).rejects.toMatchObject({ code: 'MASK_SERVICE_UNAVAILABLE' });
   });
 });

@@ -14,6 +14,7 @@ import { EditStore } from '../../../src/renderer/services/edit-store.service.ts'
 import type { FloorService } from '../../../src/renderer/services/floor.service.ts';
 import { NavigationService } from '../../../src/renderer/services/navigation.service.ts';
 import type { OverlayService } from '../../../src/renderer/services/overlay.service.ts';
+import type { CloudPreviewService } from '../../../src/renderer/services/cloud-preview.service.ts';
 import type { PreviewService } from '../../../src/renderer/services/preview.service.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
 import type { BundleSession } from '../../../src/renderer/services/bundle-session.service.ts';
@@ -176,7 +177,8 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
   const overlay: Pick<OverlayService, 'layer' | 'dragMove' | 'dragEnd'> = { layer: signal(null), dragMove: () => undefined, dragEnd: () => undefined };
   const preview: Pick<PreviewService, 'setDragging'> = { setDragging: () => undefined };
-  controller.attachEdit({ edit, overlay: overlay as OverlayService, preview: preview as PreviewService, hoverId: () => null, valueLabel: () => undefined });
+  const cloudPreview: Pick<CloudPreviewService, 'setDragging'> = { setDragging: () => undefined };
+  controller.attachEdit({ edit, overlay: overlay as OverlayService, preview: preview as PreviewService, cloudPreview, hoverId: () => null, valueLabel: () => undefined });
   const summary = options.summary ?? summaryOf([pano('P', [10, 0, 1.6])]);
   controller.setSummary(summary);
 

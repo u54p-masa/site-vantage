@@ -1,20 +1,24 @@
 // 編集の鍵(詳細設計 §2.11・§2.12・§5.24)。レンダラと読み取りプロセスが同じ関数で作るので、両側の鍵は食い違わない。
 // shared/ は自分と幾何の入口だけを import する。
-import { resolveExportSettings, type Mask2dTarget, type ProjectExport, type Volume } from '@bundle-editor/core/geometry';
+import { resolveExportSettings, volumeOrientation, type Mask2dTarget, type ProjectExport, type Volume } from '@bundle-editor/core/geometry';
 import { panoKey, type BundleSummary } from './summary.ts';
 
 /**
  * ボリュームの形の鍵: 形(shape の型と数値)・zBottom・zTop と、解決した隠れの設定(marginPx・toleranceM)を決まった順で並べた文字列。
+ * 垂直のボリュームだけ末尾に ['vertical', 面の点の x, y, 向き] を足す(水平の鍵は変えない。詳細設計 §2.22)。
  * 名前・処理・キーの順・知らない項目は含めない。数え上げと見えの段の結果をこの鍵で引く(形が変わったものだけを求め直す)。
  */
-export function volumeShapeKey(volume: Pick<Volume, 'shape' | 'zBottom' | 'zTop'>, occlusion: ProjectExport['occlusion']): string {
+export function volumeShapeKey(volume: Pick<Volume, 'shape' | 'zBottom' | 'zTop' | 'orientation' | 'plane'>, occlusion: ProjectExport['occlusion']): string {
   const shape = volume.shape;
   const form =
     shape.type === 'rect'
       ? ['rect', shape.center[0], shape.center[1], shape.width, shape.depth, shape.rotationDeg]
       : ['polygon', ...shape.points.flatMap((p) => [p[0], p[1]])];
   const resolved = resolveExportSettings(occlusion === undefined ? {} : { occlusion }).occlusion;
-  return JSON.stringify([form, volume.zBottom, volume.zTop, resolved.marginPx, resolved.toleranceM]);
+  const key: unknown[] = [form, volume.zBottom, volume.zTop, resolved.marginPx, resolved.toleranceM];
+  const plane = volume.plane;
+  if (volumeOrientation(volume) === 'vertical' && plane !== undefined) key.push(['vertical', plane.origin[0], plane.origin[1], plane.headingDeg]);
+  return JSON.stringify(key);
 }
 
 /** 2D マスクの対象(データセットのフォルダ名と番号)→ 地点の鍵。無いデータセット・番号は null。 */

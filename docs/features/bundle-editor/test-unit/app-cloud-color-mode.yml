@@ -51,7 +51,7 @@ cases:
     input: |-
       頂点シェーダとフラグメントシェーダの原文(空白を 1 つにまとめる)
     expected: |-
-      1. 頂点シェーダに 'uniform int uColorMode;'・'uniform vec3 uDatasetColor;'・'attribute float aHighlight;'・'vColor = (uColorMode == 1 && aHighlight < 0.5) ? uDatasetColor : color;' がある。
+      1. 頂点シェーダに 'uniform int uColorMode;'・'uniform vec3 uDatasetColor;'・'attribute float aHighlight;'・'vColor = (uColorMode == 1 && aHighlight < 0.5 && aPreview < 0.5) ? uDatasetColor : color;' がある(aPreview は点群のプレビューの印。§4.53・UT-1074)。
       2. 'vColor = ' は 2 か所(上の行と、切り取りの外の 'vColor = vec3(0.0);')だけ。
       3. uDatasetColor に掛け算が無く、normal を使わない。フラグメントシェーダは 'gl_FragColor = vec4(vColor, 1.0);'。
 

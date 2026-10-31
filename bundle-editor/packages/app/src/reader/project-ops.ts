@@ -36,7 +36,7 @@ async function judge(path: string, bundle: BundleIdentity): Promise<ProjectState
   if (source.serial !== bundle.serial) fields.push('serial');
   if (fields.length > 0) return { kind: 'mismatch', defaultPath, path, fields };
   // 読み替え(core の §2.6)は MaskProject.load の中で済む。読み替えた後の値と、読み替えの結果を渡す(§5.37)。
-  const migration = project.migration === null ? null : { volumes: project.migration.volumes, panoramaFill: project.migration.panoramaFill };
+  const migration = project.migration === null ? null : { volumes: project.migration.volumes };
   return { kind: 'opened', defaultPath, path, value: JSON.parse(JSON.stringify(project.data)) as unknown, migration };
 }
 

@@ -1,4 +1,4 @@
-// renderer/view/cloud-material.ts(詳細設計 §4.23・§4.34・§4.48。test-unit/app-floors.yml の UT-761、app-cloud-crop.yml の UT-821、app-cloud-color-mode.yml の UT-1031・UT-1032)。
+// renderer/view/cloud-material.ts(詳細設計 §4.23・§4.34・§4.48。test-unit/app-floors.yml の UT-761、app-cloud-crop.yml の UT-821、app-cloud-color-mode.yml の UT-1031・UT-1032、app-cloud-process-preview.yml の UT-1074)。
 import { Color, Matrix4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_COLOR_MODE, CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor } from '../../../src/renderer/view/cloud-material.ts';
@@ -94,11 +94,24 @@ describe('UT-1032 頂点シェーダは uColorMode が 1 で強調の印の無�
     expect(src).toContain('uniform int uColorMode;');
     expect(src).toContain('uniform vec3 uDatasetColor;');
     expect(src).toContain('attribute float aHighlight;');
-    expect(src).toContain('vColor = (uColorMode == 1 && aHighlight < 0.5) ? uDatasetColor : color;');
+    expect(src).toContain('vColor = (uColorMode == 1 && aHighlight < 0.5 && aPreview < 0.5) ? uDatasetColor : color;');
     expect(src.match(/vColor = /g)).toHaveLength(2);
     expect(src).toContain('vColor = vec3(0.0);');
     // 陰影を付けない(色に掛ける値が無い)。フラグメントは vColor をそのまま出す。
     expect(src).not.toMatch(/uDatasetColor \*|\* uDatasetColor|normal/);
     expect(CLOUD_FRAGMENT_SHADER.replace(/\s+/g, ' ')).toContain('gl_FragColor = vec4(vColor, 1.0);');
+  });
+});
+
+describe('UT-1074 点群のプレビューの印 aPreview は無いノードで 0 と読み、2 の点を切り取りの空間の外へ置き、1 の点はデータセットの色でも頂点の色で描く', () => {
+  it('UT-1074 1. 既定の値と原文', () => {
+    const material = createCloudMaterial(createSharedUniforms(), 1, [0, 0, 0]);
+    expect((material.defaultAttributeValues as Record<string, number[]>)['aPreview']).toEqual([0]);
+    const src = CLOUD_VERTEX_SHADER.replace(/\s+/g, ' ');
+    expect(src).toContain('attribute float aPreview;');
+    expect(src).toContain('if (aPreview > 1.5) outside = true;');
+    expect(src).toContain('vColor = (uColorMode == 1 && aHighlight < 0.5 && aPreview < 0.5) ? uDatasetColor : color;');
+    // 印を見るのは外に置く判定と色の選び方の 2 か所だけ。
+    expect(src.match(/aPreview [<>]/g)).toHaveLength(2);
   });
 });

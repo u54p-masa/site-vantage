@@ -1,6 +1,7 @@
 // 点の材質(詳細設計 §4.23)。ノードごとに 1 つの ShaderMaterial を作り、同じシェーダの文字列で three のプログラムを共有させる。
 // 全ノードで共有する値は 1 つの { value } の組を全材質の uniforms に同じ参照で入れ、ノードの値(点の間隔 s・データセットの色)だけを材質ごとに持つ。
 // 点の色は共有の uColorMode で頂点の色とデータセットの色から選ぶ(§4.48)。強調の点(aHighlight が 1)はどちらでも頂点の色で描く。
+// 点群のプレビューの印 aPreview(§4.53。cloud-preview-apply.ts の PREVIEW_MARK)が 2 の点は描かず、1 の点(塗った点)はどちらでも頂点の色で描く。
 import { Color, Matrix4, ShaderMaterial, type IUniform } from 'three';
 import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from './point-size.ts';
 
@@ -76,11 +77,14 @@ uniform float uSpacing;
 uniform int uColorMode;
 uniform vec3 uDatasetColor;
 attribute float aHighlight;
+attribute float aPreview;
 varying vec3 vColor;
 ${ADAPTIVE_POINT_PX_GLSL}
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   bool outside = uClip && (world.z < uZMin || world.z >= uZMax);
+  // 点群のプレビューで落とす点(aPreview が 2)。
+  if (aPreview > 1.5) outside = true;
   if (uCrop) {
     // 箱の座標で 3 軸のどれかの絶対値が 1 を超えたら箱の外。
     vec3 c = (uCropInverse * world).xyz;
@@ -98,8 +102,8 @@ void main() {
   float depth = uOrtho ? 1.0 : -mv.z;
   float px = uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;
   gl_PointSize = px * uPixelRatio;
-  // データセットの色は単色(陰影なし)。強調の点は頂点の色(強調色)のまま。
-  vColor = (uColorMode == 1 && aHighlight < 0.5) ? uDatasetColor : color;
+  // データセットの色は単色(陰影なし)。強調の点とプレビューで塗った点は頂点の色のまま。
+  vColor = (uColorMode == 1 && aHighlight < 0.5 && aPreview < 0.5) ? uDatasetColor : color;
 }
 `;
 
@@ -118,8 +122,9 @@ export function createCloudMaterial(shared: SharedCloudUniforms, spacing: number
     fragmentShader: CLOUD_FRAGMENT_SHADER,
     vertexColors: true,
   });
-  // 強調の印の無いノードは 0 として読む(three が vertexAttrib1fv で入れる)。
+  // 強調の印・プレビューの印の無いノードは 0 として読む(three が vertexAttrib1fv で入れる)。
   (material.defaultAttributeValues as Record<string, number[]>)['aHighlight'] = [0];
+  (material.defaultAttributeValues as Record<string, number[]>)['aPreview'] = [0];
   return material;
 }
 

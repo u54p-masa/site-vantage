@@ -1,5 +1,6 @@
 // 編集から使うパノラマのマスクの口(詳細設計 §3.12・機能設計 §3.16)。書き出しと同じ見え・対象・ぼかしの 3 段(pano-mask.ts)を、
-// 重ね表示・当たりの数え上げ・プレビューの 3 つの口に分けて出す。どの口も渡されたボリュームを「ぼかす」として扱う。
+// 重ね表示・当たりの数え上げ・プレビューの 3 つの口に分けて出す。重ね表示と数え上げはパノラマへの処理を見ず、渡されたボリュームを
+// 当てるものとして扱う。プレビューは書き出しと同じく、それぞれのパノラマへの処理で当て、「無し」のボリュームを除く。
 // sharp を辿るので Electron の中では呼ばない(呼ぶのは CLI の mask-service だけ。詳細設計 §1.8 の不変条件)。
 import { throwIfAborted } from '../errors.ts';
 import { NVR_IMAGE_COUNT, slotOf, type NvrFormat } from '../nvr/layout.ts';
@@ -7,7 +8,8 @@ import { inCone, rayEntry } from './geometry.ts';
 import {
   assumeBaseTile,
   blurTile,
-  panoFillColor,
+  panoFillColors,
+  panoRanking,
   cameraInside,
   computeVisibility,
   decodeChecked,
@@ -129,6 +131,8 @@ export class PanoramaMaskSession {
         depth,
         volumes: computeVisibility(this.#pose, volumes, occlusion, top, depth),
         masks2d: [],
+        // 数え上げは処理を見ないので、順位は一覧の並び(当たりの印は順位によらず立つ)。
+        ranking: { volumeRanks: volumes.map((_, i) => i + 1), maskRanks: [], byRank: volumes.map((v, index) => ({ kind: 'volume' as const, index, process: v.panorama })) },
         volumeHit: volumes.map(() => false),
         maskHit: [],
       };
@@ -161,15 +165,17 @@ export class PanoramaMaskSession {
    * signal はタイルの区切りごとに見て、中断なら ABORTED。
    */
   async preview(
-    volumes: readonly PlannedVolume[],
+    allVolumes: readonly PlannedVolume[],
     masks2d: readonly PlannedMask2d[],
     settings: ExportSettings,
     options: { readonly signal?: AbortSignal } = {},
   ): Promise<PreviewTile[]> {
     const { format, depth } = this.#opened;
     throwIfAborted(options.signal);
+    const volumes = allVolumes.filter((v) => v.panorama.method !== 'none');
     if (volumes.length === 0 && masks2d.length === 0) return [];
     const topLevel = LEVEL_COUNT - 1;
+    const ranking = panoRanking(volumes, masks2d.length, settings);
     for (;;) {
       const top = levelOf(format, this.#base, topLevel);
       const stage: TargetStage = {
@@ -178,14 +184,15 @@ export class PanoramaMaskSession {
         depth,
         volumes: computeVisibility(this.#pose, volumes, settings.occlusion, top, depth),
         masks2d,
+        ranking,
         volumeHit: volumes.map(() => false),
         maskHit: masks2d.map(() => false),
       };
-      // fill の塗る色は書き出しと同じ関数で同じ色を求める(プレビューのタイルを書き出しの同じ番号のタイルとバイト一致させるため。§4.16)。
-      const fill = await panoFillColor(this.#opened, stage, this.#base, settings.panorama);
+      // べた塗りの塗る色は書き出しと同じ関数で同じ色を求める(プレビューのタイルを書き出しの同じ番号のタイルとバイト一致させるため。§4.16)。
+      const fills = await panoFillColors(this.#opened, stage, this.#base);
       throwIfAborted(options.signal);
-      if (fill instanceof Restart) {
-        this.#base = fill.base;
+      if (fills instanceof Restart) {
+        this.#base = fills.base;
         continue;
       }
       const out: PreviewTile[] = [];
@@ -200,7 +207,7 @@ export class PanoramaMaskSession {
           restart = decoded;
           break;
         }
-        const encoded = await blurTile(this.#opened, settings.panorama, tile, decoded, {}, fill);
+        const encoded = await blurTile(this.#opened, ranking, tile, decoded, {}, fills);
         throwIfAborted(options.signal);
         if (encoded === null) continue;
         out.push({ index: k, mime: decoded.format === 'webp' ? 'image/webp' : 'image/jpeg', data: encoded });

@@ -31,16 +31,15 @@ export type ProjectNotice =
 
 const toText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
 
-/** 読み替えの結果 → アプリの警告(パノラマの塗りつぶしの色が変わったときは PROJECT_MIGRATED_PANO_FILL。無ければ null)。 */
+/** 読み替えの結果 → アプリの警告 PROJECT_MIGRATED(読み替えていなければ null)。 */
 export function migrationWarning(migration: ProjectMigrationState | null): ProtocolError | null {
   if (migration === null) return null;
-  const code = migration.panoramaFill ? APP_WARNING_CODES.PROJECT_MIGRATED_PANO_FILL : APP_WARNING_CODES.PROJECT_MIGRATED;
-  return { code, params: { volumes: migration.volumes } };
+  return { code: APP_WARNING_CODES.PROJECT_MIGRATED, params: { volumes: migration.volumes } };
 }
 
 /** core の createEmpty と同じ中身。 */
 export function emptyProject(source: ProjectSource): unknown {
-  return { version: 1, source: { fileName: source.fileName, size: source.size, serial: source.serial }, volumes: [], masks2d: [], export: {} };
+  return { version: 2, source: { fileName: source.fileName, size: source.size, serial: source.serial }, volumes: [], masks2d: [], export: {} };
 }
 
 export class ProjectStore {
@@ -77,7 +76,7 @@ export class ProjectStore {
     for (const l of this.#resetListeners) l();
   }
 
-  /** 前の形の読み替えの警告を受ける(BundleSession が状態の欄の警告へ出す)。解除の関数を返す。 */
+  /** 版 1 の読み替えの警告を受ける(BundleSession が状態の欄の警告へ出す)。解除の関数を返す。 */
   onMigration(listener: (warning: ProtocolError | null) => void): () => void {
     this.#migrationListeners.add(listener);
     return () => this.#migrationListeners.delete(listener);
@@ -208,13 +207,16 @@ export class ProjectStore {
     this.#syncDirty();
   }
 
-  /** 開いた。読み替えた後の値を開いた時点の中身にするので、未保存の印は立たない(§5.37)。 */
+  /**
+   * 開いた。読み替えていなければ開いた値を保存した時点の中身にする。読み替えた値はファイルの中身と違うので、保存した時点の中身を
+   * どの値とも一致しない空の文字列にし、保存するまで未保存の印を立てる(機能設計 §3.8.1。取り消しの履歴は読み替えた値から始まる)。
+   */
   #setOpened(path: string, value: unknown, migration: ProjectMigrationState | null): void {
     this.kind.set('opened');
     this.path.set(path);
     this.value.set(value);
     this.#forceSaveAs = false;
-    this.#savedText.set(toText(value));
+    this.#savedText.set(migration === null ? toText(value) : '');
     this.#syncDirty();
     this.#notifyReset();
     this.#notifyMigration(migration);

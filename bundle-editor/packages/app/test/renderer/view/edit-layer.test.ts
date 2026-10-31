@@ -1,4 +1,4 @@
-// renderer/view/edit-layer.ts(詳細設計 §4.27・§4.39・§4.43。test-unit/app-edit-draft.yml の UT-715、app-pano-equirect.yml の UT-W305、app-volume-occlusion.yml の UT-941・UT-942・UT-950)。
+// renderer/view/edit-layer.ts(詳細設計 §4.27・§4.39・§4.43。test-unit/app-edit-draft.yml の UT-715、app-pano-equirect.yml の UT-W305、app-volume-occlusion.yml の UT-941・UT-942・UT-950、app-vertical-volume.yml の UT-1200・UT-1201)。
 // edit-icons.ts の canvas は空のテクスチャに差し替える(node に canvas が無いため)。
 import { describe, expect, it, vi } from 'vitest';
 import { Color, DoubleSide, LineSegments, Mesh, Points, PointsMaterial, Scene, ShaderMaterial, Texture, type Material, type Object3D } from 'three';
@@ -9,7 +9,8 @@ import { EDIT_COLORS } from '../../../src/renderer/edit/edit-look.ts';
 import { latLonPolylineToPlane } from '../../../src/renderer/view/equirect-plane.ts';
 import { A } from '../edit/fixtures.ts';
 import type { PlacedHandle } from '../../../src/renderer/edit/handles.ts';
-import { EditLayer, ORDER, type EditSceneState } from '../../../src/renderer/view/edit-layer.ts';
+import { axisScreenAngle, EditLayer, ORDER, volumeEdgeSegments, volumeFaceTriangles, type EditSceneState } from '../../../src/renderer/view/edit-layer.ts';
+import { horizontal, V1 } from '../edit/vertical-fixtures.ts';
 
 vi.mock('../../../src/renderer/view/edit-icons.ts', () => ({ iconTexture: () => new Texture() }));
 
@@ -281,5 +282,63 @@ describe('UT-950 点群の深度は辺と面の材質で同じ uniform を共有
       [6, 4],
     ]);
     layer.dispose();
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.58。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1200・UT-1201) ----
+
+describe('UT-1200 柱の辺と面は局所座標で組んでサイト座標にし、垂直では手前・奥の面と厚みの辺になる', () => {
+  const H1 = horizontal(
+    'H1',
+    {
+      type: 'polygon',
+      points: [
+        [1.75, 0],
+        [2.125, 0],
+        [2.125, 2],
+        [1.75, 2],
+      ],
+    },
+    1,
+    2,
+  );
+  const r = (p: readonly number[]): string => p.map((x) => Math.round(x * 1e9) / 1e9 + 0).join(',');
+  const segKey = ([a, b]: readonly [Vec3, Vec3]): string => [r(a), r(b)].sort().join('|');
+  const area = (tris: readonly Vec3[]): number => {
+    let sum = 0;
+    for (let i = 0; i + 2 < tris.length; i += 3) {
+      const [a, b, c] = [tris[i]!, tris[i + 1]!, tris[i + 2]!];
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      sum += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+    }
+    return sum;
+  };
+
+  it('UT-1200 1〜3', () => {
+    const want = new Set<string>();
+    const yz = [
+      [0, 1],
+      [2, 1],
+      [2, 2],
+      [0, 2],
+    ] as const;
+    for (const x of [1.75, 2.125]) yz.forEach(([y, z], i) => want.add(segKey([[x, y, z], [x, yz[(i + 1) % 4]![0], yz[(i + 1) % 4]![1]]])));
+    for (const [y, z] of yz) want.add(segKey([[1.75, y, z], [2.125, y, z]]));
+    const edges = volumeEdgeSegments(V1);
+    expect(new Set(edges.map(segKey))).toEqual(want);
+    expect(want.size).toBe(12);
+    const corners = new Set(['1.75', '2.125'].flatMap((x) => yz.map(([y, z]) => `${x},${y},${z}`)));
+    const tris = volumeFaceTriangles(V1);
+    expect(tris.every((p) => corners.has(r(p)))).toBe(true);
+    expect(Math.abs(area(tris) - 6.25)).toBeLessThanOrEqual(1e-12);
+    expect(new Set(volumeEdgeSegments(H1).map(segKey))).toEqual(want);
+    expect(Math.abs(area(volumeFaceTriangles(H1)) - area(tris))).toBeLessThanOrEqual(1e-12);
+  });
+});
+
+describe('UT-1201 厚みの矢印の角は画面の 2 点の向きで、2 点の距離が 1 px 未満なら null', () => {
+  it('UT-1201 1', () => {
+    expect([axisScreenAngle([100, 100], [110, 100]), axisScreenAngle([100, 100], [100, 90]), axisScreenAngle([100, 100], [100.5, 100.5]), axisScreenAngle([100, 100], [101, 100])]).toEqual([0, -Math.PI / 2, null, 0]);
   });
 });

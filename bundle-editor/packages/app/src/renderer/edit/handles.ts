@@ -1,7 +1,7 @@
 // ハンドルの並び・当たり・ドラッグの式(詳細設計 §4.26・機能設計 §2.19・§2.20)。式は mmview2 の pc-hide-volume/ から写し、
 // 自己交差の判定だけは写さず core の isSelfIntersecting を使う(書き出しと同じ判定にするため。詳細設計 §1.8)。
 // 位置はサイト座標(3D)か [緯度, 経度](2D)。画面の投影は呼ぶ側(ビュー)が行う。
-import { rectPolygon, type Mask2d, type Point2, type Vec3, type Volume } from '@bundle-editor/core/geometry';
+import { frameOf, fromLocal, rectPolygon, volumeOrientation, type Mask2d, type Point2, type Vec3, type Volume } from '@bundle-editor/core/geometry';
 import { finalizeVolume, MIN_HEIGHT, MIN_RECT_SIDE, round3, roundAngle } from './mask-ops.ts';
 import { lonDelta, wrapLon, type LonMode } from './placement.ts';
 
@@ -26,10 +26,11 @@ export type Handle =
 /** 当たりの順(先が勝つ)。 */
 const ORDER: readonly Handle['kind'][] = ['vertex', 'midpoint', 'corner', 'edge', 'rotate', 'height', 'body'];
 
-/** ハンドルとその位置(3D はサイト座標、2D は [緯度, 経度, 0])。 */
+/** ハンドルとその位置(3D はサイト座標、2D は [緯度, 経度, 0])。axis は垂直のボリュームの厚みのハンドルの向き(サイト座標の法線。§4.58)。 */
 export interface PlacedHandle {
   readonly handle: Handle;
   readonly position: Vec3;
+  readonly axis?: Vec3;
 }
 
 const mid = (a: Point2, b: Point2): Point2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -39,37 +40,69 @@ export function rectCorners(shape: Extract<Volume['shape'], { type: 'rect' }>): 
   return rectPolygon([shape.center[0], shape.center[1]], shape.width, shape.depth, shape.rotationDeg);
 }
 
-/** ボリュームのハンドルの並び。 */
+/** 押す面の w(詳細設計 §4.57): 水平は底面(zBottom)、垂直は手前の面(zTop)。 */
+export function faceW(volume: Volume): number {
+  return volumeOrientation(volume) === 'vertical' ? volume.zTop : volume.zBottom;
+}
+
+/** 高さ・厚みのハンドルを通る軸(局所座標の形の中心の (u, v)。rect は中心、polygon は頂点の平均)。 */
+export function heightAxis(volume: Volume): Point2 {
+  const s = volume.shape;
+  if (s.type === 'rect') return [s.center[0], s.center[1]];
+  return [s.points.reduce((sum, p) => sum + p[0], 0) / s.points.length, s.points.reduce((sum, p) => sum + p[1], 0) / s.points.length];
+}
+
+/**
+ * ボリュームのハンドルの並び(詳細設計 §4.57)。局所座標で並べて fromLocal でサイト座標にして返す。角・辺・頂点・中点は押す面(faceW)の上、
+ * 高さ・厚みは形の中心の上面・底面(垂直は手前・奥の面)。回転は、水平の矩形は手前の辺(辺 0)の真ん中から外へ、垂直は局所座標の外接矩形の
+ * 右(u が最大)の辺から外へ、高さ(v)の中央に置く(水平の多角形は持たない)。垂直の厚みのハンドルは向き axis(サイト座標の法線)を持つ。
+ */
 export function volumeHandles(volume: Volume): PlacedHandle[] {
-  const z = volume.zBottom;
+  const vertical = volumeOrientation(volume) === 'vertical';
+  const frame = frameOf(volume);
+  const z = faceW(volume);
   const out: PlacedHandle[] = [];
-  let center: Point2;
+  const at = (u: number, v: number, w: number): Vec3 => fromLocal(frame, [u, v, w]);
+  let outline: Point2[];
   if (volume.shape.type === 'rect') {
     const s = volume.shape;
     const corners = rectCorners(s);
-    corners.forEach((c, index) => out.push({ handle: { kind: 'corner', index }, position: [c[0], c[1], z] }));
+    outline = corners;
+    corners.forEach((c, index) => out.push({ handle: { kind: 'corner', index }, position: at(c[0], c[1], z) }));
     corners.forEach((c, index) => {
       const m = mid(c, corners[(index + 1) % 4] as Point2);
-      out.push({ handle: { kind: 'edge', index }, position: [m[0], m[1], z] });
+      out.push({ handle: { kind: 'edge', index }, position: at(m[0], m[1], z) });
     });
-    // 回転: 手前の辺(辺 0)の真ん中から外へ。
-    const e = mid(corners[0] as Point2, corners[1] as Point2);
-    const nx = e[0] - s.center[0];
-    const ny = e[1] - s.center[1];
-    const n = Math.hypot(nx, ny) || 1;
-    out.push({ handle: { kind: 'rotate' }, position: [e[0] + (nx / n) * ROTATE_OFFSET_M, e[1] + (ny / n) * ROTATE_OFFSET_M, z] });
-    center = [s.center[0], s.center[1]];
+    if (!vertical) {
+      // 回転: 手前の辺(辺 0)の真ん中から外へ。
+      const e = mid(corners[0] as Point2, corners[1] as Point2);
+      const nx = e[0] - s.center[0];
+      const ny = e[1] - s.center[1];
+      const n = Math.hypot(nx, ny) || 1;
+      out.push({ handle: { kind: 'rotate' }, position: [e[0] + (nx / n) * ROTATE_OFFSET_M, e[1] + (ny / n) * ROTATE_OFFSET_M, z] });
+    }
   } else {
     const pts = volume.shape.points;
-    pts.forEach((p, index) => out.push({ handle: { kind: 'vertex', index }, position: [p[0], p[1], z] }));
+    outline = pts.map((p): Point2 => [p[0], p[1]]);
+    pts.forEach((p, index) => out.push({ handle: { kind: 'vertex', index }, position: at(p[0], p[1], z) }));
     pts.forEach((p, index) => {
       const m = mid(p, pts[(index + 1) % pts.length] as Point2);
-      out.push({ handle: { kind: 'midpoint', index }, position: [m[0], m[1], z] });
+      out.push({ handle: { kind: 'midpoint', index }, position: at(m[0], m[1], z) });
     });
-    center = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
   }
-  out.push({ handle: { kind: 'height', which: 'top' }, position: [center[0], center[1], volume.zTop] });
-  out.push({ handle: { kind: 'height', which: 'bottom' }, position: [center[0], center[1], volume.zBottom] });
+  if (vertical) {
+    // 回転: 局所座標の外接矩形の右の辺から外へ、高さの中央(手前から見た右が +u。e_w = e_u × e_v)。
+    const us = outline.map((p) => p[0]);
+    const vs = outline.map((p) => p[1]);
+    out.push({ handle: { kind: 'rotate' }, position: at(Math.max(...us) + ROTATE_OFFSET_M, (Math.min(...vs) + Math.max(...vs)) / 2, z) });
+  }
+  const [cu, cv] = heightAxis(volume);
+  // 法線 e_w = (sin h, −cos h, 0)。x + 0・0 − x で −0 を出さない。
+  const axis: Vec3 | null = frame === null ? null : [frame.sin + 0, 0 - frame.cos, 0];
+  for (const which of ['top', 'bottom'] as const) {
+    const position = at(cu, cv, which === 'top' ? volume.zTop : volume.zBottom);
+    out.push(axis === null ? { handle: { kind: 'height', which }, position } : { handle: { kind: 'height', which }, position, axis });
+  }
   return out;
 }
 
@@ -140,13 +173,14 @@ export function pickHandle(handles: readonly ScreenHandle[], cursor: readonly [n
   return null;
 }
 
-// ---- 3D ボリュームのドラッグ(床の面の上の点で動かす。押した時点のボリュームと押した点・今の点から新しいボリュームを作る) ----
+// ---- 3D ボリュームのドラッグ(押す面の上の点で動かす。押した時点のボリュームと押した点・今の点から新しいボリュームを作る) ----
+// 式は局所座標の値で動かす(水平は局所 = サイト)。ビューは視線を局所座標へ直してから渡す(詳細設計 §4.57)。
 
 export interface DragInput {
   /** 押した時点のボリューム。 */
   readonly volume: Volume;
   readonly handle: Handle;
-  /** 押した点と今の点(押した時点の底面の高さの水平面の上)。 */
+  /** 押した点と今の点(押した時点の押す面(faceW)の上の局所座標の (u, v))。 */
   readonly start: Point2;
   readonly current: Point2;
   readonly shift?: boolean;
@@ -227,8 +261,9 @@ export function dragVolume(input: DragInput): Volume {
 }
 
 /**
- * 高さのハンドル: ハンドルを通る鉛直線の上で、カメラからの視線に最も近い点の高さにする(下限で止める)。
- * 視線と鉛直の成す角が 15° 未満なら null(呼ぶ側が画面の上下の移動量で heightFromScreen を使う)。
+ * 高さのハンドル: ハンドルを通る鉛直線(局所座標の w の直線)の上で、カメラからの視線に最も近い点の高さにする(下限で止める)。
+ * 視線と鉛直(垂直のボリュームは面の法線)の成す角が 15° 未満なら null(呼ぶ側が画面の上下の移動量で heightFromScreen を使う)。
+ * axisXY・rayOrigin・rayDir は局所座標の値(水平はサイト座標のまま)。
  */
 export function dragHeight(volume: Volume, which: 'top' | 'bottom', axisXY: Point2, rayOrigin: Vec3, rayDir: Vec3): Volume | null {
   const n = Math.hypot(rayDir[0], rayDir[1], rayDir[2]);

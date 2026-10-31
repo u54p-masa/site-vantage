@@ -18,7 +18,7 @@ import { fakeProjectDeps } from './fakes.ts';
 const P = '/d/s.mask.json';
 const SOURCE = { fileName: 's.bundle', size: 10, serial: '1' };
 const OUT = '/d/s_masked.bundle';
-const FORM = { method: 'gaussian', strengthDeg: 1, fillColor: null, strengthCm: 5 } as const;
+const FORM = { method: 'gaussian', strengthDeg: 1, fillColor: null, strengthCm: 5, cloudFillColor: null } as const;
 const summaryOf = (name: string): BundleSummary => ({
   bundle: { path: `/d/${name}.bundle`, fileName: `${name}.bundle`, size: 10, serial: '1', siteName: '' },
   datasets: [],
@@ -328,7 +328,7 @@ describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開
 
   it('UT-W179 3. 設定を変えた submit は書き出し設定に書き込んで保存してから検査する', async () => {
     const w = world();
-    await w.exportSession.submit({ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000', strengthCm: 5 }, OUT);
+    await w.exportSession.submit({ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000', strengthCm: 5, cloudFillColor: null }, OUT);
     const written = w.project.value() as ProjectValue;
     expect([written.export['panorama'], written.export['pointCloud']]).toEqual([{ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000' }, undefined]);
     expect(w.log.slice(0, 2)).toEqual(['save', `check /d/s.bundle ${P} ${OUT}`]);

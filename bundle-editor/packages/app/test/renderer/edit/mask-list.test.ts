@@ -1,4 +1,4 @@
-// renderer/edit/mask-list.ts(詳細設計 §4.26・§5.23。test-unit/app-edit.yml の UT-613・UT-614、app-edit-branches.yml の UT-W173)。
+// renderer/edit/mask-list.ts(詳細設計 §4.26・§5.23。test-unit/app-edit.yml の UT-613・UT-614、app-edit-branches.yml の UT-W173、app-vertical-volume.yml の UT-1196)。
 import { describe, expect, it } from 'vitest';
 import type { Mask2d, Vec3, Volume } from '@bundle-editor/core/geometry';
 import { mask2dCenter, maskListItems, panoMarks, volumeCamera, type CountResult } from '../../../src/renderer/edit/mask-list.ts';
@@ -6,6 +6,7 @@ import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
 import { volumeShapeKey } from '../../../src/shared/edit-keys.ts';
 import type { BundleSummary } from '../../../src/shared/summary.ts';
 import { A, B, M, near, t, v0 } from './fixtures.ts';
+import { V1, withoutOrientation } from './vertical-fixtures.ts';
 
 const pano = (index: number) => ({ key: `0/${String(index).padStart(5, '0')}`, dataset: 0, index, name: String(index).padStart(5, '0') });
 const SUMMARY = { datasets: [{ position: 0, folder: 'ds-a', displayName: 'DS A' }], panoramas: [pano(0), pano(1), pano(2)] } as unknown as Pick<
@@ -15,7 +16,7 @@ const SUMMARY = { datasets: [{ position: 0, folder: 'ds-a', displayName: 'DS A' 
 const [P, Q, R] = ['0/00000', '0/00001', '0/00002'];
 
 describe('UT-613 一覧の項目はボリュームの後に 2D マスクを並べ、効く範囲と左の一覧の「● N」は今の鍵の数え上げの結果から作る', () => {
-  const value: ProjectValue = { ...v0(), volumes: [A, { ...B, panorama: 'none' }], masks2d: [M] };
+  const value: ProjectValue = { ...v0(), volumes: [A, { ...B, panorama: { method: 'none', strengthDeg: 1, fillColor: '#808080' } }], masks2d: [M] };
   const keyOf = (v: Volume) => volumeShapeKey(v, value.export.occlusion);
   const counts = new Map<string, CountResult>([
     [keyOf(A), { done: 4, total: 4, found: new Set([P!, Q!]) }],
@@ -26,7 +27,7 @@ describe('UT-613 一覧の項目はボリュームの後に 2D マスクを並�
     const items = maskListItems(value, counts, SUMMARY, 'available', t);
     expect(items.map((i) => i.id)).toEqual(['A', 'B', 'M']);
     expect(items[2]!.name).toBe('2D マスク 1');
-    expect(items.map((i) => i.range)).toEqual(['写る 2 枚', '数え中 1 / 4(当てない)', 'DS A / 00000']);
+    expect(items.map((i) => i.range)).toEqual(['写る 2 枚', '数え中 1 / 4(パノラマ: 無し)', 'DS A / 00000']);
     const empty = new Map(counts);
     empty.set(keyOf(A), { done: 4, total: 4, found: new Set() });
     expect(maskListItems(value, empty, SUMMARY, 'available', t)[0]!.range).toBe('写らない');
@@ -134,41 +135,68 @@ describe('UT-W173 一覧の残りの枝: 要約に無い地点とデータセッ
   });
 });
 
-describe('UT-918 一覧の処理の表記は点群への処理 4 つとパノラマへの処理 2 つの 8 通りを「・」でつなぎ、ツールチップは「点群: 〜 / パノラマ: 〜」', () => {
+describe('UT-918 一覧の処理の表記は点群への処理 4 つとパノラマへの処理 4 つの 16 通りを「・」でつなぎ、ツールチップは値を添えた「点群: 〜 / パノラマ: 〜」、2D マスクは書き出し設定の方式と値', () => {
+  const CLOUD = ['cut', 'blur', 'mosaic', 'fill'] as const;
+  const PANO = ['gaussian', 'mosaic', 'fill', 'none'] as const;
+  const itemOf = (cloud: (typeof CLOUD)[number], pano: (typeof PANO)[number]) => {
+    const volume: Volume = {
+      ...A,
+      pointCloud: { method: cloud, strengthCm: 12, fillColor: 'average' },
+      panorama: { method: pano, strengthDeg: 2.5, fillColor: '#010203' },
+    };
+    return maskListItems({ ...v0(), volumes: [volume], masks2d: [] }, new Map(), SUMMARY, 'unavailable', t)[0]!;
+  };
+  const cloudName = ['切り取り', 'ぼかす', 'モザイク', 'べた塗り'];
+  const panoName = ['ぼかす', 'モザイク', 'べた塗り', '無し'];
+
   it('UT-918 1', () => {
-    const texts: string[] = [];
-    for (const pointCloud of ['cut', 'blur', 'mosaic', 'fill'] as const) {
-      for (const panorama of ['blur', 'none'] as const) {
-        const value: ProjectValue = { ...v0(), volumes: [{ ...A, pointCloud, panorama }], masks2d: [] };
-        texts.push(maskListItems(value, new Map(), SUMMARY, 'unavailable', t)[0]!.process);
-      }
-    }
-    expect(texts).toEqual([
-      '切り取り・ぼかす',
-      '切り取り・当てない',
-      'ぼかす・ぼかす',
-      'ぼかす・当てない',
-      'モザイク・ぼかす',
-      'モザイク・当てない',
-      'べた塗り・ぼかす',
-      'べた塗り・当てない',
-    ]);
+    const texts = CLOUD.flatMap((c) => PANO.map((p) => itemOf(c, p).process));
+    expect(texts).toEqual(cloudName.flatMap((c) => panoName.map((p) => `${c}・${p}`)));
   });
 
   it('UT-918 2', () => {
     const tips: string[] = [];
     const ranges: string[] = [];
-    for (const pointCloud of ['cut', 'blur', 'mosaic', 'fill'] as const) {
-      for (const panorama of ['blur', 'none'] as const) {
-        const value: ProjectValue = { ...v0(), volumes: [{ ...A, pointCloud, panorama }], masks2d: [] };
-        const item = maskListItems(value, new Map(), SUMMARY, 'unavailable', t)[0]!;
+    for (const c of CLOUD) {
+      for (const p of PANO) {
+        const item = itemOf(c, p);
         tips.push(item.tooltip.split('\n')[0]!);
         ranges.push(item.tooltip.split('\n').slice(1).join('\n') === item.range ? 'ok' : item.tooltip);
       }
     }
-    const pc = ['切り取り', 'ぼかす', 'モザイク', 'べた塗り'];
-    const pano = ['ぼかす', '当てない'];
-    expect(tips).toEqual(pc.flatMap((p) => pano.map((q) => `点群: ${p} / パノラマ: ${q}`)));
-    expect(ranges).toEqual(Array.from({ length: 8 }, () => 'ok'));
+    const cloudValue = ['切り取り', 'ぼかす 12 cm', 'モザイク 12 cm', 'べた塗り 平均色'];
+    const panoValue = ['ぼかす 2.5°', 'モザイク 2.5°', 'べた塗り #010203', '無し'];
+    expect(tips).toEqual(cloudValue.flatMap((c) => panoValue.map((p) => `点群: ${c} / パノラマ: ${p}`)));
+    expect(ranges).toEqual(Array.from({ length: 16 }, () => 'ok'));
+  });
+
+  it('UT-918 3', () => {
+    const mask2d = (exportValue: ProjectValue['export']) => maskListItems({ ...v0(), volumes: [], masks2d: [M], export: exportValue }, new Map(), SUMMARY, 'available', t)[0]!;
+    const rows = [{}, { panorama: { method: 'mosaic', strengthDeg: 0.5 } }, { panorama: { method: 'fill', fillColor: 'average' } }, { panorama: { method: 'fill', fillColor: '#ABCDEF' } }].map(
+      (e) => {
+        const item = mask2d(e as ProjectValue['export']);
+        return [item.process, item.tooltip.split('\n')[0]];
+      },
+    );
+    expect(rows).toEqual([
+      ['ぼかす', 'パノラマ: ぼかす 1.0°'],
+      ['モザイク', 'パノラマ: モザイク 0.5°'],
+      ['べた塗り', 'パノラマ: べた塗り 平均色'],
+      ['べた塗り', 'パノラマ: べた塗り #abcdef'],
+    ]);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.59。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1196) ----
+
+describe('UT-1196 一覧の項目はボリュームに向きを、2D マスクに null を持つ', () => {
+  it('UT-1196 1', () => {
+    const value: ProjectValue = { ...v0(), volumes: [withoutOrientation(A), V1], masks2d: [M] };
+    const items = maskListItems(value, new Map(), SUMMARY, 'available', t);
+    expect(items.map((i) => [i.kind, i.orientation])).toEqual([
+      ['volume', 'horizontal'],
+      ['volume', 'vertical'],
+      ['mask2d', null],
+    ]);
   });
 });

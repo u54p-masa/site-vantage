@@ -8,6 +8,7 @@ import { NavigationService } from '../services/navigation.service.ts';
 import { CloudViewService } from '../services/cloud-view.service.ts';
 import { OverlayService } from '../services/overlay.service.ts';
 import { PreviewService } from '../services/preview.service.ts';
+import { CloudPreviewService } from '../services/cloud-preview.service.ts';
 import { ExportDialog } from './export-dialog.ts';
 import { AppInfoService } from '../services/app-info.service.ts';
 import { BRIDGE } from '../app.config.ts';
@@ -93,6 +94,7 @@ export class AppShell {
   readonly #overlay = inject(OverlayService);
   readonly #hits = inject(HitCountService);
   readonly #preview = inject(PreviewService);
+  readonly #cloudPreview = inject(CloudPreviewService);
   protected readonly exporter = inject(ExportSession);
   protected readonly cloudView = inject(CloudViewService);
   protected readonly warningsOpen = signal(false);
@@ -173,6 +175,7 @@ export class AppShell {
         this.#overlay.valueChanged();
         this.#hits.valueChanged();
         this.#preview.refresh();
+        this.#cloudPreview.refresh();
       });
     });
     // 地点と表示: パノラマ表示で最下段を出した後に重ね表示を求め、ほかでは捨てる。プレビューは今の地点で作り直す。
@@ -206,6 +209,11 @@ export class AppShell {
         });
       }
     });
+    // 点群のプレビューは bundle ごと(開く・開き直す・閉じるで OFF にして塗り方の控えを捨てる。詳細設計 §5.43)。
+    effect(() => {
+      this.#session.summary();
+      untracked(() => this.#cloudPreview.reset());
+    });
     // ヘルパーの状態(後半で読み取りプロセスの知らせにつなぐ。今は ExportSession の値)。
     effect(() => {
       const state = this.exporter.serviceState();
@@ -213,6 +221,7 @@ export class AppShell {
         this.#overlay.setServiceState(state);
         this.#hits.setServiceState(state);
         this.#preview.setServiceState(state);
+        this.#cloudPreview.setServiceState(state);
       });
     });
     effect(() => {

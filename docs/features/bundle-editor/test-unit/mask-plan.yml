@@ -15,10 +15,10 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
-      正しい最小のプロジェクト(project.yml の冒頭)の export を次にして validateProject に渡す: a. {} b. panorama { method: gaussian, strengthDeg: 5 } c. strengthDeg 5.000001 d. strengthDeg 0 e. strengthDeg −1 f. { method: fill, strengthDeg: 6 } g. method blur h. pointCloud { color: red } i. occlusion { marginPx: 0, toleranceM: 0 } j. marginPx 1.5 k. marginPx −1 l. toleranceM −0.1 m. g・h・j・l を同時に
+      正しい最小のプロジェクト(project.yml の冒頭)の export を次にして validateProject に渡す: a. {} b. panorama { method: gaussian, strengthDeg: 5 } c. strengthDeg 5.000001 d. strengthDeg 0 e. strengthDeg −1 f. { method: fill, strengthDeg: 6 } g. method blur h. pointCloud { fillColor: red } i. occlusion { marginPx: 0, toleranceM: 0 } j. marginPx 1.5 k. marginPx −1 l. toleranceM −0.1 m. g・h・j・l を同時に
     expected: |-
       1. 通るのは a・b・i だけ。
-      2. 違反の issues の位置の集合が c・d・e・f は { export.panorama.strengthDeg }、g は { export.panorama.method }、h は { export.pointCloud.color }、j・k は { export.occlusion.marginPx }、l は { export.occlusion.toleranceM }、m は 4 つの位置と完全一致する(どれも PROJECT_INVALID)。
+      2. 違反の issues の位置の集合が c・d・e・f は { export.panorama.strengthDeg }、g は { export.panorama.method }、h は { export.pointCloud.fillColor }、j・k は { export.occlusion.marginPx }、l は { export.occlusion.toleranceM }、m は 4 つの位置と完全一致する(どれも PROJECT_INVALID)。
 
   - id: UT-231
     type: blackbox
@@ -50,7 +50,7 @@ cases:
       合成 bundle K と 2D マスク 1 つのプロジェクトで、export を a. {} b. { panorama: { method: mosaic } } c. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" } } d. { panorama: { method: gaussian, strengthDeg: 5, fillColor: "average" }, pointCloud: { strengthCm: 30 }, occlusion: { marginPx: 0, toleranceM: 0 } } にして計画を作る。
     expected: |-
       1. 計画の設定(method・strengthDeg・fillColor・strengthCm・marginPx・toleranceM)が a (gaussian, 1.0, #808080, 5, 2, 0.1)、b (mosaic, 1.0, #808080, 5, 2, 0.1)、c (fill, null, #abcdef, 5, 2, 0.1)、d (gaussian, 5, average, 30, 0, 0)。
-      2. EXPORT_DEFAULTS の値が a の値(strengthDeg は gaussian 1.0・mosaic 1.0、fillColor #808080、strengthCm 5)と一致する。
+      2. EXPORT_DEFAULTS の値が a の値(strengthDeg は gaussian 1.0・mosaic 1.0、fillColor #808080、strengthCm 5、点群の fillColor #808080)と一致する。
 
   - id: UT-233
     type: blackbox
@@ -88,7 +88,7 @@ cases:
 
   - id: UT-235
     type: blackbox
-    title: "開くパノラマは「ぼかす」のボリュームがあれば nvr の有る全部(hidden を含む)、無ければ 2D マスクの対象だけ"
+    title: "開くパノラマはパノラマへの処理が「無し」以外のボリュームがあれば nvr の有る全部(hidden を含む)、無ければ 2D マスクの対象だけ"
     origin: agent
     status: active
     priority: high
@@ -100,7 +100,7 @@ cases:
       合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で: a. panorama blur のボリューム 1 つ b. panorama none のボリューム 1 つと 2D マスク(対象 d0 の 2) c. panorama none のボリュームだけ d. 2D マスクだけ(対象 d0 の 0 と d0 の 0 の 2 つ)
     expected: |-
       1. 開くパノラマの集合が a は d0 の 0・1・2 と d1 の 0、b は d0 の 2、c は空、d は d0 の 0 と完全一致する。
-      2. a の各パノラマに渡す姿勢が PanoramaInfo の sitePosition・siteQuaternion と等しく、ボリュームは「ぼかす」のものだけ。
+      2. a の各パノラマに渡す姿勢が PanoramaInfo の sitePosition・siteQuaternion と等しく、ボリュームはパノラマへの処理が「無し」以外のものだけ。
 
   - id: UT-236
     type: blackbox
@@ -120,7 +120,7 @@ cases:
 
   - id: UT-237
     type: blackbox
-    title: "色の集計の候補は、候補ノードのうち blur・mosaic のボリュームか、fillColor が average のときの fill のボリュームと交わるものだけ"
+    title: "色の集計の候補は、候補ノードのうち点群への処理が blur・mosaic のボリュームか、fillColor が average の fill のボリュームと交わるものだけ"
     origin: agent
     status: active
     priority: normal
@@ -129,7 +129,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
-      UT-236 の bundle で、ボリューム V1 cut 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5・V2 柱 [7,7.5] × [7,7.5] z 7〜7.5 を持ち、V2 の pointCloud と export.panorama.fillColor を a. fill・average b. fill・省く(#808080) c. blur・省く d. mosaic・省く e. cut・average にする。
+      UT-236 の bundle で、ボリューム V1 cut 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5・V2 柱 [7,7.5] × [7,7.5] z 7〜7.5 を持ち、V2 の pointCloud の方式と色(method・fillColor)を a. fill・average b. fill・省く(#808080) c. blur・省く d. mosaic・省く e. cut・average にする。
     expected: |-
       1. 候補ノードはどれも { r, r0, r00, r7 }。
       2. 集計の候補が a・c・d は { r, r7 }、b・e は空。

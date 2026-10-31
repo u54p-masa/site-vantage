@@ -4,16 +4,19 @@
 // 材質はノードごとの ShaderMaterial(cloud-material.ts)で、点の大きさ・階の切り取りは共有の uniform を書き換えるだけにする。
 // 点群を消したデータセット(§4.45)は選び直し・重み・床の点・強調・点数から外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 点の色の選び方とデータセットの色(§4.48)は uniform を書き換えるだけで、ノードを読み直さない。
+// 点群のプレビュー(§4.53)は描いているノードの色の配列を差し替え用に作り(元は残す)、落とす点には印 aPreview を付ける。ノードを読み直さない。
 import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
 import { BufferAttribute, BufferGeometry, Group, Matrix4, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
+import type { CloudPreviewJudge } from '@bundle-editor/core/geometry';
 import type { CloudPrepared } from '../../shared/protocol.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
 import { BUDGET_DEFAULT } from '../services/cloud-settings.service.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { colorOfDataset } from '../services/dataset-style.ts';
 import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
+import { previewNodeColors } from './cloud-preview-apply.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS } from './constants.ts';
 import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
 import { LodSelector, datasetWeights, type FloorClip, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
@@ -86,6 +89,9 @@ export class CloudView {
   readonly #uploaded = new Set<string>();
   #time = 0;
   #active = false;
+  /** 点群のプレビューの判定(null は OFF)と、判定を替えるたびに進める世代(ノードに当てた世代を userData に持つ)。 */
+  #preview: CloudPreviewJudge | null = null;
+  #previewGeneration = 0;
 
   /** selector は試験で差し替える(既定は LodSelector)。 */
   constructor(scene: Scene, client: () => ReaderClient | null, events: CloudViewEvents, selector: Pick<LodSelector, 'select'> = new LodSelector()) {
@@ -234,7 +240,10 @@ export class CloudView {
     this.#time++;
     this.#cache.touch(selectedKeys, this.#time);
     this.#cancelLoads((k) => !selectedKeys.has(k));
-    for (const n of this.#cache.values()) n.value.visible = selectedKeys.has(n.key) && this.#uploaded.has(n.key);
+    for (const n of this.#cache.values()) {
+      n.value.visible = selectedKeys.has(n.key) && this.#uploaded.has(n.key);
+      if (n.value.visible && this.#preview !== null) this.#syncPreview(n.key, n.value);
+    }
     for (const removed of this.#cache.evict(this.#budget, selectedKeys)) this.#disposeNode(removed.key, removed.value);
     this.#applySpacings();
     this.#pump();
@@ -268,6 +277,7 @@ export class CloudView {
       if (n === undefined) continue;
       this.#uploaded.add(k);
       n.value.visible = this.#active && selectedKeys.has(k) && !this.#hiddenKey(k);
+      if (n.value.visible && this.#preview !== null) this.#syncPreview(k, n.value);
     }
     this.#applySpacings();
     this.#stats();
@@ -404,6 +414,8 @@ export class CloudView {
    * null で元の色へ戻す(元の色の配列は持ったまま差し替える)。描いていないノードと消したデータセットのノードは元の色へ戻す(§4.45)。
    */
   highlight(request: ((positions: Float32Array, min: Vec3, rotation: readonly number[], translation: readonly number[]) => Promise<Uint8Array>) | null): void {
+    // 点群のプレビューの間は強調を止める(§4.53)。
+    if (this.#preview !== null) request = null;
     const generation = ++this.#highlightGeneration;
     for (const n of this.#cache.values()) {
       const points = n.value;
@@ -438,7 +450,69 @@ export class CloudView {
     }
   }
 
+  /**
+   * 点群のプレビューの判定を替える(§4.53)。判定を当てるときは先に強調を止め、世代を進めて、描いているノードにすぐ当てる
+   * (描いていないノードは描くときに当てる)。null で全ノードを元の色と点へ戻す。
+   */
+  setCloudPreview(judge: CloudPreviewJudge | null): void {
+    if (judge !== null) this.highlight(null);
+    this.#preview = judge;
+    this.#previewGeneration++;
+    for (const n of this.#cache.values()) {
+      if (judge === null) {
+        this.#restorePreview(n.value);
+        delete n.value.userData['previewGeneration'];
+      } else if (n.value.visible) {
+        this.#syncPreview(n.key, n.value);
+      }
+    }
+    this.#events.changed();
+  }
+
+  /**
+   * ノードに今の世代の判定を当てる(当て済みなら何もしない)。ノードの箱をサイト座標へ写した箱がどのボリュームとも交わらなければ点を見ずに元へ戻す。
+   * 差し替える色は元の色の配列から作り、元の配列は userData の previewOriginalColor に残す。
+   */
+  #syncPreview(k: string, points: Points): void {
+    const judge = this.#preview;
+    if (judge === null || points.userData['previewGeneration'] === this.#previewGeneration) return;
+    points.userData['previewGeneration'] = this.#previewGeneration;
+    const group = points.parent;
+    const [dataset, name] = splitKey(k);
+    const tree = this.#trees.get(dataset);
+    const original = (points.userData['previewOriginalColor'] as BufferAttribute | undefined) ?? (points.geometry.getAttribute('color') as BufferAttribute);
+    const e = group?.matrix.elements;
+    const result =
+      group === null || tree === undefined || e === undefined || !judge.intersects(siteBox(nodeBox(tree.rootBox, name), group.matrix))
+        ? null
+        : previewNodeColors(
+            points.geometry.getAttribute('position').array as ArrayLike<number>,
+            [points.position.x, points.position.y, points.position.z],
+            { rotation: [e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!], translation: [e[12]!, e[13]!, e[14]!] },
+            original.array as ArrayLike<number>,
+            original.normalized ? 255 : 1,
+            judge,
+          );
+    if (result === null) {
+      this.#restorePreview(points);
+      return;
+    }
+    points.userData['previewOriginalColor'] = original;
+    points.geometry.setAttribute('color', new BufferAttribute(result.colors, 3));
+    points.geometry.setAttribute('aPreview', new BufferAttribute(result.marks, 1));
+  }
+
+  /** プレビューの差し替えを元の色の配列へ戻し、印を外す。 */
+  #restorePreview(points: Points): void {
+    const original = points.userData['previewOriginalColor'] as BufferAttribute | undefined;
+    if (original === undefined) return;
+    points.geometry.setAttribute('color', original);
+    points.geometry.deleteAttribute('aPreview');
+    delete points.userData['previewOriginalColor'];
+  }
+
   reset(): void {
+    this.#preview = null;
     this.#cancelLoads(() => true);
     for (const n of this.#cache.clear()) this.#disposePoints(n.value);
     this.#uploads = [];

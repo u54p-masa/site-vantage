@@ -49,7 +49,7 @@ cases:
       V0・道具 volumeRect・床の点の高さ 1.5 で a. (0,0) で押して動かさず離す(クリック) b. 押さずに (2,3) へ動かす c. (2,3) で押す d. (2,3) で離す(クリック)。別に e. a の後に (0.04,3) で離す f. (0,0) で押して (2,3) までドラッグして離す(クリックでない)
     expected: |-
       1. a の後の置いている途中は armed・1 つ目の角 (0,0)・床 1.5 で、値と履歴は変わらない。b の後は対角 (2,3)。c の後も 1 つ目の角は (0,0)。
-      2. d は rect { center [1, 1.5], width 2, depth 3, rotationDeg 0 }・zBottom 1.4・zTop 3.5 のボリュームを足し、setValue 1 回・push 1 回、選択中にし、置いている途中は null。
+      2. d は rect { center [1, 1.5], width 2, depth 3, rotationDeg 0 }・zBottom 1.4・zTop 1.6 のボリュームを足し、setValue 1 回・push 1 回、選択中にし、置いている途中は null。
       3. e は armed のまま 1 つ目の角 (0,0) で、値と履歴は変わらない。f は d と同じ形を 1 回の離しで足す。
 
   - id: UT-709

@@ -26,7 +26,7 @@ import {
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
-import { rectPolygon, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
+import { frameOf, fromLocal, rectPolygon, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
 import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, VOLUME_LOOK, type PointLook } from '../edit/edit-look.ts';
 import type { PlacedHandle } from '../edit/handles.ts';
 import { latLonDirection, outlineMask2d } from '../edit/pano-mask-raster.ts';
@@ -78,6 +78,11 @@ export interface EditSceneState {
    * 正距円筒の表示は平面の写し(unwrap と寄せ、z = 0)を渡す。
    */
   readonly liftOutline?: (edges: readonly (readonly Point2[])[]) => Vec3[][];
+  /**
+   * 向き axis(サイト座標)を持つハンドル(垂直のボリュームの厚み)の、画面での向きの角(ラジアン。画面の x 右・y 下の atan2)。
+   * 視線が軸に沿って向きが決まらなければ null(回さない)。無ければどのハンドルも回さない(§4.58)。
+   */
+  readonly screenAngle?: (position: Vec3, axis: Vec3) => number | null;
   /** 平面の状態か(正距円筒の表示の平面のシーンに置く層。ボリュームと回転の案内を描かない)。 */
   readonly plane?: boolean;
   /** 通常の表示の今の向きと画角の枠(正距円筒の表示だけ。折れ線の並び)。 */
@@ -91,9 +96,51 @@ export function setDash(material: Pick<LineMaterial, 'dashSize' | 'gapSize'>, da
   material.gapSize = gapPx * k;
 }
 
+/** ボリュームの形の局所座標の多角形(水平はサイト座標の底面。rect は 4 隅)。 */
 export function footprintOf(volume: Volume): Point2[] {
   const s = volume.shape;
   return s.type === 'rect' ? rectPolygon([s.center[0], s.center[1]], s.width, s.depth, s.rotationDeg) : s.points.map((p): Point2 => [p[0], p[1]]);
+}
+
+/**
+ * 柱の辺(詳細設計 §4.58): 局所座標で、形の各辺の下端・上端の 2 本と、頂点ごとの下端〜上端の 1 本を組み、fromLocal でサイト座標にする。
+ * 水平は底面・上面・縦の辺、垂直は奥の面・手前の面・厚みの辺になる。
+ */
+export function volumeEdgeSegments(volume: Volume): [Vec3, Vec3][] {
+  const frame = frameOf(volume);
+  const poly = footprintOf(volume);
+  const at = (p: Point2, w: number): Vec3 => fromLocal(frame, [p[0], p[1], w]);
+  const out: [Vec3, Vec3][] = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length] as Point2;
+    out.push([at(p, volume.zBottom), at(q, volume.zBottom)], [at(p, volume.zTop), at(q, volume.zTop)], [at(p, volume.zBottom), at(p, volume.zTop)]);
+  });
+  return out;
+}
+
+/** 柱の面の三角形(3 頂点ずつ並べたサイト座標の点)。下端・上端の面は形を三角形に分け、側面は辺ごとに 2 枚。 */
+export function volumeFaceTriangles(volume: Volume): Vec3[] {
+  const frame = frameOf(volume);
+  const poly = footprintOf(volume);
+  const at = (p: Point2, w: number): Vec3 => fromLocal(frame, [p[0], p[1], w]);
+  const tris = ShapeUtils.triangulateShape(
+    poly.map(([x, y]) => new Vector2(x, y)),
+    [],
+  );
+  const out: Vec3[] = [];
+  for (const w of [volume.zBottom, volume.zTop]) for (const t of tris) for (const i of t) out.push(at(poly[i] as Point2, w));
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length] as Point2;
+    out.push(at(p, volume.zBottom), at(q, volume.zBottom), at(q, volume.zTop), at(p, volume.zBottom), at(q, volume.zTop), at(p, volume.zTop));
+  });
+  return out;
+}
+
+/** 厚みの矢印の画面の角: ハンドルの位置 p0 と法線の向きへ 1 m 進めた点 p1 の画面の位置から atan2(dy, dx)。2 点が 1 px 未満なら null。 */
+export function axisScreenAngle(p0: readonly [number, number], p1: readonly [number, number]): number | null {
+  const dx = p1[0] - p0[0];
+  const dy = p1[1] - p0[1];
+  return Math.hypot(dx, dy) < 1 ? null : Math.atan2(dy, dx);
 }
 
 /** [緯度, 経度] → パノラマの位置から半径 r のサイト座標の点。 */
@@ -170,7 +217,7 @@ export class EditLayer implements DepthOverlay {
     }
     if (state.draft !== null) this.#draft(state.draft, state.worldPerPx);
     if (state.guide !== null && !plane) this.#guide(state.guide, state.worldPerPx);
-    if (state.handles.length > 0) this.#handles(state.handles);
+    if (state.handles.length > 0) this.#handles(state.handles, state.screenAngle);
   }
 
   #add(...items: { dispose(): void }[]): void {
@@ -189,27 +236,17 @@ export class EditLayer implements DepthOverlay {
    * ShaderMaterial で描く(VOLUME_LOOK・詳細設計 §4.43)。
    */
   #volume(v: Volume, color: number, selected: boolean, bold: boolean, fill: boolean): void {
-    const poly = footprintOf(v);
-    const segs: number[] = [];
-    poly.forEach((p, i) => {
-      const q = poly[(i + 1) % poly.length] as Point2;
-      segs.push(p[0], p[1], v.zBottom, q[0], q[1], v.zBottom, p[0], p[1], v.zTop, q[0], q[1], v.zTop, p[0], p[1], v.zBottom, p[0], p[1], v.zTop);
-    });
+    // 辺と面は局所座標で組んでサイト座標にしたもの(volumeEdgeSegments・volumeFaceTriangles。§4.58)。
+    const edges = volumeEdgeSegments(v);
+    const segs: number[] = edges.flatMap(([a, b]) => [...a, ...b]);
     const width = selected ? VOLUME_LOOK.selectedWidth : VOLUME_LOOK.otherWidth;
     const opacity = bold ? VOLUME_LOOK.boldOpacity : VOLUME_LOOK.otherOpacity;
-    const at: Vec3 = [poly[0]![0], poly[0]![1], v.zBottom];
+    const at: Vec3 = edges[0]![0];
     this.#volumeEdges(segs, color, width, opacity, 'hidden', at, ORDER.hiddenEdges);
     this.#volumeEdges(segs, color, width, opacity, 'visible', at, ORDER.edges);
     if (!fill) return;
-    // 面を半透明で塗る(底面・上面と側面)。
-    const contour = poly.map(([x, y]) => new Vector2(x, y));
-    const tris = ShapeUtils.triangulateShape(contour, []);
-    const pos: number[] = [];
-    for (const z of [v.zBottom, v.zTop]) for (const t of tris) for (const i of t) pos.push(poly[i]![0], poly[i]![1], z);
-    poly.forEach((p, i) => {
-      const q = poly[(i + 1) % poly.length] as Point2;
-      pos.push(p[0], p[1], v.zBottom, q[0], q[1], v.zBottom, q[0], q[1], v.zTop, p[0], p[1], v.zBottom, q[0], q[1], v.zTop, p[0], p[1], v.zTop);
-    });
+    // 面を半透明で塗る(下端・上端の面と側面)。
+    const pos: number[] = volumeFaceTriangles(v).flatMap((p) => [...p]);
     const faces = new BufferGeometry();
     faces.setAttribute('position', new Float32BufferAttribute(pos, 3));
     const material = new ShaderMaterial({
@@ -318,12 +355,12 @@ export class EditLayer implements DepthOverlay {
     this.#add(geometry, material);
   }
 
-  /** 同じ見た目の点を 1 つの Points で、画面で一定の大きさで描く。 */
-  #points(points: readonly Vec3[], look: PointLook, order: number): void {
+  /** 同じ見た目の点を 1 つの Points で、画面で一定の大きさで描く。angle は形の向きの画面の角(縦の形をその向きへ回す。無ければ回さない)。 */
+  #points(points: readonly Vec3[], look: PointLook, order: number, angle: number | null = null): void {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(points.flatMap((p) => [...p]), 3));
     const material = new PointsMaterial({
-      map: this.#icon(look),
+      map: angle === null ? this.#icon(look) : this.#rotatedIcon(look, angle),
       size: look.size,
       sizeAttenuation: false,
       transparent: true,
@@ -349,12 +386,32 @@ export class EditLayer implements DepthOverlay {
     return texture;
   }
 
-  /** ハンドルは種類ごとの形と色(edit-look.ts)で、深度を見ずに最後に描く。本体は描かない。 */
-  #handles(handles: readonly PlacedHandle[]): void {
+  /** 縦の形(高さの矢印)を画面の角 angle の向きへ回した texture(1° ごとに作って持つ)。縦の形の向き(画面の角 π/2)を angle へ回す。 */
+  #rotatedIcon(look: PointLook, angle: number): CanvasTexture {
+    const deg = Math.round((angle * 180) / Math.PI);
+    const key = `${look.shape}|${look.color}|${look.size}|${deg}`;
+    let texture = this.#icons.get(key);
+    if (texture === undefined) {
+      texture = iconTexture(look, (deg * Math.PI) / 180 - Math.PI / 2);
+      this.#icons.set(key, texture);
+    }
+    return texture;
+  }
+
+  /**
+   * ハンドルは種類ごとの形と色(edit-look.ts)で、深度を見ずに最後に描く。本体は描かない。向き axis を持つハンドル(垂直のボリュームの厚み)は、
+   * screenAngle の角で回した形で 1 つずつ描く(角が無ければ回さない。§4.58)。
+   */
+  #handles(handles: readonly PlacedHandle[], screenAngle: EditSceneState['screenAngle']): void {
     const byLook = new Map<PointLook, Vec3[]>();
     for (const h of handles) {
       const look = HANDLE_LOOKS[h.handle.kind];
       if (look === null) continue;
+      const angle = h.axis === undefined || screenAngle === undefined ? null : screenAngle(h.position, h.axis);
+      if (angle !== null) {
+        this.#points([h.position], look, ORDER.handles, angle);
+        continue;
+      }
       const list = byLook.get(look) ?? [];
       list.push(h.position);
       byLook.set(look, list);

@@ -1,6 +1,6 @@
-# test-unit.yml の分割パーツ(ぼかしの設定と塗りつぶしの色のアプリ: 強さの読み取り・書き出し設定の書き込み・見本の表・押せるかの判定 renderer/edit/blur-settings.ts、書き出しのダイアログの値 export-form.ts、PanoBlurSettings・ColorSwatchPicker・MaskAttributes・ExportDialog、前の形のプロジェクトの知らせ、辞書と一覧の表記 の UT-902〜UT-919 / UT-W327〜UT-W329。帯は UT-880〜UT-919 / UT-W320〜UT-W339 で、project.yml・mask-fill-voxel.yml・cli.yml と共有。詳細設計 §1.16・§2.19・§4.41・§4.42・§5.37)。
+# test-unit.yml の分割パーツ(ぼかしの設定とべた塗りの色のアプリ: 強さの読み取り・書き出し設定の書き込み・見本の表・押せるかの判定 renderer/edit/blur-settings.ts、書き出しのダイアログの値 export-form.ts、PanoBlurSettings・ColorSwatchPicker・MaskAttributes・ExportDialog、版 1 のプロジェクトの知らせ、辞書と一覧の表記 の UT-902〜UT-919 / UT-W327〜UT-W329。帯は UT-880〜UT-919 / UT-W320〜UT-W339 で、project.yml・mask-fill-voxel.yml・cli.yml と共有。詳細設計 §1.16・§2.19・§4.41・§4.42・§4.49・§5.37)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: 基準の値 V0 は app-edit.yml の冒頭の定義(export { occlusion: { marginPx: 3 }, x: 1 }・volumes [A, B]・masks2d [M])。A の pointCloud は cut。renderer/edit は関数を直に呼ぶ。
+# 共通: 基準の値 V0 は app-edit.yml の冒頭の定義(export { occlusion: { marginPx: 3 }, x: 1 }・volumes [A, B]・masks2d [M])。A の pointCloud は { cut, 5, #808080 }、panorama は { gaussian, 1, #808080 }。renderer/edit は関数を直に呼ぶ。
 # 共通: サービスと部品は TestBed を使わずに直接作る。ProjectStore は値を試験が書き換えられ setValue を記録する偽物か閲覧の実物(UT-500〜UT-502 の偽の口でつなぐ)、EditHistory は push を数える偽物、EditStore は readOnly を試験が書き換えられる偽物。事象は受け手を直接呼ぶ。
 # 共通: EXPORT_DEFAULTS の方式ごとの強さを差し替えるケースは UT-615 と同じく幾何の入口を vi.mock で gaussian 1.0・mosaic 2.0 にする。
 cases:
@@ -106,7 +106,7 @@ cases:
 
   - id: UT-908
     type: blackbox
-    title: "押せるかの判定: 書き出し中は 3 か所とも押せず、ダイアログの塗りつぶしの色は方式 fill か fill のボリュームがあるとき、点群の強さは blur・mosaic のボリュームがあるときだけ押せる"
+    title: "押せるかの判定: 書き出し中は 3 か所とも押せず、ダイアログの 2D マスクのべた塗りの色は方式がべた塗りのときだけ押せる"
     origin: agent
     status: active
     priority: normal
@@ -115,19 +115,18 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
-      a. readOnly 真・偽 b. 方式 gaussian・mosaic・fill × fill のボリュームの有無の 6 通り c. ボリュームの pointCloud の組が {cut, fill}・{blur}・{mosaic}・{} の 4 通り
+      a. readOnly 真・偽 b. 方式 gaussian・mosaic・fill
     expected: |-
-      1. a の真では、道具の行・属性の欄・ダイアログのどの項目も押せない。
-      2. b でダイアログの塗りつぶしの色が押せる組の集合が { (gaussian, 有), (mosaic, 有), (fill, 有), (fill, 無) } と完全一致する。
-      3. c で点群の強さが押せるのは {blur}・{mosaic} だけ。
+      1. a の真では、道具の行・属性の欄・ダイアログのどの項目も押せない(settingsEditable が偽)。
+      2. b でダイアログの 2D マスクのべた塗りの色が押せるのは fill だけ。
 
   - id: UT-909
     type: blackbox
-    title: "書き出しのダイアログのフォームは塗りつぶしの色の省いた状態を区別し、「設定を変えたか」を 4 つの解決した値で比べ、押せない項目の値も保つ"
+    title: "書き出しのダイアログのフォームはべた塗りの色の省いた状態を区別し、「設定を変えたか」を 5 つの解決した値で比べ、押せない項目の値も保つ"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/edit/export-form.ts の 4 つの値と変更の判定"
+    target: "renderer/edit/export-form.ts の 5 つの値と変更の判定"
     design_ref: "detailed-design.md §4.42、detailed-design.md §2.19"
     spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
     implemented: true
@@ -136,11 +135,11 @@ cases:
     expected: |-
       1. a はどちらも表示の色が #808080 で、前者は省いた状態、後者は省いていない状態。
       2. b は順に 偽・真・偽・真。
-      3. c は塗りつぶしの色が押せなくなっても #000000 を保ち、書き込みで fillColor "#000000" を書く。
+      3. c はべた塗りの色が押せなくなっても #000000 を保ち、書き込みで fillColor "#000000" を書く。
 
   - id: UT-910
     type: blackbox
-    title: "道具の行の方式は押した時点で書き、スライダーは input で表示だけを追って change で書き、数値は Enter・blur で書いて不正なら戻し、fill は強さの代わりに色を出す"
+    title: "道具の行の方式は押した時点で書き、強さは be-strength-input の確定で書き、fill は強さの代わりに色を出す"
     origin: agent
     status: active
     priority: high
@@ -149,13 +148,13 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/pano-blur-settings.test.ts
     implemented: true
     input: |-
-      V0 で部品を作る。a. blur-method-mosaic を押す b. blur-strength-range に input 事象(値 2.3)、続けて change 事象(値 2.3) c. blur-strength-input に "1.26" と Enter、"9" と blur 事象 d. 方式を fill にして blur-fill-color の値の文字を、fillColor 省く・"#1f2a44"・"average" で読む
+      V0 で部品を作る。a. blur-method-mosaic を押す b. 強さの be-strength-input(testId blur-strength)の配線を読み、確定の 2.3 を受ける c. 入力の読み方に "1.26"・"9"・"x"・"0.1"・"5" を通す d. 方式を fill にして blur-fill-color の値の文字を、fillColor 省く・"#1f2a44"・"average" で読む
     expected: |-
       1. a は setValue を 1 回呼び、aria-pressed が blur-method-mosaic だけ 'true'、ほかの 2 つは 'false'。
-      2. b の input では setValue を呼ばず数値の表示が 2.3、change で strengthDeg 2.3 を 1 回書く。
-      3. c の "1.26" は strengthDeg 1.3 を書き、"9" は書かずに表示を今の値へ戻す。
-      4. d は blur-strength-range・blur-strength-input が無く、値の文字が #808080・#1f2a44・辞書の「平均色」。
-      5. a〜c のどれでも EditHistory の push は 0 回。
+      2. b の be-strength-input は value に今の強さ、parse に parseStrengthDeg、unit に「°」を受け、committed で write({ strengthDeg }) を呼ぶ。2.3 で strengthDeg 2.3 を 1 回書く。
+      3. c は 1.3・null・null・0.1・5。
+      4. d は fill の枝に blur-strength が無く、値の文字が #808080・#1f2a44・辞書の「平均色」。
+      5. a・b のどれでも EditHistory の push は 0 回。
 
   - id: UT-911
     type: blackbox
@@ -171,8 +170,8 @@ cases:
       a. 点群表示とパノラマ表示の EditToolbar b. プレビュー OFF・ON c. readOnly 真 d. ResizeObserver の偽物で親のビューの幅を、部品のしきい値の定数 − 1・定数ちょうど・定数 + 1 にする(試験は定数を参照し、値を書かない)
     expected: |-
       1. a はパノラマ表示だけ PanoBlurSettings を置く。b はどちらでも置く。
-      2. c は方式・強さ・色の要素がどれも disabled。
-      3. d は定数 − 1 で blur-strength-range が無く blur-strength-input は残る。定数ちょうどと + 1 では両方ある。
+      2. c は方式・強さ(be-strength-input)・色の要素がどれも disabled。
+      3. d は定数 − 1 で wide が偽、定数ちょうどと + 1 で真。be-strength-input の slider に wide を渡す(数値の入力は残る。UT-1110)。
 
   - id: UT-912
     type: blackbox
@@ -185,7 +184,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/color-swatch-picker.test.ts
     implemented: true
     input: |-
-      塗りつぶしの見本の表と、呼び出しを記録する書き込み先を渡して開く。今の色 a. "#1f2a44" b. "average" c. 省いた状態。別々に d. fill-color-swatch-2 を押す e. fill-color-other に input(#aaaaaa)、続けて change(#abc123) f. fill-color-reset を押す g. 向き上で上に収まる・収まらない位置、向き下 で開く h. 開いたまま別の見本から開く
+      べた塗りの見本の表と、呼び出しを記録する書き込み先を渡して開く。今の色 a. "#1f2a44" b. "average" c. 省いた状態。別々に d. fill-color-swatch-2 を押す e. fill-color-other に input(#aaaaaa)、続けて change(#abc123) f. fill-color-reset を押す g. 向き上で上に収まる・収まらない位置、向き下 で開く h. 開いたまま別の見本から開く
     expected: |-
       1. 印のある見本の位置の集合は a {9}・b {1}・c {0}。fill-color-other の初期値は a #1f2a44・b #808080・c #808080。fill-color-swatch-1 は「平均」の文字を持つ。
       2. d は #000000 を書いて閉じる。e は input で書かず、change で #abc123 を 1 回書いて閉じる。f は既定に戻すを 1 回呼んで閉じる。
@@ -193,26 +192,25 @@ cases:
 
   - id: UT-913
     type: blackbox
-    title: "属性の欄の点群への処理は 4 つで履歴に入り、ぼかす・モザイクは強さ(cm)、べた塗りは色の見本を右に出し、強さと色は履歴に入れずに書く"
+    title: "属性の欄はパノラマへの処理 4 つと点群への処理 4 つの方式と、強さ(スライダーと数値)か色の見本を並べ、変更はそのボリュームの値として履歴に入る"
     origin: agent
     status: active
-    priority: normal
-    target: "renderer/app/mask-attributes.ts MaskAttributes(点群への処理)"
-    design_ref: "detailed-design.md §4.42、detailed-design.md §2.19、functional-design.md §2.23"
+    priority: high
+    target: "renderer/app/mask-attributes.ts MaskAttributes(ボリュームの処理)"
+    design_ref: "detailed-design.md §4.49.3、detailed-design.md §4.49.1、functional-design.md §2.23"
     spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
     implemented: true
     input: |-
-      V0 の A を選ぶ。a. attr-point-cloud の選択肢の値を読む b. cut・blur・mosaic・fill を順に選ぶ c. blur で attr-cloud-strength に "12" と Enter、"0"・"1.5"・"31" と blur 事象 d. fill で attr-fill-color を押し、見本 #000000 を選ぶ e. readOnly 真
+      V0 の A を選ぶ。a. 方式の選択肢と、方式・強さ・色の配線を読む b. パノラマを mosaic → 強さ 2.5 → fill → 色 average、点群を fill → 色 #000000 に変え、パノラマの色を既定に戻す c. 同じ点群の方式をもう一度選ぶ d. b の 7 回を取り消す e. readOnly 真で方式と色を変える
     expected: |-
-      1. a の値の列が cut・blur・mosaic・fill と完全一致する。
-      2. b は EditStore.setAttrs を 1 回ずつ呼ぶ。attr-cloud-strength は blur・mosaic のときだけ、attr-fill-color は fill のときだけある。
-      3. c の "12" は strengthCm 12 を ProjectStore.setValue で書く。"0"・"1.5"・"31" は書かずに表示を今の値へ戻す。
-      4. d は fillColor "#000000" を書く。c・d とも EditHistory の push は増えない。
-      5. e は attr-point-cloud・attr-cloud-strength・attr-fill-color が disabled。
+      1. a のパノラマの選択肢は gaussian・mosaic・fill・none、点群は cut・blur・mosaic・fill。方式は setPanorama・setPointCloud、強さは be-strength-input(testId attr-pano-strength は parseDeg、attr-cloud-strength は parseCm)で、ぼかす・モザイクの枝に強さ、べた塗りの枝に色の見本(attr-pano-fill-color・attr-cloud-fill-color)がある。
+      2. b の後の A の panorama は { fill, 2.5, average } を経て色が #808080、pointCloud は { fill, 5, #000000 }。B と書き出し設定は変わらず、setValue は 7 回。
+      3. c は setValue を呼ばない。d は 7 回とも取り消せ、A が V0 の値に戻る。
+      4. e は方式・強さ・色がどれも disabled で、setValue を呼ばない。
 
   - id: UT-914
     type: blackbox
-    title: "書き出しのダイアログは塗りつぶしの色と点群の強さを持ち、点群の色の選択を持たず、ダイアログの中の色は書き出すまでプロジェクトに書かない"
+    title: "書き出しのダイアログは 2D マスクのパノラマへの処理の 3 つと新しいボリュームの点群への処理の既定の 2 つを持ち、強さは be-strength-input、ダイアログの中の値は書き出すまでプロジェクトに書かない"
     origin: agent
     status: active
     priority: normal
@@ -221,15 +219,15 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/export-dialog.test.ts
     implemented: true
     input: |-
-      a. V0 で開いて試験の口を読む b. 方式 gaussian で、fill のボリュームが無い値・ある値 c. blur・mosaic のボリュームが無い値 d. export-fill-color を押して #000000 を選び、キャンセルする e. 同じく選んで「書き出す」
+      a. V0 で開いて試験の口と押せる条件の配線を読む b. 方式 gaussian、fill、readOnly 真 c. export-fill-color で #000000 を選びキャンセルする d. 方式 mosaic・強さ 2.5・色 #000000・点群の強さ 12・点群の色 #ABCDEF にして「書き出す」
     expected: |-
-      1. a に export-fill-color・export-cloud-strength があり、export-color が無い。
-      2. b の export-fill-color は無い値で disabled、ある値で押せる。c の export-cloud-strength は disabled。
-      3. d は ProjectStore.setValue を呼ばない。e は書き込みで fillColor "#000000" を書く。
+      1. a に export-method・export-fill-color・export-cloud-fill-color・export-volumes-note があり、export-color" が無い。2D マスクの強さは be-strength-input(testId export-strength。!strengthOn() で disabled)、点群の強さは testId export-cloud-strength(!editable() で disabled)。
+      2. b の (色を押せる, 強さを押せる, 点群を押せる) は gaussian (偽, 真, 真)・fill (真, 偽, 真)・readOnly (偽, 偽, 偽)。
+      3. c は ProjectStore.setValue を呼ばない。d は setValue を呼ばず、submit のフォームが { mosaic, 2.5, #000000, 12, #abcdef } で、書き込みで panorama { mosaic, 2.5, #000000 }・pointCloud { 12, #abcdef } を書く。
 
   - id: UT-915
     type: blackbox
-    title: "読み取りプロセスの projectProbe・projectOpen は前の形を読み替えた値と、読み替えの結果(数・パノラマの色の変化。無ければ null)を opened で返す"
+    title: "読み取りプロセスの projectProbe・projectOpen は版 1 を読み替えた値と、読み替えの結果(読み替えたボリュームの数。版 2 なら null)を opened で返す"
     origin: agent
     status: active
     priority: normal
@@ -238,15 +236,15 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
     implemented: true
     input: |-
-      bundle の隣に a. 前の形(blurColor 2・color average・method fill・fillColor 無し) b. 前の形(blurColor 1・color gray) c. 今の形 の .mask.json を置いて、projectProbe と projectOpen を呼ぶ。
+      bundle の隣に a. 版 1(blurColor 2・color average・method fill・fillColor 無し) b. 版 1(blurColor 1・color gray) c. 版 2 の .mask.json を置いて、projectProbe と projectOpen を呼ぶ。
     expected: |-
-      1. どれも opened で、値に blurColor と export.pointCloud.color が無い。
-      2. 読み替えの結果は a が 数 2・変化 真、b が 数 1・変化 偽、c が null。
+      1. どれも opened で、値は version 2、blurColor と export.pointCloud.color が無い。
+      2. 読み替えの結果は a が { volumes: 2 }、b が { volumes: 1 }、c が null。
       3. .mask.json のバイト列が前後で同じ。
 
   - id: UT-916
     type: blackbox
-    title: "前の形を開くと状態の欄に PROJECT_MIGRATED(色が変われば _PANO_FILL)を出し、未保存の印は立てず、別のプロジェクト・新規作成で外す"
+    title: "版 1 を開くと状態の欄に PROJECT_MIGRATED を出し、保存するまで未保存の印を立て、別のプロジェクト・新規作成で外す"
     origin: agent
     status: active
     priority: normal
@@ -255,15 +253,15 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
-      偽の ReaderClient が opened と読み替えの結果を返す。a. 結果 数 2・変化 偽 b. 数 2・変化 真 c. null d. a の後に結果 null のプロジェクトを開く e. a の後に新規作成 f. a を bundle を開いた直後(BundleSession の確認)と ProjectStore.openFromDialog の 2 経路で開く
+      偽の ReaderClient が opened と読み替えの結果を返す。a. 結果 { volumes: 2 } b. null c. a を開いて保存する d. a の後に結果 null のプロジェクトを開く e. a の後に新規作成 f. a を bundle を開いた直後(BundleSession の確認)と ProjectStore.openFromDialog の 2 経路で開く
     expected: |-
-      1. 状態の欄の警告の読み替えの分は a が PROJECT_MIGRATED { volumes: 2 }、b が PROJECT_MIGRATED_PANO_FILL { volumes: 2 } の 1 件、c は無い。
-      2. a・b の未保存の印は偽。
+      1. 状態の欄の警告の読み替えの分は a が PROJECT_MIGRATED { volumes: 2 } の 1 件、b は無い。
+      2. 未保存の印は a が真・b が偽。c は保存が成功して印が偽になる。
       3. d・e の後は読み替えの警告が無い。f の 2 経路は同じ警告。
 
   - id: UT-917
     type: blackbox
-    title: "辞書は点群への処理の 4 つ、読み替えの知らせ 2 つ(保存の案内を含む)、段階名「色の集計」を持ち、blurColor の語を持たない"
+    title: "辞書は点群への処理の 4 つ、パノラマへの処理の 4 つ、読み替えの知らせ 1 つ(保存の案内を含む)、段階名「色の集計」を持ち、blurColor の語を持たない"
     origin: agent
     status: active
     priority: normal
@@ -274,26 +272,27 @@ cases:
     input: |-
       アプリの辞書を読む。
     expected: |-
-      1. maskList の点群への処理の項のキーの集合が { cut, blur, mosaic, fill } と完全一致し、値が順に「切り取り」「ぼかす」「モザイク」「べた塗り」。
-      2. appWarning.PROJECT_MIGRATED・appWarning.PROJECT_MIGRATED_PANO_FILL があり、どちらも {volumes} の差し込みと「保存すると新しい形で書きます」を含む。
+      1. maskList の点群への処理の項のキーの集合が { cut, blur, mosaic, fill } と完全一致し、値が順に「切り取り」「ぼかす」「モザイク」「べた塗り」。パノラマへの処理の項はこの順で gaussian「ぼかす」・mosaic「モザイク」・fill「べた塗り」・none「無し」と完全一致する。
+      2. appWarning の PROJECT_MIGRATED で始まるキーは PROJECT_MIGRATED だけで、{volumes} の差し込みと「保存すると新しい形で書きます」を含む。
       3. export の段階名の aggregate が「色の集計」。
       4. 辞書のどのキーにも blurColor が無い。
 
   - id: UT-918
     type: blackbox
-    title: "一覧の処理の表記は点群への処理 4 つとパノラマへの処理 2 つの 8 通りを「・」でつなぎ、ツールチップは「点群: 〜 / パノラマ: 〜」"
+    title: "一覧の処理の表記は点群への処理 4 つとパノラマへの処理 4 つの 16 通りを「・」でつなぎ、ツールチップは値を添えた「点群: 〜 / パノラマ: 〜」、2D マスクは書き出し設定の方式と値"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/edit/mask-list.ts の処理の表記"
-    design_ref: "detailed-design.md §1.16、functional-design.md §2.22"
+    target: "renderer/edit/mask-list.ts の処理の表記(maskListItems・cloudValueText・panoramaValueText)"
+    design_ref: "detailed-design.md §4.49.4、functional-design.md §2.22"
     spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
     implemented: true
     input: |-
-      V0 の A の pointCloud を cut・blur・mosaic・fill、panorama を blur・none にした 8 通りで一覧の項目を作り、処理の表記とツールチップを辞書で引いた文言にする。
+      a. V0 の A の pointCloud を { cut・blur・mosaic・fill, 12, average }、panorama を { gaussian・mosaic・fill・none, 2.5, #010203 } にした 16 通りで一覧の項目を作る b. 2D マスク M だけの値で、書き出し設定を {}・{ mosaic, 0.5 }・{ fill, average }・{ fill, #ABCDEF } にする
     expected: |-
-      1. 表記が「切り取り・ぼかす」「切り取り・当てない」「ぼかす・ぼかす」「ぼかす・当てない」「モザイク・ぼかす」「モザイク・当てない」「べた塗り・ぼかす」「べた塗り・当てない」の 8 通りと完全一致する。
-      2. ツールチップは「点群: <点群への処理> / パノラマ: <パノラマへの処理>」の形で 8 通りとも一致する。
+      1. a の表記が「<点群の方式>・<パノラマの方式>」(点群は 切り取り・ぼかす・モザイク・べた塗り、パノラマは ぼかす・モザイク・べた塗り・無し)の 16 通りとこの順で完全一致する。
+      2. a のツールチップの 1 行目は「点群: <値> / パノラマ: <値>」で、点群の値は 切り取り・ぼかす 12 cm・モザイク 12 cm・べた塗り 平均色、パノラマの値は ぼかす 2.5°・モザイク 2.5°・べた塗り #010203・無し の組の 16 通りと完全一致する。2 行目以降は効く範囲の文言と同じ。
+      3. b の (処理, ツールチップの 1 行目) が (ぼかす, パノラマ: ぼかす 1.0°)・(モザイク, パノラマ: モザイク 0.5°)・(べた塗り, パノラマ: べた塗り 平均色)・(べた塗り, パノラマ: べた塗り #abcdef)。
 
   - id: UT-919
     type: blackbox
@@ -360,4 +359,4 @@ cases:
     input: |-
       読み替えの知らせ(数 2・変化 偽)がある状態で、別の bundle を開いた直後の projectProbe が a. none b. mismatch c. invalid を返す。
     expected: |-
-      1. a〜c とも、後の警告の一覧に PROJECT_MIGRATED・PROJECT_MIGRATED_PANO_FILL が無い。
+      1. a〜c とも、後の警告の一覧に PROJECT_MIGRATED が無い。

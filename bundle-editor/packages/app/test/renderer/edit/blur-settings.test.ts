@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectExport, Volume } from '@bundle-editor/core/geometry';
 import {
-  cloudStrengthEnabled,
   FILL_SWATCHES,
   fillColorEnabled,
   parseStrengthCm,
@@ -63,7 +62,7 @@ describe('UT-904 書き出し設定の書き込みは解決した値が変わる
   it('UT-904 1〜5', () => {
     const value = v0().export;
     // 1. 既定と同じ値だけなら同じ参照。
-    expect(writeBlurSettings(value, { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080', strengthCm: 5 })).toBe(value);
+    expect(writeBlurSettings(value, { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080', strengthCm: 5, cloudFillColor: null })).toBe(value);
     // 2.
     const b = writeBlurSettings(value, { fillColor: '#1F2A44' });
     expect(Object.keys(b)).toEqual(['occlusion', 'x', 'panorama']);
@@ -124,7 +123,7 @@ describe('UT-906 方式を変えたとき、強さが前の方式の既定値の
       const d2 = writeBlurSettings(d1, { method: 'gaussian' });
       expect(resolved(d2)).toBe(1.5);
       // 3. export-form の switchMethod も同じ強さ(a・b は強さ 1.0 = gaussian の既定値)。
-      const form = (strengthDeg: number) => ({ method: 'gaussian' as const, strengthDeg, fillColor: null, strengthCm: 5 });
+      const form = (strengthDeg: number) => ({ method: 'gaussian' as const, strengthDeg, fillColor: null, strengthCm: 5, cloudFillColor: null });
       expect([switchMethod(form(1.0), 'mosaic').strengthDeg, switchMethod(form(1.0), 'mosaic').strengthDeg, switchMethod(form(1.5), 'mosaic').strengthDeg]).toEqual([2.0, 2.0, 1.5]);
     } finally {
       mocked.on = false;
@@ -149,19 +148,12 @@ describe('UT-907 塗りつぶしの色の見本の表は機能設計の 10 色�
   });
 });
 
-describe('UT-908 押せるかの判定: 書き出し中は 3 か所とも押せず、ダイアログの塗りつぶしの色は方式 fill か fill のボリュームがあるとき、点群の強さは blur・mosaic のボリュームがあるときだけ押せる', () => {
-  const vols = (...pcs: Volume['pointCloud'][]): Pick<Volume, 'pointCloud'>[] => pcs.map((pointCloud) => ({ pointCloud }));
-  it('UT-908 1〜3', () => {
+describe('UT-908 押せるかの判定: 書き出し中は 3 か所とも押せず、ダイアログの 2D マスクのべた塗りの色は方式がべた塗りのときだけ押せる', () => {
+  it('UT-908 1〜2', () => {
     // 1. 道具の行・属性の欄・ダイアログはどれも settingsEditable で決める(部品の配線は UT-911・UT-913・UT-914)。
     expect([settingsEditable(true), settingsEditable(false)]).toEqual([false, true]);
     // 2.
-    const on: string[] = [];
-    for (const method of ['gaussian', 'mosaic', 'fill'] as const) {
-      for (const has of [true, false]) if (fillColorEnabled(method, has ? vols('cut', 'fill') : vols('cut'))) on.push(`${method}:${has ? '有' : '無'}`);
-    }
-    expect(new Set(on)).toEqual(new Set(['gaussian:有', 'mosaic:有', 'fill:有', 'fill:無']));
-    // 3.
-    expect([vols('cut', 'fill'), vols('blur'), vols('mosaic'), vols()].map(cloudStrengthEnabled)).toEqual([false, true, true, false]);
+    expect((['gaussian', 'mosaic', 'fill'] as const).map(fillColorEnabled)).toEqual([false, false, true]);
   });
 });
 

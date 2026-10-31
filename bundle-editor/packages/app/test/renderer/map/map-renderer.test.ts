@@ -1,5 +1,6 @@
 // renderer/map/map-renderer.ts のクロップの外形(詳細設計 §4.24。test-unit/app-cloud-crop.yml の UT-828)と、
-// 円の色・番号の置き方と描く順(詳細設計 §4.37・§5.33。test-unit/app-dataset-style.yml の UT-839)。
+// 円の色・番号の置き方と描く順(詳細設計 §4.37・§5.33。test-unit/app-dataset-style.yml の UT-839)と、
+// ボリュームの重ね方(詳細設計 §4.58。test-unit/app-vertical-volume.yml の UT-1207)。
 // 呼び出しを記録する偽の 2D context と、すぐ呼ぶアニメーションフレームの口で MapRenderer を直接描かせる。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapModel, applyAffine } from '../../../src/renderer/map/map-model.ts';
@@ -7,11 +8,16 @@ import { MapRenderer, type MapDrawState } from '../../../src/renderer/map/map-re
 import { CROP_COLOR, cropOutline } from '../../../src/renderer/view/crop-box.ts';
 import { MAP_MARKER_RADIUS_HOT_PX, MAP_MARKER_RADIUS_PX, mapLabelPosition } from '../../../src/renderer/view/number-labels.ts';
 import type { BundleSummary, SummaryPanorama } from '../../../src/shared/summary.ts';
+import { EDIT_COLORS } from '../../../src/renderer/edit/edit-look.ts';
+import { mapVolumeFigures } from '../../../src/renderer/map/map-volumes.ts';
+import { horizontal, V1 } from '../edit/vertical-fixtures.ts';
 
 /** 偽の 2D context: 描く呼び出し(stroke・fill・drawImage)をその時の strokeStyle・fillStyle と経路とともに記録する。 */
 function fakeContext() {
-  const log: { op: string; style: string; path: [number, number][]; text?: string; align?: string; baseline?: string }[] = [];
+  const log: { op: string; style: string; path: [number, number][]; text?: string; align?: string; baseline?: string; lineWidth?: number }[] = [];
   let path: [number, number][] = [];
+  /** arc を呼んだ時点の log の長さ(描く順を見る)。 */
+  const arcs: number[] = [];
   const ctx = {
     strokeStyle: '',
     fillStyle: '',
@@ -28,15 +34,18 @@ function fakeContext() {
     beginPath: () => void (path = []),
     moveTo: (x: number, y: number) => void path.push([x, y]),
     lineTo: (x: number, y: number) => void path.push([x, y]),
-    arc: (x: number, y: number) => void path.push([x, y]),
+    arc: (x: number, y: number) => {
+      arcs.push(log.length);
+      path.push([x, y]);
+    },
     closePath: () => undefined,
-    stroke: () => void log.push({ op: 'stroke', style: String(ctx.strokeStyle), path }),
+    stroke: () => void log.push({ op: 'stroke', style: String(ctx.strokeStyle), path, lineWidth: ctx.lineWidth }),
     fill: () => void log.push({ op: 'fill', style: String(ctx.fillStyle), path }),
     strokeText: (text: string, x: number, y: number) => void log.push({ op: 'strokeText', style: String(ctx.strokeStyle), path: [[x, y]], text }),
     fillText: (text: string, x: number, y: number) =>
       void log.push({ op: 'fillText', style: String(ctx.fillStyle), path: [[x, y]], text, align: ctx.textAlign, baseline: ctx.textBaseline }),
   };
-  return { ctx, log };
+  return { ctx, log, arcs };
 }
 
 const pano = (key: string, fp: [number, number, number]): SummaryPanorama => ({ key, dataset: 0, index: 0, name: key, position: fp, quaternion: [1, 0, 0, 0], footprint: fp, hidden: false, hasNvr: true, floor: fp[2] >= 3 ? 1 : 0 });
@@ -60,14 +69,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function draw(state: Partial<MapDrawState>, summary: BundleSummary = SUMMARY, floor = 1) {
-  const { ctx, log } = fakeContext();
+function draw(state: Partial<MapDrawState>, summary: BundleSummary = SUMMARY, floor = 1, setup: (model: MapModel) => void = () => undefined) {
+  const { ctx, log, arcs } = fakeContext();
   const canvas = { clientWidth: 200, clientHeight: 200, width: 200, height: 200, getContext: () => ctx };
   const model = new MapModel();
   model.setSummary(summary);
   model.setViewport(200, 200);
   model.setDisplayFloor(floor);
   model.fit();
+  setup(model);
   const full: MapDrawState = {
     bitmaps: new Map(),
     siteTiles: null,
@@ -79,10 +89,11 @@ function draw(state: Partial<MapDrawState>, summary: BundleSummary = SUMMARY, fl
     crop: null,
     colors: new Map(),
     numbered: new Set(),
+    volumes: [],
     ...state,
   };
   new MapRenderer(canvas as unknown as HTMLCanvasElement).request(model, () => full);
-  return { log, model };
+  return { log, model, arcs };
 }
 
 describe('UT-828 2D 地図は点群表示で箱があれば外形を CROP_COLOR の線で、地図と階の輪郭の後・マーカーと扇の前に描き、表示中の階で絞らない', () => {
@@ -150,5 +161,36 @@ describe('UT-839 地図では番号を円の半径 + 4 px 右に左端・上下�
       ['00001', label(points[2]!, 6), '#123456', 'left', 'middle'],
       ['00002', label(points[1]!, 6), K0, 'left', 'middle'],
     ]);
+  });
+});
+
+describe('UT-1207 MapRenderer はボリュームを階の輪郭とクロップの後、円の前に描き、細い帯は太さ 2 px の線、選択中は強調色', () => {
+  const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+  const H2 = horizontal('H2', { type: 'rect', center: [0, 0], width: 2, depth: 2, rotationDeg: 0 }, 0, 1);
+  const volumes = mapVolumeFigures([H2, V1], null, 'V1');
+  const run = (pxPerM: number) =>
+    draw({ volumes, crop: cropOutline({ center: [0, 0, 1.5], size: [4, 2, 3], rotation: [1, 0, 0, 0] }) }, SUMMARY, 0, (model) => {
+      model.scale = pxPerM;
+    });
+
+  it('UT-1207 1・2. a(1 m = 10 px)の描く順と色', () => {
+    const { log, arcs } = run(10);
+    const isVolume = (l: { style: string }): boolean => l.style === css(EDIT_COLORS.accent) || l.style === css(EDIT_COLORS.other);
+    const first = log.findIndex(isVolume);
+    const last = log.length - 1 - [...log].reverse().findIndex(isVolume);
+    expect(first).toBeGreaterThan(log.findIndex((l) => l.style === CROP_COLOR));
+    expect(first).toBeGreaterThan(log.findIndex((l) => l.style.startsWith('rgba(200')));
+    expect(arcs.length).toBeGreaterThan(0);
+    expect(last).toBeLessThan(Math.min(...arcs));
+    expect(log.filter(isVolume).map((l) => [l.op, l.style])).toEqual([
+      ['stroke', css(EDIT_COLORS.other)],
+      ['fill', css(EDIT_COLORS.accent)],
+    ]);
+  });
+
+  it('UT-1207 3. b(1 m = 2 px)の帯は太さ 2 px の線', () => {
+    const { log } = run(2);
+    const band = log.filter((l) => l.style === css(EDIT_COLORS.accent));
+    expect(band.map((l) => [l.op, l.lineWidth])).toEqual([['stroke', 2]]);
   });
 });

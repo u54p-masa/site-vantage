@@ -361,7 +361,7 @@ interface CollectState {
 
 /**
  * 色の集計(§5.10)と、ボリュームごとの塗り方の決定(§4.17・§4.17.1)。
- * 集計の対象のボリューム(blur・mosaic と、fillColor が average のときの fill)が無ければ集計を行わず(プールも作らず、aggregate の進捗も出さない)、
+ * 集計の対象のボリューム(点群への処理が blur・mosaic と、fillColor が average の fill)が無ければ集計を行わず(プールも作らず、aggregate の進捗も出さない)、
  * 塗り方だけを決めて返す。集計はデータセットの並びに、集計の候補ノードを元の offset の昇順に並べ、octree.bin を解凍のストリームで頭から読んで
  * 候補ノードの範囲を取り出して octreeNodeCollect を配る(先読みの窓 window)。blur・mosaic のボリュームがあれば、そのデータセットの候補ノードに
  * 続けて PLY の plyCollect を配る。作業領域へは何も書かない。範囲が octree.bin を超えるノードは POTREE_NODE(entry は octree.bin のエントリ名)。
@@ -369,12 +369,11 @@ interface CollectState {
  */
 export async function aggregateCloudColors(context: AggregateColorsContext): Promise<AggregateColorsOutcome> {
   const { plan, progress } = context;
-  const fixed = fillColorRgb(plan.settings.panorama.fillColor);
   const state: CollectState = {
-    averages: plan.volumes.map((v) => (v.pointCloud === 'fill' && fixed === null ? new Map<1 | 256, ColorSumLike>() : null)),
-    tables: plan.volumes.map((v, i) => (plan.grids[i] === null || plan.grids[i] === undefined || v.pointCloud === 'fill' ? null : new VoxelSumTable())),
+    averages: plan.volumes.map((v) => (v.pointCloud.method === 'fill' && fillColorRgb(v.pointCloud.fillColor) === null ? new Map<1 | 256, ColorSumLike>() : null)),
+    tables: plan.volumes.map((v, i) => (plan.grids[i] === null || plan.grids[i] === undefined || v.pointCloud.method === 'fill' ? null : new VoxelSumTable())),
   };
-  const anyCollect = plan.volumes.some((v) => isCollectVolume(plan.settings, v));
+  const anyCollect = plan.volumes.some((v) => isCollectVolume(v));
   if (anyCollect) {
     // 集計する PLY の決め方は計画の aggregatePlys の 1 か所に置く(blur・mosaic の格子があるときだけ)。
     const plys = aggregatePlys(plan);
@@ -394,10 +393,10 @@ export async function aggregateCloudColors(context: AggregateColorsContext): Pro
   plan.volumes.forEach((v, i) => {
     const average = state.averages[i] ?? null;
     const table = state.tables[i] ?? null;
-    if (v.pointCloud === 'fill') {
+    if (v.pointCloud.method === 'fill') {
       let rgb: Rgb8;
       if (average === null) {
-        rgb = fixed ?? GRAY_RGB;
+        rgb = fillColorRgb(v.pointCloud.fillColor) ?? GRAY_RGB;
         points.push(null);
       } else {
         const scaled: ScaledColorSum[] = [...average.entries()].map(([colorScale, sum]) => ({ colorScale, sum }));
@@ -415,7 +414,7 @@ export async function aggregateCloudColors(context: AggregateColorsContext): Pro
       return;
     }
     // 和の表は色の表を作ったら捨てる(§4.17.1)。
-    paints.push({ kind: 'voxel', grid: plan.grids[i] as NonNullable<MaskPlan['grids'][number]>, table: buildVoxelColorTable(table, plan.grids[i] as NonNullable<MaskPlan['grids'][number]>, v.pointCloud === 'blur' ? 'blur' : 'mosaic') });
+    paints.push({ kind: 'voxel', grid: plan.grids[i] as NonNullable<MaskPlan['grids'][number]>, table: buildVoxelColorTable(table, plan.grids[i] as NonNullable<MaskPlan['grids'][number]>, v.pointCloud.method === 'blur' ? 'blur' : 'mosaic') });
     (state.tables as (VoxelSumTable | null)[])[i] = null;
   });
   return { paints, colors, points };
@@ -457,7 +456,7 @@ function mergeCollected(
     const total = state.tables.reduce((n, t) => n + (t?.size ?? 0), 0);
     if (total > VOXEL_LIMIT) {
       const v = plan.volumes[i] as MaskPlan['volumes'][number];
-      throw new BundleEditorError(ERROR_CODES.VOXEL_LIMIT, { id: v.id, name: v.name, limit: VOXEL_LIMIT, strengthCm: plan.settings.pointCloud.strengthCm });
+      throw new BundleEditorError(ERROR_CODES.VOXEL_LIMIT, { id: v.id, name: v.name, limit: VOXEL_LIMIT, strengthCm: v.pointCloud.strengthCm });
     }
   });
 }

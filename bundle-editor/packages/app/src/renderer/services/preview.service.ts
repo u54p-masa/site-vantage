@@ -85,7 +85,7 @@ export class PreviewService {
     this.busy.set(true);
     const args = {
       pano,
-      volumes: value.volumes.filter((v) => v.panorama === 'blur'),
+      volumes: value.volumes.filter((v) => v.panorama.method !== 'none'),
       masks2d: value.masks2d.filter((m) => panoKeyOfTarget(summary, m.target) === pano),
       export: value.export,
     };

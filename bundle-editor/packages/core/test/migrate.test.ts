@@ -1,14 +1,15 @@
-// 前の形のプロジェクトファイルの読み替え(詳細設計 §2.6・機能設計 §3.8.1。test-unit/project.yml の UT-882・UT-883・UT-W320)。
-// 期待は手で書いた表で、project/migrate.ts の式を通さない。
+// 版 1 のプロジェクトファイルの読み替え(詳細設計 §2.6・機能設計 §3.8.1。test-unit/project.yml の UT-882・UT-883・UT-W320、test-unit/core-vertical-volume.yml の UT-1170)。
+// 期待は機能設計 §3.8.1 の表を試験の中で手で書き下したもので、project/migrate.ts・mask/settings.ts の式を通さない。
 import { describe, expect, it } from 'vitest';
 import { MaskProject } from '../src/project/mask-project.ts';
 import { validateProject } from '../src/project/schema.ts';
+import { normalizeVolume } from '../src/mask/normalize.ts';
 
 type Json = Record<string, unknown>;
 
 const SOURCE = { fileName: 'a.bundle', size: 10, serial: '123' };
 
-function volume(id: string, pointCloud: string): Json {
+function volume(id: string, pointCloud: unknown, panorama: unknown = 'blur'): Json {
   return {
     id,
     name: id,
@@ -16,53 +17,71 @@ function volume(id: string, pointCloud: string): Json {
     zBottom: 0,
     zTop: 1,
     pointCloud,
-    panorama: 'blur',
+    panorama,
   };
 }
 
-function project(volumes: Json[], exportValue: Json): Json {
-  return { version: 1, source: { ...SOURCE }, volumes, masks2d: [], export: exportValue };
+function project(volumes: Json[], exportValue: Json, version: 1 | 2 = 1): Json {
+  return { version, source: { ...SOURCE }, volumes, masks2d: [], export: exportValue };
 }
 
-describe('UT-882 前の形の読み替えは blurColor の有無 × color × パノラマの方式 × fillColor の有無の 24 通りで、値と migration が規則の表と完全一致する', () => {
-  const cases: { has: boolean; color: 'gray' | 'average' | null; method: 'fill' | 'gaussian'; fillColor: string | null }[] = [];
-  for (const has of [true, false]) {
-    for (const color of ['gray', 'average', null] as const) {
-      for (const method of ['fill', 'gaussian'] as const) {
-        for (const fillColor of ['#123456', null]) cases.push({ has, color, method, fillColor });
-      }
-    }
-  }
+/** 版 1 のボリュームの組(パノラマ・点群の全部の値を 1 度ずつ含む)。 */
+const V1_VOLUMES: readonly (readonly [string, string, 'blur' | 'none'])[] = [
+  ['A', 'cut', 'blur'],
+  ['B', 'blurColor', 'none'],
+  ['C', 'fill', 'blur'],
+  ['D', 'blur', 'blur'],
+  ['E', 'mosaic', 'none'],
+];
 
-  it('UT-882 1〜4. 24 通りの値と migration', () => {
-    expect(cases).toHaveLength(24);
+describe('UT-882 版 1 の読み替えは方式・強さ・色・color・点群の強さの有無の 72 通りで、ボリュームの値・書き出し設定・migration が §3.8.1 の表と完全一致する', () => {
+  const cases: { method: string | null; strengthDeg: number | null; fillColor: string | null; color: 'gray' | 'average' | null; strengthCm: number | null }[] = [];
+  for (const method of [null, 'mosaic', 'fill'])
+    for (const strengthDeg of [null, 2.5])
+      for (const fillColor of [null, '#ABCDEF'])
+        for (const color of [null, 'gray', 'average'] as const) for (const strengthCm of [null, 12]) cases.push({ method, strengthDeg, fillColor, color, strengthCm });
+
+  it('UT-882 1〜4. 72 通りの値と migration', () => {
+    expect(cases).toHaveLength(72);
     for (const c of cases) {
-      const volumes = c.has ? [volume('V1', 'blurColor'), volume('V2', 'cut'), volume('V3', 'blurColor')] : [volume('V2', 'cut')];
-      const panorama: Json = { method: c.method, ...(c.fillColor === null ? {} : { fillColor: c.fillColor }) };
-      const input = project(volumes, { panorama, ...(c.color === null ? {} : { pointCloud: { color: c.color } }) });
+      const panoramaIn: Json = {
+        ...(c.method === null ? {} : { method: c.method }),
+        ...(c.strengthDeg === null ? {} : { strengthDeg: c.strengthDeg }),
+        ...(c.fillColor === null ? {} : { fillColor: c.fillColor }),
+      };
+      const cloudIn: Json = { ...(c.strengthCm === null ? {} : { strengthCm: c.strengthCm }), ...(c.color === null ? {} : { color: c.color }) };
+      const exportIn: Json = { panorama: panoramaIn, ...(Object.keys(cloudIn).length === 0 ? {} : { pointCloud: cloudIn }) };
+      const input = project(V1_VOLUMES.map(([id, cloud, pano]) => volume(id, cloud, pano)), exportIn);
 
-      // 手で書いた期待の表。
-      const wantVolumes = c.has ? [volume('V1', 'fill'), volume('V2', 'cut'), volume('V3', 'fill')] : [volume('V2', 'cut')];
-      let wantFill = c.fillColor;
-      if (c.has && c.color !== 'gray' && c.fillColor === null) wantFill = 'average';
-      const wantPanorama: Json = { method: c.method, ...(wantFill === null ? {} : { fillColor: wantFill }) };
-      const wantMigration = c.has
-        ? { volumes: 2, panoramaFill: c.color !== 'gray' && c.method === 'fill' && c.fillColor === null }
-        : null;
-      const want = project(wantVolumes, { panorama: wantPanorama });
+      // §3.8.1 の表を手で書き下した期待。写す元は既定値で埋めた版 1 の書き出し設定(方式 gaussian・強さ 1.0・色 #808080・点群 5 cm)。
+      const method = c.method ?? 'gaussian';
+      const strengthDeg = c.strengthDeg ?? 1.0;
+      const panoColor = c.fillColor === null ? '#808080' : '#abcdef';
+      const strengthCm = c.strengthCm ?? 5;
+      const pano = (p: 'blur' | 'none'): Json => ({ method: p === 'none' ? 'none' : method, strengthDeg, fillColor: panoColor });
+      const cloud = (p: string): Json =>
+        p === 'blurColor'
+          ? { method: 'fill', strengthCm, fillColor: c.color === 'gray' ? '#808080' : 'average' }
+          : { method: p, strengthCm, fillColor: panoColor };
+      const cloudOut: Json = { ...(c.strengthCm === null ? {} : { strengthCm: c.strengthCm }), ...(c.fillColor === null ? {} : { fillColor: c.fillColor }) };
+      // 向きは各ボリュームの末尾に horizontal(詳細設計 §2.22)。
+      const want = project(
+        V1_VOLUMES.map(([id, p, q]) => ({ ...volume(id, cloud(p), pano(q)), orientation: 'horizontal' })),
+        { panorama: panoramaIn, ...(Object.keys(cloudOut).length === 0 ? {} : { pointCloud: cloudOut }) },
+        2,
+      );
 
       const fromValue = MaskProject.fromValue(structuredClone(input));
       expect(fromValue.data, JSON.stringify(c)).toEqual(want);
-      expect(fromValue.migration, JSON.stringify(c)).toEqual(wantMigration);
+      expect(fromValue.migration, JSON.stringify(c)).toEqual({ volumes: 5 });
       expect(JSON.stringify(fromValue.data)).not.toContain('blurColor');
-      expect(fromValue.data.export).not.toHaveProperty('pointCloud');
-      expect(Object.keys(fromValue.data.export.panorama ?? {})).toEqual(Object.keys(wantPanorama));
+      expect(JSON.stringify(fromValue.data)).not.toContain('"color"');
       expect(validateProject(structuredClone(input))).toEqual(fromValue.data);
     }
   });
 });
 
-describe('UT-883 読み替えは値の置き換え・削除・末尾への追加だけで、キーの順と知らない項目を保ち、今の形は 1 字も変えず、入力を書き換えない', () => {
+describe('UT-883 読み替えは値の置き換え・削除・末尾への追加だけで、キーの順と知らない項目を保ち、版 2 は 1 字も変えず、入力を書き換えない', () => {
   const legacyA = (): Json => ({
     version: 1,
     source: { ...SOURCE },
@@ -82,46 +101,54 @@ describe('UT-883 読み替えは値の置き換え・削除・末尾への追加
     masks2d: [],
     export: {
       occlusion: { marginPx: 3 },
-      panorama: { method: 'gaussian', x_p: true },
       pointCloud: { color: 'average', x_c: 1 },
+      panorama: { method: 'mosaic', fillColor: '#123456', x_p: true },
       x_export: 'e',
     },
   });
 
-  it('UT-883 1・4. a はキーの順を保ち pointCloud を fill に替え、fillColor を panorama の末尾に足し、pointCloud は { x_c: 1 }', () => {
+  it('UT-883 1・4. a はキーの順を保ち、処理をその位置でオブジェクトに替え、export.pointCloud は color を消して fillColor を末尾に足す', () => {
     const input = legacyA();
     const before = structuredClone(input);
     const { data } = MaskProject.fromValue(input);
     const v = data.volumes[0] as unknown as Json;
-    expect(Object.keys(v)).toEqual(['id', 'pointCloud', 'name', 'shape', 'zBottom', 'zTop', 'panorama', 'x_volume']);
-    expect(v['pointCloud']).toBe('fill');
-    expect(Object.keys(data.export)).toEqual(['occlusion', 'panorama', 'pointCloud', 'x_export']);
-    expect(data.export.panorama).toEqual({ method: 'gaussian', x_p: true, fillColor: 'average' });
-    expect(Object.keys(data.export.panorama ?? {})).toEqual(['method', 'x_p', 'fillColor']);
-    expect(data.export.pointCloud).toEqual({ x_c: 1 });
+    expect(Object.keys(data as Json)).toEqual(['version', 'source', 'x_root', 'volumes', 'masks2d', 'export']);
+    expect(data.version).toBe(2);
+    expect(Object.keys(v)).toEqual(['id', 'pointCloud', 'name', 'shape', 'zBottom', 'zTop', 'panorama', 'x_volume', 'orientation']);
+    expect(v['pointCloud']).toEqual({ method: 'fill', strengthCm: 5, fillColor: 'average' });
+    expect(v['panorama']).toEqual({ method: 'mosaic', strengthDeg: 1.0, fillColor: '#123456' });
+    expect(Object.keys(data.export)).toEqual(['occlusion', 'pointCloud', 'panorama', 'x_export']);
+    expect(data.export.panorama).toEqual({ method: 'mosaic', fillColor: '#123456', x_p: true });
+    expect(data.export.pointCloud).toEqual({ x_c: 1, fillColor: '#123456' });
+    expect(Object.keys(data.export.pointCloud ?? {})).toEqual(['x_c', 'fillColor']);
     expect((data as Json)['x_root']).toEqual({ n: 1 });
     expect(v['x_volume']).toEqual([1, 'a']);
     expect(input).toEqual(before);
   });
 
-  it('UT-883 2・4. b は panorama を export の末尾に作り、c は pointCloud の枠ごと消す', () => {
+  it('UT-883 2・4. b は pointCloud の無い export の末尾に pointCloud を作り、c は color だけの pointCloud の枠ごと消す', () => {
     const b = legacyA();
-    delete (b['export'] as Json)['panorama'];
+    delete (b['export'] as Json)['pointCloud'];
     const bBefore = structuredClone(b);
     const bData = MaskProject.fromValue(b).data;
-    expect(Object.keys(bData.export)).toEqual(['occlusion', 'pointCloud', 'x_export', 'panorama']);
-    expect(bData.export.panorama).toEqual({ fillColor: 'average' });
+    expect(Object.keys(bData.export)).toEqual(['occlusion', 'panorama', 'x_export', 'pointCloud']);
+    expect(bData.export.pointCloud).toEqual({ fillColor: '#123456' });
     expect(b).toEqual(bBefore);
 
     const c = legacyA();
     (c['export'] as Json)['pointCloud'] = { color: 'average' };
+    delete ((c['export'] as Json)['panorama'] as Json)['fillColor'];
     const cBefore = structuredClone(c);
     expect(MaskProject.fromValue(c).data.export).not.toHaveProperty('pointCloud');
     expect(c).toEqual(cBefore);
   });
 
-  it('UT-883 3・4. d(今の形)は JSON の文字列が入力と同じで migration は null', () => {
-    const d = project([volume('V1', 'fill')], { panorama: { fillColor: '#123456' }, pointCloud: { strengthCm: 10 } });
+  it('UT-883 3・4. d(版 2)は JSON の文字列が入力と同じで migration は null', () => {
+    const d = project(
+      [volume('V1', { method: 'fill', fillColor: 'average', x: 1 }, { method: 'none', strengthDeg: 2 })],
+      { panorama: { fillColor: '#123456' }, pointCloud: { strengthCm: 10, fillColor: '#ABCDEF' } },
+      2,
+    );
     const before = structuredClone(d);
     const p = MaskProject.fromValue(d);
     expect(JSON.stringify(p.data, null, 2)).toBe(JSON.stringify(d, null, 2));
@@ -130,30 +157,48 @@ describe('UT-883 読み替えは値の置き換え・削除・末尾への追加
   });
 });
 
-describe('UT-W320 読み替えの残りの枝: pointCloud の枠の無い前の形、average を既に持つ fill、2 度目の読み替え、ボリュームの無い color の削除', () => {
-  it('UT-W320 1. a は fill・export { panorama: { fillColor: average } }・数 1・変化 偽', () => {
-    const a = MaskProject.fromValue(project([volume('V1', 'blurColor')], {}));
-    expect(a.data.volumes[0]?.pointCloud).toBe('fill');
-    expect(a.data.export).toEqual({ panorama: { fillColor: 'average' } });
-    expect(a.migration).toEqual({ volumes: 1, panoramaFill: false });
+describe('UT-W320 読み替えの残りの枝: ボリュームの無い版 1、export の無い項目、2 度目の読み替え、fillColor を既に持つ pointCloud', () => {
+  it('UT-W320 1. a(ボリューム 0・export {})は version 2・export {}・migration { volumes: 0 }', () => {
+    const a = MaskProject.fromValue(project([], {}));
+    expect(a.data).toEqual(project([], {}, 2));
+    expect(a.migration).toEqual({ volumes: 0 });
   });
 
-  it('UT-W320 2. b は fillColor を変えず、変化は偽', () => {
-    const b = MaskProject.fromValue(project([volume('V1', 'blurColor')], { panorama: { method: 'fill', fillColor: 'average' } }));
-    expect(b.data.export.panorama).toEqual({ method: 'fill', fillColor: 'average' });
-    expect(b.migration).toEqual({ volumes: 1, panoramaFill: false });
+  it('UT-W320 2. b(fill の方式・強さ無し)のボリュームの強さは 1.0、色は既定の #808080', () => {
+    const b = MaskProject.fromValue(project([volume('V1', 'cut')], { panorama: { method: 'fill' } }));
+    expect(b.data.volumes[0]?.panorama).toEqual({ method: 'fill', strengthDeg: 1.0, fillColor: '#808080' });
+    expect(b.data.volumes[0]?.pointCloud).toEqual({ method: 'cut', strengthCm: 5, fillColor: '#808080' });
+    expect(b.data.export).toEqual({ panorama: { method: 'fill' } });
   });
 
-  it('UT-W320 3. c は値が同じで migration が null', () => {
+  it('UT-W320 3. c は読み替えた値をもう一度読むと値が同じで migration が null', () => {
     const once = MaskProject.fromValue(project([volume('V1', 'blurColor')], {})).data;
     const twice = MaskProject.fromValue(structuredClone(once));
     expect(twice.data).toEqual(once);
     expect(twice.migration).toBeNull();
   });
 
-  it('UT-W320 4. d の export.pointCloud は { strengthCm: 7 } で、migration は null', () => {
+  it('UT-W320 4. d の export.pointCloud は color だけを消して { strengthCm: 7 } のまま', () => {
     const d = MaskProject.fromValue(project([], { pointCloud: { color: 'gray', strengthCm: 7 } }));
     expect(d.data.export.pointCloud).toEqual({ strengthCm: 7 });
-    expect(d.migration).toBeNull();
+    expect(d.migration).toEqual({ volumes: 0 });
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §2.22。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1170) ----
+
+describe('UT-1170 版 1 の読み替えは各ボリュームの向きを horizontal にし、知らない項目の vertical を置き換え、plane は知らない項目として残す', () => {
+  const a: Json = { ...volume('a', 'cut', 'blur') };
+  const b: Json = { ...volume('b', 'cut', 'blur'), orientation: 'vertical', plane: { origin: [2, 1], headingDeg: 90 } };
+
+  it('UT-1170 1〜3. a は末尾に horizontal、b は位置を保って horizontal で plane は元のまま、どちらも frame は null', () => {
+    const { data } = MaskProject.fromValue(project([structuredClone(a), structuredClone(b)], {}));
+    const [va, vb] = data.volumes as unknown as Json[];
+    expect(Object.keys(va as Json)).toEqual([...Object.keys(a), 'orientation']);
+    expect((va as Json)['orientation']).toBe('horizontal');
+    expect(Object.keys(vb as Json)).toEqual(Object.keys(b));
+    expect((vb as Json)['orientation']).toBe('horizontal');
+    expect((vb as Json)['plane']).toEqual({ origin: [2, 1], headingDeg: 90 });
+    for (const v of data.volumes) expect(normalizeVolume(v).frame).toBeNull();
   });
 });

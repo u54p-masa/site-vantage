@@ -1,48 +1,56 @@
-// 前の形のプロジェクトファイルの読み替え(詳細設計 §2.6・機能設計 §3.8.1)。検査の後に毎回当てる純関数。
-// 点群への処理が cut / blurColor の 2 つで、blurColor の色を export.pointCloud.color(average・gray)で決めていた形を、
-// 見た目を変えずに今の形(cut / blur / mosaic / fill と export.panorama.fillColor)へ読み替える。
+// 版 1 のプロジェクトファイルの読み替え(詳細設計 §2.6・機能設計 §3.8.1)。版 1 の検査の後に毎回当てる純関数。
+// ボリュームの panorama(blur / none)と pointCloud(方式の文字列。前の形の blurColor を含む)を、書き出しの見た目を変えない値で
+// 版 2 の方式と強さ・色の組へ読み替える。写す元は版 1 の書き出し設定を既定値で埋めた値。
 // 書き換えは値の置き換えと項目の削除・末尾への追加だけで、ほかの項目のキーの順と知らない項目を保つ。
-import type { MaskProjectData, ProjectExport, ReadProjectData, ReadVolume, Volume } from './schema.ts';
+import { defaultStrengthDeg, EXPORT_DEFAULTS, resolveExportSettings } from '../mask/settings.ts';
+import type { MaskProjectData, ProjectExport, ReadProjectDataV1, ReadVolumeV1, Volume, VolumePanorama, VolumePointCloud } from './schema.ts';
 
-/** 読み替えの結果(読み替えたボリュームが 1 つ以上あったとき)。 */
+/** 読み替えの結果(版 1 のファイルを読んだとき)。 */
 export interface ProjectMigration {
-  /** 読み替えたボリューム(前の形の blurColor)の数。 */
+  /** 読み替えたボリュームの数(版 1 のファイルのボリュームの全部)。 */
   readonly volumes: number;
-  /** パノラマの塗りつぶしの色が灰色から平均色に変わったか(前の形の method が fill で、fillColor を average にしたとき)。 */
-  readonly panoramaFill: boolean;
 }
 
 /**
- * 読む形(zod の出力)を今の形にする。blurColor のボリュームは fill にし、export.pointCloud.color が gray でなければ(average か無い)
- * fillColor が無いときだけ average にする。export.pointCloud.color はいつも消し、export.pointCloud が空になれば枠ごと消す。
- * 読み替えたボリュームが無ければ migration は null(color を消すだけ)。
+ * 版 1 の形(zod の検査を通ったもの)を版 2 の形にする。
+ * - panorama: blur は export.panorama の方式・強さ・色を写し、none は方式を none にして強さ・色は同じく写す。
+ *   強さは版 1 の値が無ければ方式ごとの既定(fill は gaussian の既定)。
+ * - pointCloud: cut・blur・mosaic・fill は同じ方式、blurColor は fill。strengthCm は export.pointCloud.strengthCm、
+ *   fillColor は export.panorama.fillColor(blurColor は export.pointCloud.color が gray なら #808080、average か無ければ average)。
+ * - export.pointCloud.color は消し、export.panorama.fillColor があれば export.pointCloud.fillColor に同じ値を入れる
+ *   (export.pointCloud が無ければ export の末尾に作り、空になれば枠ごと消す)。version は 2。
+ * - orientation: 各ボリュームに horizontal を書く(§2.22)。
  */
-export function migrateProject(data: ReadProjectData): { readonly data: MaskProjectData; readonly migration: ProjectMigration | null } {
-  const legacy = data.volumes.filter((v) => v.pointCloud === 'blurColor').length;
-  const color = data.export.pointCloud?.color;
-  if (legacy === 0 && (data.export.pointCloud === undefined || !('color' in data.export.pointCloud))) {
-    return { data: data as MaskProjectData, migration: null };
-  }
+export function migrateProject(data: ReadProjectDataV1): { readonly data: MaskProjectData; readonly migration: ProjectMigration } {
+  const settings = resolveExportSettings(data.export as ProjectExport);
+  const panoramaMethod = settings.panorama.method;
+  const strengthDeg = data.export.panorama?.strengthDeg ?? defaultStrengthDeg(panoramaMethod);
+  const panoramaColor = settings.panorama.fillColor;
+  const legacyColor = data.export.pointCloud?.color === 'gray' ? EXPORT_DEFAULTS.pointCloud.fillColor : 'average';
+
+  const volumes = data.volumes.map((v: ReadVolumeV1): Volume => {
+    const panorama: VolumePanorama = { method: v.panorama === 'none' ? 'none' : panoramaMethod, strengthDeg, fillColor: panoramaColor };
+    const pointCloud: VolumePointCloud =
+      v.pointCloud === 'blurColor'
+        ? { method: 'fill', strengthCm: settings.pointCloud.strengthCm, fillColor: legacyColor }
+        : { method: v.pointCloud, strengthCm: settings.pointCloud.strengthCm, fillColor: panoramaColor };
+    // 向きは horizontal にする(あれば位置を保って値を置き換え、無ければ末尾に足す)。版 1 の知らない項目の vertical は面の検査を通っていないので
+    // 垂直として読ませない。plane は知らない項目として残す(§2.22)。
+    return { ...v, pointCloud, panorama, orientation: 'horizontal' } as Volume;
+  });
 
   let exportValue: Record<string, unknown> = { ...data.export };
-  let panoramaFill = false;
-  if (legacy > 0 && color !== 'gray' && data.export.panorama?.fillColor === undefined) {
-    // fillColor は export.panorama の末尾に足し、export.panorama が無ければ export の末尾に作る。
-    const panorama = { ...(data.export.panorama ?? {}), fillColor: 'average' };
-    exportValue = { ...exportValue, panorama };
-    panoramaFill = data.export.panorama?.method === 'fill';
-  }
-  if (data.export.pointCloud !== undefined && 'color' in data.export.pointCloud) {
-    const { color: _color, ...rest } = data.export.pointCloud;
-    if (Object.keys(rest).length === 0) {
-      const { pointCloud: _pointCloud, ...without } = exportValue;
-      exportValue = without;
-    } else {
-      exportValue = { ...exportValue, pointCloud: rest };
-    }
+  const pointCloudIn: Record<string, unknown> | undefined = data.export.pointCloud;
+  const pointCloudOut: Record<string, unknown> = { ...(pointCloudIn ?? {}) };
+  delete pointCloudOut['color'];
+  const panoramaFill = data.export.panorama?.fillColor;
+  if (panoramaFill !== undefined && pointCloudOut['fillColor'] === undefined) pointCloudOut['fillColor'] = panoramaFill;
+  if (Object.keys(pointCloudOut).length > 0) exportValue = { ...exportValue, pointCloud: pointCloudOut };
+  else if (pointCloudIn !== undefined) {
+    const { pointCloud: _pointCloud, ...without } = exportValue;
+    exportValue = without;
   }
 
-  const volumes = data.volumes.map((v: ReadVolume): Volume => (v.pointCloud === 'blurColor' ? ({ ...v, pointCloud: 'fill' } as Volume) : (v as Volume)));
-  const migrated: MaskProjectData = { ...data, volumes, export: exportValue as ProjectExport };
-  return { data: migrated, migration: legacy === 0 ? null : { volumes: legacy, panoramaFill } };
+  const migrated = { ...data, version: 2, volumes, export: exportValue as ProjectExport } as MaskProjectData;
+  return { data: migrated, migration: { volumes: data.volumes.length } };
 }

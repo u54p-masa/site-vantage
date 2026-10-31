@@ -19,8 +19,53 @@ import {
   type TileSize,
 } from './projection.ts';
 import { blurTilePixels, encodeTile, loadSharp, TileDecoder, wrapLevelPixel, type DecodedTile, type Sharp } from './tile-blur.ts';
-import { fillColorRgb } from './settings.ts';
-import type { ChangedTile, ExportSettings, PanoMaskJob, PanoMaskOutcome, PlannedMask2d, PlannedVolume, Rgb8 } from './types.ts';
+import { comparePanoramaProcess, fillColorRgb, mask2dPanorama, overlapRanks } from './settings.ts';
+import type {
+  ChangedTile,
+  ExportSettings,
+  PanoFill,
+  PanoMaskJob,
+  PanoMaskOutcome,
+  PanoramaProcess,
+  PlannedMask2d,
+  PlannedVolume,
+  Rgb8,
+} from './types.ts';
+
+/** 重なりの規則で選ぶマスク 1 つ(順位 r の項目は PanoRanking.byRank[r − 1])。 */
+export interface RankedMask {
+  readonly kind: 'volume' | 'mask2d';
+  /** volumes・masks2d の中の位置。 */
+  readonly index: number;
+  readonly process: PanoramaProcess;
+}
+
+/** 重なりの規則(機能設計 §3.12)の順位(1 始まり。大きいほど優先)。 */
+export interface PanoRanking {
+  /** volumes の位置ごとの順位。 */
+  readonly volumeRanks: readonly number[];
+  /** masks2d の位置ごとの順位。 */
+  readonly maskRanks: readonly number[];
+  readonly byRank: readonly RankedMask[];
+}
+
+/**
+ * 順位を振る(§4.15)。一覧はボリュームをプロジェクトの並びに並べ、その後に 2D マスクを並べたもの。ボリュームはそれぞれの panorama、
+ * 2D マスクは書き出し設定の値(mask2dPanorama)で比べ、方式と強さで決まらなければ一覧の後ろを上にする。
+ */
+export function panoRanking(volumes: readonly Pick<PlannedVolume, 'panorama'>[], masks2dCount: number, settings: ExportSettings): PanoRanking {
+  const mask2d = mask2dPanorama(settings);
+  const items: RankedMask[] = [
+    ...volumes.map((v, index): RankedMask => ({ kind: 'volume', index, process: v.panorama })),
+    ...Array.from({ length: masks2dCount }, (_, index): RankedMask => ({ kind: 'mask2d', index, process: mask2d })),
+  ];
+  const ranks = overlapRanks(items, (a, b) => comparePanoramaProcess(a.process, b.process));
+  const byRank = new Array<RankedMask>(items.length);
+  items.forEach((item, i) => {
+    byRank[(ranks[i] as number) - 1] = item;
+  });
+  return { volumeRanks: ranks.slice(0, volumes.length), maskRanks: ranks.slice(volumes.length), byRank };
+}
 
 /**
  * 隠れの判定(§4.15・機能設計 §3.11)。深度 s(mm)が 0 でなく s < t_in − τ なら隠れる。
@@ -430,6 +475,11 @@ export interface TileTargets {
   readonly after: Uint8Array;
 }
 
+/** TileTargets に、1 px 広げた後の画素ごとに選んだマスクの順位(0 は対象でない)を添えたもの。 */
+export interface TileChoice extends TileTargets {
+  readonly choice: Uint16Array;
+}
+
 /** maskPanoramaWith の差し替え口(試験用)。 */
 export interface PanoMaskHooks {
   /** 復号したタイルの保持の上限(既定 TILE_CACHE_BYTES)。 */
@@ -495,13 +545,17 @@ export interface TargetStage {
   readonly depth: DepthImage;
   readonly volumes: readonly VolumeVisibility[];
   readonly masks2d: readonly PlannedMask2d[];
+  /** 重なりの規則の順位(VolumeVisibility.index と masks2d の位置で引く)。 */
+  readonly ranking: PanoRanking;
   readonly volumeHit: boolean[];
   readonly maskHit: boolean[];
 }
 
 /**
- * 段の画素 (face, x, y) が対象か。record なら当たった印を立てる(広げる前の対象。§4.15)。
+ * 段の画素 (face, x, y) を対象にするマスクのうち、順位の最も大きいものの順位を返す(対象でなければ 0)。
+ * record なら当たった印を立てる(広げる前の対象。順位によらず当たったマスクの全部。§4.15)。
  * 見るのはタイルの外接円で間引いた後の 2D マスク(masks。stage.masks2d の位置)とボリュームだけ(間引いたものはその画素に当たらない)。
+ * masks・candidates は順位の大きい順に並べて渡す(当たった後の順位の小さいものは、印が要らなければ判定しない)。
  */
 function evaluatePixel(
   stage: TargetStage,
@@ -512,16 +566,17 @@ function evaluatePixel(
   record: boolean,
   masks: readonly number[],
   candidates: readonly VolumeVisibility[],
-): boolean {
-  const { volumeHit, maskHit } = stage;
-  let hit = false;
+): number {
+  const { volumeHit, maskHit, ranking } = stage;
+  let best = 0;
   if (masks.length > 0) {
     const [lat, lon] =
       stage.format === 'equirect' ? equirectPixelLatLon(geometry.width, geometry.height, x, y) : latLonOf(pixelDirection(geometry, face, x, y));
     for (const m of masks) {
-      if (hit && (!record || maskHit[m])) continue;
+      const rank = ranking.maskRanks[m] as number;
+      if (rank <= best && (!record || maskHit[m])) continue;
       if (mask2dContains(stage.masks2d[m] as PlannedMask2d, lat, lon)) {
-        hit = true;
+        if (rank > best) best = rank;
         if (record) maskHit[m] = true;
       }
     }
@@ -530,19 +585,20 @@ function evaluatePixel(
     const at = depthIndexOf(geometry, stage.depth.geometry, face, x, y);
     let dir: Vec3 | null = null;
     for (const v of candidates) {
-      if ((hit && (!record || volumeHit[v.index])) || v.visible[at] === 0) continue;
+      const rank = ranking.volumeRanks[v.index] as number;
+      if ((rank <= best && (!record || volumeHit[v.index])) || v.visible[at] === 0) continue;
       dir ??= rotateByQuat(stage.pose.siteQuaternion, pixelDirection(geometry, face, x, y));
       if (inCone(v.cone, dir) && rayEntry(v.volume, stage.pose.sitePosition, dir) !== null) {
-        hit = true;
+        if (rank > best) best = rank;
         if (record) volumeHit[v.index] = true;
       }
     }
   }
-  return hit;
+  return best;
 }
 
 /** タイル 1 枚の対象と、変えるタイルか(1 px 広げた後に対象を持つか)。 */
-export interface TileTargetResult extends TileTargets {
+export interface TileTargetResult extends TileChoice {
   readonly any: boolean;
   /** 画素ごとの判定に入ったか(外接円で間引いて見なかったタイルは偽)。 */
   readonly examined: boolean;
@@ -550,7 +606,8 @@ export interface TileTargetResult extends TileTargets {
 
 /**
  * 対象の段(機能設計 §3.16)。タイル k の周り 1 px を含めて対象を求め、8 近傍で広げてからタイルの範囲を取る(§4.15)。
- * 当たりの印は内側の画素(広げる前)だけで立てる。
+ * 当たりの印は内側の画素(広げる前)だけで立てる。画素ごとに選ぶマスク(choice)は、8 近傍の画素の順位の最大とする
+ * (マスクごとに 1 px 広げてから重なりの規則で選ぶのと同じ。順位は全順序なので、和集合の最大は各画素の最大の最大)。
  */
 export function tileTargets(stage: TargetStage, base: BaseTile, k: number, hooks: Pick<PanoMaskHooks, 'onExamined'> = {}): TileTargetResult {
   const format = stage.format;
@@ -564,12 +621,17 @@ export function tileTargets(stage: TargetStage, base: BaseTile, k: number, hooks
   const left = slot.col * tw;
   const top = slot.row * th;
   const ew = tw + 2;
-  const extended = new Uint8Array(ew * (th + 2));
+  const extended = new Uint16Array(ew * (th + 2));
   // タイルの周り 1 px を含む範囲の外接円に入り得ない 2D マスク・ボリュームは、このタイルでは画素ごとに見ない。
   const footprint = pixelFootprint(geometry, face, left - 1, top - 1, left + tw + 1, top + th + 1);
   const center = rotateByQuat(stage.pose.siteQuaternion, footprint.center);
-  const masks = stage.masks2d.flatMap((mask, m) => (footprintMayEnterMask2d(mask, footprint) ? [m] : []));
-  const candidates = stage.volumes.filter((v) => footprintMayEnterCone(v.cone, center, footprint.radius));
+  const { volumeRanks, maskRanks } = stage.ranking;
+  const masks = stage.masks2d
+    .flatMap((mask, m) => (footprintMayEnterMask2d(mask, footprint) ? [m] : []))
+    .sort((a, b) => (maskRanks[b] as number) - (maskRanks[a] as number));
+  const candidates = stage.volumes
+    .filter((v) => footprintMayEnterCone(v.cone, center, footprint.radius))
+    .sort((a, b) => (volumeRanks[b.index] as number) - (volumeRanks[a.index] as number));
   const examined = masks.length > 0 || candidates.length > 0;
   hooks.onExamined?.('tile', examined ? ew * (th + 2) : 0);
   if (examined) {
@@ -577,27 +639,30 @@ export function tileTargets(stage: TargetStage, base: BaseTile, k: number, hooks
       for (let i = 0; i < ew; i++) {
         const inner = i >= 1 && i <= tw && j >= 1 && j <= th;
         const p = wrapLevelPixel(geometry, face, left - 1 + i, top - 1 + j);
-        if (evaluatePixel(stage, geometry, p.face, p.x, p.y, inner, masks, candidates)) extended[j * ew + i] = 1;
+        extended[j * ew + i] = evaluatePixel(stage, geometry, p.face, p.x, p.y, inner, masks, candidates);
       }
     }
   }
   const before = new Uint8Array(tw * th);
   const after = new Uint8Array(tw * th);
+  const choice = new Uint16Array(tw * th);
   let any = false;
   for (let y = 0; y < th; y++) {
     for (let x = 0; x < tw; x++) {
-      before[y * tw + x] = extended[(y + 1) * ew + x + 1] as number;
-      const near =
-        extended[y * ew + x]! | extended[y * ew + x + 1]! | extended[y * ew + x + 2]! |
-        extended[(y + 1) * ew + x]! | extended[(y + 1) * ew + x + 1]! | extended[(y + 1) * ew + x + 2]! |
-        extended[(y + 2) * ew + x]! | extended[(y + 2) * ew + x + 1]! | extended[(y + 2) * ew + x + 2]!;
+      before[y * tw + x] = extended[(y + 1) * ew + x + 1]! === 0 ? 0 : 1;
+      const near = Math.max(
+        extended[y * ew + x]!, extended[y * ew + x + 1]!, extended[y * ew + x + 2]!,
+        extended[(y + 1) * ew + x]!, extended[(y + 1) * ew + x + 1]!, extended[(y + 1) * ew + x + 2]!,
+        extended[(y + 2) * ew + x]!, extended[(y + 2) * ew + x + 1]!, extended[(y + 2) * ew + x + 2]!,
+      );
       if (near !== 0) {
         after[y * tw + x] = 1;
+        choice[y * tw + x] = near;
         any = true;
       }
     }
   }
-  return { index: k, level, face: slot.face, row: slot.row, col: slot.col, geometry, left, top, before, after, any, examined };
+  return { index: k, level, face: slot.face, row: slot.row, col: slot.col, geometry, left, top, before, after, choice, any, examined };
 }
 
 /**
@@ -616,72 +681,160 @@ export async function decodeChecked(opened: OpenedPanorama, tile: TileTargets): 
 /** 平均色の対象の画素が最上段に 1 つも無いときの色(灰色 #808080)。 */
 const FILL_FALLBACK_RGB: Rgb8 = [128, 128, 128];
 
-/**
- * 方式が fill のときの塗る色を決める(§4.16・§5.9 の手順 3)。fill でなければ null、`#rrggbb` はそのまま 8 ビットにする。
- * `average` は最上段のタイルを番号の順に見て、対象のあるタイルを復号し、対象の画素(1 px 広げた後。塗る画素と同じ)の元の色を
- * 8 ビットの整数で足して、チャネルごとに四捨五入する。対象が最上段に 1 つも無ければ灰色。段の大きさの仮定と違えば Restart を返す。
- * 書き出し(maskPanoramaWith)とプレビュー(PanoramaMaskSession.preview)が同じ関数で同じ色を求める。
- */
-export async function panoFillColor(
-  opened: OpenedPanorama,
-  stage: TargetStage,
-  base: BaseTile,
-  panorama: ExportSettings['panorama'],
-): Promise<Rgb8 | Restart | null> {
-  if (panorama.method !== 'fill') return null;
-  const fixed = fillColorRgb(panorama.fillColor);
-  if (fixed !== null) return fixed;
-  const topLevel = LEVEL_COUNT - 1;
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  let n = 0;
-  for (let k = 0; k < NVR_IMAGE_COUNT[opened.format]; k++) {
-    if (slotOf(opened.format, k).level !== topLevel) continue;
-    const tile = tileTargets(stage, base, k);
-    if (!tile.any) continue;
-    const decoded = await decodeChecked(opened, tile);
-    if (decoded instanceof Restart) return decoded;
-    for (let p = 0; p < tile.after.length; p++) {
-      if (tile.after[p] === 0) continue;
-      r += decoded.data[p * 3] as number;
-      g += decoded.data[p * 3 + 1] as number;
-      b += decoded.data[p * 3 + 2] as number;
-      n++;
-    }
-  }
-  if (n === 0) return FILL_FALLBACK_RGB;
-  // 四捨五入(0.5 は切り上げ)を整数で: ⌊(2 × 和 + n) / 2n⌋。
-  const round = (sum: number): number => Math.floor((2 * sum + n) / (2 * n));
-  return [round(r), round(g), round(b)];
+/** 平均色を求める組の鍵: ボリュームはそれぞれ、2D マスクは全部で 1 つ。 */
+function averageGroupOf(item: RankedMask): string {
+  return item.kind === 'volume' ? `v${item.index}` : 'm';
 }
 
 /**
- * ぼかしの段(機能設計 §3.16・§4.15)。復号したタイルの対象(1 px 広げた後)をぼかして符号化し直す。
- * fill の色は panoFillColor で先に決めたものを渡す(fill でなければ null)。符号化し直したバイト列が元と同じなら null(変えていないとする)。
+ * べた塗りの塗る色を順位ごとに決める(§4.16・§5.9 の手順 3)。返す配列は byRank と同じ並びで、fill でない順位は null。
+ * `#rrggbb` はそのまま 8 ビットにする。`average` は、ボリュームはそれぞれ、2D マスクは全部で 1 組として、最上段のタイルを番号の順に見て、
+ * その組のマスクを当てる画素(1 px 広げた後に選んだマスク。塗る画素と同じ)の元の色を 8 ビットの整数で足し、チャネルごとに四捨五入する。
+ * 対象が最上段に 1 つも無い組は灰色。平均色の組が無ければタイルを復号しない。段の大きさの仮定と違えば Restart を返す。
+ * 書き出し(maskPanoramaWith)とプレビュー(PanoramaMaskSession.preview)が同じ関数で同じ色を求める。
+ */
+export async function panoFillColors(opened: OpenedPanorama, stage: TargetStage, base: BaseTile): Promise<(Rgb8 | null)[] | Restart> {
+  const byRank = stage.ranking.byRank;
+  const out: (Rgb8 | null)[] = byRank.map((item) => (item.process.method === 'fill' ? fillColorRgb(item.process.fillColor) : null));
+  /** 順位(1 始まり)ごとの平均色の組の番号(平均色でなければ −1)。 */
+  const groupOfRank = [-1];
+  const groups: string[] = [];
+  byRank.forEach((item) => {
+    if (item.process.method !== 'fill' || item.process.fillColor !== 'average') {
+      groupOfRank.push(-1);
+      return;
+    }
+    const key = averageGroupOf(item);
+    let g = groups.indexOf(key);
+    if (g < 0) g = groups.push(key) - 1;
+    groupOfRank.push(g);
+  });
+  if (groups.length === 0) return out;
+  const sums = groups.map(() => ({ r: 0, g: 0, b: 0, n: 0 }));
+  const topLevel = LEVEL_COUNT - 1;
+  for (let k = 0; k < NVR_IMAGE_COUNT[opened.format]; k++) {
+    if (slotOf(opened.format, k).level !== topLevel) continue;
+    const tile = tileTargets(stage, base, k);
+    if (!tile.any || !tile.choice.some((rank) => (groupOfRank[rank] as number) >= 0)) continue;
+    const decoded = await decodeChecked(opened, tile);
+    if (decoded instanceof Restart) return decoded;
+    for (let p = 0; p < tile.choice.length; p++) {
+      const g = groupOfRank[tile.choice[p] as number] as number;
+      if (g < 0) continue;
+      const sum = sums[g] as { r: number; g: number; b: number; n: number };
+      sum.r += decoded.data[p * 3] as number;
+      sum.g += decoded.data[p * 3 + 1] as number;
+      sum.b += decoded.data[p * 3 + 2] as number;
+      sum.n++;
+    }
+  }
+  const averages = sums.map((sum): Rgb8 => {
+    if (sum.n === 0) return FILL_FALLBACK_RGB;
+    // 四捨五入(0.5 は切り上げ)を整数で: ⌊(2 × 和 + n) / 2n⌋。
+    const round = (value: number): number => Math.floor((2 * value + sum.n) / (2 * sum.n));
+    return [round(sum.r), round(sum.g), round(sum.b)];
+  });
+  return out.map((rgb, i) => {
+    const g = groupOfRank[i + 1] as number;
+    return g < 0 ? rgb : (averages[g] as Rgb8);
+  });
+}
+
+/** 同じ処理で当てる画素の組(方式と強さ、べた塗りは塗る色が同じもの)。 */
+interface ProcessGroup {
+  readonly method: PanoramaProcess['method'];
+  readonly strengthDeg: number;
+  readonly fillRgb: Rgb8 | null;
+  readonly target: Uint8Array;
+}
+
+/**
+ * ぼかしの段(機能設計 §3.16・§4.15)。復号したタイルの対象(1 px 広げた後)を、画素ごとに選んだマスクの処理でぼかして符号化し直す。
+ * 処理の組(方式・強さ・べた塗りの色)ごとに tile-blur.ts の blurTilePixels を 1 回ずつ呼び(縁付きのキャンバスは組ごとに作って捨てる)、
+ * 組の対象の画素だけを 1 枚に合わせる。組が 1 つなら 1 回だけ呼ぶ。fills は panoFillColors の結果(順位 − 1 で引く)。
+ * 符号化し直したバイト列が元と同じなら null(変えていないとする)。
  */
 export async function blurTile(
   opened: OpenedPanorama,
-  panorama: ExportSettings['panorama'],
-  tile: TileTargets,
+  ranking: PanoRanking,
+  tile: TileChoice,
   decoded: DecodedTile,
   hooks: Pick<PanoMaskHooks, 'onPixels'> = {},
-  fill: Rgb8 | null = null,
+  fills: readonly (Rgb8 | null)[] = [],
 ): Promise<Buffer | null> {
-  const blurred = await blurTilePixels(opened.sharp, opened.decoder, {
-    index: tile.index,
-    geometry: tile.geometry,
-    face: tile.face ?? 0,
-    left: tile.left,
-    top: tile.top,
-    target: tile.after,
-    method: panorama.method,
-    strengthDeg: panorama.strengthDeg,
-    ...(fill === null ? {} : { fillRgb: fill }),
-  });
-  hooks.onPixels?.(tile.index, blurred.blurred);
-  const encoded = await encodeTile(opened.sharp, blurred.blurred, decoded);
+  const groups = new Map<string, ProcessGroup>();
+  for (let p = 0; p < tile.choice.length; p++) {
+    const rank = tile.choice[p] as number;
+    if (rank === 0) continue;
+    const { process } = ranking.byRank[rank - 1] as RankedMask;
+    const fillRgb = process.method === 'fill' ? (fills[rank - 1] ?? FILL_FALLBACK_RGB) : null;
+    const key = fillRgb === null ? `${process.method}:${process.strengthDeg}` : `fill:${fillRgb.join(',')}`;
+    let group = groups.get(key);
+    if (group === undefined) {
+      group = { method: process.method, strengthDeg: process.strengthDeg, fillRgb, target: new Uint8Array(tile.choice.length) };
+      groups.set(key, group);
+    }
+    group.target[p] = 1;
+  }
+  let pixels: Buffer | null = null;
+  for (const group of groups.values()) {
+    if (group.method === 'none') continue;
+    const blurred = await blurTilePixels(opened.sharp, opened.decoder, {
+      index: tile.index,
+      geometry: tile.geometry,
+      face: tile.face ?? 0,
+      left: tile.left,
+      top: tile.top,
+      target: group.target,
+      method: group.method,
+      strengthDeg: group.method === 'fill' ? null : group.strengthDeg,
+      ...(group.fillRgb === null ? {} : { fillRgb: group.fillRgb }),
+    });
+    if (pixels === null) {
+      pixels = blurred.blurred;
+      continue;
+    }
+    for (let p = 0; p < group.target.length; p++) {
+      if (group.target[p] === 0) continue;
+      pixels[p * 3] = blurred.blurred[p * 3] as number;
+      pixels[p * 3 + 1] = blurred.blurred[p * 3 + 1] as number;
+      pixels[p * 3 + 2] = blurred.blurred[p * 3 + 2] as number;
+    }
+  }
+  if (pixels === null) pixels = Buffer.from(decoded.data);
+  hooks.onPixels?.(tile.index, pixels);
+  const encoded = await encodeTile(opened.sharp, pixels, decoded);
   return encoded.equals(opened.sources[tile.index] as Uint8Array) ? null : encoded;
+}
+
+/**
+ * レポートの塗った色(§4.18): べた塗りを当てたマスク(変えたタイルで選ばれた順位のもの)を、ボリュームはプロジェクトの並びに 1 つずつ、
+ * 続けて 2D マスクを id を並べて 1 色にまとめる。
+ */
+export function panoFillsOf(
+  ranking: PanoRanking,
+  fills: readonly (Rgb8 | null)[],
+  applied: ReadonlySet<number>,
+  volumes: readonly Pick<PlannedVolume, 'id'>[],
+  masks2d: readonly Pick<PlannedMask2d, 'id'>[],
+): PanoFill[] {
+  const out: PanoFill[] = [];
+  volumes.forEach((v, i) => {
+    const rank = ranking.volumeRanks[i] as number;
+    const rgb = fills[rank - 1] ?? null;
+    if (rgb !== null && applied.has(rank)) out.push({ ids: [v.id], rgb });
+  });
+  const maskIds: string[] = [];
+  let maskRgb: Rgb8 | null = null;
+  masks2d.forEach((m, i) => {
+    const rank = ranking.maskRanks[i] as number;
+    const rgb = fills[rank - 1] ?? null;
+    if (rgb === null || !applied.has(rank)) return;
+    maskIds.push(m.id);
+    maskRgb = rgb;
+  });
+  if (maskRgb !== null) out.push({ ids: maskIds, rgb: maskRgb });
+  return out;
 }
 
 /**
@@ -701,6 +854,7 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
   if (job.volumes.length === 0 && job.masks2d.length === 0) return { changed: false, hits: { volumes: [], masks2d: [] } };
 
   let base = await assumeBaseTile(opened.decoder, format, depth.geometry);
+  const ranking = panoRanking(job.volumes, job.masks2d.length, job.settings);
   for (;;) {
     const top = levelOf(format, base, LEVEL_COUNT - 1);
     const stage: TargetStage = {
@@ -709,17 +863,19 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
       depth,
       volumes: computeVisibility(job, job.volumes, job.settings.occlusion, top, depth, hooks),
       masks2d: job.masks2d,
+      ranking,
       volumeHit: job.volumes.map(() => false),
       maskHit: job.masks2d.map(() => false),
     };
 
-    // fill の塗る色を先に決める(平均色は最上段の対象から 1 色。§5.9 の手順 3)。
-    const fill = await panoFillColor(opened, stage, base, job.settings.panorama);
-    if (fill instanceof Restart) {
-      base = fill.base;
+    // べた塗りの塗る色を先に決める(平均色は最上段の対象から組ごとに 1 色。§5.9 の手順 3)。
+    const fills = await panoFillColors(opened, stage, base);
+    if (fills instanceof Restart) {
+      base = fills.base;
       continue;
     }
     const changed: ChangedTile[] = [];
+    const applied = new Set<number>();
     let restart: Restart | null = null;
     for (let k = 0; k < NVR_IMAGE_COUNT[format]; k++) {
       const tile = tileTargets(stage, base, k, hooks);
@@ -731,9 +887,10 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
         restart = decoded;
         break;
       }
-      const encoded = await blurTile(opened, job.settings.panorama, tile, decoded, hooks, fill);
+      const encoded = await blurTile(opened, ranking, tile, decoded, hooks, fills);
       // 符号化し直したバイト列が元と同じなら変えていないとする(差し替えず、変えたタイルに載せない。当たりは残す。§4.15)。
       if (encoded === null) continue;
+      for (const rank of tile.choice) if (rank !== 0) applied.add(rank);
       archive.setEntry(k, encoded);
       changed.push({ index: k, level: tile.level, face: tile.face, row: tile.row, col: tile.col });
     }
@@ -747,12 +904,12 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
       masks2d: job.masks2d.filter((_, i) => stage.maskHit[i]).map((m) => m.id),
     };
     if (changed.length === 0) return { changed: false, hits };
-    return { changed: true, hits, bytes: archive.pack(), tiles: changed, color: fill };
+    return { changed: true, hits, bytes: archive.pack(), tiles: changed, fills: panoFillsOf(ranking, fills, applied, job.volumes, job.masks2d) };
   }
 }
 
-/** onTile へ渡す形(TileTargets だけ。試験の比較に any・examined を混ぜない)。 */
+/** onTile へ渡す形(TileTargets だけ。試験の比較に any・examined・choice を混ぜない)。 */
 function withoutFlags(tile: TileTargetResult): TileTargets {
-  const { any: _any, examined: _examined, ...rest } = tile;
+  const { any: _any, examined: _examined, choice: _choice, ...rest } = tile;
   return rest;
 }

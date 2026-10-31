@@ -194,8 +194,8 @@ cases:
       protocol.ts の優先度の列・op の一覧・アプリのエラーコードと警告コード、bridge-api.ts のチャネル名の一覧。
     expected: |-
       1. 優先度の列が move・current・markers・cloudNode・map・prefetch の順と一致する。
-      2. op の集合が open・panoLevel・markers・prefetch・cloudPrepare・cloudNode・mapAssets・siteMapTiles・projectProbe・projectOpen・projectSave・maskOverlay・maskPreview・maskCount・maskCheckOutput と完全一致する。
-      3. エラーコードの集合が WORK_DIR_UNAVAILABLE・NOT_OPEN・SITE_MAP_MISMATCH・MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED、警告コードの集合が SITE_MODEL_UNREADABLE・MAP_UNREADABLE・CLOUD_UNREADABLE・SITE_MAP_INFO_UNREADABLE・SITE_MAP_UNREADABLE・MASK_PANO_UNREADABLE・PROJECT_MIGRATED・PROJECT_MIGRATED_PANO_FILL と完全一致する。
+      2. op の集合が open・panoLevel・markers・prefetch・cloudPrepare・cloudNode・mapAssets・siteMapTiles・projectProbe・projectOpen・projectSave・maskOverlay・maskPreview・maskCount・maskCheckOutput・maskCloudPreview と完全一致する。
+      3. エラーコードの集合が WORK_DIR_UNAVAILABLE・NOT_OPEN・SITE_MAP_MISMATCH・MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED、警告コードの集合が SITE_MODEL_UNREADABLE・MAP_UNREADABLE・CLOUD_UNREADABLE・SITE_MAP_INFO_UNREADABLE・SITE_MAP_UNREADABLE・MASK_PANO_UNREADABLE・PROJECT_MIGRATED と完全一致する。
       4. チャネル名はどれも be: で始まり、重複が無く、be:reader:port を含む。書き出しの口(exportOutputDialog・exportConfirmOverwrite・exportStart・exportAbort・書き出しの事象)のチャネルは be:export:、nodeStatus のチャネルは be:node: で始まり、appInfo のチャネルは be:app:info。
 
   - id: UT-432

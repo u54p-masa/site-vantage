@@ -35,7 +35,7 @@ cases:
     expected: |-
       1. a は OUTPUT_EXISTS(params のパスが out.report.json)、b は OUTPUT_EXISTS(パスが out.bundle)、c・f は OUTPUT_SAME_AS_PROJECT、d は OUTPUT_SAME_AS_INPUT。
       2. a〜d・f は一時フォルダのファイルの一覧と既存のファイルの SHA-256 が呼ぶ前と同じで、workDir に何も作らない。
-      3. e は out.bundle を書き、out.report.json がレポートに置き換わる。
+      3. e は out.bundle を書き、out.report.json がレポート(version 2)に置き換わる。
 
   - id: UT-302
     type: blackbox
@@ -51,7 +51,7 @@ cases:
       合成 bundle K とマスク一式で exportBundle を呼び、out.report.json のバイト列と結果を見る。
     expected: |-
       1. ファイルのバイト列が JSON.stringify(結果の report, null, 2) + "\n" と一致し、BOM・CR を含まない。結果の reportPath が out.report.json のパス。
-      2. 最上位のキーの並びが version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・warnings と完全一致する。version は 1。
+      2. 最上位のキーの並びが version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・warnings と完全一致する。version は 2。
       3. source は in.bundle のファイル名・大きさ・serial、project は p.mask.json と、そのバイト列の SHA-256 の 16 進小文字 64 文字、output は out.bundle と実のファイルの大きさ。
       4. startedAt が /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/ に合い、elapsedMs が 0 以上の数。結果の maxRssBytes が 0 より大きい。
 
@@ -71,7 +71,7 @@ cases:
       1. panoramas[] の並びが zip の中の nvr の順で、各 tiles[] は index の昇順、volumes[]・masks2d[] はプロジェクトの並び。キューブの tiles の face は 0〜5、正距円筒は null。
       2. panoramas[] の (エントリ, tiles の index) の集合が、出力と入力でバイト列の違う nvr のエントリの集合と完全一致する。
       3. pointClouds[] はデータセットの並びで、nodes[] は元の offset の順。nodes の name の集合が出力で圧縮済みのバイト列の違うノードの集合と完全一致し、PLY を変えないデータセットの ply は null。
-      4. volumes[] は V2・V1・V3 の 3 件で、V3 は panoramas 0・各数 0・color null、V2 の color は 8 ビットの [r, g, b]。
+      4. volumes[] は V2・V1・V3 の 3 件で、V3 は orientation horizontal・panorama { none, 1.0, "#808080" }・pointCloud { cut, 5, "#808080" }・panoramas 0・各数 0・color null と深く等しく、V2 の color は 8 ビットの [r, g, b]。
 
   - id: UT-304
     type: blackbox

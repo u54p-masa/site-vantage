@@ -1,8 +1,21 @@
-// renderer/edit/handles.ts(詳細設計 §4.26・機能設計 §2.19。test-unit/app-edit.yml の UT-610・UT-611・UT-631、app-edit-branches.yml の UT-W172)。
+// renderer/edit/handles.ts(詳細設計 §4.26・機能設計 §2.19。test-unit/app-edit.yml の UT-610・UT-611・UT-631、app-edit-branches.yml の UT-W172、app-vertical-volume.yml の UT-1186〜UT-1189)。
 import { describe, expect, it } from 'vitest';
-import { rectPolygon, type Mask2d, type Volume } from '@bundle-editor/core/geometry';
-import { dragHeight, dragLonSpanTooWide, dragMask2d, dragVolume, needsPressPoint, pickHandle, type Handle, type ScreenHandle } from '../../../src/renderer/edit/handles.ts';
+import { rectPolygon, type Mask2d, type Vec3, type Volume } from '@bundle-editor/core/geometry';
+import {
+  dragHeight,
+  dragLonSpanTooWide,
+  dragMask2d,
+  dragVolume,
+  faceW,
+  heightAxis,
+  needsPressPoint,
+  pickHandle,
+  volumeHandles,
+  type Handle,
+  type ScreenHandle,
+} from '../../../src/renderer/edit/handles.ts';
 import { A, M, near } from './fixtures.ts';
+import { horizontal, near as vnear, V1, withoutOrientation } from './vertical-fixtures.ts';
 
 const rect = (v: Volume) => v.shape as Extract<Volume['shape'], { type: 'rect' }>;
 const at = (handle: Handle, x: number, y: number, maskId = 'A'): ScreenHandle => ({ maskId, handle, x, y });
@@ -217,5 +230,95 @@ describe('UT-879 続で多角形の頂点・中点のハンドルを動かすと
     expect(dragLonSpanTooWide(N, { kind: 'vertex', index: 1 }, [10, 0], [10, 180], 'short')).toBe(false);
     expect(dragLonSpanTooWide(N, { kind: 'body' }, [5, 0], [5, 300], 'continuous')).toBe(false);
     expect(dragLonSpanTooWide(M, { kind: 'corner', index: 1 }, [10, 40], [10, 300], 'continuous')).toBe(false);
+  });
+});
+
+// ---- 垂直のボリューム(詳細設計 §4.57。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1186〜UT-1189) ----
+
+/** (ハンドル, 位置) の組を比べる形の文字列。 */
+const keyOf = (h: Handle): string => (h.kind === 'height' ? `height:${h.which}` : 'index' in h ? `${h.kind}:${h.index}` : h.kind);
+
+describe('UT-1186 垂直の矩形のハンドルは手前の面に角・辺・回転を、手前と奥の面の中央に厚みを置き、厚みは法線の向きを持つ', () => {
+  it('UT-1186 1〜3', () => {
+    const want: Record<string, Vec3> = {
+      'corner:0': [2.125, 0, 1],
+      'corner:1': [2.125, 2, 1],
+      'corner:2': [2.125, 2, 2],
+      'corner:3': [2.125, 0, 2],
+      'edge:0': [2.125, 1, 1],
+      'edge:1': [2.125, 2, 1.5],
+      'edge:2': [2.125, 1, 2],
+      'edge:3': [2.125, 0, 1.5],
+      rotate: [2.125, 2.3, 1.5],
+      'height:top': [2.125, 1, 1.5],
+      'height:bottom': [1.75, 1, 1.5],
+    };
+    const got = volumeHandles(V1);
+    expect(got.map((h) => keyOf(h.handle)).sort()).toEqual(Object.keys(want).sort());
+    for (const h of got) expect(vnear(h.position, want[keyOf(h.handle)]!), `${keyOf(h.handle)}: ${h.position.join(',')}`).toBe(true);
+    for (const h of got) expect(h.axis, keyOf(h.handle)).toEqual(h.handle.kind === 'height' ? [1, 0, 0] : undefined);
+    const flat = volumeHandles(horizontal('H', { type: 'rect', center: [1, 1], width: 2, depth: 2, rotationDeg: 0 }, 0, 1));
+    expect(flat.every((h) => h.axis === undefined)).toBe(true);
+    expect(flat.filter((h) => h.handle.kind === 'corner').map((h) => h.position)).toEqual([
+      [0, 0, 0],
+      [2, 0, 0],
+      [2, 2, 0],
+      [0, 2, 0],
+    ]);
+  });
+});
+
+describe('UT-1187 垂直の多角形のハンドルは手前の面に頂点・中点を置き、回転は外接矩形の右の辺の外。押す面は垂直が zTop・水平が zBottom、厚みの軸は形の中心', () => {
+  const poly: Volume = {
+    ...V1,
+    shape: {
+      type: 'polygon',
+      points: [
+        [-1, 1],
+        [1, 1],
+        [1, 2],
+        [-1, 2],
+      ],
+    },
+  };
+  it('UT-1187 1〜3', () => {
+    const byKey = (v: Volume) => new Map(volumeHandles(v).map((h) => [keyOf(h.handle), h.position] as const));
+    const a = byKey(poly);
+    const b = byKey(V1);
+    for (let i = 0; i < 4; i++) {
+      expect(vnear(a.get(`vertex:${i}`)!, b.get(`corner:${i}`)!)).toBe(true);
+      expect(vnear(a.get(`midpoint:${i}`)!, b.get(`edge:${i}`)!)).toBe(true);
+    }
+    expect(vnear(a.get('rotate')!, [2.125, 2.3, 1.5])).toBe(true);
+    expect([faceW(poly), faceW(V1), faceW(horizontal('H', { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, 0.5, 1))]).toEqual([0.125, 0.125, 0.5]);
+    expect([heightAxis(poly), heightAxis(V1)]).toEqual([
+      [0, 1.5],
+      [0, 1.5],
+    ]);
+  });
+});
+
+describe('UT-1188 垂直のボリュームの角・本体のドラッグは局所座標の値で動かし、同じ形の水平のボリュームと同じ形になり、面と厚みは変えない', () => {
+  it('UT-1188 1〜3', () => {
+    const V1h = withoutOrientation(V1);
+    const a = dragVolume({ volume: V1, handle: { kind: 'corner', index: 2 }, start: [1, 2], current: [1.5, 2.5] });
+    const b = dragVolume({ volume: V1, handle: { kind: 'body' }, start: [0, 1.5], current: [0.2, 1.4] });
+    expect(a.shape).toEqual({ type: 'rect', center: [0.25, 1.75], width: 2.5, depth: 1.5, rotationDeg: 0 });
+    expect(rect(b).center).toEqual([0.2, 1.4]);
+    expect(a.shape).toEqual(dragVolume({ volume: V1h, handle: { kind: 'corner', index: 2 }, start: [1, 2], current: [1.5, 2.5] }).shape);
+    expect(b.shape).toEqual(dragVolume({ volume: V1h, handle: { kind: 'body' }, start: [0, 1.5], current: [0.2, 1.4] }).shape);
+    for (const v of [a, b]) expect([v.orientation, v.plane, v.zBottom, v.zTop]).toEqual([V1.orientation, V1.plane, V1.zBottom, V1.zTop]);
+  });
+});
+
+describe('UT-1189 厚みのドラッグは局所座標の視線で w の直線の最近点にし、法線との角 15° 未満は null、下限で止まり、面を越えて負になれる', () => {
+  const r = (d: number): number => (d * Math.PI) / 180;
+  it('UT-1189 1〜4', () => {
+    const a = dragHeight(V1, 'top', [0, 1.5], [2, 1.5, 0.5], [-1, 0, 0])!;
+    expect([a.zTop, a.zBottom]).toEqual([0.5, -0.25]);
+    expect(dragHeight(V1, 'top', [0, 1.5], [2, 1.5, 0.5], [Math.sin(r(14.9)), 0, -Math.cos(r(14.9))])).toBeNull();
+    expect(dragHeight(V1, 'top', [0, 1.5], [2, 1.5, 0.5], [Math.sin(r(15.1)), 0, -Math.cos(r(15.1))])).not.toBeNull();
+    expect(dragHeight(V1, 'bottom', [0, 1.5], [2, 1.5, 0.2], [-1, 0, 0])!.zBottom).toBe(0.115);
+    expect(dragHeight(V1, 'top', [0, 1.5], [2, 1.5, -0.1], [-1, 0, 0])!.zTop).toBe(-0.1);
   });
 });
