@@ -1,7 +1,7 @@
 // 全体(詳細設計 §4.22・§4.26)。格子・キー・ウィンドウの題と、編集のサービスへ値・地点・表示・ヘルパーの状態の変化を渡す配線。
 // 編集のキーは入力欄にフォーカスがあるとき・書き出し中は EditStore へ渡さない。
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { EditStore, toolFitsMode } from '../services/edit-store.service.ts';
+import { EditStore, textEntryFocused, toolFitsMode } from '../services/edit-store.service.ts';
 import { ExportSession } from '../services/export-session.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
@@ -237,8 +237,7 @@ export class AppShell {
   }
 
   protected onKey(event: KeyboardEvent): void {
-    const target = event.target as HTMLElement | null;
-    const typing = target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+    const typing = textEntryFocused(event.target as HTMLInputElement | null);
     if (!typing && !this.#edit.readOnly() && !this.exporter.dialogOpen() && this.#session.summary() !== null && this.#edit.handleKey(event)) {
       event.preventDefault();
       return;

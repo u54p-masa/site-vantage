@@ -85,6 +85,20 @@ export interface EditKey {
   readonly shiftKey?: boolean;
 }
 
+/** 文字を打たない input の type(チェックボックス・ボタンなど。フォーカスがあっても編集のキーを止めない)。 */
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file', 'image', 'hidden']);
+
+/**
+ * 文字の入力欄にフォーカスがあるか(機能設計 §2.17 のキー: 入力欄の中の取り消しは入力欄に任せる)。文字を打つ input・textarea・select・
+ * contenteditable は真、チェックボックス・ボタンなど文字を打たない input とほかの要素は偽(AppShell が編集のキーを渡すかを決める)。
+ */
+export function textEntryFocused(element: { readonly tagName: string; readonly type?: string; readonly isContentEditable?: boolean } | null): boolean {
+  if (element === null) return false;
+  const tag = element.tagName.toUpperCase();
+  if (tag === 'INPUT') return !NON_TEXT_INPUT_TYPES.has((element.type ?? '').toLowerCase());
+  return tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable === true;
+}
+
 /** 2D マスクの対象(今の地点のデータセットと番号)。 */
 export interface Mask2dTarget {
   readonly dataset: string;

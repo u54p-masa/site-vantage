@@ -5,7 +5,7 @@ import type { Volume } from '@bundle-editor/core/geometry';
 import { EditHistory } from '../../../src/renderer/edit/edit-history.ts';
 import { thicknessToAttrs, type ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
 import { C, P1, P2, V1 } from '../edit/vertical-fixtures.ts';
-import { EditStore, toolFitsMode, type EditTool } from '../../../src/renderer/services/edit-store.service.ts';
+import { EditStore, textEntryFocused, toolFitsMode, type EditTool } from '../../../src/renderer/services/edit-store.service.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
 import { A, B, M, t, v0 } from '../edit/fixtures.ts';
 import { dragMask2d } from '../../../src/renderer/edit/handles.ts';
@@ -611,5 +611,15 @@ describe('UT-1202 道具 volumeVertical は点群表示だけで選べ、置け�
     // 表示をパノラマへ切り替える(AppShell が toolFitsMode で道具を戻す)。
     if (!toolFitsMode(w.edit.tool(), 'pano')) w.edit.setTool('select');
     expect([w.edit.placing(), w.edit.tool()]).toEqual([null, 'select']);
+  });
+});
+
+describe('UT-1280 編集のキーを止めるのは文字の入力欄(文字を打つ input・textarea・select・contenteditable)にフォーカスがあるときだけで、チェックボックスやボタンでは止めない', () => {
+  it('UT-1280 フォーカスの種類ごとの判定', () => {
+    const el = (tagName: string, type?: string, isContentEditable = false) => ({ tagName, type, isContentEditable });
+    const typing = [el('INPUT', 'text'), el('INPUT', 'number'), el('INPUT', 'search'), el('INPUT', ''), el('INPUT'), el('input', 'text'), el('TEXTAREA'), el('SELECT'), el('DIV', undefined, true)];
+    const notTyping = [null, el('INPUT', 'checkbox'), el('INPUT', 'radio'), el('INPUT', 'range'), el('INPUT', 'button'), el('INPUT', 'color'), el('INPUT', 'CHECKBOX'), el('BUTTON'), el('BODY'), el('DIV')];
+    expect(typing.map((e) => textEntryFocused(e))).toEqual(typing.map(() => true));
+    expect(notTyping.map((e) => textEntryFocused(e))).toEqual(notTyping.map(() => false));
   });
 });

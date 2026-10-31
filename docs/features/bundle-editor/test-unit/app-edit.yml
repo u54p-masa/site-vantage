@@ -630,3 +630,20 @@ cases:
       1. a は例外を出さず、要求を送らず、層は a の前と同じ参照で、error は null。
       2. b は要求を送らない(a で求め直しの鍵を捨てていないので、形が同じ値は求め直さない)。
       3. c は精密(段 2)の要求を 1 回送る(要求は合わせて 2 回)。
+
+  # ── 機能試験 FT-151 の Ctrl+Z(チェックボックスを押した直後の取り消しが効かなかった回)の固定。番号は UT-1280〜UT-1289 の帯から採る ──
+  - id: UT-1280
+    type: blackbox
+    title: "編集のキーを止めるのは文字の入力欄(文字を打つ input・textarea・select・contenteditable)にフォーカスがあるときだけで、チェックボックス・ボタンでは止めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/edit-store.service.ts の textEntryFocused(AppShell の onKey が使う)"
+    design_ref: "detailed-design.md §4.26"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      a. input の type が text・number・search・空・無し、小文字の input(text)、textarea・select・contenteditable の div b. null、input の type が checkbox・radio・range・button・color・大文字の CHECKBOX、button・body・div
+    expected: |-
+      1. a はどれも真。
+      2. b はどれも偽。
