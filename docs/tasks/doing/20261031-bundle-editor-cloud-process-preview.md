@@ -45,4 +45,5 @@ flow: impl-first
 ## 5. 記録
 
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。見え方と応答の速さは実物で決めるため。
+- ボリュームごとの処理の設定のタスク(20261031-bundle-editor-per-volume-settings)の形の上に作る。道具の行の強さ・色は選択中のボリュームの値を指す。
 - 点群の色(cloud-material・cloud-view)とエッジの強調(cloud-depth)を直している別のタスクと同じファイルを触るので、それらの実装が終わってから実装に入る。
