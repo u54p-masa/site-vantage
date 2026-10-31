@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・背景の球の置き方・描く時機 UT-490〜UT-513 / UT-W130〜UT-W134・UT-W204。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・背景の球の置き方・描く時機 UT-490〜UT-513 / UT-W130〜UT-W134・UT-W204、保存の順と書く値 UT-1270・UT-1271(帯は UT-1270〜UT-1279)。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
 # LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
@@ -216,6 +216,42 @@ cases:
     expected: |-
       1. a の projectSave の呼び出しは P への create、Q への overwrite の順。保存の結果は成功で、状態は開いている(パス Q)、印は偽。
       2. b・c の保存の結果は失敗で、印は真のまま。c は理由を出す。
+
+  # ── 総合試験 ST-76 の要確認(「多角形にする」の直後の保存でファイルが rect のまま残った回)の固定。番号は UT-1270〜UT-1279 の帯から採る ──
+  - id: UT-1270
+    type: blackbox
+    title: "書いている間に値が変わったら、保存の応答の後も未保存の印を立てたままにし、保存した時点の中身は書いた値にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/project-store.service.ts の ProjectStore の save"
+    design_ref: "detailed-design.md §5.17"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: true
+    input: |-
+      opened(パス P)で値を A にして save し、projectSave の応答を返す前に値を B(A のボリュームを多角形にしたもの)へ変え、それから応答を saved で返す。続けて値を A へ戻し、また B にして save し、値を変えずに応答を返す。projectSave の応答は試験が決める偽物
+    expected: |-
+      1. 書いた値は A で、応答の後の保存の結果は成功、未保存の印は真のまま。
+      2. 値を A へ戻すと印は偽。
+      3. 応答を待つ間に値が変わらなければ、応答の後の印は偽。
+
+  - id: UT-1271
+    type: blackbox
+    title: "保存は前の保存の応答を待ってから次の projectSave を送り、書く値は「保存」を押した時点の値で、前の保存が失敗しても次を送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/project-store.service.ts の ProjectStore の save"
+    design_ref: "detailed-design.md §5.17"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: true
+    input: |-
+      opened(パス P)で値を A にして save、応答の前に値を B にして save する。続けて値を A にして save、値を B にして save し、前者の projectSave を OUTPUT_DIR_NOT_FOUND で失敗させる。projectSave の応答は試験が決める偽物
+    expected: |-
+      1. 1 つ目の応答の前に送った projectSave は A の 1 回だけ。
+      2. 1 つ目の応答の後、2 つ目が残っている間は未保存の印は真。
+      3. 2 つ目の projectSave は 1 つ目の応答の後に B で送り、その応答の後の印は偽。
+      4. 前の保存が失敗(結果は偽)しても次の projectSave を B で送り、その応答の後の印は偽。
 
   - id: UT-503
     type: blackbox

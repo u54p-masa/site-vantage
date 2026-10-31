@@ -79,6 +79,8 @@ export class ProjectStore {
   /** 次の「保存」を別名で保存に回す。 */
   #forceSaveAs = false;
   #lastDirty = false;
+  /** 保存の列(前の保存の応答を待ってから次を始める。書き終わる順を押した順にそろえる。詳細設計 §5.17)。 */
+  #saving: Promise<unknown> = Promise.resolve();
   /** 開く・新規・閉じるで値を入れ替えたときに呼ぶ(編集の履歴を空にするため。保存では呼ばない。詳細設計 §5.20)。 */
   readonly #resetListeners = new Set<() => void>();
   /** 読み替えの警告の受け手(開いたときは警告か null、新規・閉じるでは null。詳細設計 §5.37)。 */
@@ -168,15 +170,32 @@ export class ProjectStore {
     this.#syncDirty();
   }
 
-  /** 保存。成功なら真。 */
-  async save(): Promise<boolean> {
+  /** 保存。成功なら真。書くのは呼んだ時点の値で、前の保存が終わってから始める(詳細設計 §5.17)。 */
+  save(): Promise<boolean> {
+    const value = this.value();
+    return this.#serial(() => this.#save(value));
+  }
+
+  /** 別名で保存。取り消し・失敗なら偽。書くのは呼んだ時点の値で、前の保存が終わってから始める。 */
+  saveAs(): Promise<boolean> {
+    const value = this.value();
+    return this.#serial(() => this.#saveAs(value));
+  }
+
+  #serial(run: () => Promise<boolean>): Promise<boolean> {
+    const next = this.#saving.then(run, run);
+    this.#saving = next.catch(() => undefined);
+    return next;
+  }
+
+  async #save(value: unknown): Promise<boolean> {
     if (this.kind() === 'none') return false;
-    if (this.kind() === 'opened' && this.path() !== null) return this.#write(this.path() as string, 'overwrite');
-    if (this.#forceSaveAs) return this.saveAs();
+    if (this.kind() === 'opened' && this.path() !== null) return this.#write(this.path() as string, 'overwrite', value);
+    if (this.#forceSaveAs) return this.#saveAs(value);
     try {
-      const result = await this.#deps.projectSave({ path: this.#defaultPath, bundlePath: this.#bundlePath, value: withVolumeOrientation(this.value()), mode: 'create' });
-      if (result === 'exists') return this.saveAs();
-      this.#afterSave(this.#defaultPath);
+      const result = await this.#deps.projectSave({ path: this.#defaultPath, bundlePath: this.#bundlePath, value: withVolumeOrientation(value), mode: 'create' });
+      if (result === 'exists') return this.#saveAs(value);
+      this.#afterSave(this.#defaultPath, value);
       return true;
     } catch (error) {
       this.notice.set({ kind: 'saveFailed', error: asProtocolError(error) });
@@ -184,12 +203,11 @@ export class ProjectStore {
     }
   }
 
-  /** 別名で保存。取り消し・失敗なら偽。 */
-  async saveAs(): Promise<boolean> {
+  async #saveAs(value: unknown): Promise<boolean> {
     if (this.kind() === 'none') return false;
     const path = await this.#deps.saveProjectDialog(this.path() ?? this.#defaultPath);
     if (path === null) return false;
-    return this.#write(path, 'overwrite');
+    return this.#write(path, 'overwrite', value);
   }
 
   /** bundle を閉じた。 */
@@ -211,10 +229,10 @@ export class ProjectStore {
     return { bundlePath: this.#bundlePath, value: this.value(), path: this.path(), kind: this.kind() };
   }
 
-  async #write(path: string, mode: 'create' | 'overwrite'): Promise<boolean> {
+  async #write(path: string, mode: 'create' | 'overwrite', value: unknown): Promise<boolean> {
     try {
-      await this.#deps.projectSave({ path, bundlePath: this.#bundlePath, value: withVolumeOrientation(this.value()), mode });
-      this.#afterSave(path);
+      await this.#deps.projectSave({ path, bundlePath: this.#bundlePath, value: withVolumeOrientation(value), mode });
+      this.#afterSave(path, value);
       return true;
     } catch (error) {
       this.notice.set({ kind: 'saveFailed', error: asProtocolError(error) });
@@ -222,11 +240,12 @@ export class ProjectStore {
     }
   }
 
-  #afterSave(path: string): void {
+  /** 保存した時点の中身は書いた値(応答を待つ間に値が変わっていれば未保存の印は立ったまま)。 */
+  #afterSave(path: string, value: unknown): void {
     this.kind.set('opened');
     this.path.set(path);
     this.#forceSaveAs = false;
-    this.#savedText.set(toText(this.value()));
+    this.#savedText.set(toText(value));
     this.notice.set({ kind: 'saved', path });
     this.#syncDirty();
   }

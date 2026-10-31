@@ -1,4 +1,4 @@
-// renderer/services/project-store.service.ts(詳細設計 §4.22・§5.17・§5.37。test-unit/app-renderer.yml の UT-500〜UT-502、app-blur-settings.yml の UT-916・UT-W329、app-vertical-volume.yml の UT-1263・UT-1264)。
+// renderer/services/project-store.service.ts(詳細設計 §4.22・§5.17・§5.37。test-unit/app-renderer.yml の UT-500〜UT-502・UT-1270・UT-1271、app-blur-settings.yml の UT-916・UT-W329、app-vertical-volume.yml の UT-1263・UT-1264)。
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, withVolumeOrientation } from '../../../src/renderer/services/project-store.service.ts';
 import { BundleSession, type SessionBridge } from '../../../src/renderer/services/bundle-session.service.ts';
@@ -331,5 +331,95 @@ describe('UT-1264 withVolumeOrientation: 向きの無いボリュームにだけ
     expect(out.masks2d).toBe(input.masks2d);
     // e. 入力は変えない。
     expect(JSON.stringify(input)).toBe(frozen);
+  });
+});
+
+/** 応答を外から決められる projectSave(呼んだ順に resolve / reject を持つ)。 */
+function deferredSaves() {
+  const pending: { args: { value: unknown; path: string; mode: string }; resolve: (r: 'saved' | 'exists') => void; reject: (e: unknown) => void }[] = [];
+  const { deps, calls } = fakeProjectDeps({
+    projectSave: (args) =>
+      new Promise<'saved' | 'exists'>((resolve, reject) => {
+        pending.push({ args, resolve, reject });
+      }),
+  });
+  return { deps, calls, pending };
+}
+/** 向きを持つボリューム(書く値が今の値と同じになる)。 */
+const VH = { ...VOLUME, orientation: 'horizontal' };
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+
+describe('UT-1270 書いている間に値が変わったら、保存の応答の後も未保存の印を立てたままにし、保存した時点の中身は書いた値にする', () => {
+  it('UT-1270 1〜3', async () => {
+    const { deps, pending } = deferredSaves();
+    const store = new ProjectStore(deps);
+    store.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: V, migration: null }, '/d/s.bundle', SOURCE);
+    const A = { ...V, volumes: [VH] };
+    const B = { ...V, volumes: [{ ...VH, shape: { type: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1]] } }] };
+    store.setValue(A);
+    const saving = store.save();
+    await flush();
+    expect(pending).toHaveLength(1);
+    expect(pending[0]!.args.value).toEqual(A);
+    // 1. 書いている間に値を B へ変えると、応答の後も印は真(書いたのは A)。
+    store.setValue(B);
+    pending[0]!.resolve('saved');
+    expect(await saving).toBe(true);
+    expect(store.dirty()).toBe(true);
+    // 2. 値を A へ戻すと印は偽(保存した時点の中身は A)。
+    store.setValue(JSON.parse(JSON.stringify(A)));
+    expect(store.dirty()).toBe(false);
+    // 3. 書いている間に値が変わらなければ、応答の後に印は偽。
+    store.setValue(B);
+    const again = store.save();
+    await flush();
+    pending[1]!.resolve('saved');
+    expect(await again).toBe(true);
+    expect(store.dirty()).toBe(false);
+  });
+});
+
+describe('UT-1271 保存は前の保存の応答を待ってから次の projectSave を送り、書く値は「保存」を押した時点の値で、後の保存の値がファイルに残る', () => {
+  it('UT-1271 1〜4', async () => {
+    const { deps, pending } = deferredSaves();
+    const store = new ProjectStore(deps);
+    store.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: V, migration: null }, '/d/s.bundle', SOURCE);
+    const A = { ...V, volumes: [VH] };
+    const B = { ...V, volumes: [{ ...VH, name: 'b' }] };
+    store.setValue(A);
+    const first = store.save();
+    await flush();
+    store.setValue(B);
+    const second = store.save();
+    await flush();
+    // 1. 前の保存の応答の前は、次の projectSave を送らない。
+    expect(pending.map((p) => p.args.value)).toEqual([A]);
+    pending[0]!.resolve('saved');
+    expect(await first).toBe(true);
+    // 2. 前の保存の応答の後も、次の保存が残っている間は印を下ろさない。
+    expect(store.dirty()).toBe(true);
+    await flush();
+    // 3. 次の projectSave は前の応答の後に、押した時点の値 B で送る。
+    expect(pending.map((p) => p.args.value)).toEqual([A, B]);
+    pending[1]!.resolve('saved');
+    expect(await second).toBe(true);
+    expect(store.dirty()).toBe(false);
+    // 4. 前の保存が失敗しても、次の保存は送る。
+    store.setValue(A);
+    const failing = store.save();
+    await flush();
+    store.setValue(B);
+    const next = store.save();
+    await flush();
+    pending[2]!.reject(new ReaderRequestError({ code: 'OUTPUT_DIR_NOT_FOUND', params: { path: P } }));
+    expect(await failing).toBe(false);
+    await flush();
+    expect(pending).toHaveLength(4);
+    expect(pending[3]!.args.value).toEqual(B);
+    pending[3]!.resolve('saved');
+    expect(await next).toBe(true);
+    expect(store.dirty()).toBe(false);
   });
 });
