@@ -21,6 +21,10 @@ meta:
       - "renderer/edit/: 99.64(275/276)。目標 100% = 防御の分岐 1 件を例外として達成扱い(export-form.ts 行 88 の parts[0] ?? '' → common_causes[0] の 2)"
       - "renderer/ の編集のサービスと view の判定(edit-store・export-session・hit-count・preview・overlay・edit-ports・point-pick・highlight-core・edit-pointer): 98.91(452/457)。目標 85% 以上 = 達成。未到達 5 件の内訳は common_causes[0](届かない 3 件)と下の『受け皿の穴』(2 件)"
       - "renderer/services/ 全体: 99.06(525/530)・renderer/view/ 全体(描画クラスを除く): 100(94/94)・renderer/map/: 100(64/64)"
+    package_dist_20261031:   # 配布物(20261031)の分の実測(npm run test:coverage の全体回。coverage-final.json から数え直し)
+      - "packages/app/scripts/package/ 82.57(251/304)。目標 85% 以上 = 未達 → common_causes[1]"
+      - "shared/ 99.37(157/158。build-info.ts 9/9 = 100)。main/ 91.36(328/359。build-info-reader.ts 5/6)。renderer/services/ 99.29(556/560。app-info.service.ts 10/10)。core 95.69・cli 88.24 は前回と同じ"
+      - "全体 branches 94.57(4187/4427)"
     unreached_branches:      # 分岐 100% でない箇所(編集の層の全件。それ以外のファイルの未到達は below_100_files)
       - "届かない(目標の例外)5 件 → common_causes[0]: export-lines.ts 行 26・export-form.ts 行 88・edit-store.service.ts 行 185(addVolume)と 196(addMask2d)・export-session.service.ts 行 97(projectPath === null)。うち 4 件が編集の層の未到達に数えられる(export-lines は shared)"
       - "受け皿の穴(届くのに試験が無い)2 件: overlay.service.ts 行 129(失敗の応答が古い世代で届いた場合の if (generation !== this.#generation) return)と行 142(signatureOf の value === null。valueChanged は #pano が非 null のとき deps.value() が null でも呼べる)。UT-617 は成功側の古い世代(行 122)だけを見ている。対応する観点(古い世代の拒否は何も変えない・値が無いときの valueChanged)を足す必要あり(試験仕様作成者・実装者の仕事)。→ 2026-10-30 に UT-672(行 129)・UT-673(行 142)を足して塞いだ(各分岐を外すと落ちることを実測。カバレッジの数値は再実測していない)"
@@ -28,16 +32,17 @@ meta:
       - "core: mask/pano-session.ts 88.0%・mask/plan.ts 86.5%・pipeline/progress.ts 37.5%・bundle/bundle.ts 90.1%・errors.ts 85.7%・mask/cloud-mask.ts・mask/pano-mask.ts・mask/tile-blur.ts・pipeline/cloud-group.ts・pipeline/verify.ts・pipeline/plan.ts・project/mask-project.ts・zip/reader.ts・zip/writer.ts・workers/tasks.ts・pool.ts・ply-cloud・potree-cloud(各 90〜99%)"
       - "cli: mask-service/service.ts 80.5%・mask-service/worker.ts 75.5%・main.ts 90.6%・output/table.ts 95.2%・commands/export.ts 94.4%"
   last_run:
-    date: 2026-10-30
+    date: 2026-10-31
     by: unit-test-runner
-    task: ../../tasks/doing/20261029-04-bundle-editor-ui-edit.md
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー(HEAD f306744bf。bundle-editor/ の変更は .angular のキャッシュだけ)。AWS 非接触
+    task: ../../tasks/doing/20261031-bundle-editor-windows-package.md
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD aab7f8fa2。AWS 非接触
     command: |-
-      cd bundle-editor && npx vitest run(全体回)→ npx vitest run --coverage(カバレッジの回。json・text)→ npx vitest run --reporter=json で ID 別の結果を取得
-    summary: {pass: 455, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は status: active かつ implemented: true の 455 件(前回の 427 + 回帰・カバレッジ補強で足した 28 件: UT-629〜631・UT-668〜671・UT-W67・UT-W156〜158・UT-W170〜179・UT-W190〜192・UT-W200〜203)。vitest 118 ファイル 1105 本が全て合格(カバレッジ付きの回も全合格)。実施しなかったもの: なし。カバレッジは目標を達成(防御の分岐の例外を除く)。ただし overlay.service.ts の 2 分岐は届くのに試験が無い受け皿の穴(coverage_measured.unreached_branches)。"
+      cd bundle-editor && npm run build && npm run build -w @bundle-editor/app → npx vitest run packages/app/test/scripts packages/app/test/shared packages/app/test/main packages/app/test/renderer/services(絞り込み)→ npm test(全体)→ npm run test:coverage
+    summary: {pass: 488, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は今回 untested だった 34 件(UT-680〜705・UT-W210〜214・UT-431・UT-529・UT-582)。全て pass。それ以外の既存 455 件の status は触っていない(全体回 1144 本は合格)。注意 1) npm test の初回 1 回だけ 1 ファイル 1 本が失敗した(どのテストかは出力を絞っていて取れず、その後の全体回 4 回とカバレッジ回は 1144 本全て合格)= 間欠失敗で原因未特定。2) カバレッジ: 配布物 scripts/package の分岐が 82.57%(251/304)で目標 85% 未達(common_causes[1])。"
     common_causes:
       - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
+      - "[1] 配布物の scripts/package の分岐が目標 85% に届かない(2026-10-31 実測 251/304 = 82.57%。fetch 23/35・stage 35/50・verify 184/209・builder-config 1/2・options 8/8)。目標達成には約 8 分岐の追加が要る(未到達の行は fetch 47・73・137・155・163・167・179、stage 24〜34・56・120・154・178・184、verify 65〜170・209〜277・358・385、builder-config 23)。試験仕様作成者・実装者の仕事。ケースの合否には影響しない(名乗るケースは全て pass)。"
 
 results:
   UT-30: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
@@ -261,7 +266,7 @@ results:
   UT-526: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-527: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-528: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-529: {status: untested}
+  UT-529: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-530: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-531: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-532: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
@@ -353,7 +358,7 @@ results:
   UT-428: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 2 本が全て合格"}
   UT-429: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-430: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-431: {status: untested}
+  UT-431: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-432: {status: pass, date: 2026-10-30, note: "期待を直した版(20261029-04)で再実施。名乗る試験 2 本が全て合格"}
   UT-433: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-W105: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -401,7 +406,7 @@ results:
   UT-579: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-580: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-581: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-582: {status: untested}
+  UT-582: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-583: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-584: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-585: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -497,34 +502,34 @@ results:
   UT-W191: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
   UT-672: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の失敗側の古い世代の判定)を塞ぐために足したケース。名乗る試験 2 本が全て合格。判定を外すと 2 本とも落ちることを実測"}
   UT-673: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の signatureOf の value === null)を塞ぐために足したケース。名乗る試験 1 本が合格。判定を外すと TypeError で落ちることを実測"}
-  UT-680: {status: untested}
-  UT-681: {status: untested}
-  UT-682: {status: untested}
-  UT-683: {status: untested}
-  UT-684: {status: untested}
-  UT-685: {status: untested}
-  UT-686: {status: untested}
-  UT-687: {status: untested}
-  UT-688: {status: untested}
-  UT-689: {status: untested}
-  UT-690: {status: untested}
-  UT-691: {status: untested}
-  UT-692: {status: untested}
-  UT-693: {status: untested}
-  UT-694: {status: untested}
-  UT-695: {status: untested}
-  UT-696: {status: untested}
-  UT-697: {status: untested}
-  UT-698: {status: untested}
-  UT-699: {status: untested}
-  UT-700: {status: untested}
-  UT-701: {status: untested}
-  UT-702: {status: untested}
-  UT-703: {status: untested}
-  UT-W210: {status: untested}
-  UT-W211: {status: untested}
-  UT-W212: {status: untested}
-  UT-W213: {status: untested}
-  UT-W214: {status: untested}
-  UT-704: {status: untested}
-  UT-705: {status: untested}
+  UT-680: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-681: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-682: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-683: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-684: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-685: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-686: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-687: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-688: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-689: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-690: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-691: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-692: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-693: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-694: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-695: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-696: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-697: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-698: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-699: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-700: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-701: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-702: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-703: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-W210: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-W211: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-W212: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-W213: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-W214: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-704: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-705: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}

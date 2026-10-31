@@ -55,7 +55,7 @@ updated: 2026-10-31
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-30(合格 455 / 不合格 0 / 実施不能 0 / 未実施 0(implemented 全件・vitest 1105 本合格)。分岐: core 95.7%・cli 88.2%・純関数の層 100%・shared 99.3%・renderer/edit 99.6%・編集のサービスと view の判定 98.9% で目標達成(届かない防御の分岐 5 件は例外。結果ファイルの common_causes[0])。受け皿の穴 2 件: overlay.service.ts 行 129・142)
-- 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)
+- 最終実施: 2026-10-31(合格 488 / 不合格 0 / 実施不能 0 / 未実施 0・vitest 1144 本合格。配布物の scripts/package の分岐 82.57% は目標 85% 未達(common_causes[1])。npm test 初回に原因未特定の間欠失敗 1 本)
+- 実施したタスク: [20261031-bundle-editor-windows-package](../../tasks/doing/20261031-bundle-editor-windows-package.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
