@@ -21,8 +21,8 @@ async function textOf(info: AppInfo) {
   return { text, calls };
 }
 
-describe('UT-701 AppInfoService は記録が無ければ view.appVersion、在れば view.appBuild を、コミットの先頭 7 桁と builtAt を地方時に直した日付で引く', () => {
-  it('UT-701 a〜c', async () => {
+describe('UT-701 AppInfoService は記録が無いか builtAt が日付として読めなければ view.appVersion、在れば view.appBuild を、コミットの先頭 7 桁と builtAt を地方時に直した日付で引く', () => {
+  it('UT-701 a〜d', async () => {
     // a. 記録なし。
     const a = await textOf({ version: '0.4.0', build: null });
     expect(a.text).toBe('view.appVersion');
@@ -36,5 +36,9 @@ describe('UT-701 AppInfoService は記録が無ければ view.appVersion、在�
     const c = await textOf({ version: '0.4.0', build: { commit: C, builtAt: '2026-10-31T15:30:00.000Z' } });
     expect(c.calls).toEqual([{ key: 'view.appBuild', params: { version: '0.4.0', commit: '0123456', date: '2026-10-31' } }]);
     for (const x of [b, c]) expect(new Set(Object.keys(x.calls[0]?.params ?? {}))).toEqual(new Set(['version', 'commit', 'date']));
+    // d. builtAt が日付として読めない。版だけを引き、view.appBuild を引かない。
+    const d = await textOf({ version: '0.4.0', build: { commit: C, builtAt: 'not-a-date' } });
+    expect(d.text).toBe('view.appVersion');
+    expect(d.calls).toEqual([{ key: 'view.appVersion', params: { version: '0.4.0' } }]);
   });
 });

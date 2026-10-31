@@ -1,4 +1,4 @@
-// scripts/package/stage.ts(詳細設計 §4.30・§2.13・§2.14。test-unit/app-package.yml の UT-691〜UT-694)。
+// scripts/package/stage.ts(詳細設計 §4.30・§2.13・§2.14。test-unit/app-package.yml の UT-691〜UT-694・UT-705)。
 // 入力の木は試験ごとの一時フォルダに合成し、子プロセス(npm・git)は引数を記録する偽物にする。
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -84,12 +84,13 @@ describe('UT-692 installWinDeps はルートのロックと 3 つのパッケー
   });
 });
 
-describe('UT-693 stageResources は依存を置き場へ写し、@bundle-editor のリンクは写さずに core の実物を置き、CLI の dist・Node の 2 ファイル・出自の記録を置く', () => {
+describe('UT-693 stageResources は依存を置き場へ写し、@bundle-editor のリンクは写さずに core の実物を置き、CLI の dist・Node の 2 ファイル・出自の記録を置き、依存の中でもソースマップ・型定義・tsbuildinfo を写さない', () => {
   it('UT-693', () => {
     const root = tmp();
     const work = tmp();
     const deps = join(work, 'deps');
     put(join(deps, 'node_modules/a/index.js'), 'a');
+    for (const f of ['node_modules/a/index.js.map', 'node_modules/a/index.d.ts', 'node_modules/a/a.tsbuildinfo', 'packages/cli/node_modules/d/index.d.ts']) put(join(deps, f), f);
     put(join(deps, 'node_modules/.bin/a'), 'bin');
     put(join(deps, 'node_modules/.package-lock.json'), '{}');
     put(join(deps, 'packages/cli/node_modules/d/index.js'), 'd');
@@ -103,7 +104,9 @@ describe('UT-693 stageResources は依存を置き場へ写し、@bundle-editor 
     const nodeBytes = Buffer.from([0x4d, 0x5a, 1, 2, 3]);
     put(nodeExe, nodeBytes);
     put(join(root, 'x', 'LICENSE'), 'MIT');
-    stageResources({ root, work, nodeExe, nodeLicense: join(root, 'x', 'LICENSE'), buildInfo: V });
+    const expected = new Set(['node_modules/a', 'node_modules/@bundle-editor/core', 'node_modules/@bundle-editor/core/node_modules/e', 'cli/node_modules/d']);
+    const skipped = stageResources({ root, work, nodeExe, nodeLicense: join(root, 'x', 'LICENSE'), buildInfo: V, expectedPackages: expected });
+    expect(skipped).toEqual([]);
     const resources = join(work, 'resources');
     expect(files(resources)).toEqual(
       new Set([
@@ -134,6 +137,95 @@ describe('UT-693 stageResources は依存を置き場へ写し、@bundle-editor 
     expect(readdirSync(join(resources, 'node_modules/@bundle-editor'))).toEqual(['core']);
     expect(readFileSync(join(resources, 'node/node.exe')).equals(nodeBytes)).toBe(true);
     expect(parseBuildInfo(JSON.parse(readFileSync(join(resources, 'build-info.json'), 'utf8')))).toEqual(V);
+    // 3. 依存の中のソースマップ・型定義・tsbuildinfo も写さない(1 の完全一致に加えて名指しで見る)。
+    expect([...files(resources)].filter((f) => /\.(map|d\.ts|tsbuildinfo)$/.test(f))).toEqual([]);
+  });
+});
+
+describe('UT-705 stageResources は expectedPackages の集合のパッケージだけを resources/node_modules へ写し、集合に無いパッケージは写さずにその名前を知らせる', () => {
+  /** フォルダの下の node_modules 直下のパッケージのフォルダ(@scope/name は 2 段)。 */
+  const packagesIn = (dir: string): Set<string> => {
+    const out = new Set<string>();
+    for (const n of readdirSync(dir)) {
+      if (n.startsWith('@')) for (const m of readdirSync(join(dir, n))) out.add(`${n}/${m}`);
+      else out.add(n);
+    }
+    return out;
+  };
+
+  it('UT-705', () => {
+    const root = tmp();
+    const work = tmp();
+    const deps = join(work, 'deps');
+    for (const f of ['node_modules/a/index.js', 'node_modules/.bin/a', 'node_modules/.package-lock.json', 'packages/cli/node_modules/d/index.js', 'packages/core/node_modules/e/index.js', 'node_modules/tslib/index.js', 'node_modules/@x/y/index.js'])
+      put(join(deps, f), f);
+    mkdirSync(join(deps, 'node_modules/@bundle-editor'), { recursive: true });
+    symlinkSync('../../packages/core', join(deps, 'node_modules/@bundle-editor/core'));
+    symlinkSync('../../packages/cli', join(deps, 'node_modules/@bundle-editor/cli'));
+    for (const f of ['packages/core/package.json', 'packages/core/dist/index.js', 'packages/cli/package.json', 'packages/cli/dist/main.js']) put(join(root, f), f);
+    put(join(root, 'x', 'node.exe'), 'MZ');
+    put(join(root, 'x', 'LICENSE'), 'MIT');
+    const expected = new Set(['node_modules/@bundle-editor/core', 'node_modules/a', 'node_modules/@bundle-editor/core/node_modules/e', 'cli/node_modules/d']);
+    // 知らせの口は戻り値(写さなかったパッケージの名前)。入口(package-win.ts)が標準出力へ出す。
+    const skipped = stageResources({ root, work, nodeExe: join(root, 'x', 'node.exe'), nodeLicense: join(root, 'x', 'LICENSE'), buildInfo: V, expectedPackages: expected });
+    const resources = join(work, 'resources');
+    // 1. 写したパッケージのフォルダの集合。
+    const nm = join(resources, 'node_modules');
+    const top = new Set([...packagesIn(nm)].map((n) => `node_modules/${n}`));
+    expect(new Set([...top, ...[...packagesIn(join(nm, '@bundle-editor/core/node_modules'))].map((n) => `node_modules/@bundle-editor/core/node_modules/${n}`)])).toEqual(
+      new Set(['node_modules/a', 'node_modules/@bundle-editor/core', 'node_modules/@bundle-editor/core/node_modules/e']),
+    );
+    expect(packagesIn(join(resources, 'cli/node_modules'))).toEqual(new Set(['d']));
+    // 2. 知らせた名前の集合。例外は出さない(ここまで来ている)。
+    expect(new Set(skipped)).toEqual(new Set(['tslib', '@x/y']));
+    expect(skipped).toHaveLength(2);
+  });
+
+  it('UT-705 補い: 入れ子・scope・core と CLI の下の依存も同じ規則で絞り、集合の外は入れ子ごと写さない', () => {
+    const root = tmp();
+    const work = tmp();
+    const deps = join(work, 'deps');
+    for (const f of [
+      'node_modules/a/index.js',
+      'node_modules/a/node_modules/b/index.js',
+      'node_modules/a/node_modules/c/index.js',
+      'node_modules/tslib/tslib.js',
+      'node_modules/tslib/node_modules/t2/index.js',
+      'node_modules/@s/x/index.js',
+      'node_modules/@s/y/index.js',
+      'packages/cli/node_modules/d/index.js',
+      'packages/cli/node_modules/f/index.js',
+      'packages/core/node_modules/e/index.js',
+      'packages/core/node_modules/g/index.js',
+    ])
+      put(join(deps, f), f);
+    mkdirSync(join(deps, 'node_modules/@bundle-editor'), { recursive: true });
+    symlinkSync('../../packages/core', join(deps, 'node_modules/@bundle-editor/core'));
+    for (const f of ['packages/core/package.json', 'packages/core/dist/index.js', 'packages/cli/package.json', 'packages/cli/dist/main.js']) put(join(root, f), f);
+    put(join(root, 'x', 'node.exe'), 'MZ');
+    put(join(root, 'x', 'LICENSE'), 'MIT');
+    const expected = new Set(['node_modules/a', 'node_modules/a/node_modules/b', 'node_modules/@s/x', 'node_modules/@bundle-editor/core', 'node_modules/@bundle-editor/core/node_modules/e', 'cli/node_modules/d']);
+    const skipped = stageResources({ root, work, nodeExe: join(root, 'x', 'node.exe'), nodeLicense: join(root, 'x', 'LICENSE'), buildInfo: V, expectedPackages: expected });
+    // 1. 集合の外は入れ子ごと写さず、名前を並べて返す(入れ子の t2 は親の tslib ごと落ちるので並べない)。
+    expect([...skipped].sort()).toEqual(['@s/y', 'c', 'f', 'g', 'tslib']);
+    // 2. 写したパッケージ(と core の実物)だけが在る。
+    const resources = join(work, 'resources');
+    expect(files(resources)).toEqual(
+      new Set([
+        'node_modules/a/index.js',
+        'node_modules/a/node_modules/b/index.js',
+        'node_modules/@s/x/index.js',
+        'node_modules/@bundle-editor/core/package.json',
+        'node_modules/@bundle-editor/core/dist/index.js',
+        'node_modules/@bundle-editor/core/node_modules/e/index.js',
+        'cli/package.json',
+        'cli/dist/main.js',
+        'cli/node_modules/d/index.js',
+        'node/node.exe',
+        'node/LICENSE',
+        'build-info.json',
+      ]),
+    );
   });
 });
 

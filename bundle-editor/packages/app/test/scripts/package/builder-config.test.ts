@@ -58,16 +58,18 @@ describe('UT-690 artifactBuildCompleted は出力のフォルダの *-x64.nsis.7
   });
 });
 
-// §3.18 の呼ぶ前の環境変数(単体試験仕様へ足す予定。ケース ID はまだ無い)。
-describe('builderEnv は道具と Electron のキャッシュを .package/cache の下へ向け、署名の自動探索と署名の環境変数を外す', () => {
-  it('builderEnv', () => {
+describe('UT-704 builderEnv は electron-builder と Electron のキャッシュを .package/cache の下へ向け、署名の自動探索を切り、署名の環境変数 4 つを外し、受けた環境変数を書き換えない', () => {
+  it('UT-704', () => {
     const before = { PATH: '/bin', CSC_LINK: 'a', WIN_CSC_LINK: 'b', CSC_KEY_PASSWORD: 'c', WIN_CSC_KEY_PASSWORD: 'd' };
+    const copy = structuredClone(before);
+    // 1. 返す環境変数(toStrictEqual でキーの集合も見る)。
     expect(builderEnv(before, '/w/.package/cache')).toStrictEqual({
       PATH: '/bin',
       ELECTRON_BUILDER_CACHE: '/w/.package/cache/electron-builder',
       ELECTRON_CACHE: '/w/.package/cache/electron',
       CSC_IDENTITY_AUTO_DISCOVERY: 'false',
     });
-    expect(before.CSC_LINK).toBe('a');
+    // 2. 受けた環境変数は書き換えない。
+    expect(before).toStrictEqual(copy);
   });
 });

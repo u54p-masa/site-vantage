@@ -299,9 +299,9 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
     }
   }
 
-  // map・d.ts: app・cli・@bundle-editor に無い。
+  // map・d.ts: resources/ の下(依存を含む)に無い。
   for (const e of entries) {
-    if (e.kind !== 'file' || !/^resources\/(app|cli|node_modules\/@bundle-editor)\//.test(e.rel)) continue;
+    if (e.kind !== 'file' || !e.rel.startsWith('resources/')) continue;
     if (e.rel.endsWith('.map') || e.rel.endsWith('.d.ts')) add('map・d.ts', `${e.rel} は置きません`);
   }
 

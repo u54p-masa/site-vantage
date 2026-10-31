@@ -399,7 +399,7 @@ cases:
     target: "scripts/package/builder-config.ts builderEnv"
     design_ref: "detailed-design.md §3.18、detailed-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
-    implemented: false
+    implemented: true
     input: |-
       環境変数 E = { PATH: /bin, CSC_LINK: a, WIN_CSC_LINK: b, CSC_KEY_PASSWORD: c, WIN_CSC_KEY_PASSWORD: d } と、キャッシュの根 /w/.package/cache で builderEnv を呼ぶ。
     expected: |-
@@ -415,7 +415,7 @@ cases:
     target: "scripts/package/stage.ts stageResources の依存の絞り込み"
     design_ref: "detailed-design.md §4.30、detailed-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-693 の配置に work/deps/node_modules/tslib/index.js・node_modules/@x/y/index.js を足し、期待する依存の集合(expectedPackages)は UT-693 と同じ(tslib・@x/y を含まない)。知らせの口(標準出力の偽物、またはログの口)は書かれた文字列を記録する。stageResources を呼ぶ。
     expected: |-

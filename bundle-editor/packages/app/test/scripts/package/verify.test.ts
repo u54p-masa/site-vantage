@@ -148,7 +148,7 @@ describe('UT-685 findEmbedded は書庫の写しのバイト列が exe の先頭
   });
 });
 
-describe('UT-686 listArchive は 7za l -slt の出力から書庫のファイルのパス・大きさ・CRC32 を読み、書庫そのものの欄とフォルダの行を除き、7za t も流す', () => {
+describe('UT-686 listArchive は 7za l -slt の出力から書庫のファイルのパス・大きさ・CRC32 を読み、書庫そのものの欄とフォルダ(Attributes の先頭が D)の塊を除き、7za t も流す', () => {
   it('UT-686', async () => {
     const out = [
       '',
@@ -162,19 +162,17 @@ describe('UT-686 listArchive は 7za l -slt の出力から書庫のファイル
       'Physical Size = 900',
       '',
       '----------',
+      // 7z の書庫は Folder の欄を持たない。フォルダは Attributes の先頭の D で見分ける。
       'Path = bundle-editor.exe',
-      'Folder = -',
       'Size = 1000',
       'Attributes = A',
       'CRC = 0A1B2C3D',
       '',
       'Path = resources/app',
-      'Folder = +',
       'Size = 0',
       'Attributes = D',
       '',
       'Path = resources/app/package.json',
-      'Folder = -',
       'Size = 120',
       'Attributes = A',
       'CRC = FFFFFFFF',

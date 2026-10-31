@@ -83,7 +83,10 @@ async function main(): Promise<void> {
   step('配置(アプリ・本番の依存・Node・出自の記録)');
   stageApp(appRoot, work);
   await installWinDeps(root, work, run);
-  stageResources({ root, work, nodeExe: join(nodeDir, 'node.exe'), nodeLicense: join(nodeDir, 'LICENSE'), buildInfo });
+  const expected = expectedPackages(JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as unknown);
+  const skipped = stageResources({ root, work, nodeExe: join(nodeDir, 'node.exe'), nodeLicense: join(nodeDir, 'LICENSE'), buildInfo, expectedPackages: expected });
+  // npm ci が --os=win32 で入れるが本番の依存の辿りに現れないもの(今は tslib)は写さず、名前を出す。
+  console.log(`写さなかった依存(本番の依存に無い): ${skipped.length === 0 ? 'なし' : skipped.join(', ')}`);
 
   // 5. electron-builder で組み立てる(環境変数は呼ぶ前に決める)。
   step('組み立て(electron-builder の portable)');
@@ -100,13 +103,12 @@ async function main(): Promise<void> {
   step('確かめ');
   const paths = workPaths(work);
   const unpacked = join(paths.out, 'win-unpacked');
-  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as unknown;
   const sevenZip = (createRequire(import.meta.url)('7zip-bin') as { path7za: string }).path7za;
   // 7zip-bin は実行の権限を付けずに入ることがある(electron-builder も使う前に付け直す)。
   chmodSync(sevenZip, 0o755);
   const problems: Problem[] = [
     ...(await verifyArtifact({ exe, maxBytes: options.maxBytes, checkDir: paths.check, unpacked, sevenZip, run })),
-    ...(await verifyUnpacked({ unpacked, electronZip: electron.file, nodeShasums: node.shasums, expectedPackages: expectedPackages(lock), buildInfo })),
+    ...(await verifyUnpacked({ unpacked, electronZip: electron.file, nodeShasums: node.shasums, expectedPackages: expected, buildInfo })),
   ];
   if (problems.length > 0) {
     for (const p of problems) console.error(`確かめの外れ [${p.item}] ${p.detail}`);

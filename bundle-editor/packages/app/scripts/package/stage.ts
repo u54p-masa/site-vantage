@@ -1,6 +1,6 @@
 // 作業フォルダへの配置(詳細設計 §4.30・§2.13・§2.14)。アプリ・CLI・core のビルドの成果、Windows x64 向けに入れ直した本番の依存、
 // 同梱の Node、出自の記録を、electron-builder に渡す形で .package/work/ の下に置く。子プロセス(npm・git)と時計は引数で受ける。
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { BUILD_INFO_FILE, type BuildInfo } from '../../src/shared/build-info.ts';
 import { PackageError } from './fetch.ts';
@@ -87,6 +87,8 @@ export interface StageResourcesInput {
   readonly nodeExe: string;
   readonly nodeLicense: string;
   readonly buildInfo: BuildInfo;
+  /** 写すパッケージの置き場(resources/ からの相対パス。verify.ts の expectedPackages の集合)。 */
+  readonly expectedPackages: ReadonlySet<string>;
 }
 
 /** パッケージの package.json と dist を写す。 */
@@ -96,25 +98,55 @@ function copyPackage(from: string, to: string): void {
   copyTree(join(from, 'dist'), join(to, 'dist'));
 }
 
-/** 入れた依存を §2.13 の置き場へ写し、core の実物・CLI・Node・出自の記録を置く。 */
-export function stageResources(input: StageResourcesInput): void {
+/**
+ * node_modules の下のパッケージのうち expected の集合に在るものだけを写す(入れ子の node_modules も同じ規則で辿る)。
+ * resRel は to の resources/ からの相対パス。集合の外のパッケージは入れ子ごと写さず、名前を skipped へ足す。skip はリンクなど黙って外す名前。
+ */
+function copyPackages(from: string, to: string, resRel: string, expected: ReadonlySet<string>, skipped: string[], skip: ReadonlySet<string> = new Set()): void {
+  const names: string[] = [];
+  for (const entry of readdirSafe(from)) {
+    if (SKIP_IN_NODE_MODULES.has(entry)) continue;
+    if (entry.startsWith('@') && lstatSync(join(from, entry)).isDirectory()) for (const n of readdirSync(join(from, entry))) names.push(`${entry}/${n}`);
+    else names.push(entry);
+  }
+  for (const name of names) {
+    if (skip.has(name)) continue;
+    const src = join(from, name);
+    const rel = `${resRel}/${name}`;
+    if (!expected.has(rel)) {
+      skipped.push(name);
+      continue;
+    }
+    if (lstatSync(src).isSymbolicLink()) throw new PackageError(`シンボリックリンクは配布物に置けません: ${src}`);
+    copyTree(src, join(to, name), new Set(['node_modules']));
+    copyPackages(join(src, 'node_modules'), join(to, name, 'node_modules'), `${rel}/node_modules`, expected, skipped);
+  }
+}
+
+/**
+ * 入れた依存のうち expectedPackages の集合のパッケージだけを §2.13 の置き場へ写し、core の実物・CLI・Node・出自の記録を置く。
+ * 写さなかったパッケージの名前を返す(npm ci が win32 で入れるが本番の依存の辿りに現れないもの。今は tslib)。入口が標準出力に出す。
+ */
+export function stageResources(input: StageResourcesInput): string[] {
   const { deps, resources } = workPaths(input.work);
+  const expected = input.expectedPackages;
+  const skipped: string[] = [];
   const nodeModules = join(resources, 'node_modules');
+  mkdirSync(nodeModules, { recursive: true });
   // ワークスペースのリンク(@bundle-editor/core・cli)は写さず、core は実物を写す。
   const links = new Set(readdirSafe(join(deps, 'node_modules', '@bundle-editor')).map((n) => `@bundle-editor/${n}`));
-  copyTree(join(deps, 'node_modules'), nodeModules, links);
+  copyPackages(join(deps, 'node_modules'), nodeModules, 'node_modules', expected, skipped, links);
   const core = join(nodeModules, '@bundle-editor', 'core');
   copyPackage(join(input.root, 'packages', 'core'), core);
-  const coreDeps = join(deps, 'packages', 'core', 'node_modules');
-  if (existsSync(coreDeps)) copyTree(coreDeps, join(core, 'node_modules'));
+  copyPackages(join(deps, 'packages', 'core', 'node_modules'), join(core, 'node_modules'), 'node_modules/@bundle-editor/core/node_modules', expected, skipped);
   const cli = join(resources, 'cli');
   copyPackage(join(input.root, 'packages', 'cli'), cli);
-  const cliDeps = join(deps, 'packages', 'cli', 'node_modules');
-  if (existsSync(cliDeps)) copyTree(cliDeps, join(cli, 'node_modules'));
+  copyPackages(join(deps, 'packages', 'cli', 'node_modules'), join(cli, 'node_modules'), 'cli/node_modules', expected, skipped);
   mkdirSync(join(resources, 'node'), { recursive: true });
   copyFileSync(input.nodeExe, join(resources, 'node', 'node.exe'));
   copyFileSync(input.nodeLicense, join(resources, 'node', 'LICENSE'));
   writeFileSync(join(resources, BUILD_INFO_FILE), `${JSON.stringify(input.buildInfo, null, 2)}\n`);
+  return skipped;
 }
 
 function readdirSafe(dir: string): string[] {
