@@ -200,11 +200,6 @@ export class SiteMapStore {
     }
     return promise;
   }
-
-  /** 控えている階(古い順。試験用)。 */
-  keys(): number[] {
-    return [...this.#entries.keys()];
-  }
 }
 
 /** 階の nvr を読んで分ける。エントリ数が四分木のノードの数と違えば SITE_MAP_MISMATCH。 */

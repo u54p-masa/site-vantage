@@ -1,7 +1,7 @@
-// reader/site-map.ts・ReaderService の siteMapTiles(詳細設計 §2.9・§3.10・§4.21。test-unit/app-sitemap.yml の UT-732〜UT-736・UT-W230・UT-W231)。
+// reader/site-map.ts・ReaderService の siteMapTiles(詳細設計 §2.9・§3.10・§4.21。test-unit/app-sitemap.yml の UT-732〜UT-736・UT-W230・UT-W231・UT-W241・UT-W242)。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZipReader } from '@bundle-editor/core';
-import { matchInfoFloors, parseInfoXml } from '../../src/reader/site-map.ts';
+import { SiteMapStore, matchInfoFloors, parseInfoXml } from '../../src/reader/site-map.ts';
 import type { SiteMapTile } from '../../src/shared/protocol.ts';
 import { connectReader, makeInfoXml, makeSiteMapNvr, makeSiteModel, siteTile, type SynthFloor, type SynthInfoXml, type SynthSiteMapBuilding } from '../synth/viewer.ts';
 import { errorOf, openViewer, valueOf, type Opened } from './helpers.ts';
@@ -201,5 +201,46 @@ describe('UT-W231 階との対応の枝: 同じ hash の FLOOR が 2 つあれ�
     expect(matchInfoFloors([h(6, null), h(null, 6)], [{ geometryHash: 6 }])).toEqual([0]);
     expect(matchInfoFloors([h(null, 7), h(null, 7)], [{ geometryHash: 7 }])).toEqual([null]);
     expect(matchInfoFloors([h(8, null), h(null, null)], [{ geometryHash: 8 }, { geometryHash: 8 }])).toEqual([0, null]);
+  });
+});
+
+describe('UT-W241 info.xml の読み方の残りの枝: building・offset・floor の要る要素が無い、orientation が数でない・空の要素、タイルの大きさが正でないときは読めない', () => {
+  it('UT-W241 a〜h', () => {
+    const ok = makeInfoXml(INFO_A);
+    const variants: Record<string, string> = {
+      'a. building が無い': ok.replace(/<building>[\s\S]*<\/building>/, ''),
+      'b. offset が無い': ok.replace(/<offset>[\s\S]*<\/offset>/, ''),
+      'c. orientation が数でない': makeInfoXml({ ...INFO_A, orientation: 'abc' }),
+      'd. orientation が空の要素': ok.replace('</map>', '<orientation/></map>'),
+      'e. quadtree が無い': makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, quadtree: null }] }),
+      'f. floor_id が無い': ok.replace('<floor_id>2</floor_id>', ''),
+      'g. tile_size が 0・tile_size_px が負': makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, tileSize: 0 }] }) + '|' + makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, tileSizePx: -1 }] }),
+    };
+    const read = Object.entries(variants).map(([name, text]) => [name, text.split('|').map((t) => parseInfoXml(t))]);
+    for (const [name, results] of read) expect([name, results]).toEqual([name, (results as unknown[]).map(() => null)]);
+    // h. 対照: 元の info.xml は読める
+    expect(parseInfoXml(ok)).not.toBeNull();
+  });
+});
+
+describe('UT-W242 SiteMapStore は読み込み中に追い出した階の失敗で、後から控えた階を消さない', () => {
+  it('UT-W242 a・b', async () => {
+    const loads: number[] = [];
+    const rejects = new Map<number, (e: unknown) => void>();
+    const store = new SiteMapStore((floor) => {
+      loads.push(floor);
+      if (floor === 0) return new Promise((_, reject) => rejects.set(0, reject));
+      return Promise.resolve([siteTile(floor)]);
+    });
+    const first = store.get(0);
+    await store.get(1);
+    await store.get(2);
+    // a. 階 0 は追い出された後に失敗する
+    rejects.get(0)!(new Error('x'));
+    await expect(first).rejects.toThrow('x');
+    // b. 控えている 1・2 は読み直さない
+    await store.get(1);
+    await store.get(2);
+    expect(loads).toEqual([0, 1, 2]);
   });
 });

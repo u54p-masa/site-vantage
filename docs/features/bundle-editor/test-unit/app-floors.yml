@@ -261,3 +261,20 @@ cases:
       1. a の選択は順に F1・F2・F2(追従はフェードの始めに 1 回)。
       2. b・c も追従を 1 回ずつ呼ぶ。
       3. d は追従を呼ばず、選択は F1 のまま。
+
+  - id: UT-W243
+    type: whitebox
+    title: "FloorService の残りの枝: 要約が無ければ選択も選択肢も表示中の階も無く、点群表示の表示中の階は最後のパノラマの地点の階、今の地点が要約に無ければ移らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "FloorService の要約なし・点群表示の基準の地点・知らない今の地点"
+    design_ref: "detailed-design.md §4.22"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: true
+    input: |-
+      a. 要約なしで F1 を選ぶ b. 階 3 つの要約で全階を選び、今の地点 A(F1)・最後のパノラマの地点 B(F2)にして、パノラマ表示・点群表示・点群表示で最後のパノラマの地点を無しにする c. 今の地点の鍵 X が要約に無い状態で、パノラマ表示で F3 を選ぶ
+    expected: |-
+      1. a は選択 null・選択肢は空・表示中の階 null。
+      2. b の表示中の階は順に 0・1・0。
+      3. c は moveTo を呼ばず、選択は F3。

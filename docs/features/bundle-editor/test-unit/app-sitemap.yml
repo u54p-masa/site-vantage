@@ -304,6 +304,38 @@ cases:
       2. b は F1 の要求を取り消し(signal が中断され)、F2 の siteMapTiles を送る。
       3. c は持っていた 256 枚をどれも 1 回ずつ close する。
 
+  - id: UT-W241
+    type: whitebox
+    title: "info.xml の読み方の残りの枝: building・offset・floor の要る要素が無い、orientation が数でない・空の要素、タイルの大きさが正でないときは読めない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/site-map.ts の parseInfoXml の枝"
+    design_ref: "detailed-design.md §2.9"
+    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    implemented: true
+    input: |-
+      UT-732 の a を元に、a. building の要素を除く b. offset の要素を除く c. orientation を abc d. 最上位に空の要素 <orientation/> を足す e. f1 の quadtree の要素を除く f. f1 の floor_id の要素を除く g. f1 の tile_size を 0、別に f1 の tile_size_px を −1 h. 対照: 元の a
+    expected: |-
+      1. a〜g はどれも諸元なし(null)。
+      2. h は諸元を返す。
+
+  - id: UT-W242
+    type: whitebox
+    title: "SiteMapStore は読み込み中に追い出した階の失敗で、後から控えた階を消さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/site-map.ts の SiteMapStore の失敗の後始末"
+    design_ref: "detailed-design.md §4.21"
+    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    implemented: true
+    input: |-
+      読み込みの関数を試験が決める SiteMapStore で、階 0 の読み込みを応答待ちにしたまま階 1・2 を読み込み(階 0 は追い出される)、a. 階 0 の読み込みを失敗させる b. 続けて階 1・2 を求める
+    expected: |-
+      1. a の階 0 の Promise は失敗で終わる。
+      2. b は階 1・2 を読み直さず、読み込みの関数を呼んだ順は 0・1・2 と完全一致する。
+
   - id: UT-745
     type: blackbox
     title: "2D 地図の扇は、扇の位置の高さの階が表示中の階のときだけ出す(表示中の階が null なら出す)"

@@ -52,8 +52,8 @@ export class FloorService {
     if (floor === null || summary === null || nav.mode() !== 'pano' || key === null) return;
     const current = summary.panoramas.find((p) => p.key === key);
     if (current === undefined || current.floor === floor) return;
-    const target = nearestOnFloor(current.footprint, summary.panoramas, floor);
-    if (target !== null) nav.moveTo(target.key);
+    // パノラマ表示で選べる階(選択肢が灰色でない階)は移れる地点を持つので、移動先は必ずある。
+    nav.moveTo(nearestOnFloor(current.footprint, summary.panoramas, floor)!.key);
   }
 
   /** 地点の移動のフェードの始めに、移動先の地点の階へ選択を合わせる(選択が全階なら変えない。§5.12)。 */

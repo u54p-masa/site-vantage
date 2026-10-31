@@ -589,3 +589,6 @@ results:
   UT-W231: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-W232: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-W240: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-W241: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize のカバレッジの補いで足したケース。実装者が関係するテスト 229 件を流して合格(3 ファイルの分岐 157/157)"}
+  UT-W242: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize のカバレッジの補いで足したケース。実装者が関係するテスト 229 件を流して合格(3 ファイルの分岐 157/157)"}
+  UT-W243: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize のカバレッジの補いで足したケース。実装者が関係するテスト 229 件を流して合格(3 ファイルの分岐 157/157)"}

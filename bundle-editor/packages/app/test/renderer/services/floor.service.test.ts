@@ -1,4 +1,4 @@
-// renderer/services/floor.service.ts(詳細設計 §4.22・§5.12。test-unit/app-floors.yml の UT-751・UT-753)。
+// renderer/services/floor.service.ts(詳細設計 §4.22・§5.12。test-unit/app-floors.yml の UT-751・UT-753・UT-W243)。
 import { signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 import { FloorService, type FloorDeps } from '../../../src/renderer/services/floor.service.ts';
@@ -88,5 +88,28 @@ describe('UT-753 パノラマ表示で今の地点と違う階を選ぶとその
     d.service.select(1);
     expect([b.moves, c.moves, d.moves]).toEqual([[], [], []]);
     expect([d.nav.current(), d.nav.lastPano(), d.service.selected()]).toEqual(['P', 'P', 1]);
+  });
+});
+
+describe('UT-W243 FloorService の残りの枝: 要約が無ければ選択も選択肢も表示中の階も無く、点群表示の表示中の階は最後のパノラマの地点の階、今の地点が要約に無ければ移らない', () => {
+  it('UT-W243 a〜c', () => {
+    // a. 要約なし
+    const a = harness(null);
+    a.service.select(0);
+    expect([a.service.selected(), a.service.options(), a.service.displayFloor()]).toEqual([null, [], null]);
+    // b. 全階で、パノラマ表示は今の地点 A(F1)、点群表示は最後のパノラマの地点 B(F2)
+    const two = summaryOf(3, [pano('A', [0, 0, 1], 3), pano('B', [0, 0, 4], 3), pano('C', [0, 0, 7], 3)]);
+    const b = harness(two, 'A');
+    b.nav.lastPano.set('B');
+    b.service.select(null);
+    expect(b.service.displayFloor()).toBe(0);
+    b.nav.mode.set('cloud');
+    expect(b.service.displayFloor()).toBe(1);
+    b.nav.lastPano.set(null);
+    expect(b.service.displayFloor()).toBe(0);
+    // c. 今の地点の鍵が要約に無いと、パノラマ表示で階を選んでも移らない
+    const c = harness(two, 'X');
+    c.service.select(2);
+    expect([c.moves, c.service.selected()]).toEqual([[], 2]);
   });
 });
