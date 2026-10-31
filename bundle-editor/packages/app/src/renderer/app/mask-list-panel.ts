@@ -22,6 +22,7 @@ import { NavigationService } from '../services/navigation.service.ts';
         [attr.title]="item.tooltip"
         [class.selected]="edit.selection()?.id === item.id"
         (click)="choose.emit(item.id)"
+        (dblclick)="jump.emit(item.id)"
         (mouseenter)="hover.emit(item.id)"
         (mouseleave)="hover.emit(null)"
       >
@@ -60,7 +61,9 @@ export class MaskListPanel {
   readonly #nav = inject(NavigationService);
   readonly #session = inject(BundleSession);
   readonly #hits = inject(HitCountService);
+  /** クリックで選ぶ・ダブルクリックで移る(§2.22)。どちらも項目の id。 */
   readonly choose = output<string>();
+  readonly jump = output<string>();
   readonly hover = output<string | null>();
   protected readonly canEdit = computed(() => this.#session.summary() !== null && !this.edit.readOnly());
   protected readonly items = computed(() => {

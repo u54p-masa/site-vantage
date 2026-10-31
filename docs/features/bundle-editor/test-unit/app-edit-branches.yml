@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定の分岐の網羅: renderer/edit の値の操作・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素と、編集のサービス(数え上げ・編集の状態・プレビュー・書き出しの状態)と view の床の点・ポインタの残りの枝 UT-W170〜UT-W179・UT-W190・UT-W191、プレビューの差し替え口と段の読み込みの取り合い UT-920〜UT-923。詳細設計 §2.11・§2.12・§4.26・§4.27・§5.19〜§5.26)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る(UT-920〜UT-923 は帯 UT-920〜UT-924 から)。
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定の分岐の網羅: renderer/edit の値の操作・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素と、編集のサービス(数え上げ・編集の状態・プレビュー・書き出しの状態)と view の床の点・ポインタの残りの枝 UT-W170〜UT-W179・UT-W190・UT-W191、プレビューの差し替え口と段の読み込みの取り合い UT-920〜UT-923、マスクの一覧のクリックとダブルクリック UT-925〜UT-927。詳細設計 §2.11・§2.12・§4.22・§4.26・§4.27・§5.19〜§5.26)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る(UT-920〜UT-923 は帯 UT-920〜UT-924 から、UT-925〜UT-927 は帯 UT-925〜UT-929 から)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 前提・基準の値 V0・偽物の渡し方は app-edit.yml の冒頭と同じ。期待は試験の中で作った入力と、その入力から手で決めた値(または同じ関数に別の入力を通した値)との差で書く。
 cases:
@@ -211,6 +211,56 @@ cases:
       正距円筒の表示で Q へ移って最下段に答え、最上段の全区画を差し替えた後、倍率 64/45 × 1.01 へ拡大して段 1 の要求に答える
     expected: |-
       1. 段 1 は求めて届くが、Q のどの区画にも段 1 のタイルは貼られない。
+
+  - id: UT-925
+    type: blackbox
+    title: "一覧の項目をクリックすると選択中にするだけで、表示と視点は動かさない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/mask-panel.ts MaskPanel の choose"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      V0 と、M の対象を地点 0/00000 として持つ要約。ViewController は focusVolume・lookAtLatLon を記録する偽物。a. A を選ぶ b. M を選ぶ c. 要約が無いときに B を選ぶ d. A を選んだ後に値に無い X を選ぶ
+    expected: |-
+      1. a・b・c はそれぞれその項目が選択中になる。
+      2. a〜c のどれも focusVolume・lookAtLatLon を呼ばない。
+      3. d の選択は A のまま。
+
+  - id: UT-926
+    type: blackbox
+    title: "一覧の項目をダブルクリックすると選択中にしたうえで、ボリュームは全体を収め、2D マスクは対象の地点で中心の方向を向く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/mask-panel.ts MaskPanel の jump"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      UT-925 と同じ値・要約・偽物。a. A へ移る b. M へ移る c. 地点を持たない要約で M へ移る d. 要約が無いときに A へ移る e. 値に無い X へ移る
+    expected: |-
+      1. a は A が選択中になり、focusVolume を値の A で 1 回呼び、lookAtLatLon は呼ばない。
+      2. b は M が選択中になり、lookAtLatLon("0/00000", 15, 35) を 1 回呼び、focusVolume は呼ばない。
+      3. c は M が選択中になるだけ。d・e は選択を変えない。c〜e のどれも focusVolume・lookAtLatLon を呼ばない。
+
+  - id: UT-927
+    type: blackbox
+    title: "一覧の行はクリックで choose、ダブルクリックで jump を出し、マスクの枠はそれぞれを choose・jump へつなぐ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/mask-list-panel.ts・mask-panel.ts のテンプレート"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      a. mask-list-panel.ts の項目の行(mask-<id>)の開きタグの原文 b. mask-panel.ts の be-mask-list-panel の開きタグの原文
+    expected: |-
+      1. a は (click)="choose.emit(item.id)" と (dblclick)="jump.emit(item.id)" を持つ。
+      2. b は (choose)="choose($event)" と (jump)="jump($event)" を持つ。
 
   - id: UT-W179
     type: whitebox

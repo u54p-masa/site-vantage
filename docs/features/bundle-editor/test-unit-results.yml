@@ -746,6 +746,9 @@ results:
   UT-921: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
   UT-922: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
   UT-923: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
+  UT-925: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-mask-list-dblclick で新設。名乗る試験 2 本が全て合格(mask-panel.test.ts 6 本・全体回 1571 本)"}
+  UT-926: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-mask-list-dblclick で新設。名乗る試験 3 本が全て合格(mask-panel.test.ts 6 本・全体回 1571 本)"}
+  UT-927: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-mask-list-dblclick で新設。名乗る試験 1 本が全て合格(mask-panel.test.ts 6 本・全体回 1571 本)"}
   UT-W320: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 4 本が全て合格（全体回 1557 本）"}
   UT-W321: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
   UT-W322: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}

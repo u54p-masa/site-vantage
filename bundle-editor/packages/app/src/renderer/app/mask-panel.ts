@@ -14,7 +14,7 @@ import { MaskListPanel } from './mask-list-panel.ts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MaskListPanel, MaskAttributes],
   template: `
-    <be-mask-list-panel class="list" (choose)="choose($event)" (hover)="view.hoverId.set($event)" />
+    <be-mask-list-panel class="list" (choose)="choose($event)" (jump)="jump($event)" (hover)="view.hoverId.set($event)" />
     <be-mask-attributes class="attrs" (openPano)="openPano($event)" />
   `,
   styles: `
@@ -28,8 +28,15 @@ export class MaskPanel {
   readonly #session = inject(BundleSession);
   protected readonly view = inject(EditViewRef);
 
-  /** 項目を選ぶ: 選択中にして、ボリュームは点群表示で全体を収め、2D マスクは対象の地点で中心の方向を向く(§2.22)。 */
+  /** 項目をクリック: 選択中にするだけで、表示と視点は動かさない(§2.22)。 */
   protected choose(id: string): void {
+    const value = this.#edit.value();
+    if (value === null || findMask(value, id) === null) return;
+    this.#edit.select(id);
+  }
+
+  /** 項目をダブルクリック: 選択中にして、ボリュームは点群表示で全体を収め、2D マスクは対象の地点で中心の方向を向く(§2.22)。 */
+  protected jump(id: string): void {
     const value = this.#edit.value();
     const summary = this.#session.summary();
     const found = value === null ? null : findMask(value, id);
