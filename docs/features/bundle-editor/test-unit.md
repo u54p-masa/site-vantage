@@ -58,7 +58,7 @@ updated: 2026-10-31
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-31(結果ファイル 586 件中 合格 558 / 不合格 0 / 実施不能 0 / 未実施 28(別タスク)・絞り込み回 19 ファイル 189 本合格。対象 39 件 pass。equirect-plane.ts 86.56%・pano-geometry.ts 96.42% は目標未達)
-- 実施したタスク: [20261031-bundle-editor-pano-equirect-view](../../tasks/doing/20261031-bundle-editor-pano-equirect-view.md)
+- 最終実施: 2026-10-31(結果ファイル 646 件中 合格 618 / 不合格 0 / 実施不能 0 / 未実施 28(別タスク)・絞り込み回 17 ファイル 191 本合格。対象 69 件 pass。新モジュールの分岐: cloud-camera・gesture・preset・hop・crop-box は 100%、cloud-navigator 99.15%、cloud-view.service は分岐なし。全体回帰は未実施)
+- 実施したタスク: [20261031-bundle-editor-cloud-navigation-ivion](../../tasks/doing/20261031-bundle-editor-cloud-navigation-ivion.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
