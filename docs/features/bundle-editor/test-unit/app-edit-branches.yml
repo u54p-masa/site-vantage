@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定の分岐の網羅: renderer/edit の値の操作・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素と、編集のサービス(数え上げ・編集の状態・プレビュー・書き出しの状態)と view の床の点・ポインタの残りの枝 UT-W170〜UT-W179・UT-W190・UT-W191。詳細設計 §2.11・§2.12・§4.26・§4.27・§5.19〜§5.26)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る。
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定の分岐の網羅: renderer/edit の値の操作・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素と、編集のサービス(数え上げ・編集の状態・プレビュー・書き出しの状態)と view の床の点・ポインタの残りの枝 UT-W170〜UT-W179・UT-W190・UT-W191、プレビューの差し替え口と段の読み込みの取り合い UT-920〜UT-923。詳細設計 §2.11・§2.12・§4.26・§4.27・§5.19〜§5.26)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る(UT-920〜UT-923 は帯 UT-920〜UT-924 から)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 前提・基準の値 V0・偽物の渡し方は app-edit.yml の冒頭と同じ。期待は試験の中で作った入力と、その入力から手で決めた値(または同じ関数に別の入力を通した値)との差で書く。
 cases:
@@ -148,6 +148,69 @@ cases:
     expected: |-
       1. a の P は送り直さず取り消さない、null は取り消して送らない。b は差し替えない。
       2. c は順に理由なし・理由なし・NVR_FORMAT で、どれも差し替えを戻さず busy は偽。取り消した要求の失敗は理由を出さず busy を変えない。d は差し替えずに busy を下ろす。
+
+  - id: UT-920
+    type: blackbox
+    title: "地点を移った直後に届いたプレビューは、あとから届く中の段・最上段のタイルで上書きされない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts ViewController の previewSink と段の読み込み(#applyPerFrame)"
+    design_ref: "detailed-design.md §5.24、detailed-design.md §5.35"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    implemented: true
+    input: |-
+      equirect-harness で P・Q を持つ要約を開き、P の段を最上段まで読んでから Q へ移って最下段だけに答える。その直後に差し替え口で Q の最上段の全区画を差し替え、続いて段 1・2・最上段の要求に順に答える。区画に貼ったタイルは PanoNode.setTile で見る
+    expected: |-
+      1. Q の段 1・2・最上段は求めて届く(段の読み込みは止めない)。
+      2. 差し替えの後、Q のどの区画にも段のタイルは貼られない。
+      3. 最上段を求めた区画は hasOriginal が真(戻すときは最上段を読み直す)。
+
+  - id: UT-921
+    type: whitebox
+    title: "戻しの読み直しは、届く前に同じ区画がまた差し替えられたら捨て、差し替えが無ければ貼る"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts ViewController の previewSink の restore・remove"
+    design_ref: "detailed-design.md §5.24、detailed-design.md §5.35"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    implemented: true
+    input: |-
+      P の段を最上段まで読む。最上段を読んだ区画では restore、読んでいない区画では remove について、a. 差し替え → 戻す → 読み直しの応答の前にもう一度差し替え → 応答 b. 続けて戻す → 応答
+    expected: |-
+      1. どちらの区画も a の読み直しは貼らない(2 回目の差し替えが残る)。
+      2. b の読み直しは区画へ貼る。
+
+  - id: UT-922
+    type: whitebox
+    title: "差し替え中の区画は地点の移動で忘れ、移った先の段の読み込みはその区画へ貼る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/view-controller.ts ViewController の差し替え中の区画の集合を空にする所(地点に入る時)"
+    design_ref: "detailed-design.md §5.35"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    implemented: true
+    input: |-
+      P で最上段の全区画を差し替えたまま Q へ移り、Q の最下段・段 1・2・最上段に答える
+    expected: |-
+      1. Q の全区画(32)に段のタイルが貼られる。
+
+  - id: UT-923
+    type: blackbox
+    title: "正距円筒の表示でも、差し替え中の区画へ中の段のタイルを貼らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/view-controller.ts ViewController の段の読み込み(正距円筒の表示)"
+    design_ref: "detailed-design.md §5.35"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    implemented: true
+    input: |-
+      正距円筒の表示で Q へ移って最下段に答え、最上段の全区画を差し替えた後、倍率 64/45 × 1.01 へ拡大して段 1 の要求に答える
+    expected: |-
+      1. 段 1 は求めて届くが、Q のどの区画にも段 1 のタイルは貼られない。
 
   - id: UT-W179
     type: whitebox

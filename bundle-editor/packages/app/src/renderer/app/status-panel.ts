@@ -147,7 +147,8 @@ export class StatusPanel {
     if (p === undefined) return '';
     const l = this.#nav.level();
     const level = l === null ? '' : this.i18n.t('view.level', { size: l.size, level: l.level + 1, count: l.count });
-    return this.i18n.t('status.panoValue', { dataset: s.datasets[p.dataset]?.displayName ?? '', name: p.name, level });
+    const value = this.i18n.t('status.panoValue', { dataset: s.datasets[p.dataset]?.displayName ?? '', name: p.name, level });
+    return this.#nav.panoView() === 'equirect' ? value + this.i18n.t('status.equirectSuffix') : value;
   });
 
   protected readonly loadingText = computed(() => {

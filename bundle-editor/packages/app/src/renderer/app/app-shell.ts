@@ -5,6 +5,7 @@ import { EditStore, toolFitsMode } from '../services/edit-store.service.ts';
 import { ExportSession } from '../services/export-session.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
+import { CloudViewService } from '../services/cloud-view.service.ts';
 import { OverlayService } from '../services/overlay.service.ts';
 import { PreviewService } from '../services/preview.service.ts';
 import { ExportDialog } from './export-dialog.ts';
@@ -49,7 +50,7 @@ function writeMapRatio(ratio: number): void {
   selector: 'be-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TopBar, DatasetList, Viewport, MaskPanel, MapPanel, StatusPanel, WarningsDialog, ExportDialog],
-  host: { '(window:keydown)': 'onKey($event)' },
+  host: { '(window:keydown)': 'onKey($event)', '[class.orbit-open]': 'cloudView.orbitRow() !== null' },
   template: `
     <be-top-bar class="top" />
     <be-dataset-list class="list" />
@@ -68,6 +69,10 @@ function writeMapRatio(ratio: number): void {
     @if (exporter.dialogOpen()) {
       <be-export-dialog />
     }
+    @if (cloudView.orbitRow() !== null) {
+      <!-- 回り込みの行の封じ込め(詳細設計 §4.33): 画面全体を透明な覆いで受け止め、ビュー以外の領域を暗くする。行はこの覆いより上の重なり。 -->
+      <div class="orbit-cover" data-testid="orbit-cover" (pointerdown)="$event.preventDefault()" (wheel)="$event.preventDefault()" (contextmenu)="$event.preventDefault()"></div>
+    }
   `,
   styles: `
     /* 左の一覧・中央の列・右の列は上のバーの下から下端まで。中央は 3D のビューと 2D 地図を縦に並べ、境目のドラッグで比率を変える(機能設計 §2.6)。 */
@@ -82,6 +87,8 @@ function writeMapRatio(ratio: number): void {
     .side { grid-area: side; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
     .mask { flex: 1 1 auto; min-height: 0; }
     .status { flex: 0 0 auto; max-height: 40%; min-height: 0; }
+    .orbit-cover { position: fixed; inset: 0; z-index: 50; background: transparent; }
+    :host(.orbit-open) .top, :host(.orbit-open) .list, :host(.orbit-open) .side, :host(.orbit-open) .map { filter: brightness(0.55); }
   `,
 })
 export class AppShell {
@@ -94,6 +101,7 @@ export class AppShell {
   readonly #hits = inject(HitCountService);
   readonly #preview = inject(PreviewService);
   protected readonly exporter = inject(ExportSession);
+  protected readonly cloudView = inject(CloudViewService);
   protected readonly warningsOpen = signal(false);
   /** 中央の列で 2D 地図が占める比率(境目のドラッグで変え、localStorage に覚える)。 */
   protected readonly mapRatio = signal(readMapRatio());

@@ -6,8 +6,20 @@ import { join } from 'node:path';
 import type { Bundle } from '../bundle/bundle.ts';
 import { BundleEditorError, ERROR_CODES, throwIfAborted } from '../errors.ts';
 import { averageColor, GRAY_RGB, type ScaledColorSum } from '../mask/cloud-mask.ts';
-import type { CloudPlan, MaskPlan } from '../mask/plan.ts';
-import type { CloudMaskContext, Rgb8, ReportNode, VolumeColors, VolumeCount } from '../mask/types.ts';
+import { aggregatePlys, isCollectVolume, type CloudPlan, type MaskPlan } from '../mask/plan.ts';
+import { fillColorRgb } from '../mask/settings.ts';
+import type {
+  CloudMaskContext,
+  CollectTarget,
+  Rgb8,
+  ReportNode,
+  VolumeColors,
+  VolumeCount,
+  VolumePaint,
+  VolumePaints,
+  VoxelPartial,
+} from '../mask/types.ts';
+import { buildVoxelColorTable, VOXEL_LIMIT, VoxelSumTable } from '../mask/voxel.ts';
 import { parseHierarchy, type HierarchyNode } from '../potree/hierarchy.ts';
 import { decompressNode } from '../potree/node-codec.ts';
 import { parsePotreeMetadata, type PotreeCloud, type RepackSource } from '../potree/potree-cloud.ts';
@@ -19,6 +31,8 @@ import type {
   OctreeNodeMaskTaskResult,
   OctreeNodeTask,
   OctreeNodeTaskResult,
+  PlyCollectTask,
+  PlyCollectTaskResult,
 } from '../workers/tasks.ts';
 import type { ZipReader } from '../zip/reader.ts';
 import type { KindCount } from './pipeline.ts';
@@ -311,12 +325,12 @@ async function readRange(file: FileHandle, position: number, size: number): Prom
   return buffer.subarray(0, filled);
 }
 
-// ---- export: 平均色の集計(段 3。詳細設計 §5.10) ----
+// ---- export: 色の集計(段 3。詳細設計 §5.10) ----
 
 export interface AggregateColorsContext {
   readonly bundle: Bundle;
-  /** マスクの計画(設定・全部のボリューム・点群の候補)。 */
-  readonly plan: Pick<MaskPlan, 'settings' | 'volumes' | 'clouds'>;
+  /** マスクの計画(設定・全部のボリュームと格子・点群の候補・PLY)。 */
+  readonly plan: Pick<MaskPlan, 'settings' | 'volumes' | 'grids' | 'clouds' | 'plys'>;
   /** worker プールを得る(集計が要るときだけ呼ぶ。続く書き出しのループも同じプールを使う)。 */
   readonly pool: () => WorkerPool;
   /** 未完了の仕事の上限(jobs × 2)。 */
@@ -325,72 +339,151 @@ export interface AggregateColorsContext {
   readonly progress: ProgressReporter;
 }
 
-/** 集計の結果。どちらも plan.volumes と同じ並び。 */
+/** 集計の結果。どれも plan.volumes と同じ並び。 */
 export interface AggregateColorsOutcome {
-  /** 塗る 8 ビットの色。cut は null、色のぼかしは average なら平均色(点 0 なら灰色)、gray なら灰色。octreeNodeMask・plyMask にそのまま渡す。 */
+  /** 塗り方。cut は null、fill は 1 色(average なら平均色。点 0 なら灰色)、blur・mosaic はボクセルの色の表。octreeNodeMask・plyMask にそのまま渡す。 */
+  readonly paints: VolumePaints;
+  /** fill のボリュームに決めた色(レポートの volumes[].color)。ほかは null。 */
   readonly colors: VolumeColors;
-  /** 集計で数えた中の点の数(全データセットの八分木の切り取りの前の点)。average の色のぼかしのボリューム以外は null。 */
+  /** 集計で数えた中の点の数(全データセットの八分木の切り取りの前の点)。平均色の fill のボリューム以外は null。 */
   readonly points: readonly (number | null)[];
-}
-
-/** 平均色の集計の対象(設定が average で、点群が色のぼかしのボリューム)か。 */
-function isAverageVolume(plan: AggregateColorsContext['plan'], volume: MaskPlan['volumes'][number]): boolean {
-  return plan.settings.pointCloud.color === 'average' && volume.pointCloud === 'blurColor';
-}
-
-/**
- * 平均色の集計(§5.10)と、ボリュームごとの塗る色の決定(§4.17)。
- * average の色のぼかしのボリュームが 1 つも無ければ集計を行わず(プールも作らず、aggregate の進捗も出さない)、色だけを決めて返す。
- * 集計はデータセットの並びに、集計の候補ノードを元の offset の昇順に並べ、octree.bin を解凍のストリームで頭から読んで
- * 候補ノードの範囲を取り出して octreeNodeCollect を配る(先読みの窓 window)。作業領域へは何も書かない。
- * 範囲が octree.bin を超えるノードは POTREE_NODE(entry は octree.bin のエントリ名)。中断は区切りごとに見る。
- */
-export async function aggregateCloudColors(context: AggregateColorsContext): Promise<AggregateColorsOutcome> {
-  const { plan, progress } = context;
-  const averageIndices: number[] = [];
-  plan.volumes.forEach((v, i) => {
-    if (isAverageVolume(plan, v)) averageIndices.push(i);
-  });
-  /** average のボリュームごと(averageIndices の並び)の、色の倍率ごとの和。 */
-  const parts = averageIndices.map(() => new Map<1 | 256, { r: number; g: number; b: number; points: number }>());
-  if (averageIndices.length > 0) {
-    const total = plan.clouds.reduce((n, c) => n + c.aggregate.length, 0);
-    progress.begin('aggregate', total);
-    for (const cloud of plan.clouds) {
-      if (cloud.aggregate.length === 0) continue;
-      await collectDataset(context, cloud, averageIndices, parts);
-    }
-  }
-  const colors: (Rgb8 | null)[] = [];
-  const points: (number | null)[] = [];
-  plan.volumes.forEach((v, i) => {
-    if (v.pointCloud === 'cut') {
-      colors.push(null);
-      points.push(null);
-      return;
-    }
-    const k = averageIndices.indexOf(i);
-    if (k < 0) {
-      colors.push(GRAY_RGB);
-      points.push(null);
-      return;
-    }
-    const scaled: ScaledColorSum[] = [...(parts[k] as Map<1 | 256, ColorSumLike>).entries()].map(([colorScale, sum]) => ({ colorScale, sum }));
-    colors.push(averageColor(scaled));
-    points.push(scaled.reduce((n, p) => n + p.sum.points, 0));
-  });
-  return { colors, points };
 }
 
 type ColorSumLike = { r: number; g: number; b: number; points: number };
 
-/** データセット 1 つの集計(§5.10 の手順 1〜3)。 */
-async function collectDataset(
-  context: AggregateColorsContext,
-  cloud: CloudPlan,
-  averageIndices: readonly number[],
-  parts: readonly Map<1 | 256, ColorSumLike>[],
-): Promise<void> {
+/** 集計の途中の値(ボリュームごと。plan.volumes と同じ並び)。 */
+interface CollectState {
+  /** 平均色の fill のボリュームの、色の倍率ごとの和(ほかは null)。 */
+  readonly averages: readonly (Map<1 | 256, ColorSumLike> | null)[];
+  /** blur・mosaic のボリュームの和の表(ほかは null)。 */
+  readonly tables: readonly (VoxelSumTable | null)[];
+}
+
+/**
+ * 色の集計(§5.10)と、ボリュームごとの塗り方の決定(§4.17・§4.17.1)。
+ * 集計の対象のボリューム(blur・mosaic と、fillColor が average のときの fill)が無ければ集計を行わず(プールも作らず、aggregate の進捗も出さない)、
+ * 塗り方だけを決めて返す。集計はデータセットの並びに、集計の候補ノードを元の offset の昇順に並べ、octree.bin を解凍のストリームで頭から読んで
+ * 候補ノードの範囲を取り出して octreeNodeCollect を配る(先読みの窓 window)。blur・mosaic のボリュームがあれば、そのデータセットの候補ノードに
+ * 続けて PLY の plyCollect を配る。作業領域へは何も書かない。範囲が octree.bin を超えるノードは POTREE_NODE(entry は octree.bin のエントリ名)。
+ * 全ボリュームの和の表の鍵の数の合計が VOXEL_LIMIT を超えたら、その鍵を足したボリュームを添えて VOXEL_LIMIT で止める。中断は区切りごとに見る。
+ */
+export async function aggregateCloudColors(context: AggregateColorsContext): Promise<AggregateColorsOutcome> {
+  const { plan, progress } = context;
+  const fixed = fillColorRgb(plan.settings.panorama.fillColor);
+  const state: CollectState = {
+    averages: plan.volumes.map((v) => (v.pointCloud === 'fill' && fixed === null ? new Map<1 | 256, ColorSumLike>() : null)),
+    tables: plan.volumes.map((v, i) => (plan.grids[i] === null || plan.grids[i] === undefined || v.pointCloud === 'fill' ? null : new VoxelSumTable())),
+  };
+  const anyCollect = plan.volumes.some((v) => isCollectVolume(plan.settings, v));
+  if (anyCollect) {
+    // 集計する PLY の決め方は計画の aggregatePlys の 1 か所に置く(blur・mosaic の格子があるときだけ)。
+    const plys = aggregatePlys(plan);
+    const total = plan.clouds.reduce((n, c) => n + c.aggregate.length, 0) + plys.length;
+    progress.begin('aggregate', total);
+    // データセットごとに、octree.bin の候補ノード → そのデータセットの PLY の順(データセットの並び)。
+    const datasets = [...new Set([...plan.clouds.map((c) => c.dataset), ...plys.map((p) => p.dataset)])].sort((x, y) => x - y);
+    for (const dataset of datasets) {
+      const cloud = plan.clouds.find((c) => c.dataset === dataset);
+      if (cloud !== undefined && cloud.aggregate.length > 0) await collectDataset(context, cloud, state);
+      for (const ply of plys) if (ply.dataset === dataset) await collectPlyEntry(context, ply, state);
+    }
+  }
+  const paints: VolumePaint[] = [];
+  const colors: (Rgb8 | null)[] = [];
+  const points: (number | null)[] = [];
+  plan.volumes.forEach((v, i) => {
+    const average = state.averages[i] ?? null;
+    const table = state.tables[i] ?? null;
+    if (v.pointCloud === 'fill') {
+      let rgb: Rgb8;
+      if (average === null) {
+        rgb = fixed ?? GRAY_RGB;
+        points.push(null);
+      } else {
+        const scaled: ScaledColorSum[] = [...average.entries()].map(([colorScale, sum]) => ({ colorScale, sum }));
+        rgb = averageColor(scaled);
+        points.push(scaled.reduce((n, p) => n + p.sum.points, 0));
+      }
+      paints.push({ kind: 'color', rgb });
+      colors.push(rgb);
+      return;
+    }
+    colors.push(null);
+    points.push(null);
+    if (table === null) {
+      paints.push(null);
+      return;
+    }
+    // 和の表は色の表を作ったら捨てる(§4.17.1)。
+    paints.push({ kind: 'voxel', grid: plan.grids[i] as NonNullable<MaskPlan['grids'][number]>, table: buildVoxelColorTable(table, plan.grids[i] as NonNullable<MaskPlan['grids'][number]>, v.pointCloud === 'blur' ? 'blur' : 'mosaic') });
+    (state.tables as (VoxelSumTable | null)[])[i] = null;
+  });
+  return { paints, colors, points };
+}
+
+/** 集計の対象のボリュームの並び(plan.volumes の位置)と、その格子(平均色は null)。 */
+function collectIndices(plan: AggregateColorsContext['plan'], state: CollectState, voxelOnly: boolean): number[] {
+  const out: number[] = [];
+  plan.volumes.forEach((_v, i) => {
+    if (state.tables[i] !== null || (!voxelOnly && state.averages[i] !== null)) out.push(i);
+  });
+  return out;
+}
+
+/** worker の結果を和に足す。鍵の数の合計が上限を超えたら VOXEL_LIMIT(§4.17.1)。 */
+function mergeCollected(
+  plan: AggregateColorsContext['plan'],
+  state: CollectState,
+  indices: readonly number[],
+  colorScale: 1 | 256 | null,
+  sums: readonly (ColorSumLike | null)[] | null,
+  voxels: readonly (VoxelPartial | null)[],
+): void {
+  indices.forEach((i, j) => {
+    const sum = sums?.[j] ?? null;
+    const average = state.averages[i] ?? null;
+    if (sum !== null && average !== null && colorScale !== null) {
+      const acc = average.get(colorScale) ?? { r: 0, g: 0, b: 0, points: 0 };
+      acc.r += sum.r;
+      acc.g += sum.g;
+      acc.b += sum.b;
+      acc.points += sum.points;
+      average.set(colorScale, acc);
+    }
+    const partial = voxels[j] ?? null;
+    const table = state.tables[i] ?? null;
+    if (partial === null || table === null) return;
+    table.addPartial(partial);
+    const total = state.tables.reduce((n, t) => n + (t?.size ?? 0), 0);
+    if (total > VOXEL_LIMIT) {
+      const v = plan.volumes[i] as MaskPlan['volumes'][number];
+      throw new BundleEditorError(ERROR_CODES.VOXEL_LIMIT, { id: v.id, name: v.name, limit: VOXEL_LIMIT, strengthCm: plan.settings.pointCloud.strengthCm });
+    }
+  });
+}
+
+/** PLY 1 つの集計(ボクセルのボリュームだけ。PLY は平均色に含めない。§4.17)。 */
+async function collectPlyEntry(context: AggregateColorsContext, ply: MaskPlan['plys'][number], state: CollectState): Promise<void> {
+  const { bundle, plan, signal, progress } = context;
+  throwIfAborted(signal);
+  const indices = collectIndices(plan, state, true);
+  const ids = new Set(indices.map((i) => (plan.volumes[i] as MaskPlan['volumes'][number]).id));
+  const volumes = ply.context.volumes.filter((v) => ids.has(v.id));
+  const targets: CollectTarget[] = volumes.map((v) => ({ grid: plan.grids[plan.volumes.findIndex((p) => p.id === v.id)] ?? null }));
+  const order = volumes.map((v) => plan.volumes.findIndex((p) => p.id === v.id));
+  const ds = bundle.datasets[ply.dataset];
+  const entry = ds?.ply;
+  if (entry === null || entry === undefined) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `PLY の無いデータセット: ${ply.dataset}` });
+  const bytes = await bundle.reader.readBuffer(entry);
+  const task: PlyCollectTask = { kind: 'plyCollect', entry: entry.name, bytes, context: { ...ply.context, volumes }, targets };
+  const result = (await awaitUnlessAborted(context.pool().run(task, transferListOf(bytes)), signal)) as PlyCollectTaskResult;
+  mergeCollected(plan, state, order, null, null, result.voxels);
+  progress.advance('aggregate', entry.name);
+  throwIfAborted(signal);
+}
+
+/** データセット 1 つの八分木の集計(§5.10 の手順 1〜4)。 */
+async function collectDataset(context: AggregateColorsContext, cloud: CloudPlan, state: CollectState): Promise<void> {
   const { bundle, plan, signal, progress, window } = context;
   const ds = bundle.datasets[cloud.dataset];
   if (ds === undefined || ds.cloud === null) {
@@ -399,16 +492,18 @@ async function collectDataset(
   const entries = ds.cloud;
   const octreeName = entries.octree.name;
   const attributes = parsePotreeMetadata((await bundle.reader.readBuffer(entries.metadata)).toString('utf8')).attributes;
-  const averageIds = new Set(averageIndices.map((i) => (plan.volumes[i] as MaskPlan['volumes'][number]).id));
-  const collectContext: CloudMaskContext = { ...cloud.context, volumes: cloud.context.volumes.filter((v) => averageIds.has(v.id)) };
-  // collectContext.volumes の並び → averageIndices の位置。
-  const slotOf = collectContext.volumes.map((v) => averageIndices.findIndex((i) => (plan.volumes[i] as MaskPlan['volumes'][number]).id === v.id));
+  const indices = collectIndices(plan, state, false);
+  const ids = new Set(indices.map((i) => (plan.volumes[i] as MaskPlan['volumes'][number]).id));
+  const collectContext: CloudMaskContext = { ...cloud.context, volumes: cloud.context.volumes.filter((v) => ids.has(v.id)) };
+  // collectContext.volumes の並び → plan.volumes の位置。
+  const order = collectContext.volumes.map((v) => plan.volumes.findIndex((p) => p.id === v.id));
+  const targets: CollectTarget[] = order.map((i) => ({ grid: state.tables[i] === null ? null : (plan.grids[i] ?? null) }));
   const colorScale = cloud.context.colorScale;
   const pool = context.pool();
 
   // 手順 1: 元の offset の昇順(同じ offset は記録の順。sort は安定)。
-  const order = [...cloud.aggregate].sort((a, b) => a.offset - b.offset);
-  const buffers: (Buffer | null)[] = order.map(() => null);
+  const nodes = [...cloud.aggregate].sort((a, b) => a.offset - b.offset);
+  const buffers: (Buffer | null)[] = nodes.map(() => null);
   const inFlight: Promise<OctreeNodeCollectTaskResult>[] = [];
   /** まだ取り出し終えていない最初のノード・まだ配っていない最初のノード。 */
   let firstOpen = 0;
@@ -416,25 +511,17 @@ async function collectDataset(
   /** ストリームで読み終えた位置。 */
   let position = 0;
 
-  // 手順 3: 結果をノードの順に受けて整数の和に足し、進捗を進める。
+  // 手順 4: 結果を配った順に受けて和に足し、進捗を進める。
   const consumeOldest = async (): Promise<void> => {
     const result = await awaitUnlessAborted(inFlight.shift() as Promise<OctreeNodeCollectTaskResult>, signal);
-    result.sums.forEach((sum, j) => {
-      const map = parts[slotOf[j] as number] as Map<1 | 256, ColorSumLike>;
-      const acc = map.get(colorScale) ?? { r: 0, g: 0, b: 0, points: 0 };
-      acc.r += sum.r;
-      acc.g += sum.g;
-      acc.b += sum.b;
-      acc.points += sum.points;
-      map.set(colorScale, acc);
-    });
+    mergeCollected(plan, state, order, colorScale, result.sums, result.voxels);
     progress.advance('aggregate', octreeName);
     throwIfAborted(signal);
   };
-  // 手順 2: 取り出し終えたノードを順に配る(未完了が窓に達したら最も前の結果を待つ)。
+  // 手順 3: 取り出し終えたノードを順に配る(未完了が窓に達したら最も前の結果を待つ)。
   const dispatchReady = async (): Promise<void> => {
-    while (nextDispatch < order.length) {
-      const node = order[nextDispatch] as CloudPlan['aggregate'][number];
+    while (nextDispatch < nodes.length) {
+      const node = nodes[nextDispatch] as CloudPlan['aggregate'][number];
       if (node.offset + node.size > position) return;
       while (inFlight.length >= window) await consumeOldest();
       throwIfAborted(signal);
@@ -448,6 +535,7 @@ async function collectDataset(
         attributes,
         context: collectContext,
         compressed,
+        targets,
       };
       const result = pool.run(task, transferListOf(compressed)) as Promise<OctreeNodeCollectTaskResult>;
       result.catch(() => undefined);
@@ -464,8 +552,8 @@ async function collectDataset(
         const start = position;
         const end = start + chunk.length;
         // この塊と重なるノードへ写す(手前のノードは取り出し終えている)。
-        for (let i = firstOpen; i < order.length; i++) {
-          const node = order[i] as CloudPlan['aggregate'][number];
+        for (let i = firstOpen; i < nodes.length; i++) {
+          const node = nodes[i] as CloudPlan['aggregate'][number];
           if (node.offset >= end) break;
           const nodeEnd = node.offset + node.size;
           if (nodeEnd <= start) continue;
@@ -475,8 +563,8 @@ async function collectDataset(
           chunk.copy(buffer, from - node.offset, from - start, to - start);
         }
         position = end;
-        while (firstOpen < order.length) {
-          const node = order[firstOpen] as CloudPlan['aggregate'][number];
+        while (firstOpen < nodes.length) {
+          const node = nodes[firstOpen] as CloudPlan['aggregate'][number];
           if (node.offset + node.size > position) break;
           firstOpen++;
         }
@@ -486,9 +574,9 @@ async function collectDataset(
       stream.destroy();
     }
     await dispatchReady();
-    if (nextDispatch < order.length) {
+    if (nextDispatch < nodes.length) {
       // 範囲が octree.bin を超える(§2.4)。
-      throw new BundleEditorError(ERROR_CODES.POTREE_NODE, { entry: octreeName, node: (order[nextDispatch] as CloudPlan['aggregate'][number]).name });
+      throw new BundleEditorError(ERROR_CODES.POTREE_NODE, { entry: octreeName, node: (nodes[nextDispatch] as CloudPlan['aggregate'][number]).name });
     }
     while (inFlight.length > 0) await consumeOldest();
   } catch (error) {
@@ -502,8 +590,8 @@ export interface MaskedCloudGroupContext {
   readonly bundle: Bundle;
   /** 候補ノードを持つデータセット 1 つの計画。 */
   readonly plan: CloudPlan;
-  /** 塗る 8 ビットの色(plan.context.volumes と同じ並び。aggregateCloudColors の colors)。 */
-  readonly colors: VolumeColors;
+  /** 塗り方(plan.context.volumes と同じ並び。aggregateCloudColors の paints)。 */
+  readonly paints: VolumePaints;
   /** 作業領域(この下に cloud-<n>/ を作る)。 */
   readonly workRoot: string;
   readonly pool: WorkerPool;
@@ -530,7 +618,7 @@ export interface MaskedCloudGroupOutcome extends Pick<CloudGroupOutcome, 'dir' |
  * (export では元とのバイト比較をしない)。metadata.json の points は詰め直しで実ノードの pointCount の合計から導き直し、hash は元のまま残る。
  */
 export async function processMaskedCloudGroup(context: MaskedCloudGroupContext): Promise<MaskedCloudGroupOutcome> {
-  const { bundle, plan, colors, workRoot, pool, signal, progress } = context;
+  const { bundle, plan, paints, workRoot, pool, signal, progress } = context;
   const ds = bundle.datasets[plan.dataset];
   if (ds === undefined || ds.cloud === null) {
     throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${plan.dataset}` });
@@ -566,7 +654,7 @@ export async function processMaskedCloudGroup(context: MaskedCloudGroupContext):
           pointCount: node.pointCount,
           attributes,
           context: plan.context,
-          colors,
+          paints,
         };
         const result = pool.run(task) as Promise<OctreeNodeMaskTaskResult>;
         result.catch(() => undefined);

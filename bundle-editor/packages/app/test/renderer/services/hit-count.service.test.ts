@@ -47,7 +47,7 @@ describe('UT-618 数え上げは契機のたびに 0.5 秒の待ちを張り直�
     expect(w.f.count[0]!.args).toEqual({ volumes: w.get().volumes, occlusion: w.get().export.occlusion });
     w.f.count[0]!.resolve();
     w.setA({ name: '別' });
-    w.setA({ pointCloud: 'blurColor', panorama: 'none' });
+    w.setA({ pointCloud: 'fill', panorama: 'none' });
     w.set({ ...w.get(), volumes: w.get().volumes.slice(0, 1) });
     w.service.valueChanged();
     await vi.advanceTimersByTimeAsync(1000);

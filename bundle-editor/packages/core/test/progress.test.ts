@@ -73,11 +73,11 @@ describe('UT-147 進捗は open → transform と write の交互 → verify の
 });
 
 describe('UT-307 export の進捗は open → aggregate → transform と write の順で、aggregate は集計が要るときだけ来る', () => {
-  /** マスク一式と、d0・d1 の両方の点を含む色のぼかしの柱 V4(d0 は (0|4|8, 8, 0)、d1 は (0, 4|8, 0) を含む)。 */
+  /** マスク一式と、d0・d1 の両方の点を含む fill の柱 V4(d0 は (0|4|8, 8, 0)、d1 は (0, 4|8, 0) を含む)。a は fillColor average、b は省く。 */
   const content = (color: 'average' | 'gray'): Record<string, unknown> => {
     const { V1, V2, M1 } = maskSetK();
-    const V4 = prismVolume('V4', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: 'blurColor', panorama: 'none' });
-    return { volumes: [V1, V2, V4], masks2d: [M1], export: { pointCloud: { color } } };
+    const V4 = prismVolume('V4', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: 'fill', panorama: 'none' });
+    return { volumes: [V1, V2, V4], masks2d: [M1], export: color === 'average' ? { panorama: { fillColor: 'average' } } : {} };
   };
 
   const run = async (made: MaskBundle, color: 'average' | 'gray'): Promise<{ events: ProgressEvent[]; plan: MaskPlan }> => {
@@ -126,5 +126,44 @@ describe('UT-307 export の進捗は open → aggregate → transform と write 
     const b = await run(made, 'gray');
     expect(b.events.map((e) => e.phase)).not.toContain('aggregate');
     // 書き出しを 2 回流すので単独でも 3 秒近くかかり、全体回の負荷の下では既定の 5 秒を超えて間欠的に打ち切られていた。
+  }, 30_000);
+});
+
+describe('UT-899 blur・mosaic があるとき aggregate の総数は集計の候補ノードの数と集計する PLY の数の和で、entry は octree.bin か PLY のエントリ名', () => {
+  it.each(['blur', 'mosaic'] as const)('UT-899 1〜3. %s の aggregate の total・done・entry ごとの回数と phase の順', async (pc) => {
+    // 合成 bundle K の既定は PLY を d0 だけに持つ。柱は d0 の (0|4|8, 8, 0)・d1 の (0, 4|8, 0) を含む。
+    const made = await makeMaskBundle();
+    const input = await dir.write('in.bundle', made.bytes);
+    const value = makeMaskProject({
+      source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' },
+      volumes: [prismVolume('V', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: pc, panorama: 'none' })],
+      export: { pointCloud: { strengthCm: 25 } },
+    });
+    const project = await dir.write('p.mask.json', maskProjectText(value));
+    const events: ProgressEvent[] = [];
+    await exportBundle({ input, project, output: join(dir.path, `out-${pc}.bundle`), workDir: dir.path, pool: 'inline', onProgress: (e) => events.push(e) });
+    const bundle = await Bundle.open(input);
+    let plan: MaskPlan;
+    try {
+      plan = await planMask(bundle, validateProject(value), () => undefined);
+    } finally {
+      await bundle.close();
+    }
+    const d0 = plan.clouds.find((c) => c.folder === 'd0')?.aggregate.length ?? 0;
+    const d1 = plan.clouds.find((c) => c.folder === 'd1')?.aggregate.length ?? 0;
+    expect([d0 > 0, d1 > 0]).toEqual([true, true]);
+    const agg = events.filter((e) => e.phase === 'aggregate');
+    expect(agg.map((e) => e.total)).toEqual(agg.map(() => d0 + d1 + 1));
+    expect(agg.map((e) => e.done)).toEqual(agg.map((_, i) => i + 1));
+    const counts = new Map<string, number>();
+    for (const e of agg) counts.set(e.entry, (counts.get(e.entry) ?? 0) + 1);
+    expect(counts).toEqual(new Map([['d0/cloud/octree.bin', d0], ['d1/cloud/octree.bin', d1], ['d0/pointcloud-pcs.ply', 1]]));
+    const phases = events.map((e) => e.phase);
+    const first = phases.indexOf('aggregate');
+    const last = phases.lastIndexOf('aggregate');
+    expect(phases.slice(0, first).every((p) => p === 'open')).toBe(true);
+    expect(first).toBeGreaterThan(0);
+    expect(phases.slice(first, last + 1).every((p) => p === 'aggregate')).toBe(true);
+    expect(phases.slice(last + 1).every((p) => p === 'transform' || p === 'write')).toBe(true);
   }, 30_000);
 });

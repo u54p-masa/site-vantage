@@ -56,6 +56,12 @@ export const DRAFT_LOOK = {
   gapPx: 6,
 } as const;
 
+/**
+ * 正距円筒の表示の、通常の表示の今の向きと画角の枠(機能設計 §2.28.2)。暗い縁取りの太い線の上に黄の 3 px の線を重ねる
+ * (色と太さは実物レビューで決め直す仮の値。詳細設計 §4.39)。
+ */
+export const FRAME_LOOK = { color: 0xffd400, width: 3, outlineColor: 0x202124, outlineWidth: 6 } as const;
+
 /** 回転の案内の円(紫の破線、太さ 2 px)。 */
 export const GUIDE_LOOK = { color: EDIT_COLORS.rotate, width: 2, dashPx: 8, gapPx: 6 } as const;
 

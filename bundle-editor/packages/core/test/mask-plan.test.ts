@@ -1,4 +1,4 @@
-// マスクの計画(詳細設計 §4.12。単体試験仕様 test-unit/mask-plan.yml の UT-232〜UT-241・UT-W70・UT-W71)。
+// マスクの計画(詳細設計 §4.12。単体試験仕様 test-unit/mask-plan.yml の UT-232〜UT-241・UT-W70・UT-W71、test-unit/mask-fill-voxel.yml の UT-886・UT-887)。
 // 計画は makeMaskBundle で作った bundle を Bundle.open で開き、makeMaskProject の値を validateProject に通して mask/plan.ts に渡して作る。
 import { mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Bundle } from '../src/bundle/bundle.ts';
 import { BundleEditorError, ERROR_CODES, type BundleWarning } from '../src/errors.ts';
 import { signedArea } from '../src/mask/geometry.ts';
-import { EXPORT_DEFAULTS, planMask, type MaskPlan } from '../src/mask/plan.ts';
+import { aggregatePlys, EXPORT_DEFAULTS, planMask, type MaskPlan } from '../src/mask/plan.ts';
 import type { Point2 } from '../src/mask/types.ts';
 import { exportBundle } from '../src/pipeline/pipeline.ts';
 import { validateProject } from '../src/project/schema.ts';
@@ -107,28 +107,28 @@ const candidateNames = (p: MaskPlan, folder = 'd0'): string[] =>
 const MASK_D0_0 = rectMask2d('M1', { dataset: 'd0', index: 0 }, [-10, 10], [-10, 10]);
 
 describe('UT-232 計画は書き出し設定を既定値で埋め、強さは方式ごとの既定、fill では null にする', () => {
-  const cases: [string, Record<string, unknown>, readonly [string, number | null, string, number, number]][] = [
-    ['a', {}, ['gaussian', 1.0, 'average', 2, 0.1]],
-    ['b', { panorama: { method: 'mosaic' } }, ['mosaic', 1.0, 'average', 2, 0.1]],
-    ['c', { panorama: { method: 'fill', strengthDeg: 3 } }, ['fill', null, 'average', 2, 0.1]],
+  const cases: [string, Record<string, unknown>, readonly [string, number | null, string, number, number, number]][] = [
+    ['a', {}, ['gaussian', 1.0, '#808080', 5, 2, 0.1]],
+    ['b', { panorama: { method: 'mosaic' } }, ['mosaic', 1.0, '#808080', 5, 2, 0.1]],
+    ['c', { panorama: { method: 'fill', strengthDeg: 3, fillColor: '#AbCdEf' } }, ['fill', null, '#abcdef', 5, 2, 0.1]],
     [
       'd',
-      { panorama: { method: 'gaussian', strengthDeg: 5 }, pointCloud: { color: 'gray' }, occlusion: { marginPx: 0, toleranceM: 0 } },
-      ['gaussian', 5, 'gray', 0, 0],
+      { panorama: { method: 'gaussian', strengthDeg: 5, fillColor: 'average' }, pointCloud: { strengthCm: 30 }, occlusion: { marginPx: 0, toleranceM: 0 } },
+      ['gaussian', 5, 'average', 30, 0, 0],
     ],
   ];
-  it.each(cases)('UT-232 1. %s の設定が (method, strengthDeg, color, marginPx, toleranceM) の期待と一致する', async (_, exportValue, want) => {
+  it.each(cases)('UT-232 1. %s の設定が (method, strengthDeg, fillColor, strengthCm, marginPx, toleranceM) の期待と一致する', async (_, exportValue, want) => {
     const { plan: p } = await plan(await bundleK(), { masks2d: [MASK_D0_0], export: exportValue });
     const s = p.settings;
-    expect([s.panorama.method, s.panorama.strengthDeg, s.pointCloud.color, s.occlusion.marginPx, s.occlusion.toleranceM]).toEqual(want);
+    expect([s.panorama.method, s.panorama.strengthDeg, s.panorama.fillColor, s.pointCloud.strengthCm, s.occlusion.marginPx, s.occlusion.toleranceM]).toEqual(want);
     // パノラマへ渡す設定も同じ値。
     expect(p.panoramas[0]?.job.settings).toEqual(s);
   });
 
-  it('UT-232 2. EXPORT_DEFAULTS が a の値(strengthDeg は gaussian 1.0・mosaic 1.0)と一致する', () => {
+  it('UT-232 2. EXPORT_DEFAULTS が a の値(strengthDeg は gaussian 1.0・mosaic 1.0、fillColor #808080、strengthCm 5)と一致する', () => {
     expect(EXPORT_DEFAULTS).toEqual({
-      panorama: { method: 'gaussian', strengthDeg: { gaussian: 1.0, mosaic: 1.0 } },
-      pointCloud: { color: 'average' },
+      panorama: { method: 'gaussian', strengthDeg: { gaussian: 1.0, mosaic: 1.0 }, fillColor: '#808080' },
+      pointCloud: { strengthCm: 5 },
       occlusion: { marginPx: 2, toleranceM: 0.1 },
     });
   });
@@ -303,19 +303,23 @@ describe('UT-236 点群の候補はサイト座標の箱でデータセット・
   });
 });
 
-describe('UT-237 平均色の集計の候補は、候補ノードのうち average の色のぼかしのボリュームと交わるものだけ', () => {
-  const volumes = [
-    prismVolume('V1', [0.5, 1.5], [0.5, 1.5], [0.5, 1.5], { pointCloud: 'cut' }),
-    prismVolume('V2', [7, 7.5], [7, 7.5], [7, 7.5], { pointCloud: 'blurColor' }),
-  ];
-  it('UT-237 1・2. 候補はどちらも { r, r0, r00, r7 }、集計の候補は a が { r, r7 }・b が空', async () => {
+describe('UT-237 色の集計の候補は、候補ノードのうち blur・mosaic のボリュームか、fillColor が average のときの fill のボリュームと交わるものだけ', () => {
+  const V1 = prismVolume('V1', [0.5, 1.5], [0.5, 1.5], [0.5, 1.5], { pointCloud: 'cut' });
+  const V2 = (pointCloud: 'fill' | 'blur' | 'mosaic' | 'cut') => prismVolume('V2', [7, 7.5], [7, 7.5], [7, 7.5], { pointCloud });
+  const cases = [
+    ['a', 'fill', 'average', ['r', 'r7'], [], ['V2']],
+    ['b', 'fill', null, [], [], []],
+    ['c', 'blur', null, ['r', 'r7'], ['V2'], []],
+    ['d', 'mosaic', null, ['r', 'r7'], ['V2'], []],
+    ['e', 'cut', 'average', [], [], []],
+  ] as const;
+  it.each(cases)('UT-237 1〜3. %s の候補・集計の候補・ボクセルと平均色の集計の対象', async (_, pointCloud, fillColor, aggregate, voxel, average) => {
     const made = await bundleOf('tree', singleDataset(TREE_POTREE));
-    const a = await plan(made, { volumes });
-    const b = await plan(made, { volumes, export: { pointCloud: { color: 'gray' } } });
-    expect(candidateNames(a.plan)).toEqual(['r', 'r0', 'r00', 'r7']);
-    expect(candidateNames(b.plan)).toEqual(['r', 'r0', 'r00', 'r7']);
-    expect(a.plan.clouds[0]?.aggregate.map((c) => c.name).sort()).toEqual(['r', 'r7']);
-    expect(b.plan.clouds[0]?.aggregate).toEqual([]);
+    const { plan: p } = await plan(made, { volumes: [V1, V2(pointCloud)], export: fillColor === null ? {} : { panorama: { fillColor } } });
+    expect(candidateNames(p)).toEqual(['r', 'r0', 'r00', 'r7']);
+    expect(p.clouds[0]?.aggregate.map((c) => c.name).sort()).toEqual([...aggregate]);
+    expect(p.volumes.filter((_v, i) => p.grids[i] !== null).map((v) => v.id)).toEqual([...voxel]);
+    expect(p.volumes.filter((v) => v.pointCloud === 'fill' && p.settings.panorama.fillColor === 'average').map((v) => v.id)).toEqual([...average]);
   });
 });
 
@@ -461,15 +465,18 @@ describe('UT-W71 計画は worker へ渡せる値(数・配列・文字列とそ
     return [`${path}: ${typeof value}`];
   };
 
-  it('UT-W71 1. パノラマごと・データセットごとに worker へ渡す値が structuredClone と深く等しく、関数・インスタンス・undefined を持たない', async () => {
+  it('UT-W71 1. パノラマごと・データセットごとに worker へ渡す値(ボクセルの格子を含む)が structuredClone と深く等しく、関数・インスタンス・undefined を持たない', async () => {
     const { plan: p } = await plan(await bundleK(), {
       volumes: [
-        prismVolume('V1', [8, 9], [0, 1], [0, 1], { panorama: 'blur' }),
-        prismVolume('V2', [-1, 1], [-1, 1], [0, 2], { pointCloud: 'blurColor', panorama: 'none' }),
+        prismVolume('V1', [8, 9], [0, 1], [0, 1], { pointCloud: 'fill', panorama: 'blur' }),
+        prismVolume('V2', [-1, 1], [-1, 1], [0, 2], { pointCloud: 'blur', panorama: 'none' }),
+        prismVolume('V3', [9, 11], [-1, 1], [0, 2], { pointCloud: 'mosaic', panorama: 'none' }),
       ],
       masks2d: [MASK_D0_0],
+      export: { panorama: { fillColor: 'average' } },
     });
-    const values = [...p.panoramas.map((x) => x.job), ...p.clouds.map((c) => c.context), ...p.plys.map((x) => x.context)];
+    const values = [...p.panoramas.map((x) => x.job), ...p.clouds.map((c) => c.context), ...p.plys.map((x) => x.context), p.grids, p.settings];
+    expect(p.grids.filter((g) => g !== null)).toHaveLength(2);
     expect(p.panoramas.length).toBeGreaterThan(0);
     expect(p.clouds.length).toBeGreaterThan(0);
     expect(p.plys.length).toBeGreaterThan(0);
@@ -477,5 +484,69 @@ describe('UT-W71 計画は worker へ渡せる値(数・配列・文字列とそ
       expect(structuredClone(v)).toStrictEqual(v);
       expect(plainOnly(v)).toEqual([]);
     }
+  });
+});
+
+// ---- 点群の 4 つの処理(test-unit/mask-fill-voxel.yml の UT-886・UT-887) ----
+
+describe('UT-886 PLY は blur・mosaic のボリュームがあるときだけ色の集計の対象にし、fill の平均色だけなら集計しない', () => {
+  /** d0・d1 の両方に PLY を持つ合成 bundle K の変種。 */
+  const both = (): Promise<MaskBundle> => bundleOf('K-ply2', { datasets: (d) => [d[0]!, { ...d[1]!, ply: {} }] });
+  const far = (pointCloud: 'blur' | 'mosaic' | 'fill' | 'cut') => prismVolume('V', [100, 101], [100, 101], [0, 1], { pointCloud, panorama: 'none' });
+  it.each([
+    ['a', 'blur', ['d0', 'd1']],
+    ['b', 'mosaic', ['d0', 'd1']],
+    ['c', 'fill', []],
+    ['d', 'cut', []],
+  ] as const)('UT-886 1・2. %s の集計する PLY・処理する PLY・集計の候補ノード', async (_, pointCloud, want) => {
+    const { plan: p } = await plan(await both(), { volumes: [far(pointCloud)], export: { panorama: { fillColor: 'average' } } });
+    expect(aggregatePlys(p).map((x) => x.folder).sort()).toEqual([...want]);
+    expect(p.plys.map((x) => x.folder).sort()).toEqual(['d0', 'd1']);
+    expect(p.clouds.flatMap((c) => c.aggregate)).toEqual([]);
+  });
+});
+
+describe('UT-887 ボクセルの格子は外接箱の min・max の添字から範囲を持ち、升の数が 2^53 を超える blur・mosaic のボリュームは計画で VOXEL_LIMIT', () => {
+  const big = (zTop: number, pointCloud: 'mosaic' | 'cut' = 'mosaic') =>
+    prismVolume('B', [0, 2621.435], [0, 2621.435], [0, zTop], { name: '大きい柱', pointCloud, panorama: 'none' });
+
+  it('UT-887 1. a の範囲は (0, −2, −1)・(5, 4, 3)', async () => {
+    const { plan: p } = await plan(await bundleK(), {
+      volumes: [prismVolume('A', [0, 1], [-0.5, 0.25], [-0.1, 0.3], { pointCloud: 'blur', panorama: 'none' })],
+      export: { pointCloud: { strengthCm: 25 } },
+    });
+    expect(p.grids[0]).toEqual({ size: 0.25, bx: 0, by: -2, bz: -1, nx: 5, ny: 4, nz: 3 });
+  });
+
+  it('UT-887 2. b(升の数ちょうど 2^53)と d(cut)は誤りにならない', async () => {
+    const b = await plan(await bundleK(), { volumes: [big(1310.715)], export: { pointCloud: { strengthCm: 1 } } });
+    const g = b.plan.grids[0]!;
+    expect([g.nx, g.ny, g.nz]).toEqual([2 ** 18, 2 ** 18, 2 ** 17]);
+    const d = await plan(await bundleK(), { volumes: [big(1310.725, 'cut')], export: { pointCloud: { strengthCm: 1 } } });
+    expect(d.plan.grids).toEqual([null]);
+  });
+
+  it('UT-887 3. c は VOXEL_LIMIT で params は id・name・limit・strengthCm', async () => {
+    const e = await planError(await bundleK(), { volumes: [big(1310.725)], export: { pointCloud: { strengthCm: 1 } } });
+    expect(e.code).toBe(ERROR_CODES.VOXEL_LIMIT);
+    expect(Object.keys(e.params).sort()).toEqual(['id', 'limit', 'name', 'strengthCm']);
+    expect([e.params['id'], e.params['name'], e.params['strengthCm']]).toEqual(['B', '大きい柱', 1]);
+  });
+
+  it('UT-887 4. e の exportBundle も同じ誤りで止まり、出力のフォルダと workDir の一覧が変わらない', async () => {
+    const made = await bundleK();
+    const input = await dir.write('in.bundle', made.bytes);
+    const project = await dir.write(
+      'p.mask.json',
+      maskProjectText(makeMaskProject({ source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, volumes: [big(1310.725)], export: { pointCloud: { strengthCm: 1 } } })),
+    );
+    const out = join(dir.path, 'out');
+    const work = join(dir.path, 'work');
+    await mkdir(out);
+    await mkdir(work);
+    const before = [await readdir(out), await readdir(work)];
+    const error = await exportBundle({ input, project, output: join(out, 'out.bundle'), workDir: work, pool: 'inline' }).catch((e: unknown) => e);
+    expect((error as BundleEditorError).code).toBe(ERROR_CODES.VOXEL_LIMIT);
+    expect([await readdir(out), await readdir(work)]).toEqual(before);
   });
 });

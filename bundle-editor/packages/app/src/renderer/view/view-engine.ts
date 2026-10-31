@@ -1,6 +1,6 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §4.23)。変化があったときとフェードの間だけ描く。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、タイルの画素と点の色をそのまま出す。
-import { ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, WebGLRenderer, Color } from 'three';
+import { ColorManagement, LinearSRGBColorSpace, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer, Color } from 'three';
 
 ColorManagement.enabled = false;
 
@@ -62,13 +62,69 @@ export class FrameScheduler {
   }
 }
 
+/** オルソのカメラの近い面と遠い面(m。見え方がカメラの距離によらないので、カメラの後ろに入った点も描く。詳細設計 §2.16)。 */
+export const ORTHO_NEAR_FAR = [-10_000, 10_000] as const;
+
+/**
+ * パースペクティブとオルソのカメラ(詳細設計 §4.32)。WebGL を持たない。camera は今の投影の方を返し、パノラマ表示はいつもパースペクティブ。
+ * 画面の大きさが変わったら両方の縦横比を直す(オルソは上下の幅を保ち、左右の幅を縦横比に合わせる)。
+ */
+export class ViewCameras {
+  readonly perspective = new PerspectiveCamera(75, 1, 0.05, 1000);
+  readonly ortho = new OrthographicCamera(-5, 5, 5, -5, ORTHO_NEAR_FAR[0], ORTHO_NEAR_FAR[1]);
+  #ortho = false;
+  #aspect = 1;
+
+  constructor() {
+    this.perspective.up.set(0, 0, 1);
+    this.ortho.up.set(0, 0, 1);
+  }
+
+  /** 描くカメラ(オルソは点群表示でオルソを選んでいるときだけ)。 */
+  get camera(): PerspectiveCamera | OrthographicCamera {
+    return this.#ortho ? this.ortho : this.perspective;
+  }
+
+  get isOrtho(): boolean {
+    return this.#ortho;
+  }
+
+  /** 描くカメラを替える(パノラマ表示では呼び手が偽にする)。 */
+  setOrtho(ortho: boolean): void {
+    this.#ortho = ortho;
+  }
+
+  get aspect(): number {
+    return this.#aspect;
+  }
+
+  /** オルソで画面の縦に入る長さ(m)。 */
+  setOrthoHeight(height: number): void {
+    const h = height / 2;
+    this.ortho.top = h;
+    this.ortho.bottom = -h;
+    this.ortho.left = -h * this.#aspect;
+    this.ortho.right = h * this.#aspect;
+    this.ortho.updateProjectionMatrix();
+  }
+
+  resize(width: number, height: number): void {
+    this.#aspect = width / height;
+    this.perspective.aspect = this.#aspect;
+    this.perspective.updateProjectionMatrix();
+    this.setOrthoHeight(this.ortho.top - this.ortho.bottom);
+  }
+}
+
 export class ViewEngine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(75, 1, 0.05, 1000);
+  readonly cameras = new ViewCameras();
   readonly #canvas: HTMLCanvasElement;
   readonly #frames: FrameScheduler;
   readonly #resize: ResizeObserver;
+  /** 描く関数の差し替え口(null は透視のシーンを描く。正距円筒の表示の間は平面の描き方。詳細設計 §4.39)。 */
+  #draw: (() => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -76,16 +132,20 @@ export class ViewEngine {
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.scene.background = new Color(0x2b2d31);
-    this.camera.up.set(0, 0, 1);
     this.#frames = new FrameScheduler(
       { request: (callback) => requestAnimationFrame(callback), cancel: (handle) => cancelAnimationFrame(handle) },
-      () => this.renderer.render(this.scene, this.camera),
+      () => (this.#draw === null ? this.renderer.render(this.scene, this.camera) : this.#draw()),
     );
     // コンテキストが戻ったら描き直す(テクスチャは three が載せ直す)。
     canvas.addEventListener('webglcontextrestored', () => this.requestRender());
     this.#resize = new ResizeObserver(() => this.resize());
     this.#resize.observe(canvas.parentElement ?? canvas);
     this.resize();
+  }
+
+  /** 描くカメラ(今の投影の方)。 */
+  get camera(): PerspectiveCamera | OrthographicCamera {
+    return this.cameras.camera;
   }
 
   get width(): number {
@@ -101,8 +161,14 @@ export class ViewEngine {
     const w = Math.max(1, parent?.clientWidth ?? this.#canvas.clientWidth);
     const h = Math.max(1, parent?.clientHeight ?? this.#canvas.clientHeight);
     this.renderer.setSize(w, h, true);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.cameras.resize(w, h);
+    this.requestRender();
+  }
+
+  /** 描く関数を差し替える(null で透視のシーンを描く既定へ戻す)。描く時機・WebGL・大きさの追従は共有する。 */
+  setDraw(draw: (() => void) | null): void {
+    if (this.#draw === draw) return;
+    this.#draw = draw;
     this.requestRender();
   }
 

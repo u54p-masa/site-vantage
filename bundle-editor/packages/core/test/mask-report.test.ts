@@ -1,4 +1,4 @@
-// 書き出しのレポート(詳細設計 §4.18・§3.6。単体試験仕様 test-unit/mask-export.yml の UT-300〜UT-303)。
+// 書き出しのレポート(詳細設計 §4.18・§3.6。単体試験仕様 test-unit/mask-export.yml の UT-300〜UT-303、test-unit/mask-fill-voxel.yml の UT-897・UT-W331)。
 // 合成 bundle K(in.bundle)とプロジェクト(p.mask.json)を試験ごとの一時フォルダに置き、exportBundle を pool: 'inline' で呼ぶ。
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import yauzl from 'yauzl';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BundleEditorError, ERROR_CODES } from '../src/errors.ts';
-import { reportPathFor } from '../src/mask/report.ts';
+import { maskWarnings, reportPathFor, type MaskResults } from '../src/mask/report.ts';
+import type { MaskPlan } from '../src/mask/plan.ts';
+import { resolveExportSettings } from '../src/mask/settings.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
 import { exportBundle, type ExportResult } from '../src/pipeline/pipeline.ts';
 import { parseHierarchy } from '../src/potree/hierarchy.ts';
@@ -271,6 +273,7 @@ describe('UT-303 レポートは変えたものだけを決まった並びで載
     expect(volumes[2]).toEqual({
       id: 'V3',
       name: 'V3',
+      pointCloud: 'cut',
       panoramas: 0,
       removedPoints: 0,
       paintedPoints: 0,
@@ -281,5 +284,88 @@ describe('UT-303 レポートは変えたものだけを決まった並びで載
     const color = volumes[0]?.color;
     expect(color).toHaveLength(3);
     for (const c of color ?? []) expect(Number.isInteger(c) && c >= 0 && c <= 255).toBe(true);
+  });
+});
+
+describe('UT-897 レポートの settings は既定値で埋めて読み替えた 6 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字', () => {
+  const run = async (exportValue: Record<string, unknown>, legacy = false): Promise<ExportResult> => {
+    const made = await K();
+    const { V1, V2, M1 } = maskSetK();
+    const volumes = [V1, legacy ? { ...V2, pointCloud: 'blurColor' } : V2];
+    const input = await dir.write('in.bundle', made.bytes);
+    const text = maskProjectText(makeMaskProject({ source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, volumes, masks2d: [M1], export: exportValue }));
+    const project = await dir.write('p.mask.json', text);
+    const output = join(dir.path, `out-${Math.random().toString(16).slice(2)}.bundle`);
+    return exportBundle({ input, project, output, workDir, pool: 'inline' });
+  };
+
+  it('UT-897 a〜c の settings と、c の V2 の pointCloud', async () => {
+    const a = (await run({})).report;
+    expect(a.settings).toEqual({
+      panorama: { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080' },
+      pointCloud: { strengthCm: 5 },
+      occlusion: { marginPx: 2, toleranceM: 0.1 },
+    });
+    const b = (await run({ panorama: { method: 'fill', strengthDeg: 3, fillColor: '#AbCdEf' }, pointCloud: { strengthCm: 12 } })).report;
+    expect(b.settings.panorama).toEqual({ method: 'fill', strengthDeg: null, fillColor: '#abcdef' });
+    expect(b.settings.pointCloud).toEqual({ strengthCm: 12 });
+    const c = (await run({ pointCloud: { color: 'average' } }, true)).report;
+    expect(c.settings.panorama.fillColor).toBe('average');
+    expect('color' in c.settings.pointCloud).toBe(false);
+    for (const r of [a, b, c]) {
+      expect(Object.keys(r.settings)).toEqual(['panorama', 'pointCloud', 'occlusion']);
+      expect(Object.keys(r.settings.panorama)).toEqual(['method', 'strengthDeg', 'fillColor']);
+    }
+    expect(c.volumes.find((v) => v.id === 'V2')?.pointCloud).toBe('fill');
+  }, 30_000);
+});
+
+describe('UT-W331 平均色の fill の灰色の警告は、集計で数えた点の数が無ければ八分木の中の点の数で決める', () => {
+  // ボリューム V1(pointCloud fill・panorama none)1 つ、2D マスク・パノラマ無し、fillColor average の計画。
+  const polygon = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ] as const;
+  const plan: MaskPlan = {
+    settings: resolveExportSettings({ panorama: { fillColor: 'average' } }),
+    volumes: [
+      {
+        id: 'V1',
+        name: 'V1 の名前',
+        pointCloud: 'fill',
+        panorama: 'none',
+        polygon,
+        zBottom: 0,
+        zTop: 1,
+        box: { min: [0, 0, 0], max: [1, 1, 1] },
+        sphere: { center: [0.5, 0.5, 0.5], radius: Math.sqrt(0.75) },
+      },
+    ],
+    grids: [null],
+    masks2d: [],
+    panoramas: [],
+    clouds: [],
+    plys: [],
+  };
+  /** 結果: 点群 1 つが V1 の中の点の数 inside を数え、points は渡したときだけ持つ。 */
+  const results = (inside: number, points?: readonly (number | null)[]): MaskResults => ({
+    panoramas: [],
+    clouds: [{ dataset: 0, folder: 'd0', nodes: [], counts: [{ inside, removed: 0, painted: 0 }] }],
+    plys: [],
+    colors: [null],
+    ...(points === undefined ? {} : { points }),
+  });
+  const gray = [{ code: 'VOLUME_NO_POINTS_GRAY', params: { id: 'V1', name: 'V1 の名前' } }];
+
+  it('UT-W331 1. a(points 省く・inside 0)・c(points []・inside 0)・d(points [0]・inside 3)は V1 の VOLUME_NO_POINTS_GRAY の 1 件だけ', () => {
+    expect(maskWarnings(plan, results(0))).toEqual(gray);
+    expect(maskWarnings(plan, results(0, []))).toEqual(gray);
+    expect(maskWarnings(plan, results(3, [0]))).toEqual(gray);
+  });
+
+  it('UT-W331 2. b(points 省く・inside 3)は警告が空', () => {
+    expect(maskWarnings(plan, results(3))).toEqual([]);
   });
 });

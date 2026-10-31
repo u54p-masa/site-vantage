@@ -1,4 +1,4 @@
-// renderer/services/preview.service.ts・overlay.service.ts の捨てる時(詳細設計 §5.24・§2.12。test-unit/app-edit.yml の UT-619・UT-W166・UT-670、app-edit-branches.yml の UT-W178)。
+// renderer/services/preview.service.ts・overlay.service.ts の捨てる時(詳細設計 §5.24・§2.12・§2.19。test-unit/app-edit.yml の UT-619・UT-W166・UT-670、app-edit-branches.yml の UT-W178、app-blur-settings.yml の UT-919)。
 import { describe, expect, it } from 'vitest';
 import type { Mask2d } from '@bundle-editor/core/geometry';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
@@ -8,6 +8,10 @@ import { PreviewService, type PreviewTileSink } from '../../../src/renderer/serv
 import type { BundleSummary } from '../../../src/shared/summary.ts';
 import { A, B, M, v0 } from '../edit/fixtures.ts';
 import { fakeRequests } from './edit-fakes.ts';
+import { writeBlurSettings } from '../../../src/renderer/edit/blur-settings.ts';
+import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
+import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
+import { fakeProjectDeps } from './fakes.ts';
 
 const pano = (index: number) => ({ key: `0/${String(index).padStart(5, '0')}`, dataset: 0, index, name: String(index).padStart(5, '0') });
 const SUMMARY = { datasets: [{ position: 0, folder: 'ds-a', displayName: 'DS A' }], panoramas: [pano(0), pano(1)] } as unknown as BundleSummary;
@@ -225,5 +229,52 @@ describe('UT-670 プレビューのエラーは地点の移動・OFF・bundle �
     // 4. bundle を閉じる時に消す。
     w.preview.reset();
     expect(w.preview.error()).toBeNull();
+  });
+});
+
+describe('UT-919 書き出し設定を書くとプレビューが ON の間だけ作り直し、取り消しの履歴には入らず、既定に戻すと未保存の印が下りる', () => {
+  it('UT-919 1〜4', async () => {
+    const project = new ProjectStore(fakeProjectDeps().deps);
+    const base = v0();
+    project.applyProbe({ kind: 'opened', defaultPath: '/d/s.mask.json', path: '/d/s.mask.json', value: base, migration: null }, '/d/s.bundle', base.source as never);
+    const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
+    const f = fakeRequests();
+    const view = sink();
+    const preview = new PreviewService({ requests: f.requests, value: () => project.value() as ProjectValue, summary: () => SUMMARY, decode: async (t) => t.index, sink: () => view.s });
+    preview.setServiceState('ready');
+    preview.setPano(P);
+    preview.setEnabled(true);
+    f.preview[0]!.resolve(tiles());
+    await tick();
+    const sent = f.preview.length;
+    // 書き込みは値の変化の契機(AppShell の effect)と同じく refresh を呼ぶ。
+    const write = (patch: Parameters<typeof writeBlurSettings>[1]): void => {
+      const v = project.value() as ProjectValue;
+      project.setValue({ ...v, export: writeBlurSettings(v.export, patch) });
+      preview.refresh();
+    };
+    write({ method: 'fill' });
+    expect(f.preview.length - sent).toBe(1);
+    expect(f.preview.at(-1)!.args.export.panorama?.method).toBe('fill');
+    const dirtyAfterA = project.dirty();
+    edit.undo();
+    expect((project.value() as ProjectValue).export.panorama?.method).toBe('fill');
+    // b. method を元の値 gaussian へ戻す(解決した値が変わるので method を明示して書き、印は真のまま)。
+    write({ method: 'gaussian' });
+    expect(f.preview.length - sent).toBe(2);
+    expect((project.value() as ProjectValue).export.panorama).toEqual({ method: 'gaussian' });
+    expect([dirtyAfterA, project.dirty()]).toEqual([true, true]);
+    preview.setEnabled(false);
+    write({ strengthDeg: 2 });
+    expect(f.preview.length - sent).toBe(2);
+
+    // e. 開き直した V0 で fillColor #ff0000 を書き、既定に戻すと export.panorama が枠ごと消えて印が下りる。
+    project.applyProbe({ kind: 'opened', defaultPath: '/d/s.mask.json', path: '/d/s.mask.json', value: v0(), migration: null }, '/d/s.bundle', base.source as never);
+    write({ fillColor: '#ff0000' });
+    const dirtyAfterWrite = project.dirty();
+    write({ fillColor: null });
+    const exported = (project.value() as ProjectValue).export;
+    expect([dirtyAfterWrite, project.dirty(), 'panorama' in exported]).toEqual([true, false, false]);
+    expect(exported).toEqual(v0().export);
   });
 });

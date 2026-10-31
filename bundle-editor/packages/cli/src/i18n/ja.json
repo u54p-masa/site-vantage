@@ -127,7 +127,7 @@
   },
   "progress": {
     "open": "開く",
-    "aggregate": "平均色の集計",
+    "aggregate": "色の集計",
     "transform": "変換",
     "write": "書く",
     "verify": "検証",
@@ -143,6 +143,8 @@
     "PROJECT_SOURCE_SIZE_DIFFERS": "警告: bundle の大きさがプロジェクトファイルの記録と違います(記録 {expected} バイト・実際 {actual} バイト)",
     "MASK2D_NVR_MISSING": "警告: 2D マスクの対象のパノラマに nvr がありません(このマスクは当てません): {id} {entry}",
     "VOLUME_NOT_VISIBLE": "警告: ボリュームがどのパノラマにも見えませんでした: {name}({id})",
+    "PROJECT_LEGACY_MIGRATED": "警告: 前の形のプロジェクトファイルの点群の処理(色のぼかし)を、べた塗りとして読み替えました: {volumes} 個のボリューム",
+    "PROJECT_LEGACY_MIGRATED_PANO_FILL": "警告: 前の形のプロジェクトファイルの点群の処理(色のぼかし)を、べた塗りとして読み替えました: {volumes} 個のボリューム。塗りつぶしの色を平均色にしたため、パノラマの塗りつぶしも灰色から平均色に変わります",
     "VOLUME_NO_POINTS": "警告: ボリュームの中に点群の点がありませんでした: {name}({id})",
     "VOLUME_NO_POINTS_GRAY": "警告: ボリュームの中に点群の点が無いため、平均色の代わりに灰色にしました: {name}({id})",
     "MASK2D_NOT_VISIBLE": "警告: 2D マスクがどの段の画素にも当たりませんでした: {id}"
@@ -172,6 +174,7 @@
     "MASK2D_SELF_INTERSECT": "エラー: 2D マスクの多角形が自己交差しています: {id}",
     "MASK2D_ENCLOSES_POLE": "エラー: 2D マスクの多角形が極を囲んでいます: {id}",
     "MASK2D_TARGET_NOT_FOUND": "エラー: 2D マスクの対象のパノラマが bundle にありません: {id}(データセット {dataset}・パノラマ {index})",
+    "VOXEL_LIMIT": "エラー: 点群のぼかしのボクセルが上限({limit} 個)を超えました。ボリュームを小さくするか、点群のぼかしの強さ(現在 {strengthCm} cm)を大きくしてください: {name}({id})",
     "ABORTED": "エラー: 中断しました",
     "INTERNAL": "エラー: 想定外のエラーです: {message}",
     "interrupted": "中断しました(一時ファイルと作業領域を消しました)"

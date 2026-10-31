@@ -1,8 +1,10 @@
-// renderer/services/project-store.service.ts(詳細設計 §4.22・§5.17。test-unit/app-renderer.yml の UT-500〜UT-502)。
+// renderer/services/project-store.service.ts(詳細設計 §4.22・§5.17・§5.37。test-unit/app-renderer.yml の UT-500〜UT-502、app-blur-settings.yml の UT-916・UT-W329)。
 import { describe, expect, it } from 'vitest';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
-import { ReaderRequestError } from '../../../src/renderer/services/reader-client.service.ts';
-import type { ProjectState } from '../../../src/shared/protocol.ts';
+import { BundleSession, type SessionBridge } from '../../../src/renderer/services/bundle-session.service.ts';
+import { ReaderClient, ReaderRequestError, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
+import type { Op, OpTypes, ProjectMigrationState, ProjectState } from '../../../src/shared/protocol.ts';
+import type { ProtocolError } from '../../../src/shared/summary.ts';
 import { fakeProjectDeps } from './fakes.ts';
 
 const SOURCE = { fileName: 's.bundle', size: 10, serial: '1' };
@@ -13,7 +15,7 @@ const VOLUME = { id: 'v1', name: 'x', shape: { type: 'rect', center: [0, 0], wid
 describe('UT-500 開いた直後の projectProbe の結果で、opened は開いている状態、none は新規、mismatch・invalid は新規にして理由を出し次の保存を別名で保存に回す', () => {
   it('UT-500 a〜d', async () => {
     const states: ProjectState[] = [
-      { kind: 'opened', defaultPath: P, path: P, value: V },
+      { kind: 'opened', defaultPath: P, path: P, value: V, migration: null },
       { kind: 'none', defaultPath: P },
       { kind: 'mismatch', defaultPath: P, path: P, fields: ['serial'] },
       { kind: 'invalid', defaultPath: P, path: P, error: { code: 'PROJECT_VERSION', params: {} } },
@@ -58,7 +60,7 @@ describe('UT-501 未保存の印は「2 字下げの JSON の文字列 ≠ 保�
     expect(c.dirty()).toBe(true);
     const { deps, calls } = fakeProjectDeps();
     const d = new ProjectStore(deps);
-    d.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: V }, '/d/s.bundle', SOURCE);
+    d.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: V, migration: null }, '/d/s.bundle', SOURCE);
     const mark = calls.length;
     d.setValue({ ...V, volumes: [...V.volumes, VOLUME] });
     expect(d.dirty()).toBe(true);
@@ -128,7 +130,7 @@ describe('UT-509 ダイアログから開くのは opened のときだけで、�
     const results: Record<string, { ok: boolean; view: ReturnType<typeof view>; before: ReturnType<typeof view>; calls: string[] }> = {};
     const states: Record<string, ProjectState | Error | null> = {
       b: null,
-      c: { kind: 'opened', defaultPath: P, path: Q, value: W },
+      c: { kind: 'opened', defaultPath: P, path: Q, value: W, migration: null },
       d: { kind: 'mismatch', defaultPath: P, path: Q, fields: ['size', 'serial'] },
       e: { kind: 'invalid', defaultPath: P, path: Q, error: { code: 'PROJECT_VERSION', params: { path: Q, kind: 'newer', version: '9' } } },
       f: { kind: 'none', defaultPath: P },
@@ -162,8 +164,113 @@ describe('UT-509 ダイアログから開くのは opened のときだけで、�
   it('UT-509 h 開いている状態から新規', () => {
     const { deps } = fakeProjectDeps();
     const s = new ProjectStore(deps);
-    s.applyProbe({ kind: 'opened', defaultPath: P, path: Q, value: W }, '/d/s.bundle', SOURCE);
+    s.applyProbe({ kind: 'opened', defaultPath: P, path: Q, value: W, migration: null }, '/d/s.bundle', SOURCE);
     s.newProject();
     expect(view(s)).toEqual({ kind: 'new', path: null, value: { version: 1, source: SOURCE, volumes: [], masks2d: [], export: {} }, dirty: false, notice: null });
+  });
+});
+
+// ---- 前の形のプロジェクトの読み替えの知らせ(詳細設計 §5.37。test-unit/app-blur-settings.yml の UT-916・UT-W329) ----
+
+const MIGRATION_CODES = new Set(['PROJECT_MIGRATED', 'PROJECT_MIGRATED_PANO_FILL']);
+
+/** 開くたびに probe の応答を返す読み取りプロセスの偽物でつないだ BundleSession と ProjectStore。 */
+function migrationWorld(opens: ProjectState[] = []) {
+  let probe: ProjectState = { kind: 'none', defaultPath: P };
+  class ProbeClient extends ReaderClient {
+    override request<O extends Op>(op: O): Promise<OpTypes[O]['value']> {
+      if (op === 'open') {
+        const summary = { bundle: { path: '/d/s.bundle', fileName: 's.bundle', size: 10, serial: '1', siteName: '' }, datasets: [], panoramas: [], floors: [], warnings: [] };
+        return Promise.resolve(summary as OpTypes[O]['value']);
+      }
+      return Promise.resolve(probe as OpTypes[O]['value']);
+    }
+    override onWarning(): () => void {
+      return () => undefined;
+    }
+    override cancelAll(): void {}
+    override close(): void {}
+  }
+  const port: ClientPort = { postMessage: () => undefined, addEventListener: (() => undefined) as ClientPort['addEventListener'], close: () => undefined };
+  let g = 0;
+  const bridge: SessionBridge = {
+    openBundleDialog: async () => null,
+    confirmUnsaved: async () => 'discard',
+    startReader: async () => ++g,
+    commitReader: async () => undefined,
+    discardReader: async () => undefined,
+    onReaderExited: () => () => undefined,
+  };
+  const queue = [...opens];
+  const { deps } = fakeProjectDeps({ openProjectDialog: async () => P, projectOpen: async () => queue.shift() as ProjectState });
+  const project = new ProjectStore(deps);
+  const session = new BundleSession({ bridge, waitForPort: async () => port, createClient: (p) => new ProbeClient(p), project });
+  return {
+    project,
+    session,
+    /** bundle を開いた直後の確認の経路で probe を当てる。 */
+    async openBundle(state: ProjectState): Promise<void> {
+      probe = state;
+      await session.openPath('/d/s.bundle');
+      await new Promise((r) => setTimeout(r, 10));
+    },
+    migrationWarnings: (): ProtocolError[] => session.warnings().filter((w) => MIGRATION_CODES.has(w.code)),
+  };
+}
+
+const openedWith = (migration: ProjectMigrationState | null): ProjectState => ({ kind: 'opened', defaultPath: P, path: P, value: V, migration });
+
+describe('UT-916 前の形を開くと状態の欄に PROJECT_MIGRATED(色が変われば _PANO_FILL)を出し、未保存の印は立てず、別のプロジェクト・新規作成で外す', () => {
+  it('UT-916 1・2. a・b・c の警告と未保存の印', async () => {
+    const out = [];
+    for (const migration of [{ volumes: 2, panoramaFill: false }, { volumes: 2, panoramaFill: true }, null]) {
+      const w = migrationWorld();
+      await w.openBundle(openedWith(migration));
+      out.push({ warnings: w.migrationWarnings(), dirty: w.project.dirty() });
+    }
+    expect(out.map((o) => o.warnings)).toEqual([
+      [{ code: 'PROJECT_MIGRATED', params: { volumes: 2 } }],
+      [{ code: 'PROJECT_MIGRATED_PANO_FILL', params: { volumes: 2 } }],
+      [],
+    ]);
+    expect(out.map((o) => o.dirty)).toEqual([false, false, false]);
+  });
+
+  it('UT-916 3. d 別のプロジェクトを開く・e 新規作成で外し、f 2 経路で同じ警告', async () => {
+    const a = { volumes: 2, panoramaFill: false };
+    const d = migrationWorld([openedWith(null)]);
+    await d.openBundle(openedWith(a));
+    await d.project.openFromDialog();
+    const e = migrationWorld();
+    await e.openBundle(openedWith(a));
+    e.project.newProject();
+    expect([d.migrationWarnings(), e.migrationWarnings()]).toEqual([[], []]);
+    const f = migrationWorld([openedWith(a)]);
+    await f.openBundle({ kind: 'none', defaultPath: P });
+    const viaProbe = (await (async () => {
+      const x = migrationWorld();
+      await x.openBundle(openedWith(a));
+      return x.migrationWarnings();
+    })());
+    await f.project.openFromDialog();
+    expect(f.migrationWarnings()).toEqual(viaProbe);
+    expect(viaProbe).toEqual([{ code: 'PROJECT_MIGRATED', params: { volumes: 2 } }]);
+  });
+});
+
+describe('UT-W329 読み替えの知らせの残りの枝: 別の bundle を開いた直後の none・mismatch・invalid(新規になる)でも前の知らせを外す', () => {
+  it('UT-W329 1', async () => {
+    const states: ProjectState[] = [
+      { kind: 'none', defaultPath: P },
+      { kind: 'mismatch', defaultPath: P, path: P, fields: ['serial'] },
+      { kind: 'invalid', defaultPath: P, path: P, error: { code: 'PROJECT_VERSION', params: {} } },
+    ];
+    for (const state of states) {
+      const w = migrationWorld();
+      await w.openBundle(openedWith({ volumes: 2, panoramaFill: false }));
+      expect(w.migrationWarnings()).toHaveLength(1);
+      await w.openBundle(state);
+      expect(w.migrationWarnings(), state.kind).toEqual([]);
+    }
   });
 });

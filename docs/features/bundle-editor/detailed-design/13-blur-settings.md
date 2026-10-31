@@ -15,7 +15,7 @@ packages/app/src/renderer/
 
 | ファイル | 変えること |
 |---|---|
-| core `mask/settings.ts` | 既定値に `fillColor`・`strengthCm`、強さ(cm)の範囲の定数、`fillColor` を 8 ビットの色へ直す関数。幾何の入口(§1.9)から出す |
+| core `mask/settings.ts` | 既定値に `fillColor`・`strengthCm`、強さ(cm)の範囲の定数、`fillColor` を 8 ビットの色へ直す関数(`average` なら null を返し、`#rrggbb`(16 進 6 桁)以外の書き方なら `RangeError` を投げる)。幾何の入口(§1.9)から出す |
 | `app/edit-toolbar.ts` | パノラマ表示で「ぼかしのプレビュー」の右に `PanoBlurSettings` を置く |
 | `app/mask-attributes.ts` | 点群への処理を 4 つにし、右に強さ(cm)か色の見本を出す(§4.42) |
 | `app/export-dialog.ts`・`edit/export-form.ts` | 点群の色の選択をやめ、塗りつぶしの色と点群のぼかしの強さを足す(§4.42) |

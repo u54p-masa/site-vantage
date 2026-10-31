@@ -42,7 +42,7 @@ describe('UT-617 重ね表示は精密の要求を世代つきで送り、ドラ
     change({ zTop: 3 });
     change({ panorama: 'none' });
     change({ name: '別' });
-    change({ pointCloud: 'blurColor' });
+    change({ pointCloud: 'mosaic' });
     expect(w.f.overlay).toHaveLength(3);
   });
 

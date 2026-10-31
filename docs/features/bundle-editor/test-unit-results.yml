@@ -35,15 +35,19 @@ meta:
       - "分岐 100% の目標: view/cloud-camera.ts 36/36・cloud-gesture.ts 43/43・cloud-preset.ts 37/37・cloud-hop.ts 13/13・crop-box.ts 53/53 = 全て 100% 達成"
       - "renderer の 85% の目標: view/cloud-navigator.ts 99.15(117/118)・services/cloud-view.service.ts 分岐なし(0/0)= 達成。navigator の未到達は行 329 の keyboard 対象の type が文字列でない側(el.type の三項)の 1 分岐"
       - "新モジュール 7 本の合計 99.66(299/300)。全体回帰・全体カバレッジは未実施(別タスクが編集中)で、上の all_files などは前回の全体回の値のまま"
+    blur_fill_20261031:      # ぼかしの設定・べた塗りの色・点群の 4 つの処理(20261031-bundle-editor-blur-settings-fill-color)の実測。全体回(1557 本・vitest --coverage, coverage-final.json から数え直し)
+      - "pure 層(目標 100%)の未達 2 件(このタスクの追加行): mask/settings.ts 17/18(fillColorRgb の書き方が違うときの RangeError の throw、行 40)・mask/report.ts 37/38(平均色 fill の results.points?.[i] ?? tally.inside の ?? の右辺、行 137)。pure 層の他(mask/normalize 6/6 など)は 100%"
+      - "core の新規 migrate.ts 22/22・voxel.ts 35/35・schema.ts 26/26 = 100%。app の renderer/edit/blur-settings.ts 74/74・mask-list.ts 46/46・project-store.service.ts 41/41・preview.service.ts 38/38・reader/project-ops.ts 16/16・scripts/merge-i18n.ts 4/4 = 100%。export-form.ts 22/23(未到達は common_causes[0] の 2 の parts[0] ?? '')"
+      - "このタスクの追加・変更行で未到達の分岐(core の目標 90% の個別): mask/cloud-mask.ts 80/85(行 231・234・246 の worker 経路の Buffer 判定・grid null 側)・mask/pano-mask.ts 173/176(行 644・718 の Restart の枝)・mask/tile-blur.ts 57/59(行 270 の fillRgb ?? FILL_RGB の右辺)・pipeline/cloud-group.ts 145/157(行 400 の fixed ?? GRAY_RGB・472・476・500)。それ以外の未到達(plan.ts 74/84・pipeline.ts 152/158・workers/tasks.ts 30/31 など)は前から在る行"
   last_run:
     date: 2026-10-31
     by: unit-test-runner
-    task: ../../tasks/doing/20261031-bundle-editor-cloud-navigation-ivion.md
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD f4ec7190c + 未コミットの変更(別タスクの実装者が編集中)。AWS 非接触
+    task: ../../tasks/doing/20261031-bundle-editor-pano-number-labels.md
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD f4eaa8d5f + 未コミットの変更(別担当が並行して編集中)。AWS 非接触
     command: |-
-      cd /workspace/bundle-editor && npx vitest run packages/app/test/renderer/app/view-bar.test.ts packages/app/test/renderer/map/map-renderer.test.ts packages/app/test/renderer/services/cloud-view.service.test.ts packages/app/test/renderer/view/(カバレッジは同じ 17 ファイル + --coverage --coverage.include=view/{cloud-camera,cloud-gesture,cloud-preset,cloud-hop,crop-box,cloud-navigator}.ts・services/cloud-view.service.ts)
-    summary: {pass: 618, fail: 0, blocked: 0, untested: 28}
-    not_executed: "対象は新設 60 件(UT-780〜829・UT-W260〜264・W270・W271・W280〜282)と前提・受け皿を直した既存 9 件(UT-W165・W191・621・W190・490・491・W220・761・W240)で全て pass(17 ファイル 191 本合格・失敗 0)。全体回帰・全体カバレッジ・typecheck・build は未実施(別タスクが編集中)。coverage_measured の値は点群の絞り込み実測(cloud_nav_20261031)を除き前回の全体回のまま。summary は結果ファイル全 646 件の集計(untested 28 は別タスク(ぼかしの設定と点群の処理)が未実施に戻したケースで今回の対象外)。"
+      cd /workspace/bundle-editor && npx vitest run <対象 spec 12 ファイル: merge-i18n・number-label-layer・view-controller-preview・number-labels・view-controller・view-controller-floors・marker-layer・dataset-style.service・dataset-style・map-renderer・dataset-color-picker・dataset-list> --coverage(80 本合格・失敗 0)。続けて同じ 12 ファイル + dataset-open を --reporter=json(83 本合格)で名乗る ID を突き合わせた
+    summary: {pass: 723, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は新設 24 件(UT-830〜849・UT-W290〜293)と、受け皿を直した UT-757・825・828 の再実行で全て pass。全体回帰・typecheck・build は未実施(絞った対象のみ)。カバレッジ: dataset-style.ts 100%・number-labels.ts 100%(目標 100% 達成)、dataset-style.service.ts 分岐 96.15%(25/26。未到達は #write の serial ?? '' 相当の行 97 付近の 1 分岐。renderer の目標 85% 以上を達成)。marker-layer.ts・map-renderer.ts・number-label-layer.ts は vitest.config.ts の除外(描画)のため計測外で、UT-839・845〜847・W292・W293 の振る舞いの固定だけ確認。coverage_measured の上の値は前回の全体回のまま(今回は更新していない)。"
     common_causes:
       - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
       - "[1] 配布物の scripts/package の分岐が目標 85% に届かない(2026-10-31 実測 251/304 = 82.57%。fetch 23/35・stage 35/50・verify 184/209・builder-config 1/2・options 8/8)。目標達成には約 8 分岐の追加が要る(未到達の行は fetch 47・73・137・155・163・167・179、stage 24〜34・56・120・154・178・184、verify 65〜170・209〜277・358・385、builder-config 23)。試験仕様作成者・実装者の仕事。ケースの合否には影響しない(名乗るケースは全て pass)。"
@@ -87,7 +91,7 @@ results:
   UT-W45: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-W46: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-W47: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-158: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-158: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 1 本が全て合格"}
   UT-159: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格。期待を直した版(20261029-04)で再実施"}
   UT-160: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-50: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -181,8 +185,8 @@ results:
   UT-W3: {status: pass, date: 2026-10-30, note: "名乗る試験 7 本が全て合格"}
   UT-W4: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-W5: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-191: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-192: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-191: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 3 本が全て合格"}
+  UT-192: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 1 本が全て合格"}
   UT-210: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-211: {status: pass, date: 2026-10-30, note: "名乗る試験 5 本が全て合格"}
   UT-212: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
@@ -200,18 +204,18 @@ results:
   UT-W66: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-230: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-231: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-232: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-232: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 9 本が全て合格"}
   UT-233: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-234: {status: pass, date: 2026-10-30, note: "名乗る試験 5 本が全て合格"}
   UT-235: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-236: {status: pass, date: 2026-10-30, note: "名乗る試験 5 本が全て合格"}
-  UT-237: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-237: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 5 本が全て合格"}
   UT-238: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-239: {status: pass, date: 2026-10-30, note: "describe で名乗る試験が全て合格"}
   UT-240: {status: pass, date: 2026-10-30, note: "名乗る試験 8 本が全て合格"}
   UT-241: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-W70: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
-  UT-W71: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-W71: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 1 本が全て合格"}
   UT-250: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-251: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-252: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
@@ -223,39 +227,39 @@ results:
   UT-258: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-259: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-260: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
-  UT-261: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-261: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 2 本が全て合格"}
   UT-262: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-263: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-264: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-265: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-265: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 3 本が全て合格"}
   UT-W75: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-W76: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-W77: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-W78: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-280: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-281: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-282: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-283: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-284: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-281: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 1 本が全て合格"}
+  UT-282: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 3 本が全て合格"}
+  UT-283: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 3 本が全て合格"}
+  UT-284: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 3 本が全て合格"}
   UT-285: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-286: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-287: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-288: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-W85: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-W86: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-286: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 1 本が全て合格"}
+  UT-287: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 4 本が全て合格"}
+  UT-288: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 5 本が全て合格"}
+  UT-W85: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 4 本が全て合格"}
+  UT-W86: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 4 本が全て合格"}
   UT-300: {status: pass, date: 2026-10-30, note: "describe で名乗る試験が全て合格"}
   UT-301: {status: pass, date: 2026-10-30, note: "名乗る試験 6 本が全て合格"}
   UT-302: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-303: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
   UT-304: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-305: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-306: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-307: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-305: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 6 本が全て合格"}
+  UT-306: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 1 本が全て合格"}
+  UT-307: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 2 本が全て合格"}
   UT-308: {status: pass, date: 2026-10-30, note: "名乗る試験 4 本が全て合格"}
   UT-309: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-310: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-310: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 2 本が全て合格"}
   UT-W90: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-W91: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-W91: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 1 本が全て合格"}
   UT-W92: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-401: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-402: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
@@ -362,7 +366,7 @@ results:
   UT-428: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 2 本が全て合格"}
   UT-429: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-430: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
-  UT-431: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-431: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で定義を変えたため再実施。名乗る試験 1 本が全て合格"}
   UT-432: {status: pass, date: 2026-10-30, note: "期待を直した版(20261029-04)で再実施。名乗る試験 2 本が全て合格"}
   UT-433: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-W105: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -380,7 +384,7 @@ results:
   UT-555: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-556: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-557: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-558: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-558: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 3 本が全て合格"}
   UT-W150: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-559: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-560: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -399,7 +403,7 @@ results:
   UT-W168: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-W169: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-570: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
-  UT-571: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-571: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 2 本が全て合格"}
   UT-572: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-573: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-574: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -432,10 +436,10 @@ results:
   UT-612: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-613: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-614: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-615: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-615: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 2 本が全て合格"}
   UT-616: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
-  UT-617: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
-  UT-618: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-617: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 3 本が全て合格"}
+  UT-618: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 2 本が全て合格"}
   UT-619: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-620: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-621: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
@@ -501,7 +505,7 @@ results:
   UT-W176: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
   UT-W177: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 7 本が全て合格"}
   UT-W178: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 4 本が全て合格"}
-  UT-W179: {status: untested, note: "20261031-bundle-editor-blur-settings-fill-color で振る舞いを変えたため未実施に戻した"}
+  UT-W179: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color の絞り込み回(対象 spec 40 ファイル・全体回 1557 本)で名乗る試験 6 本が全て合格"}
   UT-W190: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-W191: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-672: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の失敗側の古い世代の判定)を塞ぐために足したケース。名乗る試験 2 本が全て合格。判定を外すと 2 本とも落ちることを実測"}
@@ -581,7 +585,7 @@ results:
   UT-754: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-755: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-756: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
-  UT-757: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-757: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格(受け皿を直した後の再実行)"}
   UT-758: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-759: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-760: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
@@ -634,10 +638,10 @@ results:
   UT-822: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-823: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-824: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
-  UT-825: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
+  UT-825: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格(受け皿を直した後の再実行)"}
   UT-826: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-827: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
-  UT-828: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
+  UT-828: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格(受け皿を直した後の再実行)"}
   UT-829: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-W260: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-W261: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
@@ -698,3 +702,83 @@ results:
   UT-W309: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view のカバレッジの補いで足したケース。実装者が関係する 12 ファイルを流して合格(equirect-plane.ts・pano-geometry.ts の分岐 93/93)"}
   UT-W310: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view のカバレッジの補いで足したケース。実装者が関係する 12 ファイルを流して合格(equirect-plane.ts・pano-geometry.ts の分岐 93/93)"}
   UT-W311: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view のカバレッジの補いで足したケース。実装者が関係する 12 ファイルを流して合格(equirect-plane.ts・pano-geometry.ts の分岐 93/93)"}
+  UT-880: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-881: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-882: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-883: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-884: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-885: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 4 本が全て合格（全体回 1557 本）"}
+  UT-886: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 4 本が全て合格（全体回 1557 本）"}
+  UT-887: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 5 本が全て合格（全体回 1557 本）"}
+  UT-888: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-889: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-890: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-891: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-892: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-893: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-894: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-895: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-896: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-897: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-898: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 4 本が全て合格（全体回 1557 本）"}
+  UT-899: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-900: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-901: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-902: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-903: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-904: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-905: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-906: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-907: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-908: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-909: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-910: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 4 本が全て合格（全体回 1557 本）"}
+  UT-911: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-912: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-913: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-914: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
+  UT-915: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-916: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-917: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-918: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-919: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-920: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
+  UT-921: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
+  UT-922: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
+  UT-923: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
+  UT-W320: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 4 本が全て合格（全体回 1557 本）"}
+  UT-W321: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-W322: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-W323: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-W324: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-W325: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
+  UT-W326: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-W327: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-W328: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-W329: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-W330: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。絞り込み回(mask-settings.test.ts・mask-report.test.ts の 2 ファイル 31 本)で名乗る試験 2 本が全て合格。core の全試験回で mask/settings.ts・mask/report.ts の分岐 56/56 = 100%"}
+  UT-W331: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。絞り込み回(mask-settings.test.ts・mask-report.test.ts の 2 ファイル 31 本)で名乗る試験 2 本が全て合格。core の全試験回で mask/settings.ts・mask/report.ts の分岐 56/56 = 100%"}
+  UT-830: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-831: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-832: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-833: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-834: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-835: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-836: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-837: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-838: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-839: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-840: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-841: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-842: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 6 本が全て合格"}
+  UT-843: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-844: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-845: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-846: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
+  UT-847: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 10 本が全て合格"}
+  UT-848: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-849: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-W290: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-W291: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-W292: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
+  UT-W293: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}

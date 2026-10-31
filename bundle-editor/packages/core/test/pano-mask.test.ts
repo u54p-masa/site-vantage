@@ -1,6 +1,9 @@
-// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80・UT-W200・UT-W201)。
+// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80・UT-W200・UT-W201、
+// test-unit/mask-fill-voxel.yml の UT-896)。
 // 期待の画素の集合は、試験の中で光線と箱・2D マスクの式を素朴に解いて作る(本体の geometry.ts・projection.ts を使わない)。
 import { beforeAll, describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { PanoramaMaskSession } from '../src/mask/pano-session.ts';
 import { inCone, latLonOf, mask2dContains, rayEntry, sphereCone, type Cone } from '../src/mask/geometry.ts';
 import {
   computeVisibility,
@@ -212,7 +215,7 @@ describe('UT-258 柱に当たる画素の赤道の列は式どおりで、1 px �
   });
 });
 
-describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印と当たりを返し、あれば変えたタイルだけを差し替えて梱包する', () => {
+describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印と当たりを返し、あれば変えたタイルだけを差し替えて梱包する。符号化し直して元と同じバイト列のタイルは変えていないとする', () => {
   it('UT-265 a・b(InlinePool)', async () => {
     // 格子のタイル(ぼかすとバイト列が必ず変わる)。
     const nvr = await makeMaskNvr({ format: 'equirect', version: Buffer.from([0, 0, 2]), content: 'grid' });
@@ -224,6 +227,8 @@ describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印�
     expect(a.tiles.map((t) => t.index)).toEqual(changed);
     expect(a.tiles[0]).toEqual({ index: 11, level: 0, face: null, row: 1, col: 3 });
     expect(a.hits).toEqual({ volumes: [], masks2d: ['M1'] });
+    // 4. gaussian の結果の塗った色は null。
+    expect(a.color).toBeNull();
     const packed = NvrArchive.parse(Buffer.from(a.bytes), 'equirect');
     expect([...packed.version]).toEqual([0, 0, 2]);
     // 変えたタイル以外(深度の 32 エントリを含む)は元のバイト列のまま。
@@ -258,6 +263,8 @@ describe('UT-265 nvrMask は変えるタイルが無ければ変えないの印�
     if (!outcome.changed) throw new Error('k = 107 を変えたはず');
     expect(outcome.tiles.map((t) => t.index)).toEqual([107]);
     expect(outcome.hits).toEqual({ volumes: [], masks2d: ['M1'] });
+    // 4. fill(fillColor は省く)の結果の塗った色は既定の灰色。
+    expect(outcome.color).toEqual([128, 128, 128]);
     NvrArchive.parse(Buffer.from(outcome.bytes), 'equirect').entries.forEach((e, k) => {
       expect(e.data.equals(mixed.entries[k] as Buffer), `k ${k}`).toBe(k !== 107);
     });
@@ -544,5 +551,85 @@ describe('UT-W201 段の画素 → 深度の画素の番号の表は、全画素
         }
       }
     }
+  });
+});
+
+describe('UT-896 パノラマの fill の average は最上段の対象の画素(1 px 広げた後)の元の色の平均 1 色を全段に使い、最上段に対象が無ければ灰色', () => {
+  /** 画像タイル k を、タイルごとに違う 2 色の 1 画素ごとの格子にした jpeg(段 l のタイルは 8・2^l 角)。 */
+  const checker = async (k: number): Promise<Buffer> => {
+    const size = 8 * 2 ** Math.floor(k / 32);
+    const a = [(k * 7) % 256, 40, 200];
+    const b = [255 - ((k * 3) % 256), 190, 15];
+    const raw = Buffer.alloc(size * size * 3);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) raw.set((x + y) % 2 === 0 ? a : b, (y * size + x) * 3);
+    return sharp(raw, { raw: { width: size, height: size, channels: 3 } }).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
+  };
+  let nvr: MaskNvr;
+  beforeAll(async () => {
+    const tiles = new Map<number, Buffer>();
+    for (let k = 0; k < 128; k++) tiles.set(k, await checker(k));
+    nvr = await makeMaskNvr({ format: 'equirect', entry: (k) => tiles.get(k) });
+  });
+
+  const runFill = async (mask: ReturnType<typeof plannedRectMask>) => {
+    const targets = new LevelTargets();
+    const pixels = new Map<number, Buffer>();
+    const options = { format: nvr.format, masks2d: [mask], method: 'fill' as const, fillColor: 'average' };
+    const outcome = await maskPanoramaWith(nvr.bytes, job(options), { onTile: targets.onTile, onPixels: (k, p) => pixels.set(k, Buffer.from(p)) });
+    return { targets, pixels, outcome, options };
+  };
+  /** 段の対象の画素がどれも color か。 */
+  const expectPainted = (r: Awaited<ReturnType<typeof runFill>>, color: readonly number[]): number => {
+    let n = 0;
+    for (const k of r.targets.changed) {
+      const tile = r.targets.tiles.get(k);
+      const p = r.pixels.get(k);
+      if (tile === undefined || p === undefined) throw new Error(`k ${k}`);
+      tile.after.forEach((t, i) => {
+        if (t === 0) return;
+        n++;
+        expect([...p.subarray(i * 3, i * 3 + 3)], `k ${k}`).toEqual([...color]);
+      });
+    }
+    return n;
+  };
+
+  it('UT-896 a. 平均色は最上段の対象の元の色の和 ÷ 数をチャネルごとに四捨五入した値で、どの段の対象もその色。preview のタイルは梱包したエントリと一致する', async () => {
+    const mask = plannedRectMask('M1', [5, 15], [0, 10]);
+    const r = await runFill(mask);
+    const sum = [0, 0, 0];
+    let count = 0;
+    for (const [k, tile] of r.targets.tiles) {
+      if (tile.level !== 3) continue;
+      if (!tile.after.some((t) => t !== 0)) continue;
+      const { data } = await sharp(nvr.entries[k] as Buffer).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+      tile.after.forEach((t, i) => {
+        if (t === 0) return;
+        for (let c = 0; c < 3; c++) sum[c]! += data[i * 3 + c] as number;
+        count++;
+      });
+    }
+    expect(count).toBeGreaterThan(0);
+    const expected = sum.map((v) => Math.floor(v / count + 0.5));
+    if (!r.outcome.changed) throw new Error('変えたはず');
+    expect(r.outcome.color).toEqual(expected);
+    expect(expectPainted(r, expected)).toBeGreaterThan(count);
+    expect(new Set(r.targets.changed.map((k) => Math.floor(k / 32)))).toEqual(new Set([0, 1, 2, 3]));
+
+    const session = await PanoramaMaskSession.open(nvr.bytes, 'equirect', 'd0/pano/00000.nvr', { sitePosition: [0, 0, 0], siteQuaternion: [1, 0, 0, 0] });
+    const tiles = await session.preview([], [mask], job(r.options).settings);
+    expect(tiles.length).toBeGreaterThan(0);
+    const packed = NvrArchive.parse(Buffer.from(r.outcome.bytes), 'equirect');
+    for (const tile of tiles) expect(tile.data.equals(packed.entries[tile.index]!.data), `k ${tile.index}`).toBe(true);
+  });
+
+  it('UT-896 b. 最上段に対象が無い(段 0 の画素の中心だけを含む)矩形は灰色で塗り、結果の塗った色が [128, 128, 128]', async () => {
+    // 段 0(W 64)の画素 (31, 15) の中心は緯度・経度とも 2.8125°。段 1〜3 の画素の中心は ±0.05° の中に無い。
+    const r = await runFill(plannedRectMask('M1', [2.7625, 2.8625], [2.7625, 2.8625]));
+    expect(r.targets.beforeOf(0).has('0:31:15')).toBe(true);
+    expect(r.targets.beforeOf(3).size).toBe(0);
+    if (!r.outcome.changed) throw new Error('段 0 を変えたはず');
+    expect(r.outcome.color).toEqual([128, 128, 128]);
+    expect(expectPainted(r, [128, 128, 128])).toBeGreaterThan(0);
   });
 });

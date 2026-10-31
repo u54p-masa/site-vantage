@@ -1,6 +1,11 @@
 // データセットとパノラマの一覧(機能設計 §2.8・§2.22 の「● N」)。開閉と階は dataset-open.ts(既定は畳み、今の地点を含むデータセットを広げる。
 // 1 つの階を選んでいるときは他の階の行と、選んだ階の地点を持たないデータセットの見出しを薄くする)。
+// 見出しの行は畳む・広げるのボタンと、色の見本・「#」のボタンを並べる(詳細設計 §4.37。色の見本と「#」は畳む・広げるを切り替えない)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DatasetStyleService } from '../services/dataset-style.service.ts';
+import { colorOfDataset } from '../services/dataset-style.ts';
+import { closeColorPicker, colorPickerOpen, openColorPicker } from './color-swatch-picker.ts';
+import { DatasetColorPicker } from './dataset-color-picker.ts';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { panoMarks } from '../edit/mask-list.ts';
@@ -14,6 +19,7 @@ import { NO_OPEN, isRowDimmed, offFloorDatasets, openOf, toggled, withCurrent, w
 @Component({
   selector: 'be-dataset-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatasetColorPicker],
   template: `
     <div class="title">{{ i18n.t('list.title') }}</div>
     @if (groups().length === 0) {
@@ -21,11 +27,31 @@ import { NO_OPEN, isRowDimmed, offFloorDatasets, openOf, toggled, withCurrent, w
     }
     @for (g of groups(); track g.position) {
       <div class="dataset" [attr.data-testid]="'dataset-' + g.position">
-        <button class="head" [class.dim]="offFloor().has(g.position)" (click)="toggle(g.position)">
-          <span class="caret">{{ isOpen(g.position) ? '▾' : '▸' }}</span>
-          <span class="name">{{ g.name }}</span>
-          <span class="count">{{ i18n.t('list.count', { count: g.panoramas.length }) }}</span>
-        </button>
+        <div class="head-row" [class.dim]="offFloor().has(g.position)">
+          <button class="head" (click)="toggle(g.position)">
+            <span class="caret">{{ isOpen(g.position) ? '▾' : '▸' }}</span>
+            <span class="name">{{ g.name }}</span>
+            <span class="count">{{ i18n.t('list.count', { count: g.panoramas.length }) }}</span>
+          </button>
+          <button
+            #swatch
+            class="color"
+            [attr.data-testid]="'dataset-color-' + g.position"
+            [attr.data-color]="colorOf(g.position)"
+            [style.background]="colorOf(g.position)"
+            [title]="i18n.t('list.colorTitle')"
+            [attr.aria-label]="i18n.t('list.colorTitle')"
+            (click)="togglePicker(g.position, swatch)"
+          ></button>
+          <button
+            class="numbers"
+            [class.on]="numbersOn(g.position)"
+            [attr.aria-pressed]="numbersOn(g.position) ? 'true' : 'false'"
+            [attr.data-testid]="'dataset-numbers-' + g.position"
+            [title]="i18n.t('list.numbersTitle')"
+            (click)="toggleNumbers(g.position)"
+          >#</button>
+        </div>
         @if (isOpen(g.position)) {
           @for (p of g.panoramas; track p.key) {
             <button
@@ -53,13 +79,20 @@ import { NO_OPEN, isRowDimmed, offFloorDatasets, openOf, toggled, withCurrent, w
         }
       </div>
     }
+    @if (picker(); as p) {
+      <be-dataset-color-picker [position]="p.position" [anchor]="p.anchor" (closed)="closePicker()" />
+    }
   `,
   styles: `
     :host { display: block; overflow: auto; background: var(--panel); border-right: 1px solid var(--line); }
     .title { padding: 8px 10px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
     .empty { padding: 8px 10px; color: var(--muted); }
     button { display: flex; width: 100%; gap: 6px; border: none; border-radius: 0; background: transparent; text-align: left; }
-    .head { padding: 5px 8px; font-weight: 600; }
+    .head-row { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+    .head { flex: 1; min-width: 0; padding: 5px 8px; font-weight: 600; }
+    .color { flex: none; width: 12px; height: 12px; padding: 0; border: 1px solid var(--line); border-radius: 2px; }
+    .numbers { flex: none; width: auto; padding: 0 5px; border: 1px solid transparent; border-radius: 3px; color: var(--muted); font-weight: 600; font-size: 12px; line-height: 16px; }
+    .numbers.on { background: var(--accent); color: #fff; }
     .head .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .count { color: var(--muted); font-weight: normal; }
     .pano { padding: 3px 8px 3px 28px; font-variant-numeric: tabular-nums; }
@@ -80,6 +113,9 @@ export class DatasetList {
   readonly #edit = inject(EditStore);
   readonly #hits = inject(HitCountService);
   readonly #floors = inject(FloorService);
+  readonly #style = inject(DatasetStyleService);
+  /** 色を選ぶ枠(開いた要約・位置・見本。同時に開くのは 1 つ)。 */
+  readonly #picker = signal<{ readonly source: unknown; readonly position: number; readonly anchor: HTMLElement } | null>(null);
   protected readonly isRowDimmed = isRowDimmed;
   /** フロアセレクタの選択(全階は null)。 */
   protected readonly floor = computed(() => this.#floors.selected());
@@ -94,6 +130,12 @@ export class DatasetList {
     const value = this.#edit.value();
     const summary = this.#session.summary();
     return value === null || summary === null ? new Map<string, number>() : panoMarks(value, this.#hits.results(), summary, this.#hits.availability());
+  });
+
+  /** 開いている色を選ぶ枠(要約が替わったら閉じる)。 */
+  protected readonly picker = computed(() => {
+    const p = this.#picker();
+    return p !== null && p.source === this.#session.summary() && colorPickerOpen(this) ? p : null;
   });
 
   protected readonly groups = computed(() => {
@@ -136,5 +178,34 @@ export class DatasetList {
 
   protected toggle(position: number): void {
     this.#open.set(toggled(this.#open(), this.#session.summary(), position));
+  }
+
+  /** データセットの色(色の見本)。 */
+  protected colorOf(position: number): string {
+    return colorOfDataset(this.#style.colors(), position);
+  }
+
+  /** 「#」が ON か。 */
+  protected numbersOn(position: number): boolean {
+    return this.#style.numbered().has(position);
+  }
+
+  protected toggleNumbers(position: number): void {
+    this.#style.toggleNumbers(position);
+  }
+
+  /** 色の見本: 同じ見本なら閉じ、別の見本ならそちらへ開き直す。 */
+  protected togglePicker(position: number, anchor: HTMLElement): void {
+    if (this.picker()?.position === position) {
+      this.closePicker();
+      return;
+    }
+    this.#picker.set({ source: this.#session.summary(), position, anchor });
+    openColorPicker(this);
+  }
+
+  protected closePicker(): void {
+    closeColorPicker(this);
+    this.#picker.set(null);
   }
 }

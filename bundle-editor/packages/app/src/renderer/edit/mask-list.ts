@@ -24,6 +24,8 @@ export interface MaskListItem {
   readonly name: string;
   readonly process: string;
   readonly range: string;
+  /** 行のツールチップ: 処理の表記(ボリュームは「点群: 〜 / パノラマ: 〜」)と、改行で効く範囲の全文(機能設計 §2.22)。 */
+  readonly tooltip: string;
 }
 
 type Summary = Pick<BundleSummary, 'datasets' | 'panoramas'>;
@@ -60,22 +62,24 @@ export function maskListItems(
   availability: CountAvailability,
   t: Translate,
 ): MaskListItem[] {
-  const items: MaskListItem[] = value.volumes.map((v) => ({
-    id: v.id,
-    kind: 'volume' as const,
-    name: v.name,
-    process: `${t(`maskList.pointCloud.${v.pointCloud}`)}・${t(`maskList.panorama.${v.panorama}`)}`,
-    range: volumeRange(v, counts.get(volumeShapeKey(v, value.export.occlusion)), availability, t),
-  }));
+  const items: MaskListItem[] = value.volumes.map((v) => {
+    const pointCloud = t(`maskList.pointCloud.${v.pointCloud}`);
+    const panorama = t(`maskList.panorama.${v.panorama}`);
+    const range = volumeRange(v, counts.get(volumeShapeKey(v, value.export.occlusion)), availability, t);
+    return {
+      id: v.id,
+      kind: 'volume' as const,
+      name: v.name,
+      process: `${pointCloud}・${panorama}`,
+      range,
+      tooltip: `${t('maskList.tooltip', { pointCloud, panorama })}\n${range}`,
+    };
+  });
   value.masks2d.forEach((m, i) => {
     const key = panoKeyOfTarget(summary, m.target);
-    items.push({
-      id: m.id,
-      kind: 'mask2d',
-      name: t('maskList.mask2dName', { n: i + 1 }),
-      process: t('maskList.panorama.blur'),
-      range: key === null ? `${m.target.dataset} / ${m.target.index}` : panoLabel(summary, key),
-    });
+    const process = t('maskList.panorama.blur');
+    const range = key === null ? `${m.target.dataset} / ${m.target.index}` : panoLabel(summary, key);
+    items.push({ id: m.id, kind: 'mask2d', name: t('maskList.mask2dName', { n: i + 1 }), process, range, tooltip: `${process}\n${range}` });
   });
   return items;
 }

@@ -6,9 +6,10 @@ import type { Mat3, Quat, Vec3 } from '../bundle/transform.ts';
 import type { BundleWarning } from '../errors.ts';
 import type { NvrFormat } from '../nvr/layout.ts';
 import type { PotreeAttribute } from '../potree/node-codec.ts';
-import type { CloudColorMode, PanoramaMethod } from '../project/schema.ts';
+import type { CloudColorMode, CloudProcess, PanoramaMethod } from '../project/schema.ts';
+import type { VoxelColorTable, VoxelGrid } from './voxel.ts';
 
-export type { CloudColorMode, PanoramaMethod };
+export type { CloudColorMode, CloudProcess, PanoramaMethod };
 
 /** xy(ボリュームの底面)か [lat, lon](2D マスク)の 2 次元の点。 */
 export type Point2 = readonly [number, number];
@@ -43,8 +44,13 @@ export interface ExportSettings {
     readonly method: PanoramaMethod;
     /** 視角の度。fill は null。 */
     readonly strengthDeg: number | null;
+    /** 塗りつぶしの色(小文字の `#rrggbb` か `average`)。パノラマの fill と点群の fill の両方に使う。 */
+    readonly fillColor: string;
   };
-  readonly pointCloud: { readonly color: CloudColorMode };
+  readonly pointCloud: {
+    /** 点群のぼかしの強さ(ボクセルの一辺の cm)。 */
+    readonly strengthCm: number;
+  };
   readonly occlusion: {
     /** 隠れの余裕(深度の画素の数)。 */
     readonly marginPx: number;
@@ -59,7 +65,7 @@ export interface ExportSettings {
 export interface PlannedVolume extends Prism {
   readonly id: string;
   readonly name: string;
-  readonly pointCloud: 'cut' | 'blurColor';
+  readonly pointCloud: CloudProcess;
   readonly panorama: 'blur' | 'none';
   /** 外接箱の 8 隅を含む外接球(パノラマの円錐の枝刈り。§4.14)。 */
   readonly sphere: Sphere;
@@ -127,6 +133,8 @@ export type PanoMaskOutcome =
       readonly bytes: Uint8Array;
       /** index の昇順。 */
       readonly tiles: readonly ChangedTile[];
+      /** 方式が fill のとき塗った 8 ビットの色(平均色なら求めた色)。ほかの方式は null。 */
+      readonly color: Rgb8 | null;
     };
 
 // ---- 点群の仕事(octreeNodeMask・octreeNodeCollect・plyMask。詳細設計 §4.17・§4.19・§5.10) ----
@@ -140,7 +148,7 @@ export interface SiteTransformValues {
 /** データセット 1 つ分の判定の値(PLY はこれだけを使う。PLY の位置は float のデータセット座標)。 */
 export interface MaskVolumesContext {
   readonly siteTransform: SiteTransformValues;
-  /** 判定するボリューム(プロジェクトの並び)。octreeNodeMask・plyMask は全部、octreeNodeCollect は average の色のぼかしのものだけ。 */
+  /** 判定するボリューム(プロジェクトの並び)。octreeNodeMask・plyMask は全部、octreeNodeCollect・plyCollect は集計の対象のものだけ。 */
   readonly volumes: readonly PlannedVolume[];
 }
 
@@ -163,10 +171,21 @@ export interface OctreeNodeInput {
 }
 
 /**
- * ボリュームごとに塗る 8 ビットの色(volumes と同じ並び)。cut のボリュームは null。
- * 平均色の集計(§5.10)の後に決まるので、CloudMaskContext とは別に渡す。
+ * ボリュームごとに塗る 8 ビットの色(volumes と同じ並び)。fill のボリュームだけが色を持ち、ほかは null(レポートの volumes[].color)。
  */
 export type VolumeColors = readonly (Rgb8 | null)[];
+
+/**
+ * ボリューム 1 つの塗り方(§4.17・§4.19)。cut は null、fill は 1 色、blur・mosaic はボクセルの色の表(SharedArrayBuffer の上。写さずに渡る)。
+ * 色の集計(§5.10)の後に決まるので、CloudMaskContext とは別に渡す。
+ */
+export type VolumePaint =
+  | null
+  | { readonly kind: 'color'; readonly rgb: Rgb8 }
+  | { readonly kind: 'voxel'; readonly grid: VoxelGrid; readonly table: VoxelColorTable };
+
+/** ボリュームごとの塗り方(volumes と同じ並び)。 */
+export type VolumePaints = readonly VolumePaint[];
 
 /** ボリュームごとの数(volumes と同じ並び。§3.6 の帰属)。 */
 export interface VolumeCount {
@@ -196,9 +215,28 @@ export interface ColorSum {
   readonly points: number;
 }
 
-/** octreeNodeCollect の結果(average のボリュームと同じ並び)。 */
+/** 集計の対象のボリューム 1 つ(context.volumes と同じ並び)。grid が null なら平均色、あればボクセルの和を集める。 */
+export interface CollectTarget {
+  readonly grid: VoxelGrid | null;
+}
+
+/** ボクセルの和の、ノード(か PLY)1 つの中でまとめた分(§4.17.1)。和は 16 ビットの単位。 */
+export interface VoxelPartial {
+  readonly keys: Float64Array;
+  /** 鍵ごとに r・g・b の 3 つ。 */
+  readonly sums: Float64Array;
+  readonly counts: Uint32Array;
+}
+
+/** octreeNodeCollect の結果(collect と同じ並び)。平均色のボリュームは sums、ボクセルのボリュームは voxels を持つ(使わない側は null)。 */
 export interface OctreeNodeCollectOutcome {
-  readonly sums: readonly ColorSum[];
+  readonly sums: readonly (ColorSum | null)[];
+  readonly voxels: readonly (VoxelPartial | null)[];
+}
+
+/** plyCollect の結果(collect と同じ並び。PLY は平均色に含めないので、ボクセルの和だけ)。 */
+export interface PlyCollectOutcome {
+  readonly voxels: readonly (VoxelPartial | null)[];
 }
 
 /** plyMask の結果(cloud-mask.ts の maskPly が返す)。 */
@@ -221,6 +259,8 @@ export interface ReportPanorama {
   readonly volumes: readonly string[];
   readonly masks2d: readonly string[];
   readonly tiles: readonly ChangedTile[];
+  /** 方式が fill のとき塗った 8 ビットの色。ほかの方式は null。 */
+  readonly color: Rgb8 | null;
 }
 
 export interface ReportNode {
@@ -248,13 +288,15 @@ export interface ReportPointCloud {
 export interface ReportVolume {
   readonly id: string;
   readonly name: string;
+  /** 点群への処理。 */
+  readonly pointCloud: CloudProcess;
   /** 当たったパノラマの数。 */
   readonly panoramas: number;
   readonly removedPoints: number;
   readonly paintedPoints: number;
   readonly removedPlyVertices: number;
   readonly paintedPlyVertices: number;
-  /** 色のぼかしで決めた色。cut は null。 */
+  /** fill で決めた色(点が無い平均色は灰色)。cut・blur・mosaic は null。 */
   readonly color: Rgb8 | null;
 }
 

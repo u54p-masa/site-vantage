@@ -246,22 +246,32 @@ describe('UT-561 hits の examinedTiles は全ボリュームが当たった時�
 describe('UT-558 preview は最上段の変わるタイルだけを返し、バイト列は書き出しの同じ番号のタイルと一致し、signal の中断は ABORTED', () => {
   const M1 = plannedRectMask('M1', [5, 15], [0, 10]);
   const gridNvr = (): Promise<MaskNvr> => makeMaskNvr({ format: 'equirect', version: Buffer.from([0, 0, 2]), content: 'grid' });
-  const settingsOf = (method: 'gaussian' | 'mosaic' | 'fill'): ExportSettings => resolveExportSettings({ panorama: { method } });
+  const settingsOf = (method: 'gaussian' | 'mosaic' | 'fill', fillColor?: string): ExportSettings =>
+    resolveExportSettings({ panorama: { method, ...(fillColor === undefined ? {} : { fillColor }) } });
+  /** a の 5 つの設定(fill は fillColor 省く・#1f2a44・average)。 */
+  const CASES: readonly { readonly method: 'gaussian' | 'mosaic' | 'fill'; readonly fillColor?: string }[] = [
+    { method: 'gaussian' },
+    { method: 'mosaic' },
+    { method: 'fill' },
+    { method: 'fill', fillColor: '#1f2a44' },
+    { method: 'fill', fillColor: 'average' },
+  ];
 
-  it('UT-558 1. 3 つの設定とも、番号の集合は {107, 108} で、バイト列と MIME が nvrMask の梱包した nvr の同じエントリと一致する', async () => {
+  it('UT-558 1. 5 つの設定とも、番号の集合は {107, 108} で、バイト列と MIME が nvrMask の梱包した nvr の同じエントリと一致する', async () => {
     const nvr = await gridNvr();
     const session = await PanoramaMaskSession.open(nvr.bytes, 'equirect', ENTRY, POSE);
-    for (const method of ['gaussian', 'mosaic', 'fill'] as const) {
-      const tiles = await session.preview([], [M1], settingsOf(method));
-      const outcome = await maskPanoramaWith(nvr.bytes, job({ masks2d: [M1], method }));
-      if (!outcome.changed) throw new Error('変えたはず');
+    for (const { method, fillColor } of CASES) {
+      const label = `${method} ${fillColor ?? '(省く)'}`;
+      const tiles = await session.preview([], [M1], settingsOf(method, fillColor));
+      const outcome = await maskPanoramaWith(nvr.bytes, job({ masks2d: [M1], method, ...(fillColor === undefined ? {} : { fillColor }) }));
+      if (!outcome.changed) throw new Error(`${label} は変えたはず`);
       const top = outcome.tiles.filter((t) => t.level === 3).map((t) => t.index);
-      expect(top).toEqual([107, 108]);
-      expect(tiles.map((t) => t.index)).toEqual(top);
+      expect(top, label).toEqual([107, 108]);
+      expect(tiles.map((t) => t.index), label).toEqual(top);
       const packed = NvrArchive.parse(Buffer.from(outcome.bytes), 'equirect');
       for (const tile of tiles) {
         expect(tile.mime).toBe('image/jpeg');
-        expect(tile.data.equals(packed.entries[tile.index]!.data), `${method} ${tile.index}`).toBe(true);
+        expect(tile.data.equals(packed.entries[tile.index]!.data), `${label} ${tile.index}`).toBe(true);
       }
     }
   });

@@ -2,18 +2,19 @@
 // ノードの箱の最小の角に置く。読み込みは同時に 4 つまで、選ばれなくなったノードの読み込みは取り消す。
 // 材質はノードごとの ShaderMaterial(cloud-material.ts)で、点の大きさ・階の切り取りは共有の uniform を書き換えるだけにする。
 import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
-import { BufferAttribute, BufferGeometry, Group, Matrix4, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
 import type { CloudPrepared } from '../../shared/protocol.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
-import { createCloudMaterial, createSharedUniforms, setMaterialSpacing } from './cloud-material.ts';
+import { createCloudMaterial, createSharedUniforms, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
 import { MAX_NODE_LOADS } from './constants.ts';
+import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
 import { LodSelector, type FloorClip, type LodSelection, type LodTree } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { PickNode } from './point-pick.ts';
-import { nodeSpacings, projectionScale } from './point-size.ts';
+import { nodeSpacings, orthoProjectionScale, projectionScale } from './point-size.ts';
 
 /** データセット座標の箱をサイト座標の外接箱へ。 */
 function siteBox(box: Box3, matrix: Matrix4): Box3 {
@@ -58,6 +59,8 @@ export class CloudView {
   readonly #rootSpacing = new Map<number, number>();
   /** 階の範囲(null は全階)。 */
   #clip: FloorClip | null = null;
+  /** クロップの箱(null は無し。§4.34)。 */
+  #crop: { readonly box: OrientedBox; readonly inverse: CropInverse } | null = null;
   readonly #client: () => ReaderClient | null;
   readonly #events: CloudViewEvents;
   #selected: LodSelection[] = [];
@@ -124,9 +127,30 @@ export class CloudView {
     return this.#clip;
   }
 
-  /** 投影の倍率と画素比を合わせる(描くたびに直前に呼ぶ)。 */
-  syncView(camera: PerspectiveCamera, heightPx: number, pixelRatio: number): void {
-    this.#uniforms.uProjScale.value = projectionScale(heightPx, camera.fov);
+  /** クロップの箱(null で外す)。共有の uniform と選び直しの範囲・床の点の範囲に渡す(点の配列は作り直さない。§4.34・§5.31)。 */
+  setCrop(box: CropBox | null): void {
+    if (box === null) {
+      this.#crop = null;
+      this.#uniforms.uCrop.value = false;
+      return;
+    }
+    const inverse = cropInverse(box);
+    this.#crop = { box: cropOriented(box), inverse };
+    this.#uniforms.uCrop.value = true;
+    const m = inverse;
+    this.#uniforms.uCropInverse.value.set(m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!, m[6]!, m[7]!, m[8]!, m[9]!, m[10]!, m[11]!, 0, 0, 0, 1);
+  }
+
+  /** 全ノードの材質で共有する uniform(同じ参照)。 */
+  get sharedUniforms(): SharedCloudUniforms {
+    return this.#uniforms;
+  }
+
+  /** 投影の倍率と画素比を合わせる(描くたびに直前に呼ぶ)。オルソは H ÷ orthoHeight、奥行きを 1 にする(§4.23)。 */
+  syncView(camera: PerspectiveCamera | OrthographicCamera, heightPx: number, pixelRatio: number): void {
+    const ortho = camera instanceof OrthographicCamera;
+    this.#uniforms.uOrtho.value = ortho;
+    this.#uniforms.uProjScale.value = ortho ? orthoProjectionScale(heightPx, (camera.top - camera.bottom) / camera.zoom) : projectionScale(heightPx, camera.fov);
     this.#uniforms.uPixelRatio.value = pixelRatio;
   }
 
@@ -142,10 +166,10 @@ export class CloudView {
   }
 
   /** 選び直す。 */
-  update(camera: PerspectiveCamera, height: number): void {
+  update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     if (!this.#active) return;
     const trees = [...this.#trees.values()].filter((t) => !this.#failed.has(t.dataset));
-    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#clip);
+    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#clip, this.#crop?.box ?? null);
     const selectedKeys = new Set(this.#selected.map((s) => key(s.dataset, s.name)));
     this.#time++;
     this.#cache.touch(selectedKeys, this.#time);
@@ -250,7 +274,7 @@ export class CloudView {
     (points.material as ShaderMaterial).dispose();
   }
 
-  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードは見ない)。階の切り取りの範囲を添える(§4.23)。 */
+  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードは見ない)。階の切り取りの範囲とクロップの箱を添える(§4.23)。 */
   pickNodes(): PickNode[] {
     const out: PickNode[] = [];
     for (const n of this.#cache.values()) {
@@ -262,7 +286,7 @@ export class CloudView {
       const tree = this.#trees.get(Number(n.key.split('/')[0]));
       if (tree === undefined) continue;
       const box = nodeBox(tree.rootBox, n.key.split('/')[1] as string);
-      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number>, clip: this.#clip });
+      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number>, clip: this.#clip, crop: this.#crop?.inverse ?? null });
     }
     return out;
   }

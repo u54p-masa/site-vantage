@@ -43,12 +43,15 @@ const EXPECTED: Record<string, Record<string, unknown>> = {
   EXPORT_DEFAULTS: settings,
   resolveExportSettings: settings,
   STRENGTH_DEG_MAX: settings,
+  STRENGTH_CM_MIN: settings,
+  STRENGTH_CM_MAX: settings,
+  fillColorRgb: settings,
   reportPathFor: report,
 };
 
 describe('UT-550 幾何の入口 @bundle-editor/core/geometry は §1.9 の表の値だけを出し、どれも元のモジュールと同じ参照', () => {
-  it('UT-550 1. 値の名前の集合が §1.9 の表の 30 個と完全一致する', () => {
-    expect(Object.keys(EXPECTED)).toHaveLength(30);
+  it('UT-550 1. 値の名前の集合が §1.9 の表の 33 個と完全一致する', () => {
+    expect(Object.keys(EXPECTED)).toHaveLength(33);
     expect(Object.keys(g).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 

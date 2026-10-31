@@ -1,0 +1,154 @@
+// renderer/map/map-renderer.ts のクロップの外形(詳細設計 §4.24。test-unit/app-cloud-crop.yml の UT-828)と、
+// 円の色・番号の置き方と描く順(詳細設計 §4.37・§5.33。test-unit/app-dataset-style.yml の UT-839)。
+// 呼び出しを記録する偽の 2D context と、すぐ呼ぶアニメーションフレームの口で MapRenderer を直接描かせる。
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MapModel, applyAffine } from '../../../src/renderer/map/map-model.ts';
+import { MapRenderer, type MapDrawState } from '../../../src/renderer/map/map-renderer.ts';
+import { CROP_COLOR, cropOutline } from '../../../src/renderer/view/crop-box.ts';
+import { MAP_MARKER_RADIUS_HOT_PX, MAP_MARKER_RADIUS_PX, mapLabelPosition } from '../../../src/renderer/view/number-labels.ts';
+import type { BundleSummary, SummaryPanorama } from '../../../src/shared/summary.ts';
+
+/** 偽の 2D context: 描く呼び出し(stroke・fill・drawImage)をその時の strokeStyle・fillStyle と経路とともに記録する。 */
+function fakeContext() {
+  const log: { op: string; style: string; path: [number, number][]; text?: string; align?: string; baseline?: string }[] = [];
+  let path: [number, number][] = [];
+  const ctx = {
+    strokeStyle: '',
+    fillStyle: '',
+    lineWidth: 1,
+    font: '',
+    lineJoin: 'miter',
+    textAlign: 'start',
+    textBaseline: 'alphabetic',
+    globalCompositeOperation: 'source-over',
+    imageSmoothingEnabled: true,
+    setTransform: () => undefined,
+    fillRect: () => undefined,
+    drawImage: () => void log.push({ op: 'drawImage', style: '', path: [] }),
+    beginPath: () => void (path = []),
+    moveTo: (x: number, y: number) => void path.push([x, y]),
+    lineTo: (x: number, y: number) => void path.push([x, y]),
+    arc: (x: number, y: number) => void path.push([x, y]),
+    closePath: () => undefined,
+    stroke: () => void log.push({ op: 'stroke', style: String(ctx.strokeStyle), path }),
+    fill: () => void log.push({ op: 'fill', style: String(ctx.fillStyle), path }),
+    strokeText: (text: string, x: number, y: number) => void log.push({ op: 'strokeText', style: String(ctx.strokeStyle), path: [[x, y]], text }),
+    fillText: (text: string, x: number, y: number) =>
+      void log.push({ op: 'fillText', style: String(ctx.fillStyle), path: [[x, y]], text, align: ctx.textAlign, baseline: ctx.textBaseline }),
+  };
+  return { ctx, log };
+}
+
+const pano = (key: string, fp: [number, number, number]): SummaryPanorama => ({ key, dataset: 0, index: 0, name: key, position: fp, quaternion: [1, 0, 0, 0], footprint: fp, hidden: false, hasNvr: true, floor: fp[2] >= 3 ? 1 : 0 });
+const SUMMARY: BundleSummary = {
+  bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
+  datasets: [{ position: 0, folder: 'd', displayName: 'd', panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], points: 3, hasMap: false, mapFloor: null }],
+  panoramas: [pano('P0', [0, 0, 0]), pano('P1', [3, 3, 4])],
+  floors: [
+    { id: 'f1', name: 'F1', zMin: 0, zMax: 3, polygon: [[-5, -5], [5, -5], [5, 5], [-5, 5]], siteMap: null },
+    { id: 'f2', name: 'F2', zMin: 3, zMax: 6, polygon: [[-5, -5], [5, -5], [5, 5], [-5, 5]], siteMap: null },
+  ],
+  warnings: [],
+};
+
+beforeEach(() => {
+  vi.stubGlobal('window', { devicePixelRatio: 1 });
+  vi.stubGlobal('requestAnimationFrame', (cb: (t: number) => void) => {
+    cb(0);
+    return 1;
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function draw(state: Partial<MapDrawState>, summary: BundleSummary = SUMMARY, floor = 1) {
+  const { ctx, log } = fakeContext();
+  const canvas = { clientWidth: 200, clientHeight: 200, width: 200, height: 200, getContext: () => ctx };
+  const model = new MapModel();
+  model.setSummary(summary);
+  model.setViewport(200, 200);
+  model.setDisplayFloor(floor);
+  model.fit();
+  const full: MapDrawState = {
+    bitmaps: new Map(),
+    siteTiles: null,
+    panoramas: summary.panoramas,
+    polygons: [summary.floors[floor]!.polygon],
+    current: null,
+    hover: null,
+    fan: { x: 3, y: 3, yaw: 0, fovY: 75, aspect: 1 },
+    crop: null,
+    colors: new Map(),
+    numbered: new Set(),
+    ...state,
+  };
+  new MapRenderer(canvas as unknown as HTMLCanvasElement).request(model, () => full);
+  return { log, model };
+}
+
+describe('UT-828 2D 地図は点群表示で箱があれば外形を CROP_COLOR の線で、地図と階の輪郭の後・マーカーと扇の前に描き、表示中の階で絞らない', () => {
+  it('UT-828 1. a 描く順と外形', () => {
+    const outline = cropOutline({ center: [0, 0, 1.5], size: [4, 2, 3], rotation: [1, 0, 0, 0] });
+    const { log, model } = draw({ crop: outline });
+    const kinds: string[] = log.map((l) => (l.style === CROP_COLOR ? 'crop' : l.op === 'stroke' && l.path.length === 4 && l.style.startsWith('rgba(200') ? 'floor' : l.style.startsWith('rgba(79') ? 'fan' : 'marker'));
+    const first = (k: string) => kinds.indexOf(k);
+    expect(first('floor')).toBeLessThan(first('crop'));
+    expect(first('crop')).toBeLessThan(first('marker'));
+    expect(kinds.lastIndexOf('marker')).toBeLessThan(first('fan'));
+    const crop = log.filter((l) => l.style === CROP_COLOR);
+    expect(crop).toHaveLength(1);
+    expect(crop[0]!.path).toEqual(outline.map(([x, y]) => applyAffine(model.viewTransform(), x, y)));
+  });
+
+  it('UT-828 2. b・c 外形を描かない', () => {
+    // 点群表示で箱なし・パノラマ表示(MapPanel は点群表示でないとき crop を null にして渡す)。
+    expect(draw({ crop: null }).log.some((l) => l.style === CROP_COLOR)).toBe(false);
+  });
+});
+
+describe('UT-839 地図では番号を円の半径 + 4 px 右に左端・上下の中央で置き、円(普通 → カーソル → 今の地点)→ 扇 → 番号の順に描く', () => {
+  it('UT-839 1. a 置き方', () => {
+    expect([mapLabelPosition(100, 50, MAP_MARKER_RADIUS_PX), mapLabelPosition(100, 50, MAP_MARKER_RADIUS_HOT_PX), mapLabelPosition(100, 50, MAP_MARKER_RADIUS_HOT_PX)]).toEqual([
+      [108, 50],
+      [110, 50],
+      [110, 50],
+    ]);
+  });
+
+  it('UT-839 2〜4. b 円の色・描く順・番号', () => {
+    const K0 = '#56b4e9';
+    const at = (key: string, dataset: number, index: number, fp: [number, number, number], floor: number): SummaryPanorama => ({
+      ...pano(key, fp),
+      dataset,
+      index,
+      name: key.split('/')[1]!,
+      floor,
+    });
+    const points = [at('0/00001', 0, 1, [0, 0, 0], 0), at('0/00002', 0, 2, [2, 0, 0], 0), at('1/00001', 1, 1, [-2, 2, 0], 0), at('1/00002', 1, 2, [3, 3, 4], 1)];
+    const summary: BundleSummary = { ...SUMMARY, panoramas: points };
+    const { log, model } = draw(
+      { current: '1/00001', hover: '0/00002', colors: new Map([[0, K0], [1, '#123456']]), numbered: new Set([0, 1]), fan: { x: -2, y: 2, yaw: 0, fovY: 75, aspect: 1 } },
+      summary,
+      0,
+    );
+    const screen = (p: SummaryPanorama) => model.toScreen(p.footprint[0], p.footprint[1]);
+    // 円の塗り(arc 1 つの経路の fill)。
+    const circles = log.filter((l) => l.op === 'fill' && l.path.length === 1);
+    expect(circles.map((l) => [l.path[0], l.style])).toEqual([
+      [screen(points[0]!), K0],
+      [screen(points[1]!), K0],
+      [screen(points[2]!), '#123456'],
+    ]);
+    // 扇(今の地点の画面の位置を頂点にする path)は最後の円の後・最初の strokeText の前。
+    const fan = log.findIndex((l) => l.op === 'fill' && l.path.length > 1 && l.path[0]![0] === screen(points[2]!)[0] && l.path[0]![1] === screen(points[2]!)[1]);
+    expect(fan).toBeGreaterThan(log.lastIndexOf(circles.at(-1)!));
+    expect(fan).toBeLessThan(log.findIndex((l) => l.op === 'strokeText'));
+    // 番号。
+    const texts = log.filter((l) => l.op === 'fillText');
+    const label = (p: SummaryPanorama, r: number) => mapLabelPosition(...screen(p), r);
+    expect(texts.map((l) => [l.text, l.path[0], l.style, l.align, l.baseline])).toEqual([
+      ['00001', label(points[0]!, 4), K0, 'left', 'middle'],
+      ['00001', label(points[2]!, 6), '#123456', 'left', 'middle'],
+      ['00002', label(points[1]!, 6), K0, 'left', 'middle'],
+    ]);
+  });
+});

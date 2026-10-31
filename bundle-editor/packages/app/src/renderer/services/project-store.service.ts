@@ -1,7 +1,7 @@
 // プロジェクトの状態(詳細設計 §4.22・§5.17)。無し / 新規 / 開いている と、保存した時点の中身の文字列・未保存の印。
 // 未保存の印は「今の値を 2 字下げの JSON にした文字列 ≠ 保存した時点の文字列」。新規で中身が空なら偽。
 import { computed, signal } from '@angular/core';
-import type { ProjectState } from '../../shared/protocol.ts';
+import { APP_WARNING_CODES, type ProjectMigrationState, type ProjectState } from '../../shared/protocol.ts';
 import type { ProtocolError } from '../../shared/summary.ts';
 import { asProtocolError } from './reader-client.service.ts';
 
@@ -31,6 +31,13 @@ export type ProjectNotice =
 
 const toText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
 
+/** 読み替えの結果 → アプリの警告(パノラマの塗りつぶしの色が変わったときは PROJECT_MIGRATED_PANO_FILL。無ければ null)。 */
+export function migrationWarning(migration: ProjectMigrationState | null): ProtocolError | null {
+  if (migration === null) return null;
+  const code = migration.panoramaFill ? APP_WARNING_CODES.PROJECT_MIGRATED_PANO_FILL : APP_WARNING_CODES.PROJECT_MIGRATED;
+  return { code, params: { volumes: migration.volumes } };
+}
+
 /** core の createEmpty と同じ中身。 */
 export function emptyProject(source: ProjectSource): unknown {
   return { version: 1, source: { fileName: source.fileName, size: source.size, serial: source.serial }, volumes: [], masks2d: [], export: {} };
@@ -51,6 +58,8 @@ export class ProjectStore {
   #lastDirty = false;
   /** 開く・新規・閉じるで値を入れ替えたときに呼ぶ(編集の履歴を空にするため。保存では呼ばない。詳細設計 §5.20)。 */
   readonly #resetListeners = new Set<() => void>();
+  /** 読み替えの警告の受け手(開いたときは警告か null、新規・閉じるでは null。詳細設計 §5.37)。 */
+  readonly #migrationListeners = new Set<(warning: ProtocolError | null) => void>();
 
   readonly dirty = computed(() => this.kind() !== 'none' && this.#savedText() !== null && toText(this.value()) !== this.#savedText());
 
@@ -68,6 +77,17 @@ export class ProjectStore {
     for (const l of this.#resetListeners) l();
   }
 
+  /** 前の形の読み替えの警告を受ける(BundleSession が状態の欄の警告へ出す)。解除の関数を返す。 */
+  onMigration(listener: (warning: ProtocolError | null) => void): () => void {
+    this.#migrationListeners.add(listener);
+    return () => this.#migrationListeners.delete(listener);
+  }
+
+  #notifyMigration(migration: ProjectMigrationState | null): void {
+    const warning = migrationWarning(migration);
+    for (const l of this.#migrationListeners) l(warning);
+  }
+
   get defaultPath(): string {
     return this.#defaultPath;
   }
@@ -79,7 +99,7 @@ export class ProjectStore {
     this.#defaultPath = state.defaultPath;
     this.notice.set(null);
     if (state.kind === 'opened') {
-      this.#setOpened(state.path, state.value);
+      this.#setOpened(state.path, state.value, state.migration);
       return;
     }
     this.#setNew();
@@ -111,7 +131,7 @@ export class ProjectStore {
     }
     if (state.kind === 'opened') {
       this.notice.set(null);
-      this.#setOpened(state.path, state.value);
+      this.#setOpened(state.path, state.value, state.migration);
       return true;
     }
     if (state.kind === 'mismatch') this.notice.set({ kind: 'mismatch', path: state.path, fields: state.fields, onOpen: true });
@@ -160,6 +180,7 @@ export class ProjectStore {
     this.#forceSaveAs = false;
     this.#syncDirty();
     this.#notifyReset();
+    this.#notifyMigration(null);
   }
 
   /** 保存の要求の材料(異常終了の後の保存に使う)。 */
@@ -187,7 +208,8 @@ export class ProjectStore {
     this.#syncDirty();
   }
 
-  #setOpened(path: string, value: unknown): void {
+  /** 開いた。読み替えた後の値を開いた時点の中身にするので、未保存の印は立たない(§5.37)。 */
+  #setOpened(path: string, value: unknown, migration: ProjectMigrationState | null): void {
     this.kind.set('opened');
     this.path.set(path);
     this.value.set(value);
@@ -195,6 +217,7 @@ export class ProjectStore {
     this.#savedText.set(toText(value));
     this.#syncDirty();
     this.#notifyReset();
+    this.#notifyMigration(migration);
   }
 
   #setNew(): void {
@@ -206,6 +229,7 @@ export class ProjectStore {
     this.#savedText.set(toText(value));
     this.#syncDirty();
     this.#notifyReset();
+    this.#notifyMigration(null);
   }
 
   /** 印が変わったときだけ setDirty を送る。 */

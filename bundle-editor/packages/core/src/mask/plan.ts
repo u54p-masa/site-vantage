@@ -11,6 +11,7 @@ import type { Mask2d, MaskProjectData } from '../project/schema.ts';
 import { boxesIntersect, transformBox } from './geometry.ts';
 import { normalizeMask2d, normalizeVolume } from './normalize.ts';
 import { EXPORT_DEFAULTS, resolveExportSettings } from './settings.ts';
+import { VOXEL_KEY_SPACE, VOXEL_LIMIT, voxelCellCount, voxelGridOf, type VoxelGrid } from './voxel.ts';
 import type {
   Box3,
   CloudMaskContext,
@@ -55,7 +56,7 @@ export interface CloudPlan {
   readonly context: CloudMaskContext;
   /** 候補ノード(hierarchy.bin の記録の順)。 */
   readonly candidates: readonly CandidateNode[];
-  /** 平均色の集計の候補(candidates のうち average の色のぼかしのボリュームと交わるもの)。 */
+  /** 色の集計の候補(candidates のうち集計の対象のボリューム(isCollectVolume)のどれかと交わるもの)。 */
   readonly aggregate: readonly CandidateNode[];
 }
 
@@ -72,6 +73,8 @@ export interface MaskPlan {
   readonly settings: ExportSettings;
   /** 全部のボリューム(プロジェクトの並び)。 */
   readonly volumes: readonly PlannedVolume[];
+  /** ボリュームごとのボクセルの格子(volumes と同じ並び。blur・mosaic だけが持ち、ほかは null。§4.17.1)。 */
+  readonly grids: readonly (VoxelGrid | null)[];
   /** 全部の 2D マスク(プロジェクトの並び。nvr が無くて外したものも含む。当てるかはパノラマの job が決める)。 */
   readonly masks2d: readonly PlannedMask2d[];
   /** 開くパノラマ(zip の中の nvr の順)。 */
@@ -89,6 +92,7 @@ export interface MaskPlan {
 export async function planMask(bundle: Bundle, project: MaskProjectData, onWarning: WarningListener): Promise<MaskPlan> {
   const settings = resolveExportSettings(project.export);
   const volumes = project.volumes.map(normalizeVolume);
+  const grids = voxelGrids(volumes, settings);
   const warnings: BundleWarning[] = [];
   /** 2D マスクごとの対象(nvr が無くて外したものは null)。 */
   const targets: { readonly mask: PlannedMask2d; readonly target: Target | null }[] = [];
@@ -123,7 +127,35 @@ export async function planMask(bundle: Bundle, project: MaskProjectData, onWarni
     }
   }
   for (const warning of warnings) onWarning(warning);
-  return { settings, volumes, masks2d: targets.map((t) => t.mask), panoramas, clouds, plys };
+  return { settings, volumes, grids, masks2d: targets.map((t) => t.mask), panoramas, clouds, plys };
+}
+
+/** 色の集計で読む PLY: blur・mosaic のボリューム(格子を持つもの)があれば処理する PLY の全部、無ければ空(PLY は平均色に含めない。§4.12・§4.17)。 */
+export function aggregatePlys(plan: Pick<MaskPlan, 'grids' | 'plys'>): readonly PlyPlan[] {
+  return plan.grids.some((g) => g !== null) ? plan.plys : [];
+}
+
+/**
+ * 色の集計(§5.10)の対象のボリュームか: blur・mosaic(ボクセルの集計)と、fillColor が average のときの fill(平均色の集計)。
+ */
+export function isCollectVolume(settings: ExportSettings, volume: Pick<PlannedVolume, 'pointCloud'>): boolean {
+  return volume.pointCloud === 'blur' || volume.pointCloud === 'mosaic' || (volume.pointCloud === 'fill' && settings.panorama.fillColor === 'average');
+}
+
+/**
+ * blur・mosaic のボリュームごとに、外接箱を一辺 strengthCm の格子で区切った範囲(ほかは null)。
+ * 範囲の升の数が 2^53 を超える(ちょうどは通す)ボリュームは VOXEL_LIMIT(プロジェクトの並びで最初の 1 件)。
+ */
+function voxelGrids(volumes: readonly PlannedVolume[], settings: ExportSettings): (VoxelGrid | null)[] {
+  const strengthCm = settings.pointCloud.strengthCm;
+  return volumes.map((v) => {
+    if (v.pointCloud !== 'blur' && v.pointCloud !== 'mosaic') return null;
+    const grid = voxelGridOf(v.box, strengthCm);
+    if (voxelCellCount(grid) > VOXEL_KEY_SPACE) {
+      throw new BundleEditorError(ERROR_CODES.VOXEL_LIMIT, { id: v.id, name: v.name, limit: VOXEL_LIMIT, strengthCm });
+    }
+    return grid;
+  });
 }
 
 /** 2D マスクの対象(データセットとパノラマ)。 */
@@ -216,7 +248,7 @@ async function planCloud(
   } catch (error) {
     throw withEntry(error, entries.hierarchy.name);
   }
-  const blurColor = settings.pointCloud.color === 'average' ? volumes.filter((v) => v.pointCloud === 'blurColor') : [];
+  const collected = volumes.filter((v) => isCollectVolume(settings, v));
   const candidates: CandidateNode[] = [];
   const aggregate: CandidateNode[] = [];
   for (const node of nodes) {
@@ -224,7 +256,7 @@ async function planCloud(
     if (!hits(box, volumes)) continue;
     const candidate: CandidateNode = { name: node.name, offset: node.offset, size: node.size, pointCount: node.pointCount };
     candidates.push(candidate);
-    if (hits(box, blurColor)) aggregate.push(candidate);
+    if (hits(box, collected)) aggregate.push(candidate);
   }
   if (candidates.length === 0) return null;
   const context: CloudMaskContext = {

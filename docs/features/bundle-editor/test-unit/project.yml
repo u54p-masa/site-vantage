@@ -172,7 +172,7 @@ cases:
     target: "validateProject・project/schema.ts の pointCloud・fillColor・strengthCm"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい全項目のプロジェクトを次にして validateProject に渡す: a. volumes[0].pointCloud を cut・blur・mosaic・fill の各値 b. export.panorama.fillColor を "#000000"・"#FFFFFF"・"#AbCdEf"・"average" c. export.pointCloud.strengthCm を 1・30 d. volumes[0].pointCloud を blurColor、export.pointCloud.color を gray
     expected: |-
@@ -189,7 +189,7 @@ cases:
     target: "validateProject・project/schema.ts の検査の違反"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       正しい全項目のプロジェクトを 1 か所ずつ壊す: a. fillColor "#abc" b. "red" c. "808080" d. "#80808" e. "#8080800" f. "#ggg000" g. 数 128 h. strengthCm 0 i. 31 j. 1.5 k. "5" l. −1 m. export.pointCloud.color "red" n. volumes[0].pointCloud "delete" o. a・h・n を同時に
     expected: |-
@@ -205,7 +205,7 @@ cases:
     target: "project/migrate.ts・validateProject・MaskProject.fromValue の読み替え"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8.1"
     spec_file: bundle-editor/packages/core/test/migrate.test.ts
-    implemented: false
+    implemented: true
     input: |-
       volumes を「有」[V1 blurColor・V2 cut・V3 blurColor] か「無」[V2 cut]、export.pointCloud を { color: gray }・{ color: average }・無し、export.panorama.method を fill・gaussian、export.panorama.fillColor を "#123456"・無し の 24 通りを MaskProject.fromValue と validateProject に通す。期待は手で書いた表(migrate.ts を通さない)。
     expected: |-
@@ -223,7 +223,7 @@ cases:
     target: "project/migrate.ts のキーの順と知らない項目"
     design_ref: "detailed-design.md §2.6"
     spec_file: bundle-editor/packages/core/test/migrate.test.ts
-    implemented: false
+    implemented: true
     input: |-
       次を MaskProject.fromValue に通す。a. 最上位・volumes[0]・export・export.panorama・export.pointCloud に知らない項目 x_* を持ち、export のキーの順が occlusion・panorama・pointCloud、volumes[0] のキーの順が id・pointCloud・name・shape・zBottom・zTop・panorama の前の形(V1 blurColor・panorama { method: gaussian }・pointCloud { color: average, x_c: 1 }) b. a から export.panorama を除いたもの c. a の pointCloud を { color: average } だけにしたもの d. 今の形(fill・fillColor "#123456"・strengthCm 10)
     expected: |-
@@ -241,7 +241,7 @@ cases:
     target: "MaskProject.load・fromValue・save の migration"
     design_ref: "detailed-design.md §2.6、detailed-design.md §3.1、detailed-design.md §4.7"
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
-    implemented: false
+    implemented: true
     input: |-
       前の形のファイル(V1 blurColor・export { panorama: { method: fill }, pointCloud: { color: gray } })を a. load b. a を別のパスへ save c. a と同じ値を fromValue d. 今の形のファイルを load e. createEmpty
     expected: |-
@@ -258,7 +258,7 @@ cases:
     target: "project/migrate.ts の残りの枝"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8.1"
     spec_file: bundle-editor/packages/core/test/migrate.test.ts
-    implemented: false
+    implemented: true
     input: |-
       次を MaskProject.fromValue に通す。a. export が {} で blurColor のボリューム 1 つ b. export.panorama が { method: fill, fillColor: "average" } で blurColor 1 つ・color 無し c. a を読み替えた値をもう一度通す d. volumes が空で export.pointCloud が { color: gray, strengthCm: 7 }
     expected: |-

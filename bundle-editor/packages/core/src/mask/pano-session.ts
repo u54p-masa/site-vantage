@@ -7,6 +7,7 @@ import { inCone, rayEntry } from './geometry.ts';
 import {
   assumeBaseTile,
   blurTile,
+  panoFillColor,
   cameraInside,
   computeVisibility,
   decodeChecked,
@@ -180,6 +181,13 @@ export class PanoramaMaskSession {
         volumeHit: volumes.map(() => false),
         maskHit: masks2d.map(() => false),
       };
+      // fill の塗る色は書き出しと同じ関数で同じ色を求める(プレビューのタイルを書き出しの同じ番号のタイルとバイト一致させるため。§4.16)。
+      const fill = await panoFillColor(this.#opened, stage, this.#base, settings.panorama);
+      throwIfAborted(options.signal);
+      if (fill instanceof Restart) {
+        this.#base = fill.base;
+        continue;
+      }
       const out: PreviewTile[] = [];
       let restart: Restart | null = null;
       for (let k = 0; k < NVR_IMAGE_COUNT[format]; k++) {
@@ -192,7 +200,7 @@ export class PanoramaMaskSession {
           restart = decoded;
           break;
         }
-        const encoded = await blurTile(this.#opened, settings.panorama, tile, decoded);
+        const encoded = await blurTile(this.#opened, settings.panorama, tile, decoded, {}, fill);
         throwIfAborted(options.signal);
         if (encoded === null) continue;
         out.push({ index: k, mime: decoded.format === 'webp' ? 'image/webp' : 'image/jpeg', data: encoded });

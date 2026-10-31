@@ -18,7 +18,7 @@ import { fakeProjectDeps } from './fakes.ts';
 const P = '/d/s.mask.json';
 const SOURCE = { fileName: 's.bundle', size: 10, serial: '1' };
 const OUT = '/d/s_masked.bundle';
-const FORM = { method: 'gaussian', strengthDeg: 1, color: 'average' } as const;
+const FORM = { method: 'gaussian', strengthDeg: 1, fillColor: null, strengthCm: 5 } as const;
 const summaryOf = (name: string): BundleSummary => ({
   bundle: { path: `/d/${name}.bundle`, fileName: `${name}.bundle`, size: 10, serial: '1', siteName: '' },
   datasets: [],
@@ -48,7 +48,7 @@ function world(
     },
   });
   const project = new ProjectStore(f.deps);
-  project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value }, '/d/s.bundle', SOURCE);
+  project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value, migration: null }, '/d/s.bundle', SOURCE);
   if (options.dirty === true) project.setValue({ ...value, volumes: [] });
   const ex = fakeExporter({
     exportStart: async (args) => {
@@ -257,7 +257,7 @@ describe('UT-W167 書き出しの行は読み取りプロセスの異常終了�
     const channel = new MessageChannel();
     channel.port2.on('message', (m: ToReader) => {
       if (m.t !== 'req') return;
-      const value = m.op === 'open' ? summaryOf('s') : { kind: 'opened', defaultPath: P, path: P, value: v0() };
+      const value = m.op === 'open' ? summaryOf('s') : { kind: 'opened', defaultPath: P, path: P, value: v0(), migration: null };
       channel.port2.postMessage({ t: 'res', id: m.id, ok: true, value });
     });
     const project = new ProjectStore(fakeProjectDeps().deps);
@@ -328,9 +328,9 @@ describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開
 
   it('UT-W179 3. 設定を変えた submit は書き出し設定に書き込んで保存してから検査する', async () => {
     const w = world();
-    await w.exportSession.submit({ method: 'mosaic', strengthDeg: 2.5, color: 'gray' }, OUT);
+    await w.exportSession.submit({ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000', strengthCm: 5 }, OUT);
     const written = w.project.value() as ProjectValue;
-    expect([written.export['panorama'], written.export['pointCloud']]).toEqual([{ method: 'mosaic', strengthDeg: 2.5 }, { color: 'gray' }]);
+    expect([written.export['panorama'], written.export['pointCloud']]).toEqual([{ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000' }, undefined]);
     expect(w.log.slice(0, 2)).toEqual(['save', `check /d/s.bundle ${P} ${OUT}`]);
   });
 

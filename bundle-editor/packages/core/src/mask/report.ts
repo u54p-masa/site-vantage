@@ -57,8 +57,13 @@ export interface MaskResults {
   readonly panoramas: readonly PanoramaResult[];
   readonly clouds: readonly CloudResult[];
   readonly plys: readonly PlyResult[];
-  /** ボリュームごとの塗る色(plan.volumes と同じ並び。cut は null)。 */
+  /** fill のボリュームに決めた色(plan.volumes と同じ並び。ほかは null)。 */
   readonly colors: VolumeColors;
+  /**
+   * 色の集計で数えた中の点の数(plan.volumes と同じ並び。平均色の fill のボリュームだけが持ち、ほかは null)。
+   * rgb の無い点群の点は数えないので、平均色の灰色の判定(VOLUME_NO_POINTS_GRAY)はこの数で行う(§4.17)。省けば八分木の中の点の数で判定する。
+   */
+  readonly points?: readonly (number | null)[];
 }
 
 /** レポートの入力(計画と worker の結果と、書き出しの流れが知る値)。 */
@@ -127,10 +132,10 @@ export function maskWarnings(plan: MaskPlan, results: MaskResults): BundleWarnin
     const tally = tallies[i] as VolumeTally;
     const params = { id: v.id, name: v.name };
     if (v.panorama === 'blur' && tally.panoramas === 0) warnings.push({ code: WARNING_CODES.VOLUME_NOT_VISIBLE, params });
-    if (tally.inside === 0) {
-      const gray = v.pointCloud === 'blurColor' && plan.settings.pointCloud.color === 'average';
-      warnings.push({ code: gray ? WARNING_CODES.VOLUME_NO_POINTS_GRAY : WARNING_CODES.VOLUME_NO_POINTS, params });
-    }
+    const average = v.pointCloud === 'fill' && plan.settings.panorama.fillColor === 'average';
+    // 平均色の fill は、色を持つ点が 1 つも無ければ灰色で塗る(rgb の無い点群の点しか無いときも。§4.17)。
+    const counted = average ? (results.points?.[i] ?? tally.inside) : tally.inside;
+    if (counted === 0) warnings.push({ code: average ? WARNING_CODES.VOLUME_NO_POINTS_GRAY : WARNING_CODES.VOLUME_NO_POINTS, params });
   });
   const applied = new Set(plan.panoramas.flatMap((p) => p.job.masks2d.map((m) => m.id)));
   const hit = new Set(results.panoramas.flatMap((p) => p.outcome.hits.masks2d));
@@ -159,6 +164,7 @@ export function buildReport(input: ReportInput): ExportReport {
               volumes: [...outcome.hits.volumes],
               masks2d: [...outcome.hits.masks2d],
               tiles: [...outcome.tiles].sort((a, b) => a.index - b.index).map((t) => ({ ...t })),
+              color: outcome.color === null ? null : ([outcome.color[0], outcome.color[1], outcome.color[2]] as const),
             },
           ]
         : [],
@@ -198,12 +204,14 @@ export function buildReport(input: ReportInput): ExportReport {
     return {
       id: v.id,
       name: v.name,
+      pointCloud: v.pointCloud,
       panoramas: tally.panoramas,
       removedPoints: tally.removedPoints,
       paintedPoints: tally.paintedPoints,
       removedPlyVertices: tally.removedPlyVertices,
       paintedPlyVertices: tally.paintedPlyVertices,
-      color: v.pointCloud === 'cut' || color === null ? null : [color[0], color[1], color[2]],
+      // fill だけが 1 色を持つ(blur・mosaic は点ごとに色が違う。§3.6)。
+      color: v.pointCloud !== 'fill' || color === null ? null : [color[0], color[1], color[2]],
     };
   });
 

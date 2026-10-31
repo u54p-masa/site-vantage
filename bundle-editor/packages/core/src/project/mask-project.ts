@@ -5,7 +5,8 @@ import { basename, dirname, join } from 'node:path';
 import { BundleEditorError, ERROR_CODES, toBundleEditorError } from '../errors.ts';
 import { Bundle } from '../bundle/bundle.ts';
 import { checkOutput, tempSiblingPath } from '../pipeline/output-guard.ts';
-import { PROJECT_FILE_VERSION, validateProject, type MaskProjectData, type ProjectSource } from './schema.ts';
+import type { ProjectMigration } from './migrate.ts';
+import { PROJECT_FILE_VERSION, validateAndMigrate, type MaskProjectData, type ProjectSource } from './schema.ts';
 
 function errnoOf(error: unknown): string | undefined {
   return typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
@@ -19,10 +20,14 @@ export interface ProjectSourceInput {
 }
 
 export class MaskProject {
+  /** 前の形を読み替えた後の値(§2.6)。 */
   readonly data: MaskProjectData;
+  /** 前の形の読み替えの結果(読み替えたボリュームが無ければ null)。 */
+  readonly migration: ProjectMigration | null;
 
-  protected constructor(data: MaskProjectData) {
+  protected constructor(data: MaskProjectData, migration: ProjectMigration | null = null) {
     this.data = data;
+    this.migration = migration;
   }
 
   /** 読む。無ければ PROJECT_NOT_FOUND、JSON として読めなければ PROJECT_INVALID、版は PROJECT_VERSION。 */
@@ -45,12 +50,14 @@ export class MaskProject {
       const detail = error instanceof Error ? error.message : '';
       throw new BundleEditorError(ERROR_CODES.PROJECT_INVALID, { path, issues: [{ path: '', kind: 'json' }], detail }, { cause: error });
     }
-    return new MaskProject(validateProject(value, path));
+    const { data, migration } = validateAndMigrate(value, path);
+    return new MaskProject(data, migration);
   }
 
-  /** validateProject を通した値でインスタンスを作る(詳細設計 §3.8。レンダラが持つ値を保存するため)。 */
+  /** validateProject を通した値でインスタンスを作る(詳細設計 §3.8。レンダラが持つ値を保存するため)。前の形なら読み替える。 */
   static fromValue(value: unknown, path?: string): MaskProject {
-    return new MaskProject(validateProject(value, path));
+    const { data, migration } = validateAndMigrate(value, path);
+    return new MaskProject(data, migration);
   }
 
   /** version 1・source・空の volumes と masks2d・空の export を作る。 */

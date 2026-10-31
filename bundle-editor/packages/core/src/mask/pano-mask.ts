@@ -19,7 +19,8 @@ import {
   type TileSize,
 } from './projection.ts';
 import { blurTilePixels, encodeTile, loadSharp, TileDecoder, wrapLevelPixel, type DecodedTile, type Sharp } from './tile-blur.ts';
-import type { ChangedTile, ExportSettings, PanoMaskJob, PanoMaskOutcome, PlannedMask2d, PlannedVolume } from './types.ts';
+import { fillColorRgb } from './settings.ts';
+import type { ChangedTile, ExportSettings, PanoMaskJob, PanoMaskOutcome, PlannedMask2d, PlannedVolume, Rgb8 } from './types.ts';
 
 /**
  * 隠れの判定(§4.15・機能設計 §3.11)。深度 s(mm)が 0 でなく s < t_in − τ なら隠れる。
@@ -612,9 +613,52 @@ export async function decodeChecked(opened: OpenedPanorama, tile: TileTargets): 
   return decoded;
 }
 
+/** 平均色の対象の画素が最上段に 1 つも無いときの色(灰色 #808080)。 */
+const FILL_FALLBACK_RGB: Rgb8 = [128, 128, 128];
+
+/**
+ * 方式が fill のときの塗る色を決める(§4.16・§5.9 の手順 3)。fill でなければ null、`#rrggbb` はそのまま 8 ビットにする。
+ * `average` は最上段のタイルを番号の順に見て、対象のあるタイルを復号し、対象の画素(1 px 広げた後。塗る画素と同じ)の元の色を
+ * 8 ビットの整数で足して、チャネルごとに四捨五入する。対象が最上段に 1 つも無ければ灰色。段の大きさの仮定と違えば Restart を返す。
+ * 書き出し(maskPanoramaWith)とプレビュー(PanoramaMaskSession.preview)が同じ関数で同じ色を求める。
+ */
+export async function panoFillColor(
+  opened: OpenedPanorama,
+  stage: TargetStage,
+  base: BaseTile,
+  panorama: ExportSettings['panorama'],
+): Promise<Rgb8 | Restart | null> {
+  if (panorama.method !== 'fill') return null;
+  const fixed = fillColorRgb(panorama.fillColor);
+  if (fixed !== null) return fixed;
+  const topLevel = LEVEL_COUNT - 1;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let n = 0;
+  for (let k = 0; k < NVR_IMAGE_COUNT[opened.format]; k++) {
+    if (slotOf(opened.format, k).level !== topLevel) continue;
+    const tile = tileTargets(stage, base, k);
+    if (!tile.any) continue;
+    const decoded = await decodeChecked(opened, tile);
+    if (decoded instanceof Restart) return decoded;
+    for (let p = 0; p < tile.after.length; p++) {
+      if (tile.after[p] === 0) continue;
+      r += decoded.data[p * 3] as number;
+      g += decoded.data[p * 3 + 1] as number;
+      b += decoded.data[p * 3 + 2] as number;
+      n++;
+    }
+  }
+  if (n === 0) return FILL_FALLBACK_RGB;
+  // 四捨五入(0.5 は切り上げ)を整数で: ⌊(2 × 和 + n) / 2n⌋。
+  const round = (sum: number): number => Math.floor((2 * sum + n) / (2 * n));
+  return [round(r), round(g), round(b)];
+}
+
 /**
  * ぼかしの段(機能設計 §3.16・§4.15)。復号したタイルの対象(1 px 広げた後)をぼかして符号化し直す。
- * 符号化し直したバイト列が元と同じなら null(変えていないとする)。
+ * fill の色は panoFillColor で先に決めたものを渡す(fill でなければ null)。符号化し直したバイト列が元と同じなら null(変えていないとする)。
  */
 export async function blurTile(
   opened: OpenedPanorama,
@@ -622,6 +666,7 @@ export async function blurTile(
   tile: TileTargets,
   decoded: DecodedTile,
   hooks: Pick<PanoMaskHooks, 'onPixels'> = {},
+  fill: Rgb8 | null = null,
 ): Promise<Buffer | null> {
   const blurred = await blurTilePixels(opened.sharp, opened.decoder, {
     index: tile.index,
@@ -632,6 +677,7 @@ export async function blurTile(
     target: tile.after,
     method: panorama.method,
     strengthDeg: panorama.strengthDeg,
+    ...(fill === null ? {} : { fillRgb: fill }),
   });
   hooks.onPixels?.(tile.index, blurred.blurred);
   const encoded = await encodeTile(opened.sharp, blurred.blurred, decoded);
@@ -667,6 +713,12 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
       maskHit: job.masks2d.map(() => false),
     };
 
+    // fill の塗る色を先に決める(平均色は最上段の対象から 1 色。§5.9 の手順 3)。
+    const fill = await panoFillColor(opened, stage, base, job.settings.panorama);
+    if (fill instanceof Restart) {
+      base = fill.base;
+      continue;
+    }
     const changed: ChangedTile[] = [];
     let restart: Restart | null = null;
     for (let k = 0; k < NVR_IMAGE_COUNT[format]; k++) {
@@ -679,7 +731,7 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
         restart = decoded;
         break;
       }
-      const encoded = await blurTile(opened, job.settings.panorama, tile, decoded, hooks);
+      const encoded = await blurTile(opened, job.settings.panorama, tile, decoded, hooks, fill);
       // 符号化し直したバイト列が元と同じなら変えていないとする(差し替えず、変えたタイルに載せない。当たりは残す。§4.15)。
       if (encoded === null) continue;
       archive.setEntry(k, encoded);
@@ -695,7 +747,7 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
       masks2d: job.masks2d.filter((_, i) => stage.maskHit[i]).map((m) => m.id),
     };
     if (changed.length === 0) return { changed: false, hits };
-    return { changed: true, hits, bytes: archive.pack(), tiles: changed };
+    return { changed: true, hits, bytes: archive.pack(), tiles: changed, color: fill };
   }
 }
 

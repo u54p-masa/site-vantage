@@ -12,6 +12,9 @@ import { BundleSession } from '../services/bundle-session.service.ts';
 import { FloorService } from '../services/floor.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
+import { CloudViewService } from '../services/cloud-view.service.ts';
+import { DatasetStyleService } from '../services/dataset-style.service.ts';
+import { cropOutline } from '../view/crop-box.ts';
 import { isAborted } from '../services/reader-client.service.ts';
 
 @Component({
@@ -45,7 +48,9 @@ export class MapPanel implements OnDestroy {
   protected readonly i18n = inject(I18nService);
   protected readonly session = inject(BundleSession);
   readonly #nav = inject(NavigationService);
+  readonly #cloudView = inject(CloudViewService);
   readonly #floors = inject(FloorService);
+  readonly #style = inject(DatasetStyleService);
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   readonly #model = new MapModel();
   #renderer: MapRenderer | null = null;
@@ -123,6 +128,10 @@ export class MapPanel implements OnDestroy {
       this.#nav.yaw();
       this.#nav.cameraPosition();
       this.#nav.mode();
+      this.#cloudView.crop();
+      // データセットの色と「#」(§5.33)。
+      this.#style.colors();
+      this.#style.numbered();
       untracked(() => this.#redraw());
     });
   }
@@ -228,6 +237,7 @@ export class MapPanel implements OnDestroy {
       const floorIndex = this.#model.floor;
       const polygons = summary === null ? [] : summary.floors.filter((_, i) => floorIndex === null || i === floorIndex).map((f) => f.polygon);
       const cam = this.#nav.cameraPosition();
+      const crop = this.#cloudView.crop();
       const fanAt = this.#nav.mode() === 'cloud' ? cam : p === undefined ? null : p.footprint;
       const fanShown = fanAt !== null && this.#model.fanVisible(fanAt[2]);
       return {
@@ -238,6 +248,10 @@ export class MapPanel implements OnDestroy {
         current: this.#nav.mode() === 'pano' ? current : null,
         hover: this.#hover()?.key ?? null,
         fan: !fanShown ? null : { x: fanAt[0], y: fanAt[1], yaw: this.#nav.yaw(), fovY: this.#nav.fovY(), aspect: this.#nav.aspect() },
+        // クロップの外形は点群表示で箱があるときだけ(表示中の階では絞らない。§4.24)。
+        crop: this.#nav.mode() === 'cloud' && crop !== null ? cropOutline(crop) : null,
+        colors: this.#style.colors(),
+        numbered: this.#style.numbered(),
       };
     });
   }

@@ -227,3 +227,70 @@ describe('UT-W221 置いている途中の図形の残りの枝: 64 点に足す
     expect([d.points, segs(d.dashed)]).toEqual([[[0, 0]], segs([[[0, 0], [5, 5]]])]);
   });
 });
+
+// ---- 続けて読む経度(正距円筒の表示。詳細設計 §2.18・§4.40。test-unit/app-pano-equirect.yml の UT-869・UT-870・UT-878) ----
+
+describe('UT-869 続の矩形は経度の差 = 今 − 始めで範囲をとって畳み、幅 0.2° 未満と 360° 以上は armed に留め、置いている途中の図形は続けた値で描く', () => {
+  const place = (start: Point2, current: Point2, lonMode: 'short' | 'continuous' = 'continuous') => releaseRect(startRect('mask2d', start, 0, lonMode), current, false);
+  const lon = (step: ReturnType<typeof place>) => (step.kind === 'placed' && step.shape.type === 'rect' && 'lonMin' in step.shape ? [step.shape.lonMin, step.shape.lonMax] : step.kind);
+  it('UT-869 1. 範囲と畳み方', () => {
+    expect(place([10, 170], [20, 200])).toEqual({ kind: 'placed', shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -160 } });
+    expect(lon(place([10, -170], [20, -200]))).toEqual([160, -170]);
+    expect(lon(place([10, 500], [20, 530]))).toEqual([140, 170]);
+    expect(lon(place([0, 0], [10, -250]))).toEqual([110, 0]);
+  });
+  it('UT-869 2. 幅の下限と上限・短の振る舞い', () => {
+    for (const l of [0.19, 360, -360, 400]) {
+      const step = place([0, 0], [10, l]);
+      expect(step.kind, `${l}`).toBe('armed');
+      expect(step.kind === 'armed' ? step.draft.start : null).toEqual([0, 0]);
+    }
+    expect(lon(place([0, 0], [10, 0.2]))).toEqual([0, 0.2]);
+    const w = lon(place([0, 0], [10, 359.9])) as number[];
+    expect(w[0]).toBe(0);
+    expect(w[1]).toBeCloseTo(-0.1, 9);
+    expect(lon(place([0, 0], [10, 110], 'short'))).toEqual([0, 110]);
+  });
+  it('UT-869 3. 置いている途中の図形', () => {
+    const armed: RectDraft = { ...startRect('mask2d', [10, 170], 0, 'continuous'), phase: 'armed', current: [20, 200] };
+    const f = draftFigure(armed, null, Number.POSITIVE_INFINITY);
+    expect(f.points).toEqual([[10, 170]]);
+    // 辺は向きを問わずに比べる。
+    const key = (seg: readonly (readonly number[])[]) => seg.map((p) => JSON.stringify(p)).sort().join('-');
+    expect(new Set(f.dashed.map(key))).toEqual(new Set([[[10, 170], [20, 170]], [[20, 170], [20, 200]], [[20, 200], [10, 200]], [[10, 200], [10, 170]]].map(key)));
+  });
+});
+
+describe('UT-870 続の多角形は頂点を続けた値で持ち、前の頂点との経度の差の絶対値 180° 以上を拒み(閉じるときは最後と最初も)、閉じて畳む', () => {
+  const build = (points: Point2[], lonMode: 'short' | 'continuous' = 'continuous'): PolygonDraft => ({ ...startPolygon('mask2d', points[0]!, 0, lonMode), points });
+  it('UT-870 1. 閉じて畳む', () => {
+    expect(closePolygon(build([[0, 170], [10, 200], [20, 190]]))).toEqual({ kind: 'closed', points: [[0, 170], [10, -160], [20, -170]] });
+  });
+  it('UT-870 2. 経度の差で拒む', () => {
+    const d = build([[0, 0]]);
+    for (const l of [180, -180]) expect(clickPolygon(d, [10, l], Number.POSITIVE_INFINITY)).toEqual({ kind: 'rejected', reason: 'lonSpan', draft: d });
+    const ok = clickPolygon(d, [10, 179.9], Number.POSITIVE_INFINITY);
+    expect(ok.kind === 'added' ? ok.draft.points : null).toEqual([[0, 0], [10, 179.9]]);
+    const c = build([[0, 0], [10, 100], [20, 200]]);
+    expect(closePolygon(c)).toMatchObject({ kind: 'rejected', reason: 'lonSpan' });
+    expect(clickPolygon(c, [0, 0], 0)).toMatchObject({ kind: 'rejected', reason: 'lonSpan' });
+  });
+  it('UT-870 3. 短との違いと自己交差', () => {
+    expect(clickPolygon(build([[0, 170]]), [10, -170], Number.POSITIVE_INFINITY)).toMatchObject({ kind: 'rejected', reason: 'lonSpan' });
+    expect(clickPolygon(build([[0, 170]], 'short'), [10, -170], Number.POSITIVE_INFINITY).kind).toBe('added');
+    expect(clickPolygon(build([[0, 0], [10, 10], [10, 0]]), [0, 10], Number.POSITIVE_INFINITY)).toMatchObject({ kind: 'rejected', reason: 'selfIntersect' });
+  });
+});
+
+describe('UT-878 続の多角形の置いている途中の図形は、経度の差の拒否になる位置を受け付けない位置(赤)として描く', () => {
+  const build = (points: Point2[], lonMode: 'short' | 'continuous' = 'continuous'): PlacingDraft => ({ kind: 'polygon', draft: { ...startPolygon('mask2d', points[0]!, 0, lonMode), points } });
+  it('UT-878 1. 仮の辺の経度の差', () => {
+    expect(draftFigure(build([[0, 0]]), [10, 180], Number.POSITIVE_INFINITY).invalid).toBe(true);
+    expect(draftFigure(build([[0, 0]]), [10, 179.9], Number.POSITIVE_INFINITY).invalid).toBe(false);
+    expect(draftFigure(build([[0, 0]], 'short'), [10, 200], Number.POSITIVE_INFINITY).invalid).toBe(false);
+  });
+  it('UT-878 2. 閉じられるときは最後と最初の経度の差', () => {
+    expect(draftFigure(build([[0, 0], [10, 100], [20, 200]]), [0, 0], 0).invalid).toBe(true);
+    expect(draftFigure(build([[0, 0], [10, 50], [20, 10]]), [0, 0], 0).invalid).toBe(false);
+  });
+});

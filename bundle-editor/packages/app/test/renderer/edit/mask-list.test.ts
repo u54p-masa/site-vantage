@@ -133,3 +133,42 @@ describe('UT-W173 一覧の残りの枝: 要約に無い地点とデータセッ
     expect(mask2dCenter({ ...M, shape: { type: 'polygon', points: [] } }).every(Number.isNaN)).toBe(true);
   });
 });
+
+describe('UT-918 一覧の処理の表記は点群への処理 4 つとパノラマへの処理 2 つの 8 通りを「・」でつなぎ、ツールチップは「点群: 〜 / パノラマ: 〜」', () => {
+  it('UT-918 1', () => {
+    const texts: string[] = [];
+    for (const pointCloud of ['cut', 'blur', 'mosaic', 'fill'] as const) {
+      for (const panorama of ['blur', 'none'] as const) {
+        const value: ProjectValue = { ...v0(), volumes: [{ ...A, pointCloud, panorama }], masks2d: [] };
+        texts.push(maskListItems(value, new Map(), SUMMARY, 'unavailable', t)[0]!.process);
+      }
+    }
+    expect(texts).toEqual([
+      '切り取り・ぼかす',
+      '切り取り・当てない',
+      'ぼかす・ぼかす',
+      'ぼかす・当てない',
+      'モザイク・ぼかす',
+      'モザイク・当てない',
+      'べた塗り・ぼかす',
+      'べた塗り・当てない',
+    ]);
+  });
+
+  it('UT-918 2', () => {
+    const tips: string[] = [];
+    const ranges: string[] = [];
+    for (const pointCloud of ['cut', 'blur', 'mosaic', 'fill'] as const) {
+      for (const panorama of ['blur', 'none'] as const) {
+        const value: ProjectValue = { ...v0(), volumes: [{ ...A, pointCloud, panorama }], masks2d: [] };
+        const item = maskListItems(value, new Map(), SUMMARY, 'unavailable', t)[0]!;
+        tips.push(item.tooltip.split('\n')[0]!);
+        ranges.push(item.tooltip.split('\n').slice(1).join('\n') === item.range ? 'ok' : item.tooltip);
+      }
+    }
+    const pc = ['切り取り', 'ぼかす', 'モザイク', 'べた塗り'];
+    const pano = ['ぼかす', '当てない'];
+    expect(tips).toEqual(pc.flatMap((p) => pano.map((q) => `点群: ${p} / パノラマ: ${q}`)));
+    expect(ranges).toEqual(Array.from({ length: 8 }, () => 'ok'));
+  });
+});

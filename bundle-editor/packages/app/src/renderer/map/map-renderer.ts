@@ -1,8 +1,17 @@
 // 2D 地図を描く(詳細設計 §4.24)。描き直しは次のアニメーションフレームで 1 回にまとめる。
 // 暗い地を塗ってから、サイト地図ならタイルを source-over で描き、占有図ならその階の地図を lighten で重ねる(明るい方を採る)。
+// 円はデータセットの色で塗り(普通 → カーソル → 今の地点の順)、扇の後に「#」が ON のデータセットの番号を描く(詳細設計 §4.37・§5.33)。
 import { applyAffine, fanOf, multiplyAffine, type Affine, type MapModel } from './map-model.ts';
 import { isMarkerPoint } from '../../shared/floors.ts';
 import type { SummaryPanorama } from '../../shared/summary.ts';
+import { CROP_COLOR } from '../view/crop-box.ts';
+import { colorOfDataset, numberedLabels } from '../services/dataset-style.ts';
+import { MAP_MARKER_RADIUS_HOT_PX, MAP_MARKER_RADIUS_PX, drawNumberLabels, mapLabelPosition } from '../view/number-labels.ts';
+
+/** 円の縁(普通の円の暗い灰色)。 */
+const EDGE_COLOR = '#1e1f22';
+/** 今の地点の外側の輪の、円の縁からの間(px)。 */
+const CURRENT_RING_GAP_PX = 3;
 
 /** サイト地図のタイル 1 枚の描き方(画像の左上 (u, v)・一辺 size は画像の幅に対する割合)。 */
 export interface SiteTileDraw {
@@ -25,6 +34,12 @@ export interface MapDrawState {
   readonly hover: string | null;
   /** 扇の中心(サイト座標の xy)と向き。 */
   readonly fan: { readonly x: number; readonly y: number; readonly yaw: number; readonly fovY: number; readonly aspect: number } | null;
+  /** クロップの箱の外形(サイト座標の xy の凸包。点群表示で箱が無ければ null。§4.24)。 */
+  readonly crop: readonly (readonly [number, number])[] | null;
+  /** データセットの位置 → 色の表(表に無い位置は既定の色)。 */
+  readonly colors: ReadonlyMap<number, string>;
+  /** 番号を出すデータセットの位置(「#」)。 */
+  readonly numbered: ReadonlySet<number>;
 }
 
 export class MapRenderer {
@@ -110,17 +125,44 @@ export class MapRenderer {
       ctx.stroke();
     }
 
-    for (const p of state.panoramas) {
-      if (!isMarkerPoint(p) || !model.isOnFloor(p)) continue;
-      const [sx, sy] = model.toScreen(p.footprint[0], p.footprint[1]);
-      const isCurrent = p.key === state.current;
+    // クロップの外形: 地図と階の輪郭の後、マーカーと扇の前に CROP_COLOR の線で描く。
+    if (state.crop !== null && state.crop.length > 0) {
+      ctx.strokeStyle = CROP_COLOR;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(sx, sy, isCurrent ? 6 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = isCurrent ? '#4f9cf9' : p.key === state.hover ? '#ffd166' : '#f0b232';
-      ctx.fill();
-      ctx.strokeStyle = isCurrent ? '#ffffff' : '#1e1f22';
-      ctx.lineWidth = isCurrent ? 2 : 1;
+      state.crop.forEach(([x, y], i) => {
+        const [sx, sy] = applyAffine(view, x, y);
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
       ctx.stroke();
+    }
+
+    // 円: 出す地点(isMarkerPoint と表示中の階)を、普通の円 → カーソルを載せた円 → 今の地点の円の順に描く(強調の輪を他の円で隠さない)。
+    const shown = state.panoramas.filter((p) => isMarkerPoint(p) && model.isOnFloor(p));
+    const kindOf = (p: SummaryPanorama): 0 | 1 | 2 => (p.key === state.current ? 2 : p.key === state.hover ? 1 : 0);
+    const radiusOf = (p: SummaryPanorama): number => (kindOf(p) === 0 ? MAP_MARKER_RADIUS_PX : MAP_MARKER_RADIUS_HOT_PX);
+    for (const kind of [0, 1, 2] as const) {
+      for (const p of shown) {
+        if (kindOf(p) !== kind) continue;
+        const [sx, sy] = model.toScreen(p.footprint[0], p.footprint[1]);
+        const r = radiusOf(p);
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = colorOfDataset(state.colors, p.dataset);
+        ctx.fill();
+        ctx.strokeStyle = kind === 0 ? EDGE_COLOR : '#ffffff';
+        ctx.lineWidth = kind === 0 ? 1 : 2;
+        ctx.stroke();
+        if (kind === 2) {
+          // 今の地点: 外側 3 px に白の 1.5 px の輪を足した二重の輪。
+          ctx.beginPath();
+          ctx.arc(sx, sy, r + CURRENT_RING_GAP_PX, 0, Math.PI * 2);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
     }
 
     if (state.fan !== null) {
@@ -138,5 +180,17 @@ export class MapRenderer {
       ctx.strokeStyle = 'rgba(79, 156, 249, 0.9)';
       ctx.stroke();
     }
+
+    // 番号: 地図の画像とすべての円・扇より上に、円の右に左端・上下の中央で置く(描く順は numberedLabels。§4.37)。
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    drawNumberLabels(
+      ctx,
+      numberedLabels(shown, state.numbered, state.hover).map((p) => {
+        const [sx, sy] = model.toScreen(p.footprint[0], p.footprint[1]);
+        const [x, y] = mapLabelPosition(sx, sy, radiusOf(p));
+        return { text: p.name, color: colorOfDataset(state.colors, p.dataset), x, y };
+      }),
+    );
   }
 }

@@ -37,6 +37,7 @@ export const ERROR_CODES = {
   MASK2D_SELF_INTERSECT: 'MASK2D_SELF_INTERSECT',
   MASK2D_ENCLOSES_POLE: 'MASK2D_ENCLOSES_POLE',
   MASK2D_TARGET_NOT_FOUND: 'MASK2D_TARGET_NOT_FOUND',
+  VOXEL_LIMIT: 'VOXEL_LIMIT',
   ABORTED: 'ABORTED',
   INTERNAL: 'INTERNAL',
 } as const;
@@ -53,6 +54,8 @@ export const WARNING_CODES = {
   PROJECT_SOURCE_SIZE_DIFFERS: 'PROJECT_SOURCE_SIZE_DIFFERS',
   MASK2D_NVR_MISSING: 'MASK2D_NVR_MISSING',
   VOLUME_NOT_VISIBLE: 'VOLUME_NOT_VISIBLE',
+  PROJECT_LEGACY_MIGRATED: 'PROJECT_LEGACY_MIGRATED',
+  PROJECT_LEGACY_MIGRATED_PANO_FILL: 'PROJECT_LEGACY_MIGRATED_PANO_FILL',
   VOLUME_NO_POINTS: 'VOLUME_NO_POINTS',
   VOLUME_NO_POINTS_GRAY: 'VOLUME_NO_POINTS_GRAY',
   MASK2D_NOT_VISIBLE: 'MASK2D_NOT_VISIBLE',
@@ -104,6 +107,8 @@ export interface ErrorParamsByCode {
   MASK2D_ENCLOSES_POLE: { id: string };
   /** dataset はデータセットのフォルダ名、index はパノラマの番号。 */
   MASK2D_TARGET_NOT_FOUND: { id: string; dataset: string; index: number };
+  /** 点群の blur・mosaic のボクセルが上限を超える(詳細設計 §4.17.1)。limit は上限の数、strengthCm はボクセルの一辺(cm)。 */
+  VOXEL_LIMIT: { id: string; name: string; limit: number; strengthCm: number };
   ABORTED: Record<string, never>;
   /** message は cause の message(無ければ空文字)。 */
   INTERNAL: { message: string };
@@ -126,6 +131,10 @@ export interface WarningParamsByCode {
   MASK2D_NVR_MISSING: { id: string; dataset: string; panorama: string; entry: string };
   /** 書き終えた後。panorama が blur で、どのパノラマにも対象の画素を持たなかった。 */
   VOLUME_NOT_VISIBLE: { id: string; name: string };
+  /** 開いた後。前の形の点群の処理を読み替えた(volumes は読み替えたボリュームの数。詳細設計 §2.6)。 */
+  PROJECT_LEGACY_MIGRATED: { volumes: number };
+  /** PROJECT_LEGACY_MIGRATED に加えて、パノラマの塗りつぶしの色が平均色に変わった。 */
+  PROJECT_LEGACY_MIGRATED_PANO_FILL: { volumes: number };
   /** 書き終えた後。八分木の点が中に 1 つも無かった(average で灰色にしたときは VOLUME_NO_POINTS_GRAY)。 */
   VOLUME_NO_POINTS: { id: string; name: string };
   VOLUME_NO_POINTS_GRAY: { id: string; name: string };

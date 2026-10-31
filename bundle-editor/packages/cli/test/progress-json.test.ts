@@ -1,4 +1,4 @@
-// export の --progress-json の行(詳細設計 §3.5.1・§4.11。test-unit/cli-edit.yml の UT-640〜UT-642)。
+// export の --progress-json の行(詳細設計 §3.5.1・§4.11。test-unit/cli-edit.yml の UT-640〜UT-642、test-unit/cli.yml の UT-901)。
 // main に引数の列を渡し、標準出力・標準エラーの受け手を差し替えて行を見る。UT-640・UT-642 b は core の exportBundle を差し替え、
 // UT-641・UT-642 a・c は本物の exportBundle を合成 bundle M で通す。
 import { existsSync, readdirSync } from 'node:fs';
@@ -185,5 +185,41 @@ describe('UT-642 --progress-json で終了コード 2 のときは error の行�
     const lines = jsonLinesOf(stderr.text);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ t: 'error', code: 'INTERNAL' });
+  });
+});
+
+describe('UT-901 VOXEL_LIMIT は辞書の文言に params を差し込んで 2 で終わり、--progress-json では error の行になり、段階名 aggregate は「色の集計」', () => {
+  const params = { id: 'V1', name: '柱1', limit: 2000000, strengthCm: 2 };
+  const throwing = async (options: ExportOptions): Promise<ExportResult> => {
+    options.onProgress?.({ phase: 'aggregate', done: 1, total: 4, entry: 'd0/cloud/octree.bin' });
+    throw new core.BundleEditorError(core.ERROR_CODES.VOXEL_LIMIT, params);
+  };
+
+  it('UT-901 1. a は 2 で、標準エラーに辞書の文言(柱1 と 2 cm)があり、標準出力は空', async () => {
+    exportMock.mockImplementationOnce(throwing);
+    const stdout = new Collector();
+    const stderr = new Collector();
+    const code = await main(['export', 'in.bundle', '--project', 'p', '-o', 'out.bundle'], { stdout, stderr });
+    expect(code).toBe(2);
+    const message = t('error.VOXEL_LIMIT', params);
+    expect(stderr.text).toContain(message);
+    expect(message).toContain('柱1');
+    expect(message).toContain('2 cm');
+    expect(stdout.text).toBe('');
+  });
+
+  it('UT-901 2. b は 2 で、最後の行が error { code: VOXEL_LIMIT, params }', async () => {
+    exportMock.mockImplementationOnce(throwing);
+    const stderr = new Collector();
+    const code = await main(['export', 'in.bundle', '--project', 'p', '-o', 'out.bundle', '--json', '--progress-json'], { stdout: new Collector(), stderr });
+    expect(code).toBe(2);
+    const last = jsonLinesOf(stderr.text).at(-1)!;
+    expect(last['t']).toBe('error');
+    expect(last['code']).toBe('VOXEL_LIMIT');
+    expect(last['params']).toEqual(params);
+  });
+
+  it('UT-901 3. 段階名 aggregate は「色の集計」', () => {
+    expect(t('progress.aggregate')).toBe('色の集計');
   });
 });

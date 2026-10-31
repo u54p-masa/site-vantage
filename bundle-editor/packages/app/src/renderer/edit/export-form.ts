@@ -1,28 +1,34 @@
 // 書き出しのダイアログの値(詳細設計 §4.26・§5.25・機能設計 §2.26)。初期値・強さの既定の切り替え・設定の書き込み・既定の出力先・
 // 進捗のエントリ名から表示名と番号を引く。既定値は core の EXPORT_DEFAULTS を幾何の入口から読む(2 か所目を持たない)。
-import { EXPORT_DEFAULTS, resolveExportSettings, type CloudColorMode, type PanoramaMethod, type ProjectExport } from '@bundle-editor/core/geometry';
+// 書き込みの規則は blur-settings.ts の writeBlurSettings を共有する(道具の行・属性の欄と同じ。詳細設計 §2.19)。
+import { EXPORT_DEFAULTS, resolveExportSettings, type PanoramaMethod, type ProjectExport } from '@bundle-editor/core/geometry';
 import type { BundleSummary } from '../../shared/summary.ts';
+import { strengthAfterSwitch, writeBlurSettings, type FillColorValue } from './blur-settings.ts';
 
 export interface ExportForm {
   readonly method: PanoramaMethod;
   /** 強さ(塗りつぶしでは使わないが、前の値を持つ)。 */
   readonly strengthDeg: number;
-  readonly color: CloudColorMode;
+  /** 塗りつぶしの色(小文字の `#rrggbb` か `average`)。null は省いた状態(塗るのは既定の灰色)。 */
+  readonly fillColor: FillColorValue | null;
+  /** 点群のぼかしの強さ(cm)。 */
+  readonly strengthCm: number;
 }
 
-/** 方式の既定の強さ(塗りつぶしは持たない)。 */
-function defaultStrength(method: PanoramaMethod): number | null {
-  return method === 'fill' ? null : EXPORT_DEFAULTS.panorama.strengthDeg[method];
-}
-
-/** 初期値: プロジェクトの書き出し設定(省いた項目は既定値)。塗りつぶしの強さは既定の方式の既定値。 */
+/** 初期値: プロジェクトの書き出し設定(省いた項目は既定値)。塗りつぶしの強さは既定の方式の既定値。塗りつぶしの色は省いた状態を区別して持つ。 */
 export function initialExportForm(value: ProjectExport): ExportForm {
   const resolved = resolveExportSettings(value);
   return {
     method: resolved.panorama.method,
     strengthDeg: resolved.panorama.strengthDeg ?? value.panorama?.strengthDeg ?? EXPORT_DEFAULTS.panorama.strengthDeg[EXPORT_DEFAULTS.panorama.method],
-    color: resolved.pointCloud.color,
+    fillColor: value.panorama?.fillColor?.toLowerCase() ?? null,
+    strengthCm: resolved.pointCloud.strengthCm,
   };
+}
+
+/** フォームの塗りつぶしの色の解決した値(省いた状態は既定の灰色)。 */
+export function formFillColor(form: ExportForm): FillColorValue {
+  return form.fillColor ?? EXPORT_DEFAULTS.panorama.fillColor;
 }
 
 /** 隠れの余裕(プロジェクトの値か既定値。画面では変えない)。 */
@@ -30,12 +36,9 @@ export function occlusionOf(value: ProjectExport): { readonly marginPx: number; 
   return resolveExportSettings(value).occlusion;
 }
 
-/** 方式を変える。強さが前の方式の既定値のままなら新しい方式の既定値に替える。 */
+/** 方式を変える。強さが前の方式の既定値のままなら新しい方式の既定値に替える(blur-settings.ts と同じ規則)。 */
 export function switchMethod(form: ExportForm, method: PanoramaMethod): ExportForm {
-  const before = defaultStrength(form.method);
-  const after = defaultStrength(method);
-  const strengthDeg = before !== null && after !== null && form.strengthDeg === before ? after : form.strengthDeg;
-  return { ...form, method, strengthDeg };
+  return { ...form, method, strengthDeg: strengthAfterSwitch(form.method, method, form.strengthDeg) };
 }
 
 /** 強さを押せるか(塗りつぶしでは押せない)。 */
@@ -44,19 +47,23 @@ export function strengthEnabled(form: ExportForm): boolean {
 }
 
 /**
- * 3 つの設定(方式・強さ・点群の色)を書き出し設定に書き込む。ほかの項目(隠れの余裕・知らない項目)は同じ参照のまま渡す。
- * 塗りつぶしは強さを書かない(持っていた値は残す)。
+ * 4 つの設定(方式・強さ・塗りつぶしの色・点群のぼかしの強さ)を書き出し設定に書き込む(blur-settings.ts の writeBlurSettings の規則。
+ * 変わらない項目は書かない。ほかの項目(隠れの余裕・知らない項目)は同じ参照のまま渡す)。塗りつぶしは強さを書かない(持っていた値は残す)。
  */
 export function writeExportForm(value: ProjectExport, form: ExportForm): ProjectExport {
-  const panorama = form.method === 'fill' ? { ...value.panorama, method: form.method } : { ...value.panorama, method: form.method, strengthDeg: form.strengthDeg };
-  return { ...value, panorama, pointCloud: { ...value.pointCloud, color: form.color } };
+  return writeBlurSettings(value, {
+    method: form.method,
+    ...(form.method === 'fill' ? {} : { strengthDeg: form.strengthDeg }),
+    fillColor: form.fillColor,
+    strengthCm: form.strengthCm,
+  });
 }
 
-/** 設定を変えたか(書き込むと値が変わるか)。 */
+/** 設定を変えたか(4 つの解決した値で比べる)。 */
 export function formChanged(value: ProjectExport, form: ExportForm): boolean {
   const a = resolveExportSettings(value);
   const b = resolveExportSettings(writeExportForm(value, form));
-  return JSON.stringify(a) !== JSON.stringify(b);
+  return JSON.stringify([a.panorama, a.pointCloud]) !== JSON.stringify([b.panorama, b.pointCloud]);
 }
 
 /** 書き出すボタンの文言のキー: 未保存の変更があるか設定を変えたら「保存して書き出す」。 */

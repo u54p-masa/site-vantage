@@ -6,7 +6,8 @@ import { EditHistory } from '../../../src/renderer/edit/edit-history.ts';
 import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
 import { EditStore, toolFitsMode, type EditTool } from '../../../src/renderer/services/edit-store.service.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
-import { A, B, v0 } from '../edit/fixtures.ts';
+import { A, B, M, t, v0 } from '../edit/fixtures.ts';
+import { dragMask2d } from '../../../src/renderer/edit/handles.ts';
 import { fakeProjectDeps } from './fakes.ts';
 
 const P = '/d/s.mask.json';
@@ -15,9 +16,9 @@ const C_SHAPE = { type: 'rect', center: [5, 5], width: 1, depth: 1, rotationDeg:
 
 function world(value: ProjectValue = v0()) {
   let n = 0;
-  const f = fakeProjectDeps({ projectOpen: async () => ({ kind: 'opened', defaultPath: P, path: P, value }) , openProjectDialog: async () => P });
+  const f = fakeProjectDeps({ projectOpen: async () => ({ kind: 'opened', defaultPath: P, path: P, value, migration: null }) , openProjectDialog: async () => P });
   const project = new ProjectStore(f.deps);
-  project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value }, '/d/s.bundle', SOURCE);
+  project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value, migration: null }, '/d/s.bundle', SOURCE);
   const history = new EditHistory();
   const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', newId: () => `id-${++n}`, history });
   const v = () => edit.value() as ProjectValue;
@@ -107,7 +108,7 @@ describe('UT-607 EditStore は書き出し中(readOnly)に操作を受けず、c
     const opens: [string, (w: ReturnType<typeof world>) => Promise<unknown> | void][] = [
       ['BundleSession の開く', (w) => {
         w.project.clear();
-        w.project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0() }, '/d/s.bundle', SOURCE);
+        w.project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0(), migration: null }, '/d/s.bundle', SOURCE);
       }],
       ['ProjectStore の開く', (w) => w.project.openFromDialog()],
       ['新規', (w) => w.project.newProject()],
@@ -148,7 +149,7 @@ describe('UT-607 EditStore は書き出し中(readOnly)に操作を受けず、c
     w.edit.highlight.set(true);
     w.edit.preview.set(true);
     w.project.clear();
-    w.project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0() }, '/d/s.bundle', SOURCE);
+    w.project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0(), migration: null }, '/d/s.bundle', SOURCE);
     expect([w.edit.tool(), w.edit.selection(), w.edit.preview(), w.edit.highlight()]).toEqual(['select', null, false, false]);
   });
 });
@@ -258,7 +259,7 @@ describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無�
   it('UT-W177 1. 履歴と id を渡さなければ自前の履歴と UUID で足し、やり直せる間だけ canRedo', () => {
     const f = fakeProjectDeps();
     const project = new ProjectStore(f.deps);
-    project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0() }, '/d/s.bundle', SOURCE);
+    project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0(), migration: null }, '/d/s.bundle', SOURCE);
     const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
     const c = edit.addVolume(C_SHAPE, 0)!;
     expect(c.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -498,5 +499,65 @@ describe('UT-709 矩形の armed・pressed は Esc と道具の切り替えで�
     w.edit.releaseRect([20, 40], true);
     expect(w.v().masks2d.slice(count).map((m) => [m.target, m.shape])).toEqual([[{ dataset: 'ds-a', index: 2 }, { type: 'rect', latMin: 10, latMax: 20, lonMin: 30, lonMax: 40 }]]);
     expect(push).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---- 続けて読む経度(正距円筒の表示。詳細設計 §4.40。test-unit/app-pano-equirect.yml の UT-872) ----
+
+describe('UT-872 EditStore は写しの口の経度の持ち方を矩形・多角形・ドラッグへ渡し、続の経度の差の拒否は閉じる 3 つの入口すべてで知らせの行に出す', () => {
+  const P_TARGET = { dataset: 'ds-a', index: 3 };
+  const setup = () => {
+    const w = world();
+    w.edit.setMask2dTarget(() => P_TARGET);
+    const push = vi.spyOn(w.history, 'push');
+    return { ...w, push };
+  };
+  const NOTICE = t('edit.rejectLonSpan');
+  it('UT-872 1. 矩形の 2 回クリック', () => {
+    const w = setup();
+    w.edit.setTool('maskRect');
+    w.edit.beginRect('mask2d', [10, 170], 0, 'continuous');
+    w.edit.releaseRect([10, 170], true);
+    w.edit.beginRect('mask2d', [20, 200], 0, 'continuous');
+    const added = w.edit.releaseRect([20, 200], true);
+    expect(added).toMatchObject({ target: P_TARGET, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -160 } });
+    expect(w.push).toHaveBeenCalledTimes(1);
+  });
+  it('UT-872 2. 多角形の経度の差は閉じる 3 つの入口すべてで拒み、知らせの行に出す', () => {
+    expect(NOTICE.length).toBeGreaterThan(0);
+    for (const close of ['enter', 'closePolygon', 'first'] as const) {
+      const w = setup();
+      w.edit.setTool('maskPolygon');
+      for (const p of [[0, 0], [10, 100], [20, 200]] as const) w.edit.clickPolygon('mask2d', [p[0], p[1]], Number.POSITIVE_INFINITY, 0, 'continuous');
+      if (close === 'enter') w.edit.handleKey({ key: 'Enter', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false } as never);
+      else if (close === 'closePolygon') w.edit.closePolygon();
+      else w.edit.clickPolygon('mask2d', [0, 0], 0, 0, 'continuous');
+      expect(w.v().masks2d.length, close).toBe(1);
+      const p = w.edit.placing();
+      expect(p?.kind === 'polygon' ? p.draft.points.length : -1, close).toBe(3);
+      expect(w.edit.notice(), close).toBe('lonSpan');
+      expect(w.push).not.toHaveBeenCalled();
+    }
+    const c = setup();
+    c.edit.setTool('maskPolygon');
+    c.edit.clickPolygon('mask2d', [0, 0], Number.POSITIVE_INFINITY, 0, 'continuous');
+    c.edit.clickPolygon('mask2d', [10, 180], Number.POSITIVE_INFINITY, 0, 'continuous');
+    const p = c.edit.placing();
+    expect(p?.kind === 'polygon' ? p.draft.points.length : -1).toBe(1);
+    expect(c.edit.notice()).toBe('lonSpan');
+  });
+  it('UT-872 3. 本体のドラッグと短の多角形', () => {
+    const w = setup();
+    expect(w.edit.beginDrag('M', { kind: 'body' })).toBe(true);
+    w.edit.dragTo(dragMask2d(M, { kind: 'body' }, [15, 35], [15, -365], 'continuous'));
+    w.edit.endDrag();
+    expect(w.v().masks2d.find((m) => m.id === 'M')?.shape).toMatchObject({ lonMin: -10, lonMax: 0 });
+    expect(w.push).toHaveBeenCalledTimes(1);
+    const e = setup();
+    e.edit.setTool('maskPolygon');
+    e.edit.clickPolygon('mask2d', [0, 170], Number.POSITIVE_INFINITY);
+    e.edit.clickPolygon('mask2d', [10, -170], Number.POSITIVE_INFINITY);
+    const q = e.edit.placing();
+    expect(q?.kind === 'polygon' ? q.draft.points.length : -1).toBe(2);
   });
 });

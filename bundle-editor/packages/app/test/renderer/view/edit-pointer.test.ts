@@ -1,10 +1,11 @@
-// renderer/view/edit-pointer.ts(詳細設計 §2.11・§4.27。test-unit/app-edit.yml の UT-W165、app-edit-branches.yml の UT-W191、app-edit-draft.yml の UT-W220)。
+// renderer/view/edit-pointer.ts(詳細設計 §2.11・§4.27・§4.32.2。test-unit/app-edit.yml の UT-W165、app-edit-branches.yml の UT-W191、app-edit-draft.yml の UT-W220、
+// app-cloud-camera.yml の UT-782・UT-W264)。UT-W165・UT-W191 は修飾キーなし・書き出し中でない・クロップのハンドルに当たらない前提。
 import { describe, expect, it, vi } from 'vitest';
 import { CLICK_PX } from '../../../src/renderer/edit/placement.ts';
 import type { EditTool } from '../../../src/renderer/services/edit-store.service.ts';
-import { EditPointer, type PointerTarget } from '../../../src/renderer/view/edit-pointer.ts';
+import { EditPointer, type PointerModifiers, type PointerTarget } from '../../../src/renderer/view/edit-pointer.ts';
 
-function world(tool: EditTool, onHandle: boolean, placing = false) {
+function world(tool: EditTool, onHandle: boolean, placing = false, options: { readonly onCrop?: boolean; readonly readOnly?: boolean } = {}) {
   const log: string[] = [];
   const target = (name: string): PointerTarget => ({
     down: (_x, _y, b) => log.push(`${name}.down ${b}`),
@@ -13,6 +14,7 @@ function world(tool: EditTool, onHandle: boolean, placing = false) {
   });
   const pointer = new EditPointer({
     tool: () => tool,
+    readOnly: () => options.readOnly === true,
     placing: () => placing,
     hitsHandle: () => onHandle,
     handle: target('handle'),
@@ -20,6 +22,8 @@ function world(tool: EditTool, onHandle: boolean, placing = false) {
     polygonClick: () => log.push('polygon.click'),
     selectClick: () => log.push('select.click'),
     look: target('look'),
+    hitsCrop: () => options.onCrop === true,
+    crop: target('crop'),
   });
   return { pointer, log };
 }
@@ -129,6 +133,9 @@ describe('UT-W220 クリックの閾値は placement.ts の 1 つの定数を矩
         const t = (name: string): PointerTarget => ({ down: () => log.push(`${name}.down`), move: () => log.push(`${name}.move`), up: () => log.push(`${name}.up`) });
         const p = new Mocked({
           tool: () => tool,
+          readOnly: () => false,
+          hitsCrop: () => false,
+          crop: t('crop'),
           placing: () => false,
           hitsHandle: () => false,
           handle: t('handle'),
@@ -151,6 +158,66 @@ describe('UT-W220 クリックの閾値は placement.ts の 1 つの定数を矩
     } finally {
       vi.doUnmock('../../../src/renderer/edit/placement.ts');
       vi.resetModules();
+    }
+  });
+});
+
+/** 押して離した時の行き先(押す前の route ではなく、押した直後の route)。 */
+function routeOf(tool: EditTool, onHandle: boolean, mods: PointerModifiers, options: { readonly onCrop?: boolean; readonly readOnly?: boolean } = {}, button = 0) {
+  const w = world(tool, onHandle, false, options);
+  w.pointer.down(0, 0, button, mods);
+  const route = w.pointer.route;
+  w.pointer.up(0, 0);
+  return { route, log: w.log };
+}
+
+describe('UT-782 EditPointer は Shift・Ctrl の左を視点の操作に、Alt の左を矩形の道具のときだけ視点の操作にし、選ぶ道具ではクロップのハンドルを受け、書き出し中は編集の行き先だけを外す', () => {
+  it('UT-782 1. a・b・c 修飾キー', () => {
+    expect(['shift', 'ctrl', 'alt'].map((m) => routeOf('select', true, { [m]: true }).route)).toEqual(['look', 'look', 'handle']);
+    expect([{}, { alt: true }, { shift: true }].map((m) => routeOf('volumeRect', false, m).route)).toEqual(['rect', 'look', 'look']);
+    expect([{ alt: true }, { shift: true }].map((m) => routeOf('maskPolygon', false, m).route)).toEqual(['polygon', 'look']);
+  });
+
+  it('UT-782 2. d・e クロップのハンドル', () => {
+    expect((['select', 'volumeRect', 'volumePolygon'] as const).map((t) => routeOf(t, false, {}, { onCrop: true }).route)).toEqual(['crop', 'rect', 'polygon']);
+    expect(routeOf('select', true, {}, { onCrop: true }).route).toBe('handle');
+  });
+
+  it('UT-782 3. f 書き出し中', () => {
+    const a = routeOf('select', true, {}, { readOnly: true });
+    expect(a.route).toBe('look');
+    expect(a.log).toEqual(['look.down 0', 'look.up']);
+    expect(routeOf('select', false, {}, { onCrop: true, readOnly: true }).route).toBe('crop');
+    expect(routeOf('volumeRect', false, {}, { readOnly: true }).route).toBe('look');
+  });
+
+  it('UT-782 4. crop の行き先は押す・動かす・離すがクロップの口だけへ届く', () => {
+    const w = world('select', false, false, { onCrop: true });
+    w.pointer.down(0, 0, 0);
+    w.pointer.move(10, 0);
+    w.pointer.up(10, 0);
+    expect(w.log).toEqual(['crop.down 0', 'crop.move', 'crop.up']);
+  });
+});
+
+describe('UT-W264 EditPointer の修飾キーとクロップの残りの枝: Ctrl の矩形の道具、Alt の選ぶ道具のハンドル、書き出し中の多角形、右と中のボタン', () => {
+  it('UT-W264 1. a・b', () => {
+    expect(routeOf('volumeRect', false, { ctrl: true }).route).toBe('look');
+    expect(routeOf('select', true, { alt: true }).route).toBe('handle');
+  });
+
+  it('UT-W264 2. c 書き出し中の多角形は look で、多角形のクリックを出さない', () => {
+    const c = routeOf('volumePolygon', false, {}, { readOnly: true });
+    expect(c.route).toBe('look');
+    expect(c.log).not.toContain('polygon.click');
+  });
+
+  it('UT-W264 3. d 右と中はハンドルの上でも look・e 修飾キーの引数を省くと修飾キーなしと同じ', () => {
+    for (const button of [1, 2]) expect(routeOf('select', true, {}, { onCrop: true }, button).route).toBe('look');
+    for (const tool of ['select', 'volumeRect', 'maskPolygon'] as const) {
+      const w = world(tool, false);
+      w.pointer.down(0, 0, 0);
+      expect(w.pointer.route).toBe(routeOf(tool, false, {}).route);
     }
   });
 });

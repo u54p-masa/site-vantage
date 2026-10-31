@@ -59,13 +59,31 @@ export const APP_WARNING_CODES = {
   SITE_MAP_INFO_UNREADABLE: 'SITE_MAP_INFO_UNREADABLE',
   /** サイト地図を諦めた階(floor の表示名と原因の code。レンダラが 1 階 1 回だけ一覧に足す。§5.16)。 */
   SITE_MAP_UNREADABLE: 'SITE_MAP_UNREADABLE',
+  /** 前の形のプロジェクトの点群の処理を読み替えた(volumes。開いたときに ProjectStore が状態の欄の警告へ出す。§5.37)。 */
+  PROJECT_MIGRATED: 'PROJECT_MIGRATED',
+  /** PROJECT_MIGRATED に加えて、パノラマの塗りつぶしの色が平均色に変わった。 */
+  PROJECT_MIGRATED_PANO_FILL: 'PROJECT_MIGRATED_PANO_FILL',
 } as const;
 export type AppWarningCode = keyof typeof APP_WARNING_CODES;
+
+/** 前の形のプロジェクトの読み替えの結果(core の ProjectMigration と同じ形)。 */
+export interface ProjectMigrationState {
+  readonly volumes: number;
+  readonly panoramaFill: boolean;
+}
 
 /** プロジェクトの状態(どれも隣のパスを添える)。 */
 export type ProjectState =
   | { readonly kind: 'none'; readonly defaultPath: string }
-  | { readonly kind: 'opened'; readonly defaultPath: string; readonly path: string; readonly value: unknown }
+  | {
+      readonly kind: 'opened';
+      readonly defaultPath: string;
+      readonly path: string;
+      /** 前の形を読み替えた後の値(§5.37)。 */
+      readonly value: unknown;
+      /** 読み替えの結果(読み替えたボリュームの数とパノラマの塗りつぶしの色が変わったか。無ければ null)。 */
+      readonly migration: ProjectMigrationState | null;
+    }
   | { readonly kind: 'mismatch'; readonly defaultPath: string; readonly path: string; readonly fields: readonly ('fileName' | 'size' | 'serial')[] }
   | { readonly kind: 'invalid'; readonly defaultPath: string; readonly path: string; readonly error: ProtocolError };
 

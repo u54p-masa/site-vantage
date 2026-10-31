@@ -331,13 +331,19 @@ describe('UT-155 ThreadPool で回した roundtrip は InlinePool と同じ結�
   });
 });
 
-/** 合成 bundle K とマスク一式に、d0・d1 の点を含む average の色のぼかしの柱 V4 を足したプロジェクトを置く(出力は名前で分ける)。 */
-async function placeMaskExport(made: MaskBundle, masks2dOnly = false): Promise<{ input: string; project: string }> {
+/**
+ * 合成 bundle K とマスク一式に、d0・d1 の点を含む fill の柱 V4(fillColor average)と、d0・d1 の点と d0 の PLY の頂点を含む
+ * blur の柱 V5・mosaic の柱 V6 を足したプロジェクトを置く(PLY の頂点は (9.8, 0.1, 0.3) が V1 で切られ、(12.25, 1.5, 3) を V5 が塗る)(出力は名前で分ける)。blur・mosaic を外すと UT-W91 の a(fill の柱だけを足したマスク一式)。
+ */
+async function placeMaskExport(made: MaskBundle, masks2dOnly = false, voxels = true): Promise<{ input: string; project: string }> {
   const { V1, V2, M1 } = maskSetK();
-  const V4 = prismVolume('V4', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: 'blurColor', panorama: 'none' });
+  const V4 = prismVolume('V4', [-1, 3], [-1, 9], [-0.5, 0.5], { pointCloud: 'fill', panorama: 'none' });
+  const V5 = prismVolume('V5', [-1, 12.5], [-1, 9], [-0.5, 3.5], { pointCloud: 'blur', panorama: 'none' });
+  const V6 = prismVolume('V6', [-1, 12.5], [-1, 9], [-0.5, 4.5], { pointCloud: 'mosaic', panorama: 'none' });
   const value = makeMaskProject({
     source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' },
-    ...(masks2dOnly ? { masks2d: [M1] } : { volumes: [V1, V2, V4], masks2d: [M1] }),
+    export: { panorama: { fillColor: 'average' }, pointCloud: { strengthCm: 25 } },
+    ...(masks2dOnly ? { masks2d: [M1] } : { volumes: voxels ? [V1, V2, V4, V5, V6] : [V1, V2, V4], masks2d: [M1] }),
   });
   return { input: await dir.write('in.bundle', made.bytes), project: await dir.write('p.mask.json', maskProjectText(value)) };
 }
@@ -353,6 +359,9 @@ describe('UT-310 マスクの書き出しは ThreadPool の jobs 1・2 と Inlin
     const c = await exportBundle({ input, project, output: out('c'), workDir: dir.path, jobs: 2 });
     expect(a.report.panoramas.length).toBeGreaterThan(0);
     expect(a.report.pointClouds.length).toBeGreaterThan(0);
+    // blur・mosaic の柱が八分木の点と PLY の頂点を塗っている(集計と塗りの経路を通っている)。
+    expect(a.report.volumes.filter((v) => v.id === 'V5' || v.id === 'V6').map((v) => v.paintedPoints > 0)).toEqual([true, true]);
+    expect(a.report.volumes.find((v) => v.id === 'V5')?.paintedPlyVertices).toBe(1);
     expect(pick(b)).toEqual(pick(a));
     expect(pick(c)).toEqual(pick(a));
     const hash = await sha256(out('a'));
@@ -377,7 +386,7 @@ describe('UT-310 マスクの書き出しは ThreadPool の jobs 1・2 と Inlin
 describe('UT-W91 プールは集計の前に 1 度だけ作り、続く書き出しのループが同じ worker を使う', () => {
   it('UT-W91 1. a(集計あり)・b(2D マスクだけ)とも jobs 2 で生成は 2 回、a は aggregate の 1 回目の時点で 2 回', async () => {
     const made = await makeMaskBundle();
-    const a = await placeMaskExport(made);
+    const a = await placeMaskExport(made, false, false);
     let atAggregate: number | null = null;
     await exportBundle({
       ...a,
@@ -394,4 +403,41 @@ describe('UT-W91 プールは集計の前に 1 度だけ作り、続く書き出
     await exportBundle({ ...b, output: join(dir.path, 'b.bundle'), workDir: dir.path, jobs: 2 });
     expect(created.length).toBe(2);
   });
+});
+
+describe('UT-W324 ボクセルの色の表は SharedArrayBuffer の上に 1 つだけ作り、塗りの仕事へ写さずに同じものを渡す', () => {
+  it('UT-W324 1・2. octreeNodeMask・plyMask の塗り方の表の buffer が SharedArrayBuffer で全部の仕事で同じ、出力が inline と一致する', async () => {
+    const made = await makeMaskBundle();
+    const value = makeMaskProject({
+      source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' },
+      // d0 の全ノードを囲み、d0 の PLY の頂点(サイト (9.8, 0.1, 0.3)・(12.25, 1.5, 3))を含む blur の柱。
+      volumes: [prismVolume('B', [-2, 16], [-6, 12], [-6, 12], { pointCloud: 'blur', panorama: 'none' })],
+      export: { pointCloud: { strengthCm: 30 } },
+    });
+    const input = await dir.write('in.bundle', made.bytes);
+    const project = await dir.write('p.mask.json', maskProjectText(value));
+    const pool = new ThreadPool(2);
+    const buffers: ArrayBufferLike[] = [];
+    let masked = 0;
+    const run = pool.run.bind(pool);
+    vi.spyOn(pool, 'run').mockImplementation((task, transfer) => {
+      if (task.kind === 'octreeNodeMask' || task.kind === 'plyMask') {
+        masked++;
+        for (const paint of task.paints) if (paint?.kind === 'voxel') buffers.push(paint.table.keys.buffer, paint.table.colors.buffer);
+      }
+      return run(task, transfer);
+    });
+    try {
+      await exportBundle({ input, project, output: join(dir.path, 't.bundle'), workDir: dir.path, pool });
+    } finally {
+      await pool.close();
+    }
+    expect(masked).toBeGreaterThan(2);
+    expect(buffers).toHaveLength(masked * 2);
+    expect(buffers.every((b) => b instanceof SharedArrayBuffer)).toBe(true);
+    expect(new Set(buffers.filter((_, i) => i % 2 === 0)).size).toBe(1);
+    expect(new Set(buffers.filter((_, i) => i % 2 === 1)).size).toBe(1);
+    await exportBundle({ input, project, output: join(dir.path, 'i.bundle'), workDir: dir.path, pool: 'inline' });
+    expect(await sha256(join(dir.path, 't.bundle'))).toBe(await sha256(join(dir.path, 'i.bundle')));
+  }, 30_000);
 });

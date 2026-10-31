@@ -9,7 +9,9 @@ import {
   halfDiagonal,
   pixelOfDirection,
   regionCell,
+  regionBounds,
   regionCone,
+  type RegionBounds,
   regionOrigin,
   visibleRegions,
   type Vec3,
@@ -206,5 +208,96 @@ describe('UT-570 pano-geometry の方向と画素は core の幾何の入口と�
     const n = Math.hypot(0.1, -0.3, 0.5, 0.8);
     const q = [0.8 / n, 0.1 / n, -0.3 / n, 0.5 / n] as const;
     expectVec(rotateByQuatInverse(q, rotateByQuat(q, [1, 2, 3])), [1, 2, 3]);
+  });
+});
+
+// ---- 区画の外接(正距円筒の表示。詳細設計 §4.38。test-unit/app-pano-equirect.yml の UT-863〜UT-865) ----
+
+/** 外接 b が期待 [latMin, latMax, lonMin, lonMax] を各端で外へ 0 より大きく 1° 以下だけ広げた値か(lockLon は経度をちょうどで見る)。 */
+function widened(b: RegionBounds, want: readonly [number, number, number, number], lockLat: readonly boolean[] = [false, false], lockLon = false): void {
+  const out = [want[0] - b.latMin, b.latMax - want[1], want[2] - b.lonMin, b.lonMax - want[3]];
+  out.forEach((d, i) => {
+    const locked = i < 2 ? lockLat[i] === true : lockLon;
+    if (locked) expect(Math.abs(d), `端 ${i}`).toBeLessThan(5e-5);
+    else {
+      expect(d, `端 ${i}`).toBeGreaterThan(0);
+      expect(d, `端 ${i}`).toBeLessThanOrEqual(1 + 5e-5);
+    }
+  });
+}
+
+describe('UT-863 正距円筒の区画の外接は経度 45° × 緯度 45° の長方形そのもので、32 区画すべてが式と完全一致する', () => {
+  it('UT-863 1・2', () => {
+    for (let m = 0; m < 32; m++) {
+      const c = m % 8;
+      const r = Math.floor(m / 8);
+      expect(regionBounds('equirect', m)).toEqual({ latMin: 45 - 45 * r, latMax: 90 - 45 * r, lonMin: 135 - 45 * c, lonMax: 180 - 45 * c });
+    }
+    expect(regionBounds('equirect', 0)).toEqual({ latMin: 45, latMax: 90, lonMin: 135, lonMax: 180 });
+    expect(regionBounds('equirect', 12)).toEqual({ latMin: 0, latMax: 45, lonMin: -45, lonMax: 0 });
+    expect(regionBounds('equirect', 31)).toEqual({ latMin: -90, latMax: -45, lonMin: -180, lonMax: -135 });
+    for (let m = 0; m < 32; m++) {
+      const b = regionBounds('equirect', m);
+      expect(b.lonMax - b.lonMin).toBe(45);
+      expect(b.lonMin >= -180 && b.lonMax <= 180).toBe(true);
+    }
+  });
+});
+
+describe('UT-864 キューブの横の 4 面の区画の外接は、縁の方向の緯度経度の外接にわずかな余白を足したもの', () => {
+  it('UT-864 1〜3', () => {
+    const lat: Record<number, [number, number]> = { 0: [19.4712, 45], 1: [0, 26.5651], 2: [-26.5651, 0], 3: [-45, -19.4712] };
+    const lon: Record<string, [number, number]> = {
+      '0,0': [0, 45],
+      '0,1': [-45, 0],
+      '1,0': [-180, -135],
+      '1,1': [135, 180],
+      '2,0': [90, 135],
+      '2,1': [45, 90],
+      '3,0': [-90, -45],
+      '3,1': [-135, -90],
+    };
+    for (let f = 0; f < 4; f++) {
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 2; c++) {
+          const b = regionBounds('cubemap', 8 * f + 2 * r + c);
+          const la = lat[r]!;
+          const lo = lon[`${f},${c}`]!;
+          // 赤道に接する端(緯度 0)も外へ広げる。
+          widened(b, [la[0], la[1], lo[0], lo[1]]);
+          expect(b.lonMax - b.lonMin).toBeLessThan(360);
+        }
+      }
+    }
+  });
+});
+
+describe('UT-865 キューブの上・下の面は面の中央を角に持つ 4 区画ずつを経度の全幅にし、継ぎ目に接する区画だけ外接が ±180 をはみ出す', () => {
+  it('UT-865 1〜3', () => {
+    for (const m of [34, 35, 36, 37]) widened(regionBounds('cubemap', m), [41.8103, 90, -180, 180], [false, true], true);
+    for (const m of [42, 43, 44, 45]) widened(regionBounds('cubemap', m), [-90, -41.8103, -180, 180], [true, false], true);
+    const up: [number, number] = [35.2644, 63.4349];
+    const down: [number, number] = [-63.4349, -35.2644];
+    const rows: [number, [number, number], [number, number]][] = [
+      [32, up, [116.5651, 180]],
+      [33, up, [-180, -116.5651]],
+      [38, up, [0, 63.4349]],
+      [39, up, [-63.4349, 0]],
+      [40, down, [0, 63.4349]],
+      [41, down, [-63.4349, 0]],
+      [46, down, [116.5651, 180]],
+      [47, down, [-180, -116.5651]],
+    ];
+    for (const [m, la, lo] of rows) widened(regionBounds('cubemap', m), [la[0], la[1], lo[0], lo[1]]);
+    const all = Array.from({ length: 48 }, (_, m) => ({ m, b: regionBounds('cubemap', m) }));
+    expect(new Set(all.filter((x) => x.b.lonMin === -180 && x.b.lonMax === 180).map((x) => x.m))).toEqual(new Set([34, 35, 36, 37, 42, 43, 44, 45]));
+    expect(new Set(all.filter((x) => x.b.lonMin < -180 || x.b.lonMax > 180).map((x) => x.m))).toEqual(new Set([8, 9, 10, 11, 12, 13, 14, 15, 32, 33, 46, 47]));
+  });
+});
+
+describe('UT-W311 区画の外接は範囲外の区画の番号を RangeError で拒む(test-unit/app-pano-equirect.yml)', () => {
+  it('UT-W311 1', () => {
+    for (const [format, m] of [['equirect', 32], ['cubemap', 48], ['equirect', -1], ['cubemap', 1.5]] as const) expect(() => regionBounds(format, m)).toThrow(RangeError);
+    expect(() => regionBounds('cubemap', 47)).not.toThrow();
   });
 });

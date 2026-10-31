@@ -19,7 +19,7 @@ describe('UT-571 volumeShapeKey は形・高さ・解決した隠れの設定だ
 
   it('UT-571 1. 名前・処理・キーの順・既定値と同じ隠れの設定では鍵が変わらない', () => {
     const reversed: Volume = { ...B, shape: { rotationDeg: 0, depth: 4, width: 2, center: [1, 2], type: 'rect' } };
-    for (const v of [{ ...B, name: '別' }, { ...B, pointCloud: 'blurColor' as const }, { ...B, panorama: 'none' as const }, reversed]) {
+    for (const v of [{ ...B, name: '別' }, { ...B, pointCloud: 'blur' as const }, { ...B, pointCloud: 'mosaic' as const }, { ...B, pointCloud: 'fill' as const }, { ...B, panorama: 'none' as const }, reversed]) {
       expect(volumeShapeKey(v, undefined)).toBe(base);
     }
     expect(volumeShapeKey(B, { marginPx: 2, toleranceM: 0.1 })).toBe(base);

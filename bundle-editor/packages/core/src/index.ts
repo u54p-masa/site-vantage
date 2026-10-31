@@ -50,8 +50,10 @@ export type { PlyContext, PlyElement, PlyHeader, PlyProperty, PlyType } from './
 export { MaskProject, defaultProjectPath, initProject } from './project/mask-project.ts';
 export { validateProject } from './project/schema.ts';
 export type { InitProjectOptions, InitProjectResult, ProjectSaveOptions, ProjectSourceInput } from './project/mask-project.ts';
+export type { ProjectMigration } from './project/migrate.ts';
 export type {
   CloudColorMode,
+  CloudProcess,
   Mask2d,
   Mask2dShape,
   Mask2dTarget,

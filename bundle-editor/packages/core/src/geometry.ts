@@ -14,7 +14,14 @@ export { enclosesPole, mask2dContains, unwrapLongitudes } from './mask/geometry.
 export { siteTransformOf } from './bundle/transform.ts';
 export { toSite, transformBox } from './mask/geometry.ts';
 // 書き出し設定・レポート
-export { EXPORT_DEFAULTS, resolveExportSettings, STRENGTH_DEG_MAX } from './mask/settings.ts';
+export {
+  EXPORT_DEFAULTS,
+  fillColorRgb,
+  resolveExportSettings,
+  STRENGTH_CM_MAX,
+  STRENGTH_CM_MIN,
+  STRENGTH_DEG_MAX,
+} from './mask/settings.ts';
 export { reportPathFor } from './mask/report.ts';
 
 export type { Mat3, Quat, SiteTransform, SiteTransformJson, Vec3 } from './bundle/transform.ts';
@@ -22,9 +29,10 @@ export type { ErrorCode, ErrorParams } from './errors.ts';
 export type { NvrFormat } from './nvr/layout.ts';
 export type { Cone } from './mask/geometry.ts';
 export type { FacePosition, LevelGeometry } from './mask/projection.ts';
-export type { Box3, ExportSettings, PlannedMask2d, PlannedVolume, Point2, Prism, SiteTransformValues, Sphere } from './mask/types.ts';
+export type { Box3, ExportSettings, PlannedMask2d, PlannedVolume, Point2, Prism, Rgb8, SiteTransformValues, Sphere } from './mask/types.ts';
 export type {
   CloudColorMode,
+  CloudProcess,
   Mask2d,
   Mask2dShape,
   Mask2dTarget,

@@ -649,7 +649,8 @@ export async function makeMaskBundle(options: MakeMaskBundleOptions = {}): Promi
 
 export interface MaskVolumeOptions {
   readonly name?: string;
-  readonly pointCloud?: 'cut' | 'blurColor';
+  /** 点群への処理。blurColor は前の形(読み替えの試験用)。 */
+  readonly pointCloud?: 'cut' | 'blur' | 'mosaic' | 'fill' | 'blurColor';
   readonly panorama?: 'blur' | 'none';
 }
 
@@ -752,13 +753,13 @@ export function maskProjectText(project: Record<string, unknown>): string {
 
 /**
  * 合成 bundle K に当てる「マスク一式」: V1(柱・cut・blur。d0 のパノラマ 0 の真下で d0 のデータセット座標 (0, 0, 0) の点を含む)・
- * V2(柱・blurColor・none。d1 のデータセット座標 (4, 4, 0)・(4, 4, 4) の色の違う 2 点を含む。平均色がどちらの点の色とも違う)・M1(2D 矩形。対象 d1 のパノラマ 1)。
+ * V2(柱・fill・none。塗りつぶしの色を average にすると平均色で塗る。d1 のデータセット座標 (4, 4, 0)・(4, 4, 4) の色の違う 2 点を含む。平均色がどちらの点の色とも違う)・M1(2D 矩形。対象 d1 のパノラマ 1)。
  * サイト座標は d0 が (10 − y, x, z)、d1 が (−x, 10 − y, z)。
  */
 export function maskSetK(): { readonly V1: Record<string, unknown>; readonly V2: Record<string, unknown>; readonly M1: Record<string, unknown> } {
   return {
     V1: prismVolume('V1', [9.5, 10.5], [-0.5, 0.5], [-0.5, 0.5], { name: '柱1', pointCloud: 'cut', panorama: 'blur' }),
-    V2: prismVolume('V2', [-4.5, -3.5], [5.5, 6.5], [-0.5, 4.5], { name: '柱2', pointCloud: 'blurColor', panorama: 'none' }),
+    V2: prismVolume('V2', [-4.5, -3.5], [5.5, 6.5], [-0.5, 4.5], { name: '柱2', pointCloud: 'fill', panorama: 'none' }),
     M1: rectMask2d('M1', { dataset: 'd1', index: 1 }, [-10, 10], [-10, 10]),
   };
 }
@@ -817,6 +818,8 @@ export interface MaskPanoJobOptions {
   readonly volumes?: readonly ReturnType<typeof plannedBoxVolume>[];
   readonly masks2d?: readonly ReturnType<typeof plannedRectMask>[];
   readonly method?: 'gaussian' | 'mosaic' | 'fill';
+  /** 塗りつぶしの色(小文字の #rrggbb か average。既定 #808080)。 */
+  readonly fillColor?: string;
   /** 既定は方式ごと(gaussian 1.0・mosaic 1.0・fill null)。 */
   readonly strengthDeg?: number | null;
   readonly marginPx?: number;
@@ -837,8 +840,8 @@ export function maskPanoJob(options: MaskPanoJobOptions = {}) {
     volumes: [...(options.volumes ?? [])],
     masks2d: [...(options.masks2d ?? [])],
     settings: {
-      panorama: { method, strengthDeg },
-      pointCloud: { color: 'average' as const },
+      panorama: { method, strengthDeg, fillColor: options.fillColor ?? '#808080' },
+      pointCloud: { strengthCm: 5 },
       occlusion: { marginPx: options.marginPx ?? 2, toleranceM: options.toleranceM ?? 0.1 },
     },
   };

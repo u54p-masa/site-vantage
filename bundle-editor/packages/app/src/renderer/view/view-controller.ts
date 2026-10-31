@@ -1,36 +1,49 @@
 // ビューの制御(詳細設計 §5.11〜§5.15)。地点の移動(最下段 → フェード → 上の段・マーカー・先読み)、表示の切り替え、点群の準備と LOD。
 import { Vector3 } from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { cloudMarkerPoints, cloudPrepareOrder, prefetchTargets } from '../../shared/floors.ts';
+import { cloudMarkerPoints, cloudPrepareOrder, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
 import { LEVEL_COUNT, REGION_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
 import { APP_ERROR_CODES, type PanoTile } from '../../shared/protocol.ts';
 import { firstPanorama, type BundleSummary, type SummaryPanorama } from '../../shared/summary.ts';
 import type { BundleSession } from '../services/bundle-session.service.ts';
 import type { CloudSettings } from '../services/cloud-settings.service.ts';
+import type { DatasetStyleService } from '../services/dataset-style.service.ts';
+import { colorOfDataset, numberedLabels } from '../services/dataset-style.ts';
 import type { FloorService } from '../services/floor.service.ts';
-import type { NavigationService, ViewMode } from '../services/navigation.service.ts';
+import type { NavigationService, PanoView, ViewMode } from '../services/navigation.service.ts';
 import { asProtocolError, isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { CloudView } from './cloud-view.ts';
-import { CLICK_SLOP_PX, CLOUD_NEAR_FAR, FADE_MS, ORBIT_TARGET_DISTANCE_M, PANO_NEAR_FAR, RESELECT_INTERVAL_MS } from './constants.ts';
+import { CLICK_SLOP_PX, CLOUD_NEAR_FAR, FADE_MS, PANO_NEAR_FAR, RESELECT_INTERVAL_MS } from './constants.ts';
+import { firstPersonCamera, metersPerPx as cloudMetersPerPx, screenRay, sub as subVec, length as lengthVec, viewDirection, type CloudCamera, type CloudProjection } from './cloud-camera.ts';
+import { isArrowKey, type ArrowKey } from './cloud-gesture.ts';
+import { arrowNeighbor, dblclickTarget } from './cloud-hop.ts';
+import { CloudNavigator } from './cloud-navigator.ts';
+import { orbitRowApply, orientButton, placeAround, placeDistance, rotationCenter, switchProjection, type OrientButton } from './cloud-preset.ts';
+import { ARC_RADIUS_PX, cropContains, cropHandles, cropInverse, dragCropBox, initialCropBox, pickCropHandle, projectCropHandles, type CropBox, type CropHandle, type Ray } from './crop-box.ts';
+import { CropLayer } from './crop-layer.ts';
+import type { LodSelector } from './lod-selector.ts';
 import { LookState, attachLookControls } from './look-controls.ts';
 import { MarkerLayer } from './marker-layer.ts';
+import type { LabelSpot, NumberLabelLayer } from './number-label-layer.ts';
 import { PanoNode } from './pano-node.ts';
 import { TileScheduler } from './tile-scheduler.ts';
 import type { ViewEngine } from './view-engine.ts';
+import type { CloudViewService } from '../services/cloud-view.service.ts';
 import { latLonOf, mask2dContains, normalizeMask2d, normalizeVolume, pointInPolygon, rayEntry, rotateByQuat, type Mask2d, type Point2, type Vec3, type Volume } from '@bundle-editor/core/geometry';
 import { panoKeyOfTarget, targetOfPanoKey } from '../../shared/edit-keys.ts';
-import { dragHeight, dragMask2d, dragVolume, heightFromScreen, mask2dHandles, needsPressPoint, pickHandle, volumeHandles, type Handle, type PlacedHandle, type ScreenHandle } from '../edit/handles.ts';
+import { dragHeight, dragLonSpanTooWide, dragMask2d, dragVolume, heightFromScreen, mask2dHandles, needsPressPoint, pickHandle, volumeHandles, type Handle, type PlacedHandle, type ScreenHandle } from '../edit/handles.ts';
 import { volumeCamera } from '../edit/mask-list.ts';
 import { findMask } from '../edit/mask-ops.ts';
 import { latLonDirection } from '../edit/pano-mask-raster.ts';
 import { dragValueLabel, editCursor, type DragValueLabel } from '../edit/edit-look.ts';
-import { draftFigure, type Segment2 } from '../edit/placement.ts';
-import { splitEdge } from '../edit/pano-mask-raster.ts';
+import { draftFigure, type LonMode, type Segment2 } from '../edit/placement.ts';
+import { centerShift, centerXOfYaw, continuousPolylineToPlane, foldLon, latLonPolylineToPlane, nearestCopy, normalViewFrame, yawOfCenterX } from './equirect-plane.ts';
+import { EquirectView, type PlaneChange } from './equirect-view.ts';
+import { outlineMask2d, splitEdge } from '../edit/pano-mask-raster.ts';
 import type { EditStore } from '../services/edit-store.service.ts';
 import type { OverlayService } from '../services/overlay.service.ts';
 import type { PreviewService, PreviewTileSink } from '../services/preview.service.ts';
-import { EditLayer, footprintOf, maskHandlePoints, maskPoint, type DraftScene } from './edit-layer.ts';
-import { EditPointer } from './edit-pointer.ts';
+import { EditLayer, footprintOf, maskHandlePoints, maskPoint, type DraftScene, type EditSceneState } from './edit-layer.ts';
+import { EditPointer, type PointerModifiers } from './edit-pointer.ts';
 import { OverlayLayer } from './overlay-layer.ts';
 import { pickFloorPoint } from './point-pick.ts';
 
@@ -62,6 +75,37 @@ export interface ViewDeps {
   readonly floors: Pick<FloorService, 'selected' | 'follow'>;
   /** 点群の失敗などを警告の一覧へ足す。 */
   addWarning(code: string, params: Record<string, unknown>): void;
+  /** 点群表示の投影・クロップの箱・回り込みの行(§2.16。ViewController だけが書く)。 */
+  readonly cloudView: CloudViewService;
+  /** データセットのマーカーの色と、番号を出すデータセット(§4.36・§5.33)。 */
+  readonly style: Pick<DatasetStyleService, 'colors' | 'numbered'>;
+}
+
+/** 試験で差し替える部品(既定は実物。詳細設計 §4.32)。 */
+export interface ViewParts {
+  readonly selector?: Pick<LodSelector, 'select'>;
+  readonly markers?: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'>;
+  /** 点群表示のパノラマの番号を描く層(Viewport がビューの上の canvas 2D で作る。無ければ番号を描かない。§4.37)。 */
+  readonly numberLabels?: Pick<NumberLabelLayer, 'draw'>;
+  readonly cropLayer?: Pick<CropLayer, 'update' | 'setVisible' | 'dispose'>;
+  /** 時計(ms。既定は performance.now)。 */
+  readonly now?: () => number;
+  /** キーの聞き手を付ける先(既定は window)。 */
+  readonly window?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
+  /** パノラマ表示の向きと画角(既定は新しい LookState)。 */
+  readonly look?: LookState;
+  /** 点群の描画と LOD(既定は CloudView を作る)。 */
+  readonly cloud?: CloudView;
+  /** 画面の位置に当たる描いている点(既定は描いているノードから point-pick.ts で取る)。 */
+  readonly pickPoint?: (x: number, y: number) => Vec3 | null;
+}
+
+/** 箱のドラッグの押した時の値。 */
+interface CropPress {
+  readonly box: CropBox;
+  readonly handle: CropHandle;
+  readonly startRay: Ray;
+  readonly startPx: readonly [number, number];
 }
 
 function isPanoFormat(format: string): format is PanoFormat {
@@ -85,15 +129,37 @@ async function decodeTiles(tiles: readonly PanoTile[]): Promise<{ region: number
 export class ViewController {
   readonly #engine: ViewEngine;
   readonly #deps: ViewDeps;
-  readonly #look = new LookState();
-  readonly #markers: MarkerLayer;
+  readonly #look: LookState;
+  readonly #pickPoint: ((x: number, y: number) => Vec3 | null) | null;
+  readonly #markers: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'>;
+  readonly #numberLabels: Pick<NumberLabelLayer, 'draw'> | null;
+  /** 今 MarkerLayer に出しているマーカーの地点(番号はこの中から決める。§5.33)。 */
+  #markerPoints: readonly SummaryPanorama[] = [];
+  /** カーソルを載せたマーカーの地点(番号を最も上に描く)。 */
+  #labelHover: string | null = null;
+  /** 番号を出す地点(描く順)。 */
+  #labelSpots: readonly LabelSpot[] = [];
   readonly #cloud: CloudView;
-  readonly #orbit: OrbitControls;
+  /** 点群表示のカメラ(§4.32)。 */
+  readonly #nav: CloudNavigator;
+  readonly #cropLayer: Pick<CropLayer, 'update' | 'setVisible' | 'dispose'>;
+  readonly #now: () => number;
+  /** 点群表示を離れたときのカメラ(箱があるかオルソのときに戻す。§5.30)。 */
+  #savedCloud: CloudCamera | null = null;
+  #cropPress: CropPress | null = null;
+  /** 点群表示からパノラマ表示へ入る途中(最下段を読んでいる間。点群の描画は残っている)。 */
+  #leavingCloud = false;
+  /** カーソルを載せているクロップのハンドル。 */
+  #cropHover: CropHandle | null = null;
+  /** 箱のドラッグ中のマーカーの絞り込みの最後の時刻(最短 100 ms おき)。 */
+  #lastCropMarkers = 0;
   readonly #cleanup: (() => void)[] = [];
   #summary: BundleSummary | null = null;
   #byKey = new Map<string, SummaryPanorama>();
   #node: PanoNode | null = null;
   #tiles = new TileScheduler();
+  /** プレビューで差し替え中の区画(段の読み込みはここへ貼らない。§5.24)。地点の移動・bundle を閉じる時に空にする。 */
+  readonly #previewed = new Set<number>();
   /** 今の地点の上の段・マーカーの要求を止める。 */
   #currentAbort = new AbortController();
   #moveAbort: AbortController | null = null;
@@ -115,12 +181,34 @@ export class ViewController {
   #hoverHandle: Handle | null = null;
   /** マーカーにカーソルを載せているか。 */
   #markerHover = false;
+  /** 正距円筒の表示(詳細設計 §4.39)。平面のシーン・カメラ・入力・写しの口。 */
+  readonly #plane = new EquirectView();
+  /** 平面のシーンに置く 2 つ目の編集の層(2D マスクの輪郭・枠・置いている途中の形・ハンドル)。 */
+  #planeEdit: EditLayer | null = null;
+  /** 平面の描き方(ViewEngine の描く関数の差し替え口へ渡す。同じ参照を使い回す)。 */
+  readonly #drawPlane = (): void => {
+    this.#syncPlaneSize();
+    this.#plane.render(this.#engine.renderer);
+  };
+  /** ビューへ当てた見せ方(NavigationService が先に値を変えてから呼ぶので、変化はこちらで見る)。 */
+  #appliedView: PanoView = 'normal';
+  /** 地点ごとの「貼り終えた中の段」(0 は最下段だけ。§5.35)。 */
+  #middleDone = 0;
+  /** 中の段を読んでいる流れ(その地点の signal。2 本目を始めない)。 */
+  #middleRun: AbortSignal | null = null;
+  /** 一覧から 2D マスクへ別の地点で移るとき、移動先の #enter まで持ち越す平面の中心(§5.34 の 6)。 */
+  #pendingCenter: { readonly key: string; readonly lat: number; readonly lon: number } | null = null;
 
-  constructor(engine: ViewEngine, deps: ViewDeps) {
+  constructor(engine: ViewEngine, deps: ViewDeps, parts: ViewParts = {}) {
     this.#engine = engine;
     this.#deps = deps;
-    this.#markers = new MarkerLayer(engine.scene);
-    this.#cloud = new CloudView(engine.scene, () => this.#client(), {
+    this.#now = parts.now ?? (() => performance.now());
+    this.#look = parts.look ?? new LookState();
+    this.#pickPoint = parts.pickPoint ?? null;
+    this.#markers = parts.markers ?? new MarkerLayer(engine.scene);
+    this.#numberLabels = parts.numberLabels ?? null;
+    this.#cropLayer = parts.cropLayer ?? new CropLayer(engine.scene);
+    this.#cloud = parts.cloud ?? new CloudView(engine.scene, () => this.#client(), {
       stats: (drawn, loading) => {
         deps.settings.drawn.set(drawn);
         deps.settings.loading.set(loading);
@@ -131,23 +219,48 @@ export class ViewController {
         void dataset;
       },
       changed: () => engine.requestRender(),
-    });
+    }, parts.selector);
     const canvas = engine.renderer.domElement;
-    this.#orbit = new OrbitControls(engine.camera, canvas);
-    this.#orbit.enabled = false;
-    this.#orbit.zoomToCursor = true;
-    this.#orbit.minPolarAngle = 0.01;
-    this.#orbit.maxPolarAngle = Math.PI - 0.01;
-    this.#orbit.addEventListener('change', () => {
-      engine.requestRender();
-      this.#onCloudCameraMoved();
+    this.#nav = new CloudNavigator({
+      frames: engine,
+      cameras: engine.cameras,
+      size: () => ({ width: engine.width, height: engine.height }),
+      now: this.#now,
+      pickPoint: (x, y) => this.#floorPoint(x, y),
+      settings: deps.settings,
+      active: () => deps.nav.mode() === 'cloud' && this.#summary !== null,
+      orbitRowOpen: () => deps.cloudView.orbitRow() !== null,
+      arrow: (code) => this.#arrow(code),
+      changed: () => this.#onCloudCameraMoved(),
     });
-    // 点の材質の投影の倍率と画素比を、描くたびに今のカメラと画面に合わせる(§4.23)。
-    this.#cleanup.push(engine.beforeEachRender(() => this.#cloud.syncView(engine.camera, engine.height, engine.renderer.getPixelRatio())));
+    this.#cleanup.push(this.#nav.attach(canvas, parts.window ?? window));
+    // 点の材質の投影の倍率と画素比を、描くたびに今のカメラと画面に合わせる(§4.23)。クロップの箱のハンドルも描くたびに置き直す(§4.34)。
     this.#cleanup.push(
-      attachLookControls(canvas, this.#look, () => deps.nav.mode() === 'pano' && this.#node !== null, () => this.#onLookChanged()),
+      engine.beforeEachRender(() => {
+        this.#cloud.syncView(engine.camera, engine.height, engine.renderer.getPixelRatio());
+        this.#placeCropLayer();
+        // パノラマの番号(点群表示だけ。パノラマ表示の間は消すだけ。§4.37)。
+        this.#numberLabels?.draw(engine.camera, this.#labelSpots, deps.nav.mode() === 'cloud', engine.renderer.getPixelRatio());
+      }),
+    );
+    this.#cleanup.push(
+      attachLookControls(canvas, this.#look, () => deps.nav.mode() === 'pano' && this.#node !== null && !this.#planeActive(), () => this.#onLookChanged()),
+    );
+    // 正距円筒の表示の拡大と移動(通常の見回しはこの間は受けない。詳細設計 §4.40)。
+    this.#cleanup.push(
+      this.#plane.attachInput(
+        canvas,
+        () => this.#planeActive(),
+        (change) => this.#onPlaneChanged(change),
+        () => this.#publishReadout(),
+      ),
     );
     this.#bindPointer(canvas);
+  }
+
+  /** 点群表示のカメラ(状態の読み出しと ViewBar・試験から)。 */
+  get navigator(): CloudNavigator {
+    return this.#nav;
   }
 
   #client(): ReaderClient | null {
@@ -161,14 +274,27 @@ export class ViewController {
     this.#abortAll();
     this.#node?.dispose();
     this.#node = null;
-    this.#markers.clear();
+    this.#previewed.clear();
+    this.#clearMarkers();
     this.#cloud.reset();
     this.#cloud.setActive(false);
-    this.#orbit.enabled = false;
+    // 点群表示の投影・クロップの箱・回り込みの行は既定へ戻す(§2.16)。
+    this.#nav.invalidate();
+    this.#deps.cloudView.reset();
+    this.#savedCloud = null;
+    this.#leavingCloud = false;
+    this.#cropPress = null;
+    this.#cropHover = null;
+    this.#cloud.setCrop(null);
+    this.#cropLayer.update(null);
+    this.#engine.cameras.setOrtho(false);
     this.#prepareStarted = false;
     this.#summary = summary;
     this.#byKey = new Map((summary?.panoramas ?? []).map((p) => [p.key, p]));
     this.#deps.nav.reset();
+    this.#appliedView = 'normal';
+    this.#pendingCenter = null;
+    this.#syncDraw();
     this.#deps.settings.prepared.set(null);
     this.#deps.settings.unavailable.set(null);
     this.#deps.settings.drawn.set(0);
@@ -199,7 +325,26 @@ export class ViewController {
 
   // ---- 地点の移動(§5.12) ----
 
+  /** 地点の移動の入口(§5.30)。点群表示ならタイルを読まずに視点を移し、パノラマ表示なら §5.12 の流れ。 */
   moveTo(key: string, options: { fade?: boolean } = {}): void {
+    if (this.#deps.nav.mode() === 'cloud') this.#moveInCloud(key);
+    else this.#movePano(key, options);
+  }
+
+  /** 点群表示での移動(§5.30): 今の地点と最後のパノラマの地点を移し、一人称は位置を、オービットは注視点を cam_head へ 0.5 秒で動かす。 */
+  #moveInCloud(key: string): void {
+    const pano = this.#byKey.get(key);
+    if (pano === undefined || !isMarkerPoint(pano) || this.#summary === null) return;
+    this.#deps.nav.current.set(pano.key);
+    this.#deps.nav.lastPano.set(pano.key);
+    this.#deps.floors.follow(pano);
+    // 視点が動くので、カーソルを載せていたマーカーの吹き出しは消す(次のカーソルの動きで出し直す)。
+    this.#deps.nav.hover.set(null);
+    this.#nav.flyToPoint(pano.position);
+  }
+
+  /** パノラマ表示の流れ(§5.12)。パノラマ表示へ入る切り替えも直接これを呼ぶ。 */
+  #movePano(key: string, options: { fade?: boolean } = {}): void {
     const pano = this.#byKey.get(key);
     const client = this.#client();
     const summary = this.#summary;
@@ -239,11 +384,12 @@ export class ViewController {
     this.#currentAbort = new AbortController();
     this.#node?.dispose();
     this.#node = null;
-    this.#markers.clear();
+    this.#clearMarkers();
     this.#setCurrent(pano);
     this.#deps.nav.moving.set(false);
     this.#deps.nav.panoError.set(error);
     this.#deps.nav.level.set(null);
+    this.#leavingCloud = false;
     if (this.#deps.nav.mode() === 'cloud') this.#leaveCloud();
     this.#engine.requestRender();
     this.#startBackground(pano);
@@ -259,16 +405,18 @@ export class ViewController {
     // 前の地点の残りの要求を取り消す。
     this.#currentAbort.abort();
     this.#currentAbort = new AbortController();
-    this.#markers.clear();
+    this.#clearMarkers();
     this.#deps.nav.hover.set(null);
     this.#deps.nav.panoError.set(null);
+    this.#leavingCloud = false;
     if (fromCloud) {
       // 点群のカメラの水平の向きを引き継ぎ、上下は 0°。
-      const dir = this.#engine.camera.getWorldDirection(new Vector3());
-      this.#look.setYaw((Math.atan2(dir.y, dir.x) * 180) / Math.PI);
+      this.#look.setYaw(this.#nav.camera?.yaw ?? this.#look.yaw);
       this.#look.setPitch(0);
-      this.#orbit.enabled = false;
     }
+    // 正距円筒の表示のまま地点を移るときは、前の地点で平面の中心の経度からサイト座標の水平の向きを求めておく(§5.34 の 5)。
+    const previousPano = this.#node === null || fromCloud ? undefined : this.#byKey.get(this.#node.key);
+    const keptYaw = previousPano === undefined || !this.#planeActive() ? null : yawOfCenterX(this.#plane.state.xc, previousPano.quaternion);
     this.#setCurrent(pano);
     // フェードの始めにフロアセレクタを移動先の地点の階へ追従させる(点群表示から入るとき・同じ地点へ戻るときも。§5.12)。
     this.#deps.floors.follow(pano);
@@ -278,13 +426,18 @@ export class ViewController {
     for (const b of bitmaps) node.setTile(b.region, b.bitmap);
     const size = bitmaps[0]?.bitmap.width ?? 0;
     this.#tiles.reset();
+    this.#previewed.clear();
     this.#levelSizes.clear();
     this.#levelSizes.set(0, size);
+    this.#middleDone = 0;
+    this.#middleRun = null;
     for (const b of bitmaps) this.#tiles.applied(b.region, 0);
     this.#deps.nav.level.set({ level: 0, count: LEVEL_COUNT, size });
     this.#engine.scene.add(node.group);
+    this.#plane.tiles.add(node.planeGroup);
     const previous = this.#node;
     this.#node = node;
+    this.#placePlane(pano, keptYaw);
     this.#applyCamera(pano);
     // フェード中の前の地点の球も移動先(カメラの位置)を中心にする(詳細設計 §4.23)。
     previous?.placeAt(pano.position);
@@ -316,7 +469,7 @@ export class ViewController {
   }
 
   #applyCamera(pano: SummaryPanorama): void {
-    const cam = this.#engine.camera;
+    const cam = this.#engine.cameras.perspective;
     cam.near = PANO_NEAR_FAR[0];
     cam.far = PANO_NEAR_FAR[1];
     cam.fov = this.#look.fov;
@@ -325,7 +478,7 @@ export class ViewController {
   }
 
   #lookAt(): void {
-    const cam = this.#engine.camera;
+    const cam = this.#engine.cameras.perspective;
     const d = this.#look.direction();
     cam.fov = this.#look.fov;
     cam.updateProjectionMatrix();
@@ -338,40 +491,71 @@ export class ViewController {
 
   #afterEnter(pano: SummaryPanorama, format: PanoFormat): void {
     const signal = this.#currentAbort.signal;
-    void this.#loadUpperLevels(pano, format, signal);
+    this.#ensureLevels(pano, format, signal);
     void this.#loadMarkers(pano, signal);
     this.#startBackground(pano);
   }
 
-  /** 中の 2 段は全区画、最上段は視野の区画だけ(§5.13)。 */
-  async #loadUpperLevels(pano: SummaryPanorama, format: PanoFormat, signal: AbortSignal): Promise<void> {
+  /** 段の目標(§5.35): 通常の表示は最上段、正距円筒の表示は画面の細かさに見合う段(§4.38)。 */
+  #targetLevel(format: PanoFormat): number {
+    const top = LEVEL_COUNT - 1;
+    const bottom = this.#levelSizes.get(0) ?? 0;
+    if (!this.#planeActive() || bottom <= 0) return top;
+    this.#syncPlaneSize();
+    return this.#plane.readLevel(format, this.#engine.renderer.getPixelRatio(), bottom, LEVEL_COUNT);
+  }
+
+  /**
+   * 段の目標まで読む(§5.35)。中の段は目標が上がったら次の段から 1 段ずつ全区画を求め、読んでいる最中なら同じ流れが続けて進む(2 本目を始めない)。
+   * 目標が最上段で中の段を貼り終えていれば、見えている区画のうちまだ求めていない区画だけ最上段を求める。目標が下がっても読んだ段は捨てない。
+   */
+  #ensureLevels(pano: SummaryPanorama, format: PanoFormat, signal: AbortSignal): void {
+    if (signal.aborted || this.#node?.key !== pano.key || this.#middleRun === signal) return;
+    const top = LEVEL_COUNT - 1;
+    const target = this.#targetLevel(format);
+    if (this.#middleDone < Math.min(target, top - 1)) {
+      void this.#loadMiddleLevels(pano, format, signal);
+      return;
+    }
+    if (target >= top) this.#requestTop(pano, format, signal);
+  }
+
+  /** 中の段を目標まで 1 段ずつ全区画読む(見えている区画の中心に近い順に 1 フレームに 1 区画ずつ差し替える)。 */
+  async #loadMiddleLevels(pano: SummaryPanorama, format: PanoFormat, signal: AbortSignal): Promise<void> {
     const client = this.#client();
     if (client === null) return;
-    for (let level = 1; level < LEVEL_COUNT - 1; level++) {
-      let bitmaps: { region: number; bitmap: ImageBitmap }[];
-      try {
-        const tiles = await client.request('panoLevel', { pano: pano.key, level, regions: null }, 'current', { signal });
-        bitmaps = await decodeTiles(tiles);
-      } catch (error) {
-        if (!isAborted(error) && !signal.aborted) this.#failPano(pano, asProtocolError(error));
-        return;
+    this.#middleRun = signal;
+    try {
+      while (!signal.aborted && this.#node?.key === pano.key && this.#middleDone < Math.min(this.#targetLevel(format), LEVEL_COUNT - 2)) {
+        const level = this.#middleDone + 1;
+        let bitmaps: { region: number; bitmap: ImageBitmap }[];
+        try {
+          const tiles = await client.request('panoLevel', { pano: pano.key, level, regions: null }, 'current', { signal });
+          bitmaps = await decodeTiles(tiles);
+        } catch (error) {
+          if (!isAborted(error) && !signal.aborted) this.#failPano(pano, asProtocolError(error));
+          return;
+        }
+        if (signal.aborted || this.#node?.key !== pano.key) {
+          for (const b of bitmaps) b.bitmap.close();
+          return;
+        }
+        if (bitmaps[0] !== undefined) this.#levelSizes.set(level, bitmaps[0].bitmap.width);
+        const order = this.#visible(format);
+        bitmaps.sort((a, b) => {
+          const ia = order.indexOf(a.region);
+          const ib = order.indexOf(b.region);
+          return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+        });
+        await this.#applyPerFrame(pano, level, bitmaps, signal);
+        if (signal.aborted || this.#node?.key !== pano.key) return;
+        this.#middleDone = level;
+        this.#updateLevel(format);
       }
-      if (signal.aborted || this.#node?.key !== pano.key) {
-        for (const b of bitmaps) b.bitmap.close();
-        return;
-      }
-      if (bitmaps[0] !== undefined) this.#levelSizes.set(level, bitmaps[0].bitmap.width);
-      // 視野の中心に近い区画から 1 フレームに 1 区画ずつ差し替える。
-      const order = this.#visible(format);
-      bitmaps.sort((a, b) => {
-        const ia = order.indexOf(a.region);
-        const ib = order.indexOf(b.region);
-        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
-      });
-      await this.#applyPerFrame(pano, level, bitmaps, signal);
-      this.#updateLevel(format);
+    } finally {
+      if (this.#middleRun === signal) this.#middleRun = null;
     }
-    this.#requestTop(pano, format, signal);
+    this.#ensureLevels(pano, format, signal);
   }
 
   #applyPerFrame(pano: SummaryPanorama, level: number, bitmaps: { region: number; bitmap: ImageBitmap }[], signal: AbortSignal): Promise<void> {
@@ -386,7 +570,9 @@ export class ViewController {
         }
         const b = bitmaps[i++];
         if (b !== undefined) {
-          node.setTile(b.region, b.bitmap);
+          // プレビューで差し替え中の区画へは貼らない(読んだ段としては記録し、戻すときに読み直す)。
+          if (this.#previewed.has(b.region)) b.bitmap.close();
+          else node.setTile(b.region, b.bitmap);
           this.#tiles.applied(b.region, level);
         }
         if (i >= bitmaps.length) {
@@ -401,8 +587,13 @@ export class ViewController {
   #visible(format: PanoFormat): number[] {
     const pano = this.#deps.nav.current() === null ? undefined : this.#byKey.get(this.#deps.nav.current() as string);
     if (pano === undefined) return [];
+    // 正距円筒の表示は平面の見えている区画(§4.38)。
+    if (this.#planeActive()) {
+      this.#syncPlaneSize();
+      return this.#plane.visibleRegions(format);
+    }
     const local = rotateByQuatInverse(pano.quaternion, this.#look.direction());
-    return visibleRegions(format, local, this.#look.fov, this.#engine.camera.aspect);
+    return visibleRegions(format, local, this.#look.fov, this.#engine.cameras.aspect);
   }
 
   #updateLevel(format: PanoFormat): void {
@@ -447,7 +638,7 @@ export class ViewController {
     }
     if (signal.aborted || this.#deps.nav.current() !== pano.key || this.#deps.nav.mode() !== 'pano') return;
     const points = keys.map((k) => this.#byKey.get(k)).filter((p): p is SummaryPanorama => p !== undefined);
-    this.#markers.show(points, false);
+    this.#showMarkers(points, false);
     this.#engine.requestRender();
     const targets = prefetchTargets(pano.footprint, points);
     if (targets.length > 0) client.request('prefetch', { panos: targets }, 'prefetch').catch(() => undefined);
@@ -458,47 +649,184 @@ export class ViewController {
   #onLookChanged(): void {
     this.#lookAt();
     this.#engine.requestRender();
+    this.#scheduleLevelCheck();
+  }
+
+  /** 段の目標と今の段を見直す(見回し・平面の拡大と移動・ビューの大きさの変化。最短 100 ms おきにまとめる。§5.35)。 */
+  #scheduleLevelCheck(immediate = false): void {
     const pano = this.#deps.nav.current() === null ? undefined : this.#byKey.get(this.#deps.nav.current() as string);
     const format = pano === undefined ? undefined : this.#summary?.datasets[pano.dataset]?.panoramaFormat;
     if (pano === undefined || format === undefined || !isPanoFormat(format)) return;
     const panoFormat: PanoFormat = format;
-    const now = performance.now();
+    const run = (): void => {
+      this.#lastTopCheck = this.#now();
+      this.#updateLevel(panoFormat);
+      this.#ensureLevels(pano, panoFormat, this.#currentAbort.signal);
+    };
+    if (immediate) {
+      run();
+      return;
+    }
+    const now = this.#now();
     if (this.#topTimer !== null) return;
     const wait = Math.max(0, RESELECT_INTERVAL_MS - (now - this.#lastTopCheck));
     this.#topTimer = setTimeout(() => {
       this.#topTimer = null;
-      this.#lastTopCheck = performance.now();
-      this.#updateLevel(panoFormat);
-      this.#requestTop(pano, panoFormat, this.#currentAbort.signal);
+      run();
     }, wait);
+  }
+
+  // ---- 正距円筒の表示(詳細設計 §4.39・§4.40・§5.34) ----
+
+  /** 正距円筒の表示の間か(パノラマ表示で見せ方が正距円筒)。 */
+  #planeActive(): boolean {
+    return this.#deps.nav.mode() === 'pano' && this.#deps.nav.panoView() === 'equirect';
+  }
+
+  /** ViewEngine の描き方を見せ方に合わせる(正距円筒の表示の間は平面、それ以外は透視のシーン)。 */
+  #syncDraw(): void {
+    this.#engine.setDraw(this.#planeActive() ? this.#drawPlane : null);
+  }
+
+  /** 平面のビューの大きさを合わせる(変わったら読み値・段を見直す)。 */
+  #syncPlaneSize(): void {
+    if (this.#plane.setViewSize(this.#engine.width, this.#engine.height) && this.#planeActive()) {
+      this.#publishReadout();
+      this.#scheduleLevelCheck();
+    }
+  }
+
+  /** 平面の読み値を NavigationService へ(正距円筒の表示でないときは null)。 */
+  #publishReadout(): void {
+    this.#deps.nav.planeReadout.set(this.#planeActive() ? this.#plane.readout() : null);
+  }
+
+  /**
+   * 見せ方の切り替え(§5.34 の 1・2)。置いている途中の形とドラッグを捨て、正距円筒へは入るときの状態(倍率 1・縦は中央・中心は通常の表示の水平の向き)
+   * にする。通常の表示のカメラ(向き・画角)には触らない。
+   */
+  setPanoView(view: PanoView): void {
+    const nav = this.#deps.nav;
+    if (view === this.#appliedView) return;
+    this.#appliedView = view;
+    this.#cancelEditPending();
+    nav.panoView.set(view);
+    const pano = this.#currentPano();
+    if (this.#planeActive()) {
+      this.#syncPlaneSize();
+      this.#plane.enter(pano === null ? 0 : centerXOfYaw(this.#look.yaw, pano.quaternion));
+      this.#markerHover = false;
+      nav.hover.set(null);
+    }
+    this.#publishReadout();
+    this.#syncDraw();
+    this.refreshEdit();
+    this.#scheduleLevelCheck(true);
+  }
+
+  /** 置いている途中の形とドラッグを捨てる(見せ方の切り替え)。 */
+  #cancelEditPending(): void {
+    const deps = this.#edit;
+    if (deps === null) return;
+    if (this.#press !== null) {
+      this.#press = null;
+      deps.overlay.dragEnd();
+      deps.preview.setDragging(false);
+    }
+    deps.edit.cancelPending();
+  }
+
+  /**
+   * 地点に入ったときの平面の中心(§5.34 の 4〜6)。点群から・前の地点が無いときは入るときの状態、正距円筒のまま地点を移るときは
+   * 前の地点で求めたサイト座標の水平の向き keptYaw を移動先の中心の経度に戻す(倍率と縦は保つ)。一覧から 2D マスクへ移るときはその中心。
+   */
+  #placePlane(pano: SummaryPanorama, keptYaw: number | null): void {
+    const pending = this.#pendingCenter;
+    this.#pendingCenter = null;
+    this.#syncDraw();
+    if (!this.#planeActive()) return;
+    this.#syncPlaneSize();
+    if (keptYaw === null) this.#plane.enter(centerXOfYaw(this.#look.yaw, pano.quaternion));
+    else this.#plane.setCenterX(nearestCopy(centerXOfYaw(keptYaw, pano.quaternion), this.#plane.state.xc));
+    if (pending !== null && pending.key === pano.key) this.#plane.centerOn(pending.lat, pending.lon);
+    this.#publishReadout();
+  }
+
+  /** 平面の拡大・移動・ビューの大きさの変化(層は作り直さない。R が飛んだときと、下書きがあって倍率が変わったときだけ平面の編集の層を描き直す)。 */
+  #onPlaneChanged(change: PlaneChange): void {
+    this.#publishReadout();
+    this.#engine.requestRender();
+    if (change.rChanged || (change.zoomChanged && this.#edit?.edit.placing() != null)) this.#refreshPlaneEdit();
+    this.#scheduleLevelCheck();
+  }
+
+  /** 通常の表示の今の向きと画角の枠(平面の座標の折れ線。z = 0)。 */
+  #planeFrame(pano: SummaryPanorama): Vec3[][] {
+    const frame = normalViewFrame({ yaw: this.#look.yaw, pitch: this.#look.pitch, fovY: this.#look.fov, aspect: this.#deps.nav.aspect(), quaternion: pano.quaternion });
+    return [continuousPolylineToPlane(frame).map(([x, y]): Vec3 => [x, y, 0])];
   }
 
   // ---- 表示の切り替え(§5.12) ----
 
   setMode(mode: ViewMode): void {
     const nav = this.#deps.nav;
-    if (mode === nav.mode()) return;
+    if (mode === nav.mode() && !(mode === 'cloud' && this.#leavingCloud)) return;
     if (mode === 'pano') {
       const key = nav.lastPano() ?? firstPanorama(this.#summary?.panoramas ?? [])?.key;
-      if (key !== undefined && key !== null) this.moveTo(key);
+      if (key === undefined || key === null) return;
+      // 点群 → パノラマ(§5.30): 今の状態を控え、材質のクロップを外し、CropLayer を隠し、描くカメラをパースペクティブにしてから入る。
+      // 箱・投影の選択(CloudViewService)はそのまま残す。
+      this.#savedCloud = this.#nav.camera;
+      this.#nav.invalidate();
+      this.#cropPress = null;
+      this.#cloud.setCrop(null);
+      this.#cropLayer.setVisible(false);
+      this.#engine.cameras.setOrtho(false);
+      this.#leavingCloud = true;
+      this.#movePano(key);
       return;
     }
-    // パノラマ → 点群: 注視点を向きの先 5 m にし、マーカーを全地点に替えて LOD を始める。
+    if (nav.mode() === 'cloud' && this.#leavingCloud) {
+      // パノラマ表示へ入る途中で点群表示へ戻す: 最下段の読み込みを取り消し、控えたカメラとクロップの箱を当て直す。
+      this.#leavingCloud = false;
+      this.#moveAbort?.abort();
+      this.#moveAbort = null;
+      nav.moving.set(false);
+      if (this.#savedCloud !== null) this.#nav.set(this.#savedCloud);
+      this.#savedCloud = null;
+      this.#engine.cameras.setOrtho(this.#deps.cloudView.projection() === 'ortho');
+      this.#applyCrop();
+      this.#onCloudCameraMoved(true);
+      return;
+    }
+    // パノラマ → 点群(§5.30): カメラを置き、クロップの箱を当て、マーカーを点群表示の絞り込みで出して LOD を始める。
     this.#currentAbort.abort();
     this.#currentAbort = new AbortController();
     this.#moveAbort?.abort();
     nav.moving.set(false);
     nav.mode.set('cloud');
-    const cam = this.#engine.camera;
+    // 正距円筒の表示から入っても通常の表示の向きを引き継ぐ。描き方は透視へ戻す(§5.34 の 3)。
+    nav.planeReadout.set(null);
+    this.#syncDraw();
+    const cam = this.#engine.cameras.perspective;
     cam.near = CLOUD_NEAR_FAR[0];
     cam.far = CLOUD_NEAR_FAR[1];
     cam.updateProjectionMatrix();
-    const d = this.#look.direction();
-    this.#orbit.target.set(cam.position.x + d[0] * ORBIT_TARGET_DISTANCE_M, cam.position.y + d[1] * ORBIT_TARGET_DISTANCE_M, cam.position.z + d[2] * ORBIT_TARGET_DISTANCE_M);
-    this.#orbit.enabled = true;
-    this.#orbit.update();
+    const view = this.#deps.cloudView;
+    const saved = this.#savedCloud;
+    if (saved !== null && (view.crop() !== null || view.projection() === 'ortho')) {
+      this.#nav.set(saved);
+    } else {
+      // 今のカメラの位置に、パノラマ表示の向きと画角のまま一人称で置く。
+      let next = firstPersonCamera([cam.position.x, cam.position.y, cam.position.z], this.#look.yaw, this.#look.pitch, this.#look.fov);
+      if (view.projection() === 'ortho') next = switchProjection(next, 'ortho', rotationCenter(next, null, null), view.crop() !== null);
+      else if (view.crop() !== null) next = { ...next, control: 'orbit', target: view.crop()!.center };
+      this.#nav.set(next);
+    }
+    this.#savedCloud = null;
+    this.#applyCrop();
     if (this.#node !== null) this.#node.group.visible = false;
-    this.#markers.show(this.#cloudMarkerPoints(), true);
+    this.#showMarkers(this.#cloudMarkerPoints(), true);
     this.#cloud.setPointSize(this.#deps.settings.sizeMode(), this.#deps.settings.pointSize());
     this.#cloud.setBudget(this.#deps.settings.budget());
     this.#cloud.setClip(this.#floorClip());
@@ -511,12 +839,51 @@ export class ViewController {
 
   #leaveCloud(): void {
     this.#cloud.setActive(false);
-    this.#orbit.enabled = false;
+    this.#nav.invalidate();
+    this.#cloud.setCrop(null);
+    this.#cropLayer.setVisible(false);
+    this.#engine.cameras.setOrtho(false);
   }
 
-  /** 点群表示のロケーションマーカー: 選択が null なら全地点、そうでなければその階の地点(§4.23)。 */
+  /** マーカーを出し、出した地点から番号を出す地点を求め直す(絞り込みの時機はマーカーと同じ。§5.33)。 */
+  #showMarkers(points: readonly SummaryPanorama[], depthTest: boolean): void {
+    this.#markers.show(points, depthTest, this.#deps.style.colors());
+    this.#markerPoints = points;
+    this.#labelHover = null;
+    this.#refreshLabels();
+  }
+
+  #clearMarkers(): void {
+    this.#markers.clear();
+    this.#markerPoints = [];
+    this.#labelHover = null;
+    this.#refreshLabels();
+  }
+
+  /** 番号を出す地点を、出しているマーカーの地点・「#」・色・カーソルから求め直す。 */
+  #refreshLabels(): void {
+    const colors = this.#deps.style.colors();
+    this.#labelSpots = numberedLabels(this.#markerPoints, this.#deps.style.numbered(), this.#labelHover).map((p) => ({
+      text: p.name,
+      color: colorOfDataset(colors, p.dataset),
+      position: p.footprint,
+    }));
+  }
+
+  /** データセットの色か「#」が変わった: マーカーを作り直さずに色だけを書き換え、番号を求め直して描き直す(§5.33)。 */
+  refreshStyle(): void {
+    this.#markers.setColors(this.#deps.style.colors());
+    this.#refreshLabels();
+    this.#engine.requestRender();
+  }
+
+  /** 点群表示のロケーションマーカー: 選択が null なら全地点、そうでなければその階の地点。クロップ中は footprint が箱の内側の地点に絞る(§4.23)。 */
   #cloudMarkerPoints(): SummaryPanorama[] {
-    return cloudMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selected());
+    const points = cloudMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selected());
+    const box = this.#deps.cloudView.crop();
+    if (box === null) return points;
+    const inverse = cropInverse(box);
+    return points.filter((p) => cropContains(inverse, p.footprint));
   }
 
   /** 選んだ階の高さの範囲(null は全階)。 */
@@ -543,28 +910,40 @@ export class ViewController {
   refreshFloor(): void {
     this.#cloud.setClip(this.#floorClip());
     if (this.#deps.nav.mode() === 'cloud') {
-      this.#markers.show(this.#cloudMarkerPoints(), true);
+      this.#showMarkers(this.#cloudMarkerPoints(), true);
       this.#onCloudCameraMoved(true);
     }
     this.#engine.requestRender();
   }
 
+  /** カメラが動いた: 向き・位置・画角を NavigationService へ書き、LOD の選び直しを予約する(最短 100 ms おき。force はすぐ選び直す。§5.14)。 */
   #onCloudCameraMoved(force = false): void {
     if (this.#deps.nav.mode() !== 'cloud') return;
-    const cam = this.#engine.camera;
-    const dir = cam.getWorldDirection(new Vector3());
-    this.#deps.nav.yaw.set((Math.atan2(dir.y, dir.x) * 180) / Math.PI);
-    this.#deps.nav.cameraPosition.set([cam.position.x, cam.position.y, cam.position.z]);
-    this.#deps.nav.aspect.set(cam.aspect);
-    this.#deps.nav.fovY.set(cam.fov);
+    const cam = this.#nav.camera;
+    if (cam !== null) {
+      this.#deps.nav.yaw.set(cam.yaw);
+      this.#deps.nav.cameraPosition.set(cam.position);
+      this.#deps.nav.fovY.set(cam.fov);
+    }
+    this.#deps.nav.aspect.set(this.#engine.cameras.aspect);
+    if (force) {
+      if (this.#lodTimer !== null) clearTimeout(this.#lodTimer);
+      this.#lodTimer = null;
+      this.#reselect();
+      return;
+    }
     if (this.#lodTimer !== null) return;
-    const wait = force ? 0 : Math.max(0, RESELECT_INTERVAL_MS - (performance.now() - this.#lastLod));
+    const wait = Math.max(0, RESELECT_INTERVAL_MS - (this.#now() - this.#lastLod));
     this.#lodTimer = setTimeout(() => {
       this.#lodTimer = null;
-      this.#lastLod = performance.now();
-      this.#cloud.update(this.#engine.camera, this.#engine.height);
-      this.#engine.requestRender();
+      this.#reselect();
     }, wait);
+  }
+
+  #reselect(): void {
+    this.#lastLod = this.#now();
+    this.#cloud.update(this.#engine.camera, this.#engine.height);
+    this.#engine.requestRender();
   }
 
   // ---- 点群の準備・地図・先読み(§5.11 の 5) ----
@@ -618,6 +997,11 @@ export class ViewController {
       down = { x: e.clientX, y: e.clientY };
     };
     const onUp = (e: PointerEvent): void => {
+      // 正距円筒の表示の間はマーカーの当たりを取らない(透視のカメラで当たりを取ると見えないマーカーに当たるため。詳細設計 §4.39)。
+      if (this.#planeActive()) {
+        down = null;
+        return;
+      }
       if (down === null || e.button !== 0) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       down = null;
@@ -627,10 +1011,15 @@ export class ViewController {
       if (key !== null) this.moveTo(key);
     };
     const onMove = (e: PointerEvent): void => {
-      if (down !== null) return;
+      if (down !== null || this.#planeActive()) return;
       const [x, y] = ndc(e);
       const key = this.#markers.pick(this.#engine.camera, x, y);
-      if (this.#markers.setHover(key)) this.#engine.requestRender();
+      if (this.#markers.setHover(key)) {
+        // 番号の並びを求め直す(載せた地点を最も上へ。§5.33)。
+        this.#labelHover = key;
+        this.#refreshLabels();
+        this.#engine.requestRender();
+      }
       const r = canvas.getBoundingClientRect();
       this.#deps.nav.hover.set(key === null ? null : { key, x: e.clientX - r.left, y: e.clientY - r.top });
       this.#markerHover = key !== null;
@@ -653,45 +1042,58 @@ export class ViewController {
   attachEdit(deps: EditViewDeps): void {
     this.#edit = deps;
     this.#editLayer = new EditLayer(this.#engine.scene);
-    this.#overlayLayer = new OverlayLayer(this.#engine.scene);
+    this.#planeEdit = new EditLayer(this.#plane.edits);
+    this.#overlayLayer = new OverlayLayer(this.#engine.scene, this.#plane.overlays);
     const canvas = this.#engine.renderer.domElement;
     const local = (e: PointerEvent): [number, number] => {
       const r = canvas.getBoundingClientRect();
       return [e.clientX - r.left, e.clientY - r.top];
     };
+    let mods: PointerModifiers = {};
     const pointer = new EditPointer({
       tool: () => deps.edit.tool(),
+      readOnly: () => deps.edit.readOnly(),
       placing: () => {
         const p = deps.edit.placing();
         return p !== null && (p.kind === 'polygon' || p.phase === 'armed');
       },
       hitsHandle: (x, y) => this.#pickHandle(x, y) !== null,
+      hitsCrop: (x, y) => this.#pickCrop(x, y) !== null,
+      crop: { down: (x, y) => this.#cropDown(x, y), move: (x, y) => this.#cropMove(x, y), up: () => this.#cropUp() },
       handle: { down: (x, y) => this.#handleDown(x, y), move: (x, y) => this.#handleMove(x, y), up: () => this.#handleUp() },
       rect: { down: (x, y) => this.#rectDown(x, y), move: (x, y) => this.#rectMove(x, y), up: (x, y, click) => this.#rectUp(x, y, click) },
       polygonClick: (x, y) => this.#polygonClick(x, y),
       selectClick: (x, y) => this.#selectClick(x, y),
-      look: { down: () => undefined, move: () => undefined, up: () => undefined },
+      // 点群表示の視点の操作(パノラマ表示の見回しは LookControls が受ける)。
+      look: {
+        down: (x, y, button) => this.#nav.down(x, y, button, mods, pointer.route),
+        move: (x, y) => this.#nav.move(x, y),
+        up: (x, y) => this.#nav.up(x, y),
+      },
     });
-    // 見回し・オービットより先に受ける(ハンドル・矩形の道具の左ドラッグは見回しへ渡さない)。
+    // ポインタの入口は capture 段のこの 1 か所(§4.32.2)。ハンドル・矩形の道具・クロップのハンドルの左ドラッグは見回しへ渡さない。
     const down = (e: PointerEvent): void => {
-      if (this.#summary === null || deps.edit.readOnly()) return;
+      if (this.#summary === null) return;
       shift = e.shiftKey;
+      mods = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey };
       const [x, y] = local(e);
-      pointer.down(x, y, e.button);
-      if (pointer.route === 'handle' || pointer.route === 'rect') {
-        e.stopImmediatePropagation();
-        canvas.setPointerCapture(e.pointerId);
-      }
+      pointer.down(x, y, e.button, mods);
+      const own = pointer.route === 'handle' || pointer.route === 'rect' || pointer.route === 'crop';
+      if (own) e.stopImmediatePropagation();
+      if (own || this.#deps.nav.mode() === 'cloud') canvas.setPointerCapture(e.pointerId);
     };
     let shift = false;
     const move = (e: PointerEvent): void => {
       shift = e.shiftKey;
       this.#editShift = shift;
       const [x, y] = local(e);
-      if (pointer.route === 'handle' || pointer.route === 'rect') e.stopImmediatePropagation();
+      if (pointer.route === 'handle' || pointer.route === 'rect' || pointer.route === 'crop') e.stopImmediatePropagation();
       this.#editCursor = [x, y];
       pointer.move(x, y);
-      if (pointer.route === null) this.#hover(x, y);
+      if (pointer.route === null) {
+        this.#hover(x, y);
+        this.#hoverCrop(x, y);
+      }
       else if (pointer.route !== 'handle' && pointer.route !== 'rect' && deps.edit.placing()?.kind === 'polygon') this.refreshEdit();
     };
     const leave = (): void => {
@@ -707,12 +1109,14 @@ export class ViewController {
     };
     // 閉じた多角形は EditStore が足す(2D マスクの対象はここでつなぐ口から引く)。
     deps.edit.setMask2dTarget(() => this.#currentTarget());
-    const dbl = (): void => {
-      if (deps.edit.closePolygon() !== null) this.refreshEdit();
+    const dbl = (e: MouseEvent): void => {
+      const [x, y] = local(e as PointerEvent);
+      this.#dblclick(x, y);
     };
     canvas.addEventListener('pointerdown', down, { capture: true });
     canvas.addEventListener('pointermove', move, { capture: true });
     canvas.addEventListener('pointerup', up, { capture: true });
+    canvas.addEventListener('pointercancel', up, { capture: true });
     canvas.addEventListener('dblclick', dbl);
     canvas.addEventListener('pointerleave', leave);
     // 描くたびに直前にカメラの位置へ置き、太い線の resolution を画面の大きさに合わせる。次のフレームは求めない(止まっている間は描かない。詳細設計 §4.23)。
@@ -720,17 +1124,20 @@ export class ViewController {
       const c = this.#engine.camera.position;
       this.#overlayLayer?.placeAt(c.x, c.y, c.z);
       this.#editLayer?.setResolution(this.#engine.width, this.#engine.height);
+      this.#planeEdit?.setResolution(this.#engine.width, this.#engine.height);
     });
     this.#cleanup.push(() => {
       unplace();
       canvas.removeEventListener('pointerdown', down, { capture: true });
       canvas.removeEventListener('pointermove', move, { capture: true });
       canvas.removeEventListener('pointerup', up, { capture: true });
+      canvas.removeEventListener('pointercancel', up, { capture: true });
       canvas.removeEventListener('dblclick', dbl);
       canvas.removeEventListener('pointerleave', leave);
       deps.edit.setMask2dTarget(null);
       deps.valueLabel(null);
       this.#editLayer?.dispose();
+      this.#planeEdit?.dispose();
       this.#overlayLayer?.dispose();
       this.#edit = null;
     });
@@ -764,12 +1171,28 @@ export class ViewController {
     if (sel === null || summary === null) return { handles: [], points: [], screen: [] };
     let handles: PlacedHandle[];
     let points: Vec3[];
+    const plane = this.#planeActive();
     if (sel.kind === 'volume') {
+      // 正距円筒の表示には 3D ボリュームの辺とハンドルを置かない(詳細設計 §4.39)。
+      if (plane) return { handles: [], points: [], screen: [] };
       handles = volumeHandles(sel.mask);
       points = handles.map((h) => h.position);
     } else {
       if (pano === null || panoKeyOfTarget(summary, sel.mask.target) !== pano.key) return { handles: [], points: [], screen: [] };
       handles = mask2dHandles(sel.mask);
+      if (plane) {
+        // 平面の写し: 輪郭と同じ写しに置き(外接の中点を寄せた輪郭の中心に最も近い写し)、画面の位置は窓の中で最も近い写し(§4.40)。
+        const outline = latLonPolylineToPlane(outlineMask2d(sel.mask).flat());
+        const xs = outline.map((p) => p[0]);
+        const cx = xs.length === 0 ? 0 : (Math.min(...xs) + Math.max(...xs)) / 2;
+        points = handles.map((h): Vec3 => [nearestCopy(-h.position[1], cx), h.position[0], 0]);
+        const screen: ScreenHandle[] = [];
+        for (const h of handles) {
+          const s = this.#plane.screen(h.position[0], h.position[1]);
+          if (s !== null) screen.push({ maskId: sel.mask.id, handle: h.handle, x: s[0], y: s[1] });
+        }
+        return { handles, points, screen };
+      }
       points = maskHandlePoints({ position: pano.position, quaternion: pano.quaternion }, handles);
     }
     const screen: ScreenHandle[] = [];
@@ -789,7 +1212,10 @@ export class ViewController {
 
   /** 画面の px の視線(サイト座標)。 */
   #ray(x: number, y: number): { readonly origin: Vec3; readonly dir: Vec3 } {
-    const cam = this.#engine.camera;
+    // 点群表示はカメラの状態から求める(オルソは光線が平行で、起点がカメラの位置でない。§4.32)。
+    const cloud = this.#deps.nav.mode() === 'cloud' ? this.#nav.camera : null;
+    if (cloud !== null) return screenRay(cloud, x, y, this.#engine.width, this.#engine.height);
+    const cam = this.#engine.cameras.perspective;
     const p = new Vector3((x / this.#engine.width) * 2 - 1, -(y / this.#engine.height) * 2 + 1, 0.5).unproject(cam);
     const d = p.sub(cam.position).normalize();
     return { origin: [cam.position.x, cam.position.y, cam.position.z], dir: [d.x, d.y, d.z] };
@@ -803,10 +1229,24 @@ export class ViewController {
     return t <= 0 ? null : [origin[0] + dir[0] * t, origin[1] + dir[1] * t];
   }
 
-  /** 視線の [緯度, 経度](今の地点の cam_head の局所)。 */
+  /** 2D マスクの経度の持ち方(写しの口。通常の表示は短い方の弧、正距円筒の表示は続けて読む。§2.18・§4.40)。 */
+  #lonMode(): LonMode {
+    return this.#planeActive() ? 'continuous' : 'short';
+  }
+
+  /** [緯度, 経度] の画面の位置(写しの口。通常の表示は今の視線と maskPoint の写し、正距円筒の表示は平面の写し)。 */
+  #maskScreen(p: Point2): readonly [number, number] | null {
+    return this.#planeActive() ? this.#plane.screen(p[0], p[1]) : this.#project(this.#placingPoint(p, false, 0));
+  }
+
+  /**
+   * 画面の px の [緯度, 経度](今の地点の cam_head の局所。写しの口)。通常の表示は視線から、正距円筒の表示は平面の上の位置をそのまま読み、
+   * 経度を続けた値で返す(窓の外は null)。
+   */
   #latLon(x: number, y: number): Point2 | null {
     const pano = this.#currentPano();
     if (pano === null) return null;
+    if (this.#planeActive()) return this.#plane.latLon(x, y);
     const { dir } = this.#ray(x, y);
     const [lat, lon] = latLonOf(rotateByQuatInverse(pano.quaternion, dir));
     return [lat, lon];
@@ -818,12 +1258,13 @@ export class ViewController {
     const { screen } = this.#screenHandles();
     let body: string | null = null;
     if (sel.kind === 'volume') {
+      if (this.#planeActive()) return null;
       const p = this.#onPlane(x, y, sel.mask.zBottom);
       if (p !== null && pointInPolygon(footprintOf(sel.mask), p[0], p[1])) body = sel.mask.id;
     } else {
       const ll = this.#latLon(x, y);
       try {
-        if (ll !== null && mask2dContains(normalizeMask2d(sel.mask), ll[0], ll[1])) body = sel.mask.id;
+        if (ll !== null && mask2dContains(normalizeMask2d(sel.mask), ll[0], foldLon(ll[1]))) body = sel.mask.id;
       } catch {
         // 形が正規化できない(下書きの途中)。
       }
@@ -853,7 +1294,14 @@ export class ViewController {
     let next: Volume | Mask2d | null = null;
     if ('target' in original) {
       const ll = this.#latLon(x, y);
-      if (ll !== null) next = dragMask2d(original as Mask2d, press.handle, press.start, ll);
+      if (ll !== null) {
+        // 続けて読む経度で隣の頂点との経度の差が 180° 以上になる頂点・中点のドラッグは拒み、知らせの行に理由を出す(§4.40)。
+        if (dragLonSpanTooWide(original as Mask2d, press.handle, press.start, ll, this.#lonMode())) {
+          deps.edit.reject('lonSpan');
+          return;
+        }
+        next = dragMask2d(original as Mask2d, press.handle, press.start, ll, this.#lonMode());
+      }
     } else {
       const volume = original as Volume;
       if (press.handle.kind === 'height') {
@@ -888,8 +1336,11 @@ export class ViewController {
 
   /** 画面の 1 px あたりの高さ(点の深さでの縦の画角から)。 */
   #metersPerPx(xy: Point2, z: number): number {
-    const cam = this.#engine.camera;
+    // 点群表示は metersPerPx の 1 か所から引く(オルソは奥行きによらない。§4.32)。
+    const cloud = this.#deps.nav.mode() === 'cloud' ? this.#nav.camera : null;
+    const cam = this.#engine.cameras.perspective;
     const dist = cam.position.distanceTo(new Vector3(xy[0], xy[1], z));
+    if (cloud !== null) return cloudMetersPerPx(cloud, dist, this.#engine.height);
     return (2 * dist * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, this.#engine.height);
   }
 
@@ -910,7 +1361,7 @@ export class ViewController {
       deps.edit.beginRect('volume', [floor[0], floor[1]], floor[2]);
     } else {
       const ll = this.#latLon(x, y);
-      if (ll !== null) deps.edit.beginRect('mask2d', ll);
+      if (ll !== null) deps.edit.beginRect('mask2d', ll, 0, this.#lonMode());
     }
     this.refreshEdit();
   }
@@ -992,9 +1443,9 @@ export class ViewController {
     }
     if (point === null) return;
     const first = p?.kind === 'polygon' ? p.draft.points[0] : undefined;
-    const firstScreen = first === undefined ? null : this.#project(this.#placingPoint(first, volume, floorZ));
+    const firstScreen = first === undefined ? null : volume ? this.#project(this.#placingPoint(first, volume, floorZ)) : this.#maskScreen(first);
     const pxToFirst = firstScreen === null ? Number.POSITIVE_INFINITY : Math.hypot(firstScreen[0] - x, firstScreen[1] - y);
-    deps.edit.clickPolygon(volume ? 'volume' : 'mask2d', point, pxToFirst, floorZ);
+    deps.edit.clickPolygon(volume ? 'volume' : 'mask2d', point, pxToFirst, floorZ, this.#lonMode());
     this.refreshEdit();
   }
 
@@ -1016,7 +1467,7 @@ export class ViewController {
       for (const m of value.masks2d) {
         if (ll === null || panoKeyOfTarget(this.#summary, m.target) !== pano.key) continue;
         try {
-          if (mask2dContains(normalizeMask2d(m), ll[0], ll[1])) {
+          if (mask2dContains(normalizeMask2d(m), ll[0], foldLon(ll[1]))) {
             deps.edit.select(m.id);
             this.refreshEdit();
             return;
@@ -1025,6 +1476,12 @@ export class ViewController {
           // 正規化できない形は選べない。
         }
       }
+    }
+    // 正距円筒の表示は今の地点の 2D マスクだけを当て、当たらなければ選択を外す(ボリュームは一覧から選ぶ。§4.40)。
+    if (this.#planeActive()) {
+      deps.edit.select(null);
+      this.refreshEdit();
+      return;
     }
     const { origin, dir } = this.#ray(x, y);
     let best: { id: string; t: number } | null = null;
@@ -1044,6 +1501,7 @@ export class ViewController {
   /** 点群表示の床の点(描いているノードから)。 */
   #floorPoint(x: number, y: number): Vec3 | null {
     if (this.#deps.nav.mode() !== 'cloud') return null;
+    if (this.#pickPoint !== null) return this.#pickPoint(x, y);
     return pickFloorPoint(this.#cloud.pickNodes(), this.#engine.camera, [x, y], this.#engine.width, this.#engine.height);
   }
 
@@ -1062,10 +1520,23 @@ export class ViewController {
     let pxToFirst = Number.POSITIVE_INFINITY;
     if (placing.kind === 'polygon' && c !== null) {
       const first = placing.draft.points[0];
-      const s = first === undefined ? null : this.#project(this.#placingPoint(first, volume, z));
+      const s = first === undefined ? null : volume ? this.#project(this.#placingPoint(first, volume, z)) : this.#maskScreen(first);
       if (s !== null) pxToFirst = Math.hypot(s[0] - c[0], s[1] - c[1]);
     }
     const figure = draftFigure(placing, cursor, pxToFirst);
+    if (!volume && this.#planeActive()) {
+      // 平面の写し: 続けた経度のまま X = −経度・Y = 緯度にし、図形全体の外接の X の中点を [−180, 180) へ寄せる(辺は平面の上の直線。§2.18)。
+      const all = [...figure.points, ...figure.solid.flat(), ...figure.dashed.flat()].map((p) => -p[1]);
+      const k = all.length === 0 ? 0 : centerShift(Math.min(...all), Math.max(...all));
+      const toPlane = (p: Point2): Vec3 => [-p[1] + k, p[0], 0];
+      return {
+        points: figure.points.map(toPlane),
+        closable: figure.closable === null ? null : toPlane(figure.closable),
+        solid: figure.solid.map((seg) => seg.map(toPlane)),
+        dashed: figure.dashed.map((seg) => seg.map(toPlane)),
+        invalid: figure.invalid,
+      };
+    }
     const lift = (p: Point2): Vec3 => this.#placingPoint(p, volume, z);
     const line = (seg: Segment2): Vec3[] => (volume ? [lift(seg[0]), lift(seg[1])] : splitEdge(seg[0], seg[1]).map(lift));
     return {
@@ -1096,6 +1567,55 @@ export class ViewController {
     deps.valueLabel(label === null || c === null ? null : { ...label, x: c[0] + VALUE_LABEL_OFFSET_PX, y: c[1] + VALUE_LABEL_OFFSET_PX });
   }
 
+  /** 今の地点の 2D マスク(ドラッグの下書きを入れたもの)。 */
+  #currentMasks(): Mask2d[] {
+    const deps = this.#edit;
+    const pano = this.#currentPano();
+    const summary = this.#summary;
+    if (deps === null || pano === null || summary === null) return [];
+    const drag = deps.edit.drag();
+    return (deps.edit.value()?.masks2d ?? []).filter((m) => panoKeyOfTarget(summary, m.target) === pano.key).map((m) => (drag !== null && drag.id === m.id ? (drag.current as Mask2d) : m));
+  }
+
+  /** 何も描かない編集の層の状態。 */
+  #emptyEditState(): EditSceneState {
+    return { mode: this.#deps.nav.mode(), volumes: [], selectedId: null, invalidId: null, hoverId: null, masks2d: [], pano: null, handles: [], draft: null, guide: null, outlinesOnly: false, worldPerPx: () => 0 };
+  }
+
+  /**
+   * 平面の編集の層を描き直す(2D マスクの輪郭・枠・置いている途中の形・ハンドル。§4.39)。平面の拡大・移動ではこれだけを呼び、重ね表示の層は作り直さない。
+   */
+  #refreshPlaneEdit(): void {
+    const deps = this.#edit;
+    const layer = this.#planeEdit;
+    if (deps === null || layer === null) return;
+    const pano = this.#currentPano();
+    if (!this.#planeActive() || pano === null) {
+      layer.update(this.#emptyEditState());
+      return;
+    }
+    const drag = deps.edit.drag();
+    const { handles, points } = this.#screenHandles();
+    layer.update({
+      mode: 'pano',
+      plane: true,
+      volumes: [],
+      selectedId: deps.edit.selection()?.id ?? null,
+      invalidId: drag !== null && deps.edit.dragInvalid() ? drag.id : null,
+      hoverId: deps.hoverId(),
+      masks2d: this.#currentMasks(),
+      pano: { position: pano.position, quaternion: pano.quaternion },
+      handles: handles.map((h, i) => ({ handle: h.handle, position: points[i] as Vec3 })),
+      draft: this.#draftScene(),
+      guide: null,
+      outlinesOnly: deps.edit.preview(),
+      worldPerPx: () => 1 / this.#plane.scale,
+      liftOutline: (edges) => [latLonPolylineToPlane(edges.flat()).map(([x, y]): Vec3 => [x, y, 0])],
+      frame: this.#planeFrame(pano),
+    });
+    this.#engine.requestRender();
+  }
+
   /** 編集の層を描き直す(値・選択・下書き・重ね表示・表示の変化で呼ぶ)。 */
   refreshEdit(): void {
     const deps = this.#edit;
@@ -1107,23 +1627,29 @@ export class ViewController {
     const drag = deps.edit.drag();
     const preview = deps.edit.preview();
     const volumes = (value?.volumes ?? []).map((v) => (drag !== null && drag.id === v.id ? (drag.current as Volume) : v));
-    const masks = pano === null || summary === null ? [] : (value?.masks2d ?? []).filter((m) => panoKeyOfTarget(summary, m.target) === pano.key).map((m) => (drag !== null && drag.id === m.id ? (drag.current as Mask2d) : m));
-    const { handles, points } = this.#screenHandles();
+    const masks = this.#currentMasks();
     const sel = this.#selectedMask();
-    this.#editLayer.update({
-      mode,
-      volumes,
-      selectedId: deps.edit.selection()?.id ?? null,
-      invalidId: drag !== null && deps.edit.dragInvalid() ? drag.id : null,
-      hoverId: deps.hoverId(),
-      masks2d: masks,
-      pano: pano === null ? null : { position: pano.position, quaternion: pano.quaternion },
-      handles: handles.map((h, i) => ({ handle: h.handle, position: points[i] as Vec3 })),
-      draft: this.#draftScene(),
-      guide: sel?.kind === 'volume' && this.#rotateActive() ? this.#rotateGuide(sel.mask) : null,
-      outlinesOnly: preview && mode === 'pano',
-      worldPerPx: (p) => this.#metersPerPx([p[0], p[1]], p[2]),
-    });
+    const plane = this.#planeActive();
+    // 正距円筒の表示の間は透視のシーンを描かないので、透視の編集の層は空にし、平面の編集の層へ描く(§4.39)。
+    if (plane) this.#editLayer.update(this.#emptyEditState());
+    else {
+      const { handles, points } = this.#screenHandles();
+      this.#editLayer.update({
+        mode,
+        volumes,
+        selectedId: deps.edit.selection()?.id ?? null,
+        invalidId: drag !== null && deps.edit.dragInvalid() ? drag.id : null,
+        hoverId: deps.hoverId(),
+        masks2d: masks,
+        pano: pano === null ? null : { position: pano.position, quaternion: pano.quaternion },
+        handles: handles.map((h, i) => ({ handle: h.handle, position: points[i] as Vec3 })),
+        draft: this.#draftScene(),
+        guide: sel?.kind === 'volume' && this.#rotateActive() ? this.#rotateGuide(sel.mask) : null,
+        outlinesOnly: preview && mode === 'pano',
+        worldPerPx: (p) => this.#metersPerPx([p[0], p[1]], p[2]),
+      });
+    }
+    this.#refreshPlaneEdit();
     this.#updateValueLabel();
     this.#applyCursor();
     const layer = deps.overlay.layer();
@@ -1146,7 +1672,8 @@ export class ViewController {
 
   /**
    * プレビューのタイルの差し替え口(詳細設計 §5.24)。最上段の区画へ貼り、戻すときは最上段を読み直す。
-   * 最上段を読んでいない区画は、貼っていた段の最大を読み直して外す。
+   * 最上段を読んでいない区画は、貼っていた段の最大を読み直して外す。差し替え中の区画は段の読み込みが上書きせず、
+   * 読み直しが届いた時にその区画がまた差し替えられていれば捨てる。
    */
   previewSink(): PreviewTileSink {
     const top = LEVEL_COUNT - 1;
@@ -1158,6 +1685,7 @@ export class ViewController {
       const node = this.#node;
       const client = this.#client();
       const region = regionOf(index);
+      this.#previewed.delete(region);
       if (node === null || client === null || region < 0 || level < 0) return;
       const key = node.key;
       void client
@@ -1165,7 +1693,7 @@ export class ViewController {
         .then((tiles) => decodeTiles(tiles))
         .then((bitmaps) => {
           for (const b of bitmaps) {
-            if (this.#node?.key === key) this.#node.setTile(b.region, b.bitmap);
+            if (this.#node?.key === key && !this.#previewed.has(b.region)) this.#node.setTile(b.region, b.bitmap);
             else b.bitmap.close();
           }
           this.#engine.requestRender();
@@ -1176,6 +1704,7 @@ export class ViewController {
       replace: (index, image) => {
         const region = regionOf(index);
         if (region < 0 || this.#node === null) return;
+        this.#previewed.add(region);
         this.#node.setTile(region, image as ImageBitmap);
         this.#engine.requestRender();
       },
@@ -1194,20 +1723,25 @@ export class ViewController {
   /** 一覧からボリュームへ移る: 点群表示で、水平の向きを保って全体を画面の 6 割に収める(§4.26)。 */
   focusVolume(volume: Volume): void {
     if (this.#deps.nav.mode() !== 'cloud') this.setMode('cloud');
-    const cam = this.#engine.camera;
-    const d = cam.getWorldDirection(new Vector3());
-    const fit = volumeCamera(volume, [d.x, d.y, d.z], cam.fov, cam.aspect);
-    cam.position.set(...fit.position);
-    this.#orbit.target.set(...fit.target);
-    this.#orbit.update();
-    this.#engine.requestRender();
+    const cam = this.#nav.camera;
+    if (cam === null) return;
+    // 一人称のカメラのまま、今の方位を保ってボリュームの中心を画面の中央に見る位置へ 0.5 秒で移る(全体が画面に入る距離)。
+    // オルソは中心を移して範囲を合わせる。
+    const fit = volumeCamera(volume, viewDirection(cam), cam.fov, this.#engine.cameras.aspect);
+    const distance = lengthVec(subVec(fit.target, fit.position));
+    this.#nav.flyTo({
+      ...cam,
+      position: fit.position,
+      target: fit.target,
+      orthoHeight: cam.projection === 'ortho' ? 2 * distance * Math.tan((cam.fov * Math.PI) / 360) : cam.orthoHeight,
+    });
   }
 
   /** 写るパノラマへ移り、ボリュームの中心の方向を向く(機能設計 §2.23)。 */
   lookAtVolume(key: string, volume: Volume): void {
     const pano = this.#byKey.get(key);
     if (pano === undefined) return;
-    const fit = volumeCamera(volume, [1, 0, 0], this.#look.fov, this.#engine.camera.aspect);
+    const fit = volumeCamera(volume, [1, 0, 0], this.#look.fov, this.#engine.cameras.aspect);
     const d: Vec3 = [fit.target[0] - pano.position[0], fit.target[1] - pano.position[1], fit.target[2] - pano.position[2]];
     const [lat, lon] = latLonOf(rotateByQuatInverse(pano.quaternion, d));
     this.lookAtLatLon(key, lat, lon);
@@ -1223,8 +1757,206 @@ export class ViewController {
     this.#look.setPitch((Math.asin(Math.max(-1, Math.min(1, site[2]))) * 180) / Math.PI);
     if (this.#deps.nav.current() === key && this.#deps.nav.mode() === 'pano') {
       this.#lookAt();
+      // 正距円筒の表示なら平面の中心もマスクの中心へ(倍率は保ち、縦は挟み、X は今の中心に最も近い写し。§5.34 の 6)。
+      if (this.#planeActive()) {
+        this.#plane.centerOn(lat, lon);
+        this.#publishReadout();
+        this.#scheduleLevelCheck();
+        this.refreshEdit();
+      }
       this.#engine.requestRender();
-    } else this.moveTo(key);
+    } else {
+      // 別の地点なら、中心を移動先の #enter まで持ち越して地点の移動の合わせ直しの代わりに当てる。
+      this.#pendingCenter = { key, lat, lon };
+      this.moveTo(key);
+    }
+  }
+
+  // ---- 点群表示の投影・向きのボタン・回り込み・クロップ・矢印キー・ダブルクリック(詳細設計 §4.33〜§4.35・§5.31) ----
+
+  /** 画面の中央に当たる点(点群表示。§4.35)。 */
+  #centerPoint(): Vec3 | null {
+    return this.#floorPoint(this.#engine.width / 2, this.#engine.height / 2);
+  }
+
+  /** 回転の中心 C(§4.33)。 */
+  #rotationCenter(cam: CloudCamera): Vec3 {
+    const box = this.#deps.cloudView.crop();
+    return rotationCenter(cam, box?.center ?? null, box === null ? this.#centerPoint() : null);
+  }
+
+  /** 投影を切り替える(§5.31 の 1)。中心と画面に入る範囲を保ち、描くカメラを替え、LOD をすぐ選び直す。 */
+  setProjection(projection: CloudProjection): void {
+    const cam = this.#nav.camera;
+    if (this.#deps.nav.mode() !== 'cloud' || cam === null || cam.projection === projection || this.#deps.cloudView.orbitRow() !== null) return;
+    const next = switchProjection(cam, projection, this.#rotationCenter(cam), this.#deps.cloudView.crop() !== null);
+    this.#deps.cloudView.projection.set(projection);
+    this.#nav.set(next);
+    this.#engine.cameras.setOrtho(projection === 'ortho');
+    this.#onCloudCameraMoved(true);
+  }
+
+  /** 向きのボタン(§5.31 の 2)。慣性と移動の動きを止めて当て、サイド・バードなら回り込みの行を開く。 */
+  orient(button: OrientButton): void {
+    const cam = this.#nav.camera;
+    if (this.#deps.nav.mode() !== 'cloud' || cam === null || this.#deps.cloudView.orbitRow() !== null) return;
+    this.#nav.stop();
+    const center = this.#rotationCenter(cam);
+    const { yaw, pitch } = orientButton(cam, button);
+    const distance = placeDistance(cam, center);
+    const next = placeAround(cam, center, yaw, pitch);
+    this.#nav.set(next);
+    if (button === 'side' || button === 'bird') this.#deps.cloudView.orbitRow.set({ center, distance, lon0: next.yaw, pitch, button, angle: 0 });
+  }
+
+  /** 回り込みの行のスライダの値(§5.31 の 3。入力のたびに同期で当てる)。 */
+  orbitRowInput(angle: number): void {
+    const row = this.#deps.cloudView.orbitRow();
+    const cam = this.#nav.camera;
+    if (row === null || cam === null) return;
+    const theta = Math.max(-180, Math.min(180, Math.round(angle)));
+    this.#deps.cloudView.orbitRow.set({ ...row, angle: theta });
+    this.#nav.set(orbitRowApply(cam, row, theta));
+  }
+
+  /** 回り込みの行を閉じる([OK(確定)]・Esc。今の向きのまま)。 */
+  closeOrbitRow(): void {
+    this.#deps.cloudView.orbitRow.set(null);
+  }
+
+  /** クロップの出し入れ(§5.31 の 4)。出すときは視線の 2 m 先に箱を作ってオービットにし、消すときはオルソでなければ一人称へ戻す。 */
+  toggleCrop(): void {
+    const cam = this.#nav.camera;
+    const view = this.#deps.cloudView;
+    if (this.#deps.nav.mode() !== 'cloud' || cam === null || view.orbitRow() !== null) return;
+    this.#nav.stop();
+    this.#cropPress = null;
+    this.#cropHover = null;
+    if (view.crop() === null) {
+      const box = initialCropBox(cam);
+      view.crop.set(box);
+      this.#nav.set({ ...cam, control: 'orbit', target: box.center });
+    } else {
+      view.crop.set(null);
+      this.#nav.set(cam.projection === 'ortho' ? cam : { ...cam, control: 'firstPerson' });
+    }
+    this.#applyCrop();
+    this.#showMarkers(this.#cloudMarkerPoints(), true);
+    this.#onCloudCameraMoved(true);
+  }
+
+  /** クロップの箱を材質と CropLayer へ当てる(箱が無ければ外す)。 */
+  #applyCrop(): void {
+    const box = this.#deps.cloudView.crop();
+    this.#cloud.setCrop(box);
+    this.#cropLayer.setVisible(box !== null);
+    this.#placeCropLayer();
+    this.#engine.requestRender();
+  }
+
+  /** 箱の中心からカメラの方への向き(オルソは視線の逆)。 */
+  #eye(box: CropBox, cam: CloudCamera): Vec3 {
+    if (cam.projection === 'ortho') {
+      const d = viewDirection(cam);
+      return [-d[0], -d[1], -d[2]];
+    }
+    return subVec(cam.position, box.center);
+  }
+
+  #cropHandlesNow(): ReturnType<typeof cropHandles> {
+    const box = this.#deps.cloudView.crop();
+    const cam = this.#nav.camera;
+    if (box === null || cam === null) return [];
+    const mpp = cloudMetersPerPx(cam, Math.max(1e-6, lengthVec(subVec(box.center, cam.position))), this.#engine.height);
+    return cropHandles(box, this.#eye(box, cam), ARC_RADIUS_PX * mpp);
+  }
+
+  /** CropLayer を今のカメラに合わせて置き直す(描くたびの直前)。 */
+  #placeCropLayer(): void {
+    const box = this.#deps.cloudView.crop();
+    const cam = this.#nav.camera;
+    if (box === null || cam === null || this.#deps.nav.mode() !== 'cloud') return;
+    const persp = this.#engine.camera;
+    this.#cropLayer.update({
+      box,
+      handles: this.#cropHandlesNow(),
+      hover: this.#cropHover,
+      metersPerPx: (p) => cloudMetersPerPx(cam, Math.max(1e-6, lengthVec(subVec(p, cam.position))), this.#engine.height),
+      facing: persp.quaternion,
+    });
+  }
+
+  /** 押した位置のクロップのハンドル(点群表示で箱のあるとき)。 */
+  #pickCrop(x: number, y: number): CropHandle | null {
+    if (this.#deps.nav.mode() !== 'cloud' || this.#deps.cloudView.crop() === null) return null;
+    return pickCropHandle(projectCropHandles(this.#cropHandlesNow(), (p) => this.#project(p)), [x, y]);
+  }
+
+  #hoverCrop(x: number, y: number): void {
+    const hover = this.#pickCrop(x, y);
+    const same = JSON.stringify(hover) === JSON.stringify(this.#cropHover);
+    this.#cropHover = hover;
+    if (!same) this.#engine.requestRender();
+  }
+
+  #cropDown(x: number, y: number): void {
+    const box = this.#deps.cloudView.crop();
+    const handle = this.#pickCrop(x, y);
+    if (box === null || handle === null) return;
+    this.#nav.stop();
+    this.#cropPress = { box, handle, startRay: this.#ray(x, y), startPx: [x, y] };
+    this.#cropHover = handle;
+  }
+
+  /** 箱のドラッグ(§5.31 の 5): 動きのたびに CloudViewService・材質の uniform・CropLayer を書き、LOD とマーカーは最短 100 ms おき。 */
+  #cropMove(x: number, y: number): void {
+    const press = this.#cropPress;
+    const cam = this.#nav.camera;
+    if (press === null || cam === null) return;
+    const center = this.#project(press.box.center) ?? [this.#engine.width / 2, this.#engine.height / 2];
+    const box = dragCropBox(press.box, press.handle, { startRay: press.startRay, ray: this.#ray(x, y), startPx: press.startPx, px: [x, y], centerPx: center, eye: this.#eye(press.box, cam) });
+    this.#deps.cloudView.crop.set(box);
+    this.#cloud.setCrop(box);
+    this.#placeCropLayer();
+    this.#engine.requestRender();
+    this.#onCloudCameraMoved();
+    const now = this.#now();
+    if (now - this.#lastCropMarkers >= RESELECT_INTERVAL_MS) {
+      this.#lastCropMarkers = now;
+      this.#showMarkers(this.#cloudMarkerPoints(), true);
+    }
+  }
+
+  #cropUp(): void {
+    if (this.#cropPress === null) return;
+    this.#cropPress = null;
+    this.#showMarkers(this.#cloudMarkerPoints(), true);
+    this.#onCloudCameraMoved(true);
+  }
+
+  /** 矢印キー: 移れる地点(1 つの階を選んでいればその階)から隣を求めて点群表示のまま飛ぶ(§4.35)。 */
+  #arrow(code: ArrowKey): void {
+    const cam = this.#nav.camera;
+    if (cam === null || !isArrowKey(code)) return;
+    const candidates = cloudMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selected());
+    const next = arrowNeighbor(cam.position, cam.yaw, code, candidates);
+    if (next !== null) this.moveTo(next.key);
+  }
+
+  /** ダブルクリックの振り分け(§4.35)。置く道具の間は道具の操作だけ、点群表示でない・マーカーの上・点が無いときは何もしない。 */
+  #dblclick(x: number, y: number): void {
+    const edit = this.#edit;
+    const tool = edit?.edit.tool() ?? 'select';
+    if (edit !== null && tool !== 'select') {
+      if (edit.edit.closePolygon() !== null) this.refreshEdit();
+      return;
+    }
+    if (this.#deps.nav.mode() !== 'cloud' || this.#markerHover || this.#summary === null) return;
+    const point = this.#floorPoint(x, y);
+    if (point === null) return;
+    const target = dblclickTarget(point, this.#summary.floors, this.#summary.panoramas);
+    if (target !== null) this.moveTo(target.key);
+    else this.#nav.flyToPoint(point);
   }
 
   #abortAll(): void {
@@ -1237,9 +1969,10 @@ export class ViewController {
   dispose(): void {
     this.#abortAll();
     for (const c of this.#cleanup) c();
-    this.#orbit.dispose();
+    this.#nav.invalidate();
+    this.#cropLayer.dispose();
     this.#node?.dispose();
-    this.#markers.clear();
+    this.#clearMarkers();
     this.#cloud.reset();
   }
 }

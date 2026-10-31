@@ -3,7 +3,7 @@
 // 位置はサイト座標(3D)か [緯度, 経度](2D)。画面の投影は呼ぶ側(ビュー)が行う。
 import { rectPolygon, type Mask2d, type Point2, type Vec3, type Volume } from '@bundle-editor/core/geometry';
 import { finalizeVolume, MIN_HEIGHT, MIN_RECT_SIDE, round3, roundAngle } from './mask-ops.ts';
-import { lonDelta, wrapLon } from './placement.ts';
+import { lonDelta, wrapLon, type LonMode } from './placement.ts';
 
 /** 当たりの半径(画面の px。ハンドルの中心の投影から)。 */
 export const HANDLE_HIT_PX = 12;
@@ -256,13 +256,29 @@ function withHeight(volume: Volume, which: 'top' | 'bottom', z: number): Volume 
 
 // ---- 2D マスクのドラッグ([緯度, 経度]) ----
 
+/**
+ * 続けて読む経度(正距円筒の表示)で多角形の頂点・中点のハンドルを動かすとき、隣の頂点との経度の差の絶対値が 180° 以上になるか(拒む。詳細設計 §4.40)。
+ * 隣の頂点は、押した位置の写し(押した点に最も近い 360° の倍数の写し)の上で見る。短い方の弧で読むとき・ほかのハンドル・矩形はいつも偽。
+ */
+export function dragLonSpanTooWide(mask: Mask2d, handle: Handle, start: Point2, current: Point2, lonMode: LonMode = 'short'): boolean {
+  const s = mask.shape;
+  if (lonMode !== 'continuous' || s.type !== 'polygon' || (handle.kind !== 'vertex' && handle.kind !== 'midpoint')) return false;
+  const n = s.points.length;
+  const near = (lon: number): number => lon + 360 * Math.round((start[1] - lon) / 360);
+  const neighbours = handle.kind === 'vertex' ? [s.points[(handle.index - 1 + n) % n], s.points[(handle.index + 1) % n]] : [s.points[handle.index], s.points[(handle.index + 1) % n]];
+  return neighbours.some((p) => p !== undefined && Math.abs(current[1] - near(p[1])) >= 180 - 1e-9);
+}
+
 const clampLat = (lat: number): number => Math.max(-90, Math.min(90, lat));
 
-/** 2D マスクのドラッグ。本体は緯度が ±90° を超えない位置で止める。 */
-export function dragMask2d(mask: Mask2d, handle: Handle, start: Point2, current: Point2): Mask2d {
+/**
+ * 2D マスクのドラッグ。本体は緯度が ±90° を超えない位置で止める。lonMode 'continuous'(正距円筒の表示)は経度の差を続けた値の差で読む
+ * (継ぎ目を越えて何周でも動かせる。畳むのは値へ書くとき。詳細設計 §4.40)。
+ */
+export function dragMask2d(mask: Mask2d, handle: Handle, start: Point2, current: Point2, lonMode: LonMode = 'short'): Mask2d {
   const s = mask.shape;
   const dLat = current[0] - start[0];
-  const dLon = lonDelta(start[1], current[1]);
+  const dLon = lonMode === 'continuous' ? current[1] - start[1] : lonDelta(start[1], current[1]);
   if (s.type === 'rect') {
     if (handle.kind === 'body') {
       const shift = Math.max(-90 - s.latMin, Math.min(90 - s.latMax, dLat));

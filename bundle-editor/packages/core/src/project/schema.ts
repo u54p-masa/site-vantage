@@ -3,7 +3,8 @@
 // 下の型は zod のスキーマの出力(z.infer)と一致させる。
 import { z } from 'zod';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
-import { STRENGTH_DEG_MAX } from '../mask/settings.ts';
+import { FILL_COLOR_HEX, STRENGTH_CM_MAX, STRENGTH_CM_MIN, STRENGTH_DEG_MAX } from '../mask/settings.ts';
+import { migrateProject, type ProjectMigration } from './migrate.ts';
 
 /** 今の版。 */
 export const PROJECT_FILE_VERSION = 1;
@@ -43,9 +44,13 @@ export interface Volume extends UnknownFields {
   readonly shape: VolumeShape;
   readonly zBottom: number;
   readonly zTop: number;
-  readonly pointCloud: 'cut' | 'blurColor';
+  /** 点群への処理(切り取り / ぼかす / モザイク / べた塗り)。前の形の blurColor は読み替えて現れない(§2.6)。 */
+  readonly pointCloud: CloudProcess;
   readonly panorama: 'blur' | 'none';
 }
+
+/** 点群への処理。 */
+export type CloudProcess = 'cut' | 'blur' | 'mosaic' | 'fill';
 
 export type Mask2dShape =
   | (UnknownFields & {
@@ -77,7 +82,7 @@ export interface Mask2d extends UnknownFields {
 
 /** パノラマのぼかし方(機能設計 §3.8)。 */
 export type PanoramaMethod = 'gaussian' | 'mosaic' | 'fill';
-/** 点群の色のぼかしの色。 */
+/** 前の形の点群の色のぼかしの色(export.pointCloud.color。読むときだけ検査し、読み替えで消す)。 */
 export type CloudColorMode = 'average' | 'gray';
 
 // 強さの上限は幾何の入口から出すため mask/settings.ts に置く(詳細設計 §1.9)。
@@ -92,8 +97,13 @@ export interface ProjectExport extends UnknownFields {
     readonly method?: PanoramaMethod;
     /** 0 < 強さ ≤ 5(視角の度)。fill のときも値があれば検査し、使わない。 */
     readonly strengthDeg?: number;
+    /** 塗りつぶしの色(`#rrggbb` か `average`)。パノラマの fill と点群の fill の両方に使う。 */
+    readonly fillColor?: string;
   };
-  readonly pointCloud?: UnknownFields & { readonly color?: CloudColorMode };
+  readonly pointCloud?: UnknownFields & {
+    /** 点群のぼかしの強さ(ボクセルの一辺の cm。整数 1〜30)。 */
+    readonly strengthCm?: number;
+  };
   readonly occlusion?: UnknownFields & {
     /** 整数 ≥ 0(深度の画素の数)。 */
     readonly marginPx?: number;
@@ -108,6 +118,33 @@ export interface MaskProjectData extends UnknownFields {
   readonly volumes: readonly Volume[];
   readonly masks2d: readonly Mask2d[];
   readonly export: ProjectExport;
+}
+
+/** 読む形のボリューム(前の形の blurColor を受ける)。Omit は知らない項目の索引の型で既知の項目を落とすので使わない。 */
+export interface ReadVolume extends UnknownFields {
+  readonly id: string;
+  readonly name: string;
+  readonly shape: VolumeShape;
+  readonly zBottom: number;
+  readonly zTop: number;
+  readonly pointCloud: CloudProcess | 'blurColor';
+  readonly panorama: 'blur' | 'none';
+}
+
+/** 読む形の書き出し設定(前の形の export.pointCloud.color を受ける)。 */
+export interface ReadProjectExport extends UnknownFields {
+  readonly panorama?: ProjectExport['panorama'];
+  readonly pointCloud?: UnknownFields & { readonly strengthCm?: number; readonly color?: CloudColorMode };
+  readonly occlusion?: ProjectExport['occlusion'];
+}
+
+/** zod のスキーマが受ける読む形(読み替える前)。コードの型 MaskProjectData は読み替えた後の形(§2.6)。 */
+export interface ReadProjectData extends UnknownFields {
+  readonly version: 1;
+  readonly source: ProjectSource;
+  readonly volumes: readonly ReadVolume[];
+  readonly masks2d: readonly Mask2d[];
+  readonly export: ReadProjectExport;
 }
 
 /** 検査の違反 1 件(params.issues の要素)。 */
@@ -151,7 +188,7 @@ const volumeSchema = z
     shape: volumeShapeSchema,
     zBottom: z.number(),
     zTop: z.number(),
-    pointCloud: z.enum(['cut', 'blurColor']),
+    pointCloud: z.enum(['cut', 'blur', 'mosaic', 'fill', 'blurColor']),
     panorama: z.enum(['blur', 'none']),
   })
   .refine((v) => v.zBottom < v.zTop, { path: ['zTop'], message: 'zBottom < zTop', params: { kind: 'order' } });
@@ -190,9 +227,18 @@ const exportSchema = z.looseObject({
     .looseObject({
       method: z.enum(['gaussian', 'mosaic', 'fill']).optional(),
       strengthDeg: z.number().positive().max(STRENGTH_DEG_MAX).optional(),
+      fillColor: z
+        .string()
+        .refine((v) => v === 'average' || FILL_COLOR_HEX.test(v), { message: '#rrggbb or average', params: { kind: 'format' } })
+        .optional(),
     })
     .optional(),
-  pointCloud: z.looseObject({ color: z.enum(['average', 'gray']).optional() }).optional(),
+  pointCloud: z
+    .looseObject({
+      strengthCm: z.number().int().min(STRENGTH_CM_MIN).max(STRENGTH_CM_MAX).optional(),
+      color: z.enum(['average', 'gray']).optional(),
+    })
+    .optional(),
   occlusion: z
     .looseObject({
       marginPx: z.number().int().min(0).optional(),
@@ -214,8 +260,8 @@ const projectSchema = z.looseObject({
   export: exportSchema,
 });
 
-// z.infer が上の手書きの型へ代入できることを型で確かめる(食い違えば型検査が落ちる)。
-type Assignable<T extends MaskProjectData> = T;
+// z.infer が上の手書きの読む形の型へ代入できることを型で確かめる(食い違えば型検査が落ちる)。
+type Assignable<T extends ReadProjectData> = T;
 type ProjectSchemaOutput = Assignable<z.infer<typeof projectSchema>>;
 
 /** zod の issue を ProjectIssue にする。refine の違反は params.kind(duplicate・order)を種類にする。 */
@@ -231,10 +277,15 @@ function versionError(path: string, kind: 'missing' | 'newer', version: unknown)
 }
 
 /**
- * version を見てから(無い・整数でない・1 未満・2 以上は PROJECT_VERSION)スキーマで検査し、zod の出力(知らない項目を含む)を返す。
+ * version を見てから(無い・整数でない・1 未満・2 以上は PROJECT_VERSION)スキーマで検査し、前の形を読み替えた値(知らない項目を含む)を返す。
  * 違反は PROJECT_INVALID(params.issues に ProjectIssue の配列)。path はエラーの params に入れるファイルのパス。
  */
 export function validateProject(value: unknown, path = ''): MaskProjectData {
+  return validateAndMigrate(value, path).data;
+}
+
+/** validateProject に読み替えの結果(読み替えたボリュームが無ければ null)を添えたもの。MaskProject が使う。 */
+export function validateAndMigrate(value: unknown, path = ''): { readonly data: MaskProjectData; readonly migration: ProjectMigration | null } {
   // 版の違いを検査違反に埋もれさせないため、version を先に見る(詳細設計 §4.7)。
   const version = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { version?: unknown }).version : undefined;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < PROJECT_FILE_VERSION) {
@@ -248,5 +299,7 @@ export function validateProject(value: unknown, path = ''): MaskProjectData {
     const detail = issues.map((i) => `${i.path}: ${i.kind}`).join(', ');
     throw new BundleEditorError(ERROR_CODES.PROJECT_INVALID, { path, issues, detail });
   }
-  return result.data;
+  // 前の形の読み替え(§2.6)は検査の後に毎回当てる。zod の出力は既知の項目をスキーマの順に並べ直す(知らない項目は後ろへ回る)ので、
+  // キーの順を保つために検査を通った入力の写しを読み替える(既定値を入れない検査なので値は zod の出力と同じ)。
+  return migrateProject(structuredClone(value) as ReadProjectData);
 }

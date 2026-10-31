@@ -104,3 +104,41 @@ describe('UT-470 projectSave は fromValue で検査し、create は既にあれ
     }
   });
 });
+
+describe('UT-915 読み取りプロセスの projectProbe・projectOpen は前の形を読み替えた値と、読み替えの結果(数・パノラマの色の変化。無ければ null)を opened で返す', () => {
+  it('UT-915 1〜3', async () => {
+    opened = await openViewer();
+    const { path, summary } = opened;
+    const right = { fileName: 'site.bundle', size: summary.bundle.size, serial: '123' };
+    const neighbor = defaultProjectPath(path);
+    const vol = (id: string, pointCloud: string) => ({
+      id,
+      name: id,
+      shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 },
+      zBottom: 0,
+      zTop: 1,
+      pointCloud,
+      panorama: 'none',
+    });
+    const texts = {
+      a: JSON.stringify(project(right, { volumes: [vol('v1', 'blurColor'), vol('v2', 'blurColor')], export: { panorama: { method: 'fill' }, pointCloud: { color: 'average' } } })),
+      b: JSON.stringify(project(right, { volumes: [vol('v1', 'blurColor')], export: { pointCloud: { color: 'gray' } } })),
+      c: JSON.stringify(project(right, { volumes: [vol('v1', 'fill')] })),
+    };
+    const want = { a: { volumes: 2, panoramaFill: true }, b: { volumes: 1, panoramaFill: false }, c: null };
+    for (const [label, text] of Object.entries(texts) as [keyof typeof texts, string][]) {
+      await fsp.writeFile(neighbor, text);
+      const probed = await valueOf<ProjectState>(opened.reader.request('projectProbe', {}).response);
+      const openedState = await valueOf<ProjectState>(opened.reader.request('projectOpen', { path: neighbor }).response);
+      for (const state of [probed, openedState]) {
+        expect(state.kind, label).toBe('opened');
+        if (state.kind !== 'opened') continue;
+        const json = JSON.stringify(state.value);
+        expect(json.includes('blurColor'), label).toBe(false);
+        expect((state.value as { export: { pointCloud?: { color?: string } } }).export.pointCloud?.color, label).toBeUndefined();
+        expect(state.migration, label).toEqual(want[label]);
+      }
+      expect(await fsp.readFile(neighbor, 'utf8'), label).toBe(text);
+    }
+  });
+});

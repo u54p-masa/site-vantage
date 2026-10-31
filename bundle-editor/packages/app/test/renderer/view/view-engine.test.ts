@@ -1,6 +1,8 @@
-// renderer/view/view-engine.ts の FrameScheduler(描く時機。詳細設計 §4.23。test-unit/app-renderer.yml の UT-W204)。WebGL なしでフレームの口を偽物にする。
+// renderer/view/view-engine.ts の FrameScheduler(描く時機。詳細設計 §4.23。test-unit/app-renderer.yml の UT-W204)と ViewCameras(§4.32。app-cloud-view.yml の UT-809)。
+// WebGL なしでフレームの口を偽物にし、カメラは WebGL を持たない ViewCameras を直接作る。
 import { describe, expect, it } from 'vitest';
-import { FrameScheduler, type FrameClock } from '../../../src/renderer/view/view-engine.ts';
+import { OrthographicCamera, PerspectiveCamera } from 'three';
+import { FrameScheduler, ORTHO_NEAR_FAR, ViewCameras, type FrameClock } from '../../../src/renderer/view/view-engine.ts';
 
 /** 求められたフレームを溜め、試験が 1 つずつ進める偽のフレームの口。 */
 class FakeClock implements FrameClock {
@@ -69,5 +71,24 @@ describe('UT-W204 描く時機は変化とフェードの間だけで、描く�
     frames.requestRender();
     expect(clock.step()).toBe(0);
     expect(renders).toBe(1);
+  });
+});
+
+describe('UT-809 ViewEngine はパースペクティブとオルソのカメラを持ち、camera は今の投影の方で、大きさの変化で両方の縦横比を直し、オルソの近い面と遠い面は −10,000 m と 10,000 m', () => {
+  it('UT-809 1・2', () => {
+    const c = new ViewCameras();
+    c.setOrtho(true);
+    expect(c.camera).toBeInstanceOf(OrthographicCamera);
+    c.setOrtho(false);
+    expect(c.camera).toBeInstanceOf(PerspectiveCamera);
+    // パノラマ表示はオルソの選択(CloudViewService)を残したまま、呼び手が偽にする。
+    expect(c.camera).toBe(c.perspective);
+    c.resize(300, 200);
+    expect(c.perspective.aspect).toBe(1.5);
+    expect((c.ortho.right - c.ortho.left) / (c.ortho.top - c.ortho.bottom)).toBe(1.5);
+    expect([c.ortho.near, c.ortho.far]).toEqual([-10000, 10000]);
+    expect(ORTHO_NEAR_FAR).toEqual([-10000, 10000]);
+    c.setOrthoHeight(4);
+    expect([c.ortho.top, c.ortho.bottom, c.ortho.left, c.ortho.right]).toEqual([2, -2, -3, 3]);
   });
 });

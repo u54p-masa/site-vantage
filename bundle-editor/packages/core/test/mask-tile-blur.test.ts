@@ -1,8 +1,10 @@
-// タイルのぼかし(詳細設計 §4.16・UT-W75 の d・e は書き出しの流れ §5.8。単体試験仕様 test-unit/mask-pano.yml の UT-259〜UT-264・UT-W75・UT-W76・UT-W78)。
+// タイルのぼかし(詳細設計 §4.16・UT-W75 の d・e は書き出しの流れ §5.8。単体試験仕様 test-unit/mask-pano.yml の UT-259〜UT-264・UT-W75・UT-W76・UT-W78、
+// test-unit/mask-fill-voxel.yml の UT-895)。
 // 期待値は、元のバイト列から sharp で復号した画素で試験の中で組む(キャンバスの引き方は UT-214 の素朴な式)。
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
 import { maskPanoramaWith, type PanoMaskHooks } from '../src/mask/pano-mask.ts';
+import { exportBundle } from '../src/pipeline/pipeline.ts';
 import { LevelSizes, type DepthGeometry } from '../src/mask/projection.ts';
 import { buildCanvas, gaussianParams, loadSharp, mosaicCell, TILE_CACHE_BYTES, TileDecoder, type Sharp } from '../src/mask/tile-blur.ts';
 import type { PanoMaskJob, PanoMaskOutcome } from '../src/mask/types.ts';
@@ -260,7 +262,7 @@ describe('UT-260 mosaic はマスの一辺 c で、段・面の左上を原点�
   });
 });
 
-describe('UT-261 fill は縁を作らず、対象の画素だけを (128, 128, 128) にする', () => {
+describe('UT-261 fill は縁を作らず、対象の画素だけを塗りつぶしの色(fillColor を省いた既定で (128, 128, 128))にする', () => {
   it('UT-261 k = 107・108 と、隣の k = 106 を復号できないものにした変種', async () => {
     const intact = await makeMaskNvr({ format: 'equirect' });
     const broken = await makeMaskNvr({ format: 'equirect', entry: (k) => (k === 106 ? Buffer.alloc(64) : undefined) });
@@ -281,6 +283,46 @@ describe('UT-261 fill は縁を作らず、対象の画素だけを (128, 128, 1
     }
     for (const k of [107, 108]) expect((results[1]?.pixels.get(k) as Buffer).equals(results[0]?.pixels.get(k) as Buffer)).toBe(true);
   });
+});
+
+describe('UT-895 パノラマの fill は対象の画素を fillColor の #rrggbb にし、nvrMask の結果とレポートの panoramas[].color に塗った色を載せ、ほかの方式は null', () => {
+  it('UT-895 a. UT-261 の入力で fillColor "#1F2A44" は対象の画素が (31, 42, 68)、対象でない画素は元のまま、結果の塗った色が [31, 42, 68]', async () => {
+    const nvr = await makeMaskNvr({ format: 'equirect' });
+    const captured = await run(nvr, { masks2d: [M255a], method: 'fill', fillColor: '#1F2A44' });
+    for (const k of [107, 108]) {
+      const tile = captured.targets.tiles.get(k);
+      const pixels = captured.pixels.get(k);
+      if (tile === undefined || pixels === undefined) throw new Error(`k ${k} を変えたはず`);
+      const original = (await decodeRgb(nvr.entries[k] as Buffer)).data;
+      tile.after.forEach((t, p) => {
+        expect([...pixels.subarray(p * 3, p * 3 + 3)]).toEqual(t !== 0 ? [31, 42, 68] : [...original.subarray(p * 3, p * 3 + 3)]);
+      });
+    }
+    expect(captured.outcome.changed).toBe(true);
+    expect(captured.outcome.changed && captured.outcome.color).toEqual([31, 42, 68]);
+  });
+
+  it('UT-895 b. 合成 bundle K と M1 だけの書き出しで、レポートの panoramas[].color は fill が [31, 42, 68]、gaussian が null', async () => {
+    const dir = await makeTempDir('be-ut895-');
+    try {
+      const made = await makeMaskBundle();
+      const input = await dir.write('in.bundle', made.bytes);
+      const source = { fileName: 'in.bundle', size: made.bytes.length, serial: '777' };
+      const masks2d = [rectMask2d('M1', { dataset: 'd1', index: 1 }, [-10, 10], [-10, 10])];
+      const colors = async (name: string, panorama: Record<string, unknown>): Promise<unknown[]> => {
+        const project = await dir.write(`${name}.mask.json`, maskProjectText(makeMaskProject({ source, masks2d, export: { panorama } })));
+        const { report } = await exportBundle({ input, project, output: `${dir.path}/${name}.bundle`, workDir: dir.path, pool: 'inline' });
+        expect(report.panoramas.length).toBeGreaterThan(0);
+        return report.panoramas.map((p) => p.color);
+      };
+      const fill = await colors('fill', { method: 'fill', fillColor: '#1F2A44' });
+      expect(fill.every((c) => JSON.stringify(c) === JSON.stringify([31, 42, 68]))).toBe(true);
+      const gaussian = await colors('gaussian', { method: 'gaussian' });
+      expect(gaussian.every((c) => c === null)).toBe(true);
+    } finally {
+      await dir.dispose();
+    }
+  }, 30_000);
 });
 
 describe('UT-262 キャンバスの縁は元のバイト列から復号した隣のタイルの画素で、極・輪・面の継ぎ目の向こうから引く', () => {

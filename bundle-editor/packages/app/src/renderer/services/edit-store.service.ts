@@ -31,6 +31,7 @@ import {
   releaseRect,
   startPolygon,
   startRect,
+  type LonMode,
   type PlacingDraft,
   type PolygonDraft,
   type RejectReason,
@@ -305,10 +306,10 @@ export class EditStore {
   /**
    * 矩形を押した(3D は床の点、2D は [緯度, 経度])。下書きが無ければ pressed で始め、1 つ目の角を置いた後(armed)なら始め直さない。
    */
-  beginRect(target: 'volume' | 'mask2d', start: Point2, floorZ = 0): void {
+  beginRect(target: 'volume' | 'mask2d', start: Point2, floorZ = 0, lonMode: LonMode = 'short'): void {
     if (this.readOnly() || this.placing()?.kind === 'rect') return;
     this.notice.set(null);
-    this.placing.set(startRect(target, start, floorZ));
+    this.placing.set(startRect(target, start, floorZ, lonMode));
   }
 
   /** 矩形の対角を追う(押している間とホバー)。 */
@@ -339,12 +340,12 @@ export class EditStore {
    * 多角形のクリック(最初の頂点で始める)。閉じたら(最初の頂点の近く)値へ足して形を返す。
    * 閉じ方(最初の頂点・ダブルクリック・Enter)によらず、足すのはここ(#polygonStep)の 1 か所。
    */
-  clickPolygon(target: 'volume' | 'mask2d', point: Point2, pxToFirst: number, floorZ = 0): readonly Point2[] | null {
+  clickPolygon(target: 'volume' | 'mask2d', point: Point2, pxToFirst: number, floorZ = 0, lonMode: LonMode = 'short'): readonly Point2[] | null {
     if (this.readOnly()) return null;
     const p = this.placing();
     this.notice.set(null);
     if (p?.kind !== 'polygon') {
-      this.placing.set({ kind: 'polygon', draft: startPolygon(target, point, floorZ) });
+      this.placing.set({ kind: 'polygon', draft: startPolygon(target, point, floorZ, lonMode) });
       return null;
     }
     return this.#polygonStep(p.draft, clickPolygon(p.draft, point, pxToFirst));

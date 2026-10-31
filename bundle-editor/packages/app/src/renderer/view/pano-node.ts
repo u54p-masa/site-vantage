@@ -2,8 +2,11 @@
 // フェード中の前の地点の球は placeAt で移動先へ置き直す。原点のままだと地点が原点から離れるほど視差で歪み、サイト座標で描く重ね表示とずれる)。
 // depthWrite・depthTest を切って最初に描く。正距円筒は 1 区画を 8 × 8 の格子の球面、キューブは 1 区画を 1 枚の平面にする。
 // ImageBitmap では flipY が効かないので、区画の UV を画像の上端が v = 0 になる向きで張る。
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, LinearFilter, Mesh, MeshBasicMaterial, NoColorSpace, Quaternion, Texture } from 'three';
+// 正距円筒の表示の平面の group(区画ごとの平面の Mesh。詳細設計 §4.39)も持ち、タイル・不透明度・描く順・捨てるを球と平面の両方へ当てる
+// (タイルの Texture は両方の材質へ同じ参照で入れる。見せ方を切り替えてもタイルを読み直さない・復号し直さない)。
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, LinearFilter, Mesh, MeshBasicMaterial, NoColorSpace, Quaternion, Texture, type ShaderMaterial } from 'three';
 import { REGION_COUNT, regionDirection, type PanoFormat, type Quat, type Vec3 } from '../../shared/pano-geometry.ts';
+import { createPlaneMaterial, planeGeometries, setPlaneOpacity, setPlaneTexture } from './pano-plane.ts';
 
 const RADIUS = 50;
 const GRID = 8;
@@ -59,7 +62,10 @@ export class PanoNode {
   readonly key: string;
   readonly format: PanoFormat;
   readonly group = new Group();
+  /** 正距円筒の表示の平面の group(平面のシーンに置く。位置・向きは動かさない)。 */
+  readonly planeGroup = new Group();
   readonly #materials: MeshBasicMaterial[] = [];
+  readonly #planeMaterials: ShaderMaterial[] = [];
   readonly #bitmaps: (ImageBitmap | null)[] = [];
   #disposed = false;
 
@@ -79,6 +85,14 @@ export class PanoNode {
       this.#materials.push(material);
       this.#bitmaps.push(null);
     }
+    planeGeometries(format).forEach((g, m) => {
+      const material = createPlaneMaterial(format, m);
+      const mesh = new Mesh(g, material);
+      mesh.renderOrder = -10;
+      mesh.frustumCulled = false;
+      this.planeGroup.add(mesh);
+      this.#planeMaterials.push(material);
+    });
   }
 
   /** 球の中心をカメラの位置へ置く。 */
@@ -88,10 +102,12 @@ export class PanoNode {
 
   setRenderOrder(order: number): void {
     for (const child of this.group.children) child.renderOrder = order;
+    for (const child of this.planeGroup.children) child.renderOrder = order;
   }
 
   setOpacity(opacity: number): void {
     for (const m of this.#materials) m.opacity = opacity;
+    for (const m of this.#planeMaterials) setPlaneOpacity(m, opacity);
   }
 
   /** 区画にタイルを貼る(前のテクスチャは dispose、ImageBitmap は close)。 */
@@ -112,16 +128,20 @@ export class PanoNode {
     material.map = texture;
     material.color.set(0xffffff);
     material.needsUpdate = true;
+    const plane = this.#planeMaterials[region];
+    if (plane !== undefined) setPlaneTexture(plane, texture);
     this.#bitmaps[region] = bitmap;
   }
 
   dispose(): void {
     this.#disposed = true;
     this.group.removeFromParent();
+    this.planeGroup.removeFromParent();
     for (const m of this.#materials) {
       m.map?.dispose();
       m.dispose();
     }
+    for (const m of this.#planeMaterials) m.dispose();
     for (const b of this.#bitmaps) b?.close();
   }
 }

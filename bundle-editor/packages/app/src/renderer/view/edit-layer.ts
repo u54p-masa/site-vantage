@@ -3,6 +3,8 @@
 // 置いている途中の図形・ハンドル・案内の円は transparent・depthTest なしで、高い renderOrder で描く。three は不透明の組を透明の組より先に描き
 // (renderOrder は組の中の順だけ)、パノラマの面(PanoNode)は透明の組なので、不透明の線は上から塗られて消えるため。
 // 太い線は examples の LineSegments2 + LineMaterial(太さは px)で描き、resolution は setResolution で描く前に合わせる。
+// 正距円筒の表示では平面のシーンに 2 つ目の EditLayer を置き、2D マスクの輪郭の持ち上げを状態(liftOutline)で受け、通常の表示の枠(frame)を描く
+// (詳細設計 §4.39)。
 import {
   BufferGeometry,
   DoubleSide,
@@ -19,13 +21,13 @@ import {
   ShapeUtils,
   Vector2,
   type CanvasTexture,
-  type Scene,
+  type Object3D,
 } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { rectPolygon, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
-import { DRAFT_LOOK, EDIT_COLORS, GUIDE_LOOK, HANDLE_LOOKS, type PointLook } from '../edit/edit-look.ts';
+import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, type PointLook } from '../edit/edit-look.ts';
 import type { PlacedHandle } from '../edit/handles.ts';
 import { latLonDirection, outlineMask2d } from '../edit/pano-mask-raster.ts';
 import { iconTexture } from './edit-icons.ts';
@@ -33,8 +35,8 @@ import { iconTexture } from './edit-icons.ts';
 export { EDIT_COLORS };
 /** 2D マスクの輪郭を置く半径(背景の球より内側)。 */
 const MASK_RADIUS = 40;
-/** 描く順(group の中)。置いている途中の図形・案内の円・ハンドルは他のものより後。 */
-const ORDER = { faces: 19, edges: 20, maskOutline: 21, draftLines: 40, guide: 41, draftPoints: 42, handles: 43 } as const;
+/** 描く順(group の中)。2D マスクの輪郭 → 枠(縁取り → 黄の線)→ 置いている途中の図形・案内の円・ハンドル。 */
+const ORDER = { faces: 19, edges: 20, maskOutline: 21, frameOutline: 30, frame: 31, draftLines: 40, guide: 41, draftPoints: 42, handles: 43 } as const;
 
 /** 置いている途中の図形(サイト座標へ持ち上げたもの。2D の辺は細分済みの折れ線)。 */
 export interface DraftScene {
@@ -70,6 +72,15 @@ export interface EditSceneState {
   readonly outlinesOnly: boolean;
   /** その点での画面の 1 px のワールドの長さ(破線の長さの換算)。 */
   worldPerPx(p: Vec3): number;
+  /**
+   * 2D マスクの輪郭(辺ごとの [緯度, 経度] の列)の持ち上げ。無ければ今の地点の球の内側(maskPoint)へ辺ごとに持ち上げる。
+   * 正距円筒の表示は平面の写し(unwrap と寄せ、z = 0)を渡す。
+   */
+  readonly liftOutline?: (edges: readonly (readonly Point2[])[]) => Vec3[][];
+  /** 平面の状態か(正距円筒の表示の平面のシーンに置く層。ボリュームと回転の案内を描かない)。 */
+  readonly plane?: boolean;
+  /** 通常の表示の今の向きと画角の枠(正距円筒の表示だけ。折れ線の並び)。 */
+  readonly frame?: readonly (readonly Vec3[])[] | null;
 }
 
 export function footprintOf(volume: Volume): Point2[] {
@@ -96,7 +107,7 @@ export class EditLayer {
   readonly #icons = new Map<string, CanvasTexture>();
   readonly #resolution = new Vector2(1, 1);
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.group.renderOrder = 20;
     scene.add(this.group);
   }
@@ -109,21 +120,29 @@ export class EditLayer {
 
   update(state: EditSceneState): void {
     this.#clear();
-    for (const v of state.volumes) {
+    // 平面の状態(正距円筒の表示)はボリュームの辺・面と回転の案内を描かない(詳細設計 §4.39)。
+    const plane = state.plane === true;
+    for (const v of plane ? [] : state.volumes) {
       const selected = v.id === state.selectedId;
       if (state.outlinesOnly && !selected) continue;
       const color = v.id === state.invalidId ? EDIT_COLORS.invalid : selected ? EDIT_COLORS.accent : EDIT_COLORS.other;
       this.#volume(v, color, selected || v.id === state.hoverId, selected && !state.outlinesOnly);
     }
     if (state.mode === 'pano' && state.pano !== null) {
+      const pano = state.pano;
+      const lift = state.liftOutline ?? ((edges: readonly (readonly Point2[])[]) => edges.map((edge) => edge.map((p) => maskPoint(pano, p[0], p[1]))));
       for (const m of state.masks2d) {
         const selected = m.id === state.selectedId;
         if (state.outlinesOnly && !selected) continue;
-        this.#maskOutline(state.pano, m, m.id === state.invalidId ? EDIT_COLORS.invalid : selected ? EDIT_COLORS.accent : EDIT_COLORS.mask);
+        this.#maskOutline(lift(outlineMask2d(m)), m.id === state.invalidId ? EDIT_COLORS.invalid : selected ? EDIT_COLORS.accent : EDIT_COLORS.mask);
       }
     }
+    if (state.frame !== undefined && state.frame !== null && state.frame.length > 0) {
+      this.#thickLines(state.frame, FRAME_LOOK.outlineColor, FRAME_LOOK.outlineWidth, null, ORDER.frameOutline);
+      this.#thickLines(state.frame, FRAME_LOOK.color, FRAME_LOOK.width, null, ORDER.frame);
+    }
     if (state.draft !== null) this.#draft(state.draft, state.worldPerPx);
-    if (state.guide !== null) this.#guide(state.guide, state.worldPerPx);
+    if (state.guide !== null && !plane) this.#guide(state.guide, state.worldPerPx);
     if (state.handles.length > 0) this.#handles(state.handles);
   }
 
@@ -173,14 +192,10 @@ export class EditLayer {
     this.#add(faces, material);
   }
 
-  #maskOutline(pano: NonNullable<EditSceneState['pano']>, mask: Mask2d, color: number): void {
+  #maskOutline(polylines: readonly (readonly Vec3[])[], color: number): void {
     const segs: number[] = [];
-    for (const edge of outlineMask2d(mask)) {
-      for (let i = 0; i + 1 < edge.length; i++) {
-        const a = maskPoint(pano, edge[i]![0], edge[i]![1]);
-        const b = maskPoint(pano, edge[i + 1]![0], edge[i + 1]![1]);
-        segs.push(...a, ...b);
-      }
+    for (const line of polylines) {
+      for (let i = 0; i + 1 < line.length; i++) segs.push(...(line[i] as Vec3), ...(line[i + 1] as Vec3));
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(segs, 3));

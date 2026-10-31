@@ -31,10 +31,21 @@ export class BundleSession {
   /** 保存のために一時に使う読み取りプロセス(異常終了の後)。 */
   #saveClient: ReaderClient | null = null;
   #unwatchWarnings: (() => void) | null = null;
+  /** 状態の欄に出している読み替えの警告(別のプロジェクトを開いた・新規のときに外す。詳細設計 §5.37)。 */
+  #migrationWarning: ProtocolError | null = null;
 
   constructor(deps: SessionDeps) {
     this.#deps = deps;
     deps.bridge.onReaderExited((generation) => void this.#onReaderExited(generation));
+    deps.project.onMigration((warning) => this.#setMigrationWarning(warning));
+  }
+
+  /** 前のプロジェクトの読み替えの警告を外し、新しいものがあれば足す(古い知らせを残さない)。 */
+  #setMigrationWarning(warning: ProtocolError | null): void {
+    const old = this.#migrationWarning;
+    this.#migrationWarning = warning;
+    if (old === null && warning === null) return;
+    this.warnings.update((list) => [...list.filter((w) => w !== old), ...(warning === null ? [] : [warning])]);
   }
 
   /** 保存に使う client(異常終了の後の一時のものを優先)。 */

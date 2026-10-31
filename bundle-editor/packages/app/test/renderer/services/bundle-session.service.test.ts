@@ -216,7 +216,7 @@ describe('UT-W133 BundleSession は印が偽なら確かめずに開き、確定
     await session.openPath('/d/A.bundle');
     await session.openPath('/d/B.bundle');
     expect(probes.length).toBe(2);
-    probes[0]!({ kind: 'opened', defaultPath: '/d/A.mask.json', path: '/d/A.mask.json', value: {} });
+    probes[0]!({ kind: 'opened', defaultPath: '/d/A.mask.json', path: '/d/A.mask.json', value: {}, migration: null });
     await tick();
     expect([project.kind(), project.defaultPath]).toEqual(['none', '']);
     probes[1]!({ kind: 'none', defaultPath: '/d/B.mask.json' });

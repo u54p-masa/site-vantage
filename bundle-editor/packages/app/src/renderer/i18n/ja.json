@@ -31,7 +31,11 @@
     "count": "{count} 枚",
     "hidden": "(非表示)",
     "noImage": "(画像なし)",
-    "empty": "bundle を開いていません"
+    "empty": "bundle を開いていません",
+    "colorTitle": "マーカーの色(押すと色を選べます)",
+    "numbersTitle": "パノラマの番号を 2D 地図と点群表示に出す・消す",
+    "colorOther": "その他の色…",
+    "colorReset": "既定に戻す"
   },
   "view": {
     "openPrompt": "bundle を開いてください",
@@ -42,7 +46,12 @@
     "panoFailed": "この地点は表示できません: {reason}",
     "level": "解像度: {size} px の段({level} / {count} 段)",
     "readerExited": "読み取りプロセスが止まりました。bundle を閉じました",
-    "markerLabel": "{dataset} / {name}"
+    "markerLabel": "{dataset} / {name}",
+    "panoViewNormal": "通常",
+    "panoViewEquirect": "正距円筒",
+    "panoName": "パノラマ {name}({dataset})",
+    "planeCursor": "カーソル: 経度 {lon} 緯度 {lat} 拡大: {zoom} 倍",
+    "planeZoom": "拡大: {zoom} 倍"
   },
   "cloud": {
     "counts": "表示 {drawn} / 上限 {budget} 点",
@@ -53,7 +62,23 @@
     "sizeAdaptive": "アダプティブ",
     "budgetOption": "{count} 万点",
     "workDirUnavailable": "一時作業領域を作れないため、点群を描けません",
-    "preparing": "点群を準備しています({done} / {total} データセット)"
+    "preparing": "点群を準備しています({done} / {total} データセット)",
+    "view": {
+      "crop": "クロップ",
+      "cropTitle": "ビューをクロップ",
+      "perspective": "パースペクティブ",
+      "ortho": "オルソ",
+      "top": "トップ",
+      "bottom": "ボトム",
+      "side": "サイド",
+      "bird": "バード",
+      "topTitle": "トップビュー",
+      "bottomTitle": "ボトムビュー",
+      "sideTitle": "サイドビュー",
+      "birdTitle": "バードビュー(45°)",
+      "orbit": "回り込み",
+      "ok": "OK(確定)"
+    }
   },
   "map": {
     "title": "2D 地図",
@@ -64,6 +89,7 @@
     "bundleValue": "{fileName}・{sizeMb} MB・データセット {datasets}・パノラマ {panoramas}",
     "view": "表示",
     "panoValue": "{dataset} / {name} / {level}",
+    "equirectSuffix": "・正距円筒",
     "cloudValue": "{drawn} / {budget} 点・読み込み中 {loading} ノード",
     "moving": "移動中",
     "loading": "読み込み",
@@ -116,7 +142,9 @@
     "CLOUD_UNREADABLE": "点群を読めませんでした({code}): {dataset}",
     "MASK_PANO_UNREADABLE": "パノラマ {pano} を読めないため、写るパノラマの数に入れていません({code})",
     "SITE_MAP_INFO_UNREADABLE": "サイト地図の諸元(info.xml)を読めませんでした: {entry}",
-    "SITE_MAP_UNREADABLE": "階 {floor} のサイト地図を読めないため、占有図で表示します({code})"
+    "SITE_MAP_UNREADABLE": "階 {floor} のサイト地図を読めないため、占有図で表示します({code})",
+    "PROJECT_MIGRATED": "前の形のプロジェクトファイルの点群の処理(色のぼかし)を、べた塗りとして読み替えました({volumes} 個のボリューム)。保存すると新しい形で書きます",
+    "PROJECT_MIGRATED_PANO_FILL": "前の形のプロジェクトファイルの点群の処理(色のぼかし)を、べた塗りとして読み替えました({volumes} 個のボリューム)。塗りつぶしの色を平均色にしたため、パノラマの塗りつぶしも平均色になります。保存すると新しい形で書きます"
   },
   "edit": {
     "toolSelect": "選ぶ",
@@ -134,6 +162,7 @@
     "rejectPole": "極を囲む形は置けません",
     "rejectLimit": "頂点は 64 個までです",
     "rejectNoPoint": "点の無い所からは置けません",
+    "rejectLonSpan": "隣り合う頂点の経度の差が 180° 以上になる頂点は置けません",
     "overlayFailed": "投影の範囲を求められません({message})",
     "previewFailed": "プレビューを作れません({message})",
     "nodeNotFound": "Node.js 22.18 以上が見つからないため、投影の重ね表示・写るパノラマの数え上げ・ぼかしのプレビュー・書き出しは使えません。Node.js を入れるか、環境変数 BUNDLE_EDITOR_NODE に場所を指定して、アプリを起動し直してください",
@@ -145,7 +174,24 @@
     "nodeBundledShort": "同梱の Node.js を使えません",
     "countFailed": "写るパノラマを数えられません({message})",
     "dragHeight": "底面 {bottom} m / 上面 {top} m",
-    "dragRotation": "回転 {deg}°"
+    "dragRotation": "回転 {deg}°",
+    "fillAverage": "平均色",
+    "fillAverageMark": "平均",
+    "fillColorHint": "塗りつぶしの色(押すと色を選ぶ枠を出します)",
+    "fillOther": "その他の色…",
+    "fillReset": "既定に戻す",
+    "fillSwatch": {
+      "gray": "灰(既定)",
+      "average": "平均色",
+      "black": "黒",
+      "white": "白",
+      "darkGray": "濃い灰",
+      "lightGray": "明るい灰",
+      "offWhite": "オフホワイト",
+      "beige": "ベージュ",
+      "brown": "茶",
+      "navy": "紺"
+    }
   },
   "maskList": {
     "title": "マスク",
@@ -157,7 +203,9 @@
     "kindMask2d": "2D",
     "pointCloud": {
       "cut": "切り取り",
-      "blurColor": "色のぼかし"
+      "blur": "ぼかす",
+      "mosaic": "モザイク",
+      "fill": "べた塗り"
     },
     "panorama": {
       "blur": "ぼかす",
@@ -169,7 +217,8 @@
     "notApplied": "(当てない)",
     "rangeUnavailable": "—",
     "rangeFailed": "数えられません",
-    "mark": "● {count}"
+    "mark": "● {count}",
+    "tooltip": "点群: {pointCloud} / パノラマ: {panorama}"
   },
   "maskAttr": {
     "empty": "マスクを選ぶと属性が出ます",
@@ -182,6 +231,8 @@
     "zBottom": "底面の高さ (m)",
     "zTop": "上面の高さ (m)",
     "pointCloud": "点群への処理",
+    "cloudStrengthHint": "点群のぼかしの強さ(ボクセルの一辺の cm。1〜30)。プロジェクトで 1 つの書き出し設定で、ほかのぼかす・モザイクのボリュームにも効きます",
+    "fillColorHint": "塗りつぶしの色。プロジェクトで 1 つの書き出し設定で、ほかのべた塗りのボリュームとパノラマの塗りつぶしにも効きます",
     "panorama": "パノラマへの処理",
     "panoramas": "写るパノラマ",
     "hiddenMark": "(非表示)",
@@ -198,9 +249,9 @@
     "mosaic": "モザイク",
     "fill": "塗りつぶし",
     "strength": "強さ(視角の度)",
-    "color": "点群の色",
-    "average": "平均色",
-    "gray": "灰色",
+    "fillColor": "塗りつぶしの色",
+    "fillColorNote": "パノラマの塗りつぶしと点群のべた塗りに使います",
+    "cloudStrength": "点群のぼかしの強さ(cm。1〜30)",
     "occlusion": "隠れの余裕",
     "occlusionValue": "{marginPx} px・{toleranceM} m",
     "output": "出力先",
@@ -215,7 +266,7 @@
     "unavailable": "書き出しを始められません(Node.js が使えません)",
     "rowTitle": "書き出し",
     "phaseOpen": "開く",
-    "phaseAggregate": "平均色の集計",
+    "phaseAggregate": "色の集計",
     "phaseTransform": "変換",
     "phaseWrite": "書き込み",
     "phaseVerify": "検証",

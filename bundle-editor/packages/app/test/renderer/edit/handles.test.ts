@@ -1,8 +1,8 @@
 // renderer/edit/handles.ts(詳細設計 §4.26・機能設計 §2.19。test-unit/app-edit.yml の UT-610・UT-611・UT-631、app-edit-branches.yml の UT-W172)。
 import { describe, expect, it } from 'vitest';
-import { rectPolygon, type Volume } from '@bundle-editor/core/geometry';
-import { dragHeight, dragVolume, needsPressPoint, pickHandle, type Handle, type ScreenHandle } from '../../../src/renderer/edit/handles.ts';
-import { A, near } from './fixtures.ts';
+import { rectPolygon, type Mask2d, type Volume } from '@bundle-editor/core/geometry';
+import { dragHeight, dragLonSpanTooWide, dragMask2d, dragVolume, needsPressPoint, pickHandle, type Handle, type ScreenHandle } from '../../../src/renderer/edit/handles.ts';
+import { A, M, near } from './fixtures.ts';
 
 const rect = (v: Volume) => v.shape as Extract<Volume['shape'], { type: 'rect' }>;
 const at = (handle: Handle, x: number, y: number, maskId = 'A'): ScreenHandle => ({ maskId, handle, x, y });
@@ -179,5 +179,43 @@ describe('UT-631 ハンドルを押した位置を使うのは高さ以外のハ
       { kind: 'body' },
     ];
     expect(handles.map(needsPressPoint)).toEqual([true, true, true, true, true, false, false, true]);
+  });
+});
+
+// ---- 続けて読む経度のドラッグ(正距円筒の表示。詳細設計 §4.40。test-unit/app-pano-equirect.yml の UT-871・UT-879) ----
+
+const N: Mask2d = { id: 'N', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'polygon', points: [[0, 0], [10, 0], [10, 10]] } };
+
+describe('UT-871 続のハンドルのドラッグは押した点からの経度の差をそのまま当て、何周でも動かせて、値へ書くときに畳む', () => {
+  const rectOf = (m: Mask2d) => m.shape as Extract<Mask2d['shape'], { type: 'rect' }>;
+  it('UT-871 1・2', () => {
+    const a = rectOf(dragMask2d(M, { kind: 'body' }, [15, 35], [15, -365], 'continuous'));
+    expect([a.lonMin, a.lonMax, a.latMin, a.latMax]).toEqual([-10, 0, 10, 20]);
+    const b = rectOf(dragMask2d(M, { kind: 'body' }, [15, 35], [15, 755], 'continuous'));
+    expect([b.lonMin, b.lonMax, b.latMin, b.latMax]).toEqual([30, 40, 10, 20]);
+    const c = rectOf(dragMask2d(M, { kind: 'corner', index: 1 }, [10, 40], [10, 250], 'continuous'));
+    expect([c.lonMin, c.lonMax]).toEqual([30, -110]);
+    // d: 頂点 1 を押した位置は +360 の写しの上(10, 360)。
+    const d = dragMask2d(N, { kind: 'vertex', index: 1 }, [10, 360], [5, 400], 'continuous');
+    expect((d.shape as Extract<Mask2d['shape'], { type: 'polygon' }>).points[1]).toEqual([5, 40]);
+    expect(dragLonSpanTooWide(N, { kind: 'vertex', index: 1 }, [10, 360], [5, 400], 'continuous')).toBe(false);
+  });
+});
+
+describe('UT-879 続で多角形の頂点・中点のハンドルを動かすとき、隣の頂点との経度の差の絶対値 180° 以上を拒む', () => {
+  it('UT-879 1. 頂点と中点', () => {
+    // 頂点 1 (10, 0) を押して経度 180 へ: 隣の頂点 0 (0, 0) との差 180 で拒む。179.9 は受ける。
+    expect(dragLonSpanTooWide(N, { kind: 'vertex', index: 1 }, [10, 0], [10, 180], 'continuous')).toBe(true);
+    expect(dragLonSpanTooWide(N, { kind: 'vertex', index: 1 }, [10, 0], [10, 179.9], 'continuous')).toBe(false);
+    expect(dragLonSpanTooWide(N, { kind: 'vertex', index: 1 }, [10, 0], [10, -165], 'continuous')).toBe(false);
+    expect(dragLonSpanTooWide(N, { kind: 'vertex', index: 1 }, [10, 0], [10, -180], 'continuous')).toBe(true);
+    // 中点 0(頂点 0 と 1 の間)は両端の頂点との差を見る。
+    expect(dragLonSpanTooWide(N, { kind: 'midpoint', index: 0 }, [5, 0], [5, 185], 'continuous')).toBe(true);
+    expect(dragLonSpanTooWide(N, { kind: 'midpoint', index: 0 }, [5, 0], [5, 90], 'continuous')).toBe(false);
+  });
+  it('UT-879 2. 短・矩形・ほかのハンドルは拒まない', () => {
+    expect(dragLonSpanTooWide(N, { kind: 'vertex', index: 1 }, [10, 0], [10, 180], 'short')).toBe(false);
+    expect(dragLonSpanTooWide(N, { kind: 'body' }, [5, 0], [5, 300], 'continuous')).toBe(false);
+    expect(dragLonSpanTooWide(M, { kind: 'corner', index: 1 }, [10, 40], [10, 300], 'continuous')).toBe(false);
   });
 });

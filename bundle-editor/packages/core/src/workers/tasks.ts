@@ -3,17 +3,19 @@
 // マスクの仕事の中身は mask/pano-mask.ts・mask/cloud-mask.ts が持ち、ここは受け渡しと範囲の読み出しだけを行う。
 import { open } from 'node:fs/promises';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
-import { collectOctreeNode, maskOctreeNode, maskPly } from '../mask/cloud-mask.ts';
+import { collectOctreeNode, collectPly, maskOctreeNode, maskPly } from '../mask/cloud-mask.ts';
 import { maskPanorama } from '../mask/pano-mask.ts';
 import type {
+  CollectTarget,
   MaskVolumesContext,
   OctreeNodeCollectOutcome,
   OctreeNodeInput,
   OctreeNodeMaskOutcome,
   PanoMaskJob,
   PanoMaskOutcome,
+  PlyCollectOutcome,
   PlyMaskOutcome,
-  VolumeColors,
+  VolumePaints,
 } from '../mask/types.ts';
 import { NvrArchive } from '../nvr/nvr-archive.ts';
 import {
@@ -71,31 +73,54 @@ export interface NvrMaskTask {
   readonly bytes: Uint8Array;
 }
 
-/** octreeNodeMask: octreeNode と同じく作業領域の octree.bin を自分で読む。加えて判定の値と塗る色(§4.19)。 */
+/** octreeNodeMask: octreeNode と同じく作業領域の octree.bin を自分で読む。加えて判定の値と塗り方(§4.19)。 */
 export interface OctreeNodeMaskTask extends OctreeNodeInput {
   readonly kind: 'octreeNodeMask';
   readonly octreePath: string;
   readonly offset: number;
   readonly size: number;
-  readonly colors: VolumeColors;
+  /** ボリュームごとの塗り方(context.volumes と同じ並び。ボクセルの色の表は SharedArrayBuffer の上で写さずに渡る)。 */
+  readonly paints: VolumePaints;
 }
 
-/** octreeNodeCollect: 主スレッドが取り出した候補ノードの圧縮済みのバイト列(所有権を移す)と、average のボリューム(§4.19・§5.10)。 */
+/**
+ * octreeNodeCollect: 主スレッドが取り出した候補ノードの圧縮済みのバイト列(所有権を移す)と、集計の対象のボリューム
+ * (context.volumes。平均色のものとボクセルのもの)とその格子(targets。§4.19・§5.10)。
+ */
 export interface OctreeNodeCollectTask extends OctreeNodeInput {
   readonly kind: 'octreeNodeCollect';
   readonly compressed: Uint8Array;
+  readonly targets: readonly CollectTarget[];
 }
 
-/** plyMask: PLY のバイト列・判定の値と 8 ビットの塗る色(§4.19)。 */
+/** plyCollect: PLY のバイト列・site_transform・ボクセルのボリューム(context.volumes)とその格子(targets。§4.19・§5.10)。 */
+export interface PlyCollectTask {
+  readonly kind: 'plyCollect';
+  readonly entry: string;
+  readonly bytes: Uint8Array;
+  readonly context: MaskVolumesContext;
+  readonly targets: readonly CollectTarget[];
+}
+
+/** plyMask: PLY のバイト列・判定の値と塗り方(§4.19)。 */
 export interface PlyMaskTask {
   readonly kind: 'plyMask';
   readonly entry: string;
   readonly bytes: Uint8Array;
   readonly context: MaskVolumesContext;
-  readonly colors: VolumeColors;
+  readonly paints: VolumePaints;
 }
 
-export type Task = NvrTask | OctreeNodeTask | PlyTask | NvrMaskTask | OctreeNodeMaskTask | OctreeNodeCollectTask | PlyMaskTask | ExitTask;
+export type Task =
+  | NvrTask
+  | OctreeNodeTask
+  | PlyTask
+  | NvrMaskTask
+  | OctreeNodeMaskTask
+  | OctreeNodeCollectTask
+  | PlyCollectTask
+  | PlyMaskTask
+  | ExitTask;
 
 export type NvrTaskResult =
   | { readonly kind: 'nvr'; readonly match: true; readonly entryCount: number }
@@ -126,6 +151,7 @@ export type PlyTaskResult =
 export type NvrMaskTaskResult = { readonly kind: 'nvrMask' } & PanoMaskOutcome;
 export type OctreeNodeMaskTaskResult = { readonly kind: 'octreeNodeMask'; readonly node: string } & OctreeNodeMaskOutcome;
 export type OctreeNodeCollectTaskResult = { readonly kind: 'octreeNodeCollect'; readonly node: string } & OctreeNodeCollectOutcome;
+export type PlyCollectTaskResult = { readonly kind: 'plyCollect' } & PlyCollectOutcome;
 export type PlyMaskTaskResult = { readonly kind: 'plyMask' } & PlyMaskOutcome;
 
 export type TaskResult =
@@ -135,6 +161,7 @@ export type TaskResult =
   | NvrMaskTaskResult
   | OctreeNodeMaskTaskResult
   | OctreeNodeCollectTaskResult
+  | PlyCollectTaskResult
   | PlyMaskTaskResult;
 
 /** 仕事の種類から結果の型を引く。 */
@@ -150,9 +177,11 @@ export type TaskResultOf<T extends Task> = T extends NvrTask
           ? OctreeNodeMaskTaskResult
           : T extends OctreeNodeCollectTask
             ? OctreeNodeCollectTaskResult
-            : T extends PlyMaskTask
-              ? PlyMaskTaskResult
-              : never;
+            : T extends PlyCollectTask
+              ? PlyCollectTaskResult
+              : T extends PlyMaskTask
+                ? PlyMaskTaskResult
+                : never;
 
 /** 受け取ったバイト列を写さずに Buffer として見る(worker へは素の Uint8Array で届く)。 */
 function bufferOf(bytes: Uint8Array): Buffer {
@@ -220,17 +249,22 @@ export async function runNvrMaskTask(task: NvrMaskTask): Promise<NvrMaskTaskResu
 export async function runOctreeNodeMaskTask(task: OctreeNodeMaskTask): Promise<OctreeNodeMaskTaskResult> {
   const compressed = await readRange(task.octreePath, task.offset, task.size);
   if (compressed.length !== task.size) throw new BundleEditorError(ERROR_CODES.POTREE_NODE, { entry: task.entry, node: task.node });
-  return { kind: 'octreeNodeMask', node: task.node, ...maskOctreeNode(compressed, task, task.colors) };
+  return { kind: 'octreeNodeMask', node: task.node, ...maskOctreeNode(compressed, task, task.paints) };
 }
 
 /** octreeNodeCollect(§5.10)。 */
 export async function runOctreeNodeCollectTask(task: OctreeNodeCollectTask): Promise<OctreeNodeCollectTaskResult> {
-  return { kind: 'octreeNodeCollect', node: task.node, ...collectOctreeNode(bufferOf(task.compressed), task) };
+  return { kind: 'octreeNodeCollect', node: task.node, ...collectOctreeNode(bufferOf(task.compressed), task, task.targets) };
+}
+
+/** plyCollect(§5.10)。 */
+export async function runPlyCollectTask(task: PlyCollectTask): Promise<PlyCollectTaskResult> {
+  return { kind: 'plyCollect', ...collectPly(bufferOf(task.bytes), task.entry, task.context, task.targets) };
 }
 
 /** plyMask。 */
 export async function runPlyMaskTask(task: PlyMaskTask): Promise<PlyMaskTaskResult> {
-  return { kind: 'plyMask', ...maskPly(bufferOf(task.bytes), task.entry, task.context, task.colors) };
+  return { kind: 'plyMask', ...maskPly(bufferOf(task.bytes), task.entry, task.context, task.paints) };
 }
 
 /** 仕事の種類で振り分ける。exit は worker の入口だけが扱う(ここに来たら RangeError)。 */
@@ -248,6 +282,8 @@ export async function runTask(task: Task): Promise<TaskResult> {
       return runOctreeNodeMaskTask(task);
     case 'octreeNodeCollect':
       return runOctreeNodeCollectTask(task);
+    case 'plyCollect':
+      return runPlyCollectTask(task);
     case 'plyMask':
       return runPlyMaskTask(task);
     case 'exit':

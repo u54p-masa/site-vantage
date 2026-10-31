@@ -3,13 +3,16 @@ import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, comput
 import { AppInfoService } from '../services/app-info.service.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { CloudSettings } from '../services/cloud-settings.service.ts';
+import { DatasetStyleService } from '../services/dataset-style.service.ts';
 import { ErrorMessageService } from '../services/error-message.service.ts';
 import { FloorService } from '../services/floor.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { ViewController } from '../view/view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
+import { NumberLabelLayer } from '../view/number-label-layer.ts';
 import { normalizeVolume } from '@bundle-editor/core/geometry';
+import { formatDeg, formatZoom } from '../view/equirect-plane.ts';
 import { PREVIEW_SINK } from '../app.config.ts';
 import type { DragValueLabel } from '../edit/edit-look.ts';
 import { findMask } from '../edit/mask-ops.ts';
@@ -18,14 +21,21 @@ import { OverlayService } from '../services/overlay.service.ts';
 import { PreviewService } from '../services/preview.service.ts';
 import type { HighlightRequest, HighlightResponse } from '../view/highlight-core.ts';
 import { EditToolbar } from './edit-toolbar.ts';
+import { CloudViewService } from '../services/cloud-view.service.ts';
+import { ViewBar } from './view-bar.ts';
 import { EditViewRef } from './edit-view-ref.ts';
 
 @Component({
   selector: 'be-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EditToolbar],
+  imports: [EditToolbar, ViewBar],
   template: `
     <canvas #canvas data-testid="view-canvas"></canvas>
+    <!-- 点群表示のパノラマの番号(ビューの上の canvas 2D。ポインタは下の canvas が受ける。詳細設計 §4.37)。 -->
+    <canvas #labels class="labels" data-testid="number-labels"></canvas>
+    @if (session.summary() !== null && nav.mode() === 'cloud') {
+      <be-view-bar />
+    }
     @if (session.summary() !== null) {
       <be-edit-toolbar />
       @if (preview.busy()) {
@@ -45,6 +55,28 @@ import { EditViewRef } from './edit-view-ref.ts';
     }
     @if (hoverLabel(); as h) {
       <div class="hover" [style.left.px]="h.x + 12" [style.top.px]="h.y - 8">{{ h.text }}</div>
+    }
+    @if (session.summary() !== null && nav.mode() === 'pano') {
+      <!-- パノラマ表示の中の見せ方の切り替えとパノラマの名前(機能設計 §2.28.1)。 -->
+      <div class="pano-head" data-testid="pano-view-switch">
+        <span class="seg">
+          <button data-testid="pano-view-normal" [class.active]="nav.panoView() === 'normal'" (click)="nav.setPanoView('normal')">{{ i18n.t('view.panoViewNormal') }}</button>
+          <button data-testid="pano-view-equirect" [class.active]="nav.panoView() === 'equirect'" (click)="nav.setPanoView('equirect')">{{ i18n.t('view.panoViewEquirect') }}</button>
+        </span>
+        @if (panoName(); as n) {
+          <span class="pano-name" data-testid="pano-name">{{ n }}</span>
+        }
+      </div>
+    }
+    @if (planeView(); as p) {
+      <!-- 正距円筒の表示の目盛(上の縁に経度、左の縁に緯度)と左下の読み値(機能設計 §2.28.2)。 -->
+      @for (t of p.lon; track $index) {
+        <span class="tick tick-lon" data-testid="plane-tick-lon" [style.left.px]="t.x" [style.top.px]="p.top">{{ t.text }}</span>
+      }
+      @for (t of p.lat; track $index) {
+        <span class="tick tick-lat" data-testid="plane-tick-lat" [style.left.px]="p.left" [style.top.px]="t.y">{{ t.text }}</span>
+      }
+      <div class="plane-readout" data-testid="plane-readout">{{ p.readout }}</div>
     }
     @if (session.summary() !== null) {
       <div class="corner" data-testid="view-corner">
@@ -80,6 +112,7 @@ import { EditViewRef } from './edit-view-ref.ts';
   styles: `
     :host { position: relative; display: block; overflow: hidden; background: #111214; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .labels { position: absolute; left: 0; top: 0; pointer-events: none; }
     .message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center;
       flex-direction: column; gap: 6px; color: var(--text); pointer-events: none; font-size: 15px; text-shadow: 0 1px 2px #000; }
     .app-version { color: var(--muted); font-size: 11px; }
@@ -89,6 +122,16 @@ import { EditViewRef } from './edit-view-ref.ts';
     .value-label { position: absolute; padding: 1px 6px; background: #ffffff; color: #333333; border-radius: 3px; font-size: 12px;
       pointer-events: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
+    .pano-head { position: absolute; left: 8px; top: 8px; display: flex; gap: 10px; align-items: center; z-index: 1; }
+    .pano-head .seg { display: inline-flex; background: rgba(30, 31, 34, 0.85); border-radius: 12px; padding: 2px; }
+    .pano-head .seg button { border-radius: 10px; padding: 2px 12px; }
+    .pano-head .seg button.active { background: var(--accent); color: #fff; }
+    .pano-name { padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px; white-space: nowrap; }
+    .tick { position: absolute; font-size: 11px; color: var(--muted); pointer-events: none; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+    .tick-lon { transform: translate(-50%, -100%); padding-bottom: 2px; }
+    .tick-lat { transform: translate(-100%, -50%); padding-right: 4px; }
+    .plane-readout { position: absolute; left: 8px; bottom: 48px; padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px;
+      pointer-events: none; white-space: nowrap; font-size: 12px; }
   `,
 })
 export class Viewport implements OnDestroy {
@@ -97,6 +140,8 @@ export class Viewport implements OnDestroy {
   protected readonly session = inject(BundleSession);
   protected readonly settings = inject(CloudSettings);
   readonly #floors = inject(FloorService);
+  readonly #cloudView = inject(CloudViewService);
+  readonly #style = inject(DatasetStyleService);
   protected readonly appInfo = inject(AppInfoService);
   readonly #errors = inject(ErrorMessageService);
   readonly #edit = inject(EditStore);
@@ -110,6 +155,7 @@ export class Viewport implements OnDestroy {
   #lastHighlight = 0;
   #highlightTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly labelsRef = viewChild.required<ElementRef<HTMLCanvasElement>>('labels');
   #engine: ViewEngine | null = null;
   #controller: ViewController | null = null;
   /** ドラッグ中の値の札(機能設計 §2.19。ViewController が中身と位置を渡す)。 */
@@ -143,6 +189,35 @@ export class Viewport implements OnDestroy {
     return this.i18n.t('view.level', { size: l.size, level: l.level + 1, count: l.count });
   });
 
+  /** 今のパノラマの名前(見せ方の切り替えの右。機能設計 §2.28.1)。 */
+  protected readonly panoName = computed(() => {
+    const summary = this.session.summary();
+    const key = this.nav.current();
+    const p = summary === null || key === null ? undefined : summary.panoramas.find((x) => x.key === key);
+    if (summary === null || p === undefined) return null;
+    return this.i18n.t('view.panoName', { name: p.name, dataset: summary.datasets[p.dataset]?.displayName ?? '' });
+  });
+
+  /**
+   * 正距円筒の表示の目盛と読み値(NavigationService の読み値を描くだけ。詳細設計 §2.18)。目盛は縁がビューの端に寄ったら内側へ出す
+   * (経度は上の縁の下、緯度は左の縁の右)。
+   */
+  protected readonly planeView = computed(() => {
+    const r = this.nav.planeReadout();
+    if (r === null || this.nav.mode() !== 'pano') return null;
+    const zoom = formatZoom(r.zoom);
+    const readout = r.cursor === null ? this.i18n.t('view.planeZoom', { zoom }) : this.i18n.t('view.planeCursor', { lon: formatDeg(r.cursor[1], 1), lat: formatDeg(r.cursor[0], 1), zoom });
+    const top = Math.max(16, r.ticks.top);
+    const left = Math.max(40, r.ticks.left);
+    return {
+      top,
+      left,
+      lon: r.ticks.lon.map((t) => ({ x: t.x, text: formatDeg(t.value) })),
+      lat: r.ticks.lat.map((t) => ({ y: t.y, text: formatDeg(t.value) })),
+      readout,
+    };
+  });
+
   protected readonly hoverLabel = computed(() => {
     const h = this.nav.hover();
     const summary = this.session.summary();
@@ -162,7 +237,9 @@ export class Viewport implements OnDestroy {
         settings: this.settings,
         floors: this.#floors,
         addWarning: (code, params) => this.session.addWarning({ code, params }),
-      });
+        cloudView: this.#cloudView,
+        style: this.#style,
+      }, { numberLabels: new NumberLabelLayer(this.labelsRef().nativeElement) });
       this.nav.attach(this.#controller);
       this.#controller.setSummary(untracked(() => this.session.summary()));
       this.#controller.attachEdit({ edit: this.#edit, overlay: this.#overlay, preview: this.preview, hoverId: () => this.#ref.hoverId(), valueLabel: (label) => this.valueLabel.set(label) });
@@ -205,6 +282,12 @@ export class Viewport implements OnDestroy {
       this.settings.sizeMode();
       this.settings.pointSize();
       untracked(() => this.#controller?.refreshPointSize());
+    });
+    // データセットの色と「#」の変化で、マーカーの色と番号を替える(§5.33)。
+    effect(() => {
+      this.#style.colors();
+      this.#style.numbered();
+      untracked(() => this.#controller?.refreshStyle());
     });
     // フロアセレクタの選択(と、同じ位置でも階の範囲が替わる要約)で、点群の切り取りと点群表示のマーカーを替える(§5.14)。
     effect(() => {

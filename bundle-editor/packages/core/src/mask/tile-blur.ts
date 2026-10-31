@@ -11,7 +11,7 @@ export type Sharp = typeof sharpModule;
 /** 復号したタイルの保持の上限(worker ごと)。超えたら最も前に使ったものから捨てる。 */
 export const TILE_CACHE_BYTES = 24 * 1_048_576;
 
-/** fill の色。 */
+/** fill の色を渡さなかったときの色(既定の塗りつぶしの色 #808080)。 */
 export const FILL_RGB = [128, 128, 128] as const;
 
 /** sharp の blur の σ の下限。 */
@@ -252,6 +252,8 @@ export interface BlurTileInput {
   readonly method: PanoramaMethod;
   /** 視角の度(fill は null。gaussian・mosaic は計画が既定値で埋める)。 */
   readonly strengthDeg: number | null;
+  /** fill の塗る 8 ビットの色(pano-mask.ts の panoFillColor で決めたもの。省けば FILL_RGB)。 */
+  readonly fillRgb?: readonly [number, number, number];
 }
 
 /** タイルをぼかした、再符号化する前の RGB の画素を返す(対象でない画素は元のまま)。 */
@@ -265,10 +267,11 @@ export async function blurTilePixels(sharp: Sharp, decoder: TileDecoder, input: 
     }
   };
   if (input.method === 'fill') {
+    const rgb = input.fillRgb ?? FILL_RGB;
     each((_x, _y, o) => {
-      out[o] = FILL_RGB[0];
-      out[o + 1] = FILL_RGB[1];
-      out[o + 2] = FILL_RGB[2];
+      out[o] = rgb[0];
+      out[o + 1] = rgb[1];
+      out[o + 2] = rgb[2];
     });
   } else if (input.method === 'gaussian') {
     const { sigma, radius } = gaussianParams(input.geometry.format, input.geometry.width, input.strengthDeg as number);

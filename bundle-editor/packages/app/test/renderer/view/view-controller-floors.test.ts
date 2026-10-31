@@ -1,6 +1,5 @@
 // ViewController のフロアセレクタの配線(詳細設計 §4.23・§5.12・§5.14。test-unit/app-floors.yml の UT-757・UT-W240)。
-// ViewController は WebGL と DOM(OrbitControls・見回し)を要り vitest(Node)で作れないので、絞り込みは shared/floors.ts の
-// cloudMarkerPoints で、呼ぶ所は原文で確かめる。
+// 絞り込みは shared/floors.ts の cloudMarkerPoints で、呼ぶ所は原文で確かめる(ViewController ごと作る試験は view-controller.test.ts)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -31,13 +30,15 @@ describe('UT-757 点群表示のロケーションマーカーは、全階なら
     const src = SRC();
     expect(body(src, '#cloudMarkerPoints(): SummaryPanorama[] {')).toContain('cloudMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selected())');
     // 点群表示に入るとき・選択が変わったときは絞った地点を depthTest 付きで出す。
-    expect(body(src, 'setMode(mode: ViewMode): void {')).toContain('this.#markers.show(this.#cloudMarkerPoints(), true);');
-    expect(body(src, 'refreshFloor(): void {')).toContain('this.#markers.show(this.#cloudMarkerPoints(), true);');
+    expect(body(src, 'setMode(mode: ViewMode): void {')).toContain('this.#showMarkers(this.#cloudMarkerPoints(), true);');
+    expect(body(src, 'refreshFloor(): void {')).toContain('this.#showMarkers(this.#cloudMarkerPoints(), true);');
     // パノラマ表示: markers の応答の鍵だけから地点を引き、階では絞らない。
     const load = body(src, 'async #loadMarkers(pano: SummaryPanorama, signal: AbortSignal): Promise<void> {');
     expect(load).toContain('const points = keys.map((k) => this.#byKey.get(k)).filter((p): p is SummaryPanorama => p !== undefined);');
-    expect(load).toContain('this.#markers.show(points, false);');
+    expect(load).toContain('this.#showMarkers(points, false);');
     expect(load).not.toMatch(/floor/);
+    // #showMarkers は受けた地点をそのまま MarkerLayer.show へ渡す(番号もこの地点から決める。app-dataset-style.yml の UT-849)。
+    expect(body(src, '#showMarkers(points: readonly SummaryPanorama[], depthTest: boolean): void {')).toContain('this.#markers.show(points, depthTest, this.#deps.style.colors());');
   });
 });
 
@@ -50,12 +51,13 @@ describe('UT-W240 地点の移動はフェードの始めに FloorService へ移
     const at = enter.indexOf('this.#deps.floors.follow(pano);');
     expect(at).toBeGreaterThan(enter.indexOf('this.#setCurrent(pano);'));
     expect(at).toBeLessThan(enter.indexOf('node.setOpacity(0);'));
-    // 追従は #enter の 1 か所だけ(最下段の失敗 #failPano では呼ばない)。
-    expect(src.match(/floors\.follow\(/g)).toHaveLength(1);
+    // 追従はパノラマ表示の流れの #enter と、点群表示での移動の #moveInCloud(§5.30 の 2)の 2 か所だけ(最下段の失敗 #failPano では呼ばない)。
+    expect(src.match(/floors\.follow\(/g)).toHaveLength(2);
+    expect(body(src, '#moveInCloud(key: string): void {')).toContain('this.#deps.floors.follow(pano);');
     expect(body(src, '#failPano(pano: SummaryPanorama')).not.toContain('follow');
-    // b. 点群表示から入るときも #enter を通る(setMode('pano') は moveTo で入る)。c. 同じ地点への moveTo も早く返さない。
-    expect(body(src, 'setMode(mode: ViewMode): void {')).toContain('if (key !== undefined && key !== null) this.moveTo(key);');
-    const move = body(src, "moveTo(key: string, options: { fade?: boolean } = {}): void {");
+    // b. 点群表示から入るときも #enter を通る(setMode('pano') はパノラマ表示の流れ #movePano で入る)。c. 同じ地点への移動も早く返さない。
+    expect(body(src, 'setMode(mode: ViewMode): void {')).toContain('this.#movePano(key);');
+    const move = body(src, "#movePano(key: string, options: { fade?: boolean } = {}): void {");
     expect(move).not.toMatch(/current\(\)\s*===\s*key|key\s*===\s*.*current\(\)/);
     expect(move).toContain('this.#enter(pano, format, bitmaps, options.fade !== false, fromCloud);');
   });

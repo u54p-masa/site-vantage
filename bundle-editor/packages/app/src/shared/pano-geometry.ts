@@ -96,6 +96,72 @@ export function regionCone(format: PanoFormat, m: number): RegionCone {
   return cone;
 }
 
+/**
+ * 区画が覆う緯度・経度の外接の長方形(度。詳細設計 §4.38)。経度は区画の中点の経度のまわりで続けた値で、lonMin < lonMax(±180° を越えうる)。
+ * 正距円筒の表示の平面の Mesh の範囲と見えている区画の判定にだけ使い、描く画素は材質の判定が決めるので広めでよい。
+ */
+export interface RegionBounds {
+  readonly latMin: number;
+  readonly latMax: number;
+  readonly lonMin: number;
+  readonly lonMax: number;
+}
+
+/** キューブの区画の外接に足す余白(度)。 */
+const BOUNDS_MARGIN_DEG = 1;
+
+function latLonOfDir(d: Vec3): readonly [number, number] {
+  const n = Math.hypot(d[0], d[1], d[2]);
+  return [Math.asin(Math.max(-1, Math.min(1, d[2] / n))) / DEG, Math.atan2(d[1], d[0]) / DEG];
+}
+
+function computeBounds(format: PanoFormat, m: number): RegionBounds {
+  const c = regionCell(format, m);
+  if (format === 'equirect') return { latMin: 45 - 45 * c.row, latMax: 90 - 45 * c.row, lonMin: 135 - 45 * c.col, lonMax: 180 - 45 * c.col };
+  const [, centerLon] = latLonOfDir(regionDirection(format, m, 0.5, 0.5));
+  let latMin = 90;
+  let latMax = -90;
+  let lonMin = Number.POSITIVE_INFINITY;
+  let lonMax = Number.NEGATIVE_INFINITY;
+  let pole: 1 | -1 | 0 = 0;
+  for (let i = 0; i <= EDGE_SAMPLES; i++) {
+    const f = i / EDGE_SAMPLES;
+    for (const [s, t] of [[f, 0], [f, 1], [0, f], [1, f]] as const) {
+      const d = regionDirection(format, m, s, t);
+      const [lat, lon] = latLonOfDir(d);
+      latMin = Math.min(latMin, lat);
+      latMax = Math.max(latMax, lat);
+      // 極を縁に持つ区画(上・下の面の中央を角に持つ区画)は経度の全幅にする。
+      if (Math.abs(d[2]) > 1 - 1e-9) {
+        pole = d[2] > 0 ? 1 : -1;
+        continue;
+      }
+      const u = centerLon + (((((lon - centerLon + 540) % 360) + 360) % 360) - 180);
+      lonMin = Math.min(lonMin, u);
+      lonMax = Math.max(lonMax, u);
+    }
+  }
+  if (pole !== 0) return { latMin: pole < 0 ? -90 : latMin - BOUNDS_MARGIN_DEG, latMax: pole > 0 ? 90 : latMax + BOUNDS_MARGIN_DEG, lonMin: -180, lonMax: 180 };
+  return {
+    latMin: Math.max(-90, latMin - BOUNDS_MARGIN_DEG),
+    latMax: Math.min(90, latMax + BOUNDS_MARGIN_DEG),
+    lonMin: lonMin - BOUNDS_MARGIN_DEG,
+    lonMax: lonMax + BOUNDS_MARGIN_DEG,
+  };
+}
+
+const BOUNDS: Record<PanoFormat, readonly RegionBounds[]> = {
+  equirect: Array.from({ length: REGION_COUNT.equirect }, (_, m) => computeBounds('equirect', m)),
+  cubemap: Array.from({ length: REGION_COUNT.cubemap }, (_, m) => computeBounds('cubemap', m)),
+};
+
+/** 区画の緯度・経度の外接の長方形(型ごとに 1 度だけ求める)。 */
+export function regionBounds(format: PanoFormat, m: number): RegionBounds {
+  const b = BOUNDS[format][m];
+  if (b === undefined) throw new RangeError(`区画の番号が範囲外: ${format} ${m}`);
+  return b;
+}
+
 /** 視野の対角の半分(ラジアン)。fovY は縦の画角(度)。 */
 export function halfDiagonal(fovYDeg: number, aspect: number): number {
   return Math.atan(Math.tan((fovYDeg * DEG) / 2) * Math.sqrt(1 + aspect * aspect));

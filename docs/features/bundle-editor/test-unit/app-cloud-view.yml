@@ -11,7 +11,7 @@ cases:
     target: "ViewController・CloudNavigator の表示の切り替え"
     design_ref: "detailed-design.md §5.30、detailed-design.md §5.12、functional-design.md §2.12.1"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
-    implemented: false
+    implemented: true
     input: |-
       地点 P の cam_head (10, 0, 1.6)。a. パノラマ表示で yaw 40・pitch 10・fov 70 から点群表示へ b. 点群表示で箱を出して状態 S にし、パノラマ表示へ切り替えて戻る c. 箱なし・オルソで b と同じ d. b の点群 → パノラマの時点
     expected: |-
@@ -28,7 +28,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の rotationCenter"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.6"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 箱の中心 (1, 2, 3)・中央の点 Q (4, 0, 0) b. 箱なし・Q c. 箱なし・点なし・一人称・位置 (0, 0, 0)・yaw 90・pitch 0 d. 箱なし・点なし・オービット・注視点 T (7, 7, 0)
     expected: |-
@@ -43,7 +43,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の switchProjection"
     design_ref: "detailed-design.md §4.33、detailed-design.md §2.16、functional-design.md §2.10.5"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一人称・位置 (0, 0, 0)・yaw 0・pitch 0・fov 90 からオルソへ、C を a. (10, 0, 0) b. (6, 8, 0) c. (0.05, 0, 0) d. (0.1, 0, 0)。オルソ・orthoHeight 20・C (10, 0, 0)・yaw 0 からパースペクティブへ e. fov 90・箱なし f. fov 60・箱なし g. fov 90・箱あり
     expected: |-
@@ -60,7 +60,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の orientButton"
     design_ref: "detailed-design.md §4.33、detailed-design.md §2.16、functional-design.md §2.10.6"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. yaw 30・pitch −20 で 4 つのボタン。サイドを (yaw, pitch) b. (30, −89.99) c. (30, 89.99) d. (300, 89.9) e. (300, 89.89) f. (300, −89.9) で押す
     expected: |-
@@ -76,7 +76,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の placeAround"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.6"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       C (0, 0, 0)・押す前の位置 (3, 4, 0)。a. 一人称でサイド(yaw 0) b. 一人称でバード(yaw 0) c. オービット・オルソ・orthoHeight 20 でサイド。押す前の位置 d. (1e-7, 0, 0) e. (1e-6, 0, 0) で一人称のサイド
     expected: |-
@@ -94,7 +94,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の orbitRowApply"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.7"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       C (0, 0, 0)・d 5・lon0 350。サイド(仰角 0)で θ a. 0 b. 20 c. −180 d. 180。e. バード(仰角 −45)で θ 20
     expected: |-
@@ -110,7 +110,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の orbitRowKeyAction"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.7"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       (キー, Shift, フォーカス): a. ArrowLeft / ArrowRight, 偽, スライダ b. Enter / Space, 偽, OK c. Tab, 偽, スライダ d. Tab, 偽, OK e. Tab, 真, スライダ f. Tab, 真, OK g. Escape, 偽, スライダ と OK h. KeyW / Enter / Space, 偽, スライダ i. ArrowLeft, 偽, OK
     expected: |-
@@ -126,7 +126,7 @@ cases:
     target: "ViewController・CloudViewService の向きのボタンと回り込みの行"
     design_ref: "detailed-design.md §5.31、detailed-design.md §4.33、detailed-design.md §2.16"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一人称・位置 (3, 4, 0)・C (0, 0, 0)。a. 慣性の途中にサイド b. トップ c. バードの後にスライダ 30 → OK d. サイドの後に 30 → Esc e. サイドの行を開いたまま bundle を閉じる
     expected: |-
@@ -144,7 +144,7 @@ cases:
     target: "renderer/app/view-bar.ts のテンプレート"
     design_ref: "detailed-design.md §1.13、functional-design.md §2.10.7"
     spec_file: bundle-editor/packages/app/test/renderer/app/view-bar.test.ts
-    implemented: false
+    implemented: true
     input: |-
       view-bar.ts の原文(join(process.cwd(), …) で読む)
     expected: |-
@@ -160,7 +160,7 @@ cases:
     target: "renderer/view/view-engine.ts のカメラ"
     design_ref: "detailed-design.md §4.32、detailed-design.md §2.16、detailed-design.md §4.23"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-engine.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 点群表示・オルソ b. 点群表示・パースペクティブ c. パノラマ表示・オルソの選択のまま d. 300 × 200 にした後の両方のカメラ e. オルソのカメラの近い面・遠い面
     expected: |-
@@ -176,7 +176,7 @@ cases:
     target: "ViewController の投影の切り替えの配線"
     design_ref: "detailed-design.md §5.31、detailed-design.md §5.14、detailed-design.md §4.23"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
-    implemented: false
+    implemented: true
     input: |-
       点群表示・H 200。a. オルソへ切り替える(UT-802 の a) b. 続けて 10 ms 後にパースペクティブへ
     expected: |-
@@ -192,7 +192,7 @@ cases:
     target: "ViewController.moveTo の点群表示の流れと CloudNavigator の移動の動き"
     design_ref: "detailed-design.md §5.30、detailed-design.md §4.32.1、functional-design.md §2.12.3"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
-    implemented: false
+    implemented: true
     input: |-
       地点 P の cam_head (10, 0, 1.6)。a. 一人称・位置 (0, 0, 1.5)・yaw 30・pitch −10 で moveTo(P) し、0.125・0.25・0.5・0.6 秒のフレーム b. オービット・注視点 (2, 0, 0)・位置 (−3, 0, 0) で moveTo(P) し 0.5 秒 c. hidden の地点・nvr の無い地点・無い鍵へ moveTo
     expected: |-
@@ -210,7 +210,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の残りの枝"
     design_ref: "detailed-design.md §4.33"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. (yaw 200, pitch 89.95) でバード b. 箱あり・オービット・注視点 (1, 0, 0) でオルソへ、C (10, 0, 0) c. オルソ・注視点 (0, 0, 0)・距離 2 でトップ、押す前の位置との距離 7 d. オービットで回転の中心を求め、箱なし・点なし
     expected: |-
@@ -227,7 +227,7 @@ cases:
     target: "renderer/view/cloud-preset.ts の orbitRowKeyAction の残りの枝"
     design_ref: "detailed-design.md §4.33"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. Tab・フォーカスが行の外(body) b. Shift + Tab・行の外 c. Escape・Shift・スライダ
     expected: |-

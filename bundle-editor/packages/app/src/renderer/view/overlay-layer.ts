@@ -1,10 +1,12 @@
 // 重ね表示の層(詳細設計 §4.27・機能設計 §2.21)。背景と同じ区画の割り当ての CanvasTexture を背景の球・立方体の内側に重ね、
 // 区分の矩形を塗り、区分の境目の画素を輪郭にする。2D マスクの塗りもこの層に描く(書き出しと同じ画素の判定から作る)。
-import { CanvasTexture, DoubleSide, Group, LinearFilter, Mesh, MeshBasicMaterial, NoColorSpace, Quaternion, type Scene } from 'three';
+// 同じ CanvasTexture で正距円筒の表示の平面の Mesh も作り、平面のシーンへ置く(詳細設計 §4.39。求め直す時機は見せ方で変えない)。
+import { CanvasTexture, DoubleSide, Group, LinearFilter, Mesh, MeshBasicMaterial, NoColorSpace, Quaternion, type Material, type Object3D, type Scene } from 'three';
 import type { Mask2d, Quat, Volume } from '@bundle-editor/core/geometry';
 import { rasterMask2d } from '../edit/pano-mask-raster.ts';
 import type { MaskOverlayValue } from '../services/edit-ports.ts';
 import { geometries } from './pano-node.ts';
+import { createPlaneMaterial, planeGeometries } from './pano-plane.ts';
 
 /** 2D マスクの塗りの細かさ(正距円筒の幅・キューブの面の一辺)。 */
 const MASK_RASTER = { equirect: 1024, cubemap: 256 } as const;
@@ -36,11 +38,15 @@ function regionOf(format: 'equirect' | 'cubemap', tileW: number, tileH: number, 
 
 export class OverlayLayer {
   readonly group = new Group();
+  /** 正距円筒の表示の平面の group。 */
+  readonly planeGroup = new Group();
   #meshes: Mesh[] = [];
+  #textures: CanvasTexture[] = [];
   #format: 'equirect' | 'cubemap' | null = null;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, planeScene: Object3D | null = null) {
     scene.add(this.group);
+    planeScene?.add(this.planeGroup);
   }
 
   /** 背景と同じくカメラの位置に置く。 */
@@ -50,11 +56,12 @@ export class OverlayLayer {
 
   clear(): void {
     for (const m of this.#meshes) {
-      (m.material as MeshBasicMaterial).map?.dispose();
-      (m.material as MeshBasicMaterial).dispose();
+      (m.material as Material).dispose();
       m.removeFromParent();
     }
+    for (const t of this.#textures) t.dispose();
     this.#meshes = [];
+    this.#textures = [];
     this.#format = null;
   }
 
@@ -123,6 +130,7 @@ export class OverlayLayer {
     this.group.scale.setScalar(0.9);
     this.#format = format;
     const regions = geometries(format);
+    const planes = planeGeometries(format);
     for (const [m, data] of buffers) {
       const canvas = document.createElement('canvas');
       canvas.width = tileW;
@@ -139,6 +147,12 @@ export class OverlayLayer {
       mesh.frustumCulled = false;
       this.group.add(mesh);
       this.#meshes.push(mesh);
+      const plane = new Mesh(planes[m], createPlaneMaterial(format, m, texture));
+      plane.renderOrder = -5;
+      plane.frustumCulled = false;
+      this.planeGroup.add(plane);
+      this.#meshes.push(plane);
+      this.#textures.push(texture);
     }
   }
 
@@ -149,5 +163,6 @@ export class OverlayLayer {
   dispose(): void {
     this.clear();
     this.group.removeFromParent();
+    this.planeGroup.removeFromParent();
   }
 }

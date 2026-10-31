@@ -1,0 +1,50 @@
+// renderer/view/marker-layer.ts の色(詳細設計 §4.23・§5.33。test-unit/app-dataset-style.yml の UT-W293)。
+// 実物の Scene に実物の MarkerLayer を置き、インスタンスの色と強調の円盤の色を読む(WebGL は要らない)。
+import { Color, InstancedMesh, Mesh, Scene, type MeshBasicMaterial } from 'three';
+import { describe, expect, it } from 'vitest';
+import { MarkerLayer } from '../../../src/renderer/view/marker-layer.ts';
+import type { SummaryPanorama } from '../../../src/shared/summary.ts';
+
+const K = ['#56b4e9', '#d55e00', '#009e73', '#ffaabb', '#0072b2', '#f0e442', '#cc79a7', '#e69f00', '#44bb99', '#dddddd'];
+
+const pano = (dataset: number, x: number): SummaryPanorama => ({
+  key: `${dataset}/00001`,
+  dataset,
+  index: 1,
+  name: '00001',
+  position: [x, 0, 1.6],
+  quaternion: [1, 0, 0, 0],
+  footprint: [x, 0, 0],
+  hidden: false,
+  hasNvr: true,
+  floor: null,
+});
+
+/** 塗りの InstancedMesh(シーンの中で instanceColor を持つもの)。 */
+const fillOf = (scene: Scene): InstancedMesh => scene.children.find((o): o is InstancedMesh => o instanceof InstancedMesh && (o.material as MeshBasicMaterial).transparent)!;
+const instanceColors = (mesh: InstancedMesh): string[] =>
+  Array.from({ length: mesh.count }, (_, i) => {
+    const c = new Color();
+    mesh.getColorAt(i, c);
+    return `#${c.getHexString()}`;
+  });
+/** カーソルの強調の円盤(不透明の Mesh。輪ではない方)。 */
+const hoverDisk = (scene: Scene): Mesh => scene.children.find((o): o is Mesh => o instanceof Mesh && !(o instanceof InstancedMesh) && o.geometry.type === 'CircleGeometry')!;
+
+describe('UT-W293 MarkerLayer の色の書き換えは円盤を作り直さずにインスタンスの色とカーソルの強調の色を替え、色の表に無い位置は既定の色で描く', () => {
+  it('UT-W293 1・2', () => {
+    const scene = new Scene();
+    const layer = new MarkerLayer(scene);
+    layer.show([pano(0, 0), pano(1, 1), pano(5, 2)], true, new Map([[0, K[0]!], [1, K[1]!]]));
+    expect(layer.setHover('0/00001')).toBe(true);
+    const fill = fillOf(scene);
+    expect(instanceColors(fill)).toEqual([K[0], K[1], K[5]]);
+    const disk = hoverDisk(scene);
+    expect([disk.visible, `#${(disk.material as MeshBasicMaterial).color.getHexString()}`]).toEqual([true, K[0]]);
+    // a
+    layer.setColors(new Map([[0, '#123456'], [1, K[1]!]]));
+    expect(fillOf(scene)).toBe(fill);
+    expect(instanceColors(fill)).toEqual(['#123456', K[1], K[5]]);
+    expect(`#${(disk.material as MeshBasicMaterial).color.getHexString()}`).toBe('#123456');
+  });
+});

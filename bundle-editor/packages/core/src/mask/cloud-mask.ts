@@ -7,25 +7,29 @@ import { PlyCloud } from '../ply/ply-cloud.ts';
 import { compressNode, decodeNode, decompressNode, encodeNode, type DecodedNode } from '../potree/node-codec.ts';
 import { pointInPrism, toSite } from './geometry.ts';
 import type {
+  CollectTarget,
   ColorSum,
   MaskVolumesContext,
   OctreeNodeCollectOutcome,
   OctreeNodeInput,
   OctreeNodeMaskOutcome,
   PlannedVolume,
+  PlyCollectOutcome,
   PlyMaskOutcome,
   Rgb8,
-  VolumeColors,
+  VolumePaint,
+  VolumePaints,
 } from './types.ts';
+import { lookupVoxelColor, voxelKey, VoxelSumTable } from './voxel.ts';
 
-/** 点の無い average のボリュームと gray の色(8 ビット)。 */
+/** 点の無い average のボリュームの色(8 ビット。既定の塗りつぶしの色 #808080 と同じ)。 */
 export const GRAY_RGB: Rgb8 = [128, 128, 128];
 
 /** 点 1 つの判定の結果。cut・paint は当たったボリュームの位置(無ければ −1)。 */
 interface PointVerdict {
   /** その点を含む最初の cut のボリューム。 */
   cut: number;
-  /** その点を含む最初の色のぼかしのボリューム(cut が当たれば使わない)。 */
+  /** その点を含む最初の塗るボリューム(blur・mosaic・fill。cut が当たれば使わない)。 */
   paint: number;
 }
 
@@ -38,7 +42,7 @@ interface MutableVolumeCount {
 
 /**
  * サイト座標の点をボリュームの並びで判定する。中の点の数は優先によらずボリュームごとに足す(§4.17)。
- * 切り取りは並びの最初の cut、塗りは並びの最初の色のぼかしを返す(切り取りが勝つのは呼び手が決める)。
+ * 切り取りは並びの最初の cut、塗りは並びの最初の塗るボリューム(blur・mosaic・fill)を返す(切り取りが勝つのは呼び手が決める)。
  */
 function judge(volumes: readonly PlannedVolume[], p: Vec3, counts: MutableVolumeCount[], out: PointVerdict): void {
   out.cut = -1;
@@ -53,13 +57,24 @@ function judge(volumes: readonly PlannedVolume[], p: Vec3, counts: MutableVolume
   }
 }
 
-/** 塗る色。色のぼかしのボリュームに色が渡されていなければ呼び手の誤り(INTERNAL)。 */
-function paintColor(colors: VolumeColors, v: number): Rgb8 {
-  const color = colors[v];
-  if (color === null || color === undefined) {
-    throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `cloud-mask: 色のぼかしのボリューム ${v} の色が無い` });
+/** 塗る色を out に入れる。fill は 1 色、blur・mosaic はサイト座標 p のボクセルの色。塗り方が無い・表に鍵が無ければ呼び手の誤り(INTERNAL)。 */
+function paintColor(paints: VolumePaints, v: number, p: Vec3, out: [number, number, number]): void {
+  const paint: VolumePaint | undefined = paints[v];
+  if (paint === null || paint === undefined) {
+    throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `cloud-mask: 塗るボリューム ${v} の塗り方が無い` });
   }
-  return color;
+  if (paint.kind === 'color') {
+    out[0] = paint.rgb[0];
+    out[1] = paint.rgb[1];
+    out[2] = paint.rgb[2];
+    return;
+  }
+  const packed = lookupVoxelColor(paint.table, voxelKey(paint.grid, p[0], p[1], p[2]));
+  // 塗るボリュームの中の点は集計でそのボリュームの和に入っているので必ず見つかる。無ければ集計と塗りの候補の食い違い(§4.17.1)。
+  if (packed < 0) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `cloud-mask: ボリューム ${v} のボクセルの色が無い` });
+  out[0] = (packed >>> 16) & 0xff;
+  out[1] = (packed >>> 8) & 0xff;
+  out[2] = packed & 0xff;
 }
 
 function emptyCounts(n: number): MutableVolumeCount[] {
@@ -94,7 +109,7 @@ function sitePointOf(node: DecodedNode, input: OctreeNodeInput, i: number): Vec3
  * 切り取るか塗る点が 1 つでもあれば残った点で encodeNode → compressNode にして返し、残りが 0 なら元の並びの先頭の 1 点を元のまま残す(keptOne)。
  * 塗る値は 8 ビットの色 × context.colorScale。rgb の属性が無い点群では塗らない。
  */
-export function maskOctreeNode(compressed: Uint8Array, input: OctreeNodeInput, colors: VolumeColors): OctreeNodeMaskOutcome {
+export function maskOctreeNode(compressed: Uint8Array, input: OctreeNodeInput, paints: VolumePaints): OctreeNodeMaskOutcome {
   const volumes = input.context.volumes;
   const counts = emptyCounts(volumes.length);
   // 点 0 のノード(点の無い祖先の実ノード)は変えない。
@@ -109,8 +124,10 @@ export function maskOctreeNode(compressed: Uint8Array, input: OctreeNodeInput, c
   /** 先頭の点を切り取ったボリューム(全部落ちたときに数を戻す)。 */
   let firstCut = -1;
   const verdict: PointVerdict = { cut: -1, paint: -1 };
+  const c: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < n; i++) {
-    judge(volumes, sitePointOf(node, input, i), counts, verdict);
+    const p = sitePointOf(node, input, i);
+    judge(volumes, p, counts, verdict);
     if (verdict.cut >= 0) {
       (counts[verdict.cut] as MutableVolumeCount).removed++;
       if (i === 0) firstCut = verdict.cut;
@@ -120,7 +137,7 @@ export function maskOctreeNode(compressed: Uint8Array, input: OctreeNodeInput, c
     keep[i] = 1;
     kept++;
     if (verdict.paint >= 0 && colorsOut !== null) {
-      const c = paintColor(colors, verdict.paint);
+      paintColor(paints, verdict.paint, p, c);
       colorsOut[i * 3] = c[0] * scale;
       colorsOut[i * 3 + 1] = c[1] * scale;
       colorsOut[i * 3 + 2] = c[2] * scale;
@@ -169,31 +186,68 @@ function filterPoints(node: DecodedNode, keep: Uint8Array, kept: number): Decode
 }
 
 /**
- * octreeNodeCollect の本体。input.context.volumes(average のものだけ)ごとに、中の点の色の和(16 ビットのまま)と点の数を返す。
- * rgb の属性が無い点群は色を持たないので、和にも点の数にも足さない(平均に含めない)。
+ * octreeNodeCollect の本体(§5.10・§4.17.1)。input.context.volumes(集計の対象のものだけ。targets と同じ並び)ごとに、
+ * 平均色のボリューム(grid が null)は中の点の色の和(16 ビットのまま)と点の数を、ボクセルのボリュームはノードの中でまとめた
+ * 鍵・和・数(和は 16 ビットの単位: 値 × (256 ÷ 色の倍率))を返す。
+ * rgb の属性が無い点群は色を持たないので、和にも点の数にも足さない。
  */
-export function collectOctreeNode(compressed: Uint8Array, input: OctreeNodeInput): OctreeNodeCollectOutcome {
+export function collectOctreeNode(compressed: Uint8Array, input: OctreeNodeInput, targets: readonly CollectTarget[]): OctreeNodeCollectOutcome {
   const volumes = input.context.volumes;
-  const sums = volumes.map(() => ({ r: 0, g: 0, b: 0, points: 0 }));
-  if (input.pointCount === 0 || !input.attributes.some((a) => a.name === 'rgb')) return { sums };
+  const sums = targets.map((t) => (t.grid === null ? { r: 0, g: 0, b: 0, points: 0 } : null));
+  const tables = targets.map((t) => (t.grid === null ? null : new VoxelSumTable()));
+  const done = (): OctreeNodeCollectOutcome => ({ sums, voxels: tables.map((t) => t?.toPartial() ?? null) });
+  if (input.pointCount === 0 || !input.attributes.some((a) => a.name === 'rgb')) return done();
   const node = decodeInput(compressed, input);
   const colors = node.colors as Uint16Array;
+  const unit = 256 / input.context.colorScale;
   for (let i = 0; i < node.pointCount; i++) {
     const p = sitePointOf(node, input, i);
     for (let v = 0; v < volumes.length; v++) {
       if (!pointInPrism(volumes[v] as PlannedVolume, p)) continue;
-      const sum = sums[v] as { r: number; g: number; b: number; points: number };
-      sum.r += colors[i * 3] as number;
-      sum.g += colors[i * 3 + 1] as number;
-      sum.b += colors[i * 3 + 2] as number;
-      sum.points++;
+      const r = colors[i * 3] as number;
+      const g = colors[i * 3 + 1] as number;
+      const b = colors[i * 3 + 2] as number;
+      const table = tables[v];
+      if (table === null || table === undefined) {
+        const sum = sums[v] as { r: number; g: number; b: number; points: number };
+        sum.r += r;
+        sum.g += g;
+        sum.b += b;
+        sum.points++;
+      } else {
+        const grid = (targets[v] as CollectTarget).grid as NonNullable<CollectTarget['grid']>;
+        table.add(voxelKey(grid, p[0], p[1], p[2]), r * unit, g * unit, b * unit, 1);
+      }
     }
   }
-  return { sums };
+  return done();
+}
+
+/**
+ * plyCollect の本体(§5.10)。PLY は平均色に含めない(§4.17)ので、ボクセルのボリューム(grid を持つもの)だけ、
+ * 中の頂点の色(8 ビット × 256 = 16 ビットの単位)をノードと同じ鍵で集める。grid が null の対象は null を返す。
+ */
+export function collectPly(bytes: Uint8Array, entry: string, context: MaskVolumesContext, targets: readonly CollectTarget[]): PlyCollectOutcome {
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const cloud = PlyCloud.parse(buffer, { entry });
+  const volumes = context.volumes;
+  const tables = targets.map((t) => (t.grid === null ? null : new VoxelSumTable()));
+  for (let i = 0; i < cloud.vertexCount; i++) {
+    const p = toSite(context.siteTransform, cloud.getPosition(i));
+    let color: [number, number, number] | null = null;
+    for (let v = 0; v < volumes.length; v++) {
+      const table = tables[v];
+      if (table === null || table === undefined || !pointInPrism(volumes[v] as PlannedVolume, p)) continue;
+      color ??= cloud.getColor(i);
+      const grid = (targets[v] as CollectTarget).grid as NonNullable<CollectTarget['grid']>;
+      table.add(voxelKey(grid, p[0], p[1], p[2]), color[0] * 256, color[1] * 256, color[2] * 256, 1);
+    }
+  }
+  return { voxels: tables.map((t) => t?.toPartial() ?? null) };
 }
 
 /** plyMask の本体。同じ判定を PLY に当て、色は 8 ビットのまま書く。全部落ちるときは先頭の 1 頂点を残す。変えなければ bytes は null。 */
-export function maskPly(bytes: Uint8Array, entry: string, context: MaskVolumesContext, colors: VolumeColors): PlyMaskOutcome {
+export function maskPly(bytes: Uint8Array, entry: string, context: MaskVolumesContext, paints: VolumePaints): PlyMaskOutcome {
   const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const cloud = PlyCloud.parse(buffer, { entry });
   const volumes = context.volumes;
@@ -204,8 +258,10 @@ export function maskPly(bytes: Uint8Array, entry: string, context: MaskVolumesCo
   let changed = false;
   let firstCut = -1;
   const verdict: PointVerdict = { cut: -1, paint: -1 };
+  const c: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < n; i++) {
-    judge(volumes, toSite(context.siteTransform, cloud.getPosition(i)), counts, verdict);
+    const p = toSite(context.siteTransform, cloud.getPosition(i));
+    judge(volumes, p, counts, verdict);
     if (verdict.cut >= 0) {
       (counts[verdict.cut] as MutableVolumeCount).removed++;
       if (i === 0) firstCut = verdict.cut;
@@ -215,7 +271,7 @@ export function maskPly(bytes: Uint8Array, entry: string, context: MaskVolumesCo
     keep[i] = 1;
     kept++;
     if (verdict.paint >= 0) {
-      const c = paintColor(colors, verdict.paint);
+      paintColor(paints, verdict.paint, p, c);
       cloud.setColor(i, c[0], c[1], c[2]);
       (counts[verdict.paint] as MutableVolumeCount).painted++;
       changed = true;

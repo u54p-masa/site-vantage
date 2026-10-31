@@ -7,6 +7,8 @@ import { AppInfoService } from './services/app-info.service.ts';
 import { getBridge } from './services/bridge.service.ts';
 import { BundleSession } from './services/bundle-session.service.ts';
 import { CloudSettings } from './services/cloud-settings.service.ts';
+import { CloudViewService } from './services/cloud-view.service.ts';
+import { DatasetStyleService } from './services/dataset-style.service.ts';
 import { ErrorMessageService } from './services/error-message.service.ts';
 import { FloorService } from './services/floor.service.ts';
 import { AppTranslocoLoader, I18nService } from './services/i18n.service.ts';
@@ -57,6 +59,7 @@ export const appConfig: ApplicationConfig = {
     { provide: BRIDGE, useFactory: () => getBridge(window as unknown as { bundleEditor?: BundleEditorBridge }) },
     { provide: ReaderPortReceiver, useFactory: () => new ReaderPortReceiver(window as never) },
     { provide: CloudSettings, useFactory: () => new CloudSettings() },
+    { provide: CloudViewService, useFactory: () => new CloudViewService() },
     {
       provide: AppInfoService,
       useFactory: () => {
@@ -160,6 +163,11 @@ export const appConfig: ApplicationConfig = {
         ref.getCurrent = () => session.client();
         return session;
       },
+    },
+    {
+      // データセットの色は serial ごとにレンダラの localStorage へ覚える(詳細設計 §2.17)。
+      provide: DatasetStyleService,
+      useFactory: () => new DatasetStyleService({ summary: inject(BundleSession).summary, storage: window.localStorage }),
     },
     {
       provide: FloorService,

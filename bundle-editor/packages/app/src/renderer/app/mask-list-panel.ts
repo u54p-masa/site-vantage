@@ -19,6 +19,7 @@ import { NavigationService } from '../services/navigation.service.ts';
       <button
         class="item"
         [attr.data-testid]="'mask-' + item.id"
+        [attr.title]="item.tooltip"
         [class.selected]="edit.selection()?.id === item.id"
         (click)="choose.emit(item.id)"
         (mouseenter)="hover.emit(item.id)"
@@ -27,7 +28,7 @@ import { NavigationService } from '../services/navigation.service.ts';
         <span class="kind">{{ item.kind === 'volume' ? i18n.t('maskList.kindVolume') : i18n.t('maskList.kindMask2d') }}</span>
         <span class="name">{{ item.name }}</span>
         <span class="process">{{ item.process }}</span>
-        <span class="range" [attr.title]="item.range">{{ item.range }}</span>
+        <span class="range">{{ item.range }}</span>
       </button>
     }
     <div class="add">

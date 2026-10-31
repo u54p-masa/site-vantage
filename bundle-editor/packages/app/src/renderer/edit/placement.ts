@@ -14,8 +14,14 @@ export const MIN_MASK2D_SPAN_DEG = 0.2;
 /** 比較の余裕(浮動小数の誤差で下限ちょうどを落とさない)。 */
 const EPS = 1e-9;
 
-/** 受け付けなかった理由(知らせの行に出す)。 */
-export type RejectReason = 'selfIntersect' | 'pole' | 'limit' | 'noPoint';
+/** 受け付けなかった理由(知らせの行に出す)。lonSpan は正距円筒の表示で隣り合う頂点の経度の差が 180° 以上(詳細設計 §4.40)。 */
+export type RejectReason = 'selfIntersect' | 'pole' | 'limit' | 'noPoint' | 'lonSpan';
+
+/**
+ * 2D の経度の持ち方(詳細設計 §2.18): 'short' は短い方の弧で読む(通常の表示)、'continuous' は与えた値のまま続けて読む(正距円筒の表示)。
+ * 続けて読む下書きは経度を続けた値で持ち、置き終えるときに [−180, 180) へ畳む。
+ */
+export type LonMode = 'short' | 'continuous';
 
 /** 置いている途中の多角形(3D は床の xy、2D は [緯度, 経度])。 */
 export interface PolygonDraft {
@@ -23,6 +29,8 @@ export interface PolygonDraft {
   readonly points: readonly Point2[];
   /** 3D の床の点の高さ(2D は 0)。 */
   readonly floorZ: number;
+  /** 2D の経度の持ち方(無ければ 'short')。 */
+  readonly lonMode?: LonMode;
 }
 
 export type PolygonStep =
@@ -42,6 +50,8 @@ export interface RectDraft {
   readonly current: Point2;
   /** 3D の床の点の高さ(2D は 0)。 */
   readonly floorZ: number;
+  /** 2D の経度の持ち方(無ければ 'short')。 */
+  readonly lonMode?: LonMode;
 }
 
 /** 置いている途中のもの(EditStore.placing。詳細設計 §2.11)。 */
@@ -53,8 +63,8 @@ export type RectStep =
   | { readonly kind: 'armed'; readonly draft: RectDraft };
 
 /** 矩形を始める(押した)。 */
-export function startRect(target: RectDraft['target'], start: Point2, floorZ = 0): RectDraft {
-  return { kind: 'rect', target, phase: 'pressed', start, current: start, floorZ };
+export function startRect(target: RectDraft['target'], start: Point2, floorZ = 0, lonMode: LonMode = 'short'): RectDraft {
+  return lonMode === 'short' ? { kind: 'rect', target, phase: 'pressed', start, current: start, floorZ } : { kind: 'rect', target, phase: 'pressed', start, current: start, floorZ, lonMode };
 }
 
 /**
@@ -65,7 +75,7 @@ export function startRect(target: RectDraft['target'], start: Point2, floorZ = 0
 export function releaseRect(draft: RectDraft, current: Point2 | null, click: boolean): RectStep {
   const armed: RectDraft = { ...draft, phase: 'armed', current: current ?? draft.current };
   if (current === null || (draft.phase === 'pressed' && click)) return { kind: 'armed', draft: armed };
-  const shape = draft.target === 'volume' ? rectVolumeShape(draft.start, current) : rectMask2dShape(draft.start, current);
+  const shape = draft.target === 'volume' ? rectVolumeShape(draft.start, current) : rectMask2dShape(draft.start, current, draft.lonMode ?? 'short');
   return shape === null ? { kind: 'armed', draft: armed } : { kind: 'placed', shape };
 }
 
@@ -102,6 +112,7 @@ export function draftFigure(placing: PlacingDraft, cursor: Point2 | null, pxToFi
     return { points: [a], closable: null, solid: [], dashed, invalid: false };
   }
   const { kind, points } = placing.draft;
+  const lonMode = placing.draft.lonMode ?? 'short';
   const solid: Segment2[] = [];
   for (let i = 0; i + 1 < points.length; i++) solid.push([points[i] as Point2, points[i + 1] as Point2]);
   const closable = points.length >= 3 && pxToFirst <= CLOSE_DISTANCE_PX ? (points[0] as Point2) : null;
@@ -110,13 +121,19 @@ export function draftFigure(placing: PlacingDraft, cursor: Point2 | null, pxToFi
   const first = points[0] as Point2;
   const dashed: Segment2[] = [[last, cursor]];
   if (points.length >= 3) dashed.push([cursor, first]);
-  const problem = closable !== null ? polygonProblem(kind, points, true) : polygonProblem(kind, [...points, cursor], false);
-  return { points, closable, solid, dashed, invalid: problem === 'selfIntersect' || problem === 'pole' };
+  const problem = closable !== null ? polygonProblem(kind, points, true, lonMode) : polygonProblem(kind, [...points, cursor], false, lonMode);
+  // 続けて読む 2D の多角形で隣り合う頂点の経度の差が 180° 以上になる位置も受け付けない位置として赤で描く(頂点を足す・閉じる時と同じ判定)。
+  const span = closable !== null ? lonSpanTooWide(placing.draft, last, first) : lonSpanTooWide(placing.draft, last, cursor);
+  return { points, closable, solid, dashed, invalid: problem === 'selfIntersect' || problem === 'pole' || span };
 }
 
-/** 多角形の頂点の並びが受け付けられない理由(無ければ null)。closing は閉じる時点(極を見る)。 */
-function polygonProblem(kind: PolygonDraft['kind'], points: readonly Point2[], closing: boolean): RejectReason | null {
-  if (points.length < 3) return null;
+/**
+ * 多角形の頂点の並びが受け付けられない理由(無ければ null)。closing は閉じる時点(極を見る)。
+ * 続けて読む並びは畳んでから今の判定に渡す(隣り合う差が 180° 未満なら、短い方の弧で unwrap した並びと続けた並びが一致するため)。
+ */
+function polygonProblem(kind: PolygonDraft['kind'], raw: readonly Point2[], closing: boolean, lonMode: LonMode = 'short'): RejectReason | null {
+  if (raw.length < 3) return null;
+  const points = kind === 'mask2d' && lonMode === 'continuous' ? raw.map((p): Point2 => [p[0], wrapLon(p[1])]) : raw;
   if (kind === 'volume') return isSelfIntersecting(points) ? 'selfIntersect' : null;
   if (closing) {
     try {
@@ -134,8 +151,13 @@ function polygonProblem(kind: PolygonDraft['kind'], points: readonly Point2[], c
 }
 
 /** 多角形を始める(最初の頂点)。 */
-export function startPolygon(kind: PolygonDraft['kind'], first: Point2, floorZ = 0): PolygonDraft {
-  return { kind, points: [first], floorZ };
+export function startPolygon(kind: PolygonDraft['kind'], first: Point2, floorZ = 0, lonMode: LonMode = 'short'): PolygonDraft {
+  return lonMode === 'short' ? { kind, points: [first], floorZ } : { kind, points: [first], floorZ, lonMode };
+}
+
+/** 続けて読む 2D の多角形で、2 つの頂点の経度の差の絶対値が 180° 以上か(詳細設計 §4.40)。 */
+function lonSpanTooWide(draft: PolygonDraft, a: Point2, b: Point2): boolean {
+  return draft.kind === 'mask2d' && draft.lonMode === 'continuous' && Math.abs(b[1] - a[1]) >= 180 - EPS;
 }
 
 /**
@@ -145,8 +167,9 @@ export function startPolygon(kind: PolygonDraft['kind'], first: Point2, floorZ =
 export function clickPolygon(draft: PolygonDraft, point: Point2, pxToFirst: number): PolygonStep {
   if (draft.points.length >= 3 && pxToFirst <= CLOSE_DISTANCE_PX) return closePolygon(draft);
   if (draft.points.length >= MAX_POLYGON_POINTS) return { kind: 'rejected', reason: 'limit', draft };
+  if (lonSpanTooWide(draft, draft.points[draft.points.length - 1] as Point2, point)) return { kind: 'rejected', reason: 'lonSpan', draft };
   const points = [...draft.points, point];
-  const problem = polygonProblem(draft.kind, points, false);
+  const problem = polygonProblem(draft.kind, points, false, draft.lonMode);
   if (problem !== null) return { kind: 'rejected', reason: problem, draft };
   return { kind: 'added', draft: { ...draft, points } };
 }
@@ -154,9 +177,11 @@ export function clickPolygon(draft: PolygonDraft, point: Point2, pxToFirst: numb
 /** 閉じる(Enter・ダブルクリック・最初の頂点)。3 点に満たなければ何もしない(added のまま返す)。 */
 export function closePolygon(draft: PolygonDraft): PolygonStep {
   if (draft.points.length < 3) return { kind: 'added', draft };
-  const problem = polygonProblem(draft.kind, draft.points, true);
+  if (lonSpanTooWide(draft, draft.points[draft.points.length - 1] as Point2, draft.points[0] as Point2)) return { kind: 'rejected', reason: 'lonSpan', draft };
+  const problem = polygonProblem(draft.kind, draft.points, true, draft.lonMode);
   if (problem !== null) return { kind: 'rejected', reason: problem, draft };
-  return { kind: 'closed', points: draft.points.map((p): Point2 => (draft.kind === 'volume' ? [round3(p[0]), round3(p[1])] : [p[0], p[1]])) };
+  const fold = draft.kind === 'mask2d' && draft.lonMode === 'continuous';
+  return { kind: 'closed', points: draft.points.map((p): Point2 => (draft.kind === 'volume' ? [round3(p[0]), round3(p[1])] : [p[0], fold ? wrapLon(p[1]) : p[1]])) };
 }
 
 /** Backspace: 置いている途中の最後の頂点を消す(最初の頂点だけなら null = 取りやめ)。 */
@@ -180,6 +205,7 @@ export function rectVolumeShape(start: Point2, current: Point2): Extract<VolumeS
 
 /** 経度を [−180, 180) にそろえる。 */
 export function wrapLon(lon: number): number {
+  if (lon >= -180 && lon < 180) return lon === 0 ? 0 : lon;
   const w = ((((lon + 180) % 360) + 360) % 360) - 180;
   return w === 0 ? 0 : w;
 }
@@ -190,13 +216,13 @@ export function lonDelta(from: number, to: number): number {
 }
 
 /**
- * 2D の矩形: 押した方向と今の方向([緯度, 経度])を対角とする範囲。経度は短い方の弧を取り、±180° をまたぐ範囲は lonMin > lonMax。
- * 緯度か経度の幅が 0.2° 未満なら null。
+ * 2D の矩形: 押した方向と今の方向([緯度, 経度])を対角とする範囲。経度は短い方の弧(lonMode 'continuous' は今の経度 − 始めの経度)を取り、
+ * ±180° をまたぐ範囲は lonMin > lonMax。緯度か経度の幅が 0.2° 未満(続けて読むときは 360° 以上も)なら null。
  */
-export function rectMask2dShape(start: Point2, current: Point2): Extract<Mask2dShape, { type: 'rect' }> | null {
+export function rectMask2dShape(start: Point2, current: Point2, lonMode: LonMode = 'short'): Extract<Mask2dShape, { type: 'rect' }> | null {
   const dLat = Math.abs(current[0] - start[0]);
-  const dLon = lonDelta(start[1], current[1]);
-  if (dLat < MIN_MASK2D_SPAN_DEG - EPS || Math.abs(dLon) < MIN_MASK2D_SPAN_DEG - EPS) return null;
+  const dLon = lonMode === 'continuous' ? current[1] - start[1] : lonDelta(start[1], current[1]);
+  if (dLat < MIN_MASK2D_SPAN_DEG - EPS || Math.abs(dLon) < MIN_MASK2D_SPAN_DEG - EPS || Math.abs(dLon) >= 360) return null;
   const a = start[1];
   const b = start[1] + dLon;
   return {

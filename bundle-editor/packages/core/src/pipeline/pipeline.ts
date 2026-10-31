@@ -29,7 +29,7 @@ import {
   type PlyResult,
 } from '../mask/report.ts';
 import { loadSharp } from '../mask/tile-blur.ts';
-import type { ExportReport, VolumeColors } from '../mask/types.ts';
+import type { ExportReport, VolumeColors, VolumePaints } from '../mask/types.ts';
 import { MaskProject } from '../project/mask-project.ts';
 import { InlinePool, ThreadPool, type WorkerPool } from '../workers/pool.ts';
 import type { NvrMaskTaskResult, NvrTaskResult, PlyMaskTaskResult, PlyTaskResult, Task, TaskResult } from '../workers/tasks.ts';
@@ -293,6 +293,11 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
     warnings.push(warning);
     options.onWarning?.(warning);
   };
+  // 前の形のプロジェクトを読み替えたら知らせる(§5.8 の手順 1・§2.6)。
+  if (project.migration !== null) {
+    const code = project.migration.panoramaFill ? WARNING_CODES.PROJECT_LEGACY_MIGRATED_PANO_FILL : WARNING_CODES.PROJECT_LEGACY_MIGRATED;
+    warn({ code, params: { volumes: project.migration.volumes } });
+  }
   const bundle = await Bundle.open(input, { onWarning: warn });
   try {
     const source = project.source;
@@ -315,8 +320,8 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
     let reportTemp: string | null = null;
     try {
       return await inWorkspace(options, bundle, resolved.path, progress, async (session) => {
-        // 手順 3: 平均色の集計(要らなければプールを作らず、色だけを決める。§5.10)。
-        const { colors } = await aggregateCloudColors({
+        // 手順 3: 色の集計(要らなければプールを作らず、塗り方だけを決める。ボクセルが上限を超えたらここで止まる。§5.10)。
+        const { paints, colors, points } = await aggregateCloudColors({
           bundle,
           plan,
           pool: session.pool,
@@ -325,7 +330,7 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
           progress,
         });
         // 手順 4: 書き出しのループ。
-        const results = await writeMaskEntries(session, plan, colors);
+        const results = { ...(await writeMaskEntries(session, plan, paints, colors)), points };
         // 手順 5: 閉じ、書き終えた後の警告を出し、レポートを一時ファイルに書いて fsync する。
         const closed = await session.finish();
         for (const warning of maskWarnings(plan, results)) warn(warning);
@@ -384,7 +389,7 @@ type MaskTransformPlan = Extract<EntryPlan, { readonly kind: 'nvr' | 'ply' }>;
  * (cloud-group.ts の processMaskedCloudGroup)、PLY は plyMask を配り、変えなかったエントリは元の圧縮済みのバイト列を写す。
  * 先読みは roundtrip の writeEntries と同じく、まだ処理していない点群のまとまりの最初のエントリの手前で止める。
  */
-async function writeMaskEntries(session: WriteSession, plan: MaskPlan, colors: VolumeColors): Promise<MaskResults> {
+async function writeMaskEntries(session: WriteSession, plan: MaskPlan, paints: VolumePaints, colors: VolumeColors): Promise<MaskResults> {
   const { bundle, writer, signal, progress } = session;
   const reader = bundle.reader;
   const plans = planEntries(bundle, 'export', plan);
@@ -411,7 +416,7 @@ async function writeMaskEntries(session: WriteSession, plan: MaskPlan, colors: V
     if (entryPlan.kind === 'nvr') {
       task = { kind: 'nvrMask', job: (panoramaOf.get(index) as PanoramaPlan).job, bytes };
     } else {
-      task = { kind: 'plyMask', entry: entryPlan.entry.name, bytes, context: (plyOf.get(index) as PlyPlan).context, colors };
+      task = { kind: 'plyMask', entry: entryPlan.entry.name, bytes, context: (plyOf.get(index) as PlyPlan).context, paints };
     }
     const result = session.pool().run(task, transferListOf(bytes));
     result.catch(() => undefined);
@@ -463,7 +468,7 @@ async function writeMaskEntries(session: WriteSession, plan: MaskPlan, colors: V
           const outcome = await processMaskedCloudGroup({
             bundle,
             plan: cloud,
-            colors,
+            paints,
             workRoot: session.work,
             pool: session.pool(),
             window: session.window,

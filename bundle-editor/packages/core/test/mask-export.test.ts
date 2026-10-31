@@ -11,7 +11,7 @@ import { GRAY_RGB } from '../src/mask/cloud-mask.ts';
 import { boundingSphere, boxesIntersect, prismBox, transformBox } from '../src/mask/geometry.ts';
 import { resolveExportSettings } from '../src/mask/plan.ts';
 import type { CloudPlan, MaskPlan } from '../src/mask/plan.ts';
-import type { PlannedVolume, VolumeColors } from '../src/mask/types.ts';
+import type { PlannedVolume, VolumeColors, VolumePaints } from '../src/mask/types.ts';
 import { aggregateCloudColors, processMaskedCloudGroup, type MaskedCloudGroupOutcome } from '../src/pipeline/cloud-group.ts';
 import { ProgressReporter, type ProgressEvent } from '../src/pipeline/progress.ts';
 import { PlyCloud } from '../src/ply/ply-cloud.ts';
@@ -36,7 +36,7 @@ afterEach(async () => {
 });
 
 /** 柱 [x0,x1] × [y0,y1] z a〜b(サイト座標)の計画済みのボリューム。 */
-function prism(id: string, pointCloud: 'cut' | 'blurColor', x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]): PlannedVolume {
+function prism(id: string, pointCloud: 'cut' | 'fill', x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]): PlannedVolume {
   const polygon = [
     [x[0], y[0]],
     [x[1], y[0]],
@@ -79,8 +79,8 @@ function withPoints(d0: readonly MaskPoint[] | null, d1: readonly MaskPoint[] | 
 }
 
 /** §4.12 のとおりに点群の計画を組む(ノードの箱をサイト座標へ写してボリュームの外接箱と比べ、交わる実ノードを候補にする)。 */
-function planOf(o: Opened, volumes: readonly PlannedVolume[], color: 'average' | 'gray' = 'average'): Pick<MaskPlan, 'settings' | 'volumes' | 'clouds'> {
-  const settings = resolveExportSettings({ pointCloud: { color } });
+function planOf(o: Opened, volumes: readonly PlannedVolume[], color: 'average' | 'gray' = 'average'): Pick<MaskPlan, 'settings' | 'volumes' | 'grids' | 'clouds' | 'plys'> {
+  const settings = resolveExportSettings({ panorama: { fillColor: color === 'gray' ? '#808080' : 'average' } });
   const clouds: CloudPlan[] = [];
   for (const ds of o.bundle.datasets) {
     const potree = o.mask.potrees.get(ds.folder) ?? null;
@@ -89,7 +89,7 @@ function planOf(o: Opened, volumes: readonly PlannedVolume[], color: 'average' |
     const hit = (name: string, vs: readonly PlannedVolume[]): boolean => vs.some((v) => boxesIntersect(transformBox(t, potree.nodeBox(name)), v.box));
     const candidates = potree.nodes.filter((n) => hit(n.name, volumes)).map((n) => ({ name: n.name, offset: n.offset, size: n.size, pointCount: n.pointCount }));
     if (candidates.length === 0) continue;
-    const averages = volumes.filter((v) => color === 'average' && v.pointCloud === 'blurColor');
+    const averages = volumes.filter((v) => color === 'average' && v.pointCloud === 'fill');
     const rgb = (JSON.parse(potree.metadataText) as { attributes: { name: string; max?: number[] }[] }).attributes.find((a) => a.name === 'rgb');
     clouds.push({
       dataset: ds.position,
@@ -105,8 +105,11 @@ function planOf(o: Opened, volumes: readonly PlannedVolume[], color: 'average' |
       aggregate: candidates.filter((c) => hit(c.name, averages)),
     });
   }
-  return { settings, volumes, clouds };
+  return { settings, volumes, grids: volumes.map(() => null), clouds, plys: [] };
 }
+
+/** 1 色の塗り方の並び(null は塗らない)。 */
+const paintsOf = (colors: VolumeColors): VolumePaints => colors.map((c) => (c === null ? null : { kind: 'color' as const, rgb: c }));
 
 /** octreeNodeCollect の呼び出しを記録する InlinePool。 */
 function recordingPool(onCollect: (task: Extract<Task, { kind: 'octreeNodeCollect' }>) => void = () => undefined): { pool: WorkerPool; collected: string[] } {
@@ -121,7 +124,7 @@ function recordingPool(onCollect: (task: Extract<Task, { kind: 'octreeNodeCollec
   return { pool, collected };
 }
 
-async function aggregate(plan: Pick<MaskPlan, 'settings' | 'volumes' | 'clouds'>, o: Opened, pool: WorkerPool, extra: { window?: number; events?: ProgressEvent[]; signal?: AbortSignal; onEvent?: (e: ProgressEvent) => void } = {}) {
+async function aggregate(plan: Pick<MaskPlan, 'settings' | 'volumes' | 'grids' | 'clouds' | 'plys'>, o: Opened, pool: WorkerPool, extra: { window?: number; events?: ProgressEvent[]; signal?: AbortSignal; onEvent?: (e: ProgressEvent) => void } = {}) {
   const events = extra.events ?? [];
   return aggregateCloudColors({
     bundle: o.bundle,
@@ -137,7 +140,7 @@ async function aggregate(plan: Pick<MaskPlan, 'settings' | 'volumes' | 'clouds'>
 }
 
 async function maskGroup(o: Opened, cloud: CloudPlan, colors: VolumeColors, pool: WorkerPool = new InlinePool()): Promise<MaskedCloudGroupOutcome> {
-  return processMaskedCloudGroup({ bundle: o.bundle, plan: cloud, colors, workRoot, pool, window: 2, progress: new ProgressReporter() });
+  return processMaskedCloudGroup({ bundle: o.bundle, plan: cloud, paints: paintsOf(colors), workRoot, pool, window: 2, progress: new ProgressReporter() });
 }
 
 /** 詰め直した点群のノードを名前 → 点(位置のサイト座標ではなく整数座標と色)で読む。 */
@@ -169,9 +172,9 @@ const g = (v: number): readonly [number, number, number] => [v, v, v];
 
 // 合成 bundle K の d0 は site = (10 − y, x, z)、d1 は site = (−x, 10 − y, z)。
 // サイト座標 (2, 4, 0) は d0 の (4, 8, 0)、d1 の (−2, 6, 0)。
-const V1 = prism('V1', 'blurColor', [1.5, 2.5], [3.5, 4.5], [-0.5, 0.5]);
+const V1 = prism('V1', 'fill', [1.5, 2.5], [3.5, 4.5], [-0.5, 0.5]);
 /** 箱は d0 のノードと交わるが点の無い所(サイト [12,13] × [−4,−3] は d0 の x ∈ [−4,−3]・y ∈ [−3,−2])。 */
-const V2 = prism('V2', 'blurColor', [12, 13], [-4, -3], [-0.5, 0.5]);
+const V2 = prism('V2', 'fill', [12, 13], [-4, -3], [-0.5, 0.5]);
 const FAR: readonly MaskPoint[] = [{ position: [-4, -4, -4] }, { position: [8, -4, 8] }];
 
 function k283(): MakeMaskBundleOptions {
@@ -187,7 +190,7 @@ function k283(): MakeMaskBundleOptions {
   );
 }
 
-describe('UT-283(cloud-group の単位)平均色は全データセットの八分木の中の点の整数の和から求め、点が 0 なら灰色', () => {
+describe('UT-283(cloud-group の単位)平均色は全データセットの八分木の中の点の整数の和から Σ(和 ÷ 倍率)÷ 点の数を四捨五入し、点が 0 なら灰色', () => {
   it('UT-283 a・b・c とも V1 は (101, 101, 101)、V2 は灰色', async () => {
     const o = await openK(k283());
     const plan = planOf(o, [V1, V2]);
@@ -226,16 +229,16 @@ describe('UT-283(cloud-group の単位)平均色は全データセットの八�
       entry: 'd0/pointcloud-pcs.ply',
       bytes: await o.bundle.reader.readBuffer(ds.ply!),
       context: { siteTransform: { rotation: ds.siteTransform.rotation, translation: ds.siteTransform.translation }, volumes: [V1, V2] },
-      colors,
+      paints: paintsOf(colors),
     })) as PlyMaskTaskResult;
     expect(PlyCloud.parse(ply.bytes as Buffer).getColor(0)).toEqual([101, 101, 101]);
   });
 });
 
 /** d0 の全ノードを囲む average の柱(サイト座標で d0 の外接箱を覆い、d1 の外接箱とも交わる)。 */
-const ALL_D0 = prism('A', 'blurColor', [-2, 16], [-6, 12], [-6, 12]);
+const ALL_D0 = prism('A', 'fill', [-2, 16], [-6, 12], [-6, 12]);
 
-describe('UT-288(cloud-group の単位)平均色の集計は候補ノードを元の offset の順に流して取り出し、範囲がファイルを超えれば POTREE_NODE、進捗は aggregate', () => {
+describe('UT-288(cloud-group の単位)色の集計は候補ノードを元の offset の順に流して取り出し、範囲がファイルを超えれば POTREE_NODE、進捗は aggregate', () => {
   it('UT-288 受けたノードの順が元の offset の昇順で、aggregate の total・entry が合い、作業領域へ何も書かない', async () => {
     const o = await openK(withPoints(null, null, { d0Reverse: true }));
     const plan = planOf(o, [ALL_D0]);
@@ -282,9 +285,9 @@ describe('UT-288(cloud-group の単位)平均色の集計は候補ノードを�
   });
 });
 
-describe('UT-W85(cloud-group の単位)集計は average の色のぼかしのボリュームと交わる候補ノードだけを配り、gray や cut だけでは行わない', () => {
+describe('UT-W85(cloud-group の単位)fill だけのときの集計は fillColor が average のときにそのボリュームと交わる候補ノードだけを配り、#rrggbb の fill や cut だけでは行わない', () => {
   // サイト (10, 8, 0)(d0 の (8, 0, 0))の周りだけ。d1 の外接箱(サイト x ≤ 5)とは x で交わらない位置に置く。
-  const D0_ONLY = prism('B', 'blurColor', [9.5, 10.5], [7.5, 8.5], [-0.5, 0.5]);
+  const D0_ONLY = prism('B', 'fill', [9.5, 10.5], [7.5, 8.5], [-0.5, 0.5]);
   it('UT-W85 a average は d0 の集計の候補ノードの数だけ呼ばれ、d1 では呼ばれない', async () => {
     const o = await openK();
     // d1 は cut の柱(サイト (−2, 4, 0) の周り。d0 の外接箱(サイト x ≥ −1)の外)で候補ノードを持つが、集計の候補は持たない。
@@ -299,7 +302,7 @@ describe('UT-W85(cloud-group の単位)集計は average の色のぼかしの�
     expect(collected.length).toBeGreaterThan(0);
     expect(collected.every((c) => c.startsWith('d0/'))).toBe(true);
   });
-  it('UT-W85 b gray・c cut だけなら 0 回で、aggregate の進捗が来ない', async () => {
+  it('UT-W85 b #808080・c cut だけなら 0 回で、aggregate の進捗が来ない', async () => {
     const o = await openK();
     for (const [volumes, color] of [
       [[D0_ONLY], 'gray'],
@@ -327,7 +330,7 @@ describe('UT-W85(cloud-group の単位)集計は average の色のぼかしの�
   });
 });
 
-describe('UT-W86(cloud-group の単位)中の点の数・平均は切り取りの前の点で数え、八分木の点の無いボリュームは PLY に頂点があっても点 0', () => {
+describe('UT-W86(cloud-group の単位、fillColor average)中の点の数・平均は切り取りの前の点で数え、八分木の点の無いボリュームは PLY に頂点があっても点 0', () => {
   it('UT-W86 a B の色は (45, 45, 45) で、塗り 2・切り取り 0', async () => {
     // d0 のデータセット座標 (4, 8, z) はサイト (2, 4, z)。B は z −1〜1、C は z 0.25〜1 で色 50 の 2 点だけを含む。
     const o = await openK(withPoints([
@@ -337,7 +340,7 @@ describe('UT-W86(cloud-group の単位)中の点の数・平均は切り取り�
       { position: [4, 8, 0.75], color: g(50) },
       ...FAR,
     ], null));
-    const B = prism('B', 'blurColor', [1.5, 2.5], [3.5, 4.5], [-1, 1]);
+    const B = prism('B', 'fill', [1.5, 2.5], [3.5, 4.5], [-1, 1]);
     const C = prism('C', 'cut', [1.5, 2.5], [3.5, 4.5], [0.25, 1]);
     const plan = planOf(o, [C, B]);
     const { colors, points } = await aggregate(plan, o, new InlinePool());
@@ -350,7 +353,7 @@ describe('UT-W86(cloud-group の単位)中の点の数・平均は切り取り�
   it('UT-W86 b d0 の PLY の頂点だけを含む D は点 0 で灰色、PLY の塗りは中の頂点の数', async () => {
     // 既定の PLY の頂点 (10, 20, 30) はサイト (−10, 10, 30)。八分木の外接箱の外。
     const o = await openK();
-    const D = prism('D', 'blurColor', [-10.5, -9.5], [9.5, 10.5], [29.5, 30.5]);
+    const D = prism('D', 'fill', [-10.5, -9.5], [9.5, 10.5], [29.5, 30.5]);
     const plan = planOf(o, [D]);
     expect(plan.clouds).toEqual([]);
     const { colors, points } = await aggregate(plan, o, new InlinePool());
@@ -362,7 +365,7 @@ describe('UT-W86(cloud-group の単位)中の点の数・平均は切り取り�
       entry: 'd0/pointcloud-pcs.ply',
       bytes: await o.bundle.reader.readBuffer(ds.ply!),
       context: { siteTransform: { rotation: ds.siteTransform.rotation, translation: ds.siteTransform.translation }, volumes: [D] },
-      colors,
+      paints: paintsOf(colors),
     })) as PlyMaskTaskResult;
     expect(ply.counts).toEqual([{ inside: 1, removed: 0, painted: 1 }]);
   });
@@ -419,7 +422,7 @@ describe('processMaskedCloudGroup の後片付け', () => {
     const error = await processMaskedCloudGroup({
       bundle: o.bundle,
       plan: plan.clouds[0]!,
-      colors: [[1, 2, 3]],
+      paints: paintsOf([[1, 2, 3]]),
       workRoot,
       pool: new InlinePool(),
       window: 2,
@@ -442,7 +445,7 @@ describe('UT-305(cloud-group の単位)点群のまとまりは変えたノー�
     expect(outcome.nodes).toEqual([]);
     await outcome.release();
   });
-  it('UT-305 b gray の blurColor なら metadata.json は写し、hierarchy.bin・octree.bin は書き直す', async () => {
+  it('UT-305 b #808080 の fill なら metadata.json は写し、hierarchy.bin・octree.bin は書き直す', async () => {
     const o = await openK();
     const plan = planOf(o, [ALL_D0], 'gray');
     const outcome = await maskGroup(o, plan.clouds.find((c) => c.folder === 'd0')!, [GRAY_RGB]);
@@ -547,7 +550,8 @@ async function exPlace(
   const input = await dir.write('in.bundle', made.bytes);
   const project = await dir.write(
     'p.mask.json',
-    exProjectText(exMakeProject({ source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, ...content })),
+    // 書き出し設定を省いたら塗りつぶしの色を average にする(fill のボリュームを平均色で塗る。前の形の既定の average と同じ見た目)。
+    exProjectText(exMakeProject({ source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, export: { panorama: { fillColor: 'average' } }, ...content })),
   );
   const outDir = join(dir.path, 'out');
   await mkdir(outDir, { recursive: true });
@@ -626,7 +630,7 @@ describe('UT-306 マスクの警告は計画の分 → 書き終えた後の分(
     });
   const content = {
     volumes: [
-      exPrism('V1', [100, 101], [100, 101], [0, 1], { pointCloud: 'blurColor', panorama: 'none' }),
+      exPrism('V1', [100, 101], [100, 101], [0, 1], { pointCloud: 'fill', panorama: 'none' }),
       exPrism('V2', [200, 201], [200, 201], [0, 1], { pointCloud: 'cut', panorama: 'none' }),
       // d0 のデータセット座標 (8, 8, 8) の点(サイト (2, 8, 8))を含み、どのパノラマからも壁の向こう。
       exPrism('V3', [1.5, 2.5], [7.5, 8.5], [7.5, 8.5], { pointCloud: 'cut', panorama: 'blur' }),
@@ -634,7 +638,7 @@ describe('UT-306 マスクの警告は計画の分 → 書き終えた後の分(
     masks2d: [exRect('M1', { dataset: 'd0', index: 0 }, [-0.001, 0.001], [-0.001, 0.001]), exRect('M2', { dataset: 'd1', index: 1 }, [-10, 10], [-10, 10])],
   };
 
-  it('UT-306 1〜3. a(average)と b(gray)の警告の列・params・レポートの warnings', async () => {
+  it('UT-306 1〜3. a(fillColor average)と b(export {}。#808080)の警告の列・params・レポートの warnings', async () => {
     const made = await variant();
     const run = async (exportValue: Record<string, unknown>) => {
       const p = await exPlace(made, { ...content, export: exportValue });
@@ -643,7 +647,7 @@ describe('UT-306 マスクの警告は計画の分 → 書き終えた後の分(
       await exFs.rm(p.outDir, { recursive: true });
       return { warnings, report };
     };
-    const a = await run({});
+    const a = await run({ panorama: { fillColor: 'average' } });
     const name = (id: string): { id: string; name: string } => ({ id, name: id });
     expect(a.warnings).toEqual([
       { code: 'PANO_NVR_MISSING', params: expect.objectContaining({ dataset: 'd1', panorama: '00001' }) },
@@ -654,7 +658,7 @@ describe('UT-306 マスクの警告は計画の分 → 書き終えた後の分(
       { code: EX_WARNING_CODES.MASK2D_NOT_VISIBLE, params: { id: 'M1' } },
     ]);
     // 2.
-    const b = await run({ pointCloud: { color: 'gray' } });
+    const b = await run({});
     expect(b.warnings).toEqual(a.warnings.map((w, i) => (i === 2 ? { code: EX_WARNING_CODES.VOLUME_NO_POINTS, params: name('V1') } : w)));
     // 3.
     expect(a.report.warnings).toEqual(a.warnings);
@@ -738,7 +742,7 @@ describe('UT-309 ボリュームも 2D マスクも無いプロジェクトは�
       expect([o.nameBytes.equals(e.nameBytes), o.raw.equals(e.raw), o.crc32, o.method]).toEqual([true, true, e.crc32, e.method]);
     }
     expect([report.panoramas, report.pointClouds, report.volumes, report.warnings]).toEqual([[], [], [], []]);
-    expect(report.settings.panorama).toEqual({ method: 'mosaic', strengthDeg: 1.0 });
+    expect(report.settings.panorama).toEqual({ method: 'mosaic', strengthDeg: 1.0, fillColor: '#808080' });
   });
 });
 
@@ -807,7 +811,7 @@ import { planMask as exPlanMask, type MaskPlan as ExMaskPlan } from '../src/mask
 import { validateProject as exValidate } from '../src/project/schema.ts';
 
 /** 点群だけを変える柱(panorama は none。パノラマを開かない)。 */
-const exCloudPrism = (id: string, pointCloud: 'cut' | 'blurColor', x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]) =>
+const exCloudPrism = (id: string, pointCloud: 'cut' | 'fill', x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]) =>
   exPrism(id, x, y, z, { name: `${id} の名前`, pointCloud, panorama: 'none' });
 
 /** 置いた入力の計画(exportBundle の中と同じ planMask)。 */
@@ -820,10 +824,10 @@ async function exPlanOf(p: ExPlaced): Promise<ExMaskPlan> {
   }
 }
 
-const exAllD0 = (): Record<string, unknown> => exCloudPrism('A', 'blurColor', [-2, 16], [-6, 12], [-6, 12]);
+const exAllD0 = (): Record<string, unknown> => exCloudPrism('A', 'fill', [-2, 16], [-6, 12], [-6, 12]);
 
-describe('UT-283(exportBundle の経路)レポートの平均色は全データセットの八分木の点の整数の和から求め、点が 0 なら灰色で、プールとデータセットの並びによらない', () => {
-  const volumes = [exCloudPrism('V1', 'blurColor', [1.5, 2.5], [3.5, 4.5], [-0.5, 0.5]), exCloudPrism('V2', 'blurColor', [12, 13], [-4, -3], [-0.5, 0.5])];
+describe('UT-283(exportBundle の経路)export.panorama.fillColor average のレポートの平均色は全データセットの八分木の点の整数の和から求め、点が 0 なら灰色で、プールとデータセットの並びによらない', () => {
+  const volumes = [exCloudPrism('V1', 'fill', [1.5, 2.5], [3.5, 4.5], [-0.5, 0.5]), exCloudPrism('V2', 'fill', [12, 13], [-4, -3], [-0.5, 0.5])];
   const run = async (options: MakeMaskBundleOptions, extra: Partial<ExExportOptions>) => {
     const p = await exPlace(await makeMaskBundle(options), { volumes });
     const result = await exExportBundle(exOptions(p, extra));
@@ -904,10 +908,10 @@ describe('UT-288(exportBundle の経路)集計は候補ノードを元の offset
   });
 });
 
-describe('UT-W85(exportBundle の経路)集計は average の色のぼかしのボリュームと交わる候補ノードだけを配り、gray や cut だけでは行わない', () => {
-  const B = (): Record<string, unknown> => exCloudPrism('B', 'blurColor', [9.5, 10.5], [7.5, 8.5], [-0.5, 0.5]);
+describe('UT-W85(exportBundle の経路)fill だけのときの集計は fillColor が average のときにそのボリュームと交わる候補ノードだけを配り、#rrggbb の fill や cut だけでは行わない', () => {
+  const B = (): Record<string, unknown> => exCloudPrism('B', 'fill', [9.5, 10.5], [7.5, 8.5], [-0.5, 0.5]);
   const run = async (volumes: Record<string, unknown>[], color: 'average' | 'gray') => {
-    const p = await exPlace(await makeMaskBundle(), { volumes, export: { pointCloud: { color } } });
+    const p = await exPlace(await makeMaskBundle(), { volumes, export: { panorama: { fillColor: color === 'gray' ? '#808080' : 'average' } } });
     const { pool, collected } = recordingPool();
     const events: ProgressEvent[] = [];
     await exExportBundle(exOptions(p, { pool, onProgress: (e) => events.push(e) }));
@@ -925,7 +929,7 @@ describe('UT-W85(exportBundle の経路)集計は average の色のぼかしの�
     expect(a.collected.every((c) => c.startsWith('d0/'))).toBe(true);
   });
 
-  it('UT-W85 2. b(gray)・c(cut だけ)は 0 回で、aggregate の進捗が来ない', async () => {
+  it('UT-W85 2. b(#808080)・c(cut だけ)は 0 回で、aggregate の進捗が来ない', async () => {
     for (const r of [await run([B()], 'gray'), await run([exCloudPrism('C', 'cut', [9.5, 10.5], [7.5, 8.5], [-0.5, 0.5])], 'average')]) {
       expect(r.collected).toEqual([]);
       expect(r.events.filter((e) => e.phase === 'aggregate')).toEqual([]);
@@ -933,7 +937,7 @@ describe('UT-W85(exportBundle の経路)集計は average の色のぼかしの�
   });
 });
 
-describe('UT-W86(exportBundle の経路)中の点の数・平均は切り取りの前の点で数え、八分木の点の無いボリュームは PLY に頂点があっても点 0', () => {
+describe('UT-W86(exportBundle の経路、fillColor average)中の点の数・平均は切り取りの前の点で数え、八分木の点の無いボリュームは PLY に頂点があっても点 0', () => {
   it('UT-W86 1. a の B の color は (45, 45, 45)、塗り 2・切り取り 0、警告に B の VOLUME_NO_POINTS(_GRAY) が無い', async () => {
     const made = await makeMaskBundle(
       withPoints(
@@ -948,7 +952,7 @@ describe('UT-W86(exportBundle の経路)中の点の数・平均は切り取り�
       ),
     );
     const p = await exPlace(made, {
-      volumes: [exCloudPrism('C', 'cut', [1.5, 2.5], [3.5, 4.5], [0.25, 1]), exCloudPrism('B', 'blurColor', [1.5, 2.5], [3.5, 4.5], [-1, 1])],
+      volumes: [exCloudPrism('C', 'cut', [1.5, 2.5], [3.5, 4.5], [0.25, 1]), exCloudPrism('B', 'fill', [1.5, 2.5], [3.5, 4.5], [-1, 1])],
     });
     const { report } = await exExportBundle(exOptions(p));
     const b = report.volumes.find((v) => v.id === 'B');
@@ -958,7 +962,7 @@ describe('UT-W86(exportBundle の経路)中の点の数・平均は切り取り�
   });
 
   it('UT-W86 2. b の D は (128, 128, 128) で VOLUME_NO_POINTS_GRAY が 1 件、paintedPlyVertices が中の頂点の数', async () => {
-    const p = await exPlace(await makeMaskBundle(), { volumes: [exCloudPrism('D', 'blurColor', [-10.5, -9.5], [9.5, 10.5], [29.5, 30.5])] });
+    const p = await exPlace(await makeMaskBundle(), { volumes: [exCloudPrism('D', 'fill', [-10.5, -9.5], [9.5, 10.5], [29.5, 30.5])] });
     const warnings: BundleWarningLike[] = [];
     const { report } = await exExportBundle(exOptions(p, { onWarning: (w) => warnings.push(w) }));
     const d = report.volumes[0];
@@ -1011,8 +1015,8 @@ describe('UT-W92(exportBundle の経路)集計の未完了の仕事は jobs × 2
 
 describe('UT-305(exportBundle の経路)点群のまとまりは変えたノードが 0 なら 3 エントリとも写し、あれば metadata.json は文字列が同じなら写し、points を合計で書き直して hash を残す', () => {
   const CLOUD = ['d0/cloud/metadata.json', 'd0/cloud/hierarchy.bin', 'd0/cloud/octree.bin'];
-  const run = async (made: MaskBundle, volumes: Record<string, unknown>[], color: 'average' | 'gray' = 'average') => {
-    const p = await exPlace(made, { volumes, export: { pointCloud: { color } } });
+  const run = async (made: MaskBundle, volumes: Record<string, unknown>[], color: 'average' | 'omit' = 'average') => {
+    const p = await exPlace(made, { volumes, export: color === 'omit' ? {} : { panorama: { fillColor: 'average' } } });
     const { report } = await exExportBundle(exOptions(p));
     const [a, b] = await Promise.all([exReadRaw(p.input), exReadRaw(p.output)]);
     const pick = (list: ExRawEntry[]) => CLOUD.map((n) => list.find((e) => e.name === n) as ExRawEntry);
@@ -1026,8 +1030,8 @@ describe('UT-305(exportBundle の経路)点群のまとまりは変えたノー�
     expect(r.report.pointClouds).toEqual([]);
   });
 
-  it('UT-305 2. b(gray の blurColor)は metadata.json を写し、hierarchy.bin・octree.bin を方式 8 で書く', async () => {
-    const r = await run(await makeMaskBundle(), [exAllD0()], 'gray');
+  it('UT-305 2. b(fill。fillColor は省く)は metadata.json を写し、hierarchy.bin・octree.bin を方式 8 で書く', async () => {
+    const r = await run(await makeMaskBundle(), [exAllD0()], 'omit');
     expect(r.output[0]!.raw.equals(r.input[0]!.raw)).toBe(true);
     expect([r.output[1]!.method, r.output[2]!.method]).toEqual([8, 8]);
     expect(r.output[2]!.raw.equals(r.input[2]!.raw)).toBe(false);
@@ -1122,5 +1126,303 @@ describe('UT-W93 書き出しのループはレポートのために残す nvrMa
     expect(w93.results).toHaveLength(1);
     expect(b.sha).toBe(a.sha);
     expect(b.report).toStrictEqual(a.report);
+  });
+});
+
+// ---- 点群の 4 つの処理(UT-891・UT-892・UT-893・UT-898・UT-W322・UT-W326。詳細設計 §4.17・§4.17.1・§5.8・§5.10) ----
+/** UT-892 の上限の差し替え(value が null なら元の値)。 */
+const voxLimit = vi.hoisted(() => ({ value: null as number | null, actual: 0 }));
+vi.mock('../src/mask/voxel.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/mask/voxel.ts')>();
+  voxLimit.actual = actual.VOXEL_LIMIT;
+  return {
+    ...actual,
+    get VOXEL_LIMIT(): number {
+      return voxLimit.value ?? actual.VOXEL_LIMIT;
+    },
+  };
+});
+
+/** 出力の bundle の点群(データセットのフォルダ → ノード名 → 点)。位置はデータセット座標(× 0.125 − 5)、色は八分木の値。 */
+async function voxCloudPoints(path: string, folder: string): Promise<Map<string, { positions: number[][]; colors: number[][]; others: Buffer[] }>> {
+  const zip = await exYauzl.openPromise(path, { lazyEntries: true });
+  const files = new Map<string, Buffer>();
+  try {
+    for await (const entry of zip.eachEntry()) {
+      if (!entry.fileName.startsWith(`${folder}/cloud/`)) continue;
+      const stream = await zip.openReadStreamPromise(entry);
+      const chunks: Buffer[] = [];
+      for await (const c of stream) chunks.push(c as Buffer);
+      files.set(entry.fileName.slice(folder.length + 7), Buffer.concat(chunks));
+    }
+  } finally {
+    zip.close();
+  }
+  const meta = parsePotreeMetadata((files.get('metadata.json') as Buffer).toString('utf8'));
+  const octree = files.get('octree.bin') as Buffer;
+  const out = new Map<string, { positions: number[][]; colors: number[][]; others: Buffer[] }>();
+  for (const n of parseHierarchy(files.get('hierarchy.bin') as Buffer, meta.firstChunkSize).nodes) {
+    if (n.pointCount === 0) continue;
+    const node = decodeNode(decompressNode(octree.subarray(n.offset, n.offset + n.size), n.name), meta.attributes, n.pointCount, n.name);
+    const positions: number[][] = [];
+    const colors: number[][] = [];
+    for (let i = 0; i < node.pointCount; i++) {
+      positions.push([0, 1, 2].map((a) => (node.positions[i * 3 + a] as number) * 0.125 - 5));
+      colors.push(node.colors === null ? [] : [...node.colors.subarray(i * 3, i * 3 + 3)]);
+    }
+    out.set(n.name, { positions, colors, others: node.others.map((o) => Buffer.from(o.data)) });
+  }
+  return out;
+}
+
+/** 出力の点群で、データセット座標 p の点の色を全部(ノード名と組で)。 */
+function voxColorsAt(points: Map<string, { positions: number[][]; colors: number[][] }>, p: readonly number[]): [string, number[]][] {
+  const found: [string, number[]][] = [];
+  for (const [name, n] of points) n.positions.forEach((q, i) => (q.every((v, a) => v === p[a]) ? found.push([name, n.colors[i] as number[]]) : undefined));
+  return found;
+}
+
+/** 出力の bundle の d0 の PLY。 */
+async function voxPly(path: string): Promise<PlyCloud> {
+  const zip = await exYauzl.openPromise(path, { lazyEntries: true });
+  try {
+    for await (const entry of zip.eachEntry()) {
+      if (entry.fileName !== 'd0/pointcloud-pcs.ply') continue;
+      const stream = await zip.openReadStreamPromise(entry);
+      const chunks: Buffer[] = [];
+      for await (const c of stream) chunks.push(c as Buffer);
+      return PlyCloud.parse(Buffer.concat(chunks));
+    }
+  } finally {
+    zip.close();
+  }
+  throw new Error('PLY が無い');
+}
+
+const voxVertex = (position: readonly [number, number, number], c: number) => ({ position, color: [c, c, c] as const, normal: [0, 0, 1] as const, curvature: 0.5 });
+
+/** d0 の八分木を名指しのノードの点だけにし、d0 の PLY の頂点を差し替えた合成 bundle K。 */
+function voxD0(nodes: Record<string, readonly MaskPoint[]>, vertices: readonly ReturnType<typeof voxVertex>[]): MakeMaskBundleOptions {
+  return { datasets: (d) => [{ ...d[0]!, potree: { ...d[0]!.potree, nodes }, ply: { vertices } }, d[1]!] };
+}
+
+describe('UT-891 blur・mosaic は全段の八分木の点と PLY をまとめて集計し、同じボクセルの点は段・ノード・PLY・並列数によらず同じ色になる', () => {
+  // d0 の site = (10 − y, x, z)。Q1 = サイト [12, 12.25) × [−2, −1.75) × [−2, −1.75)、Q2 はその x の隣 [12.25, 12.5)。
+  // r・r0・r00 の Q1 の点は d0 の (−2, −2, −2)・(−1.875, −2, −2)・(−2, −2, −1.875)、Q2 の点は (−2, −2.25, −2)、PLY の Q1 の頂点は (−1.875, −2.0625, −1.9375)。
+  const options = voxD0(
+    {
+      r: [{ position: [-2, -2, -2], color: g(10) }],
+      r0: [{ position: [-1.875, -2, -2], color: g(20) }, { position: [-2, -2.25, -2], color: g(200) }],
+      r00: [{ position: [-2, -2, -1.875], color: g(30) }],
+    },
+    [voxVertex([-1.875, -2.0625, -1.9375], 40), voxVertex([5, 5, 5], 7)],
+  );
+  const V = (pc: 'blur' | 'mosaic') => exPrism('V', [11.9, 12.4], [-2.1, -1.8], [-2.1, -1.8], { name: 'V の名前', pointCloud: pc, panorama: 'none' });
+
+  it.each(['mosaic', 'blur'] as const)('UT-891 1〜4. %s の点・頂点の色・レポート・並列数で同じ出力', async (pc) => {
+    const made = await makeMaskBundle(options);
+    const hashes: string[] = [];
+    for (const extra of [{ pool: 'inline' as const }, { pool: 'thread' as const, jobs: 2 }]) {
+      const p = await exPlace(made, { volumes: [V(pc)], export: { pointCloud: { strengthCm: 25 } } });
+      const { report } = await exExportBundle(exOptions(p, extra));
+      const pts = await voxCloudPoints(p.output, 'd0');
+      const q1 = pc === 'mosaic' ? 25 : 60;
+      const q2 = pc === 'mosaic' ? 200 : 60;
+      expect(voxColorsAt(pts, [-2, -2, -2])).toEqual([['r', [q1, q1, q1]]]);
+      expect(voxColorsAt(pts, [-1.875, -2, -2])).toEqual([['r0', [q1, q1, q1]]]);
+      expect(voxColorsAt(pts, [-2, -2, -1.875])).toEqual([['r00', [q1, q1, q1]]]);
+      expect(voxColorsAt(pts, [-2, -2.25, -2])).toEqual([['r0', [q2, q2, q2]]]);
+      const ply = await voxPly(p.output);
+      expect([ply.getColor(0), ply.getColor(1)]).toEqual([[q1, q1, q1], [7, 7, 7]]);
+      expect(report.volumes).toEqual([
+        { id: 'V', name: 'V の名前', pointCloud: pc, panoramas: 0, removedPoints: 0, paintedPoints: 4, removedPlyVertices: 0, paintedPlyVertices: 1, color: null },
+      ]);
+      hashes.push(await exSha(p.output));
+      await exFs.rm(p.outDir, { recursive: true });
+    }
+    expect(hashes[1]).toBe(hashes[0]);
+  }, 30_000);
+});
+
+describe('UT-892 ボクセルの鍵の数が全ボリュームの合計で VOXEL_LIMIT を超えた時点で止め、ちょうどなら通る', () => {
+  afterEach(() => {
+    voxLimit.value = null;
+  });
+  // strengthCm 5。V1(blur)は d0 の (0|4, 4, 0|4)(サイト (6, 0|4, 0|4))の 4 点 = 4 ボクセル、V2(mosaic)は d1 の (0, 4, 0|4)(サイト (0, 6, 0|4))の 2 点。
+  const V1 = () => exPrism('V1', [5.9, 6.1], [-0.1, 4.1], [-0.1, 4.1], { name: 'V1 の名前', pointCloud: 'blur', panorama: 'none' });
+  const V2 = (z: readonly [number, number]) => exPrism('V2', [-0.1, 0.1], [5.9, 6.1], z, { name: 'V2 の名前', pointCloud: 'mosaic', panorama: 'none' });
+  const run = async (z: readonly [number, number]) => {
+    const p = await exPlace(await makeMaskBundle(), { volumes: [V1(), V2(z)], export: { pointCloud: { strengthCm: 5 } } });
+    const { pool, collected } = recordingPool();
+    const error = await exExportBundle(exOptions(p, { pool })).then(
+      () => null,
+      (e: unknown) => e as BundleEditorError,
+    );
+    const atThrow = collected.length;
+    await new Promise((r) => setTimeout(r, 30));
+    return { p, error, atThrow, after: collected.length };
+  };
+
+  it('UT-892 1. 上限の定数は 2,000,000', () => {
+    expect(voxLimit.actual).toBe(2_000_000);
+  });
+
+  it('UT-892 2〜4. a(合計 6 = 上限)は通り、b は V2・c は V1 の VOXEL_LIMIT で止まり、投げた後に集計を配らず後片付けを終える', async () => {
+    voxLimit.value = 6;
+    const a = await run([-0.1, 4.1]);
+    expect(a.error).toBeNull();
+    await exFs.rm(a.p.outDir, { recursive: true });
+
+    const b = await run([-4.1, 4.1]);
+    expect([b.error?.code, b.error?.params]).toEqual([ERROR_CODES.VOXEL_LIMIT, { id: 'V2', name: 'V2 の名前', limit: 6, strengthCm: 5 }]);
+    expect(b.after).toBe(b.atThrow);
+    await exExpectCleanedUp(b.p);
+    await exFs.rm(b.p.outDir, { recursive: true });
+
+    voxLimit.value = 3;
+    const c = await run([-0.1, 4.1]);
+    expect([c.error?.code, c.error?.params]).toEqual([ERROR_CODES.VOXEL_LIMIT, { id: 'V1', name: 'V1 の名前', limit: 3, strengthCm: 5 }]);
+    expect(c.after).toBe(c.atThrow);
+    await exExpectCleanedUp(c.p);
+  });
+});
+
+describe('UT-893 点群の fill の #rrggbb は集計をせずにその色で八分木と PLY を塗り、レポートの volumes[].color に点が 0 でも入れる', () => {
+  it('UT-893 1〜4. V1 の点と頂点が (31, 42, 68)、volumes の pointCloud・color、集計なし、V2 の VOLUME_NO_POINTS', async () => {
+    // V1 はサイト (10, 0, 0)(d0 の (0, 0, 0))と d0 の PLY の頂点 (0.1, 0.2, 0.3)(サイト (9.8, 0.1, 0.3))を含む。V3 は d1 の (0, 4, 0)(サイト (0, 6, 0))を含む。
+    const p = await exPlace(await makeMaskBundle(), {
+      volumes: [
+        exCloudPrism('V1', 'fill', [9.5, 10.5], [-0.5, 0.5], [-0.5, 0.5]),
+        exCloudPrism('V2', 'fill', [100, 101], [100, 101], [0, 1]),
+        exCloudPrism('V3', 'cut', [-0.5, 0.5], [5.5, 6.5], [-0.5, 0.5]),
+      ],
+      export: { panorama: { fillColor: '#1F2A44' } },
+    });
+    const calls: string[] = [];
+    const pool = new InlinePool(async (task: Task): Promise<TaskResult> => {
+      if (task.kind === 'octreeNodeCollect' || task.kind === 'plyCollect') calls.push(task.kind);
+      return runTask(task);
+    });
+    const events: ProgressEvent[] = [];
+    const warnings: BundleWarningLike[] = [];
+    const { report } = await exExportBundle(exOptions(p, { pool, onProgress: (e) => events.push(e), onWarning: (w) => warnings.push(w) }));
+    expect(voxColorsAt(await voxCloudPoints(p.output, 'd0'), [0, 0, 0]).map(([, c]) => c)).toEqual([[31, 42, 68]]);
+    expect((await voxPly(p.output)).getColor(3)).toEqual([31, 42, 68]);
+    expect(report.volumes.map((v) => [v.pointCloud, v.color])).toEqual([
+      ['fill', [31, 42, 68]],
+      ['fill', [31, 42, 68]],
+      ['cut', null],
+    ]);
+    expect(calls).toEqual([]);
+    expect(events.filter((e) => e.phase === 'aggregate')).toEqual([]);
+    expect(warnings.filter((w) => w.params['id'] === 'V2').map((w) => w.code)).toEqual([EX_WARNING_CODES.VOLUME_NO_POINTS]);
+    expect(warnings.filter((w) => w.code === EX_WARNING_CODES.VOLUME_NO_POINTS_GRAY)).toEqual([]);
+  });
+});
+
+describe('UT-898 前の形のプロジェクトの export は開いた後に PROJECT_LEGACY_MIGRATED(パノラマの色が変われば _PANO_FILL)を 1 件出し、プロジェクトファイルを書き換えない', () => {
+  const variant = (): Promise<MaskBundle> =>
+    makeMaskBundle({ datasets: (d) => [d[0]!, { ...d[1]!, panoramas: [d[1]!.panoramas[0]!, { ...d[1]!.panoramas[1]!, nvr: false }] }] });
+  const M2 = exRect('M2', { dataset: 'd1', index: 1 }, [-10, 10], [-10, 10]);
+  const volumes = (pc: 'blurColor' | 'fill') => [
+    exPrism('A', [100, 101], [100, 101], [0, 1], { pointCloud: pc, panorama: 'none' }),
+    exPrism('B', [200, 201], [200, 201], [0, 1], { pointCloud: pc, panorama: 'none' }),
+  ];
+  const cases = [
+    ['a', 'blurColor', { panorama: { method: 'fill' }, pointCloud: { color: 'gray' } }, EX_WARNING_CODES.PROJECT_LEGACY_MIGRATED, '#808080'],
+    ['b', 'blurColor', { panorama: { method: 'gaussian' }, pointCloud: { color: 'average' } }, EX_WARNING_CODES.PROJECT_LEGACY_MIGRATED, 'average'],
+    ['c', 'blurColor', { panorama: { method: 'fill' } }, EX_WARNING_CODES.PROJECT_LEGACY_MIGRATED_PANO_FILL, 'average'],
+    ['d', 'fill', { panorama: { method: 'fill' } }, null, '#808080'],
+  ] as const;
+
+  it.each(cases)('UT-898 1〜3. %s の読み替えの警告・プロジェクトファイル・settings.panorama.fillColor', async (_, pc, exportValue, code, fillColor) => {
+    const p = await exPlace(await variant(), { volumes: volumes(pc), masks2d: [M2], export: exportValue as Record<string, unknown> });
+    const before = await exSha(p.project);
+    const warnings: BundleWarningLike[] = [];
+    const { report } = await exExportBundle(exOptions(p, { onWarning: (w) => warnings.push(w) }));
+    const migrated = warnings.filter((w) => w.code === EX_WARNING_CODES.PROJECT_LEGACY_MIGRATED || w.code === EX_WARNING_CODES.PROJECT_LEGACY_MIGRATED_PANO_FILL);
+    if (code === null) {
+      expect(migrated).toEqual([]);
+    } else {
+      expect(migrated).toEqual([{ code, params: { volumes: 2 } }]);
+      const at = (c: string): number => warnings.findIndex((w) => w.code === c);
+      expect(at(code)).toBeLessThan(at(EX_WARNING_CODES.MASK2D_NVR_MISSING));
+      expect(at(EX_WARNING_CODES.MASK2D_NVR_MISSING)).toBeGreaterThanOrEqual(0);
+    }
+    expect(report.warnings).toEqual(warnings);
+    expect(await exSha(p.project)).toBe(before);
+    expect(report.settings.panorama.fillColor).toBe(fillColor);
+  });
+});
+
+describe('UT-W322 rgb の無い点群の点はボクセルの和にも平均色にも足さず、塗らず、表を引かない', () => {
+  // サイト (2, 4, z) は d0 の (4, 8, z)、d1 の (−2, 6, z)。d1 の点群は position・intensity だけ。
+  const made = () =>
+    makeMaskBundle({
+      datasets: (d) => [
+        { ...d[0]!, potree: { ...d[0]!.potree, points: [{ position: [4, 8, 0], color: g(10) }, { position: [4, 8, 0.125], color: g(30) }, ...FAR] } },
+        { ...d[1]!, potree: { attributes: ['position', 'intensity'], rgbMax: null, points: [{ position: [-2, 6, 0] }, { position: [-2, 6, 4] }, ...FAR] } },
+      ],
+    });
+
+  it('UT-W322 1. a(mosaic)は誤りにならず、d0 の 2 点が 20、d1 の点の intensity が元と同じ', async () => {
+    const m = await made();
+    const p = await exPlace(m, { volumes: [exCloudPrism('A', 'mosaic' as 'fill', [1.9, 2.1], [3.9, 4.1], [-0.1, 0.2])], export: { panorama: { fillColor: 'average' }, pointCloud: { strengthCm: 25 } } });
+    await exExportBundle(exOptions(p));
+    const d0 = await voxCloudPoints(p.output, 'd0');
+    expect([...voxColorsAt(d0, [4, 8, 0]), ...voxColorsAt(d0, [4, 8, 0.125])].map(([, c]) => c)).toEqual([g(20), g(20)]);
+    const [inD1, outD1] = [await voxCloudPoints(p.input, 'd1'), await voxCloudPoints(p.output, 'd1')];
+    expect([...outD1.entries()].map(([n, v]) => [n, v.others])).toEqual([...inD1.entries()].map(([n, v]) => [n, v.others]));
+  });
+
+  it('UT-W322 2. b(d1 の点だけを含む fill)の color は灰色で、VOLUME_NO_POINTS_GRAY が 1 件', async () => {
+    const p = await exPlace(await made(), { volumes: [exCloudPrism('B', 'fill', [1.9, 2.1], [3.9, 4.1], [3.9, 4.1])], export: { panorama: { fillColor: 'average' } } });
+    const { report } = await exExportBundle(exOptions(p));
+    expect(report.volumes[0]?.color).toEqual([128, 128, 128]);
+    expect(report.warnings.filter((w) => w.code === EX_WARNING_CODES.VOLUME_NO_POINTS_GRAY)).toEqual([
+      { code: EX_WARNING_CODES.VOLUME_NO_POINTS_GRAY, params: { id: 'B', name: 'B の名前' } },
+    ]);
+  });
+});
+
+describe('UT-W326 ボクセルの集計の結果を受ける順が逆でも、色の表と出力が同じになる', () => {
+  it('UT-W326 1・2. 包んで逆の順に解決させても未完了は 4 件以下で、out.bundle が包まない回と一致する', async () => {
+    const pts: MaskPoint[] = [];
+    for (const x of [-4, 0]) for (const y of [-4, 0]) for (const z of [-4, 0]) pts.push({ position: [x, y, z], color: g(40 + x + y + z + 20) });
+    const made = await makeMaskBundle(withPoints(pts, null));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let held: (() => void)[] = [];
+    let scheduled = false;
+    const pool = new InlinePool(async (task: Task): Promise<TaskResult> => {
+      if (task.kind !== 'octreeNodeCollect' && task.kind !== 'plyCollect') return runTask(task);
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise<void>((resolve) => {
+        held.push(resolve);
+        if (!scheduled) {
+          scheduled = true;
+          setTimeout(() => {
+            scheduled = false;
+            const batch = held.reverse();
+            held = [];
+            for (const r of batch) r();
+          }, 0);
+        }
+      });
+      inFlight--;
+      return runTask(task);
+    });
+    const content = { volumes: [exCloudPrism('A', 'blur' as 'fill', [-2, 16], [-6, 12], [-6, 12])], export: { pointCloud: { strengthCm: 30 } } };
+    const p = await exPlace(made, content);
+    expect((await exPlanOf(p)).clouds.find((c) => c.folder === 'd0')?.aggregate).toHaveLength(10);
+    await exExportBundle(exOptions(p, { pool, jobs: 2 }));
+    const wrapped = await exSha(p.output);
+    await exFs.rm(p.outDir, { recursive: true });
+    const p2 = await exPlace(made, content);
+    await exExportBundle(exOptions(p2, { jobs: 2 }));
+    expect(maxInFlight).toBeLessThanOrEqual(4);
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(await exSha(p2.output)).toBe(wrapped);
   });
 });

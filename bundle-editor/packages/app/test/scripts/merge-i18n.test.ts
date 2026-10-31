@@ -96,3 +96,44 @@ describe('UT-764 フロアセレクタと点の大きさの語は topBar と clo
     expect(new Set(Object.keys(dict['map'] ?? {}))).toEqual(new Set(['title', 'empty']));
   });
 });
+
+describe('UT-917 辞書は点群への処理の 4 つ、読み替えの知らせ 2 つ(保存の案内を含む)、段階名「色の集計」を持ち、blurColor の語を持たない', () => {
+  it('UT-917 1〜4', () => {
+    const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+    const pointCloud = (dict['maskList'] as Record<string, Record<string, string>>)['pointCloud']!;
+    expect(new Set(Object.keys(pointCloud))).toEqual(new Set(['cut', 'blur', 'mosaic', 'fill']));
+    expect(['cut', 'blur', 'mosaic', 'fill'].map((k) => pointCloud[k])).toEqual(['切り取り', 'ぼかす', 'モザイク', 'べた塗り']);
+    for (const code of ['PROJECT_MIGRATED', 'PROJECT_MIGRATED_PANO_FILL']) {
+      const text = dict['appWarning']![code] as string;
+      expect(text, code).toContain('{volumes}');
+      expect(text, code).toContain('保存すると新しい形で書きます');
+    }
+    expect(dict['export']!['phaseAggregate']).toBe('色の集計');
+    const keys: string[] = [];
+    const walk = (o: unknown): void => {
+      if (typeof o !== 'object' || o === null) return;
+      for (const [k, v] of Object.entries(o)) {
+        keys.push(k);
+        walk(v);
+      }
+    };
+    walk(dict);
+    expect(keys.filter((k) => k.includes('blurColor'))).toEqual([]);
+  });
+});
+
+describe('UT-848 list の名前空間に色の見本と「#」の題、「その他の色…」と「既定に戻す」の語がある', () => {
+  it('UT-848 1・2', () => {
+    const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+    const read = (name: string) => readFileSync(join(process.cwd(), 'packages/app/src/renderer/app', name), 'utf8');
+    // DatasetList の見出しの行(色の見本と「#」)と DatasetColorPicker のテンプレートが引く list のキー。
+    const list = read('dataset-list.ts');
+    const row = list.slice(list.indexOf('<div class="head-row"'), list.indexOf('</div>', list.indexOf('<div class="head-row"')));
+    const keysIn = (text: string) => [...text.matchAll(/i18n\.t\('list\.(\w+)'/g)].map((m) => m[1]!);
+    const head = row.slice(row.indexOf('<button class="head"'), row.indexOf('</button>') + '</button>'.length);
+    const collected = new Set([...keysIn(row.replace(head, '')), ...keysIn(read('dataset-color-picker.ts'))]);
+    expect(collected).toEqual(new Set(['colorTitle', 'numbersTitle', 'colorOther', 'colorReset']));
+    for (const k of collected) expect(typeof dict['list']![k] === 'string' && dict['list']![k] !== '', k).toBe(true);
+    expect([dict['list']!['colorOther'], dict['list']!['colorReset']]).toEqual(['その他の色…', '既定に戻す']);
+  });
+});

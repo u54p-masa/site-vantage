@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
-import { DRAFT_LOOK, EDIT_COLORS, GUIDE_LOOK, HANDLE_LOOKS, dragValueLabel } from '../../../src/renderer/edit/edit-look.ts';
+import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, dragValueLabel } from '../../../src/renderer/edit/edit-look.ts';
 import type { Handle } from '../../../src/renderer/edit/handles.ts';
 import { A, M, t } from './fixtures.ts';
 
@@ -82,5 +82,21 @@ describe('UT-W222 ビューの編集の色は edit-look.ts からだけ引き、
     expect(colors(read('view/edit-icons.ts'))).toEqual([]);
     const look = read('edit/edit-look.ts').toLowerCase();
     for (const c of ['ff9a2e', '29b6f6', 'b26cff']) expect(look.includes(`0x${c}`) || look.includes(`#${c}`)).toBe(true);
+  });
+});
+
+describe('UT-W307 枠の見た目は edit-look.ts が持ち、黄の 3 px の線と、線より太く暗い縁取り(test-unit/app-pano-equirect.yml)', () => {
+  const rgb = (c: number): [number, number, number] => [(c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff];
+  const luma = (c: number): number => {
+    const [r, g, b] = rgb(c);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  it('UT-W307 1・2', () => {
+    const [r, g, b] = rgb(FRAME_LOOK.color);
+    expect(FRAME_LOOK.width).toBe(3);
+    expect(r).toBeGreaterThan(b);
+    expect(g).toBeGreaterThan(b);
+    expect(FRAME_LOOK.outlineWidth).toBeGreaterThan(3);
+    expect(luma(FRAME_LOOK.outlineColor)).toBeLessThan(luma(FRAME_LOOK.color));
   });
 });

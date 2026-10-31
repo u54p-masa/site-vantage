@@ -11,6 +11,11 @@ export function projectionScale(heightPx: number, fovYDeg: number): number {
   return heightPx / (2 * Math.tan((fovYDeg * Math.PI) / 360));
 }
 
+/** オルソの投影の倍率 H ÷ orthoHeight(奥行きを 1 にして同じ式に入れる。s ÷ 画面の 1 px の長さになる)。 */
+export function orthoProjectionScale(heightPx: number, orthoHeight: number): number {
+  return heightPx / orthoHeight;
+}
+
 /** アダプティブの点の大きさ(px): s × 投影の倍率 ÷ 奥行きを下限と上限で挟む。 */
 export function adaptivePointPx(spacing: number, scale: number, depth: number, minPx = ADAPTIVE_MIN_PX, maxPx = ADAPTIVE_MAX_PX): number {
   return Math.min(maxPx, Math.max(minPx, (spacing * scale) / Math.max(depth, MIN_DEPTH)));

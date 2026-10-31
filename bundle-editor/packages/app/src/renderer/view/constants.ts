@@ -8,8 +8,6 @@ export const FADE_MS = 500;
 export const CLICK_SLOP_PX = 4;
 /** 選び直しの最短の間隔(ms)。 */
 export const RESELECT_INTERVAL_MS = 100;
-/** 点群表示に入ったときの注視点までの距離(m)。 */
-export const ORBIT_TARGET_DISTANCE_M = 5;
 /** 点群のノードの同時の読み込み数。 */
 export const MAX_NODE_LOADS = 4;
 /** カメラの近い面と遠い面(パノラマ・点群)。 */
