@@ -203,17 +203,17 @@ cases:
     cleanup: "後片付け。"
 
   - id: FT-77
-    title: 起動時に、前回の異常終了で残ったアプリの一時作業領域だけを消す
+    title: 起動時に、前回の異常終了で残った一時作業領域(アプリと書き出しの CLI)のうち pid が生きていないものだけを消す
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §4.15"
-    precondition: "手順 C(サンプルはコピーしない)。/proc に無い pid を d、試験の script の pid を a とし、tmp の下に、中にファイルを 1 つ置いたフォルダ bundle-editor-app-<d>-x1・bundle-editor-app-<a>-x2・bundle-editor-<d>-x3 を作る。"
+    design_ref: "functional-design.md §4.15, §4.25; detailed-design.md §4.29"
+    precondition: "手順 C(サンプルはコピーしない)。/proc に無い pid を d、試験の script の pid を a とし、tmp の下に、中にファイルを 1 つ置いたフォルダ bundle-editor-app-<d>-x1・bundle-editor-app-<a>-x2・bundle-editor-<d>-x3・bundle-editor-<a>-x4・other-<d>-x5 を作る。"
     steps:
       - "手順 L で起動し、10 秒待って tmp の下の一覧を読む。"
     expected:
-      - "bundle-editor-app-<d>-x1 が無い。"
-      - "bundle-editor-app-<a>-x2 と bundle-editor-<d>-x3 が中身ごと残る。"
+      - "bundle-editor-app-<d>-x1 と bundle-editor-<d>-x3 が無い。"
+      - "bundle-editor-app-<a>-x2・bundle-editor-<a>-x4・other-<d>-x5 が中身ごと残る。"
     cleanup: "後片付け。"
 
   # ── 非破壊とオフライン・辞書 ──
@@ -246,7 +246,7 @@ cases:
       - "手順 O でコピーを開き、パノラマ表示・点群表示(準備が済んだ後)・「保存 ▾」を広げた状態の innerText を採る。"
       - "レンダラで fetch('app://bundle-editor/i18n/ja.json') を実行して JSON として読む。口 H で取り消した要求の数を読む。"
     expected:
-      - "採った文字に、辞書のキーの形(英字で始まる語を . でつないだ語だけの行)と、埋め込まれていない {{ }} が無い。"
+      - "採った文字に、辞書のキーの形の行(英字で始まり英数字と _ からなる語を . で 2 つ以上つないだだけの行。. で区切ったどの語も英字で始まる)と、埋め込まれていない {{ }} が無い(開く前の版の表示 v<数>.<数>.<数> はこの形に当たらない)。"
       - "画面の文字に「bundle を開く」「プロジェクトを開く」「プロジェクトを新規作成」「保存」「別名で保存」「(新規)」がある。"
       - "手順 3 の JSON の error と warning が、控えた CLI の辞書の値と同じ。"
       - "取り消した要求の数が 0。"

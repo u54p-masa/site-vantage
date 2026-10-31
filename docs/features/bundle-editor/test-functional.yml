@@ -225,14 +225,14 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.4, §4.2"
-    precondition: "作業フォルダ temp/bundle-editor-ft/FT-12/ を作り、VLX サンプルをコピーする。CLI の辞書 packages/cli/src/i18n/ja.json から段階(開く・変換・書く・検証)の文言を控える。"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-12/ を作り、VLX サンプルをコピーする。CLI の辞書 packages/cli/src/i18n/ja.json から段階(開く・変換・書く・検証)の文言と、進捗行の形 progress.line(`段階 件数/総数 エントリ名`)を控える。"
     steps:
       - "script コマンドで擬似端末を割り当て、コピーに bundle-editor roundtrip -o <作業フォルダ>/a.bundle を実行して端末の出力を tty.log に採る。"
       - "標準エラーをファイル err.txt へ向け、標準出力を out.txt へ向けて、コピーに bundle-editor roundtrip -o <作業フォルダ>/b.bundle を実行する。"
     expected:
       - "手順 1・2 とも終了コード 0。"
       - "tty.log に、控えた 4 つの段階の文言と、処理済みの件数・総数、処理中のエントリ名(nvr のエントリ名)が現れる。"
-      - "err.txt と out.txt に、控えた段階の文言が 1 つも現れない。"
+      - "err.txt と out.txt に、進捗行(控えた段階の文言のどれかで始まり、続けて `件数/総数` とエントリ名が並ぶ行)が 1 行も無い(結果の表などに段階の語が単独で出るのは咎めない)。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-12/ をフォルダごと消す。"
 
   # ── init ──
@@ -515,8 +515,8 @@ cases:
       - "bundle-editor export <コピー> --project <v0.mask.json> を、出力先を作業フォルダ内にして実行する。"
       - "同じく --project <v3.mask.json> で実行する。"
     expected:
-      - "手順 1・2 とも判定 J を満たす(対象は version。プロジェクトファイルの SHA-256 も実行前と同じ)。"
-      - "手順 2 のメッセージに、新しい版のツールで作られたファイルである旨が出る。"
+      - "手順 1・2 とも判定 J を満たす(対象はプロジェクトファイルの「版」。メッセージに英字の version は要らない。プロジェクトファイルの SHA-256 も実行前と同じ)。"
+      - "手順 2 のメッセージに、版の値 3 と、新しい版のツールで作られた旨が出る。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-30/ をフォルダごと消す。"
 
   - id: FT-31

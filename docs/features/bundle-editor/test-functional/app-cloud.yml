@@ -72,7 +72,7 @@ cases:
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.10.4, §2.10.8, §2.11, §2.13, §4.11"
+    design_ref: "functional-design.md §2.10.4, §2.10.8, §2.11, §2.13, §4.11; detailed-design/10-cloud-camera.md §4.34"
     precondition: "手順 C で VLX サンプルをコピーする。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、準備を待つ。n0・C0・M0 を採り、手順 M で F0 を集める。"
@@ -82,7 +82,7 @@ cases:
       - "cloud-crop を押し、落ち着いてから aria-pressed と n2 を読む。cloud-crop を押してから手順 O でコピーを開き直し、点群を押して aria-pressed を読む。"
     expected:
       - "手順 2 で aria-pressed が true。n1 < n0。F1 が F0 に含まれる。M1 が M0 から地図の canvas 全体を R として「R で変わる」。"
-      - "c が赤 #ff0000・緑 #00ff00・青 #0000ff・黄 #ffff00 のそれぞれで N(C1, c) − N(C0, c) ≥ 20(軸の色のハンドルと黄の辺)。"
+      - "c が軸の色の赤 #ff4d4d・緑 #4dd64d・青 #4d8bff と辺の黄 #f2c94c(詳細設計 10-cloud-camera.md §4.34 の定数)のそれぞれで N(C1, c) − N(C0, c) ≥ 20。"
       - "手順 2 で題の先頭に * が無く、プロジェクト名に ● が無く、undo が押せない。"
       - "C2 が C1 と「変わらない」(オービットのカメラは移動のキーを受けない)。"
       - "手順 4 で aria-pressed が true、n が n1 と同じで、C3 が C1 と「変わらない」。"
@@ -100,7 +100,7 @@ cases:
       - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、準備を待つ。C0 を採り、cloud-orient-top|bottom|side|bird の文字と title を読む。"
       - "cloud-ortho を押して C1。ビューをクリックして W を 1 秒押し、C2。"
       - "cloud-orient-top を押して C3 と cloud-orbit-row の有無を読む。"
-      - "cloud-orient-side を押す。cloud-orbit-row の有無・document.activeElement・cloud-orbit-angle を読み、C4 を採る。→ を 30 回押して cloud-orbit-angle と C5 を読む。"
+      - "cloud-orient-side を押す。cloud-orbit-row の有無と矩形 Rr(ビューの座標)・document.activeElement・cloud-orbit-angle を読み、C4 を採る。→ を 30 回押して cloud-orbit-angle と C5 を読む。"
       - "行を出したまま、mode-pano を押す・Ctrl+S を押す・W を 1 秒押す。mode-cloud の強調・作業フォルダのファイル一覧・C6 を読む。"
       - "Esc を押して cloud-orbit-row の有無と C7 を読む。cloud-orient-bird を押して行の有無を読み、cloud-orbit-ok を押して行の有無を読む。"
       - "mode-pano を押して段を待ち、mode-cloud を押して cloud-ortho の強調を読む。手順 O でコピーを開き直し、点群を押して cloud-perspective の強調を読む。"
@@ -109,7 +109,7 @@ cases:
       - "C1 が C0 から「変わる」。C2 が C1 と「変わらない」。C3 が C2 から「変わる」で、行が無い。"
       - "手順 4 で行が出て、activeElement が cloud-orbit-slider、角度が「0°」。手順 4 の後の角度が「+30°」で、C5 が C4 から「変わる」。"
       - "手順 5 で点群のボタンが強調されたまま、ファイル一覧が変わらず、C6 が C5 と「変わらない」。"
-      - "手順 6 で Esc の後に行が無く C7 が C6 と「変わらない」。バードで行が出て、OK で消える。"
+      - "手順 6 で Esc の後に行が無い。C7 が C6 と、Rr を上下左右に 8 px 広げた矩形を除いたビューの画素で D を求めて「変わらない」(行の跡は比べない)。バードで行が出て、OK で消える。"
       - "手順 7 で cloud-ortho が強調され、開き直した後は cloud-perspective が強調される。"
     cleanup: "後片付け。"
 
@@ -119,13 +119,13 @@ cases:
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.7.1, §2.8, §2.10, §2.11, §2.12.2, §2.13"
+    design_ref: "functional-design.md §2.7.1, §2.8, §2.10, §2.10.6, §2.10.7, §2.11, §2.12.2, §2.13"
     precondition: "手順 C で M6 サンプルをコピーする。控えの階が 2 つ以上あることを確かめ、p の階を f1、別の階を f2 とする。f2 の移れる地点のうち p の footprint から水平の距離が最も近いものを q とする。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。確認 W を行う。floor-select の選択肢の文字・値を読む。下の枠の各行と上の枠の各行の opacity を読む。"
       - "floor-select で f2 を選び、状態の欄の表示の行が変わるまで待つ(上限 30 秒)。表示の行・floor-select の値・下の枠の選ばれた行を読む。"
       - "floor-select で「全階」を選び、3 秒待って表示の行と下の枠・上の枠の各行の opacity を読む。"
-      - "点群を押して準備を待つ。floor-select を f1・全階・f2 の順に選び、選ぶたびに落ち着いてから n とビューのスクリーンショットを採る(C_f1・C_all・C_f2)。f2 のとき手順 M で F を集め、下の枠の選ばれた行を読む。"
+      - "点群を押して準備を待つ。cloud-orient-bird を押し、cloud-orbit-ok を押して回り込みの行を閉じ、落ち着くのを待つ(他の階の点が見える向き。以後視点を動かさない)。floor-select を f1・全階・f2 の順に選び、選ぶたびに落ち着いてから n とビューのスクリーンショットを採る(C_f1・C_all・C_f2)。f2 のとき手順 M で F を集め、下の枠の選ばれた行を読む。"
       - "上の枠で p のデータセットを選び、下の枠で p を押し、選ばれた行が p になったら floor-select の値を読む。"
     expected:
       - "選択肢が「全階」と控えの階の名前を控えの順に並べたもので、値が f1。下の枠で f1 でない地点の行だけ opacity が 1 未満。上の枠で f1 の地点を持たないデータセットの行だけ opacity が 1 未満。"
@@ -159,12 +159,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §2.8, §2.11.2, §2.13"
+    design_ref: "functional-design.md §2.8, §2.10.6, §2.11.2, §2.13"
     precondition: "手順 C で M6 サンプルをコピーする。p のデータセットの位置を k_p とする。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、段を待つ。dataset-numbers-<k> の aria-pressed を全部読み、地図 M0・ビュー V0 を採る。"
       - "dataset-numbers-<k_p> を押し、aria-pressed・上の枠の選ばれた行を読んで M1・V1 を採る。"
-      - "点群を押して準備を待ち、C1 を採る。dataset-numbers-<k_p> を押して C2、もう一度押して C3 を採る。"
+      - "点群を押して準備を待ち、cloud-orient-top を押して落ち着くのを待ってから C1 を採る(番号がビューに入る向き。以後視点を動かさない)。dataset-numbers-<k_p> を押して C2、もう一度押して C3 を採る。"
       - "mode-pano を押して段を待ち、mode-cloud を押して dataset-numbers-<k_p> の aria-pressed を読む。"
       - "手順 O でコピーを開き直し、dataset-numbers-<k> の aria-pressed を全部読む。"
     expected:

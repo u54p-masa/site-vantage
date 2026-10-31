@@ -221,7 +221,7 @@ cases:
     status: active
     priority: high
     design_ref: "functional-design.md §3.13, §4.7"
-    precondition: "作業フォルダ temp/bundle-editor-ft/FT-45/ を作り、M6 サンプルをコピーする。点群の箱が重なる 2 つのデータセットを選び、重なりの中心に柱 V1(2.0 × 2.0、z は重なりの z の範囲, 点群 fill(average), パノラマ none)を手順 P で書く。入力で V1 の中に 2 データセット以上の点があることを確かめる(無ければ中心を移す)。辞書 packages/cli/src/i18n/ja.json から段階「平均色の集計」の文言を控える。"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-45/ を作り、M6 サンプルをコピーする。点群の箱が重なる 2 つのデータセットを選び、重なりの中心に柱 V1(2.0 × 2.0、z は重なりの z の範囲, 点群 fill(average), パノラマ none)を手順 P で書く。入力で V1 の中に 2 データセット以上の点があることを確かめる(無ければ中心を移す)。辞書 packages/cli/src/i18n/ja.json の progress.aggregate の文言(色の集計)を控える。"
     steps:
       - "script コマンドで擬似端末を割り当てて手順 X を実行し、端末の出力を tty.log に採る。"
       - "入力の全データセットの八分木の、V1 の中の点の色(8 ビット)の算術平均 C を求める。"
@@ -231,7 +231,7 @@ cases:
       - "volumes[] の V1 の塗った色が C と各チャネル ±1 で一致し、塗った点の数が入力の V1 の中の八分木の点の数と一致する。"
       - "全データセットで、V1 の中の八分木の点の色がすべてその色(rgb の max が 255 を超えれば 256 倍の値)で、PLY の V1 の中の頂点の色がすべてその色。"
       - "V1 の外の点・頂点と、全ノードの点の数が入力と同じ(metadata.json が照合 B で一致)。"
-      - "tty.log に控えた「平均色の集計」の文言が現れる。"
+      - "tty.log に、控えた progress.aggregate の文言(色の集計)で始まる進捗行が現れる。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-45/ をフォルダごと消す。"
 
   - id: FT-46
@@ -292,7 +292,7 @@ cases:
       - "g1・g2.bundle に m.mask.json、g3.bundle に v.mask.json で手順 X を実行する(判定 J の準備をする)。"
     expected:
       - "3 回とも判定 J を満たす(対象は A の nvr のエントリ名と、g1・g2 はタイルの番号 107、g3 は 128)。"
-      - "g2 のメッセージに大きさが段と合わない旨が出る。"
+      - "g1・g2 のメッセージは同じ種類(画像タイルを読めない旨。復号の失敗と大きさの不一致を 1 つに列挙した共通のメッセージ)。g1 と g2 で原因を区別する判定はしない。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-49/ をフォルダごと消す。"
 
   # ── レポートと表示 ──
