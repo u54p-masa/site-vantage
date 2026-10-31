@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — 3D ボリュームを壁などの垂直の面に沿って置けるようにする
 feature: bundle-editor
 target: bundle-editor/packages/core(ボリュームの形・内外の判定・投影・書き出し・プロジェクトの形)、packages/cli、packages/app(置く・ハンドル・描画・2D 地図・属性・重ね表示)
-status: todo
+status: doing
 created: 2026-10-31
 issue: "2026-10-31 のユーザー指示「ボリュームはいま水平だが、垂直もほしい」"
 interactive: false
