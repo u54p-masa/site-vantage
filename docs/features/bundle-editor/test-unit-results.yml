@@ -22,7 +22,7 @@ meta:
       - "renderer/ の編集のサービスと view の判定(edit-store・export-session・hit-count・preview・overlay・edit-ports・point-pick・highlight-core・edit-pointer): 98.91(452/457)。目標 85% 以上 = 達成。未到達 5 件の内訳は common_causes[0](届かない 3 件)と下の『受け皿の穴』(2 件)"
       - "renderer/services/ 全体: 99.06(525/530)・renderer/view/ 全体(描画クラスを除く): 100(94/94)・renderer/map/: 100(64/64)"
     package_dist_20261031:   # 配布物(20261031)の分の実測(npm run test:coverage の全体回。coverage-final.json から数え直し)
-      - "packages/app/scripts/package/ 82.57(251/304)。目標 85% 以上 = 未達 → common_causes[1]"
+      - "packages/app/scripts/package/ 97.70(297/304)。目標 85% 以上 = 達成(UT-W215〜W219 を足した後の再計測、9b24821b5。初回 82.57(251/304)の未達 → common_causes[1] は解消)"
       - "shared/ 99.37(157/158。build-info.ts 9/9 = 100)。main/ 91.36(328/359。build-info-reader.ts 5/6)。renderer/services/ 99.29(556/560。app-info.service.ts 10/10)。core 95.69・cli 88.24 は前回と同じ"
       - "全体 branches 94.57(4187/4427)"
     unreached_branches:      # 分岐 100% でない箇所(編集の層の全件。それ以外のファイルの未到達は below_100_files)
@@ -38,7 +38,7 @@ meta:
     environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD aab7f8fa2。AWS 非接触
     command: |-
       cd bundle-editor && npm run build && npm run build -w @bundle-editor/app → npx vitest run packages/app/test/scripts packages/app/test/shared packages/app/test/main packages/app/test/renderer/services(絞り込み)→ npm test(全体)→ npm run test:coverage
-    summary: {pass: 488, fail: 0, blocked: 0, untested: 0}
+    summary: {pass: 493, fail: 0, blocked: 0, untested: 0}
     not_executed: "対象は今回 untested だった 34 件(UT-680〜705・UT-W210〜214・UT-431・UT-529・UT-582)。全て pass。それ以外の既存 455 件の status は触っていない(全体回 1144 本は合格)。注意 1) npm test の初回 1 回だけ 1 ファイル 1 本が失敗した(どのテストかは出力を絞っていて取れず、その後の全体回 4 回とカバレッジ回は 1144 本全て合格)= 間欠失敗で原因未特定。2) カバレッジ: 配布物 scripts/package の分岐が 82.57%(251/304)で目標 85% 未達(common_causes[1])。"
     common_causes:
       - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
@@ -533,8 +533,8 @@ results:
   UT-W214: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-704: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-705: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
-  UT-W215: {status: untested}
-  UT-W216: {status: untested}
-  UT-W217: {status: untested}
-  UT-W218: {status: untested}
-  UT-W219: {status: untested}
+  UT-W215: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W216: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W217: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W218: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W219: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
