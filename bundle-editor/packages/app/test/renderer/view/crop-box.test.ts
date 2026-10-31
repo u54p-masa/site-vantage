@@ -1,4 +1,4 @@
-// renderer/view/crop-box.ts(詳細設計 §2.16・§4.34。test-unit/app-cloud-crop.yml の UT-812〜UT-820・UT-W280・UT-W281)。
+// renderer/view/crop-box.ts(詳細設計 §2.16・§4.34。test-unit/app-cloud-crop.yml の UT-812〜UT-820・UT-1252・UT-W280・UT-W281)。
 // 箱は「中心・大きさ・回転」、回転は軸と角(Rz(θ) など)。ハンドルの試験の写像は、別に書かなければ上から −z を見るオルソ(1 px = 0.01 m、右が +x・上が +y)で、
 // 光線はその画素を通る鉛直の直線。
 import { describe, expect, it } from 'vitest';
@@ -310,5 +310,30 @@ describe('UT-W281 ハンドルの置き方と当たりの残りの枝', () => {
     expect(first).not.toBeNull();
     expect(pickCropHandle(hs, [5, 0])).toEqual(first);
     expect(projectCropHandles(cropHandles(box([0, 0, 0], [1, 1, 1]), [1, 1, 1], 0.7), (p) => (p[2] > 0.4 ? null : top(p))).some((h) => h.handle.kind === 'face' && h.handle.axis === 2 && h.handle.sign === 1)).toBe(false);
+  });
+});
+
+describe('UT-1252 真横から見る円弧(回す軸と視線がほぼ垂直)は置かず、その上に重なる軸の線を中心の上側からも掴める', () => {
+  const b = box([0, 0, 0], [4, 2, 6]);
+  /** −x の側から +x を見る写像(1 px = 0.01 m、右が −y・上が +z)。 */
+  const side = (p: Vec3): readonly [number, number] => [500 - p[1] * 100, 500 - p[2] * 100];
+  const arcs = (eye: Vec3): number[] => cropHandles(b, eye, 0.7).filter((h) => h.handle.kind === 'arc').map((h) => h.handle.axis);
+  it('UT-1252 1. 置く円弧の集合', () => {
+    expect(arcs([-10, 0, 0])).toEqual([0]);
+    expect(arcs([0, 0, 10])).toEqual([2]);
+    // 余弦 0.05(垂直から 2.9°)は置かず、0.148(8.5°)は置く。境は sqrt(1 − 0.995²) = 0.0999。
+    expect(arcs([-10, 0.5, 0])).toEqual([0]);
+    expect(arcs([-10, 1.5, 0])).toEqual([0, 1]);
+    expect(arcs([10, 10, 10])).toEqual([0, 1, 2]);
+    // 長さ 0 の向き(中心にカメラ)は判定できないので 3 本とも置く。
+    expect(arcs([0, 0, 0])).toEqual([0, 1, 2]);
+    // 面の丸と軸の線は向きによらず 6 個と 3 本。
+    expect(cropHandles(b, [-10, 0, 0], 0.7).filter((h) => h.handle.kind !== 'arc').length).toBe(9);
+  });
+  it('UT-1252 2. サイドで z の軸の線を中心の上下から掴む', () => {
+    const hs = projectCropHandles(cropHandles(b, [-10, 0, 0], 0.7), side);
+    for (const y of [470, 440, 530, 560]) expect(pickCropHandle(hs, [500, y])).toEqual({ kind: 'axis', axis: 2 });
+    // y の軸の線も中心の左右(真横の z の円弧が重なっていた側を含む)から掴める。
+    for (const x of [460, 540]) expect(pickCropHandle(hs, [x, 500])).toEqual({ kind: 'axis', axis: 1 });
   });
 });

@@ -27,7 +27,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { frameOf, fromLocal, rectPolygon, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
-import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, VOLUME_LOOK, type PointLook } from '../edit/edit-look.ts';
+import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, iconSidePx, VOLUME_LOOK, type PointLook } from '../edit/edit-look.ts';
 import type { PlacedHandle } from '../edit/handles.ts';
 import { latLonDirection, outlineMask2d } from '../edit/pano-mask-raster.ts';
 import { applyCloudDepth, createCloudHideUniforms, FACE_FRAGMENT_SHADER, FACE_VERTEX_SHADER, withCloudHide, type CloudDepth, type DepthOverlay, type HidePart } from './cloud-depth.ts';
@@ -361,7 +361,7 @@ export class EditLayer implements DepthOverlay {
     geometry.setAttribute('position', new Float32BufferAttribute(points.flatMap((p) => [...p]), 3));
     const material = new PointsMaterial({
       map: angle === null ? this.#icon(look) : this.#rotatedIcon(look, angle),
-      size: look.size,
+      size: iconSidePx(look),
       sizeAttenuation: false,
       transparent: true,
       opacity: look.opacity,

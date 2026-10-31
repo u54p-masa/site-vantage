@@ -21,12 +21,13 @@ export function writeRatio(key: string, ratio: number): void {
 }
 
 /**
- * ドラッグの位置 clientY から上の枠の比率を求める。上の枠の高さは [minPx, 使える高さ − minPx] に挟む。
+ * ドラッグの位置 clientY から上の枠の比率を求める。境目の上端は clientY − grabPx(grabPx は押したときの境目の上端から押した位置までの距離)とし、
+ * つかんだ所で境目が跳ねず、動かした量だけ動く。上の枠の高さは [minPx, 使える高さ − minPx] に挟む。
  * 使える高さ(箱の高さ − 境目の太さ)が 2 × minPx 以下なら null(比率を変えない)。
  */
-export function topPaneRatio(clientY: number, top: number, height: number, splitterPx: number, minPx: number): number | null {
+export function topPaneRatio(clientY: number, top: number, height: number, splitterPx: number, minPx: number, grabPx: number): number | null {
   const usable = height - splitterPx;
   if (usable <= 2 * minPx) return null;
-  const px = Math.min(Math.max(clientY - top, minPx), usable - minPx);
+  const px = Math.min(Math.max(clientY - grabPx - top, minPx), usable - minPx);
   return px / usable;
 }

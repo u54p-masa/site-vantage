@@ -42,6 +42,30 @@ export function emptyProject(source: ProjectSource): unknown {
   return { version: 2, source: { fileName: source.fileName, size: source.size, serial: source.serial }, volumes: [], masks2d: [], export: {} };
 }
 
+/**
+ * 書くときの値: 向きを持たないボリュームに `orientation: 'horizontal'` を足す(詳細設計 §2.22。アプリは向きを省かずに書く)。キーは name の次
+ * (name が無ければ id の次、どちらも無ければ先頭)に入れる。開いたときは足さない(値を変えないまま未保存の印を付けないため)ので、保存の時点で足す。
+ * 足すものが無ければ同じ参照を返し、入力は変えない。ボリュームの列を持たない値はそのまま返す。
+ */
+export function withVolumeOrientation(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+  const volumes = (value as { volumes?: unknown }).volumes;
+  if (!Array.isArray(volumes)) return value;
+  const lacks = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) && !('orientation' in v);
+  if (!volumes.some(lacks)) return value;
+  const filled = volumes.map((v: unknown) => {
+    if (!lacks(v)) return v;
+    const anchor = 'name' in v ? 'name' : 'id' in v ? 'id' : null;
+    const out: Record<string, unknown> = anchor === null ? { orientation: 'horizontal' } : {};
+    for (const [k, x] of Object.entries(v)) {
+      out[k] = x;
+      if (k === anchor) out['orientation'] = 'horizontal';
+    }
+    return out;
+  });
+  return { ...(value as Record<string, unknown>), volumes: filled };
+}
+
 export class ProjectStore {
   readonly #deps: ProjectDeps;
   readonly kind = signal<ProjectKind>('none');
@@ -150,7 +174,7 @@ export class ProjectStore {
     if (this.kind() === 'opened' && this.path() !== null) return this.#write(this.path() as string, 'overwrite');
     if (this.#forceSaveAs) return this.saveAs();
     try {
-      const result = await this.#deps.projectSave({ path: this.#defaultPath, bundlePath: this.#bundlePath, value: this.value(), mode: 'create' });
+      const result = await this.#deps.projectSave({ path: this.#defaultPath, bundlePath: this.#bundlePath, value: withVolumeOrientation(this.value()), mode: 'create' });
       if (result === 'exists') return this.saveAs();
       this.#afterSave(this.#defaultPath);
       return true;
@@ -189,7 +213,7 @@ export class ProjectStore {
 
   async #write(path: string, mode: 'create' | 'overwrite'): Promise<boolean> {
     try {
-      await this.#deps.projectSave({ path, bundlePath: this.#bundlePath, value: this.value(), mode });
+      await this.#deps.projectSave({ path, bundlePath: this.#bundlePath, value: withVolumeOrientation(this.value()), mode });
       this.#afterSave(path);
       return true;
     } catch (error) {

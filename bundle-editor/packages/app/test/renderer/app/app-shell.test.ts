@@ -29,7 +29,9 @@ describe('UT-1017 左の列は上の枠・境目・下の枠の格子で、境�
       'protected readonly listRatio = signal(readRatio(LIST_RATIO_KEY, LIST_RATIO_DEFAULT));',
       'protected readonly mapRatio = signal(readRatio(MAP_RATIO_KEY, MAP_RATIO_DEFAULT));',
       'return `minmax(${MIN_LIST_PX}px, ${r}fr) ${SPLITTER_PX}px minmax(${MIN_LIST_PX}px, ${1 - r}fr)`;',
-      'const r = topPaneRatio(ev.clientY, rect.top, rect.height, SPLITTER_PX, MIN_LIST_PX);',
+      'const r = topPaneRatio(ev.clientY, rect.top, rect.height, SPLITTER_PX, MIN_LIST_PX, grab);',
+      'const grab = e.clientY - target.getBoundingClientRect().top;',
+      'const mapPx = Math.min(Math.max(rect.bottom - (ev.clientY - grab) - SPLITTER_PX, MIN_PANE_PX), usable - MIN_PANE_PX);',
       'writeRatio(LIST_RATIO_KEY, this.listRatio());',
       'writeRatio(MAP_RATIO_KEY, this.mapRatio());',
     ])

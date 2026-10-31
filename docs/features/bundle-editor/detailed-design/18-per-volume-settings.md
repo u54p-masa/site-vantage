@@ -55,7 +55,7 @@ packages/app/src/renderer/
 
 `app/strength-input.ts` の `be-strength-input`。ぼかす・モザイクの強さを、スライダーと数値の入力の組で受ける共通の部品で、属性の欄・パノラマ表示の道具の行・書き出しのダイアログと、点群表示の道具の行(§4.50〜§4.54)が使う。値は持たず、確定した値を出力 `committed` で親へ渡す(書き先と履歴の扱いは親が決める)。
 
-- 入力: `value`(確定済みの値)・`min`・`max`・`step`・`unit`(「°」か「cm」)・`parse`(入力の文字列 → 値か拒否の null。`blur-settings.ts` の `parseStrengthDeg`(0.1 に丸め、0.1〜5.0)か `parseStrengthCm`(1〜30 の整数))・`disabled`・`slider`(スライダーを出すか)・`sliderWidth`(px)・`testId`。
+- 入力: `value`(確定済みの値)・`min`・`max`・`step`・`unit`(「°」か「cm」)・`parse`(入力の文字列 → 値か拒否の null。`blur-settings.ts` の `parseStrengthDeg`(0.1〜5.0、0.1 に丸める)か `parseStrengthCm`(1〜30、整数に丸める)。どちらも空・数でない・生の値が範囲の外なら null で、範囲の内の値だけを丸める(丸めてから範囲を見ない。機能設計 §2.21.1))・`disabled`・`slider`(スライダーを出すか)・`sliderWidth`(px)・`testId`。
 - 確定の仕方(機能設計 §2.21.1): スライダーは `input` の事象で表示だけを追い(`draft`)、`change`(離した時点)で確定する。数値は Enter で `blur` させ、`blur` で確定する。確定では `parse` に通し、値なら `committed` に渡して表示をその値にし、null なら渡さずに表示を `value` へ戻す。どちらも `draft` を消す。
 - 試験の口: スライダー `<testId>-range`、数値 `<testId>-input` の `data-testid`。
 

@@ -54,20 +54,25 @@ export function colorInputValue(fillColor: FillColorValue): string {
   return fillColor === 'average' ? EXPORT_DEFAULTS.panorama.fillColor : fillColor;
 }
 
-/** 強さ(度)の入力: 0.1 に丸め、0.1〜5.0 の内なら値、数でない・範囲の外は null(書かずに戻す)。 */
-export function parseStrengthDeg(text: string): number | null {
+/**
+ * 強さの入力の共通の読み方(機能設計 §2.21.1): 範囲は生の値で見て、範囲の内なら刻み(1 / perUnit)に丸める。
+ * 数でない・範囲の外は null(書かずに戻す)。丸めてから範囲を見ると、範囲の外の値(0.05 など)が端の値として通ってしまうため。
+ */
+function parseStepped(text: string, min: number, max: number, perUnit: number): number | null {
   if (text.trim() === '') return null;
   const n = Number(text);
-  if (!Number.isFinite(n)) return null;
-  const rounded = Math.round(n * 10) / 10;
-  return rounded >= STRENGTH_DEG_MIN && rounded <= STRENGTH_DEG_MAX ? rounded : null;
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return Math.round(n * perUnit) / perUnit;
 }
 
-/** 点群のぼかしの強さ(cm)の入力: 1〜30 の整数なら値、そうでなければ null(書かずに戻す)。 */
+/** 強さ(度)の入力: 生の値が 0.1〜5.0 の内なら 0.1 に丸めた値、数でない・範囲の外は null(書かずに戻す)。 */
+export function parseStrengthDeg(text: string): number | null {
+  return parseStepped(text, STRENGTH_DEG_MIN, STRENGTH_DEG_MAX, 10);
+}
+
+/** 点群のぼかしの強さ(cm)の入力: 生の値が 1〜30 の内なら整数に丸めた値、数でない・範囲の外は null(書かずに戻す)。 */
 export function parseStrengthCm(text: string): number | null {
-  if (text.trim() === '') return null;
-  const n = Number(text);
-  return Number.isInteger(n) && n >= STRENGTH_CM_MIN && n <= STRENGTH_CM_MAX ? n : null;
+  return parseStepped(text, STRENGTH_CM_MIN, STRENGTH_CM_MAX, 1);
 }
 
 /** 方式の既定の強さ(塗りつぶしは持たない)。 */

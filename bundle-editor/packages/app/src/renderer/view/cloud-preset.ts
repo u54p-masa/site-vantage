@@ -2,6 +2,7 @@
 // 当て方はアニメーションを付けずにすぐ当てる。FOV・投影・クロップの箱は変えない。
 import type { Vec3 } from '../../shared/pano-geometry.ts';
 import { FIRST_PERSON_TARGET_M, ORBIT_MIN_DISTANCE, VERTICAL_PITCH, direction, focusPoint, length, scale, sub, viewDirection, wrapYaw, type CloudCamera } from './cloud-camera.ts';
+import type { CropBox } from './crop-box.ts';
 
 export type OrientButton = 'top' | 'bottom' | 'side' | 'bird';
 export const ORIENT_BUTTONS: readonly OrientButton[] = ['top', 'bottom', 'side', 'bird'];
@@ -31,7 +32,7 @@ export function rotationCenter(cam: CloudCamera, boxCenter: Vec3 | null, centerP
 
 /**
  * 投影の切り替え(向きを保つ)。オルソへは注視点 C・orthoHeight 2d tan(θ/2)(d = |位置 − C|、0.1 m 未満は 5 m)・位置 C − d·v。
- * パースペクティブへは d = h ÷ (2 tan(θ/2)) で C から離し、箱が無ければ一人称へ戻す。
+ * パースペクティブへは d = h ÷ (2 tan(θ/2)) で C から離し、箱が無ければ一人称へ戻す(C はオルソの注視点。呼び手は backToPerspective)。
  */
 export function switchProjection(cam: CloudCamera, to: CloudCamera['projection'], center: Vec3, hasBox: boolean): CloudCamera {
   const v = viewDirection(cam);
@@ -43,6 +44,40 @@ export function switchProjection(cam: CloudCamera, to: CloudCamera['projection']
   }
   const d = cam.orthoHeight / (2 * tan);
   return { ...cam, projection: 'perspective', control: hasBox ? 'orbit' : 'firstPerson', target: center, position: sub(center, scale(v, d)) };
+}
+
+/** オルソへ切り替えた時の控え(パースペクティブへ戻すときに使う)。 */
+export interface OrthoEntry {
+  /** 切り替える前のカメラ。 */
+  readonly perspective: CloudCamera;
+  /** 切り替えた直後のカメラ。 */
+  readonly ortho: CloudCamera;
+  /** 切り替えた時のクロップの箱(無ければ null)。 */
+  readonly box: CropBox | null;
+}
+
+function sameCamera(a: CloudCamera, b: CloudCamera): boolean {
+  const v = (p: readonly number[], q: readonly number[]): boolean => p.length === q.length && p.every((x, i) => x === q[i]);
+  return (
+    v(a.position, b.position) &&
+    v(a.target, b.target) &&
+    a.yaw === b.yaw &&
+    a.pitch === b.pitch &&
+    a.fov === b.fov &&
+    a.control === b.control &&
+    a.projection === b.projection &&
+    a.orthoHeight === b.orthoHeight
+  );
+}
+
+/**
+ * オルソ → パースペクティブ(機能設計 §2.10.5)。オルソの間にカメラも箱も変わっていなければ、切り替える前のカメラへそのまま戻す。
+ * 変わっていれば、オルソの注視点と向きを保って switchProjection で置く(画面の中央に当たる点は使わない。オルソは近い面が
+ * カメラの後ろにあり、中央に当たる点がカメラの背後の物になりうるため)。
+ */
+export function backToPerspective(cam: CloudCamera, entry: OrthoEntry | null, box: CropBox | null): CloudCamera {
+  if (entry !== null && entry.box === box && sameCamera(cam, entry.ortho)) return entry.perspective;
+  return switchProjection(cam, 'perspective', cam.target, box !== null);
 }
 
 /** 向きのボタンの (yaw, pitch)。方位角は今の yaw、ただし真上・真下とみなす範囲で上を向いていれば yaw + 180°。 */

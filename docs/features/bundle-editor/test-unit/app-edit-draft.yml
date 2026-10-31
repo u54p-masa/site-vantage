@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの編集のうち置いている途中の見え方・矩形のクリック 2 回・ハンドルの見た目・値の札・カーソル・描く材質 UT-706〜UT-716 / UT-W220〜UT-W222。詳細設計 §2.11・§3.16・§4.26・§4.27・§5.19)。帯は UT-706〜UT-729 / UT-W220〜UT-W229。
+# test-unit.yml の分割パーツ(アプリの編集のうち置いている途中の見え方・矩形のクリック 2 回・ハンドルの見た目・値の札・カーソル・描く材質 UT-706〜UT-716 / UT-W220〜UT-W222、点の texture の色空間と大きさ UT-1260〜UT-1262。詳細設計 §2.11・§3.16・§4.26・§4.27・§5.19)。帯は UT-706〜UT-729 / UT-W220〜UT-W229。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 前提・偽物の渡し方は app-edit.yml の冒頭と同じ。座標は 3D が床の面の (x, y)、2D が [緯度, 経度]。「置いている途中の図形」は placement.ts が返す種類(点・閉じられる印・実線・破線・受け付けない位置)ごとの平面の座標で、線は端点の組の集合(順は問わない)で比べる。
 cases:
@@ -235,3 +235,52 @@ cases:
     expected: |-
       1. edit-layer.ts・edit-icons.ts は 0 件。
       2. edit-look.ts は #ff9a2e・#29b6f6・#b26cff を含む(0x と # のどちらの書き方でもよい)。
+
+  # ── 総合試験 ST-65・ST-66 の不合格(点・ハンドルの色が暗く、大きさが小さい)の固定。番号は UT-1260〜UT-1269 の帯から採る ──
+  - id: UT-1260
+    type: blackbox
+    title: "ハンドル・置いている途中の点の texture は色空間の変換を受けない NoColorSpace(描画は線形のまま出すので、sRGB の印を付けると #ff9a2e が (255,82,7) で出る)"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/edit-icons.ts の iconTexture"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-icons.test.ts
+    implemented: true
+    input: |-
+      document.createElement と Path2D を描いた操作を記録する偽物に差し替え、HANDLE_LOOKS の null でない全部と DRAFT_LOOK.closable、高さの矢印を π/3 回したものの texture を作る
+    expected: |-
+      1. 作った texture の colorSpace の集合が {NoColorSpace} と完全一致。
+
+  - id: UT-1261
+    type: blackbox
+    title: "形は縁取り・影の線を含めた外形が見た目の表の幅 × 高さちょうどで iconSidePx の四角の中央に描き、回転の円弧は輪の外径が幅で矢頭も四角の中、回した矢印も四角の中"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/edit-icons.ts の iconTexture の形の描き方"
+    design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-icons.test.ts
+    implemented: true
+    input: |-
+      UT-1260 と同じ偽物で、描いた塗り・線の外形(線は太さの半分を外へ足し、弧は内外の半径で取る)を倍率で割った画面の px で読む。a. 回転の円弧以外の見た目(角・辺・頂点・中点の四角、高さの矢印、閉じられる最初の頂点) b. 回転の円弧 c. 高さの矢印を 0°・30°・45°・90°・135° 回したもの
+    expected: |-
+      1. a の canvas の幅・高さはどちらも iconSidePx(look) の 2 倍で、外形は四角の中央 (iconSidePx/2) から左右に幅の半分・上下に高さの半分(差 0.01 以内。四角 20 × 20、矢印 20 × 32、閉じられる頂点 28 × 28)。
+      2. b の弧(影の線を含む)の横の外形が中央から左右に 16(外径 32、差 0.01 以内)で、矢頭を含めた全体が 0〜iconSidePx の中。
+      3. c の全体がどの角でも 0〜iconSidePx の中。
+
+  - id: UT-1262
+    type: blackbox
+    title: "ハンドルと置いている途中の点の Points の大きさは iconSidePx(見た目の表の幅・高さの大きい方 + 余白 4 px の 2 倍。texture の一辺と同じ)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-layer.ts の点の材質の大きさ、renderer/edit/edit-look.ts の iconSidePx"
+    design_ref: "detailed-design.md §4.27"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    implemented: true
+    input: |-
+      UT-715 の handles(全種のハンドル)と polygon(点と閉じられる印)の行をパノラマ表示で update し、Points の PointsMaterial.size を集める
+    expected: |-
+      1. handles の大きさの集合は {iconSidePx(角), iconSidePx(高さ), iconSidePx(回転)} と完全一致、polygon は {iconSidePx(DRAFT_LOOK.point), iconSidePx(DRAFT_LOOK.closable)} と完全一致。
+      2. iconSidePx は角 28・高さ 40・回転 40・閉じられる頂点 36。

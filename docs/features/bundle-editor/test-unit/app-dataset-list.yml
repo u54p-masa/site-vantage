@@ -113,9 +113,25 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/split-ratio.test.ts
     implemented: true
     input: |-
-      箱の上端 100・境目 6・最小 80 で topPaneRatio を求める: a. 高さ 406・y 240 b. y 150 c. y 100 d. y 460 e. y 900 f. 高さ 166・y 240 g. 高さ 167・y 240
+      箱の上端 100・境目 6・最小 80・grab 0 で topPaneRatio を求める: a. 高さ 406・y 240 b. y 150 c. y 100 d. y 460 e. y 900 f. 高さ 166・y 240 g. 高さ 167・y 240
     expected: |-
       1. 結果の列が [0.35, 0.2, 0.2, 0.8, 0.8, null, 81 / 161]。
+
+  - id: UT-1231
+    type: blackbox
+    title: "上の枠の比率は押したときの境目の上端からのずれ grab を引いた位置で求め、境目は動かした量だけ動く(つかんだ所で跳ねない)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/split-ratio.ts の topPaneRatio(grab)"
+    design_ref: "detailed-design.md §4.47、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/split-ratio.test.ts
+    implemented: true
+    input: |-
+      箱の上端 100・高さ 406・境目 6・最小 80(使える高さ 400)・境目の上端 240(上の枠 140)。a. 境目の中央(grab 3)を押して y 243 → 343 b. grab 3 で y 243(動かさない) c. 上端(grab 0)を押して y 340 d. grab 3 で y 243 − 2000・243 + 4000
+    expected: |-
+      1. a の上の枠は 240(= 140 + 100)、b は 140 のまま、c は 240。
+      2. d は [0.2, 0.8](grab を引いた後で挟む)。
 
   - id: UT-1017
     type: blackbox
@@ -133,7 +149,7 @@ cases:
       1. a は be-dataset-list(#datasets)→ left-splitter → be-panorama-list([dataset]="datasets.chosen()")の順で、左の列の箱が [style.grid-template-rows]="leftRows()"、境目が (pointerdown) startListSplit($event, left)。
       2. b は .left を暗くし、.list の規則が無い。
       3. c は MIN_LIST_PX 80・キー bundle-editor.listRatio・既定 0.35、listRatio と mapRatio は readRatio で読み、行は minmax(80px, r fr) 6px minmax(80px, 1 − r fr)。
-      4. d は主ボタンだけを受けて preventDefault・setPointerCapture し、移動で topPaneRatio(clientY, 上端, 高さ, 6, 80)、離す・取り消すで 3 つの受け手を外して writeRatio(listRatio のキー)。中央の列は writeRatio(mapRatio のキー)。
+      4. d は主ボタンだけを受けて preventDefault・setPointerCapture し、押したときに grab = clientY − 境目の上端 を求め、移動で topPaneRatio(clientY, 上端, 高さ, 6, 80, grab)、離す・取り消すで 3 つの受け手を外して writeRatio(listRatio のキー)。中央の列は地図の高さを 下端 − (clientY − grab) − 6 から求め、writeRatio(mapRatio のキー)。
 
   - id: UT-1018
     type: blackbox

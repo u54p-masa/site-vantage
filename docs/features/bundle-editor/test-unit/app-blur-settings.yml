@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(ぼかしの設定とべた塗りの色のアプリ: 強さの読み取り・書き出し設定の書き込み・見本の表・押せるかの判定 renderer/edit/blur-settings.ts、書き出しのダイアログの値 export-form.ts、PanoBlurSettings・ColorSwatchPicker・MaskAttributes・ExportDialog、版 1 のプロジェクトの知らせ、辞書と一覧の表記 の UT-902〜UT-919 / UT-W327〜UT-W329。帯は UT-880〜UT-919 / UT-W320〜UT-W339 で、project.yml・mask-fill-voxel.yml・cli.yml と共有。詳細設計 §1.16・§2.19・§4.41・§4.42・§4.49・§5.37)。
+# test-unit.yml の分割パーツ(ぼかしの設定とべた塗りの色のアプリ: 強さの読み取り・書き出し設定の書き込み・見本の表・押せるかの判定 renderer/edit/blur-settings.ts、書き出しのダイアログの値 export-form.ts、PanoBlurSettings・ColorSwatchPicker・MaskAttributes・ExportDialog、版 1 のプロジェクトの知らせ、辞書と一覧の表記 の UT-902〜UT-919 / UT-W327〜UT-W329 と、強さの読み取りの確かめる順の UT-1240・UT-1241。帯は UT-880〜UT-919 / UT-W320〜UT-W339 で、project.yml・mask-fill-voxel.yml・cli.yml と共有。UT-1240〜UT-1249 はこのパーツの帯。詳細設計 §1.16・§2.19・§4.41・§4.42・§4.49・§5.37)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 基準の値 V0 は app-edit.yml の冒頭の定義(export { occlusion: { marginPx: 3 }, x: 1 }・volumes [A, B]・masks2d [M])。A の pointCloud は { cut, 5, #808080 }、panorama は { gaussian, 1, #808080 }。renderer/edit は関数を直に呼ぶ。
 # 共通: サービスと部品は TestBed を使わずに直接作る。ProjectStore は値を試験が書き換えられ setValue を記録する偽物か閲覧の実物(UT-500〜UT-502 の偽の口でつなぐ)、EditHistory は push を数える偽物、EditStore は readOnly を試験が書き換えられる偽物。事象は受け手を直接呼ぶ。
@@ -6,7 +6,7 @@
 cases:
   - id: UT-902
     type: blackbox
-    title: "強さ(度)の入力は 0.1 に丸めてから 0.1〜5.0 の範囲を見て、範囲の外・数でない値は拒む"
+    title: "強さ(度)の入力は 0.1〜5.0 の内なら 0.1 に丸め、範囲の外・数でない値は拒む"
     origin: agent
     status: active
     priority: normal
@@ -15,14 +15,14 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
-      入力の文字列 a. "1" b. "1.24" c. "1.26" d. "0.1" e. "0.06" f. "5" g. "5.04" h. "0.04" i. "5.06" j. "0" k. "-1" l. "abc" m. "" n. "Infinity" o. "1e1"
+      入力の文字列 a. "1" b. "1.24" c. "1.26" d. "0.1" e. "5" f. "0.04" g. "5.06" h. "0" i. "-1" j. "abc" k. "" l. "Infinity" m. "1e1"
     expected: |-
-      1. a〜g の確定値は 1・1.2・1.3・0.1・0.1・5・5(差 1e-9 以内)。
-      2. h〜o は拒否。
+      1. a〜e の確定値は 1・1.2・1.3・0.1・5(差 1e-9 以内)。
+      2. f〜m は拒否。
 
   - id: UT-903
     type: blackbox
-    title: "点群のぼかしの強さ(cm)の入力は 1〜30 の整数だけを受け、ほかは拒む"
+    title: "点群のぼかしの強さ(cm)の入力は 1〜30 の内の値を受け、範囲の外・数でない値は拒む"
     origin: agent
     status: active
     priority: normal
@@ -31,10 +31,44 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
-      入力の文字列 a. "1" b. "30" c. "5" d. "0" e. "31" f. "1.5" g. "-1" h. "abc" i. ""
+      入力の文字列 a. "1" b. "30" c. "5" d. "0" e. "31" f. "-1" g. "abc" h. ""
     expected: |-
       1. a〜c の確定値は 1・30・5。
-      2. d〜i は拒否。
+      2. d〜h は拒否。
+
+  - id: UT-1240
+    type: blackbox
+    title: "強さ(度)の入力は生の値で 0.1〜5.0 の範囲を見てから 0.1 に丸め、丸めると範囲に入る値も範囲の外なら拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/blur-settings.ts の強さ(度)の読み取り parseStrengthDeg"
+    design_ref: "detailed-design.md §4.49.2、functional-design.md §2.21.1"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    implemented: true
+    input: |-
+      入力の文字列 a. "0.1" b. "0.14" c. "2.34" d. "4.96" e. "5.0" f. "0.05" g. "0.06" h. "0.09" i. "5.01" j. "5.04"
+    expected: |-
+      1. a〜e の確定値は 0.1・0.1・2.3・5・5(差 1e-9 以内)。
+      2. f〜j は拒否(0.1 に丸めると 0.1・5.0 になるが、生の値が範囲の外)。
+    note: "機能試験 FT-145 の不合格(0.05 が 0.1 として通った)の再発防止。"
+
+  - id: UT-1241
+    type: blackbox
+    title: "点群のぼかしの強さ(cm)の入力は生の値で 1〜30 の範囲を見てから整数に丸め、範囲の外は拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/edit/blur-settings.ts の強さ(cm)の読み取り parseStrengthCm"
+    design_ref: "detailed-design.md §4.49.2、functional-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    implemented: true
+    input: |-
+      入力の文字列 a. "12.6" b. "12.4" c. "1.5" d. "1" e. "29.6" f. "30" g. "0.6" h. "0.99" i. "30.4" j. "31" k. "Infinity" l. " "
+    expected: |-
+      1. a〜f の確定値は 13・12・2・1・30・30。
+      2. g〜l は拒否(g・h・i は丸めると 1・1・30 になるが、生の値が範囲の外)。
+    note: "機能試験 FT-149 の不合格(12.6 が拒まれて 5 のまま)の再発防止。"
 
   - id: UT-904
     type: blackbox

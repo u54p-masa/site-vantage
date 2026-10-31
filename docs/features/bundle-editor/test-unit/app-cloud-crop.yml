@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群表示のクロップと押した点: 初期の箱と出し入れ・逆の変換と内外・箱どうしの交わり・地図の外形・ハンドルの置き方と当たり・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer とハンドルの色 UT-812〜UT-829・UT-1050〜UT-1053 / UT-W280〜UT-W282。詳細設計 §2.16・§4.23・§4.24・§4.34・§4.35・§5.14・§5.31)。帯は UT-812〜UT-829・UT-1050〜UT-1054 / UT-W280〜UT-W289。
+# test-unit.yml の分割パーツ(点群表示のクロップと押した点: 初期の箱と出し入れ・逆の変換と内外・箱どうしの交わり・地図の外形・ハンドルの置き方と当たり・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer とハンドルの色 UT-812〜UT-829・UT-1050〜UT-1053・UT-1252 / UT-W280〜UT-W282。詳細設計 §2.16・§4.23・§4.24・§4.34・§4.35・§5.14・§5.31)。帯は UT-812〜UT-829・UT-1050〜UT-1054・UT-1252 / UT-W280〜UT-W289。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 座標と向き・比較の許容・偽物の作り方は app-cloud-camera.yml と app-cloud-view.yml の冒頭と同じ。箱は「中心・大きさ (x, y, z)・回転」で書き、回転は Rz(θ) のように軸と角で書く(なしは単位の四元数)。
 # ハンドルの試験の画面への写像は、別に書かなければ上から −z を見るオルソ(1 px = 0.01 m、画面の右が +x・上が +y)で、光線はその画素を通る鉛直の直線。
@@ -367,6 +367,22 @@ cases:
       1. a は CROP_AXIS_COLORS = [#ff4d4d, #4dd64d, #4d8bff]、CROP_COLOR と CROP_HOVER_COLOR はどちらも #f2c94c。
       2. b の表は axis 0 の 4 種類が 赤 / 黄、axis 1 が 緑 / 黄、axis 2 が 青 / 黄(載せない / 載せる)の 12 行と完全一致する。
       3. c は cropHandleColor を ./crop-box.ts から import し、#rrggbb・0xrrggbb の色の値を含まない。
+
+  - id: UT-1252
+    type: blackbox
+    title: "真横から見る円弧(回す軸と箱の中心からカメラへの向きがほぼ垂直)は置かず、その上に重なる軸の線を中心の上側からも掴める"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/crop-box.ts の cropHandles・pickCropHandle"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: |-
+      箱は中心 (0, 0, 0)・大きさ (4, 2, 6)・回転なし、円弧の半径 0.7 m。箱の中心からカメラへの向き a. (−10, 0, 0) b. (0, 0, 10) c. (−10, 0.5, 0) d. (−10, 1.5, 0) e. (10, 10, 10) f. (0, 0, 0)。a の写像は −x の側から +x を見るオルソ(1 px = 0.01 m、右が −y・上が +z、中心が (500, 500))で、カーソル g. (500, 470)・(500, 440)・(500, 530)・(500, 560) h. (460, 500)・(540, 500)
+    expected: |-
+      1. 置く円弧の軸の集合は a {x}・b {z}・c {x}・d {x, y}・e {x, y, z}・f {x, y, z}。a の面の丸と軸の線は 6 個と 3 本のまま。
+      2. g は 4 つとも z の軸の線、h は 2 つとも y の軸の線(修正前は g の中心より上で y の円弧、h の片側で z の円弧に当たった)。
 
   - id: UT-W280
     type: whitebox

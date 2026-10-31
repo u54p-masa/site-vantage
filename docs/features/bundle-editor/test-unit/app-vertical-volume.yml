@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(垂直のボリュームのアプリ: 2 点からの面と矩形・小さすぎる形・置いている途中の遷移と図形・作る値と丸め・ハンドルの並びとドラッグ・厚み・面の回転・値の札・多角形にする・厚みの属性・形の鍵・一覧・正対して寄る・2D 地図・描く頂点・厚みの矢印の角・道具と配線・原文 UT-1180〜UT-1210。帯は UT-1180〜UT-1219。詳細設計 §2.22・§4.56〜§4.59・§5.44・§5.45)。
+# test-unit.yml の分割パーツ(垂直のボリュームのアプリ: 2 点からの面と矩形・小さすぎる形・置いている途中の遷移と図形・作る値と丸め・ハンドルの並びとドラッグ・厚み・面の回転・値の札・多角形にする・厚みの属性・形の鍵・一覧・正対して寄る・2D 地図・描く頂点・厚みの矢印の角・道具と配線・原文 UT-1180〜UT-1210。帯は UT-1180〜UT-1219。保存するときの向きの書き足し UT-1263・UT-1264(帯は app-edit-draft.yml と共有の UT-1260〜UT-1269)。詳細設計 §2.22・§4.56〜§4.59・§5.44・§5.45)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: V1 は core-vertical-volume.yml の V1(plane の origin [2, 1]・headingDeg 90、rect の中心 [0, 1.5]・幅 2・奥行き 1・回転 0、zBottom −0.25・zTop 0.125。サイト座標の箱 x ∈ [1.75, 2.125]・y ∈ [0, 2]・z ∈ [1, 2])。P1 = [0, 0, 1]・P2 = [2, 0, 2]・C = [1, −3, 1.5](カメラの位置)。
 # 共通: 期待は本体の frame.ts を通さず、機能設計 §2.29・§3.10 の式を試験の中で書いた値で持つ。位置の比較は差 1e-12 以内、丸めた値(0.001 の格子)は === で比べる。ViewController は view-harness.ts の偽物(CloudView は実物)で作り、部品(EditToolbar・MaskAttributes・MaskListPanel)は原文で照らす。
@@ -518,3 +518,38 @@ cases:
       2. b の後の zBottom は −0.3。
       3. c は受け付けられず、手前の入力は 0.125 に戻る。
       4. d の向きの行は「水平」で、底面・上面の入力があり、厚みの入力は無い。
+
+  # ── 総合試験 ST-72 の不合格(向きの無いボリュームを保存しても orientation を書かない)の固定。番号は UT-1260〜UT-1269 の帯から採る ──
+  - id: UT-1263
+    type: blackbox
+    title: "向きの無いボリュームは開いても足さず未保存の印も立てないが、保存するときは orientation horizontal を name の次に足して書き、今の値と印はそのまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/project-store.service.ts の ProjectStore の save"
+    design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: true
+    input: |-
+      版 2 の値(向きの無い va・vb、垂直の vc、horizontal を持つ vh、2D マスク 1 つ)を opened で当て、va の名前を変えて setValue し、save する
+    expected: |-
+      1. 当てた直後の未保存の印は偽で、値の va・vb は orientation を持たない。
+      2. projectSave は 1 回で、書く値の向きは [horizontal, horizontal, vertical, horizontal]、va・vb のキーは id・name・orientation・shape・zBottom・zTop・pointCloud・panorama の順、va の名前は変えたもの、vc・vh と 2D マスクは元の値と同じ。
+      3. 保存の後の今の値は名前を変えた値のまま(orientation を足さない)で、未保存の印は偽。当てた値は書き換わらない。
+
+  - id: UT-1264
+    type: whitebox
+    title: "withVolumeOrientation は向きの無いボリュームにだけ horizontal を足し(name が無ければ id の次、id も無ければ先頭)、ほかは同じ参照で返し、入力を変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/project-store.service.ts の withVolumeOrientation"
+    design_ref: "detailed-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    implemented: true
+    input: |-
+      a. null・1・'x'・[]・volumes が文字列・volumes が無い値 b. 全ボリュームが向きを持つ値 c. 名前の無い a、id も名前も無いもの、垂直の c の 3 つと masks2d を持つ値
+    expected: |-
+      1. a・b は渡した値と同じ参照。
+      2. c の各ボリュームのキーは [id, orientation, shape]・[orientation, shape]・[id, name, orientation, plane](c は元のまま)。
+      3. c の 3 つ目のボリュームと masks2d は入力と同じ参照で、入力の JSON は変わらない。

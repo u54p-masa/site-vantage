@@ -194,7 +194,8 @@ cases:
     req_ref: "AC-3, REQ-3, REQ-4, REQ-5, REQ-6"
     precondition: "作業フォルダ temp/bundle-editor-st/ST-9/ を作り、そこへリポジトリを git clone する(サンプル bundle は gitignore 済みのため clone 先に無い)。clone 先に temp/ のサンプルが無いことを確かめる。"
     steps:
-      - "clone 先の bundle-editor/ で依存を入れ、機能設計の手順で単体試験を全件実行する。"
+      - "clone 先の bundle-editor/ で npm ci を実行し、続けて npm run build を実行する(core の dist を使う試験があるため)。"
+      - "clone 先の bundle-editor/ で npx vitest run --testTimeout=60000 を実行し、単体試験を全件実行する(並列の負荷で既定の 5 秒では足りないため)。"
       - "試験の出力から、実行・成功・失敗・スキップの件数を読む。"
     expected:
       - "失敗 0 件・スキップ 0 件で全件が通る。"

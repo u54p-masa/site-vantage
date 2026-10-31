@@ -30,6 +30,17 @@ function look(shape: IconShape, color: number, width: number, height = width, op
   return { shape, color, width, height, size: Math.max(width, height), opacity, outline };
 }
 
+/** 形の四角の周りに足す余白(画面の px)。回転の円弧の矢頭が輪の外径より外へ出る分を収める。 */
+export const ICON_PAD_PX = 4;
+
+/**
+ * 点を描く四角(Points の大きさと texture の一辺。画面の px)。形は縁取り・影の線を含めた外形が width × height で、この四角の中央に描く
+ * (詳細設計 §4.27)。
+ */
+export function iconSidePx(look: PointLook): number {
+  return look.size + ICON_PAD_PX * 2;
+}
+
 /** ハンドルの種類ごとの見た目(機能設計 §2.19 の見た目の表)。本体は点を描かない(null)。 */
 export const HANDLE_LOOKS: Readonly<Record<Handle['kind'], PointLook | null>> = {
   corner: look('square', EDIT_COLORS.accent, 20),

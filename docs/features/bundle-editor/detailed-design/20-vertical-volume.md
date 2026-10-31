@@ -27,6 +27,7 @@
 | app | `renderer/map/map-renderer.ts`・`app/map-panel.ts` | `MapDrawState.volumes` を描く・渡す(§4.58) |
 | app | `shared/edit-keys.ts`・`renderer/services/cloud-preview.service.ts` | 形の鍵に向きと面を含める(§2.22) |
 | app | `renderer/services/edit-store.service.ts` | 道具 `volumeVertical` と垂直の下書きの操作(§4.56) |
+| app | `renderer/services/project-store.service.ts` | 保存するとき向きの無いボリュームへ `orientation: 'horizontal'` を足す `withVolumeOrientation`(§2.22) |
 | app | `renderer/view/edit-pointer.ts` | `volumeVertical` を矩形の押し方へ振り分ける(§4.56) |
 | app | `renderer/view/view-controller.ts` | 置く・ハンドル・正対して寄る(§5.44・§5.45・§4.59) |
 | app | `renderer/view/edit-layer.ts`・`edit-icons.ts` | 柱を局所座標から描き、厚みの矢印を法線の向きに倒す(`iconTexture` の回す角。§4.58) |
@@ -40,7 +41,7 @@
 - 形と高さの意味: 水平は今までどおりサイト座標の xy と z。垂直は `shape` が面の上の (u, v)(v はサイト座標の z そのもの)、`zBottom`・`zTop` が面からの距離 w の下端・上端(奥の厚み = −`zBottom`、手前の厚み = `zTop`)。項目の名前は向きで変えない(判定・丸め・下限・履歴・数え上げの鍵を 1 つの形で扱うため。名前と意味がずれるのは属性の欄と札の文言で補う)。
 - zod(版 2 の `volumeSchema`): `orientation` は列挙で省略可、`plane` は `looseObject({ origin: point2, headingDeg: z.number() })` で省略可。`orientation === 'vertical'` で `plane` が無ければ違反(path `plane`、kind `required`。既存の `order`・`duplicate` と同じく refine の `params.kind`)。水平で `plane` があっても受け付けて使わず、書き戻すときはそのまま出す。検査は既定値を入れない(`validateAndMigrate` が返すのは入力の写し)ので、向きを省いたボリュームは省いたまま返り、判定の側(`volumeOrientation`)が水平と読む。
 - 版 1 の読み替え: `migrateProject` は各ボリュームに `orientation: 'horizontal'` を書く(あれば値を置き換え、無ければ末尾に足す)。版 1 のファイルに知らない項目として `orientation: 'vertical'` が書かれていても、面の検査を通っていないので垂直として読ませない。`plane` は知らない項目として残す。
-- アプリが置くボリュームは向きを省かずに書く(水平も `orientation: 'horizontal'`)。読んだボリュームに向きが無ければ、そのボリュームを変えても足さない(値を変えないまま未保存の印を付けないため)。キーの並びは `id`・`name`・`orientation`・`plane`(垂直だけ)・`shape`・`zBottom`・`zTop`・`pointCloud`・`panorama`。
+- アプリは向きを省かずに書く(水平も `orientation: 'horizontal'`)。置くボリュームは置いた時点で向きを持つ。読んだボリュームに向きが無ければ、開いたときも変えたときも値には足さず(値を変えないまま未保存の印を付けないため)、保存するとき(`ProjectStore` の `save`・`saveAs` が `projectSave` へ渡す値)に `withVolumeOrientation` で向きの無いボリュームへ `orientation: 'horizontal'` を `name` の次(`name` が無ければ `id` の次)へ足してから書く。足すのは書く値だけで、今の値と保存した時点の中身の文字列は足さないままにする(足すかどうかは値から決まるので未保存の印の比べ方は変わらず、取り消しの履歴とも食い違わない)。キーの並びは `id`・`name`・`orientation`・`plane`(垂直だけ)・`shape`・`zBottom`・`zTop`・`pointCloud`・`panorama`。
 - 不変条件(アプリが書く値): `headingDeg` は −180〜180 に畳み 0.001° に丸める。`origin` は 0.001 m に丸める。垂直の矩形の `rotationDeg` は 0(面の上で回すハンドルは持たない。ファイルが 0 以外を持っていても判定と描画は従う)。
 - 形の鍵: `shared/edit-keys.ts` の `volumeShapeKey` は、垂直のときだけ列の末尾に `['vertical', origin x, origin y, headingDeg]` を足す。水平(省いたものを含む)の鍵は今の文字列のまま変えない(控えの `HitLedger` と重ね表示の鍵を作り直さないため)。点群のプレビューの鍵(`cloud-preview.service.ts` の `cloudPaintKey`)も、`volumeOrientation` の値と垂直のときの面を含める(向きを省いたものと `horizontal` は同じ鍵)。面を回すと鍵が変わり、数え上げ・重ね表示・プレビューが求め直される。
 

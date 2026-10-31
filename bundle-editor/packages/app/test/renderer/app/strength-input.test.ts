@@ -42,30 +42,30 @@ describe('UT-1110 be-strength-input はスライダーを離した時点・数�
     expect(sliderBlock).not.toContain("testId() + '-input'");
   });
 
-  it('UT-1110 2. 度: 1.26 は 1.3 を渡し、9・x は渡さずに表示を 1.0 へ戻し、確定で draft を消す', () => {
+  it('UT-1110 2. 度: 1.26 は 1.3 を渡し、9・x・0.05 は渡さずに表示を 1.0 へ戻し、確定で draft を消す', () => {
     const { c, emitted } = make(1.0, parseStrengthDeg);
     c.draft.set('2.4');
     expect(emitted).toEqual([]);
     const a = inputOf('1.26');
     c.commit(a);
     expect([c.draft(), a.value]).toEqual([null, '1.3']);
-    const rejected = ['9', 'x'].map((text) => {
+    const rejected = ['9', 'x', '0.05'].map((text) => {
       const input = inputOf(text);
       c.commit(input);
       return input.value;
     });
-    expect(rejected).toEqual(['1', '1']);
+    expect(rejected).toEqual(['1', '1', '1']);
     expect(emitted).toEqual([1.3]);
   });
 
-  it('UT-1110 3. cm: 12 は 12 を渡し、1.5・31・0 は渡さずに表示を 5 へ戻す', () => {
+  it('UT-1110 3. cm: 12 は 12、12.6 は 13 を渡し、31・0 は渡さずに表示を 5 へ戻す', () => {
     const { c, emitted } = make(5, parseStrengthCm);
-    const shown = ['12', '1.5', '31', '0'].map((text) => {
+    const shown = ['12', '12.6', '31', '0'].map((text) => {
       const input = inputOf(text);
       c.commit(input);
       return input.value;
     });
-    expect(shown).toEqual(['12', '5', '5', '5']);
-    expect(emitted).toEqual([12]);
+    expect(shown).toEqual(['12', '13', '5', '5']);
+    expect(emitted).toEqual([12, 13]);
   });
 });

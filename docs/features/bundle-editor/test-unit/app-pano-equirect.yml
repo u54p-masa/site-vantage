@@ -439,6 +439,22 @@ cases:
       2. b の点群表示は ψ 30 で描く関数は透視。c は z 1・Yc 0・Xc ≡ −50 で描く関数は平面。
       3. d は Xc 300・Yc 10・z 2、通常の表示は (10, 60) の方向を向く。e は Q に入った後の中心がマスクの中心の (X, Y) で、a の合わせ直しを当てない。
 
+  - id: UT-1230
+    type: blackbox
+    title: "点群表示から lookAtLatLon を呼ぶと、今の地点でも別の地点でもその地点のパノラマ表示へ入り、点群のカメラの向きでなくマスクの中心の方向を向く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController.lookAtLatLon(点群表示から)・#enter の向きの引き継ぎ"
+    design_ref: "detailed-design.md §5.34、detailed-design.md §5.12、functional-design.md §2.22、functional-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      地点 P(q 単位)・Q(q_−40)。a. 点群表示(カメラ ψ 120・上下 −20)で lookAtLatLon('0/Q', 15, 35) b. Q のパノラマ表示から点群表示へ戻り(今の地点は Q)、lookAtLatLon('0/Q', −10, 80)
+    expected: |-
+      1. a は Q の最下段を求め、応答の後に表示が pano・今の地点が Q、通常の表示の向きは ψ ≡ −5・上下 15(点群のカメラの 120・−20 を引き継がない)。
+      2. b も表示が pano・今の地点が Q になり、ψ ≡ 40・上下 −10(点群表示のまま地点だけ移ることはしない)。
+
   - id: UT-876
     type: blackbox
     title: "正距円筒の表示の入力は選ぶ・多角形の道具の左ドラッグとどの道具でも右ドラッグで平面を動かし、ホイールは拡大、見回しとマーカーの当たりは受けない"

@@ -1,6 +1,6 @@
-// renderer/services/project-store.service.ts(詳細設計 §4.22・§5.17・§5.37。test-unit/app-renderer.yml の UT-500〜UT-502、app-blur-settings.yml の UT-916・UT-W329)。
+// renderer/services/project-store.service.ts(詳細設計 §4.22・§5.17・§5.37。test-unit/app-renderer.yml の UT-500〜UT-502、app-blur-settings.yml の UT-916・UT-W329、app-vertical-volume.yml の UT-1263・UT-1264)。
 import { describe, expect, it } from 'vitest';
-import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
+import { ProjectStore, withVolumeOrientation } from '../../../src/renderer/services/project-store.service.ts';
 import { BundleSession, type SessionBridge } from '../../../src/renderer/services/bundle-session.service.ts';
 import { ReaderClient, ReaderRequestError, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { Op, OpTypes, ProjectMigrationState, ProjectState } from '../../../src/shared/protocol.ts';
@@ -272,5 +272,64 @@ describe('UT-W329 読み替えの知らせの残りの枝: 別の bundle を開�
       await w.openBundle(state);
       expect(w.migrationWarnings(), state.kind).toEqual([]);
     }
+  });
+});
+
+describe('UT-1263 向きの無いボリュームは開いても足さず未保存の印も立てないが、保存するときは orientation horizontal を name の次に足して書き、値と印はそのまま', () => {
+  it('UT-1263 1〜3', async () => {
+    const { pointCloud, panorama, ...rest } = VOLUME;
+    const NO = (id: string) => ({ ...rest, id, pointCloud, panorama });
+    const VERT = { id: 'vc', name: 'c', orientation: 'vertical', plane: { origin: [1, 2], headingDeg: 30 }, shape: VOLUME.shape, zBottom: -0.1, zTop: 0.1, pointCloud, panorama };
+    const HOR = { id: 'vh', name: 'h', orientation: 'horizontal', shape: VOLUME.shape, zBottom: 0, zTop: 1, pointCloud, panorama };
+    const OPENED = { version: 2, source: SOURCE, volumes: [NO('va'), NO('vb'), VERT, HOR], masks2d: [{ id: 'm', target: { dataset: 'd', index: 0 }, shape: { type: 'rect', latMin: 0, latMax: 1, lonMin: 0, lonMax: 1 } }], export: {} };
+    const before = JSON.stringify(OPENED);
+    const { deps, calls } = fakeProjectDeps();
+    const store = new ProjectStore(deps);
+    store.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: OPENED, migration: null }, '/d/s.bundle', SOURCE);
+    // 1. 開いただけでは足さない。
+    expect(store.dirty()).toBe(false);
+    expect((store.value() as typeof OPENED).volumes.map((v) => 'orientation' in v)).toEqual([false, false, true, true]);
+    // 2. 名前を変えて保存すると、書く値の向きの無いボリュームに horizontal が name の次に入る。
+    const renamed = { ...OPENED, volumes: OPENED.volumes.map((v) => (v.id === 'va' ? { ...v, name: 'renamed' } : v)) };
+    store.setValue(renamed);
+    expect(store.dirty()).toBe(true);
+    expect(await store.save()).toBe(true);
+    const written = calls.filter((c) => c.name === 'projectSave').map((c) => (c.args[0] as { value: typeof OPENED }).value);
+    expect(written).toHaveLength(1);
+    const vols = written[0]!.volumes as Record<string, unknown>[];
+    expect(vols.map((v) => v['orientation'])).toEqual(['horizontal', 'horizontal', 'vertical', 'horizontal']);
+    expect(vols.map((v) => Object.keys(v))).toEqual([
+      ['id', 'name', 'orientation', 'shape', 'zBottom', 'zTop', 'pointCloud', 'panorama'],
+      ['id', 'name', 'orientation', 'shape', 'zBottom', 'zTop', 'pointCloud', 'panorama'],
+      Object.keys(VERT),
+      Object.keys(HOR),
+    ]);
+    expect(vols[0]!['name']).toBe('renamed');
+    expect(vols.slice(2)).toEqual([VERT, HOR]);
+    expect(written[0]!.masks2d).toEqual(OPENED.masks2d);
+    // 3. 保存した後も今の値は変えず(取り消しの履歴と食い違わせない)、未保存の印は外れる。開いた値も書き換えない。
+    expect(store.value()).toEqual(renamed);
+    expect(store.dirty()).toBe(false);
+    expect(JSON.stringify(OPENED)).toBe(before);
+  });
+});
+
+describe('UT-1264 withVolumeOrientation: 向きの無いボリュームにだけ horizontal を足し(name が無ければ id の次)、ほかは同じ参照のまま返し、入力を変えない', () => {
+  it('UT-1264 a〜e', () => {
+    // a. ボリュームの列を持たない値はそのまま返す。
+    for (const v of [null, 1, 'x', [], { volumes: 'x' }, { version: 2 }]) expect(withVolumeOrientation(v)).toBe(v);
+    // b. 全部が向きを持つなら同じ参照。
+    const full = { version: 2, volumes: [{ id: 'a', orientation: 'horizontal' }] };
+    expect(withVolumeOrientation(full)).toBe(full);
+    // c. name の無いボリュームは id の次、id も無ければ先頭。
+    const input = { version: 2, volumes: [{ id: 'a', shape: 1 }, { shape: 2 }, { id: 'c', name: 'n', orientation: 'vertical', plane: {} }], masks2d: [] };
+    const frozen = JSON.stringify(input);
+    const out = withVolumeOrientation(input) as typeof input;
+    expect(out.volumes.map((v) => Object.keys(v))).toEqual([['id', 'orientation', 'shape'], ['orientation', 'shape'], ['id', 'name', 'orientation', 'plane']]);
+    // d. 向きを持つボリュームと、ボリューム以外の項目は同じ参照。
+    expect(out.volumes[2]).toBe(input.volumes[2]);
+    expect(out.masks2d).toBe(input.masks2d);
+    // e. 入力は変えない。
+    expect(JSON.stringify(input)).toBe(frozen);
   });
 });

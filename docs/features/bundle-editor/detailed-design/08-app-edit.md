@@ -206,7 +206,7 @@ stateDiagram-v2
 - `EditLayer`: ボリュームの辺・面・ハンドル、2D マスクの輪郭、置いている途中の図形、回転の案内の円。点群の裏の判定は §4.43。
 - 置いている途中の図形・ハンドル・案内の円は `transparent: true`・`depthTest: false` で描く。three は不透明の組を透明の組より先に描き(`renderOrder` は組の中の順だけ)、パノラマの面(`PanoNode`)は透明の組なので、不透明の線は上から塗られて消える。
 - 辺と案内の円は examples の `LineSegments2` + `LineMaterial`(太さは px、破線は `dashed`)で描く。`resolution` は `beforeEachRender` で合わせ、破線の長さ(ワールドの単位)は作り直す時に 1 px あたりの長さで換算する。
-- ハンドルと点は形ごとに 1 つの `Points` + `PointsMaterial`(`sizeAttenuation: false`、`map` は `edit-icons.ts` が canvas に描いた形)で描く。`Sprite` は px で一定に保つのに大きさを毎回求め直す必要があるので採らない。
+- ハンドルと点は形ごとに 1 つの `Points` + `PointsMaterial`(`sizeAttenuation: false`、`size` は `iconSidePx`、`map` は `edit-icons.ts` の `NoColorSpace` の形)で描く。`Sprite` は px で一定に保つのに大きさを毎回求め直す必要があるので採らない。
 - カーソルは `ViewController` の 1 か所で、回転のハンドル > マーカー > 既定の順に決める(別々に書くと互いに消し合う)。
 - 値の札は `Viewport` が canvas に重ねた DOM に出し、`ViewController` が `EditViewDeps` の口で中身と位置を渡す(three で文字を描くと値ごとにテクスチャを作り直すため)。
 - `OverlayLayer`: 区画と同じ割り当ての `CanvasTexture` を背景の球・立方体の内側に重ね、区分の矩形を塗り、区分の境目の画素を輪郭にする。2D マスクの塗りもこの層に描く(重ね表示と 2D マスクの塗りを書き出しと同じ画素の判定から作るため、three の図形では描かない)。層の位置は、描くたびにその直前にカメラの位置へ置く(04-05 §4.23 の `beforeEachRender`。次のフレームは求めないので、止まっている間は描かない)。

@@ -226,5 +226,5 @@ updated: 2026-11-01
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-31(04 の総合試験の再実施 17 件・devcontainer): pass 15(ST-40・49・P10 M6 171 秒/VLX 242 秒・P13・P15・P16・P17 新設ほか)・blocked 2(ST-38 は機器を囲う操作が再現できず、ST-42 は VLX の判定 (4) が未確認。ほかは合格)。前回の不合格 4 件は解消、Windows の実機 5 件は blocked のまま。ファイル全体は pass 70・fail 0・blocked 18
+- 最終実施: 2026-11-01(a5e920abb・devcontainer、GPU は RTX 4090): CLI の ST-1・2・3・4・8・O1・P1 と GPU の ST-P9・P19 が pass、ST-P20 が fail(エッジ ON の p95 50〜67 ms)。ほか新規 27 件(ST-55〜81・O17)は script が無く未実施、前回 pass 約 70 件は再実施せず。
 - 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)(記録は結果ファイルの meta.last_run)

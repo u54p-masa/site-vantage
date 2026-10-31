@@ -30,6 +30,8 @@ export const ARC_HIT_PX = 6;
 export const AXIS_HIT_PX = 6;
 /** 軸と視線のなす角の余弦の絶対値がこれを超える線・面の丸はドラッグで動かさない。 */
 export const PARALLEL_COS = 0.995;
+/** 真横から見る円弧: 回す軸と箱の中心からカメラへの向きのなす角の余弦の絶対値がこれ未満なら置かない(PARALLEL_COS と同じ 5.7° を垂直の側で取る)。 */
+export const EDGE_ON_COS = Math.sqrt(1 - PARALLEL_COS * PARALLEL_COS);
 /** 円弧を折れ線にする分割数。 */
 const ARC_SEGMENTS = 16;
 
@@ -150,6 +152,7 @@ const AXES = [0, 1, 2] as const;
 /**
  * ハンドルの置き方。面の丸は 6 面の中心、軸の線は箱の中心を通り各軸に沿って両端の面の中心まで、回転の円弧は箱の中心を中心に軸に垂直な面の上に、
  * 画面で半径 70 px になる長さ(arcRadius m)で、カメラ側(eye は箱の中心からカメラの方への向き)の象限に 90° 置く。
+ * 回す軸と eye がほぼ垂直(EDGE_ON_COS)な円弧は真横から見えて線に潰れるので置かない。
  */
 export function cropHandles(box: CropBox, eye: Vec3, arcRadius: number): PlacedCropHandle[] {
   const axes = cropAxes(box);
@@ -161,7 +164,10 @@ export function cropHandles(box: CropBox, eye: Vec3, arcRadius: number): PlacedC
     const h = box.size[axis] / 2;
     out.push({ handle: { kind: 'axis', axis }, points: [add(box.center, scale(axes[axis], -h)), add(box.center, scale(axes[axis], h))] });
   }
+  const eyeLength = Math.hypot(eye[0], eye[1], eye[2]);
   for (const axis of AXES) {
+    // 真横から見る円弧は画面で線に潰れ、同じ所の軸の線を当たりの順で奪う(回しても角が定まらない)ので置かない。
+    if (eyeLength > 0 && Math.abs(dot(axes[axis], eye)) / eyeLength < EDGE_ON_COS) continue;
     const u0 = axes[(axis + 1) % 3]!;
     const v0 = axes[(axis + 2) % 3]!;
     const u = dot(u0, eye) < 0 ? scale(u0, -1) : u0;

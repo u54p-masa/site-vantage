@@ -1021,3 +1021,36 @@ describe('UT-1036 ViewController は要約の始まりと refreshStyle で色の
     vi.useRealTimers();
   });
 });
+
+describe('UT-1230 点群表示から lookAtLatLon を呼ぶと、対象の地点のパノラマ表示へ入り、マスクの中心の方向を向く(今の地点でも別の地点でも点群のままにしない)', () => {
+  it('UT-1230 1. a 別の地点・b 今の地点', async () => {
+    const h = equirectHarness({ summary: eqSummaryOf([eqPano('P', [1, 0, 0, 0], 0), eqPano('Q', qz(-40), 1)]) });
+    try {
+      await h.open();
+      // a: 点群表示で別の地点 Q の 2D マスク(中心 (15, 35))へ。
+      h.nav.setMode('cloud');
+      h.controller.navigator.set({ ...h.controller.navigator.camera!, yaw: 120, pitch: -20 });
+      h.controller.lookAtLatLon('0/Q', 15, 35);
+      await h.settle();
+      const q = h.pending().find((r) => r.args.pano === '0/Q' && r.args.level === 0);
+      expect(q).toBeDefined();
+      await h.answer(q!);
+      expect([h.nav.mode(), h.nav.current()]).toEqual(['pano', '0/Q']);
+      // Q は z 軸まわり −40° なので、局所の経度 35 はサイトの水平の向き −5。点群のカメラの向き(120, −20)を引き継がない。
+      congruent(h.look.yaw, -5);
+      expect(h.look.pitch).toBeCloseTo(15, 6);
+      // b: 点群表示へ戻り(今の地点は Q のまま)、同じ Q の別の向き (−10, 80) へ。
+      h.nav.setMode('cloud');
+      expect([h.nav.mode(), h.nav.current()]).toEqual(['cloud', '0/Q']);
+      h.controller.lookAtLatLon('0/Q', -10, 80);
+      await h.settle();
+      const back = h.pending().find((r) => r.args.pano === '0/Q' && r.args.level === 0);
+      if (back !== undefined) await h.answer(back);
+      expect([h.nav.mode(), h.nav.current()]).toEqual(['pano', '0/Q']);
+      congruent(h.look.yaw, 40);
+      expect(h.look.pitch).toBeCloseTo(-10, 6);
+    } finally {
+      h.dispose();
+    }
+  });
+});

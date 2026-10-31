@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群表示の投影・向きのボタン・回り込み・表示の切り替えと点群表示での移動: 回転の中心・投影の切り替え・向きのボタン・当て方・回り込みの行とキー・ViewBar・ViewEngine のオルソのカメラ・配線 UT-800〜UT-811 / UT-W270・UT-W271。詳細設計 §2.16・§4.32・§4.33・§5.30・§5.31)。帯は UT-800〜UT-811 / UT-W270〜UT-W279。
+# test-unit.yml の分割パーツ(点群表示の投影・向きのボタン・回り込み・表示の切り替えと点群表示での移動: 回転の中心・投影の切り替え・向きのボタン・当て方・回り込みの行とキー・ViewBar・ViewEngine のオルソのカメラ・配線 UT-800〜UT-811・UT-1250・UT-1251 / UT-W270・UT-W271。詳細設計 §2.16・§4.32・§4.33・§5.30・§5.31)。帯は UT-800〜UT-811・UT-1250・UT-1251 / UT-W270〜UT-W279。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 座標と向き・比較の許容は app-cloud-camera.yml の冒頭と同じ。v(yaw, pitch) は向きの単位ベクトル。ViewController は ViewEngine・材質・LodSelector・MarkerLayer・CropLayer・ReaderClient・NavigationService・FloorService を、呼ばれた引数を記録する偽物にして直接作る。
 cases:
@@ -200,6 +200,39 @@ cases:
       2. b は注視点 (10, 0, 1.6)・位置 (5, 0, 1.6)。
       3. a・b は今の地点と最後のパノラマの地点が P、表示は点群のまま、FloorService への知らせが 1 回、move・panoLevel を求めない。
       4. c はどれも何も変えず何も呼ばない。
+
+  - id: UT-1250
+    type: blackbox
+    title: "パースペクティブへ戻すと、オルソの間にカメラも箱も変えていなければ切り替える前のカメラへ戻し、変えていればオルソの注視点と向きを保つ位置に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-preset.ts の backToPerspective"
+    design_ref: "detailed-design.md §4.33、functional-design.md §2.10.5"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: |-
+      一人称・位置 (1, 2, 1.5)・yaw 30・pitch −10・fov 90 を P とし、C (8, 6, 0)・箱なしでオルソへ切り替えた直後を O、控えを {P, O, 箱なし} とする。箱 B は中心 (8, 6, 0)・大きさ (10, 10, 3)・回転なし。a. O(値の同じ別の組も) b. P をオービット・注視点 B の中心にしたものを箱 B ありでオルソへ切り替え、控えと同じ組・同じ B で戻す c. O の注視点を (9, 6, 0) へ平行に動かした組 d. O の orthoHeight を半分にした組 e. O のまま今の箱が B(控えは箱なし) f. 控えの箱が B で今は箱なし g. 控えなし
+    expected: |-
+      1. a は P と全項目で等しい。b は切り替える前のオービットの組と等しい。
+      2. c は switchProjection(c, パースペクティブ, (9, 6, 0), 箱なし) と等しく、yaw 30・pitch −10・一人称・パースペクティブ。d は switchProjection(d, パースペクティブ, O の注視点, 箱なし) と等しい。
+      3. e はオービット・注視点 O の注視点。f は一人称。g は switchProjection(O, パースペクティブ, O の注視点, 箱なし) と等しい。
+
+  - id: UT-1251
+    type: blackbox
+    title: "パースペクティブ → オルソ → パースペクティブで、オルソの画面の中央に当たる点(カメラの背後の壁)によらず元のカメラへ戻り、オルソの間に動かしたときは注視点と向きを保つ位置に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts の setProjection"
+    design_ref: "detailed-design.md §5.31、functional-design.md §2.10.5"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: |-
+      位置 (0, 0, 1.5)・yaw 0・fov 90 で点群表示に入った組を A とする。画面の中央に当たる点を (10, 0, 1.5) にしてオルソへ切り替え、(−7, 0, 1.5)(背後の壁)にしてパースペクティブへ戻す。続けて (10, 0, 1.5) でオルソへ切り替え、カメラを注視点 (10, 3, 1.5)・位置 (0, 3, 1.5) へ平行に動かし、(−7, 0, 1.5) にして戻す。
+    expected: |-
+      1. 1 回目の戻りのカメラは A と全項目で等しい(修正前は位置 (−17, 0, 1.5))。
+      2. 2 回目はパースペクティブ・一人称・yaw 0・pitch 0・位置 (0, 3, 1.5)。
 
   - id: UT-W270
     type: whitebox

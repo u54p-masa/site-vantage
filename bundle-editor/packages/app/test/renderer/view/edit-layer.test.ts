@@ -1,11 +1,11 @@
-// renderer/view/edit-layer.ts(詳細設計 §4.27・§4.39・§4.43。test-unit/app-edit-draft.yml の UT-715、app-pano-equirect.yml の UT-W305、app-volume-occlusion.yml の UT-941・UT-942・UT-950、app-vertical-volume.yml の UT-1200・UT-1201)。
+// renderer/view/edit-layer.ts(詳細設計 §4.27・§4.39・§4.43。test-unit/app-edit-draft.yml の UT-715、app-pano-equirect.yml の UT-W305、app-volume-occlusion.yml の UT-941・UT-942・UT-950、app-vertical-volume.yml の UT-1200・UT-1201、app-edit-draft.yml の UT-1262)。
 // edit-icons.ts の canvas は空のテクスチャに差し替える(node に canvas が無いため)。
 import { describe, expect, it, vi } from 'vitest';
 import { Color, DoubleSide, LineSegments, Mesh, Points, PointsMaterial, Scene, ShaderMaterial, Texture, type Material, type Object3D } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import type { Mask2d, Vec3 } from '@bundle-editor/core/geometry';
-import { EDIT_COLORS } from '../../../src/renderer/edit/edit-look.ts';
+import { DRAFT_LOOK, EDIT_COLORS, HANDLE_LOOKS, iconSidePx, type PointLook } from '../../../src/renderer/edit/edit-look.ts';
 import { latLonPolylineToPlane } from '../../../src/renderer/view/equirect-plane.ts';
 import { A } from '../edit/fixtures.ts';
 import type { PlacedHandle } from '../../../src/renderer/edit/handles.ts';
@@ -340,5 +340,21 @@ describe('UT-1200 柱の辺と面は局所座標で組んでサイト座標に�
 describe('UT-1201 厚みの矢印の角は画面の 2 点の向きで、2 点の距離が 1 px 未満なら null', () => {
   it('UT-1201 1', () => {
     expect([axisScreenAngle([100, 100], [110, 100]), axisScreenAngle([100, 100], [100, 90]), axisScreenAngle([100, 100], [100.5, 100.5]), axisScreenAngle([100, 100], [101, 100])]).toEqual([0, -Math.PI / 2, null, 0]);
+  });
+});
+
+describe('UT-1262 ハンドルと置いている途中の点の Points の大きさは iconSidePx(見た目の表の幅・高さの大きい方に余白を足した四角。texture の一辺と同じ)', () => {
+  it('UT-1262 1', () => {
+    const side = (look: PointLook | null): number => iconSidePx(look as PointLook);
+    const sizes = (row: Partial<EditSceneState>): Set<number> => {
+      const layer = new EditLayer(new Scene());
+      layer.update({ ...base('pano'), ...row });
+      const out = new Set(drawn(layer).filter((o) => o instanceof Points).map((o) => ((o as Points).material as PointsMaterial).size));
+      layer.dispose();
+      return out;
+    };
+    expect(sizes(ROWS['handles']!)).toEqual(new Set([side(HANDLE_LOOKS.corner), side(HANDLE_LOOKS.height), side(HANDLE_LOOKS.rotate)]));
+    expect(sizes(ROWS['polygon']!)).toEqual(new Set([side(DRAFT_LOOK.point), side(DRAFT_LOOK.closable)]));
+    expect([side(HANDLE_LOOKS.corner), side(HANDLE_LOOKS.height), side(HANDLE_LOOKS.rotate), side(DRAFT_LOOK.closable)]).toEqual([20 + 8, 32 + 8, 32 + 8, 28 + 8]);
   });
 });

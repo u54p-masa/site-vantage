@@ -18,6 +18,7 @@ updated: 2026-10-31
 | 2. フロントエンド・UI 機能設計のうち CLI(2.1.〜2.5.) | [01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) |
 | 2. フロントエンド・UI 機能設計のうちデスクトップアプリ(2.6.〜2.16。2.8. を除く) | [02-app-ui.md](functional-design/02-app-ui.md) |
 | 2. フロントエンド・UI 機能設計のうちデータセットとパノラマの一覧(2.8.) | [09-dataset-list.md](functional-design/09-dataset-list.md) |
+| 2. フロントエンド・UI 機能設計のうち点群のクロップ(2.10.8.) | [11-cloud-crop.md](functional-design/11-cloud-crop.md) |
 | 2. フロントエンド・UI 機能設計のうちアプリの編集(2.17.〜2.27.) | [05-app-edit-ui.md](functional-design/05-app-edit-ui.md) |
 | 2. フロントエンド・UI 機能設計のうちパノラマの正距円筒の表示(2.28.) | [07-pano-equirect.md](functional-design/07-pano-equirect.md) |
 | 2. フロントエンド・UI 機能設計のうちデータセットごとの点群の表示(2.11.3.) | [08-cloud-dataset-visibility.md](functional-design/08-cloud-dataset-visibility.md) |

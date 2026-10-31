@@ -727,8 +727,8 @@ results:
   UT-899: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 2 本が全て合格（全体回 1557 本）"}
   UT-900: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-per-volume-settings で期待を版 2・ボリュームごとの処理・重なりの規則に改めた。名乗る試験が全て合格(全体回 1753 本)"}
   UT-901: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 3 本が全て合格（全体回 1557 本）"}
-  UT-902: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
-  UT-903: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
+  UT-902: {status: pass, date: 2026-11-01, note: "機能試験 FT-145 の修正で 0.06・5.04 を受ける側から外した(生の値で範囲を見るため。拒否は UT-1240 が見る)。名乗る試験 1 本が合格(全体回 1840 本)"}
+  UT-903: {status: pass, date: 2026-11-01, note: "機能試験 FT-149 の修正で 1.5 を拒否の側から外した(整数に丸めて 2。UT-1241 が見る)。名乗る試験 1 本が合格(全体回 1840 本)"}
   UT-904: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
   UT-905: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
   UT-906: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color で新設。名乗る試験 1 本が全て合格（全体回 1557 本）"}
@@ -887,7 +887,7 @@ results:
   UT-1106: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-per-volume-settings で新設。名乗る試験が全て合格(全体回 1753 本)"}
   UT-1107: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-per-volume-settings で新設。名乗る試験が全て合格(全体回 1753 本)"}
   UT-1108: {status: pass, date: 2026-11-01, note: "20261031-bundle-editor-vertical-volume で見出しと行に向きの列を足した。名乗る試験が全て合格(全体回 1836 本)"}
-  UT-1110: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-per-volume-settings で新設。名乗る試験が全て合格(全体回 1753 本)"}
+  UT-1110: {status: pass, date: 2026-11-01, note: "FT-145・FT-149 の修正で b に 0.05(拒否)、c を 12.6(13 を渡す)に替えた。修正前の読み方では 2・3 が落ちることを確認。名乗る試験が全て合格(全体回 1840 本)"}
   UT-1111: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-per-volume-settings で新設。名乗る試験が全て合格(全体回 1753 本)"}
   UT-1112: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-per-volume-settings で新設。名乗る試験が全て合格(全体回 1753 本)"}
   UT-1160: {status: pass, date: 2026-11-01, note: "20261031-bundle-editor-vertical-volume で新設。名乗る試験が全て合格(全体回 1836 本)"}
@@ -941,3 +941,15 @@ results:
   UT-1220: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-toolbar-overlap で新設。名乗る試験 4 本が合格(全体回 1804 本)。判定を > にする壊しで落ちることを確認"}
   UT-1221: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-toolbar-overlap で新設。名乗る試験 3 本が合格(全体回 1804 本)"}
   UT-1222: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-toolbar-overlap で新設。名乗る試験 2 本が合格(全体回 1804 本)。.corner の折り返しを外す壊しで落ちることを確認"}
+  UT-1230: {status: pass, date: 2026-11-01, note: "機能試験 FT-88・FT-143 の不合格(点群表示から写るパノラマ・2D マスクへ移るとパノラマへ切り替わらない)の修正で新設。修正前は Q の最下段を求めずに落ち、#enter の向きの持ち越しを外す壊しでも落ちることを確認(全体回 1840 本合格)"}
+  UT-1231: {status: pass, date: 2026-11-01, note: "機能試験 FT-142 の不合格(境目をつかんだ所で 3 px 跳ねる)の修正で新設。修正前は 243(期待 240)で落ちることを確認(全体回 1840 本合格)"}
+  UT-1240: {status: pass, date: 2026-11-01, note: "機能試験 FT-145 の不合格(0.05 が 0.1 として通った)の修正で新設。修正前(丸めてから範囲を見る)は 0.05・0.06・5.04 を受けて落ちることを確認(全体回 1840 本合格)"}
+  UT-1241: {status: pass, date: 2026-11-01, note: "機能試験 FT-149 の不合格(12.6 cm が拒まれた)の修正で新設。修正前(整数だけを受ける)は 12.6 を拒んで落ちることを確認(全体回 1840 本合格)"}
+  UT-1250: {status: pass, date: 2026-11-01, note: "総合試験 ST-60 の不合格(パースペクティブ → オルソ → パースペクティブで元に戻らない)の修正で新設。修正前は backToPerspective が無く落ち、箱の比較を外す壊しでも e で落ちることを確認(全体回 1852 本合格)"}
+  UT-1251: {status: pass, date: 2026-11-01, note: "総合試験 ST-60 の不合格の修正で新設。修正前は位置 (−17, 0, 1.5)(背後の点 −7 から d 10 離した所)で落ちることを確認(全体回 1852 本合格)"}
+  UT-1252: {status: pass, date: 2026-11-01, note: "総合試験 ST-59 の要確認(z の軸の線を中心の上側から掴めない)の修正で新設。修正前は 3 本の円弧を置き、中心の上で y の円弧に当たって落ちることを確認(全体回 1852 本合格)"}
+  UT-1260: {status: pass, date: 2026-11-01, note: "総合試験 ST-65・ST-66 の不合格(点・ハンドルの色が線形の値で暗い)の修正で新設。修正前(SRGBColorSpace)は colorSpace 'srgb' で落ちることを確認(全体回 1852 本合格)"}
+  UT-1261: {status: pass, date: 2026-11-01, note: "総合試験 ST-65・ST-66 の不合格(点・ハンドルが小さい)の修正で新設。写しで旧い寸法(矢印の幅 −1・円弧の半径 −6)へ壊すと 1・2 が落ちることを確認(全体回 1852 本合格)"}
+  UT-1262: {status: pass, date: 2026-11-01, note: "総合試験 ST-65・ST-66 の不合格の修正で新設。修正前は iconSidePx が無く落ちることを確認(全体回 1852 本合格)"}
+  UT-1263: {status: pass, date: 2026-11-01, note: "総合試験 ST-72 の不合格(向きの無いボリュームを保存しても orientation を書かない)の修正で新設。修正前は書く値の向きが undefined で落ちることを確認(全体回 1852 本合格)"}
+  UT-1264: {status: pass, date: 2026-11-01, note: "総合試験 ST-72 の不合格の修正で新設(withVolumeOrientation の枝)。修正前は関数が無く落ちることを確認(全体回 1852 本合格)"}

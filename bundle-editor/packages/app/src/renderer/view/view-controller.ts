@@ -17,7 +17,7 @@ import { firstPersonCamera, metersPerPx as cloudMetersPerPx, screenRay, sub as s
 import { isArrowKey, type ArrowKey } from './cloud-gesture.ts';
 import { arrowNeighbor, dblclickTarget } from './cloud-hop.ts';
 import { CloudNavigator } from './cloud-navigator.ts';
-import { orbitRowApply, orientButton, placeAround, placeDistance, rotationCenter, switchProjection, type OrientButton } from './cloud-preset.ts';
+import { backToPerspective, orbitRowApply, orientButton, placeAround, placeDistance, rotationCenter, switchProjection, type OrientButton, type OrthoEntry } from './cloud-preset.ts';
 import { ARC_RADIUS_PX, cropContains, cropHandles, cropInverse, dragCropBox, initialCropBox, pickCropHandle, projectCropHandles, type CropBox, type CropHandle, type Ray } from './crop-box.ts';
 import { CropLayer } from './crop-layer.ts';
 import type { LodSelector } from './lod-selector.ts';
@@ -186,6 +186,8 @@ export class ViewController {
   readonly #now: () => number;
   /** 点群表示を離れたときのカメラ(箱があるかオルソのときに戻す。§5.30)。 */
   #savedCloud: CloudCamera | null = null;
+  /** オルソへ切り替えた時の控え(パースペクティブへ戻すときに元のカメラへ戻すため。§5.31 の 1)。 */
+  #orthoEntry: OrthoEntry | null = null;
   #cropPress: CropPress | null = null;
   /** 点群表示からパノラマ表示へ入る途中(最下段を読んでいる間。点群の描画は残っている)。 */
   #leavingCloud = false;
@@ -467,8 +469,8 @@ export class ViewController {
     this.#deps.nav.hover.set(null);
     this.#deps.nav.panoError.set(null);
     this.#leavingCloud = false;
-    if (fromCloud) {
-      // 点群のカメラの水平の向きを引き継ぎ、上下は 0°。
+    if (fromCloud && this.#pendingCenter?.key !== pano.key) {
+      // 点群のカメラの水平の向きを引き継ぎ、上下は 0°(一覧から移るときは lookAtLatLon が決めた向きのまま)。
       this.#look.setYaw(this.#nav.camera?.yaw ?? this.#look.yaw);
       this.#look.setPitch(0);
     }
@@ -833,15 +835,9 @@ export class ViewController {
     if (mode === 'pano') {
       const key = nav.lastPano() ?? firstPanorama(this.#summary?.panoramas ?? [])?.key;
       if (key === undefined || key === null) return;
-      // 点群 → パノラマ(§5.30): 今の状態を控え、材質のクロップを外し、CropLayer を隠し、描くカメラをパースペクティブにしてから入る。
-      // 箱・投影の選択(CloudViewService)はそのまま残す。
-      this.#savedCloud = this.#nav.camera;
-      this.#nav.invalidate();
-      this.#cropPress = null;
-      this.#cloud.setCrop(null);
-      this.#cropLayer.setVisible(false);
-      this.#engine.cameras.setOrtho(false);
-      this.#leavingCloud = true;
+      this.#prepareLeaveCloud();
+      // 切り替えのボタンからは点群のカメラの向きで入る(一覧から移る途中の向きの持ち越しを当てない)。
+      this.#pendingCenter = null;
       this.#movePano(key);
       return;
     }
@@ -881,6 +877,8 @@ export class ViewController {
       if (view.projection() === 'ortho') next = switchProjection(next, 'ortho', rotationCenter(next, null, null), view.crop() !== null);
       else if (view.crop() !== null) next = { ...next, control: 'orbit', target: view.crop()!.center };
       this.#nav.set(next);
+      // 新しく置いたので、前にオルソへ切り替えた時の控えは使わない。
+      this.#orthoEntry = null;
     }
     this.#savedCloud = null;
     this.#applyCrop();
@@ -895,6 +893,22 @@ export class ViewController {
     this.#engine.renderer.setClearColor(0x202124);
     this.#onCloudCameraMoved();
     this.#engine.requestRender();
+  }
+
+  /**
+   * 点群 → パノラマ(§5.30)の下ごしらえ: 今の状態を控え、材質のクロップを外し、CropLayer を隠し、描くカメラをパースペクティブにする。
+   * 箱・投影の選択(CloudViewService)はそのまま残す。点群表示でなければ何もせず false。
+   */
+  #prepareLeaveCloud(): boolean {
+    if (this.#deps.nav.mode() !== 'cloud') return false;
+    this.#savedCloud = this.#nav.camera;
+    this.#nav.invalidate();
+    this.#cropPress = null;
+    this.#cloud.setCrop(null);
+    this.#cropLayer.setVisible(false);
+    this.#engine.cameras.setOrtho(false);
+    this.#leavingCloud = true;
+    return true;
   }
 
   #leaveCloud(): void {
@@ -1937,6 +1951,12 @@ export class ViewController {
         this.refreshEdit();
       }
       this.#engine.requestRender();
+    } else if (this.#deps.nav.mode() === 'cloud') {
+      // 点群表示からは(今の地点でも)その地点のパノラマ表示へ入る(機能設計 §2.22・§2.23)。点群のカメラの向きでなく、上で決めた向きで入る。
+      const target = this.#byKey.get(key);
+      if (target === undefined || !target.hasNvr || !this.#prepareLeaveCloud()) return;
+      this.#pendingCenter = { key, lat, lon };
+      this.#movePano(key);
     } else {
       // 別の地点なら、中心を移動先の #enter まで持ち越して地点の移動の合わせ直しの代わりに当てる。
       this.#pendingCenter = { key, lat, lon };
@@ -1957,13 +1977,19 @@ export class ViewController {
     return rotationCenter(cam, box?.center ?? null, box === null ? this.#centerPoint() : null);
   }
 
-  /** 投影を切り替える(§5.31 の 1)。中心と画面に入る範囲を保ち、描くカメラを替え、LOD をすぐ選び直す。 */
+  /**
+   * 投影を切り替える(§5.31 の 1)。中心と画面に入る範囲を保ち、描くカメラを替え、LOD をすぐ選び直す。
+   * パースペクティブへ戻すときは、オルソの間に動かしていなければ切り替える前のカメラへ戻す(backToPerspective)。
+   */
   setProjection(projection: CloudProjection): void {
     const cam = this.#nav.camera;
     if (this.#deps.nav.mode() !== 'cloud' || cam === null || cam.projection === projection || this.#deps.cloudView.orbitRow() !== null) return;
-    const next = switchProjection(cam, projection, this.#rotationCenter(cam), this.#deps.cloudView.crop() !== null);
+    const box = this.#deps.cloudView.crop();
+    const next = projection === 'ortho' ? switchProjection(cam, 'ortho', this.#rotationCenter(cam), box !== null) : backToPerspective(cam, this.#orthoEntry, box);
     this.#deps.cloudView.projection.set(projection);
     this.#nav.set(next);
+    const placed = this.#nav.camera;
+    this.#orthoEntry = projection === 'ortho' && placed !== null ? { perspective: cam, ortho: placed, box } : null;
     this.#engine.cameras.setOrtho(projection === 'ortho');
     this.#onCloudCameraMoved(true);
   }

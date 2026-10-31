@@ -1,7 +1,9 @@
-// renderer/view/cloud-preset.ts(詳細設計 §4.33。test-unit/app-cloud-view.yml の UT-801〜UT-806・UT-W270・UT-W271)。
+// renderer/view/cloud-preset.ts(詳細設計 §4.33。test-unit/app-cloud-view.yml の UT-801〜UT-806・UT-W270・UT-W271・UT-1250・UT-1251)。
 import { describe, expect, it } from 'vitest';
 import { direction, length, sub, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
-import { orbitRowApply, orbitRowKeyAction, orientButton, placeAround, placeDistance, rotationCenter, switchProjection, type OrbitRow, type RowFocus } from '../../../src/renderer/view/cloud-preset.ts';
+import { backToPerspective, orbitRowApply, orbitRowKeyAction, orientButton, placeAround, placeDistance, rotationCenter, switchProjection, type OrbitRow, type RowFocus } from '../../../src/renderer/view/cloud-preset.ts';
+import type { CropBox } from '../../../src/renderer/view/crop-box.ts';
+import { controllerHarness } from './view-harness.ts';
 import type { Vec3 } from '../../../src/shared/pano-geometry.ts';
 
 const near = (a: number, b: number, eps = 1e-6): void => expect(Math.abs(a - b)).toBeLessThanOrEqual(eps);
@@ -153,5 +155,56 @@ describe('UT-W271 回り込みの行のキーの残りの枝: 行の外にフォ
     expect(orbitRowKeyAction('Tab', false, 'outside')).toEqual({ kind: 'cycle', to: 'slider' });
     expect(orbitRowKeyAction('Tab', true, 'outside')).toEqual({ kind: 'cycle', to: 'ok' });
     expect(orbitRowKeyAction('Escape', true, 'slider')).toEqual({ kind: 'close' });
+  });
+});
+
+describe('UT-1250 パースペクティブへ戻すと、オルソの間に動かしていなければ切り替える前のカメラへ戻し、動かしていれば注視点と向きを保つ位置に置く', () => {
+  const before = cam({ position: [1, 2, 1.5], yaw: 30, pitch: -10, target: [1, 2, 1.5] });
+  const ortho = switchProjection(before, 'ortho', [8, 6, 0], false);
+  const B: CropBox = { center: [8, 6, 0], size: [10, 10, 3], rotation: [1, 0, 0, 0] };
+  it('UT-1250 1. 動かしていない(値の同じ別の組でもよい)', () => {
+    expect(backToPerspective(ortho, { perspective: before, ortho, box: null }, null)).toEqual(before);
+    expect(backToPerspective({ ...ortho, position: [...ortho.position] as Vec3 }, { perspective: before, ortho, box: null }, null)).toEqual(before);
+    const withBox = { ...before, control: 'orbit' as const, target: B.center };
+    const o2 = switchProjection(withBox, 'ortho', B.center, true);
+    expect(backToPerspective(o2, { perspective: withBox, ortho: o2, box: B }, B)).toEqual(withBox);
+  });
+  it('UT-1250 2. 動かした・箱が変わった・控えが無い', () => {
+    const moved = { ...ortho, target: [9, 6, 0] as Vec3, position: sub([9, 6, 0], sub(ortho.target, ortho.position)) };
+    const a = backToPerspective(moved, { perspective: before, ortho, box: null }, null);
+    expect(a).toEqual(switchProjection(moved, 'perspective', [9, 6, 0], false));
+    expect([a.yaw, a.pitch, a.control, a.projection]).toEqual([30, -10, 'firstPerson', 'perspective']);
+    const zoomed = { ...ortho, orthoHeight: ortho.orthoHeight / 2 };
+    expect(backToPerspective(zoomed, { perspective: before, ortho, box: null }, null)).toEqual(switchProjection(zoomed, 'perspective', ortho.target, false));
+    // 箱を出した(箱の有無が変わった)ときは、カメラが同じでも戻さず、注視点の周りのオービットにする。
+    const c = backToPerspective(ortho, { perspective: before, ortho, box: null }, B);
+    expect([c.control, c.target]).toEqual(['orbit', ortho.target]);
+    expect(backToPerspective(ortho, { perspective: { ...before, control: 'orbit', target: B.center }, ortho, box: B }, null).control).toBe('firstPerson');
+    expect(backToPerspective(ortho, null, null)).toEqual(switchProjection(ortho, 'perspective', ortho.target, false));
+  });
+});
+
+describe('UT-1251 パースペクティブ → オルソ → パースペクティブで、オルソの画面の中央に当たる点(背後の壁)によらず元のカメラへ戻る', () => {
+  it('UT-1251 1・2', () => {
+    const h = controllerHarness();
+    h.enterCloud({ position: [0, 0, 1.5], yaw: 0, fov: 90 });
+    const A = h.camera();
+    h.setPick([10, 0, 1.5]);
+    h.controller.setProjection('ortho');
+    // オルソは近い面が −10,000 m なので、中央に当たる点はカメラの背後の壁になりうる。
+    h.setPick([-7, 0, 1.5]);
+    h.controller.setProjection('perspective');
+    expect(h.camera()).toEqual(A);
+    // オルソの間に注視点を動かしたら、注視点と向きを保ち d = h ÷ (2 tan(θ/2)) の所に置く(中央に当たる点は使わない)。
+    h.setPick([10, 0, 1.5]);
+    h.controller.setProjection('ortho');
+    const o = h.camera();
+    h.setCamera({ ...o, target: [10, 3, 1.5], position: [0, 3, 1.5] });
+    h.setPick([-7, 0, 1.5]);
+    h.controller.setProjection('perspective');
+    const c = h.camera();
+    expect([c.projection, c.control, c.yaw, c.pitch]).toEqual(['perspective', 'firstPerson', 0, 0]);
+    nearV(c.position, [0, 3, 1.5]);
+    h.dispose();
   });
 });

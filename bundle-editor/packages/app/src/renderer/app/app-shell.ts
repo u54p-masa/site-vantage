@@ -111,11 +111,13 @@ export class AppShell {
     e.preventDefault();
     const target = e.target as HTMLElement;
     target.setPointerCapture(e.pointerId);
+    // 押した位置と境目の上端のずれを保ち、境目を動かした量だけ動かす(つかんだ所で跳ねない)。
+    const grab = e.clientY - target.getBoundingClientRect().top;
     const move = (ev: PointerEvent): void => {
       const rect = center.getBoundingClientRect();
       const usable = rect.height - SPLITTER_PX;
       if (usable <= 2 * MIN_PANE_PX) return;
-      const mapPx = Math.min(Math.max(rect.bottom - ev.clientY, MIN_PANE_PX), usable - MIN_PANE_PX);
+      const mapPx = Math.min(Math.max(rect.bottom - (ev.clientY - grab) - SPLITTER_PX, MIN_PANE_PX), usable - MIN_PANE_PX);
       this.mapRatio.set(mapPx / usable);
     };
     const up = (): void => {
@@ -142,9 +144,10 @@ export class AppShell {
     e.preventDefault();
     const target = e.target as HTMLElement;
     target.setPointerCapture(e.pointerId);
+    const grab = e.clientY - target.getBoundingClientRect().top;
     const move = (ev: PointerEvent): void => {
       const rect = left.getBoundingClientRect();
-      const r = topPaneRatio(ev.clientY, rect.top, rect.height, SPLITTER_PX, MIN_LIST_PX);
+      const r = topPaneRatio(ev.clientY, rect.top, rect.height, SPLITTER_PX, MIN_LIST_PX, grab);
       if (r !== null) this.listRatio.set(r);
     };
     const up = (): void => {
