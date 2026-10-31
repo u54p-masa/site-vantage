@@ -36,6 +36,7 @@ flow: spec-first
 
 上流での決定(2026-10-31。`interactive: false` と「可能な限り推奨で続けて」により推奨案で決めた):
 
+- **変更(2026-10-31 ユーザー指示「Node を別途入れずに、単純に exe 1 本の形にしたい」)**: 配布物は zip ではなく自己展開の exe 1 本(ポータブル。起動のたびに一時フォルダへ展開)。組み立ては electron-builder の portable ターゲット(NSIS。開発用の依存として足す)で、wine が要らないよう exe の版の情報・アイコンの書き換えと署名はしない。以下の「zip」「新しい依存を足さない」はこの変更で置き換わる。
 - 道具: 新しい依存(electron-builder・@electron/packager)を足さず、自前のスクリプト 1 本で組み立てる。公式の Electron の win32-x64 の zip と Node の win-x64 の zip を取得し、公式の SHASUMS256 で照合してから使う。取得物は gitignore したキャッシュに置いて再利用する。exe の名前は `bundle-editor.exe` に替えるが、アイコンと版の情報は書き換えない(書き換えは wine が要るため。後で要れば別タスク)。
 - 置き方: アプリ・CLI・core の dist と本番の依存(Windows x64 用の sharp を含む)を resources の下に asar にせず置き、Node は resources の下の決まった場所に置く。Linux 用の sharp のバイナリは入れない。
 - 見つけ方: `NodeLocator` は `BUNDLE_EDITOR_NODE` → 配布物に同梱の Node(パッケージとして起こしたときだけ)→ `PATH` の順。同梱の Node も 22.18 以上の確かめを通す。CLI の入口も配布物の中のものを使う。
