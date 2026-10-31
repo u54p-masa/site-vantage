@@ -261,7 +261,7 @@ results:
   UT-526: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-527: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-528: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-529: {status: pass, date: 2026-10-30, note: "期待を直した版(20261029-04)で再実施。名乗る試験 1 本が全て合格"}
+  UT-529: {status: untested}
   UT-530: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-531: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
   UT-532: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
@@ -353,7 +353,7 @@ results:
   UT-428: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 2 本が全て合格"}
   UT-429: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-430: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-431: {status: pass, date: 2026-10-30, note: "期待を直した版(20261029-04)で再実施。名乗る試験 1 本が全て合格"}
+  UT-431: {status: untested}
   UT-432: {status: pass, date: 2026-10-30, note: "期待を直した版(20261029-04)で再実施。名乗る試験 2 本が全て合格"}
   UT-433: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-W105: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -401,7 +401,7 @@ results:
   UT-579: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
   UT-580: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-581: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 3 本が全て合格"}
-  UT-582: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
+  UT-582: {status: untested}
   UT-583: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-584: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-585: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -497,3 +497,32 @@ results:
   UT-W191: {status: pass, date: 2026-10-30, note: "回帰・カバレッジ補強で足したケース。名乗る試験 3 本が全て合格"}
   UT-672: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の失敗側の古い世代の判定)を塞ぐために足したケース。名乗る試験 2 本が全て合格。判定を外すと 2 本とも落ちることを実測"}
   UT-673: {status: pass, date: 2026-10-30, note: "受け皿の穴(overlay.service.ts の signatureOf の value === null)を塞ぐために足したケース。名乗る試験 1 本が合格。判定を外すと TypeError で落ちることを実測"}
+  UT-680: {status: untested}
+  UT-681: {status: untested}
+  UT-682: {status: untested}
+  UT-683: {status: untested}
+  UT-684: {status: untested}
+  UT-685: {status: untested}
+  UT-686: {status: untested}
+  UT-687: {status: untested}
+  UT-688: {status: untested}
+  UT-689: {status: untested}
+  UT-690: {status: untested}
+  UT-691: {status: untested}
+  UT-692: {status: untested}
+  UT-693: {status: untested}
+  UT-694: {status: untested}
+  UT-695: {status: untested}
+  UT-696: {status: untested}
+  UT-697: {status: untested}
+  UT-698: {status: untested}
+  UT-699: {status: untested}
+  UT-700: {status: untested}
+  UT-701: {status: untested}
+  UT-702: {status: untested}
+  UT-703: {status: untested}
+  UT-W210: {status: untested}
+  UT-W211: {status: untested}
+  UT-W212: {status: untested}
+  UT-W213: {status: untested}
+  UT-W214: {status: untested}

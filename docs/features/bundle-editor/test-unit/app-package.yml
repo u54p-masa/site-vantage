@@ -1,0 +1,467 @@
+# test-unit.yml の分割パーツ(配布物 Windows x64: 組み立ての部品 fetch・stage・builder-config・verify、入口から切り出した読み方、出自の記録、Node の見つけ方の同梱の段、版の表示の口と文言、配布物向けの辞書キー UT-680〜UT-703 / UT-W210〜UT-W214。帯は UT-680〜UT-719 / UT-W210〜UT-W219。詳細設計 §1.11・§1.12・§2.13〜§2.15・§3.17〜§3.19・§4.30・§4.31・§5.28・§5.29)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 組み立ての部品は外の世界(fetch・子プロセス・時計・git)を引数で受けるので偽物を渡し、ネットワークにも Windows にも触れない。ファイルは試験ごとの一時フォルダに合成する(詳細設計 §5.29)。PE の合成は「先頭 MZ・0x3C に e_lfanew 0x80・0x80 に PE\0\0・続く 2 バイトに machine(LE)」のヘッダに埋め草を続けたもの。
+# L は UT-684 の合成ロック、G は UT-687 の正しい木(展開済みフォルダ・外側の exe・書庫の写し・Electron の zip・SHASUMS256・出自の記録の一式)。実際に exe を組み立てること・取得の実物は機能試験(詳細設計 §5.29 の末尾)。
+cases:
+  - id: UT-680
+    type: blackbox
+    title: "parseShasums は Node の区切り(空白 2 つ)と Electron の区切り(空白と *)の両方を読み、求める名前の hash を返し、名前が無ければ止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/fetch.ts parseShasums"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §1.12"
+    spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
+    implemented: false
+    input: |-
+      64 桁の 16 進 H1〜H4 で、本文 S = "H1  node-v22.23.4-win-x64.zip\nH2  win-x64/node.exe\nH3 *electron-v44.7.2-win32-x64.zip\nH4  node-v22.23.4-win-x64.zip.sig\n"。S から a. node-v22.23.4-win-x64.zip b. win-x64/node.exe c. electron-v44.7.2-win32-x64.zip d. node-v22.23.4-win-x64.7z(無い名前) e. win-x64(他の名前の頭) を求める
+    expected: |-
+      1. a は H1、b は H2、c は H3(H4 の行の名前と取り違えない)。
+      2. d・e は例外で止まり、例外の文言が求めた名前を含む。
+
+  - id: UT-681
+    type: blackbox
+    title: "ensureVerified は版のフォルダに無いものだけ取り、取った zip は .part に書いて照合が合ってから改名し、キャッシュに在る zip は取らずに照合し直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch.ts ensureVerified の取得とキャッシュ"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §3.17、detailed-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
+    implemented: false
+    input: |-
+      Electron の取得元 U(https://github.com/electron/electron/releases/download/v44.7.2/)、版のフォルダ C(一時フォルダ)、zip の名前 Z = electron-v44.7.2-win32-x64.zip、合成の zip のバイト列 B と、その sha256 を書いた SHASUMS256 の本文。fetch の偽物は呼ばれた URL を記録して本文を返す。a. C が空 b. a の直後にもう 1 度 c. C に SHASUMS256.txt だけが在る d. C に SHASUMS256.txt と、中身の違う Z.part(前回の途中)が在る
+    expected: |-
+      1. fetch の URL の列は a [U + "SHASUMS256.txt", U + Z]・b []・c [U + Z]・d [U + Z] と完全一致する。
+      2. どれも終わりに C のファイルの名前の集合が {SHASUMS256.txt, Z} と完全一致し(Z.part は残らない)、Z の中身は B とバイト一致する。
+
+  - id: UT-682
+    type: blackbox
+    title: "ensureVerified はキャッシュの zip が合わなければ取り直さずにパスと案内を出して止め、取った zip が合わなければ .part を消して止め、取得の失敗でも何も残さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch.ts ensureVerified の照合の失敗"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §3.17、detailed-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
+    implemented: false
+    input: |-
+      UT-681 の U・C・Z・B と SHASUMS256 で、a. C に SHASUMS256.txt と、B の 1 バイトを変えた Z が在る b. C に SHASUMS256.txt だけが在り、fetch は Z に B の 1 バイトを変えた本文を返す c. C が空で、fetch は Z で reject する d. C が空で、fetch は Z に HTTP 404 を返す
+    expected: |-
+      1. どれも例外で止まる。a の文言は C/Z のパスと「消してから流し直してください」の案内を含み、fetch を呼ばず、C/Z は元のバイト列のまま。
+      2. b・c・d の終わりの C のファイルの名前の集合は {SHASUMS256.txt}(Z も Z.part も無い)と完全一致し、Z の取得は 1 回だけ(取り直さない)。
+
+  - id: UT-683
+    type: blackbox
+    title: "readPeMachine は PE の machine を x64・x86・arm64・other に分け、PE でなければ null。nativeKind は ELF と Mach-O(32/64 の両エンディアンと fat)を見分ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts readPeMachine・nativeKind"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      a. 合成の PE で machine 0x8664・0x14c・0xaa64・0x1c0 b. 先頭が MZ でない(ZM)・0x80 が PE\0\1・全体が 0x40 バイト(0x80 に届かない)・全体が 2 バイト c. nativeKind に先頭 4 バイトが 7F 45 4C 46・FE ED FA CE・CE FA ED FE・FE ED FA CF・CF FA ED FE・CA FE BA BE のもの、合成の PE、"#!/b"、2 バイトのもの
+    expected: |-
+      1. a は順に x64・x86・arm64・other、b はどれも null。
+      2. c は ELF が 1 つ、Mach-O が 5 つで、合成の PE・"#!/b"・2 バイトはどちらでもない(ELF・Mach-O と見分けた集合が完全一致する)。
+
+  - id: UT-684
+    type: blackbox
+    title: "expectedPackages はロックから CLI の本番の依存を辿り、dev と win32・x64 に合わない項目を除き、入れ子・workspace のリンクの先も辿って置き場のパスへ写した集合を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts expectedPackages"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §2.13、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      合成ロック L の packages: packages/cli(dependencies @bundle-editor/core・a・d、devDependencies t)、packages/core(dependencies b・e・sharp)、packages/app(dependencies ng)、node_modules/@bundle-editor/core と node_modules/@bundle-editor/cli(link・resolved が packages/core・packages/cli)、node_modules/a(dependencies c)、node_modules/a/node_modules/c、node_modules/b(dependencies c)、node_modules/c、packages/cli/node_modules/d、packages/core/node_modules/e、node_modules/sharp(optionalDependencies @img/sharp-win32-x64・@img/sharp-linux-x64・@img/sharp-win32-arm64)、node_modules/@img/sharp-win32-x64(os [win32]・cpu [x64])、node_modules/@img/sharp-linux-x64(os [linux]・cpu [x64])、node_modules/@img/sharp-win32-arm64(os [win32]・cpu [arm64])、node_modules/t(dev 真)、node_modules/ng
+    expected: |-
+      1. 返す集合(resources/ からの相対パス)が {node_modules/@bundle-editor/core, node_modules/a, node_modules/a/node_modules/c, node_modules/b, node_modules/c, node_modules/sharp, node_modules/@img/sharp-win32-x64, cli/node_modules/d, node_modules/@bundle-editor/core/node_modules/e} と完全一致する(t・ng・sharp-linux-x64・sharp-win32-arm64・@bundle-editor/cli を含まない)。
+
+  - id: UT-685
+    type: blackbox
+    title: "findEmbedded は書庫の写しのバイト列が exe の先頭・途中・末尾に在ればその位置を返し、1 バイト違い・途中で切れたもの・signature だけの一致では null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts findEmbedded"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §5.28"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      書庫 A = 7z の signature(37 7A BC AF 27 1C)に乱数 4,096 バイトを続けたもの。exe の合成: a. A + 乱数 1,000 b. 乱数 1,000 + A + 乱数 1,000 c. 乱数 1,000 + A d. 乱数 1,000 + (A の 2,000 バイト目を変えたもの) + 乱数 1,000 e. 乱数 1,000 + A の先頭 4,000 バイト f. 乱数 100 + signature + 乱数 300 + A + 乱数 10(手前に signature だけの偽の候補)
+    expected: |-
+      1. a は 0、b は 1000、c は 1000、f は 406。
+      2. d・e は null。
+
+  - id: UT-686
+    type: blackbox
+    title: "listArchive は 7za l -slt の出力から書庫のファイルのパス・大きさ・CRC32 を読み、書庫そのものの欄とフォルダの行を除き、7za t も流す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts listArchive"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §5.28"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      子プロセスの偽物は引数を記録し、l -slt には次の出力を返す: 書庫の見出し(Path = x.7z・Type = 7z・Physical Size = 900)、"----------"、空行で区切った 3 つの塊 [Path = bundle-editor.exe・Folder = -・Size = 1000・Attributes = A・CRC = 0A1B2C3D]・[Path = resources/app・Folder = +・Size = 0・Attributes = D]・[Path = resources/app/package.json・Folder = -・Size = 120・Attributes = A・CRC = FFFFFFFF]。t には終了コード 0 を返す。書庫のパス /w/check/x.7z で listArchive を呼ぶ。
+    expected: |-
+      1. 返す列が [{bundle-editor.exe, 1000, 0x0A1B2C3D}, {resources/app/package.json, 120, 0xFFFFFFFF}] と完全一致する(書庫そのものと resources/app を含まない)。
+      2. 子プロセスの呼び出しの引数に l・-slt と t がそれぞれ /w/check/x.7z 付きで在る(7za の実行ファイルのパスは引数で受けたもの)。
+
+  - id: UT-687
+    type: blackbox
+    title: "verifyUnpacked・verifyArtifact は正しい木 G で外れ 0、依存・混入の箇条を 1 つずつ壊した木でその箇条だけが外れ、投げない"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts verifyUnpacked・verifyArtifact の依存と混入の箇条"
+    design_ref: "detailed-design.md §5.28、detailed-design.md §4.30、detailed-design.md §2.13、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      G: §2.13 の置き場どおりの win-unpacked(依存は L の集合、@img/sharp-win32-x64 の .node と core の .dll は PE x64)・外側の exe(PE x86 + 書庫の写し + 埋め草)・check/ の写し 1 つ・Electron の zip と SHASUMS256・出自の記録。7za の偽物の出力はそのときの win-unpacked から作る(書庫の箇条を巻き込まない)。G から 1 つずつ壊す: a. @img/sharp-linux-x64/package.json を足す b. node_modules/b を消す c. sharp の .node を PE x86 にする d. resources/app/dist/x.bin を ELF にする e. resources/cli/dist に Mach-O のファイルを足す f. win-unpacked にシンボリックリンクを足す g. resources/cli/dist/main.js.map を足す h. resources/node_modules/@bundle-editor/core/dist/index.d.ts を足す i. resources/app/dist/main/main.mjs を消す
+    expected: |-
+      1. G の外れの一覧は空。どの木でも例外を出さない。
+      2. 外れの各要素が属する §5.28 の 6 の箇条の集合は a・b・c {依存の集合と .node・.dll}、d・e・f {ELF・Mach-O・リンク}、g・h {map・d.ts}、i {app の置き場} と完全一致し、要素は壊したパスを示す。
+
+  - id: UT-688
+    type: blackbox
+    title: "verifyUnpacked・verifyArtifact は exe・node.exe・大きさ・書庫・出自の記録の箇条を 1 つずつ壊すとその箇条だけが外れ、2 つ壊せば両方を並べる(打ち切らない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts verifyUnpacked・verifyArtifact の exe・書庫・出自の箇条と大きさの上限"
+    design_ref: "detailed-design.md §5.28、detailed-design.md §4.30、detailed-design.md §3.17、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      UT-687 の G と、外側の exe の大きさ N。G から: a. 上限を N バイトと N − 1 バイト b. 外側の exe の machine を arm64 c. bundle-editor.exe の末尾 1 バイトを変える(PE x64 のまま) d. node.exe の末尾 1 バイトを変える(PE x64 のまま) e. check/ の写しを 0 個・2 個 f. 外側の exe から書庫の写しのバイト列を抜く g. 7za の偽物の出力の CRC を 1 つ変える h. 7za t の終了コードを 2 i. 出自の記録の commit を変える・JSON でなくする j. b と d を同時に
+    expected: |-
+      1. a の N は外れ 0、N − 1 は {外側の exe} だけ。b {外側の exe}、c {bundle-editor.exe}、d {node.exe}、e・f・g・h {書庫}、i {出自の記録}(外れの箇条の集合の完全一致)。
+      2. j は {外側の exe, node.exe} の両方を返す。
+
+  - id: UT-689
+    type: blackbox
+    title: "builderConfig は win の portable・x64 だけを対象にし、asar・署名と exe の書き換え・依存の作り直しを切り、Electron は照合した zip のフォルダから取り、fuses と後処理の口を設定しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/builder-config.ts builderConfig"
+    design_ref: "detailed-design.md §3.18、detailed-design.md §2.13、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
+    implemented: false
+    input: |-
+      作業フォルダ /w/.package/work、Electron の版 44.7.2、Electron のキャッシュ /w/.package/cache/electron/v44.7.2 で builderConfig を呼ぶ。
+    expected: |-
+      1. 対象は win の [{ target: portable, arch: [x64] }] だけ(mac・linux を持たない)。projectDir と directories.app は /w/.package/work/app、directories.output は /w/.package/work/out。
+      2. asar・win.signAndEditExecutable・forceCodeSigning・npmRebuild・nodeGypRebuild・buildDependenciesFromSource は false、publish は null、electronVersion は 44.7.2、electronDist は /w/.package/cache/electron/v44.7.2、executableName・productName は bundle-editor、portable.artifactName は bundle-editor-${version}-win-x64.${ext}。
+      3. extraResources の (from, to) の集合が {(resources/cli, cli), (resources/node_modules, node_modules), (resources/node, node), (resources/build-info.json, build-info.json)} と完全一致し(from は作業フォルダの下)、どれも filter が ['**/*']。
+      4. electronFuses・afterPack・afterSign・electronLanguages のキーを持たない。
+
+  - id: UT-690
+    type: blackbox
+    title: "artifactBuildCompleted は出力のフォルダの *-x64.nsis.7z を check/ へ写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/builder-config.ts builderConfig の artifactBuildCompleted"
+    design_ref: "detailed-design.md §3.18、detailed-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
+    implemented: false
+    input: |-
+      一時フォルダを作業フォルダにして builderConfig を作り、out/ に bundle-editor-0.4.0-x64.nsis.7z(乱数 1,000 バイト)と bundle-editor-0.4.0-win-x64.exe を置いて、exe のパスを持つ事象で artifactBuildCompleted を呼ぶ。
+    expected: |-
+      1. check/ のファイルの名前の集合が {bundle-editor-0.4.0-x64.nsis.7z} と完全一致し、中身は out/ のものとバイト一致する。out/ の 2 つはそのまま残る。
+
+  - id: UT-691
+    type: blackbox
+    title: "stageApp は組み立て用の package.json と dist の 4 つだけを写し、ソースマップ・型定義・tsbuildinfo と node_modules を写さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/stage.ts stageApp"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
+    implemented: false
+    input: |-
+      一時フォルダの packages/app に package.json(name @bundle-editor/app・version 0.4.0・dependencies と scripts あり)と、dist/main/main.mjs・main.mjs.map、dist/preload/preload.cjs、dist/reader/reader.mjs・reader.d.ts、dist/renderer/browser/index.html・app.tsbuildinfo、dist/other/x.js、node_modules/z/index.js を置いて stageApp を呼ぶ。
+    expected: |-
+      1. work/app のファイルの集合が {package.json, dist/main/main.mjs, dist/preload/preload.cjs, dist/reader/reader.mjs, dist/renderer/browser/index.html} と完全一致する。
+      2. 写した package.json が { name: bundle-editor, productName: bundle-editor, version: 0.4.0, type: module, main: dist/main/main.mjs } と深く等しい(キーの集合も一致)。
+
+  - id: UT-692
+    type: blackbox
+    title: "installWinDeps はルートのロックと 3 つのパッケージの package.json だけを同じ相対位置で写し、npm ci を CLI の本番の依存・win32・x64 に絞って流す"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/stage.ts installWinDeps"
+    design_ref: "detailed-design.md §4.30"
+    spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
+    implemented: false
+    input: |-
+      一時フォルダのリポジトリ R に package.json・package-lock.json・packages/{core,cli,app}/package.json と、packages/core/src/x.ts・node_modules/q/index.js を置き、子プロセスの偽物(引数と cwd を記録する)で a. 0 で終わる b. 1 で終わる
+    expected: |-
+      1. work/deps のファイルの集合が {package.json, package-lock.json, packages/core/package.json, packages/cli/package.json, packages/app/package.json} と完全一致する。
+      2. 子プロセスは 1 回で、cwd は work/deps、引数の列が npm の ci・--workspace=@bundle-editor/cli・--omit=dev・--os=win32・--cpu=x64・--ignore-scripts・--no-audit・--no-fund と完全一致する。
+      3. b は例外で止まる。
+
+  - id: UT-693
+    type: blackbox
+    title: "stageResources は依存を置き場へ写し、@bundle-editor のリンクは写さずに core の実物を置き、CLI の dist・Node の 2 ファイル・出自の記録を置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/stage.ts stageResources"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
+    implemented: false
+    input: |-
+      work/deps に node_modules/a/index.js・node_modules/.bin/a・node_modules/.package-lock.json・node_modules/@bundle-editor/core と cli(packages/core・packages/cli へのシンボリックリンク)・packages/cli/node_modules/d/index.js・packages/core/node_modules/e/index.js を作る。リポジトリ側に packages/core/package.json・dist/index.js・dist/index.d.ts・dist/index.js.map、packages/cli/package.json・dist/main.js・dist/main.js.map、取り出した node.exe・LICENSE、出自の記録の値を置いて stageResources を呼ぶ。
+    expected: |-
+      1. resources のファイルの集合が {node_modules/a/index.js, node_modules/@bundle-editor/core/package.json, node_modules/@bundle-editor/core/dist/index.js, node_modules/@bundle-editor/core/node_modules/e/index.js, cli/package.json, cli/dist/main.js, cli/node_modules/d/index.js, node/node.exe, node/LICENSE, build-info.json} と完全一致する。
+      2. resources の下にシンボリックリンクが 1 つも無く(lstat で見る)、node_modules/@bundle-editor の下は core だけ。node.exe はバイト一致し、build-info.json は parseBuildInfo で渡した値に読める。
+
+  - id: UT-694
+    type: blackbox
+    title: "出自の記録は git の HEAD・bundle-editor/ の下だけの汚れ・時計・版から作り、git が使えなければ止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package の出自の記録を作る部品(git・時計を引数で受ける)"
+    design_ref: "detailed-design.md §2.14、detailed-design.md §5.28"
+    spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
+    implemented: false
+    input: |-
+      git の偽物は引数を記録し、rev-parse HEAD に 40 桁の C と改行を返す。時計は 2026-10-31T03:04:05Z、版はアプリ 0.4.0・Electron 44.7.2・Node 22.23.4。status --porcelain に a. 空 b. " M bundle-editor/packages/app/x.ts\n" を返す c. git を起こせない(error) d. rev-parse が 128 で終わる
+    expected: |-
+      1. a の値が { name: bundle-editor, version: 0.4.0, commit: C, dirty: false, builtAt: '2026-10-31T03:04:05.000Z', electron: 44.7.2, node: 22.23.4, target: win32-x64 } と深く等しく、b は dirty だけが true。
+      2. status の引数は --porcelain に続けて -- bundle-editor で終わる(リポジトリ全体を見ない)。
+      3. c・d は例外で止まる。
+
+  - id: UT-695
+    type: blackbox
+    title: "入口の読み方: BUNDLE_EDITOR_PACKAGE_MAX_MB は既定 250 MiB で、正の整数でなければ止め、引数は --keep-work だけを受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "入口(package-win.ts)から切り出した引数と環境変数の読み方"
+    design_ref: "detailed-design.md §3.17、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/options.test.ts
+    implemented: false
+    input: |-
+      a. 環境変数なし・引数なし b. "1"・"250"・"4096" c. "0"・"-1"・"1.5"・"abc"・"10MB" d. 引数 ['--keep-work'] e. 引数 ['--keep'] と ['--keep-work', 'x']
+    expected: |-
+      1. 上限のバイト数は a 262,144,000、b 1,048,576・262,144,000・4,294,967,296。a・b の keepWork は偽、d は真。
+      2. c・e はどれも例外で止まる(e の文言は受けない引数を含む)。
+
+  - id: UT-696
+    type: blackbox
+    title: "parseBuildInfo は 8 つのキーが全部決めた型で在るときだけ値を返し、欠け・型違いは null、知らないキーは無視する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/build-info.ts parseBuildInfo"
+    design_ref: "detailed-design.md §2.14、detailed-design.md §1.11"
+    spec_file: bundle-editor/packages/app/test/shared/build-info.test.ts
+    implemented: false
+    input: |-
+      UT-694 の a の値 V(受ける形が文字列なら JSON の文字列にして渡す)。a. V b. V に extra: 1 を足す c. V から 8 つのキーを 1 つずつ抜いた 8 個 d. name 1・version null・commit 7・dirty "false"・builtAt 0・electron []・node {}・target true にした 8 個
+    expected: |-
+      1. a・b は null でなく、8 つのキーの値が V と等しい。
+      2. c・d の 16 個はどれも null(例外を出さない)。
+
+  - id: UT-697
+    type: blackbox
+    title: "build-info-reader はパッケージでなければ読まずに null、パッケージなら resourcesPath の build-info.json を読み、無い・壊れた・形の合わない記録は null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/build-info-reader.ts"
+    design_ref: "detailed-design.md §3.19、detailed-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/main/build-info-reader.test.ts
+    implemented: false
+    input: |-
+      一時フォルダ R を resourcesPath にする。a. isPackaged 偽で、R/build-info.json に V(UT-696)を置く b. isPackaged 真で同じ c. isPackaged 真で R に記録が無い d. 中身が "{" e. 中身が commit を欠いた JSON f. isPackaged 真で、読み取りの偽物が EACCES を投げる
+    expected: |-
+      1. a は null で、ファイルの読み取りを呼ばない(読み取りの偽物で見る)。b は V と同じ値。
+      2. c・d・e・f は null で、どれも例外を出さない。
+
+  - id: UT-698
+    type: blackbox
+    title: "Node の見つけ方の 3 段: BUNDLE_EDITOR_NODE → パッケージのときだけ同梱の Node → PATH。同梱が在るのに使えなければ PATH へ回らず、無ければ PATH へ回る"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/node-locator.ts NodeLocator の同梱の段"
+    design_ref: "detailed-design.md §4.31、detailed-design.md §4.29"
+    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    implemented: false
+    input: |-
+      platform win32・resourcesPath C:\r・PATH 'C:\p1'・PATHEXT '.EXE'・CLI の入口は在る。同梱 B = C:\r\node\node.exe、PATH の候補 P = C:\p1\node.EXE は在り、--version の偽物は呼ばれたパスを記録する。a. isPackaged 真・B が在って v22.23.4 b. 真・B が v22.17.0 c. 真・B を起こせない d. 真・B が無い(P は v22.18.0) e. 真・BUNDLE_EDITOR_NODE=C:\x\node.exe(在る、v22.18.0)・B も在る f. 偽・B が在る g. 真・B も P も無い h. platform linux・resourcesPath /r・PATH /p1・isPackaged 真・/r/node/node が在る
+    expected: |-
+      1. 結果は a ok(B)・b tooOld・c unlaunchable(どちらも path は B)・d ok(P)・e ok(C:\x\node.exe)・f ok(P)・g notFound・h ok(/r/node/node)。
+      2. --version を起こしたパスの列は a [B]・b [B]・c [B]・d [P]・e [C:\x\node.exe]・f [P]・g []・h [/r/node/node] と完全一致する(b・c は P を起こさない)。
+      3. f はファイルの有無を B について問わない。
+
+  - id: UT-699
+    type: blackbox
+    title: "失敗の NodeStatus には isPackaged が真のときだけ packaged: true を付け、偽ならそのキーを持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/node-locator.ts NodeLocator の失敗の形"
+    design_ref: "detailed-design.md §4.31、detailed-design.md §3.19"
+    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    implemented: false
+    input: |-
+      UT-698 の配置で、isPackaged 真と偽それぞれに a. どこにも Node が無い(notFound) b. 見つけた Node が v22.17.0(tooOld) c. Node は使えるが CLI の入口が無い(unlaunchable) d. Node が使える
+    expected: |-
+      1. 真の a・b・c は packaged: true を持ち、reason・version・path は偽の同じ場合の値と等しい。
+      2. 偽の a・b・c は packaged のキーを持たない(UT-582・UT-583・UT-584 の値と深く等しい)。d はどちらも { ok: true }。
+
+  - id: UT-700
+    type: blackbox
+    title: "メインは appInfo を be:app:info で信頼できる送り手にだけ返し、起動時に作った値をそのまま返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/ipc.ts の appInfo の口"
+    design_ref: "detailed-design.md §3.19、detailed-design.md §3.9"
+    spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
+    implemented: false
+    input: |-
+      AppInfo I1 = { version: 0.4.0, build: { commit: C, builtAt: '2026-10-31T03:04:05.000Z' } } と I2 = { version: 0.4.0, build: null } をそれぞれ渡して ipc を登録し、be:app:info を a. 信頼できる送り手から 2 回 b. フレームの URL が https://example.com/ の送り手から invoke する
+    expected: |-
+      1. a は 2 回とも渡した値(I1・I2)と深く等しい。b は拒否する。
+
+  - id: UT-701
+    type: blackbox
+    title: "AppInfoService は記録が無ければ view.appVersion、在れば view.appBuild を、コミットの先頭 7 桁と builtAt を地方時に直した日付で引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/app-info.service.ts AppInfoService"
+    design_ref: "detailed-design.md §3.19、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/renderer/services/app-info.service.test.ts
+    implemented: false
+    input: |-
+      bridge の偽物の appInfo と、キーと引数を記録する辞書の引き手で、C = 0123456789abcdef0123456789abcdef01234567。a. { version: 0.4.0, build: null } b. TZ=Asia/Tokyo で { 0.4.0, { C, builtAt: '2026-10-31T15:30:00.000Z' } } c. TZ=UTC で b と同じ
+    expected: |-
+      1. a は view.appVersion を { version: 0.4.0 } で引く。
+      2. b は view.appBuild を { version: 0.4.0, commit: 0123456, date: 2026-11-01 } で、c は date 2026-10-31 で引く(どちらも引数のキーの集合が {version, commit, date})。
+
+  - id: UT-702
+    type: blackbox
+    title: "Node の知らせの文言は packaged の有無で選び、状態の欄は nodeBundledUnusable か nodeNotFound、上のバーと道具の列は nodeBundledShort か nodeShort で、tooOld・path の添えはどちらにも続ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "Node の失敗の NodeStatus から状態の欄・上のバー・道具の列の文言のキーを選ぶ判定"
+    design_ref: "detailed-design.md §3.19"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: false
+    input: |-
+      キーと引数を記録する辞書の引き手で、NodeStatus a. { ok: false, reason: notFound } b. a に packaged: true c. { false, tooOld, version: v20.1.0 } d. c に packaged: true e. { false, unlaunchable, path: C:\r\node\node.exe, packaged: true } f. { ok: true }
+    expected: |-
+      1. 状態の欄の先頭のキーは a・c edit.nodeNotFound、b・d・e edit.nodeBundledUnusable。短い文言のキーは a・c edit.nodeShort、b・d・e edit.nodeBundledShort。
+      2. 添えのキーは c・d が edit.nodeTooOld { version: v20.1.0 }、e が edit.nodePath { path: C:\r\node\node.exe }、a・b は無し。f は Node の知らせも短い文言も出さない。
+
+  - id: UT-703
+    type: blackbox
+    title: "実物の辞書に配布物の 4 つのキーが在り、版の文言は差し込みの名前を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/i18n/ja.json の view.appVersion・view.appBuild・edit.nodeBundledUnusable・edit.nodeBundledShort"
+    design_ref: "detailed-design.md §3.19"
+    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    implemented: false
+    input: |-
+      join(process.cwd(), …) で packages/app/src/renderer/i18n/ja.json を読む。
+    expected: |-
+      1. 4 つのキーがどれも空でない文字列。
+      2. view.appVersion の差し込みの名前の集合が {version}、view.appBuild が {version, commit, date} と完全一致し、edit.nodeBundledUnusable・edit.nodeBundledShort は差し込みを持たない。
+
+  - id: UT-W210
+    type: whitebox
+    title: "ensureVerified の残りの枝: zip が在って SHASUMS256 が無いときは SHASUMS256 だけ取ってから照合する。parseShasums は空行と 64 桁でない行を読み飛ばす"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/fetch.ts の SHASUMS256 の有無と行の検査の枝"
+    design_ref: "detailed-design.md §4.30"
+    spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
+    implemented: false
+    input: |-
+      a. UT-681 の C に B の Z だけが在る b. a の Z を 1 バイト変えたもの c. parseShasums に空行・63 桁の hash の行(名前 Z)・正しい行(名前 Z、H1)を並べた本文 d. 63 桁の行だけの本文
+    expected: |-
+      1. a は fetch の URL の列が [U + "SHASUMS256.txt"] で、成功する。b は SHASUMS256 を取った後に止まり、zip を取らない。
+      2. c は H1、d は例外で止まる。
+
+  - id: UT-W211
+    type: whitebox
+    title: "readPeMachine は e_lfanew が範囲外・PE の見出しの途中で切れたものを null にし、nativeKind は 4 バイトに満たないものを判定しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts readPeMachine・nativeKind の長さの枝"
+    design_ref: "detailed-design.md §4.30"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      a. e_lfanew が全体の長さ以上 b. e_lfanew が負(0x3C の 4 バイトが FF FF FF FF) c. PE\0\0 の直後で切れる(machine の 2 バイトが無い) d. machine の 1 バイト目で切れる e. nativeKind に 7F 45 4C の 3 バイト・CA FE BA の 3 バイト
+    expected: |-
+      1. a〜d は null で、例外を出さない。e はどちらも ELF・Mach-O と判定しない。
+
+  - id: UT-W212
+    type: whitebox
+    title: "expectedPackages の残りの枝: 循環する依存で止まる・ロックに無い optional は飛ばす・os だけ・cpu だけの項目・ロックに無い必須の依存は止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts expectedPackages の辿り方の枝"
+    design_ref: "detailed-design.md §4.30"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      packages/cli の dependencies を起点に a. p → q → p の循環 b. optionalDependencies の r がロックに無い c. os [win32] だけの s1・os [darwin] だけの s2・cpu [x64] だけの s3・cpu [arm64] だけの s4 d. dependencies の u がロックに無い
+    expected: |-
+      1. a は {node_modules/p, node_modules/q} を返して終わる。b は r を含まずに返す。c は s1・s3 を含み s2・s4 を含まない。
+      2. d は例外で止まり、文言が u を含む。
+
+  - id: UT-W213
+    type: whitebox
+    title: "NodeLocator の同梱の段の残りの枝: 同梱のパスがフォルダなら無いものとして PATH へ回り、空の BUNDLE_EDITOR_NODE は無いものとして同梱を見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "main/node-locator.ts の同梱の段の枝"
+    design_ref: "detailed-design.md §4.31"
+    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    implemented: false
+    input: |-
+      UT-698 の配置で isPackaged 真。a. B がフォルダで P は v22.18.0 b. BUNDLE_EDITOR_NODE が空文字で B が v22.23.4
+    expected: |-
+      1. a は ok(P)で、--version を起こしたパスの列は [P]。b は ok(B)で、列は [B]。
+
+  - id: UT-W214
+    type: whitebox
+    title: "parseBuildInfo は物でない値・配列を null にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/build-info.ts parseBuildInfo の形の枝"
+    design_ref: "detailed-design.md §2.14"
+    spec_file: bundle-editor/packages/app/test/shared/build-info.test.ts
+    implemented: false
+    input: |-
+      parseBuildInfo に null・1・"x"・[]・[V](V は UT-696)を渡す。
+    expected: |-
+      1. どれも null で、例外を出さない。

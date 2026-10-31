@@ -224,14 +224,15 @@ cases:
     status: active
     priority: high
     target: "main/node-locator.ts NodeLocator の見つけ方"
-    design_ref: "detailed-design.md §4.29"
+    design_ref: "detailed-design.md §4.29、detailed-design.md §4.31"
     spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
     implemented: true
     input: |-
-      環境変数・在るファイルの集合・platform を差し替え、--version の起こし方は呼ばれたパスを記録して v22.18.0 を返す偽物にする。a. BUNDLE_EDITOR_NODE=/x/node(在る)、/p1/node も在る b. BUNDLE_EDITOR_NODE=/x/none(無い)、PATH の /p1/node は在る c. 変数なし・linux・PATH '/p0:/p1:/p2'、在るのは /p1/node と /p2/node d. 変数なし・win32・PATH 'C:\p0;C:\p1'・PATHEXT '.COM;.EXE'、在るのは C:\p1\node.EXE e. 変数なし・どこにも無い
+      環境変数・在るファイルの集合・platform を差し替え、--version の起こし方は呼ばれたパスを記録して v22.18.0 を返す偽物にする。isPackaged は偽、resourcesPath は /r で、同梱の /r/node/node・/r/node/node.exe は在るファイルにする(見ないことを確かめる)。a. BUNDLE_EDITOR_NODE=/x/node(在る)、/p1/node も在る b. BUNDLE_EDITOR_NODE=/x/none(無い)、PATH の /p1/node は在る c. 変数なし・linux・PATH '/p0:/p1:/p2'、在るのは /p1/node と /p2/node d. 変数なし・win32・PATH 'C:\p0;C:\p1'・PATHEXT '.COM;.EXE'、在るのは C:\p1\node.EXE e. 変数なし・どこにも無い
     expected: |-
       1. 結果は a ok(/x/node)・b { ok: false, reason: unlaunchable, path: /x/none }・c ok(/p1/node)・d ok(C:\p1\node.EXE)・e { ok: false, reason: notFound }。
       2. --version を起こしたパスの列は a [/x/node]・b []・c [/p1/node]・d [C:\p1\node.EXE]・e []。どの場合も which・where を起こさない。
+      3. b・e の失敗の値は packaged のキーを持たない(パッケージのときの段は UT-698・UT-699)。
 
   - id: UT-583
     type: blackbox

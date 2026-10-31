@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-10-30
+updated: 2026-10-31
 ---
 
 # 単体試験仕様書 — NavVis bundle 編集ツール
@@ -13,7 +13,7 @@ updated: 2026-10-30
 **ケースの正は [`test-unit.yml`](test-unit.yml) と `meta.parts` のパーツ([`test-unit/`](test-unit/))**(このファイルには書かない)。
 
 - ブラックボックス(`type: blackbox`)とホワイトボックス網羅(`type: whitebox`)を YAML で管理する
-- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / cli-edit / app-edit-process / app-edit-helper / app-edit / app-edit-ports / app-edit-branches)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント。app-edit-ports と app-edit-branches は app-edit の帯を共有する)
+- パーツは core のモジュールの境目(zip / bundle / nvr / potree / ply / project / pipeline / compare-pool)と cli、マスクの適用(mask-geometry / mask-plan / mask-pano / mask-cloud / mask-export)、デスクトップアプリ(app-core / app-shared / app-reader / app-renderer / app-main)、アプリの編集(app-edit-core / cli-edit / app-edit-process / app-edit-helper / app-edit / app-edit-ports / app-edit-branches)、配布物(app-package)で分け、ケース ID はパーツごとの帯から採る(帯は `meta.parts` のコメント。app-edit-ports と app-edit-branches は app-edit の帯を共有する)
 - 実行コマンド・フレームワーク・カバレッジ目標は YAML の `meta:` に、カバレッジ実測は結果ファイルの `meta.coverage_measured` に記録する
 - 人間が観点を足すときは該当パーツに `id / title / origin: human / status: draft` の数行を追記するだけでよい
 - 実行結果は `test-unit-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -39,6 +39,7 @@ updated: 2026-10-30
 - アプリ(編集)の層の分担: 単体試験は画面を持たない判定(値の操作と丸め・下限、履歴と未保存の印、置く・ハンドルの式、一覧と移り方、書き出しのダイアログの値、重ね表示・数え上げ・プレビューの要求の時機と世代、書き出しのホストの状態遷移と後片付け)と、core の 3 段の口が書き出しと同じ結果を出すこと(UT-555〜UT-558。期待は同じ入力の nvrMask の結果と照らす)を持つ。描画の見た目・追従の滑らかさ・性能と、重ね表示の範囲と書き出しのぼかしの範囲の一致(AC-23)・写る枚数とレポートの一致(AC-24)のサンプルでの確認は機能試験・総合試験・実物レビューが持つ。
 - 編集の期待は試験が自分で作った差分で書く: 判定を変える入力(壁の向こうへ動かす・隠れの設定を変える・タイルを壊す)を対にして結果が変わることを見る。原文や import を辿る検査(UT-432・UT-551)は、違反を仕込んだ一時フォルダにも当てて検査そのものが働くことを確かめる。
 - 書き出しとマスクの処理のプロセス(詳細設計 §3.15): CLI 側の `--progress-json` と `mask-service` は、コマンドの関数を標準入出力の口を差し替えて呼び、mask-service の worker は主スレッドでつないで回す(cli-edit)。アプリ側の `ExportHost`・`MaskServiceHost` は `spawn` を、`NodeLocator` は環境変数・ファイルの有無・`--version` の起こし方を偽物にして、起こす引数・終わりの判定・中止・後片付け・起こし直し・送り直しを見る(app-edit-process・app-edit-helper)。両側の食い違いは、CLI の行の書き手の出力をアプリの読み手に通す(UT-581)・CLI の `removeLeftoversSync` とアプリの後片付けを同じ配置に当てる(UT-580)ことで捉える。実物の CLI を起こす結合・Windows で標準入力を閉じて止まること・malloc の環境変数が当たることは機能試験と実物レビューが持つ。
+- 配布物(詳細設計 §5.29)の層の分担: 単体試験は組み立ての部品を、fetch・npm・git・7za・時計を偽物にし、合成した木とバイト列(PE のヘッダ・書庫の写し・ロック)で持つ。出力の確かめ(UT-687・UT-688)は正しい木で外れ 0 と、箇条を 1 つずつ壊した木でその箇条だけが外れることの対で書く。実際に electron-builder で exe を組み立てること・取得と照合の実物・`release/` への出力は機能試験が、展開して起こすことと Node の無い PC での動作は総合試験(Windows の実機)が持つ。
 - 画素の期待値は再符号化する前の RGB で比べる(jpeg・webp は非可逆で、符号化した後の画素は 1 値もずれずには決まらない)。再符号化は、その RGB を期待の設定で sharp に符号化したバイト列との一致で見る(UT-263)。
 - 書き出しの流れは InlinePool で回し、worker_threads の受け渡し(エラーの運搬・異常終了・遅延起動・同じ結果)だけ ThreadPool で回す(UT-155・UT-W45・UT-W46)。
 - メモリ(詳細設計 §4.19)は単体試験で RSS を測らない。対処の決めが当たっていること(入口の execve し直し UT-W58・worker の若い世代の上限 UT-W48・書き終えたバイト列の解放 UT-W93)を値で固定し、効き目(最大 RSS)は総合試験 ST-P4 が持つ。
@@ -46,6 +47,7 @@ updated: 2026-10-30
   - 除外 `workers/worker-entry.ts`: worker スレッドの中で動き、主スレッドのカバレッジ計測に乗らない。振る舞いは UT-155・UT-W45 が ThreadPool 越しに見る。
   - 除外 `test/synth/`: 試験の道具。
   - 除外(アプリ)`renderer/app/` の部品、`view/`・`map/` の描画のクラス、`reader/reader-entry.ts`・`main/main.ts` の配線、`e2e/`: 画面と Electron の配線で、機能試験が持つ。
+  - 除外(配布物)`scripts/package-win.ts`: 部品を順に呼ぶ配線だけ(詳細設計 §1.11)。判定は `scripts/package/` の部品と入口から切り出した読み方(UT-695)で持つ。
 - 未到達分岐と理由: 実データで 4 GiB を超える zip は作らない。ZIP64 の判定とレコードの組み立ては値を渡す純関数で境界を通し(UT-W1〜UT-W4)、書きの経路は `zip64: 'always'` で通す(UT-13・UT-W5)。`auto` で実際に ZIP64 へ切り替わる経路(32 ビットを超える位置への書き込み)は単体試験では通らない。
 - Windows・macOS の大文字小文字と Unicode の正規化による同一パスの判定は、platform を差し替えて枝だけを通す(UT-W40)。実ファイルシステムでの確認は総合試験の他 OS の項目が持つ。
 

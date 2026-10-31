@@ -17,7 +17,7 @@
 meta:
   feature: bundle-editor
   kind: unit
-  updated: 2026-10-30
+  updated: 2026-10-31
   framework: |-
     vitest 5.0.4 + @vitest/coverage-v8(詳細設計 §1.2・§1.3)。実行環境は Node 22(devcontainer)。ルートの vitest.config.ts 1 つで packages/*/test/**/*.test.ts を走らせ、@bundle-editor/core は src/index.ts へ alias する(ビルド不要)。
     1. 入力はすべて packages/core/test/synth/ の合成データ(詳細設計 §5.7)で試験の中で作る。サンプル bundle(temp/ の gitignore 済みのもの)は使わない。ファイルが要る試験は試験ごとの一時フォルダ(os.tmpdir() の下に mkdtemp)に書き、afterEach で消す。
@@ -36,6 +36,7 @@ meta:
     # アプリを触ったとき: npx vitest run packages/app/test/<shared|reader|main|renderer|scripts>(core の公開 API を足したときは packages/core/test/bundle packages/core/test/mask-project packages/core/test/index も)
     # 編集を触ったとき: npx vitest run packages/core/test/geometry packages/core/test/mask-normalize packages/core/test/mask-settings packages/core/test/mask-pano-session packages/core/test/output-guard packages/core/test/pano-mask packages/core/test/pipeline packages/core/test/index packages/app/test/renderer/edit packages/app/test/renderer/services packages/app/test/renderer/view packages/app/test/shared packages/app/test/main packages/app/test/reader packages/app/test/scripts
     # 書き出しの CLI・mask-service を触ったとき: npx vitest run packages/cli/test packages/app/test/main/export packages/app/test/main/node-locator packages/app/test/shared/export-lines packages/app/test/reader/mask-service-host packages/app/test/reader/hit-
+    # 配布物を触ったとき: npx vitest run packages/app/test/scripts/package packages/app/test/shared/build-info packages/app/test/shared/protocol packages/app/test/main/build-info-reader packages/app/test/main/node-locator packages/app/test/main/ipc packages/app/test/main/preload packages/app/test/renderer/services/app-info packages/app/test/renderer/services/export-session packages/app/test/scripts/merge-i18n
   command: |-
     cd /workspace/bundle-editor
     npm ci
@@ -78,12 +79,14 @@ meta:
     - 編集の shared・main §1.10・§2.11・§3.14・§3.15・§4.29・§5.26: 逆回転 = UT-570、形の鍵 = UT-571、対象と地点の鍵 = UT-572 / UT-W157、書き出しの起こし方 = UT-573、終わりの判定 = UT-574 / UT-579 / UT-W155、中止 = UT-575、後片付け = UT-580、行の読み手 = UT-581 / UT-W156、進捗の間引き = UT-576、閉じる = UT-577、書き出しと Node の口 = UT-578 / UT-587 / UT-W158、Node の見つけ方 = UT-582〜UT-584、前回の残り = UT-533 / UT-585、試験用の口 = UT-586
     - 編集の reader §2.12・§3.13・§4.28: ヘルパーの起こし方 = UT-660、起こし直しと止める = UT-661、送り直し = UT-662、中継 = UT-663、止め方 = UT-664、HitLedger = UT-665、数えの順 = UT-666、数え上げの中継と読めない地点 = UT-667、残りの枝 = UT-W185
     - 編集の renderer §2.11・§4.26・§4.27・§5.19〜§5.26: 値の操作 = UT-600〜UT-603 / UT-W170、履歴 = UT-604、編集の状態 = UT-605〜UT-607 / UT-612 / UT-629 / UT-630 / UT-W177、置く = UT-608 / UT-609 / UT-W171、ハンドル = UT-610 / UT-611 / UT-631 / UT-W172、一覧 = UT-613 / UT-614 / UT-W173、書き出しのダイアログの値 = UT-615 / UT-W174、2D マスクの画素 = UT-616 / UT-W175、重ね表示 = UT-617 / UT-669 / UT-672 / UT-673 / UT-W166、数え上げ = UT-618 / UT-W176、プレビュー = UT-619 / UT-W166 / UT-W178、書き出しの状態 = UT-620 / UT-623 / UT-624 / UT-W167 / UT-W179、押せる条件 = UT-625、ヘルパーの状態への追従 = UT-626、床の点 = UT-621 / UT-W190、点の強調 = UT-622、ポインタ = UT-W165 / UT-W191、ReaderClient の知らせの振り分け(§3.13)= UT-627 / UT-W168、マスクの要求の口(§3.13)= UT-628 / UT-W169、誤りのコードと口の形 = UT-W192
-    UT-158・UT-159・UT-160 は定数・公開の入口・原文の照合で分岐を持たないので分母に数えない。UT-431・UT-432・UT-W119・UT-550・UT-551・UT-646 も定数と原文の照合なので数えない。
+    - 配布物 §1.11・§2.13〜§2.15・§3.17〜§3.19・§4.30・§4.31・§5.28: SHASUMS256 = UT-680 / UT-W210、取得とキャッシュ = UT-681 / UT-682 / UT-W210、PE と ELF・Mach-O = UT-683 / UT-W211、期待する依存 = UT-684 / UT-W212、書庫の位置と一覧 = UT-685 / UT-686、出力の確かめ = UT-687 / UT-688、electron-builder の設定 = UT-689 / UT-690、配置 = UT-691〜UT-693、出自の記録 = UT-694 / UT-696 / UT-697 / UT-W214、入口の読み方 = UT-695、Node の同梱の段 = UT-698 / UT-699 / UT-W213、版の口と表示 = UT-700 / UT-701、Node の知らせの文言 = UT-702
+    UT-158・UT-159・UT-160 は定数・公開の入口・原文の照合で分岐を持たないので分母に数えない。UT-703 も辞書の原文の照合なので数えない。UT-431・UT-432・UT-W119・UT-550・UT-551・UT-646 も定数と原文の照合なので数えない。
   coverage_target: |-
     純関数の層(zip/records.ts・nvr/layout.ts・nvr/depth.ts・potree/morton.ts・potree/metadata-text.ts・pipeline/output-guard.ts・pipeline/compare.ts・mask/projection.ts・mask/geometry.ts・mask/report.ts)は分岐 100%。
     packages/core/src 全体は分岐 90% 以上、packages/cli/src 全体は分岐 85% 以上。除外は workers/worker-entry.ts(worker スレッドの中で動き、主スレッドの計測に乗らない。受け渡しは UT-155 / UT-W45 で見る)と test/synth/。計測は meta.command の test:coverage の回で、実測は結果ファイルの meta.coverage_measured。
     アプリ(packages/app/src): shared/ は分岐 100%、reader/ は分岐 90% 以上、main/・preload/・scripts/ は分岐 85% 以上。renderer/ は画面を持たない判定のモジュール(view の TileScheduler・LodSelector・NodeCache・LookControls の向きと画角、map の MapModel、services)だけを数えて分岐 85% 以上。除外は renderer/app/(部品)・view と map の描画のクラス(ViewEngine・PanoView・CloudView・MarkerLayer・CloudControls・MapRenderer)・reader/reader-entry.ts と main/main.ts と renderer の起動(renderer/main.ts・app.config.ts)の配線・packages/app/e2e/・packages/app/test/synth/(描画と配線は機能試験が持つ。test-unit.md §3)。実装では PanoView と CloudControls は view/view-controller.ts・view/pano-node.ts にある。scripts/ は packages/app/scripts(src の外)。この除外と計測範囲は vitest.config.ts の coverage.include・coverage.exclude に書いてある。
     編集(20261029-04)で足すもの: core の mask/normalize.ts・mask/settings.ts は純関数の層に加えて分岐 100%、mask/pano-session.ts は core 全体の 90% に含める。CLI の output/progress-json.ts・mask-service/service.ts・worker.ts は cli 全体の 85% に含め、mask-service/worker-entry.ts は除外(worker スレッドの中で動く。振る舞いは UT-W180 と機能試験)。アプリの shared/export-lines.ts・edit-keys.ts は shared の 100%、reader/mask-service-host.ts・hit-ledger.ts・hit-counter.ts は reader の 90%、main/export-host.ts・export-cleanup.ts・progress-throttle.ts・node-locator.ts は main の 85% に含める。renderer/edit/ は分岐 100%、renderer/services/ の編集のサービスと view/ の point-pick.ts・highlight-core.ts・edit-pointer.ts は分岐 85% 以上。除外に renderer/app/ の編集の部品・view/edit-layer.ts・overlay-layer.ts・highlight.worker.ts(描画と worker の配線)を足す。
+    配布物(20261031)で足すもの: scripts/package/ の fetch.ts・stage.ts・builder-config.ts・verify.ts と入口から切り出した読み方は scripts の 85% に含め、入口の package-win.ts は除外(配線だけ。詳細設計 §1.11)。shared/build-info.ts は shared の 100%、main/build-info-reader.ts は main の 85%、renderer/services/app-info.service.ts は services の 85% に含める。
     加えて coverage_basis に挙げた分岐を受け持つケースが全件 pass であること。
   parts:                          # ケース本体(この順で連結して読む。規約: writing-conventions.md §4)
     - test-unit/zip.yml           # zip の読み書きと records(UT-1〜UT-17 / UT-W1〜UT-W5。帯は UT-1〜UT-29 / UT-W1〜UT-W9)
@@ -112,3 +115,4 @@ meta:
     - test-unit/app-edit.yml      # 編集のレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログ・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調(UT-600〜UT-626・UT-629〜UT-631・UT-669・UT-670・UT-672・UT-673 / UT-W165〜UT-W167。帯は UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199。app-edit-ports.yml・app-edit-branches.yml と共有)
     - test-unit/app-edit-ports.yml # 編集のレンダラが読み取りプロセスと話す口: ReaderClient の知らせの振り分け・readerMaskRequests・誤りのコードと口の形(UT-627・UT-628 / UT-W168・UT-W169・UT-W192。番号は app-edit.yml の帯から採る)
     - test-unit/app-edit-branches.yml # 編集のレンダラの分岐の網羅: renderer/edit・編集のサービス・view の床の点とポインタの残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191。番号は app-edit.yml の帯から採る)
+    - test-unit/app-package.yml   # 配布物 Windows x64: 組み立ての部品(取得と照合・配置・electron-builder の設定・出力の確かめ)・入口の読み方・出自の記録・Node の同梱の段・版の表示の口と文言・配布物向けの辞書キー(UT-680〜UT-703 / UT-W210〜UT-W214。帯は UT-680〜UT-719 / UT-W210〜UT-W219)

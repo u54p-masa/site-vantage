@@ -187,7 +187,7 @@ cases:
     status: active
     priority: normal
     target: "shared/protocol.ts・shared/bridge-api.ts の定数"
-    design_ref: "detailed-design.md §3.9、detailed-design.md §3.10、detailed-design.md §3.13、detailed-design.md §3.14"
+    design_ref: "detailed-design.md §3.9、detailed-design.md §3.10、detailed-design.md §3.13、detailed-design.md §3.14、detailed-design.md §3.19"
     spec_file: bundle-editor/packages/app/test/shared/protocol.test.ts
     implemented: true
     input: |-
@@ -196,7 +196,7 @@ cases:
       1. 優先度の列が move・current・markers・cloudNode・map・prefetch の順と一致する。
       2. op の集合が open・panoLevel・markers・prefetch・cloudPrepare・cloudNode・mapAssets・projectProbe・projectOpen・projectSave・maskOverlay・maskPreview・maskCount・maskCheckOutput と完全一致する。
       3. エラーコードの集合が WORK_DIR_UNAVAILABLE・NOT_OPEN・MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED、警告コードの集合が SITE_MODEL_UNREADABLE・MAP_UNREADABLE・CLOUD_UNREADABLE・MASK_PANO_UNREADABLE と完全一致する。
-      4. チャネル名はどれも be: で始まり、重複が無く、be:reader:port を含む。書き出しの口(exportOutputDialog・exportConfirmOverwrite・exportStart・exportAbort・書き出しの事象)のチャネルは be:export:、nodeStatus のチャネルは be:node: で始まる。
+      4. チャネル名はどれも be: で始まり、重複が無く、be:reader:port を含む。書き出しの口(exportOutputDialog・exportConfirmOverwrite・exportStart・exportAbort・書き出しの事象)のチャネルは be:export:、nodeStatus のチャネルは be:node: で始まり、appInfo のチャネルは be:app:info。
 
   - id: UT-432
     type: blackbox
