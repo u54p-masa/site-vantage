@@ -10,11 +10,11 @@ meta:
   last_run:
     date: 2026-10-31
     by: "system-test-runner (Claude)"
-    task: "../../tasks/doing/20261029-04-bundle-editor-ui-edit.md"
-    environment: "アプリの編集の総合試験の再実施(04): devcontainer(Linux)・Node v24.17.0・bundle-editor 直下で npm run build と npm run build -w @bundle-editor/app の両方(HEAD e0387d0b6 の作業ツリー)。Electron は xvfb-run -a の下で Playwright の _electron から起動(--enable-unsafe-swiftshader --no-sandbox --use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage・ELECTRON_RUN_AS_NODE なし・BUNDLE_EDITOR_TEST_HOOKS=1)。操作は画面の座標への入力。判定は試験側の独立実装(Python の zipfile・numpy・scipy・Pillow・brotli の judgeV.py・judgeVC.py・judgeW.py・judgeP.py・judge2d.py。core・cli のコードは使わない)で、ST-P16 の行の読み手だけはアプリの LineSplitter(§2.17)をそのまま使った。script は temp/bundle-editor-st-edit/(今回 judgeW.py・judgeVC.py・judgeP.py・repl.mjs を足し、judgeV.py の判定 (2) を勾配の半減に、aimPanoHandles を P へ移ってから向きを決める形に、ST-P16 の読み手を LineSplitter に、ST-40 の本体のドラッグを見下ろしの手順に改めた)。時間・メモリ・CPU を計るケース(ST-P16・P10・P15・P13・P17)は他の重い処理と重ねず 1 件ずつ単独で流し、開始前に pgrep で自分以外の Electron・vitest が無いことを確かめた(別の担当の機能試験とは計測の間は重ならなかった)。それ以外は最大 4 件を並行。対象外のケースの結果は前回のまま。"
-    renderer: "Electron 本体: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) — 指定の引数によるソフトウェア描画。描画の速さ・滑らかさは判定せず(Windows の実機の ST-P14 に任せる)。bash .devcontainer/gpu/check-gpu.sh の実測では devcontainer の Chromium(Playwright MCP の起動条件)は NVIDIA GeForce RTX 4090 に届くが、アプリの試験は指示どおり SwiftShader で行った。ST-P10・P13・P15・P17 の CPU・時間・メモリはこの描画条件の値。"
-    summary: {pass: 70, fail: 0, blocked: 18, untested: 0}
-    not_executed: "今回の対象 17 件: pass 15(ST-40・41・48・49・50・P10・P13・P15・P16・P17・25・26・27・29・30。うち ST-P17 は新設、ST-25・26・27・29・30 は背景の球の修正後の画面で再実施した閲覧のケース)・blocked 2(ST-38・ST-42)。ST-23・24・28・31 は画面の構成・件数・点群・地図の判定で、パノラマの背景の画像の位置には依らないと見て再実施せず前回のまま。Windows の実機が要る 5 件(ST-39・P12・P14・S7・O13)は指示どおり blocked のまま(→ common_causes[24])。blocked の内訳: ST-38(→ common_causes[29]: 機器を点群表示で識別して囲う操作が自動で再現できない)・ST-42(→ common_causes[30]: VLX の判定 (4) の VC の輪郭が画面に出ない。ほかの判定はすべて合格)。未確認のまま残った要件: REQ-25〜27・AC-33・AC-22 の機器の囲い込みの通し(ST-38。画面操作・保存・書き出しの各部は ST-40・41・44・49・50 で別々に合格)、AC-23 の VLX の「当てない」ボリュームのぼけなし(判定 (4)。M6 は合格)、AC-33 の Windows の実機での通し(ST-39)、要件 §4 のドラッグの追従の時間(Windows。ST-P14)・書き出しの Windows での時間・メモリ(ST-P12)・オフライン(Windows。ST-S7)・Windows での中止の後片付け(ST-O13)。前回の不合格 4 件は解消: ST-49・P10・P15 は pass、ST-42 は判定 (2) の基準(勾配の半減)と背景の球の修正で (1)〜(3)・W が合格し、残りは (4) の VLX だけ。"
+    task: "../../tasks/doing/20261031-bundle-editor-windows-package.md"
+    environment: "Windows 向けの配布物の総合試験(devcontainer 判定分 5 件): devcontainer(Linux)・HEAD aab7f8fa2 の自分専用の git worktree(temp/bundle-editor-st-pkg/wt。node_modules は symlink、dirty 判定は GIT_CONFIG の core.excludesFile で symlink を除外)で npm run package:win -w @bundle-editor/app -- --keep-work を流した(終了後 worktree 削除済み。共有の bundle-editor/release/ とキャッシュは不変)。ST-51・54・O15 は同じ組み立ての X を使い、ST-52・S8 は同じ worktree で続けて組み直した。7za は 7zip-bin。公式の配布元は curl で取得。"
+    renderer: "該当なし(GUI を起動しない。組み立てと配布物の中身の検査のみ)"
+    summary: {pass: 73, fail: 2, blocked: 22, untested: 0}
+    not_executed: "今回の対象 9 件: pass 3(ST-52・ST-S8・ST-O15)・fail 2(ST-51: resources/default_app.asar が在り「.asar が無い」に外れる。ST-54: resources/elevate.exe が x86 で「どれも x64」に外れる。ほかの確認項目は合格)・blocked 4(ST-53・ST-P18・ST-S9・ST-O16 は Windows の実機と利用者が要る。→ common_causes[24])。未確認のまま残った要件: REQ-36・AC-34 の Windows の実機での起動・閲覧・書き出しの通し(ST-53)、起動時間(ST-P18)、オフライン動作(ST-S9)、SmartScreen の案内どおりの起動と展開先の消去(ST-O16)。"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
       - "[1] ST-O2: Windows の PC と Node 22.18 以上、ビルドした CLI と手順書。サンプルを PC 上の作業フォルダへコピーし inspect <bundle>・roundtrip <bundle> -o <out>・export --project <mask.json> -o <out> を実行して Node の版・出力・終了コードを返す"
@@ -414,12 +414,40 @@ results:
     date: 2026-10-31
     note: "VLX。負荷用のプロジェクトを開いた状態で GPU プロセスの CPU(utime+stime)を測定: bundle を開く前の待機 0.008 コア、パノラマ表示で 20 秒待った後の待機 0.000 コア、数え上げが終わって 10 秒後の待機 0.000 コア、書き出し(変換の段階)の 60 秒間 0.087 コア(いずれも ≤0.5。pid の替わりなし)。修正前の実測(待機 6.56・書き出し中 6.47 コア)から下がっている。ソフトウェア描画(SwiftShader)での値。"
     measured: {"gpu_cores": {"before_open": 0.008, "pano_idle": 0.0, "after_count_idle": 0.0, "exporting_60s": 0.087}, "limit_cores": 0.5}
-  ST-51: {status: untested}
-  ST-52: {status: untested}
-  ST-53: {status: untested}
-  ST-54: {status: untested}
-  ST-P18: {status: untested}
-  ST-S8: {status: untested}
-  ST-S9: {status: untested}
-  ST-O15: {status: untested}
-  ST-O16: {status: untested}
+  ST-51:
+    status: fail
+    date: 2026-10-31
+    note: "手順 W の組み立てが rc0(129 秒)・release/ は bundle-editor-0.1.0-win-x64.exe 1 本(134,304,113 B)。exe は PE x86・署名なし、bundle-editor.exe・node.exe は PE x64。書庫の写し A は exe の中に在り(offset 50500)7za t OK・-slt の 1,051 ファイルが X と一致(差 0)。構成・相対パス(../../../cli/dist/main.js)・devDependencies だけのパッケージ 0・.map/.d.ts 0・README の SmartScreen 案内は合格。不合格: X/resources/default_app.asar(Electron の zip 由来)が在り、「X のどこにも .asar が無い」に外れる。"
+  ST-52:
+    status: pass
+    date: 2026-10-31
+    note: "HEAD aab7f8fa2。記録のキー 8 つ・型・name/target/builtAt(UTC Z)/node(v なし)が仕様どおり。commit が HEAD と一致し dirty false、version 0.1.0、electron 44.7.2(package.json・zip の version と一致)、node 22.23.4(zip の名前と一致)、builtAt 01:00:24.510Z は流す前 01:00:24.324Z と後 01:02:16.752Z の間。bundle-editor.exe=electron.exe(1f411270…)、node.exe=zip の node.exe(dccc52de…)で SHA-256 一致。README へ 1 行足して組み直すと dirty true・commit 同じ(worktree 内のみ。戻して未コミット)。"
+  ST-53:
+    status: blocked
+    date: 2026-10-31
+    note: "Windows の実機で利用者が行う。実施せず(devcontainer では判定できない)。渡す exe は手順 W で作る(dirty false のものは bundle-editor/release/ に在る)。必要なもの→ common_causes[24]"
+  ST-54:
+    status: fail
+    date: 2026-10-31
+    note: "X の 1,051 ファイルに ELF 0・Mach-O 0。@img は sharp-win32-x64 と colour だけ(linux・darwin・wasm32 なし)で lib に sharp-win32-x64-0.35.5.node・libvips-42.dll・libvips-cpp-8.18.7.dll。sharp と @img/sharp-win32-x64 は X/resources/node_modules/ に在る。.node・.dll・.exe の 12 件のうち 11 件が PE x64(0x8664)。不合格: resources/elevate.exe(electron-builder が入れる NSIS の補助)が Machine 0x14c(x86)で「どれも 0x8664」に外れる。"
+  ST-P18:
+    status: blocked
+    date: 2026-10-31
+    note: "Windows の実機で利用者が行う。実施せず(devcontainer では判定できない)。渡す exe は手順 W で作る(dirty false のものは bundle-editor/release/ に在る)。必要なもの→ common_causes[24]"
+  ST-S8:
+    status: pass
+    date: 2026-10-31
+    note: "2 つの zip の SHA-256(electron 10a89447…・node cbc74b5e…)が公式の SHASUMS256 の行と一致。Node の zip を反転(反転後 3330cfb0…)・Electron の zip を反転(fe7397dd…)の 2 回とも rc1、標準エラーに「SHASUMS256.txt と合いません」・対象の zip のパス・期待と実際の値・「消してから流し直してください」が出て、release/ は空(exe も書きかけも無し)、zip の SHA-256 は反転後のまま。壊した zip を消して流し直すとどちらも取得し直して rc0・exe 1 本。"
+  ST-S9:
+    status: blocked
+    date: 2026-10-31
+    note: "Windows の実機で利用者が行う。実施せず(devcontainer では判定できない)。渡す exe は手順 W で作る(dirty false のものは bundle-editor/release/ に在る)。必要なもの→ common_causes[24]"
+  ST-O15:
+    status: pass
+    date: 2026-10-31
+    note: "exe は 134,304,113 バイト(128.1 MiB。上限 262,144,000 以下)。build-info の node 22.23.4 と zip の名前 node-v22.23.4-win-x64.zip の版が同じで 22 系の 22.18.0 以上。"
+    measured: {"exe_bytes": 134304113, "limit_bytes": 262144000, "node": "22.23.4"}
+  ST-O16:
+    status: blocked
+    date: 2026-10-31
+    note: "Windows の実機で利用者が行う。実施せず(devcontainer では判定できない)。渡す exe は手順 W で作る(dirty false のものは bundle-editor/release/ に在る)。必要なもの→ common_causes[24]"
