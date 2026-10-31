@@ -101,7 +101,7 @@ cases:
       - "X の拡張子 .node・.dll・.exe のファイルの Machine を読む。"
     expected:
       - "ELF と Mach-O のファイルが 0 件。"
-      - "@img の下が sharp-win32-x64 だけで(sharp-linux*・sharp-libvips-linux*・sharp-darwin*・sharp-wasm32 などが無い)、その中に sharp-win32-x64.node と libvips の DLL がある。"
+      - "@img の下の sharp- で始まるパッケージが sharp-win32-x64 だけで(ネイティブを持たない @img/colour などはあってよい。sharp-linux*・sharp-libvips-linux*・sharp-darwin*・sharp-wasm32 などが無い)、その中に sharp-win32-x64.node と libvips の DLL がある。"
       - "sharp と @img/sharp-win32-x64 が、本番の依存の置き場 X/resources/node_modules/(X/resources/cli/dist/main.js から Node の解決で届く)にある。"
       - ".node・.dll・.exe のファイルがどれも PE で、Machine が 0x8664。例外は electron-builder が NSIS のために置く X/resources/elevate.exe だけで、これは 0x14c(x86)でよい(0x8664 でないファイルの集合が {resources/elevate.exe} と完全一致)。"
     cleanup: "自分で組み立てた場合は git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-54/ をフォルダごと消す。ST-51 のものを使った場合は何もしない。"
