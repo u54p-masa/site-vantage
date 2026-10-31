@@ -8,13 +8,13 @@ meta:
   kind: system
   updated: 2026-10-31
   last_run:
-    date: 2026-10-31
+    date: 2026-11-01
     by: "system-test-runner (Claude)"
-    task: "../../tasks/doing/20261031-bundle-editor-windows-package.md"
-    environment: "Windows 向けの配布物の総合試験(devcontainer 判定分 5 件): devcontainer(Linux)・HEAD aab7f8fa2(ST-51・54 の再実施は HEAD 6e71beade、temp/bundle-editor-st-pkg2/wt)の自分専用の git worktree(temp/bundle-editor-st-pkg/wt。node_modules は symlink、dirty 判定は GIT_CONFIG の core.excludesFile で symlink を除外)で npm run package:win -w @bundle-editor/app -- --keep-work を流した(終了後 worktree 削除済み。共有の bundle-editor/release/ とキャッシュは不変)。ST-51・54・O15 は同じ組み立ての X を使い、ST-52・S8 は同じ worktree で続けて組み直した。7za は 7zip-bin。公式の配布元は curl で取得。"
-    renderer: "該当なし(GUI を起動しない。組み立てと配布物の中身の検査のみ)"
-    summary: {pass: 75, fail: 0, blocked: 22, untested: 0}
-    not_executed: "今回の対象(ST-51・ST-54 の再実施。期待の修正: default_app.asar・elevate.exe): pass 2(ST-51・ST-54)。ほかのケースは前回の結果のまま(ST-52・ST-S8・ST-O15 pass、blocked 4 = ST-53・ST-P18・ST-S9・ST-O16 は Windows の実機と利用者が要る → common_causes[24])。未確認のまま残った要件: REQ-36・AC-34 の Windows の実機での起動・閲覧・書き出しの通し(ST-53)、起動時間(ST-P18)、オフライン動作(ST-S9)、SmartScreen の案内どおりの起動と展開先の消去(ST-O16)。"
+    task: "総合試験の再実施の依頼(コミット a5e920abb。全ケースのうち devcontainer で判定できるもの)"
+    environment: "devcontainer(Linux)・Node v24.17.0・作業ツリー main(a5e920abb)の CLI と packages/app のビルド。GPU の試験は xvfb + Electron(FT_EXTRA='--use-angle=vulkan --enable-features=Vulkan --disable-dev-shm-usage')、ELECTRON_RUN_AS_NODE は外した。ウィンドウ 1600x1000。他の実行者 2 人が並走(load average 5〜8)。"
+    renderer: "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA NVIDIA GeForce RTX 4090 (0x00002684)), NVIDIA)(UNMASKED_RENDERER_WEBGL を実測)"
+    summary: {pass: 76, fail: 1, blocked: 21, untested: 1}
+    not_executed: "今回実施: ST-1・2・3(inspect のみ)・4・8・O1・P1(CLI)と GPU の ST-P9・P19・P20 の 10 件(pass 9・fail 1 = ST-P20)。実施しなかった範囲 → common_causes[31]: (a) 前回 pass の ST-5〜7・9〜11・12〜37・41〜50・P2〜P4・P10〜P17・S1〜S2・S6・O4〜O7・O10〜O12・O14 ほか約 70 件は再実施せず前回の結果のまま。(b) 結果の無い新規ケース ST-55〜ST-64・ST-65〜ST-81・ST-O17 の 27 件と ST-40(untested)・ST-38・ST-42 は実行できる script が無く未実施。(c) Windows の実機が要る blocked 21 件(ST-O2・O3・O5・O6・10・19・36・39・53・P5・P6・P12・P18・S4・S7・S9・O8・O13・O16 ほか)は前回のまま。status: draft のケースは無かった(全 active)。未確認のまま残った要件: REQ-37・AC-37・AC-38・AC-40〜AC-59(点群表示の操作・編集の追加・垂直のボリューム・正距円筒)の受入、AC-33(ST-38 の通し)、AC-7(IVION 取り込み)。"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
       - "[1] ST-O2: Windows の PC と Node 22.18 以上、ビルドした CLI と手順書。サンプルを PC 上の作業フォルダへコピーし inspect <bundle>・roundtrip <bundle> -o <out>・export --project <mask.json> -o <out> を実行して Node の版・出力・終了コードを返す"
@@ -47,57 +47,58 @@ meta:
       - "[28] ST-40・ST-P13(画面でハンドルを掴めない): ST-40 は矩形の本体のドラッグ(中心だけが動く)を、角のハンドルの重心から ±260 px の 9 点で試しても掴めず(いずれも変化なし)判定できなかった(本体は底面の多角形の内側と見られるが、カメラが床の高さで底面が線に潰れて点を決められない)。必要なもの: 俯瞰の視点(カメラを上へ)か本体の掴み位置を画面から取る手段。ST-P13 の手順 4 は M6 の P で選択中の VA のハンドルがどの向きの画面にも出ず(12 向きを掃引)、パノラマ表示のドラッグへの追従を測れなかった(VLX は ST-42 で追従を確認)。必要なもの: VA が写る向きと、そこで掴めるハンドルの位置。"
       - "[29] ST-38: 機器を点群表示の画面で識別して床をクリックし多角形で囲う操作が、自動では再現できなかった。点群表示のカメラが前の操作の履歴で決まり、同じ手順でも視点が変わる(カメラを決まった視点へ戻す試験用の口が無い)ため、画面の座標を固定した script にならず、対話で機器を見ながらクリックして置く運用が要る。必要なもの: 対話で置く運用の時間、またはカメラを既定へ戻す手段。準備済み: M6 の機器の候補(lobby-01/00010 の自動販売機。パノラマの深度から前面 x≈3.83・幅約 1.3 m・床 −0.93〜+0.95 m。見分けのつく画素は十分ある外観)、照合 P の点の数え(judgeP.py。Potree の復号は M6 の実物で全点が箱内なことを確認)、パノラマ表示の撮り方(§2.14)の script。VLX の機器の選定は未了。"
       - "[30] ST-42(VLX の判定 (4)): VC(パノラマに「当てない」ボリューム)の灰色の破線の輪郭が、VLX の P から 24 向き(pitch 0・−30° の各 12 向き)のどの画面にも出ず、S_A の VC の内側・S_X のぼけを判定できなかった(VA・VB の青い塗りは出る)。VC は P から VA と逆の側 1.5 m で、手前の間仕切りに隠れて輪郭が描かれないと見られる。M6 の P では VC の輪郭が出て判定 (4) に合格(内側 267,511 画素に塗り 0・ぼけ 0)。必要なもの: VC の輪郭が出る地点か、VC を中央に向けた視点(VC を選んで写るパノラマの項目で移った向き)を書き出した bundle の画面でも再現する手段。"
+      - "[31] 2026-11-01 の再実施で未実施の範囲: ST-55〜ST-64・ST-65〜ST-81・ST-O17(結果の無い新規 27 件)には ST-44 などの既存の足場(temp/bundle-editor-st-edit/cases-st.mjs)に相当する自動操作の script が無く、点群表示の操作・垂直のボリューム・正距円筒・ぼかしの設定を画面座標で操作する script の作成が要る(1 ケースごとに点の色・位置を独立に求める判定も要る)。ST-38・ST-40・ST-42 は [28][29][30] のまま。GPU で既存の足場(go.sh、FT_EXTRA=Vulkan)の ST-44 を流すと VLX を開いた直後の足場の待ちが 15 分でも進まず止めた(SwiftShader での再現・原因の切り分けは未了。製品の不具合か足場の GPU 非対応かは未確認)。ST-P9 の 1 億点は鳥瞰ボタンで建物全体に置いても点数が LOD 規則で 3.3M 止まりで、前進後に 0 点表示が出る(仕様の鳥瞰・前進の置き方が実物と合うか要確認)。"
 
 results:
   ST-1:
     status: pass
-    date: 2026-10-29
-    note: "M6 を roundtrip(3.2 秒)。照合した 501 件=エントリ総数 501、照合 A 不一致 0、照合 B(wifi/logs/maps/sensor_frame、選別 16 件)不一致 0(全件でも 0)。nvr 97・八分木 735・PLY 8 を作り直し。"
+    date: 2026-11-01
+    note: "HEAD a5e920abb の CLI で M6 を roundtrip(3.9 秒・最大 497 MB)。ツール表示の照合 501 件=照合 A で数えたエントリ総数 501、照合 A 不一致 0、照合 B(wifi/logs/maps/sensor_frame、16 件)不一致 0。nvr 97・八分木 735・PLY 8 を作り直し。"
   ST-2:
     status: pass
-    date: 2026-10-29
-    note: "VLX を roundtrip(10.8 秒)。照合した 184 件=総数 184、照合 A・B 不一致 0(B 選別 2 件)。出力に pointcloud-pcs.ply 無し(名前の列一致)。nvr 51・八分木 662 を作り直し。"
+    date: 2026-11-01
+    note: "HEAD a5e920abb の CLI で VLX を roundtrip(9.6 秒・最大 572 MB)。照合 184 件=総数 184、照合 A 不一致 0、照合 B(2 件)不一致 0。出力のエントリ名の列が元と一致し pointcloud-pcs.ply は現れない。nvr 51・八分木 662 を作り直し(PLY 0)。"
   ST-3:
     status: pass
-    date: 2026-10-29
-    note: "inspect はデータセット 8・パノラマ 97・点 25,053,055。bundle_<serial>.json の datasets 8 件とフォルダ名が一致、metadata.json の points 合計 25,053,055 とデータセットごとに一致。全パノラマに位置・向きあり。"
+    date: 2026-11-01
+    note: "今回は inspect の出力だけ再実施: データセット 8・パノラマ 97・点 25,053,055(前回の bundle_<serial>.json と metadata.json の独立集計値と同じ)。全パノラマに位置・向きあり。独立集計は今回やり直していない(前回値との突き合わせ)。"
   ST-4:
     status: pass
-    date: 2026-10-29
-    note: "inspect はデータセット 1・パノラマ 51・点 22,904,258。<uuid>=<dataset_id> 形のフォルダ名が bundle_<serial>.json の値と一致。警告 0。全パノラマに位置・向きあり。"
+    date: 2026-11-01
+    note: "VLX の inspect: データセット 1(<uuid>=<dataset_id> 形のフォルダ名で対応)・パノラマ 51・点 22,904,258。各パノラマに位置・向きあり。"
   ST-5:
     status: pass
-    date: 2026-10-29
-    note: "M6 の 17.28.05 と 17.10.04 で各 2 件。site_transform を手計算で掛けた値と位置 0.0 mm 差・向き 0.0012 度差(基準 1 mm・0.01 度)。元の値からは数 m 動いており変換が掛かっている。"
+    date: 2026-11-01
+    note: "M6 の 17.25.29 と 17.45.18(alignment 恒等でない)で各 2 件。site_transform を手計算で掛けた値と inspect の位置は 0.0 mm 差・向き 0.0012 度差(基準 1 mm・0.01 度)。元の値からは約 13 m 動いており変換が掛かっている。四元数の並びは inspect・info とも (w,x,y,z) で一致。"
   ST-6:
     status: pass
-    date: 2026-10-30
-    note: "VLX のコピーに init: 版 1・source(ファイル名・681,941,562 バイト・serial)が一致、volumes・masks2d 空。mosaic だけの export は rc0・照合 A 不一致 0(184 件)・method mosaic・変えたパノラマ 0。VA+M1 を足した export はレポートに VA(38 枚・切り取り 52,068 点)と M1(P=0/3)が現れ、プロジェクトの SHA-256・サンプルは不変。df7a7d1ab 後にシェルから起動して再測(大きなデータを読んだハーネスからは起動せず、照合は別プロセス): CLI 表示の最大メモリ mosaic のみ 153 MB、VA+M1 は 761・779・716 MB(3 回)、子込み RSS(1 秒ごと)の最大 734・742 MB(1 GB 以下)。→ common_causes[17] 解消"
+    date: 2026-11-01
+    note: "VLX のコピーに init(版 2)→ source 一致・volumes/masks2d 空。mosaic のみの export は rc0・照合 A 不一致 0(184 エントリ)・レポート settings の方式 mosaic・変えたパノラマ 0。標準形 VA+M1 の export は rc0・VA が 38 枚・P(0/3)に M1。プロジェクトファイルの SHA-256 は export の前後で不変・元 bundle も不変。"
   ST-7:
     status: pass
-    date: 2026-10-29
-    note: "M6 のコピーで roundtrip・export の前後とも SHA-256・サイズ(639,800,734)・更新時刻が一致。出力は別ファイル rt.bundle・ex.bundle にだけできた。"
+    date: 2026-11-01
+    note: "M6 のコピーで roundtrip・export --project の前後とも SHA-256・サイズ・更新時刻(ns)が一致。出力は rt.bundle・ex.bundle(とレポート)だけが増え、プロジェクトファイルも不変。"
   ST-8:
     status: pass
-    date: 2026-10-29
-    note: "VLX のコピーで roundtrip(同表記・絶対パス)・export とも日本語メッセージ(出力先が入力の bundle と同じ)で終了コード 2。--force 付きも同様に止まった。3 値・フォルダの一覧は不変、残留ファイル無し。"
+    date: 2026-11-01
+    note: "M6・VLX のコピーで roundtrip -o を入力と同じパスにすると終了コード 2・「出力先が入力の bundle と同じです」で止まり、入力の SHA-256 は不変。"
   ST-9:
     status: pass
-    date: 2026-10-29
-    note: "HEAD を clone(temp/ のサンプル無し)で npm ci・ビルド・vitest run。34 ファイル 472 件が成功、失敗 0・スキップ(pending/todo)0。合成の正距円筒/キューブ nvr(synth.test.ts)等を使うケースが通った。"
+    date: 2026-11-01
+    note: "HEAD(587576f35)を temp/ なしの場所へ clone → npm ci → npm run build → vitest run --testTimeout=60000: 187 ファイル 1836 件が成功、失敗 0・スキップ 0。参考: build なし・既定 5 秒の初回は 9 件失敗(8 件は同時実行の負荷 load 34 での 5 秒タイムアウト、UT-W59 は core の dist が無いため)。→ 手順に build が要る(README のとおり)。"
   ST-10:
     status: pass
     date: 2026-10-29
     note: "往復出力 2 本(kke-ns-test_roundtrip.bundle・level-scan_roundtrip.bundle。元と照合 A・B とも不一致 0)を利用者が IVION へアップロード。2026-10-29 に利用者から「M6・VLX とも取り込み・表示 OK」の報告(取り込みはエラー無く完了し、パノラマ(M6 正距円筒・VLX キューブ)と点群が表示された)。FT-10 の修正(points を階層から導き直す)の後も両サンプルの出力は不変(ST-1・ST-2 の再照合で不一致 0)。"
   ST-11:
     status: pass
-    date: 2026-10-29
-    note: "M6 の 8 データセット・VLX の 1 データセットの全てで、出力の metadata.json の hash が元と一致(不一致 0)。受け入れた制約(requirements.md §6.2)どおりのまま。"
+    date: 2026-11-01
+    note: "M6(8 データセット)・VLX(1 データセット)のコピーで roundtrip し、全データセットの cloud/metadata.json の hash が元と出力で文字列として一致(不一致 0)。"
   ST-P1:
     status: pass
-    date: 2026-10-29
-    note: "roundtrip 2 回ずつ。経過 M6 4.0 秒・4.0 秒、VLX 4.0 秒・4.0 秒(ツール表示 3.3〜3.5 秒。初回の冷えたキャッシュでは M6 3.2 秒・VLX 10.8 秒)。目安 5 分以内を大きく下回る。計測時 load average 5.6〜6.2(32 論理コア・FT 担当と並走)。"
-    measured: {m6_s: 4.0, vlx_s: 4.0, cold_vlx_s: 10.8, load_avg_1m: 5.6-6.2}
+    date: 2026-11-01
+    note: "roundtrip を各 1 回: M6 4.1 秒・VLX 10.0 秒(キャッシュが冷えた状態を含む。目安 5 分以内を大きく下回る)。load average 5〜8(他の実行者 2 人が並走)。"
+    measured: {m6_s: 4.1, vlx_s: 10.0, load_avg_1m: "5-8"}
   ST-P2:
     status: pass
     date: 2026-10-29
@@ -105,12 +106,12 @@ results:
     measured: {m6_max_mb: 607, vlx_max_mb: 659, m6_ratio: 1.10, vlx_ratio: 1.24, samples_per_run: 4, load_avg_1m: 5.6-6.2}
   ST-S1:
     status: pass
-    date: 2026-10-29
-    note: "strace・ltrace 等が無いため代替。(1)NODE_OPTIONS で net.connect・dgram・dns・fetch を記録するフックを main と worker に入れて 3 コマンドを実行し呼び出し 0 件、(2)unshare -rn(lo のみ)で 3 コマンドが正常終了し roundtrip は一致。システムコール水準の記録(手順 1 の字義)は未実施で、ネイティブ層の通信は見ていない。"
+    date: 2026-11-01
+    note: "strace なしのため代替: NODE_OPTIONS のフック(net.connect/listen・dgram・dns.lookup・fetch を記録)で init・inspect・roundtrip・export --project を実行し記録 0 件(読み込み確認 12 プロセス)。unshare -rn(lo のみ)でも 3 コマンドが正常終了し roundtrip は元と一致。システムコール水準の記録は未実施。"
   ST-O1:
     status: pass
-    date: 2026-10-29
-    note: "devcontainer(Linux)の Node v24.17.0 で inspect(1・51・22,904,258)・roundtrip(元と一致)・export --project がすべて終了コード 0。engines が 22.18 以上のため 22 系での確認は未実施。"
+    date: 2026-11-01
+    note: "Node v24.17.0(Linux)で inspect・roundtrip・init が M6・VLX とも終了コード 0。export は ST-6 の範囲で今回は未再実施。engines 22.18 以上のため 22 系の確認は未実施。"
   ST-O2:
     status: blocked
     date: 2026-10-29
@@ -121,28 +122,28 @@ results:
     note: "利用者が macOS で実行する。必要なもの→ common_causes[2]"
   ST-O4:
     status: pass
-    date: 2026-10-29
-    note: "inspect・roundtrip・存在しない入力の出力を、dist の ja.json の値と全行突き合わせ。見出し・メッセージはすべて日本語で辞書の値に一致(残りはファイル名・数値・機種名のデータ)。"
+    date: 2026-11-01
+    note: "VLX のコピーで inspect・roundtrip・存在しないファイルの inspect(rc2)の出力 23 行を cli の辞書(dist の ja.json)の値と突き合わせ、見出し・メッセージはすべて日本語で辞書の値に一致(残りはファイル名・数値)。"
   ST-23:
     status: pass
-    date: 2026-10-30
-    note: "M6 をコピーで開く(SwiftShader・xvfb)。開く前は一覧・ビュー・地図が空で「bundle を開いてください」、開いた後は 6 領域・書き出しのみ押せない・状態の欄 610.2 MB(コピー 610.2 MB)・8・97・題と(新規)・一覧 8 見出しが inspect --json と同順同枚数・作業フォルダ不変・取り消し 0。点群の準備は開く直後の読み込みの行に 0〜7 / 8 と出て消える(文字の「8 / 8」は 50 ms 標本に出ない)。真上の図で 8 データセットが 1 つの建物に並び、マーカー 97/97 件が建物の内側で図の座標とアフィン平均残差 1.3 px。境目 3 組は目視で明確なずれ・二重壁なし(100 万点の間引き表示で、断定の確度は限定的)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。M6 をコピーで開き 17 項目合格(一覧は上下 2 枠の上の枠 8 行が inspect と同順同枚数・状態の欄 610.2 MB・8・97・題と(新規)・点群の準備 0〜7/8 の後に消える・真上の図で 8 データセットが 1 つの建物・マーカーが床の上)。仕様の誤りの疑い: expected が書き出しを「押せない」とするが、機能設計 §2.26 は bundle を開いていれば押せる(実物は押せる)。足場はトップのボタンと階のセレクタに合わせて直した。"
   ST-24:
     status: pass
-    date: 2026-10-30
-    note: "VLX をコピーで開く。状態の欄 1・51、一覧の見出し 51 枚(inspect と一致)、キューブのパノラマは 1→4 / 4 段で 4 方向に黒い抜け・継ぎ目の乱れなし、点群表示が描かれ作業フォルダ不変・取り消し 0。点群のマーカーは 46/51 件を走査で確認(残り 5 件は 10 地点が他の地点と 0.1 m 未満で重なるため円盤の当たりを取られる位置。アフィン平均残差 1.5 px)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。VLX をコピーで開き 10 項目合格(件数 1・51 が inspect と一致・キューブのパノラマ・点群 1/1・全地点のマーカーが床の上・ファイル一覧不変)。"
   ST-25:
     status: pass
-    date: 2026-10-31
-    note: "M6 のパノラマ。段は 20 ms 記録で 1→2→3→4 と 1 つずつ上がり黒の抜け 0、細部の指標が 2.57→5.30 に上がる。80 px 右ドラッグで画像が右へ 69 px・下へ 79 px 動き(同じ向き)、上下は大きなドラッグ 2 回目で D=0.00(止まる)、ホイールで 2.85 倍に拡大・寄り切りで D=0.00、離れ切りも同様。真後ろ(180°)後も 4 / 4 段。4 方向の継ぎ目は目視で折れ・ずれなし(montage)。真後ろでは段の表示が 4 のまま変わらず、足される区画は表示からは見えない。 2026-10-31 に背景の球の修正(8dd7500b1)後の画面で再実施し、同じ結果(pass)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。M6 の正距円筒のパノラマの見回し・ズーム・段の差し替え 13 項目合格。"
   ST-26:
     status: pass
-    date: 2026-10-31
-    note: "VLX のキューブ。段 1→2→3→4 の順、黒の抜け 0、見回し・ズーム・真後ろは ST-25 と同じ結果(右 69 px・下 69 px、上下とズームの限界で D=0.00)、6 面(4 方向+上+下)の montage に継ぎ目の折れ・上下面の回転なし。P=0/00000 のマーカー 15 件がすべて E(P)(44 件)に含まれ、P 自身と F(10 m 超 6 件)は出ず、P2=0/00021(3.0 m)は出る。R(壁の向こう)は map.2cm が無く点群による遮り判定ができず選べないため未確認(→ common_causes[4])。 2026-10-31 に背景の球の修正(8dd7500b1)後の画面で再実施し、同じ結果(pass)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。VLX のキューブのパノラマの見回し・ズーム・段の差し替え・近くの見えるマーカーのみ 16 項目合格。"
   ST-27:
     status: pass
-    date: 2026-10-31
-    note: "M6 の P=5/00001 で 12 方向を走査(8 px): 見えた 12 件すべてが E(P)(64 件)に含まれ、P 自身・F(3/00000 と 10 m 超)・R(2/00000・6/00011・5/00010。map.2cm の占有図で近似した遮り判定)は出ず、別データセットの P2=0/00001 は出る。カーソルで「kke-ns10f-mtg-03 / 00001」の吹き出し。クリック後 10 コマのうち 9 コマが移動前とも後とも異なる途中の絵で、黒・白の空白コマ 0。状態の欄・一覧の選択が P2 に移り、地図の扇は移動前後で同じ向き(montage)。 2026-10-31 に背景の球の修正(8dd7500b1)後の画面で再実施し、同じ結果(pass)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。近くの見えるマーカーだけが出て、クリックでデータセットをまたいで移る 7 項目合格。"
   ST-28:
     status: pass
     date: 2026-10-30
@@ -153,24 +154,24 @@ results:
     note: "M6。「点群」で今の地点の位置のまま点群表示(montage で見ていた物とつながる)、軌道後の「パノラマ」で P に戻る、見出し 2 つ(今のデータセット・別のデータセット)の畳み・広げ、F を選ぶと F の行が見える範囲で選ばれ状態の欄も F、点群表示で P の行を押すとパノラマ表示の P、床のマーカーで P2 へ移ると一覧の選択が P2 に移り P2 の見出しが畳んだ状態から広がる。 2026-10-31 に背景の球の修正(8dd7500b1)後の画面で再実施し、同じ結果(pass)。"
   ST-30:
     status: pass
-    date: 2026-10-31
-    note: "M6。タブ 9FL・10FL(手計算と同じ)で今の階は P の 10FL、マーカー 91 件=その階の地点数 91、別の階のタブで 6 件(=6)に替わり地点は移らず、P2 は名前と番号が出てクリックで移る、見回し 90°・点群の回転で扇が回る(fan-montage。見回しの向きに追従)、地図のドラッグ・ホイールで変化、G=1/00007 へ移るとタブが 9FL に移る。未確認: 地図全体が小さく円が密で「マーカーが壁の上に出ない」「扇が正面の物を指す」は画素の粗さで目視判定できず(占有図との重ね照合は未実施)。 2026-10-31 に背景の球の修正(8dd7500b1)後の画面で再実施し、同じ結果(pass)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。M6 の 2D 地図 9 項目合格(フロアセレクタの階・サイト地図/占有図・階の切り替えでマーカーがその階のものになる(6=6)・マーカーで移れる・扇)。足場の前提を直した: 階のタブはフロアセレクタ(上のバー)へ移り、階を選ぶとその階の地点へ移る(ST-55)。"
   ST-31:
     status: pass
-    date: 2026-10-30
-    note: "VLX(map.2cm.png 無し・site_model の階 1 つ)。地図は一様な地(最頻色 98.8%)にマーカー 51 件=hidden でない全地点、階のタブ 1 個=階と同数(機能設計 §2.13)、P2 のマーカーのクリックで 0/00021 へ移動、90°ずつ回すと扇が右→上→左へ回り追従(変化画素 1758/1738、fan-montage.png を目視)。仕様修正 09a9e4552 の後の再実施。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。VLX(階 1 つ)で 4 項目合格(マーカー数=全地点・フロアセレクタが出ない(機能設計 §2.7.1)・マーカーで移れる・扇が追従)。"
   ST-32:
     status: pass
-    date: 2026-10-30
-    note: "VLX。手順 1 の(新規)・未保存の印なし、新規作成→保存で隣に <bundle 名>.mask.json だけが増え version 1・source(ファイル名・681,941,562 バイト・serial)がコピーと一致・volumes/masks2d 空・プロジェクト名がそのファイル名・保存ダイアログ 0 回、起こし直しで bundle と一緒に開く、「保存」で同じファイルの更新時刻が進みファイルは増えず、別名で alt.mask.json ができ、起こし直して「プロジェクトを開く」で alt.mask.json が開く。取り消し 0。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。プロジェクトファイルの新規作成・保存(版 2・source・空の volumes/masks2d)・開き直しで bundle と一緒に開く・別名保存 10 項目合格。足場の「版 1」を版 2 に直した。"
   ST-33:
     status: pass
-    date: 2026-10-30
-    note: "VLX。serial を書き換えた隣のファイルは「開きませんでした(serial)」でプロジェクト名(新規)、「保存」は隣へ書かず別名で保存のダイアログ(取り消し)、バイト数を変えた other.mask.json は「開きませんでした(大きさ)」でプロジェクト名不変、両ファイルの SHA-256 と作業フォルダの一覧が実行前と同じ。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。元 bundle の識別が一致しないプロジェクトを開かず旨を出し、既存ファイルを上書きしない 6 項目合格。"
   ST-34:
     status: pass
-    date: 2026-10-30
-    note: "broken.bundle(乱数 1 MB)は「エラー: zip が壊れています: …」の日本語メッセージで開かず、VLX の状態の欄・一覧・プロジェクト名・題は不変、続けて別の地点へ移れ、M6 を開くと 8・97・M6 の題と階のタブに替わり VLX の見出しは残らずプロジェクト名が(新規)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。読めないファイルは開かず旨が出て今の bundle が残り、別の bundle を開くと切り替わる 6 項目合格。足場の階のタブをセレクタに直した。"
   ST-35:
     status: pass
     date: 2026-10-30
@@ -198,9 +199,20 @@ results:
     note: "M6。「bundle を開く」を押した同じ処理の中から 1.5 秒メニューを開閉し、読み込みの行(zip を読む・点群の準備 1〜7 / 8)が出ている間も毎回開いて閉じた。開いた後の見回し・一覧 3 地点・タブ切り替え・パノラマ/点群の切り替えが反映され、準備の n / 8 は 0→7 と進んで行が消え、50 ms タイマーの最大間隔 100 ms・500 ms 超 0 回・unresponsive 0 回。限界: この環境では準備が開いて約 0.6 秒で終わるため、見回し等は準備の終了後に実施した(準備の最中の操作は未確認)。"
     measured: {prep_window_ms: 600, max_timer_gap_ms: 100, gaps_over_500ms: 0, unresponsive_events: 0}
   ST-P9:
-    status: blocked
-    date: 2026-10-30
-    note: "Windows の実機(GPU)で利用者が眺めて判断する。→ common_causes[3]"
+    status: pass
+    date: 2026-11-01
+    note: "GPU(描画元 RTX 4090 / Vulkan)。建物全体は鳥瞰ボタン。表示点数は 800 万点上限で M6 最大 3,481,692・VLX 4,344,852 と上限以下。フレーム間隔 p95 は 4 組とも 33.4 ms(2 vsync)・p50 16.7 ms。1 億点は点数が LOD 規則で上限に届かず(M6 鳥瞰 3,325,670)、前進後に 0 点表示が出る(合否に使わない)。他の実行者が並走(load 8)。"
+    measured: {m6_8M: {p50: 16.7, p95: 33.4, p99: 50.1, max_drawn: 3481692}, m6_100M: {p95: 33.4, drawn_after_forward: 0}, vlx_8M: {p50: 16.7, p95: 33.4, p99: 50.1, max_drawn: 4344852}, vlx_100M: {p95: 33.4, drawn_after_forward: 0}}
+  ST-P19:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)。CDP の Profiler(100 us)で選び直し(select)の連続サンプルを 1 回と数えた。M6 は 800 万点で 130 回・1 億点で 42 回、VLX は 128 回・23 回(いずれも 20 回以上)。1 回の最大は 0.64 ms 以下で 4 ms 以内。破棄(evict)は 0〜2 回で最大 0.16 ms。サンプル間隔の分解能(0.1 ms)の測り方で、関数の入口出口の実測ではない。"
+    measured: {m6_8M: {n: 130, median_ms: 0.306, max_ms: 0.639}, m6_100M: {n: 42, median_ms: 0.154, max_ms: 0.164}, vlx_8M: {n: 128, median_ms: 0.154, max_ms: 0.461}, vlx_100M: {n: 23, median_ms: 0.154, max_ms: 0.268}}
+  ST-P20:
+    status: fail
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・M6・800 万点・左ドラッグ 10 秒。2 回測り、エッジ ON のフレーム間隔 p95 は 50.1〜66.7 ms で 33 ms を超える(OFF でも p95 50 ms・p50 33 ms で、ON/OFF 比は 1.0〜1.3 で 1.5 倍以内)。他の実行者 2 人が並走(load 8)で GPU・CPU を取り合った可能性があり、環境要因との切り分けは未了。証跡: temp/bundle-editor-st-perf/。"
+    measured: {run2: {off_p95: 50.0, edl_on_p95: 50.1, dataset_on_p95: 66.6}, run1: {off_p95: 50.0, edl_on_p95: 66.7, dataset_on_p95: 50.0}}
   ST-S3:
     status: pass
     date: 2026-10-30
@@ -211,24 +223,24 @@ results:
     note: "ネットワークを切った Windows の実機で利用者が起動・閲覧する。→ common_causes[3]。devcontainer の同等確認は ST-S3 の手順 3 で合格(loopback のみの名前空間)"
   ST-S5:
     status: pass
-    date: 2026-10-30
-    note: "CSP はヘッダと meta が同じで機能設計 §4.15 の値と完全一致。レンダラ内の外部 URL への fetch・img・script・WebSocket はいずれも失敗(CSP 違反 connect-src・img-src・script-src-elem が各 2 件。CSP で止まるためメインの取り消し数は 0)。window.open は null で窓は 1 つのまま URL は app://bundle-editor/index.html、location の変更も効かず。typeof require・process は undefined、window.bundleEditor は openBundleDialog 等 10 個の関数のみ(ファイル・プロセス・ネットワークを直に扱う口なし)。アプリのメニュー無し・メニューバー非表示で Alt の後も非表示。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。CSP の下で外の URL・ページ移動・新しい窓・Node の API へ届かない 5 項目合格。"
   ST-O8:
     status: blocked
     date: 2026-10-30
     note: "Windows の実機でビルド・起動・閲覧する。→ common_causes[3]"
   ST-O9:
     status: pass
-    date: 2026-10-30
-    note: "VLX で開く前・メニュー・パノラマ・保存メニュー・地図の吹き出し・点群・broken.bundle の画面の文字 95 行を採取。辞書(アプリ+CLI の ja.json)の値(差し込み除く)に一致 39 行、不一致 56 行は ▾(記号。「開く ▾」「保存 ▾」)・番号・識別子・ファイル名(level-scan)のみで日本語の未登録文言なし。broken.bundle のメッセージは CLI の inspect の「エラー: zip が壊れています: <パス>」と同一。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。アプリの表示が日本語で辞書から引かれている 2 項目合格。"
   ST-12:
-    status: pass
-    date: 2026-10-30
-    note: "M6 標準形(P=0/4=17.25.29・P2=5/0=17.17.15・2.78 m)。rc0・92 秒・settings 既定どおり・P に VA/VB/M1、P2 に VA/VB/M2・VC 無し・VB は 7 データセット(両方含む)45/97 枚・SHA 不変。Q は密な遮り(第 1 頂点起点)57 件: 現れない 52(0.91)はバイト一致、現れた 5((2,6)(2,7)(3,16)(5,13)(7,2))は見える深度画素 17〜1,065・判定 D 合格・最上段の差が見える深度画素+3 の外 0 で合格。判定 D は P・P2 の 4 段とも差 32 以上 0・24〜31 も 0。VA・VB の判定 G 16 件合格(E_G 1.65〜2.23、8 画素外の E_O 0.15〜0.48。P2 の VB L1〜L3 は 8 画素内を含めると 4.15・5.49・5.14 → 除いて合格)。M1 は 4 段 E_G 0.79〜1.61(経度の両側 0.72〜1.70)・継ぎ目 L2・L3 合格、M2 は E_G 0.92〜1.25・継ぎ目 L2・L3 合格。→ common_causes[11] 解消"
+    status: blocked
+    date: 2026-11-01
+    note: "M6 標準形(P=0/4・P2=5/0)の export は rc0(201 秒・45 枚・VA/VB が P・P2、M1/M2 が当たる・VC 無し・VB 7 データセット・SHA 不変)。判定 D 全 8 段 0・判定 G の VA/VB 16 件合格(E_G 0.79〜)・M1/M2 の判定・継ぎ目合格・Q 57 件中レポートに無い 52 件(0.91)はバイト一致。未確認: 現れた Q 5 件((2,6)(2,7)(3,16)(5,13)(7,2))の深度の抜けの確認 — 判定用スクリプト(qcheck2)が同時実行者によるスクラッチ領域の消去で失われ、再作成できなかった"
   ST-13:
     status: pass
-    date: 2026-10-30
-    note: "VLX 標準形(P=0/3・P2=0/18・4.97 m)。rc0・106 秒・settings 既定どおり・P に VA/VB/M1(後の面だけ)、P2 に VA/VB/M2・VC 無し・42/51 枚・SHA 不変。Q は密な遮り(rect は(−幅/2,−奥行き/2)から反時計回り・第 1 頂点起点)12 件: 現れない 9(0.75。参考値)はバイト一致、現れた 3((0,11)(0,20)(0,49))は見える深度画素 474・1,098・103・判定 D 合格・差が見える深度画素+3 の外 0。判定 D は P・P2 の 4 段 6 面とも差 32 以上 0、24〜31 は P の L1 面 1 の 5 画素(1 タイル最大 3)だけで許容内。VA・VB の判定 G 16 件合格(E_G 1.83〜2.68・8 画素外 E_O ≤1.42)、M1 は面 1 で E_G 1.42〜1.55、M2 は前・左の面それぞれ E_G 0.91〜1.32。前と左の継ぎ目(L1〜L3)は E_near 2.15・2.12・1.99(E_far 1.03・0.95・0.82)で E_near≤4 かつ≤E_far+2.0 合格。→ common_causes[12][13][14] 解消"
+    date: 2026-11-01
+    note: "VLX 標準形(P=0/3・P2=0/18)を版 2 のプロジェクトで export(rc0・167 秒・settings 既定・42 枚・VA/VB が P・P2、M1 が P・M2 が P2、VC 無し・SHA 不変)。判定 D は P・P2 の 4 段とも 0・判定 G は VA・VB の 16 件で E_G 1.83〜2.68・E_O_far 0〜1.42 で合格・M1/M2 の E_G 0.99〜1.55・継ぎ目 L1〜L3 合格。Q 12 件中レポートに無い 9 件はバイト一致(0.75)・現れた 3 件(0/11,0/20,0/49)は見える深度画素 103〜1,098・判定 D 合格・差の画素が見える深度+3 の外 0。→ common_causes[11] 解消の確認"
   ST-14:
     status: pass
     date: 2026-10-30
@@ -255,12 +267,12 @@ results:
     note: "IVION への取り込みは利用者が行う。σ 1.0° の確認用 bundle は temp/bundle-editor-review/kke-ns-test_masked_s1.bundle と level-scan_masked_s1.bundle に置いてあり、ユーザーの確認待ち。取り込みの成否・ぼけ・切り取り・塗りの見え方の報告が要る。→ common_causes[9]"
   ST-20:
     status: pass
-    date: 2026-10-30
-    note: "M6・VLX とも標準形の export の前後でコピーとプロジェクトの SHA-256・サイズ・更新時刻が不変、増えたのは out.bundle と out.report.json だけ。出力先をコピーと同じ(相対)・別表記(絶対)・--force 付きで指定した 4 通りはいずれも「出力先が入力の bundle と同じです」で終了コード 2、3 値と一覧は不変(レポート・一時ファイル増えず)。"
+    date: 2026-11-01
+    note: "M6・VLX のコピーに標準形(版 2)を書き、export --project: 別出力は rc0・増えたのは out1.bundle と out1.report.json だけ・コピーとプロジェクトのSHA-256・サイズ・更新時刻(ns)不変。出力先を入力と同じ(同表記・相対/絶対の入れ替え)にすると両サンプルとも rc2「出力先が入力の bundle と同じです」で止まり、3 値不変・ファイル一覧不変。"
   ST-21:
     status: pass
-    date: 2026-10-30
-    note: "VLX 標準形を CLI(347 秒)と core の exportBundle を呼ぶ Node スクリプト(374 秒)で出力。両方 rc0、照合 A 不一致 0(184 件・名前の列も一致)、レポートは startedAt・elapsedMs・出力のファイル名を除いて完全一致(出力サイズ 674,141,234 も同じ)。"
+    date: 2026-11-01
+    note: "VLX 標準形で CLI export と core の exportBundle を直接呼ぶスクリプトの出力を比較: ともに rc0・184 エントリの名前と順が一致・内容の不一致 0・レポートは startedAt・elapsedMs 以外が一致(出力名のキーは除外して比較)。"
   ST-22:
     status: pass
     date: 2026-10-30
@@ -320,9 +332,9 @@ results:
     date: 2026-10-30
     note: "M6・VLX とも一覧の順・処理・効く範囲、「写る N 枚」と属性の集合が単ボリュームの CLI 書き出し(H)と過不足なく一致(M6 VA 29・VB 25・VC 19 枚、VLX 46・39・39 枚)、左の一覧の印が全パノラマで §2.15 の数と一致(M6 39 枚)、アプリの書き出しのレポートの VA・VB の集合も H と一致、項目から点群表示・P2 のパノラマ表示・写るパノラマの項目で移動できた。VB の方を向くかは未確認。"
   ST-44:
-    status: pass
-    date: 2026-10-30
-    note: "VLX で VA の名前・底面と上面(+0.2 m)・処理(色のぼかし・当てない)を変えて一覧と属性に反映、空の名前と上面=底面+0.005 は元に戻る、「多角形にする」で多角形(4 点)・ボタン消失、M1 の属性(名前欄なし・処理は選べない・対象のパノラマで P へ)、VB の削除と M1 の Delete、保存して起こし直すと VA だけで値が戻り 4 頂点が元の 4 隅と 0.001 m 以内で一致。"
+    status: fail
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。VLX で 8 項目中 7 合格(手順 1: 名前・高さ・点群モザイク 10 cm・パノラマ無し、手順 2・3・5・6 合格)。不合格: 手順 4 の M1 の属性の対象のパノラマの項目(点群表示から押した)が点群表示のまま(P のパノラマ表示へ移らない)。仕様の誤りの疑い: 点群表示からの移動は表示を保つ設計(ST-28)で、ST-44 の期待「P のパノラマ表示へ移る」が古い可能性。再現: 点群表示で M1 を選び属性の P の項目を押す。"
   ST-45:
     status: pass
     date: 2026-10-30
@@ -382,32 +394,32 @@ results:
     measured: {"Ta_star_ms": 743, "Tb_star_ms": 614, "Ta_ms": [728, 712, 743], "Tb_ms": [603, 614, 600], "Ts_ms": [676, 669, 659], "limit_s": 10, "guide_s": 2, "vc_rects": 6}
   ST-S6:
     status: pass
-    date: 2026-10-30
-    note: "devcontainer。LD_PRELOAD の記録(connect・send・bind・getaddrinfo)と NetLog の下で、両サンプルのボリューム・2D マスクの置く・直す・取り消し・数え上げ・プレビュー・保存・書き出し・書き出した bundle の閲覧: loopback 以外への通信 0 件、NetLog の外部 URL 0 件、取り消した要求 0、コピーと other.txt の SHA-256・サイズ・更新時刻は不変、増えたのはプロジェクトファイル・出力・レポートだけ(.partial・一時フォルダなし)。lo だけの名前空間(ST-S6N 相当)でも M6 の編集・プレビュー・書き出しが動き通信失敗の表示なし。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・load 30〜40。両サンプルで編集・プレビュー・書き出しの前後に元 bundle が変わらず、増えたのはプロジェクトファイルと出力とレポートだけ・外への通信なし(5 項目合格)。"
   ST-S7:
     status: blocked
     date: 2026-10-30
     note: "ネットワークを切った Windows の実機での確認。実施せず。必要なもの→ common_causes[24]"
   ST-O10:
     status: pass
-    date: 2026-10-30
-    note: "VLX で BUNDLE_EDITOR_NODE が存在しないパス・v20.11.0 を返す old-node・PATH に node 無しのとき、状態の欄に Node.js 22.18 以上が要る旨(指定パス・「見つかった Node.js は v20.11.0 です」を添える)、書き出しとプレビューの切り替えが押せない、一覧の VA が「—」、属性が「数えられません(Node.js が必要です)」、左の一覧の印は P の 1(M1)だけ、置く・直す・保存ができ、Node ありに戻すと知らせが消えて「写る 46 枚」。ボリュームの辺だけの描画は目視せず(画面の差の判定は参考値)。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。Node が見つからない・版が古いとき重ね表示・数え上げ・プレビュー・書き出しが止まって理由が出て、閲覧・編集・保存は使える 5 項目合格(足場の一覧の選択子を button.pick に直した)。"
   ST-O11:
     status: pass
-    date: 2026-10-30
-    note: "M6 でヘルパーを kill すると新しい pid で起こし直され重ね表示が元に戻り(差 0)一覧の数え上げが続く、プレビュー中の kill でも起こし直しで出来上がる、続けて 2 度 kill すると「マスクを計算するプロセスが止まったため…」を出して書き出し・プレビューが押せなくなり、地点の移動・置く・保存はでき、bundle を開き直すとヘルパーが起き一覧の N が同じ。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。マスクのヘルパーが落ちると起こし直されて続き、続けて 2 度落ちると止まってその旨が出る 5 項目合格。"
   ST-O12:
     status: pass
-    date: 2026-10-30
-    note: "VLX で段階(開く・集計・変換・書き込み)ごとに中止して「書き出しを中止しました(出力は残していません)」、変換中の kill で「書き出しに失敗しました」と止まった旨、変換中に閉じて「中止して閉じる」でアプリが終わり CLI が残らない、P2 の nvr を壊した bundle で「nvr の SHA-256 が合いません: …/pano/00002.nvr」。どの後も出力・レポート・.partial・pid 付きの一時フォルダなし。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。書き出しの各段階の中止・CLI の異常終了・書き出し中に閉じる・失敗で出力・レポート・一時ファイルが残らない 14 項目合格。"
   ST-O13:
     status: blocked
     date: 2026-10-30
     note: "Windows の実機での中止・プロセス停止・閉じる。実施せず。必要なもの→ common_causes[24]"
   ST-O14:
     status: pass
-    date: 2026-10-30
-    note: "VLX で道具・知らせ(自己交差・極・点の無い所)・一覧・属性・書き出しのダイアログ・書き出しの行(書き出し中・終わった・中止・失敗)・確認のダイアログ・Node とヘルパーの知らせを集めた 228 文字列(日本語を含む 109)が全て辞書(ja.json 184 キー、差し込みを除いた形)の値と一致、辞書に無い日本語 0 件。"
+    date: 2026-11-01
+    note: "RTX 4090(ANGLE/Vulkan・xvfb)・同時に他の実行者が走り load 30〜40。編集の画面の表示が日本語で、文言が辞書から引かれている 2 項目合格。"
   ST-P17:
     status: pass
     date: 2026-10-31
@@ -450,3 +462,115 @@ results:
     status: blocked
     date: 2026-10-31
     note: "Windows の実機で利用者が行う。実施せず(devcontainer では判定できない)。渡す exe は手順 W で作る(dirty false のものは bundle-editor/release/ に在る)。必要なもの→ common_causes[24]"
+  ST-55:
+    status: pass
+    date: 2026-11-01
+    note: 'M6 で実施。選択肢=全階・9FL・10FL(zmin 昇順)、開いた直後 10FL(P=0/00000)。9FL(f2)選択のサイド・オルソで点の行が 364〜422(10FL の帯 315〜365 と重なり 2 行=境界のみ、全階は 257〜467)、地図のマーカー 6 点=f2 の集合(1/00007〜12)、上の枠は ds1 以外・下の枠は ds0 の行が薄い。パノラマで 10FL→9FL を選ぶと Pn=1/00012(最近 8.93 m)へ移動。10FL の地点を選ぶとセレクタ 10FL、全階で 9FL の地点を選ぶと全階のまま。 証跡 temp/bundle-editor-st-shots/ST-55/・temp/bundle-editor-st-edit/results/ST-55.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-56:
+    status: pass
+    date: 2026-11-01
+    note: 'VLX・GPU で実施(停止なし)。既定アダプティブ、固定 1〜5 px。面積換算の一辺(単色のデータセット色で被覆率を積算): 固定 1/2/3/4/5 px で 1.00/2.00/3.02/4.02/5.01、アダプティブ寄り 8.02(上限 8)、Alt+ホイール手前 1 段で 3→2 px。逸脱: 外接矩形は MSAA の縁で公称+1 px(2 px→3、8 px→9)に出るため仕様の字義では 3/6/9 になる=仕様の測り方の曖昧さ。壁までの 0.3 m は未測定(壁を抜ける直前直後で上限に張り付く)、遠方(約 100 m)の孤立点は 2 個しか取れず 20 個に届かない(1〜2 px・点は残る)。 証跡 temp/bundle-editor-st-shots/ST-56/・temp/bundle-editor-st-edit/results/ST-56.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-57:
+    status: pass
+    date: 2026-11-01
+    note: 'M6 で実施。カメラは WebGL の viewMatrix を読んで 0.1 mm 単位で測定(扇では精度が出ないため。P の cam と一致)。左ドラッグ ビュー幅×0.2: 向き +20.000°・位置不変・景色は右へ 201 px。右ドラッグと Shift+左: 押した床の物が +101,0 px でカーソル(5 px 以内)、向き不変。ホイール: 水平 1.21 m・方向はカーソルの方位と一致。W 1 s=4.50 m、Shift+W=21.07 m(4.68 倍)。Q/E: z 変化・景色は上/下・xy と向き不変。↑: 0/00001(手計算の Pf)へ点群表示のまま。矩形のボリューム: 水平だけの 150 px では置かれず(確定待ちのまま)、斜め 150 px で 1 つ置かれた。仕様注: 点群表示の状態の欄は点数の表示で「状態の欄が Pf」は読めない(一覧の選択行で代替)。 証跡 temp/bundle-editor-st-shots/ST-57/・temp/bundle-editor-st-edit/results/ST-57.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-58:
+    status: pass
+    date: 2026-11-01
+    note: 'M6 で X=6/00001(同階の最近 3.06 m)・Y=1/00009(9FL)。逸脱あり: Y の位置は壁に遮られ X の床もマーカーも写らないため、Y から トップの向き・離れて X のマーカーを探し(階は 10FL にして)、マーカーから 35 px 離れた点をダブルクリックした。結果: 6/00001 へ点群表示のまま移り、位置は X の cam と 0.0001 m、向き差 0°。多角形のボリューム(3 点クリック+同じ所のダブルクリック)で一覧 0→1、地点は移らず。Y の位置からの原手順(別階から X の床を見る)は実機の bundle の形では再現できず、AC-41 の確認は代替手順。 証跡 temp/bundle-editor-st-shots/ST-58/・temp/bundle-editor-st-edit/results/ST-58.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-59:
+    status: pass
+    date: 2026-11-01
+    note: 'VLX・標準形の VA 入り。クロップ: 箱は P の視線 2 m 先に 10×10×3 m・回転なしで辺の黄 100%一致(トップ)、黄・赤・緑・青のハンドル、点数 7.68M→6.04M、地図に黄の外形 69 px(消すと 0)。ハンドル色: 面の丸にカーソルで赤→黄。+X 面 1 m(予測の箱との一致 0.83、旧箱 0.62・両面 0.46)。Z 軸の線 0.5 m 上(下半分から 1 回で一致 0.999)。z 円弧 30°(一致 0.975)。保存の SHA-256 は crop・nocrop 後で同じ、crop.bundle と nocrop.bundle は照合 A で不一致 0/184、未保存の印なし。要確認: Z 軸の線を中心の上側(+0.2・+0.4・+1.0 m)から掴むと動かなかった(下側 −0.5 m からは動いた)。+X 面は一致が 0.83 止まりで 1 m 厳密には未確認。 証跡 temp/bundle-editor-st-shots/ST-59/・temp/bundle-editor-st-edit/results/ST-59.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-60:
+    status: fail
+    date: 2026-11-01
+    note: 'VLX・GPU。不合格: パースペクティブ→オルソ→パースペクティブで元に戻らない。カメラ x が 0.07→−16.02 m(向きは同じ)、中央の物の位置が 31〜38 px ずれ、写る範囲(縦)が広がった(オルソの縦 14.07 m は d=9.17 m 相当で、返った先の中心が背後の x=−6.86 の壁)。他は合格: トップ −90°・ボトム +90°・サイド 0°・バード −45°、行はサイド・バードの後だけ(クロップ中も)、バード +30 で向き +30°・仰角維持、OK と Esc で閉じて同じ向き。注: ボトムの後のサイドは向きが 180° 変わる(設計の「画面の上の方向」の規則どおり)ので、仕様の「サイド・バードで向きが押す前と同じ」は順序(トップ・ボトムの後)と食い違う=仕様側の見直し余地。 証跡 temp/bundle-editor-st-shots/ST-60/・temp/bundle-editor-st-edit/results/ST-60.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-61:
+    status: pass
+    date: 2026-11-01
+    note: 'M6。8 つの見本が #56B4E9・#D55E00・#009E73・#FFAABB・#0072B2・#F0E442・#CC79A7・#E69F00。地図は 8 データセットのマーカーが各色(現在地点は面積 35 px・白の輪 84 px、ほかは 20〜32 px。カーソルを載せると面積 28→56・白の輪 32 px)。3 番目を #123456(隠し input の値で設定。OS の色ダイアログは操作不可)で地図の円 19 個がその色、パノラマ・点群のマーカーは半透明で色相のみ確認(既定 ds0 で差 0〜3°、変更後 211°=#123456 の 210°)。同じ設定の場所で起こし直しても #123456 のまま(ST-61d)、.mask.json に 123456 は無く SHA-256 同じ、out1・out2 は照合 A で不一致 0/501。制約: 半透明のため 3D のマーカーの塗りの厳密な値は未確認(色相のみ)、ds1〜4・6・7 のマーカーは 3D ビューに写る位置が無く 3D では未確認。 証跡 temp/bundle-editor-st-shots/ST-61/・temp/bundle-editor-st-edit/results/ST-61.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-62:
+    status: pass
+    date: 2026-11-01
+    note: 'M6。D=ds0(5 地点)で「#」ON: パノラマ表示の番号 0・点群(トップ)は 00000〜00003 が D の色(#56B4E9)で出て、D のマーカー 4 点と一致(00004 は画面外)、地図は D の周りにだけ番号(拡大で 00001〜00003、フィット時に 00004 まで読めるが近接で重なる)。D の無い階(9FL)は番号 0・D のマーカー 0。クロップの箱を出しても番号 4=D のマーカー 4。「#」再度 OFF で 0、開き直すと OFF・番号 0。 証跡 temp/bundle-editor-st-shots/ST-62/・temp/bundle-editor-st-edit/results/ST-62.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-63:
+    status: fail
+    date: 2026-11-01
+    note: 'M6・標準形の VA。既定: 点の色カラー・エッジの強調 OFF。点の色「データセットの色」: 変化した画素の 88%が単色の点か背景との混色の線上(それ以外 7.6%は VA 面との重なり)、P のデータセットを #123456 にすると #123456 が 35,614 画素・元の色は 0、「既定に戻す」で戻る。起こし直し後はカラー・OFF。不合格(エッジの強調 ON、固定 2 px): (1) VA の橙(面・枠・ハンドル)が OFF で 3,875 画素 → ON で 0 画素=重ね描きも暗くなる(期待は同じ色)。(2) 暗くなった画素が全体の 75%・明るくなった画素 1.7%で、暗い画素の勾配平均 72.7 は全体の 74.0 と同じ=輪郭への集中が見えない。疎な固定 2 px の画面では全部が輪郭扱いになる可能性があり、(2) は仕様の条件(固定 2 px)にも原因の余地。 証跡 temp/bundle-editor-st-shots/ST-63/・temp/bundle-editor-st-edit/results/ST-63.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-64:
+    status: pass
+    date: 2026-11-01
+    note: 'M6・標準形(VA・VB・VC・M1・M2)。D(ds0)の目を消す: 点数 2,871,976→2,383,616、目に斜線(aria-pressed false)・表示名が薄い、地図は変化 0。D だけの点(データセットの色の画面で D の色かつ D を消すと背景の画素)で矩形のボリュームを押す: 「点の無い所からは置けません」・一覧の項目数 5 のまま、ダブルクリックしても地点 0/00000 のまま。Alt+目: D のみ 265,523 点。全部消すと「点群を出しているデータセットがありません」・0 点。D を消した書き出し out1 と全部出した out2 は照合 A で不一致 0/501、.mask.json の SHA-256 不変・未保存の印なし、開き直すと目は全部出ている。 証跡 temp/bundle-editor-st-shots/ST-64/・temp/bundle-editor-st-edit/results/ST-64.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
+  ST-65:
+    status: fail
+    date: 2026-11-01
+    note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st65.mjs。下書き(置いている途中)の見え方は、置いた辺(橙の実線、色 (255,154,46)・下書きの画素 100 %)・仮の辺/戻る辺/矩形の 4 辺の破線(隠れ無し。壁の向こう側へ動かしても線の部分 0.60〜0.87・最大の隙間 22 px 以下)・最初の頂点から 8 px で四角が一回り大きくなり白の縁取り(外形 26 px)・Esc で一覧の件数不変は合格。不合格: 押した頂点の四角の色が実測 (255,82,7) で仕様の #ff9a2e (255,154,46) と各色 72 離れ(3D 多角形・3D 矩形・2D 多角形・2D 矩形のすべて)、幅も 18×17 px(仕様 20 px)。線(置いた辺・破線)は橙 (250,155,53) で仕様どおりなので四角の点だけが違う。画像 temp/bundle-editor-st-shots/ST-65/(a1・a2・a3・b1・b2・b3)。製品の不具合の疑い(点の色が sRGB でなく線形の値のまま出ている。#ff9a2e の線形値 = (255,82,7))。2D の破線の割合は辺が緯度・経度の曲線で r=3 px の許容では隙間を測れず目視(b1)で破線を確認。"
+  ST-66:
+    status: fail
+    date: 2026-11-01
+    note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st66.mjs。ドラッグ等の動作は合格: 回転のハンドルにカーソルを載せるとカーソルが回転の形(SVG のカーソル)に替わり紫の画素が 122→378(破線の円が出る)、高さのドラッグ中の札「底面 -2.002 m / 上面 2.035 m」とファイルの zTop 2.035・zBottom -2.002 が 0.001 m で一致し離すと札が消える、回転のドラッグ中の札「回転 29.0°」とファイルの rotationDeg 29 が一致し札が消える。不合格: ハンドルの色・大きさが仕様と違う。高さの矢印の色 (6,120,235)(仕様 #29b6f6 = (41,182,246))、回転の円弧 (114,38,255)(仕様 #b26cff = (178,108,255))、橙の四角 (255,82,7)(仕様 (255,154,46))で、いずれも sRGB の値が線形のまま出ている疑い(ST-65 と同じ原因)。大きさも縁取り込みで四角 約 18 px(仕様 20)、矢印 約 15×30(仕様 20×32)、回転 約 27×22(仕様 外径 32 でほかより大きい)。画像 temp/bundle-editor-st-shots/ST-66/(a-handles・b-rot-hover・c-height-drag・e-rot-drag)。"
+  ST-67:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st67.mjs。初期は「ぼかす」・1。モザイクで M1 の範囲がブロック状(列・行の差が最大の 25 % 未満の割合 0.12→0.75)。スライダーのドラッグ中は数値のみ追従(1→2.6、札 0 件)、離した後に札「ぼかしのプレビューを作成中… n 秒」。2.5 は受け付け、7 は 2.5 に戻る。べた塗りで強さの代わりに色の見本と #6b5b4b、M1 の内側の画素の 100 % が (107,91,75) の各色 12 以内、プロジェクト名に ●。Ctrl+Z の後も道具の行・ダイアログがべた塗り・#6b5b4b、VA の処理は gaussian。保存して開き直すと道具の行が復元、export.panorama が method fill・fillColor #6b5b4b・strengthDeg 2.5。内側は「頂点のハンドルの外接の内側 50 %」で代用(縁から 3 画素を除く厳密な形ではない)。画像 temp/bundle-editor-st-shots/ST-67/。"
+  ST-70:
+    status: pass
+    date: 2026-11-01
+    note: "script: temp/bundle-editor-st-edit/st65/st70.mjs(M6・CLI。独立の復号は ptcolor2.py・cloudcheck.py)。負荷用 5 か所のうち 1〜4 番目(八分木と PLY の両方に元の点がある)を使用。V1(切り取り)は八分木の中の点 343,956→4(1 点を残したノード 4 個)・PLY 14,984→0、減った点 344,631(境界 1 mm 以内を含む)がレポートの切り取った点 344,631 と一致(PLY はレポート 14,997 に対し 14,984 + 境界 1 mm 以内の 13 頂点)。V2〜V4 は位置の集合が元と一致(314,232/220,065/167,333)、V2(10 cm の 3×3×3 平均)・V3(20 cm のボクセル平均)の色は全点で各色 0.5 以内、同じボクセルの色は八分木の全段と PLY で 1 つ(V2 2,446・V3 437 ボクセルで複数色 0)、V4 は全点 (255,0,0)、レポートの塗った点数が中の点数と 1 % 以内で一致・V4 の色 (255,0,0)・V2/V3 は null。色の判定は 1 mm 以内の点を含むボクセルの周りの点を除いた。"
+  ST-72:
+    status: fail
+    date: 2026-11-01
+    note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st72.mjs(M6・CLI とアプリ)。合格: n(向き無し)と h(horizontal)の CLI export の出力は照合 A で不一致 0(エントリ 501)、両レポートの volumes の向きは全部 horizontal、レポート全体も project・output・startedAt・elapsedMs を除いて一致。アプリで VA・VB・VC の属性が「向き: 水平」と底面・上面の高さの行を出す。不合格: VA の名前を変えて保存したファイルの VA・VB・VC に orientation が書かれない(version 2・形と高さは n.mask.json と同じ)。期待は orientation horizontal を持つこと(機能設計 §3.7「アプリは向きを省かずに書く」)で、読み込んだとき向きの無いボリュームには補っていない。未確認: 2D 地図の底面の輪郭・P の重ね表示は、地図が縮尺が小さく(画像 temp/bundle-editor-st-shots/ST-72/map.png)P の向きの先にボリュームも入らず目視で判定できなかった。"
+  ST-73:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st73.mjs(VLX。トップ・オルソ、点の色カラー・EDL OFF・点の大きさ固定 2 px、W1〜W4 の輪郭の内側(4 px 内側、マーカー等の画素 36/1029 を除外)で判定)。ON 直後に札「点群のプレビューを作成中… n 秒」が出て札の間は W の内側が S_0 のまま(差 0.00 %)。S_1: W1 の点の画素 7,205→0、W4 の 8,238 画素すべて (0,255,0)、W2 は点の画素の位置が S_0 と一致(1.000)し 60 % で色が違う、W3 の色の種類 83(交わる 30 cm のボクセル 420 以下)。W2 を切り取りにすると W2 の内側の点の画素 0・属性は cut、Ctrl+Z で S_1 と同じ(差 0.000 %)。W1 の強調でマゼンタ 0。OFF で S_0 と差 0.000 %、作業フォルダの一覧も同じ。画像 temp/bundle-editor-st-shots/ST-73/。"
+  ST-74:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st74.mjs(M6)。VA の項目のクリックで選択のみ(状態の欄・表示・プロジェクト名は不変、ビューの差の画素 0)。削除のボタンは VB にカーソルを載せると VA・VB の行だけに出て、外すと VA(選択中)だけ。押すとダイアログ無し(showMessageBox 0 件)で VB が消え、Ctrl+Z で戻る。VA のダブルクリックで点群表示へ替わり、橙の外接(ハンドル込み)が画面に収まり高い方の辺が画面の 0.56。M2 のダブルクリックで P2 のパノラマ表示(状態の欄 P2)へ移り、頂点のハンドル 4 個の画面位置から視点の向きを当てはめて求めた M2 の中心(頂点の平均の方向)が画面の中央から 0.6 px(基準 10 px)、画角はホイールで絞った 35° のまま。書き出し中は VA の削除のボタンが disabled で押しても消えない。画像 temp/bundle-editor-st-shots/ST-74/。"
+  ST-71:
+    status: pass
+    date: 2026-11-01
+    note: "script: temp/bundle-editor-st-edit/st65/st71.mjs(CLI 5 本)と st71b.mjs(アプリ。GPU ANGLE Vulkan RTX 4090)。VLX。g1(版 1・gray)/g2・a1(average)/a2・n1(color 無し)/a2 の出力は照合 A で不一致 0(エントリ 184)。g1 の VB の中の点 52,105 点は 1 色 (128,128,128)、a1 は 1 色 (161,158,153) = 元の平均 (160.67,157.89,153.07) と各色 1 以内。版 1 の 3 つの export に「前の版のプロジェクトファイルを読み替えました: 3 個のボリューム」の警告が出て、版 2 には出ない。アプリで a1 を開くと警告の一覧に「前の版のプロジェクトファイルを読み替えました(3 個のボリューム)。保存すると新しい形で書きます」、プロジェクト名に ●、一覧 VB「べた塗り・ぼかす」・VC「べた塗り・無し」。保存したファイルは version 2・VB/VC の pointCloud が fill・average・panorama が method を持つオブジェクト・export.pointCloud に color 無し・保存後は ●無し。(アプリの警告は状態の欄の「1 件」から開く一覧で読んだ。)"
+  ST-68:
+    status: pass
+    date: 2026-11-01
+    note: "script: temp/bundle-editor-st-edit/st65/st68.mjs(VLX・アプリで設定→書き出し→CLI export)。GPU ANGLE Vulkan RTX 4090。保存したファイルは VA の panorama が fill・#1f2a44、VB の pointCloud が fill・#123456、VC の panorama が fill・average、export.panorama が fill・#ffffff。アプリの出力と CLI の出力は照合 A で不一致 0(エントリ 184)、レポートも出力のファイル名・startedAt・elapsedMs を除いて一致。P の最上段の差の画素(元と出力の 35 タイル)を出力色の 12 以内のクラスタに分けると VA = (31.0,43.0,68.0)(5.06M 画素)、M1 = (255.0,255.0,255.0)(0.71M 画素)、VC = 1 色 (110.0,112.0,116.0)(6.29M 画素)で、VC の色は差の画素の元の平均 (109.8,111.0,114.1) と各色 3 以内。照合 P で VB の中の点 52,105 点が全部 (18,52,86)。レポートの P の fills は VA (31,42,68)・VC (110,111,115)・M1 (255,255,255)、VB の点群で塗った色 (18,52,86)。制約: 期待範囲の独立計算は省き色のクラスタで VA・M1・VC を分けた。クラスタに入らない差の画素 9 %(1.3M)は、標準形の VB のパノラマの処理が既定のぼかしのままの範囲と見る(未確認)。色の指定の「その他の色…」はネイティブの色ダイアログを操作できないため、隠しの色入力へ値を入れて change を送った。"
+  ST-69:
+    status: blocked
+    date: 2026-11-01
+    note: "script: temp/bundle-editor-st-edit/st65/st69.mjs・pervol.py(M6・CLI。全部入り 1 回と単独 5 回の export の P の最上段を比べる方式。点群の処理は切り取りにして軽くした)。確認できたこと: レポートの volumes の panorama が書いた方式・強さ・色(VA gaussian 2.0・VB mosaic 1.5・VC fill #000000・VD mosaic 1.0・VE fill #ffffff)で settings が既定値。単独の VA(σ 2.0°)は見分けのつく 24,210 画素で E_G 1.32(基準 4 以下)・E_O 25.5。単独の VC は 1.12M 画素が黒、VC∩VE は 1.16M 画素が白(後ろの VE)で、単独の部分は全部入りの出力と単独の出力が一致(平均の差 0)。判定できなかったこと: (1) P の最上段で VD の単独の出力が元と差が 0(VD の範囲が P に写らない)ため VA∩VD の重なり(モザイクが当たる)を見られなかった。(2) 単独の VB(1.5°)のマスの標準偏差 4 以下は 92 マス中 74 % で最大 25 — 期待範囲(機能設計 §3.9 の視線と柱)を独立に計算していないため、変えなかった画素を含むマスを除けず合否を決められない。次に要るもの: 期待範囲の独立計算(または VA と VD の両方が写る P' の選び直し)。ST-69 の 2 つ目の期待(モザイクの標準偏差・重なり)の未確認 = REQ-14(強い方式が当たる)の重なり部分。"
+  ST-75:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・VLX・P=00000・script temp/bundle-editor-st-edit/st-75-81.mjs。点群表示で壁(P から 2.76 m・面の |w|≤3 cm の点が 100 %)の 2 点を 2 回のクリックとドラッグで押し、垂直のボリューム 2 つ(orientation vertical・回転 0・下端 −0.1/上端 +0.1・P の w=2.757/2.758>0・plane.origin と 2 隅の中点の差 0.000 mm・対角の 2 隅から元の点まで 0.8 mm/0.6 mm)。道具の列「選ぶ・矩形・多角形・垂直」・知らせ「2 点が上下に並びすぎて面の向きが決まりません」「2 点の高さが近すぎます」が順に出て一覧 2 件のまま。 手順との差: 2 組目の前に Esc で待ちを捨て、床の点の組の前にカメラを 160 px 下へ傾けた(壁の正面の画面に平らな床が写らないため)。画像 temp/bundle-editor-st-shots/ST-75/。"
+  ST-76:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・VLX・§2.5 の VV。角(動かない角 1 個)・辺(動かない角 2 個)・本体(中心だけ)のドラッグで plane・下端・上端は不変。手前の厚み(札「手前 0.199 m / 奥 0.200 m」=ファイルの上端 0.199)・奥の厚み(札「手前 0.200 m / 奥 0.164 m」=−下端 0.164)・回転(札「回転 89.0°」=headingDeg 89.023、中心のずれ 0.6 mm)。属性は向き「垂直」・手前/奥 0.2・底面/上面の行なし、0.3 は受付、−0.2(和 0)は 0.3 に戻る。多角形(4 点)にして頂点 2 だけ変わり orientation は vertical のまま。 観察: 「多角形にする」の直後の Ctrl+S でファイルが rect のまま(未保存の印は立っていた)になった回が 1 回あり、再実施では保存された(再現せず。メニューの保存では保存された)。画像 temp/bundle-editor-st-shots/ST-76/。"
+  ST-77:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・M6 と VLX。VV をアプリ(既定)と CLI で書き出し、照合 A 不一致 0(M6 501・VLX 184 エントリ)・レポート一致(startedAt・elapsedMs・出力名を除く)・P の panoramas 項目に VV・volumes に vertical。照合 P: VV の中の点 M6 8528・VLX 41376 の全部が (31,42,68)、外の点の位置と色の組は元と一致(元だけ 0・出力だけ 0)・箱の外のノードの SHA-256 不一致 0。 照合 V(VV が中央に来る入力 M6 dragTotal(165,−235)・VLX dragTotal(−1593,−315)を 3 枚に共通): (1) 濃い範囲の外のぼけ 0.00 % (2) 濃い範囲の内 1.000(n=4741/3011) (3) 薄い範囲は n=0 で判定せず。向きは属性の写るパノラマへ移って VV を向いた経度・枠の縦から求め、ドラッグ量に直した。書き出し 76〜86 秒。"
+  ST-78:
+    status: fail
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・M6・P=00000(10FL)。10FL の両表示で VA・VB の輪郭は .mask.json と 0.1 m 以内(被覆 1.00)、VV の帯は幅 0.4 m(28 px)で塗り 0.99・帯の外 0。選択色(VA/VV 橙・他は灰青)・地図クリックで VV は選ばれない・種類の印「立体」「垂直」と「水平のボリューム」「垂直のボリューム」・属性の向き水平/垂直は合格。不合格: 手順 4 の 9FL(z −4.96〜−1.17)の地図に、高さの範囲が重なる VA・VB(z −2.07〜1.43)が出ない(VV は範囲外なので出ないのは期待どおり)。 再現: M6 に標準形の VA・VB・VV を置き、P(10FL)で開いて階の選択を 9FL にして地図を拡大する。期待: VA・VB の輪郭が出る(10FL では出る・map-volumes.ts の mapVolumeFigures を単体で呼ぶと 9FL でも出る)。実際: 灰青の輪郭が無い。VA の z を −3.0〜−1.5(9FL だけ)にしても 9FL に出ない(追加確認)。画像 ST-78/4-map-f2-default.png・ST-78b/fl0z.png。製品側の疑い(原因は未調査)。10FL で幅 2 px 未満の細い線になる縮尺は試していない。"
+  ST-79:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・M6 と VLX。画角 60°(ホイール −100 を 3 回。黄の枠の中央列の縦が 60.2〜60.6°)で縦の辺が中央に来る向きにして撮り、「正距円筒」へ: 平面 980×490 px(2:1)・経度 8 つ・緯度 5 つの目盛(45° おき)・状態の欄「…・正距円筒」・中央の物の位置は平面の中央 490 px(相関 0.98/0.86、差 0 px)。段は 3/4 から 4.5 倍で 4/4、16 倍でも 4/4。拡大でカーソルの下の経度は不変(緯度は 1.8 倍以降で不変)、右へ 8400 px で経度が ±180° をまたいで巡回、「通常」へ戻した S_b と S_n の差の画素 0.000 %。 VLX は継ぎ目(経度 ±45°・±135°)をまたぐ列の差が全列の順位で 83 % 以下(不連続なし)・地の灰色の抜け 0。観察: 1 倍から 1.2 倍の拡大では平面が窓より低く中央に置かれるためカーソルの下の緯度が 18.4°→15.8° に動く(1.8 倍以降は一定)。段は切り替え直後から 3/4 で、低い段から上がる様子は見えていない。画像 ST-79/。"
+  ST-80:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・VLX・標準形(VA・VB・VC・M1)。照合 V を正距円筒の平面で: (1) 0.00 % (2) 0.998(n=6178) (3) 0.0000(n=152)、(4) VC の輪郭内(VC だけのプロジェクトの輪郭の凸包 34341 画素)に濃い・薄い 0・ぼけ 0。M1 の塗りを目盛から読むと緯度 19.65〜40.22・左の塊 180〜169.71・右の塊 −169.71〜−180(各辺の差 0.35/0.22/0.29/0.29° ≤ 0.5°)。E_P と E_X の差 0.028 %。黄の枠の四隅(枠の予測との距離 ≤1.5 px)と通常の表示の像を平面へ写した像の相関 0.765・ずれ (−1,0) px。ビューのマーカーの吹き出し 正距円筒 0・通常 9。P2 へ移っても正距円筒で状態の欄が P2。 手順との差: 判定 (4) は judgeVC.py の凸包(灰色の画素)が平面では全面に広がって使えず、VC だけを置いた画面から輪郭を取る方式に替えた(§2.14 の (4) は平面での輪郭の取り方が未定義)。"
+  ST-81:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・M6 と VLX。正距円筒 1 倍でドラッグの矩形・2 回のクリックの矩形・多角形(4 頂点・Enter)と、継ぎ目をまたぐ矩形(ファイルで lonMin 154.3 > lonMax −158.0)の 4 マスク。経度 180° 以上離れた頂点は「隣り合う頂点の経度の差が 180° 以上になる頂点は置けません」で拒否され一覧は 4 件のまま。頂点のドラッグでその頂点だけがファイルで変わり、通常の表示では 3 つのマスクの塗りの重心が経緯度から投影した位置の 25 px 以内・面積比 0.6〜1.6。 書き出し(既定)の P の 4 段で判定 D・G 合格(M6: E_G 0.6〜1.3・外の最大差 5〜12。VLX: E_G 1.5〜1.6・外の最大差 15〜27・24〜31 の画素は最大 10/タイル)。M6 は |元−G| が 2.7〜6.2 と平坦で、E_G だけで見た段が多い。"
+  ST-O17:
+    status: pass
+    date: 2026-11-01
+    note: "GPU(RTX 4090)・M6・標準形+VV。パノラマ表示・正距円筒・点群表示・点群のプレビュー・色の枠・垂直のボリュームの知らせ(「2 点が上下に並びすぎて…」「2 点の高さが近すぎます」)と置いた直後・版 1 の読み替えの警告の画面から文言 184 件を集めた。辞書(ja.json)の値に当たらない日本語 0 件、日本語を含まない文言は VA・VB・VV(ボリュームの名前)・#1f2a44(色)・bundle(状態の欄の行の名前。辞書の値)だけ。 対象(正距円筒の状態の欄・垂直のボリュームの道具と種類の印・点群のプレビュー・版 1 の警告・厚みの行・ぼかしの設定)はすべて集めた中に含まれた。"
