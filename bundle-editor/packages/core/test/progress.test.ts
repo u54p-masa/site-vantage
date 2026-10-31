@@ -125,5 +125,6 @@ describe('UT-307 export の進捗は open → aggregate → transform と write 
     expect(transform.at(-1)?.done).toBe(units);
     const b = await run(made, 'gray');
     expect(b.events.map((e) => e.phase)).not.toContain('aggregate');
-  });
+    // 書き出しを 2 回流すので単独でも 3 秒近くかかり、全体回の負荷の下では既定の 5 秒を超えて間欠的に打ち切られていた。
+  }, 30_000);
 });

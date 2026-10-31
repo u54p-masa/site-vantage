@@ -508,7 +508,7 @@ cases:
     target: "scripts/package/fetch.ts readElectronVersion・download・extractZipEntries・zipEntrySha256(walkZip・openEntry)"
     design_ref: "detailed-design.md §1.12、detailed-design.md §4.30、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. readElectronVersion に { devDependencies: { electron: '44.7.2' } } と、electron が '^44.7.2'・'~44.7.2'・'44.7'・'44.7.2-beta.1'・44 のもの・devDependencies が {} のもの・{}・null
       b. UT-681 の C が空で、fetch は SHASUMS256.txt で文字列 'ECONNRESET'(Error でない値)で reject する
@@ -528,7 +528,7 @@ cases:
     target: "scripts/package/builder-config.ts copyArchive の個数の枝"
     design_ref: "detailed-design.md §3.18、detailed-design.md §2.15"
     spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
-    implemented: false
+    implemented: true
     input: |-
       一時フォルダの out/ と check/(作らない)で copyArchive を呼ぶ。out/ に a. bundle-editor-0.4.0-win-x64.exe だけ b. bundle-editor-0.4.0-x64.nsis.7z と bundle-editor-0.3.0-x64.nsis.7z c. bundle-editor-0.4.0-x64.nsis.7z と bundle-editor-0.4.0-ia32.nsis.7z と bundle-editor-0.4.0-x64.nsis.7z.blockmap
     expected: |-
@@ -544,7 +544,7 @@ cases:
     target: "scripts/package/stage.ts stageApp・copyTree・stageResources(copyPackages)・createBuildInfo の失敗の枝"
     design_ref: "detailed-design.md §4.30、detailed-design.md §2.13、detailed-design.md §2.14、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. UT-691 の配置で package.json の version を消したもの・1(数)にしたもの b. UT-691 の配置の dist/main に別のファイルへのシンボリックリンク link.mjs を足す c. copyTree(T/node_modules, D) で、T/node_modules に .bin/x・.package-lock.json・p/index.js・p/node_modules/q/index.js を置き、skip に p/node_modules を渡す
       d. UT-693 の配置に node_modules/a/node_modules/c/index.js を足し、集合はそのまま(c を含まない)。e. d の集合に node_modules/a/node_modules/c を足したもの f. UT-693 の node_modules/a を別のフォルダへのシンボリックリンクにする
@@ -564,7 +564,7 @@ cases:
     target: "scripts/package/verify.ts expectedPackages(matchesPlatform・toResourcePath)・findEmbedded・listArchive の枝"
     design_ref: "detailed-design.md §4.30、detailed-design.md §5.28、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. expectedPackages に null・{}・{ packages: {} } b. packages/cli の dependencies が n1〜n5 で、n1 os [!win32]・n2 os [!linux]・n3 cpu [!arm64]・n4 os [!darwin, win32]・n5 os [!darwin, linux] c. packages/cli の dependencies が @bundle-editor/app で、node_modules/@bundle-editor/app が link・resolved packages/app(packages/app も在る)
       d. findEmbedded に、exe の中にそのまま在る 5 バイトの 37 7A BC AF 27 と、先頭が 00 の乱数 4,096 バイトを書庫として渡す
@@ -583,7 +583,7 @@ cases:
     target: "scripts/package/verify.ts verifyUnpacked・verifyArtifact(walk・guard)の枝"
     design_ref: "detailed-design.md §5.28、detailed-design.md §4.30、detailed-design.md §5.29"
     spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: |-
       UT-687 の G と L の集合(9 個)で、a〜d は verifyUnpacked。a. 展開済みフォルダに無いパスを渡す b. bundle-editor.exe と Electron の zip の electron.exe を同じ PE x86 のバイト列にする c. node.exe を PE arm64 にし、SHASUMS256 の win-x64/node.exe の行をその sha256 にする d. resources/app/node_modules/z/index.js(テキスト)を足す e. 外側の exe を消して verifyArtifact f. 7za の偽物が文字列 'spawn 7za EACCES'(Error でない値)で reject して verifyArtifact
     expected: |-

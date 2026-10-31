@@ -1,11 +1,12 @@
-// scripts/package/verify.ts(詳細設計 §4.30・§5.28 の 6。test-unit/app-package.yml の UT-683〜UT-688・UT-W211・UT-W212)。
+// scripts/package/verify.ts(詳細設計 §4.30・§5.28 の 6。test-unit/app-package.yml の UT-683〜UT-688・UT-W211・UT-W212・UT-W218・UT-W219)。
 // 外の世界(7za)は引数で受けるので偽物にし、確かめる木は試験ごとの一時フォルダに合成する(Windows にも触れない)。
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PackageError } from '../../../scripts/package/fetch.ts';
 import type { RunLike } from '../../../scripts/package/stage.ts';
 import {
   SEVEN_Z_SIGNATURE,
@@ -221,7 +222,11 @@ function sltOf(unpacked: string, crcOverride: Readonly<Record<string, number>> =
 
 interface Breaks {
   maxBytes?: (n: number) => number;
-  sevenZip?: { crc?: boolean; tStatus?: number };
+  sevenZip?: { crc?: boolean; tStatus?: number; reject?: string };
+  /** bundle-editor.exe(と Electron の zip の electron.exe)の machine(既定 x64)。 */
+  electronMachine?: number;
+  /** node.exe の machine(既定 x64。SHASUMS256 の行もその sha256 になる)。 */
+  nodeMachine?: number;
   tree?: (g: { root: string; unpacked: string; resources: string; exe: string; check: string; archive: Buffer }) => void;
 }
 
@@ -230,8 +235,8 @@ async function verifyG(breaks: Breaks = {}) {
   const root = tmp();
   const unpacked = join(root, 'win-unpacked');
   const resources = join(unpacked, 'resources');
-  const electronExe = pe(0x8664, randomBytes(512));
-  const nodeExe = pe(0x8664, randomBytes(512));
+  const electronExe = pe(breaks.electronMachine ?? 0x8664, randomBytes(512));
+  const nodeExe = pe(breaks.nodeMachine ?? 0x8664, randomBytes(512));
   put(join(unpacked, 'bundle-editor.exe'), electronExe);
   put(join(unpacked, 'LICENSE.electron.txt'), 'MIT');
   for (const f of ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/reader/reader.mjs', 'dist/renderer/browser/index.html']) put(join(resources, 'app', f), f);
@@ -253,8 +258,9 @@ async function verifyG(breaks: Breaks = {}) {
   const exe = join(root, 'bundle-editor-0.4.0-win-x64.exe');
   put(exe, Buffer.concat([pe(0x14c, randomBytes(300)), archive, randomBytes(200)]));
   breaks.tree?.({ root, unpacked, resources, exe, check, archive });
-  const size = statSync(exe).size;
+  const size = existsSync(exe) ? statSync(exe).size : 0;
   const run: RunLike = async (_command, args) => {
+    if (breaks.sevenZip?.reject !== undefined) return Promise.reject(breaks.sevenZip.reject);
     if (args[0] === 't') return { status: breaks.sevenZip?.tStatus ?? 0, stdout: '' };
     return { status: 0, stdout: sltOf(unpacked, breaks.sevenZip?.crc === true ? { 'LICENSE.electron.txt': 0x12345678 } : {}) };
   };
@@ -342,3 +348,90 @@ describe('UT-688 verifyUnpacked・verifyArtifact は exe・node.exe・大きさ�
   });
 });
 
+
+describe('UT-W218 verify.ts の部品の残りの枝: ロックに packages/cli が無い・否定の os と cpu・置けない置き場、7z でない書庫の写し、7za l の失敗と -slt の欄の欠け', () => {
+  it('UT-W218 a〜c. expectedPackages', () => {
+    for (const lock of [null, {}, { packages: {} }]) expect(() => expectedPackages(lock)).toThrow(new PackageError('package-lock.json に packages/cli がありません'));
+    const b = {
+      packages: {
+        'packages/cli': { dependencies: { n1: '1', n2: '1', n3: '1', n4: '1', n5: '1' } },
+        'node_modules/n1': { os: ['!win32'] },
+        'node_modules/n2': { os: ['!linux'] },
+        'node_modules/n3': { cpu: ['!arm64'] },
+        'node_modules/n4': { os: ['!darwin', 'win32'] },
+        'node_modules/n5': { os: ['!darwin', 'linux'] },
+      },
+    };
+    expect(expectedPackages(b)).toEqual(new Set(['node_modules/n2', 'node_modules/n3', 'node_modules/n4']));
+    const c = { packages: { 'packages/cli': { dependencies: { '@bundle-editor/app': '0.4.0' } }, 'node_modules/@bundle-editor/app': { link: true, resolved: 'packages/app' } } };
+    expect(() => expectedPackages(c)).toThrow(new PackageError('配布物に置けない依存の置き場です: packages/app'));
+  });
+
+  it('UT-W218 d. findEmbedded は 7z でない書庫の写しを null にする', () => {
+    const five = SEVEN_Z_SIGNATURE.subarray(0, 5);
+    const exe = Buffer.concat([randomBytes(100), SEVEN_Z_SIGNATURE, randomBytes(100)]);
+    expect(exe.indexOf(five)).toBeGreaterThanOrEqual(0);
+    expect(findEmbedded(exe, Buffer.from(five))).toBeNull();
+    const notSevenZ = randomBytes(4096);
+    notSevenZ[0] = 0;
+    expect(findEmbedded(Buffer.concat([exe, notSevenZ]), notSevenZ)).toBeNull();
+  });
+
+  it('UT-W218 e〜g. listArchive', async () => {
+    const runWith =
+      (lStatus: number, stdout: string): RunLike =>
+      async (_command, args) => (args[0] === 'l' ? { status: lStatus, stdout } : { status: 0, stdout: '' });
+    await expect(listArchive('/w/x.7z', '/bin/7za', runWith(2, ''), '/w')).rejects.toThrow(new PackageError('7za l が失敗しました(終了コード 2)'));
+    expect(await listArchive('/w/x.7z', '/bin/7za', runWith(0, 'Path = x.7z\nType = 7z\n\nPath = a.txt\nSize = 1\n'), '/w')).toEqual([]);
+    const g = ['Path = x.7z', 'Type = 7z', '', '----------', 'Path = d', 'Folder = +', '', 'Path = e.txt', 'Size = 0', 'Attributes = A', 'CRC = ', '', 'Path = f.bin', 'Size = 7', ''].join('\n');
+    expect(await listArchive('/w/x.7z', '/bin/7za', runWith(0, g), '/w')).toEqual([
+      { path: 'e.txt', size: 0, crc: 0 },
+      { path: 'f.bin', size: 7, crc: 0 },
+    ]);
+  });
+});
+
+describe('UT-W219 verifyUnpacked・verifyArtifact の残りの枝: 展開済みフォルダが無い・exe と node.exe が x64 でない・app の置き場の node_modules・外側の exe が無い・7za を起こせない', () => {
+  /** 外れの箇条ごとの件数。 */
+  const countByItem = (problems: readonly { item: VerifyItem }[]): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const p of problems) out[p.item] = (out[p.item] ?? 0) + 1;
+    return out;
+  };
+
+  it('UT-W219 a. 展開済みフォルダが無い', async () => {
+    const root = tmp();
+    const problems = await verifyUnpacked({ unpacked: join(root, 'absent'), electronZip: join(root, 'electron.zip'), nodeShasums: '', expectedPackages: new Set(L_SET), buildInfo: V });
+    expect(countByItem(problems)).toEqual({ 'bundle-editor.exe': 1, 'node.exe': 1, 'app の置き場': 6, '依存': 9, '出自の記録': 1 });
+  });
+
+  it('UT-W219 b〜f', async () => {
+    // b. bundle-editor.exe と electron.exe が同じ PE x86。
+    const b = await verifyG({ electronMachine: 0x14c });
+    expect(b.problems).toHaveLength(1);
+    expect(b.problems[0]?.item).toBe('bundle-editor.exe');
+    expect(b.problems[0]?.detail).toContain('(x86)');
+    // c. node.exe が PE arm64 で、SHASUMS256 の行はその sha256。
+    const c = await verifyG({ nodeMachine: 0xaa64 });
+    expect(c.problems).toHaveLength(1);
+    expect(c.problems[0]?.item).toBe('node.exe');
+    expect(c.problems[0]?.detail).toContain('(arm64)');
+    // d. resources/app/node_modules/z/index.js。
+    const d = await verifyG({ tree: (g) => put(join(g.resources, 'app/node_modules/z/index.js'), 'z') });
+    expect(d.problems).toEqual(
+      ['resources/app/node_modules', 'resources/app/node_modules/z', 'resources/app/node_modules/z/index.js'].map((rel) => ({ item: 'app の置き場', detail: `${rel} は置きません` })),
+    );
+    // e. 外側の exe が無い。
+    let exePath = '';
+    const e = await verifyG({
+      tree: (g) => {
+        exePath = g.exe;
+        rmSync(g.exe);
+      },
+    });
+    expect(e.problems).toEqual([{ item: '外側の exe', detail: `${exePath} がありません` }]);
+    // f. 7za を起こせない(Error でない値で reject)。
+    const f = await verifyG({ sevenZip: { reject: 'spawn 7za EACCES' } });
+    expect(f.problems).toEqual([{ item: '書庫', detail: 'spawn 7za EACCES' }]);
+  });
+});

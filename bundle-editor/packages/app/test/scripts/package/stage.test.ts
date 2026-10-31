@@ -1,10 +1,11 @@
-// scripts/package/stage.ts(詳細設計 §4.30・§2.13・§2.14。test-unit/app-package.yml の UT-691〜UT-694・UT-705)。
+// scripts/package/stage.ts(詳細設計 §4.30・§2.13・§2.14。test-unit/app-package.yml の UT-691〜UT-694・UT-705・UT-W217)。
 // 入力の木は試験ごとの一時フォルダに合成し、子プロセス(npm・git)は引数を記録する偽物にする。
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createBuildInfo, installWinDeps, stageApp, stageResources, type RunLike } from '../../../scripts/package/stage.ts';
+import { PackageError } from '../../../scripts/package/fetch.ts';
+import { copyTree, createBuildInfo, installWinDeps, stageApp, stageResources, type RunLike } from '../../../scripts/package/stage.ts';
 import { parseBuildInfo } from '../../../src/shared/build-info.ts';
 import { V, put } from './fixtures.ts';
 
@@ -253,5 +254,117 @@ describe('UT-694 出自の記録は git の HEAD・bundle-editor/ の下だけ�
     // 3. git を起こせない・rev-parse が 128。
     await expect(make('error').info).rejects.toThrow();
     await expect(make('revparse128').info).rejects.toThrow();
+  });
+});
+
+describe('UT-W217 stage.ts の残りの枝: 版の無い package.json・シンボリックリンク・node_modules の直下の .bin と .package-lock.json・集合に無い入れ子のパッケージ・コミットの形の誤り・Error でない git の失敗', () => {
+  /** 投げた例外(投げなければ null)。 */
+  const thrown = async (fn: () => unknown): Promise<unknown> => {
+    try {
+      await fn();
+      return null;
+    } catch (error) {
+      return error;
+    }
+  };
+  /** UT-691 の配置(pkg は package.json の中身)。 */
+  const appTree = (pkg: unknown): string => {
+    const app = tmp();
+    put(join(app, 'package.json'), JSON.stringify(pkg));
+    for (const f of ['dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/reader/reader.mjs', 'dist/renderer/browser/index.html']) put(join(app, f), f);
+    return app;
+  };
+  /** UT-693 の配置(extra は deps に足すファイル)。 */
+  const resourcesTree = (extra: readonly string[] = []) => {
+    const root = tmp();
+    const work = tmp();
+    const deps = join(work, 'deps');
+    for (const f of ['node_modules/a/index.js', 'node_modules/a/index.js.map', 'packages/cli/node_modules/d/index.js', 'packages/core/node_modules/e/index.js', ...extra]) put(join(deps, f), f);
+    mkdirSync(join(deps, 'node_modules/@bundle-editor'), { recursive: true });
+    symlinkSync('../../packages/core', join(deps, 'node_modules/@bundle-editor/core'));
+    symlinkSync('../../packages/cli', join(deps, 'node_modules/@bundle-editor/cli'));
+    for (const f of ['packages/core/package.json', 'packages/core/dist/index.js', 'packages/cli/package.json', 'packages/cli/dist/main.js']) put(join(root, f), f);
+    put(join(root, 'x', 'node.exe'), 'MZ');
+    put(join(root, 'x', 'LICENSE'), 'MIT');
+    const stage = (expected: ReadonlySet<string>) =>
+      stageResources({ root, work, nodeExe: join(root, 'x', 'node.exe'), nodeLicense: join(root, 'x', 'LICENSE'), buildInfo: V, expectedPackages: expected });
+    return { root, work, deps, stage };
+  };
+  const EXPECTED = ['node_modules/a', 'node_modules/@bundle-editor/core', 'node_modules/@bundle-editor/core/node_modules/e', 'cli/node_modules/d'];
+
+  it('UT-W217 a. version の無い・数の package.json は止まり、work/app を作らない', () => {
+    for (const pkg of [{ name: '@bundle-editor/app' }, { name: '@bundle-editor/app', version: 1 }]) {
+      const app = appTree(pkg);
+      const work = tmp();
+      expect(() => stageApp(app, work)).toThrow(new PackageError('packages/app/package.json に version がありません'));
+      expect(existsSync(join(work, 'app'))).toBe(false);
+    }
+  });
+
+  it('UT-W217 b・f. シンボリックリンクは止まる', () => {
+    const app = appTree({ version: '0.4.0' });
+    const link = join(app, 'dist/main/link.mjs');
+    symlinkSync('main.mjs', link);
+    const eb = (() => {
+      try {
+        stageApp(app, tmp());
+        return null;
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(eb).toBeInstanceOf(PackageError);
+    expect((eb as Error).message).toContain('シンボリックリンクは配布物に置けません');
+    expect((eb as Error).message).toContain(link);
+    // f. node_modules/a を別のフォルダへのリンクにする。
+    const f = resourcesTree();
+    const other = tmp();
+    put(join(other, 'index.js'), 'a');
+    rmSync(join(f.deps, 'node_modules/a'), { recursive: true });
+    symlinkSync(other, join(f.deps, 'node_modules/a'));
+    const ef = (() => {
+      try {
+        f.stage(new Set(EXPECTED));
+        return null;
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(ef).toBeInstanceOf(PackageError);
+    expect((ef as Error).message).toContain('シンボリックリンクは配布物に置けません');
+    expect((ef as Error).message).toContain(join(f.deps, 'node_modules/a'));
+  });
+
+  it('UT-W217 c. copyTree は node_modules の直下の .bin と .package-lock.json と skip を写さない', () => {
+    const T = tmp();
+    for (const f of ['node_modules/.bin/x', 'node_modules/.package-lock.json', 'node_modules/p/index.js', 'node_modules/p/node_modules/q/index.js']) put(join(T, f), f);
+    const D = join(tmp(), 'D');
+    copyTree(join(T, 'node_modules'), D, new Set(['p/node_modules']));
+    expect(files(D)).toEqual(new Set(['p/index.js']));
+  });
+
+  it('UT-W217 d・e. 集合に無い入れ子のパッケージは写さずに名前を返す', () => {
+    const d = resourcesTree(['node_modules/a/node_modules/c/index.js']);
+    expect(d.stage(new Set(EXPECTED))).toEqual(['c']);
+    expect(files(join(d.work, 'resources/node_modules/a'))).toEqual(new Set(['index.js']));
+    const e = resourcesTree(['node_modules/a/node_modules/c/index.js']);
+    expect(e.stage(new Set([...EXPECTED, 'node_modules/a/node_modules/c']))).toEqual([]);
+    expect(files(join(e.work, 'resources/node_modules/a'))).toEqual(new Set(['index.js', 'node_modules/c/index.js']));
+  });
+
+  it('UT-W217 g・h. コミットの形の誤りと Error でない git の失敗', async () => {
+    const C = V.commit;
+    const input = (run: RunLike) => ({ run, repoRoot: '/repo', now: () => new Date('2026-10-31T03:04:05Z'), version: '0.4.0', electron: '44.7.2', node: '22.23.4' });
+    for (const value of [C.slice(1), `${C}0`, C.toUpperCase()]) {
+      const calls: (readonly string[])[] = [];
+      const run: RunLike = async (_command, args) => (calls.push(args), { status: 0, stdout: args[0] === 'rev-parse' ? `${value}\n` : '' });
+      const error = await thrown(() => createBuildInfo(input(run)));
+      expect(error, value).toBeInstanceOf(PackageError);
+      expect((error as Error).message, value).toContain(value);
+      expect(calls, value).toEqual([['rev-parse', 'HEAD']]);
+    }
+    const h = await thrown(() => createBuildInfo(input(() => Promise.reject('spawn git ENOENT'))));
+    expect(h).toBeInstanceOf(PackageError);
+    expect((h as Error).message).toBe('git を起こせません(spawn git ENOENT)');
   });
 });

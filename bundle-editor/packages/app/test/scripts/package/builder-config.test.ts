@@ -1,10 +1,11 @@
-// scripts/package/builder-config.ts builderConfig(詳細設計 §3.18。test-unit/app-package.yml の UT-689・UT-690)。
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+// scripts/package/builder-config.ts builderConfig(詳細設計 §3.18。test-unit/app-package.yml の UT-689・UT-690・UT-704・UT-W216)。
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builderConfig, builderEnv } from '../../../scripts/package/builder-config.ts';
+import { builderConfig, builderEnv, copyArchive } from '../../../scripts/package/builder-config.ts';
+import { PackageError } from '../../../scripts/package/fetch.ts';
 import { put } from './fixtures.ts';
 
 describe('UT-689 builderConfig は win の portable・x64 だけを対象にし、asar・署名と exe の書き換え・依存の作り直しを切り、Electron は照合した zip のフォルダから取り、fuses と後処理の口を設定しない', () => {
@@ -71,5 +72,39 @@ describe('UT-704 builderEnv は electron-builder と Electron のキャッシュ
     });
     // 2. 受けた環境変数は書き換えない。
     expect(before).toStrictEqual(copy);
+  });
+});
+
+describe('UT-W216 copyArchive は出力のフォルダの *-x64.nsis.7z がちょうど 1 つでなければ止め、名前の合わないものは数えない', () => {
+  it('UT-W216 a〜c', () => {
+    const run = (names: readonly string[]) => {
+      const root = mkdtempSync(join(tmpdir(), 'be-w216-'));
+      const out = join(root, 'out');
+      const check = join(root, 'check');
+      for (const n of names) put(join(out, n), n);
+      let error: unknown = null;
+      try {
+        copyArchive(out, check);
+      } catch (e) {
+        error = e;
+      }
+      const result = { out, error, checkExists: existsSync(check), checked: existsSync(check) ? new Set(readdirSync(check)) : null };
+      rmSync(root, { recursive: true, force: true });
+      return result;
+    };
+    // 1. a は 0 個、b は 2 個で止まり、check/ を作らない。
+    for (const [names, count] of [
+      [['bundle-editor-0.4.0-win-x64.exe'], 0],
+      [['bundle-editor-0.4.0-x64.nsis.7z', 'bundle-editor-0.3.0-x64.nsis.7z'], 2],
+    ] as const) {
+      const r = run(names);
+      expect(r.error).toBeInstanceOf(PackageError);
+      expect((r.error as Error).message).toBe(`${r.out} に *-x64.nsis.7z がちょうど 1 つありません(${count} 個)`);
+      expect(r.checkExists).toBe(false);
+    }
+    // 2. c は ia32 と .blockmap を数えない。
+    const c = run(['bundle-editor-0.4.0-x64.nsis.7z', 'bundle-editor-0.4.0-ia32.nsis.7z', 'bundle-editor-0.4.0-x64.nsis.7z.blockmap']);
+    expect(c.error).toBeNull();
+    expect(c.checked).toEqual(new Set(['bundle-editor-0.4.0-x64.nsis.7z']));
   });
 });

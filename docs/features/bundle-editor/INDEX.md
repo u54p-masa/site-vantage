@@ -241,7 +241,7 @@
 | | 6. 制約・前提 (L378) | 0.0KB |  |
 | | 　6.1. 実装上の制約 (L380) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
 | | 　6.2. 既知の制約 (L396) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
-| [test-functional.md](test-functional.md) | (全体) | 42.1KB | feature: bundle-editor |
+| [test-functional.md](test-functional.md) | (全体) | 42.0KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.6KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 1.1KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
@@ -268,7 +268,7 @@
 | | 　2.22. Windows の実機で流すケース (L206) | 0.6KB | note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Wi… |
 | | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L212) | 2.6KB | 手順 B(組み立て): bundle-editor/ で npm run package:win -… |
 | | 3. 方針 (L222) | 3.5KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
-| | 4. 最新の実施状況 (L233) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| | 4. 最新の実施状況 (L233) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 49.5KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.4KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L19) | 0.0KB |  |
@@ -292,11 +292,11 @@
 | | 　2.18. 背景の球の位置の照合(照合 W) (L199) | 1.2KB | 狙い: パノラマ表示の背景の球が地点の位置を中心に置かれること(詳細設計 04-05 §4.23)を… |
 | | 3. 方針 (L207) | 4.3KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
 | | 4. 最新の実施状況 (L223) | 0.8KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 11.9KB | feature: bundle-editor |
+| [test-unit.md](test-unit.md) | (全体) | 11.7KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.4KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
 | | 3. 方針 (L30) | 8.1KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
-| | 4. 最新の実施状況 (L54) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 4. 最新の実施状況 (L54) | 0.7KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -326,7 +326,7 @@
 | [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 23 | UT-570 〜 UT-W158 |
 | [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 37 | UT-600 〜 UT-673 |
 | [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 30 | UT-520 〜 UT-W146 |
-| [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 31 | UT-680 〜 UT-W214 |
+| [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 36 | UT-680 〜 UT-W219 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 32 | UT-490 〜 UT-513 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
@@ -345,5 +345,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 10 | UT-110 〜 UT-W35 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 486 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 493 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

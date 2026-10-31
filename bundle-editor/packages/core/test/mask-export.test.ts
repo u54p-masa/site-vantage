@@ -205,7 +205,8 @@ describe('UT-283(cloud-group の単位)平均色は全データセットの八�
       expect(r.colors).toEqual([[101, 101, 101], GRAY_RGB]);
       expect(r.points).toEqual([3, 0]);
     }
-  });
+    // ThreadPool を起こして集計を 3 回流すので、全体回の負荷の下では既定の 5 秒を超えて間欠的に打ち切られていた。
+  }, 30_000);
 
   it('UT-283 V1 の中の八分木の点は d0 で 101、d1 で 25856、PLY の頂点は 101', async () => {
     const o = await openK(k283());
