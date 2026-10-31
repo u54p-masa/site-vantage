@@ -32,6 +32,9 @@
 | §2.6〜§2.8・§2.14 画面・一覧・状態の欄 | `renderer/app/`・`renderer/services/`(本書 §2.8・§4.22) | (同上) |
 | §2.9〜§2.12 ビューと地点の移動 | `renderer/view/`・`shared/pano-geometry.ts`・NavigationService(本書 §4.23・§5.12〜§5.14) | (同上) |
 | §2.13 2D 地図 | `renderer/map/`・`reader/site-model.ts`・`reader/map-assets.ts`・`shared/floors.ts`(本書 §2.9・§4.24・§5.16) | (同上) |
+| §2.7・§2.7.1 フロアセレクタ | FloorService・`shared/floors.ts`(`floorOptions`・`nearestOnFloor`・`followFloor`・`displayFloor`)・TopBar・`renderer/app/dataset-open.ts`(本書 §4.22・§5.12) | (同上) |
+| §2.13.1 サイト地図 | `reader/site-map.ts`(`parseInfoXml`・SiteMapStore)・`shared/site-map.ts`(`parseQuadtree`)・`renderer/map/site-map-plan.ts`・`renderer/map/site-map-layer.ts` SiteMapLayer・core の `NvrArchive.parseContainer`(本書 §2.9・§3.8・§3.10・§4.21・§4.24・§5.16) | (同上) |
+| §2.10・§4.11 点の大きさと階の切り取り | `renderer/view/cloud-material.ts`・`renderer/view/point-size.ts`・CloudView・LodSelector・CloudSettings(本書 §4.23・§5.14) | (同上) |
 | §2.15 プロジェクトファイルの操作 | ProjectStore・`reader/project-ops.ts`・core の `MaskProject`・`defaultProjectPath`(本書 §3.8・§3.10・§5.17) | (同上) |
 | §2.16 表示文言と辞書 | `renderer/i18n/ja.json`・`scripts/merge-i18n.ts`・`main/strings.ts`(本書 §3.11) | (同上) |
 | §3.2 サイトの構造(footprint) | core の `bundle/bundle.ts`(本書 §3.8) | (同上) |
@@ -41,7 +44,7 @@
 | §3.15 幾何の口 | core の `geometry.ts`・`mask/normalize.ts`・`mask/settings.ts`・アプリの `shared/pano-geometry.ts`(本書 §1.9・§1.10) | (同上) |
 | §3.16 パノラマのマスクの分け方 | core の `mask/pano-mask.ts`(3 段)・`mask/pano-session.ts` PanoramaMaskSession・`pipeline/output-guard.ts` checkExportOutput(本書 §3.12) | (同上) |
 | §2.17〜§2.20 道具・置く・直す | `renderer/edit/`(`placement.ts`・`handles.ts`・`mask-ops.ts`)・EditStore・`view/edit-layer.ts`・`edit-pointer.ts`・`point-pick.ts`・`highlight.worker.ts`(本書 §2.11・§4.26・§4.27・§5.19) | (同上) |
-| §2.17〜§2.20 置いている途中の見え方・矩形の 2 回クリック・ハンドルの見た目・値の札 | `renderer/edit/placement.ts`(矩形の段階と離した時の遷移・クリックの閾値・置いている途中の図形)・`renderer/edit/edit-look.ts`(見た目の表・値の札)・`handles.ts`(回転の当たり 18 px)・`view/edit-layer.ts`・`view/edit-icons.ts`・`edit-pointer.ts`・ViewController(カーソル・ホバー)・`app/viewport.ts`(値の札)(本書 §2.11・§3.16・§4.26・§4.27・§5.19) | (単体試験仕様で付番) |
+| §2.17〜§2.20 置いている途中の見え方・矩形の 2 回クリック・ハンドルの見た目・値の札 | `renderer/edit/placement.ts`(矩形の段階と離した時の遷移・クリックの閾値・置いている途中の図形)・`renderer/edit/edit-look.ts`(見た目の表・値の札)・`handles.ts`(回転の当たり 18 px)・`view/edit-layer.ts`・`view/edit-icons.ts`・`edit-pointer.ts`・ViewController(カーソル・ホバー)・`app/viewport.ts`(値の札)(本書 §2.11・§3.16・§4.26・§4.27・§5.19) | UT-706〜UT-716・UT-W220〜UT-W222、直したもの UT-608・UT-609・UT-610・UT-W165・UT-W171・UT-W177・UT-W191 |
 | §2.21・§4.19・§4.21 重ね表示とプレビュー | OverlayService・PreviewService・`view/overlay-layer.ts`・`renderer/edit/pano-mask-raster.ts`・`reader/mask-service-host.ts` MaskServiceHost・CLI の `mask-service/`(本書 §3.5.2・§3.13・§4.11.1・§4.28・§5.22・§5.24) | (同上) |
 | §2.22・§2.23・§4.20 一覧・属性・数え上げ | `renderer/edit/mask-list.ts`・HitCountService・`app/mask-list-panel.ts`・`mask-attributes.ts`・`reader/hit-ledger.ts` HitLedger・`reader/hit-counter.ts`・`shared/edit-keys.ts`(本書 §2.11・§2.12・§4.28・§5.23) | (同上) |
 | §2.24・§2.25・§4.18 取り消し・未保存・編集の状態 | `renderer/edit/edit-history.ts` EditHistory・EditStore・ProjectStore(本書 §2.11・§5.20・§5.21) | (同上) |
@@ -65,6 +68,7 @@
 - アプリ: 読み取りプロセスからレンダラへのバイト列は構造化複製で 1 度写る(`MessagePortMain` が ArrayBuffer を移譲できないため)。
 - アプリ: 一時作業領域の残りは pid の生死で判定するので、pid が再利用されていると次の起動まで残る。
 - アプリ: 点群表示のカメラの遠い面は 10 km で、これより大きいサイトは遠くの点が切れる。
+- アプリ: サイト地図の `orientation` は、ラジアンで +x から +y へ回る向きを正とみなして当てる。手元のサンプルはどれもほぼ 0 で、0 でない bundle での単位と向きは確かめていない(§2.9)。
 - アプリ: devcontainer の E2E はソフトウェアの WebGL で動かし、OS の sandbox が使えないホストでは `--no-sandbox` で起こす(試験の起動だけの指定)。
 - アプリ: 試験用の口を止める条件は `app.isPackaged` に頼る。配布物(§2.13)ではこれが真になる。
 - アプリ: ソースから起こしたときは、重ね表示・数え上げ・プレビュー・書き出しは利用者の PC の Node 22.18 以上と、ビルドした `packages/cli/dist` を要る(§4.29)。macOS でデスクトップから起動したアプリはシェルの `PATH` を受け継がないことが多く、`node` が見つからないときは `BUNDLE_EDITOR_NODE` で指す。配布物は Windows x64 だけで、Node と CLI を同梱する(§2.13)。

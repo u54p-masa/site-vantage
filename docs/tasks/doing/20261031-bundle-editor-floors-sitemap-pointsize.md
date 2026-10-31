@@ -26,7 +26,7 @@ flow: impl-first
 
 - kke-ns-test(M6): `building_1` に `maps-2.nvr`(18 エントリ)・`maps-3.nvr`(193 エントリ)。エントリはすべて png。quadtree の 16 進は幅優先で 1 ノード 4 ビットの子の有無を表し、立っているビットの数 + 根 1 がエントリ数に一致する(maps-2: 17 + 1 = 18)。根のタイルは tile_size m 四方を tile_size_px px で表し、depth 段目で pixel_size になる(81.92 m / 256 px / 2^5 = 0.01 m)。
 - site_model.json の FLOOR の id は info.xml の floor_id とは別の番号で、`geometry_hash` が一致する(kke-ns-test: 9FL の geometry_hash 1319064851 = floor_id 2)。
-- level-scan(VLX): `building_2939/info.xml` はあるが `maps-*.nvr` が無く、`map.2cm.png` も無い(qualitymap.png だけ)。地図は出せず、今どおり地点のマーカーだけになる。
+- level-scan(VLX): `building_2939/maps-2940.nvr`(127 エントリ)がある。`map.2cm.png` は無い。`site_model.json` の FLOOR は `geometry_hash` を持たず、`scs_geometry_hash` が info.xml の `geometry_hash` と一致する(詳細設計の段で確かめた)。
 
 ### 2.2. 決定事項(推奨案)
 
