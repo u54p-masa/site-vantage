@@ -1,8 +1,8 @@
-# test-functional.yml の分割パーツ(ぼかしの設定・べた塗りの色の枠・プレビューの札・ボリュームの見え方・ボリュームごとの処理・新しいボリュームの既定・点群のプレビュー・垂直のボリューム・前の版の読み替え。FT-145〜FT-155。機能設計書 §2.18〜§2.24・§2.29・§3.7・§3.8.1)。
+# test-functional.yml の分割パーツ(ぼかしの設定・べた塗りの色の枠・プレビューの札・ボリュームの見え方・ボリュームごとの処理・新しいボリュームの既定・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり。FT-145〜FT-155・FT-160。機能設計書 §2.17〜§2.24・§2.29・§3.7・§3.8.1)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 手順 L・確認 W は test-functional.md §2.11、手順 D・手順 O・口 H・スクリーンショットの比べ方は §2.12、準備(手順 C)と後片付けは §2.16、
 # 手順 P・柱 / 垂直の柱 / 版 1 の柱 / 2D 矩形の略記は §2.7、記号 p・q・c・R_c・2D 全面 Mf・灰の判定・手順 Q・手順 J は §2.17、手順 E・手順 V・手順 G・手順 K は §2.18、
-# 手順 D2 は §2.19、要素の data-testid・準備を待つ・落ち着くのを待つ・色の画素数 N・垂直の 2 点 a・b は §2.24。段を待つ: 解像度の表示が「(4 / 4 段)」になるまで待つ。
+# 手順 D2 は §2.19、要素の data-testid・準備を待つ・落ち着くのを待つ・色の画素数 N・垂直の 2 点 a・b・幅を合わせる・手順 Z は §2.24。段を待つ: 解像度の表示が「(4 / 4 段)」になるまで待つ。
 # 未保存の印: 窓の題の先頭の * とプロジェクト名の後ろの ●。数値の入力は値を入れて Enter で確定する。
 
 cases:
@@ -219,4 +219,25 @@ cases:
       - "警告の一覧に、前の版のプロジェクトファイルを読み替えた旨と「保存すると新しい形で書きます」が出る。題の先頭に * があり、プロジェクト名に ● があり、undo が押せない。処理が「べた塗り・モザイク」。"
       - "手順 2 でパノラマがモザイク・強さ 1.5、点群がべた塗り・#808080。SHA-256 が控えた値と同じ。"
       - "保存したファイルの version が 2、V1 の panorama が {method: mosaic, strengthDeg: 1.5, fillColor: #808080}、pointCloud が {method: fill, strengthCm: 5, fillColor: #808080}、orientation が horizontal。export.pointCloud に color が無い。● が消える。"
+    cleanup: "後片付け。"
+
+  # ── 道具の行と右下の欄の重なり ──
+  - id: FT-160
+    title: 点群表示とパノラマ表示で、ビューの幅が 980 px・1500 px でも窓が最小幅でも、道具の行の操作は右下の欄に覆われずに押せ、右下の欄はビューの中に収まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.17, §2.21.1, §2.21.2, §2.10"
+    precondition: "手順 C で M6 サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)を書く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。mode-cloud を押して準備を待つ。"
+      - "ビューの幅を 980 にして手順 Z を行い、tool-volumeRect を押して選ばれた道具を読み、tool-select を押す。toggle-highlight を押して checked を読み、もう一度押す。ビューの幅を 1500 にしたとき、窓を最小幅にしたときも同じことを行う。"
+      - "mask-<V1> を押して選ぶ。ビューの幅 980・1500・窓の最小幅のそれぞれで手順 Z を行い、cloud-process-blur を押して cloud-process-* の aria-pressed を読み、cloud-process-cut を押す。"
+      - "手順 E で選択を外し、mode-pano を押して段を待つ。ビューの幅 980・1500・窓の最小幅のそれぞれで手順 Z を行い、tool-maskRect を押して選ばれた道具を読み、tool-select を押す。"
+    expected:
+      - "ビューの幅を合わせた各回で、view-canvas の幅が 980・1500 から ± 2 px。"
+      - "手順 Z のすべての回で覆われた操作が 0。"
+      - "集めた要素に、手順 2 では tool-select・tool-volumeRect・tool-volumePolygon・「垂直のボリューム」・toggle-highlight・toggle-cloud-preview が、手順 3 ではさらに cloud-process-cut|blur|mosaic|fill が、手順 4 では tool-select・tool-maskRect・tool-maskPolygon・toggle-preview・blur-method-gaussian|mosaic|fill がある。"
+      - "手順 Z のすべての回で、view-corner の矩形の左端が view-canvas の左端以上・右端が view-canvas の右端以下で、be-edit-toolbar の矩形と view-corner の矩形が重ならない。"
+      - "手順 2 の各回で選ばれた道具が「矩形のボリューム」、checked が押すたびに反転する。手順 3 の各回で押されているのが cloud-process-blur だけ。手順 4 の各回で選ばれた道具が「矩形の 2D マスク」。"
     cleanup: "後片付け。"
