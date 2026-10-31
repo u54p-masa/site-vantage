@@ -91,9 +91,9 @@
 | | 　5.5. 中断と後片付け (L138) | 1.7KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
 | | 　5.6. init (L146) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
 | | 　5.7. 単体試験の合成データ (L152) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
-| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 12.1KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
-| | 6. 対応関係 (L3) | 7.2KB |  |
-| | 7. 既知の制約 (L52) | 4.7KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
+| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 12.9KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 6. 対応関係 (L3) | 7.6KB |  |
+| | 7. 既知の制約 (L53) | 5.2KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
 | [detailed-design/08-app-edit.md](detailed-design/08-app-edit.md) | (全体) | 49.9KB | 閲覧の構成(§1.5)に、レンダラの編集の判定 renderer/edit/ と、Electron … |
 | | 　1.8. 編集で足すファイル (L3) | 4.8KB |  |
 | | 　1.9. core の幾何の入口 (L37) | 2.5KB | packages/core/src/geometry.ts を入口にし、package.json の… |
@@ -108,7 +108,7 @@
 | | 　4.26. 編集の判定とサービス(renderer/edit・services) (L171) | 4.2KB | 名前 | 受け持ち | |
 | | 　4.27. 編集のビュー(renderer/view) (L196) | 2.1KB | EditLayer: ボリュームの辺・面・ハンドルと 2D マスクの輪郭。隠れる辺は深度の比較を逆に… |
 | | 　4.28. マスクのヘルパーの持ち方(reader) (L205) | 3.1KB | MaskServiceHost が読み取りプロセスの中でマスクのヘルパー(CLI の mask-se… |
-| | 　4.29. 書き出しのホストと Node の確かめ(main) (L232) | 4.6KB | ExportHost は書き出しの CLI を 1 つまで持ち、次の状態で動く。レンダラの Expo… |
+| | 　4.29. 書き出しのホストと Node の確かめ(main) (L232) | 4.7KB | ExportHost は書き出しの CLI を 1 つまで持ち、次の状態で動く。レンダラの Expo… |
 | | 　5.19. 置く・直す (L277) | 1.8KB | 1. 置く道具は placement が頂点を受け、受け付けないときは理由を知らせの行に出す。点群表… |
 | | 　5.20. 取り消し・やり直し (L288) | 0.5KB | 1. EditHistory.undo が前の { volumes, masks2d } を返し、E… |
 | | 　5.21. 保存と未保存(編集の追加) (L296) | 0.2KB | 確かめる操作(機能設計 §2.25)は閲覧の confirmUnsaved の流れ(§5.11・§5… |
@@ -118,16 +118,33 @@
 | | 　5.25. 書き出し(開始・進捗・終わり) (L331) | 1.7KB | 1. 「書き出す」で export-form が設定を値の export に書き込み(履歴の外。設定… |
 | | 　5.26. 中止・異常終了・閉じる (L342) | 0.6KB | 中止の後に done が先に来たら終わった表示にする(中止より先に書き終えた。出力は残る)。 |
 | | 　5.27. 単体試験の合成データと試験用の口(編集) (L348) | 1.6KB | core: PanoramaMaskSession は §5.7 の合成 nvr(正距円筒・キューブ… |
-| [detailed-design.md](detailed-design.md) | (全体) | 2.7KB | feature: bundle-editor |
-| | 本文の分割(目次) (L13) | 2.1KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 26.2KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
+| [detailed-design/09-package.md](detailed-design/09-package.md) | (全体) | 28.8KB | 機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontai… |
+| | 　1.11. 配布物の組み立てで足すファイル (L3) | 2.4KB |  |
+| | 　1.12. 版の固定値と取得元 (L27) | 1.6KB | もの | 版 | 置き場 | 取得元(照合に使う SHASUMS256) | |
+| | 2. データ詳細設計(配布物) (L41) | 0.0KB |  |
+| | 　2.13. 配布物の中身の置き場 (L43) | 2.3KB | exe を展開した一時フォルダ(electron-builder の win-unpacked と同… |
+| | 　2.14. 出自の記録(`build-info.json`) (L61) | 1.2KB | UTF-8 の JSON 1 つ。キーは次の 8 つで、parseBuildInfo は全部が下の型… |
+| | 　2.15. キャッシュと作業フォルダ (L79) | 1.9KB | もの | パス(bundle-editor/ から) | 消す時 | |
+| | 3. I/F 詳細設計(配布物) (L96) | 0.0KB |  |
+| | 　3.17. 組み立てのコマンド (L98) | 1.7KB | 呼び方: bundle-editor/ で npm run package:win(ルートの pac… |
+| | 　3.18. electron-builder の設定 (L108) | 3.1KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
+| | 　3.19. 版の表示の口と辞書に足すもの (L134) | 2.1KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
+| | 4. 関数・クラス等プログラムレベル設計(配布物) (L151) | 0.0KB |  |
+| | 　4.30. 組み立ての部品(scripts/package/) (L153) | 3.8KB | 名前 | 受け持ち | |
+| | 　4.31. Node の見つけ方(配布物) (L174) | 1.1KB | NodeLocator の見つけ方を機能設計 §4.27 の 3 段にする。NodeLocatorD… |
+| | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L186) | 0.0KB |  |
+| | 　5.28. 組み立ての流れ (L188) | 3.2KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
+| | 　5.29. 単体試験の観点(配布物) (L210) | 3.4KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
+| [detailed-design.md](detailed-design.md) | (全体) | 2.9KB | feature: bundle-editor |
+| | 本文の分割(目次) (L13) | 2.4KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 26.4KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.4KB |  |
 | | 　1.2. 全体アーキとの関係 (L33) | 0.7KB | ng-apps/・srv/ とは独立した Node のツールで、独自の package.json を… |
 | | 　1.3. 技術の選定 (L40) | 1.4KB | 項目 | 採るもの | 理由 | |
 | | 　1.4. アプリの構成とプロセス境界 (L53) | 4.8KB | アプリは次の役に分ける。画面は描くことだけを受け持ち、bundle を読むのは読み取りプロセス・マス… |
 | | 　1.5. アプリの技術の選定 (L75) | 3.1KB | 項目 | 採るもの | 理由 | |
-| | 　1.6. 配布物(Windows x64) (L94) | 6.0KB | 利用者の Windows の PC に Node・npm・git を入れずに、exe 1 本を起こす… |
+| | 　1.6. 配布物(Windows x64) (L94) | 6.2KB | 利用者の Windows の PC に Node・npm・git を入れずに、exe 1 本を起こす… |
 | | 2. フロントエンド・UI 機能設計 (L145) | 0.1KB | CLI の操作は §2.1〜§2.5、デスクトップアプリの画面は §2.6〜§2.16 で述べる。 |
 | | 　2.1. コマンドの一覧 (L149) | 2.9KB | コマンド | 操作 | 書くもの | |
 | | 　2.2. inspect の表示 (L164) | 1.0KB | 人が読む表で次を出す。サイト名・serial・ファイルの大きさ・エントリ数、データセットごとの行(フ… |
@@ -224,8 +241,8 @@
 | | 6. 制約・前提 (L378) | 0.0KB |  |
 | | 　6.1. 実装上の制約 (L380) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
 | | 　6.2. 既知の制約 (L396) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
-| [test-functional.md](test-functional.md) | (全体) | 39.2KB | feature: bundle-editor |
-| | 1. テストケース (L11) | 1.5KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
+| [test-functional.md](test-functional.md) | (全体) | 41.9KB | feature: bundle-editor |
+| | 1. テストケース (L11) | 1.6KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 1.1KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
 | | 　2.2. 試験データと作業フォルダ (L29) | 0.7KB | 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない): |
@@ -249,9 +266,10 @@
 | | 　2.20. 書き出しの待ちと判定 E (L190) | 1.4KB | 書き出しを待つ: 状態の欄の書き出しの行が「書き出しました」「書き出しを中止しました」「書き出しに失… |
 | | 　2.21. Node の状態の作り方 (L198) | 0.7KB | 前提: devcontainer の PATH の node が 22.18 以上(node --v… |
 | | 　2.22. Windows の実機で流すケース (L206) | 0.6KB | note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Wi… |
-| | 3. 方針 (L212) | 3.3KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
-| | 4. 最新の実施状況 (L223) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
-| [test-system.md](test-system.md) | (全体) | 49.1KB | feature: bundle-editor |
+| | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L212) | 2.4KB | 手順 B(組み立て): bundle-editor/ で配布物の組み立てのスクリプト(機能設計書 §… |
+| | 3. 方針 (L222) | 3.5KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
+| | 4. 最新の実施状況 (L233) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| [test-system.md](test-system.md) | (全体) | 49.5KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.4KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 0.7KB | devcontainer(Linux)の Node で、bundle-editor/ を機能設計の手… |
@@ -272,8 +290,8 @@
 | | 　2.16. Windows の実機での編集(利用者が行う) (L183) | 0.6KB | §2.10 の Windows の実機で行う。PowerShell の node -v が 22.1… |
 | | 　2.17. 重ね表示の時間の計り方(計測 O) (L190) | 1.4KB | 狙い: 精密な重ね表示(機能設計 §4.19・§4.23)の時間を、行の読み手が応答を受け取るまでで… |
 | | 　2.18. 背景の球の位置の照合(照合 W) (L199) | 1.2KB | 狙い: パノラマ表示の背景の球が地点の位置を中心に置かれること(詳細設計 04-05 §4.23)を… |
-| | 3. 方針 (L207) | 3.9KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
-| | 4. 最新の実施状況 (L222) | 0.8KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
+| | 3. 方針 (L207) | 4.3KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
+| | 4. 最新の実施状況 (L223) | 0.8KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 11.0KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 1.3KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
@@ -290,13 +308,15 @@
 | [test-functional/app-viewer-guard.yml](test-functional/app-viewer-guard.yml) | 定義 | 14 | FT-66 〜 FT-79 |
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 14 | FT-52 〜 FT-65 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 116 | 実行結果(最新: meta.last_run) |
+| [test-functional/package.yml](test-functional/package.yml) | 定義 | 10 | FT-117 〜 FT-126 |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 126 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
 | [test-system/app-edit.yml](test-system/app-edit.yml) | 定義 | 13 | ST-38 〜 ST-50 |
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 24 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 18 | ST-12 〜 ST-O7 |
-| [test-system-results.yml](test-system-results.yml) | 結果 | 88 | 実行結果(最新: meta.last_run) |
+| [test-system/package.yml](test-system/package.yml) | 定義 | 9 | ST-51 〜 ST-O16 |
+| [test-system-results.yml](test-system-results.yml) | 結果 | 97 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
 | [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 12 | UT-W170 〜 UT-W191 |

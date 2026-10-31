@@ -45,7 +45,8 @@
 | §2.22・§2.23・§4.20 一覧・属性・数え上げ | `renderer/edit/mask-list.ts`・HitCountService・`app/mask-list-panel.ts`・`mask-attributes.ts`・`reader/hit-ledger.ts` HitLedger・`reader/hit-counter.ts`・`shared/edit-keys.ts`(本書 §2.11・§2.12・§4.28・§5.23) | (同上) |
 | §2.24・§2.25・§4.18 取り消し・未保存・編集の状態 | `renderer/edit/edit-history.ts` EditHistory・EditStore・ProjectStore(本書 §2.11・§5.20・§5.21) | (同上) |
 | §2.26・§4.22 書き出しの操作 | ExportSession・`renderer/edit/export-form.ts`・`app/export-dialog.ts`・`main/export-host.ts` ExportHost・`main/export-cleanup.ts`・`main/progress-throttle.ts`・`shared/export-lines.ts`・CLI の `output/progress-json.ts`・core の `exportBundle` の `onCommitted`(本書 §3.5.1・§3.14・§3.15・§4.29・§5.25・§5.26) | (同上) |
-| §2.27・§4.27 Node の実行ファイル | `main/node-locator.ts` NodeLocator・`reader/mask-service-host.ts`(状態 `unavailable`)・ExportSession(本書 §3.13・§3.14・§4.29・§5.25) | (同上) |
+| §2.27・§4.27 Node の実行ファイル | `main/node-locator.ts` NodeLocator・`reader/mask-service-host.ts`(状態 `unavailable`)・ExportSession(本書 §3.13・§3.14・§3.19・§4.29・§4.31・§5.25) | (同上) |
+| §1.6 配布物(Windows x64)・§2.6 開く前のビューの版 | `scripts/package-win.ts`・`scripts/package/`(fetch・stage・builder-config・verify)・`shared/build-info.ts`・`main/build-info-reader.ts`・AppInfoService(本書 §1.11〜§1.12・§2.13〜§2.15・§3.17〜§3.19・§4.30・§5.28・§5.29) | (同上) |
 | §4.17・§4.23〜§4.25 編集の構成・目安・異常系・非破壊 | 本書 §1.8・§2.12・§3.15・§4.28・§4.29・§5.26 | (同上) |
 | §4.26 試験の流し方(編集) | core の `test/synth`・`main/test-hooks.ts`(本書 §5.27) | (同上) |
 
@@ -64,8 +65,10 @@
 - アプリ: 一時作業領域の残りは pid の生死で判定するので、pid が再利用されていると次の起動まで残る。
 - アプリ: 点群表示のカメラの遠い面は 10 km で、これより大きいサイトは遠くの点が切れる。
 - アプリ: devcontainer の E2E はソフトウェアの WebGL で動かし、OS の sandbox が使えないホストでは `--no-sandbox` で起こす(試験の起動だけの指定)。
-- アプリ: 試験用の口を止める条件は `app.isPackaged` に頼るので、パッケージにする作業(後続)が前提になる。
-- アプリ: 重ね表示・数え上げ・プレビュー・書き出しは利用者の PC の Node 22.18 以上と、ビルドした `packages/cli/dist` を要る(§4.29)。macOS でデスクトップから起動したアプリはシェルの `PATH` を受け継がないことが多く、`node` が見つからないときは `BUNDLE_EDITOR_NODE` で指す。配布物に Node と CLI を同梱するかは後続のタスク。
+- アプリ: 試験用の口を止める条件は `app.isPackaged` に頼る。配布物(§2.13)ではこれが真になる。
+- アプリ: ソースから起こしたときは、重ね表示・数え上げ・プレビュー・書き出しは利用者の PC の Node 22.18 以上と、ビルドした `packages/cli/dist` を要る(§4.29)。macOS でデスクトップから起動したアプリはシェルの `PATH` を受け継がないことが多く、`node` が見つからないときは `BUNDLE_EDITOR_NODE` で指す。配布物は Windows x64 だけで、Node と CLI を同梱する(§2.13)。
+- 配布物: 起こすたびに一時フォルダへ展開するので起動に数秒〜十数秒かかり、強制終了すると展開先が残る(electron-builder の portable の振る舞い)。exe は署名せず、版の情報・アイコンは Electron の既定のまま。
+- 配布物: 展開した後に起こせること、Node の無い PC で重ね表示・数え上げ・プレビュー・書き出しが動くことは devcontainer では確かめられず、Windows の実機で見る(§5.28)。
 - アプリ: 書き出しの CLI が出力を改名してから `renamed` の行がメインに届くまでの間に kill されると、その出力は残る(§3.5.1)。改名の後に CLI が止まらないことはほぼ無いので、この窓は閉じない。
 - アプリ: マスクのヘルパーとの行は JSON で、重ね表示の区分とプレビューのタイルを base64 で載せる(段 2 の区分は 1 ボリュームで最大約 2.8 MB の行)。追従の目安(機能設計 §4.23)に足りるかは実物レビューで確かめる。
 - アプリ: アプリと書き出しの CLI の両方が異常終了すると、出力先のフォルダの一時ファイル(`.<名前>.<pid>-*.partial`)は残る(起動時の掃除は一時フォルダだけを見る。アプリだけが落ちたときは CLI が標準入力の終わりで自分で消す)。CLI の異常終了と同じ扱い。

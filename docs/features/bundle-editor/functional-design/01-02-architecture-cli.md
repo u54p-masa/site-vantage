@@ -111,7 +111,7 @@
 |---|---|
 | 最上位 | `bundle-editor.exe`(Electron の Windows x64 の実行ファイルの名前を替えたもの)と、Electron の動作に要るファイル一式 |
 | resources の下のアプリ | アプリのビルドの成果(メイン・preload・読み取りプロセス・レンダラ)と、アプリが実行時に読む本番の依存 |
-| resources の下の CLI・core | CLI と core のビルドの成果と、実行時に読む本番の依存(sharp を含む)。アプリから見た CLI の入口の相対位置はワークスペースと同じにする(§4.27) |
+| resources の下の CLI・core | CLI と core のビルドの成果と、実行時に読む本番の依存(sharp を含む)。core は CLI がパッケージ名で読むので、本番の依存の置き場に置く。アプリから見た CLI の入口の相対位置はワークスペースと同じにする(§4.27) |
 | resources の下の Node | 同梱の `node.exe` と、その使用許諾の文書 |
 | resources の下の出自の記録 | §1.6.4 の記録 |
 

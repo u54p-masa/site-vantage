@@ -269,9 +269,9 @@ stateDiagram-v2
 
 `NodeLocator` は起動時に 1 度だけ Node を確かめる(機能設計 §4.27)。
 
-- 見つけ方: `BUNDLE_EDITOR_NODE` があればそのパスだけを見る(在るファイルでなければ `unlaunchable`)。無ければ `PATH` を順に探す(win32 では `PATHEXT` の拡張子を付ける)。無ければ `notFound`。シェルの `which`・`where` は使わない(シェルを通さず、OS で振る舞いを変えないため)。
+- 見つけ方: `BUNDLE_EDITOR_NODE` があればそのパスだけを見る(在るファイルでなければ `unlaunchable`)。次に配布物から起こしたときだけ同梱の Node を見る(§4.31)。無ければ `PATH` を順に探す(win32 では `PATHEXT` の拡張子を付ける)。無ければ `notFound`。シェルの `which`・`where` は使わない(シェルを通さず、OS で振る舞いを変えないため)。
 - 版の確かめ: `--version` で起こし(5 秒で打ち切る)、22.18 以上なら使う。起こせない・時間切れ・読めないは `unlaunchable`、22.18 未満は `tooOld`。
-- CLI の入口: `app.getAppPath()` から `../cli/dist/main.js` を引き、無ければ `unlaunchable` とそのパスにする(開発用の起動の前提。配布での置き場は後続のタスク)。
+- CLI の入口: `app.getAppPath()` から `../cli/dist/main.js` を引き、無ければ `unlaunchable` とそのパスにする。配布物でも同じ相対位置に置く(§2.13)。
 - `ReaderHost.start` と `nodeStatus()` は確かめの終わりを待つ。
 
 ### 5.19. 置く・直す
