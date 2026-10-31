@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — Windows 向けの配布物(Node を同梱し、展開して起こすだけで使える)
 feature: bundle-editor
 target: bundle-editor/packages/app(配布物の作り方と NodeLocator の見つけ方)
-status: todo
+status: doing
 created: 2026-10-31
 issue: "2026-10-31 のユーザー指示「Node を別途インストールは厳しいので、同梱できないか？」で起票。要件 §6.1 の「Node を配布物に同梱するかは配布のタスクで決める」の配布のタスク"
 interactive: false
@@ -34,6 +34,15 @@ flow: spec-first
 
 ### 2.2. 上流で決めること
 
+上流での決定(2026-10-31。`interactive: false` と「可能な限り推奨で続けて」により推奨案で決めた):
+
+- 道具: 新しい依存(electron-builder・@electron/packager)を足さず、自前のスクリプト 1 本で組み立てる。公式の Electron の win32-x64 の zip と Node の win-x64 の zip を取得し、公式の SHASUMS256 で照合してから使う。取得物は gitignore したキャッシュに置いて再利用する。exe の名前は `bundle-editor.exe` に替えるが、アイコンと版の情報は書き換えない(書き換えは wine が要るため。後で要れば別タスク)。
+- 置き方: アプリ・CLI・core の dist と本番の依存(Windows x64 用の sharp を含む)を resources の下に asar にせず置き、Node は resources の下の決まった場所に置く。Linux 用の sharp のバイナリは入れない。
+- 見つけ方: `NodeLocator` は `BUNDLE_EDITOR_NODE` → 配布物に同梱の Node(パッケージとして起こしたときだけ)→ `PATH` の順。同梱の Node も 22.18 以上の確かめを通す。CLI の入口も配布物の中のものを使う。
+- 出力: `bundle-editor/release/` に `bundle-editor-<版>-win-x64.zip` を作り、zip の中に出自(コミット・作業ツリーの汚れ・Electron と Node の版・作った日時)を書いたファイルを入れる。`release/` は gitignore。大きさの目安は zip で 250 MB 以下。
+- 確かめの切り分け: devcontainer では zip の構成・照合・版の記録・exe と node.exe が Windows x64 の実行形式であること・sharp が Windows x64 用だけであることを見る。展開して起こし、Node の無い PC で重ね表示・数え上げ・プレビュー・書き出しが動くことは Windows の実機で利用者が見る。
+- 要件の書き換え: 「利用者の PC の Node 22.18 以上が要る」を「配布物から起こすときは要らない(同梱の Node を使う)。ソースから起こすときは 22.18 以上が要る」にする。§2.2 の後続タスクの行は Windows を外し、macOS・Linux の配布だけを残す。新しい要件 REQ-36・受入基準 AC-34 を足す。
+
 - 配布物を作る道具(electron-builder の zip ターゲット か、自前のスクリプトでの組み立て)。
 - node.exe の取得と検証(公式の SHASUMS256 での照合、取得物の置き場とキャッシュ)。
 - 配布物の大きさの目安と、devcontainer で確かめられる範囲(構成・ファイルの有無・版の記録)と Windows の実機でしか確かめられない範囲の切り分け。
@@ -41,9 +50,9 @@ flow: spec-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件定義の差分 清書(`requirements.md`)
+- [ ] 1. 要件定義の差分 清書(`requirements.md`)(壁打ちは `interactive: false` のため省き、§2.2 の決定を確定事項として渡す)
 - [ ] 2. 機能設計の差分 清書(`functional-design.md`)
-- [ ] 3. 上流レビュー(Codex のレビューゲートは実施しない方針(2026-09-07))
+- [x] 3. 上流レビュー(feature-modify のため Codex に出さない。Codex のレビューゲートは実施しない方針(2026-09-07))
 - [ ] 4. 詳細設計 + 単体試験仕様の差分 作成(`detailed-design.md` / `test-unit.md`)
 - [ ] 5. 総合試験仕様の差分 作成(`test-system.yml` + `.md`)
 - [ ] 6. 機能試験仕様の差分 作成(`test-functional.md`)
