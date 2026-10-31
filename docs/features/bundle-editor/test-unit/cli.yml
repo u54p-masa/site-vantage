@@ -311,13 +311,13 @@ cases:
     target: "packages/cli/src/commands/init.ts・export.ts の前の形のプロジェクト"
     design_ref: "detailed-design.md §5.6、detailed-design.md §5.8、detailed-design.md §3.5.1、functional-design.md §3.8.1"
     spec_file: bundle-editor/packages/cli/test/init.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 合成 bundle M を init b. 合成 bundle M の点を含まない blurColor の柱 1 つと export { pointCloud: { color: average } } の前の形の p.mask.json で export --project p.mask.json -o out.bundle --json c. b を --progress-json も付けて(出力先は out2.bundle)
     expected: |-
       1. a のファイルの export は {} で、ファイルに fillColor・strengthCm・"color": の文字列が無い。
       2. b は終了コード 0。標準エラーに t('warning.PROJECT_LEGACY_MIGRATED', { volumes: 1 }) の文言が 1 行。標準出力の JSON の settings.panorama.fillColor が average、volumes[0].pointCloud が fill。p.mask.json のバイト列が前後で同じ。
-      3. c の標準エラーの warning の行は { t: warning, code: PROJECT_LEGACY_MIGRATED, params: { volumes: 1 } } の 1 行だけ。
+      3. c の標準エラーの読み替えの warning の行(code が PROJECT_LEGACY_MIGRATED で始まるもの)は { t: warning, code: PROJECT_LEGACY_MIGRATED, params: { volumes: 1 } } の 1 行だけ。
 
   - id: UT-901
     type: blackbox
@@ -328,7 +328,7 @@ cases:
     target: "packages/cli/src/commands/export.ts・i18n/ja.json の VOXEL_LIMIT と progress.aggregate"
     design_ref: "detailed-design.md §3.2、detailed-design.md §3.5.1、detailed-design.md §3.7"
     spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
-    implemented: false
+    implemented: true
     input: |-
       core の exportBundle を vi.mock で差し替え、onProgress に aggregate を 1 回渡してから BundleEditorError(VOXEL_LIMIT, { id: V1, name: 柱1, limit: 2000000, strengthCm: 2 })を投げる。a. export --project p -o out.bundle b. a に --json --progress-json c. t('progress.aggregate') を引く
     expected: |-

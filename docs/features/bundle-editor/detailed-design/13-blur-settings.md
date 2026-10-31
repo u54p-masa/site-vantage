@@ -22,9 +22,10 @@ packages/app/src/renderer/
 | `app/dataset-color-picker.ts`(§1.14 で足す) | `ColorSwatchPicker` に見本の表を渡す薄い包みにする(§4.41) |
 | `reader/project-ops.ts`・`shared/protocol.ts` | `ProjectState` の `opened` に読み替えの結果を足す(§5.37) |
 | `services/project-store.service.ts`・`services/bundle-session.service.ts` | 読み替えの知らせを状態の欄の警告へ出す(§5.37) |
+| `edit/mask-list.ts`・`app/mask-list-panel.ts` | 一覧の行に、効く範囲の全文のツールチップを出す(§4.42) |
 | `i18n/ja.json` | `edit`(道具の行の設定)・`maskList`(点群への処理の 4 つ)・`maskAttr`・`export`(塗りつぶしの色・点群のぼかしの強さ・段階名「色の集計」)・`appWarning`(読み替えの知らせ) |
 
-- `mask-list.ts` の「処理」の表記は点群への処理の値で辞書を引くので、辞書の `maskList` の項を 4 つにするだけでコードは変えない。
+- `mask-list.ts` の「処理」の表記は点群への処理の値で辞書を引くので、辞書の `maskList` の項を 4 つにすれば表記は揃う。
 - この機能は `renderer/view/` に触れない。プレビューの作り直しは、値が変わったときに今も呼ばれる `PreviewService.refresh` に任せる(§5.24)。
 
 ### 2.19. 書き出し設定の書き込み
@@ -37,10 +38,11 @@ packages/app/src/renderer/
 | 属性の欄(`MaskAttributes`) | 確定した時点 | `export.pointCloud.strengthCm`、`export.panorama.fillColor` |
 | 書き出しのダイアログ | 「書き出す」を押した時点(§5.25) | 上の 4 つ。開いている間はダイアログの中の値だけを変える |
 
-- どれも `ProjectStore.setValue` を直に呼び、`EditHistory` を通さない(取り消しの対象にしない。機能設計 §2.24)。未保存の印は保存した時点の文字列との比較(§4.22)なので、元の値に戻すと下りる。
+- どれも `ProjectStore.setValue` を直に呼び、`EditHistory` を通さない(取り消しの対象にしない。機能設計 §2.24)。未保存の印は保存した時点の文字列との比較(§4.22)なので、書き戻した文字列が保存した時点と同じになったときだけ下りる。
 - 書き込みは `blur-settings.ts` の関数 1 つに寄せ、規則をそこだけが守る。
   - 項目ごとに、解決した値(`resolveExportSettings`)が変わるときだけ書く。既定値と同じ値を新しく書いて印を立てないため。ほかの項目と知らない項目は同じ参照のまま渡し、キーの順を保つ(無かった項目は末尾に足す)。
   - 「既定に戻す」は `fillColor` を消す(省いた状態。塗るのは既定の灰色)。消して `export.panorama` が空になったら枠ごと消す。`init` とアプリは空の枠を書かないので、色を選んでから既定に戻すと保存した時点の文字列に戻り、印が下りる。
+  - 方式・強さは消さずに値で書くので、省いていた項目を一度書いた後に元の値へ戻しても、項目が明示して残り印は下りない。印が元の値で下りるのは、`fillColor` を「既定に戻す」で消して元と同じ中身になったときだけ。
   - 方式を変えたとき、強さが前の方式の既定値のままなら新しい方式の既定値に替える(`export-form.ts` の `switchMethod` と同じ規則を共有する)。`fill` へ変えても `strengthDeg` は消さない(戻したときに前の強さを使うため)。
   - 色は小文字の `#rrggbb` か `average` で書く。
 - 書き出し中(`EditStore.readOnly`)は 3 か所とも押せない。書き出しは保存したプロジェクトで行うので、書き出し中の変更は出力に効かないため。
@@ -68,6 +70,7 @@ packages/app/src/renderer/
 
 - 点群への処理は切り取り / ぼかす / モザイク / べた塗り の選択で、変えると `EditStore.setAttrs` で履歴に入る(今のまま)。
 - ぼかす・モザイクのときは右に点群のぼかしの強さ(cm の数値の入力。Enter と `blur` で確定。1〜30 の整数でなければ書かずに戻す)、べた塗りのときは右に色の見本を出す。どちらも書き出し設定なので、書き込みは §2.19 の規則で履歴に入れない。ツールチップで、プロジェクトで 1 つの設定でありほかのボリュームとパノラマの塗りつぶしにも効く旨を出す。
+- 一覧(`MaskListPanel`)の行のツールチップは、点群とパノラマへの処理を「点群: 〜」「パノラマ: 〜」の 2 行で全文出す。文言は `mask-list.ts` の純関数が `MaskListItem` の `tooltip` に作り、部品は行の `title` に当てるだけにする(表記の略し方と全文を同じ所で決めるため)。
 - 試験の口: `attr-cloud-strength`・`attr-fill-color`。点群への処理の選択は今の `attr-point-cloud` のまま。
 
 書き出しのダイアログ(`ExportDialog`・`export-form.ts`):

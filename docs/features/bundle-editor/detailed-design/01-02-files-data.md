@@ -189,6 +189,7 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 - 多角形の自己交差・極を囲む 2D マスク・2D マスクの対象の在りかは検査しない(bundle が要る判定なので、マスクの計画で扱う。§4.12)。
 - 前の形の読み替え(機能設計 §3.8.1)は `project/migrate.ts` の純関数に置き、検査の後に毎回当てる。`validateProject` は読み替えた後の値を返し、`MaskProject`(`load`・`fromValue`)は加えて読み替えの結果 `migration`(読み替えたボリュームの数と、パノラマの塗りつぶしの色が平均色に変わったか。読み替えたボリュームが無ければ null)を持つ。CLI の `export` とアプリが同じ関数を通るので規則は 1 か所にある。
   - 不変条件: `validateProject`・`MaskProject` が外へ返す値に `blurColor` と `export.pointCloud.color` は現れない。zod のスキーマは前の形を受ける読む形で、コードの型(`MaskProjectData`)は読み替えた後の形にする。
+  - 読み替えは検査を通った入力を `structuredClone` した写しにかける(zod の loose なオブジェクトは既知の項目をスキーマの順に並べ直して返すので、検査の出力からはキーの順を保てないため)。
   - 書き換えは値の置き換えと項目の削除・末尾への追加だけで、ほかの項目のキーの順と知らない項目を保つ(`volumes[].pointCloud` はその位置で値を替え、`fillColor` は `export.panorama` の末尾に足し、`export.panorama` が無ければ `export` の末尾に作る)。`export.pointCloud` は `color` を消して空になったら枠ごと消す(知らない項目が残れば残す)。
   - パノラマの塗りつぶしの色が変わったかは、前の形の `export.panorama.method` が `fill` で、読み替えで `fillColor` を `average` にしたときだけ真にする(`method` を省いた既定は `gaussian` なので当たらない)。
 - 2D マスクの緯度・経度は `cam_head` の局所座標の方向(機能設計 §3.9。経度 0 が +x、経度 +90° が +y、緯度 +90° が +z)。
