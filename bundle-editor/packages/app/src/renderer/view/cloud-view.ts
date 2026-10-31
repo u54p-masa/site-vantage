@@ -3,6 +3,7 @@
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。データセットの重みはカメラの位置が変わった選び直しで求め直す。
 // 材質はノードごとの ShaderMaterial(cloud-material.ts)で、点の大きさ・階の切り取りは共有の uniform を書き換えるだけにする。
 // 点群を消したデータセット(§4.45)は選び直し・重み・床の点・強調・点数から外し、読み込み済みのノードは捨てずに Group ごと隠す。
+// 点の色の選び方とデータセットの色(§4.48)は uniform を書き換えるだけで、ノードを読み直さない。
 import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
 import { BufferAttribute, BufferGeometry, Group, Matrix4, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
@@ -11,7 +12,8 @@ import type { CloudPrepared } from '../../shared/protocol.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
 import { BUDGET_DEFAULT } from '../services/cloud-settings.service.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
-import { createCloudMaterial, createSharedUniforms, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
+import { colorOfDataset } from '../services/dataset-style.ts';
+import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS } from './constants.ts';
 import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
 import { LodSelector, datasetWeights, type FloorClip, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
@@ -60,6 +62,9 @@ export class CloudView {
   readonly #selector: Pick<LodSelector, 'select'>;
   /** 全ノードの材質で共有する uniform。 */
   readonly #uniforms = createSharedUniforms();
+  /** データセットの色の表(位置 → #rrggbb。§4.48)と、データセットごとに材質へ当てた色。 */
+  #colors: ReadonlyMap<number, string> = new Map();
+  readonly #appliedColors = new Map<number, string>();
   /** データセット → 根の段の点の間隔。 */
   readonly #rootSpacing = new Map<number, number>();
   /** 階の範囲(null は全階)。 */
@@ -128,6 +133,28 @@ export class CloudView {
   setPointSize(mode: 'fixed' | 'adaptive', fixedPx: number): void {
     this.#uniforms.uAdaptive.value = mode === 'adaptive';
     this.#uniforms.uFixedPx.value = fixedPx;
+  }
+
+  /** 点の色の選び方(共有の uniform を書き換えるだけ。選び直さない。§4.48)。 */
+  setColorMode(mode: 'rgb' | 'dataset'): void {
+    this.#uniforms.uColorMode.value = CLOUD_COLOR_MODE[mode];
+  }
+
+  /** データセットの色の表: 色の替わったデータセットの読み込み済みの材質だけ uDatasetColor を書き換える(§4.48)。 */
+  setDatasetColors(colors: ReadonlyMap<number, string>): void {
+    this.#colors = new Map(colors);
+    const changed = new Map<number, [number, number, number]>();
+    for (const dataset of this.#groups.keys()) {
+      const hex = colorOfDataset(this.#colors, dataset);
+      if (this.#appliedColors.get(dataset) === hex) continue;
+      this.#appliedColors.set(dataset, hex);
+      changed.set(dataset, datasetColorRgb(hex));
+    }
+    if (changed.size === 0) return;
+    for (const n of this.#cache.values()) {
+      const rgb = changed.get(splitKey(n.key)[0]);
+      if (rgb !== undefined) setMaterialDatasetColor(n.value.material as ShaderMaterial, rgb);
+    }
   }
 
   /** 階の範囲(null は全階)。共有の uniform と選び直しの範囲に渡す(読み込み済みのノードは捨てない)。 */
@@ -289,7 +316,9 @@ export class CloudView {
             const geometry = new BufferGeometry();
             geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
             geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
-            const points = new Points(geometry, createCloudMaterial(this.#uniforms, this.#rootSpacing.get(s.dataset)!));
+            const hex = colorOfDataset(this.#colors, s.dataset);
+            this.#appliedColors.set(s.dataset, hex);
+            const points = new Points(geometry, createCloudMaterial(this.#uniforms, this.#rootSpacing.get(s.dataset)!, datasetColorRgb(hex)));
             const box = nodeBox(tree.rootBox, s.name);
             points.position.set(box.min[0], box.min[1], box.min[2]);
             points.frustumCulled = false;
@@ -382,6 +411,7 @@ export class CloudView {
       if (request === null || !points.visible || this.#hiddenKey(n.key)) {
         if (points.userData['originalColor'] !== undefined) {
           points.geometry.setAttribute('color', original);
+          points.geometry.deleteAttribute('aHighlight');
           delete points.userData['originalColor'];
         }
         continue;
@@ -401,6 +431,8 @@ export class CloudView {
         }
         points.userData['originalColor'] = original;
         points.geometry.setAttribute('color', new BufferAttribute(colors, 3));
+        // データセットの色で描くときも強調の点は強調色のまま(§4.48)。
+        points.geometry.setAttribute('aHighlight', new BufferAttribute(Float32Array.from(flags, (f) => (f === 1 ? 1 : 0)), 1));
         this.#events.changed();
       });
     }
@@ -419,6 +451,8 @@ export class CloudView {
     this.#rootSpacing.clear();
     this.#failed.clear();
     this.#hidden = new Set();
+    this.#colors = new Map();
+    this.#appliedColors.clear();
     this.#selected = [];
   }
 }

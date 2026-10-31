@@ -86,6 +86,14 @@ import { BusyClock } from './busy-clock.ts';
           <span data-testid="view-level">{{ levelText() }}</span>
         } @else {
           <span data-testid="cloud-counts">{{ i18n.t('cloud.counts', { drawn: settings.drawn().toLocaleString(), budget: settings.budget().toLocaleString() }) }}</span>
+          <label>{{ i18n.t('cloud.color') }}
+            <select data-testid="cloud-color-mode" (change)="setColorMode($event)">
+              @for (m of settings.pointColorModes; track m) {
+                <option [value]="m" [selected]="m === settings.colorMode()">{{ i18n.t(m === 'rgb' ? 'cloud.colorRgb' : 'cloud.colorDataset') }}</option>
+              }
+            </select>
+          </label>
+          <label><input type="checkbox" data-testid="cloud-edl" [checked]="settings.edl()" (change)="setEdl($event)" />{{ i18n.t('cloud.edl') }}</label>
           <label>{{ i18n.t('cloud.pointSize') }}
             <select data-testid="cloud-point-size-mode" (change)="setSizeMode($event)">
               @for (m of settings.pointSizeModes; track m) {
@@ -296,11 +304,21 @@ export class Viewport implements OnDestroy {
       this.settings.budget();
       untracked(() => this.#controller?.refreshCloudSettings());
     });
+    // 点の色の選び方は共有の uniform を書き換えるだけ(選び直さない。詳細設計 §5.41)。
+    effect(() => {
+      this.settings.colorMode();
+      untracked(() => this.#controller?.refreshCloudColor());
+    });
     // 点の大きさは共有の uniform を書き換えるだけ(選び直さない。詳細設計 §5.14)。
     effect(() => {
       this.settings.sizeMode();
       this.settings.pointSize();
       untracked(() => this.#controller?.refreshPointSize());
+    });
+    // エッジの強調は点群の根を渡し直すだけ(選び直さない。詳細設計 §5.38)。
+    effect(() => {
+      this.settings.edl();
+      untracked(() => this.#controller?.refreshEdl());
     });
     // データセットの色と「#」の変化で、マーカーの色と番号を替える(§5.33)。
     effect(() => {
@@ -360,6 +378,14 @@ export class Viewport implements OnDestroy {
       resolve?.(event.data.flags);
     });
     return worker;
+  }
+
+  protected setColorMode(event: Event): void {
+    this.settings.setColorMode((event.target as HTMLSelectElement).value);
+  }
+
+  protected setEdl(event: Event): void {
+    this.settings.setEdl((event.target as HTMLInputElement).checked);
   }
 
   protected setSizeMode(event: Event): void {

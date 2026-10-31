@@ -2,7 +2,9 @@
 // そのあとで編集の層を描く。編集の層のボリュームの辺と面は、深度テクスチャの近傍の最小(近いほうを周りへ広げた深度)と自分の深度を比べて、
 // 点群の裏かを決める(点と点の隙間から裏の辺や面が透けないようにするため)。点群は 1 回だけ描く。
 // 判定の式の正はこのファイルの純関数で、シェーダの文字列(CLOUD_HIDE_GLSL)は同じ式を GLSL で書いたもの。
+// エッジの強調(Eye-Dome Lighting。詳細設計 §4.43・§5.38・機能設計 §2.10)も、同じ描画先の深度を使い、色を画面へ写す段で陰を掛ける。
 import {
+  AlwaysDepth,
   DepthTexture,
   Mesh,
   OrthographicCamera,
@@ -187,6 +189,130 @@ export interface DepthOverlay {
   setCloudDepth(depth: CloudDepth | null): void;
 }
 
+/**
+ * エッジの強調(Eye-Dome Lighting)の値(詳細設計 §4.43。Potree 1.8 の EDL に合わせ、実物レビューで直す)。
+ * strength は強さ、radiusPx は近傍までの画面の px(描画先では画素比を掛ける)、neighbours は近傍の数(等しい角度で並べる)、
+ * scale は陰の式の係数、noPoint は点の無い画素が点のある近傍 1 つから受ける値、orthoDistPerHeight はオルソの奥行きを割る距離の
+ * 画面の縦の長さに対する比(縦の画角 75° の透視で同じ縦の長さが入る距離 = 1 ÷ (2 tan 37.5°))。
+ */
+export const CLOUD_EDL = { strength: 1.0, radiusPx: 1.4, neighbours: 8, scale: 300, noPoint: 100, orthoDistPerHeight: 0.6516 } as const;
+
+/**
+ * 陰を比べる値(点の無い画素は null): パースペクティブは奥行きの log2、オルソは奥行きを orthoRef × ln 2 で割ったもの
+ * (差が透視の距離 orthoRef での log2 の差と同じ大きさになる)。
+ */
+export function edlDepth(z: number, near: number, far: number, ortho: boolean, orthoRef: number): number | null {
+  if (z >= 1) return null;
+  const d = viewDepth(z, near, far, ortho);
+  return ortho ? d / (orthoRef * Math.LN2) : Math.log2(d);
+}
+
+/** オルソの奥行きを割る距離(m): 画面の縦に入る長さ × orthoDistPerHeight。 */
+export function edlOrthoRef(height: number): number {
+  return height * CLOUD_EDL.orthoDistPerHeight;
+}
+
+/** 近傍の半径(描画先の px): 画面の px × 画素比(丸めない)。 */
+export function edlRadius(pixelRatio: number): number {
+  return CLOUD_EDL.radiusPx * pixelRatio;
+}
+
+/** 近傍のずれ(描画先の px): 半径 radius の円の上に、角度 0 から 360° ÷ neighbours おきに neighbours 個。 */
+export function edlOffsets(radius: number): [number, number][] {
+  const n = CLOUD_EDL.neighbours;
+  return Array.from({ length: n }, (_, i): [number, number] => [radius * Math.cos((2 * Math.PI * i) / n), radius * Math.sin((2 * Math.PI * i) / n)]);
+}
+
+/**
+ * 陰の応答: 点のある近傍ごとに、自分に点があれば max(0, 自分 − 近傍)(周りより奥にある分)を、無ければ noPoint を足し、近傍の数で割る。
+ * 点の無い近傍は足さない。
+ */
+export function edlResponse(center: number | null, neighbours: readonly (number | null)[]): number {
+  if (neighbours.length === 0) return 0;
+  let sum = 0;
+  for (const n of neighbours) {
+    if (n === null) continue;
+    sum += center === null ? CLOUD_EDL.noPoint : Math.max(0, center - n);
+  }
+  return sum / neighbours.length;
+}
+
+/** 陰(色に掛ける 0〜1): exp(−強さ × scale × 応答)。 */
+export function edlShade(response: number, strength: number = CLOUD_EDL.strength): number {
+  return Math.exp(-strength * CLOUD_EDL.scale * response);
+}
+
+/**
+ * 画素 (x, y) の陰。depths は width × height の窓の深度(行は下から)。近傍の画素は (x + 0.5 + ずれ, y + 0.5 + ずれ) の切り捨て
+ * (GLSL で画素の中心からずらして最近傍で読むのと同じ)で、描画先の外は点の無い画素とみなす。
+ */
+export function edlShadeAt(
+  depths: ArrayLike<number>,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  radius: number,
+  camera: { readonly near: number; readonly far: number; readonly ortho: boolean; readonly orthoRef: number },
+): number {
+  const at = (px: number, py: number): number | null =>
+    px < 0 || py < 0 || px >= width || py >= height ? null : edlDepth(depths[py * width + px] as number, camera.near, camera.far, camera.ortho, camera.orthoRef);
+  const neighbours = edlOffsets(radius).map(([dx, dy]) => at(Math.floor(x + 0.5 + dx), Math.floor(y + 0.5 + dy)));
+  return edlShade(edlResponse(at(x, y), neighbours));
+}
+
+/** 写す段の頂点のシェーダ(全面の四角形)。 */
+const COPY_VERTEX_SHADER = 'varying vec2 vUv;\nvoid main() {\n  vUv = uv;\n  gl_Position = vec4(position.xy, 0.0, 1.0);\n}\n';
+
+/** 色をそのまま写す段のフラグメント(エッジの強調が OFF のとき)。 */
+export const COPY_FRAGMENT_SHADER = 'uniform sampler2D tColor;\nvarying vec2 vUv;\nvoid main() {\n  gl_FragColor = texture2D(tColor, vUv);\n}\n';
+
+/**
+ * 色に陰を掛けて写す段のフラグメント(エッジの強調が ON のとき。edlDepth・edlOffsets・edlResponse・edlShade と同じ式)。
+ * 描画先の深度をそのまま画面の深度へ書き(gl_FragDepth)、あとで描くマーカーが点群の深度と比べられるようにする。
+ */
+export const EDL_FRAGMENT_SHADER = `
+#define EDL_N ${CLOUD_EDL.neighbours}
+#define EDL_SCALE ${CLOUD_EDL.scale.toFixed(1)}
+#define EDL_NO_POINT ${CLOUD_EDL.noPoint.toFixed(1)}
+uniform sampler2D tColor;
+uniform sampler2D tDepth;
+uniform vec2 uSize;
+uniform float uRadius;
+uniform float uStrength;
+uniform float uNear;
+uniform float uFar;
+uniform bool uOrtho;
+uniform float uOrthoRef;
+float edlViewDepth(float z) {
+  if (uOrtho) return uNear + z * (uFar - uNear);
+  return (uNear * uFar) / (uFar - z * (uFar - uNear));
+}
+float edlDepth(float z) {
+  float d = edlViewDepth(z);
+  return uOrtho ? d / (uOrthoRef * 0.6931471805599453) : log2(d);
+}
+void main() {
+  vec2 uv = gl_FragCoord.xy / uSize;
+  vec4 color = texture2D(tColor, uv);
+  float zc = texture2D(tDepth, uv).x;
+  bool has = zc < 1.0;
+  float c = has ? edlDepth(zc) : 0.0;
+  float sum = 0.0;
+  for (int i = 0; i < EDL_N; i++) {
+    float a = 6.283185307179586 * float(i) / float(EDL_N);
+    vec2 p = gl_FragCoord.xy + uRadius * vec2(cos(a), sin(a));
+    if (p.x < 0.0 || p.y < 0.0 || p.x >= uSize.x || p.y >= uSize.y) continue;
+    float zn = texture2D(tDepth, p / uSize).x;
+    if (zn >= 1.0) continue;
+    sum += has ? max(0.0, c - edlDepth(zn)) : EDL_NO_POINT;
+  }
+  float shade = exp(-uStrength * EDL_SCALE * sum / float(EDL_N));
+  gl_FragColor = vec4(color.rgb * shade, color.a);
+  gl_FragDepth = zc;
+}
+`;
+
 /** 描画先の作り直しが要るか(無い・大きさが違う)。 */
 export function needsTarget(current: { readonly width: number; readonly height: number } | null, width: number, height: number): boolean {
   return current === null || current.width !== width || current.height !== height;
@@ -213,22 +339,53 @@ export class CloudDepthPass {
   #overlay: { readonly layer: DepthOverlay; readonly cloud: () => boolean } | null = null;
   /** 前の描画で深度を渡したか。 */
   #depthOn = false;
+  /** エッジの強調を掛ける点群の根(シーンの直下の子。null は掛けない)。 */
+  #edl: Object3D | null = null;
   readonly #copyScene = new Scene();
   readonly #copyCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   readonly #copyMaterial = new ShaderMaterial({
     uniforms: { tColor: { value: null } },
-    vertexShader: 'varying vec2 vUv;\nvoid main() {\n  vUv = uv;\n  gl_Position = vec4(position.xy, 0.0, 1.0);\n}\n',
-    fragmentShader: 'uniform sampler2D tColor;\nvarying vec2 vUv;\nvoid main() {\n  gl_FragColor = texture2D(tColor, vUv);\n}\n',
+    vertexShader: COPY_VERTEX_SHADER,
+    fragmentShader: COPY_FRAGMENT_SHADER,
     depthTest: false,
     depthWrite: false,
   });
+  readonly #edlMaterial = new ShaderMaterial({
+    uniforms: {
+      tColor: { value: null },
+      tDepth: { value: null },
+      uSize: { value: new Vector2(1, 1) },
+      uRadius: { value: CLOUD_EDL.radiusPx },
+      uStrength: { value: CLOUD_EDL.strength },
+      uNear: { value: 0.1 },
+      uFar: { value: 1000 },
+      uOrtho: { value: false },
+      uOrthoRef: { value: 1 },
+    },
+    vertexShader: COPY_VERTEX_SHADER,
+    fragmentShader: EDL_FRAGMENT_SHADER,
+    depthTest: true,
+    depthFunc: AlwaysDepth,
+    depthWrite: true,
+  });
+  readonly #quad: Mesh;
   readonly #size = new Vector2();
 
   constructor(factory: TargetFactory = createDepthTarget) {
     this.#factory = factory;
-    const quad = new Mesh(new PlaneGeometry(2, 2), this.#copyMaterial);
-    quad.frustumCulled = false;
-    this.#copyScene.add(quad);
+    this.#quad = new Mesh(new PlaneGeometry(2, 2), this.#copyMaterial);
+    this.#quad.frustumCulled = false;
+    this.#copyScene.add(this.#quad);
+  }
+
+  /** エッジの強調を掛ける点群の根(null で切る。点群表示で層があるときだけ掛かる)。 */
+  setEdl(cloud: Object3D | null): void {
+    this.#edl = cloud;
+  }
+
+  /** エッジの強調を掛けているか。 */
+  get edl(): boolean {
+    return this.#edl !== null;
   }
 
   /** 深度を渡す層と、点群表示かの問い(null で外す)。 */
@@ -266,12 +423,19 @@ export class CloudDepthPass {
     const group = overlay.layer.group;
     const visible = group.visible;
     group.visible = false;
-    renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
+    const edl = this.#edl;
+    if (edl === null) {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      group.visible = visible;
+      (this.#copyMaterial.uniforms['tColor'] as IUniform<Texture | null>).value = target.texture;
+      this.#quad.material = this.#copyMaterial;
+      renderer.render(this.#copyScene, this.#copyCamera);
+    } else {
+      this.#renderEdl(renderer, scene, camera, target, edl, width, height);
+    }
     group.visible = visible;
-    (this.#copyMaterial.uniforms['tColor'] as IUniform<Texture | null>).value = target.texture;
-    renderer.render(this.#copyScene, this.#copyCamera);
     overlay.layer.setCloudDepth({
       texture: target.depthTexture as Texture,
       width,
@@ -288,6 +452,42 @@ export class CloudDepthPass {
     renderer.autoClear = autoClear;
   }
 
+  /**
+   * エッジの強調を掛けて描く(詳細設計 §5.38 の 2-2・2-3): 点群の根だけを描画先へ描き、陰を掛けて画面へ写し(深度も書く)、
+   * 点群と層を隠したシーン(マーカー・クロップの箱など)を背景なし・autoClear なしで重ねる。
+   */
+  #renderEdl(renderer: DepthPassRenderer, scene: Scene, camera: PerspectiveCamera | OrthographicCamera, target: WebGLRenderTarget, edl: Object3D, width: number, height: number): void {
+    const shown = scene.children.map((c) => c.visible);
+    scene.children.forEach((c, i) => (c.visible = c === edl && shown[i] === true));
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    scene.children.forEach((c, i) => (c.visible = shown[i] as boolean));
+    const u = this.#edlMaterial.uniforms;
+    const ortho = camera instanceof OrthographicCamera;
+    (u['tColor'] as IUniform<Texture | null>).value = target.texture;
+    (u['tDepth'] as IUniform<Texture | null>).value = target.depthTexture;
+    (u['uSize'] as IUniform<Vector2>).value.set(width, height);
+    (u['uRadius'] as IUniform<number>).value = edlRadius(renderer.getPixelRatio());
+    (u['uStrength'] as IUniform<number>).value = CLOUD_EDL.strength;
+    (u['uNear'] as IUniform<number>).value = camera.near;
+    (u['uFar'] as IUniform<number>).value = camera.far;
+    (u['uOrtho'] as IUniform<boolean>).value = ortho;
+    (u['uOrthoRef'] as IUniform<number>).value = ortho ? edlOrthoRef((camera.top - camera.bottom) / camera.zoom) : 1;
+    this.#quad.material = this.#edlMaterial;
+    renderer.render(this.#copyScene, this.#copyCamera);
+    const cloudVisible = edl.visible;
+    const background = scene.background;
+    const autoClear = renderer.autoClear;
+    edl.visible = false;
+    scene.background = null;
+    renderer.autoClear = false;
+    renderer.render(scene, camera);
+    renderer.autoClear = autoClear;
+    scene.background = background;
+    edl.visible = cloudVisible;
+  }
+
   #release(): void {
     if (this.#target === null) return;
     this.#target.depthTexture?.dispose();
@@ -298,6 +498,7 @@ export class CloudDepthPass {
   dispose(): void {
     this.setOverlay(null);
     this.#copyMaterial.dispose();
+    this.#edlMaterial.dispose();
     for (const c of this.#copyScene.children) (c as Mesh).geometry.dispose();
   }
 }

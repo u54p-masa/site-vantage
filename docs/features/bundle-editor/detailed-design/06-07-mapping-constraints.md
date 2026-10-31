@@ -29,10 +29,10 @@
 | §2.1〜§2.4 CLI | `cli/src/main.ts`・`cli/src/commands/*`・`cli/src/output/*`・`cli/src/mask-service/*`・`cli/src/i18n/*`(本書 §3.5〜§3.7・§4.11・§5.5・§5.6) | (同上) |
 | §4.5 単体試験の持ち方 | `core/test/synth/*`(本書 §5.7) | (同上) |
 | §1.4・§1.5 アプリの構成と技術 | `packages/app` の `main/`・`preload/`・`reader/`・`shared/`(本書 §1.5〜§1.7・§3.9・§3.10・§4.20・§4.21) | (同上) |
-| §2.6〜§2.8・§2.14 画面・一覧・状態の欄 | `renderer/app/`・`renderer/services/`(本書 §2.8・§4.22) | (同上) |
+| §2.6〜§2.8・§2.14 画面・一覧・状態の欄 | `renderer/app/`・`renderer/services/`(本書 §2.8・§4.22・§4.46) | (同上) |
 | §2.9〜§2.12 ビューと地点の移動 | `renderer/view/`・`shared/pano-geometry.ts`・NavigationService(本書 §4.23・§5.12〜§5.14) | (同上) |
 | §2.13 2D 地図 | `renderer/map/`・`reader/site-model.ts`・`reader/map-assets.ts`・`shared/floors.ts`(本書 §2.9・§4.24・§5.16) | (同上) |
-| §2.7・§2.7.1 フロアセレクタ | FloorService・`shared/floors.ts`(`floorOptions`・`nearestOnFloor`・`followFloor`・`displayFloor`)・TopBar・`renderer/app/dataset-open.ts`(本書 §4.22・§5.12) | (同上) |
+| §2.7・§2.7.1 フロアセレクタ | FloorService・`shared/floors.ts`(`floorOptions`・`nearestOnFloor`・`followFloor`・`displayFloor`)・TopBar・`renderer/app/dataset-open.ts`(本書 §4.46・§5.12) | (同上) |
 | §2.13.1 サイト地図 | `reader/site-map.ts`(`parseInfoXml`・SiteMapStore)・`shared/site-map.ts`(`parseQuadtree`)・`renderer/map/site-map-plan.ts`・`renderer/map/site-map-layer.ts` SiteMapLayer・core の `NvrArchive.parseContainer`(本書 §2.9・§3.8・§3.10・§4.21・§4.24・§5.16) | (同上) |
 | §2.10・§4.11 点の大きさと階の切り取り | `renderer/view/cloud-material.ts`・`renderer/view/point-size.ts`・CloudView・LodSelector・CloudSettings(本書 §4.23・§5.14) | (同上) |
 | §2.10.1〜§2.10.4・§2.12.3 点群表示のカメラと地点の移動 | `renderer/view/cloud-camera.ts`(CloudCamera・操作の量・慣性・移動の補間・`metersPerPx`)・`cloud-gesture.ts`(`dragKind`・`dragStartPx`・`keyAccepted`)・`cloud-hop.ts`(`arrowNeighbor`・`dblclickTarget`)・`cloud-navigator.ts` CloudNavigator・`edit-pointer.ts`(修飾キーとクロップの行き先)・ViewEngine(オルソのカメラ)・ViewController(`moveTo` の振り分け・ダブルクリック)(本書 §1.13・§2.16・§4.32・§4.35・§5.30・§5.32) | (同上) |
@@ -62,6 +62,9 @@
 | §4.26 試験の流し方(編集) | core の `test/synth`・`main/test-hooks.ts`(本書 §5.27) | (同上) |
 | §2.19 点群表示のボリュームの見え方(点群の裏の辺は点線・面の不透明度・裏の面は塗らない) | `renderer/view/cloud-depth.ts`(判定の純関数・GLSL・`CloudDepthPass`)・`view/edit-layer.ts`・`view/view-engine.ts`・ViewController・`edit/edit-look.ts`(`VOLUME_LOOK`・`CLOUD_HIDE`)(本書 §1.17・§4.43・§5.38) | UT-940〜UT-951 |
 | §2.8・§2.11.3 データセットごとの点群の表示 | `renderer/services/dataset-style.ts`(`toggledClouds`・`allCloudsHidden`)・DatasetStyleService(`hiddenClouds`・`cloudsAllHidden`・`toggleCloud`)・`app/dataset-list.ts` DatasetList・`view/cloud-view.ts` CloudView(`setHidden`)・ViewController(`refreshCloudVisibility`)・Viewport(本書 §1.18・§4.44・§4.45・§5.39) | UT-995〜UT-999・UT-1000〜UT-1006 |
+| §2.10・§2.11.1 点の色の選び方(カラー / データセットの色) | CloudSettings(`colorMode`・`setColorMode`)・`renderer/view/cloud-material.ts`(`uColorMode`・`uDatasetColor`・`aHighlight`・`datasetColorRgb`・`setMaterialDatasetColor`)・`view/cloud-view.ts` CloudView(`setColorMode`・`setDatasetColors`)・ViewController(`refreshCloudColor`・`refreshStyle`)・Viewport(本書 §1.20・§4.48・§5.41) | UT-1030〜UT-1037 |
+| §2.10 エッジの強調(Eye-Dome Lighting) | `renderer/view/cloud-depth.ts`(`CLOUD_EDL`・`edlDepth`・`edlOrthoRef`・`edlRadius`・`edlOffsets`・`edlResponse`・`edlShade`・`edlShadeAt`・`EDL_FRAGMENT_SHADER`・`CloudDepthPass.setEdl`)・CloudSettings(`edl`・`setEdl`)・ViewEngine(`setEdl`)・ViewController(`refreshEdl`)・Viewport(本書 §1.17・§4.43.1・§5.38) | UT-1040〜UT-1049 |
+| §2.6・§2.7.1・§2.8 データセットとパノラマの一覧(左の列の上下 2 枠) | `renderer/app/dataset-open.ts`(`datasetOfKey`・`chosenDataset`・`isRowDimmed`・`offFloorDatasets`)・`app/dataset-list.ts` DatasetList・`app/panorama-list.ts` PanoramaList・`app/split-ratio.ts`(`readRatio`・`writeRatio`・`topPaneRatio`)・AppShell(左の列の格子と境目)(本書 §1.19・§2.20・§4.46・§4.47・§5.40) | UT-756・UT-1010〜UT-1018 |
 
 ## 7. 既知の制約
 

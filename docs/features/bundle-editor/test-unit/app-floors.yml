@@ -100,21 +100,20 @@ cases:
 
   - id: UT-756
     type: blackbox
-    title: "一覧は 1 つの階を選んでいるとき他の階の地点の行を薄くし、その階の地点も今の地点も持たないデータセットの見出しを薄くして、選択が変わった時点で畳む"
+    title: "一覧は 1 つの階を選んでいるとき、他の階の地点の行と、その階の地点を持たないデータセットの行を薄くする(今の地点のデータセットも例外にしない)"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/app/dataset-open.ts の階の薄めと畳み方"
-    design_ref: "detailed-design.md §4.22、functional-design.md §2.8"
+    target: "renderer/app/dataset-open.ts の isRowDimmed・offFloorDatasets"
+    design_ref: "detailed-design.md §4.46、functional-design.md §2.8"
     spec_file: bundle-editor/packages/app/test/renderer/app/dataset-open.test.ts
     implemented: true
     input: |-
-      データセット D0(0/0・0/1 が F1)・D1(1/0 が F1・1/1 が F2)・D2(2/0 が F1。今の地点)・D3(3/0 が F2)で、全部を広げた状態から: a. 選択を F2 にする b. a の後に D0 を広げ、同じ選択のまま読み直す c. 選択を F1 にする d. 選択を全階にする
+      データセット D0(0/0・0/1 が F1)・D1(1/0 が F1・1/1 が F2)・D2(2/0 が F1。今の地点)・D3(3/0 が F2)・D4(4/0 の階が null)で、薄い行の集合と薄いデータセットの集合を読む: a. 選択 F2 b. 選択 F1 c. 全階
     expected: |-
-      1. a の薄い行の集合が {0/0, 0/1, 1/0, 2/0}、薄い見出しの集合が {D0} で、広げているデータセットは {D1, D2, D3}。
-      2. b は {D0, D1, D2, D3} を広げたまま。
-      3. c の薄い見出しは {D3} で、広げているのは {D0, D1, D2}(D0 は畳み直さない)。
-      4. d は薄い行・薄い見出しとも空で、開閉は c のまま。
+      1. a は行 {0/0, 0/1, 1/0, 2/0, 4/0}・データセット {D0, D2, D4}。
+      2. b は行 {1/1, 3/0, 4/0}・データセット {D3, D4}。
+      3. c は行・データセットとも空。
 
   - id: UT-757
     type: blackbox

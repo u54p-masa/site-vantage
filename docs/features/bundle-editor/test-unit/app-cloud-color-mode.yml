@@ -1,0 +1,142 @@
+# test-unit.yml の分割パーツ(点群の点の色の選び方: 選択肢と既定・色の換算と uniform・頂点シェーダの原文・CloudView の選び方と色の表・強調の印・ViewController の配線・Viewport の選び口と辞書 UT-1030〜UT-1037。帯は UT-1030〜UT-1039。詳細設計 §1.20・§4.48・§5.41)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: CloudView は WebGL を持たない three の Scene と、偽の port の上の実物の ReaderClient で作り、LodSelector は渡された木ごとに根 'r'(1 点)だけを選んで呼ばれた木を記録する偽物(app-cloud-dataset-visibility.yml の共通と同じ)。「根を読み込んだ」は選び直し → 全部の応答 → flushUploads まで済ませた状態。
+# 共通: 色の成分は '#rrggbb' の各 2 桁を 255 で割った値で比べる。ViewController は view-harness.ts の偽物(CloudView は実物)で作り、DatasetStyleService の colors は試験が書き換える signal。部品(Viewport)は原文で照らす。
+cases:
+  - id: UT-1030
+    type: blackbox
+    title: "点の色の選び方はカラー / データセットの色の 2 つで既定はカラー、選択肢に無い値は無視し、起動ごとに既定へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/cloud-settings.service.ts CloudSettings の colorMode・setColorMode・pointColorModes"
+    design_ref: "detailed-design.md §4.48、functional-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: true
+    input: |-
+      a. 新しいインスタンスの既定と選択肢 b. setColorMode('dataset') c. b の後に ''・'mono'・'RGB' d. setColorMode('rgb') e. 'dataset' にした後に新しいインスタンスを作る
+    expected: |-
+      1. a は 'rgb' で、選択肢の列は ['rgb', 'dataset'] と完全一致する。
+      2. b は 'dataset'、c の後も 'dataset' のまま、d は 'rgb'。
+      3. e の新しいインスタンスは 'rgb'。
+
+  - id: UT-1031
+    type: blackbox
+    title: "色の換算は #rrggbb の各 2 桁を 255 で割った成分で、選び方は共有の uColorMode(既定 0)、データセットの色は材質ごとの uDatasetColor で持ち、強調の印の既定の値は 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-material.ts の datasetColorRgb・CLOUD_COLOR_MODE・createCloudMaterial・setMaterialDatasetColor"
+    design_ref: "detailed-design.md §4.48"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-material.test.ts
+    implemented: true
+    input: |-
+      a. datasetColorRgb の '#56b4e9'・'#000000'・'#ffffff'・'#d55e00' と CLOUD_COLOR_MODE b. 共有の uniform で色 (0.1, 0.2, 0.3)・(0.4, 0.5, 0.6) の材質を 2 つ作る c. 共有の uColorMode を 1 にする d. 1 つめに setMaterialDatasetColor(1, 0, 0.5)
+    expected: |-
+      1. a は順に [0x56/255, 0xb4/255, 0xe9/255]・[0, 0, 0]・[1, 1, 1]・[0xd5/255, 0x5e/255, 0]、CLOUD_COLOR_MODE は {rgb: 0, dataset: 1}。
+      2. b の共有の uColorMode は 0 で、2 つの材質の uColorMode は共有のものと同じ参照、uDatasetColor は材質ごとに別の組で成分は [0.1, 0.2, 0.3]・[0.4, 0.5, 0.6]。defaultAttributeValues の aHighlight は [0]。
+      3. c の後の 2 つの材質の uColorMode は [1, 1]。
+      4. d の後の 1 つめの uDatasetColor は書き換える前と同じ Color で成分は [1, 0, 0.5]、2 つめは [0.4, 0.5, 0.6] のまま。
+
+  - id: UT-1032
+    type: whitebox
+    title: "頂点シェーダは uColorMode が 1 で強調の印の無い点をデータセットの色の単色(陰影なし)で、それ以外を頂点の色で描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-material.ts の CLOUD_VERTEX_SHADER・CLOUD_FRAGMENT_SHADER"
+    design_ref: "detailed-design.md §4.48"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-material.test.ts
+    implemented: true
+    input: |-
+      頂点シェーダとフラグメントシェーダの原文(空白を 1 つにまとめる)
+    expected: |-
+      1. 頂点シェーダに 'uniform int uColorMode;'・'uniform vec3 uDatasetColor;'・'attribute float aHighlight;'・'vColor = (uColorMode == 1 && aHighlight < 0.5) ? uDatasetColor : color;' がある。
+      2. 'vColor = ' は 2 か所(上の行と、切り取りの外の 'vColor = vec3(0.0);')だけ。
+      3. uDatasetColor に掛け算が無く、normal を使わない。フラグメントシェーダは 'gl_FragColor = vec4(vColor, 1.0);'。
+
+  - id: UT-1033
+    type: blackbox
+    title: "CloudView.setColorMode は共有の uColorMode だけを書き換え、選び直さず、読み込み直さず、材質を作り直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-view.ts CloudView の setColorMode"
+    design_ref: "detailed-design.md §4.48、detailed-design.md §5.41"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      位置 0・1 の根を読み込んだ CloudView で a. 前の uColorMode b. setColorMode('dataset') c. setColorMode('rgb')
+    expected: |-
+      1. 2 つの材質の uColorMode は a [0, 0]・b [1, 1](sharedUniforms も 1)・c [0, 0]。
+      2. LodSelector の呼び出しの数・cloudNode の要求の数は前と同じで、載せる列は 0。
+      3. 材質は前と同じもの。
+
+  - id: UT-1034
+    type: blackbox
+    title: "CloudView.setDatasetColors は色の替わったデータセットの材質の uDatasetColor だけを書き換えてノードを読み直さず、作る材質には今の表の色(表に無い位置は既定の色)を当てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-view.ts CloudView の setDatasetColors と読み込んだノードの材質"
+    design_ref: "detailed-design.md §4.48、detailed-design.md §5.41、functional-design.md §2.11.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      a. 位置 0〜2 の根を読み込み、表 {0: '#112233', 1: '#445566', 2: '#778899'} を当てる b. 表の 1 だけ '#ff0000' にして当てる c. 位置 0・1 の要約で表 {0: '#112233'} を当ててから根を読み込む
+    expected: |-
+      1. a の uDatasetColor は 0/r・1/r・2/r の順に表の 3 色の成分。
+      2. b の後は 0/r と 2/r が a のまま、1/r が [1, 0, 0]。3 つとも材質・geometry・uDatasetColor の Color は a と同じもので、LodSelector の呼び出しの数・cloudNode の要求の数は前と同じ、載せる列は 0。
+      3. c の uDatasetColor は 0/r が '#112233'、1/r が位置 1 の既定の色 '#d55e00' の成分。
+
+  - id: UT-1035
+    type: blackbox
+    title: "点の強調は強調の点を 1・ほかを 0 にした aHighlight を足し、元の色へ戻すときに外す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-view.ts CloudView の highlight"
+    design_ref: "detailed-design.md §4.48、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      位置 0 の根(3 点にする)を読み込み、a. 強調の前 b. 判定が [0, 1, 0] を返す強調 c. highlight(null)
+    expected: |-
+      1. a は aHighlight が無い。
+      2. b は aHighlight の itemSize が 1 で値が [0, 1, 0]。
+      3. c は aHighlight が無い。
+
+  - id: UT-1036
+    type: blackbox
+    title: "ViewController は要約の始まりと refreshStyle で色の表を、refreshCloudColor と点群表示へ入るときに選び方を CloudView へ渡し、選び直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts ViewController の setSummary・refreshStyle・refreshCloudColor・点群表示へ入る処理"
+    design_ref: "detailed-design.md §5.41"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      a. colors を {0: '#112233'} にして setSummary b. 点群表示へ入り、colors を {0: '#ff0000'} にして refreshStyle c. 設定を 'dataset' にして refreshCloudColor、'rgb' にして refreshCloudColor(予約した選び直しは偽の時計で進める) d. 別のハーネスで設定を 'dataset' にしてから点群表示へ入る
+    expected: |-
+      1. a の CloudView の呼び出しは setSummary → setDatasetColors の順で、渡した表は [[0, '#112233']]。
+      2. b は setDatasetColors に [[0, '#ff0000']] を渡し、描き直しを求める。
+      3. c は sharedUniforms の uColorMode が 1 → 0 で、描き直しを求め、b の後から選び直しの記録が増えない。
+      4. d は入る前の uColorMode が 0、入った後が 1。
+
+  - id: UT-1037
+    type: blackbox
+    title: "右下の点群の欄は表示点数の次に点の色の選び口を置き、選び方の変化で refreshCloudColor を呼び、辞書は 3 つのキーを持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts のテンプレート・setColorMode・effect、renderer/i18n/ja.json"
+    design_ref: "detailed-design.md §5.41、detailed-design.md §1.20、functional-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    implemented: true
+    input: |-
+      a. viewport.ts の原文の右下の欄・setColorMode・effect b. ja.json の cloud.color・cloud.colorRgb・cloud.colorDataset
+    expected: |-
+      1. a の cloud-color-mode は 1 つだけで、点群表示の側(@else)の cloud-counts の後・cloud-point-size-mode と cloud-budget の前にある。select は (change)="setColorMode($event)"、選択肢は settings.pointColorModes、表示は rgb なら cloud.colorRgb・ほかは cloud.colorDataset、題の label は cloud.color。
+      2. a の setColorMode は select の値を settings.setColorMode へ渡し、colorMode() だけを読んで untracked で refreshCloudColor を呼ぶ effect がある。
+      3. b は '点の色'・'カラー'・'データセットの色'。

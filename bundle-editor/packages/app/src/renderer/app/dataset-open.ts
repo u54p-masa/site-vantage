@@ -1,41 +1,33 @@
-// 一覧のデータセットの開閉と階(機能設計 §2.8・詳細設計 §4.22)。既定は畳み、今の地点が替わるたびにその地点を含むデータセットを広げる。
-// 1 つの階を選んでいるときは、他の階の地点の行を薄くし、選んだ階の地点を持たず今の地点も含まないデータセットを薄くして、選択が変わった時点で畳む。
-// 開閉は一覧の元(要約)ごとに持ち、元が替われば(別の bundle を開けば)全部畳んだ状態に戻る。Angular に依存しない(vitest で試すため)。
+// 一覧の選ぶデータセットと階(機能設計 §2.8・詳細設計 §4.46)。上の枠で選んだデータセットは今の地点が替わるまで保ち、
+// それ以外は今の地点のデータセットを選ぶ。1 つの階を選んでいるときは、他の階の地点の行と、選んだ階の地点を持たないデータセットの行を薄くする。
+// 選択は一覧の元(要約)と選んだ時点の今の地点の鍵ごとに持ち、どちらかが替われば今の地点のデータセットへ戻る。Angular に依存しない(vitest で試すため)。
 
-export interface DatasetOpenState {
-  /** この開閉を決めた一覧の元(要約)。 */
+/** 上の枠で選んだデータセット(詳細設計 §2.20)。 */
+export interface DatasetChoice {
+  /** 選んだときの一覧の元(要約)。 */
   readonly source: unknown;
-  /** 広げているデータセットの位置。 */
-  readonly open: ReadonlySet<number>;
+  /** 選んだ時点の今の地点の鍵。 */
+  readonly key: string | null;
+  /** 選んだデータセットの位置。 */
+  readonly position: number;
 }
-
-export const NO_OPEN: DatasetOpenState = { source: null, open: new Set() };
 
 /** 地点の鍵(`<データセットの位置>/<番号>`)のデータセットの位置。 */
 export function datasetOfKey(key: string): number {
   return Number(key.split('/')[0]);
 }
 
-/** 元 source のときに広げているデータセット(元が替わっていれば無し)。 */
-export function openOf(state: DatasetOpenState, source: unknown): ReadonlySet<number> {
-  return state.source === source ? state.open : NO_OPEN.open;
-}
-
-/** 今の地点が key になったときの開閉。その地点を含むデータセットを広げ、他は変えない。key が null なら変えない。 */
-export function withCurrent(state: DatasetOpenState, source: unknown, key: string | null): DatasetOpenState {
-  if (key === null) return state;
-  const open = openOf(state, source);
-  const position = datasetOfKey(key);
-  if (state.source === source && open.has(position)) return state;
-  return { source, open: new Set([...open, position]) };
-}
-
-/** 見出しを押したときの開閉(広げていれば畳み、畳んでいれば広げる)。 */
-export function toggled(state: DatasetOpenState, source: unknown, position: number): DatasetOpenState {
-  const open = new Set(openOf(state, source));
-  if (open.has(position)) open.delete(position);
-  else open.add(position);
-  return { source, open };
+/**
+ * 選んでいるデータセット: 上の枠で選んだもの(元と今の地点が選んだ時点と同じで、位置が要約にあるとき)、
+ * そうでなければ今の地点のデータセット、それも無ければ先頭。データセットが無ければ null。
+ */
+export function chosenDataset(choice: DatasetChoice | null, source: unknown, currentKey: string | null, positions: readonly number[]): number | null {
+  if (choice !== null && choice.source === source && choice.key === currentKey && positions.includes(choice.position)) return choice.position;
+  if (currentKey !== null) {
+    const current = datasetOfKey(currentKey);
+    if (positions.includes(current)) return current;
+  }
+  return positions[0] ?? null;
 }
 
 /** 地点の行を薄くするか(1 つの階を選んでいて、地点の階がその階でない)。 */
@@ -43,23 +35,13 @@ export function isRowDimmed(floor: number | null, panoramaFloor: number | null):
   return floor !== null && panoramaFloor !== floor;
 }
 
-/**
- * 見出しを薄くするデータセット: 1 つの階を選んでいるとき、選んだ階の地点を持たず今の地点も含まないもの(全階なら無し)。
- */
+/** 行を薄くするデータセット: 1 つの階を選んでいるとき、選んだ階の地点を 1 つも持たないもの(全階なら無し)。 */
 export function offFloorDatasets(
   floor: number | null,
-  panoramas: readonly { readonly key: string; readonly dataset: number; readonly floor: number | null }[],
-  datasets: readonly number[],
-  currentKey: string | null,
+  panoramas: readonly { readonly dataset: number; readonly floor: number | null }[],
+  positions: readonly number[],
 ): Set<number> {
   if (floor === null) return new Set();
   const keep = new Set(panoramas.filter((p) => p.floor === floor).map((p) => p.dataset));
-  if (currentKey !== null) keep.add(datasetOfKey(currentKey));
-  return new Set(datasets.filter((d) => !keep.has(d)));
-}
-
-/** 選択が変わった時点の開閉: 見出しを薄くするデータセットを畳み、他は変えない。 */
-export function withFloor(state: DatasetOpenState, source: unknown, offFloor: ReadonlySet<number>): DatasetOpenState {
-  const open = openOf(state, source);
-  return { source, open: new Set([...open].filter((d) => !offFloor.has(d))) };
+  return new Set(positions.filter((d) => !keep.has(d)));
 }

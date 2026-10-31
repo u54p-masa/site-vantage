@@ -908,6 +908,21 @@ describe('UT-951 編集をつなぐと ViewEngine へ透視の編集の層と「
   });
 });
 
+describe('UT-1048 refreshEdl は CloudSettings の edl が ON なら点群の根(シーンの直下の子)を、OFF なら null を ViewEngine へ渡す(詳細設計 §5.38。test-unit/app-volume-occlusion.yml)', () => {
+  it('UT-1048', () => {
+    const h = controllerHarness();
+    expect(h.edls).toEqual([]);
+    h.controller.refreshEdl();
+    h.settings.setEdl(true);
+    h.controller.refreshEdl();
+    h.settings.setEdl(false);
+    h.controller.refreshEdl();
+    expect(h.edls).toEqual([null, h.cloud.root, null]);
+    expect(h.engine.scene.children).toContain(h.cloud.root);
+    h.dispose();
+  });
+});
+
 // ---- 点群を消したデータセットの配線(詳細設計 §5.39。test-unit/app-cloud-dataset-visibility.yml の UT-1004) ----
 
 describe('UT-1004 ViewController は要約の始まりと refreshCloudVisibility で消しているデータセットを CloudView へ渡し、点群表示の間だけすぐ選び直す', () => {
@@ -949,5 +964,60 @@ describe('UT-1004 ViewController は要約の始まりと refreshCloudVisibility
     // 4. 原文: 要約の始まりで CloudView.setSummary の直後に setHidden を呼ぶ
     const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/view/view-controller.ts'), 'utf8');
     expect(src).toMatch(/this\.#cloud\.setSummary\(summary\);\s*\/\/[^\n]*\n\s*this\.#cloud\.setHidden\(this\.#deps\.style\.hiddenClouds\(\)\);/);
+  });
+});
+
+// ---- 点の色の選び方とデータセットの色の配線(詳細設計 §5.41。test-unit/app-cloud-color-mode.yml の UT-1036) ----
+
+describe('UT-1036 ViewController は要約の始まりと refreshStyle で色の表を、refreshCloudColor と点群表示へ入るときに選び方を CloudView へ渡し、選び直さない', () => {
+  it('UT-1036 1〜4', () => {
+    vi.useFakeTimers();
+    const h = controllerHarness();
+    const colorCalls: (readonly [number, string][])[] = [];
+    const order: string[] = [];
+    const setSummary = h.cloud.setSummary.bind(h.cloud);
+    const setDatasetColors = h.cloud.setDatasetColors.bind(h.cloud);
+    vi.spyOn(h.cloud, 'setSummary').mockImplementation((s) => {
+      order.push('setSummary');
+      setSummary(s);
+    });
+    vi.spyOn(h.cloud, 'setDatasetColors').mockImplementation((c) => {
+      order.push('setDatasetColors');
+      colorCalls.push([...c.entries()]);
+      setDatasetColors(c);
+    });
+    // 1. 要約の始まりで、CloudView.setSummary の後に今の色の表を渡す
+    h.style.colors.set(new Map([[0, '#112233']]));
+    h.controller.setSummary(summaryOf([pano('P', [10, 0, 1.6])]));
+    expect(order).toEqual(['setSummary', 'setDatasetColors']);
+    expect(colorCalls).toEqual([[[0, '#112233']]]);
+    // 2. refreshStyle で色の表を渡し、描き直しを求める(選び直さない)
+    h.enterCloud({ position: [0, 0, 1.6] });
+    vi.runOnlyPendingTimers();
+    const selects = h.selects.length;
+    const renders = h.renders;
+    h.style.colors.set(new Map([[0, '#ff0000']]));
+    h.controller.refreshStyle();
+    expect(colorCalls.at(-1)).toEqual([[0, '#ff0000']]);
+    expect(h.renders).toBeGreaterThan(renders);
+    // 3. refreshCloudColor は設定の選び方を共有の uniform へ当て、描き直しを求める(選び直さない)
+    const r3 = h.renders;
+    h.settings.setColorMode('dataset');
+    h.controller.refreshCloudColor();
+    expect([h.cloud.sharedUniforms.uColorMode.value, h.renders > r3]).toEqual([1, true]);
+    h.settings.setColorMode('rgb');
+    h.controller.refreshCloudColor();
+    expect(h.cloud.sharedUniforms.uColorMode.value).toBe(0);
+    vi.runOnlyPendingTimers();
+    expect(h.selects.length).toBe(selects);
+    h.dispose();
+    // 4. 点群表示へ入るときに今の選び方を当て直す
+    const h2 = controllerHarness();
+    h2.settings.setColorMode('dataset');
+    expect(h2.cloud.sharedUniforms.uColorMode.value).toBe(0);
+    h2.enterCloud({ position: [0, 0, 1.6] });
+    expect(h2.cloud.sharedUniforms.uColorMode.value).toBe(1);
+    h2.dispose();
+    vi.useRealTimers();
   });
 });

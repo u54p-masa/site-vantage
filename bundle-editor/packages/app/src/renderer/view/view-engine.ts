@@ -1,7 +1,7 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §4.23)。変化があったときとフェードの間だけ描く。点群表示の描き方は cloud-depth.ts(§5.38)。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、タイルの画素と点の色をそのまま出す。
 import { CloudDepthPass, type DepthOverlay } from './cloud-depth.ts';
-import { ColorManagement, LinearSRGBColorSpace, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer, Color } from 'three';
+import { ColorManagement, LinearSRGBColorSpace, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer, Color, type Object3D } from 'three';
 
 ColorManagement.enabled = false;
 
@@ -178,6 +178,12 @@ export class ViewEngine {
   /** 点群の深度を渡す編集の層と、点群表示かの問い(詳細設計 §5.38。null で外す)。 */
   setDepthOverlay(layer: DepthOverlay | null, cloud: () => boolean = () => false): void {
     this.#depthPass.setOverlay(layer, cloud);
+    this.requestRender();
+  }
+
+  /** エッジの強調を掛ける点群の根(詳細設計 §5.38。null で切る)。 */
+  setEdl(cloud: Object3D | null): void {
+    this.#depthPass.setEdl(cloud);
     this.requestRender();
   }
 

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群表示のボリュームの見え方: 見た目の表と判定の値・EditLayer のボリュームの材質と描く順・判定の純関数・GLSL の原文・CloudDepthPass の描画先と描く順・ViewController の配線 UT-940〜UT-951。詳細設計 §1.17・§4.43・§5.38)。帯は UT-940〜UT-959。
+# test-unit.yml の分割パーツ(点群表示のボリュームの見え方: 見た目の表と判定の値・EditLayer のボリュームの材質と描く順・判定の純関数・GLSL の原文・CloudDepthPass の描画先と描く順・ViewController の配線 UT-940〜UT-951、エッジの強調(Eye-Dome Lighting)の値・純関数・写す段の原文・CloudDepthPass の描く順・CloudSettings・ViewController と Viewport の配線 UT-1040〜UT-1049。詳細設計 §1.17・§4.43・§4.43.1・§5.38)。帯は UT-940〜UT-959 / UT-1040〜UT-1049。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: WebGL は使わない。EditLayer は three の Scene に直接作り(edit-icons.ts の canvas は vi.mock で空のテクスチャ)、CloudDepthPass は renderer の口(WebGLRenderer の render・setRenderTarget・getDrawingBufferSize・getPixelRatio・autoClear)を記録する偽物と、描画先を作る関数の差し替えで試す。ViewController は view-harness.ts の偽物で作る。窓の深度は 0〜1、奥行きは m。
 cases:
@@ -197,3 +197,165 @@ cases:
       1. 編集をつないだ時点の記録は 1 件で、層は EditLayer でその群はシーンの子。
       2. 問いは a 偽・b 真・c 偽。
       3. d の後の最後の記録は null。
+
+  - id: UT-1040
+    type: blackbox
+    title: "エッジの強調の値は CLOUD_EDL の 1 か所にあり、Potree 1.8 の既定と完全一致"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-depth.ts の CLOUD_EDL"
+    design_ref: "detailed-design.md §4.43.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      CLOUD_EDL を読む
+    expected: |-
+      1. { strength 1.0, radiusPx 1.4, neighbours 8, scale 300, noPoint 100, orthoDistPerHeight 0.6516 } と完全一致。
+      2. orthoDistPerHeight は 1 ÷ (2 tan 37.5°) と 1e-4 以内で等しい。
+
+  - id: UT-1041
+    type: blackbox
+    title: "陰を比べる値は透視が奥行きの log2、オルソが奥行き ÷ (D × ln 2)、点が無ければ null。半径は px × 画素比、近傍は等しい角度で 8 つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts の edlDepth・edlOrthoRef・edlRadius・edlOffsets"
+    design_ref: "detailed-design.md §4.43.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. 透視(0.1〜10000)で奥行き 0.5・1・4・30 m の窓の深度と z = 1 b. オルソ(−10000〜10000・D 10)で z = 0.5・0.5 + 0.1 ÷ 20000・0.25・1.5 c. edlOrthoRef(20) d. edlRadius(1・2・1.5) e. edlOffsets(2)
+    expected: |-
+      1. a は log2(奥行き)(1e-6 以内)と null。
+      2. b は 0・0.1 ÷ (10 ln 2)・−5000 ÷ (10 ln 2)・null。c は 20 × 0.6516。
+      3. d は 1.4・2.8・2.1。e は 8 つで、順に (2, 0)・(√2, √2)・(0, 2)・(−√2, √2)・(−2, 0)・(−√2, −√2)・(0, −2)・(√2, −√2)(1e-12 以内)。
+
+  - id: UT-1042
+    type: blackbox
+    title: "応答は周りより奥にある分の和を近傍の数で割り、点の無い画素は点のある近傍ごとに 100 を足す。陰は exp(−強さ × 300 × 応答)"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts の edlResponse・edlShade"
+    design_ref: "detailed-design.md §4.43.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. 自分 3 と近傍 8 つ(全部 3・全部 4・[2, 2.5, 3, 4, 無し × 4]) b. 自分無しと近傍 [2, 無し × 7]・[2, 5, 無し × 6]・無し × 8 c. 自分 3 と近傍無し × 8・近傍 0 個 d. edlShade(0)・(1/300)・(1/300, 強さ 2)・(1/600, 強さ 0.5)・(100/8)・(0, 強さ 0)
+    expected: |-
+      1. a は 0・0・1.5 ÷ 8。b は 100 ÷ 8・200 ÷ 8・0。c は 0・0。
+      2. d は 1・e^−1・e^−2・e^−0.25・1e-100 未満・1。
+
+  - id: UT-1043
+    type: blackbox
+    title: "画素の陰は近傍を画素の中心からずらして切り捨てた画素で読み、段差の奥側だけが暗く、点の縁の外側の点の無い画素は黒、点の無い所は 1、描画先の外は点なし"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts の edlShadeAt"
+    design_ref: "detailed-design.md §4.43.1"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      5 × 5 の窓の深度で a. 全部 5 m の (2,2)・中心だけ 10 m の (2,2) を半径 1.4 と 0.4 b. x ≤ 1 が 4 m・x ≥ 2 が 4.04 m の (2,2)・(1,2)・(3,2) c. (2,2) だけ 5 m で他は点なしの (1,1)・(0,0)・(2,2)、全部 5 m の角 (0,0) d. オルソ(D 10)で x ≤ 1 が 0 m・x ≥ 2 が 0.1 m の (2,2) と、透視で 10 m・10.1 m の同じ形
+    expected: |-
+      1. a は 1、e^−300(8 近傍が全部 1 だけ手前)、半径 0.4 は 1(自分の画素だけ)。
+      2. b の (2,2) は exp(−300 × 3 log2(1.01) ÷ 8)で 0.7 未満、(1,2)・(3,2) は 1。
+      3. c は 1e-100 未満・1・1・1。
+      4. d は exp(−300 × 3 × 0.1 ÷ (10 ln 2) ÷ 8)(1e-6 以内)で、透視の値との差が 0.02 未満。
+
+  - id: UT-1044
+    type: blackbox
+    title: "写す段の原文は OFF が色を写すだけ、ON が純関数と同じ式で陰を掛けて深度を書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-depth.ts の COPY_FRAGMENT_SHADER・EDL_FRAGMENT_SHADER"
+    design_ref: "detailed-design.md §4.43.1・§5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      2 つの原文を読む
+    expected: |-
+      1. COPY_FRAGMENT_SHADER は texture2D(tColor, vUv) を出すだけで tDepth を持たない。
+      2. EDL_FRAGMENT_SHADER は EDL_N 8・EDL_SCALE 300.0・EDL_NO_POINT 100.0 の define、viewDepth と同じ 2 つの式、オルソの d ÷ (uOrthoRef × ln 2) と透視の log2、角度 2π i ÷ EDL_N の近傍、描画先の外と点の無い近傍を飛ばす行、has ? max(0, c − 近傍) : EDL_NO_POINT の和、exp(−uStrength × EDL_SCALE × 和 ÷ EDL_N)、色の RGB に掛ける行、gl_FragDepth = zc を持つ。
+
+  - id: UT-1045
+    type: blackbox
+    title: "ON の点群表示は 点群の根だけを描画先へ → 陰を掛けて写す → 点群と層を隠したシーンを背景なし・autoClear なしで重ねる → 層 の順で描き、見え方を戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts の CloudDepthPass(setEdl・render)"
+    design_ref: "detailed-design.md §5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      点群の根・マーカー・層の 3 つを直下に持ち背景の色があるシーンで、問いが真・setEdl(根) にして a. 画素比 2・透視(0.1〜10000)で描く b. マーカーを隠し、オルソ(上下 ±10・zoom 2・−10000〜10000)で描く。renderer の口と写す段の材質を記録する偽物で見る
+    expected: |-
+      1. a の記録は 描画先 800 × 600 → scene(層・マーカー隠し、点群と背景あり)→ 描画先 null → 陰の段(autoClear 真)→ scene(autoClear 偽・点群と層隠し・背景なし・マーカーあり)→ 層(autoClear 偽)。描いた後は autoClear 真・背景と見え方が元のまま・深度を渡した記録 1 件。
+      2. a の陰の材質の uniform は [色, 深度のテクスチャ, 800 × 600, 半径 2.8, 強さ 1, 0.1, 10000, 偽, D 1] で、depthTest 真・depthWrite 真・depthFunc Always。
+      3. b は uOrtho 真・−10000・10000・D = 20 ÷ 2 × 0.6516、陰の段でマーカーは隠れたまま、描いた後も隠れたまま。
+
+  - id: UT-1046
+    type: blackbox
+    title: "既定は OFF で写す段は色を写すだけ。ON / OFF で写す段の材質が切り替わり、点群表示で層があるときだけ掛かる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts の CloudDepthPass(setEdl・edl・render)"
+    design_ref: "detailed-design.md §5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. 問いが真で、作った直後に描く → setEdl(根) で描く → setEdl(null) で描く b. 問いが偽で setEdl(根) にして描く c. 層を渡していない CloudDepthPass に setEdl(根) にして描く
+    expected: |-
+      1. a は edl が 偽 → 真 → 偽、写す段の原文は COPY → EDL → COPY、OFF の材質は depthTest・depthWrite 偽、render の数は 3 + 4 + 3。
+      2. b・c は scene を 1 回描くだけで、写す段の材質を使わず描画先も作らない。
+
+  - id: UT-1047
+    type: blackbox
+    title: "エッジの強調は既定で OFF、setEdl で ON / OFF を切り替え、起動ごとに既定へ戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/cloud-settings.service.ts CloudSettings の edl・setEdl"
+    design_ref: "detailed-design.md §4.43.1"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: true
+    input: |-
+      a. 作った直後 b. setEdl(真) c. setEdl(偽) d. 真にした後に新しく作る
+    expected: |-
+      1. a 偽・b 真・c 偽・d の新しい方は偽。
+
+  - id: UT-1048
+    type: blackbox
+    title: "refreshEdl は edl が ON なら点群の根を、OFF なら null を ViewEngine の setEdl へ渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/view-controller.ts ViewController の refreshEdl"
+    design_ref: "detailed-design.md §5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      view-harness.ts の偽の ViewEngine(setEdl の呼び出しを記録)で ViewController を作り、a. 作った直後 b. OFF のまま refreshEdl c. ON にして refreshEdl d. OFF にして refreshEdl
+    expected: |-
+      1. a の記録は空。b〜d の記録は [null, CloudView の根, null] と完全一致し、根はシーンの直下の子。
+
+  - id: UT-1049
+    type: blackbox
+    title: "右下の点群の欄は点の色の次・点の大きさの前にエッジの強調の ON / OFF(cloud-edl)を置き、変化で refreshEdl を呼び、辞書を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts の点群の欄と effect、i18n/ja.json の cloud.edl"
+    design_ref: "detailed-design.md §1.17・§5.38、functional-design.md §2.10"
+    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    implemented: true
+    input: |-
+      viewport.ts と ja.json の原文を読む
+    expected: |-
+      1. data-testid="cloud-edl" は 1 つで、点群表示の側(@else)の点の色の選び口の後・点の大きさの前にあり、[checked]="settings.edl()"・(change)="setEdl($event)" のチェックボックスと cloud.edl の文言を同じ label に持つ。setEdl は checked を CloudSettings.setEdl へ渡し、edl() を読む effect は refreshEdl だけを呼ぶ。
+      2. 辞書の cloud.edl は「エッジの強調」。

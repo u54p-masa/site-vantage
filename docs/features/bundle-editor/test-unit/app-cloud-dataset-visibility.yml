@@ -180,19 +180,19 @@ cases:
 
   - id: UT-1005
     type: blackbox
-    title: "一覧の見出しの目は色の見本の左に置き、押すと Alt の有無を添えて toggleCloud を呼んで開閉を変えず、消しているときは斜線の印・aria-pressed false・名前を薄くする"
+    title: "上の枠の行の目は色の見本の左に置き、押すと Alt の有無を添えて toggleCloud を呼んで選ぶデータセットを変えず、消しているときは斜線の印・aria-pressed false・名前を薄くする"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/app/dataset-list.ts DatasetList の見出しの行・cloudShown・toggleCloud"
+    target: "renderer/app/dataset-list.ts DatasetList の上の枠の行・cloudShown・toggleCloud"
     design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3、functional-design.md §2.8"
     spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
-      a. 原文の見出しの行 b. 3 つとも広げてから toggleCloud(1, Alt なし)・(2, Alt あり) c. hiddenClouds を {0, 2} にして cloudShown(0〜2)
+      a. 原文の上の枠の行 b. choose(0) の後に toggleCloud(1, Alt なし)・(2, Alt あり) c. hiddenClouds を {0, 2} にして cloudShown(0〜2)
     expected: |-
-      1. a の並びは畳む・広げる → dataset-cloud- → dataset-color- → dataset-numbers-。目は (click) toggleCloud(g.position, $event)・aria-pressed(出していれば 'true')・title と aria-label が list.cloudTitle・[class.off]、斜線の line は消しているときだけ、名前に [class.cloud-off] と不透明度 0.45。
-      2. b は toggleCloud の呼び出しが [(1, 偽), (2, 真)] で、開いている集合と「#」の呼び出しは変わらない。
+      1. a の並びは選ぶボタン → dataset-cloud- → dataset-color- → dataset-numbers-。目は (click) toggleCloud(g.position, $event)・aria-pressed(出していれば 'true')・title と aria-label が list.cloudTitle・[class.off]、斜線の line は消しているときだけ、名前に [class.cloud-off] と不透明度 0.45。
+      2. b は toggleCloud の呼び出しが [(1, 偽), (2, 真)] で、選んでいるデータセットは 0 のまま、「#」の呼び出しは無い。
       3. c は [偽, 真, 偽]。
 
   - id: UT-1006

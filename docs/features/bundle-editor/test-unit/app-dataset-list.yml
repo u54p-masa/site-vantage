@@ -1,0 +1,152 @@
+# test-unit.yml の分割パーツ(データセットとパノラマの一覧: 選ぶデータセット・上の枠の選ぶ操作と配線・下の枠の並びと配線・境目の比率・AppShell の左の列・辞書 UT-1010〜UT-1018。帯は UT-1010〜UT-1029)
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 部品(DatasetList・PanoramaList)は root の範囲の環境の Injector で作り、テンプレートは描かず原文で照らす。effect は zoneless の予定のタイマーで流れ、requestAnimationFrame は頼まれた数だけを数える偽物。比較は列・集合の完全一致。
+cases:
+  - id: UT-1010
+    type: blackbox
+    title: "選んでいるデータセットは、上の枠で選んだもの(要約と今の地点が選んだ時点と同じで要約にある位置)、なければ今の地点のデータセット、それも無ければ先頭"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/dataset-open.ts の chosenDataset・datasetOfKey"
+    design_ref: "detailed-design.md §2.20、detailed-design.md §4.46、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-open.test.ts
+    implemented: true
+    input: |-
+      要約 A・B(別のオブジェクト)、データセットの位置 [0, 1, 2, 3]、選択 c = (A, 鍵 1/00000, 位置 3)。a. 選択なし・今の地点 1/00000 b. c・A・1/00000 c. c・A・2/00004 d. c・A・1/00001 e. c・B・1/00000 f. (A, 1/00000, 9)・A・1/00000 g. 選択なし・今の地点なし h. (A, null, 2)・A・今の地点なし i. 選択なし・7/00000、選択なし・1/00000・データセットなし。ほかに datasetOfKey('12/00003')
+    expected: |-
+      1. a〜i の結果の列が [1, 3, 2, 1, 1, 1, 0, 2, 0, null]。
+      2. datasetOfKey('12/00003') は 12。
+
+  - id: UT-1011
+    type: blackbox
+    title: "上の枠の行を押すとそのデータセットを選んで今の地点が替わるまで保ち、地点や要約が替われば今の地点のデータセットへ戻り、● は今の地点のデータセット、薄い行は選んだ階の地点を持たないもの"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/dataset-list.ts DatasetList の choose・chosen・currentDataset・offFloor と今の地点の effect"
+    design_ref: "detailed-design.md §4.46、detailed-design.md §5.40、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    implemented: true
+    input: |-
+      要約 S(データセット 0・1・2、地点 0/00000 F1・1/00000 F1・1/00001 F2・2/00000 F2)、今の地点 1/00000。[chosen, currentDataset] を読む: a. 作った直後 b. choose(2) c. 今の地点を 1/00001 にする d. choose(0) の後に要約を作り直す e. 今の地点を null にする。f. 階の選択を F2・全階にして offFloor を読む。g. 作り直して effect を流した後に choose(2) → 今の地点 1/00001 → effect → 今の地点 1/00000 → effect
+    expected: |-
+      1. a〜e は [1, 1]・[2, 1]・[1, 1]・[1, 1]・[0, null]。
+      2. f は F2 で {0}、全階で {}。
+      3. g の chosen は 1 で、requestAnimationFrame を 1 回以上頼んでいる。
+
+  - id: UT-1012
+    type: blackbox
+    title: "上の枠の行の配線(原文): 行・選ぶボタン・今いる印の口と、今の地点が替わったら選択を外して選んでいる行を送る effect"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/dataset-list.ts DatasetList のテンプレートと effect"
+    design_ref: "detailed-design.md §4.46、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    implemented: true
+    input: |-
+      dataset-list.ts の原文を読む: a. dataset-<位置> の行の開きタグ b. dataset-pick-<位置> のボタン c. dataset-here-<位置> の印と枚数 d. 今の地点の effect と chosen・choose
+    expected: |-
+      1. a は class ds-row・[class.chosen](位置 = chosen())・aria-current(選んでいるとき 'true'、ほかは null)・[class.dim](offFloor() にある)を持つ。
+      2. b は (click) で choose(g.position) を呼ぶ。
+      3. c は今の地点のデータセットの行で ● を出し title が list.currentTitle、枚数は list.count に g.count を差し込む。
+      4. d は今の地点が null でなければ untracked で #choice を null にし、requestAnimationFrame の中で dataset-<chosen()> の行を送る。chosen は公開の computed で、choose は (今の要約, 今の地点の鍵, 位置) を入れる。
+
+  - id: UT-1013
+    type: blackbox
+    title: "下の枠は選んでいるデータセットの地点を要約の順に並べ、見出しはその表示名で、データセットが無い・null なら見出しも行も無い"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/panorama-list.ts PanoramaList の title・panoramas"
+    design_ref: "detailed-design.md §4.46、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/panorama-list.test.ts
+    implemented: true
+    input: |-
+      要約(データセット 0 A・1 B・2 C、地点の順 0/00000・1/00000・0/00001・1/00001・1/00002)。[title, 行の鍵の列] を読む: a. 入力 dataset が既定(null) b. 1 c. 0 d. 2 e. 要約を null にする
+    expected: |-
+      1. a [null, []]、b ['B', [1/00000, 1/00001, 1/00002]]、c ['A', [0/00000, 0/00001]]、d ['C', []]、e [null, []]。
+
+  - id: UT-1014
+    type: blackbox
+    title: "下の枠の行の配線(原文): 行・「● N」・見出しの口と、押すと移る・今の地点・灰色・薄め・画像なしの選べなさ、今の地点と選んでいるデータセットの変化で送る effect"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/panorama-list.ts PanoramaList のテンプレートと effect"
+    design_ref: "detailed-design.md §4.46、functional-design.md §2.8、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/panorama-list.test.ts
+    implemented: true
+    input: |-
+      panorama-list.ts の原文を読む: a. pano-<鍵> の行の開きタグ b. mark-<鍵>・添え書き・見出し pano-list-title c. effect
+    expected: |-
+      1. a は data-key(鍵)・[class.selected](鍵 = 今の地点)・[class.gray](hidden か nvr なし)・[class.dim](isRowDimmed(floor(), p.floor))・[disabled](nvr なし)・(click) nav.moveTo(p.key) を持つ。
+      2. b の「● N」は maskList.mark、添え書きは list.hidden・list.noImage、見出しは list.panoramasOf に表示名を差し込む。
+      3. c は今の地点と dataset() を読み、requestAnimationFrame の中で今の地点の行があれば scrollIntoView(nearest)、無ければ scrollTop を 0 にする。
+
+  - id: UT-1015
+    type: blackbox
+    title: "覚えた比率は 0 < r < 1 の数だけを採り、無い・数でない・範囲の外・例外なら既定、書きは例外を外へ出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/split-ratio.ts の readRatio・writeRatio"
+    design_ref: "detailed-design.md §2.20"
+    spec_file: bundle-editor/packages/app/test/renderer/app/split-ratio.test.ts
+    implemented: true
+    input: |-
+      localStorage は getItem の答えを試験が決め setItem を記録する偽物。既定 0.35 で readRatio を読む: a〜g. 値 '0.5'・無し・'abc'・'0'・'1'・'-0.2'・'1.5' h. 読み書きが例外を投げる。続けて例外を投げる偽物で writeRatio、例外を投げない偽物で writeRatio('bundle-editor.listRatio', 0.25)
+    expected: |-
+      1. a〜h の結果の列が [0.5, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35]。
+      2. 例外を投げる偽物の writeRatio は例外を出さず、記録は空。
+      3. 例外を投げない偽物の記録は [('bundle-editor.listRatio', '0.25')]。
+
+  - id: UT-1016
+    type: blackbox
+    title: "上の枠の比率は高さを [最小, 使える高さ − 最小] に挟んで求め、使える高さが最小の 2 倍以下なら null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/split-ratio.ts の topPaneRatio"
+    design_ref: "detailed-design.md §4.47"
+    spec_file: bundle-editor/packages/app/test/renderer/app/split-ratio.test.ts
+    implemented: true
+    input: |-
+      箱の上端 100・境目 6・最小 80 で topPaneRatio を求める: a. 高さ 406・y 240 b. y 150 c. y 100 d. y 460 e. y 900 f. 高さ 166・y 240 g. 高さ 167・y 240
+    expected: |-
+      1. 結果の列が [0.35, 0.2, 0.2, 0.8, 0.8, null, 81 / 161]。
+
+  - id: UT-1017
+    type: blackbox
+    title: "左の列は上の枠・境目・下の枠の格子で、境目のドラッグは中央の列と同じ作りで listRatio を覚え、下の枠へ上の枠の chosen を渡す(原文)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/app-shell.ts AppShell の左の列と startListSplit"
+    design_ref: "detailed-design.md §4.47、detailed-design.md §2.20、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/app-shell.test.ts
+    implemented: true
+    input: |-
+      app-shell.ts の原文を読む: a. 左の列のテンプレート b. 封じ込めの暗くする規則 c. 定数・比率の signal と格子の行 d. startListSplit
+    expected: |-
+      1. a は be-dataset-list(#datasets)→ left-splitter → be-panorama-list([dataset]="datasets.chosen()")の順で、左の列の箱が [style.grid-template-rows]="leftRows()"、境目が (pointerdown) startListSplit($event, left)。
+      2. b は .left を暗くし、.list の規則が無い。
+      3. c は MIN_LIST_PX 80・キー bundle-editor.listRatio・既定 0.35、listRatio と mapRatio は readRatio で読み、行は minmax(80px, r fr) 6px minmax(80px, 1 − r fr)。
+      4. d は主ボタンだけを受けて preventDefault・setPointerCapture し、移動で topPaneRatio(clientY, 上端, 高さ, 6, 80)、離す・取り消すで 3 つの受け手を外して writeRatio(listRatio のキー)。中央の列は writeRatio(mapRatio のキー)。
+
+  - id: UT-1018
+    type: blackbox
+    title: "list の名前空間に下の枠の見出しと今いる印の題があり、見出しは表示名を差し込む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/i18n/ja.json の list"
+    design_ref: "detailed-design.md §1.19、detailed-design.md §3.11"
+    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    implemented: true
+    input: |-
+      アプリの辞書を読み、DatasetList の選ぶボタンと PanoramaList のテンプレートが引く list のキーを集める
+    expected: |-
+      1. 集めたキーの集合は currentTitle・count・panoramasOf・hidden・noImage の 5 つと完全一致し、どれも辞書の list にあり値が空でない。
+      2. panoramasOf は '{name} のパノラマ'、currentTitle は '今いる地点のデータセット'。

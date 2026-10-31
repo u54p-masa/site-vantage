@@ -337,7 +337,7 @@ results:
   UT-495: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-496: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-497: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
-  UT-498: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-lod-ivion で期待を直した(上限の選び口 8 つ・既定 800 万点)。名乗る試験 1 本が全て合格(全体回 1622 本)"}
+  UT-498: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で期待を直した(点の大きさの既定をアダプティブへ)。名乗る試験 1 本が全て合格(全体回 1670 本)"}
   UT-499: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-500: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-501: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -456,7 +456,6 @@ results:
   UT-542: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-W128: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-511: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
-  UT-512: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-640: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-641: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-642: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
@@ -584,7 +583,7 @@ results:
   UT-753: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-754: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-755: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
-  UT-756: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-756: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で期待を直して再実行(畳む・広げるを外し、今の地点のデータセットも薄くする)。の絞り込み回(7 ファイル 32 本)で名乗る試験 1 本が合格"}
   UT-757: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格(受け皿を直した後の再実行)"}
   UT-758: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-759: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
@@ -603,7 +602,7 @@ results:
   UT-787: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-788: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-789: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
-  UT-790: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
+  UT-790: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で試験を直した(点の大きさの既定がアダプティブになったので固定へ替えてから回す。期待は同じ)。名乗る試験 1 本が全て合格(全体回 1670 本)"}
   UT-791: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-792: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-793: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
@@ -642,7 +641,11 @@ results:
   UT-826: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-827: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-828: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格(受け皿を直した後の再実行)"}
-  UT-829: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
+  UT-829: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-crop-axis-colors で期待を改めて再実行。名乗る試験 3 本が全て合格(crop-layer・crop-box・map-renderer の絞り込み回 30 本、全体回 1662 本中の失敗 1 本は別担当の UT-848)"}
+  UT-1050: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-crop-axis-colors で新設。名乗る試験 2 本が全て合格(crop-layer・crop-box・map-renderer の絞り込み回 30 本、全体回 1662 本中の失敗 1 本は別担当の UT-848)"}
+  UT-1051: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-crop-axis-colors で新設。名乗る試験 2 本が全て合格(crop-layer・crop-box・map-renderer の絞り込み回 30 本、全体回 1662 本中の失敗 1 本は別担当の UT-848)"}
+  UT-1052: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-crop-axis-colors で新設。名乗る試験 2 本が全て合格(crop-layer・crop-box・map-renderer の絞り込み回 30 本、全体回 1662 本中の失敗 1 本は別担当の UT-848)"}
+  UT-1053: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-crop-axis-colors で新設。名乗る試験 3 本が全て合格(crop-layer・crop-box・map-renderer の絞り込み回 30 本、全体回 1662 本中の失敗 1 本は別担当の UT-848)"}
   UT-W260: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-W261: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
   UT-W262: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-navigation-ivion の絞り込み回(17 ファイル 191 本)で名乗る試験が全て合格"}
@@ -788,8 +791,8 @@ results:
   UT-844: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
   UT-845: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
   UT-846: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 4 本が全て合格"}
-  UT-847: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 10 本が全て合格"}
-  UT-848: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-dataset-visibility で集めるキーに目の題 cloudTitle を足して再実行。名乗る試験 1 本が全て合格(全体回 1639 本)"}
+  UT-847: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で期待を直して再実行(畳む・広げる → 選ぶデータセットを変えない)。の絞り込み回(7 ファイル 32 本)で名乗る試験 5 本が全て合格"}
+  UT-848: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で集める範囲を上の枠の行(選ぶボタンを除く)へ直して再実行。の絞り込み回(7 ファイル 32 本)で名乗る試験 1 本が合格"}
   UT-849: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
   UT-W290: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
   UT-W291: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-number-labels の絞り込み回(12 ファイル 80 本)で名乗る試験 2 本が全て合格"}
@@ -828,5 +831,32 @@ results:
   UT-1002: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-dataset-visibility で新設。名乗る試験 1 本が全て合格(全体回 1639 本)"}
   UT-1003: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-dataset-visibility で新設。名乗る試験 1 本が全て合格(全体回 1639 本)"}
   UT-1004: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-dataset-visibility で新設。名乗る試験 1 本が全て合格(全体回 1639 本)"}
-  UT-1005: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-dataset-visibility で新設。名乗る試験 3 本が全て合格(全体回 1639 本)"}
+  UT-1005: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で並びの先頭を選ぶボタンへ直して再実行。の絞り込み回(7 ファイル 32 本)で名乗る試験 3 本が全て合格"}
   UT-1006: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-dataset-visibility で新設。名乗る試験 3 本が全て合格(全体回 1639 本)"}
+  UT-1010: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 1 本が全て合格"}
+  UT-1011: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 2 本が全て合格"}
+  UT-1012: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 2 本が全て合格"}
+  UT-1013: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 1 本が全て合格"}
+  UT-1014: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 2 本が全て合格"}
+  UT-1015: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 1 本が全て合格"}
+  UT-1016: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 1 本が全て合格"}
+  UT-1017: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 2 本が全て合格"}
+  UT-1018: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-dataset-list-split で新設。の絞り込み回(7 ファイル 32 本)で名乗る試験 1 本が全て合格"}
+  UT-1030: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 1 本が全て合格(全体回 1670 本)"}
+  UT-1031: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 2 本が全て合格(全体回 1670 本)"}
+  UT-1032: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 1 本が全て合格(全体回 1670 本)"}
+  UT-1033: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 1 本が全て合格(全体回 1670 本)"}
+  UT-1034: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 2 本が全て合格(全体回 1670 本)"}
+  UT-1035: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 1 本が全て合格(全体回 1670 本)"}
+  UT-1036: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 1 本が全て合格(全体回 1670 本)"}
+  UT-1037: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-color-mode で新設。名乗る試験 2 本が全て合格(全体回 1670 本)"}
+  UT-1040: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 1 本が全て合格(全体回 1688 本)"}
+  UT-1041: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 2 本が全て合格(全体回 1688 本)"}
+  UT-1042: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 2 本が全て合格(全体回 1688 本)"}
+  UT-1043: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 4 本が全て合格(全体回 1688 本)"}
+  UT-1044: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 1 本が全て合格(全体回 1688 本)"}
+  UT-1045: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 2 本が全て合格(全体回 1688 本)"}
+  UT-1046: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 2 本が全て合格(全体回 1688 本)"}
+  UT-1047: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 1 本が全て合格(全体回 1688 本)"}
+  UT-1048: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 1 本が全て合格(全体回 1688 本)"}
+  UT-1049: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-cloud-edl で新設。名乗る試験 2 本が全て合格(全体回 1688 本)"}

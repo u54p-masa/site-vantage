@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・一覧の開閉・背景の球の置き方・描く時機 UT-490〜UT-513 / UT-W130〜UT-W134・UT-W204。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
+# test-unit.yml の分割パーツ(アプリのレンダラのうち画面を持たない判定: LOD・ノードの捨て方・段と区画・2D 地図の座標と当たり・表示の設定の範囲・プロジェクトの状態・開く・切り替え・文言のキー・要求と応答・背景の球の置き方・描く時機 UT-490〜UT-513 / UT-W130〜UT-W134・UT-W204。詳細設計 §4.22〜§4.24・§5.11・§5.13・§5.14・§5.16・§5.17)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Angular の TestBed・WebGL・DOM の描画を使わず、クラスを直接作って試す(サービスの signals はそのまま読む)。読み取りプロセスと window の口は偽物(呼ばれた引数を記録し、応答を試験が決める)にする。
 # LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100(詳細設計 §5.14)。データセットの site_transform は恒等。
@@ -135,7 +135,7 @@ cases:
 
   - id: UT-498
     type: blackbox
-    title: "点の大きさは既定で固定・2 px(固定の px は 1〜5)で固定 / アダプティブを選べ、表示点数の上限は既定 800 万で 8 つから選び、起動ごとに既定へ戻す"
+    title: "点の大きさは既定でアダプティブ・固定の px 2(固定の px は 1〜5)で固定 / アダプティブを選べ、表示点数の上限は既定 800 万で 8 つから選び、起動ごとに既定へ戻す"
     origin: agent
     status: active
     priority: normal
@@ -144,11 +144,11 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
-      a. 新しいインスタンスの既定と選び口 b. 別をアダプティブ・固定の px 5・上限 1 億にした後に、新しいインスタンスを作る c. b の前のインスタンスへ選び口に無い別 'auto'・固定の px 0・6・2.5 と上限 100 万・500 万・2 億を渡す d. c の後に別を固定へ戻す
+      a. 新しいインスタンスの既定と選び口 b. 別を固定・固定の px 5・上限 1 億にした後に、新しいインスタンスを作る c. b の前のインスタンスへ選び口に無い別 'auto'・固定の px 0・6・2.5 と上限 100 万・500 万・2 億を渡す d. c の後に別をアダプティブへ戻す
     expected: |-
-      1. a の別は固定で、別の選び口の集合が {固定, アダプティブ}。固定の px は 2 で、選び口の集合が {1, 2, 3, 4, 5}。上限は 8,000,000 で、選び口の集合が {2,000,000, 4,000,000, 8,000,000, 16,000,000, 24,000,000, 40,000,000, 60,000,000, 100,000,000} と完全一致する。
-      2. b の新しいインスタンスは固定・2 px・上限 8,000,000。
-      3. c の後もアダプティブ・5 px・上限 100,000,000 のまま(選び口に無い値は無視する)。d の固定の px は 5(別を切り替えても px を保つ)。
+      1. a の別はアダプティブで、別の選び口の集合が {固定, アダプティブ}。固定の px は 2 で、選び口の集合が {1, 2, 3, 4, 5}。上限は 8,000,000 で、選び口の集合が {2,000,000, 4,000,000, 8,000,000, 16,000,000, 24,000,000, 40,000,000, 60,000,000, 100,000,000} と完全一致する。
+      2. b の新しいインスタンスはアダプティブ・2 px・上限 8,000,000。
+      3. c の後も固定・5 px・上限 100,000,000 のまま(選び口に無い値は無視する)。d の固定の px は 5(別を切り替えても px を保つ)。
 
   - id: UT-499
     type: blackbox
@@ -259,7 +259,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/viewport-message.test.ts
     implemented: true
     input: |-
-      部品は試験で組み立てないので、viewport.ts の message の算出の原文を読む(UT-512 g と同じ扱い)。PreviewService.error を出す画面が無かった不具合(2026-10-30)の回帰。
+      部品は試験で組み立てないので、viewport.ts の message の算出の原文を読む。PreviewService.error を出す画面が無かった不具合(2026-10-30)の回帰。
     expected: |-
       1. PreviewService.error を読み、null でなくパノラマ表示のときだけ edit.previewFailed に ErrorMessageService で引いた理由を渡して返す。
       2. 返す順位は view.panoFailed → edit.overlayFailed → edit.previewFailed → view.noPanorama。
@@ -415,23 +415,6 @@ cases:
       1. a の鍵の列が A・B と完全一致する(H・N を含まない)。
       2. b は (0, 0)〜(0, 0)(A だけから決まり、H・N の位置を含めない)。
       3. c は N の位置で当たらず(null)、A の位置で A。
-
-  - id: UT-512
-    type: blackbox
-    title: "一覧のデータセットは既定で畳み、今の地点が替わるたびにその地点を含むデータセットだけを広げ、利用者が畳んだものは地点が替わるまで広げ直さない"
-    origin: agent
-    status: active
-    priority: high
-    target: "renderer/app/dataset-open.ts の openOf・withCurrent・toggled と renderer/app/dataset-list.ts の配線"
-    design_ref: "detailed-design.md §4.22、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-open.test.ts
-    implemented: true
-    input: |-
-      要約 A・B(別のオブジェクト)で: a. 既定の状態で A の開閉を読む b. 今の地点を 1/00000 にし、続けて null にする c. 見出しで 3 を広げ、1 を畳む d. 今の地点を 2/00004 にする e. 今の地点を 2/00007 にする f. 要約 B で読む・B で今の地点を 0/00000 にする・B で 5 の見出しを押す g. dataset-list.ts の原文を読む
-    expected: |-
-      1. 広げているデータセットの集合が、a は空、b は {1}(null では状態そのものが変わらない)、c は {3}、d は {2, 3}、e は d と同じ状態のオブジェクト。
-      2. f は順に 空・{0}・{5}(A の開閉を引き継がない)。
-      3. g は開閉の signal を NO_OPEN で始め、今の地点の effect の中で withCurrent を untracked で呼び、isOpen は openOf、見出しは toggled を使う。
 
   - id: UT-W131
     type: whitebox

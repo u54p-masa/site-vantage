@@ -1,6 +1,7 @@
 // 点の材質(詳細設計 §4.23)。ノードごとに 1 つの ShaderMaterial を作り、同じシェーダの文字列で three のプログラムを共有させる。
-// 全ノードで共有する値は 1 つの { value } の組を全材質の uniforms に同じ参照で入れ、ノードの値(点の間隔 s)だけを材質ごとに持つ。
-import { Matrix4, ShaderMaterial, type IUniform } from 'three';
+// 全ノードで共有する値は 1 つの { value } の組を全材質の uniforms に同じ参照で入れ、ノードの値(点の間隔 s・データセットの色)だけを材質ごとに持つ。
+// 点の色は共有の uColorMode で頂点の色とデータセットの色から選ぶ(§4.48)。強調の点(aHighlight が 1)はどちらでも頂点の色で描く。
+import { Color, Matrix4, ShaderMaterial, type IUniform } from 'three';
 import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from './point-size.ts';
 
 /** 全ノードで共有する uniform。 */
@@ -27,6 +28,17 @@ export interface SharedCloudUniforms {
   readonly uMaxPx: IUniform<number>;
   /** 画素比。 */
   readonly uPixelRatio: IUniform<number>;
+  /** 点の色の選び方(CLOUD_COLOR_MODE の値。0 はカラー、1 はデータセットの色)。 */
+  readonly uColorMode: IUniform<number>;
+}
+
+/** 点の色の選び方 → uColorMode の値。 */
+export const CLOUD_COLOR_MODE = { rgb: 0, dataset: 1 } as const;
+
+/** '#rrggbb' を各成分 0〜1 の [r, g, b] へ(three の色の管理を通さない)。 */
+export function datasetColorRgb(hex: string): [number, number, number] {
+  const v = Number.parseInt(hex.slice(1), 16);
+  return [((v >> 16) & 0xff) / 255, ((v >> 8) & 0xff) / 255, (v & 0xff) / 255];
 }
 
 export function createSharedUniforms(): SharedCloudUniforms {
@@ -43,6 +55,7 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uMinPx: { value: ADAPTIVE_MIN_PX },
     uMaxPx: { value: ADAPTIVE_MAX_PX },
     uPixelRatio: { value: 1 },
+    uColorMode: { value: CLOUD_COLOR_MODE.rgb },
   };
 }
 
@@ -60,6 +73,9 @@ uniform float uMinPx;
 uniform float uMaxPx;
 uniform float uPixelRatio;
 uniform float uSpacing;
+uniform int uColorMode;
+uniform vec3 uDatasetColor;
+attribute float aHighlight;
 varying vec3 vColor;
 ${ADAPTIVE_POINT_PX_GLSL}
 void main() {
@@ -82,7 +98,8 @@ void main() {
   float depth = uOrtho ? 1.0 : -mv.z;
   float px = uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;
   gl_PointSize = px * uPixelRatio;
-  vColor = color;
+  // データセットの色は単色(陰影なし)。強調の点は頂点の色(強調色)のまま。
+  vColor = (uColorMode == 1 && aHighlight < 0.5) ? uDatasetColor : color;
 }
 `;
 
@@ -93,14 +110,22 @@ void main() {
 }
 `;
 
-/** ノードの材質(点の間隔 s を持つ)。 */
-export function createCloudMaterial(shared: SharedCloudUniforms, spacing: number): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms: { ...shared, uSpacing: { value: spacing } },
+/** ノードの材質(点の間隔 s とデータセットの色を持つ)。 */
+export function createCloudMaterial(shared: SharedCloudUniforms, spacing: number, datasetColor: readonly [number, number, number]): ShaderMaterial {
+  const material = new ShaderMaterial({
+    uniforms: { ...shared, uSpacing: { value: spacing }, uDatasetColor: { value: new Color(datasetColor[0], datasetColor[1], datasetColor[2]) } },
     vertexShader: CLOUD_VERTEX_SHADER,
     fragmentShader: CLOUD_FRAGMENT_SHADER,
     vertexColors: true,
   });
+  // 強調の印の無いノードは 0 として読む(three が vertexAttrib1fv で入れる)。
+  (material.defaultAttributeValues as Record<string, number[]>)['aHighlight'] = [0];
+  return material;
+}
+
+/** 材質のデータセットの色を書き換える(成分だけ。材質は作り直さない)。 */
+export function setMaterialDatasetColor(material: ShaderMaterial, rgb: readonly [number, number, number]): void {
+  (material.uniforms['uDatasetColor'] as IUniform<Color>).value.setRGB(rgb[0], rgb[1], rgb[2]);
 }
 
 /** 材質の点の間隔を書き換える。 */

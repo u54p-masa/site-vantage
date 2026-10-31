@@ -30,11 +30,15 @@ flow: impl-first
 ## 3. フェーズ
 
 - [x] 1. 機能設計の更新
-- [ ] 2. 詳細設計・単体試験仕様の更新(UT-1040〜UT-1049 の帯)
-- [ ] 3. 実装・単体試験
+- [x] 2. 詳細設計・単体試験仕様の更新(UT-1040〜UT-1049 の帯)
+- [x] 3. 実装・単体試験
 - [ ] 4. 実物レビュー
 - [ ] 5. 機能試験仕様の更新
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。見え方は実物で決めるため。
+- フェーズ 2(詳細設計・単体試験仕様): 詳細設計 14-volume-occlusion.md に §4.43.1(エッジの強調の式・近傍・点の無い画素・オルソの奥行き・`CLOUD_EDL`・`CloudSettings.edl`)を足し、§1.17・§5.38(問いが真で根を受けたときの 3 の描き方)を改めた。式は Potree 1.8 の edl.fs に合わせ、和は近傍の数(8)で割った平均にした(Potree と同じ)。オルソは近い面が −10,000 m で奥行きが負になり log が取れないので、奥行き ÷ (画面の縦の長さ × 0.6516 × ln 2)にした(縦の画角 75° の透視で同じ縦の長さが入る距離での log2 の差と同じ大きさ)。マーカー・クロップの箱に陰を掛けないため、ON のときは点群の根だけを描画先へ描き、写す段で深度も画面へ書き(`gl_FragDepth`)、残りのシーンを重ねる。単体試験仕様は test-unit/app-volume-occlusion.yml に UT-1040〜UT-1049 の 10 件。
+- フェーズ 3(実装・単体試験): `view/cloud-depth.ts`(純関数・`EDL_FRAGMENT_SHADER`・`CloudDepthPass.setEdl`)・`view/view-engine.ts`(`setEdl`)・`view/view-controller.ts`(`refreshEdl`)・`services/cloud-settings.service.ts`(`edl`・`setEdl`)・`app/viewport.ts`(`cloud-edl` のチェックボックスと effect)・`i18n/ja.json`(`cloud.edl`)。UT-1040〜UT-1049 は全て pass、全体の vitest は 176 ファイル 1688 本 pass、typecheck・`npm run build -w @bundle-editor/app` は通った。
+- M6 の撮影(xvfb + SwiftShader、1600 × 1000): `temp/bundle-editor-repro-edl/` の e0(カラー OFF)・e1(カラー ON)・e2 / e3(データセットの色 OFF / ON)・e4 / e5(オルソ OFF / ON)・e6(ON のままパノラマ表示。掛からない)・e1-corner(右下の欄)。ON は面の境目・窓枠・柱の輪郭が浮き、点と点の隙間の縁も黒く出る(Potree と同じ見え方。強さ・半径は実物レビューで決める)。
+- 描画 1 回の時間(rAF のコールバック + readPixels で同期。SwiftShader、約 290 万点): 中央値 OFF 1202 / 1265 ms、ON 1231 / 1267 ms で、差は揺れの範囲(数 % 以内)。時間はほぼ点の描画で、EDL の全面 1 回の後処理は目立たない。

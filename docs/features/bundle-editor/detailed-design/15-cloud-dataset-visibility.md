@@ -8,7 +8,7 @@
 |---|---|
 | `services/dataset-style.ts` | 純関数 `toggledClouds`(目を押した後の消している集合)と `allCloudsHidden`(点群を持つデータセットがすべて消えているか)を足す(§4.44) |
 | `services/dataset-style.service.ts` | 要約ごとの状態に消しているデータセットの集合を足し、signals `hiddenClouds`・`cloudsAllHidden` と操作 `toggleCloud` を足す(§4.44) |
-| `app/dataset-list.ts` | 見出しの行の色の見本の左に目のボタンを置き、消しているデータセットの名前を薄くする(§4.45) |
+| `app/dataset-list.ts` | 上の枠の行の色の見本の左に目のボタンを置き、消しているデータセットの名前を薄くする(§4.45) |
 | `view/cloud-view.ts` | `setHidden` を足し、選び直し・データセットの重み・描ける印・床の点の候補・点の強調・点数から消したデータセットを外す(§4.45) |
 | `view/view-controller.ts` | `ViewDeps.style` に `hiddenClouds` を足し、要約の始まりと `refreshCloudVisibility` で `CloudView.setHidden` を呼ぶ(§5.39) |
 | `app/viewport.ts` | 消している集合の変化で `refreshCloudVisibility` を呼び、すべて消したときのビューの文言を出す(§5.39) |
@@ -34,7 +34,7 @@
 
 目のボタン(`DatasetList`):
 
-- 見出しの行の並びは、畳む・広げるのボタン → 目 → 色の見本 → 「#」。目の押下は畳む・広げるを切り替えない。押したときの `MouseEvent.altKey` を `solo` として `toggleCloud(position, altKey)` を呼ぶ。
+- 上の枠の行の並びは、データセットを選ぶボタン → 目 → 色の見本 → 「#」(§4.46)。目の押下は選ぶデータセットを変えない。押したときの `MouseEvent.altKey` を `solo` として `toggleCloud(position, altKey)` を呼ぶ。
 - 印は 14 px の SVG(`currentColor` で塗る目の形)。消しているときは目に斜線を引いた印にし、名前(`.name`)に `.cloud-off` を当てて薄くする(不透明度 0.45。行全体の `.dim` とは別に当て、目と色の見本・「#」は薄くしない)。
 - `title`・`aria-label` は `list.cloudTitle`、`aria-pressed` は出しているとき `true`・消しているとき `false`。試験の口は `data-testid` の `dataset-cloud-<位置>`。
 

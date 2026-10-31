@@ -1,49 +1,41 @@
-// renderer/app/dataset-open.ts と、一覧の部品 dataset-list.ts の配線(機能設計 §2.8・詳細設計 §4.22。test-unit/app-renderer.yml の UT-512、test-unit/app-floors.yml の UT-756)。
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// renderer/app/dataset-open.ts(機能設計 §2.8・詳細設計 §2.20・§4.46。test-unit/app-dataset-list.yml の UT-1010、test-unit/app-floors.yml の UT-756)。
 import { describe, expect, it } from 'vitest';
-import { NO_OPEN, datasetOfKey, isRowDimmed, offFloorDatasets, openOf, toggled, withCurrent, withFloor, type DatasetOpenState } from '../../../src/renderer/app/dataset-open.ts';
+import { chosenDataset, datasetOfKey, isRowDimmed, offFloorDatasets, type DatasetChoice } from '../../../src/renderer/app/dataset-open.ts';
 
-const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
-
-describe('UT-512 一覧のデータセットは既定で畳み、今の地点が替わるたびにその地点を含むデータセットだけを広げ、利用者が畳んだものは地点が替わるまで広げ直さない', () => {
-  it('UT-512 a〜f', () => {
+describe('UT-1010 選んでいるデータセットは、上の枠で選んだもの(要約と今の地点が選んだ時点と同じで要約にある位置)、なければ今の地点のデータセット、それも無ければ先頭', () => {
+  it('UT-1010 a〜i', () => {
     const A = { name: 'A' };
     const B = { name: 'B' };
-    // a: 既定はどのデータセットも広げていない。
-    expect(sorted(openOf(NO_OPEN, A))).toEqual([]);
+    const P = [0, 1, 2, 3];
+    const c: DatasetChoice = { source: A, key: '1/00000', position: 3 };
     expect(datasetOfKey('12/00003')).toBe(12);
-    // b: 最初の地点 1/00000 で 1 だけを広げる。null は変えない。
-    let s: DatasetOpenState = withCurrent(NO_OPEN, A, '1/00000');
-    expect(sorted(openOf(s, A))).toEqual([1]);
-    expect(withCurrent(s, A, null)).toBe(s);
-    // c: 見出しで 3 を広げ、今の地点のデータセット 1 を畳む。
-    s = toggled(s, A, 3);
-    s = toggled(s, A, 1);
-    expect(sorted(openOf(s, A))).toEqual([3]);
-    // d: 地点が 2/00004 へ替わると 2 を広げ、利用者が広げた 3・畳んだ 1 はそのまま。
-    s = withCurrent(s, A, '2/00004');
-    expect(sorted(openOf(s, A))).toEqual([2, 3]);
-    // e: 既に広げているデータセットの中の移動は状態を変えない(同じオブジェクト)。
-    expect(withCurrent(s, A, '2/00007')).toBe(s);
-    // f: 一覧の元が替わる(別の bundle)と全部畳んだ状態から始まり、その最初の地点のデータセットだけを広げる。
-    expect(sorted(openOf(s, B))).toEqual([]);
-    expect(sorted(openOf(withCurrent(s, B, '0/00000'), B))).toEqual([0]);
-    expect(sorted(openOf(toggled(s, B, 5), B))).toEqual([5]);
-  });
-
-  it('UT-512 g 部品は畳んだ状態で始まり、今の地点の変化だけで開閉を更新する(開閉と要約は untracked で読む)', () => {
-    const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/dataset-list.ts'), 'utf8');
-    expect(src).toMatch(/readonly #open = signal<DatasetOpenState>\(NO_OPEN\);/);
-    expect(src).toMatch(/const key = this\.nav\.current\(\);\s*if \(key === null\) return;\s*untracked\(\(\) => this\.#open\.set\(withCurrent\(this\.#open\(\), this\.#session\.summary\(\), key\)\)\);/);
-    expect(src).toMatch(/return openOf\(this\.#open\(\), this\.#session\.summary\(\)\)\.has\(position\);/);
-    expect(src).toMatch(/this\.#open\.set\(toggled\(this\.#open\(\), this\.#session\.summary\(\), position\)\);/);
+    const got = [
+      // a. 選んでいない・今の地点 1/00000
+      chosenDataset(null, A, '1/00000', P),
+      // b. 同じ要約・同じ地点で 3 を選んだ
+      chosenDataset(c, A, '1/00000', P),
+      // c. 地点が 2/00004 へ替わった(選んだ時点の鍵と違う)
+      chosenDataset(c, A, '2/00004', P),
+      // d. 地点が同じデータセットの 1/00001 へ替わった
+      chosenDataset(c, A, '1/00001', P),
+      // e. 要約が B へ替わった(同じ鍵)
+      chosenDataset(c, B, '1/00000', P),
+      // f. 選んだ位置が要約に無い
+      chosenDataset({ source: A, key: '1/00000', position: 9 }, A, '1/00000', P),
+      // g. 今の地点が無い・選んでいない
+      chosenDataset(null, A, null, P),
+      // h. 今の地点が無いときに選んだ(鍵 null 同士)
+      chosenDataset({ source: A, key: null, position: 2 }, A, null, P),
+      // i. 今の地点のデータセットが要約に無い・データセットが無い
+      chosenDataset(null, A, '7/00000', P),
+      chosenDataset(null, A, '1/00000', []),
+    ];
+    expect(got).toEqual([1, 3, 2, 1, 1, 1, 0, 2, 0, null]);
   });
 });
 
-describe('UT-756 一覧は 1 つの階を選んでいるとき他の階の地点の行を薄くし、その階の地点も今の地点も持たないデータセットの見出しを薄くして、選択が変わった時点で畳む', () => {
-  it('UT-756 a〜d', () => {
-    const S = { name: 'S' };
+describe('UT-756 一覧は 1 つの階を選んでいるとき、他の階の地点の行と、その階の地点を持たないデータセットの行を薄くする(今の地点のデータセットも例外にしない)', () => {
+  it('UT-756 a〜c', () => {
     const panos = [
       { key: '0/0', dataset: 0, floor: 0 },
       { key: '0/1', dataset: 0, floor: 0 },
@@ -51,30 +43,15 @@ describe('UT-756 一覧は 1 つの階を選んでいるとき他の階の地点
       { key: '1/1', dataset: 1, floor: 1 },
       { key: '2/0', dataset: 2, floor: 0 },
       { key: '3/0', dataset: 3, floor: 1 },
+      { key: '4/0', dataset: 4, floor: null },
     ];
-    const datasets = [0, 1, 2, 3];
-    const current = '2/0';
+    const datasets = [0, 1, 2, 3, 4];
     const dimRows = (floor: number | null) => new Set(panos.filter((p) => isRowDimmed(floor, p.floor)).map((p) => p.key));
-    let s: DatasetOpenState = { source: S, open: new Set(datasets) };
-    // a. F2
-    const offA = offFloorDatasets(1, panos, datasets, current);
-    s = withFloor(s, S, offA);
-    expect(dimRows(1)).toEqual(new Set(['0/0', '0/1', '1/0', '2/0']));
-    expect(offA).toEqual(new Set([0]));
-    expect(sorted(openOf(s, S))).toEqual([1, 2, 3]);
-    // b. D0 を広げ、同じ選択のまま読み直す(畳み直さない)
-    s = toggled(s, S, 0);
-    expect(sorted(openOf(s, S))).toEqual([0, 1, 2, 3]);
-    // c. F1
-    const offC = offFloorDatasets(0, panos, datasets, current);
-    s = withFloor(s, S, offC);
-    expect(offC).toEqual(new Set([3]));
-    expect(sorted(openOf(s, S))).toEqual([0, 1, 2]);
-    // d. 全階
-    const offD = offFloorDatasets(null, panos, datasets, current);
-    s = withFloor(s, S, offD);
-    expect(dimRows(null)).toEqual(new Set());
-    expect(offD).toEqual(new Set());
-    expect(sorted(openOf(s, S))).toEqual([0, 1, 2]);
+    // a. F2(今の地点 2/0 のデータセット D2 も薄くする)
+    expect([dimRows(1), offFloorDatasets(1, panos, datasets)]).toEqual([new Set(['0/0', '0/1', '1/0', '2/0', '4/0']), new Set([0, 2, 4])]);
+    // b. F1
+    expect([dimRows(0), offFloorDatasets(0, panos, datasets)]).toEqual([new Set(['1/1', '3/0', '4/0']), new Set([3, 4])]);
+    // c. 全階
+    expect([dimRows(null), offFloorDatasets(null, panos, datasets)]).toEqual([new Set(), new Set()]);
   });
 });

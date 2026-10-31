@@ -1,9 +1,10 @@
 // クロップの箱の辺とハンドルを three で描く(詳細設計 §4.34、機能設計 §2.10.8)。辺は細い線、ハンドル(面の丸・軸の線・回転の円弧)は
 // transparent: true・depthTest: false で点群より手前に描く(three は透明の組を不透明の組の後に描くので、点の上に必ず出る)。
-// 色は crop-box.ts の CROP_COLOR、カーソルを載せたハンドルは CROP_HOVER_COLOR。パノラマ表示の間は群ごと隠す。
+// 色は crop-box.ts に置く。辺は CROP_COLOR(黄)、ハンドルは cropHandleColor(箱の軸ごとに X 赤・Y 緑・Z 青、カーソルを載せたものは黄)。
+// パノラマ表示の間は群ごと隠す。
 import { BufferGeometry, CircleGeometry, Color, Group, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Vector3, type Material, type Quaternion, type Scene } from 'three';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
-import { CROP_COLOR, CROP_HOVER_COLOR, FACE_DOT_PX, cropCorners, type CropBox, type CropHandle, type PlacedCropHandle } from './crop-box.ts';
+import { CROP_COLOR, FACE_DOT_PX, cropCorners, cropHandleColor, type CropBox, type CropHandle, type PlacedCropHandle } from './crop-box.ts';
 
 /** 描く中身。 */
 export interface CropLayerState {
@@ -42,21 +43,21 @@ export class CropLayer {
     const corners = cropCorners(state.box);
     const edgePoints: Vector3[] = [];
     for (const [a, b] of EDGES) edgePoints.push(new Vector3(...corners[a]!), new Vector3(...corners[b]!));
-    const edges = new LineSegments(new BufferGeometry().setFromPoints(edgePoints), this.#lineMaterial(false));
+    const edges = new LineSegments(new BufferGeometry().setFromPoints(edgePoints), this.#lineMaterial(CROP_COLOR));
     edges.renderOrder = 20;
     this.group.add(edges);
     for (const h of state.handles) {
-      const hover = sameHandle(state.hover, h.handle);
+      const color = cropHandleColor(h.handle, sameHandle(state.hover, h.handle));
       if (h.handle.kind === 'face') {
         const p = h.points[0]!;
-        const mesh = new Mesh(this.#dot, new MeshBasicMaterial({ color: new Color(hover ? CROP_HOVER_COLOR : CROP_COLOR), transparent: true, depthTest: false, depthWrite: false }));
+        const mesh = new Mesh(this.#dot, new MeshBasicMaterial({ color: new Color(color), transparent: true, depthTest: false, depthWrite: false }));
         mesh.position.set(...p);
         mesh.quaternion.copy(state.facing);
         mesh.scale.setScalar(FACE_DOT_PX * state.metersPerPx(p));
         mesh.renderOrder = 22;
         this.group.add(mesh);
       } else {
-        const line = new Line(new BufferGeometry().setFromPoints(h.points.map((p) => new Vector3(...p))), this.#lineMaterial(hover));
+        const line = new Line(new BufferGeometry().setFromPoints(h.points.map((p) => new Vector3(...p))), this.#lineMaterial(color));
         line.renderOrder = 21;
         this.group.add(line);
       }
@@ -76,8 +77,8 @@ export class CropLayer {
     return out;
   }
 
-  #lineMaterial(hover: boolean): LineBasicMaterial {
-    return new LineBasicMaterial({ color: new Color(hover ? CROP_HOVER_COLOR : CROP_COLOR), transparent: true, depthTest: false, depthWrite: false });
+  #lineMaterial(color: string): LineBasicMaterial {
+    return new LineBasicMaterial({ color: new Color(color), transparent: true, depthTest: false, depthWrite: false });
   }
 
   #clear(): void {

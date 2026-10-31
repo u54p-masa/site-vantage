@@ -1,8 +1,9 @@
 // renderer/view/cloud-view.ts の点の間隔・共有の uniform・階の範囲の配線(詳細設計 §4.23・§5.14。test-unit/app-floors.yml の UT-762)と、
 // 読み込みと GPU へ載せる数・データセットの重みの配線・GPU のメモリ不足(test-unit/app-cloud-lod.yml の UT-966〜UT-969)。
 // 点群を消したデータセットの外し方(詳細設計 §4.45。test-unit/app-cloud-dataset-visibility.yml の UT-998〜UT-1003)。
+// 点の色の選び方とデータセットの色の当て方(詳細設計 §4.48。test-unit/app-cloud-color-mode.yml の UT-1033〜UT-1035)。
 // WebGL を持たない three の Scene と、偽の port の上の実物の ReaderClient で試す。LodSelector は呼ばれた引数を記録する偽物。
-import { BufferAttribute, OrthographicCamera, PerspectiveCamera, Scene, type Group, type Points, type ShaderMaterial } from 'three';
+import { BufferAttribute, Color, OrthographicCamera, PerspectiveCamera, Scene, type Group, type Points, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CloudView, gpuOutOfMemory } from '../../../src/renderer/view/cloud-view.ts';
 import { datasetWeights, LodSelector, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
@@ -416,5 +417,84 @@ describe('UT-1003 消したデータセットのノードは選ばれないの�
     b.view.update(b.camera, 200);
     expect([...b.nodes().keys()].sort()).toEqual(['0/r', '1/r', '2/r']);
     expect(b.drawn()).toEqual(['2/r']);
+  });
+});
+
+// ---- 点の色の選び方とデータセットの色(UT-1033〜UT-1035) ----
+
+const datasetColorOf = (p: Points): number[] => ((p.material as ShaderMaterial).uniforms['uDatasetColor']!.value as Color).toArray();
+const rgbOf = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
+
+describe('UT-1033 setColorMode は共有の uColorMode だけを書き換え、選び直さず、読み込み直さず、材質を作り直さない', () => {
+  it('UT-1033', async () => {
+    const h = await loadedRoots(2);
+    const calls = h.calls.length;
+    const asked = h.requests().length;
+    const materials = [...h.nodes().values()].map((p) => p.material);
+    const modes = () => [...h.nodes().values()].map((p) => (p.material as ShaderMaterial).uniforms['uColorMode']!.value as number);
+    expect(modes()).toEqual([0, 0]);
+    h.view.setColorMode('dataset');
+    expect(modes()).toEqual([1, 1]);
+    expect(h.view.sharedUniforms.uColorMode.value).toBe(1);
+    h.view.setColorMode('rgb');
+    expect(modes()).toEqual([0, 0]);
+    expect([h.calls.length, h.requests().length, h.view.pendingUploads]).toEqual([calls, asked, 0]);
+    expect([...h.nodes().values()].map((p) => p.material)).toEqual(materials);
+  });
+});
+
+describe('UT-1034 setDatasetColors は色の替わったデータセットの材質の uDatasetColor だけを書き換え、ノードを読み直さず、作る材質には今の表の色(表に無い位置は既定の色)を当てる', () => {
+  it('UT-1034 1・2 読み込み済みの材質', async () => {
+    const h = await loadedRoots(3);
+    h.view.setDatasetColors(new Map([[0, '#112233'], [1, '#445566'], [2, '#778899']]));
+    const calls = h.calls.length;
+    const asked = h.requests().length;
+    const before = new Map([...h.nodes().entries()].map(([k, p]) => [k, { material: p.material, geometry: p.geometry, color: (p.material as ShaderMaterial).uniforms['uDatasetColor']!.value as Color }]));
+    expect([...h.nodes().entries()].map(([k, p]) => [k, datasetColorOf(p)])).toEqual([['0/r', rgbOf('#112233')], ['1/r', rgbOf('#445566')], ['2/r', rgbOf('#778899')]]);
+    // 1. 1 の色だけを替える
+    h.view.setDatasetColors(new Map([[0, '#112233'], [1, '#ff0000'], [2, '#778899']]));
+    expect([...h.nodes().entries()].map(([k, p]) => [k, datasetColorOf(p)])).toEqual([['0/r', rgbOf('#112233')], ['1/r', [1, 0, 0]], ['2/r', rgbOf('#778899')]]);
+    // 2. 読み込み直し・選び直し・材質と geometry の作り直しが無い
+    expect([h.calls.length, h.requests().length, h.view.pendingUploads]).toEqual([calls, asked, 0]);
+    for (const [k, p] of h.nodes()) {
+      const b = before.get(k)!;
+      expect([p.material, p.geometry, (p.material as ShaderMaterial).uniforms['uDatasetColor']!.value]).toEqual([b.material, b.geometry, b.color]);
+    }
+  });
+
+  it('UT-1034 3 読み込んで作る材質', async () => {
+    const { port, sent, reply } = fakePort();
+    const client = new ReaderClient(port);
+    const { selector } = rootSelector();
+    const scene = new Scene();
+    const view = new CloudView(scene, () => client, { stats: () => undefined, failed: () => undefined, changed: () => undefined }, selector);
+    view.setSummary(summaryN(2));
+    view.setDatasetColors(new Map([[0, '#112233']]));
+    for (let i = 0; i < 2; i++) view.addPrepared(i, prepared(['r']));
+    view.setActive(true);
+    view.update(new PerspectiveCamera(60, 1, 0.1, 100), 200);
+    for (const r of sent.filter((m): m is RequestMessage<'cloudNode'> => m.t === 'req' && m.op === 'cloudNode')) reply(r.id, NODE_DATA);
+    await flush();
+    const colors = new Map<string, number[]>();
+    scene.traverse((o) => {
+      if ((o as Points).isPoints === true) colors.set(o.name, datasetColorOf(o as Points));
+    });
+    expect([...colors.entries()]).toEqual([['0/r', rgbOf('#112233')], ['1/r', rgbOf('#d55e00')]]);
+  });
+});
+
+describe('UT-1035 点の強調は強調の点を 1・ほかを 0 にした aHighlight を足し、元の色へ戻すときに外す', () => {
+  it('UT-1035', async () => {
+    const h = await loadedRoots(1);
+    const node = h.nodes().get('0/r')!;
+    node.geometry.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
+    node.geometry.setAttribute('color', new BufferAttribute(new Uint8Array(9), 3, true));
+    expect(node.geometry.getAttribute('aHighlight')).toBeUndefined();
+    h.view.highlight(() => Promise.resolve(new Uint8Array([0, 1, 0])));
+    await flush();
+    const mark = node.geometry.getAttribute('aHighlight') as BufferAttribute;
+    expect([mark.itemSize, [...(mark.array as Float32Array)]]).toEqual([1, [0, 1, 0]]);
+    h.view.highlight(null);
+    expect(node.geometry.getAttribute('aHighlight')).toBeUndefined();
   });
 });

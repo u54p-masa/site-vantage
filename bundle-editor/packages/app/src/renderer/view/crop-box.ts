@@ -12,9 +12,11 @@ export interface CropBox {
   readonly rotation: Quat;
 }
 
-/** 箱の辺とハンドルの色(黄)と、カーソルを載せたハンドルの色(白)。 */
+/** 箱の辺の色(黄)と、カーソルを載せたハンドルの色(辺と同じ黄)。 */
 export const CROP_COLOR = '#f2c94c';
-export const CROP_HOVER_COLOR = '#ffffff';
+export const CROP_HOVER_COLOR = CROP_COLOR;
+/** ハンドルの箱の軸ごとの色(X = 赤・Y = 緑・Z = 青。添字は CropHandle の axis)。 */
+export const CROP_AXIS_COLORS: readonly [string, string, string] = ['#ff4d4d', '#4dd64d', '#4d8bff'];
 /** 初期の箱の視線の先(m)と大きさ。 */
 export const CROP_AHEAD_M = 2;
 export const CROP_INITIAL_SIZE: Vec3 = [10, 10, 3];
@@ -128,6 +130,14 @@ export function cropOutline(box: CropBox): [number, number][] {
 }
 
 export type CropHandle = { readonly kind: 'face'; readonly axis: 0 | 1 | 2; readonly sign: 1 | -1 } | { readonly kind: 'axis'; readonly axis: 0 | 1 | 2 } | { readonly kind: 'arc'; readonly axis: 0 | 1 | 2 };
+
+/**
+ * ハンドルの色。面の丸はその面の向きの軸、軸の線はその軸、回転の円弧は回す軸の色で、どれも axis が指す箱の軸の色になる。
+ * カーソルを載せたハンドルは CROP_HOVER_COLOR(黄)。
+ */
+export function cropHandleColor(handle: CropHandle, hover: boolean): string {
+  return hover ? CROP_HOVER_COLOR : CROP_AXIS_COLORS[handle.axis];
+}
 
 /** ハンドルのサイト座標の形(面の丸は 1 点、軸の線は両端、円弧は折れ線)。 */
 export interface PlacedCropHandle {

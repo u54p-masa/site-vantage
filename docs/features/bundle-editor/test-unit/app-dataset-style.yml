@@ -294,20 +294,20 @@ cases:
 
   - id: UT-847
     type: blackbox
-    title: "見出しの行の色の見本と「#」は畳む・広げるを切り替えず、「#」は aria-pressed を ON / OFF に合わせ、色を選ぶ枠は 1 つだけ開いて要約が替わると閉じる"
+    title: "上の枠の行の色の見本と「#」は選ぶデータセットを変えず、「#」は aria-pressed を ON / OFF に合わせ、色を選ぶ枠は 1 つだけ開いて要約が替わると閉じる"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/app/dataset-list.ts の DatasetList(見出しの行)"
-    design_ref: "detailed-design.md §4.37、detailed-design.md §4.22、functional-design.md §2.8"
+    target: "renderer/app/dataset-list.ts の DatasetList(上の枠の行)"
+    design_ref: "detailed-design.md §4.37、detailed-design.md §4.46、functional-design.md §2.8"
     spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
-      要約 S を全部広げた状態で、DatasetStyleService は numbered と colors を試験が書き換えられ呼び出しを記録する偽物。a. dataset-numbers-0 を押す b. numbered を {0} にして見出しの行を読む c. dataset-color-1 を押し、続けて dataset-color-2 を押す d. c の後に別の要約を受ける e. colors を {0: '#123456', 1: K1, 2: K2} にする
+      要約 S・今の地点 1/00000 で、DatasetStyleService は numbered と colors を試験が書き換えられ呼び出しを記録する偽物。a. dataset-pick-2 を押してから dataset-numbers-0 を押す b. numbered を {0} にして行を読む c. dataset-color-1 を押し、続けて dataset-color-2 を押す d. c の後に別の要約を受ける e. colors を {0: '#123456', 1: K1, 2: K2} にする
     expected: |-
-      1. a は toggleNumbers(0) を 1 回呼び、広げているデータセットは {0, 1, 2} のまま。
+      1. a は toggleNumbers(0) を 1 回呼び、選んでいるデータセットは 2 のまま。
       2. b の aria-pressed は dataset-numbers-0 が 'true'、1・2 が 'false'。
-      3. c の後に開いている枠は位置 2 の 1 つだけで、広げているデータセットは変わらない。
+      3. c の後に開いている枠は位置 2 の 1 つだけで、選んでいるデータセットは今の地点の 1 のまま。原文で、行は選ぶボタンと色の見本・「#」を兄弟に並べ、色の見本と「#」は choose を呼ばない。
       4. d の後は枠が開いていない。
       5. e の data-color は dataset-color-0 '#123456'・1 K1・2 K2。
 
@@ -322,7 +322,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
-      アプリの辞書を読み、DatasetList の見出しの行のうち点群の目・色の見本・「#」の部分(見出しのボタンを除く)と、DatasetColorPicker のテンプレートが引く list のキーを集める
+      アプリの辞書を読み、DatasetList の上の枠の行のうち点群の目・色の見本・「#」の部分(選ぶボタンを除く)と、DatasetColorPicker のテンプレートが引く list のキーを集める
     expected: |-
       1. 集めたキーの集合は cloudTitle・colorTitle・numbersTitle・colorOther・colorReset の 5 つと完全一致し、どれも辞書の list にあり値が空でない(cloudTitle の値は UT-1006 が見る)。
       2. 「その他の色…」と「既定に戻す」の値はその語と一致する。

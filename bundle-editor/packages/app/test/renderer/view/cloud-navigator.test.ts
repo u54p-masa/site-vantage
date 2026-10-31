@@ -134,6 +134,8 @@ describe('UT-790 Alt + ホイールは固定の点の大きさを 1 回で 1 px 
   it('UT-790 1〜3', () => {
     const run = (size: number, deltaY: number): number => {
       const w = world();
+      // 点の大きさの既定はアダプティブなので、固定に替えてから回す。
+      w.settings.setSizeMode('fixed');
       w.settings.setPointSize(size);
       const before = w.cam;
       wheel(w, deltaY);

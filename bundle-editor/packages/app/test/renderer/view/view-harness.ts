@@ -2,7 +2,7 @@
 // WebGL の要る ViewEngine の代わりに、実物の ViewCameras・Scene と、フレームを試験が進める描く時機の口を持つ偽物を渡す。
 // 偽物は実物の型から Pick で導出し、実物に無い口を生やさない。読み取りプロセスは実物の ReaderClient を偽の port でつなぎ、要求を記録する。
 import { signal } from '@angular/core';
-import { Scene, type WebGLRenderer } from 'three';
+import { Scene, type Object3D, type WebGLRenderer } from 'three';
 import { vi } from 'vitest';
 import { ReaderClient, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { ToReader } from '../../../src/shared/protocol.ts';
@@ -46,7 +46,7 @@ export const W = 300;
 export const H = 200;
 
 type FakeRenderer = Pick<WebGLRenderer, 'getPixelRatio' | 'setClearColor'> & { readonly domElement: FakeCanvas };
-type FakeEngine = Pick<ViewEngine, 'scene' | 'cameras' | 'camera' | 'width' | 'height' | 'onBeforeRender' | 'beforeEachRender' | 'requestRender' | 'setDraw' | 'setDepthOverlay'> & { readonly renderer: FakeRenderer };
+type FakeEngine = Pick<ViewEngine, 'scene' | 'cameras' | 'camera' | 'width' | 'height' | 'onBeforeRender' | 'beforeEachRender' | 'requestRender' | 'setDraw' | 'setDepthOverlay' | 'setEdl'> & { readonly renderer: FakeRenderer };
 
 /** 地点の要約(cam_head = position、footprint は z 0 の真下)。 */
 export function pano(key: string, position: Vec3, extra: Partial<SummaryPanorama> = {}): SummaryPanorama {
@@ -80,6 +80,8 @@ export function controllerHarness(options: HarnessOptions = {}) {
   cameras.resize(W, H);
   /** setDepthOverlay に渡した層と点群表示かの問い(呼んだ順。null は外した)。 */
   const depthOverlays: ({ readonly layer: DepthOverlay; readonly cloud: () => boolean } | null)[] = [];
+  /** setEdl に渡した点群の根(呼んだ順。null は切った)。 */
+  const edls: (Object3D | null)[] = [];
   const engine: FakeEngine = {
     scene: new Scene(),
     cameras,
@@ -99,6 +101,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     requestRender: () => void renders++,
     setDraw: () => undefined,
     setDepthOverlay: (layer, cloud) => void depthOverlays.push(layer === null ? null : { layer, cloud: cloud ?? (() => false) }),
+    setEdl: (cloud) => void edls.push(cloud),
     renderer: { domElement: canvas, getPixelRatio: () => 1, setClearColor: () => undefined },
   };
   // 読み取りプロセス: 要求を記録し、応答はしない(保留のまま)。
@@ -202,6 +205,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     canvas,
     engine,
     depthOverlays,
+    edls,
     win,
     picks,
     get renders() {

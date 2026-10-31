@@ -17,7 +17,7 @@ packages/app/src/renderer/
 
 | ファイル | 変えること |
 |---|---|
-| `app/dataset-list.ts` | 見出しの行に色の見本と「#」を置き、色を選ぶ枠を開く(§4.37) |
+| `app/dataset-list.ts` | 上の枠の行に色の見本と「#」を置き、色を選ぶ枠を開く(§4.37) |
 | `view/marker-layer.ts` | 塗りをデータセットの色に、縁とカーソルを載せた強調を足す(§4.23) |
 | `view/view-controller.ts` | `ViewDeps` に `DatasetStyleService` を足し、マーカーの色と番号の層をつなぐ(§5.33) |
 | `app/viewport.ts` | 番号の canvas を置き、色と「#」の変化で `ViewController.refreshStyle` を呼ぶ |
@@ -49,7 +49,7 @@ packages/app/src/renderer/
 `DatasetStyleService`:
 
 - 持つもの: データセットの位置 → 色の表(`colors`)と、「#」を ON にしたデータセットの位置の集合(`numbered`)。どちらも signals で、一覧・ビュー・地図がこれだけを読む。
-- 状態は要約ごとに持つ(`dataset-open.ts` の開閉と同じく、状態に「どの要約のものか」を持たせ、要約が違えば初期の値を返す)。別の bundle や同じ bundle を開き直すと要約が替わるので、「#」は全部 OFF に戻り、色は覚えた色から解決し直す。表示の切り替えでは要約が替わらないので保つ。要約の変化を effect で追って消す形にしないのは、要約が替わった直後に古い状態を一瞬読む窓を作らないため。
+- 状態は要約ごとに持つ(`dataset-open.ts` の選ぶデータセットと同じく、状態に「どの要約のものか」を持たせ、要約が違えば初期の値を返す)。別の bundle や同じ bundle を開き直すと要約が替わるので、「#」は全部 OFF に戻り、色は覚えた色から解決し直す。表示の切り替えでは要約が替わらないので保つ。要約の変化を effect で追って消す形にしないのは、要約が替わった直後に古い状態を一瞬読む窓を作らないため。
 - 覚えた色は、要約が替わった時点で serial のキーを 1 回だけ読み、その要約の間はメモリの写しを正にする(書いた値を読み直さずに当てる。`localStorage` が書けないときもその間は選んだ色が当たる)。
 - 操作: `setColor(position, color)` は正規化できない値を無視し、写しとキーを更新する。`resetColor(position)` は項を消す。`toggleNumbers(position)` は集合を入れ替える。要約が無いときはどれも何もしない。
 - 色と「#」は `ProjectStore`・`EditHistory`・書き出しに渡さない。未保存の印・取り消し・書き出しの結果に関わらないのは、この経路が無いことで保つ。
@@ -78,10 +78,10 @@ packages/app/src/renderer/
 
 色を選ぶ枠(`DatasetColorPicker`):
 
-- `DatasetList` が見出しの行の色の見本を押した位置に開く。一覧は `overflow: auto` で中に置くと切れるので、見本の `getBoundingClientRect` から求めた位置に `position: fixed` で置く。同時に開くのは 1 つで、別の見本を押すとそちらへ開き直す。要約が替わったら閉じる。
+- `DatasetList` が上の枠の行の色の見本を押した位置に開く。一覧の枠は `overflow: auto` で中に置くと切れるので、見本の `getBoundingClientRect` から求めた位置に `position: fixed` で置く。同時に開くのは 1 つで、別の見本を押すとそちらへ開き直す。要約が替わったら閉じる。
 - 中身: 既定の 10 色の見本を 2 行 × 5 列に並べ(今の色と同じ見本に印)、その下に「その他の色…」と「既定に戻す」。見本を押すと `setColor` して閉じる。「その他の色…」は枠の中に隠した `input type=color`(値は今の色)を押したことにし、OS の色の選択で決まった `change` で `setColor` して閉じる(`input` の事象は選んでいる途中にも来るので使わない)。「既定に戻す」は `resetColor` して閉じる。
 - 閉じ方: Esc は枠の要素で受けて伝播を止めて閉じる(`AppShell` の window の keydown へ届くと、編集の Esc が置いている途中の図形を取り消すため)。開いた時に枠の最初の見本へフォーカスを移して Esc を枠で受けられるようにする。枠の外の押下は document の pointerdown(捕捉)で受けて閉じ、その押下は止めずに通す(押した先の操作はそのまま行われる)。
-- 見出しの行: 見出しはこれまでの 1 つのボタン(畳む・広げる)から、畳む・広げるのボタンと色の見本・「#」のボタンを並べた行に替える(ボタンの中にボタンを置けないため)。色の見本と「#」の押下は畳む・広げるを切り替えない。「#」は ON のとき強調し、`aria-pressed` を ON / OFF に合わせる。見出しを薄くする印は行全体に当て、薄くしても押せる。
+- 上の枠の行(§4.46): 色の見本と「#」は、データセットを選ぶボタンの外に兄弟として並べる(ボタンの中にボタンを置けないため)。押下は選ぶデータセットを変えない。「#」は ON のとき強調し、`aria-pressed` を ON / OFF に合わせる。行を薄くする印は行全体に当て、薄くしても押せる。
 - 試験の口: 見本 `dataset-color-<位置>`、「#」`dataset-numbers-<位置>`、枠 `dataset-color-picker`、枠の見本 `dataset-color-swatch-<0〜9>`、「その他の色…」`dataset-color-other`、「既定に戻す」`dataset-color-reset` の `data-testid`。見本は今の色を `data-color` に持つ。
 
 ### 5.33. 色と番号の流れ

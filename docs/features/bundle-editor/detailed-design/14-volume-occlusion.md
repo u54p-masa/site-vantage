@@ -1,12 +1,12 @@
-<!-- detailed-design.md の分割パーツ(点群表示のボリュームの見え方。1. ファイル構成 1.17. / 4. プログラム 4.43. / 5. 処理フロー 5.38.)。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(点群表示のボリュームの見え方とエッジの強調。1. ファイル構成 1.17. / 4. プログラム 4.43. / 5. 処理フロー 5.38.)。目次: ../detailed-design.md -->
 
 ### 1.17. 点群表示のボリュームの見え方で足す・変えるファイル
 
-機能設計 §2.19 の見た目の表(選択中のボリューム・ほかのボリューム)と、その下の「点群の裏に隠れるか」の項を受け持つ。判定の式は WebGL を持たない純関数に置き、vitest で試す(§1.5 の規則)。シェーダは同じ式を GLSL で書いた原文で、原文の照合で試す。
+機能設計 §2.19 の見た目の表(選択中のボリューム・ほかのボリューム)と、その下の「点群の裏に隠れるか」の項、§2.10 のエッジの強調(Eye-Dome Lighting)の項を受け持つ。判定の式は WebGL を持たない純関数に置き、vitest で試す(§1.5 の規則)。シェーダは同じ式を GLSL で書いた原文で、原文の照合で試す。
 
 ```
 packages/app/src/renderer/
-  view/cloud-depth.ts    純関数(窓の深度 → 奥行き・広げた深度・余裕・裏か・広げる半径)、判定の GLSL と uniform、フラグメントへの差し込み、CloudDepthPass(描画先と描く順)
+  view/cloud-depth.ts    純関数(窓の深度 → 奥行き・広げた深度・余裕・裏か・広げる半径、エッジの強調の比べる値・近傍・応答・陰)、判定の GLSL と uniform、フラグメントへの差し込み、写す段の原文(色を写すだけ・陰を掛ける)、CloudDepthPass(描画先と描く順)
 ```
 
 変えるファイル:
@@ -15,8 +15,10 @@ packages/app/src/renderer/
 |---|---|
 | `edit/edit-look.ts` | ボリュームの見た目の表 `VOLUME_LOOK` と、判定の値 `CLOUD_HIDE` を足す(§4.43) |
 | `view/edit-layer.ts` | ボリュームの辺を実線と点線の 2 つの `LineSegments2` に、面を判定つきの `ShaderMaterial` にする。`DepthOverlay` を満たす(§4.43) |
-| `view/view-engine.ts` | 透視のシーンを `CloudDepthPass` で描き、`setDepthOverlay` を足す(§5.38) |
-| `view/view-controller.ts` | 編集をつなぐときに透視の `EditLayer` と「点群表示か」の問いを `setDepthOverlay` へ渡し、片付けで外す |
+| `view/view-engine.ts` | 透視のシーンを `CloudDepthPass` で描き、`setDepthOverlay` と `setEdl` を足す(§5.38) |
+| `view/view-controller.ts` | 編集をつなぐときに透視の `EditLayer` と「点群表示か」の問いを `setDepthOverlay` へ渡し、片付けで外す。`refreshEdl` でエッジの強調の ON / OFF を `ViewEngine.setEdl` へ渡す(§5.38) |
+| `services/cloud-settings.service.ts` | エッジの強調の `edl`(signal。既定 `EDL_DEFAULT` = OFF)と `setEdl` を足す(§4.43.1) |
+| `app/viewport.ts`・`i18n/ja.json` | 右下の点群の欄の点の色の次に、ON / OFF のチェックボックス(`data-testid="cloud-edl"`、文言 `cloud.edl`)を置き、`edl` の変化で `refreshEdl` を呼ぶ effect を足す |
 
 - `CloudView`(点群の描き方)は変えない。点群の深度は、点群を描いた 1 回の描画の深度バッファから取る(点群を 2 回描かない)。
 
@@ -49,6 +51,21 @@ packages/app/src/renderer/
 
 描く順(層の中の `renderOrder`。`ORDER`): ボリュームの面 → 辺の裏の所(点線)→ 辺の見える所(実線)→ 2D マスクの輪郭 → 枠 → 置いている途中の図形・案内の円・ハンドル。置いている途中の図形・ハンドル・案内の円は判定を持たず、これまでどおり隠れずに手前に描く。
 
+#### 4.43.1. エッジの強調(Eye-Dome Lighting)
+
+点群の深度だけで陰を付ける後処理で、Potree 1.8 の EDL の式に合わせる。§5.38 の描画先の深度を使い、色を画面へ写す段で掛ける(点群を 2 回描かない)。式の正は `cloud-depth.ts` の純関数で、写す段の GLSL(`EDL_FRAGMENT_SHADER`)は同じ式を写したもの。
+
+1. 比べる値(`edlDepth`): 窓の深度 z が 1 以上(点の無い画素)なら無し。あれば §4.43 の 3 の `viewDepth` で奥行き d へ直し、パースペクティブは log2(d)、オルソは d ÷ (D × ln 2) とする。D(`edlOrthoRef`)は画面の縦に入る長さ(上下の幅 ÷ zoom)× `orthoDistPerHeight`(縦の画角 75° の透視で同じ縦の長さが入る距離の比 0.6516)。オルソは奥行きが負にもなり(近い面が −10,000 m)log が取れず、透視の距離 D での log2 の差と同じ大きさの差にするため。
+2. 近傍(`edlOffsets`): 画素の中心から半径 r の円の上に、角度 0 から 360° ÷ 8 おきに 8 つ。r(`edlRadius`)は `radiusPx`(1.4 px)× 画素比の描画先の px で、丸めない。近傍の画素はずらした位置を切り捨てた画素(GLSL では最近傍で読む)で、r = 1.4 は周りの 8 画素になる。描画先の外は点の無い画素とみなす。
+3. 応答(`edlResponse`): 点のある近傍ごとに、自分に点があれば max(0, 自分 − 近傍)(周りより奥にある分)を、自分に点が無ければ `noPoint`(100)を足し、近傍の数(8)で割る。点の無い近傍は足さない。
+4. 陰(`edlShade`): shade = exp(−強さ × `scale`(300)× 応答)を色(RGB)に掛ける。不透明度はそのまま。
+   - 平らな面と手前側の画素は 1(そのまま)、段差の奥側の画素ほど暗くなる。
+   - 点の無い画素は、点のある近傍が 1 つでもあればほぼ 0(黒い縁。輪郭と点の隙間の縁が出る)、無ければ 1(背景のまま)。
+
+値は `cloud-depth.ts` の `CLOUD_EDL`(強さ `strength` 1.0・半径 `radiusPx` 1.4 px・近傍 `neighbours` 8・係数 `scale` 300・点なし `noPoint` 100・`orthoDistPerHeight` 0.6516)の 1 か所に置き、実物レビューで直す。強さと半径は Potree 1.8 の既定、係数・点なしの値・近傍の数は Potree の EDL の式の値。
+
+ON / OFF は `CloudSettings.edl`(signal。既定 `EDL_DEFAULT` = OFF、`setEdl(on)`。保存せず起動ごとに既定へ戻す)が持つ。`ViewController.refreshEdl` は ON なら `CloudView` の根(`root`。シーンの直下の子)を、OFF なら null を `ViewEngine.setEdl` → `CloudDepthPass.setEdl` へ渡す。点の色の選び方・点の大きさには関わらないので、どちらにも重なる。
+
 ### 5.38. 点群表示の描き方(CloudDepthPass)
 
 `ViewEngine` の既定の描き方(差し替え口 `setDraw` が null の間)は `CloudDepthPass.render` で、`setDepthOverlay` で受けた層と「点群表示か」の問いで次の 2 通りに分ける。
@@ -60,8 +77,14 @@ packages/app/src/renderer/
    3. 描画先を外して群の見え方を戻し、描画先の色を全面の四角形で画面へ写す。
    4. 層へ深度(テクスチャ・大きさ・カメラの近い面と遠い面・オルソか・画素比)を渡す(`setCloudDepth`)。
    5. `autoClear` を切って層の群だけを描き、`autoClear` を戻す。
+3. 問いが真で、エッジの強調を掛ける点群の根を受けている(`setEdl`)とき: 2 の 2・3 を次に替える。1・4・5 は同じ。
+   1. 層の群と、シーンの直下の子のうち点群の根でないもの(マーカー・クロップの箱など)を隠し、点群の根だけ(と背景の色)を描画先へ描く。隠す前に見えていなかった子は隠したまま。
+   2. 子の見え方を戻し、全面の四角形の材質を陰を掛ける材質(`EDL_FRAGMENT_SHADER`)にして、描画先の色に §4.43.1 の陰を掛けて画面へ写す。uniform は色と深度のテクスチャ・描画先の大きさ・近傍の半径・強さ・カメラの近い面と遠い面・オルソか・オルソの D。この材質は `depthTest` 真・`depthFunc` Always・`depthWrite` 真で、描画先の深度をそのまま画面の深度へ書く(`gl_FragDepth`)。
+   3. 点群の根を隠し、背景を外し、`autoClear` を切って、シーン(マーカー・クロップの箱など)を画面へ重ねて描き、背景・`autoClear`・点群の根の見え方を戻す。マーカーは 2 で書いた点群の深度と比べて隠れる。陰はマーカー・クロップの箱・層に掛からない。
 
+- エッジの強調が OFF の間、写す段の材質は色をそのまま写すもの(`COPY_FRAGMENT_SHADER`。`depthTest`・`depthWrite` 偽)。ON でも、問いが偽か層が無ければ 1 で描くだけで、陰は掛からない(点群表示の間だけ掛かる)。アプリは起動時に必ず編集をつなぐので、点群表示では層がある。
 - 正距円筒の表示は差し替え口の描き方のままで、ここを通らない。パノラマ表示と正距円筒の表示の描き方は変わらない。
 - 点群表示では、編集の層はクロップの箱とマーカーより後に描く(2 で描いたものの上に 5 で重ねる)。
 - WebGL2 の深度テクスチャを使う(three 0.186 は WebGL2 だけで動く)。devcontainer の SwiftShader でも動く。
+- `Viewport` は `CloudSettings.edl` が変わるたびに `ViewController.refreshEdl` を呼ぶ(点群の選び直しはしない)。
 - `ViewController` は編集をつなぐとき(`attachEdit`)に透視の `EditLayer` と `() => nav.mode() === 'cloud'` を渡し、片付けで null を渡す。表示の切り替えのたびに渡し直さない(問いを描くたびに見るので、点群 → パノラマのフェードの間も、モードが変わった次の描画から 1 に移る)。

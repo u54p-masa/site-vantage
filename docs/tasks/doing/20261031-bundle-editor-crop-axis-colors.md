@@ -28,11 +28,15 @@ flow: impl-first
 ## 3. フェーズ
 
 - [x] 1. 機能設計の更新
-- [ ] 2. 詳細設計・単体試験仕様の更新(UT-1050〜UT-1054 の帯)
-- [ ] 3. 実装・単体試験
+- [x] 2. 詳細設計・単体試験仕様の更新(UT-1050〜UT-1054 の帯)
+- [x] 3. 実装・単体試験
 - [ ] 4. 実物レビュー
 - [ ] 5. 機能試験仕様の更新
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。見た目の改修のため。
+- 詳細設計(2026-10-31): 10-cloud-camera.md §4.34 の色の項を、定数の表(`CROP_AXIS_COLORS` の X 赤 #ff4d4d・Y 緑 #4dd64d・Z 青 #4d8bff、`CROP_COLOR` 黄 #f2c94c、`CROP_HOVER_COLOR` は `CROP_COLOR` と同じ黄)と `cropHandleColor(ハンドル, 載せているか)` の決め方(どの種類も `axis` の色、載せたら黄)に改めた。値は `crop-box.ts` の 1 か所に置く。
+- 単体試験仕様(2026-10-31): app-cloud-crop.yml の UT-829 から白の期待を外して辺の色・材質・隠し方に絞り、UT-1050(回していない箱の色の集合)・UT-1051(Rz(90°) の箱)・UT-1052(12 個のハンドルを 1 個ずつ載せる)・UT-1053(定数の値・cropHandleColor の表・crop-layer.ts の原文)を足した。帯は UT-1050〜UT-1054(UT-1054 は空き)。UT-1050〜UT-1052 は除外した描画のクラスなので分母に数えない。
+- 実装(2026-10-31): crop-box.ts に `CROP_AXIS_COLORS`・`cropHandleColor` を足し `CROP_HOVER_COLOR` を黄にした。crop-layer.ts はハンドルごとの材質に `cropHandleColor` の色を当てる(線は `LineBasicMaterial` を軸ごとの色で作る)。crop-layer.test.ts の 12 本は合格し、cropHandleColor の円弧の軸をずらす・載せた判定を外す変異でそれぞれ 5 本・2 本が落ちることを確かめた。全体の vitest は 1662 本中 1 本失敗(別担当の UT-848、merge-i18n)、typecheck は通過。
+- M6 での撮影: temp/bundle-editor-repro-cropcolor/ の c1〜c3(回していない箱)・c4(トップで z の円弧に載せて黄)・c5・c6(z の円弧で回した箱)。撮影の手順は temp/bundle-editor-st-edit/repro-cropcolor.mjs。

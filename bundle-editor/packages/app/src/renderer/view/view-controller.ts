@@ -319,6 +319,8 @@ export class ViewController {
     this.#cloud.setSummary(summary);
     // 点群を消しているデータセットは要約が替わると空になる(effect の順に依らずここで当てる。§5.39)。
     this.#cloud.setHidden(this.#deps.style.hiddenClouds());
+    // データセットの色は新しい要約の色から始める(effect の順に依らない。§5.41)。
+    this.#cloud.setDatasetColors(this.#deps.style.colors());
     const first = firstPanorama(summary.panoramas);
     if (first === null) {
       this.#startBackground(null);
@@ -843,6 +845,7 @@ export class ViewController {
     this.#applyCrop();
     if (this.#node !== null) this.#node.group.visible = false;
     this.#showMarkers(this.#cloudMarkerPoints(), true);
+    this.#cloud.setColorMode(this.#deps.settings.colorMode());
     this.#cloud.setPointSize(this.#deps.settings.sizeMode(), this.#deps.settings.pointSize());
     this.#cloud.setBudget(this.#deps.settings.budget());
     this.#cloud.setClip(this.#floorClip());
@@ -886,9 +889,10 @@ export class ViewController {
     }));
   }
 
-  /** データセットの色か「#」が変わった: マーカーを作り直さずに色だけを書き換え、番号を求め直して描き直す(§5.33)。 */
+  /** データセットの色か「#」が変わった: マーカーを作り直さずに色だけを書き換え、番号を求め直して描き直す(§5.33)。点群の材質の色も書き換える(§5.41)。 */
   refreshStyle(): void {
     this.#markers.setColors(this.#deps.style.colors());
+    this.#cloud.setDatasetColors(this.#deps.style.colors());
     this.#refreshLabels();
     this.#engine.requestRender();
   }
@@ -928,10 +932,21 @@ export class ViewController {
     this.#engine.requestRender();
   }
 
+  /** 点の色の選び方が変わった(共有の uniform を書き換えて描き直すだけ。§5.41)。 */
+  refreshCloudColor(): void {
+    this.#cloud.setColorMode(this.#deps.settings.colorMode());
+    this.#engine.requestRender();
+  }
+
   /** 点の大きさの別・固定の px が変わった(共有の uniform を書き換えて描き直すだけ。§5.14)。 */
   refreshPointSize(): void {
     this.#cloud.setPointSize(this.#deps.settings.sizeMode(), this.#deps.settings.pointSize());
     this.#engine.requestRender();
+  }
+
+  /** エッジの強調の ON / OFF が変わった(点群の根を ViewEngine へ渡す。掛かるのは点群表示の間だけ。§5.38)。 */
+  refreshEdl(): void {
+    this.#engine.setEdl(this.#deps.settings.edl() ? this.#cloud.root : null);
   }
 
   /** フロアセレクタの選択が変わった: 点群の切り取りの範囲と点群表示のマーカーを替えて選び直す(§5.14)。 */

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群表示のクロップと押した点: 初期の箱と出し入れ・逆の変換と内外・箱どうしの交わり・地図の外形・ハンドルの置き方と当たり・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer UT-812〜UT-829 / UT-W280〜UT-W282。詳細設計 §2.16・§4.23・§4.24・§4.34・§4.35・§5.14・§5.31)。帯は UT-812〜UT-829 / UT-W280〜UT-W289。
+# test-unit.yml の分割パーツ(点群表示のクロップと押した点: 初期の箱と出し入れ・逆の変換と内外・箱どうしの交わり・地図の外形・ハンドルの置き方と当たり・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer とハンドルの色 UT-812〜UT-829・UT-1050〜UT-1053 / UT-W280〜UT-W282。詳細設計 §2.16・§4.23・§4.24・§4.34・§4.35・§5.14・§5.31)。帯は UT-812〜UT-829・UT-1050〜UT-1054 / UT-W280〜UT-W289。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 座標と向き・比較の許容・偽物の作り方は app-cloud-camera.yml と app-cloud-view.yml の冒頭と同じ。箱は「中心・大きさ (x, y, z)・回転」で書き、回転は Rz(θ) のように軸と角で書く(なしは単位の四元数)。
 # ハンドルの試験の画面への写像は、別に書かなければ上から −z を見るオルソ(1 px = 0.01 m、画面の右が +x・上が +y)で、光線はその画素を通る鉛直の直線。
@@ -287,7 +287,7 @@ cases:
 
   - id: UT-829
     type: blackbox
-    title: "CropLayer の辺とハンドルの材質は transparent 真・depthTest 偽で、色は crop-box.ts の CROP_COLOR とカーソルを載せた白、パノラマ表示の間は群ごと隠す"
+    title: "CropLayer の辺とハンドルの材質は transparent 真・depthTest 偽で、辺の色は crop-box.ts の CROP_COLOR、パノラマ表示の間は群ごと隠す"
     origin: agent
     status: active
     priority: normal
@@ -296,11 +296,77 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: |-
-      a. 箱を当てた CropLayer の群の下の材質 b. 面の丸にカーソルを載せる c. パノラマ表示にする d. crop-layer.ts と map-renderer.ts の原文の色の出どころ
+      a. 箱を当てた CropLayer の群の下の材質 c. パノラマ表示にする d. crop-layer.ts と map-renderer.ts の原文の色の出どころ(ハンドルの色は UT-1050〜UT-1053 が見る)
     expected: |-
-      1. a の材質はすべて transparent 真・depthTest 偽で、色は CROP_COLOR。
-      2. b は載せた丸だけ白で、ほかは CROP_COLOR。c は群の visible が偽。
-      3. d はどちらも色を crop-box.ts から import し、色の値を直書きしない。
+      1. a の材質は 13 個(辺 1・面の丸 6・軸の線 3・円弧 3)ですべて transparent 真・depthTest 偽、辺(LineSegments 1 本)の色は CROP_COLOR。
+      2. c は群の visible が偽。面の丸の直径は 14 px(1 px = 0.01 m で 0.14 m)。
+      3. d はどちらも CROP_COLOR を crop-box.ts から import し、色の値を直書きしない。
+
+  - id: UT-1050
+    type: blackbox
+    title: "回していない箱の 6 つの面の丸・3 本の軸の線・3 本の円弧は箱の軸ごとに X 赤・Y 緑・Z 青、辺は黄で、色の集合が完全一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-layer.ts CropLayer のハンドルの色"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    implemented: true
+    input: |-
+      箱は中心 (0, 0, 0)・大きさ (4, 2, 6)・回転なし、カーソルを載せたハンドルなし。群の子を、面の丸は位置で、線は頂点の並びで cropHandles のハンドルへ対応づけ(描く順に頼らない)、「ハンドル = 色」の集合にする。色は試験が手で持つ 赤 #ff4d4d・緑 #4dd64d・青 #4d8bff・黄 #f2c94c。
+    expected: |-
+      1. 集合は {辺 = 黄, 面の丸 x+・x− = 赤, 軸の線 x = 赤, 円弧 x = 赤, 面の丸 y+・y− = 緑, 軸の線 y = 緑, 円弧 y = 緑, 面の丸 z+・z− = 青, 軸の線 z = 青, 円弧 z = 青} の 13 個と完全一致する。
+      2. 面の丸の「位置 = 色」の集合は {(2, 0, 0) = 赤, (−2, 0, 0) = 赤, (0, 1, 0) = 緑, (0, −1, 0) = 緑, (0, 0, 3) = 青, (0, 0, −3) = 青} と完全一致する。
+
+  - id: UT-1051
+    type: blackbox
+    title: "回した箱(Rz(90°))でも色は箱の軸に付き、赤の面の丸と軸の線はサイトの ±y に、緑は ±x に出る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-layer.ts CropLayer のハンドルの色"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    implemented: true
+    input: |-
+      箱は中心 (0, 0, 0)・大きさ (4, 2, 6)・回転 Rz(90°)(箱の x 軸がサイトの +y、y 軸がサイトの −x)、カーソルを載せたハンドルなし。対応づけと色は UT-1050 と同じ。
+    expected: |-
+      1. 「ハンドル = 色」の集合は UT-1050 の 1 と同じ 13 個と完全一致する。
+      2. 面の丸の「位置 = 色」の集合は {(0, 2, 0) = 赤, (0, −2, 0) = 赤, (−1, 0, 0) = 緑, (1, 0, 0) = 緑, (0, 0, 3) = 青, (0, 0, −3) = 青} と完全一致する。
+      3. 軸の線の「両端 = 色」の集合は {(0, −2, 0)〜(0, 2, 0) = 赤, (1, 0, 0)〜(−1, 0, 0) = 緑, (0, 0, −3)〜(0, 0, 3) = 青} と完全一致する。
+
+  - id: UT-1052
+    type: blackbox
+    title: "カーソルを載せたハンドルだけが黄になり、ほかのハンドルは軸の色・辺は黄のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-layer.ts CropLayer のカーソルを載せたハンドルの色"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    implemented: true
+    input: |-
+      a. UT-1050 の箱で、12 個のハンドル(面の丸 6・軸の線 3・円弧 3)に 1 個ずつカーソルを載せて描き直す b. UT-1051 の回した箱で z の円弧に載せる
+    expected: |-
+      1. a はどのハンドルでも、集合が UT-1050 の 1 の載せたハンドルの色だけを黄 #f2c94c に替えたものと完全一致する(ほかの 11 個は軸の色、辺は黄)。
+      2. b は集合が UT-1050 の 1 の円弧 z だけを黄に替えたものと完全一致する。
+
+  - id: UT-1053
+    type: blackbox
+    title: "色の値は crop-box.ts の定数の 1 か所に置き、cropHandleColor は種類によらず axis の色・載せたら黄を返し、crop-layer.ts は色の値を直書きしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の CROP_AXIS_COLORS・CROP_COLOR・CROP_HOVER_COLOR・cropHandleColor と crop-layer.ts の原文"
+    design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
+    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    implemented: true
+    input: |-
+      a. 定数の値 b. cropHandleColor を面の丸(sign ±1)・軸の線・円弧 × axis 0〜2 × 載せる・載せないの 24 通りで呼ぶ c. crop-layer.ts の原文
+    expected: |-
+      1. a は CROP_AXIS_COLORS = [#ff4d4d, #4dd64d, #4d8bff]、CROP_COLOR と CROP_HOVER_COLOR はどちらも #f2c94c。
+      2. b の表は axis 0 の 4 種類が 赤 / 黄、axis 1 が 緑 / 黄、axis 2 が 青 / 黄(載せない / 載せる)の 12 行と完全一致する。
+      3. c は cropHandleColor を ./crop-box.ts から import し、#rrggbb・0xrrggbb の色の値を含まない。
 
   - id: UT-W280
     type: whitebox
