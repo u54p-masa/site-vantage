@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-10-30
+updated: 2026-10-31
 ---
 
 # 機能設計書 — NavVis bundle 編集ツール
@@ -14,7 +14,7 @@ updated: 2026-10-30
 
 | 節 | ファイル |
 |---|---|
-| 1. アーキテクチャ設計(1.1.〜1.5.) | [01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) |
+| 1. アーキテクチャ設計(1.1.〜1.6.) | [01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) |
 | 2. フロントエンド・UI 機能設計のうち CLI(2.1.〜2.5.) | [01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) |
 | 2. フロントエンド・UI 機能設計のうちデスクトップアプリ(2.6.〜2.16.) | [02-app-ui.md](functional-design/02-app-ui.md) |
 | 2. フロントエンド・UI 機能設計のうちアプリの編集(2.17.〜2.27.) | [05-app-edit-ui.md](functional-design/05-app-edit-ui.md) |
