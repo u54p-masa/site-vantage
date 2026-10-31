@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — 矩形・多角形を置いている途中の見え方(頂点の印・線・パノラマで隠れる不具合)
 feature: bundle-editor
 target: bundle-editor/packages/app(renderer/view の EditLayer・ViewController、renderer/edit の placement・EditPointer)
-status: todo
+status: doing
 created: 2026-10-31
 issue: "2026-10-31 のユーザー指摘「矩形や多角形を指定するときに、点が選択されていることがわからない。矩形の場合は２点えらんではじめて描画、多角形もさいご多角形をとじるまで描画されない」"
 interactive: false

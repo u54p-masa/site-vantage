@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — フロアセレクタ・サイト地図(maps-<階>.nvr)・点の大きさ(固定 / アダプティブ)
 feature: bundle-editor
 target: bundle-editor/packages/app(reader の地図の素材・renderer の地図と点群・上のバー)
-status: todo
+status: doing
 created: 2026-10-31
 issue: "2026-10-31 のユーザー指示「点の大きさは固定とアダプティブ（距離に応じて丁度いい大きさに）を選べるようにできる？」「複数フロアあるときはフロアセレクタが欲しい」「２Dマップはバンドルに含まれるなら出してほしい」"
 interactive: false
