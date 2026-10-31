@@ -248,7 +248,7 @@ updated: 2026-11-01
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-01(仕様・製品・前提を直した 25 件の流し直し: 合格 18 / 不合格 7(FT-83・85・107・132・148・151・154)。通算は合格 149 / 不合格 7 / 実施不能 6)
-- 実施したタスク: [20261031-bundle-editor-windows-package](../../tasks/doing/20261031-bundle-editor-windows-package.md)(実施記録は結果ファイルの meta.last_run の rerun_*)
+- 最終実施: 2026-11-01(手順 V の矩形の s・垂直の a を直した 16 件の流し直し: 合格 14 / 不合格 2(FT-83・132。ともに仕様の誤りの疑い)。通算は合格 154 / 不合格 2 / 実施不能 6)
+- 実施したタスク: [20261031-bundle-editor-windows-package](../../tasks/doing/20261031-bundle-editor-windows-package.md)(実施記録は結果ファイルの meta.last_run の rerun_*・rerun2_*)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
