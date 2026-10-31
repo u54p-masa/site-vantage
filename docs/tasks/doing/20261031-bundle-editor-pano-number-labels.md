@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — データセットごとのロケーションマーカーの色と、2D 地図・点群表示のマーカーへパノラマの番号を出すボタン
 feature: bundle-editor
 target: bundle-editor/packages/app(renderer/app/dataset-list.ts・renderer/app/map-panel.ts・renderer/map/・renderer/view/marker-layer.ts)
-status: todo
+status: doing
 created: 2026-10-31
 issue: "2026-10-31 のユーザー指示「２Dマップ／３Dマップのパノラマロケーションに番号を表示するボタンを データセットに付けて」"
 interactive: false
