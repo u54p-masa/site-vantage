@@ -10,7 +10,7 @@ updated: 2026-10-31
 
 ## 1. テストケース
 
-**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104 以降)**(このファイルには書かない)。
+**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104〜FT-116)・[`test-functional/package.yml`](test-functional/package.yml)(Windows x64 の配布物。FT-117 以降)**(このファイルには書かない)。
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -209,6 +209,16 @@ updated: 2026-10-31
 - 手順 L は、`xvfb-run`・SwiftShader の引数・`--disable-dev-shm-usage`・`--no-sandbox` を付けずに行い、`TMPDIR` の代わりに `TEMP`・`TMP` をケースの作業フォルダの `tmp` にする。判定 E の (3) は `TEMP` の下で見る。
 - プロセスの有無は PowerShell の `Get-Process -Id <pid>` で見る(見つからなければ無い)。
 
+### 2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降)
+
+- 手順 B(組み立て): `bundle-editor/` で配布物の組み立てのスクリプト(機能設計書 §1.6.3。名前と起動の形は詳細設計に従う)を 1 コマンドで実行し、終了コード・標準出力・標準エラーを採る。実行の直前に `git rev-parse HEAD` と `git status --porcelain` の出力を控える。
+- 出力先 `bundle-editor/release/` と取得物のキャッシュは gitignore の生成物で、組み立てるたびに作り直される。後のケースと Windows の実機のケースが使うので、ケースの後片付けでは消さない(キャッシュを加工したケースは自分で元へ戻す)。
+- 手順 U(中身を開く): ケースの作業フォルダに、exe を 7-Zip(electron-builder の依存に含まれる `7za`)で展開し、中にアプリの書庫(`.7z`)があればそれも展開する。`bundle-editor.exe` のあるフォルダを展開先の最上位とし、機能設計書 §1.6.2 の構成として読む。試験対象のスクリプトのコードは使わない。
+- 実行形式の判定: 先頭が `MZ` で PE ヘッダの Machine が 0x8664 のものを Windows x64、先頭が `\x7fELF` のものを Linux、`\xcf\xfa\xed\xfe`・`\xca\xfe\xba\xbe` のものを macOS の実行形式とする(Python の `struct` で読む)。
+- 手順 W(Windows の実機): Windows 11 の実機に、手順 B の exe と、ケースが示す devcontainer の作業フォルダ(コピーと隣の `.mask.json`)を作業フォルダとして写し、空の `tmp` を作る。PowerShell で `BUNDLE_EDITOR_NODE` を消し、`PATH` を `C:\Windows\System32;C:\Windows` だけ、`TEMP`・`TMP` を作業フォルダの `tmp` にして、`Get-Command node` が見つからないことを確かめてから、その PowerShell から exe を起こす。操作は人が画面で行い(Playwright・口 H は使わない)、判定は画面の文字と PowerShell で読む。プロセスは `Get-CimInstance Win32_Process` の Name・ProcessId・ParentProcessId・ExecutablePath で読む。
+- 後片付け(Windows): アプリを × で閉じ(残っていれば `Stop-Process`)、PC の作業フォルダをフォルダごと消す。
+- パッケージとして起こした判定(機能設計書 §4.27)は Windows の配布物でしか作れないため、同梱の Node の見つけ方は Windows の実機のケース(FT-126)に置く。
+
 ## 3. 方針
 
 - **層の分担**: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・`--json`・出力先の扱い・終了コード 0/1/2・非破壊・§4.4 の異常系の表の各行)を見る。nvr のタイルへの段・面・行・列の割り当て、深度の mm への換算、morton の復号、PLY の頂点ごとの値、プロジェクトファイルの知らない項目の書き戻し、ZIP64・同名エントリの扱いは CLI からは観測できないため、合成データの単体試験([test-unit.md](test-unit.md))が持つ。
@@ -218,7 +228,7 @@ updated: 2026-10-31
 - アプリの分担(機能設計書 §4.16): 機能試験は、画面の構成と押せる状態・一覧と状態の欄の値・地点の移動の 4 つの入口と途中の取り消し・段の上がり方・表示の切り替え・マーカーの出る / 出ないとクリック・2D 地図の階とマーカー・プロジェクトファイルの開く / 保存・§4.14 の異常系・非破壊とオフライン・辞書の引き方を見る。マーカーの距離・階・隠れの判定の境目、ノードの選び方、地図の置き方の数値、タイルの区画と方向の対応は単体試験が持つ。見た目・滑らかさ・クロスフェードの見え方・30 秒と 2 秒の目安・キューブの面の向きは、GPU のある Windows の実機で実物レビューと総合試験が持つ(devcontainer はソフトウェア描画のため、表示の速さは判定しない)。
 - 未保存の印と、閉じる・切り替える前の確認は、編集の操作で中身を変えて確かめる(FT-90〜FT-92)。
 - 編集の分担(機能設計書 §4.26): 機能試験は操作の結果を一覧・属性・窓の題・保存したファイルで、書き出しを CLI の結果との一致・後片付け・CLI の引数と環境変数で見る。重ね表示とプレビューは画素の変化だけを見て、範囲の一致は総合試験、ハンドルの式・丸め・上限は単体試験、追従の速さは実機が持つ。
-- Windows でしか起きないことは FT-112〜FT-114(§2.22)に分ける。CLI の入口が無いときは共有のビルド成果を動かさずに作れないため単体試験が持つ。
+- Windows でしか起きないことは FT-112〜FT-114(§2.22)と FT-124〜FT-126(§2.23)に分ける。配布物の組み立て・照合・中身・出自は devcontainer で見る(FT-117〜FT-123。機能設計書 §1.6.5)。CLI の入口が無いときは共有のビルド成果を動かさずに作れないため単体試験が持つ。
 
 ## 4. 最新の実施状況
 

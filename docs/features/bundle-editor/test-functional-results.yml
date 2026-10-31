@@ -154,3 +154,13 @@ results:
   FT-114: {status: blocked, date: 2026-10-30, note: "Windows の実機でだけ流すケース(§2.22)。ファイルのロックと PowerShell の Rename-Item は devcontainer では観測できず実施不能 → common_causes[9]"}
   FT-115: {status: pass, date: 2026-10-31, note: "再実施の理由: 深度が復号できない地点のビューが空でなく、重ね表示を求められない旨が出る(重ね表示の層の描き方が変わった)。手順 1 の文言は「投影の範囲を求められません(エラー: 深度の png が…)」・S1 std=62.2、q へ移ると消え、p へ戻ると同じ文言"}
   FT-116: {status: pass, date: 2026-10-31, note: "新設。f=kke-ns10f-sh-01 / 00008(原点から r=23.48 m)の地点で Vf(+1.5u)を置き、O(重ね表示)=142,495 画素・B(ぼけた範囲)=142,254 画素(B ≥ O/2)、B のうち O⁺(O を 8 px 広げた範囲)の外は 0 画素(0.00% ≤ 2%)。初回の試行で成立(やり直しなし)。証跡 temp/bundle-editor-ft-shots/FT-116/"}
+  FT-117: {status: untested}
+  FT-118: {status: untested}
+  FT-119: {status: untested}
+  FT-120: {status: untested}
+  FT-121: {status: untested}
+  FT-122: {status: untested}
+  FT-123: {status: untested}
+  FT-124: {status: untested}
+  FT-125: {status: untested}
+  FT-126: {status: untested}
