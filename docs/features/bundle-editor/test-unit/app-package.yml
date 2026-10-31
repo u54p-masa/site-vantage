@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(配布物 Windows x64: 組み立ての部品 fetch・stage・builder-config・verify、入口から切り出した読み方、出自の記録、Node の見つけ方の同梱の段、版の表示の口と文言、配布物向けの辞書キー UT-680〜UT-705 / UT-W210〜UT-W214。帯は UT-680〜UT-719 / UT-W210〜UT-W219。詳細設計 §1.11・§1.12・§2.13〜§2.15・§3.17〜§3.19・§4.30・§4.31・§5.28・§5.29)。
+# test-unit.yml の分割パーツ(配布物 Windows x64: 組み立ての部品 fetch・stage・builder-config・verify、入口から切り出した読み方、出自の記録、Node の見つけ方の同梱の段、版の表示の口と文言、配布物向けの辞書キー UT-680〜UT-705 / UT-W210〜UT-W219。帯は UT-680〜UT-719 / UT-W210〜UT-W219。詳細設計 §1.11・§1.12・§2.13〜§2.15・§3.17〜§3.19・§4.30・§4.31・§5.28・§5.29)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 組み立ての部品は外の世界(fetch・子プロセス・時計・git)を引数で受けるので偽物を渡し、ネットワークにも Windows にも触れない。ファイルは試験ごとの一時フォルダに合成する(詳細設計 §5.29)。PE の合成は「先頭 MZ・0x3C に e_lfanew 0x80・0x80 に PE\0\0・続く 2 バイトに machine(LE)」のヘッダに埋め草を続けたもの。
 # L は UT-684 の合成ロック、G は UT-687 の正しい木(展開済みフォルダ・外側の exe・書庫の写し・Electron の zip・SHASUMS256・出自の記録の一式)。実際に exe を組み立てること・取得の実物は機能試験(詳細設計 §5.29 の末尾)。
@@ -498,3 +498,96 @@ cases:
       parseBuildInfo に null・1・"x"・[]・[V](V は UT-696)を渡す。
     expected: |-
       1. どれも null で、例外を出さない。
+
+  - id: UT-W215
+    type: whitebox
+    title: "fetch.ts の残りの枝: Electron の版の読み方、取得の失敗が Error でないとき、zip の中のファイルの取り出しと sha256(無い名前・zip でないファイル・開けないエントリで止める)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/fetch.ts readElectronVersion・download・extractZipEntries・zipEntrySha256(walkZip・openEntry)"
+    design_ref: "detailed-design.md §1.12、detailed-design.md §4.30、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/fetch.test.ts
+    implemented: false
+    input: |-
+      a. readElectronVersion に { devDependencies: { electron: '44.7.2' } } と、electron が '^44.7.2'・'~44.7.2'・'44.7'・'44.7.2-beta.1'・44 のもの・devDependencies が {} のもの・{}・null
+      b. UT-681 の C が空で、fetch は SHASUMS256.txt で文字列 'ECONNRESET'(Error でない値)で reject する
+      c. 一時フォルダの zip Z に x/node.exe(バイト列 N)・x/LICENSE(L)・x/README.md を入れ、extractZipEntries(Z, {x/node.exe → O/node.exe, x/LICENSE → O/LICENSE})、同じ対応に x/absent → O/absent を足したもの、zipEntrySha256(Z, x/node.exe)・zipEntrySha256(Z, absent)
+      d. 乱数 100 バイトのファイル(zip でない)と、x/node.exe の圧縮方式を 12(yauzl が開けない方式)にした zip を、それぞれ c と同じ対応の extractZipEntries と、名前 x/node.exe の zipEntrySha256 に渡す
+    expected: |-
+      1. a は最初だけ '44.7.2' を返し、残り 8 つは PackageError で止まり、文言が受けた値(String の形)を含む。b は PackageError で止まり、文言が「取得できません: <U>SHASUMS256.txt(ECONNRESET)」と完全一致し、C のファイルの名前の集合が空。
+      2. c の取り出しは O のファイルの名前の集合が {node.exe, LICENSE} と完全一致し、中身が N・L とバイト一致する。x/absent を足したものは「<Z> に x/absent がありません」で止まる。sha256 は N の sha256 と一致し、absent は「<Z> に absent がありません」で止まる。
+      3. d の 4 つはどれも例外で止まる(結果を返さない)。
+
+  - id: UT-W216
+    type: whitebox
+    title: "copyArchive は出力のフォルダの *-x64.nsis.7z がちょうど 1 つでなければ止め、名前の合わないものは数えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/builder-config.ts copyArchive の個数の枝"
+    design_ref: "detailed-design.md §3.18、detailed-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
+    implemented: false
+    input: |-
+      一時フォルダの out/ と check/(作らない)で copyArchive を呼ぶ。out/ に a. bundle-editor-0.4.0-win-x64.exe だけ b. bundle-editor-0.4.0-x64.nsis.7z と bundle-editor-0.3.0-x64.nsis.7z c. bundle-editor-0.4.0-x64.nsis.7z と bundle-editor-0.4.0-ia32.nsis.7z と bundle-editor-0.4.0-x64.nsis.7z.blockmap
+    expected: |-
+      1. a は「<out> に *-x64.nsis.7z がちょうど 1 つありません(0 個)」、b は同じ文言の「(2 個)」で PackageError で止まり、どちらも check/ を作らない。
+      2. c は check/ のファイルの名前の集合が {bundle-editor-0.4.0-x64.nsis.7z} と完全一致する。
+
+  - id: UT-W217
+    type: whitebox
+    title: "stage.ts の残りの枝: 版の無い package.json・シンボリックリンク・node_modules の直下の .bin と .package-lock.json・集合に無い入れ子のパッケージ・コミットの形の誤り・Error でない git の失敗"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/stage.ts stageApp・copyTree・stageResources(copyPackages)・createBuildInfo の失敗の枝"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §2.13、detailed-design.md §2.14、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/stage.test.ts
+    implemented: false
+    input: |-
+      a. UT-691 の配置で package.json の version を消したもの・1(数)にしたもの b. UT-691 の配置の dist/main に別のファイルへのシンボリックリンク link.mjs を足す c. copyTree(T/node_modules, D) で、T/node_modules に .bin/x・.package-lock.json・p/index.js・p/node_modules/q/index.js を置き、skip に p/node_modules を渡す
+      d. UT-693 の配置に node_modules/a/node_modules/c/index.js を足し、集合はそのまま(c を含まない)。e. d の集合に node_modules/a/node_modules/c を足したもの f. UT-693 の node_modules/a を別のフォルダへのシンボリックリンクにする
+      g. UT-694 の git の偽物で rev-parse HEAD が 39 桁・41 桁・大文字の 40 桁を返す h. git の偽物が文字列 'spawn git ENOENT'(Error でない値)で reject する
+    expected: |-
+      1. a は「packages/app/package.json に version がありません」で止まり、work/app を作らない。b・f は PackageError で止まり、文言が「シンボリックリンクは配布物に置けません」とリンクのパスを含む。
+      2. c の D のファイルの集合は {p/index.js} と完全一致する。
+      3. d の返す名前の列は [c] で、resources/node_modules/a の下のファイルの集合は {index.js}。e の返す列は [] で、a の下は {index.js, node_modules/c/index.js}。
+      4. g はどれも PackageError で止まり、文言が返した値を含み、git の呼び出しは rev-parse の 1 回だけ。h は「git を起こせません(spawn git ENOENT)」と完全一致する文言で止まる。
+
+  - id: UT-W218
+    type: whitebox
+    title: "verify.ts の部品の残りの枝: ロックに packages/cli が無い・否定の os と cpu・置けない置き場、7z でない書庫の写し、7za l の失敗と -slt の欄の欠け"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts expectedPackages(matchesPlatform・toResourcePath)・findEmbedded・listArchive の枝"
+    design_ref: "detailed-design.md §4.30、detailed-design.md §5.28、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      a. expectedPackages に null・{}・{ packages: {} } b. packages/cli の dependencies が n1〜n5 で、n1 os [!win32]・n2 os [!linux]・n3 cpu [!arm64]・n4 os [!darwin, win32]・n5 os [!darwin, linux] c. packages/cli の dependencies が @bundle-editor/app で、node_modules/@bundle-editor/app が link・resolved packages/app(packages/app も在る)
+      d. findEmbedded に、exe の中にそのまま在る 5 バイトの 37 7A BC AF 27 と、先頭が 00 の乱数 4,096 バイトを書庫として渡す
+      e. UT-686 の偽物で l の終了コードを 2 にする f. l の出力に "----------" の行が無い g. l の出力の塊が [Path = d・Folder = +]・[Path = e.txt・Size = 0・Attributes = A・CRC = (値なし)]・[Path = f.bin・Size = 7](Attributes・CRC の欄なし)
+    expected: |-
+      1. a はどれも「package-lock.json に packages/cli がありません」で止まる。b は {node_modules/n2, node_modules/n3, node_modules/n4} と完全一致する。c は「配布物に置けない依存の置き場です: packages/app」で止まる。
+      2. d はどちらも null。
+      3. e は「7za l が失敗しました(終了コード 2)」で止まる。f は []。g は [{e.txt, 0, 0}, {f.bin, 7, 0}] と完全一致する。
+
+  - id: UT-W219
+    type: whitebox
+    title: "verifyUnpacked・verifyArtifact の残りの枝: 展開済みフォルダが無い・exe と node.exe が x64 でない・app の置き場の node_modules・外側の exe が無い・7za を起こせない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts verifyUnpacked・verifyArtifact(walk・guard)の枝"
+    design_ref: "detailed-design.md §5.28、detailed-design.md §4.30、detailed-design.md §5.29"
+    spec_file: bundle-editor/packages/app/test/scripts/package/verify.test.ts
+    implemented: false
+    input: |-
+      UT-687 の G と L の集合(9 個)で、a〜d は verifyUnpacked。a. 展開済みフォルダに無いパスを渡す b. bundle-editor.exe と Electron の zip の electron.exe を同じ PE x86 のバイト列にする c. node.exe を PE arm64 にし、SHASUMS256 の win-x64/node.exe の行をその sha256 にする d. resources/app/node_modules/z/index.js(テキスト)を足す e. 外側の exe を消して verifyArtifact f. 7za の偽物が文字列 'spawn 7za EACCES'(Error でない値)で reject して verifyArtifact
+    expected: |-
+      1. どれも例外を出さない。a の外れの箇条ごとの件数が {bundle-editor.exe: 1, node.exe: 1, app の置き場: 6, 依存: 9, 出自の記録: 1} と完全一致する。
+      2. b は {bundle-editor.exe} の 1 件で detail が (x86) を含み、c は {node.exe} の 1 件で detail が (arm64) を含む。
+      3. d の外れは app の置き場の 3 件で、detail が resources/app/node_modules・resources/app/node_modules/z・resources/app/node_modules/z/index.js の「は置きません」と完全一致する。
+      4. e は [{外側の exe, "<exe> がありません"}] の 1 件だけ、f は [{書庫, 'spawn 7za EACCES'}] の 1 件だけと完全一致する。

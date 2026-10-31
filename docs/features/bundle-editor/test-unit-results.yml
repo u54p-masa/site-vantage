@@ -533,3 +533,8 @@ results:
   UT-W214: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-704: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-705: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
+  UT-W215: {status: untested}
+  UT-W216: {status: untested}
+  UT-W217: {status: untested}
+  UT-W218: {status: untested}
+  UT-W219: {status: untested}
