@@ -56,7 +56,7 @@ updated: 2026-10-31
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-31(合格 507 / 不合格 0 / 実施不能 0 / 未実施 0・絞り込み回 renderer 7 ファイル 75 本合格。対象 21 件 pass。edit-look.ts の分岐 78.94% は目標 100% 未達)
-- 実施したタスク: [20261031-bundle-editor-edit-draft-feedback](../../tasks/doing/20261031-bundle-editor-edit-draft-feedback.md)
+- 最終実施: 2026-10-31(合格 544 / 不合格 0 / 実施不能 0 / 未実施 0・絞り込み回 21 ファイル 113 本合格。対象 51 件 pass。floors.ts 94.64%・reader/site-map.ts 88%・floor.service.ts 78.57% は目標未達)
+- 実施したタスク: [20261031-bundle-editor-floors-sitemap-pointsize](../../tasks/doing/20261031-bundle-editor-floors-sitemap-pointsize.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

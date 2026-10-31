@@ -34,12 +34,12 @@ meta:
   last_run:
     date: 2026-10-31
     by: unit-test-runner
-    task: ../../tasks/doing/20261031-bundle-editor-edit-draft-feedback.md
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD f469ad8a7 + 未コミットの変更。AWS 非接触
+    task: ../../tasks/doing/20261031-bundle-editor-floors-sitemap-pointsize.md
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD e529c83a3 + 未コミットの変更。AWS 非接触
     command: |-
-      cd /workspace/bundle-editor && npx vitest run --coverage --coverage.include='packages/app/src/renderer/edit/**' packages/app/test/renderer/edit/placement.test.ts edit/edit-look.test.ts edit/handles.test.ts services/edit-store.service.test.ts view/edit-pointer.test.ts view/edit-layer.test.ts view/view-controller.test.ts(絞り込みのみ。全体回帰・typecheck・build は未実施)
-    summary: {pass: 507, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は新設 14 件(UT-706〜716・UT-W220〜222)と untested に戻した 7 件(UT-608・609・610・W165・W171・W177・W191)の 21 件。全て pass(7 ファイル 75 本合格)。それ以外の既存ケースの status は触っていない。全体回帰・全体カバレッジ(npm run test:coverage)は今回の範囲外で未実施(別タスクが点群・地図・reader を編集中のため)。coverage_measured は前回の全体回の値のまま。今回の絞り込みの実測は renderer/edit の対象ファイルに限る: placement.ts 分岐 98.55%(未到達 行 184)、handles.ts 100%、edit-look.ts 78.94%(15/19。未到達 行 102 ほか。目標 100% に未達 → 判断はオーケストレータへ)、edit-history.ts 66.66%・mask-ops.ts 75% は今回の対象外のテストで測っていないため参考値"
+      cd /workspace/bundle-editor && npx vitest run <対象 21 ファイル> --coverage --coverage.include=<shared/site-map.ts・shared/floors.ts・reader/site-map.ts・renderer/map/site-map-plan.ts・renderer/view/point-size.ts・renderer/services/floor.service.ts>
+    summary: {pass: 544, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は新設 37 件(UT-730〜747・750〜764・W230〜232・W240)と untested に戻した 14 件(UT-429・430・431・451・453・464・490・491・496・497・498・511・W121・W131)の 51 件。全て pass(21 ファイル 113 本合格)。それ以外の既存ケースの status は触っていない。全体回帰・全体カバレッジは未実施(別タスクが点群のカメラ系を編集中のため)。coverage_measured は前回の全体回の値のまま。今回の絞り込み実測(分岐): shared/site-map.ts と renderer/view/point-size.ts は未到達なし(100%)、shared/floors.ts 94.64%(15/16・未到達 行 149 の cloudMarkerPoints の filter 内。目標 shared 100% に未達 → 判断はオーケストレータへ)、reader/site-map.ts 88%(目標 reader 90% に未達。未到達 行 206)、renderer/map/site-map-plan.ts 91.66%(未到達 行 56・109。目標 85% 達成)、renderer/services/floor.service.ts 78.57%(未到達 行 26-36・56。目標 services 85% に未達)。いずれも分母は今回の 21 ファイルだけで測った値。"
     common_causes:
       - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
       - "[1] 配布物の scripts/package の分岐が目標 85% に届かない(2026-10-31 実測 251/304 = 82.57%。fetch 23/35・stage 35/50・verify 184/209・builder-config 1/2・options 8/8)。目標達成には約 8 分岐の追加が要る(未到達の行は fetch 47・73・137・155・163・167・179、stage 24〜34・56・120・154・178・184、verify 65〜170・209〜277・358・385、builder-config 23)。試験仕様作成者・実装者の仕事。ケースの合否には影響しない(名乗るケースは全て pass)。"
@@ -285,9 +285,9 @@ results:
   UT-W145: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W146: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-450: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-451: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-451: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-452: {status: pass, date: 2026-10-30, note: "名乗る試験 3 本が全て合格"}
-  UT-453: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-453: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-454: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-455: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 2 本が全て合格"}
   UT-456: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -298,7 +298,7 @@ results:
   UT-461: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-462: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-463: {status: pass, date: 2026-10-30, note: "名乗る試験 2 本が全て合格"}
-  UT-464: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-464: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-465: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-466: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-467: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -314,22 +314,22 @@ results:
   UT-472: {status: pass, date: 2026-10-30, note: "入力 h(段と区画の境目のちょうどとその外)を足して流し直した。名乗る試験 1 本が全て合格"}
   UT-473: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W120: {status: pass, date: 2026-10-30, note: "c の期待を画素の求め直しに合わせて直し、流し直した。名乗る試験 3 本が全て合格"}
-  UT-W121: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-W121: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-W122: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W123: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W124: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W125: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W126: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-W127: {status: pass, date: 2026-10-30, note: "画素の求め直しの是正で足したケース。名乗る試験 1 本が全て合格"}
-  UT-490: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
-  UT-491: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-490: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-491: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-492: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 1 本が全て合格"}
   UT-493: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 1 本が全て合格"}
   UT-494: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-495: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
-  UT-496: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
-  UT-497: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
-  UT-498: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-496: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-497: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-498: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-499: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-500: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-501: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -343,7 +343,7 @@ results:
   UT-508: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
   UT-509: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 3 本が全て合格"}
   UT-510: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 3 本が全て合格"}
-  UT-W131: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-W131: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-W132: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 4 本が全て合格"}
   UT-W133: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 3 本が全て合格"}
   UT-W134: {status: pass, date: 2026-10-30, note: "分岐カバレッジの追加で足したケース。名乗る試験 1 本が全て合格"}
@@ -356,9 +356,9 @@ results:
   UT-426: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-427: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-428: {status: pass, date: 2026-10-30, note: "入力を足して流し直した(分岐カバレッジの追加)。名乗る試験 2 本が全て合格"}
-  UT-429: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
-  UT-430: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
-  UT-431: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-429: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-430: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-431: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-432: {status: pass, date: 2026-10-30, note: "期待を直した版(20261029-04)で再実施。名乗る試験 2 本が全て合格"}
   UT-433: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
   UT-W105: {status: pass, date: 2026-10-30, note: "名乗る試験 1 本が全て合格"}
@@ -447,7 +447,7 @@ results:
   UT-541: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-542: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-W128: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
-  UT-511: {status: untested, note: "20261031-bundle-editor-floors-sitemap-pointsize で振る舞いを変えたため未実施に戻した"}
+  UT-511: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
   UT-512: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 2 本が全て合格"}
   UT-640: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
   UT-641: {status: pass, date: 2026-10-30, note: "20261029-04 で足したケース。名乗る試験 1 本が全て合格"}
@@ -552,3 +552,40 @@ results:
   UT-W220: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 2 本が全て合格"}
   UT-W221: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
   UT-W222: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
+  UT-730: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-731: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-732: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-733: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-734: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-735: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-736: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-737: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-738: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-739: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-740: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-741: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-742: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-743: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-744: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-745: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-746: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-747: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-750: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-751: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-752: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-753: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-754: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-755: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-756: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-757: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-758: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-759: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-760: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-761: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-762: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-763: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-764: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-W230: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-W231: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-W232: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
+  UT-W240: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize の絞り込み回(21 ファイル 113 本)で名乗る試験が全て合格"}
