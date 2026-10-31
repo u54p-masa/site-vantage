@@ -211,10 +211,10 @@ updated: 2026-10-31
 
 ### 2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降)
 
-- 手順 B(組み立て): `bundle-editor/` で配布物の組み立てのスクリプト(機能設計書 §1.6.3。名前と起動の形は詳細設計に従う)を 1 コマンドで実行し、終了コード・標準出力・標準エラーを採る。実行の直前に `git rev-parse HEAD` と `git status --porcelain` の出力を控える。
-- 出力先 `bundle-editor/release/` と取得物のキャッシュは gitignore の生成物で、組み立てるたびに作り直される。後のケースと Windows の実機のケースが使うので、ケースの後片付けでは消さない(キャッシュを加工したケースは自分で元へ戻す)。
-- 手順 U(中身を開く): ケースの作業フォルダに、exe を 7-Zip(electron-builder の依存に含まれる `7za`)で展開し、中にアプリの書庫(`.7z`)があればそれも展開する。`bundle-editor.exe` のあるフォルダを展開先の最上位とし、機能設計書 §1.6.2 の構成として読む。試験対象のスクリプトのコードは使わない。
-- 実行形式の判定: 先頭が `MZ` で PE ヘッダの Machine が 0x8664 のものを Windows x64、先頭が `\x7fELF` のものを Linux、`\xcf\xfa\xed\xfe`・`\xca\xfe\xba\xbe` のものを macOS の実行形式とする(Python の `struct` で読む)。
+- 手順 B(組み立て): `bundle-editor/` で `npm run package:win -w @bundle-editor/app`(詳細設計 §3.17)を 1 コマンドで実行し、終了コード・標準出力・標準エラーを採る。実行の直前に `git rev-parse HEAD` と `git status --porcelain -- bundle-editor` の出力を控える。`BUNDLE_EDITOR_PACKAGE_MAX_MB` はケースが示すときだけ立てる。「手順 B(残す)」は末尾に `-- --keep-work` を付ける。
+- 出力 `bundle-editor/release/` とキャッシュ `bundle-editor/.package/cache/` は gitignore の生成物で、後のケースと Windows の実機のケースが使うので消さない(キャッシュを加工したケースは自分で元へ戻す)。手順 B(残す)で残った `bundle-editor/.package/work/` はそのケースの後片付けで消す。
+- 手順 U(中身を見る): devcontainer に 7z が無いので exe は開かず、手順 B(残す)の展開済みフォルダと exe に詰めた書庫の写しを app の `7zip-bin` の 7za で見る(詳細設計 §2.15・§5.28。置き場と判定 U は test-functional/package.yml の冒頭)。展開済みフォルダを展開先の最上位とし、詳細設計 §2.13 の置き場として読む。試験対象のスクリプトのコードは使わない。
+- 実行形式の判定: 先頭が `MZ` で PE ヘッダの Machine が 0x8664 のものを Windows x64(外側の exe は 0x14c の x86 も可)、先頭が `\x7fELF` のものを Linux、`\xcf\xfa\xed\xfe`・`\xca\xfe\xba\xbe` のものを macOS の実行形式とする(Python の `struct` で読む)。
 - 手順 W(Windows の実機): Windows 11 の実機に、手順 B の exe と、ケースが示す devcontainer の作業フォルダ(コピーと隣の `.mask.json`)を作業フォルダとして写し、空の `tmp` を作る。PowerShell で `BUNDLE_EDITOR_NODE` を消し、`PATH` を `C:\Windows\System32;C:\Windows` だけ、`TEMP`・`TMP` を作業フォルダの `tmp` にして、`Get-Command node` が見つからないことを確かめてから、その PowerShell から exe を起こす。操作は人が画面で行い(Playwright・口 H は使わない)、判定は画面の文字と PowerShell で読む。プロセスは `Get-CimInstance Win32_Process` の Name・ProcessId・ParentProcessId・ExecutablePath で読む。
 - 後片付け(Windows): アプリを × で閉じ(残っていれば `Stop-Process`)、PC の作業フォルダをフォルダごと消す。
 - パッケージとして起こした判定(機能設計書 §4.27)は Windows の配布物でしか作れないため、同梱の Node の見つけ方は Windows の実機のケース(FT-126)に置く。
