@@ -11,7 +11,7 @@ import { colorOfDataset, numberedLabels } from '../services/dataset-style.ts';
 import type { FloorService } from '../services/floor.service.ts';
 import type { NavigationService, PanoView, ViewMode } from '../services/navigation.service.ts';
 import { asProtocolError, isAborted, type ReaderClient } from '../services/reader-client.service.ts';
-import { CloudView } from './cloud-view.ts';
+import { CloudView, gpuOutOfMemory } from './cloud-view.ts';
 import { CLICK_SLOP_PX, CLOUD_NEAR_FAR, FADE_MS, PANO_NEAR_FAR, RESELECT_INTERVAL_MS } from './constants.ts';
 import { firstPersonCamera, metersPerPx as cloudMetersPerPx, screenRay, sub as subVec, length as lengthVec, viewDirection, type CloudCamera, type CloudProjection } from './cloud-camera.ts';
 import { isArrowKey, type ArrowKey } from './cloud-gesture.ts';
@@ -165,6 +165,8 @@ export class ViewController {
   #moveAbort: AbortController | null = null;
   #lastTopCheck = 0;
   #lastLod = 0;
+  /** 前の描画で GPU へ載せたノードの数。 */
+  #uploadedLastFrame = 0;
   #lodTimer: ReturnType<typeof setTimeout> | null = null;
   #topTimer: ReturnType<typeof setTimeout> | null = null;
   #prepareStarted = false;
@@ -234,9 +236,21 @@ export class ViewController {
       changed: () => this.#onCloudCameraMoved(),
     });
     this.#cleanup.push(this.#nav.attach(canvas, parts.window ?? window));
+    // GPU のメモリが足りずコンテキストが失われたら上限を 1 段下げ、戻ったら選び直して描き直す(three が載せ直す。§5.14)。
+    const lost = (): void => this.#onGpuShort();
+    const restored = (): void => this.refreshCloudSettings();
+    canvas.addEventListener('webglcontextlost', lost);
+    canvas.addEventListener('webglcontextrestored', restored);
+    this.#cleanup.push(() => {
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', restored);
+    });
     // 点の材質の投影の倍率と画素比を、描くたびに今のカメラと画面に合わせる(§4.23)。クロップの箱のハンドルも描くたびに置き直す(§4.34)。
     this.#cleanup.push(
       engine.beforeEachRender(() => {
+        // 前の描画で GPU へ載せたノードがあれば、メモリが足りたかを見てから次を載せる(§5.14)。
+        if (this.#uploadedLastFrame > 0 && gpuOutOfMemory(engine.renderer.getContext())) this.#onGpuShort();
+        this.#uploadedLastFrame = this.#cloud.flushUploads();
         this.#cloud.syncView(engine.camera, engine.height, engine.renderer.getPixelRatio());
         this.#placeCropLayer();
         // パノラマの番号(点群表示だけ。パノラマ表示の間は消すだけ。§4.37)。
@@ -893,6 +907,11 @@ export class ViewController {
     return f === undefined ? null : { zMin: f.zMin, zMax: f.zMax };
   }
 
+  /** GPU のメモリが足りない: 上限を 1 段下げて知らせを出し、選び直す(下げられなければ何もしない。§5.14)。 */
+  #onGpuShort(): void {
+    if (this.#deps.settings.lowerForGpu()) this.refreshCloudSettings();
+  }
+
   /** 上限が変わった(選び直す)。 */
   refreshCloudSettings(): void {
     this.#cloud.setBudget(this.#deps.settings.budget());
@@ -1043,6 +1062,8 @@ export class ViewController {
     this.#edit = deps;
     this.#editLayer = new EditLayer(this.#engine.scene);
     this.#planeEdit = new EditLayer(this.#plane.edits);
+    // 点群表示の間は、点群の深度を取ってから編集の層を描く(ボリュームの辺・面の点群の裏の判定。§5.38)。
+    this.#engine.setDepthOverlay(this.#editLayer, () => this.#deps.nav.mode() === 'cloud');
     this.#overlayLayer = new OverlayLayer(this.#engine.scene, this.#plane.overlays);
     const canvas = this.#engine.renderer.domElement;
     const local = (e: PointerEvent): [number, number] => {
@@ -1136,6 +1157,7 @@ export class ViewController {
       canvas.removeEventListener('pointerleave', leave);
       deps.edit.setMask2dTarget(null);
       deps.valueLabel(null);
+      this.#engine.setDepthOverlay(null);
       this.#editLayer?.dispose();
       this.#planeEdit?.dispose();
       this.#overlayLayer?.dispose();

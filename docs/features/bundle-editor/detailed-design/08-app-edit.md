@@ -203,7 +203,7 @@ stateDiagram-v2
 
 ### 4.27. 編集のビュー(renderer/view)
 
-- `EditLayer`: ボリュームの辺・面・ハンドル、2D マスクの輪郭、置いている途中の図形、回転の案内の円。隠れる辺は深度の比較を逆にした点線でもう 1 度描く。
+- `EditLayer`: ボリュームの辺・面・ハンドル、2D マスクの輪郭、置いている途中の図形、回転の案内の円。点群の裏の判定は §4.43。
 - 置いている途中の図形・ハンドル・案内の円は `transparent: true`・`depthTest: false` で描く。three は不透明の組を透明の組より先に描き(`renderOrder` は組の中の順だけ)、パノラマの面(`PanoNode`)は透明の組なので、不透明の線は上から塗られて消える。
 - 辺と案内の円は examples の `LineSegments2` + `LineMaterial`(太さは px、破線は `dashed`)で描く。`resolution` は `beforeEachRender` で合わせ、破線の長さ(ワールドの単位)は作り直す時に 1 px あたりの長さで換算する。
 - ハンドルと点は形ごとに 1 つの `Points` + `PointsMaterial`(`sizeAttenuation: false`、`map` は `edit-icons.ts` が canvas に描いた形)で描く。`Sprite` は px で一定に保つのに大きさを毎回求め直す必要があるので採らない。

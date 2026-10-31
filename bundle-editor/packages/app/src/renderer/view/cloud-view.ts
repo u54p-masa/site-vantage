@@ -1,5 +1,6 @@
 // 点群の描画と LOD(詳細設計 §4.23・§5.14)。データセットごとの Group に site_transform の行列を当て、ノードごとの Points を
-// ノードの箱の最小の角に置く。読み込みは同時に 4 つまで、選ばれなくなったノードの読み込みは取り消す。
+// ノードの箱の最小の角に置く。読み込みは同時に 16 まで、選ばれなくなったノードの読み込みは取り消す。読み込んだノードは隠して足し、
+// 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。データセットの重みはカメラの位置が変わった選び直しで求め直す。
 // 材質はノードごとの ShaderMaterial(cloud-material.ts)で、点の大きさ・階の切り取りは共有の uniform を書き換えるだけにする。
 import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
 import { BufferAttribute, BufferGeometry, Group, Matrix4, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
@@ -7,11 +8,12 @@ import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
 import type { CloudPrepared } from '../../shared/protocol.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
+import { BUDGET_DEFAULT } from '../services/cloud-settings.service.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { createCloudMaterial, createSharedUniforms, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
-import { MAX_NODE_LOADS } from './constants.ts';
+import { MAX_NODE_LOADS, MAX_NODE_UPLOADS } from './constants.ts';
 import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
-import { LodSelector, type FloorClip, type LodSelection, type LodTree } from './lod-selector.ts';
+import { LodSelector, datasetWeights, type FloorClip, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { PickNode } from './point-pick.ts';
 import { nodeSpacings, orthoProjectionScale, projectionScale } from './point-size.ts';
@@ -65,7 +67,15 @@ export class CloudView {
   readonly #events: CloudViewEvents;
   #selected: LodSelection[] = [];
   #highlightGeneration = 0;
-  #budget = 1_000_000;
+  #budget = BUDGET_DEFAULT;
+  /** データセットの重みに使う地点(要約の hidden でない地点の cam_head)。 */
+  #spots: WeightSpot[] = [];
+  /** データセットの重み(null は全部 1)と、求めたときのカメラの位置(null は求め直す)。 */
+  #weights: Map<number, number> | null = null;
+  #weightsEye: Vector3 | null = null;
+  /** GPU へ載せる(描ける印を付ける)のを待つノードの鍵(来た順)と、印を付けたノードの鍵。 */
+  #uploads: string[] = [];
+  readonly #uploaded = new Set<string>();
   #time = 0;
   #active = false;
 
@@ -80,6 +90,7 @@ export class CloudView {
 
   setSummary(summary: BundleSummary): void {
     this.reset();
+    this.#spots = summary.panoramas.filter((p) => !p.hidden).map((p) => ({ dataset: p.dataset, position: p.position }));
     for (const ds of summary.datasets) {
       const g = new Group();
       const r = ds.rotation;
@@ -103,6 +114,7 @@ export class CloudView {
       nodes: new Map(prepared.nodes.map((n) => [n.name, n.points])),
     });
     this.#rootSpacing.set(dataset, prepared.spacing);
+    this.#weightsEye = null;
   }
 
   get preparedCount(): number {
@@ -169,18 +181,56 @@ export class CloudView {
   update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     if (!this.#active) return;
     const trees = [...this.#trees.values()].filter((t) => !this.#failed.has(t.dataset));
-    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#clip, this.#crop?.box ?? null);
+    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#clip, this.#crop?.box ?? null, this.#datasetWeights(camera));
     const selectedKeys = new Set(this.#selected.map((s) => key(s.dataset, s.name)));
     this.#time++;
     this.#cache.touch(selectedKeys, this.#time);
     this.#cancelLoads((k) => !selectedKeys.has(k));
-    for (const n of this.#cache.values()) n.value.visible = selectedKeys.has(n.key);
-    for (const removed of this.#cache.evict(this.#budget, selectedKeys)) this.#disposePoints(removed.value);
+    for (const n of this.#cache.values()) n.value.visible = selectedKeys.has(n.key) && this.#uploaded.has(n.key);
+    for (const removed of this.#cache.evict(this.#budget, selectedKeys)) this.#disposeNode(removed.key, removed.value);
     this.#applySpacings();
     this.#pump();
     this.#stats();
   }
 
+  /** データセットの重み: オルソは null(全部 1)。パースペクティブはカメラの位置が前に求めたときと変わったときだけ求め直す(§5.14)。 */
+  #datasetWeights(camera: PerspectiveCamera | OrthographicCamera): Map<number, number> | null {
+    if (camera instanceof OrthographicCamera) {
+      this.#weightsEye = null;
+      return null;
+    }
+    const eye = camera.getWorldPosition(new Vector3());
+    if (this.#weights === null || this.#weightsEye === null || !this.#weightsEye.equals(eye)) {
+      this.#weights = datasetWeights([eye.x, eye.y, eye.z], this.#spots, [...this.#trees.keys()]);
+      this.#weightsEye = eye;
+    }
+    return this.#weights;
+  }
+
+  /**
+   * 描くたびに直前に呼ぶ: 載せる列の先頭から MAX_NODE_UPLOADS ノードに描ける印を付け、今選んでいるものを見せる。
+   * 列が残れば次の描画を求める(§5.14)。印を付けた数を返す。
+   */
+  flushUploads(): number {
+    if (this.#uploads.length === 0) return 0;
+    const batch = this.#uploads.splice(0, MAX_NODE_UPLOADS);
+    const selectedKeys = new Set(this.#selected.map((s) => key(s.dataset, s.name)));
+    for (const k of batch) {
+      const n = this.#cache.get(k);
+      if (n === undefined) continue;
+      this.#uploaded.add(k);
+      n.value.visible = this.#active && selectedKeys.has(k);
+    }
+    this.#applySpacings();
+    this.#stats();
+    if (this.#uploads.length > 0) this.#events.changed();
+    return batch.length;
+  }
+
+  /** 載せる列に待っているノードの数(試験と状態の確かめ用)。 */
+  get pendingUploads(): number {
+    return this.#uploads.length;
+  }
   /** 描いているノード(選ばれて読み込み済み)の名前から、各ノードの材質の点の間隔を求め直す(§5.14)。 */
   #applySpacings(): void {
     const drawn = new Map<number, Map<string, Points>>();
@@ -224,8 +274,8 @@ export class CloudView {
             points.name = k;
             group.add(points);
             this.#cache.add(k, data.points, points, this.#time);
-            points.visible = this.#selected.some((x) => key(x.dataset, x.name) === k);
-            this.#applySpacings();
+            points.visible = false;
+            this.#uploads.push(k);
           },
           (error: unknown) => {
             if (isAborted(error)) return;
@@ -245,7 +295,7 @@ export class CloudView {
     if (this.#failed.has(dataset)) return;
     this.#failed.add(dataset);
     this.#cancelLoads((k) => k.startsWith(`${dataset}/`));
-    for (const n of this.#cache.removeWhere((n) => n.key.startsWith(`${dataset}/`))) this.#disposePoints(n.value);
+    for (const n of this.#cache.removeWhere((n) => n.key.startsWith(`${dataset}/`))) this.#disposeNode(n.key, n.value);
     this.#events.failed(dataset, error);
   }
 
@@ -266,6 +316,13 @@ export class CloudView {
     let drawn = 0;
     for (const n of this.#cache.values()) if (n.value.visible) drawn += n.points;
     this.#events.stats(drawn, this.#loading.size);
+  }
+
+  #disposeNode(k: string, points: Points): void {
+    this.#uploaded.delete(k);
+    const i = this.#uploads.indexOf(k);
+    if (i >= 0) this.#uploads.splice(i, 1);
+    this.#disposePoints(points);
   }
 
   #disposePoints(points: Points): void {
@@ -330,6 +387,10 @@ export class CloudView {
   reset(): void {
     this.#cancelLoads(() => true);
     for (const n of this.#cache.clear()) this.#disposePoints(n.value);
+    this.#uploads = [];
+    this.#uploaded.clear();
+    this.#weights = null;
+    this.#weightsEye = null;
     for (const g of this.#groups.values()) g.removeFromParent();
     this.#groups.clear();
     this.#trees.clear();
@@ -343,4 +404,9 @@ export class CloudView {
 export function siteMatrix(rotation: readonly number[], translation: readonly number[]): Matrix4 {
   const r = rotation;
   return new Matrix4().set(r[0]!, r[1]!, r[2]!, translation[0]!, r[3]!, r[4]!, r[5]!, translation[1]!, r[6]!, r[7]!, r[8]!, translation[2]!, 0, 0, 0, 1);
+}
+
+/** 描いた後の GL のエラーが OUT_OF_MEMORY か(GPU のメモリが足りずバッファを作れなかった。§5.14)。 */
+export function gpuOutOfMemory(gl: Pick<WebGLRenderingContext, 'getError' | 'OUT_OF_MEMORY'>): boolean {
+  return gl.getError() === gl.OUT_OF_MEMORY;
 }

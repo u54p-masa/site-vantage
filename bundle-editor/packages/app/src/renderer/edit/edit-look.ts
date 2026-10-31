@@ -62,6 +62,18 @@ export const DRAFT_LOOK = {
  */
 export const FRAME_LOOK = { color: 0xffd400, width: 3, outlineColor: 0x202124, outlineWidth: 6 } as const;
 
+/**
+ * ボリュームの見た目(機能設計 §2.19 の見た目の表)。辺は選択中 3 px・ほかは 2 px の線で、点群の裏に隠れる所は同じ色・同じ太さの点線
+ * (線と隙間の長さは px)。不透明度は選択中とカーソルを載せたときが bold、ほかが other。面は選択中だけ faceOpacity で塗る。
+ */
+export const VOLUME_LOOK = { selectedWidth: 3, otherWidth: 2, boldOpacity: 1, otherOpacity: 0.7, faceOpacity: 0.3, dashPx: 6, gapPx: 4 } as const;
+
+/**
+ * 点群の裏の判定(詳細設計 §4.43)。点群の深度を周りへ広げる半径(画面の px。画素比を掛けて丸め、maxSpreadPx の描画先の px で挟む)と、
+ * 比べる余裕(点群の奥行きの marginRel 倍と marginMinM m の大きいほう)。実物レビューで直す値。
+ */
+export const CLOUD_HIDE = { spreadPx: 3, maxSpreadPx: 8, marginRel: 0.015, marginMinM: 0.02 } as const;
+
 /** 回転の案内の円(紫の破線、太さ 2 px)。 */
 export const GUIDE_LOOK = { color: EDIT_COLORS.rotate, width: 2, dashPx: 8, gapPx: 6 } as const;
 

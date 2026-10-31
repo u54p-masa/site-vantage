@@ -2,7 +2,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { AppInfoService } from '../services/app-info.service.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
-import { CloudSettings } from '../services/cloud-settings.service.ts';
+import { CloudSettings, budgetLabel } from '../services/cloud-settings.service.ts';
 import { DatasetStyleService } from '../services/dataset-style.service.ts';
 import { ErrorMessageService } from '../services/error-message.service.ts';
 import { FloorService } from '../services/floor.service.ts';
@@ -24,6 +24,7 @@ import { EditToolbar } from './edit-toolbar.ts';
 import { CloudViewService } from '../services/cloud-view.service.ts';
 import { ViewBar } from './view-bar.ts';
 import { EditViewRef } from './edit-view-ref.ts';
+import { BusyClock } from './busy-clock.ts';
 
 @Component({
   selector: 'be-viewport',
@@ -39,7 +40,8 @@ import { EditViewRef } from './edit-view-ref.ts';
     @if (session.summary() !== null) {
       <be-edit-toolbar />
       @if (preview.busy()) {
-        <div class="badge" data-testid="preview-busy">{{ i18n.t('edit.previewBusy') }}</div>
+        <!-- 上端の中央(左上の見せ方の切り替えとパノラマの名前の行の下)に強調色の地で、回る印と経過の秒数を添える(詳細設計 §4.22)。 -->
+        <div class="badge" data-testid="preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.previewBusy', { seconds: busyClock.seconds() }) }}</div>
       }
     }
     @if (message(); as m) {
@@ -101,7 +103,7 @@ import { EditViewRef } from './edit-view-ref.ts';
           <label>{{ i18n.t('cloud.budget') }}
             <select data-testid="cloud-budget" (change)="setBudget($event)">
               @for (b of settings.budgetOptions; track b) {
-                <option [value]="b" [selected]="b === settings.budget()">{{ i18n.t('cloud.budgetOption', { count: b / 10000 }) }}</option>
+                <option [value]="b" [selected]="b === settings.budget()">{{ i18n.t(budgetLabel(b).key, { count: budgetLabel(b).count }) }}</option>
               }
             </select>
           </label>
@@ -118,7 +120,12 @@ import { EditViewRef } from './edit-view-ref.ts';
     .app-version { color: var(--muted); font-size: 11px; }
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; }
-    .badge { position: absolute; right: 8px; top: 8px; padding: 2px 8px; background: rgba(30, 31, 34, 0.85); border-radius: 3px; }
+    .badge { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;
+      padding: 4px 12px; background: var(--accent); color: #fff; border-radius: 4px; font-weight: 600; white-space: nowrap; pointer-events: none;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+    .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: be-spin 0.8s linear infinite; }
+    @keyframes be-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
     .value-label { position: absolute; padding: 1px 6px; background: #ffffff; color: #333333; border-radius: 3px; font-size: 12px;
       pointer-events: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
@@ -139,6 +146,8 @@ export class Viewport implements OnDestroy {
   protected readonly nav = inject(NavigationService);
   protected readonly session = inject(BundleSession);
   protected readonly settings = inject(CloudSettings);
+  /** 上限の選び口の表示(詳細設計 §5.14)。 */
+  protected readonly budgetLabel = budgetLabel;
   readonly #floors = inject(FloorService);
   readonly #cloudView = inject(CloudViewService);
   readonly #style = inject(DatasetStyleService);
@@ -147,6 +156,8 @@ export class Viewport implements OnDestroy {
   readonly #edit = inject(EditStore);
   readonly #overlay = inject(OverlayService);
   protected readonly preview = inject(PreviewService);
+  /** プレビューを作っている間の経過の秒数(札に出す)。 */
+  protected readonly busyClock = new BusyClock();
   readonly #ref = inject(EditViewRef);
   readonly #sink = inject(PREVIEW_SINK);
   #worker: Worker | null = null;
@@ -245,6 +256,11 @@ export class Viewport implements OnDestroy {
       this.#controller.attachEdit({ edit: this.#edit, overlay: this.#overlay, preview: this.preview, hoverId: () => this.#ref.hoverId(), valueLabel: (label) => this.valueLabel.set(label) });
       this.#ref.controller = this.#controller;
       this.#sink.sink = this.#controller.previewSink();
+    });
+    // プレビューを作っている間だけ経過の秒数を数える(詳細設計 §4.22)。
+    effect(() => {
+      const busy = this.preview.busy();
+      untracked(() => this.busyClock.set(busy));
     });
     // 編集の層を描き直す(値・選択・下書き・重ね表示・表示・プレビュー・カーソルを載せたマスク)。
     effect(() => {
@@ -351,6 +367,7 @@ export class Viewport implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.busyClock.dispose();
     this.#worker?.terminate();
     this.#ref.controller = null;
     this.#sink.sink = null;

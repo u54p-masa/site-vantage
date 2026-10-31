@@ -1,10 +1,11 @@
-// 道具の列と知らせの行(機能設計 §2.17・§2.19・§2.21・§2.21.1)。表示ごとの道具と、点の強調・ぼかしのプレビューの切り替え、
+// 道具の列と知らせの行(機能設計 §2.17・§2.19・§2.21・§2.21.1)。表示ごとの道具と、点の強調・ぼかしのプレビューの切り替え(作っている間は右に回る印。詳細設計 §4.22)、
 // パノラマ表示ではその右にぼかしの設定(PanoBlurSettings。詳細設計 §4.41)。
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { EditStore, type EditTool } from '../services/edit-store.service.ts';
 import { ExportSession, nodeShortText } from '../services/export-session.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
+import { PreviewService } from '../services/preview.service.ts';
 import { PanoBlurSettings } from './pano-blur-settings.ts';
 
 const TOOLS: Record<'pano' | 'cloud', readonly { readonly tool: EditTool; readonly key: string }[]> = {
@@ -44,6 +45,9 @@ const NOTICE_KEYS = { selfIntersect: 'edit.rejectSelfIntersect', pole: 'edit.rej
         <label [title]="previewDisabled() ? previewHint() : ''">
           <input type="checkbox" data-testid="toggle-preview" [disabled]="previewDisabled()" [checked]="edit.preview()" (change)="edit.preview.set(!edit.preview())" />{{ i18n.t('edit.preview') }}
         </label>
+        @if (preview.busy()) {
+          <span class="spin" data-testid="preview-busy-spin" aria-hidden="true"></span>
+        }
         <span class="sep"></span>
         <be-pano-blur-settings />
       }
@@ -57,6 +61,9 @@ const NOTICE_KEYS = { selfIntersect: 'edit.rejectSelfIntersect', pole: 'edit.rej
     .sep { width: 8px; }
     .notice { padding: 3px 8px; background: rgba(60, 30, 30, 0.9); color: var(--warn); border-radius: 3px; }
     label { display: flex; gap: 4px; align-items: center; }
+    .spin { width: 10px; height: 10px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: be-spin 0.8s linear infinite; }
+    @keyframes be-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
   `,
 })
 export class EditToolbar {
@@ -64,6 +71,7 @@ export class EditToolbar {
   protected readonly nav = inject(NavigationService);
   protected readonly edit = inject(EditStore);
   readonly #export = inject(ExportSession);
+  protected readonly preview = inject(PreviewService);
   protected readonly tools = computed(() => TOOLS[this.nav.mode()]);
   /** 右下の段・点群の設定の表示(view-corner)と重ならない幅。幅が足りなければ道具の行は折り返す(機能設計 §2.21.1)。null は制限なし。 */
   protected readonly maxWidth = signal<number | null>(null);

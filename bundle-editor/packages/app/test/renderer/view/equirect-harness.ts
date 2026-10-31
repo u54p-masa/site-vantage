@@ -39,7 +39,7 @@ class FakeCanvas extends EventTarget {
 }
 
 type FakeRenderer = Pick<WebGLRenderer, 'getPixelRatio' | 'setClearColor'> & { readonly domElement: FakeCanvas };
-type FakeEngine = Pick<ViewEngine, 'scene' | 'cameras' | 'camera' | 'width' | 'height' | 'onBeforeRender' | 'beforeEachRender' | 'requestRender' | 'setDraw'> & { readonly renderer: FakeRenderer };
+type FakeEngine = Pick<ViewEngine, 'scene' | 'cameras' | 'camera' | 'width' | 'height' | 'onBeforeRender' | 'beforeEachRender' | 'requestRender' | 'setDraw' | 'setDepthOverlay'> & { readonly renderer: FakeRenderer };
 
 /** M6 の最下段のタイルの幅(段 L の幅は 128 × 2^L)。 */
 export const M6_BOTTOM = 128;
@@ -125,6 +125,7 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     },
     requestRender: () => undefined,
     setDraw: (fn) => void draws.push(fn),
+    setDepthOverlay: () => undefined,
     renderer: { domElement: canvas, getPixelRatio: () => 1, setClearColor: () => undefined },
   };
   // 読み取りプロセス: 要求を記録し、試験が応答を返す。

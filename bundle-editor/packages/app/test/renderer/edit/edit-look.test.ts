@@ -1,9 +1,9 @@
-// renderer/edit/edit-look.ts(詳細設計 §1.8・§3.16・§4.26。test-unit/app-edit-draft.yml の UT-713・UT-714・UT-W222)。
+// renderer/edit/edit-look.ts(詳細設計 §1.8・§3.16・§4.26。test-unit/app-edit-draft.yml の UT-713・UT-714・UT-W222、app-volume-occlusion.yml の UT-940)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Volume } from '@bundle-editor/core/geometry';
-import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, dragValueLabel } from '../../../src/renderer/edit/edit-look.ts';
+import { CLOUD_HIDE, DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, VOLUME_LOOK, dragValueLabel } from '../../../src/renderer/edit/edit-look.ts';
 import type { Handle } from '../../../src/renderer/edit/handles.ts';
 import { A, M, t } from './fixtures.ts';
 
@@ -98,5 +98,12 @@ describe('UT-W307 枠の見た目は edit-look.ts が持ち、黄の 3 px の線
     expect(g).toBeGreaterThan(b);
     expect(FRAME_LOOK.outlineWidth).toBeGreaterThan(3);
     expect(luma(FRAME_LOOK.outlineColor)).toBeLessThan(luma(FRAME_LOOK.color));
+  });
+});
+
+describe('UT-940 ボリュームの見た目の表と点群の裏の判定の値は edit-look.ts が持ち、機能設計 §2.19 と詳細設計 §4.43 の値と完全一致(test-unit/app-volume-occlusion.yml)', () => {
+  it('UT-940 1・2', () => {
+    expect(VOLUME_LOOK).toEqual({ selectedWidth: 3, otherWidth: 2, boldOpacity: 1, otherOpacity: 0.7, faceOpacity: 0.3, dashPx: 6, gapPx: 4 });
+    expect(CLOUD_HIDE).toEqual({ spreadPx: 3, maxSpreadPx: 8, marginRel: 0.015, marginMinM: 0.02 });
   });
 });

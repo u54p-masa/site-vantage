@@ -16,21 +16,39 @@ import { NavigationService } from '../services/navigation.service.ts';
       <div class="empty" data-testid="mask-empty">{{ i18n.t('maskList.empty') }}</div>
     }
     @for (item of items(); track item.id) {
-      <button
+      <div
         class="item"
+        role="button"
+        tabindex="0"
         [attr.data-testid]="'mask-' + item.id"
         [attr.title]="item.tooltip"
         [class.selected]="edit.selection()?.id === item.id"
         (click)="choose.emit(item.id)"
         (dblclick)="jump.emit(item.id)"
+        (keydown.enter)="choose.emit(item.id)"
+        (keydown.space)="$event.preventDefault(); choose.emit(item.id)"
         (mouseenter)="hover.emit(item.id)"
         (mouseleave)="hover.emit(null)"
       >
         <span class="kind">{{ item.kind === 'volume' ? i18n.t('maskList.kindVolume') : i18n.t('maskList.kindMask2d') }}</span>
         <span class="name">{{ item.name }}</span>
         <span class="process">{{ item.process }}</span>
+        <button
+          class="remove"
+          [attr.data-testid]="'mask-remove-' + item.id"
+          [title]="i18n.t('maskList.remove')"
+          [attr.aria-label]="i18n.t('maskList.remove')"
+          [disabled]="edit.readOnly()"
+          (click)="$event.stopPropagation(); remove.emit(item.id)"
+          (dblclick)="$event.stopPropagation()"
+          (keydown)="$event.stopPropagation()"
+        >
+          <svg class="trash" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 6.5v5M9.5 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
         <span class="range">{{ item.range }}</span>
-      </button>
+      </div>
     }
     <div class="add">
       <button data-testid="add-volume" [disabled]="!canEdit()" (click)="addVolume()">{{ i18n.t('maskList.addVolume') }}</button>
@@ -41,14 +59,20 @@ import { NavigationService } from '../services/navigation.service.ts';
     :host { display: block; overflow: auto; }
     .title { padding: 8px 10px; color: var(--muted); font-weight: 600; }
     .empty { padding: 4px 10px; color: var(--muted); }
-    /* 1 件 2 行: 種類・名前・処理 / 効く範囲(機能設計 §2.22)。長い文字は省略し、範囲の全文はツールチップに出す。 */
-    .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'kind name process' 'kind range range'; align-items: baseline; gap: 0 8px; width: 100%; border: none; border-radius: 0; background: transparent; text-align: left; padding: 4px 10px; }
+    /* 1 件 2 行: 種類・名前・処理・削除のボタン / 効く範囲(機能設計 §2.22)。長い文字は省略し、範囲の全文はツールチップに出す。
+       行は中に削除のボタンを持つので button にせず div[role=button] にする(詳細設計 §4.22)。 */
+    .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: 'kind name process remove' 'kind range range range'; align-items: baseline; gap: 0 8px; width: 100%; box-sizing: border-box; cursor: pointer; user-select: none; text-align: left; padding: 4px 10px; }
+    .item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
     .item:hover { background: var(--panel-2); }
     .item.selected { background: var(--accent); color: #fff; }
     .kind { grid-area: kind; color: var(--muted); font-size: 11px; }
     .name { grid-area: name; }
     .process { grid-area: process; }
     .range { grid-area: range; }
+    /* 削除のボタンはカーソルを載せた項目と選択中の項目にだけ見せる。隠すときも列の幅は保つ。 */
+    .remove { grid-area: remove; visibility: hidden; align-self: center; display: flex; border: none; background: transparent; padding: 2px; color: inherit; cursor: pointer; }
+    .item:hover .remove, .item.selected .remove { visibility: visible; }
+    .remove:disabled { opacity: 0.4; cursor: default; }
     .name, .range { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .process, .range { font-size: 11px; color: var(--muted); white-space: nowrap; }
     .item.selected .process, .item.selected .range, .item.selected .kind { color: #fff; }
@@ -61,10 +85,12 @@ export class MaskListPanel {
   readonly #nav = inject(NavigationService);
   readonly #session = inject(BundleSession);
   readonly #hits = inject(HitCountService);
-  /** クリックで選ぶ・ダブルクリックで移る(§2.22)。どちらも項目の id。 */
+  /** クリック(と Enter・Space)で選ぶ・ダブルクリックで移る(§2.22)。どちらも項目の id。 */
   readonly choose = output<string>();
   readonly jump = output<string>();
   readonly hover = output<string | null>();
+  /** 削除のボタン: 項目の id(§2.22)。行へは伝えない。 */
+  readonly remove = output<string>();
   protected readonly canEdit = computed(() => this.#session.summary() !== null && !this.edit.readOnly());
   protected readonly items = computed(() => {
     const value = this.edit.value();

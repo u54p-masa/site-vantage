@@ -27,6 +27,7 @@ import type { NumberLabelLayer } from '../../../src/renderer/view/number-label-l
 import type { DatasetStyleService } from '../../../src/renderer/services/dataset-style.service.ts';
 import { ViewController } from '../../../src/renderer/view/view-controller.ts';
 import { ViewCameras, type ViewEngine } from '../../../src/renderer/view/view-engine.ts';
+import type { DepthOverlay } from '../../../src/renderer/view/cloud-depth.ts';
 import { fakeProjectDeps } from '../services/fakes.ts';
 
 /** canvas の偽物(ViewController が使う口だけ。実物の HTMLCanvasElement にある口)。 */
@@ -45,7 +46,7 @@ export const W = 300;
 export const H = 200;
 
 type FakeRenderer = Pick<WebGLRenderer, 'getPixelRatio' | 'setClearColor'> & { readonly domElement: FakeCanvas };
-type FakeEngine = Pick<ViewEngine, 'scene' | 'cameras' | 'camera' | 'width' | 'height' | 'onBeforeRender' | 'beforeEachRender' | 'requestRender' | 'setDraw'> & { readonly renderer: FakeRenderer };
+type FakeEngine = Pick<ViewEngine, 'scene' | 'cameras' | 'camera' | 'width' | 'height' | 'onBeforeRender' | 'beforeEachRender' | 'requestRender' | 'setDraw' | 'setDepthOverlay'> & { readonly renderer: FakeRenderer };
 
 /** 地点の要約(cam_head = position、footprint は z 0 の真下)。 */
 export function pano(key: string, position: Vec3, extra: Partial<SummaryPanorama> = {}): SummaryPanorama {
@@ -77,6 +78,8 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const canvas = new FakeCanvas();
   const cameras = new ViewCameras();
   cameras.resize(W, H);
+  /** setDepthOverlay に渡した層と点群表示かの問い(呼んだ順。null は外した)。 */
+  const depthOverlays: ({ readonly layer: DepthOverlay; readonly cloud: () => boolean } | null)[] = [];
   const engine: FakeEngine = {
     scene: new Scene(),
     cameras,
@@ -95,6 +98,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     },
     requestRender: () => void renders++,
     setDraw: () => undefined,
+    setDepthOverlay: (layer, cloud) => void depthOverlays.push(layer === null ? null : { layer, cloud: cloud ?? (() => false) }),
     renderer: { domElement: canvas, getPixelRatio: () => 1, setClearColor: () => undefined },
   };
   // 読み取りプロセス: 要求を記録し、応答はしない(保留のまま)。
@@ -196,6 +200,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     cropVisible,
     canvas,
     engine,
+    depthOverlays,
     win,
     picks,
     get renders() {

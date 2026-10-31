@@ -31,7 +31,7 @@ export interface PreviewDeps {
 export class PreviewService {
   readonly #deps: PreviewDeps;
   readonly enabled = signal(false);
-  /** 作っている間(ビューの右上に出す)。 */
+  /** 作っている間(ビューの上端の中央に札を出す。詳細設計 §4.22)。 */
   readonly busy = signal(false);
   readonly error = signal<ProtocolError | null>(null);
   #pano: string | null = null;

@@ -25,3 +25,26 @@ describe('UT-492 読み込み済みで選ばれていないノードは、点の
     expect([c.has('X'), c.totalPoints]).toEqual([false, 150]);
   });
 });
+
+describe('UT-964 点の合計が上限の 2 倍を超えたら、選ばれていないノードのうち時刻の最も古いものを子孫ごと捨て、2 倍以下になるまで繰り返す', () => {
+  it('UT-964 a・b', () => {
+    const cache = new NodeCache<null>();
+    const rows: [string, number, number][] = [
+      ['1/r', 30, 1],
+      ['10/r', 20, 9],
+      ['0/r', 10, 2],
+      ['0/r0', 40, 6],
+      ['0/r01', 30, 6],
+      ['0/r1', 50, 3],
+      ['2/r', 60, 8],
+    ];
+    for (const [k, points, time] of rows) cache.add(k, points, null, time);
+    expect(cache.totalPoints).toBe(240);
+    // a. 上限 60(2 倍 120)・2/r を選んでいる: 1/r(10/r は子孫でない)→ 0/r とその子孫
+    expect(new Set(cache.evict(60, new Set(['2/r'])).map((n) => n.key))).toEqual(new Set(['1/r', '0/r', '0/r0', '0/r01', '0/r1']));
+    expect(new Set([...cache.values()].map((n) => n.key))).toEqual(new Set(['10/r', '2/r']));
+    expect(cache.totalPoints).toBe(80);
+    // b. 2 倍ちょうど(上限 40)は捨てない
+    expect(cache.evict(40, new Set())).toEqual([]);
+  });
+});

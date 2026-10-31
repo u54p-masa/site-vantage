@@ -207,7 +207,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
-      cloudPrepare の spacing 1 のデータセットを点群表示にし、LodSelector は {r, r0, r00} を返す偽物で呼ばれた引数を記録する。a. r・r0 の読み込みが済む b. r00 の読み込みが済む c. 別をアダプティブ・固定の px を 4 にする d. 選択を F2 にし、続けて全階にする
+      cloudPrepare の spacing 1 のデータセットを点群表示にし、LodSelector は {r, r0, r00} を返す偽物で呼ばれた引数を記録する。a. r・r0 の読み込みが済んで、描く前の flushUploads で描ける印を付ける b. r00 の読み込みが済んで、同じく印を付ける c. 別をアダプティブ・固定の px を 4 にする d. 選択を F2 にし、続けて全階にする
     expected: |-
       1. a の s は r 0.5・r0 0.5。b の後は r・r0・r00 とも 0.25(固定のままでも書き換える)。
       2. c は共有の uniform の別と固定の px を書き換えて描き直しを求め、LodSelector を呼ばず、材質を作り直さない。

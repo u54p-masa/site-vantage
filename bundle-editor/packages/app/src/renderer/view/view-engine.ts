@@ -1,5 +1,6 @@
-// WebGL・シーン・カメラ・描く時機(詳細設計 §4.23)。変化があったときとフェードの間だけ描く。
+// WebGL・シーン・カメラ・描く時機(詳細設計 §4.23)。変化があったときとフェードの間だけ描く。点群表示の描き方は cloud-depth.ts(§5.38)。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、タイルの画素と点の色をそのまま出す。
+import { CloudDepthPass, type DepthOverlay } from './cloud-depth.ts';
 import { ColorManagement, LinearSRGBColorSpace, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer, Color } from 'three';
 
 ColorManagement.enabled = false;
@@ -125,6 +126,8 @@ export class ViewEngine {
   readonly #resize: ResizeObserver;
   /** 描く関数の差し替え口(null は透視のシーンを描く。正距円筒の表示の間は平面の描き方。詳細設計 §4.39)。 */
   #draw: (() => void) | null = null;
+  /** 透視のシーンの描き方(点群表示では点群の深度を取ってから編集の層を描く。詳細設計 §5.38)。 */
+  readonly #depthPass = new CloudDepthPass();
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -134,7 +137,7 @@ export class ViewEngine {
     this.scene.background = new Color(0x2b2d31);
     this.#frames = new FrameScheduler(
       { request: (callback) => requestAnimationFrame(callback), cancel: (handle) => cancelAnimationFrame(handle) },
-      () => (this.#draw === null ? this.renderer.render(this.scene, this.camera) : this.#draw()),
+      () => (this.#draw === null ? this.#depthPass.render(this.renderer, this.scene, this.camera) : this.#draw()),
     );
     // コンテキストが戻ったら描き直す(テクスチャは three が載せ直す)。
     canvas.addEventListener('webglcontextrestored', () => this.requestRender());
@@ -172,6 +175,12 @@ export class ViewEngine {
     this.requestRender();
   }
 
+  /** 点群の深度を渡す編集の層と、点群表示かの問い(詳細設計 §5.38。null で外す)。 */
+  setDepthOverlay(layer: DepthOverlay | null, cloud: () => boolean = () => false): void {
+    this.#depthPass.setOverlay(layer, cloud);
+    this.requestRender();
+  }
+
   /** 描く前に呼ぶ関数(真を返す間は次のフレームも描く)。 */
   onBeforeRender(fn: (now: number) => boolean): () => void {
     return this.#frames.onBeforeRender(fn);
@@ -189,6 +198,7 @@ export class ViewEngine {
   dispose(): void {
     this.#frames.dispose();
     this.#resize.disconnect();
+    this.#depthPass.dispose();
     this.renderer.dispose();
   }
 }

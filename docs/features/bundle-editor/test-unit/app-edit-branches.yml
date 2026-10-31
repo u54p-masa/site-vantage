@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定の分岐の網羅: renderer/edit の値の操作・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素と、編集のサービス(数え上げ・編集の状態・プレビュー・書き出しの状態)と view の床の点・ポインタの残りの枝 UT-W170〜UT-W179・UT-W190・UT-W191、プレビューの差し替え口と段の読み込みの取り合い UT-920〜UT-923、マスクの一覧のクリックとダブルクリック UT-925〜UT-927。詳細設計 §2.11・§2.12・§4.22・§4.26・§4.27・§5.19〜§5.26)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る(UT-920〜UT-923 は帯 UT-920〜UT-924 から、UT-925〜UT-927 は帯 UT-925〜UT-929 から)。
+# test-unit.yml の分割パーツ(アプリの編集のうちレンダラの画面を持たない判定の分岐の網羅: renderer/edit の値の操作・置く・ハンドル・一覧・書き出しのダイアログの値・2D マスクの画素と、編集のサービス(数え上げ・編集の状態・プレビュー・書き出しの状態)と view の床の点・ポインタの残りの枝 UT-W170〜UT-W179・UT-W190・UT-W191、プレビューの差し替え口と段の読み込みの取り合い UT-920〜UT-923、マスクの一覧のクリックとダブルクリック UT-925〜UT-927、マスクの一覧の削除のボタン UT-990〜UT-994、プレビューの作成中の札と回る印 UT-935〜UT-939。詳細設計 §2.11・§2.12・§4.22・§4.26・§4.27・§5.19〜§5.26)。番号は app-edit.yml の帯(UT-600〜UT-639 / UT-W165〜UT-W179・UT-W190〜UT-W199)から採る(UT-920〜UT-923 は帯 UT-920〜UT-924 から、UT-925〜UT-927 は帯 UT-925〜UT-929 から、UT-990〜UT-994 は帯 UT-990〜UT-994 から、UT-935〜UT-939 は帯 UT-935〜UT-939 から)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 前提・基準の値 V0・偽物の渡し方は app-edit.yml の冒頭と同じ。期待は試験の中で作った入力と、その入力から手で決めた値(または同じ関数に別の入力を通した値)との差で書く。
 cases:
@@ -261,6 +261,172 @@ cases:
     expected: |-
       1. a は (click)="choose.emit(item.id)" と (dblclick)="jump.emit(item.id)" を持つ。
       2. b は (choose)="choose($event)" と (jump)="jump($event)" を持つ。
+
+  - id: UT-990
+    type: blackbox
+    title: "一覧の削除のボタンを押すとそのマスクを確かめずに消し、取り消しで戻せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/mask-panel.ts MaskPanel の remove"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      UT-925 と同じ値・要約・偽物。a. ボリューム A を消す b. 2D マスク M を消す c. b の後に取り消す
+    expected: |-
+      1. a の後の値の volumes に A が無く、B は残る。masks2d は変わらない。
+      2. b の後の値の masks2d に M が無い。
+      3. c の後の値の masks2d に M が戻り、volumes に A は無いまま。
+
+  - id: UT-991
+    type: blackbox
+    title: "一覧の削除のボタンで他の項目を消しても選択は変わらず、表示と視点は動かさない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/mask-panel.ts MaskPanel の remove"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      UT-925 と同じ値・要約・偽物。a. B を選んだ後に M を消す b. その後に選択中の B を消す c. 値に無い X を消す
+    expected: |-
+      1. a の後も B が選択中。
+      2. b の後は選択が無い。
+      3. c は値を変えない(ProjectStore.setValue を呼ばない)。
+      4. a〜c のどれも focusVolume・lookAtLatLon を呼ばない。
+
+  - id: UT-992
+    type: blackbox
+    title: "読むだけのときは一覧の削除のボタンを押せず、押しても消さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/mask-list-panel.ts の削除のボタン・mask-panel.ts MaskPanel の remove"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      a. mask-list-panel.ts の削除のボタン(mask-remove-<id>)の開きタグの原文 b. EditStore.readOnly を真にして A を消す
+    expected: |-
+      1. a は [disabled]="edit.readOnly()" を持つ。
+      2. b の後の値に A が残り、ProjectStore.setValue を呼ばない。
+
+  - id: UT-993
+    type: blackbox
+    title: "一覧の削除のボタンはクリック・ダブルクリック・キーを行へ伝えずに remove を出し、マスクの枠は remove へつなぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/mask-list-panel.ts・mask-panel.ts のテンプレート"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      a. mask-list-panel.ts の削除のボタン(mask-remove-<id>)の開きタグの原文 b. mask-panel.ts の be-mask-list-panel の開きタグの原文 c. mask-list-panel.ts の原文の中の行と削除のボタンの位置
+    expected: |-
+      1. a は (click)="$event.stopPropagation(); remove.emit(item.id)" と (dblclick)="$event.stopPropagation()" と (keydown)="$event.stopPropagation()" を持ち、title と aria-label を maskList.remove から取り、印は直後の svg(class="trash")。
+      2. b は (remove)="remove($event)" を持つ。
+      3. c の削除のボタンは行(mask-<id>)の開きタグより後、一覧の下の追加のボタン(add-volume)より前にある(行の中に置く)。
+
+  - id: UT-994
+    type: blackbox
+    title: "一覧の行は button を入れ子にしない形でキーでも選べ、削除のボタンはカーソルを載せた項目と選択中の項目にだけ見える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/mask-list-panel.ts のテンプレートとスタイル"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: |-
+      a. mask-list-panel.ts の項目の行(mask-<id>)の開きタグの原文 b. mask-list-panel.ts のスタイルの原文
+    expected: |-
+      1. a は div で、role="button" と tabindex="0" を持ち、(keydown.enter)="choose.emit(item.id)" と (keydown.space) で choose を出す。
+      2. b の .remove は visibility: hidden で、.item:hover .remove と .item.selected .remove で visibility: visible になる。
+      3. b の 1 行目のグリッドの並びは 'kind name process remove'、2 行目は 'kind range range range'。
+
+  - id: UT-935
+    type: blackbox
+    title: "BusyClock は真になった時刻から 1 秒ごとに経過の秒を数え、真が続く間は数え直さず、偽と dispose で止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/busy-clock.ts BusyClock の set・dispose・seconds"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
+    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    implemented: true
+    input: |-
+      setInterval・clearInterval・Date を偽の時計にする。a. 真にして 999 ms・1 ms・1,500 ms 進める b. 真にして 2,000 ms 後にもう一度真にし、1,000 ms 進める c. 真にして 3,000 ms 後に偽にし、5,000 ms 進めてから真にして 1,000 ms 進める d. 走っていないときに偽と dispose を呼び、真にしてから dispose して 3,000 ms 進める
+    expected: |-
+      1. a は真にした直後 0、999 ms で 0、1,000 ms で 1、2,500 ms で 2。
+      2. b はもう一度真にした時点で 2 のまま、その 1,000 ms 後に 3。
+      3. c は偽の後 3 のまま止まり、残るタイマーは 0 本。もう一度真にすると 0 になり、1,000 ms 後に 1。
+      4. d は走っていないときの偽と dispose の後に秒 0・タイマー 0 本。真にするとタイマー 1 本、dispose で 0 本になり、その後に進めても 0 のまま。
+
+  - id: UT-936
+    type: blackbox
+    title: "Viewport の札は busy の間だけ、上端の中央に強調色の地で、回る印と BusyClock の秒数を添えて出し、部品を壊す時に刻みを止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts Viewport のテンプレート・styles・constructor・ngOnDestroy"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
+    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    implemented: true
+    input: |-
+      viewport.ts の原文。a. data-testid="preview-busy" の要素とその条件 b. .badge の規則 c. busy を渡す effect と ngOnDestroy
+    expected: |-
+      1. a は 1 か所だけで、class="badge" を持ち、条件は @if (preview.busy())。同じ行に回る印(class="spin")と i18n.t('edit.previewBusy', { seconds: busyClock.seconds() }) がある。
+      2. b は left: 50%・top: 44px・transform: translateX(-50%)・background: var(--accent) を持ち、right を持たない。
+      3. c は effect の中で preview.busy() を読んで untracked で busyClock.set へ渡し、ngOnDestroy は busyClock.dispose() を呼ぶ。
+
+  - id: UT-937
+    type: blackbox
+    title: "札の文言 edit.previewBusy は辞書にあり、経過の秒数を差し込む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/i18n/ja.json の edit.previewBusy"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
+    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    implemented: true
+    input: |-
+      実物の辞書から edit.previewBusy を seconds = 0 と 12 で引く
+    expected: |-
+      1. 「ぼかしのプレビューを作成中… 0 秒」と「ぼかしのプレビューを作成中… 12 秒」になる。
+
+  - id: UT-938
+    type: blackbox
+    title: "EditToolbar はパノラマ表示の「ぼかしのプレビュー」の右に、busy の間だけ回る印を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/edit-toolbar.ts EditToolbar のテンプレート"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
+    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    implemented: true
+    input: |-
+      edit-toolbar.ts の原文の data-testid="preview-busy-spin" の要素
+    expected: |-
+      1. 1 か所だけで class="spin" を持ち、パノラマ表示の枝(点群表示の条件の @else)の中で、toggle-preview の label の後、be-pano-blur-settings の前にある。
+      2. 条件は @if (preview.busy()) で、部品は PreviewService を preview として注入する。
+
+  - id: UT-939
+    type: blackbox
+    title: "回る印は CSS の回転で描き、prefers-reduced-motion のときは回さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts・edit-toolbar.ts の styles"
+    design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
+    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    implemented: true
+    input: |-
+      viewport.ts と edit-toolbar.ts のそれぞれの原文の styles
+    expected: |-
+      1. どちらも .spin が animation: be-spin 0.8s linear infinite を持ち、@keyframes be-spin で 360deg 回し、@media (prefers-reduced-motion: reduce) で .spin の animation を none にする。
 
   - id: UT-W179
     type: whitebox

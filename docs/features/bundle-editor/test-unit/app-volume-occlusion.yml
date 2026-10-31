@@ -1,0 +1,199 @@
+# test-unit.yml の分割パーツ(点群表示のボリュームの見え方: 見た目の表と判定の値・EditLayer のボリュームの材質と描く順・判定の純関数・GLSL の原文・CloudDepthPass の描画先と描く順・ViewController の配線 UT-940〜UT-951。詳細設計 §1.17・§4.43・§5.38)。帯は UT-940〜UT-959。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: WebGL は使わない。EditLayer は three の Scene に直接作り(edit-icons.ts の canvas は vi.mock で空のテクスチャ)、CloudDepthPass は renderer の口(WebGLRenderer の render・setRenderTarget・getDrawingBufferSize・getPixelRatio・autoClear)を記録する偽物と、描画先を作る関数の差し替えで試す。ViewController は view-harness.ts の偽物で作る。窓の深度は 0〜1、奥行きは m。
+cases:
+  - id: UT-940
+    type: blackbox
+    title: "ボリュームの見た目の表と点群の裏の判定の値は edit-look.ts が持ち、機能設計と詳細設計の値と完全一致"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/edit-look.ts の VOLUME_LOOK・CLOUD_HIDE"
+    design_ref: "detailed-design.md §4.43、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    implemented: true
+    input: |-
+      VOLUME_LOOK と CLOUD_HIDE を読む
+    expected: |-
+      1. VOLUME_LOOK は { selectedWidth 3, otherWidth 2, boldOpacity 1, otherOpacity 0.7, faceOpacity 0.3, dashPx 6, gapPx 4 } と完全一致。
+      2. CLOUD_HIDE は { spreadPx 3, maxSpreadPx 8, marginRel 0.015, marginMinM 0.02 } と完全一致。
+
+  - id: UT-941
+    type: blackbox
+    title: "ボリュームの辺は見える所の実線と裏の所の点線を同じ色・太さで描き、選択中は 3 px と不透明度 0.3 の面、ほかは 2 px で面なし"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/edit-layer.ts EditLayer の update(ボリューム)"
+    design_ref: "detailed-design.md §4.43、functional-design.md §2.19"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    implemented: true
+    input: |-
+      ボリューム A(矩形)で a. 選択中(表示 cloud と pano) b. 選択していない別のボリューム B c. b にカーソルを載せた d. 選択中で形の誤り を update し、group の LineSegments2 と面の Mesh を読む
+    expected: |-
+      1. a は辺が [太さ, 点線か, 不透明度, 色, 差し込み] = [3, 真, 1, 橙, 裏でなければ捨てる] と [3, 偽, 1, 橙, 裏なら捨てる] の 2 つで、面が 1 つ(cloud・pano とも同じ)。b は [2, 真, 0.7, 灰青, 裏でなければ捨てる] と [2, 偽, 0.7, 灰青, 裏なら捨てる] で面なし。c は太さ 2・不透明度 1 の 2 つ。d は 2 つとも赤。
+      2. 面の材質は ShaderMaterial で uColor 橙・uOpacity 0.3・両面・transparent 真・depthTest 偽・depthWrite 偽、原文に「裏なら捨てる」を持つ。辺の材質はどれも transparent 真・depthTest 偽・depthWrite 偽。
+
+  - id: UT-942
+    type: blackbox
+    title: "層の描く順は ボリュームの面 → 裏の点線 → 見える実線 → 2D マスクの輪郭 → 枠 → 置いている途中の図形・案内の円・ハンドル"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-layer.ts の ORDER と EditLayer の update"
+    design_ref: "detailed-design.md §4.43"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    implemented: true
+    input: |-
+      ORDER を読み、選択中のボリューム A・全種のハンドル・回転の案内の円を持つ状態(表示 cloud)を update して各物の renderOrder を読む
+    expected: |-
+      1. ORDER は faces < hiddenEdges < edges < maskOutline < frameOutline、frameOutline と frame の大きいほう < draftLines・guide・draftPoints・handles の小さいほう。
+      2. 描いた物で、面 < 点線の辺の最小、点線の辺の最大 < 実線の辺の最小、実線の辺の最大 < ハンドルと案内の円の最小。
+
+  - id: UT-943
+    type: blackbox
+    title: "窓の深度から奥行きへ: パースペクティブは n·f / (f − z(f − n))、オルソは n + z(f − n)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-depth.ts viewDepth"
+    design_ref: "detailed-design.md §4.43"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. パースペクティブ n 0.1・f 10000 で z 0・1 と、奥行き 0.5・3・30・300 m を逆の式で窓の深度にした値 b. オルソ n −10000・f 10000 で z 0・0.5・1
+    expected: |-
+      1. a は 0.1 m・10000 m と、元の奥行き(相対 1e−6 以内)。
+      2. b は −10000・0・10000。
+
+  - id: UT-944
+    type: blackbox
+    title: "広げた深度は半径 r px の円の中の最小で、円の外と描画先の外の画素は数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts spreadDepth"
+    design_ref: "detailed-design.md §4.43"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      9 × 9 の深度(どこも 1)に 1 画素だけ 0.5 を置き、中心 (4,4)・r 3 で置く画素を a. (7,4) b. (4,1) c. (6,6) d. (7,5) e. (8,4) とする。別に f. (5,4) 0.75 と (4,3) 0.25 の 2 画素 g. r 0 で (5,4) h. r 0 で (4,4) i. 角 (0,0)・(8,8) を中心に r 3
+    expected: |-
+      1. a・b・c(距離 3・3・√8)は 0.5、d(√10)・e(4)は 1。
+      2. f は 0.25、g は 1、h は 0.5、i はどちらも 0.5(描画先の外を読まずに返る)。
+
+  - id: UT-945
+    type: blackbox
+    title: "点群の裏か: 奥行きの差が余裕(奥行きの 1.5% と 0.02 m の大きいほう)を超えたら裏で、ちょうどは裏でない。点が無ければ裏でない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts hideMargin・isBehindCloud"
+    design_ref: "detailed-design.md §4.43"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. 余裕を点群の奥行き 10・1・0.02 ÷ 0.015・−10 m で求める b. パースペクティブ n 0.1・f 10000 で(自分, 点群)の奥行き (10.14, 10)・(10.16, 10)・(1.01, 1)・(1.03, 1)・(5, 10) c. 点群の窓の深度 1・自分 0.999 d. オルソ n −10000・f 10000 で点群 z 0.5 に対し自分の奥行きが 0.03 m・0.01 m 奥
+    expected: |-
+      1. a は 0.15・0.02・0.02・0.15。
+      2. b は 偽・真・偽・真・偽。c は偽。d は真・偽。
+
+  - id: UT-946
+    type: blackbox
+    title: "広げる半径は画面の px × 画素比を丸めて上限で挟み、深度を渡すと uniform を書き、null で判定を切る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-depth.ts spreadRadius・applyCloudDepth・createCloudHideUniforms"
+    design_ref: "detailed-design.md §4.43"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. 画素比 1・1.5・2・3・0 の半径 b. 作った直後の uniform に、深度 { テクスチャ T, 640 × 480, near 0.1, far 10000, オルソ, 画素比 2 } を渡し、続けて null を渡す
+    expected: |-
+      1. a は 3・5・6・8・0。
+      2. b は作った直後 uHideOn 偽。渡した後 uHideOn 真・uHideDepth T・uHideSize [640, 480]・uHideRadius 6・uHideNear 0.1・uHideFar 10000・uHideOrtho 真、uHideRel・uHideMin は CLOUD_HIDE の値。null の後 uHideOn 偽・uHideDepth null。
+
+  - id: UT-947
+    type: blackbox
+    title: "シェーダの原文: 判定の GLSL は純関数と同じ式で、見える所は裏を捨て、裏の所は裏でない所を捨てる。面の原文も裏を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-depth.ts CLOUD_HIDE_GLSL・withCloudHide・FACE_FRAGMENT_SHADER"
+    design_ref: "detailed-design.md §4.43"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. CLOUD_HIDE_GLSL の原文 b. LineMaterial の fragmentShader に visible と hidden で差し込む c. main の無い原文と main が 2 つの原文に差し込む d. FACE_FRAGMENT_SHADER の原文
+    expected: |-
+      1. a は viewDepth の 2 つの式・uHideOn の早期の偽・円の外と描画先の外を飛ばす行・最小を採る行・1 以上は偽の行・余裕の比べ方の行を含む。
+      2. b は判定の関数が main より前、main の次の行が visible は「if (behindCloud()) discard;」・hidden は「if (!behindCloud()) discard;」、main は 1 つ。c はどちらも投げる。d は「裏なら捨てる」と色と不透明度を出す行を含む。
+
+  - id: UT-948
+    type: blackbox
+    title: "点群表示のときだけ、層を隠したシーンを描画先へ描き、画面へ写し、深度を渡して層だけを autoClear なしで描く。ほかは 1 回で描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts CloudDepthPass の render"
+    design_ref: "detailed-design.md §5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      層(群とその setCloudDepth の記録)と「点群表示か」の問いを渡した CloudDepthPass で、描画バッファ 800 × 600 の偽の renderer に a. 問いが偽で描く b. 問いが真・画素比 2・パースペクティブ(near 0.1・far 10000)で描く c. 続けてオルソ(near −10000・far 10000)で描く
+    expected: |-
+      1. a は scene を autoClear 真・層が見えたまま 1 回描くだけで、描画先を作らず深度を渡さない。
+      2. b の呼び出しは 描画先 800 × 600 → scene(autoClear 真・層は隠れる)→ 描画先を外す → 写し(層は見える)→ 層の群(autoClear 偽)の順と完全一致。後で autoClear は真、群は見える。渡した深度は 描画先の深度テクスチャ・800・600・0.1・10000・オルソ偽・画素比 2。
+      3. c で渡した深度はオルソ真・−10000・10000。
+
+  - id: UT-949
+    type: blackbox
+    title: "描画先は描画バッファの大きさに合わせ、変わったときだけ作り直す。点群表示を出る・層を外すと null を渡して描画先を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts needsTarget・createDepthTarget・CloudDepthPass の render・setOverlay・dispose"
+    design_ref: "detailed-design.md §5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    implemented: true
+    input: |-
+      a. needsTarget(無し, 800, 600)・(800 × 600, 800, 600)・(800 × 600, 801, 600)・(800 × 600, 800, 601) b. 問いが真で 800 × 600 を 2 回描き、1600 × 1200 にして 1 回描く c. 問いが真で 1 回描き、偽にして 2 回描き、真に戻して 1 回描いて層を外し、もう 1 回描く d. createDepthTarget(320, 200) e. 問いを渡さずに層を渡して描き、片付ける f. 問いが真で 1 回描いて片付ける
+    expected: |-
+      1. a は 真・偽・真・真。
+      2. b は作った描画先が 2 つ、捨てたのは 1 つ目だけ、2 つ目は 1600 × 1200 で今の描画先。
+      3. c は 偽にした最初の描画で null を渡して描画先を捨て、2 回目は渡さない(渡した記録は 2 件)。外したときも null を渡して描画先を捨て(記録 4 件・捨てた描画先 2 つ)、外した後の描画は scene を 1 回描くだけ。
+      4. d は 320 × 200・samples 4・depthBuffer 真・深度テクスチャ 320 × 200。e は scene を 1 回描くだけで描画先を作らず、深度は描画でも片付けでも渡さない。f は片付けで null を渡し(記録 2 件)、描画先を捨てる。
+
+  - id: UT-950
+    type: blackbox
+    title: "点群の深度は辺と面の材質で同じ uniform を共有して書き、点線の長さはそのたびに 1 px の長さで換算し直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/edit-layer.ts EditLayer の setCloudDepth・setDash"
+    design_ref: "detailed-design.md §4.43"
+    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    implemented: true
+    input: |-
+      1 px の長さを返す関数(初め 0.01)を持つ状態で、選択中の A と選択していない B を update し、a. 作った直後の点線の長さ b. 1 px の長さを 0.05 にして深度(テクスチャ T)を渡す c. null を渡す d. 1 px の長さを 0 にして null を渡す
+    expected: |-
+      1. 辺 4 つと面 1 つの材質の uHideOn はどれも同じ参照。a の点線 2 つは線 0.06・隙間 0.04。
+      2. b で uHideOn 真・面の uHideDepth T、点線は線 0.3・隙間 0.2。c で uHideOn 偽。d で点線は線 6・隙間 4(1 px = 1 とみなす)。
+
+  - id: UT-951
+    type: blackbox
+    title: "編集をつなぐと ViewEngine へ透視の編集の層と「点群表示か」の問いを渡し、問いは点群表示の間だけ真、片付けで外す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/view-controller.ts ViewController の attachEdit と片付け"
+    design_ref: "detailed-design.md §5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      view-harness.ts の偽の ViewEngine(setDepthOverlay の呼び出しを記録)で ViewController を作って編集をつなぎ、a. パノラマ表示 b. 点群表示へ入る c. 表示をパノラマに戻す d. 片付ける のそれぞれで問いを呼ぶ
+    expected: |-
+      1. 編集をつないだ時点の記録は 1 件で、層は EditLayer でその群はシーンの子。
+      2. 問いは a 偽・b 真・c 偽。
+      3. d の後の最後の記録は null。

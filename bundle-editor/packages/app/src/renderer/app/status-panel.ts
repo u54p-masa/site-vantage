@@ -18,6 +18,9 @@ import { HitCountService } from '../services/hit-count.service.ts';
       <tr><th>{{ i18n.t('status.bundle') }}</th><td data-testid="status-bundle">{{ bundleText() }}</td></tr>
       <tr><th>{{ i18n.t('status.view') }}</th><td data-testid="status-view">{{ viewText() }}</td></tr>
       <tr><th>{{ i18n.t('status.loading') }}</th><td data-testid="status-loading">{{ loadingText() }}</td></tr>
+      @if (gpuLowered(); as lowered) {
+        <tr><th></th><td data-testid="status-gpu-lowered">{{ i18n.t('status.gpuLowered', { budget: lowered.toLocaleString() }) }}</td></tr>
+      }
       @if (session.warnings().length > 0) {
         <tr>
           <th>{{ i18n.t('status.warnings') }}</th>
@@ -72,6 +75,8 @@ export class StatusPanel {
   protected readonly session = inject(BundleSession);
   readonly #nav = inject(NavigationService);
   readonly #settings = inject(CloudSettings);
+  /** GPU のメモリが足りないので下げた上限(null は知らせ無し。詳細設計 §5.14)。 */
+  protected readonly gpuLowered = computed(() => this.#settings.gpuLowered());
   readonly #project = inject(ProjectStore);
   readonly #errors = inject(ErrorMessageService);
   readonly showWarnings = output<void>();

@@ -52,7 +52,7 @@
 | §3.16 パノラマのマスクの分け方 | core の `mask/pano-mask.ts`(3 段)・`mask/pano-session.ts` PanoramaMaskSession・`pipeline/output-guard.ts` checkExportOutput(本書 §3.12) | (同上) |
 | §2.17〜§2.20 道具・置く・直す | `renderer/edit/`(`placement.ts`・`handles.ts`・`mask-ops.ts`)・EditStore・`view/edit-layer.ts`・`edit-pointer.ts`・`point-pick.ts`・`highlight.worker.ts`(本書 §2.11・§4.26・§4.27・§5.19) | (同上) |
 | §2.17〜§2.20 置いている途中の見え方・矩形の 2 回クリック・ハンドルの見た目・値の札 | `renderer/edit/placement.ts`(矩形の段階と離した時の遷移・クリックの閾値・置いている途中の図形)・`renderer/edit/edit-look.ts`(見た目の表・値の札)・`handles.ts`(回転の当たり 18 px)・`view/edit-layer.ts`・`view/edit-icons.ts`・`edit-pointer.ts`・ViewController(カーソル・ホバー)・`app/viewport.ts`(値の札)(本書 §2.11・§3.16・§4.26・§4.27・§5.19) | UT-706〜UT-716・UT-W220〜UT-W222、直したもの UT-608・UT-609・UT-610・UT-W165・UT-W171・UT-W177・UT-W191 |
-| §2.21・§4.19・§4.21 重ね表示とプレビュー | OverlayService・PreviewService・`view/overlay-layer.ts`・`renderer/edit/pano-mask-raster.ts`・`reader/mask-service-host.ts` MaskServiceHost・CLI の `mask-service/`(本書 §3.5.2・§3.13・§4.11.1・§4.28・§5.22・§5.24) | (同上) |
+| §2.21・§4.19・§4.21 重ね表示とプレビュー | OverlayService・PreviewService・`app/busy-clock.ts` BusyClock・Viewport・EditToolbar・`view/overlay-layer.ts`・`renderer/edit/pano-mask-raster.ts`・`reader/mask-service-host.ts` MaskServiceHost・CLI の `mask-service/`(本書 §3.5.2・§3.13・§4.11.1・§4.22・§4.28・§5.22・§5.24) | (同上) |
 | §2.22・§2.23・§4.20 一覧・属性・数え上げ | `renderer/edit/mask-list.ts`・HitCountService・`app/mask-list-panel.ts`・`mask-attributes.ts`・`reader/hit-ledger.ts` HitLedger・`reader/hit-counter.ts`・`shared/edit-keys.ts`(本書 §2.11・§2.12・§4.28・§5.23) | (同上) |
 | §2.24・§2.25・§4.18 取り消し・未保存・編集の状態 | `renderer/edit/edit-history.ts` EditHistory・EditStore・ProjectStore(本書 §2.11・§5.20・§5.21) | (同上) |
 | §2.26・§4.22 書き出しの操作 | ExportSession・`renderer/edit/export-form.ts`・`app/export-dialog.ts`・`main/export-host.ts` ExportHost・`main/export-cleanup.ts`・`main/progress-throttle.ts`・`shared/export-lines.ts`・CLI の `output/progress-json.ts`・core の `exportBundle` の `onCommitted`(本書 §3.5.1・§3.14・§3.15・§4.29・§5.25・§5.26) | (同上) |
@@ -60,6 +60,7 @@
 | §1.6 配布物(Windows x64)・§2.6 開く前のビューの版 | `scripts/package-win.ts`・`scripts/package/`(fetch・stage・builder-config・verify)・`shared/build-info.ts`・`main/build-info-reader.ts`・AppInfoService(本書 §1.11〜§1.12・§2.13〜§2.15・§3.17〜§3.19・§4.30・§5.28・§5.29) | (同上) |
 | §4.17・§4.23〜§4.25 編集の構成・目安・異常系・非破壊 | 本書 §1.8・§2.12・§3.15・§4.28・§4.29・§5.26 | (同上) |
 | §4.26 試験の流し方(編集) | core の `test/synth`・`main/test-hooks.ts`(本書 §5.27) | (同上) |
+| §2.19 点群表示のボリュームの見え方(点群の裏の辺は点線・面の不透明度・裏の面は塗らない) | `renderer/view/cloud-depth.ts`(判定の純関数・GLSL・`CloudDepthPass`)・`view/edit-layer.ts`・`view/view-engine.ts`・ViewController・`edit/edit-look.ts`(`VOLUME_LOOK`・`CLOUD_HIDE`)(本書 §1.17・§4.43・§5.38) | UT-940〜UT-951 |
 
 ## 7. 既知の制約
 

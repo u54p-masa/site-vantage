@@ -9,7 +9,9 @@ export const CLICK_SLOP_PX = 4;
 /** 選び直しの最短の間隔(ms)。 */
 export const RESELECT_INTERVAL_MS = 100;
 /** 点群のノードの同時の読み込み数。 */
-export const MAX_NODE_LOADS = 4;
+export const MAX_NODE_LOADS = 16;
+/** 点群のノードを GPU へ載せる(描ける印を付ける)数の 1 回の描画あたりの上限。 */
+export const MAX_NODE_UPLOADS = 20;
 /** カメラの近い面と遠い面(パノラマ・点群)。 */
 export const PANO_NEAR_FAR = [0.05, 1000] as const;
 export const CLOUD_NEAR_FAR = [0.1, 10000] as const;

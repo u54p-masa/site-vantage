@@ -14,7 +14,7 @@ import { MaskListPanel } from './mask-list-panel.ts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MaskListPanel, MaskAttributes],
   template: `
-    <be-mask-list-panel class="list" (choose)="choose($event)" (jump)="jump($event)" (hover)="view.hoverId.set($event)" />
+    <be-mask-list-panel class="list" (choose)="choose($event)" (jump)="jump($event)" (remove)="remove($event)" (hover)="view.hoverId.set($event)" />
     <be-mask-attributes class="attrs" (openPano)="openPano($event)" />
   `,
   styles: `
@@ -49,6 +49,11 @@ export class MaskPanel {
     const key = panoKeyOfTarget(summary, found.mask.target);
     const [lat, lon] = mask2dCenter(found.mask);
     if (key !== null) this.view.controller?.lookAtLatLon(key, lat, lon);
+  }
+
+  /** 項目の削除のボタン: 確かめずに消す(取り消しで戻せる。§2.22)。書き出し中は EditStore が受けない。 */
+  protected remove(id: string): void {
+    this.#edit.remove(id);
   }
 
   /** 写るパノラマ・対象のパノラマを選ぶ: そのパノラマへ移り、マスクの中心の方向を向く。 */

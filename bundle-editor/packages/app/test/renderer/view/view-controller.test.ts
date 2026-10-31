@@ -890,3 +890,20 @@ describe('UT-849 点群表示の番号は MarkerLayer に渡した地点(階と�
     }
   });
 });
+
+describe('UT-951 編集をつなぐと ViewEngine へ透視の編集の層と「点群表示か」の問いを渡し、問いは点群表示の間だけ真、片付けで外す(詳細設計 §5.38。test-unit/app-volume-occlusion.yml)', () => {
+  it('UT-951 1〜3', () => {
+    const h = controllerHarness();
+    expect(h.depthOverlays).toHaveLength(1);
+    const first = h.depthOverlays[0]!;
+    expect(first.layer).toBeInstanceOf(EditLayer);
+    expect(h.engine.scene.children).toContain(first.layer.group);
+    expect(first.cloud()).toBe(false);
+    h.enterCloud({ position: [0, 0, 1.5] });
+    expect(first.cloud()).toBe(true);
+    h.nav.mode.set('pano');
+    expect(first.cloud()).toBe(false);
+    h.dispose();
+    expect(h.depthOverlays.at(-1)).toBeNull();
+  });
+});

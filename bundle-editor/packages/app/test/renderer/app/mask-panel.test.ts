@@ -1,4 +1,4 @@
-// renderer/app/mask-panel.ts・mask-list-panel.ts の一覧のクリックとダブルクリック(詳細設計 §4.22。test-unit/app-edit-branches.yml の UT-925〜UT-927)。
+// renderer/app/mask-panel.ts・mask-list-panel.ts の一覧のクリックとダブルクリック・削除のボタン(詳細設計 §4.22。test-unit/app-edit-branches.yml の UT-925〜UT-927・UT-990〜UT-994)。
 import '@angular/compiler';
 import { signal, type WritableSignal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import { source, tagWith, world } from './component-world.ts';
 interface Exposed {
   choose(id: string): void;
   jump(id: string): void;
+  remove(id: string): void;
 }
 
 /** M の対象(ds-a の 0 番)を地点 0/00000 として持つ要約。panoramas を空にすると鍵が引けない。 */
@@ -103,5 +104,84 @@ describe('UT-927 一覧の行はクリックで choose、ダブルクリック�
     const list = tagWith(source('mask-panel.ts'), '<be-mask-list-panel');
     expect(list).toContain('(choose)="choose($event)"');
     expect(list).toContain('(jump)="jump($event)"');
+  });
+});
+
+describe('UT-990 一覧の削除のボタンを押すとそのマスクを確かめずに消し、取り消しで戻せる', () => {
+  it('UT-990 1〜3. ボリューム A・2D マスク M を消し、取り消すと M が戻る', () => {
+    const { w, c } = make();
+    c.remove('A');
+    expect(w.value().volumes.map((v) => v.id)).toEqual(['B']);
+    expect(w.value().masks2d.map((m) => m.id)).toEqual(['M']);
+    c.remove('M');
+    expect(w.value().masks2d).toEqual([]);
+    expect(w.edit.undo()).toBe(true);
+    expect(w.value().masks2d.map((m) => m.id)).toEqual(['M']);
+    expect(w.value().volumes.map((v) => v.id)).toEqual(['B']);
+  });
+});
+
+describe('UT-991 一覧の削除のボタンで他の項目を消しても選択は変わらず、表示と視点は動かさない', () => {
+  it('UT-991 1〜4', () => {
+    const { w, c, controller } = make();
+    c.choose('B');
+    c.remove('M');
+    expect(w.edit.selection()?.id).toBe('B');
+    c.remove('B');
+    expect(w.edit.selection()).toBeNull();
+    const before = w.setValues.length;
+    c.remove('X');
+    expect(w.setValues.length).toBe(before);
+    expect(controller.focusVolume).not.toHaveBeenCalled();
+    expect(controller.lookAtLatLon).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-992 読むだけのときは一覧の削除のボタンを押せず、押しても消さない', () => {
+  it('UT-992 1. ボタンは読むだけのとき disabled', () => {
+    const button = tagWith(source('mask-list-panel.ts'), `[attr.data-testid]="'mask-remove-' + item.id"`);
+    expect(button).toContain('[disabled]="edit.readOnly()"');
+  });
+
+  it('UT-992 2. 読むだけのときに A を消しても値は変わらない', () => {
+    const { w, c } = make();
+    w.edit.readOnly.set(true);
+    c.remove('A');
+    expect(w.value().volumes.map((v) => v.id)).toEqual(['A', 'B']);
+    expect(w.setValues).toEqual([]);
+  });
+});
+
+describe('UT-993 一覧の削除のボタンはクリック・ダブルクリック・キーを行へ伝えずに remove を出し、マスクの枠は remove へつなぐ', () => {
+  it('UT-993 1〜3', () => {
+    const src = source('mask-list-panel.ts');
+    const button = tagWith(src, `[attr.data-testid]="'mask-remove-' + item.id"`);
+    expect(button).toContain('(click)="$event.stopPropagation(); remove.emit(item.id)"');
+    expect(button).toContain('(dblclick)="$event.stopPropagation()"');
+    expect(button).toContain('(keydown)="$event.stopPropagation()"');
+    expect(button).toContain(`[title]="i18n.t('maskList.remove')"`);
+    expect(button).toContain(`[attr.aria-label]="i18n.t('maskList.remove')"`);
+    expect(src.slice(src.indexOf(button) + button.length)).toMatch(/^\s*<svg class="trash"/);
+    const list = tagWith(source('mask-panel.ts'), '<be-mask-list-panel');
+    expect(list).toContain('(remove)="remove($event)"');
+    const row = src.indexOf(`[attr.data-testid]="'mask-' + item.id"`);
+    const at = src.indexOf(`[attr.data-testid]="'mask-remove-' + item.id"`);
+    expect(row).toBeLessThan(at);
+    expect(at).toBeLessThan(src.indexOf('data-testid="add-volume"'));
+  });
+});
+
+describe('UT-994 一覧の行は button を入れ子にしない形でキーでも選べ、削除のボタンはカーソルを載せた項目と選択中の項目にだけ見える', () => {
+  it('UT-994 1〜3', () => {
+    const src = source('mask-list-panel.ts');
+    const row = tagWith(src, `[attr.data-testid]="'mask-' + item.id"`);
+    expect(row.startsWith('<div')).toBe(true);
+    expect(row).toContain('role="button"');
+    expect(row).toContain('tabindex="0"');
+    expect(row).toContain('(keydown.enter)="choose.emit(item.id)"');
+    expect(row).toContain('(keydown.space)="$event.preventDefault(); choose.emit(item.id)"');
+    expect(src).toMatch(/\.remove \{[^}]*visibility: hidden;/);
+    expect(src).toContain('.item:hover .remove, .item.selected .remove { visibility: visible; }');
+    expect(src).toContain(`grid-template-areas: 'kind name process remove' 'kind range range range';`);
   });
 });

@@ -1,5 +1,6 @@
-// 編集の層(詳細設計 §4.27・機能設計 §2.17・§2.19・§2.20)。ボリュームの辺・面・ハンドル、パノラマ表示の 2D マスクの輪郭、置いている途中の図形、
-// 回転の案内の円を描く。隠れる辺は深度の比較を逆にした点線でもう 1 度描く。
+// 編集の層(詳細設計 §4.27・§4.43・機能設計 §2.17・§2.19・§2.20)。ボリュームの辺・面・ハンドル、パノラマ表示の 2D マスクの輪郭、置いている途中の図形、
+// 回転の案内の円を描く。ボリュームの辺は見える所を実線、点群の裏の所を点線の 2 つで、面は点群の裏の所を捨てて描く。裏かは ViewEngine が渡す
+// 点群の深度(setCloudDepth。cloud-depth.ts)で決め、深度が無い間(パノラマ表示)はどこも裏でない。
 // 置いている途中の図形・ハンドル・案内の円は transparent・depthTest なしで、高い renderOrder で描く。three は不透明の組を透明の組より先に描き
 // (renderOrder は組の中の順だけ)、パノラマの面(PanoNode)は透明の組なので、不透明の線は上から塗られて消えるため。
 // 太い線は examples の LineSegments2 + LineMaterial(太さは px)で描き、resolution は setResolution で描く前に合わせる。
@@ -7,17 +8,16 @@
 // (詳細設計 §4.39)。
 import {
   BufferGeometry,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
-  GreaterDepth,
   Group,
   LineBasicMaterial,
-  LineDashedMaterial,
   LineSegments,
   Mesh,
-  MeshBasicMaterial,
   Points,
   PointsMaterial,
+  ShaderMaterial,
   ShapeUtils,
   Vector2,
   type CanvasTexture,
@@ -27,16 +27,17 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { rectPolygon, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
-import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, type PointLook } from '../edit/edit-look.ts';
+import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, VOLUME_LOOK, type PointLook } from '../edit/edit-look.ts';
 import type { PlacedHandle } from '../edit/handles.ts';
 import { latLonDirection, outlineMask2d } from '../edit/pano-mask-raster.ts';
+import { applyCloudDepth, createCloudHideUniforms, FACE_FRAGMENT_SHADER, FACE_VERTEX_SHADER, withCloudHide, type CloudDepth, type DepthOverlay, type HidePart } from './cloud-depth.ts';
 import { iconTexture } from './edit-icons.ts';
 
 export { EDIT_COLORS };
 /** 2D マスクの輪郭を置く半径(背景の球より内側)。 */
 const MASK_RADIUS = 40;
-/** 描く順(group の中)。2D マスクの輪郭 → 枠(縁取り → 黄の線)→ 置いている途中の図形・案内の円・ハンドル。 */
-const ORDER = { faces: 19, edges: 20, maskOutline: 21, frameOutline: 30, frame: 31, draftLines: 40, guide: 41, draftPoints: 42, handles: 43 } as const;
+/** 描く順(group の中)。ボリュームの面 → 辺(点線 → 実線)→ 2D マスクの輪郭 → 枠(縁取り → 黄の線)→ 置いている途中の図形・案内の円・ハンドル。 */
+export const ORDER = { faces: 19, hiddenEdges: 20, edges: 20.5, maskOutline: 21, frameOutline: 30, frame: 31, draftLines: 40, guide: 41, draftPoints: 42, handles: 43 } as const;
 
 /** 置いている途中の図形(サイト座標へ持ち上げたもの。2D の辺は細分済みの折れ線)。 */
 export interface DraftScene {
@@ -83,6 +84,13 @@ export interface EditSceneState {
   readonly frame?: readonly (readonly Vec3[])[] | null;
 }
 
+/** 点線の線と隙間の長さ(px)を、その所の 1 px の長さ(ワールド)でワールドの長さへ直して材質へ書く(0 以下なら 1 px = 1 とみなす)。 */
+export function setDash(material: Pick<LineMaterial, 'dashSize' | 'gapSize'>, dashPx: number, gapPx: number, worldPerPx: number): void {
+  const k = worldPerPx > 0 ? worldPerPx : 1;
+  material.dashSize = dashPx * k;
+  material.gapSize = gapPx * k;
+}
+
 export function footprintOf(volume: Volume): Point2[] {
   const s = volume.shape;
   return s.type === 'rect' ? rectPolygon([s.center[0], s.center[1]], s.width, s.depth, s.rotationDeg) : s.points.map((p): Point2 => [p[0], p[1]]);
@@ -99,8 +107,20 @@ export function maskHandlePoints(pano: NonNullable<EditSceneState['pano']>, hand
   return handles.map((h) => maskPoint(pano, h.position[0], h.position[1]));
 }
 
-export class EditLayer {
+/** 太い線の点線(線と隙間の長さは px で、描くたびに 1 px の長さで換算し直す)。 */
+interface PxDash {
+  readonly material: LineMaterial;
+  readonly at: Vec3;
+  readonly dashPx: number;
+  readonly gapPx: number;
+}
+
+export class EditLayer implements DepthOverlay {
   readonly group = new Group();
+  /** 点群の裏の判定の uniform(ボリュームの辺と面の材質で同じ参照を共有する)。 */
+  readonly #hide = createCloudHideUniforms();
+  readonly #pxDashes: PxDash[] = [];
+  #worldPerPx: (p: Vec3) => number = () => 0;
   readonly #disposables: { dispose(): void }[] = [];
   readonly #lineMaterials: LineMaterial[] = [];
   /** 形ごとの texture(作り直しをまたいで持ち、dispose で捨てる)。 */
@@ -118,15 +138,22 @@ export class EditLayer {
     for (const m of this.#lineMaterials) m.resolution.copy(this.#resolution);
   }
 
+  /** 点群の深度を受ける(ViewEngine が点群表示で描くたびに呼ぶ。null で判定を切る)。点線の長さもこのとき換算し直す。 */
+  setCloudDepth(depth: CloudDepth | null): void {
+    applyCloudDepth(this.#hide, depth);
+    for (const d of this.#pxDashes) setDash(d.material, d.dashPx, d.gapPx, this.#worldPerPx(d.at));
+  }
+
   update(state: EditSceneState): void {
     this.#clear();
+    this.#worldPerPx = state.worldPerPx;
     // 平面の状態(正距円筒の表示)はボリュームの辺・面と回転の案内を描かない(詳細設計 §4.39)。
     const plane = state.plane === true;
     for (const v of plane ? [] : state.volumes) {
       const selected = v.id === state.selectedId;
       if (state.outlinesOnly && !selected) continue;
       const color = v.id === state.invalidId ? EDIT_COLORS.invalid : selected ? EDIT_COLORS.accent : EDIT_COLORS.other;
-      this.#volume(v, color, selected || v.id === state.hoverId, selected && !state.outlinesOnly);
+      this.#volume(v, color, selected, selected || v.id === state.hoverId, selected && !state.outlinesOnly);
     }
     if (state.mode === 'pano' && state.pano !== null) {
       const pano = state.pano;
@@ -154,27 +181,27 @@ export class EditLayer {
     for (const c of [...this.group.children]) c.removeFromParent();
     for (const d of this.#disposables.splice(0)) d.dispose();
     this.#lineMaterials.length = 0;
+    this.#pxDashes.length = 0;
   }
 
-  #volume(v: Volume, color: number, bold: boolean, fill: boolean): void {
+  /**
+   * ボリューム: 辺は見える所を実線、点群の裏の所を同じ色・同じ太さの点線の 2 つの LineSegments2 で、面(選択中だけ)は点群の裏の所を捨てる
+   * ShaderMaterial で描く(VOLUME_LOOK・詳細設計 §4.43)。
+   */
+  #volume(v: Volume, color: number, selected: boolean, bold: boolean, fill: boolean): void {
     const poly = footprintOf(v);
     const segs: number[] = [];
     poly.forEach((p, i) => {
       const q = poly[(i + 1) % poly.length] as Point2;
       segs.push(p[0], p[1], v.zBottom, q[0], q[1], v.zBottom, p[0], p[1], v.zTop, q[0], q[1], v.zTop, p[0], p[1], v.zBottom, p[0], p[1], v.zTop);
     });
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(segs, 3));
-    const solid = new LineBasicMaterial({ color, linewidth: bold ? 2 : 1, transparent: true, opacity: bold ? 1 : 0.8 });
-    const dashed = new LineDashedMaterial({ color, dashSize: 0.15, gapSize: 0.1, depthFunc: GreaterDepth, transparent: true, opacity: 0.7 });
-    const a = new LineSegments(geometry, solid);
-    const b = new LineSegments(geometry, dashed);
-    b.computeLineDistances();
-    a.renderOrder = b.renderOrder = ORDER.edges;
-    this.group.add(a, b);
-    this.#add(geometry, solid, dashed);
+    const width = selected ? VOLUME_LOOK.selectedWidth : VOLUME_LOOK.otherWidth;
+    const opacity = bold ? VOLUME_LOOK.boldOpacity : VOLUME_LOOK.otherOpacity;
+    const at: Vec3 = [poly[0]![0], poly[0]![1], v.zBottom];
+    this.#volumeEdges(segs, color, width, opacity, 'hidden', at, ORDER.hiddenEdges);
+    this.#volumeEdges(segs, color, width, opacity, 'visible', at, ORDER.edges);
     if (!fill) return;
-    // 面を強調色の半透明で塗る(底面・上面と側面)。
+    // 面を半透明で塗る(底面・上面と側面)。
     const contour = poly.map(([x, y]) => new Vector2(x, y));
     const tris = ShapeUtils.triangulateShape(contour, []);
     const pos: number[] = [];
@@ -185,11 +212,43 @@ export class EditLayer {
     });
     const faces = new BufferGeometry();
     faces.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    const material = new MeshBasicMaterial({ color, transparent: true, opacity: 0.15, side: DoubleSide, depthWrite: false });
+    const material = new ShaderMaterial({
+      uniforms: { ...this.#hide, uColor: { value: new Color(color) }, uOpacity: { value: VOLUME_LOOK.faceOpacity } },
+      vertexShader: FACE_VERTEX_SHADER,
+      fragmentShader: FACE_FRAGMENT_SHADER,
+      transparent: true,
+      side: DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    });
     const mesh = new Mesh(faces, material);
     mesh.renderOrder = ORDER.faces;
+    mesh.frustumCulled = false;
     this.group.add(mesh);
     this.#add(faces, material);
+  }
+
+  /** ボリュームの辺の片方(visible は見える所の実線、hidden は点群の裏の所の点線)。 */
+  #volumeEdges(segs: readonly number[], color: number, width: number, opacity: number, part: HidePart, at: Vec3, order: number): void {
+    const geometry = new LineSegmentsGeometry();
+    geometry.setPositions([...segs]);
+    const dashed = part === 'hidden';
+    const material = new LineMaterial({ color, linewidth: width, transparent: true, opacity, depthTest: false, depthWrite: false, dashed });
+    material.fragmentShader = withCloudHide(material.fragmentShader, part);
+    Object.assign(material.uniforms, this.#hide);
+    material.resolution.copy(this.#resolution);
+    if (dashed) {
+      const dash: PxDash = { material, at, dashPx: VOLUME_LOOK.dashPx, gapPx: VOLUME_LOOK.gapPx };
+      setDash(material, dash.dashPx, dash.gapPx, this.#worldPerPx(at));
+      this.#pxDashes.push(dash);
+    }
+    const lines = new LineSegments2(geometry, material);
+    if (dashed) lines.computeLineDistances();
+    lines.renderOrder = order;
+    lines.frustumCulled = false;
+    this.group.add(lines);
+    this.#lineMaterials.push(material);
+    this.#add(geometry, material);
   }
 
   #maskOutline(polylines: readonly (readonly Vec3[])[], color: number): void {
