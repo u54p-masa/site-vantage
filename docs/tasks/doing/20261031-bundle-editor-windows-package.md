@@ -54,12 +54,12 @@ flow: spec-first
 - [x] 1. 要件定義の差分 清書(`requirements.md`)(壁打ちは `interactive: false` のため省き、§2.2 の決定を確定事項として渡す)
 - [x] 2. 機能設計の差分 清書(`functional-design.md`)
 - [x] 3. 上流レビュー(feature-modify のため Codex に出さない。Codex のレビューゲートは実施しない方針(2026-09-07))
-- [ ] 4. 詳細設計 + 単体試験仕様の差分 作成(`detailed-design.md` / `test-unit.md`)
+- [x] 4. 詳細設計 + 単体試験仕様の差分 作成(`detailed-design.md` / `test-unit.md`)
 - [x] 5. 総合試験仕様の差分 作成(`test-system.yml` + `.md`)
 - [x] 6. 機能試験仕様の差分 作成(`test-functional.md`)
-- [ ] 7. 実装
-- [ ] 8. 単体試験 実施・デバッグ
-- [ ] 9. 機能試験 実施・デバッグ(devcontainer で確かめられる範囲)
+- [x] 7. 実装
+- [x] 8. 単体試験 実施・デバッグ
+- [x] 9. 機能試験 実施・デバッグ(devcontainer で確かめられる範囲)
 - [ ] 10. 総合試験 実施・デバッグ(Windows の実機で展開して起こす確認は利用者が行う)
 
 > 試験仕様は**このタスク内で必ず書き終える**(実装だけで完了にしない)。
@@ -67,10 +67,10 @@ flow: spec-first
 ## 4. 記録(進行に応じて追記)
 
 - 試験仕様の順序(`flow`)と選んだ理由: spec-first(配布物の構成は事前に決めきれ、操作感の論点が無い)
-- 作成/更新したドキュメント:
-- 主な実装(ファイル・コミット):
+- 作成/更新したドキュメント: `requirements.md`(§2.1・§2.2・REQ-36・§4 可用性・運用・AC-34・§6.1)、`functional-design/01-02-architecture-cli.md`(§1.1・§1.4・§1.5・§1.6 新設)・`02-app-ui.md` §2.6・`05-app-edit-ui.md` §2.27・`06-app-edit-flow.md` §4.26・§4.27・`04-05-sequence-mapping.md` §5、`detailed-design/09-package.md`(新設)・`08-app-edit.md` §4.29・`06-07-mapping-constraints.md`、`test-system/package.yml`(新設)・`test-functional/package.yml`(新設)・`test-unit/app-package.yml`(新設)ほか試験仕様の索引。
+- 主な実装(ファイル・コミット): c3e4f0c97(組み立ての `scripts/package-win.ts`・`scripts/package/`・NodeLocator の 3 段・appInfo と開く前のビューの版・辞書・README・.angular/cache の追跡外し)、911dde57c(依存を expectedPackages の集合だけ写す。tslib を落とす)、aab7f8fa2・9b24821b5(単体試験の補い)。配布物は `bundle-editor/release/bundle-editor-0.1.0-win-x64.exe`(134,302,160 バイト、911dde57c・dirty false、Electron 44.7.2・Node 22.23.4)。
 - **実施記録**
-  - 単体 / 機能 / 総合:
-  - 実施しなかった範囲とその理由:
-  - 不具合と対処:
-- 積み残し・派生タスク:
+  - 単体 / 機能 / 総合: 単体は全体 493 pass(1158 本)、scripts/package の分岐 97.70%(初回 82.57% で未達 → UT-W215〜W219 で解消)。機能は FT-117〜FT-123 pass・FT-124〜FT-126 blocked(Windows の実機)。総合は ST-51・52・54・S8・O15 pass(ST-51・54 は初回 fail、期待が Electron 同梱の default_app.asar と electron-builder の elevate.exe(x86)を考えていなかったので試験仕様を直して再実施)・ST-53・P18・S9・O16 blocked(Windows の実機)。試験実行者はすべて既定(sonnet)。
+  - 実施しなかった範囲とその理由: Windows の実機で利用者が行うケース(FT-124〜FT-126、ST-53・ST-P18・ST-S9・ST-O16)。実施には、Node の入っていない Windows x64 の PC(か Windows サンドボックス)に release/ の exe とサンプル bundle を写すことが要る。未確認の要件は REQ-36・AC-34 の実機での通し・起動時間・オフライン・SmartScreen と展開先の消去。
+  - 不具合と対処: 組み立ての実物で 7za の実行権限なし・7z の -slt にフォルダの欄なし・失敗時の終了コード 0・npm ci が入れる tslib の 4 件を見つけて直した(詳細設計 09 へ書き戻し済み)。単体の間欠失敗は負荷の下での打ち切り(UT-307・UT-283 が 5 秒を超える)で、その 2 本にだけ 30 秒を与えた。負荷の下で 4 秒台に達する試験が他に 5 本あり、vitest の testTimeout を全体で上げるかは別途判断。
+- 積み残し・派生タスク: Windows の実機の試験(上記)。exe のアイコンと版の情報の書き換え(wine が要る)、macOS・Linux の配布物、vitest の testTimeout の全体の見直しは未起票。
