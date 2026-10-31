@@ -1,7 +1,9 @@
-// renderer/services/dataset-style.ts(詳細設計 §4.36・§2.17。test-unit/app-dataset-style.yml の UT-830〜UT-835・UT-W291)。
+// renderer/services/dataset-style.ts(詳細設計 §4.36・§2.17。test-unit/app-dataset-style.yml の UT-830〜UT-835・UT-W291)と、
+// 点群を出す・消すの純関数(詳細設計 §4.44。test-unit/app-cloud-dataset-visibility.yml の UT-995・UT-996)。
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DATASET_COLORS,
+  allCloudsHidden,
   colorOfDataset,
   defaultColorOf,
   normalizeColor,
@@ -9,6 +11,7 @@ import {
   parseStoredColors,
   resolveDatasetColors,
   storedColorsText,
+  toggledClouds,
 } from '../../../src/renderer/services/dataset-style.ts';
 
 const K = ['#56b4e9', '#d55e00', '#009e73', '#ffaabb', '#0072b2', '#f0e442', '#cc79a7', '#e69f00', '#44bb99', '#dddddd'];
@@ -103,5 +106,43 @@ describe('UT-W291 numberedLabels はカーソルの地点が結果の末尾ち�
     expect(keys(numberedLabels(SHOWN, new Set([0, 2]), '2/7'))).toEqual(['0/5', '0/20', '0/100', '2/1', '2/7']);
     expect(keys(numberedLabels(SHOWN, new Set([0]), '0/5'))).toEqual(['0/20', '0/100', '0/5']);
     expect(numberedLabels([], new Set([0]), '0/5')).toEqual([]);
+  });
+});
+
+describe('UT-995 toggledClouds は Alt なしなら押した位置を入れ替え、Alt ならその位置だけを出す集合(要約のほかの位置すべて)を返し、渡した集合を書き換えない', () => {
+  it('UT-995 1〜4', () => {
+    const all = [0, 1, 2];
+    const sorted = (s: ReadonlySet<number>) => [...s].sort((a, b) => a - b);
+    // 1. 入れ替え(消す・出す)
+    expect(sorted(toggledClouds(new Set(), 1, false, all))).toEqual([1]);
+    expect(sorted(toggledClouds(new Set([1, 2]), 1, false, all))).toEqual([2]);
+    // 2. すべて消えているときに押すと、そのデータセットだけを出す
+    expect(sorted(toggledClouds(new Set([0, 1, 2]), 2, false, all))).toEqual([0, 1]);
+    // 3. Alt はそのデータセットだけを出す(今の状態によらない)
+    expect(sorted(toggledClouds(new Set(), 1, true, all))).toEqual([0, 2]);
+    expect(sorted(toggledClouds(new Set([1]), 1, true, all))).toEqual([0, 2]);
+    expect(sorted(toggledClouds(new Set([0, 2]), 1, true, all))).toEqual([0, 2]);
+    expect(sorted(toggledClouds(new Set([0, 1, 2]), 0, true, all))).toEqual([1, 2]);
+    // 4. 渡した集合は書き換えず、新しい集合を返す
+    const before = new Set([1]);
+    const after = toggledClouds(before, 1, false, all);
+    expect(after).not.toBe(before);
+    expect(sorted(before)).toEqual([1]);
+  });
+});
+
+describe('UT-996 allCloudsHidden は点群を持つデータセットが 1 つ以上あり、そのすべてを消しているときだけ真(点群を持たないデータセットは数えない)', () => {
+  it('UT-996 1〜4', () => {
+    const ds = (position: number, points: number | null) => ({ position, points });
+    const D = [ds(0, 10), ds(1, null), ds(2, 5)];
+    // 1. 点群を持つ 0・2 をすべて消している(点群を持たない 1 は出したまま)
+    expect(allCloudsHidden(D, new Set([0, 2]))).toBe(true);
+    expect(allCloudsHidden(D, new Set([0, 1, 2]))).toBe(true);
+    // 2. 1 つでも出している
+    expect([new Set<number>(), new Set([0]), new Set([2]), new Set([0, 1]), new Set([1])].map((h) => allCloudsHidden(D, h))).toEqual([false, false, false, false, false]);
+    // 3. 点群を持つデータセットが無い
+    expect(allCloudsHidden([ds(0, null), ds(1, null)], new Set([0, 1]))).toBe(false);
+    // 4. データセットが無い
+    expect(allCloudsHidden([], new Set())).toBe(false);
   });
 });

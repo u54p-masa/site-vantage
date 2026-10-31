@@ -1,6 +1,7 @@
 // データセットとパノラマの一覧(機能設計 §2.8・§2.22 の「● N」)。開閉と階は dataset-open.ts(既定は畳み、今の地点を含むデータセットを広げる。
 // 1 つの階を選んでいるときは他の階の行と、選んだ階の地点を持たないデータセットの見出しを薄くする)。
-// 見出しの行は畳む・広げるのボタンと、色の見本・「#」のボタンを並べる(詳細設計 §4.37。色の見本と「#」は畳む・広げるを切り替えない)。
+// 見出しの行は畳む・広げるのボタンと、点群の目・色の見本・「#」のボタンを並べる(詳細設計 §4.37・§4.45。目・色の見本・「#」は畳む・広げるを切り替えない)。
+// 目は点群を出す・消すを入れ替え、Alt を押しながらならそのデータセットだけを出す。消しているデータセットの名前は薄くする。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatasetStyleService } from '../services/dataset-style.service.ts';
 import { colorOfDataset } from '../services/dataset-style.ts';
@@ -30,8 +31,25 @@ import { NO_OPEN, isRowDimmed, offFloorDatasets, openOf, toggled, withCurrent, w
         <div class="head-row" [class.dim]="offFloor().has(g.position)">
           <button class="head" (click)="toggle(g.position)">
             <span class="caret">{{ isOpen(g.position) ? '▾' : '▸' }}</span>
-            <span class="name">{{ g.name }}</span>
+            <span class="name" [class.cloud-off]="!cloudShown(g.position)">{{ g.name }}</span>
             <span class="count">{{ i18n.t('list.count', { count: g.panoramas.length }) }}</span>
+          </button>
+          <button
+            class="cloud"
+            [class.off]="!cloudShown(g.position)"
+            [attr.aria-pressed]="cloudShown(g.position) ? 'true' : 'false'"
+            [attr.data-testid]="'dataset-cloud-' + g.position"
+            [title]="i18n.t('list.cloudTitle')"
+            [attr.aria-label]="i18n.t('list.cloudTitle')"
+            (click)="toggleCloud(g.position, $event)"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M1 8c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8c-1.8 3.2-4.2 4.8-7 4.8S2.8 11.2 1 8z" fill="none" stroke="currentColor" stroke-width="1.4" />
+              <circle cx="8" cy="8" r="2.2" fill="currentColor" />
+              @if (!cloudShown(g.position)) {
+                <line x1="2" y1="14" x2="14" y2="2" stroke="currentColor" stroke-width="1.6" />
+              }
+            </svg>
           </button>
           <button
             #swatch
@@ -92,6 +110,9 @@ import { NO_OPEN, isRowDimmed, offFloorDatasets, openOf, toggled, withCurrent, w
     .head { flex: 1; min-width: 0; padding: 5px 8px; font-weight: 600; }
     .color { flex: none; width: 12px; height: 12px; padding: 0; border: 1px solid var(--line); border-radius: 2px; }
     .numbers { flex: none; width: auto; padding: 0 5px; border: 1px solid transparent; border-radius: 3px; color: var(--muted); font-weight: 600; font-size: 12px; line-height: 16px; }
+    .cloud { flex: none; width: auto; padding: 0 2px; color: var(--text); line-height: 0; }
+    .cloud.off { color: var(--muted); }
+    .head .name.cloud-off { opacity: 0.45; }
     .numbers.on { background: var(--accent); color: #fff; }
     .head .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .count { color: var(--muted); font-weight: normal; }
@@ -188,6 +209,16 @@ export class DatasetList {
   /** 「#」が ON か。 */
   protected numbersOn(position: number): boolean {
     return this.#style.numbered().has(position);
+  }
+
+  /** 点群を出しているか。 */
+  protected cloudShown(position: number): boolean {
+    return !this.#style.hiddenClouds().has(position);
+  }
+
+  /** 目: 点群を出す・消すを入れ替え、Alt を押していればそのデータセットだけを出す(畳む・広げるは切り替えない)。 */
+  protected toggleCloud(position: number, event: Pick<MouseEvent, 'altKey'>): void {
+    this.#style.toggleCloud(position, event.altKey);
   }
 
   protected toggleNumbers(position: number): void {

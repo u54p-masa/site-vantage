@@ -1,4 +1,5 @@
 // renderer/services/dataset-style.service.ts(詳細設計 §4.36・§2.17・§5.33。test-unit/app-dataset-style.yml の UT-840〜UT-844・UT-W290)。
+// 点群を出す・消すの状態(詳細設計 §4.44。test-unit/app-cloud-dataset-visibility.yml の UT-997)。
 // localStorage は getItem・setItem・removeItem の呼び出しを記録する偽物、要約は試験が書き換える signal。
 import { signal } from '@angular/core';
 import { readFileSync } from 'node:fs';
@@ -200,5 +201,40 @@ describe('UT-W290 DatasetStyleService の操作は要約が無いとき何もせ
     service.setColor(0, '');
     expect([writes(f.calls, 'setItem'), writes(f.calls, 'removeItem')]).toEqual([[], []]);
     expect(service.colors().get(0)).toBe(K[0]);
+  });
+});
+
+describe('UT-997 DatasetStyleService は点群を消しているデータセットを要約ごとに持ち(既定はすべて出す)、toggleCloud で入れ替え・Alt でそれだけを出し、要約が替わるとすべて出すへ戻り、localStorage に書かない', () => {
+  it('UT-997 1〜6', () => {
+    const withPoints = (summary: BundleSummary, points: (number | null)[]): BundleSummary => ({ ...summary, datasets: summary.datasets.map((d, i) => ({ ...d, points: points[i]! })) });
+    const { storage, calls } = fakeStorage();
+    const { service, summary } = make(storage, withPoints(summaryS(), [10, 20, null]));
+    const hidden = () => [...service.hiddenClouds()].sort((a, b) => a - b);
+    // 1. 既定はすべて出す(要約の初めの 1 回の読みはここで済む)
+    expect([hidden(), service.cloudsAllHidden()]).toEqual([[], false]);
+    const reads = calls.length;
+    // 2. 入れ替え
+    service.toggleCloud(1, false);
+    expect(hidden()).toEqual([1]);
+    service.toggleCloud(0, false);
+    expect([hidden(), service.cloudsAllHidden()]).toEqual([[0, 1], true]);
+    service.toggleCloud(1, false);
+    expect([hidden(), service.cloudsAllHidden()]).toEqual([[0], false]);
+    // 3. Alt はそれだけを出す
+    service.toggleCloud(2, true);
+    expect([hidden(), service.cloudsAllHidden()]).toEqual([[0, 1], true]);
+    // 4. 要約に無い位置は何もしない
+    service.toggleCloud(3, false);
+    service.toggleCloud(3, true);
+    expect(hidden()).toEqual([0, 1]);
+    // 5. 色・「#」は変えず、localStorage にも触れない
+    expect(service.numbered().size).toBe(0);
+    expect(calls.slice(reads)).toEqual([]);
+    // 6. 同じ bundle を開き直す(要約が替わる)とすべて出す。要約が無いときは何もしない
+    summary.set(withPoints(summaryS(), [10, 20, null]));
+    expect([hidden(), service.cloudsAllHidden()]).toEqual([[], false]);
+    summary.set(null);
+    service.toggleCloud(0, false);
+    expect([hidden(), service.cloudsAllHidden()]).toEqual([[], false]);
   });
 });

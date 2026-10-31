@@ -1,4 +1,5 @@
-// renderer/app/dataset-list.ts の見出しの行(詳細設計 §4.37・§4.22。test-unit/app-dataset-style.yml の UT-847)。
+// renderer/app/dataset-list.ts の見出しの行(詳細設計 §4.37・§4.22。test-unit/app-dataset-style.yml の UT-847)と、
+// 点群の目のボタン(詳細設計 §4.45。test-unit/app-cloud-dataset-visibility.yml の UT-1005)。
 // DatasetList を root の範囲の環境の Injector で作り(テンプレートは描かない)、見出しの行の配線は原文で照らす。
 // DatasetStyleService は numbered と colors を試験が書き換えられ、呼び出しを記録する偽物。
 import '@angular/compiler';
@@ -33,6 +34,8 @@ interface Exposed {
   colorOf(position: number): string;
   numbersOn(position: number): boolean;
   toggleNumbers(position: number): void;
+  cloudShown(position: number): boolean;
+  toggleCloud(position: number, event: Pick<MouseEvent, 'altKey'>): void;
   togglePicker(position: number, anchor: HTMLElement): void;
   picker(): { position: number } | null;
 }
@@ -42,10 +45,14 @@ function make() {
   const calls: (readonly [string, number])[] = [];
   const colors = signal<ReadonlyMap<number, string>>(new Map(K.map((c, i) => [i, c])));
   const numbered = signal<ReadonlySet<number>>(new Set());
-  const style: Pick<DatasetStyleService, 'colors' | 'numbered' | 'toggleNumbers'> = {
+  const hiddenClouds = signal<ReadonlySet<number>>(new Set());
+  const clouds: (readonly [number, boolean])[] = [];
+  const style: Pick<DatasetStyleService, 'colors' | 'numbered' | 'toggleNumbers' | 'hiddenClouds' | 'toggleCloud'> = {
     colors,
     numbered,
     toggleNumbers: (position) => void calls.push(['toggleNumbers', position]),
+    hiddenClouds,
+    toggleCloud: (position, solo) => void clouds.push([position, solo]),
   };
   const session: Pick<BundleSession, 'summary'> = { summary };
   const hits: Pick<HitCountService, 'results' | 'availability'> = { results: signal(new Map()), availability: signal('unavailable') };
@@ -61,7 +68,7 @@ function make() {
   ]) as unknown as Exposed;
   for (const p of [0, 1, 2]) list.toggle(p);
   const opened = () => new Set([0, 1, 2].filter((p) => list.isOpen(p)));
-  return { list, calls, colors, numbered, summary, opened };
+  return { list, calls, colors, numbered, summary, opened, hiddenClouds, clouds };
 }
 
 describe('UT-847 見出しの行の色の見本と「#」は畳む・広げるを切り替えず、「#」は aria-pressed を ON / OFF に合わせ、色を選ぶ枠は 1 つだけ開いて要約が替わると閉じる', () => {
@@ -115,5 +122,49 @@ describe('UT-847 見出しの行の色の見本と「#」は畳む・広げる�
     const m = make();
     m.colors.set(new Map([[0, '#123456'], [1, K[1]!], [2, K[2]!]]));
     expect([0, 1, 2].map((p) => m.list.colorOf(p))).toEqual(['#123456', K[1], K[2]]);
+  });
+});
+
+describe('UT-1005 見出しの行の目は色の見本の左に置き、押すと Alt の有無を添えて toggleCloud を呼んで畳む・広げるを切り替えず、消しているときは斜線の印・aria-pressed false・名前を薄くする', () => {
+  const src = source('dataset-list.ts');
+
+  it('UT-1005 1 原文: 並びは畳む・広げる → 目 → 色の見本 → 「#」で、目の配線', () => {
+    const row = src.slice(src.indexOf('<div class="head-row"'), src.indexOf('</div>', src.indexOf('<div class="head-row"')));
+    const at = (s: string) => {
+      const i = row.indexOf(s);
+      expect(i, s).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = [at('<button class="head"'), at(`'dataset-cloud-' + g.position`), at(`'dataset-color-' + g.position`), at(`'dataset-numbers-' + g.position`)];
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const eye = tagWith(src, `[attr.data-testid]="'dataset-cloud-' + g.position"`);
+    for (const attr of [
+      '(click)="toggleCloud(g.position, $event)"',
+      `[attr.aria-pressed]="cloudShown(g.position) ? 'true' : 'false'"`,
+      `[title]="i18n.t('list.cloudTitle')"`,
+      `[attr.aria-label]="i18n.t('list.cloudTitle')"`,
+      '[class.off]="!cloudShown(g.position)"',
+    ])
+      expect(eye).toContain(attr);
+    // 斜線は消しているときだけ描き、名前に薄くする印を当てる(行全体の .dim とは別)。
+    const svg = row.slice(row.indexOf('<svg'), row.indexOf('</svg>'));
+    expect(svg).toMatch(/@if \(!cloudShown\(g\.position\)\) \{\s*<line /);
+    expect(row).toContain(`<span class="name" [class.cloud-off]="!cloudShown(g.position)">`);
+    expect(src).toMatch(/\.head \.name\.cloud-off \{ opacity: 0\.45; \}/);
+  });
+
+  it('UT-1005 2 目を押す(Alt なし・Alt あり)と toggleCloud へ渡し、開閉は変えない', () => {
+    const m = make();
+    const before = m.opened();
+    m.list.toggleCloud(1, { altKey: false });
+    m.list.toggleCloud(2, { altKey: true });
+    expect(m.clouds).toEqual([[1, false], [2, true]]);
+    expect([m.opened(), m.calls]).toEqual([before, []]);
+  });
+
+  it('UT-1005 3 cloudShown は消している集合に無い位置だけ真', () => {
+    const m = make();
+    m.hiddenClouds.set(new Set([0, 2]));
+    expect([0, 1, 2].map((p) => m.list.cloudShown(p))).toEqual([false, true, false]);
   });
 });

@@ -126,13 +126,13 @@ describe('UT-848 list の名前空間に色の見本と「#」の題、「その
   it('UT-848 1・2', () => {
     const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, unknown>>;
     const read = (name: string) => readFileSync(join(process.cwd(), 'packages/app/src/renderer/app', name), 'utf8');
-    // DatasetList の見出しの行(色の見本と「#」)と DatasetColorPicker のテンプレートが引く list のキー。
+    // DatasetList の見出しの行(点群の目・色の見本・「#」。目は §4.45)と DatasetColorPicker のテンプレートが引く list のキー。
     const list = read('dataset-list.ts');
     const row = list.slice(list.indexOf('<div class="head-row"'), list.indexOf('</div>', list.indexOf('<div class="head-row"')));
     const keysIn = (text: string) => [...text.matchAll(/i18n\.t\('list\.(\w+)'/g)].map((m) => m[1]!);
     const head = row.slice(row.indexOf('<button class="head"'), row.indexOf('</button>') + '</button>'.length);
     const collected = new Set([...keysIn(row.replace(head, '')), ...keysIn(read('dataset-color-picker.ts'))]);
-    expect(collected).toEqual(new Set(['colorTitle', 'numbersTitle', 'colorOther', 'colorReset']));
+    expect(collected).toEqual(new Set(['cloudTitle', 'colorTitle', 'numbersTitle', 'colorOther', 'colorReset']));
     for (const k of collected) expect(typeof dict['list']![k] === 'string' && dict['list']![k] !== '', k).toBe(true);
     expect([dict['list']!['colorOther'], dict['list']!['colorReset']]).toEqual(['その他の色…', '既定に戻す']);
   });

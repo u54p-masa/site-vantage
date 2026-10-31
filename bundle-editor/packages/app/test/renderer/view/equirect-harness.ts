@@ -154,7 +154,7 @@ export function equirectHarness(options: { width?: number; height?: number; summ
   const session: Pick<BundleSession, 'client'> = { client: signal<ReaderClient | null>(client) };
   const controller = new ViewController(
     engine as unknown as ViewEngine,
-    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style: { colors: signal(new Map()), numbered: signal(new Set()) } },
+    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style: { colors: signal(new Map()), numbered: signal(new Set()), hiddenClouds: signal(new Set()) } },
     { selector, markers, cropLayer, now: () => now, window: win as unknown as Window, look, pickPoint: () => null },
   );
   nav.attach(controller);

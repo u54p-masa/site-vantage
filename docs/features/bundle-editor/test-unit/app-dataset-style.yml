@@ -318,13 +318,13 @@ cases:
     status: active
     priority: normal
     target: "renderer/i18n/ja.json の list"
-    design_ref: "detailed-design.md §3.11、detailed-design.md §1.14"
+    design_ref: "detailed-design.md §3.11、detailed-design.md §1.14、detailed-design.md §1.18"
     spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
-      アプリの辞書を読み、DatasetList の見出しの行のうち色の見本と「#」の部分(見出しのボタンを除く)と、DatasetColorPicker のテンプレートが引く list のキーを集める
+      アプリの辞書を読み、DatasetList の見出しの行のうち点群の目・色の見本・「#」の部分(見出しのボタンを除く)と、DatasetColorPicker のテンプレートが引く list のキーを集める
     expected: |-
-      1. 集めたキーの集合は colorTitle・numbersTitle・colorOther・colorReset の 4 つと完全一致し、どれも辞書の list にあり値が空でない。
+      1. 集めたキーの集合は cloudTitle・colorTitle・numbersTitle・colorOther・colorReset の 5 つと完全一致し、どれも辞書の list にあり値が空でない(cloudTitle の値は UT-1006 が見る)。
       2. 「その他の色…」と「既定に戻す」の値はその語と一致する。
 
   - id: UT-849

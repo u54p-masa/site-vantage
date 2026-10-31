@@ -907,3 +907,47 @@ describe('UT-951 編集をつなぐと ViewEngine へ透視の編集の層と「
     expect(h.depthOverlays.at(-1)).toBeNull();
   });
 });
+
+// ---- 点群を消したデータセットの配線(詳細設計 §5.39。test-unit/app-cloud-dataset-visibility.yml の UT-1004) ----
+
+describe('UT-1004 ViewController は要約の始まりと refreshCloudVisibility で消しているデータセットを CloudView へ渡し、点群表示の間だけすぐ選び直す', () => {
+  it('UT-1004 1〜4', () => {
+    // 点群表示へ入った後の選び直しは setTimeout で予約されるので、偽の時計で進める。
+    vi.useFakeTimers();
+    const two = (): ReturnType<typeof summaryOf> => {
+      const s = summaryOf([pano('P', [10, 0, 1.6])]);
+      return { ...s, datasets: [s.datasets[0]!, { ...s.datasets[0]!, position: 1, folder: 'e', displayName: 'e' }] };
+    };
+    const prep = { box: { min: [0, 0, 0] as [number, number, number], max: [8, 8, 8] as [number, number, number] }, nodes: [{ name: 'r', points: 1 }], colorDivisor: 1, spacing: 1 };
+    const h = controllerHarness({ summary: two() });
+    h.cloud.addPrepared(0, prep);
+    h.cloud.addPrepared(1, prep);
+    // 1. パノラマ表示の間は隠すだけで選び直さず、点群表示へ入ったときに今の集合で選ぶ
+    h.style.hiddenClouds.set(new Set([1]));
+    h.controller.refreshCloudVisibility();
+    vi.runOnlyPendingTimers();
+    expect(h.selects).toEqual([]);
+    h.enterCloud({ position: [0, 0, 1.6] });
+    vi.runOnlyPendingTimers();
+    expect(h.selects.map((s) => s.datasets)).toEqual([[0]]);
+    // 2. 点群表示の間はすぐ選び直す(時計を進めない)
+    h.style.hiddenClouds.set(new Set());
+    h.controller.refreshCloudVisibility();
+    h.style.hiddenClouds.set(new Set([0]));
+    h.controller.refreshCloudVisibility();
+    expect(h.selects.map((s) => s.datasets)).toEqual([[0], [0, 1], [1]]);
+    // 3. 要約の始まりでは、その時点の集合を当てる(CloudView.reset は空に戻すので、当てなければ 2 つとも選ぶ)
+    h.style.hiddenClouds.set(new Set([1]));
+    h.controller.setSummary(two());
+    h.cloud.addPrepared(0, prep);
+    h.cloud.addPrepared(1, prep);
+    h.enterCloud({ position: [0, 0, 1.6] });
+    vi.runOnlyPendingTimers();
+    expect(h.selects.at(-1)!.datasets).toEqual([0]);
+    h.dispose();
+    vi.useRealTimers();
+    // 4. 原文: 要約の始まりで CloudView.setSummary の直後に setHidden を呼ぶ
+    const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/view/view-controller.ts'), 'utf8');
+    expect(src).toMatch(/this\.#cloud\.setSummary\(summary\);\s*\/\/[^\n]*\n\s*this\.#cloud\.setHidden\(this\.#deps\.style\.hiddenClouds\(\)\);/);
+  });
+});

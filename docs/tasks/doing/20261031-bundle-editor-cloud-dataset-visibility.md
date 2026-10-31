@@ -31,8 +31,8 @@ flow: impl-first
 ## 3. フェーズ
 
 - [x] 1. 機能設計の更新
-- [ ] 2. 詳細設計・単体試験仕様の更新(UT-995〜UT-999・UT-1000〜UT-1009 の帯)
-- [ ] 3. 実装・単体試験
+- [x] 2. 詳細設計・単体試験仕様の更新(UT-995〜UT-999・UT-1000〜UT-1009 の帯)
+- [x] 3. 実装・単体試験
 - [ ] 4. 実物レビュー
 - [ ] 5. 機能試験仕様の更新
 
@@ -40,3 +40,6 @@ flow: impl-first
 
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。見た目と使い勝手は実物で確かめるため。
 - 点群の読み込みを IVION に合わせるタスク(20261031-bundle-editor-cloud-lod-ivion)と CloudView・LodSelector を取り合うので、その実装が終わってから実装に入る。
+- 詳細設計は新しいパーツ detailed-design/15-cloud-dataset-visibility.md(§1.18・§4.44・§4.45・§5.39)。状態は DatasetStyleService の要約ごとの状態に足し、CloudView.setHidden で木を LodSelector に渡さず Group を隠す(読み込み済みのノードは捨てない)。床の点・ダブルクリック・強調は pickNodes と highlight で外す。status-panel.ts は CloudSettings.drawn が出しているデータセットの分になるので変えていない。
+- 単体試験は test-unit/app-cloud-dataset-visibility.yml の UT-995〜UT-999・UT-1000〜UT-1006(12 件)。UT-848 の集めるキーに cloudTitle を足した。全体 1,639 本 pass・typecheck・ng build 通過。実装中に、取り消した読み込みの後始末(#pump)が消したデータセットのノードを頼み直す穴を UT-1002 で見つけて塞いだ。
+- 画面確認(M6 のサンプル・真上の向き)は temp/bundle-editor-repro-dsvis/: 全部 5,573,261 点 → 1 つ消す 5,125,204 点 → Alt で 1 つだけ 797,240 点 → 全部消すとビューに文言。

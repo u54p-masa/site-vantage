@@ -191,6 +191,8 @@ export class Viewport implements OnDestroy {
     if (previewError !== null && this.nav.mode() === 'pano') return this.i18n.t('edit.previewFailed', { message: this.#errors.error(previewError) });
     if (this.nav.current() === null && this.nav.mode() === 'pano') return this.i18n.t('view.noPanorama');
     if (this.nav.mode() === 'cloud' && this.settings.unavailable() !== null) return this.i18n.t('cloud.workDirUnavailable');
+    // 点群を持つデータセットをすべて消している(詳細設計 §5.39)。
+    if (this.nav.mode() === 'cloud' && this.#style.cloudsAllHidden()) return this.i18n.t('cloud.noVisibleDataset');
     return null;
   });
 
@@ -283,6 +285,7 @@ export class Viewport implements OnDestroy {
       const sel = this.#edit.selection();
       const drag = this.#edit.drag();
       this.settings.drawn();
+      this.#style.hiddenClouds();
       untracked(() => this.#scheduleHighlight(on, value, sel?.id ?? null, drag));
     });
     effect(() => {
@@ -304,6 +307,11 @@ export class Viewport implements OnDestroy {
       this.#style.colors();
       this.#style.numbered();
       untracked(() => this.#controller?.refreshStyle());
+    });
+    // 点群を消しているデータセットの変化で、点群を隠して選び直す(§5.39)。
+    effect(() => {
+      this.#style.hiddenClouds();
+      untracked(() => this.#controller?.refreshCloudVisibility());
     });
     // フロアセレクタの選択(と、同じ位置でも階の範囲が替わる要約)で、点群の切り取りと点群表示のマーカーを替える(§5.14)。
     effect(() => {

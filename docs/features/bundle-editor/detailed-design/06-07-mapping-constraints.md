@@ -61,6 +61,7 @@
 | §4.17・§4.23〜§4.25 編集の構成・目安・異常系・非破壊 | 本書 §1.8・§2.12・§3.15・§4.28・§4.29・§5.26 | (同上) |
 | §4.26 試験の流し方(編集) | core の `test/synth`・`main/test-hooks.ts`(本書 §5.27) | (同上) |
 | §2.19 点群表示のボリュームの見え方(点群の裏の辺は点線・面の不透明度・裏の面は塗らない) | `renderer/view/cloud-depth.ts`(判定の純関数・GLSL・`CloudDepthPass`)・`view/edit-layer.ts`・`view/view-engine.ts`・ViewController・`edit/edit-look.ts`(`VOLUME_LOOK`・`CLOUD_HIDE`)(本書 §1.17・§4.43・§5.38) | UT-940〜UT-951 |
+| §2.8・§2.11.3 データセットごとの点群の表示 | `renderer/services/dataset-style.ts`(`toggledClouds`・`allCloudsHidden`)・DatasetStyleService(`hiddenClouds`・`cloudsAllHidden`・`toggleCloud`)・`app/dataset-list.ts` DatasetList・`view/cloud-view.ts` CloudView(`setHidden`)・ViewController(`refreshCloudVisibility`)・Viewport(本書 §1.18・§4.44・§4.45・§5.39) | UT-995〜UT-999・UT-1000〜UT-1006 |
 
 ## 7. 既知の制約
 

@@ -91,9 +91,9 @@
 | | 　5.5. 中断と後片付け (L138) | 1.7KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
 | | 　5.6. init (L146) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
 | | 　5.7. 単体試験の合成データ (L152) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
-| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 18.7KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
-| | 6. 対応関係 (L3) | 13.1KB |  |
-| | 7. 既知の制約 (L65) | 5.4KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
+| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 19.1KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 6. 対応関係 (L3) | 13.5KB |  |
+| | 7. 既知の制約 (L66) | 5.4KB | 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノー… |
 | [detailed-design/08-app-edit.md](detailed-design/08-app-edit.md) | (全体) | 49.9KB | 閲覧の構成(§1.5)に、レンダラの編集の判定 renderer/edit/ と、Electron … |
 | | 　1.8. 編集で足すファイル (L3) | 4.3KB |  |
 | | 　1.9. core の幾何の入口 (L36) | 1.6KB | packages/core/src/geometry.ts を入口にし、package.json の… |
@@ -170,8 +170,13 @@
 | | 　1.17. 点群表示のボリュームの見え方で足す・変えるファイル (L3) | 1.4KB |  |
 | | 　4.43. 点群の裏の判定(cloud-depth.ts・EditLayer) (L23) | 4.5KB | ボリュームの辺と面が点群の裏かは、画素ごとに次の順で決める。式の正は cloud-depth.ts … |
 | | 　5.38. 点群表示の描き方(CloudDepthPass) (L52) | 2.2KB | ViewEngine の既定の描き方(差し替え口 setDraw が null の間)は Cloud… |
-| [detailed-design.md](detailed-design.md) | (全体) | 4.2KB | feature: bundle-editor |
-| | 本文の分割(目次) (L13) | 3.6KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [detailed-design/15-cloud-dataset-visibility.md](detailed-design/15-cloud-dataset-visibility.md) | (全体) | 8.5KB | 機能設計 §2.11.3(データセットごとに点群を出す・消す)を受け持つ。出す / 消すの判定は D… |
+| | 　1.18. データセットごとの点群の表示で変えるファイル (L3) | 1.8KB |  |
+| | 　4.44. 出す / 消すの状態(dataset-style.ts・DatasetStyleService) (L19) | 1.7KB | 純関数(dataset-style.ts): |
+| | 　4.45. 目のボタンと点群の外し方(DatasetList・CloudView) (L33) | 3.3KB | 目のボタン(DatasetList): |
+| | 　5.39. 出す / 消すの流れ (L51) | 1.3KB | 1. 目を押した: DatasetStyleService.toggleCloud が集合を差し替え… |
+| [detailed-design.md](detailed-design.md) | (全体) | 4.5KB | feature: bundle-editor |
+| | 本文の分割(目次) (L13) | 3.9KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 26.4KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.4KB |  |
@@ -336,7 +341,7 @@
 | | 3. 方針 (L207) | 4.3KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
 | | 4. 最新の実施状況 (L223) | 0.8KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 14.9KB | feature: bundle-editor |
-| | 1. テストケース (L11) | 1.7KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
+| | 1. テストケース (L11) | 1.8KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
 | | 3. 方針 (L30) | 10.8KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
 | | 4. 最新の実施状況 (L57) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
@@ -364,6 +369,7 @@
 | [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 21 | UT-902 〜 UT-W329 |
 | [test-unit/app-cloud-camera.yml](test-unit/app-cloud-camera.yml) | 定義 | 25 | UT-780 〜 UT-W264 |
 | [test-unit/app-cloud-crop.yml](test-unit/app-cloud-crop.yml) | 定義 | 21 | UT-812 〜 UT-W282 |
+| [test-unit/app-cloud-dataset-visibility.yml](test-unit/app-cloud-dataset-visibility.yml) | 定義 | 12 | UT-995 〜 UT-1006 |
 | [test-unit/app-cloud-lod.yml](test-unit/app-cloud-lod.yml) | 定義 | 11 | UT-960 〜 UT-970 |
 | [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 14 | UT-800 〜 UT-W271 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
@@ -400,5 +406,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 16 | UT-110 〜 UT-W320 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 765 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 777 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

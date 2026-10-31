@@ -100,3 +100,21 @@ export function numberedLabels<T extends LabelPoint>(shown: readonly T[], number
   picked.push(h!);
   return picked;
 }
+
+/**
+ * 目を押した後の、点群を消しているデータセットの集合(詳細設計 §4.44): solo(Alt を押していた)なら positions から position を除いた集合、
+ * そうでなければ hidden の position を入れ替えた集合。すべて消えているときの入れ替えは、そのデータセットだけを出す形になる。
+ */
+export function toggledClouds(hidden: ReadonlySet<number>, position: number, solo: boolean, positions: readonly number[]): Set<number> {
+  if (solo) return new Set(positions.filter((p) => p !== position));
+  const next = new Set(hidden);
+  if (next.has(position)) next.delete(position);
+  else next.add(position);
+  return next;
+}
+
+/** 点群を持つ(points が null でない)データセットが 1 つ以上あり、そのすべてを消しているか(点群を持たないデータセットは数えない)。 */
+export function allCloudsHidden(datasets: readonly { readonly position: number; readonly points: number | null }[], hidden: ReadonlySet<number>): boolean {
+  const withCloud = datasets.filter((d) => d.points !== null);
+  return withCloud.length > 0 && withCloud.every((d) => hidden.has(d.position));
+}

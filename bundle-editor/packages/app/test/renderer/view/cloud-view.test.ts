@@ -1,10 +1,11 @@
 // renderer/view/cloud-view.ts の点の間隔・共有の uniform・階の範囲の配線(詳細設計 §4.23・§5.14。test-unit/app-floors.yml の UT-762)と、
 // 読み込みと GPU へ載せる数・データセットの重みの配線・GPU のメモリ不足(test-unit/app-cloud-lod.yml の UT-966〜UT-969)。
+// 点群を消したデータセットの外し方(詳細設計 §4.45。test-unit/app-cloud-dataset-visibility.yml の UT-998〜UT-1003)。
 // WebGL を持たない three の Scene と、偽の port の上の実物の ReaderClient で試す。LodSelector は呼ばれた引数を記録する偽物。
-import { OrthographicCamera, PerspectiveCamera, Scene, type Points, type ShaderMaterial } from 'three';
+import { BufferAttribute, OrthographicCamera, PerspectiveCamera, Scene, type Group, type Points, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CloudView, gpuOutOfMemory } from '../../../src/renderer/view/cloud-view.ts';
-import { datasetWeights, type LodSelector } from '../../../src/renderer/view/lod-selector.ts';
+import { datasetWeights, LodSelector, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
 import { controllerHarness } from './view-harness.ts';
 import { ReaderClient, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { RequestMessage, ToReader } from '../../../src/shared/protocol.ts';
@@ -199,5 +200,221 @@ describe('UT-969 WebGL のコンテキストが失われたら上限を 1 段下
     h.settings.setBudget(2_000_000);
     h.canvas.dispatchEvent(new Event('webglcontextlost'));
     expect([h.settings.budget(), h.settings.gpuLowered()]).toEqual([2_000_000, null]);
+  });
+});
+
+// ---- 点群を消したデータセット(UT-998〜UT-1003) ----
+
+/** 位置 0〜n-1 のデータセット(x 方向に dx ずつずらす)と、各データセットの地点 1 つ。 */
+function summaryN(n: number, dx = 0): BundleSummary {
+  const ds = (position: number) => ({ ...SUMMARY.datasets[0]!, position, folder: `d${position}`, translation: [position * dx, 0, 0] as [number, number, number] });
+  const pano = (dataset: number) => ({ key: `${dataset}/p`, dataset, index: 0, name: 'p', position: [dataset + 1, 0, 0] as [number, number, number], quaternion: [1, 0, 0, 0] as [number, number, number, number], footprint: [dataset + 1, 0, 0] as [number, number, number], hidden: false, hasNvr: true, floor: null });
+  return { ...SUMMARY, datasets: Array.from({ length: n }, (_, i) => ds(i)), panoramas: Array.from({ length: n }, (_, i) => pano(i)) };
+}
+
+/** 渡された木ごとに根 'r' だけを選ぶ偽物(呼ばれた木のデータセット・上限・重みを記録する)。 */
+function rootSelector() {
+  const calls: { datasets: number[]; budget: number; weights: ReadonlyMap<number, number> | null }[] = [];
+  const selector: Pick<LodSelector, 'select'> = {
+    select: (_v, trees: readonly LodTree[], budget, _c = null, _crop = null, weights = null) => {
+      calls.push({ datasets: trees.map((t) => t.dataset), budget, weights });
+      return trees.map((t) => ({ dataset: t.dataset, name: 'r', points: 1, priority: 1 }));
+    },
+  };
+  return { selector, calls };
+}
+
+/** n 個のデータセットの根を読み込み、描ける印まで付けた CloudView。 */
+async function loadedRoots(n: number, dx = 0, budget = 8_000_000) {
+  const { port, sent, reply } = fakePort();
+  const client = new ReaderClient(port);
+  const { selector, calls } = rootSelector();
+  const stats: [number, number][] = [];
+  const scene = new Scene();
+  const view = new CloudView(scene, () => client, { stats: (d, l) => void stats.push([d, l]), failed: () => undefined, changed: () => undefined }, selector);
+  view.setSummary(summaryN(n, dx));
+  for (let i = 0; i < n; i++) view.addPrepared(i, prepared(['r']));
+  view.setBudget(budget);
+  view.setActive(true);
+  const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.set(4, 4, 20);
+  const requests = () => sent.filter((m): m is RequestMessage<'cloudNode'> => m.t === 'req' && m.op === 'cloudNode');
+  view.update(camera, 200);
+  for (const r of requests()) reply(r.id, { ...NODE_DATA, positions: new Float32Array([0, 0, 0]) });
+  await flush();
+  view.flushUploads();
+  const nodes = (): Map<string, Points> => {
+    const out = new Map<string, Points>();
+    scene.traverse((o) => {
+      if ((o as Points).isPoints === true) out.set(o.name, o as Points);
+    });
+    return out;
+  };
+  const groups = () => view.root.children as Group[];
+  const drawn = () => [...nodes().entries()].filter(([, p]) => p.visible && (p.parent as Group).visible).map(([k]) => k).sort();
+  return { view, camera, calls, stats, requests, reply, nodes, groups, drawn };
+}
+
+describe('UT-998 消したデータセットの木は LodSelector に渡さず(上限はそのまま)、データセットの重みも出しているデータセットだけで求め、実物の LodSelector の選ぶノードに消したデータセットが無い', () => {
+  it('UT-998 1・2 偽の LodSelector', async () => {
+    const h = await loadedRoots(3);
+    const base = h.calls.length;
+    const eye: [number, number, number] = [4, 4, 20];
+    const spots = [0, 1, 2].map((d) => ({ dataset: d, position: [d + 1, 0, 0] as [number, number, number] }));
+    // 1. 1 を消して選び直す(同じカメラの位置でも重みは求め直す)
+    h.view.setHidden(new Set([1]));
+    h.view.update(h.camera, 200);
+    const c1 = h.calls[base]!;
+    expect([c1.datasets, c1.budget]).toEqual([[0, 2], 8_000_000]);
+    expect([...c1.weights!.entries()]).toEqual([...datasetWeights(eye, spots, [0, 2]).entries()]);
+    // 2. 出し直すと 3 つとも渡す
+    h.view.setHidden(new Set());
+    h.view.update(h.camera, 200);
+    const c2 = h.calls[base + 1]!;
+    expect(c2.datasets).toEqual([0, 1, 2]);
+    expect([...c2.weights!.keys()]).toEqual([0, 1, 2]);
+  });
+
+  it('UT-998 3 実物の LodSelector が選んで頼むノードのデータセット', () => {
+    const { port, sent } = fakePort();
+    const client = new ReaderClient(port);
+    const view = new CloudView(new Scene(), () => client, { stats: () => undefined, failed: () => undefined, changed: () => undefined }, new LodSelector());
+    view.setSummary(summaryN(3));
+    for (let i = 0; i < 3; i++) view.addPrepared(i, prepared(['r', 'r0', 'r1']));
+    view.setActive(true);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    camera.position.set(4, 4, 10);
+    const asked = () => new Set(sent.filter((m): m is RequestMessage<'cloudNode'> => m.t === 'req' && m.op === 'cloudNode').map((r) => `${r.args.dataset}/${r.args.node}`));
+    view.setHidden(new Set([0, 2]));
+    view.update(camera, 200);
+    expect(asked()).toEqual(new Set(['1/r', '1/r0', '1/r1']));
+    view.setHidden(new Set([1]));
+    view.update(camera, 200);
+    expect(asked()).toEqual(new Set(['1/r', '1/r0', '1/r1', '0/r', '0/r0', '0/r1', '2/r', '2/r0', '2/r1']));
+  });
+});
+
+describe('UT-999 消したデータセットは Group ごと隠して点数から外し、読み込み済みのノードは捨てず、出し直すと読み込み直さずにすぐ描く', () => {
+  it('UT-999 1〜3', async () => {
+    const h = await loadedRoots(2);
+    expect(h.drawn()).toEqual(['0/r', '1/r']);
+    expect(h.stats.at(-1)).toEqual([2, 0]);
+    const asked = h.requests().length;
+    const node1 = h.nodes().get('1/r')!;
+    // 1. 消した時点で(選び直しを待たずに)隠し、点数を出し直す
+    h.view.setHidden(new Set([1]));
+    expect(h.groups().map((g) => g.visible)).toEqual([true, false]);
+    expect(h.drawn()).toEqual(['0/r']);
+    expect(h.stats.at(-1)).toEqual([1, 0]);
+    // 2. 選び直してもノードは残る(同じ Points が Group の下にあり、頼み直さない)
+    h.view.update(h.camera, 200);
+    expect([h.nodes().get('1/r'), node1.visible, h.requests().length]).toEqual([node1, false, asked]);
+    expect(h.stats.at(-1)).toEqual([1, 0]);
+    // 3. 出し直すと最初の選び直しで頼まずに描く
+    h.view.setHidden(new Set());
+    h.view.update(h.camera, 200);
+    expect([h.drawn(), h.requests().length, h.view.pendingUploads]).toEqual([['0/r', '1/r'], asked, 0]);
+    expect(h.stats.at(-1)).toEqual([2, 0]);
+  });
+});
+
+describe('UT-1000 床の点の候補(pickNodes)に消したデータセットのノードを入れない', () => {
+  it('UT-1000 1・2', async () => {
+    const h = await loadedRoots(3, 100);
+    const datasets = () => h.view.pickNodes().map((p) => p.matrix.elements[12]! / 100);
+    expect(datasets()).toEqual([0, 1, 2]);
+    // 1. 消した時点で外す
+    h.view.setHidden(new Set([0, 2]));
+    expect(datasets()).toEqual([1]);
+    h.view.update(h.camera, 200);
+    expect(datasets()).toEqual([1]);
+    // 2. 出し直すと戻る
+    h.view.setHidden(new Set([2]));
+    h.view.update(h.camera, 200);
+    expect(datasets()).toEqual([0, 1]);
+  });
+});
+
+describe('UT-1001 点の強調は消したデータセットのノードを判定に送らず、強調済みなら元の色へ戻す', () => {
+  it('UT-1001 1・2', async () => {
+    const h = await loadedRoots(2, 100);
+    const asked: number[] = [];
+    const request = (_p: Float32Array, _min: unknown, _r: readonly number[], translation: readonly number[]) => {
+      asked.push(translation[0]! / 100);
+      return Promise.resolve(new Uint8Array([1]));
+    };
+    const original = (k: string) => h.nodes().get(k)!.userData['originalColor'] as BufferAttribute | undefined;
+    // 1. 両方を強調する
+    h.view.highlight(request);
+    await flush();
+    expect(asked).toEqual([0, 1]);
+    const before1 = original('1/r')!;
+    expect([original('0/r') instanceof BufferAttribute, before1 instanceof BufferAttribute]).toEqual([true, true]);
+    // 2. 1 を消して強調し直すと、0 だけ送り、1 は元の色へ戻す
+    asked.length = 0;
+    h.view.setHidden(new Set([1]));
+    h.view.highlight(request);
+    await flush();
+    expect(asked).toEqual([0]);
+    expect([original('1/r'), h.nodes().get('1/r')!.geometry.getAttribute('color')]).toEqual([undefined, before1]);
+    expect(original('0/r')).toBeInstanceOf(BufferAttribute);
+  });
+});
+
+describe('UT-1002 消した時点でそのデータセットの読み込みを取り消し、消す前に届いて載せる列に待っているノードには描ける印を付けても描かない', () => {
+  it('UT-1002 1・2', async () => {
+    const { port, sent, reply } = fakePort();
+    const client = new ReaderClient(port);
+    const { selector } = rootSelector();
+    const stats: [number, number][] = [];
+    const scene = new Scene();
+    const view = new CloudView(scene, () => client, { stats: (d, l) => void stats.push([d, l]), failed: () => undefined, changed: () => undefined }, selector);
+    view.setSummary(summaryN(3));
+    for (let i = 0; i < 3; i++) view.addPrepared(i, prepared(['r']));
+    view.setActive(true);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    view.update(camera, 200);
+    const requests = sent.filter((m): m is RequestMessage<'cloudNode'> => m.t === 'req' && m.op === 'cloudNode');
+    expect(stats.at(-1)).toEqual([0, 3]);
+    // 1. 0 と 1 が届いて載せる列に待つ間に 1・2 を消す(2 は読み込み中で取り消す)
+    reply(requests[0]!.id, NODE_DATA);
+    reply(requests[1]!.id, NODE_DATA);
+    await flush();
+    view.setHidden(new Set([1, 2]));
+    expect(stats.at(-1)).toEqual([0, 0]);
+    reply(requests[2]!.id, NODE_DATA);
+    await flush();
+    expect(stats.at(-1)![1]).toBe(0);
+    // 2. 描ける印は 0 と 1 に付けるが、描くのは 0 だけ。2 は控えに入らない
+    expect(view.flushUploads()).toBe(2);
+    const visible = new Map<string, boolean>();
+    scene.traverse((o) => {
+      if ((o as Points).isPoints === true) visible.set(o.name, o.visible);
+    });
+    expect([...visible.entries()].sort()).toEqual([['0/r', true], ['1/r', false]]);
+    expect(stats.at(-1)).toEqual([1, 0]);
+  });
+});
+
+describe('UT-1003 消したデータセットのノードは選ばれないので、控えの点が上限の 2 倍を超えたらほかの選ばれていないノードと同じく古い順に捨て、超えなければ残す', () => {
+  it('UT-1003 1・2', async () => {
+    // 1. 上限 1(2 倍は 2)で 3 点を控えている: 1 を消すと選ばれない 1/r を捨てる
+    const a = await loadedRoots(3, 0, 1);
+    const n1 = a.nodes().get('1/r')!;
+    a.view.setHidden(new Set([1]));
+    a.view.update(a.camera, 200);
+    expect([...a.nodes().keys()].sort()).toEqual(['0/r', '2/r']);
+    expect(n1.parent).toBeNull();
+    // 出し直すと読み込み直す
+    const asked = a.requests().length;
+    a.view.setHidden(new Set());
+    a.view.update(a.camera, 200);
+    expect(a.requests().slice(asked).map((r) => `${r.args.dataset}/${r.args.node}`)).toEqual(['1/r']);
+    // 2. 上限 2(2 倍は 4)なら 2 つ消しても捨てない
+    const b = await loadedRoots(3, 0, 2);
+    b.view.setHidden(new Set([0, 1]));
+    b.view.update(b.camera, 200);
+    expect([...b.nodes().keys()].sort()).toEqual(['0/r', '1/r', '2/r']);
+    expect(b.drawn()).toEqual(['2/r']);
   });
 });

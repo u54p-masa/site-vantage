@@ -1,10 +1,11 @@
 // データセットのマーカーの色と、番号を出すデータセット(「#」)(詳細設計 §4.36・§2.17・§5.33)。
 // 状態は要約ごとに持ち(要約が替われば「#」は全部 OFF、色は覚えた色から解決し直す)、色は serial ごとに localStorage へ覚える。
 // 覚えた色は要約が替わった時点でキーを 1 回だけ読み、その要約の間はメモリの写しを正にする。
-// 色と「#」は ProjectStore・EditHistory・書き出しへ渡さない(未保存の印・取り消し・書き出しに関わらない)。
+// 点群を消しているデータセット(目。§4.44)も要約ごとに持ち、要約が替わればすべて出すへ戻る。
+// 色と「#」と目は ProjectStore・EditHistory・書き出しへ渡さない(未保存の印・取り消し・書き出しに関わらない)。目は localStorage にも書かない。
 import { computed, linkedSignal, type Signal, type WritableSignal } from '@angular/core';
 import type { BundleSummary } from '../../shared/summary.ts';
-import { colorsKey, normalizeColor, parseStoredColors, resolveDatasetColors, storedColorsText } from './dataset-style.ts';
+import { allCloudsHidden, colorsKey, normalizeColor, parseStoredColors, resolveDatasetColors, storedColorsText, toggledClouds } from './dataset-style.ts';
 
 export interface DatasetStyleDeps {
   readonly summary: Signal<BundleSummary | null>;
@@ -20,6 +21,8 @@ interface StyleState {
   readonly stored: ReadonlyMap<string, string>;
   /** 「#」を ON にしたデータセットの位置。 */
   readonly numbered: ReadonlySet<number>;
+  /** 点群を消しているデータセットの位置。 */
+  readonly hiddenClouds: ReadonlySet<number>;
 }
 
 export class DatasetStyleService {
@@ -29,19 +32,28 @@ export class DatasetStyleService {
   readonly colors: Signal<ReadonlyMap<number, string>>;
   /** 「#」を ON にしたデータセットの位置。 */
   readonly numbered: Signal<ReadonlySet<number>>;
+  /** 点群を消しているデータセットの位置。 */
+  readonly hiddenClouds: Signal<ReadonlySet<number>>;
+  /** 点群を持つデータセットをすべて消しているか。 */
+  readonly cloudsAllHidden: Signal<boolean>;
 
   constructor(deps: DatasetStyleDeps) {
     this.#deps = deps;
     // 要約が替わった直後に古い状態を読む窓を作らないよう、effect で消さずに要約から初期の値を作る。
     this.#state = linkedSignal<BundleSummary | null, StyleState>({
       source: deps.summary,
-      computation: (summary) => ({ summary, stored: this.#read(summary), numbered: new Set() }),
+      computation: (summary) => ({ summary, stored: this.#read(summary), numbered: new Set(), hiddenClouds: new Set() }),
     });
     this.colors = computed(() => {
       const s = this.#state();
       return s.summary === null ? new Map() : resolveDatasetColors(s.summary.datasets, s.stored);
     });
     this.numbered = computed(() => this.#state().numbered);
+    this.hiddenClouds = computed(() => this.#state().hiddenClouds);
+    this.cloudsAllHidden = computed(() => {
+      const s = this.#state();
+      return s.summary !== null && allCloudsHidden(s.summary.datasets, s.hiddenClouds);
+    });
   }
 
   /** データセットの色を選ぶ(正規化できない値は無視する)。 */
@@ -74,6 +86,14 @@ export class DatasetStyleService {
       else numbered.add(position);
       return { ...s, numbered };
     });
+  }
+
+  /** 点群を出す・消すを入れ替える。solo(Alt)はそのデータセットだけを出す。要約が無い・位置が要約に無いときは何もしない。 */
+  toggleCloud(position: number, solo: boolean): void {
+    const summary = this.#state().summary;
+    if (summary === null || !summary.datasets.some((d) => d.position === position)) return;
+    const positions = summary.datasets.map((d) => d.position);
+    this.#state.update((s) => ({ ...s, hiddenClouds: toggledClouds(s.hiddenClouds, position, solo, positions) }));
   }
 
   /** 今の要約のデータセットのフォルダ名(要約が無い・位置が無ければ null)。 */

@@ -77,8 +77,8 @@ export interface ViewDeps {
   addWarning(code: string, params: Record<string, unknown>): void;
   /** 点群表示の投影・クロップの箱・回り込みの行(§2.16。ViewController だけが書く)。 */
   readonly cloudView: CloudViewService;
-  /** データセットのマーカーの色と、番号を出すデータセット(§4.36・§5.33)。 */
-  readonly style: Pick<DatasetStyleService, 'colors' | 'numbered'>;
+  /** データセットのマーカーの色と、番号を出すデータセット(§4.36・§5.33)と、点群を消しているデータセット(§4.44・§5.39)。 */
+  readonly style: Pick<DatasetStyleService, 'colors' | 'numbered' | 'hiddenClouds'>;
 }
 
 /** 試験で差し替える部品(既定は実物。詳細設計 §4.32)。 */
@@ -317,6 +317,8 @@ export class ViewController {
       return;
     }
     this.#cloud.setSummary(summary);
+    // 点群を消しているデータセットは要約が替わると空になる(effect の順に依らずここで当てる。§5.39)。
+    this.#cloud.setHidden(this.#deps.style.hiddenClouds());
     const first = firstPanorama(summary.panoramas);
     if (first === null) {
       this.#startBackground(null);
@@ -888,6 +890,13 @@ export class ViewController {
   refreshStyle(): void {
     this.#markers.setColors(this.#deps.style.colors());
     this.#refreshLabels();
+    this.#engine.requestRender();
+  }
+
+  /** 点群を消しているデータセットが変わった: 隠し、点群表示の間はすぐ選び直して描き直す(§5.39)。 */
+  refreshCloudVisibility(): void {
+    this.#cloud.setHidden(this.#deps.style.hiddenClouds());
+    this.#onCloudCameraMoved(true);
     this.#engine.requestRender();
   }
 

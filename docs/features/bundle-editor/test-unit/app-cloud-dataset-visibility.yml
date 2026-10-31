@@ -1,0 +1,213 @@
+# test-unit.yml の分割パーツ(データセットごとの点群の表示: 目を押した後の集合・すべて消えているか・DatasetStyleService の状態・CloudView の選び直しと重み・隠し方と点数・床の点の候補・点の強調・読み込みと描ける印・控えの捨て方・ViewController の配線・一覧の目のボタン・Viewport の配線と辞書 UT-995〜UT-999 / UT-1000〜UT-1006。帯は UT-995〜UT-999 / UT-1000〜UT-1009。詳細設計 §1.18・§4.44・§4.45・§5.39)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 要約のデータセットは位置 0・1・2(UT-1004 は 0・1)。CloudView は WebGL を持たない three の Scene と、偽の port の上の実物の ReaderClient で作り、LodSelector は渡された木ごとに根 'r'(1 点)だけを選んで呼ばれた木のデータセット・上限・重みを記録する偽物(UT-998 の 3 だけ実物)。「根を読み込んだ」は選び直し → 全部の応答 → flushUploads まで済ませた状態。
+# 共通: 「描いている」は Points の visible と親の Group の visible がともに真のノード。比較は集合か列の完全一致。ViewController は view-harness.ts の偽物で作り、DatasetStyleService の hiddenClouds は試験が書き換える signal。部品(DatasetList)は root の範囲の環境の Injector で作り、テンプレートは原文で照らす。
+cases:
+  - id: UT-995
+    type: blackbox
+    title: "toggledClouds は Alt なしなら押した位置を入れ替え、Alt ならその位置だけを出す集合を返し、渡した集合を書き換えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/dataset-style.ts の toggledClouds"
+    design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    implemented: true
+    input: |-
+      位置の列 [0, 1, 2] で a. ({}, 1, Alt なし)・({1, 2}, 1, なし) b. ({0, 1, 2}, 2, なし) c. ({}, 1, Alt)・({1}, 1, Alt)・({0, 2}, 1, Alt)・({0, 1, 2}, 0, Alt) d. {1} を渡して (1, なし)
+    expected: |-
+      1. a は {1}・{2}。
+      2. b は {0, 1}(すべて消えているときに押すと、そのデータセットだけを出す)。
+      3. c は順に {0, 2}・{0, 2}・{0, 2}・{1, 2}。
+      4. d の結果は渡した集合と別の集合で、渡した集合は {1} のまま。
+
+  - id: UT-996
+    type: blackbox
+    title: "allCloudsHidden は点群を持つデータセットが 1 つ以上あり、そのすべてを消しているときだけ真"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/dataset-style.ts の allCloudsHidden"
+    design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    implemented: true
+    input: |-
+      D = 位置 0(点 10)・1(点 null)・2(点 5)。a. D と {0, 2}・{0, 1, 2} b. D と {}・{0}・{2}・{0, 1}・{1} c. 位置 0・1 がどちらも点 null と {0, 1} d. 空の列と {}
+    expected: |-
+      1. a はどちらも真(点群を持たない 1 は数えない)。
+      2. b はすべて偽。
+      3. c は偽。
+      4. d は偽。
+
+  - id: UT-997
+    type: blackbox
+    title: "DatasetStyleService は点群を消しているデータセットを要約ごとに持ち、toggleCloud で入れ替え・Alt でそれだけを出し、要約が替わるとすべて出すへ戻り、localStorage に触れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/dataset-style.service.ts の hiddenClouds・cloudsAllHidden・toggleCloud"
+    design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    implemented: true
+    input: |-
+      要約 S(位置 0・1・2 の点 10・20・null)で作る。a. 何もしない b. toggleCloud(1, なし) → (0, なし) → (1, なし) c. (2, Alt) d. (3, なし)・(3, Alt) e. ここまでの localStorage の呼び出しと「#」 f. 同じ内容の要約へ替える → 要約を null にして (0, なし)
+    expected: |-
+      1. a は hiddenClouds {}・cloudsAllHidden 偽。
+      2. b は順に {1}・{0, 1}(cloudsAllHidden 真)・{0}(偽)。
+      3. c は {0, 1}・cloudsAllHidden 真。
+      4. d は {0, 1} のまま。
+      5. e は初めの 1 回の読みの後に呼び出しが無く、「#」は空のまま。
+      6. f は要約を替えた時点で {}・偽、null の後の操作でも {}・偽。
+
+  - id: UT-998
+    type: blackbox
+    title: "CloudView は消したデータセットの木を LodSelector に渡さず(上限はそのまま)、重みも出しているデータセットだけで求め、実物の LodSelector が頼むノードに消したデータセットが無い"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-view.ts CloudView の setHidden・update"
+    design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      a. 3 つの根を読み込み(上限 8,000,000、カメラ (4, 4, 20))、setHidden({1}) → 同じカメラで選び直す b. setHidden({}) → 選び直す c. 実物の LodSelector で木 r・r0・r1 を 3 つ準備し、カメラ (4, 4, 10) で setHidden({0, 2}) → 選び直す → setHidden({1}) → 選び直す
+    expected: |-
+      1. a の木のデータセットは [0, 2]・上限 8,000,000、重みは datasetWeights(カメラの位置, 3 つの地点, [0, 2]) と列で完全一致。
+      2. b の木は [0, 1, 2]、重みの鍵は [0, 1, 2]。
+      3. c の頼んだノードは 1 回目の後 {1/r, 1/r0, 1/r1}、2 回目の後それに {0/r, 0/r0, 0/r1, 2/r, 2/r0, 2/r1} を足した集合。
+
+  - id: UT-999
+    type: blackbox
+    title: "消したデータセットは Group ごと隠して点数から外し、読み込み済みのノードは捨てず、出し直すと読み込み直さずにすぐ描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-view.ts CloudView の setHidden・update・stats"
+    design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      2 つの根を読み込む。a. setHidden({1}) b. 選び直す c. setHidden({}) → 選び直す
+    expected: |-
+      1. 読み込んだ時点の描いているノードは {0/r, 1/r}、最後の点数の知らせは (2, 0)。
+      2. a の直後に Group の visible は [真, 偽]、描いているのは {0/r}、点数の知らせは (1, 0)。
+      3. b の後も 1/r は同じ Points として残り(visible 偽)、頼んだノードの数は増えず、点数は (1, 0)。
+      4. c の後の描いているのは {0/r, 1/r}、頼んだ数は増えず、載せる列は 0、点数は (2, 0)。
+
+  - id: UT-1000
+    type: blackbox
+    title: "床の点の候補(pickNodes)に消したデータセットのノードを入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-view.ts CloudView の pickNodes"
+    design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      データセット d を x に 100 × d ずらした 3 つの根を読み込む。a. そのまま b. setHidden({0, 2}) の直後 → 選び直す c. setHidden({2}) → 選び直す。候補の行列の平行移動の x ÷ 100 を並べる
+    expected: |-
+      1. a は [0, 1, 2]。
+      2. b は直後も選び直しの後も [1]。
+      3. c は [0, 1]。
+
+  - id: UT-1001
+    type: blackbox
+    title: "点の強調は消したデータセットのノードを判定に送らず、強調済みなら元の色へ戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-view.ts CloudView の highlight"
+    design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      UT-1000 と同じずらし方の 2 つの根を読み込み、判定は全点を中とする偽物。a. highlight b. setHidden({1}) → highlight
+    expected: |-
+      1. a は 0・1 の順に送り、両方に元の色の控え(originalColor)が付く。
+      2. b は 0 だけを送り、1 の控えは消えて色の属性が a の控えと同じものへ戻り、0 の控えは残る。
+
+  - id: UT-1002
+    type: blackbox
+    title: "消した時点でそのデータセットの読み込みを取り消して頼み直さず、消す前に届いて載せる列に待っているノードには描ける印を付けても描かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-view.ts CloudView の setHidden・#pump・flushUploads"
+    design_ref: "detailed-design.md §4.45"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      3 つの根を頼む。a. 0・1 の応答が届く → setHidden({1, 2}) b. 2 の応答が届く c. flushUploads
+    expected: |-
+      1. 頼んだ時点の点数の知らせは (0, 3)、a の直後は (0, 0)。
+      2. b の後も読み込み中は 0 のまま(2 を頼み直さない)。
+      3. c は 2 ノードに印を付け、描いているのは 0/r だけ({0/r 真, 1/r 偽} と完全一致。2/r は無い)、点数は (1, 0)。
+
+  - id: UT-1003
+    type: blackbox
+    title: "消したデータセットのノードは控えの点が上限の 2 倍を超えたら古い順に捨て、超えなければ残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-view.ts CloudView の update(NodeCache.evict の呼び方)"
+    design_ref: "detailed-design.md §4.45、detailed-design.md §5.14"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      a. 上限 1 で 3 つの根(各 1 点)を読み込み、setHidden({1}) → 選び直す → setHidden({}) → 選び直す b. 上限 2 で同じく読み込み、setHidden({0, 1}) → 選び直す
+    expected: |-
+      1. a の 1 回目の選び直しの後の控えは {0/r, 2/r}、1/r の Points は親から外れる。出し直した選び直しで頼むのは [1/r] だけ。
+      2. b の控えは {0/r, 1/r, 2/r} のまま、描いているのは {2/r}。
+
+  - id: UT-1004
+    type: blackbox
+    title: "ViewController は要約の始まりと refreshCloudVisibility で消しているデータセットを CloudView へ渡し、点群表示の間だけすぐ選び直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts ViewController の setSummary・refreshCloudVisibility"
+    design_ref: "detailed-design.md §5.39、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      位置 0・1 の要約で作り両方を準備する(予約した選び直しは偽の時計で進める)。a. パノラマ表示で hiddenClouds を {1} にして refreshCloudVisibility → 点群表示へ入る b. {} → refresh → {0} → refresh(時計を進めない) c. {1} にしてから同じ要約を setSummary → 両方を準備 → 点群表示へ入る d. 原文
+    expected: |-
+      1. a は refresh では選び直さず(記録は空)、入った後の選び直しの木は [[0]]。
+      2. b の後の記録は [[0], [0, 1], [1]]。
+      3. c の最後の選び直しの木は [0]。
+      4. setSummary の CloudView.setSummary(summary) の直後に setHidden(this.#deps.style.hiddenClouds()) がある。
+
+  - id: UT-1005
+    type: blackbox
+    title: "一覧の見出しの目は色の見本の左に置き、押すと Alt の有無を添えて toggleCloud を呼んで開閉を変えず、消しているときは斜線の印・aria-pressed false・名前を薄くする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/dataset-list.ts DatasetList の見出しの行・cloudShown・toggleCloud"
+    design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3、functional-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    implemented: true
+    input: |-
+      a. 原文の見出しの行 b. 3 つとも広げてから toggleCloud(1, Alt なし)・(2, Alt あり) c. hiddenClouds を {0, 2} にして cloudShown(0〜2)
+    expected: |-
+      1. a の並びは畳む・広げる → dataset-cloud- → dataset-color- → dataset-numbers-。目は (click) toggleCloud(g.position, $event)・aria-pressed(出していれば 'true')・title と aria-label が list.cloudTitle・[class.off]、斜線の line は消しているときだけ、名前に [class.cloud-off] と不透明度 0.45。
+      2. b は toggleCloud の呼び出しが [(1, 偽), (2, 真)] で、開いている集合と「#」の呼び出しは変わらない。
+      3. c は [偽, 真, 偽]。
+
+  - id: UT-1006
+    type: blackbox
+    title: "Viewport は消している集合の変化で選び直しと強調の求め直しを呼び、すべて消したときは作業領域の知らせの次に cloud.noVisibleDataset を出し、辞書は 2 つのキーを持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts の effect と message、renderer/i18n/ja.json"
+    design_ref: "detailed-design.md §5.39、detailed-design.md §1.18、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-message.test.ts
+    implemented: true
+    input: |-
+      a. viewport.ts の effect の原文 b. message の原文 c. ja.json の list.cloudTitle と cloud.noVisibleDataset
+    expected: |-
+      1. a は hiddenClouds() を読んで untracked で refreshCloudVisibility を呼ぶ effect があり、点の強調の effect も hiddenClouds() を読む。
+      2. b は cloud.workDirUnavailable を返す行の後に「点群表示 かつ cloudsAllHidden() なら cloud.noVisibleDataset」の行がある。
+      3. c は '点群を出す・消す(Alt を押しながらで、このデータセットだけを出す)' と '点群を出しているデータセットがありません'。

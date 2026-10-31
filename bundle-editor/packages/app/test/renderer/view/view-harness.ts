@@ -111,10 +111,10 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const selected = signal<number | null>(null);
   const follows: (number | null)[] = [];
   const floors: Pick<FloorService, 'selected' | 'follow'> = { selected, follow: (p) => void follows.push(p.floor) };
-  const selects: { readonly at: number; readonly crop: unknown; readonly ortho: boolean }[] = [];
+  const selects: { readonly at: number; readonly crop: unknown; readonly ortho: boolean; readonly datasets: number[] }[] = [];
   const selector: Pick<LodSelector, 'select'> = {
-    select: (view, _trees, _budget, _clip, crop = null) => {
-      selects.push({ at: now, crop, ortho: view.camera.type === 'OrthographicCamera' });
+    select: (view, trees, _budget, _clip, crop = null) => {
+      selects.push({ at: now, crop, ortho: view.camera.type === 'OrthographicCamera', datasets: trees.map((t) => t.dataset) });
       return [];
     },
   };
@@ -130,7 +130,8 @@ export function controllerHarness(options: HarnessOptions = {}) {
   // データセットの色と「#」(試験が書き換える)と、番号の層の偽物(渡された地点と点群表示かを記録する)。
   const styleColors = signal<ReadonlyMap<number, string>>(new Map());
   const styleNumbered = signal<ReadonlySet<number>>(new Set());
-  const style: Pick<DatasetStyleService, 'colors' | 'numbered'> = { colors: styleColors, numbered: styleNumbered };
+  const styleHidden = signal<ReadonlySet<number>>(new Set());
+  const style: Pick<DatasetStyleService, 'colors' | 'numbered' | 'hiddenClouds'> = { colors: styleColors, numbered: styleNumbered, hiddenClouds: styleHidden };
   const labelDraws: { readonly at: number; readonly texts: string[]; readonly active: boolean; readonly colors: string[] }[] = [];
   const numberLabels: Pick<NumberLabelLayer, 'draw'> = {
     draw: (_camera, spots, active) => void labelDraws.push({ at: now, texts: spots.map((s) => s.text), active, colors: spots.map((s) => s.color) }),
@@ -193,7 +194,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     sent,
     selects,
     shown,
-    style: { colors: styleColors, numbered: styleNumbered },
+    style: { colors: styleColors, numbered: styleNumbered, hiddenClouds: styleHidden },
     colorWrites,
     labelDraws,
     cropStates,

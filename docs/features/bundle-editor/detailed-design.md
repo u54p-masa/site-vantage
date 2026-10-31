@@ -31,5 +31,6 @@ updated: 2026-10-31
 | パノラマの正距円筒の表示: 1. ファイル構成(1.15.)/ 2. データ(2.18.)/ 4. プログラム(4.38.〜4.40.)/ 5. 処理フロー(5.34.〜5.36.) | [12-pano-equirect.md](detailed-design/12-pano-equirect.md) |
 | ぼかしの設定と塗りつぶしの色(道具の行・属性の欄・書き出しのダイアログ・前の形の知らせ): 1. ファイル構成(1.16.)/ 2. データ(2.19.)/ 4. プログラム(4.41.〜4.42.)/ 5. 処理フロー(5.37.) | [13-blur-settings.md](detailed-design/13-blur-settings.md) |
 | 点群表示のボリュームの見え方(点群の裏の判定・描画先と描く順): 1. ファイル構成(1.17.)/ 4. プログラム(4.43.)/ 5. 処理フロー(5.38.) | [14-volume-occlusion.md](detailed-design/14-volume-occlusion.md) |
+| データセットごとの点群の表示(目のボタン・LOD と床の点・強調からの外し方・すべて消したときの文言): 1. ファイル構成(1.18.)/ 4. プログラム(4.44.〜4.45.)/ 5. 処理フロー(5.39.) | [15-cloud-dataset-visibility.md](detailed-design/15-cloud-dataset-visibility.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

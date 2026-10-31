@@ -32,6 +32,7 @@
     "hidden": "(非表示)",
     "noImage": "(画像なし)",
     "empty": "bundle を開いていません",
+    "cloudTitle": "点群を出す・消す(Alt を押しながらで、このデータセットだけを出す)",
     "colorTitle": "マーカーの色(押すと色を選べます)",
     "numbersTitle": "パノラマの番号を 2D 地図と点群表示に出す・消す",
     "colorOther": "その他の色…",
@@ -63,6 +64,7 @@
     "budgetOption": "{count} 万点",
     "budgetOptionOku": "{count} 億点",
     "workDirUnavailable": "一時作業領域を作れないため、点群を描けません",
+    "noVisibleDataset": "点群を出しているデータセットがありません",
     "preparing": "点群を準備しています({done} / {total} データセット)",
     "view": {
       "crop": "クロップ",

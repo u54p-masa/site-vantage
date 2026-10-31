@@ -2,6 +2,7 @@
 // ノードの箱の最小の角に置く。読み込みは同時に 16 まで、選ばれなくなったノードの読み込みは取り消す。読み込んだノードは隠して足し、
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。データセットの重みはカメラの位置が変わった選び直しで求め直す。
 // 材質はノードごとの ShaderMaterial(cloud-material.ts)で、点の大きさ・階の切り取りは共有の uniform を書き換えるだけにする。
+// 点群を消したデータセット(§4.45)は選び直し・重み・床の点・強調・点数から外し、読み込み済みのノードは捨てずに Group ごと隠す。
 import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
 import { BufferAttribute, BufferGeometry, Group, Matrix4, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
@@ -52,6 +53,8 @@ export class CloudView {
   readonly #groups = new Map<number, Group>();
   readonly #trees = new Map<number, LodTree>();
   readonly #failed = new Set<number>();
+  /** 点群を消しているデータセット(§4.45)。 */
+  #hidden: ReadonlySet<number> = new Set();
   readonly #cache = new NodeCache<Points>();
   readonly #loading = new Map<string, AbortController>();
   readonly #selector: Pick<LodSelector, 'select'>;
@@ -170,6 +173,24 @@ export class CloudView {
     this.#budget = budget;
   }
 
+  /**
+   * 点群を消すデータセットを替える(§4.45): Group を隠し、消したデータセットのノードを描かず読み込みを取り消す。読み込み済みのノードは捨てない。
+   * 重みは次の選び直しで求め直し、点数は今出し直す。
+   */
+  setHidden(hidden: ReadonlySet<number>): void {
+    this.#hidden = new Set(hidden);
+    for (const [dataset, g] of this.#groups) g.visible = !this.#hidden.has(dataset);
+    for (const n of this.#cache.values()) if (this.#hiddenKey(n.key)) n.value.visible = false;
+    this.#cancelLoads((k) => this.#hiddenKey(k));
+    this.#weightsEye = null;
+    this.#stats();
+  }
+
+  /** 鍵のノードが消したデータセットのものか。 */
+  #hiddenKey(k: string): boolean {
+    return this.#hidden.has(splitKey(k)[0]);
+  }
+
   /** 点群表示に入る・出る。出るときは読み込みを取り消す。 */
   setActive(active: boolean): void {
     this.#active = active;
@@ -180,7 +201,7 @@ export class CloudView {
   /** 選び直す。 */
   update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     if (!this.#active) return;
-    const trees = [...this.#trees.values()].filter((t) => !this.#failed.has(t.dataset));
+    const trees = [...this.#trees.values()].filter((t) => !this.#failed.has(t.dataset) && !this.#hidden.has(t.dataset));
     this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#clip, this.#crop?.box ?? null, this.#datasetWeights(camera));
     const selectedKeys = new Set(this.#selected.map((s) => key(s.dataset, s.name)));
     this.#time++;
@@ -193,7 +214,7 @@ export class CloudView {
     this.#stats();
   }
 
-  /** データセットの重み: オルソは null(全部 1)。パースペクティブはカメラの位置が前に求めたときと変わったときだけ求め直す(§5.14)。 */
+  /** データセットの重み: オルソは null(全部 1)。パースペクティブはカメラの位置が前に求めたときと変わったときだけ求め直す(§5.14)。出しているデータセットだけで求める(§4.45)。 */
   #datasetWeights(camera: PerspectiveCamera | OrthographicCamera): Map<number, number> | null {
     if (camera instanceof OrthographicCamera) {
       this.#weightsEye = null;
@@ -201,7 +222,7 @@ export class CloudView {
     }
     const eye = camera.getWorldPosition(new Vector3());
     if (this.#weights === null || this.#weightsEye === null || !this.#weightsEye.equals(eye)) {
-      this.#weights = datasetWeights([eye.x, eye.y, eye.z], this.#spots, [...this.#trees.keys()]);
+      this.#weights = datasetWeights([eye.x, eye.y, eye.z], this.#spots, [...this.#trees.keys()].filter((ds) => !this.#hidden.has(ds)));
       this.#weightsEye = eye;
     }
     return this.#weights;
@@ -219,7 +240,7 @@ export class CloudView {
       const n = this.#cache.get(k);
       if (n === undefined) continue;
       this.#uploaded.add(k);
-      n.value.visible = this.#active && selectedKeys.has(k);
+      n.value.visible = this.#active && selectedKeys.has(k) && !this.#hiddenKey(k);
     }
     this.#applySpacings();
     this.#stats();
@@ -253,7 +274,8 @@ export class CloudView {
     for (const s of this.#selected) {
       if (this.#loading.size >= MAX_NODE_LOADS) break;
       const k = key(s.dataset, s.name);
-      if (this.#cache.has(k) || this.#loading.has(k) || this.#failed.has(s.dataset)) continue;
+      // 消したデータセットは、消す前の選び直しで選んだノードでも頼まない(取り消した読み込みの後始末から呼ばれるため。§4.45)。
+      if (this.#cache.has(k) || this.#loading.has(k) || this.#failed.has(s.dataset) || this.#hidden.has(s.dataset)) continue;
       const controller = new AbortController();
       this.#loading.set(k, controller);
       client
@@ -331,13 +353,13 @@ export class CloudView {
     (points.material as ShaderMaterial).dispose();
   }
 
-  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードは見ない)。階の切り取りの範囲とクロップの箱を添える(§4.23)。 */
+  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードと消したデータセットのノードは見ない。§4.45)。階の切り取りの範囲とクロップの箱を添える(§4.23)。 */
   pickNodes(): PickNode[] {
     const out: PickNode[] = [];
     for (const n of this.#cache.values()) {
       const points = n.value;
       const group = points.parent;
-      if (!points.visible || group === null) continue;
+      if (!points.visible || group === null || this.#hiddenKey(n.key)) continue;
       const position = points.geometry.getAttribute('position');
       const offset: Vec3 = [points.position.x, points.position.y, points.position.z];
       const tree = this.#trees.get(Number(n.key.split('/')[0]));
@@ -350,14 +372,14 @@ export class CloudView {
 
   /**
    * 点の強調(機能設計 §2.19): prism の中の点を強調色(マゼンタ)で描く。判定は highlight.worker.ts へ送り、古い世代の結果は捨てる。
-   * null で元の色へ戻す(元の色の配列は持ったまま差し替える)。
+   * null で元の色へ戻す(元の色の配列は持ったまま差し替える)。描いていないノードと消したデータセットのノードは元の色へ戻す(§4.45)。
    */
   highlight(request: ((positions: Float32Array, min: Vec3, rotation: readonly number[], translation: readonly number[]) => Promise<Uint8Array>) | null): void {
     const generation = ++this.#highlightGeneration;
     for (const n of this.#cache.values()) {
       const points = n.value;
       const original = (points.userData['originalColor'] as BufferAttribute | undefined) ?? (points.geometry.getAttribute('color') as BufferAttribute);
-      if (request === null || !points.visible) {
+      if (request === null || !points.visible || this.#hiddenKey(n.key)) {
         if (points.userData['originalColor'] !== undefined) {
           points.geometry.setAttribute('color', original);
           delete points.userData['originalColor'];
@@ -396,6 +418,7 @@ export class CloudView {
     this.#trees.clear();
     this.#rootSpacing.clear();
     this.#failed.clear();
+    this.#hidden = new Set();
     this.#selected = [];
   }
 }
