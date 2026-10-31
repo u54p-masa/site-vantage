@@ -118,23 +118,23 @@
 | | 　5.25. 書き出し(開始・進捗・終わり) (L331) | 1.7KB | 1. 「書き出す」で export-form が設定を値の export に書き込み(履歴の外。設定… |
 | | 　5.26. 中止・異常終了・閉じる (L342) | 0.6KB | 中止の後に done が先に来たら終わった表示にする(中止より先に書き終えた。出力は残る)。 |
 | | 　5.27. 単体試験の合成データと試験用の口(編集) (L348) | 1.6KB | core: PanoramaMaskSession は §5.7 の合成 nvr(正距円筒・キューブ… |
-| [detailed-design/09-package.md](detailed-design/09-package.md) | (全体) | 28.8KB | 機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontai… |
-| | 　1.11. 配布物の組み立てで足すファイル (L3) | 2.4KB |  |
-| | 　1.12. 版の固定値と取得元 (L27) | 1.6KB | もの | 版 | 置き場 | 取得元(照合に使う SHASUMS256) | |
-| | 2. データ詳細設計(配布物) (L41) | 0.0KB |  |
-| | 　2.13. 配布物の中身の置き場 (L43) | 2.3KB | exe を展開した一時フォルダ(electron-builder の win-unpacked と同… |
-| | 　2.14. 出自の記録(`build-info.json`) (L61) | 1.2KB | UTF-8 の JSON 1 つ。キーは次の 8 つで、parseBuildInfo は全部が下の型… |
-| | 　2.15. キャッシュと作業フォルダ (L79) | 1.9KB | もの | パス(bundle-editor/ から) | 消す時 | |
-| | 3. I/F 詳細設計(配布物) (L96) | 0.0KB |  |
-| | 　3.17. 組み立てのコマンド (L98) | 1.7KB | 呼び方: bundle-editor/ で npm run package:win(ルートの pac… |
-| | 　3.18. electron-builder の設定 (L108) | 3.1KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
-| | 　3.19. 版の表示の口と辞書に足すもの (L134) | 2.1KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
-| | 4. 関数・クラス等プログラムレベル設計(配布物) (L151) | 0.0KB |  |
-| | 　4.30. 組み立ての部品(scripts/package/) (L153) | 3.8KB | 名前 | 受け持ち | |
-| | 　4.31. Node の見つけ方(配布物) (L174) | 1.1KB | NodeLocator の見つけ方を機能設計 §4.27 の 3 段にする。NodeLocatorD… |
-| | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L186) | 0.0KB |  |
-| | 　5.28. 組み立ての流れ (L188) | 3.2KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
-| | 　5.29. 単体試験の観点(配布物) (L210) | 3.4KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
+| [detailed-design/09-package.md](detailed-design/09-package.md) | (全体) | 34.1KB | 機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontai… |
+| | 　1.11. 配布物の組み立てで足すファイル (L3) | 2.9KB |  |
+| | 　1.12. 版の固定値と取得元 (L29) | 1.8KB | もの | 版 | 置き場 | 取得元(照合に使う SHASUMS256) | |
+| | 2. データ詳細設計(配布物) (L44) | 0.0KB |  |
+| | 　2.13. 配布物の中身の置き場 (L46) | 2.5KB | exe を展開した一時フォルダ(electron-builder の win-unpacked と同… |
+| | 　2.14. 出自の記録(`build-info.json`) (L64) | 1.2KB | UTF-8 の JSON 1 つ。キーは次の 8 つで、parseBuildInfo は全部が下の型… |
+| | 　2.15. キャッシュと作業フォルダ (L82) | 1.9KB | もの | パス(bundle-editor/ から) | 消す時 | |
+| | 3. I/F 詳細設計(配布物) (L99) | 0.0KB |  |
+| | 　3.17. 組み立てのコマンド (L101) | 2.2KB | 呼び方: bundle-editor/ で npm run package:win(ルートの pac… |
+| | 　3.18. electron-builder の設定 (L112) | 3.3KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
+| | 　3.19. 版の表示の口と辞書に足すもの (L138) | 2.6KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
+| | 4. 関数・クラス等プログラムレベル設計(配布物) (L156) | 0.0KB |  |
+| | 　4.30. 組み立ての部品(scripts/package/) (L158) | 5.8KB | 名前 | 受け持ち | |
+| | 　4.31. Node の見つけ方(配布物) (L183) | 1.1KB | NodeLocator の見つけ方を機能設計 §4.27 の 3 段にする。NodeLocatorD… |
+| | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L195) | 0.0KB |  |
+| | 　5.28. 組み立ての流れ (L197) | 3.4KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
+| | 　5.29. 単体試験の観点(配布物) (L219) | 4.3KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
 | [detailed-design.md](detailed-design.md) | (全体) | 2.9KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 2.4KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 26.4KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
@@ -326,7 +326,7 @@
 | [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 23 | UT-570 〜 UT-W158 |
 | [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 37 | UT-600 〜 UT-673 |
 | [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 30 | UT-520 〜 UT-W146 |
-| [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 29 | UT-680 〜 UT-W214 |
+| [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 31 | UT-680 〜 UT-W214 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 32 | UT-490 〜 UT-513 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
@@ -345,5 +345,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 10 | UT-110 〜 UT-W35 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 457 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 486 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |
