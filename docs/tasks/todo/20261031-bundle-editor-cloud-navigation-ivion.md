@@ -1,7 +1,7 @@
 ---
 id: 20261031-bundle-editor-cloud-navigation-ivion
 type: feature-modify
-title: NavVis bundle 編集ツール — 点群表示の操作を IVION に合わせる(マウスの操作・マーカーのクリックで点群表示のまま移る)
+title: NavVis bundle 編集ツール — 点群表示の操作を IVION に合わせる(マウスの操作・マーカーのクリックで点群表示のまま移る・箱で切り取って見る)
 feature: bundle-editor
 target: bundle-editor/packages/app(renderer/view の ViewController・OrbitControls の扱い)
 status: todo
@@ -17,6 +17,7 @@ flow: impl-first
 ## 1. やりたいこと
 
 - 点群表示のマウスのドラッグ・ホイールの動きを IVION の点群表示と同じにする。今は左ドラッグで注視点の周りを回る、右ドラッグ(または Shift + 左)で平行に動かす、ホイールでカーソルの方へ寄る(機能設計 02-app-ui の点群表示の操作)。
+- 点群表示で、IVION と同じく点群を箱(直方体)で切り取って見られるようにする(2026-10-31 のユーザー指示「IVIONと同様に点群表示の時に、点群を矩形でクロップできるようにしてもらえますか？」)。出し方・直し方・内外の切り替えは IVION の操作に合わせる(調査中)。表示だけの切り取りで、書き出しの 3D ボリュームとは別のもの。
 - 点群表示でロケーションマーカーをクリックしたら、パノラマ表示へ入らず、点群表示のままその地点へ視点を移す(要件 REQ-21 の「点群表示でマーカーをクリックすると、その地点のパノラマ表示へ入る」を改める)。
 
 ## 2. 補足・制約
