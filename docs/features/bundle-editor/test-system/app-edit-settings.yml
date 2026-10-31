@@ -1,0 +1,207 @@
+# test-system.yml の分割パーツ(編集の追加: 置いている途中の見え方・ハンドル・ぼかしの設定と色・ボリュームごとの処理・点群の 4 方式・前の形のファイル・点群のプレビュー・一覧の操作。ST-65〜ST-74。requirements.md REQ-6・REQ-10〜REQ-14・REQ-25〜REQ-29・REQ-32・REQ-35・AC-35・AC-36・AC-50〜AC-54・AC-59)。
+# ケースの正の一部(インデックスは ../test-system.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 作業フォルダとサンプルのコピーは test-system.md §2.2、標準形のマスクは §2.5、画素の判定は §2.7、点群の照合 P は §2.8、
+# 編集のアプリの起こし方は §2.13、点群表示の視点と点の読み方は §2.19。各ケースの precondition の先頭に実施環境を書く。
+# 点群の色の期待値は、試験側で §2.8 の復号と機能設計 §3.13 の式を Python で独立に書いて求める(core・cli を読み込まない)。
+
+cases:
+  # ── 受入シナリオ(category: acceptance)──
+  - id: ST-65
+    category: acceptance
+    title: 3D ボリュームと 2D マスクを置いている途中に、押した頂点と形の下書き(カーソルまでの仮の辺)が隠れずに見え、多角形は閉じられることが分かる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-35, REQ-25, REQ-26"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-65/ を作り、VLX サンプルをコピーする。§2.11 の P を決める。§2.13 のとおりアプリを起こしてコピーを開き、§2.19 のとおり P の位置で点群表示にする(エッジの強調 OFF)。"
+    steps:
+      - "「多角形のボリューム」で床の点を 3 つクリックし、カーソルを壁の向こう側(画面で床と壁の点が重なる所)へ動かして撮る。カーソルを最初の頂点から 8 px の所へ動かして撮る。Esc を押して一覧を読む。"
+      - "「矩形のボリューム」で床の点を 1 回クリックし、カーソルを動かして撮る。Esc を押す。"
+      - "パノラマ表示で P に立ち、「多角形の 2D マスク」で 3 頂点をクリックしてカーソルを動かして撮り、最初の頂点から 8 px へ動かして撮る。Esc を押す。「矩形の 2D マスク」で 1 回クリックしてカーソルを動かして撮る。Esc を押す。"
+      - "各撮影で、頂点の位置の画素と、頂点どうし・頂点とカーソルを結ぶ線分の上を 2 px おきに見た点の色を読む。"
+    expected:
+      - "両表示で、押した頂点に橙 #ff9a2e の幅 20 px の四角い点が出る。置いた辺が橙の実線、最後の頂点からカーソルまでと、カーソルから最初の頂点まで(頂点 3 個以上)が橙の破線で出る。線分の上の点の 9 割以上(破線は線の部分の 9 割以上)が橙で、点群・パノラマに隠れた所が無い。"
+      - "最初の頂点から 8 px で、最初の頂点の点が幅 28 px になり白の縁取りが付く。"
+      - "矩形の 1 回目のクリックの後、押した点と、押した点とカーソルを対角とする矩形の 4 辺の橙の破線が出る。"
+      - "Esc の後は一覧の件数が変わらない。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-65/ をフォルダごと消す。"
+
+  - id: ST-66
+    category: acceptance
+    title: 選択中の 3D ボリュームのハンドルが種類ごとに見分けられ、高さと回転のドラッグ中に今の高さ(m)と角度(°)が出て、離した値と一致する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-36, REQ-25"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-66/ を作り、VLX サンプルをコピーし、init と §2.5 の標準形の VA を書き足す。§2.13 のとおりアプリを起こしてコピーを開き、P の位置で点群表示にして VA を選び、全ハンドルが画面に入る見下ろしの向きにする。"
+    steps:
+      - "撮って、ハンドルの色・形・大きさを読む。回転のハンドルにカーソルを載せ、カーソルの形を読んで撮る。"
+      - "上面の高さのハンドルを上へドラッグし、押したまま止めて札を読んで撮り、離して保存し、ファイルの上端の高さを読む。"
+      - "回転のハンドルを Shift を押さずにドラッグし、押したまま札を読んで撮り、離して保存し、ファイルの回転を読む。"
+    expected:
+      - "角・辺のハンドルが橙の幅 20 px の四角、高さのハンドル(上面と底面の中央)が水色 #29b6f6 の上下の両矢印(幅 20 px・高さ 32 px)、回転のハンドルが紫 #b26cff の両端に矢頭のある円弧(外径 32 px)で、ほかのハンドルより大きい。"
+      - "回転のハンドルにカーソルを載せるとカーソルが回転の形に替わり、VA の中心を通る鉛直線を軸にした紫の破線の円が出る。"
+      - "高さのドラッグ中に「底面 x.xxx m / 上面 y.yyy m」の札が出て、y.yyy がファイルの上端と 0.001 m で一致し、x.xxx が底面のまま。"
+      - "回転のドラッグ中に「回転 n.n°」の札が出て、n.n がファイルの回転と 0.1° で一致し、離すと札が消える。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-66/ をフォルダごと消す。"
+
+  - id: ST-67
+    category: acceptance
+    title: パノラマ表示の道具の行でぼかしの方式・強さ・べた塗りの色を変えるとプレビューが作り直され、書き出しのダイアログに同じ値が出て、取り消しでは戻らず、保存して開き直すと戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-50, REQ-35, REQ-32, REQ-13"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-67/ を作り、VLX サンプルをコピーし、init と §2.5 の標準形の VA・M1 を書き足す。§2.13 のとおりアプリを起こしてコピーを開き、P でぼかしのプレビューを ON にして M1 が画面に入る向きにする。"
+    steps:
+      - "道具の行の方式・強さ(スライダーと数値)の値を読む。方式を「モザイク」にし、札が消えたら撮る。"
+      - "スライダーを右へドラッグし、押したまま数値を読み、離して札を読む。数値の欄に 2.5 を入れて Enter、続けて 7 を入れて Enter を押し、数値を読む。"
+      - "方式を「べた塗り」にして色の見本を押し、見本の「茶」を選ぶ。札が消えたら M1 の範囲の画素を読む。上のバーのプロジェクト名を読む。"
+      - "Ctrl+Z を押して道具の行を読む。「書き出し」を押してダイアログの値を読み、キャンセルする。VA の属性のパノラマへの処理を読む。"
+      - "「保存」してアプリを閉じ、起こし直してコピーを開き、道具の行とファイルの export.panorama を読む。"
+    expected:
+      - "初期値が「ぼかす」・1.0。モザイクで M1 の範囲がブロック状になる。"
+      - "スライダーのドラッグ中は数値だけが追従し、離した時点で札「ぼかしのプレビューを作成中… n 秒」が出る。2.5 は受け付けられ、7 は受け付けられず 2.5 に戻る。"
+      - "べた塗りで強さの代わりに色の見本と値 #6b5b4b が出て、M1 の範囲の内側(縁から 3 画素を除く)の画素が (107, 91, 75) と各色 12 以内。プロジェクト名に ● が付く。"
+      - "Ctrl+Z の後も道具の行がべた塗り・#6b5b4b のまま。ダイアログの方式・べた塗りの色が道具の行と同じ。VA の処理は「ぼかす」のまま。"
+      - "開き直した後の道具の行がべた塗り・#6b5b4b で、ファイルの export.panorama が method fill・fillColor #6b5b4b・strengthDeg 2.5。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-67/ をフォルダごと消す。"
+
+  - id: ST-68
+    category: acceptance
+    title: アプリでべた塗りの色に見本の色・任意の色・平均色を選んで書き出すと、対象の画素と点がその色で塗られてレポートに載り、CLI の export と同じ結果になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-51, REQ-11, REQ-13, REQ-14, REQ-29, REQ-32"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-68/ を作り、VLX サンプルをコピーし、init と §2.5 の標準形(VA・VB・VC・M1)を書き足す。§2.13 のとおりアプリを起こしてコピーを開く。"
+    steps:
+      - "属性で、VA のパノラマへの処理をべた塗りにして見本の「紺」を、VB の点群への処理をべた塗りにして「その他の色…」で #123456 を、VC のパノラマへの処理をべた塗りにして「平均色」を選ぶ。道具の行で方式をべた塗りにして見本の「白」を選ぶ。"
+      - "「保存」して .mask.json を読み、出力を app.bundle にして書き出す。同じ .mask.json で CLI の export --project を出力 cli.bundle で実行する。"
+      - "app.bundle と cli.bundle を照合 A で比べ、2 つのレポートを読み比べる。"
+      - "app.bundle の P の最上段で、VA・VC・M1 の差の画素(§2.7)の値を読む。照合 P で VB の中の点の色を読む。VC の差の画素の元の色の平均を出す。"
+    expected:
+      - "ファイルの VA の panorama が fill・#1f2a44、VB の pointCloud が fill・#123456、VC の panorama が fill・average、export.panorama が fill・#ffffff。"
+      - "照合 A で不一致 0 件。レポートが startedAt・elapsedMs・出力のファイル名を除いて一致する。"
+      - "VA の差の画素が (31, 42, 68)、M1 の差の画素が (255, 255, 255)、VC の差の画素が 1 色で、どれも各色 12 以内(再符号化の分)。VC の色が、その差の画素の元の色の平均と各色 3 以内。"
+      - "VB の中の点が全データセットの八分木で (18, 52, 86)(機能設計 §3.13 の換算)。"
+      - "レポートの panoramas の P の塗った色に VA の (31, 42, 68)・VC の求めた色・2D マスクの (255, 255, 255) が載り、volumes の VB の点群で塗った色が (18, 52, 86)。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-68/ をフォルダごと消す。"
+
+  - id: ST-69
+    category: acceptance
+    title: ボリュームごとに違うパノラマの方式・強さ・色を当てると、それぞれの範囲がその処理で加工され、重なる所は強い方式と後ろのボリュームが当たる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-10, REQ-13, REQ-14"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-69/ を作り、M6 サンプルをコピーし、init と §2.5 の標準形(VA・VB・VC)を書き足す。VA の panorama を gaussian・strengthDeg 2.0、VB を mosaic・1.5、VC を fill・#000000 にする。VA を P→P2 の向きへ 0.5 m ずらした写し VD(panorama mosaic・1.0)と、VC を同じだけずらした写し VE(panorama fill・#ffffff)を、VC の後ろに足す。書き出し設定は空。"
+    steps:
+      - "CLI の export --project を実行し、レポートを読む。"
+      - "P の最上段で、VA〜VE の期待範囲(§2.7)を求め、互いの範囲を 16 画素広げた所を除いた単独の部分と、VA∩VD・VC∩VE の重なりの部分(縁から 16 画素を除く)を作る。"
+      - "単独の VA で参照のぼかし G を σ = 2.0° で作り判定 G(ボリューム)を行う。単独の VB・重なりの VA∩VD をモザイクのマス(VB は 1.5°、VD は 1.0°)ごとに分ける。単独の VC と VC∩VE の差の画素の値を読む。"
+    expected:
+      - "レポートの volumes の VA〜VE の panorama が書いた方式・強さ・色で、settings は §3.8 の既定値。"
+      - "単独の VA が σ 2.0° の G で判定 G に合格する。"
+      - "単独の VB と VA∩VD で、範囲の内側に丸ごと入るマスごとの画素の各色の標準偏差が 4 以下(重なりはモザイクが当たる)。"
+      - "単独の VC の差の画素が (0, 0, 0)、VC∩VE の差の画素が (255, 255, 255) で、どちらも各色 12 以内(べた塗りどうしは後ろの VE)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-69/ をフォルダごと消す。"
+
+  - id: ST-70
+    category: acceptance
+    title: 点群への処理を切り取り・ぼかす・モザイク・べた塗りにしたボリュームを書き出すと、点が落ち・周りの平均・ボクセルの平均・塗りの色になり、八分木の段と間引き点群で同じ位置の点が同じ色になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-52, REQ-11, REQ-13"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-70/ を作り、M6 サンプルをコピーして init を当てる。§2.5 の負荷用のボリュームの 1〜4 番目の位置に、点群への処理が cut・blur(strengthCm 10)・mosaic(strengthCm 20)・fill(#ff0000)のボリューム V1〜V4(パノラマは無し)を書き足す。各ボリュームの中に元の点が八分木と PLY の両方にあることを照合 P で確かめる(無ければ負荷用の 5 番目の位置に替える)。"
+    steps:
+      - "CLI の export --project を実行し、レポートを読む。"
+      - "元と出力の点群を照合 P で読み、V1〜V4 の中の点を、八分木の全データセット・全段と PLY について分ける。"
+      - "元の点(全データセット・全段・PLY)から、V2 は 10 cm、V3 は 20 cm のボクセル(機能設計 §3.13 の格子)ごとの色の和と点の数を出し、V2 は 3 × 3 × 3 の周り、V3 はボクセルだけの平均を 8 ビットで求める。"
+    expected:
+      - "V1 の中の点が、レポートで 1 点を残したとされるノードの残した点を除いて 0 点で、レポートの切り取った点の数が減った点の数と一致する。"
+      - "V2・V3・V4 の中の点の位置の集合が元と一致する(点は落ちない)。"
+      - "V2 の各点の色が、手順 3 の V2 の周りの平均と各色 1 以内。V3 の各点の色が、手順 3 のそのボクセルの平均と各色 1 以内。V4 の各点が (255, 0, 0)。"
+      - "V2・V3 で、同じボクセルの点の色が八分木の全段と PLY で同じ(ボクセルごとに色が 1 つ)。"
+      - "レポートの volumes の V2〜V4 の塗った点の数が中の点の数と一致し、V4 の点群で塗った色が (255, 0, 0)、V2・V3 は null。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-70/ をフォルダごと消す。"
+
+  - id: ST-71
+    category: acceptance
+    title: 色のぼかしを持つ前の形のプロジェクトファイルを書き出すと、点群の色の設定どおり灰色か平均色で前と同じ結果になり、アプリで保存すると新しい形で書かれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-53, REQ-6, REQ-11"
+    precondition: "実施環境: devcontainer(CLI と SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-71/ を作り、VLX サンプルをコピーし、init を当てる。§2.5 の標準形の位置で、版 1 の形(機能設計 §3.8.1)の VA(panorama blur・pointCloud cut)・VB(blur・blurColor)・VC(none・blurColor)を持つ g1.mask.json(export.pointCloud.color gray)・a1.mask.json(average)・n1.mask.json(color 無し)を作る。同じ形を版 2 で書いた g2.mask.json(VB・VC の pointCloud が fill・#808080)と a2.mask.json(fill・average)を作る。"
+    steps:
+      - "5 つのファイルで CLI の export --project を実行し、標準出力と出力を残す。"
+      - "g1 と g2、a1 と a2、n1 と a2 の出力を照合 A で比べる。照合 P で g1・a1 の出力の VB の中の点の色を読む。"
+      - "a1.mask.json を <bundle 名>.mask.json の名前で写し、アプリでコピーを開く。状態の欄の警告・プロジェクト名・一覧を読み、「保存」してファイルを読む。"
+    expected:
+      - "3 組とも照合 A で不一致 0 件。g1 の VB の点が (128, 128, 128)、a1 の VB の点が 1 色(VB の中の元の点の平均と各色 1 以内)。"
+      - "版 1 の 3 つの export の出力に、前の版のプロジェクトファイルを読み替えた旨の警告(読み替えたボリュームの数 3)が日本語で出る。"
+      - "アプリで開くと、状態の欄の警告に同じ旨と「保存すると新しい形で書きます」が出て、プロジェクト名に ● が付き、一覧の VB が「べた塗り・ぼかす」、VC が「べた塗り・無し」。"
+      - "保存したファイルが version 2 で、VB・VC の pointCloud が method fill・fillColor average、各 panorama が method を持つオブジェクト、export に pointCloud.color が無い。保存の後は ● が無い。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-71/ をフォルダごと消す。"
+
+  - id: ST-72
+    category: acceptance
+    title: ボリュームの向きを持たないプロジェクトファイルは、CLI でもアプリでも全ボリュームが水平として扱われ、向きを書いたものと同じ結果になる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-59, REQ-6, REQ-10"
+    precondition: "実施環境: devcontainer(CLI と SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-72/ を作り、M6 サンプルをコピーし、init を当てる。§2.5 の標準形(VA・VB・VC。向きを書かない)を書き足したものを n.mask.json、同じものの各ボリュームに orientation horizontal を書いたものを h.mask.json とする。"
+    steps:
+      - "n・h で CLI の export --project を実行し、出力を照合 A で比べ、レポートの volumes の向きを読む。"
+      - "n.mask.json を <bundle 名>.mask.json の名前で写し、アプリでコピーを開く。VA・VB・VC の属性の向きと高さの行を読み、2D 地図の形を撮る。P のパノラマ表示で重ね表示を撮る。"
+      - "VA の名前を変えて戻さずに「保存」し、ファイルを読む。"
+    expected:
+      - "照合 A で不一致 0 件。2 つのレポートの volumes の向きがすべて horizontal。"
+      - "アプリで VA・VB・VC の向きが「水平」で、底面と上面の高さの行が出る。地図に 3 つが底面の多角形の輪郭で出る。P の重ね表示に VA・VB の濃い範囲が出る。"
+      - "保存したファイルの VA・VB・VC が orientation horizontal を持ち、形と高さが n.mask.json の値と同じ。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-72/ をフォルダごと消す。"
+
+  - id: ST-73
+    category: acceptance
+    title: 点群のプレビューを ON にすると、切り取りの中の点が描かれず、ぼかす・モザイク・べた塗りの中の点が書き出しと同じ決め方の色になり、道具の行で処理を替えると見え方が替わり、OFF で戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-54, REQ-35, REQ-11"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-73/ を作り、VLX サンプルをコピーして init を当てる。P の周り 3 m 以内に互いに 1.5 m 離した 1.0 m 四方の矩形 W1〜W4(底面 P の高さ − 3.0 m、上面 P の高さ + 3.0 m、パノラマは無し)を書き足し、点群への処理を cut・blur・mosaic(strengthCm 30)・fill(#00ff00)にする。§2.13 のとおりアプリを起こしてコピーを開き、P の位置で点群表示にし、§2.19 の画面にして、トップの向き・オルソで W1〜W4 が入るようにする。"
+    steps:
+      - "何も選ばずに撮る(S_0)。作業フォルダの一覧を取る。「点群のプレビュー」を ON にし、0.5 秒おきに撮り、札が消えたら撮る(S_1)。"
+      - "W2 を選び、道具の行の処理を「切り取り」にして札が消えたら撮る(S_2)。属性の点群への処理を読む。Ctrl+Z を押して撮る。"
+      - "W1 を選んで「ボリュームの中の点を強調」を入れて撮る。"
+      - "「点群のプレビュー」を OFF にして撮る(S_off)。作業フォルダの一覧を取る。"
+      - "各撮影で、W1〜W4 の輪郭(灰青の線)の内側(線から 4 px を除く)の点の画素を読む。"
+    expected:
+      - "作っている間に「点群のプレビューを作成中… n 秒」の札が出て、前の見え方が残る。"
+      - "S_1 で、W1 の内側に点の画素が無く、W4 の内側の点の画素がすべて (0, 255, 0)。W2 の内側の点の画素の位置の集合が S_0 と一致し、その 5 割以上で色が S_0 と違う。W3 の内側の点の画素の色の種類が、W3 に交わる 30 cm のボクセルの数以下。"
+      - "S_2 で W2 の内側に点の画素が無く、属性の点群への処理が「切り取り」。Ctrl+Z で S_1 と同じ見え方に戻る(差の画素がビューの 0.5 % 以下)。"
+      - "手順 3 で W1 の内側にマゼンタの点が出ない(強調は止まる)。"
+      - "S_off と S_0 の差の画素(3 色の差の最大が 24 以上)がビューの 0.5 % 以下。作業フォルダの一覧が手順 1 と同じ。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-73/ をフォルダごと消す。"
+
+  - id: ST-74
+    category: acceptance
+    title: マスクの一覧の項目はクリックで選ぶだけ、ダブルクリックでその場所へ移り、削除のボタンはカーソルを載せた項目と選択中の項目にだけ出て確かめずに消し、取り消しで戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-24, REQ-28, REQ-29"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-74/ を作り、M6 サンプルをコピーし、init と §2.5 の標準形(VA・VB・VC・M1・M2)を書き足す。§2.13 のとおりアプリを起こしてコピーを開き、パノラマ表示で P を選ぶ。"
+    steps:
+      - "ビューを撮り、一覧の VA の項目をクリックする。ビュー・上のバー・状態の欄・属性を読む。"
+      - "VB の項目にカーソルを載せて一覧を撮り、カーソルを外して撮る。VB の削除のボタンを押し、出たダイアログの有無と一覧を読む。Ctrl+Z を押して一覧を読む。"
+      - "一覧の VA の項目をダブルクリックして撮る。M2 の項目をダブルクリックして撮る。"
+      - "書き出しを始め、書き出し中に VA の項目にカーソルを載せて削除のボタンを読む。"
+    expected:
+      - "手順 1 で VA が選択中になり属性に VA が出て、ビュー・表示・状態の欄の地点が変わらない(ビューの差の画素がボリュームの描き方の分だけ)。"
+      - "削除のボタンがカーソルを載せた VB と選択中の VA の行だけに出る。押すとダイアログ無しで VB が消え、Ctrl+Z で戻る。"
+      - "VA のダブルクリックで点群表示へ替わり、VA の輪郭が画面の中にすべて入り、外接矩形の大きい方の辺が画面の 4 割以上。M2 のダブルクリックで P2 のパノラマ表示へ移り(状態の欄が P2)、M2 の中心が画面の中央から 10 px 以内で、画角が保たれる。"
+      - "書き出し中は削除のボタンが押せない。"
+    cleanup: "書き出しが終わるのを待ってアプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-74/ をフォルダごと消す。"

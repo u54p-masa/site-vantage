@@ -1,0 +1,120 @@
+# test-functional.yml の分割パーツ(正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧の 2 行・ダブルクリック・削除。FT-139〜FT-144。機能設計書 §2.8・§2.22・§2.28)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 手順 L・確認 W は test-functional.md §2.11、手順 D・手順 O・口 H・スクリーンショットの比べ方は §2.12、手順 S は §2.13、手順 M は §2.14、
+# 準備(手順 C)と後片付けは §2.16、手順 P・柱 / 2D 矩形の略記は §2.7、記号 p・q・c・柱 Vc・2D 全面 Mf・灰の判定・手順 Q・手順 J は §2.17、手順 E・手順 G は §2.18、
+# 手順 D2 は §2.19、要素の data-testid・手順 U2 は §2.24。段を待つ: 解像度の表示(view-level)が「(4 / 4 段)」になるまで待つ。
+# 平面の位置の読み方: 正距円筒の表示でカーソルを載せ、plane-readout の経度・緯度を読む。
+
+cases:
+  # ── 正距円筒の表示 ──
+  - id: FT-139
+    title: 正距円筒の表示へ切り替えると全周を 1 枚の平面で出し、目盛と読み値と倍率を出して縦は 1 倍で動かず、通常へ戻すと元の向きで出し、表示の切り替えと地点の移動で保ち、開き直すと通常に戻る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.28.1, §2.28.2, §2.9"
+    precondition: "手順 C で M6 サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、段を待つ。pano-view-normal・pano-view-equirect の強調を読み、V0 を採る。"
+      - "pano-view-equirect を押して段を待ち、強調・status-view・view-level・plane-tick-lon と plane-tick-lat の文字を読み、V1 を採る。手順 M を行う。"
+      - "ビューの中央にカーソルを載せて plane-readout を読む。上へビューの高さの半分ドラッグして V2 を採る。中央で寄る向きのホイールを 10 段回して plane-readout を読み、離れる向きに 40 段回して読む。"
+      - "pano-view-normal を押して V3 を採る。pano-view-equirect を押し、mode-cloud を押してから mode-pano を押して強調を読む。"
+      - "下の枠で q を押し、表示の行が q になって段を待ってから、強調と status-view を読む。"
+      - "手順 O でコピーを開き直し、強調を読む。"
+    expected:
+      - "手順 1 で通常が強調される。手順 2 で正距円筒が強調され、status-view の末尾が「・正距円筒」、view-level が「解像度: <n> px の段(<L> / 4 段)」の形。経度・緯度の目盛の数値がすべて 45 の倍数で、緯度の目盛が −45・0・45 を含む。V1 が V0 から「変わる」。手順 M で吹き出しが 1 つも出ない。"
+      - "手順 3 で読み値に 0.1° 単位の経度と緯度(緯度は 0.0 ± 1.0)と倍率 1 が出る。V2 が V1 と「変わらない」。寄った後の倍率が 1 より大きく、離れた後が 1。"
+      - "V3 が V0 と「変わらない」。手順 4 の最後に正距円筒が強調される。"
+      - "手順 5 で正距円筒が強調され、status-view が q の表示名 / 番号で末尾が「・正距円筒」。手順 6 で通常が強調される。"
+    cleanup: "後片付け(test-functional.md §2.16)。"
+
+  - id: FT-140
+    title: 正距円筒の表示で置いた矩形の 2D マスクは平面の読み値どおりの緯度・経度で残り、継ぎ目を越えて置くと ±180° をまたぎ、経度の差が 180° 以上の多角形の辺は拒む
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.28.2, §2.28.3, §2.20, §3.11"
+    precondition: "手順 C で M6 サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待ち、pano-view-equirect を押す。a = c + (−60, −30)・b = c + (60, 30) にカーソルを載せて読み値 (lon_a, lat_a)・(lon_b, lat_b) を読む。"
+      - "tool-maskRect を選び、a から b までドラッグする。手順 J で F1 を読む。"
+      - "手順 E で選択を外し、右ドラッグで平面を横へ動かして経度 180° の目盛を c の近くへ寄せる。c + (−40, 0)・c + (40, 0) の読み値の経度を読み、tool-maskRect で c + (−40, −20) から c + (40, 20) までドラッグする。手順 J で F2 を読む。"
+      - "手順 E で選択を外し、平面を元の向きへ戻さずに、tool-maskPolygon で平面の左端から 20 px の点をクリックし、次に右端から 20 px の点をクリックして edit-notice を読む。Esc を 2 回押す。"
+      - "pano-view-normal を押し、一覧の項目の数を読む。"
+    expected:
+      - "F1 の masks2d が 1 件で、対象が (D_p, n_p)、shape が rect、latMin・latMax・lonMin・lonMax が手順 1 の読み値の小さい方・大きい方とそれぞれ ±0.5° で一致する。"
+      - "手順 3 で読んだ左の経度が正・右の経度が負で、F2 の 2 件目の lonMin が左の経度、lonMax が右の経度と ±0.5° で一致する(lonMin > lonMax)。"
+      - "手順 4 で edit-notice が「隣り合う頂点の経度の差が 180° 以上になる頂点は置けません」。"
+      - "手順 5 で一覧の項目が 2。"
+    cleanup: "後片付け。"
+
+  - id: FT-141
+    title: 正距円筒の表示にも投影の重ね表示とぼかしのプレビューが出て、プレビューを切ると元に戻る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.28.4, §2.21, §4.28"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で 2D 全面 Mf と設定 {panorama.method: fill} を書く。R_e: 正距円筒の平面(1 倍)の中央の、幅・高さとも平面の半分の矩形(緯度 ±45°。目盛の位置から求める)。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待ち、pano-view-equirect を押して 10 秒待ち、S1 を採る。"
+      - "toggle-preview を入れ、preview-busy が消えてから 5 秒待って S2 を採る。"
+      - "toggle-preview を切って 5 秒待ち、S3 を採る。"
+    expected:
+      - "S1 が R_e で灰の判定(test-functional.md §2.17 の判定を R_e に当てる)を満たさない。S2 が R_e で灰の判定を満たす。"
+      - "S3 が S1 と「変わらない」。"
+    cleanup: "後片付け。"
+
+  # ── 左の一覧の上下 2 枠 ──
+  - id: FT-142
+    title: 左の一覧の境目で上下の枠の比率を変えられ、どちらの枠も 80 px より小さくならず、比率は起動し直しても残り、既定は上 35 %
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.8"
+    precondition: "手順 C で M6 サンプルをコピーする。"
+    steps:
+      - "手順 U2 を付けて手順 L で起動し、手順 O でコピーを開く。左の列の高さ H と、left-splitter の上端から左の列の上端までの高さ h を読む。"
+      - "left-splitter をつかんで下へ 100 px ドラッグし、h を読む。上へ 2000 px ドラッグして h を読み、下へ 4000 px ドラッグして H − h − (境目の高さ) を読む。"
+      - "left-splitter を、h が H の 50 % になる位置までドラッグし、h を h5 とする。"
+      - "アプリを閉じ、手順 U2 を付けて起動し直して手順 O でコピーを開き、h を読む。"
+    expected:
+      - "手順 1 の h / H が 0.35 ± 0.02。"
+      - "手順 2 で 100 px のドラッグの後の h が前の値 + 100(± 2)。上へのドラッグの後の h が 80(± 2)、下へのドラッグの後の下の枠の高さが 80(± 2)。"
+      - "手順 4 の h が h5 ± 2。"
+    cleanup: "後片付け。"
+
+  # ── マスクの一覧 ──
+  - id: FT-143
+    title: マスクの一覧の項目は 2 行で処理の名前とツールチップの値を出し、クリックでは選ぶだけで表示と視点を動かさず、ダブルクリックでそのマスクの所へ移る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.22"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 blur, パノラマ fill(#808080))と 2D 矩形 M1(対象 (D_q, n_q), 緯度 −10〜10, 経度 −20〜20)を書く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待ち、効く範囲が「数え中」でなくなるまで待つ(上限 300 秒)。mask-<V1>・mask-<M1> の 1 行目(種類・名前・処理)・2 行目(効く範囲)の文字と title を読む。V0 を採る。"
+      - "mask-<V1> をクリックして 2 秒待ち、選ばれた項目・mode-pano の強調・status-view を読み、V1s を採る。"
+      - "mask-<V1> をダブルクリックし、mode-cloud の強調を読む。mask-<M1> をダブルクリックし、status-view が q になるまで待つ。"
+    expected:
+      - "V1 の 1 行目が「立体」「V1」「ぼかす・べた塗り」、title が「点群: ぼかす 5 cm / パノラマ: べた塗り #808080」。M1 の 1 行目が「2D」「2D マスク 1」「ぼかす」、2 行目が q の表示名 / 番号、title が「パノラマ: ぼかす 1.0°」。V1 の 2 行目が「写る <N> 枚」か「写らない」。"
+      - "手順 2 で選ばれた項目が V1、パノラマが強調されたまま、status-view が p のまま。V1s が V0 から、V1 の輪郭とハンドルの分だけ変わる以外に表示が動かない(V0 と V1s の変化画素が、ビューの全画素の 20 % 以下)。"
+      - "手順 3 で V1 の後に点群が強調され、M1 の後にパノラマが強調されて status-view が q になる。"
+    cleanup: "後片付け。"
+
+  - id: FT-144
+    title: マスクの一覧の削除のボタンはカーソルを載せた項目と選択中の項目にだけ出て、押すと確かめずに消し、取り消しで戻る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.22, §2.24"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)と柱 V2(中心 (p.x − 1.0, p.y), 同じ大きさと高さ, 点群 cut, パノラマ gaussian)を書く。"
+    steps:
+      - "手順 L で起動し、手順 D2 を準備してから(積まない)、手順 O でコピーを開く。カーソルを一覧の外に置き、mask-remove-<V1>・mask-remove-<V2> が見えるか(checkVisibility と visibility)を読む。"
+      - "カーソルを mask-<V1> に載せて同じく読む。mask-<V2> をクリックしてカーソルを一覧の外へ出し、同じく読む。"
+      - "カーソルを mask-<V1> に載せて mask-remove-<V1> を押す。一覧の項目・選ばれた項目・D2 の呼ばれた回数・窓の題を読む。"
+      - "Ctrl+Z を押し、一覧の項目と選ばれた項目を読む。"
+    expected:
+      - "手順 1 で 2 つとも見えない。手順 2 で載せた後は V1 のボタンだけ見え、V2 を選んで外へ出した後は V2 のボタンだけ見える。"
+      - "手順 3 で一覧が V2 だけになり、D2 が呼ばれず、題の先頭に * が付く。"
+      - "手順 4 で一覧が V1・V2 の順に戻り、V1 が選ばれる。"
+    cleanup: "後片付け。"

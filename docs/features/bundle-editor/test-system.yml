@@ -15,17 +15,22 @@
 #
 # 作業フォルダ・サンプルのコピー・エントリ照合(照合 A / B)の定義は test-system.md §2.2〜§2.4。マスクの適用の共通手順は §2.5〜§2.8。
 # このファイルに 01(読み書き・CLI)のケースを置き、マスクの適用(02)・アプリの閲覧(03)・アプリの編集(04)・Windows 向けの配布物のケースは meta.parts のパーツに置く。ケース ID は全体で一意。
+# このファイルのケースの実施環境は devcontainer の Node(CLI)。IVION・Windows・macOS のケースは利用者が行う。アプリのケースの実施環境は各パーツの precondition に書く(test-system.md §2.9・§2.20)。
+# ST-17・ST-18 の既知の物の決め方は test-system/known-objects.md(test-system.md §2.5 の続き)。
 # 配布物の組み立て(手順 W)・中身の展開(手順 X)・判定 PE・Windows の実機の進め方は test-system/package.yml の冒頭。
 # アプリの起こし方・Windows の実機の手順・閲覧の地点の選び方は test-system.md §2.9〜§2.11。編集の起こし方・照合 V・照合 N・Windows の実機の編集は §2.13〜§2.16、計測 O は §2.17、照合 W は §2.18。
 
 meta:
   feature: bundle-editor
   kind: system
-  updated: 2026-10-31
+  updated: 2026-11-01
   parts:                              # このファイルの cases に続けて連結して読む(規約: writing-conventions.md §4)
     - test-system/mask-apply.yml      # マスクの適用(ST-12〜ST-22・ST-37 /ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7)
-    - test-system/app-viewer.yml      # アプリの閲覧(ST-23〜ST-36 / ST-P5〜ST-P9 / ST-S3〜ST-S5 / ST-O8・ST-O9)
+    - test-system/app-viewer.yml      # アプリの閲覧(ST-23〜ST-27・ST-29〜ST-36 / ST-P5〜ST-P8 / ST-S3〜ST-S5 / ST-O8・ST-O9)
+    - test-system/app-viewer-cloud.yml # 点群表示(ST-28・ST-55〜ST-64 / ST-P9・ST-P19・ST-P20)
     - test-system/app-edit.yml        # アプリの編集の受入シナリオ(ST-38〜ST-50)
+    - test-system/app-edit-settings.yml # 編集の追加(ST-65〜ST-74)
+    - test-system/app-vertical-equirect.yml # 垂直のボリュームと正距円筒の表示(ST-75〜ST-81 / ST-O17)
     - test-system/app-edit-nfr.yml    # アプリの編集の非機能(ST-P10〜ST-P17 / ST-S6・ST-S7 / ST-O10〜ST-O14)
     - test-system/package.yml         # Windows 向けの配布物(ST-51〜ST-54 / ST-P18 / ST-S8・ST-S9 / ST-O15・ST-O16)
 

@@ -1,0 +1,74 @@
+# test-functional.yml の分割パーツ(CLI のボリュームごとの処理と重なり・前の版の読み替え・垂直のボリューム。FT-156〜FT-159。機能設計書 §2.5・§3.7〜§3.14)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 手順 P・柱 / 垂直の柱 / 版 1 の柱の略記・手順 X は test-functional.md §2.7、判定 R は §2.9、段の画像・なめらかさ S・点の読み方は §2.10。
+# 作業フォルダ・照合・E1・判定 J・後片付けは §2.2〜§2.6。パノラマ A は 1 つ目のデータセットの info.list の先頭の番号のパノラマ。
+
+cases:
+  - id: FT-156
+    title: パノラマへの処理はボリュームごとの方式・強さ・色で当て、重なる画素は並びによらずべた塗りがぼかすに勝ち、レポートに方式と塗った色が出る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §3.7, §3.11, §3.12, §3.14"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-156/ を作り、M6 サンプルをコピーする。手順 P で、volumes をこの順に柱 Vf(中心 (A.x, A.y), 0.4 × 0.4, A.z − 0.2〜A.z + 0.2, 点群 cut, パノラマ fill(#ff0000))・柱 Vg(同じ形, 点群 cut, パノラマ gaussian 2.0°)とした f.mask.json と、Vf のパノラマを none にしただけが違う n.mask.json を作る。"
+    steps:
+      - "2 つのプロジェクトファイルで手順 X を実行する(f.bundle・n.bundle)。"
+      - "A の最上段の段の画像を、入力・f・n で読む。"
+    expected:
+      - "2 回とも判定 R を満たす(Vf・Vg の中に点が無い旨の警告は出てよい)。"
+      - "f のレポートの volumes[] の Vf の panorama が method fill・fillColor #ff0000、Vg が method gaussian・strengthDeg 2.0。panoramas[] の A の当たったボリュームが Vf と Vg で、塗った色が Vf の (255, 0, 0) だけ。"
+      - "f の A の画像の全画素で、R の 255 との差・G と B の 0 との差の絶対値の平均がそれぞれ 4 以下。"
+      - "n の A の画像の R の平均が 200 未満か、G・B の平均が 50 より大きい(赤でない)。n の A の画像のなめらかさ S が入力の S の 0.7 倍以下。n の panoramas[] の A の塗った色が空。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-156/ をフォルダごと消す。"
+
+  - id: FT-157
+    title: 点群への処理はボリュームごとの方式と強さで当て、重なる点にはモザイクがぼかすに勝ち、モザイクの色はボクセルの中の点の平均になる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.7, §3.13, §3.14"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-157/ を作り、VLX サンプルをコピーする。手順 P で、volumes をこの順に柱 Vm(中心 (A.x, A.y), 2.0 × 2.0, A.z − 3.0〜A.z + 0.5, 点群 mosaic 10 cm, パノラマ none)・柱 Vb(同じ形, 点群 blur 5 cm, パノラマ none)を書く。"
+    steps:
+      - "手順 X を実行する。"
+      - "入力の全ノード(全段)の点を読み、Vm の中の点を、サイト座標を 0.10 で割って切り捨てた 3 つの整数(ボクセル)ごとに集め、ボクセルごとの色(8 ビット)の平均を求める。"
+      - "出力の全ノードの点を読み、Vm の中の点の色を求めた平均と比べる。"
+    expected:
+      - "判定 R を満たす。全 nvr が照合 B で一致する。"
+      - "出力の Vm の中の各点の色が、その点のボクセルの平均と各チャネル ±1 で一致する(rgb の max が 255 を超えれば 256 倍の値)。"
+      - "volumes[] の Vm の pointCloud が method mosaic・strengthCm 10、塗った点の数が入力の Vm の中の点の数。Vb の pointCloud が method blur・strengthCm 5、塗った点の数が 0。"
+      - "Vm の外の点と全ノードの点の数が入力と同じ。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-157/ をフォルダごと消す。"
+
+  - id: FT-158
+    title: 版 1 のプロジェクトファイルは版 2 の値へ読み替えて警告し、同じ値の版 2 のファイルと同じ bundle を書き出し、ファイルは書き換えない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.8.1, §3.7, §3.14, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-158/ を作り、VLX サンプルをコピーする。v1.mask.json: 版 1 の柱 V1(中心 (A.x, A.y), 2.0 × 2.0, A.z − 3.0〜A.z + 0.5, 点群 blurColor, パノラマ blur)と export {panorama: {method: mosaic, strengthDeg: 1.5, fillColor: #123456}, pointCloud: {color: gray}}。v2.mask.json: 手順 P で柱 V1(同じ形, 点群 fill(#808080), パノラマ mosaic 1.5°・fillColor #123456)と設定 {panorama: {method: mosaic, strengthDeg: 1.5, fillColor: #123456}, pointCloud: {fillColor: #123456}}。v1 の pointCloud.color だけを red にした bad.mask.json。3 つの SHA-256 を控える。"
+    steps:
+      - "v1.mask.json と v2.mask.json で手順 X を実行する(o1.bundle・o2.bundle)。"
+      - "bad.mask.json で手順 X を実行する(判定 J の準備をする)。"
+    expected:
+      - "o1 は判定 R を満たし、警告が、前の版のプロジェクトファイルを読み替えた旨(ボリュームの数 1)だけ。o2 は判定 R を満たし、警告が無い。"
+      - "2 つのレポートの settings と volumes[] が一致し、volumes[] の V1 の pointCloud が method fill・strengthCm 5・fillColor #808080、panorama が method mosaic・strengthDeg 1.5・fillColor #123456。settings の pointCloud.fillColor が #123456 で、color が無い。"
+      - "o1.bundle と o2.bundle の SHA-256 が一致する。v1.mask.json の SHA-256 が控えた値と同じ。"
+      - "手順 2 は判定 J を満たす(対象は pointCloud の color)。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-158/ をフォルダごと消す。"
+
+  - id: FT-159
+    title: 垂直のボリュームは局所座標の柱の中の点だけを切り取り、export の表示とレポートに向きが出る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.7, §3.10, §3.13, §3.14, §2.5, §2.29.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-159/ を作り、VLX サンプルをコピーする。手順 P で垂直の柱 V1(面の点 (A.x, A.y), 向き 30, 中心 (0, A.z − 1.0), 2.0 × 2.0, 奥 −0.5〜手前 0.5, 点群 cut, パノラマ none)を書く。"
+    steps:
+      - "手順 X を実行する。"
+      - "入力と出力の八分木の点を全ノードで読み、機能設計書 §3.10 の垂直の局所座標 (u, v, w)(h = 30°、o = (A.x, A.y, 0))に写して、−1 ≤ u ≤ 1・A.z − 2.0 ≤ v ≤ A.z・−0.5 ≤ w ≤ 0.5 を V1 の中とする。"
+    expected:
+      - "判定 R を満たす。全 nvr が照合 B で一致する。"
+      - "入力に V1 の中の点が 1 つ以上ある。出力で V1 の中にある点は、レポートで 1 点を残したとされたノードの点だけ。変えた各ノードで V1 の外の点が入力と同じ順で、バイト列が一致する。"
+      - "volumes[] の V1 の向きが vertical で、切り取った点の数が入力の V1 の中の点の数から残した点の数を引いた値。"
+      - "標準出力の V1 の行に向き(垂直)が出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-ft/FT-159/ をフォルダごと消す。"

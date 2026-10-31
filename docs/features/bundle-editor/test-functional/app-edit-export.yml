@@ -10,18 +10,18 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §2.26, §3.8"
-    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ blur)を書き(設定は書かない)、SHA-256 を控える。"
+    design_ref: "functional-design.md §2.26, §2.21.1, §3.8"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)を書き(設定は書かない)、SHA-256 を控える。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。書き出しを押し、ダイアログの各項目の値・押せる状態・出力先の下の添え書き・ボタンの文字を読む。"
-      - "方式を「塗りつぶし」にし、強さの欄の押せる状態・ボタンの文字・ボタンの上の添え書きを読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。書き出しを押し、ダイアログ(export-dialog)の見出しと添え書き・各項目の値と押せる状態・注記(export-volumes-note)・出力先の下の添え書き・ボタンの文字を読む。"
+      - "export-method を「べた塗り」にし、強さ(export-strength-range|input)とべた塗りの色(export-fill-color)の押せる状態・ボタンの文字・ボタンの上の添え書きを読む。"
       - "手順 D で保存のダイアログに <作業フォルダ>/o/x.bundle を返させて「参照…」を押し、出力先の欄を読む。"
-      - "キャンセルを押す。窓の題を読み、作業フォルダのファイル一覧と隣のプロジェクトファイルの SHA-256 を読む。書き出しを押して方式と出力先の欄を読み、キャンセルを押す。"
+      - "キャンセルを押す。窓の題・道具の行の blur-method-<方式> の押された状態を読み、作業フォルダのファイル一覧と隣のプロジェクトファイルの SHA-256 を読む。書き出しを押して方式と出力先の欄を読み、キャンセルを押す。"
     expected:
-      - "手順 1 で方式がガウス、強さが 1.0、点群の色が平均色、隠れの余裕が 2 で変えられない。出力先がコピーと同じフォルダの level-scan_2026-10-29_masked.bundle で、下に level-scan_2026-10-29_masked.report.json が添えられる。ボタンが「書き出す」。"
-      - "手順 2 で強さの欄が押せず、ボタンが「保存して書き出す」になり、「プロジェクトを保存してから書き出します」が添えられる。"
+      - "手順 1 で見出し「2D マスクのパノラマへの処理」に「新しく置くボリュームの既定にも使います」が添えられる。export-method の選択肢がぼかす・モザイク・べた塗りで値がぼかす、強さが 1.0、export-fill-color が押せず値が #808080、点群の強さが 5、点群のべた塗りの色が #808080、注記が「置いたボリュームは、それぞれの属性の値で書き出します」、隠れの余裕が 2 で変えられない。出力先が level-scan_2026-10-29_masked.bundle で、下に level-scan_2026-10-29_masked.report.json が添えられる。ボタンが「書き出す」。"
+      - "手順 2 で強さが押せず、export-fill-color が押せ、ボタンが「保存して書き出す」になり、「プロジェクトを保存してから書き出します」が添えられる。"
       - "手順 3 で出力先の欄が <作業フォルダ>/o/x.bundle。"
-      - "手順 4 で題の先頭に * が無く、ファイル一覧が変わらず、SHA-256 が控えた値と同じ。開き直したダイアログの方式がガウスで、出力先が既定の値。"
+      - "手順 4 で題の先頭に * が無く、道具の行の押された方式がぼかすのまま。ファイル一覧が変わらず、SHA-256 が控えた値と同じ。開き直したダイアログの方式がぼかすで、出力先が既定の値。"
     cleanup: "後片付け(test-functional.md §2.16)。"
 
   - id: FT-94
@@ -30,15 +30,15 @@ cases:
     status: active
     priority: high
     design_ref: "functional-design.md §2.26, §4.22, §3.14"
-    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 1.0 × 1.0, p.z − 2.0〜p.z + 0.5, 点群 blurColor, パノラマ blur)と 2D 矩形 M1(対象 (D_p, n_p), 緯度 −10〜10, 経度 −20〜20)を書き、F0 として控える。"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 1.0 × 1.0, p.z − 2.0〜p.z + 0.5, 点群 fill(average), パノラマ gaussian)と 2D 矩形 M1(対象 (D_p, n_p), 緯度 −10〜10, 経度 −20〜20)を書き、F0 として控える。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。書き出しを押し、方式をモザイク、強さを 1.5、点群の色を灰色にして「保存して書き出す」を押す。"
+      - "手順 L で起動し、手順 O でコピーを開く。書き出しを押し、方式をモザイク、強さの数値の入力を 1.5(Enter)、点群の強さの数値の入力を 10(Enter)、点群のべた塗りの色の枠で data-color が #000000 の見本を押して、「保存して書き出す」を押す。"
       - "書き出しを待ち、状態の欄の書き出しの行を読む。窓の題と隣のプロジェクトファイル F1 を読み、F1 の SHA-256 を採る。"
       - "出力の bundle とレポートを読む。F1 で手順 X2 を行い、cli.bundle と cli.report.json を読む。"
     expected:
       - "書き出しの行が「書き出しました」で、出力の bundle とレポートのパス・所要時間・「書き出した bundle を開く」のボタンが出る。題の先頭に * が無い。"
-      - "F1 の export が {panorama: {method: mosaic, strengthDeg: 1.5}, pointCloud: {color: gray}} を含み、volumes と masks2d が F0 と同じ。"
-      - "レポートの project の SHA-256 が F1 のもの、settings の方式・強さ・色が手順 1 の値。panoramas[] に (D_p, n_p) があり、その当たった 2D マスクの id に M1 が載る。"
+      - "F1 の export が {panorama: {method: mosaic, strengthDeg: 1.5}, pointCloud: {strengthCm: 10, fillColor: #000000}} を含み(panorama の fillColor は書かないか #808080)、volumes と masks2d が F0 と同じ(V1 の処理は fill(average)・gaussian のまま)。"
+      - "レポートの project の SHA-256 が F1 のもの、settings の panorama の方式・強さと pointCloud の強さ・色が手順 1 の値。volumes[] の V1 の pointCloud が method fill・fillColor average、panorama が method gaussian。panoramas[] に (D_p, n_p) があり、その当たった 2D マスクの id に M1 が載る。"
       - "出力の bundle と cli.bundle が全エントリで照合 A で一致する。レポートと cli.report.json の settings・panoramas・pointClouds・volumes・warnings が一致する。"
     cleanup: "後片付け。"
 
@@ -104,7 +104,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.26, §4.22, §4.3"
-    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ blur)を書く。作業フォルダに中身が文字列 dummy の x.bundle と y.report.json を作り、コピー・隣のプロジェクトファイル・x.bundle・y.report.json の SHA-256 を控える。"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)を書く。作業フォルダに中身が文字列 dummy の x.bundle と y.report.json を作り、コピー・隣のプロジェクトファイル・x.bundle・y.report.json の SHA-256 を控える。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。書き出しを押し、出力先の欄にコピーのパスを入れて「書き出す」を押す。ダイアログの理由を読む。出力先を隣のプロジェクトファイルのパスにして同じく押し、理由を読む。"
       - "出力先を <作業フォルダ>/x.bundle にし、手順 D2 に「上書きする」でない側のボタンの文字を積んで押す。D2 の options とダイアログの有無を読む。"

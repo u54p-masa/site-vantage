@@ -15,13 +15,13 @@
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
 #
 # 作業フォルダ・照合 A / B / C・壊れた入力の作り方(E1)・異常系の共通判定(判定 J)は test-functional.md §2.2〜§2.5。
-# デスクトップアプリ(FT-52 以降)の起動・操作・判定の共通は test-functional.md §2.11〜§2.16、編集(FT-80〜FT-116)の追加は §2.17〜§2.22、配布物(FT-117 以降)は §2.23。
+# デスクトップアプリ(FT-52 以降)の起動・操作・判定の共通は test-functional.md §2.11〜§2.16、編集(FT-80〜FT-116)の追加は §2.17〜§2.22、配布物(FT-117〜FT-126)は §2.23、FT-127 以降の記号は §2.24。
 # FT-1〜FT-32 はこのファイル、FT-33 以降は meta.parts のパーツ(ケース ID は全パーツ横断で一意)。
 
 meta:
   feature: bundle-editor
   kind: functional
-  updated: 2026-10-31
+  updated: 2026-11-01
   parts:                              # このファイルの cases の後に、この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/mask-apply.yml  # マスクの適用(export --project のマスク。FT-33〜FT-51)
     - test-functional/app-viewer.yml  # デスクトップアプリの閲覧の画面と操作(FT-52〜FT-65)
@@ -30,6 +30,10 @@ meta:
     - test-functional/app-edit-export.yml  # デスクトップアプリからの書き出し(FT-93〜FT-103)
     - test-functional/app-edit-guard.yml  # 重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗・原点から離れた地点の範囲の揃い(FT-104〜FT-116)
     - test-functional/package.yml  # Windows x64 の配布物: 組み立て・照合・中身・出自・開く前のビューの版・同梱の Node・Windows の実機(FT-117〜FT-126)
+    - test-functional/app-cloud.yml  # 点群表示の操作と表示・フロアセレクタ・サイト地図・番号と色・エッジの強調・データセットごとの点群(FT-127〜FT-138)
+    - test-functional/app-pano-list.yml  # 正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧の 2 行・ダブルクリック・削除(FT-139〜FT-144)
+    - test-functional/app-edit-volume.yml  # ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え(FT-145〜FT-155)
+    - test-functional/mask-per-volume.yml  # CLI のボリュームごとの処理と重なり・前の版の読み替え・垂直のボリューム(FT-156〜FT-159)
 
 cases:
   # ── inspect ──
@@ -244,7 +248,7 @@ cases:
       - "作業フォルダのファイル一覧を取り、level-scan_2026-10-29.mask.json を JSON として読む。"
     expected:
       - "終了コード 0。作業フォルダに level-scan_2026-10-29.mask.json が増え、それ以外のファイルは増えていない。"
-      - "version が 1、source のファイル名が level-scan_2026-10-29.bundle・バイト数がコピーのファイルサイズ・serial が控えた値。"
+      - "version が 2、source のファイル名が level-scan_2026-10-29.bundle・バイト数がコピーのファイルサイズ・serial が控えた値。"
       - "volumes と masks2d が空の配列、export が空の枠。"
       - "コピーの SHA-256 が控えた値と同じ。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-13/ をフォルダごと消す。"
@@ -261,7 +265,7 @@ cases:
       - "p/a.mask.json の中身を文字列 dummy に書き換え、SHA-256 を控えてから、手順 1 と同じコマンドを実行する。"
       - "手順 1 のコマンドに --force を付けて実行する。"
     expected:
-      - "手順 1 は終了コード 0 で、p/a.mask.json が FT-13 と同じ形(version 1・source・空の volumes・masks2d・export)で作られる。作業フォルダの直下に .mask.json が作られない。"
+      - "手順 1 は終了コード 0 で、p/a.mask.json が FT-13 と同じ形(version 2・source・空の volumes・masks2d・export)で作られる。作業フォルダの直下に .mask.json が作られない。"
       - "手順 2 は終了コード 2 で、標準エラーに出力先が既にある旨が出る。p/a.mask.json の SHA-256 が控えた値と同じ。"
       - "手順 3 は終了コード 0 で、p/a.mask.json が手順 1 と同じ形の JSON に置き換わる。p に一時ファイルが残らない。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-14/ をフォルダごと消す。"
@@ -501,15 +505,15 @@ cases:
 
   # ── プロジェクトファイルの異常 ──
   - id: FT-30
-    title: プロジェクトファイルの version が無い・1 より大きいと止まる
+    title: プロジェクトファイルの version が無い・2 より大きいと止まる
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §3.7, §4.4"
-    precondition: "作業フォルダ temp/bundle-editor-ft/FT-30/ を作り、VLX サンプルをコピーし、bundle-editor init で作ったプロジェクトファイルを写して、version を除いた v0.mask.json と、version を 2 にした v2.mask.json を作業フォルダに作る。"
+    design_ref: "functional-design.md §3.7, §3.8, §4.4"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-30/ を作り、VLX サンプルをコピーし、bundle-editor init で作ったプロジェクトファイルを写して、version を除いた v0.mask.json と、version を 3 にした v3.mask.json を作業フォルダに作る。"
     steps:
       - "bundle-editor export <コピー> --project <v0.mask.json> を、出力先を作業フォルダ内にして実行する。"
-      - "同じく --project <v2.mask.json> で実行する。"
+      - "同じく --project <v3.mask.json> で実行する。"
     expected:
       - "手順 1・2 とも判定 J を満たす(対象は version。プロジェクトファイルの SHA-256 も実行前と同じ)。"
       - "手順 2 のメッセージに、新しい版のツールで作られたファイルである旨が出る。"

@@ -1,0 +1,222 @@
+# test-functional.yml の分割パーツ(ぼかしの設定・べた塗りの色の枠・プレビューの札・ボリュームの見え方・ボリュームごとの処理・新しいボリュームの既定・点群のプレビュー・垂直のボリューム・前の版の読み替え。FT-145〜FT-155。機能設計書 §2.18〜§2.24・§2.29・§3.7・§3.8.1)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 手順 L・確認 W は test-functional.md §2.11、手順 D・手順 O・口 H・スクリーンショットの比べ方は §2.12、準備(手順 C)と後片付けは §2.16、
+# 手順 P・柱 / 垂直の柱 / 版 1 の柱 / 2D 矩形の略記は §2.7、記号 p・q・c・R_c・2D 全面 Mf・灰の判定・手順 Q・手順 J は §2.17、手順 E・手順 V・手順 G・手順 K は §2.18、
+# 手順 D2 は §2.19、要素の data-testid・準備を待つ・落ち着くのを待つ・色の画素数 N・垂直の 2 点 a・b は §2.24。段を待つ: 解像度の表示が「(4 / 4 段)」になるまで待つ。
+# 未保存の印: 窓の題の先頭の * とプロジェクト名の後ろの ●。数値の入力は値を入れて Enter で確定する。
+
+cases:
+  # ── パノラマ表示の道具の行のぼかしの設定 ──
+  - id: FT-145
+    title: 道具の行のぼかしの設定は書き出し設定の方式と強さを指し、強さは 0.1 に丸めて範囲の外と数でない値を拒み、変えると未保存になるが履歴には入らず、元へ戻すと未保存が下りる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.21.1, §2.24, §2.15, §3.8"
+    precondition: "手順 C で VLX サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。blur-method-* の文字と aria-pressed、blur-strength-input の値、blur-strength-range の有無、ぼかしの設定の並びの title を読む。"
+      - "blur-method-mosaic を押す。aria-pressed・blur-strength-input・窓の題・undo の押せる状態を読む。"
+      - "blur-strength-input に 2.34・6・abc・0.05 を順に入れ、入れるたびに値を読む。blur-strength-range を右端までドラッグして離し、値を読む。"
+      - "手順 J で F1 を読む。blur-method-gaussian を押して窓の題を読み、blur-method-mosaic を押して窓の題を読む。"
+    expected:
+      - "手順 1 で文字が順に「ぼかす」「モザイク」「べた塗り」、押されているのが「ぼかす」、強さが 1.0、スライダーがある。title が「2D マスクと、これから置くボリュームのぼかし」。"
+      - "手順 2 で押されているのが「モザイク」、強さが 1.0。題の先頭に * が付き、undo が押せない。"
+      - "手順 3 の値が順に 2.3・2.3・2.3・2.3、スライダーの後が 5.0。"
+      - "F1 の export.panorama が {method: mosaic, strengthDeg: 5.0}(fillColor は書かないか #808080)で volumes・masks2d が空。gaussian の後は * が付き、mosaic に戻すと * が消える。"
+    cleanup: "後片付け(test-functional.md §2.16)。"
+
+  - id: FT-146
+    title: べた塗りの色を選ぶ枠は見本の上に 10 色と平均色を出し、Esc と外のクリックでは変えず、選ぶとその色でプレビューを作り直し、既定に戻すと fillColor を省く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.21.1, §2.21, §3.8"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で 2D 全面 Mf を書く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。blur-method-fill を押し、blur-fill-color の文字と blur-strength-input の有無を読む。toggle-preview を入れ、preview-busy が消えてから 5 秒待って S1 を採る。"
+      - "blur-fill-color を押す。fill-color-picker の矩形と blur-fill-color の矩形、見本(fill-color-swatch-<i>)の data-color の並び、current の付いた見本、fill-color-other・fill-color-reset の有無を読む。Esc を押して枠の有無と値を読む。"
+      - "もう一度押し、ビューの左上の隅をクリックして枠の有無と値を読む。"
+      - "もう一度押し、data-color が #000000 の見本を押す。枠の有無と値を読み、preview-busy が消えてから 5 秒待って S2 を採る。"
+      - "もう一度押して data-color が average の見本を押し、値を読む。もう一度押して fill-color-reset を押し、値を読む。手順 J で保存して読む。"
+    expected:
+      - "手順 1 で値が #808080、強さの入力が無い。S1 が R_c で灰の判定を満たす。"
+      - "手順 2 で枠の下端が見本の上端より上。data-color が順に #808080・average・#000000・#ffffff・#404040・#c0c0c0・#e8e4dc・#b8a88a・#6b5b4b・#1f2a44 で、current が #808080 の見本だけに付く。「その他の色…」と「既定に戻す」がある。Esc の後に枠が無く、値が #808080。"
+      - "手順 3 で枠が無く、値が #808080。"
+      - "手順 4 で枠が無く、値が #000000。S2 の R_c の画素のうち 3 チャネルとも 0〜6 のものが 90 % 以上。"
+      - "手順 5 で値が「平均色」、既定に戻した後が #808080。保存したファイルの export.panorama が method fill を持ち、fillColor を持たない。"
+    cleanup: "後片付け。"
+
+  - id: FT-147
+    title: プレビューを作っている間はビューの上端の中央に経過の秒数を添えた札と道具の列の回る印が出て、作り終えると両方消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.21"
+    precondition: "手順 C で M6 サンプルをコピーする。手順 Q で 2D 全面 Mf と設定 {panorama.method: fill} を書く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。toggle-preview を入れ、100 ms おきに preview-busy の有無・文字・矩形と preview-busy-spin の有無を、札が消えて 3 秒経つまで読む。view-canvas の矩形を読む。"
+      - "下の枠で q を押し、同じく読む。"
+    expected:
+      - "手順 1・2 とも札が 1 回以上出て、出ている間の文字が「ぼかしのプレビューを作成中… <n> 秒」の形で n が減らない。札の中心の x と view-canvas の中心の x の差が 10 px 以内で、札の上端が view-canvas の上端から高さの 1/4 以内。"
+      - "札が出ている記録ではいつも preview-busy-spin もあり、札が消えた後の記録ではどちらも無い。"
+    cleanup: "後片付け。"
+
+  # ── 3D ボリュームの見え方と処理 ──
+  - id: FT-148
+    title: 選択中のボリュームは強調色の実線と半透明の面で描き、点群の裏の部分は塗らず点線にし、ほかのボリュームは灰青で描く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.19, §2.11.3"
+    precondition: "手順 C で VLX サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。準備を待ち、手順 V で矩形のボリュームを置く(選択中になる)。2 秒待って S1 を採る。"
+      - "手順 E で選択を外し、2 秒待って S2 を採る。"
+      - "一覧の項目を押して選び、dataset-cloud-0 を押して点群を消し、落ち着いてから S3 を採る。"
+    expected:
+      - "N(S1, #ff9a2e) ≥ 200。"
+      - "N(S2, #ff9a2e) ≤ N(S1, #ff9a2e) / 10 で、N(S2, #8fa3bf) − N(S1, #8fa3bf) ≥ 50。"
+      - "N(S3, #ff9a2e) > N(S1, #ff9a2e)(床の点に埋まった下半分の辺と面が、点群を消すと実線と塗りで出る)。"
+    cleanup: "後片付け。"
+    note: "手順 V のボリュームは床の点の高さ ± 0.1 m なので、半分が床の点の裏になる(機能設計書 §2.18)。"
+
+  - id: FT-149
+    title: ボリュームの属性でパノラマと点群の処理の方式・強さ・色を変えると、1 操作ずつ履歴に入り、使わない値も持ち、一覧の処理とツールチップに出る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.23, §2.22, §2.24, §3.7"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)を書く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。mask-<V1> を押し、attr-panorama と attr-point-cloud の選択肢と値、attr-pano-strength-input の値、attr-point-cloud-value の中身を読む。"
+      - "attr-panorama を「モザイク」にし、強さと一覧の処理を読む。attr-pano-strength-input に 2.34、続けて 9 を入れ、値を読む。"
+      - "attr-point-cloud を「ぼかす」にし、attr-cloud-strength-input の値を読む。12.6、続けて 31 を入れ、値を読む。"
+      - "attr-point-cloud を「べた塗り」にし、attr-cloud-fill-color の文字を読む。押して cloud-fill-color-picker の矩形を読み、data-color が #6b5b4b の見本を押す。"
+      - "attr-panorama を「無し」にし、attr-panorama-value の中身と mask-<V1> の 1 行目と title を読む。"
+      - "Ctrl+Z を押して attr-panorama と強さを読む。手順 J で保存して読む。"
+    expected:
+      - "手順 1 でパノラマの選択肢がぼかす・モザイク・べた塗り・無しで値がぼかす、強さが 1.0。点群の選択肢が切り取り・ぼかす・モザイク・べた塗りで値が切り取り、値の行が空。"
+      - "手順 2 で強さが 1.0、一覧の処理が「切り取り・モザイク」。入れた後の値が 2.3・2.3。手順 3 で強さが 5、入れた後が 13・13。"
+      - "手順 4 で文字が #808080、枠の上端が見本の下端より下。押した後の文字が #6b5b4b。"
+      - "手順 5 で値の行が空、1 行目の処理が「べた塗り・無し」、title が「点群: べた塗り #6b5b4b / パノラマ: 無し」。"
+      - "手順 6 でパノラマがモザイク・強さ 2.3。保存した V1 の panorama が {method: mosaic, strengthDeg: 2.3, fillColor: #808080}、pointCloud が {method: fill, strengthCm: 13, fillColor: #6b5b4b}。export が init のまま。"
+    cleanup: "後片付け。"
+
+  - id: FT-150
+    title: 新しく置くボリュームは道具の行のパノラマの設定と書き出し設定の点群の強さ・色を写し、厚みは 0.2 m で、後から設定を変えても置いたボリュームは変わらない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.18, §2.21.1, §3.8"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で設定 {pointCloud: {strengthCm: 12, fillColor: #ffffff}} を書く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待ち、blur-method-fill を押して blur-fill-color の枠で data-color が #000000 の見本を押す。"
+      - "点群を押して準備を待ち、手順 V で矩形のボリューム V を置く。attr-panorama・attr-pano-fill-color・attr-point-cloud を読む。attr-point-cloud を「ぼかす」にして強さを読み、「べた塗り」にして色を読む。"
+      - "パノラマを押し、blur-method-gaussian を押す。一覧の V を押して attr-panorama と色を読む。"
+      - "手順 J で保存して読む。"
+    expected:
+      - "手順 2 でパノラマがべた塗り・#000000、点群が切り取り。ぼかすの強さが 12、べた塗りの色が #ffffff。"
+      - "手順 3 でパノラマがべた塗り・#000000 のまま。"
+      - "保存した V の panorama が method fill・fillColor #000000、pointCloud が {method: fill, strengthCm: 12, fillColor: #ffffff}、zTop − zBottom が 0.2(± 0.001)。export.panorama.method が gaussian。"
+    cleanup: "後片付け。"
+
+  - id: FT-151
+    title: 点群のプレビューは選択中のボリュームの点群への処理を描き、道具の行の方式は属性と同じ値を指して履歴に入り、作っている間は札を出し、ON の間は点の強調を止め、OFF で元に戻る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.21.2, §2.19, §2.23, §2.24"
+    precondition: "手順 C で VLX サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。準備を待ち、手順 V で矩形のボリュームを置く。R は s と s + (160, 80) を対角とする矩形。cloud-process-* の aria-pressed を読み、C0 を採る。"
+      - "toggle-cloud-preview を入れ、100 ms おきに cloud-preview-busy の有無と文字・cloud-preview-busy-spin の有無を札が消えて 3 秒経つまで読み、C1 を採る。"
+      - "cloud-process-fill を押し、attr-point-cloud の値・undo の押せる状態を読み、札が消えてから C2 を採る。"
+      - "cloud-process-fill-color を押し、data-color が #ffffff の見本を押して、札が消えてから C3 を採る。"
+      - "toggle-highlight を入れて C4 を採る。toggle-cloud-preview を切って C5 を採る。toggle-highlight を切って C6 を採る。"
+      - "Ctrl+Z を押して cloud-process-fill-color の文字を読む。"
+    expected:
+      - "手順 1 で押されているのが cloud-process-cut だけ。"
+      - "手順 2 で札が 1 回以上出て、文字が「点群のプレビューを作成中… <n> 秒」の形で、出ている間は回る印もあり、消えた後はどちらも無い。C1 が C0 から「R で変わる」。"
+      - "手順 3 で attr-point-cloud がべた塗り、undo が押せる。C2 が C1 から「R で変わる」。C3 の R の中に 3 チャネルとも 239〜255 の画素が 100 以上ある。"
+      - "N(C4, #ff00ff) が 0、N(C5, #ff00ff) ≥ 100。C6 が C0 と「変わらない」。"
+      - "手順 6 で色が #808080。"
+    cleanup: "後片付け。"
+
+  # ── 垂直のボリューム ──
+  - id: FT-152
+    title: 点群表示の「垂直のボリューム」で 2 点を通る鉛直の面に矩形を置くと、厚み 0.2 m の垂直のボリュームが一覧と属性に出て、ドラッグでもクリック 2 回でも置ける
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.29.1, §2.29.4, §2.17, §3.7"
+    precondition: "手順 C で VLX サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。準備を待ち、垂直の 2 点 a・b を決める(test-functional.md §2.24)。道具の列の並びと「垂直のボリューム」の title を読む。"
+      - "「垂直のボリューム」で a から b までドラッグする。一覧の項目の 1 行目と種類の印の title、属性の欄の項目名と値を読む。"
+      - "手順 E で選択を外し、「垂直のボリューム」で a をクリックし、続けて b をクリックする。一覧の項目の数を読む。"
+      - "手順 J で保存して読む。パノラマを押し、道具の列の並びを読む。"
+    expected:
+      - "道具の列が「選ぶ」「矩形のボリューム」「多角形のボリューム」「垂直のボリューム」の順で、title が「壁などの垂直の面に矩形で置く(多角形は属性の「多角形にする」で)」。"
+      - "手順 2 で「ボリューム 1」が選ばれ、種類の印の title が「垂直のボリューム」。属性の向きが「垂直」、形が「矩形」で「多角形にする」があり、「手前の厚み」0.1 と「奥の厚み」0.1 の数値の入力があり、底面・上面の高さの入力とスライダーが無い。"
+      - "手順 3 で項目が 2。"
+      - "volumes の 2 件とも orientation が vertical、plane が origin(数 2 つ)と headingDeg(数)を持ち、shape が rect で rotationDeg が 0、width が 0.1 以上、depth が 0.05 以上、zBottom が −0.1・zTop が 0.1(± 0.001)。pointCloud の method が cut、panorama の method が gaussian。"
+      - "パノラマ表示の道具の列に「垂直のボリューム」が無い。"
+    cleanup: "後片付け。"
+
+  - id: FT-153
+    title: 垂直のボリュームは点の無い所から始めず、2 点が近すぎる形を拒んで 1 つ目の角を置いたまま待ち、Esc で取りやめる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.29.1, §2.17"
+    precondition: "手順 C で VLX サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。準備を待ち、垂直の 2 点 a・b を決める。"
+      - "dataset-cloud-0 を押して落ち着くのを待ち、「垂直のボリューム」で a をクリックする。edit-notice と一覧の項目の数を読む。dataset-cloud-0 を押して落ち着くのを待つ。"
+      - "Esc を押してから「垂直のボリューム」を選び、a をクリックし、a + (6, 0) をクリックする。edit-notice と一覧の項目の数を読む。続けて b をクリックし、一覧の項目の数を読む。"
+      - "手順 E で選択を外し、「垂直のボリューム」で a をクリックして Esc を押す。一覧の項目の数と選ばれた道具を読む。"
+    expected:
+      - "手順 2 で edit-notice が「点の無い所からは置けません」、項目が 0。"
+      - "手順 3 で edit-notice が「2 点が上下に並びすぎて面の向きが決まりません」か「2 点の高さが近すぎます」で、項目が 0。b の後に項目が 1。"
+      - "手順 4 で項目が 1 のまま、選ばれた道具が「垂直のボリューム」。"
+    cleanup: "後片付け。"
+
+  - id: FT-154
+    title: 垂直のボリュームの属性で手前・奥の厚みを変えられ、合わせて 0.01 m 未満は戻り、多角形にでき、2D 地図に帯で出て、一覧のダブルクリックで点群表示へ移る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.29.2, §2.29.3, §2.29.4, §2.13, §2.22"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で垂直の柱 V1(面の点 (p.x + 1.0, p.y), 向き 90, 中心 (0, p.z), 1.0 × 1.0, 奥 −0.1〜手前 0.1, 点群 cut, パノラマ gaussian)と柱 V2(中心 (p.x − 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)を書き、F0 として控える。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。V1・V2 の種類の印の title を読む。地図 M0 を採る。"
+      - "mask-<V1> を押して地図 M1 を採る。手前の厚みに 0.25 を入れて値を読み、奥の厚みに −0.245 を入れて値を読み、続けて −0.2 を入れて値を読む。"
+      - "「多角形にする」を押して形を読む。手順 J で F1 を読む。"
+      - "mask-<V1> をダブルクリックし、mode-cloud の強調を読む。"
+    expected:
+      - "V1 の title が「垂直のボリューム」、V2 が「水平のボリューム」。"
+      - "M1 が M0 から地図の canvas 全体を R として「R で変わる」で、N(M1, #ff9a2e) ≥ 10。"
+      - "手順 2 の値が順に 0.25・0.1(手前 + 奥 が 0.005 なので戻る)・−0.2。"
+      - "手順 3 で形が「多角形(4 点)」。F1 の V1 は orientation と plane が F0 と同じで、zTop が 0.25、zBottom が 0.2、shape が polygon で 4 点。"
+      - "手順 4 で点群が強調される。"
+    cleanup: "後片付け。"
+    note: "奥の厚みの入力 −0.2 は「その側の端が面の反対側にある」値(機能設計書 §2.29.4)で、ファイルの zBottom は −(奥の厚み)= 0.2 になる。"
+
+  # ── 前の版のプロジェクトファイル ──
+  - id: FT-155
+    title: 版 1 のプロジェクトファイルを開くと版 2 の形へ読み替えて警告と未保存の印を出し、ファイルは保存するまで変えず、保存で版 2 の形に書く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.8.1, §3.7, §2.15, §2.24"
+    precondition: "手順 C で VLX サンプルをコピーする。版 1 の柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 blurColor, パノラマ blur)と export {panorama: {method: mosaic, strengthDeg: 1.5}, pointCloud: {color: gray}} を書いたファイルを、隣のプロジェクトファイルとして置き、SHA-256 を控える。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。status-warnings を押して warnings-dialog の文字を読む。窓の題・プロジェクト名・undo の押せる状態・mask-<V1> の 1 行目を読む。"
+      - "mask-<V1> を押し、attr-panorama・強さ・attr-point-cloud・attr-cloud-fill-color を読む。隣のファイルの SHA-256 を読む。"
+      - "手順 J で保存して読む。"
+    expected:
+      - "警告の一覧に、前の版のプロジェクトファイルを読み替えた旨と「保存すると新しい形で書きます」が出る。題の先頭に * があり、プロジェクト名に ● があり、undo が押せない。処理が「べた塗り・モザイク」。"
+      - "手順 2 でパノラマがモザイク・強さ 1.5、点群がべた塗り・#808080。SHA-256 が控えた値と同じ。"
+      - "保存したファイルの version が 2、V1 の panorama が {method: mosaic, strengthDeg: 1.5, fillColor: #808080}、pointCloud が {method: fill, strengthCm: 5, fillColor: #808080}、orientation が horizontal。export.pointCloud に color が無い。● が消える。"
+    cleanup: "後片付け。"
