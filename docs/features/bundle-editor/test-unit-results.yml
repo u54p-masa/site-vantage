@@ -34,12 +34,12 @@ meta:
   last_run:
     date: 2026-10-31
     by: unit-test-runner
-    task: ../../tasks/doing/20261031-bundle-editor-floors-sitemap-pointsize.md
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD e529c83a3 + 未コミットの変更。AWS 非接触
+    task: ../../tasks/doing/20261031-bundle-editor-pano-equirect-view.md
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD 5ced027a7 + 未コミットの変更(別タスクの実装者 2 人が編集中)。AWS 非接触
     command: |-
-      cd /workspace/bundle-editor && npx vitest run <対象 21 ファイル> --coverage --coverage.include=<shared/site-map.ts・shared/floors.ts・reader/site-map.ts・renderer/map/site-map-plan.ts・renderer/view/point-size.ts・renderer/services/floor.service.ts>
-    summary: {pass: 544, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は新設 37 件(UT-730〜747・750〜764・W230〜232・W240)と untested に戻した 14 件(UT-429・430・431・451・453・464・490・491・496・497・498・511・W121・W131)の 51 件。全て pass(21 ファイル 113 本合格)。それ以外の既存ケースの status は触っていない。全体回帰・全体カバレッジは未実施(別タスクが点群のカメラ系を編集中のため)。coverage_measured は前回の全体回の値のまま。今回の絞り込み実測(分岐): shared/site-map.ts と renderer/view/point-size.ts は未到達なし(100%)、shared/floors.ts 94.64%(15/16・未到達 行 149 の cloudMarkerPoints の filter 内。目標 shared 100% に未達 → 判断はオーケストレータへ)、reader/site-map.ts 88%(目標 reader 90% に未達。未到達 行 206)、renderer/map/site-map-plan.ts 91.66%(未到達 行 56・109。目標 85% 達成)、renderer/services/floor.service.ts 78.57%(未到達 行 26-36・56。目標 services 85% に未達)。いずれも分母は今回の 21 ファイルだけで測った値。"
+      cd /workspace/bundle-editor && npx vitest run packages/app/test/renderer/app/viewport-mode.test.ts packages/app/test/renderer/edit packages/app/test/renderer/services/edit-store.service.test.ts packages/app/test/renderer/services/navigation.service.test.ts packages/app/test/renderer/view/{edit-layer,equirect-plane,equirect-view,pano-node,pano-plane,view-controller}.test.ts packages/app/test/shared/pano-geometry.test.ts(カバレッジは関係 8 ファイル + --coverage --coverage.include=view/equirect-plane.ts・view/pano-plane.ts・shared/pano-geometry.ts)
+    summary: {pass: 558, fail: 0, blocked: 0, untested: 28}
+    not_executed: "対象は新設 39 件(UT-850〜879・UT-W300〜308)で全て pass(19 ファイル 189 本合格。placement・handles・edit-store・edit-layer・edit-look・pano-node・view-controller の既存ケースの試験も同じ回で全て合格したが、それらの status は触っていない)。全体回帰・全体カバレッジは未実施(別タスクが編集中)。coverage_measured は前回の全体回の値のまま。今回の絞り込み実測(分岐): view/pano-plane.ts 100%(20/20)、view/equirect-plane.ts 86.56%(58/67・未到達 行 193-201。目標 100% に未達)、shared/pano-geometry.ts 96.42%(27/28・未到達 行 161。目標 shared 100% に未達)。判断はオーケストレータへ。summary は結果ファイル全 586 件の集計(untested 28 は別タスク(ぼかしの設定と点群の処理)が未実施に戻したケースで今回の対象外)。"
     common_causes:
       - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
       - "[1] 配布物の scripts/package の分岐が目標 85% に届かない(2026-10-31 実測 251/304 = 82.57%。fetch 23/35・stage 35/50・verify 184/209・builder-config 1/2・options 8/8)。目標達成には約 8 分岐の追加が要る(未到達の行は fetch 47・73・137・155・163・167・179、stage 24〜34・56・120・154・178・184、verify 65〜170・209〜277・358・385、builder-config 23)。試験仕様作成者・実装者の仕事。ケースの合否には影響しない(名乗るケースは全て pass)。"
@@ -592,3 +592,42 @@ results:
   UT-W241: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize のカバレッジの補いで足したケース。実装者が関係するテスト 229 件を流して合格(3 ファイルの分岐 157/157)"}
   UT-W242: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize のカバレッジの補いで足したケース。実装者が関係するテスト 229 件を流して合格(3 ファイルの分岐 157/157)"}
   UT-W243: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-floors-sitemap-pointsize のカバレッジの補いで足したケース。実装者が関係するテスト 229 件を流して合格(3 ファイルの分岐 157/157)"}
+  UT-850: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-851: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-852: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-853: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-854: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-855: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-856: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-857: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-858: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-859: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-860: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-861: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-862: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-863: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-864: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-865: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-866: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-867: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-868: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-869: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-870: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-871: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-872: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-873: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-874: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-875: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-876: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-877: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-878: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-879: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W300: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W301: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W302: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W303: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W304: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W305: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W306: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W307: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}
+  UT-W308: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-pano-equirect-view の絞り込み回(19 ファイル 189 本)で名乗る試験が全て合格"}

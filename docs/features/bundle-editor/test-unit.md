@@ -58,7 +58,7 @@ updated: 2026-10-31
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-10-31(合格 544 / 不合格 0 / 実施不能 0 / 未実施 0・絞り込み回 21 ファイル 113 本合格。対象 51 件 pass。floors.ts 94.64%・reader/site-map.ts 88%・floor.service.ts 78.57% は目標未達)
-- 実施したタスク: [20261031-bundle-editor-floors-sitemap-pointsize](../../tasks/doing/20261031-bundle-editor-floors-sitemap-pointsize.md)
+- 最終実施: 2026-10-31(結果ファイル 586 件中 合格 558 / 不合格 0 / 実施不能 0 / 未実施 28(別タスク)・絞り込み回 19 ファイル 189 本合格。対象 39 件 pass。equirect-plane.ts 86.56%・pano-geometry.ts 96.42% は目標未達)
+- 実施したタスク: [20261031-bundle-editor-pano-equirect-view](../../tasks/doing/20261031-bundle-editor-pano-equirect-view.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
