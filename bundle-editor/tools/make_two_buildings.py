@@ -19,9 +19,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / 'kke-ns-test_2026-06-02.bundle'
-TARGET = Path(sys.argv[2]) if len(sys.argv) > 2 else HERE / 'kke-ns-two-buildings.bundle'
+REPO = Path(__file__).resolve().parents[2]
+SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / 'temp/kke-ns-test_2026-06-02.bundle'
+TARGET = Path(sys.argv[2]) if len(sys.argv) > 2 else REPO / 'temp/bundle-editor-floor-names/kke-ns-two-buildings.bundle'
 DX, DZ = 80.0, 7.09
 TO_B = {'2020-11-01_17.26.49', '2020-11-01_17.28.05', '2020-11-01_17.31.30', '2020-11-01_17.45.18'}
 DOWN_A = {'2020-11-01_17.25.29': -3.5}
