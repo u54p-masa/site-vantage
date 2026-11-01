@@ -1054,3 +1054,196 @@ describe('UT-1230 点群表示から lookAtLatLon を呼ぶと、対象の地点
     }
   });
 });
+
+/** 点群表示で (150, 100) の地点 P に載せた状態を作る。 */
+function hoveringP(): ReturnType<typeof controllerHarness> {
+  const h = controllerHarness();
+  h.enterCloud({ position: [0, 0, 1.5] });
+  h.setMarkerUnder('P');
+  h.pointer('pointermove', 150, 100);
+  expect([h.nav.hover(), h.highlighted, h.canvas.style.cursor]).toEqual([{ key: 'P', x: 150, y: 100 }, 'P', 'pointer']);
+  return h;
+}
+/** t から 16 ms ずつ、until までフレームを進める。 */
+function runFrames(h: ReturnType<typeof controllerHarness>, until: number): void {
+  for (let t = h.now + 16; t <= until; t += 16) h.frame(t);
+}
+function cloudWheel(h: ReturnType<typeof controllerHarness>, deltaY: number): void {
+  h.canvas.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { clientX: 150, clientY: 100, deltaX: 0, deltaY, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }));
+}
+
+describe('UT-1290 カメラだけが動くと、覚えた位置で当たりを取り直して吹き出し・強調・カーソルを今の当たりに合わせる', () => {
+  it('UT-1290 1. a 慣性', () => {
+    const h = hoveringP();
+    h.pointer('pointerdown', 20, 20);
+    h.advance(16);
+    h.pointer('pointermove', 60, 20);
+    h.pointer('pointerup', 60, 20);
+    // 離した後の当たりを Q にする(以降マウスは動かさない)。
+    const yaw = h.camera().yaw;
+    h.setMarkerUnder('Q');
+    runFrames(h, h.now + 1000);
+    expect(h.camera().yaw).not.toBe(yaw);
+    expect([h.nav.hover(), h.highlighted]).toEqual([{ key: 'Q', x: 60, y: 20 }, 'Q']);
+    h.dispose();
+  });
+  it('UT-1290 1. b 移動のキー', () => {
+    const h = hoveringP();
+    h.setMarkerUnder(null);
+    h.key('keydown', 'KeyW');
+    runFrames(h, h.now + 48);
+    h.key('keyup', 'KeyW');
+    expect([h.nav.hover(), h.highlighted, h.canvas.style.cursor === 'pointer']).toEqual([null, null, false]);
+    h.dispose();
+  });
+  it('UT-1290 1. c ホイール', () => {
+    const h = hoveringP();
+    h.setMarkerUnder('Q');
+    cloudWheel(h, -100);
+    expect([h.nav.hover(), h.highlighted]).toEqual([{ key: 'Q', x: 150, y: 100 }, 'Q']);
+    h.dispose();
+  });
+  it('UT-1290 2. パノラマ表示のホイールのズーム', async () => {
+    const h = equirectHarness();
+    try {
+      await h.open();
+      h.setMarkerUnder('0/P');
+      h.pointer('pointermove', 100, 100);
+      expect(h.nav.hover()).toEqual({ key: '0/P', x: 100, y: 100 });
+      h.setMarkerUnder(null);
+      h.wheel(100, 100, -100);
+      expect(h.nav.hover()).toBeNull();
+    } finally {
+      h.dispose();
+    }
+  });
+  it('UT-1290 3. パノラマ → 点群は出し直した点群表示のマーカーで取り直し、強調を残す', () => {
+    const h = controllerHarness();
+    h.setMarkerUnder('P');
+    h.pointer('pointermove', 150, 100);
+    h.enterCloud({ position: [0, 0, 1.5] });
+    expect([h.nav.hover(), h.highlighted]).toEqual([{ key: 'P', x: 150, y: 100 }, 'P']);
+    h.dispose();
+  });
+});
+
+describe('UT-1291 押している途中・canvas を出た後・正距円筒の表示では取り直さない', () => {
+  it('UT-1291 1. ドラッグ中は取り直さず、離した後の動きで取り直す', () => {
+    const h = hoveringP();
+    const picks = h.markerPicks;
+    h.setMarkerUnder('Q');
+    h.pointer('pointerdown', 150, 100);
+    h.advance(100);
+    h.pointer('pointermove', 180, 100);
+    expect([h.markerPicks, h.nav.hover()?.key, h.highlighted]).toEqual([picks, 'P', 'P']);
+    h.advance(100);
+    h.pointer('pointerup', 180, 100);
+    expect(h.markerPicks).toBe(picks);
+    cloudWheel(h, -100);
+    expect([h.markerPicks, h.nav.hover(), h.highlighted]).toEqual([picks + 1, { key: 'Q', x: 180, y: 100 }, 'Q']);
+    h.dispose();
+  });
+  it('UT-1291 2. canvas を出た後は取り直さず、戻ると取り直す', () => {
+    const h = hoveringP();
+    const picks = h.markerPicks;
+    h.setMarkerUnder('Q');
+    h.pointer('pointerleave', 150, 100);
+    cloudWheel(h, -100);
+    expect([h.markerPicks, h.nav.hover()?.key]).toEqual([picks, 'P']);
+    h.pointer('pointermove', 10, 10);
+    cloudWheel(h, -100);
+    expect([h.markerPicks, h.nav.hover()]).toEqual([picks + 2, { key: 'Q', x: 10, y: 10 }]);
+    h.dispose();
+  });
+  it('UT-1291 3. 一度も載せていなければ取らない', () => {
+    const h = controllerHarness();
+    h.enterCloud({ position: [0, 0, 1.5] });
+    h.setMarkerUnder('Q');
+    cloudWheel(h, -100);
+    expect([h.markerPicks, h.nav.hover()]).toEqual([0, null]);
+    h.dispose();
+  });
+  it('UT-1291 4. 正距円筒の表示はホイールでも当たりを取らない', async () => {
+    const h = equirectHarness();
+    try {
+      await h.open();
+      h.nav.setPanoView('equirect');
+      h.pointer('pointermove', 100, 100);
+      h.setMarkerUnder('0/P');
+      h.wheel(100, 100, -100);
+      expect(h.nav.hover()).toBeNull();
+    } finally {
+      h.dispose();
+    }
+  });
+  it('UT-1291 5. dispose の後はカメラが動いても取らない', () => {
+    const h = hoveringP();
+    const picks = h.markerPicks;
+    h.dispose();
+    h.setCamera(h.camera());
+    expect(h.markerPicks).toBe(picks);
+  });
+});
+
+describe('UT-1292 点群表示の moveTo は吹き出しと強調を一緒に消し、動きのフレームで取り直す', () => {
+  it('UT-1292 1〜2', () => {
+    const summary = summaryOf([pano('P', [10, 0, 1.6]), pano('R', [20, 0, 1.6])]);
+    const h = controllerHarness({ summary });
+    h.enterCloud({ position: [0, 0, 1.5] });
+    h.setMarkerUnder('P');
+    h.pointer('pointermove', 150, 100);
+    h.setMarkerUnder(null);
+    const renders = h.renders;
+    h.controller.moveTo('R');
+    expect([h.nav.hover(), h.highlighted, h.canvas.style.cursor === 'pointer']).toEqual([null, null, false]);
+    expect(h.renders).toBeGreaterThan(renders);
+    h.setMarkerUnder('Q');
+    runFrames(h, h.now + 32);
+    expect([h.nav.hover(), h.highlighted]).toEqual([{ key: 'Q', x: 150, y: 100 }, 'Q']);
+    h.dispose();
+  });
+});
+
+describe('UT-1293 どのボタンでも放せば押している途中を終え、クリックに数えるのは左だけ', () => {
+  it('UT-1293 1〜3', () => {
+    for (const button of [1, 2]) {
+      const h = hoveringP();
+      const moves = vi.spyOn(h.controller, 'moveTo');
+      h.pointer('pointerdown', 150, 100, button);
+      h.pointer('pointerup', 150, 100, button);
+      expect(moves).not.toHaveBeenCalled();
+      h.setMarkerUnder('Q');
+      cloudWheel(h, -100);
+      expect([h.nav.hover()?.key, h.highlighted]).toEqual(['Q', 'Q']);
+      h.setMarkerUnder(null);
+      h.pointer('pointermove', 50, 50);
+      expect(h.nav.hover()).toBeNull();
+      h.dispose();
+    }
+    const left = hoveringP();
+    const moves = vi.spyOn(left.controller, 'moveTo');
+    left.pointer('pointerdown', 150, 100, 0);
+    left.pointer('pointerup', 150, 100, 0);
+    expect(moves).toHaveBeenCalledWith('P');
+    left.dispose();
+  });
+});
+
+describe('UT-1294 取り直しは当たりが変わったときだけ描き直しを求める', () => {
+  it('UT-1294 1〜2', () => {
+    const h = hoveringP();
+    // カメラの動きそのものの描き直し(CloudNavigator の 1 回)を、当たりが変わらない取り直しで増やさない。
+    const before = h.renders;
+    h.setCamera(h.camera());
+    expect(h.renders - before).toBe(1);
+    h.setMarkerUnder(null);
+    const changed = h.renders;
+    h.setCamera(h.camera());
+    expect(h.renders - changed).toBe(2);
+    // 止まっている間はフレームの関数を足さない(動きが無ければ活動中のフレームは増えない)。
+    const active = h.activeFrames;
+    h.setCamera(h.camera());
+    expect(h.activeFrames).toBe(active);
+    h.dispose();
+  });
+});

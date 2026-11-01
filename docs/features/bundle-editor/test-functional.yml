@@ -30,7 +30,7 @@ meta:
     - test-functional/app-edit-export.yml  # デスクトップアプリからの書き出し(FT-93〜FT-103)
     - test-functional/app-edit-guard.yml  # 重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗・原点から離れた地点の範囲の揃い(FT-104〜FT-116)
     - test-functional/package.yml  # Windows x64 の配布物: 組み立て・照合・中身・出自・開く前のビューの版・同梱の Node・Windows の実機(FT-117〜FT-126)
-    - test-functional/app-cloud.yml  # 点群表示の操作と表示・フロアセレクタ・サイト地図・番号と色・エッジの強調・データセットごとの点群(FT-127〜FT-138)
+    - test-functional/app-cloud.yml  # 点群表示の操作と表示・フロアセレクタ・サイト地図・番号と色・エッジの強調・データセットごとの点群(FT-127〜FT-138・FT-163)
     - test-functional/app-pano-list.yml  # 正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧の 2 行・ダブルクリック・削除・2D マスクの属性の対象のパノラマ・中央の列の境目(FT-139〜FT-144・FT-161・FT-162)
     - test-functional/app-edit-volume.yml  # ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり(FT-145〜FT-155・FT-160)
     - test-functional/mask-per-volume.yml  # CLI のボリュームごとの処理と重なり・前の版の読み替え・垂直のボリューム(FT-156〜FT-159)

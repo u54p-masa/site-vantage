@@ -125,10 +125,20 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const shown: { readonly at: number; readonly keys: string[]; readonly depthTest: boolean }[] = [];
   const colorWrites: ReadonlyMap<number, string>[] = [];
   const markers: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'> = {
-    show: (points, depthTest) => void shown.push({ at: now, keys: points.map((p) => p.key), depthTest }),
-    clear: () => undefined,
-    pick: () => markerUnder,
-    setHover: () => false,
+    show: (points, depthTest) => {
+      highlighted = null;
+      shown.push({ at: now, keys: points.map((p) => p.key), depthTest });
+    },
+    clear: () => void (highlighted = null),
+    pick: () => {
+      markerPicks++;
+      return markerUnder;
+    },
+    setHover: (key) => {
+      if (key === highlighted) return false;
+      highlighted = key;
+      return true;
+    },
     setColors: (colors) => void colorWrites.push(colors),
   };
   // データセットの色と「#」(試験が書き換える)と、番号の層の偽物(渡された地点と点群表示かを記録する)。
@@ -141,6 +151,9 @@ export function controllerHarness(options: HarnessOptions = {}) {
     draw: (_camera, spots, active) => void labelDraws.push({ at: now, texts: spots.map((s) => s.text), active, colors: spots.map((s) => s.color) }),
   };
   let markerUnder: string | null = null;
+  /** 強調している地点(実物の MarkerLayer と同じく、変わったときだけ setHover が真)と、当たりを取った回数。 */
+  let highlighted: string | null = null;
+  let markerPicks = 0;
   const cropStates: (CropLayerState | null)[] = [];
   const cropVisible: boolean[] = [];
   const cropLayer: Pick<CropLayer, 'update' | 'setVisible' | 'dispose'> = {
@@ -218,6 +231,12 @@ export function controllerHarness(options: HarnessOptions = {}) {
     },
     get pick() {
       return pick;
+    },
+    get highlighted() {
+      return highlighted;
+    },
+    get markerPicks() {
+      return markerPicks;
     },
     setMarkerUnder(key: string | null) {
       markerUnder = key;

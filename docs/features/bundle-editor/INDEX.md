@@ -43,10 +43,10 @@
 | | 　3.5. CLI のコマンドと終了コード (L90) | 7.2KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
 | | 　3.6. --json の形 (L152) | 7.4KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
 | | 　3.7. 表示文言の辞書 (L209) | 2.8KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
-| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 49.2KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
+| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 49.8KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
 | | 　4.20. メイン(main/) (L3) | 2.1KB |  |
 | | 　4.21. 読み取りプロセス(reader/) (L13) | 4.8KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
-| | 　4.22. レンダラの部品とサービス(renderer/) (L28) | 8.1KB | 部品は状態を持たず(一覧の選ぶデータセットのような見た目だけの状態は除く)、サービスの signal… |
+| | 　4.22. レンダラの部品とサービス(renderer/) (L28) | 8.2KB | 部品は状態を持たず(一覧の選ぶデータセットのような見た目だけの状態は除く)、サービスの signal… |
 | | 　4.23. ビュー(renderer/view/) (L64) | 8.9KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
 | | 　4.24. 2D 地図(renderer/map/) (L89) | 5.2KB | MapModel(純粋)が表示中の階の範囲・画面とサイト座標の変換・マーカーの当たり(8 px 以内… |
 | | 　4.25. セキュリティの実装 (L112) | 2.4KB | 項目 | 実装 | |
@@ -56,8 +56,8 @@
 | | 　5.14. 点群の準備と LOD (L150) | 7.1KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
 | | 　5.15. マーカーの判定と先読み (L168) | 0.3KB | 最下段で表示を始めた地点ごとに 1 回 markers を求め、応答まで床のマーカーは出さない。古い… |
 | | 　5.16. 2D 地図の合成と階 (L173) | 1.4KB | 占有図: 地図を持つデータセットのうち、地図の階(mapFloor)がサイト地図を使える階でないもの… |
-| | 　5.17. プロジェクト・閉じる・切り替え (L180) | 1.1KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
-| | 　5.18. 単体試験の合成データと試験用の口 (L187) | 3.5KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
+| | 　5.17. プロジェクト・閉じる・切り替え (L180) | 1.6KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
+| | 　5.18. 単体試験の合成データと試験用の口 (L188) | 3.5KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
 | [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 41.2KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
 | | 　4.12. マスクの計画(mask/plan.ts) (L3) | 3.8KB |  |
 | | 　4.13. 方向と画素(mask/projection.ts) (L18) | 2.8KB | 式は機能設計 §3.9 のとおり。局所座標の方向 d をサイト座標へは siteQuaternion… |
@@ -98,7 +98,7 @@
 | | 　1.8. 編集で足すファイル (L3) | 4.3KB |  |
 | | 　1.9. core の幾何の入口 (L36) | 1.6KB | packages/core/src/geometry.ts を入口にし、package.json の… |
 | | 　1.10. `shared/pano-geometry.ts` の置き換え (L45) | 0.7KB | 閲覧(03)で shared/pano-geometry.ts に持った機能設計 §3.9 の式を、… |
-| | 　2.11. 編集の状態 (L52) | 3.2KB | 正はプロジェクトの値で、閲覧の ProjectStore.value がそのまま持つ(機能設計 §4… |
+| | 　2.11. 編集の状態 (L52) | 3.1KB | 正はプロジェクトの値で、閲覧の ProjectStore.value がそのまま持つ(機能設計 §4… |
 | | 　2.12. 結果の持ち方(重ね表示・数え上げ・プレビュー) (L85) | 1.6KB | もの | 持つ所 | 鍵 | 捨てる時 | |
 | | 　3.12. core の公開 API に足すもの(編集) (L100) | 3.3KB | 名前 | 責務 | |
 | | 　3.13. 読み取りプロセスの口に足すもの (L118) | 3.1KB | 型の正は shared/protocol.ts。マスクの op は Scheduler の列に入れず… |
@@ -135,29 +135,29 @@
 | | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L195) | 0.0KB |  |
 | | 　5.28. 組み立ての流れ (L197) | 3.4KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
 | | 　5.29. 単体試験の観点(配布物) (L219) | 4.3KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
-| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 28.0KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
+| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 30.9KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
 | | 　1.13. 点群表示のカメラとクロップで足すファイル (L3) | 2.8KB |  |
 | | 　2.16. 点群表示のカメラとクロップの状態 (L36) | 3.5KB | カメラの状態 CloudCamera(cloud-camera.ts)はサイト座標の値だけを持つ不変… |
 | | 　4.32. 点群表示のカメラ(CloudNavigator) (L74) | 7.9KB | CloudNavigator は CloudCamera を 1 つ持ち、点群表示の視点の操作を受け… |
-| | 　4.33. 投影・向きのボタン・回り込み(cloud-preset.ts) (L115) | 2.8KB | 判定 | 約束 | |
-| | 　4.34. クロップ(crop-box.ts・CropLayer) (L132) | 4.4KB | 出す: 箱の中心を位置 + 2 m × 視線の向き、大きさ (10, 10, 3)、回転なしにし、c… |
-| | 　4.35. 押した点とダブルクリック・矢印キーの移動先 (L159) | 1.6KB | 押した点・画面の中央に当たる点は point-pick.ts の同じ関数で取る。パースペクティブは視… |
-| | 　5.30. 点群表示の地点の移動と表示の切り替え (L166) | 2.4KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
-| | 　5.31. 投影・向きのボタン・クロップの操作の流れ (L178) | 1.1KB | 1. 投影の切り替え: 回転の中心 C を決め(§4.33)、switchProjection の状… |
-| | 　5.32. 誤りと境界 (L186) | 0.7KB | 準備が済んだ点群が 1 つも無い・描いているノードが無いと、押した点・画面の中央の点は取れない。その… |
+| | 　4.33. 投影・向きのボタン・回り込み(cloud-preset.ts) (L115) | 3.3KB | 判定 | 約束 | |
+| | 　4.34. クロップ(crop-box.ts・CropLayer) (L133) | 5.0KB | 出す: 箱の中心を位置 + 2 m × 視線の向き、大きさ (10, 10, 3)、回転なしにし、c… |
+| | 　4.35. 押した点とダブルクリック・矢印キーの移動先 (L161) | 1.6KB | 押した点・画面の中央に当たる点は point-pick.ts の同じ関数で取る。パースペクティブは視… |
+| | 　5.30. 点群表示の地点の移動と表示の切り替え (L168) | 3.7KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
+| | 　5.31. 投影・向きのボタン・クロップの操作の流れ (L181) | 1.4KB | 1. 投影の切り替え: オルソへは回転の中心 C を決めて(§4.33)switchProjecti… |
+| | 　5.32. 誤りと境界 (L189) | 0.7KB | 準備が済んだ点群が 1 つも無い・描いているノードが無いと、押した点・画面の中央の点は取れない。その… |
 | [detailed-design/11-dataset-style.md](detailed-design/11-dataset-style.md) | (全体) | 14.9KB | 機能設計 §2.8・§2.11.1・§2.11.2・§2.13 の、データセットごとのマーカーの色と… |
 | | 　1.14. データセットの色と番号で足すファイル (L3) | 1.7KB |  |
 | | 　2.17. 色を覚える置き場 (L27) | 1.9KB | 置き場: レンダラの localStorage(オリジン app://bundle-editor)。… |
 | | 　4.36. 色と番号の判定(dataset-style.ts)と DatasetStyleService (L39) | 2.8KB | 純関数(dataset-style.ts): |
 | | 　4.37. 番号の描き方と色を選ぶ枠 (L57) | 5.8KB | 番号(number-labels.ts): |
 | | 　5.33. 色と番号の流れ (L87) | 2.3KB | bundle が開けた: DatasetStyleService が新しい要約で覚えた色を読み、色の… |
-| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 22.6KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
+| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 23.3KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
 | | 　1.15. 正距円筒の表示で足すファイル (L3) | 2.6KB |  |
 | | 　2.18. 正距円筒の表示の状態 (L32) | 4.0KB | 見せ方: |
 | | 　4.38. 平面の純関数(equirect-plane.ts)と区画の範囲 (L60) | 2.9KB | 名前の群 | 受け持ち | |
 | | 　4.39. 平面の描き方(EquirectView・pano-plane.ts・層の共有) (L78) | 5.2KB | シーンとカメラ: |
 | | 　4.40. 入力と 2D マスク(写しの口) (L111) | 2.3KB | ViewController の 2D マスクの経路(カーソルの緯度経度・ハンドルと最初の頂点の画面… |
-| | 　5.34. 見せ方の切り替えと地点の移動 (L121) | 2.1KB | 1. 切り替え(通常 → 正距円筒): 置いている途中の形とドラッグを捨て(EditStore.ca… |
+| | 　5.34. 見せ方の切り替えと地点の移動 (L121) | 2.7KB | 1. 切り替え(通常 → 正距円筒): 置いている途中の形とドラッグを捨て(EditStore.ca… |
 | | 　5.35. 段の読み込み(段の目標) (L131) | 2.0KB | 段の目標: 通常の表示は最上段(今の流れ)。正距円筒の表示は §4.38 の読む段。 |
 | | 　5.36. 誤りと境界 (L142) | 1.0KB | 表示できない地点: ビューの理由の表示は今のまま(見せ方によらない)。平面の PanoNode が無… |
 | [detailed-design/13-blur-settings.md](detailed-design/13-blur-settings.md) | (全体) | 12.7KB | 機能設計 §2.21.1・§2.22・§2.23・§2.26・§3.8.1 の、編集中の画面で書き出… |
@@ -175,20 +175,20 @@
 | | 　4.44. 出す / 消すの状態(dataset-style.ts・DatasetStyleService) (L19) | 1.7KB | 純関数(dataset-style.ts): |
 | | 　4.45. 目のボタンと点群の外し方(DatasetList・CloudView) (L33) | 3.3KB | 目のボタン(DatasetList): |
 | | 　5.39. 出す / 消すの流れ (L51) | 1.3KB | 1. 目を押した: DatasetStyleService.toggleCloud が集合を差し替え… |
-| [detailed-design/16-dataset-list.md](detailed-design/16-dataset-list.md) | (全体) | 9.2KB | 機能設計 §2.8(左の列の上下 2 枠)を受け持つ。選ぶデータセットと階の薄めの判定は Angul… |
+| [detailed-design/16-dataset-list.md](detailed-design/16-dataset-list.md) | (全体) | 9.6KB | 機能設計 §2.8(左の列の上下 2 枠)を受け持つ。選ぶデータセットと階の薄めの判定は Angul… |
 | | 　1.19. データセットとパノラマの一覧のファイル (L3) | 1.8KB |  |
 | | 　2.20. 選ぶデータセットと境目の比率 (L18) | 1.8KB | 選ぶデータセット(DatasetList の signal。永続化しない): |
 | | 　4.46. 2 つの枠(DatasetList・PanoramaList・dataset-open.ts) (L37) | 3.0KB | 純関数(dataset-open.ts): |
-| | 　4.47. 左の列の境目(AppShell・split-ratio.ts) (L62) | 0.8KB | 左の列は格子の 3 行(上の枠・境目・下の枠)で、行の高さは minmax(80px, <rfr) … |
+| | 　4.47. 左の列の境目(AppShell・split-ratio.ts) (L62) | 1.2KB | 左の列は格子の 3 行(上の枠・境目・下の枠)で、行の高さは minmax(80px, <rfr) … |
 | | 　5.40. 一覧の流れ (L68) | 1.3KB | 1. bundle が開けた: 要約が替わり、状態の要約と一致しないので、選んでいるデータセットは今… |
 | [detailed-design/17-cloud-color-mode.md](detailed-design/17-cloud-color-mode.md) | (全体) | 7.1KB | 機能設計 §2.10(点の色の選び方と右下の欄)・§2.11.1(当てるもの)の、点群の点を「カラー… |
 | | 　1.20. 点の色の選び方で変えるファイル (L3) | 1.6KB |  |
 | | 　4.48. 点の色の選び方(CloudSettings・cloud-material.ts・CloudView) (L18) | 3.7KB | CloudSettings(§4.22 の設定に足す): |
 | | 　5.41. 点の色の流れ (L45) | 1.4KB | 1. 選び口を替えた: CloudSettings.setColorMode が colorMode… |
-| [detailed-design/18-per-volume-settings.md](detailed-design/18-per-volume-settings.md) | (全体) | 11.6KB | 機能設計 §3.7〜§3.14・§2.18〜§2.26 の、3D ボリュームごとにパノラマへの処理と… |
+| [detailed-design/18-per-volume-settings.md](detailed-design/18-per-volume-settings.md) | (全体) | 11.8KB | 機能設計 §3.7〜§3.14・§2.18〜§2.26 の、3D ボリュームごとにパノラマへの処理と… |
 | | 　1.21. ボリュームごとの処理で足す・変えるファイル (L3) | 2.7KB |  |
 | | 　2.21. ボリュームの処理の値と重なりの規則 (L30) | 2.4KB | ファイルに書く値(§2.6)は省ける項目を持つので、使う側は mask/settings.ts の関… |
-| | 　4.49. ボリュームごとの処理のアプリ (L45) | 6.0KB | 新しいボリューム(newVolume): 処理は newVolumeProcesses(value.… |
+| | 　4.49. ボリュームごとの処理のアプリ (L45) | 6.2KB | 新しいボリューム(newVolume): 処理は newVolumeProcesses(value.… |
 | [detailed-design/19-cloud-process-preview.md](detailed-design/19-cloud-process-preview.md) | (全体) | 19.9KB | 機能設計 §2.21.2(点群の処理の切り替えとプレビュー)を受け持つ。点の判定と色の決め方は書き出… |
 | | 　1.22. 点群のプレビューで足す・変えるファイル (L3) | 3.5KB |  |
 | | 　4.50. 点の判定(core の cloud-preview.ts) (L37) | 3.7KB | 描いている点 1 つ(サイト座標)を、書き出しの点の判定(機能設計 §3.13)と同じ関数で 3 つ… |
@@ -197,17 +197,17 @@
 | | 　4.53. ノードへの当て方(cloud-preview-apply.ts・CloudView・cloud-material.ts) (L100) | 2.8KB | previewNodeColors(positions, min, transform, origi… |
 | | 　4.54. 道具の行(EditToolbar・CloudProcessSettings) (L123) | 1.9KB | 点群表示の枝に、「ボリュームの中の点を強調」の右へ、「点群のプレビュー」のチェックボックス(data… |
 | | 　5.43. 点群のプレビューの流れ (L137) | 2.6KB | 1. ON にした: CloudPreviewService.setEnabled(true) → … |
-| [detailed-design/20-vertical-volume.md](detailed-design/20-vertical-volume.md) | (全体) | 23.3KB | 機能設計 §2.29(置く・直す・描き方・一覧と属性)・§3.7(向きと面)・§3.10(局所座標と… |
-| | 　1.23. 垂直のボリュームで足す・変えるファイル (L3) | 4.5KB |  |
-| | 　2.22. ボリュームの向きと面 (L37) | 3.1KB | 項目: orientation('horizontal' | 'vertical'、省けば水平)と … |
-| | 　3.20. I/F に足すもの (L47) | 1.3KB | 幾何の入口 @bundle-editor/core/geometry: frameOf・volume… |
-| | 　4.55. 局所座標と柱の判定(core) (L54) | 3.2KB | VolumeFrame(mask/frame.ts): 面の点 origin と向きの余弦・正弦 c… |
-| | 　4.56. 垂直の矩形を置く(app) (L66) | 2.6KB | 道具: EditTool に volumeVertical。点群表示だけで選べ(toolFitsMo… |
-| | 　4.57. ハンドルとドラッグ(app) (L76) | 2.7KB | 方針: ハンドルの式(dragVolume・dragHeight・heightFromScreen)… |
-| | 　4.58. 描き方と 2D 地図(app) (L87) | 2.5KB | EditLayer のボリューム: 辺・面の頂点を局所座標で組み、fromLocal でサイト座標に… |
-| | 　4.59. 一覧・属性・移り方(app) (L96) | 1.2KB | 一覧の項目 MaskListItem に orientation(2D マスクは null)。印は水… |
-| | 　5.44. 垂直の矩形を置く流れ (L102) | 0.7KB | 1. 押す: 下書きが無ければ #floorPoint で押した位置の点を引き、無ければ noPoi… |
-| | 　5.45. ハンドルのドラッグの流れ (L109) | 0.9KB | 1. 押す: 選択中のボリュームのハンドルを pickHandle で決める。本体の当たりは、押す面… |
+| [detailed-design/20-vertical-volume.md](detailed-design/20-vertical-volume.md) | (全体) | 24.0KB | 機能設計 §2.29(置く・直す・描き方・一覧と属性)・§3.7(向きと面)・§3.10(局所座標と… |
+| | 　1.23. 垂直のボリュームで足す・変えるファイル (L3) | 4.7KB |  |
+| | 　2.22. ボリュームの向きと面 (L38) | 3.6KB | 項目: orientation('horizontal' | 'vertical'、省けば水平)と … |
+| | 　3.20. I/F に足すもの (L48) | 1.3KB | 幾何の入口 @bundle-editor/core/geometry: frameOf・volume… |
+| | 　4.55. 局所座標と柱の判定(core) (L55) | 3.2KB | VolumeFrame(mask/frame.ts): 面の点 origin と向きの余弦・正弦 c… |
+| | 　4.56. 垂直の矩形を置く(app) (L67) | 2.6KB | 道具: EditTool に volumeVertical。点群表示だけで選べ(toolFitsMo… |
+| | 　4.57. ハンドルとドラッグ(app) (L77) | 2.7KB | 方針: ハンドルの式(dragVolume・dragHeight・heightFromScreen)… |
+| | 　4.58. 描き方と 2D 地図(app) (L88) | 2.5KB | EditLayer のボリューム: 辺・面の頂点を局所座標で組み、fromLocal でサイト座標に… |
+| | 　4.59. 一覧・属性・移り方(app) (L97) | 1.2KB | 一覧の項目 MaskListItem に orientation(2D マスクは null)。印は水… |
+| | 　5.44. 垂直の矩形を置く流れ (L103) | 0.7KB | 1. 押す: 下書きが無ければ #floorPoint で押した位置の点を引き、無ければ noPoi… |
+| | 　5.45. ハンドルのドラッグの流れ (L110) | 0.9KB | 1. 押す: 選択中のボリュームのハンドルを pickHandle で決める。本体の当たりは、押す面… |
 | [detailed-design.md](detailed-design.md) | (全体) | 6.0KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 5.4KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 26.8KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
@@ -224,17 +224,17 @@
 | | 　2.3. roundtrip の表示 (L172) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
 | | 　2.4. 終了コード・表示の作法 (L179) | 1.1KB | 終了コード | 意味 | |
 | | 　2.5. export の表示 (L192) | 0.7KB | 変えたパノラマの数と段ごとの変えたタイルの数、変えたノードの数・切り取った点の数・塗った点の数、PL… |
-| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 49.4KB | 1 つのウィンドウに次の 6 つの領域を置く。上のバーの下を左・中央・右の 3 列に分け、どの列も下… |
+| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 47.6KB | 1 つのウィンドウに次の 6 つの領域を置く。上のバーの下を左・中央・右の 3 列に分け、どの列も下… |
 | | 　2.6. 画面の構成 (L3) | 3.3KB |  |
 | | 　2.7. 上のバー (L36) | 4.3KB | 操作 | 振る舞い | |
 | | 　2.9. パノラマ表示 (L67) | 2.0KB | 立つ位置と向き: 地点の cam_head の位置と四元数をサイト座標へ移したもの(§3.3)に、カ… |
-| | 　2.10. 点群表示 (L80) | 19.0KB | 全データセットの点群を、データセットごとに site_transform を当ててサイト座標の 1 … |
-| | 　2.11. ロケーションマーカー (L218) | 5.0KB | 形: 地点の footprint の位置(サイト座標)に、床に沿った半径 0.25 m の円盤を描く… |
-| | 　2.12. 表示の切り替えと地点の移動 (L259) | 3.5KB | パノラマ表示と点群表示が入れ替わるのは、上のバーの「パノラマ / 点群」だけとする。地点の移動の入口… |
-| | 　2.13. 2D 地図 (L286) | 7.9KB | 表示中の階: フロアセレクタで選んだ階(§2.7.1)。「全階」のときは今の地点(点群表示では最後に… |
-| | 　2.14. 状態の欄 (L325) | 0.8KB | 行 | 出すもの | |
-| | 　2.15. プロジェクトファイルの操作 (L335) | 2.5KB | プロジェクトは「無し(bundle を開いていない)」「新規(ファイルがまだ無い)」「開いている(フ… |
-| | 　2.16. 表示文言と辞書 (L351) | 0.7KB | 表示は日本語だけで、文言はすべて辞書のキーで引く。辞書はアプリのレンダラの公開資材に i18n/ja… |
+| | 　2.10. 点群表示 (L80) | 16.8KB | 全データセットの点群を、データセットごとに site_transform を当ててサイト座標の 1 … |
+| | 　2.11. ロケーションマーカー (L202) | 5.4KB | 形: 地点の footprint の位置(サイト座標)に、床に沿った半径 0.25 m の円盤を描く… |
+| | 　2.12. 表示の切り替えと地点の移動 (L244) | 3.5KB | パノラマ表示と点群表示が入れ替わるのは、上のバーの「パノラマ / 点群」だけとする。地点の移動の入口… |
+| | 　2.13. 2D 地図 (L271) | 7.9KB | 表示中の階: フロアセレクタで選んだ階(§2.7.1)。「全階」のときは今の地点(点群表示では最後に… |
+| | 　2.14. 状態の欄 (L310) | 0.8KB | 行 | 出すもの | |
+| | 　2.15. プロジェクトファイルの操作 (L320) | 2.5KB | プロジェクトは「無し(bundle を開いていない)」「新規(ファイルがまだ無い)」「開いている(フ… |
+| | 　2.16. 表示文言と辞書 (L336) | 0.7KB | 表示は日本語だけで、文言はすべて辞書のキーで引く。辞書はアプリのレンダラの公開資材に i18n/ja… |
 | [functional-design/03-core.md](functional-design/03-core.md) | (全体) | 35.2KB | サーバは持たない。この章は core(ライブラリ)の機能を述べる。core の公開 API は、bu… |
 | | 3. サーバサイド機能設計 (L3) | 0.3KB |  |
 | | 　3.1. zip の読み書き (L7) | 1.4KB | 読み: yauzl で中央ディレクトリを読み、エントリを中央ディレクトリ上の位置で識別する(同名のエ… |
@@ -271,18 +271,18 @@
 | | 　4.14. 閲覧の異常系 (L99) | 1.5KB | 異常 | 扱い | |
 | | 　4.15. 非破壊とオフラインの守り方 (L114) | 1.7KB | bundle は読み取りプロセスが core で読み取り専用に開き、書き込みの口を持たない(§4.3… |
 | | 　4.16. 試験の流し方(閲覧) (L125) | 2.9KB | 単体試験(vitest): 画面を持たない判定を試験する。ノードの選び方と階の絞り込み・アダプティブ… |
-| [functional-design/05-app-edit-ui.md](functional-design/05-app-edit-ui.md) | (全体) | 48.3KB | 閲覧の画面(§2.6)の上で、マスクを置く・直す・選ぶ・消す操作を行う。編集の操作はビューの下端の道… |
-| | 　2.17. 編集の道具とキー (L3) | 7.2KB |  |
+| [functional-design/05-app-edit-ui.md](functional-design/05-app-edit-ui.md) | (全体) | 49.3KB | 閲覧の画面(§2.6)の上で、マスクを置く・直す・選ぶ・消す操作を行う。編集の操作はビューの下端の道… |
+| | 　2.17. 編集の道具とキー (L3) | 7.3KB |  |
 | | 　2.18. 3D ボリュームを置く (L75) | 3.1KB | 置くのは点群表示だけで、置き方は点群削除ボリューム機能(pointcloud-hide-volume… |
-| | 　2.19. 3D ボリュームを直す (L89) | 6.8KB | 選択中のボリュームのハンドルは、点群表示とパノラマ表示のどちらでも出して掴める。どちらの表示もサイト… |
-| | 　2.20. 2D マスクを置く・直す (L135) | 3.1KB | 置くのはパノラマ表示だけで、今の地点のパノラマを対象にする(hidden の地点にも置ける。§3.1… |
-| | 　2.21. 投影の重ね表示とぼかしのプレビュー (L160) | 10.2KB | パノラマ表示では、全ボリュームの投影を今のパノラマに重ねる。投影の範囲はマスクのヘルパー(§4.17… |
-| | 　2.22. マスクの一覧 (L242) | 3.5KB | 右のマスクの枠の上半分に、全マスクを並べる。3D ボリュームをプロジェクトの並び順に並べ、その後に … |
-| | 　2.23. 選択中のマスクの属性 (L269) | 4.2KB | 右のマスクの枠の下半分に、選択中のマスクの属性を出す。何も選んでいないときは「マスクを選ぶと属性が出… |
-| | 　2.24. 取り消しとやり直し (L308) | 1.4KB | 履歴に入る操作: マスクの追加、削除、ドラッグ 1 回(離した時点。Esc で戻したドラッグは入れな… |
-| | 　2.25. 未保存の変更と開き直し (L318) | 1.1KB | 確かめ方と開き直しは §2.15 の規則に従う。編集で足すのは次のとおり。 |
-| | 　2.26. 書き出しの操作 (L327) | 4.9KB | 上のバーの「書き出し」で書き出しのダイアログを出す。bundle を開いていて書き出し中でなく、No… |
-| | 　2.27. Node が使えないとき (L366) | 2.3KB | マスクのヘルパーと書き出しの CLI は Electron の外の Node で動く(§4.17)。… |
+| | 　2.19. 3D ボリュームを直す (L89) | 7.1KB | 選択中のボリュームのハンドルは、点群表示とパノラマ表示のどちらでも出して掴める。どちらの表示もサイト… |
+| | 　2.20. 2D マスクを置く・直す (L136) | 3.1KB | 置くのはパノラマ表示だけで、今の地点のパノラマを対象にする(hidden の地点にも置ける。§3.1… |
+| | 　2.21. 投影の重ね表示とぼかしのプレビュー (L161) | 10.6KB | パノラマ表示では、全ボリュームの投影を今のパノラマに重ねる。投影の範囲はマスクのヘルパー(§4.17… |
+| | 　2.22. マスクの一覧 (L243) | 3.5KB | 右のマスクの枠の上半分に、全マスクを並べる。3D ボリュームをプロジェクトの並び順に並べ、その後に … |
+| | 　2.23. 選択中のマスクの属性 (L270) | 4.3KB | 右のマスクの枠の下半分に、選択中のマスクの属性を出す。何も選んでいないときは「マスクを選ぶと属性が出… |
+| | 　2.24. 取り消しとやり直し (L309) | 1.4KB | 履歴に入る操作: マスクの追加、削除、ドラッグ 1 回(離した時点。Esc で戻したドラッグは入れな… |
+| | 　2.25. 未保存の変更と開き直し (L319) | 1.1KB | 確かめ方と開き直しは §2.15 の規則に従う。編集で足すのは次のとおり。 |
+| | 　2.26. 書き出しの操作 (L328) | 4.9KB | 上のバーの「書き出し」で書き出しのダイアログを出す。bundle を開いていて書き出し中でなく、No… |
+| | 　2.27. Node が使えないとき (L367) | 2.3KB | マスクのヘルパーと書き出しの CLI は Electron の外の Node で動く(§4.17)。… |
 | [functional-design/06-app-edit-flow.md](functional-design/06-app-edit-flow.md) | (全体) | 35.4KB | 方向と画素の対応(§3.9)・ボリュームの判定(§3.10)・2D マスクの形(§3.11)・座標の… |
 | | 　3.15. 幾何の口(Node に依存しない入口) (L3) | 2.3KB |  |
 | | 　3.16. パノラマのマスクの分け方(編集から使う口) (L19) | 2.6KB | §3.11 のパノラマのマスクを、次の 3 段に分けて口を出す。書き出しは 3 段を続けて呼び、結果… |
@@ -305,8 +305,9 @@
 | | 　2.8. データセットとパノラマの一覧 (L3) | 3.0KB |  |
 | [functional-design/10-vertical-volume.md](functional-design/10-vertical-volume.md) | (全体) | 9.2KB | 壁などの鉛直の面の上に矩形を置き、面の手前と奥へ厚みを持たせた 3D ボリューム(向き「垂直」。項目… |
 | | 　2.29. 垂直のボリューム (L3) | 8.9KB |  |
-| [functional-design.md](functional-design.md) | (全体) | 3.0KB | feature: bundle-editor |
-| | 本文の分割(目次) (L11) | 2.6KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [functional-design/11-cloud-crop.md](functional-design/11-cloud-crop.md) | (全体) | 2.9KB | 点群を箱(直方体)で切り取り、内側だけを見る表示の機能。見やすくするための表示だけで、書き出し(§2… |
+| [functional-design.md](functional-design.md) | (全体) | 3.1KB | feature: bundle-editor |
+| | 本文の分割(目次) (L11) | 2.7KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 13.9KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 1. 目的・背景 (L3) | 0.0KB |  |
 | | 　1.1. 目的 (L5) | 0.6KB |  |
@@ -325,9 +326,9 @@
 | | 　6.2. 既知の制約 (L101) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
 | [requirements.md](requirements.md) | (全体) | 1.5KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 1.0KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
-| [test-functional/cloud-list-volume.md](test-functional/cloud-list-volume.md) | (全体) | 4.8KB | 要素の指し方(data-testid): データセットの位置 k は上の枠の並び(bundle_<s… |
-| | 2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L3) | 4.6KB |  |
-| [test-functional.md](test-functional.md) | (全体) | 46.0KB | feature: bundle-editor |
+| [test-functional/cloud-list-volume.md](test-functional/cloud-list-volume.md) | (全体) | 5.7KB | 要素の指し方(data-testid): データセットの位置 k は上の枠の並び(bundle_<s… |
+| | 2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L3) | 5.5KB |  |
+| [test-functional.md](test-functional.md) | (全体) | 46.8KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 2.4KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
@@ -347,17 +348,17 @@
 | | 　2.15. 判定 N(閲覧の非破壊とオフライン) (L152) | 0.6KB | アプリを起こす前に、コピーの SHA-256 と、コピーのあるフォルダのファイル一覧を控える。「判定… |
 | | 　2.16. アプリのケースの準備と後片付け (L160) | 0.9KB | 準備(手順 C): 作業フォルダ temp/bundle-editor-ft/<ケース ID/ と、… |
 | | 　2.17. 編集のケースの記号と準備(FT-80 以降) (L166) | 2.2KB | p: 最初の地点(§2.13)。D_p・n_p はそのデータセットのフォルダ名と番号、(p.x, p… |
-| | 　2.18. 編集の操作(手順 V・手順 G・手順 K) (L178) | 3.6KB | ドラッグ: 押して 10 px おきに動かし(各 16 ms 以上空ける)、離す。クリックは動かさず… |
-| | 　2.19. 確認の差し替え(手順 D2)と口 H の追加 (L189) | 1.0KB | 手順 D2: メインの evaluate で dialog.showMessageBox を、渡され… |
-| | 　2.20. 書き出しの待ちと判定 E (L196) | 1.4KB | 書き出しを待つ: 状態の欄の書き出しの行が「書き出しました」「書き出しを中止しました」「書き出しに失… |
-| | 　2.21. Node の状態の作り方 (L204) | 0.7KB | 前提: devcontainer の PATH の node が 22.18 以上(node --v… |
-| | 　2.22. Windows の実機で流すケース (L212) | 0.6KB | note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Wi… |
-| | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L218) | 2.6KB | 手順 B(組み立て): bundle-editor/ で npm run package:win -… |
-| | 　2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L228) | 0.3KB | 本文は test-functional/cloud-list-volume.md に置く(data-… |
-| | 3. 方針 (L232) | 4.2KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
-| | 4. 最新の実施状況 (L245) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
-| [test-system/known-objects.md](test-system/known-objects.md) | (全体) | 10.2KB | 既知の物の選び方(ST-17・ST-18): 物は、点群の上からの投影図とパノラマの画像のどちらでも… |
-| [test-system.md](test-system.md) | (全体) | 45.1KB | feature: bundle-editor |
+| | 　2.18. 編集の操作(手順 V・手順 G・手順 K) (L178) | 4.3KB | ドラッグ: 押して 10 px おきに動かし(各 16 ms 以上空ける)、離す。クリックは動かさず… |
+| | 　2.19. 確認の差し替え(手順 D2)と口 H の追加 (L191) | 1.0KB | 手順 D2: メインの evaluate で dialog.showMessageBox を、渡され… |
+| | 　2.20. 書き出しの待ちと判定 E (L198) | 1.4KB | 書き出しを待つ: 状態の欄の書き出しの行が「書き出しました」「書き出しを中止しました」「書き出しに失… |
+| | 　2.21. Node の状態の作り方 (L206) | 0.7KB | 前提: devcontainer の PATH の node が 22.18 以上(node --v… |
+| | 　2.22. Windows の実機で流すケース (L214) | 0.6KB | note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Wi… |
+| | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L220) | 2.6KB | 手順 B(組み立て): bundle-editor/ で npm run package:win -… |
+| | 　2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L230) | 0.3KB | 本文は test-functional/cloud-list-volume.md に置く(data-… |
+| | 3. 方針 (L234) | 4.2KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
+| | 4. 最新の実施状況 (L247) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| [test-system/known-objects.md](test-system/known-objects.md) | (全体) | 10.6KB | 既知の物の選び方(ST-17・ST-18): 物は、点群の上からの投影図とパノラマの画像のどちらでも… |
+| [test-system.md](test-system.md) | (全体) | 45.0KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.4KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 0.7KB | devcontainer(Linux)の Node で、bundle-editor/ を機能設計の手… |
@@ -381,7 +382,7 @@
 | | 　2.19. 点群表示の視点と点の読み方 (L192) | 1.0KB | カメラの位置と水平の向きは、2D 地図の扇(機能設計 §2.13)の中心と向きで読む。地図の画素から… |
 | | 　2.20. devcontainer の GPU での起こし方と計り方 (L199) | 1.1KB | devcontainer の GPU(NVIDIA RTX 4090)で描くときは、Electron… |
 | | 3. 方針 (L207) | 5.4KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
-| | 4. 最新の実施状況 (L225) | 0.8KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
+| | 4. 最新の実施状況 (L225) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 15.6KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 2.1KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
@@ -392,18 +393,18 @@
 
 | ファイル | 種別 | ケース数 | ID 範囲 |
 |---|---|---|---|
-| [test-functional/app-cloud.yml](test-functional/app-cloud.yml) | 定義 | 12 | FT-127 〜 FT-138 |
+| [test-functional/app-cloud.yml](test-functional/app-cloud.yml) | 定義 | 13 | FT-127 〜 FT-163 |
 | [test-functional/app-edit-export.yml](test-functional/app-edit-export.yml) | 定義 | 11 | FT-93 〜 FT-103 |
 | [test-functional/app-edit-guard.yml](test-functional/app-edit-guard.yml) | 定義 | 13 | FT-104 〜 FT-116 |
 | [test-functional/app-edit-volume.yml](test-functional/app-edit-volume.yml) | 定義 | 12 | FT-145 〜 FT-160 |
 | [test-functional/app-edit.yml](test-functional/app-edit.yml) | 定義 | 13 | FT-80 〜 FT-92 |
-| [test-functional/app-pano-list.yml](test-functional/app-pano-list.yml) | 定義 | 6 | FT-139 〜 FT-144 |
+| [test-functional/app-pano-list.yml](test-functional/app-pano-list.yml) | 定義 | 8 | FT-139 〜 FT-162 |
 | [test-functional/app-viewer-guard.yml](test-functional/app-viewer-guard.yml) | 定義 | 14 | FT-66 〜 FT-79 |
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 14 | FT-52 〜 FT-65 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 4 | FT-156 〜 FT-159 |
 | [test-functional/package.yml](test-functional/package.yml) | 定義 | 10 | FT-117 〜 FT-126 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 126 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 163 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
 | [test-system/app-edit-settings.yml](test-system/app-edit-settings.yml) | 定義 | 10 | ST-65 〜 ST-74 |
@@ -413,36 +414,36 @@
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 22 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 18 | ST-12 〜 ST-O7 |
 | [test-system/package.yml](test-system/package.yml) | 定義 | 9 | ST-51 〜 ST-O16 |
-| [test-system-results.yml](test-system-results.yml) | 結果 | 97 | 実行結果(最新: meta.last_run) |
+| [test-system-results.yml](test-system-results.yml) | 結果 | 127 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
-| [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 21 | UT-902 〜 UT-W329 |
+| [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 23 | UT-902 〜 UT-W329 |
 | [test-unit/app-cloud-camera.yml](test-unit/app-cloud-camera.yml) | 定義 | 25 | UT-780 〜 UT-W264 |
 | [test-unit/app-cloud-color-mode.yml](test-unit/app-cloud-color-mode.yml) | 定義 | 8 | UT-1030 〜 UT-1037 |
-| [test-unit/app-cloud-crop.yml](test-unit/app-cloud-crop.yml) | 定義 | 25 | UT-812 〜 UT-W282 |
+| [test-unit/app-cloud-crop.yml](test-unit/app-cloud-crop.yml) | 定義 | 26 | UT-812 〜 UT-W282 |
 | [test-unit/app-cloud-dataset-visibility.yml](test-unit/app-cloud-dataset-visibility.yml) | 定義 | 12 | UT-995 〜 UT-1006 |
 | [test-unit/app-cloud-lod.yml](test-unit/app-cloud-lod.yml) | 定義 | 11 | UT-960 〜 UT-970 |
 | [test-unit/app-cloud-process-preview.yml](test-unit/app-cloud-process-preview.yml) | 定義 | 18 | UT-1060 〜 UT-1077 |
-| [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 14 | UT-800 〜 UT-W271 |
+| [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 21 | UT-800 〜 UT-W271 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
-| [test-unit/app-dataset-list.yml](test-unit/app-dataset-list.yml) | 定義 | 9 | UT-1010 〜 UT-1018 |
+| [test-unit/app-dataset-list.yml](test-unit/app-dataset-list.yml) | 定義 | 10 | UT-1010 〜 UT-1018 |
 | [test-unit/app-dataset-style.yml](test-unit/app-dataset-style.yml) | 定義 | 24 | UT-830 〜 UT-W293 |
 | [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 29 | UT-W170 〜 UT-W191 |
 | [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 14 | UT-550 〜 UT-W203 |
-| [test-unit/app-edit-draft.yml](test-unit/app-edit-draft.yml) | 定義 | 14 | UT-706 〜 UT-W222 |
+| [test-unit/app-edit-draft.yml](test-unit/app-edit-draft.yml) | 定義 | 17 | UT-706 〜 UT-1262 |
 | [test-unit/app-edit-helper.yml](test-unit/app-edit-helper.yml) | 定義 | 9 | UT-660 〜 UT-W185 |
 | [test-unit/app-edit-ports.yml](test-unit/app-edit-ports.yml) | 定義 | 5 | UT-627 〜 UT-W192 |
 | [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 23 | UT-570 〜 UT-W158 |
-| [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 37 | UT-600 〜 UT-673 |
+| [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 38 | UT-600 〜 UT-1280 |
 | [test-unit/app-floors.yml](test-unit/app-floors.yml) | 定義 | 17 | UT-750 〜 UT-W243 |
 | [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 30 | UT-520 〜 UT-W146 |
 | [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 36 | UT-680 〜 UT-W219 |
-| [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 42 | UT-850 〜 UT-W311 |
+| [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 43 | UT-850 〜 UT-W311 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
-| [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 31 | UT-490 〜 UT-513 |
+| [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 33 | UT-490 〜 UT-513 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
 | [test-unit/app-sitemap.yml](test-unit/app-sitemap.yml) | 定義 | 21 | UT-730 〜 UT-745 |
 | [test-unit/app-toolbar-layout.yml](test-unit/app-toolbar-layout.yml) | 定義 | 3 | UT-1220 〜 UT-1222 |
-| [test-unit/app-vertical-volume.yml](test-unit/app-vertical-volume.yml) | 定義 | 31 | UT-1180 〜 UT-1210 |
+| [test-unit/app-vertical-volume.yml](test-unit/app-vertical-volume.yml) | 定義 | 33 | UT-1180 〜 UT-1264 |
 | [test-unit/app-volume-occlusion.yml](test-unit/app-volume-occlusion.yml) | 定義 | 22 | UT-940 〜 UT-1049 |
 | [test-unit/bundle.yml](test-unit/bundle.yml) | 定義 | 16 | UT-30 〜 UT-W12 |
 | [test-unit/cli-edit.yml](test-unit/cli-edit.yml) | 定義 | 16 | UT-640 〜 UT-W181 |
@@ -462,5 +463,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 16 | UT-110 〜 UT-W320 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 888 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 908 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

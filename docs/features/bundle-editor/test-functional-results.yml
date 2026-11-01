@@ -236,3 +236,4 @@ results:
   FT-147: {status: pass, date: 2026-11-01, note: "GPU(ANGLE NVIDIA RTX 4090)で実施。 確認: 手順 1: 札 107 回・形式 true・秒の単調 true・位置 true(中心 x 750 / view 中心 750・上端 86 / view 上端 42・高さ 667)・回る印が札と一致 true・例「ぼかしのプレビューを作成中… 0 秒」 / 手順 2(q=0/00001): 札 1 回・形式 true・単調 true・位置 true・回る印 true"}
   FT-161: {status: pass, date: 2026-11-01, note: "GPU(ANGLE NVIDIA RTX 4090)で実施。点群表示で M1 を選ぶと点群のまま・対象のパノラマ「level-scan / 00001」。そのリンクを押すとパノラマ表示になり status-view が level-scan / 00001・S1 の #ff9a2e が 2,352 画素で外接矩形の中心が c から 0.7 px。"}
   FT-162: {status: pass, date: 2026-11-01, note: "GPU(ANGLE NVIDIA RTX 4090)で実施。M6・U2 付き。center-splitter の中央を上へ 100 px ドラッグで上端が y0−100(708.3 → 608.3)、下へ 100 px で y0 に戻る(跳ねなし)。"}
+  FT-163: {status: pass, date: 2026-11-01, note: "GPU(ANGLE NVIDIA RTX 4090)で実施。M6。6 回とも L1 = L2 = 無し(L0 と違う回 6)で、取り直しの前後の差の画素 0。別のマーカーへ当たる場面はこの 6 回に無く、UT-1290 が受ける。修正前のビルドでは 5 回で吹き出しが残り、差の画素 3413〜13157 で落ちる。足場は temp/fix-stale-hover/ft(M6 全 97 地点。当たり取りは 1 回平均 0.01 ms)。"}

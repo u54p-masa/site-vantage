@@ -225,6 +225,8 @@ export class ViewController {
   #hoverHandle: Handle | null = null;
   /** マーカーにカーソルを載せているか。 */
   #markerHover = false;
+  /** カメラだけが動いたときにマーカーの当たりを取り直す(#bindPointer が差し替える。§5.30)。 */
+  #rehover: () => void = () => undefined;
   /** 正距円筒の表示(詳細設計 §4.39)。平面のシーン・カメラ・入力・写しの口。 */
   readonly #plane = new EquirectView();
   /** 平面のシーンに置く 2 つ目の編集の層(2D マスクの輪郭・枠・置いている途中の形・ハンドル)。 */
@@ -275,7 +277,10 @@ export class ViewController {
       active: () => deps.nav.mode() === 'cloud' && this.#summary !== null,
       orbitRowOpen: () => deps.cloudView.orbitRow() !== null,
       arrow: (code) => this.#arrow(code),
-      changed: () => this.#onCloudCameraMoved(),
+      changed: () => {
+        this.#onCloudCameraMoved();
+        this.#rehover();
+      },
     });
     this.#cleanup.push(this.#nav.attach(canvas, parts.window ?? window));
     // GPU のメモリが足りずコンテキストが失われたら上限を 1 段下げ、戻ったら選び直して描き直す(three が載せ直す。§5.14)。
@@ -398,8 +403,15 @@ export class ViewController {
     this.#deps.nav.current.set(pano.key);
     this.#deps.nav.lastPano.set(pano.key);
     this.#deps.floors.follow(pano);
-    // 視点が動くので、カーソルを載せていたマーカーの吹き出しは消す(次のカーソルの動きで出し直す)。
+    // 視点が動くので、カーソルを載せていたマーカーの吹き出しと強調は消す(動きのフレームで当たりを取り直す。§5.30)。
     this.#deps.nav.hover.set(null);
+    if (this.#markers.setHover(null)) {
+      this.#labelHover = null;
+      this.#refreshLabels();
+      this.#engine.requestRender();
+    }
+    this.#markerHover = false;
+    this.#applyCursor();
     this.#nav.flyToPoint(pano.position);
   }
 
@@ -710,6 +722,7 @@ export class ViewController {
     this.#lookAt();
     this.#engine.requestRender();
     this.#scheduleLevelCheck();
+    this.#rehover();
   }
 
   /** 段の目標と今の段を見直す(見回し・平面の拡大と移動・ビューの大きさの変化。最短 100 ms おきにまとめる。§5.35)。 */
@@ -892,6 +905,8 @@ export class ViewController {
     this.#engine.scene.background = null;
     this.#engine.renderer.setClearColor(0x202124);
     this.#onCloudCameraMoved();
+    // カメラを置いた時の取り直しはパノラマ表示のマーカーに当たっている。出し直した点群表示のマーカーで取り直す(§5.30)。
+    this.#rehover();
     this.#engine.requestRender();
   }
 
@@ -1087,7 +1102,9 @@ export class ViewController {
 
   #bindPointer(canvas: HTMLCanvasElement): void {
     let down: { x: number; y: number } | null = null;
-    const ndc = (e: PointerEvent | MouseEvent): [number, number] => {
+    /** canvas の上の最後のポインタの位置(clientX・clientY。canvas を出たら null)。 */
+    let last: { x: number; y: number } | null = null;
+    const ndc = (e: Pick<MouseEvent, 'clientX' | 'clientY'>): [number, number] => {
       const r = canvas.getBoundingClientRect();
       return [((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1];
     };
@@ -1100,17 +1117,18 @@ export class ViewController {
         down = null;
         return;
       }
-      if (down === null || e.button !== 0) return;
+      if (down === null) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      // どのボタンでも放せば押している途中を終える(当たりの取り直しを止めたままにしない)。クリックに数えるのは左だけ。
       down = null;
-      if (moved > CLICK_SLOP_PX) return;
+      if (e.button !== 0 || moved > CLICK_SLOP_PX) return;
       const [x, y] = ndc(e);
       const key = this.#markers.pick(this.#engine.camera, x, y);
       if (key !== null) this.moveTo(key);
     };
-    const onMove = (e: PointerEvent): void => {
-      if (down !== null || this.#planeActive()) return;
-      const [x, y] = ndc(e);
+    /** 位置 (clientX, clientY) でマーカーの当たりを取り、強調・吹き出し・番号の並び・カーソルを更新する。 */
+    const hoverAt = (clientX: number, clientY: number): void => {
+      const [x, y] = ndc({ clientX, clientY });
       const key = this.#markers.pick(this.#engine.camera, x, y);
       if (this.#markers.setHover(key)) {
         // 番号の並びを求め直す(載せた地点を最も上へ。§5.33)。
@@ -1119,17 +1137,33 @@ export class ViewController {
         this.#engine.requestRender();
       }
       const r = canvas.getBoundingClientRect();
-      this.#deps.nav.hover.set(key === null ? null : { key, x: e.clientX - r.left, y: e.clientY - r.top });
+      this.#deps.nav.hover.set(key === null ? null : { key, x: clientX - r.left, y: clientY - r.top });
       this.#markerHover = key !== null;
       this.#applyCursor();
+    };
+    const onMove = (e: PointerEvent): void => {
+      last = { x: e.clientX, y: e.clientY };
+      if (down !== null || this.#planeActive()) return;
+      hoverAt(e.clientX, e.clientY);
+    };
+    const onLeave = (): void => {
+      last = null;
+    };
+    // カメラだけが動いたとき(慣性・移動のキー・ホイール・移動の動き)は、覚えた位置で当たりを取り直す(ドラッグ中・正距円筒の表示は除く。§5.30)。
+    this.#rehover = () => {
+      if (last === null || down !== null || this.#planeActive()) return;
+      hoverAt(last.x, last.y);
     };
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerleave', onLeave);
     this.#cleanup.push(() => {
+      this.#rehover = () => undefined;
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
     });
   }
 

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群表示の投影・向きのボタン・回り込み・表示の切り替えと点群表示での移動: 回転の中心・投影の切り替え・向きのボタン・当て方・回り込みの行とキー・ViewBar・ViewEngine のオルソのカメラ・配線 UT-800〜UT-811・UT-1250・UT-1251 / UT-W270・UT-W271。詳細設計 §2.16・§4.32・§4.33・§5.30・§5.31)。帯は UT-800〜UT-811・UT-1250・UT-1251 / UT-W270〜UT-W279。
+# test-unit.yml の分割パーツ(点群表示の投影・向きのボタン・回り込み・表示の切り替えと点群表示での移動: 回転の中心・投影の切り替え・向きのボタン・当て方・回り込みの行とキー・ViewBar・ViewEngine のオルソのカメラ・配線・カメラだけが動いたときのマーカーの当たりの取り直し UT-800〜UT-811・UT-1250・UT-1251・UT-1290〜UT-1294 / UT-W270・UT-W271。詳細設計 §2.16・§4.32・§4.33・§5.30・§5.31)。帯は UT-800〜UT-811・UT-1250・UT-1251・UT-1290〜UT-1299 / UT-W270〜UT-W279。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 座標と向き・比較の許容は app-cloud-camera.yml の冒頭と同じ。v(yaw, pitch) は向きの単位ベクトル。ViewController は ViewEngine・材質・LodSelector・MarkerLayer・CropLayer・ReaderClient・NavigationService・FloorService を、呼ばれた引数を記録する偽物にして直接作る。
 cases:
@@ -233,6 +233,91 @@ cases:
     expected: |-
       1. 1 回目の戻りのカメラは A と全項目で等しい(修正前は位置 (−17, 0, 1.5))。
       2. 2 回目はパースペクティブ・一人称・yaw 0・pitch 0・位置 (0, 3, 1.5)。
+
+  - id: UT-1290
+    type: blackbox
+    title: "カメラだけが動くと、覚えた位置で当たりを取り直して吹き出し・強調・カーソルを今の当たりに合わせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "ViewController.#bindPointer の #rehover"
+    design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      点群表示の一人称で (150, 100) の地点 P に載せ、吹き出し・強調・カーソルが P になった状態から、次のように動かす。ポインタは動かさない。a. 左ドラッグを (20, 20) から (60, 20) へ 16 ms で動かして離し、当たりを Q にして慣性のフレームを 1 秒進める b. 当たりを無しにして移動のキー KeyW で 3 フレーム進める c. 当たりを Q にしてホイール d. パノラマ表示の通常の表示で (100, 100) の地点に載せ、当たりを無しにしてホイールのズーム e. パノラマ表示で (150, 100) に載せたまま点群表示へ切り替える
+    expected: |-
+      1. a は向きが変わり、吹き出しが {Q, (60, 20)}・強調が Q。b は吹き出しと強調が null で、カーソルが pointer でない。c は吹き出しが {Q, (150, 100)}・強調が Q。
+      2. d は吹き出しが null。
+      3. e は吹き出しが {P, (150, 100)}・強調が P(マーカーを出し直した後に取り直す)。
+
+  - id: UT-1291
+    type: blackbox
+    title: "押している途中・canvas を出た後・正距円筒の表示では取り直さず、一度も載せていなければ当たりを取らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "ViewController.#bindPointer の #rehover"
+    design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      UT-1290 の P に載せた状態から当たりを Q にする。a. 左で押して動かし(見回し)、離して、ホイール b. pointerleave の後にホイールし、(10, 10) へ動かしてホイール c. ポインタの動きが一度も無いままホイール d. 正距円筒の表示で pointermove の後に当たりを地点にしてホイール e. controller を dispose してカメラを置く
+    expected: |-
+      1. a は離すまで当たりを取った回数が増えず、吹き出しと強調は P のまま。ホイールで 1 回増えて吹き出しが {Q, (180, 100)}・強調が Q。
+      2. b は pointerleave の後のホイールで回数が増えず吹き出しが P のまま。(10, 10) へ動かすと動きとホイールで 2 回増えて吹き出しが {Q, (10, 10)}。
+      3. c は回数 0・吹き出し null。
+      4. d は吹き出し null。
+      5. e は回数が増えない。
+
+  - id: UT-1292
+    type: blackbox
+    title: "点群表示の moveTo は吹き出しと強調を一緒に消し、動きのフレームで取り直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "ViewController.#bindPointer の #rehover・#moveInCloud"
+    design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      点群表示で (150, 100) の P に載せ、当たりを無しにして moveTo(R)。続けて当たりを Q にして動きのフレームを 2 つ進める。
+    expected: |-
+      1. moveTo の直後は吹き出しと強調が null、カーソルが pointer でなく、描き直しを求める。
+      2. フレームの後は吹き出しが {Q, (150, 100)}・強調が Q。
+
+  - id: UT-1293
+    type: blackbox
+    title: "どのボタンでも放せば押している途中を終え、クリックに数えるのは左だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "ViewController.#bindPointer の #rehoverの onUp"
+    design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      P に載せた状態で、a. 中と右でそれぞれ押して動かさずに離す。続けて当たりを Q にしてホイールし、当たりを無しにして (50, 50) へ動かす b. 左で押して動かさずに離す
+    expected: |-
+      1. a は moveTo を呼ばない。
+      2. a のホイールで吹き出しと強調が Q(取り直しが止まっていない)。
+      3. a の動きで吹き出しが null。b は moveTo(P) を呼ぶ。
+
+  - id: UT-1294
+    type: blackbox
+    title: "取り直しは当たりが変わったときだけ描き直しを求め、フレームの関数を足さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "ViewController.#bindPointer の #rehover"
+    design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      P に載せた状態で、a. 当たりを変えずにカメラを置く b. 当たりを無しにしてカメラを置く c. もう一度カメラを置く
+    expected: |-
+      1. a の描き直しの要求はカメラの 1 回だけ。b は当たりの変化の分を足した 2 回。
+      2. c の前後で動いているフレームの関数の数が変わらない。
 
   - id: UT-W270
     type: whitebox
