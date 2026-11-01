@@ -26,7 +26,7 @@ import { cleanStaleWorkDirs, removeWorkDirsOf } from './stale-work-dirs.ts';
 import { loadStrings } from './strings.ts';
 import { DEVTOOLS_ENV, TEST_HOOKS_ENV, createTestHooks, installTestHooks, isEnabledByEnv, workRootOf } from './test-hooks.ts';
 import { CloseGuard, QuitGuard, SaveRequests, hardenSession, hardenWebContents, windowOptions } from './window.ts';
-import { SPLASH_URL, splashOptions } from './splash.ts';
+import { SPLASH_MIN_MS, SPLASH_URL, splashOptions } from './splash.ts';
 
 /** packages/app(dist/main/main.mjs の 2 つ上)。 */
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -86,6 +86,7 @@ async function start(): Promise<void> {
   // 配布物だけ、本体の窓が描けるまで起動中の窓を出す(§4.20)。本体を先に作り、一覧の先頭を本体のままにする。
   const splash = app.isPackaged ? new BrowserWindow(splashOptions()) : null;
   void splash?.loadURL(SPLASH_URL);
+  const splashAt = Date.now();
   const appContents = (): Electron.WebContents | null => (win.isDestroyed() ? null : win.webContents);
 
   const host = new ReaderHost({
@@ -152,8 +153,14 @@ async function start(): Promise<void> {
   });
 
   win.once('ready-to-show', () => {
-    win.show();
-    splash?.destroy();
+    const reveal = (): void => {
+      if (!win.isDestroyed()) win.show();
+      splash?.destroy();
+    };
+    // 本体がすぐ描けても起動中の窓の動きが見えるよう、最短の時間は出しておく。
+    const wait = splash === null ? 0 : splashAt + SPLASH_MIN_MS - Date.now();
+    if (wait > 0) setTimeout(reveal, wait);
+    else reveal();
   });
   await win.loadURL(`${APP_BASE_URL}index.html`);
 }

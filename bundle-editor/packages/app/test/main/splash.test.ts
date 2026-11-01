@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bootMain } from './boot.ts';
 import { FakeBrowserWindow } from './fake-electron.ts';
-import { SPLASH_URL, splashOptions } from '../../src/main/splash.ts';
+import { SPLASH_MIN_MS, SPLASH_URL, splashOptions } from '../../src/main/splash.ts';
 import { NetworkGuard } from '../../src/main/network-guard.ts';
 
 afterEach(() => {
@@ -33,7 +33,12 @@ describe('UT-1622 配布物だけ起動中の窓を本体の次に作り、本�
     expect(splash.loadURL.mock.calls).toEqual([[SPLASH_URL]]);
     expect(splash.destroyed).toBe(false);
     expect(window!.show).not.toHaveBeenCalled();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
     window!.emit('ready-to-show');
+    expect(window!.show).not.toHaveBeenCalled();
+    expect(splash.destroyed).toBe(false);
+    vi.advanceTimersByTime(SPLASH_MIN_MS);
+    vi.useRealTimers();
     expect(window!.show).toHaveBeenCalledTimes(1);
     expect(splash.destroyed).toBe(true);
     expect(window!.destroyed).toBe(false);

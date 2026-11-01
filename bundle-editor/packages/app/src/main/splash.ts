@@ -28,6 +28,9 @@ u{position:absolute;left:0;right:0;height:3px;background:rgba(51,255,102,.35);po
 @keyframes n{0%{top:12%}20%{top:71%;height:2px}40%{top:38%;height:5px}60%{top:90%;height:1px}80%{top:55%;height:3px}}
 </style></head><body><u></u><main><h1>IVION Bundle Editor</h1><p>&gt; 起動しています…<i></i></p></main></body></html>`;
 
+/** 起動中の窓を出しておく最短の時間(ms)。 */
+export const SPLASH_MIN_MS = 3000;
+
 /** 読み込む URL(通信の守りが通す data:。詳細設計 §4.25)。 */
 export const SPLASH_URL = `data:text/html;charset=utf-8,${encodeURIComponent(SPLASH_HTML)}`;
 
