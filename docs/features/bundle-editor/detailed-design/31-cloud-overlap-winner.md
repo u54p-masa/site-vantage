@@ -46,6 +46,7 @@
 - `overlapCell(grid, x, y, z)`: 各軸 floor((v − origin) ÷ interval)。範囲の外は −1。
 - `SparseCounts`: 開番地の表(`Uint32Array` のキー + 1 と値)。詰まりが 0.7 を超えたら 2 倍にする。番号は Fibonacci hashing(× 0x9e3779b1 の上位ビット)で散らす。`bytes` は表のメモリ。
 - `planOverlapGrid(boxes, base, floors)`: floors を渡すと `dims[2]` を階の数にし、`overlapCell` は z の代わりに点の入る階の位置を使う(階の多角形は偶奇則)。多数決は同じ階の周囲 8 本で行い、`LevelCoverage` の区画は xy だけにする。キャッシュの版は 3 で、`floors` はヘッダに書かない。
+- `applyDensityWinners(grid, work, sources)`: 最多の点数で仮の勝者を置いた後(3 点未満の勝者なしを除く)に、競る四角柱の勝者を区画の合計で決め直す。続けて多数決・併合を行う。
 - `mergeSmallPatches(grid, work, byMark)`: 多数決の後に、`OVERLAP_MERGE_M2` = 1 未満の塊を小さい順に外周の最多の勝者へ替える(同数は位置の小さい方)。
 - `decideWinners(grid, sources, keepPoints)`: `keepPoints` の既定は `OVERLAP_KEEP_POINTS` = 無限大(勝者だけを出す)。`sources` は候補のデータセットごとの `{ position, forEach(cb), get(cell) }`。
   1. 候補を順に見て、点数が今の最多より多ければ勝者を替え、等しければ勝者なしにする。2 つ目の候補が来た格子に印を付ける。作業は疎な表で行い、格子の総数ぶんの配列を作らない。

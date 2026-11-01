@@ -6,6 +6,9 @@ import type { Box3 } from '../shared/node-box.ts';
 export const OVERLAP_MIN_POINTS = 3;
 /** 勝者でなくても、格子の点数がこの数以上のデータセットは消さない。既定は無限大で、勝者だけを出す。 */
 export const OVERLAP_KEEP_POINTS = Number.POSITIVE_INFINITY;
+/** 四角柱の勝者を決める密度の区画の 1 辺(m)と、周りを見る区画の数(前後左右それぞれ)。 */
+export const OVERLAP_DENSITY_CELL_M = 0.25;
+export const OVERLAP_DENSITY_REACH = 2;
 /** 四角柱の格子で、周りへ併合する勝者の塊の面積の上限(m²。これ未満を併合する)。 */
 export const OVERLAP_MERGE_M2 = 1;
 /** 段の途中で揃いを見る区画の 1 辺(格子の数)。 */
@@ -294,6 +297,7 @@ export function decideWinners(grid: OverlapGrid, sources: readonly OverlapSource
   }
   const { keys, best, marks, contested, survivors, candidates } = work;
   for (let i = 0; i < keys.length; i++) if (keys[i] !== 0 && best[i]! < OVERLAP_MIN_POINTS) marks[i] = 0;
+  if (grid.floors !== undefined) applyDensityWinners(grid, work, sources);
   const changes = smoothWinners(grid, work, new Map(sources.map((s) => [s.position + 1, s])));
   for (let i = 0; i < changes.length; i += 2) marks[changes[i]!] = changes[i + 1]!;
   if (grid.floors !== undefined) mergeSmallPatches(grid, work, new Map(sources.map((s) => [s.position + 1, s])));
@@ -381,6 +385,68 @@ function smoothWinners(grid: OverlapGrid, work: WinnerWork, byMark: ReadonlyMap<
     if (!tied && top !== self && byMark.get(top)!.get(cell) > 0) changes.push(at, top);
   }
   return changes;
+}
+
+/**
+ * 四角柱の格子で、競る四角柱の勝者を周りの密度で決め直す。1 本ごとの点数は差が小さいと粉のように入れ替わり、その粉が大きな塊につながると
+ * 併合でも消えないため。データセットごとの点数を OVERLAP_DENSITY_CELL_M の区画へ足し、その四角柱に点がある候補のうち周りの区画の合計が最も多いものを勝者にする。
+ * 密度も同点なら今の勝者のまま(今の勝者が無ければ先に見た候補)。
+ */
+function applyDensityWinners(grid: OverlapGrid, work: WinnerWork, sources: readonly OverlapSource[]): void {
+  const [nx, ny] = grid.dims;
+  const nxy = nx * ny;
+  const size = Math.max(1, Math.round(OVERLAP_DENSITY_CELL_M / grid.interval));
+  // 区画の番号: x + y × 幅 + 階 × 幅 × 高さ(階をまたがない)。
+  const bx = Math.ceil(nx / size);
+  const by = Math.ceil(ny / size);
+  const blockOf = (cell: number): number => {
+    const z = Math.floor(cell / nxy);
+    const rest = cell - z * nxy;
+    return Math.floor(rest % nx / size) + Math.floor(Math.floor(rest / nx) / size) * bx + z * bx * by;
+  };
+  const densities = sources.map((source) => {
+    const blocks = new Map<number, number>();
+    source.forEach((cell, count) => {
+      const b = blockOf(cell);
+      blocks.set(b, (blocks.get(b) ?? 0) + count);
+    });
+    return { source, blocks, summed: new Map<number, number>() };
+  });
+  const scoreOf = (d: (typeof densities)[number], block: number): number => {
+    const cached = d.summed.get(block);
+    if (cached !== undefined) return cached;
+    const z = Math.floor(block / (bx * by));
+    const rest = block - z * bx * by;
+    const y = Math.floor(rest / bx);
+    const x = rest - y * bx;
+    let sum = 0;
+    for (let dy = Math.max(0, y - OVERLAP_DENSITY_REACH); dy <= Math.min(by - 1, y + OVERLAP_DENSITY_REACH); dy++) {
+      for (let dx = Math.max(0, x - OVERLAP_DENSITY_REACH); dx <= Math.min(bx - 1, x + OVERLAP_DENSITY_REACH); dx++) sum += d.blocks.get(dx + dy * bx + z * bx * by) ?? 0;
+    }
+    d.summed.set(block, sum);
+    return sum;
+  };
+  const { keys, marks, contested, best } = work;
+  for (let at = 0; at < keys.length; at++) {
+    // 点数が同点で勝者の無い四角柱も、ここで密度で決める(点が少ない四角柱だけ勝者なしのまま)。
+    if (keys[at] === 0 || contested[at] === 0 || best[at]! < OVERLAP_MIN_POINTS) continue;
+    const cell = keys[at]! - 1;
+    const block = blockOf(cell);
+    let top = marks[at]!;
+    let topScore = -1;
+    for (const d of densities) {
+      if (d.source.position + 1 === marks[at]) topScore = Math.max(topScore, scoreOf(d, block));
+    }
+    for (const d of densities) {
+      if (d.source.get(cell) === 0) continue;
+      const score = scoreOf(d, block);
+      if (score > topScore) {
+        top = d.source.position + 1;
+        topScore = score;
+      }
+    }
+    marks[at] = top;
+  }
 }
 
 /**

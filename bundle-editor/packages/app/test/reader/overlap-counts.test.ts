@@ -275,3 +275,35 @@ describe('UT-1963 四角柱の格子では 1 m² 未満の勝者の塊を周り�
     expect(island.filter((c) => t.get(c) === 2).length).toBe(45);
   });
 });
+
+describe('UT-1964 四角柱の格子では競る四角柱の勝者を周りの密度で決める', () => {
+  const columns: OverlapGrid = { origin: [0, 0, 0], interval: 0.05, dims: [40, 40, 1], floors: [{ zMin: 0, zMax: 3, polygon: [] }] };
+  it('UT-1964 市松に勝ちが入れ替わっても、周りの合計が多いデータセットにそろう', () => {
+    const a: Record<number, number> = {};
+    const b: Record<number, number> = {};
+    for (let c = 0; c < 1600; c++) {
+      const odd = ((c % 40) + Math.floor(c / 40)) % 2 === 1;
+      a[c] = odd ? 12 : 9;
+      b[c] = odd ? 9 : 10;
+    }
+    const t = decideWinners(columns, [source(0, a), source(1, b)]);
+    const winners = new Set<number>();
+    for (let c = 0; c < 1600; c++) winners.add(t.get(c));
+    expect(winners).toEqual(new Set([1]));
+  });
+  it('UT-1964 点数が同点の四角柱も密度で決める', () => {
+    const a: Record<number, number> = {};
+    const b: Record<number, number> = {};
+    for (let c = 0; c < 1600; c++) a[c] = 10;
+    for (let c = 0; c < 1600; c += 2) b[c] = 10;
+    expect(decideWinners(columns, [source(0, a), source(1, b)]).get(0)).toBe(1);
+  });
+  it('UT-1964 その四角柱に点が無いデータセットは勝者にしない', () => {
+    const a: Record<number, number> = {};
+    const b: Record<number, number> = { 0: 3 };
+    const c: Record<number, number> = { 0: 4 };
+    for (let i = 1; i < 1600; i++) a[i] = 50;
+    const t = decideWinners(columns, [source(0, a), source(1, b), source(2, c)]);
+    expect(t.get(0)).toBe(3);
+  });
+});

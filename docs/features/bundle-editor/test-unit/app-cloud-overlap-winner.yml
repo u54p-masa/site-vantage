@@ -482,3 +482,15 @@ cases:
     implemented: true
     input: "間隔 0.2 m の 12 × 12 に、9 本の塊・周りの点が無い 9 本の塊・49 本の塊を置く。"
     expected: "9 本は周りの勝者へ替わる。周りの点が無ければ替えない。49 本は角の 4 本が多数決で替わるだけで 45 本残す。"
+  - id: UT-1964
+    type: blackbox
+    title: "四角柱の格子では競る四角柱の勝者を周りの密度で決める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-counts.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    implemented: true
+    input: "間隔 0.05 m で勝ちが市松に入れ替わる 2 データセット。周りに多くの点があるがその四角柱には点が無いデータセット。"
+    expected: "市松は周りの合計が多い方にそろう。点の無いデータセットは勝者にならない。"
