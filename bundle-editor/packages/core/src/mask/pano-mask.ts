@@ -4,6 +4,7 @@
 import type { Quat, Vec3 } from '../bundle/transform.ts';
 import { NVR_IMAGE_COUNT, slotOf, type NvrFormat } from '../nvr/layout.ts';
 import { NvrArchive } from '../nvr/nvr-archive.ts';
+import { fromLocal, toLocal } from './frame.ts';
 import { equirectPixelLatLon, inCone, latLonOf, mask2dContains, pointInPrism, rayEntry, sphereCone, type Cone } from './geometry.ts';
 import {
   checkDepthTiles,
@@ -183,6 +184,8 @@ const FOOTPRINT_CELL_PX = 4;
 const FOOTPRINT_GRID_MAX = 64;
 /** 隠れを求める最上段の区画の一辺(画素)。 */
 export const VISIBILITY_BLOCK = 32;
+/** 区画の外接円の格子の目の一辺(画素)。区画は最上段で 10 万近くあり、タイル用の目だと外接円を求めるだけで視線の判定と同じほどかかるため粗くする(半径が少し増えるだけで結果は変わらない)。 */
+export const BLOCK_FOOTPRINT_CELL_PX = 16;
 
 /** 画素の範囲の方向がすべて入る円(局所座標の単位方向 center から角 radius ラジアン以内)。 */
 export interface PixelFootprint {
@@ -209,10 +212,10 @@ function positionDirection(geometry: LevelGeometry, face: number, x: number, y: 
  * そこで半径を「中心から格子の点までの角の最大 + 格子の目の一辺ぶんの角 + 4 画素ぶんの角(タイルの周り 1 px を隣の面・極の向こうから
  * 引いた画素が延ばした平面の位置とずれる分)+ 余裕」にする。
  */
-export function pixelFootprint(geometry: LevelGeometry, face: number, x0: number, y0: number, x1: number, y1: number): PixelFootprint {
+export function pixelFootprint(geometry: LevelGeometry, face: number, x0: number, y0: number, x1: number, y1: number, cellPx = FOOTPRINT_CELL_PX): PixelFootprint {
   const step = geometry.format === 'equirect' ? (2 * Math.PI) / geometry.width : 2 / geometry.width;
-  const nx = Math.max(1, Math.min(FOOTPRINT_GRID_MAX, Math.ceil((x1 - x0) / FOOTPRINT_CELL_PX)));
-  const ny = Math.max(1, Math.min(FOOTPRINT_GRID_MAX, Math.ceil((y1 - y0) / FOOTPRINT_CELL_PX)));
+  const nx = Math.max(1, Math.min(FOOTPRINT_GRID_MAX, Math.ceil((x1 - x0) / cellPx)));
+  const ny = Math.max(1, Math.min(FOOTPRINT_GRID_MAX, Math.ceil((y1 - y0) / cellPx)));
   const cell = Math.max((x1 - x0) / nx, (y1 - y0) / ny);
   const center = positionDirection(geometry, face, (x0 + x1) / 2, (y0 + y1) / 2);
   let farthest = 0;
@@ -230,6 +233,72 @@ export function footprintMayEnterCone(cone: Cone, center: Vec3, radius: number):
   if (cone.all) return true;
   const half = Math.acos(Math.min(1, Math.max(-1, cone.cosHalf)));
   return angleBetween(center, cone.axis) - radius <= half + FOOTPRINT_SLACK_RAD;
+}
+
+/** カメラと柱の間にこれより近いと、見込みの面で間引かない(メートル。視線の当たる点がカメラのごく近くだと面の誤差が角で効くため)。 */
+const SILHOUETTE_MARGIN_M = 1e-3;
+/** 頂点が見込みの面の上とみなす内積の幅(単位ベクトルの内積の誤差 1e−16 程度より十分大きく、間引きの余裕 1e−6 に効かない値)。 */
+const SILHOUETTE_DOT_EPS = 1e-13;
+
+/**
+ * カメラから柱を見込む面(§4.15)。カメラを通る面のうち、柱の頂点がすべて片側にあるものの法線(単位ベクトル。頂点の側を向く)を返す。
+ * 柱の点は頂点の凸包の中にあるので、柱に当たる視線の向きはどの法線とも内積が 0 以上になる。カメラが柱の局所の外接箱の中(+ 余裕)か、
+ * 頂点の凸包の中なら、面は無い(空を返す。間引かない)。外接球の円錐と違い、背の高い柱の外接球の中にカメラがあっても見込む範囲を狭められる。
+ */
+export function silhouettePlanes(volume: PlannedVolume, origin: Vec3): readonly Vec3[] {
+  const frame = volume.frame ?? null;
+  const { min, max } = volume.bounds ?? volume.box;
+  const [lx, ly, lz] = toLocal(frame, origin);
+  const margin = SILHOUETTE_MARGIN_M;
+  const zLow = Math.min(min[2], volume.zBottom);
+  const zHigh = Math.max(max[2], volume.zTop);
+  if (lx >= min[0] - margin && lx <= max[0] + margin && ly >= min[1] - margin && ly <= max[1] + margin && lz >= zLow - margin && lz <= zHigh + margin) return [];
+  const directions: Vec3[] = [];
+  for (const [u, v] of volume.polygon) {
+    for (const w of [volume.zBottom, volume.zTop]) {
+      const p = fromLocal(frame, [u, v, w]);
+      const [dx, dy, dz] = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
+      const n = Math.hypot(dx, dy, dz);
+      directions.push([dx / n, dy / n, dz / n]);
+    }
+  }
+  const planes: Vec3[] = [];
+  for (let i = 0; i < directions.length; i++) {
+    const a = directions[i] as Vec3;
+    for (let j = i + 1; j < directions.length; j++) {
+      const b = directions[j] as Vec3;
+      const cx = a[1] * b[2] - a[2] * b[1];
+      const cy = a[2] * b[0] - a[0] * b[2];
+      const cz = a[0] * b[1] - a[1] * b[0];
+      const length = Math.hypot(cx, cy, cz);
+      if (length < 1e-9) continue;
+      const [nx, ny, nz] = [cx / length, cy / length, cz / length];
+      let above = false;
+      let below = false;
+      for (const d of directions) {
+        const dot = d[0] * nx + d[1] * ny + d[2] * nz;
+        if (dot > SILHOUETTE_DOT_EPS) above = true;
+        else if (dot < -SILHOUETTE_DOT_EPS) below = true;
+        if (above && below) break;
+      }
+      if (above === below) continue;
+      const normal: Vec3 = above ? [nx, ny, nz] : [-nx, -ny, -nz];
+      if (!planes.some((q) => q[0] * normal[0] + q[1] * normal[1] + q[2] * normal[2] > 1 - 1e-12)) planes.push(normal);
+    }
+  }
+  return planes;
+}
+
+/** 外接円の中の方向が、見込む面のすべての側に入り得るか(入り得ないときだけ false)。center はサイト座標へ回した外接円の中心(正規化しなくてよい)。 */
+export function footprintMayEnterSilhouette(planes: readonly Vec3[], center: Vec3, radius: number): boolean {
+  if (planes.length === 0) return true;
+  const reach = radius + FOOTPRINT_SLACK_RAD;
+  if (reach >= Math.PI / 2) return true;
+  const limit = -Math.sin(reach) * Math.hypot(center[0], center[1], center[2]);
+  for (const n of planes) {
+    if (center[0] * n[0] + center[1] * n[1] + center[2] * n[2] < limit) return false;
+  }
+  return true;
 }
 
 /** 経度の区間 [a, b] と [c, d](度。360° 周期で同じとみなす)が重なり得るか。 */
@@ -312,16 +381,17 @@ export function computeVisibility(
     seen[i] = true;
     fillCovered(top, lookup, nearest[i] as Float32Array, 0);
   });
-  const allWhole = volumes.every((v) => v.cone.all);
+  const planes = volumes.map((v, i) => (surrounding[i] ? [] : silhouettePlanes(v.volume, origin)));
+  const noCulling = volumes.every((v, i) => v.cone.all && (planes[i] as readonly Vec3[]).length === 0);
   const everyVolume = volumes.map((_, i) => i);
-  // 段を VISIBILITY_BLOCK 四方の区画に分け、外接円が円錐に入り得ないボリュームは区画ごと飛ばす(円錐の外の画素は記録しないので結果は同じ)。
+  // 段を VISIBILITY_BLOCK 四方の区画に分け、外接円が円錐か見込む面に入り得ないボリュームは区画ごと飛ばす(その画素の視線は柱に当たらず記録しないので結果は同じ)。
   for (let f = 0; f < faceCount(top.format); f++) {
     for (let by = 0; by < top.height; by += VISIBILITY_BLOCK) {
       for (let bx = 0; bx < top.width; bx += VISIBILITY_BLOCK) {
         const ex = Math.min(top.width, bx + VISIBILITY_BLOCK);
         const ey = Math.min(top.height, by + VISIBILITY_BLOCK);
-        // 全周の円錐は間引かないので、全ボリュームが全周なら外接円を求めない(結果は同じ)。
-        const active = allWhole ? everyVolume : activeVolumes(volumes, pose, top, f, bx, by, ex, ey);
+        // どのボリュームも間引けないなら外接円を求めない(結果は同じ)。
+        const active = noCulling ? everyVolume : activeVolumes(volumes, planes, seen, pose, top, f, bx, by, ex, ey);
         hooks.onExamined?.('visibility', active.length === 0 ? 0 : (ex - bx) * (ey - by));
         const pending = active.filter((i) => !surrounding[i]);
         if (pending.length === 0) continue;
@@ -343,9 +413,14 @@ export function computeVisibility(
   return out;
 }
 
-/** 区画 [bx, ex) × [by, ey) の外接円が円錐に入り得るボリュームの番号。 */
+/**
+ * 区画 [bx, ex) × [by, ey) の外接円が円錐に入り得て、見込む面にも入り得るボリュームの番号。「円錐の中に画素があるか」(seen)は
+ * 見えを出すかを決めるので、まだ立っていないボリュームは見込む面で落とさない(立てば以後は落とす。立つまでの区画は視線を求めるだけで結果は変わらない)。
+ */
 function activeVolumes(
   volumes: readonly { readonly cone: Cone }[],
+  planes: readonly (readonly Vec3[])[],
+  seen: readonly boolean[],
   pose: PanoPose,
   top: LevelGeometry,
   f: number,
@@ -354,9 +429,11 @@ function activeVolumes(
   ex: number,
   ey: number,
 ): number[] {
-  const footprint = pixelFootprint(top, f, bx, by, ex, ey);
+  const footprint = pixelFootprint(top, f, bx, by, ex, ey, BLOCK_FOOTPRINT_CELL_PX);
   const center = rotateByQuat(pose.siteQuaternion, footprint.center);
-  return volumes.flatMap((v, i) => (footprintMayEnterCone(v.cone, center, footprint.radius) ? [i] : []));
+  return volumes.flatMap((v, i) =>
+    footprintMayEnterCone(v.cone, center, footprint.radius) && (!seen[i] || footprintMayEnterSilhouette(planes[i] as readonly Vec3[], center, footprint.radius)) ? [i] : [],
+  );
 }
 
 /** タイル 1 枚の対象(試験で段全体の対象を組むために渡す)。 */
