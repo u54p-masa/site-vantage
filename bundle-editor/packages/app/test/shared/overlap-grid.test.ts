@@ -2,14 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { OVERLAP_BASE_INTERVAL_M, OVERLAP_MARK, OVERLAP_MAX_CELLS, overlapCell, planOverlapGrid, sameOverlapGrid, widenOverlapGrid, widenedCell } from '../../src/shared/overlap-grid.ts';
 
-describe('UT-1860 planOverlapGrid は全部の箱の外接箱を既定 0.1 m で覆い、箱が無ければ null', () => {
+describe('UT-1860 planOverlapGrid は全部の箱の外接箱を既定 0.05 m で覆い、箱が無ければ null', () => {
   it('UT-1860 外接箱・大きさ・無い', () => {
     expect(planOverlapGrid([])).toBeNull();
     const g = planOverlapGrid([{ min: [1, 2, 3], max: [2, 3, 4] }, { min: [0, 2.5, 3.5], max: [1.5, 4, 3.9] }])!;
     expect(g.origin).toEqual([0, 2, 3]);
-    expect(OVERLAP_BASE_INTERVAL_M).toBe(0.1);
-    expect(g.interval).toBe(0.1);
-    expect(g.dims).toEqual([21, 21, 11]);
+    expect(OVERLAP_BASE_INTERVAL_M).toBe(0.05);
+    expect(g.interval).toBe(0.05);
+    expect(g.dims).toEqual([41, 41, 21]);
     expect(planOverlapGrid([{ min: [5, 5, 5], max: [5, 5, 5] }])!.dims).toEqual([1, 1, 1]);
   });
 });

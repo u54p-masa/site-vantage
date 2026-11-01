@@ -3,7 +3,7 @@ import type { Box3 } from './node-box.ts';
 import type { Vec3 } from './pano-geometry.ts';
 
 /** 既定の間隔(m)。 */
-export const OVERLAP_BASE_INTERVAL_M = 0.1;
+export const OVERLAP_BASE_INTERVAL_M = 0.05;
 /** 格子の数の上限(番号 + 1 を uint32 に入れる)。 */
 export const OVERLAP_MAX_CELLS = 0xffff_fffe;
 /** 勝者の値 1〜255 で表せるデータセットの数の上限。 */

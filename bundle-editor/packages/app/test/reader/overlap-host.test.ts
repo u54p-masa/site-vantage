@@ -56,7 +56,7 @@ describe('UT-1878 OverlapHost は準備を待って worker を起こし、要求
     await h.start();
     await h.start();
     expect(spawned).toHaveLength(1);
-    expect(spawned[0]!.grid).toEqual({ origin: [0, 0, 0], interval: 0.1, dims: [111, 11, 11] });
+    expect(spawned[0]!.grid).toEqual({ origin: [0, 0, 0], interval: 0.05, dims: [221, 21, 21] });
     expect(spawned[0]!.cachePath).toMatch(/[\\/]d[\\/]s\.overlap\.bin$/);
     expect(spawned[0]!.datasets.map((d) => d.position)).toEqual([0, 1]);
   });
