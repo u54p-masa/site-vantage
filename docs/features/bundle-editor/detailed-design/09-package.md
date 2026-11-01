@@ -126,6 +126,7 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | `npmRebuild`・`nodeGypRebuild`・`buildDependenciesFromSource` | false | ネイティブの依存を Linux で作り直させない(Windows 用は §5.28 の 3 で得る) |
 | `executableName`・`productName` | `bundle-editor` | 中の exe の名前(機能設計 §1.6.2) |
 | `portable.artifactName` | `bundle-editor-${version}-win-x64.${ext}` | 機能設計 §1.6.1 |
+| `portable.splashImage` | `packages/app/scripts/package/splash.bmp` | 展開の間に出す画像(機能設計 §1.6.1)。NSIS の BgImage が読む 24 ビットの BMP で、`bundle-editor/tools/make_splash.py` で作ってコミットする |
 | `publish` | null | 公開しない |
 | `electronFuses` | 設定しない | 設定すると electron-builder が exe の fuse を書き換える。`bundle-editor.exe` を公式の `electron.exe` と名前以外バイト一致に保つ |
 | `afterPack`・`afterSign`・`electronLanguages` | 設定しない | 展開済みフォルダを Electron の zip と書いた置き場のままにする |

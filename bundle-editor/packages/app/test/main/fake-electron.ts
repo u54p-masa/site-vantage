@@ -39,6 +39,9 @@ export class FakeBrowserWindow extends EventEmitter {
   focus = vi.fn();
   restore = vi.fn();
   isMinimized = (): boolean => false;
+  destroy(): void {
+    this.destroyed = true;
+  }
   close(): void {
     this.closeCalls++;
     const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };

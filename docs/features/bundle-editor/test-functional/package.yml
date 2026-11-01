@@ -192,3 +192,17 @@ cases:
       - "手順 2 で知らせの行に Node.js の知らせが無く、node.exe のプロセスの ExecutablePath が PATH の Node のパス(Get-Command node の Source)と同じ。"
     cleanup: "後片付け(§2.23)。x はフォルダごと消える。"
     note: "Windows の実機でだけ流す。x は exe の中身と同じ(判定 U)で、パッケージとして起こした判定は Windows でしか作れないため devcontainer では流さない(§2.23)。ソースから起こしたときに同梱を見ないことは単体試験が持つ。"
+  - id: FT-180
+    title: 配布物の exe を起こすと、展開の間は画像、続いて起動中の窓が出て、本体の窓が出ると消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.6.1, detailed-design.md §4.20"
+    precondition: "Windows の PC に配布物の exe を置く。%TEMP% の bundle-editor の展開フォルダが残っていないことを確かめる。"
+    steps:
+      - "exe をダブルクリックし、画面を動画で撮るか目で追う。本体の窓が出るまでの表示を記録する。"
+      - "本体の窓が出たら、画面に残っている窓を読む。アプリを閉じ、プロセスと一時フォルダの残りを読む。"
+    expected:
+      - "クリックのあと(SmartScreen の確認を除く)、「起動の準備をしています…」の画像が画面の中央に出る。画像が消えたあと「起動しています…」の小さな窓が回る印と一緒に出る。画像と小さな窓の間に何も出ない時間は Electron の起動の分だけで、本体の窓までの大半で何かが見えている。"
+      - "本体の窓が出ると画像も小さな窓も残っていない。閉じるとプロセスが残らず、一時フォルダが消える。"
+    note: "Windows の実機でだけ流す。"

@@ -12,6 +12,8 @@ export interface BuilderConfigInput {
   readonly electronVersion: string;
   /** 照合した Electron の zip の在るフォルダ(.package/cache/electron/v<版>)。 */
   readonly electronDist: string;
+  /** exe が自己展開している間に出す画像(24 ビットの BMP)。 */
+  readonly splashImage: string;
 }
 
 /** exe に詰めた書庫の名前(electron-builder の NSIS の既定 `<名前>-<版>-x64.nsis.7z`)。 */
@@ -46,7 +48,7 @@ export function builderConfig(input: BuilderConfigInput): BuilderConfig {
     buildDependenciesFromSource: false,
     executableName: 'bundle-editor',
     productName: 'bundle-editor',
-    portable: { artifactName: 'bundle-editor-${version}-win-x64.${ext}' },
+    portable: { artifactName: 'bundle-editor-${version}-win-x64.${ext}', splashImage: input.splashImage },
     publish: null,
     artifactBuildCompleted: () => copyArchive(p.out, p.check),
   };

@@ -544,6 +544,9 @@ results:
   UT-W216: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-W217: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-W218: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-1620: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
+  UT-1621: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
+  UT-1622: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
   UT-W219: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-706: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
   UT-707: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}

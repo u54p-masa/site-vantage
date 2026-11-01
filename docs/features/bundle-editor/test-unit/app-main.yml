@@ -3,6 +3,42 @@
 # 共通: Electron は起こさない。main/・preload の試験は vi.mock('electron') で app・BrowserWindow・protocol・session・dialog・ipcMain・utilityProcess・MessageChannelMain・contextBridge・ipcRenderer を偽物にし、登録されたハンドラを取り出して呼ぶ。時間は vi.useFakeTimers で回す。
 # ファイルが要る試験は os.tmpdir() の下に試験ごとのフォルダを作り、試験の後で消す。ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする。
 cases:
+  - id: UT-1620
+    type: blackbox
+    title: "portable の展開中の画像に渡した BMP を使い、置いてある BMP は 24 ビット・無圧縮で 420×200"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/builder-config.ts builderConfig・scripts/package/splash.bmp"
+    design_ref: "detailed-design.md §3.18"
+    spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
+    implemented: true
+    input: "splashImage に /w/s.bmp を渡して builderConfig を呼ぶ。置いてある splash.bmp のヘッダを読む。"
+    expected: "portable が artifactName と splashImage の 2 キーだけで完全一致する。BMP の先頭が BM で、幅 420・高さ 200・24 ビット・圧縮 0。"
+  - id: UT-1621
+    type: blackbox
+    title: "起動中の窓は枠なしで閉じられず、スクリプトも外への要求も持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/splash.ts splashOptions・SPLASH_URL"
+    design_ref: "detailed-design.md §4.20、detailed-design.md §4.25"
+    spec_file: bundle-editor/packages/app/test/main/splash.test.ts
+    implemented: true
+    input: "splashOptions() と SPLASH_URL を読み、NetworkGuard に URL を渡す。"
+    expected: "frame・resizable・closable が偽、show が真。webPreferences が sandbox・contextIsolation だけ真の 7 キーと完全一致する。通信の守りが URL を通す。本文に「起動しています…」があり、script・http・src=・@import が無い。"
+  - id: UT-1622
+    type: blackbox
+    title: "配布物だけ起動中の窓を本体の次に作り、本体を見せるときに壊す"
+    origin: agent
+    status: active
+    priority: high
+    target: "main/main.ts の起動"
+    design_ref: "detailed-design.md §4.20"
+    spec_file: bundle-editor/packages/app/test/main/splash.test.ts
+    implemented: true
+    input: "偽の electron で a. isPackaged 真 b. 偽 で起動し、本体に ready-to-show を出す。"
+    expected: "a は窓が本体・起動中の窓の順に 2 つで、起動中の窓が SPLASH_URL を 1 度読み、ready-to-show の前は本体を見せず壊れず、後は本体の show が 1 回で起動中の窓だけが壊れる。b は窓が本体の 1 つだけで、ready-to-show で show が 1 回。"
   - id: UT-520
     type: blackbox
     title: "ウィンドウは sandbox・contextIsolation を有効、nodeIntegration・spellcheck・devTools を無効で作り、メニューを null にし、2 つ目の起動は断る"

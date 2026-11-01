@@ -8,10 +8,20 @@ import { builderConfig, builderEnv, copyArchive } from '../../../scripts/package
 import { PackageError } from '../../../scripts/package/fetch.ts';
 import { put } from './fixtures.ts';
 
+describe('UT-1620 portable の展開中の画像に渡した BMP を使い、置いてある BMP は 24 ビットで窓の大きさ', () => {
+  it('UT-1620', () => {
+    const c = builderConfig({ work: '/w', electronVersion: '44.7.2', electronDist: '/e', splashImage: '/w/s.bmp' });
+    expect(c.portable).toEqual({ artifactName: 'bundle-editor-${version}-win-x64.${ext}', splashImage: '/w/s.bmp' });
+    const bmp = readFileSync(join(process.cwd(), 'packages/app/scripts/package/splash.bmp'));
+    expect(bmp.subarray(0, 2).toString('latin1')).toBe('BM');
+    expect([bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt16LE(28), bmp.readUInt32LE(30)]).toEqual([420, 200, 24, 0]);
+  });
+});
+
 describe('UT-689 builderConfig は win の portable・x64 だけを対象にし、asar・署名と exe の書き換え・依存の作り直しを切り、Electron は照合した zip のフォルダから取り、fuses と後処理の口を設定しない', () => {
   it('UT-689', () => {
     const work = '/w/.package/work';
-    const c = builderConfig({ work, electronVersion: '44.7.2', electronDist: '/w/.package/cache/electron/v44.7.2' });
+    const c = builderConfig({ work, electronVersion: '44.7.2', electronDist: '/w/.package/cache/electron/v44.7.2', splashImage: '/w/splash.bmp' });
     // 1. 対象と置き場。
     expect(c.win?.target).toEqual([{ target: 'portable', arch: ['x64'] }]);
     expect('mac' in c || 'linux' in c).toBe(false);
@@ -44,7 +54,7 @@ describe('UT-690 artifactBuildCompleted は出力のフォルダの *-x64.nsis.7
   it('UT-690', async () => {
     const work = mkdtempSync(join(tmpdir(), 'be-ut690-'));
     try {
-      const c = builderConfig({ work, electronVersion: '44.7.2', electronDist: '/x' });
+      const c = builderConfig({ work, electronVersion: '44.7.2', electronDist: '/x', splashImage: '/w/splash.bmp' });
       const archive = randomBytes(1000);
       put(join(work, 'out', 'bundle-editor-0.4.0-x64.nsis.7z'), archive);
       put(join(work, 'out', 'bundle-editor-0.4.0-win-x64.exe'), 'exe');

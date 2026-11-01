@@ -94,7 +94,7 @@ async function main(): Promise<void> {
   for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
   Object.assign(process.env, env);
   const { build, Platform, Arch } = await import('electron-builder');
-  const { projectDir, ...config } = builderConfig({ work, electronVersion, electronDist: electronA.dir });
+  const { projectDir, ...config } = builderConfig({ work, electronVersion, electronDist: electronA.dir, splashImage: join(appRoot, 'scripts', 'package', 'splash.bmp') });
   const artifacts = await build({ targets: Platform.WINDOWS.createTarget('portable', Arch.x64), projectDir, config });
   const exe = artifacts.find((a) => a.endsWith('.exe'));
   if (exe === undefined) throw new PackageError(`electron-builder が exe を出しませんでした: ${artifacts.join(', ')}`);

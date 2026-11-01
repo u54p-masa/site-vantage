@@ -26,6 +26,7 @@ import { cleanStaleWorkDirs, removeWorkDirsOf } from './stale-work-dirs.ts';
 import { loadStrings } from './strings.ts';
 import { DEVTOOLS_ENV, TEST_HOOKS_ENV, createTestHooks, installTestHooks, isEnabledByEnv, workRootOf } from './test-hooks.ts';
 import { CloseGuard, QuitGuard, SaveRequests, hardenSession, hardenWebContents, windowOptions } from './window.ts';
+import { SPLASH_URL, splashOptions } from './splash.ts';
 
 /** packages/app(dist/main/main.mjs の 2 つ上)。 */
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -82,6 +83,9 @@ async function start(): Promise<void> {
   app.on('web-contents-created', (_event, contents) => hardenWebContents(contents));
 
   const win = new BrowserWindow(windowOptions(join(APP_ROOT, 'dist', 'preload', 'preload.cjs'), devTools));
+  // 配布物だけ、本体の窓が描けるまで起動中の窓を出す(§4.20)。本体を先に作り、一覧の先頭を本体のままにする。
+  const splash = app.isPackaged ? new BrowserWindow(splashOptions()) : null;
+  void splash?.loadURL(SPLASH_URL);
   const appContents = (): Electron.WebContents | null => (win.isDestroyed() ? null : win.webContents);
 
   const host = new ReaderHost({
@@ -147,6 +151,9 @@ async function start(): Promise<void> {
     win.focus();
   });
 
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    win.show();
+    splash?.destroy();
+  });
   await win.loadURL(`${APP_BASE_URL}index.html`);
 }

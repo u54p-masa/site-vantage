@@ -43,21 +43,21 @@
 | | 　3.5. CLI のコマンドと終了コード (L90) | 7.2KB | コマンドと任意指定は機能設計 §2.1 のとおり。終了コードは次のとおり。 |
 | | 　3.6. --json の形 (L152) | 7.4KB | 数値はバイト・件数・ミリ秒。位置は [x, y, z]、向きは w, x, y, z。 |
 | | 　3.7. 表示文言の辞書 (L209) | 2.8KB | packages/cli/src/i18n/ja.json は入れ子の JSON で、コードは t(… |
-| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 48.1KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
-| | 　4.20. メイン(main/) (L3) | 2.1KB |  |
-| | 　4.21. 読み取りプロセス(reader/) (L13) | 4.8KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
-| | 　4.22. レンダラの部品とサービス(renderer/) (L28) | 6.7KB | 部品は状態を持たず(一覧の選ぶデータセットのような見た目だけの状態は除く)、サービスの signal… |
-| | 　4.23. ビュー(renderer/view/) (L57) | 8.8KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
-| | 　4.24. 2D 地図(renderer/map/) (L82) | 5.4KB | MapModel(純粋)が表示中の階すべての範囲・画面とサイト座標の変換・マーカーの当たり(8 px… |
-| | 　4.25. セキュリティの実装 (L105) | 2.4KB | 項目 | 実装 | |
-| | 　5.11. 開く・最初の表示 (L120) | 0.8KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
-| | 　5.12. 地点の移動と表示の切り替え (L128) | 1.8KB | 点群表示での移動(タイルを読まずに視点を移す)は §5.30。以下はパノラマ表示での移動と、点群表示… |
-| | 　5.13. 段の差し替えと最上段の区画 (L136) | 0.8KB | 最下段は全区画を 1 回の panoLevel で求め、そろってから貼る(欠けた区画を見せない)。中… |
-| | 　5.14. 点群の準備と LOD (L143) | 6.6KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
-| | 　5.15. マーカーの判定と先読み (L160) | 0.4KB | 最下段で表示を始めた地点ごとに 1 回 markers を求め、応答まで床のマーカーは出さない。先読… |
-| | 　5.16. 2D 地図の合成と階 (L165) | 1.5KB | 占有図: 地図を持つデータセットのうち、地図の階(mapFloor)がサイト地図を使える階でないもの… |
-| | 　5.17. プロジェクト・閉じる・切り替え (L172) | 1.6KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
-| | 　5.18. 単体試験の合成データと試験用の口 (L180) | 3.5KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
+| [detailed-design/04-05-app.md](detailed-design/04-05-app.md) | (全体) | 48.5KB | ウィンドウは 1 つ。2 つ目の起動は requestSingleInstanceLock で断る(… |
+| | 　4.20. メイン(main/) (L3) | 2.5KB |  |
+| | 　4.21. 読み取りプロセス(reader/) (L14) | 4.8KB | reader-entry.ts は parentPort の配線だけで、処理は ReaderServ… |
+| | 　4.22. レンダラの部品とサービス(renderer/) (L29) | 6.7KB | 部品は状態を持たず(一覧の選ぶデータセットのような見た目だけの状態は除く)、サービスの signal… |
+| | 　4.23. ビュー(renderer/view/) (L58) | 8.8KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
+| | 　4.24. 2D 地図(renderer/map/) (L83) | 5.4KB | MapModel(純粋)が表示中の階すべての範囲・画面とサイト座標の変換・マーカーの当たり(8 px… |
+| | 　4.25. セキュリティの実装 (L106) | 2.4KB | 項目 | 実装 | |
+| | 　5.11. 開く・最初の表示 (L121) | 0.8KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
+| | 　5.12. 地点の移動と表示の切り替え (L129) | 1.8KB | 点群表示での移動(タイルを読まずに視点を移す)は §5.30。以下はパノラマ表示での移動と、点群表示… |
+| | 　5.13. 段の差し替えと最上段の区画 (L137) | 0.8KB | 最下段は全区画を 1 回の panoLevel で求め、そろってから貼る(欠けた区画を見せない)。中… |
+| | 　5.14. 点群の準備と LOD (L144) | 6.6KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
+| | 　5.15. マーカーの判定と先読み (L161) | 0.4KB | 最下段で表示を始めた地点ごとに 1 回 markers を求め、応答まで床のマーカーは出さない。先読… |
+| | 　5.16. 2D 地図の合成と階 (L166) | 1.5KB | 占有図: 地図を持つデータセットのうち、地図の階(mapFloor)がサイト地図を使える階でないもの… |
+| | 　5.17. プロジェクト・閉じる・切り替え (L173) | 1.6KB | 開いた直後: projectProbe が opened なら開いている状態、none なら新規、m… |
+| | 　5.18. 単体試験の合成データと試験用の口 (L181) | 3.5KB | 合成データは core の test/synth(§5.7)を相対パスで読み、アプリ用を packa… |
 | [detailed-design/04-05-mask-apply.md](detailed-design/04-05-mask-apply.md) | (全体) | 41.2KB | 主スレッドで 1 度だけ作る。入力はプロジェクトの値と Bundle(と各点群の metadata.… |
 | | 　4.12. マスクの計画(mask/plan.ts) (L3) | 3.8KB |  |
 | | 　4.13. 方向と画素(mask/projection.ts) (L18) | 2.8KB | 式は機能設計 §3.9 のとおり。局所座標の方向 d をサイト座標へは siteQuaternion… |
@@ -118,7 +118,7 @@
 | | 　5.25. 書き出し(開始・進捗・終わり) (L349) | 1.6KB | 1. 「書き出す」で export-form が設定を値の export に書き込み(履歴の外。設定… |
 | | 　5.26. 中止・異常終了・閉じる (L360) | 0.6KB | 中止の後に done が先に来たら終わった表示にする(中止より先に書き終えた。出力は残る)。 |
 | | 　5.27. 単体試験の合成データと試験用の口(編集) (L366) | 1.0KB | core: PanoramaMaskSession は §5.7 の合成 nvr(正距円筒・キューブ… |
-| [detailed-design/09-package.md](detailed-design/09-package.md) | (全体) | 34.1KB | 機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontai… |
+| [detailed-design/09-package.md](detailed-design/09-package.md) | (全体) | 34.3KB | 機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontai… |
 | | 　1.11. 配布物の組み立てで足すファイル (L3) | 2.9KB |  |
 | | 　1.12. 版の固定値と取得元 (L29) | 1.8KB | もの | 版 | 置き場 | 取得元(照合に使う SHASUMS256) | |
 | | 2. データ詳細設計(配布物) (L44) | 0.0KB |  |
@@ -127,14 +127,14 @@
 | | 　2.15. キャッシュと作業フォルダ (L82) | 1.9KB | もの | パス(bundle-editor/ から) | 消す時 | |
 | | 3. I/F 詳細設計(配布物) (L99) | 0.0KB |  |
 | | 　3.17. 組み立てのコマンド (L101) | 2.2KB | 呼び方: bundle-editor/ で npm run package:win(ルートの pac… |
-| | 　3.18. electron-builder の設定 (L112) | 3.3KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
-| | 　3.19. 版の表示の口と辞書に足すもの (L138) | 2.6KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
-| | 4. 関数・クラス等プログラムレベル設計(配布物) (L156) | 0.0KB |  |
-| | 　4.30. 組み立ての部品(scripts/package/) (L158) | 5.8KB | 名前 | 受け持ち | |
-| | 　4.31. Node の見つけ方(配布物) (L183) | 1.1KB | NodeLocator の見つけ方を機能設計 §4.27 の 3 段にする。NodeLocatorD… |
-| | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L195) | 0.0KB |  |
-| | 　5.28. 組み立ての流れ (L197) | 3.4KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
-| | 　5.29. 単体試験の観点(配布物) (L219) | 4.3KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
+| | 　3.18. electron-builder の設定 (L112) | 3.5KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
+| | 　3.19. 版の表示の口と辞書に足すもの (L139) | 2.6KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
+| | 4. 関数・クラス等プログラムレベル設計(配布物) (L157) | 0.0KB |  |
+| | 　4.30. 組み立ての部品(scripts/package/) (L159) | 5.8KB | 名前 | 受け持ち | |
+| | 　4.31. Node の見つけ方(配布物) (L184) | 1.1KB | NodeLocator の見つけ方を機能設計 §4.27 の 3 段にする。NodeLocatorD… |
+| | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L196) | 0.0KB |  |
+| | 　5.28. 組み立ての流れ (L198) | 3.4KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
+| | 　5.29. 単体試験の観点(配布物) (L220) | 4.3KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
 | [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 31.9KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
 | | 　1.13. 点群表示のカメラとクロップで足すファイル (L3) | 2.8KB |  |
 | | 　2.16. 点群表示のカメラとクロップの状態 (L36) | 3.5KB | カメラの状態 CloudCamera(cloud-camera.ts)はサイト座標の値だけを持つ不変… |
@@ -222,14 +222,14 @@
 | | 　5.47. 打ち切りの順と遠平面の流れ (L73) | 0.6KB | 取り出したノードの判定の順: 上限 → 段 → 視野 → クロップの箱。上限を先に見るのは IVIO… |
 | [detailed-design.md](detailed-design.md) | (全体) | 6.5KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 6.0KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 26.8KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
+| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 27.2KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.4KB |  |
 | | 　1.2. 全体アーキとの関係 (L33) | 0.7KB | ng-apps/・srv/ とは独立した Node のツールで、独自の package.json を… |
 | | 　1.3. 技術の選定 (L40) | 1.4KB | 項目 | 採るもの | 理由 | |
 | | 　1.4. アプリの構成とプロセス境界 (L53) | 4.8KB | アプリは次の役に分ける。画面は描くことだけを受け持ち、bundle を読むのは読み取りプロセス・マス… |
 | | 　1.5. アプリの技術の選定 (L75) | 3.1KB | 項目 | 採るもの | 理由 | |
-| | 　1.6. 配布物(Windows x64) (L94) | 6.2KB | 利用者の Windows の PC に Node・npm・git を入れずに、exe 1 本を起こす… |
+| | 　1.6. 配布物(Windows x64) (L94) | 6.6KB | 利用者の Windows の PC に Node・npm・git を入れずに、exe 1 本を起こす… |
 | | 2. フロントエンド・UI 機能設計 (L145) | 0.1KB | CLI の操作は §2.1〜§2.5、デスクトップアプリの画面は §2.6〜§2.16 で述べる。 |
 | | 　2.1. コマンドの一覧 (L149) | 3.0KB | コマンド | 操作 | 書くもの | |
 | | 　2.2. inspect の表示 (L165) | 1.0KB | 人が読む表で次を出す。サイト名・serial・ファイルの大きさ・エントリ数、データセットごとの行(フ… |
@@ -331,7 +331,7 @@
 | | 　2.3. 対象に含まないもの (L35) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
 | | 3. 機能要件 (L42) | 10.6KB | REQ-1 bundle のストリームでの読み書き |
 | [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 31.3KB | REQ-15 デスクトップアプリの器 |
-| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 24.5KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
+| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 24.6KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.5KB |  |
 | | 5. 受入基準 (L17) | 18.2KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
 | | 6. 制約・前提 (L83) | 0.0KB |  |
@@ -417,8 +417,8 @@
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 14 | FT-52 〜 FT-65 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 4 | FT-156 〜 FT-159 |
-| [test-functional/package.yml](test-functional/package.yml) | 定義 | 10 | FT-117 〜 FT-126 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 177 | 実行結果(最新: meta.last_run) |
+| [test-functional/package.yml](test-functional/package.yml) | 定義 | 11 | FT-117 〜 FT-180 |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 178 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
 | [test-system/app-edit-settings.yml](test-system/app-edit-settings.yml) | 定義 | 10 | ST-65 〜 ST-74 |
@@ -452,7 +452,7 @@
 | [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 38 | UT-600 〜 UT-1280 |
 | [test-unit/app-floor-names.yml](test-unit/app-floor-names.yml) | 定義 | 36 | UT-1300 〜 UT-W342 |
 | [test-unit/app-floors.yml](test-unit/app-floors.yml) | 定義 | 15 | UT-750 〜 UT-W243 |
-| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 30 | UT-520 〜 UT-W146 |
+| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 33 | UT-1620 〜 UT-W146 |
 | [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 36 | UT-680 〜 UT-W219 |
 | [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 43 | UT-850 〜 UT-W311 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
@@ -480,5 +480,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 16 | UT-110 〜 UT-W320 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 905 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 908 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |
