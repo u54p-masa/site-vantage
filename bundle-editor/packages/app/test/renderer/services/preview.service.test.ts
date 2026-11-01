@@ -336,4 +336,58 @@ describe('全周へのプレビュー(詳細設計 §4.70)', () => {
     expect(main.log.length).toBeGreaterThan(0);
     expect(log[log.length - 1]).toBe(`apply ${P} 1,2`);
   });
+
+  // 呼び順は app-shell.ts の effect と同じ(setPano → setSelected)。作り直しには数十秒かかるので、同じ地点の間は前の結果を出し続ける。
+  it('UT-1965 同じ地点のまま表示を行き来する間は全周の差し替えを外さず、地点が替わる・OFF・閉じる時に外す', async () => {
+    const { service, requested, log } = setup();
+    const settle = async () => {
+      await tick();
+      await tick();
+    };
+    service.setEnabled(true);
+    service.setPano(P);
+    service.setSelected(P);
+    await settle();
+    log.length = 0;
+
+    // パノラマ → 点群。求め直している間も外さず、届いたら入れ替える。
+    service.setPano(null);
+    expect(log).toEqual([]);
+    await settle();
+    expect(log).toEqual([`apply ${P} 1,2`]);
+    log.length = 0;
+
+    // 点群 → パノラマ(同じ地点)。移動中(null)を挟んでも外さない。
+    service.setSelected(null);
+    service.setPano(P);
+    service.setSelected(P);
+    expect(log).toEqual([]);
+    await settle();
+    expect(log).toEqual([`apply ${P} 1,2`]);
+    log.length = 0;
+
+    // 別の地点へ移る。移動中は前の地点を出している枠のままで、着いた時に外す。
+    service.setPano(null);
+    service.setSelected(null);
+    expect(log).toEqual([]);
+    service.setPano(Q);
+    expect(log).toEqual(['clear']);
+    service.setSelected(Q);
+    await settle();
+    expect(requested[requested.length - 1]).toBe(Q);
+    expect(log).toEqual(['clear', `apply ${Q} 1,2`]);
+    log.length = 0;
+
+    // 点群表示のまま別の地点へ移る。
+    service.setPano(null);
+    await settle();
+    log.length = 0;
+    service.setSelected(P);
+    expect(log).toEqual(['clear']);
+    await settle();
+    log.length = 0;
+
+    service.reset();
+    expect(log).toEqual(['clear']);
+  });
 });

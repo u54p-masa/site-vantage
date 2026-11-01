@@ -158,6 +158,18 @@ cases:
     implemented: true
     input: "パノラマ表示で結果を受けた後に setPano(null)。"
     expected: "要求は 2 回で、ビューは戻すだけで、全周に新しい結果が届く。"
+  - id: UT-1965
+    type: blackbox
+    title: "同じ地点のまま表示を行き来する間は全周の差し替えを外さず、地点が替わる・閉じる時に外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/preview.service.ts"
+    design_ref: "detailed-design.md §5.53"
+    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    implemented: true
+    input: "app-shell.ts の effect と同じ順で a. setPano(null) b. setSelected(null)・setPano(P)・setSelected(P) c. setPano(null)・setSelected(null)・setPano(Q)・setSelected(Q) d. 点群表示のまま setSelected(P) e. reset。"
+    expected: "a・b は結果が届くまで clear が呼ばれず、届くと apply だけが呼ばれる。c は setSelected(null) まで clear が呼ばれず、setPano(Q) で clear され、Q の apply が届く。d・e は呼んだ時点で clear される。"
   - id: UT-1793
     type: blackbox
     title: "点群の表示設定は上端の行の一番右の歯車で開き、項目を縦に並べる"

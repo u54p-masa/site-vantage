@@ -1,6 +1,7 @@
 // ぼかしのプレビュー(詳細設計 §5.24・§2.12)。ON の間、契機ごとに世代を進め、今の地点の「ぼかす」のボリューム・その地点を対象にする
 // 2D マスク・今の書き出し設定で求める。届いたタイルを最上段の区画へ差し替え、前の差し替えのうち今回に無い区画は元へ戻す。
 // OFF・地点の移動・bundle を閉じる時は要求を取り消し、差し替えをすべて元へ戻す(元のタイルが無い区画は外す)。
+// 全周の差し替えは同じ地点の間は残す(表示の切り替えで求め直す間も前の結果を出す。詳細設計 §5.53)。
 import { signal } from '@angular/core';
 import { panoKeyOfTarget } from '../../shared/edit-keys.ts';
 import type { BundleSummary, ProtocolError } from '../../shared/summary.ts';
@@ -48,6 +49,8 @@ export class PreviewService {
   /** 全周が出している地点(点群表示の間はこの地点について求める)。 */
   #selected: string | null = null;
   #thumb: PreviewThumbSink | null = null;
+  /** 全周へ渡した結果の地点。 */
+  #thumbPano: string | null = null;
   #dragging = false;
   #generation = 0;
   #controller: AbortController | null = null;
@@ -70,7 +73,10 @@ export class PreviewService {
   setEnabled(on: boolean): void {
     this.enabled.set(on);
     if (on) this.refresh();
-    else this.#drop();
+    else {
+      this.#drop();
+      this.#clearThumb();
+    }
   }
 
   /** 今の地点(パノラマ表示でなければ null)。地点を移ったら差し替えを元へ戻してから作り直す。 */
@@ -78,6 +84,7 @@ export class PreviewService {
     if (key === this.#pano) return;
     this.#drop();
     this.#pano = key;
+    if (key !== null) this.#leaveThumb(key);
     if (key !== null || this.#selected !== null) this.refresh();
   }
 
@@ -86,6 +93,7 @@ export class PreviewService {
     if (key === this.#selected) return;
     const follows = this.#pano === null;
     if (follows) this.#drop();
+    if (follows && key !== null) this.#leaveThumb(key);
     this.#selected = key;
     if (follows && key !== null) this.refresh();
   }
@@ -132,7 +140,10 @@ export class PreviewService {
         this.busy.set(false);
         this.error.set(null);
         if (main) this.#apply(images);
-        thumb?.apply(pano, thumbImages);
+        if (thumb !== null) {
+          thumb.apply(pano, thumbImages);
+          this.#thumbPano = pano;
+        }
       },
       (error: unknown) => {
         if (generation !== this.#generation) return;
@@ -148,6 +159,7 @@ export class PreviewService {
   /** bundle を閉じた。 */
   reset(): void {
     this.#drop();
+    this.#clearThumb();
     this.#pano = null;
     this.#selected = null;
   }
@@ -178,6 +190,15 @@ export class PreviewService {
     if (sink !== null) for (const index of this.#replaced) this.#restore(sink, index);
     this.#replaced = new Set();
     this.#sink = null;
+  }
+
+  /** 全周の差し替えを、別の地点の結果なら外す(移動中の null では呼ばない。枠はまだ前の地点を出している)。 */
+  #leaveThumb(key: string): void {
+    if (key !== this.#thumbPano) this.#clearThumb();
+  }
+
+  #clearThumb(): void {
+    this.#thumbPano = null;
     this.#thumb?.clear();
   }
 }
