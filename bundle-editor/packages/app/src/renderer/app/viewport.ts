@@ -28,24 +28,15 @@ import { CloudPreviewService } from '../services/cloud-preview.service.ts';
 import type { HighlightRequest, HighlightResponse } from '../view/highlight-core.ts';
 import { EditToolbar } from './edit-toolbar.ts';
 import { CloudViewService } from '../services/cloud-view.service.ts';
+import { BarIcon } from './bar-icon.ts';
 import { ViewBar } from './view-bar.ts';
 import { EditViewRef } from './edit-view-ref.ts';
 import { BusyClock } from './busy-clock.ts';
 
-const DISPLAY_SETTINGS_KEY = 'bundle-editor.displaySettingsOpen';
-
-function readDisplaySettingsOpen(): boolean {
-  try {
-    return localStorage.getItem(DISPLAY_SETTINGS_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-
 @Component({
   selector: 'be-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EditToolbar, ViewBar, StrengthInput, BackgroundColorButton],
+  imports: [BarIcon, EditToolbar, ViewBar, StrengthInput, BackgroundColorButton],
   template: `
     <canvas #canvas data-testid="view-canvas"></canvas>
     <!-- 点群表示のパノラマの番号(ビューの上の canvas 2D。ポインタは下の canvas が受ける。詳細設計 §4.37)。 -->
@@ -64,6 +55,84 @@ function readDisplaySettingsOpen(): boolean {
           }
         </div>
       }
+      <!-- 上端の行の一番右の歯車と、縦に並べた点群の表示設定(機能設計 §2.6.1)。描いている点数は画面に出さず、試験のために testid だけ残す。 -->
+      <div class="display" beViewEnd>
+        @if (session.summary() !== null && nav.mode() === 'cloud') {
+          <span hidden data-testid="cloud-counts">{{ i18n.t('cloud.counts', { drawn: settings.drawn().toLocaleString(), budget: settings.budget().toLocaleString() }) }}</span>
+          <button type="button" class="display-toggle" data-testid="cloud-display-toggle" [class.on]="displaySettingsOpen()" [attr.aria-expanded]="displaySettingsOpen()" [title]="i18n.t('cloud.displaySettings')" [attr.aria-label]="i18n.t('cloud.displaySettings')" (click)="displaySettingsOpen.set(!displaySettingsOpen())"><be-bar-icon name="settings" /></button>
+          @if (displaySettingsOpen()) {
+            <div class="display-panel" data-testid="cloud-display-panel">
+                <label>{{ i18n.t('cloud.color') }}
+                  <select data-testid="cloud-color-mode" (change)="setColorMode($event)">
+                    @for (m of settings.pointColorModes; track m) {
+                      <option [value]="m" [selected]="m === settings.colorMode()">{{ i18n.t(m === 'rgb' ? 'cloud.colorRgb' : 'cloud.colorDataset') }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="check"><input type="checkbox" data-testid="cloud-edl" [checked]="settings.edl()" (change)="setEdl($event)" />{{ i18n.t('cloud.edl') }}</label>
+                <label class="check"><input type="checkbox" data-testid="cloud-overlap-winner" [checked]="overlap.enabled()" (change)="setOverlap($event)" />{{ i18n.t('cloud.overlapWinner') }}</label>
+                @if (overlap.progress(); as p) {
+                  <small data-testid="cloud-overlap-progress">{{ i18n.t('cloud.overlapProgress', { current: p.done + 1, total: p.total }) }}</small>
+                }
+                <label>{{ i18n.t('cloud.pointSize') }}
+                  <select data-testid="cloud-point-size-mode" (change)="setSizeMode($event)">
+                    @for (m of settings.pointSizeModes; track m) {
+                      <option [value]="m" [selected]="m === settings.sizeMode()">{{ i18n.t(m === 'fixed' ? 'cloud.sizeFixed' : 'cloud.sizeAdaptive') }}</option>
+                    }
+                  </select>
+                  @if (settings.sizeMode() === 'fixed') {
+                    <select data-testid="cloud-point-size" [value]="settings.pointSize()" (change)="setPointSize($event)">
+                      @for (s of settings.pointSizeOptions; track s) {
+                        <option [value]="s" [selected]="s === settings.pointSize()">{{ i18n.t('cloud.pointSizeOption', { size: s }) }}</option>
+                      }
+                    </select>
+                  }
+                </label>
+                <label>{{ i18n.t('cloud.markerOcclusion') }}
+                  <select data-testid="cloud-marker-occlusion" (change)="setMarkerOcclusion($event)">
+                    @for (m of settings.markerOcclusionModes; track m) {
+                      <option [value]="m" [selected]="m === settings.markerOcclusion()">{{ i18n.t(m === 'occluded' ? 'cloud.markerOccluded' : 'cloud.markerUnoccluded') }}</option>
+                    }
+                  </select>
+                </label>
+                <span class="background">{{ i18n.t('background.label') }}
+                  <be-background-color-button testId="cloud-background" [color]="background.cloud()" [defaultColor]="cloudBackgroundDefault" (changed)="background.setCloud($event)" />
+                </span>
+                <label>{{ i18n.t('cloud.quality') }}
+                  <select data-testid="cloud-quality-preset" (change)="setQualityPreset($event)">
+                    @for (p of settings.qualityPresetIds; track p) {
+                      <option [value]="p" [selected]="p === settings.qualityPreset()">{{ i18n.t('cloud.qualityPreset.' + p) }}</option>
+                    }
+                    @if (settings.qualityPreset() === 'custom') {
+                      <option value="custom" disabled selected>{{ i18n.t('cloud.qualityPreset.custom') }}</option>
+                    }
+                  </select>
+                </label>
+                <label>{{ i18n.t('cloud.budget') }}
+                  <select data-testid="cloud-budget" (change)="setBudget($event)">
+                    @for (b of settings.budgetOptions; track b) {
+                      <option [value]="b" [selected]="b === settings.budget()">{{ i18n.t(budgetLabel(b).key, { count: budgetLabel(b).count }) }}</option>
+                    }
+                  </select>
+                </label>
+                <button data-testid="cloud-quality-more" [attr.aria-expanded]="qualityOpen()" (click)="qualityOpen.set(!qualityOpen())">{{ i18n.t('cloud.qualityMore') }}</button>
+                @if (qualityOpen()) {
+                  <div class="quality" data-testid="cloud-quality-panel">
+                    <label><span class="name">{{ i18n.t('cloud.qualityRange') }}</span>
+                      <be-strength-input testId="cloud-quality-range" [value]="settings.range()" [min]="qualityRange.min" [max]="qualityRange.max" [step]="qualityRange.step" [parse]="parseRange" (committed)="settings.setRange($event)" />
+                    </label>
+                    <label><span class="name">{{ i18n.t('cloud.qualityDepth') }}</span>
+                      <be-strength-input testId="cloud-quality-depth" [value]="settings.maxDepth()" [min]="qualityDepth.min" [max]="qualityDepth.max" [step]="qualityDepth.step" [parse]="parseDepth" (committed)="settings.setMaxDepth($event)" />
+                    </label>
+                    <label><span class="name">{{ i18n.t('cloud.qualityMinNode') }}</span>
+                      <be-strength-input testId="cloud-quality-min-node" [value]="settings.minNodePixels()" [min]="qualityMinNode.min" [max]="qualityMinNode.max" [step]="qualityMinNode.step" [parse]="parseMinNode" (committed)="settings.setMinNodePixels($event)" />
+                    </label>
+                  </div>
+                }
+            </div>
+          }
+        }
+      </div>
       <div class="below" beViewBelow>
         @if (session.summary() !== null) {
           @if (preview.busy()) {
@@ -106,83 +175,9 @@ function readDisplaySettingsOpen(): boolean {
         <span class="tick tick-lat" data-testid="plane-tick-lat" [style.left.px]="p.left" [style.top.px]="t.y">{{ t.text }}</span>
       }
     }
-    @if (session.summary() !== null) {
+    @if (session.summary() !== null && nav.mode() === 'pano') {
       <div class="corner" data-testid="view-corner">
-        @if (nav.mode() === 'pano') {
-          <span data-testid="view-level">{{ levelText() }}</span>
-        } @else {
-          <span data-testid="cloud-counts">{{ i18n.t('cloud.counts', { drawn: settings.drawn().toLocaleString(), budget: settings.budget().toLocaleString() }) }}</span>
-          @if (displaySettingsOpen()) {
-          <label>{{ i18n.t('cloud.color') }}
-            <select data-testid="cloud-color-mode" (change)="setColorMode($event)">
-              @for (m of settings.pointColorModes; track m) {
-                <option [value]="m" [selected]="m === settings.colorMode()">{{ i18n.t(m === 'rgb' ? 'cloud.colorRgb' : 'cloud.colorDataset') }}</option>
-              }
-            </select>
-          </label>
-          <label><input type="checkbox" data-testid="cloud-edl" [checked]="settings.edl()" (change)="setEdl($event)" />{{ i18n.t('cloud.edl') }}</label>
-          <label><input type="checkbox" data-testid="cloud-overlap-winner" [checked]="overlap.enabled()" (change)="setOverlap($event)" />{{ i18n.t('cloud.overlapWinner') }}</label>
-          @if (overlap.progress(); as p) {
-            <small data-testid="cloud-overlap-progress">{{ i18n.t('cloud.overlapProgress', { current: p.done + 1, total: p.total }) }}</small>
-          }
-          <label>{{ i18n.t('cloud.pointSize') }}
-            <select data-testid="cloud-point-size-mode" (change)="setSizeMode($event)">
-              @for (m of settings.pointSizeModes; track m) {
-                <option [value]="m" [selected]="m === settings.sizeMode()">{{ i18n.t(m === 'fixed' ? 'cloud.sizeFixed' : 'cloud.sizeAdaptive') }}</option>
-              }
-            </select>
-            @if (settings.sizeMode() === 'fixed') {
-              <select data-testid="cloud-point-size" [value]="settings.pointSize()" (change)="setPointSize($event)">
-                @for (s of settings.pointSizeOptions; track s) {
-                  <option [value]="s" [selected]="s === settings.pointSize()">{{ i18n.t('cloud.pointSizeOption', { size: s }) }}</option>
-                }
-              </select>
-            }
-          </label>
-          <label>{{ i18n.t('cloud.markerOcclusion') }}
-            <select data-testid="cloud-marker-occlusion" (change)="setMarkerOcclusion($event)">
-              @for (m of settings.markerOcclusionModes; track m) {
-                <option [value]="m" [selected]="m === settings.markerOcclusion()">{{ i18n.t(m === 'occluded' ? 'cloud.markerOccluded' : 'cloud.markerUnoccluded') }}</option>
-              }
-            </select>
-          </label>
-          <span class="background">{{ i18n.t('background.label') }}
-            <be-background-color-button testId="cloud-background" [color]="background.cloud()" [defaultColor]="cloudBackgroundDefault" (changed)="background.setCloud($event)" />
-          </span>
-          <label>{{ i18n.t('cloud.quality') }}
-            <select data-testid="cloud-quality-preset" (change)="setQualityPreset($event)">
-              @for (p of settings.qualityPresetIds; track p) {
-                <option [value]="p" [selected]="p === settings.qualityPreset()">{{ i18n.t('cloud.qualityPreset.' + p) }}</option>
-              }
-              @if (settings.qualityPreset() === 'custom') {
-                <option value="custom" disabled selected>{{ i18n.t('cloud.qualityPreset.custom') }}</option>
-              }
-            </select>
-          </label>
-          <label>{{ i18n.t('cloud.budget') }}
-            <select data-testid="cloud-budget" (change)="setBudget($event)">
-              @for (b of settings.budgetOptions; track b) {
-                <option [value]="b" [selected]="b === settings.budget()">{{ i18n.t(budgetLabel(b).key, { count: budgetLabel(b).count }) }}</option>
-              }
-            </select>
-          </label>
-          <button data-testid="cloud-quality-more" [attr.aria-expanded]="qualityOpen()" (click)="qualityOpen.set(!qualityOpen())">{{ i18n.t('cloud.qualityMore') }}</button>
-          @if (qualityOpen()) {
-            <div class="quality" data-testid="cloud-quality-panel">
-              <label><span class="name">{{ i18n.t('cloud.qualityRange') }}</span>
-                <be-strength-input testId="cloud-quality-range" [value]="settings.range()" [min]="qualityRange.min" [max]="qualityRange.max" [step]="qualityRange.step" [parse]="parseRange" (committed)="settings.setRange($event)" />
-              </label>
-              <label><span class="name">{{ i18n.t('cloud.qualityDepth') }}</span>
-                <be-strength-input testId="cloud-quality-depth" [value]="settings.maxDepth()" [min]="qualityDepth.min" [max]="qualityDepth.max" [step]="qualityDepth.step" [parse]="parseDepth" (committed)="settings.setMaxDepth($event)" />
-              </label>
-              <label><span class="name">{{ i18n.t('cloud.qualityMinNode') }}</span>
-                <be-strength-input testId="cloud-quality-min-node" [value]="settings.minNodePixels()" [min]="qualityMinNode.min" [max]="qualityMinNode.max" [step]="qualityMinNode.step" [parse]="parseMinNode" (committed)="settings.setMinNodePixels($event)" />
-              </label>
-            </div>
-          }
-          }
-          <button type="button" class="display-toggle" data-testid="cloud-display-toggle" [attr.aria-expanded]="displaySettingsOpen()" (click)="toggleDisplaySettings()">{{ i18n.t('cloud.displaySettings') }} {{ displaySettingsOpen() ? '▾' : '▸' }}</button>
-        }
+        <span data-testid="view-level">{{ levelText() }}</span>
       </div>
     }
   `,
@@ -195,13 +190,18 @@ function readDisplaySettingsOpen(): boolean {
     .app-version { color: var(--muted); font-size: 11px; }
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; max-width: calc(100% - 16px); }
-    /* その他の設定の 3 組(機能設計 §2.10.10)。幅があれば 3 列、足りなければ 1 列で、2 列と 1 列の混在にしない。組の中は名前の幅をそろえ、入らなければ名前の下へ入力を回す。 */
-    .quality { flex-basis: 100%; display: flex; gap: 2px 10px; flex-wrap: wrap; }
-    .quality label { flex: 1 1 calc((494px - 100%) * 999); min-width: 158px; display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; }
-    .quality .name { flex: 0 0 10.5em; }
-    /* 狭いビューでは欄ごと折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
+    /* 歯車は上端の行の一番右。パネルはその下に重ね、項目を縦に並べる。ビューより高ければ中で巻く。 */
+    .display { position: relative; display: flex; }
+    .display-toggle { pointer-events: auto; display: inline-flex; padding: 7px 8px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; }
+    .display-toggle.on { background: var(--accent); color: #fff; }
+    .display-panel { pointer-events: auto; position: absolute; right: 0; top: calc(100% + 4px); display: flex; flex-direction: column; gap: 8px; width: max-content; min-width: 260px;
+      max-height: calc(100vh - 140px); overflow-y: auto; padding: 10px 12px; background: rgba(30, 31, 34, 0.95); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); white-space: nowrap; }
+    .display-panel label, .display-panel .background { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+    .display-panel label.check { justify-content: flex-start; gap: 6px; }
+    .display-panel > button { align-self: flex-start; }
+    .quality { display: flex; flex-direction: column; gap: 6px; }
+    /* パノラマ表示の右下の段。狭いビューでは折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
     .corner > * { white-space: nowrap; }
-    .background { display: inline-flex; gap: 4px; align-items: center; }
     /* 札と読み値は上端の行の下へ流す(機能設計 §2.21・§2.28.2)。 */
     .below { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
     .badge { align-self: center; max-width: 100%; display: flex; gap: 8px; align-items: center;
@@ -240,8 +240,8 @@ export class Viewport implements OnDestroy {
   protected readonly budgetLabel = budgetLabel;
   /** 点群の品質の調整の欄を開いているか(保存しない。詳細設計 §4.63)。 */
   protected readonly qualityOpen = signal(false);
-  /** 右下の表示設定を開いているか(機能設計 §2.6.1。localStorage に覚える)。 */
-  protected readonly displaySettingsOpen = signal(readDisplaySettingsOpen());
+  /** 歯車の表示設定のパネルを開いているか(機能設計 §2.6.1。既定は閉じる)。 */
+  protected readonly displaySettingsOpen = signal(false);
   protected readonly qualityRange = CLOUD_RANGE;
   protected readonly qualityDepth = CLOUD_DEPTH;
   protected readonly qualityMinNode = CLOUD_MIN_NODE_PIXELS;
@@ -503,16 +503,6 @@ export class Viewport implements OnDestroy {
       resolve?.(event.data.flags);
     });
     return worker;
-  }
-
-  protected toggleDisplaySettings(): void {
-    const next = !this.displaySettingsOpen();
-    this.displaySettingsOpen.set(next);
-    try {
-      localStorage.setItem(DISPLAY_SETTINGS_KEY, next ? '1' : '0');
-    } catch {
-      // 覚えられなくても今の起動の間は切り替えたまま。
-    }
   }
 
   protected setColorMode(event: Event): void {

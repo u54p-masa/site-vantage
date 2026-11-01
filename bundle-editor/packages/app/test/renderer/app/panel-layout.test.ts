@@ -79,16 +79,25 @@ describe('panel layout', () => {
     expect(mask.indexOf('mask-splitter')).toBeLessThan(mask.indexOf('<be-mask-attributes'));
   });
 
-  it('UT-1793 点群の表示設定は右下のボタンで折りたたみ、点数とボタンは出したまま、既定は開いて開閉を覚える', () => {
+  it('UT-1793 点群の表示設定は上端の行の一番右の歯車で開き、項目を縦に並べ、点数は画面に出さない', () => {
     const view = read('viewport.ts');
-    const open = view.indexOf('@if (displaySettingsOpen())');
-    expect(view.indexOf('data-testid="cloud-counts"')).toBeLessThan(open);
-    expect(open).toBeLessThan(view.indexOf('data-testid="cloud-color-mode"'));
-    const last = view.indexOf('その他') >= 0 ? view.indexOf('</div>', view.indexOf('data-testid="cloud-color-mode"')) : -1;
-    expect(last).toBeGreaterThan(open);
-    expect(view).toContain('data-testid="cloud-display-toggle"');
-    expect(view).toContain("localStorage.getItem(DISPLAY_SETTINGS_KEY) !== '0'");
-    expect(view).toContain("localStorage.setItem(DISPLAY_SETTINGS_KEY, next ? '1' : '0')");
+    const bar = read('view-bar.ts');
+    expect(bar.indexOf('cloud-orient-')).toBeLessThan(bar.indexOf('select="[beViewEnd]"'));
+    expect(bar.indexOf('select="[beViewEnd]"')).toBeLessThan(bar.indexOf('<!-- 札と読み値'));
+    const end = view.slice(view.indexOf('beViewEnd'), view.indexOf('beViewBelow'));
+    expect(end).toContain('<span hidden data-testid="cloud-counts">');
+    expect(end).toMatch(/data-testid="cloud-display-toggle"[^\n]*<be-bar-icon name="settings" \/>/);
+    const open = end.indexOf('@if (displaySettingsOpen())');
+    expect(end.indexOf('data-testid="cloud-display-toggle"')).toBeLessThan(open);
+    expect(open).toBeLessThan(end.indexOf('data-testid="cloud-display-panel"'));
+    for (const id of ['cloud-color-mode', 'cloud-edl', 'cloud-overlap-winner', 'cloud-point-size-mode', 'cloud-marker-occlusion', 'cloud-background', 'cloud-quality-preset', 'cloud-budget', 'cloud-quality-more']) {
+      expect(end.indexOf(id)).toBeGreaterThan(end.indexOf('data-testid="cloud-display-panel"'));
+    }
+    expect(view).toContain('displaySettingsOpen = signal(false)');
+    expect(/\.display-panel \{[^}]*flex-direction: column;/.exec(view)).not.toBeNull();
+    const corner = view.slice(view.indexOf('data-testid="view-corner"'), view.indexOf('</div>', view.indexOf('data-testid="view-corner"')));
+    expect(corner).toContain('data-testid="view-level"');
+    expect(corner).not.toContain('cloud-');
   });
 
   it('UT-1794 視点の欄は 3 グループで向きを右へ寄せ、視点と道具のボタンはアイコンで名前をツールチップに出す', () => {

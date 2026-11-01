@@ -39,17 +39,16 @@ describe('UT-W308 辞書と部品の原文: 見せ方と読み値・経度の差
   });
 });
 
-describe('UT-1037 右下の点群の欄は表示点数の次に点の色の選び口(カラー / データセットの色)を置き、選び方の変化で refreshCloudColor を呼び、辞書は 3 つのキーを持つ', () => {
+describe('UT-1037 点群の表示設定は表示点数の次に点の色の選び口(カラー / データセットの色)を置き、選び方の変化で refreshCloudColor を呼び、辞書は 3 つのキーを持つ', () => {
   it('UT-1037 1 選び口の並びと配線', () => {
     const viewport = read('packages/app/src/renderer/app/viewport.ts');
     const at = (s: string): number => viewport.indexOf(s);
     expect(viewport.split('data-testid="cloud-color-mode"').length - 1).toBe(1);
-    // 点群表示の側(@else)にあり、表示点数の後・点の大きさ・上限の前。
+    // 点群表示の側にあり、表示点数の後・点の大きさ・上限の前。
     expect(at('data-testid="cloud-counts"')).toBeLessThan(at('data-testid="cloud-color-mode"'));
     expect(at('data-testid="cloud-color-mode"')).toBeLessThan(at('data-testid="cloud-point-size-mode"'));
     expect(at('data-testid="cloud-point-size-mode"')).toBeLessThan(at('data-testid="cloud-budget"'));
-    expect(at("nav.mode() === 'pano'")).toBeLessThan(at('} @else {'));
-    expect(at('} @else {')).toBeLessThan(at('data-testid="cloud-color-mode"'));
+    expect(at("nav.mode() === 'cloud'")).toBeLessThan(at('data-testid="cloud-color-mode"'));
     const block = viewport.slice(at('data-testid="cloud-color-mode"'), at('data-testid="cloud-point-size-mode"'));
     expect(block).toContain('(change)="setColorMode($event)"');
     expect(block).toContain('@for (m of settings.pointColorModes; track m)');

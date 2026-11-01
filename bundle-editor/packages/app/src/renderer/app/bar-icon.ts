@@ -25,6 +25,7 @@ export const BAR_ICONS = {
   volumeFree: [{ d: 'M3 13 12 3 18 7 9 17Z' }],
   maskRect: [{ d: 'M3 5H17V15H3Z' }],
   maskPolygon: [{ d: 'M4 6 12 3 17 9 13 17 5 14Z' }],
+  settings: [{ d: 'M10 2V4.5M10 15.5V18M2 10H4.5M15.5 10H18M4.3 4.3 6.1 6.1M13.9 13.9 15.7 15.7M4.3 15.7 6.1 13.9M13.9 6.1 15.7 4.3M15.5 10A5.5 5.5 0 1 1 4.5 10A5.5 5.5 0 1 1 15.5 10ZM12 10A2 2 0 1 1 8 10A2 2 0 1 1 12 10Z' }],
 } as const satisfies Record<string, readonly IconPath[]>;
 
 export type BarIconName = keyof typeof BAR_ICONS;

@@ -160,7 +160,7 @@ cases:
     expected: "要求は 2 回で、ビューは戻すだけで、全周に新しい結果が届く。"
   - id: UT-1793
     type: blackbox
-    title: "点群の表示設定は右下のボタンで折りたたむ"
+    title: "点群の表示設定は上端の行の一番右の歯車で開き、項目を縦に並べる"
     origin: agent
     status: active
     priority: normal
@@ -169,7 +169,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "原文を読む。"
-    expected: "点数の後から設定を @if で囲み、ボタンがあり、既定は開いて開閉を localStorage に覚える。"
+    expected: "向きの後ろに歯車を射影し、パネルの中に全項目が縦に並び、既定は閉じ、点数は hidden で、右下の段は段の表示だけ。"
   - id: UT-1794
     type: blackbox
     title: "視点の欄は 3 グループで向きを右へ寄せ、視点と道具のボタンはアイコンで出す"

@@ -75,13 +75,12 @@ describe('UT-1768 BackgroundColorButton は押すと枠を開閉し、選んだ�
 const read = (p: string): string => readFileSync(join(process.cwd(), 'packages/app/src/renderer', p), 'utf8');
 
 describe('UT-1769 点群の欄と地図の隅に見本のボタンを置き、地図のボタンは回転のボタンと重ならない', () => {
-  it('UT-1769 1. 点群の欄(点群表示の右下の欄の中)', () => {
+  it('UT-1769 1. 点群の欄(歯車の表示設定のパネルの中)', () => {
     const src = read('app/viewport.ts');
     const tag = tagWith(src, 'testId="cloud-background"');
     for (const piece of ['[color]="background.cloud()"', '[defaultColor]="cloudBackgroundDefault"', '(changed)="background.setCloud($event)"']) expect(tag).toContain(piece);
-    const corner = src.slice(src.indexOf('data-testid="view-corner"'));
-    expect(corner.indexOf("@if (nav.mode() === 'pano')")).toBeLessThan(corner.indexOf('} @else {'));
-    expect(corner.indexOf('} @else {')).toBeLessThan(corner.indexOf('testId="cloud-background"'));
+    const panel = src.slice(src.indexOf('data-testid="cloud-display-panel"'), src.indexOf('beViewBelow'));
+    expect(panel).toContain('testId="cloud-background"');
   });
 
   it('UT-1769 2. 地図の隅(回転のボタンは右上、背景色は左下)', () => {

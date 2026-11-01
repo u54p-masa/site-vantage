@@ -126,7 +126,7 @@ cases:
 
   - id: UT-1037
     type: blackbox
-    title: "右下の点群の欄は表示点数の次に点の色の選び口を置き、選び方の変化で refreshCloudColor を呼び、辞書は 3 つのキーを持つ"
+    title: "点群の表示設定は表示点数の次に点の色の選び口を置き、選び方の変化で refreshCloudColor を呼び、辞書は 3 つのキーを持つ"
     origin: agent
     status: active
     priority: normal
@@ -135,8 +135,8 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
     implemented: true
     input: |-
-      a. viewport.ts の原文の右下の欄・setColorMode・effect b. ja.json の cloud.color・cloud.colorRgb・cloud.colorDataset
+      a. viewport.ts の原文の表示設定のパネル・setColorMode・effect b. ja.json の cloud.color・cloud.colorRgb・cloud.colorDataset
     expected: |-
-      1. a の cloud-color-mode は 1 つだけで、点群表示の側(@else)の cloud-counts の後・cloud-point-size-mode と cloud-budget の前にある。select は (change)="setColorMode($event)"、選択肢は settings.pointColorModes、表示は rgb なら cloud.colorRgb・ほかは cloud.colorDataset、題の label は cloud.color。
+      1. a の cloud-color-mode は 1 つだけで、点群表示の側の cloud-counts の後・cloud-point-size-mode と cloud-budget の前にある。select は (change)="setColorMode($event)"、選択肢は settings.pointColorModes、表示は rgb なら cloud.colorRgb・ほかは cloud.colorDataset、題の label は cloud.color。
       2. a の setColorMode は select の値を settings.setColorMode へ渡し、colorMode() だけを読んで untracked で refreshCloudColor を呼ぶ effect がある。
       3. b は '点の色'・'カラー'・'データセットの色'。
