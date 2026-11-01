@@ -62,7 +62,7 @@ describe('UT-539 アプリのビルドは辞書の合成 → CLI の tsc -b → 
     const a = await runBuild([], 0);
     const root = a.calls[0]!.slice('mergeI18n:'.length);
     expect(resolve(root)).toBe(resolve(appRoot));
-    expect(a.calls).toEqual([`mergeI18n:${root}`, 'tsc', 'rmSync', 'rmSync', 'rmSync', 'esbuild', 'esbuild', 'esbuild', 'ng']);
+    expect(a.calls).toEqual([`mergeI18n:${root}`, 'tsc', 'rmSync', 'rmSync', 'rmSync', 'esbuild', 'esbuild', 'esbuild', 'esbuild', 'ng']);
     const tsc = a.spawns.filter((s) => s.args.includes('-b'));
     expect(tsc).toHaveLength(1);
     expect(tsc[0]!.args.some((arg) => resolve(arg) === resolve(appRoot, '..', 'cli'))).toBe(true);
@@ -70,6 +70,7 @@ describe('UT-539 アプリのビルドは辞書の合成 → CLI の tsc -b → 
     expect(a.builds.map((b) => [String(b.outfile).slice(join(root, 'dist').length + 1), b.platform, b.format, b.sourcemap])).toEqual([
       [join('main', 'main.mjs'), 'node', 'esm', true],
       [join('reader', 'reader.mjs'), 'node', 'esm', true],
+      [join('reader', 'overlap-worker.mjs'), 'node', 'esm', true],
       [join('preload', 'preload.cjs'), 'browser', 'cjs', true],
     ]);
     expect(new Set(a.builds.flatMap((b) => b.external ?? []))).toEqual(new Set(['electron', 'yauzl', 'zod', 'fast-png', 'sharp']));
@@ -77,7 +78,7 @@ describe('UT-539 アプリのビルドは辞書の合成 → CLI の tsc -b → 
     expect(a.exits).toEqual([]);
     // b: --production で ng が成功。
     const b = await runBuild(['--production'], 0);
-    expect(b.builds.map((x) => x.sourcemap)).toEqual([false, false, false]);
+    expect(b.builds.map((x) => x.sourcemap)).toEqual([false, false, false, false]);
     expect(b.spawns.filter((s) => !s.args.includes('-b')).map((s) => s.args)).toEqual([['ng', 'build', '--configuration', 'production']]);
     expect(b.exits).toEqual([]);
     // c: ng が 2 で失敗、d: 終了コードが無い(シグナルで止まった)。

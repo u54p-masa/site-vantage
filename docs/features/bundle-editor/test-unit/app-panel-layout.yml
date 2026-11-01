@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(左右の列の大きさとパノラマの全周。UT-1780〜UT-1792)。
+# test-unit.yml の分割パーツ(左右の列の大きさとパノラマの全周。UT-1780〜UT-1793)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: WebGL は使わない。見た目は機能試験が持つ。
 cases:
@@ -158,3 +158,15 @@ cases:
     implemented: true
     input: "パノラマ表示で結果を受けた後に setPano(null)。"
     expected: "要求は 2 回で、ビューは戻すだけで、全周に新しい結果が届く。"
+  - id: UT-1793
+    type: blackbox
+    title: "点群の表示設定は右下のボタンで折りたたむ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts"
+    design_ref: "detailed-design.md §1.31"
+    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    implemented: true
+    input: "原文を読む。"
+    expected: "点数の後から設定を @if で囲み、ボタンがあり、既定は開いて開閉を localStorage に覚える。"

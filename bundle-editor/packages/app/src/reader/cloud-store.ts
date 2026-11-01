@@ -66,6 +66,12 @@ export class CloudStore {
     };
   }
 
+  /** 重なりの整理の worker へ渡す材料(詳細設計 §4.73)。worker は自分で octree.bin を開く。 */
+  async source(dataset: number): Promise<{ readonly box: Box3; readonly metadataText: string; readonly hierarchyBytes: Uint8Array; readonly octreePath: string }> {
+    const p = await this.#prepare(dataset);
+    return { box: p.box, metadataText: p.cloud.metadataText, hierarchyBytes: p.cloud.hierarchyBytes, octreePath: p.cloud.octreePath };
+  }
+
   async node(dataset: number, name: string): Promise<CloudNodeData> {
     const p = await this.#prepare(dataset);
     try {

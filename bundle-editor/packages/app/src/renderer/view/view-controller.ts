@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { cloudPrepareOrder, floorMarkerPoints, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
 import { LEVEL_COUNT, REGION_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
-import { APP_ERROR_CODES, type PanoDepthImage, type PanoTile } from '../../shared/protocol.ts';
+import { APP_ERROR_CODES, type OverlapMessage, type PanoDepthImage, type PanoTile } from '../../shared/protocol.ts';
 import { firstPanorama, type BundleSummary, type SummaryPanorama } from '../../shared/summary.ts';
 import type { BundleSession } from '../services/bundle-session.service.ts';
 import type { CloudSettings } from '../services/cloud-settings.service.ts';
@@ -28,6 +28,7 @@ import type { PanoDepth } from './pano-depth.ts';
 import { PanoNode } from './pano-node.ts';
 import { TileScheduler } from './tile-scheduler.ts';
 import type { ViewEngine } from './view-engine.ts';
+import type { CloudOverlapService } from '../services/cloud-overlap.service.ts';
 import type { ViewBackgroundService } from '../services/view-background.service.ts';
 import { colorNumber, PANO_CLEAR_COLOR } from '../services/view-background.ts';
 import type { CloudViewService } from '../services/cloud-view.service.ts';
@@ -126,6 +127,7 @@ export interface ViewDeps {
   readonly style: Pick<DatasetStyleService, 'colors' | 'numbered' | 'hiddenClouds'>;
   /** 点群表示の背景色(§4.69)。 */
   readonly background: Pick<ViewBackgroundService, 'cloud'>;
+  readonly overlap: Pick<CloudOverlapService, 'enabled' | 'progress'>;
 }
 
 /** 試験で差し替える部品(既定は実物。詳細設計 §4.32)。 */
@@ -223,6 +225,8 @@ export class ViewController {
   #lodTimer: ReturnType<typeof setTimeout> | null = null;
   #topTimer: ReturnType<typeof setTimeout> | null = null;
   #prepareStarted = false;
+  /** 重なりの整理の結果の受け手の解除(§5.56)。 */
+  #overlapUnwatch: (() => void) | null = null;
   /** 段 → タイルの一辺(px)。 */
   readonly #levelSizes = new Map<number, number>();
   #edit: EditViewDeps | null = null;
@@ -345,6 +349,9 @@ export class ViewController {
 
   /** 新しい要約で始める(§5.11)。null は閉じた状態。 */
   setSummary(summary: BundleSummary | null): void {
+    this.#overlapUnwatch?.();
+    this.#overlapUnwatch = null;
+    this.#deps.overlap.progress.set(null);
     this.#abortAll();
     this.#node?.dispose();
     this.#node = null;
@@ -383,6 +390,7 @@ export class ViewController {
     this.#cloud.setHidden(this.#deps.style.hiddenClouds());
     // データセットの色は新しい要約の色から始める(effect の順に依らない。§5.41)。
     this.#cloud.setDatasetColors(this.#deps.style.colors());
+    this.#cloud.setOverlapEnabled(this.#deps.overlap.enabled());
     const first = firstPanorama(summary.panoramas);
     if (first === null) {
       this.#startBackground(null);
@@ -1025,6 +1033,27 @@ export class ViewController {
   refreshCloudVisibility(): void {
     this.#cloud.setHidden(this.#deps.style.hiddenClouds());
     this.#onCloudCameraMoved(true);
+    this.#sendOverlapHidden();
+    this.#engine.requestRender();
+  }
+
+  /** 重なりの整理の ON / OFF が変わった(共有の uniform を書き換えて描き直すだけ。§5.56)。 */
+  refreshOverlap(): void {
+    this.#cloud.setOverlapEnabled(this.#deps.overlap.enabled());
+    this.#engine.requestRender();
+  }
+
+  /** 勝者の候補から外すデータセットを読み取り側へ送る(§5.56。数えを始める前は開始の後に送る)。 */
+  #sendOverlapHidden(): void {
+    const client = this.#client();
+    if (!this.#prepareStarted || client === null) return;
+    client.request('overlapHidden', { datasets: [...this.#deps.style.hiddenClouds()] }, 'cloudNode').catch(() => undefined);
+  }
+
+  /** 重なりの整理の結果と進み具合(§5.56)。 */
+  #onOverlap(message: OverlapMessage): void {
+    if (message.winners !== null) this.#cloud.setOverlapData({ grid: message.grid, winners: message.winners });
+    this.#deps.overlap.progress.set(message.counting ? { done: message.levelsDone, total: message.levelsTotal } : null);
     this.#engine.requestRender();
   }
 
@@ -1174,6 +1203,10 @@ export class ViewController {
           this.#deps.settings.prepared.set({ done, total: order.length });
         });
     }
+    // 点群の準備の要求の後に送る(準備の列で後ろに並び、画面の準備の順を変えない。§5.56)。
+    this.#overlapUnwatch = client.onOverlap((message) => this.#onOverlap(message));
+    client.request('overlapStart', {}, 'cloudNode').catch(() => undefined);
+    if (this.#deps.style.hiddenClouds().size > 0) this.#sendOverlapHidden();
   }
 
   // ---- マーカーのクリックとホバー ----
@@ -2298,6 +2331,8 @@ export class ViewController {
   }
 
   dispose(): void {
+    this.#overlapUnwatch?.();
+    this.#overlapUnwatch = null;
     this.#abortAll();
     for (const c of this.#cleanup) c();
     this.#nav.invalidate();

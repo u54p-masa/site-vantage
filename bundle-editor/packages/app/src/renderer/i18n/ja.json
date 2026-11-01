@@ -59,11 +59,14 @@
     "planeZoom": "拡大: {zoom} 倍"
   },
   "cloud": {
+    "displaySettings": "表示設定",
     "counts": "表示 {drawn} / 上限 {budget} 点",
     "color": "点の色",
     "colorRgb": "カラー",
     "colorDataset": "データセットの色",
     "edl": "エッジの強調",
+    "overlapWinner": "重なりの整理",
+    "overlapProgress": "段 {current} / {total}",
     "markerOcclusion": "マーカー",
     "markerOccluded": "遮蔽有り",
     "markerUnoccluded": "遮蔽無し",
@@ -151,6 +154,7 @@
     "openInvalid": "プロジェクトファイルを開けませんでした: {reason}",
     "saved": "保存しました: {path}",
     "saveFailed": "保存できませんでした: {reason}",
+    "overlapSaveFailed": "プロジェクトは保存しましたが、重なりの整理のキャッシュを書けませんでした: {reason}",
     "fieldFileName": "ファイル名",
     "fieldSize": "大きさ",
     "fieldSerial": "serial"
@@ -180,6 +184,7 @@
     "SITE_MAP_MISMATCH": "サイト地図のタイルの数が四分木と合いません"
   },
   "appWarning": {
+    "OVERLAP_TOO_MANY_DATASETS": "データセットが {datasets} 個あり、上限の {limit} を超えるため「重なりの整理」を無効にしました",
     "SITE_MODEL_UNREADABLE": "階の情報(site_model.json)を読めませんでした: {entry}",
     "MAP_UNREADABLE": "地図の置き方(map.2cm.yaml)を読めませんでした: {dataset}",
     "CLOUD_UNREADABLE": "点群を読めませんでした({code}): {dataset}",
@@ -253,8 +258,6 @@
   "maskList": {
     "title": "マスク",
     "empty": "マスクはまだありません",
-    "addVolume": "+ 点群マスク",
-    "addMask2d": "+ Panoマスク",
     "remove": "削除",
     "mask2dName": "Panoマスク {n}",
     "kindVolume": "立体",

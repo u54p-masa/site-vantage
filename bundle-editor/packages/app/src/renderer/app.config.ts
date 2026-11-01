@@ -8,6 +8,7 @@ import { getBridge } from './services/bridge.service.ts';
 import { BundleSession } from './services/bundle-session.service.ts';
 import { CloudSettings } from './services/cloud-settings.service.ts';
 import { CloudViewService } from './services/cloud-view.service.ts';
+import { CloudOverlapService } from './services/cloud-overlap.service.ts';
 import { ViewBackgroundService } from './services/view-background.service.ts';
 import { DatasetStyleService } from './services/dataset-style.service.ts';
 import { ErrorMessageService } from './services/error-message.service.ts';
@@ -190,6 +191,11 @@ export const appConfig: ApplicationConfig = {
       // 背景色はレンダラの localStorage へ覚える(詳細設計 §2.29)。
       provide: ViewBackgroundService,
       useFactory: () => new ViewBackgroundService({ storage: window.localStorage }),
+    },
+    {
+      // 重なりの整理の ON / OFF もレンダラの localStorage へ覚える(詳細設計 §4.73)。
+      provide: CloudOverlapService,
+      useFactory: () => new CloudOverlapService({ storage: window.localStorage }),
     },
     {
       provide: FloorService,

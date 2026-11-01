@@ -45,5 +45,6 @@ updated: 2026-11-01
 | 左右の列の大きさとパノラマの全周: 1. ファイル構成(1.31.)/ 2. データ(2.30.)/ 4. プログラム(4.70.)/ 5. 処理フロー(5.53.) | [28-panel-layout.md](detailed-design/28-panel-layout.md) |
 | 自由の点群マスク: 1. ファイル構成(1.32.)/ 2. データ(2.31.)/ 4. プログラム(4.71.)/ 5. 処理フロー(5.54.) | [29-free-volume.md](detailed-design/29-free-volume.md) |
 | パノラマ表示での点群マスクの遮蔽: 1. ファイル構成(1.33.)/ 4. プログラム(4.72.)/ 5. 処理フロー(5.55.) | [30-pano-depth-occlusion.md](detailed-design/30-pano-depth-occlusion.md) |
+| 点群の重なりの整理: 1. ファイル構成(1.34.)/ 2. データ(2.32.)/ 4. プログラム(4.73.)/ 5. 処理フロー(5.56.) | [31-cloud-overlap-winner.md](detailed-design/31-cloud-overlap-winner.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

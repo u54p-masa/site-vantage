@@ -23,17 +23,17 @@
 | | 　2.5. PLY (L146) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
 | | 　2.6. プロジェクトファイルのスキーマ (L155) | 8.0KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
 | | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L200) | 2.3KB | もの | 置き場 | 作る時 | 消す時 | |
-| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 25.8KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
+| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 26.2KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
 | | 　1.5. アプリのファイル構成 (L3) | 2.9KB |  |
-| | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.5KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
+| | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.6KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
 | | 　1.7. アプリと既存コードの結合点 (L50) | 1.0KB | core: 公開 API と §3.8 で足す口と、幾何の入口(§1.9)だけを使う(§3.12 で… |
 | | 　2.8. 構造の要約(読み取りプロセス → レンダラ) (L57) | 2.0KB | open の結果で、型の正は shared/summary.ts。構造化複製で送れる値だけにする。位… |
 | | 　2.9. 地図の素材と site_model.json の読み方 (L76) | 4.9KB | 対象 | エントリ名 | 読む値 | |
 | | 　2.10. アプリの一時作業領域 (L99) | 1.3KB | 点群の作業領域は、読み取りプロセスが最初の cloudPrepare で親フォルダ(メインが決めて … |
 | | 　3.8. core の公開 API に足すもの (L106) | 1.6KB | 名前 | 変更 | 責務 | |
 | | 　3.9. preload の口と ipc (L118) | 1.8KB | window に出す口の型 BundleEditorBridge とチャネル名(be: で始める)の… |
-| | 　3.10. 読み取りプロセスの口(MessagePort) (L136) | 5.5KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
-| | 　3.11. アプリの辞書 (L176) | 1.6KB | アプリの辞書 src/renderer/i18n/ja.json はアプリの文言だけを持つ。名前空間… |
+| | 　3.10. 読み取りプロセスの口(MessagePort) (L136) | 5.9KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
+| | 　3.11. アプリの辞書 (L179) | 1.6KB | アプリの辞書 src/renderer/i18n/ja.json はアプリの文言だけを持つ。名前空間… |
 | [detailed-design/03-interface.md](detailed-design/03-interface.md) | (全体) | 28.6KB | index.ts が値として export するのはこの表の 21 個だけで、表と index.ts… |
 | | 3. I/F 詳細設計(API / I/F ファイル) (L3) | 0.0KB |  |
 | | 　3.1. core の公開 API (L5) | 4.2KB |  |
@@ -249,8 +249,13 @@
 | | 　1.33. パノラマ表示での点群マスクの遮蔽で変えるファイル (L3) | 0.8KB |  |
 | | 　4.72. 地点の深度と判定 (L17) | 2.9KB | PanoDepthImage: { format, width, height, values: F… |
 | | 　5.55. 深度を受ける流れ (L35) | 0.6KB | 1. #afterEnter で #loadPanoDepth が panoDepth を優先度 m… |
-| [detailed-design.md](detailed-design.md) | (全体) | 7.8KB | feature: bundle-editor |
-| | 本文の分割(目次) (L13) | 7.3KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [detailed-design/31-cloud-overlap-winner.md](detailed-design/31-cloud-overlap-winner.md) | (全体) | 7.8KB | 機能設計 §2.32 を受け持つ。 |
+| | 　1.34. 点群の重なりの整理で変えるファイル (L3) | 2.0KB |  |
+| | 　2.32. 重なりの整理のデータ (L29) | 0.9KB | OverlapGrid: { origin: Vec3, interval: number, dim… |
+| | 　4.73. 数えると勝者 (L37) | 3.7KB | planOverlapGrid(boxes, base): 外接箱から dims = 各軸 max(… |
+| | 　5.56. 数えの流れ (L57) | 0.8KB | 1. ViewController.#startBackground が通知を受け始め、overla… |
+| [detailed-design.md](detailed-design.md) | (全体) | 8.0KB | feature: bundle-editor |
+| | 本文の分割(目次) (L13) | 7.5KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 27.2KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.4KB |  |
@@ -292,7 +297,7 @@
 | | 　3.12. タイルのぼかし (L201) | 3.8KB | 変えるタイルだけを sharp で RGB の画素へ復号し、対象の画素だけを置き換えて、元と同じ形式… |
 | | 　3.13. 点群への適用 (L223) | 4.3KB | 方式・強さ・色は、ボリュームごとの pointCloud(§3.7)を使う。 |
 | | 　3.14. 書き出しのレポート (L249) | 2.7KB | 置き場: 出力 <名前.bundle の隣の <名前.report.json(出力名が .bundl… |
-| [functional-design/04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) | (全体) | 21.7KB | !書き出しの流れ |
+| [functional-design/04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) | (全体) | 21.8KB | !書き出しの流れ |
 | | 4. 主要な処理の処理方式・シーケンス (L3) | 0.0KB |  |
 | | 　4.1. 書き出しの流れ(roundtrip・export 共通) (L5) | 3.7KB |  |
 | | 　4.2. 並列化・メモリ・進捗 (L55) | 1.6KB | worker プール: nvr 1 本の展開と梱包、八分木のノード 1 つの解凍・復号・再符号化・圧… |
@@ -302,7 +307,7 @@
 | | 　4.6. マスクを当てる書き出しの流れ (L107) | 1.0KB | !マスクを当てる書き出しの流れ |
 | | 　4.7. 並列化・メモリ・進捗(マスクの適用) (L117) | 1.2KB | 仕事の単位は、パノラマ 1 枚(展開・マスク・ぼかし・梱包)、八分木のノード 1 つ(判定・加工・再… |
 | | 　4.8. マスクの適用の警告 (L124) | 0.7KB | 処理は続け、終了コードは 0 のまま、標準エラーとレポートに出す。 |
-| | 5. 対応関係 (L134) | 8.1KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 5. 対応関係 (L134) | 8.2KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | [functional-design/04-app-viewer.md](functional-design/04-app-viewer.md) | (全体) | 22.9KB | 1. メインがファイルダイアログを出し、選ばれたパスをレンダラへ返す。 |
 | | 　4.9. bundle を開く流れ (L3) | 2.4KB |  |
 | | 　4.10. パノラマの読み込みと先読み (L43) | 2.4KB | 読み取りプロセスは、地点の nvr のエントリを丸ごと解凍して読み、core で検査して(印・サイズ… |
@@ -312,18 +317,18 @@
 | | 　4.14. 閲覧の異常系 (L100) | 1.5KB | 異常 | 扱い | |
 | | 　4.15. 非破壊とオフラインの守り方 (L115) | 1.7KB | bundle は読み取りプロセスが core で読み取り専用に開き、書き込みの口を持たない(§4.3… |
 | | 　4.16. 試験の流し方(閲覧) (L126) | 2.9KB | 単体試験(vitest): 画面を持たない判定を試験する。ノードの選び方・アダプティブの点の大きさ(… |
-| [functional-design/05-app-edit-ui.md](functional-design/05-app-edit-ui.md) | (全体) | 47.5KB | 閲覧の画面(§2.6)の上で、マスクを置く・直す・選ぶ・消す操作を行う。編集の操作はビューの下端の道… |
+| [functional-design/05-app-edit-ui.md](functional-design/05-app-edit-ui.md) | (全体) | 47.4KB | 閲覧の画面(§2.6)の上で、マスクを置く・直す・選ぶ・消す操作を行う。編集の操作はビューの下端の道… |
 | | 　2.17. 編集の道具とキー (L3) | 7.3KB |  |
 | | 　2.18. 3D ボリュームを置く (L75) | 3.0KB | 置くのは点群表示だけで、置き方は点群削除ボリューム機能(pointcloud-hide-volume… |
 | | 　2.19. 3D ボリュームを直す (L89) | 7.2KB | 選択中のボリュームのハンドルは、点群表示とパノラマ表示のどちらでも出して掴める。どちらの表示もサイト… |
 | | 　2.20. 2D マスクを置く・直す (L136) | 3.2KB | 置くのはパノラマ表示だけで、今の地点のパノラマを対象にする(hidden の地点にも置ける。§3.1… |
 | | 　2.21. 投影の重ね表示とぼかしのプレビュー (L161) | 10.3KB | パノラマ表示では、全ボリュームの投影を今のパノラマに重ねる。投影の範囲はマスクのヘルパー(§4.17… |
 | | 　2.22. マスクの一覧 (L243) | 3.6KB | 右のマスクの枠の上半分に、全マスクを並べる。3D ボリュームをプロジェクトの並び順に並べ、その後に … |
-| | 　2.23. 選択中のマスクの属性 (L270) | 4.4KB | 右のマスクの枠の下半分に、選択中のマスクの属性を出す。何も選んでいないときは「マスクを選ぶと属性が出… |
-| | 　2.24. 取り消しとやり直し (L309) | 1.2KB | 履歴に入る操作: マスクの追加、削除、ドラッグ 1 回(離した時点。Esc で戻したドラッグは入れな… |
-| | 　2.25. 未保存の変更と開き直し (L319) | 1.1KB | 確かめ方と開き直しは §2.15 の規則に従う。編集で足すのは次のとおり。 |
-| | 　2.26. 書き出しの操作 (L328) | 3.3KB | 上のバーの「書き出し」で書き出しのダイアログを出す。bundle を開いていて書き出し中でなく、No… |
-| | 　2.27. Node が使えないとき (L359) | 2.3KB | マスクのヘルパーと書き出しの CLI は Electron の外の Node で動く(§4.17)。… |
+| | 　2.23. 選択中のマスクの属性 (L271) | 4.4KB | 右のマスクの枠の下半分に、選択中のマスクの属性を出す。何も選んでいないときは「マスクを選ぶと属性が出… |
+| | 　2.24. 取り消しとやり直し (L310) | 1.2KB | 履歴に入る操作: マスクの追加、削除、ドラッグ 1 回(離した時点。Esc で戻したドラッグは入れな… |
+| | 　2.25. 未保存の変更と開き直し (L320) | 1.1KB | 確かめ方と開き直しは §2.15 の規則に従う。編集で足すのは次のとおり。 |
+| | 　2.26. 書き出しの操作 (L329) | 3.3KB | 上のバーの「書き出し」で書き出しのダイアログを出す。bundle を開いていて書き出し中でなく、No… |
+| | 　2.27. Node が使えないとき (L360) | 2.3KB | マスクのヘルパーと書き出しの CLI は Electron の外の Node で動く(§4.17)。… |
 | [functional-design/06-app-edit-flow.md](functional-design/06-app-edit-flow.md) | (全体) | 35.4KB | 方向と画素の対応(§3.9)・ボリュームの判定(§3.10)・2D マスクの形(§3.11)・座標の… |
 | | 　3.15. 幾何の口(Node に依存しない入口) (L3) | 2.3KB |  |
 | | 　3.16. パノラマのマスクの分け方(編集から使う口) (L19) | 2.6KB | §3.11 のパノラマのマスクを、次の 3 段に分けて口を出す。書き出しは 3 段を続けて呼び、結果… |
@@ -351,13 +356,15 @@
 | [functional-design/13-map-rotate.md](functional-design/13-map-rotate.md) | (全体) | 3.6KB | 2D 地図(§2.13)を画面の中で回して見る機能。見やすくするための表示だけで、プロジェクトファイ… |
 | [functional-design/15-marker-occlusion.md](functional-design/15-marker-occlusion.md) | (全体) | 1.9KB | 点群表示のロケーションマーカー(§2.11)を点群で隠すかを選び、どちらでも床の点に埋もれないよう少… |
 | [functional-design/16-view-background.md](functional-design/16-view-background.md) | (全体) | 2.5KB | 点群と地図を見やすくするため、点群表示と 2D 地図の背景の色を別々に選ぶ。パノラマ表示の背景は対象… |
-| [functional-design/17-panel-layout.md](functional-design/17-panel-layout.md) | (全体) | 2.3KB | 作業に合わせて左右の列の幅と枠の高さを変えられるようにし、左の列の下に今の地点の全周を出す。 |
+| [functional-design/17-panel-layout.md](functional-design/17-panel-layout.md) | (全体) | 2.5KB | 作業に合わせて左右の列の幅と枠の高さを変えられるようにし、左の列の下に今の地点の全周を出す。 |
 | [functional-design/18-free-volume.md](functional-design/18-free-volume.md) | (全体) | 4.0KB | 傾いた面の上に矩形を置き、面の手前と奥へ厚みを持たせた点群マスク(向き「自由」。項目は §3.7、局… |
 | | 　2.30. 自由の点群マスク (L3) | 3.8KB |  |
 | [functional-design/19-pano-depth-occlusion.md](functional-design/19-pano-depth-occlusion.md) | (全体) | 2.3KB | 通常の見せ方のパノラマ表示で、点群マスクの面と辺のうち写っている物の裏にある部分を、地点の深度で見分… |
 | | 　2.31. パノラマ表示での点群マスクの遮蔽 (L3) | 2.0KB |  |
-| [functional-design.md](functional-design.md) | (全体) | 4.2KB | feature: bundle-editor |
-| | 本文の分割(目次) (L11) | 3.8KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [functional-design/20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) | (全体) | 5.3KB | 点群表示で、複数のデータセットが重なる領域に最も密度の濃いデータセットの点だけを出す(REQ-45)… |
+| | 　2.32. 点群の重なりの整理 (L3) | 5.1KB |  |
+| [functional-design.md](functional-design.md) | (全体) | 4.4KB | feature: bundle-editor |
+| | 本文の分割(目次) (L11) | 4.0KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 14.3KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 1. 目的・背景 (L3) | 0.0KB |  |
 | | 　1.1. 目的 (L5) | 0.6KB |  |
@@ -367,7 +374,7 @@
 | | 　2.2. 後続タスクで追記するもの (L31) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L35) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
 | | 3. 機能要件 (L42) | 10.9KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 36.0KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 38.0KB | REQ-15 デスクトップアプリの器 |
 | [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 25.5KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.5KB |  |
 | | 5. 受入基準 (L17) | 19.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
@@ -474,6 +481,7 @@
 | [test-unit/app-cloud-crop.yml](test-unit/app-cloud-crop.yml) | 定義 | 25 | UT-812 〜 UT-W281 |
 | [test-unit/app-cloud-dataset-visibility.yml](test-unit/app-cloud-dataset-visibility.yml) | 定義 | 14 | UT-995 〜 UT-1501 |
 | [test-unit/app-cloud-lod.yml](test-unit/app-cloud-lod.yml) | 定義 | 11 | UT-960 〜 UT-970 |
+| [test-unit/app-cloud-overlap-winner.yml](test-unit/app-cloud-overlap-winner.yml) | 定義 | 29 | UT-1860 〜 UT-1890 |
 | [test-unit/app-cloud-process-preview.yml](test-unit/app-cloud-process-preview.yml) | 定義 | 18 | UT-1060 〜 UT-1077 |
 | [test-unit/app-cloud-quality.yml](test-unit/app-cloud-quality.yml) | 定義 | 15 | UT-1520 〜 UT-1533 |
 | [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 21 | UT-800 〜 UT-W271 |
@@ -494,7 +502,7 @@
 | [test-unit/app-map-rotate.yml](test-unit/app-map-rotate.yml) | 定義 | 11 | UT-1700 〜 UT-1710 |
 | [test-unit/app-marker-occlusion.yml](test-unit/app-marker-occlusion.yml) | 定義 | 7 | UT-1640 〜 UT-1646 |
 | [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 36 | UT-680 〜 UT-W219 |
-| [test-unit/app-panel-layout.yml](test-unit/app-panel-layout.yml) | 定義 | 13 | UT-1780 〜 UT-1792 |
+| [test-unit/app-panel-layout.yml](test-unit/app-panel-layout.yml) | 定義 | 14 | UT-1780 〜 UT-1793 |
 | [test-unit/app-pano-depth-occlusion.yml](test-unit/app-pano-depth-occlusion.yml) | 定義 | 9 | UT-1840 〜 UT-1848 |
 | [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 43 | UT-850 〜 UT-W311 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |

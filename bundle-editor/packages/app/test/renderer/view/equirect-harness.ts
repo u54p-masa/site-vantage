@@ -2,6 +2,7 @@
 // Node で直接作り、WebGL の要る ViewEngine の代わりに実物の ViewCameras・Scene と、フレームを試験が進める偽物を渡す。読み取りプロセスは実物の
 // ReaderClient を偽の port でつなぎ、要求を記録して試験が応答を返す(panoLevel のタイルは段の幅だけを持つ偽の ImageBitmap に復号する)。
 // 偽物は実物の型から Pick で導出し、実物に無い口を生やさない。
+import { CloudOverlapService } from '../../../src/renderer/services/cloud-overlap.service.ts';
 import { signal } from '@angular/core';
 import { Scene, type Object3D, type WebGLRenderer } from 'three';
 import { vi } from 'vitest';
@@ -163,9 +164,11 @@ export function equirectHarness(options: { width?: number; height?: number; summ
   const win = new EventTarget();
   const look = new LookState();
   const session: Pick<BundleSession, 'client'> = { client: signal<ReaderClient | null>(client) };
+  const hiddenClouds = signal<ReadonlySet<number>>(new Set());
+  const overlap = new CloudOverlapService({ storage: { getItem: () => null, setItem: () => undefined } });
   const controller = new ViewController(
     engine as unknown as ViewEngine,
-    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style: { colors: signal(new Map()), numbered: signal(new Set()), hiddenClouds: signal(new Set()) }, background },
+    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style: { colors: signal(new Map()), numbered: signal(new Set()), hiddenClouds }, background, overlap },
     { selector, markers, cropLayer, now: () => now, window: win as unknown as Window, look, pickPoint: () => null },
   );
   nav.attach(controller);
@@ -202,6 +205,13 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     engine,
     settings,
     background,
+    overlap,
+    hiddenClouds,
+    /** 読み取りプロセスからの通知を受けたことにする。 */
+    async emit(message: FromReader): Promise<void> {
+      listener?.({ data: message });
+      await flush();
+    },
     clearColors,
     canvas,
     win,

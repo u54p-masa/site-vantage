@@ -1,6 +1,7 @@
 // 読み取りプロセスの口(MessagePort。詳細設計 §3.10・§3.13)。型の正はこのファイル。
 import type { Mask2d, ProjectExport, Volume, VolumePaint } from '@bundle-editor/core/geometry';
 import type { Box3 } from './node-box.ts';
+import type { OverlapGrid } from './overlap-grid.ts';
 import type { Vec3 } from './pano-geometry.ts';
 import type { BundleSummary, ProtocolError } from './summary.ts';
 
@@ -13,6 +14,9 @@ export const OPS = [
   'panoLevel',
   'markers',
   'panoDepth',
+  'overlapStart',
+  'overlapHidden',
+  'overlapSave',
   'prefetch',
   'cloudPrepare',
   'cloudNode',
@@ -63,6 +67,8 @@ export const APP_WARNING_CODES = {
   SITE_MAP_UNREADABLE: 'SITE_MAP_UNREADABLE',
   /** 版 1 のプロジェクトファイルを読み替えた(volumes。開いたときに ProjectStore が状態の欄の警告へ出す。§5.37)。 */
   PROJECT_MIGRATED: 'PROJECT_MIGRATED',
+  /** データセットが多すぎて重なりの整理を無効にした(datasets・limit。§4.73)。 */
+  OVERLAP_TOO_MANY_DATASETS: 'OVERLAP_TOO_MANY_DATASETS',
 } as const;
 export type AppWarningCode = keyof typeof APP_WARNING_CODES;
 
@@ -183,6 +189,12 @@ export interface OpTypes {
   markers: { args: { readonly pano: string }; value: readonly string[] };
   /** 地点 → 深度の画像(読めなければ null)。 */
   panoDepth: { args: { readonly pano: string }; value: PanoDepthImage | null };
+  /** 重なりの数えを始める(結果は overlap の通知。§4.73)。 */
+  overlapStart: { args: Record<string, never>; value: undefined };
+  /** 点群を消しているデータセットの位置 → 勝者を選び直して通知する。 */
+  overlapHidden: { args: { readonly datasets: readonly number[] }; value: undefined };
+  /** プロジェクトファイルのパス → 隣の .overlap.bin へ書く。 */
+  overlapSave: { args: { readonly projectPath: string }; value: undefined };
   prefetch: { args: { readonly panos: readonly string[] }; value: undefined };
   cloudPrepare: { args: { readonly dataset: number }; value: CloudPrepared };
   cloudNode: { args: { readonly dataset: number; readonly node: string }; value: CloudNodeData };
@@ -257,7 +269,16 @@ export interface MaskServiceMessage {
   readonly t: 'maskService';
   readonly state: MaskServiceState;
 }
-export type FromReader = ResponseMessage | ProgressMessage | WarningMessage | CountProgressMessage | MaskServiceMessage;
+/** 重なりの整理の結果と進み具合(詳細設計 §2.32)。winners は前と同じなら null。 */
+export interface OverlapMessage {
+  readonly t: 'overlap';
+  readonly grid: OverlapGrid;
+  readonly winners: Uint8Array | null;
+  readonly levelsDone: number;
+  readonly levelsTotal: number;
+  readonly counting: boolean;
+}
+export type FromReader = ResponseMessage | ProgressMessage | WarningMessage | CountProgressMessage | MaskServiceMessage | OverlapMessage;
 
 /** マスクのヘルパーを起こす Node と CLI の入口(メインが起動時に決める。§3.15)。 */
 export interface MaskServiceLaunch {

@@ -1,8 +1,10 @@
 // 点の材質(詳細設計 §4.23)。ノードごとに 1 つの ShaderMaterial を作り、同じシェーダの文字列で three のプログラムを共有させる。
 // 全ノードで共有する値は 1 つの { value } の組を全材質の uniforms に同じ参照で入れ、ノードの値(点の間隔 s・データセットの色)だけを材質ごとに持つ。
 // 点の色は共有の uColorMode で頂点の色とデータセットの色から選ぶ(§4.48)。強調の点(aHighlight が 1)はどちらでも頂点の色で描く。
+// 重なりの整理(§4.73)は OVERLAP_GLSL の判定で勝者でない点を描かない。
 // 点群のプレビューの印 aPreview(§4.53。cloud-preview-apply.ts の PREVIEW_MARK)が 2 の点は描かず、1 の点(塗った点)はどちらでも頂点の色で描く。
-import { Color, Matrix4, ShaderMaterial, type IUniform } from 'three';
+import { Color, Matrix4, ShaderMaterial, Vector3, type Data3DTexture, type IUniform } from 'three';
+import { OVERLAP_GLSL } from './cloud-overlap.ts';
 import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from './point-size.ts';
 
 /** 全ノードで共有する uniform。 */
@@ -26,6 +28,12 @@ export interface SharedCloudUniforms {
   readonly uPixelRatio: IUniform<number>;
   /** 点の色の選び方(CLOUD_COLOR_MODE の値。0 はカラー、1 はデータセットの色)。 */
   readonly uColorMode: IUniform<number>;
+  /** 重なりの整理を当てるか・勝者の格子・原点・間隔・大きさ(§4.73)。 */
+  readonly uOverlapOn: IUniform<boolean>;
+  readonly uOverlapGrid: IUniform<Data3DTexture | null>;
+  readonly uOverlapOrigin: IUniform<Vector3>;
+  readonly uOverlapInterval: IUniform<number>;
+  readonly uOverlapDims: IUniform<Vector3>;
 }
 
 /** 点の色の選び方 → uColorMode の値。 */
@@ -49,6 +57,11 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uMaxPx: { value: ADAPTIVE_MAX_PX },
     uPixelRatio: { value: 1 },
     uColorMode: { value: CLOUD_COLOR_MODE.rgb },
+    uOverlapOn: { value: false },
+    uOverlapGrid: { value: null },
+    uOverlapOrigin: { value: new Vector3() },
+    uOverlapInterval: { value: 1 },
+    uOverlapDims: { value: new Vector3() },
   };
 }
 
@@ -69,11 +82,14 @@ attribute float aHighlight;
 attribute float aPreview;
 varying vec3 vColor;
 ${ADAPTIVE_POINT_PX_GLSL}
+${OVERLAP_GLSL}
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   bool outside = false;
   // 点群のプレビューで落とす点(aPreview が 2)。
   if (aPreview > 1.5) outside = true;
+  // 重なりの整理で勝者でない点。
+  if (overlapDrops(world.xyz)) outside = true;
   if (uCrop) {
     // 箱の座標で 3 軸のどれかの絶対値が 1 を超えたら箱の外。
     vec3 c = (uCropInverse * world).xyz;
@@ -103,10 +119,10 @@ void main() {
 }
 `;
 
-/** ノードの材質(点の間隔 s とデータセットの色を持つ)。 */
-export function createCloudMaterial(shared: SharedCloudUniforms, spacing: number, datasetColor: readonly [number, number, number]): ShaderMaterial {
+/** ノードの材質(点の間隔 s・データセットの色・重なりの整理の自分の番号を持つ)。dataset はデータセットの位置。 */
+export function createCloudMaterial(shared: SharedCloudUniforms, spacing: number, datasetColor: readonly [number, number, number], dataset: number): ShaderMaterial {
   const material = new ShaderMaterial({
-    uniforms: { ...shared, uSpacing: { value: spacing }, uDatasetColor: { value: new Color(datasetColor[0], datasetColor[1], datasetColor[2]) } },
+    uniforms: { ...shared, uSpacing: { value: spacing }, uDatasetColor: { value: new Color(datasetColor[0], datasetColor[1], datasetColor[2]) }, uOverlapSelf: { value: dataset + 1 } },
     vertexShader: CLOUD_VERTEX_SHADER,
     fragmentShader: CLOUD_FRAGMENT_SHADER,
     vertexColors: true,

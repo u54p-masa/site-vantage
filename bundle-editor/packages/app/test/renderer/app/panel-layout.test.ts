@@ -79,6 +79,18 @@ describe('panel layout', () => {
     expect(mask.indexOf('mask-splitter')).toBeLessThan(mask.indexOf('<be-mask-attributes'));
   });
 
+  it('UT-1793 点群の表示設定は右下のボタンで折りたたみ、点数とボタンは出したまま、既定は開いて開閉を覚える', () => {
+    const view = read('viewport.ts');
+    const open = view.indexOf('@if (displaySettingsOpen())');
+    expect(view.indexOf('data-testid="cloud-counts"')).toBeLessThan(open);
+    expect(open).toBeLessThan(view.indexOf('data-testid="cloud-color-mode"'));
+    const last = view.indexOf('その他') >= 0 ? view.indexOf('</div>', view.indexOf('data-testid="cloud-color-mode"')) : -1;
+    expect(last).toBeGreaterThan(open);
+    expect(view).toContain('data-testid="cloud-display-toggle"');
+    expect(view).toContain("localStorage.getItem(DISPLAY_SETTINGS_KEY) !== '0'");
+    expect(view).toContain("localStorage.setItem(DISPLAY_SETTINGS_KEY, next ? '1' : '0')");
+  });
+
   it('UT-1791 状態の欄は bundle と表示の行を画面に出さず、読み込みは途中だけ、出すものが無ければ欄ごと隠す', () => {
     const status = read('status-panel.ts');
     expect(status).not.toContain("i18n.t('status.bundle')");

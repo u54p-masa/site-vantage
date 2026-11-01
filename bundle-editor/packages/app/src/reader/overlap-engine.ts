@@ -1,0 +1,249 @@
+// 重なりの整理を数える本体(機能設計 §2.32.2〜§2.32.5・§2.32.8・詳細設計 §4.73)。worker スレッドで動かすが、Worker には依らない(試験は同じスレッドで動かす)。
+import type { Box3 } from '../shared/node-box.ts';
+import { nodeBox } from '../shared/node-box.ts';
+import { overlapCell, type OverlapGrid } from '../shared/overlap-grid.ts';
+import { LevelCoverage, SparseCounts, decideWinners, type OverlapSource } from './overlap-counts.ts';
+import { decodeOverlapCache, encodeOverlapCache, overlapCachePath, type OverlapSourceId } from './overlap-cache.ts';
+
+/** 段の途中で結果を送る間隔(ms)。 */
+export const OVERLAP_SEND_INTERVAL_MS = 5000;
+
+/** データセットの読み口。 */
+export interface OverlapDataset {
+  /** データセットの位置。 */
+  readonly position: number;
+  /** サイトの回転(行優先の 3 × 3)と平行移動。 */
+  readonly rotation: readonly number[];
+  readonly translation: readonly number[];
+  /** 根の箱(データセット座標)。 */
+  readonly box: Box3;
+  /** 実ノードの名前と点数。 */
+  readonly nodes: readonly { readonly name: string; readonly points: number }[];
+  /** ノードの点のデータセット座標(xyz の並び。読めなければ投げる)。 */
+  readPositions(name: string): Promise<ArrayLike<number>>;
+}
+
+/** 結果の通知(`winners` は前と同じなら null)。 */
+export interface OverlapUpdate {
+  readonly winners: Uint8Array | null;
+  readonly levelsDone: number;
+  readonly levelsTotal: number;
+  readonly counting: boolean;
+}
+
+export interface OverlapEngineOptions {
+  readonly grid: OverlapGrid;
+  readonly source: OverlapSourceId;
+  readonly datasets: readonly OverlapDataset[];
+  /** 読むキャッシュのパス(null は読まない)。 */
+  readonly cachePath: string | null;
+  send(update: OverlapUpdate): void;
+  readFile(path: string): Promise<Uint8Array>;
+  /** 書く(一時ファイルを経て置き換える)。 */
+  writeFile(path: string, data: Uint8Array): Promise<void>;
+  readonly now?: () => number;
+  readonly sendIntervalMs?: number;
+}
+
+/** データセットの座標の箱 → サイト座標の外接箱。 */
+export function siteBoxOf(box: Box3, rotation: readonly number[], translation: readonly number[]): Box3 {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (let c = 0; c < 8; c++) {
+    const x = c & 4 ? box.max[0] : box.min[0];
+    const y = c & 2 ? box.max[1] : box.min[1];
+    const z = c & 1 ? box.max[2] : box.min[2];
+    for (let i = 0; i < 3; i++) {
+      const v = rotation[i * 3]! * x + rotation[i * 3 + 1]! * y + rotation[i * 3 + 2]! * z + translation[i]!;
+      min[i] = Math.min(min[i]!, v);
+      max[i] = Math.max(max[i]!, v);
+    }
+  }
+  return { min, max };
+}
+
+interface LevelNode {
+  readonly dataset: OverlapDataset;
+  readonly name: string;
+  readonly box: Box3;
+  readonly key: number;
+}
+
+/** ノードの名前(r + 子の番号)→ 段(根が 0)。 */
+const levelOf = (name: string): number => name.length - 1;
+
+export class OverlapEngine {
+  readonly #options: OverlapEngineOptions;
+  readonly #now: () => number;
+  readonly #interval: number;
+  /** 数え終えた段までの点数(データセットの位置 → 表)。 */
+  readonly #done = new Map<number, SparseCounts>();
+  /** 今の段の点数。 */
+  #current = new Map<number, SparseCounts>();
+  #coverage: LevelCoverage | null = null;
+  readonly #failed = new Set<number>();
+  #hidden: ReadonlySet<number> = new Set();
+  #levelsDone = 0;
+  readonly #levelsTotal: number;
+  #stopped = false;
+  #counting = true;
+
+  constructor(options: OverlapEngineOptions) {
+    this.#options = options;
+    this.#now = options.now ?? Date.now;
+    this.#interval = options.sendIntervalMs ?? OVERLAP_SEND_INTERVAL_MS;
+    let top = -1;
+    for (const d of options.datasets) {
+      this.#done.set(d.position, new SparseCounts());
+      for (const n of d.nodes) top = Math.max(top, levelOf(n.name));
+    }
+    this.#levelsTotal = top + 1;
+  }
+
+  /** キャッシュを読み、残りの段を数える。止められるか全段終わると返る。 */
+  async run(): Promise<void> {
+    await this.#loadCache();
+    this.#send(true);
+    for (let level = this.#levelsDone; level < this.#levelsTotal && !this.#stopped; level++) {
+      await this.#countLevel(level);
+      if (this.#stopped) return;
+      this.#commitLevel();
+      this.#send(true);
+    }
+    if (this.#stopped) return;
+    this.#counting = false;
+    this.#send(false);
+  }
+
+  /** 中止する(次のノードへ進まない)。 */
+  stop(): void {
+    this.#stopped = true;
+  }
+
+  /** 候補から外すデータセットを替えて、数え直さずに結果を送る。 */
+  setHidden(hidden: readonly number[]): void {
+    this.#hidden = new Set(hidden);
+    this.#send(true);
+  }
+
+  /** 数え終えた段までをキャッシュへ書く。 */
+  async save(projectPath: string): Promise<void> {
+    const datasets = this.#options.datasets
+      .filter((d) => !this.#failed.has(d.position))
+      .map((d) => ({ position: d.position, counts: this.#done.get(d.position)! }));
+    const data = encodeOverlapCache({ source: this.#options.source, grid: this.#options.grid, level: this.#levelsDone - 1, totalLevels: this.#levelsTotal, datasets });
+    await this.#options.writeFile(overlapCachePath(projectPath), data);
+  }
+
+  async #loadCache(): Promise<void> {
+    const { cachePath, grid, source, datasets } = this.#options;
+    if (cachePath === null) return;
+    let bytes: Uint8Array;
+    try {
+      bytes = await this.#options.readFile(cachePath);
+    } catch {
+      return;
+    }
+    const value = decodeOverlapCache(bytes, { source, grid, totalLevels: this.#levelsTotal, positions: datasets.map((d) => d.position) });
+    if (value === null) return;
+    for (const d of value.datasets) this.#done.set(d.position, d.counts);
+    this.#levelsDone = value.level + 1;
+  }
+
+  async #countLevel(level: number): Promise<void> {
+    const { grid, datasets } = this.#options;
+    const coverage = new LevelCoverage(grid);
+    const nodes: LevelNode[] = [];
+    for (const d of datasets) {
+      this.#current.set(d.position, new SparseCounts());
+      for (const n of d.nodes) {
+        if (levelOf(n.name) !== level || n.points === 0) continue;
+        const box = siteBoxOf(nodeBox(d.box, n.name), d.rotation, d.translation);
+        coverage.stamp(box, 1);
+        nodes.push({ dataset: d, name: n.name, box, key: coverage.mortonKey((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2) });
+      }
+    }
+    nodes.sort((a, b) => a.key - b.key);
+    this.#coverage = coverage;
+    let last = this.#now();
+    for (const node of nodes) {
+      if (this.#stopped) return;
+      await this.#countNode(node);
+      coverage.stamp(node.box, -1);
+      if (this.#now() - last >= this.#interval) {
+        last = this.#now();
+        this.#send(true);
+      }
+    }
+  }
+
+  async #countNode(node: LevelNode): Promise<void> {
+    const { position, rotation: r, translation: t } = node.dataset;
+    if (this.#failed.has(position)) return;
+    let points: ArrayLike<number>;
+    try {
+      points = await node.dataset.readPositions(node.name);
+    } catch {
+      this.#failed.add(position);
+      this.#current.delete(position);
+      this.#done.delete(position);
+      return;
+    }
+    // 読んでいる間に止められたら足さない。読んでいる間に候補から落ちることは無い(落とすのはここだけ)。
+    if (this.#stopped) return;
+    const { grid } = this.#options;
+    const counts = this.#current.get(position)!;
+    for (let i = 0; i + 2 < points.length; i += 3) {
+      const x = points[i]!;
+      const y = points[i + 1]!;
+      const z = points[i + 2]!;
+      const cell = overlapCell(grid, r[0]! * x + r[1]! * y + r[2]! * z + t[0]!, r[3]! * x + r[4]! * y + r[5]! * z + t[1]!, r[6]! * x + r[7]! * y + r[8]! * z + t[2]!);
+      if (cell >= 0) counts.add(cell, 1);
+    }
+  }
+
+  #commitLevel(): void {
+    for (const [position, current] of this.#current) {
+      const done = this.#done.get(position)!;
+      current.forEach((cell, count) => done.add(cell, count));
+    }
+    this.#current = new Map();
+    this.#coverage = null;
+    this.#levelsDone++;
+  }
+
+  /** 候補の点数の読み方(同じ段まで数えた値で比べる。§4.73)。 */
+  #sources(): OverlapSource[] {
+    const coverage = this.#coverage;
+    const out: OverlapSource[] = [];
+    for (const d of this.#options.datasets) {
+      if (this.#failed.has(d.position) || this.#hidden.has(d.position)) continue;
+      const done = this.#done.get(d.position)!;
+      const current = this.#current.get(d.position);
+      if (coverage === null || current === undefined) {
+        out.push({ position: d.position, forEach: (cb) => done.forEach(cb), get: (cell) => done.get(cell) });
+        continue;
+      }
+      out.push({
+        position: d.position,
+        forEach: (cb) => {
+          done.forEach((cell, count) => cb(cell, coverage.eligible(cell) ? count + current.get(cell) : count));
+          current.forEach((cell, count) => {
+            if (done.get(cell) === 0 && coverage.eligible(cell)) cb(cell, count);
+          });
+        },
+        get: (cell) => done.get(cell) + (coverage.eligible(cell) ? current.get(cell) : 0),
+      });
+    }
+    return out;
+  }
+
+  #send(withWinners: boolean): void {
+    this.#options.send({
+      winners: withWinners ? decideWinners(this.#options.grid, this.#sources()) : null,
+      levelsDone: this.#levelsDone,
+      levelsTotal: this.#levelsTotal,
+      counting: this.#counting,
+    });
+  }
+}

@@ -200,6 +200,8 @@ export class StatusPanel {
         return this.i18n.t('project.saveFailed', { reason: this.#errors.error(n.error) });
       case 'saved':
         return this.i18n.t('project.saved', { path: n.path });
+      case 'overlapSaveFailed':
+        return this.i18n.t('project.overlapSaveFailed', { reason: this.#errors.error(n.error) });
     }
   });
 }

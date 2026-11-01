@@ -5,9 +5,10 @@
 // 点群を消したデータセット(§4.45)は選び直し・重み・床の点・強調・点数から外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 点の色の選び方とデータセットの色(§4.48)は uniform を書き換えるだけで、ノードを読み直さない。
 // 点群の品質(§4.63)は範囲をデータセットの重みの半径に、詳細度と最小ノードサイズを選び直しに渡す。
+// 重なりの整理(§4.73)は共有の uniform とテクスチャだけを替え、点の配列には触らない。
 // 点群のプレビュー(§4.53)は描いているノードの色の配列を差し替え用に作り(元は残す)、落とす点には印 aPreview を付ける。ノードを読み直さない。
 import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
-import { BufferAttribute, BufferGeometry, Group, Matrix4, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, type Data3DTexture, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
 import type { CloudPreviewJudge } from '@bundle-editor/core/geometry';
@@ -16,6 +17,7 @@ import type { BundleSummary } from '../../shared/summary.ts';
 import { BUDGET_DEFAULT, CLOUD_QUALITY_PRESETS, CLOUD_QUALITY_PRESET_DEFAULT, MIN_NODE_PIXELS_DEFAULT } from '../services/cloud-settings.service.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { colorOfDataset } from '../services/dataset-style.ts';
+import { createOverlapTexture, overlapKeeps, type OverlapData } from './cloud-overlap.ts';
 import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
 import { previewNodeColors } from './cloud-preview-apply.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS } from './constants.ts';
@@ -99,6 +101,10 @@ export class CloudView {
   /** 点群のプレビューの判定(null は OFF)と、判定を替えるたびに進める世代(ノードに当てた世代を userData に持つ)。 */
   #preview: CloudPreviewJudge | null = null;
   #previewGeneration = 0;
+  /** 重なりの整理を当てるか・勝者の格子・そのテクスチャ(§4.73)。 */
+  #overlapEnabled = false;
+  #overlap: OverlapData | null = null;
+  #overlapTexture: Data3DTexture | null = null;
 
   /** selector は試験で差し替える(既定は LodSelector)。 */
   constructor(scene: Scene, client: () => ReaderClient | null, events: CloudViewEvents, selector: Pick<LodSelector, 'select'> = new LodSelector()) {
@@ -182,6 +188,38 @@ export class CloudView {
     this.#uniforms.uCrop.value = true;
     const m = inverse;
     this.#uniforms.uCropInverse.value.set(m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!, m[6]!, m[7]!, m[8]!, m[9]!, m[10]!, m[11]!, 0, 0, 0, 1);
+  }
+
+  /** 重なりの整理の ON / OFF(共有の uniform を書き換えるだけ。§4.73)。 */
+  setOverlapEnabled(on: boolean): void {
+    this.#overlapEnabled = on;
+    this.#uniforms.uOverlapOn.value = on && this.#overlap !== null;
+  }
+
+  /** 勝者の格子を替える: 大きさが同じならテクスチャの中身だけ差し替え、違えば作り直す(§4.73)。 */
+  setOverlapData(data: OverlapData): void {
+    const previous = this.#overlap;
+    this.#overlap = data;
+    if (this.#overlapTexture !== null && previous !== null && data.grid.dims.every((n, i) => n === previous.grid.dims[i])) {
+      this.#overlapTexture.image.data = data.winners;
+      this.#overlapTexture.needsUpdate = true;
+    } else {
+      this.#overlapTexture?.dispose();
+      this.#overlapTexture = createOverlapTexture(data);
+    }
+    this.#uniforms.uOverlapGrid.value = this.#overlapTexture;
+    this.#uniforms.uOverlapOrigin.value.set(data.grid.origin[0], data.grid.origin[1], data.grid.origin[2]);
+    this.#uniforms.uOverlapInterval.value = data.grid.interval;
+    this.#uniforms.uOverlapDims.value.set(data.grid.dims[0], data.grid.dims[1], data.grid.dims[2]);
+    this.#uniforms.uOverlapOn.value = this.#overlapEnabled;
+  }
+
+  #clearOverlap(): void {
+    this.#overlap = null;
+    this.#overlapTexture?.dispose();
+    this.#overlapTexture = null;
+    this.#uniforms.uOverlapGrid.value = null;
+    this.#uniforms.uOverlapOn.value = false;
   }
 
   /** 全ノードの材質で共有する uniform(同じ参照)。 */
@@ -329,7 +367,7 @@ export class CloudView {
             geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
             const hex = colorOfDataset(this.#colors, s.dataset);
             this.#appliedColors.set(s.dataset, hex);
-            const points = new Points(geometry, createCloudMaterial(this.#uniforms, this.#rootSpacing.get(s.dataset)!, datasetColorRgb(hex)));
+            const points = new Points(geometry, createCloudMaterial(this.#uniforms, this.#rootSpacing.get(s.dataset)!, datasetColorRgb(hex), s.dataset));
             const box = nodeBox(tree.rootBox, s.name);
             points.position.set(box.min[0], box.min[1], box.min[2]);
             points.frustumCulled = false;
@@ -405,7 +443,10 @@ export class CloudView {
       const tree = this.#trees.get(Number(n.key.split('/')[0]));
       if (tree === undefined) continue;
       const box = nodeBox(tree.rootBox, n.key.split('/')[1] as string);
-      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number>, crop: this.#crop?.inverse ?? null });
+      const overlap = this.#overlapEnabled ? this.#overlap : null;
+      const dataset = tree.dataset;
+      const keep = overlap === null ? null : (x: number, y: number, z: number): boolean => overlapKeeps(overlap, dataset, x, y, z);
+      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number>, crop: this.#crop?.inverse ?? null, keep });
     }
     return out;
   }
@@ -513,6 +554,7 @@ export class CloudView {
   }
 
   reset(): void {
+    this.#clearOverlap();
     this.#preview = null;
     this.#cancelLoads(() => true);
     for (const n of this.#cache.clear()) this.#disposePoints(n.value);

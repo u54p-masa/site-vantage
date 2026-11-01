@@ -38,6 +38,10 @@ export class BundleSession {
     this.#deps = deps;
     deps.bridge.onReaderExited((generation) => void this.#onReaderExited(generation));
     deps.project.onMigration((warning) => this.#setMigrationWarning(warning));
+    // 重なりの整理のキャッシュも書く(§5.56)。異常終了の後の一時の読み取りプロセスは bundle を数えていないので送らない。
+    deps.project.onSaved(async (path) => {
+      await this.client()?.request('overlapSave', { projectPath: path }, 'current');
+    });
   }
 
   /** 前のプロジェクトの読み替えの警告を外し、新しいものがあれば足す(古い知らせを残さない)。 */

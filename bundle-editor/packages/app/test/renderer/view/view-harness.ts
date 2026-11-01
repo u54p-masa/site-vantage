@@ -1,6 +1,7 @@
 // ViewController を Node で直接作る試験の足場(test-unit/app-cloud-view.yml・app-cloud-crop.yml の冒頭の「偽物」)。
 // WebGL の要る ViewEngine の代わりに、実物の ViewCameras・Scene と、フレームを試験が進める描く時機の口を持つ偽物を渡す。
 // 偽物は実物の型から Pick で導出し、実物に無い口を生やさない。読み取りプロセスは実物の ReaderClient を偽の port でつなぎ、要求を記録する。
+import { CloudOverlapService } from '../../../src/renderer/services/cloud-overlap.service.ts';
 import { signal } from '@angular/core';
 import { Scene, type Object3D, type WebGLRenderer } from 'three';
 import { vi } from 'vitest';
@@ -177,7 +178,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const cloud = new CloudView(scene, () => client, { stats: () => undefined, failed: () => undefined, changed: () => undefined }, selector);
   const controller = new ViewController(
     engine as unknown as ViewEngine,
-    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style, background },
+    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style, background, overlap: new CloudOverlapService({ storage: { getItem: () => null, setItem: () => undefined } }) },
     {
       cloud,
       markers,

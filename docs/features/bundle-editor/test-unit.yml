@@ -1,5 +1,5 @@
 # 単体試験仕様ケース定義 — 試験ケースの正はこのファイルと meta.parts のパーツ yml(前提環境・方針は test-unit.md、実行結果は test-unit-results.yml)
-# 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる(結果ファイルを結合して出す)
+# 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる
 #
 # 記入ルール:
 # - 人間が観点を足すときは該当パーツに id / title / origin: human / status: draft の数行だけでよい
@@ -7,7 +7,6 @@
 # - 不要になったケースは削除せず status: obsolete にして note に理由を書く
 # - priority: high は「機能の中核・主要な正常系」に付ける(回帰確認の主要項目のみ実行で使う)
 # - accepted_constraint: 「受け入れると決めた不完全な挙動」を固定するケースに付ける(値は受入の根拠へのリンク)
-# - 実行結果はこのファイルに書かない(test-unit-results.yml に実行者が書く)
 # - 1 ケース 4KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。input / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
 #
 # ケース ID は全パーツ横断で一意。パーツごとに番号の帯を分けてあり、帯の残りは欠番(後からそのパーツへ足すケースは帯の残りから採る)。
@@ -189,5 +188,6 @@ meta:
     - test-unit/app-panel-layout.yml # 左右の列の大きさとパノラマの全周(UT-1780〜UT-1792。帯は〜UT-1799)
     - test-unit/app-free-volume.yml # 自由の点群マスク(UT-1800〜UT-1829。帯は〜UT-1839)
     - test-unit/app-pano-depth-occlusion.yml # パノラマの遮蔽(UT-1840〜UT-1848。帯は〜UT-1859)
+    - test-unit/app-cloud-overlap-winner.yml # 重なりの整理(UT-1860〜UT-1890。帯は〜UT-1899)
     - test-unit/app-toolbar-layout.yml # 道具の行と右下の欄の置き方(UT-1220〜UT-1222。帯は〜UT-1224)
     - test-unit/mask2d-process.yml # 2D マスクごとの処理と処理を訊かない書き出し(UT-1650〜UT-1664。帯は〜UT-1669)

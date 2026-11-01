@@ -22,6 +22,7 @@ import { AppError, aborted, toProtocolError } from './errors.ts';
 import { readMapAssets, readMapYaml } from './map-assets.ts';
 import { MaskServiceHost, spawnMaskChild, type MaskSpawn } from './mask-service-host.ts';
 import { DepthLookup, isMarkerVisible } from './occlusion.ts';
+import { OverlapHost, spawnOverlapWorker, type OverlapHostOptions } from './overlap-host.ts';
 import { projectOpen, projectProbe, projectSave, type BundleIdentity } from './project-ops.ts';
 import { NvrCache } from './nvr-cache.ts';
 import { Scheduler, SerialQueue } from './scheduler.ts';
@@ -46,6 +47,8 @@ export interface ReaderServiceOptions {
   readonly maskService?: MaskServiceLaunch | null;
   /** ヘルパーを起こす口(既定は child_process の spawn)。 */
   readonly spawn?: MaskSpawn;
+  /** 重なりの整理の worker を起こす口(既定は worker スレッド)。 */
+  readonly overlapSpawn?: OverlapHostOptions['spawn'];
 }
 
 /** マスクの op(Scheduler の列に入れず MaskServiceHost へ回す。§3.13)。 */
@@ -86,6 +89,9 @@ export class ReaderService {
   readonly #maskService: MaskServiceLaunch | null | undefined;
   readonly #spawn: MaskSpawn;
   #mask: MaskServiceHost | null = null;
+  readonly #overlapSpawn: OverlapHostOptions['spawn'];
+  /** 重なりの整理(overlapStart で作る。§4.73)。 */
+  #overlap: OverlapHost | null = null;
   readonly #prepareQueue = new SerialQueue();
   /** 応答を待つ要求。 */
   readonly #pending = new Set<number>();
@@ -102,15 +108,17 @@ export class ReaderService {
     this.#scheduler = options.scheduler ?? new Scheduler();
     this.#maskService = options.maskService;
     this.#spawn = options.spawn ?? spawnMaskChild;
+    this.#overlapSpawn = options.overlapSpawn ?? spawnOverlapWorker;
     port.onMessage((message) => this.#handle(message));
   }
 
   /**
-   * 止める前の後片付け(マスクのヘルパーを止め、点群の記述子を閉じ、作業領域を消し、bundle を閉じる)。
+   * 止める前の後片付け(マスクのヘルパーと重なりの整理を止め、点群の記述子を閉じ、作業領域を消し、bundle を閉じる)。
    * ヘルパーが bundle を開いたまま Windows で残らないよう、ヘルパーを先に止める(§4.28)。
    */
   async shutdown(): Promise<void> {
     await this.#mask?.shutdown();
+    await this.#overlap?.shutdown();
     await this.#state?.clouds.close();
     await this.#workDir.dispose();
     await this.#state?.bundle.close();
@@ -180,6 +188,14 @@ export class ReaderService {
         const args = m.args as OpTypes['cloudPrepare']['args'];
         return this.#prepareQueue.run(() => state.clouds.prepare(args.dataset));
       }
+      case 'overlapStart':
+        // 応答を待たせない(準備と数えは裏で進む)。
+        void this.#overlapHost().start();
+        return undefined;
+      case 'overlapHidden':
+        return this.#overlapHost().setHidden((m.args as OpTypes['overlapHidden']['args']).datasets);
+      case 'overlapSave':
+        return this.#overlapHost().save((m.args as OpTypes['overlapSave']['args']).projectPath);
       case 'prefetch':
         return this.#prefetch(m.id, (m.args as OpTypes['prefetch']['args']).panos);
       default: {
@@ -214,6 +230,24 @@ export class ReaderService {
       default:
         throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `知らない op: ${m.op}` });
     }
+  }
+
+  #overlapHost(): OverlapHost {
+    const state = this.#open();
+    const summaries = state.summary.datasets;
+    this.#overlap ??= new OverlapHost({
+      bundlePath: state.bundle.path,
+      source: { fileName: basename(state.bundle.path), size: state.bundle.reader.fileSize, serial: state.bundle.site.serial },
+      datasetCount: state.bundle.datasets.length,
+      clouds: state.bundle.datasets
+        .filter((d) => d.cloud !== null)
+        .map((d) => ({ position: d.position, rotation: summaries[d.position]!.rotation, translation: summaries[d.position]!.translation })),
+      prepare: (position) => this.#prepareQueue.run(() => state.clouds.source(position)),
+      send: (message) => this.#port.send(message),
+      warn: (code, params) => this.#warn(code, params),
+      spawn: this.#overlapSpawn,
+    });
+    return this.#overlap;
   }
 
   #identity(): BundleIdentity {

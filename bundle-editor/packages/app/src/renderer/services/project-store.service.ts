@@ -27,7 +27,9 @@ export type ProjectNotice =
   | { readonly kind: 'mismatch'; readonly path: string; readonly fields: readonly string[]; readonly onOpen: boolean }
   | { readonly kind: 'invalid'; readonly error: ProtocolError; readonly onOpen: boolean }
   | { readonly kind: 'saveFailed'; readonly error: ProtocolError }
-  | { readonly kind: 'saved'; readonly path: string };
+  | { readonly kind: 'saved'; readonly path: string }
+  /** 重なりの整理のキャッシュを書けなかった(プロジェクトは保存できている。§5.56)。 */
+  | { readonly kind: 'overlapSaveFailed'; readonly error: ProtocolError };
 
 const toText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
 
@@ -83,6 +85,8 @@ export class ProjectStore {
   #saving: Promise<unknown> = Promise.resolve();
   /** 開く・新規・閉じるで値を入れ替えたときに呼ぶ(編集の履歴を空にするため。保存では呼ばない。詳細設計 §5.20)。 */
   readonly #resetListeners = new Set<() => void>();
+  /** 保存できたときの受け手(重なりの整理のキャッシュを書く。失敗しても保存は成功のまま。§5.56)。 */
+  readonly #savedListeners = new Set<(path: string) => Promise<void>>();
   /** 読み替えの警告の受け手(開いたときは警告か null、新規・閉じるでは null。詳細設計 §5.37)。 */
   readonly #migrationListeners = new Set<(warning: ProtocolError | null) => void>();
 
@@ -96,6 +100,22 @@ export class ProjectStore {
   onReset(listener: () => void): () => void {
     this.#resetListeners.add(listener);
     return () => this.#resetListeners.delete(listener);
+  }
+
+  /** 保存できたときの知らせを受ける。解除の関数を返す。 */
+  onSaved(listener: (path: string) => Promise<void>): () => void {
+    this.#savedListeners.add(listener);
+    return () => this.#savedListeners.delete(listener);
+  }
+
+  async #notifySaved(path: string): Promise<void> {
+    for (const l of this.#savedListeners) {
+      try {
+        await l(path);
+      } catch (error) {
+        this.notice.set({ kind: 'overlapSaveFailed', error: asProtocolError(error) });
+      }
+    }
   }
 
   #notifyReset(): void {
@@ -196,6 +216,7 @@ export class ProjectStore {
       const result = await this.#deps.projectSave({ path: this.#defaultPath, bundlePath: this.#bundlePath, value: withVolumeOrientation(value), mode: 'create' });
       if (result === 'exists') return this.#saveAs(value);
       this.#afterSave(this.#defaultPath, value);
+      await this.#notifySaved(this.#defaultPath);
       return true;
     } catch (error) {
       this.notice.set({ kind: 'saveFailed', error: asProtocolError(error) });
@@ -233,6 +254,7 @@ export class ProjectStore {
     try {
       await this.#deps.projectSave({ path, bundlePath: this.#bundlePath, value: withVolumeOrientation(value), mode });
       this.#afterSave(path, value);
+      await this.#notifySaved(path);
       return true;
     } catch (error) {
       this.notice.set({ kind: 'saveFailed', error: asProtocolError(error) });

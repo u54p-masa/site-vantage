@@ -6,6 +6,7 @@ import { CLOUD_DEPTH, CLOUD_MIN_NODE_PIXELS, CLOUD_RANGE, CloudSettings, budgetL
 import { StrengthInput } from './strength-input.ts';
 import { BackgroundColorButton } from './background-color-button.ts';
 import { CLOUD_BACKGROUND_DEFAULT } from '../services/view-background.ts';
+import { CloudOverlapService } from '../services/cloud-overlap.service.ts';
 import { ViewBackgroundService } from '../services/view-background.service.ts';
 import { DatasetStyleService } from '../services/dataset-style.service.ts';
 import { ErrorMessageService } from '../services/error-message.service.ts';
@@ -30,6 +31,16 @@ import { CloudViewService } from '../services/cloud-view.service.ts';
 import { ViewBar } from './view-bar.ts';
 import { EditViewRef } from './edit-view-ref.ts';
 import { BusyClock } from './busy-clock.ts';
+
+const DISPLAY_SETTINGS_KEY = 'bundle-editor.displaySettingsOpen';
+
+function readDisplaySettingsOpen(): boolean {
+  try {
+    return localStorage.getItem(DISPLAY_SETTINGS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 
 @Component({
   selector: 'be-viewport',
@@ -95,6 +106,7 @@ import { BusyClock } from './busy-clock.ts';
           <span data-testid="view-level">{{ levelText() }}</span>
         } @else {
           <span data-testid="cloud-counts">{{ i18n.t('cloud.counts', { drawn: settings.drawn().toLocaleString(), budget: settings.budget().toLocaleString() }) }}</span>
+          @if (displaySettingsOpen()) {
           <label>{{ i18n.t('cloud.color') }}
             <select data-testid="cloud-color-mode" (change)="setColorMode($event)">
               @for (m of settings.pointColorModes; track m) {
@@ -103,6 +115,10 @@ import { BusyClock } from './busy-clock.ts';
             </select>
           </label>
           <label><input type="checkbox" data-testid="cloud-edl" [checked]="settings.edl()" (change)="setEdl($event)" />{{ i18n.t('cloud.edl') }}</label>
+          <label><input type="checkbox" data-testid="cloud-overlap-winner" [checked]="overlap.enabled()" (change)="setOverlap($event)" />{{ i18n.t('cloud.overlapWinner') }}</label>
+          @if (overlap.progress(); as p) {
+            <small data-testid="cloud-overlap-progress">{{ i18n.t('cloud.overlapProgress', { current: p.done + 1, total: p.total }) }}</small>
+          }
           <label>{{ i18n.t('cloud.pointSize') }}
             <select data-testid="cloud-point-size-mode" (change)="setSizeMode($event)">
               @for (m of settings.pointSizeModes; track m) {
@@ -158,6 +174,8 @@ import { BusyClock } from './busy-clock.ts';
               </label>
             </div>
           }
+          }
+          <button type="button" class="display-toggle" data-testid="cloud-display-toggle" [attr.aria-expanded]="displaySettingsOpen()" (click)="toggleDisplaySettings()">{{ i18n.t('cloud.displaySettings') }} {{ displaySettingsOpen() ? '▾' : '▸' }}</button>
         }
       </div>
     }
@@ -206,11 +224,14 @@ export class Viewport implements OnDestroy {
   protected readonly settings = inject(CloudSettings);
   /** 点群表示の背景色(詳細設計 §4.69)。 */
   protected readonly background = inject(ViewBackgroundService);
+  protected readonly overlap = inject(CloudOverlapService);
   protected readonly cloudBackgroundDefault = CLOUD_BACKGROUND_DEFAULT;
   /** 上限の選び口の表示(詳細設計 §5.14)。 */
   protected readonly budgetLabel = budgetLabel;
   /** 点群の品質の調整の欄を開いているか(保存しない。詳細設計 §4.63)。 */
   protected readonly qualityOpen = signal(false);
+  /** 右下の表示設定を開いているか(機能設計 §2.6.1。localStorage に覚える)。 */
+  protected readonly displaySettingsOpen = signal(readDisplaySettingsOpen());
   protected readonly qualityRange = CLOUD_RANGE;
   protected readonly qualityDepth = CLOUD_DEPTH;
   protected readonly qualityMinNode = CLOUD_MIN_NODE_PIXELS;
@@ -329,6 +350,7 @@ export class Viewport implements OnDestroy {
         cloudView: this.#cloudView,
         style: this.#style,
         background: this.background,
+        overlap: this.overlap,
       }, { numberLabels: new NumberLabelLayer(this.labelsRef().nativeElement) });
       this.nav.attach(this.#controller);
       this.#controller.setSummary(untracked(() => this.session.summary()));
@@ -399,6 +421,11 @@ export class Viewport implements OnDestroy {
       this.settings.edl();
       untracked(() => this.#controller?.refreshEdl());
     });
+    // 重なりの整理の ON / OFF(§5.56)。
+    effect(() => {
+      this.overlap.enabled();
+      untracked(() => this.#controller?.refreshOverlap());
+    });
     // マーカーの遮蔽は点群表示のマーカーを出し直すだけ(選び直さない。詳細設計 §5.51)。
     effect(() => {
       this.settings.markerOcclusion();
@@ -468,8 +495,22 @@ export class Viewport implements OnDestroy {
     return worker;
   }
 
+  protected toggleDisplaySettings(): void {
+    const next = !this.displaySettingsOpen();
+    this.displaySettingsOpen.set(next);
+    try {
+      localStorage.setItem(DISPLAY_SETTINGS_KEY, next ? '1' : '0');
+    } catch {
+      // 覚えられなくても今の起動の間は切り替えたまま。
+    }
+  }
+
   protected setColorMode(event: Event): void {
     this.settings.setColorMode((event.target as HTMLSelectElement).value);
+  }
+
+  protected setOverlap(event: Event): void {
+    this.overlap.setEnabled((event.target as HTMLInputElement).checked);
   }
 
   protected setEdl(event: Event): void {

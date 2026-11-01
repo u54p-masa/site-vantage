@@ -1,0 +1,248 @@
+// reader/overlap-engine.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1868〜UT-1872・UT-1875・UT-1876)。
+import { describe, expect, it } from 'vitest';
+import { encodeOverlapCache, decodeOverlapCache } from '../../src/reader/overlap-cache.ts';
+import { SparseCounts } from '../../src/reader/overlap-counts.ts';
+import { OverlapEngine, siteBoxOf, type OverlapDataset, type OverlapEngineOptions, type OverlapUpdate } from '../../src/reader/overlap-engine.ts';
+import type { OverlapGrid } from '../../src/shared/overlap-grid.ts';
+
+const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const grid: OverlapGrid = { origin: [0, 0, 0], interval: 1, dims: [8, 8, 8] };
+const source = { fileName: 'b.bundle', size: 1, serial: 'S' };
+const box = { min: [0, 0, 0] as const, max: [8, 8, 8] as const };
+const cell = (x: number, y: number, z: number) => x + y * 8 + z * 64;
+
+/** ノード名 → 点(n 個を同じ位置に)。 */
+type NodeSpec = Readonly<Record<string, readonly [number, number, number, number]>>;
+function dataset(position: number, nodes: NodeSpec, log: string[] = [], failOn: string | null = null, transform: { rotation?: number[]; translation?: number[] } = {}): OverlapDataset {
+  return {
+    position,
+    rotation: transform.rotation ?? IDENTITY,
+    translation: transform.translation ?? [0, 0, 0],
+    box,
+    nodes: Object.entries(nodes).map(([name, s]) => ({ name, points: s[3] })),
+    readPositions: async (name) => {
+      log.push(`${position}/${name}`);
+      if (name === failOn) throw new Error('読めない');
+      const s = nodes[name]!;
+      return Array.from({ length: s[3] * 3 }, (_, i) => s[i % 3]!);
+    },
+  };
+}
+
+function engine(datasets: readonly OverlapDataset[], over: Partial<OverlapEngineOptions> = {}) {
+  const updates: OverlapUpdate[] = [];
+  const writes = new Map<string, Uint8Array>();
+  const e = new OverlapEngine({
+    grid,
+    source,
+    datasets,
+    cachePath: null,
+    send: (u) => updates.push(u),
+    readFile: async () => {
+      throw new Error('無い');
+    },
+    writeFile: async (path, data) => void writes.set(path, data),
+    ...over,
+  });
+  return { e, updates, writes };
+}
+
+const winnerAt = (u: OverlapUpdate, c: number) => u.winners![c];
+
+describe('UT-1868 全データセットについて段 d を終えてから段 d+1 へ進み、段の終わりごとに送る', () => {
+  it('UT-1868 読む順と送る内容', async () => {
+    const log: string[] = [];
+    const a = dataset(0, { r: [1, 1, 1, 5], r0: [1, 1, 1, 5], r00: [1, 1, 1, 5] }, log);
+    const b = dataset(1, { r: [1, 1, 1, 4], r7: [7, 7, 7, 5] }, log);
+    const { e, updates } = engine([a, b]);
+    await e.run();
+    expect(log.slice(0, 2).sort()).toEqual(['0/r', '1/r']);
+    expect(log.slice(2, 4).sort()).toEqual(['0/r0', '1/r7']);
+    expect(log.slice(4)).toEqual(['0/r00']);
+    expect(updates.map((u) => [u.levelsDone, u.levelsTotal, u.counting, u.winners !== null])).toEqual([
+      [0, 3, true, true],
+      [1, 3, true, true],
+      [2, 3, true, true],
+      [3, 3, true, true],
+      [3, 3, false, false],
+    ]);
+    // 段 0 の後: (1,1,1) は 5 対 4 で位置 0。段 2 の後: 15 対 4。(7,7,7) は段 1 から位置 1。
+    expect(winnerAt(updates[0]!, cell(1, 1, 1))).toBe(0);
+    expect(winnerAt(updates[1]!, cell(1, 1, 1))).toBe(1);
+    expect(winnerAt(updates[1]!, cell(7, 7, 7))).toBe(0);
+    expect(winnerAt(updates[2]!, cell(7, 7, 7))).toBe(2);
+  });
+  it('UT-1868 サイトの変換を通して数え、範囲の外の点は数えない。点 0 のノードは読まない', async () => {
+    const log: string[] = [];
+    // z 軸まわり +90°(x → y、y → −x)と平行移動。
+    const a = dataset(0, { r: [2, 3, 1, 4], r0: [100, 0, 0, 4], r1: [0, 0, 0, 0] }, log, null, { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [5, 0, 0] });
+    const { e, updates } = engine([a]);
+    await e.run();
+    expect(log).toEqual(['0/r', '0/r0']);
+    expect(winnerAt(updates.at(-2)!, cell(2, 2, 1))).toBe(1);
+    expect(updates.at(-2)!.winners!.reduce((n, w) => n + (w === 0 ? 0 : 1), 0)).toBe(1);
+  });
+});
+
+describe('UT-1869 長い段では間隔おきに送り、終わった区画の格子だけ今の段まで数えた値で比べる', () => {
+  it('UT-1869 同じ段まで数えた値で比べる', async () => {
+    let now = 0;
+    // 段 1 に区画の違うノードを 3 つ。読むたびに 3 秒進む(5 秒おきに送る)。
+    const nodes = (near: number, far: number): NodeSpec => ({ r: [1, 1, 1, 5], r0: [1, 1, 1, near], r7: [7, 7, 7, far] });
+    const clock = (d: OverlapDataset): OverlapDataset => ({ ...d, readPositions: async (n) => { now += 3000; return d.readPositions(n); } });
+    const big: OverlapGrid = { origin: [0, 0, 0], interval: 1 / 4, dims: [32, 32, 32] };
+    const c = (x: number, y: number, z: number) => Math.floor(x * 4) + Math.floor(y * 4) * 32 + Math.floor(z * 4) * 1024;
+    // 根は同点。段 1 の箱 r0 と r7 は別の区画(1 区画 = 16 格子 = 4 m)。
+    const a = clock(dataset(0, nodes(9, 9)));
+    const b = clock(dataset(1, { r: [1, 1, 1, 5], r0: [1, 1, 1, 3], r7: [7, 7, 7, 3] }));
+    const { e, updates } = engine([a, b], { grid: big, now: () => now });
+    await e.run();
+    const level1 = updates.filter((u) => u.levelsDone === 1 && u.counting);
+    // 段の頭の 1 通 + 途中の通知(5 秒以上経つごと)。
+    expect(level1.length).toBeGreaterThanOrEqual(2);
+    // 途中の通知: 区画 r0 の 2 データセットは数え終え、r7 はまだ。r0 は 14 対 8 で位置 0、(1,1,1) は根で同点だったもの。
+    const middle = level1[1]!;
+    expect(winnerAt(middle, c(1, 1, 1))).toBe(1);
+    expect(winnerAt(middle, c(7, 7, 7))).toBe(0);
+    expect(winnerAt(updates.at(-2)!, c(7, 7, 7))).toBe(1);
+  });
+  it('UT-1869 同じ区画の片方だけ数えた時点ではその段の点数を比べない', async () => {
+    let now = 0;
+    const big: OverlapGrid = { origin: [0, 0, 0], interval: 1 / 4, dims: [32, 32, 32] };
+    const c = Math.floor(1 * 4) + Math.floor(1 * 4) * 32 + Math.floor(1 * 4) * 1024;
+    const slowFirst = (d: OverlapDataset): OverlapDataset => ({ ...d, readPositions: async (n) => { now += 6000; return d.readPositions(n); } });
+    // 根で位置 1 が 6 対 5 で勝つ。段 1 は位置 0 に 9、位置 1 に 0(ノードなし)… の代わりに両方 r0 を持つ。
+    const a = slowFirst(dataset(0, { r: [1, 1, 1, 5], r0: [1, 1, 1, 9] }));
+    const b = slowFirst(dataset(1, { r: [1, 1, 1, 6], r0: [1, 1, 1, 9] }));
+    const { e, updates } = engine([a, b], { grid: big, now: () => now });
+    await e.run();
+    const mid = updates.filter((u) => u.levelsDone === 1 && u.counting).slice(1);
+    // 位置 0 の r0 だけ数え終えた通知(14 対 6 にしない)と、両方数え終えた通知(14 対 15)のどちらも位置 1。
+    expect(mid.length).toBeGreaterThanOrEqual(1);
+    for (const u of mid) expect(winnerAt(u, c)).toBe(2);
+  });
+});
+
+describe('UT-1870 setHidden は読み直さず残りから選び直して送る', () => {
+  it('UT-1870 数え直さない', async () => {
+    const log: string[] = [];
+    const { e, updates } = engine([dataset(0, { r: [1, 1, 1, 9] }, log), dataset(1, { r: [1, 1, 1, 5] }, log)]);
+    await e.run();
+    expect(winnerAt(updates.at(-2)!, cell(1, 1, 1))).toBe(1);
+    const reads = log.length;
+    e.setHidden([0]);
+    expect(winnerAt(updates.at(-1)!, cell(1, 1, 1))).toBe(2);
+    e.setHidden([0, 1]);
+    expect(winnerAt(updates.at(-1)!, cell(1, 1, 1))).toBe(0);
+    e.setHidden([]);
+    expect(winnerAt(updates.at(-1)!, cell(1, 1, 1))).toBe(1);
+    expect(log.length).toBe(reads);
+    expect(updates.at(-1)!.counting).toBe(false);
+  });
+});
+
+describe('UT-1871 読めないノードが出たデータセットは候補から外し、残りのノードを読まず、保存にも含めない', () => {
+  it('UT-1871 外す', async () => {
+    const log: string[] = [];
+    const a = dataset(0, { r: [1, 1, 1, 9], r0: [1, 1, 1, 9], r00: [1, 1, 1, 9] }, log, 'r0');
+    const b = dataset(1, { r: [1, 1, 1, 5] }, log);
+    const { e, updates, writes } = engine([a, b]);
+    await e.run();
+    expect(log).not.toContain('0/r00');
+    expect(winnerAt(updates.at(-2)!, cell(1, 1, 1))).toBe(2);
+    expect(updates.at(-1)!.counting).toBe(false);
+    await e.save('/d/p.mask.json');
+    const got = decodeOverlapCache(writes.get('/d/p.overlap.bin')!, { source, grid, totalLevels: 3, positions: [1] });
+    expect(got?.datasets.map((d) => d.position)).toEqual([1]);
+  });
+});
+
+describe('UT-1872 stop の後は次のノードへ進まず、終わりの通知を出さない', () => {
+  it('UT-1872 中止', async () => {
+    const log: string[] = [];
+    let e: OverlapEngine;
+    const a = dataset(0, { r: [1, 1, 1, 5], r0: [1, 1, 1, 5], r1: [1, 1, 1, 5] }, log);
+    const stopping: OverlapDataset = { ...a, readPositions: async (n) => { const p = await a.readPositions(n); if (n === 'r0') e.stop(); return p; } };
+    const made = engine([stopping]);
+    e = made.e;
+    await e.run();
+    // 同じ段の次のノード r1 へ進まず、段を確定しない。
+    expect(log).toEqual(['0/r', '0/r0']);
+    expect(made.updates.map((u) => [u.levelsDone, u.counting])).toEqual([[0, true], [1, true]]);
+  });
+});
+
+/** 段 k まで数えた点数のキャッシュ。 */
+function cacheOf(level: number, totalLevels: number, counts: readonly (readonly [number, number])[]): Buffer {
+  const t = new SparseCounts();
+  for (const [c, n] of counts) t.add(c, n);
+  return encodeOverlapCache({ source, grid, level, totalLevels, datasets: [{ position: 0, counts: t }] });
+}
+
+describe('UT-1875 合うキャッシュは続きの段から数え、全段終わっていれば読まない。壊れたものは無視して最初から', () => {
+  const nodes: NodeSpec = { r: [1, 1, 1, 1], r0: [1, 1, 1, 1], r00: [2, 2, 2, 7] };
+  it('UT-1875 続きの段から', async () => {
+    const log: string[] = [];
+    const { e, updates } = engine([dataset(0, nodes, log)], { cachePath: '/d/p.overlap.bin', readFile: async () => cacheOf(1, 3, [[cell(1, 1, 1), 50]]) });
+    await e.run();
+    expect(log).toEqual(['0/r00']);
+    expect(updates[0]!.levelsDone).toBe(2);
+    expect(winnerAt(updates[0]!, cell(1, 1, 1))).toBe(1);
+    expect(winnerAt(updates.at(-2)!, cell(2, 2, 2))).toBe(1);
+  });
+  it('UT-1875 全段終わっていれば読まない', async () => {
+    const log: string[] = [];
+    const { e, updates } = engine([dataset(0, nodes, log)], { cachePath: '/d/p.overlap.bin', readFile: async () => cacheOf(2, 3, [[cell(1, 1, 1), 50]]) });
+    await e.run();
+    expect(log).toEqual([]);
+    expect(updates.map((u) => [u.levelsDone, u.counting, u.winners !== null])).toEqual([[3, true, true], [3, false, false]]);
+  });
+  for (const [label, read] of [['壊れたファイル', async () => Buffer.from('xx')], ['読めないファイル', async () => { throw new Error('無い'); }], ['段の数が違うファイル', async () => cacheOf(1, 9, [[0, 5]])]] as const) {
+    it(`UT-1875 ${label}は最初から`, async () => {
+      const log: string[] = [];
+      const { e, updates } = engine([dataset(0, nodes, log)], { cachePath: '/d/p.overlap.bin', readFile: read });
+      await e.run();
+      expect(log).toEqual(['0/r', '0/r0', '0/r00']);
+      expect(updates[0]!.levelsDone).toBe(0);
+    });
+  }
+});
+
+describe('UT-1876 save は数え終えた段までを書き、今の段の点数を含めない', () => {
+  it('UT-1876 途中の段は置かない', async () => {
+    let e: OverlapEngine;
+    const nodes: NodeSpec = { r: [1, 1, 1, 5], r0: [1, 1, 1, 7] };
+    const a = dataset(0, nodes);
+    let saved: Promise<void> | null = null;
+    const saving: OverlapDataset = { ...a, readPositions: async (n) => { const p = await a.readPositions(n); return p; } };
+    const made = engine([saving], { send: () => { saved ??= made.e.save('/d/p.mask.json'); } });
+    e = made.e;
+    // 始める前の通知で保存(数え終えた段なし)。
+    await e.run();
+    await saved;
+    const first = decodeOverlapCache(made.writes.get('/d/p.overlap.bin')!, { source, grid, totalLevels: 2, positions: [0] })!;
+    expect(first.level).toBe(-1);
+    await e.save('/d/p.mask.json');
+    const last = decodeOverlapCache(made.writes.get('/d/p.overlap.bin')!, { source, grid, totalLevels: 2, positions: [0] })!;
+    expect(last.level).toBe(1);
+    expect(last.datasets[0]!.counts.get(cell(1, 1, 1))).toBe(12);
+  });
+  it('UT-1876 段の途中の保存は前の段までの値', async () => {
+    const nodes: NodeSpec = { r: [1, 1, 1, 5], r0: [1, 1, 1, 7], r1: [1, 1, 1, 7] };
+    const a = dataset(0, nodes);
+    let e: OverlapEngine;
+    const saving: OverlapDataset = { ...a, readPositions: async (n) => { if (n === 'r1') await e.save('/d/p.mask.json'); return a.readPositions(n); } };
+    const made = engine([saving]);
+    e = made.e;
+    await e.run();
+    const got = decodeOverlapCache(made.writes.get('/d/p.overlap.bin')!, { source, grid, totalLevels: 2, positions: [0] })!;
+    expect(got.level).toBe(0);
+    expect(got.datasets[0]!.counts.get(cell(1, 1, 1))).toBe(5);
+  });
+});
+
+describe('UT-1860 siteBoxOf はデータセットの箱の 8 隅を変換した外接箱', () => {
+  it('UT-1860 回転と平行移動', () => {
+    expect(siteBoxOf({ min: [0, 0, 0], max: [1, 2, 3] }, [0, -1, 0, 1, 0, 0, 0, 0, 1], [10, 0, 0])).toEqual({ min: [8, 0, 0], max: [10, 1, 3] });
+  });
+});

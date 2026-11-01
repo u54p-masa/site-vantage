@@ -1,5 +1,5 @@
 // 床の点・押した点(詳細設計 §4.27・§4.35・機能設計 §2.18・§2.10.9)。押した位置から画面で 6 px 以内に描いている点のうち、奥行き(視線の方向の成分)が最も小さい点を取る。
-// クロップの箱の外の点(描いていない点)は拾わない。見るのは今描いているノードのうち、ノードの箱(の外接球)が押した画素の視線の円錐
+// クロップの箱の外の点と重なりの整理で消している点(描いていない点)は拾わない。見るのは今描いているノードのうち、ノードの箱(の外接球)が押した画素の視線の円錐
 // (オルソは半径 6 px × 画面の 1 px の長さの円柱)に交わるものだけ(交わらないノードの点は読まない)。
 import { Matrix4, OrthographicCamera, Vector3, type PerspectiveCamera } from 'three';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
@@ -18,6 +18,8 @@ export interface PickNode {
   readonly positions: ArrayLike<number>;
   /** クロップの箱の逆の変換(箱の外の点は描いていないので拾わない。§4.34)。 */
   readonly crop?: CropInverse | null;
+  /** 重なりの整理で出す点か(サイト座標。無ければ全部出す。§4.73)。 */
+  readonly keep?: ((x: number, y: number, z: number) => boolean) | null;
 }
 
 /**
@@ -44,10 +46,12 @@ export function pickFloorPoint(nodes: readonly PickNode[], camera: PerspectiveCa
   for (const node of nodes) {
     if (!mayEnter(node.box)) continue;
     const crop = node.crop ?? null;
+    const keep = node.keep ?? null;
     const pos = node.positions;
     for (let i = 0; i + 2 < pos.length; i += 3) {
       p.set((pos[i] as number) + node.offset[0], (pos[i + 1] as number) + node.offset[1], (pos[i + 2] as number) + node.offset[2]).applyMatrix4(node.matrix);
       if (crop !== null && !cropContains(crop, [p.x, p.y, p.z])) continue;
+      if (keep !== null && !keep(p.x, p.y, p.z)) continue;
       projected.copy(p).project(camera);
       if (projected.z < -1 || projected.z > 1) continue;
       const sx = ((projected.x + 1) / 2) * width;

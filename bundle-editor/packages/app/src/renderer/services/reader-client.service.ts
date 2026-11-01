@@ -1,5 +1,5 @@
 // 1 つの port の上の要求と応答(詳細設計 §4.22)。signal の中断で cancel を送り ABORTED で拒否する。port が閉じたら残りを INTERNAL で拒否する。
-import type { CountProgressMessage, FromReader, MaskServiceState, Op, OpTypes, Priority, ToReader } from '../../shared/protocol.ts';
+import type { CountProgressMessage, FromReader, MaskServiceState, Op, OpTypes, OverlapMessage, Priority, ToReader } from '../../shared/protocol.ts';
 import type { ProtocolError } from '../../shared/summary.ts';
 
 /** 読み取りプロセスが返したエラー。 */
@@ -44,6 +44,7 @@ export class ReaderClient {
   readonly #pending = new Map<number, Pending>();
   readonly #warningListeners = new Set<(warning: ProtocolError) => void>();
   readonly #serviceListeners = new Set<(state: MaskServiceState) => void>();
+  readonly #overlapListeners = new Set<(message: OverlapMessage) => void>();
   /** 最後に知らされたマスクのヘルパーの状態(まだ無ければ null)。 */
   #serviceState: MaskServiceState | null = null;
   #nextId = 1;
@@ -112,6 +113,12 @@ export class ReaderClient {
     return () => this.#serviceListeners.delete(listener);
   }
 
+  /** 重なりの整理の結果を受ける(§4.73)。解除の関数を返す。 */
+  onOverlap(listener: (message: OverlapMessage) => void): () => void {
+    this.#overlapListeners.add(listener);
+    return () => this.#overlapListeners.delete(listener);
+  }
+
   get maskServiceState(): MaskServiceState | null {
     return this.#serviceState;
   }
@@ -132,7 +139,7 @@ export class ReaderClient {
   }
 
   #receive(message: FromReader): void {
-    // 応答・進捗でないものを先に振り分ける(警告・ヘルパーの状態・数え上げの進み具合)。
+    // 応答・進捗でないものを先に振り分ける(警告・ヘルパーの状態・重なりの整理・数え上げの進み具合)。
     switch (message.t) {
       case 'warning':
         for (const l of this.#warningListeners) l({ code: message.code, params: message.params });
@@ -140,6 +147,9 @@ export class ReaderClient {
       case 'maskService':
         this.#serviceState = message.state;
         for (const l of this.#serviceListeners) l(message.state);
+        return;
+      case 'overlap':
+        for (const l of this.#overlapListeners) l(message);
         return;
       case 'countProgress':
         this.#pending.get(message.id)?.onCountProgress?.({ volumes: message.volumes });
