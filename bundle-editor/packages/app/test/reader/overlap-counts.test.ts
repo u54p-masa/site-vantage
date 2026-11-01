@@ -239,3 +239,39 @@ describe('UT-1893 勝者でなくても格子の点数がしきい値以上の�
     expect(WinnerTable.build([[1, 1], [2, 1]], [[1, [1]]]).equals(WinnerTable.build([[1, 1], [2, 1]], [[1, [2]]]))).toBe(false);
   });
 });
+
+describe('UT-1963 四角柱の格子では 1 m² 未満の勝者の塊を周りの勝者へ併合する', () => {
+  // 間隔 0.2 m(併合の上限は 25 本)。12 × 12 を位置 0 が勝ち、中に位置 1 が勝つ塊を置く。
+  const columns: OverlapGrid = { origin: [0, 0, 0], interval: 0.2, dims: [12, 12, 1], floors: [{ zMin: 0, zMax: 3, polygon: [] }] };
+  const decide = (island: readonly number[], under = true) => {
+    const base: Record<number, number> = {};
+    const other: Record<number, number> = {};
+    for (let c = 0; c < 144; c++) {
+      if (!island.includes(c)) base[c] = 10;
+      else if (under) base[c] = 2 + 1;
+      if (island.includes(c)) other[c] = 20;
+    }
+    return decideWinners(columns, [source(0, base), source(1, other)]);
+  };
+  const square = (x0: number, y0: number, w: number, h: number): number[] => {
+    const out: number[] = [];
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) out.push(x + y * 12);
+    return out;
+  };
+  it('UT-1963 小さな塊は周りへ替わる', () => {
+    const island = square(3, 3, 3, 3);
+    const t = decide(island);
+    expect(island.map((c) => t.get(c))).toEqual(island.map(() => 1));
+  });
+  it('UT-1963 周りの点が無い四角柱は替えない(穴を作らない)', () => {
+    const island = square(3, 3, 3, 3);
+    const t = decide(island, false);
+    expect(t.size).toBe(0);
+  });
+  it('UT-1963 25 本以上の塊は残す', () => {
+    // 角は多数決で先に周りへ替わる(49 − 4 = 45 本が残る)。
+    const island = square(2, 2, 7, 7);
+    const t = decide(island);
+    expect(island.filter((c) => t.get(c) === 2).length).toBe(45);
+  });
+});

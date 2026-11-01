@@ -6,6 +6,8 @@ import type { Box3 } from '../shared/node-box.ts';
 export const OVERLAP_MIN_POINTS = 3;
 /** 勝者でなくても、格子の点数がこの数以上のデータセットは消さない。既定は無限大で、勝者だけを出す。 */
 export const OVERLAP_KEEP_POINTS = Number.POSITIVE_INFINITY;
+/** 四角柱の格子で、周りへ併合する勝者の塊の面積の上限(m²。これ未満を併合する)。 */
+export const OVERLAP_MERGE_M2 = 1;
 /** 段の途中で揃いを見る区画の 1 辺(格子の数)。 */
 export const OVERLAP_BLOCK_CELLS = 16;
 
@@ -294,6 +296,7 @@ export function decideWinners(grid: OverlapGrid, sources: readonly OverlapSource
   for (let i = 0; i < keys.length; i++) if (keys[i] !== 0 && best[i]! < OVERLAP_MIN_POINTS) marks[i] = 0;
   const changes = smoothWinners(grid, work, new Map(sources.map((s) => [s.position + 1, s])));
   for (let i = 0; i < changes.length; i += 2) marks[changes[i]!] = changes[i + 1]!;
+  if (grid.floors !== undefined) mergeSmallPatches(grid, work, new Map(sources.map((s) => [s.position + 1, s])));
   // 勝者でなくても残す候補を数える。全部の候補が残る格子は消す点が無いので載せない(候補が 1 つの格子も同じ)。
   const isLoser = (at: number, mark: number): boolean => contested[at] === 1 && marks[at] !== 0 && marks[at] !== mark;
   for (const source of sources) {
@@ -378,6 +381,70 @@ function smoothWinners(grid: OverlapGrid, work: WinnerWork, byMark: ReadonlyMap<
     if (!tied && top !== self && byMark.get(top)!.get(cell) > 0) changes.push(at, top);
   }
   return changes;
+}
+
+/**
+ * 四角柱の格子で、同じ勝者がつながる塊(同じ階の上下左右)のうち OVERLAP_MERGE_M2 未満のものを、塊の外周に最も多く接する勝者へ替える。
+ * 替えるのは候補が 2 つ以上でその勝者の点がある四角柱だけ(点が無いと穴になる)。小さい塊から順に、替えた結果を見ながら 1 回ずつ見る。
+ */
+function mergeSmallPatches(grid: OverlapGrid, work: WinnerWork, byMark: ReadonlyMap<number, OverlapSource>): void {
+  const [nx, ny] = grid.dims;
+  const nxy = nx * ny;
+  const limit = Math.ceil(OVERLAP_MERGE_M2 / (grid.interval * grid.interval));
+  const { keys, marks, contested } = work;
+  const seen = new Uint8Array(keys.length);
+  const around = (cell: number, visit: (n: number) => void): void => {
+    const x = cell % nx;
+    const y = Math.floor(cell / nx) % ny;
+    if (x > 0) visit(cell - 1);
+    if (x < nx - 1) visit(cell + 1);
+    if (y > 0) visit(cell - nx);
+    if (y < ny - 1) visit(cell + nx);
+  };
+  const patches: number[][] = [];
+  for (let start = 0; start < keys.length; start++) {
+    if (keys[start] === 0 || seen[start] === 1 || marks[start] === 0) continue;
+    const mark = marks[start]!;
+    const patch = [keys[start]! - 1];
+    seen[start] = 1;
+    let whole = true;
+    for (let head = 0; head < patch.length; head++) {
+      around(patch[head]!, (n) => {
+        if (work.markAt(n) !== mark) return;
+        const at = work.at(n);
+        if (seen[at] === 1) return;
+        seen[at] = 1;
+        patch.push(n);
+      });
+      if (patch.length >= limit) whole = false;
+    }
+    if (whole) patches.push(patch);
+  }
+  patches.sort((a, b) => a.length - b.length);
+  const votes = new Map<number, number>();
+  for (const patch of patches) {
+    const mark = work.markAt(patch[0]!);
+    votes.clear();
+    for (const cell of patch) {
+      around(cell, (n) => {
+        const w = work.markAt(n);
+        if (w !== 0 && w !== mark) votes.set(w, (votes.get(w) ?? 0) + 1);
+      });
+    }
+    let top = 0;
+    let topVotes = 0;
+    for (const [w, v] of votes) {
+      if (v > topVotes || (v === topVotes && w < top)) {
+        top = w;
+        topVotes = v;
+      }
+    }
+    if (top === 0) continue;
+    for (const cell of patch) {
+      const at = work.at(cell);
+      if (contested[at] === 1 && byMark.get(top)!.get(cell) > 0) marks[at] = top;
+    }
+  }
 }
 
 /** 今の段のノードがまだ残っている区画(§4.73)。 */
