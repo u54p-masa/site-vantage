@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群表示のクロップと押した点: 初期の箱と出し入れ・逆の変換と内外・箱どうしの交わり・地図の外形・ハンドルの置き方と当たり・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer とハンドルの色 UT-812〜UT-829・UT-1050〜UT-1053・UT-1252 / UT-W280〜UT-W282。詳細設計 §2.16・§4.23・§4.24・§4.34・§4.35・§5.14・§5.31)。帯は UT-812〜UT-829・UT-1050〜UT-1054・UT-1252 / UT-W280〜UT-W289。
+# test-unit.yml の分割パーツ(点群表示のクロップと押した点: 初期の箱と出し入れ・逆の変換と内外・箱どうしの交わり・地図の外形・ハンドルの置き方と当たり・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer とハンドルの色 UT-812〜UT-829・UT-1050〜UT-1053・UT-1252 / UT-W280・UT-W281。詳細設計 §2.16・§4.23・§4.24・§4.34・§4.35・§5.14・§5.31)。帯は UT-812〜UT-829・UT-1050〜UT-1054・UT-1252 / UT-W280〜UT-W289。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 座標と向き・比較の許容・偽物の作り方は app-cloud-camera.yml と app-cloud-view.yml の冒頭と同じ。箱は「中心・大きさ (x, y, z)・回転」で書き、回転は Rz(θ) のように軸と角で書く(なしは単位の四元数)。
 # ハンドルの試験の画面への写像は、別に書かなければ上から −z を見るオルソ(1 px = 0.01 m、画面の右が +x・上が +y)で、光線はその画素を通る鉛直の直線。
@@ -220,16 +220,16 @@ cases:
 
   - id: UT-825
     type: blackbox
-    title: "点群表示のマーカーはクロップ中に footprint が箱の内側の地点に絞り、階の絞り込みと両方を当て、パノラマ表示のマーカーは絞らない"
+    title: "点群表示のマーカーはクロップ中に footprint が箱の内側の地点に絞り、階の絞り込みと両方を当て、パノラマ表示のマーカーはクロップでは絞らない"
     origin: agent
     status: active
     priority: normal
     target: "ViewController の点群表示のマーカーの絞り込み(クロップ)"
-    design_ref: "detailed-design.md §4.23、detailed-design.md §4.34、functional-design.md §2.11"
+    design_ref: "detailed-design.md §4.23、detailed-design.md §4.34、detailed-design.md §4.60、functional-design.md §2.11"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
-      UT-757 の地点と MarkerLayer。箱 中心 (0, 0, 1.5)・大きさ (2, 2, 1) で a. 点群表示・全階 b. 点群表示・F2。c. 箱を中心 (5, 0, 4) に動かして F2 d. パノラマ表示・箱あり・markers の応答 {P1}
+      UT-757 の地点と MarkerLayer。箱 中心 (0, 0, 1.5)・大きさ (2, 2, 1) で a. 点群表示・全階 b. 点群表示・選択の階 [F2]。c. 箱を中心 (5, 0, 4) に動かして [F2] d. パノラマ表示・全階・c の箱あり・markers の応答 {P1}(箱の外)
     expected: |-
       1. 渡す地点の集合は a {P0, P1}・b {}・c {P2}・d {P1}。
 
@@ -276,11 +276,11 @@ cases:
     status: active
     priority: normal
     target: "renderer/map/map-renderer.ts のクロップの外形"
-    design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
+    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、functional-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
     implemented: true
     input: |-
-      呼び出しを記録する偽の 2D context。a. 点群表示・箱(UT-815 の a)・表示中の階 F2(箱は F1 の高さ) b. 点群表示・箱なし c. パノラマ表示・箱あり
+      呼び出しを記録する偽の 2D context。a. 点群表示・箱(UT-815 の a)・floorLayers が F2 の 1 項目(箱は F1 の高さ) b. 点群表示・箱なし c. パノラマ表示・箱あり
     expected: |-
       1. a の描く順は地図・階の輪郭・外形・マーカー・扇で、外形は cropOutline の 4 点を画面に写した閉じた線、色は CROP_COLOR。
       2. b・c は外形を描かない。
@@ -415,19 +415,3 @@ cases:
       1. a は 3 本の円弧の象限がどれもカメラのある側の符号の 2 軸の間。
       2. b の z の円弧の両端は中心から (0.4949747, 0.4949747, 0) と (0.4949747, −0.4949747, 0)(局所の +x と −y。世界の軸で決めると外れる)。
       3. c は null でなく、2 つのどちらか 1 つ(同じ入力で毎回同じもの)。
-
-  - id: UT-W282
-    type: whitebox
-    title: "LodSelector は階の範囲とクロップの箱を両方当て、どちらか一方に交わらないノードを選ばない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/view の LodSelector の階の範囲とクロップの箱の重ね"
-    design_ref: "detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
-    implemented: true
-    input: |-
-      UT-822 のノード(z は r [0, 8]・r0 [0, 4]・r00 [0, 2]・r7 [4, 8]・r70 [4, 6])。a. 範囲 [0, 4)・箱は UT-822 の b b. 範囲 [0, 8)・箱は UT-822 の c c. 範囲 [4.001, 8)・箱なし
-    expected: |-
-      1. a は r だけ(r7 は箱に交わるが範囲に交わらない)。
-      2. b は {r, r0, r00}。c は r0 と r00 を含まない。

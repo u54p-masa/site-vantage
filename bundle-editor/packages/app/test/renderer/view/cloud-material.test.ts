@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { CLOUD_COLOR_MODE, CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor } from '../../../src/renderer/view/cloud-material.ts';
 import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from '../../../src/renderer/view/point-size.ts';
 
-const SHARED = ['uZMin', 'uZMax', 'uClip', 'uAdaptive', 'uFixedPx', 'uProjScale', 'uMinPx', 'uMaxPx', 'uPixelRatio'] as const;
+const SHARED = ['uAdaptive', 'uFixedPx', 'uProjScale', 'uMinPx', 'uMaxPx', 'uPixelRatio'] as const;
 
-describe('UT-761 点の材質はノードごとに作り、共有の uniform は全材質で同じ参照・点の間隔 s だけ材質ごと、頂点シェーダは modelMatrix を当てた z が下端以上・上端未満の点だけを描く', () => {
+describe('UT-761 点の材質はノードごとに作り、共有の uniform は全材質で同じ参照・点の間隔 s だけ材質ごとで、階の範囲の uniform を持たない', () => {
   it('UT-761 a・b', () => {
     const shared = createSharedUniforms();
     const mats = [0.5, 0.25, 0.125].map((s) => createCloudMaterial(shared, s, [1, 1, 1]));
@@ -15,19 +15,17 @@ describe('UT-761 点の材質はノードごとに作り、共有の uniform は
     expect(new Set(mats.map((m) => m.vertexShader)).size).toBe(1);
     expect([shared.uMinPx.value, shared.uMaxPx.value]).toEqual([ADAPTIVE_MIN_PX, ADAPTIVE_MAX_PX]);
     const before = [...mats];
-    shared.uClip.value = true;
-    shared.uZMin.value = 3;
-    shared.uZMax.value = 6;
     shared.uAdaptive.value = true;
-    for (const m of mats) expect([m.uniforms['uClip']!.value, m.uniforms['uZMin']!.value, m.uniforms['uZMax']!.value, m.uniforms['uAdaptive']!.value]).toEqual([true, 3, 6, true]);
+    shared.uFixedPx.value = 4;
+    for (const m of mats) expect([m.uniforms['uAdaptive']!.value, m.uniforms['uFixedPx']!.value]).toEqual([true, 4]);
+    for (const name of ['uZMin', 'uZMax', 'uClip']) for (const m of mats) expect(name in m.uniforms).toBe(false);
     expect(mats.every((m, i) => m === before[i])).toBe(true);
   });
 
   it('UT-761 c 頂点シェーダの原文', () => {
     const src = CLOUD_VERTEX_SHADER.replace(/\s+/g, ' ');
     expect(src).toContain('vec4 world = modelMatrix * vec4(position, 1.0);');
-    // 下端以上・上端未満を残す(外を描かない)。
-    expect(src).toContain('bool outside = uClip && (world.z < uZMin || world.z >= uZMax);');
+    for (const word of ['uZMin', 'uZMax', 'uClip']) expect(src).not.toContain(word);
     expect(src).toContain('float depth = uOrtho ? 1.0 : -mv.z;');
     expect(src).toContain('float px = uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;');
     expect(src).toContain('gl_PointSize = px * uPixelRatio;');

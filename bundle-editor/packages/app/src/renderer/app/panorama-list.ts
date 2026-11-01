@@ -67,7 +67,7 @@ export class PanoramaList {
   readonly dataset = input<number | null>(null);
   protected readonly isRowDimmed = isRowDimmed;
   /** フロアセレクタの選択(全階は null)。 */
-  protected readonly floor = computed(() => this.#floors.selected());
+  protected readonly floor = computed(() => this.#floors.selectedFloors());
   /** 効くマスクのある地点の「● N」(機能設計 §2.22)。 */
   protected readonly marks = computed(() => {
     const value = this.#edit.value();

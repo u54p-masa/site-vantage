@@ -133,7 +133,7 @@ export class DatasetList {
   /** 色を選ぶ枠(開いた要約・位置・見本。同時に開くのは 1 つ)。 */
   readonly #picker = signal<{ readonly source: unknown; readonly position: number; readonly anchor: HTMLElement } | null>(null);
   /** フロアセレクタの選択(全階は null)。 */
-  protected readonly floor = computed(() => this.#floors.selected());
+  protected readonly floor = computed(() => this.#floors.selectedFloors());
   /** 行を薄くするデータセット。 */
   protected readonly offFloor = computed(() => {
     const summary = this.#session.summary();

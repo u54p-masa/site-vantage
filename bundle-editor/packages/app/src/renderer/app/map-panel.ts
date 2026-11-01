@@ -1,16 +1,17 @@
-// 2D 地図(機能設計 §2.13・詳細設計 §4.24・§5.16)。表示中の階は FloorService の displayFloor で、地図に階の切り替えは置かない。
-// 素材は表示中の階のサイト地図(maps-<階>.nvr。諦めていなければ)、無ければその階に置く占有図、どちらも無ければマーカーと階の輪郭だけ。
+// 2D 地図(機能設計 §2.13・詳細設計 §4.24・§4.62・§5.16)。表示中の階は FloorService の displayFloors で、地図に階の切り替えは置かない。
+// 素材は表示中の階ごとにサイト地図(maps-<階>.nvr。諦めていなければ)、無ければその階に置く占有図、どちらも無ければマーカーと階の輪郭だけ。
 // ボリュームは EditStore の値(ドラッグ中は今の形に差し替え)と選択から、表示中の階と重なるものを重ねる(詳細設計 §4.58)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
+import { floorLabel, floorRangeOf } from '../../shared/floors.ts';
 import { APP_WARNING_CODES } from '../../shared/protocol.ts';
 import { parseQuadtree, type QuadNode } from '../../shared/site-map.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
-import { MapModel, hitMarker, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp } from '../map/map-model.ts';
-import { MapRenderer, type SiteTileDraw } from '../map/map-renderer.ts';
+import { MapModel, hitMarker, type MapBounds, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp } from '../map/map-model.ts';
+import { MapRenderer, type MapFloorLayer, type SiteTileDraw } from '../map/map-renderer.ts';
 import { mapVolumeFigures, type MapVolumeFigure } from '../map/map-volumes.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import type { Volume } from '@bundle-editor/core/geometry';
-import { SiteMapLayer } from '../map/site-map-layer.ts';
+import { SiteMapLayer, type SiteMapWant } from '../map/site-map-layer.ts';
 import { byDistance, chooseLevel, drawPlan, tilePlacement, treeBounds, visibleTargets } from '../map/site-map-plan.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { FloorService } from '../services/floor.service.ts';
@@ -89,7 +90,10 @@ export class MapPanel implements OnDestroy {
       isAborted,
       changed: () => this.#redraw(),
       gaveUp: (floor) => this.#onGiveUp(floor),
-      floorName: (floor) => this.session.summary()?.floors[floor]?.name ?? String(floor),
+      floorName: (floor) => {
+        const f = this.session.summary()?.floors[floor];
+        return f === undefined ? String(floor) : floorLabel(f);
+      },
       addWarning: (warning) => this.session.addWarning(warning),
     });
     afterNextRender(() => {
@@ -109,12 +113,13 @@ export class MapPanel implements OnDestroy {
       const summary = this.session.summary();
       untracked(() => this.#onSummary(summary));
     });
-    // 表示中の階が変わったら(フロアセレクタ・全階での地点の移動)、その階の地図とマーカーが全部入る大きさにする(§5.16)。
+    // 表示中の階名が変わったら(フロアセレクタ・全階での地点の移動)、その名の階すべての地図とマーカーが全部入る大きさにする。
+    // 同じ名の階の中の移動では配列の同一性が変わらない(§5.46)。
     effect(() => {
-      const floor = this.#floors.displayFloor();
+      const floors = this.#floors.displayFloors();
       untracked(() => {
-        if (floor === this.#model.floor) return;
-        this.#applyFloor(floor);
+        if (floors === this.#model.displayFloors) return;
+        this.#applyFloors(floors);
         this.#model.fit();
         this.#redraw();
       });
@@ -154,10 +159,8 @@ export class MapPanel implements OnDestroy {
     if (value === null) return [];
     const drag = this.#edit.drag();
     const volumes = value.volumes.map((v) => (drag !== null && drag.id === v.id ? (drag.current as Volume) : v));
-    const index = this.#model.floor;
-    const floor = index === null ? null : (this.session.summary()?.floors[index] ?? null);
     try {
-      return mapVolumeFigures(volumes, floor === null ? null : { zMin: floor.zMin, zMax: floor.zMax }, this.#edit.selection()?.id ?? null);
+      return mapVolumeFigures(volumes, floorRangeOf(this.session.summary()?.floors ?? [], this.#model.displayFloors), this.#edit.selection()?.id ?? null);
     } catch {
       // 面の無い垂直のボリューム(検査を通った値では起きない)は描かない。
       return [];
@@ -175,7 +178,7 @@ export class MapPanel implements OnDestroy {
       if (f.siteMap !== null) this.#quads.set(i, parseQuadtree(f.siteMap.quadtree, f.siteMap.depth)!);
     }
     this.#model.setSummary(summary);
-    this.#applyFloor(untracked(() => this.#floors.displayFloor()));
+    this.#applyFloors(untracked(() => this.#floors.displayFloors()));
     this.#model.fit();
     this.#redraw();
     ++this.#loadToken;
@@ -184,13 +187,18 @@ export class MapPanel implements OnDestroy {
     for (const dataset of initialOccupancy(summary)) this.#loadOccupancy(summary, dataset);
   }
 
-  /** 表示中の階と素材(サイト地図か占有図)を決める。 */
-  #applyFloor(floor: number | null): void {
-    this.#model.setDisplayFloor(floor);
+  /** 表示中の階と、階ごとの素材(サイト地図か占有図)を決める。 */
+  #applyFloors(floors: readonly number[] | null): void {
+    this.#model.setDisplayFloors(floors);
     const summary = this.session.summary();
-    const useSite = summary !== null && floor !== null && mapSource(summary, floor, (f) => this.#layer.isGivenUp(f)).kind === 'site';
-    // サイト地図を出す階は要約の siteMap を持ち、その四分木は #onSummary で読んである。
-    this.#model.setSiteMapBounds(useSite ? treeBounds(summary.floors[floor]!.siteMap!, this.#quads.get(floor)!) : null);
+    const bounds = new Map<number, MapBounds>();
+    for (const floor of floors ?? []) {
+      if (summary === null || mapSource(summary, floor, (f) => this.#layer.isGivenUp(f)).kind !== 'site') continue;
+      // サイト地図を出す階は要約の siteMap を持ち、その四分木は #onSummary で読んである。
+      const tree = treeBounds(summary.floors[floor]!.siteMap!, this.#quads.get(floor)!);
+      if (tree !== null) bounds.set(floor, tree);
+    }
+    this.#model.setSiteMapBounds(bounds);
   }
 
   #loadOccupancy(summary: BundleSummary, dataset: number): void {
@@ -236,23 +244,37 @@ export class MapPanel implements OnDestroy {
     const summary = this.session.summary();
     if (summary === null) return;
     for (const dataset of occupancyOnGiveUp(summary, floor)) this.#loadOccupancy(summary, dataset);
-    if (this.#model.floor === floor) this.#applyFloor(floor);
+    const floors = this.#model.displayFloors;
+    if (floors?.includes(floor) === true) this.#applyFloors(floors);
     this.#redraw();
   }
 
-  /** 描くサイト地図のタイルを決め、足りないものを求める。サイト地図を出さないなら null。 */
-  #siteTargets(): { readonly floor: number; readonly targets: readonly number[] } | null {
-    const floor = this.#model.floor;
-    const info = floor === null ? null : (this.session.summary()?.floors[floor]?.siteMap ?? null);
-    const quad = floor === null ? undefined : this.#quads.get(floor);
-    if (!this.#model.usesSiteMap || floor === null || info === null || quad === undefined) {
-      this.#layer.want(null, []);
-      return null;
+  /** サイト地図の階ごとに段(階ごとに違う)と描くタイルを決め、足りないものをまとめて求める。返すのは階の位置 → 描く対象。 */
+  #siteTargets(): ReadonlyMap<number, readonly number[]> {
+    const targets = new Map<number, readonly number[]>();
+    const wants: SiteMapWant[] = [];
+    const summary = this.session.summary();
+    for (const floor of this.#model.displayFloors ?? []) {
+      const info = summary?.floors[floor]?.siteMap ?? null;
+      const quad = this.#quads.get(floor);
+      if (!this.#model.usesSiteMap(floor) || info === null || quad === undefined) continue;
+      const level = chooseLevel(info, this.#model.scale);
+      const visible = visibleTargets(info, quad, level, this.#model.screenCorners());
+      targets.set(floor, visible);
+      wants.push({ floor, nodes: byDistance(info, quad, visible, [this.#model.centerX, this.#model.centerY]) });
     }
-    const level = chooseLevel(info, this.#model.scale);
-    const targets = visibleTargets(info, quad, level, this.#model.screenCorners());
-    this.#layer.want(floor, byDistance(info, quad, targets, [this.#model.centerX, this.#model.centerY]));
-    return { floor, targets };
+    this.#layer.want(wants);
+    return targets;
+  }
+
+  /** 表示中の階の順に、階ごとの描き方を決める(階の無い bundle は階が null の 1 項目)。 */
+  #floorLayers(site: ReadonlyMap<number, readonly number[]>): MapFloorLayer[] {
+    const floors = this.#model.displayFloors;
+    if (floors === null) return [{ floor: null, siteTiles: null }];
+    return floors.map((floor) => {
+      const targets = site.get(floor);
+      return { floor, siteTiles: targets === undefined ? null : this.#siteTiles(floor, targets) };
+    });
   }
 
   #redraw(): void {
@@ -262,15 +284,15 @@ export class MapPanel implements OnDestroy {
     this.#renderer.request(this.#model, () => {
       const current = this.#nav.current();
       const p = summary?.panoramas.find((x) => x.key === current);
-      const floorIndex = this.#model.floor;
-      const polygons = summary === null ? [] : summary.floors.filter((_, i) => floorIndex === null || i === floorIndex).map((f) => f.polygon);
+      const shownFloors = this.#model.displayFloors;
+      const polygons = summary === null ? [] : summary.floors.filter((_, i) => shownFloors === null || shownFloors.includes(i)).map((f) => f.polygon);
       const cam = this.#nav.cameraPosition();
       const crop = this.#cloudView.crop();
       const fanAt = this.#nav.mode() === 'cloud' ? cam : p === undefined ? null : p.footprint;
       const fanShown = fanAt !== null && this.#model.fanVisible(fanAt[2]);
       return {
         bitmaps: this.#bitmaps,
-        siteTiles: site === null ? null : this.#siteTiles(site.floor, site.targets),
+        floorLayers: this.#floorLayers(site),
         panoramas: summary?.panoramas ?? [],
         polygons,
         current: this.#nav.mode() === 'pano' ? current : null,

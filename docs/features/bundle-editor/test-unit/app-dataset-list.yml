@@ -29,7 +29,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
-      要約 S(データセット 0・1・2、地点 0/00000 F1・1/00000 F1・1/00001 F2・2/00000 F2)、今の地点 1/00000。[chosen, currentDataset] を読む: a. 作った直後 b. choose(2) c. 今の地点を 1/00001 にする d. choose(0) の後に要約を作り直す e. 今の地点を null にする。f. 階の選択を F2・全階にして offFloor を読む。g. 作り直して effect を流した後に choose(2) → 今の地点 1/00001 → effect → 今の地点 1/00000 → effect
+      要約 S(データセット 0・1・2、地点 0/00000 F1・1/00000 F1・1/00001 F2・2/00000 F2)、今の地点 1/00000。[chosen, currentDataset] を読む: a. 作った直後 b. choose(2) c. 今の地点を 1/00001 にする d. choose(0) の後に要約を作り直す e. 今の地点を null にする。f. 選択の階(selectedFloors)を [F2]・null にして offFloor を読む。g. 作り直して effect を流した後に choose(2) → 今の地点 1/00001 → effect → 今の地点 1/00000 → effect
     expected: |-
       1. a〜e は [1, 1]・[2, 1]・[1, 1]・[1, 1]・[0, null]。
       2. f は F2 で {0}、全階で {}。
@@ -81,7 +81,7 @@ cases:
     input: |-
       panorama-list.ts の原文を読む: a. pano-<鍵> の行の開きタグ b. mark-<鍵>・添え書き・見出し pano-list-title c. effect
     expected: |-
-      1. a は data-key(鍵)・[class.selected](鍵 = 今の地点)・[class.gray](hidden か nvr なし)・[class.dim](isRowDimmed(floor(), p.floor))・[disabled](nvr なし)・(click) nav.moveTo(p.key) を持つ。
+      1. a は data-key(鍵)・[class.selected](鍵 = 今の地点)・[class.gray](hidden か nvr なし)・[class.dim](FloorService の selectedFloors() と p.floor を isRowDimmed に渡す)・[disabled](nvr なし)・(click) nav.moveTo(p.key) を持つ。
       2. b の「● N」は maskList.mark、添え書きは list.hidden・list.noImage、見出しは list.panoramasOf に表示名を差し込む。
       3. c は今の地点と dataset() を読み、requestAnimationFrame の中で今の地点の行があれば scrollIntoView(nearest)、無ければ scrollTop を 0 にする。
 

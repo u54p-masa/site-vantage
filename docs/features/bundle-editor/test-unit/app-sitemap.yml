@@ -211,11 +211,11 @@ cases:
     status: active
     priority: high
     target: "renderer/map/site-map-layer.ts の SiteMapLayer の要求"
-    design_ref: "detailed-design.md §4.24、detailed-design.md §5.16"
+    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16"
     spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
-      depth 3・quadtree "F" + "FFFF" + "F" × 16(段 3 に一辺 1 m のタイル 64 枚、offset (0, 0)・tile_size 8)の階を表示中にし、段 3・範囲 [−10, 10]² で描き直す。偽の ReaderClient は応答を試験が出し、偽の createImageBitmap は成功する。a. 最初の描き直し b. 応答の前にもう 1 度描き直す c. 1 本目に応答してから描き直す d. 2 本目に応答してから描き直す
+      depth 3・quadtree "F" + "FFFF" + "F" × 16(段 3 に一辺 1 m のタイル 64 枚、offset (0, 0)・tile_size 8)の 1 階を、段 3・範囲 [−10, 10]² の対象で want に渡す(以下「描き直す」は同じ組で want を呼ぶ)。偽の ReaderClient は応答を試験が出し、偽の createImageBitmap は成功する。a. 最初の描き直し b. 応答の前にもう 1 度描き直す c. 1 本目に応答してから描き直す d. 2 本目に応答してから描き直す
     expected: |-
       1. a の siteMapTiles は 1 本で、ノードは 32 個。タイルの中心が範囲の中心から √34 / 2 m 以内のものと完全一致し、近い順に並ぶ。
       2. b は siteMapTiles を送らない。c は残りの 32 ノードの 1 本を送る。d は何も送らない。
@@ -231,7 +231,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
-      木 T の階 F1(表示名 9FL)を表示中にして段 2 で描き直す。a. siteMapTiles を NVR_HASH で失敗させ、続けて 2 回描き直す b. 新しい層で siteMapTiles を ABORTED で失敗させてから描き直す c. 新しい層で n3・n2 の復号を両方失敗させ、n0 は成功させてから、段 0 と段 2 で描き直す
+      木 T の階 F1(floorLabel は 9FL)を段 2 の対象で want に渡す(以下「描き直す」は want を呼ぶ)。a. siteMapTiles を NVR_HASH で失敗させ、続けて 2 回描き直す b. 新しい層で siteMapTiles を ABORTED で失敗させてから描き直す c. 新しい層で n3・n2 の復号を両方失敗させ、n0 は成功させてから、段 0 と段 2 で描き直す
     expected: |-
       1. a は F1 を諦めた状態になり、警告の一覧に SITE_MAP_UNREADABLE(floor 9FL・code NVR_HASH)がちょうど 1 件足される。以後 F1 の siteMapTiles を送らない。
       2. b は諦めず、警告を足さず、描き直しで同じノードを求め直す。
@@ -239,16 +239,16 @@ cases:
 
   - id: UT-744
     type: blackbox
-    title: "2D 地図の素材は、表示中の階が諦めていないサイト地図を持てばサイト地図、そうでなければその階に置く占有図で、占有図は使えない階の分だけ求める"
+    title: "2D 地図の素材は 1 階ごとに、諦めていないサイト地図を持てばサイト地図、そうでなければその階に置く占有図で、占有図は使えない階の分だけ求める"
     origin: agent
     status: active
     priority: high
     target: "renderer/map の素材の選び方・占有図を求めるデータセット・サイト地図の階の floorBounds"
-    design_ref: "detailed-design.md §4.24、detailed-design.md §5.16、functional-design.md §2.13"
+    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16、functional-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
-      階 F1(siteMap あり・木 T)・F2(siteMap あり)・F3(siteMap null)。地図を持つデータセット D0(mapFloor F1)・D1(F3)・D3(F1)と、地図の無い D2(F2)。a. 最初に mapAssets を求めるデータセット b. F1 を諦めた後に足して求めるデータセット c. 表示中の階 F1・F3・F2 と、F1 を諦めた後の F1、F2 を諦めた後の F2 の素材 d. 階の無い要約(表示中の階 null)の素材 e. 表示中の階 F1 で、F1 の地点 (10, 0)・F2 の地点 (20, 0) を持つ要約の表示の範囲
+      階 F1(siteMap あり・木 T)・F2(siteMap あり)・F3(siteMap null)。地図を持つデータセット D0(mapFloor F1)・D1(F3)・D3(F1)と、地図の無い D2(F2)。a. 最初に mapAssets を求めるデータセット b. F1 を諦めた後に足して求めるデータセット c. 階 F1・F3・F2 と、F1 を諦めた後の F1、F2 を諦めた後の F2 の素材 d. 階の無い要約(表示中の階 null)の素材 e. 表示中の階 [F1] で F1 のサイト地図の範囲を渡し、F1 の地点 (10, 0)・F2 の地点 (20, 0) を持つ要約の表示の範囲
     expected: |-
       1. a は {D1}、b は {D0, D3}。
       2. c は順に サイト地図・占有図 {D1}・サイト地図・占有図 {D0, D3}・マーカーと輪郭だけ。サイト地図と占有図を同時に選ばない。
@@ -266,7 +266,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
     implemented: true
     input: |-
-      サイト地図を持つ階 A・B・C と、corrupt 'hash' の nvr の階 X の bundle で、nvr の解凍の回数を数える。a. A・B・A・C・B の順に siteMapTiles を 1 つずつ待って送る b. 新しいプロセスで A を同時に 2 回 c. X を 2 回続けて
+      サイト地図を持つ階 A・B・C(階名はすべて別で、保持の数は 2)と、corrupt 'hash' の nvr の階 X の bundle で、nvr の解凍の回数を数える。a. A・B・A・C・B の順に siteMapTiles を 1 つずつ待って送る b. 新しいプロセスで A を同時に 2 回 c. X を 2 回続けて
     expected: |-
       1. a の解凍は A 1 回・B 2 回・C 1 回(C を足したときに捨てたのは最後に使った時刻の古い B)。
       2. b の解凍は 1 回で、2 つとも ok。
@@ -289,16 +289,16 @@ cases:
 
   - id: UT-W232
     type: whitebox
-    title: "SiteMapLayer は ImageBitmap を最近に使った 256 枚まで持って追い出すときに close し、表示中の階が変わったらその階でない要求を取り消す"
+    title: "SiteMapLayer は ImageBitmap を最近に使った 256 枚まで持って追い出すときに close し、走っている要求の階が want の配列から外れたら取り消す"
     origin: agent
     status: active
     priority: normal
     target: "renderer/map/site-map-layer.ts の持ち方と取り消し"
-    design_ref: "detailed-design.md §4.24"
+    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62"
     spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
-      偽の createImageBitmap は close を数える偽の ImageBitmap を返す。a. 257 ノードの画像をこの順に受け、最初のノードを描き直しの対象にする b. 階 F1 の siteMapTiles が応答待ちのまま、表示中の階を F2 にして描き直す c. a の後に層を片付ける
+      偽の createImageBitmap は close を数える偽の ImageBitmap を返す。a. 257 ノードの画像をこの順に受け、最初のノードを描き直しの対象にする b. 階 F1 の siteMapTiles が応答待ちのまま、F2 だけの組で want を呼ぶ c. a の後に層を片付ける
     expected: |-
       1. a で close されたのは最初のノードの画像の 1 枚だけで、次の描き直しでそのノードを求め直す。
       2. b は F1 の要求を取り消し(signal が中断され)、F2 の siteMapTiles を送る。
@@ -331,22 +331,22 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
     implemented: true
     input: |-
-      読み込みの関数を試験が決める SiteMapStore で、階 0 の読み込みを応答待ちにしたまま階 1・2 を読み込み(階 0 は追い出される)、a. 階 0 の読み込みを失敗させる b. 続けて階 1・2 を求める
+      読み込みの関数を試験が決める、保持の数 2 の SiteMapStore で、階 0 の読み込みを応答待ちにしたまま階 1・2 を読み込み(階 0 は追い出される)、a. 階 0 の読み込みを失敗させる b. 続けて階 1・2 を求める
     expected: |-
       1. a の階 0 の Promise は失敗で終わる。
       2. b は階 1・2 を読み直さず、読み込みの関数を呼んだ順は 0・1・2 と完全一致する。
 
   - id: UT-745
     type: blackbox
-    title: "2D 地図の扇は、扇の位置の高さの階が表示中の階のときだけ出す(表示中の階が null なら出す)"
+    title: "2D 地図の扇は、扇の位置の高さの階が表示中の階のどれかのときだけ出す(表示中の階が null なら出す)"
     origin: agent
     status: active
     priority: normal
     target: "renderer/map の MapModel の扇を出す判定"
-    design_ref: "detailed-design.md §4.24"
+    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
-      階 F1 [0, 3)・F2 [3, 6)。表示中の階 F1 で、扇の位置の z を a. 0 b. 2.999 c. 3 d. −5 にする。e. 表示中の階 null(階の無い要約)で z 3
+      階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9)。表示中の階 [F1] で、扇の位置の z を a. 0 b. 2.999 c. 3 d. −5 にする。e. 表示中の階 null(階の無い要約)で z 3。表示中の階 [F1, F3] で f. z 7 g. z 4
     expected: |-
-      1. 扇を出す集合が a・b・d・e と完全一致する(c は F2。d はどの階にも入らず最も近い F1)。
+      1. 扇を出す集合が a・b・d・e・f と完全一致する(c は F2。d はどの階にも入らず最も近い F1。g は F2)。

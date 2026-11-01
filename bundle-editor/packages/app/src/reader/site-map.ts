@@ -1,5 +1,5 @@
 // サイト地図の諸元と階との対応(詳細設計 §2.9・§4.21)。info.xml は依存を足さず要素ごとに中身を取り出して読み、
-// SiteMapStore が階ごとの nvr を解凍して分けたエントリを控える(最近に使った 2 階まで)。
+// SiteMapStore が階ごとの nvr を解凍して分けたエントリを控える(保持の数は §4.61)。
 import { NvrArchive, type Bundle, type ZipEntry } from '@bundle-editor/core';
 import { APP_ERROR_CODES, APP_WARNING_CODES } from '../shared/protocol.ts';
 import { parseQuadtree, type SiteMapInfo } from '../shared/site-map.ts';
@@ -167,8 +167,15 @@ export async function readSiteMaps(bundle: Bundle, floors: readonly SiteModelFlo
 /** 控える階の数(機能設計 §4.10)。 */
 export const SITE_MAP_CACHE_SIZE = 2;
 
+/** 保持の数: サイト地図を持つ階を階名でまとめた最大の数と SITE_MAP_CACHE_SIZE の多い方(同じ名の階どうしで追い出し合わないため。§4.61)。 */
+export function siteMapCacheSize(floors: readonly { readonly name: string; readonly siteMap: unknown }[]): number {
+  const counts = new Map<string, number>();
+  for (const f of floors) if (f.siteMap !== null) counts.set(f.name, (counts.get(f.name) ?? 0) + 1);
+  return Math.max(SITE_MAP_CACHE_SIZE, ...counts.values());
+}
+
 /**
- * 階の位置から、解凍して NvrArchive.parseContainer で分けたエントリの配列(最近に使った 2 階まで)。
+ * 階の位置から、解凍して NvrArchive.parseContainer で分けたエントリの配列(最近に使った階を保持の数まで)。
  * 読み込み中の Promise を共有し、失敗は控えない(その階の後の要求も同じ失敗になる)。
  */
 export class SiteMapStore {

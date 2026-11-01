@@ -58,19 +58,19 @@ cases:
 
   - id: UT-453
     type: blackbox
-    title: "site_model.json を深さ優先で辿り、範囲を持つ FLOOR だけを階にし、建物が 2 つ以上なら「建物名 / 階名」と名付け、階との対応に使う hash を保つ"
+    title: "site_model.json を深さ優先で辿り、範囲を持つ FLOOR だけを階にし、name は階名だけで、建物が 2 つ以上なら building に建物名を持ち、階との対応に使う hash を保つ"
     origin: agent
     status: active
     priority: normal
     target: "reader/site-model.ts"
-    design_ref: "detailed-design.md §2.9"
+    design_ref: "detailed-design.md §2.9、detailed-design.md §2.23、detailed-design.md §2.8"
     spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
     implemented: true
     input: |-
       makeSiteModel で a. 建物 B1 の下に 2F [3, 6)(scs_geometry_hash 22 だけ)・1F [0, 3)(geometry_hash 11・scs_geometry_hash 21)(この順)・範囲の無い RF・入れ子の深い所の B1F [−3, 0)(hash なし) b. 建物 B1(1F [0, 3))と B2(1F [0.5, 4)) c. a と同じ木を bundle_<serial>/site_model.json に、別の木を metadata-backup/ の下に置いた bundle
     expected: |-
-      1. a の階は B1F・1F・2F の順(scs_z_min の昇順)で、表示名は階名だけ。RF は無い。各階は識別子・scs_z_min・scs_z_max・scs_polygon の外周の xy を持つ。(geometry_hash, scs_geometry_hash) は B1F (null, null)・1F (11, 21)・2F (null, 22)。
-      2. b の表示名は "B1 / 1F"・"B2 / 1F" の順。
+      1. a の階は B1F・1F・2F の順(scs_z_min の昇順)で、name は階名だけ、building はどれも null。RF は無い。各階は識別子・scs_z_min・scs_z_max・scs_polygon の外周の xy を持つ。(geometry_hash, scs_geometry_hash) は B1F (null, null)・1F (11, 21)・2F (null, 22)。
+      2. b の (name, building) は ("1F", "B1")・("1F", "B2") の順。
       3. c の階は metadata-backup/ の木を読まず、a と同じ。
 
   - id: UT-454
@@ -509,14 +509,14 @@ cases:
     status: active
     priority: normal
     target: "reader/site-model.ts の parseSiteModel"
-    design_ref: "detailed-design.md §2.9"
+    design_ref: "detailed-design.md §2.9、detailed-design.md §2.23"
     spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
     implemented: true
     input: |-
       parseSiteModel に a. BOM 付きで最上位が 1 つの BUILDING(名前・識別子なし)、その下に名前の無い FLOOR(識別子 3・[0, 3)・scs_polygon なし・hash なし) b. 識別子の無い建物 A(F1: 識別子 1・[0, 3)・外周 [[0,0],[1,"x"],[2,2],7])と B(名前・識別子の無い [0, 2) で coordinates が文字列、G: [−1, 0) で scs_polygon が配列、H: [5, 6) で外周が数) c. 5・"x"・children が文字列の建物・[1]・[[]]・[] と、{} を渡す。
     expected: |-
-      1. a は [{ id '3', name '3', [0, 3), 外周 [], geometry_hash null, scs_geometry_hash null }]。
-      2. b は G・F1・名前なし・H の順(同じ下端の F1 と名前なしは来た順)で、名前は "B / G"・"A / F1"・"B / "・"B / H"、識別子は ''・'1'・''・''、外周は []・[[0,0],[2,2]]・[]・[]。
+      1. a は [{ id '3', name '3', building null, [0, 3), 外周 [], geometry_hash null, scs_geometry_hash null }]。
+      2. b は G・F1・名前なし・H の順(同じ下端の F1 と名前なしは来た順)で、name は "G"・"F1"・""・"H"、building は "B"・"A"・"B"・"B"、識別子は ''・'1'・''・''、外周は []・[[0,0],[2,2]]・[]・[]。
       3. c の例外になる集合が 5・"x"・children が文字列・[1]・[[]]・[] と完全一致し、{} は階なし []。
 
   - id: UT-W122

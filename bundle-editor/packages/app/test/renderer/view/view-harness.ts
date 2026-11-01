@@ -112,12 +112,12 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const nav = new NavigationService();
   const settings = new CloudSettings();
   const cloudView = new CloudViewService();
-  const selected = signal<number | null>(null);
+  const selectedFloors = signal<readonly number[] | null>(null);
   const follows: (number | null)[] = [];
-  const floors: Pick<FloorService, 'selected' | 'follow'> = { selected, follow: (p) => void follows.push(p.floor) };
+  const floors: Pick<FloorService, 'selectedFloors' | 'follow'> = { selectedFloors, follow: (p) => void follows.push(p.floor) };
   const selects: { readonly at: number; readonly crop: unknown; readonly ortho: boolean; readonly datasets: number[] }[] = [];
   const selector: Pick<LodSelector, 'select'> = {
-    select: (view, trees, _budget, _clip, crop = null) => {
+    select: (view, trees, _budget, crop = null) => {
       selects.push({ at: now, crop, ortho: view.camera.type === 'OrthographicCamera', datasets: trees.map((t) => t.dataset) });
       return [];
     },
@@ -208,7 +208,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     cloudView,
     edit,
     project,
-    floors: { selected, follows },
+    floors: { selectedFloors, follows },
     sent,
     selects,
     shown,

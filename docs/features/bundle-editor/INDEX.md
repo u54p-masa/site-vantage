@@ -170,11 +170,11 @@
 | | 　1.17. 点群表示のボリュームの見え方で足す・変えるファイル (L3) | 2.1KB |  |
 | | 　4.43. 点群の裏の判定(cloud-depth.ts・EditLayer) (L25) | 7.2KB | ボリュームの辺と面が点群の裏かは、画素ごとに次の順で決める。式の正は cloud-depth.ts … |
 | | 　5.38. 点群表示の描き方(CloudDepthPass) (L69) | 3.9KB | ViewEngine の既定の描き方(差し替え口 setDraw が null の間)は Cloud… |
-| [detailed-design/15-cloud-dataset-visibility.md](detailed-design/15-cloud-dataset-visibility.md) | (全体) | 8.6KB | 機能設計 §2.11.3(データセットごとに点群を出す・消す)を受け持つ。出す / 消すの判定は D… |
+| [detailed-design/15-cloud-dataset-visibility.md](detailed-design/15-cloud-dataset-visibility.md) | (全体) | 8.8KB | 機能設計 §2.11.3(データセットごとに点群を出す・消す)を受け持つ。出す / 消すの判定は D… |
 | | 　1.18. データセットごとの点群の表示で変えるファイル (L3) | 1.8KB |  |
-| | 　4.44. 出す / 消すの状態(dataset-style.ts・DatasetStyleService) (L19) | 1.7KB | 純関数(dataset-style.ts): |
-| | 　4.45. 目のボタンと点群の外し方(DatasetList・CloudView) (L33) | 3.3KB | 目のボタン(DatasetList): |
-| | 　5.39. 出す / 消すの流れ (L51) | 1.3KB | 1. 目を押した: DatasetStyleService.toggleCloud が集合を差し替え… |
+| | 　4.44. 出す / 消すの状態(dataset-style.ts・DatasetStyleService) (L19) | 2.0KB | 純関数(dataset-style.ts): |
+| | 　4.45. 目のボタンと点群の外し方(DatasetList・CloudView) (L34) | 3.3KB | 目のボタン(DatasetList): |
+| | 　5.39. 出す / 消すの流れ (L52) | 1.3KB | 1. 目を押した: DatasetStyleService.toggleCloud が集合を差し替え… |
 | [detailed-design/16-dataset-list.md](detailed-design/16-dataset-list.md) | (全体) | 9.6KB | 機能設計 §2.8(左の列の上下 2 枠)を受け持つ。選ぶデータセットと階の薄めの判定は Angul… |
 | | 　1.19. データセットとパノラマの一覧のファイル (L3) | 1.8KB |  |
 | | 　2.20. 選ぶデータセットと境目の比率 (L18) | 1.8KB | 選ぶデータセット(DatasetList の signal。永続化しない): |
@@ -208,12 +208,12 @@
 | | 　4.59. 一覧・属性・移り方(app) (L97) | 1.2KB | 一覧の項目 MaskListItem に orientation(2D マスクは null)。印は水… |
 | | 　5.44. 垂直の矩形を置く流れ (L103) | 0.7KB | 1. 押す: 下書きが無ければ #floorPoint で押した位置の点を引き、無ければ noPoi… |
 | | 　5.45. ハンドルのドラッグの流れ (L110) | 0.9KB | 1. 押す: 選択中のボリュームのハンドルを pickHandle で決める。本体の当たりは、押す面… |
-| [detailed-design/21-floor-by-name.md](detailed-design/21-floor-by-name.md) | (全体) | 16.0KB | 機能設計 §2.7.1・§2.13 の、階名でまとめる選択と、同じ名の階すべての 2D 地図を受け持… |
+| [detailed-design/21-floor-by-name.md](detailed-design/21-floor-by-name.md) | (全体) | 16.1KB | 機能設計 §2.7.1・§2.13 の、階名でまとめる選択と、同じ名の階すべての 2D 地図を受け持… |
 | | 　1.24. 階名で選ぶフロアセレクタで変えるファイル (L3) | 1.6KB |  |
 | | 　2.23. 階名と選択の持ち方 (L20) | 2.3KB | 要約の階(SummaryFloor): |
 | | 　4.60. 階名の判定(`shared/floors.ts`)と FloorService (L45) | 5.9KB | shared/floors.ts の純関数: |
 | | 　4.61. 読み取りプロセスの解凍の保持の数 (L94) | 0.9KB | SiteMapStore の保持の数は、open のときに一度だけ siteMapCacheSize… |
-| | 　4.62. 複数の階の 2D 地図(MapModel・MapRenderer・MapPanel・SiteMapLayer) (L101) | 3.3KB | MapModel: |
+| | 　4.62. 複数の階の 2D 地図(MapModel・MapRenderer・MapPanel・SiteMapLayer) (L101) | 3.4KB | MapModel: |
 | | 　5.46. 階名を選ぶ・同じ名の階を移る流れ (L129) | 1.4KB | 1. セレクタで階名を選ぶ: select が selected を替え、selectedFloor… |
 | [detailed-design.md](detailed-design.md) | (全体) | 6.3KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 5.7KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
@@ -307,7 +307,7 @@
 | [functional-design/07-pano-equirect.md](functional-design/07-pano-equirect.md) | (全体) | 10.9KB | パノラマ表示の中で、見回す通常の表示(§2.9)と、今のパノラマの全周を 1 枚の平面に広げる正距円… |
 | | 　2.28. パノラマの正距円筒の表示 (L3) | 7.5KB |  |
 | | 　4.28. 正距円筒の表示の描き方 (L52) | 3.1KB | 正距円筒の表示は、平面を正射影のカメラで見る別のシーンとして描き、通常の表示の透視のシーンとは同じ描… |
-| [functional-design/08-cloud-dataset-visibility.md](functional-design/08-cloud-dataset-visibility.md) | (全体) | 2.2KB | 点群表示で、データセットごとに点群を出す・消す。 |
+| [functional-design/08-cloud-dataset-visibility.md](functional-design/08-cloud-dataset-visibility.md) | (全体) | 2.5KB | 点群表示で、データセットごとに点群を出す・消す。 |
 | [functional-design/09-dataset-list.md](functional-design/09-dataset-list.md) | (全体) | 3.3KB | 左の列を上下 2 つの枠に分け、上にデータセットの一覧、下に選んだデータセットのパノラマの一覧を出す… |
 | | 　2.8. データセットとパノラマの一覧 (L3) | 3.0KB |  |
 | [functional-design/10-vertical-volume.md](functional-design/10-vertical-volume.md) | (全体) | 9.2KB | 壁などの鉛直の面の上に矩形を置き、面の手前と奥へ厚みを持たせた 3D ボリューム(向き「垂直」。項目… |
@@ -400,7 +400,7 @@
 
 | ファイル | 種別 | ケース数 | ID 範囲 |
 |---|---|---|---|
-| [test-functional/app-cloud.yml](test-functional/app-cloud.yml) | 定義 | 13 | FT-127 〜 FT-163 |
+| [test-functional/app-cloud.yml](test-functional/app-cloud.yml) | 定義 | 14 | FT-127 〜 FT-164 |
 | [test-functional/app-edit-export.yml](test-functional/app-edit-export.yml) | 定義 | 11 | FT-93 〜 FT-103 |
 | [test-functional/app-edit-guard.yml](test-functional/app-edit-guard.yml) | 定義 | 13 | FT-104 〜 FT-116 |
 | [test-functional/app-edit-volume.yml](test-functional/app-edit-volume.yml) | 定義 | 12 | FT-145 〜 FT-160 |
@@ -426,8 +426,8 @@
 | [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 23 | UT-902 〜 UT-W329 |
 | [test-unit/app-cloud-camera.yml](test-unit/app-cloud-camera.yml) | 定義 | 25 | UT-780 〜 UT-W264 |
 | [test-unit/app-cloud-color-mode.yml](test-unit/app-cloud-color-mode.yml) | 定義 | 8 | UT-1030 〜 UT-1037 |
-| [test-unit/app-cloud-crop.yml](test-unit/app-cloud-crop.yml) | 定義 | 26 | UT-812 〜 UT-W282 |
-| [test-unit/app-cloud-dataset-visibility.yml](test-unit/app-cloud-dataset-visibility.yml) | 定義 | 12 | UT-995 〜 UT-1006 |
+| [test-unit/app-cloud-crop.yml](test-unit/app-cloud-crop.yml) | 定義 | 25 | UT-812 〜 UT-W281 |
+| [test-unit/app-cloud-dataset-visibility.yml](test-unit/app-cloud-dataset-visibility.yml) | 定義 | 14 | UT-995 〜 UT-1501 |
 | [test-unit/app-cloud-lod.yml](test-unit/app-cloud-lod.yml) | 定義 | 11 | UT-960 〜 UT-970 |
 | [test-unit/app-cloud-process-preview.yml](test-unit/app-cloud-process-preview.yml) | 定義 | 18 | UT-1060 〜 UT-1077 |
 | [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 21 | UT-800 〜 UT-W271 |
@@ -441,7 +441,8 @@
 | [test-unit/app-edit-ports.yml](test-unit/app-edit-ports.yml) | 定義 | 5 | UT-627 〜 UT-W192 |
 | [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 23 | UT-570 〜 UT-W158 |
 | [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 38 | UT-600 〜 UT-1280 |
-| [test-unit/app-floors.yml](test-unit/app-floors.yml) | 定義 | 17 | UT-750 〜 UT-W243 |
+| [test-unit/app-floor-names.yml](test-unit/app-floor-names.yml) | 定義 | 36 | UT-1300 〜 UT-W342 |
+| [test-unit/app-floors.yml](test-unit/app-floors.yml) | 定義 | 15 | UT-750 〜 UT-W243 |
 | [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 30 | UT-520 〜 UT-W146 |
 | [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 36 | UT-680 〜 UT-W219 |
 | [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 43 | UT-850 〜 UT-W311 |
@@ -470,5 +471,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 16 | UT-110 〜 UT-W320 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 908 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 905 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

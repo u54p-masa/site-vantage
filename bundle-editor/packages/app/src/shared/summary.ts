@@ -55,7 +55,10 @@ export interface SummaryPanorama {
 
 export interface SummaryFloor {
   readonly id: string;
+  /** 階名(前後の空白を除く。空文字も 1 つの名前。詳細設計 §2.23)。 */
   readonly name: string;
+  /** 建物名(建物が 2 つ以上の bundle のときだけ。ほかは null。警告の表示名にだけ使う)。 */
+  readonly building: string | null;
   readonly zMin: number;
   readonly zMax: number;
   /** 多角形の外周(サイト座標の xy)。 */

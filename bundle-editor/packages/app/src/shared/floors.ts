@@ -1,4 +1,4 @@
-// 階の判定・マーカーの候補・フロアセレクタの判定(詳細設計 §2.9・§4.21・§4.22、機能設計 §2.7.1・§2.11・§2.13)。
+// 階の判定・マーカーの候補・フロアセレクタの判定(詳細設計 §2.9・§4.21・§4.60、機能設計 §2.7.1・§2.11・§2.13)。
 import type { Vec3 } from './pano-geometry.ts';
 import { firstPanorama } from './summary.ts';
 
@@ -96,7 +96,7 @@ export function cloudPrepareOrder(
     .map((d) => d.position);
 }
 
-// ---- フロアセレクタ(詳細設計 §4.22) ----
+// ---- フロアセレクタ(詳細設計 §4.60) ----
 
 /** 階の判定に使う地点。 */
 export interface FloorPoint {
@@ -107,34 +107,62 @@ export interface FloorPoint {
   readonly floor: number | null;
 }
 
-/** 既定の選択: 階が 2 つ以上なら最初に表示する地点の階、その地点が無ければ(または 1 つ以下なら)null(全階)。 */
-export function initialFloor(floorCount: number, panoramas: readonly FloorPoint[]): number | null {
-  if (floorCount < 2) return null;
-  return firstPanorama(panoramas)?.floor ?? null;
+/** 名前を持つ階。並びは scs_z_min の昇順(詳細設計 §2.23)。 */
+export interface NamedFloor {
+  readonly name: string;
 }
 
-/** フロアセレクタの選択肢(floor が null は全階)。 */
+/** 階名を重複なく、最初に現れた順に返す(階の並びにより、その名の階の scs_z_min の最小の昇順になる)。 */
+export function floorNames(floors: readonly NamedFloor[]): string[] {
+  return [...new Set(floors.map((f) => f.name))];
+}
+
+/** その名の階の位置の配列(昇順)。 */
+export function floorsNamed(floors: readonly NamedFloor[], name: string): number[] {
+  return floors.flatMap((f, i) => (f.name === name ? [i] : []));
+}
+
+/** 位置の階の zMin の最小と zMax の最大の 1 つの範囲。positions が null か空なら null。 */
+export function floorRangeOf(floors: readonly FloorRange[], positions: readonly number[] | null): FloorRange | null {
+  if (positions === null || positions.length === 0) return null;
+  const picked = positions.map((i) => floors[i]!);
+  return { zMin: Math.min(...picked.map((f) => f.zMin)), zMax: Math.max(...picked.map((f) => f.zMax)) };
+}
+
+/** 警告の表示名: building があれば「建物名 / 階名」、無ければ階名。 */
+export function floorLabel(floor: NamedFloor & { readonly building: string | null }): string {
+  return floor.building === null ? floor.name : `${floor.building} / ${floor.name}`;
+}
+
+/** 既定の選択: 階が 2 つ以上なら最初に表示する地点の階の名前、その地点が無ければ(または 1 つ以下なら)null(全階)。 */
+export function initialFloor(floors: readonly NamedFloor[], panoramas: readonly FloorPoint[]): string | null {
+  if (floors.length < 2) return null;
+  const floor = firstPanorama(panoramas)?.floor ?? null;
+  return floor === null ? null : (floors[floor]?.name ?? null);
+}
+
+/** フロアセレクタの選択肢(name が null は全階)。 */
 export interface FloorOption {
-  readonly floor: number | null;
+  readonly name: string | null;
   readonly disabled: boolean;
 }
 
 /**
- * 選択肢: 階が 2 つ以上のときだけ、先頭に全階、続いて floors の順。パノラマ表示の間は、移れる地点(isMarkerPoint)を
- * 1 つも持たない階を選べなくする。
+ * 選択肢: 階が 2 つ以上のときだけ、先頭に全階、続いて floorNames の順。パノラマ表示の間は、移れる地点(isMarkerPoint)を
+ * 持つ階の名前のどれでもない名前を選べなくする。
  */
-export function floorOptions(floorCount: number, panoramas: readonly FloorPoint[], pano: boolean): FloorOption[] {
-  if (floorCount < 2) return [];
-  const movable = new Set(panoramas.filter(isMarkerPoint).map((p) => p.floor));
-  return [{ floor: null, disabled: false }, ...Array.from({ length: floorCount }, (_, floor) => ({ floor, disabled: pano && !movable.has(floor) }))];
+export function floorOptions(floors: readonly NamedFloor[], panoramas: readonly FloorPoint[], pano: boolean): FloorOption[] {
+  if (floors.length < 2) return [];
+  const movable = new Set(panoramas.filter(isMarkerPoint).flatMap((p) => (p.floor === null ? [] : [floors[p.floor]?.name])));
+  return [{ name: null, disabled: false }, ...floorNames(floors).map((name) => ({ name, disabled: pano && !movable.has(name) }))];
 }
 
-/** その階の移れる地点のうち、from から水平の距離が最小のもの(同じなら一覧の順で先)。無ければ null。 */
-export function nearestOnFloor<T extends FloorPoint>(from: Vec3, panoramas: readonly T[], floor: number): T | null {
+/** positions の階の移れる地点のうち、from から水平の距離が最小のもの(同じなら一覧の順で先)。無ければ null。 */
+export function nearestOnFloor<T extends FloorPoint>(from: Vec3, panoramas: readonly T[], positions: readonly number[]): T | null {
   let best: T | null = null;
   let bestDistance = Infinity;
   for (const p of panoramas) {
-    if (p.floor !== floor || !isMarkerPoint(p)) continue;
+    if (p.floor === null || !positions.includes(p.floor) || !isMarkerPoint(p)) continue;
     const d = horizontalDistance(from, p.footprint);
     if (d < bestDistance) {
       best = p;
@@ -144,23 +172,22 @@ export function nearestOnFloor<T extends FloorPoint>(from: Vec3, panoramas: read
   return best;
 }
 
-/** 点群表示のロケーションマーカーの地点: 移れる地点のうち、選択が null(全階)なら全部、そうでなければその階のもの(§4.23)。 */
-export function cloudMarkerPoints<T extends FloorPoint>(panoramas: readonly T[], selected: number | null): T[] {
-  return panoramas.filter((p) => isMarkerPoint(p) && (selected === null || p.floor === selected));
+/** パノラマ表示・点群表示のマーカーに共通: 移れる地点のうち、positions が null なら全部、そうでなければその階のもの(一覧の順)。 */
+export function floorMarkerPoints<T extends FloorPoint>(panoramas: readonly T[], positions: readonly number[] | null): T[] {
+  return panoramas.filter((p) => isMarkerPoint(p) && (positions === null || (p.floor !== null && positions.includes(p.floor))));
 }
 
-/** 地点の移動のフェードの始めの追従: 選択が null(全階)なら変えず、そうでなければ移動先の地点の階(null なら変えない)。 */
-export function followFloor(selected: number | null, destinationFloor: number | null): number | null {
-  if (selected === null || destinationFloor === null) return selected;
-  return destinationFloor;
+/** 地点の移動のフェードの始めの追従: 選択が null(全階)なら変えず、そうでなければ移動先の地点の階の名前(null なら変えない)。 */
+export function followFloor(selected: string | null, destinationName: string | null): string | null {
+  if (selected === null || destinationName === null) return selected;
+  return destinationName;
 }
 
 /**
- * 2D 地図の表示中の階: 選択が null でなければ選択。null なら今の地点(点群表示では最後のパノラマの地点)の階、
- * それも無ければ floors があるとき 0、無いとき null。
+ * 表示中の階名: 選択が null でなければ選択。null なら今の地点(点群表示では最後のパノラマの地点)の階の名前、
+ * それも無ければ先頭の階の名前、階が無ければ null。
  */
-export function displayFloor(selected: number | null, pointFloor: number | null, floorCount: number): number | null {
+export function displayFloor(selected: string | null, pointFloor: number | null, floors: readonly NamedFloor[]): string | null {
   if (selected !== null) return selected;
-  if (pointFloor !== null) return pointFloor;
-  return floorCount > 0 ? 0 : null;
+  return (pointFloor === null ? undefined : floors[pointFloor]?.name) ?? floors[0]?.name ?? null;
 }

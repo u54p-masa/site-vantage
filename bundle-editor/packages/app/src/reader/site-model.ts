@@ -41,7 +41,7 @@ export function parseSiteModelFloors(text: string): SiteModelFloor[] {
   let json: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   if (isRecord(json)) json = [json];
   if (!Array.isArray(json)) throw new SiteModelShapeError('最上位が配列でもオブジェクトでもない');
-  const floors: (Omit<SummaryFloor, 'siteMap'> & { readonly building: string | null; readonly hashes: readonly [number | null, number | null] })[] = [];
+  const floors: (Omit<SummaryFloor, 'siteMap'> & { readonly hashes: readonly [number | null, number | null] })[] = [];
   const buildings = new Set<unknown>();
   const visit = (nodes: unknown, building: string | null): void => {
     if (!Array.isArray(nodes)) throw new SiteModelShapeError('children が配列でない');
@@ -55,7 +55,7 @@ export function parseSiteModelFloors(text: string): SiteModelFloor[] {
         next = name;
       } else if (type === 'FLOOR' && finite(node['scs_z_min']) && finite(node['scs_z_max'])) {
         const hashes = [finite(node['geometry_hash']) ? node['geometry_hash'] : null, finite(node['scs_geometry_hash']) ? node['scs_geometry_hash'] : null] as const;
-        floors.push({ id: String(node['id'] ?? ''), name, zMin: node['scs_z_min'], zMax: node['scs_z_max'], polygon: outerRing(node), building, hashes });
+        floors.push({ id: String(node['id'] ?? ''), name: name.trim(), zMin: node['scs_z_min'], zMax: node['scs_z_max'], polygon: outerRing(node), building, hashes });
       }
       if (node['children'] !== undefined) visit(node['children'], next);
     }
@@ -69,7 +69,8 @@ export function parseSiteModelFloors(text: string): SiteModelFloor[] {
     .map(({ f }) => ({
       floor: {
         id: f.id,
-        name: multi && f.building !== null ? `${f.building} / ${f.name}` : f.name,
+        name: f.name,
+        building: multi ? f.building : null,
         zMin: f.zMin,
         zMax: f.zMax,
         polygon: f.polygon,

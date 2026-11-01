@@ -14,7 +14,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
-      階の範囲は null(全階)・クロップの箱なし。カメラはパースペクティブで原点から +x を向く。根だけの 4 データセット(boundingBox が根の箱、点数は各 1,000、上限 100 万): D1 中心 (2.985, 0, 0)・半分の幅 (1, 2, 2)(半径 3、約 100.5 px) D2 中心 (3.015, 0, 0)・同じ幅(約 99.5 px) D3 中心 (−3, 0, 0)・同じ幅(カメラの後ろ) D4 中心 (0.5, 0, 0)・半分の幅 (1, 1, 1)(カメラを含む)。加えて D5: D4 と同じ箱で実ノードが無い(根 r の無い)データセット、D6: 中心 (100, 0, 0)・半分の幅 (0.1, 0.1, 0.1)(約 0.17 px)
+      クロップの箱なし。カメラはパースペクティブで原点から +x を向く。根だけの 4 データセット(boundingBox が根の箱、点数は各 1,000、上限 100 万): D1 中心 (2.985, 0, 0)・半分の幅 (1, 2, 2)(半径 3、約 100.5 px) D2 中心 (3.015, 0, 0)・同じ幅(約 99.5 px) D3 中心 (−3, 0, 0)・同じ幅(カメラの後ろ) D4 中心 (0.5, 0, 0)・半分の幅 (1, 1, 1)(カメラを含む)。加えて D5: D4 と同じ箱で実ノードが無い(根 r の無い)データセット、D6: 中心 (100, 0, 0)・半分の幅 (0.1, 0.1, 0.1)(約 0.17 px)
     expected: |-
       1. 選ぶ順が [D4, D1, D2, D6] と完全一致する(D3 と D5 からは何も選ばない。根は 50 px に満たなくても候補にする)。
 
@@ -29,7 +29,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
-      階の範囲は null(全階)・クロップの箱なし・パースペクティブ。boundingBox [0, 8] × [−4, 4] × [−4, 4] の 1 データセット。実ノードと点数は r 100,000・r3 300,000・r1 400,000・r2 200,000・r12 10,000・r0 50,000。カメラは (1, 0.5, 0.5) で +x を向く(r・r3 はカメラを含み、r1・r2 は約 112.4 px(同じ重みで r1 を先に候補にする)、r12 は約 109.5 px、r0 は約 94.3 px)。上限を a. 500,000 b. 600,000 c. 1,000,000 d. 1,040,000 e. 2,000,000 にする。
+      クロップの箱なし・パースペクティブ。boundingBox [0, 8] × [−4, 4] × [−4, 4] の 1 データセット。実ノードと点数は r 100,000・r3 300,000・r1 400,000・r2 200,000・r12 10,000・r0 50,000。カメラは (1, 0.5, 0.5) で +x を向く(r・r3 はカメラを含み、r1・r2 は約 112.4 px(同じ重みで r1 を先に候補にする)、r12 は約 109.5 px、r0 は約 94.3 px)。上限を a. 500,000 b. 600,000 c. 1,000,000 d. 1,040,000 e. 2,000,000 にする。
     expected: |-
       1. 選ぶノードの集合が a {r, r3}、b {r, r3}(r2 は入るが、先に取り出す r1 で超えるのでそこでやめる)、c {r, r3, r1, r2}(合計が上限ちょうどは選ぶ)、d {r, r3, r1, r2, r12}(最後に取り出す r0 を足すと超える)、e {r, r3, r1, r2, r12, r0} と完全一致する。c の選ぶ順は [r, r3, r1, r2]。
       2. どの上限でも選んだノードの点の合計は上限以下。
@@ -118,16 +118,16 @@ cases:
 
   - id: UT-497
     type: blackbox
-    title: "地図は渡された表示中の階をそのまま使って階を選ぶ口を持たず、表示中の階が変わったら fit し、同じ階の中の移動では今の地点が外へ出たときだけ中央へ動かす"
+    title: "地図は渡された表示中の階の配列をそのまま使って階を選ぶ口を持たず、fit でその全部を収め、同じ階の中の移動では今の地点が外へ出たときだけ中央へ動かす"
     origin: agent
     status: active
     priority: normal
     target: "renderer/map の MapModel の表示中の階と範囲"
-    design_ref: "detailed-design.md §5.16、detailed-design.md §4.24、functional-design.md §2.13"
+    design_ref: "detailed-design.md §5.16、detailed-design.md §4.24、detailed-design.md §4.62、functional-design.md §2.13"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
-      要約の floors が 1F・2F・3F。a. 表示中の階に 0 を渡す b. 2 を渡す c. 2 のまま、画面の中にある 3F の地点へ今の地点を移す d. 2 のまま、画面の外にある 3F の地点へ移す e. 同じ 2 をもう 1 度渡す f. 階が空の要約で null を渡す
+      要約の floors が 1F・2F・3F。a. setDisplayFloors([0]) の後に fit b. setDisplayFloors([2]) の後に fit c. [2] のまま、画面の中にある 3F の地点へ今の地点を移して ensureVisible d. [2] のまま、画面の外にある 3F の地点へ移して ensureVisible e. d の後に [2] をもう 1 度 setDisplayFloors f. 階が空の要約で setDisplayFloors(null)
     expected: |-
       1. MapModel はタブ(階の一覧と階を選ぶ口)を持たない。a・b の直後は、その階の地図とマーカーの全部が画面の中に入る。
       2. c と e は中心も scale も変えない。d は今の地点が画面の中央に来る。
@@ -446,7 +446,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
-      階 1F・2F の要約に、1F の A (0, 0)(出す)・H (50, 0)(hidden)・N (0, 40)(nvr が無い)と 2F の B (100, 100)(出す)を置き、画面 200 × 100 で今の地点を A、表示中の階を 1F にする。a. 画面のマーカーを引く b. 表示の範囲を引く c. fit してから N と A の画面の位置で当たりを引く
+      階 1F・2F の要約に、1F の A (0, 0)(出す)・H (50, 0)(hidden)・N (0, 40)(nvr が無い)と 2F の B (100, 100)(出す)を置き、画面 200 × 100 で今の地点を A、表示中の階を [1F] にする。a. 画面のマーカーを引く b. 表示の範囲を引く c. fit してから N と A の画面の位置で当たりを引く
     expected: |-
       1. a の鍵の列が A・B と完全一致する(H・N を含まない)。
       2. b は (0, 0)〜(0, 0)(A だけから決まり、H・N の位置を含めない)。
@@ -459,16 +459,16 @@ cases:
     status: active
     priority: normal
     target: "renderer/map の MapModel の範囲・画面の内外・site_transform の欠けた要素"
-    design_ref: "detailed-design.md §4.24、detailed-design.md §5.16"
+    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
-      a. site_transform の回転・並進が空の配列の地図(高さ 4・resolution 0.5・origin [10, 20, 0]) b. 要約の無いモデル(画面 200 × 100)で、表示中の階 0 を渡してから fit する c. 階の無い要約で、今の地点が無し・ある状態で表示中の階 null を渡す d. 階 1F・2F の要約(地点は hidden の 1 つ)に、1F の画像(10 × 4、左上が (0, 4))と 2F の画像(2 × 2、左上が (100, 100))を足し、表示中の階に 1F・2F の順に渡す e. 階の無い要約に d の 2 つの画像を階なしで足し、表示中の階 null f. 画面の大きさを決める前と、画面 200 × 100・scale 1・中心 (0, 0) で、縁ちょうどの 4 点 (−100, 0)・(100, 0)・(0, 50)・(0, −50) と縁の 0.5 外の 4 点を見えるようにする
+      a. site_transform の回転・並進が空の配列の地図(高さ 4・resolution 0.5・origin [10, 20, 0]) b. 要約の無いモデル(画面 200 × 100)で、表示中の階 [0] を渡してから fit する c. 階の無い要約で、今の地点が無し・ある状態で表示中の階 null を渡す d. 階 1F・2F の要約(地点は hidden の 1 つ)に、1F の画像(10 × 4、左上が (0, 4))と 2F の画像(2 × 2、左上が (100, 100))を足し、表示中の階に [1F]・[2F]・[1F, 2F] の順に渡す e. 階の無い要約に d の 2 つの画像を階なしで足し、表示中の階 null f. 画面の大きさを決める前と、画面 200 × 100・scale 1・中心 (0, 0) で、縁ちょうどの 4 点 (−100, 0)・(100, 0)・(0, 50)・(0, −50) と縁の 0.5 外の 4 点を見えるようにする
     expected: |-
       1. a の角 (0, 0)・(6, 4) は (10, 22)・(13, 20)(恒等として当てる)。
       2. b は画面のマーカーが空、範囲は無し、fit は scale 1・中心 (0, 0) のまま。
       3. c はどちらも例外にならず、表示の範囲は今の地点の有無で変わらない。
-      4. d の範囲は 1F で (0, 0)〜(10, 4)、2F で (100, 98)〜(102, 100)。e は (0, 0)〜(102, 100)。
+      4. d の範囲は順に (0, 0)〜(10, 4)・(100, 98)〜(102, 100)・(0, 0)〜(102, 100)。e は (0, 0)〜(102, 100)。
       5. f は大きさを決める前は動かさない。縁ちょうどの 4 点は動かさず、縁の外の 4 点はどれも中心をその点へ動かす。
 
   - id: UT-W132

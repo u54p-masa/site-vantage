@@ -44,25 +44,6 @@ export interface LodCamera {
   readonly height: number;
 }
 
-/** 階の範囲(サイト座標の z。下端を含み上端を含まない)。 */
-export interface FloorClip {
-  readonly zMin: number;
-  readonly zMax: number;
-}
-
-/** 箱(データセット座標)の 8 隅を行列で移した外接の箱の z が [下端, 上端) に交わるか。 */
-export function boxMeetsClip(box: PlainBox, matrix: Matrix4, clip: FloorClip): boolean {
-  let lo = Infinity;
-  let hi = -Infinity;
-  const v = new Vector3();
-  for (let c = 0; c < 8; c++) {
-    v.set(c & 4 ? box.max[0] : box.min[0], c & 2 ? box.max[1] : box.min[1], c & 1 ? box.max[2] : box.min[2]).applyMatrix4(matrix);
-    lo = Math.min(lo, v.z);
-    hi = Math.max(hi, v.z);
-  }
-  return !(hi < clip.zMin || lo >= clip.zMax);
-}
-
 /** ノードの箱(データセット座標の軸に沿った箱)を行列で移した有向の箱。 */
 export function nodeOriented(box: PlainBox, matrix: Matrix4): OrientedBox {
   const e = matrix.elements;
@@ -164,14 +145,13 @@ const before = (a: Candidate, b: Candidate): boolean => a.priority > b.priority 
 
 export class LodSelector {
   /**
-   * 選んだノードを重みの順に返す。clip は階の範囲(null は全階)、crop はクロップの箱(null は無し)、
+   * 選んだノードを重みの順に返す。crop はクロップの箱(null は無し)、
    * weights はデータセットの重み(null か載っていないデータセットは 1)。
    */
   select(
     view: LodCamera,
     trees: readonly LodTree[],
     budget: number,
-    clip: FloorClip | null = null,
     crop: OrientedBox | null = null,
     weights: ReadonlyMap<number, number> | null = null,
   ): LodSelection[] {
@@ -210,7 +190,6 @@ export class LodSelector {
     while (heap.size > 0) {
       const c = heap.pop();
       if (!c.inFrustum) continue;
-      if (clip !== null && !boxMeetsClip(c.box, c.tree.matrix, clip)) continue;
       if (crop !== null && !boxesIntersect(nodeOriented(c.box, c.tree.matrix), crop)) continue;
       // 候補に入れるのは nodes にある名前だけ(根も子も has で確かめてから足す)なので、点数は必ずある。
       const points = c.tree.nodes.get(c.name) as number;

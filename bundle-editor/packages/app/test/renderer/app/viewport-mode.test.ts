@@ -86,3 +86,18 @@ describe('UT-1049 右下の点群の欄は点の色の次・点の大きさの�
     expect(lookup('cloud.edl')).toBe('エッジの強調');
   });
 });
+
+describe('UT-1317 Viewport は selectedFloors の変化で refreshFloor を呼び、点群の階の切り取りの語が view のソースに残らない', () => {
+  it('UT-1317 a effect', () => {
+    expect(read('packages/app/src/renderer/app/viewport.ts')).toMatch(/this\.#floors\.selectedFloors\(\);\s*untracked\(\(\) => this\.#controller\?\.refreshFloor\(\)\);/);
+  });
+  it('UT-1317 b 語が無い', () => {
+    for (const file of ['view-controller.ts', 'cloud-view.ts', 'cloud-material.ts', 'lod-selector.ts', 'point-pick.ts']) {
+      const src = read(`packages/app/src/renderer/view/${file}`);
+      for (const word of ['floorClip', 'setClip', 'FloorClip', 'boxMeetsClip', 'uZMin', 'uZMax', 'uClip']) expect(src.includes(word), `${file} ${word}`).toBe(false);
+    }
+  });
+  it('UT-1317 c 依存の型', () => {
+    expect(read('packages/app/src/renderer/view/view-controller.ts')).toContain("Pick<FloorService, 'selectedFloors' | 'follow'>");
+  });
+});

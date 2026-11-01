@@ -294,33 +294,33 @@ cases:
 
   - id: UT-797
     type: blackbox
-    title: "矢印キーの隣は、移れる・選んだ階の・水平 0.3 m 以上の地点のうち、矢印の向きから ±45°(境界を含む)で最も近いもので、同じ距離なら一覧の順で先"
+    title: "矢印キーの隣は、移れる・選択の階の・水平 0.3 m 以上の地点のうち、矢印の向きから ±45°(境界を含む)で最も近いもので、同じ距離なら一覧の順で先"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/view/cloud-hop.ts の arrowNeighbor と呼び手の階の絞り込み"
-    design_ref: "detailed-design.md §4.35、functional-design.md §2.10.2"
+    target: "renderer/view/cloud-hop.ts の arrowNeighbor と呼び手の階の絞り込み(floorMarkerPoints)"
+    design_ref: "detailed-design.md §4.35、detailed-design.md §4.60、functional-design.md §2.10.2"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-hop.test.ts
     implemented: true
     input: |-
-      カメラ (0, 0, 1.5)・yaw 0。一覧の順の cam_head の xy(階): H (1, 0) hidden・B (0.29, 0)・P (1.5, 0) F2・C (2, 2)・A (3, 0)・D (0, 1)・E (−2, 0.1)・E2 (−2, −0.1)・N (0, −1) nvr なし・K (2, −2.03)・G (0, −4)(書かないものは F1)。a. 選択 F1 で ↑ ← ↓ → b. 全階で ↑ c. F1 で末尾に Q (0.3, 0) を足して ↑ d. F1 で E2 を E の前に並べて ↓ e. 地点を H・B だけにして 4 方向
+      カメラ (0, 0, 1.5)・yaw 0。一覧の順の cam_head の xy(階): H (1, 0) hidden・B (0.29, 0)・P (1.5, 0) F2・C (2, 2)・A (3, 0)・D (0, 1)・E (−2, 0.1)・E2 (−2, −0.1)・N (0, −1) nvr なし・K (2, −2.03)・G (0, −4)(書かないものは F1)。地点は floorMarkerPoints で絞って渡す。a. 選択の階 [F1] で ↑ ← ↓ → b. 全階(null)で ↑ c. [F1] で末尾に Q (0.3, 0) を足して ↑ d. [F1] で E2 を E の前に並べて ↓ e. 地点を H・B だけにして 4 方向 f. 選択の階 [F1, F2] で ↑
     expected: |-
       1. a は ↑ C(45° ちょうど)・← D・↓ E・→ K。
-      2. b は P、c は Q、d は E2。
+      2. b は P、c は Q、d は E2、f は P。
       3. e は 4 方向とも null。
 
   - id: UT-798
     type: blackbox
-    title: "ダブルクリックの移動先は点の高さの階の移れる地点のうち footprint が水平に最も近い地点で、階に地点が無ければ null、階の無い bundle は全地点から選ぶ"
+    title: "全階のダブルクリックの移動先は点の高さの階と同じ名の階の移れる地点のうち footprint が水平に最も近い地点で、階に地点が無ければ null、階の無い bundle は全地点から選ぶ"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/view/cloud-hop.ts の dblclickTarget"
+    target: "renderer/view/cloud-hop.ts の dblclickTarget(選択の階 null)"
     design_ref: "detailed-design.md §4.35、functional-design.md §2.10.3"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-hop.test.ts
     implemented: true
     input: |-
-      階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9)。footprint: A (0, 0, 0)・B (4, 3, 0)・C (5, 0, 0) hidden・D (5, 0, 3)。点 a. (5, 0, 1) b. (5, 0, 4) c. (5, 0, 3) d. (5, 0, 2.999) e. (0, 0, 7) f. 階の無い bundle で (5, 0, 1)
+      階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9)(名前はすべて別)で、選択の階は null。footprint: A (0, 0, 0)・B (4, 3, 0)・C (5, 0, 0) hidden・D (5, 0, 3)。点 a. (5, 0, 1) b. (5, 0, 4) c. (5, 0, 3) d. (5, 0, 2.999) e. (0, 0, 7) f. 階の無い bundle で (5, 0, 1)
     expected: |-
       1. 順に B・D・D・B・null・D。
 

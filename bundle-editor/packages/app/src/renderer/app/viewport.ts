@@ -352,10 +352,9 @@ export class Viewport implements OnDestroy {
       this.#style.hiddenClouds();
       untracked(() => this.#controller?.refreshCloudVisibility());
     });
-    // フロアセレクタの選択(と、同じ位置でも階の範囲が替わる要約)で、点群の切り取りと点群表示のマーカーを替える(§5.14)。
+    // フロアセレクタの選択の階が変わったら、マーカーを替える(点群は階で絞らない。§4.60)。
     effect(() => {
-      this.session.summary();
-      this.#floors.selected();
+      this.#floors.selectedFloors();
       untracked(() => this.#controller?.refreshFloor());
     });
   }

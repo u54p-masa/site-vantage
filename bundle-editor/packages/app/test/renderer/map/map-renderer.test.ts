@@ -1,6 +1,7 @@
 // renderer/map/map-renderer.ts のクロップの外形(詳細設計 §4.24。test-unit/app-cloud-crop.yml の UT-828)と、
 // 円の色・番号の置き方と描く順(詳細設計 §4.37・§5.33。test-unit/app-dataset-style.yml の UT-839)と、
-// ボリュームの重ね方(詳細設計 §4.58。test-unit/app-vertical-volume.yml の UT-1207)。
+// ボリュームの重ね方(詳細設計 §4.58。test-unit/app-vertical-volume.yml の UT-1207)と、
+// 階ごとの描き方 floorLayers(詳細設計 §4.62。test-unit/app-floor-names.yml の UT-1322)。
 // 呼び出しを記録する偽の 2D context と、すぐ呼ぶアニメーションフレームの口で MapRenderer を直接描かせる。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapModel, applyAffine } from '../../../src/renderer/map/map-model.ts';
@@ -30,7 +31,7 @@ function fakeContext() {
     imageSmoothingEnabled: true,
     setTransform: () => undefined,
     fillRect: () => undefined,
-    drawImage: () => void log.push({ op: 'drawImage', style: '', path: [] }),
+    drawImage: (image: { readonly id?: string }) => void log.push({ op: 'drawImage', style: ctx.globalCompositeOperation, path: [], text: image.id ?? '' }),
     beginPath: () => void (path = []),
     moveTo: (x: number, y: number) => void path.push([x, y]),
     lineTo: (x: number, y: number) => void path.push([x, y]),
@@ -54,8 +55,8 @@ const SUMMARY: BundleSummary = {
   datasets: [{ position: 0, folder: 'd', displayName: 'd', panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], points: 3, hasMap: false, mapFloor: null }],
   panoramas: [pano('P0', [0, 0, 0]), pano('P1', [3, 3, 4])],
   floors: [
-    { id: 'f1', name: 'F1', zMin: 0, zMax: 3, polygon: [[-5, -5], [5, -5], [5, 5], [-5, 5]], siteMap: null },
-    { id: 'f2', name: 'F2', zMin: 3, zMax: 6, polygon: [[-5, -5], [5, -5], [5, 5], [-5, 5]], siteMap: null },
+    { id: 'f1', name: 'F1', building: null, zMin: 0, zMax: 3, polygon: [[-5, -5], [5, -5], [5, 5], [-5, 5]], siteMap: null },
+    { id: 'f2', name: 'F2', building: null, zMin: 3, zMax: 6, polygon: [[-5, -5], [5, -5], [5, 5], [-5, 5]], siteMap: null },
   ],
   warnings: [],
 };
@@ -75,12 +76,12 @@ function draw(state: Partial<MapDrawState>, summary: BundleSummary = SUMMARY, fl
   const model = new MapModel();
   model.setSummary(summary);
   model.setViewport(200, 200);
-  model.setDisplayFloor(floor);
+  model.setDisplayFloors([floor]);
   model.fit();
   setup(model);
   const full: MapDrawState = {
     bitmaps: new Map(),
-    siteTiles: null,
+    floorLayers: [{ floor, siteTiles: null }],
     panoramas: summary.panoramas,
     polygons: [summary.floors[floor]!.polygon],
     current: null,
@@ -192,5 +193,52 @@ describe('UT-1207 MapRenderer はボリュームを階の輪郭とクロップ�
     const { log } = run(2);
     const band = log.filter((l) => l.style === css(EDIT_COLORS.accent));
     expect(band.map((l) => [l.op, l.lineWidth])).toEqual([['stroke', 2]]);
+  });
+});
+
+describe('UT-1322 MapRenderer は floorLayers の順にタイルを source-over、null の項目はその階の画像を lighten で描き、輪郭は全部の階の画像の後に描く', () => {
+  const placement = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const bitmap = (id: string) => ({ id, width: 1, height: 1 }) as unknown as ImageBitmap;
+  const tile = (id: string) => ({ placement, tileSizePx: 1, bitmap: bitmap(id), u: 0, v: 0, size: 1 });
+  const triangle: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [0, 1]];
+  const three: BundleSummary = {
+    ...SUMMARY,
+    floors: [0, 1, 2].map((i) => ({ id: String(i), name: '1F', building: null, zMin: i * 3, zMax: i * 3 + 3, polygon: triangle, siteMap: null })),
+  };
+
+  it('UT-1322 a 3 階', () => {
+    const images = [{ dataset: 1, floor: 1, width: 1, height: 1, placement }, { dataset: 2, floor: 2, width: 1, height: 1, placement }];
+    const { log, arcs } = draw(
+      {
+        bitmaps: new Map([[1, bitmap('ib')], [2, bitmap('ic')]]),
+        floorLayers: [{ floor: 0, siteTiles: [tile('t0')] }, { floor: 1, siteTiles: null }, { floor: 2, siteTiles: [tile('t2')] }],
+        polygons: [triangle, triangle, triangle],
+      },
+      three,
+      0,
+      (model) => {
+        model.setDisplayFloors([0, 1, 2]);
+        model.setSiteMapBounds(new Map([[0, { minX: 0, minY: 0, maxX: 1, maxY: 1 }], [2, { minX: 0, minY: 0, maxX: 1, maxY: 1 }]]));
+        for (const image of images) model.addImage(image);
+      },
+    );
+    const drawn = log.filter((l) => l.op === 'drawImage');
+    expect(drawn.map((l) => [l.text, l.style])).toEqual([['t0', 'source-over'], ['ib', 'lighten'], ['t2', 'source-over']]);
+    const lastImage = log.lastIndexOf(drawn.at(-1)!);
+    const outlines = log.flatMap((l, i) => (l.op === 'stroke' && l.style.startsWith('rgba(200') ? [i] : []));
+    expect(outlines).toHaveLength(3);
+    for (const i of outlines) {
+      expect(i).toBeGreaterThan(lastImage);
+      for (const arc of arcs) expect(i).toBeLessThan(arc);
+    }
+  });
+
+  it('UT-1322 b 階の無い bundle', () => {
+    const images = [{ dataset: 1, floor: null, width: 1, height: 1, placement }, { dataset: 2, floor: null, width: 1, height: 1, placement }];
+    const { log } = draw({ bitmaps: new Map([[1, bitmap('i1')], [2, bitmap('i2')]]), floorLayers: [{ floor: null, siteTiles: null }], polygons: [] }, SUMMARY, 0, (model) => {
+      model.setDisplayFloors(null);
+      for (const image of images) model.addImage(image);
+    });
+    expect(log.filter((l) => l.op === 'drawImage').map((l) => [l.text, l.style])).toEqual([['i1', 'lighten'], ['i2', 'lighten']]);
   });
 });

@@ -267,11 +267,11 @@ describe('UT-811 点群表示での地点の移動はタイルを読まずに今
   });
 });
 
-describe('UT-825 点群表示のマーカーはクロップ中に footprint が箱の内側の地点に絞り、階の絞り込みと両方を当て、パノラマ表示のマーカーは絞らない', () => {
+describe('UT-825 点群表示のマーカーはクロップ中に footprint が箱の内側の地点に絞り、階の絞り込みと両方を当て、パノラマ表示のマーカーはクロップでは絞らない', () => {
   it('UT-825 1', () => {
     const floors = [
-      { id: 'f1', name: 'F1', zMin: 0, zMax: 3, polygon: [], siteMap: null },
-      { id: 'f2', name: 'F2', zMin: 3, zMax: 6, polygon: [], siteMap: null },
+      { id: 'f1', name: 'F1', building: null, zMin: 0, zMax: 3, polygon: [], siteMap: null },
+      { id: 'f2', name: 'F2', building: null, zMin: 3, zMax: 6, polygon: [], siteMap: null },
     ];
     const P0 = pano('P0', [0, 0, 3.6], { footprint: [0, 0, 2], floor: 0 });
     const P1 = pano('P1', [0, 0, 2.6], { footprint: [0, 0, 1], floor: 0 });
@@ -283,14 +283,16 @@ describe('UT-825 点群表示のマーカーはクロップ中に footprint が�
     h.controller.refreshFloor();
     const last = (): Set<string> => new Set(h.shown.at(-1)!.keys);
     expect(last()).toEqual(new Set(['P0', 'P1']));
-    h.floors.selected.set(1);
+    h.floors.selectedFloors.set([1]);
     h.controller.refreshFloor();
     expect(last()).toEqual(new Set());
     h.cloudView.crop.set({ center: [5, 0, 4], size: [2, 2, 1], rotation: [1, 0, 0, 0] });
     h.controller.refreshFloor();
     expect(last()).toEqual(new Set(['P2']));
-    // d. パノラマ表示のマーカーは markers の応答をそのまま渡す(UT-757 c の原文の照合と同じ口)。
-    expect(body(SRC(), 'async #loadMarkers(pano: SummaryPanorama, signal: AbortSignal): Promise<void> {')).toContain('this.#showMarkers(points, false);');
+    // d. パノラマ表示のマーカーはクロップでは絞らず、選択の階でだけ絞る(UT-757 c の原文の照合と同じ口)。
+    const panoMarkers = body(SRC(), '#showPanoMarkers(): void {');
+    expect(panoMarkers).toContain('floorMarkerPoints(points, this.#deps.floors.selectedFloors())');
+    expect(panoMarkers).not.toMatch(/crop/i);
     h.dispose();
   });
 });
@@ -827,8 +829,8 @@ describe('UT-W304 OverlayLayer は球と平面の Mesh に同じ CanvasTexture �
 describe('UT-849 点群表示の番号は MarkerLayer に渡した地点(階とクロップで絞った後)から求め、パノラマ表示では描かず、色の変更はマーカーを作り直さずに色だけを書き換える', () => {
   it('UT-849 1〜3', () => {
     const floors = [
-      { id: 'f1', name: 'F1', zMin: 0, zMax: 3, polygon: [], siteMap: null },
-      { id: 'f2', name: 'F2', zMin: 3, zMax: 6, polygon: [], siteMap: null },
+      { id: 'f1', name: 'F1', building: null, zMin: 0, zMax: 3, polygon: [], siteMap: null },
+      { id: 'f2', name: 'F2', building: null, zMin: 3, zMax: 6, polygon: [], siteMap: null },
     ];
     const A = pano('0/00001', [0, 0, 2.6], { dataset: 0, index: 1, name: '00001', footprint: [0, 0, 1], floor: 0 });
     const B = pano('0/00002', [5, 0, 5.6], { dataset: 0, index: 2, name: '00002', footprint: [5, 0, 4], floor: 1 });
@@ -851,11 +853,11 @@ describe('UT-849 点群表示の番号は MarkerLayer に渡した地点(階と�
       h.enterCloud({ position: [0, 0, 1.5] });
       expect(drawn()).toEqual({ keys: ['0/00001', '0/00002'], active: true });
       // b: 選択 F2
-      h.floors.selected.set(1);
+      h.floors.selectedFloors.set([1]);
       h.controller.refreshFloor();
       expect(drawn()).toEqual({ keys: ['0/00002'], active: true });
       // c: 全階で A だけを含むクロップの箱
-      h.floors.selected.set(null);
+      h.floors.selectedFloors.set(null);
       h.controller.toggleCrop();
       h.cloudView.crop.set({ center: [0, 0, 1.5], size: [2, 2, 1], rotation: [1, 0, 0, 0] });
       h.controller.refreshFloor();

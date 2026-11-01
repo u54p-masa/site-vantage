@@ -1,0 +1,603 @@
+# test-unit.yml の分割パーツ(階名で選ぶフロアセレクタと複数の階の 2D 地図 UT-1300〜UT-1332 / UT-W340〜UT-W342。帯は UT-1300〜UT-1339 / UT-W340〜UT-W349。詳細設計 §2.23・§4.60〜§4.62・§5.46)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 階は「名前 [下端, 上端)」で書き、並びは要約の不変条件(§2.23)どおり。A1・B1 は階名 1F の別の建物の階(A1 1F [0, 3)・B1 1F [0.5, 4))、A2 は階名 2F(A2 2F [3, 6))、N は階名が空の階(N '' [6, 9))で、位置は A1 0・B1 1・A2 2・N 3。
+# 地点は「鍵(footprint)」で書く。階は地点に直接持たせる(高さの判定は UT-427 が持つ)。hidden・nvr の無い地点は移れない地点。サービスは TestBed を使わずに直接作り、NavigationService・ReaderClient・MarkerLayer は呼ばれた引数を記録する偽物にする。比較は集合か列の完全一致、数は差 1e-9 以内。配列の「同じ」は === の同一性。
+cases:
+  - id: UT-1300
+    type: blackbox
+    title: "読み取りプロセスは階名の前後の空白(全角を含む)を除き、空の階名は空文字のまま、文字列でない階名は識別子にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/site-model.ts の階名"
+    design_ref: "detailed-design.md §2.23、detailed-design.md §2.8"
+    spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
+    implemented: true
+    input: |-
+      parseSiteModel に 1 つの建物の FLOOR を渡す。name を a. ' 1F ' b. '　1F　' c. '\t1F\n' d. '1 F' e. '' f. ' 　 ' g. 5(識別子 'x')にする。
+    expected: |-
+      1. name は順に '1F'・'1F'・'1F'・'1 F'・''・''・'x'(中の空白は残す)。
+
+  - id: UT-1301
+    type: blackbox
+    title: "floorNames は階名を重複なく最初に現れた順に返し、名前の一致は完全一致で、並びの同値は階の並びで先の名"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/floors.ts の floorNames"
+    design_ref: "detailed-design.md §4.60、detailed-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      階の名前の並び(scs_z_min の昇順)を a. 1F・1F・2F・2F b. X [1, 2)・Y [1, 2)(同じ scs_z_min) c. Y [1, 2)・X [1, 2) d. X・Y・X(X の最小が最も下) e. ''・1F・'' f. 1f・1F g. 空の配列
+    expected: |-
+      1. 順に [1F, 2F]・[X, Y]・[Y, X]・[X, Y]・['', 1F]・[1f, 1F]・[]。
+
+  - id: UT-1302
+    type: blackbox
+    title: "floorsNamed はその名の階の位置を昇順で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/floors.ts の floorsNamed"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      共通の階 A1・B1・A2・N で、名前を a. 1F b. 2F c. '' d. 3F e. 1f
+    expected: |-
+      1. 順に [0, 1]・[2]・[3]・[]・[]。
+
+  - id: UT-1303
+    type: blackbox
+    title: "floorRangeOf は位置の階の zMin の最小と zMax の最大の 1 つの範囲で、null か空なら null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/floors.ts の floorRangeOf"
+    design_ref: "detailed-design.md §4.60、detailed-design.md §4.62"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      共通の階で、positions を a. [0] b. [0, 1] c. [1, 0] d. [0, 2] e. [0, 3] f. [] g. null
+    expected: |-
+      1. 順に {0, 3}・{0, 4}・{0, 4}・{0, 6}・{0, 9}・null・null(d は間の階の有無を見ない)。
+
+  - id: UT-1304
+    type: blackbox
+    title: "floorLabel は building があれば「建物名 / 階名」、無ければ階名"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/floors.ts の floorLabel"
+    design_ref: "detailed-design.md §4.60、detailed-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      (name, building) を a. ('1F', 'B1') b. ('1F', null) c. ('', 'B1') d. ('', null)
+    expected: |-
+      1. 順に 'B1 / 1F'・'1F'・'B1 / '・''。
+
+  - id: UT-1305
+    type: blackbox
+    title: "floorOptions は階が 2 つ以上のとき全階と階名ごとに 1 項目を返し、パノラマ表示の間は移れる地点がその名の階のどれにも無い名前だけを disabled にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/floors.ts の floorOptions"
+    design_ref: "detailed-design.md §4.60、functional-design.md §2.7.1"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      共通の階で、地点は b1(B1)・a2h(A2 で hidden)・a2n(A2 で nvr なし)。a. パノラマ表示 b. 点群表示。c. 階 1F [0, 3)・1F [3, 6) の 2 つ(名前 1 種類)で点群表示 d. 階 1F の 1 つ e. 階が空
+    expected: |-
+      1. a の (name, disabled) の列は (null, 偽)・(1F, 偽)・(2F, 真)・('', 真)(1F は B1 の地点だけで選べる)。
+      2. b は同じ 4 項目でどれも disabled が偽。
+      3. c は (null)・(1F) の 2 項目。d・e は空。
+
+  - id: UT-1306
+    type: blackbox
+    title: "initialFloor は階が 2 つ以上なら最初に表示する地点の階の名前、その地点が無い・階が 1 つ以下なら null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/floors.ts の initialFloor"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      共通の階で、最初に表示する地点の階を a. B1 b. N。c. 全地点が hidden d. 階 1 つで地点あり e. 階が空
+    expected: |-
+      1. 順に 1F・''・null・null・null。
+
+  - id: UT-1307
+    type: blackbox
+    title: "nearestOnFloor は渡した階すべての移れる地点から最も近いものを選び、建物をまたぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/floors.ts の nearestOnFloor(複数の階)"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      今の地点 (0, 0, 1)。一覧の順の地点: p(A1, (5, 0, 0))・q(B1, (3, 0, 0))・r(A1, (0, 3, 0))・h(B1, (1, 0, 0) で hidden)・s(A2, (2, 0, 3))。positions を a. [0, 1] b. [0] c. [1] d. []
+    expected: |-
+      1. 順に q(r と同じ 3 m で一覧の順で先。h は移れない)・r・q・null。
+
+  - id: UT-1308
+    type: blackbox
+    title: "floorMarkerPoints は移れる地点のうち、positions が null なら全部、そうでなければその階のものを一覧の順で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "shared/floors.ts の floorMarkerPoints"
+    design_ref: "detailed-design.md §4.60、functional-design.md §2.7.1"
+    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    implemented: true
+    input: |-
+      一覧の順の地点: a1(A1)・b1(B1)・h(B1 で hidden)・n(A1 で nvr なし)・a2(A2)・x(階 null)。positions を a. null b. [0, 1] c. [2] d. [3] e. []
+    expected: |-
+      1. 順に [a1, b1, a2, x]・[a1, b1]・[a2]・[]・[]。
+
+  - id: UT-1309
+    type: blackbox
+    title: "FloorService の 4 つの signal は、選択の階名・その名の階の配列・表示中の階名・その名の階の配列を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "FloorService の selected・selectedFloors・displayFloorName・displayFloors"
+    design_ref: "detailed-design.md §2.23、detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: true
+    input: |-
+      共通の階で、地点 a1(A1)・b1(B1)・a2(A2)・n1(N)、最初に表示する地点 a1、点群表示(基準の地点は最後のパノラマの地点)。(selected, selectedFloors, displayFloorName, displayFloors) を読む: a. 要約を受けた直後 b. select(2F) c. select('') d. select(null)・基準の地点 a2 e. d のまま基準の地点 n1 f. 階が 1 つ(1F)の要約 g. 階の無い要約
+    expected: |-
+      1. a (1F, [0, 1], 1F, [0, 1])。
+      2. b (2F, [2], 2F, [2])。
+      3. c ('', [3], '', [3])(空文字を全階と取り違えない)。
+      4. d (null, null, 2F, [2])。
+      5. e (null, null, '', [3])。
+      6. f (null, null, 1F, [0])。g (null, null, null, null)。
+
+  - id: UT-1310
+    type: blackbox
+    title: "selectedFloors・displayFloors は依存が変わらない間は同じ配列を返し、階名か要約が替わると別の配列になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "FloorService の computed の同一性"
+    design_ref: "detailed-design.md §2.23、detailed-design.md §5.46"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: true
+    input: |-
+      UT-1309 の要約で、パノラマ表示(基準の地点は今の地点)。a. 全階・今の地点 a1 で displayFloors を読み、今の地点を b1 へ移して読む b. 続けて今の地点を a2 へ移して読む c. select(1F) で selectedFloors を読み、follow(b1) の後と select(1F) をもう 1 度の後に読む d. 同じ階の新しい要約を受けて読む
+    expected: |-
+      1. a の 2 つの displayFloors は同じ配列。
+      2. b は値 [2] で a と別の配列。
+      3. c の 3 つの selectedFloors は同じ配列。
+      4. d の selectedFloors・displayFloors は値が同じでも前と別の配列。
+
+  - id: UT-1311
+    type: blackbox
+    title: "select は options に無い名前と disabled の名前を無視し、選べなかったときは選択も地点も変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "FloorService の select の入口"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: true
+    input: |-
+      共通の階で、地点 a1(A1)・a2h(A2 で hidden)、今の地点 a1、選択 1F。a. パノラマ表示で select('3F') b. パノラマ表示で select(2F) c. 点群表示で select(2F) d. 階 1 つの要約で select(1F)
+    expected: |-
+      1. a・b は選択 1F のまま、moveTo を呼ばない。
+      2. c は選択 2F(点群表示では選べる)で moveTo を呼ばない。
+      3. d は選択 null。
+
+  - id: UT-1312
+    type: blackbox
+    title: "追従は移動先の地点の階を階名へ引き、同じ名の別の建物へ移っても選択を変えず、別の名なら合わせる。全階のままなら表示中の階名だけが変わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "FloorService の follow"
+    design_ref: "detailed-design.md §4.60、detailed-design.md §5.46"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: true
+    input: |-
+      UT-1309 の要約に階 null の地点 x を足す。selected を読む effect の実行の回数を数える。a. select(1F) の後に follow(b1) b. follow(a2) c. follow(x) d. follow(n1) e. select(null) の後に follow(a2)
+    expected: |-
+      1. a は選択 1F で、effect は流れない(selectedFloors は同じ配列)。
+      2. b は選択 2F・selectedFloors [2]。
+      3. c は選択 2F のまま。
+      4. d は選択 ''・selectedFloors [3]。
+      5. e は選択 null のまま。
+
+  - id: UT-1313
+    type: blackbox
+    title: "パノラマ表示で階名を選ぶと、今の地点がその名の階にあれば移らず、無ければその名の階すべての移れる地点の最も近いものへ移る"
+    origin: agent
+    status: active
+    priority: high
+    target: "FloorService の select のパノラマ表示の移動"
+    design_ref: "detailed-design.md §4.60、detailed-design.md §5.46"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: true
+    input: |-
+      共通の階で、一覧の順の地点 a1(A1, (9, 0, 0))・b1(B1, (2, 0, 0))・a2(A2, (0, 0, 3))。a. 今の地点 a2 で全階からパノラマ表示で select(1F) b. 今の地点 b1 で全階から select(1F) c. 今の地点 a1・選択 2F から select(1F) d. 今の地点 a2 で点群表示で select(1F) e. 今の地点 a2・選択 1F から select(null)
+    expected: |-
+      1. a の moveTo は b1 への 1 回。
+      2. b・c・d・e は moveTo を呼ばず、選択は b・c・d が 1F、e が null(c の今の地点は 1F の階 A1 にある)。
+
+  - id: UT-1314
+    type: blackbox
+    title: "TopBar の value は全階が all、階名は階名の中の位置で、表示は階名そのもの、選べなかったときは今の selected の value へ戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/top-bar.ts の選択肢の value と表示"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/app/top-bar.test.ts
+    implemented: true
+    input: |-
+      部品を root の範囲の環境の Injector で作る。選択肢 全階・all(という階名)・1F・''。a. value と表示の列 b. change で value '2' c. 偽の select が選ばずに selected を 1F のままにする状態で change で value '0' d. change で value 'all' e. 原文の data-testid
+    expected: |-
+      1. a の value は all・0・1・2 で、表示は topBar.allFloors・all・1F・''。
+      2. b は select('') を呼ぶ。
+      3. c は select('all') を呼び、select の要素の value を '1' へ戻す。
+      4. d は select(null) を呼ぶ(階名 all と取り違えない)。
+      5. e は floor-option-<value>。
+
+  - id: UT-1315
+    type: blackbox
+    title: "パノラマ表示のマーカーは markers の応答を控え、階名を替えても読み取りプロセスへ問わずに絞り直し、控えは移動で捨てて応答までは何も出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "ViewController の #panoMarkers と refreshFloor(パノラマ表示)"
+    design_ref: "detailed-design.md §4.60、detailed-design.md §5.15"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    implemented: true
+    input: |-
+      地点 p(A1)・q(B1)・r(A2)、markers の応答 {p, q, r}。a. 全階で応答を受ける b. 選択の階を [0, 1] にして refreshFloor c. [2] にして refreshFloor d. 別の地点へ移動してフェードの始めまで進め(応答待ち)、refreshFloor e. d の応答 {r} を受ける f. 別の地点へ移動して応答を待つ間にさらに別の地点へ移動し、先の地点の応答が遅れて届く
+    expected: |-
+      1. MarkerLayer に渡す地点は a {p, q, r}・b {p, q}・c {r}。b・c で markers を送らない。
+      2. d は前の地点のマーカーを消したまま、refreshFloor で何も出さない。
+      3. e は [2] で絞って {r}。
+      4. f の応答は捨て、MarkerLayer を呼ばない。
+
+  - id: UT-1316
+    type: blackbox
+    title: "先読みの対象はマーカーの応答を選択の階で絞った後の地点から決め、階名を替えると選び直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController の先読み(prefetchTargets に渡す地点)"
+    design_ref: "detailed-design.md §4.60、detailed-design.md §5.15"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    implemented: true
+    input: |-
+      今の地点 (0, 0, 0)。markers の応答は近い順に p1(1 m、A2)・p2(2 m、A2)・q1(3 m、A1)・q2(4 m、B1)・q3(5 m、A1)・q4(6 m、B1)・q5(7 m、A1)。prefetch の op を記録する。a. 全階で応答を受ける b. 選択の階 [0, 1] で応答を受ける c. a の後に選択の階を [0, 1] にして refreshFloor d. 選択の階 [3](応答に地点なし)で応答を受ける
+    expected: |-
+      1. a の prefetch の対象は {p1, p2, q1, q2}。
+      2. b は {q1, q2, q3, q4}。
+      3. c の先読みの対象は {q1, q2, q3, q4}。
+      4. d は prefetch を呼ばない。
+
+  - id: UT-1317
+    type: blackbox
+    title: "Viewport は selectedFloors の変化で refreshFloor を呼び、点群の階の切り取りの語が view のソースに残らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts の effect と view の原文"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    implemented: true
+    input: |-
+      原文を読む: a. viewport.ts の selectedFloors を読む effect b. view/view-controller.ts・cloud-view.ts・cloud-material.ts・lod-selector.ts・point-pick.ts c. view-controller.ts の FloorService の依存の型
+    expected: |-
+      1. a は selectedFloors() を読んで refreshFloor を呼ぶ。
+      2. b のどれにも floorClip・setClip・FloorClip・boxMeetsClip・uZMin・uZMax・uClip の語が無い。
+      3. c は Pick<FloorService, 'selectedFloors' | 'follow'>。
+
+  - id: UT-1318
+    type: blackbox
+    title: "点群表示の refreshFloor はマーカーを出し直して描くだけで、ノードを選び直さず、カメラと最後のパノラマの地点を変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController の refreshFloor(点群表示)"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    implemented: true
+    input: |-
+      点群表示で地点 p(A1)・q(B1)・r(A2)。LodSelector・CloudView は呼ばれた引数を記録する偽物。選択の階を [0, 1] にして refreshFloor を呼ぶ。
+    expected: |-
+      1. MarkerLayer に渡す地点は {p, q} で、描き直しを 1 回求める。
+      2. LodSelector.select・CloudView の選び直しを呼ばない。
+      3. カメラの位置と向き・今の地点・最後のパノラマの地点は変わらない。
+
+  - id: UT-1319
+    type: blackbox
+    title: "MapModel の範囲は表示中の階すべての出す地点・出す画像・サイト地図の範囲の和"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の floorBounds(複数の階)"
+    design_ref: "detailed-design.md §4.62、functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      階 A1・B1・A2。地点 p1(A1, (0, 0))・p2(B1, (10, 0))・p3(A2, (50, 50))・h(B1, (−20, 0) で hidden)。A1 の画像の範囲 (−1, −1)〜(1, 1)、A2 の画像 (40, 40)〜(60, 60)、B1 のサイト地図の範囲 (5, 5)〜(12, 7)。a. 表示中の階 [0, 1] b. [0] c. [1] d. [2]
+    expected: |-
+      1. a は (−1, −1)〜(12, 7)(h を含まない)。
+      2. b は (−1, −1)〜(1, 1)。c は (5, 0)〜(12, 7)。d は (40, 40)〜(60, 60)。
+
+  - id: UT-1320
+    type: blackbox
+    title: "MapModel の当たりと onFloor は表示中の階すべての中で決まり、最も近いものが当たる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の isOnFloor・screenMarkers・hitMarker"
+    design_ref: "detailed-design.md §4.62"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      階 A1・B1・A2。画面上の位置 p1(A1, (100, 100))・p2(B1, (104, 100))・p3(A2, (101, 100))。a. 表示中の階 [0, 1] で onFloor を読み、(103, 100) と (101, 100) で当たりを引く b. [2] で (103, 100) を引く c. [0] で (104, 100) を引く
+    expected: |-
+      1. a の onFloor は p1 真・p2 真・p3 偽。当たりは順に p2(別の建物の階)・p1(p3 は階の外)。
+      2. b は p3。
+      3. c は p1(p2 は階の外)。
+
+  - id: UT-1321
+    type: blackbox
+    title: "素材は階ごとに決まり、usesSiteMap は範囲を持つ階、isImageShown は階が配列にあってサイト地図を出していない階の画像"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の setSiteMapBounds・usesSiteMap・isImageShown・mapSource"
+    design_ref: "detailed-design.md §4.62、detailed-design.md §4.24、detailed-design.md §5.46"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      階 A1(siteMap あり)・B1(siteMap null)・A2。表示中の階 [0, 1]。画像 ia(A1)・ib(B1)・ic(A2)。a. setSiteMapBounds で A1 の範囲だけを渡す b. A1 を諦めた後の範囲なしを渡す c. 階の無い要約(null)で画像 ia・ib
+    expected: |-
+      1. a は usesSiteMap が A1 真・B1 偽。isImageShown は ia 偽・ib 真・ic 偽。
+      2. b は usesSiteMap が A1 偽。isImageShown は ia 真・ib 真・ic 偽。
+      3. c はどちらの画像も真。
+      4. 素材は A1 と B1 で別に選ばれる: a の mapSource は A1 サイト地図・B1 占有図。
+
+  - id: UT-1322
+    type: blackbox
+    title: "MapRenderer は floorLayers の順にタイルを source-over、null の項目はその階の画像を lighten で描き、輪郭は全部の階の画像の後に描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-renderer.ts の floorLayers"
+    design_ref: "detailed-design.md §4.62"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    implemented: true
+    input: |-
+      呼び出しを記録する偽の 2D context。a. floorLayers が (0, タイル t0)・(1, null)・(2, タイル t2)、画像 ib(階 1)・ic(階 2 でサイト地図の階なので isImageShown が偽)、polygons は 3 階分 b. floorLayers が階 null の 1 項目(階の無い bundle)で画像 2 枚
+    expected: |-
+      1. a の drawImage の列は t0(source-over)・ib(lighten)・t2(source-over)で、ic を描かない。
+      2. a の 3 階の輪郭の線はどれも最後の drawImage の後で、地点の円の前。
+      3. b は 2 枚とも lighten で描く。
+
+  - id: UT-1323
+    type: blackbox
+    title: "SiteMapLayer.want は複数の階の組を受け、要求は全階で同時に 1 本、次は前に求めた階の次の階から足りないノードのある最初の階"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/site-map-layer.ts の want の階の回し方"
+    design_ref: "detailed-design.md §4.62"
+    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    implemented: true
+    input: |-
+      階 0・1・2 に 40・1・33 ノードの対象を持つ組を want に渡す。応答は試験が出し、偽の createImageBitmap は成功する。応答のたびに同じ組で want を呼ぶ。a. 最初の呼び出し b. 応答の前にもう 1 度呼ぶ c. 全部の応答まで進める d. 階 0 の要求を走らせたまま階 0・2 の組へ替えて応答し、続けて階 3・4 の組へ替える(前に求めた階 2 が外れる)
+    expected: |-
+      1. a は階 0 の 32 ノードの siteMapTiles の 1 本だけ。
+      2. b は送らない。
+      3. c の (階, ノードの数) の列は (0, 32)・(1, 1)・(2, 32)・(0, 8)・(2, 1) と完全一致し、その後は送らない。
+      4. d の階の列は 0・2・3(階 2 の要求は取り消し、配列の先頭から始める)。
+
+  - id: UT-1324
+    type: blackbox
+    title: "want は走っている要求の階が配列に無ければ取り消し、あれば残し、空なら何も求めず、諦めた階を配列から除く"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/site-map-layer.ts の want の取り消しと諦めた階"
+    design_ref: "detailed-design.md §4.62、detailed-design.md §5.46"
+    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    implemented: true
+    input: |-
+      階 0 の siteMapTiles が応答待ち。a. 階 0・1 の組で want b. 階 1 の組で want c. 新しい層で空の配列で want d. 階 0 を NVR_HASH で諦めた後に階 0・1 の組で want e. 階 0 が応答待ちのまま空の配列で want
+    expected: |-
+      1. a は signal を中断せず、新しい要求を送らない。
+      2. b は階 0 の signal を中断し、階 1 の siteMapTiles を送る。
+      3. c は送らない。
+      4. d は階 1 だけを送り、階 0 を送らない。
+      5. e は階 0 の signal を中断し、何も送らない。
+
+  - id: UT-1325
+    type: blackbox
+    title: "鍵と失敗の控え・諦めと警告は階ごとで、警告の表示名は floorLabel、ImageBitmap の上限 256 枚は階をまたいで共有する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/map/site-map-layer.ts の階ごとの控えと共有の上限"
+    design_ref: "detailed-design.md §4.62、detailed-design.md §5.46"
+    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    implemented: true
+    input: |-
+      階 0(building B1・階名 1F)・階 1(building B2・階名 1F)。a. 同じノードの番号 n を両方の階で受ける b. 階 0 の siteMapTiles を NVR_HASH で失敗させる c. 階 1 のタイルの復号を 2 枚失敗させる d. 階 0 と階 1 で合わせて 257 ノードの画像を受ける
+    expected: |-
+      1. a は 2 枚を別に持ち、片方の失敗で他方を求め直さない。
+      2. b の警告は SITE_MAP_UNREADABLE(floor 'B1 / 1F'・code NVR_HASH)の 1 件で、階 1 は諦めない。
+      3. c の警告は SITE_MAP_UNREADABLE(floor 'B2 / 1F'・code TILE_FORMAT)の 1 件。
+      4. d で close されるのは最初に受けた 1 枚だけ。
+
+  - id: UT-1326
+    type: blackbox
+    title: "siteMapCacheSize はサイト地図を持つ階を階名でまとめた最大の数と SITE_MAP_CACHE_SIZE の多い方"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/site-map.ts の siteMapCacheSize"
+    design_ref: "detailed-design.md §4.61"
+    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    implemented: true
+    input: |-
+      階の (階名, siteMap の有無) を a. (1F, あり)×3・(2F, あり) b. (1F, あり)×2・(2F, あり)×2 c. (1F, あり)・(2F, あり)・(3F, あり) d. (1F, なし)×3 e. (1F, あり)×2・(1F, なし)×2 f. ('', あり)×3 g. 階が空
+    expected: |-
+      1. 順に 3・2・2・2・2・3・2。
+
+  - id: UT-1327
+    type: blackbox
+    title: "同じ名の 3 階のサイト地図を順に求めても追い出し合わず、nvr の解凍は階ごとに 1 回"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ReaderService の open と SiteMapStore の保持の数"
+    design_ref: "detailed-design.md §4.61"
+    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    implemented: true
+    input: |-
+      サイト地図を持つ同じ階名の階 A・B・C の bundle で、nvr の解凍の回数を数える。A・B・C・A・B・C の順に siteMapTiles を 1 つずつ待って送る。
+    expected: |-
+      1. どれも ok で、解凍は A・B・C とも 1 回。
+
+  - id: UT-1328
+    type: blackbox
+    title: "dblclickTarget は選択の階があればその階すべてから(点の高さを見ず)選び、全階なら点の高さの階と同じ名の階すべてから選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-hop.ts の dblclickTarget(選択の階と同じ名の階)"
+    design_ref: "detailed-design.md §4.35、detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-hop.test.ts
+    implemented: true
+    input: |-
+      階 X 1F [0, 3)・Y 1F [3, 6)・Z 2F [6, 9)。footprint: A(X, (0, 0, 0))・B(Y, (5, 0, 3))・H(Y, (4, 0, 3) で hidden)・E(Z, (1, 0, 6))。(点, 選択の階) を a. ((5, 0, 1), null) b. ((0, 0, 4), null) c. ((5, 0, 7), null) d. ((5, 0, 1), [Z]) e. ((0, 0, 7), [X, Y]) f. 地点から E を除いて ((5, 0, 1), [Z])
+    expected: |-
+      1. 順に B(別の建物の同じ名)・A・E・E・A・null。
+
+  - id: UT-1329
+    type: blackbox
+    title: "MapPanel が範囲を全部が入る大きさに取り直すのは、要約が替わる・表示中の階名が変わる・占有図の画像が届くときだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/map-panel.ts の displayFloors の effect と fit"
+    design_ref: "detailed-design.md §4.62、detailed-design.md §5.46、detailed-design.md §5.16"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      部品を環境の Injector で作り、MapModel の fit・ensureVisible の呼び出しを数える。effect を流して読む。全階で a. 今の地点を別の建物の同じ名の階の、画面の中の地点へ移す b. 同じく画面の外の地点へ移す c. 別の名の階の地点へ移す d. select で階名を替える e. 占有図の画像が届く f. タイルが届く g. 倍率を変える h. 新しい要約を受ける
+    expected: |-
+      1. fit を呼ぶのは c・d・e・h で各 1 回。a・b・f・g は呼ばない。
+      2. a・b は MapModel の配列を置き換えず、ensureVisible だけを呼ぶ(画面の外の b で中央へ動く)。
+
+  - id: UT-1330
+    type: blackbox
+    title: "MapPanel は描き直しのたびにサイト地図の階ごとに段と対象を決めて want に渡し、タイルの大きさの違う階は段が別になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts の #siteTargets"
+    design_ref: "detailed-design.md §4.62"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      表示中の階は A1(siteMap・tile_size 8)・B1(siteMap・tile_size 16)・C(同じ名で siteMap null)。tile_size_px は同じで、depth はどちらの段にも届かない大きさ。偽の SiteMapLayer が want の引数を記録する。a. 1 回描き直す b. 表示中の階を siteMap の無い階だけにして描き直す
+    expected: |-
+      1. a の want は 1 回で、組の階は [A1, B1] と完全一致し、C を含まない。各組のノードはその階の chooseLevel の段と visibleTargets の結果と一致し、段は A1 と B1 で 1 違う。
+      2. b は空の配列で want を呼ぶ。
+
+  - id: UT-1331
+    type: blackbox
+    title: "サイト地図を諦めた階はその階の占有図だけを求め、表示中の階なら範囲を取り直し、同じ名のほかの階の素材は変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts の #onGiveUp・#applyFloors"
+    design_ref: "detailed-design.md §4.62、detailed-design.md §5.46"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      表示中の階 [A1, B1]。どちらも siteMap あり。データセット D0(mapFloor A1)・D1(mapFloor B1)・D2(mapFloor A2)。a. A1 を諦める b. 続けて表示していない A2 を諦める
+    expected: |-
+      1. a の mapAssets は D0 だけ。setSiteMapBounds は B1 の範囲だけを渡し、B1 の usesSiteMap は真のまま。
+      2. a の占有図の画像が届くと fit を 1 回呼ぶ。
+      3. b の mapAssets は D2 で、setSiteMapBounds を呼び直さない。
+
+  - id: UT-1332
+    type: blackbox
+    title: "MapPanel はボリュームの高さの範囲を floorRangeOf(floors, displayFloors) で mapVolumeFigures に渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts のボリュームの配線"
+    design_ref: "detailed-design.md §4.62、detailed-design.md §4.58、functional-design.md §2.29"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      階 A1 [0, 3)・B1 [0.5, 4)。ボリューム V1(z [3.5, 3.8])・V2(z [4, 5])。a. 表示中の階 [A1] b. [A1, B1] c. 階の無い要約
+    expected: |-
+      1. 描く値の volumes の id は a {}・b {V1}・c {V1, V2}(b の範囲は [0, 4))。
+
+  - id: UT-W340
+    type: whitebox
+    title: "FloorService の残りの枝: 移れる地点が無い階名は点群表示で選んでも移らず、パノラマ表示へ入っても動かず、今の地点の階が null なら移動先を求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "FloorService の select と displayFloorName の枝"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    implemented: true
+    input: |-
+      共通の階で、地点 a1(A1)・a2h(A2 で hidden)・x(階 null)。a. 点群表示で select(2F) の後にパノラマ表示へ替える b. パノラマ表示・今の地点 x・全階で select(1F) c. 点群表示・全階・今の地点なし・最後のパノラマの地点なしで displayFloorName
+    expected: |-
+      1. a は moveTo を呼ばず、選択 2F のまま。パノラマ表示では options の 2F が disabled。
+      2. b は a1 への moveTo を 1 回。
+      3. c は 1F(先頭の階の名前)。
+
+  - id: UT-W341
+    type: whitebox
+    title: "ViewController の控えの枝: 応答の空・階の無い bundle・markers の失敗で、refreshFloor が例外にならず何も出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController の #panoMarkers の枝"
+    design_ref: "detailed-design.md §4.60"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    implemented: true
+    input: |-
+      パノラマ表示。a. markers の応答が空で選択の階 [0] を refreshFloor b. 階の無い要約(選択の階 null)で応答 {p} を受けて refreshFloor c. markers が失敗した後に refreshFloor d. 最下段の失敗の後に refreshFloor
+    expected: |-
+      1. a は MarkerLayer に空の地点を渡す。
+      2. b は {p} を渡す。
+      3. c・d は MarkerLayer に地点を渡さず、例外にならない。
+
+  - id: UT-W342
+    type: whitebox
+    title: "SiteMapLayer の回し方の枝: 足りないノードのある階が無ければ送らず、1 階だけなら同じ階を続けて求め、諦めた階を飛ばす"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/map/site-map-layer.ts の次の階の選び方"
+    design_ref: "detailed-design.md §4.62"
+    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    implemented: true
+    input: |-
+      a. 階 0・1 の対象の画像がどちらもそろった状態で want b. 階 0 だけの 40 ノードで応答ごとに want c. 階 0・1・2 に各 1 ノードの対象を持ち、階 1 を諦めた状態で、応答ごとに want
+    expected: |-
+      1. a は送らない。
+      2. b の列は (0, 32)・(0, 8)。
+      3. c の階の列は 0・2 の順で、階 1 を含まない。

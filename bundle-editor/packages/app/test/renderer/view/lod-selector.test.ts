@@ -1,5 +1,5 @@
-// renderer/view/lod-selector.ts(詳細設計 §4.23・§5.14。test-unit/app-renderer.yml の UT-490・UT-491、test-unit/app-floors.yml の UT-758、
-// app-cloud-crop.yml の UT-822・UT-823・UT-W282、app-cloud-lod.yml の UT-960〜UT-963)。UT-490・UT-491 はパースペクティブ・クロップの箱なし。
+// renderer/view/lod-selector.ts(詳細設計 §4.23・§5.14。test-unit/app-renderer.yml の UT-490・UT-491、
+// app-cloud-crop.yml の UT-822・UT-823、app-cloud-lod.yml の UT-960〜UT-963)。UT-490・UT-491 はパースペクティブ・クロップの箱なし。
 // カメラは縦の画角 90°・画面の高さ 200 px・縦横比 1(画面上の大きさ = 外接球の半径 ÷ 中心までの距離 × 100)。site_transform は恒等。
 import { Matrix4, OrthographicCamera, PerspectiveCamera } from 'three';
 import { childBox } from '../../../src/shared/node-box.ts';
@@ -74,30 +74,6 @@ describe('UT-491 LOD は重みの順に選び、足すと上限を超えるノ�
   });
 });
 
-describe('UT-758 LOD は階の範囲 [下端, 上端) を受け、site_transform で移した箱の z が交わらない(上 < 下端 か 下 ≥ 上端)ノードを選ばず、子も候補にしない', () => {
-  const tree = (matrix: Matrix4, names: string[]): LodTree => ({ dataset: 0, matrix, rootBox: { min: [0, 0, 0], max: [8, 8, 8] }, nodes: new Map(names.map((n) => [n, 1000])) });
-  const names = (t: LodTree, cam: [number, number, number], clip: { zMin: number; zMax: number } | null) =>
-    new Set(new LodSelector().select({ camera: camera(cam), height: 200 }, [t], 1_000_000, clip).map((s) => s.name));
-
-  it('UT-758 a〜f 並進 (0, 0, 10)', () => {
-    const t = tree(new Matrix4().makeTranslation(0, 0, 10), ['r', 'r0', 'r1']);
-    const cam: [number, number, number] = [2, 2, 14];
-    expect(names(t, cam, null)).toEqual(new Set(['r', 'r0', 'r1']));
-    expect(names(t, cam, { zMin: 14, zMax: 20 })).toEqual(new Set(['r', 'r0', 'r1']));
-    expect(names(t, cam, { zMin: 14.001, zMax: 20 })).toEqual(new Set(['r', 'r1']));
-    expect(names(t, cam, { zMin: 6, zMax: 10 })).toEqual(new Set());
-    expect(names(t, cam, { zMin: 6, zMax: 10.001 })).toEqual(new Set(['r', 'r0']));
-    expect(names(t, cam, { zMin: 18, zMax: 30 })).toEqual(new Set(['r', 'r1']));
-  });
-
-  it('UT-758 g x 軸まわり +90° の回転', () => {
-    const t = tree(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, 0, 10), ['r', 'r0', 'r1', 'r2']);
-    const cam: [number, number, number] = [2, -4, 14];
-    expect(names(t, cam, null)).toEqual(new Set(['r', 'r0', 'r1', 'r2']));
-    expect(names(t, cam, { zMin: 14.001, zMax: 20 })).toEqual(new Set(['r', 'r2']));
-  });
-});
-
 describe('UT-822 LOD はクロップの箱に交わらないノード(site_transform で移した有向の箱で判定)を選ばず、子も候補にしない', () => {
   const tree: LodTree = {
     dataset: 0,
@@ -112,7 +88,7 @@ describe('UT-822 LOD はクロップの箱に交わらないノード(site_trans
   cam.lookAt(14, 4, 0);
   cam.updateMatrixWorld();
   const names = (crop: OrientedBox | null, clip: { zMin: number; zMax: number } | null = null) =>
-    new Set(new LodSelector().select({ camera: cam, height: 10_000 }, [tree], 1_000_000, clip, crop).map((s) => s.name));
+    new Set(new LodSelector().select({ camera: cam, height: 10_000 }, [tree], 1_000_000, crop).map((s) => s.name));
   const box = (center: [number, number, number], size: [number, number, number], rotation: [number, number, number, number] = [1, 0, 0, 0]) => cropOriented({ center, size, rotation });
 
   it('UT-822 1・3. a・b・c', () => {
@@ -155,30 +131,6 @@ describe('UT-823 オルソの LOD は重みを外接球の半径 ÷ 画面の 1 
     const priority = new Map(selected.map((s) => [s.dataset, s.priority]));
     expect(priority.get(1)).toBeCloseTo((4 * 200) / 6, 9);
     expect(priority.get(4)).toBeCloseTo((3.015 * 200) / 6, 9);
-  });
-});
-
-describe('UT-W282 LodSelector は階の範囲とクロップの箱を両方当て、どちらか一方に交わらないノードを選ばない', () => {
-  const tree: LodTree = {
-    dataset: 0,
-    matrix: new Matrix4().makeTranslation(10, 0, 0),
-    rootBox: { min: [0, 0, 0], max: [8, 8, 8] },
-    nodes: new Map(['r', 'r0', 'r00', 'r7', 'r70'].map((n) => [n, 1000])),
-  };
-  const cam = new PerspectiveCamera(90, 1, 0.01, 1000);
-  cam.up.set(0, 1, 0);
-  cam.position.set(14, 4, 30);
-  cam.lookAt(14, 4, 0);
-  cam.updateMatrixWorld();
-  const names = (clip: { zMin: number; zMax: number } | null, crop: OrientedBox | null) =>
-    new Set(new LodSelector().select({ camera: cam, height: 10_000 }, [tree], 1_000_000, clip, crop).map((s) => s.name));
-  const box = (center: [number, number, number], size: [number, number, number]) => cropOriented({ center, size, rotation: [1, 0, 0, 0] });
-  it('UT-W282 1・2', () => {
-    expect(childBox(tree.rootBox, 7).min).toEqual([4, 4, 4]);
-    expect(names({ zMin: 0, zMax: 4 }, box([16, 6, 6], [2, 2, 2]))).toEqual(new Set(['r']));
-    expect(names({ zMin: 0, zMax: 8 }, box([12, 2, 2], [1, 1, 1]))).toEqual(new Set(['r', 'r0', 'r00']));
-    const c = names({ zMin: 4.001, zMax: 8 }, null);
-    expect(c.has('r0') || c.has('r00')).toBe(false);
   });
 });
 
@@ -236,7 +188,7 @@ describe('UT-963 LodSelector はデータセットの重みを掛け(載って�
   it('UT-963 a〜c', () => {
     const trees = [rootOnly(1, [3, 0, 0], [1, 1, 1]), rootOnly(2, [6, 0, 0], [2, 2, 2])];
     const order = (weights: ReadonlyMap<number, number> | null, list = trees) =>
-      new LodSelector().select({ camera: camera([0, 0, 0]), height: 200 }, list, 1_000_000, null, null, weights).map((s) => s.dataset);
+      new LodSelector().select({ camera: camera([0, 0, 0]), height: 200 }, list, 1_000_000, null, weights).map((s) => s.dataset);
     expect(order(null)).toEqual([1, 2]);
     expect(order(new Map([[1, 0.1], [2, 0.9]]))).toEqual([2, 1]);
     // c. D4 はカメラを含み重み 0.001、D2 は載っていない(1)

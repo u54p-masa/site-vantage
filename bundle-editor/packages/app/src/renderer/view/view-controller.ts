@@ -1,6 +1,6 @@
 // ビューの制御(詳細設計 §5.11〜§5.15)。地点の移動(最下段 → フェード → 上の段・マーカー・先読み)、表示の切り替え、点群の準備と LOD。
 import { Vector3 } from 'three';
-import { cloudMarkerPoints, cloudPrepareOrder, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
+import { cloudPrepareOrder, floorMarkerPoints, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
 import { LEVEL_COUNT, REGION_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
 import { APP_ERROR_CODES, type PanoTile } from '../../shared/protocol.ts';
 import { firstPanorama, type BundleSummary, type SummaryPanorama } from '../../shared/summary.ts';
@@ -112,7 +112,7 @@ export interface ViewDeps {
   readonly nav: NavigationService;
   readonly settings: CloudSettings;
   /** フロアセレクタ(点群の切り取り・点群表示のマーカーの絞り込み・地点の移動の追従。§4.22・§5.12)。 */
-  readonly floors: Pick<FloorService, 'selected' | 'follow'>;
+  readonly floors: Pick<FloorService, 'selectedFloors' | 'follow'>;
   /** 点群の失敗などを警告の一覧へ足す。 */
   addWarning(code: string, params: Record<string, unknown>): void;
   /** 点群表示の投影・クロップの箱・回り込みの行(§2.16。ViewController だけが書く)。 */
@@ -175,6 +175,8 @@ export class ViewController {
   readonly #numberLabels: Pick<NumberLabelLayer, 'draw'> | null;
   /** 今 MarkerLayer に出しているマーカーの地点(番号はこの中から決める。§5.33)。 */
   #markerPoints: readonly SummaryPanorama[] = [];
+  /** パノラマ表示の markers の応答の控え(階で絞る前。移動で捨て、応答までは null。§4.60)。 */
+  #panoMarkers: { readonly pano: SummaryPanorama; readonly points: readonly SummaryPanorama[] } | null = null;
   /** カーソルを載せたマーカーの地点(番号を最も上に描く)。 */
   #labelHover: string | null = null;
   /** 番号を出す地点(描く順)。 */
@@ -709,11 +711,19 @@ export class ViewController {
       return;
     }
     if (signal.aborted || this.#deps.nav.current() !== pano.key || this.#deps.nav.mode() !== 'pano') return;
-    const points = keys.map((k) => this.#byKey.get(k)).filter((p): p is SummaryPanorama => p !== undefined);
-    this.#showMarkers(points, false);
+    this.#panoMarkers = { pano, points: keys.map((k) => this.#byKey.get(k)).filter((p): p is SummaryPanorama => p !== undefined) };
+    this.#showPanoMarkers();
+  }
+
+  /** 控えを選択の階で絞ってマーカーを出し、絞った後の地点を先読みする(控えが無ければ何も出さない。§4.60)。 */
+  #showPanoMarkers(): void {
+    if (this.#panoMarkers === null) return;
+    const { pano, points } = this.#panoMarkers;
+    const shown = floorMarkerPoints(points, this.#deps.floors.selectedFloors());
+    this.#showMarkers(shown, false);
     this.#engine.requestRender();
-    const targets = prefetchTargets(pano.footprint, points);
-    if (targets.length > 0) client.request('prefetch', { panos: targets }, 'prefetch').catch(() => undefined);
+    const targets = prefetchTargets(pano.footprint, shown);
+    if (targets.length > 0) this.#client()?.request('prefetch', { panos: targets }, 'prefetch').catch(() => undefined);
   }
 
   // ---- 見回し ----
@@ -900,7 +910,6 @@ export class ViewController {
     this.#cloud.setColorMode(this.#deps.settings.colorMode());
     this.#cloud.setPointSize(this.#deps.settings.sizeMode(), this.#deps.settings.pointSize());
     this.#cloud.setBudget(this.#deps.settings.budget());
-    this.#cloud.setClip(this.#floorClip());
     this.#cloud.setActive(true);
     this.#engine.scene.background = null;
     this.#engine.renderer.setClearColor(0x202124);
@@ -943,6 +952,7 @@ export class ViewController {
   }
 
   #clearMarkers(): void {
+    this.#panoMarkers = null;
     this.#markers.clear();
     this.#markerPoints = [];
     this.#labelHover = null;
@@ -974,20 +984,13 @@ export class ViewController {
     this.#engine.requestRender();
   }
 
-  /** 点群表示のロケーションマーカー: 選択が null なら全地点、そうでなければその階の地点。クロップ中は footprint が箱の内側の地点に絞る(§4.23)。 */
+  /** 点群表示のロケーションマーカー: 選択の階が null なら全地点、そうでなければその階すべての地点。クロップ中は footprint が箱の内側の地点に絞る(§4.23)。 */
   #cloudMarkerPoints(): SummaryPanorama[] {
-    const points = cloudMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selected());
+    const points = floorMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selectedFloors());
     const box = this.#deps.cloudView.crop();
     if (box === null) return points;
     const inverse = cropInverse(box);
     return points.filter((p) => cropContains(inverse, p.footprint));
-  }
-
-  /** 選んだ階の高さの範囲(null は全階)。 */
-  #floorClip(): { readonly zMin: number; readonly zMax: number } | null {
-    const floor = this.#deps.floors.selected();
-    const f = floor === null ? undefined : this.#summary?.floors[floor];
-    return f === undefined ? null : { zMin: f.zMin, zMax: f.zMax };
   }
 
   /** GPU のメモリが足りない: 上限を 1 段下げて知らせを出し、選び直す(下げられなければ何もしない。§5.14)。 */
@@ -1019,13 +1022,10 @@ export class ViewController {
     this.#engine.setEdl(this.#deps.settings.edl() ? this.#cloud.root : null);
   }
 
-  /** フロアセレクタの選択が変わった: 点群の切り取りの範囲と点群表示のマーカーを替えて選び直す(§5.14)。 */
+  /** フロアセレクタの選択の階が変わった: マーカーを出し直して描くだけで、ノードは選び直さない(点群は階で絞らない。§4.60)。 */
   refreshFloor(): void {
-    this.#cloud.setClip(this.#floorClip());
-    if (this.#deps.nav.mode() === 'cloud') {
-      this.#showMarkers(this.#cloudMarkerPoints(), true);
-      this.#onCloudCameraMoved(true);
-    }
+    if (this.#deps.nav.mode() === 'cloud') this.#showMarkers(this.#cloudMarkerPoints(), true);
+    else this.#showPanoMarkers();
     this.#engine.requestRender();
   }
 
@@ -2166,11 +2166,11 @@ export class ViewController {
     this.#onCloudCameraMoved(true);
   }
 
-  /** 矢印キー: 移れる地点(1 つの階を選んでいればその階)から隣を求めて点群表示のまま飛ぶ(§4.35)。 */
+  /** 矢印キー: 移れる地点(階名を選んでいればその名の階すべて)から隣を求めて点群表示のまま飛ぶ(§4.35)。 */
   #arrow(code: ArrowKey): void {
     const cam = this.#nav.camera;
     if (cam === null || !isArrowKey(code)) return;
-    const candidates = cloudMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selected());
+    const candidates = floorMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selectedFloors());
     const next = arrowNeighbor(cam.position, cam.yaw, code, candidates);
     if (next !== null) this.moveTo(next.key);
   }
@@ -2186,7 +2186,7 @@ export class ViewController {
     if (this.#deps.nav.mode() !== 'cloud' || this.#markerHover || this.#summary === null) return;
     const point = this.#floorPoint(x, y);
     if (point === null) return;
-    const target = dblclickTarget(point, this.#summary.floors, this.#summary.panoramas);
+    const target = dblclickTarget(point, this.#summary.floors, this.#summary.panoramas, this.#deps.floors.selectedFloors());
     if (target !== null) this.moveTo(target.key);
     else this.#nav.flyToPoint(point);
   }

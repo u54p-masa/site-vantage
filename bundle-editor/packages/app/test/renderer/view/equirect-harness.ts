@@ -145,10 +145,12 @@ export function equirectHarness(options: { width?: number; height?: number; summ
   const nav = new NavigationService();
   const settings = new CloudSettings();
   const cloudView = new CloudViewService();
-  const floors: Pick<FloorService, 'selected' | 'follow'> = { selected: signal<number | null>(null), follow: () => undefined };
+  const selectedFloors = signal<readonly number[] | null>(null);
+  const floors: Pick<FloorService, 'selectedFloors' | 'follow'> = { selectedFloors, follow: () => undefined };
   const selector: Pick<LodSelector, 'select'> = { select: () => [] };
   let markerUnder: string | null = null;
-  const markers: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'> = { show: () => undefined, clear: () => undefined, pick: () => markerUnder, setHover: () => false, setColors: () => undefined };
+  const shown: string[][] = [];
+  const markers: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'> = { show: (points) => void shown.push(points.map((p) => p.key)), clear: () => undefined, pick: () => markerUnder, setHover: () => false, setColors: () => undefined };
   const cropLayer: Pick<CropLayer, 'update' | 'setVisible' | 'dispose'> = { update: () => undefined, setVisible: () => undefined, dispose: () => undefined };
   const win = new EventTarget();
   const look = new LookState();
@@ -196,6 +198,19 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     draws,
     size,
     overlayLayer,
+    selectedFloors,
+    /** MarkerLayer.show に渡した地点の鍵(呼ばれた順)。 */
+    shown,
+    /** 要求に値で答える(markers など)。 */
+    async respond(id: number, value: unknown): Promise<void> {
+      respond(id, value);
+      await flush();
+    },
+    /** 要求を失敗で答える。 */
+    async failRequest(id: number): Promise<void> {
+      listener?.({ data: { t: 'res', id, ok: false, error: { code: 'NVR_TYPE', params: {} } } satisfies FromReader });
+      await flush();
+    },
     setMarkerUnder(key: string | null) {
       markerUnder = key;
     },

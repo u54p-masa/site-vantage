@@ -1,5 +1,5 @@
-// サイト地図のタイルの要求と ImageBitmap の持ち方(詳細設計 §4.24・§5.16)。判定は site-map-plan.ts。
-// 復号した ImageBitmap を「階 / ノード」の鍵で最近に使った 256 枚まで持ち、追い出すときに close する。要求は同時に 1 本まで、1 回に 32 ノードまで。
+// サイト地図のタイルの要求と ImageBitmap の持ち方(詳細設計 §4.24・§4.62・§5.16)。判定は site-map-plan.ts。
+// 復号した ImageBitmap を「階 / ノード」の鍵で階をまたいで最近に使った 256 枚まで持ち、追い出すときに close する。要求は全階で同時に 1 本まで、1 回に 32 ノードまで。
 import { APP_WARNING_CODES, type SiteMapTile } from '../../shared/protocol.ts';
 import type { ProtocolError } from '../../shared/summary.ts';
 
@@ -24,6 +24,12 @@ export interface SiteMapLayerDeps {
   addWarning(warning: ProtocolError): void;
 }
 
+/** 求めたい階 1 つと、描く対象(要求の順に並べたもの)。 */
+export interface SiteMapWant {
+  readonly floor: number;
+  readonly nodes: readonly number[];
+}
+
 const keyOf = (floor: number, node: number): string => `${floor}/${node}`;
 
 export class SiteMapLayer {
@@ -38,7 +44,9 @@ export class SiteMapLayer {
   readonly #warned = new Set<number>();
   #inflight: { readonly floor: number; readonly abort: AbortController } | null = null;
   /** 次に求めたい対象(要求が済んだら続ける)。 */
-  #wanted: { readonly floor: number; readonly nodes: readonly number[] } | null = null;
+  #wanted: readonly SiteMapWant[] = [];
+  /** 前に求めた階(次はこの次の階から見る。§4.62)。 */
+  #lastFloor: number | null = null;
   #disposed = false;
 
   constructor(deps: SiteMapLayerDeps, limit = SITE_MAP_BITMAP_LIMIT) {
@@ -73,29 +81,45 @@ export class SiteMapLayer {
   }
 
   /**
-   * 表示中の階と、描く対象(要求の順に並べたもの)を渡す。表示中の階が変わったら、その階でない要求を取り消す。
-   * 画像も要求中も失敗も無いものを、最大 32 ノードずつ 1 回の siteMapTiles にまとめて求める(同時に 1 本まで)。
+   * 階と描く対象の組の配列を渡す(空なら何も求めない)。走っている要求の階が配列に無ければ取り消し、諦めた階は配列から除く。
+   * 画像も要求中も失敗も無いものを、最大 32 ノードずつ 1 回の siteMapTiles にまとめて求める(全階で同時に 1 本まで)。
    */
-  want(floor: number | null, nodes: readonly number[]): void {
-    if (this.#inflight !== null && this.#inflight.floor !== floor) {
+  want(wants: readonly SiteMapWant[]): void {
+    if (this.#inflight !== null && !wants.some((w) => w.floor === this.#inflight!.floor)) {
       this.#inflight.abort.abort();
       this.#inflight = null;
     }
-    this.#wanted = floor === null || this.#gaveUp.has(floor) ? null : { floor, nodes };
+    this.#wanted = wants.filter((w) => !this.#gaveUp.has(w.floor));
     this.#pump();
   }
 
-  #pump(): void {
-    const wanted = this.#wanted;
-    if (this.#disposed || this.#inflight !== null || wanted === null) return;
-    const { floor } = wanted;
-    const nodes = wanted.nodes
+  /** 足りないノード(最大 32)。 */
+  #missing({ floor, nodes }: SiteMapWant): number[] {
+    return nodes
       .filter((n) => {
         const k = keyOf(floor, n);
         return !this.#bitmaps.has(k) && !this.#pending.has(k) && !this.#failed.has(k);
       })
       .slice(0, SITE_MAP_REQUEST_NODES);
-    if (nodes.length === 0) return;
+  }
+
+  /** 前に求めた階の次の階から順に見て、足りないノードのある最初の階を求める(前に求めた階が配列から外れたら先頭から。§4.62)。 */
+  #pump(): void {
+    if (this.#disposed || this.#inflight !== null) return;
+    const wanted = this.#wanted;
+    const start = wanted.findIndex((w) => w.floor === this.#lastFloor) + 1;
+    for (let i = 0; i < wanted.length; i++) {
+      const want = wanted[(start + i) % wanted.length]!;
+      const nodes = this.#missing(want);
+      if (nodes.length > 0) {
+        this.#request(want.floor, nodes);
+        return;
+      }
+    }
+  }
+
+  #request(floor: number, nodes: readonly number[]): void {
+    this.#lastFloor = floor;
     const abort = new AbortController();
     const inflight = { floor, abort };
     this.#inflight = inflight;
@@ -157,7 +181,7 @@ export class SiteMapLayer {
   #giveUp(floor: number, error: unknown): void {
     if (this.#gaveUp.has(floor)) return;
     this.#gaveUp.add(floor);
-    if (this.#wanted?.floor === floor) this.#wanted = null;
+    this.#wanted = this.#wanted.filter((w) => w.floor !== floor);
     const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'INTERNAL';
     this.#warn(floor, code);
     this.#deps.gaveUp(floor);
@@ -173,7 +197,8 @@ export class SiteMapLayer {
   clear(): void {
     this.#inflight?.abort.abort();
     this.#inflight = null;
-    this.#wanted = null;
+    this.#wanted = [];
+    this.#lastFloor = null;
     for (const b of this.#bitmaps.values()) b.close();
     this.#bitmaps.clear();
     this.#failed.clear();

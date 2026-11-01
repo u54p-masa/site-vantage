@@ -50,7 +50,7 @@ describe('UT-451 要約の地点はサイト座標の cam_head と footprint(無
       expect(codes.has('VISIBILITY_MISSING')).toBe(true);
       // 階は識別子・表示名・高さの範囲・外周・siteMap だけを持つ(hash は要約に出さない)。
       for (const f of summary.floors) {
-        expect(new Set(Object.keys(f))).toEqual(new Set(['id', 'name', 'zMin', 'zMax', 'polygon', 'siteMap']));
+        expect(new Set(Object.keys(f))).toEqual(new Set(['id', 'name', 'building', 'zMin', 'zMax', 'polygon', 'siteMap']));
         expect(f.siteMap).toBeNull();
       }
       expect(summary.floors).toHaveLength(2);

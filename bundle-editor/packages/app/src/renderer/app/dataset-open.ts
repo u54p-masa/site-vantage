@@ -30,18 +30,18 @@ export function chosenDataset(choice: DatasetChoice | null, source: unknown, cur
   return positions[0] ?? null;
 }
 
-/** 地点の行を薄くするか(1 つの階を選んでいて、地点の階がその階でない)。 */
-export function isRowDimmed(floor: number | null, panoramaFloor: number | null): boolean {
-  return floor !== null && panoramaFloor !== floor;
+/** 地点の行を薄くするか(階名を選んでいて、地点の階が選択の階に無い)。 */
+export function isRowDimmed(floors: readonly number[] | null, panoramaFloor: number | null): boolean {
+  return floors !== null && (panoramaFloor === null || !floors.includes(panoramaFloor));
 }
 
-/** 行を薄くするデータセット: 1 つの階を選んでいるとき、選んだ階の地点を 1 つも持たないもの(全階なら無し)。 */
+/** 行を薄くするデータセット: 階名を選んでいるとき、選択の階の地点を 1 つも持たないもの(全階なら無し)。 */
 export function offFloorDatasets(
-  floor: number | null,
+  floors: readonly number[] | null,
   panoramas: readonly { readonly dataset: number; readonly floor: number | null }[],
   positions: readonly number[],
 ): Set<number> {
-  if (floor === null) return new Set();
-  const keep = new Set(panoramas.filter((p) => p.floor === floor).map((p) => p.dataset));
+  if (floors === null) return new Set();
+  const keep = new Set(panoramas.filter((p) => p.floor !== null && floors.includes(p.floor)).map((p) => p.dataset));
   return new Set(positions.filter((d) => !keep.has(d)));
 }

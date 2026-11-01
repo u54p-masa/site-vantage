@@ -1,5 +1,5 @@
 // 2D 地図を描く(詳細設計 §4.24)。描き直しは次のアニメーションフレームで 1 回にまとめる。
-// 暗い地を塗ってから、サイト地図ならタイルを source-over で描き、占有図ならその階の地図を lighten で重ねる(明るい方を採る)。
+// 暗い地を塗ってから、表示中の階の順に、サイト地図ならタイルを source-over で描き、占有図ならその階の地図を lighten で重ねる(明るい方を採る。§4.62)。
 // 円はデータセットの色で塗り(普通 → カーソル → 今の地点の順)、扇の後に「#」が ON のデータセットの番号を描く(詳細設計 §4.37・§5.33)。
 // ボリュームは階の輪郭とクロップの外形の後、円の前に描く(円と扇を隠さない。詳細設計 §4.58)。
 import { applyAffine, fanOf, multiplyAffine, type Affine, type MapModel } from './map-model.ts';
@@ -27,10 +27,17 @@ export interface SiteTileDraw {
   readonly size: number;
 }
 
+/** 描く階 1 つ。階の無い bundle は階が null の 1 項目で、全部の画像を描く。 */
+export interface MapFloorLayer {
+  readonly floor: number | null;
+  /** サイト地図のタイル(サイト地図を出さない階は null で、その階の占有図を描く)。 */
+  readonly siteTiles: readonly SiteTileDraw[] | null;
+}
+
 export interface MapDrawState {
   readonly bitmaps: ReadonlyMap<number, ImageBitmap>;
-  /** サイト地図のタイル(サイト地図を出さないときは null)。 */
-  readonly siteTiles: readonly SiteTileDraw[] | null;
+  /** 表示中の階の並びの順(後の階を上に描く)。 */
+  readonly floorLayers: readonly MapFloorLayer[];
   readonly panoramas: readonly SummaryPanorama[];
   readonly polygons: readonly (readonly (readonly [number, number])[])[];
   readonly current: string | null;
@@ -98,24 +105,27 @@ export class MapRenderer {
 
     const view = model.viewTransform();
     ctx.imageSmoothingEnabled = true;
-    if (state.siteTiles !== null) {
-      // サイト地図: 色のあるタイルを透過のまま普通の重ね方で描く(占有図とは重ねない)。
-      for (const t of state.siteTiles) {
-        const m = multiplyAffine(view, t.placement);
-        ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
-        const w = t.bitmap.width;
-        const h = t.bitmap.height;
-        ctx.drawImage(t.bitmap, t.u * w, t.v * h, t.size * w, t.size * h, 0, 0, t.tileSizePx, t.tileSizePx);
-      }
-    } else {
-      ctx.globalCompositeOperation = 'lighten';
-      for (const img of model.images) {
-        if (!model.isImageShown(img)) continue;
-        const bitmap = state.bitmaps.get(img.dataset);
-        if (bitmap === undefined) continue;
-        const m = multiplyAffine(view, img.placement);
-        ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
-        ctx.drawImage(bitmap, 0, 0);
+    for (const layer of state.floorLayers) {
+      if (layer.siteTiles !== null) {
+        // サイト地図: 色のあるタイルを透過のまま普通の重ね方で描く(同じ階の占有図とは重ねない)。
+        ctx.globalCompositeOperation = 'source-over';
+        for (const t of layer.siteTiles) {
+          const m = multiplyAffine(view, t.placement);
+          ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
+          const w = t.bitmap.width;
+          const h = t.bitmap.height;
+          ctx.drawImage(t.bitmap, t.u * w, t.v * h, t.size * w, t.size * h, 0, 0, t.tileSizePx, t.tileSizePx);
+        }
+      } else {
+        ctx.globalCompositeOperation = 'lighten';
+        for (const img of model.images) {
+          if ((layer.floor !== null && img.floor !== layer.floor) || !model.isImageShown(img)) continue;
+          const bitmap = state.bitmaps.get(img.dataset);
+          if (bitmap === undefined) continue;
+          const m = multiplyAffine(view, img.placement);
+          ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
+          ctx.drawImage(bitmap, 0, 0);
+        }
       }
     }
     ctx.globalCompositeOperation = 'source-over';

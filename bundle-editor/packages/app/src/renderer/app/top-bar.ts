@@ -45,7 +45,7 @@ import { ProjectStore } from '../services/project-store.service.ts';
       <label class="group floors">{{ i18n.t('topBar.floor') }}
         <select data-testid="floor-select" (change)="selectFloor($event)">
           @for (o of floorOptions(); track o.value) {
-            <option [value]="o.value" [disabled]="o.disabled" [selected]="o.selected" [attr.data-testid]="'floor-option-' + o.value">{{ o.name }}</option>
+            <option [value]="o.value" [disabled]="o.disabled" [selected]="o.selected" [attr.data-testid]="'floor-option-' + o.value">{{ o.label }}</option>
           }
         </select>
       </label>
@@ -72,15 +72,16 @@ export class TopBar {
   protected readonly exporter = inject(ExportSession);
   readonly #session = inject(BundleSession);
   readonly #floors = inject(FloorService);
-  /** フロアセレクタの選択肢(階が 2 つ以上のときだけ。value は全階が "all"、階は floors の位置)。 */
+  /** フロアセレクタの選択肢(階が 2 つ以上のときだけ。value は全階が "all"、階名は階名の中の位置。階名は任意の文字列なので value に入れない。§4.60)。 */
   protected readonly floorOptions = computed(() => {
-    const floors = this.#session.summary()?.floors ?? [];
     const selected = this.#floors.selected();
-    return this.#floors.options().map((o) => ({
-      value: o.floor === null ? 'all' : String(o.floor),
-      name: o.floor === null ? this.i18n.t('topBar.allFloors') : (floors[o.floor]?.name ?? ''),
+    // 先頭が全階なので、階名の中の位置は選択肢の位置 − 1。
+    return this.#floors.options().map((o, i) => ({
+      value: o.name === null ? 'all' : String(i - 1),
+      name: o.name,
+      label: o.name === null ? this.i18n.t('topBar.allFloors') : o.name,
       disabled: o.disabled,
-      selected: o.floor === selected,
+      selected: o.name === selected,
     }));
   });
   /** 書き出しを押せない理由(Node が使えないとき)。 */
@@ -98,11 +99,11 @@ export class TopBar {
 
   protected selectFloor(event: Event): void {
     const select = event.target as HTMLSelectElement;
-    const value = select.value;
-    this.#floors.select(value === 'all' ? null : Number(value));
-    // 選べなかった(移れる地点の無い階など)ときに表示を今の選択へ戻す。
+    const option = this.floorOptions().find((o) => o.value === select.value);
+    if (option !== undefined) this.#floors.select(option.name);
+    // 選べなかった(移れる地点の無い階名など)ときに表示を今の選択へ戻す。
     const selected = this.#floors.selected();
-    select.value = selected === null ? 'all' : String(selected);
+    select.value = this.floorOptions().find((o) => o.name === selected)?.value ?? 'all';
   }
 
   protected toggle(menu: 'open' | 'save'): void {

@@ -163,7 +163,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
     implemented: true
     input: |-
-      a. 円の中心の画面の位置 (100, 50) で、普通・カーソル・今の地点の円の番号を置く b. MapRenderer に、表示中の階 F1・パノラマ表示・色の表 {0: K0, 1: '#123456'}・numbered {0, 1}・地点 0/00001(F1)・0/00002(F1・カーソル)・1/00001(F1・今の地点)・1/00002(F2)で描かせる
+      a. 円の中心の画面の位置 (100, 50) で、普通・カーソル・今の地点の円の番号を置く b. MapRenderer に、floorLayers が F1 の 1 項目(表示中の階 [F1])・パノラマ表示・色の表 {0: K0, 1: '#123456'}・numbered {0, 1}・地点 0/00001(F1)・0/00002(F1・カーソル)・1/00001(F1・今の地点)・1/00002(F2)で描かせる
     expected: |-
       1. a は順に (108, 50)・(110, 50)・(110, 50)。
       2. b の円の塗りは 0/00001(K0)・0/00002(K0)・1/00001('#123456')の順で、1/00002 の円を描かない。
@@ -338,7 +338,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
-      地点 A 0/00001(F1)・B 0/00002(F2)・C 1/00001(F1)。MarkerLayer と NumberLabelLayer は渡された地点・色と描いた数を記録する偽物。numbered {0}。a. 点群表示・全階 b. 選択 F2 c. 全階で A だけを含むクロップの箱を出す d. パノラマ表示へ切り替える(markers の応答は {A, B, C}) e. 点群表示・全階に戻し numbered を {} にする f. 色の表を {0: '#123456', 1: K1} にする
+      地点 A 0/00001(F1)・B 0/00002(F2)・C 1/00001(F1)。MarkerLayer と NumberLabelLayer は渡された地点・色と描いた数を記録する偽物。numbered {0}。a. 点群表示・全階 b. 選択の階 [F2] c. 全階で A だけを含むクロップの箱を出す d. 全階のままパノラマ表示へ切り替える(markers の応答は {A, B, C}) e. 点群表示・全階に戻し numbered を {} にする f. 色の表を {0: '#123456', 1: K1} にする
     expected: |-
       1. 番号の地点の列は a [A, B]・b [B]・c [A]・e []。どれも同じ時に MarkerLayer.show へ渡した地点の部分集合。
       2. d の NumberLabelLayer の描いた数は 0。

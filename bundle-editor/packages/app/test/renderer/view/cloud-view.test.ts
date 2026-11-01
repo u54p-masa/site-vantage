@@ -1,4 +1,4 @@
-// renderer/view/cloud-view.ts の点の間隔・共有の uniform・階の範囲の配線(詳細設計 §4.23・§5.14。test-unit/app-floors.yml の UT-762)と、
+// renderer/view/cloud-view.ts の点の間隔・共有の uniform の配線(詳細設計 §4.23・§5.14。test-unit/app-floors.yml の UT-762)と、
 // 読み込みと GPU へ載せる数・データセットの重みの配線・GPU のメモリ不足(test-unit/app-cloud-lod.yml の UT-966〜UT-969)。
 // 点群を消したデータセットの外し方(詳細設計 §4.45。test-unit/app-cloud-dataset-visibility.yml の UT-998〜UT-1003)。
 // 点の色の選び方とデータセットの色の当て方(詳細設計 §4.48。test-unit/app-cloud-color-mode.yml の UT-1033〜UT-1035)。
@@ -40,14 +40,14 @@ const SUMMARY: BundleSummary = {
   warnings: [],
 };
 
-describe('UT-762 描いているノードが変わるたびに点の間隔を求め直して材質の s を書き換え、点の大きさの別と固定の px の変更は共有の uniform だけ書き換え、階の選択は LodSelector と uniform に範囲を渡す', () => {
+describe('UT-762 描いているノードが変わるたびに点の間隔を求め直して材質の s を書き換え、点の大きさの別と固定の px の変更は共有の uniform だけ書き換え、階の選択ではノードを選び直さない', () => {
   it('UT-762 a〜d', async () => {
     const { port, sent, reply } = fakePort();
     const client = new ReaderClient(port);
-    const clips: unknown[] = [];
+    let calls = 0;
     const selector: Pick<LodSelector, 'select'> = {
-      select: (_view, _trees, _budget, clip = null) => {
-        clips.push(clip);
+      select: () => {
+        calls++;
         return ['r', 'r0', 'r00'].map((name) => ({ dataset: 0, name, points: 1, priority: 1 }));
       },
     };
@@ -83,23 +83,18 @@ describe('UT-762 描いているノードが変わるたびに点の間隔を求
     expect([spacing('r'), spacing('r0'), spacing('r00')]).toEqual([0.25, 0.25, 0.25]);
     // c. 別と固定の px は共有の uniform だけ
     const materials = [...points().values()].map((p) => p.material);
-    const calls = clips.length;
+    const callsBefore = calls;
     view.setPointSize('adaptive', 4);
     for (const p of points().values()) {
       const u = (p.material as ShaderMaterial).uniforms;
       expect([u['uAdaptive']!.value, u['uFixedPx']!.value]).toEqual([true, 4]);
     }
-    expect(clips).toHaveLength(calls);
+    expect(calls).toBe(callsBefore);
     expect([...points().values()].map((p) => p.material)).toEqual(materials);
-    // d. F2 [3, 6) を選び、続けて全階
-    view.setClip({ zMin: 3, zMax: 6 });
-    view.update(camera, 200);
+    // d. 階の選択の口を持たず、階の範囲の uniform も無い(読み込み済みのノードはそのまま)
+    expect('setClip' in view).toBe(false);
     const u = (points().get('0/r')!.material as ShaderMaterial).uniforms;
-    expect([u['uClip']!.value, u['uZMin']!.value, u['uZMax']!.value]).toEqual([true, 3, 6]);
-    view.setClip(null);
-    view.update(camera, 200);
-    expect(clips.slice(calls)).toEqual([{ zMin: 3, zMax: 6 }, null]);
-    expect(u['uClip']!.value).toBe(false);
+    for (const name of ['uClip', 'uZMin', 'uZMax']) expect(name in u).toBe(false);
     expect(points().size).toBe(3);
   });
 });
@@ -146,7 +141,7 @@ describe('UT-967 CloudView はデータセットの重みをカメラの位置�
   it('UT-967 a〜e', () => {
     const weights: (ReadonlyMap<number, number> | null)[] = [];
     const selector: Pick<LodSelector, 'select'> = {
-      select: (_v, _t, _b, _c = null, _crop = null, w = null) => {
+      select: (_v, _t, _b, _crop = null, w = null) => {
         weights.push(w);
         return [];
       },
@@ -219,7 +214,7 @@ function summaryN(n: number, dx = 0): BundleSummary {
 function rootSelector() {
   const calls: { datasets: number[]; budget: number; weights: ReadonlyMap<number, number> | null }[] = [];
   const selector: Pick<LodSelector, 'select'> = {
-    select: (_v, trees: readonly LodTree[], budget, _c = null, _crop = null, weights = null) => {
+    select: (_v, trees: readonly LodTree[], budget, _crop = null, weights = null) => {
       calls.push({ datasets: trees.map((t) => t.dataset), budget, weights });
       return trees.map((t) => ({ dataset: t.dataset, name: 'r', points: 1, priority: 1 }));
     },

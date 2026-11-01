@@ -72,8 +72,8 @@ function make() {
     toggleCloud: (position, solo) => void clouds.push([position, solo]),
   };
   const session: Pick<BundleSession, 'summary'> = { summary };
-  const selected = signal<number | null>(null);
-  const floors: Pick<FloorService, 'selected'> = { selected };
+  const selected = signal<readonly number[] | null>(null);
+  const floors: Pick<FloorService, 'selectedFloors'> = { selectedFloors: selected };
   const nav = new NavigationService();
   nav.current.set('1/00000');
   const w = world(v0());
@@ -200,7 +200,7 @@ describe('UT-1011 上の枠の行を押すとそのデータセットを選ん�
     look(); // d. 0 を選んでから要約が替わる(開き直し)
     m.nav.current.set(null);
     look(); // e. 今の地点が無い
-    m.selected.set(1);
+    m.selected.set([1]);
     seen.push([...m.list.offFloor()].sort()); // f. 階 F2 を選ぶ
     m.selected.set(null);
     seen.push([...m.list.offFloor()]);

@@ -8,11 +8,6 @@ import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from './poin
 /** 全ノードで共有する uniform。 */
 export interface SharedCloudUniforms {
   readonly [name: string]: IUniform;
-  /** 階の範囲の下端と上端(サイト座標の z。下端を含み上端を含まない)。 */
-  readonly uZMin: IUniform<number>;
-  readonly uZMax: IUniform<number>;
-  /** 切り取りの有無。 */
-  readonly uClip: IUniform<boolean>;
   /** クロップの有無と箱の逆の変換(サイト座標 → 半分の辺を 1 とする箱の座標。詳細設計 §4.34)。 */
   readonly uCrop: IUniform<boolean>;
   readonly uCropInverse: IUniform<Matrix4>;
@@ -44,9 +39,6 @@ export function datasetColorRgb(hex: string): [number, number, number] {
 
 export function createSharedUniforms(): SharedCloudUniforms {
   return {
-    uZMin: { value: 0 },
-    uZMax: { value: 0 },
-    uClip: { value: false },
     uCrop: { value: false },
     uCropInverse: { value: new Matrix4() },
     uOrtho: { value: false },
@@ -61,9 +53,6 @@ export function createSharedUniforms(): SharedCloudUniforms {
 }
 
 export const CLOUD_VERTEX_SHADER = `
-uniform float uZMin;
-uniform float uZMax;
-uniform bool uClip;
 uniform bool uCrop;
 uniform mat4 uCropInverse;
 uniform bool uOrtho;
@@ -82,7 +71,7 @@ varying vec3 vColor;
 ${ADAPTIVE_POINT_PX_GLSL}
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
-  bool outside = uClip && (world.z < uZMin || world.z >= uZMax);
+  bool outside = false;
   // 点群のプレビューで落とす点(aPreview が 2)。
   if (aPreview > 1.5) outside = true;
   if (uCrop) {

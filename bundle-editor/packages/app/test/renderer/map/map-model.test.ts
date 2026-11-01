@@ -51,12 +51,12 @@ function summaryOf(floors: string[], panoramas: SummaryPanorama[]): BundleSummar
     bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
     datasets: [],
     panoramas,
-    floors: floors.map((name, i) => ({ id: String(i), name, zMin: i * 3, zMax: i * 3 + 3, polygon: [], siteMap: null })),
+    floors: floors.map((name, i) => ({ id: String(i), name, building: null, zMin: i * 3, zMax: i * 3 + 3, polygon: [], siteMap: null })),
     warnings: [],
   };
 }
 
-describe('UT-497 地図は渡された表示中の階をそのまま使って階を選ぶ口を持たず、表示中の階が変わったら fit し、同じ階の中の移動では今の地点が外へ出たときだけ中央へ動かす', () => {
+describe('UT-497 地図は渡された表示中の階の配列をそのまま使って階を選ぶ口を持たず、fit でその全部を収め、同じ階の中の移動では今の地点が外へ出たときだけ中央へ動かす', () => {
   it('UT-497 a〜f', () => {
     const P1 = pano('P1', 0, [0, 0, 0]);
     const P2 = pano('P2', 0, [10, 0, 0]);
@@ -70,18 +70,18 @@ describe('UT-497 地図は渡された表示中の階をそのまま使って階
     for (const name of ['tabs', 'selectFloor', 'onCurrent']) expect(name in m).toBe(false);
     const inside = () => m.screenMarkers().filter((s) => s.onFloor).every((s) => s.x >= 0 && s.x <= 200 && s.y >= 0 && s.y <= 100);
     // a. 表示中の階 0 → fit で 1F が全部入る
-    m.setDisplayFloor(0);
+    m.setDisplayFloors([0]);
     m.fit();
-    expect(m.floor).toBe(0);
+    expect(m.displayFloors).toEqual([0]);
     expect(inside()).toBe(true);
     // b. 2 を渡して fit
-    m.setDisplayFloor(2);
+    m.setDisplayFloors([2]);
     m.fit();
-    expect(m.floor).toBe(2);
+    expect(m.displayFloors).toEqual([2]);
     expect(inside()).toBe(true);
     // c. 画面の中の 3F の地点へ移っても中心と scale を変えない
     const before = [m.centerX, m.centerY, m.scale];
-    m.setDisplayFloor(2);
+    m.setDisplayFloors([2]);
     expect(m.ensureVisible(P4.footprint[0], P4.footprint[1])).toBe(false);
     expect([m.centerX, m.centerY, m.scale]).toEqual(before);
     // d. 画面の外の 3F の地点へ移ると中央へ動かす
@@ -90,12 +90,12 @@ describe('UT-497 地図は渡された表示中の階をそのまま使って階
     close(m.toScreen(500, 500), [100, 50]);
     // e. 同じ 2 をもう 1 度渡しても中心と scale は変わらない
     const now = [m.centerX, m.centerY, m.scale];
-    m.setDisplayFloor(2);
+    m.setDisplayFloors([2]);
     expect([m.centerX, m.centerY, m.scale]).toEqual(now);
     // f. 階が空の要約で null: 全地点を 1 つの階として扱う
     const none = new MapModel();
     none.setSummary(summaryOf([], [pano('Q', null, [0, 0, 0]), pano('R', null, [1, 1, 9])]));
-    none.setDisplayFloor(null);
+    none.setDisplayFloors(null);
     expect(none.screenMarkers().map((s) => s.onFloor)).toEqual([true, true]);
     expect(none.isOnFloor(pano('Q', null, [0, 0, 0]))).toBe(true);
   });
@@ -110,7 +110,7 @@ describe('UT-W131 地図の表示の範囲は要約が無ければ持たず、�
     // b. 要約が無いモデル
     const empty = new MapModel();
     empty.setViewport(200, 100);
-    empty.setDisplayFloor(0);
+    empty.setDisplayFloors([0]);
     expect(empty.screenMarkers()).toEqual([]);
     expect(empty.floorBounds()).toBeNull();
     empty.fit();
@@ -118,7 +118,7 @@ describe('UT-W131 地図の表示の範囲は要約が無ければ持たず、�
     // c. 階の無い要約で表示中の階 null(今の地点の有無は MapModel に渡らないので範囲は変わらない)
     const flat = new MapModel();
     flat.setSummary(summaryOf([], [pano('Q', null, [0, 0, 0])]));
-    flat.setDisplayFloor(null);
+    flat.setDisplayFloors(null);
     expect(flat.floorBounds()).toEqual({ minX: 0, minY: 0, maxX: 0, maxY: 0 });
     // d. 選んだ階の画像だけを範囲に含める(地点は hidden で範囲に入らない)
     const hiddenPano = { ...pano('H', 0, [500, 500, 0]), hidden: true };
@@ -127,14 +127,16 @@ describe('UT-W131 地図の表示の範囲は要約が無ければ持たず、�
     const at = (x: number, y: number) => ({ a: 1, b: 0, c: 0, d: -1, e: x, f: y });
     m.addImage({ dataset: 0, floor: 0, width: 10, height: 4, placement: at(0, 4) });
     m.addImage({ dataset: 0, floor: 1, width: 2, height: 2, placement: at(100, 100) });
-    m.setDisplayFloor(0);
+    m.setDisplayFloors([0]);
     expect(m.floorBounds()).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 4 });
-    m.setDisplayFloor(1);
+    m.setDisplayFloors([1]);
     expect(m.floorBounds()).toEqual({ minX: 100, minY: 98, maxX: 102, maxY: 100 });
+    m.setDisplayFloors([0, 1]);
+    expect(m.floorBounds()).toEqual({ minX: 0, minY: 0, maxX: 102, maxY: 100 });
     // e. 階の無い要約では全部の画像を含める
     const all = new MapModel();
     all.setSummary(summaryOf([], []));
-    all.setDisplayFloor(null);
+    all.setDisplayFloors(null);
     all.addImage({ dataset: 0, floor: null, width: 10, height: 4, placement: at(0, 4) });
     all.addImage({ dataset: 1, floor: null, width: 2, height: 2, placement: at(100, 100) });
     expect(all.floorBounds()).toEqual({ minX: 0, minY: 0, maxX: 102, maxY: 100 });
@@ -166,7 +168,7 @@ describe('UT-511 地図のマーカー・当たり・表示の範囲は hidden �
     const m = new MapModel();
     m.setSummary(summaryOf(['1F', '2F'], [A, H, N, B]));
     m.setViewport(200, 100);
-    m.setDisplayFloor(0);
+    m.setDisplayFloors([0]);
     // a. 画面のマーカーの鍵の集合は出す地点だけ(H・N を含まない)
     expect(m.screenMarkers().map((s) => s.key)).toEqual(['A', 'B']);
     // b. 範囲は 1F の出す地点 A だけから決まる(H・N の位置を含めない)
@@ -181,7 +183,7 @@ describe('UT-511 地図のマーカー・当たり・表示の範囲は hidden �
 
 const T_INFO: SiteMapInfo = { offset: [0, 0], orientation: 0, pixelSize: 0.01, depth: 2, quadtree: '610', tileSize: 8, tileSizePx: 256, floorId: '1', nodeCount: 4 };
 
-describe('UT-744 2D 地図の素材は、表示中の階が諦めていないサイト地図を持てばサイト地図、そうでなければその階に置く占有図で、占有図は使えない階の分だけ求める', () => {
+describe('UT-744 2D 地図の素材は 1 階ごとに、諦めていないサイト地図を持てばサイト地図、そうでなければその階に置く占有図で、占有図は使えない階の分だけ求める', () => {
   it('UT-744 a〜e', () => {
     const ds = (position: number, mapFloor: number | null, hasMap: boolean): SummaryDataset => ({
       position,
@@ -219,24 +221,113 @@ describe('UT-744 2D 地図の素材は、表示中の階が諦めていないサ
     // e. サイト地図を出す階の範囲は木の範囲と出す地点から
     const m = new MapModel();
     m.setSummary(summaryOf(['F1', 'F2'], [pano('A', 0, [10, 0, 0]), pano('B', 1, [20, 0, 3])]));
-    m.setDisplayFloor(0);
-    m.setSiteMapBounds(treeBounds(T_INFO, parseQuadtree('610', 2)!));
+    m.setDisplayFloors([0]);
+    m.setSiteMapBounds(new Map([[0, treeBounds(T_INFO, parseQuadtree('610', 2)!)!]]));
     m.addImage({ dataset: 0, floor: 0, width: 2, height: 2, placement: { a: 1, b: 0, c: 0, d: -1, e: 100, f: 100 } });
     const b = m.floorBounds()!;
     close([b.minX, b.minY, b.maxX, b.maxY], [-4, -4, 10, 4]);
-    expect(m.usesSiteMap).toBe(true);
+    expect(m.usesSiteMap(0)).toBe(true);
   });
 });
 
-describe('UT-745 2D 地図の扇は、扇の位置の高さの階が表示中の階のときだけ出す(表示中の階が null なら出す)', () => {
-  it('UT-745 a〜e', () => {
+describe('UT-745 2D 地図の扇は、扇の位置の高さの階が表示中の階のどれかのときだけ出す(表示中の階が null なら出す)', () => {
+  it('UT-745 a〜g', () => {
     const m = new MapModel();
-    m.setSummary(summaryOf(['F1', 'F2'], []));
-    m.setDisplayFloor(0);
+    m.setSummary(summaryOf(['F1', 'F2', 'F3'], []));
+    m.setDisplayFloors([0]);
     expect([0, 2.999, 3, -5].map((z) => m.fanVisible(z))).toEqual([true, true, false, true]);
+    // f・g. 表示中の階 [F1, F3]
+    m.setDisplayFloors([0, 2]);
+    expect([7, 4].map((z) => m.fanVisible(z))).toEqual([true, false]);
     const flat = new MapModel();
     flat.setSummary(summaryOf([], []));
-    flat.setDisplayFloor(null);
+    flat.setDisplayFloors(null);
     expect(flat.fanVisible(3)).toBe(true);
+  });
+});
+
+describe('UT-1319 MapModel の範囲は表示中の階すべての出す地点・出す画像・サイト地図の範囲の和', () => {
+  const at = (x: number, y: number) => ({ a: 1, b: 0, c: 0, d: -1, e: x, f: y });
+  const model = () => {
+    const hidden: SummaryPanorama = { ...pano('h', 1, [-20, 0, 0]), hidden: true };
+    const m = new MapModel();
+    m.setSummary(summaryOf(['1F', '1F', '2F'], [pano('p1', 0, [0, 0, 0]), pano('p2', 1, [10, 0, 0]), pano('p3', 2, [50, 50, 3]), hidden]));
+    m.addImage({ dataset: 0, floor: 0, width: 2, height: 2, placement: at(-1, 1) });
+    m.addImage({ dataset: 1, floor: 2, width: 20, height: 20, placement: at(40, 60) });
+    return m;
+  };
+  it('UT-1319 a〜d', () => {
+    const bounds = (floors: number[]) => {
+      const m = model();
+      m.setDisplayFloors(floors);
+      // サイト地図の範囲は表示中の階の分だけを渡す(MapPanel の #applyFloors と同じ)。
+      m.setSiteMapBounds(new Map(floors.includes(1) ? [[1, { minX: 5, minY: 5, maxX: 12, maxY: 7 }]] : []));
+      return m.floorBounds();
+    };
+    expect(bounds([0, 1])).toEqual({ minX: -1, minY: -1, maxX: 12, maxY: 7 });
+    expect(bounds([0])).toEqual({ minX: -1, minY: -1, maxX: 1, maxY: 1 });
+    expect(bounds([1])).toEqual({ minX: 5, minY: 0, maxX: 12, maxY: 7 });
+    expect(bounds([2])).toEqual({ minX: 40, minY: 40, maxX: 60, maxY: 60 });
+  });
+});
+
+describe('UT-1320 MapModel の当たりと onFloor は表示中の階すべての中で決まり、最も近いものが当たる', () => {
+  const screen = (floors: number[]) => {
+    const m = new MapModel();
+    m.setSummary(summaryOf(['1F', '1F', '2F'], [pano('p1', 0, [100, 100, 0]), pano('p2', 1, [104, 100, 0]), pano('p3', 2, [101, 100, 3])]));
+    m.setViewport(400, 400);
+    m.setDisplayFloors(floors);
+    // scale 1 で、画面の x = サイトの x にする。
+    m.centerX = 200;
+    m.centerY = 100;
+    m.scale = 1;
+    return m;
+  };
+  it('UT-1320 a〜c', () => {
+    const a = screen([0, 1]);
+    const y = a.toScreen(100, 100)[1];
+    expect(a.screenMarkers().map((s) => s.onFloor)).toEqual([true, true, false]);
+    expect(hitMarker(a.screenMarkers(), 103, y)).toBe('p2');
+    expect(hitMarker(a.screenMarkers(), 101, y)).toBe('p1');
+    expect(hitMarker(screen([2]).screenMarkers(), 103, y)).toBe('p3');
+    expect(hitMarker(screen([0]).screenMarkers(), 104, y)).toBe('p1');
+  });
+});
+
+describe('UT-1321 素材は階ごとに決まり、usesSiteMap は範囲を持つ階、isImageShown は階が配列にあってサイト地図を出していない階の画像', () => {
+  const none = (): boolean => false;
+  const placement = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const image = (dataset: number, floor: number | null) => ({ dataset, floor, width: 1, height: 1, placement });
+  const [ia, ib, ic] = [image(0, 0), image(1, 1), image(2, 2)];
+  const B = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
+  const base = summaryOf(['1F', '1F', '2F'], []);
+  const summary: BundleSummary = { ...base, floors: base.floors.map((f, i) => ({ ...f, siteMap: i === 0 ? T_INFO : null })) };
+  const model = (bounds: ReadonlyMap<number, typeof B>) => {
+    const m = new MapModel();
+    m.setSummary(summary);
+    m.setDisplayFloors([0, 1]);
+    m.setSiteMapBounds(bounds);
+    return m;
+  };
+  it('UT-1321 a A1 の範囲だけ', () => {
+    const m = model(new Map([[0, B]]));
+    expect([m.usesSiteMap(0), m.usesSiteMap(1)]).toEqual([true, false]);
+    expect([ia, ib, ic].map((x) => m.isImageShown(x))).toEqual([false, true, false]);
+    expect([mapSource(summary, 0, none).kind, mapSource(summary, 1, none).kind]).toEqual(['site', 'none']);
+  });
+  it('UT-1321 b 諦めた後', () => {
+    const m = model(new Map());
+    expect(m.usesSiteMap(0)).toBe(false);
+    expect([ia, ib, ic].map((x) => m.isImageShown(x))).toEqual([true, true, false]);
+  });
+  it('UT-1321 c 階の無い要約', () => {
+    const m = new MapModel();
+    m.setSummary(summaryOf([], []));
+    m.setDisplayFloors(null);
+    expect([ia, ib].map((x) => m.isImageShown(x))).toEqual([true, true]);
+  });
+  it('UT-1321 4. 素材は階ごとに別に選ばれる', () => {
+    const withMap: BundleSummary = { ...summary, datasets: [{ position: 0, folder: 'd', displayName: 'd', panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], points: null, hasMap: true, mapFloor: 1 }] };
+    expect([mapSource(withMap, 0, none), mapSource(withMap, 1, none)]).toEqual([{ kind: 'site' }, { kind: 'occupancy', datasets: [0] }]);
   });
 });

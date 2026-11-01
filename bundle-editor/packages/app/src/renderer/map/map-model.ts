@@ -1,5 +1,5 @@
-// 2D 地図の純粋な部分(詳細設計 §4.24・機能設計 §2.13)。表示中の階の範囲・画面とサイト座標の変換・マーカーの当たり・扇。
-// 表示中の階は FloorService の displayFloor を受け取る(階を選ばず、タブも持たない)。画面の向きはサイト座標の +y を上にする。
+// 2D 地図の純粋な部分(詳細設計 §4.24・§4.62・機能設計 §2.13)。表示中の階すべての範囲・画面とサイト座標の変換・マーカーの当たり・扇。
+// 表示中の階は FloorService の displayFloors を受け取る(階を選ばず、タブも持たない)。画面の向きはサイト座標の +y を上にする。
 import { floorIndexOf, isMarkerPoint } from '../../shared/floors.ts';
 import type { BundleSummary, SummaryPanorama } from '../../shared/summary.ts';
 
@@ -126,10 +126,10 @@ export interface MapImageInfo {
 /** 表示中の階・表示の範囲・画面との変換を持つ。 */
 export class MapModel {
   #summary: BundleSummary | null = null;
-  #floor: number | null = null;
+  #floors: readonly number[] | null = null;
   readonly #images: MapImageInfo[] = [];
-  /** サイト地図を出しているときの範囲(四分木の子を持たないタイルの範囲。占有図を出すときは null)。 */
-  #siteMapBounds: MapBounds | null = null;
+  /** 階の位置 → サイト地図の範囲(四分木の子を持たないタイルの範囲)。サイト地図を出す階だけを持つ。 */
+  #siteMapBounds: ReadonlyMap<number, MapBounds> = new Map();
   /** サイト → 画面の変換(scale・中心)。 */
   scale = 1;
   centerX = 0;
@@ -140,8 +140,8 @@ export class MapModel {
   setSummary(summary: BundleSummary | null): void {
     this.#summary = summary;
     this.#images.length = 0;
-    this.#floor = null;
-    this.#siteMapBounds = null;
+    this.#floors = null;
+    this.#siteMapBounds = new Map();
   }
 
   addImage(image: MapImageInfo): void {
@@ -152,42 +152,45 @@ export class MapModel {
     return this.#images;
   }
 
-  /** 表示中の階(FloorService の displayFloor)。 */
-  get floor(): number | null {
-    return this.#floor;
+  /** 表示中の階(FloorService の displayFloors。配列の同一性を保つ。null は階の無い bundle)。 */
+  get displayFloors(): readonly number[] | null {
+    return this.#floors;
   }
 
-  setDisplayFloor(floor: number | null): void {
-    this.#floor = floor;
+  setDisplayFloors(floors: readonly number[] | null): void {
+    this.#floors = floors;
   }
 
-  /** サイト地図を出すならその範囲、占有図を出すなら null(§4.24)。 */
-  setSiteMapBounds(bounds: MapBounds | null): void {
+  /** サイト地図の範囲(階の位置 → 範囲。サイト地図を出す階だけ。§4.62)。 */
+  setSiteMapBounds(bounds: ReadonlyMap<number, MapBounds>): void {
     this.#siteMapBounds = bounds;
   }
 
-  /** サイト地図を出しているか。 */
-  get usesSiteMap(): boolean {
-    return this.#siteMapBounds !== null;
+  /** その階にサイト地図を出しているか。 */
+  usesSiteMap(floor: number): boolean {
+    return this.#siteMapBounds.has(floor);
+  }
+
+  #displays(floor: number | null): boolean {
+    return this.#floors === null || (floor !== null && this.#floors.includes(floor));
   }
 
   /** その地点を表示中の階で出すか(表示中の階が null なら全地点)。 */
   isOnFloor(pano: SummaryPanorama): boolean {
-    return this.#floor === null || pano.floor === this.#floor;
+    return this.#displays(pano.floor);
   }
 
-  /** 占有図の画像を表示中の階で出すか(サイト地図を出しているときは出さない。表示中の階が null なら全部)。 */
+  /** 占有図の画像を出すか: 階が表示中で、その階がサイト地図を出していない(表示中の階が null なら全部)。 */
   isImageShown(image: MapImageInfo): boolean {
-    return this.#siteMapBounds === null && (this.#floor === null || image.floor === this.#floor);
+    return this.#displays(image.floor) && (image.floor === null || !this.usesSiteMap(image.floor));
   }
 
-  /** 扇を出すか: 扇の位置の高さの階が表示中の階であるとき(表示中の階が null なら出す。§4.24)。 */
+  /** 扇を出すか: 扇の位置の高さの階が表示中の階のどれかであるとき(表示中の階が null なら出す。§4.24)。 */
   fanVisible(z: number): boolean {
-    if (this.#floor === null) return true;
-    return floorIndexOf(this.#summary?.floors ?? [], z) === this.#floor;
+    return this.#displays(floorIndexOf(this.#summary?.floors ?? [], z));
   }
 
-  /** 表示中の階の地図(サイト地図か占有図)とマーカー(hidden でなく nvr のある地点)の範囲。 */
+  /** 表示中の階すべての地図(サイト地図か占有図)とマーカー(hidden でなく nvr のある地点)の範囲。 */
   floorBounds(): MapBounds | null {
     const xs: number[] = [];
     const ys: number[] = [];
@@ -196,8 +199,7 @@ export class MapModel {
       xs.push(p.footprint[0]);
       ys.push(p.footprint[1]);
     }
-    const site = this.#siteMapBounds;
-    if (site !== null) {
+    for (const site of this.#siteMapBounds.values()) {
       xs.push(site.minX, site.maxX);
       ys.push(site.minY, site.maxY);
     }

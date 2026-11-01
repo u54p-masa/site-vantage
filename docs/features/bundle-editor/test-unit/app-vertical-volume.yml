@@ -458,11 +458,11 @@ cases:
     status: active
     priority: medium
     target: "renderer/map/map-renderer.ts の #draw(MapDrawState.volumes)"
-    design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
+    design_ref: "detailed-design.md §4.58、detailed-design.md §4.62、functional-design.md §2.29.3"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
     implemented: true
     input: |-
-      記録する偽の 2D の文脈で、volumes に H2(outline)・V1(band、選択中)を持ち、1 m が a. 10 px b. 2 px の状態を描く
+      記録する偽の 2D の文脈で、floorLayers に 1 階の項目、volumes に H2(outline)・V1(band、選択中)を持ち、1 m が a. 10 px b. 2 px の状態を描く
     expected: |-
       1. 呼び出しの記録で、ボリュームの線と塗りは階の輪郭・クロップの線の後、地点の円(arc)の前にある。
       2. a の V1 は塗り(fill)で色は EDIT_COLORS.accent、H2 は線(stroke)で色は EDIT_COLORS.other。

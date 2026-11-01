@@ -54,7 +54,7 @@ function make() {
   const summary = signal<BundleSummary | null>(summaryS());
   const session: Pick<BundleSession, 'summary'> = { summary };
   const hits: Pick<HitCountService, 'results' | 'availability'> = { results: signal(new Map()), availability: signal('unavailable') };
-  const floors: Pick<FloorService, 'selected'> = { selected: signal(null) };
+  const floors: Pick<FloorService, 'selectedFloors'> = { selectedFloors: signal(null) };
   const w = world(v0());
   const list = w.create(() => new PanoramaList(), [
     { provide: BundleSession, useValue: session },

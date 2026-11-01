@@ -1,7 +1,7 @@
 // reader/site-map.ts・ReaderService の siteMapTiles(詳細設計 §2.9・§3.10・§4.21。test-unit/app-sitemap.yml の UT-732〜UT-736・UT-W230・UT-W231・UT-W241・UT-W242)。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZipReader } from '@bundle-editor/core';
-import { SiteMapStore, matchInfoFloors, parseInfoXml } from '../../src/reader/site-map.ts';
+import { SITE_MAP_CACHE_SIZE, SiteMapStore, matchInfoFloors, parseInfoXml, siteMapCacheSize } from '../../src/reader/site-map.ts';
 import type { SiteMapTile } from '../../src/shared/protocol.ts';
 import { connectReader, makeInfoXml, makeSiteMapNvr, makeSiteModel, siteTile, type SynthFloor, type SynthInfoXml, type SynthSiteMapBuilding } from '../synth/viewer.ts';
 import { errorOf, openViewer, valueOf, type Opened } from './helpers.ts';
@@ -242,5 +242,41 @@ describe('UT-W242 SiteMapStore は読み込み中に追い出した階の失敗�
     await store.get(1);
     await store.get(2);
     expect(loads).toEqual([0, 1, 2]);
+  });
+});
+
+describe('UT-1326 siteMapCacheSize はサイト地図を持つ階を階名でまとめた最大の数と SITE_MAP_CACHE_SIZE の多い方', () => {
+  it('UT-1326 a〜g', () => {
+    const f = (name: string, has: boolean, n = 1) => Array.from({ length: n }, () => ({ name, siteMap: has ? {} : null }));
+    const cases = [
+      [...f('1F', true, 3), ...f('2F', true)],
+      [...f('1F', true, 2), ...f('2F', true, 2)],
+      [...f('1F', true), ...f('2F', true), ...f('3F', true)],
+      f('1F', false, 3),
+      [...f('1F', true, 2), ...f('1F', false, 2)],
+      f('', true, 3),
+      [],
+    ];
+    expect(cases.map(siteMapCacheSize)).toEqual([3, 2, 2, 2, 2, 3, 2]);
+    expect(SITE_MAP_CACHE_SIZE).toBe(2);
+  });
+});
+
+describe('UT-1327 同じ名の 3 階のサイト地図を順に求めても追い出し合わず、nvr の解凍は階ごとに 1 回', () => {
+  it('UT-1327 A・B・C・A・B・C', async () => {
+    const hashes = [1, 2, 3];
+    const siteModel = floorsOf(hashes.map((h) => ({ name: 'F', zMin: h * 3, zMax: h * 3 + 3, geometryHash: h })));
+    const infoXml = makeInfoXml({ floors: hashes.map((h) => ({ floorId: h, geometryHash: h })) });
+    const nvrs = { '1': makeSiteMapNvr(4), '2': makeSiteMapNvr(4), '3': makeSiteMapNvr(4) };
+    const n = new Map<string, number>();
+    const original = ZipReader.prototype.readBuffer;
+    vi.spyOn(ZipReader.prototype, 'readBuffer').mockImplementation(function (this: ZipReader, entry) {
+      const m = /maps-(\d+)\.nvr$/.exec(typeof entry === 'number' ? '' : entry.name);
+      if (m !== null) n.set(m[1]!, (n.get(m[1]!) ?? 0) + 1);
+      return original.call(this, entry);
+    });
+    opened = await openViewer({ siteModel, siteMaps: [{ folder: 'building_1', infoXml, nvrs }] });
+    for (const floor of [0, 1, 2, 0, 1, 2]) await valueOf(opened.reader.request('siteMapTiles', { floor, nodes: [0] }, 'map').response);
+    expect(Object.fromEntries(n)).toEqual({ '1': 1, '2': 1, '3': 1 });
   });
 });

@@ -19,7 +19,7 @@ import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetCol
 import { previewNodeColors } from './cloud-preview-apply.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS } from './constants.ts';
 import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
-import { LodSelector, datasetWeights, type FloorClip, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
+import { LodSelector, datasetWeights, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { PickNode } from './point-pick.ts';
 import { nodeSpacings, orthoProjectionScale, projectionScale } from './point-size.ts';
@@ -71,7 +71,6 @@ export class CloudView {
   /** データセット → 根の段の点の間隔。 */
   readonly #rootSpacing = new Map<number, number>();
   /** 階の範囲(null は全階)。 */
-  #clip: FloorClip | null = null;
   /** クロップの箱(null は無し。§4.34)。 */
   #crop: { readonly box: OrientedBox; readonly inverse: CropInverse } | null = null;
   readonly #client: () => ReaderClient | null;
@@ -163,18 +162,6 @@ export class CloudView {
     }
   }
 
-  /** 階の範囲(null は全階)。共有の uniform と選び直しの範囲に渡す(読み込み済みのノードは捨てない)。 */
-  setClip(clip: FloorClip | null): void {
-    this.#clip = clip;
-    this.#uniforms.uClip.value = clip !== null;
-    this.#uniforms.uZMin.value = clip?.zMin ?? 0;
-    this.#uniforms.uZMax.value = clip?.zMax ?? 0;
-  }
-
-  get clip(): FloorClip | null {
-    return this.#clip;
-  }
-
   /** クロップの箱(null で外す)。共有の uniform と選び直しの範囲・床の点の範囲に渡す(点の配列は作り直さない。§4.34・§5.31)。 */
   setCrop(box: CropBox | null): void {
     if (box === null) {
@@ -235,7 +222,7 @@ export class CloudView {
   update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     if (!this.#active) return;
     const trees = [...this.#trees.values()].filter((t) => !this.#failed.has(t.dataset) && !this.#hidden.has(t.dataset));
-    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#clip, this.#crop?.box ?? null, this.#datasetWeights(camera));
+    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#crop?.box ?? null, this.#datasetWeights(camera));
     const selectedKeys = new Set(this.#selected.map((s) => key(s.dataset, s.name)));
     this.#time++;
     this.#cache.touch(selectedKeys, this.#time);
@@ -392,7 +379,7 @@ export class CloudView {
     (points.material as ShaderMaterial).dispose();
   }
 
-  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードと消したデータセットのノードは見ない。§4.45)。階の切り取りの範囲とクロップの箱を添える(§4.23)。 */
+  /** 床の点を選ぶ候補: 今描いているノード(詳細設計 §4.27。描いていないノードと消したデータセットのノードは見ない。§4.45)。クロップの箱を添える(§4.23)。 */
   pickNodes(): PickNode[] {
     const out: PickNode[] = [];
     for (const n of this.#cache.values()) {
@@ -404,7 +391,7 @@ export class CloudView {
       const tree = this.#trees.get(Number(n.key.split('/')[0]));
       if (tree === undefined) continue;
       const box = nodeBox(tree.rootBox, n.key.split('/')[1] as string);
-      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number>, clip: this.#clip, crop: this.#crop?.inverse ?? null });
+      out.push({ box: siteBox(box, group.matrix), offset, matrix: group.matrix, positions: position.array as ArrayLike<number>, crop: this.#crop?.inverse ?? null });
     }
     return out;
   }

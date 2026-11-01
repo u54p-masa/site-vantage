@@ -25,7 +25,7 @@ import { projectOpen, projectProbe, projectSave, type BundleIdentity } from './p
 import { NvrCache } from './nvr-cache.ts';
 import { Scheduler, SerialQueue } from './scheduler.ts';
 import { readSiteModel } from './site-model.ts';
-import { SiteMapStore, loadSiteMapEntries, readSiteMaps } from './site-map.ts';
+import { SiteMapStore, siteMapCacheSize, loadSiteMapEntries, readSiteMaps } from './site-map.ts';
 import { buildSummary } from './summary-builder.ts';
 import { WorkDir } from './work-dir.ts';
 
@@ -258,7 +258,7 @@ export class ReaderService {
       });
       const clouds = new CloudStore(bundle, this.#workDir, (code, params) => this.#warn(code, params));
       // サイト地図の nvr は要約が siteMap を持つ階だけに求められる(#siteMapTiles が確かめる)ので、エントリは必ずある。
-      const siteMapStore = new SiteMapStore((floor) => loadSiteMapEntries(bundle, siteMaps.entries[floor]!, floors[floor]!.siteMap!.nodeCount));
+      const siteMapStore = new SiteMapStore((floor) => loadSiteMapEntries(bundle, siteMaps.entries[floor]!, floors[floor]!.siteMap!.nodeCount), siteMapCacheSize(floors));
       this.#state = { bundle, summary, byKey, nvrs, clouds, siteMaps: siteMapStore };
       this.#startMaskService(bundle, byKey);
       return summary;

@@ -1,6 +1,6 @@
-// shared/floors.ts(詳細設計 §2.9・§4.21・§4.22・§5.14・§5.15。test-unit/app-shared.yml の UT-427〜UT-430・UT-434・UT-435、test-unit/app-floors.yml の UT-750・UT-752・UT-754・UT-755)。
+// shared/floors.ts(詳細設計 §2.9・§4.21・§4.60・§5.14・§5.15。test-unit/app-shared.yml の UT-427〜UT-430・UT-434・UT-435、test-unit/app-floors.yml の UT-750・UT-752・UT-754・UT-755、app-floor-names.yml の UT-1301〜UT-1308)。
 import { describe, expect, it } from 'vitest';
-import { cloudPrepareOrder, datasetMapFloor, displayFloor, floorIndexOf, floorOptions, followFloor, markerCandidates, nearestOnFloor, prefetchTargets, type FloorPoint, type MarkerPoint } from '../../src/shared/floors.ts';
+import { cloudPrepareOrder, datasetMapFloor, displayFloor, floorIndexOf, floorLabel, floorMarkerPoints, floorNames, floorOptions, floorRangeOf, floorsNamed, followFloor, initialFloor, markerCandidates, nearestOnFloor, prefetchTargets, type FloorPoint, type MarkerPoint } from '../../src/shared/floors.ts';
 import type { Vec3 } from '../../src/shared/pano-geometry.ts';
 
 const F = [{ zMin: 0, zMax: 3 }, { zMin: 3, zMax: 6 }, { zMin: 6, zMax: 9 }];
@@ -92,33 +92,119 @@ function fp(key: string, footprint: Vec3, extra: Partial<FloorPoint> = {}): Floo
   return { key, footprint, hidden: false, hasNvr: true, floor: floorIndexOf(F, footprint[2]), ...extra };
 }
 
-describe('UT-750 選択肢は先頭に全階、続いて floors の順で、パノラマ表示の間は移れる地点を持たない階を選べなくする', () => {
+const NAMED = [{ name: 'F1' }, { name: 'F2' }, { name: 'F3' }];
+
+describe('UT-750 選択肢は先頭に全階、続いて階名の順で、パノラマ表示の間は移れる地点を持たない階名を選べなくする', () => {
   it('UT-750 a・b', () => {
     const points = [fp('A', [0, 0, 1]), fp('B', [0, 0, 4], { hidden: true }), fp('C', [1, 0, 5], { hasNvr: false }), fp('D', [0, 0, 7])];
-    const pairs = (pano: boolean) => floorOptions(3, points, pano).map((o) => [o.floor, !o.disabled]);
-    expect(pairs(true)).toEqual([[null, true], [0, true], [1, false], [2, true]]);
-    expect(pairs(false)).toEqual([[null, true], [0, true], [1, true], [2, true]]);
+    const pairs = (pano: boolean) => floorOptions(NAMED, points, pano).map((o) => [o.name, !o.disabled]);
+    expect(pairs(true)).toEqual([[null, true], ['F1', true], ['F2', false], ['F3', true]]);
+    expect(pairs(false)).toEqual([[null, true], ['F1', true], ['F2', true], ['F3', true]]);
   });
 });
 
-describe('UT-752 移動先は、その階の移れる地点のうち今の地点の footprint から水平の距離が最小のもので、同じなら一覧の順で先', () => {
+describe('UT-752 移動先は、渡した階の移れる地点のうち今の地点の footprint から水平の距離が最小のもので、同じなら一覧の順で先', () => {
   it('UT-752 a〜c', () => {
     const P: Vec3 = [0, 0, 1];
     const list = [fp('H', [0.5, 0, 4], { hidden: true }), fp('N', [0.2, 0, 4], { hasNvr: false }), fp('A', [3, 4, 5]), fp('E', [6, 0, 3]), fp('B', [0, 5, 3])];
-    expect(nearestOnFloor(P, list, 1)?.key).toBe('A');
-    expect(nearestOnFloor(P, list.filter((p) => p.key !== 'A'), 1)?.key).toBe('B');
-    expect(nearestOnFloor(P, list, 2)).toBeNull();
+    expect(nearestOnFloor(P, list, [1])?.key).toBe('A');
+    expect(nearestOnFloor(P, list.filter((p) => p.key !== 'A'), [1])?.key).toBe('B');
+    expect(nearestOnFloor(P, list, [2])).toBeNull();
   });
 });
 
-describe('UT-754 追従は、選択が全階でなければ移動先の地点の階にし、全階か移動先の階が null なら変えない', () => {
-  it('UT-754 a〜d', () => {
-    expect([followFloor(null, 1), followFloor(0, 1), followFloor(0, null), followFloor(0, 0)]).toEqual([null, 1, 0, 0]);
+describe('UT-754 追従は、選択が全階でなければ移動先の地点の階の名前にし、全階か移動先の階名が null なら変えない(空文字は 1 つの名前)', () => {
+  it('UT-754 a〜g', () => {
+    expect([followFloor(null, 'F2'), followFloor('F1', 'F2'), followFloor('F1', null), followFloor('F1', 'F1'), followFloor('', 'F2'), followFloor('F1', ''), followFloor(null, '')]).toEqual([null, 'F2', 'F1', 'F1', 'F2', '', null]);
   });
 });
 
-describe('UT-755 2D 地図の表示中の階は、選択があれば選択、全階なら基準の地点の階、それも無ければ floors があるとき 0、無いとき null', () => {
+describe('UT-755 2D 地図の表示中の階名は、選択があれば選択、全階なら基準の地点の階の名前、それも無ければ先頭の階の名前、階が無ければ null', () => {
   it('UT-755 a〜e', () => {
-    expect([displayFloor(1, 2, 3), displayFloor(null, 2, 3), displayFloor(null, null, 3), displayFloor(null, null, 0), displayFloor(null, null, 0)]).toEqual([1, 2, 0, null, null]);
+    expect([displayFloor('F2', 2, NAMED), displayFloor(null, 2, NAMED), displayFloor(null, null, NAMED), displayFloor(null, null, []), displayFloor(null, null, [])]).toEqual(['F2', 'F3', 'F1', null, null]);
+  });
+
+  it('UT-755 f・g 空文字を全階と取り違えない', () => {
+    const withEmpty = [{ name: 'F1' }, { name: 'F2' }, { name: 'F3' }, { name: '' }];
+    expect([displayFloor('', 2, withEmpty), displayFloor(null, 3, withEmpty)]).toEqual(['', '']);
+  });
+});
+
+// 共通の階(app-floor-names.yml): A1 1F [0, 3)・B1 1F [0.5, 4)・A2 2F [3, 6)・N '' [6, 9)。位置は A1 0・B1 1・A2 2・N 3。
+const COMMON = [
+  { name: '1F', building: 'A', zMin: 0, zMax: 3 },
+  { name: '1F', building: 'B', zMin: 0.5, zMax: 4 },
+  { name: '2F', building: 'A', zMin: 3, zMax: 6 },
+  { name: '', building: null, zMin: 6, zMax: 9 },
+];
+const at = (key: string, floor: number | null, footprint: Vec3 = [0, 0, 0], extra: Partial<FloorPoint> = {}): FloorPoint => ({ key, footprint, hidden: false, hasNvr: true, floor, ...extra });
+const nameList = (...names: string[]) => names.map((name) => ({ name }));
+
+describe('UT-1301 floorNames は階名を重複なく最初に現れた順に返し、名前の一致は完全一致で、並びの同値は階の並びで先の名', () => {
+  it('UT-1301 a〜g', () => {
+    const cases = [['1F', '1F', '2F', '2F'], ['X', 'Y'], ['Y', 'X'], ['X', 'Y', 'X'], ['', '1F', ''], ['1f', '1F'], []];
+    expect(cases.map((c) => floorNames(nameList(...c)))).toEqual([['1F', '2F'], ['X', 'Y'], ['Y', 'X'], ['X', 'Y'], ['', '1F'], ['1f', '1F'], []]);
+  });
+});
+
+describe('UT-1302 floorsNamed はその名の階の位置を昇順で返す', () => {
+  it('UT-1302 a〜e', () => {
+    expect(['1F', '2F', '', '3F', '1f'].map((n) => floorsNamed(COMMON, n))).toEqual([[0, 1], [2], [3], [], []]);
+  });
+});
+
+describe('UT-1303 floorRangeOf は位置の階の zMin の最小と zMax の最大の 1 つの範囲で、null か空なら null', () => {
+  it('UT-1303 a〜g', () => {
+    const cases = [[0], [0, 1], [1, 0], [0, 2], [0, 3], [], null];
+    expect(cases.map((c) => floorRangeOf(COMMON, c))).toEqual([{ zMin: 0, zMax: 3 }, { zMin: 0, zMax: 4 }, { zMin: 0, zMax: 4 }, { zMin: 0, zMax: 6 }, { zMin: 0, zMax: 9 }, null, null]);
+  });
+});
+
+describe('UT-1304 floorLabel は building があれば「建物名 / 階名」、無ければ階名', () => {
+  it('UT-1304 a〜d', () => {
+    const cases: [string, string | null][] = [['1F', 'B1'], ['1F', null], ['', 'B1'], ['', null]];
+    expect(cases.map(([name, building]) => floorLabel({ name, building }))).toEqual(['B1 / 1F', '1F', 'B1 / ', '']);
+  });
+});
+
+describe('UT-1305 floorOptions は階が 2 つ以上のとき全階と階名ごとに 1 項目を返し、パノラマ表示の間は移れる地点がその名の階のどれにも無い名前だけを disabled にする', () => {
+  const points = [at('b1', 1), at('a2h', 2, [0, 0, 0], { hidden: true }), at('a2n', 2, [0, 0, 0], { hasNvr: false })];
+  const pairs = (floors: readonly { name: string }[], pano: boolean) => floorOptions(floors, points, pano).map((o) => [o.name, o.disabled]);
+  it('UT-1305 a・b', () => {
+    expect(pairs(COMMON, true)).toEqual([[null, false], ['1F', false], ['2F', true], ['', true]]);
+    expect(pairs(COMMON, false)).toEqual([[null, false], ['1F', false], ['2F', false], ['', false]]);
+  });
+  it('UT-1305 c〜e', () => {
+    expect(pairs(nameList('1F', '1F'), false)).toEqual([[null, false], ['1F', false]]);
+    expect(pairs(nameList('1F'), false)).toEqual([]);
+    expect(pairs([], false)).toEqual([]);
+  });
+});
+
+describe('UT-1306 initialFloor は階が 2 つ以上なら最初に表示する地点の階の名前、その地点が無い・階が 1 つ以下なら null', () => {
+  it('UT-1306 a〜e', () => {
+    expect([
+      initialFloor(COMMON, [at('h', 0, [0, 0, 0], { hidden: true }), at('p', 1)]),
+      initialFloor(COMMON, [at('p', 3)]),
+      initialFloor(COMMON, [at('h', 0, [0, 0, 0], { hidden: true })]),
+      initialFloor(nameList('1F'), [at('p', 0)]),
+      initialFloor([], []),
+    ]).toEqual(['1F', '', null, null, null]);
+  });
+});
+
+describe('UT-1307 nearestOnFloor は渡した階すべての移れる地点から最も近いものを選び、建物をまたぐ', () => {
+  it('UT-1307 a〜d', () => {
+    const list = [at('p', 0, [5, 0, 0]), at('q', 1, [3, 0, 0]), at('r', 0, [0, 3, 0]), at('h', 1, [1, 0, 0], { hidden: true }), at('s', 2, [2, 0, 3])];
+    const from: Vec3 = [0, 0, 1];
+    expect([[0, 1], [0], [1], []].map((c) => nearestOnFloor(from, list, c)?.key ?? null)).toEqual(['q', 'r', 'q', null]);
+  });
+});
+
+describe('UT-1308 floorMarkerPoints は移れる地点のうち、positions が null なら全部、そうでなければその階のものを一覧の順で返す', () => {
+  it('UT-1308 a〜e', () => {
+    const list = [at('a1', 0), at('b1', 1), at('h', 1, [0, 0, 0], { hidden: true }), at('n', 0, [0, 0, 0], { hasNvr: false }), at('a2', 2), at('x', null)];
+    const keys = (c: readonly number[] | null) => floorMarkerPoints(list, c).map((p) => p.key);
+    expect([keys(null), keys([0, 1]), keys([2]), keys([3]), keys([])]).toEqual([['a1', 'b1', 'a2', 'x'], ['a1', 'b1'], ['a2'], [], []]);
   });
 });

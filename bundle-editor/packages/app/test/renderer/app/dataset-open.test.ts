@@ -34,8 +34,8 @@ describe('UT-1010 選んでいるデータセットは、上の枠で選んだ�
   });
 });
 
-describe('UT-756 一覧は 1 つの階を選んでいるとき、他の階の地点の行と、その階の地点を持たないデータセットの行を薄くする(今の地点のデータセットも例外にしない)', () => {
-  it('UT-756 a〜c', () => {
+describe('UT-756 一覧は階名を選んでいるとき、選択の階にない地点の行と、選択の階の地点を持たないデータセットの行を薄くする(今の地点のデータセットも例外にしない)', () => {
+  it('UT-756 a〜d', () => {
     const panos = [
       { key: '0/0', dataset: 0, floor: 0 },
       { key: '0/1', dataset: 0, floor: 0 },
@@ -46,12 +46,14 @@ describe('UT-756 一覧は 1 つの階を選んでいるとき、他の階の地
       { key: '4/0', dataset: 4, floor: null },
     ];
     const datasets = [0, 1, 2, 3, 4];
-    const dimRows = (floor: number | null) => new Set(panos.filter((p) => isRowDimmed(floor, p.floor)).map((p) => p.key));
+    const dimRows = (floor: readonly number[] | null) => new Set(panos.filter((p) => isRowDimmed(floor, p.floor)).map((p) => p.key));
     // a. F2(今の地点 2/0 のデータセット D2 も薄くする)
-    expect([dimRows(1), offFloorDatasets(1, panos, datasets)]).toEqual([new Set(['0/0', '0/1', '1/0', '2/0', '4/0']), new Set([0, 2, 4])]);
+    expect([dimRows([1]), offFloorDatasets([1], panos, datasets)]).toEqual([new Set(['0/0', '0/1', '1/0', '2/0', '4/0']), new Set([0, 2, 4])]);
     // b. F1
-    expect([dimRows(0), offFloorDatasets(0, panos, datasets)]).toEqual([new Set(['1/1', '3/0', '4/0']), new Set([3, 4])]);
+    expect([dimRows([0]), offFloorDatasets([0], panos, datasets)]).toEqual([new Set(['1/1', '3/0', '4/0']), new Set([3, 4])]);
     // c. 全階
     expect([dimRows(null), offFloorDatasets(null, panos, datasets)]).toEqual([new Set(), new Set()]);
+    // d. 同じ名の 2 階
+    expect([dimRows([0, 1]), offFloorDatasets([0, 1], panos, datasets)]).toEqual([new Set(['4/0']), new Set([4])]);
   });
 });

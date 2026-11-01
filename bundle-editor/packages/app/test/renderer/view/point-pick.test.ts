@@ -1,4 +1,4 @@
-// renderer/view/point-pick.ts(詳細設計 §4.23・§4.27・§4.35。test-unit/app-edit.yml の UT-621、app-edit-branches.yml の UT-W190、app-floors.yml の UT-763、
+// renderer/view/point-pick.ts(詳細設計 §4.23・§4.27・§4.35。test-unit/app-edit.yml の UT-621、app-edit-branches.yml の UT-W190、
 // app-cloud-crop.yml の UT-824)。UT-621・UT-W190 はパースペクティブ・クロップの箱なし。
 import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 import { cropInverse } from '../../../src/renderer/view/crop-box.ts';
@@ -66,18 +66,6 @@ describe('UT-W190 床の点の残りの枝: カメラを含むノードは円錐
     expect(pickFloorPoint([node([behind, near, far], box)], c, [W / 2, H / 2], W, H)).toEqual(near);
     expect(pickFloorPoint([node([behind, far, near], box)], c, [W / 2, H / 2], W, H)).toEqual(near);
     expect(pickFloorPoint([node([behind], box)], c, [W / 2, H / 2], W, H)).toBeNull();
-  });
-});
-
-describe('UT-763 床の点を拾う判定は、渡した階の範囲 [下端, 上端) の外の点を拾わない', () => {
-  it('UT-763 a〜d', () => {
-    const p1: [number, number, number] = [0, 0, 0];
-    const p2: [number, number, number] = [0.05, 0, 1];
-    const pick = (clip: PickNode['clip']) => {
-      const N1: PickNode = { ...node([p1, p2], { min: [-1, -1, 0], max: [1, 1, 2] }), clip };
-      return pickFloorPoint([N1], camera(), [W / 2, H / 2], W, H)?.map((n) => Math.round(n * 1e6) / 1e6) ?? null;
-    };
-    expect([pick(null), pick({ zMin: 0, zMax: 1 }), pick({ zMin: 0, zMax: 1.0001 }), pick({ zMin: 0.0001, zMax: 1 })]).toEqual([p2, p1, p2, null]);
   });
 });
 
