@@ -83,8 +83,8 @@ export class EditPointer {
     const tool = d.tool();
     const edit = !d.readOnly();
     if (edit && !d.placing() && d.hitsHandle(x, y)) return 'handle';
-    // 垂直のボリュームは矩形と同じ押し方(詳細設計 §4.56)。
-    if (edit && (tool === 'volumeRect' || tool === 'volumeVertical' || tool === 'maskRect')) return mods.alt === true ? 'look' : 'rect';
+    // 垂直・自由のボリュームは矩形と同じ押し方(詳細設計 §4.56・§5.54)。
+    if (edit && (tool === 'volumeRect' || tool === 'volumeVertical' || tool === 'volumeFree' || tool === 'maskRect')) return mods.alt === true ? 'look' : 'rect';
     if (edit && (tool === 'volumePolygon' || tool === 'maskPolygon')) return 'polygon';
     if (tool === 'select' && d.hitsCrop(x, y)) return 'crop';
     return edit && tool === 'select' ? 'select' : 'look';

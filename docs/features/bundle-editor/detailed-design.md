@@ -43,5 +43,6 @@ updated: 2026-11-01
 | 点群表示のマーカーの遮蔽と高さ: 1. ファイル構成(1.29.)/ 2. データ(2.28.)/ 4. プログラム(4.68.)/ 5. 処理フロー(5.51.) | [26-marker-occlusion.md](detailed-design/26-marker-occlusion.md) |
 | 点群表示と 2D 地図の背景色: 1. ファイル構成(1.30.)/ 2. データ(2.29.)/ 4. プログラム(4.69.)/ 5. 処理フロー(5.52.) | [27-view-background.md](detailed-design/27-view-background.md) |
 | 左右の列の大きさとパノラマの全周: 1. ファイル構成(1.31.)/ 2. データ(2.30.)/ 4. プログラム(4.70.)/ 5. 処理フロー(5.53.) | [28-panel-layout.md](detailed-design/28-panel-layout.md) |
+| 自由の点群マスク: 1. ファイル構成(1.32.)/ 2. データ(2.31.)/ 4. プログラム(4.71.)/ 5. 処理フロー(5.54.) | [29-free-volume.md](detailed-design/29-free-volume.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

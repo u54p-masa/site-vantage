@@ -147,7 +147,7 @@ export function verticalCenterXY(volume: Volume): Point2 {
 export function rotateVerticalVolume(input: RotateVerticalInput): Volume {
   const { volume, start, current } = input;
   const plane = volume.plane;
-  if (plane === undefined) return volume;
+  if (plane === undefined || plane.headingDeg === undefined) return volume;
   const c = verticalCenterXY(volume);
   const a0 = Math.atan2(start[1] - c[1], start[0] - c[0]);
   const a1 = Math.atan2(current[1] - c[1], current[0] - c[0]);
@@ -155,15 +155,17 @@ export function rotateVerticalVolume(input: RotateVerticalInput): Volume {
   const headingDeg = fold180(plane.headingDeg + delta);
   const u = heightAxis(volume)[0];
   const f = frameOf({ id: volume.id, orientation: 'vertical', plane: { origin: [0, 0], headingDeg } });
-  const cos = f?.cos ?? 1;
-  const sin = f?.sin ?? 0;
+  const cos = f === null || f.u !== undefined ? 1 : f.cos;
+  const sin = f === null || f.u !== undefined ? 0 : f.sin;
   const origin: Point2 = [c[0] - u * cos, c[1] - u * sin];
   return finalizeVolume({ ...volume, plane: { ...plane, origin, headingDeg } });
 }
 
-/** 一覧から移るときの向き(詳細設計 §4.59): 垂直は手前から面を見る水平の向き −e_w、水平は null(今の向きのまま)。 */
+/** 一覧から移るときの向き(詳細設計 §4.59・§4.71): 垂直は手前から面を見る水平の向き −e_w、自由は −w、水平は null(今の向きのまま)。 */
 export function volumeFacing(volume: Volume): Vec3 | null {
   const f = frameOf(volume);
+  if (f === null) return null;
+  if (f.u !== undefined) return [0 - f.w[0], 0 - f.w[1], 0 - f.w[2]];
   // −e_w = (−sin h, cos h, 0)。0 − x・x + 0 で −0 を出さない。
-  return f === null ? null : [0 - f.sin, f.cos + 0, 0];
+  return [0 - f.sin, f.cos + 0, 0];
 }

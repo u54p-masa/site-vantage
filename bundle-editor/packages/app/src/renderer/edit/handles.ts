@@ -40,9 +40,9 @@ export function rectCorners(shape: Extract<Volume['shape'], { type: 'rect' }>): 
   return rectPolygon([shape.center[0], shape.center[1]], shape.width, shape.depth, shape.rotationDeg);
 }
 
-/** 押す面の w(詳細設計 §4.57): 水平は底面(zBottom)、垂直は手前の面(zTop)。 */
+/** 押す面の w(詳細設計 §4.57): 水平は底面(zBottom)、垂直・自由は手前の面(zTop)。 */
 export function faceW(volume: Volume): number {
-  return volumeOrientation(volume) === 'vertical' ? volume.zTop : volume.zBottom;
+  return volumeOrientation(volume) === 'horizontal' ? volume.zBottom : volume.zTop;
 }
 
 /** 高さ・厚みのハンドルを通る軸(局所座標の形の中心の (u, v)。rect は中心、polygon は頂点の平均)。 */
@@ -55,10 +55,10 @@ export function heightAxis(volume: Volume): Point2 {
 /**
  * ボリュームのハンドルの並び(詳細設計 §4.57)。局所座標で並べて fromLocal でサイト座標にして返す。角・辺・頂点・中点は押す面(faceW)の上、
  * 高さ・厚みは形の中心の上面・底面(垂直は手前・奥の面)。回転は、水平の矩形は手前の辺(辺 0)の真ん中から外へ、垂直は局所座標の外接矩形の
- * 右(u が最大)の辺から外へ、高さ(v)の中央に置く(水平の多角形は持たない)。垂直の厚みのハンドルは向き axis(サイト座標の法線)を持つ。
+ * 右(u が最大)の辺から外へ、高さ(v)の中央に置く(水平の多角形と自由は持たない。§4.71)。垂直・自由の厚みのハンドルは向き axis(サイト座標の法線)を持つ。
  */
 export function volumeHandles(volume: Volume): PlacedHandle[] {
-  const vertical = volumeOrientation(volume) === 'vertical';
+  const orientation = volumeOrientation(volume);
   const frame = frameOf(volume);
   const z = faceW(volume);
   const out: PlacedHandle[] = [];
@@ -73,7 +73,7 @@ export function volumeHandles(volume: Volume): PlacedHandle[] {
       const m = mid(c, corners[(index + 1) % 4] as Point2);
       out.push({ handle: { kind: 'edge', index }, position: at(m[0], m[1], z) });
     });
-    if (!vertical) {
+    if (orientation === 'horizontal') {
       // 回転: 手前の辺(辺 0)の真ん中から外へ。
       const e = mid(corners[0] as Point2, corners[1] as Point2);
       const nx = e[0] - s.center[0];
@@ -90,15 +90,15 @@ export function volumeHandles(volume: Volume): PlacedHandle[] {
       out.push({ handle: { kind: 'midpoint', index }, position: at(m[0], m[1], z) });
     });
   }
-  if (vertical) {
+  if (orientation === 'vertical') {
     // 回転: 局所座標の外接矩形の右の辺から外へ、高さの中央(手前から見た右が +u。e_w = e_u × e_v)。
     const us = outline.map((p) => p[0]);
     const vs = outline.map((p) => p[1]);
     out.push({ handle: { kind: 'rotate' }, position: at(Math.max(...us) + ROTATE_OFFSET_M, (Math.min(...vs) + Math.max(...vs)) / 2, z) });
   }
   const [cu, cv] = heightAxis(volume);
-  // 法線 e_w = (sin h, −cos h, 0)。x + 0・0 − x で −0 を出さない。
-  const axis: Vec3 | null = frame === null ? null : [frame.sin + 0, 0 - frame.cos, 0];
+  // 法線: 自由は frame.w、垂直は e_w = (sin h, −cos h, 0)。x + 0・0 − x で −0 を出さない。
+  const axis: Vec3 | null = frame === null ? null : frame.u !== undefined ? frame.w : [frame.sin + 0, 0 - frame.cos, 0];
   for (const which of ['top', 'bottom'] as const) {
     const position = at(cu, cv, which === 'top' ? volume.zTop : volume.zBottom);
     out.push(axis === null ? { handle: { kind: 'height', which }, position } : { handle: { kind: 'height', which }, position, axis });

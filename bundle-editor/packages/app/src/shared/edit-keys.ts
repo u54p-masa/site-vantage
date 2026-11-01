@@ -5,7 +5,7 @@ import { panoKey, type BundleSummary } from './summary.ts';
 
 /**
  * ボリュームの形の鍵: 形(shape の型と数値)・zBottom・zTop と、解決した隠れの設定(marginPx・toleranceM)を決まった順で並べた文字列。
- * 垂直のボリュームだけ末尾に ['vertical', 面の点の x, y, 向き] を足す(水平の鍵は変えない。詳細設計 §2.22)。
+ * 垂直のボリュームは末尾に ['vertical', 面の点の x, y, 向き]、自由は ['free', origin, u, w の各成分] を足す(水平の鍵は変えない。詳細設計 §2.22・§4.71)。
  * 名前・処理・キーの順・知らない項目は含めない。数え上げと見えの段の結果をこの鍵で引く(形が変わったものだけを求め直す)。
  */
 export function volumeShapeKey(volume: Pick<Volume, 'shape' | 'zBottom' | 'zTop' | 'orientation' | 'plane'>, occlusion: ProjectExport['occlusion']): string {
@@ -17,7 +17,10 @@ export function volumeShapeKey(volume: Pick<Volume, 'shape' | 'zBottom' | 'zTop'
   const resolved = resolveExportSettings(occlusion === undefined ? {} : { occlusion }).occlusion;
   const key: unknown[] = [form, volume.zBottom, volume.zTop, resolved.marginPx, resolved.toleranceM];
   const plane = volume.plane;
-  if (volumeOrientation(volume) === 'vertical' && plane !== undefined) key.push(['vertical', plane.origin[0], plane.origin[1], plane.headingDeg]);
+  const orientation = volumeOrientation(volume);
+  if (orientation !== 'horizontal' && plane !== undefined) {
+    key.push(plane.headingDeg === undefined ? ['free', ...plane.origin, ...plane.u, ...plane.w] : ['vertical', plane.origin[0], plane.origin[1], plane.headingDeg]);
+  }
   return JSON.stringify(key);
 }
 

@@ -2,6 +2,7 @@
 // 自己交差・極の判定は core の幾何の入口を使う(書き出しと同じ判定にするため。詳細設計 §1.8)。画面の距離は呼ぶ側(ビュー)が求めて渡す。
 import { enclosesPole, isSelfIntersecting, normalizeMask2dShape, unwrapLongitudes, type Mask2dShape, type Point2, type VolumeShape } from '@bundle-editor/core/geometry';
 import { MIN_RECT_SIDE, round3 } from './mask-ops.ts';
+import type { FreeDraft } from './free-volume.ts';
 import type { VerticalDraft } from './vertical-volume.ts';
 
 /** クリックとドラッグの見分け(画面の px)。押してから離すまでの移動がこれ未満ならクリック。全道具で共有する(詳細設計 §2.11)。 */
@@ -17,9 +18,9 @@ const EPS = 1e-9;
 
 /**
  * 受け付けなかった理由(知らせの行に出す)。lonSpan は正距円筒の表示で隣り合う頂点の経度の差が 180° 以上(詳細設計 §4.40)。
- * verticalStacked・verticalFlat は垂直のボリュームの 2 点の水平の距離・高さの差が下限未満(詳細設計 §4.56)。
+ * verticalStacked・verticalFlat は垂直のボリュームの 2 点の水平の距離・高さの差が下限未満(詳細設計 §4.56)。freeCollinear・freeSmall は自由のボリュームの面が決まらない・小さすぎる(詳細設計 §4.71)。
  */
-export type RejectReason = 'selfIntersect' | 'pole' | 'limit' | 'noPoint' | 'lonSpan' | 'verticalStacked' | 'verticalFlat';
+export type RejectReason = 'selfIntersect' | 'pole' | 'limit' | 'noPoint' | 'lonSpan' | 'verticalStacked' | 'verticalFlat' | 'freeCollinear' | 'freeSmall';
 
 /**
  * 2D の経度の持ち方(詳細設計 §2.18): 'short' は短い方の弧で読む(通常の表示)、'continuous' は与えた値のまま続けて読む(正距円筒の表示)。
@@ -59,10 +60,10 @@ export interface RectDraft {
 }
 
 /** 置いている途中のもの(EditStore.placing。詳細設計 §2.11。垂直の矩形は §4.56)。 */
-export type PlacingDraft = RectDraft | { readonly kind: 'polygon'; readonly draft: PolygonDraft } | VerticalDraft;
+export type PlacingDraft = RectDraft | { readonly kind: 'polygon'; readonly draft: PolygonDraft } | VerticalDraft | FreeDraft;
 
 /** 平面の座標で置いているもの(矩形・多角形。垂直の矩形の図形は vertical-volume.ts の verticalDraftFigure)。 */
-export type PlanarDraft = Exclude<PlacingDraft, VerticalDraft>;
+export type PlanarDraft = Exclude<PlacingDraft, VerticalDraft | FreeDraft>;
 
 /** 矩形の離した時の結果: 置いた(形)か、1 つ目の角を置いて 2 回目を待つ(armed の下書き)。 */
 export type RectStep =

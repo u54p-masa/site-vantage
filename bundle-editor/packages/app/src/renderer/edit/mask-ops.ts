@@ -13,6 +13,7 @@ import {
   type ProjectExport,
   type Volume,
   type VolumePanorama,
+  type VolumeFreePlane,
   type VolumePlane,
   type VolumePointCloud,
   type VolumeShape,
@@ -76,7 +77,11 @@ export function finalizeVolume(volume: Volume, options: { readonly shift?: boole
   const zTop = Math.max(round3(zBottom + MIN_HEIGHT), round3(volume.zTop));
   const plane = volume.plane;
   if (plane === undefined) return { ...volume, shape: next, zBottom, zTop };
-  const roundedPlane: VolumePlane = { ...plane, origin: [round3(plane.origin[0]), round3(plane.origin[1])], headingDeg: round3(foldDeg(plane.headingDeg)) };
+  // 自由の面は origin だけ丸める(軸は単位長さと直交を崩さないよう丸めない。詳細設計 §2.31)。
+  const roundedPlane: VolumePlane | VolumeFreePlane =
+    plane.headingDeg === undefined
+      ? { ...plane, origin: [round3(plane.origin[0]), round3(plane.origin[1]), round3(plane.origin[2])] }
+      : { ...plane, origin: [round3(plane.origin[0]), round3(plane.origin[1])], headingDeg: round3(foldDeg(plane.headingDeg)) };
   return { ...volume, plane: roundedPlane, shape: next, zBottom, zTop };
 }
 
@@ -91,9 +96,12 @@ export function nextVolumeName(volumes: readonly Pick<Volume, 'name'>[], label: 
   return `${label} ${max + 1}`;
 }
 
+/** 自由の面の入力(§2.31)。 */
+export type FreePlaneInput = Pick<VolumeFreePlane, 'origin' | 'u' | 'w'>;
+
 /**
- * 置き終えたボリュームの既定(機能設計 §2.18・§2.29.1): 水平は高さが点の高さ −0.1 m〜+0.1 m、面(plane)を渡せば垂直で厚みが面の奥 0.1 m〜手前 0.1 m。
- * 処理は固定の既定(パノラマは EXPORT_DEFAULTS の方式・強さと #808080、点群は切り取りで 5 cm・#808080。core の newVolumeProcesses)。向き・方式・強さ・色は省かずに書き、キーの並びは id・name・orientation・plane(垂直だけ)・shape・zBottom・zTop・
+ * 置き終えたボリュームの既定(機能設計 §2.18・§2.29.1・§2.30.2): 水平は高さが点の高さ −0.1 m〜+0.1 m、面(plane)を渡せば垂直で厚みが面の奥 0.1 m〜手前 0.1 m。
+ * 処理は固定の既定(パノラマは EXPORT_DEFAULTS の方式・強さと #808080、点群は切り取りで 5 cm・#808080。core の newVolumeProcesses)。向き・方式・強さ・色は省かずに書き、キーの並びは id・name・orientation・plane(垂直・自由だけ)・shape・zBottom・zTop・
  * pointCloud・panorama(詳細設計 §2.22)。
  */
 export function newVolume(input: {
@@ -102,15 +110,17 @@ export function newVolume(input: {
   readonly shape: VolumeShape;
   /** 水平の始めにクリックした点の高さ(垂直では使わない)。 */
   readonly floorZ?: number;
-  /** 垂直の面。渡せば垂直のボリュームにする。 */
-  readonly plane?: Pick<VolumePlane, 'origin' | 'headingDeg'>;
+  /** 垂直か自由の面。渡せばその向きのボリュームにする。 */
+  readonly plane?: Pick<VolumePlane, 'origin' | 'headingDeg'> | FreePlaneInput;
 }): Volume {
   const processes = newVolumeProcesses();
   const floorZ = input.plane === undefined ? (input.floorZ ?? 0) : 0;
   const head =
     input.plane === undefined
       ? { id: input.id, name: input.name, orientation: 'horizontal' as const }
-      : { id: input.id, name: input.name, orientation: 'vertical' as const, plane: { origin: input.plane.origin, headingDeg: input.plane.headingDeg } };
+      : 'u' in input.plane
+        ? { id: input.id, name: input.name, orientation: 'free' as const, plane: { origin: input.plane.origin, u: input.plane.u, w: input.plane.w } }
+        : { id: input.id, name: input.name, orientation: 'vertical' as const, plane: { origin: input.plane.origin, headingDeg: input.plane.headingDeg } };
   return finalizeVolume({
     ...head,
     shape: input.shape,

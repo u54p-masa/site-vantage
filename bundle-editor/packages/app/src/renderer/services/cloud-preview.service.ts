@@ -28,7 +28,8 @@ export function cloudPaintKey(volume: Volume, planned: Pick<PlannedVolume, 'poin
   const pc = planned.pointCloud;
   const value = pc.method === 'fill' ? pc.fillColor : pc.method === 'cut' ? null : pc.strengthCm;
   const orientation = volumeOrientation(volume);
-  const plane = orientation === 'vertical' && volume.plane !== undefined ? [volume.plane.origin[0], volume.plane.origin[1], volume.plane.headingDeg] : null;
+  const vp = volume.plane;
+  const plane = vp === undefined || orientation === 'horizontal' ? null : vp.headingDeg === undefined ? [...vp.origin, ...vp.u, ...vp.w] : [vp.origin[0], vp.origin[1], vp.headingDeg];
   return JSON.stringify([volume.shape, volume.zBottom, volume.zTop, orientation, plane, pc.method, value]);
 }
 

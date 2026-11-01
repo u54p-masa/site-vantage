@@ -62,7 +62,7 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
             <button data-testid="attr-to-polygon" [title]="i18n.t('maskAttr.toPolygonHint')" [disabled]="ro()" (click)="edit.toPolygon(s.mask.id)">{{ i18n.t('maskAttr.toPolygon') }}</button>
           }
         </div>
-        @if (isVertical(s.mask)) {
+        @if (hasThickness(s.mask)) {
           <label>{{ i18n.t('maskAttr.thicknessFront') }}
             <input data-testid="attr-thickness-front" type="number" step="0.001" [value]="thickness(s.mask, 'front')" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitThickness($event, s.mask, 'front')" />
           </label>
@@ -352,16 +352,18 @@ export class MaskAttributes {
     if (!this.edit.setAttrs(volume.id, { name: input.value })) input.value = volume.name;
   }
 
-  /** 向きの行の文言(水平 / 垂直。読むだけ。詳細設計 §4.59)。 */
+  /** 向きの行の文言(水平 / 垂直 / 自由。読むだけ。詳細設計 §4.59・§4.71)。 */
   protected orientationText(volume: Volume): string {
-    return volumeOrientation(volume) === 'vertical' ? this.i18n.t('maskAttr.orientationVertical') : this.i18n.t('maskAttr.orientationHorizontal');
+    const o = volumeOrientation(volume);
+    return this.i18n.t(o === 'free' ? 'maskAttr.orientationFree' : o === 'vertical' ? 'maskAttr.orientationVertical' : 'maskAttr.orientationHorizontal');
   }
 
-  protected isVertical(volume: Volume): boolean {
-    return volumeOrientation(volume) === 'vertical';
+  /** 高さの代わりに手前・奥の厚みを出すか(垂直・自由)。 */
+  protected hasThickness(volume: Volume): boolean {
+    return volumeOrientation(volume) !== 'horizontal';
   }
 
-  /** 垂直のボリュームの厚み(手前は zTop、奥は −zBottom。−0 は 0)。 */
+  /** 垂直・自由のボリュームの厚み(手前は zTop、奥は −zBottom。−0 は 0)。 */
   protected thickness(volume: Volume, which: 'front' | 'back'): number {
     const v = which === 'front' ? volume.zTop : -volume.zBottom;
     return v === 0 ? 0 : v;

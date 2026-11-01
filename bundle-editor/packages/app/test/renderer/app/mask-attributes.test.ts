@@ -151,12 +151,12 @@ describe('UT-1209 道具の行・属性の欄・一覧の印の原文と、辞�
     const toolbar = source('edit-toolbar.ts');
     const cloud = toolbar.slice(toolbar.indexOf('cloud: ['), toolbar.indexOf('pano: ['));
     const tools = [...cloud.matchAll(/tool: '(\w+)'/g)].map((m) => m[1]);
-    expect(tools).toEqual(['select', 'volumeRect', 'volumeVertical']);
+    expect(tools).toEqual(['select', 'volumeRect', 'volumeVertical', 'volumeFree']);
     expect(cloud).toContain("{ tool: 'volumeVertical', key: 'edit.toolVolumeVertical', hint: 'edit.toolVolumeVerticalHint' }");
     expect(tagWith(toolbar, "[attr.data-testid]=\"'tool-' + t.tool\"")).toContain('[attr.title]="t.hint === undefined ? null : i18n.t(t.hint)"');
     const attrs = source('mask-attributes.ts');
     for (const id of ['attr-orientation', 'attr-thickness-front', 'attr-thickness-back']) expect(attrs).toContain(`data-testid="${id}"`);
-    const elseAt = attrs.indexOf('} @else {', attrs.indexOf('@if (isVertical(s.mask)) {'));
+    const elseAt = attrs.indexOf('} @else {', attrs.indexOf('@if (hasThickness(s.mask)) {'));
     expect(elseAt).toBeGreaterThan(0);
     expect(attrs.indexOf('data-testid="attr-thickness-back"')).toBeLessThan(elseAt);
     expect(attrs.indexOf('data-testid="attr-z-bottom"')).toBeGreaterThan(elseAt);
@@ -189,7 +189,7 @@ describe('UT-1209 道具の行・属性の欄・一覧の印の原文と、辞�
 describe('UT-1210 属性の欄は垂直で向き「垂直」と手前・奥の厚みを出し、確定で thicknessToAttrs の値を渡し、受け付けなければ元に戻す', () => {
   interface VerticalExposed {
     orientationText(volume: Volume): string;
-    isVertical(volume: Volume): boolean;
+    hasThickness(volume: Volume): boolean;
     thickness(volume: Volume, which: 'front' | 'back'): number;
     commitThickness(event: Event, volume: Volume, which: 'front' | 'back'): void;
   }
@@ -208,7 +208,7 @@ describe('UT-1210 属性の欄は垂直で向き「垂直」と手前・奥の�
     ]) as unknown as VerticalExposed;
     const vol = (id: string): Volume => w.value().volumes.find((v) => v.id === id)!;
     w.edit.select('V1');
-    expect([c.orientationText(vol('V1')), c.isVertical(vol('V1')), c.thickness(vol('V1'), 'front'), c.thickness(vol('V1'), 'back')]).toEqual(['垂直', true, 0.125, 0.25]);
+    expect([c.orientationText(vol('V1')), c.hasThickness(vol('V1')), c.thickness(vol('V1'), 'front'), c.thickness(vol('V1'), 'back')]).toEqual(['垂直', true, 0.125, 0.25]);
     const b = blurEvent('0.3');
     c.commitThickness(b.event, vol('V1'), 'back');
     expect(vol('V1').zBottom).toBe(-0.3);
@@ -216,6 +216,6 @@ describe('UT-1210 属性の欄は垂直で向き「垂直」と手前・奥の�
     c.commitThickness(d.event, vol('V1'), 'front');
     expect([vol('V1').zTop, d.input.value]).toEqual([0.125, '0.125']);
     w.edit.select('H');
-    expect([c.orientationText(vol('H')), c.isVertical(vol('H'))]).toEqual(['水平', false]);
+    expect([c.orientationText(vol('H')), c.hasThickness(vol('H'))]).toEqual(['水平', false]);
   });
 });

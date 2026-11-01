@@ -11,12 +11,13 @@ import { CloudPreviewService } from '../services/cloud-preview.service.ts';
 import { CloudProcessSettings } from './cloud-process-settings.ts';
 import { PanoBlurSettings } from './pano-blur-settings.ts';
 
-/** 表示ごとの道具の列。hint はツールチップの辞書のキー(垂直のボリューム。詳細設計 §4.56)。 */
+/** 表示ごとの道具の列。hint はツールチップの辞書のキー(機能設計 §2.30.1)。 */
 const TOOLS: Record<'pano' | 'cloud', readonly { readonly tool: EditTool; readonly key: string; readonly hint?: string }[]> = {
   cloud: [
     { tool: 'select', key: 'edit.toolSelect' },
-    { tool: 'volumeRect', key: 'edit.toolVolumeRect' },
+    { tool: 'volumeRect', key: 'edit.toolVolumeRect', hint: 'edit.toolVolumeRectHint' },
     { tool: 'volumeVertical', key: 'edit.toolVolumeVertical', hint: 'edit.toolVolumeVerticalHint' },
+    { tool: 'volumeFree', key: 'edit.toolVolumeFree', hint: 'edit.toolVolumeFreeHint' },
   ],
   pano: [
     { tool: 'select', key: 'edit.toolSelect' },
@@ -33,6 +34,8 @@ const NOTICE_KEYS = {
   lonSpan: 'edit.rejectLonSpan',
   verticalStacked: 'edit.rejectVerticalStacked',
   verticalFlat: 'edit.rejectVerticalFlat',
+  freeCollinear: 'edit.rejectFreeCollinear',
+  freeSmall: 'edit.rejectFreeSmall',
 } as const;
 
 @Component({

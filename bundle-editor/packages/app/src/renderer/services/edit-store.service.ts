@@ -38,19 +38,21 @@ import {
   type PolygonDraft,
   type RejectReason,
 } from '../edit/placement.ts';
+import { clickFreeStep } from '../edit/free-volume.ts';
+import type { FreePlaneInput } from '../edit/mask-ops.ts';
 import { releaseVertical as releaseVerticalStep, startVertical } from '../edit/vertical-volume.ts';
 import type { ProjectStore } from './project-store.service.ts';
 import type { ViewMode } from './navigation.service.ts';
 
-export type EditTool = 'select' | 'volumeRect' | 'volumePolygon' | 'volumeVertical' | 'maskRect' | 'maskPolygon';
+export type EditTool = 'select' | 'volumeRect' | 'volumePolygon' | 'volumeVertical' | 'volumeFree' | 'maskRect' | 'maskPolygon';
 
 /**
  * 道具がその表示の道具の列にあるか(機能設計 §2.17・§2.29.1 の表。「選ぶ」はどちらにもある)。表示を切り替えたとき、合わない道具だけを
- * 「選ぶ」へ戻す(「+ ボリューム」「+ 2D マスク」が表示を切り替えて選んだ道具は残す)。垂直のボリュームは点群表示だけ。
+ * 「選ぶ」へ戻す(「+ ボリューム」「+ 2D マスク」が表示を切り替えて選んだ道具は残す)。垂直・自由のボリュームは点群表示だけ。
  */
 export function toolFitsMode(tool: EditTool, mode: ViewMode): boolean {
   if (tool === 'select') return true;
-  return mode === 'cloud' ? tool === 'volumeRect' || tool === 'volumePolygon' || tool === 'volumeVertical' : tool === 'maskRect' || tool === 'maskPolygon';
+  return mode === 'cloud' ? tool === 'volumeRect' || tool === 'volumePolygon' || tool === 'volumeVertical' || tool === 'volumeFree' : tool === 'maskRect' || tool === 'maskPolygon';
 }
 
 export interface EditSelection {
@@ -203,8 +205,8 @@ export class EditStore {
 
   // ---- 足す・消す・属性 ----
 
-  /** ボリュームを置き終えた(既定の名前・処理・高さで足して選ぶ)。面を渡せば垂直のボリューム(厚みは面の手前と奥へ 0.1 m ずつ)。 */
-  addVolume(shape: VolumeShape, floorZ: number, plane?: Pick<VolumePlane, 'origin' | 'headingDeg'>): Volume | null {
+  /** ボリュームを置き終えた(既定の名前・処理・高さで足して選ぶ)。面を渡せば垂直か自由のボリューム(厚みは面の手前と奥へ 0.1 m ずつ)。 */
+  addVolume(shape: VolumeShape, floorZ: number, plane?: Pick<VolumePlane, 'origin' | 'headingDeg'> | FreePlaneInput): Volume | null {
     const value = this.value();
     if (value === null || this.readOnly()) return null;
     const name = nextVolumeName(value.volumes, this.#volumeLabel());
@@ -439,10 +441,37 @@ export class EditStore {
     return this.addVolume(step.placement.shape, 0, step.placement.plane);
   }
 
-  /** 置いている途中の床の点の高さ(3D の多角形を閉じたとき。垂直の矩形は床の高さを持たないので 0)。 */
+  // ---- 自由の矩形(詳細設計 §4.71・§5.54) ----
+
+  /** カーソルの下の点を追う(点が無ければ null)。 */
+  moveFree(current: Vec3 | null): void {
+    const p = this.placing();
+    if (p?.kind === 'free') this.placing.set({ ...p, current });
+  }
+
+  /**
+   * 自由の点を 1 つ受ける(point は離した位置の点、無ければ null。camera は点群表示のカメラの位置)。3 点目で置けたら面と矩形でボリュームを足して返す(1 操作)。
+   * 受け付けたら知らせを消し、理由つきで待つときは知らせの行に出す。
+   */
+  clickFree(point: Vec3 | null, camera: Vec3): Volume | null {
+    const p = this.placing();
+    if (this.readOnly() || (p !== null && p.kind !== 'free')) return null;
+    const step = clickFreeStep(p, point, camera);
+    if (step.kind === 'draft') {
+      this.placing.set(step.draft);
+      if (step.reason !== null) this.reject(step.reason);
+      else this.notice.set(null);
+      return null;
+    }
+    this.placing.set(null);
+    this.notice.set(null);
+    return this.addVolume(step.placement.shape, 0, step.placement.plane);
+  }
+
+  /** 置いている途中の床の点の高さ(3D の多角形を閉じたとき。垂直・自由の矩形は床の高さを持たないので 0)。 */
   placingFloorZ(): number {
     const p = this.placing();
-    return p === null || p.kind === 'vertical' ? 0 : p.kind === 'rect' ? p.floorZ : p.draft.floorZ;
+    return p === null || p.kind === 'vertical' || p.kind === 'free' ? 0 : p.kind === 'rect' ? p.floorZ : p.draft.floorZ;
   }
 
   /** 知らせの行に出す(点の無い所から始めた等)。 */

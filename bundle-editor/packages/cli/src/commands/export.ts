@@ -79,7 +79,7 @@ export function renderExport(result: ExportResult): string {
         ],
         report.volumes.map((v) => [
           v.name,
-          v.orientation === 'vertical' ? t('export.orientationVertical') : t('export.orientationHorizontal'),
+          v.orientation === 'free' ? t('export.orientationFree') : v.orientation === 'vertical' ? t('export.orientationVertical') : t('export.orientationHorizontal'),
           panoramaProcessText(v.panorama),
           cloudProcessText(v.pointCloud),
           formatNumber(v.panoramas),

@@ -2,13 +2,13 @@
 // 期待は frame.ts を通さず、機能設計 §3.10 の式を試験の中で書いた値で持つ。境界の値は 2 進で割り切れるものを選び === で比べる。
 import { describe, expect, it } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';
-import { dirToLocal, frameOf, fromLocal, toLocal, volumeCorners, volumeOrientation, type VolumeFrame } from '../src/mask/frame.ts';
+import { dirToLocal, frameOf, fromLocal, toLocal, volumeCorners, volumeOrientation, type VerticalFrame, type VolumeFrame } from '../src/mask/frame.ts';
 import type { Volume } from '../src/project/schema.ts';
 import type { Vec3 } from '../src/bundle/transform.ts';
 import { H1, V1, V1_CROSSED, withoutOrientation } from './synth/vertical.ts';
 
 const vertical = (headingDeg: number, origin: readonly [number, number] = [2, 1]): Volume => ({ ...V1, plane: { origin, headingDeg } });
-const frame = (headingDeg: number): VolumeFrame => frameOf(vertical(headingDeg)) as VolumeFrame;
+const frame = (headingDeg: number): VerticalFrame => frameOf(vertical(headingDeg)) as VerticalFrame;
 
 /** 成分ごとに === で比べる(−0 と 0 は等しいとみなす)。 */
 const same = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);

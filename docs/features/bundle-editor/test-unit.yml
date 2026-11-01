@@ -187,5 +187,6 @@ meta:
     - test-unit/app-map-rotate.yml # 2D 地図の回転(UT-1700〜UT-1710。帯は UT-1700〜UT-1719)
     - test-unit/app-view-background.yml # 点群表示と 2D 地図の背景色(UT-1760〜UT-1771。帯は UT-1760〜UT-1779)
     - test-unit/app-panel-layout.yml # 左右の列の大きさとパノラマの全周(UT-1780〜UT-1792。帯は UT-1780〜UT-1799)
+    - test-unit/app-free-volume.yml # 自由の点群マスク(UT-1800〜UT-1829。帯は UT-1800〜UT-1839)
     - test-unit/app-toolbar-layout.yml # 道具の行と右下の欄の置き方(UT-1220〜UT-1222。帯は UT-1220〜UT-1224)
     - test-unit/mask2d-process.yml # 2D マスクごとの処理と処理を訊かない書き出し(UT-1650〜UT-1664。帯は UT-1650〜UT-1669)

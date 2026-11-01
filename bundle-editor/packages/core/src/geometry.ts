@@ -39,7 +39,7 @@ export type { Mat3, Quat, SiteTransform, SiteTransformJson, Vec3 } from './bundl
 export type { ErrorCode, ErrorParams } from './errors.ts';
 export type { NvrFormat } from './nvr/layout.ts';
 export type { Cone } from './mask/geometry.ts';
-export type { VolumeFrame } from './mask/frame.ts';
+export type { FreeFrame, VerticalFrame, VolumeFrame } from './mask/frame.ts';
 export type { FacePosition, LevelGeometry } from './mask/projection.ts';
 export type {
   Box3,
@@ -69,6 +69,7 @@ export type {
   VolumeOrientation,
   VolumePanoramaMethod,
   VolumePlane,
+  VolumeFreePlane,
   VolumePointCloud,
   VolumeShape,
 } from './project/schema.ts';

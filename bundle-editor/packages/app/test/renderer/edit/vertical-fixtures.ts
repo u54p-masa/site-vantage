@@ -25,7 +25,7 @@ export function horizontal(id: string, shape: Volume['shape'], zBottom: number, 
 
 /** V1 の面を変えたもの。 */
 export function withPlane(volume: Volume, plane: Partial<NonNullable<Volume['plane']>>): Volume {
-  return { ...volume, plane: { ...(volume.plane as NonNullable<Volume['plane']>), ...plane } };
+  return { ...volume, plane: { ...(volume.plane as NonNullable<Volume['plane']>), ...plane } as NonNullable<Volume['plane']> };
 }
 
 /** 向きと面を除いた値(水平として読まれる)。 */

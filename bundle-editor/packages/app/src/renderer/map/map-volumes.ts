@@ -52,9 +52,26 @@ export function mapVolumeFigures(volumes: readonly Volume[], floor: MapFloorRang
   return out;
 }
 
+/** 点の凸包(反時計回り。単調連鎖。詳細設計 §4.71)。 */
+export function convexHull(points: readonly Point2[]): Point2[] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (o: Point2, a: Point2, b: Point2): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: readonly Point2[]): Point2[] => {
+    const out: Point2[] = [];
+    for (const p of list) {
+      while (out.length >= 2 && turn(out[out.length - 2] as Point2, out[out.length - 1] as Point2, p) <= 0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+}
+
 function figureOf(volume: Volume, selected: boolean): MapVolumeFigure {
   const outline = localOutline(volume);
   if (volumeOrientation(volume) === 'horizontal') return { id: volume.id, kind: 'outline', points: outline, selected };
+  if (volumeOrientation(volume) === 'free') return { id: volume.id, kind: 'outline', points: convexHull(volumeCorners(volume).map((p): Point2 => [p[0], p[1]])), selected };
   const frame = frameOf(volume);
   const us = outline.map((p) => p[0]);
   const u0 = Math.min(...us);

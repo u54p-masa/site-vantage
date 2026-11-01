@@ -41,8 +41,8 @@ export type VolumeShape =
       readonly rotationDeg: number;
     });
 
-/** ボリュームの向き(水平 / 垂直。省けば水平。§2.22)。 */
-export type VolumeOrientation = 'horizontal' | 'vertical';
+/** ボリュームの向き(水平 / 垂直 / 自由。省けば水平。§2.22・§2.31)。 */
+export type VolumeOrientation = 'horizontal' | 'vertical' | 'free';
 
 /** 垂直のボリュームの面(§2.22)。 */
 export interface VolumePlane extends UnknownFields {
@@ -52,14 +52,25 @@ export interface VolumePlane extends UnknownFields {
   readonly headingDeg: number;
 }
 
+/** 自由のボリュームの面(§2.31)。u・w はサイト座標の単位ベクトルで直交する。 */
+export interface VolumeFreePlane extends UnknownFields {
+  /** 面の上の点(サイト座標の [x, y, z])。 */
+  readonly origin: readonly [number, number, number];
+  /** 局所座標の u 軸。 */
+  readonly u: readonly [number, number, number];
+  /** 法線(局所座標の w 軸)。 */
+  readonly w: readonly [number, number, number];
+  readonly headingDeg?: undefined;
+}
+
 export interface Volume extends UnknownFields {
   readonly id: string;
   readonly name: string;
   /** 向き(省けば水平)。 */
   readonly orientation?: VolumeOrientation;
-  /** 垂直のときの面(水平では使わない)。 */
-  readonly plane?: VolumePlane;
-  /** 水平はサイト座標の xy、垂直は面の上の (u, v)(局所座標。§2.22)。 */
+  /** 垂直・自由のときの面(水平では使わない)。 */
+  readonly plane?: VolumePlane | VolumeFreePlane;
+  /** 水平はサイト座標の xy、垂直・自由は面の上の (u, v)(局所座標。§2.22)。 */
   readonly shape: VolumeShape;
   readonly zBottom: number;
   readonly zTop: number;
@@ -254,13 +265,32 @@ const fillColor = z.string().refine((v) => v === 'average' || FILL_COLOR_HEX.tes
 const strengthDeg = z.number().positive().max(STRENGTH_DEG_MAX);
 const strengthCm = z.number().int().min(STRENGTH_CM_MIN).max(STRENGTH_CM_MAX);
 
+const verticalPlaneSchema = z.looseObject({ origin: point2, headingDeg: z.number() });
+const vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
+/** 単位長さと直交の許容誤差(§2.31)。 */
+const PLANE_AXIS_TOLERANCE = 1e-6;
+const isUnit = (a: readonly number[]): boolean => Math.abs(Math.hypot(...a) - 1) <= PLANE_AXIS_TOLERANCE;
+const freePlaneSchema = z
+  .looseObject({ origin: vec3Schema, u: vec3Schema, w: vec3Schema })
+  .refine((p) => isUnit(p.u), { path: ['u'], message: 'unit vector', params: { kind: 'unit' } })
+  .refine((p) => isUnit(p.w), { path: ['w'], message: 'unit vector', params: { kind: 'unit' } })
+  .refine((p) => Math.abs(p.u[0] * p.w[0] + p.u[1] * p.w[1] + p.u[2] * p.w[2]) <= PLANE_AXIS_TOLERANCE, { path: ['w'], message: 'u ⟂ w', params: { kind: 'orthogonal' } });
+
+const isFreePlaneForm = (plane: object): boolean => !('headingDeg' in plane) && ('u' in plane || 'w' in plane);
+
+/** 面の検査(§2.31): headingDeg を持つか、u・w のどちらも持たなければ垂直の形、それ以外は自由の形で見る。違反はそのままの path で返す。 */
+const planeSchema = z.looseObject({}).superRefine((plane, ctx): void => {
+  const result = (isFreePlaneForm(plane) ? freePlaneSchema : verticalPlaneSchema).safeParse(plane);
+  if (!result.success) for (const issue of result.error.issues) ctx.addIssue(issue as unknown as Parameters<typeof ctx.addIssue>[0]);
+}) as unknown as z.ZodType<VolumePlane | VolumeFreePlane>;
+
 /** 版 2・3 のボリューム(処理は方式と強さ・色の組。§2.6)。 */
 const volumeSchema = z
   .looseObject({
     id: z.string().min(1),
     name: z.string(),
-    orientation: z.enum(['horizontal', 'vertical']).optional(),
-    plane: z.looseObject({ origin: point2, headingDeg: z.number() }).optional(),
+    orientation: z.enum(['horizontal', 'vertical', 'free']).optional(),
+    plane: planeSchema.optional(),
     shape: volumeShapeSchema,
     zBottom: z.number(),
     zTop: z.number(),
@@ -276,8 +306,9 @@ const volumeSchema = z
     }),
   })
   .refine((v) => v.zBottom < v.zTop, { path: ['zTop'], message: 'zBottom < zTop', params: { kind: 'order' } })
-  // 垂直は面が要る(水平の面は受け付けて使わない。§2.22)。
-  .refine((v) => v.orientation !== 'vertical' || v.plane !== undefined, { path: ['plane'], message: 'plane required', params: { kind: 'required' } });
+  // 垂直・自由はそれぞれの形の面が要る(水平の面は受け付けて使わない。§2.22・§2.31)。
+  .refine((v) => v.orientation !== 'vertical' || (v.plane !== undefined && !isFreePlaneForm(v.plane)), { path: ['plane'], message: 'plane required', params: { kind: 'required' } })
+  .refine((v) => v.orientation !== 'free' || (v.plane !== undefined && isFreePlaneForm(v.plane)), { path: ['plane'], message: 'plane required', params: { kind: 'required' } });
 
 /** 版 1 のボリューム(処理は方式の文字列)。 */
 const volumeSchemaV1 = z

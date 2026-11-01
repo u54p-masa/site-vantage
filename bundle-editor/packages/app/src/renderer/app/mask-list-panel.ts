@@ -100,15 +100,17 @@ export class MaskListPanel {
     return maskListItems(value, this.#hits.results(), summary, this.#hits.availability(), (k, p) => this.i18n.t(k, p));
   });
 
-  /** 種類の印: 水平のボリューム・垂直のボリューム(文字の「垂直」)・2D マスク(詳細設計 §4.59)。 */
+  /** 種類の印: 水平のボリューム・垂直のボリューム(文字の「垂直」)・自由のボリューム(文字の「自由」)・2D マスク(詳細設計 §4.59)。 */
   protected kindText(item: MaskListItem): string {
     if (item.kind === 'mask2d') return this.i18n.t('maskList.kindMask2d');
+    if (item.orientation === 'free') return this.i18n.t('maskList.kindVolumeFree');
     return item.orientation === 'vertical' ? this.i18n.t('maskList.kindVolumeVertical') : this.i18n.t('maskList.kindVolume');
   }
 
   /** 種類の印のツールチップ(ボリュームだけ。2D マスクは null)。 */
   protected kindHint(item: MaskListItem): string | null {
     if (item.kind === 'mask2d') return null;
+    if (item.orientation === 'free') return this.i18n.t('maskList.kindVolumeFreeHint');
     return item.orientation === 'vertical' ? this.i18n.t('maskList.kindVolumeVerticalHint') : this.i18n.t('maskList.kindVolumeHint');
   }
 

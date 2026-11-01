@@ -65,6 +65,7 @@ import {
   type PlacedHandle,
   type ScreenHandle,
 } from '../edit/handles.ts';
+import { freeDraftFigure } from '../edit/free-volume.ts';
 import { rotateVerticalVolume, verticalCenterXY, verticalDraftFigure, volumeFacing } from '../edit/vertical-volume.ts';
 import { volumeCamera } from '../edit/mask-list.ts';
 import { findMask } from '../edit/mask-ops.ts';
@@ -1238,7 +1239,7 @@ export class ViewController {
       readOnly: () => deps.edit.readOnly(),
       placing: () => {
         const p = deps.edit.placing();
-        return p !== null && (p.kind === 'polygon' || p.phase === 'armed');
+        return p !== null && (p.kind === 'polygon' || p.kind === 'free' || p.phase === 'armed');
       },
       hitsHandle: (x, y) => this.#pickHandle(x, y) !== null,
       hitsCrop: (x, y) => this.#pickCrop(x, y) !== null,
@@ -1560,10 +1561,12 @@ export class ViewController {
     const deps = this.#edit;
     if (deps === null) return;
     const kind = deps.edit.placing()?.kind;
-    if (kind === 'rect' || kind === 'vertical') {
+    // 自由は離した位置で点を取る(§5.54)。押した時点では下書きを作らない。
+    if (kind === 'rect' || kind === 'vertical' || kind === 'free') {
       this.#rectMove(x, y);
       return;
     }
+    if (deps.edit.tool() === 'volumeFree') return;
     if (deps.edit.tool() === 'volumeVertical') {
       // 垂直のボリューム: 押した位置の点群の点で始める(点が無ければ始めない。§5.44)。
       const point = this.#floorPoint(x, y);
@@ -1594,6 +1597,11 @@ export class ViewController {
       this.refreshEdit();
       return;
     }
+    if (deps !== null && p?.kind === 'free') {
+      deps.edit.moveFree(this.#floorPoint(x, y));
+      this.refreshEdit();
+      return;
+    }
     if (deps === null || p?.kind !== 'rect') return;
     const current = p.target === 'volume' ? this.#onPlane(x, y, p.floorZ) : this.#latLon(x, y);
     if (current !== null) deps.edit.moveRect(current);
@@ -1604,6 +1612,12 @@ export class ViewController {
   #rectUp(x: number, y: number, click: boolean): void {
     const deps = this.#edit;
     const p = deps?.edit.placing();
+    if (deps !== null && deps.edit.tool() === 'volumeFree') {
+      // 離した位置の点とカメラの位置で、段階を進めるか置く(§5.54)。
+      deps.edit.clickFree(this.#floorPoint(x, y), this.#cameraPosition());
+      this.refreshEdit();
+      return;
+    }
     if (deps !== null && p?.kind === 'vertical') {
       // 離した位置の点とカメラの位置で置くか待つ(手前の側はカメラの位置で決める。§5.44)。
       deps.edit.releaseVertical(this.#floorPoint(x, y), click, this.#cameraPosition());
@@ -1628,7 +1642,7 @@ export class ViewController {
     const changed = (hovered?.kind === 'rotate') !== (this.#hoverHandle?.kind === 'rotate');
     this.#hoverHandle = hovered;
     if (changed) this.#applyCursor();
-    if (p?.kind === 'rect' || p?.kind === 'vertical') this.#rectMove(x, y);
+    if (p?.kind === 'rect' || p?.kind === 'vertical' || p?.kind === 'free') this.#rectMove(x, y);
     else if (p?.kind === 'polygon' || changed) this.refreshEdit();
   }
 
@@ -1747,6 +1761,11 @@ export class ViewController {
       // 垂直の矩形: カーソルの下の点で面を求めた 4 隅(サイト座標。§5.44)。
       const c = this.#editCursor;
       return verticalDraftFigure(placing, c === null ? null : this.#floorPoint(c[0], c[1]), this.#cameraPosition());
+    }
+    if (placing.kind === 'free') {
+      // 自由: カーソルの下の点までの線、または面の上の矩形(サイト座標。§5.54)。
+      const c = this.#editCursor;
+      return freeDraftFigure(placing, c === null ? null : this.#floorPoint(c[0], c[1]), this.#cameraPosition());
     }
     const volume = placing.kind === 'rect' ? placing.target === 'volume' : placing.draft.kind === 'volume';
     const z = placing.kind === 'rect' ? placing.floorZ : placing.draft.floorZ;

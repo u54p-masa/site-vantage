@@ -61,7 +61,7 @@ describe('UT-914 書き出しのダイアログは処理の値を入力させず
   });
 
   it('UT-914 3. 案内の 1 行の文言と、隠れの余裕は読むだけの表示', () => {
-    expect(t('export.volumesNote')).toBe('処理は点群マスク・パノラママスクごとの設定を使います');
+    expect(t('export.volumesNote')).toBe('処理は点群マスク・Panoマスクごとの設定を使います');
     expect(template).toContain("i18n.t('export.occlusionValue', occlusion())");
     const { c } = make();
     expect(c.occlusion()).toEqual({ marginPx: 3, toleranceM: 0.1 });

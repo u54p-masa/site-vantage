@@ -42,9 +42,17 @@ export function pointInPrism(prism: Prism, p: Vec3): boolean {
   if (f !== undefined && f !== null) {
     const dx = x - f.origin[0];
     const dy = y - f.origin[1];
-    x = dx * f.cos + dy * f.sin;
-    y = z;
-    z = dx * f.sin - dy * f.cos;
+    if (f.u !== undefined) {
+      const dz = z - (f.origin[2] as number);
+      const { u, v, w } = f;
+      x = dx * u[0] + dy * u[1] + dz * u[2];
+      y = dx * v[0] + dy * v[1] + dz * v[2];
+      z = dx * w[0] + dy * w[1] + dz * w[2];
+    } else {
+      x = dx * f.cos + dy * f.sin;
+      y = z;
+      z = dx * f.sin - dy * f.cos;
+    }
   }
   if (z < prism.zBottom || z > prism.zTop) return false;
   const { min, max } = prism.bounds ?? prism.box;
@@ -69,8 +77,15 @@ export function rayEntry(prism: Prism, origin: Vec3, dir: Vec3): number | null {
     // frame.ts の toLocal・dirToLocal と同じ式(frame.ts は geometry.ts を読むので、ここからは読まない)。
     const px = ox - f.origin[0];
     const py = oy - f.origin[1];
-    [ox, oy, oz] = [px * f.cos + py * f.sin, oz, px * f.sin - py * f.cos];
-    [dx, dy, dz] = [dx * f.cos + dy * f.sin, dz, dx * f.sin - dy * f.cos];
+    if (f.u !== undefined) {
+      const pz = oz - (f.origin[2] as number);
+      const { u, v, w } = f;
+      [ox, oy, oz] = [px * u[0] + py * u[1] + pz * u[2], px * v[0] + py * v[1] + pz * v[2], px * w[0] + py * w[1] + pz * w[2]];
+      [dx, dy, dz] = [dx * u[0] + dy * u[1] + dz * u[2], dx * v[0] + dy * v[1] + dz * v[2], dx * w[0] + dy * w[1] + dz * w[2]];
+    } else {
+      [ox, oy, oz] = [px * f.cos + py * f.sin, oz, px * f.sin - py * f.cos];
+      [dx, dy, dz] = [dx * f.cos + dy * f.sin, dz, dx * f.sin - dy * f.cos];
+    }
   }
   // z の板。
   let z0 = Number.NEGATIVE_INFINITY;

@@ -111,16 +111,16 @@ function fixed(n: number, digits: number): string {
 /**
  * ドラッグ中の値の札(詳細設計 §4.26・§4.57)。drag は掴んだハンドルと今の形(EditStore.drag。ドラッグしていなければ null)。
  * 高さのハンドルは底面・上面(0.001 m まで)、回転は rotationDeg を −180〜180 に畳んだ角度(0.1° まで)を返し、ほかのハンドル・2D マスク・
- * ドラッグなしは null。垂直のボリュームの厚みは手前(zTop)・奥(−zBottom)、回転は面の向き(headingDeg を畳んだ値)。
+ * ドラッグなしは null。垂直・自由のボリュームの厚みは手前(zTop)・奥(−zBottom)、回転は面の向き(headingDeg を畳んだ値)。
  */
 export function dragValueLabel(drag: { readonly handle: Handle; readonly current: Volume | Mask2d } | null): DragValueLabel | null {
   if (drag === null) return null;
   const { handle, current: mask } = drag;
   if ('target' in mask) return null;
-  const plane = mask.orientation === 'vertical' ? mask.plane : undefined;
+  const plane = mask.orientation === 'vertical' || mask.orientation === 'free' ? mask.plane : undefined;
   if (plane !== undefined) {
     if (handle.kind === 'height') return { key: 'edit.dragThickness', params: { front: fixed(mask.zTop, 3), back: fixed(-mask.zBottom, 3) } };
-    if (handle.kind === 'rotate') return { key: 'edit.dragRotation', params: { deg: fixed(foldDeg(plane.headingDeg), 1) } };
+    if (handle.kind === 'rotate' && plane.headingDeg !== undefined) return { key: 'edit.dragRotation', params: { deg: fixed(foldDeg(plane.headingDeg), 1) } };
     return null;
   }
   if (handle.kind === 'height') return { key: 'edit.dragHeight', params: { bottom: fixed(mask.zBottom, 3), top: fixed(mask.zTop, 3) } };
