@@ -237,5 +237,5 @@ updated: 2026-11-02
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-02(ビルド済み dist・devcontainer、GPU は RTX 4090、他の実行者が GPU の試験を並走): 新設 ST-101〜113・P21〜P24 のうち pass 9(ST-101・102・108・109・110・111・112・P21・P23)・fail 1(ST-113 の範囲外入力が丸め込まれる)・blocked 8(ST-103〜107・P22・P24・O18。足場なし・負荷・Windows 実機)、今回直したケースの再実施で ST-64 が fail(消したデータセットの点を拾う)、足場が今の画面に合わず blocked になった旧ケース多数(common_causes[32]〜[34])。結果は pass 103・fail 2・blocked 40・untested 3
+- 最終実施: 2026-11-02(ビルド済み dist・devcontainer、GPU は RTX 4090): 新設 ST-101〜113・P21〜P24 に足場を書いて判定まで進め、pass(ST-101・102・106・108〜113・P21〜P24 ほか)・fail 2(ST-103 の点の無い所でも置ける・ST-107 の rchar 90 MB)、ST-64 は fail のまま別の担当が調査。足場の書き直しが済まず blocked は 29(ST-40・65・67・38・16・P14・Windows 実機など。common_causes[32]〜[35])。結果は pass 115・fail 3・blocked 29・untested 1
 - 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)(記録は結果ファイルの meta.last_run)
