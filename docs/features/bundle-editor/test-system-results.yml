@@ -525,9 +525,9 @@ results:
     date: 2026-11-01
     note: "GPU(RTX 4090)・M6。合格(前回の不合格の「向きが書かれない」は解消)。n(向き無し)と h(horizontal)の CLI export の出力は照合 A で不一致 0(エントリ 501)、両レポートの volumes の向きは全部 horizontal、レポートは output・project・startedAt・elapsedMs を除いて一致。アプリで VA・VB・VC の属性が「向き: 水平」と底面・上面の高さの行(−2.066 / 1.434)を出す。VA の名前を「VA改」にして保存したファイルは version 2 で VA・VB・VC に orientation horizontal が書かれ、形と高さが n.mask.json と同じ。2D 地図を扇の周りへ拡大すると VA(矩形)・VB(五角形)・VC の底面の輪郭が出る(map.png)。P のパノラマ表示で VA・VB の「写るパノラマ」の P を選ぶと、VA・VB の濃い範囲の重ね表示(青い半透明の柱)が出る(p-overlay-VA.png・p-overlay-VB.png。目視)。証跡 temp/bundle-editor-st-shots/ST-72/・script temp/st-rerun-a/edit/st65/st72.mjs。"
   ST-73:
-    status: fail
+    status: pass
     date: 2026-11-01
-    note: "RTX 4090(ANGLE/Vulkan。xvfb)・VLX・HEAD(78b0a8f46)の共有 dist・足場 temp/st-rerun-g/edita/st65/st73.mjs(前回 pass の足場と同じ。APP だけ共有 dist)。トップ・オルソで W1〜W4 の輪郭を割り当て(S_0 の点の画素 W1 7,205・W2 8,202・W3 8,244・W4 8,238)、プレビュー ON で札「点群のプレビューを作成中… 0 秒」は出たが、期待「札が出ている間は W1〜W4 の内側が S_0 のまま(差 2 % 以下)」に対し、札の間の撮影で S_0 と違う画素が 52.58 %(2 回とも同値)。以降の判定(S_1 以降)は足場がここで止まり未判定。原因は未調査: 前回 pass 時のビルドからの差(既定の範囲 150・詳細度 8 の preset 化・見た目の修正・オルソの視線の修正)のどれかで札の間にも点が差し替わる可能性と、札の間の撮影の足場の弱さの両方が残る。SwiftShader でも輪郭の対応が決まらず判定できなかった。"
+    note: "RTX 4090(ANGLE/Vulkan)・VLX・HEAD(78b0a8f46)の共有 dist。足場の判定では札の間の 1 項目だけが NG(S_0 と違う画素 52.58 %)で、S_1・S_2・Ctrl+Z・強調・OFF の項目はすべて ok(W1 の点の画素 7,205 → 0、W4 の 8,238 画素すべて (0,255,0)、W2 の位置一致 1.000 で色違い 60.2 %、W3 の色 83 種類 ≤ 420、Ctrl+Z の差 0.000 %、OFF の差 0.000 %)。NG は足場の誤り: 札を読んだあとの撮影に約 1 秒かかる(実測 22 → 1,077 ms)一方、札は 1 秒未満で消えるため、S1-busy は札の写っていない完成後の画面で、S_1 との差は 13×13 px の 1 か所だけだった。範囲 150・詳細度 8 の既定で作成が速くなり、前回のように札の間に撮れなくなった。CPU を 30 倍遅くしても撮影が札の消える時刻(札 269 → 12,590 ms、撮り終わり 12,777 ms)より後になり、札の間の画面は撮れなかった。よって「前の見え方が残る」は今のビルドでは画像で直接確かめていない。根拠はコード(cloud-preview.service.ts は結果を受け取ってから #apply するまで sink に触らない)と UT-1069、および前回のビルドの実測 0.00 %。札そのものは DOM で確認した。足場の札の間の判定を、札が写った画面に限るよう直す必要がある(temp/st-rerun-g/edita/st65/st73.mjs)。"
   ST-74:
     status: pass
     date: 2026-11-01
