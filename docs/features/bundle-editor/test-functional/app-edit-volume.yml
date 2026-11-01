@@ -56,7 +56,7 @@ cases:
     precondition: "手順 C で M6 サンプルをコピーする。手順 Q で 2D 全面 Mf と設定 {panorama.method: fill} を書く。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。段を待つ。toggle-preview を切って 5 秒待つ。toggle-preview を入れ、100 ms おきに preview-busy の有無・文字・矩形と preview-busy-spin の有無を、札が消えて 3 秒経つまで読む。view-canvas の矩形を読む。"
-      - "下の枠で q を押し、同じく読む。"
+      - "下の枠で q を押し、札の出入りを MutationObserver で記録する(短いと 100 ms おきの読みでは捕まらない)。"
     expected:
       - "手順 1・2 とも札が 1 回以上出て、出ている間の文字が「ぼかしのプレビューを作成中… <n> 秒」の形で n が減らない。札の中心の x と view-canvas の中心の x の差が 10 px 以内で、札の上端が view-canvas の上端から高さの 1/4 以内。"
       - "札が出ている記録ではいつも preview-busy-spin もあり、札が消えた後の記録ではどちらも無い。"
