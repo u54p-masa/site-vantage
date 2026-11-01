@@ -1,7 +1,7 @@
 ---
 id: 20261101-bundle-editor-term-cloud-mask
 type: feature-modify
-title: NavVis bundle 編集ツール — 表示の「ボリューム」を「点群マスク」に改める
+title: NavVis bundle 編集ツール — 表示の「ボリューム」を「点群マスク」に、「2D マスク」を「パノラママスク」に改める
 feature: bundle-editor
 target: bundle-editor/packages/app・cli の辞書(i18n/ja.json)
 status: doing
@@ -13,7 +13,7 @@ flow: impl-first
 
 ## 1. やりたいこと
 
-2026-11-01 のユーザー指示「ボリューム は 点群マスク に用語を変えて」。
+2026-11-01 のユーザー指示「ボリューム は 点群マスク に用語を変えて」「2Dマスクではなく、パノラママスク にして」。一覧の種類の印は「パノ」。
 
 ## 2. 補足・制約
 

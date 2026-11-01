@@ -26,7 +26,7 @@ describe('UT-613 一覧の項目はボリュームの後に 2D マスクを並�
   it('UT-613 1〜4', () => {
     const items = maskListItems(value, counts, SUMMARY, 'available', t);
     expect(items.map((i) => i.id)).toEqual(['A', 'B', 'M']);
-    expect(items[2]!.name).toBe('2D マスク 1');
+    expect(items[2]!.name).toBe('パノラママスク 1');
     expect(items.map((i) => i.range)).toEqual(['写る 2 枚', '数え中 1 / 4(パノラマ: 無し)', 'DS A / 00000']);
     const empty = new Map(counts);
     empty.set(keyOf(A), { done: 4, total: 4, found: new Set() });
