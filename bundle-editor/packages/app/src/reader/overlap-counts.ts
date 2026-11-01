@@ -4,8 +4,8 @@ import type { Box3 } from '../shared/node-box.ts';
 
 /** 勝者にできる最少の点数。 */
 export const OVERLAP_MIN_POINTS = 3;
-/** 勝者でなくても、格子の点数がこの数以上のデータセットは消さない。 */
-export const OVERLAP_KEEP_POINTS = 100;
+/** 勝者でなくても、格子の点数がこの数以上のデータセットは消さない。既定は無限大で、勝者だけを出す。 */
+export const OVERLAP_KEEP_POINTS = Number.POSITIVE_INFINITY;
 /** 段の途中で揃いを見る区画の 1 辺(格子の数)。 */
 export const OVERLAP_BLOCK_CELLS = 16;
 

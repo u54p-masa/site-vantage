@@ -376,7 +376,7 @@ cases:
     expected: "組が完全に一致し、ほかの番号は 0。作り直しても同じ。equals は違いを見分ける。広がった後の勝者も正しい。"
   - id: UT-1893
     type: blackbox
-    title: "勝者でなくても格子の点数がしきい値以上のデータセットは残し、未満だけ消す"
+    title: "既定は勝者だけを出し、しきい値を渡したときは点数がしきい値以上のデータセットを残す"
     origin: agent
     status: active
     priority: normal
@@ -385,7 +385,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "既定のしきい値。格子ごとに N ちょうど・N − 1 の組が逆の 3 データセット、全部の候補が残る格子、同点の格子、多数決で替わる格子、残す格子の受け渡しと比較。"
-    expected: "既定は 100。ちょうど N は残し N − 1 は消す。全部残る格子は載らない。勝者なしは組を持たない。替わった後の勝者で決まる。組の違いを equals が見分ける。"
+    expected: "既定は無限大で、どれだけ点が多くても勝者でなければ消す。N を渡すとちょうど N は残し N − 1 は消す。全部残る格子は載らない。勝者なしは組を持たない。替わった後の勝者で決まる。組の違いを equals が見分ける。"
   - id: UT-1894
     type: blackbox
     title: "勝者が前と同じなら表を送らない"

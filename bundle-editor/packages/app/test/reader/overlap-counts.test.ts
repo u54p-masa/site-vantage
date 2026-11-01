@@ -198,8 +198,11 @@ describe('UT-1892 WinnerTable は載せた組だけを返し、中身を SharedA
 
 describe('UT-1893 勝者でなくても格子の点数がしきい値以上のデータセットは残し、未満だけ消す', () => {
   const survivorsOf = (t: WinnerTable, positions: readonly number[], cell: number) => positions.filter((p) => t.keeps(p, cell));
-  it('UT-1893 既定のしきい値', () => {
-    expect(OVERLAP_KEEP_POINTS).toBe(100);
+  it('UT-1893 既定は勝者だけを出す(どれだけ点が多くても勝者でなければ消す)', () => {
+    expect(OVERLAP_KEEP_POINTS).toBe(Number.POSITIVE_INFINITY);
+    const t = decideWinners(grid(1), [source(0, { 0: 2_000_000 }), source(1, { 0: 1_000_000 })]);
+    expect(entriesOf(t)).toEqual(new Map([[0, 1]]));
+    expect(t.keeps(1, 0)).toBe(false);
   });
   it('UT-1893 ちょうど N は残し、N − 1 は消す。データセットと格子の組で決まる', () => {
     // 格子 0: 30・20・19。格子 3: 30・5・25(位置 1 と 2 の可否が格子 0 と逆)。

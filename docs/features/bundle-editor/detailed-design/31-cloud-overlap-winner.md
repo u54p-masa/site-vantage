@@ -45,7 +45,7 @@
 - `widenOverlapGrid(grid)`: 原点は同じで間隔 2 倍、`dims` は各軸 ceil(n ÷ 2)。`widenedCell(grid, cell)` は番号を広げた格子の番号へ写す(各軸 floor(c ÷ 2))。
 - `overlapCell(grid, x, y, z)`: 各軸 floor((v − origin) ÷ interval)。範囲の外は −1。
 - `SparseCounts`: 開番地の表(`Uint32Array` のキー + 1 と値)。詰まりが 0.7 を超えたら 2 倍にする。番号は Fibonacci hashing(× 0x9e3779b1 の上位ビット)で散らす。`bytes` は表のメモリ。
-- `decideWinners(grid, sources, keepPoints)`: `keepPoints` の既定は `OVERLAP_KEEP_POINTS` = 100。`sources` は候補のデータセットごとの `{ position, forEach(cb), get(cell) }`。
+- `decideWinners(grid, sources, keepPoints)`: `keepPoints` の既定は `OVERLAP_KEEP_POINTS` = 無限大(勝者だけを出す)。`sources` は候補のデータセットごとの `{ position, forEach(cb), get(cell) }`。
   1. 候補を順に見て、点数が今の最多より多ければ勝者を替え、等しければ勝者なしにする。2 つ目の候補が来た格子に印を付ける。作業は疎な表で行い、格子の総数ぶんの配列を作らない。
   2. 最多が 3(`OVERLAP_MIN_POINTS`)未満の格子を勝者なしにする。
   3. 候補が 2 つ以上で勝者のある格子ごとに 26 近傍の勝者の票を数え(自分に 1 票。候補が 1 つの近傍も票に数える)、最多の票が 1 つに決まり、そのデータセットが勝者と違い、`get(cell)` > 0 なら替える。票は替える前の格子で数える。
@@ -63,7 +63,7 @@
 - `overlapNodeMarks(table, grid, position, rotation, translation, ints, scale, offset)`: 整数の座標 → 倍精度のデータセット座標 → サイト座標 → `overlapCell` で表を引く(数えと同じ式)。勝者が自分なら winner、`keeps` なら none、ほかは drop。全部 none なら null。
 - `CloudStore.node(dataset, name, judge)` は `judge` の世代と印を添える。`CloudStore.overlapMarks(dataset, name, judge)` は `empty` なら点を読まずに答え、そうでなければノードを読み直して判定する。`ReaderService` は `OverlapHost` が無ければ `NO_OVERLAP_JUDGE` を渡す。
 - シェーダ(`OVERLAP_GLSL`): 属性 `aOverlap`(`Uint8` 1 成分。無いノードは `defaultAttributeValues` で 0)。`overlapDrops()` は `uOverlapOn` かつ印が drop、`overlapPointScale()` は `uOverlapOn` かつ印が none でなければ `OVERLAP_WINNER_POINT_SCALE`、それ以外は 1。drop は `outside`、大きさは `gl_PointSize = px * overlapPointScale() * uPixelRatio`。印が winner なのは点を消した格子の勝者の点だけなので、消して隙間が出る場所だけ大きくなる。
-- `OVERLAP_KEEP_POINTS` = 100。kke-ns-test の同じ視点で 5・20・50・100 を比べて決めた。データセットの色の変わり目の割合は 5 で 0.19〜0.24、20 で 0.13〜0.22、50 で 0.08〜0.22、100 で 0.04〜0.17(OFF は 0.17〜0.33)で、100 より小さいと濃いデータセットどうしの壁でまだらが戻る。
+- `OVERLAP_KEEP_POINTS` = 無限大。実物の確認で、2 番目以降のデータセットを出すと見た目が汚くなるとして勝者だけを出す形に決めた。
 - `OVERLAP_WINNER_POINT_SCALE` = 1.5。kke-ns-test の同じ視点で撮影して決めた。N = 100 で背景色の画素は 1 倍で 69〜1,737、1.5 倍で 0〜94(操作の欄を除く。OFF は 0〜33)。
 - `applyOverlapMarks(geometry, marks)`: null は属性を外す。同じ長さの属性があれば配列へ書いて `needsUpdate`(GPU のバッファを作り直さない)、無ければ作る。
 - `CloudView.setOverlapEnabled`: `uOverlapOn` を替えるだけ。`CloudView.setOverlapGeneration(generation)`: 世代が変わったら、当てた世代の違うノードを描いているものから列に入れ、`MAX_OVERLAP_REFRESHES`(4)まで `overlapMarks` を頼む。応答ごとに当て(問い合わせの間に捨てたノードには当てない)、当てた世代が今と違えば列に入れ直し、失敗は飛ばして次を頼む。読み込みの応答の世代が今と違うノードも列に入れる。`reset` で世代を 0 に戻し列を捨てる。
