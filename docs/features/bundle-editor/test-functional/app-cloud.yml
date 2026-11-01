@@ -179,7 +179,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.10"
-    precondition: "手順 C で VLX サンプルをコピーする。"
+    precondition: "撮影の clip が変わると窓の中央に合成のポインタ移動が届いてマーカーの吹き出しが出るので、比べる画は撮影の前にポインタをビューの外へ動かして待ってから採る。手順 C で VLX サンプルをコピーする。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、準備を待つ。cloud-edl の checked を読み、C0 を採る。"
       - "cloud-edl を入れて C1 を採る。cloud-color-mode を「データセットの色」にして C2、cloud-edl を切って C3 を採る。"

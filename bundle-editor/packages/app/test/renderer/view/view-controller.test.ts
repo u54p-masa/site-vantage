@@ -1075,7 +1075,7 @@ function cloudWheel(h: ReturnType<typeof controllerHarness>, deltaY: number): vo
   h.canvas.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { clientX: 150, clientY: 100, deltaX: 0, deltaY, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }));
 }
 
-describe('UT-1966 canvas を出るとマーカーの吹き出し・強調・カーソルを消す', () => {
+describe('UT-1967 canvas を出るとマーカーの吹き出し・強調・カーソルを消す', () => {
   it('載せたまま出ると消え、戻って載せると出直す', () => {
     const h = hoveringP();
     h.pointer('pointerleave', 150, 100);
