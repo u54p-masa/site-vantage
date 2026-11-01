@@ -22,6 +22,28 @@ import { chosenDataset, datasetOfKey, offFloorDatasets, type DatasetChoice } fro
     @if (groups().length === 0) {
       <div class="empty">{{ i18n.t('list.empty') }}</div>
     }
+    @if (groups().length >= 2) {
+      <div class="ds-all">
+        <span class="all-name">{{ i18n.t('list.allDatasets') }}</span>
+        <button
+          class="cloud"
+          [class.off]="anyCloudHidden()"
+          [attr.aria-pressed]="anyCloudHidden() ? 'false' : 'true'"
+          data-testid="dataset-cloud-all"
+          [title]="i18n.t('list.cloudAllTitle')"
+          [attr.aria-label]="i18n.t('list.cloudAllTitle')"
+          (click)="toggleAllClouds()"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M1 8c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8c-1.8 3.2-4.2 4.8-7 4.8S2.8 11.2 1 8z" fill="none" stroke="currentColor" stroke-width="1.4" />
+            <circle cx="8" cy="8" r="2.2" fill="currentColor" />
+            @if (anyCloudHidden()) {
+              <line x1="2" y1="14" x2="14" y2="2" stroke="currentColor" stroke-width="1.6" />
+            }
+          </svg>
+        </button>
+      </div>
+    }
     @for (g of groups(); track g.position) {
       <div
         class="ds-row"
@@ -88,6 +110,8 @@ import { chosenDataset, datasetOfKey, offFloorDatasets, type DatasetChoice } fro
     .here { flex: none; width: 12px; color: var(--accent); text-align: center; }
     .color { flex: none; width: 12px; height: 12px; padding: 0; border: 1px solid var(--line); border-radius: 2px; }
     .numbers { flex: none; width: auto; padding: 0 5px; border: 1px solid transparent; border-radius: 3px; color: var(--muted); font-weight: 600; font-size: 12px; line-height: 16px; }
+    .ds-all { display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-bottom: 1px solid var(--line); color: var(--muted); }
+    .all-name { flex: 1; }
     .cloud { flex: none; width: auto; padding: 0 2px; color: var(--text); line-height: 0; }
     .cloud.off { color: var(--muted); }
     .pick .name.cloud-off { opacity: 0.45; }
@@ -175,6 +199,16 @@ export class DatasetList {
   /** 点群を出しているか。 */
   protected cloudShown(position: number): boolean {
     return !this.#style.hiddenClouds().has(position);
+  }
+
+  /** 消しているデータセットが 1 つでもあるか。 */
+  protected anyCloudHidden(): boolean {
+    return this.#style.hiddenClouds().size > 0;
+  }
+
+  /** すべての目: 1 つでも消していれば全部出し、全部出していれば全部消す(選ぶデータセットは変えない。§2.11.3)。 */
+  protected toggleAllClouds(): void {
+    this.#style.setAllClouds(this.anyCloudHidden());
   }
 
   /** 目: 点群を出す・消すを入れ替え、Alt を押していればそのデータセットだけを出す(選ぶデータセットは変えない)。 */

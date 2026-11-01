@@ -211,3 +211,36 @@ cases:
       1. a は hiddenClouds() を読んで untracked で refreshCloudVisibility を呼ぶ effect があり、点の強調の effect も hiddenClouds() を読む。
       2. b は cloud.workDirUnavailable を返す行の後に「点群表示 かつ cloudsAllHidden() なら cloud.noVisibleDataset」の行がある。
       3. c は '点群を出す・消す(Alt を押しながらで、このデータセットだけを出す)' と '点群を出しているデータセットがありません'。
+
+  - id: UT-1500
+    type: blackbox
+    title: "DatasetStyleService.setAllClouds は全データセットの点群をまとめて出す・消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/dataset-style.service.ts の setAllClouds"
+    design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    implemented: true
+    input: |-
+      要約 S(位置 0・1・2)で a. setAllClouds(false) b. setAllClouds(true) c. toggleCloud(1, なし) の後に setAllClouds(true) d. 要約が無いサービスで setAllClouds(false)
+    expected: |-
+      1. a は集合 [0, 1, 2] で cloudsAllHidden は真。
+      2. b・c は集合が空。
+      3. d は集合が空のまま。
+
+  - id: UT-1501
+    type: whitebox
+    title: "上の枠の先頭の「すべて」の目はデータセットが 2 つ以上のときだけ出し、1 つでも消していれば全部出し、全部出していれば全部消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/dataset-list.ts DatasetList の anyCloudHidden・toggleAllClouds"
+    design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
+    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    implemented: true
+    input: |-
+      a. 原文のテンプレート b. 原文の toggleAllClouds・anyCloudHidden
+    expected: |-
+      1. a は行の並びより前に groups().length >= 2 の条件で dataset-cloud-all を置き、(click) で toggleAllClouds を呼ぶ。
+      2. b は anyCloudHidden の値を setAllClouds へ渡し、anyCloudHidden は hiddenClouds の大きさが 0 より大きいか。

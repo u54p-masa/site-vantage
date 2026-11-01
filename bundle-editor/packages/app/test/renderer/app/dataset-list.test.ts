@@ -246,3 +246,19 @@ describe('UT-1012 上の枠の行の配線(原文): 行・選ぶボタン・今�
     expect(src).toContain('this.#choice.set({ source: this.#session.summary(), key: this.nav.current(), position });');
   });
 });
+
+describe('UT-1501 上の枠の先頭の「すべて」の目はデータセットが 2 つ以上のときだけ出し、1 つでも消していれば全部出し、全部出していれば全部消す', () => {
+  const src = source('dataset-list.ts');
+
+  it('UT-1501 1 原文: 行の並びより前に 2 つ以上の条件で置き、toggleAllClouds を呼ぶ', () => {
+    const all = src.indexOf('data-testid="dataset-cloud-all"');
+    expect(src.indexOf('@if (groups().length >= 2)')).toBeLessThan(all);
+    expect(all).toBeLessThan(src.indexOf('@for (g of groups()'));
+    expect(src).toContain('(click)="toggleAllClouds()"');
+  });
+
+  it('UT-1501 2 原文: 押すと anyCloudHidden の値を setAllClouds へ渡す(消していれば true = 全部出す)', () => {
+    expect(src).toContain('this.#style.setAllClouds(this.anyCloudHidden())');
+    expect(src).toContain('this.#style.hiddenClouds().size > 0');
+  });
+});

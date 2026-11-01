@@ -271,3 +271,19 @@ cases:
       - "各回で S2 が S1 と「変わらない」(取り直しで強調が動かない)。"
       - "6 回のうち 1 回以上で L1 が L0 と違う(カメラが動いて当たりが変わる場面を踏んでいる)。"
     cleanup: "後片付け。"
+
+  - id: FT-164
+    title: "「すべて」の目でデータセットの点群をまとめて消し、まとめて出せる"
+    priority: normal
+    design_ref: "functional-design.md §2.11.3"
+    precondition: "手順 C で M6 サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、mode-cloud を押して準備を待つ。"
+      - "dataset-cloud-all を押し、各行の dataset-cloud-<位置> の aria-pressed とビューの知らせを読む。"
+      - "dataset-cloud-all を押し直し、同じく読んで状態の欄の表示点数を読む。"
+      - "dataset-cloud-0 を押して 1 つだけ消し、dataset-cloud-all を押して同じく読む。"
+    expected:
+      - "手順 2 で全行の aria-pressed が false になり、「点群を出しているデータセットがありません」が出る。"
+      - "手順 3 で全行が true に戻り、知らせが消え、表示点数が 0 より大きい。"
+      - "手順 4 で全行が true になる(1 つでも消していれば全部出す)。"
+    cleanup: "後片付け。"

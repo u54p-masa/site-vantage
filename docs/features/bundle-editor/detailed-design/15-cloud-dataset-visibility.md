@@ -27,6 +27,7 @@
 
 - 持つもの: 消しているデータセットの位置の集合 `hiddenClouds`(signal)と、`allCloudsHidden` の結果 `cloudsAllHidden`(computed)。一覧・ビューはこれだけを読む。
 - 状態は §4.36 と同じく要約ごとに持ち(`linkedSignal` の初期の値を空の集合にする)、別の bundle や同じ bundle を開き直すとすべて出すへ戻る。表示の切り替えでは要約が替わらないので保つ。
+- 操作 `setAllClouds(shown)`: 要約が無いときは何もしない。そうでなければ消している集合を空(`shown` が真)か全データセットの位置(偽)へ差し替える。`DatasetList.toggleAllClouds` は `anyCloudHidden`(集合が空でない)を `shown` に渡す。
 - 操作 `toggleCloud(position, solo)`: 要約が無い・位置が要約に無いときは何もしない。そうでなければ `toggledClouds` の結果へ差し替える。
 - 消している集合は `localStorage`・`ProjectStore`・`EditHistory`・書き出しに渡さない。未保存の印・取り消し・書き出しの結果に関わらないのは、この経路が無いことで保つ(§4.36 の色と「#」と同じ)。
 

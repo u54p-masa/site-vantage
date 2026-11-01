@@ -238,3 +238,24 @@ describe('UT-997 DatasetStyleService は点群を消しているデータセッ�
     expect([hidden(), service.cloudsAllHidden()]).toEqual([[], false]);
   });
 });
+
+describe('UT-1500 DatasetStyleService.setAllClouds は全データセットの点群をまとめて出す・消す', () => {
+  it('UT-1500 1〜3', () => {
+    const base = summaryS();
+    const { service } = make(fakeStorage().storage, { ...base, datasets: base.datasets.map((d) => ({ ...d, points: 10 })) });
+    const hidden = () => [...service.hiddenClouds()].sort((a, b) => a - b);
+    // 1. まとめて消す
+    service.setAllClouds(false);
+    expect([hidden(), service.cloudsAllHidden()]).toEqual([[0, 1, 2], true]);
+    // 2. まとめて出す(一部だけ消している状態からも)
+    service.setAllClouds(true);
+    expect(hidden()).toEqual([]);
+    service.toggleCloud(1, false);
+    service.setAllClouds(true);
+    expect(hidden()).toEqual([]);
+    // 3. 要約が無ければ何もしない
+    const none = make(fakeStorage().storage, null).service;
+    none.setAllClouds(false);
+    expect([...none.hiddenClouds()]).toEqual([]);
+  });
+});

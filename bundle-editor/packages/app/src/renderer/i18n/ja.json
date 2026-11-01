@@ -34,6 +34,8 @@
     "empty": "bundle を開いていません",
     "panoramasOf": "{name} のパノラマ",
     "currentTitle": "今いる地点のデータセット",
+    "allDatasets": "すべてのデータセット",
+    "cloudAllTitle": "すべてのデータセットの点群を出す・消す(1 つでも消していれば全部出す)",
     "cloudTitle": "点群を出す・消す(Alt を押しながらで、このデータセットだけを出す)",
     "colorTitle": "マーカーの色(押すと色を選べます)",
     "numbersTitle": "パノラマの番号を 2D 地図と点群表示に出す・消す",

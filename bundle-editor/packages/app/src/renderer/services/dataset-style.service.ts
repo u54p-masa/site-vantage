@@ -96,6 +96,14 @@ export class DatasetStyleService {
     this.#state.update((s) => ({ ...s, hiddenClouds: toggledClouds(s.hiddenClouds, position, solo, positions) }));
   }
 
+  /** 全データセットの点群をまとめて出す・消す(要約が無ければ何もしない。§2.11.3)。 */
+  setAllClouds(shown: boolean): void {
+    const summary = this.#state().summary;
+    if (summary === null) return;
+    const hiddenClouds: ReadonlySet<number> = shown ? new Set() : new Set(summary.datasets.map((d) => d.position));
+    this.#state.update((s) => ({ ...s, hiddenClouds }));
+  }
+
   /** 今の要約のデータセットのフォルダ名(要約が無い・位置が無ければ null)。 */
   #folderOf(position: number): string | null {
     return this.#state().summary?.datasets.find((d) => d.position === position)?.folder ?? null;
