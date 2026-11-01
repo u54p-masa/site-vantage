@@ -3,8 +3,9 @@
 import { join } from 'node:path';
 import { BundleEditorError, ERROR_CODES, decodeNode, type Bundle, type PotreeCloud } from '@bundle-editor/core';
 import { nodeBox, type Box3 } from '../shared/node-box.ts';
-import { APP_WARNING_CODES, type CloudNodeData, type CloudPrepared } from '../shared/protocol.ts';
+import { APP_WARNING_CODES, type CloudNodeData, type CloudOverlapMarks, type CloudPrepared } from '../shared/protocol.ts';
 import type { Vec3 } from '../shared/pano-geometry.ts';
+import { NO_OVERLAP_JUDGE, type OverlapJudge } from './overlap-marks.ts';
 import type { WorkDir } from './work-dir.ts';
 
 interface Prepared {
@@ -72,7 +73,7 @@ export class CloudStore {
     return { box: p.box, metadataText: p.cloud.metadataText, hierarchyBytes: p.cloud.hierarchyBytes, octreePath: p.cloud.octreePath };
   }
 
-  async node(dataset: number, name: string): Promise<CloudNodeData> {
+  async node(dataset: number, name: string, judge: OverlapJudge = NO_OVERLAP_JUDGE): Promise<CloudNodeData> {
     const p = await this.#prepare(dataset);
     try {
       const node = p.cloud.node(name);
@@ -92,7 +93,23 @@ export class CloudStore {
       const colors = new Uint8Array(n * 3);
       if (decoded.colors === null) colors.fill(255);
       else for (let i = 0; i < n * 3; i++) colors[i] = Math.min(255, Math.floor(decoded.colors[i]! / p.colorDivisor));
-      return { points: n, positions, colors };
+      const overlapGeneration = judge.generation;
+      const overlapMarks = judge.empty ? null : judge.marks(dataset, ints, p.cloud.metadata.scale, p.cloud.metadata.offset);
+      return { points: n, positions, colors, overlapGeneration, overlapMarks };
+    } catch (error) {
+      this.#warnOnce(dataset, error);
+      throw error;
+    }
+  }
+
+  /** 読み込み済みのノードの印を求め直す(§4.73)。消す相手のある格子が無ければ点を読まない。 */
+  async overlapMarks(dataset: number, name: string, judge: OverlapJudge): Promise<CloudOverlapMarks> {
+    if (judge.empty) return { generation: judge.generation, marks: null };
+    const p = await this.#prepare(dataset);
+    try {
+      const node = p.cloud.node(name);
+      const decoded = decodeNode(await p.cloud.readDecompressed(node), p.cloud.metadata.attributes, node.pointCount, name);
+      return { generation: judge.generation, marks: judge.marks(dataset, decoded.positions, p.cloud.metadata.scale, p.cloud.metadata.offset) };
     } catch (error) {
       this.#warnOnce(dataset, error);
       throw error;

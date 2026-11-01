@@ -3,13 +3,13 @@ import type { Box3 } from './node-box.ts';
 import type { Vec3 } from './pano-geometry.ts';
 
 /** 既定の間隔(m)。 */
-export const OVERLAP_BASE_INTERVAL_M = 0.2;
-/** 3D テクスチャの 1 軸の上限。 */
-export const OVERLAP_MAX_AXIS = 1024;
-/** 3D テクスチャの大きさの上限(1 格子 1 バイト)。 */
-export const OVERLAP_MAX_CELLS = 64_000_000;
-/** テクスチャの値 1〜255 で表せるデータセットの数の上限。 */
+export const OVERLAP_BASE_INTERVAL_M = 0.1;
+/** 格子の数の上限(番号 + 1 を uint32 に入れる)。 */
+export const OVERLAP_MAX_CELLS = 0xffff_fffe;
+/** 勝者の値 1〜255 で表せるデータセットの数の上限。 */
 export const OVERLAP_MAX_DATASETS = 254;
+/** 点ごとの印(1 点 1 バイトの頂点属性)。 */
+export const OVERLAP_MARK = { none: 0, winner: 1, drop: 2 } as const;
 
 export interface OverlapGrid {
   readonly origin: Vec3;
@@ -18,7 +18,7 @@ export interface OverlapGrid {
   readonly dims: readonly [number, number, number];
 }
 
-/** 箱の外接箱を覆う格子。1 軸か合計が上限を超える間は間隔を 2 倍ずつ広げる。箱が無ければ null。 */
+/** 箱の外接箱を覆う格子。合計が上限を超える間は間隔を 2 倍ずつ広げる。箱が無ければ null。 */
 export function planOverlapGrid(boxes: readonly Box3[], base = OVERLAP_BASE_INTERVAL_M): OverlapGrid | null {
   if (boxes.length === 0) return null;
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
@@ -32,7 +32,7 @@ export function planOverlapGrid(boxes: readonly Box3[], base = OVERLAP_BASE_INTE
   let interval = base;
   for (;;) {
     const dims = [0, 1, 2].map((i) => Math.floor((max[i]! - min[i]!) / interval) + 1) as [number, number, number];
-    if (Math.max(...dims) <= OVERLAP_MAX_AXIS && dims[0] * dims[1] * dims[2] <= OVERLAP_MAX_CELLS) return { origin: min, interval, dims };
+    if (dims[0] * dims[1] * dims[2] <= OVERLAP_MAX_CELLS) return { origin: min, interval, dims };
     interval *= 2;
   }
 }
@@ -50,4 +50,22 @@ export function overlapCell(grid: OverlapGrid, x: number, y: number, z: number):
 /** 2 つの格子が同じか。 */
 export function sameOverlapGrid(a: OverlapGrid, b: OverlapGrid): boolean {
   return a.interval === b.interval && [0, 1, 2].every((i) => a.origin[i] === b.origin[i] && a.dims[i] === b.dims[i]);
+}
+
+/** 間隔を 2 倍にした格子(原点は同じ。読み取り側のメモリが足りないとき)。 */
+export function widenOverlapGrid(grid: OverlapGrid): OverlapGrid {
+  const [nx, ny, nz] = grid.dims;
+  return { origin: grid.origin, interval: grid.interval * 2, dims: [Math.ceil(nx / 2), Math.ceil(ny / 2), Math.ceil(nz / 2)] };
+}
+
+/** grid の格子の番号 → widenOverlapGrid(grid) の格子の番号。 */
+export function widenedCell(grid: OverlapGrid, cell: number): number {
+  const [nx, ny] = grid.dims;
+  const z = Math.floor(cell / (nx * ny));
+  const rest = cell - z * nx * ny;
+  const y = Math.floor(rest / nx);
+  const x = rest - y * nx;
+  const wx = Math.ceil(nx / 2);
+  const wy = Math.ceil(ny / 2);
+  return (x >> 1) + (y >> 1) * wx + Math.floor(z / 2) * wx * wy;
 }

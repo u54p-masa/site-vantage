@@ -14,6 +14,8 @@ export const RESELECT_INTERVAL_MS = 100;
 export const MAX_NODE_LOADS = 16;
 /** 点群のノードを GPU へ載せる(描ける印を付ける)数の 1 回の描画あたりの上限。 */
 export const MAX_NODE_UPLOADS = 20;
+/** 重なりの整理の印を読み取り側へ問い直す同時の数(ノードの読み込みの邪魔をしない)。 */
+export const MAX_OVERLAP_REFRESHES = 4;
 /** カメラの近い面と遠い面(パノラマ・点群)。 */
 export const PANO_NEAR_FAR = [0.05, 1000] as const;
 export const CLOUD_NEAR = 0.1;

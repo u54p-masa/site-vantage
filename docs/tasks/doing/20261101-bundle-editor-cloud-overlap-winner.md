@@ -3,7 +3,7 @@ id: 20261101-bundle-editor-cloud-overlap-winner
 type: feature-modify
 title: NavVis bundle 編集ツール — 点群表示でデータセットが重なる領域に最も密度の濃いデータセットの点だけを出す
 feature: bundle-editor
-target: bundle-editor/packages/app(shared/overlap-grid.ts・shared/protocol.ts・reader/overlap-*.ts・reader/cloud-store.ts・reader/reader-service.ts・renderer/view/cloud-overlap.ts・renderer/view/cloud-material.ts・renderer/view/cloud-view.ts・renderer/view/point-pick.ts・renderer/view/view-controller.ts・renderer/services/cloud-overlap.service.ts・renderer/services/project-store.service.ts・renderer/services/bundle-session.service.ts・renderer/app/viewport.ts)
+target: bundle-editor/packages/app(shared/overlap-grid.ts・shared/protocol.ts・reader/overlap-*.ts・reader/cloud-store.ts・reader/reader-service.ts・renderer/view/cloud-overlap.ts・renderer/view/cloud-material.ts・renderer/view/cloud-view.ts・renderer/view/constants.ts・renderer/view/point-pick.ts・renderer/view/view-controller.ts・renderer/services/cloud-overlap.service.ts・renderer/services/project-store.service.ts・renderer/services/bundle-session.service.ts・renderer/app/viewport.ts)
 status: doing
 created: 2026-11-01
 flow: impl-first
@@ -41,3 +41,4 @@ flow: impl-first
 
 - 試験仕様の順序(`flow`)と選んだ理由: impl-first。重なりの見え方と数える時間を実物で確かめてから E2E の手順を決めるため。
 - 実物の確認(2026-11-01、GPU): 撮影は temp/bundle-editor-st-shots/OVL1・OVL2。データセットの色で見たまだら(横に隣り合う色の変わり目の割合)は 0.12〜0.24 → 0.02〜0.14 へ減る。背景が見える画素は全視点で増える(0〜431 → 571〜5,095 画素。画面 46 万画素の約 1.1% まで)。論点は実物レビューへ送る。
+- 作り直し(2026-11-01 のユーザー指示「40cmは大きすぎます」「格子毎に一定の数以上の点群が有る場合は2番目以降のデータセットも表示する」): 3D テクスチャをやめて点ごとの印(頂点属性)にし、既定の間隔を 0.1 m、残す点数を 100、勝者の点の倍率を 1.5 にした。区画のストレージとの出し入れは実測(ピーク RSS 0.35 GB)で要らないので作らない。撮影は temp/bundle-editor-st-shots/OVL1(最終)・OVL-N5・OVL-N20・OVL-N50・OVL-N100・OVL-N100-scale1・OVL-fill20・OVL1-40cm(前の作り)。

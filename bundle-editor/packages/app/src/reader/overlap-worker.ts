@@ -50,8 +50,8 @@ async function main(): Promise<void> {
     datasets,
     cachePath: data.cachePath,
     send: (update: OverlapUpdate) => {
-      const message: OverlapFromWorker = { t: 'update', update };
-      port.postMessage(message, update.winners === null ? [] : [update.winners.buffer as ArrayBuffer]);
+      const { winners, ...rest } = update;
+      port.postMessage({ t: 'update', update: { ...rest, winners: winners?.wire ?? null } } satisfies OverlapFromWorker);
     },
     readFile: (path) => readFile(path),
     writeFile: async (path, bytes) => {

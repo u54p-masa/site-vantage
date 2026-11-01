@@ -1,30 +1,45 @@
 // 重なりの整理の点数と勝者(機能設計 §2.32.3・詳細設計 §4.73)。Worker にも DOM にも依らない。
-import { OVERLAP_MAX_AXIS, type OverlapGrid } from '../shared/overlap-grid.ts';
+import type { OverlapGrid } from '../shared/overlap-grid.ts';
 import type { Box3 } from '../shared/node-box.ts';
 
 /** 勝者にできる最少の点数。 */
 export const OVERLAP_MIN_POINTS = 3;
+/** 勝者でなくても、格子の点数がこの数以上のデータセットは消さない。 */
+export const OVERLAP_KEEP_POINTS = 100;
 /** 段の途中で揃いを見る区画の 1 辺(格子の数)。 */
 export const OVERLAP_BLOCK_CELLS = 16;
+
+/** 番号の散らし方(Fibonacci hashing。上位のビットを使うので、下位のビットが揃う番号でも固まらない)。 */
+const slotOf = (cell: number, shift: number): number => Math.imul(cell, 0x9e3779b1) >>> shift;
+
+const shiftOf = (capacity: number): number => 32 - Math.log2(capacity);
 
 /** 格子の番号 → 点数の疎な表(開番地)。 */
 export class SparseCounts {
   #keys: Uint32Array;
   #values: Uint32Array;
+  #shift: number;
   #size = 0;
 
+  /** capacity は 2 のべき乗。 */
   constructor(capacity = 1024) {
     this.#keys = new Uint32Array(capacity);
     this.#values = new Uint32Array(capacity);
+    this.#shift = shiftOf(capacity);
   }
 
   get size(): number {
     return this.#size;
   }
 
-  #slot(keys: Uint32Array, cell: number): number {
+  /** 表が持つメモリ(バイト)。 */
+  get bytes(): number {
+    return this.#keys.byteLength + this.#values.byteLength;
+  }
+
+  #slot(keys: Uint32Array, shift: number, cell: number): number {
     const mask = keys.length - 1;
-    let i = Math.imul(cell, 0x9e3779b1) >>> 0 & mask;
+    let i = slotOf(cell, shift);
     const stored = cell + 1;
     while (keys[i] !== 0 && keys[i] !== stored) i = (i + 1) & mask;
     return i;
@@ -32,7 +47,7 @@ export class SparseCounts {
 
   add(cell: number, count: number): void {
     if ((this.#size + 1) * 10 > this.#keys.length * 7) this.#grow();
-    const i = this.#slot(this.#keys, cell);
+    const i = this.#slot(this.#keys, this.#shift, cell);
     if (this.#keys[i] === 0) {
       this.#keys[i] = cell + 1;
       this.#size++;
@@ -41,7 +56,7 @@ export class SparseCounts {
   }
 
   get(cell: number): number {
-    const i = this.#slot(this.#keys, cell);
+    const i = this.#slot(this.#keys, this.#shift, cell);
     return this.#keys[i] === 0 ? 0 : this.#values[i]!;
   }
 
@@ -54,14 +69,16 @@ export class SparseCounts {
   #grow(): void {
     const keys = new Uint32Array(this.#keys.length * 2);
     const values = new Uint32Array(keys.length);
+    const shift = this.#shift - 1;
     for (let i = 0; i < this.#keys.length; i++) {
       if (this.#keys[i] === 0) continue;
-      const j = this.#slot(keys, this.#keys[i]! - 1);
+      const j = this.#slot(keys, shift, this.#keys[i]! - 1);
       keys[j] = this.#keys[i]!;
       values[j] = this.#values[i]!;
     }
     this.#keys = keys;
     this.#values = values;
+    this.#shift = shift;
   }
 }
 
@@ -73,71 +90,292 @@ export interface OverlapSource {
   get(cell: number): number;
 }
 
-/** 候補の点数から勝者の格子を作る(0 = 勝者なし、それ以外 = 位置 + 1)。 */
-export function decideWinners(grid: OverlapGrid, sources: readonly OverlapSource[]): Uint8Array {
-  const [nx, ny, nz] = grid.dims;
-  const total = nx * ny * nz;
-  const winners = new Uint8Array(total);
-  const best = new Uint32Array(total);
+/** スレッドの間で渡す勝者の表の中身。 */
+export interface WinnerTableWire {
+  readonly keys: Uint32Array;
+  readonly values: Uint8Array;
+  readonly size: number;
+  /** データセットごとの、勝者でなくても残す格子。 */
+  readonly survivors: readonly { readonly position: number; readonly keys: Uint32Array; readonly size: number }[];
+}
+
+/** 番号の集合のキーの表を引く。 */
+function findSlot(keys: Uint32Array, shift: number, cell: number): number {
+  const mask = keys.length - 1;
+  const stored = cell + 1;
+  let i = slotOf(cell, shift);
+  for (;;) {
+    const k = keys[i]!;
+    if (k === stored) return i;
+    if (k === 0) return -1;
+    i = (i + 1) & mask;
+  }
+}
+
+/** 番号の数 → SharedArrayBuffer のキーの表(詰まりは 0.5 まで)。 */
+function newKeys(entries: number): Uint32Array {
+  return new Uint32Array(new SharedArrayBuffer(Math.max(16, 2 ** Math.ceil(Math.log2(entries * 2 + 1))) * 4));
+}
+
+/** キーの表へ入れて位置を返す(同じ番号は入れない前提)。 */
+function insertKey(keys: Uint32Array, cell: number): number {
+  const mask = keys.length - 1;
+  let i = slotOf(cell, shiftOf(keys.length));
+  while (keys[i] !== 0) i = (i + 1) & mask;
+  keys[i] = cell + 1;
+  return i;
+}
+
+/**
+ * 勝者の疎な表(格子の番号 → データセットの位置 + 1)と、データセットごとの残す格子。載せるのは点を消すデータセットがある格子だけで、載っていない格子は 0(勝者なし)。
+ * 中身は SharedArrayBuffer に置き、作った後は書き換えない(worker と読み取りの本体が同じものを読む)。
+ */
+export class WinnerTable {
+  readonly #keys: Uint32Array;
+  readonly #values: Uint8Array;
+  readonly #shift: number;
+  readonly #survivors: ReadonlyMap<number, { readonly keys: Uint32Array; readonly shift: number; readonly size: number }>;
+  readonly #wire: WinnerTableWire;
+  readonly size: number;
+
+  constructor(wire: WinnerTableWire) {
+    this.#wire = wire;
+    this.#keys = wire.keys;
+    this.#values = wire.values;
+    this.#shift = shiftOf(wire.keys.length);
+    this.#survivors = new Map(wire.survivors.map((s) => [s.position, { keys: s.keys, shift: shiftOf(s.keys.length), size: s.size }]));
+    this.size = wire.size;
+  }
+
+  /** survivors は [データセットの位置, 残す格子の番号の並び]。 */
+  static build(entries: readonly (readonly [cell: number, winner: number])[], survivors: readonly (readonly [position: number, cells: readonly number[]])[] = []): WinnerTable {
+    const keys = newKeys(entries.length);
+    const values = new Uint8Array(new SharedArrayBuffer(keys.length));
+    for (const [cell, winner] of entries) values[insertKey(keys, cell)] = winner;
+    return new WinnerTable({
+      keys,
+      values,
+      size: entries.length,
+      survivors: survivors.map(([position, cells]) => {
+        const k = newKeys(cells.length);
+        for (const cell of cells) insertKey(k, cell);
+        return { position, keys: k, size: cells.length };
+      }),
+    });
+  }
+
+  get(cell: number): number {
+    const i = findSlot(this.#keys, this.#shift, cell);
+    return i < 0 ? 0 : this.#values[i]!;
+  }
+
+  /** 勝者でないデータセット position の点を、その格子で残すか。 */
+  keeps(position: number, cell: number): boolean {
+    const s = this.#survivors.get(position);
+    return s !== undefined && findSlot(s.keys, s.shift, cell) >= 0;
+  }
+
+  forEach(callback: (cell: number, winner: number) => void): void {
+    const keys = this.#keys;
+    for (let i = 0; i < keys.length; i++) if (keys[i] !== 0) callback(keys[i]! - 1, this.#values[i]!);
+  }
+
+  get wire(): WinnerTableWire {
+    return this.#wire;
+  }
+
+  /** 中身が同じか(勝者が変わらなければ送らない)。 */
+  equals(other: WinnerTable): boolean {
+    if (this.size !== other.size) return false;
+    const keys = this.#keys;
+    for (let i = 0; i < keys.length; i++) if (keys[i] !== 0 && other.get(keys[i]! - 1) !== this.#values[i]) return false;
+    if (this.#survivors.size !== other.#survivors.size) return false;
+    for (const [position, s] of this.#survivors) {
+      const o = other.#survivors.get(position);
+      if (o === undefined || o.size !== s.size) return false;
+      for (let i = 0; i < s.keys.length; i++) if (s.keys[i] !== 0 && !other.keeps(position, s.keys[i]! - 1)) return false;
+    }
+    return true;
+  }
+}
+
+/** decideWinners の作業の表(格子の番号 → 最多の点数・勝者・候補が 2 つ以上か)。 */
+class WinnerWork {
+  keys: Uint32Array;
+  best: Uint32Array;
+  marks: Uint8Array;
+  /** 候補が 2 つ以上の格子か。 */
+  contested: Uint8Array;
+  /** 勝者でなくても残す候補の数(印を決めた後に数える)。候補の数は candidates。 */
+  survivors: Uint16Array;
+  candidates: Uint16Array;
+  #shift: number;
+  #size = 0;
+
+  constructor(capacity: number) {
+    this.keys = new Uint32Array(capacity);
+    this.best = new Uint32Array(capacity);
+    this.marks = new Uint8Array(capacity);
+    this.contested = new Uint8Array(capacity);
+    this.survivors = new Uint16Array(capacity);
+    this.candidates = new Uint16Array(capacity);
+    this.#shift = shiftOf(capacity);
+  }
+
+  #slot(keys: Uint32Array, shift: number, cell: number): number {
+    const mask = keys.length - 1;
+    const stored = cell + 1;
+    let i = slotOf(cell, shift);
+    while (keys[i] !== 0 && keys[i] !== stored) i = (i + 1) & mask;
+    return i;
+  }
+
+  vote(cell: number, count: number, mark: number): void {
+    if ((this.#size + 1) * 10 > this.keys.length * 7) this.#grow();
+    const i = this.#slot(this.keys, this.#shift, cell);
+    if (this.keys[i] === 0) {
+      this.keys[i] = cell + 1;
+      this.best[i] = count;
+      this.marks[i] = mark;
+      this.candidates[i] = 1;
+      this.#size++;
+      return;
+    }
+    this.contested[i] = 1;
+    this.candidates[i] = this.candidates[i]! + 1;
+    if (count > this.best[i]!) {
+      this.best[i] = count;
+      this.marks[i] = mark;
+    } else if (count === this.best[i]) {
+      this.marks[i] = 0;
+    }
+  }
+
+  markAt(cell: number): number {
+    const i = this.#slot(this.keys, this.#shift, cell);
+    return this.keys[i] === 0 ? 0 : this.marks[i]!;
+  }
+
+  /** 番号の作業の表の位置。 */
+  at(cell: number): number {
+    return this.#slot(this.keys, this.#shift, cell);
+  }
+
+  #grow(): void {
+    const old = { keys: this.keys, best: this.best, marks: this.marks, contested: this.contested, candidates: this.candidates };
+    const capacity = old.keys.length * 2;
+    this.keys = new Uint32Array(capacity);
+    this.best = new Uint32Array(capacity);
+    this.marks = new Uint8Array(capacity);
+    this.contested = new Uint8Array(capacity);
+    this.survivors = new Uint16Array(capacity);
+    this.candidates = new Uint16Array(capacity);
+    this.#shift--;
+    for (let i = 0; i < old.keys.length; i++) {
+      if (old.keys[i] === 0) continue;
+      const j = this.#slot(this.keys, this.#shift, old.keys[i]! - 1);
+      this.keys[j] = old.keys[i]!;
+      this.best[j] = old.best[i]!;
+      this.marks[j] = old.marks[i]!;
+      this.contested[j] = old.contested[i]!;
+      this.candidates[j] = old.candidates[i]!;
+    }
+  }
+}
+
+/** 候補の点数から勝者の表を作る。keepPoints は勝者でなくても残す点数の下限。 */
+export function decideWinners(grid: OverlapGrid, sources: readonly OverlapSource[], keepPoints = OVERLAP_KEEP_POINTS): WinnerTable {
+  const work = new WinnerWork(1024);
+  for (const source of sources) {
+    const mark = source.position + 1;
+    source.forEach((cell, count) => work.vote(cell, count, mark));
+  }
+  const { keys, best, marks, contested, survivors, candidates } = work;
+  for (let i = 0; i < keys.length; i++) if (keys[i] !== 0 && best[i]! < OVERLAP_MIN_POINTS) marks[i] = 0;
+  const changes = smoothWinners(grid, work, new Map(sources.map((s) => [s.position + 1, s])));
+  for (let i = 0; i < changes.length; i += 2) marks[changes[i]!] = changes[i + 1]!;
+  // 勝者でなくても残す候補を数える。全部の候補が残る格子は消す点が無いので載せない(候補が 1 つの格子も同じ)。
+  const isLoser = (at: number, mark: number): boolean => contested[at] === 1 && marks[at] !== 0 && marks[at] !== mark;
   for (const source of sources) {
     const mark = source.position + 1;
     source.forEach((cell, count) => {
-      if (count > best[cell]!) {
-        best[cell] = count;
-        winners[cell] = mark;
-      } else if (count === best[cell]) {
-        winners[cell] = 0;
-      }
+      const at = work.at(cell);
+      if (count >= keepPoints && isLoser(at, mark)) survivors[at] = survivors[at]! + 1;
     });
   }
-  for (let i = 0; i < total; i++) if (best[i]! < OVERLAP_MIN_POINTS) winners[i] = 0;
-  return smoothWinners(grid, winners, new Map(sources.map((s) => [s.position + 1, s])));
+  const listed = (at: number): boolean => contested[at] === 1 && marks[at] !== 0 && survivors[at]! < candidates[at]! - 1;
+  let entries = 0;
+  for (let i = 0; i < keys.length; i++) if (listed(i)) entries++;
+  const tableKeys = newKeys(entries);
+  const values = new Uint8Array(new SharedArrayBuffer(tableKeys.length));
+  for (let i = 0; i < keys.length; i++) if (listed(i)) values[insertKey(tableKeys, keys[i]! - 1)] = marks[i]!;
+  const kept: { position: number; keys: Uint32Array; size: number }[] = [];
+  for (const source of sources) {
+    const mark = source.position + 1;
+    const cells: number[] = [];
+    source.forEach((cell, count) => {
+      const at = work.at(cell);
+      if (count >= keepPoints && isLoser(at, mark) && listed(at)) cells.push(cell);
+    });
+    if (cells.length === 0) continue;
+    const k = newKeys(cells.length);
+    for (const cell of cells) insertKey(k, cell);
+    kept.push({ position: source.position, keys: k, size: cells.length });
+  }
+  return new WinnerTable({ keys: tableKeys, values, size: entries, survivors: kept });
 }
 
-/** 周囲 26 近傍の多数決を 1 回かける(票は替える前の格子で数える。勝者なしの格子は埋めない。替えてよいのはその格子に点があるデータセットだけ)。 */
-function smoothWinners(grid: OverlapGrid, winners: Uint8Array, byMark: ReadonlyMap<number, OverlapSource>): Uint8Array {
+/**
+ * 周囲 26 近傍の多数決を 1 回かける(票は替える前の格子で数える。勝者なしの格子は埋めない。替えてよいのはその格子に点があるデータセットだけ)。
+ * 候補が 1 つの格子は替わらないので見ない(近傍としての票には数える)。替える格子の作業の表の位置と勝者を交互に並べて返す。
+ */
+function smoothWinners(grid: OverlapGrid, work: WinnerWork, byMark: ReadonlyMap<number, OverlapSource>): number[] {
   const [nx, ny, nz] = grid.dims;
-  const out = winners.slice();
+  const nxy = nx * ny;
+  const { keys, marks, contested } = work;
   const votes = new Uint16Array(256);
   const seen: number[] = [];
-  for (let z = 0; z < nz; z++) {
-    for (let y = 0; y < ny; y++) {
-      for (let x = 0; x < nx; x++) {
-        const cell = x + y * nx + z * nx * ny;
-        const self = winners[cell]!;
-        if (self === 0) continue;
-        seen.length = 0;
-        votes[self] = 1;
-        seen.push(self);
-        for (let dz = Math.max(0, z - 1); dz <= Math.min(nz - 1, z + 1); dz++) {
-          for (let dy = Math.max(0, y - 1); dy <= Math.min(ny - 1, y + 1); dy++) {
-            for (let dx = Math.max(0, x - 1); dx <= Math.min(nx - 1, x + 1); dx++) {
-              const n = dx + dy * nx + dz * nx * ny;
-              const w = winners[n]!;
-              if (n === cell || w === 0) continue;
-              if (votes[w] === 0) seen.push(w);
-              votes[w] = votes[w]! + 1;
-            }
-          }
+  const changes: number[] = [];
+  for (let at = 0; at < keys.length; at++) {
+    if (keys[at] === 0 || contested[at] === 0) continue;
+    const self = marks[at]!;
+    if (self === 0) continue;
+    const cell = keys[at]! - 1;
+    const z = Math.floor(cell / nxy);
+    const rest = cell - z * nxy;
+    const y = Math.floor(rest / nx);
+    const x = rest - y * nx;
+    seen.length = 0;
+    votes[self] = 1;
+    seen.push(self);
+    for (let dz = Math.max(0, z - 1); dz <= Math.min(nz - 1, z + 1); dz++) {
+      for (let dy = Math.max(0, y - 1); dy <= Math.min(ny - 1, y + 1); dy++) {
+        for (let dx = Math.max(0, x - 1); dx <= Math.min(nx - 1, x + 1); dx++) {
+          const n = dx + dy * nx + dz * nxy;
+          if (n === cell) continue;
+          const w = work.markAt(n);
+          if (w === 0) continue;
+          if (votes[w] === 0) seen.push(w);
+          votes[w] = votes[w]! + 1;
         }
-        let top = 0;
-        let topVotes = 0;
-        let tied = false;
-        for (const w of seen) {
-          if (votes[w]! > topVotes) {
-            top = w;
-            topVotes = votes[w]!;
-            tied = false;
-          } else if (votes[w] === topVotes) {
-            tied = true;
-          }
-        }
-        for (const w of seen) votes[w] = 0;
-        if (!tied && top !== self && byMark.get(top)!.get(cell) > 0) out[cell] = top;
       }
     }
+    let top = 0;
+    let topVotes = 0;
+    let tied = false;
+    for (const w of seen) {
+      if (votes[w]! > topVotes) {
+        top = w;
+        topVotes = votes[w]!;
+        tied = false;
+      } else if (votes[w] === topVotes) {
+        tied = true;
+      }
+    }
+    for (const w of seen) votes[w] = 0;
+    if (!tied && top !== self && byMark.get(top)!.get(cell) > 0) changes.push(at, top);
   }
-  return out;
+  return changes;
 }
 
 /** 今の段のノードがまだ残っている区画(§4.73)。 */
@@ -179,18 +417,16 @@ export class LevelCoverage {
     const y = Math.floor(rest / nx);
     const x = rest - y * nx;
     const [sx, sy] = this.#size;
-    const b = (x >> 4) + (y >> 4) * sx + (z >> 4) * sx * sy;
+    const b = (x >> 4) + (y >> 4) * sx + Math.floor(z / OVERLAP_BLOCK_CELLS) * sx * sy;
     return this.#pending[b] === 0;
   }
 
   /** サイト座標の点の区画の Morton 順の鍵(同じ場所のノードを続けて数えるため)。 */
   mortonKey(x: number, y: number, z: number): number {
     const bits = [this.#block(x, 0), this.#block(y, 1), this.#block(z, 2)];
+    const width = Math.ceil(Math.log2(Math.max(...this.#size) + 1));
     let key = 0;
-    for (let bit = OVERLAP_AXIS_BITS - 1; bit >= 0; bit--) for (const v of bits) key = key * 2 + ((v! >> bit) & 1);
+    for (let bit = width - 1; bit >= 0; bit--) for (const v of bits) key = key * 2 + ((v! >> bit) & 1);
     return key;
   }
 }
-
-/** 区画の番号の 1 軸のビット数(1024 ÷ 16 = 64 区画)。 */
-const OVERLAP_AXIS_BITS = Math.ceil(Math.log2(OVERLAP_MAX_AXIS / OVERLAP_BLOCK_CELLS));

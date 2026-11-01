@@ -5,7 +5,9 @@ import type { Box3 } from '../shared/node-box.ts';
 import { OVERLAP_MAX_DATASETS, planOverlapGrid, type OverlapGrid } from '../shared/overlap-grid.ts';
 import { APP_WARNING_CODES, type OverlapMessage } from '../shared/protocol.ts';
 import { overlapCachePath, type OverlapSourceId } from './overlap-cache.ts';
+import { WinnerTable, type WinnerTableWire } from './overlap-counts.ts';
 import { siteBoxOf, type OverlapUpdate } from './overlap-engine.ts';
+import { overlapNodeMarks, type OverlapJudge } from './overlap-marks.ts';
 
 /** worker へ渡すデータセットの材料。 */
 export interface OverlapDatasetInit {
@@ -30,7 +32,10 @@ export type OverlapToWorker =
   | { readonly t: 'save'; readonly id: number; readonly path: string }
   | { readonly t: 'stop' };
 
-export type OverlapFromWorker = { readonly t: 'update'; readonly update: OverlapUpdate } | { readonly t: 'saved'; readonly id: number; readonly error: string | null };
+/** worker から届く結果(勝者の表の中身は SharedArrayBuffer のまま渡す)。 */
+export type OverlapWorkerUpdate = Omit<OverlapUpdate, 'winners'> & { readonly winners: WinnerTableWire | null };
+
+export type OverlapFromWorker = { readonly t: 'update'; readonly update: OverlapWorkerUpdate } | { readonly t: 'saved'; readonly id: number; readonly error: string | null };
 
 /** worker の使う部分(実物の Worker と試験の同じスレッドの代役)。 */
 export type OverlapWorkerLike = Pick<Worker, 'postMessage' | 'on' | 'terminate'>;
@@ -57,10 +62,12 @@ export function spawnOverlapWorker(data: OverlapWorkerData): OverlapWorkerLike {
 /** 止まるのを待つ上限(ms)。 */
 const OVERLAP_STOP_TIMEOUT_MS = 2000;
 
-export class OverlapHost {
+export class OverlapHost implements OverlapJudge {
   readonly #options: OverlapHostOptions;
   #worker: OverlapWorkerLike | null = null;
-  #grid: OverlapGrid | null = null;
+  /** 今の勝者の表と格子(判定はいつもこの組で行う)。 */
+  #judged: { readonly grid: OverlapGrid; readonly table: WinnerTable } | null = null;
+  #generation = 0;
   #starting: Promise<void> | null = null;
   #stopped = false;
   #nextSave = 1;
@@ -93,7 +100,6 @@ export class OverlapHost {
     if (this.#stopped) return;
     const grid = planOverlapGrid(datasets.map((d) => siteBoxOf(d.box, d.rotation, d.translation)));
     if (grid === null) return;
-    this.#grid = grid;
     let worker: OverlapWorkerLike;
     try {
       worker = this.#options.spawn({ grid, source, cachePath: overlapCachePath(defaultProjectPath(bundlePath)), datasets });
@@ -109,7 +115,12 @@ export class OverlapHost {
 
   #receive(message: OverlapFromWorker): void {
     if (message.t === 'update') {
-      this.#options.send({ t: 'overlap', grid: this.#grid!, ...message.update });
+      const { grid, winners, levelsDone, levelsTotal, counting } = message.update;
+      if (winners !== null) {
+        this.#judged = { grid, table: new WinnerTable(winners) };
+        this.#generation++;
+      }
+      this.#options.send({ t: 'overlap', generation: this.#generation, levelsDone, levelsTotal, counting });
       return;
     }
     const save = this.#saves.get(message.id);
@@ -125,7 +136,25 @@ export class OverlapHost {
     this.#worker = null;
     for (const save of this.#saves.values()) save.reject(new Error('overlap worker exited'));
     this.#saves.clear();
-    if (!this.#stopped) this.#options.send({ t: 'overlap', grid: this.#grid!, winners: null, levelsDone: 0, levelsTotal: 0, counting: false });
+    if (!this.#stopped) this.#options.send({ t: 'overlap', generation: this.#generation, levelsDone: 0, levelsTotal: 0, counting: false });
+  }
+
+  /** 今の勝者の表の世代(結果が届くたびに進む)。 */
+  get generation(): number {
+    return this.#generation;
+  }
+
+  /** 消す相手がいる格子が無いか(点を読まずに答えられる)。 */
+  get empty(): boolean {
+    return this.#judged === null || this.#judged.table.size === 0;
+  }
+
+  /** ノードの点(整数の座標)の印。消す点も勝者の点も無ければ null。 */
+  marks(position: number, ints: ArrayLike<number>, scale: readonly number[], offset: readonly number[]): Uint8Array | null {
+    const judged = this.#judged;
+    const cloud = this.#options.clouds.find((c) => c.position === position);
+    if (judged === null || cloud === undefined) return null;
+    return overlapNodeMarks(judged.table, judged.grid, position, cloud.rotation, cloud.translation, ints, scale, offset);
   }
 
   async setHidden(datasets: readonly number[]): Promise<void> {

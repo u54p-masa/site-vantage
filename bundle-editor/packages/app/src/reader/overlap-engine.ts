@@ -1,12 +1,14 @@
 // 重なりの整理を数える本体(機能設計 §2.32.2〜§2.32.5・§2.32.8・詳細設計 §4.73)。worker スレッドで動かすが、Worker には依らない(試験は同じスレッドで動かす)。
 import type { Box3 } from '../shared/node-box.ts';
 import { nodeBox } from '../shared/node-box.ts';
-import { overlapCell, type OverlapGrid } from '../shared/overlap-grid.ts';
-import { LevelCoverage, SparseCounts, decideWinners, type OverlapSource } from './overlap-counts.ts';
+import { overlapCell, widenOverlapGrid, widenedCell, type OverlapGrid } from '../shared/overlap-grid.ts';
+import { LevelCoverage, SparseCounts, WinnerTable, decideWinners, type OverlapSource } from './overlap-counts.ts';
 import { decodeOverlapCache, encodeOverlapCache, overlapCachePath, type OverlapSourceId } from './overlap-cache.ts';
 
 /** 段の途中で結果を送る間隔(ms)。 */
 export const OVERLAP_SEND_INTERVAL_MS = 5000;
+/** 点数の表のメモリの上限(バイト)。超えたら間隔を 2 倍にする。 */
+export const OVERLAP_MAX_COUNT_BYTES = 2 * 1024 ** 3;
 
 /** データセットの読み口。 */
 export interface OverlapDataset {
@@ -25,7 +27,9 @@ export interface OverlapDataset {
 
 /** 結果の通知(`winners` は前と同じなら null)。 */
 export interface OverlapUpdate {
-  readonly winners: Uint8Array | null;
+  /** 今の格子(メモリが足りなければ途中で広がる)。 */
+  readonly grid: OverlapGrid;
+  readonly winners: WinnerTable | null;
   readonly levelsDone: number;
   readonly levelsTotal: number;
   readonly counting: boolean;
@@ -43,6 +47,7 @@ export interface OverlapEngineOptions {
   writeFile(path: string, data: Uint8Array): Promise<void>;
   readonly now?: () => number;
   readonly sendIntervalMs?: number;
+  readonly maxCountBytes?: number;
 }
 
 /** データセットの座標の箱 → サイト座標の外接箱。 */
@@ -76,6 +81,10 @@ export class OverlapEngine {
   readonly #options: OverlapEngineOptions;
   readonly #now: () => number;
   readonly #interval: number;
+  readonly #maxBytes: number;
+  #grid: OverlapGrid;
+  /** 最後に送った勝者の表。 */
+  #winners = WinnerTable.build([]);
   /** 数え終えた段までの点数(データセットの位置 → 表)。 */
   readonly #done = new Map<number, SparseCounts>();
   /** 今の段の点数。 */
@@ -92,6 +101,8 @@ export class OverlapEngine {
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#interval = options.sendIntervalMs ?? OVERLAP_SEND_INTERVAL_MS;
+    this.#maxBytes = options.maxCountBytes ?? OVERLAP_MAX_COUNT_BYTES;
+    this.#grid = options.grid;
     let top = -1;
     for (const d of options.datasets) {
       this.#done.set(d.position, new SparseCounts());
@@ -103,6 +114,7 @@ export class OverlapEngine {
   /** キャッシュを読み、残りの段を数える。止められるか全段終わると返る。 */
   async run(): Promise<void> {
     await this.#loadCache();
+    this.#widenIfNeeded();
     this.#send(true);
     for (let level = this.#levelsDone; level < this.#levelsTotal && !this.#stopped; level++) {
       await this.#countLevel(level);
@@ -131,7 +143,7 @@ export class OverlapEngine {
     const datasets = this.#options.datasets
       .filter((d) => !this.#failed.has(d.position))
       .map((d) => ({ position: d.position, counts: this.#done.get(d.position)! }));
-    const data = encodeOverlapCache({ source: this.#options.source, grid: this.#options.grid, level: this.#levelsDone - 1, totalLevels: this.#levelsTotal, datasets });
+    const data = encodeOverlapCache({ source: this.#options.source, grid: this.#grid, level: this.#levelsDone - 1, totalLevels: this.#levelsTotal, datasets });
     await this.#options.writeFile(overlapCachePath(projectPath), data);
   }
 
@@ -148,11 +160,12 @@ export class OverlapEngine {
     if (value === null) return;
     for (const d of value.datasets) this.#done.set(d.position, d.counts);
     this.#levelsDone = value.level + 1;
+    this.#grid = value.grid;
   }
 
   async #countLevel(level: number): Promise<void> {
-    const { grid, datasets } = this.#options;
-    const coverage = new LevelCoverage(grid);
+    const { datasets } = this.#options;
+    const coverage = new LevelCoverage(this.#grid);
     const nodes: LevelNode[] = [];
     for (const d of datasets) {
       this.#current.set(d.position, new SparseCounts());
@@ -166,15 +179,49 @@ export class OverlapEngine {
     nodes.sort((a, b) => a.key - b.key);
     this.#coverage = coverage;
     let last = this.#now();
-    for (const node of nodes) {
+    for (let i = 0; i < nodes.length; i++) {
       if (this.#stopped) return;
+      const node = nodes[i]!;
       await this.#countNode(node);
-      coverage.stamp(node.box, -1);
+      this.#coverage.stamp(node.box, -1);
+      if (this.#widenIfNeeded()) {
+        // 区画は格子に従うので作り直し、残りのノードを入れ直す。
+        const wider = new LevelCoverage(this.#grid);
+        for (let j = i + 1; j < nodes.length; j++) wider.stamp(nodes[j]!.box, 1);
+        this.#coverage = wider;
+      }
       if (this.#now() - last >= this.#interval) {
-        last = this.#now();
         this.#send(true);
+        last = this.#now();
       }
     }
+  }
+
+  /** 点数の表が上限を超える間、間隔を 2 倍にして表をまとめ直す。広げたら真。 */
+  #widenIfNeeded(): boolean {
+    let widened = false;
+    while (this.#countBytes() > this.#maxBytes && this.#grid.dims.some((n) => n > 1)) {
+      const grid = this.#grid;
+      const merge = (tables: Map<number, SparseCounts>): void => {
+        for (const [position, table] of tables) {
+          const wide = new SparseCounts();
+          table.forEach((cell, count) => wide.add(widenedCell(grid, cell), count));
+          tables.set(position, wide);
+        }
+      };
+      merge(this.#done);
+      merge(this.#current);
+      this.#grid = widenOverlapGrid(grid);
+      widened = true;
+    }
+    return widened;
+  }
+
+  #countBytes(): number {
+    let bytes = 0;
+    for (const t of this.#done.values()) bytes += t.bytes;
+    for (const t of this.#current.values()) bytes += t.bytes;
+    return bytes;
   }
 
   async #countNode(node: LevelNode): Promise<void> {
@@ -191,7 +238,7 @@ export class OverlapEngine {
     }
     // 読んでいる間に止められたら足さない。読んでいる間に候補から落ちることは無い(落とすのはここだけ)。
     if (this.#stopped) return;
-    const { grid } = this.#options;
+    const grid = this.#grid;
     const counts = this.#current.get(position)!;
     for (let i = 0; i + 2 < points.length; i += 3) {
       const x = points[i]!;
@@ -239,11 +286,14 @@ export class OverlapEngine {
   }
 
   #send(withWinners: boolean): void {
-    this.#options.send({
-      winners: withWinners ? decideWinners(this.#options.grid, this.#sources()) : null,
-      levelsDone: this.#levelsDone,
-      levelsTotal: this.#levelsTotal,
-      counting: this.#counting,
-    });
+    let winners: WinnerTable | null = null;
+    if (withWinners) {
+      const table = decideWinners(this.#grid, this.#sources());
+      if (!table.equals(this.#winners)) {
+        this.#winners = table;
+        winners = table;
+      }
+    }
+    this.#options.send({ grid: this.#grid, winners, levelsDone: this.#levelsDone, levelsTotal: this.#levelsTotal, counting: this.#counting });
   }
 }

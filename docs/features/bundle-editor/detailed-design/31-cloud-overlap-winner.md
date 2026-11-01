@@ -6,19 +6,21 @@
 
 | 層 | ファイル | 役割 |
 |---|---|---|
-| shared | `overlap-grid.ts`(新規) | 格子の決め方・格子の番号の求め方 |
-| shared | `protocol.ts` | op `overlapStart`・`overlapHidden`・`overlapSave`、通知 `overlap`、警告 `OVERLAP_TOO_MANY_DATASETS` |
-| reader | `overlap-counts.ts`(新規) | 疎な点数(`SparseCounts`)・勝者の決定(`decideWinners`)・段の途中の区画(`LevelCoverage`) |
+| shared | `overlap-grid.ts`(新規) | 格子の決め方・広げ方・格子の番号の求め方・点の印の値 |
+| shared | `protocol.ts` | op `overlapStart`・`overlapHidden`・`overlapSave`・`overlapMarks`、`cloudNode` の印、通知 `overlap`、警告 `OVERLAP_TOO_MANY_DATASETS` |
+| reader | `overlap-counts.ts`(新規) | 疎な点数(`SparseCounts`)・勝者の疎な表(`WinnerTable`)・勝者の決定(`decideWinners`)・段の途中の区画(`LevelCoverage`) |
+| reader | `overlap-marks.ts`(新規) | ノードの点の印(`overlapNodeMarks`)・判定の窓口(`OverlapJudge`) |
 | reader | `overlap-cache.ts`(新規) | `.overlap.bin` の符号化と復号・名前 |
 | reader | `overlap-engine.ts`(新規) | 段の順に数え、結果を送る本体(Worker に依らない) |
 | reader | `overlap-worker.ts`(新規) | worker スレッドの入口(配線だけ) |
-| reader | `overlap-host.ts`(新規) | 準備を待って worker を起こし、要求を中継する |
-| reader | `cloud-store.ts` | `source`(worker へ渡す材料) |
+| reader | `overlap-host.ts`(新規) | 準備を待って worker を起こし、要求を中継し、届いた勝者の表で点を判定する |
+| reader | `cloud-store.ts` | `source`(worker へ渡す材料)・`node` の印・`overlapMarks` |
 | reader | `reader-service.ts` | op の中継・`shutdown` で止める |
-| renderer | `view/cloud-overlap.ts`(新規) | 格子の引き方(CPU)・テクスチャ・GLSL |
-| renderer | `view/cloud-material.ts` | 頂点シェーダで引く・共有の uniform・材質ごとの自分の番号 |
-| renderer | `view/cloud-view.ts` | `setOverlapEnabled`・`setOverlapData`・`pickNodes` の判定 |
-| renderer | `view/point-pick.ts` | 消している点を飛ばす |
+| renderer | `view/cloud-overlap.ts`(新規) | 印の属性(`applyOverlapMarks`)・GLSL・勝者の点の倍率 |
+| renderer | `view/cloud-material.ts` | 頂点シェーダで印を見る・共有の uniform |
+| renderer | `view/cloud-view.ts` | `setOverlapEnabled`・`setOverlapGeneration`(印の問い直し)・`pickNodes` の印 |
+| renderer | `view/point-pick.ts` | 印が消すの点を飛ばす |
+| renderer | `view/constants.ts` | `MAX_OVERLAP_REFRESHES` |
 | renderer | `view/view-controller.ts` | 通知を受ける・`overlapStart`・`overlapHidden` |
 | renderer | `services/cloud-overlap.service.ts`(新規) | ON / OFF の値と localStorage・進み具合 |
 | renderer | `services/project-store.service.ts` | `onSaved`・知らせ `overlapSaveFailed` |
@@ -28,37 +30,52 @@
 
 ### 2.32. 重なりの整理のデータ
 
-- `OverlapGrid`: `{ origin: Vec3, interval: number, dims: [nx, ny, nz] }`。格子の番号は x + y × nx + z × nx × ny(最大 64,000,000 なので uint32 に収まる)。
+- `OverlapGrid`: `{ origin: Vec3, interval: number, dims: [nx, ny, nz] }`。格子の番号は x + y × nx + z × nx × ny(`OVERLAP_MAX_CELLS` = 2^32 − 2 までなので、番号 + 1 が uint32 に収まる)。
 - `.overlap.bin`: 先頭の 8 バイトの印 `BEOVLAP\n`、uint32 LE のヘッダの長さ、JSON のヘッダ、データセットごとの本体を順に。
-  - ヘッダ: `{ version: 1, source: { fileName, size, serial }, grid, level, totalLevels, datasets: [{ position, entries, bytes, crc32 }] }`。`level` は数え終えた段(無ければ −1)、`totalLevels` はその bundle の段の数(数え終えたかの判定に使う)。
+  - ヘッダ: `{ version: 2, source: { fileName, size, serial }, grid, level, totalLevels, datasets: [{ position, entries, bytes, crc32 }] }`。`grid` はメモリが足りず広げた後の格子。`level` は数え終えた段(無ければ −1)、`totalLevels` はその bundle の段の数(数え終えたかの判定に使う)。
   - 本体: 格子の番号の昇順に「番号の差分」「点数」を LEB128 で並べたものを deflate で圧縮する。
-- 通知 `overlap`: `{ t, grid, winners, levelsDone, levelsTotal, counting }`。`winners` は nx × ny × nz の `Uint8Array`(0 = 勝者なし、それ以外 = 位置 + 1)で、前と同じなら null。
+- `WinnerTable`: 勝者の疎な表(開番地。キーは uint32 の番号 + 1、値は uint8 の位置 + 1)と、データセットごとの残す格子の集合(同じ作りのキーだけの表。`keeps(position, cell)`)。載せるのは点を消すデータセットがある格子だけ。中身は `SharedArrayBuffer` で、作った後は書き換えない。worker と読み取りの本体が複製せずに同じものを読む。
+- 点の印 `OVERLAP_MARK`: 0 = none(表に無い格子・範囲の外・残す格子の勝者以外)、1 = winner(自分が勝者)、2 = drop(消す)。
+- `CloudNodeData` に `overlapGeneration`(印を求めた表の世代)と `overlapMarks`(点数の長さの `Uint8Array`。全部 none なら null)を足す。op `overlapMarks`: `{ dataset, node }` → `{ generation, marks }`。
+- 通知 `overlap`: `{ t, generation, levelsDone, levelsTotal, counting }`。`generation` は勝者の表が届くたびに 1 進む。表そのものはレンダラへ送らない。
 
 ### 4.73. 数えると勝者
 
-- `planOverlapGrid(boxes, base)`: 外接箱から `dims` = 各軸 max(1, floor(辺 ÷ 間隔) + 1)。1 軸が 1024 を超える、または積が 64,000,000 を超える間は間隔を 2 倍にする。箱が無ければ null。
-- `overlapCell(grid, x, y, z)`: 各軸 floor((v − origin) ÷ interval)。範囲の外は −1。シェーダの GLSL は同じ式を写す。
-- `SparseCounts`: 開番地の表(`Uint32Array` のキー + 1 と値)。詰まりが 0.7 を超えたら 2 倍にする。
-- `decideWinners(grid, sources)`: `sources` は候補のデータセットごとの `{ position, forEach(cb), get(cell) }`。
-  1. 候補を順に見て、点数が今の最多より多ければ勝者を替え、等しければ勝者なしにする。
+- `planOverlapGrid(boxes, base)`: 外接箱から `dims` = 各軸 max(1, floor(辺 ÷ 間隔) + 1)。積が `OVERLAP_MAX_CELLS` を超える間は間隔を 2 倍にする。箱が無ければ null。
+- `widenOverlapGrid(grid)`: 原点は同じで間隔 2 倍、`dims` は各軸 ceil(n ÷ 2)。`widenedCell(grid, cell)` は番号を広げた格子の番号へ写す(各軸 floor(c ÷ 2))。
+- `overlapCell(grid, x, y, z)`: 各軸 floor((v − origin) ÷ interval)。範囲の外は −1。
+- `SparseCounts`: 開番地の表(`Uint32Array` のキー + 1 と値)。詰まりが 0.7 を超えたら 2 倍にする。番号は Fibonacci hashing(× 0x9e3779b1 の上位ビット)で散らす。`bytes` は表のメモリ。
+- `decideWinners(grid, sources, keepPoints)`: `keepPoints` の既定は `OVERLAP_KEEP_POINTS` = 100。`sources` は候補のデータセットごとの `{ position, forEach(cb), get(cell) }`。
+  1. 候補を順に見て、点数が今の最多より多ければ勝者を替え、等しければ勝者なしにする。2 つ目の候補が来た格子に印を付ける。作業は疎な表で行い、格子の総数ぶんの配列を作らない。
   2. 最多が 3(`OVERLAP_MIN_POINTS`)未満の格子を勝者なしにする。
-  3. 勝者のある格子ごとに 26 近傍の勝者の票を数え(自分に 1 票)、最多の票が 1 つに決まり、そのデータセットが勝者と違い、`get(cell)` > 0 なら替える。票は替える前の格子で数える。
+  3. 候補が 2 つ以上で勝者のある格子ごとに 26 近傍の勝者の票を数え(自分に 1 票。候補が 1 つの近傍も票に数える)、最多の票が 1 つに決まり、そのデータセットが勝者と違い、`get(cell)` > 0 なら替える。票は替える前の格子で数える。
+  4. 多数決の後の勝者で、勝者でない候補のうち点数が `keepPoints` 以上のものを残す候補として数える。
+  5. 候補が 2 つ以上で勝者があり、残す候補の数が 候補の数 − 1 より少ない格子を `WinnerTable` に載せ、その格子の残す候補を組で持つ。候補が 1 つの格子と全部の候補が残る格子は消す点が無いので載せない。
 - `LevelCoverage`: 格子 16 個ごとの区画に、今の段のノードの箱(サイト座標の外接箱)が触れる数を持つ。ノードを数え終えると減らし、`eligible(cell)` はその区画が 0 か。段の途中の比べる値は `eligible` な格子だけ `前の段まで + 今の段`、ほかは `前の段まで`。
-- `OverlapEngine`: 数える順は段の昇順、同じ段の中は箱の中心の区画の Morton 順(同じ場所のノードが続けて終わるように)。`clock` と送る間隔 5,000 ms は差し替えられる。段の終わりに今の段の表を前の段までの表へ足す。読めないノードが出たデータセットは候補から外し、残りのノードは読まずに減らす。`setHidden` は数えずに送り直す。`stop` の後は次のノードへ進まない。
-- 数える段の上限は置かない。実測(32 コア。8 データセット 2,605 万点の kke-ns-test と 1 データセット 2,290 万点の level-scan)は全段 3.0〜3.7 秒、読み取りプロセスのピーク RSS 0.29〜0.40 GB、キャッシュ 41〜65 KB、3D テクスチャ 9.2〜26.5 MB。
+- `OverlapEngine`: 数える順は段の昇順、同じ段の中は箱の中心の区画の Morton 順(同じ場所のノードが続けて終わるように)。`now` と送る間隔 5,000 ms は差し替えられる。段の終わりに今の段の表を前の段までの表へ足す。読めないノードが出たデータセットは候補から外し、残りのノードは読まずに減らす。`setHidden` は数えずに勝者を決め直す。勝者の表が前と同じ(`WinnerTable.equals`)なら `winners: null` で進み具合だけ送る。`stop` の後は次のノードへ進まない。
+- 間隔を広げる: 点数の表の `bytes` の合計が上限(`OVERLAP_MAX_COUNT_BYTES` = 2 GiB。試験で差し替える)を超えたら、ノードを 1 つ数えるたびの確かめで間隔を 2 倍にし、全部の表をまとめ直し、残りのノードで `LevelCoverage` を作り直す。全軸が 1 格子になったらやめる。通知は今の `grid` を添える。
+- 数える段の上限は置かない。区画のストレージとの出し入れは作らない。実測(32 コア。間隔 0.1 m): 8 データセット 2,505 万点の kke-ns-test は格子 977 × 931 × 646(5.9 億)、勝者の表 97,013 件、数え終わるまで 3.1 秒、読み取りプロセスのピーク RSS 0.33 GB、キャッシュ 610 KB。1 データセット 2,290 万点の level-scan は格子 595 × 595 × 595(2.1 億)、勝者の表 0 件、3.7 秒、ピーク RSS 0.35 GB、キャッシュ 132 KB。
+- 印の判定は 1 ノード平均 3.5 ms(3.6 万点。読み出しと復号を含む)、選び直しの勝者の決定は kke-ns-test で 0.15 秒。
 - `save(path)`: 前の段までの表だけを書く(一時ファイルに書いて rename)。
 - `overlapCachePath(projectPath)`: `.mask.json` を `.overlap.bin` に替える。ほかの名前は全体に足す。
-- `decodeOverlapCache(bytes, expected)`: 印・版・`source`・`grid`・データセットの位置の並びが合わない、長さや crc32 が合わない、番号が範囲の外・昇順でない、点数が 0 なら null。読めないときも投げない。
-- `OverlapHost.start`: データセットが 254 を超えれば警告だけ出す。点群を持つデータセットごとに `prepareQueue` で `CloudStore.source` を求め(失敗は外す)、残りの箱で格子を決めて worker を起こす。`save` は起動を待ってから中継し、worker が無いときは何もしない。worker が落ちたら `counting: false` を送り、以後の要求は何もしない。
-- シェーダ(`OVERLAP_GLSL`): `uOverlapOn` が真のとき `texelFetch` で読み、0 でなく `uOverlapSelf`(材質の位置 + 1)と違えば `outside`。範囲の外は引かない。テクスチャは `RedFormat`・`UnsignedByteType`・`NearestFilter`・mipmap なし・`unpackAlignment` 1。
-- `CloudView.setOverlapData`: 大きさが同じならテクスチャの中身だけ差し替え、違えば作り直す。`pickNodes` は ON で勝者があるときだけ `PickNode.keep` を添える。
-- 点の配列には触らない(材質と uniform だけ)ので、強調・プレビューの属性とは独立に当たる。
+- `decodeOverlapCache(bytes, expected)`: `expected.grid` は計画した格子で、ファイルの間隔に届くまで `widenOverlapGrid` で広げて比べ、広げた格子を返す。印・版・`source`・`grid`・データセットの位置の並びが合わない、長さや crc32 が合わない、番号が範囲の外・昇順でない、点数が 0 なら null。読めないときも投げない。
+- `OverlapHost.start`: データセットが 254 を超えれば警告だけ出す。点群を持つデータセットごとに `prepareQueue` で `CloudStore.source` を求め(失敗は外す)、残りの箱で格子を決めて worker を起こす。`save` は起動を待ってから中継し、worker が無いときは何もしない。worker が落ちたら `counting: false` を送り、以後の要求は何もしない。勝者の表が届いたら今の格子と組で持ち、世代を進める。`OverlapJudge` として `generation`・`empty`(載せた格子が無い)・`marks` を持つ。
+- `overlapNodeMarks(table, grid, position, rotation, translation, ints, scale, offset)`: 整数の座標 → 倍精度のデータセット座標 → サイト座標 → `overlapCell` で表を引く(数えと同じ式)。勝者が自分なら winner、`keeps` なら none、ほかは drop。全部 none なら null。
+- `CloudStore.node(dataset, name, judge)` は `judge` の世代と印を添える。`CloudStore.overlapMarks(dataset, name, judge)` は `empty` なら点を読まずに答え、そうでなければノードを読み直して判定する。`ReaderService` は `OverlapHost` が無ければ `NO_OVERLAP_JUDGE` を渡す。
+- シェーダ(`OVERLAP_GLSL`): 属性 `aOverlap`(`Uint8` 1 成分。無いノードは `defaultAttributeValues` で 0)。`overlapDrops()` は `uOverlapOn` かつ印が drop、`overlapPointScale()` は `uOverlapOn` かつ印が none でなければ `OVERLAP_WINNER_POINT_SCALE`、それ以外は 1。drop は `outside`、大きさは `gl_PointSize = px * overlapPointScale() * uPixelRatio`。印が winner なのは点を消した格子の勝者の点だけなので、消して隙間が出る場所だけ大きくなる。
+- `OVERLAP_KEEP_POINTS` = 100。kke-ns-test の同じ視点で 5・20・50・100 を比べて決めた。データセットの色の変わり目の割合は 5 で 0.19〜0.24、20 で 0.13〜0.22、50 で 0.08〜0.22、100 で 0.04〜0.17(OFF は 0.17〜0.33)で、100 より小さいと濃いデータセットどうしの壁でまだらが戻る。
+- `OVERLAP_WINNER_POINT_SCALE` = 1.5。kke-ns-test の同じ視点で撮影して決めた。N = 100 で背景色の画素は 1 倍で 69〜1,737、1.5 倍で 0〜94(操作の欄を除く。OFF は 0〜33)。
+- `applyOverlapMarks(geometry, marks)`: null は属性を外す。同じ長さの属性があれば配列へ書いて `needsUpdate`(GPU のバッファを作り直さない)、無ければ作る。
+- `CloudView.setOverlapEnabled`: `uOverlapOn` を替えるだけ。`CloudView.setOverlapGeneration(generation)`: 世代が変わったら、当てた世代の違うノードを描いているものから列に入れ、`MAX_OVERLAP_REFRESHES`(4)まで `overlapMarks` を頼む。応答ごとに当て(問い合わせの間に捨てたノードには当てない)、当てた世代が今と違えば列に入れ直し、失敗は飛ばして次を頼む。読み込みの応答の世代が今と違うノードも列に入れる。`reset` で世代を 0 に戻し列を捨てる。
+- `CloudView.pickNodes` は ON のとき、描いているものと同じ属性の配列を `PickNode.marks` に添える。`pickFloorPoint` は drop の点を飛ばす。
+- 点の位置と色の配列には触らないので、強調・プレビューの属性とは独立に当たる。
 
 ### 5.56. 数えの流れ
 
 1. `ViewController.#startBackground` が通知を受け始め、`overlapStart` を送る。
 2. 読み取りプロセスの `OverlapHost` が準備を待って worker を起こす。worker はキャッシュを読み、合えば結果をすぐ送り、続きの段から数える。
-3. worker の結果は `overlap` の通知でレンダラへ届き、`ViewController` がテクスチャと進み具合を更新して描き直す。
-4. 点群を消すと `refreshCloudVisibility` が `overlapHidden` を送り、worker が今の点数から選び直して送る。
-5. プロジェクトを保存すると `ProjectStore.onSaved` の受け手(`BundleSession`)が `overlapSave` を送る。失敗は `overlapSaveFailed` の知らせにして保存は成功のまま。
-6. `ReaderService.shutdown` が worker を止める。
+3. worker の勝者の表は読み取りの本体の `OverlapHost` が持ち、世代を進めて `overlap` の通知を送る。`ViewController` が進み具合を更新し、`CloudView.setOverlapGeneration` が読み込み済みのノードの印を分けて問い直す。
+4. ノードを新しく読むときは、`cloudNode` の応答に今の表の印が添えられる。
+5. 点群を消すと `refreshCloudVisibility` が `overlapHidden` を送り、worker が今の点数から選び直して送る(3. と同じ経路)。
+6. プロジェクトを保存すると `ProjectStore.onSaved` の受け手(`BundleSession`)が `overlapSave` を送る。失敗は `overlapSaveFailed` の知らせにして保存は成功のまま。
+7. `ReaderService.shutdown` が worker を止める。

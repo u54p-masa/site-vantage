@@ -1,6 +1,6 @@
-// reader/overlap-counts.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1863〜UT-1867)。
+// reader/overlap-counts.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1863〜UT-1867・UT-1892・UT-1893)。
 import { describe, expect, it } from 'vitest';
-import { LevelCoverage, OVERLAP_MIN_POINTS, SparseCounts, decideWinners, type OverlapSource } from '../../src/reader/overlap-counts.ts';
+import { LevelCoverage, OVERLAP_KEEP_POINTS, OVERLAP_MIN_POINTS, SparseCounts, WinnerTable, decideWinners, type OverlapSource } from '../../src/reader/overlap-counts.ts';
 import type { OverlapGrid } from '../../src/shared/overlap-grid.ts';
 
 const grid = (nx: number, ny = 1, nz = 1): OverlapGrid => ({ origin: [0, 0, 0], interval: 1, dims: [nx, ny, nz] });
@@ -10,6 +10,16 @@ function source(position: number, counts: Readonly<Record<number, number>>): Ove
   for (const [cell, count] of Object.entries(counts)) table.add(Number(cell), count);
   return { position, forEach: (cb) => table.forEach(cb), get: (cell) => table.get(cell) };
 }
+
+/** 表の全部の組。 */
+function entriesOf(table: WinnerTable): Map<number, number> {
+  const out = new Map<number, number>();
+  table.forEach((cell, winner) => out.set(cell, winner));
+  return out;
+}
+
+/** 番号 0〜n−1 の勝者の並び。 */
+const dense = (table: WinnerTable, n: number): number[] => Array.from({ length: n }, (_, i) => table.get(i));
 
 /** 大きな格子の中の離れた格子で、多数決が当たらないようにして試す。 */
 const far = (i: number): number => i * 3;
@@ -43,19 +53,15 @@ describe('UT-1864 decideWinners は最多を勝者にし、同点・3 未満・�
     expect(OVERLAP_MIN_POINTS).toBe(3);
     const g = grid(30);
     const winners = decideWinners(g, [
-      source(0, { [far(0)]: 10, [far(1)]: 5, [far(2)]: 5, [far(3)]: 2, [far(4)]: 3 }),
-      source(4, { [far(0)]: 9, [far(1)]: 6, [far(2)]: 5, [far(3)]: 1 }),
+      source(0, { [far(0)]: 10, [far(1)]: 5, [far(2)]: 5, [far(3)]: 2, [far(4)]: 3, [far(5)]: 100 }),
+      source(4, { [far(0)]: 9, [far(1)]: 6, [far(2)]: 5, [far(3)]: 1, [far(4)]: 2 }),
     ]);
-    const marks = new Map<number, number>();
-    winners.forEach((w, i) => {
-      if (w !== 0) marks.set(i, w);
-    });
-    // far(0): 位置 0 が 10 > 9。far(1): 位置 4 が 6 > 5。far(2): 同点。far(3): 最多 2 は 3 未満。far(4): 3 ちょうどは勝者。
-    expect(marks).toEqual(new Map([[far(0), 1], [far(1), 5], [far(4), 1]]));
+    // far(0): 位置 0 が 10 > 9。far(1): 位置 4 が 6 > 5。far(2): 同点。far(3): 最多 2 は 3 未満。far(4): 3 ちょうどは勝者。far(5): 候補が 1 つなので載せない。
+    expect(entriesOf(winners)).toEqual(new Map([[far(0), 1], [far(1), 5], [far(4), 1]]));
   });
   it('UT-1864 3 つ巴で先の同点を後の最多が破る', () => {
     const winners = decideWinners(grid(1), [source(0, { 0: 5 }), source(1, { 0: 5 }), source(2, { 0: 6 })]);
-    expect([...winners]).toEqual([3]);
+    expect(dense(winners, 1)).toEqual([3]);
   });
 });
 
@@ -63,9 +69,11 @@ describe('UT-1865 候補から外したデータセットは数えず残りか�
   it('UT-1865 外すと次点が勝つ', () => {
     const a = source(0, { 0: 10 });
     const b = source(1, { 0: 7 });
-    expect([...decideWinners(grid(1), [a, b])]).toEqual([1]);
-    expect([...decideWinners(grid(1), [b])]).toEqual([2]);
-    expect([...decideWinners(grid(1), [])]).toEqual([0]);
+    const c = source(2, { 0: 4 });
+    expect(dense(decideWinners(grid(1), [a, b, c]), 1)).toEqual([1]);
+    expect(dense(decideWinners(grid(1), [b, c]), 1)).toEqual([2]);
+    expect(decideWinners(grid(1), [c]).size).toBe(0);
+    expect(decideWinners(grid(1), []).size).toBe(0);
   });
 });
 
@@ -103,47 +111,128 @@ describe('UT-1866 LevelCoverage は今の段のノードが残る区画の格子
 describe('UT-1867 多数決は 1 回だけ替える前の格子で数え、勝者なしを埋めず、点のあるデータセットにだけ替える', () => {
   // 3 × 3 × 1 の真ん中(番号 4)を見る。周りは位置 0 の勝者。
   const around = (c: number): Record<number, number> => Object.fromEntries([0, 1, 2, 3, 5, 6, 7, 8].map((i) => [i, c]));
-  it('UT-1867 斑点を周りへ替える', () => {
+  it('UT-1867 斑点を周りへ替える(候補が 1 つの周りは票にだけ数え、表に載せない)', () => {
     const winners = decideWinners(grid(3, 3), [source(0, { ...around(10), 4: 3 }), source(1, { 4: 9 })]);
-    expect([...winners]).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(entriesOf(winners)).toEqual(new Map([[4, 1]]));
   });
   it('UT-1867 点の無いデータセットには替えない', () => {
-    const winners = decideWinners(grid(3, 3), [source(0, around(10)), source(1, { 4: 9 })]);
-    expect(winners[4]).toBe(2);
+    const winners = decideWinners(grid(3, 3), [source(0, around(10)), source(1, { 4: 9 }), source(2, { 4: 3 })]);
+    expect(winners.get(4)).toBe(2);
   });
   it('UT-1867 勝者なしの格子は埋めない', () => {
     const winners = decideWinners(grid(3, 3), [source(0, around(10))]);
-    expect(winners[4]).toBe(0);
+    expect(winners.get(4)).toBe(0);
     const tie = decideWinners(grid(3, 3), [source(0, { ...around(10), 4: 5 }), source(1, { 4: 5 })]);
-    expect(tie[4]).toBe(0);
+    expect(tie.get(4)).toBe(0);
   });
   it('UT-1867 票が同数なら替えない(自分の 1 票を数える)', () => {
     // 1 × 3: 真ん中 B、左 A、右 C は票が 1:1:1 で同数。
     const winners = decideWinners(grid(3), [source(0, { 0: 5, 1: 1 }), source(1, { 1: 5 }), source(2, { 1: 1, 2: 5 })]);
-    expect([...winners]).toEqual([1, 2, 3]);
+    expect(dense(winners, 3)).toEqual([0, 2, 0]);
     // 左右とも A なら A が 2 票で B の 1 票より多く替わる。自分の 1 票を数えないと右の例と区別が付かない。
     const two = decideWinners(grid(3), [source(0, { 0: 5, 1: 1, 2: 5 }), source(1, { 1: 5 })]);
-    expect([...two]).toEqual([1, 1, 1]);
+    expect(dense(two, 3)).toEqual([0, 1, 0]);
     // 1 票だけの近傍は自分の 1 票と同数で替わらない。
     const one = decideWinners(grid(2), [source(0, { 0: 5, 1: 1 }), source(1, { 1: 5 })]);
-    expect([...one]).toEqual([1, 2]);
+    expect(dense(one, 2)).toEqual([0, 2]);
   });
   it('UT-1867 最多の票が 2 つのデータセットで割れたら替えない', () => {
     // 3 × 3 の真ん中 B。上の段は A、下の段は C で 3 票ずつ。左右は勝者なし(点 1 つ)。
     const winners = decideWinners(grid(3, 3), [source(0, { 0: 5, 1: 5, 2: 5, 4: 1 }), source(1, { 4: 5 }), source(2, { 6: 5, 7: 5, 8: 5, 4: 1 })]);
-    expect(winners[4]).toBe(2);
+    expect(winners.get(4)).toBe(2);
   });
   it('UT-1867 替えた値で次の格子を数えない', () => {
     // A B A B(両方の点がどの格子にもある)。番号 1 は A へ、番号 2 は B へ替わる。替えた値で数えると番号 2 は A のまま。
     const winners = decideWinners(grid(4), [source(0, { 0: 9, 1: 1, 2: 9, 3: 1 }), source(1, { 0: 1, 1: 9, 2: 1, 3: 9 })]);
-    expect([...winners]).toEqual([1, 1, 2, 2]);
+    expect(dense(winners, 4)).toEqual([1, 1, 2, 2]);
   });
   it('UT-1867 票は替える前の値で数える(1 回だけ)', () => {
     // 1 × 5: A A B B B … 左端の B(番号 2)は A 2 票・B 2 票(自分と右)で替わらない。番号 1 の A は A 2・B 1 で残る。順に更新すると結果が変わる並び。
     const winners = decideWinners(grid(4), [source(0, { 0: 5, 1: 5, 2: 1 }), source(1, { 1: 1, 2: 5, 3: 5 })]);
-    expect([...winners]).toEqual([1, 1, 2, 2]);
+    expect(dense(winners, 4)).toEqual([0, 1, 2, 0]);
     // 1 × 3: B A B の真ん中は替わるが、替わった値で両端が揺れない。
     const once = decideWinners(grid(3), [source(0, { 0: 1, 1: 5, 2: 1 }), source(1, { 0: 5, 1: 1, 2: 5 })]);
-    expect([...once]).toEqual([2, 2, 2]);
+    expect(dense(once, 3)).toEqual([2, 2, 2]);
+  });
+});
+
+describe('UT-1892 WinnerTable は載せた組だけを返し、中身を SharedArrayBuffer のまま渡せる', () => {
+  const pairs = Array.from({ length: 3000 }, (_, i) => [i * 65536 + 7, (i % 254) + 1] as const);
+  it('UT-1892 集合が完全に一致し、載っていない番号は 0。番号 0 と上限の番号も置ける', () => {
+    const table = WinnerTable.build([...pairs, [0, 9], [0xffff_fffd, 200]]);
+    expect(table.size).toBe(3002);
+    expect(entriesOf(table)).toEqual(new Map([...pairs, [0, 9], [0xffff_fffd, 200]]));
+    for (const [cell, winner] of pairs) expect(table.get(cell)).toBe(winner);
+    for (const cell of [1, 8, 65536, 0xffff_fffc]) expect(table.get(cell)).toBe(0);
+  });
+  it('UT-1892 中身から作り直せて、別のスレッドへ複製せずに渡せる', () => {
+    const table = WinnerTable.build(pairs);
+    expect(table.wire.keys.buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(table.wire.values.buffer).toBeInstanceOf(SharedArrayBuffer);
+    const again = new WinnerTable(structuredClone(table.wire));
+    expect(again.equals(table)).toBe(true);
+    expect(entriesOf(again)).toEqual(entriesOf(table));
+  });
+  it('UT-1892 equals は件数・番号・勝者の違いを見分ける', () => {
+    const base = WinnerTable.build([[1, 1], [2, 2]]);
+    expect(base.equals(WinnerTable.build([[2, 2], [1, 1]]))).toBe(true);
+    expect(base.equals(WinnerTable.build([[1, 1]]))).toBe(false);
+    expect(base.equals(WinnerTable.build([[1, 1], [3, 2]]))).toBe(false);
+    expect(base.equals(WinnerTable.build([[1, 1], [2, 3]]))).toBe(false);
+  });
+  it('UT-1892 SparseCounts・作業の表が広がっても 2^31 を超える番号の点数と勝者を保つ', () => {
+    const big = 2 ** 31 + 5;
+    const g: OverlapGrid = { origin: [0, 0, 0], interval: 1, dims: [65536, 65535, 1] };
+    const counts: Record<number, number> = {};
+    const others: Record<number, number> = {};
+    for (let i = 0; i < 3000; i++) {
+      counts[big + i * 3] = 10;
+      others[big + i * 3] = 4;
+    }
+    const winners = decideWinners(g, [source(0, counts), source(1, others)]);
+    expect(winners.size).toBe(3000);
+    expect(winners.get(big + 2999 * 3)).toBe(1);
+    expect(new SparseCounts(4).bytes).toBe(32);
+  });
+});
+
+describe('UT-1893 勝者でなくても格子の点数がしきい値以上のデータセットは残し、未満だけ消す', () => {
+  const survivorsOf = (t: WinnerTable, positions: readonly number[], cell: number) => positions.filter((p) => t.keeps(p, cell));
+  it('UT-1893 既定のしきい値', () => {
+    expect(OVERLAP_KEEP_POINTS).toBe(100);
+  });
+  it('UT-1893 ちょうど N は残し、N − 1 は消す。データセットと格子の組で決まる', () => {
+    // 格子 0: 30・20・19。格子 3: 30・5・25(位置 1 と 2 の可否が格子 0 と逆)。
+    const t = decideWinners(grid(10), [source(0, { 0: 30, 3: 30 }), source(1, { 0: 20, 3: 5 }), source(2, { 0: 19, 3: 25 })], 20);
+    expect(entriesOf(t)).toEqual(new Map([[0, 1], [3, 1]]));
+    expect(survivorsOf(t, [0, 1, 2], 0)).toEqual([1]);
+    expect(survivorsOf(t, [0, 1, 2], 3)).toEqual([2]);
+  });
+  it('UT-1893 全部の候補が残る格子は消す点が無いので載せず、勝者の点を大きくしない', () => {
+    const t = decideWinners(grid(1), [source(0, { 0: 30 }), source(1, { 0: 20 })], 20);
+    expect(t.size).toBe(0);
+    expect(t.keeps(1, 0)).toBe(false);
+  });
+  it('UT-1893 勝者なしの格子には組を置かない', () => {
+    const t = decideWinners(grid(1), [source(0, { 0: 30 }), source(1, { 0: 30 }), source(2, { 0: 2 })], 20);
+    expect([t.size, survivorsOf(t, [0, 1, 2], 0)]).toEqual([0, []]);
+  });
+  it('UT-1893 多数決で替わった後の勝者で決める', () => {
+    // 真ん中(番号 4)は位置 1 が 50 で最多だが周りが位置 0 なので位置 0 に替わる。位置 1 は N 以上なので残り、位置 2 は消える。
+    const around = Object.fromEntries([0, 1, 2, 3, 5, 6, 7, 8].map((i) => [i, 10]));
+    const t = decideWinners(grid(3, 3), [source(0, { ...around, 4: 21 }), source(1, { 4: 50 }), source(2, { 4: 3 })], 20);
+    expect(t.get(4)).toBe(1);
+    expect(survivorsOf(t, [0, 1, 2], 4)).toEqual([1]);
+  });
+  it('UT-1893 残す格子も中身として渡せて、equals が見分ける', () => {
+    const t = WinnerTable.build([[1, 1]], [[1, [1]], [2, [1]]]);
+    expect(t.wire.survivors.map((s) => s.position)).toEqual([1, 2]);
+    expect(t.wire.survivors[0]!.keys.buffer).toBeInstanceOf(SharedArrayBuffer);
+    const again = new WinnerTable(structuredClone(t.wire));
+    expect(again.equals(t)).toBe(true);
+    expect(survivorsOf(again, [0, 1, 2, 3], 1)).toEqual([1, 2]);
+    expect(t.equals(WinnerTable.build([[1, 1]], [[1, [1]]]))).toBe(false);
+    expect(t.equals(WinnerTable.build([[1, 1]], [[1, [1]], [3, [1]]]))).toBe(false);
+    expect(WinnerTable.build([[1, 1], [2, 1]], [[1, [1]]]).equals(WinnerTable.build([[1, 1], [2, 1]], [[1, [2]]]))).toBe(false);
   });
 });

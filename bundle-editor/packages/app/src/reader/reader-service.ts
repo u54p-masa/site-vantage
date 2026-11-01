@@ -23,6 +23,7 @@ import { readMapAssets, readMapYaml } from './map-assets.ts';
 import { MaskServiceHost, spawnMaskChild, type MaskSpawn } from './mask-service-host.ts';
 import { DepthLookup, isMarkerVisible } from './occlusion.ts';
 import { OverlapHost, spawnOverlapWorker, type OverlapHostOptions } from './overlap-host.ts';
+import { NO_OVERLAP_JUDGE } from './overlap-marks.ts';
 import { projectOpen, projectProbe, projectSave, type BundleIdentity } from './project-ops.ts';
 import { readThumbsCache, writeThumbsCache } from './thumbs-cache.ts';
 import { NvrCache } from './nvr-cache.ts';
@@ -224,7 +225,11 @@ export class ReaderService {
         return this.#panoDepth(state, (m.args as OpTypes['panoDepth']['args']).pano);
       case 'cloudNode': {
         const args = m.args as OpTypes['cloudNode']['args'];
-        return state.clouds.node(args.dataset, args.node);
+        return state.clouds.node(args.dataset, args.node, this.#overlap ?? NO_OVERLAP_JUDGE);
+      }
+      case 'overlapMarks': {
+        const args = m.args as OpTypes['overlapMarks']['args'];
+        return state.clouds.overlapMarks(args.dataset, args.node, this.#overlap ?? NO_OVERLAP_JUDGE);
       }
       case 'mapAssets': {
         const ds = state.bundle.datasets[(m.args as OpTypes['mapAssets']['args']).dataset];

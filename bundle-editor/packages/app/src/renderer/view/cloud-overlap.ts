@@ -1,48 +1,35 @@
-// 重なりの整理の描画側(機能設計 §2.32.4・§2.32.7・詳細設計 §4.73)。勝者の格子の引き方(CPU)とテクスチャ、同じ式の GLSL。
-import { Data3DTexture, NearestFilter, RedFormat, UnsignedByteType } from 'three';
-import { overlapCell, type OverlapGrid } from '../../shared/overlap-grid.ts';
+// 重なりの整理の描画側(機能設計 §2.32.4・詳細設計 §4.73)。読み取り側が点ごとに決めた印を頂点属性 aOverlap で受け、消す点と勝者の点の大きさを頂点シェーダで決める。
+import { BufferAttribute, type BufferGeometry } from 'three';
+import { OVERLAP_MARK } from '../../shared/overlap-grid.ts';
 
-/** 勝者の格子(0 = 勝者なし、それ以外 = データセットの位置 + 1)。 */
-export interface OverlapData {
-  readonly grid: OverlapGrid;
-  readonly winners: Uint8Array;
-}
+/** 印の頂点属性の名前。 */
+export const OVERLAP_ATTRIBUTE = 'aOverlap';
+/** ON の間、消す相手のいる格子で勝者の点を描く大きさの倍率(実画面で決めた値)。 */
+export const OVERLAP_WINNER_POINT_SCALE = 1.5;
 
-/** 点を出すか: 範囲の外・勝者なし・自分が勝者なら真。 */
-export function overlapKeeps(data: OverlapData, dataset: number, x: number, y: number, z: number): boolean {
-  const cell = overlapCell(data.grid, x, y, z);
-  if (cell < 0) return true;
-  const winner = data.winners[cell]!;
-  return winner === 0 || winner === dataset + 1;
-}
-
-/** 頂点シェーダの判定(overlapKeeps と同じ式)。world はサイト座標。 */
+/** 頂点シェーダの判定。OFF(uOverlapOn が偽)では印を見ない。 */
 export const OVERLAP_GLSL = `
 uniform bool uOverlapOn;
-uniform highp sampler3D uOverlapGrid;
-uniform vec3 uOverlapOrigin;
-uniform float uOverlapInterval;
-uniform ivec3 uOverlapDims;
-uniform int uOverlapSelf;
-bool overlapDrops(vec3 world) {
-  if (!uOverlapOn) return false;
-  ivec3 c = ivec3(floor((world - uOverlapOrigin) / uOverlapInterval));
-  if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uOverlapDims))) return false;
-  int winner = int(texelFetch(uOverlapGrid, c, 0).r * 255.0 + 0.5);
-  return winner != 0 && winner != uOverlapSelf;
+attribute float ${OVERLAP_ATTRIBUTE};
+bool overlapDrops() {
+  return uOverlapOn && ${OVERLAP_ATTRIBUTE} > ${OVERLAP_MARK.winner.toFixed(1)} + 0.5;
+}
+float overlapPointScale() {
+  return (uOverlapOn && ${OVERLAP_ATTRIBUTE} > ${OVERLAP_MARK.none.toFixed(1)} + 0.5) ? ${OVERLAP_WINNER_POINT_SCALE.toFixed(2)} : 1.0;
 }
 `;
 
-/** 勝者の格子の 3D テクスチャ(R8・NEAREST・mipmap なし)。 */
-export function createOverlapTexture(data: OverlapData): Data3DTexture {
-  const [nx, ny, nz] = data.grid.dims;
-  const texture = new Data3DTexture(data.winners, nx, ny, nz);
-  texture.format = RedFormat;
-  texture.type = UnsignedByteType;
-  texture.minFilter = NearestFilter;
-  texture.magFilter = NearestFilter;
-  texture.generateMipmaps = false;
-  texture.unpackAlignment = 1;
-  texture.needsUpdate = true;
-  return texture;
+/** ノードの印を当てる。null は全部 none(属性を外す)。同じ長さの属性があれば GPU のバッファを作り直さない。 */
+export function applyOverlapMarks(geometry: BufferGeometry, marks: Uint8Array | null): void {
+  if (marks === null) {
+    geometry.deleteAttribute(OVERLAP_ATTRIBUTE);
+    return;
+  }
+  const current = geometry.getAttribute(OVERLAP_ATTRIBUTE) as BufferAttribute | undefined;
+  if (current !== undefined && current.count === marks.length) {
+    (current.array as Uint8Array).set(marks);
+    current.needsUpdate = true;
+    return;
+  }
+  geometry.setAttribute(OVERLAP_ATTRIBUTE, new BufferAttribute(marks, 1));
 }

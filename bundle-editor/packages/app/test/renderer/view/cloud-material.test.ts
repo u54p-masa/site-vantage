@@ -9,7 +9,7 @@ const SHARED = ['uAdaptive', 'uFixedPx', 'uProjScale', 'uMinPx', 'uMaxPx', 'uPix
 describe('UT-761 点の材質はノードごとに作り、共有の uniform は全材質で同じ参照・点の間隔 s だけ材質ごとで、階の範囲の uniform を持たない', () => {
   it('UT-761 a・b', () => {
     const shared = createSharedUniforms();
-    const mats = [0.5, 0.25, 0.125].map((s) => createCloudMaterial(shared, s, [1, 1, 1], 0));
+    const mats = [0.5, 0.25, 0.125].map((s) => createCloudMaterial(shared, s, [1, 1, 1]));
     for (const name of SHARED) for (const m of mats) expect(m.uniforms[name]).toBe(shared[name]);
     expect(mats.map((m) => m.uniforms['uSpacing']!.value)).toEqual([0.5, 0.25, 0.125]);
     expect(new Set(mats.map((m) => m.vertexShader)).size).toBe(1);
@@ -28,7 +28,7 @@ describe('UT-761 点の材質はノードごとに作り、共有の uniform は
     for (const word of ['uZMin', 'uZMax', 'uClip']) expect(src).not.toContain(word);
     expect(src).toContain('float depth = uOrtho ? 1.0 : -mv.z;');
     expect(src).toContain('float px = uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;');
-    expect(src).toContain('gl_PointSize = px * uPixelRatio;');
+    expect(src).toContain('gl_PointSize = px * overlapPointScale() * uPixelRatio;');
     expect(CLOUD_VERTEX_SHADER).toContain(ADAPTIVE_POINT_PX_GLSL);
   });
 });
@@ -36,7 +36,7 @@ describe('UT-761 点の材質はノードごとに作り、共有の uniform は
 describe('UT-821 点の頂点シェーダはクロップが有効なとき箱の逆の変換を当てた 3 軸のどれかの絶対値が 1 を超える点を描かず、オルソでは奥行きを 1 にして投影の倍率を当てる', () => {
   it('UT-821 1・2. a・b 共有の uniform', () => {
     const shared = createSharedUniforms();
-    const mats = [createCloudMaterial(shared, 1, [1, 1, 1], 0), createCloudMaterial(shared, 0.5, [1, 1, 1], 0)];
+    const mats = [createCloudMaterial(shared, 1, [1, 1, 1]), createCloudMaterial(shared, 0.5, [1, 1, 1])];
     for (const name of ['uCrop', 'uCropInverse', 'uOrtho'] as const) for (const m of mats) expect(m.uniforms[name]).toBe(shared[name]);
     const before = [...mats];
     shared.uCrop.value = true;
@@ -68,8 +68,8 @@ describe('UT-1031 点の色の選び方は共有の uColorMode(既定 0 = カラ
   it('UT-1031 2 共有の uColorMode と材質ごとの uDatasetColor・強調の印の既定の値', () => {
     const shared = createSharedUniforms();
     expect(shared.uColorMode.value).toBe(0);
-    const a = createCloudMaterial(shared, 1, [0.1, 0.2, 0.3], 0);
-    const b = createCloudMaterial(shared, 1, [0.4, 0.5, 0.6], 0);
+    const a = createCloudMaterial(shared, 1, [0.1, 0.2, 0.3]);
+    const b = createCloudMaterial(shared, 1, [0.4, 0.5, 0.6]);
     expect(a.uniforms['uColorMode']).toBe(shared.uColorMode);
     expect(b.uniforms['uColorMode']).toBe(shared.uColorMode);
     expect(a.uniforms['uDatasetColor']).not.toBe(b.uniforms['uDatasetColor']);
@@ -103,7 +103,7 @@ describe('UT-1032 頂点シェーダは uColorMode が 1 で強調の印の無�
 
 describe('UT-1074 点群のプレビューの印 aPreview は無いノードで 0 と読み、2 の点を切り取りの空間の外へ置き、1 の点はデータセットの色でも頂点の色で描く', () => {
   it('UT-1074 1. 既定の値と原文', () => {
-    const material = createCloudMaterial(createSharedUniforms(), 1, [0, 0, 0], 0);
+    const material = createCloudMaterial(createSharedUniforms(), 1, [0, 0, 0]);
     expect((material.defaultAttributeValues as Record<string, number[]>)['aPreview']).toEqual([0]);
     const src = CLOUD_VERTEX_SHADER.replace(/\s+/g, ' ');
     expect(src).toContain('attribute float aPreview;');

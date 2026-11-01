@@ -1,10 +1,10 @@
 // 重なりの整理のキャッシュ `.overlap.bin`(機能設計 §2.32.8・詳細設計 §2.32)。読めないファイルは投げずに null を返す(呼び手は最初から数える)。
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { sameOverlapGrid, type OverlapGrid } from '../shared/overlap-grid.ts';
+import { sameOverlapGrid, widenOverlapGrid, type OverlapGrid } from '../shared/overlap-grid.ts';
 import { SparseCounts } from './overlap-counts.ts';
 
 const MAGIC = Buffer.from('BEOVLAP\n', 'latin1');
-export const OVERLAP_CACHE_VERSION = 1;
+export const OVERLAP_CACHE_VERSION = 2;
 
 /** bundle の識別(プロジェクトファイルの source と同じ 3 つ)。 */
 export interface OverlapSourceId {
@@ -25,6 +25,7 @@ export interface OverlapCacheValue {
 /** 読むときに合わせる値。 */
 export interface OverlapCacheExpected {
   readonly source: OverlapSourceId;
+  /** 計画した格子(ファイルはこれか、これを広げた格子)。 */
   readonly grid: OverlapGrid;
   readonly totalLevels: number;
   /** 候補のデータセットの位置(昇順)。 */
@@ -135,11 +136,14 @@ export function decodeOverlapCache(bytes: Uint8Array, expected: OverlapCacheExpe
     if (header.version !== OVERLAP_CACHE_VERSION) return null;
     const s = header.source;
     if (s.fileName !== expected.source.fileName || s.size !== expected.source.size || s.serial !== expected.source.serial) return null;
-    if (!sameOverlapGrid(header.grid, expected.grid) || header.totalLevels !== expected.totalLevels) return null;
+    // メモリが足りず広げた後の格子も、開くたびに同じ計画から辿れるなら受ける。
+    let grid = expected.grid;
+    while (grid.interval < header.grid.interval) grid = widenOverlapGrid(grid);
+    if (!sameOverlapGrid(header.grid, grid) || header.totalLevels !== expected.totalLevels) return null;
     if (!Number.isInteger(header.level) || header.level < -1 || header.level >= header.totalLevels) return null;
     const positions = header.datasets.map((d) => d.position);
     if (positions.length !== expected.positions.length || positions.some((p, i) => p !== expected.positions[i])) return null;
-    const [nx, ny, nz] = expected.grid.dims;
+    const [nx, ny, nz] = grid.dims;
     const datasets: { position: number; counts: SparseCounts }[] = [];
     for (const d of header.datasets) {
       const body = buffer.subarray(at, at + d.bytes);
@@ -150,7 +154,7 @@ export function decodeOverlapCache(bytes: Uint8Array, expected: OverlapCacheExpe
       datasets.push({ position: d.position, counts });
     }
     if (at !== buffer.length) return null;
-    return { source: header.source, grid: header.grid, level: header.level, totalLevels: header.totalLevels, datasets };
+    return { source: header.source, grid, level: header.level, totalLevels: header.totalLevels, datasets };
   } catch {
     return null;
   }

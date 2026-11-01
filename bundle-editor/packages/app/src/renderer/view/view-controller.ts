@@ -1095,7 +1095,7 @@ export class ViewController {
 
   /** 重なりの整理の結果と進み具合(§5.56)。 */
   #onOverlap(message: OverlapMessage): void {
-    if (message.winners !== null) this.#cloud.setOverlapData({ grid: message.grid, winners: message.winners });
+    this.#cloud.setOverlapGeneration(message.generation);
     this.#deps.overlap.progress.set(message.counting ? { done: message.levelsDone, total: message.levelsTotal } : null);
     this.#engine.requestRender();
   }

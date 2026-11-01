@@ -1,29 +1,31 @@
-// shared/overlap-grid.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1860〜UT-1862)。
+// shared/overlap-grid.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1860〜UT-1862・UT-1891)。
 import { describe, expect, it } from 'vitest';
-import { OVERLAP_MAX_AXIS, OVERLAP_MAX_CELLS, overlapCell, planOverlapGrid, sameOverlapGrid } from '../../src/shared/overlap-grid.ts';
+import { OVERLAP_BASE_INTERVAL_M, OVERLAP_MARK, OVERLAP_MAX_CELLS, overlapCell, planOverlapGrid, sameOverlapGrid, widenOverlapGrid, widenedCell } from '../../src/shared/overlap-grid.ts';
 
-describe('UT-1860 planOverlapGrid は全部の箱の外接箱を既定 0.2 m で覆い、箱が無ければ null', () => {
+describe('UT-1860 planOverlapGrid は全部の箱の外接箱を既定 0.1 m で覆い、箱が無ければ null', () => {
   it('UT-1860 外接箱・大きさ・無い', () => {
     expect(planOverlapGrid([])).toBeNull();
     const g = planOverlapGrid([{ min: [1, 2, 3], max: [2, 3, 4] }, { min: [0, 2.5, 3.5], max: [1.5, 4, 3.9] }])!;
     expect(g.origin).toEqual([0, 2, 3]);
-    expect(g.interval).toBe(0.2);
-    expect(g.dims).toEqual([11, 11, 6]);
+    expect(OVERLAP_BASE_INTERVAL_M).toBe(0.1);
+    expect(g.interval).toBe(0.1);
+    expect(g.dims).toEqual([21, 21, 11]);
     expect(planOverlapGrid([{ min: [5, 5, 5], max: [5, 5, 5] }])!.dims).toEqual([1, 1, 1]);
   });
 });
 
-describe('UT-1861 1 軸が 1024 を超える、または合計が 64 MB を超えると間隔を 2 倍ずつ広げ、実際の間隔を返す', () => {
+describe('UT-1861 合計が番号の上限を超えると間隔を 2 倍ずつ広げ、実際の間隔を返す。1 軸の上限は無い', () => {
   it('UT-1861 境界', () => {
-    expect([OVERLAP_MAX_AXIS, OVERLAP_MAX_CELLS]).toEqual([1024, 64_000_000]);
-    const axis = (extent: number, interval = 1) => planOverlapGrid([{ min: [0, 0, 0], max: [extent, 0, 0] }], interval)!;
-    expect([axis(1023).interval, axis(1023).dims[0]]).toEqual([1, 1024]);
-    expect([axis(1024).interval, axis(1024).dims[0]]).toEqual([2, 513]);
-    expect([axis(4096).interval, axis(4096).dims[0]]).toEqual([8, 513]);
-    // 合計: 400 × 400 × 400 = 64,000,000 ちょうどは広げない。401 × 400 × 400 は広げる。
-    const cube = (x: number) => planOverlapGrid([{ min: [0, 0, 0], max: [x, 399, 399] }], 1)!;
-    expect([cube(399).interval, cube(399).dims]).toEqual([1, [400, 400, 400]]);
-    expect([cube(400).interval, cube(400).dims]).toEqual([2, [201, 200, 200]]);
+    expect(OVERLAP_MAX_CELLS).toBe(2 ** 32 - 2);
+    const axis = (extent: number) => planOverlapGrid([{ min: [0, 0, 0], max: [extent, 0, 0] }], 1)!;
+    // 1 軸だけが長くても上限の内なら広げない。
+    expect([axis(1024).interval, axis(1024).dims[0]]).toEqual([1, 1025]);
+    expect([axis(OVERLAP_MAX_CELLS - 1).interval, axis(OVERLAP_MAX_CELLS - 1).dims[0]]).toEqual([1, OVERLAP_MAX_CELLS]);
+    expect([axis(OVERLAP_MAX_CELLS).interval, axis(OVERLAP_MAX_CELLS).dims[0]]).toEqual([2, OVERLAP_MAX_CELLS / 2 + 1]);
+    // 合計: 65536 × 65535 × 1 = 2^32 − 65536 は広げない。65536 × 65536 × 1 = 2^32 は広げる。
+    const plane = (x: number, y: number) => planOverlapGrid([{ min: [0, 0, 0], max: [x, y, 0] }], 1)!;
+    expect(plane(65535, 65534).interval).toBe(1);
+    expect(plane(65535, 65535).interval).toBe(2);
   });
 });
 
@@ -41,5 +43,32 @@ describe('UT-1862 overlapCell は floor で番号を求め、範囲の外は −
     expect(sameOverlapGrid(g, { ...g, interval: 1 })).toBe(false);
     expect(sameOverlapGrid(g, { ...g, origin: [1, 2, 4] })).toBe(false);
     expect(sameOverlapGrid(g, { ...g, dims: [4, 3, 3] })).toBe(false);
+  });
+});
+
+describe('UT-1891 widenOverlapGrid・widenedCell は同じ原点で 2 倍の間隔の番号へ写す', () => {
+  it('UT-1891 点の番号が直接求めた値と一致する(奇数の大きさ・番号 0・端)', () => {
+    const g = { origin: [1, -2, 0.5] as const, interval: 0.25, dims: [5, 4, 3] as const };
+    const w = widenOverlapGrid(g);
+    expect(w).toEqual({ origin: [1, -2, 0.5], interval: 0.5, dims: [3, 2, 2] });
+    const seen = new Set<number>();
+    for (let z = 0; z < 3; z++) for (let y = 0; y < 4; y++) for (let x = 0; x < 5; x++) {
+      const px = 1 + (x + 0.5) * 0.25;
+      const py = -2 + (y + 0.5) * 0.25;
+      const pz = 0.5 + (z + 0.5) * 0.25;
+      const cell = overlapCell(g, px, py, pz);
+      expect(widenedCell(g, cell)).toBe(overlapCell(w, px, py, pz));
+      seen.add(widenedCell(g, cell));
+    }
+    expect(seen).toEqual(new Set(Array.from({ length: 3 * 2 * 2 }, (_, i) => i)));
+  });
+  it('UT-1891 2^31 を超える番号でも桁を落とさない', () => {
+    const g = { origin: [0, 0, 0] as const, interval: 1, dims: [65536, 65535, 1] as const };
+    const cell = 65535 + 65534 * 65536;
+    expect(cell).toBeGreaterThan(2 ** 31);
+    expect(widenedCell(g, cell)).toBe(32767 + 32767 * 32768);
+  });
+  it('UT-1891 印の値の集合', () => {
+    expect(OVERLAP_MARK).toEqual({ none: 0, winner: 1, drop: 2 });
   });
 });

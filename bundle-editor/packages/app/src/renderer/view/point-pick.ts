@@ -3,6 +3,7 @@
 // (オルソは半径 6 px × 画面の 1 px の長さの円柱)に交わるものだけ(交わらないノードの点は読まない)。
 import { Matrix4, OrthographicCamera, Vector3, type PerspectiveCamera } from 'three';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
+import { OVERLAP_MARK } from '../../shared/overlap-grid.ts';
 import { cropContains, type CropInverse } from './crop-box.ts';
 
 /** 床の点を取る半径(画面の px)。 */
@@ -18,8 +19,8 @@ export interface PickNode {
   readonly positions: ArrayLike<number>;
   /** クロップの箱の逆の変換(箱の外の点は描いていないので拾わない。§4.34)。 */
   readonly crop?: CropInverse | null;
-  /** 重なりの整理で出す点か(サイト座標。無ければ全部出す。§4.73)。 */
-  readonly keep?: ((x: number, y: number, z: number) => boolean) | null;
+  /** 重なりの整理の点ごとの印(描いているものと同じ。無ければ全部出す。§4.73)。 */
+  readonly marks?: ArrayLike<number> | null;
 }
 
 /**
@@ -46,12 +47,12 @@ export function pickFloorPoint(nodes: readonly PickNode[], camera: PerspectiveCa
   for (const node of nodes) {
     if (!mayEnter(node.box)) continue;
     const crop = node.crop ?? null;
-    const keep = node.keep ?? null;
+    const marks = node.marks ?? null;
     const pos = node.positions;
     for (let i = 0; i + 2 < pos.length; i += 3) {
+      if (marks !== null && marks[i / 3] === OVERLAP_MARK.drop) continue;
       p.set((pos[i] as number) + node.offset[0], (pos[i + 1] as number) + node.offset[1], (pos[i + 2] as number) + node.offset[2]).applyMatrix4(node.matrix);
       if (crop !== null && !cropContains(crop, [p.x, p.y, p.z])) continue;
-      if (keep !== null && !keep(p.x, p.y, p.z)) continue;
       projected.copy(p).project(camera);
       if (projected.z < -1 || projected.z > 1) continue;
       const sx = ((projected.x + 1) / 2) * width;

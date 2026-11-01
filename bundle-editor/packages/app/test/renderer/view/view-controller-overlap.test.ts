@@ -9,15 +9,14 @@ import { equirectHarness, pano, summaryOf } from './equirect-harness.ts';
 
 vi.mock('../../../src/renderer/view/edit-icons.ts', () => ({ iconTexture: () => new Texture() }));
 
-const grid = { origin: [0, 0, 0] as const, interval: 1, dims: [1, 1, 1] as const };
-const message = (over: Partial<OverlapMessage> = {}): OverlapMessage => ({ t: 'overlap', grid, winners: new Uint8Array(1), levelsDone: 1, levelsTotal: 6, counting: true, ...over });
+const message = (over: Partial<OverlapMessage> = {}): OverlapMessage => ({ t: 'overlap', generation: 3, levelsDone: 1, levelsTotal: 6, counting: true, ...over });
 const summary = summaryOf([pano('P', [1, 0, 0, 0], 0)]);
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('UT-1887 ViewController は開いたら overlapStart を送り、通知で格子と進み具合を更新し、ON / OFF と消したデータセットを渡す', () => {
   it('UT-1887 開始と通知', async () => {
-    const data = vi.spyOn(CloudView.prototype, 'setOverlapData');
+    const data = vi.spyOn(CloudView.prototype, 'setOverlapGeneration');
     const h = equirectHarness({ summary });
     try {
       await h.open();
@@ -25,13 +24,11 @@ describe('UT-1887 ViewController は開いたら overlapStart を送り、通知
       expect(ops.filter((o) => o === 'overlapStart')).toHaveLength(1);
       expect(ops.indexOf('overlapStart')).toBeGreaterThan(ops.lastIndexOf('cloudPrepare'));
       expect(h.sent.filter((r) => r.op === 'overlapHidden')).toEqual([]);
-      const m = message();
-      await h.emit(m);
-      expect(data.mock.lastCall?.[0]).toEqual({ grid, winners: m.winners });
+      await h.emit(message());
+      expect(data.mock.lastCall).toEqual([3]);
       expect(h.overlap.progress()).toEqual({ done: 1, total: 6 });
-      data.mockClear();
-      await h.emit(message({ winners: null, levelsDone: 6, counting: false }));
-      expect(data).not.toHaveBeenCalled();
+      await h.emit(message({ generation: 4, levelsDone: 6, counting: false }));
+      expect(data.mock.lastCall).toEqual([4]);
       expect(h.overlap.progress()).toBeNull();
     } finally {
       h.dispose();
@@ -70,7 +67,7 @@ describe('UT-1887 ViewController は開いたら overlapStart を送り、通知
     }
   });
   it('UT-1887 閉じたら通知を受けず、進み具合を消す', async () => {
-    const data = vi.spyOn(CloudView.prototype, 'setOverlapData');
+    const data = vi.spyOn(CloudView.prototype, 'setOverlapGeneration');
     const h = equirectHarness({ summary });
     try {
       await h.open();

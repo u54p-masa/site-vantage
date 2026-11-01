@@ -1,10 +1,10 @@
-# test-unit.yml の分割パーツ(点群の重なりの整理。UT-1860〜UT-1890。帯は UT-1860〜UT-1899。UT-1884・UT-1889 は欠番)。
+# test-unit.yml の分割パーツ(点群の重なりの整理。UT-1860〜UT-1899。UT-1884・UT-1889 は欠番)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: WebGL は使わない。見た目は機能試験が持つ。reader/overlap-worker.ts は worker スレッドの入口(配線だけ)でカバレッジの分母に数えない。
 cases:
   - id: UT-1860
     type: blackbox
-    title: "planOverlapGrid は全部の箱の外接箱を既定 0.2 m で覆い、箱が無ければ null。siteBoxOf は 8 隅を変換した外接箱"
+    title: "planOverlapGrid は全部の箱の外接箱を既定 0.1 m で覆い、箱が無ければ null。siteBoxOf は 8 隅を変換した外接箱"
     origin: agent
     status: active
     priority: normal
@@ -13,10 +13,10 @@ cases:
     spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
     implemented: true
     input: "箱なし、2 つの箱、大きさ 0 の箱、回転と平行移動のある箱。"
-    expected: "null、原点は最小の角・間隔 0.2・大きさは floor(辺 ÷ 間隔) + 1、[1, 1, 1]、変換後の外接箱。"
+    expected: "null、原点は最小の角・間隔 0.1・大きさは floor(辺 ÷ 間隔) + 1、[1, 1, 1]、変換後の外接箱。"
   - id: UT-1861
     type: blackbox
-    title: "1 軸が 1024 を超える、または合計が 64 MB を超えると間隔を 2 倍ずつ広げ、実際の間隔を返す"
+    title: "合計が番号の上限(2^32 − 2)を超えると間隔を 2 倍ずつ広げ、実際の間隔を返す。1 軸の上限は無い"
     origin: agent
     status: active
     priority: normal
@@ -24,8 +24,8 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
     implemented: true
-    input: "1 軸 1024 と 1025 格子の境、4097 格子。400 × 400 × 400 ちょうどと 401 × 400 × 400。"
-    expected: "上限ちょうどは広げない。超えると 2 倍(4097 は 8 倍)。"
+    input: "1 軸だけの長い箱の上限ちょうどと超え、65536 × 65535 と 65536 × 65536 の面。"
+    expected: "上限ちょうどは広げない。超えると 2 倍。1 軸 1025 格子は広げない。"
   - id: UT-1862
     type: blackbox
     title: "overlapCell は floor で番号を求め範囲の外は −1。sameOverlapGrid は全項目を比べる"
@@ -60,8 +60,8 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
     implemented: true
-    input: "離れた格子に 10 対 9、5 対 6、5 対 5、2 対 1、3 対 無し。3 つ巴 5・5・6。"
-    expected: "勝者のある格子の集合が完全に一致する。3 ちょうどは勝者。同点の後の最多は勝つ。"
+    input: "離れた格子に 10 対 9、5 対 6、5 対 5、2 対 1、3 対 2、100 対 無し。3 つ巴 5・5・6。"
+    expected: "表の組が完全に一致する。3 ちょうどは勝者。候補が 1 つの格子は載らない。同点の後の最多は勝つ。"
   - id: UT-1865
     type: blackbox
     title: "候補から外したデータセットは数えず残りから選び直す"
@@ -72,8 +72,8 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
     implemented: true
-    input: "10 対 7 の格子で 2 つ・次点だけ・候補なし。"
-    expected: "順に 最多・次点・勝者なし。"
+    input: "10 対 7 対 4 の格子で 3 つ・上位を外した 2 つ・1 つ・候補なし。"
+    expected: "順に 最多・次点・表が空・表が空。"
   - id: UT-1866
     type: whitebox
     title: "LevelCoverage は今の段のノードが残る区画の格子を eligible にしない"
@@ -96,8 +96,8 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
     implemented: true
-    input: "周りが A の斑点(点あり・点なし)、勝者なし・同点の真ん中、票が同数、最多の票が割れる、1 票の近傍、A B A B の並び。"
-    expected: "点があれば周りへ替わる。点が無い・勝者なし・票が同数・割れるときは替わらない。自分に 1 票。A B A B は A A B B。"
+    input: "周りが A の斑点(点あり・点なし)、勝者なし・同点の真ん中、票が同数、最多の票が割れる、1 票の近傍、A B A B の並び。周りは候補が 1 つの格子。"
+    expected: "点があれば周りへ替わる。点が無い・勝者なし・票が同数・割れるときは替わらない。自分に 1 票。A B A B は A A B B。候補が 1 つの格子は票にだけ数え、表に載らない。"
   - id: UT-1868
     type: blackbox
     title: "全データセットについて段 d を終えてから段 d+1 へ進み、段の終わりごとに送る"
@@ -109,7 +109,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "段の数の違う 2 データセット。回転と平行移動のあるデータセット、範囲の外の点、点 0 のノード。"
-    expected: "読む順は段の昇順。通知の段・総数・counting の並びが一致する。変換後の格子で数え、外の点は数えず、点 0 は読まない。"
+    expected: "読む順は段の昇順。通知の段・総数・counting・表の有無の並びが一致する。変換後の格子で数え、外の点は数えず、点 0 は読まない。"
   - id: UT-1869
     type: whitebox
     title: "長い段では間隔おきに送り、終わった区画の格子だけ今の段まで数えた値で比べる"
@@ -121,7 +121,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "時計を差し替え、読むたびに進める。区画の違うノード、同じ区画の片方だけ数えた時点。"
-    expected: "途中の通知で終わった区画だけ替わる。片方だけ数えた区画は前の段までの値のまま。"
+    expected: "途中の通知で終わった区画だけ替わる。片方だけ数えた区画は前の段までの値のままで、勝者が変わらないので表を送らない。"
   - id: UT-1870
     type: blackbox
     title: "setHidden は読み直さず残りから選び直して送る"
@@ -132,7 +132,7 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
     implemented: true
-    input: "数え終えた後に [0]、[0, 1]、[] を順に渡す。"
+    input: "3 データセットを数え終えた後に [0]、[0, 1]、[] を順に渡す。"
     expected: "勝者が 次点・無し・最多 になり、読み出しの回数は増えない。"
   - id: UT-1871
     type: blackbox
@@ -144,7 +144,7 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
     implemented: true
-    input: "段 1 のノードで投げるデータセットと健全なデータセット。"
+    input: "段 1 のノードで投げるデータセットと健全な 2 データセット。"
     expected: "段 2 を読まない。勝者は健全な側。キャッシュのデータセットは健全な側だけ。"
   - id: UT-1872
     type: blackbox
@@ -180,7 +180,7 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
     implemented: true
-    input: "空・印・ヘッダ・版・識別 3 項目・格子 3 項目・段の数・段の範囲・データセットの並びと数・切れ・余り・crc32・本体の化け・点数 0・番号の範囲・昇順でない・件数の過不足。"
+    input: "空・印・ヘッダ・前の版・次の版・識別 3 項目・格子 3 項目・段の数・段の範囲・データセットの並びと数・切れ・余り・crc32・本体の化け・点数 0・番号の範囲・昇順でない・件数の過不足。"
     expected: "すべて null。足場そのものの正しいファイルは読める。"
   - id: UT-1875
     type: blackbox
@@ -192,7 +192,7 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
     implemented: true
-    input: "段 1 まで・全段のキャッシュ、壊れた・読めない・段の数が違うファイル。"
+    input: "2 データセットで段 1 まで・全段のキャッシュ、壊れた・読めない・段の数が違うファイル。"
     expected: "続きの段だけ読む。全段なら読まない。ほかは最初から読み、エラーにしない。"
   - id: UT-1876
     type: blackbox
@@ -229,7 +229,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/reader/overlap-host.test.ts
     implemented: true
     input: "実物の Worker の口だけを持つ偽物。データセット 254 と 255、準備の失敗、結果と保存の中継、エラー、止まらない worker。"
-    expected: "255 は警告だけ。失敗は外す。結果に格子を添える。落ちたら counting 偽。shutdown は stop を送って待ち、止まらなければ打ち切る。"
+    expected: "255 は警告だけ。失敗は外す。結果は世代と進み具合を送る。落ちたら counting 偽。shutdown は stop を送って待ち、止まらなければ打ち切る。"
   - id: UT-1879
     type: blackbox
     title: "op overlapStart・overlapHidden・overlapSave は開いた bundle で中継し、開く前は NOT_OPEN"
@@ -244,19 +244,19 @@ cases:
     expected: "NOT_OPEN。起こさず応える。材料と識別とキャッシュのパスを渡し、shutdown で止める。"
   - id: UT-1880
     type: blackbox
-    title: "overlapKeeps は範囲の外・勝者なし・自分が勝者なら真で、pickFloorPoint は偽の点を拾わない"
+    title: "pickFloorPoint は描いているものと同じ印で消している点を拾わない"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/view/cloud-overlap.ts・renderer/view/point-pick.ts"
+    target: "renderer/view/point-pick.ts"
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
-    input: "勝者なし・勝者・他の勝者・範囲の外。手前と奥の 2 点のノードに keep を添える。"
-    expected: "判定が一致する。手前を消すと奥を拾い、全部消すと null。"
+    input: "手前と奥の 2 点のノードに印(なし・none と drop・winner と drop・drop と winner・全部 drop)を添える。"
+    expected: "drop の点だけ飛ばす。手前を消すと奥を拾い、全部消すと null。印の位置は点の番号と一致する。"
   - id: UT-1881
     type: whitebox
-    title: "頂点シェーダは uOverlapOn のときだけ勝者でない点を切り取り、テクスチャは R8・NEAREST"
+    title: "頂点シェーダは uOverlapOn のときだけ印を見て、消す点を切り取り、勝者の点を大きく描く"
     origin: agent
     status: active
     priority: normal
@@ -264,11 +264,11 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
-    input: "シェーダの原文、作ったテクスチャ、共有の uniform、材質。"
-    expected: "判定の行がそろう。形式・型・フィルタが一致する。uniform の集合が完全に一致し、自分の番号は位置 + 1。"
+    input: "シェーダの原文、共有の uniform、材質。"
+    expected: "判定の行がそろう。3D テクスチャの語が無い。uniform の集合は uOverlapOn だけで全材質が同じ参照。印の無いノードは 0 として読む。"
   - id: UT-1882
     type: whitebox
-    title: "CloudView は ON かつ格子があるときだけ当て、大きさが同じならテクスチャを使い回し、reset で捨てる"
+    title: "CloudView は ON / OFF を uniform だけで替え、pickNodes は ON のときだけ印を添え、reset で問い直しを捨てる"
     origin: agent
     status: active
     priority: normal
@@ -276,8 +276,8 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
-    input: "ON / OFF と格子の有無の組、同じ大きさ・違う大きさの格子、reset、描いているノードの pickNodes。"
-    expected: "uOverlapOn は両方そろうときだけ真。使い回しと作り直しが一致する。keep は ON で格子があるときだけ。"
+    input: "ON / OFF、印のある・無いノード、問い合わせ中の reset。"
+    expected: "uOverlapOn は ON のときだけ真で、切り替えで要求を送らず印も消えない。marks は ON で印があるときだけ。reset の後の応答では何も問い直さない。"
   - id: UT-1883
     type: blackbox
     title: "既定 ON で localStorage に覚え、読めない・書けないときは今の値で続ける"
@@ -316,7 +316,7 @@ cases:
     expected: "なしは送らない。ありはパスを送る。失敗は知らせ。"
   - id: UT-1887
     type: blackbox
-    title: "ViewController は開いたら overlapStart を送り、通知で格子と進み具合を更新し、ON / OFF と消したデータセットを渡す"
+    title: "ViewController は開いたら overlapStart を送り、通知で世代と進み具合を更新し、ON / OFF と消したデータセットを渡す"
     origin: agent
     status: active
     priority: normal
@@ -324,8 +324,8 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
     implemented: true
-    input: "開く、通知(winners あり・null)、ON / OFF、消す、閉じる。"
-    expected: "overlapStart は点群の準備の後に 1 回。格子と進み具合が一致する。始める前の消す操作は送らない。閉じた後の通知は使わない。"
+    input: "開く、通知 2 回、ON / OFF、消す、閉じる。"
+    expected: "overlapStart は点群の準備の後に 1 回。世代と進み具合が一致する。始める前の消す操作は送らない。閉じた後の通知は使わない。"
   - id: UT-1888
     type: whitebox
     title: "ビューの欄のチェックボックスと進み具合と文言"
@@ -350,3 +350,111 @@ cases:
     implemented: true
     input: "通知を 2 回、間で解除。"
     expected: "1 回だけ受ける。"
+  - id: UT-1891
+    type: blackbox
+    title: "widenOverlapGrid・widenedCell は同じ原点で 2 倍の間隔の番号へ写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/overlap-grid.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
+    implemented: true
+    input: "奇数の大きさの格子の全格子の中心の点、2^31 を超える番号、印の値。"
+    expected: "点から直接求めた番号と一致し、広げた格子の番号を全部覆う。桁を落とさない。印の集合が完全に一致する。"
+  - id: UT-1892
+    type: blackbox
+    title: "WinnerTable は載せた組だけを返し、中身を SharedArrayBuffer のまま渡せる。作業の表は広がっても値を保つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-counts.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    implemented: true
+    input: "3,000 組と番号 0・上限の番号、structuredClone、件数・番号・勝者の違う表、2^31 を超える番号 3,000 件の勝者の決定。"
+    expected: "組が完全に一致し、ほかの番号は 0。作り直しても同じ。equals は違いを見分ける。広がった後の勝者も正しい。"
+  - id: UT-1893
+    type: blackbox
+    title: "勝者でなくても格子の点数がしきい値以上のデータセットは残し、未満だけ消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-counts.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    implemented: true
+    input: "既定のしきい値。格子ごとに N ちょうど・N − 1 の組が逆の 3 データセット、全部の候補が残る格子、同点の格子、多数決で替わる格子、残す格子の受け渡しと比較。"
+    expected: "既定は 100。ちょうど N は残し N − 1 は消す。全部残る格子は載らない。勝者なしは組を持たない。替わった後の勝者で決まる。組の違いを equals が見分ける。"
+  - id: UT-1894
+    type: blackbox
+    title: "勝者が前と同じなら表を送らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-engine.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    implemented: true
+    input: "候補が 1 つの bundle、数え終えた後の同じ候補・変わる候補の選び直し。"
+    expected: "候補が 1 つでは一度も送らない。同じなら null。変われば送る。"
+  - id: UT-1895
+    type: whitebox
+    title: "点数の表が上限を超えると間隔を 2 倍にしてまとめ直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-engine.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    implemented: true
+    input: "800 格子へばらまくノードと上限の内外、残りのノードがある段の途中、広げた後の保存と開き直し、上限 1 バイト。"
+    expected: "上限の内は広げない。点数は足し合わされ総数が保たれる。残りのノードの区画は比べない。通知とキャッシュの格子が広がる。1 格子になったら止まる。"
+  - id: UT-1896
+    type: blackbox
+    title: "OverlapHost は今の勝者の表と格子で点を判定し、cloudNode・overlapMarks が印と世代を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-host.ts・reader/overlap-marks.ts・reader/cloud-store.ts・reader/reader-service.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-host.test.ts
+    implemented: true
+    input: "表なし・同じ表の通知・表の通知・広がった格子・空の表。平行移動のあるデータセット。合成 bundle での op。"
+    expected: "世代は表が届いたときだけ進む。印は none・winner・drop が一致し、全部 none は null。データセットの変換と届いた格子で引く。空の表は点を読まない。"
+  - id: UT-1897
+    type: whitebox
+    title: "CloudView は勝者が更新されたら読み込み済みのノードの印を分けて問い直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-view.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "読み込みの応答の印と世代、読み込みの間に進んだ世代、ノード 7 個(2 個が描いている)、古い世代の応答、失敗の応答。"
+    expected: "世代が同じなら問い直さない。同時は上限まで、描いているノードから順に、全ノード 1 回ずつ。古い応答は当てて問い直す。失敗は飛ばして次へ進む。"
+  - id: UT-1898
+    type: blackbox
+    title: "applyOverlapMarks は印を 1 点 1 バイトの属性で当て、同じ長さなら作り直さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-overlap.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "null、印、同じ長さの印、違う長さの印、null。"
+    expected: "属性の無し・有り(uint8・1 成分・正規化なし)・同じ属性で版が 1 進む・作り直し・外す。"
+  - id: UT-1899
+    type: blackbox
+    title: "広げた格子のキャッシュは計画した格子から辿れるときだけ読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-cache.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
+    implemented: true
+    input: "1 回広げた格子、大きさ・原点の違い、2 のべき乗倍でない間隔、計画より細かい間隔。"
+    expected: "1 回広げた格子は読めて広げた格子を返す。ほかは null。"

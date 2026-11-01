@@ -1,7 +1,6 @@
 // 読み取りプロセスの口(MessagePort。詳細設計 §3.10・§3.13)。型の正はこのファイル。
 import type { Mask2d, ProjectExport, Volume, VolumePaint } from '@bundle-editor/core/geometry';
 import type { Box3 } from './node-box.ts';
-import type { OverlapGrid } from './overlap-grid.ts';
 import type { Vec3 } from './pano-geometry.ts';
 import type { BundleSummary, ProtocolError } from './summary.ts';
 
@@ -17,6 +16,7 @@ export const OPS = [
   'overlapStart',
   'overlapHidden',
   'overlapSave',
+  'overlapMarks',
   'thumbsRead',
   'thumbsSave',
   'prefetch',
@@ -118,6 +118,16 @@ export interface CloudNodeData {
   readonly positions: Float32Array;
   /** uint8 の RGB。 */
   readonly colors: Uint8Array;
+  /** 重なりの整理の点ごとの印を求めた勝者の表の世代。 */
+  readonly overlapGeneration: number;
+  /** 点ごとの印(OVERLAP_MARK の値)。全部 none なら null。 */
+  readonly overlapMarks: Uint8Array | null;
+}
+
+/** 読み込み済みのノードの重なりの整理の印。 */
+export interface CloudOverlapMarks {
+  readonly generation: number;
+  readonly marks: Uint8Array | null;
 }
 
 /** サイト地図のタイル(ノードの番号と png のバイト列)。 */
@@ -204,6 +214,8 @@ export interface OpTypes {
   overlapHidden: { args: { readonly datasets: readonly number[] }; value: undefined };
   /** プロジェクトファイルのパス → 隣の .overlap.bin へ書く。 */
   overlapSave: { args: { readonly projectPath: string }; value: undefined };
+  /** 読み込み済みのノードの印を今の勝者の表で求め直す。 */
+  overlapMarks: { args: { readonly dataset: number; readonly node: string }; value: CloudOverlapMarks };
   /** プロジェクトファイルのパス → 隣の .thumbs.bin の中身(無い・壊れた・合わないなら空。§2.33)。 */
   thumbsRead: { args: { readonly projectPath: string }; value: readonly ThumbEntry[] };
   /** プロジェクトファイルのパスと画像 → 隣の .thumbs.bin へ書く。 */
@@ -282,11 +294,10 @@ export interface MaskServiceMessage {
   readonly t: 'maskService';
   readonly state: MaskServiceState;
 }
-/** 重なりの整理の結果と進み具合(詳細設計 §2.32)。winners は前と同じなら null。 */
+/** 重なりの整理の結果と進み具合(詳細設計 §2.32)。勝者の表は読み取り側に残し、世代だけを知らせる。 */
 export interface OverlapMessage {
   readonly t: 'overlap';
-  readonly grid: OverlapGrid;
-  readonly winners: Uint8Array | null;
+  readonly generation: number;
   readonly levelsDone: number;
   readonly levelsTotal: number;
   readonly counting: boolean;

@@ -61,7 +61,7 @@ describe('UT-762 描いているノードが変わるたびに点の間隔を求
     view.update(camera, 200);
     const requests = sent.filter((m): m is RequestMessage<'cloudNode'> => m.t === 'req' && m.op === 'cloudNode');
     expect(requests.map((r) => r.args.node)).toEqual(['r', 'r0', 'r00']);
-    const data = { points: 1, positions: new Float32Array(3), colors: new Uint8Array(3) };
+    const data = { points: 1, positions: new Float32Array(3), colors: new Uint8Array(3), overlapGeneration: 0, overlapMarks: null };
     const points = (): Map<string, Points> => {
       const out = new Map<string, Points>();
       scene.traverse((o) => {
@@ -100,7 +100,7 @@ describe('UT-762 描いているノードが変わるたびに点の間隔を求
 });
 
 const prepared = (names: readonly string[]) => ({ box: { min: [0, 0, 0] as [number, number, number], max: [8, 8, 8] as [number, number, number] }, nodes: names.map((name) => ({ name, points: 1 })), colorDivisor: 1, spacing: 1 });
-const NODE_DATA = { points: 1, positions: new Float32Array(3), colors: new Uint8Array(3) };
+const NODE_DATA = { points: 1, positions: new Float32Array(3), colors: new Uint8Array(3), overlapGeneration: 0, overlapMarks: null };
 
 describe('UT-966 ノードの読み込みは同時に 16 まで、読み込んだノードは描くたびに 20 ずつ描ける印を付け、印の無いノードは描かず数えない', () => {
   it('UT-966 a〜d', async () => {

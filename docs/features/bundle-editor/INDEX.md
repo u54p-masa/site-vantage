@@ -23,7 +23,7 @@
 | | 　2.5. PLY (L146) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
 | | 　2.6. プロジェクトファイルのスキーマ (L155) | 8.1KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
 | | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L201) | 2.3KB | もの | 置き場 | 作る時 | 消す時 | |
-| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 26.2KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
+| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 26.3KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
 | | 　1.5. アプリのファイル構成 (L3) | 2.9KB |  |
 | | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.6KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
 | | 　1.7. アプリと既存コードの結合点 (L50) | 1.0KB | core: 公開 API と §3.8 で足す口と、幾何の入口(§1.9)だけを使う(§3.12 で… |
@@ -32,8 +32,8 @@
 | | 　2.10. アプリの一時作業領域 (L99) | 1.3KB | 点群の作業領域は、読み取りプロセスが最初の cloudPrepare で親フォルダ(メインが決めて … |
 | | 　3.8. core の公開 API に足すもの (L106) | 1.6KB | 名前 | 変更 | 責務 | |
 | | 　3.9. preload の口と ipc (L118) | 1.8KB | window に出す口の型 BundleEditorBridge とチャネル名(be: で始める)の… |
-| | 　3.10. 読み取りプロセスの口(MessagePort) (L136) | 5.9KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
-| | 　3.11. アプリの辞書 (L179) | 1.6KB | アプリの辞書 src/renderer/i18n/ja.json はアプリの文言だけを持つ。名前空間… |
+| | 　3.10. 読み取りプロセスの口(MessagePort) (L136) | 6.0KB | 型の正は shared/protocol.ts。読み取りプロセスは要求ごとにちょうど 1 回応答する… |
+| | 　3.11. アプリの辞書 (L180) | 1.6KB | アプリの辞書 src/renderer/i18n/ja.json はアプリの文言だけを持つ。名前空間… |
 | [detailed-design/03-interface.md](detailed-design/03-interface.md) | (全体) | 28.6KB | index.ts が値として export するのはこの表の 21 個だけで、表と index.ts… |
 | | 3. I/F 詳細設計(API / I/F ファイル) (L3) | 0.0KB |  |
 | | 　3.1. core の公開 API (L5) | 4.2KB |  |
@@ -249,11 +249,11 @@
 | | 　1.33. パノラマ表示での点群マスクの遮蔽で変えるファイル (L3) | 0.8KB |  |
 | | 　4.72. 地点の深度と判定 (L17) | 2.9KB | PanoDepthImage: { format, width, height, values: F… |
 | | 　5.55. 深度を受ける流れ (L35) | 0.6KB | 1. #afterEnter で #loadPanoDepth が panoDepth を優先度 m… |
-| [detailed-design/31-cloud-overlap-winner.md](detailed-design/31-cloud-overlap-winner.md) | (全体) | 7.8KB | 機能設計 §2.32 を受け持つ。 |
-| | 　1.34. 点群の重なりの整理で変えるファイル (L3) | 2.0KB |  |
-| | 　2.32. 重なりの整理のデータ (L29) | 0.9KB | OverlapGrid: { origin: Vec3, interval: number, dim… |
-| | 　4.73. 数えると勝者 (L37) | 3.7KB | planOverlapGrid(boxes, base): 外接箱から dims = 各軸 max(… |
-| | 　5.56. 数えの流れ (L57) | 0.8KB | 1. ViewController.#startBackground が通知を受け始め、overla… |
+| [detailed-design/31-cloud-overlap-winner.md](detailed-design/31-cloud-overlap-winner.md) | (全体) | 13.4KB | 機能設計 §2.32 を受け持つ。 |
+| | 　1.34. 点群の重なりの整理で変えるファイル (L3) | 2.3KB |  |
+| | 　2.32. 重なりの整理のデータ (L31) | 1.8KB | OverlapGrid: { origin: Vec3, interval: number, dim… |
+| | 　4.73. 数えると勝者 (L42) | 7.8KB | planOverlapGrid(boxes, base): 外接箱から dims = 各軸 max(… |
+| | 　5.56. 数えの流れ (L73) | 1.0KB | 1. ViewController.#startBackground が通知を受け始め、overla… |
 | [detailed-design/32-mask-thumbnails.md](detailed-design/32-mask-thumbnails.md) | (全体) | 7.4KB | 機能設計 §2.33・§2.6.1(全周の枠の見えている範囲)と REQ-46 を受け持つ。 |
 | | 　1.35. マスクのサムネイルなどで変えるファイル (L3) | 1.2KB |  |
 | | 　2.33. サムネイルのデータ (L20) | 0.7KB | ThumbEntry: { id, key, bytes }。bytes は JPEG。key は形… |
@@ -366,8 +366,8 @@
 | | 　2.30. 自由の点群マスク (L3) | 3.8KB |  |
 | [functional-design/19-pano-depth-occlusion.md](functional-design/19-pano-depth-occlusion.md) | (全体) | 2.3KB | 通常の見せ方のパノラマ表示で、点群マスクの面と辺のうち写っている物の裏にある部分を、地点の深度で見分… |
 | | 　2.31. パノラマ表示での点群マスクの遮蔽 (L3) | 2.0KB |  |
-| [functional-design/20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) | (全体) | 5.3KB | 点群表示で、複数のデータセットが重なる領域に最も密度の濃いデータセットの点だけを出す(REQ-45)… |
-| | 　2.32. 点群の重なりの整理 (L3) | 5.1KB |  |
+| [functional-design/20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) | (全体) | 6.8KB | 点群表示で、複数のデータセットが重なる領域に、最も密度の濃いデータセットと十分に濃いデータセットの点… |
+| | 　2.32. 点群の重なりの整理 (L3) | 6.6KB |  |
 | [functional-design/21-mask-thumbnails.md](functional-design/21-mask-thumbnails.md) | (全体) | 3.0KB | マスクの一覧(§2.22)の各行の左に、そのマスクの領域が分かる小さな画像を出す(REQ-47)。表… |
 | | 　2.33. マスクのサムネイル (L3) | 2.8KB |  |
 | [functional-design.md](functional-design.md) | (全体) | 4.5KB | feature: bundle-editor |
@@ -381,7 +381,7 @@
 | | 　2.2. 後続タスクで追記するもの (L31) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L35) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
 | | 3. 機能要件 (L42) | 10.9KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 40.2KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 40.6KB | REQ-15 デスクトップアプリの器 |
 | [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 25.5KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.5KB |  |
 | | 5. 受入基準 (L17) | 19.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
@@ -488,7 +488,7 @@
 | [test-unit/app-cloud-crop.yml](test-unit/app-cloud-crop.yml) | 定義 | 25 | UT-812 〜 UT-W281 |
 | [test-unit/app-cloud-dataset-visibility.yml](test-unit/app-cloud-dataset-visibility.yml) | 定義 | 14 | UT-995 〜 UT-1501 |
 | [test-unit/app-cloud-lod.yml](test-unit/app-cloud-lod.yml) | 定義 | 11 | UT-960 〜 UT-970 |
-| [test-unit/app-cloud-overlap-winner.yml](test-unit/app-cloud-overlap-winner.yml) | 定義 | 29 | UT-1860 〜 UT-1890 |
+| [test-unit/app-cloud-overlap-winner.yml](test-unit/app-cloud-overlap-winner.yml) | 定義 | 38 | UT-1860 〜 UT-1899 |
 | [test-unit/app-cloud-process-preview.yml](test-unit/app-cloud-process-preview.yml) | 定義 | 18 | UT-1060 〜 UT-1077 |
 | [test-unit/app-cloud-quality.yml](test-unit/app-cloud-quality.yml) | 定義 | 15 | UT-1520 〜 UT-1533 |
 | [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 21 | UT-800 〜 UT-W271 |
