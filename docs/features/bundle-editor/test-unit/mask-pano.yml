@@ -4,6 +4,7 @@
 # 姿勢は特に断らない限り sitePosition (0, 0, 0)・siteQuaternion [1, 0, 0, 0]。「柱 [x0,x1] × [y0,y1] z a〜b」はサイト座標の底面の矩形と高さ。設定は特に断らない限り既定(gaussian 1.0°・marginPx 2・toleranceM 0.1)。
 # 「対象」は pano-mask.ts が段・タイルごとに求める対象の画素、「広げる前」は 1 px 広げる前のもの。「当たり」はパノラマごとの当たったボリューム・マスクの id。
 # 期待の画素の集合は、試験の中で光線と箱・2D マスクの式を素朴に解いて作る(本体の geometry.ts・projection.ts を使わない)。
+# 近い柱の重ね表示の見込む面は UT-1940〜UT-1946(帯は UT-1940〜UT-1949。test-unit.yml の注記は上限のため帯を書き足していない)。
 cases:
   - id: UT-250
     type: blackbox
@@ -393,3 +394,87 @@ cases:
       段と深度の組: 割り切れる比(キューブ 1 面 128 / 16、正距円筒 192 × 96 / 64 × 32)と割り切れない比(キューブ 1 面 24 / 16、正距円筒 40 × 20 / 64 × 32)。全面・全画素で、表の faceSize × 面 + rows[y] + columns[x] と depthIndexOf を比べる。
     expected: |-
       1. どの組のどの画素でも同じ番号になる。
+  - id: UT-1940
+    type: blackbox
+    title: "見込む面は、柱に当たる視線をすべて内側に残し、当たらない視線の半分以上を外へ出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts silhouettePlanes"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: "カメラ (0, 0, 0) の外の柱 5 つ(回転した矩形の高い柱・凹の多角形の高い柱・カメラより下の低い柱・垂直の面・自由の面)と、キューブ 1 面 128 の全画素の方向。"
+    expected: "面は 3 つ以上で単位長さ。rayEntry が当たりを返す方向はどの面の外にも出ない。当たりは 1 つ以上あり、面の外に出る方向は全方向の半分を超える。"
+  - id: UT-1941
+    type: blackbox
+    title: "カメラが局所の外接箱の中(余裕 1 mm を含む)なら見込む面を返さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts silhouettePlanes"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: "2 m 角の柱で カメラが 柱の中・側面の 0.5 mm 外・2 mm 外・上面の 0.5 mm 上・2 mm 上。凹の多角形の柱で切り欠きの中(柱の外で凸包の中)。"
+    expected: "順に 空・空・空でない・空・空でない・空。"
+  - id: UT-1942
+    type: blackbox
+    title: "外接円が見込む面に入り得るかの境界"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts footprintMayEnterSilhouette"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: "面が無い、法線 (1, 0, 0) に 80° の中心、100° の中心で半径 9° と 11°、中心の長さ 37 倍、半径 90°、面 2 つのうち 1 つだけ外。"
+    expected: "順に 真・真・偽と真・同じ結果・真・偽。"
+  - id: UT-1943
+    type: whitebox
+    title: "見込む面で間引いても、見えの印は全画素を求めた定義どおりの印とビット単位で同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts computeVisibility・activeVolumes"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: "UT-1940 の柱ごと、全部とカメラを囲む柱・遠い柱・当たる画素の無い細い柱を同時に、細い柱だけ。キューブと正距円筒、乱数の深度、marginPx 0・τ 0 と marginPx 1・τ 0.05。"
+    expected: "返るボリュームの番号と見えの印が、円錐だけで全画素を求める素朴な計算と一致する。"
+  - id: UT-1944
+    type: whitebox
+    title: "カメラが外接球の中で柱の外なら、見えの段で画素ごとに判定するのは最上段の一部だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts computeVisibility"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: "外接球の円錐が全周になる高い柱と、カメラを囲む柱を、それぞれ単独で。onExamined の画素の合計を見る。"
+    expected: "高い柱は 0 より多く全画素の 1/2 未満(間引きの分岐を外すと全画素になって落ちる)。カメラを囲む柱は全画素。"
+  - id: UT-1945
+    type: whitebox
+    title: "見込む面で区画を飛ばしても、重ね表示の区分は素朴に求めた区分と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-session.ts classify"
+    design_ref: "detailed-design.md §4.15、detailed-design.md §3.12"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: "UT-1940 の柱ごとに、キューブと正距円筒の nvr(x = 1.8 m の壁の深度)で段 2 の精密な重ね表示を求める。"
+    expected: "矩形から読んだ (面, x, y, 区分) の集合が、全画素で rayEntry と素朴な見えの印から求めた集合と一致し、空でない。"
+  - id: UT-1946
+    type: blackbox
+    title: "区画の粗い格子の外接円も、範囲の全画素の方向を含む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "mask/pano-mask.ts pixelFootprint"
+    design_ref: "detailed-design.md §4.15"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: "目の一辺 BLOCK_FOOTPRINT_CELL_PX(16)で、キューブの面と正距円筒の極の近くの 32 画素四方の区画。"
+    expected: "区画の全画素の中心の方向と外接円の中心のなす角が半径以下。"

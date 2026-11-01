@@ -38,7 +38,10 @@ class FakeCanvas extends EventTarget {
   getBoundingClientRect(): Pick<DOMRect, 'left' | 'top' | 'width' | 'height'> {
     return { left: 0, top: 0, width: 0, height: 0 };
   }
-  setPointerCapture(): void {}
+  readonly captured: number[] = [];
+  setPointerCapture(id: number): void {
+    this.captured.push(id);
+  }
 }
 
 type FakeRenderer = Pick<WebGLRenderer, 'getPixelRatio' | 'setClearColor'> & { readonly domElement: FakeCanvas };
@@ -280,7 +283,23 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     pointer(type: string, x: number, y: number, button = 0, target: EventTarget = canvas): Event {
       const e = Object.assign(new Event(type, { cancelable: true }), { clientX: x, clientY: y, button, pointerId: 1, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, deltaY: 0 });
       target.dispatchEvent(e);
+      if (target === canvas && (type === 'pointerup' || type === 'pointercancel')) canvas.captured.length = 0;
       return e;
+    },
+    /** canvas の外へ出て放す(view-harness の releaseOutside と同じ順。捕まえていなければ canvas に放しが届かない)。 */
+    releaseOutside(x: number, y: number, button = 0): void {
+      const win = (globalThis as unknown as { window: EventTarget }).window;
+      if (canvas.captured.length === 0) {
+        h.pointer('pointerleave', x, y, button);
+        h.pointer('pointermove', x, y, button, win);
+        h.pointer('pointerup', x, y, button, win);
+        return;
+      }
+      h.pointer('pointermove', x, y, button);
+      h.pointer('pointermove', x, y, button, win);
+      h.pointer('pointerup', x, y, button);
+      h.pointer('pointerup', x, y, button, win);
+      h.pointer('pointerleave', x, y, button);
     },
     /** 押して to まで動かして離す(動きは window へも流す)。 */
     drag(button: number, from: readonly [number, number], to: readonly [number, number]): void {

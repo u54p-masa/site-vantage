@@ -103,6 +103,8 @@ packages/app/src/renderer/
 #### 4.32.2. 入力の受け方と割り当て
 
 - ポインタの入口は `ViewController` の canvas の capture 段の 1 か所で、`EditPointer` の振り分けの結果だけで行き先を決める。`CloudNavigator` は pointer の聞き手を canvas に付けない(ホイール・`contextmenu`・キーは自分で付ける)。`dblclick` も `ViewController` が `attachEdit` で 1 か所で受けて振り分ける(§4.35)。聞き手を分けると、矩形の道具が受けた押下で `OrbitControls` も動くかを聞き手の付けた順と伝播の止め方で決めることになり、§2.17 の優先の順と多角形の道具の 5 px を守れないため。
+- canvas で押したら、表示(パノラマ・正距円筒・点群)・行き先・ボタン・bundle の有無によらず、入口で `setPointerCapture` する。捕まえないと canvas の外で放したときに `pointerup` が canvas に届かず(window にだけ届く)、`#bindPointer` の押している途中と `EditPointer` の行き先が残って、マーカーの当たりが止まり、後の放しがクリックに数えられるため。左右の列の境目などのため描画面の外へ出る操作は多い。捕まえたまま外で放すと、Chromium は canvas に `pointerup` → window へ泡立ち → `lostpointercapture` → `pointerleave` の順に届ける。外で放しても動きが閾値を超えていればクリックに数えない。
+- 押している途中を覚える聞き手は、`pointerup` と一緒に `pointercancel` でも終える(`#bindPointer`・`attachLookControls`・`EquirectView.attachInput`。`#bindPointer` の取り消しはクリックに数えない)。
 - `EditPointer.down` は修飾キー(Shift・Ctrl(macOS は Cmd も)・Alt)を任意の引数で受ける。左ボタンの行き先は、Shift か Ctrl があれば視点の操作。なければ順に、選択中のマスクのハンドル(置いている途中でないとき)、矩形の道具(Alt があれば視点の操作)、多角形の道具、クロップのハンドル(選ぶ道具のとき。ハンドルの当たりは `hitsCropHandle`)、選ぶ道具。ほかのボタンは視点の操作。
 - 書き出し中(`readOnly`)は、編集の行き先(マスクのハンドル・置く道具・選ぶクリック)だけを外し、視点の操作とクロップのハンドルは受ける。
 - 視点の操作の種類は `cloud-gesture.ts` の `dragKind(ボタン, 修飾キー, control)` が決める: 左 → 一人称は見回し・オービットは注視点のオービット、Shift + 左と右 → 平行移動、Ctrl + 左と中 → 押した点のオービット。Ctrl が Shift に勝ち、Alt は見ない。

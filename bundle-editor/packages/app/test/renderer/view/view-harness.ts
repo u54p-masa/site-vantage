@@ -205,6 +205,22 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const pointer = (type: string, x: number, y: number, button = 0, mods: { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {}): void => {
     const e = Object.assign(new Event(type), { clientX: x, clientY: y, button, pointerId: 1, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...mods });
     canvas.dispatchEvent(e);
+    if (type === 'pointerup' || type === 'pointercancel') canvas.captured.length = 0;
+  };
+  /** canvas の外へ出て放す(実物の Chromium で測った順): 捕まえていれば canvas が動きと放しを受けて window へ泡立ち、その後に pointerleave。捕まえていなければ出た時に pointerleave で、放しは window だけに届く。 */
+  const releaseOutside = (x: number, y: number, button = 0): void => {
+    const toWindow = (type: string): void => void (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: y, button, pointerId: 1 }));
+    if (canvas.captured.length === 0) {
+      pointer('pointerleave', x, y, button);
+      toWindow('pointermove');
+      toWindow('pointerup');
+      return;
+    }
+    pointer('pointermove', x, y, button);
+    toWindow('pointermove');
+    pointer('pointerup', x, y, button);
+    toWindow('pointerup');
+    pointer('pointerleave', x, y, button);
   };
   return {
     controller,
@@ -283,6 +299,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
       controller.navigator.set(c);
     },
     pointer,
+    releaseOutside,
     /** 押して to まで動かして離す。 */
     drag(button: number, from: [number, number], to: [number, number], mods: { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {}) {
       pointer('pointerdown', from[0], from[1], button, mods);

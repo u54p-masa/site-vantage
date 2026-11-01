@@ -1280,6 +1280,10 @@ export class ViewController {
       const key = this.#markers.pick(this.#engine.camera, x, y);
       if (key !== null) this.moveTo(key);
     };
+    /** 取り消しは押している途中を終えるだけで、クリックに数えない。 */
+    const onCancel = (): void => {
+      down = null;
+    };
     /** 位置 (clientX, clientY) でマーカーの当たりを取り、強調・吹き出し・番号の並び・カーソルを更新する。 */
     const hoverAt = (clientX: number, clientY: number): void => {
       const [x, y] = ndc({ clientX, clientY });
@@ -1310,12 +1314,14 @@ export class ViewController {
     };
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onCancel);
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerleave', onLeave);
     this.#cleanup.push(() => {
       this.#rehover = () => undefined;
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
     });
@@ -1361,7 +1367,9 @@ export class ViewController {
       },
     });
     // ポインタの入口は capture 段のこの 1 か所(§4.32.2)。ハンドル・矩形の道具・クロップのハンドルの左ドラッグは見回しへ渡さない。
+    // canvas で押したらどの行き先でも捕まえる(外で放しても放しが canvas に届き、#bindPointer の押している途中と行き先を終えられる。§4.32.2)。
     const down = (e: PointerEvent): void => {
+      canvas.setPointerCapture(e.pointerId);
       if (this.#summary === null) return;
       shift = e.shiftKey;
       mods = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey };
@@ -1369,7 +1377,6 @@ export class ViewController {
       pointer.down(x, y, e.button, mods);
       const own = pointer.route === 'handle' || pointer.route === 'rect' || pointer.route === 'crop';
       if (own) e.stopImmediatePropagation();
-      if (own || this.#deps.nav.mode() === 'cloud') canvas.setPointerCapture(e.pointerId);
     };
     let shift = false;
     const move = (e: PointerEvent): void => {

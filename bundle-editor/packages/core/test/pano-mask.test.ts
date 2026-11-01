@@ -1,4 +1,4 @@
-// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80・UT-W200・UT-W201、
+// パノラマのマスク(詳細設計 §4.15・§5.9・§4.19。単体試験仕様 test-unit/mask-pano.yml の UT-251〜UT-258・UT-265・UT-W77・UT-W79・UT-W80・UT-1940〜UT-1946・UT-W200・UT-W201、
 // test-unit/mask-fill-voxel.yml の UT-896、test-unit/per-volume-settings.yml の UT-1103、test-unit/core-vertical-volume.yml の UT-1172)。
 // 期待の画素の集合は、試験の中で光線と箱・2D マスクの式を素朴に解いて作る(本体の geometry.ts・projection.ts を使わない)。
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -9,9 +9,15 @@ import {
   computeVisibility,
   depthIndexOf,
   depthLookup,
+  assumeBaseTile,
+  BLOCK_FOOTPRINT_CELL_PX,
   dilateVisible,
   footprintMayEnterCone,
   footprintMayEnterMask2d,
+  footprintMayEnterSilhouette,
+  levelOf,
+  openPanorama,
+  silhouettePlanes,
   isHidden,
   maskPanoramaWith,
   panoFillsOf,
@@ -533,6 +539,195 @@ describe('UT-W200 見えの印は、深度の画素が見えると決まった�
       expect(mixed).toBeGreaterThan(0);
     });
   }
+});
+
+// 近い柱の重ね表示の高速化(詳細設計 §4.15 の見込む面)。カメラが背の高い柱の外接球の中にあり、柱の外にいる形で確かめる。
+const NEAR_POSE: PanoPose = { sitePosition: [0, 0, 0], siteQuaternion: [0.9238795, 0.1, -0.2, 0.3] };
+const FLAT_FIELDS = { name: 'x', pointCloud: { method: 'cut' }, panorama: { method: 'blur' } };
+/** 見込む面を確かめる柱: 水平(回転した矩形・凹の多角形)・垂直・自由。どれもカメラ (0, 0, 0) の外で、頂点の凸包の外。 */
+const silhouetteVolumes = (): [string, PlannedVolume][] => {
+  const u = [Math.cos(0.5), Math.sin(0.5), 0];
+  const volumes = {
+    '回転した矩形の高い柱': { id: 'R', zBottom: -3, zTop: 0.5, shape: { type: 'rect', center: [1.5, 0.3], width: 1, depth: 1, rotationDeg: 30 } },
+    '凹の多角形の高い柱': { id: 'L', zBottom: -3, zTop: 0.5, shape: { type: 'polygon', points: [[1, -1], [2.5, -1], [2.5, 1], [2, 1], [2, -0.3], [1, -0.3]] } },
+    'カメラより下の低い柱': { id: 'B', zBottom: -3, zTop: -1, shape: { type: 'rect', center: [0.2, 0.1], width: 0.2, depth: 0.2, rotationDeg: 0 } },
+    '垂直の面': { id: 'V', zBottom: -0.1, zTop: 0.1, orientation: 'vertical', plane: { origin: [1, 0.5], headingDeg: 37 }, shape: { type: 'rect', center: [0, 0], width: 1.5, depth: 2.5, rotationDeg: 0 } },
+    '自由の面': { id: 'F', zBottom: -0.2, zTop: 0.2, orientation: 'free', plane: { origin: [-1, 1, 0], u, w: [0, 0, 1] }, shape: { type: 'rect', center: [0, 0], width: 1.2, depth: 2.4, rotationDeg: 10 } },
+  };
+  return Object.entries(volumes).map(([name, v]) => [name, normalizeVolume({ ...FLAT_FIELDS, ...v } as never) as PlannedVolume]);
+};
+const LEVEL_128 = levelGeometry('cubemap', 3, 64, 32);
+const eachDirection = (visit: (dir: readonly [number, number, number]) => void): void => {
+  for (let f = 0; f < 6; f++) {
+    for (let y = 0; y < LEVEL_128.height; y++) {
+      for (let x = 0; x < LEVEL_128.width; x++) visit(pixelDirection(LEVEL_128, f, x, y));
+    }
+  }
+};
+
+describe('UT-1940 見込む面は、柱に当たる視線をすべて内側に残し、当たらない視線の一部を外へ出す', () => {
+  it.each(silhouetteVolumes())('UT-1940 %s', (_name, volume) => {
+    const origin = NEAR_POSE.sitePosition;
+    const planes = silhouettePlanes(volume, origin);
+    expect(planes.length).toBeGreaterThanOrEqual(3);
+    planes.forEach((n) => expect(Math.hypot(n[0], n[1], n[2])).toBeCloseTo(1, 9));
+    let hits = 0;
+    let outside = 0;
+    eachDirection((dir) => {
+      const isOut = planes.some((n) => n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2] < 0);
+      if (rayEntry(volume, origin, dir) !== null) {
+        hits++;
+        if (isOut) expect.fail('当たる視線が見込む面の外に出た');
+      } else if (isOut) outside++;
+    });
+    expect(hits).toBeGreaterThan(0);
+    // 全 98,304 方向の半分以上を外へ出せる(間引きが働く)。
+    expect(outside).toBeGreaterThan(98304 / 2);
+  });
+});
+
+describe('UT-1941 カメラが局所の外接箱の中(余裕 1 mm を含む)なら見込む面を返さない', () => {
+  const box = normalizeVolume({ ...FLAT_FIELDS, id: 'B', zBottom: 0, zTop: 2, shape: { type: 'rect', center: [0, 0], width: 2, depth: 2, rotationDeg: 0 } } as never) as PlannedVolume;
+  const notch = normalizeVolume({ ...FLAT_FIELDS, id: 'L', zBottom: 0, zTop: 2, shape: { type: 'polygon', points: [[0, 0], [4, 0], [4, 4], [3, 4], [3, 1], [0, 1]] } } as never) as PlannedVolume;
+  const cases: [string, PlannedVolume, [number, number, number], boolean][] = [
+    ['柱の中', box, [0, 0, 1], true],
+    ['面の 0.5 mm 外', box, [1.0005, 0, 1], true],
+    ['面の 2 mm 外', box, [1.002, 0, 1], false],
+    ['上面の 0.5 mm 上', box, [0, 0, 2.0005], true],
+    ['上面の 2 mm 上', box, [0, 0, 2.002], false],
+    ['凹の多角形の切り欠きの中(柱の外で凸包の中)', notch, [1, 3, 1], true],
+  ];
+  it.each(cases)('UT-1941 %s', (_name, volume, origin, empty) => {
+    expect(silhouettePlanes(volume, origin).length === 0).toBe(empty);
+  });
+});
+
+describe('UT-1942 外接円が見込む面に入り得るかの境界', () => {
+  const planes: [number, number, number][] = [[1, 0, 0]];
+  const toward = (deg: number, scale = 1): [number, number, number] => [scale * Math.cos((deg * Math.PI) / 180), scale * Math.sin((deg * Math.PI) / 180), 0];
+  it('UT-1942 面が無ければ入り得る・面の内側は入り得る・半径が届かない外側は入り得ない・半径が届く外側は入り得る', () => {
+    expect(footprintMayEnterSilhouette([], [-1, 0, 0], 0)).toBe(true);
+    expect(footprintMayEnterSilhouette(planes, toward(80), 0)).toBe(true);
+    expect(footprintMayEnterSilhouette(planes, toward(100), (9 * Math.PI) / 180)).toBe(false);
+    expect(footprintMayEnterSilhouette(planes, toward(100), (11 * Math.PI) / 180)).toBe(true);
+  });
+  it('UT-1942 中心の長さに依らない・半径が 90° 以上なら真・面が 1 つでも外なら偽', () => {
+    expect(footprintMayEnterSilhouette(planes, toward(100, 37), (9 * Math.PI) / 180)).toBe(false);
+    expect(footprintMayEnterSilhouette(planes, toward(100, 37), (11 * Math.PI) / 180)).toBe(true);
+    expect(footprintMayEnterSilhouette(planes, [-1, 0, 0], Math.PI / 2)).toBe(true);
+    expect(footprintMayEnterSilhouette([[0, 1, 0], [1, 0, 0]], toward(135), 0.1)).toBe(false);
+  });
+});
+
+describe('UT-1943 見込む面で間引いても、見えの印は全画素を求めた定義どおりの印とビット単位で同じ', () => {
+  let seed = 23;
+  const random = (): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const noisyDepth = (geometry: DepthImage['geometry']): DepthImage => {
+    const values = new Uint32Array((geometry.format === 'equirect' ? 1 : 6) * geometry.width * geometry.height);
+    for (let n = 0; n < values.length; n++) values[n] = random() < 0.1 ? 0 : Math.floor(random() * 4000);
+    return { geometry, values };
+  };
+  const named = silhouetteVolumes();
+  const levels = [
+    { name: 'キューブ', top: LEVEL_128, depth: levelGeometry('cubemap', 0, 8, 4) },
+    { name: '正距円筒', top: levelGeometry('equirect', 3, 24, 24), depth: levelGeometry('equirect', 0, 8, 8) },
+  ];
+  for (const { name, top, depth: geometry } of levels) {
+    it(`UT-1943 ${name}: 柱ごとと全部同時、カメラを囲む柱・遠い柱・当たる画素の無い細い柱を混ぜて`, () => {
+      const around = plannedBoxVolume('Around', [-0.2, 0.2], [-0.2, 0.2], [-1, 1]) as unknown as PlannedVolume;
+      const far = plannedBoxVolume('Far', [10, 11], [10, 11], [5, 6]) as unknown as PlannedVolume;
+      const needle = plannedBoxVolume('Needle', [5, 5.0001], [0.0213, 0.0214], [-3, 3]) as unknown as PlannedVolume;
+      const sets = [...named.map(([, v]) => [v]), [...named.map(([, v]) => v), around, far, needle], [needle]];
+      for (const volumes of sets) {
+        const depth = noisyDepth(geometry);
+        for (const occlusion of [{ marginPx: 0, toleranceM: 0 }, { marginPx: 1, toleranceM: 0.05 }]) {
+          const got = computeVisibility(NEAR_POSE, volumes, occlusion, top, depth);
+          const want = naiveVisibility(NEAR_POSE, volumes, top, depth, occlusion.toleranceM, occlusion.marginPx);
+          expect(got.map((v) => v.index)).toEqual(want.map((v) => v.index));
+          got.forEach((v, i) => expect(Buffer.from(v.visible).equals(Buffer.from((want[i] as { visible: Uint8Array }).visible))).toBe(true));
+        }
+      }
+    });
+  }
+});
+
+describe('UT-1944 カメラが外接球の中で柱の外なら、見えの段で画素ごとに判定するのは最上段の一部だけ(近い柱の遅さの番人)', () => {
+  it('UT-1944 円錐は全周なのに、判定する画素は全画素の 1/2 未満。カメラを囲む柱の分は間引かない', () => {
+    const [, tall] = silhouetteVolumes()[0] as [string, PlannedVolume];
+    expect(sphereCone(tall.sphere, NEAR_POSE.sitePosition).all).toBe(true);
+    const depth: DepthImage = { geometry: levelGeometry('cubemap', 0, 8, 4), values: new Uint32Array(6 * 16 * 16).fill(10000) };
+    const examinedOf = (volumes: readonly PlannedVolume[]): number => {
+      let examined = 0;
+      computeVisibility(NEAR_POSE, volumes, { marginPx: 0, toleranceM: 0.1 }, LEVEL_128, depth, { onExamined: (_stage, pixels) => (examined += pixels) });
+      return examined;
+    };
+    const all = 6 * 128 * 128;
+    expect(examinedOf([tall])).toBeGreaterThan(0);
+    expect(examinedOf([tall])).toBeLessThan(all / 2);
+    expect(examinedOf([plannedBoxVolume('Around', [-0.2, 0.2], [-0.2, 0.2], [-1, 1]) as unknown as PlannedVolume])).toBe(all);
+  });
+});
+
+describe('UT-1945 見込む面で区画を飛ばしても、重ね表示の区分は素朴に求めた区分と同じ', () => {
+  const entry = 'd0/pano/00000.nvr';
+  const scene: SceneObject[] = [{ type: 'plane', axis: 'x', value: 1.8 }];
+  for (const format of ['cubemap', 'equirect'] as const) {
+    it.each(silhouetteVolumes())(`UT-1945 ${format} %s`, async (_name, volume) => {
+      const nvr = await makeMaskNvr({ format, depth: sceneDepth({ format, scene }) });
+      const occlusion = { marginPx: 1, toleranceM: 0.05 };
+      const session = await PanoramaMaskSession.open(nvr.bytes, format, entry, NEAR_POSE);
+      const result = await session.overlay([volume], occlusion, { level: 2, coarse: false });
+      const opened = await openPanorama(nvr.bytes, format, entry);
+      const base = await assumeBaseTile(opened.decoder, opened.format, opened.depth.geometry);
+      const top = levelOf(format, base, 3);
+      const geometry = levelOf(format, base, 2);
+      const visible = (naiveVisibility(NEAR_POSE, [volume], top, opened.depth, occlusion.toleranceM, occlusion.marginPx)[0] as { visible: Uint8Array }).visible;
+      const want: string[] = [];
+      for (let f = 0; f < (format === 'equirect' ? 1 : 6); f++) {
+        for (let y = 0; y < geometry.height; y++) {
+          for (let x = 0; x < geometry.width; x++) {
+            const dir = rotateByQuat(NEAR_POSE.siteQuaternion, pixelDirection(geometry, f, x, y));
+            if (rayEntry(volume, NEAR_POSE.sitePosition, dir) === null) continue;
+            want.push(`${f}:${x}:${y}:${visible[depthIndexOf(geometry, opened.depth.geometry, f, x, y)] === 0 ? 2 : 1}`);
+          }
+        }
+      }
+      const got: string[] = [];
+      for (const rect of (result.volumes[0] as (typeof result.volumes)[number]).rects) {
+        for (let y = 0; y < rect.height; y++) {
+          for (let x = 0; x < rect.width; x++) {
+            const c = rect.classes[y * rect.width + x] as number;
+            if (c !== 0) got.push(`${rect.face}:${rect.x + x}:${rect.y + y}:${c}`);
+          }
+        }
+      }
+      expect(want.length).toBeGreaterThan(0);
+      expect(got.sort()).toEqual(want.sort());
+    });
+  }
+});
+
+describe('UT-1946 区画の粗い格子の外接円も、範囲の全画素の方向を含む', () => {
+  const cases = [
+    { name: 'キューブの面', geometry: LEVEL_128, face: 3 },
+    { name: '正距円筒の極の近く', geometry: levelGeometry('equirect', 3, 24, 24), face: 0 },
+  ];
+  it.each(cases)('UT-1946 $name', ({ geometry, face }) => {
+    const block = 32;
+    expect(BLOCK_FOOTPRINT_CELL_PX).toBe(16);
+    const footprint = pixelFootprint(geometry, face, 0, 0, block, block, BLOCK_FOOTPRINT_CELL_PX);
+    const c = footprint.center;
+    for (let y = 0; y < block; y++) {
+      for (let x = 0; x < block; x++) {
+        const d = pixelDirection(geometry, face, x, y);
+        const cross = Math.hypot(c[1] * d[2] - c[2] * d[1], c[2] * d[0] - c[0] * d[2], c[0] * d[1] - c[1] * d[0]);
+        expect(Math.atan2(cross, c[0] * d[0] + c[1] * d[1] + c[2] * d[2])).toBeLessThanOrEqual(footprint.radius);
+      }
+    }
+  });
 });
 
 describe('UT-W201 段の画素 → 深度の画素の番号の表は、全画素で depthIndexOf と同じ番号を引く', () => {

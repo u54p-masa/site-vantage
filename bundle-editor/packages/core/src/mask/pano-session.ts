@@ -7,6 +7,7 @@ import { NVR_IMAGE_COUNT, slotOf, type NvrFormat } from '../nvr/layout.ts';
 import { inCone, rayEntry } from './geometry.ts';
 import {
   assumeBaseTile,
+  BLOCK_FOOTPRINT_CELL_PX,
   blurTile,
   panoFillColors,
   panoRanking,
@@ -15,11 +16,13 @@ import {
   decodeChecked,
   depthLookup,
   footprintMayEnterCone,
+  footprintMayEnterSilhouette,
   levelOf,
   openPanorama,
   pixelDirection,
   pixelFootprint,
   Restart,
+  silhouettePlanes,
   tileTargets,
   VISIBILITY_BLOCK,
   type BaseTile,
@@ -235,15 +238,18 @@ function classify(pose: PanoPose, geometry: LevelGeometry, depth: TargetStage['d
   const lookup = depthLookup(geometry, depth);
   // カメラを囲むボリュームはどの視線も当たる(rayEntry が 0。§4.15)ので、視線を求めずに全画素を当たりとする。
   const surrounding = cameraInside(v, pose.sitePosition);
+  // 見込む面の外の区画の画素はどれも視線が柱に当たらない(§4.15)ので、外接円で飛ばしても区分は同じ。
+  const planes = surrounding ? [] : silhouettePlanes(v.volume, pose.sitePosition);
   for (let f = 0; f < faceCount; f++) {
     const found: FaceBlocks = { face: f, blocks: [] };
     for (let by = 0; by < geometry.height; by += VISIBILITY_BLOCK) {
       for (let bx = 0; bx < geometry.width; bx += VISIBILITY_BLOCK) {
         const ex = Math.min(geometry.width, bx + VISIBILITY_BLOCK);
         const ey = Math.min(geometry.height, by + VISIBILITY_BLOCK);
-        if (!v.cone.all) {
-          const footprint = pixelFootprint(geometry, f, bx, by, ex, ey);
-          if (!footprintMayEnterCone(v.cone, rotateByQuat(pose.siteQuaternion, footprint.center), footprint.radius)) continue;
+        if (!v.cone.all || planes.length > 0) {
+          const footprint = pixelFootprint(geometry, f, bx, by, ex, ey, BLOCK_FOOTPRINT_CELL_PX);
+          const center = rotateByQuat(pose.siteQuaternion, footprint.center);
+          if (!footprintMayEnterCone(v.cone, center, footprint.radius) || !footprintMayEnterSilhouette(planes, center, footprint.radius)) continue;
         }
         const classes = classifyBlock(pose, geometry, lookup, v, surrounding, f, bx, by, ex, ey);
         if (classes !== null) found.blocks.push({ bx, by, w: ex - bx, h: ey - by, classes });

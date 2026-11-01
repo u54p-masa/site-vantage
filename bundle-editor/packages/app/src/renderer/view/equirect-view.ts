@@ -204,7 +204,9 @@ export class EquirectView {
         onChange(change);
       }
       if (e.target === element) {
-        this.setCursor(local(e));
+        // 押している間はポインタを捕まえるので(§4.32.2)、target が element でも窓の外のことがある。読み値に窓の外の緯度経度を出さない。
+        const [x, y] = local(e);
+        this.setCursor(x >= 0 && y >= 0 && x < this.#view.width && y < this.#view.height ? [x, y] : null);
         onCursor();
       }
     };
@@ -228,6 +230,7 @@ export class EquirectView {
     element.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     element.addEventListener('pointerleave', leave);
     element.addEventListener('wheel', wheel, { passive: false });
     element.addEventListener('contextmenu', menu);
@@ -235,6 +238,7 @@ export class EquirectView {
       element.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       element.removeEventListener('pointerleave', leave);
       element.removeEventListener('wheel', wheel);
       element.removeEventListener('contextmenu', menu);
