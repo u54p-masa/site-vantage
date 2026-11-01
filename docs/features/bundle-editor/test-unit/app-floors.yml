@@ -248,3 +248,15 @@ cases:
       1. a は選択 null・選択肢は空・表示中の階名 null・表示中の階 null。
       2. b の表示中の階名は順に F1・F2・F1、表示中の階は順に [F1]・[F2]・[F1]。
       3. c は moveTo を呼ばず、選択は F3。
+  - id: UT-1956
+    type: blackbox
+    title: "減衰の点の大きさは実寸の距離の反比例で、1〜48 px に挟む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/point-size.ts"
+    design_ref: "detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/point-size.test.ts
+    implemented: true
+    input: "投影の倍率 1000 で距離 3・6・1000・0.01。"
+    expected: "5・2.5・1・48 px。実寸は 0.015 m。"

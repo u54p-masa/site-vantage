@@ -3,6 +3,11 @@
 /** アダプティブで挟む px の下限と上限(CSS の px。画素比は別に掛ける)。 */
 export const ADAPTIVE_MIN_PX = 1;
 export const ADAPTIVE_MAX_PX = 8;
+/** 減衰の点の実寸(m)。画面の大きさは距離に反比例する。 */
+export const ATTENUATED_POINT_M = 0.015;
+/** 減衰で挟む px の下限と上限(近づいても画面を覆うほど大きくしない)。 */
+export const ATTENUATED_MIN_PX = 1;
+export const ATTENUATED_MAX_PX = 48;
 /** 奥行きの下限(0 で割らないため)。 */
 export const MIN_DEPTH = 1e-6;
 
@@ -19,6 +24,11 @@ export function orthoProjectionScale(heightPx: number, orthoHeight: number): num
 /** アダプティブの点の大きさ(px): s × 投影の倍率 ÷ 奥行きを下限と上限で挟む。 */
 export function adaptivePointPx(spacing: number, scale: number, depth: number, minPx = ADAPTIVE_MIN_PX, maxPx = ADAPTIVE_MAX_PX): number {
   return Math.min(maxPx, Math.max(minPx, (spacing * scale) / Math.max(depth, MIN_DEPTH)));
+}
+
+/** 減衰の点の大きさ(px): 実寸 × 投影の倍率 ÷ 奥行きを下限と上限で挟む(段によらない)。 */
+export function attenuatedPointPx(scale: number, depth: number): number {
+  return adaptivePointPx(ATTENUATED_POINT_M, scale, depth, ATTENUATED_MIN_PX, ATTENUATED_MAX_PX);
 }
 
 /** adaptivePointPx と同じ式の GLSL(cloud-material.ts の頂点のシェーダが使う)。 */

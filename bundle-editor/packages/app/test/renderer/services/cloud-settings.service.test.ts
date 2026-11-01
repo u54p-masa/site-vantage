@@ -5,8 +5,8 @@ import { CLOUD_DEPTH, CLOUD_MIN_NODE_PIXELS, CLOUD_QUALITY_PRESETS, CLOUD_RANGE,
 describe('UT-498 点の大きさは既定でアダプティブ・固定の px 2(固定の px は 1〜5)で固定 / アダプティブを選べ、表示点数の上限は既定 800 万で 8 つから選び、起動ごとに既定へ戻す', () => {
   it('UT-498 a〜d', () => {
     const a = new CloudSettings();
-    expect(a.sizeMode()).toBe('adaptive');
-    expect(new Set(a.pointSizeModes)).toEqual(new Set(['fixed', 'adaptive']));
+    expect(a.sizeMode()).toBe('attenuated');
+    expect(new Set(a.pointSizeModes)).toEqual(new Set(['fixed', 'attenuated', 'adaptive']));
     expect(a.pointSize()).toBe(2);
     expect(new Set(a.pointSizeOptions)).toEqual(new Set([1, 2, 3, 4, 5]));
     expect(a.budget()).toBe(8_000_000);
@@ -17,7 +17,7 @@ describe('UT-498 点の大きさは既定でアダプティブ・固定の px 2(
     a.setBudget(100_000_000);
     expect([a.sizeMode(), a.pointSize(), a.budget()]).toEqual(['fixed', 5, 100_000_000]);
     const b = new CloudSettings();
-    expect([b.sizeMode(), b.pointSize(), b.budget()]).toEqual(['adaptive', 2, 8_000_000]);
+    expect([b.sizeMode(), b.pointSize(), b.budget()]).toEqual(['attenuated', 2, 8_000_000]);
     // c. 選び口に無い値(範囲の外・間の値)は無視して今の値を保つ
     a.setSizeMode('auto');
     for (const size of [0, 6, 2.5]) a.setPointSize(size);

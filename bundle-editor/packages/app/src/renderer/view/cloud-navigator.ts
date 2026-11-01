@@ -310,7 +310,7 @@ export class CloudNavigator {
     this.#apply(wheelOrbit(cam, e.deltaY, add(ray.origin, [dir[0] * t, dir[1] * t, dir[2] * t])));
   }
 
-  /** Alt + ホイール: 上へ回す(deltaY < 0)と 1 px 大きく、下へ回すと 1 px 小さく(固定の 1〜5 px。アダプティブは何もしない)。 */
+  /** Alt + ホイール: 上へ回す(deltaY < 0)と 1 px 大きく、下へ回すと 1 px 小さく(固定の 1〜5 px。減衰とアダプティブは何もしない)。 */
   #pointSize(deltaY: number): void {
     const s = this.#deps.settings;
     if (s.sizeMode() !== 'fixed' || deltaY === 0) return;

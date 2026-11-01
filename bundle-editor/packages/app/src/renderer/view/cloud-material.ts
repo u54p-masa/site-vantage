@@ -5,7 +5,7 @@
 // 点群のプレビューの印 aPreview(§4.53。cloud-preview-apply.ts の PREVIEW_MARK)が 2 の点は描かず、1 の点(塗った点)はどちらでも頂点の色で描く。
 import { Color, Matrix4, ShaderMaterial, type IUniform } from 'three';
 import { OVERLAP_ATTRIBUTE, OVERLAP_GLSL } from './cloud-overlap.ts';
-import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from './point-size.ts';
+import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL, ATTENUATED_MAX_PX, ATTENUATED_MIN_PX, ATTENUATED_POINT_M } from './point-size.ts';
 
 /** 全ノードで共有する uniform。 */
 export interface SharedCloudUniforms {
@@ -17,6 +17,7 @@ export interface SharedCloudUniforms {
   readonly uOrtho: IUniform<boolean>;
   /** 点の大きさの別(真がアダプティブ)。 */
   readonly uAdaptive: IUniform<boolean>;
+  readonly uAttenuated: IUniform<boolean>;
   /** 固定の px。 */
   readonly uFixedPx: IUniform<number>;
   /** 投影の倍率(パースペクティブは H / (2 tan(θ / 2))、オルソは H ÷ orthoHeight)。 */
@@ -47,6 +48,7 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uCropInverse: { value: new Matrix4() },
     uOrtho: { value: false },
     uAdaptive: { value: false },
+    uAttenuated: { value: false },
     uFixedPx: { value: 2 },
     uProjScale: { value: 1 },
     uMinPx: { value: ADAPTIVE_MIN_PX },
@@ -62,6 +64,7 @@ uniform bool uCrop;
 uniform mat4 uCropInverse;
 uniform bool uOrtho;
 uniform bool uAdaptive;
+uniform bool uAttenuated;
 uniform float uFixedPx;
 uniform float uProjScale;
 uniform float uMinPx;
@@ -97,7 +100,7 @@ void main() {
   vec4 mv = viewMatrix * world;
   gl_Position = projectionMatrix * mv;
   float depth = uOrtho ? 1.0 : -mv.z;
-  float px = uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;
+  float px = uAttenuated ? adaptivePointPx(${ATTENUATED_POINT_M.toFixed(4)}, uProjScale, depth, ${ATTENUATED_MIN_PX.toFixed(1)}, ${ATTENUATED_MAX_PX.toFixed(1)}) : uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;
   gl_PointSize = px * overlapPointScale() * uPixelRatio;
   // データセットの色は単色(陰影なし)。強調の点とプレビューで塗った点は頂点の色のまま。
   vColor = (uColorMode == 1 && aHighlight < 0.5 && aPreview < 0.5) ? uDatasetColor : color;

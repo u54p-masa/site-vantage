@@ -62,3 +62,5 @@ flow: impl-first
 - **実施記録**
   - 単体試験(2026-10-31 / devcontainer): 対象 51 件 pass、カバレッジの補いの UT-W241〜243 も pass。新モジュールの分岐は shared/site-map.ts・point-size.ts・floors.ts・reader/site-map.ts・floor.service.ts が 100%、site-map-plan.ts 91.66%(目標 85%)。全テスト 140 ファイル 1,240 本・型検査・production ビルドは実装時に pass(実装者の報告)。
   - 画面の撮影(2026-10-31 / devcontainer の Electron・SwiftShader): temp/bundle-editor-repro-floors/。M6 は 10FL のサイト地図に地点 91/91 が載り、9FL を選ぶと点群が階の範囲で切れ、アダプティブで近い点が大きくなる。VLX はフロアセレクタが出ず(階 1 つ)、サイト地図は出るが地点と合わない(上の既知の問題)。地図を拡大するとタイルの継ぎ目に細い線が見える(未対処)。
+
+- 2026-11-01 ユーザー指示: 点の大きさに「減衰」を足して既定にした(実寸 1.5 cm、1〜48 px)。IVION 本体の式と大きさの値は未確認で、Potree 系の考え方(距離の反比例)に合わせ、実寸は kke の実画面で隙間が埋まる値を選んだ。

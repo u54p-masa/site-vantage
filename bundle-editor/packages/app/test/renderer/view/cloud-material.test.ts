@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CLOUD_COLOR_MODE, CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor } from '../../../src/renderer/view/cloud-material.ts';
 import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from '../../../src/renderer/view/point-size.ts';
 
-const SHARED = ['uAdaptive', 'uFixedPx', 'uProjScale', 'uMinPx', 'uMaxPx', 'uPixelRatio'] as const;
+const SHARED = ['uAdaptive', 'uAttenuated', 'uFixedPx', 'uProjScale', 'uMinPx', 'uMaxPx', 'uPixelRatio'] as const;
 
 describe('UT-761 点の材質はノードごとに作り、共有の uniform は全材質で同じ参照・点の間隔 s だけ材質ごとで、階の範囲の uniform を持たない', () => {
   it('UT-761 a・b', () => {
@@ -27,7 +27,8 @@ describe('UT-761 点の材質はノードごとに作り、共有の uniform は
     expect(src).toContain('vec4 world = modelMatrix * vec4(position, 1.0);');
     for (const word of ['uZMin', 'uZMax', 'uClip']) expect(src).not.toContain(word);
     expect(src).toContain('float depth = uOrtho ? 1.0 : -mv.z;');
-    expect(src).toContain('float px = uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;');
+    expect(src).toContain(': uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;');
+    expect(src).toContain('float px = uAttenuated ? adaptivePointPx(');
     expect(src).toContain('gl_PointSize = px * overlapPointScale() * uPixelRatio;');
     expect(CLOUD_VERTEX_SHADER).toContain(ADAPTIVE_POINT_PX_GLSL);
   });

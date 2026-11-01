@@ -86,6 +86,7 @@
     "qualityMinNode": "最小ノードサイズ (px)",
     "pointSizeOption": "{size} px",
     "sizeFixed": "固定",
+    "sizeAttenuated": "減衰",
     "sizeAdaptive": "アダプティブ",
     "budgetOption": "{count} 万点",
     "budgetOptionOku": "{count} 億点",
