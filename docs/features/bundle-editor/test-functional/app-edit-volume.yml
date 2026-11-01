@@ -100,7 +100,7 @@ cases:
       - "手順 2 で強さが 1.0、一覧の処理が「切り取り・モザイク」。入れた後の値が 2.3・2.3。手順 3 で強さが 5、入れた後が 13・13。"
       - "手順 4 で文字が #808080、枠の上端が見本の下端より下。押した後の文字が #6b5b4b。"
       - "手順 5 で値の行が空、1 行目の処理が「べた塗り・無し」、title が「点群: べた塗り #6b5b4b / パノラマ: 無し」。"
-      - "手順 6 でパノラマがモザイク・強さ 2.3。保存した V1 の panorama が {method: mosaic, strengthDeg: 2.3, fillColor: #808080}、pointCloud が {method: fill, strengthCm: 13, fillColor: #6b5b4b}。export が init のまま。"
+      - "手順 6 でパノラマがモザイク・強さ 2.3。保存した V1 の panorama が {method: mosaic, strengthDeg: 2.3}(使わない色は補わない)、pointCloud が {method: fill, strengthCm: 13, fillColor: #6b5b4b}。export が init のまま。"
     cleanup: "後片付け。"
 
   - id: FT-150

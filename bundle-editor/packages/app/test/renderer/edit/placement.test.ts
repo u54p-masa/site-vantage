@@ -294,3 +294,13 @@ describe('UT-878 続の多角形の置いている途中の図形は、経度の
     expect(draftFigure(build([[0, 0], [10, 50], [20, 10]]), [0, 0], 0).invalid).toBe(false);
   });
 });
+
+describe('UT-1966 ダブルクリックの 2 回目は同じ位置の頂点を足さない', () => {
+  it('UT-1966 同じ位置は足さず、閉じると 3 点', () => {
+    const draft = polygon('mask2d', [[10, 0], [20, 10], [10, 20]]);
+    const step = clickPolygon(draft, [10, 20], 100);
+    expect(step).toEqual({ kind: 'added', draft });
+    expect(closePolygon(draft)).toEqual({ kind: 'closed', points: [[10, 0], [20, 10], [10, 20]] });
+    expect(clickPolygon(draft, [11, 21], 100)).toMatchObject({ kind: 'added', draft: { points: [[10, 0], [20, 10], [10, 20], [11, 21]] } });
+  });
+});

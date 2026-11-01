@@ -174,6 +174,9 @@ function lonSpanTooWide(draft: PolygonDraft, a: Point2, b: Point2): boolean {
  */
 export function clickPolygon(draft: PolygonDraft, point: Point2, pxToFirst: number): PolygonStep {
   if (draft.points.length >= 3 && pxToFirst <= CLOSE_DISTANCE_PX) return closePolygon(draft);
+  // ダブルクリックの 2 回目は同じ位置に来る。頂点を重ねない。
+  const last = draft.points[draft.points.length - 1] as Point2;
+  if (Math.abs(point[0] - last[0]) < EPS && Math.abs(point[1] - last[1]) < EPS) return { kind: 'added', draft };
   if (draft.points.length >= MAX_POLYGON_POINTS) return { kind: 'rejected', reason: 'limit', draft };
   if (lonSpanTooWide(draft, draft.points[draft.points.length - 1] as Point2, point)) return { kind: 'rejected', reason: 'lonSpan', draft };
   const points = [...draft.points, point];

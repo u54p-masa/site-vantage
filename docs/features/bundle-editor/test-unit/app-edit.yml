@@ -645,3 +645,15 @@ cases:
     expected: |-
       1. a はどれも真。
       2. b はどれも偽。
+  - id: UT-1966
+    type: blackbox
+    title: "ダブルクリックの 2 回目は同じ位置の頂点を足さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/placement.ts"
+    design_ref: "detailed-design.md §4.26"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    implemented: true
+    input: "3 頂点の下書きに最後と同じ位置と別の位置をクリックする。"
+    expected: "同じ位置は足さず閉じると 3 点。別の位置は足す。"
