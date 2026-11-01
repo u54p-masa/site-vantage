@@ -1,7 +1,7 @@
 // 書き出し設定とボリュームの処理の既定値と解決、重なりの規則の順位(詳細設計 §1.9・§4.12)。
 // 幾何の入口(geometry.ts)からも出すので、Node の API・zod を値で辿らない。
 // 型は project/schema.ts から型だけを借りる(schema.ts は zod を値で読むため、値では辿らない)。
-import type { CloudProcess, ProjectExport, VolumePanorama, VolumePanoramaMethod, VolumePointCloud } from '../project/schema.ts';
+import type { CloudProcess, PanoramaMethod, ProjectExport, VolumePanorama, VolumePanoramaMethod, VolumePointCloud } from '../project/schema.ts';
 import type { CloudProcessValues, ExportSettings, PanoramaProcess, Rgb8 } from './types.ts';
 
 /** 強さ(視角の度)の上限。 */
@@ -46,7 +46,7 @@ export function resolveExportSettings(value: ProjectExport): ExportSettings {
   };
 }
 
-/** ボリュームのパノラマへの処理を既定値で埋める(機能設計 §3.7)。strengthDeg を省いたら方式ごとの既定、fillColor は #808080。色は小文字。 */
+/** ボリューム・2D マスクのパノラマへの処理を既定値で埋める(機能設計 §3.7)。strengthDeg を省いたら方式ごとの既定、fillColor は #808080。色は小文字。 */
 export function resolveVolumePanorama(value: Pick<VolumePanorama, 'method' | 'strengthDeg' | 'fillColor'>): PanoramaProcess {
   return {
     method: value.method,
@@ -64,18 +64,17 @@ export function resolveVolumePointCloud(value: Pick<VolumePointCloud, 'method' |
   };
 }
 
-/** 2D マスクに当てるパノラマへの処理(書き出し設定の値。fill の強さは方式ごとの既定で埋める)。 */
-export function mask2dPanorama(settings: ExportSettings): PanoramaProcess {
-  const { method, strengthDeg, fillColor } = settings.panorama;
-  return { method, strengthDeg: strengthDeg ?? defaultStrengthDeg(method), fillColor };
+/** 新しく置くマスク(3D ボリューム・2D マスク)のパノラマへの処理の既定(機能設計 §2.18)。固定の値で、プロジェクトの export を見ない。 */
+export function newMaskPanorama(): PanoramaProcess & { readonly method: PanoramaMethod } {
+  const { method, fillColor } = EXPORT_DEFAULTS.panorama;
+  return { method, strengthDeg: defaultStrengthDeg(method), fillColor };
 }
 
-/** 新しく置くボリュームの処理の既定(機能設計 §2.18): パノラマは書き出し設定の 3 つの値、点群は切り取りで強さと色は書き出し設定の値。 */
-export function newVolumeProcesses(value: ProjectExport): { readonly panorama: PanoramaProcess; readonly pointCloud: CloudProcessValues } {
-  const settings = resolveExportSettings(value);
+/** 新しく置くボリュームの処理の既定(機能設計 §2.18): パノラマは newMaskPanorama、点群は切り取りで強さ 5 cm・色は #808080(固定)。 */
+export function newVolumeProcesses(): { readonly panorama: PanoramaProcess; readonly pointCloud: CloudProcessValues } {
   return {
-    panorama: mask2dPanorama(settings),
-    pointCloud: { method: 'cut', strengthCm: settings.pointCloud.strengthCm, fillColor: settings.pointCloud.fillColor },
+    panorama: newMaskPanorama(),
+    pointCloud: { method: 'cut', strengthCm: EXPORT_DEFAULTS.pointCloud.strengthCm, fillColor: EXPORT_DEFAULTS.pointCloud.fillColor },
   };
 }
 

@@ -45,7 +45,7 @@ export interface Prism {
 
 // ---- 書き出し設定(詳細設計 §2.6・§4.12) ----
 
-/** 既定値で埋めた書き出し設定。レポートの settings と同じ形(詳細設計 §3.6)。 */
+/** 既定値で埋めた書き出し設定。書き出しで使うのは occlusion だけ(panorama・pointCloud は読み替えの元。詳細設計 §2.6)。 */
 export interface ExportSettings {
   readonly panorama: {
     readonly method: PanoramaMethod;
@@ -54,7 +54,6 @@ export interface ExportSettings {
     /** べた塗りの色(小文字の `#rrggbb` か `average`)。 */
     readonly fillColor: string;
   };
-  /** 新しく置くボリュームの点群への処理の既定(書き出しでは使わない)。 */
   readonly pointCloud: {
     /** 点群のぼかしの強さ(ボクセルの一辺の cm)。 */
     readonly strengthCm: number;
@@ -71,7 +70,7 @@ export interface ExportSettings {
 
 // ---- 既定値で埋めたボリュームの処理(詳細設計 §2.6・§4.12) ----
 
-/** 既定値で埋めたパノラマへの処理(ボリュームの panorama と、2D マスクに当てる書き出し設定)。レポートの volumes[].panorama と同じ形。 */
+/** 既定値で埋めたパノラマへの処理(ボリュームと 2D マスクの panorama)。レポートの volumes[].panorama・masks2d[].panorama と同じ形。 */
 export interface PanoramaProcess {
   readonly method: VolumePanoramaMethod;
   /** 視角の度(方式が使わないときも持つ)。 */
@@ -105,8 +104,14 @@ export interface PlannedVolume extends Prism {
   readonly sphere: Sphere;
 }
 
-/** 正規化した 2D マスク(cam_head の局所座標の方向。度)。 */
-export type PlannedMask2d =
+/** 正規化した 2D マスク(処理も既定値で埋める)。 */
+export type PlannedMask2d = PlannedMask2dShape & {
+  /** 既定値で埋めたパノラマへの処理。 */
+  readonly panorama: PanoramaProcess;
+};
+
+/** 正規化した 2D マスクの形(cam_head の局所座標の方向。度)。 */
+export type PlannedMask2dShape =
   | {
       readonly id: string;
       readonly type: 'rect';
@@ -137,13 +142,13 @@ export interface PanoMaskJob {
   readonly volumes: readonly PlannedVolume[];
   /** このパノラマを対象にする 2D マスク(プロジェクトの並び)。 */
   readonly masks2d: readonly PlannedMask2d[];
-  /** 2D マスクは settings.panorama で当てる。隠れは settings.occlusion。 */
+  /** 隠れは settings.occlusion(ボリューム・2D マスクの処理はそれぞれの panorama)。 */
   readonly settings: ExportSettings;
 }
 
 /** べた塗りを当てたマスクと塗った色(レポートの panoramas[].fills[])。 */
 export interface PanoFill {
-  /** ボリュームは 1 つ、2D マスクは当てた 2D マスクを並べる(2D マスクは 1 色)。 */
+  /** ボリュームは 1 つ、2D マスクは同じ色の設定の 2D マスクを並べる(組ごとに 1 色)。 */
   readonly ids: readonly string[];
   /** 塗った 8 ビットの色(平均色なら求めた色)。 */
   readonly rgb: Rgb8;
@@ -347,18 +352,28 @@ export interface ReportVolume {
   readonly color: Rgb8 | null;
 }
 
+export interface ReportMask2d {
+  readonly id: string;
+  /** 既定値で埋めたパノラマへの処理。 */
+  readonly panorama: PanoramaProcess;
+  /** 当たったパノラマの数(対象は 1 枚なので 0 か 1)。 */
+  readonly panoramas: number;
+}
+
 /** 書き出しのレポート(<名前>.report.json と export --json の中身)。キーの並びは §3.6 のとおり。 */
 export interface ExportReport {
-  readonly version: 2;
+  readonly version: 3;
   readonly source: { readonly fileName: string; readonly size: number; readonly serial: string };
   readonly project: { readonly fileName: string; readonly sha256: string };
   readonly output: { readonly fileName: string; readonly size: number };
-  readonly settings: ExportSettings;
+  /** マスク共通の設定(処理の値は volumes[]・masks2d[] に載る)。 */
+  readonly settings: Pick<ExportSettings, 'occlusion'>;
   /** 開始の時刻(ミリ秒までの UTC の ISO 8601)。 */
   readonly startedAt: string;
   readonly elapsedMs: number;
   readonly panoramas: readonly ReportPanorama[];
   readonly pointClouds: readonly ReportPointCloud[];
   readonly volumes: readonly ReportVolume[];
+  readonly masks2d: readonly ReportMask2d[];
   readonly warnings: readonly BundleWarning[];
 }

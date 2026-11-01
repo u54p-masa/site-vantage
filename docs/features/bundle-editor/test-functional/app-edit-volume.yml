@@ -8,33 +8,33 @@
 cases:
   # ── パノラマ表示の道具の行のぼかしの設定 ──
   - id: FT-145
-    title: 道具の行のぼかしの設定は書き出し設定の方式と強さを指し、強さは 0.1 に丸めて範囲の外と数でない値を拒み、変えると未保存になるが履歴には入らず、元へ戻すと未保存が下りる
+    title: 道具の行は選択中のマスクの方式と強さを指し、強さは 0.1 に丸めて範囲の外と数でない値を拒み、変えると未保存になって履歴に入り、何も選んでいなければ押せない
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.21.1, §2.24, §2.15, §3.8"
-    precondition: "手順 C で VLX サンプルをコピーする。"
+    design_ref: "functional-design.md §2.21.1, §2.24, §2.15, §3.7"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で 2D 全面 Mf を書く。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。blur-method-* の文字と aria-pressed、blur-strength-input の値、blur-strength-range の有無、ぼかしの設定の並びの title を読む。"
-      - "blur-method-mosaic を押す。aria-pressed・blur-strength-input・窓の題・undo の押せる状態を読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。blur-method-* の文字・disabled・aria-pressed、blur-strength-input の値と disabled、blur-strength-range の有無、設定の並びの title を読む。"
+      - "一覧の Mf を押し、blur-method-* の disabled を読む。blur-method-mosaic を押す。aria-pressed・blur-strength-input・窓の題・undo の押せる状態を読む。"
       - "blur-strength-input に 2.34・6・abc・0.05 を順に入れ、入れるたびに値を読む。blur-strength-range を右端までドラッグして離し、値を読む。"
-      - "手順 J で F1 を読む。blur-method-gaussian を押して窓の題を読み、blur-method-mosaic を押して窓の題を読む。"
+      - "手順 J で F1 を読む。undo を押して強さを読む。"
     expected:
-      - "手順 1 で文字が順に「ぼかす」「モザイク」「べた塗り」、押されているのが「ぼかす」、強さが 1.0、スライダーがある。title が「2D マスクと、これから置くボリュームのぼかし」。"
-      - "手順 2 で押されているのが「モザイク」、強さが 1.0。題の先頭に * が付き、undo が押せない。"
+      - "手順 1 で文字が順に「ぼかす」「モザイク」「べた塗り」で、どれも押せない。押されているのが「ぼかす」、強さが 1.0 で押せない。スライダーがある。title が「選択中のマスクのパノラマへの処理(マスクを選ぶと変えられます)」。"
+      - "手順 2 で押せるようになり、押されているのが「モザイク」、強さが 1.0。題の先頭に * が付き、undo が押せる。"
       - "手順 3 の値が順に 2.3・2.3・2.3・2.3、スライダーの後が 5.0。"
-      - "F1 の export.panorama が {method: mosaic, strengthDeg: 5.0}(fillColor は書かないか #808080)で volumes・masks2d が空。gaussian の後は * が付き、mosaic に戻すと * が消える。"
+      - "F1 の Mf の panorama が {method: mosaic, strengthDeg: 5.0}、export に panorama が無く、volumes が空。undo の後の強さが 2.3。"
     cleanup: "後片付け(test-functional.md §2.16)。"
 
   - id: FT-146
-    title: べた塗りの色を選ぶ枠は見本の上に 10 色と平均色を出し、Esc と外のクリックでは変えず、選ぶとその色でプレビューを作り直し、既定に戻すと fillColor を省く
+    title: べた塗りの色を選ぶ枠は見本の上に 10 色と平均色を出し、Esc と外のクリックでは変えず、選ぶとその色でプレビューを作り直し、既定に戻すと #808080 にする
     origin: agent
     status: active
     priority: normal
     design_ref: "functional-design.md §2.21.1, §2.21, §3.8"
     precondition: "手順 C で VLX サンプルをコピーする。手順 Q で 2D 全面 Mf を書く。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。blur-method-fill を押し、blur-fill-color の文字と blur-strength-input の有無を読む。toggle-preview を入れ、preview-busy が消えてから 5 秒待って S1 を採る。"
+      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。一覧の Mf を押す。blur-method-fill を押し、blur-fill-color の文字と blur-strength-input の有無を読む。toggle-preview を入れ、preview-busy が消えてから 5 秒待って S1 を採る。"
       - "blur-fill-color を押す。fill-color-picker の矩形と blur-fill-color の矩形、見本(fill-color-swatch-<i>)の data-color の並び、current の付いた見本、fill-color-other・fill-color-reset の有無を読む。Esc を押して枠の有無と値を読む。"
       - "もう一度押し、ビューの左上の隅をクリックして枠の有無と値を読む。"
       - "もう一度押し、data-color が #000000 の見本を押す。枠の有無と値を読み、preview-busy が消えてから 5 秒待って S2 を採る。"
@@ -44,7 +44,7 @@ cases:
       - "手順 2 で枠の下端が見本の上端より上。data-color が順に #808080・average・#000000・#ffffff・#404040・#c0c0c0・#e8e4dc・#b8a88a・#6b5b4b・#1f2a44 で、current が #808080 の見本だけに付く。「その他の色…」と「既定に戻す」がある。Esc の後に枠が無く、値が #808080。"
       - "手順 3 で枠が無く、値が #808080。"
       - "手順 4 で枠が無く、値が #000000。S2 の R_c の画素のうち 3 チャネルとも 0〜6 のものが 90 % 以上。"
-      - "手順 5 で値が「平均色」、既定に戻した後が #808080。保存したファイルの export.panorama が method fill を持ち、fillColor を持たない。"
+      - "手順 5 で値が「平均色」、既定に戻した後が #808080。保存したファイルの Mf の panorama が method fill・fillColor #808080。"
     cleanup: "後片付け。"
 
   - id: FT-147
@@ -104,21 +104,22 @@ cases:
     cleanup: "後片付け。"
 
   - id: FT-150
-    title: 新しく置くボリュームは道具の行のパノラマの設定と書き出し設定の点群の強さ・色を写し、厚みは 0.2 m で、後から設定を変えても置いたボリュームは変わらない
+    title: 新しく置くボリューム・2D マスクは固定の既定の処理を持ち、ファイルの export の値を見ず、厚みは 0.2 m で、道具の行で変えられ、ほかのマスクは変わらない
     origin: agent
     status: active
     priority: normal
     design_ref: "functional-design.md §2.18, §2.21.1, §3.8"
-    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で設定 {pointCloud: {strengthCm: 12, fillColor: #ffffff}} を書く。"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で設定 {pointCloud: {strengthCm: 12, fillColor: #ffffff}} と export に {panorama: {method: fill, fillColor: #000000}} を直接書く。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。段を待ち、blur-method-fill を押して blur-fill-color の枠で data-color が #000000 の見本を押す。"
-      - "点群を押して準備を待ち、手順 V で矩形のボリューム V を置く。attr-panorama・attr-pano-fill-color・attr-point-cloud を読む。attr-point-cloud を「ぼかす」にして強さを読み、「べた塗り」にして色を読む。"
-      - "パノラマを押し、blur-method-gaussian を押す。一覧の V を押して attr-panorama と色を読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。点群を押して準備を待ち、手順 V で矩形のボリューム V を置く。attr-panorama・強さ・attr-point-cloud を読む。attr-point-cloud を「ぼかす」にして強さを読み、「べた塗り」にして色を読む。"
+      - "パノラマを押す。V が選ばれたまま blur-method-fill を押して、attr-panorama を読む。"
+      - "手順 G の矩形 M を置く。attr-panorama・強さを読む。blur-method-mosaic を押す。一覧の V を押して attr-panorama を読む。"
       - "手順 J で保存して読む。"
     expected:
-      - "手順 2 でパノラマがべた塗り・#000000、点群が切り取り。ぼかすの強さが 12、べた塗りの色が #ffffff。"
-      - "手順 3 でパノラマがべた塗り・#000000 のまま。"
-      - "保存した V の panorama が method fill・fillColor #000000、pointCloud が {method: fill, strengthCm: 12, fillColor: #ffffff}、zTop − zBottom が 0.2(± 0.001)。export.panorama.method が gaussian。"
+      - "手順 1 でパノラマがぼかす・1.0、点群が切り取り。ぼかすの強さが 5、べた塗りの色が #808080。"
+      - "手順 2 で V のパノラマがべた塗り。"
+      - "手順 3 の M がぼかす・1.0。M をモザイクにしても V はべた塗りのまま。"
+      - "保存した V の panorama が method fill、pointCloud が {method: fill, strengthCm: 5, fillColor: #808080}、zTop − zBottom が 0.2(± 0.001)。M の panorama の method が mosaic。export が手順 Q で書いた値のまま。"
     cleanup: "後片付け。"
 
   - id: FT-151
@@ -209,7 +210,7 @@ cases:
 
   # ── 前の版のプロジェクトファイル ──
   - id: FT-155
-    title: 版 1 のプロジェクトファイルを開くと版 2 の形へ読み替えて警告と未保存の印を出し、ファイルは保存するまで変えず、保存で版 2 の形に書く
+    title: 版 1 のプロジェクトファイルを開くと今の形へ読み替えて警告と未保存の印を出し、ファイルは保存するまで変えず、保存で版 3 の形に書く
     origin: agent
     status: active
     priority: normal
@@ -222,7 +223,7 @@ cases:
     expected:
       - "警告の一覧に、前の版のプロジェクトファイルを読み替えた旨と「保存すると新しい形で書きます」が出る。題の先頭に * があり、プロジェクト名に ● があり、undo が押せない。処理が「べた塗り・モザイク」。"
       - "手順 2 でパノラマがモザイク・強さ 1.5、点群がべた塗り・#808080。SHA-256 が控えた値と同じ。"
-      - "保存したファイルの version が 2、V1 の panorama が {method: mosaic, strengthDeg: 1.5, fillColor: #808080}、pointCloud が {method: fill, strengthCm: 5, fillColor: #808080}、orientation が horizontal。export.pointCloud に color が無い。● が消える。"
+      - "保存したファイルの version が 3、V1 の panorama が {method: mosaic, strengthDeg: 1.5, fillColor: #808080}、pointCloud が {method: fill, strengthCm: 5, fillColor: #808080}、orientation が horizontal。export.pointCloud に color が無い。● が消える。"
     cleanup: "後片付け。"
 
   # ── 道具の行と右下の欄の重なり ──
@@ -244,4 +245,21 @@ cases:
       - "集めた要素に、手順 2 では tool-select・tool-volumeRect・tool-volumePolygon・「垂直のボリューム」・toggle-highlight・toggle-cloud-preview が、手順 3 ではさらに cloud-process-cut|blur|mosaic|fill が、手順 4 では tool-select・tool-maskRect・tool-maskPolygon・toggle-preview・blur-method-gaussian|mosaic|fill がある。"
       - "手順 Z のすべての回で、view-corner の矩形の左端が view-canvas の左端以上・右端が view-canvas の右端以下で、be-edit-toolbar の矩形と view-corner の矩形が重ならない。"
       - "手順 2 の各回で選ばれた道具が「矩形のボリューム」、checked が押すたびに反転する。手順 3 の各回で押されているのが cloud-process-blur だけ。手順 4 の各回で選ばれた道具が「矩形の 2D マスク」。"
+    cleanup: "後片付け。"
+
+  - id: FT-192
+    title: 2D マスクを選ぶと属性の欄で方式・強さ・色を変えられ、選択肢に「無し」は無く、変更は取り消せて、プレビューと一覧の表記がそのマスクの値になる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.23, §2.21, §2.22, §2.24"
+    precondition: "手順 C で VLX サンプルをコピーする。手順 Q で今の地点の 2D 矩形 M1 を書く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。toggle-preview を入れ、一覧の M1 を押す。attr-panorama の選択肢と値、attr-pano-strength-input の値、attr-point-cloud の有無、一覧の処理とツールチップを読む。"
+      - "attr-panorama を「べた塗り」にする。attr-pano-fill-color を押して data-color が #000000 の見本を押し、preview-busy が消えてから 5 秒待って撮る。一覧の処理とツールチップ・道具の行の押された方式を読む。"
+      - "undo を 2 回押す。attr-panorama と一覧の処理を読み、preview-busy が消えてから 5 秒待って撮る。"
+    expected:
+      - "手順 1 で選択肢が順に「ぼかす」「モザイク」「べた塗り」、値がぼかす・1.0。attr-point-cloud が無い。一覧の処理が「ぼかす」、ツールチップの 1 行目が「パノラマ: ぼかす 1.0°」。"
+      - "手順 2 で M1 の範囲の内側が黒く写る。一覧の処理が「べた塗り」、ツールチップの 1 行目が「パノラマ: べた塗り #000000」。道具の行の押された方式が「べた塗り」。"
+      - "手順 3 でぼかすに戻り、一覧の処理が「ぼかす」で、黒い範囲が無くなる。"
     cleanup: "後片付け。"

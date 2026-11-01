@@ -104,7 +104,7 @@ describe('UT-183 export と init は完了を表示して 0 で終わる', () =>
     expect(code).toBe(0);
     expect(stdout.text).toBe(readFileSync(join(dir.path, 'out-json.report.json'), 'utf8'));
     expect(stdout.text.endsWith('}\n')).toBe(true);
-    expect((JSON.parse(stdout.text) as { version: number }).version).toBe(2);
+    expect((JSON.parse(stdout.text) as { version: number }).version).toBe(3);
   });
 
   it('UT-183 補 export の識別の大きさの違いは警告を標準エラーへ出して 0(--json でも標準出力は JSON だけ)', async () => {
@@ -136,11 +136,11 @@ function handResult(): ExportResult {
   const volume = { orientation: 'horizontal' as const, panoramas: 0, removedPoints: 0, paintedPoints: 0, removedPlyVertices: 0, paintedPlyVertices: 0 };
   return {
     report: {
-      version: 2,
+      version: 3,
       source: { fileName: 'in.bundle', size: 1, serial: '123' },
       project: { fileName: 'p.mask.json', sha256: '0'.repeat(64) },
       output: { fileName: 'out.bundle', size: 1234 },
-      settings: { panorama: { method: 'gaussian', strengthDeg: 0.5, fillColor: 'average' }, pointCloud: { strengthCm: 5, fillColor: '#808080' }, occlusion: { marginPx: 2, toleranceM: 0.1 } },
+      settings: { occlusion: { marginPx: 2, toleranceM: 0.1 } },
       startedAt: '2026-10-29T00:00:00.000Z',
       elapsedMs: 1500,
       panoramas: [
@@ -191,6 +191,10 @@ function handResult(): ExportResult {
           pointCloud: { method: 'mosaic', strengthCm: 30, fillColor: 'average' },
           color: null,
         },
+      ],
+      masks2d: [
+        { id: 'M1', panorama: { method: 'gaussian', strengthDeg: 0.5, fillColor: '#808080' }, panoramas: 1 },
+        { id: 'M2', panorama: { method: 'fill', strengthDeg: 1, fillColor: 'average' }, panoramas: 0 },
       ],
       warnings: [],
     },
@@ -269,6 +273,25 @@ describe('UT-1108 export の表示のボリュームの行は、パノラマへ�
   });
 });
 
+describe('UT-1657 CLI の export は 2D マスクの表で id・処理・写ったパノラマの数を出し、2D マスクが無ければ表を出さない', () => {
+  it('UT-1657 1. 表の行', () => {
+    const lines = renderExport(handResult()).split('\n');
+    const at = lines.indexOf(t('export.masks2d'));
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]?.split(/ {2,}/).map((x) => x.trim())).toEqual([t('export.colId'), t('export.colPanoramaProcess'), t('export.colPanoramas')]);
+    expect(lines.slice(at + 2, at + 4).map((l) => l.split(/ {2,}/).map((x) => x.trim()))).toEqual([
+      ['M1', 'ぼかす 0.5°', '1'],
+      ['M2', 'べた塗り 平均色', '0'],
+    ]);
+  });
+
+  it('UT-1657 2. 2D マスクが無ければ見出しも出さない', () => {
+    const base = handResult();
+    const lines = renderExport({ ...base, report: { ...base.report, masks2d: [] } }).split('\n');
+    expect(lines).not.toContain(t('export.masks2d'));
+  });
+});
+
 describe('UT-1175 CLI の export の表は名前の次に「向き」の列を持ち、水平・垂直を出す', () => {
   it('UT-1175 1・2. 見出しの列の並びと、水平の板・壁の掲示の向き', () => {
     const base = handResult();
@@ -295,7 +318,7 @@ describe('UT-1175 CLI の export の表は名前の次に「向き」の列を�
 
 describe('UT-192 export は aggregate の進捗とマスクの警告 6 種を辞書の文言で標準エラーへ出す', () => {
   const WARNINGS = [
-    { code: 'PROJECT_LEGACY_MIGRATED', params: { volumes: 2 } },
+    { code: 'PROJECT_LEGACY_MIGRATED', params: { volumes: 2, masks2d: 0 } },
     { code: 'MASK2D_NVR_MISSING', params: { id: 'M1', dataset: 'd1', panorama: '00001', entry: 'd1/pano/00001.nvr' } },
     { code: 'VOLUME_NOT_VISIBLE', params: { id: 'V1', name: '柱1' } },
     { code: 'VOLUME_NO_POINTS', params: { id: 'V2', name: '柱2' } },
@@ -332,7 +355,7 @@ describe('UT-900 init は版 2・export {} で書き、版 1 のプロジェク�
   it('UT-900 1. a は version 2・export {} で、fillColor・strengthCm・"color": の文字列が無い', async () => {
     const a = await init();
     const text = readFileSync(a.project, 'utf8');
-    expect((JSON.parse(text) as { version: unknown }).version).toBe(2);
+    expect((JSON.parse(text) as { version: unknown }).version).toBe(3);
     expect((JSON.parse(text) as { export: unknown }).export).toEqual({});
     for (const word of ['fillColor', 'strengthCm', '"color":']) expect(text).not.toContain(word);
   });
@@ -355,11 +378,11 @@ describe('UT-900 init は版 2・export {} で書き、版 1 のプロジェク�
     const { context, stdout, stderr } = newContext();
     const code = await exportCommand(undefined, { ...exportOptions(join(dir.path, 'out.bundle'), true), project }, context);
     expect(code).toBe(0);
-    const warning = t('warning.PROJECT_LEGACY_MIGRATED', { volumes: 1 });
+    const warning = t('warning.PROJECT_LEGACY_MIGRATED', { volumes: 1, masks2d: 0 });
     expect(stderr.text.split('\n').filter((l) => l === warning)).toHaveLength(1);
-    const report = JSON.parse(stdout.text) as { version: number; settings: { panorama: { fillColor: string } }; volumes: { pointCloud: unknown }[] };
-    expect(report.version).toBe(2);
-    expect(report.settings.panorama.fillColor).toBe('#808080');
+    const report = JSON.parse(stdout.text) as { version: number; settings: unknown; volumes: { pointCloud: unknown }[] };
+    expect(report.version).toBe(3);
+    expect(report.settings).toEqual({ occlusion: { marginPx: 2, toleranceM: 0.1 } });
     expect(report.volumes[0]?.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: 'average' });
     expect(readFileSync(project).equals(before)).toBe(true);
   });
@@ -375,6 +398,6 @@ describe('UT-900 init は版 2・export {} で書き、版 1 のプロジェク�
       .map((l) => JSON.parse(l) as { t: string; code?: string })
       // 点の無いボリュームの VOLUME_NO_POINTS_GRAY も出るので、読み替えの警告の行だけを数える。
       .filter((l) => l.t === 'warning' && l.code === 'PROJECT_LEGACY_MIGRATED');
-    expect(warnings).toEqual([{ t: 'warning', code: 'PROJECT_LEGACY_MIGRATED', params: { volumes: 1 } }]);
+    expect(warnings).toEqual([{ t: 'warning', code: 'PROJECT_LEGACY_MIGRATED', params: { volumes: 1, masks2d: 0 } }]);
   });
 });

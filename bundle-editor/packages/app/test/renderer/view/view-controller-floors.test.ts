@@ -32,16 +32,17 @@ describe('UT-757 ロケーションマーカーは、全階なら移れる全地
   it('UT-757 c・d パノラマ表示と点群表示の配線', () => {
     const src = SRC();
     expect(body(src, '#cloudMarkerPoints(): SummaryPanorama[] {')).toContain('floorMarkerPoints(this.#summary?.panoramas ?? [], this.#deps.floors.selectedFloors())');
-    // 点群表示に入るとき・選択が変わったときは絞った地点を depthTest 付きで出す。
-    expect(body(src, 'setMode(mode: ViewMode): void {')).toContain('this.#showMarkers(this.#cloudMarkerPoints(), true);');
-    expect(body(src, 'refreshFloor(): void {')).toContain('this.#showMarkers(this.#cloudMarkerPoints(), true);');
+    // 点群表示に入るとき・選択が変わったときは絞った地点を出す(遮蔽の設定と高さは #showCloudMarkers。UT-1642)。
+    expect(body(src, 'setMode(mode: ViewMode): void {')).toContain('this.#showCloudMarkers();');
+    expect(body(src, 'refreshFloor(): void {')).toContain('this.#showCloudMarkers();');
+    expect(body(src, '#showCloudMarkers(): void {')).toContain('this.#cloudMarkerPoints()');
     // パノラマ表示: markers の応答を控え、選択の階で絞って depthTest なしで出す。
     expect(body(src, 'async #loadMarkers(pano: SummaryPanorama, signal: AbortSignal): Promise<void> {')).toContain('this.#showPanoMarkers();');
     const shown = body(src, '#showPanoMarkers(): void {');
     expect(shown).toContain('floorMarkerPoints(points, this.#deps.floors.selectedFloors())');
     expect(shown).toContain('this.#showMarkers(shown, false);');
     // #showMarkers は受けた地点をそのまま MarkerLayer.show へ渡す(番号もこの地点から決める。app-dataset-style.yml の UT-849)。
-    expect(body(src, '#showMarkers(points: readonly SummaryPanorama[], depthTest: boolean): void {')).toContain('this.#markers.show(points, depthTest, this.#deps.style.colors());');
+    expect(body(src, '#showMarkers(points: readonly SummaryPanorama[], depthTest: boolean, liftM = 0): void {')).toContain('this.#markers.show(points, depthTest, this.#deps.style.colors(), liftM);');
   });
 });
 

@@ -4,12 +4,12 @@ import { WARNING_CODES, type BundleWarning } from '../errors.ts';
 import type { MaskPlan, PanoramaPlan } from './plan.ts';
 import type {
   ExportReport,
-  ExportSettings,
   PanoMaskOutcome,
   PlyMaskOutcome,
   ReportNode,
   ReportPanorama,
   ReportPointCloud,
+  ReportMask2d,
   ReportVolume,
   VolumeColors,
   VolumeCount,
@@ -148,7 +148,7 @@ export function maskWarnings(plan: MaskPlan, results: MaskResults): BundleWarnin
 /**
  * レポートを組む(§3.6 の並びと帰属)。載せるのは変えたものだけ: panoramas[] は zip の中の nvr の順、pointClouds[] はデータセットの並びで
  * ノードか PLY のどちらかを変えたもの(nodes[] は元の offset の順)。volumes[] は全部のボリュームをプロジェクトの並びで載せる。
- * キーの並びは version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・warnings。
+ * キーの並びは version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・masks2d・warnings。
  */
 export function buildReport(input: ReportInput): ExportReport {
   const { plan, results } = input;
@@ -217,18 +217,22 @@ export function buildReport(input: ReportInput): ExportReport {
     };
   });
 
-  const settings: ExportSettings = plan.settings;
+  const hitsOfMask = new Map<string, number>();
+  for (const p of results.panoramas) for (const id of p.outcome.hits.masks2d) hitsOfMask.set(id, (hitsOfMask.get(id) ?? 0) + 1);
+  const masks2d: ReportMask2d[] = plan.masks2d.map((m) => ({ id: m.id, panorama: { ...m.panorama }, panoramas: hitsOfMask.get(m.id) ?? 0 }));
+
   return {
-    version: 2,
+    version: 3,
     source: input.source,
     project: input.project,
     output: input.output,
-    settings,
+    settings: { occlusion: { ...plan.settings.occlusion } },
     startedAt: input.startedAt,
     elapsedMs: input.elapsedMs,
     panoramas,
     pointClouds,
     volumes,
+    masks2d,
     warnings: [...input.warnings],
   };
 }

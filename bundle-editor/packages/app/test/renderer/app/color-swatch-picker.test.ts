@@ -28,7 +28,7 @@ describe('UT-912 色を選ぶ枠は今の色に印を付け、見本・その他
     expect(src).toMatch(/@if \(s\.value === 'average'\) \{\s*<span>\{\{ averageMark\(\) \}\}<\/span>/);
     expect(swatches[1]!.value).toBe('average');
     expect(t('edit.fillAverageMark')).toBe('平均');
-    for (const host of ['pano-blur-settings.ts', 'mask-attributes.ts', 'export-dialog.ts']) {
+    for (const host of ['pano-blur-settings.ts', 'mask-attributes.ts']) {
       expect(source(host)).toContain(`[averageMark]="i18n.t('edit.fillAverageMark')"`);
     }
   });
@@ -43,16 +43,18 @@ describe('UT-912 色を選ぶ枠は今の色に印を付け、見本・その他
     // 書き込み先(道具の行)が選んだ値を書いて閉じる。
     const w = world(v0());
     const c = w.create(() => new PanoBlurSettings()) as unknown as { pick(color: string | null): void; togglePicker(a: unknown): void };
+    w.edit.select('M');
+    const fill = (): string | undefined => w.value().masks2d[0]?.panorama.fillColor;
     const open = (): void => c.togglePicker(null);
     open();
     c.pick(swatches[2]!.value);
-    expect([w.value().export.panorama?.fillColor, colorPickerOpen(c)]).toEqual(['#000000', false]);
+    expect([fill(), colorPickerOpen(c)]).toEqual(['#000000', false]);
     open();
     c.pick('#ABC123'.toLowerCase());
-    expect([w.value().export.panorama?.fillColor, colorPickerOpen(c), w.setValues.length]).toEqual(['#abc123', false, 2]);
+    expect([fill(), colorPickerOpen(c), w.setValues.length]).toEqual(['#abc123', false, 2]);
     open();
     c.pick(null);
-    expect([w.value().export.panorama?.fillColor, colorPickerOpen(c), w.setValues.length]).toEqual([undefined, false, 3]);
+    expect([fill(), colorPickerOpen(c), w.setValues.length]).toEqual(['#808080', false, 3]);
   });
 
   it('UT-912 3. 向き上で収まれば上、収まらなければ下、向き下は下。別の見本から開くと前の枠は閉じる', () => {

@@ -1,0 +1,121 @@
+# test-unit.yml の分割パーツ(点群表示のマーカーの遮蔽と高さ。UT-1640〜UT-1646)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: MarkerLayer は実物の Scene に実物を置いて読み、WebGL は使わない。ViewController は view-harness.ts・equirect-harness.ts の偽物(実物の型から Pick で導出)で渡す値を読む。
+cases:
+  - id: UT-1640
+    type: blackbox
+    title: "MarkerLayer.show の depthTest は 4 つの材質の深度の比べ方と描く順を決め、深度へは書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/marker-layer.ts の show"
+    design_ref: "detailed-design.md §4.68"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    implemented: true
+    input: "a. depthTest 真。b. depthTest 偽。c. 偽の後に同じ層で真。各部品(塗り・縁・強調の円盤・強調の輪)を読む。"
+    expected: |-
+      1. a の [depthTest, depthWrite, renderOrder] は順に [真, 偽, 0]・[真, 偽, 0]・[真, 偽, 1]・[真, 偽, 1]。
+      2. b は [偽, 偽, 5]・[偽, 偽, 5]・[偽, 偽, 6]・[偽, 偽, 6]。
+      3. c は a の値へ戻る。
+  - id: UT-1641
+    type: whitebox
+    title: "点群の点は不透明の組で描く順は既定なので、遮蔽無しのマーカーは点の後、編集の層とクロップの箱の前に描かれる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/marker-layer.ts・cloud-material.ts・cloud-view.ts・crop-layer.ts・edit-layer.ts"
+    design_ref: "detailed-design.md §4.68"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    implemented: true
+    input: "cloud-material.ts・cloud-view.ts・crop-layer.ts・edit-layer.ts の原文と、depthTest 偽の部品の値を読む。"
+    expected: |-
+      1. cloud-material.ts・cloud-view.ts の原文に renderOrder と transparent: true が無い。
+      2. 縁と輪の renderOrder が正で、縁は不透明の組、塗りは透明の組。
+      3. crop-layer.ts・edit-layer.ts の群の renderOrder が 20 で、輪の renderOrder は 19 より小さい。
+  - id: UT-1642
+    type: blackbox
+    title: "遮蔽無しのマーカーは、エッジの強調の ON でも OFF でも点群の後の段で描かれる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-depth.ts の CloudDepthPass.render と MarkerLayer"
+    design_ref: "detailed-design.md §4.68, §5.38"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    implemented: true
+    input: "実物の MarkerLayer(depthTest 偽)と点群・編集の層を持つシーンを、render を記録する偽の renderer で CloudDepthPass に描かせる。a. エッジの強調 OFF。b. ON。"
+    expected: |-
+      1. a の記録が完全一致で [シーン(点群とマーカーあり・層なし), 写す, 層]。
+      2. b の記録が完全一致で [シーン(点群だけ), 写す, シーン(マーカーあり・点群なし・autoClear 偽), 層]。
+  - id: UT-1643
+    type: blackbox
+    title: "浮かせる高さの値は 0.05 m で、円盤・縁・強調のすべてを同じだけ上げ、既定は 0 で、地点の値は変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/constants.ts の CLOUD_MARKER_LIFT_M・marker-layer.ts の show・#placeHover"
+    design_ref: "detailed-design.md §2.28, §4.68"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    implemented: true
+    input: "footprint の高さ 2 の地点を、liftM を省いて出す・CLOUD_MARKER_LIFT_M で出す。どちらも setHover してから高さを読む。"
+    expected: |-
+      1. CLOUD_MARKER_LIFT_M は 0.05。
+      2. 塗り・縁・強調の円盤・輪の高さの差がすべて 0.05。
+      3. 省くと順に 2.01・2.011・2.012・2.013。
+      4. 地点の footprint と position は変わらない。
+  - id: UT-1644
+    type: blackbox
+    title: "pick は描いた高さの円盤で当たり、点群の点の有無と depthTest では変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/marker-layer.ts の pick・view-controller.ts の当たり"
+    design_ref: "detailed-design.md §4.68"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    implemented: true
+    input: "地点を斜め上の透視カメラから狙う。a. 奥の縁の内側(x −0.24・高さ 6 cm)。b. 手前の縁の内側(x 0.24・高さ 1 cm)。c. カメラと地点のあいだに点を置き、遮蔽有り・無し。e. オルソの真上から。d は view-controller.ts の原文。"
+    expected: |-
+      1. a は浮かせると地点、浮かせないと null。
+      2. b は浮かせないと地点、浮かせると null。
+      3. c は遮蔽有り・無しとも地点。
+      4. e は地点。
+      5. d の原文の #markers.pick は this.#markers.pick(this.#engine.camera, x, y) の 2 か所だけ。
+  - id: UT-1645
+    type: blackbox
+    title: "ViewController は点群表示のすべての出し方で今の遮蔽の設定と 0.05 m を渡し、切り替えは再描画を求め、パノラマ表示は変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts の #showCloudMarkers・refreshMarkerOcclusion・#refreshLabels・#showPanoMarkers"
+    design_ref: "detailed-design.md §4.68, §5.51"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    implemented: true
+    input: |-
+      a. 点群表示へ入り、遮蔽無し → refreshMarkerOcclusion → 遮蔽有り → refreshMarkerOcclusion。
+      b. 遮蔽無しで入り、refreshFloor・toggleCrop 2 回・パノラマ表示から点群表示へ。
+      c. #showMarkers の呼び出しの原文。
+      d. パノラマ表示のまま遮蔽無し → refreshMarkerOcclusion。
+      e. 番号を ON にして 1 フレーム描く。
+      f. 遮蔽の設定によらないパノラマ表示の markers の応答。
+    expected: |-
+      1. a は入った時 [真, 0.05]。切り替えで show が 1 回増え、[偽, 0.05]、再描画の要求が増え、ノードの選び直しは増えない。戻すと真。
+      2. b の show は 4 回で、depthTest はすべて偽、高さはすべて 0.05。
+      3. c の呼び出しの引数は完全一致で 2 通り(パノラマ表示の shown, false と #showCloudMarkers の中)で、#showCloudMarkers() の呼び出しは 6 か所。
+      4. d は show も再描画の要求も増えない。
+      5. e の番号の位置は [0, 0, 0.05]・[5, 0, 0.05] で、地点の footprint は変わらない。
+      6. f は depthTest 偽・高さ 0。
+  - id: UT-1646
+    type: blackbox
+    title: "遮蔽の選び口は点群の欄にあり、既定は遮蔽有りで起動ごとに戻し、プロジェクトへ入れず、辞書を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/cloud-settings.service.ts・renderer/app/viewport.ts・renderer/i18n/ja.json"
+    design_ref: "detailed-design.md §1.29, §2.28, §5.51"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    implemented: true
+    input: "a. CloudSettings の既定・設定・範囲外の値・作り直し。b. viewport.ts の原文。c. 辞書。d. schema.ts・edit-store.service.ts・project-store.service.ts の原文。"
+    expected: |-
+      1. a の選択肢は [occluded, unoccluded]、既定は occluded。unoccluded にでき、範囲外の値は無視し、新しい CloudSettings は occluded。
+      2. b の cloud-marker-occlusion は 1 つで、点群の分岐の中の点の大きさの後・品質の前にあり、effect は refreshMarkerOcclusion を呼ぶ。
+      3. c の 3 語が マーカー・遮蔽有り・遮蔽無し。
+      4. d に markerOcclusion が無い。

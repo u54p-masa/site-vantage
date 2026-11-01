@@ -72,7 +72,7 @@ export class PreviewService {
     this.#dragging = dragging;
   }
 
-  /** 作り直す(マスクの変更・書き出し設定の変更・地点の移動)。OFF・ドラッグの間は送らない。 */
+  /** 作り直す(マスクとその処理の変更・地点の移動)。OFF・ドラッグの間は送らない。 */
   refresh(): void {
     const value = this.#deps.value();
     const summary = this.#deps.summary();

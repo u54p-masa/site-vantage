@@ -7,9 +7,10 @@ import { FILL_COLOR_HEX, STRENGTH_CM_MAX, STRENGTH_CM_MIN, STRENGTH_DEG_MAX } fr
 import { migrateProject, type ProjectMigration } from './migrate.ts';
 
 /** 今の版。 */
-export const PROJECT_FILE_VERSION = 2;
+export const PROJECT_FILE_VERSION = 3;
 /** 読み替えて読む前の版(機能設計 §3.8.1)。 */
 export const PROJECT_FILE_VERSION_V1 = 1;
+export const PROJECT_FILE_VERSION_V2 = 2;
 
 /** 知らない項目(loose なオブジェクトが保持する)。 */
 export type UnknownFields = { readonly [key: string]: unknown };
@@ -113,7 +114,25 @@ export interface Mask2dTarget extends UnknownFields {
   readonly index: number;
 }
 
+/** 2D マスクのパノラマへの処理(無し は持たない)。強さと色は方式が使わないときも持ち続ける(機能設計 §3.7)。 */
+export interface Mask2dPanorama extends UnknownFields {
+  readonly method: PanoramaMethod;
+  /** 0 < 強さ ≤ 5(視角の度)。省けば方式ごとの既定。 */
+  readonly strengthDeg?: number;
+  /** べた塗りの色(`#rrggbb` か `average`)。省けば #808080。 */
+  readonly fillColor?: string;
+}
+
 export interface Mask2d extends UnknownFields {
+  readonly id: string;
+  readonly target: Mask2dTarget;
+  readonly shape: Mask2dShape;
+  /** パノラマへの処理(方式と強さ・色。§2.6)。 */
+  readonly panorama: Mask2dPanorama;
+}
+
+/** 版 1・2 の 2D マスク(処理を持たない)。 */
+export interface ReadMask2dLegacy extends UnknownFields {
   readonly id: string;
   readonly target: Mask2dTarget;
   readonly shape: Mask2dShape;
@@ -128,21 +147,21 @@ export type CloudColorMode = 'average' | 'gray';
 export { STRENGTH_DEG_MAX };
 
 /**
- * 書き出し設定(詳細設計 §2.6)。どの項目も省ける。省いた項目は検査では埋めず、書き戻しても現れない
- * (既定値で埋めるのはマスクの計画。mask/plan.ts の resolveExportSettings)。
+ * 書き出し設定(詳細設計 §2.6)。どの項目も省ける。省いた項目は検査では埋めず、書き戻しても現れない。
+ * 書き出しで使うのは occlusion だけ。panorama・pointCloud は版 1・2 の読み替えの元で、知らない項目と同じく書き戻す(§2.6)。
  */
 export interface ProjectExport extends UnknownFields {
   readonly panorama?: UnknownFields & {
     readonly method?: PanoramaMethod;
     /** 0 < 強さ ≤ 5(視角の度)。fill のときも値があれば検査し、使わない。 */
     readonly strengthDeg?: number;
-    /** べた塗りの色(`#rrggbb` か `average`)。2D マスクと新しいボリュームのパノラマの既定。 */
+    /** べた塗りの色(`#rrggbb` か `average`)。 */
     readonly fillColor?: string;
   };
   readonly pointCloud?: UnknownFields & {
-    /** 新しいボリュームの点群のぼかしの強さの既定(ボクセルの一辺の cm。整数 1〜30)。 */
+    /** ボクセルの一辺の cm(整数 1〜30)。 */
     readonly strengthCm?: number;
-    /** 新しいボリュームの点群のべた塗りの色の既定(`#rrggbb` か `average`)。 */
+    /** `#rrggbb` か `average`。 */
     readonly fillColor?: string;
   };
   readonly occlusion?: UnknownFields & {
@@ -154,10 +173,19 @@ export interface ProjectExport extends UnknownFields {
 }
 
 export interface MaskProjectData extends UnknownFields {
-  readonly version: 2;
+  readonly version: 3;
   readonly source: ProjectSource;
   readonly volumes: readonly Volume[];
   readonly masks2d: readonly Mask2d[];
+  readonly export: ProjectExport;
+}
+
+/** 版 2 の zod のスキーマが受ける形(読み替える前。2D マスクが処理を持たない)。 */
+export interface ReadProjectDataV2 extends UnknownFields {
+  readonly version: 2;
+  readonly source: ProjectSource;
+  readonly volumes: readonly Volume[];
+  readonly masks2d: readonly ReadMask2dLegacy[];
   readonly export: ProjectExport;
 }
 
@@ -179,12 +207,12 @@ export interface ReadProjectExportV1 extends UnknownFields {
   readonly occlusion?: ProjectExport['occlusion'];
 }
 
-/** 版 1 の zod のスキーマが受ける形(読み替える前)。コードの型 MaskProjectData は版 2 の形(§2.6)。 */
+/** 版 1 の zod のスキーマが受ける形(読み替える前)。コードの型 MaskProjectData は今の版の形(§2.6)。 */
 export interface ReadProjectDataV1 extends UnknownFields {
   readonly version: 1;
   readonly source: ProjectSource;
   readonly volumes: readonly ReadVolumeV1[];
-  readonly masks2d: readonly Mask2d[];
+  readonly masks2d: readonly ReadMask2dLegacy[];
   readonly export: ReadProjectExportV1;
 }
 
@@ -226,7 +254,7 @@ const fillColor = z.string().refine((v) => v === 'average' || FILL_COLOR_HEX.tes
 const strengthDeg = z.number().positive().max(STRENGTH_DEG_MAX);
 const strengthCm = z.number().int().min(STRENGTH_CM_MIN).max(STRENGTH_CM_MAX);
 
-/** 版 2 のボリューム(処理は方式と強さ・色の組。§2.6)。 */
+/** 版 2・3 のボリューム(処理は方式と強さ・色の組。§2.6)。 */
 const volumeSchema = z
   .looseObject({
     id: z.string().min(1),
@@ -283,13 +311,23 @@ const mask2dShapeSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-const mask2dSchema = z.looseObject({
+/** 版 1・2 の 2D マスク(処理を持たない)。 */
+const mask2dSchemaLegacy = z.looseObject({
   id: z.string().min(1),
   target: z.looseObject({
     dataset: z.string(),
     index: z.number().int().min(0),
   }),
   shape: mask2dShapeSchema,
+});
+
+/** 版 3 の 2D マスク(処理は方式と強さ・色の組。無し は持たない。§2.6)。 */
+const mask2dSchema = mask2dSchemaLegacy.extend({
+  panorama: z.looseObject({
+    method: z.enum(['gaussian', 'mosaic', 'fill']),
+    strengthDeg: strengthDeg.optional(),
+    fillColor: fillColor.optional(),
+  }),
 });
 
 const panoramaExportSchema = z
@@ -306,7 +344,7 @@ const occlusionSchema = z
   })
   .optional();
 
-/** 版 2 の書き出し設定のスキーマ。下の panorama・pointCloud・occlusion も loose なオブジェクトにする。既定値を zod の default で入れない。 */
+/** 版 2・3 の書き出し設定のスキーマ。下の panorama・pointCloud・occlusion も loose なオブジェクトにする。既定値を zod の default で入れない。 */
 const exportSchema = z.looseObject({
   panorama: panoramaExportSchema,
   pointCloud: z
@@ -336,7 +374,7 @@ const sourceSchema = z.looseObject({
   serial: z.string(),
 });
 
-/** 版 2 のプロジェクトファイルのスキーマ(version は validateAndMigrate が先に見る)。 */
+/** 今の版のプロジェクトファイルのスキーマ(version は validateAndMigrate が先に見る)。 */
 const projectSchema = z.looseObject({
   version: z.literal(PROJECT_FILE_VERSION),
   source: sourceSchema,
@@ -345,20 +383,31 @@ const projectSchema = z.looseObject({
   export: exportSchema,
 });
 
+/** 版 2 のプロジェクトファイルのスキーマ。 */
+const projectSchemaV2 = z.looseObject({
+  version: z.literal(PROJECT_FILE_VERSION_V2),
+  source: sourceSchema,
+  volumes: z.array(volumeSchema).superRefine(uniqueIds),
+  masks2d: z.array(mask2dSchemaLegacy).superRefine(uniqueIds),
+  export: exportSchema,
+});
+
 /** 版 1 のプロジェクトファイルのスキーマ。 */
 const projectSchemaV1 = z.looseObject({
   version: z.literal(PROJECT_FILE_VERSION_V1),
   source: sourceSchema,
   volumes: z.array(volumeSchemaV1).superRefine(uniqueIds),
-  masks2d: z.array(mask2dSchema).superRefine(uniqueIds),
+  masks2d: z.array(mask2dSchemaLegacy).superRefine(uniqueIds),
   export: exportSchemaV1,
 });
 
 // z.infer が上の手書きの型へ代入できることを型で確かめる(食い違えば型検査が落ちる)。
 type Assignable<T extends MaskProjectData> = T;
 type AssignableV1<T extends ReadProjectDataV1> = T;
+type AssignableV2<T extends ReadProjectDataV2> = T;
 type ProjectSchemaOutput = Assignable<z.infer<typeof projectSchema>>;
 type ProjectSchemaV1Output = AssignableV1<z.infer<typeof projectSchemaV1>>;
+type ProjectSchemaV2Output = AssignableV2<z.infer<typeof projectSchemaV2>>;
 
 /** zod の issue を ProjectIssue にする。refine の違反は params.kind(duplicate・order・required)を種類にする。 */
 function toProjectIssue(issue: z.core.$ZodIssue): ProjectIssue {
@@ -384,14 +433,14 @@ function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, path: string): T 
 }
 
 /**
- * version を見てから(無い・整数でない・1 未満は PROJECT_VERSION の missing、3 以上は newer)その版のスキーマで検査し、
- * 版 1 は版 2 の形へ読み替えた値(知らない項目を含む)を返す。違反は PROJECT_INVALID。path はエラーの params に入れるファイルのパス。
+ * version を見てから(無い・整数でない・1 未満は PROJECT_VERSION の missing、4 以上は newer)その版のスキーマで検査し、
+ * 版 1・2 は今の版の形へ読み替えた値(知らない項目を含む)を返す。違反は PROJECT_INVALID。path はエラーの params に入れるファイルのパス。
  */
 export function validateProject(value: unknown, path = ''): MaskProjectData {
   return validateAndMigrate(value, path).data;
 }
 
-/** validateProject に読み替えの結果(版 2 なら null)を添えたもの。MaskProject が使う。 */
+/** validateProject に読み替えの結果(今の版なら null)を添えたもの。MaskProject が使う。 */
 export function validateAndMigrate(value: unknown, path = ''): { readonly data: MaskProjectData; readonly migration: ProjectMigration | null } {
   // 版の違いを検査違反に埋もれさせないため、version を先に見る(詳細設計 §4.7)。
   const version = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { version?: unknown }).version : undefined;
@@ -404,8 +453,12 @@ export function validateAndMigrate(value: unknown, path = ''): { readonly data: 
   // (既定値を入れない検査なので値は zod の出力と同じ)。
   if (version === PROJECT_FILE_VERSION_V1) {
     parseOrThrow(projectSchemaV1, value, path);
-    // 版 1 の読み替え(§2.6)は検査の後に毎回当てる。
+    // 読み替え(§2.6)は検査の後に毎回当てる。
     return migrateProject(structuredClone(value) as ReadProjectDataV1);
+  }
+  if (version === PROJECT_FILE_VERSION_V2) {
+    parseOrThrow(projectSchemaV2, value, path);
+    return migrateProject(structuredClone(value) as ReadProjectDataV2);
   }
   parseOrThrow(projectSchema, value, path);
   return { data: structuredClone(value) as MaskProjectData, migration: null };

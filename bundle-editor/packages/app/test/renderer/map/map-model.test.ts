@@ -1,6 +1,6 @@
-// renderer/map/map-model.ts(詳細設計 §4.24・§5.16。test-unit/app-renderer.yml の UT-495〜UT-497・UT-511・UT-W131、test-unit/app-sitemap.yml の UT-744・UT-745)。
+// renderer/map/map-model.ts(詳細設計 §4.24・§5.16。test-unit/app-renderer.yml の UT-495〜UT-497・UT-511・UT-W131、test-unit/app-sitemap.yml の UT-744・UT-745、回転は詳細設計 §4.64・test-unit/app-map-rotate.yml の UT-1700〜UT-1705)。
 import { describe, expect, it } from 'vitest';
-import { FAN_RADIUS_PX, MapModel, applyAffine, fanOf, hitMarker, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp } from '../../../src/renderer/map/map-model.ts';
+import { FAN_RADIUS_PX, MapModel, applyAffine, fanOf, hitMarker, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta } from '../../../src/renderer/map/map-model.ts';
 import { treeBounds } from '../../../src/renderer/map/site-map-plan.ts';
 import { parseQuadtree, type SiteMapInfo } from '../../../src/shared/site-map.ts';
 import type { BundleSummary, SummaryDataset, SummaryPanorama } from '../../../src/shared/summary.ts';
@@ -329,5 +329,144 @@ describe('UT-1321 素材は階ごとに決まり、usesSiteMap は範囲を持�
   it('UT-1321 4. 素材は階ごとに別に選ばれる', () => {
     const withMap: BundleSummary = { ...summary, datasets: [{ position: 0, folder: 'd', displayName: 'd', panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], points: null, hasMap: true, mapFloor: 1 }] };
     expect([mapSource(withMap, 0, none), mapSource(withMap, 1, none)]).toEqual([{ kind: 'site' }, { kind: 'occupancy', datasets: [0] }]);
+  });
+});
+
+const EVERY_15 = Array.from({ length: 24 }, (_, i) => i * 15);
+/** 画面の大きさ・倍率・中心・角度を決めた MapModel。 */
+function viewOf(width: number, height: number, scale: number, center: [number, number], deg: number): MapModel {
+  const m = new MapModel();
+  m.setViewport(width, height);
+  m.scale = scale;
+  m.centerX = center[0];
+  m.centerY = center[1];
+  m.setRotation(deg);
+  return m;
+}
+
+describe('UT-1700 toScreen と toSite は角度ごとに往復し、0°・90°・180°・270° の位置が式どおりで、viewTransform が toScreen と同じ写像になる', () => {
+  it('UT-1700 1. 4 つの角度の位置(時計回りが正)', () => {
+    const at = (deg: number, x: number, y: number) => viewOf(200, 100, 2, [10, 20], deg).toScreen(x, y);
+    close(at(0, 13, 20), [106, 50]);
+    close(at(90, 13, 20), [100, 56]);
+    close(at(180, 13, 20), [94, 50]);
+    close(at(270, 13, 20), [100, 44]);
+    close(at(0, 10, 24), [100, 42]);
+    close(at(90, 10, 24), [108, 50]);
+    close(at(180, 10, 24), [100, 58]);
+    close(at(270, 10, 24), [92, 50]);
+  });
+  it('UT-1700 2・3. 全角度の往復と viewTransform', () => {
+    for (const deg of EVERY_15) {
+      const m = viewOf(200, 100, 2, [10, 20], deg);
+      for (const [x, y] of [[10, 20], [13, 20], [-7.5, 44]] as const) {
+        const [sx, sy] = m.toScreen(x, y);
+        close(m.toSite(sx, sy), [x, y]);
+        close(applyAffine(m.viewTransform(), x, y), [sx, sy]);
+      }
+      for (const [sx, sy] of [[0, 0], [200, 100], [37, 61]] as const) {
+        const [x, y] = m.toSite(sx, sy);
+        close(m.toScreen(x, y), [sx, sy]);
+      }
+    }
+  });
+});
+
+describe('UT-1701 角度は 0 以上 360 未満に正規化され、setSummary で 0 に戻る', () => {
+  it('UT-1701 a〜c', () => {
+    const m = new MapModel();
+    expect(m.rotationDeg).toBe(0);
+    expect([0, 15, 360, 375, -15, -360, 720].map((d) => (m.setRotation(d), m.rotationDeg))).toEqual([0, 15, 0, 15, 345, 0, 0]);
+    m.setRotation(0);
+    m.rotateBy(-15);
+    expect(m.rotationDeg).toBe(345);
+    m.rotateBy(15);
+    expect(m.rotationDeg).toBe(0);
+    const s = summaryOf(['1F'], []);
+    for (const next of [s, null]) {
+      m.setRotation(30);
+      m.setSummary(next);
+      expect(m.rotationDeg).toBe(0);
+      // 変換も 0° に戻っている。
+      expect(m.viewTransform().b).toBe(0);
+    }
+  });
+});
+
+describe('UT-1702 回しても pan はカーソルに地図が付いて動き、zoomAt はカーソルの下の点を動かさない', () => {
+  it('UT-1702 a・b 全角度', () => {
+    for (const deg of EVERY_15) {
+      const m = viewOf(200, 100, 2, [10, 20], deg);
+      const [sx, sy] = m.toScreen(13, 21);
+      m.pan(30, -20);
+      close(m.toScreen(13, 21), [sx + 30, sy - 20]);
+      const under = m.toSite(37, 61);
+      m.zoomAt(37, 61, 2.5);
+      expect(Math.abs(m.scale - 5)).toBeLessThanOrEqual(1e-12);
+      close(m.toScreen(under[0], under[1]), [37, 61]);
+    }
+  });
+});
+
+describe('UT-1703 回した後のマーカーの当たりは回った位置で決まり、前の位置には当たらない', () => {
+  it('UT-1703 0° と 90°', () => {
+    const m = viewOf(200, 200, 1, [0, 0], 0);
+    m.setSummary(summaryOf([], [pano('A', null, [50, 0, 0]), pano('B', null, [0, 50, 0])]));
+    const hits = () => [[150, 100], [100, 50], [100, 150], [50, 100]].map(([x, y]) => hitMarker(m.screenMarkers(), x!, y!));
+    expect(hits()).toEqual(['A', 'B', null, null]);
+    m.setRotation(90);
+    expect(hits()).toEqual(['B', null, 'A', null]);
+  });
+});
+
+describe('UT-1704 fit は回した後の外接で全部を入れ、ensureVisible は回した画面で内外を決める', () => {
+  const POINTS = [pano('p1', null, [0, 0, 0]), pano('p2', null, [100, 0, 0]), pano('p3', null, [100, 40, 0]), pano('p4', null, [0, 40, 0])];
+  const fitted = (deg: number): MapModel => {
+    const m = new MapModel();
+    m.setViewport(200, 100);
+    m.setSummary(summaryOf([], POINTS));
+    m.setRotation(deg);
+    m.fit();
+    return m;
+  };
+  it('UT-1704 a 0° と 90° の倍率と中心', () => {
+    const a = fitted(0);
+    close([a.scale, a.centerX, a.centerY], [1.8, 50, 20]);
+    const b = fitted(90);
+    close([b.scale, b.centerX, b.centerY], [0.9, 50, 20]);
+  });
+  it('UT-1704 b 全角度で全地点が余白の内側に入り、縦か横の余白がちょうど 5%', () => {
+    for (const deg of EVERY_15) {
+      const m = fitted(deg);
+      const pts = POINTS.map((p) => m.toScreen(p.footprint[0], p.footprint[1]));
+      const margins = [Math.min(...pts.map((p) => p[0])) / 200, 1 - Math.max(...pts.map((p) => p[0])) / 200, Math.min(...pts.map((p) => p[1])) / 100, 1 - Math.max(...pts.map((p) => p[1])) / 100];
+      for (const v of margins) expect(v).toBeGreaterThanOrEqual(0.05 - 1e-9);
+      expect(Math.abs(Math.min(...margins) - 0.05)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+  it('UT-1704 c 45° の倍率', () => {
+    expect(Math.abs(fitted(45).scale - (90 * Math.SQRT2) / 140)).toBeLessThanOrEqual(1e-9);
+  });
+  it('UT-1704 d ensureVisible', () => {
+    const m = viewOf(200, 100, 1, [0, 0], 90);
+    expect(m.ensureVisible(0, 90)).toBe(false);
+    close([m.centerX, m.centerY], [0, 0]);
+    expect(m.ensureVisible(90, 0)).toBe(true);
+    close([m.centerX, m.centerY], [90, 0]);
+  });
+});
+
+describe('UT-1705 rotationDelta は中心の周りの符号付きの角度で、時計回りが正、中心の近くでは 0', () => {
+  it('UT-1705 a〜g', () => {
+    const cases: [number, number, number, number][] = [
+      [200, 100, 100, 200],
+      [100, 200, 200, 100],
+      [200, 100, 0, 100],
+      [200, 100, 200, 100],
+      [108, 100, 100, 200],
+      [108.01, 100, 100, 200],
+      [200, 100, 100, 108],
+    ];
+    close(cases.map(([a, b, c, d]) => rotationDelta(100, 100, a, b, c, d)), [90, -90, 180, 0, 0, 90, 0]);
   });
 });

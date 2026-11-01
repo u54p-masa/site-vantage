@@ -330,7 +330,7 @@ describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無�
   });
 
   it('UT-W177 5. 2D マスクの多角形の頂点を消し、頂点のドラッグの自己交差(極でない)は selfIntersect で戻す', () => {
-    const poly = { id: 'N', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'polygon' as const, points: [[0, 0], [10, 0], [10, 10], [0, 10]] as [number, number][] } };
+    const poly = { id: 'N', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'polygon' as const, points: [[0, 0], [10, 0], [10, 10], [0, 10]] as [number, number][] }, panorama: { method: 'gaussian' as const } };
     const w = world({ ...v0(), masks2d: [poly] });
     w.edit.select('N', 1);
     expect(w.edit.removeVertex()).toBe(true);
@@ -565,7 +565,7 @@ describe('UT-872 EditStore は写しの口の経度の持ち方を矩形・多�
 
 // ---- 垂直のボリューム(詳細設計 §4.56・§4.59。単体試験仕様 test-unit/app-vertical-volume.yml の UT-1193・UT-1202) ----
 
-const emptyValue = (): ProjectValue => ({ version: 2, source: SOURCE, volumes: [], masks2d: [], export: {} });
+const emptyValue = (): ProjectValue => ({ version: 3, source: SOURCE, volumes: [], masks2d: [], export: {} });
 
 describe('UT-1193 厚みの入力は手前を zTop、奥を符号を反転した zBottom にし、負の厚みを受け、合計 0.01 ちょうどは受け、下回れば値を変えない', () => {
   it('UT-1193 1. thicknessToAttrs', () => {
@@ -621,5 +621,35 @@ describe('UT-1280 編集のキーを止めるのは文字の入力欄(文字を�
     const notTyping = [null, el('INPUT', 'checkbox'), el('INPUT', 'radio'), el('INPUT', 'range'), el('INPUT', 'button'), el('INPUT', 'color'), el('INPUT', 'CHECKBOX'), el('BUTTON'), el('BODY'), el('DIV')];
     expect(typing.map((e) => textEntryFocused(e))).toEqual(typing.map(() => true));
     expect(notTyping.map((e) => textEntryFocused(e))).toEqual(notTyping.map(() => false));
+  });
+});
+
+// ---- 2D マスクごとの処理(詳細設計 §4.26。単体試験仕様 test-unit/mask2d-process.yml の UT-1659) ----
+
+describe('UT-1659 EditStore は 2D マスクの処理を 1 操作として履歴に入れ、新しく置く 2D マスク・ボリュームは export を見ず固定の既定を持つ', () => {
+  const shape = { type: 'rect', latMin: 0, latMax: 1, lonMin: 0, lonMax: 1 } as const;
+
+  it('UT-1659 1. setMask2dPanorama は真を返して履歴に入り、取り消し・やり直しで戻り、同じ値は偽。書き出し中は偽', () => {
+    const w = world(v0());
+    expect(w.edit.setMask2dPanorama('M', { method: 'fill' })).toBe(true);
+    expect(w.v().masks2d[0]?.panorama.method).toBe('fill');
+    expect(w.edit.setMask2dPanorama('M', { method: 'fill' })).toBe(false);
+    expect(w.edit.undo()).toBe(true);
+    expect(w.v().masks2d[0]?.panorama.method).toBe('gaussian');
+    expect(w.edit.redo()).toBe(true);
+    expect(w.v().masks2d[0]?.panorama.method).toBe('fill');
+    w.edit.readOnly.set(true);
+    expect(w.edit.setMask2dPanorama('M', { method: 'mosaic' })).toBe(false);
+  });
+
+  it('UT-1659 2. export に値があっても、新しく置くものの処理は固定の既定で、export は変えない', () => {
+    const exportValue = { panorama: { method: 'fill', strengthDeg: 3, fillColor: '#000000' }, pointCloud: { strengthCm: 12, fillColor: '#111111' } } as const;
+    const w = world({ ...v0(), export: exportValue });
+    const m = w.edit.addMask2d({ dataset: 'ds-a', index: 0 }, shape);
+    const v = w.edit.addVolume({ type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, 0);
+    expect(m?.panorama).toEqual({ method: 'gaussian', strengthDeg: 1, fillColor: '#808080' });
+    expect(v?.panorama).toEqual({ method: 'gaussian', strengthDeg: 1, fillColor: '#808080' });
+    expect(v?.pointCloud).toEqual({ method: 'cut', strengthCm: 5, fillColor: '#808080' });
+    expect(w.v().export).toBe(exportValue);
   });
 });

@@ -55,6 +55,7 @@ export type {
   CloudColorMode,
   CloudProcess,
   Mask2d,
+  Mask2dPanorama,
   Mask2dShape,
   Mask2dTarget,
   MaskProjectData,
@@ -80,6 +81,7 @@ export type {
   ReportPanorama,
   ReportPly,
   ReportPointCloud,
+  ReportMask2d,
   ReportVolume,
   Rgb8,
 } from './mask/types.ts';

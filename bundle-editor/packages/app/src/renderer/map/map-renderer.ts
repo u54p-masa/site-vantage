@@ -1,5 +1,5 @@
 // 2D 地図を描く(詳細設計 §4.24)。描き直しは次のアニメーションフレームで 1 回にまとめる。
-// 暗い地を塗ってから、表示中の階の順に、サイト地図ならタイルを source-over で描き、占有図ならその階の地図を lighten で重ねる(明るい方を採る。§4.62)。
+// 背景色(§4.69)を塗ってから、表示中の階の順に、サイト地図ならタイルを source-over で描き、占有図ならその階の地図を lighten で重ねる(明るい方を採る。§4.62)。
 // 円はデータセットの色で塗り(普通 → カーソル → 今の地点の順)、扇の後に「#」が ON のデータセットの番号を描く(詳細設計 §4.37・§5.33)。
 // ボリュームは階の輪郭とクロップの外形の後、円の前に描く(円と扇を隠さない。詳細設計 §4.58)。
 import { applyAffine, fanOf, multiplyAffine, type Affine, type MapModel } from './map-model.ts';
@@ -52,6 +52,8 @@ export interface MapDrawState {
   readonly numbered: ReadonlySet<number>;
   /** 重ねるボリューム(表示中の階と重なるもの。選択中が最後。§4.58)。 */
   readonly volumes: readonly MapVolumeFigure[];
+  /** 背景色(CSS の色。§4.69)。 */
+  readonly background: string;
 }
 
 /** 色の数値(0xrrggbb)→ CSS の色。 */
@@ -100,7 +102,7 @@ export class MapRenderer {
     if (ctx === null) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#16171a';
+    ctx.fillStyle = state.background;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const view = model.viewTransform();
@@ -218,8 +220,8 @@ export class MapRenderer {
     if (state.fan !== null) {
       const fan = fanOf(state.fan.yaw, state.fan.fovY, state.fan.aspect);
       const [sx, sy] = model.toScreen(state.fan.x, state.fan.y);
-      // 画面の y は下向きなので角は符号を反転する。
-      const center = (-fan.heading * Math.PI) / 180;
+      // 画面の y は下向きなので向きの符号を反転し、地図の角度(時計回りが正)を足す(§4.64)。
+      const center = ((model.rotationDeg - fan.heading) * Math.PI) / 180;
       const half = (fan.spread * Math.PI) / 360;
       ctx.beginPath();
       ctx.moveTo(sx, sy);

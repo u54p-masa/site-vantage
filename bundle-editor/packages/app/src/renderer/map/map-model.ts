@@ -1,5 +1,5 @@
-// 2D 地図の純粋な部分(詳細設計 §4.24・§4.62・機能設計 §2.13)。表示中の階すべての範囲・画面とサイト座標の変換・マーカーの当たり・扇。
-// 表示中の階は FloorService の displayFloors を受け取る(階を選ばず、タブも持たない)。画面の向きはサイト座標の +y を上にする。
+// 2D 地図の純粋な部分(詳細設計 §4.24・§4.62・§4.64・機能設計 §2.13)。表示中の階すべての範囲・画面とサイト座標の変換・マーカーの当たり・扇・回転。
+// 表示中の階は FloorService の displayFloors を受け取る(階を選ばず、タブも持たない)。画面の向きは 0° でサイト座標の +y を上にし、角度は時計回りが正。
 import { floorIndexOf, isMarkerPoint } from '../../shared/floors.ts';
 import type { BundleSummary, SummaryPanorama } from '../../shared/summary.ts';
 
@@ -114,6 +114,14 @@ export interface MapBounds {
 /** 範囲に収めるときの余白(各辺に 5%)。 */
 export const FIT_MARGIN = 0.05;
 
+/** 点の外接の矩形(点が無ければ null)。 */
+function boundsOf(points: readonly (readonly [number, number])[]): MapBounds | null {
+  if (points.length === 0) return null;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+}
+
 /** 地図の画像の範囲(サイト座標)。 */
 export interface MapImageInfo {
   readonly dataset: number;
@@ -121,6 +129,21 @@ export interface MapImageInfo {
   readonly width: number;
   readonly height: number;
   readonly placement: Affine;
+}
+
+/** ボタン 1 回で回す角度(度)。 */
+export const MAP_ROTATE_STEP_DEG = 15;
+/** 右ドラッグで角度を読まない、中心からの距離(px)。 */
+export const ROTATE_DEAD_RADIUS_PX = 8;
+
+/**
+ * 中心の周りに from から to へ動いた角度(度。(−180, 180]。画面の y が下向きなので時計回りが正)。
+ * どちらかが中心から ROTATE_DEAD_RADIUS_PX 以内なら 0(中心の近くは少し動くだけで角度が飛ぶため)。
+ */
+export function rotationDelta(cx: number, cy: number, fromX: number, fromY: number, toX: number, toY: number): number {
+  const [ax, ay, bx, by] = [fromX - cx, fromY - cy, toX - cx, toY - cy];
+  if (Math.hypot(ax, ay) <= ROTATE_DEAD_RADIUS_PX || Math.hypot(bx, by) <= ROTATE_DEAD_RADIUS_PX) return 0;
+  return (Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180) / Math.PI;
 }
 
 /** 表示中の階・表示の範囲・画面との変換を持つ。 */
@@ -136,9 +159,29 @@ export class MapModel {
   centerY = 0;
   width = 1;
   height = 1;
+  #rotationDeg = 0;
+  #cos = 1;
+  #sin = 0;
+
+  /** 地図の角度(度。0 以上 360 未満。時計回りが正。§4.64)。 */
+  get rotationDeg(): number {
+    return this.#rotationDeg;
+  }
+
+  setRotation(deg: number): void {
+    this.#rotationDeg = ((deg % 360) + 360) % 360;
+    const rad = (this.#rotationDeg * Math.PI) / 180;
+    this.#cos = Math.cos(rad);
+    this.#sin = Math.sin(rad);
+  }
+
+  rotateBy(deg: number): void {
+    this.setRotation(this.#rotationDeg + deg);
+  }
 
   setSummary(summary: BundleSummary | null): void {
     this.#summary = summary;
+    this.setRotation(0);
     this.#images.length = 0;
     this.#floors = null;
     this.#siteMapBounds = new Map();
@@ -192,27 +235,26 @@ export class MapModel {
 
   /** 表示中の階すべての地図(サイト地図か占有図)とマーカー(hidden でなく nvr のある地点)の範囲。 */
   floorBounds(): MapBounds | null {
-    const xs: number[] = [];
-    const ys: number[] = [];
+    return boundsOf(this.#floorPoints());
+  }
+
+  /** 範囲を決める点(出す地点・サイト地図の範囲の 4 隅・出す画像の 4 隅。サイト座標)。 */
+  #floorPoints(): [number, number][] {
+    const points: [number, number][] = [];
     for (const p of this.#summary?.panoramas ?? []) {
       if (!isMarkerPoint(p) || !this.isOnFloor(p)) continue;
-      xs.push(p.footprint[0]);
-      ys.push(p.footprint[1]);
+      points.push([p.footprint[0], p.footprint[1]]);
     }
     for (const site of this.#siteMapBounds.values()) {
-      xs.push(site.minX, site.maxX);
-      ys.push(site.minY, site.maxY);
+      points.push([site.minX, site.minY], [site.maxX, site.minY], [site.minX, site.maxY], [site.maxX, site.maxY]);
     }
     for (const img of this.#images) {
       if (!this.isImageShown(img)) continue;
       for (const [i, j] of [[0, 0], [img.width, 0], [0, img.height], [img.width, img.height]] as const) {
-        const [x, y] = applyAffine(img.placement, i, j);
-        xs.push(x);
-        ys.push(y);
+        points.push(applyAffine(img.placement, i, j));
       }
     }
-    if (xs.length === 0) return null;
-    return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+    return points;
   }
 
   /** 画面の四隅のサイト座標(左上・右上・左下・右下)。 */
@@ -225,31 +267,46 @@ export class MapModel {
     this.height = Math.max(1, height);
   }
 
-  /** 表示中の階が全部入る大きさにする。 */
+  /** 表示中の階が全部入る大きさにする(今の角度で回した後の外接で決める。§4.64)。 */
   fit(): void {
-    const b = this.floorBounds();
+    const [cos, sin] = [this.#cos, this.#sin];
+    const b = boundsOf(this.#floorPoints().map(([x, y]): [number, number] => [x * cos + y * sin, y * cos - x * sin]));
     if (b === null) return;
     const w = Math.max(b.maxX - b.minX, 1);
     const h = Math.max(b.maxY - b.minY, 1);
     const usable = 1 - 2 * FIT_MARGIN;
     this.scale = Math.min((this.width * usable) / w, (this.height * usable) / h);
-    this.centerX = (b.minX + b.maxX) / 2;
-    this.centerY = (b.minY + b.maxY) / 2;
+    const midX = (b.minX + b.maxX) / 2;
+    const midY = (b.minY + b.maxY) / 2;
+    this.centerX = midX * cos - midY * sin;
+    this.centerY = midX * sin + midY * cos;
   }
 
   /** サイト → 画面。 */
   toScreen(x: number, y: number): [number, number] {
-    return [this.width / 2 + (x - this.centerX) * this.scale, this.height / 2 - (y - this.centerY) * this.scale];
+    const dx = x - this.centerX;
+    const dy = y - this.centerY;
+    return [this.width / 2 + this.scale * (dx * this.#cos + dy * this.#sin), this.height / 2 + this.scale * (dx * this.#sin - dy * this.#cos)];
   }
 
   /** 画面 → サイト。 */
   toSite(sx: number, sy: number): [number, number] {
-    return [this.centerX + (sx - this.width / 2) / this.scale, this.centerY - (sy - this.height / 2) / this.scale];
+    const [dx, dy] = this.#screenToSiteDelta(sx - this.width / 2, sy - this.height / 2);
+    return [this.centerX + dx, this.centerY + dy];
+  }
+
+  /** 画面の量(px)→ サイトの量(m)。 */
+  #screenToSiteDelta(dx: number, dy: number): [number, number] {
+    const rx = dx / this.scale;
+    const ry = -dy / this.scale;
+    return [rx * this.#cos - ry * this.#sin, rx * this.#sin + ry * this.#cos];
   }
 
   /** サイト → 画面の Affine(canvas の setTransform 用)。 */
   viewTransform(): Affine {
-    return { a: this.scale, b: 0, c: 0, d: -this.scale, e: this.width / 2 - this.centerX * this.scale, f: this.height / 2 + this.centerY * this.scale };
+    const a = this.scale * this.#cos;
+    const b = this.scale * this.#sin;
+    return { a, b, c: b, d: -a, e: this.width / 2 - a * this.centerX - b * this.centerY, f: this.height / 2 - b * this.centerX + a * this.centerY };
   }
 
   /** 点が画面の外なら中央へ動かす。動かしたら真。 */
@@ -264,8 +321,9 @@ export class MapModel {
   }
 
   pan(dx: number, dy: number): void {
-    this.centerX -= dx / this.scale;
-    this.centerY += dy / this.scale;
+    const [sx, sy] = this.#screenToSiteDelta(dx, dy);
+    this.centerX -= sx;
+    this.centerY -= sy;
   }
 
   /** カーソルの指す方へ拡大・縮小する。 */

@@ -7,7 +7,7 @@ export { LEVEL_COUNT, cubeDirection, cubePosition, equirectDirection, equirectPo
 export { cubePixelLatLon, equirectPixelLatLon, latLonOf } from './mask/geometry.ts';
 // ボリュームの判定
 export { inCone, isSelfIntersecting, pointInPolygon, pointInPrism, rayEntry, rectPolygon, sphereCone, toCounterClockwise } from './mask/geometry.ts';
-export { normalizeMask2d, normalizeVolume } from './mask/normalize.ts';
+export { normalizeMask2d, normalizeMask2dShape, normalizeVolume } from './mask/normalize.ts';
 // ボリュームの局所座標(詳細設計 §4.55・§3.20)
 export { dirToLocal, frameOf, fromLocal, toLocal, volumeCorners, volumeOrientation } from './mask/frame.ts';
 // 2D マスクの形
@@ -20,6 +20,7 @@ export {
   defaultStrengthDeg,
   EXPORT_DEFAULTS,
   fillColorRgb,
+  newMaskPanorama,
   newVolumeProcesses,
   resolveExportSettings,
   resolveVolumePanorama,
@@ -57,6 +58,7 @@ export type {
   CloudColorMode,
   CloudProcess,
   Mask2d,
+  Mask2dPanorama,
   Mask2dShape,
   Mask2dTarget,
   MaskProjectData,

@@ -1,4 +1,4 @@
-// renderer/app/pano-blur-settings.ts と edit-toolbar.ts の置き方(詳細設計 §4.41・§2.19。test-unit/app-blur-settings.yml の UT-910・UT-911)。
+// renderer/app/pano-blur-settings.ts と edit-toolbar.ts の置き方(詳細設計 §4.41・§2.19。test-unit/app-blur-settings.yml の UT-910・UT-911、mask2d-process.yml の UT-1662)。
 import '@angular/compiler';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BLUR_SLIDER_MIN_VIEW_WIDTH } from '../../../src/renderer/edit/blur-settings.ts';
@@ -18,11 +18,15 @@ interface Exposed {
   observeView(view: HTMLElement): void;
 }
 
-const make = (value = v0()) => {
+/** select は選ぶマスク(省けば 2D マスク M)。null なら選ばない。 */
+const make = (value = v0(), select: string | null = 'M') => {
   const w = world(value);
   const c = w.create(() => new PanoBlurSettings()) as unknown as Exposed;
+  if (select !== null) w.edit.select(select);
   return { w, c };
 };
+
+const src0 = (): string => source('pano-blur-settings.ts');
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -47,7 +51,7 @@ describe('UT-910 道具の行の方式は押した時点で書き、強さは be
     expect(strength).toContain('unit="°"');
     c.write({ strengthDeg: 2.3 });
     expect(w.setValues).toHaveLength(1);
-    expect(w.value().export.panorama?.strengthDeg).toBe(2.3);
+    expect(w.value().masks2d[0]?.panorama.strengthDeg).toBe(2.3);
     expect(c.strength()).toBe(2.3);
   });
 
@@ -56,21 +60,67 @@ describe('UT-910 道具の行の方式は押した時点で書き、強さは be
     expect(['1.26', '9', 'x', '0.1', '5'].map((text) => c.parse(text))).toEqual([1.3, null, null, 0.1, 5]);
   });
 
-  it('UT-910 4・5. fill は強さの欄を出さずに色の値を出し、どの書き込みも履歴に入れない', () => {
+  it('UT-910 4・5. fill は強さの欄を出さずに色の値を出し、どの書き込みも履歴に入る', () => {
     // fill の枝(@if (settings().method === 'fill'))の中に強さの欄が無い。
-    const fillBranch = src.slice(src.indexOf("@if (settings().method === 'fill') {"), src.indexOf('} @else {'));
+    const fillBranch = src.slice(src.indexOf("@if (settings().method === 'fill') {"), src.indexOf("} @else if (settings().method !== 'none') {"));
     expect(fillBranch).toContain('data-testid="blur-fill-color"');
     expect(fillBranch).not.toContain('blur-strength');
     const texts = [undefined, '#1f2a44', 'average'].map((fillColor) => {
       const value = v0();
-      const { c } = make({ ...value, export: { ...value.export, panorama: fillColor === undefined ? { method: 'fill' } : { method: 'fill', fillColor } } });
+      const panorama = fillColor === undefined ? { method: 'fill' as const } : { method: 'fill' as const, fillColor };
+      const { c } = make({ ...value, masks2d: [{ ...value.masks2d[0]!, panorama }] });
       return c.fillText();
     });
     expect(texts).toEqual(['#808080', '#1f2a44', '平均色']);
     const { w, c } = make();
     c.write({ method: 'mosaic' });
     c.write({ strengthDeg: 2 });
-    expect([w.setValues.length, w.edit.canUndo()]).toEqual([2, false]);
+    expect([w.setValues.length, w.edit.canUndo()]).toEqual([2, true]);
+  });
+});
+
+describe('UT-1662 道具の行は選択中の 3D ボリューム・2D マスクの処理を変え、何も選んでいなければ固定の既定を押せない形で見せる', () => {
+  it('UT-1662 1. 2D マスクを選ぶとその値を出し、書くとそのマスクだけが変わり export は同じ参照で、取り消すと戻る', () => {
+    const { w, c } = make();
+    const exportBefore = w.value().export;
+    expect(c.settings()).toEqual({ method: 'gaussian', strengthDeg: 1, fillColor: '#808080' });
+    c.write({ method: 'fill' });
+    c.write({ fillColor: '#ABCDEF' });
+    expect(w.value().masks2d[0]?.panorama).toEqual({ method: 'fill', strengthDeg: 1, fillColor: '#abcdef' });
+    expect(w.value().volumes).toEqual(v0().volumes);
+    expect(w.value().export).toBe(exportBefore);
+    expect(w.edit.undo()).toBe(true);
+    expect(w.edit.undo()).toBe(true);
+    expect(w.value().masks2d[0]?.panorama).toEqual(v0().masks2d[0]?.panorama);
+  });
+
+  it('UT-1662 2. 3D ボリュームを選ぶとそのボリュームの値を出して書き、ほかは変えない', () => {
+    const { w, c } = make(v0(), 'A');
+    c.write({ method: 'mosaic' });
+    c.write({ strengthDeg: 2.5 });
+    expect(w.value().volumes[0]?.panorama).toMatchObject({ method: 'mosaic', strengthDeg: 2.5 });
+    expect(c.strength()).toBe(2.5);
+    expect(w.value().volumes[1]).toEqual(v0().volumes[1]);
+    expect(w.value().masks2d).toEqual(v0().masks2d);
+  });
+
+  it('UT-1662 3. 何も選んでいなければ押せず、値は固定の既定で、export に値があっても見ず、書いても何も変わらない', () => {
+    const value = v0();
+    const { w, c } = make({ ...value, export: { ...value.export, panorama: { method: 'fill', fillColor: '#000000' } } }, null);
+    expect(c.ro()).toBe(true);
+    expect(c.settings()).toEqual({ method: 'gaussian', strengthDeg: 1, fillColor: '#808080' });
+    c.write({ method: 'mosaic' });
+    expect(w.setValues).toHaveLength(0);
+  });
+
+  it('UT-1662 4. 無しのボリュームは押されたボタンが無く、強さも色も出さない。選択を外すと書かなくなる', () => {
+    const value = v0();
+    const { w, c } = make({ ...value, volumes: [{ ...value.volumes[0]!, panorama: { method: 'none' } }, value.volumes[1]!] }, 'A');
+    expect(c.settings().method).toBe('none');
+    expect(src0()).toContain("} @else if (settings().method !== 'none') {");
+    expect(c.ro()).toBe(false);
+    w.edit.select(null);
+    expect(c.ro()).toBe(true);
   });
 });
 

@@ -1,7 +1,10 @@
-// renderer/app/map-panel.ts の複数の階の配線(詳細設計 §4.62・§5.46。test-unit/app-floor-names.yml の UT-1329〜UT-1332)。
+// renderer/app/map-panel.ts の複数の階の配線(詳細設計 §4.62・§5.46。test-unit/app-floor-names.yml の UT-1329〜UT-1332)と、
+// 回転の操作(詳細設計 §4.64・§5.48。test-unit/app-map-rotate.yml の UT-1708〜UT-1710)。
 // MapPanel を root の範囲の環境の Injector で作り(テンプレートは描かない)、canvas と ResizeObserver の偽物をつないで afterNextRender を流す。
 // FloorService・NavigationService は実物。MapRenderer は描く値を受ける口だけを見て、アニメーションフレームは流さない。
 import '@angular/compiler';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ApplicationRef, inject, signal } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapPanel } from '../../../src/renderer/app/map-panel.ts';
@@ -13,6 +16,7 @@ import { BundleSession } from '../../../src/renderer/services/bundle-session.ser
 import { CloudViewService } from '../../../src/renderer/services/cloud-view.service.ts';
 import { DatasetStyleService } from '../../../src/renderer/services/dataset-style.service.ts';
 import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
+import { ViewBackgroundService } from '../../../src/renderer/services/view-background.service.ts';
 import { FloorService } from '../../../src/renderer/services/floor.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { NavigationService } from '../../../src/renderer/services/navigation.service.ts';
@@ -101,6 +105,7 @@ async function make(first: BundleSummary, options: { current?: string | null; vo
   nav.lastPano.set(options.current ?? null);
   const floors = new FloorService({ summary, nav });
   const style: Pick<DatasetStyleService, 'colors' | 'numbered'> = { colors: signal(new Map()), numbered: signal(new Set()) };
+  const background = new ViewBackgroundService({ storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } });
   const edit: Pick<EditStore, 'value' | 'selection' | 'drag'> = {
     value: signal({ ...v0(), volumes: options.volumes ?? [] }) as unknown as EditStore['value'],
     selection: signal(null),
@@ -125,6 +130,7 @@ async function make(first: BundleSummary, options: { current?: string | null; vo
       { provide: CloudViewService, useValue: new CloudViewService() },
       { provide: FloorService, useValue: floors },
       { provide: DatasetStyleService, useValue: style },
+      { provide: ViewBackgroundService, useValue: background },
       { provide: EditStore, useValue: edit },
       { provide: I18nService, useValue: { t: (key: string) => key } },
     ],
@@ -134,7 +140,9 @@ async function make(first: BundleSummary, options: { current?: string | null; vo
   await settle();
   return {
     panel,
+    background,
     canvas,
+    edit,
     reqs,
     summary,
     nav,
@@ -273,5 +281,140 @@ describe('UT-1332 MapPanel はボリュームの高さの範囲を floorRangeOf(
   });
   it('UT-1332 c 階の無い要約', async () => {
     expect(await ids([], [pano('a', null, 0)])).toEqual(['V1', 'V2']);
+  });
+});
+
+describe('回転の操作', () => {
+  const PANOS = () => [pano('a', null, 0), pano('b', null, 50)];
+  /** 画面 200 × 200・倍率 1・中心 (0, 0) にする。b は 0° で (150, 100)、90° で (100, 150)。 */
+  const setup = async (panoramas = PANOS(), floors: SummaryFloor[] = []) => {
+    const h = await make(summaryOf(floors, panoramas), { current: 'a' });
+    const m = h.model();
+    m.scale = 1;
+    m.centerX = 0;
+    m.centerY = 0;
+    const moveTo = vi.spyOn(h.nav, 'moveTo').mockImplementation(() => undefined);
+    const pointer = (type: string, x: number, y: number, button: number) => {
+      const e = Object.assign(new Event(type, { cancelable: true }), { clientX: x, clientY: y, button, pointerId: 1 });
+      h.canvas.dispatchEvent(e);
+      return e;
+    };
+    const drag = (button: number, path: readonly (readonly [number, number])[]) => {
+      pointer('pointerdown', path[0]![0], path[0]![1], button);
+      for (const [x, y] of path.slice(1)) pointer('pointermove', x, y, button);
+      const [ux, uy] = path.at(-1)!;
+      pointer('pointerup', ux, uy, button);
+    };
+    const buttons = h.panel as unknown as { rotateLeft(): void; rotateRight(): void; resetRotation(): void };
+    return { ...h, m, moveTo, pointer, drag, buttons };
+  };
+
+  describe('UT-1708 右ドラッグは中心の周りに回し、4 px 以内なら回さずクリックになり、ドラッグの直後にクリックが誤発火しない。左・中のドラッグは移動のまま', () => {
+    it('UT-1708 a 右ドラッグ', async () => {
+      const h = await setup();
+      h.drag(2, [[180, 100], [157, 157], [100, 180]]);
+      expect(Math.abs(h.m.rotationDeg - 90)).toBeLessThanOrEqual(1e-9);
+      expect([h.m.centerX, h.m.centerY, h.m.scale]).toEqual([0, 0, 1]);
+      expect(h.moveTo).not.toHaveBeenCalled();
+    });
+    it('UT-1708 b 4 px 以内の右ボタンは回さずクリック', async () => {
+      const h = await setup();
+      h.drag(2, [[150, 100], [150, 103]]);
+      expect(h.m.rotationDeg).toBe(0);
+      expect(h.moveTo.mock.calls).toEqual([['b']]);
+    });
+    it('UT-1708 c 4 px を超えた右ドラッグは押した位置からの角度を当て、クリックにならない', async () => {
+      const h = await setup();
+      h.drag(2, [[150, 100], [150, 102], [150, 105]]);
+      expect(Math.abs(h.m.rotationDeg - (Math.atan2(5, 50) * 180) / Math.PI)).toBeLessThanOrEqual(1e-9);
+      expect(h.moveTo).not.toHaveBeenCalled();
+    });
+    it.each([
+      ['d 左', 0],
+      ['e 中', 1],
+    ])('UT-1708 %s ボタンのドラッグは移動', async (_, button) => {
+      const h = await setup();
+      h.drag(button, [[60, 60], [90, 40]]);
+      expect(h.m.rotationDeg).toBe(0);
+      expect([h.m.centerX, h.m.centerY]).toEqual([-30, -20]);
+      expect(h.moveTo).not.toHaveBeenCalled();
+    });
+    it('UT-1708 f 回した後のクリックは回った位置のマーカーへ移り、前の位置には当たらない', async () => {
+      const h = await setup();
+      h.drag(2, [[180, 100], [100, 180]]);
+      h.drag(0, [[150, 100]]);
+      expect(h.moveTo).not.toHaveBeenCalled();
+      h.drag(0, [[100, 150]]);
+      expect(h.moveTo.mock.calls).toEqual([['b']]);
+    });
+    it('UT-1708 g contextmenu は既定の動きを止める', async () => {
+      const h = await setup();
+      expect(h.pointer('contextmenu', 10, 10, 2).defaultPrevented).toBe(true);
+    });
+  });
+
+  describe('UT-1709 ボタンは 15° ずつ回して北へ戻し、中心・倍率と全部が入る大きさの取り直しに触らない。開き直しで 0° に戻り、編集の値を変えない', () => {
+    it('UT-1709 a〜c ボタン', async () => {
+      const h = await setup();
+      const fits = h.fit.mock.calls.length;
+      const value = h.edit.value();
+      const selection = h.edit.selection();
+      const seen: number[] = [];
+      for (const press of [h.buttons.rotateRight, h.buttons.rotateRight, h.buttons.rotateLeft, h.buttons.rotateLeft, h.buttons.rotateLeft]) {
+        press.call(h.buttons);
+        seen.push(h.m.rotationDeg);
+      }
+      expect(seen).toEqual([15, 30, 15, 0, 345]);
+      h.buttons.resetRotation();
+      expect(h.m.rotationDeg).toBe(0);
+      await settle();
+      expect([h.m.centerX, h.m.centerY, h.m.scale]).toEqual([0, 0, 1]);
+      expect(h.fit.mock.calls.length).toBe(fits);
+      expect(h.edit.value()).toBe(value);
+      expect(h.edit.selection()).toBe(selection);
+      const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/map-panel.ts'), 'utf8');
+      expect(new Set([...src.matchAll(/this\.#edit\.(\w+)/g)].map((m) => m[1]))).toEqual(new Set(['value', 'selection', 'drag']));
+    });
+    it('UT-1709 d 新しい要約を受けると 0°', async () => {
+      const h = await setup();
+      h.buttons.rotateRight();
+      h.summary.set(summaryOf([], PANOS()));
+      await settle();
+      expect(h.m.rotationDeg).toBe(0);
+    });
+    it('UT-1709 e 表示中の階名を替えても角度を保ち、fit を 1 回', async () => {
+      const h = await setup([pano('a', 0, 0), pano('c', 1, 10)], [floor('1F', 0, 3), floor('2F', 3, 6)]);
+      h.buttons.rotateRight();
+      const fits = h.fit.mock.calls.length;
+      h.floors.select('2F');
+      await settle();
+      expect(h.m.rotationDeg).toBe(15);
+      expect(h.fit.mock.calls.length - fits).toBe(1);
+    });
+  });
+
+  describe('UT-1710 ボタンの testid と辞書の文言がそろう', () => {
+    it('UT-1710 testid と文言', () => {
+      const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/map-panel.ts'), 'utf8');
+      expect(new Set([...src.matchAll(/data-testid="(map-rotate-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-rotate-left', 'map-rotate-right', 'map-rotate-reset']));
+      const ja = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as { map: Record<string, string> };
+      expect([...src.matchAll(/i18n\.t\('map\.(rotate\w+)'\)/g)].map((m) => ja.map[m[1]!])).toEqual(['左へ 15°', '右へ 15°', '北を上に戻す']);
+    });
+  });
+});
+
+describe('UT-1771 MapPanel は背景色を描く値へ渡し、変わると描き直す', () => {
+  it('UT-1771 2. 既定の色で描き、選ぶと描き直しを求めて描く値が替わる', async () => {
+    const h = await make(summaryOf([floor('1F', 0, 3)], [pano('a', 0, 0)]));
+    expect(h.state().background).toBe('#16171a');
+    const request = vi.mocked(MapRenderer.prototype.request);
+    const before = request.mock.calls.length;
+    h.background.setMap('#ffffff');
+    await settle();
+    expect(request.mock.calls.length).toBeGreaterThan(before);
+    expect(h.state().background).toBe('#ffffff');
+    h.background.setMap(null);
+    await settle();
+    expect(h.state().background).toBe('#16171a');
   });
 });

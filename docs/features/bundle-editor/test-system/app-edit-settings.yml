@@ -47,24 +47,24 @@ cases:
 
   - id: ST-67
     category: acceptance
-    title: パノラマ表示の道具の行でぼかしの方式・強さ・べた塗りの色を変えるとプレビューが作り直され、書き出しのダイアログに同じ値が出て、取り消しでは戻らず、保存して開き直すと戻る
+    title: パノラマ表示の道具の行で選択中のマスクの方式・強さ・べた塗りの色を変えるとプレビューが作り直され、取り消しで戻り、保存して開き直すと戻り、何も選んでいなければ押せない
     origin: agent
     status: active
     priority: high
-    req_ref: "AC-50, REQ-35, REQ-32, REQ-13"
+    req_ref: "AC-50, REQ-35, REQ-13"
     precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-67/ を作り、VLX サンプルをコピーし、init と §2.5 の標準形の VA・M1 を書き足す。§2.13 のとおりアプリを起こしてコピーを開き、P でぼかしのプレビューを ON にして M1 が画面に入る向きにする。"
     steps:
-      - "道具の行の方式・強さ(スライダーと数値)の値を読む。方式を「モザイク」にし、札が消えたら撮る。"
+      - "何も選んでいない状態で、道具の行の方式・強さ(スライダーと数値)の値と押せる状態を読む。一覧の M1 を押し、方式を「モザイク」にし、札が消えたら撮る。"
       - "スライダーを右へドラッグし、押したまま数値を読み、離して札を読む。数値の欄に 2.5 を入れて Enter、続けて 7 を入れて Enter を押し、数値を読む。"
       - "方式を「べた塗り」にして色の見本を押し、見本の「茶」を選ぶ。札が消えたら M1 の範囲の画素を読む。上のバーのプロジェクト名を読む。"
-      - "Ctrl+Z を押して道具の行を読む。「書き出し」を押してダイアログの値を読み、キャンセルする。VA の属性のパノラマへの処理を読む。"
-      - "「保存」してアプリを閉じ、起こし直してコピーを開き、道具の行とファイルの export.panorama を読む。"
+      - "Ctrl+Z を押して道具の行を読み、もう一度「茶」を選ぶ。VA の属性のパノラマへの処理を読み、M1 を選び直す。"
+      - "「保存」してアプリを閉じ、起こし直してコピーを開き、M1 を選んで道具の行を読み、ファイルの M1 の panorama を読む。"
     expected:
-      - "初期値が「ぼかす」・1.0。モザイクで M1 の範囲がブロック状になる。"
+      - "初期値が「ぼかす」・1.0 で押せない。M1 を選ぶと押せる。モザイクで M1 の範囲がブロック状になる。"
       - "スライダーのドラッグ中は数値だけが追従し、離した時点で札「ぼかしのプレビューを作成中… n 秒」が出る。2.5 は受け付けられ、7 は受け付けられず 2.5 に戻る。"
       - "べた塗りで強さの代わりに色の見本と値 #6b5b4b が出て、M1 の範囲の内側(縁から 3 画素を除く)の画素が (107, 91, 75) と各色 12 以内。プロジェクト名に ● が付く。"
-      - "Ctrl+Z の後も道具の行がべた塗り・#6b5b4b のまま。ダイアログの方式・べた塗りの色が道具の行と同じ。VA の処理は「ぼかす」のまま。"
-      - "開き直した後の道具の行がべた塗り・#6b5b4b で、ファイルの export.panorama が method fill・fillColor #6b5b4b・strengthDeg 2.5。"
+      - "Ctrl+Z で色が前の値に戻る。VA の処理は「ぼかす」のまま。"
+      - "開き直した後の道具の行がべた塗り・#6b5b4b で、ファイルの M1 の panorama が method fill・fillColor #6b5b4b・strengthDeg 2.5。"
     cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-67/ をフォルダごと消す。"
 
   - id: ST-68
@@ -76,12 +76,12 @@ cases:
     req_ref: "AC-51, REQ-11, REQ-13, REQ-14, REQ-29, REQ-32"
     precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-68/ を作り、VLX サンプルをコピーし、init と §2.5 の標準形(VA・VB・VC・M1)を書き足す。§2.13 のとおりアプリを起こしてコピーを開く。"
     steps:
-      - "属性で、VA のパノラマへの処理をべた塗りにして見本の「紺」を、VB の点群への処理をべた塗りにして「その他の色…」で #123456 を、VC のパノラマへの処理をべた塗りにして「平均色」を選ぶ。道具の行で方式をべた塗りにして見本の「白」を選ぶ。"
+      - "属性で、VA のパノラマへの処理をべた塗りにして見本の「紺」を、VB の点群への処理をべた塗りにして「その他の色…」で #123456 を、VC のパノラマへの処理をべた塗りにして「平均色」を選ぶ。M1 を選び、道具の行で方式をべた塗りにして見本の「白」を選ぶ。"
       - "「保存」して .mask.json を読み、出力を app.bundle にして書き出す。同じ .mask.json で CLI の export --project を出力 cli.bundle で実行する。"
       - "app.bundle と cli.bundle を照合 A で比べ、2 つのレポートを読み比べる。"
       - "app.bundle の P の最上段で、VA・VC・M1 の差の画素(§2.7)の値を読む。照合 P で VB の中の点の色を読む。VC の差の画素の元の色の平均を出す。"
     expected:
-      - "ファイルの VA の panorama が fill・#1f2a44、VB の pointCloud が fill・#123456、VC の panorama が fill・average、export.panorama が fill・#ffffff。"
+      - "ファイルの VA の panorama が fill・#1f2a44、VB の pointCloud が fill・#123456、VC の panorama が fill・average、M1 の panorama が fill・#ffffff。"
       - "照合 A で不一致 0 件。レポートが startedAt・elapsedMs・出力のファイル名を除いて一致する。"
       - "VA の差の画素が (31, 42, 68)、M1 の差の画素が (255, 255, 255)、VC の差の画素が 1 色で、どれも各色 12 以内(再符号化の分)。VC の色が、その差の画素の元の色の平均と各色 3 以内。"
       - "VB の中の点が全データセットの八分木で (18, 52, 86)(機能設計 §3.13 の換算)。"
@@ -146,7 +146,7 @@ cases:
       - "3 組とも照合 A で不一致 0 件。g1 の VB の点が (128, 128, 128)、a1 の VB の点が 1 色(VB の中の元の点の平均と各色 1 以内)。"
       - "版 1 の 3 つの export の出力に、前の版のプロジェクトファイルを読み替えた旨の警告(読み替えたボリュームの数 3)が日本語で出る。"
       - "アプリで開くと、状態の欄の警告に同じ旨と「保存すると新しい形で書きます」が出て、プロジェクト名に ● が付き、一覧の VB が「べた塗り・ぼかす」、VC が「べた塗り・無し」。"
-      - "保存したファイルが version 2 で、VB・VC の pointCloud が method fill・fillColor average、各 panorama が method を持つオブジェクト、export に pointCloud.color が無い。保存の後は ● が無い。"
+      - "保存したファイルが version 3 で、VB・VC の pointCloud が method fill・fillColor average、各 panorama が method を持つオブジェクト、export に pointCloud.color が無い。保存の後は ● が無い。"
     cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-71/ をフォルダごと消す。"
 
   - id: ST-72
@@ -208,3 +208,23 @@ cases:
       - "VA のダブルクリックで点群表示へ替わり、VA の輪郭が画面の中にすべて入り、外接矩形の大きい方の辺が画面の 4 割以上。M2 のダブルクリックで P2 のパノラマ表示へ移り(状態の欄が P2)、M2 の中心が画面の中央から 10 px 以内で、画角が保たれる。"
       - "書き出し中は削除のボタンが押せない。"
     cleanup: "書き出しが終わるのを待ってアプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-74/ をフォルダごと消す。"
+
+  - id: ST-100
+    category: acceptance
+    title: 2D マスク 2 つに別々の処理を持たせると、プレビューと書き出しの各範囲にそれぞれの処理が当たってレポートに別々に載り、版 2 のファイルは結果を変えずに読み替え、書き出しのダイアログは処理を訊かない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-65, REQ-13, REQ-6, REQ-14, REQ-32, REQ-35"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-100/ を作り、VLX サンプルをコピーし、init と P の 2D マスク M1・M2(互いに重ならない矩形)を書き足す。§2.13 のとおりアプリを起こしてコピーを開き、P でぼかしのプレビューを ON にして M1・M2 が画面に入る向きにする。"
+    steps:
+      - "M1 を選び、属性で方式をモザイク・強さ 3.0 にする。M2 を選び、属性でべた塗り・見本の「紺」にする。札が消えたら撮る。"
+      - "「書き出し」を押してダイアログの入力の要素を読み、出力を app.bundle にして「保存して書き出す」を押す。終わるまで待ち、.mask.json とレポートを読む。"
+      - "同じ .mask.json で CLI の export --project を出力 cli.bundle で実行し、app.bundle と照合 A で比べる。"
+      - "同じ .mask.json を読み、M1・M2 の panorama をどちらも {method: mosaic, strengthDeg: 3.0} にしたものを v3.mask.json、panorama を消して version を 2 にし export に同じ値を書いたものを v2.mask.json とする。それぞれ CLI の export --project で書き出す。"
+    expected:
+      - "プレビューの M1 の範囲がブロック状、M2 の範囲が紺(31, 42, 68 と各色 12 以内)。"
+      - "ダイアログの入力が出力先だけで、「処理はボリューム・2D マスクごとの設定を使います」が出る。.mask.json の version が 3、M1 の panorama が mosaic・3.0、M2 の panorama が fill・#1f2a44。レポートの masks2d[] が同じ値で、fills が M2 の 1 組だけ。"
+      - "照合 A で不一致 0 件。"
+      - "v2 と v3 の出力の SHA-256 が一致し、v2 の警告にだけ前の版を読み替えた旨(2D マスク 2)が出る。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-100/ をフォルダごと消す。"

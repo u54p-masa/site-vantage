@@ -34,12 +34,12 @@ const toText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n'
 /** 読み替えの結果 → アプリの警告 PROJECT_MIGRATED(読み替えていなければ null)。 */
 export function migrationWarning(migration: ProjectMigrationState | null): ProtocolError | null {
   if (migration === null) return null;
-  return { code: APP_WARNING_CODES.PROJECT_MIGRATED, params: { volumes: migration.volumes } };
+  return { code: APP_WARNING_CODES.PROJECT_MIGRATED, params: { volumes: migration.volumes, masks2d: migration.masks2d } };
 }
 
 /** core の createEmpty と同じ中身。 */
 export function emptyProject(source: ProjectSource): unknown {
-  return { version: 2, source: { fileName: source.fileName, size: source.size, serial: source.serial }, volumes: [], masks2d: [], export: {} };
+  return { version: 3, source: { fileName: source.fileName, size: source.size, serial: source.serial }, volumes: [], masks2d: [], export: {} };
 }
 
 /**

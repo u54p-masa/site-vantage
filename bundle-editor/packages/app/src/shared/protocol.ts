@@ -68,6 +68,7 @@ export type AppWarningCode = keyof typeof APP_WARNING_CODES;
 /** 版 1 のプロジェクトの読み替えの結果(core の ProjectMigration と同じ形)。 */
 export interface ProjectMigrationState {
   readonly volumes: number;
+  readonly masks2d: number;
 }
 
 /** プロジェクトの状態(どれも隣のパスを添える)。 */

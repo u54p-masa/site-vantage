@@ -19,7 +19,7 @@ import {
   type TileSize,
 } from './projection.ts';
 import { blurTilePixels, encodeTile, loadSharp, TileDecoder, wrapLevelPixel, type DecodedTile, type Sharp } from './tile-blur.ts';
-import { comparePanoramaProcess, fillColorRgb, mask2dPanorama, overlapRanks } from './settings.ts';
+import { comparePanoramaProcess, fillColorRgb, overlapRanks } from './settings.ts';
 import type {
   ChangedTile,
   ExportSettings,
@@ -28,6 +28,7 @@ import type {
   PanoMaskOutcome,
   PanoramaProcess,
   PlannedMask2d,
+  PlannedMask2dShape,
   PlannedVolume,
   Rgb8,
 } from './types.ts';
@@ -50,14 +51,13 @@ export interface PanoRanking {
 }
 
 /**
- * 順位を振る(§4.15)。一覧はボリュームをプロジェクトの並びに並べ、その後に 2D マスクを並べたもの。ボリュームはそれぞれの panorama、
- * 2D マスクは書き出し設定の値(mask2dPanorama)で比べ、方式と強さで決まらなければ一覧の後ろを上にする。
+ * 順位を振る(§4.15)。一覧はボリュームをプロジェクトの並びに並べ、その後に 2D マスクを並べたもの。ボリューム・2D マスクはそれぞれの panorama で比べ、
+ * 方式と強さで決まらなければ一覧の後ろを上にする。
  */
-export function panoRanking(volumes: readonly Pick<PlannedVolume, 'panorama'>[], masks2dCount: number, settings: ExportSettings): PanoRanking {
-  const mask2d = mask2dPanorama(settings);
+export function panoRanking(volumes: readonly Pick<PlannedVolume, 'panorama'>[], masks2d: readonly Pick<PlannedMask2d, 'panorama'>[]): PanoRanking {
   const items: RankedMask[] = [
     ...volumes.map((v, index): RankedMask => ({ kind: 'volume', index, process: v.panorama })),
-    ...Array.from({ length: masks2dCount }, (_, index): RankedMask => ({ kind: 'mask2d', index, process: mask2d })),
+    ...masks2d.map((m, index): RankedMask => ({ kind: 'mask2d', index, process: m.panorama })),
   ];
   const ranks = overlapRanks(items, (a, b) => comparePanoramaProcess(a.process, b.process));
   const byRank = new Array<RankedMask>(items.length);
@@ -245,7 +245,7 @@ function longitudesMayOverlap(a: number, b: number, c: number, d: number): boole
  * 外接円の中の方向の緯度・経度が 2D マスクの形の中に入り得るか(入り得ないときだけ false)。緯度は中心の緯度 ± 半径の中にあり、
  * 外接円が極に届かなければ経度は中心の経度 ± asin(sin 半径 / cos 中心の緯度) の中にある。多角形は頂点の緯度・(ほどいた)経度の範囲で見る。
  */
-export function footprintMayEnterMask2d(mask: PlannedMask2d, footprint: PixelFootprint): boolean {
+export function footprintMayEnterMask2d(mask: PlannedMask2dShape, footprint: PixelFootprint): boolean {
   const [lat, lon] = latLonOf(footprint.center);
   const r = footprint.radius / (Math.PI / 180) + FOOTPRINT_SLACK_DEG;
   let latMin: number;
@@ -688,7 +688,7 @@ function averageGroupOf(item: RankedMask): string {
 
 /**
  * べた塗りの塗る色を順位ごとに決める(§4.16・§5.9 の手順 3)。返す配列は byRank と同じ並びで、fill でない順位は null。
- * `#rrggbb` はそのまま 8 ビットにする。`average` は、ボリュームはそれぞれ、2D マスクは全部で 1 組として、最上段のタイルを番号の順に見て、
+ * `#rrggbb` はそのまま 8 ビットにする。`average` は、ボリュームはそれぞれ、平均色の 2D マスクは全部で 1 組として、最上段のタイルを番号の順に見て、
  * その組のマスクを当てる画素(1 px 広げた後に選んだマスク。塗る画素と同じ)の元の色を 8 ビットの整数で足し、チャネルごとに四捨五入する。
  * 対象が最上段に 1 つも無い組は灰色。平均色の組が無ければタイルを復号しない。段の大きさの仮定と違えば Restart を返す。
  * 書き出し(maskPanoramaWith)とプレビュー(PanoramaMaskSession.preview)が同じ関数で同じ色を求める。
@@ -809,14 +809,14 @@ export async function blurTile(
 
 /**
  * レポートの塗った色(§4.18): べた塗りを当てたマスク(変えたタイルで選ばれた順位のもの)を、ボリュームはプロジェクトの並びに 1 つずつ、
- * 続けて 2D マスクを id を並べて 1 色にまとめる。
+ * 続けて 2D マスクを色の設定の組(fillColor が同じもの。最初に現れた順)ごとに id を並べて 1 色にまとめる。
  */
 export function panoFillsOf(
   ranking: PanoRanking,
   fills: readonly (Rgb8 | null)[],
   applied: ReadonlySet<number>,
   volumes: readonly Pick<PlannedVolume, 'id'>[],
-  masks2d: readonly Pick<PlannedMask2d, 'id'>[],
+  masks2d: readonly Pick<PlannedMask2d, 'id' | 'panorama'>[],
 ): PanoFill[] {
   const out: PanoFill[] = [];
   volumes.forEach((v, i) => {
@@ -824,16 +824,16 @@ export function panoFillsOf(
     const rgb = fills[rank - 1] ?? null;
     if (rgb !== null && applied.has(rank)) out.push({ ids: [v.id], rgb });
   });
-  const maskIds: string[] = [];
-  let maskRgb: Rgb8 | null = null;
+  const groups = new Map<string, { ids: string[]; rgb: Rgb8 }>();
   masks2d.forEach((m, i) => {
     const rank = ranking.maskRanks[i] as number;
     const rgb = fills[rank - 1] ?? null;
     if (rgb === null || !applied.has(rank)) return;
-    maskIds.push(m.id);
-    maskRgb = rgb;
+    const group = groups.get(m.panorama.fillColor);
+    if (group === undefined) groups.set(m.panorama.fillColor, { ids: [m.id], rgb });
+    else group.ids.push(m.id);
   });
-  if (maskRgb !== null) out.push({ ids: maskIds, rgb: maskRgb });
+  for (const group of groups.values()) out.push({ ids: group.ids, rgb: group.rgb });
   return out;
 }
 
@@ -854,7 +854,7 @@ export async function maskPanoramaWith(bytes: Uint8Array, job: PanoMaskJob, hook
   if (job.volumes.length === 0 && job.masks2d.length === 0) return { changed: false, hits: { volumes: [], masks2d: [] } };
 
   let base = await assumeBaseTile(opened.decoder, format, depth.geometry);
-  const ranking = panoRanking(job.volumes, job.masks2d.length, job.settings);
+  const ranking = panoRanking(job.volumes, job.masks2d);
   for (;;) {
     const top = levelOf(format, base, LEVEL_COUNT - 1);
     const stage: TargetStage = {

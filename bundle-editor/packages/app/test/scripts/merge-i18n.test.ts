@@ -52,7 +52,7 @@ describe('UT-538 実物の辞書: アプリの名前空間が設計どおりで�
     const app = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
     const cli = JSON.parse(readFileSync(join(process.cwd(), 'packages/cli/src/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
     expect(new Set(Object.keys(app))).toEqual(
-      new Set(['app', 'topBar', 'list', 'view', 'cloud', 'map', 'status', 'project', 'confirm', 'appError', 'appWarning', 'edit', 'maskList', 'maskAttr', 'export']),
+      new Set(['app', 'topBar', 'list', 'view', 'cloud', 'background', 'map', 'status', 'project', 'confirm', 'appError', 'appWarning', 'edit', 'maskList', 'maskAttr', 'export']),
     );
     const merged = mergeDictionaries(app, cli);
     const has = (key: string): boolean => typeof key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], merged) === 'string';
@@ -93,7 +93,7 @@ describe('UT-764 フロアセレクタと点の大きさの語は topBar と clo
     const has = (ns: string, key: string) => typeof dict[ns]?.[key] === 'string' && dict[ns]?.[key] !== '';
     expect([has('topBar', 'floor'), has('topBar', 'allFloors'), has('cloud', 'sizeFixed'), has('cloud', 'sizeAdaptive')]).toEqual([true, true, true, true]);
     expect([has('appError', 'SITE_MAP_MISMATCH'), has('appWarning', 'SITE_MAP_INFO_UNREADABLE'), has('appWarning', 'SITE_MAP_UNREADABLE')]).toEqual([true, true, true]);
-    expect(new Set(Object.keys(dict['map'] ?? {}))).toEqual(new Set(['title', 'empty']));
+    expect(new Set(Object.keys(dict['map'] ?? {}))).toEqual(new Set(['title', 'empty', 'rotateLeft', 'rotateRight', 'rotateReset']));
   });
 });
 

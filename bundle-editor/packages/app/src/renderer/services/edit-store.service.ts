@@ -18,8 +18,10 @@ import {
   replaceMask2d,
   replaceVolume,
   round3,
+  setMask2dPanorama,
   setVolumeAttrs,
   toPolygon,
+  type Mask2dPanoramaPatch,
   type MaskSet,
   type ProjectValue,
   type VolumeAttrs,
@@ -208,8 +210,8 @@ export class EditStore {
     const name = nextVolumeName(value.volumes, this.#volumeLabel());
     const volume =
       plane === undefined
-        ? newVolume({ id: this.#newId(), name, shape, floorZ, exportValue: value.export })
-        : newVolume({ id: this.#newId(), name, shape, plane, exportValue: value.export });
+        ? newVolume({ id: this.#newId(), name, shape, floorZ })
+        : newVolume({ id: this.#newId(), name, shape, plane });
     if (!this.#apply(addVolume(value, volume))) return null;
     this.tool.set('select');
     this.select(volume.id);
@@ -263,6 +265,12 @@ export class EditStore {
     const zTop = round3(attrs.zTop ?? volume.zTop);
     if ((attrs.zBottom !== undefined || attrs.zTop !== undefined) && round3(zTop - zBottom) < MIN_HEIGHT) return false;
     return this.#apply(setVolumeAttrs(value, id, attrs));
+  }
+
+  /** 2D マスクのパノラマへの処理の確定(1 操作。変わらなければ偽)。 */
+  setMask2dPanorama(id: string, patch: Mask2dPanoramaPatch): boolean {
+    const value = this.value();
+    return value !== null && this.#apply(setMask2dPanorama(value, id, patch));
   }
 
   /** 多角形にする(1 操作)。 */

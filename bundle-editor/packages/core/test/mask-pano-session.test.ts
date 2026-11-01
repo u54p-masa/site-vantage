@@ -262,8 +262,9 @@ describe('UT-558 preview は最上段の変わるタイルだけを返し、バ�
     const session = await PanoramaMaskSession.open(nvr.bytes, 'equirect', ENTRY, POSE);
     for (const { method, fillColor } of CASES) {
       const label = `${method} ${fillColor ?? '(省く)'}`;
-      const tiles = await session.preview([], [M1], settingsOf(method, fillColor));
-      const outcome = await maskPanoramaWith(nvr.bytes, job({ masks2d: [M1], method, ...(fillColor === undefined ? {} : { fillColor }) }));
+      const j = job({ masks2d: [M1], method, ...(fillColor === undefined ? {} : { fillColor }) });
+      const tiles = await session.preview([], j.masks2d, settingsOf(method, fillColor));
+      const outcome = await maskPanoramaWith(nvr.bytes, j);
       if (!outcome.changed) throw new Error(`${label} は変えたはず`);
       const top = outcome.tiles.filter((t) => t.level === 3).map((t) => t.index);
       expect(top, label).toEqual([107, 108]);
@@ -279,7 +280,7 @@ describe('UT-558 preview は最上段の変わるタイルだけを返し、バ�
   it('UT-558 2. 符号化し直しても元と同じタイルしか無い単色の nvr は空の配列', async () => {
     const same = await makeMaskNvr({ format: 'equirect', content: 'solid', solidColor: [128, 128, 128] });
     const session = await PanoramaMaskSession.open(same.bytes, 'equirect', ENTRY, POSE);
-    expect(await session.preview([], [M1], settingsOf('fill'))).toEqual([]);
+    expect(await session.preview([], job({ masks2d: [M1], method: 'fill' }).masks2d, settingsOf('fill'))).toEqual([]);
   });
 
   it('UT-558 3. 中断済みの signal と、最初のタイルを返す前に中断した signal は ABORTED', async () => {

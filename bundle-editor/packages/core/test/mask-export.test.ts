@@ -560,7 +560,7 @@ interface ExPlaced {
 async function exPlace(
   made: MaskBundle,
   content: {
-    readonly version?: 1 | 2;
+    readonly version?: 1 | 2 | 3;
     readonly volumes?: readonly Record<string, unknown>[];
     readonly masks2d?: readonly Record<string, unknown>[];
     readonly export?: Record<string, unknown>;
@@ -751,7 +751,7 @@ describe('UT-308 マスクの書き出しの途中の失敗・中断は後片付
 });
 
 describe('UT-309 ボリュームも 2D マスクも無いプロジェクトは全エントリを写し、空のレポートを書く', () => {
-  it('UT-309 1・2. 出力の全エントリが入力と一致し、レポートの配列が空で settings が mosaic・1.0', async () => {
+  it('UT-309 1・2. 出力の全エントリが入力と一致し、レポートの配列が空で settings が隠れの既定だけ', async () => {
     const p = await exPlace(await makeMaskBundle(), { export: { panorama: { method: 'mosaic' } } });
     const { report } = await exExportBundle(exOptions(p));
     const [a, b] = await Promise.all([exReadRaw(p.input), exReadRaw(p.output)]);
@@ -760,8 +760,8 @@ describe('UT-309 ボリュームも 2D マスクも無いプロジェクトは�
       const o = b[i] as ExRawEntry;
       expect([o.nameBytes.equals(e.nameBytes), o.raw.equals(e.raw), o.crc32, o.method]).toEqual([true, true, e.crc32, e.method]);
     }
-    expect([report.panoramas, report.pointClouds, report.volumes, report.warnings]).toEqual([[], [], [], []]);
-    expect(report.settings.panorama).toEqual({ method: 'mosaic', strengthDeg: 1.0, fillColor: '#808080' });
+    expect([report.panoramas, report.pointClouds, report.volumes, report.masks2d, report.warnings]).toEqual([[], [], [], [], []]);
+    expect(report.settings).toEqual({ occlusion: { marginPx: 2, toleranceM: 0.1 } });
   });
 });
 
@@ -1366,8 +1366,8 @@ describe('UT-898 版 1 のプロジェクトの export は開いた後に PROJEC
     ['d', 'fill', { panorama: { method: 'fill' } }, null, '#808080'],
   ] as const;
 
-  it.each(cases)('UT-898 1〜3. %s の読み替えの警告・プロジェクトファイル・settings.panorama.fillColor・ボリュームの点群の色', async (_, pc, exportValue, code, cloudColor) => {
-    const p = await exPlace(await variant(), { version: code === null ? 2 : 1, volumes: volumes(pc), masks2d: [M2], export: exportValue as Record<string, unknown> });
+  it.each(cases)('UT-898 1〜3. %s の読み替えの警告・プロジェクトファイル・ボリュームの点群の色', async (_, pc, exportValue, code, cloudColor) => {
+    const p = await exPlace(await variant(), { version: code === null ? 3 : 1, volumes: volumes(pc), masks2d: [M2], export: exportValue as Record<string, unknown> });
     const before = await exSha(p.project);
     const warnings: BundleWarningLike[] = [];
     const { report } = await exExportBundle(exOptions(p, { onWarning: (w) => warnings.push(w) }));
@@ -1375,14 +1375,13 @@ describe('UT-898 版 1 のプロジェクトの export は開いた後に PROJEC
     if (code === null) {
       expect(migrated).toEqual([]);
     } else {
-      expect(migrated).toEqual([{ code, params: { volumes: 2 } }]);
+      expect(migrated).toEqual([{ code, params: { volumes: 2, masks2d: 1 } }]);
       const at = (c: string): number => warnings.findIndex((w) => w.code === c);
       expect(at(code)).toBeLessThan(at(EX_WARNING_CODES.MASK2D_NVR_MISSING));
       expect(at(EX_WARNING_CODES.MASK2D_NVR_MISSING)).toBeGreaterThanOrEqual(0);
     }
     expect(report.warnings).toEqual(warnings);
     expect(await exSha(p.project)).toBe(before);
-    expect(report.settings.panorama.fillColor).toBe('#808080');
     expect(report.volumes.map((v) => v.pointCloud.fillColor)).toEqual([cloudColor, cloudColor]);
   });
 });

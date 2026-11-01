@@ -1,0 +1,243 @@
+# test-unit.yml の分割パーツ(2D マスクごとのパノラマへの処理と、処理を訊かない書き出し: 読み替え・固定の既定・重なりの順位・塗った色の組・レポート・CLI の表・値の操作・属性の欄・道具の行・ダイアログ)
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 帯は UT-1650〜UT-1669。
+cases:
+  - id: UT-1650
+    type: blackbox
+    title: "版 2 の読み替えは各 2D マスクへ export.panorama の値を写し、export を変えず、migration は volumes 0・masks2d は全部"
+    origin: agent
+    status: active
+    priority: high
+    target: "project/migrate.ts の migrateProject"
+    design_ref: "detailed-design.md §2.6、functional-design.md §3.8.1"
+    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    implemented: true
+    input: |-
+      a. 2D マスク 2 つの版 2 に、export.panorama の method(無し・mosaic・fill)× strengthDeg(無し・2.5)× fillColor(無し・#ABCDEF・average)の 18 通りを組む b. 知らない項目を先頭に持つマスクと、知らない項目 panorama を途中に持つマスクの版 2 を読み、読み替えた値をもう一度読む
+    expected: |-
+      1. a の 2 つのマスクの panorama が { method(無しは gaussian), strengthDeg(無しは 1.0), fillColor(無しは #808080、ありは小文字か average) }。export は入力のまま、version 3、migration { volumes: 0, masks2d: 2 }。
+      2. b のキーの列が x_a・id・target・shape・panorama と id・panorama・target・shape で、値は写した値。入力は書き換えない。2 度目は値が同じで migration null。
+
+  - id: UT-1651
+    type: blackbox
+    title: "版 1 の読み替えは版 2 を経て版 3 まで進み、ボリュームと 2D マスクに同じ処理を写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "project/migrate.ts の migrateProject"
+    design_ref: "detailed-design.md §2.6、functional-design.md §3.8.1"
+    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    implemented: true
+    input: |-
+      ボリューム 1・2D マスク 2 と export { panorama: { fill, #123456 } } の版 1 を読む。
+    expected: |-
+      1. version 3。ボリュームと 2 つのマスクの panorama が { fill, 1.0, #123456 }。migration { volumes: 1, masks2d: 2 }。
+
+  - id: UT-1652
+    type: blackbox
+    title: "版 3 の 2D マスクの panorama は省けず、方式の none と範囲の外の値は PROJECT_INVALID で、版 4 は newer"
+    origin: agent
+    status: active
+    priority: normal
+    target: "project/schema.ts の validateProject"
+    design_ref: "detailed-design.md §2.6"
+    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    implemented: true
+    input: |-
+      a. panorama なし b. method none c. strengthDeg 0 d. strengthDeg 5.1 e. fillColor red f. { fill, average, 5, x: 1 } g. version 4
+    expected: |-
+      1. 違反の位置が a masks2d.0.panorama・b …panorama.method・c と d …panorama.strengthDeg・e …panorama.fillColor で、f は違反なし。
+      2. g は PROJECT_VERSION の newer。
+
+  - id: UT-1653
+    type: blackbox
+    title: "新しく置くものの既定は固定の値で、export を受け取らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/settings.ts の newMaskPanorama・newVolumeProcesses"
+    design_ref: "detailed-design.md §2.21、functional-design.md §3.8"
+    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    implemented: true
+    input: |-
+      newVolumeProcesses と newMaskPanorama を呼び、length を読む。
+    expected: |-
+      1. { panorama { gaussian, 1.0, #808080 }, pointCloud { cut, 5, #808080 } } と { gaussian, 1.0, #808080 }。
+      2. length はどちらも 0。
+
+  - id: UT-1654
+    type: blackbox
+    title: "panoRanking は 2D マスクをそれぞれの処理で比べ、panoFillsOf は 2D マスクを色の設定の組ごとにまとめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-mask.ts の panoRanking・panoFillsOf"
+    design_ref: "detailed-design.md §4.15、detailed-design.md §2.21"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      a. ボリューム [gaussian 2]・2D マスク [gaussian 3, fill 1, gaussian 1] b. 2D マスク A 赤・B 平均・C 赤・D 平均・E gaussian・F 緑 で、F だけ当てていない
+    expected: |-
+      1. a のボリュームの順位 [2]・2D マスク [3, 4, 1]、byRank が mask2d:2・volume:0・mask2d:0・mask2d:1。
+      2. b の fills が [{ ids [A, C], 赤 }, { ids [B, D], 平均の色 }] と完全一致する。
+
+  - id: UT-1655
+    type: blackbox
+    title: "nvrMask は 2D マスクごとの処理で当て、同じ値を全部に持たせた結果は 1 つの処理で当てた結果と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/pano-mask.ts の maskPanoramaWith"
+    design_ref: "detailed-design.md §4.15、functional-design.md §3.12"
+    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    implemented: true
+    input: |-
+      格子の正距円筒で a. L べた塗り赤・R べた塗り青 b. L・R とも gaussian 1.0 を個別に持たせたものと、method の指定で揃えたもの
+    expected: |-
+      1. a の fills が [{ [L], (255, 0, 0) }, { [R], (0, 0, 255) }] で、対象の画素の色の集合が赤と青の 2 つ。
+      2. b の梱包した nvr がバイト一致し、fills が空。
+
+  - id: UT-1656
+    type: blackbox
+    title: "レポートの masks2d[] は 2D マスクごとの処理と当たりを持ち、fills は色の設定の組ごとに分かれ、版 2 の読み替えは書き出しを変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "mask/report.ts の buildReport、project/migrate.ts、pipeline/pipeline.ts"
+    design_ref: "detailed-design.md §3.6、functional-design.md §3.14、functional-design.md §3.8.1"
+    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    implemented: true
+    input: |-
+      合成 bundle K で a. d1 のパノラマ 1 に M1 { fill, #FF0000 }・M3 { fill, #0000ff, 2 } b. 柱 V1 と M1・M3 で、export { mosaic, 2.5 } の版 2 と、同じ値を各マスクに持たせた版 3
+    expected: |-
+      1. a の version 3、settings が隠れの既定だけ。masks2d が { M1, { fill, 1.0, #ff0000 }, 1 }・{ M3, { fill, 2, #0000ff }, 1 } と完全一致し、キーの列が id・panorama・panoramas。panoramas の fills が [{ [M1], (255, 0, 0) }, { [M3], (0, 0, 255) }]。
+      2. b の出力の全エントリの SHA-256 が一致し、masks2d が同じ。版 2 だけ PROJECT_LEGACY_MIGRATED { volumes: 0, masks2d: 2 } を出す。
+
+  - id: UT-1657
+    type: blackbox
+    title: "CLI の export は 2D マスクの表で id・処理・写ったパノラマの数を出し、2D マスクが無ければ表を出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "cli の commands/export.ts の renderExport"
+    design_ref: "detailed-design.md §3.7"
+    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    implemented: true
+    input: |-
+      a. M1 { gaussian, 0.5 }(当たり 1)・M2 { fill, average }(当たり 0)の結果 b. masks2d が空の結果
+    expected: |-
+      1. a の見出しの次の行が ID・パノラマへの処理の列・写ったパノラマの列で、行が (M1, ぼかす 0.5°, 1)・(M2, べた塗り 平均色, 0)。
+      2. b は見出しを出さない。
+
+  - id: UT-1658
+    type: blackbox
+    title: "newMask2d は固定の既定の処理を持ち、setMask2dPanorama はそのマスクだけを変え、変わらなければ同じ値を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "edit/mask-ops.ts の newMask2d・setMask2dPanorama"
+    design_ref: "detailed-design.md §4.49.1"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    implemented: true
+    input: |-
+      a. newMask2d b. V0 の M を mosaic に、続けて fill・#ABCDEF に c. 同じ値・無い id
+    expected: |-
+      1. a のキーの列が id・target・shape・panorama で、panorama が { gaussian, 1, #808080 }。
+      2. b は { mosaic, 1, #808080 } を経て { fill, 1, #abcdef }。volumes と export は同じ参照。
+      3. c は同じ値を返す。
+
+  - id: UT-1659
+    type: blackbox
+    title: "EditStore は 2D マスクの処理を 1 操作として履歴に入れ、新しく置く 2D マスク・ボリュームは export を見ず固定の既定を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "services/edit-store.service.ts の setMask2dPanorama・addMask2d・addVolume"
+    design_ref: "detailed-design.md §4.49.1、functional-design.md §2.18"
+    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    implemented: true
+    input: |-
+      a. M を fill に、同じ値をもう一度、取り消し、やり直し、readOnly 真で mosaic b. export に fill・3・#000000 と 12・#111111 を持つ値で 2D マスクとボリュームを置く
+    expected: |-
+      1. a は 真・偽・gaussian に戻る・fill に進む・偽。
+      2. b の処理は { gaussian, 1, #808080 } と { cut, 5, #808080 } で、export は同じ参照。
+
+  - id: UT-1660
+    type: blackbox
+    title: "一覧の 2D マスクの表記はマスクごとの値で、書き出し設定を見ない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "edit/mask-list.ts の maskListItems"
+    design_ref: "detailed-design.md §4.49.4"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    implemented: true
+    input: |-
+      書き出し設定 { mosaic, 4 } の値で M を { mosaic, 2 } にする。もう 1 つのマスク N を { fill, average } にする。
+    expected: |-
+      1. M の (処理, ツールチップの 1 行目) が (モザイク, パノラマ: モザイク 2.0°)、N が (べた塗り, パノラマ: べた塗り 平均色)。
+
+  - id: UT-1661
+    type: blackbox
+    title: "属性の欄は 2D マスクでも同じ部品でパノラマへの処理を出し、選択肢に無しは無く、変更はそのマスクの値として履歴に入る"
+    origin: agent
+    status: active
+    priority: high
+    target: "app/mask-attributes.ts"
+    design_ref: "detailed-design.md §4.49.3、functional-design.md §2.23"
+    spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: |-
+      V0 の M を選ぶ。a. 選択肢と原文の ng-template を読む b. 強さ 2.5 → fill → average → 既定に戻す、同じ方式をもう一度、4 回取り消す c. readOnly 真で変える
+    expected: |-
+      1. a は gaussian・mosaic・fill の 3 つで、panoProcess の outlet が 2 か所・定義が 1 つ、attr-mask2d-process が無い。
+      2. b の値が { fill, 2.5, average } を経て色が #808080。export は同じ参照、volumes は V0 のまま、setValue は 4 回で同じ値は書かない。取り消すと M が V0 の値。
+      3. c は書かない。
+
+  - id: UT-1662
+    type: blackbox
+    title: "道具の行は選択中の 3D ボリューム・2D マスクの処理を変え、何も選んでいなければ固定の既定を押せない形で見せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "app/pano-blur-settings.ts"
+    design_ref: "detailed-design.md §4.41、functional-design.md §2.21.1"
+    spec_file: bundle-editor/packages/app/test/renderer/app/pano-blur-settings.test.ts
+    implemented: true
+    input: |-
+      a. M を選んで fill・#ABCDEF を書き、2 回取り消す b. A を選んで mosaic・2.5 を書く c. export に fill・#000000 を持つ値で何も選ばず mosaic を書く d. 無しのボリュームを選び、選択を外す
+    expected: |-
+      1. a は M だけが変わり export は同じ参照で、取り消すと V0 の値。
+      2. b は A だけが変わる。
+      3. c は押せず(ro 真)、値が { gaussian, 1, #808080 } で setValue を呼ばない。
+      4. d は方式 none で強さも色も出さず押せ、選択を外すと押せない。
+
+  - id: UT-1663
+    type: blackbox
+    title: "export-form は処理の値を持たず、隠れの余裕の表示・文言・出力先だけを扱う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "edit/export-form.ts"
+    design_ref: "detailed-design.md §4.42"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    implemented: true
+    input: |-
+      原文の export の名前を読む。
+    expected: |-
+      1. export する関数の名前の集合が occlusionOf・submitLabelKey・defaultOutputPath・entryLabel と完全一致する。
+
+  - id: UT-1664
+    type: blackbox
+    title: "submit は出力先だけを受け、export を書かず、保存済みなら未保存にしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "services/export-session.service.ts の submit"
+    design_ref: "detailed-design.md §5.25"
+    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    implemented: true
+    input: |-
+      保存済みの値で submit(出力先) を呼ぶ。
+    expected: |-
+      1. 値が同じ参照のままで save を呼ばない。

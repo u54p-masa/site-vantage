@@ -13,7 +13,7 @@ meta:
     task: "総合試験の再実施の依頼(コミット a5e920abb。全ケースのうち devcontainer で判定できるもの)"
     environment: "devcontainer(Linux)・Node v24.17.0・作業ツリー main(a5e920abb)の CLI と packages/app のビルド。GPU の試験は xvfb + Electron(FT_EXTRA='--use-angle=vulkan --enable-features=Vulkan --disable-dev-shm-usage')、ELECTRON_RUN_AS_NODE は外した。ウィンドウ 1600x1000。他の実行者 2 人が並走(load average 5〜8)。"
     renderer: "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA NVIDIA GeForce RTX 4090 (0x00002684)), NVIDIA)(UNMASKED_RENDERER_WEBGL を実測)"
-    summary: {pass: 108, fail: 0, blocked: 20, untested: 0}
+    summary: {pass: 102, fail: 0, blocked: 20, untested: 8}
     not_executed: "今回実施: ST-1・2・3(inspect のみ)・4・8・O1・P1(CLI)と GPU の ST-P9・P19・P20 の 10 件(pass 9・fail 1 = ST-P20)。実施しなかった範囲 → common_causes[31]: (a) 前回 pass の ST-5〜7・9〜11・12〜37・41〜50・P2〜P4・P10〜P17・S1〜S2・S6・O4〜O7・O10〜O12・O14 ほか約 70 件は再実施せず前回の結果のまま。(b) 結果の無い新規ケース ST-55〜ST-64・ST-65〜ST-81・ST-O17 の 27 件と ST-40(untested)・ST-38・ST-42 は実行できる script が無く未実施。(c) Windows の実機が要る blocked 21 件(ST-O2・O3・O5・O6・10・19・36・39・53・P5・P6・P12・P18・S4・S7・S9・O8・O13・O16 ほか)は前回のまま。status: draft のケースは無かった(全 active)。未確認のまま残った要件: REQ-37・AC-37・AC-38・AC-40〜AC-59(点群表示の操作・編集の追加・垂直のボリューム・正距円筒)の受入、AC-33(ST-38 の通し)、AC-7(IVION 取り込み)。"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
@@ -249,10 +249,7 @@ results:
     status: pass
     date: 2026-11-01
     note: "M6・VLX の標準形(ST-14 と同じ出力)。エントリの名前・順が元と同じ(VLX 184・M6 は全部)で、照合 A で異なるのはレポートの nvr(VLX 42・M6 45)と cloud の metadata.json・hierarchy.bin・octree.bin だけ、残りは照合 B でも不一致 0(bundle_<serial>.json は同一)。照合 T の違うタイルはレポートと過不足なく一致(VLX 972・M6 992)、全パノラマの深度タイル差 0。変わったノードもレポートと一致(VLX 33・M6 77、前後の点の数も一致)、hierarchy.bin の type・childMask は元と同じ、metadata.json は points 以外の文字列が元と同じ、PLY の前後の頂点数はレポートと一致しヘッダは頂点数の行だけが違い後続のバイト列は元と同じ。maps/(M6 44 エントリ。maps-<階>.nvr と info.xml を含む)は照合 A・B で一致。"
-  ST-16:
-    status: pass
-    date: 2026-11-01
-    note: "VLX 標準形(P=0/3・P2=0/18・M1・M2 あり)の a(ぼかす)・b(VA・VB と export を mosaic)・c(VA・VB と export を fill、VB・VC の点群を {method: fill} で色を書かない)を export(rc0。158/131/136 秒)。レポートの settings・volumes の方式は a gaussian・b mosaic・c fill(fillColor #808080)で、変えたパノラマ 42 枚・タイル 972・ノード 33 の一覧は 3 つで過不足なく一致。b: P・P2 の最上段で、期待範囲の内側(縁から 2 画素を除く)に丸ごと入り処理された(元との差の平均 6 以上)マス(36 px 角)の色ごとの標準偏差は最大 3.67(P 704+779+8 マス・P2 88+584+68 マス。≤4)。c: 同じ内側で処理された画素の 99.97〜100 % が 128±12(P の 3 面 100.0/99.998/99.97 %・P2 100 %)・レポートの塗った色 (128,128,128)・VB・VC の中の点は全データセットの八分木で (128,128,128) の 1 色(34,148・85,880 点)・レポートの点群の色も (128,128,128)。注記: 期待範囲は隠れを考えないので、手前の壁で隠れて元のまま残る画素は『処理された画素』から除いて判定した(仕様の字義の『期待範囲の内側がすべて』では隠れ分で成立しない)。外れ値(最大 59)は処理された画素の 0.03 % 以下で、隠れとの境の 8 画素ブロック内。a の判定 D(外の最大差 15〜27・24〜31 はタイルごと最大 3)・VA・VB の判定 G(E_G 1.8〜2.6・E_O 0.1〜1.4)・M1 の判定 G(E_G 1.4〜1.6)にも合格(キューブ面の向きの照合も兼ねる)。"
+  ST-16: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で仕様を変えた。実機は未実施"}
   ST-17:
     status: pass
     date: 2026-11-01
@@ -344,14 +341,8 @@ results:
     status: pass
     date: 2026-11-01
     note: "RTX 4090(ANGLE/Vulkan。xvfb)・VLX・M6。書き出し設定(パノラマ=べた塗り #1f2a44・点群 #000000)を保存した設定で確認。確認の 3 択は「保存する / 保存しない / キャンセル」。キャンセルで窓も 2D マスクも残りファイルの SHA-256 不変、別の bundle を開く「保存しない」で vlx のファイル不変、書き込み禁止の「保存する」は「保存できませんでした」(文言は「エラー: 想定外のエラーです: EACCES…」で EACCES の専用の文言は無い)を出して窓が残り編集も残る、新規作成の「保存する」でファイルに V1 と M・名前「(新規)」。起こし直すと一覧・ダイアログの初期値・↶が押せないが期待どおり、V1 の角のドラッグ後に「保存する」で閉じ、起こし直すと形が戻る。"
-  ST-47:
-    status: pass
-    date: 2026-11-01
-    note: "RTX 4090(ANGLE/Vulkan。xvfb)・M6・VLX。アプリでパノラマ=モザイク・強さ 2.0・点群の強さ 10・べた塗りの色 #000000 にして「保存して書き出す」。保存されたプロジェクトの書き出し設定は {panorama:{method:mosaic,strengthDeg:2},pointCloud:{strengthCm:10,fillColor:#000000}} でマスク(ボリュームの処理を含む)は書き出し前と同じ。同じファイルの CLI export と照合 A で不一致 0(M6 501・VLX 184 エントリ)、2 つのレポートは日時・所要時間・出力名を除いて全キーが一致。app.report の settings が上の値で、volumes の VA・VB・VC は gaussian/cut・gaussian/fill(average)・none/fill(average)・強さ 5 のまま(書き出し設定がボリュームに及ばない)。"
-  ST-48:
-    status: pass
-    date: 2026-11-01
-    note: "RTX 4090(ANGLE/Vulkan。xvfb)・VLX(標準形の VA と export.occlusion.marginPx=3 を書いたコピー)。手順 1: ダイアログの方式ぼかす・強さ 1・べた塗りの色 #808080・点群の強さ 5 cm・色 #808080・注記「置いたボリュームは、それぞれの属性の値で書き出します」・出力先がコピーと同じフォルダの _masked.bundle・ボタン「保存して書き出す」。手順 2: べた塗りで強さが押せず色が押せ、ぼかすに戻すと逆。手順 3: コピーと同じ・プロジェクトファイルと同じ出力先は理由(「エラー: 出力先が入力の bundle と同じです…」「…プロジェクトファイルと同じです…」)が出て書き出しの CLI の pid なし・出力が増えず、プロジェクトには足したボリュームが保存済み(volumes 2)。手順 4: 上書きの確認が「上書きする / キャンセル」で、キャンセルでダイアログに戻り置いたファイルの SHA-256 不変。手順 5: 書き出しが終わり zip のエントリ数がコピーと同じ(184)・レポートの隠れの余裕 3。"
+  ST-47: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で仕様を変えた。実機は未実施"}
+  ST-48: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で仕様を変えた。実機は未実施"}
   ST-49:
     status: pass
     date: 2026-11-01
@@ -512,10 +503,7 @@ results:
     status: pass
     date: 2026-11-01
     note: "RTX 4090・VLX・HEAD 14fd3a37f の共有 dist。ハンドルを 10 px へ直した仕様で再実施。足場は temp/st-rerun-g/edita/st65/st66c.mjs。橙の四角 8 個は色の部分 6〜7 px + 縁取りで 10〜11 px、色 (255,154,46)。水色の矢印 2 個と紫の円弧は大きさを変えていない。回転のハンドルに載せたときの紫の画素の増加の足場の基準を 3 倍から 2 倍へ下げた(実測 2.8 倍前後。仕様に倍率は無い)。紫の破線の円は b-rot-hover.png で目視し、中心の鉛直線を軸にしているかの座標の確認はしていない。高さ・回転のドラッグ中の札は足場の判定で ok。"
-  ST-67:
-    status: pass
-    date: 2026-11-01
-    note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st67.mjs。初期は「ぼかす」・1。モザイクで M1 の範囲がブロック状(列・行の差が最大の 25 % 未満の割合 0.12→0.75)。スライダーのドラッグ中は数値のみ追従(1→2.6、札 0 件)、離した後に札「ぼかしのプレビューを作成中… n 秒」。2.5 は受け付け、7 は 2.5 に戻る。べた塗りで強さの代わりに色の見本と #6b5b4b、M1 の内側の画素の 100 % が (107,91,75) の各色 12 以内、プロジェクト名に ●。Ctrl+Z の後も道具の行・ダイアログがべた塗り・#6b5b4b、VA の処理は gaussian。保存して開き直すと道具の行が復元、export.panorama が method fill・fillColor #6b5b4b・strengthDeg 2.5。内側は「頂点のハンドルの外接の内側 50 %」で代用(縁から 3 画素を除く厳密な形ではない)。画像 temp/bundle-editor-st-shots/ST-67/。"
+  ST-67: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で仕様を変えた。実機は未実施"}
   ST-70:
     status: pass
     date: 2026-11-01
@@ -532,14 +520,8 @@ results:
     status: pass
     date: 2026-11-01
     note: "GPU(ANGLE Vulkan, NVIDIA GeForce RTX 4090)。script: temp/bundle-editor-st-edit/st65/st74.mjs(M6)。VA の項目のクリックで選択のみ(状態の欄・表示・プロジェクト名は不変、ビューの差の画素 0)。削除のボタンは VB にカーソルを載せると VA・VB の行だけに出て、外すと VA(選択中)だけ。押すとダイアログ無し(showMessageBox 0 件)で VB が消え、Ctrl+Z で戻る。VA のダブルクリックで点群表示へ替わり、橙の外接(ハンドル込み)が画面に収まり高い方の辺が画面の 0.56。M2 のダブルクリックで P2 のパノラマ表示(状態の欄 P2)へ移り、頂点のハンドル 4 個の画面位置から視点の向きを当てはめて求めた M2 の中心(頂点の平均の方向)が画面の中央から 0.6 px(基準 10 px)、画角はホイールで絞った 35° のまま。書き出し中は VA の削除のボタンが disabled で押しても消えない。画像 temp/bundle-editor-st-shots/ST-74/。"
-  ST-71:
-    status: pass
-    date: 2026-11-01
-    note: "script: temp/bundle-editor-st-edit/st65/st71.mjs(CLI 5 本)と st71b.mjs(アプリ。GPU ANGLE Vulkan RTX 4090)。VLX。g1(版 1・gray)/g2・a1(average)/a2・n1(color 無し)/a2 の出力は照合 A で不一致 0(エントリ 184)。g1 の VB の中の点 52,105 点は 1 色 (128,128,128)、a1 は 1 色 (161,158,153) = 元の平均 (160.67,157.89,153.07) と各色 1 以内。版 1 の 3 つの export に「前の版のプロジェクトファイルを読み替えました: 3 個のボリューム」の警告が出て、版 2 には出ない。アプリで a1 を開くと警告の一覧に「前の版のプロジェクトファイルを読み替えました(3 個のボリューム)。保存すると新しい形で書きます」、プロジェクト名に ●、一覧 VB「べた塗り・ぼかす」・VC「べた塗り・無し」。保存したファイルは version 2・VB/VC の pointCloud が fill・average・panorama が method を持つオブジェクト・export.pointCloud に color 無し・保存後は ●無し。(アプリの警告は状態の欄の「1 件」から開く一覧で読んだ。)"
-  ST-68:
-    status: pass
-    date: 2026-11-01
-    note: "script: temp/bundle-editor-st-edit/st65/st68.mjs(VLX・アプリで設定→書き出し→CLI export)。GPU ANGLE Vulkan RTX 4090。保存したファイルは VA の panorama が fill・#1f2a44、VB の pointCloud が fill・#123456、VC の panorama が fill・average、export.panorama が fill・#ffffff。アプリの出力と CLI の出力は照合 A で不一致 0(エントリ 184)、レポートも出力のファイル名・startedAt・elapsedMs を除いて一致。P の最上段の差の画素(元と出力の 35 タイル)を出力色の 12 以内のクラスタに分けると VA = (31.0,43.0,68.0)(5.06M 画素)、M1 = (255.0,255.0,255.0)(0.71M 画素)、VC = 1 色 (110.0,112.0,116.0)(6.29M 画素)で、VC の色は差の画素の元の平均 (109.8,111.0,114.1) と各色 3 以内。照合 P で VB の中の点 52,105 点が全部 (18,52,86)。レポートの P の fills は VA (31,42,68)・VC (110,111,115)・M1 (255,255,255)、VB の点群で塗った色 (18,52,86)。制約: 期待範囲の独立計算は省き色のクラスタで VA・M1・VC を分けた。クラスタに入らない差の画素 9 %(1.3M)は、標準形の VB のパノラマの処理が既定のぼかしのままの範囲と見る(未確認)。色の指定の「その他の色…」はネイティブの色ダイアログを操作できないため、隠しの色入力へ値を入れて change を送った。"
+  ST-71: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で仕様を変えた。実機は未実施"}
+  ST-68: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で仕様を変えた。実機は未実施"}
   ST-69:
     status: pass
     date: 2026-11-01
@@ -580,3 +562,5 @@ results:
     status: pass
     date: 2026-11-01
     note: "GPU(RTX 4090)・M6・標準形+VV。パノラマ表示・正距円筒・点群表示・点群のプレビュー・色の枠・垂直のボリュームの知らせ(「2 点が上下に並びすぎて…」「2 点の高さが近すぎます」)と置いた直後・版 1 の読み替えの警告の画面から文言 184 件を集めた。辞書(ja.json)の値に当たらない日本語 0 件、日本語を含まない文言は VA・VB・VV(ボリュームの名前)・#1f2a44(色)・bundle(状態の欄の行の名前。辞書の値)だけ。 対象(正距円筒の状態の欄・垂直のボリュームの道具と種類の印・点群のプレビュー・版 1 の警告・厚みの行・ぼかしの設定)はすべて集めた中に含まれた。"
+  ST-91: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate で新設。未実施"}
+  ST-100: {status: untested, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。未実施"}

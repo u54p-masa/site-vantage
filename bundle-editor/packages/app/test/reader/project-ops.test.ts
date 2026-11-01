@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 function project(source: { fileName: string; size: number; serial: string }, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { version: 2, source, volumes: [], masks2d: [], export: {}, ...extra };
+  return { version: 3, source, volumes: [], masks2d: [], export: {}, ...extra };
 }
 
 describe('UT-468 projectProbe は隣のパスを添えて none・opened・mismatch(食い違った項目)・invalid のどれかを返し、識別は 3 つとも一致を要する', () => {
@@ -33,7 +33,7 @@ describe('UT-468 projectProbe は隣のパスを添えて none・opened・mismat
       ['e', JSON.stringify(project({ ...right, serial: '999' }))],
       ['f', JSON.stringify(project({ fileName: 'x', size: 1, serial: '999' }))],
       ['g', '{'],
-      ['h', JSON.stringify({ ...project(right), version: 3 })],
+      ['h', JSON.stringify({ ...project(right), version: 4 })],
     ];
     const states: Record<string, ProjectState> = {};
     for (const [label, text] of cases) {
@@ -127,7 +127,7 @@ describe('UT-915 読み取りプロセスの projectProbe・projectOpen は版 1
       b: JSON.stringify(project(right, { version: 1, volumes: [vol('v1', 'blurColor')], export: { pointCloud: { color: 'gray' } } })),
       c: JSON.stringify(project(right, { volumes: [vol('v1', { method: 'fill' }, { method: 'none' })] })),
     };
-    const want = { a: { volumes: 2 }, b: { volumes: 1 }, c: null };
+    const want = { a: { volumes: 2, masks2d: 0 }, b: { volumes: 1, masks2d: 0 }, c: null };
     for (const [label, text] of Object.entries(texts) as [keyof typeof texts, string][]) {
       await fsp.writeFile(neighbor, text);
       const probed = await valueOf<ProjectState>(opened.reader.request('projectProbe', {}).response);
@@ -137,7 +137,7 @@ describe('UT-915 読み取りプロセスの projectProbe・projectOpen は版 1
         if (state.kind !== 'opened') continue;
         const json = JSON.stringify(state.value);
         expect(json.includes('blurColor'), label).toBe(false);
-        expect((state.value as { version: number }).version, label).toBe(2);
+        expect((state.value as { version: number }).version, label).toBe(3);
         expect((state.value as { export: { pointCloud?: { color?: string } } }).export.pointCloud?.color, label).toBeUndefined();
         expect(state.migration, label).toEqual(want[label]);
       }

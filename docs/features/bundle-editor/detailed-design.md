@@ -39,5 +39,8 @@ updated: 2026-11-01
 | 垂直のボリューム(向きと面・局所座標の判定・置く・ハンドル・描き方と 2D 地図・一覧と属性・正対して寄る): 1. ファイル構成(1.23.)/ 2. データ(2.22.)/ 3. I/F(3.20.)/ 4. プログラム(4.55.〜4.59.)/ 5. 処理フロー(5.44.〜5.45.) | [20-vertical-volume.md](detailed-design/20-vertical-volume.md) |
 | 階名で選ぶフロアセレクタと複数の階の 2D 地図(階名でまとめる判定・選択の持ち方・サイト地図の読み方): 1. ファイル構成(1.24.)/ 2. データ(2.23.)/ 4. プログラム(4.60.〜4.62.)/ 5. 処理フロー(5.46.) | [21-floor-by-name.md](detailed-design/21-floor-by-name.md) |
 | 点群の品質(preset・詳細度・範囲・最小ノードサイズ・遠平面の当て方): 1. ファイル構成(1.25.)/ 2. データ(2.24.)/ 4. プログラム(4.63.)/ 5. 処理フロー(5.47.) | [22-cloud-quality.md](detailed-design/22-cloud-quality.md) |
+| 2D 地図の回転(角度の持ち方・変換・右ドラッグとボタン): 1. ファイル構成(1.26.)/ 2. データ(2.25.)/ 4. プログラム(4.64.)/ 5. 処理フロー(5.48.) | [23-map-rotate.md](detailed-design/23-map-rotate.md) |
+| 点群表示のマーカーの遮蔽と高さ: 1. ファイル構成(1.29.)/ 2. データ(2.28.)/ 4. プログラム(4.68.)/ 5. 処理フロー(5.51.) | [26-marker-occlusion.md](detailed-design/26-marker-occlusion.md) |
+| 点群表示と 2D 地図の背景色: 1. ファイル構成(1.30.)/ 2. データ(2.29.)/ 4. プログラム(4.69.)/ 5. 処理フロー(5.52.) | [27-view-background.md](detailed-design/27-view-background.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

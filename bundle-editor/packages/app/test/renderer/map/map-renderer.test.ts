@@ -1,7 +1,8 @@
 // renderer/map/map-renderer.ts のクロップの外形(詳細設計 §4.24。test-unit/app-cloud-crop.yml の UT-828)と、
 // 円の色・番号の置き方と描く順(詳細設計 §4.37・§5.33。test-unit/app-dataset-style.yml の UT-839)と、
 // ボリュームの重ね方(詳細設計 §4.58。test-unit/app-vertical-volume.yml の UT-1207)と、
-// 階ごとの描き方 floorLayers(詳細設計 §4.62。test-unit/app-floor-names.yml の UT-1322)。
+// 階ごとの描き方 floorLayers(詳細設計 §4.62。test-unit/app-floor-names.yml の UT-1322)と、
+// 回した地図の扇と円(詳細設計 §4.64。test-unit/app-map-rotate.yml の UT-1707)。
 // 呼び出しを記録する偽の 2D context と、すぐ呼ぶアニメーションフレームの口で MapRenderer を直接描かせる。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapModel, applyAffine } from '../../../src/renderer/map/map-model.ts';
@@ -19,6 +20,8 @@ function fakeContext() {
   let path: [number, number][] = [];
   /** arc を呼んだ時点の log の長さ(描く順を見る)。 */
   const arcs: number[] = [];
+  /** arc の引数(中心・半径・開始と終了の角)。 */
+  const arcArgs: { x: number; y: number; r: number; start: number; end: number }[] = [];
   const ctx = {
     strokeStyle: '',
     fillStyle: '',
@@ -35,8 +38,9 @@ function fakeContext() {
     beginPath: () => void (path = []),
     moveTo: (x: number, y: number) => void path.push([x, y]),
     lineTo: (x: number, y: number) => void path.push([x, y]),
-    arc: (x: number, y: number) => {
+    arc: (x: number, y: number, r: number, start: number, end: number) => {
       arcs.push(log.length);
+      arcArgs.push({ x, y, r, start, end });
       path.push([x, y]);
     },
     closePath: () => undefined,
@@ -46,7 +50,7 @@ function fakeContext() {
     fillText: (text: string, x: number, y: number) =>
       void log.push({ op: 'fillText', style: String(ctx.fillStyle), path: [[x, y]], text, align: ctx.textAlign, baseline: ctx.textBaseline }),
   };
-  return { ctx, log, arcs };
+  return { ctx, log, arcs, arcArgs };
 }
 
 const pano = (key: string, fp: [number, number, number]): SummaryPanorama => ({ key, dataset: 0, index: 0, name: key, position: fp, quaternion: [1, 0, 0, 0], footprint: fp, hidden: false, hasNvr: true, floor: fp[2] >= 3 ? 1 : 0 });
@@ -71,7 +75,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 function draw(state: Partial<MapDrawState>, summary: BundleSummary = SUMMARY, floor = 1, setup: (model: MapModel) => void = () => undefined) {
-  const { ctx, log, arcs } = fakeContext();
+  const { ctx, log, arcs, arcArgs } = fakeContext();
   const canvas = { clientWidth: 200, clientHeight: 200, width: 200, height: 200, getContext: () => ctx };
   const model = new MapModel();
   model.setSummary(summary);
@@ -91,10 +95,11 @@ function draw(state: Partial<MapDrawState>, summary: BundleSummary = SUMMARY, fl
     colors: new Map(),
     numbered: new Set(),
     volumes: [],
+    background: '#16171a',
     ...state,
   };
   new MapRenderer(canvas as unknown as HTMLCanvasElement).request(model, () => full);
-  return { log, model, arcs };
+  return { log, model, arcs, arcArgs };
 }
 
 describe('UT-828 2D 地図は点群表示で箱があれば外形を CROP_COLOR の線で、地図と階の輪郭の後・マーカーと扇の前に描き、表示中の階で絞らない', () => {
@@ -240,5 +245,44 @@ describe('UT-1322 MapRenderer は floorLayers の順にタイルを source-over�
       for (const image of images) model.addImage(image);
     });
     expect(log.filter((l) => l.op === 'drawImage').map((l) => [l.text, l.style])).toEqual([['i1', 'lighten'], ['i2', 'lighten']]);
+  });
+});
+
+describe('UT-1707 MapRenderer は回した角度を扇の向きに足し、円の位置は回った位置で半径は変えない', () => {
+  const OUTLINE: [number, number][] = [[3, 3], [4, 3], [4, 4]];
+  const render = (deg: number) =>
+    draw({ fan: { x: 3, y: 3, yaw: 30, fovY: 90, aspect: 1 }, volumes: [{ id: 'V', kind: 'outline', points: OUTLINE, selected: false }] }, SUMMARY, 1, (m) => {
+      m.centerX = 1;
+      m.centerY = 2;
+      m.scale = 10;
+      m.setRotation(deg);
+    });
+  const toDeg = (rad: number) => (rad * 180) / Math.PI;
+
+  it.each([
+    [0, -30],
+    [90, 60],
+  ])('UT-1707 1. %i° の扇の中心の角は %i°', (deg, center) => {
+    const fan = render(deg).arcArgs.filter((a) => a.r === 40);
+    expect(fan).toHaveLength(1);
+    expect(Math.abs(toDeg(fan[0]!.start) - (center - 45))).toBeLessThanOrEqual(1e-9);
+    expect(Math.abs(toDeg(fan[0]!.end) - (center + 45))).toBeLessThanOrEqual(1e-9);
+  });
+
+  it('UT-1707 2・3. 円の中心とボリュームの頂点は toScreen の位置で、円の半径は角度で変わらない', () => {
+    const flat = render(0);
+    const turned = render(90);
+    const circle = (a: typeof flat.arcArgs) => a.filter((x) => x.r === MAP_MARKER_RADIUS_PX);
+    expect(circle(turned.arcArgs).map((a) => a.r)).toEqual(circle(flat.arcArgs).map((a) => a.r));
+    const [sx, sy] = turned.model.toScreen(3, 3);
+    expect(circle(turned.arcArgs)).toHaveLength(1);
+    expect(Math.abs(circle(turned.arcArgs)[0]!.x - sx)).toBeLessThanOrEqual(1e-9);
+    expect(Math.abs(circle(turned.arcArgs)[0]!.y - sy)).toBeLessThanOrEqual(1e-9);
+    const stroke = turned.log.find((l) => l.op === 'stroke' && l.style === `#${EDIT_COLORS.other.toString(16).padStart(6, '0')}`)!;
+    OUTLINE.forEach(([x, y], i) => {
+      const [ex, ey] = turned.model.toScreen(x, y);
+      expect(Math.abs(stroke.path[i]![0] - ex)).toBeLessThanOrEqual(1e-9);
+      expect(Math.abs(stroke.path[i]![1] - ey)).toBeLessThanOrEqual(1e-9);
+    });
   });
 });

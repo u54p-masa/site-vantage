@@ -1,17 +1,18 @@
 // 選択中のマスクの属性(機能設計 §2.23・詳細設計 §4.49.3)。値の変更は確定した時点で 1 操作として履歴に入る。書き出し中は読むだけ。
 // 3D ボリュームは、パノラマへの処理と点群への処理のそれぞれの方式(ドロップダウン)と、強さ(be-strength-input のスライダーと数値)か
 // べた塗りの色(見本と値。押すと色を選ぶ枠)を並べる。値はそのボリュームの panorama・pointCloud で、EditStore.setAttrs で書く(履歴に入る)。
-// 2D マスクの処理は書き出し設定のパノラマの方式の名前を出すだけ(道具の行 §2.21.1 で変える)。
+// 2D マスクは同じ部品でパノラマへの処理だけを出す(方式に「無し」は無い)。値はそのマスクの panorama で、EditStore.setMask2dPanorama で書く(履歴に入る)。
+import { NgTemplateOutlet } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, output, signal } from '@angular/core';
 import {
   EXPORT_DEFAULTS,
-  resolveExportSettings,
   resolveVolumePanorama,
   resolveVolumePointCloud,
   STRENGTH_CM_MAX,
   STRENGTH_CM_MIN,
   STRENGTH_DEG_MAX,
   type CloudProcess,
+  type Mask2d,
   type Volume,
   type VolumePanoramaMethod,
   volumeOrientation,
@@ -28,26 +29,27 @@ import {
   STRENGTH_DEG_MIN,
   STRENGTH_DEG_STEP,
 } from '../edit/blur-settings.ts';
-import type { PanoramaPatch, PointCloudPatch, ProjectValue } from '../edit/mask-ops.ts';
+import type { Mask2dPanoramaPatch, PanoramaPatch, PointCloudPatch } from '../edit/mask-ops.ts';
 import { foundPanoramas, panoLabel, panoramasNote } from '../edit/mask-list.ts';
 import { findMask, thicknessToAttrs } from '../edit/mask-ops.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { ProjectStore } from '../services/project-store.service.ts';
 import { closeColorPicker, ColorSwatchPicker, colorPickerOpen, openColorPicker } from './color-swatch-picker.ts';
 import { StrengthInput } from './strength-input.ts';
 
 /** パノラマへの処理の選択肢(機能設計 §2.23)。 */
 const PANORAMA_METHODS: readonly VolumePanoramaMethod[] = ['gaussian', 'mosaic', 'fill', 'none'];
+/** 2D マスクのパノラマへの処理の選択肢(機能設計 §2.23)。 */
+const MASK2D_PANORAMA_METHODS: readonly VolumePanoramaMethod[] = ['gaussian', 'mosaic', 'fill'];
 /** 点群への処理の選択肢(機能設計 §2.23)。 */
 const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill'];
 
 @Component({
   selector: 'be-mask-attributes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ColorSwatchPicker, StrengthInput],
+  imports: [ColorSwatchPicker, NgTemplateOutlet, StrengthInput],
   template: `
     @if (selected(); as s) {
       @if (s.kind === 'volume') {
@@ -75,52 +77,7 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
             <input data-testid="attr-z-top" type="number" step="0.001" [value]="s.mask.zTop" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitHeight($event, s.mask, 'zTop')" />
           </label>
         }
-        @if (pano(); as p) {
-          <label>{{ i18n.t('maskAttr.panorama') }}
-            <select data-testid="attr-panorama" [disabled]="ro()" (change)="setPanorama(s.mask, { method: $any($event.target).value })">
-              @for (m of panoramaMethods; track m) {
-                <option [value]="m" [selected]="p.method === m">{{ i18n.t('maskList.panorama.' + m) }}</option>
-              }
-            </select>
-          </label>
-          <div class="row value" data-testid="attr-panorama-value">
-            @if (p.method === 'gaussian' || p.method === 'mosaic') {
-              <be-strength-input
-                testId="attr-pano-strength"
-                unit="°"
-                [value]="p.strengthDeg"
-                [min]="degMin"
-                [max]="degMax"
-                [step]="degStep"
-                [parse]="parseDeg"
-                [slider]="wide()"
-                [sliderWidth]="100"
-                [disabled]="ro()"
-                (committed)="setPanorama(s.mask, { strengthDeg: $event })"
-              />
-            } @else if (p.method === 'fill') {
-              <button #panoAnchor class="fill" data-testid="attr-pano-fill-color" [title]="i18n.t('maskAttr.fillColorHint')" [disabled]="ro()" (click)="toggle(panoOwner)">
-                <span class="chip" [class.average]="p.fillColor === 'average'" [style.background]="p.fillColor === 'average' ? null : p.fillColor"></span>
-                {{ fillText(p.fillColor) }}
-              </button>
-              @if (open(panoOwner)) {
-                <be-color-swatch-picker
-                  testId="pano-fill-color"
-                  [anchor]="panoAnchor"
-                  [swatches]="swatches()"
-                  [current]="p.fillColor"
-                  [otherValue]="otherValue(p.fillColor)"
-                  [otherLabel]="i18n.t('edit.fillOther')"
-                  [resetLabel]="i18n.t('edit.fillReset')"
-                  [averageMark]="i18n.t('edit.fillAverageMark')"
-                  (picked)="pickPanorama(s.mask, $event)"
-                  (reset)="pickPanorama(s.mask, null)"
-                  (closed)="close(panoOwner)"
-                />
-              }
-            }
-          </div>
-        }
+        <ng-container [ngTemplateOutlet]="panoProcess" [ngTemplateOutletContext]="{ $implicit: s.mask }" />
         @if (cloud(); as c) {
           <label>{{ i18n.t('maskAttr.pointCloud') }}
             <select data-testid="attr-point-cloud" [disabled]="ro()" (change)="setPointCloud(s.mask, { method: $any($event.target).value })">
@@ -182,12 +139,60 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
         <div class="row">{{ i18n.t('maskAttr.target') }}:
           <button class="link" (click)="openPano.emit({ key: targetKey() ?? '', id: s.mask.id })">{{ targetLabel() }}</button>
         </div>
-        <div class="row" data-testid="attr-mask2d-process">{{ i18n.t('maskAttr.process') }}: {{ i18n.t('maskList.panorama.' + mask2dMethod()) }}</div>
+        <ng-container [ngTemplateOutlet]="panoProcess" [ngTemplateOutletContext]="{ $implicit: s.mask }" />
       }
       <button data-testid="attr-remove" [disabled]="ro()" (click)="edit.remove(s.mask.id)">{{ i18n.t('maskAttr.remove') }}</button>
     } @else {
       <div class="muted" data-testid="attr-empty">{{ i18n.t('maskAttr.empty') }}</div>
     }
+    <ng-template #panoProcess let-mask>
+      @if (pano(); as p) {
+        <label>{{ i18n.t('maskAttr.panorama') }}
+          <select data-testid="attr-panorama" [disabled]="ro()" (change)="setPanorama(mask, { method: $any($event.target).value })">
+            @for (m of panoramaChoices(); track m) {
+              <option [value]="m" [selected]="p.method === m">{{ i18n.t('maskList.panorama.' + m) }}</option>
+            }
+          </select>
+        </label>
+        <div class="row value" data-testid="attr-panorama-value">
+          @if (p.method === 'gaussian' || p.method === 'mosaic') {
+            <be-strength-input
+              testId="attr-pano-strength"
+              unit="°"
+              [value]="p.strengthDeg"
+              [min]="degMin"
+              [max]="degMax"
+              [step]="degStep"
+              [parse]="parseDeg"
+              [slider]="wide()"
+              [sliderWidth]="100"
+              [disabled]="ro()"
+              (committed)="setPanorama(mask, { strengthDeg: $event })"
+            />
+          } @else if (p.method === 'fill') {
+            <button #panoAnchor class="fill" data-testid="attr-pano-fill-color" [title]="i18n.t('maskAttr.fillColorHint')" [disabled]="ro()" (click)="toggle(panoOwner)">
+              <span class="chip" [class.average]="p.fillColor === 'average'" [style.background]="p.fillColor === 'average' ? null : p.fillColor"></span>
+              {{ fillText(p.fillColor) }}
+            </button>
+            @if (open(panoOwner)) {
+              <be-color-swatch-picker
+                testId="pano-fill-color"
+                [anchor]="panoAnchor"
+                [swatches]="swatches()"
+                [current]="p.fillColor"
+                [otherValue]="otherValue(p.fillColor)"
+                [otherLabel]="i18n.t('edit.fillOther')"
+                [resetLabel]="i18n.t('edit.fillReset')"
+                [averageMark]="i18n.t('edit.fillAverageMark')"
+                (picked)="pickPanorama(mask, $event)"
+                (reset)="pickPanorama(mask, null)"
+                (closed)="close(panoOwner)"
+              />
+            }
+          }
+        </div>
+      }
+    </ng-template>
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); overflow: auto; }
@@ -207,10 +212,8 @@ export class MaskAttributes {
   protected readonly edit = inject(EditStore);
   readonly #session = inject(BundleSession);
   readonly #hits = inject(HitCountService);
-  readonly #project = inject(ProjectStore);
   readonly openPano = output<{ key: string; id: string }>();
   protected readonly processes = CLOUD_PROCESSES;
-  protected readonly panoramaMethods = PANORAMA_METHODS;
   protected readonly cmMin = STRENGTH_CM_MIN;
   protected readonly cmMax = STRENGTH_CM_MAX;
   protected readonly degMin = STRENGTH_DEG_MIN;
@@ -225,8 +228,6 @@ export class MaskAttributes {
   /** 右の枠の幅が足りないときはスライダーを隠す。 */
   protected readonly wide = signal(true);
   protected readonly swatches = computed(() => fillPickerSwatches((k) => this.i18n.t(k)));
-  /** 2D マスクに当てるパノラマの方式(書き出し設定を既定値で埋めた値)。 */
-  protected readonly mask2dMethod = computed(() => resolveExportSettings((this.#project.value() as ProjectValue | null)?.export ?? {}).panorama.method);
   protected readonly selected = computed(() => {
     const value = this.edit.value();
     const sel = this.edit.selection();
@@ -243,11 +244,13 @@ export class MaskAttributes {
       return { key, label: panoLabel(summary, key) + (hidden ? this.i18n.t('maskAttr.hiddenMark') : '') };
     });
   });
-  /** 選択中のボリュームのパノラマへの処理(既定値で埋めた値)。 */
+  /** 選択中のマスクのパノラマへの処理(既定値で埋めた値)。 */
   protected readonly pano = computed(() => {
     const s = this.selected();
-    return s?.kind === 'volume' ? resolveVolumePanorama(s.mask.panorama) : null;
+    return s === null ? null : resolveVolumePanorama(s.mask.panorama);
   });
+  /** パノラマへの処理の選択肢(2D マスクは「無し」を持たない)。 */
+  protected readonly panoramaChoices = computed(() => (this.selected()?.kind === 'mask2d' ? MASK2D_PANORAMA_METHODS : PANORAMA_METHODS));
   /** 選択中のボリュームの点群への処理(既定値で埋めた値)。 */
   protected readonly cloud = computed(() => {
     const s = this.selected();
@@ -285,9 +288,10 @@ export class MaskAttributes {
   }
 
   /** パノラマへの処理を変える(1 操作として履歴に入る。変わらなければ何もしない)。 */
-  protected setPanorama(volume: Volume, patch: PanoramaPatch): void {
+  protected setPanorama(mask: Volume | Mask2d, patch: PanoramaPatch): void {
     if (this.ro()) return;
-    this.edit.setAttrs(volume.id, { panorama: patch });
+    if (this.selected()?.kind === 'mask2d') this.edit.setMask2dPanorama(mask.id, patch as Mask2dPanoramaPatch);
+    else this.edit.setAttrs(mask.id, { panorama: patch });
   }
 
   /** 点群への処理を変える(1 操作として履歴に入る。変わらなければ何もしない)。 */
@@ -322,8 +326,8 @@ export class MaskAttributes {
   }
 
   /** パノラマのべた塗りの色を選んだ(null は既定に戻す = #808080)。選んだら閉じる。 */
-  protected pickPanorama(volume: Volume, color: string | null): void {
-    this.setPanorama(volume, { fillColor: color ?? EXPORT_DEFAULTS.panorama.fillColor });
+  protected pickPanorama(mask: Volume | Mask2d, color: string | null): void {
+    this.setPanorama(mask, { fillColor: color ?? EXPORT_DEFAULTS.panorama.fillColor });
     closeColorPicker(this.panoOwner);
   }
 

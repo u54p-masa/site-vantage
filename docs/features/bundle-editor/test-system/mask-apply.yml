@@ -102,7 +102,7 @@ cases:
     status: active
     priority: normal
     req_ref: "REQ-13, REQ-10, REQ-11, AC-51"
-    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-16/ を作り、VLX サンプルをコピーする。コピーに init を当て、§2.5 の標準形を書き足したものを a.mask.json とする。その写しで、VA・VB の panorama.method と export.panorama.method を mosaic にしたものを b.mask.json、同じ 3 つを fill にして VB・VC の pointCloud を {method: fill} にしたもの(どこにも fillColor を書かない)を c.mask.json とする。"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-16/ を作り、VLX サンプルをコピーする。コピーに init を当て、§2.5 の標準形を書き足したものを a.mask.json とする。その写しで、VA・VB と 2D マスクの panorama.method を mosaic にしたものを b.mask.json、同じ 3 つを fill にして VB・VC の pointCloud を {method: fill} にしたもの(どこにも fillColor を書かない)を c.mask.json とする。"
     steps:
       - "a・b・c の各プロジェクトファイルで CLI の export --project を、出力先を作業フォルダ内の別ファイル(out-a・out-b・out-c)にして実行し、レポートを読む。"
       - "P・P2 の最上段で、VA・VB・M1・M2 の期待範囲(test-system.md §2.7)の内側(縁から 2 画素を除く)の画素を out-b・out-c から読む。out-b はモザイクのマス(機能設計 §3.12 の格子と既定の大きさ)ごとに分ける。"

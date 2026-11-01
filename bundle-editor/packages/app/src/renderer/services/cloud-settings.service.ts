@@ -1,4 +1,4 @@
-// 点群の表示の設定(機能設計 §2.10・詳細設計 §4.22・§4.48)。点の色の選び方・点の大きさ(固定 / アダプティブの別と固定の px)・エッジの強調・上限・点群の品質(§4.63)。起動ごとに既定へ戻す(保存しない)。
+// 点群の表示の設定(機能設計 §2.10・詳細設計 §4.22・§4.48)。点の色の選び方・点の大きさ(固定 / アダプティブの別と固定の px)・エッジの強調・上限・点群の品質(§4.63)・マーカーの遮蔽(§4.68)。起動ごとに既定へ戻す(保存しない)。
 import { signal, type WritableSignal } from '@angular/core';
 
 /** 点の色の選び方(カラー = 点群の色、データセットの色 = データセットごとの単色。詳細設計 §4.48)。 */
@@ -13,6 +13,10 @@ export const POINT_SIZE_OPTIONS = [1, 2, 3, 4, 5] as const;
 export const POINT_SIZE_DEFAULT = 2;
 /** エッジの強調(Eye-Dome Lighting)の既定(遅い PC があるので OFF。詳細設計 §4.43)。 */
 export const EDL_DEFAULT = false;
+/** 点群表示のロケーションマーカーの遮蔽(有り = 点と深度を比べる、無し = 点群の手前に描く。詳細設計 §4.68)。 */
+export const MARKER_OCCLUSION_MODES = ['occluded', 'unoccluded'] as const;
+export type MarkerOcclusion = (typeof MARKER_OCCLUSION_MODES)[number];
+export const MARKER_OCCLUSION_DEFAULT: MarkerOcclusion = 'occluded';
 /** 表示点数の上限の選び口(既定は IVION の Balanced の 800 万点。機能設計 §4.11)。 */
 export const BUDGET_OPTIONS = [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000] as const;
 export const BUDGET_DEFAULT = 8_000_000;
@@ -92,6 +96,9 @@ export class CloudSettings {
   readonly minNodePixels = signal<number>(MIN_NODE_PIXELS_DEFAULT);
   /** エッジの強調を掛けるか。 */
   readonly edl = signal<boolean>(EDL_DEFAULT);
+  readonly markerOcclusionModes = MARKER_OCCLUSION_MODES;
+  /** 点群表示のマーカーの遮蔽。 */
+  readonly markerOcclusion = signal<MarkerOcclusion>(MARKER_OCCLUSION_DEFAULT);
   /** 描いている点数。 */
   readonly drawn = signal(0);
   /** 読み込み中のノード数。 */
@@ -117,6 +124,10 @@ export class CloudSettings {
 
   setEdl(on: boolean): void {
     this.edl.set(on);
+  }
+
+  setMarkerOcclusion(mode: string): void {
+    if ((MARKER_OCCLUSION_MODES as readonly string[]).includes(mode)) this.markerOcclusion.set(mode as MarkerOcclusion);
   }
 
   setBudget(budget: number): void {

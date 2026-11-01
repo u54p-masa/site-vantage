@@ -5,6 +5,7 @@ import {
   defaultStrengthDeg,
   EXPORT_DEFAULTS,
   fillColorRgb,
+  newMaskPanorama,
   newVolumeProcesses,
   reportPathFor,
   resolveExportSettings,
@@ -15,7 +16,7 @@ import {
   STRENGTH_DEG_MAX,
 } from '@bundle-editor/core/geometry';
 import { BundleEditorError } from '../src/errors.ts';
-import { compareCloudProcess, comparePanoramaProcess, mask2dPanorama, overlapRanks } from '../src/mask/settings.ts';
+import { compareCloudProcess, comparePanoramaProcess, overlapRanks } from '../src/mask/settings.ts';
 import { exportBundle } from '../src/pipeline/pipeline.ts';
 import { validateProject } from '../src/project/schema.ts';
 import { makeMaskBundle, makeMaskProject, makeTempDir, maskProjectText, type TempDir } from './synth/index.ts';
@@ -111,7 +112,7 @@ describe('UT-W330 fillColor を 8 ビットの色へ直す関数は、average �
   });
 });
 
-describe('UT-1100 ボリュームの処理は省いた値を方式ごとの既定で埋め、新しいボリュームの既定は書き出し設定から写す', () => {
+describe('UT-1100 ボリュームの処理は省いた値を方式ごとの既定で埋め、新しいボリュームの既定は固定の値', () => {
   it('UT-1100 1. defaultStrengthDeg は gaussian・fill・none が 1.0、mosaic が 1.0', () => {
     expect((['gaussian', 'mosaic', 'fill', 'none'] as const).map(defaultStrengthDeg)).toEqual([1.0, 1.0, 1.0, 1.0]);
   });
@@ -141,17 +142,13 @@ describe('UT-1100 ボリュームの処理は省いた値を方式ごとの既�
     ]);
   });
 
-  it('UT-1100 3. newVolumeProcesses と mask2dPanorama の表(fill の強さは方式ごとの既定で埋める)', () => {
-    expect(newVolumeProcesses({})).toEqual({
+  it('UT-1100 3. UT-1653 newVolumeProcesses と newMaskPanorama は固定の既定で、引数を取らない', () => {
+    expect(newVolumeProcesses()).toEqual({
       panorama: { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080' },
       pointCloud: { method: 'cut', strengthCm: 5, fillColor: '#808080' },
     });
-    expect(newVolumeProcesses({ panorama: { method: 'fill', strengthDeg: 3, fillColor: 'average' }, pointCloud: { strengthCm: 12, fillColor: '#ABCDEF' } })).toEqual({
-      panorama: { method: 'fill', strengthDeg: 1.0, fillColor: 'average' },
-      pointCloud: { method: 'cut', strengthCm: 12, fillColor: '#abcdef' },
-    });
-    expect(newVolumeProcesses({ panorama: { method: 'mosaic', strengthDeg: 2.5 } }).panorama).toEqual({ method: 'mosaic', strengthDeg: 2.5, fillColor: '#808080' });
-    expect(mask2dPanorama(resolveExportSettings({ panorama: { method: 'fill' } }))).toEqual({ method: 'fill', strengthDeg: 1.0, fillColor: '#808080' });
+    expect(newMaskPanorama()).toEqual({ method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080' });
+    expect([newVolumeProcesses.length, newMaskPanorama.length]).toEqual([0, 0]);
   });
 });
 

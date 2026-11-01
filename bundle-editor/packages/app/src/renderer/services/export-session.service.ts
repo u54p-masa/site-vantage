@@ -2,7 +2,6 @@
 // Node とヘルパーの状態から書き出しを押せるかを持つ。行は ExportSession が持ち、BundleSession の片付けの対象にしない(§5.26)。
 import { computed, signal } from '@angular/core';
 import type { ProtocolError } from '../../shared/summary.ts';
-import { formChanged, writeExportForm, type ExportForm } from '../edit/export-form.ts';
 import type { ProjectValue } from '../edit/mask-ops.ts';
 import type { BundleSession } from './bundle-session.service.ts';
 import type { EditStore } from './edit-store.service.ts';
@@ -100,10 +99,10 @@ export class ExportSession {
   }
 
   /**
-   * 「書き出す(保存して書き出す)」(§5.25)。設定を値の export に書き込み(履歴の外)、未保存か新規なら保存し、出力先を検査して、
+   * 「書き出す(保存して書き出す)」(§5.25)。未保存か新規なら保存し、出力先を検査して、
    * 既にあるものがあれば上書きを訊いてから始める。
    */
-  async submit(form: ExportForm, output: string): Promise<void> {
+  async submit(output: string): Promise<void> {
     const { project, exporter } = this.#deps;
     const value = project.value() as ProjectValue | null;
     const summary = this.#deps.session.summary();
@@ -111,8 +110,6 @@ export class ExportSession {
     this.dialogError.set(null);
     this.checking.set(true);
     try {
-      // 設定を変えたときだけ書き込む(既定値と同じ値を書き足して未保存にしない)。
-      if (formChanged(value.export, form)) project.setValue({ ...value, export: writeExportForm(value.export, form) });
       if (project.dirty() || project.kind() === 'new') {
         if (!(await project.save())) {
           this.dialogError.set({ kind: 'saveFailed' });

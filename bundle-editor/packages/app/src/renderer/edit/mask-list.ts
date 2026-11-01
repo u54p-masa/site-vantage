@@ -1,6 +1,5 @@
 // 一覧の項目・左の一覧の「● N」・移り方(詳細設計 §4.26・機能設計 §2.22)。効く範囲と印は、ボリュームの今の鍵で数え上げの結果を引いて作る。
 import {
-  resolveExportSettings,
   resolveVolumePanorama,
   resolveVolumePointCloud,
   volumeCorners,
@@ -112,14 +111,12 @@ export function maskListItems(
       tooltip: `${tooltip}\n${range}`,
     };
   });
-  // 2D マスクの処理は書き出し設定のパノラマの値(fill の強さは表記に出ないので null を 0 で埋めてよい)。
-  const mask2d = resolveExportSettings(value.export).panorama;
-  const mask2dPano: PanoramaProcess = { method: mask2d.method, strengthDeg: mask2d.strengthDeg ?? 0, fillColor: mask2d.fillColor };
   value.masks2d.forEach((m, i) => {
     const key = panoKeyOfTarget(summary, m.target);
-    const process = t(`maskList.panorama.${mask2d.method}`);
+    const pano = resolveVolumePanorama(m.panorama);
+    const process = t(`maskList.panorama.${pano.method}`);
     const range = key === null ? `${m.target.dataset} / ${m.target.index}` : panoLabel(summary, key);
-    const tooltip = t('maskList.mask2dTooltip', { panorama: panoramaValueText(mask2dPano, t) });
+    const tooltip = t('maskList.mask2dTooltip', { panorama: panoramaValueText(pano, t) });
     items.push({ id: m.id, kind: 'mask2d', orientation: null, name: t('maskList.mask2dName', { n: i + 1 }), process, range, tooltip: `${tooltip}\n${range}` });
   });
   return items;

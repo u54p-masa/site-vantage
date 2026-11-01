@@ -2,6 +2,8 @@
 
 /** マーカーの円盤の半径(m)。 */
 export const MARKER_RADIUS_M = 0.25;
+/** 点群表示のロケーションマーカーを床から浮かせる高さ(m。パノラマ表示は浮かせない。機能設計 §2.11.4)。 */
+export const CLOUD_MARKER_LIFT_M = 0.05;
 /** クロスフェードの時間(ms)。 */
 export const FADE_MS = 500;
 /** クリックとみなす押してからの移動(px)。 */

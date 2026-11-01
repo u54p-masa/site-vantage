@@ -4,12 +4,12 @@
 
 機能設計 §2.29(置く・直す・描き方・一覧と属性)・§3.7(向きと面)・§3.10(局所座標と判定)・§3.14(レポートの向き)を受け持つ。設計の芯は「どの向きのボリュームも局所座標 (u, v, w) の柱として持ち、サイト座標との行き来は 1 か所の純関数で行う」ことで、水平は恒等の写像(写像を持たない)にする。これにより、判定・置く・直すの式は水平のものをそのまま使い、垂直で変わるのは「どこで局所座標へ直すか」と「どの面の上で動かすか」だけになる。
 
-ボリュームごとの処理の設定(詳細設計 18 番のパーツ)と点群の処理のプレビュー(19 番)の後に実装する前提で書く。プロジェクトの形は、それらが作る版 2 の形に `orientation`・`plane` を足す。
+ボリュームごとの処理の設定(詳細設計 18 番のパーツ)と点群の処理のプレビュー(19 番)の後に実装する前提で書く。プロジェクトの形は、ボリュームに `orientation`・`plane` を持つ。
 
 | パッケージ | ファイル | 変えること |
 |---|---|---|
 | core | `mask/frame.ts`(新規) | 局所座標の写像 `VolumeFrame` と、`frameOf`・`volumeOrientation`・`toLocal`・`fromLocal`・`dirToLocal`・`volumeCorners`(§4.55) |
-| core | `project/schema.ts` | 型 `VolumeOrientation`・`VolumePlane` と `Volume` の `orientation?`・`plane?`、版 2 の zod の形と検査(§2.22) |
+| core | `project/schema.ts` | 型 `VolumeOrientation`・`VolumePlane` と `Volume` の `orientation?`・`plane?`、zod の形と検査(§2.22) |
 | core | `project/migrate.ts` | 版 1 の読み替えで各ボリュームに `orientation: 'horizontal'` を書く(§2.22) |
 | core | `mask/types.ts` | `Prism` に `frame?`・`bounds?`、`PlannedVolume` に `orientation?`(`normalizeVolume` はいつも入れる。手で組む柱は省けて水平とみなす)、`ReportVolume` に `orientation`(§4.55・§3.20) |
 | core | `mask/geometry.ts` | `pointInPrism`・`rayEntry` が柱の `frame` で点・視線を局所座標へ直してから今の式で判定する(§4.55) |
@@ -37,9 +37,9 @@
 
 ### 2.22. ボリュームの向きと面
 
-- 項目: `orientation`(`'horizontal' | 'vertical'`、省けば水平)と `plane`(`origin`: サイト座標の [x, y]、`headingDeg`: 局所座標の u 軸の、サイトの X 軸から反時計回りの角度)。`Volume` の型ではどちらも省ける項目にする(版 2 で向きを省いたファイルを型のまま扱うため)。
+- 項目: `orientation`(`'horizontal' | 'vertical'`、省けば水平)と `plane`(`origin`: サイト座標の [x, y]、`headingDeg`: 局所座標の u 軸の、サイトの X 軸から反時計回りの角度)。`Volume` の型ではどちらも省ける項目にする(向きを省いたファイルを型のまま扱うため)。
 - 形と高さの意味: 水平は今までどおりサイト座標の xy と z。垂直は `shape` が面の上の (u, v)(v はサイト座標の z そのもの)、`zBottom`・`zTop` が面からの距離 w の下端・上端(奥の厚み = −`zBottom`、手前の厚み = `zTop`)。項目の名前は向きで変えない(判定・丸め・下限・履歴・数え上げの鍵を 1 つの形で扱うため。名前と意味がずれるのは属性の欄と札の文言で補う)。
-- zod(版 2 の `volumeSchema`): `orientation` は列挙で省略可、`plane` は `looseObject({ origin: point2, headingDeg: z.number() })` で省略可。`orientation === 'vertical'` で `plane` が無ければ違反(path `plane`、kind `required`。既存の `order`・`duplicate` と同じく refine の `params.kind`)。水平で `plane` があっても受け付けて使わず、書き戻すときはそのまま出す。検査は既定値を入れない(`validateAndMigrate` が返すのは入力の写し)ので、向きを省いたボリュームは省いたまま返り、判定の側(`volumeOrientation`)が水平と読む。
+- zod(`volumeSchema`): `orientation` は列挙で省略可、`plane` は `looseObject({ origin: point2, headingDeg: z.number() })` で省略可。`orientation === 'vertical'` で `plane` が無ければ違反(path `plane`、kind `required`。既存の `order`・`duplicate` と同じく refine の `params.kind`)。水平で `plane` があっても受け付けて使わず、書き戻すときはそのまま出す。検査は既定値を入れない(`validateAndMigrate` が返すのは入力の写し)ので、向きを省いたボリュームは省いたまま返り、判定の側(`volumeOrientation`)が水平と読む。
 - 版 1 の読み替え: `migrateProject` は各ボリュームに `orientation: 'horizontal'` を書く(あれば値を置き換え、無ければ末尾に足す)。版 1 のファイルに知らない項目として `orientation: 'vertical'` が書かれていても、面の検査を通っていないので垂直として読ませない。`plane` は知らない項目として残す。
 - アプリは向きを省かずに書く(水平も `orientation: 'horizontal'`)。置くボリュームは置いた時点で向きを持つ。読んだボリュームに向きが無ければ、開いたときも変えたときも値には足さず(値を変えないまま未保存の印を付けないため)、保存するとき(`ProjectStore` の `save`・`saveAs` が `projectSave` へ渡す値)に `withVolumeOrientation` で向きの無いボリュームへ `orientation: 'horizontal'` を `name` の次(`name` が無ければ `id` の次)へ足してから書く。足すのは書く値だけで、今の値と保存した時点の中身の文字列は足さないままにする(足すかどうかは値から決まるので未保存の印の比べ方は変わらず、取り消しの履歴とも食い違わない)。キーの並びは `id`・`name`・`orientation`・`plane`(垂直だけ)・`shape`・`zBottom`・`zTop`・`pointCloud`・`panorama`。
 - 不変条件(アプリが書く値): `headingDeg` は −180〜180 に畳み 0.001° に丸める。`origin` は 0.001 m に丸める。垂直の矩形の `rotationDeg` は 0(面の上で回すハンドルは持たない。ファイルが 0 以外を持っていても判定と描画は従う)。
@@ -48,7 +48,7 @@
 ### 3.20. I/F に足すもの
 
 - 幾何の入口 `@bundle-editor/core/geometry`: `frameOf`・`volumeOrientation`・`toLocal`・`fromLocal`・`dirToLocal`・`volumeCorners` の値と、型 `VolumeFrame`・`VolumeOrientation`・`VolumePlane`。`mask/frame.ts` は `project/schema.ts` を型だけで読み、入口の不変条件(§1.9。zod などを値で辿らない)を保つ。公開 API(`index.ts`)には足さない。
-- レポート(§3.6)の `volumes[]`: `name` の次に `orientation`(`horizontal` / `vertical`。向きを省いたボリュームは `horizontal`)。レポートの版は変えない(ボリュームごとの処理の設定で上げる版 2 に含める)。
+- レポート(§3.6)の `volumes[]`: `name` の次に `orientation`(`horizontal` / `vertical`。向きを省いたボリュームは `horizontal`)。レポートの形は §3.6。
 - CLI の `export` の表(§3.5): 「名前」の次に「向き」の列。辞書は `export.colOrientation`・`export.orientationHorizontal`・`export.orientationVertical`。
 - アプリの辞書(`renderer/i18n/ja.json`): `edit.toolVolumeVertical`・`edit.toolVolumeVerticalHint`・`edit.rejectVerticalStacked`・`edit.rejectVerticalFlat`・`edit.dragThickness`、`maskAttr.orientation`・`maskAttr.orientationHorizontal`・`maskAttr.orientationVertical`・`maskAttr.thicknessFront`・`maskAttr.thicknessBack`、`maskList.kindVolumeVertical`・`maskList.kindVolumeHint`・`maskList.kindVolumeVerticalHint`。文言は機能設計 §2.29 の表記に合わせる。
 

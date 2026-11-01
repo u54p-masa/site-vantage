@@ -32,7 +32,7 @@ export interface CloudPreviewPaintOf {
 export async function collectCloudPreview(bundle: Bundle, volumes: readonly Volume[], options: CloudPreviewCollectOptions = {}): Promise<CloudPreviewPaintOf[]> {
   // パノラマへの処理は計画に要らない(none にすると planPanoramas がパノラマを選ばない)。
   const project: MaskProjectData = {
-    version: 2,
+    version: 3,
     source: {} as ProjectSource,
     volumes: volumes.map((v) => ({ ...v, panorama: { method: 'none' } })),
     masks2d: [],

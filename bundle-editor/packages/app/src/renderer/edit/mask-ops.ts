@@ -3,9 +3,11 @@
 // 丸め(座標と高さ 0.001 m、角度 1° / 15°)と下限は確定の時点でここが当てる。ドラッグ中の下書きにも同じ関数を当てる。
 import {
   defaultStrengthDeg,
+  newMaskPanorama,
   newVolumeProcesses,
   rectPolygon,
   type Mask2d,
+  type Mask2dPanorama,
   type Mask2dShape,
   type Point2,
   type ProjectExport,
@@ -91,8 +93,7 @@ export function nextVolumeName(volumes: readonly Pick<Volume, 'name'>[], label: 
 
 /**
  * 置き終えたボリュームの既定(機能設計 §2.18・§2.29.1): 水平は高さが点の高さ −0.1 m〜+0.1 m、面(plane)を渡せば垂直で厚みが面の奥 0.1 m〜手前 0.1 m。
- * 処理は書き出し設定 exportValue から写す(パノラマは export.panorama の方式・強さ・色、点群は切り取りで強さと色は export.pointCloud の値。
- * core の newVolumeProcesses)。向き・方式・強さ・色は省かずに書き、キーの並びは id・name・orientation・plane(垂直だけ)・shape・zBottom・zTop・
+ * 処理は固定の既定(パノラマは EXPORT_DEFAULTS の方式・強さと #808080、点群は切り取りで 5 cm・#808080。core の newVolumeProcesses)。向き・方式・強さ・色は省かずに書き、キーの並びは id・name・orientation・plane(垂直だけ)・shape・zBottom・zTop・
  * pointCloud・panorama(詳細設計 §2.22)。
  */
 export function newVolume(input: {
@@ -103,9 +104,8 @@ export function newVolume(input: {
   readonly floorZ?: number;
   /** 垂直の面。渡せば垂直のボリュームにする。 */
   readonly plane?: Pick<VolumePlane, 'origin' | 'headingDeg'>;
-  readonly exportValue?: ProjectExport;
 }): Volume {
-  const processes = newVolumeProcesses(input.exportValue ?? {});
+  const processes = newVolumeProcesses();
   const floorZ = input.plane === undefined ? (input.floorZ ?? 0) : 0;
   const head =
     input.plane === undefined
@@ -129,6 +129,8 @@ export function thicknessToAttrs(which: 'front' | 'back', value: number): Pick<V
   return which === 'front' ? { zTop: value } : { zBottom: value === 0 ? 0 : -value };
 }
 
+/** 2D マスクのパノラマへの処理の変更(どれか 1 つ以上。無し は持たない)。 */
+export type Mask2dPanoramaPatch = Partial<Pick<Mask2dPanorama, 'method' | 'strengthDeg' | 'fillColor'>>;
 /** パノラマへの処理の変更(どれか 1 つ以上)。 */
 export type PanoramaPatch = Partial<Pick<VolumePanorama, 'method' | 'strengthDeg' | 'fillColor'>>;
 /** 点群への処理の変更(どれか 1 つ以上)。 */
@@ -166,9 +168,9 @@ export function patchPointCloud(current: VolumePointCloud, patch: PointCloudPatc
   return next;
 }
 
-/** 置き終えた 2D マスク(名前を持たない)。 */
+/** 置き終えた 2D マスク(名前を持たない)。処理は固定の既定(core の newMaskPanorama)。 */
 export function newMask2d(input: { readonly id: string; readonly target: { readonly dataset: string; readonly index: number }; readonly shape: Mask2dShape }): Mask2d {
-  return { id: input.id, target: { dataset: input.target.dataset, index: input.target.index }, shape: input.shape };
+  return { id: input.id, target: { dataset: input.target.dataset, index: input.target.index }, shape: input.shape, panorama: { ...newMaskPanorama() } };
 }
 
 export function addVolume(value: ProjectValue, volume: Volume): ProjectValue {
@@ -237,6 +239,15 @@ export function setVolumeAttrs(value: ProjectValue, id: string, attrs: VolumeAtt
     ...(nextPointCloud === v.pointCloud ? {} : { pointCloud: nextPointCloud }),
   };
   return replaceVolume(value, attrs.zBottom === undefined && attrs.zTop === undefined ? merged : { ...merged, zBottom: round3(merged.zBottom), zTop: round3(merged.zTop) });
+}
+
+/** 2D マスクのパノラマへの処理を変えた値(規則は patchPanorama)。変わらなければ同じ値(履歴に入れない)。 */
+export function setMask2dPanorama(value: ProjectValue, id: string, patch: Mask2dPanoramaPatch): ProjectValue {
+  const m = value.masks2d.find((x) => x.id === id);
+  if (m === undefined) return value;
+  // patch の方式に none は無いので、結果の方式も 2D マスクの方式のまま。
+  const panorama = patchPanorama(m.panorama, patch) as Mask2dPanorama;
+  return panorama === m.panorama ? value : replaceMask2d(value, { ...m, panorama });
 }
 
 /** 多角形にする: 矩形の 4 隅を反時計回りの頂点にする。多角形なら同じ値。 */

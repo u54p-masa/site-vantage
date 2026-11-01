@@ -62,13 +62,13 @@ updated: 2026-11-01
 ### 2.7. マスクの書き方と書き出し(FT-33 以降)
 
 - プロジェクトファイル(手順 P): コピーに `bundle-editor init` を実行し、できたファイルを Python の `json` で読んで `volumes`・`masks2d`・`export` を書き足し、2 字下げで書き戻す。項目名は詳細設計 §2.6 と機能設計書 §3.8 に従う。ケースでは次の略記を使う。
-  - プロジェクトファイルの形は版 2(機能設計書 §3.7)。`version` は init が書いた値(2)のままにする。
+  - プロジェクトファイルの形は版 3(機能設計書 §3.7)。`version` は init が書いた値(3)のままにする。
   - 「柱 V(中心 c, w × d, z0〜z1, 点群 X, パノラマ Y)」: `id`・`name` が V、`orientation` が `horizontal`、`shape` が `rect`(`center` c・`width` w・`depth` d・`rotationDeg` 0)、`zBottom` z0・`zTop` z1、`pointCloud` が `{method: X}`(X は `cut` / `blur` / `mosaic` / `fill`)、`panorama` が `{method: Y}`(Y は `gaussian` / `mosaic` / `fill` / `none`)。「多角形の柱」は `shape` が `polygon` で、頂点を `points` に書く。
   - 値の添え方: 「fill(average)」「fill(#ff0000)」は `fillColor` を、「blur 10 cm」は `strengthCm` を、「gaussian 2.0°」は `strengthDeg` を足す。書かない強さ・色は省く(省いたときの値。機能設計書 §3.7)。
   - 「垂直の柱 V(面の点 (x, y), 向き h, 中心 (u, v), w × d, 奥 w0〜手前 w1, 点群 X, パノラマ Y)」: 柱 V と同じで、`orientation` が `vertical`、`plane` が `{origin: [x, y], headingDeg: h}`、`center` が (u, v)、`zBottom` w0・`zTop` w1(機能設計書 §3.7・§3.10)。
   - 「版 1 の柱」: 版 1 の形(`version` 1、`pointCloud` が `cut` / `blurColor` の文字列、`panorama` が `blur` / `none` の文字列、`export.pointCloud.color`)で書いたもの(機能設計書 §3.8.1)。版 1 のファイルは init の出力の `version` を 1 にして作る。
-  - 「2D 矩形 M(対象 (D, n), 緯度 a〜b, 経度 c〜d)」: `id` が M、`target` が `dataset` D・`index` n、`shape` が `rect`(`latMin` a・`latMax` b・`lonMin` c・`lonMax` d)。「2D 多角形」は `shape` が `polygon` で、頂点 `[緯度, 経度]` を `points` に書く。
-  - 「設定 {…}」: `export` に書く項目(例 `panorama.method: fill` は `{"panorama": {"method": "fill"}}`)。書かない項目は空の枠のまま。
+  - 「2D 矩形 M(対象 (D, n), 緯度 a〜b, 経度 c〜d)」: `id` が M、`target` が `dataset` D・`index` n、`shape` が `rect`(`latMin` a・`latMax` b・`lonMin` c・`lonMax` d)。「2D 多角形」は `shape` が `polygon` で、頂点 `[緯度, 経度]` を `points` に書く。`panorama` は `{method: gaussian}`。ケースが「設定 {panorama…}」を添えたときは、その `method`・`strengthDeg`・`fillColor` を各 2D マスクの `panorama` に書く(`export` には書かない)。
+  - 「設定 {…}」: `panorama…` は上のとおり各 2D マスクに書く。それ以外は `export` に書く項目(例 `occlusion.marginPx: 3` は `{"occlusion": {"marginPx": 3}}`)で、書かない項目は空の枠のまま。
 - 位置: パノラマの位置(サイト座標)はコピーへの `bundle-editor inspect --json` の値を使い、パノラマ A の位置を (A.x, A.y, A.z) と書く。D は A のデータセットのフォルダ名、番号は `info.list` の値。点群の箱(サイト座標)は、`cloud/metadata.json` の `boundingBox` の 8 頂点を `alignment.json` の `site_transform`(機能設計書 §3.3)で写した外接箱。
 - 書き出し(手順 X): 実行の前に入力・プロジェクトファイルの SHA-256 を控え、`bundle-editor export <入力> --project <プロジェクトファイル> -o <作業フォルダ>/<名前>.bundle` を実行する。レポートは隣の `<名前>.report.json`(機能設計書 §3.14)。
 

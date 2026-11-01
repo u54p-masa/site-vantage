@@ -4,6 +4,9 @@ import { AppInfoService } from '../services/app-info.service.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { CLOUD_DEPTH, CLOUD_MIN_NODE_PIXELS, CLOUD_RANGE, CloudSettings, budgetLabel, parseQualityValue } from '../services/cloud-settings.service.ts';
 import { StrengthInput } from './strength-input.ts';
+import { BackgroundColorButton } from './background-color-button.ts';
+import { CLOUD_BACKGROUND_DEFAULT } from '../services/view-background.ts';
+import { ViewBackgroundService } from '../services/view-background.service.ts';
 import { DatasetStyleService } from '../services/dataset-style.service.ts';
 import { ErrorMessageService } from '../services/error-message.service.ts';
 import { FloorService } from '../services/floor.service.ts';
@@ -31,7 +34,7 @@ import { BusyClock } from './busy-clock.ts';
 @Component({
   selector: 'be-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EditToolbar, ViewBar, StrengthInput],
+  imports: [EditToolbar, ViewBar, StrengthInput, BackgroundColorButton],
   template: `
     <canvas #canvas data-testid="view-canvas"></canvas>
     <!-- 点群表示のパノラマの番号(ビューの上の canvas 2D。ポインタは下の canvas が受ける。詳細設計 §4.37)。 -->
@@ -114,6 +117,16 @@ import { BusyClock } from './busy-clock.ts';
               </select>
             }
           </label>
+          <label>{{ i18n.t('cloud.markerOcclusion') }}
+            <select data-testid="cloud-marker-occlusion" (change)="setMarkerOcclusion($event)">
+              @for (m of settings.markerOcclusionModes; track m) {
+                <option [value]="m" [selected]="m === settings.markerOcclusion()">{{ i18n.t(m === 'occluded' ? 'cloud.markerOccluded' : 'cloud.markerUnoccluded') }}</option>
+              }
+            </select>
+          </label>
+          <span class="background">{{ i18n.t('background.label') }}
+            <be-background-color-button testId="cloud-background" [color]="background.cloud()" [defaultColor]="cloudBackgroundDefault" (changed)="background.setCloud($event)" />
+          </span>
           <label>{{ i18n.t('cloud.quality') }}
             <select data-testid="cloud-quality-preset" (change)="setQualityPreset($event)">
               @for (p of settings.qualityPresetIds; track p) {
@@ -164,6 +177,7 @@ import { BusyClock } from './busy-clock.ts';
     .quality .name { flex: 0 0 10.5em; }
     /* 狭いビューでは欄ごと折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
     .corner > * { white-space: nowrap; }
+    .background { display: inline-flex; gap: 4px; align-items: center; }
     .badge { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;
       padding: 4px 12px; background: var(--accent); color: #fff; border-radius: 4px; font-weight: 600; white-space: nowrap; pointer-events: none;
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
@@ -190,6 +204,9 @@ export class Viewport implements OnDestroy {
   protected readonly nav = inject(NavigationService);
   protected readonly session = inject(BundleSession);
   protected readonly settings = inject(CloudSettings);
+  /** 点群表示の背景色(詳細設計 §4.69)。 */
+  protected readonly background = inject(ViewBackgroundService);
+  protected readonly cloudBackgroundDefault = CLOUD_BACKGROUND_DEFAULT;
   /** 上限の選び口の表示(詳細設計 §5.14)。 */
   protected readonly budgetLabel = budgetLabel;
   /** 点群の品質の調整の欄を開いているか(保存しない。詳細設計 §4.63)。 */
@@ -311,6 +328,7 @@ export class Viewport implements OnDestroy {
         addWarning: (code, params) => this.session.addWarning({ code, params }),
         cloudView: this.#cloudView,
         style: this.#style,
+        background: this.background,
       }, { numberLabels: new NumberLabelLayer(this.labelsRef().nativeElement) });
       this.nav.attach(this.#controller);
       this.#controller.setSummary(untracked(() => this.session.summary()));
@@ -381,6 +399,16 @@ export class Viewport implements OnDestroy {
       this.settings.edl();
       untracked(() => this.#controller?.refreshEdl());
     });
+    // マーカーの遮蔽は点群表示のマーカーを出し直すだけ(選び直さない。詳細設計 §5.51)。
+    effect(() => {
+      this.settings.markerOcclusion();
+      untracked(() => this.#controller?.refreshMarkerOcclusion());
+    });
+    // 背景色はクリアの色を替えて描き直すだけ(選び直さない。詳細設計 §5.52)。
+    effect(() => {
+      this.background.cloud();
+      untracked(() => this.#controller?.refreshCloudBackground());
+    });
     // データセットの色と「#」の変化で、マーカーの色と番号を替える(§5.33)。
     effect(() => {
       this.#style.colors();
@@ -446,6 +474,10 @@ export class Viewport implements OnDestroy {
 
   protected setEdl(event: Event): void {
     this.settings.setEdl((event.target as HTMLInputElement).checked);
+  }
+
+  protected setMarkerOcclusion(event: Event): void {
+    this.settings.setMarkerOcclusion((event.target as HTMLSelectElement).value);
   }
 
   protected setSizeMode(event: Event): void {

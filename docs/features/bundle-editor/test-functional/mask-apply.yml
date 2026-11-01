@@ -87,13 +87,13 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §3.8, §3.12, §3.14"
-    precondition: "作業フォルダ temp/bundle-editor-ft/FT-37/ を作り、M6 サンプルをコピーする。手順 P で、2D 矩形 M1(対象 A, 緯度 5〜15, 経度 10〜20)を持ち、設定 panorama の (method, strengthDeg) だけが違う g1.mask.json (gaussian, 0.2)・g2.mask.json (gaussian, 2.0)・mo.mask.json (mosaic, 5.0) を作る。"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-37/ を作り、M6 サンプルをコピーする。手順 P で、2D 矩形 M1(対象 A, 緯度 5〜15, 経度 10〜20)を持ち、M1 の panorama の (method, strengthDeg) だけが違う g1.mask.json (gaussian, 0.2)・g2.mask.json (gaussian, 2.0)・mo.mask.json (mosaic, 5.0) を作る。"
     steps:
       - "3 つのプロジェクトファイルで、手順 X により g1・g2・mo.bundle を書き出す。"
       - "それぞれの A の最上段の段の画像の内側について、なめらかさ S と、各行で横に隣り合う画素の差が 12 を超える所の数を求める。"
     expected:
       - "3 つとも判定 R を満たし、違うエントリが FT-33 と同じ 4 つ。"
-      - "レポートの settings の panorama が、それぞれ書いた method・strengthDeg と一致し、他の項目が既定値(機能設計書 §3.8)。"
+      - "レポートの masks2d[] の M1 の panorama が、それぞれ書いた method・strengthDeg と一致し、fillColor が既定値(機能設計書 §3.7)。"
       - "S が g2 < g1。"
       - "mo の各行で、差が 12 を超える所の数が ⌈行の内側の画素数 / s⌉ + 1 以下(s = 5 × W / 360)。mo と g2 の内側の画素の差の絶対値の平均が 2 以上。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-37/ をフォルダごと消す。"
@@ -104,14 +104,14 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §3.8, §3.12, §4.4"
-    precondition: "作業フォルダ temp/bundle-editor-ft/FT-38/ を作り、VLX サンプルをコピーする。手順 P で 2D 矩形 M1(対象 A, 緯度 5〜15, 経度 −20〜−10)を持つ e.mask.json(設定なし)・m.mask.json(設定 {panorama.method: mosaic} だけ)・bad.mask.json(設定 {panorama: {method: blur, strengthDeg: 0}, pointCloud: {fillColor: red, strengthCm: 2.5}, occlusion: {marginPx: 1.5, toleranceM: −0.1}})を作る。"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-38/ を作り、VLX サンプルをコピーする。手順 P で 2D 矩形 M1(対象 A, 緯度 5〜15, 経度 −20〜−10)を持つ e.mask.json(M1 は {method: gaussian})・m.mask.json(M1 は {method: mosaic})・bad.mask.json(設定 {panorama: {method: blur, strengthDeg: 0}, pointCloud: {fillColor: red, strengthCm: 2.5}, occlusion: {marginPx: 1.5, toleranceM: −0.1}})を作る。"
     steps:
       - "e.mask.json と m.mask.json で手順 X を実行する。"
       - "bad.mask.json で手順 X を実行する(判定 J の準備をする)。"
     expected:
       - "手順 1 は 2 回とも判定 R を満たす。"
-      - "e のレポートの settings が、panorama の method gaussian・strengthDeg が gaussian の既定(機能設計書 §3.12)・fillColor #808080、pointCloud の strengthCm 5・fillColor #808080、occlusion の marginPx 2・toleranceM 0.1。"
-      - "m のレポートの settings の panorama の method が mosaic、strengthDeg が mosaic の既定(機能設計書 §3.12)で、他は e と同じ。"
+      - "e のレポートの masks2d[] の M1 の panorama が、method gaussian・strengthDeg が gaussian の既定(機能設計書 §3.12)・fillColor #808080。settings が occlusion の marginPx 2・toleranceM 0.1 だけ。"
+      - "m のレポートの M1 の panorama の method が mosaic、strengthDeg が mosaic の既定(機能設計書 §3.12)で、他は e と同じ。"
       - "手順 2 は判定 J を満たし、標準エラーに panorama の method・strengthDeg、pointCloud の fillColor・strengthCm、occlusion の marginPx・toleranceM の 6 つの位置が違反として出る。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-38/ をフォルダごと消す。"
 
@@ -310,7 +310,7 @@ cases:
       - "bundle-editor export <コピー> --project <out3.report.json> -o <作業フォルダ>/out3.bundle --force を実行する。"
     expected:
       - "手順 1 は終了コード 2 で、標準エラーにレポートの書き先が既にある旨が出る。out1.bundle が無く、out1.report.json の SHA-256 が控えた値と同じ。work が空。"
-      - "手順 2 は判定 R を満たし、out1.report.json が version 2 のレポートに置き換わる。"
+      - "手順 2 は判定 R を満たし、out1.report.json が version 3 のレポートに置き換わる。"
       - "手順 3 は終了コード 0 で、out2.zip と out2.zip.report.json ができる。"
       - "手順 4 は終了コード 2 で、標準エラーに書き先がプロジェクトファイルと同じ旨が出る。out3.bundle が無く、out3.report.json が実行前と同じ。"
     cleanup: "作業フォルダ temp/bundle-editor-ft/FT-50/ をフォルダごと消す。"

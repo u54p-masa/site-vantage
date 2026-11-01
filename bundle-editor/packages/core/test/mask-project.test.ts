@@ -27,7 +27,7 @@ afterEach(async () => {
 type Json = Record<string, unknown>;
 
 function minimalProject(): Json {
-  return { version: 2, source: { fileName: 'a.bundle', size: 10, serial: '123' }, volumes: [], masks2d: [], export: {} };
+  return { version: 3, source: { fileName: 'a.bundle', size: 10, serial: '123' }, volumes: [], masks2d: [], export: {} };
 }
 
 /** 版 1 のプロジェクト(ボリューム 1 件。処理は方式の文字列)。 */
@@ -67,8 +67,8 @@ function fullProject(): Json {
       },
     ],
     masks2d: [
-      { id: 'm1', target: { dataset: 'ds0', index: 2 }, shape: { type: 'rect', latMin: -10, latMax: 20, lonMin: -30, lonMax: 40 } },
-      { id: 'm2', target: { dataset: 'ds1', index: 0 }, shape: { type: 'polygon', points: [[0, 0], [10, 0], [0, 10]] } },
+      { id: 'm1', target: { dataset: 'ds0', index: 2 }, shape: { type: 'rect', latMin: -10, latMax: 20, lonMin: -30, lonMax: 40 }, panorama: { method: 'gaussian' } },
+      { id: 'm2', target: { dataset: 'ds1', index: 0 }, shape: { type: 'polygon', points: [[0, 0], [10, 0], [0, 10]] }, panorama: { method: 'fill', fillColor: 'average' } },
     ],
   };
 }
@@ -159,13 +159,13 @@ describe('UT-112 先頭の BOM を許して読む', () => {
   });
 });
 
-describe('UT-113 version が無い・整数でないときと 3 以上のときは PROJECT_VERSION で、他の検査より先に見る', () => {
+describe('UT-113 version が無い・整数でないときと 4 以上のときは PROJECT_VERSION で、他の検査より先に見る', () => {
   const variants: readonly (readonly [string, (v: Json) => Json, 'missing' | 'newer', string])[] = [
     ['a 消す', (v) => setAt(v, 'version', undefined), 'missing', ''],
     ['b "1"', (v) => setAt(v, 'version', '1'), 'missing', '"1"'],
     ['c 1.5', (v) => setAt(v, 'version', 1.5), 'missing', '1.5'],
-    ['d 3', (v) => setAt(v, 'version', 3), 'newer', '3'],
-    ['e 3 で volumes も壊す', (v) => setAt(setAt(v, 'version', 3), 'volumes', 'x'), 'newer', '3'],
+    ['d 4', (v) => setAt(v, 'version', 4), 'newer', '4'],
+    ['e 4 で volumes も壊す', (v) => setAt(setAt(v, 'version', 4), 'volumes', 'x'), 'newer', '4'],
     ['f null', (v) => setAt(v, 'version', null), 'missing', 'null'],
     ['0(1 未満の整数)', (v) => setAt(v, 'version', 0), 'missing', '0'],
   ];
@@ -244,6 +244,7 @@ describe('UT-115 境界の値と ±180 をまたぐ経度の範囲は正しい�
       id: 'm3',
       target: { dataset: 'ds0', index: 0 },
       shape: { type: 'rect', latMin: 0, latMax: 1, lonMin: -180, lonMax: 180 },
+      panorama: { method: 'gaussian' },
     });
     const project = await MaskProject.load(await writeJson('p.json', value));
     expect(project.data).toEqual(value);
@@ -359,7 +360,7 @@ describe('UT-118 initProject は bundle の名前・大きさ・serial で空の
       expect(result.path).toBe(join(dir.path, expected));
       const text = await fsp.readFile(join(dir.path, expected), 'utf8');
       expect(JSON.parse(text)).toEqual({
-        version: 2,
+        version: 3,
         source: { fileName: name, size: bytes.length, serial: '123' },
         volumes: [],
         masks2d: [],
@@ -507,7 +508,7 @@ describe('UT-402 MaskProject.fromValue は validateProject を通した値でイ
       }
       return expect.unreachable('例外にならなかった');
     };
-    expect(error(() => MaskProject.fromValue({ ...base(), version: 3 })).code).toBe('PROJECT_VERSION');
+    expect(error(() => MaskProject.fromValue({ ...base(), version: 4 })).code).toBe('PROJECT_VERSION');
     const d = error(() => MaskProject.fromValue({ ...base(), volumes: {} }, '/p/site.mask.json'));
     expect(d.code).toBe('PROJECT_INVALID');
     expect(d.params['path']).toBe('/p/site.mask.json');
@@ -620,7 +621,7 @@ describe('UT-884 MaskProject の load・fromValue は読み替えの結果を mi
     const path = await writeJson('legacy.mask.json', legacy());
     const before = await fsp.readFile(path);
     const a = await MaskProject.load(path);
-    expect(a.migration).toEqual({ volumes: 1 });
+    expect(a.migration).toEqual({ volumes: 1, masks2d: 0 });
     expect(a.data.volumes[0]?.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: '#808080' });
     expect((await fsp.readFile(path)).equals(before)).toBe(true);
 

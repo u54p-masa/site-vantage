@@ -155,7 +155,7 @@ async function openK(): Promise<{ bundle: Bundle; mask: Awaited<ReturnType<typeo
   return { bundle, mask };
 }
 
-const project = (volumes: readonly Volume[]): MaskProjectData => ({ version: 2, source: { fileName: 'k.bundle', size: 1, serial: '1' }, volumes, masks2d: [], export: {} });
+const project = (volumes: readonly Volume[]): MaskProjectData => ({ version: 3, source: { fileName: 'k.bundle', size: 1, serial: '1' }, volumes, masks2d: [], export: {} });
 
 describe('UT-1062 塗り方の集計は書き出しの planMask と aggregateCloudColors と同じ塗り方を、集計の要るボリュームだけ渡した並びで返す', () => {
   it('UT-1062 1. 集計の要る 3 つ(blur・mosaic・avg)の id と塗り方が書き出しの値と一致する', async () => {

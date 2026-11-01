@@ -3,7 +3,7 @@
 import type { Vec3 } from '../bundle/transform.ts';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
 import { cubeDirection } from './projection.ts';
-import type { Box3, PlannedMask2d, Point2, Prism, SiteTransformValues, Sphere } from './types.ts';
+import type { Box3, PlannedMask2dShape, Point2, Prism, SiteTransformValues, Sphere } from './types.ts';
 
 const DEG = Math.PI / 180;
 
@@ -337,7 +337,7 @@ export function polygonMaskContains(unwrapped: readonly Point2[], lat: number, l
 }
 
 /** 正規化した 2D マスクの内外。 */
-export function mask2dContains(mask: PlannedMask2d, lat: number, lon: number): boolean {
+export function mask2dContains(mask: PlannedMask2dShape, lat: number, lon: number): boolean {
   return mask.type === 'rect' ? rectMaskContains(mask, lat, lon) : polygonMaskContains(mask.points, lat, lon);
 }
 

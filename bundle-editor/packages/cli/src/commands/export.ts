@@ -43,7 +43,7 @@ export function cloudProcessText(p: CloudProcessValues): string {
 /**
  * 人が読む完了の表示(改行で終わる行の列。詳細設計 §3.7・機能設計 §2.5)。結果の report・reportPath・maxRssBytes から組む。
  * 書いた bundle、変えたパノラマの数と段ごとの変えたタイルの数、変えたノード・切り取った点・塗った点の数、PLY の変えた頂点の数(切り取り + 塗り)、
- * ボリュームの表(名前・パノラマへの処理・点群への処理・写ったパノラマ・数・塗った色)、レポートのパス、所要時間、最大メモリ。
+ * ボリュームの表(名前・パノラマへの処理・点群への処理・写ったパノラマ・数・塗った色)、2D マスクの表(id・パノラマへの処理・写ったパノラマ)、レポートのパス、所要時間、最大メモリ。
  * 無い値(cut のボリュームの色)は '-'(roundtrip と同じ)。
  */
 export function renderExport(result: ExportResult): string {
@@ -88,6 +88,15 @@ export function renderExport(result: ExportResult): string {
           formatNumber(v.removedPlyVertices + v.paintedPlyVertices),
           v.color === null ? t('export.none') : t('export.color', { r: v.color[0], g: v.color[1], b: v.color[2] }),
         ]),
+      ),
+    );
+  }
+  if (report.masks2d.length > 0) {
+    lines.push(
+      t('export.masks2d'),
+      ...renderTable(
+        [t('export.colId'), t('export.colPanoramaProcess'), t('export.colPanoramas')],
+        report.masks2d.map((m) => [m.id, panoramaProcessText(m.panorama), formatNumber(m.panoramas)]),
       ),
     );
   }

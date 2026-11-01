@@ -1,0 +1,177 @@
+# test-unit.yml の分割パーツ(2D 地図の回転。UT-1700〜UT-1710。帯は UT-1700〜UT-1719。機能設計 §2.13.3・詳細設計 §4.64・§5.48)。
+cases:
+  - id: UT-1700
+    type: blackbox
+    title: "MapModel の toScreen と toSite は角度ごとに往復し、0°・90°・180°・270° の位置が式どおりで、viewTransform が toScreen と同じ写像になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の toScreen・toSite・viewTransform"
+    design_ref: "detailed-design.md §4.64、functional-design.md §2.13.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      画面 200 × 100、scale 2、中心 (10, 20)。a. 角度 0・90・180・270 で点 (13, 20)・(10, 24) の toScreen。b. 15° きざみの全角度で 3 つの点の toSite(toScreen) と、3 つの画面の点の toScreen(toSite)。c. 同じ全角度で applyAffine(viewTransform) と toScreen を比べる。
+    expected: |-
+      1. (13, 20) は 0° で (106, 50)、90° で (100, 56)、180° で (94, 50)、270° で (100, 44)。(10, 24) は 0° で (100, 42)、90° で (108, 50)、180° で (100, 58)、270° で (92, 50)(時計回りが正)。
+      2. 往復が元の点に 1e-9 以内で戻る。
+      3. viewTransform と toScreen が 1e-9 以内で一致する。
+  - id: UT-1701
+    type: blackbox
+    title: "角度は 0 以上 360 未満に正規化され、setSummary で 0 に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の setRotation・rotateBy・setSummary"
+    design_ref: "detailed-design.md §2.25、detailed-design.md §4.64"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      a. setRotation を 0・15・360・375・−15・−360・720 で呼ぶ。b. 0 から rotateBy(−15)、さらに rotateBy(15)。c. 30 にして setSummary(同じ要約・null)。
+    expected: |-
+      1. a は [0, 15, 0, 15, 345, 0, 0] と完全一致する。
+      2. b は 345、0。
+      3. c は 0。
+  - id: UT-1702
+    type: blackbox
+    title: "回しても pan はカーソルに地図が付いて動き、zoomAt はカーソルの下の点を動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の pan・zoomAt"
+    design_ref: "detailed-design.md §4.64、functional-design.md §2.13.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      15° きざみの全角度で a. 点の画面の位置を控えて pan(30, −20)。b. 画面の (37, 61) の下のサイトの点を控えて zoomAt(37, 61, 2.5)。
+    expected: |-
+      1. a の点の画面の位置が (+30, −20) 動く(1e-9 以内)。
+      2. b の点の画面の位置が (37, 61) のまま(1e-9 以内)で、scale が 2.5 倍。
+  - id: UT-1703
+    type: blackbox
+    title: "回した後のマーカーの当たりは回った位置で決まり、前の位置には当たらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の screenMarkers と hitMarker"
+    design_ref: "functional-design.md §2.13.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      画面 200 × 200、scale 1、中心 (0, 0)、地点 A (50, 0)・B (0, 50)。角度 0 と 90 で画面の (150, 100)・(100, 50)・(100, 150)・(50, 100) を当てる。
+    expected: |-
+      1. 0° は [A, B, null, null]、90° は [B, null, A, null] と完全一致する(0° の A の位置 (150, 100) には 90° では B が来る)。
+  - id: UT-1704
+    type: blackbox
+    title: "fit は回した後の外接で全部を入れ、ensureVisible は回した画面で内外を決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の fit・ensureVisible"
+    design_ref: "detailed-design.md §4.64、functional-design.md §2.13.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      画面 200 × 100。地点 (0, 0)・(100, 0)・(100, 40)・(0, 40)。a. 角度 0 と 90 の fit の scale と中心。b. 15° きざみの全角度で fit し、全地点の画面の位置を読む。c. 45° で fit した scale。d. 90° で画面 200 × 100、scale 1、中心 (0, 0) のとき ensureVisible の (90, 0)・(0, 90)。
+    expected: |-
+      1. 0° は scale = min(200 × 0.9 / 100, 100 × 0.9 / 40) = 1.8、90° は min(200 × 0.9 / 40, 100 × 0.9 / 100) = 0.9。どちらも中心 (50, 20)。
+      2. 全角度で全地点が画面の中で、余白が 5% を下回らず、縦か横のどちらかがちょうど 5%。
+      3. 45° の scale は min(180, 90) / (140 / √2) = 90 √2 / 140。
+      4. d の (90, 0) は画面の (100, 140) で下へ出るので動かして真、中心が (90, 0)。(0, 90) は中心 (0, 0) に戻してから呼ぶと画面の (190, 50) で中なので偽。
+  - id: UT-1705
+    type: blackbox
+    title: "rotationDelta は中心の周りの符号付きの角度で、時計回りが正、中心の近くでは 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の rotationDelta"
+    design_ref: "detailed-design.md §4.64"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    implemented: true
+    input: |-
+      中心 (100, 100)。a. (200, 100) → (100, 200)。b. (100, 200) → (200, 100)。c. (200, 100) → (0, 100)。d. (200, 100) → (200, 100)。e. (108, 100) → (100, 200)。f. (108.01, 100) → (100, 200)。g. (200, 100) → (100, 108)。
+    expected: |-
+      1. [90, −90, 180, 0, 0, 90, 0] と 1e-9 以内で一致する。
+  - id: UT-1706
+    type: blackbox
+    title: "サイト地図のタイルは回した画面の 4 隅で選ばれ、対象の集合が完全一致し、どの角度でも画面に写るタイルを読み落とさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-model.ts の screenCorners と renderer/map/site-map-plan.ts の visibleTargets"
+    design_ref: "detailed-design.md §1.26、functional-design.md §2.13.3"
+    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-plan.test.ts
+    implemented: true
+    input: |-
+      4 × 4 の段 2 まで全部ある四分木(tile_size 8、offset (0, 0)、一辺 2 m のタイル 16 枚)。画面 40 × 200(縦長)、scale 50、中心 (1, 1)。a. 0° と 90° の対象。b. 15° きざみの全角度で、画面を 5 px おきに toSite した点の入るタイルが全部対象に含まれるか。c. orientation 30° の四分木でも b と同じ。
+    expected: |-
+      1. 見える範囲は 0° で x 0.6〜1.4・y −1〜3、90° で x −1〜3・y 0.6〜1.4。0° の対象は x 0〜2 の列の y −2〜4 の 3 行分(列 2、行 0・1・2)で、90° は y 0〜2 の行の x −2〜4 の 3 列分(行 1、列 1・2・3)。どちらもノード番号の集合が完全一致する。
+      2. b・c で読み落としが 0 件。
+  - id: UT-1707
+    type: blackbox
+    title: "MapRenderer は回した角度を扇の向きに足し、円の位置は回った位置で半径は変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/map/map-renderer.ts の扇と円"
+    design_ref: "detailed-design.md §4.64"
+    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    implemented: true
+    input: |-
+      偽の 2D context で、地点 (3, 3)・扇(向き 30°、開き 90°)を角度 0 と 90 で描き、arc の引数を読む。ボリュームの輪郭の頂点も読む。
+    expected: |-
+      1. 扇の arc の開始と終了が 0° で (−30 ∓ 45)°、90° で (60 ∓ 45)°、半径 40 のまま。
+      2. 円の arc の中心が toScreen と一致し、半径が 0° と同じ。
+      3. ボリュームの輪郭の頂点が toScreen と一致する。
+  - id: UT-1708
+    type: blackbox
+    title: "MapPanel の右ドラッグは中心の周りに回し、4 px 以内なら回さずクリックになり、ドラッグの直後にクリックが誤発火しない。左・中のドラッグは移動のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/map-panel.ts の #bindPointer"
+    design_ref: "detailed-design.md §5.48"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      画面 200 × 200。a. 右ボタンで (180, 100) を押し (100, 180) まで動かして放す(途中 2 回)。b. 右ボタンでマーカーの上を押し 3 px 動かして放す。c. 右ボタンでマーカーの上を押し 5 px 動かして放す。d. 左ボタンで動かす。e. 中ボタンで動かす。f. 回した後に左ボタンでマーカーをクリックする。g. contextmenu。
+    expected: |-
+      1. a は角度 90、中心・倍率は変わらず、moveTo を呼ばない。
+      2. b は角度が変わらず、その地点へ moveTo する。
+      3. c は moveTo を呼ばない。
+      4. d・e は角度が変わらず中心が動く。
+      5. f は回った位置のマーカーの地点へ moveTo する。
+      6. g は既定の動きを止める。
+  - id: UT-1709
+    type: blackbox
+    title: "MapPanel のボタンは 15° ずつ回して北へ戻し、中心・倍率と全部が入る大きさの取り直しに触らない。開き直しで 0° に戻り、編集の値を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/map-panel.ts の rotateLeft・rotateRight・resetRotation と #onSummary"
+    design_ref: "detailed-design.md §4.64、functional-design.md §2.13.3"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      a. 右・右・左・左・左の順に押して角度を読む。b. 北を上に戻す。c. 押す前後の中心・scale・fit の回数・編集の値と選択の同一性を比べ、MapPanel の原文の #edit の口の集合を読む。d. 回して新しい要約を受ける。e. 回して表示中の階名を替える。
+    expected: |-
+      1. a は [15, 30, 15, 0, 345] と完全一致する。
+      2. b は 0。
+      3. c は中心・scale・fit の回数・値・選択が変わらず、#edit の口の集合が {value, selection, drag} と完全一致する。
+      4. d は 0。
+      5. e は角度を保ち、fit を 1 回呼ぶ。
+  - id: UT-1710
+    type: blackbox
+    title: "ボタンの testid と辞書の文言がそろう"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts のテンプレートと renderer/i18n/ja.json"
+    design_ref: "detailed-design.md §4.64"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      map-panel.ts の原文の data-testid="map-rotate-*" の集合と i18n.t('map.rotate*') の集合、ja.json の map の値を読む。
+    expected: |-
+      1. testid が map-rotate-left・map-rotate-right・map-rotate-reset と完全一致する。
+      2. 辞書の値が「左へ 15°」「右へ 15°」「北を上に戻す」と完全一致する。

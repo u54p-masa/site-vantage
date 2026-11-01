@@ -4,7 +4,9 @@ import type { Volume } from '@bundle-editor/core/geometry';
 import {
   addVolume,
   finalizeVolume,
+  newMask2d,
   newVolume,
+  setMask2dPanorama,
   nextVolumeName,
   removeMask,
   replaceVolumeShape,
@@ -86,17 +88,6 @@ describe('UT-602 置き終えたボリュームの既定は「ボリューム N�
       { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' },
       1.15,
       1.35,
-    ]);
-    const w = newVolume({
-      id: 'w',
-      name: 'w',
-      shape: rect(A),
-      floorZ: 0,
-      exportValue: { panorama: { method: 'mosaic', strengthDeg: 2.5, fillColor: '#ABCDEF' }, pointCloud: { strengthCm: 12, fillColor: 'average' } },
-    });
-    expect([w.pointCloud, w.panorama]).toEqual([
-      { method: 'cut', strengthCm: 12, fillColor: 'average' },
-      { method: 'mosaic', strengthDeg: 2.5, fillColor: '#abcdef' },
     ]);
     expect(v.id.length).toBeGreaterThan(0);
     expect([A.id, B.id]).not.toContain(v.id);
@@ -194,7 +185,7 @@ describe('UT-1111 処理の変更は変える項目だけを重ね、キーの�
 describe('UT-1184 newVolume は面を渡すと垂直で厚み −0.1〜0.1、渡さなければ水平で、どちらも向きを省かずに決まったキーの並びで書く', () => {
   it('UT-1184 1・2', () => {
     const shape = { type: 'rect', center: [0, 1.5], width: 2, depth: 1, rotationDeg: 0 } as const;
-    const a = newVolume({ id: 'v1', name: 'ボリューム 1', shape, plane: { origin: [1, 0], headingDeg: 0 }, exportValue: {} });
+    const a = newVolume({ id: 'v1', name: 'ボリューム 1', shape, plane: { origin: [1, 0], headingDeg: 0 } });
     expect(Object.keys(a)).toEqual(['id', 'name', 'orientation', 'plane', 'shape', 'zBottom', 'zTop', 'pointCloud', 'panorama']);
     expect([a.orientation, a.plane, a.zBottom, a.zTop]).toEqual(['vertical', { origin: [1, 0], headingDeg: 0 }, -0.1, 0.1]);
     const b = newVolume({ id: 'h1', name: 'h1', shape: { type: 'rect', center: [1, 1], width: 2, depth: 2, rotationDeg: 0 }, floorZ: 1 });
@@ -231,5 +222,32 @@ describe('UT-1192 多角形にするは垂直でも局所座標の 4 隅を頂�
       ],
     });
     expect([v.orientation, v.plane, v.zBottom, v.zTop]).toEqual([V1.orientation, V1.plane, V1.zBottom, V1.zTop]);
+  });
+});
+
+// ---- 2D マスクごとの処理(詳細設計 §4.26。単体試験仕様 test-unit/mask2d-process.yml の UT-1658) ----
+
+describe('UT-1658 newMask2d は固定の既定の処理を持ち、setMask2dPanorama はそのマスクだけを変え、変わらなければ同じ値を返す', () => {
+  const shape = { type: 'rect', latMin: 0, latMax: 1, lonMin: 0, lonMax: 1 } as const;
+
+  it('UT-1658 1. newMask2d のキーの並びと既定', () => {
+    const m = newMask2d({ id: 'n', target: { dataset: 'd', index: 2 }, shape });
+    expect(Object.keys(m)).toEqual(['id', 'target', 'shape', 'panorama']);
+    expect(m.panorama).toEqual({ method: 'gaussian', strengthDeg: 1, fillColor: '#808080' });
+  });
+
+  it('UT-1658 2. 方式を変えると既定のままの強さは新しい方式の既定、色は小文字、ほかのマスク・ボリューム・export は同じ参照', () => {
+    const value = v0();
+    const a = setMask2dPanorama(value, 'M', { method: 'mosaic' });
+    expect(a.masks2d[0]?.panorama).toEqual({ method: 'mosaic', strengthDeg: 1, fillColor: '#808080' });
+    const b = setMask2dPanorama(a, 'M', { method: 'fill', fillColor: '#ABCDEF' });
+    expect(b.masks2d[0]?.panorama).toEqual({ method: 'fill', strengthDeg: 1, fillColor: '#abcdef' });
+    expect([b.volumes === value.volumes, b.export === value.export]).toEqual([true, true]);
+  });
+
+  it('UT-1658 3. 同じ値と無い id は同じ値を返す', () => {
+    const value = v0();
+    expect(setMask2dPanorama(value, 'M', { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' })).toBe(value);
+    expect(setMask2dPanorama(value, 'nothing', { method: 'mosaic' })).toBe(value);
   });
 });

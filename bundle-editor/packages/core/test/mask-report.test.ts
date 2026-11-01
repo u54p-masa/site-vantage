@@ -149,7 +149,7 @@ describe('UT-301 レポートの書き先は bundle の出力先の後に同じ�
     const r = await run({}, ['out.report.json'], true);
     expect(r.error).toBeNull();
     const text = await readFile(join(dir.path, 'out.report.json'), 'utf8');
-    expect((JSON.parse(text) as { version: number }).version).toBe(2);
+    expect((JSON.parse(text) as { version: number }).version).toBe(3);
     expect(r.after.map(([n]) => n)).toContain('out.bundle');
     expect(r.work).toEqual([]);
   });
@@ -179,9 +179,10 @@ describe('UT-302 レポートは §3.6 の項目の並びで、2 字下げ・LF�
       'panoramas',
       'pointClouds',
       'volumes',
+      'masks2d',
       'warnings',
     ]);
-    expect(result.report.version).toBe(2);
+    expect(result.report.version).toBe(3);
     // 3.
     expect(result.report.source).toEqual({ fileName: 'in.bundle', size: made.bytes.length, serial: '777' });
     expect(result.report.project).toEqual({ fileName: 'p.mask.json', sha256: sha256(await readFile(project)) });
@@ -292,14 +293,14 @@ describe('UT-303 レポートは変えたものだけを決まった並びで載
   });
 });
 
-describe('UT-897 レポートの settings は既定値で埋めて読み替えた 7 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字', () => {
+describe('UT-897 レポートの settings は隠れの 2 項目だけを既定値で埋めて持ち、処理の値は volumes[]・masks2d[] に載る', () => {
   const run = async (exportValue: Record<string, unknown>, legacy = false): Promise<ExportResult> => {
     const made = await K();
     const { V1, V2, M1 } = maskSetK();
     const volumes = [V1, legacy ? { ...V2, pointCloud: 'blurColor' } : V2];
     const input = await dir.write('in.bundle', made.bytes);
     const text = maskProjectText(
-      makeMaskProject({ version: legacy ? 1 : 2, source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, volumes, masks2d: [M1], export: exportValue }),
+      makeMaskProject({ version: legacy ? 1 : 3, source: { fileName: 'in.bundle', size: made.bytes.length, serial: '777' }, volumes, masks2d: [M1], export: exportValue }),
     );
     const project = await dir.write('p.mask.json', text);
     const output = join(dir.path, `out-${Math.random().toString(16).slice(2)}.bundle`);
@@ -308,22 +309,11 @@ describe('UT-897 レポートの settings は既定値で埋めて読み替え�
 
   it('UT-897 a〜c の settings と、c の V2 の pointCloud', async () => {
     const a = (await run({})).report;
-    expect(a.settings).toEqual({
-      panorama: { method: 'gaussian', strengthDeg: 1.0, fillColor: '#808080' },
-      pointCloud: { strengthCm: 5, fillColor: '#808080' },
-      occlusion: { marginPx: 2, toleranceM: 0.1 },
-    });
-    const b = (await run({ panorama: { method: 'fill', strengthDeg: 3, fillColor: '#AbCdEf' }, pointCloud: { strengthCm: 12, fillColor: '#00FF00' } })).report;
-    expect(b.settings.panorama).toEqual({ method: 'fill', strengthDeg: null, fillColor: '#abcdef' });
-    expect(b.settings.pointCloud).toEqual({ strengthCm: 12, fillColor: '#00ff00' });
+    expect(a.settings).toEqual({ occlusion: { marginPx: 2, toleranceM: 0.1 } });
+    const b = (await run({ panorama: { method: 'fill', strengthDeg: 3, fillColor: '#AbCdEf' }, pointCloud: { strengthCm: 12, fillColor: '#00FF00' }, occlusion: { marginPx: 4 } })).report;
+    expect(b.settings).toEqual({ occlusion: { marginPx: 4, toleranceM: 0.1 } });
     const c = (await run({ pointCloud: { color: 'average' } }, true)).report;
-    expect(c.settings.panorama.fillColor).toBe('#808080');
-    expect(c.settings.pointCloud).toEqual({ strengthCm: 5, fillColor: '#808080' });
-    for (const r of [a, b, c]) {
-      expect(Object.keys(r.settings)).toEqual(['panorama', 'pointCloud', 'occlusion']);
-      expect(Object.keys(r.settings.panorama)).toEqual(['method', 'strengthDeg', 'fillColor']);
-      expect(Object.keys(r.settings.pointCloud)).toEqual(['strengthCm', 'fillColor']);
-    }
+    expect(c.settings).toEqual({ occlusion: { marginPx: 2, toleranceM: 0.1 } });
     expect(c.volumes.find((v) => v.id === 'V2')?.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: 'average' });
   }, 30_000);
 });
@@ -378,7 +368,7 @@ describe('UT-W331 平均色の fill の灰色の警告は、集計で数えた�
   });
 });
 
-describe('UT-1106 レポートの版 2 は volumes[] にボリュームごとの方式と値を、panoramas[].fills にべた塗りを当てたマスクと色を持つ', () => {
+describe('UT-1106 レポートは volumes[] にボリュームごとの方式と値を、panoramas[].fills にべた塗りを当てたマスクと色を持つ', () => {
   it('UT-1106 1〜3. V1 べた塗り赤・V2 無し・2D マスク M1・M3 べた塗り青の書き出し', async () => {
     const made = await K();
     const { V1, V2, M1 } = maskSetK();
@@ -392,11 +382,11 @@ describe('UT-1106 レポートの版 2 は volumes[] にボリュームごとの
     });
     const text = await readFile(placed.project, 'utf8');
     const value = JSON.parse(text) as { export: Record<string, unknown> };
-    value.export = { panorama: { method: 'fill', fillColor: '#0000ff' } };
+    (value as unknown as { masks2d: Record<string, unknown>[] }).masks2d = (value as unknown as { masks2d: Record<string, unknown>[] }).masks2d.map((m) => ({ ...m, panorama: { method: 'fill', fillColor: '#0000ff' } }));
     await writeFile(placed.project, `${JSON.stringify(value, null, 2)}\n`);
     const { report } = await exportBundle({ input: placed.input, project: placed.project, output: join(dir.path, 'out-1106.bundle'), workDir, pool: 'inline' });
 
-    expect(report.version).toBe(2);
+    expect(report.version).toBe(3);
     expect(report.volumes.map((v) => [v.id, v.panorama, v.pointCloud])).toEqual([
       ['V1', { method: 'fill', strengthDeg: 2.5, fillColor: '#ff0000' }, { method: 'mosaic', strengthCm: 12, fillColor: '#808080' }],
       ['V2', { method: 'none', strengthDeg: 1.0, fillColor: '#808080' }, { method: 'fill', strengthCm: 5, fillColor: '#00ff00' }],
@@ -436,4 +426,72 @@ describe('UT-1174 レポートの volumes[] は name の次に orientation を�
     for (const v of report.volumes) expect(Object.keys(v)).toEqual(keys);
     expect(report.volumes.map((v) => v.orientation)).toEqual(['vertical', 'horizontal']);
   });
+});
+
+// ---- 2D マスクごとの処理(詳細設計 §3.6・§4.18。単体試験仕様 test-unit/mask2d-process.yml の UT-1656) ----
+
+describe('UT-1656 レポートの masks2d[] は 2D マスクごとの処理と当たりを持ち、fills は色の設定の組ごとに分かれ、版 2 の読み替えは書き出しを変えない', () => {
+  const entryBytes = async (path: string): Promise<Map<string, string>> => {
+    const out = new Map<string, string>();
+    const zip = await new Promise<yauzl.ZipFile>((resolve, reject) => yauzl.open(path, { lazyEntries: true }, (e, z) => (e !== null ? reject(e) : resolve(z))));
+    await new Promise<void>((resolve, reject) => {
+      zip.on('end', resolve);
+      zip.on('error', reject);
+      zip.on('entry', (entry: yauzl.Entry) => {
+        zip.openReadStream(entry, (e, stream) => {
+          if (e !== null) return reject(e);
+          const hash = createHash('sha256');
+          stream.on('data', (chunk: Buffer) => hash.update(chunk));
+          stream.on('end', () => {
+            out.set(entry.fileName, hash.digest('hex'));
+            zip.readEntry();
+          });
+        });
+      });
+      zip.readEntry();
+    });
+    return out;
+  };
+
+  it('UT-1656 1. M1 赤・M3 青は masks2d[] に別の値で載り、fills が 2 組。settings は隠れだけ', async () => {
+    const made = await K();
+    const target = { dataset: 'd1', index: 1 };
+    const M1 = { ...rectMask2d('M1', target, [-10, 10], [-10, 10]), panorama: { method: 'fill', fillColor: '#FF0000' } };
+    const M3 = { ...rectMask2d('M3', target, [-5, 5], [20, 30]), panorama: { method: 'fill', fillColor: '#0000ff', strengthDeg: 2 } };
+    const placed = await place(made, { volumes: [], masks2d: [M1, M3] });
+    const { report } = await exportBundle({ input: placed.input, project: placed.project, output: join(dir.path, 'out-1656.bundle'), workDir, pool: 'inline' });
+    expect(report.version).toBe(3);
+    expect(report.settings).toEqual({ occlusion: { marginPx: 2, toleranceM: 0.1 } });
+    expect(report.masks2d).toEqual([
+      { id: 'M1', panorama: { method: 'fill', strengthDeg: 1.0, fillColor: '#ff0000' }, panoramas: 1 },
+      { id: 'M3', panorama: { method: 'fill', strengthDeg: 2, fillColor: '#0000ff' }, panoramas: 1 },
+    ]);
+    expect(Object.keys(report.masks2d[0] as object)).toEqual(['id', 'panorama', 'panoramas']);
+    expect(report.panoramas.map((p) => p.fills)).toEqual([
+      [
+        { ids: ['M1'], rgb: [255, 0, 0] },
+        { ids: ['M3'], rgb: [0, 0, 255] },
+      ],
+    ]);
+  }, 30_000);
+
+  it('UT-1656 2. 版 2(処理は export.panorama)と、同じ値を各マスクに持つ版 3 の出力はエントリごとに一致する', async () => {
+    const made = await K();
+    const { V1, M1 } = maskSetK();
+    const M3 = rectMask2d('M3', { dataset: 'd1', index: 1 }, [-5, 5], [20, 30]);
+    const source = { fileName: 'in.bundle', size: made.bytes.length, serial: '777' };
+    const input = await dir.write('in.bundle', made.bytes);
+    const exportValue = { panorama: { method: 'mosaic', strengthDeg: 2.5 } };
+    const run = async (name: string, version: 2 | 3, masks2d: readonly Record<string, unknown>[]): Promise<ExportResult> => {
+      const project = await dir.write(`${name}.mask.json`, maskProjectText(makeMaskProject({ version, source, volumes: [V1], masks2d, export: exportValue })));
+      return exportBundle({ input, project, output: join(dir.path, `${name}.bundle`), workDir, pool: 'inline' });
+    };
+    const legacy = await run('v2', 2, [M1, M3]);
+    const panorama = { method: 'mosaic', strengthDeg: 2.5, fillColor: '#808080' };
+    const now = await run('v3', 3, [{ ...M1, panorama }, { ...M3, panorama }]);
+    expect(legacy.report.warnings.filter((w) => w.code === 'PROJECT_LEGACY_MIGRATED')).toEqual([{ code: 'PROJECT_LEGACY_MIGRATED', params: { volumes: 0, masks2d: 2 } }]);
+    expect(now.report.warnings.filter((w) => w.code === 'PROJECT_LEGACY_MIGRATED')).toEqual([]);
+    expect(await entryBytes(join(dir.path, 'v2.bundle'))).toEqual(await entryBytes(join(dir.path, 'v3.bundle')));
+    expect(legacy.report.masks2d).toEqual(now.report.masks2d);
+  }, 60_000);
 });

@@ -14,6 +14,7 @@ import {
   footprintMayEnterMask2d,
   isHidden,
   maskPanoramaWith,
+  panoFillsOf,
   panoRanking,
   pixelDirection,
   pixelFootprint,
@@ -400,8 +401,8 @@ describe('UT-W79 外接円は範囲の画素の方向をすべて含み、入り
       plannedRectMask('A', [0, 20], [0, 20]),
       plannedRectMask('B', [-40, -30], [170, -170]),
       plannedRectMask('C', [80, 90], [-180, 180]),
-      { id: 'D', type: 'polygon' as const, points: [[20, 30], [40, 35], [35, 60], [20, 55]] as [number, number][] },
-      { id: 'E', type: 'polygon' as const, points: [[-10, 170], [10, 175], [5, 190]] as [number, number][] },
+      { id: 'D', type: 'polygon' as const, points: [[20, 30], [40, 35], [35, 60], [20, 55]] as [number, number][], panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } },
+      { id: 'E', type: 'polygon' as const, points: [[-10, 170], [10, 175], [5, 190]] as [number, number][], panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } },
     ];
     let culled = 0;
     for (const geometry of geometries) {
@@ -619,7 +620,8 @@ describe('UT-896 パノラマの fill の average は最上段の対象の画素
     expect(new Set(r.targets.changed.map((k) => Math.floor(k / 32)))).toEqual(new Set([0, 1, 2, 3]));
 
     const session = await PanoramaMaskSession.open(nvr.bytes, 'equirect', 'd0/pano/00000.nvr', { sitePosition: [0, 0, 0], siteQuaternion: [1, 0, 0, 0] });
-    const tiles = await session.preview([], [mask], job(r.options).settings);
+    const j = job(r.options);
+    const tiles = await session.preview([], j.masks2d, j.settings);
     expect(tiles.length).toBeGreaterThan(0);
     const packed = NvrArchive.parse(Buffer.from(r.outcome.bytes), 'equirect');
     for (const tile of tiles) expect(tile.data.equals(packed.entries[tile.index]!.data), `k ${tile.index}`).toBe(true);
@@ -636,24 +638,94 @@ describe('UT-896 パノラマの fill の average は最上段の対象の画素
   });
 });
 
-describe('UT-1103 panoRanking はボリューム(プロジェクトの並び)→ 2D マスクの一覧に重なりの規則の順位を振り、2D マスクは書き出し設定の処理で比べる', () => {
-  const settings = (method: 'gaussian' | 'mosaic' | 'fill', strengthDeg: number | null) =>
-    ({ panorama: { method, strengthDeg, fillColor: '#808080' }, pointCloud: { strengthCm: 5, fillColor: '#808080' }, occlusion: { marginPx: 2, toleranceM: 0.1 } }) as const;
+describe('UT-1103 panoRanking はボリューム(プロジェクトの並び)→ 2D マスクの一覧に重なりの規則の順位を振り、2D マスクはそれぞれの処理で比べる', () => {
   const v = (method: 'gaussian' | 'mosaic' | 'fill', strengthDeg: number) => ({ panorama: { method, strengthDeg, fillColor: '#808080' } });
 
   it('UT-1103 1. 順位の列と byRank の並びが表と完全一致する', () => {
-    const a = panoRanking([v('fill', 1), v('gaussian', 2), v('mosaic', 1), v('gaussian', 1)], 2, settings('gaussian', 2));
+    const a = panoRanking([v('fill', 1), v('gaussian', 2), v('mosaic', 1), v('gaussian', 1)], [v('gaussian', 2), v('gaussian', 2)]);
     // 弱い順: V4 g1 < V2 g2 < M1 g2 < M2 g2 < V3 m1 < V1 f(同じ g2 は一覧の後ろが上)。
     expect([a.volumeRanks, a.maskRanks]).toEqual([
       [6, 2, 5, 1],
       [3, 4],
     ]);
     expect(a.byRank.map((r) => `${r.kind}:${r.index}`)).toEqual(['volume:3', 'volume:1', 'mask2d:0', 'mask2d:1', 'volume:2', 'volume:0']);
-    const b = panoRanking([v('fill', 1), v('fill', 5)], 1, settings('fill', null));
+    const b = panoRanking([v('fill', 1), v('fill', 5)], [v('fill', 1)]);
     expect([b.volumeRanks, b.maskRanks]).toEqual([[1, 2], [3]]);
     expect(b.byRank[2]?.process).toEqual({ method: 'fill', strengthDeg: 1.0, fillColor: '#808080' });
-    expect(panoRanking([], 0, settings('gaussian', 1))).toEqual({ volumeRanks: [], maskRanks: [], byRank: [] });
+    expect(panoRanking([], [])).toEqual({ volumeRanks: [], maskRanks: [], byRank: [] });
   });
+});
+
+// ---- 2D マスクごとの処理(詳細設計 §4.15・§4.18。単体試験仕様 test-unit/mask2d-process.yml の UT-1654・UT-1655) ----
+
+describe('UT-1654 panoRanking は 2D マスクをそれぞれの処理で比べ、panoFillsOf は 2D マスクを色の設定の組ごとにまとめる', () => {
+  const p = (method: 'gaussian' | 'mosaic' | 'fill', strengthDeg: number, fillColor = '#808080') => ({ panorama: { method, strengthDeg, fillColor } });
+
+  it('UT-1654 1. 順位の表(弱い順 M3 g1 < V g2 < M1 g3 < M2 fill)', () => {
+    const r = panoRanking([p('gaussian', 2)], [p('gaussian', 3), p('fill', 1), p('gaussian', 1)]);
+    expect([r.volumeRanks, r.maskRanks]).toEqual([[2], [3, 4, 1]]);
+    expect(r.byRank.map((x) => `${x.kind}:${x.index}`)).toEqual(['mask2d:2', 'volume:0', 'mask2d:0', 'mask2d:1']);
+  });
+
+  it('UT-1654 2. 塗った色の組: 同じ色の設定は id を並べ、違えば分け、当てていないマスクと fill でないマスクは載らない', () => {
+    const masks = [
+      { id: 'A', ...p('fill', 1, '#ff0000') },
+      { id: 'B', ...p('fill', 1, 'average') },
+      { id: 'C', ...p('fill', 1, '#ff0000') },
+      { id: 'D', ...p('fill', 1, 'average') },
+      { id: 'E', ...p('gaussian', 1) },
+      { id: 'F', ...p('fill', 1, '#00ff00') },
+    ];
+    const r = panoRanking([], masks);
+    const fills = r.byRank.map((x) => {
+      if (x.process.method !== 'fill') return null;
+      return x.process.fillColor === 'average' ? ([1, 2, 3] as const) : x.process.fillColor === '#ff0000' ? ([255, 0, 0] as const) : ([0, 255, 0] as const);
+    });
+    const applied = new Set(r.maskRanks.filter((_, i) => i !== 5));
+    expect(panoFillsOf(r, fills, applied, [], masks)).toEqual([
+      { ids: ['A', 'C'], rgb: [255, 0, 0] },
+      { ids: ['B', 'D'], rgb: [1, 2, 3] },
+    ]);
+  });
+});
+
+describe('UT-1655 nvrMask は 2D マスクごとの処理で当て、同じ値を全部に持たせた結果は 1 つの処理で当てた結果と同じ', () => {
+  const left = (panorama: { method: 'gaussian' | 'mosaic' | 'fill'; strengthDeg: number; fillColor: string }) => plannedRectMask('L', [5, 15], [0, 10], panorama);
+  const right = (panorama: { method: 'gaussian' | 'mosaic' | 'fill'; strengthDeg: number; fillColor: string }) => plannedRectMask('R', [5, 15], [40, 50], panorama);
+  const red = { method: 'fill', strengthDeg: 1, fillColor: '#ff0000' } as const;
+  const blue = { method: 'fill', strengthDeg: 1, fillColor: '#0000ff' } as const;
+  const soft = { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } as const;
+
+  it('UT-1655 1. L 赤・R 青は fills が 2 組で、変えたタイルの対象の画素が L は赤・R は青', async () => {
+    const nvr = await makeMaskNvr({ format: 'equirect', content: 'grid' });
+    const targets = new LevelTargets();
+    const pixels = new Map<number, Buffer>();
+    const outcome = await maskPanoramaWith(nvr.bytes, job({ format: nvr.format, masks2d: [left(red), right(blue)], keepMaskProcess: true }), { onTile: targets.onTile, onPixels: (k, x) => pixels.set(k, Buffer.from(x)) });
+    if (!outcome.changed) throw new Error('変えたはず');
+    expect(outcome.fills).toEqual([
+      { ids: ['L'], rgb: [255, 0, 0] },
+      { ids: ['R'], rgb: [0, 0, 255] },
+    ]);
+    const seen = new Set<string>();
+    for (const k of targets.changed) {
+      const tile = targets.tiles.get(k);
+      const data = pixels.get(k);
+      if (tile === undefined || data === undefined) throw new Error(`k ${k}`);
+      tile.after.forEach((t, i) => {
+        if (t !== 0) seen.add(data.subarray(i * 3, i * 3 + 3).join(','));
+      });
+    }
+    expect([...seen].sort()).toEqual(['0,0,255', '255,0,0']);
+  }, 30_000);
+
+  it('UT-1655 2. 値が同じ 2 つのマスクを個別に持たせた結果と、method の指定で揃えた結果はバイト一致する', async () => {
+    const nvr = await makeMaskNvr({ format: 'equirect', content: 'grid' });
+    const a = await maskPanoramaWith(nvr.bytes, job({ format: nvr.format, masks2d: [left(soft), right(soft)], keepMaskProcess: true }));
+    const b = await maskPanoramaWith(nvr.bytes, job({ format: nvr.format, masks2d: [left(red), right(blue)], method: 'gaussian', strengthDeg: 1 }));
+    if (!a.changed || !b.changed) throw new Error('変えたはず');
+    expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);
+    expect(a.fills).toEqual([]);
+  }, 30_000);
 });
 
 // ---- 垂直のボリューム(詳細設計 §4.55。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1172) ----

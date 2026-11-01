@@ -36,6 +36,7 @@ const EXPECTED: Record<string, Record<string, unknown>> = {
   toCounterClockwise: geometry,
   normalizeVolume: normalize,
   normalizeMask2d: normalize,
+  normalizeMask2dShape: normalize,
   unwrapLongitudes: geometry,
   enclosesPole: geometry,
   mask2dContains: geometry,
@@ -46,6 +47,7 @@ const EXPECTED: Record<string, Record<string, unknown>> = {
   resolveExportSettings: settings,
   resolveVolumePanorama: settings,
   resolveVolumePointCloud: settings,
+  newMaskPanorama: settings,
   newVolumeProcesses: settings,
   defaultStrengthDeg: settings,
   STRENGTH_DEG_MAX: settings,
@@ -68,7 +70,7 @@ const EXPECTED: Record<string, Record<string, unknown>> = {
 
 describe('UT-550 幾何の入口 @bundle-editor/core/geometry は §1.9 の表の値だけを出し、どれも元のモジュールと同じ参照', () => {
   it('UT-550 1. 値の名前の集合が §1.9 の表の 48 個と完全一致する', () => {
-    expect(Object.keys(EXPECTED)).toHaveLength(48);
+    expect(Object.keys(EXPECTED)).toHaveLength(50);
     expect(Object.keys(g).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 

@@ -1,12 +1,13 @@
 // 2D 地図(機能設計 §2.13・詳細設計 §4.24・§4.62・§5.16)。表示中の階は FloorService の displayFloors で、地図に階の切り替えは置かない。
 // 素材は表示中の階ごとにサイト地図(maps-<階>.nvr。諦めていなければ)、無ければその階に置く占有図、どちらも無ければマーカーと階の輪郭だけ。
 // ボリュームは EditStore の値(ドラッグ中は今の形に差し替え)と選択から、表示中の階と重なるものを重ねる(詳細設計 §4.58)。
+// 右ドラッグとボタンで回す。角度は MapModel が持つ表示だけの値で、プロジェクトにも編集の取り消しにも入れない(詳細設計 §4.64・§5.48)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { floorLabel, floorRangeOf } from '../../shared/floors.ts';
 import { APP_WARNING_CODES } from '../../shared/protocol.ts';
 import { parseQuadtree, type QuadNode } from '../../shared/site-map.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
-import { MapModel, hitMarker, type MapBounds, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp } from '../map/map-model.ts';
+import { MAP_ROTATE_STEP_DEG, MapModel, hitMarker, type MapBounds, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta } from '../map/map-model.ts';
 import { MapRenderer, type MapFloorLayer, type SiteTileDraw } from '../map/map-renderer.ts';
 import { mapVolumeFigures, type MapVolumeFigure } from '../map/map-volumes.ts';
 import { EditStore } from '../services/edit-store.service.ts';
@@ -21,10 +22,17 @@ import { CloudViewService } from '../services/cloud-view.service.ts';
 import { DatasetStyleService } from '../services/dataset-style.service.ts';
 import { cropOutline } from '../view/crop-box.ts';
 import { isAborted } from '../services/reader-client.service.ts';
+import { BackgroundColorButton } from './background-color-button.ts';
+import { MAP_BACKGROUND_DEFAULT } from '../services/view-background.ts';
+import { ViewBackgroundService } from '../services/view-background.service.ts';
+
+/** クリックとドラッグの境(px)。移動の合計がこれ以下ならクリック。 */
+const CLICK_SLOP_PX = 4;
 
 @Component({
   selector: 'be-map-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [BackgroundColorButton],
   template: `
     <div class="head">
       <span class="title">{{ i18n.t('map.title') }}</span>
@@ -36,6 +44,13 @@ import { isAborted } from '../services/reader-client.service.ts';
       }
       @if (session.summary() === null) {
         <div class="empty">{{ i18n.t('map.empty') }}</div>
+      } @else {
+        <div class="rotate">
+          <button type="button" data-testid="map-rotate-left" (click)="rotateLeft()">{{ i18n.t('map.rotateLeft') }}</button>
+          <button type="button" data-testid="map-rotate-right" (click)="rotateRight()">{{ i18n.t('map.rotateRight') }}</button>
+          <button type="button" data-testid="map-rotate-reset" (click)="resetRotation()">{{ i18n.t('map.rotateReset') }}</button>
+        </div>
+        <be-background-color-button class="background" testId="map-background" [color]="background.map()" [defaultColor]="mapBackgroundDefault" (changed)="background.setMap($event)" />
       }
     </div>
   `,
@@ -46,12 +61,18 @@ import { isAborted } from '../services/reader-client.service.ts';
     .body { position: relative; flex: 1; min-height: 0; }
     canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
+    .rotate { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; }
+    .rotate button { padding: 1px 6px; white-space: nowrap; }
+    .background { position: absolute; left: 4px; bottom: 4px; }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
   `,
 })
 export class MapPanel implements OnDestroy {
   protected readonly i18n = inject(I18nService);
   protected readonly session = inject(BundleSession);
+  /** 2D 地図の背景色(詳細設計 §4.69)。 */
+  protected readonly background = inject(ViewBackgroundService);
+  protected readonly mapBackgroundDefault = MAP_BACKGROUND_DEFAULT;
   readonly #nav = inject(NavigationService);
   readonly #cloudView = inject(CloudViewService);
   readonly #floors = inject(FloorService);
@@ -144,6 +165,11 @@ export class MapPanel implements OnDestroy {
       this.#style.numbered();
       untracked(() => this.#redraw());
     });
+    // 背景色(§5.52)。
+    effect(() => {
+      this.background.map();
+      untracked(() => this.#redraw());
+    });
     // ボリューム: 値・選択・ドラッグが変わったら描き直す(§4.58)。
     effect(() => {
       this.#edit.value();
@@ -151,6 +177,21 @@ export class MapPanel implements OnDestroy {
       this.#edit.drag();
       untracked(() => this.#redraw());
     });
+  }
+
+  protected rotateLeft(): void {
+    this.#model.rotateBy(-MAP_ROTATE_STEP_DEG);
+    this.#redraw();
+  }
+
+  protected rotateRight(): void {
+    this.#model.rotateBy(MAP_ROTATE_STEP_DEG);
+    this.#redraw();
+  }
+
+  protected resetRotation(): void {
+    this.#model.setRotation(0);
+    this.#redraw();
   }
 
   /** 地図に重ねるボリューム(編集の値が無い間は描かない。ドラッグ中は今の形に差し替える)。 */
@@ -303,6 +344,7 @@ export class MapPanel implements OnDestroy {
         colors: this.#style.colors(),
         numbered: this.#style.numbered(),
         volumes: this.#volumes(),
+        background: this.background.map(),
       };
     });
   }
@@ -323,9 +365,10 @@ export class MapPanel implements OnDestroy {
   }
 
   #bindPointer(canvas: HTMLCanvasElement): void {
-    let drag: { x: number; y: number; moved: number } | null = null;
+    // angleX・angleY は右ドラッグの角度の起点(クリックの範囲を超えるまで押した位置のまま。§5.48)。
+    let drag: { x: number; y: number; moved: number; button: number; angleX: number; angleY: number } | null = null;
     canvas.addEventListener('pointerdown', (e) => {
-      drag = { x: e.clientX, y: e.clientY, moved: 0 };
+      drag = { x: e.clientX, y: e.clientY, moved: 0, button: e.button, angleX: e.clientX, angleY: e.clientY };
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
@@ -333,8 +376,15 @@ export class MapPanel implements OnDestroy {
       if (drag !== null) {
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
-        drag = { x: e.clientX, y: e.clientY, moved: drag.moved + Math.hypot(dx, dy) };
-        this.#model.pan(dx, dy);
+        drag = { ...drag, x: e.clientX, y: e.clientY, moved: drag.moved + Math.hypot(dx, dy) };
+        if (drag.button !== 2) {
+          this.#model.pan(dx, dy);
+          this.#redraw();
+          return;
+        }
+        if (drag.moved <= CLICK_SLOP_PX) return;
+        this.#model.rotateBy(rotationDelta(r.width / 2, r.height / 2, drag.angleX - r.left, drag.angleY - r.top, e.clientX - r.left, e.clientY - r.top));
+        drag = { ...drag, angleX: e.clientX, angleY: e.clientY };
         this.#redraw();
         return;
       }
@@ -346,11 +396,12 @@ export class MapPanel implements OnDestroy {
     canvas.addEventListener('pointerup', (e) => {
       const d = drag;
       drag = null;
-      if (d === null || d.moved > 4) return;
+      if (d === null || d.moved > CLICK_SLOP_PX) return;
       const r = canvas.getBoundingClientRect();
       const key = hitMarker(this.#model.screenMarkers(), e.clientX - r.left, e.clientY - r.top);
       if (key !== null) this.#nav.moveTo(key);
     });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener(
       'wheel',
       (e) => {

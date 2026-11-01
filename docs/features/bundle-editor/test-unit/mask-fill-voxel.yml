@@ -210,7 +210,7 @@ cases:
 
   - id: UT-897
     type: blackbox
-    title: "レポートの settings は既定値で埋めて読み替えた 7 項目を決まった並びで持ち、fill の strengthDeg は null、fillColor は小文字"
+    title: "レポートの settings は隠れの 2 項目だけを既定値で埋めて持ち、処理の値は volumes[]・masks2d[] に載る"
     origin: agent
     status: active
     priority: normal
@@ -219,12 +219,11 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
-      合成 bundle K とマスク一式で、export を a. {} b. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" }, pointCloud: { strengthCm: 12, fillColor: "#00FF00" } } c. 版 1 の { pointCloud: { color: average } } にし、c は版 1 のファイルで V2 を blurColor にして exportBundle を回す。
+      合成 bundle K とマスク一式で、export を a. {} b. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" }, pointCloud: { strengthCm: 12, fillColor: "#00FF00" }, occlusion: { marginPx: 4 } } c. 版 1 の { pointCloud: { color: average } } にし、c は版 1 のファイルで V2 を blurColor にして exportBundle を回す。
     expected: |-
-      1. a の settings が { panorama: { method: gaussian, strengthDeg: 1.0, fillColor: "#808080" }, pointCloud: { strengthCm: 5, fillColor: "#808080" }, occlusion: { marginPx: 2, toleranceM: 0.1 } } と深く等しい。
-      2. b は panorama が { fill, null, "#abcdef" }、pointCloud が { strengthCm: 12, fillColor: "#00ff00" }。c は panorama.fillColor が "#808080" で、pointCloud が { strengthCm: 5, fillColor: "#808080" }(color のキーが無い)。
-      3. settings のキーの列が panorama・pointCloud・occlusion、panorama の中が method・strengthDeg・fillColor、pointCloud の中が strengthCm・fillColor と完全一致する。
-      4. c の volumes[] の V2 の pointCloud が { method: fill, strengthCm: 5, fillColor: average }。
+      1. a・c の settings が { occlusion: { marginPx: 2, toleranceM: 0.1 } } と深く等しい。
+      2. b の settings が { occlusion: { marginPx: 4, toleranceM: 0.1 } } と深く等しい。
+      3. c の V2 の pointCloud が { method: fill, strengthCm: 5, fillColor: average }。
 
   - id: UT-898
     type: blackbox
@@ -237,11 +236,11 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
-      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、blurColor のボリュームを 2 つと 2D マスク M2(対象 d1 の 1)を持つ版 1 のプロジェクトを a. color gray・method fill b. color average・method gaussian c. color 無し・method fill・fillColor 無し d. 版 2(fill・fillColor 省く) にして exportBundle を回す。
+      合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、blurColor のボリュームを 2 つと 2D マスク M2(対象 d1 の 1)を持つ版 1 のプロジェクトを a. color gray・method fill b. color average・method gaussian c. color 無し・method fill・fillColor 無し d. 版 3(fill・fillColor 省く) にして exportBundle を回す。
     expected: |-
-      1. 読み替えの警告は a〜c が PROJECT_LEGACY_MIGRATED { volumes: 2 } の 1 件ずつで、MASK2D_NVR_MISSING(M2)より前。d には無い。レポートの warnings[] も同じ順。
+      1. 読み替えの警告は a〜c が PROJECT_LEGACY_MIGRATED { volumes: 2, masks2d: 1 } の 1 件ずつで、MASK2D_NVR_MISSING(M2)より前。d には無い。レポートの warnings[] も同じ順。
       2. a〜c の p.mask.json の SHA-256 が前後で同じ。
-      3. レポートの settings.panorama.fillColor はどれも #808080 で、volumes[] の 2 つの pointCloud.fillColor が a #808080・b average・c average・d #808080。
+      3. volumes[] の 2 つの pointCloud.fillColor が a #808080・b average・c average・d #808080。
 
   - id: UT-899
     type: blackbox

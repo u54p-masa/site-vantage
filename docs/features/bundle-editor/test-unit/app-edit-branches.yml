@@ -69,19 +69,18 @@ cases:
 
   - id: UT-W174
     type: whitebox
-    title: "書き出しのダイアログの値の残りの枝: べた塗りの強さの初期値、べた塗りの書き込み、要約に無いデータセットと地点でも点群でもないエントリ"
+    title: "書き出しのダイアログの値の残りの枝: 要約に無いデータセットと地点でも点群でもないエントリ"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/edit/export-form.ts initialExportForm・writeExportForm・entryLabel の残りの枝"
+    target: "renderer/edit/export-form.ts entryLabel の残りの枝"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.25"
     spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
     implemented: true
     input: |-
-      既定値を gaussian 1.0・mosaic 2.0 に差し替えて a. fill・強さ 7 と fill・強さなしの初期値 b. 強さ 3 の値と空の値に fill を書く・mosaic 9 を書く c. 要約に無い d9 の地点・d0/info.json・manifest.json の表示
+      要約に無い d9 の地点・d0/info.json・manifest.json の表示
     expected: |-
-      1. a は強さ 7 と 1.0。b の fill は強さを書かず 3 を残し(空の値は method だけ)、mosaic は 9 を書く。
-      2. c は pano(データセット d9)・other・other。
+      1. pano(データセット d9)・other・other。
 
   - id: UT-W175
     type: whitebox
@@ -430,7 +429,7 @@ cases:
 
   - id: UT-W179
     type: whitebox
-    title: "書き出しの状態の残りの枝: 押せないときの開く、検査中の閉じる、始められない submit、設定の書き込み、片方だけの上書き、走っていない中止と開く、進捗と警告の事象"
+    title: "書き出しの状態の残りの枝: 押せないときの開く、検査中の閉じる、始められない submit、片方だけの上書き、走っていない中止と開く、進捗と警告の事象"
     origin: agent
     status: active
     priority: normal
@@ -439,9 +438,9 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
-      a. starting で開く、検査中に閉じる、検査の後に閉じる b. bundle なし・値なし・書き出し中の submit c. mosaic 2.5・塗りつぶしの色 #000000 で submit d. 既にあるのが bundle だけ・report だけ e. 走っていない中止・終わっていない開く・終わった後の中止、確かめを断る開く f. 書き出し前・中止中の進捗、警告、中止した後の進捗
+      a. starting で開く、検査中に閉じる、検査の後に閉じる b. bundle なし・値なし・書き出し中の submit d. 既にあるのが bundle だけ・report だけ e. 走っていない中止・終わっていない開く・終わった後の中止、確かめを断る開く f. 書き出し前・中止中の進捗、警告、中止した後の進捗
     expected: |-
-      1. a は開かず、検査中は閉じず、検査の後は閉じて理由を消す。b は何も呼ばない。c は書き出し設定に mosaic 2.5・fillColor #000000 を書いて save → 検査。d は上書きの確認に片方だけを渡す。
+      1. a は開かず、検査中は閉じず、検査の後は閉じて理由を消す。b は何も呼ばない。d は上書きの確認に片方だけを渡す。
       2. e は exportAbort を呼ばず偽で、断ると開かない。f は行が無い・終わった後は変えず、中止中は aborting のまま進捗を入れ、警告は行も readOnly も変えない。
 
   - id: UT-W190

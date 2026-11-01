@@ -1,14 +1,13 @@
 // renderer/services/preview.service.ts・overlay.service.ts の捨てる時(詳細設計 §5.24・§2.12・§2.19。test-unit/app-edit.yml の UT-619・UT-W166・UT-670、app-edit-branches.yml の UT-W178、app-blur-settings.yml の UT-919)。
 import { describe, expect, it } from 'vitest';
 import type { Mask2d } from '@bundle-editor/core/geometry';
-import type { ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
+import type { Mask2dPanoramaPatch, ProjectValue } from '../../../src/renderer/edit/mask-ops.ts';
 import type { MaskPreviewValue } from '../../../src/renderer/services/edit-ports.ts';
 import { OverlayService } from '../../../src/renderer/services/overlay.service.ts';
 import { PreviewService, type PreviewTileSink } from '../../../src/renderer/services/preview.service.ts';
 import type { BundleSummary } from '../../../src/shared/summary.ts';
 import { A, B, M, v0 } from '../edit/fixtures.ts';
 import { fakeRequests } from './edit-fakes.ts';
-import { writeBlurSettings } from '../../../src/renderer/edit/blur-settings.ts';
 import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
 import { ProjectStore } from '../../../src/renderer/services/project-store.service.ts';
 import { fakeProjectDeps } from './fakes.ts';
@@ -17,7 +16,7 @@ const pano = (index: number) => ({ key: `0/${String(index).padStart(5, '0')}`, d
 const SUMMARY = { datasets: [{ position: 0, folder: 'ds-a', displayName: 'DS A' }], panoramas: [pano(0), pano(1)] } as unknown as BundleSummary;
 const P = '0/00000';
 const Q = '0/00001';
-const N: Mask2d = { id: 'N', target: { dataset: 'ds-a', index: 1 }, shape: M.shape };
+const N: Mask2d = { id: 'N', target: { dataset: 'ds-a', index: 1 }, shape: M.shape, panorama: M.panorama };
 const tiles = (...indices: number[]): MaskPreviewValue => ({ tiles: indices.map((index) => ({ index, mime: 'image/jpeg', data: new Uint8Array([index]) })) });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -232,7 +231,7 @@ describe('UT-670 プレビューのエラーは地点の移動・OFF・bundle �
   });
 });
 
-describe('UT-919 書き出し設定を書くとプレビューが ON の間だけ作り直し、取り消しの履歴には入らず、既定に戻すと未保存の印が下りる', () => {
+describe('UT-919 2D マスクの処理を書くとプレビューが ON の間だけ作り直し、そのマスクの値を送り、取り消すと元の値を送る', () => {
   it('UT-919 1〜4', async () => {
     const project = new ProjectStore(fakeProjectDeps().deps);
     const base = v0();
@@ -248,33 +247,22 @@ describe('UT-919 書き出し設定を書くとプレビューが ON の間だ�
     await tick();
     const sent = f.preview.length;
     // 書き込みは値の変化の契機(AppShell の effect)と同じく refresh を呼ぶ。
-    const write = (patch: Parameters<typeof writeBlurSettings>[1]): void => {
-      const v = project.value() as ProjectValue;
-      project.setValue({ ...v, export: writeBlurSettings(v.export, patch) });
+    const write = (patch: Mask2dPanoramaPatch): void => {
+      edit.setMask2dPanorama('M', patch);
       preview.refresh();
     };
+    const sentMask = (): unknown => f.preview.at(-1)!.args.masks2d.find((m) => m.id === 'M')?.panorama;
     write({ method: 'fill' });
     expect(f.preview.length - sent).toBe(1);
-    expect(f.preview.at(-1)!.args.export.panorama?.method).toBe('fill');
-    const dirtyAfterA = project.dirty();
-    edit.undo();
-    expect((project.value() as ProjectValue).export.panorama?.method).toBe('fill');
-    // b. method を元の値 gaussian へ戻す(解決した値が変わるので method を明示して書き、印は真のまま)。
-    write({ method: 'gaussian' });
+    expect(sentMask()).toMatchObject({ method: 'fill' });
+    // 処理の変更は履歴に入り、取り消すと値が戻る(取り消しでも AppShell の effect が refresh を呼ぶ)。
+    expect(edit.undo()).toBe(true);
+    preview.refresh();
     expect(f.preview.length - sent).toBe(2);
-    expect((project.value() as ProjectValue).export.panorama).toEqual({ method: 'gaussian' });
-    expect([dirtyAfterA, project.dirty()]).toEqual([true, true]);
+    expect(sentMask()).toEqual(v0().masks2d[0]?.panorama);
+    // OFF の間は送らない。
     preview.setEnabled(false);
     write({ strengthDeg: 2 });
     expect(f.preview.length - sent).toBe(2);
-
-    // e. 開き直した V0 で fillColor #ff0000 を書き、既定に戻すと export.panorama が枠ごと消えて印が下りる。
-    project.applyProbe({ kind: 'opened', defaultPath: '/d/s.mask.json', path: '/d/s.mask.json', value: v0(), migration: null }, '/d/s.bundle', base.source as never);
-    write({ fillColor: '#ff0000' });
-    const dirtyAfterWrite = project.dirty();
-    write({ fillColor: null });
-    const exported = (project.value() as ProjectValue).export;
-    expect([dirtyAfterWrite, project.dirty(), 'panorama' in exported]).toEqual([true, false, false]);
-    expect(exported).toEqual(v0().export);
   });
 });

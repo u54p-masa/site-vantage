@@ -1,6 +1,6 @@
-// renderer/map/site-map-plan.ts(詳細設計 §2.9・§4.24。test-unit/app-sitemap.yml の UT-737〜UT-741)。
+// renderer/map/site-map-plan.ts(詳細設計 §2.9・§4.24。test-unit/app-sitemap.yml の UT-737〜UT-741、回した画面は test-unit/app-map-rotate.yml の UT-1706)。
 import { describe, expect, it } from 'vitest';
-import { applyAffine } from '../../../src/renderer/map/map-model.ts';
+import { MapModel, applyAffine } from '../../../src/renderer/map/map-model.ts';
 import { chooseLevel, drawPlan, tilePlacement, treeBounds, visibleTargets } from '../../../src/renderer/map/site-map-plan.ts';
 import { parseQuadtree, type QuadNode, type SiteMapInfo } from '../../../src/shared/site-map.ts';
 
@@ -77,5 +77,51 @@ describe('UT-741 木の範囲は子を持たないノードのタイルの四隅
     close(b(info(), T), [-4, -4, 2, 4]);
     close(b(info({ orientation: Math.PI / 2 }), T), [-4, -4, 4, 2]);
     close(b(info({ depth: 1, quadtree: '0', nodeCount: 1 }), parseQuadtree('0', 1)!), [-4, -4, 4, 4]);
+  });
+});
+
+describe('UT-1706 サイト地図のタイルは回した画面の 4 隅で選ばれ、対象の集合が完全一致し、どの角度でも画面に写るタイルを読み落とさない', () => {
+  // 段 2 まで全部ある四分木(一辺 2 m のタイルが 4 × 4)。
+  const FULL = parseQuadtree('fffff', 2)!;
+  const view = (deg: number): MapModel => {
+    const m = new MapModel();
+    m.setViewport(40, 200);
+    m.scale = 50;
+    m.centerX = 1;
+    m.centerY = 1;
+    m.setRotation(deg);
+    return m;
+  };
+  const cells = (deg: number) => visibleTargets(info(), FULL, 2, view(deg).screenCorners()).map((k) => `${FULL[k]!.col},${FULL[k]!.row}`);
+
+  it('UT-1706 a 0° と 90° の集合', () => {
+    expect(new Set(cells(0))).toEqual(new Set(['2,0', '2,1', '2,2']));
+    expect(new Set(cells(90))).toEqual(new Set(['1,1', '2,1', '3,1']));
+  });
+
+  it('UT-1706 b・c 全角度で読み落としが無い', () => {
+    for (const orientation of [0, Math.PI / 6]) {
+      const i = info({ orientation });
+      for (let deg = 0; deg < 360; deg += 15) {
+        const m = view(deg);
+        const targets = new Set(visibleTargets(i, FULL, 2, m.screenCorners()));
+        const missed: string[] = [];
+        for (let sx = 0; sx <= 40; sx += 5) {
+          for (let sy = 0; sy <= 200; sy += 5) {
+            const [x, y] = m.toSite(sx, sy);
+            for (const [k, n] of FULL.entries()) {
+              if (n.level !== 2 || targets.has(k)) continue;
+              // タイルの画素へ戻して中に入るかを見る(画面の点がそのタイルに写る)。
+              const t = tilePlacement(i, n);
+              const det = t.a * t.d - t.b * t.c;
+              const u = (t.d * (x - t.e) - t.c * (y - t.f)) / det;
+              const v = (t.a * (y - t.f) - t.b * (x - t.e)) / det;
+              if (u >= 0 && u <= i.tileSizePx && v >= 0 && v <= i.tileSizePx) missed.push(`${deg}: ${k}`);
+            }
+          }
+        }
+        expect(missed).toEqual([]);
+      }
+    }
   });
 });

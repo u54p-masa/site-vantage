@@ -1,6 +1,6 @@
 // 置く道具の状態(詳細設計 §4.26・§5.19・機能設計 §2.17・§2.18・§2.20)。矩形・多角形の頂点を受け、受け付けないときは理由を返す。
 // 自己交差・極の判定は core の幾何の入口を使う(書き出しと同じ判定にするため。詳細設計 §1.8)。画面の距離は呼ぶ側(ビュー)が求めて渡す。
-import { enclosesPole, isSelfIntersecting, normalizeMask2d, unwrapLongitudes, type Mask2dShape, type Point2, type VolumeShape } from '@bundle-editor/core/geometry';
+import { enclosesPole, isSelfIntersecting, normalizeMask2dShape, unwrapLongitudes, type Mask2dShape, type Point2, type VolumeShape } from '@bundle-editor/core/geometry';
 import { MIN_RECT_SIDE, round3 } from './mask-ops.ts';
 import type { VerticalDraft } from './vertical-volume.ts';
 
@@ -144,7 +144,7 @@ function polygonProblem(kind: PolygonDraft['kind'], raw: readonly Point2[], clos
   if (kind === 'volume') return isSelfIntersecting(points) ? 'selfIntersect' : null;
   if (closing) {
     try {
-      normalizeMask2d({ id: '', shape: { type: 'polygon', points } });
+      normalizeMask2dShape({ id: '', shape: { type: 'polygon', points } });
       return null;
     } catch (error) {
       return (error as { code?: string }).code === 'MASK2D_ENCLOSES_POLE' ? 'pole' : 'selfIntersect';

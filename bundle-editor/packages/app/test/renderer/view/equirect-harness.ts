@@ -10,6 +10,7 @@ import { ReaderClient, type ClientPort } from '../../../src/renderer/services/re
 import type { FromReader, PanoTile, ToReader } from '../../../src/shared/protocol.ts';
 import type { BundleSummary, SummaryPanorama } from '../../../src/shared/summary.ts';
 import { CloudSettings } from '../../../src/renderer/services/cloud-settings.service.ts';
+import { CLOUD_BACKGROUND_DEFAULT } from '../../../src/renderer/services/view-background.ts';
 import { CloudViewService } from '../../../src/renderer/services/cloud-view.service.ts';
 import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
 import type { FloorService } from '../../../src/renderer/services/floor.service.ts';
@@ -101,6 +102,7 @@ export function equirectHarness(options: { width?: number; height?: number; summ
   const frames = new Set<(now: number) => boolean>();
   const beforeEach = new Set<() => void>();
   const canvas = new FakeCanvas();
+  const clearColors: unknown[] = [];
   const cameras = new ViewCameras();
   cameras.resize(size.width, size.height);
   const draws: ((() => void) | null)[] = [];
@@ -127,7 +129,7 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     requestRender: () => undefined,
     setDraw: (fn) => void draws.push(fn),
     setDepthOverlay: () => undefined,
-    renderer: { domElement: canvas, getPixelRatio: () => 1, setClearColor: () => undefined },
+    renderer: { domElement: canvas, getPixelRatio: () => 1, setClearColor: (color) => void clearColors.push(color) },
   };
   // 読み取りプロセス: 要求を記録し、試験が応答を返す。
   const sent: Req[] = [];
@@ -144,20 +146,26 @@ export function equirectHarness(options: { width?: number; height?: number; summ
   const client = new ReaderClient(port);
   const nav = new NavigationService();
   const settings = new CloudSettings();
+  const background = { cloud: signal(CLOUD_BACKGROUND_DEFAULT) };
   const cloudView = new CloudViewService();
   const selectedFloors = signal<readonly number[] | null>(null);
   const floors: Pick<FloorService, 'selectedFloors' | 'follow'> = { selectedFloors, follow: () => undefined };
   const selector: Pick<LodSelector, 'select'> = { select: () => [] };
   let markerUnder: string | null = null;
   const shown: string[][] = [];
-  const markers: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'> = { show: (points) => void shown.push(points.map((p) => p.key)), clear: () => undefined, pick: () => markerUnder, setHover: () => false, setColors: () => undefined };
+  /** MarkerLayer.show に渡した深度の比べ方と浮かせる高さ(呼んだ順)。 */
+  const markerShows: { readonly depthTest: boolean; readonly liftM: number }[] = [];
+  const markers: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'> = { show: (points, depthTest, _colors, liftM) => {
+    shown.push(points.map((p) => p.key));
+    markerShows.push({ depthTest, liftM: liftM ?? 0 });
+  }, clear: () => undefined, pick: () => markerUnder, setHover: () => false, setColors: () => undefined };
   const cropLayer: Pick<CropLayer, 'update' | 'setVisible' | 'dispose'> = { update: () => undefined, setVisible: () => undefined, dispose: () => undefined };
   const win = new EventTarget();
   const look = new LookState();
   const session: Pick<BundleSession, 'client'> = { client: signal<ReaderClient | null>(client) };
   const controller = new ViewController(
     engine as unknown as ViewEngine,
-    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style: { colors: signal(new Map()), numbered: signal(new Set()), hiddenClouds: signal(new Set()) } },
+    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style: { colors: signal(new Map()), numbered: signal(new Set()), hiddenClouds: signal(new Set()) }, background },
     { selector, markers, cropLayer, now: () => now, window: win as unknown as Window, look, pickPoint: () => null },
   );
   nav.attach(controller);
@@ -193,6 +201,8 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     look,
     engine,
     settings,
+    background,
+    clearColors,
     canvas,
     win,
     sent,
@@ -202,6 +212,7 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     selectedFloors,
     /** MarkerLayer.show に渡した地点の鍵(呼ばれた順)。 */
     shown,
+    markerShows,
     /** 要求に値で答える(markers など)。 */
     async respond(id: number, value: unknown): Promise<void> {
       respond(id, value);

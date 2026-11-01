@@ -1,4 +1,4 @@
-// ロケーションマーカー(詳細設計 §4.23・§5.33・機能設計 §2.11・§2.11.1)。床に沿う円盤の InstancedMesh と当たり判定。
+// ロケーションマーカー(詳細設計 §4.23・§4.68・§5.33・機能設計 §2.11・§2.11.1・§2.11.4)。床に沿う円盤の InstancedMesh と当たり判定。
 // 塗りはデータセットの色をインスタンスの色にした不透明度 0.6 の InstancedMesh、縁は暗い灰色の細い輪の InstancedMesh。
 // カーソルを載せた地点は、その地点に不透明の同じ色の円盤と白の太い輪を 1.2 倍の大きさで別に重ねる
 // (1 つの材質の InstancedMesh ではインスタンスごとに不透明度を変えられないため)。当たりは塗りの円盤で取る。
@@ -25,6 +25,8 @@ export class MarkerLayer {
   #keys: string[] = [];
   #hover = -1;
   #colors: ReadonlyMap<number, string> = new Map();
+  /** 地点の footprint から上へ浮かせる高さ(m)。 */
+  #liftM = 0;
   readonly #geometry = new CircleGeometry(MARKER_RADIUS_M, 32);
   readonly #edgeGeometry = new RingGeometry(MARKER_RADIUS_M * 0.9, MARKER_RADIUS_M, 32);
   readonly #hoverRingGeometry = new RingGeometry(MARKER_RADIUS_M * 0.75, MARKER_RADIUS_M, 32);
@@ -45,19 +47,23 @@ export class MarkerLayer {
     }
   }
 
-  /** 地点の円盤を出す(色はデータセットの色の表。表に無い位置は既定の色)。depthTest は点群表示で真(点と深度を比べる)。 */
-  show(panoramas: readonly SummaryPanorama[], depthTest: boolean, colors: ReadonlyMap<number, string> = this.#colors): void {
+  /**
+   * 地点の円盤を出す(色はデータセットの色の表。表に無い位置は既定の色)。depthTest が真なら点と深度を比べ(点群表示の遮蔽有り)、
+   * 偽なら点群より後に深度を見ずに描く(パノラマ表示・点群表示の遮蔽無し。§4.68)。liftM は円盤・縁・強調をまとめて浮かせる高さ(当たりも同じ高さになる)。
+   */
+  show(panoramas: readonly SummaryPanorama[], depthTest: boolean, colors: ReadonlyMap<number, string> = this.#colors, liftM = 0): void {
     this.clear();
     this.#colors = colors;
+    this.#liftM = liftM;
     if (panoramas.length === 0) return;
     for (const m of [this.#material, this.#edgeMaterial, this.#hoverMaterial, this.#hoverRingMaterial]) m.depthTest = depthTest;
     const mesh = new InstancedMesh(this.#geometry, this.#material, panoramas.length);
     const edge = new InstancedMesh(this.#edgeGeometry, this.#edgeMaterial, panoramas.length);
     const m = new Matrix4();
     panoramas.forEach((p, i) => {
-      m.makeTranslation(p.footprint[0], p.footprint[1], p.footprint[2] + LIFT_FILL);
+      m.makeTranslation(p.footprint[0], p.footprint[1], p.footprint[2] + liftM + LIFT_FILL);
       mesh.setMatrixAt(i, m);
-      m.makeTranslation(p.footprint[0], p.footprint[1], p.footprint[2] + LIFT_EDGE);
+      m.makeTranslation(p.footprint[0], p.footprint[1], p.footprint[2] + liftM + LIFT_EDGE);
       edge.setMatrixAt(i, m);
     });
     const order = depthTest ? 0 : 5;
@@ -139,7 +145,7 @@ export class MarkerLayer {
     this.#hoverRing.visible = p !== undefined;
     if (p === undefined) return;
     this.#hoverMaterial.color.set(colorOfDataset(this.#colors, p.dataset));
-    this.#hoverDisk.position.set(p.footprint[0], p.footprint[1], p.footprint[2] + LIFT_HOVER);
-    this.#hoverRing.position.set(p.footprint[0], p.footprint[1], p.footprint[2] + LIFT_HOVER_RING);
+    this.#hoverDisk.position.set(p.footprint[0], p.footprint[1], p.footprint[2] + this.#liftM + LIFT_HOVER);
+    this.#hoverRing.position.set(p.footprint[0], p.footprint[1], p.footprint[2] + this.#liftM + LIFT_HOVER_RING);
   }
 }

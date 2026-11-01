@@ -153,7 +153,7 @@ describe('UT-W172 ハンドルの残りの枝: 選択なし・本体の当たり
     const { mask2dHandles, volumeHandles } = await import('../../../src/renderer/edit/handles.ts');
     const flat: Volume = { ...A, shape: { type: 'rect', center: [1, 2], width: 4, depth: 0, rotationDeg: 0 } };
     expect(volumeHandles(flat).find((h) => h.handle.kind === 'rotate')?.position).toEqual([1, 2, 0]);
-    const seam = mask2dHandles({ id: 'S', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -170 } });
+    const seam = mask2dHandles({ id: 'S', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -170 }, panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } });
     expect(seam.filter((h) => h.handle.kind === 'corner').map((h) => h.position)).toEqual([[10, 170, 0], [10, -170, 0], [20, -170, 0], [20, 170, 0]]);
     expect(seam.filter((h) => h.handle.kind === 'edge').map((h) => [h.position[0], Math.abs(h.position[1])])).toEqual([[10, 180], [15, 170], [20, 180], [15, 170]]);
   });
@@ -197,7 +197,7 @@ describe('UT-631 ハンドルを押した位置を使うのは高さ以外のハ
 
 // ---- 続けて読む経度のドラッグ(正距円筒の表示。詳細設計 §4.40。test-unit/app-pano-equirect.yml の UT-871・UT-879) ----
 
-const N: Mask2d = { id: 'N', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'polygon', points: [[0, 0], [10, 0], [10, 10]] } };
+const N: Mask2d = { id: 'N', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'polygon', points: [[0, 0], [10, 0], [10, 10]] }, panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } };
 
 describe('UT-871 続のハンドルのドラッグは押した点からの経度の差をそのまま当て、何周でも動かせて、値へ書くときに畳む', () => {
   const rectOf = (m: Mask2d) => m.shape as Extract<Mask2d['shape'], { type: 'rect' }>;

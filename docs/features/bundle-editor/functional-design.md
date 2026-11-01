@@ -20,8 +20,11 @@ updated: 2026-11-01
 | 2. フロントエンド・UI 機能設計のうちデータセットとパノラマの一覧(2.8.) | [09-dataset-list.md](functional-design/09-dataset-list.md) |
 | 2. フロントエンド・UI 機能設計のうち点群のクロップ(2.10.8.) | [11-cloud-crop.md](functional-design/11-cloud-crop.md) |
 | 2. フロントエンド・UI 機能設計のうち点群の品質(2.10.10.) | [12-cloud-quality.md](functional-design/12-cloud-quality.md) |
+| 2. フロントエンド・UI 機能設計のうち 2D 地図の回転(2.13.3.) | [13-map-rotate.md](functional-design/13-map-rotate.md) |
 | 2. フロントエンド・UI 機能設計のうちアプリの編集(2.17.〜2.27.) | [05-app-edit-ui.md](functional-design/05-app-edit-ui.md) |
 | 2. フロントエンド・UI 機能設計のうちパノラマの正距円筒の表示(2.28.) | [07-pano-equirect.md](functional-design/07-pano-equirect.md) |
+| 2. フロントエンド・UI 機能設計のうち点群表示のマーカーの遮蔽と高さ(2.11.4.) | [15-marker-occlusion.md](functional-design/15-marker-occlusion.md) |
+| 2. フロントエンド・UI 機能設計のうち点群表示と 2D 地図の背景色(2.13.4.) | [16-view-background.md](functional-design/16-view-background.md) |
 | 2. フロントエンド・UI 機能設計のうちデータセットごとの点群の表示(2.11.3.) | [08-cloud-dataset-visibility.md](functional-design/08-cloud-dataset-visibility.md) |
 | 2. フロントエンド・UI 機能設計のうち垂直のボリューム(2.29.) | [10-vertical-volume.md](functional-design/10-vertical-volume.md) |
 | 3. サーバサイド機能設計(3.1.〜3.14.) | [03-core.md](functional-design/03-core.md) |

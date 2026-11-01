@@ -9,6 +9,7 @@ import type { ToReader } from '../../../src/shared/protocol.ts';
 import type { BundleSummary, SummaryPanorama } from '../../../src/shared/summary.ts';
 import type { Vec3 } from '../../../src/shared/pano-geometry.ts';
 import { CloudSettings } from '../../../src/renderer/services/cloud-settings.service.ts';
+import { CLOUD_BACKGROUND_DEFAULT } from '../../../src/renderer/services/view-background.ts';
 import { CloudViewService } from '../../../src/renderer/services/cloud-view.service.ts';
 import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
 import type { FloorService } from '../../../src/renderer/services/floor.service.ts';
@@ -77,6 +78,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const beforeEach = new Set<() => void>();
   let renders = 0;
   const canvas = new FakeCanvas();
+  const clearColors: unknown[] = [];
   const cameras = new ViewCameras();
   cameras.resize(W, H);
   /** setDepthOverlay に渡した層と点群表示かの問い(呼んだ順。null は外した)。 */
@@ -103,7 +105,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     setDraw: () => undefined,
     setDepthOverlay: (layer, cloud) => void depthOverlays.push(layer === null ? null : { layer, cloud: cloud ?? (() => false) }),
     setEdl: (cloud) => void edls.push(cloud),
-    renderer: { domElement: canvas, getPixelRatio: () => 1, setClearColor: () => undefined },
+    renderer: { domElement: canvas, getPixelRatio: () => 1, setClearColor: (color) => void clearColors.push(color) },
   };
   // 読み取りプロセス: 要求を記録し、応答はしない(保留のまま)。
   const sent: ToReader[] = [];
@@ -111,6 +113,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const client = new ReaderClient(port);
   const nav = new NavigationService();
   const settings = new CloudSettings();
+  const background = { cloud: signal(CLOUD_BACKGROUND_DEFAULT) };
   const cloudView = new CloudViewService();
   const selectedFloors = signal<readonly number[] | null>(null);
   const follows: (number | null)[] = [];
@@ -123,10 +126,13 @@ export function controllerHarness(options: HarnessOptions = {}) {
     },
   };
   const shown: { readonly at: number; readonly keys: string[]; readonly depthTest: boolean }[] = [];
+  /** MarkerLayer.show に渡した浮かせる高さ(呼んだ順。省いたら実物の既定の 0)。 */
+  const markerLifts: number[] = [];
   const colorWrites: ReadonlyMap<number, string>[] = [];
   const markers: Pick<MarkerLayer, 'show' | 'clear' | 'pick' | 'setHover' | 'setColors'> = {
-    show: (points, depthTest) => {
+    show: (points, depthTest, _colors, liftM) => {
       highlighted = null;
+      markerLifts.push(liftM ?? 0);
       shown.push({ at: now, keys: points.map((p) => p.key), depthTest });
     },
     clear: () => void (highlighted = null),
@@ -146,9 +152,9 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const styleNumbered = signal<ReadonlySet<number>>(new Set());
   const styleHidden = signal<ReadonlySet<number>>(new Set());
   const style: Pick<DatasetStyleService, 'colors' | 'numbered' | 'hiddenClouds'> = { colors: styleColors, numbered: styleNumbered, hiddenClouds: styleHidden };
-  const labelDraws: { readonly at: number; readonly texts: string[]; readonly active: boolean; readonly colors: string[] }[] = [];
+  const labelDraws: { readonly at: number; readonly texts: string[]; readonly active: boolean; readonly colors: string[]; readonly positions: readonly Vec3[] }[] = [];
   const numberLabels: Pick<NumberLabelLayer, 'draw'> = {
-    draw: (_camera, spots, active) => void labelDraws.push({ at: now, texts: spots.map((s) => s.text), active, colors: spots.map((s) => s.color) }),
+    draw: (_camera, spots, active) => void labelDraws.push({ at: now, texts: spots.map((s) => s.text), active, colors: spots.map((s) => s.color), positions: spots.map((s) => s.position) }),
   };
   let markerUnder: string | null = null;
   /** 強調している地点(実物の MarkerLayer と同じく、変わったときだけ setHover が真)と、当たりを取った回数。 */
@@ -171,7 +177,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const cloud = new CloudView(scene, () => client, { stats: () => undefined, failed: () => undefined, changed: () => undefined }, selector);
   const controller = new ViewController(
     engine as unknown as ViewEngine,
-    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style },
+    { session: session as BundleSession, nav, settings, floors, addWarning: () => undefined, cloudView, style, background },
     {
       cloud,
       markers,
@@ -201,6 +207,8 @@ export function controllerHarness(options: HarnessOptions = {}) {
   };
   return {
     controller,
+    background,
+    clearColors,
     cloud,
     summary,
     nav,
@@ -212,6 +220,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     sent,
     selects,
     shown,
+    markerLifts,
     style: { colors: styleColors, numbered: styleNumbered, hiddenClouds: styleHidden },
     colorWrites,
     labelDraws,

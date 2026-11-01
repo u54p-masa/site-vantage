@@ -171,13 +171,11 @@ describe('UT-918 一覧の処理の表記は点群への処理 4 つとパノラ
   });
 
   it('UT-918 3', () => {
-    const mask2d = (exportValue: ProjectValue['export']) => maskListItems({ ...v0(), volumes: [], masks2d: [M], export: exportValue }, new Map(), SUMMARY, 'available', t)[0]!;
-    const rows = [{}, { panorama: { method: 'mosaic', strengthDeg: 0.5 } }, { panorama: { method: 'fill', fillColor: 'average' } }, { panorama: { method: 'fill', fillColor: '#ABCDEF' } }].map(
-      (e) => {
-        const item = mask2d(e as ProjectValue['export']);
-        return [item.process, item.tooltip.split('\n')[0]];
-      },
-    );
+    const mask2d = (panorama: Mask2d['panorama']) => maskListItems({ ...v0(), volumes: [], masks2d: [{ ...M, panorama }], export: { panorama: { method: 'mosaic', strengthDeg: 4 } } }, new Map(), SUMMARY, 'available', t)[0]!;
+    const rows = ([{ method: 'gaussian' }, { method: 'mosaic', strengthDeg: 0.5 }, { method: 'fill', fillColor: 'average' }, { method: 'fill', fillColor: '#ABCDEF' }] as Mask2d['panorama'][]).map((p) => {
+      const item = mask2d(p);
+      return [item.process, item.tooltip.split('\n')[0]];
+    });
     expect(rows).toEqual([
       ['ぼかす', 'パノラマ: ぼかす 1.0°'],
       ['モザイク', 'パノラマ: モザイク 0.5°'],
@@ -197,6 +195,27 @@ describe('UT-1196 一覧の項目はボリュームに向きを、2D マスク�
       ['volume', 'horizontal'],
       ['volume', 'vertical'],
       ['mask2d', null],
+    ]);
+  });
+});
+
+// ---- 2D マスクごとの処理(詳細設計 §4.49.4。単体試験仕様 test-unit/mask2d-process.yml の UT-1660) ----
+
+describe('UT-1660 一覧の 2D マスクの表記はマスクごとの値で、書き出し設定を見ない', () => {
+  it('UT-1660 1', () => {
+    const value: ProjectValue = {
+      ...v0(),
+      volumes: [],
+      masks2d: [
+        { ...M, panorama: { method: 'mosaic', strengthDeg: 2 } },
+        { ...M, id: 'N', panorama: { method: 'fill', fillColor: 'average' } },
+      ],
+      export: { panorama: { method: 'mosaic', strengthDeg: 4 } },
+    };
+    const rows = maskListItems(value, new Map(), SUMMARY, 'available', t).map((item) => [item.process, item.tooltip.split('\n')[0]]);
+    expect(rows).toEqual([
+      ['モザイク', 'パノラマ: モザイク 2.0°'],
+      ['べた塗り', 'パノラマ: べた塗り 平均色'],
     ]);
   });
 });

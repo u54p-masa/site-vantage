@@ -5,7 +5,7 @@ import type { Mask2d, Volume } from '../project/schema.ts';
 import { frameOf, fromLocal, localPolygon, volumeOrientation } from './frame.ts';
 import { boundingSphere, checkMask2dPolygon, isSelfIntersecting, prismBox, toCounterClockwise } from './geometry.ts';
 import { resolveVolumePanorama, resolveVolumePointCloud } from './settings.ts';
-import type { Box3, PlannedMask2d, PlannedVolume, Point2 } from './types.ts';
+import type { Box3, PlannedMask2d, PlannedMask2dShape, PlannedVolume, Point2 } from './types.ts';
 
 /**
  * ボリュームを正規化する: 形(局所座標)の rect は反時計回りの 4 頂点、polygon は反時計回りにそろえ、自己交差を見る。
@@ -51,8 +51,13 @@ function siteBox(polygon: readonly Point2[], zBottom: number, zTop: number, fram
   return { min, max };
 }
 
-/** 2D マスクを正規化する。多角形は経度を連続にほどき、極・自己交差を見る(geometry.ts の checkMask2dPolygon)。 */
-export function normalizeMask2d(mask: Pick<Mask2d, 'id' | 'shape'>): PlannedMask2d {
+/** 2D マスクを正規化する。形は normalizeMask2dShape、パノラマへの処理は既定値で埋める(settings.ts の resolveVolumePanorama)。 */
+export function normalizeMask2d(mask: Pick<Mask2d, 'id' | 'shape' | 'panorama'>): PlannedMask2d {
+  return { ...normalizeMask2dShape(mask), panorama: resolveVolumePanorama(mask.panorama) };
+}
+
+/** 2D マスクの形を正規化する。多角形は経度を連続にほどき、極・自己交差を見る(geometry.ts の checkMask2dPolygon)。 */
+export function normalizeMask2dShape(mask: Pick<Mask2d, 'id' | 'shape'>): PlannedMask2dShape {
   const shape = mask.shape;
   if (shape.type === 'rect') {
     return { id: mask.id, type: 'rect', latMin: shape.latMin, latMax: shape.latMax, lonMin: shape.lonMin, lonMax: shape.lonMax };

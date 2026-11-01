@@ -103,7 +103,7 @@ describe('UT-715 置いている途中の図形・ハンドル・回転の案内
 });
 
 describe('UT-W305 平面の EditLayer は輪郭・下書き・ハンドル・枠を z 0 の写しで描き、ボリュームと回転の案内を描かず、描く順は輪郭 → 枠 → 下書き・ハンドル(test-unit/app-pano-equirect.yml)', () => {
-  const mask: Mask2d = { id: 'R', target: { dataset: 'd', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -170 } };
+  const mask: Mask2d = { id: 'R', target: { dataset: 'd', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 170, lonMax: -170 }, panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } };
   const plane = (s: number, extra: Partial<EditSceneState> = {}): EditSceneState => ({
     ...base('pano'),
     plane: true,

@@ -131,7 +131,7 @@ export interface WarningParamsByCode {
   /** 書き終えた後。panorama が blur で、どのパノラマにも対象の画素を持たなかった。 */
   VOLUME_NOT_VISIBLE: { id: string; name: string };
   /** 開いた後。版 1 のプロジェクトファイルを読み替えた(volumes は読み替えたボリュームの数。詳細設計 §2.6)。 */
-  PROJECT_LEGACY_MIGRATED: { volumes: number };
+  PROJECT_LEGACY_MIGRATED: { volumes: number; masks2d: number };
   /** 書き終えた後。八分木の点が中に 1 つも無かった(average で灰色にしたときは VOLUME_NO_POINTS_GRAY)。 */
   VOLUME_NO_POINTS: { id: string; name: string };
   VOLUME_NO_POINTS_GRAY: { id: string; name: string };

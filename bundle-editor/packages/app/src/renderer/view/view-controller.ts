@@ -12,7 +12,7 @@ import type { FloorService } from '../services/floor.service.ts';
 import type { NavigationService, PanoView, ViewMode } from '../services/navigation.service.ts';
 import { asProtocolError, isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { CloudView, gpuOutOfMemory } from './cloud-view.ts';
-import { CLICK_SLOP_PX, CLOUD_FAR_MAX_M, CLOUD_NEAR, FADE_MS, PANO_NEAR_FAR, RESELECT_INTERVAL_MS } from './constants.ts';
+import { CLICK_SLOP_PX, CLOUD_FAR_MAX_M, CLOUD_MARKER_LIFT_M, CLOUD_NEAR, FADE_MS, PANO_NEAR_FAR, RESELECT_INTERVAL_MS } from './constants.ts';
 import { firstPersonCamera, metersPerPx as cloudMetersPerPx, screenRay, sub as subVec, length as lengthVec, viewDirection, type CloudCamera, type CloudProjection } from './cloud-camera.ts';
 import { isArrowKey, type ArrowKey } from './cloud-gesture.ts';
 import { arrowNeighbor, dblclickTarget } from './cloud-hop.ts';
@@ -27,6 +27,8 @@ import type { LabelSpot, NumberLabelLayer } from './number-label-layer.ts';
 import { PanoNode } from './pano-node.ts';
 import { TileScheduler } from './tile-scheduler.ts';
 import type { ViewEngine } from './view-engine.ts';
+import type { ViewBackgroundService } from '../services/view-background.service.ts';
+import { colorNumber, PANO_CLEAR_COLOR } from '../services/view-background.ts';
 import type { CloudViewService } from '../services/cloud-view.service.ts';
 import {
   dirToLocal,
@@ -119,6 +121,8 @@ export interface ViewDeps {
   readonly cloudView: CloudViewService;
   /** データセットのマーカーの色と、番号を出すデータセット(§4.36・§5.33)と、点群を消しているデータセット(§4.44・§5.39)。 */
   readonly style: Pick<DatasetStyleService, 'colors' | 'numbered' | 'hiddenClouds'>;
+  /** 点群表示の背景色(§4.69)。 */
+  readonly background: Pick<ViewBackgroundService, 'cloud'>;
 }
 
 /** 試験で差し替える部品(既定は実物。詳細設計 §4.32)。 */
@@ -175,6 +179,8 @@ export class ViewController {
   readonly #numberLabels: Pick<NumberLabelLayer, 'draw'> | null;
   /** 今 MarkerLayer に出しているマーカーの地点(番号はこの中から決める。§5.33)。 */
   #markerPoints: readonly SummaryPanorama[] = [];
+  /** 今のマーカーを浮かせている高さ(番号も同じだけ上げる。§4.68)。 */
+  #markerLiftM = 0;
   /** パノラマ表示の markers の応答の控え(階で絞る前。移動で捨て、応答までは null。§4.60)。 */
   #panoMarkers: { readonly pano: SummaryPanorama; readonly points: readonly SummaryPanorama[] } | null = null;
   /** カーソルを載せたマーカーの地点(番号を最も上に描く)。 */
@@ -355,6 +361,8 @@ export class ViewController {
     this.#summary = summary;
     this.#byKey = new Map((summary?.panoramas ?? []).map((p) => [p.key, p]));
     this.#deps.nav.reset();
+    // 背景色の選択はパノラマ表示へ持ち込まない(§4.69)。
+    this.#engine.renderer.setClearColor(PANO_CLEAR_COLOR);
     this.#appliedView = 'normal';
     this.#pendingCenter = null;
     this.#syncDraw();
@@ -473,6 +481,8 @@ export class ViewController {
     this.#deps.nav.current.set(pano.key);
     this.#deps.nav.lastPano.set(pano.key);
     this.#deps.nav.mode.set('pano');
+    // 背景色の選択はパノラマ表示へ持ち込まない(§4.69)。
+    this.#engine.renderer.setClearColor(PANO_CLEAR_COLOR);
   }
 
   #enter(pano: SummaryPanorama, format: PanoFormat, bitmaps: { region: number; bitmap: ImageBitmap }[], fade: boolean, fromCloud: boolean): void {
@@ -905,13 +915,13 @@ export class ViewController {
     this.#savedCloud = null;
     this.#applyCrop();
     if (this.#node !== null) this.#node.group.visible = false;
-    this.#showMarkers(this.#cloudMarkerPoints(), true);
+    this.#showCloudMarkers();
     this.#cloud.setColorMode(this.#deps.settings.colorMode());
     this.#cloud.setPointSize(this.#deps.settings.sizeMode(), this.#deps.settings.pointSize());
     this.#pushCloudLimits();
     this.#cloud.setActive(true);
     this.#engine.scene.background = null;
-    this.#engine.renderer.setClearColor(0x202124);
+    this.#applyCloudBackground();
     this.#onCloudCameraMoved();
     // カメラを置いた時の取り直しはパノラマ表示のマーカーに当たっている。出し直した点群表示のマーカーで取り直す(§5.30)。
     this.#rehover();
@@ -943,11 +953,17 @@ export class ViewController {
   }
 
   /** マーカーを出し、出した地点から番号を出す地点を求め直す(絞り込みの時機はマーカーと同じ。§5.33)。 */
-  #showMarkers(points: readonly SummaryPanorama[], depthTest: boolean): void {
-    this.#markers.show(points, depthTest, this.#deps.style.colors());
+  #showMarkers(points: readonly SummaryPanorama[], depthTest: boolean, liftM = 0): void {
+    this.#markers.show(points, depthTest, this.#deps.style.colors(), liftM);
     this.#markerPoints = points;
+    this.#markerLiftM = liftM;
     this.#labelHover = null;
     this.#refreshLabels();
+  }
+
+  /** 点群表示のマーカーを、今の遮蔽の設定と浮かせる高さで出す(§4.68)。 */
+  #showCloudMarkers(): void {
+    this.#showMarkers(this.#cloudMarkerPoints(), this.#deps.settings.markerOcclusion() === 'occluded', CLOUD_MARKER_LIFT_M);
   }
 
   #clearMarkers(): void {
@@ -964,7 +980,7 @@ export class ViewController {
     this.#labelSpots = numberedLabels(this.#markerPoints, this.#deps.style.numbered(), this.#labelHover).map((p) => ({
       text: p.name,
       color: colorOfDataset(colors, p.dataset),
-      position: p.footprint,
+      position: [p.footprint[0], p.footprint[1], p.footprint[2] + this.#markerLiftM],
     }));
   }
 
@@ -1036,9 +1052,28 @@ export class ViewController {
     this.#engine.setEdl(this.#deps.settings.edl() ? this.#cloud.root : null);
   }
 
+  /** 点群表示の背景色が変わった: 点群表示ならクリアの色を替えて描く(パノラマ表示は変えない。ノードは選び直さない。§5.52)。 */
+  refreshCloudBackground(): void {
+    if (this.#deps.nav.mode() !== 'cloud') return;
+    this.#applyCloudBackground();
+    this.#engine.requestRender();
+  }
+
+  #applyCloudBackground(): void {
+    this.#engine.renderer.setClearColor(colorNumber(this.#deps.background.cloud()));
+  }
+
+  /** マーカーの遮蔽が変わった: 点群表示なら出し直して描く(パノラマ表示は変えない。ノードは選び直さない。§5.51)。 */
+  refreshMarkerOcclusion(): void {
+    if (this.#deps.nav.mode() !== 'cloud') return;
+    this.#showCloudMarkers();
+    this.#rehover();
+    this.#engine.requestRender();
+  }
+
   /** フロアセレクタの選択の階が変わった: マーカーを出し直して描くだけで、ノードは選び直さない(点群は階で絞らない。§4.60)。 */
   refreshFloor(): void {
-    if (this.#deps.nav.mode() === 'cloud') this.#showMarkers(this.#cloudMarkerPoints(), true);
+    if (this.#deps.nav.mode() === 'cloud') this.#showCloudMarkers();
     else this.#showPanoMarkers();
     this.#engine.requestRender();
   }
@@ -2087,7 +2122,7 @@ export class ViewController {
       this.#nav.set(cam.projection === 'ortho' ? cam : { ...cam, control: 'firstPerson' });
     }
     this.#applyCrop();
-    this.#showMarkers(this.#cloudMarkerPoints(), true);
+    this.#showCloudMarkers();
     this.#onCloudCameraMoved(true);
   }
 
@@ -2169,14 +2204,14 @@ export class ViewController {
     const now = this.#now();
     if (now - this.#lastCropMarkers >= RESELECT_INTERVAL_MS) {
       this.#lastCropMarkers = now;
-      this.#showMarkers(this.#cloudMarkerPoints(), true);
+      this.#showCloudMarkers();
     }
   }
 
   #cropUp(): void {
     if (this.#cropPress === null) return;
     this.#cropPress = null;
-    this.#showMarkers(this.#cloudMarkerPoints(), true);
+    this.#showCloudMarkers();
     this.#onCloudCameraMoved(true);
   }
 

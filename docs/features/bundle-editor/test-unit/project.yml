@@ -17,7 +17,7 @@ cases:
       createEmpty({ fileName: "a.bundle", size: 10, serial: "123" }) を save し、そのファイルを load する。
     expected: |-
       1. ファイルの中身が JSON.stringify(値, null, 2) + "\n" と一致し、先頭に BOM が無く、CR を含まない。
-      2. 値は version 2・source が渡した 3 項目・volumes []・masks2d []・export {}。
+      2. 値は version 3・source が渡した 3 項目・volumes []・masks2d []・export {}。
       3. load した値が save した値と深く等しい。
 
   - id: UT-111
@@ -52,7 +52,7 @@ cases:
 
   - id: UT-113
     type: blackbox
-    title: "version が無い・整数でないときと 3 以上のときは PROJECT_VERSION で、他の検査より先に見る"
+    title: "version が無い・整数でないときと 4 以上のときは PROJECT_VERSION で、他の検査より先に見る"
     origin: agent
     status: active
     priority: normal
@@ -61,7 +61,7 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
-      正しい最小のプロジェクトの version を a. 消す b. "1" c. 1.5 d. 3 e. 3 にし、volumes を文字列 "x" にする(検査違反も持つ) f. null
+      正しい最小のプロジェクトの version を a. 消す b. "1" c. 1.5 d. 4 e. 4 にし、volumes を文字列 "x" にする(検査違反も持つ) f. null
     expected: |-
       1. a〜f のどれも BundleEditorError(code PROJECT_VERSION)で、PROJECT_INVALID にならない。
       2. params で版が無い(a・b・c・f)と新しい版(d・e)を区別できる。
@@ -211,13 +211,13 @@ cases:
     expected: |-
       1. パノラマ: blur は { 方式(無しは gaussian), 強さ(無しは 1.0), 色(無しは #808080、ありは小文字) }、none は方式だけ none で強さ・色は同じ値。
       2. 点群: cut・fill・blur・mosaic は同じ方式で { strengthCm(無しは 5), fillColor は 1 の色 }。blurColor は fill で、fillColor は color が gray なら #808080、average か無しなら average。
-      3. export.pointCloud は color を消し、fillColor があれば同じ値(入力のまま)を足し、空なら枠ごと無い。export.panorama は入力のまま。version は 2。
-      4. migration はどれも { volumes: 5 }。返した値に blurColor と "color" が無く、validateProject の値は fromValue の値と深く等しい。
+      3. export.pointCloud は color を消し、fillColor があれば同じ値(入力のまま)を足し、空なら枠ごと無い。export.panorama は入力のまま。version は 3。
+      4. migration はどれも { volumes: 5, masks2d: 0 }。返した値に blurColor と "color" が無く、validateProject の値は fromValue の値と深く等しい。
       5. 各ボリュームは末尾に orientation horizontal を持つ(詳細設計 §2.22)。
 
   - id: UT-883
     type: blackbox
-    title: "読み替えは値の置き換え・削除・末尾への追加だけで、キーの順と知らない項目を保ち、版 2 は 1 字も変えず、入力を書き換えない"
+    title: "読み替えは値の置き換え・削除・末尾への追加だけで、キーの順と知らない項目を保ち、今の版は 1 字も変えず、入力を書き換えない"
     origin: agent
     status: active
     priority: normal
@@ -228,14 +228,14 @@ cases:
     input: |-
       次を MaskProject.fromValue に通す。a. 最上位・volumes[0]・export・export.panorama・export.pointCloud に知らない項目 x_* を持ち、export のキーの順が occlusion・pointCloud・panorama、volumes[0] のキーの順が id・pointCloud・name・shape・zBottom・zTop・panorama の版 1(V1 blurColor・blur、panorama { method: mosaic, fillColor: "#123456", x_p }、pointCloud { color: average, x_c: 1 }) b. a から export.pointCloud を除いたもの c. a の pointCloud を { color: average } だけにし、panorama の fillColor を除いたもの d. 版 2(処理に知らない項目を持つ)
     expected: |-
-      1. a は最上位のキーの順が入力と同じ、volumes[0] のキーの順が入力の末尾に orientation を足したもので、version 2、pointCloud { fill, 5, average }・panorama { mosaic, 1.0, "#123456" } がその位置。export のキーの順は入力と同じ、export.pointCloud は { x_c: 1, fillColor: "#123456" }(キーの順もこのとおり)。x_* が全部残る。
+      1. a は最上位のキーの順が入力と同じ、volumes[0] のキーの順が入力の末尾に orientation を足したもので、version 3、pointCloud { fill, 5, average }・panorama { mosaic, 1.0, "#123456" } がその位置。export のキーの順は入力と同じ、export.pointCloud は { x_c: 1, fillColor: "#123456" }(キーの順もこのとおり)。x_* が全部残る。
       2. b の export のキーの順は occlusion・panorama・x_export・pointCloud で、pointCloud は { fillColor: "#123456" }。c の export に pointCloud のキーが無い。
       3. d は返した値の JSON.stringify(値, null, 2) が入力と同じ文字列で、migration は null。
       4. a〜d とも、呼ぶ前に取った入力の structuredClone と入力が深く等しい。
 
   - id: UT-884
     type: blackbox
-    title: "MaskProject の load・fromValue は読み替えの結果を migration に持ち、ファイルを書き換えず、save は版 2 で書く"
+    title: "MaskProject の load・fromValue は読み替えの結果を migration に持ち、ファイルを書き換えず、save は今の版で書く"
     origin: agent
     status: active
     priority: normal
@@ -244,9 +244,9 @@ cases:
     spec_file: bundle-editor/packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
-      版 1 のファイル(V1 blurColor・export { panorama: { method: fill }, pointCloud: { color: gray } })を a. load b. a を別のパスへ save c. a と同じ値を fromValue d. 版 2 のファイルを load e. createEmpty
+      版 1 のファイル(V1 blurColor・export { panorama: { method: fill }, pointCloud: { color: gray } })を a. load b. a を別のパスへ save c. a と同じ値を fromValue d. 版 3 のファイルを load e. createEmpty
     expected: |-
-      1. a の migration は { volumes: 1 }、値の V1 の pointCloud は { fill, 5, "#808080" }。元のファイルのバイト列は load の前後で同じ。
+      1. a の migration は { volumes: 1, masks2d: 0 }、値の V1 の pointCloud は { fill, 5, "#808080" }。元のファイルのバイト列は load の前後で同じ。
       2. b のファイルに "blurColor" と "color": の文字列が無く、load し直すと migration が null で値が a と深く等しい。
       3. c の migration と値が a と同じ。d・e の migration は null。
 
@@ -263,7 +263,7 @@ cases:
     input: |-
       次を MaskProject.fromValue に通す。a. 版 1 で volumes が空・export {} b. export.panorama が { method: fill } で cut・blur のボリューム 1 つ c. 版 1 の blurColor 1 つを読み替えた値をもう一度通す d. volumes が空で export.pointCloud が { color: gray, strengthCm: 7 }
     expected: |-
-      1. a は版 2 の同じ値で migration { volumes: 0 }。
+      1. a は版 3 の同じ値で migration { volumes: 0, masks2d: 0 }。
       2. b のボリュームは panorama { fill, 1.0, "#808080" }・pointCloud { cut, 5, "#808080" }、export は入力のまま。
       3. c は値が同じで migration が null。
-      4. d の export.pointCloud は { strengthCm: 7 } で、migration は { volumes: 0 }。
+      4. d の export.pointCloud は { strengthCm: 7 } で、migration は { volumes: 0, masks2d: 0 }。

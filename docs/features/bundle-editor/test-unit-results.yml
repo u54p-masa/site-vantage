@@ -547,6 +547,13 @@ results:
   UT-1620: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
   UT-1621: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
   UT-1622: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
+  UT-1640: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
+  UT-1641: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
+  UT-1642: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
+  UT-1643: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
+  UT-1644: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
+  UT-1645: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
+  UT-1646: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
   UT-W219: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-706: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
   UT-707: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
@@ -961,3 +968,41 @@ results:
   UT-1292: {status: pass, date: 2026-11-01, note: "同じ修正で新設。修正前は強調が P のまま残って落ちる。強調の消去とカーソルの消去の変異でも落ちる。"}
   UT-1293: {status: pass, date: 2026-11-01, note: "同じ修正で新設。修正前は中・右で放しても押している途中が終わらず落ちる。左以外もクリックに数える変異でも落ちる。"}
   UT-1294: {status: pass, date: 2026-11-01, note: "同じ修正で新設。hoverAt で毎回 requestRender する変異で落ちる。常時描画をしない前提を固定する。"}
+  UT-1700: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1701: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1702: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1703: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1704: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1705: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1706: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1707: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1708: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1709: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1710: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-map-rotate の絞り込み回(renderer/map と map-panel の 6 ファイル 80 本)で名乗る試験が全て合格"}
+  UT-1650: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1651: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1652: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1653: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1654: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1655: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1656: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1657: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1658: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1659: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1660: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1661: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1662: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1663: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1664: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-mask2d-process で新設。npm test で確認"}
+  UT-1760: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1761: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1762: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1763: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1764: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1765: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1766: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1767: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1768: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1769: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1770: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}
+  UT-1771: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-background-color の絞り込み回で名乗る試験が全て合格"}

@@ -1,4 +1,4 @@
-// renderer/services/export-session.service.ts(詳細設計 §5.25・§5.26・§4.26・§3.19。test-unit/app-edit.yml の UT-620・UT-W167、app-edit-branches.yml の UT-W179、app-package.yml の UT-702)。
+// renderer/services/export-session.service.ts(詳細設計 §5.25・§5.26・§4.26・§3.19。test-unit/app-edit.yml の UT-620・UT-W167、app-edit-branches.yml の UT-W179、app-package.yml の UT-702、mask2d-process.yml の UT-1664)。
 import { MessageChannel } from 'node:worker_threads';
 import { signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
@@ -18,7 +18,6 @@ import { fakeProjectDeps } from './fakes.ts';
 const P = '/d/s.mask.json';
 const SOURCE = { fileName: 's.bundle', size: 10, serial: '1' };
 const OUT = '/d/s_masked.bundle';
-const FORM = { method: 'gaussian', strengthDeg: 1, fillColor: null, strengthCm: 5, cloudFillColor: null } as const;
 const summaryOf = (name: string): BundleSummary => ({
   bundle: { path: `/d/${name}.bundle`, fileName: `${name}.bundle`, size: 10, serial: '1', siteName: '' },
   datasets: [],
@@ -93,19 +92,19 @@ function world(
   return { exportSession, ex, log, edit, hits, opened, project, summary };
 }
 
-describe('UT-620 書き出しの開始: 設定を書いて未保存なら保存し、maskCheckOutput の結果で分け、既にあるときだけ上書きを訊き、started で書き出し中にする', () => {
+describe('UT-620 書き出しの開始: 未保存なら保存し、maskCheckOutput の結果で分け、既にあるときだけ上書きを訊き、started で書き出し中にする', () => {
   const EXISTING: MaskCheckOutputValue = { output: OUT, report: '/d/s_masked.report.json', existing: ['bundle', 'report'] };
 
   it('UT-620 1. 未保存なら save → maskCheckOutput → exportStart、保存済みなら save を呼ばず、保存の失敗は検査を呼ばない', async () => {
     const a = world({ dirty: true });
-    await a.exportSession.submit(FORM, OUT);
+    await a.exportSession.submit(OUT);
     expect(a.log).toEqual(['save', `check /d/s.bundle ${P} ${OUT}`, `start /d/s.bundle ${P} ${OUT} false`]);
     const b = world();
-    await b.exportSession.submit(FORM, OUT);
+    await b.exportSession.submit(OUT);
     expect(b.log).toEqual([`check /d/s.bundle ${P} ${OUT}`, `start /d/s.bundle ${P} ${OUT} false`]);
     const c = world({ dirty: true, save: false });
     c.exportSession.openDialog();
-    await c.exportSession.submit(FORM, OUT);
+    await c.exportSession.submit(OUT);
     expect(c.log).toEqual(['save']);
     expect(c.exportSession.dialogError()).toEqual({ kind: 'saveFailed' });
   });
@@ -114,20 +113,20 @@ describe('UT-620 書き出しの開始: 設定を書いて未保存なら保存�
     const overwriteCalls = (w: ReturnType<typeof world>) => w.ex.calls.filter((c) => c.name === 'exportConfirmOverwrite');
     const e = world({ checked: EXISTING, overwrite: false });
     e.exportSession.openDialog();
-    await e.exportSession.submit(FORM, OUT);
+    await e.exportSession.submit(OUT);
     expect(overwriteCalls(e).map((c) => c.args[0])).toEqual([{ bundle: OUT, report: '/d/s_masked.report.json' }]);
     expect(e.log.some((l) => l.startsWith('start'))).toBe(false);
     expect(e.exportSession.dialogOpen()).toBe(true);
     const f = world({ checked: EXISTING, overwrite: true });
-    await f.exportSession.submit(FORM, OUT);
+    await f.exportSession.submit(OUT);
     expect(f.log[f.log.length - 1]).toBe(`start /d/s.bundle ${P} ${OUT} true`);
     const a = world({ dirty: true });
-    await a.exportSession.submit(FORM, OUT);
+    await a.exportSession.submit(OUT);
     expect(overwriteCalls(a)).toEqual([]);
 
     const d = world({ checkError: { code: 'OUTPUT_SAME_AS_INPUT', params: { path: '/d/s.bundle' } } });
     d.exportSession.openDialog();
-    await d.exportSession.submit(FORM, OUT);
+    await d.exportSession.submit(OUT);
     expect(d.exportSession.dialogError()).toEqual({ kind: 'error', error: { code: 'OUTPUT_SAME_AS_INPUT', params: { path: '/d/s.bundle' } } });
     expect(d.exportSession.dialogOpen()).toBe(true);
     expect(d.log.some((l) => l.startsWith('start'))).toBe(false);
@@ -135,7 +134,7 @@ describe('UT-620 書き出しの開始: 設定を書いて未保存なら保存�
     for (const start of ['busy', 'unavailable'] as const) {
       const g = world({ start });
       g.exportSession.openDialog();
-      await g.exportSession.submit(FORM, OUT);
+      await g.exportSession.submit(OUT);
       expect(g.exportSession.dialogError()).toEqual({ kind: start });
       expect(g.exportSession.row()).toBeNull();
     }
@@ -152,7 +151,7 @@ describe('UT-623 検査中にヘルパーが止まる(MASK_SERVICE_EXITED・MASK
     for (const code of ['MASK_SERVICE_EXITED', 'MASK_SERVICE_UNAVAILABLE']) {
       const w = world({ checkError: { code, params: {} } });
       w.exportSession.openDialog();
-      await w.exportSession.submit(FORM, OUT);
+      await w.exportSession.submit(OUT);
       expect(w.exportSession.dialogOpen()).toBe(false);
       expect(w.exportSession.row()).toEqual({ state: 'failed', error: { code, params: {} } });
       expect(w.ex.calls.map((c) => c.name).filter((n) => n === 'exportStart' || n === 'exportConfirmOverwrite')).toEqual([]);
@@ -160,7 +159,7 @@ describe('UT-623 検査中にヘルパーが止まる(MASK_SERVICE_EXITED・MASK
     }
     const c = world({ checkError: { code: 'OUTPUT_DIR_NOT_FOUND', params: {} } });
     c.exportSession.openDialog();
-    await c.exportSession.submit(FORM, OUT);
+    await c.exportSession.submit(OUT);
     expect(c.exportSession.dialogOpen()).toBe(true);
     expect(c.exportSession.dialogError()?.kind).toBe('error');
     expect(c.exportSession.row()).toBeNull();
@@ -170,7 +169,7 @@ describe('UT-623 検査中にヘルパーが止まる(MASK_SERVICE_EXITED・MASK
 describe('UT-624 書き出しの事象: done で終わった、中止の後の done も終わった、aborted で中止した、failed で失敗した、終わった表示から書き出した bundle を開ける', () => {
   async function running() {
     const w = world();
-    await w.exportSession.submit(FORM, OUT);
+    await w.exportSession.submit(OUT);
     return w;
   }
 
@@ -219,7 +218,7 @@ describe('UT-625 書き出しのボタンは bundle を開いていて、書き�
     expect((await ready()).exportSession.canExport()).toBe(true);
     const off: [string, (w: ReturnType<typeof world>) => Promise<void> | void][] = [
       ['bundle を閉じた', (w) => w.summary.set(null)],
-      ['書き出し中', async (w) => w.exportSession.submit(FORM, OUT)],
+      ['書き出し中', async (w) => w.exportSession.submit(OUT)],
       ['notFound', (w) => w.exportSession.node.set({ ok: false, reason: 'notFound' })],
       ['tooOld', (w) => w.exportSession.node.set({ ok: false, reason: 'tooOld', version: '20.0.0' })],
       ['unlaunchable', (w) => w.exportSession.node.set({ ok: false, reason: 'unlaunchable', path: '/x/node' })],
@@ -275,7 +274,7 @@ describe('UT-W167 書き出しの行は読み取りプロセスの異常終了�
       hitCount: { exportStarted: () => undefined, exportFinished: () => undefined },
       session,
     });
-    await exportSession.submit(FORM, OUT);
+    await exportSession.submit(OUT);
     expect(exportSession.row()?.state).toBe('running');
     (exit as unknown as (g: number) => void)(1);
     await tick();
@@ -288,14 +287,14 @@ describe('UT-W167 書き出しの行は読み取りプロセスの異常終了�
 
     // 終わった表示から次の書き出しを始めると、行は新しい書き出し中に置き換わる。
     const next = world();
-    await next.exportSession.submit(FORM, OUT);
+    await next.exportSession.submit(OUT);
     next.ex.emit({ kind: 'done', output: OUT, report: '/d/r.json', elapsedMs: 5 });
-    await next.exportSession.submit(FORM, OUT);
+    await next.exportSession.submit(OUT);
     expect(next.exportSession.row()).toEqual({ state: 'running', progress: null });
   });
 });
 
-describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開く、検査中の閉じる、始められない submit、設定の書き込み、片方だけの上書き、走っていない中止と開く、進捗と警告の事象', () => {
+describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開く、検査中の閉じる、始められない submit、片方だけの上書き、走っていない中止と開く、進捗と警告の事象', () => {
   it('UT-W179 1. 押せないときは開かず、検査中は閉じず、検査の後は閉じて理由を消す', async () => {
     const w = world();
     w.exportSession.serviceState.set('starting');
@@ -315,23 +314,15 @@ describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開
   it('UT-W179 2. bundle が無い・値が無い・書き出し中の submit は何も呼ばない', async () => {
     const a = world();
     a.summary.set(null);
-    await a.exportSession.submit(FORM, OUT);
+    await a.exportSession.submit(OUT);
     const b = world();
     b.project.clear();
-    await b.exportSession.submit(FORM, OUT);
+    await b.exportSession.submit(OUT);
     const c = world();
-    await c.exportSession.submit(FORM, OUT);
+    await c.exportSession.submit(OUT);
     const n = c.log.length;
-    await c.exportSession.submit(FORM, OUT);
+    await c.exportSession.submit(OUT);
     expect([a.log, b.log, c.log.length - n]).toEqual([[], [], 0]);
-  });
-
-  it('UT-W179 3. 設定を変えた submit は書き出し設定に書き込んで保存してから検査する', async () => {
-    const w = world();
-    await w.exportSession.submit({ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000', strengthCm: 5, cloudFillColor: null }, OUT);
-    const written = w.project.value() as ProjectValue;
-    expect([written.export['panorama'], written.export['pointCloud']]).toEqual([{ method: 'mosaic', strengthDeg: 2.5, fillColor: '#000000' }, undefined]);
-    expect(w.log.slice(0, 2)).toEqual(['save', `check /d/s.bundle ${P} ${OUT}`]);
   });
 
   it('UT-W179 4. 既にあるのが片方だけなら上書きの確認にその片方だけを渡す', async () => {
@@ -340,7 +331,7 @@ describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開
       [['report'], { report: '/d/r.json' }],
     ] as const) {
       const w = world({ checked: { output: OUT, report: '/d/r.json', existing: [...existing] } });
-      await w.exportSession.submit(FORM, OUT);
+      await w.exportSession.submit(OUT);
       expect(w.ex.calls.filter((c) => c.name === 'exportConfirmOverwrite').map((c) => c.args[0])).toEqual([paths]);
     }
   });
@@ -349,7 +340,7 @@ describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開
     const w = world();
     w.exportSession.abort();
     expect(await w.exportSession.openExported()).toBe(false);
-    await w.exportSession.submit(FORM, OUT);
+    await w.exportSession.submit(OUT);
     expect(await w.exportSession.openExported()).toBe(false);
     w.ex.emit({ kind: 'done', output: OUT, report: '/d/r.json', elapsedMs: 1 });
     w.exportSession.abort();
@@ -377,7 +368,7 @@ describe('UT-W179 書き出しの状態の残りの枝: 押せないときの開
     const w = world();
     w.ex.emit(progress);
     expect(w.exportSession.row()).toBeNull();
-    await w.exportSession.submit(FORM, OUT);
+    await w.exportSession.submit(OUT);
     w.exportSession.abort();
     w.ex.emit(progress);
     expect(w.exportSession.row()).toEqual({ state: 'aborting', progress });
@@ -430,5 +421,17 @@ describe('UT-702 Node の知らせの文言は packaged の有無で選び、状
     expect(notice[0]?.text).toBe('edit.nodeNotFound');
     expect(notice[5]).toEqual({ text: null, keys: [] });
     expect(short[5]).toEqual({ text: null, keys: [] });
+  });
+});
+
+// ---- 処理の値を訊かない(詳細設計 §5.25。単体試験仕様 test-unit/mask2d-process.yml の UT-1664) ----
+
+describe('UT-1664 submit は出力先だけを受け、export を書かず、保存済みなら未保存にしない', () => {
+  it('UT-1664 1. 保存済みの値は同じ参照のままで save を呼ばない', async () => {
+    const w = world();
+    const before = w.project.value();
+    await w.exportSession.submit(OUT);
+    expect(w.project.value()).toBe(before);
+    expect(w.log.includes('save')).toBe(false);
   });
 });

@@ -158,7 +158,7 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 
 | 項目 | 型 | 制約・意味 |
 |---|---|---|
-| `version` | 整数 | 2。1 は版 1 として検査して読み替える(下の項)。無い・整数でない・1 未満は `PROJECT_VERSION`(`kind` が `missing`)、3 以上は `PROJECT_VERSION`(`kind` が `newer`)。他の検査より先に見る |
+| `version` | 整数 | 3。1・2 は前の版として検査して読み替える(下の項)。無い・整数でない・1 未満は `PROJECT_VERSION`(`kind` が `missing`)、4 以上は `PROJECT_VERSION`(`kind` が `newer`)。他の検査より先に見る |
 | `source.fileName` | 文字列 | 元 bundle のファイル名(フォルダを含まない) |
 | `source.size` | 整数 ≥ 0 | 元 bundle のバイト数 |
 | `source.serial` | 文字列 | `bundle_<serial>.json` の `serial` |
@@ -167,18 +167,19 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 | `volumes[].name` | 文字列 | 表示名 |
 | `volumes[].shape` | `type` で分ける | `polygon`: `points`(サイト座標の `[x, y]` の配列、3 点以上。閉じる点は繰り返さない)/ `rect`: `center`(`[x, y]`)・`width`(> 0)・`depth`(> 0)・`rotationDeg`(+z 軸まわりの反時計回り、度) |
 | `volumes[].zBottom`・`zTop` | 数 | サイト座標の z。`zBottom` < `zTop` |
-| `volumes[].pointCloud` | オブジェクト | 点群への処理。`method`(`cut` / `blur` / `mosaic` / `fill`。省けない)・`strengthCm`(整数 1〜30。省けば 5)・`fillColor`(下の `export.panorama.fillColor` と同じ形。省けば `#808080`) |
+| `volumes[].pointCloud` | オブジェクト | 点群への処理。`method`(`cut` / `blur` / `mosaic` / `fill`。省けない)・`strengthCm`(整数 1〜30。省けば 5)・`fillColor`(`#` と 16 進 6 桁か `average`。省けば `#808080`) |
 | `volumes[].panorama` | オブジェクト | パノラマへの処理。`method`(`gaussian` / `mosaic` / `fill` / `none`。省けない)・`strengthDeg`(数 > 0 かつ ≤ 5。省けば方式ごとの既定で、`fill`・`none` は `gaussian` の既定)・`fillColor`(省けば `#808080`) |
 | `masks2d[]` | 配列 | 2D マスク。`id` は配列の中で重複しない |
 | `masks2d[].id` | 文字列(空でない) | 識別子 |
 | `masks2d[].target` | オブジェクト | `dataset`(データセットのフォルダ名)・`index`(パノラマの番号。整数 ≥ 0) |
 | `masks2d[].shape` | `type` で分ける | `rect`: `latMin` < `latMax`(−90〜90 度)・`lonMin`・`lonMax`(−180〜180 度。`lonMin` > `lonMax` は ±180 をまたぐ範囲)/ `polygon`: `points`(`[lat, lon]` の配列、3 点以上) |
-| `export` | オブジェクト | 書き出し設定(機能設計 §3.8。2D マスクの処理と、新しく置くボリュームの処理の既定)。下の項目はどれも省ける。省いた項目は検査では埋めず、書き戻しても現れない(既定値で埋めるのはマスクの計画。§4.12) |
-| `export.panorama.method` | `gaussian` / `mosaic` / `fill` | 2D マスクのぼかし方 |
-| `export.panorama.strengthDeg` | 数 > 0 かつ ≤ 5 | 強さ(視角の度)。`fill` のときも値があれば検査し、使わない |
-| `export.panorama.fillColor` | `#` と 16 進 6 桁(大文字・小文字を問わない)か `average` | 2D マスクのべた塗りの色。`#rgb`・色の名前・`#` の無い値は違反 |
-| `export.pointCloud.strengthCm` | 整数 1〜30 | 新しいボリュームの点群のぼかしの強さの既定(ボクセルの一辺の cm) |
-| `export.pointCloud.fillColor` | `export.panorama.fillColor` と同じ形 | 新しいボリュームの点群のべた塗りの色の既定 |
+| `masks2d[].panorama` | オブジェクト | パノラマへの処理。`method`(`gaussian` / `mosaic` / `fill`。省けない。`none` は違反)・`strengthDeg`(数 > 0 かつ ≤ 5。省けば方式ごとの既定で、`fill` は `gaussian` の既定)・`fillColor`(省けば `#808080`) |
+| `export` | オブジェクト | 書き出し設定(機能設計 §3.8)。下の項目はどれも省ける。省いた項目は検査では埋めず、書き戻しても現れない(既定値で埋めるのはマスクの計画。§4.12) |
+| `export.panorama.method` | `gaussian` / `mosaic` / `fill` | 前の版の読み替えの元(`export.panorama`・`export.pointCloud` はどれも書き出しと新しく置くものの既定に使わない) |
+| `export.panorama.strengthDeg` | 数 > 0 かつ ≤ 5 | 強さ(視角の度)。`fill` のときも値があれば検査する |
+| `export.panorama.fillColor` | `#` と 16 進 6 桁(大文字・小文字を問わない)か `average` | べた塗りの色。`#rgb`・色の名前・`#` の無い値は違反 |
+| `export.pointCloud.strengthCm` | 整数 1〜30 | 点群のぼかしの強さ(ボクセルの一辺の cm) |
+| `export.pointCloud.fillColor` | `export.panorama.fillColor` と同じ形 | 点群のべた塗りの色 |
 | `export.occlusion.marginPx` | 整数 ≥ 0 | 隠れの余裕(深度の画素の数) |
 | `export.occlusion.toleranceM` | 数 ≥ 0 | 隠れの距離の許容(m) |
 
@@ -188,11 +189,12 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 - 既定値を zod の `default` で入れない。入れると保存のたびに既定値がファイルへ書き込まれ、後で既定を見直しても古いファイルが古い値に固定されるため。
 - 多角形の自己交差・極を囲む 2D マスク・2D マスクの対象の在りかは検査しない(bundle が要る判定なので、マスクの計画で扱う。§4.12)。
 - 版 1 の形: `volumes[].pointCloud` は `cut` / `blur` / `mosaic` / `fill` / `blurColor`(前の形)の文字列、`volumes[].panorama` は `blur` / `none` の文字列、`export.pointCloud` は `strengthCm` と `color`(`average` / `gray`)を持ち `fillColor` を持たない。版 1 のスキーマ(`projectSchemaV1`)で検査し、違反の位置は版 1 の項目の位置にする。
-- 版 1 の読み替え(機能設計 §3.8.1)は `project/migrate.ts` の純関数 `migrateProject` に置き、版 1 の検査の後に毎回当てる。`validateProject` は読み替えた後の値を返し、`MaskProject`(`load`・`fromValue`)は加えて読み替えの結果 `migration`(読み替えたボリュームの数。版 2 なら null)を持つ。CLI の `export` とアプリが同じ関数を通るので規則は 1 か所にある。
+- 版 2 の形: `volumes[]`・`export` は版 3 と同じで、`masks2d[]` が `panorama` を持たない。版 2 のスキーマ(`projectSchemaV2`)で検査する。
+- 前の版の読み替え(機能設計 §3.8.1)は `project/migrate.ts` の純関数 `migrateProject` に置き、版 1 → 2 → 3 の順に当てる。前の版の検査の後に毎回当てる。`validateProject` は読み替えた後の値を返し、`MaskProject`(`load`・`fromValue`)は加えて読み替えの結果 `migration`(`volumes`: 読み替えたボリュームの数で版 2 は 0、`masks2d`: 処理を写した 2D マスクの数。今の版なら null)を持つ。CLI の `export` とアプリが同じ関数を通るので規則は 1 か所にある。
   - 写す元は版 1 の書き出し設定を既定値で埋めた値(`resolveExportSettings`)。`strengthDeg` は版 1 の値、無ければ方式ごとの既定(`fill` は `gaussian` の既定。`defaultStrengthDeg`)。
-  - 不変条件: `validateProject`・`MaskProject` が外へ返す値は版 2 の形で、`blurColor`・文字列の処理・`export.pointCloud.color` は現れない。コードの型は `MaskProjectData`(版 2)と `ReadProjectDataV1`(版 1)に分け、zod の出力が手書きの型へ代入できることを型で確かめる。
-  - 読み替えは検査を通った入力を `structuredClone` した写しにかける(zod の loose なオブジェクトは既知の項目をスキーマの順に並べ直して返すので、検査の出力からはキーの順を保てないため)。版 2 も同じく写しを返す。
-  - 書き換えは値の置き換えと項目の削除・末尾への追加だけで、ほかの項目のキーの順と知らない項目を保つ(`version`・`volumes[].pointCloud`・`volumes[].panorama` はその位置で値を替える。`export.pointCloud` は `color` を消し、`fillColor` は `export.panorama.fillColor` があり `export.pointCloud.fillColor` が無いときだけ末尾に足す。`export.pointCloud` が無ければ `export` の末尾に作り、空になれば枠ごと消す)。読み替えた値はアプリが保存すると版 2 で書く。
+  - 不変条件: `validateProject`・`MaskProject` が外へ返す値は版 3 の形で、`blurColor`・文字列の処理・`export.pointCloud.color`・処理を持たない 2D マスクは現れない。コードの型は `MaskProjectData`(版 3)と `ReadProjectDataV2`・`ReadProjectDataV1`(前の版)に分け、zod の出力が手書きの型へ代入できることを型で確かめる。
+  - 読み替えは検査を通った入力を `structuredClone` した写しにかける(zod の loose なオブジェクトは既知の項目をスキーマの順に並べ直して返すので、検査の出力からはキーの順を保てないため)。今の版も同じく写しを返す。
+  - 書き換えは値の置き換えと項目の削除・末尾への追加だけで、ほかの項目のキーの順と知らない項目を保つ(`version`・`volumes[].pointCloud`・`volumes[].panorama` はその位置で値を替える。`export.pointCloud` は `color` を消し、`fillColor` は `export.panorama.fillColor` があり `export.pointCloud.fillColor` が無いときだけ末尾に足す。`export.pointCloud` が無ければ `export` の末尾に作り、空になれば枠ごと消す)。版 2 → 3 は `masks2d[].panorama` だけを足す(知らない項目の `panorama` はその位置で置き換え、無ければ末尾に足す。写す値は `export.panorama` を既定値で埋めた `method`・`fillColor` と、`strengthDeg` の値か無ければ `defaultStrengthDeg`。`export` は変えない)。読み替えた値はアプリが保存すると版 3 で書く。
 - 2D マスクの緯度・経度は `cam_head` の局所座標の方向(機能設計 §3.9。経度 0 が +x、経度 +90° が +y、緯度 +90° が +z)。
 
 ### 2.7. 一時ファイルと一時作業領域のライフサイクル

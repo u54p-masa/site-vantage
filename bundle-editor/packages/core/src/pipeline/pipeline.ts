@@ -294,7 +294,7 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
     options.onWarning?.(warning);
   };
   // 版 1 のプロジェクトを読み替えたら知らせる(§5.8 の手順 1・§2.6)。
-  if (project.migration !== null) warn({ code: WARNING_CODES.PROJECT_LEGACY_MIGRATED, params: { volumes: project.migration.volumes } });
+  if (project.migration !== null) warn({ code: WARNING_CODES.PROJECT_LEGACY_MIGRATED, params: { volumes: project.migration.volumes, masks2d: project.migration.masks2d } });
   const bundle = await Bundle.open(input, { onWarning: warn });
   try {
     const source = project.source;

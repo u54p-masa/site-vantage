@@ -175,7 +175,7 @@ export class PanoramaMaskSession {
     const volumes = allVolumes.filter((v) => v.panorama.method !== 'none');
     if (volumes.length === 0 && masks2d.length === 0) return [];
     const topLevel = LEVEL_COUNT - 1;
-    const ranking = panoRanking(volumes, masks2d.length, settings);
+    const ranking = panoRanking(volumes, masks2d);
     for (;;) {
       const top = levelOf(format, this.#base, topLevel);
       const stage: TargetStage = {

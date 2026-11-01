@@ -32,11 +32,11 @@ export const B: Volume = {
   panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' },
 };
 
-export const M: Mask2d = { id: 'M', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 30, lonMax: 40 } };
+export const M: Mask2d = { id: 'M', target: { dataset: 'ds-a', index: 0 }, shape: { type: 'rect', latMin: 10, latMax: 20, lonMin: 30, lonMax: 40 }, panorama: { method: 'gaussian', strengthDeg: 1, fillColor: '#808080' } };
 
 export function v0(): ProjectValue {
   return {
-    version: 2,
+    version: 3,
     source: { fileName: 's.bundle', size: 10, serial: '1' },
     volumes: [A, B],
     masks2d: [M],

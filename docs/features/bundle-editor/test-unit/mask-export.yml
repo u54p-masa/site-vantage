@@ -51,7 +51,7 @@ cases:
       合成 bundle K とマスク一式で exportBundle を呼び、out.report.json のバイト列と結果を見る。
     expected: |-
       1. ファイルのバイト列が JSON.stringify(結果の report, null, 2) + "\n" と一致し、BOM・CR を含まない。結果の reportPath が out.report.json のパス。
-      2. 最上位のキーの並びが version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・warnings と完全一致する。version は 2。
+      2. 最上位のキーの並びが version・source・project・output・settings・startedAt・elapsedMs・panoramas・pointClouds・volumes・masks2d・warnings と完全一致する。version は 3。
       3. source は in.bundle のファイル名・大きさ・serial、project は p.mask.json と、そのバイト列の SHA-256 の 16 進小文字 64 文字、output は out.bundle と実のファイルの大きさ。
       4. startedAt が /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/ に合い、elapsedMs が 0 以上の数。結果の maxRssBytes が 0 より大きい。
 
@@ -172,7 +172,7 @@ cases:
       合成 bundle K と、volumes・masks2d が空で export が { panorama: { method: mosaic } } のプロジェクトで exportBundle を呼ぶ。
     expected: |-
       1. 出力の全エントリの圧縮済みのバイト列が入力と一致する。
-      2. レポートの panoramas・pointClouds・volumes・warnings が空の配列で、settings の method が mosaic・strengthDeg 1.0。
+      2. レポートの panoramas・pointClouds・volumes・masks2d・warnings が空の配列で、settings が隠れの既定だけ。
 
   - id: UT-310
     type: blackbox

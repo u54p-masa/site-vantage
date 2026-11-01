@@ -345,7 +345,7 @@ cases:
     input: |-
       join(process.cwd(), …) で packages/app/src/renderer/i18n/ja.json と packages/cli/src/i18n/ja.json を読み、合成の関数に通す。renderer の *.ts・*.html と main/strings.ts の原文から、アプリの名前空間か error・warning に . を続けた文字列リテラルのキーを拾う。
     expected: |-
-      1. アプリの辞書の最上位の名前の集合が app・topBar・list・view・cloud・map・status・project・confirm・appError・appWarning・edit・maskList・maskAttr・export と完全一致する。
+      1. アプリの辞書の最上位の名前の集合が app・topBar・list・view・cloud・background・map・status・project・confirm・appError・appWarning・edit・maskList・maskAttr・export と完全一致する。
       2. 合成した辞書に、core の ERROR_CODES の各 error.<code>、WARNING_CODES の各 warning.<code>、アプリのエラーコード(MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED を含む)と EXPORT_PROCESS_EXITED の各 appError.<code>、警告コード(MASK_PANO_UNREADABLE を含む)の各 appWarning.<code> がある。
       3. 拾ったキーが 1 件以上あり、すべて合成した辞書にある。
 

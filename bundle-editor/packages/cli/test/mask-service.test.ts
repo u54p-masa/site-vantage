@@ -310,7 +310,7 @@ describe('UT-647 mask-service は両方の worker が開き終えてから ready
 describe('UT-648 mask-service の preview と checkOutput は core の口と同じ結果を返し、checkOutput の誤りは ok: false の error で返す', () => {
   it('UT-648 a. preview は session.preview と完全一致する', async () => {
     const s = await start();
-    const mask = rectMask2d('M1', P, [-10, 10], [80, 100]) as unknown as Mask2d;
+    const mask = { ...rectMask2d('M1', P, [-10, 10], [80, 100]), panorama: { method: 'gaussian' } } as unknown as Mask2d;
     const exportSettings = { panorama: { method: 'gaussian' as const } };
     s.send({ t: 'req', id: 1, op: 'preview', args: { pano: P, volumes: [{ id: 'V1', key: 'k1', volume: V1 }], masks2d: [mask], export: exportSettings } });
     const res = await s.res(1);

@@ -1,9 +1,9 @@
-// 道具の行のぼかしの設定(詳細設計 §4.41・§2.19・機能設計 §2.21.1)。パノラマ表示の「ぼかしのプレビュー」の右に置き、
-// 方式(3 つのボタンの切り替え)・強さ(be-strength-input のスライダーと度の数値)・べた塗りの色(見本と値)を出す。値は export.panorama
-// そのもの(2D マスクの処理と、新しく置くボリュームのパノラマへの処理の既定)で、確定した時点で blur-settings.ts の writeBlurSettings を
-// 通して ProjectStore.setValue に書く(履歴の外。プレビューは値の変化で作り直る)。置いたボリュームの処理は変わらない。
+// 道具の行のパノラマへの処理(詳細設計 §4.41・§2.19・機能設計 §2.21.1)。パノラマ表示の「ぼかしのプレビュー」の右に置き、
+// 方式(3 つのボタンの切り替え)・強さ(be-strength-input のスライダーと度の数値)・べた塗りの色(見本と値)を出す。値は選択中の 3D ボリューム・2D マスクの
+// panorama そのもので、属性の欄(mask-attributes.ts)と同じく EditStore で書く(1 操作として履歴に入る)。何も選んでいなければ新しく置くときの既定を
+// 押せない形で見せるだけで、既定は変えられない。ボリュームの方式の「無し」は属性の欄で選ぶ(ここでは押されたボタンが無くなり、強さも色も出さない)。
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
-import { resolveExportSettings, STRENGTH_DEG_MAX, type PanoramaMethod } from '@bundle-editor/core/geometry';
+import { EXPORT_DEFAULTS, newMaskPanorama, resolveVolumePanorama, STRENGTH_DEG_MAX, type PanoramaMethod } from '@bundle-editor/core/geometry';
 import {
   colorInputValue,
   fillColorText,
@@ -13,13 +13,10 @@ import {
   sliderVisible,
   STRENGTH_DEG_MIN,
   STRENGTH_DEG_STEP,
-  writeBlurSettings,
-  type BlurSettingsPatch,
 } from '../edit/blur-settings.ts';
-import type { ProjectValue } from '../edit/mask-ops.ts';
+import { findMask, type Mask2dPanoramaPatch } from '../edit/mask-ops.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { ProjectStore } from '../services/project-store.service.ts';
 import { closeColorPicker, ColorSwatchPicker, colorPickerOpen, openColorPicker } from './color-swatch-picker.ts';
 import { StrengthInput } from './strength-input.ts';
 
@@ -59,7 +56,7 @@ const METHODS: readonly PanoramaMethod[] = ['gaussian', 'mosaic', 'fill'];
           (closed)="closePicker()"
         />
       }
-    } @else {
+    } @else if (settings().method !== 'none') {
       <be-strength-input
         testId="blur-strength"
         unit="°"
@@ -91,17 +88,26 @@ const METHODS: readonly PanoramaMethod[] = ['gaussian', 'mosaic', 'fill'];
 export class PanoBlurSettings {
   protected readonly i18n = inject(I18nService);
   readonly #edit = inject(EditStore);
-  readonly #project = inject(ProjectStore);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly methods = METHODS;
   protected readonly min = STRENGTH_DEG_MIN;
   protected readonly max = STRENGTH_DEG_MAX;
   protected readonly step = STRENGTH_DEG_STEP;
   protected readonly parse = parseStrengthDeg;
-  protected readonly ro = computed(() => !settingsEditable(this.#edit.readOnly()));
-  readonly #export = computed(() => (this.#project.value() as ProjectValue | null)?.export ?? {});
-  protected readonly settings = computed(() => resolveExportSettings(this.#export()).panorama);
-  protected readonly strength = computed(() => this.settings().strengthDeg ?? 0);
+  /** 選択中の 3D ボリューム・2D マスク(無ければ null)。 */
+  readonly #target = computed(() => {
+    const value = this.#edit.value();
+    const sel = this.#edit.selection();
+    return value === null || sel === null ? null : findMask(value, sel.id);
+  });
+  /** 書き出し中と、何も選んでいないときは押せない。 */
+  protected readonly ro = computed(() => !settingsEditable(this.#edit.readOnly()) || this.#target() === null);
+  /** 選択中のマスクの処理(既定値で埋めた値)。何も選んでいなければ新しく置くときの既定。 */
+  protected readonly settings = computed(() => {
+    const target = this.#target();
+    return target === null ? newMaskPanorama() : resolveVolumePanorama(target.mask.panorama);
+  });
+  protected readonly strength = computed(() => this.settings().strengthDeg);
   /** ビューの幅が足りないときはスライダーを隠す。 */
   protected readonly wide = signal(true);
   protected readonly swatches = computed(() => fillPickerSwatches((k) => this.i18n.t(k)));
@@ -131,12 +137,12 @@ export class PanoBlurSettings {
     this.#observer.observe(view);
   }
 
-  /** 書き出し設定へ書く(書き出し中は書かない。値が変わらなければ setValue を呼ばない)。 */
-  protected write(patch: BlurSettingsPatch): void {
-    const value = this.#project.value() as ProjectValue | null;
-    if (value === null || this.ro()) return;
-    const next = writeBlurSettings(value.export, patch);
-    if (next !== value.export) this.#project.setValue({ ...value, export: next });
+  /** 選択中のマスクの処理を変える(1 操作として履歴に入る。書き出し中・選択なし・変わらないときは何もしない)。 */
+  protected write(patch: Mask2dPanoramaPatch): void {
+    const target = this.#target();
+    if (target === null || this.ro()) return;
+    if (target.kind === 'volume') this.#edit.setAttrs(target.mask.id, { panorama: patch });
+    else this.#edit.setMask2dPanorama(target.mask.id, patch);
   }
 
   protected togglePicker(_anchor: HTMLElement): void {
@@ -148,9 +154,9 @@ export class PanoBlurSettings {
     closeColorPicker(this);
   }
 
-  /** 見本・その他の色で選んだ(null は既定に戻す)。選んだら閉じる。 */
+  /** 見本・その他の色で選んだ(null は既定に戻す = #808080)。選んだら閉じる。 */
   protected pick(color: string | null): void {
-    this.write({ fillColor: color });
+    this.write({ fillColor: color ?? EXPORT_DEFAULTS.panorama.fillColor });
     closeColorPicker(this);
   }
 }

@@ -5,7 +5,7 @@ import {
   equirectDirection,
   equirectPixelLatLon,
   mask2dContains,
-  normalizeMask2d,
+  normalizeMask2dShape,
   type Mask2d,
   type Point2,
   type Vec3,
@@ -20,9 +20,9 @@ export const OUTLINE_STEP_DEG = 1;
  * 形が正規化できない(極・自己交差)ときは空の画素を返す。
  */
 export function rasterMask2d(mask: Pick<Mask2d, 'id' | 'shape'>, format: 'equirect' | 'cubemap', width: number, height = width): Uint8Array[] {
-  let planned: ReturnType<typeof normalizeMask2d> | null;
+  let planned: ReturnType<typeof normalizeMask2dShape> | null;
   try {
-    planned = normalizeMask2d(mask);
+    planned = normalizeMask2dShape(mask);
   } catch {
     planned = null;
   }

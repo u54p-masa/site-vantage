@@ -8,6 +8,7 @@ import { getBridge } from './services/bridge.service.ts';
 import { BundleSession } from './services/bundle-session.service.ts';
 import { CloudSettings } from './services/cloud-settings.service.ts';
 import { CloudViewService } from './services/cloud-view.service.ts';
+import { ViewBackgroundService } from './services/view-background.service.ts';
 import { DatasetStyleService } from './services/dataset-style.service.ts';
 import { ErrorMessageService } from './services/error-message.service.ts';
 import { FloorService } from './services/floor.service.ts';
@@ -184,6 +185,11 @@ export const appConfig: ApplicationConfig = {
       // データセットの色は serial ごとにレンダラの localStorage へ覚える(詳細設計 §2.17)。
       provide: DatasetStyleService,
       useFactory: () => new DatasetStyleService({ summary: inject(BundleSession).summary, storage: window.localStorage }),
+    },
+    {
+      // 背景色はレンダラの localStorage へ覚える(詳細設計 §2.29)。
+      provide: ViewBackgroundService,
+      useFactory: () => new ViewBackgroundService({ storage: window.localStorage }),
     },
     {
       provide: FloorService,

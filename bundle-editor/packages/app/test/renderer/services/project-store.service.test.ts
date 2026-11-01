@@ -166,7 +166,7 @@ describe('UT-509 ダイアログから開くのは opened のときだけで、�
     const s = new ProjectStore(deps);
     s.applyProbe({ kind: 'opened', defaultPath: P, path: Q, value: W, migration: null }, '/d/s.bundle', SOURCE);
     s.newProject();
-    expect(view(s)).toEqual({ kind: 'new', path: null, value: { version: 2, source: SOURCE, volumes: [], masks2d: [], export: {} }, dirty: false, notice: null });
+    expect(view(s)).toEqual({ kind: 'new', path: null, value: { version: 3, source: SOURCE, volumes: [], masks2d: [], export: {} }, dirty: false, notice: null });
   });
 });
 
@@ -223,21 +223,21 @@ const openedWith = (migration: ProjectMigrationState | null): ProjectState => ({
 describe('UT-916 版 1 を開くと状態の欄に PROJECT_MIGRATED を出し、保存するまで未保存の印を立て、別のプロジェクト・新規作成で外す', () => {
   it('UT-916 1・2. a・b の警告と未保存の印、a を保存すると印が下りる', async () => {
     const out = [];
-    for (const migration of [{ volumes: 2 }, null]) {
+    for (const migration of [{ volumes: 2, masks2d: 1 }, null]) {
       const w = migrationWorld();
       await w.openBundle(openedWith(migration));
       out.push({ warnings: w.migrationWarnings(), dirty: w.project.dirty() });
     }
-    expect(out.map((o) => o.warnings)).toEqual([[{ code: 'PROJECT_MIGRATED', params: { volumes: 2 } }], []]);
+    expect(out.map((o) => o.warnings)).toEqual([[{ code: 'PROJECT_MIGRATED', params: { volumes: 2, masks2d: 1 } }], []]);
     expect(out.map((o) => o.dirty)).toEqual([true, false]);
     const saved = migrationWorld();
-    await saved.openBundle(openedWith({ volumes: 2 }));
+    await saved.openBundle(openedWith({ volumes: 2, masks2d: 1 }));
     expect(await saved.project.save()).toBe(true);
     expect(saved.project.dirty()).toBe(false);
   });
 
   it('UT-916 3. d 別のプロジェクトを開く・e 新規作成で外し、f 2 経路で同じ警告', async () => {
-    const a = { volumes: 2 };
+    const a = { volumes: 2, masks2d: 1 };
     const d = migrationWorld([openedWith(null)]);
     await d.openBundle(openedWith(a));
     await d.project.openFromDialog();
@@ -254,7 +254,7 @@ describe('UT-916 版 1 を開くと状態の欄に PROJECT_MIGRATED を出し、
     })());
     await f.project.openFromDialog();
     expect(f.migrationWarnings()).toEqual(viaProbe);
-    expect(viaProbe).toEqual([{ code: 'PROJECT_MIGRATED', params: { volumes: 2 } }]);
+    expect(viaProbe).toEqual([{ code: 'PROJECT_MIGRATED', params: { volumes: 2, masks2d: 1 } }]);
   });
 });
 
@@ -267,7 +267,7 @@ describe('UT-W329 読み替えの知らせの残りの枝: 別の bundle を開�
     ];
     for (const state of states) {
       const w = migrationWorld();
-      await w.openBundle(openedWith({ volumes: 2 }));
+      await w.openBundle(openedWith({ volumes: 2, masks2d: 1 }));
       expect(w.migrationWarnings()).toHaveLength(1);
       await w.openBundle(state);
       expect(w.migrationWarnings(), state.kind).toEqual([]);
