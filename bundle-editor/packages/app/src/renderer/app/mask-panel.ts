@@ -1,5 +1,5 @@
-// マスクの枠(機能設計 §2.6・§2.22・§2.23)。マスクの一覧が残りの高さを使い、その下に選択中のマスクの属性を中身の高さで出す。
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+// マスクの枠(機能設計 §2.6.1・§2.22・§2.23)。上にマスクの一覧、下に選択中のマスクの属性を置き、境目のドラッグで高さの比率を変える。
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal } from '@angular/core';
 import { mask2dCenter } from '../edit/mask-list.ts';
 import { findMask } from '../edit/mask-ops.ts';
 import { panoKeyOfTarget } from '../../shared/edit-keys.ts';
@@ -8,25 +8,56 @@ import { EditStore } from '../services/edit-store.service.ts';
 import { EditViewRef } from './edit-view-ref.ts';
 import { MaskAttributes } from './mask-attributes.ts';
 import { MaskListPanel } from './mask-list-panel.ts';
+import { readRatio, topPaneRatio, trackSplitDrag, writeRatio } from './split-ratio.ts';
+
+const SPLITTER_PX = 6;
+const MIN_PANE_PX = 80;
+const LIST_RATIO_KEY = 'bundle-editor.maskListRatio';
+const LIST_RATIO_DEFAULT = 0.55;
 
 @Component({
   selector: 'be-mask-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MaskListPanel, MaskAttributes],
+  host: { '[style.grid-template-rows]': 'rows()' },
   template: `
     <be-mask-list-panel class="list" (choose)="choose($event)" (jump)="jump($event)" (remove)="remove($event)" (hover)="view.hoverId.set($event)" />
+    <div class="splitter" data-testid="mask-splitter" (pointerdown)="startSplit($event)"></div>
     <be-mask-attributes class="attrs" (openPano)="openPano($event)" />
   `,
   styles: `
-    :host { display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
-    .list { flex: 1 1 auto; min-height: 0; }
-    .attrs { flex: 0 0 auto; max-height: 50%; overflow: auto; border-top: 1px solid var(--line); }
+    :host { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--panel); min-height: 0; }
+    .list { min-height: 0; }
+    .attrs { min-height: 0; overflow: auto; }
+    .splitter { cursor: row-resize; background: var(--line); touch-action: none; }
+    .splitter:hover { background: var(--accent); }
   `,
 })
 export class MaskPanel {
   readonly #edit = inject(EditStore);
   readonly #session = inject(BundleSession);
   protected readonly view = inject(EditViewRef);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** 枠の中で一覧が占める比率(境目のドラッグで変え、localStorage に覚える)。 */
+  protected readonly listRatio = signal(readRatio(LIST_RATIO_KEY, LIST_RATIO_DEFAULT));
+  protected readonly rows = computed(() => {
+    const r = this.listRatio();
+    return `minmax(${MIN_PANE_PX}px, ${r}fr) ${SPLITTER_PX}px minmax(${MIN_PANE_PX}px, ${1 - r}fr)`;
+  });
+
+  /** 一覧と属性の境目のドラッグ。上下の枠はそれぞれ MIN_PANE_PX 以上を残す。 */
+  protected startSplit(e: PointerEvent): void {
+    const grab = e.clientY - (e.target as HTMLElement).getBoundingClientRect().top;
+    trackSplitDrag(
+      e,
+      (ev) => {
+        const rect = this.#host.nativeElement.getBoundingClientRect();
+        const r = topPaneRatio(ev.clientY, rect.top, rect.height, SPLITTER_PX, MIN_PANE_PX, grab);
+        if (r !== null) this.listRatio.set(r);
+      },
+      () => writeRatio(LIST_RATIO_KEY, this.listRatio()),
+    );
+  }
 
   /** 項目をクリック: 選択中にするだけで、表示と視点は動かさない(§2.22)。 */
   protected choose(id: string): void {

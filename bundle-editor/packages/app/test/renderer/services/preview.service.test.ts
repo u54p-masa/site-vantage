@@ -266,3 +266,74 @@ describe('UT-919 2D マスクの処理を書くとプレビューが ON の間�
     expect(f.preview.length - sent).toBe(2);
   });
 });
+
+describe('全周へのプレビュー(詳細設計 §4.70)', () => {
+  function setup() {
+    const requested: string[] = [];
+    const value = v0();
+    const main = sink();
+    const log: string[] = [];
+    const service = new PreviewService({
+      requests: {
+        preview: async (args) => {
+          requested.push(args.pano);
+          return tiles(1, 2);
+        },
+      },
+      value: () => value,
+      summary: () => SUMMARY,
+      decode: async (t) => `main${t.index}`,
+      sink: () => main.s,
+    });
+    service.setThumbSink({
+      decode: async (t) => ({ thumb: t.index }),
+      apply: (pano, images) => log.push(`apply ${pano} ${images.map((i) => (i.image as { thumb: number }).thumb).join(',')}`),
+      clear: () => log.push('clear'),
+    });
+    service.setServiceState('ready');
+    return { service, requested, main, log };
+  }
+
+  it('UT-1789 点群表示の間は今の地点について求めて全周だけへ渡し、ビューの差し替えには触らない', async () => {
+    const { service, requested, main, log } = setup();
+    service.setEnabled(true);
+    log.length = 0;
+    service.setSelected(P);
+    await tick();
+    await tick();
+    expect(requested).toEqual([P]);
+    expect(log).toEqual(['clear', `apply ${P} 1,2`]);
+    expect(main.log).toEqual([]);
+  });
+
+  it('UT-1790 パノラマ表示の間は 1 回の要求をビューと全周の両方へ渡し、OFF で全周も外す', async () => {
+    const { service, requested, main, log } = setup();
+    service.setEnabled(true);
+    service.setPano(P);
+    service.setSelected(P);
+    await tick();
+    await tick();
+    expect(requested).toEqual([P]);
+    expect(main.log.length).toBeGreaterThan(0);
+    expect(log[log.length - 1]).toBe(`apply ${P} 1,2`);
+    service.setEnabled(false);
+    expect(log[log.length - 1]).toBe('clear');
+  });
+
+  it('UT-1792 パノラマ表示から点群表示へ移ると同じ地点を求め直して全周へ渡し、ビューの差し替えは元へ戻す', async () => {
+    const { service, requested, main, log } = setup();
+    service.setEnabled(true);
+    service.setPano(P);
+    service.setSelected(P);
+    await tick();
+    await tick();
+    main.log.length = 0;
+    service.setPano(null);
+    await tick();
+    await tick();
+    expect(requested).toEqual([P, P]);
+    expect(main.log.filter((l) => l.startsWith('replace'))).toEqual([]);
+    expect(main.log.length).toBeGreaterThan(0);
+    expect(log[log.length - 1]).toBe(`apply ${P} 1,2`);
+  });
+});

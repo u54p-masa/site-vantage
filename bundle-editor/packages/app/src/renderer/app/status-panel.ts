@@ -1,4 +1,5 @@
-// 状態の欄(機能設計 §2.14・§2.26・§2.27)。bundle・表示・読み込み・警告・書き出しの行と、Node・ヘルパーが使えないときの知らせ。
+// 状態の欄(機能設計 §2.14・§2.26・§2.27)。読み込みの途中・警告・書き出しの行と、Node・ヘルパーが使えないときの知らせ。出すものが無ければ欄ごと出さない。
+// bundle の要約と表示の状態は画面に出さず、読み取りの口(data-testid)としてだけ隠して置く。
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { CloudSettings } from '../services/cloud-settings.service.ts';
@@ -13,11 +14,14 @@ import { HitCountService } from '../services/hit-count.service.ts';
 @Component({
   selector: 'be-status-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.empty]': 'empty()' },
   template: `
+    <div hidden>
+      <span data-testid="status-bundle">{{ bundleText() }}</span>
+      <span data-testid="status-view">{{ viewText() }}</span>
+    </div>
     <table>
-      <tr><th>{{ i18n.t('status.bundle') }}</th><td data-testid="status-bundle">{{ bundleText() }}</td></tr>
-      <tr><th>{{ i18n.t('status.view') }}</th><td data-testid="status-view">{{ viewText() }}</td></tr>
-      <tr><th>{{ i18n.t('status.loading') }}</th><td data-testid="status-loading">{{ loadingText() }}</td></tr>
+      <tr [hidden]="loadingText() === ''"><th>{{ i18n.t('status.loading') }}</th><td data-testid="status-loading">{{ loadingText() }}</td></tr>
       @if (gpuLowered(); as lowered) {
         <tr><th></th><td data-testid="status-gpu-lowered">{{ i18n.t('status.gpuLowered', { budget: lowered.toLocaleString() }) }}</td></tr>
       }
@@ -60,7 +64,8 @@ import { HitCountService } from '../services/hit-count.service.ts';
     }
   `,
   styles: `
-    :host { display: block; padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--line); border-left: 1px solid var(--line); overflow: auto; }
+    :host { display: block; padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--line); overflow: auto; }
+    :host(.empty) { display: none; }
     table { border-collapse: collapse; width: 100%; }
     th { text-align: left; color: var(--muted); font-weight: normal; padding: 2px 10px 2px 0; white-space: nowrap; vertical-align: top; width: 1%; }
     td { padding: 2px 0; word-break: break-all; }
@@ -168,6 +173,18 @@ export class StatusPanel {
     }
     return '';
   });
+
+  /** 出す行も知らせも無い(欄ごと出さない)。 */
+  protected readonly empty = computed(
+    () =>
+      this.loadingText() === '' &&
+      this.gpuLowered() === null &&
+      this.session.warnings().length === 0 &&
+      this.exportRow() === null &&
+      this.nodeText() === null &&
+      this.countText() === null &&
+      this.projectText() === null,
+  );
 
   protected readonly projectText = computed(() => {
     const n = this.#project.notice();

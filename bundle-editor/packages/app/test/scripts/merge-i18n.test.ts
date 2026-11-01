@@ -52,7 +52,7 @@ describe('UT-538 実物の辞書: アプリの名前空間が設計どおりで�
     const app = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
     const cli = JSON.parse(readFileSync(join(process.cwd(), 'packages/cli/src/i18n/ja.json'), 'utf8')) as Record<string, unknown>;
     expect(new Set(Object.keys(app))).toEqual(
-      new Set(['app', 'topBar', 'list', 'view', 'cloud', 'background', 'map', 'status', 'project', 'confirm', 'appError', 'appWarning', 'edit', 'maskList', 'maskAttr', 'export']),
+      new Set(['app', 'topBar', 'list', 'panoThumb', 'view', 'cloud', 'background', 'map', 'status', 'project', 'confirm', 'appError', 'appWarning', 'edit', 'maskList', 'maskAttr', 'export']),
     );
     const merged = mergeDictionaries(app, cli);
     const has = (key: string): boolean => typeof key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], merged) === 'string';

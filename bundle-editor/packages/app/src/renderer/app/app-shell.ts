@@ -17,8 +17,9 @@ import { I18nService } from '../services/i18n.service.ts';
 import { ProjectStore } from '../services/project-store.service.ts';
 import { DatasetList } from './dataset-list.ts';
 import { PanoramaList } from './panorama-list.ts';
-import { readRatio, topPaneRatio, writeRatio } from './split-ratio.ts';
+import { bottomPaneRatio, dragColumnWidth, fitColumns, readRatio, readWidth, topPaneRatio, trackSplitDrag, writeRatio, writeWidth } from './split-ratio.ts';
 import { MapPanel } from './map-panel.ts';
+import { PanoThumb } from './pano-thumb.ts';
 import { MaskPanel } from './mask-panel.ts';
 import { StatusPanel } from './status-panel.ts';
 import { TopBar } from './top-bar.ts';
@@ -34,24 +35,41 @@ const MAP_RATIO_DEFAULT = 0.3;
 const MIN_LIST_PX = 80;
 const LIST_RATIO_KEY = 'bundle-editor.listRatio';
 const LIST_RATIO_DEFAULT = 0.35;
+/** 左の列の下の枠(パノラマの全周)の比率の既定と、下の枠に残す最小の高さ(px)。上側は一覧 2 つと境目が入る高さを残す。機能設計 §2.6.1。 */
+const THUMB_RATIO_KEY = 'bundle-editor.thumbRatio';
+const THUMB_RATIO_DEFAULT = 0.22;
+const MIN_THUMB_PX = 100;
+const MIN_UPPER_PX = 2 * MIN_LIST_PX + SPLITTER_PX;
+/** 左右の列の幅(px)。最小は、左が一覧の行(番号と名前)、右がマスクの属性の入力欄が崩れない幅。機能設計 §2.6.1。 */
+const LEFT_WIDTH_KEY = 'bundle-editor.leftWidth';
+const RIGHT_WIDTH_KEY = 'bundle-editor.rightWidth';
+const LEFT_WIDTH_DEFAULT = 260;
+const RIGHT_WIDTH_DEFAULT = 360;
+const COLUMN_LIMITS = { minLeft: 200, minRight: 300, minCenter: 320, splitters: 2 * SPLITTER_PX };
 
 @Component({
   selector: 'be-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, DatasetList, PanoramaList, Viewport, MaskPanel, MapPanel, StatusPanel, WarningsDialog, ExportDialog],
-  host: { '(window:keydown)': 'onKey($event)', '[class.orbit-open]': 'cloudView.orbitRow() !== null' },
+  imports: [TopBar, DatasetList, PanoramaList, PanoThumb, Viewport, MaskPanel, MapPanel, StatusPanel, WarningsDialog, ExportDialog],
+  host: { '(window:keydown)': 'onKey($event)', '(window:resize)': 'onResize()', '[class.orbit-open]': 'cloudView.orbitRow() !== null', '[style.grid-template-columns]': 'columns()' },
   template: `
     <be-top-bar class="top" />
-    <div class="left" #left [style.grid-template-rows]="leftRows()">
-      <be-dataset-list #datasets class="datasets" />
-      <div class="splitter" data-testid="left-splitter" (pointerdown)="startListSplit($event, left)"></div>
-      <be-panorama-list class="panos" [dataset]="datasets.chosen()" />
+    <div class="left" #left [style.grid-template-rows]="thumbRows()">
+      <div class="upper" #upper [style.grid-template-rows]="leftRows()">
+        <be-dataset-list #datasets class="datasets" />
+        <div class="splitter" data-testid="left-splitter" (pointerdown)="startListSplit($event, upper)"></div>
+        <be-panorama-list class="panos" [dataset]="datasets.chosen()" />
+      </div>
+      <div class="splitter" data-testid="thumb-splitter" (pointerdown)="startThumbSplit($event, left)"></div>
+      <be-pano-thumb class="thumb" />
     </div>
+    <div class="splitter-v left-edge" data-testid="left-width-splitter" (pointerdown)="startColumnDrag($event, 'left')"></div>
     <div class="center" #center [style.grid-template-rows]="centerRows()">
       <be-viewport class="view" />
       <div class="splitter" data-testid="center-splitter" (pointerdown)="startSplit($event, center)"></div>
       <be-map-panel class="map" />
     </div>
+    <div class="splitter-v right-edge" data-testid="right-width-splitter" (pointerdown)="startColumnDrag($event, 'right')"></div>
     <div class="side">
       <be-mask-panel class="mask" />
       <be-status-panel class="status" (showWarnings)="warningsOpen.set(true)" />
@@ -69,15 +87,20 @@ const LIST_RATIO_DEFAULT = 0.35;
   `,
   styles: `
     /* 左の列・中央の列・右の列は上のバーの下から下端まで。中央は 3D のビューと 2D 地図を、左はデータセットとパノラマの一覧を縦に並べ、境目のドラッグで比率を変える(機能設計 §2.6・§2.8)。 */
-    :host { display: grid; height: 100vh; grid-template-columns: 260px minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr);
-      grid-template-areas: 'top top top' 'list center side'; }
+    :host { display: grid; height: 100vh; grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: 'top top top top top' 'list left-edge center right-edge side'; }
     .top { grid-area: top; }
-    .left { grid-area: list; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--panel); border-right: 1px solid var(--line); }
-    .datasets, .panos { min-height: 0; min-width: 0; }
+    .left { grid-area: list; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--panel); }
+    .upper { min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+    .datasets, .panos, .thumb { min-height: 0; min-width: 0; }
     .center { grid-area: center; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
     .view, .map { min-height: 0; min-width: 0; }
     .splitter { cursor: row-resize; background: var(--line); }
     .splitter:hover { background: var(--accent); }
+    .splitter-v { cursor: col-resize; background: var(--line); touch-action: none; }
+    .splitter-v:hover { background: var(--accent); }
+    .left-edge { grid-area: left-edge; }
+    .right-edge { grid-area: right-edge; }
     .side { grid-area: side; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
     .mask { flex: 1 1 auto; min-height: 0; }
     .status { flex: 0 0 auto; max-height: 40%; min-height: 0; }
@@ -161,6 +184,60 @@ export class AppShell {
     target.addEventListener('pointercancel', up);
   }
 
+  /** 左の列で下の枠(パノラマの全周)が占める比率。 */
+  protected readonly thumbRatio = signal(readRatio(THUMB_RATIO_KEY, THUMB_RATIO_DEFAULT));
+  protected readonly thumbRows = computed(() => {
+    const r = this.thumbRatio();
+    return `minmax(${MIN_UPPER_PX}px, ${1 - r}fr) ${SPLITTER_PX}px minmax(${MIN_THUMB_PX}px, ${r}fr)`;
+  });
+
+  /** 一覧と全周の境目のドラッグ。 */
+  protected startThumbSplit(e: PointerEvent, left: HTMLElement): void {
+    const grab = e.clientY - (e.target as HTMLElement).getBoundingClientRect().top;
+    trackSplitDrag(
+      e,
+      (ev) => {
+        const rect = left.getBoundingClientRect();
+        const r = bottomPaneRatio(ev.clientY, rect.top, rect.height, SPLITTER_PX, MIN_UPPER_PX, MIN_THUMB_PX, grab);
+        if (r !== null) this.thumbRatio.set(r);
+      },
+      () => writeRatio(THUMB_RATIO_KEY, this.thumbRatio()),
+    );
+  }
+
+  /** ウィンドウの幅(縮めたら列の幅を収め直す)。 */
+  protected readonly windowWidth = signal(innerWidth);
+  protected onResize(): void {
+    this.windowWidth.set(innerWidth);
+  }
+
+  /** 左右の列の幅(ドラッグで変え、localStorage に覚える)。 */
+  protected readonly leftWidth = signal(readWidth(LEFT_WIDTH_KEY, LEFT_WIDTH_DEFAULT));
+  protected readonly rightWidth = signal(readWidth(RIGHT_WIDTH_KEY, RIGHT_WIDTH_DEFAULT));
+  readonly #fitted = computed(() => fitColumns(this.windowWidth(), this.leftWidth(), this.rightWidth(), COLUMN_LIMITS));
+  protected readonly columns = computed(() => {
+    const { left, right } = this.#fitted();
+    return `${left}px ${SPLITTER_PX}px minmax(0, 1fr) ${SPLITTER_PX}px ${right}px`;
+  });
+
+  /** 左右の列の境目のドラッグ。もう一方の列はそのまま、中央の列に最小の幅を残す。 */
+  protected startColumnDrag(e: PointerEvent, side: 'left' | 'right'): void {
+    const start = this.#fitted();
+    const startWidth = start[side];
+    const other = side === 'left' ? start.right : start.left;
+    const min = side === 'left' ? COLUMN_LIMITS.minLeft : COLUMN_LIMITS.minRight;
+    const target = side === 'left' ? this.leftWidth : this.rightWidth;
+    const startX = e.clientX;
+    trackSplitDrag(
+      e,
+      (ev) => {
+        const moved = side === 'left' ? ev.clientX - startX : startX - ev.clientX;
+        target.set(dragColumnWidth(startWidth + moved, min, this.windowWidth(), other, COLUMN_LIMITS));
+      },
+      () => writeWidth(side === 'left' ? LEFT_WIDTH_KEY : RIGHT_WIDTH_KEY, target()),
+    );
+  }
+
   constructor() {
     const bridge = inject(BRIDGE);
     const off = bridge.onSaveBeforeClose(() => {
@@ -190,6 +267,11 @@ export class AppShell {
         else this.#overlay.panoShown(pano);
         this.#preview.setPano(pano);
       });
+    });
+    // 左の列の全周は表示によらず今の地点を出す(点群表示でもプレビューを求める。移動中は求めない)。
+    effect(() => {
+      const selected = this.#nav.moving() ? null : this.#nav.current();
+      untracked(() => this.#preview.setSelected(selected));
     });
     // 置く道具を選んだまま表示を切り替えると、道具は「選ぶ」へ戻る(機能設計 §2.17)。戻すのは切り替え後の表示に無い道具だけで、
     // 「+ ボリューム」「+ 2D マスク」が切り替えと一緒に選んだ道具は残す(この effect は setTool の後に走るため)。

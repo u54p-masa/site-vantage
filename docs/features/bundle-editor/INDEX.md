@@ -235,8 +235,13 @@
 | | 　2.29. 背景色の値 (L20) | 1.2KB | 名前 | 値 | 意味 | |
 | | 　4.69. 背景の描き方 (L33) | 2.6KB | 点群表示: |
 | | 　5.52. 背景色を選ぶ流れ (L52) | 0.8KB | 1. 枠で選ぶと BackgroundColorButton.choose が changed を出… |
-| [detailed-design.md](detailed-design.md) | (全体) | 7.2KB | feature: bundle-editor |
-| | 本文の分割(目次) (L13) | 6.7KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [detailed-design/28-panel-layout.md](detailed-design/28-panel-layout.md) | (全体) | 2.9KB | 機能設計 §2.6.1 を受け持つ。 |
+| | 　1.31. 列の大きさと全周で変えるファイル (L3) | 0.8KB |  |
+| | 　2.30. 覚える値 (L17) | 0.1KB | localStorage のキーは bundle-editor.leftWidth・rightWid… |
+| | 　4.70. 全周とプレビューの口 (L21) | 1.1KB | EquirectThumb: planeGeometries・createPlaneMaterial… |
+| | 　5.53. 全周の流れ (L30) | 0.5KB | 1. 今の地点が変わる: 読み込みを中断し、型を要約から決めて空にする。 |
+| [detailed-design.md](detailed-design.md) | (全体) | 7.4KB | feature: bundle-editor |
+| | 本文の分割(目次) (L13) | 6.9KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 27.2KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.4KB |  |
@@ -251,17 +256,17 @@
 | | 　2.3. roundtrip の表示 (L172) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
 | | 　2.4. 終了コード・表示の作法 (L179) | 1.1KB | 終了コード | 意味 | |
 | | 　2.5. export の表示 (L192) | 0.7KB | 変えたパノラマの数と段ごとの変えたタイルの数、変えたノードの数・切り取った点の数・塗った点の数、PL… |
-| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 49.0KB | 1 つのウィンドウに次の 6 つの領域を置く。上のバーの下を左・中央・右の 3 列に分け、どの列も下… |
-| | 　2.6. 画面の構成 (L3) | 3.3KB |  |
+| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 49.4KB | 1 つのウィンドウに次の 6 つの領域を置く。上のバーの下を左・中央・右の 3 列に分け、どの列も下… |
+| | 　2.6. 画面の構成 (L3) | 3.4KB |  |
 | | 　2.7. 上のバー (L36) | 4.9KB | 操作 | 振る舞い | |
 | | 　2.9. パノラマ表示 (L67) | 2.0KB | 立つ位置と向き: 地点の cam_head の位置と四元数をサイト座標へ移したもの(§3.3)に、カ… |
 | | 　2.10. 点群表示 (L80) | 16.7KB | 全データセットの点群を、データセットごとに site_transform を当ててサイト座標の 1 … |
 | | 　2.11. ロケーションマーカー (L202) | 5.4KB | 形: 地点の footprint の位置(サイト座標)に、床に沿った半径 0.25 m の円盤を描く… |
 | | 　2.12. 表示の切り替えと地点の移動 (L244) | 3.5KB | パノラマ表示と点群表示が入れ替わるのは、上のバーの「パノラマ / 点群」だけとする。地点の移動の入口… |
 | | 　2.13. 2D 地図 (L271) | 8.8KB | 表示中の階名と表示中の階: 表示中の階名はフロアセレクタで選んだ階名(§2.7.1)。「全階」のとき… |
-| | 　2.14. 状態の欄 (L311) | 0.8KB | 行 | 出すもの | |
-| | 　2.15. プロジェクトファイルの操作 (L321) | 2.5KB | プロジェクトは「無し(bundle を開いていない)」「新規(ファイルがまだ無い)」「開いている(フ… |
-| | 　2.16. 表示文言と辞書 (L337) | 0.7KB | 表示は日本語だけで、文言はすべて辞書のキーで引く。辞書はアプリのレンダラの公開資材に i18n/ja… |
+| | 　2.14. 状態の欄 (L311) | 1.0KB | 行 | 出すもの | |
+| | 　2.15. プロジェクトファイルの操作 (L326) | 2.5KB | プロジェクトは「無し(bundle を開いていない)」「新規(ファイルがまだ無い)」「開いている(フ… |
+| | 　2.16. 表示文言と辞書 (L342) | 0.7KB | 表示は日本語だけで、文言はすべて辞書のキーで引く。辞書はアプリのレンダラの公開資材に i18n/ja… |
 | [functional-design/03-core.md](functional-design/03-core.md) | (全体) | 36.1KB | サーバは持たない。この章は core(ライブラリ)の機能を述べる。core の公開 API は、bu… |
 | | 3. サーバサイド機能設計 (L3) | 0.3KB |  |
 | | 　3.1. zip の読み書き (L7) | 1.4KB | 読み: yauzl で中央ディレクトリを読み、エントリを中央ディレクトリ上の位置で識別する(同名のエ… |
@@ -324,8 +329,8 @@
 | | 　4.25. 非破壊とオフライン(編集) (L243) | 1.1KB | 元 bundle を開くのは、読み取りプロセス・マスクのヘルパー・書き出しの CLI で、どれも c… |
 | | 　4.26. 試験の流し方(編集) (L250) | 2.7KB | 単体試験(vitest): 画面を持たない判定を試す。編集の操作と履歴(操作ごとの前後・取り消しと未… |
 | | 　4.27. Node の実行ファイル (L257) | 2.8KB | マスクのヘルパーと書き出しの CLI を起こす Node の実行ファイルは、メインが起動時に 1 度… |
-| [functional-design/07-pano-equirect.md](functional-design/07-pano-equirect.md) | (全体) | 10.9KB | パノラマ表示の中で、見回す通常の表示(§2.9)と、今のパノラマの全周を 1 枚の平面に広げる正距円… |
-| | 　2.28. パノラマの正距円筒の表示 (L3) | 7.5KB |  |
+| [functional-design/07-pano-equirect.md](functional-design/07-pano-equirect.md) | (全体) | 11.0KB | パノラマ表示の中で、見回す通常の表示(§2.9)と、今のパノラマの全周を 1 枚の平面に広げる正距円… |
+| | 　2.28. パノラマの正距円筒の表示 (L3) | 7.6KB |  |
 | | 　4.28. 正距円筒の表示の描き方 (L52) | 3.1KB | 正距円筒の表示は、平面を正射影のカメラで見る別のシーンとして描き、通常の表示の透視のシーンとは同じ描… |
 | [functional-design/08-cloud-dataset-visibility.md](functional-design/08-cloud-dataset-visibility.md) | (全体) | 2.5KB | 点群表示で、データセットごとに点群を出す・消す。 |
 | [functional-design/09-dataset-list.md](functional-design/09-dataset-list.md) | (全体) | 3.3KB | 左の列を上下 2 つの枠に分け、上にデータセットの一覧、下に選んだデータセットのパノラマの一覧を出す… |
@@ -337,8 +342,9 @@
 | [functional-design/13-map-rotate.md](functional-design/13-map-rotate.md) | (全体) | 3.6KB | 2D 地図(§2.13)を画面の中で回して見る機能。見やすくするための表示だけで、プロジェクトファイ… |
 | [functional-design/15-marker-occlusion.md](functional-design/15-marker-occlusion.md) | (全体) | 1.9KB | 点群表示のロケーションマーカー(§2.11)を点群で隠すかを選び、どちらでも床の点に埋もれないよう少… |
 | [functional-design/16-view-background.md](functional-design/16-view-background.md) | (全体) | 2.5KB | 点群と地図を見やすくするため、点群表示と 2D 地図の背景の色を別々に選ぶ。パノラマ表示の背景は対象… |
-| [functional-design.md](functional-design.md) | (全体) | 3.7KB | feature: bundle-editor |
-| | 本文の分割(目次) (L11) | 3.4KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [functional-design/17-panel-layout.md](functional-design/17-panel-layout.md) | (全体) | 2.3KB | 作業に合わせて左右の列の幅と枠の高さを変えられるようにし、左の列の下に今の地点の全周を出す。 |
+| [functional-design.md](functional-design.md) | (全体) | 3.9KB | feature: bundle-editor |
+| | 本文の分割(目次) (L11) | 3.5KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 14.3KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 1. 目的・背景 (L3) | 0.0KB |  |
 | | 　1.1. 目的 (L5) | 0.6KB |  |
@@ -348,7 +354,7 @@
 | | 　2.2. 後続タスクで追記するもの (L31) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L35) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
 | | 3. 機能要件 (L42) | 10.9KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 32.9KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 33.6KB | REQ-15 デスクトップアプリの器 |
 | [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 25.5KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.5KB |  |
 | | 5. 受入基準 (L17) | 19.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
@@ -474,6 +480,7 @@
 | [test-unit/app-map-rotate.yml](test-unit/app-map-rotate.yml) | 定義 | 11 | UT-1700 〜 UT-1710 |
 | [test-unit/app-marker-occlusion.yml](test-unit/app-marker-occlusion.yml) | 定義 | 7 | UT-1640 〜 UT-1646 |
 | [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 36 | UT-680 〜 UT-W219 |
+| [test-unit/app-panel-layout.yml](test-unit/app-panel-layout.yml) | 定義 | 13 | UT-1780 〜 UT-1792 |
 | [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 43 | UT-850 〜 UT-W311 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 33 | UT-490 〜 UT-513 |

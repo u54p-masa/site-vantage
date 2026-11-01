@@ -14,8 +14,9 @@ describe('UT-1017 左の列は上の枠・境目・下の枠の格子で、境�
     };
     const order = [at('<be-dataset-list #datasets class="datasets" />'), at('data-testid="left-splitter"'), at('<be-panorama-list class="panos" [dataset]="datasets.chosen()" />')];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(tagWith(src, '<div class="left"'.slice(1))).toContain('[style.grid-template-rows]="leftRows()"');
-    expect(tagWith(src, 'data-testid="left-splitter"')).toContain('(pointerdown)="startListSplit($event, left)"');
+    expect(tagWith(src, '<div class="left"'.slice(1))).toContain('[style.grid-template-rows]="thumbRows()"');
+    expect(tagWith(src, '<div class="upper"'.slice(1))).toContain('[style.grid-template-rows]="leftRows()"');
+    expect(tagWith(src, 'data-testid="left-splitter"')).toContain('(pointerdown)="startListSplit($event, upper)"');
     expect(src).toContain(':host(.orbit-open) .top, :host(.orbit-open) .left,');
     expect(src).not.toMatch(/\.list[ ,{]/);
   });

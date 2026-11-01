@@ -123,6 +123,9 @@
     "rotateRight": "右へ 15°",
     "rotateReset": "北を上に戻す"
   },
+  "panoThumb": {
+    "empty": "パノラマを選ぶとここに全周を出します"
+  },
   "status": {
     "bundle": "bundle",
     "bundleValue": "{fileName}・{sizeMb} MB・データセット {datasets}・パノラマ {panoramas}",

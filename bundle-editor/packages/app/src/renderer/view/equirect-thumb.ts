@@ -1,0 +1,165 @@
+// 左の列の下のパノラマの全周(機能設計 §2.6.1・詳細設計 §4.70)。ビューとは別の描画面で、区画の平面(pano-plane.ts)を経度 −180°〜+180° × 緯度 −90°〜+90° の
+// 2:1 に収めて描く。タイルは元の段の控えと、プレビューの差し替えを区画ごとに別に持ち、プレビューを外すと控えへ戻す(読み直さない)。
+import { Group, LinearFilter, Mesh, NoColorSpace, OrthographicCamera, Scene, Texture, type ShaderMaterial, type WebGLRenderer } from 'three';
+import { LEVEL_COUNT, REGION_COUNT, type PanoFormat } from '../../shared/pano-geometry.ts';
+import { createPlaneMaterial, planeGeometries, setPlaneTexture } from './pano-plane.ts';
+import { PLANE_BACKGROUND } from './equirect-view.ts';
+
+/** 全周の幅と 1 タイルの幅の比(正距円筒は 8 列。キューブは面 4 枚で一周し、1 面が 2 列)。 */
+const TILES_AROUND = 8;
+
+/**
+ * 描画面の物理 px の幅に見合う段。最下段のタイルの幅 bottomTile から段ごとに倍になるとして、全周の幅が足りる最も浅い段を返す。
+ * 最上段は読まない(1 地点で約 400 MB になるため。機能設計 §4.28)。
+ */
+export function thumbLevel(widthPx: number, bottomTile: number, levelCount: number = LEVEL_COUNT): number {
+  const deepest = Math.max(0, levelCount - 2);
+  if (bottomTile <= 0) return 0;
+  for (let level = 0; level < deepest; level++) {
+    if (bottomTile * 2 ** level * TILES_AROUND >= widthPx) return level;
+  }
+  return deepest;
+}
+
+/** プレビューのタイルの番号(段をまたいだ通し)→ 区画(最上段の外は −1)。 */
+export function previewRegion(format: PanoFormat, index: number, levelCount: number = LEVEL_COUNT): number {
+  const count = REGION_COUNT[format];
+  const region = index - (levelCount - 1) * count;
+  return region >= 0 && region < count ? region : -1;
+}
+
+/** 箱の中に 2:1 で収めた大きさ(px。小数は切り捨て)。 */
+export function fitTwoToOne(width: number, height: number): { readonly width: number; readonly height: number } {
+  const w = Math.max(0, Math.min(width, height * 2));
+  return { width: Math.floor(w), height: Math.floor(w / 2) };
+}
+
+interface Tile {
+  readonly texture: Texture;
+  readonly bitmap: ImageBitmap;
+}
+
+function tileOf(bitmap: ImageBitmap): Tile {
+  const texture = new Texture(bitmap);
+  texture.flipY = false;
+  texture.colorSpace = NoColorSpace;
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return { texture, bitmap };
+}
+
+function release(tile: Tile | undefined): void {
+  tile?.texture.dispose();
+  tile?.bitmap.close();
+}
+
+export class EquirectThumb {
+  readonly #renderer: WebGLRenderer;
+  readonly #scene = new Scene();
+  readonly #camera = new OrthographicCamera(-180, 180, 90, -90, 0.1, 100);
+  readonly #group = new Group();
+  #format: PanoFormat | null = null;
+  #materials: ShaderMaterial[] = [];
+  readonly #base = new Map<number, Tile>();
+  readonly #preview = new Map<number, Tile>();
+
+  constructor(renderer: WebGLRenderer) {
+    this.#renderer = renderer;
+    this.#renderer.setClearColor(PLANE_BACKGROUND, 1);
+    this.#scene.add(this.#group);
+    this.#camera.position.set(0, 0, 10);
+    this.#camera.lookAt(0, 0, 0);
+  }
+
+  /** 型を決めて空にする(地点が変わるたび。null は何も描かない)。 */
+  reset(format: PanoFormat | null): void {
+    this.#clearTiles();
+    if (format !== this.#format) {
+      this.#group.clear();
+      for (const m of this.#materials) m.dispose();
+      this.#materials = [];
+      this.#format = format;
+      if (format !== null) {
+        planeGeometries(format).forEach((g, m) => {
+          const material = createPlaneMaterial(format, m);
+          const mesh = new Mesh(g, material);
+          mesh.frustumCulled = false;
+          this.#group.add(mesh);
+          this.#materials.push(material);
+        });
+      }
+    } else {
+      // 同じ型なら材質を使い回す(前の地点のテクスチャが残らないよう黒へ戻す)。
+      for (const m of this.#materials) m.uniforms['hasMap']!.value = 0;
+    }
+    this.render();
+  }
+
+  /** 元の段のタイルを貼る(プレビューの差し替えがある区画は控えるだけ)。 */
+  setBase(region: number, bitmap: ImageBitmap): void {
+    const material = this.#materials[region];
+    if (material === undefined) {
+      bitmap.close();
+      return;
+    }
+    const tile = tileOf(bitmap);
+    release(this.#base.get(region));
+    this.#base.set(region, tile);
+    if (!this.#preview.has(region)) setPlaneTexture(material, tile.texture);
+  }
+
+  /** プレビューの差し替えを丸ごと入れ替える(今回に無い区画は控えへ戻す)。 */
+  setPreview(images: readonly { readonly region: number; readonly bitmap: ImageBitmap }[]): void {
+    this.clearPreview(false);
+    for (const { region, bitmap } of images) {
+      const material = this.#materials[region];
+      if (material === undefined) {
+        bitmap.close();
+        continue;
+      }
+      const tile = tileOf(bitmap);
+      this.#preview.set(region, tile);
+      setPlaneTexture(material, tile.texture);
+    }
+    this.render();
+  }
+
+  /** プレビューの差し替えをすべて控えへ戻す。 */
+  clearPreview(draw = true): void {
+    for (const [region, tile] of this.#preview) {
+      release(tile);
+      const material = this.#materials[region];
+      const base = this.#base.get(region);
+      if (material === undefined) continue;
+      if (base !== undefined) setPlaneTexture(material, base.texture);
+      else material.uniforms['hasMap']!.value = 0;
+    }
+    this.#preview.clear();
+    if (draw) this.render();
+  }
+
+  /** 描画面の大きさを合わせる(CSS px)。 */
+  setSize(width: number, height: number): void {
+    this.#renderer.setSize(width, height, false);
+    this.render();
+  }
+
+  render(): void {
+    this.#renderer.render(this.#scene, this.#camera);
+  }
+
+  #clearTiles(): void {
+    for (const t of this.#base.values()) release(t);
+    for (const t of this.#preview.values()) release(t);
+    this.#base.clear();
+    this.#preview.clear();
+  }
+
+  dispose(): void {
+    this.#clearTiles();
+    for (const m of this.#materials) m.dispose();
+    this.#materials = [];
+    this.#renderer.dispose();
+  }
+}

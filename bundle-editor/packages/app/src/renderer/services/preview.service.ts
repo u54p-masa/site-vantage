@@ -18,6 +18,16 @@ export interface PreviewTileSink {
   remove(index: number): void;
 }
 
+/** 左の列の全周への差し替え(詳細設計 §4.70)。 */
+export interface PreviewThumbSink {
+  /** タイルのバイト列を全周の大きさの画像にする。 */
+  decode(tile: MaskPreviewValue['tiles'][number]): Promise<unknown>;
+  /** 地点 pano の差し替えを丸ごと入れ替える。 */
+  apply(pano: string, images: readonly { readonly index: number; readonly image: unknown }[]): void;
+  /** 差し替えを外す。 */
+  clear(): void;
+}
+
 export interface PreviewDeps {
   readonly requests: Pick<MaskRequests, 'preview'>;
   value(): ProjectValue | null;
@@ -35,6 +45,9 @@ export class PreviewService {
   readonly busy = signal(false);
   readonly error = signal<ProtocolError | null>(null);
   #pano: string | null = null;
+  /** 全周が出している地点(点群表示の間はこの地点について求める)。 */
+  #selected: string | null = null;
+  #thumb: PreviewThumbSink | null = null;
   #dragging = false;
   #generation = 0;
   #controller: AbortController | null = null;
@@ -65,7 +78,20 @@ export class PreviewService {
     if (key === this.#pano) return;
     this.#drop();
     this.#pano = key;
-    if (key !== null) this.refresh();
+    if (key !== null || this.#selected !== null) this.refresh();
+  }
+
+  /** 全周が出している地点(移動中は null)。パノラマ表示の間は今の地点と同じなので何もしない。 */
+  setSelected(key: string | null): void {
+    if (key === this.#selected) return;
+    const follows = this.#pano === null;
+    if (follows) this.#drop();
+    this.#selected = key;
+    if (follows && key !== null) this.refresh();
+  }
+
+  setThumbSink(sink: PreviewThumbSink | null): void {
+    this.#thumb = sink;
   }
 
   setDragging(dragging: boolean): void {
@@ -76,7 +102,8 @@ export class PreviewService {
   refresh(): void {
     const value = this.#deps.value();
     const summary = this.#deps.summary();
-    const pano = this.#pano;
+    const main = this.#pano !== null;
+    const pano = this.#pano ?? this.#selected;
     if (!this.enabled() || this.#dragging || this.#state !== 'ready' || pano === null || value === null || summary === null) return;
     this.#controller?.abort();
     const controller = new AbortController();
@@ -92,12 +119,20 @@ export class PreviewService {
     this.#deps.requests.preview(args, controller.signal).then(
       async (result) => {
         if (generation !== this.#generation) return;
-        const images = await Promise.all(result.tiles.map(async (t) => ({ index: t.index, image: await this.#deps.decode(t) })));
-        if (generation !== this.#generation) return;
+        const thumb = this.#thumb;
+        const [images, thumbImages] = await Promise.all([
+          main ? Promise.all(result.tiles.map(async (t) => ({ index: t.index, image: await this.#deps.decode(t) }))) : [],
+          thumb === null ? [] : Promise.all(result.tiles.map(async (t) => ({ index: t.index, image: await thumb.decode(t) }))),
+        ]);
+        if (generation !== this.#generation) {
+          for (const { image } of [...images, ...thumbImages]) (image as { close?: () => void } | null)?.close?.();
+          return;
+        }
         this.#controller = null;
         this.busy.set(false);
         this.error.set(null);
-        this.#apply(images);
+        if (main) this.#apply(images);
+        thumb?.apply(pano, thumbImages);
       },
       (error: unknown) => {
         if (generation !== this.#generation) return;
@@ -114,6 +149,7 @@ export class PreviewService {
   reset(): void {
     this.#drop();
     this.#pano = null;
+    this.#selected = null;
     this.enabled.set(false);
   }
 
@@ -143,5 +179,6 @@ export class PreviewService {
     if (sink !== null) for (const index of this.#replaced) this.#restore(sink, index);
     this.#replaced = new Set();
     this.#sink = null;
+    this.#thumb?.clear();
   }
 }

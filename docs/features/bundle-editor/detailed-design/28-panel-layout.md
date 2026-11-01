@@ -1,0 +1,35 @@
+<!-- detailed-design.md の分割パーツ(左右の列の大きさとパノラマの全周。1. ファイル構成 1.31. / 2. データ 2.30. / 4. プログラム 4.70. / 5. 処理フロー 5.53.)。04-05-app.md が上限に近いため分ける。 -->
+
+### 1.31. 列の大きさと全周で変えるファイル
+
+機能設計 §2.6.1 を受け持つ。
+
+| 層 | ファイル | 役割 |
+|---|---|---|
+| renderer | `app/split-ratio.ts` | 比率・幅の読み書きと挟み方の純関数、`trackSplitDrag` |
+| renderer | `app/app-shell.ts` | 列の幅の signal、左右の境目、全周の枠の境目、今の地点を `PreviewService.setSelected` へ渡す effect |
+| renderer | `app/mask-panel.ts` | 一覧と属性の境目 |
+| renderer | `app/status-panel.ts` | 行の整理と、欄ごと隠す `empty` |
+| renderer | `app/pano-thumb.ts` | `PanoThumb`(段の読み込みと `PreviewThumbSink` の実装) |
+| renderer | `view/equirect-thumb.ts` | `EquirectThumb`(別の描画面への描画)と純関数 |
+| renderer | `services/preview.service.ts` | 全周の地点と差し替え口 |
+
+### 2.30. 覚える値
+
+localStorage のキーは `bundle-editor.leftWidth`・`rightWidth`(px)、`thumbRatio`・`maskListRatio`(比率)。読めない値は既定にする。
+
+### 4.70. 全周とプレビューの口
+
+- `EquirectThumb`: `planeGeometries`・`createPlaneMaterial` をビューと同じ式で使い、WebGL の文脈が別なのでテクスチャは共有しない。区画ごとに元の段(`#base`)と差し替え(`#preview`)を持ち、差し替えを外すと読み直さずに元へ戻す。
+- `thumbLevel(widthPx, bottomTile, levelCount)`: `bottomTile × 2^level × 8 ≥ widthPx` の最も浅い段。上限は最上段の 1 つ手前。
+- `previewRegion(format, index, levelCount)`: 通し番号 → 区画(`index − (levelCount − 1) × 区画数`)。範囲外は −1。
+- `PreviewService`: 求める地点は `#pano ?? #selected`。`#pano` があるときだけ `deps.sink` へ当て、`PreviewThumbSink` には常に渡す。1 回の結果をビュー用と全周用に別々に復号する(`ImageBitmap` は `close` で別々に手放すため)。全周は復号のときに段のタイルの大きさへ縮める。
+- `fitColumns`・`dragColumnWidth`: 機能設計 §2.6.1 の順で列の幅を挟む純関数。
+- 全周の読み込みは優先度 `map` で行う(ビューの読み込みを妨げないため)。
+
+### 5.53. 全周の流れ
+
+1. 今の地点が変わる: 読み込みを中断し、型を要約から決めて空にする。
+2. 最下段から `thumbLevel` の段まで 1 段ずつ読んで貼る。`ResizeObserver` で幅が広がったら続きを読む。
+3. 地点の移動中は `setSelected(null)` で差し替えを外し、求めない。
+4. パノラマ表示から点群表示へ移る: `setPano(null)` がビューの差し替えを戻し、`#selected` について求め直す。

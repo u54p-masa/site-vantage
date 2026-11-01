@@ -25,6 +25,7 @@ updated: 2026-11-01
 | 2. フロントエンド・UI 機能設計のうちパノラマの正距円筒の表示(2.28.) | [07-pano-equirect.md](functional-design/07-pano-equirect.md) |
 | 2. フロントエンド・UI 機能設計のうち点群表示のマーカーの遮蔽と高さ(2.11.4.) | [15-marker-occlusion.md](functional-design/15-marker-occlusion.md) |
 | 2. フロントエンド・UI 機能設計のうち点群表示と 2D 地図の背景色(2.13.4.) | [16-view-background.md](functional-design/16-view-background.md) |
+| 2. フロントエンド・UI 機能設計のうち左右の列の大きさとパノラマの全周(2.6.1.) | [17-panel-layout.md](functional-design/17-panel-layout.md) |
 | 2. フロントエンド・UI 機能設計のうちデータセットごとの点群の表示(2.11.3.) | [08-cloud-dataset-visibility.md](functional-design/08-cloud-dataset-visibility.md) |
 | 2. フロントエンド・UI 機能設計のうち垂直のボリューム(2.29.) | [10-vertical-volume.md](functional-design/10-vertical-volume.md) |
 | 3. サーバサイド機能設計(3.1.〜3.14.) | [03-core.md](functional-design/03-core.md) |

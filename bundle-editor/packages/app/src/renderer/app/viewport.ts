@@ -195,7 +195,7 @@ import { BusyClock } from './busy-clock.ts';
     .tick { position: absolute; font-size: 11px; color: var(--muted); pointer-events: none; white-space: nowrap; text-shadow: 0 1px 2px #000; }
     .tick-lon { transform: translate(-50%, -100%); padding-bottom: 2px; }
     .tick-lat { transform: translate(-100%, -50%); padding-right: 4px; }
-    .plane-readout { position: absolute; left: 8px; bottom: 48px; padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px;
+    .plane-readout { position: absolute; left: 8px; top: 44px; padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px;
       pointer-events: none; white-space: nowrap; font-size: 12px; }
   `,
 })
