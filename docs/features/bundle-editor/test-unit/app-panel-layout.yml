@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(左右の列の大きさとパノラマの全周。UT-1780〜UT-1793)。
+# test-unit.yml の分割パーツ(左右の列の大きさとパノラマの全周。UT-1780〜UT-1795)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: WebGL は使わない。見た目は機能試験が持つ。
 cases:
@@ -170,3 +170,27 @@ cases:
     implemented: true
     input: "原文を読む。"
     expected: "点数の後から設定を @if で囲み、ボタンがあり、既定は開いて開閉を localStorage に覚える。"
+  - id: UT-1794
+    type: blackbox
+    title: "視点の欄は 3 グループで向きを右へ寄せ、視点と道具のボタンはアイコンで出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/view-bar.ts, renderer/app/edit-toolbar.ts"
+    design_ref: "detailed-design.md §1.31"
+    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    implemented: true
+    input: "原文を読む。"
+    expected: "グループが 3 つで向きが右寄せ、アイコンの部品を使い、名前をツールチップに出す。"
+  - id: UT-1795
+    type: blackbox
+    title: "属性の欄の方式はボタンで選び、厚みはスライダで変える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/mask-attributes.ts"
+    design_ref: "detailed-design.md §1.31"
+    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    implemented: true
+    input: "原文と辞書を読む。"
+    expected: "select が無く、選択のボタンの組が 2 つあり、厚みの入力部品が 2 つで、手前 + 奥の下限の検査があり、見出しが「パノラマのマスク」。"

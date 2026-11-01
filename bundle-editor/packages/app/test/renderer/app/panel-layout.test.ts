@@ -91,6 +91,31 @@ describe('panel layout', () => {
     expect(view).toContain("localStorage.setItem(DISPLAY_SETTINGS_KEY, next ? '1' : '0')");
   });
 
+  it('UT-1794 視点の欄は 3 グループで向きを右へ寄せ、視点と道具のボタンはアイコンで名前をツールチップに出す', () => {
+    const bar = read('view-bar.ts');
+    expect(bar.match(/<span class="group/g)).toHaveLength(3);
+    expect(bar.indexOf('cloud-crop')).toBeLessThan(bar.indexOf('cloud-perspective'));
+    expect(bar.indexOf('cloud-ortho')).toBeLessThan(bar.indexOf('group orient'));
+    expect(bar).toContain('.orient { margin-left: auto; }');
+    expect(bar.match(/<be-bar-icon /g)).toHaveLength(4);
+    const tools = read('edit-toolbar.ts');
+    expect(tools).toContain('[attr.title]="i18n.t(t.hint ?? t.key)"');
+    expect(tools).toContain('<be-bar-icon [name]="iconOf(t.tool)" />');
+    expect(tools).not.toContain('{{ i18n.t(t.key) }}');
+  });
+
+  it('UT-1795 属性の欄の方式はボタンを並べて選び、厚みはスライダと数値で変え、手前 + 奥が 0.01 m 未満は拒否する', () => {
+    const attrs = read('mask-attributes.ts');
+    expect(attrs).not.toContain('<select');
+    expect(attrs.match(/class="choices"/g)).toHaveLength(2);
+    for (const side of ['front', 'back']) expect(attrs).toContain(`testId="attr-thickness-${side}"`);
+    expect(attrs).toContain('v + other >= 0.01');
+    expect(attrs).toContain('thicknessStep = 0.01');
+    expect(attrs).toContain('Math.round(Number(text) * 100) / 100');
+    expect(JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')).maskAttr.panorama).toBe('パノラマのマスク');
+    expect(JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')).maskAttr.pointCloud).toBe('点群マスク');
+  });
+
   it('UT-1791 状態の欄は bundle と表示の行を画面に出さず、読み込みは途中だけ、出すものが無ければ欄ごと隠す', () => {
     const status = read('status-panel.ts');
     expect(status).not.toContain("i18n.t('status.bundle')");

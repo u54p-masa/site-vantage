@@ -1,5 +1,5 @@
 // 点群表示の視点の欄と回り込みの行(詳細設計 §1.13・§4.33、機能設計 §2.10.6・§2.10.7)。Viewport の上端の左に重ねる。
-// 視点の欄: クロップ・パースペクティブ / オルソ・向きのボタン(↓ トップ・↑ ボトム・→ サイド・↘ バード)。回り込みの行: ラベル・スライダ(−180〜180・1°)・角度・[OK(確定)]。
+// 視点の欄: クロップ・パースペクティブ / オルソ・向きのボタン(トップ・ボトム・サイド・バード)をアイコンで出し、向きのボタンは右へ寄せる。回り込みの行: ラベル・スライダ(−180〜180・1°)・角度・[OK(確定)]。
 // 行を開いている間は window の capture 段の keydown を orbitRowKeyAction で振り分け(通す・行の中で巡回・Esc で確定して閉じる・止める)、
 // 開いたらスライダにフォーカスを置き、閉じたら開いたボタンへフォーカスを戻す。
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, effect, inject, untracked, viewChild, viewChildren } from '@angular/core';
@@ -7,25 +7,25 @@ import { CloudViewService } from '../services/cloud-view.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import type { CloudProjection } from '../view/cloud-camera.ts';
 import { ORIENT_BUTTONS, orbitRowKeyAction, type OrientButton, type RowFocus } from '../view/cloud-preset.ts';
+import { BarIcon } from './bar-icon.ts';
 import { EditViewRef } from './edit-view-ref.ts';
-
-const ORIENT_ARROW: Readonly<Record<OrientButton, string>> = { top: '↓', bottom: '↑', side: '→', bird: '↘' };
 
 @Component({
   selector: 'be-view-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [BarIcon],
   template: `
     <div class="bar" data-testid="cloud-view-bar">
-      <button type="button" data-testid="cloud-crop" [class.on]="view.crop() !== null" [attr.aria-pressed]="view.crop() !== null" [title]="i18n.t('cloud.view.cropTitle')" (click)="crop()">
-        {{ i18n.t('cloud.view.crop') }}
-      </button>
       <span class="group">
-        <button type="button" data-testid="cloud-perspective" [class.on]="view.projection() === 'perspective'" (click)="projection('perspective')">{{ i18n.t('cloud.view.perspective') }}</button>
-        <button type="button" data-testid="cloud-ortho" [class.on]="view.projection() === 'ortho'" (click)="projection('ortho')">{{ i18n.t('cloud.view.ortho') }}</button>
+        <button type="button" data-testid="cloud-crop" [class.on]="view.crop() !== null" [attr.aria-pressed]="view.crop() !== null" [title]="i18n.t('cloud.view.cropTitle')" [attr.aria-label]="i18n.t('cloud.view.crop')" (click)="crop()"><be-bar-icon name="crop" /></button>
       </span>
       <span class="group">
+        <button type="button" data-testid="cloud-perspective" [class.on]="view.projection() === 'perspective'" [title]="i18n.t('cloud.view.perspective')" [attr.aria-label]="i18n.t('cloud.view.perspective')" (click)="projection('perspective')"><be-bar-icon name="perspective" /></button>
+        <button type="button" data-testid="cloud-ortho" [class.on]="view.projection() === 'ortho'" [title]="i18n.t('cloud.view.ortho')" [attr.aria-label]="i18n.t('cloud.view.ortho')" (click)="projection('ortho')"><be-bar-icon name="ortho" /></button>
+      </span>
+      <span class="group orient">
         @for (b of buttons; track b) {
-          <button #orientButton type="button" [attr.data-testid]="'cloud-orient-' + b" [title]="i18n.t('cloud.view.' + b + 'Title')" (click)="orient(b)">{{ arrows[b] }} {{ i18n.t('cloud.view.' + b) }}</button>
+          <button #orientButton type="button" [attr.data-testid]="'cloud-orient-' + b" [title]="i18n.t('cloud.view.' + b + 'Title')" [attr.aria-label]="i18n.t('cloud.view.' + b)" (click)="orient(b)"><be-bar-icon [name]="b" /></button>
         }
       </span>
     </div>
@@ -42,15 +42,17 @@ const ORIENT_ARROW: Readonly<Record<OrientButton, string>> = { top: '↓', botto
     }
   `,
   styles: `
-    :host { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100% - 16px); }
+    :host { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
     /* 狭いビューではグループの切れ目で折り返し、ボタンの文字は折らない(機能設計 §2.10.10)。 */
-    .bar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 6px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; }
-    .group { display: flex; flex-wrap: wrap; gap: 0; }
-    .bar button { white-space: nowrap; }
+    .bar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; width: 100%; }
+    /* グループごとに地を敷き、グループの間のビューの操作は通す。 */
+    .group { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; pointer-events: auto; }
+    .orient { margin-left: auto; }
+    .bar button { display: inline-flex; padding: 3px 5px; }
     .group button + button { margin-left: -1px; }
     button.on { background: var(--accent); color: #fff; }
     /* 回り込みの行は AppShell の覆い(z-index 50)より上に置く。祖先は重ね合わせ文脈を作らない(詳細設計 §4.33)。 */
-    .row { position: relative; z-index: 60; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 6px 12px; background: #f4f5f7; color: #222;
+    .row { pointer-events: auto; position: relative; z-index: 60; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 6px 12px; background: #f4f5f7; color: #222;
       border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
     .label { font-weight: bold; }
     .slider { display: flex; flex-direction: column; }
@@ -65,7 +67,6 @@ export class ViewBar {
   protected readonly view = inject(CloudViewService);
   readonly #ref = inject(EditViewRef);
   protected readonly buttons = ORIENT_BUTTONS;
-  protected readonly arrows = ORIENT_ARROW;
   private readonly slider = viewChild<ElementRef<HTMLInputElement>>('slider');
   private readonly ok = viewChild<ElementRef<HTMLButtonElement>>('ok');
   private readonly orientButtons = viewChildren<ElementRef<HTMLButtonElement>>('orientButton');

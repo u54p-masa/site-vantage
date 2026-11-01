@@ -6,10 +6,21 @@ import { EditStore, type EditTool } from '../services/edit-store.service.ts';
 import { ExportSession, nodeShortText } from '../services/export-session.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
+import { BarIcon, type BarIconName } from './bar-icon.ts';
 import { PreviewService } from '../services/preview.service.ts';
 import { CloudPreviewService } from '../services/cloud-preview.service.ts';
 import { CloudProcessSettings } from './cloud-process-settings.ts';
 import { PanoBlurSettings } from './pano-blur-settings.ts';
+
+/** 道具のアイコン。 */
+const TOOL_ICON: Partial<Record<EditTool, BarIconName>> = {
+  select: 'select',
+  volumeRect: 'volumeRect',
+  volumeVertical: 'volumeVertical',
+  volumeFree: 'volumeFree',
+  maskRect: 'maskRect',
+  maskPolygon: 'maskPolygon',
+};
 
 /** 表示ごとの道具の列。hint はツールチップの辞書のキー(機能設計 §2.30.1)。 */
 const TOOLS: Record<'pano' | 'cloud', readonly { readonly tool: EditTool; readonly key: string; readonly hint?: string }[]> = {
@@ -41,7 +52,7 @@ const NOTICE_KEYS = {
 @Component({
   selector: 'be-edit-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanoBlurSettings, CloudProcessSettings],
+  imports: [PanoBlurSettings, CloudProcessSettings, BarIcon],
   host: { '[style.max-width.px]': 'layout()?.maxWidth ?? null', '[style.bottom.px]': 'layout()?.bottom ?? null' },
   template: `
     @if (notice(); as n) {
@@ -49,26 +60,22 @@ const NOTICE_KEYS = {
     }
     <div class="bar">
       @for (t of tools(); track t.tool) {
-        <button [attr.data-testid]="'tool-' + t.tool" [attr.title]="t.hint === undefined ? null : i18n.t(t.hint)" [class.active]="edit.tool() === t.tool" [disabled]="edit.readOnly() && t.tool !== 'select'" (click)="edit.setTool(t.tool)">
-          {{ i18n.t(t.key) }}
+        <button [attr.data-testid]="'tool-' + t.tool" [attr.title]="i18n.t(t.hint ?? t.key)" [attr.aria-label]="i18n.t(t.key)" [class.active]="edit.tool() === t.tool" [disabled]="edit.readOnly() && t.tool !== 'select'" (click)="edit.setTool(t.tool)">
+          <be-bar-icon [name]="iconOf(t.tool)" />
         </button>
       }
       <span class="sep"></span>
       @if (nav.mode() === 'cloud') {
-        <label><input type="checkbox" data-testid="toggle-highlight" [checked]="edit.highlight()" (change)="edit.highlight.set(!edit.highlight())" />{{ i18n.t('edit.highlight') }}</label>
+        <button type="button" data-testid="toggle-highlight" [class.active]="edit.highlight()" [attr.aria-pressed]="edit.highlight()" (click)="edit.highlight.set(!edit.highlight())">{{ i18n.t('edit.highlight') }}</button>
         <span class="sep"></span>
-        <label [title]="previewDisabled() ? previewHint() : ''">
-          <input type="checkbox" data-testid="toggle-cloud-preview" [disabled]="previewDisabled()" [checked]="cloudPreview.enabled()" (change)="cloudPreview.setEnabled(!cloudPreview.enabled())" />{{ i18n.t('edit.cloudPreview') }}
-        </label>
+        <button type="button" data-testid="toggle-cloud-preview" [title]="previewDisabled() ? previewHint() : ''" [disabled]="previewDisabled()" [class.active]="cloudPreview.enabled()" [attr.aria-pressed]="cloudPreview.enabled()" (click)="cloudPreview.setEnabled(!cloudPreview.enabled())">{{ i18n.t('edit.cloudPreview') }}</button>
         @if (cloudPreview.busy()) {
           <span class="spin" data-testid="cloud-preview-busy-spin" aria-hidden="true"></span>
         }
         <span class="sep"></span>
         <be-cloud-process-settings />
       } @else {
-        <label [title]="previewDisabled() ? previewHint() : ''">
-          <input type="checkbox" data-testid="toggle-preview" [disabled]="previewDisabled()" [checked]="edit.preview()" (change)="edit.preview.set(!edit.preview())" />{{ i18n.t('edit.preview') }}
-        </label>
+        <button type="button" data-testid="toggle-preview" [title]="previewDisabled() ? previewHint() : ''" [disabled]="previewDisabled()" [class.active]="edit.preview()" [attr.aria-pressed]="edit.preview()" (click)="edit.preview.set(!edit.preview())">{{ i18n.t('edit.preview') }}</button>
         @if (preview.busy()) {
           <span class="spin" data-testid="preview-busy-spin" aria-hidden="true"></span>
         }
@@ -96,6 +103,11 @@ export class EditToolbar {
   protected readonly edit = inject(EditStore);
   readonly #export = inject(ExportSession);
   protected readonly preview = inject(PreviewService);
+
+  protected iconOf(tool: EditTool): BarIconName {
+    return TOOL_ICON[tool] ?? 'select';
+  }
+
   protected readonly cloudPreview = inject(CloudPreviewService);
   protected readonly tools = computed(() => TOOLS[this.nav.mode()]);
   /** 右下の段・点群の設定の表示(view-corner)と重ならない幅と下端からの位置(toolbarLayout)。null は制限なし。 */

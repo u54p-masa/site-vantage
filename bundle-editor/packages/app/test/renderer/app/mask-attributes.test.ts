@@ -44,8 +44,8 @@ describe('UT-913 属性の欄はパノラマへの処理 4 つと点群への処
     const { c } = make();
     expect(c.panoramaChoices()).toEqual(['gaussian', 'mosaic', 'fill', 'none']);
     expect(c.processes).toEqual(['cut', 'blur', 'mosaic', 'fill']);
-    expect(tagWith(src, 'data-testid="attr-panorama"')).toContain('(change)="setPanorama(mask, { method: $any($event.target).value })"');
-    expect(tagWith(src, 'data-testid="attr-point-cloud"')).toContain('(change)="setPointCloud(s.mask, { method: $any($event.target).value })"');
+    expect(tagWith(src, `[attr.data-testid]="'attr-panorama-' + m"`)).toContain('(click)="setPanorama(mask, { method: m })"');
+    expect(tagWith(src, `[attr.data-testid]="'attr-point-cloud-' + m"`)).toContain('(click)="setPointCloud(s.mask, { method: m })"');
     const branch = (open: string, fill: string, strength: string, color: string): void => {
       const a = src.indexOf(open);
       const b = src.indexOf(fill);
@@ -90,7 +90,7 @@ describe('UT-913 属性の欄はパノラマへの処理 4 つと点群への処
     const { w, c } = make();
     w.edit.readOnly.set(true);
     expect(c.ro()).toBe(true);
-    for (const attr of ['data-testid="attr-panorama"', 'data-testid="attr-point-cloud"', 'data-testid="attr-pano-fill-color"', 'data-testid="attr-cloud-fill-color"']) {
+    for (const attr of [`[attr.data-testid]="'attr-panorama-' + m"`, `[attr.data-testid]="'attr-point-cloud-' + m"`, 'data-testid="attr-pano-fill-color"', 'data-testid="attr-cloud-fill-color"']) {
       expect(tagWith(src, attr)).toContain('[disabled]="ro()"');
     }
     for (const attr of ['testId="attr-pano-strength"', 'testId="attr-cloud-strength"']) expect(tagWith(src, attr)).toContain('[disabled]="ro()"');
@@ -153,12 +153,13 @@ describe('UT-1209 道具の行・属性の欄・一覧の印の原文と、辞�
     const tools = [...cloud.matchAll(/tool: '(\w+)'/g)].map((m) => m[1]);
     expect(tools).toEqual(['select', 'volumeRect', 'volumeVertical', 'volumeFree']);
     expect(cloud).toContain("{ tool: 'volumeVertical', key: 'edit.toolVolumeVertical', hint: 'edit.toolVolumeVerticalHint' }");
-    expect(tagWith(toolbar, "[attr.data-testid]=\"'tool-' + t.tool\"")).toContain('[attr.title]="t.hint === undefined ? null : i18n.t(t.hint)"');
+    expect(tagWith(toolbar, "[attr.data-testid]=\"'tool-' + t.tool\"")).toContain('[attr.title]="i18n.t(t.hint ?? t.key)"');
     const attrs = source('mask-attributes.ts');
-    for (const id of ['attr-orientation', 'attr-thickness-front', 'attr-thickness-back']) expect(attrs).toContain(`data-testid="${id}"`);
+    expect(attrs).toContain('data-testid="attr-orientation"');
+    for (const id of ['attr-thickness-front', 'attr-thickness-back']) expect(attrs).toContain(`testId="${id}"`);
     const elseAt = attrs.indexOf('} @else {', attrs.indexOf('@if (hasThickness(s.mask)) {'));
     expect(elseAt).toBeGreaterThan(0);
-    expect(attrs.indexOf('data-testid="attr-thickness-back"')).toBeLessThan(elseAt);
+    expect(attrs.indexOf('testId="attr-thickness-back"')).toBeLessThan(elseAt);
     expect(attrs.indexOf('data-testid="attr-z-bottom"')).toBeGreaterThan(elseAt);
     expect(attrs.indexOf('data-testid="attr-z-top"')).toBeGreaterThan(elseAt);
     const list = source('mask-list-panel.ts');
@@ -186,17 +187,14 @@ describe('UT-1209 道具の行・属性の欄・一覧の印の原文と、辞�
   });
 });
 
-describe('UT-1210 属性の欄は垂直で向き「垂直」と手前・奥の厚みを出し、確定で thicknessToAttrs の値を渡し、受け付けなければ元に戻す', () => {
+describe('UT-1210 属性の欄は垂直で向き「垂直」と手前・奥の厚みを出し、確定で thicknessToAttrs の値を渡し、1 cm に丸め、手前 + 奥が下限未満は拒否する', () => {
   interface VerticalExposed {
     orientationText(volume: Volume): string;
     hasThickness(volume: Volume): boolean;
     thickness(volume: Volume, which: 'front' | 'back'): number;
-    commitThickness(event: Event, volume: Volume, which: 'front' | 'back'): void;
+    setThickness(value: number, volume: Volume, which: 'front' | 'back'): void;
+    thicknessParse(volume: Volume, which: 'front' | 'back'): (text: string) => number | null;
   }
-  const blurEvent = (value: string): { event: Event; input: { value: string } } => {
-    const input = { value };
-    return { event: { target: input } as unknown as Event, input };
-  };
 
   it('UT-1210 1〜4', () => {
     const w = world({ ...v0(), volumes: [V1, withoutOrientation({ ...V1, id: 'H', name: 'H', zBottom: 0, zTop: 1 })] });
@@ -209,12 +207,10 @@ describe('UT-1210 属性の欄は垂直で向き「垂直」と手前・奥の�
     const vol = (id: string): Volume => w.value().volumes.find((v) => v.id === id)!;
     w.edit.select('V1');
     expect([c.orientationText(vol('V1')), c.hasThickness(vol('V1')), c.thickness(vol('V1'), 'front'), c.thickness(vol('V1'), 'back')]).toEqual(['垂直', true, 0.125, 0.25]);
-    const b = blurEvent('0.3');
-    c.commitThickness(b.event, vol('V1'), 'back');
+    c.setThickness(0.3, vol('V1'), 'back');
     expect(vol('V1').zBottom).toBe(-0.3);
-    const d = blurEvent('-0.3');
-    c.commitThickness(d.event, vol('V1'), 'front');
-    expect([vol('V1').zTop, d.input.value]).toEqual([0.125, '0.125']);
+    const front = c.thicknessParse(vol('V1'), 'front');
+    expect(['-0.3', '-0.29', '0.126', 'x', ''].map(front)).toEqual([null, -0.29, 0.13, null, null]);
     w.edit.select('H');
     expect([c.orientationText(vol('H')), c.hasThickness(vol('H'))]).toEqual(['水平', false]);
   });

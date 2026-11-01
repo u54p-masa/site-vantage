@@ -63,12 +63,14 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
           }
         </div>
         @if (hasThickness(s.mask)) {
-          <label>{{ i18n.t('maskAttr.thicknessFront') }}
-            <input data-testid="attr-thickness-front" type="number" step="0.001" [value]="thickness(s.mask, 'front')" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitThickness($event, s.mask, 'front')" />
-          </label>
-          <label>{{ i18n.t('maskAttr.thicknessBack') }}
-            <input data-testid="attr-thickness-back" type="number" step="0.001" [value]="thickness(s.mask, 'back')" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitThickness($event, s.mask, 'back')" />
-          </label>
+          <div class="field">
+            <span>{{ i18n.t('maskAttr.thicknessFront') }}</span>
+            <be-strength-input testId="attr-thickness-front" [value]="thickness(s.mask, 'front')" [min]="thicknessMin" [max]="thicknessMax" [step]="thicknessStep" [parse]="thicknessParse(s.mask, 'front')" [sliderWidth]="140" [disabled]="ro()" (committed)="setThickness($event, s.mask, 'front')" />
+          </div>
+          <div class="field">
+            <span>{{ i18n.t('maskAttr.thicknessBack') }}</span>
+            <be-strength-input testId="attr-thickness-back" [value]="thickness(s.mask, 'back')" [min]="thicknessMin" [max]="thicknessMax" [step]="thicknessStep" [parse]="thicknessParse(s.mask, 'back')" [sliderWidth]="140" [disabled]="ro()" (committed)="setThickness($event, s.mask, 'back')" />
+          </div>
         } @else {
           <label>{{ i18n.t('maskAttr.zBottom') }}
             <input data-testid="attr-z-bottom" type="number" step="0.001" [value]="s.mask.zBottom" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitHeight($event, s.mask, 'zBottom')" />
@@ -79,13 +81,14 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
         }
         <ng-container [ngTemplateOutlet]="panoProcess" [ngTemplateOutletContext]="{ $implicit: s.mask }" />
         @if (cloud(); as c) {
-          <label>{{ i18n.t('maskAttr.pointCloud') }}
-            <select data-testid="attr-point-cloud" [disabled]="ro()" (change)="setPointCloud(s.mask, { method: $any($event.target).value })">
+          <div class="field">
+            <span>{{ i18n.t('maskAttr.pointCloud') }}</span>
+            <div class="choices" role="group" data-testid="attr-point-cloud">
               @for (m of processes; track m) {
-                <option [value]="m" [selected]="c.method === m">{{ i18n.t('maskList.pointCloud.' + m) }}</option>
+                <button type="button" [attr.data-testid]="'attr-point-cloud-' + m" [class.active]="c.method === m" [attr.aria-pressed]="c.method === m" [disabled]="ro()" (click)="setPointCloud(s.mask, { method: m })">{{ i18n.t('maskList.pointCloud.' + m) }}</button>
               }
-            </select>
-          </label>
+            </div>
+          </div>
           <div class="row value" data-testid="attr-point-cloud-value">
             @if (c.method === 'blur' || c.method === 'mosaic') {
               <be-strength-input
@@ -147,13 +150,14 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
     }
     <ng-template #panoProcess let-mask>
       @if (pano(); as p) {
-        <label>{{ i18n.t('maskAttr.panorama') }}
-          <select data-testid="attr-panorama" [disabled]="ro()" (change)="setPanorama(mask, { method: $any($event.target).value })">
+        <div class="field">
+          <span>{{ i18n.t('maskAttr.panorama') }}</span>
+          <div class="choices" role="group" data-testid="attr-panorama">
             @for (m of panoramaChoices(); track m) {
-              <option [value]="m" [selected]="p.method === m">{{ i18n.t('maskList.panorama.' + m) }}</option>
+              <button type="button" [attr.data-testid]="'attr-panorama-' + m" [class.active]="p.method === m" [attr.aria-pressed]="p.method === m" [disabled]="ro()" (click)="setPanorama(mask, { method: m })">{{ i18n.t('maskList.panorama.' + m) }}</button>
             }
-          </select>
-        </label>
+          </div>
+        </div>
         <div class="row value" data-testid="attr-panorama-value">
           @if (p.method === 'gaussian' || p.method === 'mosaic') {
             <be-strength-input
@@ -198,6 +202,10 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
     :host { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); overflow: auto; }
     label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
     .row { display: flex; gap: 6px; align-items: center; }
+    .field { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
+    .choices { display: flex; flex-wrap: wrap; }
+    .choices button + button { margin-left: -1px; }
+    .choices button.active { background: var(--accent); color: #fff; }
     .value { min-height: 22px; }
     .label { color: var(--muted); }
     .muted { color: var(--muted); }
@@ -221,6 +229,10 @@ export class MaskAttributes {
   protected readonly degStep = STRENGTH_DEG_STEP;
   protected readonly parseDeg = parseStrengthDeg;
   protected readonly parseCm = parseStrengthCm;
+  /** 厚みのスライダの範囲(m)。範囲の外の値は数値の入力で入れられる。 */
+  protected readonly thicknessMin = -0.5;
+  protected readonly thicknessMax = 1.5;
+  protected readonly thicknessStep = 0.01;
   /** 色を選ぶ枠の持ち主(パノラマと点群で 1 つずつ)。 */
   protected readonly panoOwner = {};
   protected readonly cloudOwner = {};
@@ -370,11 +382,17 @@ export class MaskAttributes {
   }
 
   /** 厚みの確定: thicknessToAttrs の値を setAttrs に渡し、手前 + 奥が 0.01 m に満たない値は受け付けず元に戻す。 */
-  protected commitThickness(event: Event, volume: Volume, which: 'front' | 'back'): void {
-    const input = event.target as HTMLInputElement;
-    const current = this.thickness(volume, which);
-    const value = Number(input.value);
-    if (!Number.isFinite(value) || value === current || !this.edit.setAttrs(volume.id, thicknessToAttrs(which, value))) input.value = String(current);
+  /** 厚みの入力の検査: 1 cm 単位に丸める。数でない値と、手前 + 奥が 0.01 m に満たない値は拒否する(入力の表示は元に戻る)。 */
+  protected thicknessParse(volume: Volume, which: 'front' | 'back'): (text: string) => number | null {
+    const other = this.thickness(volume, which === 'front' ? 'back' : 'front');
+    return (text) => {
+      const v = text.trim() === '' ? NaN : Math.round(Number(text) * 100) / 100;
+      return Number.isFinite(v) && v + other >= 0.01 ? v : null;
+    };
+  }
+
+  protected setThickness(value: number, volume: Volume, which: 'front' | 'back'): void {
+    if (value !== this.thickness(volume, which)) this.edit.setAttrs(volume.id, thicknessToAttrs(which, value));
   }
 
   /** 上面 − 底面が 0.01 m に満たない値は受け付けず元に戻す。 */

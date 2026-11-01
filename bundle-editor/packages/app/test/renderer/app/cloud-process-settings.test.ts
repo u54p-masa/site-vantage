@@ -91,8 +91,8 @@ describe('UT-1077 点群表示の道具の行に点群のプレビューの切�
     const cloud = toolbar.slice(start, toolbar.indexOf('} @else {', start));
     const pano = toolbar.slice(toolbar.indexOf('} @else {', start), toolbar.indexOf('styles:'));
     const toggle = tagWith(toolbar, 'data-testid="toggle-cloud-preview"');
-    expect(toggle).toContain('[checked]="cloudPreview.enabled()"');
-    expect(toggle).toContain('(change)="cloudPreview.setEnabled(!cloudPreview.enabled())"');
+    expect(toggle).toContain('[class.active]="cloudPreview.enabled()"');
+    expect(toggle).toContain('(click)="cloudPreview.setEnabled(!cloudPreview.enabled())"');
     expect(toggle).toContain('[disabled]="previewDisabled()"');
     expect(cloud).toContain("{{ i18n.t('edit.cloudPreview') }}");
     expect(cloud).toContain('data-testid="cloud-preview-busy-spin"');
