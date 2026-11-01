@@ -134,13 +134,13 @@ import { BusyClock } from './busy-clock.ts';
           <button data-testid="cloud-quality-more" [attr.aria-expanded]="qualityOpen()" (click)="qualityOpen.set(!qualityOpen())">{{ i18n.t('cloud.qualityMore') }}</button>
           @if (qualityOpen()) {
             <div class="quality" data-testid="cloud-quality-panel">
-              <label>{{ i18n.t('cloud.qualityRange') }}
+              <label><span class="name">{{ i18n.t('cloud.qualityRange') }}</span>
                 <be-strength-input testId="cloud-quality-range" [value]="settings.range()" [min]="qualityRange.min" [max]="qualityRange.max" [step]="qualityRange.step" [parse]="parseRange" (committed)="settings.setRange($event)" />
               </label>
-              <label>{{ i18n.t('cloud.qualityDepth') }}
+              <label><span class="name">{{ i18n.t('cloud.qualityDepth') }}</span>
                 <be-strength-input testId="cloud-quality-depth" [value]="settings.maxDepth()" [min]="qualityDepth.min" [max]="qualityDepth.max" [step]="qualityDepth.step" [parse]="parseDepth" (committed)="settings.setMaxDepth($event)" />
               </label>
-              <label>{{ i18n.t('cloud.qualityMinNode') }}
+              <label><span class="name">{{ i18n.t('cloud.qualityMinNode') }}</span>
                 <be-strength-input testId="cloud-quality-min-node" [value]="settings.minNodePixels()" [min]="qualityMinNode.min" [max]="qualityMinNode.max" [step]="qualityMinNode.step" [parse]="parseMinNode" (committed)="settings.setMinNodePixels($event)" />
               </label>
             </div>
@@ -158,7 +158,10 @@ import { BusyClock } from './busy-clock.ts';
     .app-version { color: var(--muted); font-size: 11px; }
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; max-width: calc(100% - 16px); }
-    .quality { flex-basis: 100%; display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    /* その他の設定の 3 組(機能設計 §2.10.10)。幅があれば 3 列、足りなければ 1 列で、2 列と 1 列の混在にしない。組の中は名前の幅をそろえ、入らなければ名前の下へ入力を回す。 */
+    .quality { flex-basis: 100%; display: flex; gap: 2px 10px; flex-wrap: wrap; }
+    .quality label { flex: 1 1 calc((494px - 100%) * 999); min-width: 158px; display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; }
+    .quality .name { flex: 0 0 10.5em; }
     /* 狭いビューでは欄ごと折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
     .corner > * { white-space: nowrap; }
     .badge { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;

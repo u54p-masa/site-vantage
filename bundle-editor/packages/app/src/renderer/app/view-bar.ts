@@ -42,13 +42,15 @@ const ORIENT_ARROW: Readonly<Record<OrientButton, string>> = { top: '↓', botto
     }
   `,
   styles: `
-    :host { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-    .bar { display: flex; gap: 8px; align-items: center; padding: 4px 6px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; }
-    .group { display: flex; gap: 0; }
+    :host { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100% - 16px); }
+    /* 狭いビューではグループの切れ目で折り返し、ボタンの文字は折らない(機能設計 §2.10.10)。 */
+    .bar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 6px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; }
+    .group { display: flex; flex-wrap: wrap; gap: 0; }
+    .bar button { white-space: nowrap; }
     .group button + button { margin-left: -1px; }
     button.on { background: var(--accent); color: #fff; }
     /* 回り込みの行は AppShell の覆い(z-index 50)より上に置く。祖先は重ね合わせ文脈を作らない(詳細設計 §4.33)。 */
-    .row { position: relative; z-index: 60; display: flex; gap: 12px; align-items: center; padding: 6px 12px; background: #f4f5f7; color: #222;
+    .row { position: relative; z-index: 60; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 6px 12px; background: #f4f5f7; color: #222;
       border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
     .label { font-weight: bold; }
     .slider { display: flex; flex-direction: column; }
