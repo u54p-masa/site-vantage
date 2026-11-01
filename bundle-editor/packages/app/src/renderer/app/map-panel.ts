@@ -1,13 +1,13 @@
 // 2D 地図(機能設計 §2.13・詳細設計 §4.24・§4.62・§5.16)。表示中の階は FloorService の displayFloors で、地図に階の切り替えは置かない。
 // 素材は表示中の階ごとにサイト地図(maps-<階>.nvr。諦めていなければ)、無ければその階に置く占有図、どちらも無ければマーカーと階の輪郭だけ。
 // ボリュームは EditStore の値(ドラッグ中は今の形に差し替え)と選択から、表示中の階と重なるものを重ねる(詳細設計 §4.58)。
-// 右ドラッグとボタンで回す。角度は MapModel が持つ表示だけの値で、プロジェクトにも編集の取り消しにも入れない(詳細設計 §4.64・§5.48)。
+// 右ドラッグと右上の羅針盤のドラッグで回す。角度は MapModel が持つ表示だけの値で、プロジェクトにも編集の取り消しにも入れない(詳細設計 §4.64・§5.48)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { floorLabel, floorRangeOf } from '../../shared/floors.ts';
 import { APP_WARNING_CODES } from '../../shared/protocol.ts';
 import { parseQuadtree, type QuadNode } from '../../shared/site-map.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
-import { MAP_ROTATE_STEP_DEG, MapModel, hitMarker, type MapBounds, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta } from '../map/map-model.ts';
+import { MapModel, hitMarker, type MapBounds, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta } from '../map/map-model.ts';
 import { MapRenderer, type MapFloorLayer, type SiteTileDraw } from '../map/map-renderer.ts';
 import { mapVolumeFigures, type MapVolumeFigure } from '../map/map-volumes.ts';
 import { EditStore } from '../services/edit-store.service.ts';
@@ -45,11 +45,15 @@ const CLICK_SLOP_PX = 4;
       @if (session.summary() === null) {
         <div class="empty">{{ i18n.t('map.empty') }}</div>
       } @else {
-        <div class="rotate">
-          <button type="button" data-testid="map-rotate-left" (click)="rotateLeft()">{{ i18n.t('map.rotateLeft') }}</button>
-          <button type="button" data-testid="map-rotate-right" (click)="rotateRight()">{{ i18n.t('map.rotateRight') }}</button>
-          <button type="button" data-testid="map-rotate-reset" (click)="resetRotation()">{{ i18n.t('map.rotateReset') }}</button>
-        </div>
+        <button type="button" class="compass" data-testid="map-compass" [title]="i18n.t('map.compass')" [attr.aria-label]="i18n.t('map.compass')" (pointerdown)="compassDown($event)" (pointermove)="compassMove($event)" (pointerup)="compassUp()">
+          <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+            <circle cx="20" cy="20" r="18" />
+            <g [attr.transform]="'rotate(' + rotation() + ' 20 20)'">
+              <path class="north" d="M20 5 25 20H15Z" />
+              <path class="south" d="M20 35 25 20H15Z" />
+            </g>
+          </svg>
+        </button>
         <be-background-color-button class="background" testId="map-background" [color]="background.map()" [defaultColor]="mapBackgroundDefault" (changed)="background.setMap($event)" />
       }
     </div>
@@ -61,8 +65,10 @@ const CLICK_SLOP_PX = 4;
     .body { position: relative; flex: 1; min-height: 0; }
     canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
-    .rotate { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; }
-    .rotate button { padding: 1px 6px; white-space: nowrap; }
+    .compass { position: absolute; top: 6px; right: 6px; display: flex; padding: 0; background: none; border: 0; border-radius: 50%; cursor: grab; touch-action: none; }
+    .compass circle { fill: rgba(30, 31, 34, 0.85); stroke: var(--line); }
+    .compass .north { fill: #e5534b; }
+    .compass .south { fill: #c9ccd1; }
     .background { position: absolute; left: 4px; bottom: 4px; }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
   `,
@@ -179,17 +185,36 @@ export class MapPanel implements OnDestroy {
     });
   }
 
-  protected rotateLeft(): void {
-    this.#model.rotateBy(-MAP_ROTATE_STEP_DEG);
+  /** 羅針盤の針の角度(度)。 */
+  protected readonly rotation = signal(0);
+  /** 羅針盤のドラッグ(直前の位置と移動の合計)。 */
+  #compass: { x: number; y: number; moved: number } | null = null;
+
+  protected compassDown(e: PointerEvent): void {
+    this.#compass = { x: e.clientX, y: e.clientY, moved: 0 };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+
+  /** 羅針盤の中心の周りの角度の変化だけ地図を回す(クリックの範囲を超えてから。地図の右ドラッグと同じ)。 */
+  protected compassMove(e: PointerEvent): void {
+    const c = this.#compass;
+    if (c === null) return;
+    const moved = c.moved + Math.hypot(e.clientX - c.x, e.clientY - c.y);
+    if (moved <= CLICK_SLOP_PX) {
+      this.#compass = { ...c, moved };
+      return;
+    }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.#model.rotateBy(rotationDelta(r.left + r.width / 2, r.top + r.height / 2, c.x, c.y, e.clientX, e.clientY));
+    this.#compass = { x: e.clientX, y: e.clientY, moved };
     this.#redraw();
   }
 
-  protected rotateRight(): void {
-    this.#model.rotateBy(MAP_ROTATE_STEP_DEG);
-    this.#redraw();
-  }
-
-  protected resetRotation(): void {
+  /** 動かさずに離したら北を上に戻す。 */
+  protected compassUp(): void {
+    const c = this.#compass;
+    this.#compass = null;
+    if (c === null || c.moved > CLICK_SLOP_PX) return;
     this.#model.setRotation(0);
     this.#redraw();
   }
@@ -319,6 +344,7 @@ export class MapPanel implements OnDestroy {
   }
 
   #redraw(): void {
+    this.rotation.set(this.#model.rotationDeg);
     if (this.#renderer === null) return;
     const summary = this.session.summary();
     const site = this.#siteTargets();

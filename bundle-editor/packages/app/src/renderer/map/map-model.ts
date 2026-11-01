@@ -131,8 +131,6 @@ export interface MapImageInfo {
   readonly placement: Affine;
 }
 
-/** ボタン 1 回で回す角度(度)。 */
-export const MAP_ROTATE_STEP_DEG = 15;
 /** 右ドラッグで角度を読まない、中心からの距離(px)。 */
 export const ROTATE_DEAD_RADIUS_PX = 8;
 

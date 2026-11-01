@@ -93,7 +93,7 @@ describe('UT-764 フロアセレクタと点の大きさの語は topBar と clo
     const has = (ns: string, key: string) => typeof dict[ns]?.[key] === 'string' && dict[ns]?.[key] !== '';
     expect([has('topBar', 'floor'), has('topBar', 'allFloors'), has('cloud', 'sizeFixed'), has('cloud', 'sizeAdaptive')]).toEqual([true, true, true, true]);
     expect([has('appError', 'SITE_MAP_MISMATCH'), has('appWarning', 'SITE_MAP_INFO_UNREADABLE'), has('appWarning', 'SITE_MAP_UNREADABLE')]).toEqual([true, true, true]);
-    expect(new Set(Object.keys(dict['map'] ?? {}))).toEqual(new Set(['title', 'empty', 'rotateLeft', 'rotateRight', 'rotateReset']));
+    expect(new Set(Object.keys(dict['map'] ?? {}))).toEqual(new Set(['title', 'empty', 'compass']));
   });
 });
 

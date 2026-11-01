@@ -87,7 +87,7 @@ describe('UT-1769 点群の欄と地図の隅に見本のボタンを置き、�
     const src = read('app/map-panel.ts');
     const tag = tagWith(src, 'testId="map-background"');
     for (const piece of ['class="background"', '[color]="background.map()"', '[defaultColor]="mapBackgroundDefault"', '(changed)="background.setMap($event)"']) expect(tag).toContain(piece);
-    expect(src).toContain('.rotate { position: absolute; top: 4px; right: 4px;');
+    expect(src).toContain('.compass { position: absolute; top: 6px; right: 6px;');
     expect(src).toContain('.background { position: absolute; left: 4px; bottom: 4px; }');
   });
 

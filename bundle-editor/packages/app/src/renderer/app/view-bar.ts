@@ -90,8 +90,8 @@ import { EditViewRef } from './edit-view-ref.ts';
     .floors { flex-wrap: nowrap; gap: 6px; align-items: center; min-width: 0; color: var(--muted); white-space: nowrap; }
     .floors select { min-width: 0; max-width: 100%; color: var(--text); }
     button.on { background: var(--accent); color: #fff; }
-    /* 回り込みの行は AppShell の覆い(z-index 50)より上に置く。祖先は重ね合わせ文脈を作らない(詳細設計 §4.33)。 */
-    .row { pointer-events: auto; position: relative; z-index: 60; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 6px 12px; background: #f4f5f7; color: #222;
+    /* 回り込みの行は向きのボタンの下へ右寄せし、AppShell の覆い(z-index 50)より上に置く。祖先は重ね合わせ文脈を作らない(詳細設計 §4.33)。 */
+    .row { pointer-events: auto; align-self: flex-end; position: relative; z-index: 60; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 6px 12px; background: #f4f5f7; color: #222;
       border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
     .label { font-weight: bold; }
     .slider { display: flex; flex-direction: column; }

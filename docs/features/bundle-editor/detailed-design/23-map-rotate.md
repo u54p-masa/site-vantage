@@ -8,8 +8,8 @@
 |---|---|---|
 | renderer | `map/map-model.ts` | 角度の値・変換・`pan`・`fit`・`rotationDelta` |
 | renderer | `map/map-renderer.ts` | 扇の向きに角度を足す |
-| renderer | `app/map-panel.ts` | 右ドラッグ・3 つのボタン・`contextmenu` の抑止 |
-| renderer | `i18n/ja.json` | `map.rotateLeft`・`map.rotateRight`・`map.rotateReset` |
+| renderer | `app/map-panel.ts` | 右ドラッグ・羅針盤・`contextmenu` の抑止 |
+| renderer | `i18n/ja.json` | `map.compass` |
 
 `map/site-map-plan.ts`・`map/site-map-layer.ts`・`map/map-volumes.ts` は変えない。`visibleTargets` は `screenCorners` の 4 隅を受けて −orientation だけ回した外接の矩形で交わりを見るので、4 隅が回れば読み落としが無い(§4.24)。
 
@@ -18,7 +18,6 @@
 | 名前 | 型 | 値 |
 |---|---|---|
 | `MapModel.rotationDeg` | number(読み取りだけ) | 0 以上 360 未満。画面の上から見て時計回りが正 |
-| `MAP_ROTATE_STEP_DEG` | 定数 | 15(ボタン 1 回の角度) |
 | `ROTATE_DEAD_RADIUS_PX` | 定数 | 8(中心からこの距離以内では右ドラッグの角度を読まない) |
 | `CLICK_SLOP_PX` | 定数(`map-panel.ts`) | 4(クリックとドラッグの境。移動の合計がこれ以下ならクリック) |
 
@@ -43,7 +42,7 @@
 
 - `rotationDelta(cx, cy, fromX, fromY, toX, toY)`(純粋): 中心から見た 2 つのベクトルの符号付きの角(度。(−180, 180]。画面の y が下向きなので時計回りが正)を `atan2(外積, 内積)` で返す。どちらかのベクトルの長さが `ROTATE_DEAD_RADIUS_PX` 以下なら 0。
 - `MapRenderer` の扇: 画面の中心の角を (`rotationDeg` − `fan.heading`) 度にする。開き・半径は変えない。円・輪・番号は `toScreen` の位置に画面の形で描くので変えない。ボリュームの帯の太さの `pxPerM` は `hypot(view.a, view.b)` で、角度によらず s になる。
-- `MapPanel` のボタン: `data-testid` は `map-rotate-left`・`map-rotate-right`・`map-rotate-reset`。`.body` の右上に絶対位置で置き、`session.summary()` が null の間は出さない。押すと `rotateLeft`・`rotateRight`・`resetRotation` が `rotateBy(∓MAP_ROTATE_STEP_DEG)` か `setRotation(0)` のあと `#redraw` する。`fit` は呼ばない。
+- `MapPanel` の羅針盤: `data-testid` は `map-compass`。`.body` の右上に絶対位置で置き、`session.summary()` が null の間は出さない。針は `rotationDeg` だけ回す。ドラッグは羅針盤の中心の周りの `rotationDelta` だけ `rotateBy` し、`CLICK_SLOP_PX` 以内で離すと `setRotation(0)` する。
 - `MapPanel` の `contextmenu`: canvas で `preventDefault` する(`CloudNavigator` と同じ。右ドラッグで既定のメニューを出さない)。
 
 ### 5.48. 右ドラッグの流れ

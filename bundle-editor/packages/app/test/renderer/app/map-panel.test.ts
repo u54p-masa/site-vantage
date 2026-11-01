@@ -305,8 +305,16 @@ describe('回転の操作', () => {
       const [ux, uy] = path.at(-1)!;
       pointer('pointerup', ux, uy, button);
     };
-    const buttons = h.panel as unknown as { rotateLeft(): void; rotateRight(): void; resetRotation(): void };
-    return { ...h, m, moveTo, pointer, drag, buttons };
+    // 羅針盤は (0,0)〜(40,40) に置いたものとして押す。
+    const target = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 40, height: 40 }), setPointerCapture: () => undefined };
+    const compass = h.panel as unknown as { compassDown(e: unknown): void; compassMove(e: unknown): void; compassUp(): void; rotation(): number };
+    const dial = (path: readonly (readonly [number, number])[]) => {
+      const event = ([clientX, clientY]: readonly [number, number]) => ({ clientX, clientY, pointerId: 1, currentTarget: target });
+      compass.compassDown(event(path[0]!));
+      for (const p of path.slice(1)) compass.compassMove(event(p));
+      compass.compassUp();
+    };
+    return { ...h, m, moveTo, pointer, drag, dial, compass };
   };
 
   describe('UT-1708 右ドラッグは中心の周りに回し、4 px 以内なら回さずクリックになり、ドラッグの直後にクリックが誤発火しない。左・中のドラッグは移動のまま', () => {
@@ -353,20 +361,20 @@ describe('回転の操作', () => {
     });
   });
 
-  describe('UT-1709 ボタンは 15° ずつ回して北へ戻し、中心・倍率と全部が入る大きさの取り直しに触らない。開き直しで 0° に戻り、編集の値を変えない', () => {
-    it('UT-1709 a〜c ボタン', async () => {
+  describe('UT-1709 羅針盤のドラッグは自由な角度で回し、クリックで北へ戻し、中心・倍率と全部が入る大きさの取り直しに触らない。開き直しで 0° に戻り、編集の値を変えない', () => {
+    it('UT-1709 a〜c 羅針盤', async () => {
       const h = await setup();
       const fits = h.fit.mock.calls.length;
       const value = h.edit.value();
       const selection = h.edit.selection();
-      const seen: number[] = [];
-      for (const press of [h.buttons.rotateRight, h.buttons.rotateRight, h.buttons.rotateLeft, h.buttons.rotateLeft, h.buttons.rotateLeft]) {
-        press.call(h.buttons);
-        seen.push(h.m.rotationDeg);
-      }
-      expect(seen).toEqual([15, 30, 15, 0, 345]);
-      h.buttons.resetRotation();
+      h.dial([[40, 20], [34, 34], [20, 40]]);
+      expect(h.m.rotationDeg).toBeCloseTo(90);
+      expect(h.compass.rotation()).toBeCloseTo(90);
+      h.dial([[20, 40], [34, 34]]);
+      expect(h.m.rotationDeg).toBeCloseTo(45);
+      h.dial([[30, 30], [31, 31]]);
       expect(h.m.rotationDeg).toBe(0);
+      expect(h.compass.rotation()).toBe(0);
       await settle();
       expect([h.m.centerX, h.m.centerY, h.m.scale]).toEqual([0, 0, 1]);
       expect(h.fit.mock.calls.length).toBe(fits);
@@ -377,14 +385,14 @@ describe('回転の操作', () => {
     });
     it('UT-1709 d 新しい要約を受けると 0°', async () => {
       const h = await setup();
-      h.buttons.rotateRight();
+      h.m.rotateBy(15);
       h.summary.set(summaryOf([], PANOS()));
       await settle();
       expect(h.m.rotationDeg).toBe(0);
     });
     it('UT-1709 e 表示中の階名を替えても角度を保ち、fit を 1 回', async () => {
       const h = await setup([pano('a', 0, 0), pano('c', 1, 10)], [floor('1F', 0, 3), floor('2F', 3, 6)]);
-      h.buttons.rotateRight();
+      h.m.rotateBy(15);
       const fits = h.fit.mock.calls.length;
       h.floors.select('2F');
       await settle();
@@ -393,12 +401,12 @@ describe('回転の操作', () => {
     });
   });
 
-  describe('UT-1710 ボタンの testid と辞書の文言がそろう', () => {
+  describe('UT-1710 羅針盤の testid と辞書の文言がそろう', () => {
     it('UT-1710 testid と文言', () => {
       const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/map-panel.ts'), 'utf8');
-      expect(new Set([...src.matchAll(/data-testid="(map-rotate-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-rotate-left', 'map-rotate-right', 'map-rotate-reset']));
+      expect(new Set([...src.matchAll(/data-testid="(map-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-canvas', 'map-compass']));
       const ja = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as { map: Record<string, string> };
-      expect([...src.matchAll(/i18n\.t\('map\.(rotate\w+)'\)/g)].map((m) => ja.map[m[1]!])).toEqual(['左へ 15°', '右へ 15°', '北を上に戻す']);
+      expect(ja.map['compass']).toBe('ドラッグで地図を回す。クリックで北を上に戻す');
     });
   });
 });

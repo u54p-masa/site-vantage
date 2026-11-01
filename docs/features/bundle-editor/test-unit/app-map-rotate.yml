@@ -144,7 +144,7 @@ cases:
       6. g は既定の動きを止める。
   - id: UT-1709
     type: blackbox
-    title: "MapPanel のボタンは 15° ずつ回して北へ戻し、中心・倍率と全部が入る大きさの取り直しに触らない。開き直しで 0° に戻り、編集の値を変えない"
+    title: "MapPanel の羅針盤はドラッグで自由な角度で回し、クリックで北へ戻し、中心・倍率と全部が入る大きさの取り直しに触らない。開き直しで 0° に戻り、編集の値を変えない"
     origin: agent
     status: active
     priority: high
@@ -155,14 +155,14 @@ cases:
     input: |-
       a. 右・右・左・左・左の順に押して角度を読む。b. 北を上に戻す。c. 押す前後の中心・scale・fit の回数・編集の値と選択の同一性を比べ、MapPanel の原文の #edit の口の集合を読む。d. 回して新しい要約を受ける。e. 回して表示中の階名を替える。
     expected: |-
-      1. a は [15, 30, 15, 0, 345] と完全一致する。
+      1. a は羅針盤のドラッグの角度(90°、続けて 45°)に一致し、クリックで 0 になる。
       2. b は 0。
       3. c は中心・scale・fit の回数・値・選択が変わらず、#edit の口の集合が {value, selection, drag} と完全一致する。
       4. d は 0。
       5. e は角度を保ち、fit を 1 回呼ぶ。
   - id: UT-1710
     type: blackbox
-    title: "ボタンの testid と辞書の文言がそろう"
+    title: "羅針盤の testid と辞書の文言がそろう"
     origin: agent
     status: active
     priority: normal
@@ -171,7 +171,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
     implemented: true
     input: |-
-      map-panel.ts の原文の data-testid="map-rotate-*" の集合と i18n.t('map.rotate*') の集合、ja.json の map の値を読む。
+      map-panel.ts の原文の data-testid="map-*" の集合と ja.json の map.compass を読む。
     expected: |-
-      1. testid が map-rotate-left・map-rotate-right・map-rotate-reset と完全一致する。
-      2. 辞書の値が「左へ 15°」「右へ 15°」「北を上に戻す」と完全一致する。
+      1. testid が map-canvas・map-compass と完全一致する。
+      2. 辞書の値が「ドラッグで地図を回す。クリックで北を上に戻す」と一致する。

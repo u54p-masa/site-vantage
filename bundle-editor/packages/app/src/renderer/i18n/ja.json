@@ -124,9 +124,7 @@
   "map": {
     "title": "2D 地図",
     "empty": "地図はありません",
-    "rotateLeft": "左へ 15°",
-    "rotateRight": "右へ 15°",
-    "rotateReset": "北を上に戻す"
+    "compass": "ドラッグで地図を回す。クリックで北を上に戻す"
   },
   "panoThumb": {
     "empty": "パノラマを選ぶとここに全周を出します"
