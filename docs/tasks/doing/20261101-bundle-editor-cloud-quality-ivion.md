@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — 点群の表示の粒度を IVION にそろえ、preset と詳細度(段の上限)・範囲・最小ノードサイズを調整できるようにする
 feature: bundle-editor
 target: bundle-editor/packages/app(renderer/view/lod-selector.ts・cloud-view.ts・view-controller.ts、services/cloud-settings.service.ts、点群の設定の画面)
-status: todo
+status: doing
 created: 2026-11-01
 issue: "2026-11-01 のユーザー指示「点群をどの粒度まで表示するかはIVIONと同じように調整して。またそもそも点群の表示粒度の最大を調整できるようにして」"
 interactive: false
