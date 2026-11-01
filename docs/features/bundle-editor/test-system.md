@@ -237,5 +237,5 @@ updated: 2026-11-02
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-01(a5e920abb・devcontainer、GPU は RTX 4090): CLI の ST-1・2・3・4・8・O1・P1 と GPU の ST-P9・P19 が pass、ST-P20 が fail(エッジ ON の p95 50〜67 ms)。ほか新規 27 件(ST-55〜81・O17)は script が無く未実施、前回 pass 約 70 件は再実施せず。
+- 最終実施: 2026-11-02(ビルド済み dist・devcontainer、GPU は RTX 4090、他の実行者が GPU の試験を並走): 新設 ST-101〜113・P21〜P24 のうち pass 9(ST-101・102・108・109・110・111・112・P21・P23)・fail 1(ST-113 の範囲外入力が丸め込まれる)・blocked 8(ST-103〜107・P22・P24・O18。足場なし・負荷・Windows 実機)、今回直したケースの再実施で ST-64 が fail(消したデータセットの点を拾う)、足場が今の画面に合わず blocked になった旧ケース多数(common_causes[32]〜[34])。結果は pass 103・fail 2・blocked 40・untested 3
 - 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)(記録は結果ファイルの meta.last_run)
