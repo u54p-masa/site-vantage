@@ -135,28 +135,28 @@
 | | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L196) | 0.0KB |  |
 | | 　5.28. 組み立ての流れ (L198) | 3.4KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
 | | 　5.29. 単体試験の観点(配布物) (L220) | 4.3KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
-| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 31.9KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
+| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 32.9KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
 | | 　1.13. 点群表示のカメラとクロップで足すファイル (L3) | 2.8KB |  |
 | | 　2.16. 点群表示のカメラとクロップの状態 (L36) | 3.5KB | カメラの状態 CloudCamera(cloud-camera.ts)はサイト座標の値だけを持つ不変… |
-| | 　4.32. 点群表示のカメラ(CloudNavigator) (L74) | 8.6KB | CloudNavigator は CloudCamera を 1 つ持ち、点群表示の視点の操作を受け… |
-| | 　4.33. 投影・向きのボタン・回り込み(cloud-preset.ts) (L115) | 3.3KB | 判定 | 約束 | |
-| | 　4.34. クロップ(crop-box.ts・CropLayer) (L133) | 5.0KB | 出す: 箱の中心を位置 + 2 m × 視線の向き、大きさ (10, 10, 3)、回転なしにし、c… |
-| | 　4.35. 押した点とダブルクリック・矢印キーの移動先 (L161) | 2.0KB | 押した点・画面の中央に当たる点は point-pick.ts の同じ関数で取る。パースペクティブは視… |
-| | 　5.30. 点群表示の地点の移動と表示の切り替え (L168) | 3.7KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
-| | 　5.31. 投影・向きのボタン・クロップの操作の流れ (L181) | 1.4KB | 1. 投影の切り替え: オルソへは回転の中心 C を決めて(§4.33)switchProjecti… |
-| | 　5.32. 誤りと境界 (L189) | 0.7KB | 準備が済んだ点群が 1 つも無い・描いているノードが無いと、押した点・画面の中央の点は取れない。その… |
+| | 　4.32. 点群表示のカメラ(CloudNavigator) (L74) | 9.6KB | CloudNavigator は CloudCamera を 1 つ持ち、点群表示の視点の操作を受け… |
+| | 　4.33. 投影・向きのボタン・回り込み(cloud-preset.ts) (L117) | 3.3KB | 判定 | 約束 | |
+| | 　4.34. クロップ(crop-box.ts・CropLayer) (L135) | 5.0KB | 出す: 箱の中心を位置 + 2 m × 視線の向き、大きさ (10, 10, 3)、回転なしにし、c… |
+| | 　4.35. 押した点とダブルクリック・矢印キーの移動先 (L163) | 2.0KB | 押した点・画面の中央に当たる点は point-pick.ts の同じ関数で取る。パースペクティブは視… |
+| | 　5.30. 点群表示の地点の移動と表示の切り替え (L170) | 3.7KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
+| | 　5.31. 投影・向きのボタン・クロップの操作の流れ (L183) | 1.4KB | 1. 投影の切り替え: オルソへは回転の中心 C を決めて(§4.33)switchProjecti… |
+| | 　5.32. 誤りと境界 (L191) | 0.7KB | 準備が済んだ点群が 1 つも無い・描いているノードが無いと、押した点・画面の中央の点は取れない。その… |
 | [detailed-design/11-dataset-style.md](detailed-design/11-dataset-style.md) | (全体) | 14.9KB | 機能設計 §2.8・§2.11.1・§2.11.2・§2.13 の、データセットごとのマーカーの色と… |
 | | 　1.14. データセットの色と番号で足すファイル (L3) | 1.7KB |  |
 | | 　2.17. 色を覚える置き場 (L27) | 1.9KB | 置き場: レンダラの localStorage(オリジン app://bundle-editor)。… |
 | | 　4.36. 色と番号の判定(dataset-style.ts)と DatasetStyleService (L39) | 2.8KB | 純関数(dataset-style.ts): |
 | | 　4.37. 番号の描き方と色を選ぶ枠 (L57) | 5.8KB | 番号(number-labels.ts): |
 | | 　5.33. 色と番号の流れ (L87) | 2.3KB | bundle が開けた: DatasetStyleService が新しい要約で覚えた色を読み、色の… |
-| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 23.3KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
+| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 23.4KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
 | | 　1.15. 正距円筒の表示で足すファイル (L3) | 2.6KB |  |
 | | 　2.18. 正距円筒の表示の状態 (L32) | 4.0KB | 見せ方: |
 | | 　4.38. 平面の純関数(equirect-plane.ts)と区画の範囲 (L60) | 2.9KB | 名前の群 | 受け持ち | |
 | | 　4.39. 平面の描き方(EquirectView・pano-plane.ts・層の共有) (L78) | 5.2KB | シーンとカメラ: |
-| | 　4.40. 入力と 2D マスク(写しの口) (L111) | 2.3KB | ViewController の 2D マスクの経路(カーソルの緯度経度・ハンドルと最初の頂点の画面… |
+| | 　4.40. 入力と 2D マスク(写しの口) (L111) | 2.4KB | ViewController の 2D マスクの経路(カーソルの緯度経度・ハンドルと最初の頂点の画面… |
 | | 　5.34. 見せ方の切り替えと地点の移動 (L121) | 2.7KB | 1. 切り替え(通常 → 正距円筒): 置いている途中の形とドラッグを捨て(EditStore.ca… |
 | | 　5.35. 段の読み込み(段の目標) (L131) | 2.0KB | 段の目標: 通常の表示は最上段(今の流れ)。正距円筒の表示は §4.38 の読む段。 |
 | | 　5.36. 誤りと境界 (L142) | 1.0KB | 表示できない地点: ビューの理由の表示は今のまま(見せ方によらない)。平面の PanoNode が無… |
@@ -513,6 +513,7 @@
 | [test-unit/app-panel-layout.yml](test-unit/app-panel-layout.yml) | 定義 | 16 | UT-1780 〜 UT-1795 |
 | [test-unit/app-pano-depth-occlusion.yml](test-unit/app-pano-depth-occlusion.yml) | 定義 | 9 | UT-1840 〜 UT-1848 |
 | [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 43 | UT-850 〜 UT-W311 |
+| [test-unit/app-pointer-release.yml](test-unit/app-pointer-release.yml) | 定義 | 6 | UT-1950 〜 UT-1955 |
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 33 | UT-490 〜 UT-513 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
