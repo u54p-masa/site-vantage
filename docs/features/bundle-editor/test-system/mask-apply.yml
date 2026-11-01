@@ -105,11 +105,11 @@ cases:
     precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-16/ を作り、VLX サンプルをコピーする。コピーに init を当て、§2.5 の標準形を書き足したものを a.mask.json とする。その写しで、VA・VB と 2D マスクの panorama.method を mosaic にしたものを b.mask.json、同じ 3 つを fill にして VB・VC の pointCloud を {method: fill} にしたもの(どこにも fillColor を書かない)を c.mask.json とする。"
     steps:
       - "a・b・c の各プロジェクトファイルで CLI の export --project を、出力先を作業フォルダ内の別ファイル(out-a・out-b・out-c)にして実行し、レポートを読む。"
-      - "P・P2 の最上段で、VA・VB・M1・M2 の期待範囲(test-system.md §2.7)の内側(縁から 2 画素を除く)の画素を out-b・out-c から読む。out-b はモザイクのマス(機能設計 §3.12 の格子と既定の大きさ)ごとに分ける。"
+      - "P・P2 の最上段で、VA・VB・M1・M2 の期待範囲(test-system.md §2.7)の内側(縁から 2 画素を除く)で、パノラマの深度で見えている画素を out-b・out-c から読む(隠れた画素は設計どおり元のまま残る)。out-b はモザイクのマス(機能設計 §3.12 の格子と既定の大きさ)ごとに分ける。"
       - "照合 P で out-c の VB・VC の中の点の色を読む。"
     expected:
       - "レポートの settings と volumes の VA・VB の panorama の方式が a は gaussian、b は mosaic、c は fill(fillColor #808080)で、変えたパノラマ・タイル・ノードの一覧が 3 つで一致する。"
-      - "out-b で、期待範囲の内側に丸ごと入るマスごとの画素の各色の標準偏差が 4 以下。"
+      - "out-b で、期待範囲の内側に丸ごと入る見えているマスごとの画素の各色の標準偏差が 4 以下のものが 99 % 以上(強い縁の脇のマスは再符号化の雑音で少し超えてよい)。"
       - "out-c で、M1・M2・VA・VB の期待範囲の内側の画素が、各色 128 ± 12 の灰色。レポートの panoramas の塗った色が (128, 128, 128)。"
       - "out-c の VB・VC の中の点の色が灰色(8 ビットで 128。八分木は機能設計 §3.13 の換算の値)で、レポートの VB・VC の点群で塗った色が (128, 128, 128)。"
     cleanup: "作業フォルダ temp/bundle-editor-st/ST-16/ をフォルダごと消す。"
