@@ -10,7 +10,7 @@ updated: 2026-11-01
 
 ## 1. テストケース
 
-**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104〜FT-116)・[`test-functional/package.yml`](test-functional/package.yml)(Windows x64 の配布物。FT-117〜FT-126)・[`test-functional/app-cloud.yml`](test-functional/app-cloud.yml)(点群表示の操作と表示・フロアセレクタ・サイト地図・番号と色・データセットごとの点群。FT-127〜FT-138・FT-163)・[`test-functional/app-pano-list.yml`](test-functional/app-pano-list.yml)(正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧。FT-139〜FT-144)・[`test-functional/app-edit-volume.yml`](test-functional/app-edit-volume.yml)(ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり。FT-145〜FT-155・FT-160)・[`test-functional/mask-per-volume.yml`](test-functional/mask-per-volume.yml)(CLI のボリュームごとの処理・垂直・前の版の読み替え。FT-156〜FT-159)**(このファイルには書かない)。
+**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104〜FT-116)・[`test-functional/package.yml`](test-functional/package.yml)(Windows x64 の配布物。FT-117〜FT-126)・[`test-functional/app-cloud.yml`](test-functional/app-cloud.yml)(点群表示の操作と表示・サイト地図・番号と色・データセットごとの点群。FT-127〜FT-131・FT-133〜FT-138・FT-163〜FT-166)・[`test-functional/app-floor-names.yml`](test-functional/app-floor-names.yml)(フロアセレクタと階名でまとめた表示。FT-132・FT-170〜FT-178)・[`test-functional/app-pano-list.yml`](test-functional/app-pano-list.yml)(正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧。FT-139〜FT-144)・[`test-functional/app-edit-volume.yml`](test-functional/app-edit-volume.yml)(ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり。FT-145〜FT-155・FT-160)・[`test-functional/mask-per-volume.yml`](test-functional/mask-per-volume.yml)(CLI のボリュームごとの処理・垂直・前の版の読み替え。FT-156〜FT-159)**(このファイルには書かない)。
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -139,9 +139,10 @@ updated: 2026-11-01
 - bundle: ファイル名・大きさ(MB。小数点以下の桁はアプリの表示に合わせて丸めて比べる)・データセット数・パノラマ数(info.list の行数の和。hidden を含む)。
 - データセット: `bundle_<serial>.json` の順に、表示名(`dataset.json`。無ければフォルダ名)・パノラマの番号の列(info.list の順)・点群(`cloud/metadata.json`)の有無と `points`・地図(`maps/map.2cm.png` と `.yaml` の両方)の有無。
 - 地点: hidden(`panorama_visibility.json`)・nvr の有無・`footprint`(無ければ `cam_head`)のサイト座標(機能設計書 §3.3 の変換)。
-- 階: `site_model.json` の `FLOOR` のうち `scs_z_min`・`scs_z_max` を両方数で持つものを `scs_z_min` の昇順に並べ、フロアセレクタの選択肢の名前(建物が 2 つ以上なら「建物名 / 階名」)と、各地点の階(機能設計書 §2.7.1 の判定)を求める。
+- 階: `site_model.json` の `FLOOR` のうち `scs_z_min`・`scs_z_max` を両方数で持つものを `scs_z_min` の昇順に並べ、各階の建物名と階名(前後の空白を除く)、選択肢の名前の列(階名ごとに 1 つを、その名の階の `scs_z_min` の最小の昇順に並べる。建物名は付けない)、各地点の階(機能設計書 §2.7.1 の判定)を求める。地点の階の階名を、その地点の階名という。
 - 最初の地点: 一覧の順で最初の、hidden でなく nvr のある地点。
-- 候補 K(p): 地点 p から水平の距離が 10 m 以内で、hidden でなく nvr のある、p 以外の地点の集合(階は問わない。機能設計書 §2.7.1・§2.11)。
+- 候補 KA(p): 地点 p から水平の距離が 10 m 以内で、hidden でなく nvr のある、p 以外の地点の集合(「全階」のときのパノラマ表示のマーカーの候補)。
+- 候補 K(p): KA(p) のうち p と階名が同じ地点の集合(p の階名を選んでいるときのマーカーの候補。機能設計書 §2.7.1・§2.11)。
 
 ### 2.14. マーカーの走査(手順 M・手順 Mm)
 

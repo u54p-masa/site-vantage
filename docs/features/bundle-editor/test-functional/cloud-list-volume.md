@@ -4,6 +4,8 @@
 
 - 要素の指し方(data-testid): データセットの位置 k は上の枠の並び(`bundle_<serial>.json` の順)の 0 始まり。上の枠の行は `dataset-<k>`(選ぶのは `dataset-pick-<k>`、今いる印は `dataset-here-<k>`、点群の目は `dataset-cloud-<k>`、色の見本は `dataset-color-<k>`(属性 `data-color` が今の色)、「#」は `dataset-numbers-<k>`)。下の枠の行は `pano-<k>/<番号>`、見出しは `pano-list-title`、境目は `left-splitter`。中央の列のビューと地図の境目は `center-splitter`。押している状態は `aria-pressed`、薄くしている状態は `getComputedStyle` の `opacity` が 1 未満であることで見る。
 - 点群表示の右下: 点数の表示は `cloud-counts`(「表示 n / 上限 m 点」。n・m は桁の区切りを除いて読む)、点の色 `cloud-color-mode`、エッジの強調 `cloud-edl`、点の大きさ `cloud-point-size-mode`・`cloud-point-size`、上限 `cloud-budget`。視点の欄は `cloud-view-bar`(`cloud-crop`・`cloud-perspective`・`cloud-ortho`・`cloud-orient-top|bottom|side|bird`)、回り込みの行は `cloud-orbit-row`(`cloud-orbit-slider`・`cloud-orbit-angle`・`cloud-orbit-ok`)。
+- 写し T2(建物が 2 つで同じ階名を持つ bundle): `temp/bundle-editor-floor-names/kke-ns-two-buildings.bundle`(M6 から `bundle-editor/tools/make_two_buildings.py`(同じフォルダ)で作る。読むだけで、手順 C でコピーして使う)。建物は 事務所NS(A)と 事務所NS-B(B)で、両方に 9FL・10FL があり、B は A の x + 80 m・z + 7.09 m にある。控えの階のうち建物 A の 9FL の移れる地点の集合を L9A とし、同じく L9B・L10A・L10B とする。4 つのどれかが空なら blocked とする。
+- 式 Φ: 手順 Mm で集めた地点のうち、地図の x が最も離れた 2 地点の控えた位置と `footprint` の xy から作る、サイト座標から地図の canvas の画素への 1 次の式。地の色: 地図の canvas の四隅の画素で最も多い色(3 チャネルとも ±16 を同じ色とする)。
 - 準備を待つ: 点群を押し、`status-loading` から準備の進みが消えるまで待ち、続けて落ち着くのを待つ(上限 180 秒)。
 - 落ち着くのを待つ: 視点を変えた後、n が 2 秒変わらず、2 秒おきに採るビューのスクリーンショットが「変わらない」になるまで待つ(上限 60 秒)。点群表示のスクリーンショットは、ケースが別に示さなければ落ち着いてから採る。ドラッグは動かし終えてから 200 ms 置いて離す(慣性を付けない。機能設計書 §2.10.1)。
 - 手順 U2(覚えた設定を分ける): 手順 L の `args` に `--user-data-dir=<作業フォルダ>/ud` を足す。比率・データセットの色など、アプリが覚える値が前の実行から独立する。同じケースで起動し直すときも同じフォルダを渡す。
