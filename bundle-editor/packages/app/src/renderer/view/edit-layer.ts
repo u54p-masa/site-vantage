@@ -1,6 +1,6 @@
 // 編集の層(詳細設計 §4.27・§4.43・機能設計 §2.17・§2.19・§2.20)。ボリュームの辺・面・ハンドル、パノラマ表示の 2D マスクの輪郭、置いている途中の図形、
 // 回転の案内の円を描く。ボリュームの辺は見える所を実線、点群の裏の所を点線の 2 つで、面は点群の裏の所を捨てて描く。裏かは ViewEngine が渡す
-// 点群の深度(setCloudDepth。cloud-depth.ts)で決め、深度が無い間(パノラマ表示)はどこも裏でない。
+// 点群の深度(setCloudDepth。cloud-depth.ts)で決める。パノラマ表示は ViewController が渡す地点の深度(setPanoDepth。pano-depth.ts)で決め、届くまではどこも裏でない。
 // 置いている途中の図形・ハンドル・案内の円は transparent・depthTest なしで、高い renderOrder で描く。three は不透明の組を透明の組より先に描き
 // (renderOrder は組の中の順だけ)、パノラマの面(PanoNode)は透明の組なので、不透明の線は上から塗られて消えるため。
 // 太い線は examples の LineSegments2 + LineMaterial(太さは px)で描き、resolution は setResolution で描く前に合わせる。
@@ -22,16 +22,18 @@ import {
   Vector2,
   type CanvasTexture,
   type Object3D,
+  type Texture,
 } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
-import { frameOf, fromLocal, rectPolygon, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
+import { frameOf, fromLocal, rectPolygon, resolveExportSettings, rotateByQuat, type Mask2d, type Point2, type Quat, type Vec3, type Volume } from '@bundle-editor/core/geometry';
 import { DRAFT_LOOK, EDIT_COLORS, FRAME_LOOK, GUIDE_LOOK, HANDLE_LOOKS, iconSidePx, VOLUME_LOOK, type PointLook } from '../edit/edit-look.ts';
 import type { PlacedHandle } from '../edit/handles.ts';
 import { latLonDirection, outlineMask2d } from '../edit/pano-mask-raster.ts';
 import { applyCloudDepth, createCloudHideUniforms, FACE_FRAGMENT_SHADER, FACE_VERTEX_SHADER, withCloudHide, type CloudDepth, type DepthOverlay, type HidePart } from './cloud-depth.ts';
 import { iconTexture } from './edit-icons.ts';
+import { applyPanoDepth, createPanoHideUniforms, panoDepthTexture, withLineHidePos, type PanoDepth } from './pano-depth.ts';
 
 export { EDIT_COLORS };
 /** 2D マスクの輪郭を置く半径(背景の球より内側)。 */
@@ -166,6 +168,9 @@ export class EditLayer implements DepthOverlay {
   readonly group = new Group();
   /** 点群の裏の判定の uniform(ボリュームの辺と面の材質で同じ参照を共有する)。 */
   readonly #hide = createCloudHideUniforms();
+  /** 地点の深度の判定の uniform(同じく共有する。詳細設計 §4.72)。 */
+  readonly #panoHide = createPanoHideUniforms(resolveExportSettings({}).occlusion.toleranceM);
+  #panoTexture: Texture | null = null;
   readonly #pxDashes: PxDash[] = [];
   #worldPerPx: (p: Vec3) => number = () => 0;
   readonly #disposables: { dispose(): void }[] = [];
@@ -188,6 +193,23 @@ export class EditLayer implements DepthOverlay {
   /** 点群の深度を受ける(ViewEngine が点群表示で描くたびに呼ぶ。null で判定を切る)。点線の長さもこのとき換算し直す。 */
   setCloudDepth(depth: CloudDepth | null): void {
     applyCloudDepth(this.#hide, depth);
+    this.refreshDashes();
+  }
+
+  /** 地点の深度を受ける(null で判定を切る。前のテクスチャは捨てる)。 */
+  setPanoDepth(depth: PanoDepth | null): void {
+    this.#panoTexture?.dispose();
+    this.#panoTexture = depth === null ? null : panoDepthTexture(depth.image);
+    applyPanoDepth(this.#panoHide, depth, this.#panoTexture);
+  }
+
+  /** 地点の深度と比べる余裕(m。export.occlusion.toleranceM)。 */
+  setPanoTolerance(toleranceM: number): void {
+    this.#panoHide.uPanoTolerance.value = toleranceM;
+  }
+
+  /** 点線の長さを今の 1 px の長さで換算し直す(パノラマ表示は setCloudDepth が呼ばれないので、描く前に呼ぶ)。 */
+  refreshDashes(): void {
     for (const d of this.#pxDashes) setDash(d.material, d.dashPx, d.gapPx, this.#worldPerPx(d.at));
   }
 
@@ -250,7 +272,7 @@ export class EditLayer implements DepthOverlay {
     const faces = new BufferGeometry();
     faces.setAttribute('position', new Float32BufferAttribute(pos, 3));
     const material = new ShaderMaterial({
-      uniforms: { ...this.#hide, uColor: { value: new Color(color) }, uOpacity: { value: VOLUME_LOOK.faceOpacity } },
+      uniforms: { ...this.#hide, ...this.#panoHide, uColor: { value: new Color(color) }, uOpacity: { value: VOLUME_LOOK.faceOpacity } },
       vertexShader: FACE_VERTEX_SHADER,
       fragmentShader: FACE_FRAGMENT_SHADER,
       transparent: true,
@@ -272,7 +294,8 @@ export class EditLayer implements DepthOverlay {
     const dashed = part === 'hidden';
     const material = new LineMaterial({ color, linewidth: width, transparent: true, opacity, depthTest: false, depthWrite: false, dashed });
     material.fragmentShader = withCloudHide(material.fragmentShader, part);
-    Object.assign(material.uniforms, this.#hide);
+    material.vertexShader = withLineHidePos(material.vertexShader);
+    Object.assign(material.uniforms, this.#hide, this.#panoHide);
     material.resolution.copy(this.#resolution);
     if (dashed) {
       const dash: PxDash = { material, at, dashPx: VOLUME_LOOK.dashPx, gapPx: VOLUME_LOOK.gapPx };
@@ -421,6 +444,7 @@ export class EditLayer implements DepthOverlay {
 
   dispose(): void {
     this.#clear();
+    this.setPanoDepth(null);
     for (const t of this.#icons.values()) t.dispose();
     this.#icons.clear();
     this.group.removeFromParent();

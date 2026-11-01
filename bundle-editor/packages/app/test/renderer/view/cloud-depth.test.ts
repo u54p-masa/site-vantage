@@ -141,8 +141,8 @@ describe('UT-947 シェーダの原文: 判定の GLSL は純関数と同じ式�
   it('UT-947 2. LineMaterial の原文へ差し込む: main の前に判定、main の頭に捨てる行。main が無い・2 つは投げる', () => {
     const source = new LineMaterial().fragmentShader;
     for (const [part, discard] of [
-      ['visible', 'if (behindCloud()) discard;'],
-      ['hidden', 'if (!behindCloud()) discard;'],
+      ['visible', 'if (behindVolume()) discard;'],
+      ['hidden', 'if (!behindVolume()) discard;'],
     ] as const) {
       const out = withCloudHide(source, part);
       const main = out.indexOf('void main() {');
@@ -152,7 +152,7 @@ describe('UT-947 シェーダの原文: 判定の GLSL は純関数と同じ式�
     }
     expect(() => withCloudHide('void f() {}', 'visible')).toThrow();
     expect(() => withCloudHide('void main() {}\nvoid main() {}', 'visible')).toThrow();
-    expect(FACE_FRAGMENT_SHADER).toContain('if (behindCloud()) discard;');
+    expect(FACE_FRAGMENT_SHADER).toContain('if (behindVolume()) discard;');
     expect(FACE_FRAGMENT_SHADER).toContain('gl_FragColor = vec4(uColor, uOpacity);');
   });
 });

@@ -172,7 +172,7 @@ function volumeEdges(layer: EditLayer): [number, boolean, number, number, string
     .filter((o): o is LineSegments2 => o instanceof LineSegments2)
     .map((o) => {
       const m = o.material;
-      const part = m.fragmentShader.includes('if (!behindCloud()) discard;') ? 'hidden' : m.fragmentShader.includes('if (behindCloud()) discard;') ? 'visible' : 'none';
+      const part = m.fragmentShader.includes('if (!behindVolume()) discard;') ? 'hidden' : m.fragmentShader.includes('if (behindVolume()) discard;') ? 'visible' : 'none';
       return [m.linewidth, m.dashed, m.opacity, m.color.getHex(), part];
     });
 }
@@ -218,7 +218,7 @@ describe('UT-941 ボリュームの辺は見える所の実線と裏の所の点
       false,
       false,
     ]);
-    expect(m.fragmentShader).toContain('if (behindCloud()) discard;');
+    expect(m.fragmentShader).toContain('if (behindVolume()) discard;');
     for (const o of drawn(layer).filter((x) => x instanceof LineSegments2)) {
       const lm = (o as LineSegments2).material;
       expect([lm.transparent, lm.depthTest, lm.depthWrite]).toEqual([true, false, false]);

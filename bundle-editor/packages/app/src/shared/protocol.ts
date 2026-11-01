@@ -12,6 +12,7 @@ export const OPS = [
   'open',
   'panoLevel',
   'markers',
+  'panoDepth',
   'prefetch',
   'cloudPrepare',
   'cloudNode',
@@ -167,11 +168,21 @@ export interface MaskCheckOutputValue {
 
 type PanoFormatName = 'equirect' | 'cubemap';
 
+/** 地点の深度の 1 枚の画像(詳細設計 §4.72)。values は m(0 は深度なし)で行は上から。キューブは 6 面を横に並べる。 */
+export interface PanoDepthImage {
+  readonly format: PanoFormatName;
+  readonly width: number;
+  readonly height: number;
+  readonly values: Float32Array;
+}
+
 /** op ごとの引数と値。 */
 export interface OpTypes {
   open: { args: { readonly path: string }; value: BundleSummary };
   panoLevel: { args: { readonly pano: string; readonly level: number; readonly regions: readonly number[] | null }; value: readonly PanoTile[] };
   markers: { args: { readonly pano: string }; value: readonly string[] };
+  /** 地点 → 深度の画像(読めなければ null)。 */
+  panoDepth: { args: { readonly pano: string }; value: PanoDepthImage | null };
   prefetch: { args: { readonly panos: readonly string[] }; value: undefined };
   cloudPrepare: { args: { readonly dataset: number }; value: CloudPrepared };
   cloudNode: { args: { readonly dataset: number; readonly node: string }; value: CloudNodeData };

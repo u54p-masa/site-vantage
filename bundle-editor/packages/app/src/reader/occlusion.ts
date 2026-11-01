@@ -1,8 +1,11 @@
 // マーカーの隠れ(詳細設計 §4.21・機能設計 §4.12)。円盤の中心と縁の 4 点(サイト座標の ±x・±y に 0.25 m)を見て、
 // cam_head から点への方向を siteQuaternion の逆回転で局所座標へ移し、深度の画素 s を引く。s が 0 か s ≥ d − 0.3 m なら見えている。
 import type { DepthMap, NvrArchive } from '@bundle-editor/core';
+import type { PanoDepthImage } from '../shared/protocol.ts';
 import {
   pixelOfDirection,
+  regionCell,
+  REGION_COUNT,
   rotateByQuatInverse,
   type PanoFormat,
   type Quat,
@@ -62,6 +65,34 @@ export class DepthLookup {
     }
     // p はこのタイルの大きさで求めたので、画素はいつもタイルの中にある(pixelOfDirection が端で範囲に丸める)。
     return tile.values[p.py * tile.width + p.px]! / 1000;
+  }
+
+  /** 全区画のタイルを 1 枚に並べた画像(詳細設計 §4.72)。大きさの違うタイルは最近傍で広げる。復号できなければ投げる。 */
+  image(): PanoDepthImage {
+    const format = this.#format;
+    const tiles = Array.from({ length: REGION_COUNT[format] }, (_, m) => this.#tile(m));
+    const maxW = Math.max(...tiles.map((t) => t.width));
+    const maxH = Math.max(...tiles.map((t) => t.height));
+    const cube = format === 'cubemap';
+    // キューブは面が正方形になるよう tileH = tileW / 2 にそろえる。
+    const tileW = cube ? Math.max(maxW, maxH * 2) : maxW;
+    const tileH = cube ? tileW / 2 : maxH;
+    const width = cube ? 6 * 2 * tileW : 8 * tileW;
+    const height = 4 * tileH;
+    const values = new Float32Array(width * height);
+    tiles.forEach((tile, m) => {
+      const c = regionCell(format, m);
+      const x0 = (c.face === null ? 0 : c.face * 2 * tileW) + c.col * tileW;
+      const y0 = c.row * tileH;
+      for (let y = 0; y < tileH; y++) {
+        const sy = Math.floor((y * tile.height) / tileH);
+        for (let x = 0; x < tileW; x++) {
+          const sx = Math.floor((x * tile.width) / tileW);
+          values[(y0 + y) * width + x0 + x] = tile.values[sy * tile.width + sx]! / 1000;
+        }
+      }
+    });
+    return { format, width, height, values };
   }
 }
 

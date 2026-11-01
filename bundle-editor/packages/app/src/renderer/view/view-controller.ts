@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { cloudPrepareOrder, floorMarkerPoints, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
 import { LEVEL_COUNT, REGION_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
-import { APP_ERROR_CODES, type PanoTile } from '../../shared/protocol.ts';
+import { APP_ERROR_CODES, type PanoDepthImage, type PanoTile } from '../../shared/protocol.ts';
 import { firstPanorama, type BundleSummary, type SummaryPanorama } from '../../shared/summary.ts';
 import type { BundleSession } from '../services/bundle-session.service.ts';
 import type { CloudSettings } from '../services/cloud-settings.service.ts';
@@ -24,6 +24,7 @@ import type { LodSelector } from './lod-selector.ts';
 import { LookState, attachLookControls } from './look-controls.ts';
 import { MarkerLayer } from './marker-layer.ts';
 import type { LabelSpot, NumberLabelLayer } from './number-label-layer.ts';
+import type { PanoDepth } from './pano-depth.ts';
 import { PanoNode } from './pano-node.ts';
 import { TileScheduler } from './tile-scheduler.ts';
 import type { ViewEngine } from './view-engine.ts';
@@ -47,6 +48,7 @@ import {
   type Point2,
   type Vec3,
   type Volume,
+  resolveExportSettings,
 } from '@bundle-editor/core/geometry';
 import { panoKeyOfTarget, targetOfPanoKey } from '../../shared/edit-keys.ts';
 import {
@@ -225,6 +227,8 @@ export class ViewController {
   readonly #levelSizes = new Map<number, number>();
   #edit: EditViewDeps | null = null;
   #editLayer: EditLayer | null = null;
+  /** 今の地点の深度の控え(§5.55。応答までと点群表示は null)。 */
+  #panoDepth: PanoDepth | null = null;
   #overlayLayer: OverlayLayer | null = null;
   #press: { readonly start: Point2; readonly handle: Handle; readonly screenY: number; readonly startZ: number } | null = null;
   #editShift = false;
@@ -578,6 +582,7 @@ export class ViewController {
     const signal = this.#currentAbort.signal;
     this.#ensureLevels(pano, format, signal);
     void this.#loadMarkers(pano, signal);
+    void this.#loadPanoDepth(pano, signal);
     this.#startBackground(pano);
   }
 
@@ -724,6 +729,27 @@ export class ViewController {
     if (signal.aborted || this.#deps.nav.current() !== pano.key || this.#deps.nav.mode() !== 'pano') return;
     this.#panoMarkers = { pano, points: keys.map((k) => this.#byKey.get(k)).filter((p): p is SummaryPanorama => p !== undefined) };
     this.#showPanoMarkers();
+  }
+
+  /** 地点の深度を求めて編集の層へ渡す(§5.55)。応答までと読めない地点では渡さない(どこも裏でない)。 */
+  async #loadPanoDepth(pano: SummaryPanorama, signal: AbortSignal): Promise<void> {
+    const client = this.#client();
+    if (client === null) return;
+    let image: PanoDepthImage | null;
+    try {
+      image = await client.request('panoDepth', { pano: pano.key }, 'markers', { signal });
+    } catch {
+      return;
+    }
+    if (image === null || signal.aborted || this.#deps.nav.current() !== pano.key || this.#deps.nav.mode() !== 'pano') return;
+    this.#setPanoDepth({ image, position: pano.position, quaternion: pano.quaternion });
+  }
+
+  #setPanoDepth(depth: PanoDepth | null): void {
+    if (this.#panoDepth === depth) return;
+    this.#panoDepth = depth;
+    this.#editLayer?.setPanoDepth(depth);
+    this.#engine.requestRender();
   }
 
   /** 控えを選択の階で絞ってマーカーを出し、絞った後の地点を先読みする(控えが無ければ何も出さない。§4.60)。 */
@@ -893,6 +919,7 @@ export class ViewController {
     this.#currentAbort = new AbortController();
     this.#moveAbort?.abort();
     nav.moving.set(false);
+    this.#setPanoDepth(null);
     nav.mode.set('cloud');
     // 正距円筒の表示から入っても通常の表示の向きを引き継ぐ。描き方は透視へ戻す(§5.34 の 3)。
     nav.planeReadout.set(null);
@@ -968,6 +995,7 @@ export class ViewController {
   }
 
   #clearMarkers(): void {
+    this.#setPanoDepth(null);
     this.#panoMarkers = null;
     this.#markers.clear();
     this.#markerPoints = [];
@@ -1224,6 +1252,7 @@ export class ViewController {
   attachEdit(deps: EditViewDeps): void {
     this.#edit = deps;
     this.#editLayer = new EditLayer(this.#engine.scene);
+    this.#editLayer.setPanoDepth(this.#panoDepth);
     this.#planeEdit = new EditLayer(this.#plane.edits);
     // 点群表示の間は、点群の深度を取ってから編集の層を描く(ボリュームの辺・面の点群の裏の判定。§5.38)。
     this.#engine.setDepthOverlay(this.#editLayer, () => this.#deps.nav.mode() === 'cloud');
@@ -1308,6 +1337,7 @@ export class ViewController {
       const c = this.#engine.camera.position;
       this.#overlayLayer?.placeAt(c.x, c.y, c.z);
       this.#editLayer?.setResolution(this.#engine.width, this.#engine.height);
+      this.#editLayer?.refreshDashes();
       this.#planeEdit?.setResolution(this.#engine.width, this.#engine.height);
     });
     this.#cleanup.push(() => {
@@ -1902,6 +1932,7 @@ export class ViewController {
     const masks = this.#currentMasks();
     const sel = this.#selectedMask();
     const plane = this.#planeActive();
+    this.#editLayer.setPanoTolerance(resolveExportSettings(value?.export ?? {}).occlusion.toleranceM);
     // 正距円筒の表示の間は透視のシーンを描かないので、透視の編集の層は空にし、平面の編集の層へ描く(§4.39)。
     if (plane) this.#editLayer.update(this.#emptyEditState());
     else {

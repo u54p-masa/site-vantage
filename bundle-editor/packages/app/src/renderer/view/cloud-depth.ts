@@ -20,6 +20,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { CLOUD_HIDE } from '../edit/edit-look.ts';
+import { HIDE_POS_VARYING, PANO_HIDE_GLSL } from './pano-depth.ts';
 
 /** 窓の深度(0〜1)→ カメラからの奥行き(m。パースペクティブはビュー座標の −z、オルソは近い面からの線形)。 */
 export function viewDepth(z: number, near: number, far: number, ortho: boolean): number {
@@ -149,12 +150,20 @@ bool behindCloud() {
 }
 `;
 
+/** 振り分け: 点群の深度があれば点群の判定、無ければ地点の深度の判定(pano-depth.ts。詳細設計 §4.72)。 */
+export const VOLUME_HIDE_GLSL = `
+bool behindVolume() {
+  if (uHideOn) return behindCloud();
+  return behindPano();
+}
+`;
+
 /** 見える所だけを描くか、裏の所だけを描くか。 */
 export type HidePart = 'visible' | 'hidden';
 
 /** 捨てる行(visible は裏を捨て、hidden は裏でない所を捨てる)。 */
 export function hideDiscard(part: HidePart): string {
-  return part === 'visible' ? 'if (behindCloud()) discard;' : 'if (!behindCloud()) discard;';
+  return part === 'visible' ? 'if (behindVolume()) discard;' : 'if (!behindVolume()) discard;';
 }
 
 /** フラグメントの原文の main の前に判定を、main の頭に捨てる行を差し込む(main が 1 つでなければ投げる)。 */
@@ -162,12 +171,14 @@ export function withCloudHide(fragmentShader: string, part: HidePart): string {
   const anchor = 'void main() {';
   const at = fragmentShader.indexOf(anchor);
   if (at < 0 || fragmentShader.indexOf(anchor, at + 1) >= 0) throw new Error('fragment shader: main が 1 つでない');
-  return `${fragmentShader.slice(0, at)}${CLOUD_HIDE_GLSL}\n${anchor}\n  ${hideDiscard(part)}${fragmentShader.slice(at + anchor.length)}`;
+  return `${fragmentShader.slice(0, at)}${CLOUD_HIDE_GLSL}\n${PANO_HIDE_GLSL}\n${VOLUME_HIDE_GLSL}\n${anchor}\n  ${hideDiscard(part)}${fragmentShader.slice(at + anchor.length)}`;
 }
 
 /** ボリュームの面の材質の原文(色と不透明度を出し、点群の裏の所は捨てる)。 */
 export const FACE_VERTEX_SHADER = `
+${HIDE_POS_VARYING}
 void main() {
+  vHidePos = (modelMatrix * vec4(position, 1.0)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;

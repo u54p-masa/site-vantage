@@ -10,6 +10,7 @@ import {
   type FromReader,
   type MaskServiceLaunch,
   type OpTypes,
+  type PanoDepthImage,
   type PanoTile,
   type RequestMessage,
   type SiteMapTile,
@@ -196,6 +197,8 @@ export class ReaderService {
       }
       case 'markers':
         return this.#markers(state, (m.args as OpTypes['markers']['args']).pano);
+      case 'panoDepth':
+        return this.#panoDepth(state, (m.args as OpTypes['panoDepth']['args']).pano);
       case 'cloudNode': {
         const args = m.args as OpTypes['cloudNode']['args'];
         return state.clouds.node(args.dataset, args.node);
@@ -323,20 +326,32 @@ export class ReaderService {
   async #markers(state: OpenState, key: string): Promise<string[]> {
     const current = this.#pano(state, key);
     const candidates = markerCandidates(current.summary, state.summary.panoramas);
-    let lookup: DepthLookup;
     try {
-      if (this.#depth?.key === key) {
-        lookup = this.#depth.lookup;
-      } else {
-        const archive: NvrArchive = await state.nvrs.get(key);
-        lookup = new DepthLookup(archive.format, archive);
-        this.#depth = { key, lookup };
-      }
+      const lookup = await this.#depthLookup(state, key);
       const pose = current.summary;
       return candidates.filter((c) => isMarkerVisible(pose.position, pose.quaternion, c.footprint, lookup)).map((c) => c.key);
     } catch {
       // 深度が読めない地点は全候補を見えるとする(マーカーが出ないと移れなくなるため。§7)。
       return candidates.map((c) => c.key);
+    }
+  }
+
+  /** 今の地点の深度の控え(無ければ作って入れ替える)。 */
+  async #depthLookup(state: OpenState, key: string): Promise<DepthLookup> {
+    if (this.#depth?.key === key) return this.#depth.lookup;
+    const archive: NvrArchive = await state.nvrs.get(key);
+    const lookup = new DepthLookup(archive.format, archive);
+    this.#depth = { key, lookup };
+    return lookup;
+  }
+
+  /** 地点の深度の画像(詳細設計 §4.72)。読めない地点は null(どこも裏でないとする)。 */
+  async #panoDepth(state: OpenState, key: string): Promise<PanoDepthImage | null> {
+    this.#pano(state, key);
+    try {
+      return (await this.#depthLookup(state, key)).image();
+    } catch {
+      return null;
     }
   }
 
