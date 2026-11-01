@@ -150,7 +150,6 @@ export class PreviewService {
     this.#drop();
     this.#pano = null;
     this.#selected = null;
-    this.enabled.set(false);
   }
 
   #apply(images: readonly { readonly index: number; readonly image: unknown }[]): void {

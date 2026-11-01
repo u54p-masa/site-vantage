@@ -151,7 +151,7 @@ describe('UT-607 EditStore は書き出し中(readOnly)に操作を受けず、c
     w.edit.preview.set(true);
     w.project.clear();
     w.project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0(), migration: null }, '/d/s.bundle', SOURCE);
-    expect([w.edit.tool(), w.edit.selection(), w.edit.preview(), w.edit.highlight()]).toEqual(['select', null, false, false]);
+    expect([w.edit.tool(), w.edit.selection(), w.edit.preview(), w.edit.highlight()]).toEqual(['select', null, true, false]);
   });
 });
 

@@ -775,6 +775,7 @@ describe('UT-W304 OverlayLayer は球と平面の Mesh に同じ CanvasTexture �
     const h = equirectHarness({ width: 720, height: 480 });
     try {
       await h.open();
+      h.edit.preview.set(false);
       h.nav.setPanoView('equirect');
       // a: A の区分(区画 12 の左上の 4 × 4 が見えている)を受ける。
       const classes = new Uint8Array(16).fill(1);

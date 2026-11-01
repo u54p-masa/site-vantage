@@ -285,6 +285,10 @@ export class AppShell {
       const on = this.#edit.preview();
       untracked(() => this.#preview.setEnabled(on));
     });
+    // プレビューの既定は ON。Node が使えず押せないときは OFF へ落とす(マスクが輪郭だけのまま戻せなくなるため)。
+    effect(() => {
+      if (this.#edit.preview() && this.exporter.node()?.ok === false) untracked(() => this.#edit.preview.set(false));
+    });
     effect(() => {
       if (this.#session.summary() === null) {
         untracked(() => {

@@ -127,7 +127,7 @@ export class EditStore {
   /** 知らせの行(受け付けなかった理由。次の操作で消す)。 */
   readonly notice = signal<RejectReason | null>(null);
   readonly highlight = signal(false);
-  readonly preview = signal(false);
+  readonly preview = signal(true);
   /** 書き出し中は操作を受けない。 */
   readonly readOnly = signal(false);
   readonly #historyVersion = signal(0);
@@ -159,7 +159,7 @@ export class EditStore {
     this.drag.set(null);
     this.notice.set(null);
     this.highlight.set(false);
-    this.preview.set(false);
+    this.preview.set(true);
   }
 
   /** 途中のもの(置いている途中・ドラッグ中)を捨てる。ドラッグは押した時点の形へ戻す(値に触らないので下書きを捨てるだけ)。 */
