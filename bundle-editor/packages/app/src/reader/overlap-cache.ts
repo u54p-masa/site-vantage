@@ -4,7 +4,7 @@ import { sameOverlapGrid, widenOverlapGrid, type OverlapGrid } from '../shared/o
 import { SparseCounts } from './overlap-counts.ts';
 
 const MAGIC = Buffer.from('BEOVLAP\n', 'latin1');
-export const OVERLAP_CACHE_VERSION = 2;
+export const OVERLAP_CACHE_VERSION = 3;
 
 /** bundle の識別(プロジェクトファイルの source と同じ 3 つ)。 */
 export interface OverlapSourceId {
@@ -97,7 +97,7 @@ export function encodeOverlapCache(value: OverlapCacheValue): Buffer {
     JSON.stringify({
       version: OVERLAP_CACHE_VERSION,
       source: value.source,
-      grid: value.grid,
+      grid: { origin: value.grid.origin, interval: value.grid.interval, dims: value.grid.dims },
       level: value.level,
       totalLevels: value.totalLevels,
       datasets: value.datasets.map((d, i) => ({ position: d.position, entries: d.counts.size, bytes: bodies[i]!.length, crc32: crc32(bodies[i]!) })),

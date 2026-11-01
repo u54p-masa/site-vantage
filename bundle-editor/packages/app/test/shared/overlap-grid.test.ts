@@ -72,3 +72,28 @@ describe('UT-1891 widenOverlapGrid・widenedCell は同じ原点で 2 倍の間�
     expect(OVERLAP_MARK).toEqual({ none: 0, winner: 1, drop: 2 });
   });
 });
+
+describe('UT-1961 階を渡すと xy の格子と階の四角柱になり、階の外は格子の外になる', () => {
+  const box = { min: [0, 0, 0], max: [9.99, 9.99, 9] } as Parameters<typeof planOverlapGrid>[0][number];
+  const square = [[0, 0], [5, 0], [5, 5], [0, 5]] as const;
+  const floors = [{ zMin: 0, zMax: 3, polygon: square }, { zMin: 3, zMax: 6, polygon: [] }];
+  it('UT-1961 番号と外', () => {
+    const g = planOverlapGrid([box], 1, floors)!;
+    expect(g.dims).toEqual([10, 10, 2]);
+    expect(overlapCell(g, 1.5, 2.5, 0.1)).toBe(overlapCell(g, 1.5, 2.5, 2.9));
+    expect(overlapCell(g, 1.5, 2.5, 0.1)).toBe(1 + 2 * 10);
+    expect(overlapCell(g, 1.5, 2.5, 3)).toBe(1 + 2 * 10 + 100);
+    expect(overlapCell(g, 7, 7, 1)).toBe(-1);
+    expect(overlapCell(g, 7, 7, 4)).toBe(7 + 70 + 100);
+    expect(overlapCell(g, 1, 1, 7)).toBe(-1);
+  });
+  it('UT-1961 広げても階は保ち、階が無ければ全体で 1 段', () => {
+    const g = planOverlapGrid([box], 1, floors)!;
+    const w = widenOverlapGrid(g);
+    expect(w.dims).toEqual([5, 5, 2]);
+    expect(widenedCell(g, overlapCell(g, 3.5, 3.5, 4))).toBe(overlapCell(w, 3.5, 3.5, 4));
+    const none = planOverlapGrid([box], 1, [])!;
+    expect(none.dims).toEqual([10, 10, 1]);
+    expect(overlapCell(none, 1, 1, 8)).toBe(overlapCell(none, 1, 1, -100));
+  });
+});

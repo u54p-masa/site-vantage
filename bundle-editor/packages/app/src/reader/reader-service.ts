@@ -249,6 +249,7 @@ export class ReaderService {
     const summaries = state.summary.datasets;
     this.#overlap ??= new OverlapHost({
       bundlePath: state.bundle.path,
+      floors: state.summary.floors.map((f) => ({ zMin: f.zMin, zMax: f.zMax, polygon: f.polygon })),
       source: { fileName: basename(state.bundle.path), size: state.bundle.reader.fileSize, serial: state.bundle.site.serial },
       datasetCount: state.bundle.datasets.length,
       clouds: state.bundle.datasets

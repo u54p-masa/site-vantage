@@ -45,6 +45,7 @@
 - `widenOverlapGrid(grid)`: 原点は同じで間隔 2 倍、`dims` は各軸 ceil(n ÷ 2)。`widenedCell(grid, cell)` は番号を広げた格子の番号へ写す(各軸 floor(c ÷ 2))。
 - `overlapCell(grid, x, y, z)`: 各軸 floor((v − origin) ÷ interval)。範囲の外は −1。
 - `SparseCounts`: 開番地の表(`Uint32Array` のキー + 1 と値)。詰まりが 0.7 を超えたら 2 倍にする。番号は Fibonacci hashing(× 0x9e3779b1 の上位ビット)で散らす。`bytes` は表のメモリ。
+- `planOverlapGrid(boxes, base, floors)`: floors を渡すと `dims[2]` を階の数にし、`overlapCell` は z の代わりに点の入る階の位置を使う(階の多角形は偶奇則)。多数決は同じ階の周囲 8 本で行い、`LevelCoverage` の区画は xy だけにする。キャッシュの版は 3 で、`floors` はヘッダに書かない。
 - `decideWinners(grid, sources, keepPoints)`: `keepPoints` の既定は `OVERLAP_KEEP_POINTS` = 無限大(勝者だけを出す)。`sources` は候補のデータセットごとの `{ position, forEach(cb), get(cell) }`。
   1. 候補を順に見て、点数が今の最多より多ければ勝者を替え、等しければ勝者なしにする。2 つ目の候補が来た格子に印を付ける。作業は疎な表で行い、格子の総数ぶんの配列を作らない。
   2. 最多が 3(`OVERLAP_MIN_POINTS`)未満の格子を勝者なしにする。

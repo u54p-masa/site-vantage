@@ -348,7 +348,9 @@ function smoothWinners(grid: OverlapGrid, work: WinnerWork, byMark: ReadonlyMap<
     seen.length = 0;
     votes[self] = 1;
     seen.push(self);
-    for (let dz = Math.max(0, z - 1); dz <= Math.min(nz - 1, z + 1); dz++) {
+    // 四角柱の格子では階をまたがない(同じ階の周囲 8 本で決める)。
+    const dzRange = grid.floors === undefined ? 1 : 0;
+    for (let dz = Math.max(0, z - dzRange); dz <= Math.min(nz - 1, z + dzRange); dz++) {
       for (let dy = Math.max(0, y - 1); dy <= Math.min(ny - 1, y + 1); dy++) {
         for (let dx = Math.max(0, x - 1); dx <= Math.min(nx - 1, x + 1); dx++) {
           const n = dx + dy * nx + dz * nxy;
@@ -386,7 +388,8 @@ export class LevelCoverage {
 
   constructor(grid: OverlapGrid) {
     this.#grid = grid;
-    this.#size = [0, 1, 2].map((i) => Math.ceil(grid.dims[i]! / OVERLAP_BLOCK_CELLS)) as unknown as [number, number, number];
+    // 四角柱の格子は z を分けない(階の高さは間隔の倍数でないので、区画は xy だけ)。
+    this.#size = [0, 1, 2].map((i) => (i === 2 && grid.floors !== undefined ? 1 : Math.ceil(grid.dims[i]! / OVERLAP_BLOCK_CELLS))) as unknown as [number, number, number];
     this.#pending = new Uint32Array(this.#size[0] * this.#size[1] * this.#size[2]);
   }
 
@@ -405,6 +408,7 @@ export class LevelCoverage {
   }
 
   #block(v: number, axis: number): number {
+    if (axis === 2 && this.#grid.floors !== undefined) return 0;
     const cell = Math.floor((v - this.#grid.origin[axis]!) / this.#grid.interval);
     return Math.min(this.#size[axis]! - 1, Math.max(0, Math.floor(cell / OVERLAP_BLOCK_CELLS)));
   }
@@ -417,7 +421,7 @@ export class LevelCoverage {
     const y = Math.floor(rest / nx);
     const x = rest - y * nx;
     const [sx, sy] = this.#size;
-    const b = (x >> 4) + (y >> 4) * sx + Math.floor(z / OVERLAP_BLOCK_CELLS) * sx * sy;
+    const b = (x >> 4) + (y >> 4) * sx + (this.#grid.floors === undefined ? Math.floor(z / OVERLAP_BLOCK_CELLS) : 0) * sx * sy;
     return this.#pending[b] === 0;
   }
 

@@ -458,3 +458,15 @@ cases:
     implemented: true
     input: "1 回広げた格子、大きさ・原点の違い、2 のべき乗倍でない間隔、計画より細かい間隔。"
     expected: "1 回広げた格子は読めて広げた格子を返す。ほかは null。"
+  - id: UT-1961
+    type: blackbox
+    title: "階を渡すと xy の格子と階の四角柱になり、階の外は格子の外になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "shared/overlap-grid.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
+    implemented: true
+    input: "多角形のある階と無い階。階の中の別の高さ、多角形の外、高さの外。広げた格子、階の無い bundle。"
+    expected: "同じ階の同じ xy は同じ番号で、外は −1。広げても階の数は保つ。階が無ければ z によらず 1 段。"

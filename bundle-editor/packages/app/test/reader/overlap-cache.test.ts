@@ -37,7 +37,7 @@ describe('UT-1873 符号化と復号の往復で段・格子・点数がそろ�
     const got = decodeOverlapCache(bytes, expected)!;
     expect([got.level, got.totalLevels, got.grid, got.source]).toEqual([2, 6, grid, source]);
     expect(got.datasets.map((d) => [d.position, entries(d.counts)])).toEqual([[0, [[0, 1], [5, 128], [99_999, 300_000]]], [2, []]]);
-    expect(OVERLAP_CACHE_VERSION).toBe(2);
+    expect(OVERLAP_CACHE_VERSION).toBe(3);
   });
   it('UT-1873 段 −1(数え終えた段なし)も往復する', () => {
     const got = decodeOverlapCache(encodeOverlapCache({ ...value(), level: -1 }), expected)!;
@@ -51,8 +51,8 @@ describe('UT-1874 合わない・壊れたファイルは投げずに null', () 
     空: Buffer.alloc(0),
     印が違う: Buffer.from('garbagegarbagegarbage'),
     'ヘッダが JSON でない': Buffer.concat([good.subarray(0, 8), Buffer.from([4, 0, 0, 0]), Buffer.from('nope')]),
-    前の版: withHeader(good, (h) => (h['version'] = 1)),
-    次の版: withHeader(good, (h) => (h['version'] = 3)),
+    前の版: withHeader(good, (h) => (h['version'] = 2)),
+    次の版: withHeader(good, (h) => (h['version'] = 4)),
     ファイル名が違う: withHeader(good, (h) => (h['source'] = { ...source, fileName: 'x.bundle' })),
     バイト数が違う: withHeader(good, (h) => (h['source'] = { ...source, size: 124 })),
     'serial が違う': withHeader(good, (h) => (h['source'] = { ...source, serial: 'S2' })),

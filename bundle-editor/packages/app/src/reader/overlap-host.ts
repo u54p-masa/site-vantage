@@ -2,7 +2,7 @@
 import { defaultProjectPath } from '@bundle-editor/core';
 import { Worker } from 'node:worker_threads';
 import type { Box3 } from '../shared/node-box.ts';
-import { OVERLAP_MAX_DATASETS, planOverlapGrid, type OverlapGrid } from '../shared/overlap-grid.ts';
+import { OVERLAP_MAX_DATASETS, planOverlapGrid, type OverlapFloor, type OverlapGrid } from '../shared/overlap-grid.ts';
 import { APP_WARNING_CODES, type OverlapMessage } from '../shared/protocol.ts';
 import { overlapCachePath, type OverlapSourceId } from './overlap-cache.ts';
 import { WinnerTable, type WinnerTableWire } from './overlap-counts.ts';
@@ -42,6 +42,8 @@ export type OverlapWorkerLike = Pick<Worker, 'postMessage' | 'on' | 'terminate'>
 
 export interface OverlapHostOptions {
   readonly bundlePath: string;
+  /** 四角柱の高さの範囲になる階。 */
+  readonly floors: readonly OverlapFloor[];
   readonly source: OverlapSourceId;
   /** bundle のデータセットの総数(点群の無いものも数える)。 */
   readonly datasetCount: number;
@@ -98,7 +100,7 @@ export class OverlapHost implements OverlapJudge {
       }
     }
     if (this.#stopped) return;
-    const grid = planOverlapGrid(datasets.map((d) => siteBoxOf(d.box, d.rotation, d.translation)));
+    const grid = planOverlapGrid(datasets.map((d) => siteBoxOf(d.box, d.rotation, d.translation)), undefined, this.#options.floors);
     if (grid === null) return;
     let worker: OverlapWorkerLike;
     try {
