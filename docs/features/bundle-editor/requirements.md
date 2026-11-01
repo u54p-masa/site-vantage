@@ -3,7 +3,7 @@ feature: bundle-editor
 title: NavVis bundle 編集ツール
 target: bundle-editor/(Electron + Angular + three.js。Node のコアと CLI)
 status: 計画中
-updated: 2026-10-31
+updated: 2026-11-01
 ---
 
 # 要件定義書 — NavVis bundle 編集ツール
