@@ -2,7 +2,7 @@
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 手順 L・確認 W は test-functional.md §2.11、手順 D・手順 O・口 H・スクリーンショットの比べ方は §2.12、手順 Mm は §2.14、準備(手順 C)と後片付けは §2.16、
 # 手順 P・柱 / 垂直の柱 / 版 1 の柱 / 2D 矩形の略記は §2.7、記号 p・q・c・R_c・2D 全面 Mf・灰の判定・手順 Q・手順 J は §2.17、手順 E・手順 V・手順 G・手順 K は §2.18、
-# 手順 D2 は §2.19、要素の data-testid・準備を待つ・落ち着くのを待つ・色の画素数 N・垂直の 2 点 a・b・幅を合わせる・手順 Z は §2.24。段を待つ: 解像度の表示が「(4 / 4 段)」になるまで待つ。
+# 手順 D2 は §2.19、要素の data-testid・準備を待つ・落ち着くのを待つ・色の画素数 N・垂直の 2 点 a・b・幅を合わせる・手順 Z・段を待つ・道具の testid・切り替えのボタンの入れる / 切る・属性の方式のボタンは §2.24。
 # 未保存の印: 窓の題の先頭の * とプロジェクト名の後ろの ●。数値の入力は値を入れて Enter で確定する。
 
 cases:
@@ -41,7 +41,7 @@ cases:
       - "もう一度押して data-color が average の見本を押し、値を読む。もう一度押して fill-color-reset を押し、値を読む。手順 J で保存して読む。"
     expected:
       - "手順 1 で値が #808080、強さの入力が無い。S1 が R_c で灰の判定を満たす。"
-      - "手順 2 で枠の下端が見本の上端より上。data-color が順に #808080・average・#000000・#ffffff・#404040・#c0c0c0・#e8e4dc・#b8a88a・#6b5b4b・#1f2a44 で、current が #808080 の見本だけに付く。「その他の色…」と「既定に戻す」がある。Esc の後に枠が無く、値が #808080。"
+      - "手順 2 で枠の下端が見本の上端より上。secret を除く data-color が順に #808080・average・#000000・#ffffff・#404040・#c0c0c0・#e8e4dc・#b8a88a・#6b5b4b・#1f2a44 で、data-color が secret の見本が 1 つある。current が #808080 の見本だけに付く。「その他の色…」と「既定に戻す」がある。Esc の後に枠が無く、値が #808080。"
       - "手順 3 で枠が無く、値が #808080。"
       - "手順 4 で枠が無く、値が #000000。S2 の R_c の画素のうち 3 チャネルとも 0〜6 のものが 90 % 以上。"
       - "手順 5 で値が「平均色」、既定に戻した後が #808080。保存したファイルの Mf の panorama が method fill・fillColor #808080。"
@@ -55,7 +55,7 @@ cases:
     design_ref: "functional-design.md §2.21"
     precondition: "手順 C で M6 サンプルをコピーする。手順 Q で 2D 全面 Mf と設定 {panorama.method: fill} を書く。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。toggle-preview を入れ、100 ms おきに preview-busy の有無・文字・矩形と preview-busy-spin の有無を、札が消えて 3 秒経つまで読む。view-canvas の矩形を読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。段を待つ。toggle-preview を切って 5 秒待つ。toggle-preview を入れ、100 ms おきに preview-busy の有無・文字・矩形と preview-busy-spin の有無を、札が消えて 3 秒経つまで読む。view-canvas の矩形を読む。"
       - "下の枠で q を押し、同じく読む。"
     expected:
       - "手順 1・2 とも札が 1 回以上出て、出ている間の文字が「ぼかしのプレビューを作成中… <n> 秒」の形で n が減らない。札の中心の x と view-canvas の中心の x の差が 10 px 以内で、札の上端が view-canvas の上端から高さの 1/4 以内。"
@@ -157,16 +157,16 @@ cases:
     design_ref: "functional-design.md §2.29.1, §2.29.4, §2.17, §3.7"
     precondition: "手順 C で VLX サンプルをコピーする。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。準備を待ち、垂直の 2 点 a・b を決める(test-functional.md §2.24)。道具の列の並びと「垂直のボリューム」の title を読む。"
-      - "「垂直のボリューム」で a から b までドラッグする。一覧の項目の 1 行目と種類の印の title、属性の欄の項目名と値を読む。"
-      - "手順 E で選択を外し、「垂直のボリューム」で a をクリックし、続けて b をクリックする。一覧の項目の数を読む。"
-      - "手順 J で保存して読む。パノラマを押し、道具の列の並びを読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。準備を待ち、垂直の 2 点 a・b を決める(test-functional.md §2.24)。道具の列の tool-* の並びと tool-volumeVertical の aria-label・title を読む。"
+      - "tool-volumeVertical で a から b までドラッグする。一覧の項目の 1 行目と種類の印の title、属性の欄の項目名と値を読む。"
+      - "手順 E で選択を外し、tool-volumeVertical で a をクリックし、続けて b をクリックする。一覧の項目の数を読む。"
+      - "手順 J で保存して読む。パノラマを押し、道具の列の tool-* の並びを読む。"
     expected:
-      - "道具の列が「選ぶ」「矩形のボリューム」「多角形のボリューム」「垂直のボリューム」の順で、title が「壁などの垂直の面に矩形で置く(多角形は属性の「多角形にする」で)」。"
-      - "手順 2 で「ボリューム 1」が選ばれ、種類の印の title が「垂直のボリューム」。属性の向きが「垂直」、形が「矩形」で「多角形にする」があり、「手前の厚み」0.1 と「奥の厚み」0.1 の数値の入力があり、底面・上面の高さの入力とスライダーが無い。"
+      - "道具が順に tool-select・tool-volumeRect・tool-volumeVertical・tool-volumeFree で、tool-volumeVertical の aria-label が「垂直」、title が機能設計書 §2.30.1 の表のツールチップと一致する。"
+      - "手順 2 で「ボリューム 1」が選ばれ、種類の印の title が「垂直の点群マスク」。属性の向きが「垂直」、形が「矩形」で「多角形にする」があり、手前・奥の厚みが 0.1 のスライダと数値の入力で出て、底面・上面の高さの入力(attr-z-bottom・attr-z-top)が無い。"
       - "手順 3 で項目が 2。"
       - "volumes の 2 件とも orientation が vertical、plane が origin(数 2 つ)と headingDeg(数)を持ち、shape が rect で rotationDeg が 0、width が 0.1 以上、depth が 0.05 以上、zBottom が −0.1・zTop が 0.1(± 0.001)。pointCloud の method が cut、panorama の method が gaussian。"
-      - "パノラマ表示の道具の列に「垂直のボリューム」が無い。"
+      - "パノラマ表示の道具の列に tool-volumeVertical が無い。"
     cleanup: "後片付け。"
 
   - id: FT-153
@@ -196,13 +196,13 @@ cases:
     precondition: "手順 C で VLX サンプルをコピーする。手順 Q で垂直の柱 V1(面の点 (p.x + 3.0, p.y), 向き 90, 中心 (0, p.z), 1.0 × 1.0, 奥 −0.1〜手前 0.1, 点群 cut, パノラマ gaussian)と柱 V2(中心 (p.x − 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)を書き、F0 として控える。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。V1・V2 の種類の印の title を読む。mask-<V1> を押して選ぶ。手順 Mm で p の円の位置を求めてカーソルを載せ、カーソルをそこに置いたまま、地図を寄る向きのホイールで 1 段ずつ拡大し、そのたびに地図を採る。毎段、p の円から 40 px より外にある #ff9a2e(±16)の連結成分のうち長辺が最大のものを B とし、B の長辺(V1 の幅 1.0 m)が 30 px 以上になったら止める(上限 60 段。カーソルは B へ動かさない)。手順 E で選択を外して地図 M0 を採る。"
-      - "mask-<V1> を押して地図 M1 を採る。手前の厚みに 0.25 を入れて値を読み、奥の厚みに −0.245 を入れて値を読み、続けて −0.2 を入れて値を読む。"
+      - "mask-<V1> を押して地図 M1 を採る。手前の厚みに 0.25 を入れて値を読み、奥の厚みに −0.25 を入れて値を読み、続けて −0.2 を入れて値を読む。"
       - "「多角形にする」を押して形を読む。手順 J で F1 を読む。"
       - "mask-<V1> をダブルクリックし、mode-cloud の強調を読む。"
     expected:
-      - "V1 の title が「垂直のボリューム」、V2 が「水平のボリューム」。"
+      - "V1 の title が「垂直の点群マスク」、V2 が「水平の点群マスク」。"
       - "手順 1 で B の長辺が 30 px 以上になる。M1 が M0 から地図の canvas 全体を R として「R で変わる」で、N(M1, #ff9a2e) ≥ 10。B が出ないまま上限に達したときは、M1 が M0 から「R で変わる」ことだけで判定する。"
-      - "手順 2 の値が順に 0.25・0.1(手前 + 奥 が 0.005 なので戻る)・−0.2。"
+      - "手順 2 の値が順に 0.25・0.1(手前 + 奥 が 0 なので戻る)・−0.2。"
       - "手順 3 で形が「多角形(4 点)」。F1 の V1 は orientation と plane が F0 と同じで、zTop が 0.25、zBottom が 0.2、shape が polygon で 4 点。"
       - "手順 4 で点群が強調される。"
     cleanup: "後片付け。"
@@ -228,23 +228,23 @@ cases:
 
   # ── 道具の行と右下の欄の重なり ──
   - id: FT-160
-    title: 点群表示とパノラマ表示で、ビューの幅が 980 px・1500 px でも窓が最小幅でも、道具の行の操作は右下の欄に覆われずに押せ、右下の欄はビューの中に収まる
+    title: 点群表示とパノラマ表示で、ビューの幅が 980 px・1500 px でも窓が最小幅でも、道具の行の操作は覆われずに押せ、道具の行はビューの中に収まり、右下に表示の欄を出さない
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §2.17, §2.21.1, §2.21.2, §2.10"
+    design_ref: "functional-design.md §2.17, §2.21.1, §2.21.2, §2.6.1"
     precondition: "手順 C で M6 サンプルをコピーする。手順 Q で柱 V1(中心 (p.x + 1.0, p.y), 0.2 × 0.2, p.z − 0.1〜p.z + 0.1, 点群 cut, パノラマ gaussian)を書く。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。mode-cloud を押して準備を待つ。"
-      - "ビューの幅を 980 にして手順 Z を行い、tool-volumeRect を押して選ばれた道具を読み、tool-select を押す。toggle-highlight を押して checked を読み、もう一度押す。ビューの幅を 1500 にしたとき、窓を最小幅にしたときも同じことを行う。"
+      - "ビューの幅を 980 にして手順 Z を行い、tool-volumeRect を押して選ばれた道具を読み、tool-select を押す。toggle-highlight を押して aria-pressed を読み、もう一度押す。ビューの幅を 1500 にしたとき、窓を最小幅にしたときも同じことを行う。"
       - "mask-<V1> を押して選ぶ。ビューの幅 980・1500・窓の最小幅のそれぞれで手順 Z を行い、cloud-process-blur を押して cloud-process-* の aria-pressed を読み、cloud-process-cut を押す。"
       - "手順 E で選択を外し、mode-pano を押して段を待つ。ビューの幅 980・1500・窓の最小幅のそれぞれで手順 Z を行い、tool-maskRect を押して選ばれた道具を読み、tool-select を押す。"
     expected:
       - "ビューの幅を合わせた各回で、view-canvas の幅が 980・1500 から ± 2 px。"
       - "手順 Z のすべての回で覆われた操作が 0。"
-      - "集めた要素に、手順 2 では tool-select・tool-volumeRect・tool-volumePolygon・「垂直のボリューム」・toggle-highlight・toggle-cloud-preview が、手順 3 ではさらに cloud-process-cut|blur|mosaic|fill が、手順 4 では tool-select・tool-maskRect・tool-maskPolygon・toggle-preview・blur-method-gaussian|mosaic|fill がある。"
-      - "手順 Z のすべての回で、view-corner の矩形の左端が view-canvas の左端以上・右端が view-canvas の右端以下で、be-edit-toolbar の矩形と view-corner の矩形が重ならない。"
-      - "手順 2 の各回で選ばれた道具が「矩形のボリューム」、checked が押すたびに反転する。手順 3 の各回で押されているのが cloud-process-blur だけ。手順 4 の各回で選ばれた道具が「矩形の 2D マスク」。"
+      - "集めた要素に、手順 2 では tool-select・tool-volumeRect・tool-volumeVertical・tool-volumeFree・toggle-highlight・toggle-cloud-preview が、手順 3 ではさらに cloud-process-cut|blur|mosaic|fill が、手順 4 では tool-select・tool-maskRect・tool-maskPolygon・toggle-preview・blur-method-gaussian|mosaic|fill がある。"
+      - "手順 Z のすべての回で、be-edit-toolbar の矩形の左端が view-canvas の左端以上・右端が view-canvas の右端以下。ビューの下端の右側に、点の設定と解像度の表示が見えない。"
+      - "手順 2 の各回で選ばれた道具が tool-volumeRect、aria-pressed が押すたびに反転する。手順 3 の各回で押されているのが cloud-process-blur だけ。手順 4 の各回で選ばれた道具が tool-maskRect。"
     cleanup: "後片付け。"
 
   - id: FT-192

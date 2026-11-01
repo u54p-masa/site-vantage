@@ -2,7 +2,7 @@
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 手順 L・確認 W は test-functional.md §2.11、手順 D・手順 O・口 H・スクリーンショットの比べ方(変わる / 変わらない / 空でない / R で変わる)は §2.12、
 # 手順 S・最初の地点 p は §2.13、手順 M・手順 Mm は §2.14、準備(手順 C)と後片付けは §2.16、手順 V・手順 E は §2.18、
-# 要素の data-testid・準備を待つ・落ち着くのを待つ・色の画素数 N・手順 U2 は §2.24。段を待つ: 解像度の表示が「(4 / 4 段)」になるまで待つ。
+# 要素の data-testid・準備を待つ・落ち着くのを待つ・色の画素数 N・手順 U2・段を待つ・n・m・点群の表示設定(手順 P1)は §2.24。
 # 移れる地点: hidden でなく nvr のある地点。地図のスクリーンショットはカーソルを地図の外へ出してから採る。
 
 cases:
@@ -37,14 +37,14 @@ cases:
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、準備を待つ。ビューを 1 度クリックしてフォーカスを置き、C0 を採る。"
       - "W を 1.5 秒押し続け、押し始めから 0.5 秒と 1.0 秒で C1・C2 を採る。離して 0.5 秒後に C3、1.5 秒後に C4。"
-      - "cloud-budget にフォーカスを置いて W を 1 秒押し、C5 と cloud-budget の値を読む。ビューをクリックし、Alt を押したまま W を 1 秒押して C6。"
+      - "cloud-display-toggle を押して開いたまま C4o を採る。cloud-budget にフォーカスを置いて W を 1 秒押し、開いたまま C5 を採り cloud-budget の値を読む。cloud-display-toggle を押して閉じる。ビューをクリックし、Alt を押したまま W を 1 秒押して C6。"
       - "Shift を押したまま寄る向きのホイールを 200 段回して C7、さらに 10 段で C8。離れる向きに 200 段で C9、さらに 10 段で C10。"
-      - "Alt を押したままホイールを 1 段回して C11 と cloud-point-size の有無を読む。cloud-point-size-mode を固定にし、Alt を押したまま寄る向きに 1 段回して cloud-point-size の値を読み、同じ向きに 10 段回して値を読む。逆向きに 10 段回して値を読む。"
+      - "ビューの中央で Alt を押したままホイールを 1 段回して C11 を採り、cloud-point-size の有無を読む。cloud-point-size-mode を固定にし、ビューの中央で Alt を押したまま寄る向きに 1 段回して cloud-point-size の値を読み、同じ向きに 10 段回して値を読む。逆向きに 10 段回して値を読む。"
     expected:
       - "C2 が C1 から「変わる」(押している間動き続ける)。C4 が C3 と「変わらない」(離すと止まり、慣性が無い)。"
-      - "手順 3 で C5 と C6 が直前のスクリーンショットと「変わらない」。cloud-budget の値が変わらない。"
+      - "手順 3 で C5 が C4o と、C6 が C4 と「変わらない」。cloud-budget の値が変わらない。"
       - "C8 が C7 と、C10 が C9 と「変わらない」(縦の FOV が 20°・100° で止まる)。C7 と C9 が互いに「変わる」。"
-      - "C11 が直前のスクリーンショットと「変わらない」(アダプティブでは何もしない)。固定にした後、1 段で値が 2 px から 1 px か 3 px へ 1 だけ変わり、同じ向きの 10 段の後は 1 px か 5 px(端)、逆向きの 10 段の後はもう一方の端。"
+      - "C11 が直前のスクリーンショットと「変わらない」(減衰では何もしない)。固定にした後、1 段で値が 2 px から 1 px か 3 px へ 1 だけ変わり、同じ向きの 10 段の後は 1 px か 5 px(端)、逆向きの 10 段の後はもう一方の端。"
     cleanup: "後片付け。"
 
   - id: FT-129
@@ -97,7 +97,7 @@ cases:
     design_ref: "functional-design.md §2.10.4, §2.10.5, §2.10.6, §2.10.7"
     precondition: "手順 C で VLX サンプルをコピーする。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、準備を待つ。C0 を採り、cloud-orient-top|bottom|side|bird の文字と title を読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、準備を待つ。C0 を採り、cloud-orient-top|bottom|side|bird の title を読む。"
       - "cloud-ortho を押して C1。ビューをクリックして W を 1 秒押し、C2。"
       - "cloud-orient-top を押して C3 と cloud-orbit-row の有無を読む。"
       - "cloud-orient-side を押す。cloud-orbit-row の有無と矩形 Rr(ビューの座標)・document.activeElement・cloud-orbit-angle を読み、C4 を採る。→ を 30 回押して cloud-orbit-angle と C5 を読む。"
@@ -105,7 +105,7 @@ cases:
       - "Esc を押して cloud-orbit-row の有無と C7 を読む。cloud-orient-bird を押して行の有無を読み、cloud-orbit-ok を押して行の有無を読む。"
       - "mode-pano を押して段を待ち、mode-cloud を押して cloud-ortho の強調を読む。手順 O でコピーを開き直し、点群を押して cloud-perspective の強調を読む。"
     expected:
-      - "文字が順に「↓ トップ」「↑ ボトム」「→ サイド」「↘ バード」、title がトップビュー・ボトムビュー・サイドビュー・バードビュー(45°)。"
+      - "title が順にトップビュー・ボトムビュー・サイドビュー・バードビュー(45°)。"
       - "C1 が C0 から「変わる」。C2 が C1 と「変わらない」。C3 が C2 から「変わる」で、行が無い。"
       - "手順 4 で行が出て、activeElement が cloud-orbit-slider、角度が「0°」。手順 4 の後の角度が「+30°」で、C5 が C4 から「変わる」。"
       - "手順 5 で点群のボタンが強調されたまま、ファイル一覧が変わらず、C6 が C5 と「変わらない」。"
@@ -301,7 +301,7 @@ cases:
       - "cloud-quality-preset の選択肢と値、cloud-budget の値を読む。cloud-quality-more を押して cloud-quality-range-input・cloud-quality-depth-input・cloud-quality-min-node-input の値を読む。"
       - "cloud-quality-preset を表示速度優先・表示品質優先・アウトドア・バランスの順に替え、それぞれ同じ値を読む。"
       - "cloud-quality-depth-input に 99 を入れて Enter を押し、値と cloud-quality-preset の値を読む。cloud-quality-range-input を空にして Enter を押し、値を読む。"
-      - "cloud-quality-preset をバランスへ戻し、カーソルを動かして落ち着くのを待って「表示 n / 上限 m 点」を n0 とする。cloud-quality-depth-input に 0 を入れて Enter を押し、落ち着くのを待って n1 を読む。"
+      - "cloud-quality-preset をバランスへ戻し、カーソルを動かして落ち着くのを待って status-view の n を n0 とする。cloud-quality-depth-input に 0 を入れて Enter を押し、落ち着くのを待って n1 を読む。"
       - "アプリを閉じ、手順 L で起動し直し、手順 O でコピーを開いて点群を押し、手順 2 と同じものを読む。"
     expected:
       - "手順 2 で選択肢が表示速度優先・バランス・表示品質優先・アウトドアの 4 つ(カスタムは無い)で、値がバランス・800 万点・150・8・50。"
@@ -317,8 +317,8 @@ cases:
     design_ref: "functional-design.md §2.10.10, §4.11"
     precondition: "手順 C で M6 サンプルをコピーする。"
     steps:
-      - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、mode-cloud を押して準備を待つ。上限を 1 億点にする(上限に張り付くと、範囲を縮めても詳細化で埋まって表示点数が減らないため)。カメラから 20 m より遠いマーカーが画面に入る向きを手順 M の走査で探す。落ち着くのを待ってビュー S0 を採り、「表示 n0 / 上限 m 点」を読み、遠いマーカーの画面の位置を控える。"
-      - "cloud-quality-more を押し、cloud-quality-range-input に 20 を入れて Enter を押し、落ち着くのを待ってビュー S1 を採り、「表示 n1 / 上限 m 点」を読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。確認 W を行い、mode-cloud を押して準備を待つ。上限を 1 億点にする(上限に張り付くと、範囲を縮めても詳細化で埋まって表示点数が減らないため)。カメラから 20 m より遠いマーカーが画面に入る向きを手順 M の走査で探す。落ち着くのを待ってビュー S0 を採り、status-view の n を n0 とし、遠いマーカーの画面の位置を控える。"
+      - "cloud-quality-more を押し、cloud-quality-range-input に 20 を入れて Enter を押し、落ち着くのを待ってビュー S1 を採り、status-view の n を n1 とする。"
       - "手順 1 で控えた遠いマーカーの画面の位置へカーソルを動かし、吹き出しの有無を読む。"
       - "視点の欄のオルソを押して落ち着くのを待ちビュー S2 を採る。パースペクティブへ戻す。"
       - "パノラマ表示へ切り替え、段を待ってビュー S3 を採る。"

@@ -21,8 +21,8 @@
 meta:
   feature: bundle-editor
   kind: functional
-  updated: 2026-11-01
-  parts:                              # このファイルの cases の後に、この順で連結して読む(規約: writing-conventions.md §4)
+  updated: 2026-11-02
+  parts:                            # このファイルの cases の後に、この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/mask-apply.yml  # マスクの適用(export --project のマスク。FT-33〜FT-51)
     - test-functional/app-viewer.yml  # デスクトップアプリの閲覧の画面と操作(FT-52〜FT-65・FT-181・FT-193)
     - test-functional/app-viewer-guard.yml  # デスクトップアプリのプロジェクトファイル・異常系・非破壊・辞書(FT-66〜FT-79)
@@ -35,6 +35,8 @@ meta:
     - test-functional/app-pano-list.yml  # 正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧の 2 行・ダブルクリック・削除・2D マスクの属性の対象のパノラマ・中央の列の境目(FT-139〜FT-144・FT-161・FT-162)
     - test-functional/app-edit-volume.yml  # ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり(FT-145〜FT-155・FT-160)
     - test-functional/mask-per-volume.yml  # CLI のボリュームごとの処理と重なり・前の版の読み替え・垂直のボリューム(FT-156〜FT-159・FT-190・FT-191)
+    - test-functional/app-layout-display.yml  # 画面の列とビューの上端・点群の表示設定・点の大きさと透明度・地図の羅針盤・回り込みの行・プレビューの既定・㊙の模様・点群の重なりの整理(FT-194〜FT-209)
+    - test-functional/app-mask-panel.yml  # 自由の点群マスク・Panoマスクの名前・サムネイル・左右の列の幅と全周の枠・属性の欄のボタンと厚みのスライダ・パノラマ表示での深度の隠れ(FT-210〜FT-221)
 
 cases:
   # ── inspect ──

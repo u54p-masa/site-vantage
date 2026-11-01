@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-11-01
+updated: 2026-11-02
 ---
 
 # 機能試験仕様書(E2E)— NavVis bundle 編集ツール
@@ -10,7 +10,7 @@ updated: 2026-11-01
 
 ## 1. テストケース
 
-**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104〜FT-116)・[`test-functional/package.yml`](test-functional/package.yml)(Windows x64 の配布物。FT-117〜FT-126)・[`test-functional/app-cloud.yml`](test-functional/app-cloud.yml)(点群表示の操作と表示・サイト地図・番号と色・データセットごとの点群。FT-127〜FT-131・FT-133〜FT-138・FT-163〜FT-166)・[`test-functional/app-floor-names.yml`](test-functional/app-floor-names.yml)(フロアセレクタと階名でまとめた表示。FT-132・FT-170〜FT-179)・[`test-functional/app-pano-list.yml`](test-functional/app-pano-list.yml)(正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧。FT-139〜FT-144)・[`test-functional/app-edit-volume.yml`](test-functional/app-edit-volume.yml)(ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり。FT-145〜FT-155・FT-160)・[`test-functional/mask-per-volume.yml`](test-functional/mask-per-volume.yml)(CLI のボリュームごとの処理・垂直・前の版の読み替え。FT-156〜FT-159)**(このファイルには書かない)。
+**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104〜FT-116)・[`test-functional/package.yml`](test-functional/package.yml)(Windows x64 の配布物。FT-117〜FT-126)・[`test-functional/app-cloud.yml`](test-functional/app-cloud.yml)(点群表示の操作と表示・サイト地図・番号と色・データセットごとの点群。FT-127〜FT-131・FT-133〜FT-138・FT-163〜FT-166)・[`test-functional/app-floor-names.yml`](test-functional/app-floor-names.yml)(フロアセレクタと階名でまとめた表示。FT-132・FT-170〜FT-179)・[`test-functional/app-pano-list.yml`](test-functional/app-pano-list.yml)(正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧。FT-139〜FT-144)・[`test-functional/app-edit-volume.yml`](test-functional/app-edit-volume.yml)(ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり。FT-145〜FT-155・FT-160)・[`test-functional/mask-per-volume.yml`](test-functional/mask-per-volume.yml)(CLI のボリュームごとの処理・垂直・前の版の読み替え。FT-156〜FT-159)・[`test-functional/app-layout-display.yml`](test-functional/app-layout-display.yml)(画面の列と表示設定・地図の羅針盤・㊙の模様・重なりの整理。FT-194〜FT-209)・[`test-functional/app-mask-panel.yml`](test-functional/app-mask-panel.yml)(自由の点群マスク・Panoマスクの名前・サムネイル・列の幅と全周の枠・深度の隠れ。FT-210〜FT-221)**(このファイルには書かない)。
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -180,10 +180,9 @@ updated: 2026-11-01
 
 - ドラッグ: 押して 10 px おきに動かし(各 16 ms 以上空ける)、離す。クリックは動かさずに押して離す。
 - 手順 E(選択を外す): Esc は 1 回で 1 段だけ戻る(置いている途中 → 置く道具 → 「選ぶ」→ 選択なし。機能設計書 §2.17 の状態遷移とキー)。今の状態に応じて、置いている途中なら 3 回、置く道具を選んでいて置いている途中でないなら 2 回、「選ぶ」でマスクを選んでいるなら 1 回、「選ぶ」で何も選んでいないなら 0 回押す。押した後、選ばれた道具が「選ぶ」で、属性の欄に「マスクを選ぶと属性が出ます」が出ていることを確かめる。選択中のマスクが残ったまま置く道具でその上をクリックしないこと(置く操作にならない)。
-- 手順 V(点群表示で置く): 点群を押し、読み込みの行から準備の進みが消えるまで待つ。手順 E で選択を外してから道具の列で道具を選ぶ。矩形は s で押して s + (160, 80) までドラッグする。多角形はケースが示す位置を順にクリックする。
-  - s は、ケースで最初に手順 V を行う前に、置く形(矩形・多角形)ごとに 1 度だけ決め、以後は同じ位置を使う。試しに置いたものは Ctrl+Z で消してから手順に入る(試し置きはケースの操作に数えない)。
+- 手順 V(点群表示で置く): 点群を押し、読み込みの行から準備の進みが消えるまで待つ。手順 E で選択を外してから道具の列で道具を選ぶ。矩形は s で押して s + (160, 80) までドラッグする。
+  - s は、ケースで最初に手順 V を行う前に 1 度だけ決め、以後は同じ位置を使う。試しに置いたものは Ctrl+Z で消してから手順に入る(試し置きはケースの操作に数えない)。
   - 矩形の s: c + (0, 40k)(k = 1, 2, …。候補 + (160, 80) がビューの中にある間)を k の小さい順に試す。候補で押して候補 + (160, 80) までドラッグし、一覧に項目が足され、置いたボリュームの `attr-z-top`(§2.24)が p.z − 1.4 以下になる最初の候補を s とする。当てはまらない候補は Ctrl+Z で消して次を試す。VLX では c + (0, 120) になる。
-  - 多角形の s: c と c のまわりの 20 px おきの格子の点を、c に近い順(同じ距離なら c の真上から時計回りの順)に試す。候補のうち、候補 + (0, 200) と候補 + (200, 200) がビューの中にあり、道具の列と右下の解像度の表示の要素の矩形から 10 px 以上離れているもの。そのうち、「多角形のボリューム」で候補・候補 + (200, 0)・候補 + (200, 200)・候補 + (0, 200) をクリックしてから候補をクリックして閉じると一覧に項目が足される(床の点に当たる)最初の候補。梁などの高い位置の点に当たる候補では下側の頂点が値へ入らず、VLX の c + (0, −40)(z ≈ 1.49 の梁)はこれに当たる。
 - 手順 G(パノラマ表示で置く): 段を待ち、手順 E で選択を外してから「矩形の 2D マスク」を選び、c + (−120, −80) で押して c + (120, 80) までドラッグする。多角形はケースが示す位置を順にクリックする。
 - 手順 K(ハンドルの候補): 選択中でカメラを動かしていない状態でビューのスクリーンショット A を採る。ハンドルの形と色は機能設計書 §2.19 の見た目の表に従い、頂点(角・辺も同じ)は強調色 #ff9a2e の四角(幅 20 px)、高さは水色 #29b6f6 の縦の矢印(幅 20 px・高さ 32 px)である。
   - 頂点の候補: A の画素のうち 3 チャネルとも #ff9a2e(R 255・G 154・B 46)から ±6 以内のものを 1、ほかを 0 とした二値の画像に 9 × 9 の opening を掛け、面積 80〜700 画素の連結成分の重心を候補とする(opening で強調色の細い実線と点線が落ち、四角が残る。面の塗りと中点のハンドルは半透明で強調色の純色にならない)。頂点 v のハンドルは、v を置いたときにクリックした位置から 20 px 以内の候補(複数なら最も近いもの)。

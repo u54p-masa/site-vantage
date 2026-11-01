@@ -134,7 +134,7 @@ cases:
   # ── セキュリティ(category: security)──
   - id: ST-S6
     category: security
-    title: 両サンプルで編集・プレビュー・書き出しの前後で元 bundle が変わらず、増えるのはプロジェクトファイルと出力とレポートだけで、外への通信が起きない
+    title: 両サンプルで編集・プレビュー・書き出しの前後で元 bundle が変わらず、増えるのはプロジェクトファイルとそのキャッシュと出力とレポートだけで、外への通信が起きない
     origin: agent
     status: active
     priority: high
@@ -147,7 +147,7 @@ cases:
       - "loopback だけを持つネットワークの名前空間でアプリを起こし、m6 で手順 1 の編集・プレビュー・書き出しを、出力先を out-ns.bundle にして行う。"
     expected:
       - "各フォルダのコピーと other.txt の SHA-256・サイズ・更新時刻が記録と同じ。"
-      - "各フォルダで増えたファイルが <bundle 名>.mask.json・<元の名前>_masked.bundle・<元の名前>_masked.report.json だけ(手順 4 の後は out-ns の 2 つが加わるだけ)。.partial のファイルが無く、一時フォルダの bundle-editor-* が増えていない。"
+      - "各フォルダで増えたファイルが <bundle 名>.mask.json・<bundle 名>.overlap.bin・<bundle 名>.thumbs.bin・<元の名前>_masked.bundle・<元の名前>_masked.report.json だけ(手順 4 の後は out-ns の 2 つが加わるだけ)。.partial のファイルが無く、一時フォルダの bundle-editor-* が増えていない。"
       - "手順 1・2 の記録に、全プロセス(マスクのヘルパーと書き出しの CLI の node を含む)で loopback 以外の宛先への接続・送信が無く、NetLog に loopback と app:// 以外の URL への要求が無い(除外は ST-S3 と同じ)。取り消した要求の数が 0。"
       - "手順 4 で重ね表示・数え上げ・プレビュー・書き出しが手順 1 と同じに動き、通信の失敗を示す表示が出ない。"
     cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-S6/ をフォルダごと消す。"
@@ -167,7 +167,7 @@ cases:
     expected:
       - "アプリが起動し、両サンプルで 6 つの操作がネットワークのあるときと同じにできる。"
       - "通信の失敗・外のページを示す表示やダイアログが出ない。"
-      - "作業フォルダで増えたファイルが、プロジェクトファイルと書き出した bundle とレポートだけ。"
+      - "作業フォルダで増えたファイルが、プロジェクトファイルとそのキャッシュ(.overlap.bin・.thumbs.bin)と書き出した bundle とレポートだけ。"
     cleanup: "利用者にネットワークを戻してもらう。利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
 
   # ── その他の非機能(category: other)──
