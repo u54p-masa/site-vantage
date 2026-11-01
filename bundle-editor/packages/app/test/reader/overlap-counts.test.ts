@@ -240,8 +240,8 @@ describe('UT-1893 勝者でなくても格子の点数がしきい値以上の�
   });
 });
 
-describe('UT-1963 四角柱の格子では 2 m² 未満の勝者の塊を周りの勝者へ併合する', () => {
-  // 間隔 0.2 m(併合の上限は 50 本)。12 × 12 を位置 0 が勝ち、中に位置 1 が勝つ塊を置く。
+describe('UT-1963 四角柱の格子では 1 m² 未満の勝者の塊を周りの勝者へ併合する', () => {
+  // 間隔 0.2 m(併合の上限は 25 本)。12 × 12 を位置 0 が勝ち、中に位置 1 が勝つ塊を置く。
   const columns: OverlapGrid = { origin: [0, 0, 0], interval: 0.2, dims: [12, 12, 1], floors: [{ zMin: 0, zMax: 3, polygon: [] }] };
   const decide = (island: readonly number[], under = true) => {
     const base: Record<number, number> = {};
@@ -268,10 +268,10 @@ describe('UT-1963 四角柱の格子では 2 m² 未満の勝者の塊を周り�
     const t = decide(island, false);
     expect(t.size).toBe(0);
   });
-  it('UT-1963 50 本以上の塊は残す', () => {
-    // 角は多数決で先に周りへ替わる(64 − 4 = 60 本が残る)。
-    const island = square(2, 2, 8, 8);
+  it('UT-1963 25 本以上の塊は残す', () => {
+    // 角は多数決で先に周りへ替わる(49 − 4 = 45 本が残る)。
+    const island = square(2, 2, 7, 7);
     const t = decide(island);
-    expect(island.filter((c) => t.get(c) === 2).length).toBe(60);
+    expect(island.filter((c) => t.get(c) === 2).length).toBe(45);
   });
 });

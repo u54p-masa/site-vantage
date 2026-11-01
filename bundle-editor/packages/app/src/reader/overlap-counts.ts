@@ -7,7 +7,7 @@ export const OVERLAP_MIN_POINTS = 3;
 /** 勝者でなくても、格子の点数がこの数以上のデータセットは消さない。既定は無限大で、勝者だけを出す。 */
 export const OVERLAP_KEEP_POINTS = Number.POSITIVE_INFINITY;
 /** 四角柱の格子で、周りへ併合する勝者の塊の面積の上限(m²。これ未満を併合する)。 */
-export const OVERLAP_MERGE_M2 = 2;
+export const OVERLAP_MERGE_M2 = 1;
 /** 段の途中で揃いを見る区画の 1 辺(格子の数)。 */
 export const OVERLAP_BLOCK_CELLS = 16;
 

@@ -484,7 +484,7 @@ cases:
     expected: "帯の外は 1 と 0、帯の途中は 0.75 と 0.25、境目は 0.5。表に無い隣とは混ぜない。座標の値は同じで 0 以上 1 未満。"
   - id: UT-1963
     type: blackbox
-    title: "四角柱の格子では 2 m² 未満の勝者の塊を周りの勝者へ併合する"
+    title: "四角柱の格子では 1 m² 未満の勝者の塊を周りの勝者へ併合する"
     origin: agent
     status: active
     priority: normal
@@ -492,5 +492,5 @@ cases:
     design_ref: "detailed-design.md §4.73"
     spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
     implemented: true
-    input: "間隔 0.2 m の 12 × 12 に、9 本の塊・周りの点が無い 9 本の塊・64 本の塊を置く。"
-    expected: "9 本は周りの勝者へ替わる。周りの点が無ければ替えない。64 本は角の 4 本が多数決で替わるだけで 60 本残す。"
+    input: "間隔 0.2 m の 12 × 12 に、9 本の塊・周りの点が無い 9 本の塊・49 本の塊を置く。"
+    expected: "9 本は周りの勝者へ替わる。周りの点が無ければ替えない。49 本は角の 4 本が多数決で替わるだけで 45 本残す。"
