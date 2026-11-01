@@ -50,13 +50,13 @@ import { BusyClock } from './busy-clock.ts';
             <button data-testid="pano-view-normal" [class.active]="nav.panoView() === 'normal'" (click)="nav.setPanoView('normal')">{{ i18n.t('view.panoViewNormal') }}</button>
             <button data-testid="pano-view-equirect" [class.active]="nav.panoView() === 'equirect'" (click)="nav.setPanoView('equirect')">{{ i18n.t('view.panoViewEquirect') }}</button>
           </span>
-          @if (panoName(); as n) {
-            <span class="pano-name" data-testid="pano-name">{{ n }}</span>
-          }
         </div>
       }
       <!-- 上端の行の一番右の歯車と、縦に並べた点群の表示設定(機能設計 §2.6.1)。描いている点数は画面に出さず、試験のために testid だけ残す。 -->
       <div class="display" beViewEnd>
+        @if (session.summary() !== null && nav.mode() === 'pano' && panoName(); as n) {
+          <span class="pano-name" data-testid="pano-name">{{ n }}</span>
+        }
         @if (session.summary() !== null && nav.mode() === 'cloud') {
           <span hidden data-testid="cloud-counts">{{ i18n.t('cloud.counts', { drawn: settings.drawn().toLocaleString(), budget: settings.budget().toLocaleString() }) }}</span>
           <button type="button" class="display-toggle" data-testid="cloud-display-toggle" [class.on]="displaySettingsOpen()" [attr.aria-expanded]="displaySettingsOpen()" [title]="i18n.t('cloud.displaySettings')" [attr.aria-label]="i18n.t('cloud.displaySettings')" (click)="displaySettingsOpen.set(!displaySettingsOpen())"><be-bar-icon name="settings" /></button>
@@ -194,7 +194,7 @@ import { BusyClock } from './busy-clock.ts';
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; max-width: calc(100% - 16px); }
     /* 歯車は上端の行の一番右。パネルはその下に重ね、項目を縦に並べる。ビューより高ければ中で巻く。 */
-    .display { position: relative; display: flex; }
+    .display { position: relative; display: flex; min-width: 0; }
     .display-toggle { pointer-events: auto; display: inline-flex; padding: 7px 8px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; }
     .display-toggle.on { background: var(--accent); color: #fff; }
     .display-panel { pointer-events: auto; position: absolute; right: 0; top: calc(100% + 4px); display: flex; flex-direction: column; gap: 8px; width: max-content; min-width: 260px;
@@ -221,7 +221,7 @@ import { BusyClock } from './busy-clock.ts';
     .pano-head .seg { pointer-events: auto; display: inline-flex; background: rgba(30, 31, 34, 0.85); border-radius: 12px; padding: 2px; }
     .pano-head .seg button { border-radius: 10px; padding: 2px 12px; white-space: nowrap; }
     .pano-head .seg button.active { background: var(--accent); color: #fff; }
-    /* 名前が長くて入らないビューでは名前の中で折り返す。 */
+    /* 名前は上端の行の右上に出し、長くて入らないビューでは名前の中で折り返す。 */
     .pano-name { pointer-events: auto; padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px; overflow-wrap: anywhere; }
     .tick { position: absolute; font-size: 11px; color: var(--muted); pointer-events: none; white-space: nowrap; text-shadow: 0 1px 2px #000; }
     .tick-lon { transform: translate(-50%, -100%); padding-bottom: 2px; }

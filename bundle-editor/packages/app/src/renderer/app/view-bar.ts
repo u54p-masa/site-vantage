@@ -82,6 +82,7 @@ import { EditViewRef } from './edit-view-ref.ts';
     .side, .center { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: flex-start; min-width: 0; }
     /* グループごとに地を敷き、グループの間のビューの操作は通す。 */
     .group { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; pointer-events: auto; }
+    .side:last-child { justify-content: flex-end; }
     .orient { margin-left: auto; }
     .bar button { display: inline-flex; padding: 3px 5px; }
     .group button + button { margin-left: -1px; }
