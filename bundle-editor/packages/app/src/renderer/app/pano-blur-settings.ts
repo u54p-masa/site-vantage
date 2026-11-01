@@ -7,7 +7,7 @@ import { EXPORT_DEFAULTS, newMaskPanorama, resolveVolumePanorama, STRENGTH_DEG_M
 import {
   colorInputValue,
   fillColorText,
-  fillPickerSwatches,
+  panoFillPickerSwatches,
   parseStrengthDeg,
   settingsEditable,
   sliderVisible,
@@ -110,7 +110,7 @@ export class PanoBlurSettings {
   protected readonly strength = computed(() => this.settings().strengthDeg);
   /** ビューの幅が足りないときはスライダーを隠す。 */
   protected readonly wide = signal(true);
-  protected readonly swatches = computed(() => fillPickerSwatches((k) => this.i18n.t(k)));
+  protected readonly swatches = computed(() => panoFillPickerSwatches((k) => this.i18n.t(k)));
   protected readonly fillText = computed(() => fillColorText(this.settings().fillColor, (k) => this.i18n.t(k)));
   protected readonly otherValue = computed(() => colorInputValue(this.settings().fillColor));
   protected readonly pickerOpen = computed(() => colorPickerOpen(this));

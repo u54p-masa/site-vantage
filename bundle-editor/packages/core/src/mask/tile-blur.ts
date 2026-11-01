@@ -3,6 +3,7 @@
 import type sharpModule from 'sharp';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
 import type { PanoramaMethod } from '../project/schema.ts';
+import { SECRET_RED, SECRET_WHITE, secretCellPx, secretCoverage } from './secret-pattern.ts';
 import { pixelsPerDegree, wrapCubePixel, wrapEquirectPixel, type LevelGeometry, type LevelSizes } from './projection.ts';
 
 /** sharp の既定の export の型。 */
@@ -254,6 +255,8 @@ export interface BlurTileInput {
   readonly strengthDeg: number | null;
   /** fill の塗る 8 ビットの色(pano-mask.ts の panoFillColor で決めたもの。省けば FILL_RGB)。 */
   readonly fillRgb?: readonly [number, number, number];
+  /** fill を色でなく㊙の模様で塗るか。 */
+  readonly secret?: boolean;
 }
 
 /** タイルをぼかした、再符号化する前の RGB の画素を返す(対象でない画素は元のまま)。 */
@@ -266,7 +269,13 @@ export async function blurTilePixels(sharp: Sharp, decoder: TileDecoder, input: 
       for (let x = 0; x < tw; x++) if (input.target[y * tw + x] !== 0) fn(x, y, (y * tw + x) * 3);
     }
   };
-  if (input.method === 'fill') {
+  if (input.method === 'fill' && input.secret === true) {
+    const cell = secretCellPx(input.geometry.format, input.geometry.width);
+    each((x, y, o) => {
+      const a = secretCoverage(input.left + x, input.top + y, cell);
+      for (let c = 0; c < 3; c++) out[o + c] = Math.round((SECRET_WHITE[c] as number) * (1 - a) + (SECRET_RED[c] as number) * a);
+    });
+  } else if (input.method === 'fill') {
     const rgb = input.fillRgb ?? FILL_RGB;
     each((_x, _y, o) => {
       out[o] = rgb[0];

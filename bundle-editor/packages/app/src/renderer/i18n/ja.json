@@ -237,6 +237,7 @@
     "dragRotation": "回転 {deg}°",
     "dragThickness": "手前 {front} m / 奥 {back} m",
     "fillAverage": "平均色",
+    "fillSecret": "㊙ の模様",
     "fillAverageMark": "平均",
     "fillColorHint": "べた塗りの色(押すと色を選ぶ枠を出します)",
     "blurSettingsHint": "選択中のマスクのパノラマへの処理(マスクを選ぶと変えられます)",

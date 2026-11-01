@@ -13,6 +13,8 @@ export const STRENGTH_CM_MAX = 30;
 
 /** べた塗りの色の書き方(`#` と 16 進 6 桁。大文字・小文字を問わない)。 */
 export const FILL_COLOR_HEX = /^#[0-9a-fA-F]{6}$/;
+/** パノラマのべた塗りの模様(白地に赤の㊙の格子)を表す fillColor の値。点群には使えない。 */
+export const FILL_SECRET = 'secret';
 
 /** 書き出し設定の既定値(機能設計 §3.8。仮の値で、実物レビューで決め直す)。strengthDeg は方式ごと(fill は持たない)。 */
 export const EXPORT_DEFAULTS = {
@@ -118,6 +120,8 @@ export function overlapRanks<T>(items: readonly T[], compare: (a: T, b: T) => nu
 /** べた塗りの色を 8 ビットの色にする。`average` は色の値を持たないので null(求めるのは塗る側)。書き方が違えば RangeError。 */
 export function fillColorRgb(fillColor: string): Rgb8 | null {
   if (fillColor === 'average') return null;
+  // 模様の地の色(レポートの塗った色はこの色になる)。
+  if (fillColor === FILL_SECRET) return [255, 255, 255];
   if (!FILL_COLOR_HEX.test(fillColor)) throw new RangeError(`fillColor の書き方が違う: ${fillColor}`);
   const n = Number.parseInt(fillColor.slice(1), 16);
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];

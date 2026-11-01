@@ -65,7 +65,8 @@ export function markedSwatches(swatches: readonly PickerSwatch[], current: strin
             class="swatch"
             [class.current]="s.value === current()"
             [class.average]="s.value === 'average'"
-            [style.background]="s.value === 'average' ? null : s.value"
+            [class.secret]="s.value === 'secret'"
+            [style.background]="s.value === 'average' || s.value === 'secret' ? null : s.value"
             [title]="s.label"
             [attr.aria-label]="s.label"
             [attr.data-testid]="testId() + '-swatch-' + i"
@@ -74,6 +75,8 @@ export function markedSwatches(swatches: readonly PickerSwatch[], current: strin
           >
             @if (s.value === 'average') {
               <span>{{ averageMark() }}</span>
+            } @else if (s.value === 'secret') {
+              <span>㊙</span>
             }
           </button>
         }
@@ -90,6 +93,7 @@ export function markedSwatches(swatches: readonly PickerSwatch[], current: strin
     .grid { display: grid; grid-template-columns: repeat(5, 28px); gap: 6px; }
     .swatch { width: 28px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 2px; }
     .swatch.current { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .swatch.secret { background: #fff; color: #d01818; font-size: 16px; line-height: 1; padding: 0; }
     .swatch.average { background: repeating-linear-gradient(45deg, #d8d8d8 0 3px, #f4f4f4 3px 6px); color: #333; font-size: 9px; }
     .actions { display: flex; gap: 6px; }
     .hidden { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }

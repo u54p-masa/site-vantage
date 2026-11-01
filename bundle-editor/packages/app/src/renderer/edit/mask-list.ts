@@ -69,7 +69,7 @@ export function panoramasNote(availability: CountAvailability, t: Translate): st
 
 /** べた塗りの色の表記(average は「平均色」)。 */
 function colorText(fillColor: string, t: Translate): string {
-  return fillColor === 'average' ? t('edit.fillAverage') : fillColor;
+  return fillColor === 'average' ? t('edit.fillAverage') : fillColor === 'secret' ? t('edit.fillSecret') : fillColor;
 }
 
 /** パノラマへの処理の値の表記: ぼかす・モザイクは強さ(度、小数 1 桁)、べた塗りは色、無しは方式だけ(機能設計 §2.22)。 */

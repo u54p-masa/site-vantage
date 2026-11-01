@@ -21,7 +21,7 @@ const MEGABYTE = 1_048_576;
 
 /** べた塗りの色の表記(average は「平均色」)。 */
 function fillText(fillColor: string): string {
-  return fillColor === 'average' ? t('export.average') : fillColor;
+  return fillColor === 'average' ? t('export.average') : fillColor === 'secret' ? t('export.secret') : fillColor;
 }
 
 /** パノラマへの処理の表記: ぼかす・モザイクは強さ(度、小数 1 桁)、べた塗りは色、無しは方式だけ(機能設計 §2.5)。 */

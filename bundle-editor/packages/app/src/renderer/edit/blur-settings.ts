@@ -39,9 +39,12 @@ export const FILL_SWATCHES: readonly ColorSwatch[] = [
   { value: '#1f2a44', key: 'navy' },
 ];
 
-/** 「その他の色…」の初期値に渡す色(average は色の値を持たないので既定の灰色を渡す)。 */
+/** パノラマのべた塗りの㊙の模様の値(core の FILL_SECRET と同じ)。 */
+export const FILL_SECRET_VALUE = 'secret';
+
+/** 「その他の色…」の初期値に渡す色(average と模様は色の値を持たないので既定の灰色を渡す)。 */
 export function colorInputValue(fillColor: FillColorValue): string {
-  return fillColor === 'average' ? EXPORT_DEFAULTS.panorama.fillColor : fillColor;
+  return fillColor === 'average' || fillColor === FILL_SECRET_VALUE ? EXPORT_DEFAULTS.panorama.fillColor : fillColor;
 }
 
 /**
@@ -85,7 +88,12 @@ export function fillPickerSwatches(t: (key: string) => string): readonly { reado
   return FILL_SWATCHES.map((s) => ({ value: s.value, label: t(`edit.fillSwatch.${s.key}`) }));
 }
 
-/** べた塗りの色の値の表示(`#rrggbb` はそのまま、average は辞書の「平均色」)。 */
+/** パノラマのべた塗りの見本(色の表の後ろに㊙の模様を足す)。 */
+export function panoFillPickerSwatches(t: (key: string) => string): readonly { readonly value: string; readonly label: string }[] {
+  return [...fillPickerSwatches(t), { value: FILL_SECRET_VALUE, label: t('edit.fillSecret') }];
+}
+
+/** べた塗りの色の値の表示(`#rrggbb` はそのまま、average は辞書の「平均色」、模様は「㊙ の模様」)。 */
 export function fillColorText(fillColor: FillColorValue, t: (key: string) => string): string {
-  return fillColor === 'average' ? t('edit.fillAverage') : fillColor;
+  return fillColor === 'average' ? t('edit.fillAverage') : fillColor === FILL_SECRET_VALUE ? t('edit.fillSecret') : fillColor;
 }

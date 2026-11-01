@@ -23,6 +23,7 @@ import {
   colorInputValue,
   fillColorText,
   fillPickerSwatches,
+  panoFillPickerSwatches,
   parseStrengthCm,
   parseStrengthDeg,
   settingsEditable,
@@ -185,7 +186,7 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
               <be-color-swatch-picker
                 testId="pano-fill-color"
                 [anchor]="panoAnchor"
-                [swatches]="swatches()"
+                [swatches]="panoSwatches()"
                 [current]="p.fillColor"
                 [otherValue]="otherValue(p.fillColor)"
                 [otherLabel]="i18n.t('edit.fillOther')"
@@ -243,6 +244,7 @@ export class MaskAttributes {
   /** 右の枠の幅が足りないときはスライダーを隠す。 */
   protected readonly wide = signal(true);
   protected readonly swatches = computed(() => fillPickerSwatches((k) => this.i18n.t(k)));
+  protected readonly panoSwatches = computed(() => panoFillPickerSwatches((k) => this.i18n.t(k)));
   protected readonly selected = computed(() => {
     const value = this.edit.value();
     const sel = this.edit.selection();

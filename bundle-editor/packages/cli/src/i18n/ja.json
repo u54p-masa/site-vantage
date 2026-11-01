@@ -142,6 +142,7 @@
     "strengthCm": "{method} {value} cm",
     "fillValue": "{method} {color}",
     "average": "平均色",
+    "secret": "㊙ の模様",
     "report": "レポート: {path}",
     "elapsed": "所要時間: {seconds} 秒",
     "maxRss": "最大メモリ: {megabytes} MB"

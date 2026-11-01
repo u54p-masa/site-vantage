@@ -284,3 +284,27 @@ cases:
     implemented: true
     input: "50・100・−5・NaN を順に設定する。"
     expected: "50・95・0・0(NaN は無視)。既定は 0。"
+  - id: UT-1959
+    type: blackbox
+    title: "㊙の模様は格子に繰り返し、マスの外周は白地で、1 マスは視角 5°"
+    origin: agent
+    status: active
+    priority: normal
+    target: "core mask/secret-pattern.ts"
+    design_ref: "detailed-design.md §4.16"
+    spec_file: bundle-editor/packages/core/test/secret-pattern.test.ts
+    implemented: true
+    input: "1 マス 40 px の濃さを 2 周期ずらして比べる。正距円筒の幅 7200・360 のマスの大きさ。fillColorRgb('secret')。"
+    expected: "ずらしても同じ濃さで、外周は 0、中に 0.9 超がある。マスは 100 px・12 px(下限)。地の色は白。"
+  - id: UT-1960
+    type: blackbox
+    title: "㊙の模様はパノラマの見本にだけあり、点群の見本には無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/edit/blur-settings.ts"
+    design_ref: "detailed-design.md §4.16"
+    spec_file: bundle-editor/packages/app/test/renderer/edit/secret-swatch.test.ts
+    implemented: true
+    input: "fillPickerSwatches・panoFillPickerSwatches・fillColorText・colorInputValue。"
+    expected: "点群の見本に無く、パノラマの見本の末尾にある。表示は「㊙ の模様」の鍵で、色を選ぶ初期値は #808080。"

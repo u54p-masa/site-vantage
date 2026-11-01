@@ -3,7 +3,7 @@
 // 下の型は zod のスキーマの出力(z.infer)と一致させる。
 import { z } from 'zod';
 import { BundleEditorError, ERROR_CODES } from '../errors.ts';
-import { FILL_COLOR_HEX, STRENGTH_CM_MAX, STRENGTH_CM_MIN, STRENGTH_DEG_MAX } from '../mask/settings.ts';
+import { FILL_COLOR_HEX, FILL_SECRET, STRENGTH_CM_MAX, STRENGTH_CM_MIN, STRENGTH_DEG_MAX } from '../mask/settings.ts';
 import { migrateProject, type ProjectMigration } from './migrate.ts';
 
 /** 今の版。 */
@@ -264,6 +264,7 @@ const volumeShapeSchema = z.discriminatedUnion('type', [
 ]);
 
 const fillColor = z.string().refine((v) => v === 'average' || FILL_COLOR_HEX.test(v), { message: '#rrggbb or average', params: { kind: 'format' } });
+const panoFillColor = z.string().refine((v) => v === 'average' || v === FILL_SECRET || FILL_COLOR_HEX.test(v), { message: '#rrggbb, average or secret', params: { kind: 'format' } });
 const strengthDeg = z.number().positive().max(STRENGTH_DEG_MAX);
 const strengthCm = z.number().int().min(STRENGTH_CM_MIN).max(STRENGTH_CM_MAX);
 
@@ -304,7 +305,7 @@ const volumeSchema = z
     panorama: z.looseObject({
       method: z.enum(['gaussian', 'mosaic', 'fill', 'none']),
       strengthDeg: strengthDeg.optional(),
-      fillColor: fillColor.optional(),
+      fillColor: panoFillColor.optional(),
     }),
   })
   .refine((v) => v.zBottom < v.zTop, { path: ['zTop'], message: 'zBottom < zTop', params: { kind: 'order' } })
@@ -360,7 +361,7 @@ const mask2dSchema = mask2dSchemaLegacy.extend({
   panorama: z.looseObject({
     method: z.enum(['gaussian', 'mosaic', 'fill']),
     strengthDeg: strengthDeg.optional(),
-    fillColor: fillColor.optional(),
+    fillColor: panoFillColor.optional(),
   }),
 });
 
@@ -368,7 +369,7 @@ const panoramaExportSchema = z
   .looseObject({
     method: z.enum(['gaussian', 'mosaic', 'fill']).optional(),
     strengthDeg: strengthDeg.optional(),
-    fillColor: fillColor.optional(),
+    fillColor: panoFillColor.optional(),
   })
   .optional();
 const occlusionSchema = z

@@ -20,7 +20,7 @@ import {
   type TileSize,
 } from './projection.ts';
 import { blurTilePixels, encodeTile, loadSharp, TileDecoder, wrapLevelPixel, type DecodedTile, type Sharp } from './tile-blur.ts';
-import { comparePanoramaProcess, fillColorRgb, overlapRanks } from './settings.ts';
+import { comparePanoramaProcess, FILL_SECRET, fillColorRgb, overlapRanks } from './settings.ts';
 import type {
   ChangedTile,
   ExportSettings,
@@ -822,6 +822,7 @@ interface ProcessGroup {
   readonly method: PanoramaProcess['method'];
   readonly strengthDeg: number;
   readonly fillRgb: Rgb8 | null;
+  readonly secret: boolean;
   readonly target: Uint8Array;
 }
 
@@ -845,10 +846,11 @@ export async function blurTile(
     if (rank === 0) continue;
     const { process } = ranking.byRank[rank - 1] as RankedMask;
     const fillRgb = process.method === 'fill' ? (fills[rank - 1] ?? FILL_FALLBACK_RGB) : null;
-    const key = fillRgb === null ? `${process.method}:${process.strengthDeg}` : `fill:${fillRgb.join(',')}`;
+    const secret = process.method === 'fill' && process.fillColor === FILL_SECRET;
+    const key = secret ? 'fill:secret' : fillRgb === null ? `${process.method}:${process.strengthDeg}` : `fill:${fillRgb.join(',')}`;
     let group = groups.get(key);
     if (group === undefined) {
-      group = { method: process.method, strengthDeg: process.strengthDeg, fillRgb, target: new Uint8Array(tile.choice.length) };
+      group = { method: process.method, strengthDeg: process.strengthDeg, fillRgb, secret, target: new Uint8Array(tile.choice.length) };
       groups.set(key, group);
     }
     group.target[p] = 1;
@@ -866,6 +868,7 @@ export async function blurTile(
       method: group.method,
       strengthDeg: group.method === 'fill' ? null : group.strengthDeg,
       ...(group.fillRgb === null ? {} : { fillRgb: group.fillRgb }),
+      ...(group.secret ? { secret: true } : {}),
     });
     if (pixels === null) {
       pixels = blurred.blurred;
