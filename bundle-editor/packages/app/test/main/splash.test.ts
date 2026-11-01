@@ -18,6 +18,7 @@ describe('UT-1621 起動中の窓は枠なしで閉じられず、スクリプ�
     expect(new NetworkGuard().isAllowed(SPLASH_URL)).toBe(true);
     const html = decodeURIComponent(SPLASH_URL.slice(SPLASH_URL.indexOf(',') + 1));
     expect(html).toContain('起動しています…');
+    expect(html).toContain('<h1>IVION Bundle Editor</h1>');
     expect(html).not.toMatch(/<script|https?:|src=|@import/);
   });
 });
