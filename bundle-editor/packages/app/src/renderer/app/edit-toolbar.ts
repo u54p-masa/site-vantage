@@ -16,7 +16,6 @@ const TOOLS: Record<'pano' | 'cloud', readonly { readonly tool: EditTool; readon
   cloud: [
     { tool: 'select', key: 'edit.toolSelect' },
     { tool: 'volumeRect', key: 'edit.toolVolumeRect' },
-    { tool: 'volumePolygon', key: 'edit.toolVolumePolygon' },
     { tool: 'volumeVertical', key: 'edit.toolVolumeVertical', hint: 'edit.toolVolumeVerticalHint' },
   ],
   pano: [

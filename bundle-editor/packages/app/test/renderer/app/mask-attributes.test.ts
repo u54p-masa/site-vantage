@@ -151,7 +151,7 @@ describe('UT-1209 道具の行・属性の欄・一覧の印の原文と、辞�
     const toolbar = source('edit-toolbar.ts');
     const cloud = toolbar.slice(toolbar.indexOf('cloud: ['), toolbar.indexOf('pano: ['));
     const tools = [...cloud.matchAll(/tool: '(\w+)'/g)].map((m) => m[1]);
-    expect(tools).toEqual(['select', 'volumeRect', 'volumePolygon', 'volumeVertical']);
+    expect(tools).toEqual(['select', 'volumeRect', 'volumeVertical']);
     expect(cloud).toContain("{ tool: 'volumeVertical', key: 'edit.toolVolumeVertical', hint: 'edit.toolVolumeVerticalHint' }");
     expect(tagWith(toolbar, "[attr.data-testid]=\"'tool-' + t.tool\"")).toContain('[attr.title]="t.hint === undefined ? null : i18n.t(t.hint)"');
     const attrs = source('mask-attributes.ts');

@@ -336,7 +336,7 @@
 | [functional-design/09-dataset-list.md](functional-design/09-dataset-list.md) | (全体) | 3.3KB | 左の列を上下 2 つの枠に分け、上にデータセットの一覧、下に選んだデータセットのパノラマの一覧を出す… |
 | | 　2.8. データセットとパノラマの一覧 (L3) | 3.0KB |  |
 | [functional-design/10-vertical-volume.md](functional-design/10-vertical-volume.md) | (全体) | 9.2KB | 壁などの鉛直の面の上に矩形を置き、面の手前と奥へ厚みを持たせた 3D ボリューム(向き「垂直」。項目… |
-| | 　2.29. 垂直のボリューム (L3) | 9.0KB |  |
+| | 　2.29. 垂直のボリューム (L3) | 8.9KB |  |
 | [functional-design/11-cloud-crop.md](functional-design/11-cloud-crop.md) | (全体) | 2.8KB | 点群を箱(直方体)で切り取り、内側だけを見る表示の機能。見やすくするための表示だけで、書き出し(§2… |
 | [functional-design/12-cloud-quality.md](functional-design/12-cloud-quality.md) | (全体) | 3.7KB | どの粒度まで点群を描くかを、IVION 12.1.6 の点群の品質と同じ preset と値で決める… |
 | [functional-design/13-map-rotate.md](functional-design/13-map-rotate.md) | (全体) | 3.6KB | 2D 地図(§2.13)を画面の中で回して見る機能。見やすくするための表示だけで、プロジェクトファイ… |
@@ -354,7 +354,7 @@
 | | 　2.2. 後続タスクで追記するもの (L31) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L35) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
 | | 3. 機能要件 (L42) | 10.9KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 33.6KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 33.7KB | REQ-15 デスクトップアプリの器 |
 | [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 25.5KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.5KB |  |
 | | 5. 受入基準 (L17) | 19.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
