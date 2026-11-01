@@ -11,6 +11,10 @@ import { NavigationService } from '../services/navigation.service.ts';
   selector: 'be-mask-list-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div class="add">
+      <button data-testid="add-volume" [disabled]="!canEdit()" (click)="addVolume()">{{ i18n.t('maskList.addVolume') }}</button>
+      <button data-testid="add-mask2d" [disabled]="!canEdit()" (click)="addMask2d()">{{ i18n.t('maskList.addMask2d') }}</button>
+    </div>
     <div class="title">{{ i18n.t('maskList.title') }}</div>
     @if (items().length === 0) {
       <div class="empty" data-testid="mask-empty">{{ i18n.t('maskList.empty') }}</div>
@@ -50,10 +54,6 @@ import { NavigationService } from '../services/navigation.service.ts';
         <span class="range">{{ item.range }}</span>
       </div>
     }
-    <div class="add">
-      <button data-testid="add-volume" [disabled]="!canEdit()" (click)="addVolume()">{{ i18n.t('maskList.addVolume') }}</button>
-      <button data-testid="add-mask2d" [disabled]="!canEdit()" (click)="addMask2d()">{{ i18n.t('maskList.addMask2d') }}</button>
-    </div>
   `,
   styles: `
     :host { display: block; overflow: auto; }
@@ -76,7 +76,8 @@ import { NavigationService } from '../services/navigation.service.ts';
     .name, .range { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .process, .range { font-size: 11px; color: var(--muted); white-space: nowrap; }
     .item.selected .process, .item.selected .range, .item.selected .kind { color: #fff; }
-    .add { display: flex; gap: 6px; padding: 6px 10px; }
+    /* 追加のボタンは枠の一番上に置き、一覧をスクロールしても隠さない(機能設計 §2.22)。 */
+    .add { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; padding: 6px 10px; background: var(--panel); }
   `,
 })
 export class MaskListPanel {

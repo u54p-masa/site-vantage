@@ -167,7 +167,9 @@ describe('UT-993 一覧の削除のボタンはクリック・ダブルクリッ
     const row = src.indexOf(`[attr.data-testid]="'mask-' + item.id"`);
     const at = src.indexOf(`[attr.data-testid]="'mask-remove-' + item.id"`);
     expect(row).toBeLessThan(at);
-    expect(at).toBeLessThan(src.indexOf('data-testid="add-volume"'));
+    // 追加のボタンは枠の一番上(一覧の行より前)に置く。
+    expect(src.indexOf('data-testid="add-volume"')).toBeLessThan(row);
+    expect(src.indexOf('data-testid="add-mask2d"')).toBeLessThan(row);
   });
 });
 
