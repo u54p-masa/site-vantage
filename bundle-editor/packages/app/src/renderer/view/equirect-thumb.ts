@@ -4,6 +4,8 @@ import { Group, LinearFilter, Mesh, NoColorSpace, OrthographicCamera, Scene, Tex
 import { LEVEL_COUNT, REGION_COUNT, type PanoFormat } from '../../shared/pano-geometry.ts';
 import { createPlaneMaterial, planeGeometries, setPlaneTexture } from './pano-plane.ts';
 import { PLANE_BACKGROUND } from './equirect-view.ts';
+import { COPY_SHIFTS, continuousPolylineToPlane, normalViewFrame, type NormalViewInput } from './equirect-plane.ts';
+import { FRAME_LOOK } from '../edit/edit-look.ts';
 
 /** 全周の幅と 1 タイルの幅の比(正距円筒は 8 列。キューブは面 4 枚で一周し、1 面が 2 列)。 */
 const TILES_AROUND = 8;
@@ -32,6 +34,47 @@ export function previewRegion(format: PanoFormat, index: number, levelCount: num
 export function fitTwoToOne(width: number, height: number): { readonly width: number; readonly height: number } {
   const w = Math.max(0, Math.min(width, height * 2));
   return { width: Math.floor(w), height: Math.floor(w / 2) };
+}
+
+/** 見えている範囲の線の見た目(色は正距円筒の表示の枠と同じ。太さ 2 px と暗い縁取り。機能設計 §2.6.1)。 */
+export const THUMB_FRAME_LOOK = { color: FRAME_LOOK.color, width: 2, outlineColor: FRAME_LOOK.outlineColor, outlineWidth: 4 } as const;
+
+/** 枠を出すか: 通常の見せ方のパノラマ表示で地点があるときだけ。 */
+export function thumbFrameVisible(mode: 'pano' | 'cloud', panoView: 'normal' | 'equirect', key: string | null): boolean {
+  return mode === 'pano' && panoView === 'normal' && key !== null;
+}
+
+/**
+ * 見えている範囲の線(枠の px の折れ線の並び。詳細設計 §4.74.5)。形は正距円筒の表示の枠と同じ normalViewFrame で、平面の X = −経度を
+ * 枠の x へ写す。±180° の継ぎ目で分かれる線は 360° ずらした写しが枠の反対側に出る。枠に掛からない写しは除く。
+ */
+export function thumbViewFrame(input: NormalViewInput, width: number, height: number): [number, number][][] {
+  const plane = continuousPolylineToPlane(normalViewFrame(input));
+  const out: [number, number][][] = [];
+  for (const shift of COPY_SHIFTS) {
+    const line = plane.map(([x, y]): [number, number] => [((x + shift + 180) / 360) * width, ((90 - y) / 180) * height]);
+    const xs = line.map((p) => p[0]);
+    if (Math.max(...xs) >= 0 && Math.min(...xs) <= width) out.push(line);
+  }
+  return out;
+}
+
+/** 線を 2D の面へ描く(縁取り → 線。消すのは呼び手)。 */
+export function drawThumbFrame(context: Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'stroke' | 'strokeStyle' | 'lineWidth' | 'lineJoin'>, lines: readonly (readonly (readonly [number, number])[])[]): void {
+  const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+  context.lineJoin = 'round';
+  for (const [color, width] of [
+    [THUMB_FRAME_LOOK.outlineColor, THUMB_FRAME_LOOK.outlineWidth],
+    [THUMB_FRAME_LOOK.color, THUMB_FRAME_LOOK.width],
+  ] as const) {
+    context.strokeStyle = hex(color);
+    context.lineWidth = width;
+    for (const line of lines) {
+      context.beginPath();
+      line.forEach(([x, y], i) => (i === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+      context.stroke();
+    }
+  }
 }
 
 interface Tile {

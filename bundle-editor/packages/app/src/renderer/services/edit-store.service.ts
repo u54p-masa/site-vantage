@@ -12,12 +12,14 @@ import {
   findMask,
   MIN_HEIGHT,
   newMask2d,
+  nextMask2dName,
   newVolume,
   nextVolumeName,
   removeMask,
   replaceMask2d,
   replaceVolume,
   round3,
+  setMask2dName,
   setMask2dPanorama,
   setVolumeAttrs,
   toPolygon,
@@ -77,6 +79,7 @@ export interface EditStoreDeps {
   readonly project: ProjectStore;
   /** 「ボリューム」の文言(置いた時点の辞書の文言で値に書く。詳細設計 §3.16)。 */
   volumeLabel(): string;
+  mask2dLabel(): string;
   newId?(): string;
   history?: EditHistory;
 }
@@ -115,6 +118,7 @@ export class EditStore {
   #mask2dTarget: () => Mask2dTarget | null = () => null;
   readonly #history: EditHistory;
   readonly #volumeLabel: () => string;
+  readonly #mask2dLabel: () => string;
   readonly #newId: () => string;
   readonly tool = signal<EditTool>('select');
   readonly selection = signal<EditSelection | null>(null);
@@ -134,6 +138,7 @@ export class EditStore {
     this.#project = deps.project;
     this.#history = deps.history ?? new EditHistory();
     this.#volumeLabel = deps.volumeLabel;
+    this.#mask2dLabel = deps.mask2dLabel;
     this.#newId = deps.newId ?? (() => crypto.randomUUID());
     deps.project.onReset(() => this.clear());
   }
@@ -224,7 +229,7 @@ export class EditStore {
   addMask2d(target: Mask2dTarget, shape: Mask2dShape): Mask2d | null {
     const value = this.value();
     if (value === null || this.readOnly()) return null;
-    const mask = newMask2d({ id: this.#newId(), target, shape });
+    const mask = newMask2d({ id: this.#newId(), name: nextMask2dName(value.masks2d, this.#mask2dLabel()), target, shape });
     if (!this.#apply(addMask2d(value, mask))) return null;
     this.tool.set('select');
     this.select(mask.id);
@@ -267,6 +272,12 @@ export class EditStore {
     const zTop = round3(attrs.zTop ?? volume.zTop);
     if ((attrs.zBottom !== undefined || attrs.zTop !== undefined) && round3(zTop - zBottom) < MIN_HEIGHT) return false;
     return this.#apply(setVolumeAttrs(value, id, attrs));
+  }
+
+  /** 2D マスクの名前の確定(1 操作。空の名前と変わらない名前は偽)。 */
+  setMask2dName(id: string, name: string): boolean {
+    const value = this.value();
+    return value !== null && name.trim() !== '' && this.#apply(setMask2dName(value, id, name));
   }
 
   /** 2D マスクのパノラマへの処理の確定(1 操作。変わらなければ偽)。 */

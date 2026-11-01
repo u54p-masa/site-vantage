@@ -7,7 +7,7 @@ import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
 import { PreviewService, type PreviewThumbSink } from '../services/preview.service.ts';
 import type { PanoFormat } from '../../shared/pano-geometry.ts';
-import { EquirectThumb, fitTwoToOne, previewRegion, thumbLevel } from '../view/equirect-thumb.ts';
+import { drawThumbFrame, EquirectThumb, fitTwoToOne, previewRegion, thumbFrameVisible, thumbLevel, thumbViewFrame } from '../view/equirect-thumb.ts';
 
 const DECODE_OPTIONS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as const;
 
@@ -16,13 +16,17 @@ const DECODE_OPTIONS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' 
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <canvas #canvas data-testid="pano-thumb-canvas" [attr.data-pano]="key()" [attr.data-level]="loadedLevel()" [attr.data-preview-regions]="previewCount()" [hidden]="key() === null"></canvas>
+    <canvas #frame class="frame" data-testid="pano-thumb-frame" [attr.data-visible]="frameShown()" [hidden]="key() === null"></canvas>
     @if (key() === null) {
       <div class="empty" data-testid="pano-thumb-empty">{{ i18n.t('panoThumb.empty') }}</div>
     }
   `,
   styles: `
     :host { display: flex; align-items: center; justify-content: center; overflow: hidden; background: #2b2d31; }
+    :host { position: relative; }
     canvas { display: block; }
+    /* 見えている範囲の線の面(全周の描画面に重ねる。操作は受けない)。 */
+    .frame { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
     .empty { padding: 8px; color: var(--muted); font-size: 12px; text-align: center; }
   `,
 })
@@ -33,8 +37,13 @@ export class PanoThumb implements AfterViewInit, OnDestroy {
   readonly #preview = inject(PreviewService);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly frameRef = viewChild.required<ElementRef<HTMLCanvasElement>>('frame');
+  /** 全周の描画面の大きさ(CSS px)。 */
+  readonly #size = signal({ width: 0, height: 0 });
   /** 今の地点(bundle を閉じると null)。 */
   protected readonly key = computed(() => (this.#session.summary() === null ? null : this.#nav.current()));
+  /** 見えている範囲の線を出すか(通常の見せ方のパノラマ表示の間だけ。機能設計 §2.6.1)。 */
+  protected readonly frameShown = computed(() => thumbFrameVisible(this.#nav.mode(), this.#nav.panoView(), this.key()));
   protected readonly loadedLevel = signal<number | null>(null);
   protected readonly previewCount = signal(0);
   #thumb: EquirectThumb | null = null;
@@ -75,6 +84,8 @@ export class PanoThumb implements AfterViewInit, OnDestroy {
       untracked(() => this.#show(key));
       onCleanup(() => this.#abort?.abort());
     });
+    // 見えている範囲の線: 全周のタイルと描画面には触らず、線の面だけを描き直す。
+    effect(() => this.#drawFrame());
   }
 
   ngAfterViewInit(): void {
@@ -108,9 +119,38 @@ export class PanoThumb implements AfterViewInit, OnDestroy {
     canvas.style.width = `${size.width}px`;
     canvas.style.height = `${size.height}px`;
     this.#thumb?.setSize(size.width, size.height);
+    this.#size.set(size);
     this.#widthPx = size.width * devicePixelRatio;
     const key = this.key();
     if (key !== null) void this.#loadUp(key);
+  }
+
+  #drawFrame(): void {
+    const { width, height } = this.#size();
+    const yaw = this.#nav.yaw();
+    const pitch = this.#nav.pitch();
+    const fovY = this.#nav.fovY();
+    const aspect = this.#nav.aspect();
+    const shown = this.frameShown();
+    const canvas = this.frameRef().nativeElement;
+    const ratio = devicePixelRatio;
+    const w = Math.round(width * ratio);
+    const h = Math.round(height * ratio);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    const context = canvas.getContext('2d');
+    if (context === null) return;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    const key = this.key();
+    const summary = this.#session.summary();
+    const pano = key === null ? undefined : summary?.panoramas.find((p) => p.key === key);
+    if (!shown || pano === undefined || width === 0) return;
+    drawThumbFrame(context, thumbViewFrame({ yaw, pitch, fovY, aspect, quaternion: pano.quaternion }, width, height));
   }
 
   #show(key: string | null): void {

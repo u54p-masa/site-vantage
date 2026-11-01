@@ -24,6 +24,7 @@ import { MaskServiceHost, spawnMaskChild, type MaskSpawn } from './mask-service-
 import { DepthLookup, isMarkerVisible } from './occlusion.ts';
 import { OverlapHost, spawnOverlapWorker, type OverlapHostOptions } from './overlap-host.ts';
 import { projectOpen, projectProbe, projectSave, type BundleIdentity } from './project-ops.ts';
+import { readThumbsCache, writeThumbsCache } from './thumbs-cache.ts';
 import { NvrCache } from './nvr-cache.ts';
 import { Scheduler, SerialQueue } from './scheduler.ts';
 import { readSiteModel } from './site-model.ts';
@@ -183,6 +184,12 @@ export class ReaderService {
         return projectOpen((m.args as OpTypes['projectOpen']['args']).path, this.#identity());
       case 'projectSave':
         return projectSave(m.args as OpTypes['projectSave']['args']);
+      case 'thumbsRead':
+        return readThumbsCache((m.args as OpTypes['thumbsRead']['args']).projectPath, this.#identity());
+      case 'thumbsSave': {
+        const args = m.args as OpTypes['thumbsSave']['args'];
+        return writeThumbsCache(args.projectPath, this.#identity(), args.entries);
+      }
       case 'cloudPrepare': {
         const state = this.#open();
         const args = m.args as OpTypes['cloudPrepare']['args'];

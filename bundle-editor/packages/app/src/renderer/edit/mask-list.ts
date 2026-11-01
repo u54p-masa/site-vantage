@@ -88,6 +88,11 @@ export function cloudValueText(p: CloudProcessValues, t: Translate): string {
   return method;
 }
 
+/** 2D マスクの表示名: 名前が無ければ並びの番号の「Panoマスク N」(REQ-46)。 */
+export function mask2dDisplayName(mask: Pick<Mask2d, 'name'>, index: number, t: Translate): string {
+  return mask.name ?? t('maskList.mask2dName', { n: index + 1 });
+}
+
 /** 一覧の項目(ボリュームの後に 2D マスク)。 */
 export function maskListItems(
   value: ProjectValue,
@@ -117,7 +122,7 @@ export function maskListItems(
     const process = t(`maskList.panorama.${pano.method}`);
     const range = key === null ? `${m.target.dataset} / ${m.target.index}` : panoLabel(summary, key);
     const tooltip = t('maskList.mask2dTooltip', { panorama: panoramaValueText(pano, t) });
-    items.push({ id: m.id, kind: 'mask2d', orientation: null, name: t('maskList.mask2dName', { n: i + 1 }), process, range, tooltip: `${tooltip}\n${range}` });
+    items.push({ id: m.id, kind: 'mask2d', orientation: null, name: mask2dDisplayName(m, i, t), process, range, tooltip: `${tooltip}\n${range}` });
   });
   return items;
 }

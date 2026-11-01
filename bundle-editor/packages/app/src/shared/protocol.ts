@@ -17,6 +17,8 @@ export const OPS = [
   'overlapStart',
   'overlapHidden',
   'overlapSave',
+  'thumbsRead',
+  'thumbsSave',
   'prefetch',
   'cloudPrepare',
   'cloudNode',
@@ -182,6 +184,13 @@ export interface PanoDepthImage {
   readonly values: Float32Array;
 }
 
+/** マスクのサムネイルの 1 件(詳細設計 §2.33)。key は形の鍵、bytes は JPEG。 */
+export interface ThumbEntry {
+  readonly id: string;
+  readonly key: string;
+  readonly bytes: Uint8Array;
+}
+
 /** op ごとの引数と値。 */
 export interface OpTypes {
   open: { args: { readonly path: string }; value: BundleSummary };
@@ -195,6 +204,10 @@ export interface OpTypes {
   overlapHidden: { args: { readonly datasets: readonly number[] }; value: undefined };
   /** プロジェクトファイルのパス → 隣の .overlap.bin へ書く。 */
   overlapSave: { args: { readonly projectPath: string }; value: undefined };
+  /** プロジェクトファイルのパス → 隣の .thumbs.bin の中身(無い・壊れた・合わないなら空。§2.33)。 */
+  thumbsRead: { args: { readonly projectPath: string }; value: readonly ThumbEntry[] };
+  /** プロジェクトファイルのパスと画像 → 隣の .thumbs.bin へ書く。 */
+  thumbsSave: { args: { readonly projectPath: string; readonly entries: readonly ThumbEntry[] }; value: undefined };
   prefetch: { args: { readonly panos: readonly string[] }; value: undefined };
   cloudPrepare: { args: { readonly dataset: number }; value: CloudPrepared };
   cloudNode: { args: { readonly dataset: number; readonly node: string }; value: CloudNodeData };

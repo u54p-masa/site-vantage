@@ -194,7 +194,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
     },
   );
   const project = new ProjectStore(fakeProjectDeps().deps);
-  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
+  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', mask2dLabel: () => 'Panoマスク' });
   const overlay: Pick<OverlayService, 'layer' | 'dragMove' | 'dragEnd'> = { layer: signal(null), dragMove: () => undefined, dragEnd: () => undefined };
   const preview: Pick<PreviewService, 'setDragging'> = { setDragging: () => undefined };
   const cloudPreview: Pick<CloudPreviewService, 'setDragging'> = { setDragging: () => undefined };

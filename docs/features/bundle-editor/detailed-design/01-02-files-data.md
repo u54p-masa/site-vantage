@@ -171,6 +171,7 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 | `volumes[].panorama` | オブジェクト | パノラマへの処理。`method`(`gaussian` / `mosaic` / `fill` / `none`。省けない)・`strengthDeg`(数 > 0 かつ ≤ 5。省けば方式ごとの既定で、`fill`・`none` は `gaussian` の既定)・`fillColor`(省けば `#808080`) |
 | `masks2d[]` | 配列 | 2D マスク。`id` は配列の中で重複しない |
 | `masks2d[].id` | 文字列(空でない) | 識別子 |
+| `masks2d[].name` | 文字列(省略可) | 名前(REQ-46)。省いたマスクは表示で並びの番号を使う |
 | `masks2d[].target` | オブジェクト | `dataset`(データセットのフォルダ名)・`index`(パノラマの番号。整数 ≥ 0) |
 | `masks2d[].shape` | `type` で分ける | `rect`: `latMin` < `latMax`(−90〜90 度)・`lonMin`・`lonMax`(−180〜180 度。`lonMin` > `lonMax` は ±180 をまたぐ範囲)/ `polygon`: `points`(`[lat, lon]` の配列、3 点以上) |
 | `masks2d[].panorama` | オブジェクト | パノラマへの処理。`method`(`gaussian` / `mosaic` / `fill`。省けない。`none` は違反)・`strengthDeg`(数 > 0 かつ ≤ 5。省けば方式ごとの既定で、`fill` は `gaussian` の既定)・`fillColor`(省けば `#808080`) |

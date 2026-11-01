@@ -176,7 +176,7 @@ export function equirectHarness(options: { width?: number; height?: number; summ
   // プロジェクトは V0(app-edit.yml の冒頭。M は地点 P の 2D マスク)を開いた状態にする。
   const value = options.value ?? v0();
   project.applyProbe({ kind: 'opened', defaultPath: '/d/s.mask.json', path: '/d/s.mask.json', value, migration: null }, '/d/s.bundle', value.source as Parameters<ProjectStore['applyProbe']>[2]);
-  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
+  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', mask2dLabel: () => 'Panoマスク' });
   const overlayLayer = signal<ReturnType<OverlayService['layer']>>(null);
   const overlay: Pick<OverlayService, 'layer' | 'dragMove' | 'dragEnd'> = { layer: overlayLayer, dragMove: () => undefined, dragEnd: () => undefined };
   const preview: Pick<PreviewService, 'setDragging'> = { setDragging: () => undefined };

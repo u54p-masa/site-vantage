@@ -227,6 +227,47 @@ export class CloudView {
     return this.#uniforms;
   }
 
+  /** 点群のプレビューの間か(§4.53)。 */
+  get previewActive(): boolean {
+    return this.#preview !== null;
+  }
+
+  /** 読み込みが落ち着いたか(点群があり、読み込み中と載せ待ちのノードが無い。サムネイルを描く時機。詳細設計 §4.74.3)。 */
+  get settled(): boolean {
+    return this.preparedCount > 0 && this.#loading.size === 0 && this.pendingUploads === 0;
+  }
+
+  /**
+   * 読み込み済みの描けるノードをすべて見せ、点の強調を外した状態で draw を 1 回呼び、元へ戻す(詳細設計 §4.74.3)。
+   * 消しているデータセットは見せない。ノードの配列と選び直しの状態は変えない。
+   */
+  withPlainNodes(draw: () => void): void {
+    const undo: (() => void)[] = [];
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      const visible = points.visible;
+      points.visible = this.#uploaded.has(n.key) && !this.#hiddenKey(n.key);
+      undo.push(() => (points.visible = visible));
+      const original = points.userData['originalColor'] as BufferAttribute | undefined;
+      if (original !== undefined) {
+        const geometry = points.geometry;
+        const color = geometry.getAttribute('color') as BufferAttribute;
+        const mark = geometry.getAttribute('aHighlight') as BufferAttribute | undefined;
+        geometry.setAttribute('color', original);
+        geometry.deleteAttribute('aHighlight');
+        undo.push(() => {
+          geometry.setAttribute('color', color);
+          if (mark !== undefined) geometry.setAttribute('aHighlight', mark);
+        });
+      }
+    }
+    try {
+      draw();
+    } finally {
+      for (const u of undo) u();
+    }
+  }
+
   /** 投影の倍率と画素比を合わせる(描くたびに直前に呼ぶ)。オルソは H ÷ orthoHeight、奥行きを 1 にする(§4.23)。 */
   syncView(camera: PerspectiveCamera | OrthographicCamera, heightPx: number, pixelRatio: number): void {
     const ortho = camera instanceof OrthographicCamera;

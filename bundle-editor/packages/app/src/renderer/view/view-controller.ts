@@ -1,5 +1,5 @@
 // ビューの制御(詳細設計 §5.11〜§5.15)。地点の移動(最下段 → フェード → 上の段・マーカー・先読み)、表示の切り替え、点群の準備と LOD。
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3, WebGLRenderTarget, type Object3D, type WebGLRenderer } from 'three';
 import { cloudPrepareOrder, floorMarkerPoints, isMarkerPoint, prefetchTargets } from '../../shared/floors.ts';
 import { LEVEL_COUNT, REGION_COUNT, rotateByQuatInverse, visibleRegions, type PanoFormat } from '../../shared/pano-geometry.ts';
 import { APP_ERROR_CODES, type OverlapMessage, type PanoDepthImage, type PanoTile } from '../../shared/protocol.ts';
@@ -175,6 +175,46 @@ async function decodeTiles(tiles: readonly PanoTile[]): Promise<{ region: number
   }
 }
 
+/** 水平の点群マスクの画像の向き: 今の方位から 45° 見下ろす(今の上下の向きに左右されず、床や机の上の領域が分かる。詳細設計 §4.74.3)。 */
+export function thumbDirection(yawDeg: number): Vec3 {
+  const y = (yawDeg * Math.PI) / 180;
+  return [Math.SQRT1_2 * Math.cos(y), Math.SQRT1_2 * Math.sin(y), -Math.SQRT1_2];
+}
+
+/**
+ * 画像のカメラの近い面: 手前の遮る点(天井・壁)を描かないよう、マスクの外接球の手前まで寄せる。距離 d は volumeCamera の値で、
+ * 半径 = d · sin(atan(0.6 · tan(f / 2)))。球の少し手前(半径の 1.2 倍)に置く。
+ */
+export function thumbNear(distance: number, fovDeg: number): number {
+  const radius = distance * Math.sin(Math.atan(0.6 * Math.tan((fovDeg * Math.PI) / 360)));
+  return Math.max(CLOUD_NEAR, distance - 1.2 * radius);
+}
+
+/** 描く口(`drawThumbPixels`)。 */
+export type ThumbRenderer = Pick<WebGLRenderer, 'getRenderTarget' | 'setRenderTarget' | 'render' | 'readRenderTargetPixels'>;
+
+/** 小さい描画先へ 1 回描き、RGBA を行は上からの順で返す。背景は今の消去の色(点群表示の背景色)のままで、描画先は元へ戻す。 */
+export function drawThumbPixels(renderer: ThumbRenderer, root: Object3D, camera: PerspectiveCamera, size: number): Uint8ClampedArray {
+  const target = new WebGLRenderTarget(size, size, { depthBuffer: true });
+  const before = renderer.getRenderTarget();
+  const raw = new Uint8Array(size * size * 4);
+  try {
+    renderer.setRenderTarget(target);
+    renderer.render(root, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, size, size, raw);
+  } finally {
+    renderer.setRenderTarget(before);
+    target.dispose();
+  }
+  const out = new Uint8ClampedArray(raw.length);
+  for (let y = 0; y < size; y++) {
+    out.set(raw.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+  }
+  for (let i = 3; i < out.length; i += 4) out[i] = 255;
+  return out;
+}
+
+
 export class ViewController {
   readonly #engine: ViewEngine;
   readonly #deps: ViewDeps;
@@ -317,6 +357,8 @@ export class ViewController {
         this.#uploadedLastFrame = this.#cloud.flushUploads();
         this.#cloud.syncView(engine.camera, engine.height, engine.renderer.getPixelRatio());
         this.#placeCropLayer();
+        // ビューの大きさの変化を縦横比へ写す(全周の枠の見えている範囲と地図の扇。§4.74.5)。
+        deps.nav.aspect.set(engine.cameras.aspect);
         // パノラマの番号(点群表示だけ。パノラマ表示の間は消すだけ。§4.37)。
         this.#numberLabels?.draw(engine.camera, this.#labelSpots, deps.nav.mode() === 'cloud', engine.renderer.getPixelRatio());
       }),
@@ -581,6 +623,7 @@ export class ViewController {
     cam.updateProjectionMatrix();
     cam.lookAt(cam.position.x + d[0], cam.position.y + d[1], cam.position.z + d[2]);
     this.#deps.nav.yaw.set(this.#look.yaw);
+    this.#deps.nav.pitch.set(this.#look.pitch);
     this.#deps.nav.fovY.set(this.#look.fov);
     this.#deps.nav.aspect.set(cam.aspect);
     this.#deps.nav.cameraPosition.set([cam.position.x, cam.position.y, cam.position.z]);
@@ -2070,6 +2113,30 @@ export class ViewController {
   refreshHighlight(request: Parameters<CloudView['highlight']>[0]): void {
     this.#cloud.highlight(request);
     this.#engine.requestRender();
+  }
+
+  /**
+   * 点群マスクの画像を 1 回描く(機能設計 §2.33.3・詳細設計 §4.74.3)。ビューのカメラと表示は動かさない。
+   * 点群表示でない・読み込みの途中・点群のプレビューの間は null。戻り値は RGBA で、行は上から。
+   */
+  renderVolumeThumb(volume: Volume, size: number): Uint8ClampedArray | null {
+    const cam = this.#nav.camera;
+    if (this.#deps.nav.mode() !== 'cloud' || this.#leavingCloud || cam === null || !this.#cloud.settled || this.#cloud.previewActive) return null;
+    const fit = volumeCamera(volume, volumeFacing(volume) ?? thumbDirection(cam.yaw), cam.fov, 1);
+    const camera = new PerspectiveCamera(cam.fov, 1, thumbNear(lengthVec(subVec(fit.target, fit.position)), cam.fov), CLOUD_FAR_MAX_M);
+    camera.up.set(0, 0, 1);
+    camera.position.set(...fit.position);
+    camera.lookAt(...fit.target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const engine = this.#engine;
+    let pixels: Uint8ClampedArray | null = null;
+    this.#cloud.withPlainNodes(() => {
+      this.#cloud.syncView(camera, size, 1);
+      pixels = drawThumbPixels(engine.renderer, this.#cloud.root, camera, size);
+    });
+    this.#cloud.syncView(engine.camera, engine.height, engine.renderer.getPixelRatio());
+    return pixels;
   }
 
   /** 一覧からボリュームへ移る: 点群表示で、水平は今の向きを保ち、垂直は手前から面に正対する向きで、全体を画面の 6 割に収める(§4.26・§4.59)。 */

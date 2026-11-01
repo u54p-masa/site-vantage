@@ -6,6 +6,9 @@ import type { BundleEditorBridge } from '../shared/bridge-api.ts';
 import { AppInfoService } from './services/app-info.service.ts';
 import { getBridge } from './services/bridge.service.ts';
 import { BundleSession } from './services/bundle-session.service.ts';
+import { EditViewRef } from './app/edit-view-ref.ts';
+import { cropTilesInBrowser, encodeJpegInBrowser } from './services/mask-thumb-browser.ts';
+import { MaskThumbService } from './services/mask-thumb.service.ts';
 import { CloudSettings } from './services/cloud-settings.service.ts';
 import { CloudViewService } from './services/cloud-view.service.ts';
 import { CloudOverlapService } from './services/cloud-overlap.service.ts';
@@ -106,7 +109,28 @@ export const appConfig: ApplicationConfig = {
       provide: EditStore,
       useFactory: () => {
         const i18n = inject(I18nService);
-        return new EditStore({ project: inject(ProjectStore), volumeLabel: () => i18n.t('edit.volumeLabel') });
+        return new EditStore({ project: inject(ProjectStore), volumeLabel: () => i18n.t('edit.volumeLabel'), mask2dLabel: () => i18n.t('edit.mask2dLabel') });
+      },
+    },
+    {
+      provide: MaskThumbService,
+      useFactory: () => {
+        const edit = inject(EditStore);
+        const session = inject(BundleSession);
+        const nav = inject(NavigationService);
+        const view = inject(EditViewRef);
+        const service = new MaskThumbService({
+          value: () => edit.value(),
+          summary: () => session.summary(),
+          client: () => session.client(),
+          cloudMode: () => nav.mode() === 'cloud',
+          renderVolume: (volume, size) => view.controller?.renderVolumeThumb(volume, size) ?? null,
+          cropTiles: cropTilesInBrowser,
+          encode: encodeJpegInBrowser,
+        });
+        // 保存の後に隣へ書く(§2.33.5)。
+        inject(ProjectStore).onSaved((path) => service.save(path));
+        return service;
       },
     },
     {

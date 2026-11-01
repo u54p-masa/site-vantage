@@ -598,3 +598,55 @@ describe('UT-1530 setQuality の値は次の選び直しで select と datasetWe
     expect(h.calls[base + 2]!.weights).toBe(c.weights);
   });
 });
+
+describe('UT-1939 withPlainNodes は描けるノードを見せ、強調の色を外して draw を呼び、元へ戻す', () => {
+  it('UT-1939 見え方と色の差し替えと復元', async () => {
+    const { port, sent, reply } = fakePort();
+    const client = new ReaderClient(port);
+    const selector: Pick<LodSelector, 'select'> = { select: () => [{ dataset: 0, name: 'r', points: 1, priority: 1 }] };
+    const scene = new Scene();
+    const view = new CloudView(scene, () => client, { stats: () => undefined, failed: () => undefined, changed: () => undefined }, selector);
+    view.setSummary(SUMMARY);
+    view.addPrepared(0, { box: { min: [0, 0, 0], max: [8, 8, 8] }, nodes: [{ name: 'r', points: 1 }], spacing: 1, scale: [1, 1, 1], offset: [0, 0, 0] } as never);
+    view.setActive(true);
+    expect(view.settled).toBe(true);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    camera.position.set(4, 4, 20);
+    camera.lookAt(4, 4, 4);
+    camera.updateMatrixWorld();
+    view.update(camera, 100);
+    expect(view.settled).toBe(false);
+    for (let i = 0; i < 20 && sent.length === 0; i++) await Promise.resolve();
+    const req = sent.find((m): m is RequestMessage => m.t === 'req' && m.op === 'cloudNode')!;
+    reply(req.id, { offset: [0, 0, 0], pointCount: 1, position: new Float32Array(3), color: new Uint8Array(3) });
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    view.flushUploads();
+    expect(view.settled).toBe(true);
+    let found: Points | null = null;
+    view.root.traverse((o) => {
+      if (o.type === 'Points') found = o as Points;
+    });
+    const p = found as unknown as Points;
+    const original = p.geometry.getAttribute('color');
+    const painted = new BufferAttribute(new Uint8Array(3), 3, true);
+    const mark = new BufferAttribute(new Uint8Array(1), 1);
+    p.userData['originalColor'] = original;
+    p.geometry.setAttribute('color', painted);
+    p.geometry.setAttribute('aHighlight', mark);
+    p.visible = false;
+    const seen: unknown[] = [];
+    view.withPlainNodes(() => seen.push(p.visible, p.geometry.getAttribute('color') === original, p.geometry.getAttribute('aHighlight')));
+    expect(seen).toEqual([true, true, undefined]);
+    expect([p.visible, p.geometry.getAttribute('color') === painted, p.geometry.getAttribute('aHighlight') === mark]).toEqual([false, true, true]);
+    view.setHidden(new Set([0]));
+    view.withPlainNodes(() => seen.push(p.visible));
+    expect(seen[seen.length - 1]).toBe(false);
+    expect(() =>
+      view.withPlainNodes(() => {
+        throw new Error('x');
+      }),
+    ).toThrow('x');
+    expect(p.visible).toBe(false);
+  });
+});

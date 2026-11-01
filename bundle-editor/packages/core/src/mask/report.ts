@@ -219,7 +219,7 @@ export function buildReport(input: ReportInput): ExportReport {
 
   const hitsOfMask = new Map<string, number>();
   for (const p of results.panoramas) for (const id of p.outcome.hits.masks2d) hitsOfMask.set(id, (hitsOfMask.get(id) ?? 0) + 1);
-  const masks2d: ReportMask2d[] = plan.masks2d.map((m) => ({ id: m.id, panorama: { ...m.panorama }, panoramas: hitsOfMask.get(m.id) ?? 0 }));
+  const masks2d: ReportMask2d[] = plan.masks2d.map((m) => ({ id: m.id, ...(m.name === undefined ? {} : { name: m.name }), panorama: { ...m.panorama }, panoramas: hitsOfMask.get(m.id) ?? 0 }));
 
   return {
     version: 3,

@@ -106,6 +106,8 @@ export interface PlannedVolume extends Prism {
 
 /** 正規化した 2D マスク(処理も既定値で埋める)。 */
 export type PlannedMask2d = PlannedMask2dShape & {
+  /** 名前(持つマスクだけ。レポートへ載せる)。 */
+  readonly name?: string;
   /** 既定値で埋めたパノラマへの処理。 */
   readonly panorama: PanoramaProcess;
 };
@@ -354,6 +356,8 @@ export interface ReportVolume {
 
 export interface ReportMask2d {
   readonly id: string;
+  /** 名前(持つマスクだけ。REQ-46)。 */
+  readonly name?: string;
   /** 既定値で埋めたパノラマへの処理。 */
   readonly panorama: PanoramaProcess;
   /** 当たったパノラマの数(対象は 1 枚なので 0 か 1)。 */

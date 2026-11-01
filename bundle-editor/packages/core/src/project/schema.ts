@@ -136,6 +136,8 @@ export interface Mask2dPanorama extends UnknownFields {
 
 export interface Mask2d extends UnknownFields {
   readonly id: string;
+  /** 名前(省略可。省いたマスクは表示で並びの番号を使う)。 */
+  readonly name?: string;
   readonly target: Mask2dTarget;
   readonly shape: Mask2dShape;
   /** パノラマへの処理(方式と強さ・色。§2.6)。 */
@@ -354,6 +356,7 @@ const mask2dSchemaLegacy = z.looseObject({
 
 /** 版 3 の 2D マスク(処理は方式と強さ・色の組。無し は持たない。§2.6)。 */
 const mask2dSchema = mask2dSchemaLegacy.extend({
+  name: z.string().optional(),
   panorama: z.looseObject({
     method: z.enum(['gaussian', 'mosaic', 'fill']),
     strengthDeg: strengthDeg.optional(),

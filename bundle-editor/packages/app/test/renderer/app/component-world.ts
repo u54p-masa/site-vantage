@@ -43,7 +43,7 @@ export function world(value: ProjectValue): World {
     setValues.push(v);
     original(v);
   };
-  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
+  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', mask2dLabel: () => 'Panoマスク' });
   const i18n: Pick<I18nService, 't'> = { t: (key, params) => t(key, params) };
   return {
     project,

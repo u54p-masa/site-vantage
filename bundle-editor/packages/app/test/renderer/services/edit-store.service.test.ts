@@ -21,7 +21,7 @@ function world(value: ProjectValue = v0()) {
   const project = new ProjectStore(f.deps);
   project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value, migration: null }, '/d/s.bundle', SOURCE);
   const history = new EditHistory();
-  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', newId: () => `id-${++n}`, history });
+  const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', mask2dLabel: () => 'Panoマスク', newId: () => `id-${++n}`, history });
   const v = () => edit.value() as ProjectValue;
   return { project, edit, history, calls: f.calls, v, saved: JSON.stringify(value, null, 2) + '\n' };
 }
@@ -261,7 +261,7 @@ describe('UT-W177 EditStore の残りの枝: 既定の履歴と id、値が無�
     const f = fakeProjectDeps();
     const project = new ProjectStore(f.deps);
     project.applyProbe({ kind: 'opened', defaultPath: P, path: P, value: v0(), migration: null }, '/d/s.bundle', SOURCE);
-    const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
+    const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', mask2dLabel: () => 'Panoマスク' });
     const c = edit.addVolume(C_SHAPE, 0)!;
     expect(c.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect([edit.canUndo(), edit.canRedo()]).toEqual([true, false]);

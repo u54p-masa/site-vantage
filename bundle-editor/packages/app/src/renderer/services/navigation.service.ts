@@ -45,6 +45,8 @@ export class NavigationService {
   readonly panoError = signal<ProtocolError | null>(null);
   /** 水平の向き(度。+x から反時計回り)・縦の画角・縦横比。 */
   readonly yaw = signal(0);
+  /** パノラマ表示の上下の向き(度。全周の枠の見えている範囲に使う)。 */
+  readonly pitch = signal(0);
   readonly fovY = signal(75);
   readonly aspect = signal(1);
   /** カメラの位置(サイト座標。点群表示の扇と、扇を出すかの階の判定に z も使う。§4.24)。 */

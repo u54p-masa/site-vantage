@@ -52,8 +52,8 @@ function siteBox(polygon: readonly Point2[], zBottom: number, zTop: number, fram
 }
 
 /** 2D マスクを正規化する。形は normalizeMask2dShape、パノラマへの処理は既定値で埋める(settings.ts の resolveVolumePanorama)。 */
-export function normalizeMask2d(mask: Pick<Mask2d, 'id' | 'shape' | 'panorama'>): PlannedMask2d {
-  return { ...normalizeMask2dShape(mask), panorama: resolveVolumePanorama(mask.panorama) };
+export function normalizeMask2d(mask: Pick<Mask2d, 'id' | 'name' | 'shape' | 'panorama'>): PlannedMask2d {
+  return { ...normalizeMask2dShape(mask), ...(mask.name === undefined ? {} : { name: mask.name }), panorama: resolveVolumePanorama(mask.panorama) };
 }
 
 /** 2D マスクの形を正規化する。多角形は経度を連続にほどき、極・自己交差を見る(geometry.ts の checkMask2dPolygon)。 */

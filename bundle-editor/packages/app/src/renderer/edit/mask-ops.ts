@@ -96,6 +96,20 @@ export function nextVolumeName(volumes: readonly Pick<Volume, 'name'>[], label: 
   return `${label} ${max + 1}`;
 }
 
+/** 「Panoマスク N」の次の既定の名前(名前の無いマスクは一覧の表示と同じ並びの番号で数える。REQ-46)。 */
+export function nextMask2dName(masks: readonly Pick<Mask2d, 'name'>[], label: string): string {
+  return nextVolumeName(
+    masks.map((m, i) => ({ name: m.name ?? `${label} ${i + 1}` })),
+    label,
+  );
+}
+
+/** 2D マスクの名前を変えた値(変わらなければ同じ参照)。 */
+export function setMask2dName(value: ProjectValue, id: string, name: string): ProjectValue {
+  const m = value.masks2d.find((x) => x.id === id);
+  return m === undefined || m.name === name ? value : replaceMask2d(value, { ...m, name });
+}
+
 /** 自由の面の入力(§2.31)。 */
 export type FreePlaneInput = Pick<VolumeFreePlane, 'origin' | 'u' | 'w'>;
 
@@ -178,9 +192,9 @@ export function patchPointCloud(current: VolumePointCloud, patch: PointCloudPatc
   return next;
 }
 
-/** 置き終えた 2D マスク(名前を持たない)。処理は固定の既定(core の newMaskPanorama)。 */
-export function newMask2d(input: { readonly id: string; readonly target: { readonly dataset: string; readonly index: number }; readonly shape: Mask2dShape }): Mask2d {
-  return { id: input.id, target: { dataset: input.target.dataset, index: input.target.index }, shape: input.shape, panorama: { ...newMaskPanorama() } };
+/** 置き終えた 2D マスク。処理は固定の既定(core の newMaskPanorama)。 */
+export function newMask2d(input: { readonly id: string; readonly name: string; readonly target: { readonly dataset: string; readonly index: number }; readonly shape: Mask2dShape }): Mask2d {
+  return { id: input.id, name: input.name, target: { dataset: input.target.dataset, index: input.target.index }, shape: input.shape, panorama: { ...newMaskPanorama() } };
 }
 
 export function addVolume(value: ProjectValue, volume: Volume): ProjectValue {

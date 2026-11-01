@@ -30,7 +30,7 @@ import {
   STRENGTH_DEG_STEP,
 } from '../edit/blur-settings.ts';
 import type { Mask2dPanoramaPatch, PanoramaPatch, PointCloudPatch } from '../edit/mask-ops.ts';
-import { foundPanoramas, panoLabel, panoramasNote } from '../edit/mask-list.ts';
+import { foundPanoramas, mask2dDisplayName, panoLabel, panoramasNote } from '../edit/mask-list.ts';
 import { findMask, thicknessToAttrs } from '../edit/mask-ops.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
 import { EditStore } from '../services/edit-store.service.ts';
@@ -138,6 +138,9 @@ const CLOUD_PROCESSES: readonly CloudProcess[] = ['cut', 'blur', 'mosaic', 'fill
           }
         }
       } @else {
+        <label>{{ i18n.t('maskAttr.name') }}
+          <input data-testid="attr-name" [value]="mask2dName()" [disabled]="ro()" (keydown.enter)="blur($event)" (blur)="commitMask2dName($event, s.mask)" />
+        </label>
         <div class="row">{{ i18n.t('maskAttr.shape') }}: {{ s.mask.shape.type === 'rect' ? i18n.t('maskAttr.rect') : i18n.t('maskAttr.polygon', { count: s.mask.shape.points.length }) }}</div>
         <div class="row">{{ i18n.t('maskAttr.target') }}:
           <button class="link" (click)="openPano.emit({ key: targetKey() ?? '', id: s.mask.id })">{{ targetLabel() }}</button>
@@ -268,6 +271,12 @@ export class MaskAttributes {
     const s = this.selected();
     return s?.kind === 'volume' ? resolveVolumePointCloud(s.mask.pointCloud) : null;
   });
+  /** 選択中の 2D マスクの表示名(名前が無ければ一覧と同じ番号の名前)。 */
+  protected readonly mask2dName = computed(() => {
+    const s = this.selected();
+    if (s?.kind !== 'mask2d') return '';
+    return mask2dDisplayName(s.mask, this.edit.value()?.masks2d.findIndex((m) => m.id === s.mask.id) ?? 0, (k, p) => this.i18n.t(k, p));
+  });
   protected readonly targetKey = computed(() => {
     const s = this.selected();
     const summary = this.#session.summary();
@@ -362,6 +371,14 @@ export class MaskAttributes {
     const input = event.target as HTMLInputElement;
     if (input.value === volume.name) return;
     if (!this.edit.setAttrs(volume.id, { name: input.value })) input.value = volume.name;
+  }
+
+  /** 2D マスクの名前の確定: 表示名と同じなら何も書かない。空の名前は確定せず元に戻す。 */
+  protected commitMask2dName(event: Event, mask: Mask2d): void {
+    const input = event.target as HTMLInputElement;
+    const shown = this.mask2dName();
+    if (input.value === shown) return;
+    if (!this.edit.setMask2dName(mask.id, input.value)) input.value = shown;
   }
 
   /** 向きの行の文言(水平 / 垂直 / 自由。読むだけ。詳細設計 §4.59・§4.71)。 */

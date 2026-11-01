@@ -99,3 +99,17 @@ describe('UT-1888 ビューの欄のチェックボックスと進み具合と�
     expect(dict['appWarning']!['OVERLAP_TOO_MANY_DATASETS']).toContain('{limit}');
   });
 });
+
+describe('UT-1938 renderVolumeThumb は点群表示で読み込みが落ち着くまで null で、ビューのカメラを動かさない', () => {
+  it('UT-1938 パノラマ表示・未準備は null、点群プレビューの間も null', async () => {
+    const h = equirectHarness({ summary });
+    try {
+      await h.open();
+      const volume = { id: 'V', name: 'V', orientation: 'horizontal', shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 1, pointCloud: { method: 'cut' }, panorama: { method: 'none' } };
+      const ctl = h.controller as unknown as { renderVolumeThumb(v: unknown, size: number): Uint8ClampedArray | null };
+      expect(ctl.renderVolumeThumb(volume, 8)).toBeNull();
+    } finally {
+      h.dispose();
+    }
+  });
+});

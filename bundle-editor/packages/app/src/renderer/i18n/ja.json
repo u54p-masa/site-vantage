@@ -214,6 +214,7 @@
     "undo": "取り消し",
     "redo": "やり直し",
     "volumeLabel": "点群マスク",
+    "mask2dLabel": "Panoマスク",
     "rejectSelfIntersect": "形が自己交差するため受け付けませんでした",
     "rejectPole": "極を囲む形は置けません",
     "rejectLimit": "頂点は 64 個までです",

@@ -236,7 +236,7 @@ describe('UT-919 2D マスクの処理を書くとプレビューが ON の間�
     const project = new ProjectStore(fakeProjectDeps().deps);
     const base = v0();
     project.applyProbe({ kind: 'opened', defaultPath: '/d/s.mask.json', path: '/d/s.mask.json', value: base, migration: null }, '/d/s.bundle', base.source as never);
-    const edit = new EditStore({ project, volumeLabel: () => 'ボリューム' });
+    const edit = new EditStore({ project, volumeLabel: () => 'ボリューム', mask2dLabel: () => 'Panoマスク' });
     const f = fakeRequests();
     const view = sink();
     const preview = new PreviewService({ requests: f.requests, value: () => project.value() as ProjectValue, summary: () => SUMMARY, decode: async (t) => t.index, sink: () => view.s });

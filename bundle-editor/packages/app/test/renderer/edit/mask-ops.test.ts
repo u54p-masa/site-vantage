@@ -231,8 +231,8 @@ describe('UT-1658 newMask2d は固定の既定の処理を持ち、setMask2dPano
   const shape = { type: 'rect', latMin: 0, latMax: 1, lonMin: 0, lonMax: 1 } as const;
 
   it('UT-1658 1. newMask2d のキーの並びと既定', () => {
-    const m = newMask2d({ id: 'n', target: { dataset: 'd', index: 2 }, shape });
-    expect(Object.keys(m)).toEqual(['id', 'target', 'shape', 'panorama']);
+    const m = newMask2d({ id: 'n', name: 'Panoマスク 1', target: { dataset: 'd', index: 2 }, shape });
+    expect(Object.keys(m)).toEqual(['id', 'name', 'target', 'shape', 'panorama']);
     expect(m.panorama).toEqual({ method: 'gaussian', strengthDeg: 1, fillColor: '#808080' });
   });
 

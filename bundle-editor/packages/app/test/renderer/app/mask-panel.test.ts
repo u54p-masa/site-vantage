@@ -184,6 +184,6 @@ describe('UT-994 一覧の行は button を入れ子にしない形でキーで�
     expect(row).toContain('(keydown.space)="$event.preventDefault(); choose.emit(item.id)"');
     expect(src).toMatch(/\.remove \{[^}]*visibility: hidden;/);
     expect(src).toContain('.item:hover .remove, .item.selected .remove { visibility: visible; }');
-    expect(src).toContain(`grid-template-areas: 'kind name process remove' 'kind range range range';`);
+    expect(src).toContain(`grid-template-areas: 'thumb kind name process remove' 'thumb kind range range range';`);
   });
 });
