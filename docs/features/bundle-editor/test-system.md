@@ -237,5 +237,5 @@ updated: 2026-11-02
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-02(ビルド済み dist・devcontainer、GPU は RTX 4090): 新設 ST-101〜113・P21〜P24 に足場を書いて判定まで進め、pass(ST-101・102・106・108〜113・P21〜P24 ほか)・fail 2(ST-103 の点の無い所でも置ける・ST-107 の rchar 90 MB)、ST-64 は fail のまま別の担当が調査。足場の書き直しが済まず blocked は 29(ST-40・65・67・38・16・P14・Windows 実機など。common_causes[32]〜[35])。結果は pass 115・fail 3・blocked 29・untested 1
+- 最終実施: 2026-11-02(最新 HEAD の dist・devcontainer、GPU は RTX 4090): 全 active 148 件のうち pass 121・fail 0・blocked 27(Windows・macOS・IVION が要る 19 と、足場の書き直しが済まない 8: ST-16・38・40・41・65・P14・104・105)。ST-64・103・107 は仕様と足場の直し後に pass
 - 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)(記録は結果ファイルの meta.last_run)
