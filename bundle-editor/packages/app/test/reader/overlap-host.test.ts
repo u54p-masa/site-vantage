@@ -35,6 +35,7 @@ function host(over: Partial<OverlapHostOptions> = {}) {
   const warnings: [string, Record<string, unknown>][] = [];
   const h = new OverlapHost({
     bundlePath: '/d/s.bundle',
+    floors: [],
     source: { fileName: 's.bundle', size: 1, serial: 'S' },
     datasetCount: 2,
     clouds: [{ position: 0, rotation: IDENTITY, translation: [0, 0, 0] }, { position: 1, rotation: IDENTITY, translation: [10, 0, 0] }],
@@ -56,7 +57,7 @@ describe('UT-1878 OverlapHost は準備を待って worker を起こし、要求
     await h.start();
     await h.start();
     expect(spawned).toHaveLength(1);
-    expect(spawned[0]!.grid).toEqual({ origin: [0, 0, 0], interval: 0.05, dims: [221, 21, 21] });
+    expect(spawned[0]!.grid).toEqual({ origin: [0, 0, 0], interval: 0.05, dims: [221, 21, 1], floors: [{ zMin: -Infinity, zMax: Infinity, polygon: [] }] });
     expect(spawned[0]!.cachePath).toMatch(/[\\/]d[\\/]s\.overlap\.bin$/);
     expect(spawned[0]!.datasets.map((d) => d.position)).toEqual([0, 1]);
   });
