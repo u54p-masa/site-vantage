@@ -327,7 +327,7 @@ cases:
     expected: |-
       1. a は (click)="$event.stopPropagation(); remove.emit(item.id)" と (dblclick)="$event.stopPropagation()" と (keydown)="$event.stopPropagation()" を持ち、title と aria-label を maskList.remove から取り、印は直後の svg(class="trash")。
       2. b は (remove)="remove($event)" を持つ。
-      3. c の削除のボタンは行(mask-<id>)の開きタグより後、一覧の下の追加のボタン(add-volume)より前にある(行の中に置く)。
+      3. c の削除のボタンは行(mask-<id>)の開きタグより後にあり(行の中に置く)、追加のボタン(add-volume・add-mask2d)は枠に無い。
 
   - id: UT-994
     type: blackbox

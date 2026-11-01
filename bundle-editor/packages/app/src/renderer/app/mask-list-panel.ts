@@ -5,16 +5,11 @@ import { BundleSession } from '../services/bundle-session.service.ts';
 import { EditStore } from '../services/edit-store.service.ts';
 import { HitCountService } from '../services/hit-count.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { NavigationService } from '../services/navigation.service.ts';
 
 @Component({
   selector: 'be-mask-list-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="add">
-      <button data-testid="add-volume" [disabled]="!canEdit()" (click)="addVolume()">{{ i18n.t('maskList.addVolume') }}</button>
-      <button data-testid="add-mask2d" [disabled]="!canEdit()" (click)="addMask2d()">{{ i18n.t('maskList.addMask2d') }}</button>
-    </div>
     <div class="title">{{ i18n.t('maskList.title') }}</div>
     @if (items().length === 0) {
       <div class="empty" data-testid="mask-empty">{{ i18n.t('maskList.empty') }}</div>
@@ -77,13 +72,11 @@ import { NavigationService } from '../services/navigation.service.ts';
     .process, .range { font-size: 11px; color: var(--muted); white-space: nowrap; }
     .item.selected .process, .item.selected .range, .item.selected .kind { color: #fff; }
     /* 追加のボタンは枠の一番上に置き、一覧をスクロールしても隠さない(機能設計 §2.22)。 */
-    .add { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; padding: 6px 10px; background: var(--panel); }
   `,
 })
 export class MaskListPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly edit = inject(EditStore);
-  readonly #nav = inject(NavigationService);
   readonly #session = inject(BundleSession);
   readonly #hits = inject(HitCountService);
   /** クリック(と Enter・Space)で選ぶ・ダブルクリックで移る(§2.22)。どちらも項目の id。 */
@@ -92,7 +85,6 @@ export class MaskListPanel {
   readonly hover = output<string | null>();
   /** 削除のボタン: 項目の id(§2.22)。行へは伝えない。 */
   readonly remove = output<string>();
-  protected readonly canEdit = computed(() => this.#session.summary() !== null && !this.edit.readOnly());
   protected readonly items = computed(() => {
     const value = this.edit.value();
     const summary = this.#session.summary();
@@ -112,15 +104,5 @@ export class MaskListPanel {
     if (item.kind === 'mask2d') return null;
     if (item.orientation === 'free') return this.i18n.t('maskList.kindVolumeFreeHint');
     return item.orientation === 'vertical' ? this.i18n.t('maskList.kindVolumeVerticalHint') : this.i18n.t('maskList.kindVolumeHint');
-  }
-
-  protected addVolume(): void {
-    this.#nav.setMode('cloud');
-    this.edit.setTool('volumeRect');
-  }
-
-  protected addMask2d(): void {
-    this.#nav.setMode('pano');
-    this.edit.setTool('maskRect');
   }
 }
