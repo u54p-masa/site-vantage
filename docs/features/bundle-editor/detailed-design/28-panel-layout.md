@@ -13,6 +13,7 @@
 | renderer | `app/pano-thumb.ts` | `PanoThumb`(段の読み込みと `PreviewThumbSink` の実装) |
 | renderer | `view/equirect-thumb.ts` | `EquirectThumb`(別の描画面への描画)と純関数 |
 | renderer | `services/preview.service.ts` | 全周の地点と差し替え口 |
+| renderer | `app/view-bar.ts`・`app/viewport.ts`・`app/top-bar.ts` | ビューの上端の行。`ViewBar` を常に置き、3 列の格子(左・中央・右。左右は `minmax(min-content, 1fr)`)の左に表示の切り替え・`Viewport` から射影したパノラマの見出し・クロップと投影、中央にフロアセレクタ、右に向きを置く。その下に札と読み値を射影して流す。切り替えとセレクタは `TopBar` から移した |
 
 ### 2.30. 覚える値
 

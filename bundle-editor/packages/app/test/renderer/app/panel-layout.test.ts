@@ -1,4 +1,4 @@
-// 左右の列の幅と枠の高さ(詳細設計 §4.70。test-unit/app-panel-layout.yml の UT-1780〜UT-1785・UT-1791)。
+// 左右の列の幅と枠の高さ(詳細設計 §4.70。test-unit/app-panel-layout.yml の UT-1780〜UT-1785・UT-1791・UT-1796)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -102,6 +102,33 @@ describe('panel layout', () => {
     expect(tools).toContain('[attr.title]="i18n.t(t.hint ?? t.key)"');
     expect(tools).toContain('<be-bar-icon [name]="iconOf(t.tool)" />');
     expect(tools).not.toContain('{{ i18n.t(t.key) }}');
+  });
+
+  it('UT-1796 表示の切り替えとフロアセレクタはビューの上端の行にあり、切り替えが一番左、セレクタが中央で、上のバーから消えている', () => {
+    const top = read('top-bar.ts');
+    for (const id of ['mode-pano', 'mode-cloud', 'floor-select']) expect(top).not.toContain(id);
+    const bar = read('view-bar.ts');
+    expect(bar).toContain('grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr)');
+    // 左の枠: 切り替え → 射影の口 → クロップ、中央の枠: セレクタ、右の枠: 向き。
+    const order = ['<div class="side">', 'data-testid="mode-pano"', 'data-testid="mode-cloud"', '<ng-content />', 'data-testid="cloud-crop"', '<div class="center">', 'data-testid="floor-select"', 'group orient'].map((s) => bar.indexOf(s));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    for (const mode of ['pano', 'cloud']) expect(bar).toContain(`data-testid="mode-${mode}" [class.active]="nav.mode() === '${mode}'" [disabled]="!hasBundle()" (click)="nav.setMode('${mode}')"`);
+    // 回り込みの行を覆いの上へ出すため、host と .bar は重なりの順を持たない。
+    const rule = (name: string) => new RegExp(`\\n\\s*${name} \\{([^}]*)\\}`).exec(bar)?.[1] ?? '';
+    for (const name of [':host', '\\.bar']) {
+      expect(rule(name)).not.toBe('');
+      expect(rule(name)).not.toContain('z-index');
+    }
+    const view = read('viewport.ts');
+    const open = view.indexOf('<be-view-bar>');
+    const close = view.indexOf('</be-view-bar>');
+    // 条件で囲まない(bundle を開く前も切り替えを押せない形で出す)。
+    expect(view.slice(view.lastIndexOf('\n', open - 6), open)).not.toContain('@if');
+    for (const id of ['data-testid="pano-view-switch"', 'data-testid="preview-busy"', 'data-testid="cloud-preview-busy"', 'data-testid="plane-readout"']) {
+      expect(view.indexOf(id)).toBeGreaterThan(open);
+      expect(view.indexOf(id)).toBeLessThan(close);
+    }
   });
 
   it('UT-1795 属性の欄の方式はボタンを並べて選び、厚みはスライダと数値で変え、手前 + 奥が 0.01 m 未満は拒否する', () => {

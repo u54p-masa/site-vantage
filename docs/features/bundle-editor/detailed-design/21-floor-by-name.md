@@ -11,7 +11,7 @@
 | shared | `shared/summary.ts` | `SummaryFloor.building` |
 | shared | `shared/floors.ts` | 階名でまとめる判定と、選択の階を受ける判定(§4.60) |
 | renderer | `services/floor.service.ts` | 選択を階名にし、`selectedFloors`・`displayFloorName`・`displayFloors` を出す(§4.60) |
-| renderer | `app/top-bar.ts` | 選択肢の value と表示(§4.60) |
+| renderer | `app/view-bar.ts` | 選択肢の value と表示(§4.60) |
 | renderer | `app/dataset-list.ts`・`panorama-list.ts`・`dataset-open.ts` | 薄めの判定を選択の階で行う(§4.46) |
 | renderer | `map/map-model.ts`・`map/map-renderer.ts`・`map/site-map-layer.ts`・`app/map-panel.ts` | 複数の階の範囲・当たり・素材・タイルの要求(§4.62) |
 | renderer | `view/view-controller.ts`・`view/cloud-hop.ts`・`app/viewport.ts` | マーカーと移動先の候補を選択の階で絞り、`refreshFloor` はマーカーだけを替える(§4.60) |
@@ -65,7 +65,7 @@
 - `select(name)`: `options` に無い・`disabled` の名前は無視する。`selected` を替え、パノラマ表示で名前を選び、今の地点の階が新しい `selectedFloors` に無ければ、`nearestOnFloor` の地点へ `moveTo` する。あれば(同じ名の階にいれば)移らない。全階・点群表示では移らない。
 - `follow(destination)`: 引数は今までどおり地点(階の位置)で、位置を階名へ引いて `followFloor` に渡す。`moveTo` の呼び手と `ViewController` は階名を知らなくてよい。同じ名の別の建物へ移っても `selected` の値は変わらないので、signal は通知しない。
 
-TopBar:
+ViewBar:
 
 - 選択肢の value は全階が `all`、階名は `FloorOption` の階名の中の位置(0 始まり)の文字列。階名は任意の文字列(`all` という階名もありうる)なので、value に階名を入れない。`data-testid` の `floor-option-<value>` も同じ値で、同じ名の階が無い bundle では階の位置と一致する。
 - 表示は全階が `topBar.allFloors`、ほかは階名そのもの。`change` で value を `options` の項目へ戻して `select` を呼び、選べなかったときは今の `selected` の value へ戻す。

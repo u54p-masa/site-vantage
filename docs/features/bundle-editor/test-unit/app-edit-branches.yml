@@ -378,7 +378,7 @@ cases:
       viewport.ts の原文。a. data-testid="preview-busy" の要素とその条件 b. .badge の規則 c. busy を渡す effect と ngOnDestroy
     expected: |-
       1. a は 1 か所だけで、class="badge" を持ち、条件は @if (preview.busy())。同じ行に回る印(class="spin")と i18n.t('edit.previewBusy', { seconds: busyClock.seconds() }) がある。
-      2. b は left: 50%・top: 44px・transform: translateX(-50%)・background: var(--accent) を持ち、right を持たない。
+      2. b は align-self: center・background: var(--accent) を持ち、top を持たない(上端の行の下へ流す)。札の入れ物は [beViewBelow] で ViewBar へ射影する。
       3. c は effect の中で preview.busy() を読んで untracked で busyClock.set へ渡し、ngOnDestroy は busyClock.dispose() を呼ぶ。
 
   - id: UT-937

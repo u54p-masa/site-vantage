@@ -159,7 +159,7 @@ cases:
     design_ref: "functional-design.md §2.13, §2.14, §4.14"
     precondition: "手順 C で M6 サンプルをコピーする。控えで、点群を持つデータセット D1 と、地図の素材を持つ別のデータセット D2 を選ぶ。E1 でコピーから、D1 の cloud/octree.bin を 16 バイトの 0 に、D2 の maps/map.2cm.yaml から origin の行を除き、site_model.json を文字列 { に差し替えた bad.bundle を作る。"
     steps:
-      - "手順 L で起動し、手順 O で bad.bundle を開く。確認 W を行い、段を待つ。上のバーのフロアセレクタ(floor-select)の有無を読み、手順 Mm で G を集める。"
+      - "手順 L で起動し、手順 O で bad.bundle を開く。確認 W を行い、段を待つ。ビューの上端のフロアセレクタ(floor-select)の有無を読み、手順 Mm で G を集める。"
       - "点群を押し、読み込みの行から準備の進みが消えるまで待って、「表示 <n> / 上限 <m> 点」とスクリーンショットを読む。"
       - "状態の欄の警告の行を押し、出た一覧の文字を読む。"
     expected:

@@ -14,7 +14,7 @@ packages/app/src/renderer/
   view/crop-layer.ts        CropLayer(箱の辺とハンドルを three で描く)
   view/cloud-navigator.ts   CloudNavigator(状態を持ち、操作を受け、慣性と移動の動きをフレームで進め、ViewEngine のカメラへ写す)
   services/cloud-view.service.ts  CloudViewService(投影・クロップの箱・回り込みの行の signals)
-  app/view-bar.ts           ViewBar(視点の欄と回り込みの行。Viewport の上端の左)
+  app/view-bar.ts           ViewBar(ビューの上端の行: 表示の切り替え・フロアセレクタ・視点の欄と、回り込みの行。§1.31)
 ```
 
 変える既存のファイル:
