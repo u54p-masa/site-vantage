@@ -226,6 +226,24 @@ cases:
       2. b は null。
       3. c はその地点。
 
+  - id: UT-1580
+    type: blackbox
+    title: "MarkerLayer.pick はオルソでカメラの後ろの描かれた地点にも当たり、重なれば手前の地点を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/marker-layer.ts の pick"
+    design_ref: "detailed-design.md §4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-layer.test.ts
+    implemented: true
+    input: |-
+      z = 0 から真下を見る near −10000・far 10000 のオルソで画面の中央を当てる。a. 地点が z = 8。b. 地点が z = −4 と z = 8 に重なる。c. 地点が z = 10001(近い面の外)。d. 同じ位置から真下を見る透視で地点が z = 8。
+    expected: |-
+      1. a はその地点。
+      2. b は z = 8 の地点。
+      3. c は null。
+      4. d は null。
+
   - id: UT-1533
     type: blackbox
     title: "refreshCloudSettings は上限と品質の値を CloudView へ渡して選び直し、点群表示に入るときも今の値を渡す"

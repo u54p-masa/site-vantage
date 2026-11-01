@@ -10,7 +10,7 @@
 | renderer | `view/lod-selector.ts` | `LodLimits`(`maxDepth`・`minNodePixels`)・打ち切りの順・`datasetWeights` の半径 |
 | renderer | `view/cloud-view.ts` | `setQuality` で受けた値を `select` と `datasetWeights` へ渡す |
 | renderer | `view/view-controller.ts`・`view/constants.ts` | `refreshCloudSettings` で値を配り、透視カメラの `far` を書く |
-| renderer | `view/marker-layer.ts` | `pick` が遠平面の外の地点を返さない |
+| renderer | `view/marker-layer.ts` | `pick` が遠平面の外の地点を返さず、オルソではカメラの後ろの描かれた地点にも当たる |
 | renderer | `app/viewport.ts`・`app/strength-input.ts`・`i18n/ja.json` | preset の選び口と調整の欄 |
 
 ### 2.24. 点群の品質の値
@@ -67,6 +67,7 @@
 `MarkerLayer.pick`:
 
 - `Raycaster` は遠平面を見ないので、当たった点を `Vector3.project` で画面の奥行きへ移し、1 を超える当たりを捨てる。描かれていない地点を押して飛ばないようにするため。オルソの当たりは遠平面の内側なので変わらない。
+- オルソは `Raycaster.setFromCamera` の起点がカメラの面にあるので、起点を視線に沿って近い面まで戻してから当たりを取る。オルソはカメラの後ろの点も描く(§2.16 の近い面・遠い面)ため、起点をカメラの面のままにすると、カメラより手前にある描かれた地点に当たらず、重なると奥の地点を返す。透視はカメラの後ろを描かないので起点を動かさない。
 - パノラマの番号(`projectLabel`)とハンドル(`ViewController` の `#project`)は奥行きが 1 を超えると null を返すので、手を入れない。
 
 ### 5.47. 打ち切りの順と遠平面の流れ

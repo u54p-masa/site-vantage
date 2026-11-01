@@ -73,3 +73,43 @@ describe('UT-1532 MarkerLayer.pick は遠平面の外の地点を返さない(�
     expect(layer.pick(ortho, 0, 0)).toBe('0/00001');
   });
 });
+
+describe('UT-1580 MarkerLayer.pick はオルソで視線の面より手前(カメラの後ろ)の地点にも当たり、手前の地点を先に返す', () => {
+  const top = (z: number): OrthographicCamera => {
+    const cam = new OrthographicCamera(-5, 5, 5, -5, -10000, 10000);
+    cam.up.set(0, 1, 0);
+    cam.position.set(0, 0, z);
+    cam.lookAt(0, 0, z - 1);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    return cam;
+  };
+  const at = (name: string, z: number): SummaryPanorama => ({ ...pano(0, 0), key: `0/${name}`, footprint: [0, 0, z] });
+
+  it('UT-1580 a. カメラより 8 m 上の地点(描かれている)に当たる', () => {
+    const layer = new MarkerLayer(new Scene());
+    layer.show([at('above', 8)], true);
+    expect(layer.pick(top(0), 0, 0)).toBe('0/above');
+  });
+  it('UT-1580 b. カメラの上と下に重なれば、描かれた手前(上)の地点を返す', () => {
+    const layer = new MarkerLayer(new Scene());
+    layer.show([at('below', -4), at('above', 8)], true);
+    expect(layer.pick(top(0), 0, 0)).toBe('0/above');
+  });
+  it('UT-1580 c. 近い面の外の地点には当たらない', () => {
+    const layer = new MarkerLayer(new Scene());
+    layer.show([at('out', 10001)], true);
+    expect(layer.pick(top(0), 0, 0)).toBeNull();
+  });
+  it('UT-1580 d. 透視はカメラの後ろの地点に当たらない', () => {
+    const layer = new MarkerLayer(new Scene());
+    layer.show([at('above', 8)], true);
+    const cam = new PerspectiveCamera(60, 1, 0.1, 150);
+    cam.up.set(0, 1, 0);
+    cam.position.set(0, 0, 0);
+    cam.lookAt(0, 0, -1);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    expect(layer.pick(cam, 0, 0)).toBeNull();
+  });
+});

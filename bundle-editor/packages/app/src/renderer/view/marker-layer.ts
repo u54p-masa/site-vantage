@@ -2,7 +2,7 @@
 // 塗りはデータセットの色をインスタンスの色にした不透明度 0.6 の InstancedMesh、縁は暗い灰色の細い輪の InstancedMesh。
 // カーソルを載せた地点は、その地点に不透明の同じ色の円盤と白の太い輪を 1.2 倍の大きさで別に重ねる
 // (1 つの材質の InstancedMesh ではインスタンスごとに不透明度を変えられないため)。当たりは塗りの円盤で取る。
-import { CircleGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, RingGeometry, Vector2, type Camera, type Scene } from 'three';
+import { CircleGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, RingGeometry, Vector2, type Camera, type Scene } from 'three';
 import type { SummaryPanorama } from '../../shared/summary.ts';
 import { colorOfDataset } from '../services/dataset-style.ts';
 import { MARKER_RADIUS_M } from './constants.ts';
@@ -106,6 +106,8 @@ export class MarkerLayer {
     if (this.#mesh === null) return null;
     const ray = new Raycaster();
     ray.setFromCamera(new Vector2(ndcX, ndcY), camera);
+    // オルソの光線の起点はカメラの面にあり、その後ろの地点に当たらない。描かれる範囲の始まり(近い面)へ戻す(詳細設計 §4.63)。
+    if (camera instanceof OrthographicCamera) ray.ray.origin.addScaledVector(ray.ray.direction, camera.near);
     // Raycaster は遠平面を見ないので、描かれていない遠平面の外の当たりを捨てる(詳細設計 §4.63)。
     const id = ray.intersectObject(this.#mesh).find((hit) => hit.point.clone().project(camera).z <= 1)?.instanceId;
     return id === undefined ? null : (this.#keys[id] ?? null);
