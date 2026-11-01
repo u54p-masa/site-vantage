@@ -3,9 +3,7 @@ import type { Box3 } from './node-box.ts';
 import type { Vec3 } from './pano-geometry.ts';
 
 /** 既定の間隔(m)。 */
-export const OVERLAP_BASE_INTERVAL_M = 0.2;
-/** 四角柱が隣へ張り出す幅(m)。境目の両側のこの幅で、勝者の違う隣と点を混ぜる。 */
-export const OVERLAP_BLEND_M = 0.05;
+export const OVERLAP_BASE_INTERVAL_M = 0.1;
 /** 格子の数の上限(番号 + 1 を uint32 に入れる)。 */
 export const OVERLAP_MAX_CELLS = 0xffff_fffe;
 /** 勝者の値 1〜255 で表せるデータセットの数の上限。 */

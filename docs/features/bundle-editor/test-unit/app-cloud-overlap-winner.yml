@@ -470,18 +470,6 @@ cases:
     implemented: true
     input: "多角形のある階と無い階。階の中の別の高さ、多角形の外、高さの外。広げた格子、階の無い bundle。"
     expected: "同じ階の同じ xy は同じ番号で、外は −1。広げても階の数は保つ。階が無ければ z によらず 1 段。"
-  - id: UT-1962
-    type: blackbox
-    title: "境目の帯で隣の勝者と点を混ぜる割合を求める"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/overlap-marks.ts"
-    design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-blend.test.ts
-    implemented: true
-    input: "間隔 0.2 m の格子で勝者の違う隣。帯の外・帯の途中・境目ちょうど。勝者の表に無い隣。同じ座標の値を 2 回。"
-    expected: "帯の外は 1 と 0、帯の途中は 0.75 と 0.25、境目は 0.5。表に無い隣とは混ぜない。座標の値は同じで 0 以上 1 未満。"
   - id: UT-1963
     type: blackbox
     title: "四角柱の格子では 1 m² 未満の勝者の塊を周りの勝者へ併合する"
