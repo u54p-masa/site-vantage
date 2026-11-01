@@ -84,10 +84,10 @@ describe('UT-762 描いているノードが変わるたびに点の間隔を求
     // c. 別と固定の px は共有の uniform だけ
     const materials = [...points().values()].map((p) => p.material);
     const callsBefore = calls;
-    view.setPointSize('adaptive', 4);
+    view.setPointSize('attenuated', 4);
     for (const p of points().values()) {
       const u = (p.material as ShaderMaterial).uniforms;
-      expect([u['uAdaptive']!.value, u['uFixedPx']!.value]).toEqual([true, 4]);
+      expect([u['uAttenuated']!.value, u['uFixedPx']!.value]).toEqual([true, 4]);
     }
     expect(calls).toBe(callsBefore);
     expect([...points().values()].map((p) => p.material)).toEqual(materials);

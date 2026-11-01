@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { CLOUD_DEPTH, CLOUD_MIN_NODE_PIXELS, CLOUD_QUALITY_PRESETS, CLOUD_RANGE, CloudSettings, budgetLabel, lowerBudget, normalizeQualityValue, parseQualityValue } from '../../../src/renderer/services/cloud-settings.service.ts';
 
-describe('UT-498 点の大きさは既定でアダプティブ・固定の px 2(固定の px は 1〜5)で固定 / アダプティブを選べ、表示点数の上限は既定 800 万で 8 つから選び、起動ごとに既定へ戻す', () => {
+describe('UT-498 点の大きさは既定で減衰・固定の px 2(固定の px は 1〜5)で固定 / 減衰を選べ、表示点数の上限は既定 800 万で 8 つから選び、起動ごとに既定へ戻す', () => {
   it('UT-498 a〜d', () => {
     const a = new CloudSettings();
     expect(a.sizeMode()).toBe('attenuated');
-    expect(new Set(a.pointSizeModes)).toEqual(new Set(['fixed', 'attenuated', 'adaptive']));
+    expect(new Set(a.pointSizeModes)).toEqual(new Set(['fixed', 'attenuated']));
     expect(a.pointSize()).toBe(2);
     expect(new Set(a.pointSizeOptions)).toEqual(new Set([1, 2, 3, 4, 5]));
     expect(a.budget()).toBe(8_000_000);
@@ -23,9 +23,9 @@ describe('UT-498 点の大きさは既定でアダプティブ・固定の px 2(
     for (const size of [0, 6, 2.5]) a.setPointSize(size);
     for (const budget of [1_000_000, 5_000_000, 200_000_000]) a.setBudget(budget);
     expect([a.sizeMode(), a.pointSize(), a.budget()]).toEqual(['fixed', 5, 100_000_000]);
-    // d. 別をアダプティブへ戻しても px を保つ
-    a.setSizeMode('adaptive');
-    expect([a.sizeMode(), a.pointSize()]).toEqual(['adaptive', 5]);
+    // d. 別を減衰へ戻しても px を保つ
+    a.setSizeMode('attenuated');
+    expect([a.sizeMode(), a.pointSize()]).toEqual(['attenuated', 5]);
   });
 });
 

@@ -5,8 +5,8 @@ import { signal, type WritableSignal } from '@angular/core';
 export const POINT_COLOR_MODES = ['rgb', 'dataset'] as const;
 export type PointColorMode = (typeof POINT_COLOR_MODES)[number];
 export const POINT_COLOR_MODE_DEFAULT: PointColorMode = 'rgb';
-/** 点の大きさの別(固定 = 画面の px、アダプティブ = 点の間隔を画面へ投影した px)。 */
-export const POINT_SIZE_MODES = ['fixed', 'attenuated', 'adaptive'] as const;
+/** 点の大きさの別(固定 = 画面の px、減衰 = 実寸を画面へ投影した px)。 */
+export const POINT_SIZE_MODES = ['fixed', 'attenuated'] as const;
 export type PointSizeMode = (typeof POINT_SIZE_MODES)[number];
 export const POINT_SIZE_MODE_DEFAULT: PointSizeMode = 'attenuated';
 export const POINT_SIZE_OPTIONS = [1, 2, 3, 4, 5] as const;

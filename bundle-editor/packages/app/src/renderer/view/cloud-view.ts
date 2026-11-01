@@ -150,8 +150,7 @@ export class CloudView {
   }
 
   /** 点の大きさの別と固定の px(共有の uniform を書き換えるだけ。選び直さない)。 */
-  setPointSize(mode: 'fixed' | 'attenuated' | 'adaptive', fixedPx: number): void {
-    this.#uniforms.uAdaptive.value = mode === 'adaptive';
+  setPointSize(mode: 'fixed' | 'attenuated', fixedPx: number): void {
     this.#uniforms.uAttenuated.value = mode === 'attenuated';
     this.#uniforms.uFixedPx.value = fixedPx;
   }

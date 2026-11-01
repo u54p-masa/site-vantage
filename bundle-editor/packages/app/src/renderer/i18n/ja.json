@@ -88,7 +88,6 @@
     "pointSizeOption": "{size} px",
     "sizeFixed": "固定",
     "sizeAttenuated": "減衰",
-    "sizeAdaptive": "アダプティブ",
     "budgetOption": "{count} 万点",
     "budgetOptionOku": "{count} 億点",
     "workDirUnavailable": "一時作業領域を作れないため、点群を描けません",

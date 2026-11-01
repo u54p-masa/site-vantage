@@ -77,7 +77,7 @@ import { BusyClock } from './busy-clock.ts';
                 <label>{{ i18n.t('cloud.pointSize') }}
                   <select data-testid="cloud-point-size-mode" (change)="setSizeMode($event)">
                     @for (m of settings.pointSizeModes; track m) {
-                      <option [value]="m" [selected]="m === settings.sizeMode()">{{ i18n.t(m === 'fixed' ? 'cloud.sizeFixed' : m === 'attenuated' ? 'cloud.sizeAttenuated' : 'cloud.sizeAdaptive') }}</option>
+                      <option [value]="m" [selected]="m === settings.sizeMode()">{{ i18n.t(m === 'fixed' ? 'cloud.sizeFixed' : 'cloud.sizeAttenuated') }}</option>
                     }
                   </select>
                   @if (settings.sizeMode() === 'fixed') {

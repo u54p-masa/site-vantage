@@ -5,7 +5,7 @@
 // 点群のプレビューの印 aPreview(§4.53。cloud-preview-apply.ts の PREVIEW_MARK)が 2 の点は描かず、1 の点(塗った点)はどちらでも頂点の色で描く。
 import { Color, Matrix4, ShaderMaterial, type IUniform } from 'three';
 import { OVERLAP_ATTRIBUTE, OVERLAP_GLSL } from './cloud-overlap.ts';
-import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL, ATTENUATED_MAX_PX, ATTENUATED_MIN_PX, ATTENUATED_POINT_M } from './point-size.ts';
+import { ADAPTIVE_POINT_PX_GLSL, ATTENUATED_MAX_PX, ATTENUATED_MIN_PX, ATTENUATED_POINT_M } from './point-size.ts';
 
 /** 全ノードで共有する uniform。 */
 export interface SharedCloudUniforms {
@@ -13,10 +13,9 @@ export interface SharedCloudUniforms {
   /** クロップの有無と箱の逆の変換(サイト座標 → 半分の辺を 1 とする箱の座標。詳細設計 §4.34)。 */
   readonly uCrop: IUniform<boolean>;
   readonly uCropInverse: IUniform<Matrix4>;
-  /** オルソか(アダプティブの奥行きを 1 にする)。 */
+  /** オルソか(減衰の奥行きを 1 にする)。 */
   readonly uOrtho: IUniform<boolean>;
-  /** 点の大きさの別(真がアダプティブ)。 */
-  readonly uAdaptive: IUniform<boolean>;
+  /** 点の大きさの別(真が減衰)。 */
   readonly uAttenuated: IUniform<boolean>;
   /** 点の不透明度(1 で不透明)。 */
   readonly uOpacity: IUniform<number>;
@@ -24,9 +23,6 @@ export interface SharedCloudUniforms {
   readonly uFixedPx: IUniform<number>;
   /** 投影の倍率(パースペクティブは H / (2 tan(θ / 2))、オルソは H ÷ orthoHeight)。 */
   readonly uProjScale: IUniform<number>;
-  /** 挟む px の下限と上限。 */
-  readonly uMinPx: IUniform<number>;
-  readonly uMaxPx: IUniform<number>;
   /** 画素比。 */
   readonly uPixelRatio: IUniform<number>;
   /** 点の色の選び方(CLOUD_COLOR_MODE の値。0 はカラー、1 はデータセットの色)。 */
@@ -49,13 +45,10 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uCrop: { value: false },
     uCropInverse: { value: new Matrix4() },
     uOrtho: { value: false },
-    uAdaptive: { value: false },
     uAttenuated: { value: false },
     uOpacity: { value: 1 },
     uFixedPx: { value: 2 },
     uProjScale: { value: 1 },
-    uMinPx: { value: ADAPTIVE_MIN_PX },
-    uMaxPx: { value: ADAPTIVE_MAX_PX },
     uPixelRatio: { value: 1 },
     uColorMode: { value: CLOUD_COLOR_MODE.rgb },
     uOverlapOn: { value: false },
@@ -66,14 +59,10 @@ export const CLOUD_VERTEX_SHADER = `
 uniform bool uCrop;
 uniform mat4 uCropInverse;
 uniform bool uOrtho;
-uniform bool uAdaptive;
 uniform bool uAttenuated;
 uniform float uFixedPx;
 uniform float uProjScale;
-uniform float uMinPx;
-uniform float uMaxPx;
 uniform float uPixelRatio;
-uniform float uSpacing;
 uniform int uColorMode;
 uniform vec3 uDatasetColor;
 attribute float aHighlight;
@@ -103,7 +92,7 @@ void main() {
   vec4 mv = viewMatrix * world;
   gl_Position = projectionMatrix * mv;
   float depth = uOrtho ? 1.0 : -mv.z;
-  float px = uAttenuated ? adaptivePointPx(${ATTENUATED_POINT_M.toFixed(4)}, uProjScale, depth, ${ATTENUATED_MIN_PX.toFixed(1)}, ${ATTENUATED_MAX_PX.toFixed(1)}) : uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;
+  float px = uAttenuated ? adaptivePointPx(${ATTENUATED_POINT_M.toFixed(4)}, uProjScale, depth, ${ATTENUATED_MIN_PX.toFixed(1)}, ${ATTENUATED_MAX_PX.toFixed(1)}) : uFixedPx;
   gl_PointSize = px * overlapPointScale() * uPixelRatio;
   // データセットの色は単色(陰影なし)。強調の点とプレビューで塗った点は頂点の色のまま。
   vColor = (uColorMode == 1 && aHighlight < 0.5 && aPreview < 0.5) ? uDatasetColor : color;

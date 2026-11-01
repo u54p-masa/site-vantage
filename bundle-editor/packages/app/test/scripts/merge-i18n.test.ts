@@ -91,7 +91,7 @@ describe('UT-764 フロアセレクタと点の大きさの語は topBar と clo
   it('UT-764 1〜3', () => {
     const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, unknown>>;
     const has = (ns: string, key: string) => typeof dict[ns]?.[key] === 'string' && dict[ns]?.[key] !== '';
-    expect([has('topBar', 'floor'), has('topBar', 'allFloors'), has('cloud', 'sizeFixed'), has('cloud', 'sizeAdaptive')]).toEqual([true, true, true, true]);
+    expect([has('topBar', 'floor'), has('topBar', 'allFloors'), has('cloud', 'sizeFixed'), has('cloud', 'sizeAttenuated')]).toEqual([true, true, true, true]);
     expect([has('appError', 'SITE_MAP_MISMATCH'), has('appWarning', 'SITE_MAP_INFO_UNREADABLE'), has('appWarning', 'SITE_MAP_UNREADABLE')]).toEqual([true, true, true]);
     expect(new Set(Object.keys(dict['map'] ?? {}))).toEqual(new Set(['title', 'empty', 'compass']));
   });

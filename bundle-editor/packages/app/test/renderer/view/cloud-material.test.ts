@@ -3,9 +3,9 @@ import { Color, Matrix4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_COLOR_MODE, CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor } from '../../../src/renderer/view/cloud-material.ts';
 import { setMaterialTranslucent } from '../../../src/renderer/view/cloud-material.ts';
-import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from '../../../src/renderer/view/point-size.ts';
+import { ADAPTIVE_POINT_PX_GLSL } from '../../../src/renderer/view/point-size.ts';
 
-const SHARED = ['uAdaptive', 'uAttenuated', 'uFixedPx', 'uProjScale', 'uMinPx', 'uMaxPx', 'uPixelRatio'] as const;
+const SHARED = ['uAttenuated', 'uFixedPx', 'uProjScale', 'uPixelRatio'] as const;
 
 describe('UT-761 点の材質はノードごとに作り、共有の uniform は全材質で同じ参照・点の間隔 s だけ材質ごとで、階の範囲の uniform を持たない', () => {
   it('UT-761 a・b', () => {
@@ -14,11 +14,10 @@ describe('UT-761 点の材質はノードごとに作り、共有の uniform は
     for (const name of SHARED) for (const m of mats) expect(m.uniforms[name]).toBe(shared[name]);
     expect(mats.map((m) => m.uniforms['uSpacing']!.value)).toEqual([0.5, 0.25, 0.125]);
     expect(new Set(mats.map((m) => m.vertexShader)).size).toBe(1);
-    expect([shared.uMinPx.value, shared.uMaxPx.value]).toEqual([ADAPTIVE_MIN_PX, ADAPTIVE_MAX_PX]);
     const before = [...mats];
-    shared.uAdaptive.value = true;
+    shared.uAttenuated.value = true;
     shared.uFixedPx.value = 4;
-    for (const m of mats) expect([m.uniforms['uAdaptive']!.value, m.uniforms['uFixedPx']!.value]).toEqual([true, 4]);
+    for (const m of mats) expect([m.uniforms['uAttenuated']!.value, m.uniforms['uFixedPx']!.value]).toEqual([true, 4]);
     for (const name of ['uZMin', 'uZMax', 'uClip']) for (const m of mats) expect(name in m.uniforms).toBe(false);
     expect(mats.every((m, i) => m === before[i])).toBe(true);
   });
@@ -28,7 +27,7 @@ describe('UT-761 点の材質はノードごとに作り、共有の uniform は
     expect(src).toContain('vec4 world = modelMatrix * vec4(position, 1.0);');
     for (const word of ['uZMin', 'uZMax', 'uClip']) expect(src).not.toContain(word);
     expect(src).toContain('float depth = uOrtho ? 1.0 : -mv.z;');
-    expect(src).toContain(': uAdaptive ? adaptivePointPx(uSpacing, uProjScale, depth, uMinPx, uMaxPx) : uFixedPx;');
+    expect(src).toContain(' : uFixedPx;');
     expect(src).toContain('float px = uAttenuated ? adaptivePointPx(');
     expect(src).toContain('gl_PointSize = px * overlapPointScale() * uPixelRatio;');
     expect(CLOUD_VERTEX_SHADER).toContain(ADAPTIVE_POINT_PX_GLSL);

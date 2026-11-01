@@ -129,12 +129,12 @@ describe('UT-781 ドラッグの始めの閾値は右・中 3 px、多角形の�
   });
 });
 
-describe('UT-790 Alt + ホイールは固定の点の大きさを 1 回で 1 px ずつ 1〜5 px の間で変え、アダプティブでは何もしない', () => {
+describe('UT-790 Alt + ホイールは固定の点の大きさを 1 回で 1 px ずつ 1〜5 px の間で変え、減衰では何もしない', () => {
   const wheel = (w: ReturnType<typeof world>, deltaY: number): void => w.nav.wheel(150, 100, { deltaX: 0, deltaY, shiftKey: false, altKey: true });
   it('UT-790 1〜3', () => {
     const run = (size: number, deltaY: number): number => {
       const w = world();
-      // 点の大きさの既定はアダプティブなので、固定に替えてから回す。
+      // 点の大きさの既定は減衰なので、固定に替えてから回す。
       w.settings.setSizeMode('fixed');
       w.settings.setPointSize(size);
       const before = w.cam;
@@ -145,11 +145,11 @@ describe('UT-790 Alt + ホイールは固定の点の大きさを 1 回で 1 px 
     // 決定(1): 上へ回す(deltaY < 0)と大きく、下へ回すと小さく。
     expect([run(2, -100), run(5, -100), run(1, 100)]).toEqual([3, 5, 1]);
     const d = world();
-    d.settings.setSizeMode('adaptive');
+    d.settings.setSizeMode('attenuated');
     d.settings.setPointSize(3);
     wheel(d, -100);
     wheel(d, 100);
-    expect([d.settings.sizeMode(), d.settings.pointSize()]).toEqual(['adaptive', 3]);
+    expect([d.settings.sizeMode(), d.settings.pointSize()]).toEqual(['attenuated', 3]);
   });
 });
 
