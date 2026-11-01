@@ -95,7 +95,7 @@ cases:
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。mode-cloud を押して準備を待つ。cloud-point-size-mode の選択肢と値、cloud-point-size の有無を読む。"
       - "cloud-point-size-mode を固定にし、cloud-point-size の選択肢を読み、1 px にする。"
-      - "ビューの中央で寄る向きのホイールを 16 段回して落ち着くのを待ち、固定 1 px の F1 を採る。減衰にして A1 を採る。"
+      - "ビューの中央で寄る向きのホイールを 2 段ずつ、落ち着くのを待ちながら合計 16 段回し、固定 1 px の F1 を採る。減衰にして A1 を採る。"
       - "cloud-ortho・cloud-orient-top を押す。ビューの中央で離れる向きのホイールを 100 段回して落ち着くのを待ち、減衰のビュー A2 を採る。"
     expected:
       - "手順 1 で選択肢が順に固定・減衰で、値が減衰、cloud-point-size が無い。固定にすると cloud-point-size の選択肢が 1〜5 px の 5 つ。"

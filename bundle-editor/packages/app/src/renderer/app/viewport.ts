@@ -207,7 +207,7 @@ import { BusyClock } from './busy-clock.ts';
     /* パノラマ表示の右下の段。狭いビューでは折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
     .corner > * { white-space: nowrap; }
     /* 札と読み値は上端の行の下へ流す(機能設計 §2.21・§2.28.2)。 */
-    .below { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+    .below { position: relative; z-index: 2; align-self: stretch; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; pointer-events: none; }
     .badge { align-self: center; max-width: 100%; display: flex; gap: 8px; align-items: center;
       padding: 4px 12px; background: var(--accent); color: #fff; border-radius: 4px; font-weight: 600; white-space: nowrap; pointer-events: none;
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
