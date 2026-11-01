@@ -2,7 +2,8 @@
 // WebGL なしでフレームの口を偽物にし、カメラは WebGL を持たない ViewCameras を直接作る。
 import { describe, expect, it } from 'vitest';
 import { OrthographicCamera, PerspectiveCamera } from 'three';
-import { FrameScheduler, ORTHO_NEAR_FAR, ViewCameras, type FrameClock } from '../../../src/renderer/view/view-engine.ts';
+import { ORTHO_NEAR_FAR } from '../../../src/renderer/view/constants.ts';
+import { FrameScheduler, ViewCameras, type FrameClock } from '../../../src/renderer/view/view-engine.ts';
 
 /** 求められたフレームを溜め、試験が 1 つずつ進める偽のフレームの口。 */
 class FakeClock implements FrameClock {

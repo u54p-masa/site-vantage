@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群表示のカメラ: 入力の割り当て・ドラッグの始めの閾値・修飾キーの振り分け・見回し・仰角の制限・1 px の長さ・平行移動・押した点のオービット・ホイール・FOV・点の大きさ・移動のキー・キーを受ける条件・慣性・オービットのカメラ・矢印キーの隣・ダブルクリック UT-780〜UT-799 / UT-W260〜UT-W264。詳細設計 §2.16・§4.32・§4.35・§5.32)。帯は UT-780〜UT-799 / UT-W260〜UT-W269。
+# test-unit.yml の分割パーツ(点群表示のカメラ: 入力の割り当て・ドラッグの始めの閾値・修飾キーの振り分け・見回し・仰角の制限・1 px の長さ・平行移動・押した点のオービット・ホイール・FOV・点の大きさ・移動のキー・キーを受ける条件・慣性・オービットのカメラ・矢印キーの隣・ダブルクリック UT-780〜UT-799 / UT-W260〜UT-W264。詳細設計 §2.16・§4.32・§4.35・§5.32)。帯は UT-780〜UT-799 / UT-W260〜UT-W269(オルソの視線の起点は帯の外の UT-1600〜UT-1603)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: サイト座標で +z が上。yaw は +x から反時計回りの度、pitch は上が正。カメラの右の軸は yaw 0 のとき (0, −1, 0)、上の軸は右の軸 × 視線。画面の幅 W・高さ H(px)。dx は右・dy は下が正。比較は角度が差 1e-9 以内、長さが差 1e-6 以内、集合と列は完全一致。
 # CloudNavigator は ViewEngine・時計・押した点の取り方・NavigationService を偽物にして直接作り、フレームは試験が時刻を進めて onBeforeRender の関数を呼ぶ。
@@ -425,3 +425,70 @@ cases:
       1. a は look、b は handle。
       2. c は look で、多角形のクリックを出さない。
       3. d はどちらも look。e は修飾キーなしと同じ行き先。
+
+  - id: UT-1600
+    type: blackbox
+    title: "screenRay はオルソの起点を近い面に置き、透視の起点はカメラの位置のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/cloud-camera.ts の screenRay"
+    design_ref: "detailed-design.md §4.32、detailed-design.md §2.16"
+    spec_file: bundle-editor/packages/app/test/renderer/view/ortho-ray-above-camera.test.ts
+    implemented: true
+    input: |-
+      位置 (1, 2, 3) から真下を見る orthoHeight 20 のカメラ、画面 100 × 100。a. オルソの中央。b. オルソの中央と右端。c. 透視の (10, 20)。
+    expected: |-
+      1. a の向きは視線で、起点は位置 + 視線 × ORTHO_NEAR_FAR の近い面。
+      2. b の起点の z は同じで、右端の起点は中央より y が 10 m 小さく、x は同じ。
+      3. c の起点はカメラの位置。
+
+  - id: UT-1601
+    type: blackbox
+    title: "ViewController はオルソでカメラより上の面に水平のボリュームを置け、透視はカメラより上の面に置かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts の #onPlane と置く流れ"
+    design_ref: "detailed-design.md §4.32"
+    spec_file: bundle-editor/packages/app/test/renderer/view/ortho-ray-above-camera.test.ts
+    implemented: true
+    input: |-
+      真下を見るオルソ(orthoHeight 20)で床の点を z = 8 にする。a. volumeRect で (0, 0, 8) の画面の位置を押し (2, −2, 8) まで動かして離す(カメラ z = 0 と、対照の z = 20)。b. カメラ z = 0 で volumePolygon を (0, 0)・(2, 0)・(2, 2) の順にクリックする。c. 透視で真下を見て z = 0 から volumePolygon を 2 回クリックする。
+    expected: |-
+      1. a はどちらのカメラでも 1 件置かれ、中心が (1, −1)、zBottom ≤ 8 < zTop。
+      2. b は頂点が 3 つで 3 つ目が (2, 2)、floorZ が 8。
+      3. c は頂点が 1 つのまま。
+
+  - id: UT-1602
+    type: blackbox
+    title: "ViewController はオルソでカメラより上のボリュームを選べ、本体と角のハンドルで動かせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts の #onFace・#selectClick・#handleDown・#handleMove"
+    design_ref: "detailed-design.md §4.32"
+    spec_file: bundle-editor/packages/app/test/renderer/view/ortho-ray-above-camera.test.ts
+    implemented: true
+    input: |-
+      真下を見るオルソ(orthoHeight 20)。A は中心 (0, 0)・4 m 四方・z 8〜9、B は同じ形で z −5〜−4。a. A だけ、カメラ z = 0 で (1, 1, 8) をクリックする。b. A と B、カメラ z = 0 で同じ位置をクリックする。c. A を選び、カメラ z = 0 と対照の z = 20 で (1, 1, 8) を押して (2, 1, 8) まで動かす。d. A を選び、カメラ z = 0 と対照の z = 20 で (2, 2, 8) を押して (3, 3, 8) まで動かす。
+    expected: |-
+      1. a は A が選ばれる。
+      2. b は描かれた手前の A が選ばれる。
+      3. c はどちらのカメラでもハンドルが body で、中心が (1, 0)。
+      4. d はどちらのカメラでもハンドルが corner で、幅と奥行きが 5。
+
+  - id: UT-1603
+    type: blackbox
+    title: "クロップの掴みの量は視線の起点を視線に沿って動かしても変わらない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/crop-box.ts の dragCropBox"
+    design_ref: "detailed-design.md §4.32"
+    spec_file: bundle-editor/packages/app/test/renderer/view/ortho-ray-above-camera.test.ts
+    implemented: true
+    input: |-
+      中心 (0, 0, 8)・2 m 四方の箱の +x の面のハンドルを、−z 向きの視線の x = 1 から x = 3 へ動かす。起点の z を 0 にした場合と 10,000 にした場合。
+    expected: |-
+      1. どちらも大きさが [4, 2, 2] で、結果が同じ。

@@ -2,6 +2,7 @@
 // CloudCamera はサイト座標の値だけを持つ不変の組で、操作の関数は新しい組を返す。three のカメラはこの組から毎回写す。
 // yaw は +x から反時計回りの度([0, 360))、pitch は上が正の度。カメラは +z を上にして傾けない(ロールを持たない)。
 import type { Vec3 } from '../../shared/pano-geometry.ts';
+import { ORTHO_NEAR_FAR } from './constants.ts';
 
 export type CloudControl = 'firstPerson' | 'orbit';
 export type CloudProjection = 'perspective' | 'ortho';
@@ -119,7 +120,10 @@ export function metersPerPx(cam: Pick<CloudCamera, 'projection' | 'fov' | 'ortho
   return cam.projection === 'ortho' ? cam.orthoHeight / h : (2 * depth * Math.tan((cam.fov * RAD) / 2)) / h;
 }
 
-/** 画面の px の視線(起点と単位の向き)。オルソは光線が平行で、起点は画面の位置に合わせてずらす。 */
+/**
+ * 画面の px の視線(起点と単位の向き)。オルソは光線が平行で、起点は画面の位置に合わせてずらし、視線に沿って近い面まで戻す
+ * (オルソはカメラの後ろの物も描くので、カメラの面を起点にすると描かれた物に届かない。詳細設計 §4.32)。
+ */
 export function screenRay(cam: CloudCamera, x: number, y: number, width: number, height: number): { readonly origin: Vec3; readonly dir: Vec3 } {
   const w = Math.max(1, width);
   const h = Math.max(1, height);
@@ -131,7 +135,7 @@ export function screenRay(cam: CloudCamera, x: number, y: number, width: number,
   if (cam.projection === 'ortho') {
     const halfH = cam.orthoHeight / 2;
     const halfW = (halfH * w) / h;
-    return { origin: add(cam.position, add(scale(right, nx * halfW), scale(up, ny * halfH))), dir: fwd };
+    return { origin: add(cam.position, add(add(scale(right, nx * halfW), scale(up, ny * halfH)), scale(fwd, ORTHO_NEAR_FAR[0]))), dir: fwd };
   }
   const tanV = Math.tan((cam.fov * RAD) / 2);
   const tanH = (tanV * w) / h;

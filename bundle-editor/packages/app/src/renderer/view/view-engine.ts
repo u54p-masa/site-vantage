@@ -1,5 +1,6 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §4.23)。変化があったときとフェードの間だけ描く。点群表示の描き方は cloud-depth.ts(§5.38)。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、タイルの画素と点の色をそのまま出す。
+import { ORTHO_NEAR_FAR } from './constants.ts';
 import { CloudDepthPass, type DepthOverlay } from './cloud-depth.ts';
 import { ColorManagement, LinearSRGBColorSpace, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer, Color, type Object3D } from 'three';
 
@@ -62,9 +63,6 @@ export class FrameScheduler {
     this.#frame = null;
   }
 }
-
-/** オルソのカメラの近い面と遠い面(m。見え方がカメラの距離によらないので、カメラの後ろに入った点も描く。詳細設計 §2.16)。 */
-export const ORTHO_NEAR_FAR = [-10_000, 10_000] as const;
 
 /**
  * パースペクティブとオルソのカメラ(詳細設計 §4.32)。WebGL を持たない。camera は今の投影の方を返し、パノラマ表示はいつもパースペクティブ。
