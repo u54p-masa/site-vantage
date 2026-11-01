@@ -1315,6 +1315,16 @@ export class ViewController {
     };
     const onLeave = (): void => {
       last = null;
+      // canvas を出たらカーソルは載っていないので、吹き出しと強調を消す(残すと次に canvas へ戻るまで出たままになる)。
+      if (this.#deps.nav.hover() === null && !this.#markerHover) return;
+      if (this.#markers.setHover(null)) {
+        this.#labelHover = null;
+        this.#refreshLabels();
+        this.#engine.requestRender();
+      }
+      this.#deps.nav.hover.set(null);
+      this.#markerHover = false;
+      this.#applyCursor();
     };
     // カメラだけが動いたとき(慣性・移動のキー・ホイール・移動の動き)は、覚えた位置で当たりを取り直す(ドラッグ中・正距円筒の表示は除く。§5.30)。
     this.#rehover = () => {
