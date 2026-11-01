@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-10-31
+updated: 2026-11-01
 ---
 
 # 機能設計書 — NavVis bundle 編集ツール
