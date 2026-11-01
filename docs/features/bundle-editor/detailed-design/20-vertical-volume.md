@@ -90,7 +90,7 @@
 - `EditLayer` のボリューム: 辺・面の頂点を局所座標で組み、`fromLocal` でサイト座標にしてから今の材質と描く順(§4.43)で描く。水平の底面・上面・縦の辺は、垂直では奥の面・手前の面・厚みの辺になる。辺と面の頂点の組み立ては純関数 `volumeEdgeSegments`・`volumeFaceTriangles` に切り出し、描画のクラスの外で試す。
 - 厚みの矢印: `PlacedHandle.axis` を持つハンドルは、ビューが渡す `EditSceneState.screenAngle(position, axis)` の角で、縦の矢印の形を回した texture(`edit-icons.ts` の `iconTexture(look, rotation)`。1° ごとに作って持つ)の点で描く。角は、ハンドルの位置と法線の向きへ 1 m 進めた点を画面へ写した 2 点から純関数 `axisScreenAngle` で求め、2 点の距離が 1 px 未満(視線が法線に沿う)なら `null` で回さない。水平の高さの矢印は今の描き方のまま。
 - 回転の案内の円: 中心は形の中心のサイト座標(w = 0、高さは回転のハンドルの高さ)、半径は中心から回転のハンドルまでの水平の距離。
-- 2D 地図 `mapVolumeFigures(volumes, floor, selectedId)`(`map/map-volumes.ts`): 表示中の階の高さ [zMin, zMax) と、`volumeCorners` の z の範囲 [zLo, zHi] が zHi ≥ zMin かつ zLo < zMax で重なるボリュームだけを返す(「全階」は `null` ですべて)。境の扱いは `floorIndexOf` の半開区間に合わせる。水平は形の多角形の輪郭(`outline`)、垂直は局所座標の u の範囲 × w の範囲の 4 隅をサイト座標の xy にした帯(`band`。帯の中線と厚みも添える)。選択中を最後に並べる(上に描く)。
+- 2D 地図 `mapVolumeFigures(volumes, floor, selectedId)`(`map/map-volumes.ts`): 表示中の階すべての高さの範囲 [zMin, zMax)(最小〜最大の 1 つ。§4.62)と、`volumeCorners` の z の範囲 [zLo, zHi] が zHi ≥ zMin かつ zLo < zMax で重なるボリュームだけを返す(「全階」は `null` ですべて)。境の扱いは `floorIndexOf` の半開区間に合わせる。水平は形の多角形の輪郭(`outline`)、垂直は局所座標の u の範囲 × w の範囲の 4 隅をサイト座標の xy にした帯(`band`。帯の中線と厚みも添える)。選択中を最後に並べる(上に描く)。
 - 細い帯 `bandStroke(thicknessM, pxPerM)`: 画面の太さが 2 px 未満なら太さ 2 px の中線、2 px 以上なら帯を塗る。地図の 1 m の画面の長さは `MapModel` の view の写しから求める。
 - `MapRenderer` は階の輪郭とクロップの外形の後、地点の円の前に描く(円と扇を隠さない)。色は選択中が `EDIT_COLORS.accent`、ほかは `EDIT_COLORS.other`。`MapPanel` は `EditStore` の値(ドラッグ中は今の形に差し替え)と選択から `volumes` を作り、値・選択・ドラッグ・階が変わったら描き直す。編集の値が無い(プロジェクトが無い)間は描かない。地図のクリックは今のまま地点の移動で、ボリュームの当たりは持たない。
 

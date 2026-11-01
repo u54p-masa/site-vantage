@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-10-31
+updated: 2026-11-01
 ---
 
 # 詳細設計書 — NavVis bundle 編集ツール
@@ -37,5 +37,6 @@ updated: 2026-10-31
 | ボリュームごとの処理の方式・強さ・色(値の解決と重なりの規則・属性の欄・強さの入力・一覧の表記): 1. ファイル構成(1.21.)/ 2. データ(2.21.)/ 4. プログラム(4.49.) | [18-per-volume-settings.md](detailed-design/18-per-volume-settings.md) |
 | 点群の処理の切り替えとプレビュー(点の判定・塗り方の集計・状態・ノードへの当て方・道具の行): 1. ファイル構成(1.22.)/ 4. プログラム(4.50.〜4.54.)/ 5. 処理フロー(5.43.) | [19-cloud-process-preview.md](detailed-design/19-cloud-process-preview.md) |
 | 垂直のボリューム(向きと面・局所座標の判定・置く・ハンドル・描き方と 2D 地図・一覧と属性・正対して寄る): 1. ファイル構成(1.23.)/ 2. データ(2.22.)/ 3. I/F(3.20.)/ 4. プログラム(4.55.〜4.59.)/ 5. 処理フロー(5.44.〜5.45.) | [20-vertical-volume.md](detailed-design/20-vertical-volume.md) |
+| 階名で選ぶフロアセレクタと複数の階の 2D 地図(階名でまとめる判定・選択の持ち方・サイト地図の読み方): 1. ファイル構成(1.24.)/ 2. データ(2.23.)/ 4. プログラム(4.60.〜4.62.)/ 5. 処理フロー(5.46.) | [21-floor-by-name.md](detailed-design/21-floor-by-name.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

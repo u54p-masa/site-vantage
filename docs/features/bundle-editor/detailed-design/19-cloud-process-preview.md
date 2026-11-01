@@ -107,7 +107,7 @@ mask-service の op(§3.5.2 の表に足す):
 材質(`cloud-material.ts`):
 
 - 点ごとの属性 `aPreview` を頂点のシェーダで受ける。属性の無いノードは 0 として読ませる(`defaultAttributeValues` に `aPreview: [0]`。`aHighlight` と同じ形)。
-- `aPreview` が 2(> 1.5)の点は、階の切り取り・クロップの外と同じく切り取りの空間の外へ置いて描かない。
+- `aPreview` が 2(> 1.5)の点は、クロップの外と同じく切り取りの空間の外へ置いて描かない。
 - `aPreview` が 1 以上(> 0.5)の点は、データセットの色で描くとき(§4.48)も頂点の色(塗る色)で描く。
 
 `CloudView`:

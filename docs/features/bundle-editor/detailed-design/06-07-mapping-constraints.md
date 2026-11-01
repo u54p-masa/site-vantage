@@ -32,9 +32,9 @@
 | §2.6〜§2.8・§2.14 画面・一覧・状態の欄 | `renderer/app/`・`renderer/services/`(本書 §2.8・§4.22・§4.46) | (同上) |
 | §2.9〜§2.12 ビューと地点の移動 | `renderer/view/`・`shared/pano-geometry.ts`・NavigationService(本書 §4.23・§5.12〜§5.14) | (同上) |
 | §2.13 2D 地図 | `renderer/map/`・`reader/site-model.ts`・`reader/map-assets.ts`・`shared/floors.ts`(本書 §2.9・§4.24・§5.16) | (同上) |
-| §2.7・§2.7.1 フロアセレクタ | FloorService・`shared/floors.ts`(`floorOptions`・`nearestOnFloor`・`followFloor`・`displayFloor`)・TopBar・`renderer/app/dataset-open.ts`(本書 §4.46・§5.12) | (同上) |
-| §2.13.1 サイト地図 | `reader/site-map.ts`(`parseInfoXml`・SiteMapStore)・`shared/site-map.ts`(`parseQuadtree`)・`renderer/map/site-map-plan.ts`・`renderer/map/site-map-layer.ts` SiteMapLayer・core の `NvrArchive.parseContainer`(本書 §2.9・§3.8・§3.10・§4.21・§4.24・§5.16) | (同上) |
-| §2.10・§4.11 点の大きさと階の切り取り | `renderer/view/cloud-material.ts`・`renderer/view/point-size.ts`・CloudView・LodSelector・CloudSettings(本書 §4.23・§5.14) | (同上) |
+| §2.7・§2.7.1 フロアセレクタ | FloorService・`shared/floors.ts`(`floorNames`・`floorsNamed`・`floorOptions`・`nearestOnFloor`・`followFloor`・`displayFloor`)・`reader/site-model.ts`・TopBar・`renderer/app/dataset-open.ts`(本書 §2.23・§4.46・§4.60・§5.12・§5.46) | (同上) |
+| §2.13.1 サイト地図 | `reader/site-map.ts`(`parseInfoXml`・SiteMapStore)・`shared/site-map.ts`(`parseQuadtree`)・`renderer/map/site-map-plan.ts`・`renderer/map/site-map-layer.ts` SiteMapLayer・MapPanel・core の `NvrArchive.parseContainer`(本書 §2.9・§3.8・§3.10・§4.21・§4.24・§4.61・§4.62・§5.16) | (同上) |
+| §2.10・§4.11 点の大きさ | `renderer/view/cloud-material.ts`・`renderer/view/point-size.ts`・CloudView・LodSelector・CloudSettings(本書 §4.23・§5.14) | (同上) |
 | §2.10.1〜§2.10.4・§2.12.3 点群表示のカメラと地点の移動 | `renderer/view/cloud-camera.ts`(CloudCamera・操作の量・慣性・移動の補間・`metersPerPx`)・`cloud-gesture.ts`(`dragKind`・`dragStartPx`・`keyAccepted`)・`cloud-hop.ts`(`arrowNeighbor`・`dblclickTarget`)・`cloud-navigator.ts` CloudNavigator・`edit-pointer.ts`(修飾キーとクロップの行き先)・ViewEngine(オルソのカメラ)・ViewController(`moveTo` の振り分け・ダブルクリック)(本書 §1.13・§2.16・§4.32・§4.35・§5.30・§5.32) | (同上) |
 | §2.10.5〜§2.10.7 投影・向きのボタン・回り込み | `renderer/view/cloud-preset.ts`(`rotationCenter`・`switchProjection`・`orientButton`・`placeAround`・`orbitRowApply`・`orbitRowKeyAction`)・CloudViewService・`app/view-bar.ts` ViewBar・AppShell(覆い)・`cloud-material.ts`(オルソの点の大きさ)・LodSelector(本書 §2.16・§4.23・§4.33・§5.14・§5.31) | (同上) |
 | §2.10.8・§2.10.9・§2.11・§2.13 クロップと押した点 | `renderer/view/crop-box.ts`(`cropInverse`・`boxesIntersect`・`cropContains`・`cropOutline`・`cropHandles`・`pickCropHandle`・`dragCropBox`)・`crop-layer.ts` CropLayer・`cloud-material.ts`・`point-pick.ts`・LodSelector・MapModel・MapRenderer(本書 §4.23・§4.24・§4.34・§4.35・§5.14・§5.31) | (同上) |
@@ -72,6 +72,7 @@
 
 ## 7. 既知の制約
 
+- アプリ: 地点の階とデータセットの地図の階は高さだけで決める(機能設計 §2.7.1)。高さの範囲が重なる階では並びで先の階に入るので、名前の違う階が別の建物で同じ高さにあると、後の階の地点はその階の名に絞っても出ず、占有図は先の階の素材の選び方に従う。
 - 詰め直しは octree.bin のノードを隙間なく前から並べる。元の octree.bin にノードの間の隙間やどのノードも指さないバイトがあると、roundtrip はそれを octree.bin・hierarchy.bin の不一致として報告する(IVION の読み方には影響しない)。
 - `--recompress` の Brotli は品質 11 で、八分木全体を圧縮し直すため所要時間の目安(機能設計 §4.2)の対象外とする。
 - 書き出し設定の既定のうち、σ 1.0° は 2026-10-30 の実物レビューで決めた値(0.5° から上げた)。モザイク 1.0°・余裕 2 px・τ 0.1 m は実物レビューで見直す前提の仮の値(機能設計 §3.8)。
