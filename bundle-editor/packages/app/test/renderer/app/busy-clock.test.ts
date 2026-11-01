@@ -82,8 +82,9 @@ describe('UT-936 Viewport の札は busy の間だけ出し、上端の中央に
 
   it('UT-936 2. 札は上端の中央に強調色の地で置く', () => {
     const rule = /\n\s*\.badge \{([^}]*)\}/.exec(viewport)?.[1] ?? '';
-    for (const d of ['left: 50%', 'top: 44px', 'transform: translateX(-50%)', 'background: var(--accent)']) expect(rule).toContain(d);
-    expect(rule).not.toContain('right:');
+    for (const d of ['align-self: center', 'background: var(--accent)']) expect(rule).toContain(d);
+    expect(rule).not.toContain('top:');
+    expect(viewport.indexOf('beViewBelow')).toBeLessThan(viewport.indexOf('data-testid="preview-busy"'));
   });
 
   it('UT-936 3. busy を effect で BusyClock.set へ渡し、部品を壊す時に dispose する', () => {

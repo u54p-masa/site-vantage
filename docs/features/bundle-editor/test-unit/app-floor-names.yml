@@ -232,13 +232,13 @@ cases:
 
   - id: UT-1314
     type: blackbox
-    title: "TopBar の value は全階が all、階名は階名の中の位置で、表示は階名そのもの、選べなかったときは今の selected の value へ戻す"
+    title: "ViewBar のフロアセレクタの value は全階が all、階名は階名の中の位置で、表示は階名そのもの、選べなかったときは今の selected の value へ戻す"
     origin: agent
     status: active
     priority: normal
-    target: "renderer/app/top-bar.ts の選択肢の value と表示"
+    target: "renderer/app/view-bar.ts の選択肢の value と表示"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/app/top-bar.test.ts
+    spec_file: bundle-editor/packages/app/test/renderer/app/view-bar-floors.test.ts
     implemented: true
     input: |-
       部品を root の範囲の環境の Injector で作る。選択肢 全階・all(という階名)・1F・''。a. value と表示の列 b. change で value '2' c. 偽の select が選ばずに selected を 1F のままにする状態で change で value '0' d. change で value 'all' e. 原文の data-testid

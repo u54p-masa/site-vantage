@@ -50,19 +50,38 @@ function readDisplaySettingsOpen(): boolean {
     <canvas #canvas data-testid="view-canvas"></canvas>
     <!-- 点群表示のパノラマの番号(ビューの上の canvas 2D。ポインタは下の canvas が受ける。詳細設計 §4.37)。 -->
     <canvas #labels class="labels" data-testid="number-labels"></canvas>
-    @if (session.summary() !== null && nav.mode() === 'cloud') {
-      <be-view-bar />
-    }
+    <!-- ビューの上端の行(詳細設計 §1.31)。bundle を開く前も表示の切り替えは押せない形で出す(機能設計 §2.7)。 -->
+    <be-view-bar>
+      @if (session.summary() !== null && nav.mode() === 'pano') {
+        <!-- パノラマ表示の中の見せ方の切り替えとパノラマの名前(機能設計 §2.28.1)。 -->
+        <div class="pano-head" data-testid="pano-view-switch">
+          <span class="seg">
+            <button data-testid="pano-view-normal" [class.active]="nav.panoView() === 'normal'" (click)="nav.setPanoView('normal')">{{ i18n.t('view.panoViewNormal') }}</button>
+            <button data-testid="pano-view-equirect" [class.active]="nav.panoView() === 'equirect'" (click)="nav.setPanoView('equirect')">{{ i18n.t('view.panoViewEquirect') }}</button>
+          </span>
+          @if (panoName(); as n) {
+            <span class="pano-name" data-testid="pano-name">{{ n }}</span>
+          }
+        </div>
+      }
+      <div class="below" beViewBelow>
+        @if (session.summary() !== null) {
+          @if (preview.busy()) {
+            <!-- 上端の中央(左上の見せ方の切り替えとパノラマの名前の行の下)に強調色の地で、回る印と経過の秒数を添える(詳細設計 §4.22)。 -->
+            <div class="badge" data-testid="preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.previewBusy', { seconds: busyClock.seconds() }) }}</div>
+          }
+          @if (cloudPreview.busy() && nav.mode() === 'cloud') {
+            <!-- 点群のプレビューを作っている間(パノラマのプレビューの札と同じ形。詳細設計 §4.52)。 -->
+            <div class="badge" data-testid="cloud-preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.cloudPreviewBusy', { seconds: cloudBusyClock.seconds() }) }}</div>
+          }
+        }
+        @if (planeView(); as p) {
+          <div class="plane-readout" data-testid="plane-readout">{{ p.readout }}</div>
+        }
+      </div>
+    </be-view-bar>
     @if (session.summary() !== null) {
       <be-edit-toolbar />
-      @if (preview.busy()) {
-        <!-- 上端の中央(左上の見せ方の切り替えとパノラマの名前の行の下)に強調色の地で、回る印と経過の秒数を添える(詳細設計 §4.22)。 -->
-        <div class="badge" data-testid="preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.previewBusy', { seconds: busyClock.seconds() }) }}</div>
-      }
-      @if (cloudPreview.busy() && nav.mode() === 'cloud') {
-        <!-- 点群のプレビューを作っている間(パノラマのプレビューの札と同じ形。詳細設計 §4.52)。 -->
-        <div class="badge" data-testid="cloud-preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.cloudPreviewBusy', { seconds: cloudBusyClock.seconds() }) }}</div>
-      }
     }
     @if (message(); as m) {
       <div class="message" data-testid="view-message">
@@ -78,18 +97,6 @@ function readDisplaySettingsOpen(): boolean {
     @if (hoverLabel(); as h) {
       <div class="hover" [style.left.px]="h.x + 12" [style.top.px]="h.y - 8">{{ h.text }}</div>
     }
-    @if (session.summary() !== null && nav.mode() === 'pano') {
-      <!-- パノラマ表示の中の見せ方の切り替えとパノラマの名前(機能設計 §2.28.1)。 -->
-      <div class="pano-head" data-testid="pano-view-switch">
-        <span class="seg">
-          <button data-testid="pano-view-normal" [class.active]="nav.panoView() === 'normal'" (click)="nav.setPanoView('normal')">{{ i18n.t('view.panoViewNormal') }}</button>
-          <button data-testid="pano-view-equirect" [class.active]="nav.panoView() === 'equirect'" (click)="nav.setPanoView('equirect')">{{ i18n.t('view.panoViewEquirect') }}</button>
-        </span>
-        @if (panoName(); as n) {
-          <span class="pano-name" data-testid="pano-name">{{ n }}</span>
-        }
-      </div>
-    }
     @if (planeView(); as p) {
       <!-- 正距円筒の表示の目盛(上の縁に経度、左の縁に緯度)と左下の読み値(機能設計 §2.28.2)。 -->
       @for (t of p.lon; track $index) {
@@ -98,7 +105,6 @@ function readDisplaySettingsOpen(): boolean {
       @for (t of p.lat; track $index) {
         <span class="tick tick-lat" data-testid="plane-tick-lat" [style.left.px]="p.left" [style.top.px]="t.y">{{ t.text }}</span>
       }
-      <div class="plane-readout" data-testid="plane-readout">{{ p.readout }}</div>
     }
     @if (session.summary() !== null) {
       <div class="corner" data-testid="view-corner">
@@ -196,7 +202,9 @@ function readDisplaySettingsOpen(): boolean {
     /* 狭いビューでは欄ごと折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
     .corner > * { white-space: nowrap; }
     .background { display: inline-flex; gap: 4px; align-items: center; }
-    .badge { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;
+    /* 札と読み値は上端の行の下へ流す(機能設計 §2.21・§2.28.2)。 */
+    .below { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+    .badge { align-self: center; max-width: 100%; display: flex; gap: 8px; align-items: center;
       padding: 4px 12px; background: var(--accent); color: #fff; border-radius: 4px; font-weight: 600; white-space: nowrap; pointer-events: none;
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
     .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: be-spin 0.8s linear infinite; }
@@ -205,15 +213,17 @@ function readDisplaySettingsOpen(): boolean {
     .value-label { position: absolute; padding: 1px 6px; background: #ffffff; color: #333333; border-radius: 3px; font-size: 12px;
       pointer-events: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
-    .pano-head { position: absolute; left: 8px; top: 8px; display: flex; gap: 10px; align-items: center; z-index: 1; }
-    .pano-head .seg { display: inline-flex; background: rgba(30, 31, 34, 0.85); border-radius: 12px; padding: 2px; }
-    .pano-head .seg button { border-radius: 10px; padding: 2px 12px; }
+    /* 切り替えの右の残りの幅に入り、足りなければ中で名前を折り返す(丸ごと次の行へ落とさない)。 */
+    .pano-head { flex: 1 1 0; min-width: min-content; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding-top: 3px; }
+    .pano-head .seg { pointer-events: auto; display: inline-flex; background: rgba(30, 31, 34, 0.85); border-radius: 12px; padding: 2px; }
+    .pano-head .seg button { border-radius: 10px; padding: 2px 12px; white-space: nowrap; }
     .pano-head .seg button.active { background: var(--accent); color: #fff; }
-    .pano-name { padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px; white-space: nowrap; }
+    /* 名前が長くて入らないビューでは名前の中で折り返す。 */
+    .pano-name { pointer-events: auto; padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px; overflow-wrap: anywhere; }
     .tick { position: absolute; font-size: 11px; color: var(--muted); pointer-events: none; white-space: nowrap; text-shadow: 0 1px 2px #000; }
     .tick-lon { transform: translate(-50%, -100%); padding-bottom: 2px; }
     .tick-lat { transform: translate(-100%, -50%); padding-right: 4px; }
-    .plane-readout { position: absolute; left: 8px; top: 44px; padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px;
+    .plane-readout { padding: 2px 8px; background: rgba(30, 31, 34, 0.8); border-radius: 3px;
       pointer-events: none; white-space: nowrap; font-size: 12px; }
   `,
 })

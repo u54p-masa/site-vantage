@@ -32,7 +32,7 @@
 | §2.6〜§2.8・§2.14 画面・一覧・状態の欄 | `renderer/app/`・`renderer/services/`(本書 §2.8・§4.22・§4.46) | (同上) |
 | §2.9〜§2.12 ビューと地点の移動 | `renderer/view/`・`shared/pano-geometry.ts`・NavigationService(本書 §4.23・§5.12〜§5.14) | (同上) |
 | §2.13 2D 地図 | `renderer/map/`・`reader/site-model.ts`・`reader/map-assets.ts`・`shared/floors.ts`(本書 §2.9・§4.24・§5.16) | (同上) |
-| §2.7・§2.7.1 フロアセレクタ | FloorService・`shared/floors.ts`(`floorNames`・`floorsNamed`・`floorOptions`・`nearestOnFloor`・`followFloor`・`displayFloor`)・`reader/site-model.ts`・TopBar・`renderer/app/dataset-open.ts`(本書 §2.23・§4.46・§4.60・§5.12・§5.46) | (同上) |
+| §2.7・§2.7.1 フロアセレクタ | FloorService・`shared/floors.ts`(`floorNames`・`floorsNamed`・`floorOptions`・`nearestOnFloor`・`followFloor`・`displayFloor`)・`reader/site-model.ts`・ViewBar・`renderer/app/dataset-open.ts`(本書 §2.23・§4.46・§4.60・§5.12・§5.46) | (同上) |
 | §2.13.1 サイト地図 | `reader/site-map.ts`(`parseInfoXml`・SiteMapStore)・`shared/site-map.ts`(`parseQuadtree`)・`renderer/map/site-map-plan.ts`・`renderer/map/site-map-layer.ts` SiteMapLayer・MapPanel・core の `NvrArchive.parseContainer`(本書 §2.9・§3.8・§3.10・§4.21・§4.24・§4.61・§4.62・§5.16) | (同上) |
 | §2.10・§4.11 点の大きさ | `renderer/view/cloud-material.ts`・`renderer/view/point-size.ts`・CloudView・LodSelector・CloudSettings(本書 §4.23・§5.14) | (同上) |
 | §2.10.10・§4.11 点群の品質 | CloudSettings(`CLOUD_QUALITY_PRESETS`・`normalizeQualityValue`・`parseQualityValue`)・LodSelector・`datasetWeights`・CloudView(`setQuality`)・ViewController(`refreshCloudSettings`・遠平面)・MarkerLayer(`pick`)・Viewport・`app/strength-input.ts`(本書 §1.25・§2.24・§4.63・§5.47) | (同上) |

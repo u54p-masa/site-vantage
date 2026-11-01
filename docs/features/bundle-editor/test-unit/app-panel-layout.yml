@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(左右の列の大きさとパノラマの全周。UT-1780〜UT-1795)。
+# test-unit.yml の分割パーツ(左右の列の大きさとパノラマの全周。UT-1780〜UT-1796)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: WebGL は使わない。見た目は機能試験が持つ。
 cases:
@@ -194,3 +194,15 @@ cases:
     implemented: true
     input: "原文と辞書を読む。"
     expected: "select が無く、選択のボタンの組が 2 つあり、厚みの入力部品が 2 つで、手前 + 奥の下限の検査があり、見出しが「パノラマのマスク」。"
+  - id: UT-1796
+    type: blackbox
+    title: "表示の切り替えとフロアセレクタはビューの上端の行にあり、切り替えが一番左、セレクタが中央で、上のバーから消えている"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/view-bar.ts, renderer/app/viewport.ts, renderer/app/top-bar.ts"
+    design_ref: "detailed-design.md §1.31"
+    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    implemented: true
+    input: "原文を読む。"
+    expected: "top-bar.ts に mode-pano・mode-cloud・floor-select が無い。view-bar.ts は格子の左右が minmax(min-content, 1fr)、左の枠の先頭が切り替えのグループで、視点の欄と射影の口がその後ろ、セレクタが中央の枠、押せる条件と強調が同じ。祖先に z-index を置かない。viewport.ts は be-view-bar を条件なしで置き、パノラマの見出しと札の入れ物を中に入れる。"
