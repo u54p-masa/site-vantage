@@ -265,11 +265,26 @@ cases:
       UT-1290 の P に載せた状態から当たりを Q にする。a. 左で押して動かし(見回し)、離して、ホイール b. pointerleave の後にホイールし、(10, 10) へ動かしてホイール c. ポインタの動きが一度も無いままホイール d. 正距円筒の表示で pointermove の後に当たりを地点にしてホイール e. controller を dispose してカメラを置く
     expected: |-
       1. a は離すまで当たりを取った回数が増えず、吹き出しと強調は P のまま。ホイールで 1 回増えて吹き出しが {Q, (180, 100)}・強調が Q。
-      2. b は pointerleave の後のホイールで回数が増えず吹き出しが P のまま。(10, 10) へ動かすと動きとホイールで 2 回増えて吹き出しが {Q, (10, 10)}。
+      2. b は pointerleave の後のホイールで回数が増えず吹き出しが消えたまま(UT-1966)。(10, 10) へ動かすと動きとホイールで 2 回増えて吹き出しが {Q, (10, 10)}。
       3. c は回数 0・吹き出し null。
       4. d は吹き出し null。
       5. e は回数が増えない。
 
+  - id: UT-1966
+    type: blackbox
+    title: "canvas を出るとマーカーの吹き出し・強調・カーソルを消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController.#bindPointer の onLeave"
+    design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      a. P に載せた状態で pointerleave、続けて同じ位置へ pointermove b. 何も載せていない状態で pointerleave
+    expected: |-
+      1. a は pointerleave で吹き出しが null・強調が null・カーソルが pointer でなくなり、pointermove で吹き出し {P, (150, 100)}・強調 P に戻る。
+      2. b は当たりを取らず、吹き出しも強調も null のまま。
   - id: UT-1292
     type: blackbox
     title: "点群表示の moveTo は吹き出しと強調を一緒に消し、動きのフレームで取り直す"

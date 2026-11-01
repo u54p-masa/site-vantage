@@ -1075,6 +1075,25 @@ function cloudWheel(h: ReturnType<typeof controllerHarness>, deltaY: number): vo
   h.canvas.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { clientX: 150, clientY: 100, deltaX: 0, deltaY, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }));
 }
 
+describe('UT-1966 canvas を出るとマーカーの吹き出し・強調・カーソルを消す', () => {
+  it('載せたまま出ると消え、戻って載せると出直す', () => {
+    const h = hoveringP();
+    h.pointer('pointerleave', 150, 100);
+    expect([h.nav.hover(), h.highlighted, h.canvas.style.cursor === 'pointer']).toEqual([null, null, false]);
+    h.pointer('pointermove', 150, 100);
+    expect([h.nav.hover(), h.highlighted]).toEqual([{ key: 'P', x: 150, y: 100 }, 'P']);
+    h.dispose();
+  });
+  it('何も載せていないときに出ても何も描き直さない', () => {
+    const h = controllerHarness();
+    h.enterCloud({ position: [0, 0, 1.5] });
+    const picks = h.markerPicks;
+    h.pointer('pointerleave', 150, 100);
+    expect([h.markerPicks, h.nav.hover(), h.highlighted]).toEqual([picks, null, null]);
+    h.dispose();
+  });
+});
+
 describe('UT-1290 カメラだけが動くと、覚えた位置で当たりを取り直して吹き出し・強調・カーソルを今の当たりに合わせる', () => {
   it('UT-1290 1. a 慣性', () => {
     const h = hoveringP();
@@ -1152,7 +1171,7 @@ describe('UT-1291 押している途中・canvas を出た後・正距円筒の�
     h.setMarkerUnder('Q');
     h.pointer('pointerleave', 150, 100);
     cloudWheel(h, -100);
-    expect([h.markerPicks, h.nav.hover()?.key]).toEqual([picks, 'P']);
+    expect([h.markerPicks, h.nav.hover()]).toEqual([picks, null]);
     h.pointer('pointermove', 10, 10);
     cloudWheel(h, -100);
     expect([h.markerPicks, h.nav.hover()]).toEqual([picks + 2, { key: 'Q', x: 10, y: 10 }]);
