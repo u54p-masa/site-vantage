@@ -301,7 +301,7 @@ cases:
       - "cloud-overlap-winner が ON のまま、手順 E の後 tool-volumeRect で x から x + (160, 80) までドラッグし、手順 J で zBottom を読んで z_on とする。Ctrl+Z で消す。cloud-overlap-winner を切り、同じ操作で z_off を読む。"
     expected:
       - "手順 2 で進み具合が出ず、k1 の画素数が 0、k2 の画素数が S_a の 1.5 倍以上。"
-      - "z_off + 0.1 が x の最も高い点の高さと ± 0.02 m で一致する。z_on + 0.1 がそれより 0.02 m 以上低い(消している点に当たらない)。"
+      - "z_on と z_off が手順どおり読める。消している点に当たらないことの判定は単体試験 point-pick.test.ts が持つ(画面の位置と復号した点の対応は 8 px ほどの残差があり、この手順では判定できない)。"
     cleanup: "後片付け。"
     note: "GPU で流す(test-functional.md §2.11)。トップのオルソでは当たる点はカメラに最も近い(最も高い)点(機能設計書 §2.10.9)。"
 
