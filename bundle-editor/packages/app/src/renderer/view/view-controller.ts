@@ -12,7 +12,7 @@ import type { FloorService } from '../services/floor.service.ts';
 import type { NavigationService, PanoView, ViewMode } from '../services/navigation.service.ts';
 import { asProtocolError, isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { CloudView, gpuOutOfMemory } from './cloud-view.ts';
-import { CLICK_SLOP_PX, CLOUD_NEAR_FAR, FADE_MS, PANO_NEAR_FAR, RESELECT_INTERVAL_MS } from './constants.ts';
+import { CLICK_SLOP_PX, CLOUD_FAR_MAX_M, CLOUD_NEAR, FADE_MS, PANO_NEAR_FAR, RESELECT_INTERVAL_MS } from './constants.ts';
 import { firstPersonCamera, metersPerPx as cloudMetersPerPx, screenRay, sub as subVec, length as lengthVec, viewDirection, type CloudCamera, type CloudProjection } from './cloud-camera.ts';
 import { isArrowKey, type ArrowKey } from './cloud-gesture.ts';
 import { arrowNeighbor, dblclickTarget } from './cloud-hop.ts';
@@ -887,9 +887,8 @@ export class ViewController {
     nav.planeReadout.set(null);
     this.#syncDraw();
     const cam = this.#engine.cameras.perspective;
-    cam.near = CLOUD_NEAR_FAR[0];
-    cam.far = CLOUD_NEAR_FAR[1];
-    cam.updateProjectionMatrix();
+    cam.near = CLOUD_NEAR;
+    this.#applyCloudFar();
     const view = this.#deps.cloudView;
     const saved = this.#savedCloud;
     if (saved !== null && (view.crop() !== null || view.projection() === 'ortho')) {
@@ -909,7 +908,7 @@ export class ViewController {
     this.#showMarkers(this.#cloudMarkerPoints(), true);
     this.#cloud.setColorMode(this.#deps.settings.colorMode());
     this.#cloud.setPointSize(this.#deps.settings.sizeMode(), this.#deps.settings.pointSize());
-    this.#cloud.setBudget(this.#deps.settings.budget());
+    this.#pushCloudLimits();
     this.#cloud.setActive(true);
     this.#engine.scene.background = null;
     this.#engine.renderer.setClearColor(0x202124);
@@ -998,9 +997,24 @@ export class ViewController {
     if (this.#deps.settings.lowerForGpu()) this.refreshCloudSettings();
   }
 
-  /** 上限が変わった(選び直す)。 */
+  /** 上限・点群の品質を CloudView へ渡す(§4.63)。 */
+  #pushCloudLimits(): void {
+    const { settings } = this.#deps;
+    this.#cloud.setBudget(settings.budget());
+    this.#cloud.setQuality({ range: settings.range(), maxDepth: settings.maxDepth(), minNodePixels: settings.minNodePixels() });
+  }
+
+  /** 透視カメラの遠平面を範囲にする(点群表示の間だけ。オルソのカメラには書かない。§4.63)。 */
+  #applyCloudFar(): void {
+    const cam = this.#engine.cameras.perspective;
+    cam.far = Math.min(this.#deps.settings.range(), CLOUD_FAR_MAX_M);
+    cam.updateProjectionMatrix();
+  }
+
+  /** 上限・点群の品質が変わった(選び直す)。 */
   refreshCloudSettings(): void {
-    this.#cloud.setBudget(this.#deps.settings.budget());
+    this.#pushCloudLimits();
+    if (this.#deps.nav.mode() === 'cloud') this.#applyCloudFar();
     this.#onCloudCameraMoved(true);
     this.#engine.requestRender();
   }

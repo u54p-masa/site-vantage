@@ -8,7 +8,7 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "renderer/view の LodSelector の子を候補にする大きさ(MIN_NODE_PIXELS)"
+    target: "renderer/view の LodSelector の子を候補にする大きさ(既定の minNodePixels)"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
     spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
@@ -35,7 +35,7 @@ cases:
 
   - id: UT-962
     type: blackbox
-    title: "データセットの重みは 150 m 以内の地点の数と最も近い距離から、10 m 以内なら 100 × 数 ÷ 距離(0.1 m を下限)、ほかは 1 とし、和で割る"
+    title: "データセットの重みは半径(ここでは 150 m)以内の地点の数と最も近い距離から、10 m 以内なら 100 × 数 ÷ 距離(0.1 m を下限)、ほかは 1 とし、和で割る"
     origin: agent
     status: active
     priority: high

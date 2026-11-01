@@ -115,10 +115,10 @@ export function controllerHarness(options: HarnessOptions = {}) {
   const selectedFloors = signal<readonly number[] | null>(null);
   const follows: (number | null)[] = [];
   const floors: Pick<FloorService, 'selectedFloors' | 'follow'> = { selectedFloors, follow: (p) => void follows.push(p.floor) };
-  const selects: { readonly at: number; readonly crop: unknown; readonly ortho: boolean; readonly datasets: number[] }[] = [];
+  const selects: { readonly at: number; readonly crop: unknown; readonly ortho: boolean; readonly datasets: number[]; readonly budget: number; readonly limits: unknown }[] = [];
   const selector: Pick<LodSelector, 'select'> = {
-    select: (view, trees, _budget, crop = null) => {
-      selects.push({ at: now, crop, ortho: view.camera.type === 'OrthographicCamera', datasets: trees.map((t) => t.dataset) });
+    select: (view, trees, budget, crop = null, _weights = null, limits) => {
+      selects.push({ at: now, crop, ortho: view.camera.type === 'OrthographicCamera', datasets: trees.map((t) => t.dataset), budget, limits });
       return [];
     },
   };

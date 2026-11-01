@@ -1,6 +1,6 @@
 // 強さの入力の共通の部品 be-strength-input(詳細設計 §4.49.2・機能設計 §2.21.1・§2.23・§2.26)。
 // ぼかす・モザイクの強さを、スライダーと数値の入力の組で受ける。パノラマの強さ(度。0.1〜5.0・0.1 刻み)と点群の強さ(cm。1〜30・1 刻み)の
-// どちらにも使う(属性の欄 mask-attributes.ts・道具の行 pano-blur-settings.ts と点群表示の道具の行・書き出しのダイアログ export-dialog.ts)。
+// どちらにも使い、点群の品質の値(詳細設計 §4.63)にも使う(属性の欄 mask-attributes.ts・道具の行 pano-blur-settings.ts と点群表示の道具の行・書き出しのダイアログ export-dialog.ts)。
 // 確定の仕方: スライダーは離した時点(ドラッグの間は数値の表示だけを追従させる)、数値の入力は Enter かフォーカスを外したとき。
 // 入力の文字列を parse(blur-settings.ts の parseStrengthDeg・parseStrengthCm)に通し、null(範囲の外・数でない)は確定せずに表示を value へ戻す。
 // 値は持たず、確定した値を committed で親へ渡す(書き込み先と履歴の扱いは親が決める)。

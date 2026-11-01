@@ -1,5 +1,5 @@
-// 点群の表示の設定(機能設計 §2.10・詳細設計 §4.22・§4.48)。点の色の選び方・点の大きさ(固定 / アダプティブの別と固定の px)・エッジの強調・上限。起動ごとに既定へ戻す(保存しない)。
-import { signal } from '@angular/core';
+// 点群の表示の設定(機能設計 §2.10・詳細設計 §4.22・§4.48)。点の色の選び方・点の大きさ(固定 / アダプティブの別と固定の px)・エッジの強調・上限・点群の品質(§4.63)。起動ごとに既定へ戻す(保存しない)。
+import { signal, type WritableSignal } from '@angular/core';
 
 /** 点の色の選び方(カラー = 点群の色、データセットの色 = データセットごとの単色。詳細設計 §4.48)。 */
 export const POINT_COLOR_MODES = ['rgb', 'dataset'] as const;
@@ -16,6 +16,44 @@ export const EDL_DEFAULT = false;
 /** 表示点数の上限の選び口(既定は IVION の Balanced の 800 万点。機能設計 §4.11)。 */
 export const BUDGET_OPTIONS = [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000] as const;
 export const BUDGET_DEFAULT = 8_000_000;
+
+/** 点群の品質の preset(IVION 12.1.6 と同じ値。機能設計 §2.10.10)。最小ノードサイズは preset では変わらない。 */
+export const CLOUD_QUALITY_PRESETS = {
+  highPerformance: { range: 75, maxDepth: 6, budget: 4_000_000 },
+  balanced: { range: 150, maxDepth: 8, budget: 8_000_000 },
+  highQuality: { range: 300, maxDepth: 12, budget: 40_000_000 },
+  outdoor: { range: 1000, maxDepth: 6, budget: 8_000_000 },
+} as const;
+export type CloudQualityPreset = keyof typeof CLOUD_QUALITY_PRESETS;
+/** preset の状態(custom は値を個別に変えた後の表示で、選べない)。 */
+export type CloudQualityState = CloudQualityPreset | 'custom';
+export const CLOUD_QUALITY_PRESET_IDS = Object.keys(CLOUD_QUALITY_PRESETS) as readonly CloudQualityPreset[];
+export const CLOUD_QUALITY_PRESET_DEFAULT: CloudQualityPreset = 'balanced';
+
+/** 調整できる値の範囲と刻み。 */
+export interface QualityValueRange {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+}
+export const CLOUD_RANGE: QualityValueRange = { min: 20, max: 1000, step: 1 };
+export const CLOUD_DEPTH: QualityValueRange = { min: 0, max: 12, step: 1 };
+export const CLOUD_MIN_NODE_PIXELS: QualityValueRange = { min: 0, max: 1000, step: 10 };
+/** 最小ノードサイズの既定(px)。 */
+export const MIN_NODE_PIXELS_DEFAULT = 50;
+
+/** 値を範囲の端と近い刻みへ丸める(数でなければ null)。 */
+export function normalizeQualityValue(value: number, range: QualityValueRange): number | null {
+  if (!Number.isFinite(value)) return null;
+  const clamped = Math.min(range.max, Math.max(range.min, value));
+  return Math.min(range.max, range.min + Math.round((clamped - range.min) / range.step) * range.step);
+}
+
+/** 入力の文字列 → 丸めた値(空・数でなければ null。be-strength-input の parse)。 */
+export function parseQualityValue(text: string, range: QualityValueRange): number | null {
+  const trimmed = text.trim();
+  return trimmed === '' ? null : normalizeQualityValue(Number(trimmed), range);
+}
 
 /** 上限の選び口の表示: 1 億の倍数は億の単位(1 億点)、ほかは万の単位を桁区切りで(1,600 万点)。 */
 export function budgetLabel(budget: number): { readonly key: 'cloud.budgetOption' | 'cloud.budgetOptionOku'; readonly count: string } {
@@ -43,6 +81,15 @@ export class CloudSettings {
   /** 固定の px。 */
   readonly pointSize = signal<number>(POINT_SIZE_DEFAULT);
   readonly budget = signal<number>(BUDGET_DEFAULT);
+  readonly qualityPresetIds = CLOUD_QUALITY_PRESET_IDS;
+  /** preset の状態。 */
+  readonly qualityPreset = signal<CloudQualityState>(CLOUD_QUALITY_PRESET_DEFAULT);
+  /** 範囲(m)。 */
+  readonly range = signal<number>(CLOUD_QUALITY_PRESETS[CLOUD_QUALITY_PRESET_DEFAULT].range);
+  /** 詳細度(描く段の上限。根が 0)。 */
+  readonly maxDepth = signal<number>(CLOUD_QUALITY_PRESETS[CLOUD_QUALITY_PRESET_DEFAULT].maxDepth);
+  /** 最小ノードサイズ(px)。 */
+  readonly minNodePixels = signal<number>(MIN_NODE_PIXELS_DEFAULT);
   /** エッジの強調を掛けるか。 */
   readonly edl = signal<boolean>(EDL_DEFAULT);
   /** 描いている点数。 */
@@ -74,8 +121,40 @@ export class CloudSettings {
 
   setBudget(budget: number): void {
     if (!(BUDGET_OPTIONS as readonly number[]).includes(budget)) return;
+    if (budget !== this.budget()) this.qualityPreset.set('custom');
     this.budget.set(budget);
     this.gpuLowered.set(null);
+  }
+
+  /** preset を当てる(範囲・詳細度・上限を動かす。最小ノードサイズは変えない)。 */
+  setPreset(id: string): void {
+    if (!(CLOUD_QUALITY_PRESET_IDS as readonly string[]).includes(id)) return;
+    const preset = CLOUD_QUALITY_PRESETS[id as CloudQualityPreset];
+    this.range.set(preset.range);
+    this.maxDepth.set(preset.maxDepth);
+    this.budget.set(preset.budget);
+    this.qualityPreset.set(id as CloudQualityPreset);
+    this.gpuLowered.set(null);
+  }
+
+  setRange(value: number): void {
+    this.#setQualityValue(this.range, value, CLOUD_RANGE);
+  }
+
+  setMaxDepth(value: number): void {
+    this.#setQualityValue(this.maxDepth, value, CLOUD_DEPTH);
+  }
+
+  setMinNodePixels(value: number): void {
+    this.#setQualityValue(this.minNodePixels, value, CLOUD_MIN_NODE_PIXELS);
+  }
+
+  /** 丸めた値が今と違うときだけ書き、preset を外す(同じ値の確定では外さない)。 */
+  #setQualityValue(target: WritableSignal<number>, value: number, range: QualityValueRange): void {
+    const next = normalizeQualityValue(value, range);
+    if (next === null || next === target()) return;
+    target.set(next);
+    this.qualityPreset.set('custom');
   }
 
   /** GPU のメモリが足りない: 上限を 1 段下げて知らせを出す。下げられなければ何もせず false。 */
@@ -84,6 +163,7 @@ export class CloudSettings {
     if (next === null) return false;
     this.budget.set(next);
     this.gpuLowered.set(next);
+    this.qualityPreset.set('custom');
     return true;
   }
 }

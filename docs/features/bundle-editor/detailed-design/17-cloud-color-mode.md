@@ -22,7 +22,7 @@
 - 選択肢 `POINT_COLOR_MODES` は `rgb`(カラー)・`dataset`(データセットの色)の 2 つ、既定 `POINT_COLOR_MODE_DEFAULT` は `rgb`。
 - `colorMode`(signal)を持ち、`setColorMode(mode)` は選択肢にある値だけを受け、ほかは無視して今の値を保つ(`setSizeMode` と同じ形)。
 - 点の大きさの別の既定 `POINT_SIZE_MODE_DEFAULT` はアダプティブ(機能設計 §2.10。固定の px の既定 2 px は固定へ替えたときの値)。
-- 点の大きさと同じく保存せず、起動ごとに既定へ戻す。bundle を開き直しても保つ。`ProjectStore`・`EditHistory`・書き出しに渡さない。
+- 点の大きさと同じく保存せず(点群の品質 §4.63 も同じ)、起動ごとに既定へ戻す。bundle を開き直しても保つ。`ProjectStore`・`EditHistory`・書き出しに渡さない。
 
 材質(`cloud-material.ts`):
 

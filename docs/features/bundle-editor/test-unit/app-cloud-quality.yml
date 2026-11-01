@@ -1,0 +1,243 @@
+# test-unit.yml の分割パーツ(点群の品質: 段の打ち切り・打ち切りの順・遠平面・データセットの重みの半径・最小ノードサイズ・preset・丸め・GPU のメモリ不足・選び直し・画面・遠平面の外のマーカー)
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 帯は UT-1520〜UT-1549。LOD のカメラは app-cloud-lod.yml の冒頭と同じ(縦の画角 90°・画面の高さ 200 px・縦横比 1)。
+cases:
+  - id: UT-1520
+    type: blackbox
+    title: "詳細度: 段 = maxDepth は描き、超えた段は点数に足さず子も足さない。0 は根だけで、カメラの距離では変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view の LodSelector の段の打ち切り"
+    design_ref: "detailed-design.md §5.14・§4.63、functional-design.md §4.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: |-
+      根 [0, 8]³ の下に一本道の実ノード r・r0・r00・r000・r0000(各 1,000 点)。カメラは箱の中。最小ノードサイズ 0。maxDepth a. 2 b. 0 c. 12 d. 2(カメラを箱の外 100 m へ離す)。e. 段 10 までの木で limits を省略。
+    expected: |-
+      1. a の選ぶ名前が r・r0・r00 の順と完全一致し、点数の和が 3,000。
+      2. b は r だけ。
+      3. c は 5 ノードすべて。
+      4. d の集合が a と同じ。
+      5. e の最も深い段が 8。
+
+  - id: UT-1521
+    type: blackbox
+    title: "打ち切りの順: 足すと上限を超える判定が段・視野の判定より先にある"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view の LodSelector の取り出しの順"
+    design_ref: "detailed-design.md §5.47、functional-design.md §4.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: |-
+      a. カメラの背後の箱(5,000 点。重みが最大)と前の箱(1,000 点)。上限 1,000 と 5,000。b. maxDepth 0 で、カメラが r・r7 の中にある木(r 100 点・r7 9,000 点)と別のデータセットの根(1,000 点)。上限 1,100 と 9,100。
+    expected: |-
+      1. a の上限 1,000 は何も選ばない(背後の箱で打ち切る)。上限 5,000 は前の箱だけを選ぶ(背後の箱は点数に足さない)。
+      2. b の上限 1,100 は 0/r だけ(r7 で打ち切る)。上限 9,100 は 0/r と 1/r(r7 は点数に足さない)。
+      3. 判定の順を入れ替えると a・b とも落ちる。
+
+  - id: UT-1522
+    type: blackbox
+    title: "範囲は視錐台で当たる: カメラの far の外の箱は選ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の LodSelector の視錐台"
+    design_ref: "detailed-design.md §5.47"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: |-
+      カメラは原点から +x。根だけの箱を中心 (100, 0, 0) と (200, 0, 0) に置く(半分の幅 1)。far a. 150 b. 300。
+    expected: |-
+      1. a の集合が {D0}、b の集合が {D0, D1} と完全一致する。
+
+  - id: UT-1523
+    type: blackbox
+    title: "透視カメラの far は点群表示で min(範囲, 1000)、オルソには当てず、パノラマ表示では変えず、パノラマ表示へ戻ると元へ戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/view/view-controller.ts の #applyCloudFar・refreshCloudSettings"
+    design_ref: "detailed-design.md §4.63、functional-design.md §2.10.10"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-quality.test.ts
+    implemented: true
+    input: |-
+      a. 点群表示に入る。b. 範囲を 300・1000 にして refreshCloudSettings。c. オルソにして preset を表示速度優先にする。d. パノラマ表示で開き、点群表示 → パノラマ表示と移り、パノラマ表示の間に範囲を 40 にして refreshCloudSettings し、点群表示へ入り直す。
+    expected: |-
+      1. a の near・far が 0.1・150。
+      2. b の far が 300・1000 で、投影行列が変わる。
+      3. c のオルソの near・far が −10000・10000 のまま、透視の far が 75。
+      4. d はパノラマ表示の near・far が 0.05・1000 で、点群表示の far が 150、戻ると 0.05・1000。範囲を 40 にしても 1000 のままで、入り直すと 40。
+
+  - id: UT-1524
+    type: blackbox
+    title: "データセットの重みの半径は渡した範囲の値で、ちょうどの距離を含む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/lod-selector.ts の datasetWeights"
+    design_ref: "detailed-design.md §5.14・§4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: |-
+      カメラは原点、並び [0, 1]。D0 の地点が 5 m と 80 m。半径 a. 75 b. 80。
+    expected: |-
+      1. a の重みが {D0: 20/21, D1: 1/21}(数 1)、b が {D0: 40/41, D1: 1/41}(数 2)と完全一致する。
+
+  - id: UT-1525
+    type: blackbox
+    title: "最小ノードサイズの反映: 子の画面上の半径が下限に満たなければ候補にせず、0 なら実ノードの子をすべて候補にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view の LodSelector の minNodePixels"
+    design_ref: "detailed-design.md §4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: |-
+      根 [0, 8] × [−4, 4] × [−4, 4]、実ノード r・r0(画面上の半径 約 70.7 px)・r4(約 40.8 px)。カメラは (−2, 0, 0) から +x。下限 100・50・10・0。
+    expected: |-
+      1. 選ぶ集合が順に {r}・{r, r0}・{r, r0, r4}・{r, r0, r4} と完全一致する。
+
+  - id: UT-1526
+    type: blackbox
+    title: "既定はバランスで、preset は範囲・詳細度・上限を動かし、最小ノードサイズは変えず、起動ごとに既定へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/cloud-settings.service.ts の setPreset"
+    design_ref: "detailed-design.md §2.24・§4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: true
+    input: |-
+      新しい CloudSettings の値を読む。最小ノードサイズを 120 にして、4 つの preset を順に当てる。別の CloudSettings を作る。
+    expected: |-
+      1. 既定が balanced・150・8・800 万・50。
+      2. preset の集合が 4 つと完全一致する。
+      3. highPerformance が 75・6・400 万、highQuality が 300・12・4,000 万、outdoor が 1000・6・800 万、balanced が 150・8・800 万で、最小ノードサイズは 120 のまま。
+      4. 別の CloudSettings は既定。
+      5. どの preset の上限も選び口にある。
+
+  - id: UT-1527
+    type: blackbox
+    title: "値を変えると「カスタム」になり、同じ値では外れず、戻しても「カスタム」のまま、custom と未知の preset は無視する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/cloud-settings.service.ts の値の口"
+    design_ref: "detailed-design.md §2.24・§4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: true
+    input: |-
+      a. 範囲・詳細度・最小ノードサイズ・上限を 1 つずつ別の値にする。b. 今と同じ値を 4 つとも渡す。c. 範囲を 200 にして 150 へ戻す。d. setPreset に custom と unknown を渡す。e. balanced を選ぶ。
+    expected: |-
+      1. a はどれも custom。
+      2. b は balanced のまま。
+      3. c は custom のまま。
+      4. d は値も状態も変わらない。
+      5. e は balanced。
+
+  - id: UT-1528
+    type: blackbox
+    title: "スライダーと数値の入力の丸め: 範囲の外は端へ、刻みに合わない値は近い刻みへ、空と数でない入力は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/cloud-settings.service.ts の normalizeQualityValue・parseQualityValue"
+    design_ref: "detailed-design.md §4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: true
+    input: |-
+      範囲 20〜1000(刻み 1)へ 10・20.4・5000、詳細度 0〜12 へ −1・7.6・13、最小ノードサイズ 0〜1000(刻み 10)へ −5・4・5・54・999・1001、NaN・±Infinity。parse へ 空・空白・abc・12x・" 8 "・99・−3・0。値の口へ範囲外と NaN。
+    expected: |-
+      1. それぞれ 20・20・1000、0・8・12、0・0・10・50・1000・1000、null。
+      2. parse は 4 つが null、続く 4 つが 8・12・0・0。
+      3. 値の口は丸めた 20・12・1000 を書き、NaN は無視して preset も保つ。
+
+  - id: UT-1529
+    type: blackbox
+    title: "GPU のメモリ不足で上限を下げると「カスタム」になり、下げられなければ変えず、preset を選び直すと上限を戻して知らせを消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/cloud-settings.service.ts の lowerForGpu・setPreset"
+    design_ref: "detailed-design.md §4.63・§5.14、functional-design.md §2.10.10"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: true
+    input: |-
+      a. 既定で lowerForGpu。b. balanced を選び直す。c. preset を保ったまま上限が最小の状態で lowerForGpu。
+    expected: |-
+      1. a は custom・上限 400 万・gpuLowered 400 万で、範囲と詳細度は変わらない。
+      2. b は balanced・800 万・gpuLowered null。
+      3. c は false で preset を変えない。
+
+  - id: UT-1530
+    type: blackbox
+    title: "setQuality の値は次の選び直しで select と datasetWeights の半径へ渡り、範囲を変えると同じカメラの位置でも重みを求め直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-view.ts の setQuality・update"
+    design_ref: "detailed-design.md §4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: |-
+      偽の LodSelector で a. 既定のまま選び直す。b. 範囲 20・段 3・下限 0 を setQuality して(選び直されないことを見て)同じカメラで選び直す。c. 範囲を保って他の値を変えて選び直す。
+    expected: |-
+      1. a の第 6 引数が 150・8・50。
+      2. b は setQuality だけでは select を呼ばず、次の呼び出しの値が 20・3・0、重みが半径 20 の datasetWeights の結果で、a と別のもの。
+      3. c の重みは b と同じもの。
+
+  - id: UT-1531
+    type: blackbox
+    title: "右下の点群の欄: 上限の前に preset の選び口、後ろに調整の欄の開閉を置き、値の変化で選び直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts と辞書の原文"
+    design_ref: "detailed-design.md §4.63、functional-design.md §2.10.10"
+    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    implemented: true
+    input: |-
+      原文と ja.json を読む。
+    expected: |-
+      1. 並びが点の大きさ → preset → 上限 → 開閉のボタンで、調整の欄は既定で閉じる。
+      2. be-strength-input の 3 組がそれぞれ range・maxDepth・minNodePixels の value・setter・parse につながる。
+      3. 「カスタム」は custom の間だけの disabled の選択肢で、選び口は setPreset へ渡す。
+      4. budget と同じ effect で 3 つの値を見て refreshCloudSettings を呼ぶ。
+      5. 辞書の文言が機能設計 §2.10.10 と一致する。
+
+  - id: UT-1532
+    type: blackbox
+    title: "MarkerLayer.pick は遠平面の外の地点を返さず、オルソは変わらない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/marker-layer.ts の pick"
+    design_ref: "detailed-design.md §4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/view/marker-layer.test.ts
+    implemented: true
+    input: |-
+      地点の 20 m 真上から見下ろす。a. far 150 の透視。b. far 10 の透視。c. near −10000・far 10000 のオルソ。
+    expected: |-
+      1. a はその地点。
+      2. b は null。
+      3. c はその地点。
+
+  - id: UT-1533
+    type: blackbox
+    title: "refreshCloudSettings は上限と品質の値を CloudView へ渡して選び直し、点群表示に入るときも今の値を渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/view-controller.ts の #pushCloudLimits・refreshCloudSettings"
+    design_ref: "detailed-design.md §4.63"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-quality.test.ts
+    implemented: true
+    input: |-
+      a. 表示品質優先・最小ノードサイズ 100 で点群表示に入り refreshCloudSettings。b. 詳細度を 3 にして refreshCloudSettings。
+    expected: |-
+      1. a の select の上限が 4,000 万、値が 300・12・100。
+      2. b は select が 1 回増え、値が 300・3・100。

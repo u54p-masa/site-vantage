@@ -166,7 +166,7 @@ describe('UT-962 データセットの重みは 150 m 以内の地点の数と�
       { dataset: 1, position: [20, 0, 0] as [number, number, number] },
       { dataset: 3, position: [0, 0, 0] as [number, number, number] },
     ];
-    const w = datasetWeights([0, 0, 0], spots, [0, 1, 2, 3]);
+    const w = datasetWeights([0, 0, 0], spots, [0, 1, 2, 3], 150);
     expect([...w.entries()]).toEqual([
       [0, 100 / 1102],
       [1, 1 / 1102],
@@ -176,7 +176,7 @@ describe('UT-962 データセットの重みは 150 m 以内の地点の数と�
   });
   it('UT-962 b 境: 10 m ちょうどと 150 m ちょうどは含め、150.001 m は数えない', () => {
     const at = (dataset: number, x: number) => ({ dataset, position: [x + 1, 0, 0] as [number, number, number] });
-    const w = datasetWeights([1, 0, 0], [at(0, 10), at(0, 150), at(0, 150.001), at(1, 10.001)], [0, 1]);
+    const w = datasetWeights([1, 0, 0], [at(0, 10), at(0, 150), at(0, 150.001), at(1, 10.001)], [0, 1], 150);
     expect([...w.entries()]).toEqual([
       [0, 20 / 21],
       [1, 1 / 21],
@@ -193,5 +193,84 @@ describe('UT-963 LodSelector はデータセットの重みを掛け(載って�
     expect(order(new Map([[1, 0.1], [2, 0.9]]))).toEqual([2, 1]);
     // c. D4 はカメラを含み重み 0.001、D2 は載っていない(1)
     expect(order(new Map([[4, 0.001], [1, 0.5]]), [...trees, rootOnly(4, [0.5, 0, 0], [1, 1, 1])])).toEqual([4, 2, 1]);
+  });
+});
+
+describe('点群の品質(§4.63・§5.47。test-unit/app-cloud-quality.yml)', () => {
+  /** 根 [0, 8]³ の下へ一本道の実ノード(各 points 点)を depth 段まで持つ木(カメラは箱の中で、どの段も候補に入る)。 */
+  const chain = (depth: number, points = 1000): LodTree => ({
+    dataset: 0,
+    matrix: new Matrix4(),
+    rootBox: { min: [0, 0, 0], max: [8, 8, 8] },
+    nodes: new Map(Array.from({ length: depth + 1 }, (_, i) => ['r' + '0'.repeat(i), points])),
+  });
+  const eye = camera([0.01, 0.01, 0.01]);
+  const limits = (maxDepth: number, minNodePixels = 50) => ({ maxDepth, minNodePixels });
+
+  it('UT-1520 段 = maxDepth は描き、超えた段は点数に足さず子も足さない。0 は根だけ。カメラの距離では変わらない', () => {
+    const pick = (maxDepth: number, cam = eye) => new LodSelector().select({ camera: cam, height: 200 }, [chain(4)], 1_000_000, null, null, limits(maxDepth, 0));
+    const a = pick(2);
+    expect(a.map((s) => s.name)).toEqual(['r', 'r0', 'r00']);
+    expect(a.reduce((t, s) => t + s.points, 0)).toBe(3000);
+    expect(pick(0).map((s) => s.name)).toEqual(['r']);
+    expect(pick(12).map((s) => s.name)).toEqual(['r', 'r0', 'r00', 'r000', 'r0000']);
+    // カメラを離しても(最小ノードサイズ 0 なら全段が候補)同じ段まで
+    expect(new Set(pick(2, camera([-100, 4, 4])).map((s) => s.name))).toEqual(new Set(['r', 'r0', 'r00']));
+  });
+
+  it('UT-1520 省略時の段の上限は既定の 8', () => {
+    const selected = new LodSelector().select({ camera: eye, height: 200 }, [chain(10)], 1_000_000);
+    expect(Math.max(...selected.map((s) => s.name.length - 1))).toBe(8);
+  });
+
+  it('UT-1521 上限の判定は視野より先: 視野の外のノードでも足すと上限を超えるならそこでやめる', () => {
+    // 背後の大きな箱(重みが最大)と前の小さな箱
+    const behind: LodTree = { ...rootOnly(0, [-6, 0, 0], [2, 2, 2]), nodes: new Map([['r', 5000]]) };
+    const front = rootOnly(1, [20, 0, 0], [1, 1, 1]);
+    const pick = (budget: number) => new LodSelector().select({ camera: camera([0, 0, 0]), height: 200 }, [behind, front], budget).map((s) => s.dataset);
+    expect(pick(1000)).toEqual([]);
+    // 上限を超えなければ背後は選ばず点数にも足さず、前を選ぶ
+    expect(pick(5000)).toEqual([1]);
+  });
+
+  it('UT-1521 上限の判定は段より先: 段を超えたノードでも足すと上限を超えるならそこでやめる', () => {
+    // カメラが r・r0 の中にあるので r → r0 の順。r0 の点数で上限を超えると、後ろのデータセットを選ばない
+    const deep: LodTree = { dataset: 0, matrix: new Matrix4(), rootBox: { min: [-8, -8, -8], max: [8, 8, 8] }, nodes: new Map([['r', 100], ['r7', 9000]]) };
+    const other = rootOnly(1, [20, 0, 0], [1, 1, 1]);
+    const pick = (budget: number) => new LodSelector().select({ camera: camera([1, 1, 1]), height: 200 }, [deep, other], budget, null, null, limits(0)).map((s) => s.dataset + '/' + s.name);
+    expect(pick(1100)).toEqual(['0/r']);
+    // 上限を超えなければ段を超えたノードは点数に足さず、後ろを選ぶ
+    expect(pick(9100)).toEqual(['0/r', '1/r']);
+  });
+
+  it('UT-1522 遠平面の外の箱は選ばない(範囲は視錐台で当たる)', () => {
+    const near = rootOnly(0, [100, 0, 0], [1, 1, 1]);
+    const far = rootOnly(1, [200, 0, 0], [1, 1, 1]);
+    const pick = (cameraFar: number) => {
+      const c = camera([0, 0, 0]);
+      c.far = cameraFar;
+      c.updateProjectionMatrix();
+      return new LodSelector().select({ camera: c, height: 200 }, [near, far], 1_000_000).map((s) => s.dataset);
+    };
+    expect(new Set(pick(150))).toEqual(new Set([0]));
+    expect(new Set(pick(300))).toEqual(new Set([0, 1]));
+  });
+
+  it('UT-1524 データセットの重みの半径は渡した範囲の値で、ちょうどの距離を含む', () => {
+    const at = (dataset: number, x: number) => ({ dataset, position: [x, 0, 0] as [number, number, number] });
+    // D0 は 5 m と 80 m の 2 地点。範囲 75 なら数 1、範囲 80 なら数 2
+    const w = (radius: number) => datasetWeights([0, 0, 0], [at(0, 5), at(0, 80)], [0, 1], radius);
+    expect([...w(75).entries()]).toEqual([[0, 20 / 21], [1, 1 / 21]]);
+    expect([...w(80).entries()]).toEqual([[0, 40 / 41], [1, 1 / 41]]);
+  });
+
+  it('UT-1525 最小ノードサイズの反映: 子の画面上の半径が下限に満たなければ候補にせず、0 なら実ノードの子をすべて候補にする', () => {
+    const tree: LodTree = { dataset: 0, matrix: new Matrix4(), rootBox: { min: [0, -4, -4], max: [8, 4, 4] }, nodes: new Map([['r', 1000], ['r0', 1000], ['r4', 1000]]) };
+    // r0 の画面上の半径 = 2√3 ÷ √24 × 100 ≒ 70.7 px、r4 = 2√3 ÷ √72 × 100 ≒ 40.8 px
+    const pick = (minNodePixels: number) => new Set(new LodSelector().select({ camera: camera([-2, 0, 0]), height: 200 }, [tree], 1_000_000, null, null, limits(8, minNodePixels)).map((s) => s.name));
+    expect(pick(100)).toEqual(new Set(['r']));
+    expect(pick(50)).toEqual(new Set(['r', 'r0']));
+    expect(pick(10)).toEqual(new Set(['r', 'r0', 'r4']));
+    expect(pick(0)).toEqual(new Set(['r', 'r0', 'r4']));
   });
 });

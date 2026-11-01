@@ -192,6 +192,7 @@ export function equirectHarness(options: { width?: number; height?: number; summ
     edit,
     look,
     engine,
+    settings,
     canvas,
     win,
     sent,

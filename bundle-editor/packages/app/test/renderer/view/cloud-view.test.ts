@@ -154,7 +154,7 @@ describe('UT-967 CloudView はデータセットの重みをカメラの位置�
     view.addPrepared(1, prepared(['r']));
     view.setActive(true);
     const camera = new PerspectiveCamera(60, 1, 0.1, 100);
-    const expected = (eye: [number, number, number]) => [...datasetWeights(eye, [{ dataset: 0, position: [2, 0, 0] }, { dataset: 1, position: [5, 0, 0] }], [0, 1]).entries()];
+    const expected = (eye: [number, number, number]) => [...datasetWeights(eye, [{ dataset: 0, position: [2, 0, 0] }, { dataset: 1, position: [5, 0, 0] }], [0, 1], 150).entries()];
     // a. 原点(hidden の地点は数えない)
     view.update(camera, 200);
     expect([...weights[0]!.entries()]).toEqual(expected([0, 0, 0]));
@@ -212,10 +212,10 @@ function summaryN(n: number, dx = 0): BundleSummary {
 
 /** 渡された木ごとに根 'r' だけを選ぶ偽物(呼ばれた木のデータセット・上限・重みを記録する)。 */
 function rootSelector() {
-  const calls: { datasets: number[]; budget: number; weights: ReadonlyMap<number, number> | null }[] = [];
+  const calls: { datasets: number[]; budget: number; weights: ReadonlyMap<number, number> | null; limits: unknown }[] = [];
   const selector: Pick<LodSelector, 'select'> = {
-    select: (_v, trees: readonly LodTree[], budget, _crop = null, weights = null) => {
-      calls.push({ datasets: trees.map((t) => t.dataset), budget, weights });
+    select: (_v, trees: readonly LodTree[], budget, _crop = null, weights = null, limits) => {
+      calls.push({ datasets: trees.map((t) => t.dataset), budget, weights, limits });
       return trees.map((t) => ({ dataset: t.dataset, name: 'r', points: 1, priority: 1 }));
     },
   };
@@ -264,7 +264,7 @@ describe('UT-998 消したデータセットの木は LodSelector に渡さず(�
     h.view.update(h.camera, 200);
     const c1 = h.calls[base]!;
     expect([c1.datasets, c1.budget]).toEqual([[0, 2], 8_000_000]);
-    expect([...c1.weights!.entries()]).toEqual([...datasetWeights(eye, spots, [0, 2]).entries()]);
+    expect([...c1.weights!.entries()]).toEqual([...datasetWeights(eye, spots, [0, 2], 150).entries()]);
     // 2. 出し直すと 3 つとも渡す
     h.view.setHidden(new Set());
     h.view.update(h.camera, 200);
@@ -572,5 +572,29 @@ describe('UT-1075 点群のプレビューは描いているノードの色を�
     h.view.setHidden(new Set());
     h.view.update(h.camera, 200);
     expect(shape(h.nodes().get('1/r')!)[1]).toEqual([2, 1, 0]);
+  });
+});
+
+describe('UT-1530 setQuality の値は次の選び直しで select と datasetWeights の半径へ渡り、範囲を変えると同じカメラの位置でも重みを求め直す', () => {
+  it('UT-1530 a〜c', async () => {
+    const h = await loadedRoots(2);
+    const spots = [0, 1].map((d) => ({ dataset: d, position: [d + 1, 0, 0] as [number, number, number] }));
+    const base = h.calls.length;
+    // a. 既定はバランスの値
+    h.view.update(h.camera, 200);
+    expect(h.calls[base]!.limits).toEqual({ range: 150, maxDepth: 8, minNodePixels: 50 });
+    const before = h.calls[base]!.weights;
+    // b. 範囲を変える: 地点はカメラ (4, 4, 20) から 20 m 超で、範囲 20 では 1 つも数えないが、距離 10 m 超なので重みは同じ値でも作り直す
+    h.view.setQuality({ range: 20, maxDepth: 3, minNodePixels: 0 });
+    expect(h.calls.length).toBe(base + 1);
+    h.view.update(h.camera, 200);
+    const c = h.calls[base + 1]!;
+    expect(c.limits).toEqual({ range: 20, maxDepth: 3, minNodePixels: 0 });
+    expect(c.weights).not.toBe(before);
+    expect([...c.weights!.entries()]).toEqual([...datasetWeights([4, 4, 20], spots, [0, 1], 20).entries()]);
+    // c. 範囲が同じ値の設定では求め直さない
+    h.view.setQuality({ range: 20, maxDepth: 4, minNodePixels: 10 });
+    h.view.update(h.camera, 200);
+    expect(h.calls[base + 2]!.weights).toBe(c.weights);
   });
 });

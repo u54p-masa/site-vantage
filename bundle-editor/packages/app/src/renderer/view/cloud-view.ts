@@ -4,6 +4,7 @@
 // 材質はノードごとの ShaderMaterial(cloud-material.ts)で、点の大きさ・階の切り取りは共有の uniform を書き換えるだけにする。
 // 点群を消したデータセット(§4.45)は選び直し・重み・床の点・強調・点数から外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 点の色の選び方とデータセットの色(§4.48)は uniform を書き換えるだけで、ノードを読み直さない。
+// 点群の品質(§4.63)は範囲をデータセットの重みの半径に、詳細度と最小ノードサイズを選び直しに渡す。
 // 点群のプレビュー(§4.53)は描いているノードの色の配列を差し替え用に作り(元は残す)、落とす点には印 aPreview を付ける。ノードを読み直さない。
 import { POINT_HIGHLIGHT_COLOR } from '../edit/edit-look.ts';
 import { BufferAttribute, BufferGeometry, Group, Matrix4, OrthographicCamera, Points, Vector3, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
@@ -12,14 +13,14 @@ import type { Vec3 } from '../../shared/pano-geometry.ts';
 import type { CloudPreviewJudge } from '@bundle-editor/core/geometry';
 import type { CloudPrepared } from '../../shared/protocol.ts';
 import type { BundleSummary } from '../../shared/summary.ts';
-import { BUDGET_DEFAULT } from '../services/cloud-settings.service.ts';
+import { BUDGET_DEFAULT, CLOUD_QUALITY_PRESETS, CLOUD_QUALITY_PRESET_DEFAULT, MIN_NODE_PIXELS_DEFAULT } from '../services/cloud-settings.service.ts';
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { colorOfDataset } from '../services/dataset-style.ts';
 import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
 import { previewNodeColors } from './cloud-preview-apply.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS } from './constants.ts';
 import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
-import { LodSelector, datasetWeights, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
+import { LodSelector, datasetWeights, type LodLimits, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { PickNode } from './point-pick.ts';
 import { nodeSpacings, orthoProjectionScale, projectionScale } from './point-size.ts';
@@ -37,6 +38,12 @@ function siteBox(box: Box3, matrix: Matrix4): Box3 {
     }
   }
   return { min, max };
+}
+
+/** 点群の品質の値(§4.63)。 */
+export interface CloudQuality extends LodLimits {
+  /** 範囲(m。データセットの重みの半径)。 */
+  readonly range: number;
 }
 
 export interface CloudViewEvents {
@@ -78,6 +85,7 @@ export class CloudView {
   #selected: LodSelection[] = [];
   #highlightGeneration = 0;
   #budget = BUDGET_DEFAULT;
+  #quality: CloudQuality = { range: CLOUD_QUALITY_PRESETS[CLOUD_QUALITY_PRESET_DEFAULT].range, maxDepth: CLOUD_QUALITY_PRESETS[CLOUD_QUALITY_PRESET_DEFAULT].maxDepth, minNodePixels: MIN_NODE_PIXELS_DEFAULT };
   /** データセットの重みに使う地点(要約の hidden でない地点の cam_head)。 */
   #spots: WeightSpot[] = [];
   /** データセットの重み(null は全部 1)と、求めたときのカメラの位置(null は求め直す)。 */
@@ -193,6 +201,12 @@ export class CloudView {
     this.#budget = budget;
   }
 
+  /** 点群の品質の値(選び直さない。範囲が変わったら重みを次の選び直しで求め直す。§4.63)。 */
+  setQuality(quality: CloudQuality): void {
+    if (quality.range !== this.#quality.range) this.#weightsEye = null;
+    this.#quality = quality;
+  }
+
   /**
    * 点群を消すデータセットを替える(§4.45): Group を隠し、消したデータセットのノードを描かず読み込みを取り消す。読み込み済みのノードは捨てない。
    * 重みは次の選び直しで求め直し、点数は今出し直す。
@@ -222,7 +236,7 @@ export class CloudView {
   update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     if (!this.#active) return;
     const trees = [...this.#trees.values()].filter((t) => !this.#failed.has(t.dataset) && !this.#hidden.has(t.dataset));
-    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#crop?.box ?? null, this.#datasetWeights(camera));
+    this.#selected = this.#selector.select({ camera, height }, trees, this.#budget, this.#crop?.box ?? null, this.#datasetWeights(camera), this.#quality);
     const selectedKeys = new Set(this.#selected.map((s) => key(s.dataset, s.name)));
     this.#time++;
     this.#cache.touch(selectedKeys, this.#time);
@@ -245,7 +259,7 @@ export class CloudView {
     }
     const eye = camera.getWorldPosition(new Vector3());
     if (this.#weights === null || this.#weightsEye === null || !this.#weightsEye.equals(eye)) {
-      this.#weights = datasetWeights([eye.x, eye.y, eye.z], this.#spots, [...this.#trees.keys()].filter((ds) => !this.#hidden.has(ds)));
+      this.#weights = datasetWeights([eye.x, eye.y, eye.z], this.#spots, [...this.#trees.keys()].filter((ds) => !this.#hidden.has(ds)), this.#quality.range);
       this.#weightsEye = eye;
     }
     return this.#weights;

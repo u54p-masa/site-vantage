@@ -2,7 +2,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { AppInfoService } from '../services/app-info.service.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
-import { CloudSettings, budgetLabel } from '../services/cloud-settings.service.ts';
+import { CLOUD_DEPTH, CLOUD_MIN_NODE_PIXELS, CLOUD_RANGE, CloudSettings, budgetLabel, parseQualityValue } from '../services/cloud-settings.service.ts';
+import { StrengthInput } from './strength-input.ts';
 import { DatasetStyleService } from '../services/dataset-style.service.ts';
 import { ErrorMessageService } from '../services/error-message.service.ts';
 import { FloorService } from '../services/floor.service.ts';
@@ -30,7 +31,7 @@ import { BusyClock } from './busy-clock.ts';
 @Component({
   selector: 'be-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EditToolbar, ViewBar],
+  imports: [EditToolbar, ViewBar, StrengthInput],
   template: `
     <canvas #canvas data-testid="view-canvas"></canvas>
     <!-- 点群表示のパノラマの番号(ビューの上の canvas 2D。ポインタは下の canvas が受ける。詳細設計 §4.37)。 -->
@@ -113,6 +114,16 @@ import { BusyClock } from './busy-clock.ts';
               </select>
             }
           </label>
+          <label>{{ i18n.t('cloud.quality') }}
+            <select data-testid="cloud-quality-preset" (change)="setQualityPreset($event)">
+              @for (p of settings.qualityPresetIds; track p) {
+                <option [value]="p" [selected]="p === settings.qualityPreset()">{{ i18n.t('cloud.qualityPreset.' + p) }}</option>
+              }
+              @if (settings.qualityPreset() === 'custom') {
+                <option value="custom" disabled selected>{{ i18n.t('cloud.qualityPreset.custom') }}</option>
+              }
+            </select>
+          </label>
           <label>{{ i18n.t('cloud.budget') }}
             <select data-testid="cloud-budget" (change)="setBudget($event)">
               @for (b of settings.budgetOptions; track b) {
@@ -120,6 +131,20 @@ import { BusyClock } from './busy-clock.ts';
               }
             </select>
           </label>
+          <button data-testid="cloud-quality-more" [attr.aria-expanded]="qualityOpen()" (click)="qualityOpen.set(!qualityOpen())">{{ i18n.t('cloud.qualityMore') }}</button>
+          @if (qualityOpen()) {
+            <div class="quality" data-testid="cloud-quality-panel">
+              <label>{{ i18n.t('cloud.qualityRange') }}
+                <be-strength-input testId="cloud-quality-range" [value]="settings.range()" [min]="qualityRange.min" [max]="qualityRange.max" [step]="qualityRange.step" [parse]="parseRange" (committed)="settings.setRange($event)" />
+              </label>
+              <label>{{ i18n.t('cloud.qualityDepth') }}
+                <be-strength-input testId="cloud-quality-depth" [value]="settings.maxDepth()" [min]="qualityDepth.min" [max]="qualityDepth.max" [step]="qualityDepth.step" [parse]="parseDepth" (committed)="settings.setMaxDepth($event)" />
+              </label>
+              <label>{{ i18n.t('cloud.qualityMinNode') }}
+                <be-strength-input testId="cloud-quality-min-node" [value]="settings.minNodePixels()" [min]="qualityMinNode.min" [max]="qualityMinNode.max" [step]="qualityMinNode.step" [parse]="parseMinNode" (committed)="settings.setMinNodePixels($event)" />
+              </label>
+            </div>
+          }
         }
       </div>
     }
@@ -133,6 +158,7 @@ import { BusyClock } from './busy-clock.ts';
     .app-version { color: var(--muted); font-size: 11px; }
     .corner { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 4px 8px;
       background: rgba(30, 31, 34, 0.8); border-radius: 4px; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; max-width: calc(100% - 16px); }
+    .quality { flex-basis: 100%; display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
     /* 狭いビューでは欄ごと折り返し、ビューの左へはみ出さない(道具の行はこの上へ積む。EditToolbar の toolbarLayout)。 */
     .corner > * { white-space: nowrap; }
     .badge { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; align-items: center;
@@ -163,6 +189,14 @@ export class Viewport implements OnDestroy {
   protected readonly settings = inject(CloudSettings);
   /** 上限の選び口の表示(詳細設計 §5.14)。 */
   protected readonly budgetLabel = budgetLabel;
+  /** 点群の品質の調整の欄を開いているか(保存しない。詳細設計 §4.63)。 */
+  protected readonly qualityOpen = signal(false);
+  protected readonly qualityRange = CLOUD_RANGE;
+  protected readonly qualityDepth = CLOUD_DEPTH;
+  protected readonly qualityMinNode = CLOUD_MIN_NODE_PIXELS;
+  protected readonly parseRange = (text: string): number | null => parseQualityValue(text, CLOUD_RANGE);
+  protected readonly parseDepth = (text: string): number | null => parseQualityValue(text, CLOUD_DEPTH);
+  protected readonly parseMinNode = (text: string): number | null => parseQualityValue(text, CLOUD_MIN_NODE_PIXELS);
   readonly #floors = inject(FloorService);
   readonly #cloudView = inject(CloudViewService);
   readonly #style = inject(DatasetStyleService);
@@ -323,6 +357,9 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       this.settings.budget();
+      this.settings.range();
+      this.settings.maxDepth();
+      this.settings.minNodePixels();
       untracked(() => this.#controller?.refreshCloudSettings());
     });
     // 点の色の選び方は共有の uniform を書き換えるだけ(選び直さない。詳細設計 §5.41)。
@@ -414,6 +451,10 @@ export class Viewport implements OnDestroy {
 
   protected setPointSize(event: Event): void {
     this.settings.setPointSize(Number((event.target as HTMLSelectElement).value));
+  }
+
+  protected setQualityPreset(event: Event): void {
+    this.settings.setPreset((event.target as HTMLSelectElement).value);
   }
 
   protected setBudget(event: Event): void {

@@ -106,8 +106,8 @@ export class MarkerLayer {
     if (this.#mesh === null) return null;
     const ray = new Raycaster();
     ray.setFromCamera(new Vector2(ndcX, ndcY), camera);
-    const hits = ray.intersectObject(this.#mesh);
-    const id = hits[0]?.instanceId;
+    // Raycaster は遠平面を見ないので、描かれていない遠平面の外の当たりを捨てる(詳細設計 §4.63)。
+    const id = ray.intersectObject(this.#mesh).find((hit) => hit.point.clone().project(camera).z <= 1)?.instanceId;
     return id === undefined ? null : (this.#keys[id] ?? null);
   }
 

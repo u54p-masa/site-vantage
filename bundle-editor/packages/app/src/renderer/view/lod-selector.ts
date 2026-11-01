@@ -1,17 +1,23 @@
 // 点群の LOD(詳細設計 §4.23・§5.14、機能設計 §4.11)。IVION(Potree 2.0 系)にそろえ、重み「画面上の半径 + 1 ÷ 距離」×
 // データセットの重みの大きい順に取り出し、カメラが箱の中にあれば最優先にする。視野の外の箱は選ばず、足すと上限を超えるノードを
-// 取り出したらそこで選ぶのをやめる。根は必ず候補にし、子は画面上の半径が 50 px に満たなければ候補にしない。
+// 取り出したらそこで選ぶのをやめる。根は必ず候補にし、子は画面上の半径が最小ノードサイズ(既定 50 px)に満たなければ候補にしない。
+// 段が詳細度を超えるノードは読まず点数に足さず子も足さない。上限の判定は段・視野の判定より先に行う(§4.63・§5.47)。
 // 階の範囲を受けたら、サイト座標の箱の高さがその範囲に交わらないノードを選ばず、子も候補にしない。クロップの箱も同じく交わらないノードを選ばない(§4.34)。
 // オルソでは画面上の大きさを外接球の半径 ÷ 画面の 1 px の長さで求め、カメラを含む箱を最優先にしない(カメラの位置は見え方に関わらない)。
 import { Frustum, Matrix4, OrthographicCamera, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import { childBox, type Box3 as PlainBox } from '../../shared/node-box.ts';
 import type { Vec3 } from '../../shared/pano-geometry.ts';
+import { CLOUD_QUALITY_PRESETS, CLOUD_QUALITY_PRESET_DEFAULT, MIN_NODE_PIXELS_DEFAULT } from '../services/cloud-settings.service.ts';
 import { boxesIntersect, type OrientedBox } from './crop-box.ts';
 
-/** 子を候補にしない画面上の半径(px)。 */
-export const MIN_NODE_PIXELS = 50;
-/** データセットの重みで数える地点の範囲(m)。 */
-export const DATASET_WEIGHT_RADIUS_M = 150;
+/** 段の上限と、子を候補に入れる画面上の半径の下限(§4.63)。 */
+export interface LodLimits {
+  /** 描く段の上限(根が 0)。 */
+  readonly maxDepth: number;
+  /** 子を候補に入れる画面上の半径の下限(px)。 */
+  readonly minNodePixels: number;
+}
+export const LOD_LIMITS_DEFAULT: LodLimits = { maxDepth: CLOUD_QUALITY_PRESETS[CLOUD_QUALITY_PRESET_DEFAULT].maxDepth, minNodePixels: MIN_NODE_PIXELS_DEFAULT };
 /** データセットの重みを上げる最も近い地点の距離(m)。 */
 export const DATASET_WEIGHT_NEAR_M = 10;
 /** データセットの重みの係数。 */
@@ -66,15 +72,15 @@ export interface WeightSpot {
 }
 
 /**
- * データセットの重み(§5.14): カメラから 150 m 以内の地点の数 n と最も近い距離 d から、d ≤ 10 m なら 100 × n ÷ max(d, 0.1)、
+ * データセットの重み(§5.14): カメラから半径(範囲の値。§4.63)以内の地点の数 n と最も近い距離 d から、d ≤ 10 m なら 100 × n ÷ max(d, 0.1)、
  * そうでなければ 1 とし、全データセットの和で割る。
  */
-export function datasetWeights(eye: Vec3, spots: readonly WeightSpot[], datasets: readonly number[]): Map<number, number> {
+export function datasetWeights(eye: Vec3, spots: readonly WeightSpot[], datasets: readonly number[], radius: number): Map<number, number> {
   const count = new Map<number, number>();
   const nearest = new Map<number, number>();
   for (const s of spots) {
     const d = Math.hypot(s.position[0] - eye[0], s.position[1] - eye[1], s.position[2] - eye[2]);
-    if (d > DATASET_WEIGHT_RADIUS_M) continue;
+    if (d > radius) continue;
     count.set(s.dataset, (count.get(s.dataset) ?? 0) + 1);
     nearest.set(s.dataset, Math.min(nearest.get(s.dataset) ?? Infinity, d));
   }
@@ -146,7 +152,7 @@ const before = (a: Candidate, b: Candidate): boolean => a.priority > b.priority 
 export class LodSelector {
   /**
    * 選んだノードを重みの順に返す。crop はクロップの箱(null は無し)、
-   * weights はデータセットの重み(null か載っていないデータセットは 1)。
+   * weights はデータセットの重み(null か載っていないデータセットは 1)、limits は段の上限と最小ノードサイズ。
    */
   select(
     view: LodCamera,
@@ -154,6 +160,7 @@ export class LodSelector {
     budget: number,
     crop: OrientedBox | null = null,
     weights: ReadonlyMap<number, number> | null = null,
+    limits: LodLimits = LOD_LIMITS_DEFAULT,
   ): LodSelection[] {
     const { camera, height } = view;
     camera.updateMatrixWorld();
@@ -189,18 +196,20 @@ export class LodSelector {
     let total = 0;
     while (heap.size > 0) {
       const c = heap.pop();
-      if (!c.inFrustum) continue;
-      if (crop !== null && !boxesIntersect(nodeOriented(c.box, c.tree.matrix), crop)) continue;
       // 候補に入れるのは nodes にある名前だけ(根も子も has で確かめてから足す)なので、点数は必ずある。
       const points = c.tree.nodes.get(c.name) as number;
+      // 上限の判定は段・視野より先(§5.47)。段はノード名の長さ − 1(r が 0)。
       if (total + points > budget) break;
+      if (c.name.length - 1 > limits.maxDepth) continue;
+      if (!c.inFrustum) continue;
+      if (crop !== null && !boxesIntersect(nodeOriented(c.box, c.tree.matrix), crop)) continue;
       total += points;
       selected.push({ dataset: c.tree.dataset, name: c.name, points, priority: c.priority });
       for (let i = 0; i < 8; i++) {
         const child = c.name + String(i);
         if (!c.tree.nodes.has(child)) continue;
         const next = evaluate(c.tree, child, childBox(c.box, i));
-        if (next.pixels >= MIN_NODE_PIXELS) heap.push(next);
+        if (next.pixels >= limits.minNodePixels) heap.push(next);
       }
     }
     return selected;

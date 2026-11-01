@@ -66,6 +66,18 @@
     "edl": "エッジの強調",
     "pointSize": "点の大きさ",
     "budget": "上限",
+    "quality": "表示クオリティ",
+    "qualityPreset": {
+      "highPerformance": "表示速度優先",
+      "balanced": "バランス",
+      "highQuality": "表示品質優先",
+      "outdoor": "アウトドア",
+      "custom": "カスタム"
+    },
+    "qualityMore": "その他の設定",
+    "qualityRange": "範囲 (m)",
+    "qualityDepth": "詳細度(八分木)",
+    "qualityMinNode": "最小ノードサイズ (px)",
     "pointSizeOption": "{size} px",
     "sizeFixed": "固定",
     "sizeAdaptive": "アダプティブ",

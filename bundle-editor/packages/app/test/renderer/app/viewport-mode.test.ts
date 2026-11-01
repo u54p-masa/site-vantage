@@ -101,3 +101,48 @@ describe('UT-1317 Viewport は selectedFloors の変化で refreshFloor を呼�
     expect(read('packages/app/src/renderer/view/view-controller.ts')).toContain("Pick<FloorService, 'selectedFloors' | 'follow'>");
   });
 });
+
+describe('UT-1531 右下の点群の欄は上限の前に preset の選び口、後ろに調整の欄の開閉を置き、調整の欄は be-strength-input の 3 組で、値の変化で選び直す', () => {
+  const viewport = (): string => read('packages/app/src/renderer/app/viewport.ts');
+
+  it('UT-1531 1. 並びと be-strength-input の組', () => {
+    const src = viewport();
+    const at = (s: string): number => src.indexOf(s);
+    expect(at('data-testid="cloud-point-size-mode"')).toBeLessThan(at('data-testid="cloud-quality-preset"'));
+    expect(at('data-testid="cloud-quality-preset"')).toBeLessThan(at('data-testid="cloud-budget"'));
+    expect(at('data-testid="cloud-budget"')).toBeLessThan(at('data-testid="cloud-quality-more"'));
+    expect(src).toContain('@if (qualityOpen())');
+    expect(src).toMatch(/qualityOpen = signal\(false\)/);
+    for (const [id, value, setter, parse] of [
+      ['cloud-quality-range', 'settings.range()', 'settings.setRange($event)', 'parseRange'],
+      ['cloud-quality-depth', 'settings.maxDepth()', 'settings.setMaxDepth($event)', 'parseDepth'],
+      ['cloud-quality-min-node', 'settings.minNodePixels()', 'settings.setMinNodePixels($event)', 'parseMinNode'],
+    ] as const) {
+      const tag = new RegExp(`<be-strength-input testId="${id}"[^>]*>`).exec(src)?.[0] ?? '';
+      expect(tag).toContain(`[value]="${value}"`);
+      expect(tag).toContain(`(committed)="${setter}"`);
+      expect(tag).toContain(`[parse]="${parse}"`);
+    }
+  });
+
+  it('UT-1531 2. 「カスタム」は custom のときだけ出す disabled の選択肢で、preset の選び口は setPreset へ渡す', () => {
+    const src = viewport();
+    const custom = src.indexOf('value="custom"');
+    expect(src.slice(src.lastIndexOf('@if', custom), custom)).toContain("settings.qualityPreset() === 'custom'");
+    expect(src.slice(custom, src.indexOf('>', custom))).toContain('disabled');
+    expect(src).toContain('this.settings.setPreset((event.target as HTMLSelectElement).value)');
+  });
+
+  it('UT-1531 3. 上限と品質の値を同じ effect で見て refreshCloudSettings を呼ぶ', () => {
+    const src = viewport();
+    const call = src.indexOf('this.#controller?.refreshCloudSettings()');
+    const head = src.slice(src.lastIndexOf('effect(() => {', call), call);
+    for (const s of ['budget', 'range', 'maxDepth', 'minNodePixels']) expect(head).toContain(`this.settings.${s}();`);
+  });
+
+  it('UT-1531 4. 辞書の文言', () => {
+    const cloud = dict['cloud'] as unknown as Record<string, unknown>;
+    expect(cloud['qualityPreset']).toEqual({ highPerformance: '表示速度優先', balanced: 'バランス', highQuality: '表示品質優先', outdoor: 'アウトドア', custom: 'カスタム' });
+    expect([cloud['quality'], cloud['qualityMore'], cloud['qualityRange'], cloud['qualityDepth'], cloud['qualityMinNode']]).toEqual(['表示クオリティ', 'その他の設定', '範囲 (m)', '詳細度(八分木)', '最小ノードサイズ (px)']);
+  });
+});

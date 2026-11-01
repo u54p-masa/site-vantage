@@ -14,4 +14,6 @@ export const MAX_NODE_LOADS = 16;
 export const MAX_NODE_UPLOADS = 20;
 /** カメラの近い面と遠い面(パノラマ・点群)。 */
 export const PANO_NEAR_FAR = [0.05, 1000] as const;
-export const CLOUD_NEAR_FAR = [0.1, 10000] as const;
+export const CLOUD_NEAR = 0.1;
+/** 点群表示の透視カメラの遠平面の最大(m。遠平面は min(範囲, この値)。詳細設計 §4.63)。 */
+export const CLOUD_FAR_MAX_M = 1000;

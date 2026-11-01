@@ -1,6 +1,6 @@
 // renderer/view/marker-layer.ts の色(詳細設計 §4.23・§5.33。test-unit/app-dataset-style.yml の UT-W293)。
 // 実物の Scene に実物の MarkerLayer を置き、インスタンスの色と強調の円盤の色を読む(WebGL は要らない)。
-import { Color, InstancedMesh, Mesh, Scene, type MeshBasicMaterial } from 'three';
+import { Color, InstancedMesh, Mesh, OrthographicCamera, PerspectiveCamera, Scene, type MeshBasicMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { MarkerLayer } from '../../../src/renderer/view/marker-layer.ts';
 import type { SummaryPanorama } from '../../../src/shared/summary.ts';
@@ -46,5 +46,30 @@ describe('UT-W293 MarkerLayer の色の書き換えは円盤を作り直さず�
     expect(fillOf(scene)).toBe(fill);
     expect(instanceColors(fill)).toEqual(['#123456', K[1], K[5]]);
     expect(`#${(disk.material as MeshBasicMaterial).color.getHexString()}`).toBe('#123456');
+  });
+});
+
+describe('UT-1532 MarkerLayer.pick は遠平面の外の地点を返さない(描かれていない地点を押して飛ばない)。オルソは変わらない', () => {
+  const place = (cam: PerspectiveCamera | OrthographicCamera): void => {
+    cam.up.set(0, 1, 0);
+    cam.position.set(100, 0, 20);
+    cam.lookAt(100, 0, 0);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+  };
+  it('UT-1532 a〜c', () => {
+    const layer = new MarkerLayer(new Scene());
+    layer.show([pano(0, 100)], true);
+    // a. 遠平面の内側は当たる。b. 外は当たらない
+    const near = new PerspectiveCamera(60, 1, 0.1, 150);
+    place(near);
+    expect(layer.pick(near, 0, 0)).toBe('0/00001');
+    const far = new PerspectiveCamera(60, 1, 0.1, 10);
+    place(far);
+    expect(layer.pick(far, 0, 0)).toBeNull();
+    // c. オルソ(near −10000・far 10000)は当たる
+    const ortho = new OrthographicCamera(-5, 5, 5, -5, -10000, 10000);
+    place(ortho);
+    expect(layer.pick(ortho, 0, 0)).toBe('0/00001');
   });
 });
