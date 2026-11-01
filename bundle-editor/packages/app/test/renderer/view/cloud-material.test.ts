@@ -2,6 +2,7 @@
 import { Color, Matrix4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_COLOR_MODE, CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor } from '../../../src/renderer/view/cloud-material.ts';
+import { setMaterialTranslucent } from '../../../src/renderer/view/cloud-material.ts';
 import { ADAPTIVE_MAX_PX, ADAPTIVE_MIN_PX, ADAPTIVE_POINT_PX_GLSL } from '../../../src/renderer/view/point-size.ts';
 
 const SHARED = ['uAdaptive', 'uAttenuated', 'uFixedPx', 'uProjScale', 'uMinPx', 'uMaxPx', 'uPixelRatio'] as const;
@@ -98,7 +99,7 @@ describe('UT-1032 頂点シェーダは uColorMode が 1 で強調の印の無�
     expect(src).toContain('vColor = vec3(0.0);');
     // 陰影を付けない(色に掛ける値が無い)。フラグメントは vColor をそのまま出す。
     expect(src).not.toMatch(/uDatasetColor \*|\* uDatasetColor|normal/);
-    expect(CLOUD_FRAGMENT_SHADER.replace(/\s+/g, ' ')).toContain('gl_FragColor = vec4(vColor, 1.0);');
+    expect(CLOUD_FRAGMENT_SHADER.replace(/\s+/g, ' ')).toContain('gl_FragColor = vec4(vColor, uOpacity);');
   });
 });
 
@@ -112,5 +113,16 @@ describe('UT-1074 点群のプレビューの印 aPreview は無いノードで 
     expect(src).toContain('vColor = (uColorMode == 1 && aHighlight < 0.5 && aPreview < 0.5) ? uDatasetColor : color;');
     // 印を見るのは外に置く判定と色の選び方の 2 か所だけ。
     expect(src.match(/aPreview [<>]/g)).toHaveLength(2);
+  });
+});
+
+describe('UT-1957 半透明の点は混ぜて描き、深度を書かない', () => {
+  it('UT-1957 切り替えと戻し', () => {
+    const m = createCloudMaterial(createSharedUniforms(), 1, [0, 0, 0]);
+    expect([m.transparent, m.depthWrite]).toEqual([false, true]);
+    setMaterialTranslucent(m, true);
+    expect([m.transparent, m.depthWrite]).toEqual([true, false]);
+    setMaterialTranslucent(m, false);
+    expect([m.transparent, m.depthWrite]).toEqual([false, true]);
   });
 });

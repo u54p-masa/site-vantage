@@ -18,6 +18,8 @@ export interface SharedCloudUniforms {
   /** 点の大きさの別(真がアダプティブ)。 */
   readonly uAdaptive: IUniform<boolean>;
   readonly uAttenuated: IUniform<boolean>;
+  /** 点の不透明度(1 で不透明)。 */
+  readonly uOpacity: IUniform<number>;
   /** 固定の px。 */
   readonly uFixedPx: IUniform<number>;
   /** 投影の倍率(パースペクティブは H / (2 tan(θ / 2))、オルソは H ÷ orthoHeight)。 */
@@ -49,6 +51,7 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uOrtho: { value: false },
     uAdaptive: { value: false },
     uAttenuated: { value: false },
+    uOpacity: { value: 1 },
     uFixedPx: { value: 2 },
     uProjScale: { value: 1 },
     uMinPx: { value: ADAPTIVE_MIN_PX },
@@ -108,9 +111,10 @@ void main() {
 `;
 
 export const CLOUD_FRAGMENT_SHADER = `
+uniform float uOpacity;
 varying vec3 vColor;
 void main() {
-  gl_FragColor = vec4(vColor, 1.0);
+  gl_FragColor = vec4(vColor, uOpacity);
 }
 `;
 
@@ -127,6 +131,14 @@ export function createCloudMaterial(shared: SharedCloudUniforms, spacing: number
   (material.defaultAttributeValues as Record<string, number[]>)['aPreview'] = [0];
   (material.defaultAttributeValues as Record<string, number[]>)[OVERLAP_ATTRIBUTE] = [0];
   return material;
+}
+
+/** 半透明なら重ねて混ぜ、深度を書かない(奥の点と点群の裏のマスクが透ける)。 */
+export function setMaterialTranslucent(material: ShaderMaterial, translucent: boolean): void {
+  if (material.transparent === translucent) return;
+  material.transparent = translucent;
+  material.depthWrite = !translucent;
+  material.needsUpdate = true;
 }
 
 /** 材質のデータセットの色を書き換える(成分だけ。材質は作り直さない)。 */

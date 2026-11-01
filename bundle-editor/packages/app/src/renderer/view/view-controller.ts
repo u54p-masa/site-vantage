@@ -997,6 +997,7 @@ export class ViewController {
     this.#showCloudMarkers();
     this.#cloud.setColorMode(this.#deps.settings.colorMode());
     this.#cloud.setPointSize(this.#deps.settings.sizeMode(), this.#deps.settings.pointSize());
+    this.#cloud.setPointOpacity(1 - this.#deps.settings.pointTransparency() / 100);
     this.#pushCloudLimits();
     this.#cloud.setActive(true);
     this.#engine.scene.background = null;
@@ -1150,7 +1151,15 @@ export class ViewController {
 
   /** エッジの強調の ON / OFF が変わった(点群の根を ViewEngine へ渡す。掛かるのは点群表示の間だけ。§5.38)。 */
   refreshEdl(): void {
-    this.#engine.setEdl(this.#deps.settings.edl() ? this.#cloud.root : null);
+    // 半透明の点は深度を書かないので、深度で陰を付けるエッジの強調は掛けない。
+    this.#engine.setEdl(this.#deps.settings.edl() && this.#deps.settings.pointTransparency() === 0 ? this.#cloud.root : null);
+  }
+
+  /** 点の透明度が変わった(描き直すだけ)。 */
+  refreshPointOpacity(): void {
+    this.#cloud.setPointOpacity(1 - this.#deps.settings.pointTransparency() / 100);
+    this.refreshEdl();
+    this.#engine.requestRender();
   }
 
   /** 点群表示の背景色が変わった: 点群表示ならクリアの色を替えて描く(パノラマ表示は変えない。ノードは選び直さない。§5.52)。 */

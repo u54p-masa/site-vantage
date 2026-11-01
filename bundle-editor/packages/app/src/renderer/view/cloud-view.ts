@@ -18,7 +18,7 @@ import { BUDGET_DEFAULT, CLOUD_QUALITY_PRESETS, CLOUD_QUALITY_PRESET_DEFAULT, MI
 import { isAborted, type ReaderClient } from '../services/reader-client.service.ts';
 import { colorOfDataset } from '../services/dataset-style.ts';
 import { OVERLAP_ATTRIBUTE, applyOverlapMarks } from './cloud-overlap.ts';
-import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor, setMaterialSpacing, type SharedCloudUniforms } from './cloud-material.ts';
+import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetColorRgb, setMaterialDatasetColor, setMaterialSpacing, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
 import { previewNodeColors } from './cloud-preview-apply.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, MAX_OVERLAP_REFRESHES } from './constants.ts';
 import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
@@ -154,6 +154,14 @@ export class CloudView {
     this.#uniforms.uAdaptive.value = mode === 'adaptive';
     this.#uniforms.uAttenuated.value = mode === 'attenuated';
     this.#uniforms.uFixedPx.value = fixedPx;
+  }
+
+  /** 点の不透明度(共有の uniform と読み込み済みの材質を書き換える。選び直さない)。 */
+  setPointOpacity(opacity: number): void {
+    this.#uniforms.uOpacity.value = opacity;
+    this.root.traverse((o) => {
+      if (o instanceof Points) setMaterialTranslucent(o.material as ShaderMaterial, opacity < 1);
+    });
   }
 
   /** 点の色の選び方(共有の uniform を書き換えるだけ。選び直さない。§4.48)。 */
@@ -428,6 +436,7 @@ export class CloudView {
             const hex = colorOfDataset(this.#colors, s.dataset);
             this.#appliedColors.set(s.dataset, hex);
             const points = new Points(geometry, createCloudMaterial(this.#uniforms, this.#rootSpacing.get(s.dataset)!, datasetColorRgb(hex)));
+            setMaterialTranslucent(points.material, this.#uniforms.uOpacity.value < 1);
             const box = nodeBox(tree.rootBox, s.name);
             points.position.set(box.min[0], box.min[1], box.min[2]);
             points.frustumCulled = false;

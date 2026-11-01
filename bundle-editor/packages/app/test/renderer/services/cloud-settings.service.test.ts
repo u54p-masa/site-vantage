@@ -174,3 +174,18 @@ describe('点群の品質(§2.24・§4.63。test-unit/app-cloud-quality.yml)', (
     expect(floor.qualityPreset()).toBe('highPerformance');
   });
 });
+
+describe('UT-1958 点の透明度は既定 0 % で 0〜95 % に挟む', () => {
+  it('UT-1958 挟みと不正な値', () => {
+    const s = new CloudSettings();
+    expect(s.pointTransparency()).toBe(0);
+    s.setPointTransparency(50);
+    expect(s.pointTransparency()).toBe(50);
+    s.setPointTransparency(100);
+    expect(s.pointTransparency()).toBe(95);
+    s.setPointTransparency(-5);
+    expect(s.pointTransparency()).toBe(0);
+    s.setPointTransparency(Number.NaN);
+    expect(s.pointTransparency()).toBe(0);
+  });
+});

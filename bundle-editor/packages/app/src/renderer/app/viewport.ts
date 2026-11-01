@@ -2,7 +2,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { AppInfoService } from '../services/app-info.service.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
-import { CLOUD_DEPTH, CLOUD_MIN_NODE_PIXELS, CLOUD_RANGE, CloudSettings, budgetLabel, parseQualityValue } from '../services/cloud-settings.service.ts';
+import { CLOUD_DEPTH, CLOUD_MIN_NODE_PIXELS, CLOUD_RANGE, CloudSettings, POINT_TRANSPARENCY, budgetLabel, parseQualityValue } from '../services/cloud-settings.service.ts';
 import { StrengthInput } from './strength-input.ts';
 import { BackgroundColorButton } from './background-color-button.ts';
 import { CLOUD_BACKGROUND_DEFAULT } from '../services/view-background.ts';
@@ -87,6 +87,9 @@ import { BusyClock } from './busy-clock.ts';
                       }
                     </select>
                   }
+                </label>
+                <label>{{ i18n.t('cloud.pointTransparency') }}
+                  <be-strength-input testId="cloud-point-transparency" [value]="settings.pointTransparency()" [min]="transparency.min" [max]="transparency.max" [step]="transparency.step" [parse]="parseTransparency" (committed)="settings.setPointTransparency($event)" />
                 </label>
                 <label>{{ i18n.t('cloud.markerOcclusion') }}
                   <select data-testid="cloud-marker-occlusion" (change)="setMarkerOcclusion($event)">
@@ -232,6 +235,8 @@ export class Viewport implements OnDestroy {
   protected readonly nav = inject(NavigationService);
   protected readonly session = inject(BundleSession);
   protected readonly settings = inject(CloudSettings);
+  protected readonly transparency = POINT_TRANSPARENCY;
+  protected readonly parseTransparency = (text: string): number | null => parseQualityValue(text, POINT_TRANSPARENCY);
   /** 点群表示の背景色(詳細設計 §4.69)。 */
   protected readonly background = inject(ViewBackgroundService);
   protected readonly overlap = inject(CloudOverlapService);
@@ -425,6 +430,10 @@ export class Viewport implements OnDestroy {
       this.settings.sizeMode();
       this.settings.pointSize();
       untracked(() => this.#controller?.refreshPointSize());
+    });
+    effect(() => {
+      this.settings.pointTransparency();
+      untracked(() => this.#controller?.refreshPointOpacity());
     });
     // エッジの強調は点群の根を渡し直すだけ(選び直さない。詳細設計 §5.38)。
     effect(() => {

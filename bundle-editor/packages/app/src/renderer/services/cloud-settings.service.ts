@@ -11,6 +11,8 @@ export type PointSizeMode = (typeof POINT_SIZE_MODES)[number];
 export const POINT_SIZE_MODE_DEFAULT: PointSizeMode = 'attenuated';
 export const POINT_SIZE_OPTIONS = [1, 2, 3, 4, 5] as const;
 export const POINT_SIZE_DEFAULT = 2;
+/** 点の透明度(%)の範囲と刻み。0 が不透明で、0 より大きいと X-RAY の見え方になる。 */
+export const POINT_TRANSPARENCY = { min: 0, max: 95, step: 5 } as const;
 /** エッジの強調(Eye-Dome Lighting)の既定(遅い PC があるので OFF。詳細設計 §4.43)。 */
 export const EDL_DEFAULT = false;
 /** 点群表示のロケーションマーカーの遮蔽(有り = 点と深度を比べる、無し = 点群の手前に描く。詳細設計 §4.68)。 */
@@ -84,6 +86,8 @@ export class CloudSettings {
   readonly budgetOptions = BUDGET_OPTIONS;
   /** 固定の px。 */
   readonly pointSize = signal<number>(POINT_SIZE_DEFAULT);
+  /** 点の透明度(%)。 */
+  readonly pointTransparency = signal<number>(POINT_TRANSPARENCY.min);
   readonly budget = signal<number>(BUDGET_DEFAULT);
   readonly qualityPresetIds = CLOUD_QUALITY_PRESET_IDS;
   /** preset の状態。 */
@@ -120,6 +124,10 @@ export class CloudSettings {
 
   setPointSize(size: number): void {
     if ((POINT_SIZE_OPTIONS as readonly number[]).includes(size)) this.pointSize.set(size);
+  }
+
+  setPointTransparency(percent: number): void {
+    if (Number.isFinite(percent)) this.pointTransparency.set(Math.min(POINT_TRANSPARENCY.max, Math.max(POINT_TRANSPARENCY.min, percent)));
   }
 
   setEdl(on: boolean): void {

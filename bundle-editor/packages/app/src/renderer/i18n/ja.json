@@ -71,6 +71,7 @@
     "markerOccluded": "遮蔽有り",
     "markerUnoccluded": "遮蔽無し",
     "pointSize": "点の大きさ",
+    "pointTransparency": "点の透明度 (%)",
     "budget": "上限",
     "quality": "表示クオリティ",
     "qualityPreset": {

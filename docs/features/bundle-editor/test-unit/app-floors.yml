@@ -260,3 +260,27 @@ cases:
     implemented: true
     input: "投影の倍率 1000 で距離 3・6・1000・0.01。"
     expected: "5・2.5・1・48 px。実寸は 0.015 m。"
+  - id: UT-1957
+    type: blackbox
+    title: "半透明の点は混ぜて描き、深度を書かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-material.ts"
+    design_ref: "detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-material.test.ts
+    implemented: true
+    input: "setMaterialTranslucent を真・偽の順に当てる。"
+    expected: "真で transparent が真・depthWrite が偽、偽で元へ戻る。"
+  - id: UT-1958
+    type: blackbox
+    title: "点の透明度は既定 0 % で 0〜95 % に挟む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/services/cloud-settings.service.ts"
+    design_ref: "detailed-design.md §4.23"
+    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    implemented: true
+    input: "50・100・−5・NaN を順に設定する。"
+    expected: "50・95・0・0(NaN は無視)。既定は 0。"
