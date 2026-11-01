@@ -113,14 +113,14 @@ cases:
     precondition: "手順 C で VLX サンプルをコピーする。"
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。mode-cloud を押して準備を待つ。手順 V の矩形を置いて選択中にする(半分が床の点の裏になる)。cloud-point-transparency-input・-range の値・min・max・step を読み、C0 を採る。"
-      - "cloud-point-transparency-input に 52 を入れて Enter を押し、値を読む。97 を入れて Enter を押し、値を読む。-1 を入れて Enter を押し、値を読む。C50 を採る。"
+      - "cloud-point-transparency-input に 52 を入れて Enter を押し、値を読む。97 を入れて Enter を押し、値を読む。-1 を入れて Enter を押し、値を読む。50 を入れて C50 を採る。"
       - "cloud-point-transparency-input に 95 を入れて C95 を採る。窓の題を読む。"
       - "cloud-point-transparency-input に 50 を入れて C50a を採る。cloud-edl を入れて C50b を採る。cloud-edl を切る。"
       - "cloud-point-transparency-input に 0 を入れて C0a を採る。cloud-edl を入れて C0b を採り、切る。"
       - "アプリを閉じ、手順 L で起動し直して手順 O でコピーを開き、mode-cloud を押して cloud-point-transparency-input の値を読む。"
     expected:
       - "手順 1 で値が 0、min 0・max 95・step 5。"
-      - "手順 2 の値が順に 50・50・50(丸め、範囲の外は戻る)。C50 が C0 から「変わる」。"
+      - "手順 2 の値が順に 50・95・0(刻みへ丸め、範囲の外は端へ丸める)。C50 が C0 から「変わる」。"
       - "N(C50, #ff9a2e) > N(C0, #ff9a2e) または C50 の R(s と s + (160, 80) の矩形)で C0 から「R で変わる」(裏のマスクが透ける)。C95 が C50 から「変わる」。題の先頭に * が無い。"
       - "C50b が C50a と「変わらない」(エッジの強調が掛からない)。C0b が C0a から「変わる」(0 では掛かる)。C0a が C0 と「変わらない」。"
       - "手順 6 で値が 0。"
