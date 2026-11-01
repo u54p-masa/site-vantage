@@ -179,7 +179,8 @@ import { BusyClock } from './busy-clock.ts';
       }
     }
     @if (session.summary() !== null && nav.mode() === 'pano') {
-      <div class="corner" data-testid="view-corner">
+      <!-- 解像度の段は画面に出さず、試験のために testid だけ残す。 -->
+      <div class="corner" style="display: none" data-testid="view-corner">
         <span data-testid="view-level">{{ levelText() }}</span>
       </div>
     }
