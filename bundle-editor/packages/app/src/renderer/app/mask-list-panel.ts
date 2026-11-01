@@ -10,7 +10,7 @@ import { I18nService } from '../services/i18n.service.ts';
   selector: 'be-mask-list-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="title">{{ i18n.t('maskList.title') }}</div>
+    <div class="title" data-testid="mask-title">{{ i18n.t('maskList.title') }}</div>
     @if (items().length === 0) {
       <div class="empty" data-testid="mask-empty">{{ i18n.t('maskList.empty') }}</div>
     }
@@ -52,7 +52,7 @@ import { I18nService } from '../services/i18n.service.ts';
   `,
   styles: `
     :host { display: block; overflow: auto; }
-    .title { padding: 8px 10px; color: var(--muted); font-weight: 600; }
+    .title { position: sticky; top: 0; z-index: 1; padding: 6px 10px; color: var(--text, inherit); font-weight: 600; background: var(--panel); border-bottom: 1px solid var(--line); }
     .empty { padding: 4px 10px; color: var(--muted); }
     /* 1 件 2 行: 種類・名前・処理・削除のボタン / 効く範囲(機能設計 §2.22)。長い文字は省略し、範囲の全文はツールチップに出す。
        行は中に削除のボタンを持つので button にせず div[role=button] にする(詳細設計 §4.22)。 */
