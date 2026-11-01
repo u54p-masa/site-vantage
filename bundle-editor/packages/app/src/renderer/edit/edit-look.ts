@@ -43,10 +43,10 @@ export function iconSidePx(look: PointLook): number {
 
 /** ハンドルの種類ごとの見た目(機能設計 §2.19 の見た目の表)。本体は点を描かない(null)。 */
 export const HANDLE_LOOKS: Readonly<Record<Handle['kind'], PointLook | null>> = {
-  corner: look('square', EDIT_COLORS.accent, 20),
-  edge: look('square', EDIT_COLORS.accent, 20),
-  vertex: look('square', EDIT_COLORS.accent, 20),
-  midpoint: look('square', EDIT_COLORS.accent, 20, 20, 0.5),
+  corner: look('square', EDIT_COLORS.accent, 10),
+  edge: look('square', EDIT_COLORS.accent, 10),
+  vertex: look('square', EDIT_COLORS.accent, 10),
+  midpoint: look('square', EDIT_COLORS.accent, 10, 10, 0.5),
   // 幅 20 px・高さ 32 px の縦の矢印を 32 px の四角の中に描く。
   height: look('heightArrow', EDIT_COLORS.height, 20, 32),
   // 約 270° の円弧(外径 32 px)。他のハンドルより大きく描く。
@@ -57,7 +57,7 @@ export const HANDLE_LOOKS: Readonly<Record<Handle['kind'], PointLook | null>> = 
 /** 置いている途中の見た目(機能設計 §2.17)。点は頂点のハンドルと同じ、閉じられる最初の頂点は一回り大きく白い縁取り。 */
 export const DRAFT_LOOK = {
   point: HANDLE_LOOKS.vertex as PointLook,
-  closable: look('squareRing', EDIT_COLORS.accent, 28, 28, 1, EDIT_COLORS.outline),
+  closable: look('squareRing', EDIT_COLORS.accent, 14, 14, 1, EDIT_COLORS.outline),
   /** 置いた辺(実線)の太さ(px)。 */
   solidWidth: 3,
   /** 仮の辺・戻る辺・矩形の下書きの破線の太さ(px)。 */

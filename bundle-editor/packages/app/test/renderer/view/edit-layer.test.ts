@@ -355,6 +355,6 @@ describe('UT-1262 ハンドルと置いている途中の点の Points の大き
     };
     expect(sizes(ROWS['handles']!)).toEqual(new Set([side(HANDLE_LOOKS.corner), side(HANDLE_LOOKS.height), side(HANDLE_LOOKS.rotate)]));
     expect(sizes(ROWS['polygon']!)).toEqual(new Set([side(DRAFT_LOOK.point), side(DRAFT_LOOK.closable)]));
-    expect([side(HANDLE_LOOKS.corner), side(HANDLE_LOOKS.height), side(HANDLE_LOOKS.rotate), side(DRAFT_LOOK.closable)]).toEqual([20 + 8, 32 + 8, 32 + 8, 28 + 8]);
+    expect([side(HANDLE_LOOKS.corner), side(HANDLE_LOOKS.height), side(HANDLE_LOOKS.rotate), side(DRAFT_LOOK.closable)]).toEqual([10 + 8, 32 + 8, 32 + 8, 14 + 8]);
   });
 });

@@ -121,7 +121,7 @@ cases:
 
   - id: UT-713
     type: blackbox
-    title: "ハンドルの見た目の表: 角・辺・頂点は橙の四角 20 px、中点は同じ四角の半透明、高さは水色の縦の矢印、回転は紫の円弧で他より大きく、色の値は機能設計の値と完全一致"
+    title: "ハンドルの見た目の表: 角・辺・頂点は橙の四角 10 px、中点は同じ四角の半透明、高さは水色の縦の矢印、回転は紫の円弧で他より大きく、色の値は機能設計の値と完全一致"
     origin: agent
     status: active
     priority: normal
@@ -132,9 +132,9 @@ cases:
     input: |-
       見た目の表を読む: a. ハンドルの種類ごとの形・色・大きさ・不透明度 b. 強調色・灰青・赤・水色・紫の値 c. 置いている途中の点・閉じられる印・置いた辺・仮の辺・案内の円
     expected: |-
-      1. a のキーの集合は handles.ts のハンドルの種類から本体を除いた {頂点, 中点, 角, 辺, 回転, 高さ} と完全一致。角・辺・頂点は四角・#ff9a2e・幅 20 px・不透明度 1、中点は四角・#ff9a2e・幅 20 px・不透明度 0.5、高さは縦の矢印・#29b6f6・幅 20 px・高さ 32 px、回転は円弧の矢印・#b26cff・32 px。
+      1. a のキーの集合は handles.ts のハンドルの種類から本体を除いた {頂点, 中点, 角, 辺, 回転, 高さ} と完全一致。角・辺・頂点は四角・#ff9a2e・幅 10 px・不透明度 1、中点は四角・#ff9a2e・幅 10 px・不透明度 0.5、高さは縦の矢印・#29b6f6・幅 20 px・高さ 32 px、回転は円弧の矢印・#b26cff・32 px。
       2. b は #ff9a2e・#8fa3bf・#ff4040・#29b6f6・#b26cff。
-      3. c の点は頂点のハンドルと同じ形・色・大きさ、閉じられる印は幅 28 px で白の縁取り、置いた辺は実線 3 px、仮の辺は破線 2 px、案内の円は #b26cff の破線 2 px。
+      3. c の点は頂点のハンドルと同じ形・色・大きさ、閉じられる印は幅 14 px で白の縁取り、置いた辺は実線 3 px、仮の辺は破線 2 px、案内の円は #b26cff の破線 2 px。
 
   - id: UT-714
     type: blackbox
@@ -283,4 +283,4 @@ cases:
       UT-715 の handles(全種のハンドル)と polygon(点と閉じられる印)の行をパノラマ表示で update し、Points の PointsMaterial.size を集める
     expected: |-
       1. handles の大きさの集合は {iconSidePx(角), iconSidePx(高さ), iconSidePx(回転)} と完全一致、polygon は {iconSidePx(DRAFT_LOOK.point), iconSidePx(DRAFT_LOOK.closable)} と完全一致。
-      2. iconSidePx は角 28・高さ 40・回転 40・閉じられる頂点 36。
+      2. iconSidePx は角 18・高さ 40・回転 40・閉じられる頂点 22。

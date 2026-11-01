@@ -10,13 +10,13 @@ import { horizontal, V1, withPlane } from './vertical-fixtures.ts';
 
 const ORANGE = 0xff9a2e;
 
-describe('UT-713 ハンドルの見た目の表: 角・辺・頂点は橙の四角 20 px、中点は同じ四角の半透明、高さは水色の縦の矢印、回転は紫の円弧で他より大きく、色の値は機能設計の値と完全一致', () => {
+describe('UT-713 ハンドルの見た目の表: 角・辺・頂点は橙の四角 10 px、中点は同じ四角の半透明、高さは水色の縦の矢印、回転は紫の円弧で他より大きく、色の値は機能設計の値と完全一致', () => {
   it('UT-713 1. ハンドルの種類ごとの形・色・大きさ・不透明度', () => {
     const drawn = Object.entries(HANDLE_LOOKS).filter(([, v]) => v !== null);
     expect(new Set(drawn.map(([k]) => k))).toEqual(new Set(['vertex', 'midpoint', 'corner', 'edge', 'rotate', 'height']));
     expect(HANDLE_LOOKS.body).toBeNull();
-    for (const k of ['corner', 'edge', 'vertex'] as const) expect(HANDLE_LOOKS[k]).toMatchObject({ shape: 'square', color: ORANGE, width: 20, height: 20, opacity: 1 });
-    expect(HANDLE_LOOKS.midpoint).toMatchObject({ shape: 'square', color: ORANGE, width: 20, height: 20, opacity: 0.5 });
+    for (const k of ['corner', 'edge', 'vertex'] as const) expect(HANDLE_LOOKS[k]).toMatchObject({ shape: 'square', color: ORANGE, width: 10, height: 10, opacity: 1 });
+    expect(HANDLE_LOOKS.midpoint).toMatchObject({ shape: 'square', color: ORANGE, width: 10, height: 10, opacity: 0.5 });
     expect(HANDLE_LOOKS.height).toMatchObject({ shape: 'heightArrow', color: 0x29b6f6, width: 20, height: 32 });
     expect(HANDLE_LOOKS.rotate).toMatchObject({ shape: 'rotateArc', color: 0xb26cff, width: 32, height: 32 });
     const others = drawn.filter(([k]) => k !== 'rotate').map(([, v]) => v!.width);
@@ -29,7 +29,7 @@ describe('UT-713 ハンドルの見た目の表: 角・辺・頂点は橙の四�
 
   it('UT-713 3. 置いている途中の点・閉じられる印・置いた辺・仮の辺・案内の円', () => {
     expect(DRAFT_LOOK.point).toEqual(HANDLE_LOOKS.vertex);
-    expect(DRAFT_LOOK.closable).toMatchObject({ color: ORANGE, width: 28, height: 28, outline: 0xffffff });
+    expect(DRAFT_LOOK.closable).toMatchObject({ color: ORANGE, width: 14, height: 14, outline: 0xffffff });
     expect([DRAFT_LOOK.solidWidth, DRAFT_LOOK.dashedWidth]).toEqual([3, 2]);
     expect([GUIDE_LOOK.color, GUIDE_LOOK.width]).toEqual([0xb26cff, 2]);
   });
