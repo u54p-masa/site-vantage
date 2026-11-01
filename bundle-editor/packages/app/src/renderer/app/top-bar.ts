@@ -38,14 +38,17 @@ import { ProjectStore } from '../services/project-store.service.ts';
     <div class="project" data-testid="project-name">{{ projectName() }}</div>
   `,
   styles: `
-    :host { display: flex; align-items: center; gap: 16px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-    .group { display: flex; gap: 6px; align-items: center; }
+    :host { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+    /* 左の列の上端に置くので、最小の幅でも折り返して収める。 */
+    .group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+    .group > button, .menu > button { padding: 3px 7px; white-space: nowrap; }
     .menu { position: relative; }
     .items { position: absolute; top: 100%; left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 200px; margin-top: 2px;
       background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 4px; gap: 2px; }
     .items button { text-align: left; border: none; background: transparent; }
     .items button:hover:not(:disabled) { background: var(--accent); color: #fff; }
-    .project { margin-left: auto; color: var(--muted); }
+    .project { flex-basis: 100%; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+    .project:empty { display: none; }
   `,
 })
 export class TopBar {

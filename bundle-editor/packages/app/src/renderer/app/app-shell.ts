@@ -88,7 +88,7 @@ const COLUMN_LIMITS = { minLeft: 200, minRight: 300, minCenter: 320, splitters: 
   styles: `
     /* 左の列・中央の列・右の列は上のバーの下から下端まで。中央は 3D のビューと 2D 地図を、左はデータセットとパノラマの一覧を縦に並べ、境目のドラッグで比率を変える(機能設計 §2.6・§2.8)。 */
     :host { display: grid; height: 100vh; grid-template-rows: auto minmax(0, 1fr);
-      grid-template-areas: 'top top top top top' 'list left-edge center right-edge side'; }
+      grid-template-areas: 'top left-edge center right-edge side' 'list left-edge center right-edge side'; }
     .top { grid-area: top; }
     .left { grid-area: list; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--panel); }
     .upper { min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
