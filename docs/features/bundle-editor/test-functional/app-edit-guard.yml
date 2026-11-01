@@ -16,7 +16,7 @@ cases:
     steps:
       - "手順 L で起動し、手順 O でコピーを開く。段を待ち、toggle-preview を切って 10 秒待ち、ビューのスクリーンショット S0 を採る。"
       - "手順 D で開くダイアログに p/v.mask.json を返させ、「開く ▾」→「プロジェクトを開く」を押す。2 秒おきに採るスクリーンショットが S0 から「変わる」まで待ち(上限 120 秒)、10 秒待って S1 を採る。"
-      - "同じく p/n.mask.json を開き、10 秒待って S2 を採る。p/v.mask.json を開き直し、10 秒待って S3 を採る。"
+      - "同じく p/n.mask.json を開き、toggle-preview を切って 10 秒待って S2 を採る。p/v.mask.json を開き直し、toggle-preview を切って 10 秒待って S3 を採る(プロジェクトを開くとプレビューは既定の ON に戻る)。"
     expected:
       - "S1 が S0 から「変わる」。"
       - "S0 と S2 の差の平均が、S0 と S1 の差の平均の半分以下。"
@@ -151,7 +151,7 @@ cases:
       - "「書き出した bundle を開く」を押し、手順 O の待ちと同じく待つ。口 H で取り消した要求の数を読み、アプリを閉じる。"
     expected:
       - "書き出しの行が「書き出しました」。"
-      - "判定 N を満たす。ただし 2 の「保存したプロジェクトファイル」は隣のプロジェクトファイル・level-scan_2026-10-29_masked.bundle・level-scan_2026-10-29_masked.report.json の 3 つとする。"
+      - "判定 N を満たす。ただし 2 の「保存したプロジェクトファイル」は隣の .overlap.bin・.thumbs.bin・プロジェクトファイル・level-scan_2026-10-29_masked.bundle・level-scan_2026-10-29_masked.report.json の 3 つとする。"
       - "アプリを閉じた後、h のプロセスが無く、TMPDIR の下に bundle-editor- で始まるものが残っていない。"
     cleanup: "後片付け。"
 
