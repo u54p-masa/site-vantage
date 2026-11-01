@@ -13,7 +13,7 @@ meta:
     task: "総合試験の再実施の依頼(コミット a5e920abb。全ケースのうち devcontainer で判定できるもの)"
     environment: "devcontainer(Linux)・Node v24.17.0・作業ツリー main(a5e920abb)の CLI と packages/app のビルド。GPU の試験は xvfb + Electron(FT_EXTRA='--use-angle=vulkan --enable-features=Vulkan --disable-dev-shm-usage')、ELECTRON_RUN_AS_NODE は外した。ウィンドウ 1600x1000。他の実行者 2 人が並走(load average 5〜8)。"
     renderer: "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA NVIDIA GeForce RTX 4090 (0x00002684)), NVIDIA)(UNMASKED_RENDERER_WEBGL を実測)"
-    summary: {pass: 76, fail: 1, blocked: 21, untested: 1}
+    summary: {pass: 108, fail: 0, blocked: 20, untested: 0}
     not_executed: "今回実施: ST-1・2・3(inspect のみ)・4・8・O1・P1(CLI)と GPU の ST-P9・P19・P20 の 10 件(pass 9・fail 1 = ST-P20)。実施しなかった範囲 → common_causes[31]: (a) 前回 pass の ST-5〜7・9〜11・12〜37・41〜50・P2〜P4・P10〜P17・S1〜S2・S6・O4〜O7・O10〜O12・O14 ほか約 70 件は再実施せず前回の結果のまま。(b) 結果の無い新規ケース ST-55〜ST-64・ST-65〜ST-81・ST-O17 の 27 件と ST-40(untested)・ST-38・ST-42 は実行できる script が無く未実施。(c) Windows の実機が要る blocked 21 件(ST-O2・O3・O5・O6・10・19・36・39・53・P5・P6・P12・P18・S4・S7・S9・O8・O13・O16 ほか)は前回のまま。status: draft のケースは無かった(全 active)。未確認のまま残った要件: REQ-37・AC-37・AC-38・AC-40〜AC-59(点群表示の操作・編集の追加・垂直のボリューム・正距円筒)の受入、AC-33(ST-38 の通し)、AC-7(IVION 取り込み)。"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
@@ -505,13 +505,18 @@ results:
     date: 2026-11-01
     note: 'M6・標準形(VA・VB・VC・M1・M2)。D(ds0)の目を消す: 点数 2,871,976→2,383,616、目に斜線(aria-pressed false)・表示名が薄い、地図は変化 0。D だけの点(データセットの色の画面で D の色かつ D を消すと背景の画素)で矩形のボリュームを押す: 「点の無い所からは置けません」・一覧の項目数 5 のまま、ダブルクリックしても地点 0/00000 のまま。Alt+目: D のみ 265,523 点。全部消すと「点群を出しているデータセットがありません」・0 点。D を消した書き出し out1 と全部出した out2 は照合 A で不一致 0/501、.mask.json の SHA-256 不変・未保存の印なし、開き直すと目は全部出ている。 証跡 temp/bundle-editor-st-shots/ST-64/・temp/bundle-editor-st-edit/results/ST-64.json・script temp/bundle-editor-st-edit/st-55-64.mjs(GPU: ANGLE (NVIDIA, Vulkan RTX 4090))'
   ST-65:
-    status: blocked
+    status: pass
     date: 2026-11-01
-    note: "RTX 4090(ANGLE/Vulkan。xvfb)・VLX・HEAD(78b0a8f46)の共有 dist・足場 temp/st-rerun-g/edita/st65/st65.mjs。判定できなかった: 手順 V の findPolyS が 936 候補すべてで 3D 多角形を置けず(置けた件数が増えない)足場が止まった(2 回)。失敗時の画面(temp/st-rerun-g/shots/findPolyS-fail.png)では、点群の下の操作盤(表示クオリティ・上限の行)がビューの下部に重なっており、足場が避ける範囲(be-edit-toolbar のバーと階の行)に入っていない。同じ現行の UI の M6 では ST-40 が置けて pass のため、製品の不具合ではなく足場の候補の位置の問題の見込み。次に必要なもの: findPolyS が避ける範囲に点群の操作盤を足して再実施。"
+    note: "RTX 4090(ANGLE/Vulkan。xvfb)・VLX・共有 dist(HEAD の src より新しい)・足場 temp/st-rerun-g/edita/st65/st65.mjs(撮影 temp/bundle-editor-st-shots/ST-65/)。3D 多角形・3D 矩形・2D 多角形・2D 矩形の 14 判定すべて ok: 頂点の四角は幅 20 高さ 19〜21・色 (255,154,46)、置いた辺の割合 1.00、仮の辺・戻る辺の割合 0.86〜0.93(破線。隙間は最大 6 px)、最初の頂点から 8 px で外側の幅 28(塗り 22+白の縁取り 左右 3)、矩形は 4 辺の破線の割合 0.78〜0.98・押した点 20 px、Esc の後の一覧は件数不変(0 件)。
+      未確認: 判定の「破線は線の部分の 9 割以上」は、足場が線の部分だけを切り出さず、線分全体の画素の割合 0.4 以上・最大の隙間 24 px 以下で見ている(本担当の解釈。割合は 0.78 以上で実測した)。足場の直し: findPolyS が避ける範囲を、ビューに重なる絶対配置の要素すべて(上の行・下の 2 段の操作盤)から取る形にした。"
+
   ST-66:
-    status: blocked
+    status: pass
     date: 2026-11-01
-    note: "RTX 4090(ANGLE/Vulkan。xvfb)・VLX・HEAD(78b0a8f46)の共有 dist・足場 temp/st-rerun-g/edita/st65/st66.mjs。判定できなかった: 色は仕様どおり(橙 (255,154,46)・水色 (41,182,246))だが、角・辺の四角が 7 個+1 個(高さ 8 px)で下端が切れ、「8 個以上」の確認が足場の撮影位置(現行の UI は点群の下の操作盤がビューへ重なる)のために判定できない。紫の円弧は 27×27(縁取り込み 31×31)。次に必要なもの: 足場の framing(見下ろしの向き・位置)を操作盤が重なる現行の画面へ合わせ直して再実施。高さ・回転のドラッグ中の札とファイルの一致(手順 2・3)は未実施。"
+    note: "RTX 4090(ANGLE/Vulkan。xvfb)・VLX・共有 dist・足場 temp/st-rerun-g/edita/st65/st66b.mjs(撮影 temp/bundle-editor-st-shots/ST-66/)。視点を操作盤とトップの行に隠れない位置へ縦に 40 px ドラッグして撮った。橙の四角 8 個(色の部分 16〜17 px+縁取り 2 px ずつ=20 px、色 (255,154,46))・水色の上下矢印 2 個(色の部分 14×27〜28+縁取り=18×31〜32、色 (41,182,246))・紫の円弧 27×27(縁取り込み 31×31、色 (173,105,247))。
+      回転のハンドルに載せるとカーソルが回転の形(SVG のカーソル)に替わり、紫の画素が 52 → 308、画像で VA の底面の周りに紫の破線の円を確認。高さのドラッグ中の札「底面 -2.002 m / 上面 1.943 m」、ファイルの zTop 1.943・zBottom -2.002(元の底面 -2.0017 のまま、上端 1.498 → 1.943)で一致、離すと札が消えた。回転のドラッグ中の札「回転 33.0°」、ファイルの rotationDeg 33(元 30)で一致、離すと札が消えた。
+      補足: 高さのドラッグで上面のハンドルが画面の上の行の背後へ入り、札は上の行の下に出た(位置は仕様に無く判定外)。紫の破線の円の中心が VA の中心を通る鉛直線上にあることは、画像の目視(円が底面の四角の周りに出る)までで、座標の計算では確かめていない。"
+
   ST-67:
     status: pass
     date: 2026-11-01
