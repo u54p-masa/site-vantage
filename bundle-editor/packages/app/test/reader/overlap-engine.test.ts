@@ -1,4 +1,4 @@
-// reader/overlap-engine.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1868〜UT-1872・UT-1875・UT-1876・UT-1894・UT-1895)。
+// reader/overlap-engine.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1868〜UT-1872・UT-1875・UT-1876・UT-1894・UT-1895・UT-2055・UT-2056・UT-2062)。
 import { describe, expect, it } from 'vitest';
 import { encodeOverlapCache, decodeOverlapCache } from '../../src/reader/overlap-cache.ts';
 import { SparseCounts } from '../../src/reader/overlap-counts.ts';
@@ -292,10 +292,10 @@ describe('UT-1895 点数の表が上限を超えると間隔を 2 倍にして�
     const d = dataset(1, { r: [1, 1, 1, 6], r0: [1, 1, 1, 1] });
     return { ...d, readPositions: async (name) => { now(); return d.readPositions(name); } };
   };
-  /** 表 4 本(前の段と今の段 × 2)で 32 KiB。1 本が 2 倍になると 40 KiB で超える上限。 */
-  const LIMIT = 36 * 1024;
+  /** 表 4 本(前の段と今の段 × 2)で 48 KiB。1 本が 2 倍になると 60 KiB で超える上限。 */
+  const LIMIT = 54 * 1024;
   it('UT-1895 上限の内なら広げない', async () => {
-    const { e, updates } = engine([a(() => undefined), b(() => undefined)], { grid: unit, maxCountBytes: 40 * 1024 });
+    const { e, updates } = engine([a(() => undefined), b(() => undefined)], { grid: unit, maxCountBytes: 60 * 1024 });
     await e.run();
     expect(updates.at(-1)!.grid).toEqual(unit);
   });
@@ -406,5 +406,17 @@ describe('UT-2056 数え終えたキャッシュがあれば、数えずに最�
     expect(log).toEqual([]);
     expect(winnerAt(updates[0]!, cell(1, 1, 1))).toBe(1);
     expect(updates.map((u) => u.counting)).toEqual([true, false]);
+  });
+});
+
+describe('UT-2062 数えるときに点のサイト座標の高さの区間を記録する', () => {
+  it('UT-2062 サイトの変換を通した高さで、勝者の別の高さの点は表のビットに別に立つ', async () => {
+    const unit: OverlapGrid = { origin: [0, 0, 0], interval: 8, dims: [1, 1, 1] };
+    const a = dataset(0, { r: [1, 1, 1, 9] }, [], null, { translation: [0, 0, 1] });
+    const b = dataset(1, { r: [1, 1, 1, 3] });
+    const { e, updates } = engine([a, b], { grid: unit });
+    await e.run();
+    // 位置 0 の点はサイトの z = 2(区間 8)。
+    expect(updates.filter((u) => u.winners !== null).at(-1)!.winners!.heightsAt(0)).toBe(1 << 8);
   });
 });

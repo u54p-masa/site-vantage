@@ -566,3 +566,51 @@ cases:
     implemented: true
     input: "refreshOverlap を呼ぶ。"
     expected: "印の切り替えの後に CloudView.update を 1 度呼ぶ。"
+  - id: UT-2060
+    type: blackbox
+    title: "キャッシュは格子ごとの高さの区間のビットも往復する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-cache.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
+    implemented: true
+    input: "区間のビットを持つ表を符号化して復号する。版は 4 で、前の版と高さが 0 のファイルは読まない(UT-1874)。"
+    expected: "点数とビットがそろう。無い格子のビットは 0。"
+  - id: UT-2061
+    type: blackbox
+    title: "点のある高さの区間のビットを持ち、勝者の分を勝者の表へ渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-counts.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    implemented: true
+    input: "同じ格子へ別のビットで足す。広げる・addAll で足す。勝者の決まる 2 つの候補。ビットだけ違う 2 つの表。"
+    expected: "足すと OR でまとまり、広げても足しても保つ。表は勝者のビットを持つ。ビットが違えば equals は偽。"
+  - id: UT-2062
+    type: blackbox
+    title: "数えるときに点のサイト座標の高さの区間を記録する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-engine.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    implemented: true
+    input: "z を 1 m 動かすサイトの変換のあるデータセットを数える。"
+    expected: "表のビットはサイトの z の区間に立つ。"
+  - id: UT-2063
+    type: blackbox
+    title: "負けた点は、勝者の点が近い高さに無ければ消さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-marks.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-marks-height.test.ts
+    implemented: true
+    input: "勝者のビットが z = 2 m の区間の表で、負けたデータセットと勝者のデータセットの点を判定する。"
+    expected: "区間の前後 2 つ(約 0.5 m)の内は drop、離れた点は none、勝者は高さによらず winner。全部残るなら null。8 m 折り返した高さは drop。"

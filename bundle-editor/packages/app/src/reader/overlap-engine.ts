@@ -1,7 +1,7 @@
 // 重なりの整理を数える本体(機能設計 §2.32.2〜§2.32.5・§2.32.8・詳細設計 §4.73)。worker スレッドで動かすが、Worker には依らない(試験は同じスレッドで動かす)。
 import type { Box3 } from '../shared/node-box.ts';
 import { nodeBox } from '../shared/node-box.ts';
-import { overlapCell, widenOverlapGrid, widenedCell, type OverlapGrid } from '../shared/overlap-grid.ts';
+import { overlapCell, overlapHeightSlot, widenOverlapGrid, widenedCell, type OverlapGrid } from '../shared/overlap-grid.ts';
 import { LevelCoverage, SparseCounts, WinnerTable, decideWinners, type OverlapSource } from './overlap-counts.ts';
 import { decodeOverlapCache, encodeOverlapCache, overlapCachePath, type OverlapSourceId } from './overlap-cache.ts';
 
@@ -232,7 +232,7 @@ export class OverlapEngine {
       const merge = (tables: Map<number, SparseCounts>): void => {
         for (const [position, table] of tables) {
           const wide = new SparseCounts();
-          table.forEach((cell, count) => wide.add(widenedCell(grid, cell), count));
+          table.forEach((cell, count, heights) => wide.add(widenedCell(grid, cell), count, heights));
           tables.set(position, wide);
         }
       };
@@ -271,8 +271,9 @@ export class OverlapEngine {
       const x = points[i]!;
       const y = points[i + 1]!;
       const z = points[i + 2]!;
-      const cell = overlapCell(grid, r[0]! * x + r[1]! * y + r[2]! * z + t[0]!, r[3]! * x + r[4]! * y + r[5]! * z + t[1]!, r[6]! * x + r[7]! * y + r[8]! * z + t[2]!);
-      if (cell >= 0) counts.add(cell, 1);
+      const siteZ = r[6]! * x + r[7]! * y + r[8]! * z + t[2]!;
+      const cell = overlapCell(grid, r[0]! * x + r[1]! * y + r[2]! * z + t[0]!, r[3]! * x + r[4]! * y + r[5]! * z + t[1]!, siteZ);
+      if (cell >= 0) counts.add(cell, 1, 1 << overlapHeightSlot(grid, siteZ));
     }
   }
 
@@ -295,7 +296,7 @@ export class OverlapEngine {
       const done = this.#done.get(d.position)!;
       const current = this.#current.get(d.position);
       if (coverage === null || current === undefined) {
-        out.push({ position: d.position, size: done.size, forEach: (cb) => done.forEach(cb), get: (cell) => done.get(cell) });
+        out.push({ position: d.position, size: done.size, forEach: (cb) => done.forEach(cb), get: (cell) => done.get(cell), heights: (cell) => done.heightsOf(cell) });
         continue;
       }
       out.push({
@@ -308,6 +309,7 @@ export class OverlapEngine {
           });
         },
         get: (cell) => done.get(cell) + (coverage.eligible(cell) ? current.get(cell) : 0),
+        heights: (cell) => done.heightsOf(cell) | (coverage.eligible(cell) ? current.heightsOf(cell) : 0),
       });
     }
     return out;

@@ -8,7 +8,7 @@ const grid = (nx: number, ny = 1, nz = 1): OverlapGrid => ({ origin: [0, 0, 0], 
 function source(position: number, counts: Readonly<Record<number, number>>): OverlapSource {
   const table = new SparseCounts();
   for (const [cell, count] of Object.entries(counts)) table.add(Number(cell), count);
-  return { position, size: table.size, forEach: (cb) => table.forEach(cb), get: (cell) => table.get(cell) };
+  return { position, size: table.size, forEach: (cb) => table.forEach(cb), get: (cell) => table.get(cell), heights: (cell) => table.heightsOf(cell) };
 }
 
 /** 表の全部の組。 */
@@ -192,7 +192,7 @@ describe('UT-1892 WinnerTable は載せた組だけを返し、中身を SharedA
     const winners = decideWinners(g, [source(0, counts), source(1, others)]);
     expect(winners.size).toBe(3000);
     expect(winners.get(big + 2999 * 3)).toBe(1);
-    expect(new SparseCounts(4).bytes).toBe(32);
+    expect(new SparseCounts(4).bytes).toBe(48);
   });
 });
 
@@ -319,7 +319,7 @@ describe('UT-2054 候補が同じ散らし方の順で番号を渡しても、�
   it('UT-2054 decideWinners の票は容量を先に確保するので番号が先頭に固まらない', () => {
     const table = filled(N);
     const stats = { voteProbes: -1 };
-    const from = (position: number): OverlapSource => ({ position, size: table.size, forEach: (cb) => table.forEach(cb), get: (c) => table.get(c) });
+    const from = (position: number): OverlapSource => ({ position, size: table.size, forEach: (cb) => table.forEach(cb), get: (c) => table.get(c), heights: (c) => table.heightsOf(c) });
     decideWinners({ origin: [0, 0, 0], interval: 1, dims: [100_000, 100, 1] }, [from(0), from(1)], OVERLAP_KEEP_POINTS, stats);
     expect(stats.voteProbes).toBeGreaterThanOrEqual(0);
     expect(stats.voteProbes).toBeLessThan(2 * N);
@@ -335,5 +335,32 @@ describe('UT-2054 候補が同じ散らし方の順で番号を渡しても、�
   });
   it('UT-2054 容量は詰まりが 0.7 を超えない最小の 2 のべき乗(下限 1024)', () => {
     expect([countsCapacity(0), countsCapacity(716), countsCapacity(717), countsCapacity(N)]).toEqual([1024, 1024, 2048, 524288]);
+  });
+});
+
+describe('UT-2061 点のある高さの区間のビットを持ち、勝者の分を勝者の表へ渡す', () => {
+  it('UT-2061 SparseCounts は足すと OR でまとまり、広げても足しても保つ', () => {
+    const t = new SparseCounts(4);
+    t.add(1, 1, 1);
+    t.add(1, 1, 4);
+    for (let i = 2; i < 200; i++) t.add(i, 1, 2);
+    const u = new SparseCounts();
+    u.add(1, 1, 8);
+    u.addAll(t);
+    expect([t.heightsOf(1), u.heightsOf(1), u.get(1), u.heightsOf(199), u.heightsOf(999)]).toEqual([5, 13, 3, 2, 0]);
+  });
+  const withBits = (position: number, cells: readonly (readonly [number, number, number])[]): OverlapSource => {
+    const table = new SparseCounts();
+    for (const [c, n, h] of cells) table.add(c, n, h);
+    return { position, size: table.size, forEach: (cb) => table.forEach(cb), get: (c) => table.get(c), heights: (c) => table.heightsOf(c) };
+  };
+  it('UT-2061 decideWinners の表は勝者のデータセットのビットを持つ', () => {
+    const t = decideWinners({ origin: [0, 0, 0], interval: 1, dims: [100, 100, 1] }, [withBits(0, [[5, 9, 1]]), withBits(1, [[5, 4, 2]])]);
+    expect([t.get(5), t.heightsAt(5), t.heightsAt(6)]).toEqual([1, 1, 0]);
+  });
+  it('UT-2061 勝者が同じでもビットが違えば別の表', () => {
+    const a = WinnerTable.build([[5, 1, 1]]);
+    expect(a.equals(WinnerTable.build([[5, 1, 1]]))).toBe(true);
+    expect(a.equals(WinnerTable.build([[5, 1, 3]]))).toBe(false);
   });
 });

@@ -1,10 +1,10 @@
 // 重なりの整理のキャッシュ `.overlap.bin`(機能設計 §2.32.8・詳細設計 §2.32)。読めないファイルは投げずに null を返す(呼び手は最初から数える)。
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { sameOverlapGrid, widenOverlapGrid, type OverlapGrid } from '../shared/overlap-grid.ts';
+import { OVERLAP_HEIGHTS_ALL, sameOverlapGrid, widenOverlapGrid, type OverlapGrid } from '../shared/overlap-grid.ts';
 import { SparseCounts, countsCapacity } from './overlap-counts.ts';
 
 const MAGIC = Buffer.from('BEOVLAP\n', 'latin1');
-export const OVERLAP_CACHE_VERSION = 3;
+export const OVERLAP_CACHE_VERSION = 4;
 
 /** bundle の識別(プロジェクトファイルの source と同じ 3 つ)。 */
 export interface OverlapSourceId {
@@ -44,8 +44,8 @@ function encodeCounts(counts: SparseCounts): Buffer {
     cells[n++] = cell;
   });
   cells.sort();
-  // 1 組は差分・点数とも最大 5 バイト。
-  const raw = Buffer.allocUnsafe(cells.length * 10);
+  // 1 組は差分・点数・高さとも最大 5 バイト。
+  const raw = Buffer.allocUnsafe(cells.length * 15);
   let at = 0;
   const put = (value: number): void => {
     let v = value;
@@ -59,6 +59,7 @@ function encodeCounts(counts: SparseCounts): Buffer {
   for (let i = 0; i < cells.length; i++) {
     put(cells[i]! - previous);
     put(counts.get(cells[i]!));
+    put(counts.heightsOf(cells[i]!));
     previous = cells[i]!;
   }
   return deflateSync(raw.subarray(0, at));
@@ -83,10 +84,11 @@ function decodeCounts(compressed: Uint8Array, entries: number, totalCells: numbe
   for (let i = 0; i < entries; i++) {
     const delta = get();
     const count = get();
-    if (delta < 0 || count <= 0 || (i > 0 && delta === 0)) return null;
+    const heights = get();
+    if (delta < 0 || count <= 0 || heights <= 0 || heights > OVERLAP_HEIGHTS_ALL || (i > 0 && delta === 0)) return null;
     cell = i === 0 ? delta : cell + delta;
     if (cell >= totalCells) return null;
-    counts.add(cell, count);
+    counts.add(cell, count, heights);
   }
   return at === raw.length ? counts : null;
 }

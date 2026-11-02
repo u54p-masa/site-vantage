@@ -37,7 +37,7 @@ describe('UT-1873 符号化と復号の往復で段・格子・点数がそろ�
     const got = decodeOverlapCache(bytes, expected)!;
     expect([got.level, got.totalLevels, got.grid, got.source]).toEqual([2, 6, grid, source]);
     expect(got.datasets.map((d) => [d.position, entries(d.counts)])).toEqual([[0, [[0, 1], [5, 128], [99_999, 300_000]]], [2, []]]);
-    expect(OVERLAP_CACHE_VERSION).toBe(3);
+    expect(OVERLAP_CACHE_VERSION).toBe(4);
   });
   it('UT-1873 段 −1(数え終えた段なし)も往復する', () => {
     const got = decodeOverlapCache(encodeOverlapCache({ ...value(), level: -1 }), expected)!;
@@ -51,8 +51,8 @@ describe('UT-1874 合わない・壊れたファイルは投げずに null', () 
     空: Buffer.alloc(0),
     印が違う: Buffer.from('garbagegarbagegarbage'),
     'ヘッダが JSON でない': Buffer.concat([good.subarray(0, 8), Buffer.from([4, 0, 0, 0]), Buffer.from('nope')]),
-    前の版: withHeader(good, (h) => (h['version'] = 2)),
-    次の版: withHeader(good, (h) => (h['version'] = 4)),
+    前の版: withHeader(good, (h) => (h['version'] = 3)),
+    次の版: withHeader(good, (h) => (h['version'] = 5)),
     ファイル名が違う: withHeader(good, (h) => (h['source'] = { ...source, fileName: 'x.bundle' })),
     バイト数が違う: withHeader(good, (h) => (h['source'] = { ...source, size: 124 })),
     'serial が違う': withHeader(good, (h) => (h['source'] = { ...source, serial: 'S2' })),
@@ -84,16 +84,17 @@ describe('UT-1874 合わない・壊れたファイルは投げずに null', () 
     return Buffer.concat([Buffer.from('BEOVLAP\n', 'latin1'), length, header, body, deflateSync(Buffer.alloc(0))]);
   };
   const bodies: Record<string, Buffer> = {
-    '点数が 0': withBody([1, 0], 1),
-    番号が範囲の外: withBody([0xff, 0xff, 0xff, 0x7f, 1], 1),
-    昇順でない: withBody([1, 1, 0, 1], 2),
-    件数より短い: withBody([1, 1], 2),
-    件数より長い: withBody([1, 1, 1, 1], 1),
+    '点数が 0': withBody([1, 0, 1], 1),
+    番号が範囲の外: withBody([0xff, 0xff, 0xff, 0x7f, 1, 1], 1),
+    昇順でない: withBody([1, 1, 1, 0, 1, 1], 2),
+    件数より短い: withBody([1, 1, 1], 2),
+    件数より長い: withBody([1, 1, 1, 1, 1, 1], 1),
+    '高さが 0': withBody([1, 1, 0], 1),
     途中で切れた数: withBody([0x80], 1),
   };
   for (const [label, bytes] of Object.entries(bodies)) it(`UT-1874 ${label}`, () => expect(decodeOverlapCache(bytes, expected)).toBeNull());
   it('UT-1874 差し替えの足場そのものは読める', () => {
-    expect(decodeOverlapCache(withBody([1, 1, 1, 1], 2), expected)).not.toBeNull();
+    expect(decodeOverlapCache(withBody([1, 1, 1, 1, 1, 1], 2), expected)).not.toBeNull();
   });
 });
 
@@ -124,4 +125,16 @@ describe('UT-1899 広げた格子のキャッシュは計画した格子から�
       expect(decodeOverlapCache(encodeOverlapCache({ source, grid: g, level: 0, totalLevels: 6, datasets: counts }), expected)).toBeNull();
     });
   }
+});
+
+describe('UT-2060 キャッシュは格子ごとの高さの区間のビットも往復する', () => {
+  it('UT-2060 往復', () => {
+    const a = new SparseCounts();
+    a.add(5, 2, 1);
+    a.add(5, 1, 0x8000_0000);
+    a.add(9, 1, 6);
+    const value = decodeOverlapCache(encodeOverlapCache({ source, grid, level: 1, totalLevels: 6, datasets: [{ position: 0, counts: a }, { position: 2, counts: new SparseCounts() }] }), expected);
+    const got = value!.datasets[0]!.counts;
+    expect([got.get(5), got.heightsOf(5), got.heightsOf(9), got.heightsOf(1)]).toEqual([3, 0x8000_0001, 6, 0]);
+  });
 });

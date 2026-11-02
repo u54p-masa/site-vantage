@@ -11,6 +11,24 @@ export const OVERLAP_MAX_DATASETS = 254;
 /** 点ごとの印(1 点 1 バイトの頂点属性)。 */
 export const OVERLAP_MARK = { none: 0, winner: 1, drop: 2 } as const;
 
+/** 四角柱の中の高さを見る区間の高さ(m)。1 組 32 区間のビットで持ち、8 m で折り返す(折り返した先に勝者の点があれば近いとみなす。今より残す点が減るだけで、穴は増えない側)。 */
+export const OVERLAP_HEIGHT_SLOT_M = 0.25;
+/** 負けた点を消す、勝者の点までの高さの区間の数(前後それぞれ)。2 なら約 0.5 m。 */
+export const OVERLAP_HEIGHT_REACH = 2;
+/** 全部の区間に点があるとみなす値。 */
+export const OVERLAP_HEIGHTS_ALL = 0xffff_ffff;
+
+const nearMasks = Array.from({ length: 32 }, (_, slot) => {
+  let mask = 0;
+  for (let k = -OVERLAP_HEIGHT_REACH; k <= OVERLAP_HEIGHT_REACH; k++) mask |= 1 << ((slot + k) & 31);
+  return mask;
+});
+
+/** サイト座標の高さの区間の番号(0〜31)。 */
+export const overlapHeightSlot = (grid: OverlapGrid, z: number): number => Math.floor((z - grid.origin[2]) / OVERLAP_HEIGHT_SLOT_M) & 31;
+/** 区間の番号の、近いとみなす区間のビット。 */
+export const overlapNearMask = (slot: number): number => nearMasks[slot]!;
+
 /** 四角柱の高さの範囲になる階(サイト座標。polygon が空なら xy は問わない)。 */
 export interface OverlapFloor {
   readonly zMin: number;
