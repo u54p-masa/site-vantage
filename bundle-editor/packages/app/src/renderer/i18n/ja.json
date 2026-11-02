@@ -69,6 +69,7 @@
     "edl": "エッジの強調",
     "overlapWinner": "重なりの整理",
     "overlapProgress": "段 {current} / {total}",
+    "overlapBusy": "重なりの整理中(段 {current} / {total})",
     "markerOcclusion": "マーカー",
     "markerOccluded": "遮蔽有り",
     "markerUnoccluded": "遮蔽無し",
@@ -126,7 +127,8 @@
     "title": "2D 地図",
     "empty": "地図はありません",
     "compass": "ドラッグで地図を回す。クリックで北を上に戻す",
-    "topViewBuilding": "上面図を作っています…"
+    "topViewBuilding": "上面図を作っています…",
+    "loading": "地図を読み込んでいます…"
   },
   "panoThumb": {
     "empty": "パノラマを選ぶとここに全周を出します"

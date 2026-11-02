@@ -16,6 +16,8 @@ export interface SiteMapLayerDeps {
   isAborted(error: unknown): boolean;
   /** タイルが届いた(描き直す)。 */
   changed(): void;
+  /** 要求中かどうかが変わった(地図の枠の読み込みの表示に使う)。 */
+  busy?(busy: boolean): void;
   /** その階のサイト地図を諦めた(siteMapTiles の失敗。占有図へ切り替える)。1 階 1 回。 */
   gaveUp(floor: number): void;
   /** 階の表示名(警告の floor)。 */
@@ -48,6 +50,7 @@ export class SiteMapLayer {
   /** 前に求めた階(次はこの次の階から見る。§4.62)。 */
   #lastFloor: number | null = null;
   #disposed = false;
+  #busy = false;
 
   constructor(deps: SiteMapLayerDeps, limit = SITE_MAP_BITMAP_LIMIT) {
     this.#deps = deps;
@@ -91,6 +94,15 @@ export class SiteMapLayer {
     }
     this.#wanted = wants.filter((w) => !this.#gaveUp.has(w.floor));
     this.#pump();
+    this.#syncBusy();
+  }
+
+  /** 要求の有無が変わったときだけ知らせる。 */
+  #syncBusy(): void {
+    const busy = this.#inflight !== null;
+    if (busy === this.#busy) return;
+    this.#busy = busy;
+    this.#deps.busy?.(busy);
   }
 
   /** 足りないノード(最大 32)。 */
@@ -123,6 +135,7 @@ export class SiteMapLayer {
     const abort = new AbortController();
     const inflight = { floor, abort };
     this.#inflight = inflight;
+    this.#syncBusy();
     for (const n of nodes) this.#pending.add(keyOf(floor, n));
     void this.#deps
       .request(floor, nodes, abort.signal)
@@ -132,9 +145,11 @@ export class SiteMapLayer {
           this.#settle(inflight, floor, nodes);
           // 続きを求める(取り消し・失敗のときは続けず、次の描き直しで求め直す)。
           this.#pump();
+          this.#syncBusy();
         },
         (error: unknown) => {
           this.#settle(inflight, floor, nodes);
+          this.#syncBusy();
           if (abort.signal.aborted || this.#deps.isAborted(error)) return;
           this.#giveUp(floor, error);
         },
@@ -197,6 +212,7 @@ export class SiteMapLayer {
   clear(): void {
     this.#inflight?.abort.abort();
     this.#inflight = null;
+    this.#syncBusy();
     this.#wanted = [];
     this.#lastFloor = null;
     for (const b of this.#bitmaps.values()) b.close();

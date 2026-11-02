@@ -364,7 +364,7 @@
 | | 　2.29. 垂直のボリューム (L3) | 8.8KB |  |
 | [functional-design/11-cloud-crop.md](functional-design/11-cloud-crop.md) | (全体) | 2.8KB | 点群を箱(直方体)で切り取り、内側だけを見る表示の機能。見やすくするための表示だけで、書き出し(§2… |
 | [functional-design/12-cloud-quality.md](functional-design/12-cloud-quality.md) | (全体) | 3.7KB | どの粒度まで点群を描くかを、IVION 12.1.6 の点群の品質と同じ preset と値で決める… |
-| [functional-design/13-map-rotate.md](functional-design/13-map-rotate.md) | (全体) | 3.5KB | 2D 地図(§2.13)を画面の中で回して見る機能。見やすくするための表示だけで、プロジェクトファイ… |
+| [functional-design/13-map-rotate.md](functional-design/13-map-rotate.md) | (全体) | 3.8KB | 2D 地図(§2.13)を画面の中で回して見る機能。見やすくするための表示だけで、プロジェクトファイ… |
 | [functional-design/15-marker-occlusion.md](functional-design/15-marker-occlusion.md) | (全体) | 1.9KB | 点群表示のロケーションマーカー(§2.11)を点群で隠すかを選び、どちらでも床の点に埋もれないよう少… |
 | [functional-design/16-view-background.md](functional-design/16-view-background.md) | (全体) | 2.5KB | 点群と地図を見やすくするため、点群表示と 2D 地図の背景の色を別々に選ぶ。パノラマ表示の背景は対象… |
 | [functional-design/17-panel-layout.md](functional-design/17-panel-layout.md) | (全体) | 4.3KB | 作業に合わせて左右の列の幅と枠の高さを変えられるようにし、左の列の下に今の地点の全周を出す。 |
@@ -372,8 +372,8 @@
 | | 　2.30. 自由の点群マスク (L3) | 3.8KB |  |
 | [functional-design/19-pano-depth-occlusion.md](functional-design/19-pano-depth-occlusion.md) | (全体) | 2.3KB | 通常の見せ方のパノラマ表示で、点群マスクの面と辺のうち写っている物の裏にある部分を、地点の深度で見分… |
 | | 　2.31. パノラマ表示での点群マスクの遮蔽 (L3) | 2.0KB |  |
-| [functional-design/20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) | (全体) | 7.5KB | 点群表示で、複数のデータセットが重なる領域に、勝者のデータセットの点だけを出し、2 番目以降のデータ… |
-| | 　2.32. 点群の重なりの整理 (L3) | 7.3KB |  |
+| [functional-design/20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) | (全体) | 7.7KB | 点群表示で、複数のデータセットが重なる領域に、勝者のデータセットの点だけを出し、2 番目以降のデータ… |
+| | 　2.32. 点群の重なりの整理 (L3) | 7.5KB |  |
 | [functional-design/21-mask-thumbnails.md](functional-design/21-mask-thumbnails.md) | (全体) | 3.0KB | マスクの一覧(§2.22)の各行の左に、そのマスクの領域が分かる小さな画像を出す(REQ-47)。表… |
 | | 　2.33. マスクのサムネイル (L3) | 2.8KB |  |
 | [functional-design/22-nvd.md](functional-design/22-nvd.md) | (全体) | 13.5KB | IVION Processing が生成する NVD(1 データセット分の zip)を、bundle… |
@@ -531,7 +531,7 @@
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 33 | UT-490 〜 UT-513 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
-| [test-unit/app-sitemap.yml](test-unit/app-sitemap.yml) | 定義 | 21 | UT-730 〜 UT-745 |
+| [test-unit/app-sitemap.yml](test-unit/app-sitemap.yml) | 定義 | 24 | UT-730 〜 UT-2052 |
 | [test-unit/app-toolbar-layout.yml](test-unit/app-toolbar-layout.yml) | 定義 | 3 | UT-1220 〜 UT-1222 |
 | [test-unit/app-vertical-volume.yml](test-unit/app-vertical-volume.yml) | 定義 | 33 | UT-1180 〜 UT-1264 |
 | [test-unit/app-view-background.yml](test-unit/app-view-background.yml) | 定義 | 12 | UT-1760 〜 UT-1771 |

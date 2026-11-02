@@ -350,3 +350,48 @@ cases:
       階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9)。表示中の階 [F1] で、扇の位置の z を a. 0 b. 2.999 c. 3 d. −5 にする。e. 表示中の階 null(階の無い要約)で z 3。表示中の階 [F1, F3] で f. z 7 g. z 4
     expected: |-
       1. 扇を出す集合が a・b・d・e・f と完全一致する(c は F2。d はどの階にも入らず最も近い F1。g は F2)。
+
+  - id: UT-2050
+    type: blackbox
+    title: "SiteMapLayer は要求の有無が変わったときだけ busy を知らせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/map/site-map-layer.ts #syncBusy"
+    design_ref: "functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    implemented: true
+    input: |-
+      a. 要求を出して同じ want を繰り返し、clear する b. 要求が失敗する c. 別の階へ移って取り消す
+    expected: |-
+      a は true、clear で false(同じ値は重ねない)。b は true・false。c は true のまま。
+
+  - id: UT-2051
+    type: blackbox
+    title: "MapPanel は占有図とタイルの要求の間だけ mapLoading が真で、別の要約で 0 に戻る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts mapLoading"
+    design_ref: "functional-design.md §2.13"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    implemented: true
+    input: |-
+      a. 占有図の要求の前後 b. busy の真偽 c. 応答の前に別の要約を開き、古い応答を返す
+    expected: |-
+      a・b は要求の間だけ真。c は別の要約で偽になり、古い応答の後も偽のまま。
+
+  - id: UT-2052
+    type: blackbox
+    title: "重なりの整理の数えの途中は、ON で点群表示のときだけ札を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/viewport.ts cloud-overlap-busy"
+    design_ref: "functional-design.md §2.32.6"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
+    implemented: true
+    input: |-
+      viewport.ts の原文と ja.json
+    expected: |-
+      札の条件が ON・点群表示・進み具合ありで、文言が「重なりの整理中(段 {current} / {total})」。

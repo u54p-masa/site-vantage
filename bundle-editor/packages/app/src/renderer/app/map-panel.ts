@@ -46,6 +46,9 @@ const CLICK_SLOP_PX = 4;
       @if (topViewBuilding()) {
         <div class="top-view-building" data-testid="map-top-view-building">{{ i18n.t('map.topViewBuilding') }}</div>
       }
+      @if (mapLoading() && !topViewBuilding()) {
+        <div class="map-loading" data-testid="map-loading" role="status"><span class="spinner"></span>{{ i18n.t('map.loading') }}</div>
+      }
       @if (session.summary() === null) {
         <div class="empty">{{ i18n.t('map.empty') }}</div>
       } @else {
@@ -70,6 +73,11 @@ const CLICK_SLOP_PX = 4;
     canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
     .top-view-building { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; pointer-events: none; }
+    /* 速く済むときに点滅しないよう、少し遅らせて出す。 */
+    .map-loading { position: absolute; top: 6px; left: 6px; display: flex; gap: 6px; align-items: center; padding: 3px 8px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; color: var(--muted); font-size: 12px; pointer-events: none; opacity: 0; animation: map-loading-show 0s 0.2s forwards; }
+    .spinner { width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: map-loading-spin 0.8s linear infinite; }
+    @keyframes map-loading-show { to { opacity: 1; } }
+    @keyframes map-loading-spin { to { transform: rotate(360deg); } }
     .compass { position: absolute; top: 6px; right: 6px; display: flex; padding: 0; background: none; border: 0; border-radius: 50%; cursor: grab; touch-action: none; }
     .compass circle { fill: rgba(30, 31, 34, 0.85); stroke: var(--line); }
     .compass .north { fill: #e5534b; }
@@ -101,6 +109,12 @@ export class MapPanel implements OnDestroy {
   readonly #topViewWanted = new Set<number>();
   /** 上面図を作っている間の文言を出すか。 */
   protected readonly topViewBuilding = signal(false);
+  /** 読み込み中の占有図の数。 */
+  readonly #occupancyLoading = signal(0);
+  /** サイト地図のタイルを要求中か。 */
+  readonly #tilesLoading = signal(false);
+  /** 地図の素材を読み込んでいる間の表示を出すか。 */
+  protected readonly mapLoading = computed(() => this.#occupancyLoading() > 0 || this.#tilesLoading());
   /** 階の位置 → サイト地図の四分木。 */
   #quads = new Map<number, QuadNode[]>();
   readonly #layer: SiteMapLayer;
@@ -126,6 +140,7 @@ export class MapPanel implements OnDestroy {
       decode: (png) => createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' })),
       isAborted,
       changed: () => this.#redraw(),
+      busy: (busy) => this.#tilesLoading.set(busy),
       gaveUp: (floor) => this.#onGiveUp(floor),
       floorName: (floor) => {
         const f = this.session.summary()?.floors[floor];
@@ -254,6 +269,7 @@ export class MapPanel implements OnDestroy {
     this.#requested.clear();
     this.#topViewWanted.clear();
     this.topViewBuilding.set(false);
+    this.#occupancyLoading.set(0);
     this.#layer.clear();
     this.#quads = new Map();
     for (const [i, f] of (summary?.floors ?? []).entries()) {
@@ -291,13 +307,17 @@ export class MapPanel implements OnDestroy {
     if (ds === undefined || client === null || this.#requested.has(dataset)) return;
     this.#requested.add(dataset);
     const token = this.#loadToken;
+    this.#occupancyLoading.update((n) => n + 1);
     void client
       .request('mapAssets', { dataset: ds.position }, 'map')
       .then(async (assets) => {
         if (assets === null || token !== this.#loadToken) return;
         await this.#placeMap(summary, ds, assets, token, APP_WARNING_CODES.MAP_UNREADABLE);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (token === this.#loadToken) this.#occupancyLoading.update((n) => n - 1);
+      });
   }
 
   /** 素材を復号して置く(占有図と上面図で共用。違いは復号の失敗の警告コードだけ。§4.75.9)。 */

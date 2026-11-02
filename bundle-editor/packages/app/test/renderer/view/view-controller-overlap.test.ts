@@ -110,3 +110,13 @@ describe('UT-1938 renderVolumeThumb は点群表示で読み込みが落ち着�
     }
   });
 });
+
+describe('UT-2052 数えの途中は点群表示に「重なりの整理中」の札を出す', () => {
+  it('UT-2052 ON で点群表示のときだけ、段を添えて出す', () => {
+    const viewport = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/viewport.ts'), 'utf8');
+    expect(viewport).toMatch(/@if \(overlap\.enabled\(\) && nav\.mode\(\) === 'cloud' && overlap\.progress\(\); as p\) \{/);
+    expect(viewport).toContain(`data-testid="cloud-overlap-busy"`);
+    const ja = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as { cloud: Record<string, string> };
+    expect(ja.cloud['overlapBusy']).toBe('重なりの整理中(段 {current} / {total})');
+  });
+});

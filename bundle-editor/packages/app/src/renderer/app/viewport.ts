@@ -142,6 +142,10 @@ import { BusyClock } from './busy-clock.ts';
             <!-- 上端の中央(左上の見せ方の切り替えとパノラマの名前の行の下)に強調色の地で、回る印と経過の秒数を添える(詳細設計 §4.22)。 -->
             <div class="badge" data-testid="preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.previewBusy', { seconds: busyClock.seconds() }) }}</div>
           }
+          @if (overlap.enabled() && nav.mode() === 'cloud' && overlap.progress(); as p) {
+            <!-- 重なりの整理の数えの途中(機能設計 §2.32.6)。ON の間だけ出す。 -->
+            <div class="badge" data-testid="cloud-overlap-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('cloud.overlapBusy', { current: p.done + 1, total: p.total }) }}</div>
+          }
           @if (cloudPreview.busy() && nav.mode() === 'cloud') {
             <!-- 点群のプレビューを作っている間(パノラマのプレビューの札と同じ形。詳細設計 §4.52)。 -->
             <div class="badge" data-testid="cloud-preview-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('edit.cloudPreviewBusy', { seconds: cloudBusyClock.seconds() }) }}</div>

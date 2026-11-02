@@ -325,3 +325,35 @@ describe('UT-W353 #syncTopViews の枝: cloudStates が null・今と別の要�
     expect(h.views()).toHaveLength(1);
   });
 });
+
+describe('UT-2051 地図の素材を読み込んでいる間は読み込みの表示を出す', () => {
+  const loading = (h: Awaited<ReturnType<typeof make>>): boolean => (h.panel as unknown as { mapLoading(): boolean }).mapLoading();
+
+  it('UT-2051 a. 占有図の要求の間だけ真', async () => {
+    const h = await make(summaryOf([ds(0, { hasMap: true })]));
+    expect(h.reqs.filter((r) => r.op === 'mapAssets')).toHaveLength(1);
+    expect(loading(h)).toBe(true);
+    h.reqs.find((r) => r.op === 'mapAssets')!.resolve(null);
+    await h.tick();
+    expect(loading(h)).toBe(false);
+  });
+
+  it('UT-2051 b. タイルの要求の間だけ真', async () => {
+    const h = await make(two());
+    h.deps().busy?.(true);
+    expect(loading(h)).toBe(true);
+    h.deps().busy?.(false);
+    expect(loading(h)).toBe(false);
+  });
+
+  it('UT-2051 c. 別の要約を開くと 0 に戻り、古い応答で負にならない', async () => {
+    const h = await make(summaryOf([ds(0, { hasMap: true })]));
+    const old = h.reqs.find((r) => r.op === 'mapAssets')!;
+    h.summary.set(two());
+    await h.tick();
+    expect(loading(h)).toBe(false);
+    old.resolve(null);
+    await h.tick();
+    expect(loading(h)).toBe(false);
+  });
+});

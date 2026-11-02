@@ -407,7 +407,7 @@ describe('回転の操作', () => {
   describe('UT-1710 羅針盤の testid と辞書の文言がそろう', () => {
     it('UT-1710 testid と文言', () => {
       const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/map-panel.ts'), 'utf8');
-      expect(new Set([...src.matchAll(/data-testid="(map-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-canvas', 'map-compass', 'map-top-view-building']));
+      expect(new Set([...src.matchAll(/data-testid="(map-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-canvas', 'map-compass', 'map-top-view-building', 'map-loading']));
       const ja = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as { map: Record<string, string> };
       expect(ja.map['compass']).toBe('ドラッグで地図を回す。クリックで北を上に戻す');
     });

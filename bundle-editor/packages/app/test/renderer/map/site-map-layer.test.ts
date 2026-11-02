@@ -328,3 +328,54 @@ describe('UT-W342 SiteMapLayer の回し方の枝: 足りないノードのあ�
     expect(calls.slice(1).map((c) => c.floor)).toEqual([0, 2]);
   });
 });
+
+describe('UT-2050 要求の有無が変わったときだけ busy を知らせる', () => {
+  const setup = () => {
+    const events: boolean[] = [];
+    let resolve: (tiles: readonly SiteMapTile[]) => void = () => undefined;
+    let reject: (error: unknown) => void = () => undefined;
+    const layer = new SiteMapLayer({
+      request: () =>
+        new Promise((res, rej) => {
+          resolve = res;
+          reject = rej;
+        }),
+      decode: async () => ({ close: () => undefined }) as unknown as ImageBitmap,
+      isAborted,
+      changed: () => undefined,
+      busy: (busy) => events.push(busy),
+      gaveUp: () => undefined,
+      floorName: String,
+      addWarning: () => undefined,
+    });
+    return { events, layer, resolve: () => resolve([]), reject: () => reject(new Error('x')) };
+  };
+
+  it('UT-2050 a. 要求を出すと true、応答で続きが無ければ false(同じ値は知らせない)', async () => {
+    const h = setup();
+    h.layer.want([{ floor: 0, nodes: [1] }]);
+    h.layer.want([{ floor: 0, nodes: [1] }]);
+    expect(h.events).toEqual([true]);
+    h.resolve();
+    await flush();
+    // 空の応答の後はノードが残るので続きを求める。true のまま。
+    expect(h.events).toEqual([true]);
+    h.layer.clear();
+    expect(h.events).toEqual([true, false]);
+  });
+
+  it('UT-2050 b. 失敗で諦めると false', async () => {
+    const h = setup();
+    h.layer.want([{ floor: 0, nodes: [1] }]);
+    h.reject();
+    await flush();
+    expect(h.events).toEqual([true, false]);
+  });
+
+  it('UT-2050 c. 別の階へ移って取り消しても、新しい要求が続けば true のまま', () => {
+    const h = setup();
+    h.layer.want([{ floor: 0, nodes: [1] }]);
+    h.layer.want([{ floor: 1, nodes: [1] }]);
+    expect(h.events).toEqual([true]);
+  });
+});
