@@ -48,7 +48,7 @@
 
 | 関数 | 約束 |
 |---|---|
-| `floorNames(floors)` | 階名を重複なく、最初に現れた順に返す。階の並びの不変条件(§2.23)により、その名の階の `scs_z_min` の最小の昇順(同じなら階の並びで先の名)になる |
+| `floorNames(floors)` | 階名を重複なく、最初に現れた順に返す。階の並びの不変条件(§2.23)により、その名の階の `scs_z_min` の最小の昇順(同じなら階の並びで先の名)になる。`floorOptions` はこれを逆順にして出す |
 | `floorsNamed(floors, name)` | その名の階の位置の配列(昇順) |
 | `floorRangeOf(floors, positions)` | 位置の階の `zMin` の最小と `zMax` の最大の 1 つの範囲。positions が null か空なら null |
 | `floorLabel(floor)` | 警告の表示名。`building` があれば「建物名 / 階名」、無ければ階名 |

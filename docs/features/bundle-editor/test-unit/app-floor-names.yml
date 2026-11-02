@@ -91,7 +91,7 @@ cases:
     input: |-
       共通の階で、地点は b1(B1)・a2h(A2 で hidden)・a2n(A2 で nvr なし)。a. パノラマ表示 b. 点群表示。c. 階 1F [0, 3)・1F [3, 6) の 2 つ(名前 1 種類)で点群表示 d. 階 1F の 1 つ e. 階が空
     expected: |-
-      1. a の (name, disabled) の列は (null, 偽)・(1F, 偽)・(2F, 真)・('', 真)(1F は B1 の地点だけで選べる)。
+      1. a の (name, disabled) の列は (null, 偽)・('', 真)・(2F, 真)・(1F, 偽)(1F は B1 の地点だけで選べる)。
       2. b は同じ 4 項目でどれも disabled が偽。
       3. c は (null)・(1F) の 2 項目。d・e は空。
 

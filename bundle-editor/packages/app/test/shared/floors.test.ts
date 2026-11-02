@@ -98,8 +98,8 @@ describe('UT-750 選択肢は先頭に全階、続いて階名の順で、パノ
   it('UT-750 a・b', () => {
     const points = [fp('A', [0, 0, 1]), fp('B', [0, 0, 4], { hidden: true }), fp('C', [1, 0, 5], { hasNvr: false }), fp('D', [0, 0, 7])];
     const pairs = (pano: boolean) => floorOptions(NAMED, points, pano).map((o) => [o.name, !o.disabled]);
-    expect(pairs(true)).toEqual([[null, true], ['F1', true], ['F2', false], ['F3', true]]);
-    expect(pairs(false)).toEqual([[null, true], ['F1', true], ['F2', true], ['F3', true]]);
+    expect(pairs(true)).toEqual([[null, true], ['F3', true], ['F2', false], ['F1', true]]);
+    expect(pairs(false)).toEqual([[null, true], ['F3', true], ['F2', true], ['F1', true]]);
   });
 });
 
@@ -171,8 +171,8 @@ describe('UT-1305 floorOptions は階が 2 つ以上のとき全階と階名ご�
   const points = [at('b1', 1), at('a2h', 2, [0, 0, 0], { hidden: true }), at('a2n', 2, [0, 0, 0], { hasNvr: false })];
   const pairs = (floors: readonly { name: string }[], pano: boolean) => floorOptions(floors, points, pano).map((o) => [o.name, o.disabled]);
   it('UT-1305 a・b', () => {
-    expect(pairs(COMMON, true)).toEqual([[null, false], ['1F', false], ['2F', true], ['', true]]);
-    expect(pairs(COMMON, false)).toEqual([[null, false], ['1F', false], ['2F', false], ['', false]]);
+    expect(pairs(COMMON, true)).toEqual([[null, false], ['', true], ['2F', true], ['1F', false]]);
+    expect(pairs(COMMON, false)).toEqual([[null, false], ['', false], ['2F', false], ['1F', false]]);
   });
   it('UT-1305 c〜e', () => {
     expect(pairs(nameList('1F', '1F'), false)).toEqual([[null, false], ['1F', false]]);

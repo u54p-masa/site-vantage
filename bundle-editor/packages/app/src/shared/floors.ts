@@ -148,13 +148,13 @@ export interface FloorOption {
 }
 
 /**
- * 選択肢: 階が 2 つ以上のときだけ、先頭に全階、続いて floorNames の順。パノラマ表示の間は、移れる地点(isMarkerPoint)を
+ * 選択肢: 階が 2 つ以上のときだけ、先頭に全階、続いて floorNames の逆順(階は低い順に並ぶので、一番低い床の高い階名が先)。パノラマ表示の間は、移れる地点(isMarkerPoint)を
  * 持つ階の名前のどれでもない名前を選べなくする。
  */
 export function floorOptions(floors: readonly NamedFloor[], panoramas: readonly FloorPoint[], pano: boolean): FloorOption[] {
   if (floors.length < 2) return [];
   const movable = new Set(panoramas.filter(isMarkerPoint).flatMap((p) => (p.floor === null ? [] : [floors[p.floor]?.name])));
-  return [{ name: null, disabled: false }, ...floorNames(floors).map((name) => ({ name, disabled: pano && !movable.has(name) }))];
+  return [{ name: null, disabled: false }, ...floorNames(floors).reverse().map((name) => ({ name, disabled: pano && !movable.has(name) }))];
 }
 
 /** positions の階の移れる地点のうち、from から水平の距離が最小のもの(同じなら一覧の順で先)。無ければ null。 */
