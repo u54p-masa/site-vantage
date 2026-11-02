@@ -11,6 +11,8 @@ packages/app/scripts/
   package/fetch.ts           取得と照合(SHASUMS256・キャッシュ)、Node・Electron の zip の中のファイルの取り出しと sha256(§4.30)
   package/stage.ts           作業フォルダへの配置(アプリ・CLI・core・本番の依存・Node)、出自の記録の作成(createBuildInfo)、子プロセスの口 RunLike
   package/builder-config.ts  electron-builder の設定を返す純粋な関数(§3.18)
+  package/launcher.ts        書庫・版の識別・makensis の引数と呼び出し(§3.18.1)
+  package/launcher.nsi       外側の exe の NSIS スクリプト(§5.28.1)
   package/verify.ts          出力の確かめ(PE ヘッダ・ELF/Mach-O の混入・依存の集合・大きさ・出自の記録)
 packages/app/src/
   shared/build-info.ts       出自の記録のファイル名・形・読み取り(parseBuildInfo。スクリプトとメインが共有)
@@ -38,14 +40,14 @@ bundle-editor/.gitignore     release/ と .package/ を足す
 - electron-builder は npm の依存なので §1.2 の規則(公開から 2 週間以上の確定版を完全一致)に従う。27 系は alpha なので 26 系を使う。
 - Node は npm の依存ではなく、利用者の PC で動く実行ファイルなので、22 系 LTS の最新のパッチ版を採る(22.23.4 はセキュリティ修正の版)。上げるときは定数を変えて組み立て直す(取得物のキャッシュは版ごとのフォルダなので混ざらない)。
 - `7zip-bin` の `7za` は実行の権限なしで入ることがあるので、入口は使う前に権限を 755 に付け直す(electron-builder も自分の 7za に同じことをしている)。
-- `7zip-bin` は確かめのためだけに持つ。electron-builder 26 は自分の 7za を道具のキャッシュへ取るが、その置き場は electron-builder の内部なので頼らない。書庫を作る道具と確かめる道具を分ける意味もある。devcontainer には `7z` が無い。
+- `7zip-bin` は確かめのためだけに持つ。electron-builder 26 は自分の 7za を道具のキャッシュへ取るが、その置き場は electron-builder の内部なので頼らない。書庫を作る道具と確かめる道具を分ける意味もある。書庫と exe を作る道具(`archive`・`makensis`)は、`electron-builder` から `app-builder-lib` を解決して、その内部の口(`out/targets/archive.js`・`out/toolsets/windows.js`)で取る。版を完全一致で固定しているので内部の口でも動かない。devcontainer には `7z` が無い。
 - Electron の版は 2 か所に持たない。スクリプトは `packages/app/package.json` の `devDependencies.electron` を読み、完全一致の版(`^`・`~` の無い `x.y.z`)でなければ止める。
 
 ## 2. データ詳細設計(配布物)
 
 ### 2.13. 配布物の中身の置き場
 
-exe を展開した一時フォルダ(electron-builder の `win-unpacked` と同じ中身)の置き場。`resources/` は Electron の `process.resourcesPath`。
+exe の展開先(electron-builder の `win-unpacked` と同じ中身。§3.18.1 の印を除く)の置き場。`resources/` は Electron の `process.resourcesPath`。
 
 | パス | 中身 | 作り方 |
 |---|---|---|
@@ -87,8 +89,8 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | Node の取得物 | `.package/cache/node/v22.23.4/`(`SHASUMS256.txt`・`node-v22.23.4-win-x64.zip`) | 同上 |
 | electron-builder の道具(NSIS など) | `.package/cache/electron-builder/`(`ELECTRON_BUILDER_CACHE`) | 同上 |
 | 作業フォルダ | `.package/work/`(`app/`・`resources/`・`deps/`・`out/`・`check/`) | 毎回の始めと終わり(成否を問わない)。`--keep-work` のときだけ終わりに残す |
-| 展開済みフォルダ | `.package/work/out/win-unpacked/`(electron-builder が書庫に詰める前の中身) | 作業フォルダと同じ |
-| exe に詰めた書庫 | `.package/work/check/bundle-editor-<版>-x64.nsis.7z`(electron-builder が作って exe に詰めた 7z の写し) | 作業フォルダと同じ |
+| 展開済みフォルダ | `.package/work/out/win-unpacked/`(electron-builder の dir の出力で、書庫に詰める前の中身) | 作業フォルダと同じ |
+| exe に詰めた書庫 | `.package/work/check/bundle-editor-<版>-x64.nsis.7z`(`packArchive` が作って makensis が exe に詰める 7z そのもの) | 作業フォルダと同じ |
 | 出力 | `release/bundle-editor-<版>-win-x64.exe` | 同じ名前があれば確かめを通った新しいもので置き換える |
 
 - `bundle-editor/.gitignore` に `release/` と `.package/` を足す。
@@ -115,7 +117,7 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 
 | 項目 | 値 | 理由 |
 |---|---|---|
-| 対象 | `win` の `portable`・`x64` だけ | 機能設計 §1.6.1 |
+| 対象 | `win` の `dir`・`x64` だけ | 展開済みフォルダまでを作らせる。portable はテンプレート `portable.nsi` の読み先が固定で、起動のたびに展開する形を変えられない。外側の exe は §3.18.1 |
 | `projectDir` / `directories.app` | `.package/work/app/` | 組み立て用の `package.json` を使い、ワークスペースの依存を集めさせない |
 | `directories.output` | `.package/work/out/` | 確かめを通る前に `release/` へ出さない |
 | `asar` | false | Electron の外の Node から CLI・core を読むので、アプリも同じくフォルダで置く(機能設計 §1.6.2) |
@@ -125,16 +127,38 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | `electronVersion` / `electronDist` | Electron の版 / `.package/cache/electron/v<版>/`(照合した zip の在るフォルダ) | electron-builder に Electron を取りに行かせない |
 | `npmRebuild`・`nodeGypRebuild`・`buildDependenciesFromSource` | false | ネイティブの依存を Linux で作り直させない(Windows 用は §5.28 の 3 で得る) |
 | `executableName`・`productName` | `bundle-editor` | 中の exe の名前(機能設計 §1.6.2) |
-| `portable.artifactName` | `bundle-editor-${version}-win-x64.${ext}` | 機能設計 §1.6.1 |
-| `portable.splashImage` | `packages/app/scripts/package/splash.bmp` | 展開の間に出す画像(機能設計 §1.6.1)。NSIS の BgImage が読む 24 ビットの BMP で、`bundle-editor/tools/make_splash.py` で作ってコミットする |
 | `publish` | null | 公開しない |
 | `electronFuses` | 設定しない | 設定すると electron-builder が exe の fuse を書き換える。`bundle-editor.exe` を公式の `electron.exe` と名前以外バイト一致に保つ |
 | `afterPack`・`afterSign`・`electronLanguages` | 設定しない | 展開済みフォルダを Electron の zip と書いた置き場のままにする |
-| `artifactBuildCompleted` | exe ができた時点で、`directories.output` の `*-x64.nsis.7z`(ちょうど 1 つ)を `.package/work/check/` へ写す | electron-builder は exe に詰めた書庫を組み立ての終わりに消すので、消える前に写して確かめに使う(§5.28 の 6) |
 
 - 呼ぶ前の環境変数は `builder-config.ts` の純粋な関数 `builderEnv`(今の環境変数とキャッシュの根を受け、新しい組を返す)で組む: `ELECTRON_BUILDER_CACHE` と `ELECTRON_CACHE` を `.package/cache/` の下(§2.15)へ向け、`CSC_IDENTITY_AUTO_DISCOVERY=false` にし、`CSC_LINK`・`WIN_CSC_LINK`・`CSC_KEY_PASSWORD`・`WIN_CSC_KEY_PASSWORD` を外す(手元の署名の設定で署名を試みないため)。受けた環境変数の組は書き換えない。
-- exe のアイコン・版の情報は electron-builder と Electron の既定のまま(機能設計 §1.6.1)。外側の exe は NSIS の stub(x86)で、x64 の Windows でそのまま動く。
-- 圧縮は既定(`normal`)のまま。このとき electron-builder は中身を 7z の書庫にし、NSIS は書庫を圧縮し直さずに(`SetCompress off`)exe へ詰める。exe の中に書庫がバイト列のまま在ることを §5.28 の 6 が前提にする。
+- 中の `bundle-editor.exe` のアイコン・版の情報は Electron の既定のまま(機能設計 §1.6.1)。
+
+#### 3.18.1. 外側の exe
+
+`launcher.ts` と `launcher.nsi` が受け持つ。
+
+| 項目 | 値 | 理由 |
+|---|---|---|
+| 書庫 | `archive('7z', <check の書庫>, <win-unpacked>, { withoutDir: true, compression: 'normal', installTimeDecodable: true })` | `installTimeDecodable` は必須。これが無いと 7za が exe・DLL に BCJ2 をかけ、NSIS 側の Nsis7z がそれを黙って飛ばして exe・DLL が展開されない |
+| makensis | `getMakeNsisPath()` が返すパスと環境変数(`NSISDIR`) | 道具のキャッシュは §2.15 のまま |
+| makensis の引数 | `-WX -INPUTCHARSET UTF8`、§5.28.1 の定義の `-D`、`-X!addplugindir /x86-unicode <getNsisPluginsPath()>/x86-unicode`、`launcher.nsi` | 警告を誤りとして止める。Nsis7z・StdUtils のプラグインは electron-builder の道具から取る |
+| 版の識別 `APP_ID` | 書庫の sha256 の先頭 16 桁(`launcherId`) | コミットでは未コミットの変更を含む組み立てを見分けられない。組み立て直すと書庫の時刻で変わるが、展開し直すだけで害は無い |
+| `APP_FILE_COUNT`・`APP_BYTES` | 展開済みフォルダのファイルの数と大きさの合計(`payloadStats`) | Nsis7z は失敗を返さないので、展開の後に同じ値と比べる |
+| 圧縮 | `SetCompressor zlib`・書庫だけ `SetCompress off` | 書庫を圧縮し直さない。exe の中に書庫がバイト列のまま在ることを §5.28 の 6 が前提にする |
+| `CRCCheck off` | | 起動のたびに exe 全体を読むのを避ける |
+| `SPLASH_IMAGE` | `packages/app/scripts/package/splash.bmp` | 展開の間に出す画像(機能設計 §1.6.1)。NSIS の BgImage が読む 24 ビットの BMP で、`bundle-editor/tools/make_splash.py` で作ってコミットする |
+| 版の情報 | `ProductName`・`ProductVersion`・`FileDescription`・`FileVersion`・`LegalCopyright` と `VIProductVersion`(`version4`) | makensis は `-WX` のとき標準のキーが欠けると止まる。外側の exe は NSIS の stub(x86)で、x64 の Windows でそのまま動く |
+
+展開先の置き場(`%LOCALAPPDATA%\bundle-editor\` の下。アプリの作業領域とは別で、アプリはここへ書かない):
+
+| 名前 | 中身 | 消す時 |
+|---|---|---|
+| `app-<APP_ID>/` | §2.13 の中身と印 `.extracted`(中身は `APP_ID`)。`.extracted` と `bundle-editor.exe` の両方が在るものを展開済みとする | 別の版の起動のときに、改名できれば消す |
+| `tmp-<pid>/` | 展開の途中。`.lock`(展開の間ずっと開いている)と書庫の写し `.payload.7z`。終わると `app-<APP_ID>` へ改名する | 起動のときに、改名できれば消す(落ちた起動の残り) |
+| `del-<pid>-<n>/` | 消すために改名したもの | 起動のときに消す |
+
+- Windows では、中のファイルを開いている(`.lock`・実行中の exe)か cwd にしているフォルダは改名できない。掃除は必ず改名を先に試し、失敗したら中身に触らない。`RMDir /r` を直接かけると、実行中のアプリの開いていないファイル(`resources/` の JS など)だけが消えて壊れる。
 
 ### 3.19. 版の表示の口と辞書に足すもの
 
@@ -169,6 +193,9 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | `stage.ts` の `RunLike` | 子プロセスの口(コマンド・引数・cwd を受け、終了コードと標準出力を返す)。npm・git・7za を同じ口で流し、試験で差し替える |
 | `fetch.ts` の `extractZipEntries`・`zipEntrySha256` | zip の中の指名したファイルを取り出す・中のファイルの sha256 をストリームで取る(Node の zip の `node.exe`・`LICENSE`、Electron の zip の `electron.exe`) |
 | `builder-config.ts` の `builderConfig` | §3.18 の設定を返す(パスと版を引数で受ける) |
+| `launcher.ts` の `packArchive` | 展開済みフォルダを check/ の書庫にする(書庫を作る口は引数で受ける)。書庫ができなければ止める |
+| `launcher.ts` の `launcherId`・`payloadStats` | §3.18.1 の版の識別と、ファイルの数・大きさの合計 |
+| `launcher.ts` の `makensisArgs`・`buildLauncher`・`version4` | §3.18.1 の引数を作り、makensis を `RunLike` で流す。0 以外・exe が無ければ止める。`version4` は版を 4 つの数にそろえる |
 | `verify.ts` の `readPeMachine` | 先頭の `MZ`・`e_lfanew` の先の `PE\0\0`・machine を読み、`x64`(0x8664)・`x86`(0x14c)・`arm64`(0xaa64)・`other` か、PE でなければ null |
 | `verify.ts` の `nativeKind` | 先頭のバイトで ELF(`7F 45 4C 46`)・Mach-O(32/64 の両エンディアンと fat)を見分ける |
 | `verify.ts` の `expectedPackages` | `package-lock.json` の `packages` から、CLI の `dependencies` を起点に `dependencies` と `optionalDependencies` を辿った本番の依存の集合を求める(`dev` の項目は除く。`os`・`cpu` を持つ項目は win32・x64 に合うものだけ。workspace のリンクは先の `packages/core` を辿り、core 自身も集合に含める)。ロックのパスを §2.13 の置き場のパスへ写して返す。配置(`stageResources`)と確かめの両方が同じ集合を使う |
@@ -201,7 +228,7 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 2. 作業フォルダを消して作り直す。`node scripts/build.ts --production` を流し(core・CLI・アプリ)、0 以外ならその時点で止める。
 3. Electron と Node の取得物を `ensureVerified` で揃える。Node の zip から `node.exe` と `LICENSE` を取り出し、`node.exe` の sha256 を同じ SHASUMS256 の `win-x64/node.exe` の行とも照合する。
 4. `stageApp`・`installWinDeps`・`stageResources`(`package-lock.json` から求めた `expectedPackages` の集合を渡す)で作業フォルダに置き、写さなかったパッケージの名前を出す。`createBuildInfo` で作った出自の記録を書く。
-5. `builderConfig` の設定と `builderEnv` の環境変数(§3.18)で electron-builder の `build` を呼ぶ。
+5. `builderConfig` の設定と `builderEnv` の環境変数(§3.18)で electron-builder の `build` を呼んで展開済みフォルダを作り、`packArchive`・`launcherId`・`payloadStats`・`buildLauncher`(§3.18.1)で外側の exe を作る。
 6. 確かめる(外れた項目を全部集める):
    - 外側の exe: 在り、PE(machine は x86 か x64)で、大きさが上限以下。
    - `win-unpacked/bundle-editor.exe`: PE の x64 で、照合した Electron の zip の `electron.exe` とバイト一致(版の確かめと、書き換えをしていないことの確かめを兼ねる)。
@@ -215,7 +242,27 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 8. 成否を問わず、終わりに作業フォルダを消す(`--keep-work` を除く)。取得物のキャッシュは消さない。
 
 - 中断(Ctrl+C)でも 8 を通す。electron-builder の途中で止めたときの `.package/work/out/` も作業フォルダごと消える。
-- 外側の exe(NSIS)そのものは開かない(devcontainer に NSIS の書庫を開ける道具が無い)。代わりに、exe に詰めた 7z の書庫の写しが exe にバイト列のまま含まれることと、その書庫の中身が展開済みフォルダと一致することで、中身を展開済みフォルダで確かめてよいことを示す。展開した後に起こせることは Windows の実機で見る(機能設計 §1.6.5)。
+- 外側の exe(NSIS)そのものは開かない(devcontainer に NSIS の書庫を開ける道具が無い)。代わりに、exe に詰めた 7z の書庫が exe にバイト列のまま含まれることと、その書庫の中身が展開済みフォルダと一致することで、中身を展開済みフォルダで確かめてよいことを示す。展開した後に起こせることは Windows の実機で見る(機能設計 §1.6.5)。
+
+#### 5.28.1. 外側の exe の起動の流れ
+
+`launcher.nsi` の流れ。`-D` で受ける定義は `APP_ID`・`APP_VERSION`・`APP_VERSION4`・`APP_ARCHIVE`・`APP_FILE_COUNT`・`APP_BYTES`・`SPLASH_IMAGE`・`OUT_FILE`・`STDUTILS_NSH`。
+
+1. `.onInit`: 64 ビットでなければ知らせて終了コード 1。`$INSTDIR` を `$LOCALAPPDATA\bundle-editor\app-<APP_ID>` にする。展開済み(§3.18.1)なら `SetSilent silent` にする。silent では `.onGUIInit` が呼ばれないので、窓も画像も出ない。
+2. `.onGUIInit`(展開するときだけ): `splash.bmp` を `BgImage` で出す。セクションの頭で本体の窓を隠す。
+3. 展開済みでなければ展開する:
+   1. `$INSTDIR` が印なしで在れば(手で消しかけたものなど)改名してどける。
+   2. `tmp-<pid>` を消して作り、`.lock` を開いたままにする。別の起動の掃除の改名はこれで失敗する。cwd も `tmp-<pid>` になる。
+   3. 書庫を `.payload.7z` として書き出し(`SetOverwrite try`)、`Nsis7z::Extract` で展開し、`.payload.7z` を消す。書き出せなければ失敗へ。
+   4. `GetSize` でファイルの数(`.lock` の分で `APP_FILE_COUNT` + 1)と大きさの合計(`APP_BYTES`)を比べる。違えば失敗へ。
+   5. 印 `.extracted` を書き、`.lock` を閉じて消し、cwd を `$EXEDIR` へ戻し、`tmp-<pid>` を `$INSTDIR` へ改名する。
+   6. 改名が失敗したとき: 別の起動が先に終えていれば(`$INSTDIR` が展開済み)、自分の分を消してそれを使う。そうでなければ 500 ミリ秒あけて 20 回までやり直す(ウイルス対策が新しいファイルを掴んでいる間は失敗する)。それでもだめなら `tmp-<pid>` からそのまま起こす(次の起動の掃除が消す)。
+   7. 失敗: 画像を消し、`tmp-<pid>` を消し、ディスクの空きを確かめる知らせを出して終了コード 1。
+4. 掃除: `%LOCALAPPDATA%\bundle-editor\` の直下のフォルダのうち、`$INSTDIR` 以外の `app-*`・`tmp-*` を `del-<pid>-<n>` へ改名できたら消し、`del-*` は消す。改名できないものは黙って飛ばす。ほかの名前には触らない。
+5. 環境変数 `PORTABLE_EXECUTABLE_DIR`・`PORTABLE_EXECUTABLE_FILE`・`PORTABLE_EXECUTABLE_APP_FILENAME` を electron-builder の portable と同じ値で立てる(アプリは今は読まないが、形を変えない)。`StdUtils.GetAllParameters` で引数をそのまま取る。画像を消す。
+6. cwd を `$INSTDIR` にして `"$INSTDIR\bundle-editor.exe" <引数>` を `ExecWait` で起こす(パスの空白のため引用符で囲む)。起こせなければ知らせて終了コード 1。終わったら、その終了コードで終わる。展開先は消さない。
+
+- 違う版を 2 つ同時に起こすと、片方の掃除が、もう片方の改名の直後で起こす前の `app-*` をどけることがある。そのときは 6 が失敗の知らせを出し、起こし直せば動く(まれなので閉じない)。
 
 ### 5.29. 単体試験の観点(配布物)
 
@@ -227,7 +274,9 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | `readPeMachine`・`nativeKind` | 合成したヘッダのバイト列 | x64・x86・arm64・`PE\0\0` の無いもの・短すぎるもの、ELF・Mach-O の各 magic |
 | `expectedPackages` | 合成した `package-lock.json` | os・cpu の絞り込み、`dev` の除外、入れ子の置き場、workspace のリンクの先の依存、置き場のパスの写し方 |
 | `verifyUnpacked`・`verifyArtifact` | 一時フォルダに合成した `win-unpacked` の木 | 正しい木で外れ 0、項目ごとに 1 つ壊した木でその項目だけが外れる(Linux 用 sharp の混入・ELF の混入・依存の過不足・`node.exe` の sha256 違い・`bundle-editor.exe` の不一致・大きさの超過・書庫の写しが無い / exe に含まれない / 中身が展開済みフォルダと違う・出自の記録の不一致) |
-| `builderConfig` | なし(純粋な関数) | §3.18 の要点の値(`asar`・`signAndEditExecutable`・`electronFuses` の無いこと・対象・`electronDist`・`extraResources` の対応・`artifactName`)、`artifactBuildCompleted` が書庫を写すこと(一時フォルダで) |
+| `builderConfig` | なし(純粋な関数) | §3.18 の要点の値(`asar`・`signAndEditExecutable`・`electronFuses` の無いこと・対象・`electronDist`・`extraResources` の対応) |
+| `packArchive`・`launcherId`・`payloadStats`・`makensisArgs`・`buildLauncher`・`version4` | 書庫を作る口と `RunLike` の偽物、一時フォルダ | 書庫の指定(`installTimeDecodable`)、書庫ができないときに止める、版の識別、数と大きさ、引数の完全一致、`launcher.nsi` が参照する定義と渡す定義の集合の一致、makensis の失敗で止める |
+| `launcher.nsi` | なし(スクリプトの原文を読む) | §5.28.1 の順と、展開先・印・`.lock`・改名を先にする掃除・環境変数・引数・終了コード。スクリプトの実行は devcontainer で流せないので Windows の実機で見る(FT-124・FT-222) |
 | `builderEnv` | なし(純粋な関数) | 2 つのキャッシュの向き先、`CSC_IDENTITY_AUTO_DISCOVERY=false`、署名の 4 つの環境変数を外すこと、ほかの環境変数を残すこと、受けた組を書き換えないこと |
 | `parsePackageOptions` | 引数の列と環境変数の組 | `--keep-work`、知らない引数で止める、上限の既定・整数でない・0 以下で止める、MiB からバイト数への換算 |
 | `createBuildInfo` | git の `RunLike` と時計の偽物 | 8 つのキーの値、git の cwd と引数、汚れの真偽、git が起こせない・0 以外・コミットの形の誤りで止める |

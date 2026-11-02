@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_NODE_VERSION, PackageError, electronArtifact, ensureVerified, extractZipEntries, nodeArtifact, readElectronVersion, type FetchLike } from './package/fetch.ts';
 import { builderConfig, builderEnv } from './package/builder-config.ts';
+import { buildLauncher, exeName, launcherId, packArchive, payloadStats, type ArchiveLike } from './package/launcher.ts';
 import { parsePackageOptions } from './package/options.ts';
 import { createBuildInfo, installWinDeps, stageApp, stageResources, workPaths, type RunLike } from './package/stage.ts';
 import { expectedPackages, verifyArtifact, verifyUnpacked, type Problem } from './package/verify.ts';
@@ -89,20 +90,46 @@ async function main(): Promise<void> {
   console.log(`写さなかった依存(本番の依存に無い): ${skipped.length === 0 ? 'なし' : skipped.join(', ')}`);
 
   // 5. electron-builder で組み立てる(環境変数は呼ぶ前に決める)。
-  step('組み立て(electron-builder の portable)');
+  step('組み立て(electron-builder の dir・書庫・makensis)');
   const env = builderEnv(process.env, cacheRoot);
   for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
   Object.assign(process.env, env);
   const { build, Platform, Arch } = await import('electron-builder');
-  const { projectDir, ...config } = builderConfig({ work, electronVersion, electronDist: electronA.dir, splashImage: join(appRoot, 'scripts', 'package', 'splash.bmp') });
-  const artifacts = await build({ targets: Platform.WINDOWS.createTarget('portable', Arch.x64), projectDir, config });
-  const exe = artifacts.find((a) => a.endsWith('.exe'));
-  if (exe === undefined) throw new PackageError(`electron-builder が exe を出しませんでした: ${artifacts.join(', ')}`);
+  const { projectDir, ...config } = builderConfig({ work, electronVersion, electronDist: electronA.dir });
+  await build({ targets: Platform.WINDOWS.createTarget('dir', Arch.x64), projectDir, config });
+  const paths = workPaths(work);
+  const unpacked = join(paths.out, 'win-unpacked');
+  // electron-builder の内部の口を使う(版は完全一致で固定。道具のキャッシュも §2.15 のまま)。
+  const builderRequire = createRequire(createRequire(import.meta.url).resolve('electron-builder'));
+  const { archive } = builderRequire('app-builder-lib/out/targets/archive.js') as { archive: ArchiveLike };
+  const nsisTools = builderRequire('app-builder-lib/out/toolsets/windows.js') as {
+    getMakeNsisPath: () => Promise<{ path: string; env?: Record<string, string> }>;
+    getNsisPluginsPath: () => Promise<string>;
+  };
+  const archivePath = await packArchive(archive, unpacked, paths.check, version);
+  const makensis = await nsisTools.getMakeNsisPath();
+  Object.assign(process.env, makensis.env ?? {});
+  const templates = join(builderRequire.resolve('app-builder-lib/package.json'), '..', 'templates', 'nsis', 'include');
+  const exe = join(paths.out, exeName(version));
+  await buildLauncher(
+    makensis.path,
+    {
+      script: join(appRoot, 'scripts', 'package', 'launcher.nsi'),
+      id: await launcherId(archivePath),
+      version,
+      archive: archivePath,
+      stats: payloadStats(unpacked),
+      splashImage: join(appRoot, 'scripts', 'package', 'splash.bmp'),
+      outFile: exe,
+      stdUtilsNsh: join(templates, 'StdUtils.nsh'),
+      pluginsDir: await nsisTools.getNsisPluginsPath(),
+    },
+    run,
+    work,
+  );
 
   // 6. 確かめる(外れた項目を全部集める)。
   step('確かめ');
-  const paths = workPaths(work);
-  const unpacked = join(paths.out, 'win-unpacked');
   const sevenZip = (createRequire(import.meta.url)('7zip-bin') as { path7za: string }).path7za;
   // 7zip-bin は実行の権限を付けずに入ることがある(electron-builder も使う前に付け直す)。
   chmodSync(sevenZip, 0o755);
@@ -117,7 +144,7 @@ async function main(): Promise<void> {
 
   // 7. release/ へ置く。
   mkdirSync(release, { recursive: true });
-  const dest = join(release, `bundle-editor-${version}-win-x64.exe`);
+  const dest = join(release, exeName(version));
   renameSync(exe, dest);
   const size = statSync(dest).size;
   console.log(`出力: ${dest}`);

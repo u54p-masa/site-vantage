@@ -78,7 +78,7 @@ npm run package:win                 # release/bundle-editor-<版>-win-x64.exe �
 npm run package:win -- --keep-work  # 作業フォルダ .package/work/ を残す(中身を調べるとき)
 ```
 
-- 1 コマンドで、本番のビルド → 公式の Electron(win32-x64)と Node(win-x64)の zip の取得と SHASUMS256 での照合 → Windows x64 向けの本番の依存(Windows 用の sharp を含む)の導入 → electron-builder の portable での組み立て → 出力の確かめ、まで流す。Windows の PC も wine も要らない。
+- 1 コマンドで、本番のビルド → 公式の Electron(win32-x64)と Node(win-x64)の zip の取得と SHASUMS256 での照合 → Windows x64 向けの本番の依存(Windows 用の sharp を含む)の導入 → electron-builder の dir での展開済みフォルダの組み立てと makensis での exe 化 → 出力の確かめ、まで流す。Windows の PC も wine も要らない。
 - ネットワークに出るのは取得(初回)と `npm ci` と electron-builder の道具(NSIS)の初回の取得だけ。取得物は `.package/cache/` に版ごとに残し、次からは照合し直して使う。キャッシュの照合が合わないときは取り直さずに止まるので、案内されたファイル(か版のフォルダ)を消してから流し直す。
 - 確かめ(exe と `node.exe` が Windows x64 の実行形式であること、sharp が Windows x64 用だけであること、Linux・macOS の実行形式が混ざっていないこと、依存の集合、exe に詰めた書庫と展開済みの中身の一致、出自の記録、大きさ)が 1 つでも外れたら、外れた項目を全部並べて止まり、`release/` は変えない。
 - exe の大きさの上限は既定 250 MiB。環境変数 `BUNDLE_EDITOR_PACKAGE_MAX_MB` で変えられる。
@@ -90,6 +90,6 @@ npm run package:win -- --keep-work  # 作業フォルダ .package/work/ を残�
 
 1. `bundle-editor-<版>-win-x64.exe` を好きな場所に置いて、ダブルクリックで起こす。インストールは要らない。
 2. 初めて起こしたとき、コード署名をしていないため SmartScreen の「Windows によって PC が保護されました」が出ることがある。その画面の「詳細情報」を押し、出てきた「実行」を押せば起動できる。
-3. 起こすたびに exe が中身を一時フォルダ(`%TEMP%` の下)へ展開してから起動するので、起動に数秒〜十数秒かかる。アプリを閉じると一時フォルダは消える(強制終了したときは残ることがある)。
+3. その版を初めて起こすときだけ、exe が中身を `%LOCALAPPDATA%\bundle-editor` の下へ展開するので、起動に数秒〜十数秒かかる。同じ版の 2 回目以降は展開せずにすぐ起動する。展開先は残り、新しい版を起こしたときに古い版の分は消える。使わなくなったら `%LOCALAPPDATA%\bundle-editor` をフォルダごと消してよい。
 - bundle を開く前の画面の「bundle を開いてください」の下に、版・作ったコミットの先頭 7 桁・作った日が出る。問い合わせのときはこれを添える。
 - 同梱の Node を使うので、PC に Node を入れる必要はない(入っていても使わない。環境変数 `BUNDLE_EDITOR_NODE` を指定したときだけそちらを使う)。同梱の Node が使えないと知らせが出たら、配布物の exe を置き直してアプリを起動し直す。

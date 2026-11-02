@@ -83,7 +83,7 @@ cases:
     expected:
       - "最初の画面に「bundle を開いてください」と、控えた版・コミットの短縮形・作った日が出る。"
       - "両サンプルで、Node.js が要る旨の知らせが出ず、閲覧・編集の操作ができ、重ね表示・写るパノラマ N・プレビューのぼかしが出て、書き出しが終わった表示になり、書き出した bundle の P にぼかしが見える。"
-      - "export の node.exe の実行ファイルが、exe の展開先(%TEMP% の下)の resources\\node\\node.exe。"
+      - "export の node.exe の実行ファイルが、exe の展開先(%LOCALAPPDATA%\\bundle-editor\\app-<16 桁> の下)の resources\\node\\node.exe。"
       - "返してもらった両サンプルのレポートの、変えたパノラマ・タイル・ノードの一覧が Rc と一致し、VA の N がレポートで VA が変えたパノラマの数と一致する。"
     cleanup: "devcontainer の作業フォルダ temp/bundle-editor-st/ST-53/ をフォルダごと消す。利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
 
@@ -103,23 +103,23 @@ cases:
       - "ELF と Mach-O のファイルが 0 件。"
       - "@img の下の sharp- で始まるパッケージが sharp-win32-x64 だけで(ネイティブを持たない @img/colour などはあってよい。sharp-linux*・sharp-libvips-linux*・sharp-darwin*・sharp-wasm32 などが無い)、その中に sharp-win32-x64.node と libvips の DLL がある。"
       - "sharp と @img/sharp-win32-x64 が、本番の依存の置き場 X/resources/node_modules/(X/resources/cli/dist/main.js から Node の解決で届く)にある。"
-      - ".node・.dll・.exe のファイルがどれも PE で、Machine が 0x8664。例外は electron-builder が NSIS のために置く X/resources/elevate.exe だけで、これは 0x14c(x86)でよい(0x8664 でないファイルの集合が {resources/elevate.exe} と完全一致)。"
+      - ".node・.dll・.exe のファイルがどれも PE で、Machine が 0x8664(0x8664 でないファイルの集合が空)。X/resources/elevate.exe が無い。"
     cleanup: "自分で組み立てた場合は git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-54/ をフォルダごと消す。ST-51 のものを使った場合は何もしない。"
 
   # ── 性能(category: performance)──
   - id: ST-P18
     category: performance
-    title: Windows の実機で exe を起こしてから最初の画面が出るまでの時間
+    title: Windows の実機で exe を起こしてから最初の画面が出るまでの時間(初回と 2 回目以降)
     origin: agent
     status: active
     priority: normal
     req_ref: "requirements.md §4 可用性・運用(配布物), REQ-36"
     precondition: "実施環境: Windows の実機(利用者。冒頭の Windows の実機の項)。ST-O16 を済ませ、SmartScreen の警告が出ない状態の exe を使う。"
     steps:
-      - "利用者に画面を録画しながら exe をダブルクリックしてもらい、録画のコマで、ダブルクリックから最初の画面(「bundle を開いてください」)が出るまでを計る。"
-      - "アプリを閉じ、タスクマネージャーで bundle-editor.exe が無くなってから 10 秒待って次を行う。これを 5 回行う。"
+      - "利用者に Remove-Item -Recurse -Force $env:LOCALAPPDATA\\bundle-editor で展開先を消してもらう。画面を録画しながら exe をダブルクリックしてもらい、録画のコマで、ダブルクリックから最初の画面(「bundle を開いてください」)が出るまでを計る(初回)。"
+      - "アプリを閉じ、タスクマネージャーで bundle-editor.exe が無くなってから 10 秒待ち、同じくダブルクリックから最初の画面までを計る(2 回目以降)。これを 5 回行う。"
       - "返してもらうもの: 録画、PC の CPU・メモリ・ストレージの種類、Windows サンドボックスで行ったかどうか。"
-    target: "5 回とも 20 秒以内(要件 §4 の「数秒〜十数秒」)。各回の値は note に残す。"
+    target: "初回は 20 秒以内(要件 §4 の「数秒〜十数秒」)。2 回目以降は 5 回とも初回より短く、展開の画像が出ない。各回の値は note に残す。"
     cleanup: "利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
 
   # ── セキュリティ(category: security)──
@@ -179,20 +179,20 @@ cases:
 
   - id: ST-O16
     category: other
-    title: Windows の実機で、インストールせずに SmartScreen の案内どおりに起こせ、閉じると展開先が消える
+    title: Windows の実機で、インストールせずに SmartScreen の案内どおりに起こせ、展開先が利用者のフォルダに 1 つだけ残る
     origin: agent
     status: active
     priority: normal
     req_ref: "REQ-36, requirements.md §4 可用性・運用(配布物)"
     precondition: "実施環境: Windows の実機(利用者。冒頭の Windows の実機の項)。exe をブラウザでダウンロードして作業フォルダへ置いてもらう(ダウンロードでない置き方のときは、PowerShell で exe の Zone.Identifier の代替データストリームに [ZoneTransfer] と ZoneId=3 を書いてもらう)。"
     steps:
-      - "利用者に dir $env:TEMP の一覧を取ってもらう。"
+      - "利用者に Remove-Item -Recurse -Force $env:LOCALAPPDATA\\bundle-editor で展開先を消してもらい、dir $env:TEMP の一覧を取ってもらう。"
       - "exe をダブルクリックしてもらう。SmartScreen の「Windows によって PC が保護されました」が出たら撮ってから README の案内どおり「詳細情報」→「実行」を選んでもらう。"
-      - "最初の画面が出たら dir $env:TEMP を取り、増えたフォルダの中に bundle-editor.exe と resources の下の node.exe があるかを見てもらう。"
-      - "ウィンドウを閉じ、タスクマネージャーで bundle-editor.exe が無くなってから 10 秒後に dir $env:TEMP を取ってもらう。"
+      - "最初の画面が出たら dir $env:LOCALAPPDATA\\bundle-editor を取り、できたフォルダの中に bundle-editor.exe と resources の下の node.exe があるかを見てもらう。"
+      - "ウィンドウを閉じ、タスクマネージャーで bundle-editor.exe が無くなってから 10 秒後に dir $env:LOCALAPPDATA\\bundle-editor と dir $env:TEMP を取ってもらう。"
       - "返してもらうもの: スクリーンショットと 3 つの dir。"
     expected:
       - "起動までに管理者の確認(UAC)もインストールの画面も出ない。SmartScreen の警告が出た場合は案内の操作で起動する(出なかった場合はその旨を note に残す)。"
-      - "手順 3 で %TEMP% の下に展開先のフォルダが増え、その中に bundle-editor.exe と node.exe がある。"
-      - "手順 4 で、手順 3 で増えたフォルダが無い。"
+      - "手順 3 で %LOCALAPPDATA%\\bundle-editor の下に app-<16 桁> のフォルダが 1 つあり、その中に bundle-editor.exe と node.exe がある。"
+      - "手順 4 で、app-<16 桁> のフォルダが残り、%TEMP% に bundle-editor.exe を持つフォルダが増えていない。"
     cleanup: "利用者の PC 上の作業フォルダの削除は利用者に依頼する。"

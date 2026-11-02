@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(Windows x64 の配布物: 組み立て・取得物の照合・中身の構成・出自の記録・開く前のビューの版・同梱の Node の見つけ方・Windows の実機での起動と動作。FT-117〜FT-126。機能設計書 §1.5・§1.6・§2.6・§2.27・§4.27)。
+# test-functional.yml の分割パーツ(Windows x64 の配布物: 組み立て・取得物の照合・中身の構成・出自の記録・開く前のビューの版・同梱の Node の見つけ方・Windows の実機での起動と動作。FT-117〜FT-126・FT-180・FT-222。機能設計書 §1.5・§1.6・§2.6・§2.27・§4.27)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 手順 B(組み立て)・手順 U(中身を見る)・実行形式の判定・手順 W(Windows の実機で exe を起こす)は test-functional.md §2.23。
 # 手順 L は §2.11、手順 C・後片付けは §2.16、手順 Q・柱 Vc は §2.17、手順 V は §2.18、書き出しの待ちは §2.20。
@@ -141,20 +141,22 @@ cases:
 
   # ── Windows の実機(利用者が流す)──
   - id: FT-124
-    title: PATH に Node が無い状態で exe 1 本を起こすと、開く前のビューに版・コミットの短縮形・作った日が出て、閉じると展開した一時フォルダが消える
+    title: PATH に Node が無い状態で exe 1 本を起こすと、開く前のビューに版・コミットの短縮形・作った日が出て、閉じても展開先が残り、2 回目は展開せずに起動する
     origin: agent
     status: active
     priority: high
     design_ref: "functional-design.md §1.6.1, §1.6.4, §1.6.5, §2.6"
-    precondition: "devcontainer で手順 B(残す)を行い、U/resources/build-info.json の version・commit・builtAt を控えて bundle-editor/.package/work/ を消す。手順 W の準備を行い(サンプルは要らない)、PC の PowerShell で ([datetimeoffset]'<builtAt>').ToLocalTime().ToString('yyyy-MM-dd') を D として控える。"
+    precondition: "devcontainer で手順 B(残す)を行い、U/resources/build-info.json の version・commit・builtAt を控えて bundle-editor/.package/work/ を消す。手順 W の準備を行い(サンプルは要らない)、展開先を空にする。PC の PowerShell で ([datetimeoffset]'<builtAt>').ToLocalTime().ToString('yyyy-MM-dd') を D として控える。"
     steps:
       - "手順 W で exe を起こす。SmartScreen の画面が出たら「詳細情報」→「実行」を押す。窓が出るまで待つ(上限 120 秒)。"
       - "bundle を開かずにビューの文字を読む。Win32_Process で bundle-editor.exe の ExecutablePath を読み、そのフォルダを E とする。"
-      - "アプリを × で閉じ、30 秒待って E の有無と、Name が bundle-editor.exe のプロセスの有無を見る。"
+      - "アプリを × で閉じ、30 秒待って E の有無と、Name が bundle-editor.exe のプロセスの有無を見る。E の .extracted の更新時刻と E\\resources\\build-info.json の更新時刻を控える。"
+      - "手順 W で exe をもう一度起こし、窓が出るまでの時間を計り、画像「起動の準備をしています…」が出るかを見る。ExecutablePath のフォルダと、控えた 2 つの更新時刻を読み、閉じる。"
     expected:
       - "窓が出て、上のバーと「bundle を開いてください」が出る。"
       - "その下に「v<version> · <commit の先頭 7 桁> · D」が出る。"
-      - "E が作業フォルダの tmp の下にある。手順 3 の後、E が無く、bundle-editor.exe のプロセスが無い。"
+      - "E が $env:LOCALAPPDATA\\bundle-editor\\app-<16 桁の 16 進> で、作業フォルダの tmp の下ではない。手順 3 の後、E が残り、bundle-editor.exe のプロセスが無い。"
+      - "手順 4 で画像が出ず、ExecutablePath のフォルダが E のままで、2 つの更新時刻が控えた値と同じ(展開し直していない)。"
     cleanup: "後片付け(§2.23)。"
     note: "Windows の実機でだけ流す(§2.23 の手順 W)。"
 
@@ -172,7 +174,7 @@ cases:
       - "作業フォルダのファイル一覧を取り、アプリを閉じる。"
     expected:
       - "知らせの行に Node.js の知らせが無い。Vc の効く範囲が「—」でも「数え中」でもない。書き出しとプレビューの切り替えが押せる。"
-      - "node.exe のプロセスが 1 つ以上あり、その ExecutablePath が、bundle-editor.exe のプロセスの ExecutablePath のフォルダ(作業フォルダの tmp の下)の resources\\node\\node.exe で、ParentProcessId が bundle-editor.exe のプロセス。タスクマネージャの「詳細」に node.exe が出る。"
+      - "node.exe のプロセスが 1 つ以上あり、その ExecutablePath が、bundle-editor.exe のプロセスの ExecutablePath のフォルダ($env:LOCALAPPDATA\\bundle-editor\\app-<16 桁> の下)の resources\\node\\node.exe で、ParentProcessId が bundle-editor.exe のプロセス。タスクマネージャの「詳細」に node.exe が出る。"
       - "「プレビューを作成中」が出て消える。書き出しの行が「書き出しました」で始まり、作業フォルダに level-scan_2026-10-29_masked.bundle と level-scan_2026-10-29_masked.report.json が増える。"
     cleanup: "後片付け(§2.23)。"
     note: "Windows の実機でだけ流す(§2.23 の手順 W)。"
@@ -193,16 +195,39 @@ cases:
     cleanup: "後片付け(§2.23)。x はフォルダごと消える。"
     note: "Windows の実機でだけ流す。x は exe の中身と同じ(判定 U)で、パッケージとして起こした判定は Windows でしか作れないため devcontainer では流さない(§2.23)。ソースから起こしたときに同梱を見ないことは単体試験が持つ。"
   - id: FT-180
-    title: 配布物の exe を起こすと、展開の間は画像、続いて起動中の窓が出て、本体の窓が出ると消える
+    title: 配布物の exe を初めて起こすと、展開の間は画像、続いて起動中の窓が出て、本体の窓が出ると消える
     origin: agent
     status: active
     priority: normal
     design_ref: "functional-design.md §1.6.1, detailed-design.md §4.20"
-    precondition: "Windows の PC に配布物の exe を置く。%TEMP% の bundle-editor の展開フォルダが残っていないことを確かめる。"
+    precondition: "Windows の PC に配布物の exe を置く。展開先を空にする(§2.23)。"
     steps:
       - "exe をダブルクリックし、画面を動画で撮るか目で追う。本体の窓が出るまでの表示を記録する。"
-      - "本体の窓が出たら、画面に残っている窓を読む。アプリを閉じ、プロセスと一時フォルダの残りを読む。"
+      - "本体の窓が出たら、画面に残っている窓を読む。アプリを閉じ、プロセスの残りを読む。"
     expected:
       - "クリックのあと(SmartScreen の確認を除く)、「起動の準備をしています…」の画像が画面の中央に出る。画像が消えたあと「起動しています…」の小さな窓が回る印と一緒に出る。画像と小さな窓の間に何も出ない時間は Electron の起動の分だけで、本体の窓までの大半で何かが見えている。"
-      - "本体の窓が出ると画像も小さな窓も残っていない。閉じるとプロセスが残らず、一時フォルダが消える。"
+      - "本体の窓が出ると画像も小さな窓も残っていない。閉じるとプロセスが残らない。"
     note: "Windows の実機でだけ流す。"
+  - id: FT-222
+    title: 展開の途中で止めてもやり直せ、同時に 2 つ起こしても壊れず、別の版の展開先は使用中でなければ消え、引数と終了コードが渡る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.6.1, detailed-design.md §5.28.1"
+    precondition: "手順 B の exe を A とする。手順 B をもう一度流した exe を B とする(書庫の中のファイルの時刻で版の識別が変わる)。A・B を PC の作業フォルダへ写す。手順 W の PowerShell を使う。"
+    steps:
+      - "展開先を空にする。A を起こし、$env:LOCALAPPDATA\\bundle-editor\\tmp-* ができて数秒後に Stop-Process で A を止める。tmp-* と app-* の有無を読む。"
+      - "A を起こし、窓が出たら bundle-editor の下のフォルダの一覧を読み、閉じる。"
+      - "展開先を空にする。A を 1 秒あけて 2 回起こし、窓が出たら bundle-editor の下の一覧を読む。bundle を開かずに閉じる。もう一度 A を起こせることを見て閉じる。"
+      - "A を起こしたまま B を起こす(A の窓は閉じない)。B の窓が出たら一覧を読み、A の窓で操作ができることを見る。両方閉じる。B を起こして一覧を読み、閉じる。"
+      - "PowerShell で Start-Process -Wait -PassThru A -ArgumentList '--no-such-flag','a b' でアプリを起こし、Win32_Process の bundle-editor.exe の CommandLine を読む。閉じて ExitCode を読む。"
+      - "%LOCALAPPDATA% のパスに空白を含むユーザーで手順 2 を行う(作れるときだけ)。"
+    expected:
+      - "手順 1 の後、app-* が無く、tmp-* が残る(止めた起動の残り)。"
+      - "手順 2 で窓が出て、一覧が app-<16 桁> 1 つだけ(tmp-* が消えている)で、その中に .extracted と bundle-editor.exe がある。"
+      - "手順 3 で窓が 1 つ出て(2 つ目は二重起動の防止で閉じる)、一覧の app-* が 1 つで tmp-* が残っても次の起動で消え、もう一度起こせる。"
+      - "手順 4 で A の窓が動き続け、一覧に A の app-* と B の app-* の両方がある。A・B を閉じて B を起こしたあとの一覧が B の app-* 1 つだけ。"
+      - "手順 5 で CommandLine に --no-such-flag と \"a b\" がそのまま在り、ExitCode が 0。"
+      - "手順 6 で窓が出る。"
+    cleanup: "展開先を空にし、後片付け(§2.23)。"
+    note: "Windows の実機でだけ流す。devcontainer に Windows も wine も無いので NSIS スクリプトの実行はここでだけ見る。"

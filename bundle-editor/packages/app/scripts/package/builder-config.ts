@@ -1,9 +1,7 @@
 // electron-builder の設定と、呼ぶ前に決める環境変数(詳細設計 §3.18)。設定ファイルを置かず、JS の API(build)へ渡す。
-// exe の版の情報・アイコンの書き換えと署名を外し(wine を要らなくする)、Electron は照合した zip のフォルダから取らせる。
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+// 展開済みフォルダ(win-unpacked)までを作らせる(外側の exe は launcher.ts)。exe の版の情報・アイコンの書き換えと署名を外し(wine を要らなくする)、Electron は照合した zip のフォルダから取らせる。
 import { join } from 'node:path';
 import type { Configuration } from 'electron-builder';
-import { PackageError } from './fetch.ts';
 import { workPaths } from './stage.ts';
 
 export interface BuilderConfigInput {
@@ -12,20 +10,6 @@ export interface BuilderConfigInput {
   readonly electronVersion: string;
   /** 照合した Electron の zip の在るフォルダ(.package/cache/electron/v<版>)。 */
   readonly electronDist: string;
-  /** exe が自己展開している間に出す画像(24 ビットの BMP)。 */
-  readonly splashImage: string;
-}
-
-/** exe に詰めた書庫の名前(electron-builder の NSIS の既定 `<名前>-<版>-x64.nsis.7z`)。 */
-const ARCHIVE_RE = /-x64\.nsis\.7z$/;
-
-/** 出力のフォルダの書庫(ちょうど 1 つ)を check/ へ写す(electron-builder は組み立ての終わりに書庫を消すので、消える前に写す)。 */
-export function copyArchive(out: string, check: string): void {
-  const found = readdirSync(out).filter((n) => ARCHIVE_RE.test(n));
-  if (found.length !== 1) throw new PackageError(`${out} に *-x64.nsis.7z がちょうど 1 つありません(${found.length} 個)`);
-  const name = found[0] as string;
-  mkdirSync(check, { recursive: true });
-  copyFileSync(join(out, name), join(check, name));
 }
 
 /** build に渡す設定と projectDir(projectDir は Configuration の外の引数なので、渡すときは分ける)。 */
@@ -38,7 +22,7 @@ export function builderConfig(input: BuilderConfigInput): BuilderConfig {
     projectDir: p.app,
     directories: { app: p.app, output: p.out },
     asar: false,
-    win: { target: [{ target: 'portable', arch: ['x64'] }], signAndEditExecutable: false },
+    win: { target: [{ target: 'dir', arch: ['x64'] }], signAndEditExecutable: false },
     forceCodeSigning: false,
     extraResources: [resource('cli', 'cli'), resource('node_modules', 'node_modules'), resource('node', 'node'), resource('build-info.json', 'build-info.json')],
     electronVersion: input.electronVersion,
@@ -48,9 +32,7 @@ export function builderConfig(input: BuilderConfigInput): BuilderConfig {
     buildDependenciesFromSource: false,
     executableName: 'bundle-editor',
     productName: 'bundle-editor',
-    portable: { artifactName: 'bundle-editor-${version}-win-x64.${ext}', splashImage: input.splashImage },
     publish: null,
-    artifactBuildCompleted: () => copyArchive(p.out, p.check),
   };
 }
 

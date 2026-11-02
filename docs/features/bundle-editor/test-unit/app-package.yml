@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(配布物 Windows x64: 組み立ての部品 fetch・stage・builder-config・verify、入口から切り出した読み方、出自の記録、Node の見つけ方の同梱の段、版の表示の口と文言、配布物向けの辞書キー UT-680〜UT-705 / UT-W210〜UT-W219。帯は UT-680〜UT-719 / UT-W210〜UT-W219。詳細設計 §1.11・§1.12・§2.13〜§2.15・§3.17〜§3.19・§4.30・§4.31・§5.28・§5.29)。
+# test-unit.yml の分割パーツ(配布物 Windows x64: 組み立ての部品 fetch・stage・builder-config・launcher・verify、入口から切り出した読み方、出自の記録、Node の見つけ方の同梱の段、版の表示の口と文言、配布物向けの辞書キー UT-680〜UT-705 / UT-W210〜UT-W219(外側の exe の残りは app-main.yml の UT-2046〜UT-2049 / UT-W354・UT-W355)。詳細設計 §1.11・§1.12・§2.13〜§2.15・§3.17〜§3.19・§4.30・§4.31・§5.28・§5.29)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 組み立ての部品は外の世界(fetch・子プロセス・時計・git)を引数で受けるので偽物を渡し、ネットワークにも Windows にも触れない。ファイルは試験ごとの一時フォルダに合成する(詳細設計 §5.29)。PE の合成は「先頭 MZ・0x3C に e_lfanew 0x80・0x80 に PE\0\0・続く 2 バイトに machine(LE)」のヘッダに埋め草を続けたもの。
 # L は UT-684 の合成ロック、G は UT-687 の正しい木(展開済みフォルダ・外側の exe・書庫の写し・Electron の zip・SHASUMS256・出自の記録の一式)。実際に exe を組み立てること・取得の実物は機能試験(詳細設計 §5.29 の末尾)。
@@ -148,7 +148,7 @@ cases:
 
   - id: UT-689
     type: blackbox
-    title: "builderConfig は win の portable・x64 だけを対象にし、asar・署名と exe の書き換え・依存の作り直しを切り、Electron は照合した zip のフォルダから取り、fuses と後処理の口を設定しない"
+    title: "builderConfig は win の dir・x64 だけを対象にし、asar・署名と exe の書き換え・依存の作り直しを切り、Electron は照合した zip のフォルダから取り、fuses と後処理の口を設定しない"
     origin: agent
     status: active
     priority: high
@@ -159,25 +159,26 @@ cases:
     input: |-
       作業フォルダ /w/.package/work、Electron の版 44.7.2、Electron のキャッシュ /w/.package/cache/electron/v44.7.2 で builderConfig を呼ぶ。
     expected: |-
-      1. 対象は win の [{ target: portable, arch: [x64] }] だけ(mac・linux を持たない)。projectDir と directories.app は /w/.package/work/app、directories.output は /w/.package/work/out。
-      2. asar・win.signAndEditExecutable・forceCodeSigning・npmRebuild・nodeGypRebuild・buildDependenciesFromSource は false、publish は null、electronVersion は 44.7.2、electronDist は /w/.package/cache/electron/v44.7.2、executableName・productName は bundle-editor、portable.artifactName は bundle-editor-${version}-win-x64.${ext}。
+      1. 対象は win の [{ target: dir, arch: [x64] }] だけ(mac・linux を持たない)。projectDir と directories.app は /w/.package/work/app、directories.output は /w/.package/work/out。
+      2. asar・win.signAndEditExecutable・forceCodeSigning・npmRebuild・nodeGypRebuild・buildDependenciesFromSource は false、publish は null、electronVersion は 44.7.2、electronDist は /w/.package/cache/electron/v44.7.2、executableName・productName は bundle-editor。
       3. extraResources の (from, to) の集合が {(resources/cli, cli), (resources/node_modules, node_modules), (resources/node, node), (resources/build-info.json, build-info.json)} と完全一致し(from は作業フォルダの下)、どれも filter が ['**/*']。
-      4. electronFuses・afterPack・afterSign・electronLanguages のキーを持たない。
+      4. electronFuses・afterPack・afterSign・electronLanguages・portable・artifactBuildCompleted のキーを持たない。
 
   - id: UT-690
     type: blackbox
-    title: "artifactBuildCompleted は出力のフォルダの *-x64.nsis.7z を check/ へ写す"
+    title: "packArchive は展開済みフォルダを check/ の書庫にし、Nsis7z が読める形を指定する"
     origin: agent
     status: active
-    priority: normal
-    target: "scripts/package/builder-config.ts builderConfig の artifactBuildCompleted"
-    design_ref: "detailed-design.md §3.18、detailed-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
+    priority: high
+    target: "scripts/package/launcher.ts packArchive・archiveName・exeName"
+    design_ref: "detailed-design.md §3.18.1、detailed-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
-      一時フォルダを作業フォルダにして builderConfig を作り、out/ に bundle-editor-0.4.0-x64.nsis.7z(乱数 1,000 バイト)と bundle-editor-0.4.0-win-x64.exe を置いて、exe のパスを持つ事象で artifactBuildCompleted を呼ぶ。
+      書庫を作る口を、受けた引数を控えて出力のパスへ乱数 1,000 バイトを書く偽物にし、版 0.4.0・展開済みフォルダ /w/win-unpacked・作っていない check/ で packArchive を呼ぶ。
     expected: |-
-      1. check/ のファイルの名前の集合が {bundle-editor-0.4.0-x64.nsis.7z} と完全一致し、中身は out/ のものとバイト一致する。out/ の 2 つはそのまま残る。
+      1. 返すパスが check/bundle-editor-0.4.0-x64.nsis.7z で、口の呼び出しが ('7z', そのパス, /w/win-unpacked, { withoutDir: true, compression: normal, installTimeDecodable: true }) の 1 回だけ。
+      2. archiveName・exeName が版 1.2.3 で bundle-editor-1.2.3-x64.nsis.7z・bundle-editor-1.2.3-win-x64.exe。
 
   - id: UT-691
     type: blackbox
@@ -521,19 +522,18 @@ cases:
 
   - id: UT-W216
     type: whitebox
-    title: "copyArchive は出力のフォルダの *-x64.nsis.7z がちょうど 1 つでなければ止め、名前の合わないものは数えない"
+    title: "packArchive は書庫ができなければ止める"
     origin: agent
     status: active
     priority: normal
-    target: "scripts/package/builder-config.ts copyArchive の個数の枝"
-    design_ref: "detailed-design.md §3.18、detailed-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
+    target: "scripts/package/launcher.ts packArchive の書庫の有無の枝"
+    design_ref: "detailed-design.md §3.18.1、detailed-design.md §2.15"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
-      一時フォルダの out/ と check/(作らない)で copyArchive を呼ぶ。out/ に a. bundle-editor-0.4.0-win-x64.exe だけ b. bundle-editor-0.4.0-x64.nsis.7z と bundle-editor-0.3.0-x64.nsis.7z c. bundle-editor-0.4.0-x64.nsis.7z と bundle-editor-0.4.0-ia32.nsis.7z と bundle-editor-0.4.0-x64.nsis.7z.blockmap
+      何も書かない口で packArchive を呼ぶ。
     expected: |-
-      1. a は「<out> に *-x64.nsis.7z がちょうど 1 つありません(0 個)」、b は同じ文言の「(2 個)」で PackageError で止まり、どちらも check/ を作らない。
-      2. c は check/ のファイルの名前の集合が {bundle-editor-0.4.0-x64.nsis.7z} と完全一致する。
+      1. 「書庫ができませんでした: <書庫のパス>」の PackageError で止まる。
 
   - id: UT-W217
     type: whitebox

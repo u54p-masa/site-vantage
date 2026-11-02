@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 1.8KB | feature: bundle-editor |
+| [README.md](README.md) | (全体) | 2.1KB | feature: bundle-editor |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 0.5KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 0.8KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/01-02-files-data.md](detailed-design/01-02-files-data.md) | (全体) | 31.0KB | リポジトリ最上位の bundle-editor/ を npm workspaces のルートにする。… |
 | | 1. ファイル構成設計 (L3) | 0.0KB |  |
 | | 　1.1. ワークスペースの構成 (L5) | 3.0KB |  |
@@ -23,7 +23,7 @@
 | | 　2.5. PLY (L146) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
 | | 　2.6. プロジェクトファイルのスキーマ (L155) | 8.1KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
 | | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L201) | 2.3KB | もの | 置き場 | 作る時 | 消す時 | |
-| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 26.3KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
+| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 26.4KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
 | | 　1.5. アプリのファイル構成 (L3) | 2.9KB |  |
 | | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.6KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
 | | 　1.7. アプリと既存コードの結合点 (L50) | 1.0KB | core: 公開 API と §3.8 で足す口と、幾何の入口(§1.9)だけを使う(§3.12 で… |
@@ -91,9 +91,9 @@
 | | 　5.5. 中断と後片付け (L138) | 1.7KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
 | | 　5.6. init (L146) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
 | | 　5.7. 単体試験の合成データ (L152) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
-| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 27.1KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
-| | 6. 対応関係 (L3) | 20.1KB |  |
-| | 7. 既知の制約 (L79) | 6.8KB | アプリ: 地点の階とデータセットの地図の階は高さだけで決める(機能設計 §2.7.1)。高さの範囲が… |
+| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 27.3KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 6. 対応関係 (L3) | 20.2KB |  |
+| | 7. 既知の制約 (L79) | 6.9KB | アプリ: 地点の階とデータセットの地図の階は高さだけで決める(機能設計 §2.7.1)。高さの範囲が… |
 | [detailed-design/08-app-edit.md](detailed-design/08-app-edit.md) | (全体) | 49.8KB | 閲覧の構成(§1.5)に、レンダラの編集の判定 renderer/edit/ と、Electron … |
 | | 　1.8. 編集で足すファイル (L3) | 4.3KB |  |
 | | 　1.9. core の幾何の入口 (L36) | 1.6KB | packages/core/src/geometry.ts を入口にし、package.json の… |
@@ -118,23 +118,23 @@
 | | 　5.25. 書き出し(開始・進捗・終わり) (L348) | 1.6KB | 1. 「書き出す」で export-form が設定を値の export に書き込み(履歴の外。設定… |
 | | 　5.26. 中止・異常終了・閉じる (L359) | 0.6KB | 中止の後に done が先に来たら終わった表示にする(中止より先に書き終えた。出力は残る)。 |
 | | 　5.27. 単体試験の合成データと試験用の口(編集) (L365) | 1.0KB | core: PanoramaMaskSession は §5.7 の合成 nvr(正距円筒・キューブ… |
-| [detailed-design/09-package.md](detailed-design/09-package.md) | (全体) | 34.3KB | 機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontai… |
-| | 　1.11. 配布物の組み立てで足すファイル (L3) | 2.9KB |  |
-| | 　1.12. 版の固定値と取得元 (L29) | 1.8KB | もの | 版 | 置き場 | 取得元(照合に使う SHASUMS256) | |
-| | 2. データ詳細設計(配布物) (L44) | 0.0KB |  |
-| | 　2.13. 配布物の中身の置き場 (L46) | 2.5KB | exe を展開した一時フォルダ(electron-builder の win-unpacked と同… |
-| | 　2.14. 出自の記録(`build-info.json`) (L64) | 1.2KB | UTF-8 の JSON 1 つ。キーは次の 8 つで、parseBuildInfo は全部が下の型… |
-| | 　2.15. キャッシュと作業フォルダ (L82) | 1.9KB | もの | パス(bundle-editor/ から) | 消す時 | |
-| | 3. I/F 詳細設計(配布物) (L99) | 0.0KB |  |
-| | 　3.17. 組み立てのコマンド (L101) | 2.2KB | 呼び方: bundle-editor/ で npm run package:win(ルートの pac… |
-| | 　3.18. electron-builder の設定 (L112) | 3.5KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
-| | 　3.19. 版の表示の口と辞書に足すもの (L139) | 2.6KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
-| | 4. 関数・クラス等プログラムレベル設計(配布物) (L157) | 0.0KB |  |
-| | 　4.30. 組み立ての部品(scripts/package/) (L159) | 5.8KB | 名前 | 受け持ち | |
-| | 　4.31. Node の見つけ方(配布物) (L184) | 1.1KB | NodeLocator の見つけ方を機能設計 §4.27 の 3 段にする。NodeLocatorD… |
-| | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L196) | 0.0KB |  |
-| | 　5.28. 組み立ての流れ (L198) | 3.4KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
-| | 　5.29. 単体試験の観点(配布物) (L220) | 4.3KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
+| [detailed-design/09-package.md](detailed-design/09-package.md) | (全体) | 41.4KB | 機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontai… |
+| | 　1.11. 配布物の組み立てで足すファイル (L3) | 3.0KB |  |
+| | 　1.12. 版の固定値と取得元 (L31) | 2.1KB | もの | 版 | 置き場 | 取得元(照合に使う SHASUMS256) | |
+| | 2. データ詳細設計(配布物) (L46) | 0.0KB |  |
+| | 　2.13. 配布物の中身の置き場 (L48) | 2.5KB | exe の展開先(electron-builder の win-unpacked と同じ中身。§3.… |
+| | 　2.14. 出自の記録(`build-info.json`) (L66) | 1.2KB | UTF-8 の JSON 1 つ。キーは次の 8 つで、parseBuildInfo は全部が下の型… |
+| | 　2.15. キャッシュと作業フォルダ (L84) | 1.9KB | もの | パス(bundle-editor/ から) | 消す時 | |
+| | 3. I/F 詳細設計(配布物) (L101) | 0.0KB |  |
+| | 　3.17. 組み立てのコマンド (L103) | 2.2KB | 呼び方: bundle-editor/ で npm run package:win(ルートの pac… |
+| | 　3.18. electron-builder の設定 (L114) | 5.9KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
+| | 　3.19. 版の表示の口と辞書に足すもの (L163) | 2.6KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
+| | 4. 関数・クラス等プログラムレベル設計(配布物) (L181) | 0.0KB |  |
+| | 　4.30. 組み立ての部品(scripts/package/) (L183) | 6.3KB | 名前 | 受け持ち | |
+| | 　4.31. Node の見つけ方(配布物) (L211) | 1.1KB | NodeLocator の見つけ方を機能設計 §4.27 の 3 段にする。NodeLocatorD… |
+| | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L223) | 0.0KB |  |
+| | 　5.28. 組み立ての流れ (L225) | 6.5KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
+| | 　5.29. 単体試験の観点(配布物) (L267) | 4.9KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
 | [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 33.1KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
 | | 　1.13. 点群表示のカメラとクロップで足すファイル (L3) | 2.9KB |  |
 | | 　2.16. 点群表示のカメラとクロップの状態 (L36) | 3.5KB | カメラの状態 CloudCamera(cloud-camera.ts)はサイト座標の値だけを持つ不変… |
@@ -259,28 +259,28 @@
 | | 　2.33. サムネイルのデータ (L20) | 0.7KB | ThumbEntry: { id, key, bytes }。bytes は JPEG。key は形… |
 | | 　4.74. プログラム (L28) | 4.5KB | mask2dBounds(mask): 矩形は lonMin  lonMax のとき lonMax … |
 | | 　5.57. 処理フロー (L61) | 0.6KB | 1. プロジェクトの値・対象の地点・表示の変化で MaskListPanel の effect が … |
-| [detailed-design/33-nvd.md](detailed-design/33-nvd.md) | (全体) | 20.9KB | 機能設計 §2.34 と REQ-48〜REQ-51 を受け持つ。§2.2・§3.3・§3.5・§3… |
-| | 　1.36. NVD で変えるファイル (L3) | 3.3KB |  |
+| [detailed-design/33-nvd.md](detailed-design/33-nvd.md) | (全体) | 21.2KB | 機能設計 §2.34 と REQ-48〜REQ-51 を受け持つ。§2.2・§3.3・§3.5・§3… |
+| | 　1.36. NVD で変えるファイル (L3) | 3.4KB |  |
 | | 　2.34. NVD のデータ (L39) | 3.0KB | BundleKind: 'bundle' | 'nvd'。持ち主は SiteInfo.kind で、… |
 | | 　3.21. NVD の I/F (L81) | 2.0KB | Bundle.kind と BundleKind を足す。inspect・roundtrip・exp… |
-| | 　4.75. NVD のプログラム (L111) | 9.8KB | SITE_JSON_RE の候補が 2 つ以上なら今の誤り、1 つなら今の読み。0 件のときに、#t… |
-| | 　5.58. NVD の処理フロー (L204) | 2.2KB | 1. Bundle.open が readSite で種類を決め(§4.75.1)、データセットを読… |
+| | 　4.75. NVD のプログラム (L111) | 10.2KB | SITE_JSON_RE の候補が 2 つ以上なら今の誤り、1 つなら今の読み。0 件のときに、#t… |
+| | 　5.58. NVD の処理フロー (L206) | 2.2KB | 1. Bundle.open が readSite で種類を決め(§4.75.1)、データセットを読… |
 | [detailed-design.md](detailed-design.md) | (全体) | 8.6KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 8.0KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 27.2KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
+| [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 28.5KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.4KB |  |
 | | 　1.2. 全体アーキとの関係 (L33) | 0.7KB | ng-apps/・srv/ とは独立した Node のツールで、独自の package.json を… |
 | | 　1.3. 技術の選定 (L40) | 1.4KB | 項目 | 採るもの | 理由 | |
 | | 　1.4. アプリの構成とプロセス境界 (L53) | 4.8KB | アプリは次の役に分ける。画面は描くことだけを受け持ち、bundle を読むのは読み取りプロセス・マス… |
-| | 　1.5. アプリの技術の選定 (L75) | 3.1KB | 項目 | 採るもの | 理由 | |
-| | 　1.6. 配布物(Windows x64) (L94) | 6.6KB | 利用者の Windows の PC に Node・npm・git を入れずに、exe 1 本を起こす… |
-| | 2. フロントエンド・UI 機能設計 (L145) | 0.1KB | CLI の操作は §2.1〜§2.5、デスクトップアプリの画面は §2.6〜§2.16 で述べる。 |
-| | 　2.1. コマンドの一覧 (L149) | 3.0KB | コマンド | 操作 | 書くもの | |
-| | 　2.2. inspect の表示 (L165) | 1.0KB | 人が読む表で次を出す。サイト名・serial・ファイルの大きさ・エントリ数、データセットごとの行(フ… |
-| | 　2.3. roundtrip の表示 (L172) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
-| | 　2.4. 終了コード・表示の作法 (L179) | 1.1KB | 終了コード | 意味 | |
-| | 　2.5. export の表示 (L192) | 0.7KB | 変えたパノラマの数と段ごとの変えたタイルの数、変えたノードの数・切り取った点の数・塗った点の数、PL… |
+| | 　1.5. アプリの技術の選定 (L75) | 3.3KB | 項目 | 採るもの | 理由 | |
+| | 　1.6. 配布物(Windows x64) (L94) | 7.7KB | 利用者の Windows の PC に Node・npm・git を入れずに、exe 1 本を起こす… |
+| | 2. フロントエンド・UI 機能設計 (L148) | 0.1KB | CLI の操作は §2.1〜§2.5、デスクトップアプリの画面は §2.6〜§2.16 で述べる。 |
+| | 　2.1. コマンドの一覧 (L152) | 3.0KB | コマンド | 操作 | 書くもの | |
+| | 　2.2. inspect の表示 (L168) | 1.0KB | 人が読む表で次を出す。サイト名・serial・ファイルの大きさ・エントリ数、データセットごとの行(フ… |
+| | 　2.3. roundtrip の表示 (L175) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
+| | 　2.4. 終了コード・表示の作法 (L182) | 1.1KB | 終了コード | 意味 | |
+| | 　2.5. export の表示 (L195) | 0.7KB | 変えたパノラマの数と段ごとの変えたタイルの数、変えたノードの数・切り取った点の数・塗った点の数、PL… |
 | [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 49.9KB | 1 つのウィンドウを左・中央・右の 3 列に分け、次の 6 つの領域を置く。上のバーは左の列の一番上… |
 | | 　2.6. 画面の構成 (L3) | 3.6KB |  |
 | | 　2.7. 上のバー (L36) | 4.9KB | 操作 | 振る舞い | |
@@ -389,9 +389,9 @@
 | | 　2.2. 後続タスクで追記するもの (L32) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L36) | 0.5KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
 | | 3. 機能要件 (L46) | 13.3KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 43.0KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 43.3KB | REQ-15 デスクトップアプリの器 |
 | [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 28.2KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
-| | 4. 非機能要件 (L3) | 2.7KB |  |
+| | 4. 非機能要件 (L3) | 2.8KB |  |
 | | 5. 受入基準 (L19) | 21.6KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
 | | 6. 制約・前提 (L97) | 0.0KB |  |
 | | 　6.1. 実装上の制約 (L99) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
@@ -400,7 +400,7 @@
 | | 本文の分割(目次) (L13) | 1.1KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
 | [test-functional/cloud-list-volume.md](test-functional/cloud-list-volume.md) | (全体) | 9.6KB | 要素の指し方(data-testid): データセットの位置 k は上の枠の並び(bundle_<s… |
 | | 2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L3) | 9.4KB |  |
-| [test-functional.md](test-functional.md) | (全体) | 47.1KB | feature: bundle-editor |
+| [test-functional.md](test-functional.md) | (全体) | 47.4KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 3.0KB | ケースの正は test-functional.yml と、その meta.parts のパーツ te… |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22 で、bundle-editor/ を詳細設… |
@@ -425,7 +425,7 @@
 | | 　2.20. 書き出しの待ちと判定 E (L198) | 1.4KB | 書き出しを待つ: 状態の欄の書き出しの行が「書き出しました」「書き出しを中止しました」「書き出しに失… |
 | | 　2.21. Node の状態の作り方 (L206) | 0.7KB | 前提: devcontainer の PATH の node が 22.18 以上(node --v… |
 | | 　2.22. Windows の実機で流すケース (L214) | 0.6KB | note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Wi… |
-| | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L220) | 2.6KB | 手順 B(組み立て): bundle-editor/ で npm run package:win -… |
+| | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L220) | 2.9KB | 手順 B(組み立て): bundle-editor/ で npm run package:win -… |
 | | 　2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L230) | 0.3KB | 本文は test-functional/cloud-list-volume.md に置く(data-… |
 | | 3. 方針 (L234) | 4.2KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
 | | 4. 最新の実施状況 (L247) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
@@ -458,11 +458,11 @@
 | | 　2.22. 重なりの整理の独立の計算(照合 L) (L209) | 1.5KB | 狙い: 勝者を画面と別に求め、画面の点の色と比べる。§2.1 の手段で書き、製品の表を読まない。 |
 | | 3. 方針 (L217) | 6.1KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
 | | 4. 最新の実施状況 (L236) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 15.8KB | feature: bundle-editor |
+| [test-unit.md](test-unit.md) | (全体) | 15.9KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 2.2KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
-| | 3. 方針 (L30) | 11.2KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
-| | 4. 最新の実施状況 (L58) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 3. 方針 (L30) | 11.4KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
+| | 4. 最新の実施状況 (L59) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -481,7 +481,7 @@
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 16 | FT-52 〜 FT-193 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 6 | FT-156 〜 FT-191 |
-| [test-functional/package.yml](test-functional/package.yml) | 定義 | 11 | FT-117 〜 FT-180 |
+| [test-functional/package.yml](test-functional/package.yml) | 定義 | 12 | FT-117 〜 FT-222 |
 | [test-functional-results.yml](test-functional-results.yml) | 結果 | 212 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
@@ -519,7 +519,7 @@
 | [test-unit/app-floor-names.yml](test-unit/app-floor-names.yml) | 定義 | 36 | UT-1300 〜 UT-W342 |
 | [test-unit/app-floors.yml](test-unit/app-floors.yml) | 定義 | 20 | UT-750 〜 UT-1960 |
 | [test-unit/app-free-volume.yml](test-unit/app-free-volume.yml) | 定義 | 30 | UT-1800 〜 UT-1829 |
-| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 33 | UT-1620 〜 UT-W146 |
+| [test-unit/app-main.yml](test-unit/app-main.yml) | 定義 | 39 | UT-1620 〜 UT-W355 |
 | [test-unit/app-map-rotate.yml](test-unit/app-map-rotate.yml) | 定義 | 11 | UT-1700 〜 UT-1710 |
 | [test-unit/app-marker-occlusion.yml](test-unit/app-marker-occlusion.yml) | 定義 | 7 | UT-1640 〜 UT-1646 |
 | [test-unit/app-mask-thumbnails.yml](test-unit/app-mask-thumbnails.yml) | 定義 | 31 | UT-1900 〜 UT-1939 |
@@ -548,6 +548,8 @@
 | [test-unit/mask-pano.yml](test-unit/mask-pano.yml) | 定義 | 31 | UT-250 〜 UT-1946 |
 | [test-unit/mask-plan.yml](test-unit/mask-plan.yml) | 定義 | 14 | UT-230 〜 UT-W71 |
 | [test-unit/mask2d-process.yml](test-unit/mask2d-process.yml) | 定義 | 15 | UT-1650 〜 UT-1664 |
+| [test-unit/nvd-top-view.yml](test-unit/nvd-top-view.yml) | 定義 | 26 | UT-2011 〜 UT-W352 |
+| [test-unit/nvd.yml](test-unit/nvd.yml) | 定義 | 40 | UT-1968 〜 UT-W353 |
 | [test-unit/nvr.yml](test-unit/nvr.yml) | 定義 | 14 | UT-50 〜 UT-747 |
 | [test-unit/per-volume-settings.yml](test-unit/per-volume-settings.yml) | 定義 | 12 | UT-1100 〜 UT-1112 |
 | [test-unit/pipeline.yml](test-unit/pipeline.yml) | 定義 | 22 | UT-130 〜 UT-W44 |

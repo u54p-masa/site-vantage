@@ -1,20 +1,20 @@
-# test-unit.yml の分割パーツ(アプリのメイン main/・preload の安全の設定と口、読み取りプロセスの世代、閉じる確認、前回の残りの掃除、試験用の口、辞書の合成・ビルド、spawn で付く pid、一時作業領域の親フォルダ、外へ出る Chromium の機能 UT-520〜UT-542 / UT-W140〜UT-W146。詳細設計 §2.10・§3.9・§3.11・§4.20・§4.25・§5.18)。
+# test-unit.yml の分割パーツ(アプリのメイン main/・preload の安全の設定と口、読み取りプロセスの世代、閉じる確認、前回の残りの掃除、試験用の口、辞書の合成・ビルド、spawn で付く pid、一時作業領域の親フォルダ、外へ出る Chromium の機能 UT-520〜UT-542 / UT-W140〜UT-W146、配布物の外側の exe UT-1620・UT-2046〜UT-2049 / UT-W354・UT-W355。詳細設計 §2.10・§3.9・§3.11・§4.20・§4.25・§5.18)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: Electron は起こさない。main/・preload の試験は vi.mock('electron') で app・BrowserWindow・protocol・session・dialog・ipcMain・utilityProcess・MessageChannelMain・contextBridge・ipcRenderer を偽物にし、登録されたハンドラを取り出して呼ぶ。時間は vi.useFakeTimers で回す。
 # ファイルが要る試験は os.tmpdir() の下に試験ごとのフォルダを作り、試験の後で消す。ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする。
 cases:
   - id: UT-1620
     type: blackbox
-    title: "portable の展開中の画像に渡した BMP を使い、置いてある BMP は 24 ビット・無圧縮で 420×200"
+    title: "展開中の画像は展開するときだけ出し、置いてある BMP は 24 ビット・無圧縮で 420×200"
     origin: agent
     status: active
     priority: normal
-    target: "scripts/package/builder-config.ts builderConfig・scripts/package/splash.bmp"
-    design_ref: "detailed-design.md §3.18"
-    spec_file: bundle-editor/packages/app/test/scripts/package/builder-config.test.ts
+    target: "scripts/package/launcher.nsi・launcher.ts makensisArgs・scripts/package/splash.bmp"
+    design_ref: "detailed-design.md §5.28.1"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
     implemented: true
-    input: "splashImage に /w/s.bmp を渡して builderConfig を呼ぶ。置いてある splash.bmp のヘッダを読む。"
-    expected: "portable が artifactName と splashImage の 2 キーだけで完全一致する。BMP の先頭が BM で、幅 420・高さ 200・24 ビット・圧縮 0。"
+    input: "launcher.nsi の原文を読み、splashImage に /a/splash.bmp を渡して makensisArgs を呼ぶ。置いてある splash.bmp のヘッダを読む。"
+    expected: "展開済みなら .onInit が SetSilent silent にし、BgImage::SetBg は .onGUIInit にだけ 1 つある。引数に -DSPLASH_IMAGE=/a/splash.bmp がある。BMP の先頭が BM で、幅 420・高さ 200・24 ビット・圧縮 0。"
   - id: UT-1621
     type: blackbox
     title: "起動中の窓は枠なしで閉じられず、スクリプトも外への要求も持たない"
@@ -532,3 +532,95 @@ cases:
     expected: |-
       1. a は順に null・null・201・2010・202。
       2. b で消えるのは bundle-editor-app-201-b だけ(残りの集合が他の 4 つと完全一致)で、無い根でも例外を投げない。
+  - id: UT-2046
+    type: blackbox
+    title: "launcherId は書庫の sha256 の先頭 16 桁で、payloadStats は全ファイルの数と大きさの合計を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/launcher.ts launcherId・payloadStats"
+    design_ref: "detailed-design.md §3.18.1"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: |-
+      中身の違う 2 つのファイルで launcherId を呼ぶ。入れ子の 10 バイト・20 バイト・0 バイトの 3 ファイルの木で payloadStats を呼ぶ。
+    expected: |-
+      1. 値が node:crypto で求めた sha256 の先頭 16 桁と一致し、2 つのファイルで違う。
+      2. payloadStats が { files: 3, bytes: 30 }。
+  - id: UT-2047
+    type: blackbox
+    title: "makensisArgs は launcher.nsi が使う定義をちょうど渡し、警告を誤りにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/launcher.ts makensisArgs・launcher.nsi の定義の参照"
+    design_ref: "detailed-design.md §3.18.1、detailed-design.md §5.28.1"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: |-
+      決まった入力で makensisArgs を呼ぶ。launcher.nsi の原文から ${大文字の名前} を集め、スクリプトの中で定義する APP_EXE・READY_MARK を除く。
+    expected: |-
+      1. 引数の列が -WX・-INPUTCHARSET UTF8・定義 9 つ・-X!addplugindir・スクリプトのパスの順で完全一致する。
+      2. 渡す定義の名前の集合と、原文が参照する名前の集合が完全一致する。
+  - id: UT-2048
+    type: blackbox
+    title: "buildLauncher は makensis を指定の引数で流し、失敗と exe の無いことで止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/launcher.ts buildLauncher"
+    design_ref: "detailed-design.md §3.18.1、detailed-design.md §4.30"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: |-
+      RunLike の偽物で a. 終了 0 で exe を書く b. 終了 2 で標準出力に warning 9100 c. 終了 0 で exe を書かない。
+    expected: |-
+      1. a は呼び出しが (makensis のパス, makensisArgs の値, 渡した cwd) の 1 回で、投げない。
+      2. b は「makensis が失敗しました(終了コード 2)」と標準出力を含む PackageError。c は「makensis が exe を出しませんでした: <パス>」の PackageError。
+  - id: UT-2049
+    type: blackbox
+    title: "launcher.nsi は初回だけ tmp-<pid> で展開して改名し、2 回目は展開せず、掃除は改名を先に試し、引数と終了コードを渡し、展開先を消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/launcher.nsi"
+    design_ref: "detailed-design.md §5.28.1、detailed-design.md §3.18.1"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: |-
+      launcher.nsi の原文を関数ごとに切り出して読む(スクリプトの実行は Windows の実機の FT-124・FT-222)。
+    expected: |-
+      1. 展開先が $LOCALAPPDATA\bundle-editor\app-${APP_ID} で、$TEMP を使わない。展開済みの判定は印と exe の両方で、セクションは展開済みでないときだけ Extract を呼ぶ。
+      2. Extract の順が tmp-$Pid を消す → .lock を開く → 書庫だけ SetCompress off で書き出す → Nsis7z::Extract → 書庫を消す → GetSize で数(+1)と大きさを比べる → 印を書く → .lock を閉じて消す → cwd を戻す → 改名。
+      3. 改名の失敗で、展開済みなら自分の分を消し、20 回まで 500 ミリ秒あけてやり直し、最後は tmp から起こす。
+      4. Retire は改名に成功したときだけ消す。CleanOthers は $INSTDIR を外し、app-・tmp- は Retire、del- は消す。スクリプト全体の RMDir /r の対象の列が {$R1, $R3, $Work 3 つ} と完全一致する。
+      5. セクションの順が環境変数 3 つ → GetAllParameters → 画像を消す → cwd を $INSTDIR → 引用符付きの ExecWait と引数 → SetErrorLevel $0 で、セクションに RMDir が無い。
+  - id: UT-W354
+    type: whitebox
+    title: "version4 は 4 つの数にそろえ、数で始まらない版で止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/launcher.ts version4 の枝"
+    design_ref: "detailed-design.md §3.18.1"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: |-
+      1・0.1.0・1.2.3.4・1.2.3.4.5・1.2.3-beta.1・beta。
+    expected: |-
+      1. 順に 1.0.0.0・0.1.0.0・1.2.3.4・1.2.3.4・1.2.3.0。beta は「版の形が読めません: beta」の PackageError。
+  - id: UT-W355
+    type: whitebox
+    title: "launcher.nsi の展開の失敗の枝は、開けなかった .lock を閉じず、tmp を消して知らせて終了コード 1 で終わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/launcher.nsi Extract・FailExtract の枝"
+    design_ref: "detailed-design.md §5.28.1"
+    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: |-
+      launcher.nsi の原文の Extract と FailExtract を読む。
+    expected: |-
+      1. .lock を開けないとき $Lock を空にして FailExtract を呼ぶ。FailExtract の順が $Lock が空でなければ閉じる → 画像を消す → cwd を戻す → tmp を消す → MessageBox → SetErrorLevel 1 → Quit。
+      2. スクリプトに /SD が無い(silent でも知らせを出す)。

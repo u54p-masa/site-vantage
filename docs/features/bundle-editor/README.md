@@ -30,3 +30,4 @@ NavVis の bundle(zip)を事務所の PC で開き、パノラマと点群に写
 | タスク | 変更の要点 | レビュー | 実施 |
 |---|---|---|---|
 | [20261029-01-bundle-editor-core](../../tasks/done/20261029-01-bundle-editor-core.md) | 新設。bundle(zip)・nvr・Potree 2.0・PLY・プロジェクトファイルの読み書きと CLI(inspect・roundtrip・export・init) | なし(Codex を呼ばない運用。人間の壁打ちで代替) | 単体・機能・総合 |
+| [20261102-bundle-editor-exe-extract-once](../../tasks/doing/20261102-bundle-editor-exe-extract-once.md) | exe を初回だけ `%LOCALAPPDATA%\bundle-editor` へ展開して残し、2 回目以降は展開せずに起動する(electron-builder の dir + 自前の NSIS)。 | なし | あり(単体。Windows の実機は未) |

@@ -223,7 +223,7 @@ updated: 2026-11-02
 - 出力 `bundle-editor/release/` とキャッシュ `bundle-editor/.package/cache/` は gitignore の生成物で、後のケースと Windows の実機のケースが使うので消さない(キャッシュを加工したケースは自分で元へ戻す)。手順 B(残す)で残った `bundle-editor/.package/work/` はそのケースの後片付けで消す。
 - 手順 U(中身を見る): devcontainer に 7z が無いので exe は開かず、手順 B(残す)の展開済みフォルダと exe に詰めた書庫の写しを app の `7zip-bin` の 7za で見る(詳細設計 §2.15・§5.28。置き場と判定 U は test-functional/package.yml の冒頭)。展開済みフォルダを展開先の最上位とし、詳細設計 §2.13 の置き場として読む。試験対象のスクリプトのコードは使わない。
 - 実行形式の判定: 先頭が `MZ` で PE ヘッダの Machine が 0x8664 のものを Windows x64(外側の exe は 0x14c の x86 も可)、先頭が `\x7fELF` のものを Linux、`\xcf\xfa\xed\xfe`・`\xca\xfe\xba\xbe` のものを macOS の実行形式とする(Python の `struct` で読む)。
-- 手順 W(Windows の実機): Windows 11 の実機に、手順 B の exe と、ケースが示す devcontainer の作業フォルダ(コピーと隣の `.mask.json`)を作業フォルダとして写し、空の `tmp` を作る。PowerShell で `BUNDLE_EDITOR_NODE` を消し、`PATH` を `C:\Windows\System32;C:\Windows` だけ、`TEMP`・`TMP` を作業フォルダの `tmp` にして、`Get-Command node` が見つからないことを確かめてから、その PowerShell から exe を起こす。操作は人が画面で行い(Playwright・口 H は使わない)、判定は画面の文字と PowerShell で読む。プロセスは `Get-CimInstance Win32_Process` の Name・ProcessId・ParentProcessId・ExecutablePath で読む。
+- 手順 W(Windows の実機): Windows 11 の実機に、手順 B の exe と、ケースが示す devcontainer の作業フォルダ(コピーと隣の `.mask.json`)を作業フォルダとして写し、空の `tmp` を作る。PowerShell で `BUNDLE_EDITOR_NODE` を消し、`PATH` を `C:\Windows\System32;C:\Windows` だけ、`TEMP`・`TMP` を作業フォルダの `tmp` にして、`Get-Command node` が見つからないことを確かめてから、その PowerShell から exe を起こす。操作は人が画面で行い(Playwright・口 H は使わない)、判定は画面の文字と PowerShell で読む。展開先は `$env:LOCALAPPDATA\bundle-editor\app-<16 桁>`(`TEMP` は変えても動かない。詳細設計 §5.28.1)で、ケースが「展開先を空にする」と書くときは起こす前に `Remove-Item -Recurse -Force $env:LOCALAPPDATA\bundle-editor` を行う。プロセスは `Get-CimInstance Win32_Process` の Name・ProcessId・ParentProcessId・ExecutablePath で読む。
 - 後片付け(Windows): アプリを × で閉じ(残っていれば `Stop-Process`)、PC の作業フォルダをフォルダごと消す。
 - パッケージとして起こした判定(機能設計書 §4.27)は Windows の配布物でしか作れないため、同梱の Node の見つけ方は Windows の実機のケース(FT-126)に置く。
 
@@ -242,7 +242,7 @@ updated: 2026-11-02
 - 編集の分担(機能設計書 §4.26): 機能試験は操作の結果を一覧・属性・窓の題・保存したファイルで、書き出しを CLI の結果との一致・後片付け・CLI の引数と環境変数で見る。重ね表示とプレビューは画素の変化だけを見て、範囲の一致は総合試験、ハンドルの式・丸め・上限は単体試験、追従の速さは実機が持つ。
 - 点群表示の操作(機能設計書 §2.10.1〜§2.10.9)は、操作の後のビュー・2D 地図・点数の表示・状態の欄の変化と、元へ戻す操作で元の画に戻ることで見る。回る角度・動く量・慣性の時間・向きのボタンの角度・クロップの箱の大きさとハンドルの動きの値は単体試験が持ち、操作感は実物レビューと総合試験が持つ(機能設計書 §4.16)。
 - 色・太さ・点線・塗りの見え方(マーカー・番号・ボリューム・クロップのハンドル・正距円筒の枠)は、決まった色の画素の数え(§2.24 の N)で、その色の物が出る・消える・増える・減ることだけを見る。
-- Windows でしか起きないことは FT-112〜FT-114(§2.22)と FT-124〜FT-126(§2.23)に分ける。配布物の組み立て・照合・中身・出自は devcontainer で見る(FT-117〜FT-123。機能設計書 §1.6.5)。CLI の入口が無いときは共有のビルド成果を動かさずに作れないため単体試験が持つ。
+- Windows でしか起きないことは FT-112〜FT-114(§2.22)と FT-124〜FT-126・FT-180・FT-222(§2.23)に分ける。配布物の組み立て・照合・中身・出自は devcontainer で見る(FT-117〜FT-123。機能設計書 §1.6.5)。CLI の入口が無いときは共有のビルド成果を動かさずに作れないため単体試験が持つ。
 
 ## 4. 最新の実施状況
 
