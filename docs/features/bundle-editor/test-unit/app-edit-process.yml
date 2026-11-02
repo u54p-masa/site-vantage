@@ -142,13 +142,13 @@ cases:
     status: active
     priority: normal
     target: "main/ipc.ts・preload/preload.ts の be:export:・be:node: の口"
-    design_ref: "detailed-design.md §3.14、detailed-design.md §3.9"
+    design_ref: "detailed-design.md §3.14、detailed-design.md §3.9、detailed-design.md §3.21.4"
     spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
     implemented: true
     input: |-
-      信頼できる送り手から a. exportOutputDialog に 1 と "/d/x.bundle" b. exportConfirmOverwrite に { bundle: 3 } と { bundle: "/o/out.bundle" } c. exportStart に { input: "/a", project: "/p", output: 3, force: false }・output が "rel/out.bundle"・force が "yes"・3 つとも絶対パスで force true d. exportAbort と nodeStatus。e. preload の onExportEvent に登録して progress を 1 通、解除してからもう 1 通送る。f. preload の口に b・c の不正な値を渡す。
+      信頼できる送り手から a. exportOutputDialog に (1, "bundle")・("/d/x.bundle", "zip")・("/d/x.bundle")(種類なし)・("/d/x.bundle", "bundle")・("/d/x.nvd", "nvd") b. exportConfirmOverwrite に { bundle: 3 } と { bundle: "/o/out.bundle" } c. exportStart に { input: "/a", project: "/p", output: 3, force: false }・output が "rel/out.bundle"・force が "yes"・3 つとも絶対パスで force true d. exportAbort と nodeStatus。e. preload の onExportEvent に登録して progress を 1 通、解除してからもう 1 通送る。f. preload の口に b・c の不正な値を渡す。
     expected: |-
-      1. 処理まで進む呼び出しの列が exportOutputDialog "/d/x.bundle"・exportConfirmOverwrite { bundle: "/o/out.bundle" }・exportStart(絶対パス・force true)・exportAbort・nodeStatus と完全一致し、不正な 5 つは拒否する。
+      1. 処理まで進む呼び出しの列が exportOutputDialog ("/d/x.bundle", "bundle")・exportOutputDialog ("/d/x.nvd", "nvd")・exportConfirmOverwrite { bundle: "/o/out.bundle" }・exportStart(絶対パス・force true)・exportAbort・nodeStatus と完全一致し、不正な 7 つは拒否する。
       2. 書き出しの口のチャネルは be:export:、nodeStatus は be:node: で始まる。e のリスナーは 1 回だけ呼ばれる。f は ipc を呼ばずに失敗する。
 
   - id: UT-579

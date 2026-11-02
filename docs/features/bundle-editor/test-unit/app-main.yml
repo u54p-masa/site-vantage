@@ -356,14 +356,14 @@ cases:
     status: active
     priority: normal
     target: "scripts/build.ts"
-    design_ref: "detailed-design.md §1.6、detailed-design.md §1.8、detailed-design.md §3.11"
+    design_ref: "detailed-design.md §1.6、detailed-design.md §1.8、detailed-design.md §3.11、detailed-design.md §1.36"
     spec_file: bundle-editor/packages/app/test/scripts/build.test.ts
     implemented: true
     input: |-
       esbuild の build・child_process の spawnSync・fs の rmSync・merge-i18n の mergeI18n を偽物にし、process.argv と process.exit を差し替えて build.ts を読み込む: a. 引数なしで tsc -b と ng build が 0 で終わる b. --production で 0 c. --production で ng build が 2 d. 引数なしで ng build の終了コードが null(シグナルで止まった) e. tsc -b が 2 f. tsc -b の終了コードが null
     expected: |-
-      1. a の呼ぶ順は mergeI18n(packages/app)→ tsc -b(引数に -b と packages/cli を含む spawnSync 1 回)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 3 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}(束を足さない)。
-      2. a の sourcemap は 3 本とも真で ng build の構成は development、b は 3 本とも偽で production。a・b は process.exit を呼ばない。
+      1. a の呼ぶ順は mergeI18n(packages/app)→ tsc -b(引数に -b と packages/cli を含む spawnSync 1 回)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 5 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・reader/overlap-worker.mjs(node・esm)・reader/top-view-worker.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}(束を足さない)。
+      2. a の sourcemap は 5 本とも真で ng build の構成は development、b は 5 本とも偽で production。a・b は process.exit を呼ばない。
       3. process.exit の引数は c が 2、d が 1、e が 2、f が 1。e・f は esbuild と ng build を呼ばない。
 
   - id: UT-540

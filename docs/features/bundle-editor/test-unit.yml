@@ -16,7 +16,7 @@
 meta:
   feature: bundle-editor
   kind: unit
-  updated: 2026-11-01
+  updated: 2026-11-02
   framework: |-
     vitest 5.0.4 + @vitest/coverage-v8(詳細設計 §1.2・§1.3)。実行環境は Node 22(devcontainer)。ルートの vitest.config.ts 1 つで packages/*/test/**/*.test.ts を走らせ、@bundle-editor/core は src/index.ts へ alias する(ビルド不要)。
     1. 入力はすべて packages/core/test/synth/ の合成データ(詳細設計 §5.7)で試験の中で作る。サンプル bundle(temp/ の gitignore 済みのもの)は使わない。ファイルが要る試験は試験ごとの一時フォルダ(os.tmpdir() の下に mkdtemp)に書き、afterEach で消す。
@@ -193,3 +193,4 @@ meta:
     - test-unit/app-pointer-release.yml # 帯 UT-1950〜1959
     - test-unit/app-toolbar-layout.yml # 道具の行と右下の欄の置き方(UT-1220〜UT-1222。帯は〜UT-1224)
     - test-unit/mask2d-process.yml # 2D マスクごとの処理と処理を訊かない書き出し(UT-1650〜UT-1664。帯は〜UT-1669)
+    - test-unit/nvd.yml # NVD
