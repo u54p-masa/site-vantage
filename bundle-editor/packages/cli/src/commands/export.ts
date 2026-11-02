@@ -1,6 +1,6 @@
 // export(詳細設計 §4.11・機能設計 §2.1)。完了を表示して 0 を返す。bundle を省けばプロジェクトファイルの隣から探す(core が行う)。
 // 識別の食い違いは core が決める(serial は PROJECT_SOURCE_MISMATCH で 2、ファイル名・大きさは警告)。警告は標準エラーへ。
-import { exportBundle, type BundleWarning, type CloudProcessValues, type ExportResult, type PanoramaProcess } from '@bundle-editor/core';
+import { WARNING_CODES, exportBundle, type BundleWarning, type CloudProcessValues, type ExportResult, type PanoramaProcess } from '@bundle-editor/core';
 import { t } from '../i18n/t.ts';
 import { writeJson, writeWarning, type CommandContext, type WriteCommandOptions } from '../output/json.ts';
 import { ProgressPrinter } from '../output/progress.ts';
@@ -43,7 +43,7 @@ export function cloudProcessText(p: CloudProcessValues): string {
 /**
  * 人が読む完了の表示(改行で終わる行の列。詳細設計 §3.7・機能設計 §2.5)。結果の report・reportPath・maxRssBytes から組む。
  * 書いた bundle、変えたパノラマの数と段ごとの変えたタイルの数、変えたノード・切り取った点・塗った点の数、PLY の変えた頂点の数(切り取り + 塗り)、
- * ボリュームの表(名前・パノラマへの処理・点群への処理・写ったパノラマ・数・塗った色)、2D マスクの表(id・パノラマへの処理・写ったパノラマ)、レポートのパス、所要時間、最大メモリ。
+ * ボリュームの表(名前・パノラマへの処理・点群への処理・写ったパノラマ・数・塗った色)、2D マスクの表(id・パノラマへの処理・写ったパノラマ)、レポートのパス、所要時間、最大メモリ、NVD の注記。
  * 無い値(cut のボリュームの色)は '-'(roundtrip と同じ)。
  */
 export function renderExport(result: ExportResult): string {
@@ -105,6 +105,8 @@ export function renderExport(result: ExportResult): string {
     t('export.elapsed', { seconds: secondsOf(report.elapsedMs) }),
     t('export.maxRss', { megabytes: formatNumber(Math.round(result.maxRssBytes / MEGABYTE)) }),
   );
+  // NVD の注記(詳細設計 §4.75.3)。入力の種類を引数に増やさず、レポートの値だけで決める。
+  if (report.warnings.some((w) => w.code === WARNING_CODES.NVD_TOP_IMAGES_COPIED)) lines.push(t(`warning.${WARNING_CODES.NVD_TOP_IMAGES_COPIED}`));
   return lines.map((line) => `${line}\n`).join('');
 }
 

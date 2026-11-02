@@ -28,15 +28,28 @@ const SITE_TRANSFORM_KEYS = ['r11', 'r12', 'r13', 'r21', 'r22', 'r23', 'r31', 'r
 /** 最上位の bundle_<serial>.json。 */
 const SITE_JSON_RE = /^bundle_[^/]+\.json$/;
 
+/** NVD の site_transform(サイト座標 = データセット座標。詳細設計 §2.34.2)。 */
+const IDENTITY_SITE_TRANSFORM: SiteTransformJson = {
+  r11: 1, r12: 0, r13: 0,
+  r21: 0, r22: 1, r23: 0,
+  r31: 0, r32: 0, r33: 1,
+  tx: 0, ty: 0, tz: 0,
+};
+
 /** パノラマの型。equirect か cubemap に正規化し、それ以外は文字列のまま持つ(nvr を開く時に NVR_TYPE)。 */
 export type PanoramaFormat = NvrFormat | (string & {});
 
+/** 入力の種類。拡張子ではなく中身で決める(機能設計 §2.34.1)。 */
+export type BundleKind = 'bundle' | 'nvd';
+
 export interface SiteInfo {
+  readonly kind: BundleKind;
   readonly name: string;
+  /** NVD は dataset.dataset_uuid(空でない文字列のときだけ)、無ければフォルダ名。 */
   readonly serial: string;
-  /** bundle_<serial>.json の datasets(フォルダ名の配列)。 */
+  /** bundle_<serial>.json の datasets(フォルダ名の配列)。NVD は最上位のフォルダ 1 件。 */
   readonly datasets: readonly string[];
-  /** bundle_<serial>.json のエントリ。 */
+  /** bundle_<serial>.json のエントリ。NVD は <フォルダ>/dataset.json のエントリ。 */
   readonly entry: ZipEntry;
 }
 
@@ -85,7 +98,7 @@ export interface DatasetInfo {
   readonly device: string | null;
   /** artifacts.panorama_format の元の値(無ければ null)。 */
   readonly panoramaFormatRaw: string | null;
-  /** 正規化した型(無ければ equirect)。 */
+  /** 正規化した型(無ければ equirect。equirectangular は equirect に読む)。 */
   readonly panoramaFormat: PanoramaFormat;
   readonly siteTransform: SiteTransform;
   readonly panoramas: readonly PanoramaInfo[];
@@ -198,6 +211,11 @@ export class Bundle {
     } catch (error) {
       throw withPotreeEntry(error, hierarchy.name);
     }
+  }
+
+  /** 入力の種類(site.kind の読み出し)。 */
+  get kind(): BundleKind {
+    return this.site.kind;
   }
 
   /** 閉じる。2 度呼んでもよい。 */
@@ -352,6 +370,8 @@ class StructureReader {
   readonly #byName = new Map<string, ZipEntry>();
   /** 最上位のフォルダ名(エントリ名の最初の / より前)。 */
   readonly #topFolders = new Set<string>();
+  /** readSite が決めた入力の種類(§4.75.2)。 */
+  #kind: BundleKind = 'bundle';
 
   constructor(path: string, reader: ZipReader, warn: (code: WarningCode, params: ErrorParams) => void) {
     this.#path = path;
@@ -391,7 +411,7 @@ class StructureReader {
   async readSite(): Promise<SiteInfo> {
     const candidates = [...this.#byName.values()].filter((e) => SITE_JSON_RE.test(e.name));
     const entry = candidates[0];
-    if (entry === undefined) throw this.#missing('bundle_<serial>.json');
+    if (entry === undefined) return this.#readNvdSite();
     // 複数あるときはどれを採るか決められないので、候補のエントリ名を全部示す。
     if (candidates.length !== 1) throw this.#missing(candidates.map((e) => e.name).join(', '));
     const json = await this.#readJson(entry);
@@ -401,10 +421,33 @@ class StructureReader {
     }
     const serial = json['serial'];
     return {
+      kind: 'bundle',
       name: stringOf(json['name']) ?? '',
       // serial が無ければファイル名の bundle_<serial>.json から取る。
       serial: typeof serial === 'string' || typeof serial === 'number' ? String(serial) : entry.name.slice('bundle_'.length, -'.json'.length),
       datasets: datasets as string[],
+      entry,
+    };
+  }
+
+  /**
+   * bundle_*.json が無いときの判定(§4.75.1)。最上位のフォルダがちょうど 1 つで直下に dataset.json があれば NVD のサイトへ写す。
+   * 最上位の直下のファイルは数えない。dataset.json が読めないのは NVD と判定した後の誤りなので、bundle の欠落に言い換えない。
+   */
+  async #readNvdSite(): Promise<SiteInfo> {
+    const [folder] = this.#topFolders;
+    const entry = this.#topFolders.size === 1 ? this.#byName.get(`${folder}/dataset.json`) : undefined;
+    if (folder === undefined || entry === undefined) throw this.#missing('bundle_<serial>.json');
+    const json = await this.#readJson(entry);
+    const dataset = isRecord(json) ? json['dataset'] : undefined;
+    const uuid = isRecord(dataset) ? stringOf(dataset['dataset_uuid']) : null;
+    this.#kind = 'nvd';
+    return {
+      kind: 'nvd',
+      name: isRecord(dataset) ? (stringOf(dataset['name']) ?? '') : '',
+      // serial はプロジェクトの照合の鍵なので空にしない。
+      serial: uuid === null || uuid === '' ? folder : uuid,
+      datasets: [folder],
       entry,
     };
   }
@@ -427,7 +470,7 @@ class StructureReader {
       name: isRecord(dataset) ? (stringOf(dataset['name']) ?? '') : '',
       device: isRecord(device) ? stringOf(device['serial']) : null,
       panoramaFormatRaw,
-      panoramaFormat: panoramaFormatRaw ?? 'equirect',
+      panoramaFormat: panoramaFormatRaw === 'equirectangular' ? 'equirect' : (panoramaFormatRaw ?? 'equirect'),
       siteTransform,
       panoramas,
       cloud: await this.#readCloud(folder),
@@ -435,8 +478,9 @@ class StructureReader {
     };
   }
 
-  /** alignment.json の site_transform(null・12 個の数が揃わないときは STRUCTURE_MISSING、missing は <エントリ名>#site_transform)。 */
+  /** alignment.json の site_transform(null・12 個の数が揃わないときは STRUCTURE_MISSING、missing は <エントリ名>#site_transform)。NVD は読まず単位変換。 */
   async #readSiteTransform(folder: string): Promise<SiteTransform> {
+    if (this.#kind === 'nvd') return siteTransformOf(IDENTITY_SITE_TRANSFORM);
     const entry = this.#require(`${folder}/alignment.json`);
     const json = await this.#readJson(entry);
     const st = isRecord(json) ? json['site_transform'] : undefined;
@@ -526,12 +570,12 @@ class StructureReader {
     return panoramas;
   }
 
-  /** panorama_visibility.json の id → hidden。ファイルが無ければ VISIBILITY_MISSING を 1 件出して null。 */
+  /** panorama_visibility.json の id → hidden。ファイルが無ければ VISIBILITY_MISSING を 1 件出して null(NVD では無いのが正常で、警告なしの null)。 */
   async #readVisibility(folder: string): Promise<{ readonly entry: string; readonly hidden: ReadonlyMap<number, boolean> } | null> {
     const name = `${folder}/panorama_visibility.json`;
     const entry = this.#byName.get(name);
     if (entry === undefined) {
-      this.#warn(WARNING_CODES.VISIBILITY_MISSING, { dataset: folder, panorama: '', entry: name });
+      if (this.#kind !== 'nvd') this.#warn(WARNING_CODES.VISIBILITY_MISSING, { dataset: folder, panorama: '', entry: name });
       return null;
     }
     const json = await this.#readJson(entry);

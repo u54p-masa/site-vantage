@@ -58,6 +58,7 @@ export const WARNING_CODES = {
   VOLUME_NO_POINTS: 'VOLUME_NO_POINTS',
   VOLUME_NO_POINTS_GRAY: 'VOLUME_NO_POINTS_GRAY',
   MASK2D_NOT_VISIBLE: 'MASK2D_NOT_VISIBLE',
+  NVD_TOP_IMAGES_COPIED: 'NVD_TOP_IMAGES_COPIED',
 } as const;
 
 export type WarningCode = (typeof WARNING_CODES)[keyof typeof WARNING_CODES];
@@ -137,6 +138,8 @@ export interface WarningParamsByCode {
   VOLUME_NO_POINTS_GRAY: { id: string; name: string };
   /** 書き終えた後。どの段でも対象の画素を持たなかった。 */
   MASK2D_NOT_VISIBLE: { id: string };
+  /** 書き終えた後。NVD の書き出しのレポートの warnings にだけ載せ、onWarning へは渡さない(詳細設計 §4.75.3)。 */
+  NVD_TOP_IMAGES_COPIED: Record<string, never>;
 }
 
 /** core が投げる唯一の例外(詳細設計 §3.2)。 */

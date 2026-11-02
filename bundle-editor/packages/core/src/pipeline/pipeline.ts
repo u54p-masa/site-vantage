@@ -331,6 +331,8 @@ async function runExport(options: ExportOptions): Promise<ExportResult> {
         // 手順 5: 閉じ、書き終えた後の警告を出し、レポートを一時ファイルに書いて fsync する。
         const closed = await session.finish();
         for (const warning of maskWarnings(plan, results)) warn(warning);
+        // 注記はレポートにだけ載せ、onWarning を通さない(§4.75.3)。CLI は完了の表示の末尾、アプリは完了の行で知らせる。
+        if (bundle.kind === 'nvd') warnings.push({ code: WARNING_CODES.NVD_TOP_IMAGES_COPIED, params: {} });
         const report = buildReport({
           source: { fileName: basename(input), size: bundle.reader.fileSize, serial: bundle.site.serial },
           project: { fileName: basename(options.project), sha256: projectSha256 },

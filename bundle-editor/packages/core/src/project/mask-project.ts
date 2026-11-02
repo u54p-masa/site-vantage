@@ -135,7 +135,7 @@ export interface InitProjectResult {
 
 /** 既定の書き先: bundle と同じフォルダの <bundle 名>.mask.json(拡張子 .bundle を大文字小文字を問わず除く)。 */
 export function defaultProjectPath(bundlePath: string): string {
-  const name = basename(bundlePath).replace(/\.bundle$/i, '');
+  const name = basename(bundlePath).replace(/\.(?:bundle|nvd)$/i, '');
   return join(dirname(bundlePath), `${name}.mask.json`);
 }
 

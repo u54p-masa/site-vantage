@@ -39,6 +39,8 @@ export interface SynthDatasetSpec {
   readonly datasetId?: string;
   readonly name?: string;
   readonly device?: string;
+  /** dataset.dataset_uuid。null は書かない(既定は書かない)。文字列以外も置ける。 */
+  readonly datasetUuid?: unknown;
   /** artifacts.panorama_format。null は書かない(既定は M6 で書かず、VLX で cubemap)。 */
   readonly panoramaFormat?: string | null;
   /** alignment.json の site_transform。null は null を書き、'absent' は alignment.json を置かない。 */
@@ -74,7 +76,7 @@ export interface MakeBundleOptions {
   readonly datasets?: readonly SynthDatasetSpec[];
   /** bundle_<serial>.json の datasets の上書き(一覧にあるのにエントリが無いフォルダの変種など)。 */
   readonly listedFolders?: readonly string[];
-  /** 'absent' は bundle_<serial>.json を置かず、'duplicate' は別の serial のものをもう 1 つ置く。 */
+  /** 'absent' は bundle_<serial>.json を置かず、'duplicate' は別の serial のものをもう 1 つ置く(NVD の形は makeNvd)。 */
   readonly bundleJson?: 'normal' | 'absent' | 'duplicate';
   /** maps/building_1/maps-0.nvr(地図の nvr)を置く。 */
   readonly mapsNvr?: boolean;
@@ -141,7 +143,11 @@ export function makeBundle(options: MakeBundleOptions = {}): SynthBundle {
     const nvrFormat = format === 'cubemap' ? 'cubemap' : 'equirect';
     const datasetId = d.datasetId ?? (f.includes('=') ? f.slice(f.indexOf('=') + 1) : f);
     const datasetBody = {
-      dataset: { dataset_id: datasetId, name: d.name ?? `name-${datasetId}` },
+      dataset: {
+        dataset_id: datasetId,
+        name: d.name ?? `name-${datasetId}`,
+        ...(d.datasetUuid === undefined || d.datasetUuid === null ? {} : { dataset_uuid: d.datasetUuid }),
+      },
       artifacts: format === null ? {} : { panorama_format: format },
       device: { serial: d.device ?? (type === 'VLX' ? 'VLX-G11' : 'M6-001') },
     };
@@ -219,6 +225,35 @@ export function makeBundle(options: MakeBundleOptions = {}): SynthBundle {
   const finalEntries = options.entryOptions ? reordered.map((e, i) => options.entryOptions!(e, i)) : reordered;
   const zip = makeZip(finalEntries, options.comment === undefined ? {} : { comment: options.comment });
   return { bytes: zip.bytes, zip, entries: finalEntries, name, serial, datasets };
+}
+
+/** makeNvd の既定のフォルダ(<uuid>=<dataset_id>)。 */
+export const NVD_FOLDER = '0f8e2c1a-7d4b-4e1f-9a3c-5b6d7e8f9a0b=ds1';
+export const NVD_UUID = '0f8e2c1a-7d4b-4e1f-9a3c-5b6d7e8f9a0b';
+
+/**
+ * 合成 NVD(§2.34.2): 全エントリが 1 つのフォルダの下で、bundle_*.json・alignment.json・panorama_visibility.json・PLY が無く、
+ * panorama_format が equirectangular。上書きはデータセットの指定で渡す(alignment.json を置く変種は siteTransform)。
+ */
+export function makeNvd(dataset: Partial<SynthDatasetSpec> = {}, options: Omit<MakeBundleOptions, 'datasets' | 'bundleJson' | 'type'> = {}): SynthBundle {
+  return makeBundle({
+    ...options,
+    type: 'M6',
+    bundleJson: 'absent',
+    datasets: [
+      {
+        folder: NVD_FOLDER,
+        name: 'nvd-name',
+        datasetUuid: NVD_UUID,
+        panoramaFormat: 'equirectangular',
+        siteTransform: 'absent',
+        visibility: 'absent',
+        ply: null,
+        panoramas: defaultPanoramas(2),
+        ...dataset,
+      },
+    ],
+  });
 }
 
 /** 合成 bundle M の変種の指定。データセットの上書き(両方のデータセットに当てる)と、M 全体の変種。 */

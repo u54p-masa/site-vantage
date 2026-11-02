@@ -15,9 +15,9 @@ import type {
   VolumeCount,
 } from './types.ts';
 
-const BUNDLE_SUFFIX = /\.bundle$/i;
+const BUNDLE_SUFFIX = /\.(?:bundle|nvd)$/i;
 
-/** レポートの書き先: 出力名が .bundle(大文字小文字を問わない)で終わればその部分を .report.json に替え、そうでなければ .report.json を足す。 */
+/** レポートの書き先: 出力名が .bundle か .nvd(大文字小文字を問わない)で終わればその部分を .report.json に替え、そうでなければ .report.json を足す。 */
 export function reportPathFor(output: string): string {
   return BUNDLE_SUFFIX.test(output) ? output.replace(BUNDLE_SUFFIX, '.report.json') : `${output}.report.json`;
 }

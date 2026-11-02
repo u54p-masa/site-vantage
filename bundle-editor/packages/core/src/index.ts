@@ -19,6 +19,7 @@ export type { ExtraField, ZipEntryMeta } from './zip/records.ts';
 
 export { Bundle, inspectBundle } from './bundle/bundle.ts';
 export type {
+  BundleKind,
   BundleOpenOptions,
   CloudEntries,
   DatasetInfo,
