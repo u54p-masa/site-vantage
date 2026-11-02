@@ -135,14 +135,14 @@
 | | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L196) | 0.0KB |  |
 | | 　5.28. 組み立ての流れ (L198) | 3.4KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
 | | 　5.29. 単体試験の観点(配布物) (L220) | 4.3KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
-| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 33.0KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
+| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 33.1KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
 | | 　1.13. 点群表示のカメラとクロップで足すファイル (L3) | 2.9KB |  |
 | | 　2.16. 点群表示のカメラとクロップの状態 (L36) | 3.5KB | カメラの状態 CloudCamera(cloud-camera.ts)はサイト座標の値だけを持つ不変… |
 | | 　4.32. 点群表示のカメラ(CloudNavigator) (L74) | 9.6KB | CloudNavigator は CloudCamera を 1 つ持ち、点群表示の視点の操作を受け… |
 | | 　4.33. 投影・向きのボタン・回り込み(cloud-preset.ts) (L117) | 3.3KB | 判定 | 約束 | |
 | | 　4.34. クロップ(crop-box.ts・CropLayer) (L135) | 5.0KB | 出す: 箱の中心を位置 + 2 m × 視線の向き、大きさ (10, 10, 3)、回転なしにし、c… |
 | | 　4.35. 押した点とダブルクリック・矢印キーの移動先 (L163) | 2.0KB | 押した点・画面の中央に当たる点は point-pick.ts の同じ関数で取る。パースペクティブは視… |
-| | 　5.30. 点群表示の地点の移動と表示の切り替え (L170) | 3.7KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
+| | 　5.30. 点群表示の地点の移動と表示の切り替え (L170) | 3.8KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
 | | 　5.31. 投影・向きのボタン・クロップの操作の流れ (L183) | 1.4KB | 1. 投影の切り替え: オルソへは回転の中心 C を決めて(§4.33)switchProjecti… |
 | | 　5.32. 誤りと境界 (L191) | 0.7KB | 準備が済んだ点群が 1 つも無い・描いているノードが無いと、押した点・画面の中央の点は取れない。その… |
 | [detailed-design/11-dataset-style.md](detailed-design/11-dataset-style.md) | (全体) | 14.9KB | 機能設計 §2.8・§2.11.1・§2.11.2・§2.13 の、データセットごとのマーカーの色と… |
@@ -235,11 +235,11 @@
 | | 　2.29. 背景色の値 (L20) | 1.2KB | 名前 | 値 | 意味 | |
 | | 　4.69. 背景の描き方 (L33) | 2.6KB | 点群表示: |
 | | 　5.52. 背景色を選ぶ流れ (L52) | 0.8KB | 1. 枠で選ぶと BackgroundColorButton.choose が changed を出… |
-| [detailed-design/28-panel-layout.md](detailed-design/28-panel-layout.md) | (全体) | 3.3KB | 機能設計 §2.6.1 を受け持つ。 |
+| [detailed-design/28-panel-layout.md](detailed-design/28-panel-layout.md) | (全体) | 3.8KB | 機能設計 §2.6.1 を受け持つ。 |
 | | 　1.31. 列の大きさと全周で変えるファイル (L3) | 1.2KB |  |
 | | 　2.30. 覚える値 (L18) | 0.1KB | localStorage のキーは bundle-editor.leftWidth・rightWid… |
 | | 　4.70. 全周とプレビューの口 (L22) | 1.1KB | EquirectThumb: planeGeometries・createPlaneMaterial… |
-| | 　5.53. 全周の流れ (L31) | 0.5KB | 1. 今の地点が変わる: 読み込みを中断し、型を要約から決めて空にする。 |
+| | 　5.53. 全周の流れ (L31) | 0.9KB | 1. 今の地点が変わる: 読み込みを中断し、型を要約から決めて空にする。 |
 | [detailed-design/29-free-volume.md](detailed-design/29-free-volume.md) | (全体) | 6.1KB | 機能設計 §2.30・§3.7・§3.10 を受け持つ。 |
 | | 　1.32. 自由の点群マスクで変えるファイル (L3) | 1.2KB |  |
 | | 　2.31. 自由の面のデータ (L22) | 1.2KB | Volume.orientation は horizontal・vertical・free。free… |
@@ -324,7 +324,7 @@
 | | 　4.16. 試験の流し方(閲覧) (L126) | 2.8KB | 単体試験(vitest): 画面を持たない判定を試験する。ノードの選び方・減衰の点の大きさ(§4.1… |
 | [functional-design/05-app-edit-ui.md](functional-design/05-app-edit-ui.md) | (全体) | 48.3KB | 閲覧の画面(§2.6)の上で、マスクを置く・直す・選ぶ・消す操作を行う。編集の操作はビューの下端の道… |
 | | 　2.17. 編集の道具とキー (L3) | 7.8KB |  |
-| | 　2.18. 3D ボリュームを置く (L77) | 2.7KB | 置くのは点群表示だけで、置き方はスペースクリア機能(pointcloud-hide-volume… |
+| | 　2.18. 3D ボリュームを置く (L77) | 2.7KB | 置くのは点群表示だけで、置き方はスペースクリア機能(pointcloud-hide-volume の… |
 | | 　2.19. 3D ボリュームを直す (L90) | 7.2KB | 選択中のボリュームのハンドルは、点群表示とパノラマ表示のどちらでも出して掴める。どちらの表示もサイト… |
 | | 　2.20. 2D マスクを置く・直す (L137) | 3.4KB | 置くのはパノラマ表示だけで、今の地点のパノラマを対象にする(hidden の地点にも置ける。§3.1… |
 | | 　2.21. 投影の重ね表示とぼかしのプレビュー (L162) | 10.6KB | パノラマ表示では、全ボリュームの投影を今のパノラマに重ねる。投影の範囲はマスクのヘルパー(§4.17… |
@@ -381,8 +381,8 @@
 | | 　2.2. 後続タスクで追記するもの (L31) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L35) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
 | | 3. 機能要件 (L42) | 10.9KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 41.8KB | REQ-15 デスクトップアプリの器 |
-| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 25.6KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 41.7KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 25.5KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.5KB |  |
 | | 5. 受入基準 (L17) | 19.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
 | | 6. 制約・前提 (L85) | 0.0KB |  |
@@ -474,7 +474,7 @@
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 6 | FT-156 〜 FT-191 |
 | [test-functional/package.yml](test-functional/package.yml) | 定義 | 11 | FT-117 〜 FT-180 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 184 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 212 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
 | [test-system/app-edit-settings.yml](test-system/app-edit-settings.yml) | 定義 | 11 | ST-65 〜 ST-100 |
@@ -486,7 +486,7 @@
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 22 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 18 | ST-12 〜 ST-O7 |
 | [test-system/package.yml](test-system/package.yml) | 定義 | 9 | ST-51 〜 ST-O16 |
-| [test-system-results.yml](test-system-results.yml) | 結果 | 130 | 実行結果(最新: meta.last_run) |
+| [test-system-results.yml](test-system-results.yml) | 結果 | 148 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 23 | UT-902 〜 UT-W329 |
 | [test-unit/app-cloud-camera.yml](test-unit/app-cloud-camera.yml) | 定義 | 29 | UT-780 〜 UT-1603 |
@@ -497,7 +497,7 @@
 | [test-unit/app-cloud-overlap-winner.yml](test-unit/app-cloud-overlap-winner.yml) | 定義 | 41 | UT-1860 〜 UT-1964 |
 | [test-unit/app-cloud-process-preview.yml](test-unit/app-cloud-process-preview.yml) | 定義 | 18 | UT-1060 〜 UT-1077 |
 | [test-unit/app-cloud-quality.yml](test-unit/app-cloud-quality.yml) | 定義 | 15 | UT-1520 〜 UT-1533 |
-| [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 21 | UT-800 〜 UT-W271 |
+| [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 22 | UT-800 〜 UT-W271 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
 | [test-unit/app-dataset-list.yml](test-unit/app-dataset-list.yml) | 定義 | 10 | UT-1010 〜 UT-1018 |
 | [test-unit/app-dataset-style.yml](test-unit/app-dataset-style.yml) | 定義 | 24 | UT-830 〜 UT-W293 |
@@ -507,7 +507,7 @@
 | [test-unit/app-edit-helper.yml](test-unit/app-edit-helper.yml) | 定義 | 9 | UT-660 〜 UT-W185 |
 | [test-unit/app-edit-ports.yml](test-unit/app-edit-ports.yml) | 定義 | 5 | UT-627 〜 UT-W192 |
 | [test-unit/app-edit-process.yml](test-unit/app-edit-process.yml) | 定義 | 23 | UT-570 〜 UT-W158 |
-| [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 38 | UT-600 〜 UT-1280 |
+| [test-unit/app-edit.yml](test-unit/app-edit.yml) | 定義 | 39 | UT-600 〜 UT-1966 |
 | [test-unit/app-floor-names.yml](test-unit/app-floor-names.yml) | 定義 | 36 | UT-1300 〜 UT-W342 |
 | [test-unit/app-floors.yml](test-unit/app-floors.yml) | 定義 | 20 | UT-750 〜 UT-1960 |
 | [test-unit/app-free-volume.yml](test-unit/app-free-volume.yml) | 定義 | 30 | UT-1800 〜 UT-1829 |
@@ -516,7 +516,7 @@
 | [test-unit/app-marker-occlusion.yml](test-unit/app-marker-occlusion.yml) | 定義 | 7 | UT-1640 〜 UT-1646 |
 | [test-unit/app-mask-thumbnails.yml](test-unit/app-mask-thumbnails.yml) | 定義 | 31 | UT-1900 〜 UT-1939 |
 | [test-unit/app-package.yml](test-unit/app-package.yml) | 定義 | 36 | UT-680 〜 UT-W219 |
-| [test-unit/app-panel-layout.yml](test-unit/app-panel-layout.yml) | 定義 | 17 | UT-1780 〜 UT-1796 |
+| [test-unit/app-panel-layout.yml](test-unit/app-panel-layout.yml) | 定義 | 18 | UT-1780 〜 UT-1796 |
 | [test-unit/app-pano-depth-occlusion.yml](test-unit/app-pano-depth-occlusion.yml) | 定義 | 9 | UT-1840 〜 UT-1848 |
 | [test-unit/app-pano-equirect.yml](test-unit/app-pano-equirect.yml) | 定義 | 43 | UT-850 〜 UT-W311 |
 | [test-unit/app-pointer-release.yml](test-unit/app-pointer-release.yml) | 定義 | 6 | UT-1950 〜 UT-1955 |
