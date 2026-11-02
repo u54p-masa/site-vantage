@@ -3,13 +3,14 @@
 import * as electron from 'electron';
 import type { BrowserWindow } from 'electron';
 import type { ConfirmKind, ConfirmResult, OverwriteTargets } from '../shared/bridge-api.ts';
+import type { BundleKind } from '../shared/summary.ts';
 import type { MainStrings } from './strings.ts';
 
 export async function openBundleDialog(win: BrowserWindow, strings: MainStrings): Promise<string | null> {
   const result = await electron.dialog.showOpenDialog(win, {
     properties: ['openFile'],
     filters: [
-      { name: strings.t('app.bundleFilter'), extensions: ['bundle'] },
+      { name: strings.t('app.openFilter'), extensions: ['bundle', 'nvd'] },
       { name: strings.t('app.allFilesFilter'), extensions: ['*'] },
     ],
   });
@@ -48,12 +49,12 @@ export async function confirmUnsaved(win: BrowserWindow, strings: MainStrings, k
   return BUTTONS[result.response] ?? 'cancel';
 }
 
-/** 書き出しの出力先(保存のファイルダイアログ)。パスか null。 */
-export async function exportOutputDialog(win: BrowserWindow, strings: MainStrings, defaultPath: string): Promise<string | null> {
+/** 書き出しの出力先(保存のファイルダイアログ)。フィルタは入力の種類で決める(既定のパスの拡張子から決めない。§3.21.4)。パスか null。 */
+export async function exportOutputDialog(win: BrowserWindow, strings: MainStrings, defaultPath: string, kind: BundleKind): Promise<string | null> {
   const result = await electron.dialog.showSaveDialog(win, {
     defaultPath,
     filters: [
-      { name: strings.t('app.bundleFilter'), extensions: ['bundle'] },
+      kind === 'nvd' ? { name: strings.t('app.nvdFilter'), extensions: ['nvd'] } : { name: strings.t('app.bundleFilter'), extensions: ['bundle'] },
       { name: strings.t('app.allFilesFilter'), extensions: ['*'] },
     ],
   });

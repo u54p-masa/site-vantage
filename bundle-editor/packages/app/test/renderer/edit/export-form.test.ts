@@ -42,3 +42,14 @@ describe('UT-1663 export-form は処理の値を持たず、隠れの余裕の�
     expect([...src.matchAll(/^export function (\w+)/gm)].map((m) => m[1]).sort()).toEqual(['defaultOutputPath', 'entryLabel', 'occlusionOf', 'submitLabelKey']);
   });
 });
+
+describe('UT-2006 defaultOutputPath の拡張子は入力の種類で決まり、省略は bundle', () => {
+  it('UT-2006 a〜f', () => {
+    expect(defaultOutputPath('/d/a.nvd', 'nvd')).toBe('/d/a_masked.nvd');
+    expect(defaultOutputPath('/d/a.NVD', 'nvd')).toBe('/d/a_masked.nvd');
+    expect(defaultOutputPath('/d/a.zip', 'nvd')).toBe('/d/a_masked.nvd');
+    expect(defaultOutputPath('/d/a.bundle')).toBe('/d/a_masked.bundle');
+    expect(defaultOutputPath('/d/a.bundle', 'bundle')).toBe('/d/a_masked.bundle');
+    expect(defaultOutputPath('/d/a.nvd', 'bundle')).toBe('/d/a_masked.bundle');
+  });
+});

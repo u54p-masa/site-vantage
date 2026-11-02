@@ -8,12 +8,16 @@ export interface ProtocolError {
   readonly params: Readonly<Record<string, unknown>>;
 }
 
+/** 開いた入力の種類(core の BundleKind と同じ値。詳細設計 §2.34.1)。 */
+export type BundleKind = 'bundle' | 'nvd';
+
 export interface SummaryBundleInfo {
   readonly path: string;
   readonly fileName: string;
   readonly size: number;
   readonly serial: string;
   readonly siteName: string;
+  readonly kind: BundleKind;
 }
 
 export interface SummaryDataset {
@@ -30,7 +34,7 @@ export interface SummaryDataset {
   readonly points: number | null;
   /** 地図の素材(png と yaml)の有無。 */
   readonly hasMap: boolean;
-  /** 地図を置く階(floors の位置か null)。 */
+  /** 地図を置く階(floors の位置か null)。素材があるか、点群と地点を持つ(上面図の対象になりうる)データセットだけ求める(§2.34.4)。 */
   readonly mapFloor: number | null;
 }
 

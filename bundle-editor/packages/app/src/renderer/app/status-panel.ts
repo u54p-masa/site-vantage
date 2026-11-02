@@ -39,6 +39,9 @@ import { HitCountService } from '../services/hit-count.service.ts';
             @if (row.detail) {
               <div class="detail">{{ row.detail }}</div>
             }
+            @if (nvdNote()) {
+              <div class="detail" data-testid="export-nvd-note">{{ i18n.t('export.nvdNote') }}</div>
+            }
             @if (row.progress !== null) {
               <progress [value]="row.progress" max="1"></progress>
             }
@@ -47,7 +50,7 @@ import { HitCountService } from '../services/hit-count.service.ts';
             } @else if (row.state === 'aborting') {
               <button disabled>{{ i18n.t('export.aborting') }}</button>
             } @else if (row.state === 'done') {
-              <button data-testid="export-open" (click)="exporter.openExported()">{{ i18n.t('export.openExported') }}</button>
+              <button data-testid="export-open" (click)="exporter.openExported()">{{ i18n.t(openExportedKey()) }}</button>
             }
           </td>
         </tr>
@@ -117,6 +120,12 @@ export class StatusPanel {
     if (row.state === 'failed') return { state: row.state, text: this.i18n.t('export.failed'), detail: this.#errors.error(row.error), progress: null };
     return { state: row.state, text: this.i18n.t('export.aborted'), detail: '', progress: null };
   });
+
+  /** NVD の書き出しが終わった行の注記(機能設計 §2.34.5)。 */
+  protected readonly nvdNote = computed(() => this.exporter.row()?.state === 'done' && this.exporter.exportKind() === 'nvd');
+
+  /** 書き出した入力を開くボタンの文言。 */
+  protected readonly openExportedKey = computed(() => (this.exporter.exportKind() === 'nvd' ? 'export.openExportedNvd' : 'export.openExported'));
 
   /** Node が使えない・ヘルパーを止めたときの知らせ(機能設計 §2.27)。 */
   protected readonly nodeText = computed(() => {

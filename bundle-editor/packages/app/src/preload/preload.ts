@@ -58,9 +58,10 @@ const bridge: BundleEditorBridge = {
     return () => ipcRenderer.removeListener(CHANNELS.saveBeforeClose, fn);
   },
   nodeStatus: () => ipcRenderer.invoke(CHANNELS.nodeStatus),
-  exportOutputDialog: (defaultPath: string) => {
+  exportOutputDialog: (defaultPath: string, kind) => {
     if (typeof defaultPath !== 'string') return Promise.reject(new TypeError('defaultPath'));
-    return ipcRenderer.invoke(CHANNELS.exportOutputDialog, defaultPath);
+    if (kind !== 'bundle' && kind !== 'nvd') return Promise.reject(new TypeError('kind'));
+    return ipcRenderer.invoke(CHANNELS.exportOutputDialog, defaultPath, kind);
   },
   exportConfirmOverwrite: (targets) => {
     const checked = parseOverwriteTargets(targets);

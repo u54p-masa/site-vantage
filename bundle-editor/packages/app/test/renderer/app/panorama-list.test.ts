@@ -25,7 +25,7 @@ const pano = (dataset: number, name: string) =>
 function summaryS(): BundleSummary {
   const ds = (position: number, displayName: string) => ({ position, folder: `f${position}`, displayName, panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] as const, points: null, hasMap: false, mapFloor: null });
   return {
-    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: 'SN1', siteName: '' },
+    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: 'SN1', siteName: '', kind: 'bundle' },
     datasets: [ds(0, 'A'), ds(1, 'B'), ds(2, 'C')],
     // 要約の順(番号の順)。データセットをまたいで混ぜる。
     panoramas: [pano(0, '00000'), pano(1, '00000'), pano(0, '00001'), pano(1, '00001'), pano(1, '00002')],

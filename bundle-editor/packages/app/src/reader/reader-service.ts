@@ -8,6 +8,7 @@ import {
   APP_ERROR_CODES,
   APP_WARNING_CODES,
   type FromReader,
+  type MapAssets,
   type MaskServiceLaunch,
   type OpTypes,
   type PanoDepthImage,
@@ -31,6 +32,8 @@ import { Scheduler, SerialQueue } from './scheduler.ts';
 import { readSiteModel } from './site-model.ts';
 import { SiteMapStore, siteMapCacheSize, loadSiteMapEntries, readSiteMaps } from './site-map.ts';
 import { buildSummary } from './summary-builder.ts';
+import { TopViewHost, spawnTopViewWorker, type TopViewSpawn } from './top-view-host.ts';
+import { topViewFloorZ } from './top-view.ts';
 import { WorkDir } from './work-dir.ts';
 
 /** 口の抽象(送る・受ける)。 */
@@ -51,6 +54,8 @@ export interface ReaderServiceOptions {
   readonly spawn?: MaskSpawn;
   /** 重なりの整理の worker を起こす口(既定は worker スレッド)。 */
   readonly overlapSpawn?: OverlapHostOptions['spawn'];
+  /** 上面図の worker を起こす口(既定は worker スレッド)。 */
+  readonly topViewSpawn?: TopViewSpawn;
 }
 
 /** マスクの op(Scheduler の列に入れず MaskServiceHost へ回す。§3.13)。 */
@@ -94,6 +99,9 @@ export class ReaderService {
   readonly #overlapSpawn: OverlapHostOptions['spawn'];
   /** 重なりの整理(overlapStart で作る。§4.73)。 */
   #overlap: OverlapHost | null = null;
+  readonly #topView: TopViewHost;
+  /** 上面図を 1 つずつ作る列(Scheduler の map の枠を持たない。§4.75.7)。 */
+  readonly #topViewQueue = new SerialQueue();
   readonly #prepareQueue = new SerialQueue();
   /** 応答を待つ要求。 */
   readonly #pending = new Set<number>();
@@ -111,6 +119,7 @@ export class ReaderService {
     this.#maskService = options.maskService;
     this.#spawn = options.spawn ?? spawnMaskChild;
     this.#overlapSpawn = options.overlapSpawn ?? spawnOverlapWorker;
+    this.#topView = new TopViewHost(options.topViewSpawn ?? spawnTopViewWorker);
     port.onMessage((message) => this.#handle(message));
   }
 
@@ -121,6 +130,7 @@ export class ReaderService {
   async shutdown(): Promise<void> {
     await this.#mask?.shutdown();
     await this.#overlap?.shutdown();
+    await this.#topView.shutdown();
     await this.#state?.clouds.close();
     await this.#workDir.dispose();
     await this.#state?.bundle.close();
@@ -195,6 +205,11 @@ export class ReaderService {
         const state = this.#open();
         const args = m.args as OpTypes['cloudPrepare']['args'];
         return this.#prepareQueue.run(() => state.clouds.prepare(args.dataset));
+      }
+      case 'topViewMap': {
+        const state = this.#open();
+        const { dataset } = m.args as OpTypes['topViewMap']['args'];
+        return this.#topViewQueue.run(() => this.#topViewMap(state, dataset));
       }
       case 'overlapStart':
         // 応答を待たせない(準備と数えは裏で進む)。
@@ -400,6 +415,32 @@ export class ReaderService {
     } catch {
       return null;
     }
+  }
+
+  /** 上面図(§4.75.7・§5.58.3)。範囲外の位置と点群の無いデータセットは呼び手の誤り。 */
+  async #topViewMap(state: OpenState, dataset: number): Promise<MapAssets | null> {
+    const ds = state.bundle.datasets[dataset];
+    if (ds === undefined || ds.cloud === null) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${dataset}` });
+    let source;
+    try {
+      source = await this.#prepareQueue.run(() => state.clouds.source(dataset));
+    } catch {
+      return null; // CloudStore が警告済み。
+    }
+    const floorZ = this.#topViewFloor(state, ds);
+    if (floorZ === null) return null;
+    const result = await this.#topView.build({ metadataText: source.metadataText, hierarchyBytes: source.hierarchyBytes, octreePath: source.octreePath, floorZ });
+    if (result.t === 'done') return { png: result.png, resolution: result.resolution, origin: [...result.origin] };
+    if (!this.#topView.stopped) this.#warn(APP_WARNING_CODES.TOP_VIEW_UNAVAILABLE, { dataset: ds.folder });
+    return null;
+  }
+
+  /** 床の高さ: 地図の階に置く地点から求める。階が無いか、同じ階の地点が無ければ全地点。 */
+  #topViewFloor(state: OpenState, ds: DatasetInfo): number | null {
+    const mapFloor = state.summary.datasets[ds.position]!.mapFloor;
+    const own = state.summary.panoramas.filter((p) => p.dataset === ds.position);
+    const onFloor = mapFloor === null ? [] : own.filter((p) => p.floor === mapFloor);
+    return topViewFloorZ((onFloor.length > 0 ? onFloor : own).map((p) => state.byKey.get(p.key)!.panorama));
   }
 
   /** サイト地図のタイル(求めた順)。サイト地図を持たない階・範囲の外のノードは呼び手の誤り(§3.10)。 */

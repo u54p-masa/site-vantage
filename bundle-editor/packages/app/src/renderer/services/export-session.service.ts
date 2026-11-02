@@ -1,7 +1,7 @@
 // 書き出しの状態(詳細設計 §5.25・§5.26・§4.29 のレンダラの図)。ダイアログの開閉・検査・開始・進捗・終わりと状態の欄の書き出しの行、
 // Node とヘルパーの状態から書き出しを押せるかを持つ。行は ExportSession が持ち、BundleSession の片付けの対象にしない(§5.26)。
 import { computed, signal } from '@angular/core';
-import type { ProtocolError } from '../../shared/summary.ts';
+import type { BundleKind, ProtocolError } from '../../shared/summary.ts';
 import type { ProjectValue } from '../edit/mask-ops.ts';
 import type { BundleSession } from './bundle-session.service.ts';
 import type { EditStore } from './edit-store.service.ts';
@@ -65,6 +65,8 @@ export class ExportSession {
   readonly checking = signal(false);
   readonly dialogError = signal<ExportDialogError | null>(null);
   readonly row = signal<ExportRow | null>(null);
+  /** 書き出した入力の種類(書き出した後に別の入力を開いても行の残りと食い違わないよう、始めたときに写す。§4.75.5)。 */
+  readonly exportKind = signal<BundleKind>('bundle');
   readonly node = signal<NodeStatus | null>(null);
   readonly serviceState = signal<MaskServiceState>('unavailable');
   readonly running = computed(() => {
@@ -145,6 +147,7 @@ export class ExportSession {
         return;
       }
       this.dialogOpen.set(false);
+      this.exportKind.set(summary.bundle.kind);
       this.row.set({ state: 'running', progress: null });
       this.#deps.edit.readOnly.set(true);
       this.#deps.hitCount.exportStarted();

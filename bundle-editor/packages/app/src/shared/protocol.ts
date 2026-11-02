@@ -23,6 +23,7 @@ export const OPS = [
   'cloudPrepare',
   'cloudNode',
   'mapAssets',
+  'topViewMap',
   'siteMapTiles',
   'projectProbe',
   'projectOpen',
@@ -71,6 +72,8 @@ export const APP_WARNING_CODES = {
   PROJECT_MIGRATED: 'PROJECT_MIGRATED',
   /** データセットが多すぎて重なりの整理を無効にした(datasets・limit。§4.73)。 */
   OVERLAP_TOO_MANY_DATASETS: 'OVERLAP_TOO_MANY_DATASETS',
+  /** 上面図を作れなかった(dataset はフォルダ名。§3.21.2)。 */
+  TOP_VIEW_UNAVAILABLE: 'TOP_VIEW_UNAVAILABLE',
 } as const;
 export type AppWarningCode = keyof typeof APP_WARNING_CODES;
 
@@ -224,6 +227,8 @@ export interface OpTypes {
   cloudPrepare: { args: { readonly dataset: number }; value: CloudPrepared };
   cloudNode: { args: { readonly dataset: number; readonly node: string }; value: CloudNodeData };
   mapAssets: { args: { readonly dataset: number }; value: MapAssets | null };
+  /** データセットの位置 → 点群から作った上面図(作れなければ null。§3.21.2)。 */
+  topViewMap: { args: { readonly dataset: number }; value: MapAssets | null };
   /** 階(floors の位置)・ノードの番号の配列 → 求めた順のタイル。 */
   siteMapTiles: { args: { readonly floor: number; readonly nodes: readonly number[] }; value: readonly SiteMapTile[] };
   projectProbe: { args: Record<string, never>; value: ProjectState };

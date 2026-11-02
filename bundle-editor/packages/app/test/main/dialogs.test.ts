@@ -117,3 +117,34 @@ describe('UT-587 exportConfirmOverwrite は辞書の文言で既にあるファ�
     }
   });
 });
+
+describe('UT-2003 開くダイアログの最初のフィルタは NavVis bundle / NVD の bundle と nvd で、すべてのファイルを残す', () => {
+  it('UT-2003 filters', async () => {
+    const { dialogs, dialog } = await load();
+    const open = vi.fn(async (..._a: unknown[]) => ({ canceled: true, filePaths: [] }));
+    dialog['showOpenDialog'] = open;
+    await dialogs.openBundleDialog(win, strings);
+    const { filters } = open.mock.calls[0]![1] as { filters: { name: string; extensions: string[] }[] };
+    expect(filters[0]!.name).toBe('app.openFilter');
+    expect(new Set(filters[0]!.extensions)).toEqual(new Set(['bundle', 'nvd']));
+    expect(filters.some((f) => f.extensions.includes('*'))).toBe(true);
+  });
+});
+
+describe('UT-2004 exportOutputDialog のフィルタは種類で決まり、既定のパスの拡張子では決めない', () => {
+  it.each([
+    ['/d/x.nvd', 'nvd', 'app.nvdFilter', ['nvd']],
+    ['/d/x.bundle', 'bundle', 'app.bundleFilter', ['bundle']],
+    ['/d/x.bundle', 'nvd', 'app.nvdFilter', ['nvd']],
+    ['/d/x.nvd', 'bundle', 'app.bundleFilter', ['bundle']],
+  ] as const)('UT-2004 %s %s', async (path, kind, name, extensions) => {
+    const { dialogs, dialog } = await load();
+    const save = vi.fn(async (..._a: unknown[]) => ({ canceled: true }));
+    dialog['showSaveDialog'] = save;
+    await dialogs.exportOutputDialog(win, strings, path, kind);
+    const o = save.mock.calls[0]![1] as { defaultPath: string; filters: { name: string; extensions: string[] }[] };
+    expect(o.defaultPath).toBe(path);
+    expect(o.filters[0]).toEqual({ name, extensions });
+    expect(o.filters.some((f) => f.extensions.includes('*'))).toBe(true);
+  });
+});

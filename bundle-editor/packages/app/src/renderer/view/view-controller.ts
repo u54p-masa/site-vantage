@@ -421,6 +421,7 @@ export class ViewController {
     this.#pendingCenter = null;
     this.#syncDraw();
     this.#deps.settings.prepared.set(null);
+    this.#deps.settings.cloudStates.set(null);
     this.#deps.settings.unavailable.set(null);
     this.#deps.settings.drawn.set(0);
     if (summary === null) {
@@ -1240,12 +1241,14 @@ export class ViewController {
           (prepared) => {
             if (this.#summary !== summary) return;
             this.#cloud.addPrepared(dataset, prepared);
+            this.#setCloudState(summary, dataset, 'ready');
             this.#onCloudCameraMoved(true);
           },
           (error: unknown) => {
             if (this.#summary !== summary) return;
             const e = asProtocolError(error);
             this.#cloud.markFailed(dataset);
+            this.#setCloudState(summary, dataset, 'failed');
             if (e.code === APP_ERROR_CODES.WORK_DIR_UNAVAILABLE) this.#deps.settings.unavailable.set(e.code);
           },
         )
@@ -1259,6 +1262,12 @@ export class ViewController {
     this.#overlapUnwatch = client.onOverlap((message) => this.#onOverlap(message));
     client.request('overlapStart', {}, 'cloudNode').catch(() => undefined);
     if (this.#deps.style.hiddenClouds().size > 0) this.#sendOverlapHidden();
+  }
+
+  /** データセットの点群の準備の結果を書く(§4.75.8)。 */
+  #setCloudState(summary: BundleSummary, dataset: number, state: 'ready' | 'failed'): void {
+    const before = this.#deps.settings.cloudStates();
+    this.#deps.settings.cloudStates.set({ summary, states: new Map(before?.states).set(dataset, state) });
   }
 
   // ---- マーカーのクリックとホバー ----

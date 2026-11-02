@@ -1,6 +1,8 @@
 // reader/summary-builder.ts(詳細設計 §2.8。test-unit/app-reader.yml の UT-451)。core の Bundle.open で読んだ値と比べる。
 import { afterEach, describe, expect, it } from 'vitest';
 import { Bundle } from '@bundle-editor/core';
+import { buildSummary } from '../../src/reader/summary-builder.ts';
+import { datasetMapFloor } from '../../src/shared/floors.ts';
 import { openViewer, type Opened } from './helpers.ts';
 
 let opened: Opened | null = null;
@@ -57,5 +59,30 @@ describe('UT-451 要約の地点はサイト座標の cam_head と footprint(無
     } finally {
       await bundle.close();
     }
+  });
+});
+
+describe('UT-2000 要約の bundle.kind は Bundle.kind を写す', () => {
+  it('UT-2000 bundle・nvd', async () => {
+    opened = await openViewer();
+    expect(opened.summary.bundle.kind).toBe('bundle');
+    const bundle = { path: '/d/x.nvd', kind: 'nvd', datasets: [], warnings: [], site: { serial: '1', name: '' }, reader: { fileSize: 1 } } as unknown as Bundle;
+    expect(buildSummary(bundle, { floors: [], maps: new Map(), warnings: [] }).bundle.kind).toBe('nvd');
+  });
+});
+
+describe('UT-2001 mapFloor は hasMap か点群と地点を持つデータセットで求め、hasMap は素材の有無のまま', () => {
+  const floor = (id: string) => ({ id, name: id, building: null, zMin: id === 'F0' ? 0 : 3, zMax: id === 'F0' ? 3 : 6, polygon: [], siteMap: null });
+  const p = (z: number) => ({ name: String(z), index: 0, position: [0, 0, z], quaternion: [1, 0, 0, 0], sitePosition: [0, 0, z], siteQuaternion: [1, 0, 0, 0], siteFootprint: [0, 0, z], nvrEntry: {}, hidden: false });
+  const d = (position: number, cloud: boolean, panoramas: unknown[]) => ({ position, folder: `d${position}`, name: '', panoramaFormat: 'equirect', siteTransform: { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }, cloud: cloud ? { points: 1 } : null, panoramas });
+  const of = (datasets: unknown[]) => ({ path: '/x', kind: 'bundle', datasets, warnings: [], site: { serial: '1', name: '' }, reader: { fileSize: 1 } }) as unknown as Bundle;
+  it('UT-2001 a〜e', () => {
+    const near = [p(4), p(4), p(1)];
+    const set = of([d(0, false, []), d(1, true, near), d(2, false, near), d(3, true, [])]);
+    const s = buildSummary(set, { floors: [floor('F0'), floor('F1')], maps: new Map([[0, true]]), warnings: [] });
+    expect(s.datasets.map((x) => x.hasMap)).toEqual([true, false, false, false]);
+    expect(s.datasets.map((x) => x.mapFloor)).toEqual([datasetMapFloor(2, []), 1, null, null]);
+    const e = buildSummary(of([d(0, true, near)]), { floors: [], maps: new Map(), warnings: [] });
+    expect(e.datasets[0]!.mapFloor).toBeNull();
   });
 });

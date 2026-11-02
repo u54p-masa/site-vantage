@@ -13,7 +13,7 @@ import { fakeProjectDeps, type Call } from './fakes.ts';
 type Handler = (m: ToReader & { t: 'req' }) => { ok: true; value: unknown } | { ok: false; error: { code: string; params: object } } | 'hold';
 
 function summaryOf(name: string): BundleSummary {
-  return { bundle: { path: `/d/${name}.bundle`, fileName: `${name}.bundle`, size: 1, serial: '1', siteName: '' }, datasets: [], panoramas: [], floors: [], warnings: [] };
+  return { bundle: { path: `/d/${name}.bundle`, fileName: `${name}.bundle`, size: 1, serial: '1', siteName: '', kind: 'bundle' }, datasets: [], panoramas: [], floors: [], warnings: [] };
 }
 
 interface World {

@@ -14,7 +14,7 @@ const KEY = 'bundle-editor:dataset-colors:SN1';
 function summaryS(serial = 'SN1'): BundleSummary {
   const ds = (position: number, folder: string) => ({ position, folder, displayName: folder, panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] as const, points: null, hasMap: false, mapFloor: null });
   return {
-    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial, siteName: '' },
+    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial, siteName: '', kind: 'bundle' },
     datasets: [ds(0, 'ds_a'), ds(1, 'ds_b'), ds(2, 'ds_c')],
     panoramas: [],
     floors: [],

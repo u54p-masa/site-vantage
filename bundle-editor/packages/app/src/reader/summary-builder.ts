@@ -44,7 +44,7 @@ export function buildSummary(bundle: Bundle, extras: SummaryExtras): BundleSumma
       translation: [...ds.siteTransform.translation] as unknown as readonly [number, number, number],
       points: ds.cloud === null ? null : ds.cloud.points,
       hasMap,
-      mapFloor: hasMap ? datasetMapFloor(floors.length, own) : null,
+      mapFloor: hasMap || (ds.cloud !== null && own.length > 0) ? datasetMapFloor(floors.length, own) : null,
     };
   });
   return {
@@ -54,6 +54,7 @@ export function buildSummary(bundle: Bundle, extras: SummaryExtras): BundleSumma
       size: bundle.reader.fileSize,
       serial: bundle.site.serial,
       siteName: bundle.site.name,
+      kind: bundle.kind,
     },
     datasets,
     panoramas,

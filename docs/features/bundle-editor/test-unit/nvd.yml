@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(NVD。core UT-1968〜UT-1978・cli UT-1979〜UT-1983・app UT-2000〜UT-2039 / UT-W350〜UT-W353。帯は core と cli が UT-1968〜UT-1999、app が UT-2000〜UT-2059 / UT-W350〜UT-W359)。
+# test-unit.yml の分割パーツ(NVD。core UT-1968〜UT-1978・cli UT-1979〜UT-1983・app UT-2000〜UT-2010・UT-2028〜UT-2039・UT-W353(上面図の読み取りプロセスの UT-2011〜UT-2027・UT-2040〜UT-2045・UT-W350〜UT-W352 は nvd-top-view.yml)。帯は core と cli が UT-1968〜UT-1999、app が UT-2000〜UT-2059 / UT-W350〜UT-W359)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: NVD の合成は全エントリが 1 つのフォルダ u=d1/ の下にある zip(dataset.json・nvr・八分木・qualitymap.png・maps/qualitymap_small.png・mapped_space/a・artifacts/trace.csv・logs/a・pano/pano_masks/a.png)。bundle_*.json・alignment.json・panorama_visibility.json・pointcloud-pcs.ply・maps/map.* を持たない。
 # 共通: reader/top-view-worker.ts は worker スレッドの入口(配線だけ)でカバレッジの分母に数えない。実物の sample の図は機能試験が持つ。
@@ -275,7 +275,7 @@ cases:
     target: "reader/summary-builder.ts・shared/summary.ts"
     design_ref: "detailed-design.md §2.34.1、detailed-design.md §5.58.1"
     spec_file: bundle-editor/packages/app/test/reader/summary-builder.test.ts
-    implemented: false
+    implemented: true
     input: |-
       kind が bundle と nvd の Bundle で buildSummary を呼ぶ。
     expected: |-
@@ -290,7 +290,7 @@ cases:
     target: "reader/summary-builder.ts"
     design_ref: "detailed-design.md §2.34.4"
     spec_file: bundle-editor/packages/app/test/reader/summary-builder.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階 2 つで、地点の多い階が 1 のデータセット: a. 素材あり・点群なし・地点なし b. 素材なし・点群あり・地点あり c. 素材なし・点群なし・地点あり d. 素材なし・点群あり・地点なし e. 階 0 つの b
     expected: |-
@@ -306,7 +306,7 @@ cases:
     target: "reader/reader-service.ts の open(NVD の入力)"
     design_ref: "detailed-design.md §5.58.1、functional-design.md §2.34.12"
     spec_file: bundle-editor/packages/app/test/reader/nvd-open.test.ts
-    implemented: false
+    implemented: true
     input: |-
       NVD の合成を op open で開く。
     expected: |-
@@ -322,7 +322,7 @@ cases:
     target: "main/dialogs.ts openBundleDialog"
     design_ref: "detailed-design.md §4.75.5、functional-design.md §2.34.6"
     spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
-    implemented: false
+    implemented: true
     input: |-
       偽の dialog で openBundleDialog を呼び、filters を読む。
     expected: |-
@@ -338,7 +338,7 @@ cases:
     target: "main/dialogs.ts exportOutputDialog"
     design_ref: "detailed-design.md §3.21.4、functional-design.md §2.34.6"
     spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
-    implemented: false
+    implemented: true
     input: |-
       偽の dialog で a. (/d/x.nvd, nvd) b. (/d/x.bundle, bundle) c. (/d/x.bundle, nvd) d. (/d/x.nvd, bundle)
     expected: |-
@@ -354,7 +354,7 @@ cases:
     target: "preload/preload.ts exportOutputDialog"
     design_ref: "detailed-design.md §3.21.4"
     spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
-    implemented: false
+    implemented: true
     input: |-
       preload の exportOutputDialog("/d/x.nvd", "nvd")。
     expected: |-
@@ -369,7 +369,7 @@ cases:
     target: "renderer/edit/export-form.ts defaultOutputPath"
     design_ref: "detailed-design.md §4.75.4、functional-design.md §2.34.4"
     spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. (/d/a.nvd, nvd) b. (/d/a.NVD, nvd) c. (/d/a.zip, nvd) d. (/d/a.bundle) e. (/d/a.bundle, bundle) f. (/d/a.nvd, bundle)
     expected: |-
@@ -384,7 +384,7 @@ cases:
     target: "renderer/app/export-dialog.ts ExportDialog"
     design_ref: "detailed-design.md §4.75.5"
     spec_file: bundle-editor/packages/app/test/renderer/app/export-dialog.test.ts
-    implemented: false
+    implemented: true
     input: |-
       要約の kind が a. nvd(入力 /d/a.zip) b. bundle(入力 /d/a.bundle)で開き、保存のダイアログのボタンを押す。
     expected: |-
@@ -400,7 +400,7 @@ cases:
     target: "renderer/services/export-session.service.ts ExportSession.exportKind"
     design_ref: "detailed-design.md §4.75.5"
     spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
-    implemented: false
+    implemented: true
     input: |-
       kind nvd の要約で submit して done まで進め、kind bundle の要約へ差し替える。続けて bundle の要約で submit する。
     expected: |-
@@ -416,7 +416,7 @@ cases:
     target: "renderer/app/status-panel.ts StatusPanel.exportRow"
     design_ref: "detailed-design.md §4.75.5、functional-design.md §2.34.5、functional-design.md §2.34.6"
     spec_file: bundle-editor/packages/app/test/renderer/app/status-panel-nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. done・exportKind nvd・要約 bundle b. done・exportKind bundle・要約 nvd c. 実行中・exportKind nvd d. 失敗・exportKind nvd
     expected: |-
@@ -433,286 +433,13 @@ cases:
     target: "renderer/i18n/ja.json"
     design_ref: "detailed-design.md §2.34.3"
     spec_file: bundle-editor/packages/app/test/renderer/nvd-i18n.test.ts
-    implemented: false
+    implemented: true
     input: |-
       join(process.cwd(), …) で renderer/i18n/ja.json を読む。
     expected: |-
       1. app.openFilter は bundle と NVD を含み、app.nvdFilter は NVD、app.bundleFilter は NavVis bundle。
       2. export.nvdNote の本文が機能設計 §2.34.5 の文(バッククォートの有無は問わない)と一致する。
       3. export.openExportedNvd は「書き出した NVD を開く」、map.topViewBuilding は「上面図を作っています…」、appWarning.TOP_VIEW_UNAVAILABLE は「上面図を作れませんでした: {dataset}」。
-
-  - id: UT-2011
-    type: blackbox
-    title: "pickTopViewNodes は累計が 500 万点を超えない最も深い段を選び、根の段は超えても使い、点の数 0 を除く"
-    origin: agent
-    status: active
-    priority: high
-    target: "reader/top-view.ts pickTopViewNodes"
-    design_ref: "detailed-design.md §4.75.6、functional-design.md §2.34.8"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      段ごとの点の数(各段のノード名の長さ − 1 が段): a. 段 0 が 1,000・段 1 が 2,000,000・段 2 が 2,999,000(累計ちょうど 500 万)・段 3 が 1 b. a の段 2 を 2,999,001 c. 段 0 が 6,000,000・段 1 が 1 d. a の段 2 に点の数 0 のノード r77 を足す
-    expected: |-
-      1. 選ぶ段は a が 2、b が 1、c が 0、d が 2。
-      2. ノード名の集合は選んだ段のノードだけと完全一致する(浅い段を含めない)。d は r77 を含まない。
-
-  - id: UT-2012
-    type: blackbox
-    title: "topViewFloorZ は footprint の z(無ければ position の z − 1.7)の中央値で、空なら null"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts topViewFloorZ"
-    design_ref: "detailed-design.md §4.75.6、functional-design.md §2.34.8"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      a. footprint の z が 3・1・2 b. footprint の z が 1・2・3・10 c. footprint なしで position の z が 2.7 d. footprint の z 1 と、footprint なしで position の z 3.7 と、footprint の z 5 e. 地点なし
-    expected: |-
-      1. 順に 2・2.5・1(許容 1e-9)・2(許容 1e-9)・null。
-
-  - id: UT-2013
-    type: blackbox
-    title: "TopViewCanvas.add は床の高さ − 0.2 以上 + 2.0 以下の点だけ溜め、点が無ければ finish は null"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts TopViewCanvas.add・finish"
-    design_ref: "detailed-design.md §4.75.6、functional-design.md §2.34.8"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      床の高さ 10。xy を変えた点の z が a. 9.8・12(両端) b. 9.79・12.01 c. a と b を別の add で d. 点を渡さない
-    expected: |-
-      1. a は 2 点が画素に入り、b と d の finish は null。
-      2. c の外接矩形と画素は a と一致する。
-
-  - id: UT-2014
-    type: blackbox
-    title: "図の res は段の間隔の 1.5 倍で、0.02 を下回らず、長い辺が 4096 px に収まるよう広げる"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts TopViewCanvas.finish"
-    design_ref: "detailed-design.md §2.34.5、functional-design.md §2.34.9"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      a. spacing 0.32・level 2 b. spacing 0.01・level 0 c. spacing 1・level 4(res 0.09375)で x の幅 384・y の幅 10 d. c の x の幅 384.1 e. c の x と y を入れ替えた幅 f. spacing 0.32・level 2 で x の幅 1000・y の幅 100
-    expected: |-
-      1. resolution は a が 0.12、b が 0.02、c が 0.09375(許容 1e-12)。
-      2. c の W は 4096 で res は変わらない。d は W が 4096 で res が 384.1 ÷ 4096。e は H が 4096。
-      3. f は W 4096・H 410。
-
-  - id: UT-2015
-    type: blackbox
-    title: "画素は上の y ほど上の行に入り、丸めの分は端へ寄せ、origin は外接矩形の最小で回転 0"
-    origin: agent
-    status: active
-    priority: high
-    target: "reader/top-view.ts TopViewCanvas.finish"
-    design_ref: "detailed-design.md §2.34.5、functional-design.md §2.34.9"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      spacing 2・level 1(res 1.5)。a. (0, 0) を 1 点・(3, 0) を 4 点・(0, 3) を 9 点・(1.6, 1.6) を 16 点 b. a を x − 10・y + 5 へ動かす c. 1 点だけ
-    expected: |-
-      1. a は W 2・H 2、origin [0, 0, 0]。RGB は点の入った画素で 255。α は (i, j) が (0, 1) 64・(1, 1) 128・(0, 0) 191・(1, 0) 255(許容 ±1)。
-      2. b は origin [−10, 5, 0] で RGBA が a と一致する。
-      3. c は W 1・H 1。
-
-  - id: UT-2016
-    type: blackbox
-    title: "不透明度は 95 パーセンタイル(nearest-rank)を 1 とした比の平方根で頭打ちし、点の入った画素の α は 1 以上、空の画素は 0"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts TopViewCanvas.finish"
-    design_ref: "detailed-design.md §2.34.5、functional-design.md §2.34.9"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      a. 点の数が 1〜20 の 20 画素と空の画素 b. 点の数が 70,000 の 20 画素と 1 の 1 画素
-    expected: |-
-      1. a の α は 点の数 20 と 19 が 255、4 が 117、1 が 58(許容 ±1)、空の画素が 0。
-      2. b の点の数 1 の画素の α が 1。
-
-  - id: UT-2017
-    type: blackbox
-    title: "encodeRgbaPng は 8 ビット RGBA・インターレース無しの正しい PNG を書く"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts encodeRgbaPng"
-    design_ref: "detailed-design.md §2.34.5、detailed-design.md §4.75.6"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      a. 1×1 b. 3×2 の異なる RGBA を書き、fast-png で読み直して IHDR を読む。
-    expected: |-
-      1. 読み直した大きさと画素が渡した値と一致する。
-      2. 先頭が PNG の signature で、IHDR のビット深度 8・色の型 6・インターレース 0。各チャンクの CRC が node:zlib の crc32 と一致する。
-
-  - id: UT-2018
-    type: blackbox
-    title: "読み取りプロセスの上面図のコードは sharp を読み込まない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts・top-view-host.ts・top-view-worker.ts の原文"
-    design_ref: "detailed-design.md §4.75.6"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      join(process.cwd(), …) で 3 つの原文を読む。
-    expected: |-
-      1. どれも 3 ファイルが読め、sharp の import を含まない。
-
-  - id: UT-2019
-    type: blackbox
-    title: "TopViewHost.build は材料を workerData で渡して worker を 1 つ起こし、done の素材を返す"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view-host.ts TopViewHost.build"
-    design_ref: "detailed-design.md §3.21.3、detailed-design.md §4.75.7"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-host.test.ts
-    implemented: false
-    input: |-
-      偽の spawn で build({ metadataText, hierarchyBytes, octreePath, floorZ }) を呼び、worker から done { png, resolution, origin } を送る。
-    expected: |-
-      1. spawn が 1 回で、workerData が渡した 4 つのキーと値に一致する。
-      2. 結果の png・resolution・origin が送った値。origin の回転は 0。
-
-  - id: UT-2020
-    type: blackbox
-    title: "TopViewHost.build の empty・failed・先に来た exit・error は作れないものとして返し、例外にしない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view-host.ts TopViewHost.build"
-    design_ref: "detailed-design.md §3.21.3、detailed-design.md §5.58.3"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-host.test.ts
-    implemented: false
-    input: |-
-      worker から a. empty b. failed c. 結果の前に exit(1) d. 結果の前に error
-    expected: |-
-      1. a は範囲に点が無い結果、b・c・d は failed と同じ結果で、どれも reject しない。
-      2. どの場合も素材を返さない。
-
-  - id: UT-2021
-    type: blackbox
-    title: "TopViewHost.shutdown は走っている worker に stop を送って待ち、返らなければ打ち切る"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view-host.ts TopViewHost.shutdown"
-    design_ref: "detailed-design.md §4.75.7、detailed-design.md §3.21.3"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-host.test.ts
-    implemented: false
-    input: |-
-      a. 走っていない b. 走っていて stop の後に exit c. 走っていて exit しない(偽の時計を進める)
-    expected: |-
-      1. a は worker に触れず resolve する。
-      2. b は { t: 'stop' } を 1 回送り、exit の後に resolve して terminate を呼ばない。
-      3. c は terminate を呼んで resolve する。
-
-  - id: UT-2022
-    type: blackbox
-    title: "op topViewMap は CloudStore.source と床の高さから図を作り、MapAssets で返す"
-    origin: agent
-    status: active
-    priority: high
-    target: "reader/reader-service.ts の op topViewMap"
-    design_ref: "detailed-design.md §3.21.2、detailed-design.md §4.75.7、detailed-design.md §5.58.3"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-service.test.ts
-    implemented: false
-    input: |-
-      topViewSpawn を偽にした ReaderService で NVD を開き、点群の準備の後に topViewMap(0) を送り、worker から done を返す。
-    expected: |-
-      1. workerData の材料が CloudStore.source の値で、floorZ が地点の値。
-      2. 応答が png・resolution・origin の MapAssets で、警告が送られない。
-      3. mapAssets の応答と summary が変わらない(素材を残さない)。
-
-  - id: UT-2023
-    type: blackbox
-    title: "床の高さの対象は mapFloor の階の地点で、mapFloor が null か同じ階の地点が無ければ全地点"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/reader-service.ts の op topViewMap"
-    design_ref: "detailed-design.md §4.75.7、functional-design.md §2.34.8"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-service.test.ts
-    implemented: false
-    input: |-
-      地点の footprint の z が 0・10・10 で、a. mapFloor 0 に z 0 の 1 地点だけが入る b. 階なし(mapFloor null) c. mapFloor 0 だが階に入る地点が無い
-    expected: |-
-      1. workerData の floorZ は a が 0、b・c が 10(全 3 地点の中央値)。
-
-  - id: UT-2024
-    type: blackbox
-    title: "作れないときは null で、source の失敗と床の高さなしは警告なし、範囲に点が無い・failed・異常終了は TOP_VIEW_UNAVAILABLE"
-    origin: agent
-    status: active
-    priority: high
-    target: "reader/reader-service.ts の op topViewMap"
-    design_ref: "detailed-design.md §5.58.3、detailed-design.md §3.21.2"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-service.test.ts
-    implemented: false
-    input: |-
-      a. CloudStore.source が失敗 b. 地点が無く床の高さが決まらない c. worker が empty d. worker が failed e. worker が結果の前に exit
-    expected: |-
-      1. どれも応答は null で、誤りの応答にならない。
-      2. a・b は上面図の警告が送られず、b は worker を起こさない。
-      3. c・d・e は警告 TOP_VIEW_UNAVAILABLE が 1 件で params.dataset がフォルダ名。
-
-  - id: UT-2025
-    type: blackbox
-    title: "op topViewMap の呼び手の誤り: 開いていなければ NOT_OPEN、範囲外の位置と点群の無いデータセットは INTERNAL"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/reader-service.ts の op topViewMap"
-    design_ref: "detailed-design.md §3.21.2"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-service.test.ts
-    implemented: false
-    input: |-
-      a. 開く前に topViewMap(0) b. 開いた後に topViewMap(99) c. topViewMap(−1) d. 点群の無いデータセットの位置
-    expected: |-
-      1. a は誤りのコード NOT_OPEN。b・c・d は INTERNAL。どれも worker を起こさない。
-
-  - id: UT-2026
-    type: blackbox
-    title: "topViewMap は専用の列で 1 つずつ走り、Scheduler の map の枠を持たず他の要求を止めない"
-    origin: agent
-    status: active
-    priority: high
-    target: "reader/reader-service.ts #topViewQueue"
-    design_ref: "detailed-design.md §4.75.7、functional-design.md §2.34.10"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-service.test.ts
-    implemented: false
-    input: |-
-      データセット 2 つで topViewMap(0)・topViewMap(1) を続けて送り、worker を保留にしたまま mapAssets(0) と cloudNode を送る。その後 worker を順に完了させる。
-    expected: |-
-      1. 最初の done を返すまで spawn は 1 回で、2 回目の workerData はデータセット 1 の材料。
-      2. mapAssets と cloudNode の応答は worker の保留中に届く。
-      3. 最初の worker が failed でも 2 つ目は走る。
-
-  - id: UT-2027
-    type: blackbox
-    title: "ReaderService.shutdown は重なりの後、clouds.close と作業領域の削除の前に TopViewHost.shutdown を呼ぶ"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/reader-service.ts shutdown"
-    design_ref: "detailed-design.md §4.75.7"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-service.test.ts
-    implemented: false
-    input: |-
-      topViewMap の worker が保留の状態で shutdown し、偽の口で呼ばれる順を記録する。
-    expected: |-
-      1. 順が 重なりの shutdown → worker の stop と終わり → clouds.close → 作業領域の削除。
 
   - id: UT-2028
     type: blackbox
@@ -723,7 +450,7 @@ cases:
     target: "services/cloud-settings.service.ts cloudStates・view/view-controller.ts #startBackground"
     design_ref: "detailed-design.md §4.75.8、detailed-design.md §5.58.3"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       要約 S(データセット 0・1)を開き、cloudPrepare を a. 0 成功・1 失敗で順に解決 b. 準備の途中で閉じる
     expected: |-
@@ -739,7 +466,7 @@ cases:
     target: "services/cloud-settings.service.ts cloudStates"
     design_ref: "detailed-design.md §4.75.8"
     spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       要約 S1 の準備を保留して S2 へ開き直し、S1 の準備を解決する。続けて S2 の準備を解決する。
     expected: |-
@@ -755,7 +482,7 @@ cases:
     target: "renderer/map/map-model.ts initialTopView"
     design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.7"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階 F0(siteMap あり)・F1(siteMap null)で、a. hasMap 真 b. 点群 null c. 地点なし d. mapFloor null・その他は揃う e. mapFloor F1 f. mapFloor F0
     expected: |-
@@ -771,7 +498,7 @@ cases:
     target: "renderer/map/map-model.ts topViewOnGiveUp"
     design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.7"
     spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
-    implemented: false
+    implemented: true
     input: |-
       階 F0・F1 で UT-2030 の組に、mapFloor F0 で hasMap 真のものと、mapFloor F0 で点群 null のものを足し、topViewOnGiveUp(F0)・(F1) を呼ぶ。
     expected: |-
@@ -786,7 +513,7 @@ cases:
     target: "renderer/app/map-panel.ts #onSummary・#syncTopViews"
     design_ref: "detailed-design.md §4.75.9、detailed-design.md §5.58.3"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       対象 D0・D1 の要約で開き、a. cloudStates が null の間 b. D0 が ready c. D1 が failed
     expected: |-
@@ -803,7 +530,7 @@ cases:
     target: "renderer/app/map-panel.ts #onGiveUp"
     design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.7"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       サイト地図の階 F0 に置く素材の無いデータセット D0・D1 で、D0 は ready・D1 は準備中のまま F0 を諦める。その後 D1 が ready になる。
     expected: |-
@@ -820,7 +547,7 @@ cases:
     target: "renderer/app/map-panel.ts topViewBuilding とテンプレート"
     design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.10"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       対象 D0・D1 で開き、D0 の応答、D1 の応答の順に進める。対象の無い要約でも開く。
     expected: |-
@@ -836,7 +563,7 @@ cases:
     target: "renderer/app/map-panel.ts #placeMap"
     design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.10"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. topViewMap の応答 { png, resolution: 0.1, origin: [1, 2, 0] } b. 同じ値の mapAssets の応答(占有図)
     expected: |-
@@ -852,7 +579,7 @@ cases:
     target: "renderer/app/map-panel.ts #placeMap"
     design_ref: "detailed-design.md §4.75.9、detailed-design.md §5.58.3"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       復号の偽物を失敗させ、a. topViewMap の応答 b. mapAssets の応答
     expected: |-
@@ -868,7 +595,7 @@ cases:
     target: "renderer/app/map-panel.ts #syncTopViews"
     design_ref: "detailed-design.md §5.58.3、functional-design.md §2.34.11"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. 応答が null b. 要求が reject。それぞれ外れた後に cloudStates を同じ内容で更新し、サイト地図の諦めも起こす。
     expected: |-
@@ -884,7 +611,7 @@ cases:
     target: "renderer/app/map-panel.ts #loadToken・#onSummary"
     design_ref: "detailed-design.md §4.75.8、detailed-design.md §4.75.9"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       S1 の D0 の図を置き、D1 の応答を保留にして S2 を開く。その後に a. D1 の応答を返す b. summary が S1 の cloudStates を流す
     expected: |-
@@ -900,59 +627,11 @@ cases:
     target: "renderer/app/map-panel.ts の上面図の経路"
     design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.10"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       保存済みのプロジェクトの要約で開き、topViewMap の応答を置く。
     expected: |-
       1. 未保存の印が偽のままで、編集の状態の値が変わらない。
-
-  - id: UT-W350
-    type: whitebox
-    title: "TopViewCanvas の枝: 幅 0 の範囲・確保の上限ちょうどの点数・1 点の下限 1 px・縦横どちらで上限に当たるか"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts TopViewCanvas"
-    design_ref: "detailed-design.md §2.34.5、detailed-design.md §4.75.6"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      a. 全点が同じ x で y の幅あり b. 全点が同じ y で x の幅あり c. 確保した点数ちょうどを全部範囲内で add d. 全点が同じ xy
-    expected: |-
-      1. a は W 1、b は H 1、d は W 1・H 1 で、どれも添字が範囲内に収まり、画素の α の和が 0 でない。
-      2. c は例外なく全点が画素の数に入る(α 付きの画素の点の数の和が点数と一致)。
-
-  - id: UT-W351
-    type: whitebox
-    title: "pickTopViewNodes の枝: すべて 0 点・段の抜け・ノード 1 つ"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view.ts pickTopViewNodes"
-    design_ref: "detailed-design.md §4.75.6"
-    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
-    implemented: false
-    input: |-
-      a. 全ノードが 0 点 b. 根 1 ノードだけ c. 段 0 と段 2 にだけノードがある(累計は 500 万以下)
-    expected: |-
-      1. a は段 0 でノード名が空。b は段 0 で名が根だけ。c は段 2 で名が段 2 のノードだけ。
-
-  - id: UT-W352
-    type: whitebox
-    title: "TopViewHost の枝: 結果の後の exit を無視する・shutdown を 2 回呼んでも 1 回だけ止める・終わった後の shutdown は stop を送らない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/top-view-host.ts TopViewHost"
-    design_ref: "detailed-design.md §3.21.3、detailed-design.md §4.75.7"
-    spec_file: bundle-editor/packages/app/test/reader/top-view-host.test.ts
-    implemented: false
-    input: |-
-      a. done の後に exit(1) b. 走っている間に shutdown を 2 回 c. done の後に shutdown
-    expected: |-
-      1. a の結果は done の素材のまま。
-      2. b の stop は 1 回で、2 回とも resolve する。
-      3. c は stop を送らない。
 
   - id: UT-W353
     type: whitebox
@@ -963,7 +642,7 @@ cases:
     target: "renderer/app/map-panel.ts #syncTopViews"
     design_ref: "detailed-design.md §4.75.9、detailed-design.md §4.75.8"
     spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. cloudStates null b. summary が今の要約と別で D0 が ready c. 対象の無い要約で D0 が ready d. states に D0 が無い e. D0 が ready のまま cloudStates を 2 回更新
     expected: |-

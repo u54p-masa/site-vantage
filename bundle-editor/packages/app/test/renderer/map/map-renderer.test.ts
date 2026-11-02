@@ -55,7 +55,7 @@ function fakeContext() {
 
 const pano = (key: string, fp: [number, number, number]): SummaryPanorama => ({ key, dataset: 0, index: 0, name: key, position: fp, quaternion: [1, 0, 0, 0], footprint: fp, hidden: false, hasNvr: true, floor: fp[2] >= 3 ? 1 : 0 });
 const SUMMARY: BundleSummary = {
-  bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
+  bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '', kind: 'bundle' },
   datasets: [{ position: 0, folder: 'd', displayName: 'd', panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], points: 3, hasMap: false, mapFloor: null }],
   panoramas: [pano('P0', [0, 0, 0]), pano('P1', [3, 3, 4])],
   floors: [

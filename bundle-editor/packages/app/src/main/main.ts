@@ -136,7 +136,7 @@ async function start(): Promise<void> {
     },
     saveBeforeCloseResult: (id, ok) => saves.settle(id, ok),
     nodeStatus: () => nodeLocator.status(),
-    exportOutputDialog: (p) => exportOutputDialog(win, strings, p),
+    exportOutputDialog: (p, kind) => exportOutputDialog(win, strings, p, kind),
     exportConfirmOverwrite: (targets) => exportConfirmOverwrite(win, strings, targets),
     exportStart: (args) => exporter.start(args),
     exportAbort: () => exporter.abort(),

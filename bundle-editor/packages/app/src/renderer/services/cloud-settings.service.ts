@@ -1,5 +1,6 @@
 // 点群の表示の設定(機能設計 §2.10・詳細設計 §4.22・§4.48)。点の色の選び方・点の大きさ(固定 / アダプティブの別と固定の px)・エッジの強調・上限・点群の品質(§4.63)・マーカーの遮蔽(§4.68)。起動ごとに既定へ戻す(保存しない)。
 import { signal, type WritableSignal } from '@angular/core';
+import type { BundleSummary } from '../../shared/summary.ts';
 
 /** 点の色の選び方(カラー = 点群の色、データセットの色 = データセットごとの単色。詳細設計 §4.48)。 */
 export const POINT_COLOR_MODES = ['rgb', 'dataset'] as const;
@@ -109,6 +110,11 @@ export class CloudSettings {
   readonly loading = signal(0);
   /** 準備の済んだデータセット数 / 全数。 */
   readonly prepared = signal<{ done: number; total: number } | null>(null);
+  /**
+   * データセットごとの点群の準備の結果(データセットの位置 → ready か failed。詳細設計 §4.75.8)。
+   * summary を含めるのは、effect の順序によらず前の入力の結果を新しい要約へ当てないため。
+   */
+  readonly cloudStates = signal<{ readonly summary: BundleSummary; readonly states: ReadonlyMap<number, 'ready' | 'failed'> } | null>(null);
   /** GPU のメモリが足りないので下げた上限(null は知らせ無し)。 */
   readonly gpuLowered = signal<number | null>(null);
   /** 点群を描けない理由(文言)。 */

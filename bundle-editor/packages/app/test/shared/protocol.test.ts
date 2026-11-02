@@ -22,6 +22,7 @@ describe('UT-431 口の定義: 優先度の列・op・アプリのコード・�
         'cloudPrepare',
         'cloudNode',
         'mapAssets',
+        'topViewMap',
         'siteMapTiles',
         'projectProbe',
         'projectOpen',
@@ -33,9 +34,9 @@ describe('UT-431 口の定義: 優先度の列・op・アプリのコード・�
         'maskCloudPreview',
       ]),
     );
-    expect(OPS).toHaveLength(23);
+    expect(OPS).toHaveLength(24);
     expect(new Set(Object.keys(APP_ERROR_CODES))).toEqual(new Set(['WORK_DIR_UNAVAILABLE', 'NOT_OPEN', 'SITE_MAP_MISMATCH', 'MASK_SERVICE_UNAVAILABLE', 'MASK_SERVICE_EXITED']));
-    expect(new Set(Object.keys(APP_WARNING_CODES))).toEqual(new Set(['SITE_MODEL_UNREADABLE', 'MAP_UNREADABLE', 'CLOUD_UNREADABLE', 'SITE_MAP_INFO_UNREADABLE', 'SITE_MAP_UNREADABLE', 'MASK_PANO_UNREADABLE', 'PROJECT_MIGRATED', 'OVERLAP_TOO_MANY_DATASETS']));
+    expect(new Set(Object.keys(APP_WARNING_CODES))).toEqual(new Set(['SITE_MODEL_UNREADABLE', 'MAP_UNREADABLE', 'CLOUD_UNREADABLE', 'SITE_MAP_INFO_UNREADABLE', 'SITE_MAP_UNREADABLE', 'MASK_PANO_UNREADABLE', 'PROJECT_MIGRATED', 'OVERLAP_TOO_MANY_DATASETS', 'TOP_VIEW_UNAVAILABLE']));
     // 辞書の appError のコード(読み取りプロセスのコードと書き出しの EXPORT_PROCESS_EXITED。詳細設計 §3.16)。
     expect(new Set(APP_ERROR_KEYS)).toEqual(new Set([...Object.keys(APP_ERROR_CODES), 'EXPORT_PROCESS_EXITED']));
     const channels = Object.values(CHANNELS);

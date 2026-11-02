@@ -243,7 +243,7 @@ function isDir(p: string): boolean {
 }
 
 /** app の置き場に在るべきファイル(§2.13)。 */
-const APP_FILES = ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/reader/reader.mjs', 'dist/reader/overlap-worker.mjs', 'dist/renderer/browser/index.html'] as const;
+const APP_FILES = ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/reader/reader.mjs', 'dist/reader/overlap-worker.mjs', 'dist/reader/top-view-worker.mjs', 'dist/renderer/browser/index.html'] as const;
 
 /** 展開済みフォルダの確かめ(bundle-editor.exe・node.exe・app の置き場・依存・混入・出自の記録)。 */
 export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Problem[]> {

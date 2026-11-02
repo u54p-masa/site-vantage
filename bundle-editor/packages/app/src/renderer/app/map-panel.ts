@@ -1,13 +1,13 @@
-// 2D 地図(機能設計 §2.13・詳細設計 §4.24・§4.62・§5.16)。表示中の階は FloorService の displayFloors で、地図に階の切り替えは置かない。
+// 2D 地図(機能設計 §2.13・§2.34・詳細設計 §4.24・§4.62・§4.75.9・§5.16)。表示中の階は FloorService の displayFloors で、地図に階の切り替えは置かない。
 // 素材は表示中の階ごとにサイト地図(maps-<階>.nvr。諦めていなければ)、無ければその階に置く占有図、どちらも無ければマーカーと階の輪郭だけ。
 // ボリュームは EditStore の値(ドラッグ中は今の形に差し替え)と選択から、表示中の階と重なるものを重ねる(詳細設計 §4.58)。
 // 右ドラッグと右上の羅針盤のドラッグで回す。角度は MapModel が持つ表示だけの値で、プロジェクトにも編集の取り消しにも入れない(詳細設計 §4.64・§5.48)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { floorLabel, floorRangeOf } from '../../shared/floors.ts';
-import { APP_WARNING_CODES } from '../../shared/protocol.ts';
+import { APP_WARNING_CODES, type AppWarningCode, type MapAssets } from '../../shared/protocol.ts';
 import { parseQuadtree, type QuadNode } from '../../shared/site-map.ts';
-import type { BundleSummary } from '../../shared/summary.ts';
-import { MapModel, hitMarker, type MapBounds, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta } from '../map/map-model.ts';
+import type { BundleSummary, SummaryDataset } from '../../shared/summary.ts';
+import { MapModel, hitMarker, type MapBounds, initialOccupancy, initialTopView, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta, topViewOnGiveUp } from '../map/map-model.ts';
 import { MapRenderer, type MapFloorLayer, type SiteTileDraw } from '../map/map-renderer.ts';
 import { mapVolumeFigures, type MapVolumeFigure } from '../map/map-volumes.ts';
 import { EditStore } from '../services/edit-store.service.ts';
@@ -15,6 +15,7 @@ import type { Volume } from '@bundle-editor/core/geometry';
 import { SiteMapLayer, type SiteMapWant } from '../map/site-map-layer.ts';
 import { byDistance, chooseLevel, drawPlan, tilePlacement, treeBounds, visibleTargets } from '../map/site-map-plan.ts';
 import { BundleSession } from '../services/bundle-session.service.ts';
+import { CloudSettings } from '../services/cloud-settings.service.ts';
 import { FloorService } from '../services/floor.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { NavigationService } from '../services/navigation.service.ts';
@@ -42,6 +43,9 @@ const CLICK_SLOP_PX = 4;
       @if (hoverText(); as h) {
         <div class="hover" [style.left.px]="h.x + 10" [style.top.px]="h.y - 10">{{ h.text }}</div>
       }
+      @if (topViewBuilding()) {
+        <div class="top-view-building" data-testid="map-top-view-building">{{ i18n.t('map.topViewBuilding') }}</div>
+      }
       @if (session.summary() === null) {
         <div class="empty">{{ i18n.t('map.empty') }}</div>
       } @else {
@@ -65,6 +69,7 @@ const CLICK_SLOP_PX = 4;
     .body { position: relative; flex: 1; min-height: 0; }
     canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
+    .top-view-building { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; pointer-events: none; }
     .compass { position: absolute; top: 6px; right: 6px; display: flex; padding: 0; background: none; border: 0; border-radius: 50%; cursor: grab; touch-action: none; }
     .compass circle { fill: rgba(30, 31, 34, 0.85); stroke: var(--line); }
     .compass .north { fill: #e5534b; }
@@ -84,13 +89,18 @@ export class MapPanel implements OnDestroy {
   readonly #floors = inject(FloorService);
   readonly #style = inject(DatasetStyleService);
   readonly #edit = inject(EditStore);
+  readonly #settings = inject(CloudSettings);
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   readonly #model = new MapModel();
   #renderer: MapRenderer | null = null;
-  /** 占有図(データセットの位置 → 画像)。 */
+  /** 占有図と上面図(データセットの位置 → 画像。同じデータセットを両方で求めない)。 */
   readonly #bitmaps = new Map<number, ImageBitmap>();
-  /** 占有図を求めたデータセット。 */
+  /** 占有図か上面図を求めたデータセット(上面図は諦めたものも含む。同じ入力の間に再び求めない)。 */
   readonly #requested = new Set<number>();
+  /** 上面図を求めるが結果が出ていないデータセット(§4.75.9)。 */
+  readonly #topViewWanted = new Set<number>();
+  /** 上面図を作っている間の文言を出すか。 */
+  protected readonly topViewBuilding = signal(false);
   /** 階の位置 → サイト地図の四分木。 */
   #quads = new Map<number, QuadNode[]>();
   readonly #layer: SiteMapLayer;
@@ -139,6 +149,11 @@ export class MapPanel implements OnDestroy {
     effect(() => {
       const summary = this.session.summary();
       untracked(() => this.#onSummary(summary));
+    });
+    // 点群の準備の結果(§5.58.3)。
+    effect(() => {
+      this.#settings.cloudStates();
+      untracked(() => this.#syncTopViews());
     });
     // 表示中の階名が変わったら(フロアセレクタ・全階での地点の移動)、その名の階すべての地図とマーカーが全部入る大きさにする。
     // 同じ名の階の中の移動では配列の同一性が変わらない(§5.46)。
@@ -237,6 +252,8 @@ export class MapPanel implements OnDestroy {
     for (const b of this.#bitmaps.values()) b.close();
     this.#bitmaps.clear();
     this.#requested.clear();
+    this.#topViewWanted.clear();
+    this.topViewBuilding.set(false);
     this.#layer.clear();
     this.#quads = new Map();
     for (const [i, f] of (summary?.floors ?? []).entries()) {
@@ -251,6 +268,7 @@ export class MapPanel implements OnDestroy {
     if (summary === null) return;
     // 地図の階がサイト地図を使える階でないデータセットの占有図を求める(§5.16)。
     for (const dataset of initialOccupancy(summary)) this.#loadOccupancy(summary, dataset);
+    this.#wantTopViews(initialTopView(summary));
   }
 
   /** 表示中の階と、階ごとの素材(サイト地図か占有図)を決める。 */
@@ -277,32 +295,86 @@ export class MapPanel implements OnDestroy {
       .request('mapAssets', { dataset: ds.position }, 'map')
       .then(async (assets) => {
         if (assets === null || token !== this.#loadToken) return;
-        let bitmap: ImageBitmap;
-        try {
-          bitmap = await createImageBitmap(new Blob([assets.png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
-        } catch {
-          this.session.addWarning({ code: APP_WARNING_CODES.MAP_UNREADABLE, params: { dataset: ds.folder } });
-          return;
-        }
-        if (token !== this.#loadToken) {
-          bitmap.close();
-          return;
-        }
-        this.#bitmaps.set(ds.position, bitmap);
-        this.#model.addImage({
-          dataset: ds.position,
-          floor: ds.mapFloor,
-          width: bitmap.width,
-          height: bitmap.height,
-          placement: mapPlacement(bitmap.height, assets.resolution, assets.origin, ds.rotation, ds.translation),
-        });
-        this.#model.fit();
-        const current = this.#nav.current();
-        const p = summary.panoramas.find((x) => x.key === current);
-        if (p !== undefined) this.#model.ensureVisible(p.footprint[0], p.footprint[1]);
-        this.#redraw();
+        await this.#placeMap(summary, ds, assets, token, APP_WARNING_CODES.MAP_UNREADABLE);
       })
       .catch(() => undefined);
+  }
+
+  /** 素材を復号して置く(占有図と上面図で共用。違いは復号の失敗の警告コードだけ。§4.75.9)。 */
+  async #placeMap(summary: BundleSummary, ds: SummaryDataset, assets: MapAssets, token: number, unreadable: AppWarningCode): Promise<void> {
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(new Blob([assets.png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
+    } catch {
+      this.session.addWarning({ code: unreadable, params: { dataset: ds.folder } });
+      return;
+    }
+    if (token !== this.#loadToken) {
+      bitmap.close();
+      return;
+    }
+    this.#bitmaps.set(ds.position, bitmap);
+    this.#model.addImage({
+      dataset: ds.position,
+      floor: ds.mapFloor,
+      width: bitmap.width,
+      height: bitmap.height,
+      placement: mapPlacement(bitmap.height, assets.resolution, assets.origin, ds.rotation, ds.translation),
+    });
+    this.#model.fit();
+    const current = this.#nav.current();
+    const p = summary.panoramas.find((x) => x.key === current);
+    if (p !== undefined) this.#model.ensureVisible(p.footprint[0], p.footprint[1]);
+    this.#redraw();
+  }
+
+  /** 上面図の対象を足して、準備の結果と突き合わせる(一度求めたものは足さない)。 */
+  #wantTopViews(datasets: readonly number[]): void {
+    for (const dataset of datasets) if (!this.#requested.has(dataset)) this.#topViewWanted.add(dataset);
+    this.#syncTopViews();
+  }
+
+  /** 準備の結果と対象を突き合わせ、ready なら求め、failed なら外す(§4.75.9。今の要約の結果だけを読む)。 */
+  #syncTopViews(): void {
+    const summary = this.session.summary();
+    const cloud = this.#settings.cloudStates();
+    if (summary !== null && cloud?.summary === summary) {
+      for (const dataset of [...this.#topViewWanted]) {
+        const state = cloud.states.get(dataset);
+        if (state === 'ready') this.#loadTopView(summary, dataset);
+        else if (state === 'failed') this.#topViewFinished(dataset);
+      }
+    }
+    this.topViewBuilding.set(this.#topViewWanted.size > 0);
+  }
+
+  /** 結果が出た(作り直さない)。 */
+  #topViewFinished(dataset: number): void {
+    this.#requested.add(dataset);
+    this.#topViewWanted.delete(dataset);
+    this.topViewBuilding.set(this.#topViewWanted.size > 0);
+  }
+
+  #loadTopView(summary: BundleSummary, dataset: number): void {
+    if (this.#requested.has(dataset)) return;
+    const ds = summary.datasets[dataset];
+    const client = this.session.client();
+    if (ds === undefined || client === null) {
+      this.#topViewFinished(dataset);
+      return;
+    }
+    this.#requested.add(dataset);
+    const token = this.#loadToken;
+    void client
+      .request('topViewMap', { dataset: ds.position }, 'map')
+      .then(async (assets) => {
+        if (assets !== null && token === this.#loadToken) await this.#placeMap(summary, ds, assets, token, APP_WARNING_CODES.TOP_VIEW_UNAVAILABLE);
+      })
+      // 拒否の警告は読み取りプロセスの終了の知らせに任せる(§5.58.3)。
+      .catch(() => undefined)
+      .finally(() => {
+        if (token === this.#loadToken) this.#topViewFinished(dataset);
+      });
   }
 
   /** その階のサイト地図を諦めた(警告は SiteMapLayer が足す): その階に置くデータセットの占有図を求めて切り替える(§5.16)。 */
@@ -310,6 +382,7 @@ export class MapPanel implements OnDestroy {
     const summary = this.session.summary();
     if (summary === null) return;
     for (const dataset of occupancyOnGiveUp(summary, floor)) this.#loadOccupancy(summary, dataset);
+    this.#wantTopViews(topViewOnGiveUp(summary, floor));
     const floors = this.#model.displayFloors;
     if (floors?.includes(floor) === true) this.#applyFloors(floors);
     this.#redraw();

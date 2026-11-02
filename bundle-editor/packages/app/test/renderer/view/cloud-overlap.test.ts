@@ -75,7 +75,7 @@ describe('UT-1898 applyOverlapMarks は印を 1 点 1 バイトの属性で当�
 });
 
 const summary = {
-  bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
+  bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '', kind: 'bundle' },
   datasets: [{ position: 0, folder: 'a', displayName: 'a', panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], points: 1, hasMap: false, mapFloor: null }],
   panoramas: [],
   floors: [],

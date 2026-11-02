@@ -34,6 +34,7 @@ const common = {
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/main.ts')], outfile: join(appRoot, 'dist/main/main.mjs'), platform: 'node', format: 'esm' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/reader/reader-entry.ts')], outfile: join(appRoot, 'dist/reader/reader.mjs'), platform: 'node', format: 'esm' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/reader/overlap-worker.ts')], outfile: join(appRoot, 'dist/reader/overlap-worker.mjs'), platform: 'node', format: 'esm' });
+await build({ ...common, entryPoints: [join(appRoot, 'src/reader/top-view-worker.ts')], outfile: join(appRoot, 'dist/reader/top-view-worker.mjs'), platform: 'node', format: 'esm' });
 await build({
   ...common,
   entryPoints: [join(appRoot, 'src/preload/preload.ts')],

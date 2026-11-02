@@ -239,7 +239,7 @@ async function verifyG(breaks: Breaks = {}) {
   const nodeExe = pe(breaks.nodeMachine ?? 0x8664, randomBytes(512));
   put(join(unpacked, 'bundle-editor.exe'), electronExe);
   put(join(unpacked, 'LICENSE.electron.txt'), 'MIT');
-  for (const f of ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/reader/reader.mjs', 'dist/reader/overlap-worker.mjs', 'dist/renderer/browser/index.html']) put(join(resources, 'app', f), f);
+  for (const f of ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/reader/reader.mjs', 'dist/reader/overlap-worker.mjs', 'dist/reader/top-view-worker.mjs', 'dist/renderer/browser/index.html']) put(join(resources, 'app', f), f);
   put(join(resources, 'cli', 'package.json'), '{}');
   put(join(resources, 'cli', 'dist', 'main.js'), 'main');
   put(join(resources, 'node', 'node.exe'), nodeExe);
@@ -402,7 +402,7 @@ describe('UT-W219 verifyUnpacked・verifyArtifact の残りの枝: 展開済み�
   it('UT-W219 a. 展開済みフォルダが無い', async () => {
     const root = tmp();
     const problems = await verifyUnpacked({ unpacked: join(root, 'absent'), electronZip: join(root, 'electron.zip'), nodeShasums: '', expectedPackages: new Set(L_SET), buildInfo: V });
-    expect(countByItem(problems)).toEqual({ 'bundle-editor.exe': 1, 'node.exe': 1, 'app の置き場': 7, '依存': 9, '出自の記録': 1 });
+    expect(countByItem(problems)).toEqual({ 'bundle-editor.exe': 1, 'node.exe': 1, 'app の置き場': 8, '依存': 9, '出自の記録': 1 });
   });
 
   it('UT-W219 b〜f', async () => {

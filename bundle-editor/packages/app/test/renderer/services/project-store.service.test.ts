@@ -180,7 +180,7 @@ function migrationWorld(opens: ProjectState[] = []) {
   class ProbeClient extends ReaderClient {
     override request<O extends Op>(op: O): Promise<OpTypes[O]['value']> {
       if (op === 'open') {
-        const summary = { bundle: { path: '/d/s.bundle', fileName: 's.bundle', size: 10, serial: '1', siteName: '' }, datasets: [], panoramas: [], floors: [], warnings: [] };
+        const summary = { bundle: { path: '/d/s.bundle', fileName: 's.bundle', size: 10, serial: '1', siteName: '', kind: 'bundle' }, datasets: [], panoramas: [], floors: [], warnings: [] };
         return Promise.resolve(summary as OpTypes[O]['value']);
       }
       return Promise.resolve(probe as OpTypes[O]['value']);

@@ -58,7 +58,7 @@ export class ExportDialog {
   readonly #errors = inject(ErrorMessageService);
   readonly #exporter = inject(EDIT_PORTS).exporter;
   readonly #exportValue = computed(() => this.#edit.value()?.export ?? {});
-  protected readonly output = signal(defaultOutputPath(this.#bundle.summary()?.bundle.path ?? ''));
+  protected readonly output = signal(defaultOutputPath(this.#bundle.summary()?.bundle.path ?? '', this.#bundle.summary()?.bundle.kind));
   protected readonly occlusion = computed(() => occlusionOf(this.#exportValue()));
   protected readonly report = computed(() => reportPathFor(this.output()));
   protected readonly needsSave = computed(() => this.#project.dirty() || this.#project.kind() === 'new');
@@ -73,7 +73,7 @@ export class ExportDialog {
   });
 
   protected async browse(): Promise<void> {
-    const path = await this.#exporter.exportOutputDialog(this.output());
+    const path = await this.#exporter.exportOutputDialog(this.output(), this.#bundle.summary()?.bundle.kind ?? 'bundle');
     if (path !== null) this.output.set(path);
   }
 

@@ -360,6 +360,21 @@ export function initialOccupancy(summary: BundleSummary): number[] {
   return summary.datasets.filter((d) => d.hasMap && (d.mapFloor === null || summary.floors[d.mapFloor]?.siteMap == null)).map((d) => d.position);
 }
 
+/** 上面図の前提: 素材が無く、点群と地点を持つ(§2.34.7・§4.75.9)。 */
+function canBuildTopView(summary: BundleSummary, d: BundleSummary['datasets'][number]): boolean {
+  return !d.hasMap && d.points !== null && summary.panoramas.some((p) => p.dataset === d.position);
+}
+
+/** 最初に上面図を求めるデータセット: 前提を満たし、地図の階がサイト地図を使える階でないもの。 */
+export function initialTopView(summary: BundleSummary): number[] {
+  return summary.datasets.filter((d) => canBuildTopView(summary, d) && (d.mapFloor === null || summary.floors[d.mapFloor]?.siteMap == null)).map((d) => d.position);
+}
+
+/** ある階のサイト地図を諦めたときに足して上面図を求めるデータセット: 前提を満たし、その階に置くもの。 */
+export function topViewOnGiveUp(summary: BundleSummary, floor: number): number[] {
+  return summary.datasets.filter((d) => canBuildTopView(summary, d) && d.mapFloor === floor).map((d) => d.position);
+}
+
 /** ある階のサイト地図を諦めたときに足して求めるデータセット: 地図を持ち、その階に置くもの。 */
 export function occupancyOnGiveUp(summary: BundleSummary, floor: number): number[] {
   return summary.datasets.filter((d) => d.hasMap && d.mapFloor === floor).map((d) => d.position);

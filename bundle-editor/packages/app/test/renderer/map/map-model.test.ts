@@ -1,6 +1,6 @@
 // renderer/map/map-model.ts(詳細設計 §4.24・§5.16。test-unit/app-renderer.yml の UT-495〜UT-497・UT-511・UT-W131、test-unit/app-sitemap.yml の UT-744・UT-745、回転は詳細設計 §4.64・test-unit/app-map-rotate.yml の UT-1700〜UT-1705)。
 import { describe, expect, it } from 'vitest';
-import { FAN_RADIUS_PX, MapModel, applyAffine, fanOf, hitMarker, initialOccupancy, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta } from '../../../src/renderer/map/map-model.ts';
+import { FAN_RADIUS_PX, MapModel, applyAffine, fanOf, hitMarker, initialOccupancy, initialTopView, topViewOnGiveUp, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta } from '../../../src/renderer/map/map-model.ts';
 import { treeBounds } from '../../../src/renderer/map/site-map-plan.ts';
 import { parseQuadtree, type SiteMapInfo } from '../../../src/shared/site-map.ts';
 import type { BundleSummary, SummaryDataset, SummaryPanorama } from '../../../src/shared/summary.ts';
@@ -48,7 +48,7 @@ function pano(key: string, floor: number | null, fp: [number, number, number]): 
 
 function summaryOf(floors: string[], panoramas: SummaryPanorama[]): BundleSummary {
   return {
-    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
+    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '', kind: 'bundle' },
     datasets: [],
     panoramas,
     floors: floors.map((name, i) => ({ id: String(i), name, building: null, zMin: i * 3, zMax: i * 3 + 3, polygon: [], siteMap: null })),
@@ -468,5 +468,31 @@ describe('UT-1705 rotationDelta は中心の周りの符号付きの角度で、
       [200, 100, 100, 108],
     ];
     close(cases.map(([a, b, c, d]) => rotationDelta(100, 100, a, b, c, d)), [90, -90, 180, 0, 0, 90, 0]);
+  });
+});
+
+describe('UT-2030 initialTopView は素材が無く点群と地点を持ち、地図の階でサイト地図を使えないデータセットだけを返す', () => {
+  const INFO: SiteMapInfo = { offset: [0, 0], orientation: 0, pixelSize: 0.01, depth: 1, quadtree: '0', tileSize: 8, tileSizePx: 256, floorId: '1', nodeCount: 1 };
+  const d = (position: number, over: Partial<SummaryDataset>): SummaryDataset => ({ position, folder: `d${position}`, displayName: '', panoramaFormat: 'equirect', rotation: I, translation: [0, 0, 0], points: 1, hasMap: false, mapFloor: 1, ...over });
+  const base = (extra: SummaryDataset[] = []): BundleSummary => {
+    const s = summaryOf(['F0', 'F1'], []);
+    const datasets = [d(0, { hasMap: true }), d(1, { points: null }), d(2, {}), d(3, { mapFloor: null }), d(4, {}), d(5, { mapFloor: 0 }), ...extra];
+    return {
+      ...s,
+      datasets,
+      floors: [{ ...s.floors[0]!, siteMap: INFO }, s.floors[1]!],
+      // c(位置 2)だけ地点なし。
+      panoramas: datasets.filter((x) => x.position !== 2).map((x) => ({ ...pano(`${x.position}/0`, x.mapFloor, [0, 0, 0]), dataset: x.position })),
+    };
+  };
+  it('UT-2030 a〜f', () => {
+    const s = base();
+    expect(new Set(initialTopView(s))).toEqual(new Set([3, 4]));
+    expect(initialOccupancy(s).filter((p) => initialTopView(s).includes(p))).toEqual([]);
+  });
+  it('UT-2031 topViewOnGiveUp は同じ前提で mapFloor がその階のデータセットを返す', () => {
+    const s = base([d(6, { mapFloor: 0, hasMap: true }), d(7, { mapFloor: 0, points: null })]);
+    expect(topViewOnGiveUp(s, 0)).toEqual([5]);
+    expect(topViewOnGiveUp(s, 1)).toEqual([4]);
   });
 });

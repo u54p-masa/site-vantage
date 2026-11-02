@@ -1,4 +1,5 @@
 // preload が window に出す口とチャネル名(詳細設計 §3.9・§3.14)。型の正はこのファイル。
+import type { BundleKind } from './summary.ts';
 
 export const CHANNELS = {
   openBundleDialog: 'be:dialog:openBundle',
@@ -88,7 +89,7 @@ export interface BundleEditorBridge {
   /** 起動時の Node の確かめ(済むまで待って返す)。 */
   nodeStatus(): Promise<NodeStatus>;
   /** 書き出しの出力先の保存のファイルダイアログ。パスか null。 */
-  exportOutputDialog(defaultPath: string): Promise<string | null>;
+  exportOutputDialog(defaultPath: string, kind: BundleKind): Promise<string | null>;
   /** 上書きの確認(メインが辞書の文言で出す)。上書きを選んだときだけ true。 */
   exportConfirmOverwrite(targets: OverwriteTargets): Promise<boolean>;
   exportStart(args: ExportStartArgs): Promise<ExportStartResult>;

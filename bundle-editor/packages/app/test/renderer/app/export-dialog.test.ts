@@ -76,3 +76,21 @@ describe('UT-914 書き出しのダイアログは処理の値を入力させず
     expect(tagWith(src, 'data-testid="export-cancel"')).toContain('(click)="session.closeDialog()"');
   });
 });
+
+describe('UT-2007 ExportDialog は output の初期値と保存のダイアログに summary.bundle.kind を渡す', () => {
+  it.each([
+    ['nvd', '/d/a.zip', '/d/a_masked.nvd'],
+    ['bundle', '/d/a.bundle', '/d/a_masked.bundle'],
+  ] as const)('UT-2007 %s', async (kind, path, output) => {
+    const calls: unknown[][] = [];
+    const c = world(v0()).create(() => new ExportDialog(), [
+      { provide: ExportSession, useValue: { dialogError: signal(null), checking: signal(false), closeDialog: () => undefined, submit: async () => undefined } },
+      { provide: BundleSession, useValue: { summary: signal({ bundle: { path, kind } }) } },
+      { provide: ErrorMessageService, useValue: new ErrorMessageService(() => '') },
+      { provide: EDIT_PORTS, useValue: { exporter: { exportOutputDialog: async (...a: unknown[]) => (calls.push(a), null) } } },
+    ]) as unknown as { output(): string; browse(): Promise<void> };
+    expect(c.output()).toBe(output);
+    await c.browse();
+    expect(calls).toEqual([[output, kind]]);
+  });
+});

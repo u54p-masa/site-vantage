@@ -19,7 +19,7 @@ const P = '/d/s.mask.json';
 const SOURCE = { fileName: 's.bundle', size: 10, serial: '1' };
 const OUT = '/d/s_masked.bundle';
 const summaryOf = (name: string): BundleSummary => ({
-  bundle: { path: `/d/${name}.bundle`, fileName: `${name}.bundle`, size: 10, serial: '1', siteName: '' },
+  bundle: { path: `/d/${name}.bundle`, fileName: `${name}.bundle`, size: 10, serial: '1', siteName: '', kind: 'bundle' },
   datasets: [],
   panoramas: [],
   floors: [],
@@ -433,5 +433,21 @@ describe('UT-1664 submit は出力先だけを受け、export を書かず、保
     await w.exportSession.submit(OUT);
     expect(w.project.value()).toBe(before);
     expect(w.log.includes('save')).toBe(false);
+  });
+});
+
+describe('UT-2008 ExportSession.exportKind は submit が書き出しを始めたときの種類で、後に別の入力を開いても変わらない', () => {
+  it('UT-2008 差し替えと次の submit', async () => {
+    const w = world();
+    const of = (kind: 'bundle' | 'nvd'): BundleSummary => ({ ...summaryOf('s'), bundle: { ...summaryOf('s').bundle, kind } });
+    w.summary.set(of('nvd'));
+    await w.exportSession.submit(OUT);
+    expect(w.exportSession.exportKind()).toBe('nvd');
+    w.ex.emit({ kind: 'done', output: OUT, report: '/r', elapsedMs: 1 });
+    w.summary.set(of('bundle'));
+    expect(w.exportSession.exportKind()).toBe('nvd');
+    expect(new Set(Object.keys(w.exportSession.row()!))).toEqual(new Set(['state', 'output', 'report', 'elapsedMs']));
+    await w.exportSession.submit(OUT);
+    expect(w.exportSession.exportKind()).toBe('bundle');
   });
 });

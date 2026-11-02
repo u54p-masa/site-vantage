@@ -13,6 +13,7 @@ import {
   parseExportStartArgs,
   parseOverwriteTargets,
 } from '../shared/bridge-api.ts';
+import type { BundleKind } from '../shared/summary.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
 
 export interface IpcHandlers {
@@ -26,7 +27,7 @@ export interface IpcHandlers {
   setDirty(dirty: boolean): void;
   saveBeforeCloseResult(requestId: number, ok: boolean): void;
   nodeStatus(): Promise<NodeStatus>;
-  exportOutputDialog(defaultPath: string): Promise<string | null>;
+  exportOutputDialog(defaultPath: string, kind: BundleKind): Promise<string | null>;
   exportConfirmOverwrite(targets: OverwriteTargets): Promise<boolean>;
   exportStart(args: ExportStartArgs): Promise<ExportStartResult>;
   exportAbort(): void;
@@ -70,9 +71,9 @@ export function registerIpc(ipcMain: IpcMain, getApp: () => WebContents | null, 
     return handlers.discardReader(g);
   });
   handle(CHANNELS.nodeStatus, () => handlers.nodeStatus());
-  handle(CHANNELS.exportOutputDialog, (p) => {
-    if (typeof p !== 'string') throw new Error('引数が不正');
-    return handlers.exportOutputDialog(p);
+  handle(CHANNELS.exportOutputDialog, (p, kind) => {
+    if (typeof p !== 'string' || (kind !== 'bundle' && kind !== 'nvd')) throw new Error('引数が不正');
+    return handlers.exportOutputDialog(p, kind);
   });
   handle(CHANNELS.exportConfirmOverwrite, (v) => {
     const targets = parseOverwriteTargets(v);

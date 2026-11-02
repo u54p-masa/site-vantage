@@ -30,6 +30,7 @@ export default defineConfig({
         'packages/app/scripts/package-win.ts',
         'packages/app/src/reader/reader-entry.ts',
         'packages/app/src/reader/overlap-worker.ts',
+        'packages/app/src/reader/top-view-worker.ts',
         'packages/app/src/renderer/main.ts',
         'packages/app/src/renderer/app.config.ts',
         'packages/app/src/renderer/app/**',

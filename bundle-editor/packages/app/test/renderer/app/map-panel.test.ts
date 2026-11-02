@@ -13,6 +13,7 @@ import { MapRenderer, type MapDrawState } from '../../../src/renderer/map/map-re
 import { chooseLevel, visibleTargets } from '../../../src/renderer/map/site-map-plan.ts';
 import { SiteMapLayer, type SiteMapLayerDeps, type SiteMapWant } from '../../../src/renderer/map/site-map-layer.ts';
 import { BundleSession } from '../../../src/renderer/services/bundle-session.service.ts';
+import { CloudSettings } from '../../../src/renderer/services/cloud-settings.service.ts';
 import { CloudViewService } from '../../../src/renderer/services/cloud-view.service.ts';
 import { DatasetStyleService } from '../../../src/renderer/services/dataset-style.service.ts';
 import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
@@ -40,7 +41,7 @@ const pano = (key: string, floorIndex: number | null, x: number, y = 0): Summary
 };
 const dataset = (position: number, mapFloor: number | null): SummaryDataset => ({ position, folder: `d${position}`, displayName: `d${position}`, panoramaFormat: 'equirect', rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], points: null, hasMap: true, mapFloor });
 const summaryOf = (floors: SummaryFloor[], panoramas: SummaryPanorama[], datasets: SummaryDataset[] = []): BundleSummary => ({
-  bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
+  bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '', kind: 'bundle' },
   datasets,
   panoramas,
   floors,
@@ -117,6 +118,7 @@ async function make(first: BundleSummary, options: { current?: string | null; vo
   const setBounds = vi.spyOn(MapModel.prototype, 'setSiteMapBounds');
   const want = vi.spyOn(SiteMapLayer.prototype, 'want');
   const request = vi.spyOn(MapRenderer.prototype, 'request');
+  const cloudSettings = new CloudSettings();
   let app!: ApplicationRef;
   layers.deps.length = 0;
   const panel = world(v0()).create(
@@ -128,6 +130,7 @@ async function make(first: BundleSummary, options: { current?: string | null; vo
       { provide: BundleSession, useValue: session },
       { provide: NavigationService, useValue: nav },
       { provide: CloudViewService, useValue: new CloudViewService() },
+      { provide: CloudSettings, useValue: cloudSettings },
       { provide: FloorService, useValue: floors },
       { provide: DatasetStyleService, useValue: style },
       { provide: ViewBackgroundService, useValue: background },
@@ -404,7 +407,7 @@ describe('回転の操作', () => {
   describe('UT-1710 羅針盤の testid と辞書の文言がそろう', () => {
     it('UT-1710 testid と文言', () => {
       const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/map-panel.ts'), 'utf8');
-      expect(new Set([...src.matchAll(/data-testid="(map-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-canvas', 'map-compass']));
+      expect(new Set([...src.matchAll(/data-testid="(map-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-canvas', 'map-compass', 'map-top-view-building']));
       const ja = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as { map: Record<string, string> };
       expect(ja.map['compass']).toBe('ドラッグで地図を回す。クリックで北を上に戻す');
     });

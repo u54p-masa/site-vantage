@@ -133,7 +133,7 @@ meta:
     ぼかしの設定と塗りつぶしの色(20261031)で足すもの: core の project/migrate.ts・mask/voxel.ts は純関数の層に加えて分岐 100%、mask/settings.ts の足した定数と関数は既存の 100% に含める。アプリの renderer/edit/blur-settings.ts は renderer/edit の 100% に含める。app/pano-blur-settings.ts・app/color-swatch-picker.ts は renderer/app/ の除外に入る。
     点群のプレビュー(20261031)で足すもの: core の mask/cloud-preview.ts は純関数の層に加えて分岐 100%、pipeline/cloud-preview-collect.ts は core の 90% に含める。CLI の mask-service/worker.ts の cloudPreview は cli の 85% に含める。アプリの renderer/view/cloud-preview-apply.ts は分岐 100%、services/cloud-preview.service.ts は renderer の 85% に含める。app/cloud-process-settings.ts は renderer/app の除外に入る。
     加えて coverage_basis に挙げた分岐を受け持つケースが全件 pass であること。
-  parts:                          # ケース本体(この順で連結して読む。規約: writing-conventions.md §4)
+  parts:                          # ケース本体(この順で連結して読む)
     - test-unit/zip.yml           # zip の読み書きと records(UT-1〜UT-17 / UT-W1〜UT-W5。帯は UT-1〜UT-29 / UT-W1〜UT-W9)
     - test-unit/bundle.yml        # bundle の構造・座標変換・inspectBundle(UT-30〜UT-42 / UT-W10〜UT-W12。帯は UT-30〜UT-49 / UT-W10〜UT-W14)
     - test-unit/nvr.yml           # nvr の検査・割り当て・梱包・深度(UT-50〜UT-59 / UT-W15・UT-W16。帯は UT-50〜UT-69 / UT-W15〜UT-W19)と、サイト地図のために足す parseContainer(UT-746・UT-747。番号は app-sitemap.yml の帯から採る)
@@ -194,3 +194,4 @@ meta:
     - test-unit/app-toolbar-layout.yml # 道具の行と右下の欄の置き方(UT-1220〜UT-1222。帯は〜UT-1224)
     - test-unit/mask2d-process.yml # 2D マスクごとの処理と処理を訊かない書き出し(UT-1650〜UT-1664。帯は〜UT-1669)
     - test-unit/nvd.yml # NVD
+    - test-unit/nvd-top-view.yml

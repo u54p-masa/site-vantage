@@ -3,6 +3,8 @@
     "title": "NavVis bundle 編集ツール",
     "titleWithBundle": "{dirty}{fileName} — NavVis bundle 編集ツール",
     "bundleFilter": "NavVis bundle",
+    "openFilter": "NavVis bundle / NVD",
+    "nvdFilter": "NVD",
     "allFilesFilter": "すべてのファイル",
     "projectFilter": "プロジェクトファイル",
     "close": "閉じる",
@@ -123,7 +125,8 @@
   "map": {
     "title": "2D 地図",
     "empty": "地図はありません",
-    "compass": "ドラッグで地図を回す。クリックで北を上に戻す"
+    "compass": "ドラッグで地図を回す。クリックで北を上に戻す",
+    "topViewBuilding": "上面図を作っています…"
   },
   "panoThumb": {
     "empty": "パノラマを選ぶとここに全周を出します"
@@ -186,6 +189,7 @@
     "OVERLAP_TOO_MANY_DATASETS": "データセットが {datasets} 個あり、上限の {limit} を超えるため「重なりの整理」を無効にしました",
     "SITE_MODEL_UNREADABLE": "階の情報(site_model.json)を読めませんでした: {entry}",
     "MAP_UNREADABLE": "地図の置き方(map.2cm.yaml)を読めませんでした: {dataset}",
+    "TOP_VIEW_UNAVAILABLE": "上面図を作れませんでした: {dataset}",
     "CLOUD_UNREADABLE": "点群を読めませんでした({code}): {dataset}",
     "MASK_PANO_UNREADABLE": "パノラマ {pano} を読めないため、写るパノラマの数に入れていません({code})",
     "SITE_MAP_INFO_UNREADABLE": "サイト地図の諸元(info.xml)を読めませんでした: {entry}",
@@ -351,6 +355,8 @@
     "done": "書き出しました",
     "elapsed": "所要時間 {seconds} 秒",
     "openExported": "書き出した bundle を開く",
+    "openExportedNvd": "書き出した NVD を開く",
+    "nvdNote": "qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります",
     "aborted": "書き出しを中止しました(出力は残していません)",
     "failed": "書き出しに失敗しました"
   }

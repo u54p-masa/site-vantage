@@ -153,7 +153,7 @@ describe('UT-578 書き出しと Node の ipc・preload の口は引数を検査
       setDirty: () => undefined,
       saveBeforeCloseResult: () => undefined,
       nodeStatus: async () => (called.push(['nodeStatus']), { ok: true }),
-      exportOutputDialog: async (p) => (called.push(['exportOutputDialog', p]), null),
+      exportOutputDialog: async (p, kind) => (called.push(['exportOutputDialog', p, kind]), null),
       exportConfirmOverwrite: async (t) => (called.push(['exportConfirmOverwrite', t]), false),
       exportStart: async (a) => (called.push(['exportStart', a]), 'started'),
       exportAbort: () => void called.push(['exportAbort']),
@@ -170,8 +170,11 @@ describe('UT-578 書き出しと Node の ipc・preload の口は引数を検査
       }
     };
     const results = [
-      invoke(CHANNELS.exportOutputDialog, 1),
+      invoke(CHANNELS.exportOutputDialog, 1, 'bundle'),
       invoke(CHANNELS.exportOutputDialog, '/d/x.bundle'),
+      invoke(CHANNELS.exportOutputDialog, '/d/x.bundle', 'zip'),
+      invoke(CHANNELS.exportOutputDialog, '/d/x.bundle', 'bundle'),
+      invoke(CHANNELS.exportOutputDialog, '/d/x.nvd', 'nvd'),
       invoke(CHANNELS.exportConfirmOverwrite, { bundle: 3 }),
       invoke(CHANNELS.exportConfirmOverwrite, { bundle: '/o/out.bundle' }),
       invoke(CHANNELS.exportStart, { input: '/a', project: '/p', output: 3, force: false }),
@@ -181,9 +184,10 @@ describe('UT-578 書き出しと Node の ipc・preload の口は引数を検査
       invoke(CHANNELS.exportAbort),
       invoke(CHANNELS.nodeStatus),
     ];
-    expect(results).toEqual(['rejected', 'ok', 'rejected', 'ok', 'rejected', 'rejected', 'rejected', 'ok', 'ok', 'ok']);
+    expect(results).toEqual(['rejected', 'rejected', 'rejected', 'ok', 'ok', 'rejected', 'ok', 'rejected', 'rejected', 'rejected', 'ok', 'ok', 'ok']);
     expect(called).toEqual([
-      ['exportOutputDialog', '/d/x.bundle'],
+      ['exportOutputDialog', '/d/x.bundle', 'bundle'],
+      ['exportOutputDialog', '/d/x.nvd', 'nvd'],
       ['exportConfirmOverwrite', { bundle: '/o/out.bundle' }],
       ['exportStart', { input: '/a', project: '/p', output: '/o/out.bundle', force: true }],
       ['exportAbort'],
@@ -250,5 +254,20 @@ describe('UT-700 メインは appInfo を be:app:info で信頼できる送り�
       // b. フレームの URL が https://example.com/ の送り手は拒否する。
       expect(() => handler({ sender: app, senderFrame: { url: 'https://example.com/' } })).toThrow();
     }
+  });
+});
+
+describe('UT-2005 preload の exportOutputDialog はパスと種類の両方を ipc へ渡す', () => {
+  it('UT-2005 引数', async () => {
+    vi.resetModules();
+    const exposed: Record<string, unknown> = {};
+    const ipcRenderer = Object.assign(new EventEmitter(), { invoke: vi.fn(async (ch: string) => ch), send: vi.fn() });
+    vi.doMock('electron', () => ({ contextBridge: { exposeInMainWorld: (name: string, api: unknown) => (exposed[name] = api) }, ipcRenderer }));
+    vi.stubGlobal('window', { postMessage: () => undefined });
+    await import('../../src/preload/preload.ts');
+    const api = exposed['bundleEditor'] as BundleEditorBridge;
+    await api.exportOutputDialog('/d/x.nvd', 'nvd');
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(CHANNELS.exportOutputDialog, '/d/x.nvd', 'nvd');
+    await expect(api.exportOutputDialog('/d/x.nvd', 'zip' as never)).rejects.toBeInstanceOf(TypeError);
   });
 });

@@ -18,7 +18,7 @@
 | shared | `protocol.ts` | op `topViewMap`、アプリの警告 `TOP_VIEW_UNAVAILABLE` |
 | shared・preload・main | `bridge-api.ts`・`preload/preload.ts`・`main/ipc.ts`・`main/main.ts`・`main/dialogs.ts` | 開くダイアログのフィルタ、`exportOutputDialog` の入力の種類 |
 | reader | `summary-builder.ts` | `kind` と `mapFloor` |
-| reader | `top-view.ts`(新規) | 段の選択・床の高さ・画素・PNG の純関数 |
+| reader | `top-view.ts`(新規) | 段の選択・床の高さ・座標の変換・ノードの順次読み・画素・PNG の純関数 |
 | reader | `top-view-host.ts`(新規) | worker を 1 つずつ起こし、止める |
 | reader | `top-view-worker.ts`(新規) | worker の入口(配線だけ) |
 | reader | `reader-service.ts` | op `topViewMap` の受け口と後片付け |
@@ -163,6 +163,8 @@
 - `topViewFloorZ(panoramas)`: `PanoramaInfo.footprint` の z、無ければ `position` の z − 1.7 の中央値(偶数個は中の 2 つの平均)。空なら `null`。どちらもデータセット座標で、八分木の点と同じ座標系。
 - `TopViewCanvas`: 選んだノードの点の数の和で xy の `Float64Array` を確保し、`add(positions)` が高さの範囲(両端を含む)の点だけ溜める。`finish(spacing, level)` が外接矩形・`res`・画素の数え・不透明度を求めて RGBA を返す。点が無ければ `null`。
 - `encodeRgbaPng(width, height, rgba)`: `node:zlib` の `deflateSync` と `crc32` で書く。
+- `scalePositions(ints, scale, offset)`: 整数の座標に `scale`・`offset` を当てたデータセット座標を返す。
+- `buildTopView(source)`: 選んだノードを順に読み(読む口は `source` で受ける)、`TopViewCanvas` へ渡して worker の応答の形(`done`・`empty`・`failed`)で返す。1 ノードでも例外なら `failed`。ノードの間で `stopping` を見て、止めるなら `null`。
 
 `res` は外接矩形の後でしか上限を判定できず、外接矩形は高さで絞った後でしか決まらないので、点を溜めてから画素を数える 2 段にする。溜める量は機能設計 §2.34.8 の点の数が上限で、画素の配列も上限の辺で頭打ちになる。
 
@@ -170,7 +172,7 @@
 
 #### 4.75.7. worker と読み取りプロセス(`top-view-host.ts`・`top-view-worker.ts`・`reader-service.ts`)
 
-- `top-view-worker.ts`: `PotreeCloud.open` で開き、`readCloudExtras` で `spacing` を得て、選んだノードを順に `readDecompressed`・`decodeNode` し、整数の座標に `scale`・`offset` を当てて `TopViewCanvas.add` へ渡す。1 ノードでも例外なら `failed`。ノードの間で `stop` を見る。
+- `top-view-worker.ts`: 配線だけ。`PotreeCloud.open` で開き、`readCloudExtras` で `spacing` を得て、`readDecompressed`・`decodeNode` を読む口と `stop` の印を `buildTopView` へ渡す。開けないときは `failed`。
 - `TopViewHost`: `OverlapHost` と同じく起こす口を差し替えられる(`ReaderServiceOptions.topViewSpawn`)。`build` は worker を 1 つ起こして結果を返し、`shutdown` は走っている worker に `stop` を送って待ち、返らなければ打ち切る。
 - `ReaderService`: `topViewMap` は `#dispatch` で受け、`#topViewQueue`(`SerialQueue`)で 1 つずつ走らせる。`shutdown` は `#overlap` の後、`clouds.close` と作業領域の削除の前に `TopViewHost.shutdown` を呼ぶ(Windows で開いたままのファイルを消さないため)。
 - 床の高さの対象: `summary.panoramas` の `floor` が `mapFloor` と同じ地点。`mapFloor` が `null` か、同じ階の地点が無いとき(`datasetMapFloor` は階に入る地点が無くても 0 を返す)は全地点。

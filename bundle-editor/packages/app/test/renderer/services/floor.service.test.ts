@@ -16,7 +16,7 @@ function pano(key: string, fp: Vec3, floors: number, extra: Partial<SummaryPanor
 
 function summaryOf(floors: number, panoramas: SummaryPanorama[]): BundleSummary {
   return {
-    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '' },
+    bundle: { path: '/s.bundle', fileName: 's.bundle', size: 1, serial: '1', siteName: '', kind: 'bundle' },
     datasets: [],
     panoramas,
     floors: RANGES.slice(0, floors).map(([zMin, zMax], i) => ({ id: String(i), name: `F${i + 1}`, building: null, zMin, zMax, polygon: [], siteMap: null })),
