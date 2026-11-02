@@ -190,7 +190,7 @@
   "appWarning": {
     "OVERLAP_TOO_MANY_DATASETS": "データセットが {datasets} 個あり、上限の {limit} を超えるため「重なりの整理」を無効にしました",
     "SITE_MODEL_UNREADABLE": "階の情報(site_model.json)を読めませんでした: {entry}",
-    "MAP_UNREADABLE": "地図の置き方(map.2cm.yaml)を読めませんでした: {dataset}",
+    "MAP_UNREADABLE": "地図(map.2cm.png・map.2cm.yaml)を読めませんでした: {dataset}",
     "TOP_VIEW_UNAVAILABLE": "上面図を作れませんでした: {dataset}",
     "CLOUD_UNREADABLE": "点群を読めませんでした({code}): {dataset}",
     "MASK_PANO_UNREADABLE": "パノラマ {pano} を読めないため、写るパノラマの数に入れていません({code})",

@@ -51,4 +51,5 @@
 2. `pointermove`: `moved` に前の位置からの距離を足す。`button` が 2 でなければ今までどおり `pan` する。
 3. `button` が 2 で `moved` が `CLICK_SLOP_PX` 以下なら何もしない(起点は押した位置のまま)。
 4. `button` が 2 で `moved` が超えたら、canvas の中央を中心に起点から今の位置までの `rotationDelta` を `rotateBy` し、起点を今の位置へ移して `#redraw` する。中心の近くの 0 の回でも起点は移すので、中心を通っても角度が飛ばない。
-5. `pointerup`: `moved` が `CLICK_SLOP_PX` を超えていれば何もしない。以下ならボタンによらず `hitMarker` で当たった地点へ `moveTo` する(今までの右クリックの動きを保つ)。
+5. `pointerleave`: 吹き出しがあれば消して `#redraw` する(ドラッグ中はポインタを捕まえているので来ない)。
+6. `pointerup`: `moved` が `CLICK_SLOP_PX` を超えていれば何もしない。以下ならボタンによらず `hitMarker` で当たった地点へ `moveTo` する(今までの右クリックの動きを保つ)。

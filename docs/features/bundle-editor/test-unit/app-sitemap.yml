@@ -410,3 +410,17 @@ cases:
       段ごとの点数が分かるノードの木を数える。
     expected: |-
       最初の通知は 0、段の終わりの通知はそこまでの点数の割合(切り捨て)、最後は 100。
+  - id: UT-2064
+    type: blackbox
+    title: "カーソルが地図の canvas の外へ出ると吹き出しが消える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts pointerleave"
+    design_ref: "detailed-design.md §5.48"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    implemented: true
+    input: |-
+      マーカーの上へカーソルを動かして吹き出しを出し、canvas に pointerleave を 2 回送る。
+    expected: |-
+      1 回目で吹き出しが消え、2 回目でも吹き出しは無いまま。

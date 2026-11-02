@@ -220,11 +220,11 @@
 | | 　2.24. 点群の品質の値 (L16) | 1.1KB | CloudSettings の値(レンダラの状態。ProjectStore・EditHistory・… |
 | | 　4.63. CloudSettings の品質の口と LodSelector の引数 (L32) | 4.2KB | CloudSettings(§4.22・§4.48 の設定に足す): |
 | | 　5.47. 打ち切りの順と遠平面の流れ (L73) | 0.6KB | 取り出したノードの判定の順: 上限 → 段 → 視野 → クロップの箱。上限を先に見るのは IVIO… |
-| [detailed-design/23-map-rotate.md](detailed-design/23-map-rotate.md) | (全体) | 5.5KB | 機能設計 §2.13.3 を受け持つ。設計の芯は「角度の持ち主は MapModel だけで、画面とサ… |
+| [detailed-design/23-map-rotate.md](detailed-design/23-map-rotate.md) | (全体) | 5.6KB | 機能設計 §2.13.3 を受け持つ。設計の芯は「角度の持ち主は MapModel だけで、画面とサ… |
 | | 　1.26. 地図の回転で変えるファイル (L3) | 0.9KB |  |
 | | 　2.25. 地図の角度の持ち方 (L16) | 0.6KB | 名前 | 型 | 値 | |
 | | 　4.64. MapModel の回転と MapPanel の操作 (L26) | 2.6KB | 角度 θ、scale を s、中心を (cx, cy)、dx = x − cx、dy = y − c… |
-| | 　5.48. 右ドラッグの流れ (L48) | 0.9KB | 1. pointerdown: 押したボタン button、位置 (x, y)、移動の合計 move… |
+| | 　5.48. 右ドラッグの流れ (L48) | 1.1KB | 1. pointerdown: 押したボタン button、位置 (x, y)、移動の合計 move… |
 | [detailed-design/26-marker-occlusion.md](detailed-design/26-marker-occlusion.md) | (全体) | 4.5KB | 機能設計 §2.11.4 を受け持つ。 |
 | | 　1.29. マーカーの遮蔽と高さで変えるファイル (L3) | 0.8KB |  |
 | | 　2.28. マーカーの遮蔽と高さの値 (L15) | 0.4KB | CloudSettings.markerOcclusion: 'occluded'(遮蔽有り)か '… |
@@ -487,7 +487,7 @@
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 6 | FT-156 〜 FT-191 |
 | [test-functional/nvd.yml](test-functional/nvd.yml) | 定義 | 13 | FT-223 〜 FT-235 |
 | [test-functional/package.yml](test-functional/package.yml) | 定義 | 14 | FT-117 〜 FT-243 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 212 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 233 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
 | [test-system/app-edit-settings.yml](test-system/app-edit-settings.yml) | 定義 | 11 | ST-65 〜 ST-100 |
@@ -538,7 +538,7 @@
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 33 | UT-490 〜 UT-513 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
-| [test-unit/app-sitemap.yml](test-unit/app-sitemap.yml) | 定義 | 25 | UT-730 〜 UT-2053 |
+| [test-unit/app-sitemap.yml](test-unit/app-sitemap.yml) | 定義 | 26 | UT-730 〜 UT-2064 |
 | [test-unit/app-toolbar-layout.yml](test-unit/app-toolbar-layout.yml) | 定義 | 3 | UT-1220 〜 UT-1222 |
 | [test-unit/app-vertical-volume.yml](test-unit/app-vertical-volume.yml) | 定義 | 33 | UT-1180 〜 UT-1264 |
 | [test-unit/app-view-background.yml](test-unit/app-view-background.yml) | 定義 | 12 | UT-1760 〜 UT-1771 |

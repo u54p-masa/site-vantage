@@ -320,6 +320,17 @@ describe('回転の操作', () => {
     return { ...h, m, moveTo, pointer, drag, dial, compass };
   };
 
+  it('UT-2064 カーソルが canvas の外へ出ると吹き出しが消え、もう一度来ても無いまま', async () => {
+    const h = await setup();
+    const hover = () => (h.panel as unknown as { hoverText(): unknown }).hoverText();
+    h.pointer('pointermove', 150, 100, 0);
+    expect(hover()).not.toBeNull();
+    h.canvas.dispatchEvent(new Event('pointerleave'));
+    expect(hover()).toBeNull();
+    h.canvas.dispatchEvent(new Event('pointerleave'));
+    expect(hover()).toBeNull();
+  });
+
   describe('UT-1708 右ドラッグは中心の周りに回し、4 px 以内なら回さずクリックになり、ドラッグの直後にクリックが誤発火しない。左・中のドラッグは移動のまま', () => {
     it('UT-1708 a 右ドラッグ', async () => {
       const h = await setup();

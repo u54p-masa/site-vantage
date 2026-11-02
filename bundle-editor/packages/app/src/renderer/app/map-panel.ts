@@ -512,6 +512,12 @@ export class MapPanel implements OnDestroy {
       canvas.style.cursor = key === null ? 'grab' : 'pointer';
       this.#redraw();
     });
+    // canvas の外へ出たら吹き出しと強調を消す(動かないと pointermove が来ず残り続ける)。ドラッグ中はポインタを捕まえているので来ない。
+    canvas.addEventListener('pointerleave', () => {
+      if (this.#hover() === null) return;
+      this.#hover.set(null);
+      this.#redraw();
+    });
     canvas.addEventListener('pointerup', (e) => {
       const d = drag;
       drag = null;
