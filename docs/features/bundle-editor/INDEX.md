@@ -249,7 +249,7 @@
 | | 　1.33. パノラマ表示での点群マスクの遮蔽で変えるファイル (L3) | 0.8KB |  |
 | | 　4.72. 地点の深度と判定 (L17) | 2.9KB | PanoDepthImage: { format, width, height, values: F… |
 | | 　5.55. 深度を受ける流れ (L35) | 0.6KB | 1. #afterEnter で #loadPanoDepth が panoDepth を優先度 m… |
-| [detailed-design/31-cloud-overlap-winner.md](detailed-design/31-cloud-overlap-winner.md) | (全体) | 14.0KB | 機能設計 §2.32 を受け持つ。 |
+| [detailed-design/31-cloud-overlap-winner.md](detailed-design/31-cloud-overlap-winner.md) | (全体) | 14.1KB | 機能設計 §2.32 を受け持つ。 |
 | | 　1.34. 点群の重なりの整理で変えるファイル (L3) | 2.3KB |  |
 | | 　2.32. 重なりの整理のデータ (L31) | 1.8KB | OverlapGrid: { origin: Vec3, interval: number, dim… |
 | | 　4.73. 数えると勝者 (L42) | 8.5KB | planOverlapGrid(boxes, base): 外接箱から dims = 各軸 max(… |
@@ -372,7 +372,7 @@
 | | 　2.30. 自由の点群マスク (L3) | 3.8KB |  |
 | [functional-design/19-pano-depth-occlusion.md](functional-design/19-pano-depth-occlusion.md) | (全体) | 2.3KB | 通常の見せ方のパノラマ表示で、点群マスクの面と辺のうち写っている物の裏にある部分を、地点の深度で見分… |
 | | 　2.31. パノラマ表示での点群マスクの遮蔽 (L3) | 2.0KB |  |
-| [functional-design/20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) | (全体) | 7.7KB | 点群表示で、複数のデータセットが重なる領域に、勝者のデータセットの点だけを出し、2 番目以降のデータ… |
+| [functional-design/20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) | (全体) | 7.8KB | 点群表示で、複数のデータセットが重なる領域に、勝者のデータセットの点だけを出し、2 番目以降のデータ… |
 | | 　2.32. 点群の重なりの整理 (L3) | 7.5KB |  |
 | [functional-design/21-mask-thumbnails.md](functional-design/21-mask-thumbnails.md) | (全体) | 3.0KB | マスクの一覧(§2.22)の各行の左に、そのマスクの領域が分かる小さな画像を出す(REQ-47)。表… |
 | | 　2.33. マスクのサムネイル (L3) | 2.8KB |  |
@@ -531,7 +531,7 @@
 | [test-unit/app-reader.yml](test-unit/app-reader.yml) | 定義 | 38 | UT-450 〜 UT-W128 |
 | [test-unit/app-renderer.yml](test-unit/app-renderer.yml) | 定義 | 33 | UT-490 〜 UT-513 |
 | [test-unit/app-shared.yml](test-unit/app-shared.yml) | 定義 | 19 | UT-420 〜 UT-W106 |
-| [test-unit/app-sitemap.yml](test-unit/app-sitemap.yml) | 定義 | 24 | UT-730 〜 UT-2052 |
+| [test-unit/app-sitemap.yml](test-unit/app-sitemap.yml) | 定義 | 25 | UT-730 〜 UT-2053 |
 | [test-unit/app-toolbar-layout.yml](test-unit/app-toolbar-layout.yml) | 定義 | 3 | UT-1220 〜 UT-1222 |
 | [test-unit/app-vertical-volume.yml](test-unit/app-vertical-volume.yml) | 定義 | 33 | UT-1180 〜 UT-1264 |
 | [test-unit/app-view-background.yml](test-unit/app-view-background.yml) | 定義 | 12 | UT-1760 〜 UT-1771 |

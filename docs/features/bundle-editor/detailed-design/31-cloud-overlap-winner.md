@@ -37,7 +37,7 @@
 - `WinnerTable`: 勝者の疎な表(開番地。キーは uint32 の番号 + 1、値は uint8 の位置 + 1)と、データセットごとの残す格子の集合(同じ作りのキーだけの表。`keeps(position, cell)`)。載せるのは点を消すデータセットがある格子だけ。中身は `SharedArrayBuffer` で、作った後は書き換えない。worker と読み取りの本体が複製せずに同じものを読む。
 - 点の印 `OVERLAP_MARK`: 0 = none(表に無い格子・範囲の外・残す格子の勝者以外)、1 = winner(自分が勝者)、2 = drop(消す)。
 - `CloudNodeData` に `overlapGeneration`(印を求めた表の世代)と `overlapMarks`(点数の長さの `Uint8Array`。全部 none なら null)を足す。op `overlapMarks`: `{ dataset, node }` → `{ generation, marks }`。
-- 通知 `overlap`: `{ t, generation, levelsDone, levelsTotal, counting }`。`generation` は勝者の表が届くたびに 1 進む。表そのものはレンダラへ送らない。
+- 通知 `overlap`: `{ t, generation, levelsDone, levelsTotal, percent, counting }`。`generation` は勝者の表が届くたびに 1 進む。表そのものはレンダラへ送らない。
 
 ### 4.73. 数えると勝者
 

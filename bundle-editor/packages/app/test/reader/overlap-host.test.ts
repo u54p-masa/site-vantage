@@ -90,8 +90,8 @@ describe('UT-1878 OverlapHost は準備を待って worker を起こし、要求
     const { h, worker, sent } = host();
     await h.setHidden([1]);
     expect(worker.posted).toEqual([{ t: 'hidden', datasets: [1] }]);
-    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[0, 1]]).wire, levelsDone: 1, levelsTotal: 3, counting: true } });
-    expect(sent).toEqual([{ t: 'overlap', generation: 1, levelsDone: 1, levelsTotal: 3, counting: true }]);
+    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[0, 1]]).wire, percent: 40, levelsDone: 1, levelsTotal: 3, counting: true } });
+    expect(sent).toEqual([{ t: 'overlap', generation: 1, percent: 40, levelsDone: 1, levelsTotal: 3, counting: true }]);
     const ok = h.save('/d/p.mask.json');
     await new Promise((r) => setImmediate(r));
     expect(worker.posted.at(-1)).toEqual({ t: 'save', id: 1, path: '/d/p.mask.json' });
@@ -160,28 +160,28 @@ describe('UT-1896 OverlapHost は今の勝者の表と格子で点を判定し�
     const scale = [1, 1, 1];
     const offset = [0, 0, 0];
     expect([h.generation, h.empty, h.marks(0, [1, 0, 0], scale, offset)]).toEqual([0, true, null]);
-    worker.receive({ t: 'update', update: { grid: GRID, winners: null, levelsDone: 1, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: GRID, winners: null, percent: 40, levelsDone: 1, levelsTotal: 3, counting: true } });
     expect([h.generation, sent.at(-1)!.generation]).toEqual([0, 0]);
-    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[1, 1], [2, 2]]).wire, levelsDone: 2, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[1, 1], [2, 2]]).wire, percent: 40, levelsDone: 2, levelsTotal: 3, counting: true } });
     expect([h.generation, h.empty, sent.at(-1)!.generation]).toEqual([1, false, 1]);
     // データセット 0: 番号 1 は勝者、番号 2 は消す、番号 3 は無し。
     expect([...h.marks(0, [1, 0, 0, 2, 0, 0, 3, 0, 0], scale, offset)!]).toEqual([1, 2, 0]);
     // データセット 1 は平行移動(+10, 0, 0)で移した座標で判定し、位置が違うので勝者が逆になる。
     expect([...h.marks(1, [-9, 0, 0, -8, 0, 0], scale, offset)!]).toEqual([2, 1]);
     // 残す格子のデータセットは印を付けず、勝者の点は winner のまま(1 点 1 バイトの印で区別する)。
-    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[1, 2]], [[0, [1]]]).wire, levelsDone: 2, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[1, 2]], [[0, [1]]]).wire, percent: 40, levelsDone: 2, levelsTotal: 3, counting: true } });
     expect(h.marks(0, [1, 0, 0], scale, offset)).toBeNull();
     expect([...h.marks(1, [-9, 0, 0], scale, offset)!]).toEqual([1]);
-    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[1, 1], [2, 2]]).wire, levelsDone: 2, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([[1, 1], [2, 2]]).wire, percent: 40, levelsDone: 2, levelsTotal: 3, counting: true } });
     // 点群の無い位置は判定しない。
     expect(h.marks(9, [1, 0, 0], scale, offset)).toBeNull();
     // 格子が広がった表は新しい格子で引く。
     const wide = { origin: [0, 0, 0] as const, interval: 2, dims: [2, 2, 2] as const };
-    worker.receive({ t: 'update', update: { grid: wide, winners: WinnerTable.build([[0, 2]]).wire, levelsDone: 2, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: wide, winners: WinnerTable.build([[0, 2]]).wire, percent: 40, levelsDone: 2, levelsTotal: 3, counting: true } });
     expect(h.generation).toBe(4);
     expect([...h.marks(0, [1, 0, 0], scale, offset)!]).toEqual([2]);
     // 空の表は判定せずに答えられる。
-    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([]).wire, levelsDone: 3, levelsTotal: 3, counting: false } });
+    worker.receive({ t: 'update', update: { grid: GRID, winners: WinnerTable.build([]).wire, percent: 40, levelsDone: 3, levelsTotal: 3, counting: false } });
     expect([h.generation, h.empty]).toEqual([5, true]);
   });
   it('UT-1896 cloudNode は印と世代を添え、overlapMarks は同じ印を返す。勝者が無ければ null', async () => {
@@ -197,7 +197,7 @@ describe('UT-1896 OverlapHost は今の勝者の表と格子で点を判定し�
     await vi.waitFor(() => expect(spawned).toHaveLength(1));
     // 全部の格子を覆う大きな 1 格子の表(位置 1 が勝者)。
     const whole = { origin: [-1e6, -1e6, -1e6] as const, interval: 1e7, dims: [1, 1, 1] as const };
-    worker.receive({ t: 'update', update: { grid: whole, winners: WinnerTable.build([[0, 2]]).wire, levelsDone: 1, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: whole, winners: WinnerTable.build([[0, 2]]).wire, percent: 40, levelsDone: 1, levelsTotal: 3, counting: true } });
     const loser = await valueOf(r.request('cloudNode', { dataset: 0, node: 'r' }, 'cloudNode').response) as CloudNodeData;
     expect(loser.overlapGeneration).toBe(1);
     expect([...loser.overlapMarks!]).toEqual(Array.from({ length: loser.points }, () => 2));
@@ -205,10 +205,10 @@ describe('UT-1896 OverlapHost は今の勝者の表と格子で点を判定し�
     expect(marks.generation).toBe(1);
     expect([...marks.marks!]).toEqual(Array.from({ length: loser.points }, () => 1));
     // 空の表では点を読まずに null。
-    worker.receive({ t: 'update', update: { grid: whole, winners: WinnerTable.build([]).wire, levelsDone: 2, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: whole, winners: WinnerTable.build([]).wire, percent: 40, levelsDone: 2, levelsTotal: 3, counting: true } });
     expect(await valueOf(r.request('overlapMarks', { dataset: 0, node: 'nothing' }, 'cloudNode').response)).toEqual({ generation: 2, marks: null });
     // 無いノードは失敗(読みに行く)。
-    worker.receive({ t: 'update', update: { grid: whole, winners: WinnerTable.build([[0, 2]]).wire, levelsDone: 3, levelsTotal: 3, counting: true } });
+    worker.receive({ t: 'update', update: { grid: whole, winners: WinnerTable.build([[0, 2]]).wire, percent: 40, levelsDone: 3, levelsTotal: 3, counting: true } });
     expect((await errorOf(r.request('overlapMarks', { dataset: 0, node: 'nothing' }, 'cloudNode').response)).code).toBeTruthy();
   });
 });

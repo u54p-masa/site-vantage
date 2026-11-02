@@ -305,6 +305,8 @@ export interface OverlapMessage {
   readonly generation: number;
   readonly levelsDone: number;
   readonly levelsTotal: number;
+  /** 数え終えた点の割合(0〜100 の整数)。 */
+  readonly percent: number;
   readonly counting: boolean;
 }
 export type FromReader = ResponseMessage | ProgressMessage | WarningMessage | CountProgressMessage | MaskServiceMessage | OverlapMessage;

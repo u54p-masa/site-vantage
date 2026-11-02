@@ -32,6 +32,8 @@ export interface OverlapUpdate {
   readonly winners: WinnerTable | null;
   readonly levelsDone: number;
   readonly levelsTotal: number;
+  /** 数え終えた点の割合(0〜100 の整数)。 */
+  readonly percent: number;
   readonly counting: boolean;
 }
 
@@ -68,6 +70,7 @@ export function siteBoxOf(box: Box3, rotation: readonly number[], translation: r
 }
 
 interface LevelNode {
+  readonly points: number;
   readonly dataset: OverlapDataset;
   readonly name: string;
   readonly box: Box3;
@@ -96,6 +99,8 @@ export class OverlapEngine {
   readonly #levelsTotal: number;
   #stopped = false;
   #counting = true;
+  readonly #pointsTotal: number;
+  #pointsDone = 0;
 
   constructor(options: OverlapEngineOptions) {
     this.#options = options;
@@ -104,11 +109,16 @@ export class OverlapEngine {
     this.#maxBytes = options.maxCountBytes ?? OVERLAP_MAX_COUNT_BYTES;
     this.#grid = options.grid;
     let top = -1;
+    let points = 0;
     for (const d of options.datasets) {
       this.#done.set(d.position, new SparseCounts());
-      for (const n of d.nodes) top = Math.max(top, levelOf(n.name));
+      for (const n of d.nodes) {
+        top = Math.max(top, levelOf(n.name));
+        points += n.points;
+      }
     }
     this.#levelsTotal = top + 1;
+    this.#pointsTotal = points;
   }
 
   /** キャッシュを読み、残りの段を数える。止められるか全段終わると返る。 */
@@ -161,6 +171,8 @@ export class OverlapEngine {
     for (const d of value.datasets) this.#done.set(d.position, d.counts);
     this.#levelsDone = value.level + 1;
     this.#grid = value.grid;
+    // キャッシュにある段の点は数え終えた分に入れる。
+    for (const d of datasets) for (const n of d.nodes) if (levelOf(n.name) <= value.level) this.#pointsDone += n.points;
   }
 
   async #countLevel(level: number): Promise<void> {
@@ -173,7 +185,7 @@ export class OverlapEngine {
         if (levelOf(n.name) !== level || n.points === 0) continue;
         const box = siteBoxOf(nodeBox(d.box, n.name), d.rotation, d.translation);
         coverage.stamp(box, 1);
-        nodes.push({ dataset: d, name: n.name, box, key: coverage.mortonKey((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2) });
+        nodes.push({ dataset: d, name: n.name, points: n.points, box, key: coverage.mortonKey((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2) });
       }
     }
     nodes.sort((a, b) => a.key - b.key);
@@ -183,6 +195,7 @@ export class OverlapEngine {
       if (this.#stopped) return;
       const node = nodes[i]!;
       await this.#countNode(node);
+      this.#pointsDone += node.points;
       this.#coverage.stamp(node.box, -1);
       if (this.#widenIfNeeded()) {
         // 区画は格子に従うので作り直し、残りのノードを入れ直す。
@@ -285,6 +298,10 @@ export class OverlapEngine {
     return out;
   }
 
+  #percent(): number {
+    return this.#pointsTotal === 0 ? 100 : Math.floor((this.#pointsDone / this.#pointsTotal) * 100);
+  }
+
   #send(withWinners: boolean): void {
     let winners: WinnerTable | null = null;
     if (withWinners) {
@@ -294,6 +311,6 @@ export class OverlapEngine {
         winners = table;
       }
     }
-    this.#options.send({ grid: this.#grid, winners, levelsDone: this.#levelsDone, levelsTotal: this.#levelsTotal, counting: this.#counting });
+    this.#options.send({ grid: this.#grid, winners, levelsDone: this.#levelsDone, levelsTotal: this.#levelsTotal, percent: this.#percent(), counting: this.#counting });
   }
 }

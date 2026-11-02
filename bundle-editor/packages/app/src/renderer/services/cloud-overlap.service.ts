@@ -27,7 +27,7 @@ export class CloudOverlapService {
   /** 重なりの整理を当てるか。 */
   readonly enabled = signal<boolean>(OVERLAP_ENABLED_DEFAULT);
   /** 数えている間の進み具合(数えていなければ null)。 */
-  readonly progress = signal<{ readonly done: number; readonly total: number } | null>(null);
+  readonly progress = signal<{ readonly percent: number } | null>(null);
 
   constructor(deps: CloudOverlapDeps) {
     this.#deps = deps;

@@ -336,3 +336,23 @@ describe('UT-1895 点数の表が上限を超えると間隔を 2 倍にして�
     expect(lastWinner(updates, 0)).toBe(1);
   });
 });
+
+describe('UT-2053 percent は数え終えたノードの点数の割合で、キャッシュの段を含む', () => {
+  const tree = () => dataset(0, { r: [1, 1, 1, 5], r0: [7, 7, 7, 15] }, []);
+
+  it('UT-2053 a. 最初は 0、段の終わりはそこまでの割合、最後は 100', async () => {
+    const { e, updates } = engine([tree()]);
+    await e.run();
+    expect(updates.map((u) => u.percent)).toEqual([0, 25, 100, 100]);
+  });
+
+  it('UT-2053 b. キャッシュから続けると、読んだ段の点を数え終えた分に入れる', async () => {
+    const first = engine([tree()]);
+    await first.e.run();
+    await first.e.save('/p/x.mask.json');
+    const [path, data] = [...first.writes][0]!;
+    const { e, updates } = engine([tree()], { cachePath: path, readFile: async () => data });
+    await e.run();
+    expect(updates[0]!.percent).toBe(100);
+  });
+});

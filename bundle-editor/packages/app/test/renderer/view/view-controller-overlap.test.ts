@@ -9,7 +9,7 @@ import { equirectHarness, pano, summaryOf } from './equirect-harness.ts';
 
 vi.mock('../../../src/renderer/view/edit-icons.ts', () => ({ iconTexture: () => new Texture() }));
 
-const message = (over: Partial<OverlapMessage> = {}): OverlapMessage => ({ t: 'overlap', generation: 3, levelsDone: 1, levelsTotal: 6, counting: true, ...over });
+const message = (over: Partial<OverlapMessage> = {}): OverlapMessage => ({ t: 'overlap', generation: 3, levelsDone: 1, levelsTotal: 6, percent: 12, counting: true, ...over });
 const summary = summaryOf([pano('P', [1, 0, 0, 0], 0)]);
 
 afterEach(() => vi.restoreAllMocks());
@@ -26,7 +26,7 @@ describe('UT-1887 ViewController は開いたら overlapStart を送り、通知
       expect(h.sent.filter((r) => r.op === 'overlapHidden')).toEqual([]);
       await h.emit(message());
       expect(data.mock.lastCall).toEqual([3]);
-      expect(h.overlap.progress()).toEqual({ done: 1, total: 6 });
+      expect(h.overlap.progress()).toEqual({ percent: 12 });
       await h.emit(message({ generation: 4, levelsDone: 6, counting: false }));
       expect(data.mock.lastCall).toEqual([4]);
       expect(h.overlap.progress()).toBeNull();
@@ -88,10 +88,10 @@ describe('UT-1888 ビューの欄のチェックボックスと進み具合と�
   it('UT-1888 原文と辞書', () => {
     const viewport = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/viewport.ts'), 'utf8');
     expect(viewport).toContain(`<input type="checkbox" data-testid="cloud-overlap-winner" [checked]="overlap.enabled()" (change)="setOverlap($event)" />{{ i18n.t('cloud.overlapWinner') }}`);
-    expect(viewport).toContain(`data-testid="cloud-overlap-progress">{{ i18n.t('cloud.overlapProgress', { current: p.done + 1, total: p.total }) }}`);
+    expect(viewport).toContain(`data-testid="cloud-overlap-progress">{{ i18n.t('cloud.overlapProgress', { percent: p.percent }) }}`);
     const dict = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as Record<string, Record<string, string>>;
     expect(dict['cloud']!['overlapWinner']).toBe('重なりの整理');
-    expect(dict['cloud']!['overlapProgress']).toBe('段 {current} / {total}');
+    expect(dict['cloud']!['overlapProgress']).toBe('{percent}%');
     expect(dict['project']!['overlapSaveFailed']).toContain('{reason}');
     expect(dict['appWarning']!['OVERLAP_TOO_MANY_DATASETS']).toContain('{limit}');
   });
@@ -112,11 +112,11 @@ describe('UT-1938 renderVolumeThumb は点群表示で読み込みが落ち着�
 });
 
 describe('UT-2052 数えの途中は点群表示に「重なりの整理中」の札を出す', () => {
-  it('UT-2052 ON で点群表示のときだけ、段を添えて出す', () => {
+  it('UT-2052 ON で点群表示のときだけ、割合を添えて出す', () => {
     const viewport = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/viewport.ts'), 'utf8');
     expect(viewport).toMatch(/@if \(overlap\.enabled\(\) && nav\.mode\(\) === 'cloud' && overlap\.progress\(\); as p\) \{/);
     expect(viewport).toContain(`data-testid="cloud-overlap-busy"`);
     const ja = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as { cloud: Record<string, string> };
-    expect(ja.cloud['overlapBusy']).toBe('重なりの整理中(段 {current} / {total})');
+    expect(ja.cloud['overlapBusy']).toBe('重なりの整理中 ({percent}%)');
   });
 });

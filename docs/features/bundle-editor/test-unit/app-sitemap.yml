@@ -394,4 +394,19 @@ cases:
     input: |-
       viewport.ts の原文と ja.json
     expected: |-
-      札の条件が ON・点群表示・進み具合ありで、文言が「重なりの整理中(段 {current} / {total})」。
+      札の条件が ON・点群表示・進み具合ありで、文言が「重なりの整理中 ({percent}%)」。
+
+  - id: UT-2053
+    type: blackbox
+    title: "重なりの整理の percent は数え終えたノードの点数の割合で、キャッシュの段を含む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-engine.ts #percent"
+    design_ref: "functional-design.md §2.32.6"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    implemented: true
+    input: |-
+      段ごとの点数が分かるノードの木を数える。
+    expected: |-
+      最初の通知は 0、段の終わりの通知はそこまでの点数の割合(切り捨て)、最後は 100。

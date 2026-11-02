@@ -120,7 +120,7 @@ describe('UT-1890 ReaderClient は overlap の通知を受け手へ渡し、解�
     const client = new ReaderClient(channel.port1 as unknown as ClientPort);
     const got: OverlapMessage[] = [];
     const off = client.onOverlap((m) => got.push(m));
-    const m: OverlapMessage = { t: 'overlap', generation: 0, levelsDone: 0, levelsTotal: 1, counting: true };
+    const m: OverlapMessage = { t: 'overlap', generation: 0, percent: 0, levelsDone: 0, levelsTotal: 1, counting: true };
     channel.port2.postMessage(m);
     await new Promise((r) => setTimeout(r, 10));
     expect(got).toEqual([m]);

@@ -117,12 +117,12 @@ export class OverlapHost implements OverlapJudge {
 
   #receive(message: OverlapFromWorker): void {
     if (message.t === 'update') {
-      const { grid, winners, levelsDone, levelsTotal, counting } = message.update;
+      const { grid, winners, levelsDone, levelsTotal, percent, counting } = message.update;
       if (winners !== null) {
         this.#judged = { grid, table: new WinnerTable(winners) };
         this.#generation++;
       }
-      this.#options.send({ t: 'overlap', generation: this.#generation, levelsDone, levelsTotal, counting });
+      this.#options.send({ t: 'overlap', generation: this.#generation, levelsDone, levelsTotal, percent, counting });
       return;
     }
     const save = this.#saves.get(message.id);
@@ -138,7 +138,7 @@ export class OverlapHost implements OverlapJudge {
     this.#worker = null;
     for (const save of this.#saves.values()) save.reject(new Error('overlap worker exited'));
     this.#saves.clear();
-    if (!this.#stopped) this.#options.send({ t: 'overlap', generation: this.#generation, levelsDone: 0, levelsTotal: 0, counting: false });
+    if (!this.#stopped) this.#options.send({ t: 'overlap', generation: this.#generation, levelsDone: 0, levelsTotal: 0, percent: 0, counting: false });
   }
 
   /** 今の勝者の表の世代(結果が届くたびに進む)。 */

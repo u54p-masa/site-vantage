@@ -72,7 +72,7 @@ import { BusyClock } from './busy-clock.ts';
                 <label class="check"><input type="checkbox" data-testid="cloud-edl" [checked]="settings.edl()" (change)="setEdl($event)" />{{ i18n.t('cloud.edl') }}</label>
                 <label class="check"><input type="checkbox" data-testid="cloud-overlap-winner" [checked]="overlap.enabled()" (change)="setOverlap($event)" />{{ i18n.t('cloud.overlapWinner') }}</label>
                 @if (overlap.progress(); as p) {
-                  <small data-testid="cloud-overlap-progress">{{ i18n.t('cloud.overlapProgress', { current: p.done + 1, total: p.total }) }}</small>
+                  <small data-testid="cloud-overlap-progress">{{ i18n.t('cloud.overlapProgress', { percent: p.percent }) }}</small>
                 }
                 <label>{{ i18n.t('cloud.pointSize') }}
                   <select data-testid="cloud-point-size-mode" (change)="setSizeMode($event)">
@@ -144,7 +144,7 @@ import { BusyClock } from './busy-clock.ts';
           }
           @if (overlap.enabled() && nav.mode() === 'cloud' && overlap.progress(); as p) {
             <!-- 重なりの整理の数えの途中(機能設計 §2.32.6)。ON の間だけ出す。 -->
-            <div class="badge" data-testid="cloud-overlap-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('cloud.overlapBusy', { current: p.done + 1, total: p.total }) }}</div>
+            <div class="badge" data-testid="cloud-overlap-busy"><span class="spin" aria-hidden="true"></span>{{ i18n.t('cloud.overlapBusy', { percent: p.percent }) }}</div>
           }
           @if (cloudPreview.busy() && nav.mode() === 'cloud') {
             <!-- 点群のプレビューを作っている間(パノラマのプレビューの札と同じ形。詳細設計 §4.52)。 -->
