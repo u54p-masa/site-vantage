@@ -13,7 +13,7 @@ cases:
     target: "bundle/bundle.ts StructureReader.readSite・Bundle.kind"
     design_ref: "detailed-design.md §4.75.1、detailed-design.md §2.34.1、functional-design.md §2.34.1"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       Bundle.open に a. NVD の合成(x.nvd) b. a と同じ中身の x.zip c. a の最上位に readme.txt を足す d. 通常の bundle e. 最上位に bundle_a.json を足した a(定義も揃える) f. 最上位に bundle_a.json・bundle_b.json g. フォルダ 2 つの各直下に dataset.json h. フォルダ 1 つで dataset.json なし i. u=d1/sub/dataset.json だけ j. 最上位のファイルだけ
     expected: |-
@@ -30,7 +30,7 @@ cases:
     target: "bundle/bundle.ts StructureReader.readSite"
     design_ref: "detailed-design.md §4.75.1"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       u=d1/dataset.json の中身が "{" の NVD を Bundle.open する。
     expected: |-
@@ -45,7 +45,7 @@ cases:
     target: "bundle/bundle.ts StructureReader.readSite・readDataset(SiteInfo・DatasetInfo)"
     design_ref: "detailed-design.md §2.34.2、functional-design.md §2.34.2"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       dataset が a. { name: "n", dataset_uuid: "uuid-1" } b. name なし c. dataset_uuid が "" d. dataset_uuid が 7 e. dataset_uuid なし。フォルダ名は u=d1。
     expected: |-
@@ -62,7 +62,7 @@ cases:
     target: "bundle/bundle.ts StructureReader の #readSiteTransform"
     design_ref: "detailed-design.md §4.75.2、functional-design.md §2.34.2"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. u=d1/alignment.json が "{" の NVD b. 並進 (1, 2, 3) の site_transform を持つ alignment.json の NVD c. alignment.json の site_transform が null の bundle
     expected: |-
@@ -78,7 +78,7 @@ cases:
     target: "bundle/bundle.ts StructureReader の #readVisibility"
     design_ref: "detailed-design.md §4.75.2、functional-design.md §2.34.2"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. visibility も ply も無い NVD b. 地点 P0 の番号だけを持つ visibility のある、地点 P0・P1 の NVD c. visibility の無い bundle
     expected: |-
@@ -95,7 +95,7 @@ cases:
     target: "bundle/bundle.ts StructureReader.readDataset・inspectBundle"
     design_ref: "detailed-design.md §2.34.2、detailed-design.md §4.75.2、functional-design.md §2.34.3"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       artifacts.panorama_format が a. NVD で equirectangular b. bundle で equirectangular c. bundle で equirect d. bundle で equirect と equirectangular 以外の既存の形式
     expected: |-
@@ -111,7 +111,7 @@ cases:
     target: "pipeline/pipeline.ts runExport・exportBundle(NVD の入力)"
     design_ref: "detailed-design.md §5.58.2、detailed-design.md §1.36、functional-design.md §2.34.4"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       NVD の合成を a. マスクなしのプロジェクト b. ボリュームと 2D マスクが当たるプロジェクト で exportBundle し、出力の zip を読み直す。
     expected: |-
@@ -129,7 +129,7 @@ cases:
     target: "roundtrip(NVD の入力)"
     design_ref: "detailed-design.md §1.36、detailed-design.md §5.58.2"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       NVD の合成を roundtrip にかける。
     expected: |-
@@ -144,7 +144,7 @@ cases:
     target: "pipeline/pipeline.ts runExport・errors.ts"
     design_ref: "detailed-design.md §4.75.3、detailed-design.md §3.21.1、functional-design.md §2.34.5"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       onWarning を記録して exportBundle を a. NVD・マスクなし b. NVD・マスクの警告(VOLUME_NOT_VISIBLE)が出るプロジェクト c. bundle・マスクなし で流し、レポートのファイルを読む。
     expected: |-
@@ -162,7 +162,7 @@ cases:
     target: "mask/report.ts reportPathFor・project/mask-project.ts defaultProjectPath"
     design_ref: "detailed-design.md §4.75.4、functional-design.md §2.34.4"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       a. /d/a.nvd b. /d/a.NVD c. /d/a.bundle d. /d/a.zip e. /d/a.nvd.zip を reportPathFor と defaultProjectPath に渡す。
     expected: |-
@@ -178,7 +178,7 @@ cases:
     target: "initProject・MaskProject の source(NVD の入力)"
     design_ref: "detailed-design.md §1.36、functional-design.md §2.34.4"
     spec_file: bundle-editor/packages/core/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       dataset_uuid が uuid-1 の NVD で initProject して読み直し、a. 同じ NVD b. dataset_uuid を uuid-2 に変えた NVD で検証する。
     expected: |-
@@ -194,7 +194,7 @@ cases:
     target: "cli の commands/export.ts renderExport"
     design_ref: "detailed-design.md §4.75.3、functional-design.md §2.34.5"
     spec_file: bundle-editor/packages/cli/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       同じレポートで a. warnings に NVD_TOP_IMAGES_COPIED あり b. warnings が空
     expected: |-
@@ -210,7 +210,7 @@ cases:
     target: "cli の export(NVD の入力)"
     design_ref: "detailed-design.md §3.21.1、detailed-design.md §4.75.3、functional-design.md §2.34.5"
     spec_file: bundle-editor/packages/cli/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       NVD の合成で a. export b. export --json c. export --progress-json。bundle で d. export
     expected: |-
@@ -228,7 +228,7 @@ cases:
     target: "cli の inspect・roundtrip・init(NVD の入力)"
     design_ref: "detailed-design.md §3.21.1、functional-design.md §2.34.6"
     spec_file: bundle-editor/packages/cli/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       x.nvd に a. inspect --json b. roundtrip --json c. init。同じ指定の bundle の --json と比べる。
     expected: |-
@@ -244,7 +244,7 @@ cases:
     target: "cli の commands/export.ts"
     design_ref: "detailed-design.md §5.58.2、functional-design.md §2.34.6"
     spec_file: bundle-editor/packages/cli/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       x.nvd と x.mask.json を同じフォルダに置き、入力を省いて export する。
     expected: |-
@@ -259,7 +259,7 @@ cases:
     target: "cli の i18n/ja.json"
     design_ref: "detailed-design.md §2.34.3、functional-design.md §2.34.5"
     spec_file: bundle-editor/packages/cli/test/nvd.test.ts
-    implemented: false
+    implemented: true
     input: |-
       合成の前の CLI の辞書の warning.NVD_TOP_IMAGES_COPIED・cli.argBundle・cli.argExportBundle・cli.optExportOutput。
     expected: |-

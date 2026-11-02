@@ -1,8 +1,10 @@
-// CLI の NVD(詳細設計 §3.21.1・§4.75.3)。main に引数を渡し、本物の core と合成 NVD(makeNvd)で流す。
+// CLI の NVD(詳細設計 §3.21.1・§4.75.3。test-unit/nvd.yml の UT-1979〜UT-1983)。main に引数を渡し、本物の core と合成 NVD(makeNvd)で流す。
 import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { makeBundleM, makeNvd, makeTempDir, NVD_FOLDER, NVD_UUID, type SynthBundle, type TempDir } from '../../core/test/synth/index.ts';
+import type { ExportResult } from '@bundle-editor/core';
+import { makeBundle, makeBundleM, makeNvd, makeTempDir, NVD_UUID, type SynthBundle, type TempDir } from '../../core/test/synth/index.ts';
+import { renderExport } from '../src/commands/export.ts';
 import { t } from '../src/i18n/t.ts';
 import { main } from '../src/main.ts';
 import type { OutputSink } from '../src/output/json.ts';
@@ -41,79 +43,104 @@ async function exportOf(synth: SynthBundle, inputName: string, outputName: strin
   return run('export', input, '--project', project, '-o', join(dir.path, outputName), ...extra);
 }
 
-describe('CLI の NVD', () => {
-  it('辞書の注記は機能設計 §2.34.5 の文言で、接頭の「警告:」を付けない', () => {
-    expect(t('warning.NVD_TOP_IMAGES_COPIED')).toBe(NOTE);
-  });
+describe('UT-1979 renderExport はレポートにコードがあるときだけ最大メモリの行の後に注記を 1 行足す', () => {
+  const result = (warnings: ExportResult['report']['warnings']): ExportResult =>
+    ({
+      report: {
+        output: { fileName: 'out.nvd', size: 1 },
+        elapsedMs: 1000,
+        panoramas: [],
+        pointClouds: [],
+        volumes: [],
+        masks2d: [],
+        warnings,
+      },
+      reportPath: '/t/out.report.json',
+      maxRssBytes: 1_048_576,
+    }) as unknown as ExportResult;
 
-  it('引数の説明は bundle か NVD を指す', () => {
-    expect(t('cli.argBundle')).toBe('bundle か NVD のファイル');
-    expect(t('cli.argExportBundle')).toBe('bundle か NVD のファイル(省けばプロジェクトファイルの隣から探す)');
-    expect(t('cli.optExportOutput')).toBe('書き出す bundle か NVD');
+  it('UT-1979 1・2', () => {
+    const a = renderExport(result([{ code: 'NVD_TOP_IMAGES_COPIED', params: {} }])).trimEnd().split('\n');
+    const b = renderExport(result([])).trimEnd().split('\n');
+    expect(a.at(-1)).toBe(t('warning.NVD_TOP_IMAGES_COPIED'));
+    expect(a.at(-2)).toBe(t('export.maxRss', { megabytes: '1' }));
+    expect(a.filter((l) => l === NOTE)).toHaveLength(1);
+    expect(a.slice(0, -1)).toEqual(b);
   });
+});
 
-  it('inspect は NVD を開き、型の名前の元の値を出して標準エラーへ何も出さない', async () => {
-    const input = await dir.write('in.nvd', makeNvd().bytes);
-    const { code, stdout, stderr } = await run('inspect', input);
-    expect(code).toBe(0);
-    expect(stdout).toContain(t('inspect.site', { name: 'nvd-name' }));
-    expect(stdout).toContain(t('inspect.serial', { serial: NVD_UUID }));
-    expect(stdout).toContain(NVD_FOLDER);
-    expect(stdout).toContain('equirectangular');
-    expect(stderr).toBe('');
-  });
-
-  it('inspect --json の形は変わらない(kind を足さない)', async () => {
-    const input = await dir.write('in.nvd', makeNvd().bytes);
-    const json = JSON.parse((await run('inspect', input, '--json')).stdout) as Record<string, unknown>;
-    expect(Object.keys(json).sort()).toEqual(['command', 'datasets', 'file', 'site', 'totals', 'warnings']);
-    expect(json['site']).toEqual({ name: 'nvd-name', serial: NVD_UUID });
-  });
-
-  it('init は省けば <元の名前>.mask.json に書く', async () => {
-    const input = await dir.write('site.nvd', makeNvd().bytes);
-    expect((await run('init', input)).code).toBe(0);
-    expect(JSON.parse(await fsp.readFile(join(dir.path, 'site.mask.json'), 'utf8')).source.serial).toBe(NVD_UUID);
-  });
-
-  it('roundtrip は元と一致して 0 を返す', async () => {
-    const input = await dir.write('in.nvd', makeNvd().bytes);
-    const { code, stdout } = await run('roundtrip', input, '-o', join(dir.path, 'rt.nvd'));
-    expect(code).toBe(0);
-    expect(stdout).toContain(t('roundtrip.resultMatch'));
-  });
-
-  it('export の完了の表示は最大メモリの行の後に注記を 1 行足し、標準エラーには出さず、0 を返す', async () => {
+describe('UT-1980 CLI の export に NVD を渡すと終了コード 0 で完了の表示の末尾だけに注記を出し、標準エラーの警告と --progress-json の warning には出さない', () => {
+  it('UT-1980 1. a export', async () => {
     const { code, stdout, stderr } = await exportOf(makeNvd(), 'in.nvd', 'out.nvd');
     expect(code).toBe(0);
-    const lines = stdout.trimEnd().split('\n');
-    expect(lines.at(-1)).toBe(NOTE);
-    expect(lines.at(-2)).toMatch(/^最大メモリ/);
-    expect(lines.filter((l) => l === NOTE)).toHaveLength(1);
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(NOTE);
     expect(stderr).not.toContain(NOTE);
-    expect(lines).toContain(t('export.report', { path: join(dir.path, 'out.report.json') }));
   });
 
-  it('export --json はレポートの warnings で読め、注記の文言は標準出力に足さない', async () => {
+  it('UT-1980 2. b export --json', async () => {
     const { code, stdout } = await exportOf(makeNvd(), 'in.nvd', 'out.nvd', '--json');
     expect(code).toBe(0);
-    const report = JSON.parse(stdout) as { warnings: unknown };
-    expect(report.warnings).toEqual([{ code: 'NVD_TOP_IMAGES_COPIED', params: {} }]);
-    expect(stdout).not.toContain(NOTE);
+    expect((JSON.parse(stdout) as { warnings: unknown }).warnings).toEqual([{ code: 'NVD_TOP_IMAGES_COPIED', params: {} }]);
   });
 
-  it('--progress-json の warning の行に注記は出ない', async () => {
+  it('UT-1980 3. c --progress-json の warning の行に無い', async () => {
     const { code, stderr } = await exportOf(makeNvd(), 'in.nvd', 'out.nvd', '--progress-json');
     expect(code).toBe(0);
-    const rows = stderr.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l) as { type?: string; code?: string });
+    const rows = stderr.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(rows.length).toBeGreaterThan(0);
     expect(stderr).not.toContain('NVD_TOP_IMAGES_COPIED');
+    expect(stderr).not.toContain(NOTE);
   });
 
-  it('bundle の export の完了の表示には注記を出さない', async () => {
+  it('UT-1980 4. d bundle の出力に文言が無い', async () => {
     const { code, stdout } = await exportOf(makeBundleM(), 'in.bundle', 'out.bundle');
     expect(code).toBe(0);
     expect(stdout).not.toContain(NOTE);
-    expect(stdout.trimEnd().split('\n').at(-1)).toMatch(/^最大メモリ/);
+  });
+});
+
+describe('UT-1981 CLI の inspect・roundtrip・init は NVD を受け、--json の形は bundle と同じキーの集合', () => {
+  const keysOf = (stdout: string): string[] => Object.keys(JSON.parse(stdout) as object).sort();
+
+  it('UT-1981 1. a inspect --json', async () => {
+    const nvd = await run('inspect', await dir.write('x.nvd', makeNvd().bytes), '--json');
+    const bundle = await run('inspect', await dir.write('x.bundle', makeBundle().bytes), '--json');
+    expect([nvd.code, bundle.code]).toEqual([0, 0]);
+    expect(keysOf(nvd.stdout)).toEqual(keysOf(bundle.stdout));
+    expect((JSON.parse(nvd.stdout) as { datasets: { panoramaFormat: string }[] }).datasets[0]!.panoramaFormat).toBe('equirectangular');
+  });
+
+  it('UT-1981 1. b roundtrip --json', async () => {
+    const nvd = await run('roundtrip', await dir.write('x.nvd', makeNvd().bytes), '--json');
+    const bundle = await run('roundtrip', await dir.write('x.bundle', makeBundle().bytes), '--json');
+    expect([nvd.code, bundle.code]).toEqual([0, 0]);
+    expect(keysOf(nvd.stdout)).toEqual(keysOf(bundle.stdout));
+  });
+
+  it('UT-1981 2. c init は隣に x.mask.json を作る', async () => {
+    const { code } = await run('init', await dir.write('x.nvd', makeNvd().bytes));
+    expect(code).toBe(0);
+    const project = JSON.parse(await fsp.readFile(join(dir.path, 'x.mask.json'), 'utf8')) as { source: { serial: string } };
+    expect(project.source.serial).toBe(NVD_UUID);
+  });
+});
+
+describe('UT-1982 export で入力を省くと NVD もプロジェクトが記録したファイル名で探す', () => {
+  it('UT-1982', async () => {
+    const input = await dir.write('x.nvd', makeNvd().bytes);
+    expect((await run('init', input)).code).toBe(0);
+    const output = join(dir.path, 'x_masked.nvd');
+    const { code } = await run('export', '--project', join(dir.path, 'x.mask.json'), '-o', output);
+    expect(code).toBe(0);
+    expect((await fsp.stat(output)).isFile()).toBe(true);
+    expect((await fsp.stat(join(dir.path, 'x_masked.report.json'))).isFile()).toBe(true);
+  });
+});
+
+describe('UT-1983 CLI の辞書: 注記の文言は接頭の警告の語を持たず、引数の説明は bundle か NVD を指す', () => {
+  it('UT-1983 1・2', () => {
+    expect(t('warning.NVD_TOP_IMAGES_COPIED')).toBe(NOTE);
+    expect(t('warning.NVD_TOP_IMAGES_COPIED').startsWith('警告:')).toBe(false);
+    for (const key of ['cli.argBundle', 'cli.argExportBundle', 'cli.optExportOutput']) expect(t(key)).toContain('NVD');
   });
 });

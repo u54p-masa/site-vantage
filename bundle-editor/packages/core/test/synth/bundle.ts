@@ -228,8 +228,18 @@ export function makeBundle(options: MakeBundleOptions = {}): SynthBundle {
 }
 
 /** makeNvd の既定のフォルダ(<uuid>=<dataset_id>)。 */
-export const NVD_FOLDER = '0f8e2c1a-7d4b-4e1f-9a3c-5b6d7e8f9a0b=ds1';
-export const NVD_UUID = '0f8e2c1a-7d4b-4e1f-9a3c-5b6d7e8f9a0b';
+export const NVD_FOLDER = 'u=d1';
+export const NVD_UUID = 'uuid-1';
+
+/** NVD にあって加工しないエントリ(test-unit/nvd.yml の冒頭。フォルダからの相対)。 */
+export const NVD_EXTRA_ENTRIES: readonly SynthZipEntry[] = [
+  { name: 'qualitymap.png', data: Buffer.from([1, 2, 3]) },
+  { name: 'maps/qualitymap_small.png', data: Buffer.from([4, 5, 6]) },
+  { name: 'mapped_space/a', data: 'mapped' },
+  { name: 'artifacts/trace.csv', data: 'trace' },
+  { name: 'logs/a', data: 'log' },
+  { name: 'pano/pano_masks/a.png', data: Buffer.from([7, 8, 9]) },
+];
 
 /**
  * 合成 NVD(§2.34.2): 全エントリが 1 つのフォルダの下で、bundle_*.json・alignment.json・panorama_visibility.json・PLY が無く、
@@ -250,6 +260,7 @@ export function makeNvd(dataset: Partial<SynthDatasetSpec> = {}, options: Omit<M
         visibility: 'absent',
         ply: null,
         panoramas: defaultPanoramas(2),
+        extraEntries: NVD_EXTRA_ENTRIES,
         ...dataset,
       },
     ],

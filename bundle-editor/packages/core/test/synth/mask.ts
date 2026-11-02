@@ -6,6 +6,7 @@ import { encode } from 'fast-png';
 import { makeBundle, type SynthBundle, type SynthDatasetSpec, type SynthPanoramaSpec } from './bundle.ts';
 import { makeDepthPng, packSynthNvr, type SynthNvrFormat } from './nvr.ts';
 import type { MakePlyOptions } from './ply.ts';
+import type { SynthZipEntry } from './zip.ts';
 import { makePotree, type SynthAttributeName, type SynthPoint, type SynthPotree, type SynthTreeNode } from './potree.ts';
 
 export type MaskVec3 = readonly [number, number, number];
@@ -576,6 +577,8 @@ export interface MakeMaskBundleOptions {
   readonly scene?: readonly SceneObject[];
   readonly name?: string;
   readonly serial?: string;
+  /** NVD の形で組む(datasets は 1 件。bundle_*.json・alignment.json・panorama_visibility.json を置かず、型は equirectangular。§2.34)。 */
+  readonly nvd?: { readonly uuid: string; readonly extraEntries?: readonly SynthZipEntry[] };
 }
 
 export interface MaskBundle extends SynthBundle {
@@ -625,23 +628,25 @@ export async function makeMaskBundle(options: MakeMaskBundleOptions = {}): Promi
     potrees.set(d.folder, potree);
     datasets.push({
       folder: d.folder,
-      panoramaFormat: d.format === 'cubemap' ? 'cubemap' : null,
-      siteTransform: d.siteTransform,
+      panoramaFormat: options.nvd !== undefined ? 'equirectangular' : d.format === 'cubemap' ? 'cubemap' : null,
+      siteTransform: options.nvd !== undefined ? 'absent' : d.siteTransform,
       panoramas,
       cloud: null,
       ply: d.ply,
-      ...(potree === null
-        ? {}
-        : {
-            extraEntries: [
+      ...(options.nvd === undefined ? {} : { visibility: 'absent' as const, datasetUuid: options.nvd.uuid }),
+      extraEntries: [
+        ...(potree === null
+          ? []
+          : [
               { name: 'cloud/metadata.json', data: potree.metadataText },
               { name: 'cloud/hierarchy.bin', data: potree.hierarchy },
               { name: 'cloud/octree.bin', data: potree.octree },
-            ],
-          }),
+            ]),
+        ...(options.nvd?.extraEntries ?? []),
+      ],
     });
   }
-  const bundle = makeBundle({ type: 'M6', name: options.name ?? 'K', serial: options.serial ?? '777', datasets });
+  const bundle = makeBundle({ type: 'M6', name: options.name ?? 'K', serial: options.serial ?? '777', datasets, ...(options.nvd === undefined ? {} : { bundleJson: 'absent' as const }) });
   return { ...bundle, specs, potrees, maskNvrs };
 }
 
