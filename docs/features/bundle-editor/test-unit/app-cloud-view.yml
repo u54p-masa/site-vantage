@@ -366,3 +366,36 @@ cases:
     expected: |-
       1. a・b は行の中(スライダか OK)へ巡回し、行の外へ出さない。
       2. c は確定して閉じる。
+
+  - id: UT-2065
+    type: blackbox
+    title: "最初の地点の最下段を読んでいる間に点群表示へ切り替えても、向かっていた地点で点群の準備が始まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "ViewController.setMode の #movingTo と #startBackground"
+    design_ref: "detailed-design.md §5.30、detailed-design.md §5.11"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      地点 P(cam_head (10, 0, 1.6)・階 2)と Q(cam_head (20, 0, 1.6))。読み取りプロセスは応答しない。a. 開いて panoLevel に答えないまま点群表示へ切り替え、続けてパノラマ表示 → 点群表示と切り替える b. 開いて答えないまま Q へ移り、答えないまま点群表示へ切り替える。
+    expected: |-
+      1. a の切り替えの前は panoLevel が 1 件・cloudPrepare が 0 件。切り替えで panoLevel が取り消され、表示は点群になる。
+      2. a の今の地点と最後のパノラマの地点は P、FloorService に階 2 を知らせ、カメラは (10, 0, 1.6)。
+      3. a の cloudPrepare はデータセットの数(1 件)、overlapStart は 1 件で、切り替え直しても増えない。
+      4. b の今の地点は Q、カメラは (20, 0, 1.6)、cloudPrepare は 1 件。
+
+  - id: UT-2066
+    type: whitebox
+    title: "地点へ入った後の移動の途中で点群表示へ切り替えると、今の地点とカメラは元の地点のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "ViewController.setMode の #prepareStarted による分岐"
+    design_ref: "detailed-design.md §5.30"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    implemented: true
+    input: |-
+      地点 P・Q。P へ入り、Q へ移る最下段に答えないまま点群表示へ切り替える。
+    expected: |-
+      1. 表示は点群、今の地点は P、点群のカメラの位置は切り替える前の P の位置。

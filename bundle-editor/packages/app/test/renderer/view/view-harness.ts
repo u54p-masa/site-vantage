@@ -70,6 +70,8 @@ export interface HarnessOptions {
   readonly summary?: BundleSummary;
   /** 押した点・画面の中央に当たる点(既定は無し)。 */
   readonly pick?: Vec3 | null;
+  /** 最初の地点の最下段を要求したまま始める(既定は読み取りプロセスをつなぐ前に要約を渡し、最初の地点へ向かっていない状態から始める)。 */
+  readonly firstMoveInFlight?: boolean;
 }
 
 export function controllerHarness(options: HarnessOptions = {}) {
@@ -173,7 +175,8 @@ export function controllerHarness(options: HarnessOptions = {}) {
   // 押した点の取り方(描いているノードからの取り方は point-pick の試験が持つ)を差し替え、呼び出しを記録する。
   let pick: Vec3 | null = options.pick ?? null;
   const picks: [number, number][] = [];
-  const session: Pick<BundleSession, 'client'> = { client: signal<ReaderClient | null>(client) };
+  const clientSignal = signal<ReaderClient | null>(options.firstMoveInFlight === true ? client : null);
+  const session: Pick<BundleSession, 'client'> = { client: clientSignal };
   const scene = engine.scene;
   const cloud = new CloudView(scene, () => client, { stats: () => undefined, failed: () => undefined, changed: () => undefined }, selector);
   const controller = new ViewController(
@@ -201,6 +204,7 @@ export function controllerHarness(options: HarnessOptions = {}) {
   controller.attachEdit({ edit, overlay: overlay as OverlayService, preview: preview as PreviewService, cloudPreview, hoverId: () => null, valueLabel: () => undefined });
   const summary = options.summary ?? summaryOf([pano('P', [10, 0, 1.6])]);
   controller.setSummary(summary);
+  clientSignal.set(client);
 
   const pointer = (type: string, x: number, y: number, button = 0, mods: { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {}): void => {
     const e = Object.assign(new Event(type), { clientX: x, clientY: y, button, pointerId: 1, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...mods });

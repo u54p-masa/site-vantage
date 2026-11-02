@@ -55,8 +55,8 @@ describe('UT-W240 地点の移動はフェードの始めに FloorService へ移
     const at = enter.indexOf('this.#deps.floors.follow(pano);');
     expect(at).toBeGreaterThan(enter.indexOf('this.#setCurrent(pano);'));
     expect(at).toBeLessThan(enter.indexOf('node.setOpacity(0);'));
-    // 追従はパノラマ表示の流れの #enter と、点群表示での移動の #moveInCloud(§5.30 の 2)の 2 か所だけ(最下段の失敗 #failPano では呼ばない)。
-    expect(src.match(/floors\.follow\(/g)).toHaveLength(2);
+    // 追従はパノラマ表示の流れの #enter と、点群表示での移動の #moveInCloud(§5.30 の 2)と、最初の地点へ入る前の切り替えの setMode(§5.30)の 3 か所だけ(最下段の失敗 #failPano では呼ばない)。
+    expect(src.match(/floors\.follow\(/g)).toHaveLength(3);
     expect(body(src, '#moveInCloud(key: string): void {')).toContain('this.#deps.floors.follow(pano);');
     expect(body(src, '#failPano(pano: SummaryPanorama')).not.toContain('follow');
     // b. 点群表示から入るときも #enter を通る(setMode('pano') はパノラマ表示の流れ #movePano で入る)。c. 同じ地点への移動も早く返さない。

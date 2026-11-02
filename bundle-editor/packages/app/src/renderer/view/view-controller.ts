@@ -265,6 +265,8 @@ export class ViewController {
   #lodTimer: ReturnType<typeof setTimeout> | null = null;
   #topTimer: ReturnType<typeof setTimeout> | null = null;
   #prepareStarted = false;
+  /** パノラマの流れで最後に向かった地点(まだどの地点へも入っていないときに、点群表示へ切り替えた先の置き場に使う。§5.30)。 */
+  #movingTo: SummaryPanorama | null = null;
   /** 重なりの整理の結果の受け手の解除(§5.56)。 */
   #overlapUnwatch: (() => void) | null = null;
   /** 段 → タイルの一辺(px)。 */
@@ -412,6 +414,7 @@ export class ViewController {
     this.#cropLayer.update(null);
     this.#engine.cameras.setOrtho(false);
     this.#prepareStarted = false;
+    this.#movingTo = null;
     this.#summary = summary;
     this.#byKey = new Map((summary?.panoramas ?? []).map((p) => [p.key, p]));
     this.#deps.nav.reset();
@@ -489,6 +492,7 @@ export class ViewController {
     if (pano === undefined || client === null || summary === null || !pano.hasNvr) return;
     const format = summary.datasets[pano.dataset]?.panoramaFormat;
     this.#moveAbort?.abort();
+    this.#movingTo = pano;
     const abort = new AbortController();
     this.#moveAbort = abort;
     this.#deps.nav.moving.set(true);
@@ -972,6 +976,13 @@ export class ViewController {
     this.#moveAbort?.abort();
     nav.moving.set(false);
     this.#setPanoDepth(null);
+    // 最初の地点へ入る前に切り替えた: 取り消した移動の代わりに、その地点を今の地点にしてカメラを置く(§5.30)。
+    const entering = this.#prepareStarted ? null : this.#movingTo;
+    if (entering !== null) {
+      this.#setCurrent(entering);
+      this.#deps.floors.follow(entering);
+      this.#applyCamera(entering);
+    }
     nav.mode.set('cloud');
     // 正距円筒の表示から入っても通常の表示の向きを引き継ぐ。描き方は透視へ戻す(§5.34 の 3)。
     nav.planeReadout.set(null);
@@ -1004,6 +1015,8 @@ export class ViewController {
     this.#engine.scene.background = null;
     this.#applyCloudBackground();
     this.#onCloudCameraMoved();
+    // 最下段の後に始まるはずだった点群の準備は、取り消した移動の代わりにここで始める(§5.30)。
+    if (entering !== null) this.#startBackground(entering);
     // カメラを置いた時の取り直しはパノラマ表示のマーカーに当たっている。出し直した点群表示のマーカーで取り直す(§5.30)。
     this.#rehover();
     this.#engine.requestRender();

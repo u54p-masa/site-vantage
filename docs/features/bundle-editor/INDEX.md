@@ -50,7 +50,7 @@
 | | 　4.23. ビュー(renderer/view/) (L58) | 8.8KB | 構成: ViewEngine(WebGL・シーン・カメラ・描く時機)と、地点の移動・表示の切り替え・… |
 | | 　4.24. 2D 地図(renderer/map/) (L83) | 5.5KB | 地図の回転は §4.64。ここの変換の式は 0° のときのもの。 |
 | | 　4.25. セキュリティの実装 (L107) | 2.4KB | 項目 | 実装 | |
-| | 　5.11. 開く・最初の表示 (L122) | 0.8KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
+| | 　5.11. 開く・最初の表示 (L122) | 0.9KB | 1. 未保存の印があれば confirmUnsaved('openBundle')。キャンセル・保存… |
 | | 　5.12. 地点の移動と表示の切り替え (L130) | 1.8KB | 点群表示での移動(タイルを読まずに視点を移す)は §5.30。以下はパノラマ表示での移動と、点群表示… |
 | | 　5.13. 段の差し替えと最上段の区画 (L138) | 0.8KB | 最下段は全区画を 1 回の panoLevel で求め、そろってから貼る(欠けた区画を見せない)。中… |
 | | 　5.14. 点群の準備と LOD (L145) | 6.6KB | 準備は最初の表示の後に、点群を持つデータセットを今の地点に近い順(shared/floors.ts … |
@@ -135,16 +135,16 @@
 | | 5. 主要な処理のプログラムレベル処理フロー(配布物) (L223) | 0.0KB |  |
 | | 　5.28. 組み立ての流れ (L225) | 6.5KB | 1. 引数と BUNDLE_EDITOR_PACKAGE_MAX_MB を読み、Electron の… |
 | | 　5.29. 単体試験の観点(配布物) (L267) | 4.9KB | 組み立ての部品は外の世界を引数で受けるので、ネットワークにも Windows にも触れずに試す。合成… |
-| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 33.1KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
+| [detailed-design/10-cloud-camera.md](detailed-design/10-cloud-camera.md) | (全体) | 33.6KB | 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリ… |
 | | 　1.13. 点群表示のカメラとクロップで足すファイル (L3) | 2.9KB |  |
 | | 　2.16. 点群表示のカメラとクロップの状態 (L36) | 3.5KB | カメラの状態 CloudCamera(cloud-camera.ts)はサイト座標の値だけを持つ不変… |
 | | 　4.32. 点群表示のカメラ(CloudNavigator) (L74) | 9.6KB | CloudNavigator は CloudCamera を 1 つ持ち、点群表示の視点の操作を受け… |
 | | 　4.33. 投影・向きのボタン・回り込み(cloud-preset.ts) (L117) | 3.3KB | 判定 | 約束 | |
 | | 　4.34. クロップ(crop-box.ts・CropLayer) (L135) | 5.0KB | 出す: 箱の中心を位置 + 2 m × 視線の向き、大きさ (10, 10, 3)、回転なしにし、c… |
 | | 　4.35. 押した点とダブルクリック・矢印キーの移動先 (L163) | 2.0KB | 押した点・画面の中央に当たる点は point-pick.ts の同じ関数で取る。パースペクティブは視… |
-| | 　5.30. 点群表示の地点の移動と表示の切り替え (L170) | 3.8KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
-| | 　5.31. 投影・向きのボタン・クロップの操作の流れ (L183) | 1.4KB | 1. 投影の切り替え: オルソへは回転の中心 C を決めて(§4.33)switchProjecti… |
-| | 　5.32. 誤りと境界 (L191) | 0.7KB | 準備が済んだ点群が 1 つも無い・描いているノードが無いと、押した点・画面の中央の点は取れない。その… |
+| | 　5.30. 点群表示の地点の移動と表示の切り替え (L170) | 4.3KB | ViewController.moveTo(key) は地点の移動の入口(マーカー・一覧・2D 地図… |
+| | 　5.31. 投影・向きのボタン・クロップの操作の流れ (L184) | 1.4KB | 1. 投影の切り替え: オルソへは回転の中心 C を決めて(§4.33)switchProjecti… |
+| | 　5.32. 誤りと境界 (L192) | 0.7KB | 準備が済んだ点群が 1 つも無い・描いているノードが無いと、押した点・画面の中央の点は取れない。その… |
 | [detailed-design/11-dataset-style.md](detailed-design/11-dataset-style.md) | (全体) | 14.9KB | 機能設計 §2.8・§2.11.1・§2.11.2・§2.13 の、データセットごとのマーカーの色と… |
 | | 　1.14. データセットの色と番号で足すファイル (L3) | 1.7KB |  |
 | | 　2.17. 色を覚える置き場 (L27) | 1.9KB | 置き場: レンダラの localStorage(オリジン app://bundle-editor)。… |
@@ -512,7 +512,7 @@
 | [test-unit/app-cloud-overlap-winner.yml](test-unit/app-cloud-overlap-winner.yml) | 定義 | 51 | UT-1860 〜 UT-2063 |
 | [test-unit/app-cloud-process-preview.yml](test-unit/app-cloud-process-preview.yml) | 定義 | 18 | UT-1060 〜 UT-1077 |
 | [test-unit/app-cloud-quality.yml](test-unit/app-cloud-quality.yml) | 定義 | 15 | UT-1520 〜 UT-1533 |
-| [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 22 | UT-800 〜 UT-W271 |
+| [test-unit/app-cloud-view.yml](test-unit/app-cloud-view.yml) | 定義 | 24 | UT-800 〜 UT-2066 |
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
 | [test-unit/app-dataset-list.yml](test-unit/app-dataset-list.yml) | 定義 | 10 | UT-1010 〜 UT-1018 |
 | [test-unit/app-dataset-style.yml](test-unit/app-dataset-style.yml) | 定義 | 24 | UT-830 〜 UT-W293 |

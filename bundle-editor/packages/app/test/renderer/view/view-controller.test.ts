@@ -1269,3 +1269,53 @@ describe('UT-1294 取り直しは当たりが変わったときだけ描き直�
     h.dispose();
   });
 });
+
+describe('UT-2065 最初の地点の最下段を読んでいる間に点群表示へ切り替えても、その地点で点群の準備が始まる', () => {
+  const requests = (h: ReturnType<typeof controllerHarness>, op: string) => h.sent.filter((m) => m.t === 'req' && m.op === op);
+
+  it('UT-2065 1〜3. 開いた直後の切り替えで地点に置き、準備を 1 度だけ送る', () => {
+    const h = controllerHarness({ firstMoveInFlight: true, summary: summaryOf([pano('P', [10, 0, 1.6], { floor: 2 }), pano('Q', [20, 0, 1.6])]) });
+    expect(requests(h, 'panoLevel')).toHaveLength(1);
+    expect(requests(h, 'cloudPrepare')).toHaveLength(0);
+    h.controller.setMode('cloud');
+    expect(h.nav.mode()).toBe('cloud');
+    expect(h.sent.some((m) => m.t === 'cancel')).toBe(true);
+    expect([h.nav.current(), h.nav.lastPano()]).toEqual(['P', 'P']);
+    expect(h.floors.follows).toEqual([2]);
+    expect(h.camera().position).toEqual([10, 0, 1.6]);
+    expect(requests(h, 'cloudPrepare')).toHaveLength(1);
+    expect(requests(h, 'overlapStart')).toHaveLength(1);
+    // 準備は 1 度だけ: パノラマ表示へ戻す途中でまた切り替えても送り直さない。
+    h.controller.setMode('pano');
+    h.controller.setMode('cloud');
+    expect(requests(h, 'cloudPrepare')).toHaveLength(1);
+    h.dispose();
+  });
+
+  it('UT-2065 4. 別の地点へ移る途中で切り替えると移動先の地点に置く', () => {
+    const h = controllerHarness({ firstMoveInFlight: true, summary: summaryOf([pano('P', [10, 0, 1.6]), pano('Q', [20, 0, 1.6])]) });
+    h.controller.moveTo('Q');
+    h.controller.setMode('cloud');
+    expect(h.nav.current()).toBe('Q');
+    expect(h.camera().position).toEqual([20, 0, 1.6]);
+    expect(requests(h, 'cloudPrepare')).toHaveLength(1);
+    h.dispose();
+  });
+});
+
+describe('UT-2066 地点へ入った後の移動の途中で点群表示へ切り替えると、今の地点は元の地点のまま', () => {
+  it('UT-2066 1. 今の地点とカメラを動かさない', async () => {
+    const h = equirectHarness({ summary: eqSummaryOf([eqPano('P', [1, 0, 0, 0], 0), eqPano('Q', qz(-40), 1)]) });
+    try {
+      await h.open();
+      const at = h.engine.cameras.perspective.position.toArray();
+      h.controller.moveTo('0/Q');
+      await h.settle();
+      h.nav.setMode('cloud');
+      expect([h.nav.mode(), h.nav.current()]).toEqual(['cloud', '0/P']);
+      expect(h.controller.navigator.camera?.position).toEqual(at);
+    } finally {
+      h.dispose();
+    }
+  });
+});
