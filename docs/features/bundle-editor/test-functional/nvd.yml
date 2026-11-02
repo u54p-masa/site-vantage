@@ -1,0 +1,245 @@
+# test-functional.yml の分割パーツ(NVD: CLI・開く・上面図・書き出し。FT-223〜FT-235。機能設計書 §2.34・§2.13.3)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: CLI は test-functional.md §2.1、判定 J は §2.5、手順 P・手順 X は §2.7、判定 R は §2.9、点の読み方は §2.10、手順 L は §2.11、手順 D・手順 O は §2.12、手順 Mm は §2.14、準備(手順 C)と後片付けは §2.16、書き出しの待ち・手順 X2 は §2.20、要素の data-testid・準備を待つ・式 Φ・地の色は §2.24。
+#
+# 記号:
+# - コピー N: NVD サンプルを同じファイル名で作業フォルダへコピーしたもの(手順 C)。<元の名前> はその名前の .nvd を除いたもの。
+# - 控え N: Python の zipfile・json でコピー N から読む値。最上位のフォルダ名 D、D/dataset.json の dataset.name・dataset.dataset_uuid・artifacts.panorama_format、D/pano/info.list の番号の列、D/cloud/metadata.json の points、エントリの名前の列(順序込み)、各地点の footprint(無ければ cam_head)。サイト座標はデータセット座標と同じ(機能設計書 §2.34.2)。p は info.list の順で最初の nvr のある地点。
+# - E1 は zip の最上位の名前によらず test-functional.md §2.4 と同じ手順で作る。
+# - 文言 T: 「上面図を作っています…」。手順 T3: 手順 O の前にレンダラの evaluate で body に MutationObserver を付け、変化のたびに時刻・地図の枠(map-canvas の親)の innerText・文言 T を持つ要素の矩形・map-loading の有無を配列へ控える。
+# - 判定 V(上面図の位置): 地図のスクリーンショット S と、S を採った状態の手順 Mm の結果から、最も離れた 2 地点の控えた位置と footprint の xy で相似の式 Φ を作る(サイト座標 → canvas の画素)。床の高さ f は全地点の footprint の高さの中央値(footprint の無い地点は cam_head の高さ − 1.7 m)。点の読み方でコピー N の点を読み、z が f − 0.2〜f + 2.0 の点を Φ で写した画素の集合を O、S で地の色から いずれかのチャネルが 32 以上違う画素の集合を W とする。マーカーの位置から 16 px 以内、今の地点の Φ の位置を中心とする一辺 128 px の正方形、map-compass・map-background の矩形は O・W から除く。W のうち O を 6 px 膨らませた範囲に入る割合が 90 % 以上で、O のうち W を 6 px 膨らませた範囲に入る割合が 70 % 以上なら満たす。
+
+cases:
+  # ── CLI ──
+  - id: FT-223
+    title: inspect が NVD を 1 データセットのサイトとして出し、元の型の名前を出して、定義のファイルが無いことを警告しない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.34.1, §2.34.2, §2.34.3, §2.34.6"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-223/ を作り、コピー N を作って控え N を取る。"
+    steps:
+      - "コピー N に bundle-editor inspect を実行する。"
+      - "コピー N に bundle-editor inspect --json を実行し、標準出力を JSON として読む。"
+      - "コピー N を x.zip という名前で写し、x.zip に bundle-editor inspect --json を実行する。"
+    expected:
+      - "手順 1〜3 とも終了コード 0 で、標準エラーに警告が出ない(alignment.json・panorama_visibility.json・pointcloud-pcs.ply・bundle_*.json の名前が出ない)。"
+      - "手順 1・2 のサイト名が dataset.name、serial が dataset_uuid、データセットが 1 件でフォルダ名が D、パノラマ数が info.list の行数、点数が metadata.json の points、PLY の頂点数が「なし」。"
+      - "パノラマの型が equirectangular と出る。"
+      - "手順 2 の各パノラマの hidden が不明の値(null)で、番号の集合が info.list と一致する。"
+      - "手順 3 の JSON が手順 2 とファイル名の項目を除いて一致する(拡張子を見ない)。"
+    cleanup: "作業フォルダをフォルダごと消す。"
+
+  - id: FT-224
+    title: init が NVD の隣に <元の名前>.mask.json を作り、source の serial が dataset_uuid で、export で NVD を省くと記録名から見つける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.34.4, §2.34.6, §3.7"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-224/ を作り、コピー N を作って控え N を取る。"
+    steps:
+      - "コピー N に bundle-editor init を実行し、作業フォルダのファイル一覧と <元の名前>.mask.json を読む。"
+      - "bundle-editor export --project <作業フォルダ>/<元の名前>.mask.json -o <作業フォルダ>/out.nvd を実行する(入力を省く)。"
+    expected:
+      - "手順 1 が終了コード 0 で、増えたファイルが <元の名前>.mask.json だけ。source のファイル名がコピー N の名前、バイト数がファイルサイズ、serial が dataset_uuid。volumes・masks2d が空。"
+      - "手順 2 が終了コード 0 で、out.nvd のエントリの名前の列が控え N と一致する。"
+    cleanup: "作業フォルダをフォルダごと消す。"
+
+  - id: FT-225
+    title: export が NVD のエントリの名前と順番を保って当たった nvr と八分木だけを変え、定義のファイルを足さず、加工しないファイルをそのまま写し、注記を出す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.34.4, §2.34.5, §2.34.6, §2.5, §3.14"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-225/ を作り、コピー N を作って控え N を取る。手順 P で柱 V1(中心 (p.x + 1.0, p.y), 1.0 × 1.0, p.z − 2.0〜p.z + 0.5, 点群 cut, パノラマ gaussian)と 2D 矩形 M1(対象 (D, p の番号), 緯度 −10〜10, 経度 −20〜20)を書く。"
+    steps:
+      - "手順 X で <作業フォルダ>/out.nvd へ書き出し、標準出力の末尾の行と標準エラーを読む。隣の out.report.json を読む。"
+      - "手順 1 に --json を付け、出力先を out2.nvd にして実行する。標準出力を JSON として読む。"
+      - "コピー N と out.nvd を比べる(エントリの名前の列、照合 B、D/dataset.json の中身)。"
+      - "空のマスクのプロジェクトファイルを init -o e.mask.json で作り、export で out3.nvd へ書き出して、標準出力の末尾の行を読む。"
+    expected:
+      - "手順 1 が判定 R を満たす。ただし 7 の warnings は NVD_TOP_IMAGES_COPIED の 1 件で、標準エラーに警告が出ない。panoramas[] と pointClouds[] がどちらも空でない。"
+      - "手順 1・4 の標準出力の末尾の行が「qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります」で、終了コード 0。"
+      - "手順 2 の標準出力の全体が 1 つの JSON で、warnings に NVD_TOP_IMAGES_COPIED がある。"
+      - "手順 3 でエントリの名前の列が順序込みで同じ。最上位に bundle_*.json が無く、D の下に alignment.json・panorama_visibility.json・pointcloud-pcs.ply が増えない。"
+      - "手順 3 で D/dataset.json(panorama_format が equirectangular のまま)と、qualitymap.png・maps/qualitymap_small.png・mapped_space/*・artifacts/trace.csv・logs/*・pano/pano_masks/* が照合 B で一致する。"
+    cleanup: "作業フォルダをフォルダごと消す。"
+
+  - id: FT-226
+    title: roundtrip が NVD を元と同じ中身で作り直し、不一致 0 で終わり、-o なしでも何も残さない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.34.6, §2.3, §2.1"
+    precondition: "作業フォルダ temp/bundle-editor-ft/FT-226/ を作り、コピー N を作る。空のフォルダ work を作り、作業フォルダのファイル一覧を控える。"
+    steps:
+      - "コピー N に bundle-editor roundtrip --work-dir <作業フォルダ>/work を実行し、ファイル一覧を読む。"
+      - "コピー N に bundle-editor roundtrip --json -o <作業フォルダ>/out.nvd を実行し、標準出力を JSON として読む。"
+      - "コピー N と out.nvd を全エントリで照合 A・照合 B で比べる。"
+    expected:
+      - "手順 1 が終了コード 0 で不一致 0 の結果が出て、ファイル一覧が控えと同じで work が空。"
+      - "手順 2 が終了コード 0 で、JSON の nvr の扱った件数が info.list の行数、PLY の扱った件数が 0、不一致が全種類で 0。"
+      - "手順 3 で不一致 0 件。"
+    cleanup: "作業フォルダをフォルダごと消す。"
+
+  - id: FT-227
+    title: NVD の形に合わない zip は bundle の構造の欠落のエラーで開かない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.34.1, §4.4, §4.14"
+    precondition: "手順 C でコピー N を作り、控え N を取る。E1 でコピー N から次を作る。two.nvd: 最上位のフォルダ extra/ の下にファイルを 1 つ足す。nods.nvd: D/dataset.json を除く。deep.nvd: D/dataset.json を D/sub/dataset.json へ移す。"
+    steps:
+      - "3 つのそれぞれに bundle-editor inspect と bundle-editor roundtrip を実行する。"
+      - "手順 L で起動し、手順 O の操作で two.nvd を開く(待たない)。知らせの表示と dataset-0 の有無を読む。"
+    expected:
+      - "6 回の実行がすべて判定 J を満たす(対象は bundle_<serial>.json)。"
+      - "手順 2 で bundle_<serial>.json が無い旨のエラーが出て、dataset-0 が無い。"
+    cleanup: "後片付け。"
+
+  # ── アプリで開く ──
+  - id: FT-228
+    title: アプリが NVD を開き、開くダイアログのフィルタに nvd があり、データセットが 1 行でフロアセレクタが無く、警告が出ず、パノラマを表示する
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.34.1, §2.34.2, §2.34.3, §2.34.6, §2.34.12"
+    precondition: "手順 C でコピー N を作り、控え N を取る。"
+    steps:
+      - "手順 L で起動する。手順 D で開くダイアログにコピー N を返させ、手順 O で開く。控えた options.filters を読む。確認 W を行う。"
+      - "dataset-0・dataset-1 の有無、下の枠の行の数、status-bundle、status-warnings の有無、floor-select の有無、窓の題を読む。"
+      - "段を待ち、ビューのスクリーンショットを採る。下の枠で別の地点を押し、段を待って status-view を読む。"
+    expected:
+      - "filters の先頭の名前が「NavVis bundle / NVD」で拡張子が bundle と nvd、「すべてのファイル」の項目が残っている。"
+      - "dataset-0 があり dataset-1 が無い。下の枠の行の数が info.list の行数。status-bundle にコピー N のファイル名とデータセット数 1 が出る。"
+      - "status-warnings が無い。floor-select が無い。題の先頭に * が無い。"
+      - "最初の画が「空でない」。手順 3 の status-view が押した地点で、段が 4 / 4 に届く。"
+    cleanup: "後片付け。"
+
+  # ── 上面図 ──
+  - id: FT-229
+    title: 上面図を作る間は地図の枠の中央に文言だけを出し、地図の操作・地点の移動・編集はそのまま使え、終わると文言が消える
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.34.10, §2.13.3"
+    precondition: "手順 C でコピー N を作り、控え N を取る。"
+    steps:
+      - "手順 L で起動し、手順 T3 を付けて手順 O でコピー N を開く。"
+      - "文言 T が出ている間に、地図のホイールで 3 段拡大してスクリーンショットを前後で採り、下の枠で別の地点を押して status-view の変化を読み、手順 G で矩形の 2D マスクを置いて一覧の項目数を読む(終わる前に文言が消えたら開き直して 2 回までやり直す)。"
+      - "文言 T が消えるまで待ち(上限 300 秒)、控えの配列と status-warnings の有無を読む。"
+    expected:
+      - "文言 T が出た間、文言の要素の矩形の中心が map-canvas の中心から幅・高さの 10 % 以内で、map-loading の文字に「地図を読み込んでいます…」が無い。"
+      - "手順 2 で地図の前後が「変わる」、status-view が押した地点になる、一覧に 1 件足される。"
+      - "手順 3 で文言 T が消え、以後の控えに現れない。status-warnings が無い。"
+    cleanup: "後片付け。"
+
+  - id: FT-230
+    title: 上面図が届くと全部が入る大きさに収まり、地点のマーカーと点の位置が一致して、地図の地の色に白の濃淡で描かれる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.34.8, §2.34.9, §2.34.10"
+    precondition: "手順 C でコピー N を作り、控え N を取る。"
+    steps:
+      - "手順 L で起動し、手順 T3 を付けて手順 O でコピー N を開く。文言 T が消えるまで待つ(上限 300 秒)。"
+      - "カーソルを地図の外へ出して地図 S を採る。手順 Mm で G を集める。"
+      - "S と G で判定 V を計算する。W の各画素について、地の色と白を結ぶ線分からの各チャネルの距離を求める。"
+    expected:
+      - "G が空でなく控えの地点に含まれる。全地点の Φ の位置が map-canvas の中に入る(全部が入る大きさ)。"
+      - "判定 V を満たす。"
+      - "W の画素の 95 % 以上で、手順 3 の距離がどのチャネルも 24 以下(白の濃淡で、実物の色で描かない)。"
+    cleanup: "後片付け。"
+    note: "判定 V のしきい値は初回の実測で確かめる。読む段と画素の値の式は単体試験が持つ。"
+
+  - id: FT-231
+    title: 上面図は地図の回転と併せて回り、回した後も点とマーカーの位置が一致して、マーカーを押すと移れ、北へ戻すと元の画に戻る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.34.10, §2.13.3"
+    precondition: "手順 C でコピー N を作り、控え N を取る。"
+    steps:
+      - "手順 L で起動し、手順 T3 を付けて手順 O でコピー N を開く。文言 T が消えるまで待つ。カーソルを外して地図 S0 を採る。"
+      - "map-compass の中心の右 15 px で押し、時計回りに 37° の位置まで動かして離す。カーソルを外して地図 S1 を採り、手順 Mm で G1 を集める。S1 と G1 で判定 V を計算する。"
+      - "地図を右ドラッグで任意の向きへ回し、カーソルを外して地図 S2 を採り、手順 Mm で G2 を集めて判定 V を計算する。G2 の今の地点でない地点の控えた位置をクリックし、status-view を読む。"
+      - "map-compass を動かさずに押して離す。下の枠で p を押して p へ戻り、段を待つ。カーソルを外して地図 S3 を採る。"
+    expected:
+      - "S1 が S0 から「変わる」。手順 2 と手順 3 の判定 V を満たす。"
+      - "手順 3 の status-view がクリックした地点になる。"
+      - "p の位置を中心とする一辺 128 px の正方形を除いて、S3 が S0 と「変わらない」。"
+    cleanup: "後片付け。"
+
+  - id: FT-232
+    title: 上面図は開いている間だけ持ち、閉じて開き直すと作り直し、プロジェクトファイル・未保存の印・隣のファイルに関わらない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.34.10"
+    precondition: "手順 C でコピー N を作り、控え N を取る。作業フォルダのファイル一覧を控える。"
+    steps:
+      - "手順 L で起動し、手順 T3 を付けて手順 O でコピー N を開く。文言 T が消えるまで待つ。窓の題を読み、作業フォルダのファイル一覧を読む。"
+      - "手順 J で保存し、プロジェクトファイルの中身のキーとファイル一覧を読む。"
+      - "控えの配列を空にし、手順 O でコピー N を開き直す。配列に文言 T が現れるまで待つ。"
+    expected:
+      - "手順 1 の題の先頭に * が無く、ファイル一覧が控えと同じ。"
+      - "手順 2 のプロジェクトファイルに上面図の値が無い(init の形の項目だけ)。増えたファイルの名前に png・top が無い(プロジェクトファイルと .overlap.bin・.thumbs.bin だけ)。"
+      - "手順 3 で文言 T が 300 秒以内に現れる。"
+    cleanup: "後片付け。"
+
+  - id: FT-233
+    title: 素材のあるデータセットでは上面図を作らず、素材が無いか yaml が読めないと bundle でも作り、png が壊れていると作らない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.34.7, §2.13"
+    precondition: "手順 C で M6 と VLX のサンプルをコピーする。手順 S で M6 の全データセットに地図があり、VLX のデータセットに点群があることを確かめる(無ければ blocked)。E1 で VLX から次を作る。s0.bundle: サイト地図の素材と全データセットの maps/map.2cm.png・maps/map.2cm.yaml を除く。s1.bundle: サイト地図の素材を除き、maps/map.2cm.yaml を YAML として読めない文字列にする。s2.bundle: サイト地図の素材を除き、maps/map.2cm.png の先頭 8 バイトを 0 にする。"
+    steps:
+      - "手順 L で起動し、手順 T3 を付けて手順 O で M6 のコピーを開く。点群を押して準備を待ち、60 秒待って控えの配列を読む。"
+      - "控えの配列を空にし、手順 O で s0.bundle を開く。文言 T が消えるまで待ち、floor-select があれば地点の最も多い階の名を選ぶ。配列・status-warnings の有無・地図のスクリーンショットを読む。手順 Mm で G を集める。"
+      - "同じく手順 O で s1.bundle を開いて読む。"
+      - "控えの配列を空にし、手順 O で s2.bundle を開く。点群を押して準備を待ち、60 秒待って配列と地図のスクリーンショット、status-warnings の文字を読む。"
+    expected:
+      - "手順 1 の配列に文言 T が一度も無い。"
+      - "手順 2 の配列に文言 T が現れて消える。s0 の点で判定 V を満たす(Φ はサイト座標で作り、f はその階の地点で求める)。"
+      - "手順 3 で文言 T が現れて消え、status-warnings に地図の素材が読めない旨(MAP_UNREADABLE)が出る。"
+      - "手順 4 の配列に文言 T が一度も無く、地図に画像が描かれず(マーカーと扇の外が地の色)、status-warnings に地図が壊れている旨が出る。"
+    cleanup: "後片付け。"
+
+  - id: FT-234
+    title: 点群を持たないデータセットは上面図を求めず警告もせず、ノードが読めないと図を諦めて警告を足し、どちらもマーカーで範囲を示す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.34.11"
+    precondition: "手順 C でコピー N を作り、控え N を取る。E1 でコピー N から次を作る。nocloud.nvd: D/cloud/ の 3 エントリを除く。badnode.nvd: D/cloud/octree.bin のルートノード r の記録が指す範囲の先頭 64 バイトを FF にする(test-functional.md §2.4)。"
+    steps:
+      - "手順 L で起動し、手順 T3 を付けて手順 O で nocloud.nvd を開く。段を待ち、60 秒待って配列・status-warnings の有無を読む。手順 Mm で G1 を集め、カーソルを外して地図 S1 を採る。"
+      - "控えの配列を空にし、手順 O で badnode.nvd を開く。文言 T が消えるまで待つ(上限 300 秒。現れないまま 300 秒なら現れなかったと記録する)。status-warnings の文字を読む。手順 Mm で G2 を集め、カーソルを外して地図 S2 を採る。"
+    expected:
+      - "手順 1 の配列に文言 T が無く、status-warnings に上面図の旨が無い。G1 が空でなく、S1 のマーカーと扇の外が地の色。"
+      - "手順 2 の後に文言 T が残っていない。status-warnings に「上面図を作れませんでした: 」と D が出る。G2 が空でなく、S2 のマーカーと扇の外が地の色(欠けた図を出さない)。"
+    cleanup: "後片付け。"
+    note: "床の高さが決まらない・高さの範囲に点が無い・worker の失敗は単体試験が持つ。"
+
+  # ── アプリの書き出し ──
+  - id: FT-235
+    title: NVD の書き出しは既定の名前と保存のフィルタが nvd で、注記と「書き出した NVD を開く」を出し、CLI の結果と一致し、上面図を入れず、bundle では注記を出さない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.34.4, §2.34.5, §2.34.6, §2.34.10, §2.26"
+    precondition: "手順 C でコピー N を作り控え N を取り、VLX サンプルもコピーする。手順 P で柱 V1(FT-225 と同じ)を書き、コピー N の隣の <元の名前>.mask.json として置く。"
+    steps:
+      - "手順 L で起動し、手順 O でコピー N を開く。書き出しを押して出力先の欄と添え書きを読む。手順 D で保存のダイアログにその既定のパスを返させて「参照…」を押し、控えた options.filters を読む。"
+      - "書き出すを押し、書き出しを待つ。書き出しの行とボタンの文字を読む。"
+      - "出力の NVD のエントリの名前の列を控え N と比べる。手順 X2 で cli.nvd へ書き出し、出力と照合 A で比べる。"
+      - "「書き出した NVD を開く」を押し、手順 O の待ちと同じく待って窓の題と status-bundle を読む。"
+      - "手順 O で VLX のコピーを開き、書き出しを押してダイアログの既定の名前を読み、書き出すを押す。書き出しを待って書き出しの行とボタンの文字を読む。"
+    expected:
+      - "出力先の欄が元と同じフォルダの <元の名前>_masked.nvd で、下に <元の名前>_masked.report.json が添えられる。filters に拡張子 nvd の項目と「すべてのファイル」があり、bundle の項目が無い。"
+      - "書き出しの行が「書き出しました」で、「qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります」が添えられ、ボタンの文字が「書き出した NVD を開く」。"
+      - "エントリの名前の列が順序込みで同じ(上面図のエントリが増えない)。cli.nvd との照合 A で不一致 0 件。レポートの warnings に NVD_TOP_IMAGES_COPIED がある。"
+      - "手順 4 で出力の NVD が開く(status-bundle のファイル名が <元の名前>_masked.nvd)。"
+      - "手順 5 の既定の名前が level-scan_2026-10-29_masked.bundle で、書き出しの行に注記が無く、ボタンの文字が「書き出した bundle を開く」。"
+    cleanup: "後片付け。"

@@ -22,6 +22,6 @@
 - 手順 Z(道具の行の覆い): レンダラの evaluate で、道具の行(要素 `be-edit-toolbar`)の中の `button`・`input`・`select` のうち `offsetParent` が null でないものを集め、各要素の矩形の中心で `document.elementFromPoint` を取る。当たったものが要素自身・その子孫・要素を含む `label` のどれでもない要素を「覆われた操作」とし、data-testid(無ければ文字)と当たった要素を控える。`be-edit-toolbar`・`view-canvas` の矩形と、集めた要素の data-testid の集合も読む。ケースが押すと示す要素は、矩形の中心の座標を `page.mouse.click` で押す。
 - 属性の欄: 処理は `attr-panorama`・`attr-point-cloud`(方式のボタンの並び。ボタンは `attr-panorama-<方式>`・`attr-point-cloud-<方式>`。選択肢はボタンの文字の並び、値は `aria-pressed` が true のボタンの文字、「attr-panorama を X にする」は文字が X のボタンを押す)、手前・奥の厚みは `attr-thickness-front|back-range|input`、強さは `attr-pano-strength-range|input`・`attr-cloud-strength-range|input`、色は `attr-pano-fill-color`・`attr-cloud-fill-color`、底面・上面の高さは `attr-z-bottom`・`attr-z-top`。マスクの一覧の項目は `mask-<id>`、サムネイルは `mask-thumb-<id>`、削除のボタンは `mask-remove-<id>`。
 - 列と枠: 左の列の中は上から `be-top-bar`・`be-dataset-list`・`left-splitter`・`be-panorama-list`・`thumb-splitter`・`be-pano-thumb`(`pano-thumb-canvas`・`pano-thumb-frame`・`pano-thumb-empty`)。列の境目は `left-width-splitter`・`right-width-splitter`、右の列の一覧と属性の境目は `mask-splitter`。
-- 2D 地図の羅針盤: `map-compass`。パノラマの名前: `pano-name`。
+- 2D 地図の羅針盤: `map-compass`。地図の canvas: `map-canvas`。地図の読み込みの表示: `map-loading`。重なりの整理の札: `cloud-overlap-busy`。パノラマの名前: `pano-name`。
 - 自由の 3 点 a・b・e: a・b は垂直の 2 点(上)と同じく決め、「垂直のボリューム」の代わりに `tool-volumeFree` で a・b と c の周りの候補 e(40 px おきの格子を c に近い順)をクリックして一覧に項目が足された最初の組(試し置きは Ctrl+Z で消す)。
 - プレビューの札: `preview-busy`(パノラマ)・`cloud-preview-busy`(点群)、道具の列の回る印は `preview-busy-spin`・`cloud-preview-busy-spin`。

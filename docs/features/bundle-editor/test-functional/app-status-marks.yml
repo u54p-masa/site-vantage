@@ -1,0 +1,101 @@
+# test-functional.yml の分割パーツ(地図の読み込みの表示・重なりの整理の札・キャッシュの版・別の面の点・歯車の形。FT-236〜FT-239・FT-241。機能設計書 §2.13.3・§2.32・§2.6.1)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 手順 L・確認 W は test-functional.md §2.11、手順 O・スクリーンショットの比べ方は §2.12、手順 S は §2.13、手順 M・手順 Mm は §2.14、準備(手順 C)と後片付けは §2.16、手順 J は §2.17、要素の data-testid・準備を待つ・落ち着くのを待つ・手順 P1・手順 U2 は §2.24。格子の写真 T と色の見分けは app-layout-display.yml の冒頭。
+# どのケースも Linux の Electron で流せる。
+
+cases:
+  - id: FT-236
+    title: 地図の素材を読む間は地図の枠の左上に回る印と文言を出し、0.2 秒より早く出さず、地図の操作を妨げず、読み終えると消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.13.3"
+    precondition: "手順 C で M6 サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、レンダラの evaluate で body に MutationObserver を付け、変化のたびに時刻・map-loading の有無・文字・矩形・その中の回る印(animation-name が none でない要素)の有無を配列へ控える。手順 O で、開くダイアログを返した時刻を t0 としてコピーを開く。確認 W を行う。"
+      - "floor-select の階名を 1 つずつ選び、選んだ時刻を控える。map-loading が出ている間に地図をホイールで 3 段拡大し、前後の地図を採る。選ぶたびに map-loading が無い状態が 2 秒続くまで待つ。"
+      - "控えの配列を読む。map-canvas の親の矩形を読む。"
+    expected:
+      - "map-loading が 1 回以上現れる(無ければ blocked。読み込みが 0.2 秒より速い環境)。"
+      - "出ている間の文字が「地図を読み込んでいます…」で、回る印があり、矩形の左・上が地図の枠の左・上から幅・高さの 1/4 以内。"
+      - "各区間の始まりが、直前の t0 か階名を選んだ時刻から 180 ms 以上あと。"
+      - "map-loading が出ている間のホイールで地図が「変わる」。"
+      - "手順 3 の時点で map-loading が無い。"
+    cleanup: "後片付け。"
+
+  - id: FT-237
+    title: 数えの途中は上端の下に「重なりの整理中 (45%)」の札とパネルの割合が出て、OFF やパノラマ表示では札が出ず、数え終わると消える
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.32.6, §2.6.1"
+    precondition: "手順 C で M6 サンプルをコピーする(隣に .overlap.bin が無い)。"
+    steps:
+      - "手順 U2 を付けて手順 L で起動し、手順 O でコピーを開く。段を待ち、cloud-overlap-busy の有無を読む。"
+      - "mode-cloud を押す。cloud-overlap-busy が出るまで待つ(上限 300 秒)。cloud-overlap-busy の文字・矩形と cloud-view-bar の矩形を読み、cloud-display-toggle を押してパネルを開き、cloud-overlap-progress の文字を読む。"
+      - "cloud-overlap-winner を切る。cloud-overlap-busy の有無を 1 秒おきに 5 秒読み、cloud-overlap-progress の文字を読む。入れて cloud-overlap-busy の有無を読む。"
+      - "mode-pano を押して 1 秒おきに 5 秒 cloud-overlap-busy の有無を読む。mode-cloud を押す。"
+      - "5 秒おきに cloud-overlap-busy と cloud-overlap-progress の文字を読みながら、どちらも消えるまで待つ(上限 1800 秒)。"
+    expected:
+      - "手順 1 で札が無い(パノラマ表示)。"
+      - "札の文字が正規表現 ^重なりの整理中 \\(\\d{1,3}%\\)$ に合い、札の上端が cloud-view-bar の下端以上。"
+      - "パネルの文字が % の付いた数を含み、札の数との差が 5 以内。どちらの文字にも「段」が無い。"
+      - "手順 3 の切った間は札が無く、パネルの割合は出ている(数えは止まらない)。入れると札が出る。"
+      - "手順 4 の間は札が無い。"
+      - "手順 5 の札の数が減らず 0〜100 に入る。数え終わると札もパネルの割合も消える。"
+    cleanup: "後片付け。"
+    note: "GPU で流す(test-functional.md §2.11)。"
+
+  - id: FT-238
+    title: 保存したキャッシュは版 4 で書かれ、合えば数えず、古い版のファイルは無視して最初から数え、エラーにしない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.32.8, detailed-design.md §2.32"
+    precondition: "手順 C で M6 サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。mode-cloud を押して準備を待ち、cloud-overlap-progress が消えるまで待つ(上限 1800 秒)。手順 J で保存する。アプリを閉じる。"
+      - "<bundle 名>.overlap.bin の先頭 8 バイトと、続く uint32 LE の長さのヘッダ(JSON)を Python で読む。"
+      - "手順 L で起動し、手順 O でコピーを開く。mode-cloud を押し、cloud-overlap-busy の有無を 1 秒おきに 30 秒読む。アプリを閉じる。"
+      - "ヘッダの version の値の 1 文字だけを 3 に置き換える(長さは変えない)。手順 L で起動し、手順 O でコピーを開く。mode-cloud を押し、cloud-overlap-busy の文字を 60 秒まで読む。status-warnings の有無と edit-notice の文字を読む。"
+    expected:
+      - "手順 2 の先頭 8 バイトが BEOVLAP と改行で、version が 4、source のファイル名・バイト数・serial がコピーと一致する。"
+      - "手順 3 で札が一度も出ない。"
+      - "手順 4 で札が出る(最初から数える)。status-warnings と知らせの行にキャッシュの誤りが無い。"
+    cleanup: "後片付け。"
+    note: "GPU で流す(test-functional.md §2.11)。ファイルの形の境目は単体試験が持つ。"
+
+  - id: FT-239
+    title: 勝者の点が近い高さに無い 2 番目以降の点は別の面として残り、同じ面に揃えた同じ領域では消える
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.32.1, §2.32.3"
+    precondition: "手順 C で M6 サンプルをコピーする。FT-206 の領域 Z・揃った格子 Z1 と 2 つのデータセット d1・d2 を求める(Z1 に d1・d2 の両方の点があるものに限る。無ければ blocked)。E1 でコピーの site_model.json を除いた flat.bundle(階の無い 1 段の四角柱)と、さらに d2 の alignment.json の site_transform の z の並進に 1.5 を足した shift.bundle を作る。"
+    steps:
+      - "格子の写真 T を flat.bundle で Z に合わせて準備する。ON のビュー A_on、切った A_off を採る。アプリを閉じる。"
+      - "同じく T を shift.bundle で Z に合わせて準備する。ON のビュー B_on、切った B_off を採る。"
+      - "Ψ で Z1 を画面へ写す。A_on・A_off・B_on・B_off の Z1 の各格子で、d1・d2 の色がどちらも 8 画素以上ある格子の割合 r を数える。"
+    expected:
+      - "r(A_off) と r(B_off) が 5 % 以上(5 % 未満なら blocked)。"
+      - "r(A_on) が r(A_off) の 1/4 以下(同じ面なら消える)。"
+      - "r(B_on) が r(B_off) の 0.7 倍以上(1.5 m ずらした面は消えない)。"
+    cleanup: "後片付け。"
+    note: "GPU で流す(test-functional.md §2.11)。区間のビット・前後 2 区間・8 m の折り返しの境目は単体試験が持つ。"
+
+  - id: FT-241
+    title: 歯車のボタンのアイコンが歯の形で描かれる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.6.1"
+    precondition: "手順 C で VLX サンプルをコピーする。"
+    steps:
+      - "手順 L で起動し、手順 O でコピーを開く。mode-cloud を押して準備を待つ。"
+      - "メインの evaluate で webContents.setZoomFactor(4) を呼ぶ。1 秒待って cloud-display-toggle のスクリーンショットを採る。"
+      - "ボタンの四隅の色から いずれかのチャネルが 32 以上違う画素をアイコンの画素とし、重心 C と C からの最大距離 R を求める。半径を 0.60R〜0.95R で 0.05R おきに変え、円周を 1° おきに読んで、アイコンの画素かどうかが変わる回数の半分を半径ごとに求め、最大を k とする。"
+    expected:
+      - "k が 6 以上(丸や四角の塗り、1 文字の記号にならない)。"
+      - "スクリーンショットを証跡に残す。"
+    cleanup: "後片付け。"
+    note: "Windows の見え方は FT-243 が持つ。"

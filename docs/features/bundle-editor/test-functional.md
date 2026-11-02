@@ -10,7 +10,7 @@ updated: 2026-11-02
 
 ## 1. テストケース
 
-**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104〜FT-116)・[`test-functional/package.yml`](test-functional/package.yml)(Windows x64 の配布物。FT-117〜FT-126)・[`test-functional/app-cloud.yml`](test-functional/app-cloud.yml)(点群表示の操作と表示・サイト地図・番号と色・データセットごとの点群。FT-127〜FT-131・FT-133〜FT-138・FT-163〜FT-166)・[`test-functional/app-floor-names.yml`](test-functional/app-floor-names.yml)(フロアセレクタと階名でまとめた表示。FT-132・FT-170〜FT-179)・[`test-functional/app-pano-list.yml`](test-functional/app-pano-list.yml)(正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧。FT-139〜FT-144)・[`test-functional/app-edit-volume.yml`](test-functional/app-edit-volume.yml)(ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり。FT-145〜FT-155・FT-160)・[`test-functional/mask-per-volume.yml`](test-functional/mask-per-volume.yml)(CLI のボリュームごとの処理・垂直・前の版の読み替え。FT-156〜FT-159)・[`test-functional/app-layout-display.yml`](test-functional/app-layout-display.yml)(画面の列と表示設定・地図の羅針盤・㊙の模様・重なりの整理。FT-194〜FT-209)・[`test-functional/app-mask-panel.yml`](test-functional/app-mask-panel.yml)(自由の点群マスク・Panoマスクの名前・サムネイル・列の幅と全周の枠・深度の隠れ。FT-210〜FT-221)**(このファイルには書かない)。
+**ケースの正は [`test-functional.yml`](test-functional.yml) と、その `meta.parts` のパーツ [`test-functional/mask-apply.yml`](test-functional/mask-apply.yml)(マスクの適用。FT-33〜FT-51)・[`test-functional/app-viewer.yml`](test-functional/app-viewer.yml)(アプリの閲覧の画面と操作。FT-52〜FT-65)・[`test-functional/app-viewer-guard.yml`](test-functional/app-viewer-guard.yml)(アプリのプロジェクトファイル・異常系・非破壊・辞書。FT-66〜FT-79)・[`test-functional/app-edit.yml`](test-functional/app-edit.yml)(アプリの編集。FT-80〜FT-92)・[`test-functional/app-edit-export.yml`](test-functional/app-edit-export.yml)(アプリからの書き出し。FT-93〜FT-103)・[`test-functional/app-edit-guard.yml`](test-functional/app-edit-guard.yml)(重ね表示・プレビュー・数え上げ・Node・ヘルパー・非破壊・Windows の実機・重ね表示の失敗。FT-104〜FT-116)・[`test-functional/package.yml`](test-functional/package.yml)(Windows x64 の配布物。FT-117〜FT-126)・[`test-functional/app-cloud.yml`](test-functional/app-cloud.yml)(点群表示の操作と表示・サイト地図・番号と色・データセットごとの点群。FT-127〜FT-131・FT-133〜FT-138・FT-163〜FT-166)・[`test-functional/app-floor-names.yml`](test-functional/app-floor-names.yml)(フロアセレクタと階名でまとめた表示。FT-132・FT-170〜FT-179)・[`test-functional/app-pano-list.yml`](test-functional/app-pano-list.yml)(正距円筒の表示・左の一覧の上下 2 枠・マスクの一覧。FT-139〜FT-144)・[`test-functional/app-edit-volume.yml`](test-functional/app-edit-volume.yml)(ぼかしの設定・プレビューの札・ボリュームの見え方とごとの処理・点群のプレビュー・垂直のボリューム・前の版の読み替え・道具の行と右下の欄の重なり。FT-145〜FT-155・FT-160)・[`test-functional/mask-per-volume.yml`](test-functional/mask-per-volume.yml)(CLI のボリュームごとの処理・垂直・前の版の読み替え。FT-156〜FT-159)・[`test-functional/app-layout-display.yml`](test-functional/app-layout-display.yml)(画面の列と表示設定・地図の羅針盤・㊙の模様・重なりの整理。FT-194〜FT-209)・[`test-functional/app-mask-panel.yml`](test-functional/app-mask-panel.yml)(自由の点群マスク・Panoマスクの名前・サムネイル・列の幅と全周の枠・深度の隠れ。FT-210〜FT-221)・[`test-functional/nvd.yml`](test-functional/nvd.yml)(NVD。FT-223〜FT-235)・[`test-functional/app-status-marks.yml`](test-functional/app-status-marks.yml)(地図の読み込みの表示・重なりの札とキャッシュの版・別の面の点・歯車の形。FT-236〜FT-239・FT-241)**(このファイルには書かない)。
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/bundle-editor -o tests.xlsx`
@@ -31,6 +31,7 @@ updated: 2026-11-02
 - 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない):
   - M6 型: `temp/kke-ns-test_2026-06-02.bundle`(8 データセット・97 パノラマ・PLY あり)
   - VLX 型: `temp/level-scan_2026-10-29.bundle`(1 データセット・51 パノラマ・キューブ型・PLY なし)
+  - NVD: `temp/henjou-normal_-2-01-01_no_stickers_no_light_diff.nvd`(1 データセット・69 パノラマ・正距円筒・PLY と地図の素材なし)
 - 各ケースは作業フォルダ `temp/bundle-editor-ft/<ケース ID>/` を作り、サンプルを**同じファイル名で**そこへコピーしてから、コピーと、コピーから作った加工品に対して CLI を実行する。
 - ケースで「作業フォルダ内の `<名前>`」と書いたものは、すべてそのケースの作業フォルダの下に作る。
 
@@ -139,7 +140,7 @@ updated: 2026-11-02
 - bundle: ファイル名・大きさ(MB。小数点以下の桁はアプリの表示に合わせて丸めて比べる)・データセット数・パノラマ数(info.list の行数の和。hidden を含む)。
 - データセット: `bundle_<serial>.json` の順に、表示名(`dataset.json`。無ければフォルダ名)・パノラマの番号の列(info.list の順)・点群(`cloud/metadata.json`)の有無と `points`・地図(`maps/map.2cm.png` と `.yaml` の両方)の有無。
 - 地点: hidden(`panorama_visibility.json`)・nvr の有無・`footprint`(無ければ `cam_head`)のサイト座標(機能設計書 §3.3 の変換)。
-- 階: `site_model.json` の `FLOOR` のうち `scs_z_min`・`scs_z_max` を両方数で持つものを `scs_z_min` の昇順に並べ、各階の建物名と階名(前後の空白を除く)、選択肢の名前の列(階名ごとに 1 つを、その名の階の `scs_z_min` の最小の昇順に並べる。建物名は付けない)、各地点の階(機能設計書 §2.7.1 の判定)を求める。地点の階の階名を、その地点の階名という。
+- 階: `site_model.json` の `FLOOR` のうち `scs_z_min`・`scs_z_max` を両方数で持つものを `scs_z_min` の昇順に並べ、各階の建物名と階名(前後の空白を除く)、選択肢の名前の列(階名ごとに 1 つを、その名の階の `scs_z_min` の最小の降順に並べ、同じなら階の並びで後の名を先にする。建物名は付けない)、各地点の階(機能設計書 §2.7.1 の判定)を求める。地点の階の階名を、その地点の階名という。
 - 最初の地点: 一覧の順で最初の、hidden でなく nvr のある地点。
 - 候補 KA(p): 地点 p から水平の距離が 10 m 以内で、hidden でなく nvr のある、p 以外の地点の集合(「全階」のときのパノラマ表示のマーカーの候補)。
 - 候補 K(p): KA(p) のうち p と階名が同じ地点の集合(p の階名を選んでいるときのマーカーの候補。機能設計書 §2.7.1・§2.11)。
@@ -242,7 +243,7 @@ updated: 2026-11-02
 - 編集の分担(機能設計書 §4.26): 機能試験は操作の結果を一覧・属性・窓の題・保存したファイルで、書き出しを CLI の結果との一致・後片付け・CLI の引数と環境変数で見る。重ね表示とプレビューは画素の変化だけを見て、範囲の一致は総合試験、ハンドルの式・丸め・上限は単体試験、追従の速さは実機が持つ。
 - 点群表示の操作(機能設計書 §2.10.1〜§2.10.9)は、操作の後のビュー・2D 地図・点数の表示・状態の欄の変化と、元へ戻す操作で元の画に戻ることで見る。回る角度・動く量・慣性の時間・向きのボタンの角度・クロップの箱の大きさとハンドルの動きの値は単体試験が持ち、操作感は実物レビューと総合試験が持つ(機能設計書 §4.16)。
 - 色・太さ・点線・塗りの見え方(マーカー・番号・ボリューム・クロップのハンドル・正距円筒の枠)は、決まった色の画素の数え(§2.24 の N)で、その色の物が出る・消える・増える・減ることだけを見る。
-- Windows でしか起きないことは FT-112〜FT-114(§2.22)と FT-124〜FT-126・FT-180・FT-222(§2.23)に分ける。配布物の組み立て・照合・中身・出自は devcontainer で見る(FT-117〜FT-123。機能設計書 §1.6.5)。CLI の入口が無いときは共有のビルド成果を動かさずに作れないため単体試験が持つ。
+- Windows でしか起きないことは FT-112〜FT-114(§2.22)と FT-124〜FT-126・FT-180・FT-222・FT-242・FT-243(§2.23)に分ける。配布物の組み立て・照合・中身・出自は devcontainer で見る(FT-117〜FT-123。機能設計書 §1.6.5)。CLI の入口が無いときは共有のビルド成果を動かさずに作れないため単体試験が持つ。
 
 ## 4. 最新の実施状況
 

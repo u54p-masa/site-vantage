@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(Windows x64 の配布物: 組み立て・取得物の照合・中身の構成・出自の記録・開く前のビューの版・同梱の Node の見つけ方・Windows の実機での起動と動作。FT-117〜FT-126・FT-180・FT-222。機能設計書 §1.5・§1.6・§2.6・§2.27・§4.27)。
+# test-functional.yml の分割パーツ(Windows x64 の配布物: 組み立て・取得物の照合・中身の構成・出自の記録・開く前のビューの版・同梱の Node の見つけ方・Windows の実機での起動と動作。FT-117〜FT-126・FT-180・FT-222・FT-242・FT-243。機能設計書 §1.5・§1.6・§2.6・§2.27・§4.27)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 手順 B(組み立て)・手順 U(中身を見る)・実行形式の判定・手順 W(Windows の実機で exe を起こす)は test-functional.md §2.23。
 # 手順 L は §2.11、手順 C・後片付けは §2.16、手順 Q・柱 Vc は §2.17、手順 V は §2.18、書き出しの待ちは §2.20。
@@ -231,3 +231,35 @@ cases:
       - "手順 6 で窓が出る。"
     cleanup: "展開先を空にし、後片付け(§2.23)。"
     note: "Windows の実機でだけ流す。devcontainer に Windows も wine も無いので NSIS スクリプトの実行はここでだけ見る。"
+
+  - id: FT-242
+    title: 配布物の起動中の窓は本体の窓が出る前の最後の約 1 秒で乱れが止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.6.1, detailed-design.md §4.20"
+    precondition: "手順 B の exe を PC の作業フォルダへ写す。手順 W の PowerShell を使う。"
+    steps:
+      - "画面の動画の録画を 30 fps 以上で始め、exe を起こす。本体の窓が出たら録画を止める。"
+      - "動画を 100 ms おきのコマにし、起動中の窓の矩形から回る印の矩形を除いた領域を切り出す。隣り合うコマの差 D(test-functional.md §2.12)を並べ、本体の窓が最初に写ったコマの時刻を t とする。"
+    expected:
+      - "起動中の窓が 2 秒以上写る。t − 1.0 秒より前に D ≥ 2 のコマの対が 1 つ以上ある(乱れて見える)。"
+      - "t − 0.8 秒から t の直前までのコマの対がすべて D ≤ 0.5(乱れが止まる)。"
+    cleanup: "展開先はそのままでよい。アプリを閉じ、後片付け(§2.23)。"
+    note: "Windows の実機でだけ流す。"
+
+  - id: FT-243
+    title: 配布物の Windows の実機で歯車のボタンのアイコンが歯の形で描かれる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.6, §2.6.1"
+    precondition: "手順 B の exe と、VLX のコピーを PC の作業フォルダへ写す。手順 W の PowerShell を使う。"
+    steps:
+      - "exe を起こし、コピーを開いて点群を押し、準備を待つ。"
+      - "画面の倍率 100 % でビューの上端の一番右の歯車のボタンを画面の拡大ツールで 4 倍にし、スクリーンショットを採る。"
+    expected:
+      - "アイコンが円周に 6 つ以上の歯の並ぶ形に見える。豆腐(□)や文字の代替の形でない。"
+      - "スクリーンショットを証跡に残す。"
+    cleanup: "アプリを閉じ、後片付け(§2.23)。"
+    note: "Windows の実機でだけ流す。"
