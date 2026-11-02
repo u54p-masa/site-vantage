@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-11-01
+updated: 2026-11-02
 ---
 
 # 詳細設計書 — NavVis bundle 編集ツール
@@ -47,5 +47,6 @@ updated: 2026-11-01
 | パノラマ表示での点群マスクの遮蔽: 1. ファイル構成(1.33.)/ 4. プログラム(4.72.)/ 5. 処理フロー(5.55.) | [30-pano-depth-occlusion.md](detailed-design/30-pano-depth-occlusion.md) |
 | 点群の重なりの整理: 1. ファイル構成(1.34.)/ 2. データ(2.32.)/ 4. プログラム(4.73.)/ 5. 処理フロー(5.56.) | [31-cloud-overlap-winner.md](detailed-design/31-cloud-overlap-winner.md) |
 | マスクのサムネイル・Panoマスクの名前・全周の見えている範囲: 1. ファイル構成(1.35.)/ 2. データ(2.33.)/ 4. プログラム(4.74.)/ 5. 処理フロー(5.57.) | [32-mask-thumbnails.md](detailed-design/32-mask-thumbnails.md) |
+| NVD(入力の種類の判定・サイトへの写像・書き出しと注記・既定の名前・地図の代わりの上面図): 1. ファイル構成(1.36.)/ 2. データ(2.34.)/ 3. I/F(3.21.)/ 4. プログラム(4.75.)/ 5. 処理フロー(5.58.) | [33-nvd.md](detailed-design/33-nvd.md) |
 | 6. 対応関係 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |
 | 7. 既知の制約 | [06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) |

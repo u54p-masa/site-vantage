@@ -91,9 +91,9 @@
 | | 　5.5. 中断と後片付け (L138) | 1.7KB | 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finall… |
 | | 　5.6. init (L146) | 0.5KB | 1. 入力の bundle の在りかを確かめ、書き先を決める(既定は bundle と同じフォルダの… |
 | | 　5.7. 単体試験の合成データ (L152) | 4.6KB | packages/core/test/synth/ に、試験の中で小さなデータを作る関数を置く。生成… |
-| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 25.5KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
-| | 6. 対応関係 (L3) | 18.7KB |  |
-| | 7. 既知の制約 (L76) | 6.5KB | アプリ: 地点の階とデータセットの地図の階は高さだけで決める(機能設計 §2.7.1)。高さの範囲が… |
+| [detailed-design/06-07-mapping-constraints.md](detailed-design/06-07-mapping-constraints.md) | (全体) | 27.1KB | 機能設計 § | 実装対象(ファイル/クラス/関数) | 単体試験(test-unit.yml のケ… |
+| | 6. 対応関係 (L3) | 20.1KB |  |
+| | 7. 既知の制約 (L79) | 6.8KB | アプリ: 地点の階とデータセットの地図の階は高さだけで決める(機能設計 §2.7.1)。高さの範囲が… |
 | [detailed-design/08-app-edit.md](detailed-design/08-app-edit.md) | (全体) | 49.8KB | 閲覧の構成(§1.5)に、レンダラの編集の判定 renderer/edit/ と、Electron … |
 | | 　1.8. 編集で足すファイル (L3) | 4.3KB |  |
 | | 　1.9. core の幾何の入口 (L36) | 1.6KB | packages/core/src/geometry.ts を入口にし、package.json の… |
@@ -259,8 +259,14 @@
 | | 　2.33. サムネイルのデータ (L20) | 0.7KB | ThumbEntry: { id, key, bytes }。bytes は JPEG。key は形… |
 | | 　4.74. プログラム (L28) | 4.5KB | mask2dBounds(mask): 矩形は lonMin  lonMax のとき lonMax … |
 | | 　5.57. 処理フロー (L61) | 0.6KB | 1. プロジェクトの値・対象の地点・表示の変化で MaskListPanel の effect が … |
-| [detailed-design.md](detailed-design.md) | (全体) | 8.3KB | feature: bundle-editor |
-| | 本文の分割(目次) (L13) | 7.7KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [detailed-design/33-nvd.md](detailed-design/33-nvd.md) | (全体) | 20.9KB | 機能設計 §2.34 と REQ-48〜REQ-51 を受け持つ。§2.2・§3.3・§3.5・§3… |
+| | 　1.36. NVD で変えるファイル (L3) | 3.3KB |  |
+| | 　2.34. NVD のデータ (L39) | 3.0KB | BundleKind: 'bundle' | 'nvd'。持ち主は SiteInfo.kind で、… |
+| | 　3.21. NVD の I/F (L81) | 2.0KB | Bundle.kind と BundleKind を足す。inspect・roundtrip・exp… |
+| | 　4.75. NVD のプログラム (L111) | 9.8KB | SITE_JSON_RE の候補が 2 つ以上なら今の誤り、1 つなら今の読み。0 件のときに、#t… |
+| | 　5.58. NVD の処理フロー (L204) | 2.2KB | 1. Bundle.open が readSite で種類を決め(§4.75.1)、データセットを読… |
+| [detailed-design.md](detailed-design.md) | (全体) | 8.6KB | feature: bundle-editor |
+| | 本文の分割(目次) (L13) | 8.0KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 27.2KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
 | | 1. アーキテクチャ設計 (L3) | 0.0KB |  |
 | | 　1.1. 構成要素 (L5) | 3.4KB |  |
