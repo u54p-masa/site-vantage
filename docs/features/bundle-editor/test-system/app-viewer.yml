@@ -169,7 +169,7 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-15, AC-37, REQ-23, REQ-37, REQ-51"
-    precondition: "実施環境: devcontainer(SwiftShader)。作業フォルダ temp/bundle-editor-st/ST-31/ を作り、VLX サンプルをコピーする。ツールを使わない手段で、コピーに maps/map.2cm.png と maps-<階>.nvr のエントリが無いことと、site_model.json の高さの範囲を持つ階の数を確かめる(どちらかがあれば本ケースの前提が崩れているので note に残す)。inspect --json を実行し、test-system.md §2.11 の P・P2 を決める。§2.9 のとおりアプリを起こす。"
+    precondition: "実施環境: devcontainer(SwiftShader)。作業フォルダ temp/bundle-editor-st/ST-31/ を作り、VLX サンプルをコピーし、Python の zipfile で maps/building_ で始まるエントリを除く。ツールを使わない手段で、コピーに maps/map.2cm.png と maps-<階>.nvr のエントリが無いことと、site_model.json の高さの範囲を持つ階の数を確かめる(どちらかがあれば本ケースの前提が崩れているので note に残す)。inspect --json を実行し、test-system.md §2.11 の P・P2 を決める。§2.9 のとおりアプリを起こす。"
     steps:
       - "コピーを開いて一覧で P を選び、地図の枠を 1 秒おきに撮る。「上面図を作っています…」が消えたら地図を撮り、マーカーの数と、ビューの上端のフロアセレクタの有無を読む。"
       - "地図上の P2 のマーカーをクリックし、移動後の状態の欄を読む。"

@@ -171,10 +171,10 @@ cases:
     status: active
     priority: high
     req_ref: "AC-74, AC-15, REQ-51, REQ-23"
-    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-122/ を作り、VLX と M6 をコピーする。Python の zipfile で次の写しを作る: mix.bundle(M6 から maps/building_ で始まるエントリと、地点の多いデータセット D の maps/map.2cm.* を除く)、nocloud.bundle(VLX から点群の hierarchy.bin・octree.bin・metadata.json を除く)。VLX に init で a.mask.json を作って SHA-256 を記録し、export --project で cli.bundle を作る。§2.13 のとおりアプリを起こす。"
+    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-122/ を作り、VLX と M6 をコピーする。Python の zipfile で次の写しを作る: mix.bundle(M6 から maps/building_ で始まるエントリと、地点の多いデータセット D の maps/map.2cm.* を除く)、nocloud.bundle(VLX から maps/building_ で始まるエントリと、点群の hierarchy.bin・octree.bin・metadata.json を除く)。VLX に init で a.mask.json を作って SHA-256 を記録し、export --project で cli.bundle を作る。§2.13 のとおりアプリを起こす。"
     steps:
       - "M6 のコピーを開き、地図の枠を 1 秒おきに 20 秒撮る。"
-      - "mix.bundle を開き、文言が消えるまで撮る。D の階を表示し、D の範囲と他のデータセットの範囲を撮る。"
+      - "mix.bundle を開き、文言が消えるまで撮る。D の階を表示し、D の範囲へ地図を拡大して(マーカーの間に図の画素が見える倍率)撮り、他のデータセットの範囲も同じく撮る。"
       - "nocloud.bundle を開いて 20 秒撮り、知らせの行を読む。"
       - "VLX のコピーを開き(a.mask.json が開く)、文言が消えて図が出たら未保存の印を読む。「保存」を押して a.mask.json の SHA-256 を取る。出力を app.bundle にして書き出す。"
     expected:

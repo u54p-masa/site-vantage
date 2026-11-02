@@ -431,7 +431,7 @@
 | | 4. 最新の実施状況 (L248) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system/known-objects.md](test-system/known-objects.md) | (全体) | 10.6KB | 既知の物の選び方(ST-17・ST-18): 物は、点群の上からの投影図とパノラマの画像のどちらでも… |
 | [test-system/overlay-match.md](test-system/overlay-match.md) | (全体) | 6.0KB | test-system.md §2.14 の本文。 |
-| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 3.0KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
+| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 3.3KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
 | [test-system.md](test-system.md) | (全体) | 49.0KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.4KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L19) | 0.0KB |  |
@@ -501,7 +501,7 @@
 | [test-system/nvd.yml](test-system/nvd.yml) | 定義 | 13 | ST-114 〜 ST-S10 |
 | [test-system/overlap-large.yml](test-system/overlap-large.yml) | 定義 | 7 | ST-124 〜 ST-P28 |
 | [test-system/package.yml](test-system/package.yml) | 定義 | 9 | ST-51 〜 ST-O16 |
-| [test-system-results.yml](test-system-results.yml) | 結果 | 148 | 実行結果(最新: meta.last_run) |
+| [test-system-results.yml](test-system-results.yml) | 結果 | 166 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 23 | UT-902 〜 UT-W329 |
 | [test-unit/app-cloud-camera.yml](test-unit/app-cloud-camera.yml) | 定義 | 29 | UT-780 〜 UT-1603 |
