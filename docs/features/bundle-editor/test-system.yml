@@ -33,7 +33,9 @@ meta:
     - test-system/app-edit-settings.yml # 編集の追加(ST-65〜ST-74・ST-100)
     - test-system/app-vertical-equirect.yml # 垂直のボリュームと正距円筒の表示(ST-75〜ST-81 / ST-O17)
     - test-system/app-edit-nfr.yml    # アプリの編集の非機能(ST-P10〜ST-P17 / ST-S6・ST-S7 / ST-O10〜ST-O14)
-    - test-system/app-review-additions.yml # 実物レビューで足した画面と機能(ST-101〜ST-113 / ST-P21〜ST-P24 / ST-O18)
+    - test-system/app-review-additions.yml # 実物レビューで足した画面と機能(ST-101〜ST-113 / ST-P23・ST-P24 / ST-O18)
+    - test-system/overlap-large.yml   # 重なりの整理の性能と大きな bundle(ST-124〜ST-126 / ST-P21・ST-P22・ST-P27・ST-P28)
+    - test-system/nvd.yml             # NVD と地図の代わりの上面図(ST-114〜ST-123 / ST-P25・ST-P26 / ST-S10)
     - test-system/package.yml         # Windows 向けの配布物(ST-51〜ST-54 / ST-P18 / ST-S8・ST-S9 / ST-O15・ST-O16)
 
 cases:

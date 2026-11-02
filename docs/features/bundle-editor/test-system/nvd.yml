@@ -1,0 +1,260 @@
+# test-system.yml の分割パーツ(NVD と地図の代わりの上面図。ST-114〜ST-123 / ST-P25・ST-P26 / ST-S10。requirements.md REQ-48〜REQ-51・AC-66〜AC-75・§4 NVD・§4 操作の応答(上面図))。
+# ケースの正の一部(インデックスは ../test-system.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: NVD のサンプルとサイトの扱いは test-system.md §2.2、標準形は §2.5、照合 T は §2.6、判定 D は §2.7、照合 P は §2.8、アプリの起こし方は §2.9・§2.13、照合 M は §2.23。各アプリのケースの precondition の先頭に実施環境を書く。
+
+cases:
+  # ── 受入シナリオ(category: acceptance)──
+  - id: ST-114
+    category: acceptance
+    title: サンプル NVD の inspect が 1 データセット・パノラマ 69・点 57,215,537 とサイト名・serial を出し、見えるかの情報が無い警告を出さない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-66, REQ-48"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-114/ を作り、NVD をコピーする(test-system.md §2.2)。ツールを使わない手段で dataset.json の dataset.name・dataset.dataset_uuid・artifacts.panorama_format を読み、info/*-info.json から地点を 2 つ選んで位置と向きを読む。"
+    steps:
+      - "コピーに inspect を実行し、標準出力・標準エラー・終了コードを記録する。"
+      - "inspect --json を実行し、サイト名・serial・データセット・型・選んだ 2 地点の位置と向きを読む。"
+      - "実行後に dataset.json のエントリの SHA-256 を元と比べる。"
+    expected:
+      - "終了コード 0 で、データセット数 1・パノラマ数 69・点数 57,215,537 を出す。"
+      - "サイト名が dataset.name、serial が dataset_uuid と一致する。"
+      - "panorama_visibility.json が無いことの警告も、alignment.json が無いことのエラーも出ない。"
+      - "型が元の値 equirectangular で出る。"
+      - "2 地点の位置が info の値と各軸 1 mm 以内、向きが 0.01 度以内で一致する(サイト座標 = データセット座標)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-114/ をフォルダごと消す。"
+
+  - id: ST-115
+    category: acceptance
+    title: サンプル NVD の roundtrip で全エントリが名前・順番とも元とバイト一致する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-67, REQ-48, REQ-49"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-115/ を作り、NVD をコピーする。"
+    steps:
+      - "コピーに、出力先を作業フォルダ内の out.nvd にして roundtrip を実行する。"
+      - "コピーと out.nvd を test-system.md §2.3 の照合 A で比べる。qualitymap.png・maps/qualitymap_small.png・mapped_space/・artifacts/trace.csv・logs/・pano/pano_masks/・sensor_frame.xml とその署名を照合 B で比べる。"
+    expected:
+      - "roundtrip が正常終了し、元と一致した旨を示す。結果の照合したエントリ数が 228。"
+      - "照合 A・照合 B で不一致 0 件。"
+      - "nvr と八分木を展開して梱包・符号化し直した件数が 1 件以上ずつ示され、PLY は 0 件で警告が出ない。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-115/ をフォルダごと消す。"
+
+  - id: ST-116
+    category: acceptance
+    title: サンプル NVD にマスクを当てた export が同じ 228 エントリの名前と順番で書かれ、当たった nvr と八分木だけが変わり、加工しないファイルが元とバイト一致する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-68, REQ-49, REQ-50"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-116/ を作り、NVD をコピーする。init で <元の名前>.mask.json を作り、§2.5 の標準形の VA(点群は切り取り・パノラマはぼかす)・VB(点群はべた塗りの平均色・パノラマはぼかす)・M1 を書き足す。"
+    steps:
+      - "コピーに、出力先を作業フォルダ内の out.nvd にして export --project を実行し、レポートを読む。"
+      - "コピーと out.nvd のエントリの名前の列を比べる。名前に bundle_ を含むエントリと alignment.json を数える。"
+      - "dataset.json・qualitymap.png・maps/qualitymap_small.png・mapped_space/ 以下・artifacts/trace.csv・logs/ 以下・pano/pano_masks/ 以下を照合 A と照合 B で比べる。"
+      - "nvr と八分木(hierarchy.bin・octree.bin・metadata.json)以外の全エントリを照合 A で比べる。P の nvr を §2.6 の照合 T と §2.7 の判定 D で見る。照合 P で VA・VB の中と外の点を分ける。"
+    expected:
+      - "export が終了コード 0 で終わり、出力のエントリが 228 件で、名前と順番が元と完全に一致する。"
+      - "bundle_ を名前に含むエントリと alignment.json が 0 件。"
+      - "手順 3・手順 4 の比較で不一致 0 件。出力の dataset.json の panorama_format が equirectangular のまま。"
+      - "P の nvr に照合 T の差があり、判定 D に合格する。レポートに載らない nvr は元とバイト一致する。"
+      - "VA の中の点が全部無くなり、VB の中の点が機能設計 §3.13 の平均色になり、VA・VB の外の点の位置と色の組の集合が元と一致する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-116/ をフォルダごと消す。"
+
+  - id: ST-117
+    category: acceptance
+    title: マスクを当てて書き出した NVD を IVION へ取り込め、パノラマのぼかしと点群の切り取りが表示に反映されている(利用者の確認)
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-69, REQ-49"
+    precondition: "実施環境: IVION(利用者。実行者は IVION を操作しない)。作業フォルダ temp/bundle-editor-st/ST-117/ を作り、NVD をコピーする。init と、切り取りのボリューム 1 つ(物が分かる場所。§2.5 の VA の形)とぼかしのマスク(同じ VA のパノラマへの処理)を書き足し、export --project で out.nvd を作る。ST-116 の判定 D・照合 P を当てて合格を確かめ、P の番号・VA の位置・出力の SHA-256 を手順書に書く。"
+    steps:
+      - "out.nvd と手順書を利用者へ渡し、IVION へのアップロードと取り込みを依頼する。"
+      - "利用者に、取り込んだサイトで P を開いてマスクの範囲を見てもらい、点群表示で VA の位置を見てもらう。スクリーンショットを受け取る。"
+    expected:
+      - "取り込みがエラー無く完了したと利用者から報告される。"
+      - "データセットが揃い、パノラマが見回せて点群が表示されたと報告される。"
+      - "P のマスクの範囲がぼけていて、VA の位置の物の点が点群に無いことが、報告とスクリーンショットで確かめられる。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-117/ をフォルダごと消す。IVION 上のサイトは利用者の判断に任せる(test-system.md §2.4)。"
+
+  - id: ST-118
+    category: acceptance
+    title: NVD の書き出しの完了表示(CLI とアプリ)とレポートに上面の図の注記が出て、bundle の書き出しには出ない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-70, REQ-50"
+    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-118/n/ と v/ を作り、NVD と VLX をコピーする。どちらも init でプロジェクトファイルを作る(マスクは空のまま)。§2.13 のとおりアプリを起こす。"
+    steps:
+      - "NVD に export --project を実行し(out1.nvd)、標準出力・終了コード・レポートを読む。--json を付けて実行し(out2.nvd)、warnings を読む。"
+      - "NVD のプロジェクトに §2.5 の VA を書き足して同じことを実行する(out3.nvd)。"
+      - "VLX に export --project を実行し、標準出力とレポートを読む。"
+      - "アプリで NVD を開いて書き出し、状態の欄の書き出しの行を読む。VLX を開いて書き出し、同じ行を読む。"
+    expected:
+      - "手順 1・2 の結果の表示の末尾に「qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります」が 1 行出て、終了コードが 0(マスクの有無によらない)。"
+      - "手順 1・2 のレポートの warnings に注記が 1 件載り、--json の warnings でも読める。"
+      - "手順 3 の表示に同じ文言が無く、レポートの warnings に手順 1 の注記のコードが無い。"
+      - "手順 4 の NVD の「終わった」に同じ文言が添えられ、VLX には無い。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-118/ をフォルダごと消す。"
+
+  - id: ST-119
+    category: acceptance
+    title: アプリの開くダイアログで .nvd を選んで開け、パノラマと点群を見て回れ、拡張子を変えても NVD として開け、1 階として扱われてフロアセレクタが出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-71, REQ-48, REQ-15, REQ-37"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-119/ を作り、NVD をコピーする。同じ中身を x.bundle と x.zip の名前で置く。§2.9 のとおりアプリを起こす。"
+    steps:
+      - "「開く ▾」→「bundle を開く」で出たダイアログのフィルタを読み(差し替えで記録)、.nvd のコピーを選ぶ。知らせの行・一覧・bundle の行(status-bundle)・ビューの上端を読む。"
+      - "パノラマ表示で見回し、ホイールでズームし、段の表示が上がるのを読む。一覧とマーカーで 2 回移る。"
+      - "「通常 / 正距円筒」で正距円筒へ替えて撮り、通常へ戻す。"
+      - "点群表示へ切り替え、準備が済んだら撮り、一人称で動かす。2D 地図を撮る。"
+      - "x.bundle を開いて手順 1 を読む。x.zip を開いて手順 1 を読む。"
+    expected:
+      - "フィルタが「NavVis bundle / NVD」(bundle・nvd)で「すべてのファイル」も残る。NVD が開け、1 データセット・パノラマ 69 が出る。"
+      - "panorama_visibility.json が無いことの知らせも、階が読めないことの知らせも出ない。フロアセレクタが出ず、全地点が 1 つの階に入る。"
+      - "正距円筒のタイルのパノラマを見回してズームでき、段が上がり、移動先へ移る。"
+      - "正距円筒の表示に切り替えられ、通常に戻せる。点群が 1 つの点群として描かれ、一人称で動く。"
+      - "x.bundle と x.zip も同じ内容で NVD として開く。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-119/ をフォルダごと消す。"
+
+  - id: ST-120
+    category: acceptance
+    title: NVD の形でない zip は形式の違うファイルとして開かれず、拡張子が .nvd でも中身が bundle なら bundle として開く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-72, REQ-48"
+    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-120/ を作る。Python の zipfile で次の小さな zip を作る: two.nvd(a/dataset.json と b/dataset.json)、none.nvd(a/readme.txt)、flat.nvd(最上位の dataset.json)、deep.nvd(a/b/dataset.json)。VLX をコピーして名前を m.nvd にする。ファイルの一覧を記録する。§2.9 のとおりアプリを起こして VLX の別のコピーを開く。"
+    steps:
+      - "two・none・flat・deep のそれぞれに inspect を実行し、メッセージと終了コードを読む。"
+      - "同じ 4 つに、出力先を作業フォルダ内にして roundtrip を実行し、ファイルの一覧を取り直す。"
+      - "アプリで同じ 4 つを順に開き、出たメッセージ・状態の欄・一覧を読む。"
+      - "m.nvd に inspect を実行し、アプリで開く。"
+    expected:
+      - "4 つとも、bundle と同じ構造の欠落のエラー(bundle_<serial>.json が無い。機能設計 §4.4)が日本語で出て、0 以外の終了コードで止まる。"
+      - "手順 2 の後のファイルの一覧が記録と同じ。"
+      - "手順 3 で開けなかった旨と理由が出て、状態の欄・一覧が VLX のまま残る。"
+      - "m.nvd が bundle として開く(ST-4 と同じ件数、型は VLX のキューブ)。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-120/ をフォルダごと消す。"
+
+  - id: ST-121
+    category: acceptance
+    title: サンプル NVD の 2D 地図に天井を除いた上面図が出て、点群と位置が合い、マーカーと扇が使え、作っている間も操作を受け付ける
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-73, REQ-51, REQ-23, requirements.md §4 操作の応答(上面図)"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-121/ を作り、NVD をコピーする。§2.11 の P・P2 を決める。init と §2.5 の VA を書き足し、VA の底面の 4 隅のサイト座標を控える。§2.23 の A・C を出す。qualitymap.png を画像にして控える。ウィンドウを 1600 × 1000 に固定して起こす。"
+    steps:
+      - "コピーを開き、地図の枠を 1 秒おきに撮る。「上面図を作っています…」が出ている間に、一覧で P を選んで移動の時間を計り、地図をドラッグとホイールで動かし、ビューを見回す。"
+      - "文言が消えたら地図を撮り、§2.23 で B を出して A・C と比べる。qualitymap.png と比べて見る。"
+      - "地図の VA の頂点を §2.19 の式で読む。地図上の P2 のマーカーをクリックし、状態の欄・一覧を読む。左ドラッグで約 90° 見回して前後の扇を撮る。"
+      - "未保存の印を読む。bundle を開き直して同じ所が同じ図になるのを撮る。"
+    expected:
+      - "作っている間は地図の枠の中央に文言が出て、地図の画像が無くマーカーと扇だけが出る。「地図を読み込んでいます…」は出ない。文言が 1 秒未満で消えるときはその旨を note に残す。"
+      - "作っている間も地図・ビュー・一覧が操作に応じ、地点の移動が 2 秒以内に終わる。"
+      - "文言が消えると図が出て、全体が入る大きさに収まり、今の地点が見える。透明の地に白の濃淡で、qualitymap.png の記号や焼き込みの色が無い。"
+      - "§2.23 の判定(位置のずれ・重なり・天井のセル)に合格する。"
+      - "地図の VA の頂点が控えの座標と 0.1 m 以内で一致する。P2 のマーカーのクリックで P2 へ移り、扇が見回しに追従して、ビューの正面の物の方を指す。"
+      - "未保存の印が立たない。開き直すと文言が再び出て、作り直した図が同じになる(差の画素が枠の 0.5 % 以下)。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-121/ をフォルダごと消す。"
+    note: "§2.23 のしきい値は実測が無いための仮の値。初回の実測で確かめる。"
+
+  - id: ST-122
+    category: acceptance
+    title: 地図の素材を持たない bundle でも上面図が出て、素材を持つ bundle とデータセットは素材の地図のままで、点群の無いデータセットはマーカーだけで、書き出しとプロジェクトと未保存の印に影響しない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-74, AC-15, REQ-51, REQ-23"
+    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-122/ を作り、VLX と M6 をコピーする。Python の zipfile で次の写しを作る: mix.bundle(M6 から maps/building_ で始まるエントリと、地点の多いデータセット D の maps/map.2cm.* を除く)、nocloud.bundle(VLX から点群の hierarchy.bin・octree.bin・metadata.json を除く)。VLX に init で a.mask.json を作って SHA-256 を記録し、export --project で cli.bundle を作る。§2.13 のとおりアプリを起こす。"
+    steps:
+      - "M6 のコピーを開き、地図の枠を 1 秒おきに 20 秒撮る。"
+      - "mix.bundle を開き、文言が消えるまで撮る。D の階を表示し、D の範囲と他のデータセットの範囲を撮る。"
+      - "nocloud.bundle を開いて 20 秒撮り、知らせの行を読む。"
+      - "VLX のコピーを開き(a.mask.json が開く)、文言が消えて図が出たら未保存の印を読む。「保存」を押して a.mask.json の SHA-256 を取る。出力を app.bundle にして書き出す。"
+    expected:
+      - "M6 で「上面図を作っています…」が出ず、サイト地図のまま。"
+      - "mix.bundle で D の範囲だけ上面図になり(§2.23 の A と重なる)、他のデータセットの範囲は占有図のまま隣とつながる。文言は D を作り終えると消える。"
+      - "nocloud.bundle で文言が出ず、地図の画像が無くマーカーだけが出て、上面図についての警告が出ない。"
+      - "手順 4 で上面図が出ても未保存の印が立たず、保存の後の SHA-256 が記録と同じ。"
+      - "app.bundle と cli.bundle が照合 A で不一致 0 件。作業フォルダに上面図の画像のファイルができない。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-122/ をフォルダごと消す。"
+
+  - id: ST-123
+    category: acceptance
+    title: NVD のプロジェクトファイルを保存して開き直せ、識別が合わないものは開かず、編集と書き出しで元の SHA-256 が変わらず、既定の出力名が <元の名前>_masked.nvd になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-75, REQ-49, REQ-32, REQ-16, REQ-17"
+    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-123/ を作り、NVD をコピーして n.nvd とする。SHA-256・サイズ・更新時刻を記録する。§2.5 の VA の値を控える。§2.13 のとおりアプリを起こす。"
+    steps:
+      - "n.nvd を開き、「プロジェクトを新規作成」して「保存」し、ダイアログの既定の名前と、ファイルの source を読む。"
+      - "VA を点群表示で置いて保存し、アプリを起こし直して n.nvd を開く。プロジェクト名と一覧を読む。"
+      - "書き出しを押してダイアログの既定の名前とフィルタを読み、そのまま書き出す。隣のレポートの名前を読む。「書き出した NVD を開く」を読んで押す。"
+      - "n.nvd に戻る。n.mask.json の写しの serial を別の値にして other.mask.json とし、「プロジェクトを開く」で選ぶ。次に n.mask.json を控えてその serial を別の値に書き換え、n.nvd を開き直して出た文言と「保存」で出るダイアログの種類を読み、控えから戻す。"
+      - "CLI の export で bundle の引数を省いて n.mask.json を指定し、出力を cli.nvd にする。cli.nvd と手順 3 の出力を照合 A で比べる。"
+      - "全部の後に n.nvd の SHA-256・サイズ・更新時刻を取り直す。"
+    expected:
+      - "プロジェクトの既定の名前が n.mask.json。source がファイル名・バイト数・serial(dataset_uuid)で n.nvd と一致する。"
+      - "開き直すとプロジェクトが開かれ、VA が一覧にある。形が bundle と同じ版 3。"
+      - "出力の既定の名前が同じフォルダの n_masked.nvd、フィルタが nvd、レポートが n_masked.report.json。ボタンの文字が「書き出した NVD を開く」で、押すと出力が開き、件数が元と同じ。"
+      - "識別の合わないファイルは開かれず、理由(serial)が出る。別名で保存のダイアログになる。"
+      - "CLI が元を見つけて終了コード 0 で書き出し、照合 A で不一致 0 件。"
+      - "n.nvd の SHA-256・サイズ・更新時刻が記録と一致する。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-123/ をフォルダごと消す。"
+
+  # ── 性能(category: performance)──
+  - id: ST-P25
+    category: performance
+    title: サンプル NVD の roundtrip とマスクを当てた export の時間とメモリが bundle と同じ基準に入る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 NVD, requirements.md §4 性能, requirements.md §4 メモリ, REQ-49"
+    precondition: "作業フォルダ temp/bundle-editor-st/ST-P25/ を作り、NVD をコピーする。init と §2.5 の負荷用のマスク(M6 の散らし方はせず、1 データセットの中で選ぶ)を書き足す。他の重い処理を走らせていないこと。"
+    steps:
+      - "出力先を作業フォルダ内にして roundtrip と export --project を各 2 回実行し、経過時間と、子プロセスを含む RSS を 1 秒ごとに採る。"
+      - "遅いほうの時間と、最大 RSS、処理時間の前半・後半それぞれの最大 RSS を出す。"
+    target: "roundtrip・export とも 5 分以内(ST-P1・ST-P3 と同じ)。最大 RSS が 1 GB 以下で、後半の最大 RSS が前半の 1.5 倍以下(ST-P2・ST-P4 と同じ)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-P25/ をフォルダごと消す。"
+
+  - id: ST-P26
+    category: performance
+    title: Windows の実機でサンプル NVD の最初の表示と地点の切り替えが基準に入り、上面図を作っている間も操作できる(利用者の確認)
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 NVD, requirements.md §4 性能(閲覧), requirements.md §4 操作の応答(上面図), AC-73"
+    precondition: "実施環境: Windows の実機(利用者。test-system.md §2.10)。NVD を利用者の PC の作業フォルダへコピーしてもらい、§2.11 で決めた地点を手順書に書く。"
+    steps:
+      - "利用者にアプリを起こして NVD を開いてもらい、開いてから最初のパノラマが出るまでを 3 回計ってもらう。"
+      - "2 回目以降の移動で、地点の切り替えを 10 回計ってもらう。"
+      - "開き直して「上面図を作っています…」の間に、地図を動かして地点を 3 回移ってもらう。文言が消えるまでの時間を計ってもらう。"
+      - "返してもらうもの: 時間の表、PC の CPU・メモリ・GPU・ストレージの種類、気づいた点。"
+    target: "最初の表示が全回 30 秒以内、地点の切り替えが全回 2 秒以内。上面図を作っている間に操作が止まらないと利用者が判断する。上面図の時間は note に残す(合否に使わない)。"
+    cleanup: "利用者の PC 上の作業フォルダの削除は利用者に依頼する。"
+
+  # ── セキュリティ(category: security)──
+  - id: ST-S10
+    category: security
+    title: NVD の CLI とアプリの操作で外への通信が起きず、ネットワークの無い環境でも開いて上面図を作り書き出せる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4 NVD, requirements.md §4 セキュリティ, REQ-48, REQ-49, REQ-51"
+    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-S10/ を作り、NVD をコピーする。init と §2.5 の VA を書き足す。"
+    steps:
+      - "inspect・roundtrip・export --project を strace -f でソケットの作成・接続・送信を記録しながら実行する。"
+      - "ST-S3 と同じ記録(strace と NetLog)の下でアプリを起こし、NVD を開き、上面図が出るまで待ち、書き出す。"
+      - "loopback だけを持つネットワークの名前空間で手順 1・手順 2 の操作を行う。"
+    expected:
+      - "手順 1 の記録に AF_INET・AF_INET6 のソケットの作成・接続・送信が 1 件も無い。"
+      - "手順 2 の記録に ST-S3 の除外を除いて loopback 以外への接続・送信が無く、NetLog に loopback と app:// 以外の URL が無い。"
+      - "手順 3 で全部の操作が終わり、上面図が出て、通信の失敗を示す表示が出ない。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-S10/ をフォルダごと消す。"
