@@ -3,7 +3,7 @@ feature: bundle-editor
 title: NavVis bundle 編集ツール
 target: bundle-editor/(Electron + Angular + three.js。Node のコアと CLI)
 status: 計画中
-updated: 2026-11-01
+updated: 2026-11-02
 ---
 
 # 要件定義書 — NavVis bundle 編集ツール
@@ -18,8 +18,8 @@ updated: 2026-11-01
 |---|---|
 | 1. 目的・背景 | [s01-s03-core.md](requirements/s01-s03-core.md) |
 | 2. スコープ | [s01-s03-core.md](requirements/s01-s03-core.md) |
-| 3. 機能要件(REQ-1〜REQ-14。CLI・コア・マスクを当てた書き出し) | [s01-s03-core.md](requirements/s01-s03-core.md) |
-| 3. 機能要件(REQ-15〜REQ-47。アプリ) | [s03-app.md](requirements/s03-app.md) |
+| 3. 機能要件(REQ-1〜REQ-14・REQ-48〜REQ-50。CLI・コア・マスクを当てた書き出し・NVD) | [s01-s03-core.md](requirements/s01-s03-core.md) |
+| 3. 機能要件(REQ-15〜REQ-47・REQ-51。アプリ) | [s03-app.md](requirements/s03-app.md) |
 | 4. 非機能要件 | [s04-s06.md](requirements/s04-s06.md) |
-| 5. 受入基準(AC-1〜AC-60) | [s04-s06.md](requirements/s04-s06.md) |
+| 5. 受入基準(AC-1〜AC-60・AC-65〜AC-75) | [s04-s06.md](requirements/s04-s06.md) |
 | 6. 制約・前提 | [s04-s06.md](requirements/s04-s06.md) |

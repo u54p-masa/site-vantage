@@ -275,14 +275,14 @@
 | | 　2.3. roundtrip の表示 (L172) | 0.6KB | 種類ごと(nvr・八分木のノード・PLY・そのまま写したエントリ)に、扱った件数・一致の件数・不一致… |
 | | 　2.4. 終了コード・表示の作法 (L179) | 1.1KB | 終了コード | 意味 | |
 | | 　2.5. export の表示 (L192) | 0.7KB | 変えたパノラマの数と段ごとの変えたタイルの数、変えたノードの数・切り取った点の数・塗った点の数、PL… |
-| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 49.8KB | 1 つのウィンドウを左・中央・右の 3 列に分け、次の 6 つの領域を置く。上のバーは左の列の一番上… |
+| [functional-design/02-app-ui.md](functional-design/02-app-ui.md) | (全体) | 49.9KB | 1 つのウィンドウを左・中央・右の 3 列に分け、次の 6 つの領域を置く。上のバーは左の列の一番上… |
 | | 　2.6. 画面の構成 (L3) | 3.6KB |  |
 | | 　2.7. 上のバー (L36) | 4.9KB | 操作 | 振る舞い | |
 | | 　2.9. パノラマ表示 (L66) | 1.9KB | 立つ位置と向き: 地点の cam_head の位置と四元数をサイト座標へ移したもの(§3.3)に、カ… |
 | | 　2.10. 点群表示 (L79) | 16.8KB | 全データセットの点群を、データセットごとに site_transform を当ててサイト座標の 1 … |
 | | 　2.11. ロケーションマーカー (L202) | 5.4KB | 形: 地点の footprint の位置(サイト座標)に、床に沿った半径 0.25 m の円盤を描く… |
 | | 　2.12. 表示の切り替えと地点の移動 (L244) | 3.5KB | パノラマ表示と点群表示が入れ替わるのは、ビューの上端の「パノラマ / 点群」だけとする。地点の移動の… |
-| | 　2.13. 2D 地図 (L271) | 8.8KB | 表示中の階名と表示中の階: 表示中の階名はフロアセレクタで選んだ階名(§2.7.1)。「全階」のとき… |
+| | 　2.13. 2D 地図 (L271) | 8.9KB | 表示中の階名と表示中の階: 表示中の階名はフロアセレクタで選んだ階名(§2.7.1)。「全階」のとき… |
 | | 　2.14. 状態の欄 (L311) | 1.1KB | 行 | 出すもの | |
 | | 　2.15. プロジェクトファイルの操作 (L326) | 2.5KB | プロジェクトは「無し(bundle を開いていない)」「新規(ファイルがまだ無い)」「開いている(フ… |
 | | 　2.16. 表示文言と辞書 (L342) | 0.7KB | 表示は日本語だけで、文言はすべて辞書のキーで引く。辞書はアプリのレンダラの公開資材に i18n/ja… |
@@ -302,7 +302,7 @@
 | | 　3.12. タイルのぼかし (L201) | 4.0KB | 変えるタイルだけを sharp で RGB の画素へ復号し、対象の画素だけを置き換えて、元と同じ形式… |
 | | 　3.13. 点群への適用 (L223) | 4.3KB | 方式・強さ・色は、ボリュームごとの pointCloud(§3.7)を使う。 |
 | | 　3.14. 書き出しのレポート (L249) | 2.8KB | 置き場: 出力 <名前.bundle の隣の <名前.report.json(出力名が .bundl… |
-| [functional-design/04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) | (全体) | 22.6KB | !書き出しの流れ |
+| [functional-design/04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) | (全体) | 22.7KB | !書き出しの流れ |
 | | 4. 主要な処理の処理方式・シーケンス (L3) | 0.0KB |  |
 | | 　4.1. 書き出しの流れ(roundtrip・export 共通) (L5) | 3.7KB |  |
 | | 　4.2. 並列化・メモリ・進捗 (L55) | 1.6KB | worker プール: nvr 1 本の展開と梱包、八分木のノード 1 つの解凍・復号・再符号化・圧… |
@@ -312,7 +312,7 @@
 | | 　4.6. マスクを当てる書き出しの流れ (L107) | 1.0KB | !マスクを当てる書き出しの流れ |
 | | 　4.7. 並列化・メモリ・進捗(マスクの適用) (L117) | 1.2KB | 仕事の単位は、パノラマ 1 枚(展開・マスク・ぼかし・梱包)、八分木のノード 1 つ(判定・加工・再… |
 | | 　4.8. マスクの適用の警告 (L124) | 0.7KB | 処理は続け、終了コードは 0 のまま、標準エラーとレポートに出す。 |
-| | 5. 対応関係 (L134) | 9.0KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml)・総合… |
+| | 5. 対応関係 (L134) | 9.1KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml)・総合… |
 | [functional-design/04-app-viewer.md](functional-design/04-app-viewer.md) | (全体) | 22.5KB | 1. メインがファイルダイアログを出し、選ばれたパスをレンダラへ返す。 |
 | | 　4.9. bundle を開く流れ (L3) | 2.4KB |  |
 | | 　4.10. パノラマの読み込みと先読み (L43) | 2.4KB | 読み取りプロセスは、地点の nvr のエントリを丸ごと解凍して読み、core で検査して(印・サイズ… |
@@ -370,26 +370,28 @@
 | | 　2.32. 点群の重なりの整理 (L3) | 7.3KB |  |
 | [functional-design/21-mask-thumbnails.md](functional-design/21-mask-thumbnails.md) | (全体) | 3.0KB | マスクの一覧(§2.22)の各行の左に、そのマスクの領域が分かる小さな画像を出す(REQ-47)。表… |
 | | 　2.33. マスクのサムネイル (L3) | 2.8KB |  |
-| [functional-design.md](functional-design.md) | (全体) | 4.5KB | feature: bundle-editor |
-| | 本文の分割(目次) (L11) | 4.2KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 14.3KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
+| [functional-design/22-nvd.md](functional-design/22-nvd.md) | (全体) | 13.5KB | IVION Processing が生成する NVD(1 データセット分の zip)を、bundle… |
+| | 　2.34. NVD (L3) | 13.3KB |  |
+| [functional-design.md](functional-design.md) | (全体) | 4.7KB | feature: bundle-editor |
+| | 本文の分割(目次) (L11) | 4.3KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
+| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 17.0KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 1. 目的・背景 (L3) | 0.0KB |  |
 | | 　1.1. 目的 (L5) | 0.6KB |  |
 | | 　1.2. 利用の流れ (L12) | 0.6KB | 担当者は現地で計測した bundle を事務所に持ち帰り、事務所の PC(主に Windows)でこ… |
 | | 2. スコープ (L19) | 0.0KB |  |
-| | 　2.1. 対象に含むもの (L21) | 1.3KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
-| | 　2.2. 後続タスクで追記するもの (L31) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
-| | 　2.3. 対象に含まないもの (L35) | 0.3KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
-| | 3. 機能要件 (L42) | 10.9KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 41.7KB | REQ-15 デスクトップアプリの器 |
-| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 25.5KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
-| | 4. 非機能要件 (L3) | 2.5KB |  |
-| | 5. 受入基準 (L17) | 19.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
-| | 6. 制約・前提 (L85) | 0.0KB |  |
-| | 　6.1. 実装上の制約 (L87) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
-| | 　6.2. 既知の制約 (L103) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
+| | 　2.1. 対象に含むもの (L21) | 1.5KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
+| | 　2.2. 後続タスクで追記するもの (L32) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
+| | 　2.3. 対象に含まないもの (L36) | 0.5KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
+| | 3. 機能要件 (L46) | 13.3KB | REQ-1 bundle のストリームでの読み書き |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 43.0KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 28.2KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
+| | 4. 非機能要件 (L3) | 2.7KB |  |
+| | 5. 受入基準 (L19) | 21.6KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
+| | 6. 制約・前提 (L97) | 0.0KB |  |
+| | 　6.1. 実装上の制約 (L99) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
+| | 　6.2. 既知の制約 (L115) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
 | [requirements.md](requirements.md) | (全体) | 1.5KB | feature: bundle-editor |
-| | 本文の分割(目次) (L13) | 1.0KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
+| | 本文の分割(目次) (L13) | 1.1KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
 | [test-functional/cloud-list-volume.md](test-functional/cloud-list-volume.md) | (全体) | 9.6KB | 要素の指し方(data-testid): データセットの位置 k は上の枠の並び(bundle_<s… |
 | | 2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L3) | 9.4KB |  |
 | [test-functional.md](test-functional.md) | (全体) | 47.1KB | feature: bundle-editor |

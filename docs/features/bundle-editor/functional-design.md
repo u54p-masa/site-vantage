@@ -1,7 +1,7 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-updated: 2026-11-01
+updated: 2026-11-02
 ---
 
 # 機能設計書 — NavVis bundle 編集ツール
@@ -32,6 +32,7 @@ updated: 2026-11-01
 | 2. フロントエンド・UI 機能設計のうちパノラマ表示での点群マスクの遮蔽(2.31.) | [19-pano-depth-occlusion.md](functional-design/19-pano-depth-occlusion.md) |
 | 2. フロントエンド・UI 機能設計のうち点群の重なりの整理(2.32.) | [20-cloud-overlap-winner.md](functional-design/20-cloud-overlap-winner.md) |
 | 2. フロントエンド・UI 機能設計のうちマスクのサムネイル(2.33.) | [21-mask-thumbnails.md](functional-design/21-mask-thumbnails.md) |
+| 2. フロントエンド・UI 機能設計のうち NVD(2.34.) | [22-nvd.md](functional-design/22-nvd.md) |
 | 3. サーバサイド機能設計(3.1.〜3.14.) | [03-core.md](functional-design/03-core.md) |
 | 3. サーバサイド機能設計のうち編集から使う core の口(3.15.〜3.16.) | [06-app-edit-flow.md](functional-design/06-app-edit-flow.md) |
 | 4. 主要な処理の処理方式・シーケンスのうち書き出し(4.1.〜4.8.) | [04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) |
