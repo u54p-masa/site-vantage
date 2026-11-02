@@ -31,6 +31,12 @@ u{position:absolute;left:0;right:0;height:3px;background:rgba(51,255,102,.35);po
 /** 起動中の窓を出しておく最短の時間(ms)。 */
 export const SPLASH_MIN_MS = 3000;
 
+/** 本体を見せる前に、乱れを止めて綺麗に見せる時間(ms)。 */
+export const SPLASH_CALM_MS = 1000;
+
+/** 最後に綺麗に見せるための CSS(窓の中にスクリプトを持たないので main から差し込む)。 */
+export const SPLASH_CALM_CSS = `*,*::before,*::after{animation:none!important}body::before,body::after,h1::before,h1::after,u{display:none!important}body{background:#031006!important}main,h1,p{transform:none!important;opacity:1!important}`;
+
 /** 読み込む URL(通信の守りが通す data:。詳細設計 §4.25)。 */
 export const SPLASH_URL = `data:text/html;charset=utf-8,${encodeURIComponent(SPLASH_HTML)}`;
 

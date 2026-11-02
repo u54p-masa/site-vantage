@@ -38,7 +38,7 @@ cases:
     spec_file: bundle-editor/packages/app/test/main/splash.test.ts
     implemented: true
     input: "偽の electron で a. isPackaged 真 b. 偽 で起動し、本体に ready-to-show を出す。"
-    expected: "a は窓が本体・起動中の窓の順に 2 つで、起動中の窓が SPLASH_URL を 1 度読み、ready-to-show の前は本体を見せず壊れず、3 秒(SPLASH_MIN_MS)経つまでは ready-to-show の後も待ち、その後は本体の show が 1 回で起動中の窓だけが壊れる。b は窓が本体の 1 つだけで、ready-to-show で show が 1 回。"
+    expected: "a は窓が本体・起動中の窓の順に 2 つで、起動中の窓が SPLASH_URL を 1 度読み、ready-to-show の前は本体を見せず壊れず、3 秒(SPLASH_MIN_MS)経つと SPLASH_CALM_CSS を差し込み、さらに 1 秒(SPLASH_CALM_MS)経つまでは ready-to-show の後も待ち、その後は本体の show が 1 回で起動中の窓だけが壊れる。b は窓が本体の 1 つだけで、ready-to-show で show が 1 回。"
   - id: UT-520
     type: blackbox
     title: "ウィンドウは sandbox・contextIsolation を有効、nodeIntegration・spellcheck・devTools を無効で作り、メニューを null にし、2 つ目の起動は断る"

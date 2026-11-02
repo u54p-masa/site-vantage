@@ -6,6 +6,7 @@ export class FakeWebContents extends EventEmitter {
   windowOpenHandler: ((d: { url: string }) => { action: string }) | null = null;
   readonly sent: { channel: string; args: unknown[] }[] = [];
   readonly posted: { channel: string; message: unknown; transfer: unknown[] }[] = [];
+  insertCSS = vi.fn(async (_css: string) => "key");
   setWindowOpenHandler(h: (d: { url: string }) => { action: string }): void {
     this.windowOpenHandler = h;
   }

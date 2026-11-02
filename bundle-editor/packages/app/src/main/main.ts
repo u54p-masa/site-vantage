@@ -26,7 +26,7 @@ import { cleanStaleWorkDirs, removeWorkDirsOf } from './stale-work-dirs.ts';
 import { loadStrings } from './strings.ts';
 import { DEVTOOLS_ENV, TEST_HOOKS_ENV, createTestHooks, installTestHooks, isEnabledByEnv, workRootOf } from './test-hooks.ts';
 import { CloseGuard, QuitGuard, SaveRequests, hardenSession, hardenWebContents, windowOptions } from './window.ts';
-import { SPLASH_MIN_MS, SPLASH_URL, splashOptions } from './splash.ts';
+import { SPLASH_CALM_CSS, SPLASH_CALM_MS, SPLASH_MIN_MS, SPLASH_URL, splashOptions } from './splash.ts';
 
 /** packages/app(dist/main/main.mjs の 2 つ上)。 */
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -157,10 +157,18 @@ async function start(): Promise<void> {
       if (!win.isDestroyed()) win.show();
       splash?.destroy();
     };
-    // 本体がすぐ描けても起動中の窓の動きが見えるよう、最短の時間は出しておく。
-    const wait = splash === null ? 0 : splashAt + SPLASH_MIN_MS - Date.now();
-    if (wait > 0) setTimeout(reveal, wait);
-    else reveal();
+    if (splash === null) {
+      reveal();
+      return;
+    }
+    // 本体がすぐ描けても起動中の窓の動きが見えるよう、最短の時間は出しておき、最後は乱れを止めて綺麗に見せる。
+    const calm = (): void => {
+      if (!splash.isDestroyed()) void splash.webContents.insertCSS(SPLASH_CALM_CSS).catch(() => undefined);
+      setTimeout(reveal, SPLASH_CALM_MS);
+    };
+    const wait = splashAt + SPLASH_MIN_MS - Date.now();
+    if (wait > 0) setTimeout(calm, wait);
+    else calm();
   });
   await win.loadURL(`${APP_BASE_URL}index.html`);
 }

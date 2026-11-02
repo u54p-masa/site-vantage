@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bootMain } from './boot.ts';
 import { FakeBrowserWindow } from './fake-electron.ts';
-import { SPLASH_MIN_MS, SPLASH_URL, splashOptions } from '../../src/main/splash.ts';
+import { SPLASH_CALM_CSS, SPLASH_CALM_MS, SPLASH_MIN_MS, SPLASH_URL, splashOptions } from '../../src/main/splash.ts';
 import { NetworkGuard } from '../../src/main/network-guard.ts';
 
 afterEach(() => {
@@ -20,6 +20,9 @@ describe('UT-1621 起動中の窓は枠なしで閉じられず、スクリプ�
     expect(html).toContain('起動しています…');
     expect(html).toContain('<h1>IVION Bundle Editor</h1>');
     expect(html).not.toMatch(/<script|https?:|src=|@import/);
+    expect(SPLASH_CALM_MS).toBe(1000);
+    expect(SPLASH_CALM_CSS).toContain('animation:none!important');
+    expect(SPLASH_CALM_CSS).not.toMatch(/https?:|url\(|@import/);
   });
 });
 
@@ -37,7 +40,13 @@ describe('UT-1622 配布物だけ起動中の窓を本体の次に作り、本�
     window!.emit('ready-to-show');
     expect(window!.show).not.toHaveBeenCalled();
     expect(splash.destroyed).toBe(false);
+    expect(splash.webContents.insertCSS).not.toHaveBeenCalled();
     vi.advanceTimersByTime(SPLASH_MIN_MS);
+    // 最短の時間の後は乱れを止めて綺麗に見せ、さらに待ってから本体を見せる。
+    expect(splash.webContents.insertCSS.mock.calls).toEqual([[SPLASH_CALM_CSS]]);
+    expect(window!.show).not.toHaveBeenCalled();
+    expect(splash.destroyed).toBe(false);
+    vi.advanceTimersByTime(SPLASH_CALM_MS);
     vi.useRealTimers();
     expect(window!.show).toHaveBeenCalledTimes(1);
     expect(splash.destroyed).toBe(true);
