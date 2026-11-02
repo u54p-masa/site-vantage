@@ -19,12 +19,16 @@ const slotOf = (cell: number, shift: number): number => Math.imul(cell, 0x9e3779
 
 const shiftOf = (capacity: number): number => 32 - Math.log2(capacity);
 
+/** 番号が entries 個入っても詰まりが 0.7 を超えない 2 のべき乗の容量(下限 1024)。 */
+export const countsCapacity = (entries: number): number => Math.max(1024, 2 ** Math.ceil(Math.log2((entries * 10) / 7 + 1)));
+
 /** 格子の番号 → 点数の疎な表(開番地)。 */
 export class SparseCounts {
   #keys: Uint32Array;
   #values: Uint32Array;
   #shift: number;
   #size = 0;
+  #probes = 0;
 
   /** capacity は 2 のべき乗。 */
   constructor(capacity = 1024) {
@@ -42,11 +46,19 @@ export class SparseCounts {
     return this.#keys.byteLength + this.#values.byteLength;
   }
 
+  /** 番号が先の位置へずれた回数の累計(詰まり具合の確かめ)。 */
+  get probes(): number {
+    return this.#probes;
+  }
+
   #slot(keys: Uint32Array, shift: number, cell: number): number {
     const mask = keys.length - 1;
     let i = slotOf(cell, shift);
     const stored = cell + 1;
-    while (keys[i] !== 0 && keys[i] !== stored) i = (i + 1) & mask;
+    while (keys[i] !== 0 && keys[i] !== stored) {
+      i = (i + 1) & mask;
+      this.#probes++;
+    }
     return i;
   }
 
@@ -71,10 +83,23 @@ export class SparseCounts {
     for (let i = 0; i < keys.length; i++) if (keys[i] !== 0) callback(keys[i]! - 1, values[i]!);
   }
 
+  /**
+   * 別の表の点数を足す。別の表の並びは同じ散らし方の順なので、小さい表へ足しながら育てると番号が先頭に固まって探索が 2 乗になる。先に容量を確保する。
+   */
+  addAll(other: SparseCounts): void {
+    const capacity = countsCapacity(this.#size + other.size);
+    if (capacity > this.#keys.length) this.#resize(capacity);
+    other.forEach((cell, count) => this.add(cell, count));
+  }
+
   #grow(): void {
-    const keys = new Uint32Array(this.#keys.length * 2);
-    const values = new Uint32Array(keys.length);
-    const shift = this.#shift - 1;
+    this.#resize(this.#keys.length * 2);
+  }
+
+  #resize(capacity: number): void {
+    const keys = new Uint32Array(capacity);
+    const values = new Uint32Array(capacity);
+    const shift = shiftOf(capacity);
     for (let i = 0; i < this.#keys.length; i++) {
       if (this.#keys[i] === 0) continue;
       const j = this.#slot(keys, shift, this.#keys[i]! - 1);
@@ -91,6 +116,8 @@ export class SparseCounts {
 export interface OverlapSource {
   /** データセットの位置。 */
   readonly position: number;
+  /** forEach が渡す格子の数の上限(作業の表の容量を先に確保するのに使う)。 */
+  readonly size: number;
   forEach(callback: (cell: number, count: number) => void): void;
   get(cell: number): number;
 }
@@ -214,6 +241,8 @@ class WinnerWork {
   /** 勝者でなくても残す候補の数(印を決めた後に数える)。候補の数は candidates。 */
   survivors: Uint16Array;
   candidates: Uint16Array;
+  /** 番号が先の位置へずれた回数の累計。 */
+  probes = 0;
   #shift: number;
   #size = 0;
 
@@ -231,7 +260,10 @@ class WinnerWork {
     const mask = keys.length - 1;
     const stored = cell + 1;
     let i = slotOf(cell, shift);
-    while (keys[i] !== 0 && keys[i] !== stored) i = (i + 1) & mask;
+    while (keys[i] !== 0 && keys[i] !== stored) {
+      i = (i + 1) & mask;
+      this.probes++;
+    }
     return i;
   }
 
@@ -288,13 +320,17 @@ class WinnerWork {
   }
 }
 
-/** 候補の点数から勝者の表を作る。keepPoints は勝者でなくても残す点数の下限。 */
-export function decideWinners(grid: OverlapGrid, sources: readonly OverlapSource[], keepPoints = OVERLAP_KEEP_POINTS): WinnerTable {
-  const work = new WinnerWork(1024);
+/**
+ * 候補の点数から勝者の表を作る。keepPoints は勝者でなくても残す点数の下限。stats を渡すと、票を入れる間に番号が先の位置へずれた回数を書く。
+ * 候補は作業の表と同じ散らし方の順で番号を渡すので、作業の表は育てず、候補の格子の数の和の容量を先に確保する(小さい表から育てると番号が先頭に固まって探索が 2 乗になる)。
+ */
+export function decideWinners(grid: OverlapGrid, sources: readonly OverlapSource[], keepPoints = OVERLAP_KEEP_POINTS, stats?: { voteProbes: number }): WinnerTable {
+  const work = new WinnerWork(countsCapacity(sources.reduce((sum, s) => sum + s.size, 0)));
   for (const source of sources) {
     const mark = source.position + 1;
     source.forEach((cell, count) => work.vote(cell, count, mark));
   }
+  if (stats !== undefined) stats.voteProbes = work.probes;
   const { keys, best, marks, contested, survivors, candidates } = work;
   for (let i = 0; i < keys.length; i++) if (keys[i] !== 0 && best[i]! < OVERLAP_MIN_POINTS) marks[i] = 0;
   if (grid.floors !== undefined) applyDensityWinners(grid, work, sources);

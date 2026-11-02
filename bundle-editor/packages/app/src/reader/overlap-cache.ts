@@ -1,7 +1,7 @@
 // 重なりの整理のキャッシュ `.overlap.bin`(機能設計 §2.32.8・詳細設計 §2.32)。読めないファイルは投げずに null を返す(呼び手は最初から数える)。
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { sameOverlapGrid, widenOverlapGrid, type OverlapGrid } from '../shared/overlap-grid.ts';
-import { SparseCounts } from './overlap-counts.ts';
+import { SparseCounts, countsCapacity } from './overlap-counts.ts';
 
 const MAGIC = Buffer.from('BEOVLAP\n', 'latin1');
 export const OVERLAP_CACHE_VERSION = 3;
@@ -66,7 +66,7 @@ function encodeCounts(counts: SparseCounts): Buffer {
 
 function decodeCounts(compressed: Uint8Array, entries: number, totalCells: number): SparseCounts | null {
   const raw = inflateSync(compressed);
-  const counts = new SparseCounts(Math.max(1024, 2 ** Math.ceil(Math.log2((entries * 10) / 7 + 1))));
+  const counts = new SparseCounts(countsCapacity(entries));
   let at = 0;
   const get = (): number => {
     let v = 0;

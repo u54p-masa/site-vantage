@@ -274,3 +274,26 @@ describe('点群の品質(§4.63・§5.47。test-unit/app-cloud-quality.yml)', (
     expect(pick(0)).toEqual(new Set(['r', 'r0', 'r4']));
   });
 });
+
+describe('UT-2058 datasetWeights は上限を渡したときだけ、割る前の重みの頭を抑える', () => {
+  const spots = [
+    { dataset: 0, position: [1, 0, 0] as [number, number, number] },
+    { dataset: 1, position: [5, 0, 0] as [number, number, number] },
+    { dataset: 2, position: [100, 0, 0] as [number, number, number] },
+  ];
+  it('UT-2058 上限なしは今までと同じ、上限ありは近いデータセットどうしが並び、遠いものは 1 のまま', () => {
+    expect([...datasetWeights([0, 0, 0], spots, [0, 1, 2], 150).entries()]).toEqual([...datasetWeights([0, 0, 0], spots, [0, 1, 2], 150, Infinity).entries()]);
+    expect([...datasetWeights([0, 0, 0], spots, [0, 1, 2], 150).entries()]).toEqual([
+      [0, 100 / 121],
+      [1, 20 / 121],
+      [2, 1 / 121],
+    ]);
+    expect([...datasetWeights([0, 0, 0], spots, [0, 1, 2], 150, 8).entries()]).toEqual([
+      [0, 8 / 17],
+      [1, 8 / 17],
+      [2, 1 / 17],
+    ]);
+    // 上限より小さい重みは抑えない。
+    expect(datasetWeights([0, 0, 0], spots, [0, 1, 2], 150, 50).get(1)).toBe(20 / 71);
+  });
+});

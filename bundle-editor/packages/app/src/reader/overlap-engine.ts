@@ -5,8 +5,12 @@ import { overlapCell, widenOverlapGrid, widenedCell, type OverlapGrid } from '..
 import { LevelCoverage, SparseCounts, WinnerTable, decideWinners, type OverlapSource } from './overlap-counts.ts';
 import { decodeOverlapCache, encodeOverlapCache, overlapCachePath, type OverlapSourceId } from './overlap-cache.ts';
 
-/** 段の途中で結果を送る間隔(ms)。 */
+/** 段の途中で進み具合を送る間隔(ms)。勝者は決めない。 */
 export const OVERLAP_SEND_INTERVAL_MS = 5000;
+/** 段の途中で勝者を決め直す間隔の下限(ms)。 */
+export const OVERLAP_WINNER_INTERVAL_MS = 30000;
+/** 段の途中で勝者を決め直すまでに、前に決めるのにかかった時間の何倍を空けるか(決める時間を数えの 1 割ほどに抑える)。 */
+export const OVERLAP_WINNER_COST_RATIO = 10;
 /** 点数の表のメモリの上限(バイト)。超えたら間隔を 2 倍にする。 */
 export const OVERLAP_MAX_COUNT_BYTES = 2 * 1024 ** 3;
 
@@ -49,6 +53,7 @@ export interface OverlapEngineOptions {
   writeFile(path: string, data: Uint8Array): Promise<void>;
   readonly now?: () => number;
   readonly sendIntervalMs?: number;
+  readonly winnerIntervalMs?: number;
   readonly maxCountBytes?: number;
 }
 
@@ -84,6 +89,10 @@ export class OverlapEngine {
   readonly #options: OverlapEngineOptions;
   readonly #now: () => number;
   readonly #interval: number;
+  readonly #winnerInterval: number;
+  /** 最後に勝者を決め終えた時刻と、決めるのにかかった時間(ms)。 */
+  #decidedAt = 0;
+  #decideMs = 0;
   readonly #maxBytes: number;
   #grid: OverlapGrid;
   /** 最後に送った勝者の表。 */
@@ -106,6 +115,7 @@ export class OverlapEngine {
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#interval = options.sendIntervalMs ?? OVERLAP_SEND_INTERVAL_MS;
+    this.#winnerInterval = options.winnerIntervalMs ?? OVERLAP_WINNER_INTERVAL_MS;
     this.#maxBytes = options.maxCountBytes ?? OVERLAP_MAX_COUNT_BYTES;
     this.#grid = options.grid;
     let top = -1;
@@ -203,9 +213,13 @@ export class OverlapEngine {
         for (let j = i + 1; j < nodes.length; j++) wider.stamp(nodes[j]!.box, 1);
         this.#coverage = wider;
       }
-      if (this.#now() - last >= this.#interval) {
+      const now = this.#now();
+      if (now - this.#decidedAt >= Math.max(this.#winnerInterval, this.#decideMs * OVERLAP_WINNER_COST_RATIO)) {
         this.#send(true);
         last = this.#now();
+      } else if (now - last >= this.#interval) {
+        this.#send(false);
+        last = now;
       }
     }
   }
@@ -264,8 +278,8 @@ export class OverlapEngine {
 
   #commitLevel(): void {
     for (const [position, current] of this.#current) {
-      const done = this.#done.get(position)!;
-      current.forEach((cell, count) => done.add(cell, count));
+      // 候補から外したデータセットの表は捨ててある。
+      this.#done.get(position)?.addAll(current);
     }
     this.#current = new Map();
     this.#coverage = null;
@@ -281,11 +295,12 @@ export class OverlapEngine {
       const done = this.#done.get(d.position)!;
       const current = this.#current.get(d.position);
       if (coverage === null || current === undefined) {
-        out.push({ position: d.position, forEach: (cb) => done.forEach(cb), get: (cell) => done.get(cell) });
+        out.push({ position: d.position, size: done.size, forEach: (cb) => done.forEach(cb), get: (cell) => done.get(cell) });
         continue;
       }
       out.push({
         position: d.position,
+        size: done.size + current.size,
         forEach: (cb) => {
           done.forEach((cell, count) => cb(cell, coverage.eligible(cell) ? count + current.get(cell) : count));
           current.forEach((cell, count) => {
@@ -305,11 +320,14 @@ export class OverlapEngine {
   #send(withWinners: boolean): void {
     let winners: WinnerTable | null = null;
     if (withWinners) {
+      const start = this.#now();
       const table = decideWinners(this.#grid, this.#sources());
       if (!table.equals(this.#winners)) {
         this.#winners = table;
         winners = table;
       }
+      this.#decidedAt = this.#now();
+      this.#decideMs = this.#decidedAt - start;
     }
     this.#options.send({ grid: this.#grid, winners, levelsDone: this.#levelsDone, levelsTotal: this.#levelsTotal, percent: this.#percent(), counting: this.#counting });
   }

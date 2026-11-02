@@ -120,3 +120,23 @@ describe('UT-2052 数えの途中は点群表示に「重なりの整理中」�
     expect(ja.cloud['overlapBusy']).toBe('重なりの整理中 ({percent}%)');
   });
 });
+
+describe('UT-2059 ViewController は重なりの整理の ON / OFF が変わると選び直す', () => {
+  it('UT-2059 refreshOverlap は印の切り替えのあとで CloudView.update を呼ぶ', async () => {
+    const update = vi.spyOn(CloudView.prototype, 'update');
+    const enabled = vi.spyOn(CloudView.prototype, 'setOverlapEnabled');
+    const h = equirectHarness({ summary });
+    try {
+      await h.open();
+      update.mockClear();
+      h.overlap.setEnabled(false);
+      h.controller.refreshOverlap();
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(enabled.mock.invocationCallOrder.at(-1)!).toBeLessThan(update.mock.invocationCallOrder[0]!);
+    } finally {
+      h.dispose();
+      update.mockRestore();
+      enabled.mockRestore();
+    }
+  });
+});

@@ -24,6 +24,8 @@ export const DATASET_WEIGHT_NEAR_M = 10;
 export const DATASET_WEIGHT_FACTOR = 100;
 /** データセットの重みの距離の下限(m。カメラが地点の上にあるときに割り切れなくしない)。 */
 export const DATASET_WEIGHT_MIN_DISTANCE_M = 0.1;
+/** 重なりの整理が ON の間の、割る前のデータセットの重みの上限(遠いデータセットの重み 1 に対する倍率。§4.73)。 */
+export const OVERLAP_DATASET_WEIGHT_MAX = 4;
 
 export interface LodTree {
   /** データセットの位置。 */
@@ -73,9 +75,9 @@ export interface WeightSpot {
 
 /**
  * データセットの重み(§5.14): カメラから半径(範囲の値。§4.63)以内の地点の数 n と最も近い距離 d から、d ≤ 10 m なら 100 × n ÷ max(d, 0.1)、
- * そうでなければ 1 とし、全データセットの和で割る。
+ * そうでなければ 1 とし、maxRaw で頭を抑えてから全データセットの和で割る。
  */
-export function datasetWeights(eye: Vec3, spots: readonly WeightSpot[], datasets: readonly number[], radius: number): Map<number, number> {
+export function datasetWeights(eye: Vec3, spots: readonly WeightSpot[], datasets: readonly number[], radius: number, maxRaw = Infinity): Map<number, number> {
   const count = new Map<number, number>();
   const nearest = new Map<number, number>();
   for (const s of spots) {
@@ -87,7 +89,7 @@ export function datasetWeights(eye: Vec3, spots: readonly WeightSpot[], datasets
   const raw = datasets.map((ds): [number, number] => {
     const n = count.get(ds) ?? 0;
     const d = nearest.get(ds) ?? Infinity;
-    return [ds, n > 0 && d <= DATASET_WEIGHT_NEAR_M ? (DATASET_WEIGHT_FACTOR * n) / Math.max(d, DATASET_WEIGHT_MIN_DISTANCE_M) : 1];
+    return [ds, n > 0 && d <= DATASET_WEIGHT_NEAR_M ? Math.min((DATASET_WEIGHT_FACTOR * n) / Math.max(d, DATASET_WEIGHT_MIN_DISTANCE_M), maxRaw) : 1];
   });
   const sum = raw.reduce((a, [, w]) => a + w, 0);
   return new Map(raw.map(([ds, w]) => [ds, w / sum]));

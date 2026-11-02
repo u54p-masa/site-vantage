@@ -22,7 +22,7 @@ import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, datasetCol
 import { previewNodeColors } from './cloud-preview-apply.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, MAX_OVERLAP_REFRESHES } from './constants.ts';
 import { cropInverse, cropOriented, type CropBox, type CropInverse, type OrientedBox } from './crop-box.ts';
-import { LodSelector, datasetWeights, type LodLimits, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
+import { LodSelector, OVERLAP_DATASET_WEIGHT_MAX, datasetWeights, type LodLimits, type LodSelection, type LodTree, type WeightSpot } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { PickNode } from './point-pick.ts';
 import { nodeSpacings, orthoProjectionScale, projectionScale } from './point-size.ts';
@@ -105,6 +105,8 @@ export class CloudView {
   #overlapEnabled = false;
   #overlapGeneration = 0;
   readonly #overlapQueue = new Set<string>();
+  /** 問い直しに失敗したノード(次の選び直しで列へ戻す)。 */
+  readonly #overlapRetry = new Set<string>();
   #overlapRefreshing = 0;
 
   /** selector は試験で差し替える(既定は LodSelector)。 */
@@ -199,8 +201,9 @@ export class CloudView {
     this.#uniforms.uCropInverse.value.set(m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!, m[6]!, m[7]!, m[8]!, m[9]!, m[10]!, m[11]!, 0, 0, 0, 1);
   }
 
-  /** 重なりの整理の ON / OFF(共有の uniform を書き換えるだけ。読み直さない。§4.73)。 */
+  /** 重なりの整理の ON / OFF(共有の uniform を替え、次の選び直しからデータセットの重みの上限を替える。読み込み済みの点は読み直さない。§4.73)。 */
   setOverlapEnabled(on: boolean): void {
+    if (on !== this.#overlapEnabled) this.#weights = null;
     this.#overlapEnabled = on;
     this.#uniforms.uOverlapOn.value = on;
   }
@@ -210,6 +213,7 @@ export class CloudView {
     if (generation === this.#overlapGeneration) return;
     this.#overlapGeneration = generation;
     this.#overlapQueue.clear();
+    this.#overlapRetry.clear();
     const stale = [...this.#cache.values()].filter((n) => n.value.userData['overlapGeneration'] !== generation);
     for (const n of stale) if (n.value.visible) this.#overlapQueue.add(n.key);
     for (const n of stale) this.#overlapQueue.add(n.key);
@@ -238,7 +242,10 @@ export class CloudView {
             if (result.generation !== this.#overlapGeneration) this.#overlapQueue.add(k);
             this.#events.changed();
           },
-          () => undefined,
+          () => {
+            // 古い印のまま残さない。すぐ頼み直すと失敗が続く間まわり続けるので、次の選び直しで列へ戻す。
+            if (this.#cache.get(k)?.value === points) this.#overlapRetry.add(k);
+          },
         )
         .finally(() => {
           this.#overlapRefreshing--;
@@ -353,6 +360,11 @@ export class CloudView {
     this.#applySpacings();
     this.#pump();
     this.#stats();
+    if (this.#overlapRetry.size > 0) {
+      for (const k of this.#overlapRetry) this.#overlapQueue.add(k);
+      this.#overlapRetry.clear();
+      this.#pumpOverlap();
+    }
   }
 
   /** データセットの重み: オルソは null(全部 1)。パースペクティブはカメラの位置が前に求めたときと変わったときだけ求め直す(§5.14)。出しているデータセットだけで求める(§4.45)。 */
@@ -363,7 +375,7 @@ export class CloudView {
     }
     const eye = camera.getWorldPosition(new Vector3());
     if (this.#weights === null || this.#weightsEye === null || !this.#weightsEye.equals(eye)) {
-      this.#weights = datasetWeights([eye.x, eye.y, eye.z], this.#spots, [...this.#trees.keys()].filter((ds) => !this.#hidden.has(ds)), this.#quality.range);
+      this.#weights = datasetWeights([eye.x, eye.y, eye.z], this.#spots, [...this.#trees.keys()].filter((ds) => !this.#hidden.has(ds)), this.#quality.range, this.#overlapEnabled ? OVERLAP_DATASET_WEIGHT_MAX : Infinity);
       this.#weightsEye = eye;
     }
     return this.#weights;
@@ -627,6 +639,7 @@ export class CloudView {
   reset(): void {
     this.#overlapGeneration = 0;
     this.#overlapQueue.clear();
+    this.#overlapRetry.clear();
     this.#preview = null;
     this.#cancelLoads(() => true);
     for (const n of this.#cache.clear()) this.#disposePoints(n.value);

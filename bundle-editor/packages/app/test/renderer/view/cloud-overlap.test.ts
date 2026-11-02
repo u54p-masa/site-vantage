@@ -258,7 +258,7 @@ describe('UT-1897 CloudView は勝者が更新されたら読み込み済みの�
     await settle();
     expect(points.geometry.getAttribute(OVERLAP_ATTRIBUTE)).toBeUndefined();
   });
-  it('UT-1897 失敗した問い合わせは無視して次へ進む', async () => {
+  it('UT-1897 失敗した問い合わせは飛ばして次へ進む', async () => {
     const names = ['r', 'r0', 'r1', 'r2', 'r3'];
     const h = viewWith(names);
     await h.load();
@@ -269,5 +269,50 @@ describe('UT-1897 CloudView は勝者が更新されたら読み込み済みの�
     await settle();
     expect(h.requests('overlapMarks')).toHaveLength(5);
     expect(h.marksOf('r')).toBeNull();
+  });
+});
+
+describe('UT-2057 CloudView は失敗した問い直しを次の選び直しで頼み直し、古い印のまま残さない', () => {
+  it('UT-2057 すぐには頼み直さず、次の update で頼み直して当てる', async () => {
+    const h = viewWith(['r']);
+    await h.load();
+    h.v.setOverlapGeneration(1);
+    const [first] = h.requests('overlapMarks');
+    h.replyError(first!.id);
+    await settle();
+    // 失敗が続く間まわり続けないよう、応答の流れではもう頼まない。
+    expect(h.requests('overlapMarks')).toHaveLength(1);
+    h.v.update(h.camera, 200);
+    const asked = h.requests('overlapMarks');
+    expect(asked).toHaveLength(2);
+    h.reply(asked[1]!.id, { generation: 1, marks: Uint8Array.from([2, 2]) } satisfies CloudOverlapMarks);
+    await settle();
+    expect(h.marksOf('r')).toEqual([2, 2]);
+    // 当たった後の選び直しでは頼まない。
+    h.v.update(h.camera, 200);
+    expect(h.requests('overlapMarks')).toHaveLength(2);
+  });
+  it('UT-2057 頼み直す前に捨てたノードと reset の後は頼まない', async () => {
+    const h = viewWith(['r']);
+    await h.load();
+    h.v.setOverlapGeneration(1);
+    h.replyError(h.requests('overlapMarks')[0]!.id);
+    await settle();
+    h.v.reset();
+    h.v.update(h.camera, 200);
+    expect(h.requests('overlapMarks')).toHaveLength(1);
+  });
+  it('UT-2057 新しい世代が来たら頼み直しの分は世代の問い直しに一本化する', async () => {
+    const h = viewWith(['r']);
+    await h.load();
+    h.v.setOverlapGeneration(1);
+    h.replyError(h.requests('overlapMarks')[0]!.id);
+    await settle();
+    h.v.setOverlapGeneration(2);
+    expect(h.requests('overlapMarks')).toHaveLength(2);
+    h.reply(h.requests('overlapMarks')[1]!.id, { generation: 2, marks: null } satisfies CloudOverlapMarks);
+    await settle();
+    h.v.update(h.camera, 200);
+    expect(h.requests('overlapMarks')).toHaveLength(2);
   });
 });

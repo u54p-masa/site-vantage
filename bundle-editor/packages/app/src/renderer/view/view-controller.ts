@@ -1082,10 +1082,11 @@ export class ViewController {
     this.#engine.requestRender();
   }
 
-  /** 重なりの整理の ON / OFF が変わった(共有の uniform を書き換えて描き直すだけ。§5.56)。 */
+  /** 重なりの整理の ON / OFF が変わった(共有の uniform を書き換えて選び直す。§5.56)。 */
   refreshOverlap(): void {
     this.#cloud.setOverlapEnabled(this.#deps.overlap.enabled());
-    this.#engine.requestRender();
+    // データセットの重みの上限が替わるので選び直す。読み込み済みの点は読み直さない。
+    this.#reselect();
   }
 
   /** 勝者の候補から外すデータセットを読み取り側へ送る(§5.56。数えを始める前は開始の後に送る)。 */

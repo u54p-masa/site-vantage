@@ -1,6 +1,6 @@
 // reader/overlap-counts.ts(詳細設計 §4.73。test-unit/app-cloud-overlap-winner.yml の UT-1863〜UT-1867・UT-1892・UT-1893)。
 import { describe, expect, it } from 'vitest';
-import { LevelCoverage, OVERLAP_KEEP_POINTS, OVERLAP_MIN_POINTS, SparseCounts, WinnerTable, decideWinners, type OverlapSource } from '../../src/reader/overlap-counts.ts';
+import { LevelCoverage, OVERLAP_KEEP_POINTS, OVERLAP_MIN_POINTS, SparseCounts, WinnerTable, countsCapacity, decideWinners, type OverlapSource } from '../../src/reader/overlap-counts.ts';
 import type { OverlapGrid } from '../../src/shared/overlap-grid.ts';
 
 const grid = (nx: number, ny = 1, nz = 1): OverlapGrid => ({ origin: [0, 0, 0], interval: 1, dims: [nx, ny, nz] });
@@ -8,7 +8,7 @@ const grid = (nx: number, ny = 1, nz = 1): OverlapGrid => ({ origin: [0, 0, 0], 
 function source(position: number, counts: Readonly<Record<number, number>>): OverlapSource {
   const table = new SparseCounts();
   for (const [cell, count] of Object.entries(counts)) table.add(Number(cell), count);
-  return { position, forEach: (cb) => table.forEach(cb), get: (cell) => table.get(cell) };
+  return { position, size: table.size, forEach: (cb) => table.forEach(cb), get: (cell) => table.get(cell) };
 }
 
 /** 表の全部の組。 */
@@ -305,5 +305,35 @@ describe('UT-1964 四角柱の格子では競る四角柱の勝者を周りの�
     for (let i = 1; i < 1600; i++) a[i] = 50;
     const t = decideWinners(columns, [source(0, a), source(1, b), source(2, c)]);
     expect(t.get(0)).toBe(3);
+  });
+});
+
+describe('UT-2054 候補が同じ散らし方の順で番号を渡しても、探索は点数に比例して済む', () => {
+  // 番号を疎に散らす(実物の格子と同じく表の全体へ広がる)。
+  const filled = (n: number): SparseCounts => {
+    const t = new SparseCounts();
+    for (let i = 0; i < n; i++) t.add(i * 7, 3);
+    return t;
+  };
+  const N = 200_000;
+  it('UT-2054 decideWinners の票は容量を先に確保するので番号が先頭に固まらない', () => {
+    const table = filled(N);
+    const stats = { voteProbes: -1 };
+    const from = (position: number): OverlapSource => ({ position, size: table.size, forEach: (cb) => table.forEach(cb), get: (c) => table.get(c) });
+    decideWinners({ origin: [0, 0, 0], interval: 1, dims: [100_000, 100, 1] }, [from(0), from(1)], OVERLAP_KEEP_POINTS, stats);
+    expect(stats.voteProbes).toBeGreaterThanOrEqual(0);
+    expect(stats.voteProbes).toBeLessThan(2 * N);
+  });
+  it('UT-2054 SparseCounts.addAll も同じ順の表を足すときに固まらず、点数を足し合わせる', () => {
+    const big = filled(N);
+    const done = new SparseCounts();
+    done.add(0, 1);
+    const before = done.probes;
+    done.addAll(big);
+    expect(done.probes - before).toBeLessThan(2 * N);
+    expect([done.size, done.get(0), done.get(7)]).toEqual([N, 4, 3]);
+  });
+  it('UT-2054 容量は詰まりが 0.7 を超えない最小の 2 のべき乗(下限 1024)', () => {
+    expect([countsCapacity(0), countsCapacity(716), countsCapacity(717), countsCapacity(N)]).toEqual([1024, 1024, 2048, 524288]);
   });
 });

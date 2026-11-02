@@ -8,7 +8,7 @@ import { BufferAttribute, Color, OrthographicCamera, PerspectiveCamera, Scene, t
 import { describe, expect, it } from 'vitest';
 import { CloudPreviewJudge } from '@bundle-editor/core/geometry';
 import { CloudView, gpuOutOfMemory } from '../../../src/renderer/view/cloud-view.ts';
-import { datasetWeights, LodSelector, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
+import { datasetWeights, LodSelector, OVERLAP_DATASET_WEIGHT_MAX, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
 import { controllerHarness } from './view-harness.ts';
 import { ReaderClient, type ClientPort } from '../../../src/renderer/services/reader-client.service.ts';
 import type { RequestMessage, ToReader } from '../../../src/shared/protocol.ts';
@@ -648,5 +648,25 @@ describe('UT-1939 withPlainNodes は描けるノードを見せ、強調の色�
       }),
     ).toThrow('x');
     expect(p.visible).toBe(false);
+  });
+});
+
+describe('UT-2058 CloudView は重なりの整理が ON の間だけ、データセットの重みに上限を付ける', () => {
+  it('UT-2058 OFF は上限なし、ON は OVERLAP_DATASET_WEIGHT_MAX。切り替えると同じカメラの位置でも求め直す', async () => {
+    const h = await loadedRoots(3);
+    const eye: [number, number, number] = [1, 0, 0.5];
+    h.camera.position.set(...eye);
+    const spots = [0, 1, 2].map((d) => ({ dataset: d, position: [d + 1, 0, 0] as [number, number, number] }));
+    const weightsNow = () => {
+      h.view.update(h.camera, 200);
+      return [...h.calls.at(-1)!.weights!.entries()];
+    };
+    const plain = (max: number) => [...datasetWeights(eye, spots, [0, 1, 2], 150, max).entries()];
+    expect(plain(OVERLAP_DATASET_WEIGHT_MAX)).not.toEqual(plain(Infinity));
+    expect(weightsNow()).toEqual(plain(Infinity));
+    h.view.setOverlapEnabled(true);
+    expect(weightsNow()).toEqual(plain(OVERLAP_DATASET_WEIGHT_MAX));
+    h.view.setOverlapEnabled(false);
+    expect(weightsNow()).toEqual(plain(Infinity));
   });
 });

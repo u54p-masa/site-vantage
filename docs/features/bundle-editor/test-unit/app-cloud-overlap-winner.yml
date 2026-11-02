@@ -494,3 +494,75 @@ cases:
     implemented: true
     input: "間隔 0.05 m で勝ちが市松に入れ替わる 2 データセット。周りに多くの点があるがその四角柱には点が無いデータセット。"
     expected: "市松は周りの合計が多い方にそろう。点の無いデータセットは勝者にならない。"
+  - id: UT-2054
+    type: blackbox
+    title: "候補が同じ散らし方の順で番号を渡しても、探索は点数に比例して済む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-counts.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    implemented: true
+    input: "20 万格子の SparseCounts を列挙の順のまま decideWinners の候補にする。同じ順の表を小さい表へ addAll で足す。"
+    expected: "票を入れる間と足す間に番号が先の位置へずれた回数が 40 万回未満。足した点数は合う。容量は詰まりが 0.7 を超えない最小の 2 のべき乗(下限 1024)。"
+  - id: UT-2055
+    type: blackbox
+    title: "段の途中の勝者は長い間隔でしか決め直さず、進み具合はその間も送る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-engine.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    implemented: true
+    input: "読むたびに 3 秒進む時計で段 1 の 16 ノードを数える。時計を読むたびに 1 秒進み、決めるのに 1 秒かかる場合。"
+    expected: "段の頭の次の表は 30 秒以上たってからで、その間は表の無い進み具合の通知が増える順に届く。決めるのに時間がかかるときは、かかった時間の 10 倍以上空ける。段の終わりでは必ず決める。"
+  - id: UT-2056
+    type: blackbox
+    title: "数え終えたキャッシュがあれば、数えずに最初の通知で勝者を送る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/overlap-engine.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    implemented: true
+    input: "全段を数え終えたキャッシュ。時計は進めない。"
+    expected: "ノードを読まず、最初の通知が勝者の表を持つ。次の通知で数えの終わりを知らせる。"
+  - id: UT-2057
+    type: blackbox
+    title: "CloudView は失敗した問い直しを次の選び直しで頼み直し、古い印のまま残さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/cloud-view.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "overlapMarks の失敗の後に update。update の前に reset。update の前に新しい世代。"
+    expected: "応答の流れでは頼み直さず、次の update で 1 度頼み直して印を当てる。当たった後は頼まない。reset の後は頼まない。新しい世代が来たら世代の問い直しに一本化する。"
+  - id: UT-2058
+    type: blackbox
+    title: "データセットの重みは重なりの整理が ON の間だけ上限で抑える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/lod-selector.ts・cloud-view.ts"
+    design_ref: "detailed-design.md §4.73"
+    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: "距離 1 m・5 m・100 m の地点の datasetWeights を上限なし・8・50 で求める。CloudView で ON / OFF を切り替えて同じカメラの位置で選び直す。"
+    expected: "上限なしは今までと同じ値。上限ありは割る前の値を上限で抑えてから和で割る。上限より小さい値は抑えない。CloudView は OFF で上限なし、ON で OVERLAP_DATASET_WEIGHT_MAX を渡し、切り替えると求め直す(cloud-view.test.ts でも同じ ID を名乗る)。"
+  - id: UT-2059
+    type: blackbox
+    title: "ViewController は重なりの整理の ON / OFF が変わると選び直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/view/view-controller.ts"
+    design_ref: "detailed-design.md §5.56"
+    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
+    implemented: true
+    input: "refreshOverlap を呼ぶ。"
+    expected: "印の切り替えの後に CloudView.update を 1 度呼ぶ。"

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodeOverlapCache, decodeOverlapCache } from '../../src/reader/overlap-cache.ts';
 import { SparseCounts } from '../../src/reader/overlap-counts.ts';
-import { OverlapEngine, siteBoxOf, type OverlapDataset, type OverlapEngineOptions, type OverlapUpdate } from '../../src/reader/overlap-engine.ts';
+import { OVERLAP_WINNER_COST_RATIO, OVERLAP_WINNER_INTERVAL_MS, OverlapEngine, siteBoxOf, type OverlapDataset, type OverlapEngineOptions, type OverlapUpdate } from '../../src/reader/overlap-engine.ts';
 import type { OverlapGrid } from '../../src/shared/overlap-grid.ts';
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -99,7 +99,7 @@ describe('UT-1869 長い段では間隔おきに送り、終わった区画の�
     // 根は同点。段 1 の箱 r0 と r7 は別の区画(1 区画 = 16 格子 = 4 m)。
     const a = clock(dataset(0, nodes(9, 9)));
     const b = clock(dataset(1, { r: [1, 1, 1, 5], r0: [1, 1, 1, 3], r7: [7, 7, 7, 3] }));
-    const { e, updates } = engine([a, b], { grid: big, now: () => now });
+    const { e, updates } = engine([a, b], { grid: big, now: () => now, winnerIntervalMs: 5000 });
     await e.run();
     const level1 = updates.filter((u) => u.levelsDone === 1 && u.counting);
     // 段の頭の 1 通 + 途中の通知(5 秒以上経つごと)。
@@ -118,7 +118,7 @@ describe('UT-1869 長い段では間隔おきに送り、終わった区画の�
     // 根で位置 1 が 6 対 5 で勝つ。段 1 は位置 0 に 9、位置 1 に 0(ノードなし)… の代わりに両方 r0 を持つ。
     const a = slowFirst(dataset(0, { r: [1, 1, 1, 5], r0: [1, 1, 1, 9] }));
     const b = slowFirst(dataset(1, { r: [1, 1, 1, 6], r0: [1, 1, 1, 9] }));
-    const { e, updates } = engine([a, b], { grid: big, now: () => now });
+    const { e, updates } = engine([a, b], { grid: big, now: () => now, winnerIntervalMs: 5000 });
     await e.run();
     const mid = updates.filter((u) => u.levelsDone === 1 && u.counting).slice(1);
     // 位置 0 の r0 だけ数え終えた通知(14 対 6 にしない)と、両方数え終えた通知(14 対 15)のどちらも位置 1。
@@ -302,7 +302,7 @@ describe('UT-1895 点数の表が上限を超えると間隔を 2 倍にして�
   it('UT-1895 点数を足し合わせ、段の途中は残りのノードの区画を比べず、通知の格子が広がる', async () => {
     let t = 0;
     const tick = () => void (t += 6000);
-    const { e, updates, writes } = engine([a(tick), b(tick)], { grid: unit, maxCountBytes: LIMIT, now: () => t });
+    const { e, updates, writes } = engine([a(tick), b(tick)], { grid: unit, maxCountBytes: LIMIT, now: () => t, winnerIntervalMs: 5000 });
     await e.run();
     expect(updates.at(-1)!.grid).toEqual(wide);
     expect(updates[0]!.grid).toEqual(unit);
@@ -354,5 +354,57 @@ describe('UT-2053 percent は数え終えたノードの点数の割合で、キ
     const { e, updates } = engine([tree()], { cachePath: path, readFile: async () => data });
     await e.run();
     expect(updates[0]!.percent).toBe(100);
+  });
+});
+
+describe('UT-2055 段の途中の勝者は長い間隔でしか決め直さず、進み具合はその間も送る', () => {
+  const big: OverlapGrid = { origin: [0, 0, 0], interval: 1 / 4, dims: [32, 32, 32] };
+  // 段 1 の 8 つの箱に点を置く。箱の区画を数え終えるたびに勝者が増えるので、決め直せば必ず表が届く。
+  const spec = (n: number): NodeSpec => {
+    const nodes: Record<string, readonly [number, number, number, number]> = { r: [1, 1, 1, n] };
+    for (let c = 0; c < 8; c++) nodes[`r${c}`] = [c & 4 ? 7 : 1, c & 2 ? 7 : 1, c & 1 ? 7 : 1, n];
+    return nodes;
+  };
+  it('UT-2055 既定の間隔(30 秒)より短い間は表を送らず、進み具合だけ 5 秒おきに送る', async () => {
+    let now = 0;
+    const clock = (d: OverlapDataset): OverlapDataset => ({ ...d, readPositions: async (n) => { now += 3000; return d.readPositions(n); } });
+    const sentAt: { at: number; u: OverlapUpdate }[] = [];
+    const { e } = engine([clock(dataset(0, spec(9))), clock(dataset(1, spec(3)))], { grid: big, now: () => now, send: (u) => sentAt.push({ at: now, u }) });
+    await e.run();
+    const middle = sentAt.filter(({ u }) => u.levelsDone === 1 && u.counting);
+    const withTable = middle.filter(({ u }) => u.winners !== null).map(({ at }) => at);
+    // 根の段の終わり(6 秒)の次は、30 秒以上たってから。段 1 は 16 ノードで 48 秒。
+    const start = middle[0]!.at;
+    expect(withTable.filter((at) => at > start).every((at) => at - start >= OVERLAP_WINNER_INTERVAL_MS)).toBe(true);
+    expect(withTable.filter((at) => at > start).length).toBe(1);
+    const progress = middle.filter(({ u }) => u.winners === null).map(({ u }) => u.percent);
+    expect(progress.length).toBeGreaterThanOrEqual(3);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+    // 段の終わりでは必ず決めるので、最後の表は全部の箱の勝者を持つ。
+    expect(lastWinner(sentAt.map(({ u }) => u), Math.floor(7 * 4) * (1 + 32 + 1024))).toBe(1);
+  });
+  it('UT-2055 決めるのに時間がかかる bundle では、かかった時間の 10 倍を空ける', async () => {
+    // now を呼ぶたびに 1 秒進む: 決めるのは 1 秒なので、次まで 10 秒以上空く(間隔の下限は 1 ms にしておく)。
+    let now = 0;
+    const sentAt: { at: number; table: boolean; level: number }[] = [];
+    const { e } = engine([dataset(0, spec(9)), dataset(1, spec(3))], { grid: big, now: () => (now += 1000), winnerIntervalMs: 1, sendIntervalMs: 1, send: (u) => sentAt.push({ at: now, table: u.winners !== null, level: u.levelsDone }) });
+    await e.run();
+    const times = sentAt.filter((s) => s.level === 1 && s.table).map((s) => s.at);
+    expect(times.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(OVERLAP_WINNER_COST_RATIO * 1000);
+    expect(sentAt.filter((s) => s.level === 1 && !s.table).length).toBeGreaterThan(0);
+  });
+});
+
+describe('UT-2056 数え終えたキャッシュがあれば、数えずに最初の通知で勝者を送る', () => {
+  it('UT-2056 読まずに最初の通知が表を持ち、次の通知で終わる', async () => {
+    const log: string[] = [];
+    const a = dataset(0, { r: [1, 1, 1, 1] }, log);
+    const b = dataset(1, { r: [1, 1, 1, 1] }, log);
+    const { e, updates } = engine([a, b], { cachePath: '/d/p.overlap.bin', now: () => 0, readFile: async () => cacheOf(0, 1, [[cell(1, 1, 1), 50]], [[cell(1, 1, 1), 40]]) });
+    await e.run();
+    expect(log).toEqual([]);
+    expect(winnerAt(updates[0]!, cell(1, 1, 1))).toBe(1);
+    expect(updates.map((u) => u.counting)).toEqual([true, false]);
   });
 });
