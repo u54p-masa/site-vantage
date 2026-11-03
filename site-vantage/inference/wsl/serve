@@ -1,0 +1,21 @@
+#!/bin/bash
+# 推論の部品を版の環境の Python で起動する(詳細設計 §15.4 の段取り 2)。
+# 使い方: serve <版> <段>。鍵は wsl.exe が中継する標準入力の 1 行目で sv_inference が読む。
+# 環境は許した変数だけで作り(詳細設計 §15.3.1)、Windows の環境を引き継がない。
+set -euo pipefail
+version="${1:-}"
+tier="${2:-}"
+[[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || exit 64
+[[ "$tier" =~ ^[1-4]$ ]] || exit 64
+base=/home/sv/inference
+dir="$base/versions/$version"
+[[ -x "$dir/.venv/bin/python" && ! -e "$dir/.incomplete" ]] || exit 66
+cd "$dir"
+exec env -i \
+  HOME=/home/sv \
+  PATH="$dir/.venv/bin:/usr/local/bin:/usr/bin:/bin" \
+  TMP=/tmp TEMP=/tmp \
+  HF_HOME="$base/models" \
+  HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 \
+  PYTHONUNBUFFERED=1 PYTHONPATH="$dir/src" \
+  "$dir/.venv/bin/python" -m sv_inference serve --tier "$tier"

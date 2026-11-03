@@ -13,6 +13,7 @@ import {
   type FileRef,
   type FileRole,
   type FileWriter,
+  type LabelEntry,
   type LibraryItem,
   type LibraryItemInput,
   type LibraryListing,
@@ -69,6 +70,12 @@ interface ScopeStore {
   readonly records: Map<RecordId, RecordEntry>;
   readonly models: Map<RecordId, FileArea>;
   readonly icons: Map<RecordId, StoredFile>;
+}
+/** ラベルの範囲ごとの置き場(記録は JSON の文字列)。 */
+interface LabelScopeStore {
+  readonly instanceUrl: string;
+  readonly records: Map<RecordId, string>;
+  readonly files: Map<RecordId, Map<string, Uint8Array>>;
 }
 interface StagedFile {
   readonly role: FileRole;
@@ -158,6 +165,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   readonly #now: () => number;
   readonly #maxFileBytes: number;
   readonly #scopes = new Map<string, ScopeStore>();
+  readonly #labels = new Map<string, LabelScopeStore>();
   /** 目録。null は目録がまだ無い(最初の書き込みで作る)。 */
   #catalog: { categories: string[]; items: Map<RecordId, ItemEntry>; version: Version } | null = null;
   readonly #library = new Map<RecordId, FileArea>();
@@ -563,6 +571,93 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
       removed += this.#dropOldUnreferenced(area, this.#itemRefs(item.content), old);
     }
     return { removed, completed };
+  }
+
+  // ---- ラベル(詳細設計 §15.8.1)。記録は JSON の文字列で持ち、読むたびに解く ----
+
+  async listLabels(scope: PlacementScope): Promise<{ readonly records: LabelEntry[]; readonly unreadable: Unreadable[] }> {
+    const store = this.#labels.get(scopeKey(scope));
+    const records: LabelEntry[] = [];
+    const unreadable: Unreadable[] = [];
+    for (const id of store?.records.keys() ?? []) {
+      const entry = this.#labelEntry(store!, id);
+      if (entry === null) unreadable.push({ id, kind: 'corrupt' });
+      else records.push(entry);
+    }
+    return { records, unreadable };
+  }
+
+  async getLabel(scope: PlacementScope, id: RecordId): Promise<LabelEntry> {
+    const store = this.#labels.get(scopeKey(scope));
+    if (store === undefined || !store.records.has(id)) throw new StorageError('notFound');
+    const entry = this.#labelEntry(store, id);
+    if (entry === null) throw new StorageError('corrupt');
+    return entry;
+  }
+
+  newLabelId(): RecordId {
+    return randomUUID() as RecordId;
+  }
+
+  async putLabel(scope: PlacementScope, id: RecordId, content: unknown): Promise<void> {
+    if (!this.isRecordId(id)) throw new InvalidArgumentError();
+    let text: string | undefined;
+    try {
+      text = JSON.stringify(content);
+    } catch {
+      throw new InvalidArgumentError();
+    }
+    if (typeof text !== 'string') throw new InvalidArgumentError();
+    this.#labelScope(scope).records.set(id, text);
+  }
+
+  async removeLabel(scope: PlacementScope, id: RecordId): Promise<void> {
+    const store = this.#labels.get(scopeKey(scope));
+    store?.records.delete(id);
+    store?.files.delete(id);
+  }
+
+  async writeLabelFile(scope: PlacementScope, id: RecordId, name: string, bytes: Uint8Array): Promise<void> {
+    const fileName = normalizeFileName(name);
+    if (!this.isRecordId(id) || fileName === null || bytes.length > this.#maxFileBytes) throw new InvalidArgumentError();
+    const store = this.#labelScope(scope);
+    let files = store.files.get(id);
+    if (files === undefined) {
+      files = new Map();
+      store.files.set(id, files);
+    }
+    files.set(fileName, bytes.slice());
+  }
+
+  async readLabelFile(scope: PlacementScope, id: RecordId, name: string): Promise<Uint8Array> {
+    const bytes = this.#labels.get(scopeKey(scope))?.files.get(id)?.get(name);
+    if (bytes === undefined) throw new StorageError('notFound');
+    return bytes.slice();
+  }
+
+  async removeLabelInstance(instanceUrl: string): Promise<void> {
+    for (const [key, store] of [...this.#labels]) if (store.instanceUrl === instanceUrl) this.#labels.delete(key);
+  }
+
+  #labelScope(scope: PlacementScope): LabelScopeStore {
+    const key = scopeKey(scope);
+    let store = this.#labels.get(key);
+    if (store === undefined) {
+      store = { instanceUrl: scope.instanceUrl, records: new Map(), files: new Map() };
+      this.#labels.set(key, store);
+    }
+    return store;
+  }
+
+  #labelEntry(store: LabelScopeStore, id: RecordId): LabelEntry | null {
+    let content: unknown;
+    try {
+      content = JSON.parse(store.records.get(id)!);
+    } catch {
+      return null;
+    }
+    const files = [...(store.files.get(id) ?? new Map<string, Uint8Array>())].map(([name, bytes]) => ({ name, size: bytes.length }));
+    return { id, content, files };
   }
 
   // ---- 通知 ----

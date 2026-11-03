@@ -43,6 +43,7 @@
 | `nvr.ts`・`image-decode.ts`・`equirect.ts`・`cube-faces.ts`・`face-merge.ts` | `.nvr` の分解(BE の core `nvr/nvr-archive.ts`・`nvr/layout.ts` を写す)、タイルの復号、正距円筒の組み立て、面の切り出し、戻しと結合(§15.6) |
 | `cloud-version.ts` | 点群の版と、ETag と長さによる覚え(§15.8.3) |
 | `label-repository.ts` | ラベルの記録の読み書きの契約と、保存先の口への当てはめ(§15.8)。置き換えの順を持つ |
+| `ai-ipc.ts` | `ai:*`・`labels:*` の受け口の登録 `registerAiIpc`(§15.9)。`ipc.ts` の `createRegistrar` を使い、形と上限を `shared/ai-api.ts` の検証関数で確かめて `AiService` へ渡す。`registerModel3dIpc` と同じ形にし、`ipc.ts`(50KB の上限に近い)を太らせない |
 
 #### 15.1.2. shared・renderer
 
@@ -108,8 +109,8 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 | ファイル | 関数・型 | 変更 |
 |---|---|---|
 | `main/main.ts` | `start` | 設定の `aiLabel.provider` で推論の口を作り(§15.17.3)、`AiService` を作って配線し、`ai:changed`・`ai:install-progress` を送る。`before-quit` で推論の部品を止める(§15.3.3)。起動の後に、残ったプロセスと作業の置き場の片付けを待たずに始める |
-| `main/ipc.ts` | `IpcHandlers`・`registerIpc`・`Backend` | §15.9 の口。`siteOpen` の成功で取り回し番号とインスタンスとサイトの組を `AiService` へ渡し、`site:close`・ログイン状態の喪失で実行を取り消す。`instancesRemove` でそのインスタンスのラベルを消す |
-| `main/site-session.ts` | | `listImages()`・`readPanorama(image, signal)` を足す(§15.6.1)。署名付き URL を外へ出さない |
+| `main/ipc.ts` | `Backend` | §15.9 の口は `ai/ai-ipc.ts` の `registerAiIpc` が登録する。`Backend` は`siteOpen` の成功で取り回し番号とインスタンスとサイトの組を `AiService` へ渡し、`site:close`・ログイン状態の喪失で実行を取り消す。`instancesRemove` でそのインスタンスのラベルを消す |
+| `main/site-session.ts` | `ApiKind` | `readApi` の種類に `images` を足すだけにする(ファイルが 50KB を超えているため)。画像の一覧の読みと `.nvr` の取得は `pano-source.ts` が `PinSource` の `readApi('images')`・`probe`・`fetchTo`(`{storagePath}`)で行い(§15.6.1)、署名付き URL を外へ出さない |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `aiLabel`(方式・距離・割合・しきい値・段・推論の口の種類。§15.9.3) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | | §15.11 |
 | `shared/result.ts` | `ErrorKind`・理由 | 種別 `inference`(実行を止める)・`skipped`(そのパノラマを飛ばす)と、AI の理由のコード(§15.9.2) |

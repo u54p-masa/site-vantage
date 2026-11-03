@@ -97,7 +97,7 @@ export async function listArchive(archive: string, sevenZip: string, run: RunLik
 // ---- 確かめ ----
 
 /** 外れた項目の箇条(詳細設計 §1.6)。 */
-export type VerifyItem = '外側の exe' | 'site-vantage.exe' | 'app の置き場' | '依存' | 'ELF・Mach-O・リンク' | 'map・d.ts' | '書庫' | '出自の記録' | '試験の口';
+export type VerifyItem = '外側の exe' | 'site-vantage.exe' | 'app の置き場' | '依存' | 'ELF・Mach-O・リンク' | 'map・d.ts' | '書庫' | '出自の記録' | '試験の口' | '推論の部品';
 
 export interface Problem {
   readonly item: VerifyItem;
@@ -131,10 +131,13 @@ function walk(root: string): { readonly rel: string; readonly abs: string; reado
   return out;
 }
 
-/** app の置き場に在るべきファイル。2 つの .wasm は 3D モデルのローダが読む(詳細設計 §14.1.4)。 */
+/** app の置き場に在るべきファイル。renderer の 2 つの .wasm は 3D モデルのローダが、main の 2 つはパノラマの worker が読む(詳細設計 §14.1.4・§15.1.4)。 */
 export const APP_FILES = [
   'package.json',
   'dist/main/main.mjs',
+  'dist/main/pano-worker.mjs',
+  'dist/main/wasm/mozjpeg_dec.wasm',
+  'dist/main/wasm/webp_dec.wasm',
   'dist/preload/preload.cjs',
   'dist/renderer/browser/index.html',
   'dist/renderer/browser/wasm/web-ifc/web-ifc.wasm',
@@ -148,6 +151,8 @@ export const TEST_HOOK_STRINGS = [
   'SITE_VANTAGE_TEST_USER_DATA',
   'SITE_VANTAGE_TEST_NO_ENCRYPTION',
   'SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP',
+  // 推論の部品の置き場と命令(詳細設計 §15.11)。
+  'SITE_VANTAGE_TEST_INFERENCE',
   'memoryBudget',
   'tokenStats',
   'ipcLog',
@@ -159,7 +164,10 @@ export const TEST_HOOK_STRINGS = [
   'memory-storage',
 ] as const;
 
-/** 展開済みフォルダの確かめ(site-vantage.exe・app の置き場・依存の不在・混入・出自の記録・試験の口)。 */
+/** 推論の部品の Python とモデルの重み(配布物に入れない。要件 REQ-159・詳細設計 §15.1.3)。 */
+export const INFERENCE_FILE_RE = /(^|\/)sv_inference(\/|$)|\.(py|pyc|pyd|safetensors|gguf|pt|pth|ckpt|onnx)$/i;
+
+/** 展開済みフォルダの確かめ(site-vantage.exe・app の置き場・依存の不在・混入・出自の記録・試験の口・推論の部品)。 */
 export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Problem[]> {
   const problems: Problem[] = [];
   const add = (item: VerifyItem, detail: string): void => void problems.push({ item, detail });
@@ -190,6 +198,9 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
       if (kind !== null) add('ELF・Mach-O・リンク', `${e.rel} は ${kind === 'elf' ? 'ELF' : 'Mach-O'} です`);
     }
   }
+
+  // 推論の部品: Python のパッケージとモデルの重みが無い。
+  for (const e of entries) if (e.kind !== 'dir' && INFERENCE_FILE_RE.test(e.rel)) add('推論の部品', `${e.rel} は配布物に入れません`);
 
   // map・d.ts: resources/ の下に無い。
   for (const e of entries) {

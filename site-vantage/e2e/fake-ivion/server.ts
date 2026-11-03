@@ -8,6 +8,7 @@ import { createServer as createTlsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { PanoPose } from './ai-pano.ts';
 import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
 import { POI_ICONS, POI_MARK_PLACEHOLDER, solidPng } from './poi.ts';
@@ -181,6 +182,8 @@ interface ImageDef {
   bytes: Buffer;
   /** replaceImage で進む。本文の種。 */
   generation: number;
+  /** 画像の一覧の行に足す位置と向き(SiteDef の panoramas のものだけ)。 */
+  readonly pose?: PanoPose;
 }
 
 /** 試験の判定用のパノラマ写真の情報。 */
@@ -587,13 +590,14 @@ export class FakeIvion {
     return image;
   }
 
-  /** 表示できるデータセットごとに 2 枚(20〜60 KB の決まった本文)。 */
+  /** 表示できるデータセットごとに 2 枚(20〜60 KB の決まった本文)。SiteDef の panoramas があるサイトはその写真だけ。 */
   #imagesOf(state: InstanceState): Map<number, ImageDef[]> {
     if (state.images === null) {
       state.images = new Map();
       for (const site of state.sites) {
         const list: ImageDef[] = [];
-        for (const d of site.datasets) {
+        for (const p of site.panoramas ?? []) list.push({ id: state.nextImageId++, datasetKey: p.datasetKey, number: p.number, bytes: p.bytes, generation: 0, pose: p.pose });
+        if (site.panoramas === undefined) for (const d of site.datasets) {
           for (const number of [1, 2]) list.push({ id: state.nextImageId++, datasetKey: d.key, number, bytes: imageBytes(`${d.key}:${number}:0`), generation: 0 });
         }
         state.images.set(site.id, list);
@@ -1056,7 +1060,7 @@ export class FakeIvion {
       const site = route.site;
       const rows = (this.#imagesOf(state).get(site.id) ?? []).map((image) => {
         const info = this.#imageInfo(state, site, image);
-        return { id: info.id, dataset_id: info.datasetId, storage_file_path: info.storagePath, file_path: `${image.number}.nvr`, hidden: false };
+        return { id: info.id, dataset_id: info.datasetId, storage_file_path: info.storagePath, file_path: `${image.number}.nvr`, hidden: false, ...image.pose };
       });
       this.#json(res, record, 200, rows, action);
       return;
@@ -1112,7 +1116,8 @@ export class FakeIvion {
           this.#send(res, record, 404, 'application/xml', '<Error><Code>NoSuchKey</Code></Error>');
           return;
         }
-        if (!head) {
+        // Range つきの GET(AI のラベル付けの点群の版。詳細設計 §15.8.3)は S3 と同じく 206 で返す。
+        if (!head && req.headers.range === undefined) {
           if (state.etagEnabled) res.setHeader('ETag', this.#etag(state, datasetKey, etagFile, Buffer.byteLength(JSON.stringify(metadata), 'utf8')));
           this.#json(res, record, 200, metadata, action);
           return;

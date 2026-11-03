@@ -1,0 +1,17 @@
+#!/bin/bash
+# 残った推論の部品(利用者 sv の `sv_inference serve`)と、版の環境の llama/ の下の llama-server を止める
+# (詳細設計 §15.4 の残りの片付け)。止まらなければ 3 秒後に KILL する。引数は取らない。
+set -uo pipefail
+patterns=('sv_inference serve' '/home/sv/inference/versions/[^/]+/llama/llama-server')
+for sig in TERM KILL; do
+  found=0
+  for pat in "${patterns[@]}"; do
+    if pgrep -u sv -f "$pat" >/dev/null; then
+      found=1
+      pkill "-$sig" -u sv -f "$pat" || true
+    fi
+  done
+  (( found )) || exit 0
+  sleep 3
+done
+exit 0

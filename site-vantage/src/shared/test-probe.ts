@@ -181,8 +181,69 @@ export interface Model3dRendererProbe {
   project(point: ProbePoint): ProbePixel | null;
 }
 
-/** 3D モデルの口は 3D モデルの部品を配線したときだけ足す。 */
-export interface RendererProbe extends Partial<Model3dRendererProbe> {
+// ---- AI のラベル付けの口(詳細設計 §15.11)。renderer の 3 つはメインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_AI_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.aiRun?.() ?? null';
+export const RENDERER_FRAME_TIMES_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.frameTimes?.() ?? null';
+export const RENDERER_AI_WORK_FILES_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.aiWorkFiles?.() ?? null';
+
+/** 1 回の実行の状態(AiRun の値。実行がまだ無ければ口は null を返す)。 */
+export interface AiRunProbe {
+  /** 実行の状態(節の状態の名前。preparing・running・merging・saving・done・failed・cancelled など)。 */
+  readonly state: string;
+  /** 済んだ枚数(飛ばしたものを含む)と全数。 */
+  readonly done: number;
+  readonly total: number;
+  /** 理由のコード → 飛ばした枚数。 */
+  readonly skipped: Readonly<Record<string, number>>;
+  /** 距離を縮めた枚数。 */
+  readonly shrunk: number;
+  /** 候補の点の数。 */
+  readonly candidates: number;
+  /** 結果の点数と点の指し(符号化した points.svl)の SHA-256。結果の前は null。 */
+  readonly pointCount: number | null;
+  readonly pointsSha256: string | null;
+  /** ラベルの worker が持ったバイト数の最大。 */
+  readonly workerBytesMax: number;
+}
+
+/** ai-work/ の下のファイルの数と合計の大きさ。 */
+export interface AiWorkFilesProbe {
+  readonly files: number;
+  readonly bytes: number;
+}
+
+/** renderer の AI の口(AI の部品を配線したときだけ足す)。 */
+export interface AiRendererProbe {
+  /** 実行がまだ無ければ null。 */
+  aiRun(): AiRunProbe | null;
+  /** 3D 表示のフレームの時間(ms)の列(要件 AC-341 の 95 パーセンタイル)。3D 表示ができる前は null。 */
+  frameTimes(): number[] | null;
+  /** OPFS を読むので Promise。読めなければ null。 */
+  aiWorkFiles(): Promise<AiWorkFilesProbe | null>;
+}
+
+/** メインの ai() の値(詳細設計 §15.11)。鍵は持たない。ポートと pid は外からの拒否と強制終了の試験のために返す。 */
+export interface AiProbe {
+  /** 推論の口の種類。 */
+  readonly provider: string;
+  /** 推論の部品の状態(local は InferenceState、他は推論の口の状態)。 */
+  readonly state: string;
+  readonly form: 'native' | 'wsl' | null;
+  readonly tier: number | null;
+  readonly pid: number | null;
+  readonly port: number | null;
+  readonly failure: string | null;
+  /** 要求のパス(/v1/health など)→ main が送った回数。 */
+  readonly requests: Readonly<Record<string, number>>;
+  /** 状態のコード('401' など)→ main が受けた署名の無い応答の数。 */
+  readonly rejections: Readonly<Record<string, number>>;
+  /** 進行中の導入の操作と段。 */
+  readonly job: { readonly op: string; readonly stage: string } | null;
+}
+
+/** 3D モデルの口と AI の口は、その部品を配線したときだけ足す。 */
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */
@@ -333,4 +394,39 @@ export function parseVolumeProbe(value: unknown): VolumeProbe | null {
     result = { fill: r['fill'] as number, cut: r['cut'] as number, area: r['area'] as number, maxHeight: r['maxHeight'] as number, points: r['points'] as number, excluded: r['excluded'] as number, filledRatio: r['filledRatio'] as number };
   }
   return { state: v['state'] as VolumeProbeState, vertices: v['vertices'], result, failure: v['failure'] as string | null, vertex: v['vertex'] as number | null };
+}
+
+const isCountMap = (v: unknown): v is Record<string, number> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isCount);
+
+/** aiRun の戻りを確かめる。形が合わなければ null。 */
+export function parseAiRunProbe(value: unknown): AiRunProbe | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v['state'] !== 'string' || !isCount(v['done']) || !isCount(v['total']) || !isCountMap(v['skipped'])) return null;
+  if (!isCount(v['shrunk']) || !isCount(v['candidates']) || !isCountOrNull(v['pointCount']) || !isCount(v['workerBytesMax'])) return null;
+  const sha = v['pointsSha256'];
+  if (sha !== null && (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha))) return null;
+  return {
+    state: v['state'],
+    done: v['done'],
+    total: v['total'],
+    skipped: { ...v['skipped'] },
+    shrunk: v['shrunk'],
+    candidates: v['candidates'],
+    pointCount: v['pointCount'],
+    pointsSha256: sha,
+    workerBytesMax: v['workerBytesMax'],
+  };
+}
+
+/** frameTimes の戻りを確かめる。数の配列でなければ null。 */
+export function parseFrameTimes(value: unknown): number[] | null {
+  return Array.isArray(value) && value.every(isCount) ? [...(value as number[])] : null;
+}
+
+/** aiWorkFiles の戻りを確かめる。形が合わなければ null。 */
+export function parseAiWorkFiles(value: unknown): AiWorkFilesProbe | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  return isCount(v['files']) && isCount(v['bytes']) ? { files: v['files'], bytes: v['bytes'] } : null;
 }

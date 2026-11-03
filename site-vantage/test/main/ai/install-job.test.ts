@@ -1,0 +1,683 @@
+// install-job.ts(詳細設計 §15.5.1・§15.5.3・§15.5.4、機能設計 §14.2.5)。導入先は一時フォルダ、子は偽の spawn。
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AiInstallProgress } from '../../../src/shared/ai-api.ts';
+import type { CheckResult } from '../../../src/main/ai/install-check.ts';
+import { CHILD_LINE_MAX, InstallJobs, type InstallJobDeps, createLocalAdmin, hfRepoCacheDir, parseChildLine, selectPackageWith } from '../../../src/main/ai/install-job.ts';
+import { type InstallRecord, type JobRecord, readJobRecord } from '../../../src/main/ai/inference-record.ts';
+import { WSL_DISTRO } from '../../../src/main/ai/inference-paths.ts';
+import { useTmp } from '../helpers.ts';
+import { type ChildScript, type SpawnCall, fakeSpawn, jsonLine } from './fake-spawn.ts';
+import { MODEL_IDS, installedModel, manifestJson, recordValue } from './install-fixtures.ts';
+
+const tmp = useTmp();
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const hex = (s: string): string => createHash('sha256').update(s).digest('hex');
+const SYS = 'C:\\Windows\\System32';
+const sys = (name: string): string => join(SYS, name);
+const PKG: Record<string, string> = { 'pyproject.toml': 'p', 'requirements-win.lock': 'r', 'src/sv_inference/__main__.py': 'm', 'wsl/setup-root.sh': 'sr', 'wsl/setup-user.sh': 'su' };
+const MARK = 'MARK-7f3a';
+const TOKEN = `hf_${MARK}token`;
+const LLAMA_WSL_URL = 'https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-ubuntu-cuda-x64.tar.gz';
+
+/** 配布物の manifest(SAM・Qwen 2B・4B、段 1・2)。 */
+function pkgManifest(version: string, files: Record<string, string> = PKG): Record<string, unknown> {
+  const base = manifestJson();
+  const llama = base['llama'] as { native: Record<string, unknown> };
+  return manifestJson({
+    version,
+    files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, hex(v)])),
+    models: (base['models'] as unknown[]).slice(0, 3),
+    tiers: (base['tiers'] as unknown[]).slice(0, 2),
+    llama: { native: { ...llama.native, sha256: hex('llama-bin') }, wsl: { tag: 'b12063', url: LLAMA_WSL_URL, sha256: hex('llama-wsl') } },
+    wslImage: { url: 'https://cloud-images.ubuntu.com/wsl/image.tar.gz', sha256: hex('wsl-image') },
+  });
+}
+
+const subOf = (call: SpawnCall): string[] | null => {
+  const i = call.args.indexOf('sv_inference');
+  return i < 0 ? null : call.args.slice(i + 1);
+};
+const argAfter = (call: SpawnCall, flag: string): string => call.args[call.args.indexOf(flag) + 1]!;
+const SAMPLE = { event: 'result', precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 };
+
+interface Options {
+  readonly version?: string;
+  readonly record?: InstallRecord;
+  /** tar が置く中身(manifest.json を除く)。 */
+  readonly extracted?: Record<string, string>;
+  readonly consent?: readonly string[] | null;
+  readonly check?: CheckResult;
+  readonly on?: (call: SpawnCall, h: Harness) => ChildScript | undefined;
+  readonly deps?: Partial<InstallJobDeps>;
+}
+
+interface Harness {
+  readonly jobs: InstallJobs;
+  readonly root: string;
+  readonly pkg: string;
+  readonly progress: AiInstallProgress[];
+  readonly calls: SpawnCall[];
+  readonly log: string[];
+  readonly running: () => number[];
+  stages(): string[];
+}
+
+function harness(o: Options = {}): Harness {
+  const base = tmp();
+  const root = join(base, 'inference');
+  const version = o.version ?? '1.2.3';
+  const pkgDir = join(base, 'dl a&b');
+  mkdirSync(pkgDir, { recursive: true });
+  const pkg = join(pkgDir, `site-vantage-inference-${version}.zip`);
+  writeFileSync(pkg, 'zip');
+  if (o.record !== undefined) {
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, 'install.json'), JSON.stringify(o.record));
+  }
+  const log: string[] = [];
+  const progress: AiInstallProgress[] = [];
+  let h: Harness;
+  const fake = fakeSpawn((call) => {
+    log.push(`spawn ${basename(call.command)} ${call.args.join(' ')}`);
+    const over = o.on?.(call, h);
+    if (over !== undefined) return over;
+    const name = basename(call.command);
+    if (name === 'tar.exe') {
+      const dest = argAfter(call, '-C');
+      if (basename(dest) === 'llama') return {};
+      return {
+        effect: () => {
+          const files = o.extracted ?? PKG;
+          for (const [k, v] of Object.entries(files)) {
+            mkdirSync(dirname(join(dest, k)), { recursive: true });
+            writeFileSync(join(dest, k), v);
+          }
+          writeFileSync(join(dest, 'manifest.json'), JSON.stringify(pkgManifest(version)));
+        },
+      };
+    }
+    if (name === 'curl.exe') {
+      const url = call.args.at(-1)!;
+      return { effect: () => writeFileSync(argAfter(call, '--output'), url.includes('llama') ? 'llama-bin' : 'wsl-image') };
+    }
+    if (name === 'taskkill.exe') return { effect: () => fake.kill(Number(call.args.at(-1))) };
+    const sub = subOf(call);
+    if (sub !== null) {
+      if (sub[0] === 'verify' && sub[1] === 'sample') return { stdout: [jsonLine(SAMPLE)] };
+      if (sub[0] === 'fetch') return { stdout: [jsonLine({ event: 'progress', done: 1, total: 1 }), jsonLine({ event: 'result' })] };
+      return {};
+    }
+    if (name === 'wsl.exe' && call.args.includes('nvidia-smi')) return { stdout: ['GPU 0: RTX 2060 (UUID: GPU-1)\n'] };
+    return {};
+  });
+  const jobs = createLocalAdmin({
+    root,
+    tokens: { get: () => TOKEN, set: () => undefined, clear: () => undefined, saved: true },
+    spawn: fake.spawn,
+    selectPackage: async () => pkg,
+    stopInference: async () => void log.push('stop'),
+    check: async () => o.check ?? { ok: true, rows: [{ item: 'os', ok: true }], requiredDiskBytes: 1 },
+    platform: 'win32',
+    system32: SYS,
+    env: { PATH: 'C:\\bin', SystemRoot: 'C:\\Windows', HF_TOKEN: TOKEN, SECRET: MARK },
+    now: () => new Date('2026-11-03T01:02:03.000Z'),
+    rm: (p) => {
+      log.push(`rm ${p}`);
+      rmSyncDefault(p);
+    },
+    ...o.deps,
+  });
+  const consent = o.consent === undefined ? [MODEL_IDS.sam, MODEL_IDS.q2, MODEL_IDS.q4] : o.consent;
+  jobs.onProgress((p) => {
+    progress.push(p);
+    if (p.stage === 'consent' && consent !== null) queueMicrotask(() => void jobs.consent(consent.filter((id) => p.models!.some((m) => m.id === id)), true));
+  });
+  h = {
+    jobs,
+    root,
+    pkg,
+    progress,
+    calls: fake.calls,
+    log,
+    running: fake.running,
+    stages: () => progress.map((p) => p.stage).filter((s, i, a) => i === 0 || a[i - 1] !== s),
+  };
+  return h;
+}
+
+const rmSyncDefault = (p: string): void => rmSync(p, { recursive: true, force: true });
+
+const readJson = (p: string): unknown => JSON.parse(readFileSync(p, 'utf8'));
+const recordOf = (h: Harness): InstallRecord => readJson(join(h.root, 'install.json')) as InstallRecord;
+const isSidecar = (sub: string) => (c: SpawnCall) => subOf(c)?.[0] === sub;
+const failureOf = (h: Harness) => h.progress.find((p) => p.failure !== undefined)?.failure;
+
+describe('導入', () => {
+  it('UT-1669 段の順に進み、最後に記録を書く', async () => {
+    const h = harness({
+      consent: [MODEL_IDS.sam, MODEL_IDS.q2],
+      on: (call) => {
+        if (subOf(call)?.[1] === 'sample') expect(existsSync(join(h.root, 'install.json'))).toBe(false);
+        return undefined;
+      },
+    });
+    await h.jobs.install('install');
+    expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'selectModels', 'consent', 'fetch', 'verifySample', 'record']);
+    expect(recordOf(h)).toMatchObject({ version: 1, current: { version: '1.2.3', form: 'native', apiVersion: 1 }, previous: null, distro: null });
+    expect(existsSync(join(h.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(h.root, 'versions', '1.2.3', '.incomplete'))).toBe(false);
+    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null });
+    // 段 1(Qwen 2B)だけを確かめ、記録に残す。
+    expect(recordOf(h).verification['1.2.3']!.tiers).toEqual({ '1': { precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 } });
+  });
+
+  it('UT-1664 job.json の created は作る前に書き足す', async () => {
+    const seen: { kind: string; job: JobRecord }[] = [];
+    const h = harness({
+      on: (call, hh) => {
+        const job = readJobRecord(hh.root);
+        if (job.state !== 'ok') return undefined;
+        if (basename(call.command) === 'tar.exe' && !call.args.at(-1)!.endsWith('llama')) seen.push({ kind: 'version', job: job.job });
+        if (subOf(call)?.[0] === 'fetch') seen.push({ kind: argAfter(call, '--repo'), job: job.job });
+        return undefined;
+      },
+    });
+    await h.jobs.install('install');
+    expect(seen.map((s) => s.kind)).toEqual(['version', 'facebook/sam3.1', 'Qwen/Qwen3-VL-2B-Instruct-GGUF', 'Qwen/Qwen3-VL-4B-Instruct-GGUF']);
+    expect(seen[0]!.job).toMatchObject({ op: 'install', version: '1.2.3', form: 'native', startedAt: '2026-11-03T01:02:03.000Z' });
+    expect(seen[0]!.job.created).toEqual([{ kind: 'version', version: '1.2.3' }]);
+    expect(seen[1]!.job.created).toContainEqual({ kind: 'model', id: MODEL_IDS.sam, repo: 'facebook/sam3.1' });
+    expect(seen[3]!.job.created).toContainEqual({ kind: 'model', id: MODEL_IDS.q4, repo: 'Qwen/Qwen3-VL-4B-Instruct-GGUF' });
+  });
+
+  it('UT-1667 展開の後のハッシュは余分・欠け・不一致を 1 つでも見つけたら packageHash', async () => {
+    const variants: [string, Record<string, string>][] = [
+      ['b', { ...PKG, 'extra.txt': 'x' }],
+      ['c', Object.fromEntries(Object.entries(PKG).slice(1))],
+      ['d', { ...PKG, 'pyproject.toml': 'P' }],
+    ];
+    for (const [name, extracted] of variants) {
+      const h = harness({ extracted });
+      await expect(h.jobs.install('install'), name).rejects.toMatchObject({ kind: 'inference', reason: 'packageHash' });
+      expect(h.stages(), name).not.toContain('check');
+      expect(existsSync(join(h.root, 'install.json')), name).toBe(false);
+    }
+    const a = harness();
+    await a.jobs.install('install');
+    expect(a.stages()).toContain('check');
+  });
+
+  it('UT-1668 展開は System32 の tar.exe に決まった引数で行う', async () => {
+    const h = harness();
+    await h.jobs.install('install');
+    const tar = h.calls.find((c) => basename(c.command) === 'tar.exe')!;
+    expect(h.pkg).toMatch(/ a&b/);
+    expect(tar.command).toBe(sys('tar.exe'));
+    expect(tar.args).toEqual(['-x', '-f', h.pkg, '-C', join(h.root, 'versions', '1.2.3')]);
+    expect(tar.options.shell).toBe(false);
+  });
+
+  it('UT-1670 env の段は uv venv と uv pip sync を決まった引数で流す', async () => {
+    const h = harness();
+    await h.jobs.install('install');
+    const dir = join(h.root, 'versions', '1.2.3');
+    const uv = h.calls.filter((c) => c.command === 'uv');
+    expect(uv.map((c) => c.args)).toEqual([
+      ['venv', '--python', '3.12', '--cache-dir', join(h.root, 'uv-cache'), join(dir, '.venv')],
+      ['pip', 'sync', 'requirements-win.lock', '--python', join(dir, '.venv', 'Scripts', 'python.exe'), '--cache-dir', join(h.root, 'uv-cache')],
+    ]);
+    expect(uv.every((c) => c.options.cwd === dir && c.options.shell === false)).toBe(true);
+    // llama.native を curl.exe で取り、llama/ へ展開する。
+    expect(h.calls.find((c) => basename(c.command) === 'curl.exe')!.command).toBe(sys('curl.exe'));
+    expect(h.calls.some((c) => basename(c.command) === 'tar.exe' && argAfter(c, '-C') === join(dir, 'llama'))).toBe(true);
+  });
+
+  it('UT-1681 同意したモデルだけを取り、同意の日時を記録に残す', async () => {
+    const h = harness({ consent: [MODEL_IDS.sam, MODEL_IDS.q2] });
+    await h.jobs.install('install');
+    expect(h.progress.find((p) => p.stage === 'consent')!.models!.map((m) => m.id)).toEqual([MODEL_IDS.sam, MODEL_IDS.q2, MODEL_IDS.q4]);
+    expect(h.calls.filter(isSidecar('fetch'))).toHaveLength(2);
+    const models = recordOf(h).models;
+    expect(Object.keys(models)).toEqual([MODEL_IDS.sam, MODEL_IDS.q2]);
+    for (const m of Object.values(models)) {
+      expect(m).toEqual({ revision: expect.stringMatching(/^[0-9a-f]{40}$/), licenseName: expect.any(String), licenseUrl: expect.stringMatching(/^https:\/\//), consentAt: '2026-11-03T01:02:03.000Z' });
+    }
+  });
+
+  it('UT-1680 fetch.py へ token を標準入力の 1 行目で渡して閉じ、403 は gated で止める', async () => {
+    const a = harness({ consent: [MODEL_IDS.sam, MODEL_IDS.q2] });
+    await a.jobs.install('install');
+    const fetches = a.calls.filter(isSidecar('fetch'));
+    expect(fetches.map((c) => subOf(c))).toEqual([
+      ['fetch', '--repo', 'facebook/sam3.1', '--revision', '1'.repeat(40)],
+      ['fetch', '--repo', 'Qwen/Qwen3-VL-2B-Instruct-GGUF', '--revision', '2'.repeat(40), '--include', 'Qwen3VL-2B-Instruct-Q8_0.gguf', '--include', 'mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf'],
+    ]);
+    for (const c of fetches) {
+      expect(c.args.join(' ')).not.toContain(MARK);
+      expect(c.stdin).toBe(`${TOKEN}\n`);
+      expect(c.stdinEnded).toBe(true);
+      expect(c.options.env['HF_TOKEN']).toBeUndefined();
+      expect(JSON.stringify(c.options.env)).not.toContain(MARK);
+      expect(c.options.env['HF_HOME']).toBe(join(a.root, 'models'));
+    }
+    const b = harness({ consent: [MODEL_IDS.sam, MODEL_IDS.q2], on: (c) => (subOf(c)?.[0] === 'fetch' && argAfter(c, '--repo') === 'facebook/sam3.1' ? { stdout: [jsonLine({ event: 'error', kind: 'gated' })], code: 3 } : undefined) });
+    await expect(b.jobs.install('install')).rejects.toMatchObject({ reason: 'gated' });
+    expect(b.calls.filter(isSidecar('fetch'))).toHaveLength(1);
+    expect(failureOf(b)).toBe('gated');
+    expect(existsSync(join(b.root, 'install.json'))).toBe(false);
+  });
+
+  it('UT-1679 子の進みは 4 KiB までの JSON の行だけを読み、画面へは種別だけを渡す', async () => {
+    const pad = (done: number, size: number): string => {
+      const head = JSON.stringify({ event: 'progress', done, total: 3, pad: '' });
+      return `${JSON.stringify({ event: 'progress', done, total: 3, pad: 'x'.repeat(size - head.length) })}\n`;
+    };
+    expect(Buffer.byteLength(pad(2, CHILD_LINE_MAX))).toBe(CHILD_LINE_MAX + 1);
+    const h = harness({
+      consent: [MODEL_IDS.sam],
+      on: (c) =>
+        subOf(c)?.[0] === 'fetch'
+          ? {
+              stdout: [jsonLine({ event: 'progress', done: 1, total: 3 }), pad(2, CHILD_LINE_MAX), pad(3, CHILD_LINE_MAX + 1), `not json ${MARK}\n`, jsonLine({ event: 'error', kind: 'gated', path: `C:\\Users\\${MARK}\\x`, detail: MARK })],
+              stderr: `Traceback ${MARK} ${c.command}`,
+              code: 1,
+            }
+          : undefined,
+    });
+    await expect(h.jobs.install('install')).rejects.toMatchObject({ reason: 'gated' });
+    const fetchProgress = h.progress.filter((p) => p.stage === 'fetch' && p.total === 3).map((p) => p.done);
+    expect(fetchProgress).toEqual([1, 2]);
+    const text = JSON.stringify(h.progress);
+    expect(text).not.toContain(MARK);
+    expect(text).not.toContain(h.root);
+    expect(failureOf(h)).toBe('gated');
+  });
+});
+
+describe('WSL2 と更新・戻し・取り除き', () => {
+  const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+
+  it('UT-1671 verifyEnv に通らなければ askWsl で時間切れなしに待ち、continueWsl で WSL2 の段へ進む', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const a = harness({ on: failEnv });
+    const done = a.jobs.install('install');
+    await vi.waitFor(() => expect(a.jobs.info().job?.stage).toBe('askWsl'), { interval: 1 });
+    vi.advanceTimersByTime(24 * 3600 * 1000);
+    await Promise.resolve();
+    expect(a.jobs.info().job?.stage).toBe('askWsl');
+    await a.jobs.install('continueWsl');
+    await done;
+    const stages = a.stages();
+    expect(stages.slice(stages.indexOf('askWsl'))).toEqual(['askWsl', 'wslImage', 'wslImport', 'wslSetup', 'verifyEnv', 'selectModels', 'consent', 'fetch', 'verifySample', 'record']);
+    expect(recordOf(a)).toMatchObject({ current: { form: 'wsl' }, distro: WSL_DISTRO });
+    vi.useRealTimers();
+
+    const b = harness({ on: failEnv });
+    const p = b.jobs.install('install');
+    await vi.waitFor(() => expect(b.jobs.info().job?.stage).toBe('askWsl'));
+    await b.jobs.cancelInstall();
+    await expect(p).rejects.toMatchObject({ kind: 'aborted', reason: 'cancelled' });
+    expect(b.stages().slice(-2)).toEqual(['cleanup', 'askWsl']);
+    expect(existsSync(join(b.root, 'install.json'))).toBe(false);
+    expect(existsSync(join(b.root, 'versions', '1.2.3'))).toBe(false);
+    expect(existsSync(join(b.root, 'job.json'))).toBe(false);
+  });
+
+  it('UT-1672 WSL2 のディストリビューションは決まった引数で作り、イメージのハッシュを確かめる', async () => {
+    const answer = (h: { jobs: InstallJobs }) => vi.waitFor(() => expect(h.jobs.info().job?.stage).toBe('askWsl')).then(() => h.jobs.install('continueWsl'));
+    const a = harness({ on: failEnv });
+    const pa = a.jobs.install('install');
+    await answer(a);
+    await pa;
+    const dir = join(a.root, 'versions', '1.2.3');
+    const wslCalls = a.calls.filter((c) => (basename(c.command) === 'wsl.exe' && subOf(c) === null) || (basename(c.command) === 'curl.exe' && !c.args.at(-1)!.includes('llama')));
+    expect(wslCalls.map((c) => [basename(c.command), ...c.args])).toEqual([
+      ['wsl.exe', '--status'],
+      ['curl.exe', '--fail', '--location', '--silent', '--show-error', '--proto', '=https', '--output', join(a.root, 'downloads', 'wsl-image.tar.gz'), 'https://cloud-images.ubuntu.com/wsl/image.tar.gz'],
+      ['wsl.exe', '--import', WSL_DISTRO, join(a.root, 'wsl'), join(a.root, 'downloads', 'wsl-image.tar.gz'), '--version', '2'],
+      ['wsl.exe', '-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', join(dir, 'wsl', 'setup-root.sh'), '1.2.3', dir],
+      ['wsl.exe', '-d', WSL_DISTRO, '-u', 'sv', '--cd', '/home/sv', '--exec', '/bin/bash', join(dir, 'wsl', 'setup-user.sh'), '1.2.3', dir, LLAMA_WSL_URL, hex('llama-wsl')],
+      ['wsl.exe', '-d', WSL_DISTRO, '--exec', 'nvidia-smi', '-L'],
+    ]);
+    expect(wslCalls.every((c) => c.options.shell === false && (basename(c.command) !== 'wsl.exe' || c.options.env['WSL_UTF8'] === '1'))).toBe(true);
+    // WSL2 の形の確かめと取得は wsl.exe 経由。
+    expect(a.calls.filter(isSidecar('fetch')).every((c) => basename(c.command) === 'wsl.exe')).toBe(true);
+
+    const b = harness({ on: (c) => (basename(c.command) === 'curl.exe' && !c.args.at(-1)!.includes('llama') ? { effect: () => writeFileSync(argAfter(c, '--output'), 'tampered') } : failEnv(c)) });
+    const pb = b.jobs.install('install');
+    await answer(b);
+    await expect(pb).rejects.toMatchObject({ reason: 'envFailed' });
+    expect(b.calls.some((c) => c.args.includes('--import'))).toBe(false);
+  });
+
+  it('UT-1673 更新は新しい版を別に作り、足りないモデルだけを取り、記録の今と前を書き換える', async () => {
+    const h = harness({ version: '1.3.0', record: recordValue(['sam', 'q2']) });
+    const old = join(h.root, 'versions', '1.2.3');
+    mkdirSync(old, { recursive: true });
+    writeFileSync(join(old, 'keep.txt'), 'old');
+    const mtime = statSync(join(old, 'keep.txt')).mtimeMs;
+    await h.jobs.install('update');
+    expect(h.progress.find((p) => p.stage === 'consent')!.models!.map((m) => m.id)).toEqual([MODEL_IDS.q4]);
+    expect(h.calls.filter(isSidecar('fetch')).map((c) => argAfter(c, '--repo'))).toEqual(['Qwen/Qwen3-VL-4B-Instruct-GGUF']);
+    expect(readFileSync(join(old, 'keep.txt'), 'utf8')).toBe('old');
+    expect(statSync(join(old, 'keep.txt')).mtimeMs).toBe(mtime);
+    const r = recordOf(h);
+    expect(r.current.version).toBe('1.3.0');
+    expect(r.previous?.version).toBe('1.2.3');
+    expect(Object.keys(r.models).sort()).toEqual([MODEL_IDS.q2, MODEL_IDS.q4, MODEL_IDS.sam].sort());
+    expect(r.models[MODEL_IDS.sam]).toEqual(installedModel('sam'));
+  });
+
+  it('UT-1674 途中の段で失敗したら記録を書かず、未完の片付けを流す', async () => {
+    const fails: [string, string, (c: SpawnCall) => ChildScript | undefined, CheckResult?][] = [
+      ['extract', 'packageHash', (c) => (basename(c.command) === 'tar.exe' ? { code: 2 } : undefined)],
+      ['check', 'noGpu', () => undefined, { ok: false, rows: [{ item: 'gpu', ok: false, reason: 'noGpu' }], requiredDiskBytes: 1 }],
+      ['env', 'envFailed', (c) => (c.command === 'uv' ? { code: 1 } : undefined)],
+      ['fetch', 'fetchFailed', (c) => (subOf(c)?.[0] === 'fetch' ? { code: 1 } : undefined)],
+      ['verifySample', 'verifyFailed', (c) => (subOf(c)?.[1] === 'sample' ? { code: 1 } : undefined)],
+    ];
+    for (const op of ['install', 'update'] as const) {
+      for (const [stage, reason, on, check] of fails) {
+        const before = recordValue(['sam']);
+        const h = harness({ version: '1.3.0', on, ...(check === undefined ? {} : { check }), ...(op === 'update' ? { record: before } : {}) });
+        await expect(h.jobs.install(op), `${op} ${stage}`).rejects.toMatchObject({ kind: 'inference', reason });
+        if (op === 'install') expect(existsSync(join(h.root, 'install.json'))).toBe(false);
+        else expect(recordOf(h)).toEqual(before);
+        expect(existsSync(join(h.root, 'versions', '1.3.0')), `${op} ${stage}`).toBe(false);
+        expect(existsSync(join(h.root, 'job.json'))).toBe(false);
+        expect(failureOf(h)).toBe(reason);
+        expect(h.progress.at(-1)).toMatchObject({ stage, failure: reason });
+      }
+    }
+  });
+
+  it('UT-1675 戻しは今と前を入れ替え、verifyEnv に通らなければ入れ替えを戻す', async () => {
+    const before = recordValue(['sam'], { current: { version: '1.3.0', form: 'native', apiVersion: 1 }, previous: { version: '1.2.3', form: 'native', apiVersion: 1 } });
+    const a = harness({ record: before });
+    await a.jobs.install('rollback');
+    expect(recordOf(a)).toMatchObject({ current: { version: '1.2.3' }, previous: { version: '1.3.0' } });
+    expect(a.calls.filter(isSidecar('verify'))[0]!.command).toBe(join(a.root, 'versions', '1.2.3', '.venv', 'Scripts', 'python.exe'));
+
+    const b = harness({ record: before, on: (c) => (subOf(c)?.[1] === 'env' ? { code: 1 } : undefined) });
+    await expect(b.jobs.install('rollback')).rejects.toMatchObject({ reason: 'verifyFailed' });
+    expect(recordOf(b)).toEqual(before);
+    expect(b.jobs.info().version).toBe('1.3.0');
+  });
+
+  it('UT-1676 取り除きは推論の部品を止めてから記録を先に消し、ラベルと token を残す', async () => {
+    const user = tmp();
+    writeFileSync(join(user, 'hf-token.json'), '{"version":1,"token":"x"}');
+    mkdirSync(join(user, 'labels'));
+    writeFileSync(join(user, 'labels', 'a.json'), '{}');
+    const h = harness({
+      record: recordValue(['sam'], { current: { version: '1.2.3', form: 'wsl', apiVersion: 1 }, distro: WSL_DISTRO }),
+      deps: {},
+      on: (c) => (c.args.includes('--unregister') ? { effect: () => void h.log.push('job.json at unregister: ' + String(existsSync(join(h.root, 'job.json')))) } : undefined),
+    });
+    mkdirSync(join(h.root, 'versions', '1.2.3'), { recursive: true });
+    mkdirSync(join(h.root, 'models', 'hub'), { recursive: true });
+    mkdirSync(join(h.root, 'wsl'), { recursive: true });
+    await h.jobs.install('remove');
+    const steps = h.log.filter((l) => l === 'stop' || l.startsWith('rm ') || l.includes('--unregister') || l.startsWith('job.json'));
+    expect(steps).toEqual([
+      'stop',
+      `rm ${join(h.root, 'install.json')}`,
+      `rm ${join(h.root, 'versions')}`,
+      `rm ${join(h.root, 'models')}`,
+      `rm ${join(h.root, 'downloads')}`,
+      `spawn wsl.exe --unregister ${WSL_DISTRO}`,
+      'job.json at unregister: true',
+      `rm ${join(h.root, 'wsl')}`,
+      `rm ${join(h.root, 'job.json')}`,
+    ]);
+    expect(h.progress.some((p) => p.stage === 'cleanup')).toBe(true);
+    expect(existsSync(join(h.root, 'install.json'))).toBe(false);
+    expect(existsSync(join(h.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(user, 'hf-token.json'))).toBe(true);
+    expect(existsSync(join(user, 'labels', 'a.json'))).toBe(true);
+    expect(h.jobs.info()).toMatchObject({ installed: false, version: null });
+  });
+});
+
+describe('中止・同時・片付け', () => {
+  it('UT-1677 中止は子プロセスの木を終わらせて片付け、record の後は受けない', async () => {
+    const a = harness({ on: (c, h) => (subOf(c)?.[0] === 'fetch' ? { hang: true, effect: () => queueMicrotask(() => void h.jobs.cancelInstall()) } : undefined) });
+    await expect(a.jobs.install('install')).rejects.toMatchObject({ kind: 'aborted', reason: 'cancelled' });
+    const fetchPid = a.calls.find(isSidecar('fetch'))!.pid;
+    const kill = a.calls.find((c) => basename(c.command) === 'taskkill.exe')!;
+    expect(kill.command).toBe(sys('taskkill.exe'));
+    expect(kill.args).toEqual(['/T', '/F', '/PID', String(fetchPid)]);
+    expect(failureOf(a)).toBe('cancelled');
+    expect(a.running()).toEqual([]);
+    expect(existsSync(join(a.root, 'versions', '1.2.3'))).toBe(false);
+
+    const b = harness({ consent: null });
+    b.jobs.onProgress((p) => {
+      if (p.stage === 'consent') queueMicrotask(() => void b.jobs.cancelInstall());
+    });
+    await expect(b.jobs.install('install')).rejects.toMatchObject({ reason: 'cancelled' });
+    expect(b.calls.some((c) => basename(c.command) === 'taskkill.exe')).toBe(false);
+    expect(b.running()).toEqual([]);
+    expect(b.stages()).toContain('cleanup');
+
+    const c = harness();
+    c.jobs.onProgress((p) => {
+      if (p.stage === 'record') void c.jobs.cancelInstall();
+    });
+    await c.jobs.install('install');
+    expect(failureOf(c)).toBeUndefined();
+    expect(recordOf(c).current.version).toBe('1.2.3');
+  });
+
+  it('UT-1678 ジョブは同時に 1 つ', async () => {
+    const h = harness({ consent: null });
+    const p = h.jobs.install('install');
+    await vi.waitFor(() => expect(h.jobs.info().job?.stage).toBe('consent'));
+    const job = readFileSync(join(h.root, 'job.json'), 'utf8');
+    for (const op of ['install', 'update', 'rollback', 'remove'] as const) await expect(h.jobs.install(op)).rejects.toMatchObject({ kind: 'busy' });
+    expect(h.jobs.info().job).toEqual({ op: 'install', stage: 'consent' });
+    expect(readFileSync(join(h.root, 'job.json'), 'utf8')).toBe(job);
+    await h.jobs.consent([MODEL_IDS.sam], true);
+    await p;
+  });
+
+  it('UT-1682 job.json が無いときの片付けは .incomplete の版のフォルダだけを消す', async () => {
+    const h = harness();
+    for (const v of ['1.3.0', '1.2.3']) mkdirSync(join(h.root, 'versions', v), { recursive: true });
+    writeFileSync(join(h.root, 'versions', '1.3.0', '.incomplete'), '');
+    mkdirSync(join(h.root, 'models', 'hub'), { recursive: true });
+    mkdirSync(join(h.root, 'wsl'), { recursive: true });
+    await h.jobs.cleanup();
+    expect(existsSync(join(h.root, 'versions', '1.3.0'))).toBe(false);
+    for (const p of [['versions', '1.2.3'], ['models', 'hub'], ['wsl']]) expect(existsSync(join(h.root, ...p))).toBe(true);
+    expect(h.calls).toEqual([]);
+  });
+
+  it('UT-1683 job.json があるときの片付けは記録が指さない created を消し、消せないものを次に回す', async () => {
+    const setup = (distro: InstallRecord['distro'], rm?: (p: string) => void) => {
+      const h = harness({ record: recordValue(['sam'], { distro }), ...(rm === undefined ? {} : { deps: { rm } }) });
+      for (const v of ['1.3.0', '1.2.3']) mkdirSync(join(h.root, 'versions', v), { recursive: true });
+      mkdirSync(hfRepoCacheDir(join(h.root, 'models'), 'org/x'), { recursive: true });
+      mkdirSync(hfRepoCacheDir(join(h.root, 'models'), 'facebook/sam3.1'), { recursive: true });
+      const job: JobRecord = {
+        op: 'install',
+        version: '1.3.0',
+        form: 'wsl',
+        startedAt: '2026-11-03T00:00:00.000Z',
+        created: [{ kind: 'version', version: '1.3.0' }, { kind: 'version', version: '1.2.3' }, { kind: 'distro' }, { kind: 'model', id: 'x', repo: 'org/x' }, { kind: 'model', id: MODEL_IDS.sam, repo: 'facebook/sam3.1' }],
+      };
+      writeFileSync(join(h.root, 'job.json'), JSON.stringify(job));
+      return h;
+    };
+    const a = setup(null);
+    await a.jobs.cleanup();
+    expect(existsSync(join(a.root, 'versions', '1.3.0'))).toBe(false);
+    expect(existsSync(hfRepoCacheDir(join(a.root, 'models'), 'org/x'))).toBe(false);
+    expect(existsSync(hfRepoCacheDir(join(a.root, 'models'), 'facebook/sam3.1'))).toBe(true);
+    expect(a.calls.map((c) => c.args)).toEqual([['--unregister', WSL_DISTRO]]);
+    expect(existsSync(join(a.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(a.root, 'versions', '1.2.3'))).toBe(true);
+
+    const b = setup(WSL_DISTRO);
+    await b.jobs.cleanup();
+    expect(b.calls).toEqual([]);
+    expect(existsSync(join(b.root, 'versions', '1.2.3'))).toBe(true);
+
+    let failing = true;
+    const c = setup(WSL_DISTRO, (p) => {
+      if (failing && p.endsWith('1.3.0')) throw new Error('EBUSY');
+      rmSyncDefault(p);
+    });
+    await c.jobs.cleanup();
+    expect(existsSync(join(c.root, 'versions', '1.3.0'))).toBe(true);
+    expect((readJson(join(c.root, 'job.json')) as JobRecord).created).toEqual([{ kind: 'version', version: '1.3.0' }]);
+    failing = false;
+    await c.jobs.cleanup();
+    expect(existsSync(join(c.root, 'versions', '1.3.0'))).toBe(false);
+    expect(existsSync(join(c.root, 'job.json'))).toBe(false);
+  });
+});
+
+describe('install-job の分岐', () => {
+  it('UT-W922 段ごとの失敗と中止で、片付けが 1 回流れ、job.json と子が残らず、記録は失敗の前のまま', async () => {
+    const failEnvNative = (c: SpawnCall): boolean => subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe';
+    type Case = { readonly name: string; readonly on?: (c: SpawnCall, h: Harness) => ChildScript | undefined; readonly wsl?: boolean; readonly cancelAt?: string; readonly select?: null; readonly check?: CheckResult };
+    const cases: Case[] = [
+      { name: 'select', select: null },
+      { name: 'extract-spawn', on: (c) => (basename(c.command) === 'tar.exe' ? { throws: true } : undefined) },
+      { name: 'hash-manifest', on: (c) => (basename(c.command) === 'tar.exe' && !c.args.at(-1)!.endsWith('llama') ? { effect: () => writeFileSync(join(argAfter(c, '-C'), 'manifest.json'), '{') } : undefined) },
+      { name: 'check', check: { ok: false, rows: [{ item: 'os', ok: false, reason: 'unsupportedOs' }], requiredDiskBytes: 1 } },
+      { name: 'env-curl', on: (c) => (basename(c.command) === 'curl.exe' ? { code: 22 } : undefined) },
+      { name: 'verifyEnv-update', on: (c) => (failEnvNative(c) ? { code: 1 } : undefined) },
+      { name: 'askWsl-cancel', on: (c) => (failEnvNative(c) ? { code: 1 } : undefined), cancelAt: 'askWsl' },
+      { name: 'wslImage', wsl: true, on: (c) => (failEnvNative(c) ? { code: 1 } : c.args[0] === '--status' ? { code: 1 } : undefined) },
+      { name: 'wslImport', wsl: true, on: (c) => (failEnvNative(c) ? { code: 1 } : c.args.includes('--import') ? { code: 1 } : undefined) },
+      { name: 'wslSetup', wsl: true, on: (c) => (failEnvNative(c) ? { code: 1 } : c.args.includes('nvidia-smi') ? { code: 1 } : undefined) },
+      { name: 'verifyEnv-wsl', wsl: true, on: (c) => (subOf(c)?.[1] === 'env' ? { code: 1 } : undefined) },
+      { name: 'selectModels-cancel', cancelAt: 'selectModels' },
+      { name: 'consent-cancel', cancelAt: 'consent' },
+      { name: 'fetch-hang-cancel', on: (c) => (subOf(c)?.[0] === 'fetch' ? { hang: true } : undefined), cancelAt: 'fetch' },
+      { name: 'verifySample-result', on: (c) => (subOf(c)?.[1] === 'sample' ? { stdout: [jsonLine({ event: 'result', precision: 'fp16' })] } : undefined) },
+    ];
+    for (const k of cases) {
+      const update = k.name === 'verifyEnv-update';
+      const before = recordValue(['sam']);
+      const h = harness({
+        version: '1.3.0',
+        consent: k.cancelAt === 'consent' || k.cancelAt === 'selectModels' ? null : undefined,
+        ...(update ? { record: before } : {}),
+        ...(k.on === undefined ? {} : { on: k.on }),
+        ...(k.check === undefined ? {} : { check: k.check }),
+        deps: k.select === null ? { selectPackage: async () => null } : {},
+      });
+      h.jobs.onProgress((p) => {
+        if (k.cancelAt !== undefined && p.stage === k.cancelAt) queueMicrotask(() => void h.jobs.cancelInstall());
+        if (k.wsl === true && p.stage === 'askWsl') queueMicrotask(() => void h.jobs.install('continueWsl'));
+      });
+      await expect(h.jobs.install(update ? 'update' : 'install'), k.name).rejects.toBeDefined();
+      expect(h.progress.filter((p) => p.stage === 'cleanup' && p.done === 0), k.name).toHaveLength(1);
+      expect(existsSync(join(h.root, 'job.json')), k.name).toBe(false);
+      expect(h.running(), k.name).toEqual([]);
+      if (update) expect(recordOf(h)).toEqual(before);
+      else expect(existsSync(join(h.root, 'install.json')), k.name).toBe(false);
+      expect(h.jobs.info().job, k.name).toBeNull();
+    }
+  });
+
+  it('UT-W922 口の引数の確かめと子の行の読み', async () => {
+    const h = harness();
+    await expect(h.jobs.install('continueWsl')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await expect(h.jobs.consent([MODEL_IDS.sam], true)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await expect(h.jobs.install('update')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await expect(h.jobs.install('rollback')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await h.jobs.cancelInstall();
+    // 同意の ID は求めたものに限り、重ならない。不同意は中止。
+    const c = harness({ consent: null });
+    const p = c.jobs.install('install');
+    await vi.waitFor(() => expect(c.jobs.info().job?.stage).toBe('consent'));
+    await expect(c.jobs.consent(['other'], true)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await expect(c.jobs.consent([MODEL_IDS.sam, MODEL_IDS.sam], true)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await c.jobs.consent([MODEL_IDS.sam], false);
+    await expect(p).rejects.toMatchObject({ reason: 'cancelled' });
+    // 導入済みへの導入、戻す版が無い戻し。
+    const d = harness({ record: recordValue() });
+    await expect(d.jobs.install('install')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await expect(d.jobs.install('rollback')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    // 名前の形の違う配布物・今の版と同じ版。
+    const e = harness({ deps: { selectPackage: async () => '/x/other.zip' } });
+    await expect(e.jobs.install('install')).rejects.toMatchObject({ reason: 'manifest' });
+    const f = harness({ record: recordValue() });
+    await expect(f.jobs.install('update')).rejects.toMatchObject({ reason: 'manifest' });
+    // token の保存と消去で知らせる。
+    const changes: number[] = [];
+    const g = harness();
+    const off = g.jobs.onChanged(() => changes.push(1));
+    await g.jobs.tokenSet('hf_abcdefgh');
+    await g.jobs.tokenClear();
+    off();
+    expect(changes).toHaveLength(2);
+    expect(parseChildLine('{"event":"progress","done":2,"total":1}')).toBeNull();
+    expect(parseChildLine('{"event":"error","kind":"a b"}')).toBeNull();
+    expect(parseChildLine('[1]')).toBeNull();
+    expect(parseChildLine('{"event":"other"}')).toBeNull();
+    expect(parseChildLine('{"event":"result","x":1}')).toEqual({ event: 'result', value: { event: 'result', x: 1 } });
+  });
+
+  it('UT-W922 Windows 以外の中止と、既定の点検', async () => {
+    const killed: number[] = [];
+    let h!: Harness;
+    h = harness({
+      deps: {
+        platform: 'linux',
+        killPid: (pid) => {
+          killed.push(pid);
+          // 実物と同じく、終わらせた子は閉じる。
+          for (const c of h.calls) if (c.pid === pid) h.log.push('killed');
+          throw new Error('ESRCH');
+        },
+      },
+      on: (c, hh) => (subOf(c)?.[0] === 'fetch' ? { code: 1, effect: () => queueMicrotask(() => void hh.jobs.cancelInstall()) } : undefined),
+    });
+    await expect(h.jobs.install('install')).rejects.toMatchObject({ reason: 'cancelled' });
+    expect(killed).toEqual([h.calls.find(isSidecar('fetch'))!.pid]);
+    expect(h.calls.some((c) => basename(c.command) === 'taskkill.exe')).toBe(false);
+    // 既定の点検は OS の値を読む(この試験の PC は Windows でないので unsupportedOs)。
+    const d = harness({ deps: { check: undefined as unknown as InstallJobDeps['check'] } });
+    await expect(d.jobs.install('install')).rejects.toMatchObject({ reason: 'unsupportedOs' });
+    expect(d.progress.find((p) => p.checks !== undefined)!.checks!.find((r) => r.item === 'os')).toEqual({ item: 'os', ok: false, reason: 'unsupportedOs' });
+  });
+
+  it('UT-W922 ファイルの選択の口', async () => {
+    const dialog = { showOpenDialog: vi.fn() };
+    dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] }).mockResolvedValueOnce({ canceled: false, filePaths: ['C:\\a.zip'] });
+    const select = selectPackageWith(dialog as unknown as Parameters<typeof selectPackageWith>[0]);
+    expect(await select()).toBeNull();
+    expect(await select()).toBe('C:\\a.zip');
+    expect(dialog.showOpenDialog.mock.calls[0]![0]).toMatchObject({ properties: ['openFile'] });
+  });
+
+  it('UT-W922 片付けは記録が壊れていれば消さず、ジョブの間は流さない', async () => {
+    const h = harness();
+    mkdirSync(h.root, { recursive: true });
+    writeFileSync(join(h.root, 'install.json'), '{');
+    mkdirSync(join(h.root, 'versions', '1.3.0'), { recursive: true });
+    writeFileSync(join(h.root, 'versions', '1.3.0', '.incomplete'), '');
+    writeFileSync(join(h.root, 'job.json'), JSON.stringify({ op: 'install', version: '1.3.0', form: 'native', startedAt: '2026-11-03T00:00:00.000Z', created: [{ kind: 'version', version: '1.3.0' }] }));
+    await h.jobs.cleanup();
+    expect(existsSync(join(h.root, 'versions', '1.3.0'))).toBe(true);
+    expect(existsSync(join(h.root, 'job.json'))).toBe(true);
+    // 壊れた job.json は消し、印の版は記録が壊れているので残す。
+    writeFileSync(join(h.root, 'job.json'), '{');
+    await h.jobs.cleanup();
+    expect(existsSync(join(h.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(h.root, 'versions', '1.3.0'))).toBe(true);
+    expect(h.jobs.info()).toMatchObject({ installed: true, version: null });
+  });
+});

@@ -61,7 +61,7 @@ describe('UT-523 キャッシュの口の引数の検証', () => {
   });
   it('cache:pin は kind を受けず、どの口もパスとキーを引数に持たない', () => {
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
-    const bridge = /export interface SiteVantageBridge(?: extends \w+)? \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const bridge = /export interface SiteVantageBridge(?: extends [\w, ]+)? \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     const cacheLines = bridge.split('\n').filter((l) => /^\s*cache\w*\(/.test(l));
     expect(cacheLines).toHaveLength(7);
     expect(cacheLines.find((l) => l.includes('cachePin('))).toMatch(/cachePin\(handle: number, includePois\?: boolean\)/);

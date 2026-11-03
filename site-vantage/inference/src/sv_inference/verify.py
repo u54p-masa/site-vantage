@@ -1,0 +1,200 @@
+"""確かめ(詳細設計 §15.5.3、機能設計 §14.2.4)。進みは標準出力の JSON の行(progress・result・error)。
+
+- `verify env`(段 `verifyEnv`): モデルを読まずに、PyTorch と SAM のコードの import・CUDA の小さな計算・
+  `llama-server --version` が固定したタグを返し、`--list-devices` が GPU を認めることを見る。
+- `verify sample --tier <段>`(段 `verifySample`): 同梱の見本(samples/)をその段の載せ方と精度で切り出し、
+  基準の結果と比べる(物ごとの切り出しの IoU 0.95 以上・物の数と箱の数の一致)。結果に精度・1 面の時間・
+  ピークの GPU のメモリ(CUDA の空きの待機時からの減りの最大)・PC のメモリの最大を返す。
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import IO, Any, Callable
+
+import numpy as np
+
+from . import segment
+from .fetch import emit
+from .llama_server import executable
+from .probe import import_torch, llama_tag, llama_version_output
+from .protocol import FACE_SIZE, FaceResult, SegmentRequest
+from .residency import GpuMemoryError, Residency
+from .server import detect_form
+
+IOU_MIN = 0.95
+PEAK_POLL_SEC = 0.2
+
+
+class VerifyError(Exception):
+    def __init__(self, kind: str) -> None:
+        super().__init__(kind)
+        self.kind = kind
+
+
+# ---- verify env ----
+
+def import_sam() -> None:  # pragma: no cover — SAM のコードの在る環境で見る
+    import sam3  # noqa: F401
+
+
+def llama_devices_output(exe: Path) -> str:  # pragma: no cover — llama-server の在る環境で見る
+    result = subprocess.run([str(exe), "--list-devices"], stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=30, check=False)
+    return (result.stdout + result.stderr).decode("utf-8", "replace")
+
+
+def verify_env(root: Path, *, loader: Callable[[], Any] = import_torch, sam_import: Callable[[], None] = import_sam,
+               llama_output: Callable[[Path], str] = llama_version_output,
+               llama_devices: Callable[[Path], str] = llama_devices_output, form: str | None = None) -> dict[str, Any]:
+    try:
+        torch = loader()
+    except Exception:  # noqa: BLE001
+        raise VerifyError("torch") from None
+    try:
+        if not torch.cuda.is_available() or float(torch.ones(8, device="cuda").sum().item()) != 8.0:
+            raise VerifyError("cuda")
+    except VerifyError:
+        raise
+    except Exception:  # noqa: BLE001
+        raise VerifyError("cuda") from None
+    try:
+        sam_import()
+    except Exception:  # noqa: BLE001
+        raise VerifyError("sam") from None
+    try:
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        expected = manifest["llama"][form or detect_form()]["tag"]
+        exe = executable(root / "llama")
+        tag = llama_tag(llama_output(exe))
+        devices = llama_devices(exe)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        raise VerifyError("llama") from None
+    if tag != expected or "CUDA" not in devices:
+        raise VerifyError("llama")
+    return {"event": "result", "ok": True, "torch": str(torch.__version__), "llama": tag}
+
+
+# ---- verify sample ----
+
+def load_samples(directory: Path) -> dict[str, Any]:
+    """見本(`sample.json` と面の画像)を読む。画像は 1,008 × 1,008 の RGB。"""
+    from PIL import Image
+
+    spec = json.loads((directory / "sample.json").read_text(encoding="utf-8"))
+    faces = []
+    for entry in spec["faces"]:
+        with Image.open(directory / entry["image"]) as img:
+            pixels = np.asarray(img.convert("RGB"), dtype=np.uint8)
+        if pixels.shape != (FACE_SIZE, FACE_SIZE, 3):
+            raise VerifyError("sample")
+        faces.append((int(entry["face"]), pixels))
+    return {"faces": faces, "runs": spec["runs"]}
+
+
+def mask_iou(a: np.ndarray, b: np.ndarray) -> float:
+    union = np.logical_or(a, b).sum()
+    return float(np.logical_and(a, b).sum() / union) if union else 1.0
+
+
+def compare(results: list[FaceResult], reference: list[dict[str, Any]], masks: Callable[[str], np.ndarray]) -> bool:
+    """面ごとに物の数・箱の数が一致し、基準の物ごとに IoU 0.95 以上の切り出しがあるか。"""
+    by_face = {r.face: r for r in results}
+    for ref in reference:
+        result = by_face.get(ref["face"])
+        if result is None or result.status != "ok" or len(result.objects) != len(ref["masks"]):
+            return False
+        if "boxes" in ref and sum(o.box is not None for o in result.objects) != ref["boxes"]:
+            return False
+        for name in ref["masks"]:
+            expected = masks(name)
+            if max((mask_iou(o.mask, expected) for o in result.objects), default=0.0) < IOU_MIN:
+                return False
+    return True
+
+
+class _Peak:
+    """待機時からの減りの最大を、別のスレッドで間を置いて測る。"""
+
+    def __init__(self, sample: Callable[[], int | None]) -> None:
+        self._sample = sample
+        self.peak = 0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.peak = max(self.peak, self._sample() or 0)
+            self._stop.wait(PEAK_POLL_SEC)
+
+    def __enter__(self) -> "_Peak":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._stop.set()
+        self._thread.join()
+        self.peak = max(self.peak, self._sample() or 0)
+
+
+def verify_sample(samples_dir: Path, tier: int, residency: Residency, *, gpu_used: Callable[[], int | None],
+                  ram_used: Callable[[], int | None], clock: Callable[[], float] = time.monotonic,
+                  progress: Callable[[int, int], None] = lambda done, total: None) -> dict[str, Any]:
+    sample = load_samples(samples_dir)
+    runs = sample["runs"]
+    if any(run.get("reference") is None for run in runs):
+        raise VerifyError("referenceMissing")
+    seconds: list[float] = []
+    ok = True
+    with _Peak(gpu_used) as gpu_peak, _Peak(ram_used) as ram_peak:
+        try:
+            residency.load()
+            for done, run in enumerate(runs):
+                progress(done, len(runs))
+                faces = [(face, memoryview(np.ascontiguousarray(img).tobytes())) for face, img in sample["faces"]]
+                request = SegmentRequest(done + 1, run["method"], run["text"], float(run["threshold"]), faces)
+                start = clock()
+                results = segment.run(request, residency, segment.CancelToken(request.request_id))
+                seconds.append((clock() - start) / max(1, len(faces)))
+                ok = ok and compare(results, run["reference"], lambda name: _reference_mask(samples_dir, name))
+        except GpuMemoryError:
+            raise VerifyError("gpuMemory") from None
+        except VerifyError:
+            raise
+        except Exception:  # noqa: BLE001
+            raise VerifyError("modelFailed") from None
+        finally:
+            residency.close()
+    progress(len(runs), len(runs))
+    if not ok:
+        raise VerifyError("sampleMismatch")
+    return {"event": "result", "ok": True, "tier": tier, "precision": residency.sam.precision,
+            "secondsPerFace": round(max(seconds, default=0.0), 3), "peakGpuMiB": gpu_peak.peak,
+            "peakRamMiB": ram_peak.peak}
+
+
+def _reference_mask(samples_dir: Path, name: str) -> np.ndarray:
+    from PIL import Image
+
+    with Image.open(samples_dir / "reference" / name) as img:
+        return np.asarray(img.convert("1"), dtype=bool)
+
+
+def run(action: Callable[[], dict[str, Any]], stdout: IO[str], stage: str) -> int:
+    """確かめを流し、結果か種別だけの失敗を 1 行で書く。例外の文とスタックを出さない。"""
+    emit(stdout, {"event": "progress", "stage": stage, "done": 0, "total": 1})
+    try:
+        result = action()
+    except VerifyError as err:
+        emit(stdout, {"event": "error", "kind": err.kind})
+        return 1
+    except Exception:  # noqa: BLE001
+        emit(stdout, {"event": "error", "kind": "failed"})
+        return 1
+    emit(stdout, {"event": "progress", "stage": stage, "done": 1, "total": 1})
+    emit(stdout, result)
+    return 0

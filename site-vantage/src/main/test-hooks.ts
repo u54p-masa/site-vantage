@@ -1,7 +1,22 @@
 // 試験の差し込み口(詳細設計 §3.4・§14.10)。--test-hooks でビルドし、パッケージでなく、環境変数がちょうど 1 のときだけ置く。
 // 読み取りの口はトークンと署名付き URL の値を返さない(secretProbe は件数だけ、ipcLog は伏せた形で控える)。
 // 偽の保存先と失敗の包みはここからだけ import し、main.ts は __SV_TEST_HOOKS__ の分岐の中からだけ呼ぶ(偽の束に入らない)。
-import { type RendererBudget, type VolumeProbe, parseRendererBudget, parseVolumeProbe } from '../shared/test-probe.ts';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+import type { ClientRequest, IncomingMessage } from 'node:http';
+import {
+  type AiProbe,
+  type AiRunProbe,
+  type AiWorkFilesProbe,
+  type RendererBudget,
+  type VolumeProbe,
+  parseAiRunProbe,
+  parseAiWorkFiles,
+  parseFrameTimes,
+  parseRendererBudget,
+  parseVolumeProbe,
+} from '../shared/test-probe.ts';
+import type { ChildLike, ChildStdin, ProcessSnapshot, SpawnFn } from './ai/inference-process.ts';
+import type { AdminInfo, InferenceProvider } from './ai/provider/inference-provider.ts';
 import type { Backend, IpcRecord } from './ipc.ts';
 import type { LoginTokens, SecretKind } from './ivion-client.ts';
 import type { FaultRule, FaultyStorage } from './model3d/faulty-storage.ts';
@@ -19,6 +34,8 @@ export const TEST_CACHE_GB_BYTES_ENV = 'SITE_VANTAGE_TEST_CACHE_GB_BYTES';
 export const TEST_STORAGE_ENV = 'SITE_VANTAGE_TEST_STORAGE';
 /** storageRecover の回収の猶予(ミリ秒)。 */
 export const TEST_STORAGE_GRACE_ENV = 'SITE_VANTAGE_TEST_STORAGE_GRACE_MS';
+/** python -m sv_inference の代わりの命令(JSON の文字列の配列。偽の推論の部品)。 */
+export const TEST_INFERENCE_COMMAND_ENV = 'SITE_VANTAGE_TEST_INFERENCE_COMMAND';
 
 export const TEST_STORAGE_KINDS = ['memory-a', 'memory-b', 'unknown'] as const;
 export type TestStorageKind = (typeof TEST_STORAGE_KINDS)[number];
@@ -38,6 +55,21 @@ export interface TestOptions {
   readonly storage: TestStorageKind | null;
   /** 回収の猶予。無ければ 24 時間。 */
   readonly storageGraceMs: number | null;
+  /** python -m sv_inference の代わりの命令。無い・空の配列・文字列でない要素を含むときは null(本物の命令を使う)。 */
+  readonly inferenceCommand: readonly string[] | null;
+}
+
+/** SITE_VANTAGE_TEST_INFERENCE_COMMAND を読む。空でない文字列の 1 個以上の配列だけを受ける。 */
+export function readInferenceCommand(env: NodeJS.ProcessEnv): string[] | null {
+  const raw = env[TEST_INFERENCE_COMMAND_ENV];
+  if (raw === undefined || raw === '') return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  return Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && x !== '') ? [...(v as string[])] : null;
 }
 
 export function readTestOptions(env: NodeJS.ProcessEnv): TestOptions {
@@ -53,6 +85,7 @@ export function readTestOptions(env: NodeJS.ProcessEnv): TestOptions {
     cacheGbBytes,
     storage: (TEST_STORAGE_KINDS as readonly unknown[]).includes(storage) ? (storage as TestStorageKind) : null,
     storageGraceMs: env[TEST_STORAGE_GRACE_ENV] !== undefined && env[TEST_STORAGE_GRACE_ENV] !== '' && Number.isSafeInteger(grace) && grace >= 0 ? grace : null,
+    inferenceCommand: readInferenceCommand(env),
   };
 }
 
@@ -90,8 +123,8 @@ export async function createTestStorage(
   return new FaultyStorage(inner);
 }
 
-/** secretProbe の照合の種類。signedQuery は署名付き URL のクエリだけ。 */
-export const PROBE_KINDS = ['accessToken', 'refreshToken', 'signedUrl', 'signedQuery'] as const;
+/** secretProbe の照合の種類。signedQuery は署名付き URL のクエリだけ。inferenceKey は推論の部品の鍵(生・16 進・Base64。詳細設計 §15.11)。 */
+export const PROBE_KINDS = ['accessToken', 'refreshToken', 'signedUrl', 'signedQuery', 'inferenceKey'] as const;
 export type ProbeKind = (typeof PROBE_KINDS)[number];
 export type SecretProbeResult = Record<ProbeKind, { readonly issued: number; readonly matches: number }>;
 
@@ -108,7 +141,10 @@ function toBuffer(input: ProbeInput): Buffer {
 
 /** 重ならない出現の数。 */
 function countIn(hay: Buffer, needle: string): number {
-  const n = Buffer.from(needle, 'utf8');
+  return countBytes(hay, Buffer.from(needle, 'utf8'));
+}
+
+function countBytes(hay: Buffer, n: Buffer): number {
   let count = 0;
   for (let at = hay.indexOf(n); at >= 0; at = hay.indexOf(n, at + n.length)) count++;
   return count;
@@ -124,7 +160,9 @@ function queryOf(url: string): string {
 
 /** メインが受け取った秘密の控え。値は外へ返さず、照合と伏せ字にだけ使う。 */
 export class SecretLedger {
-  readonly #values: Record<ProbeKind, Set<string>> = { accessToken: new Set(), refreshToken: new Set(), signedUrl: new Set(), signedQuery: new Set() };
+  readonly #values: Record<ProbeKind, Set<string>> = { accessToken: new Set(), refreshToken: new Set(), signedUrl: new Set(), signedQuery: new Set(), inferenceKey: new Set() };
+  /** 推論の部品の鍵の生のバイト列(文字列の形は #values.inferenceKey に 16 進と Base64 で置く)。 */
+  readonly #rawKeys: Buffer[] = [];
 
   add(kind: SecretKind, value: string): void {
     if (value === '') return;
@@ -135,6 +173,16 @@ export class SecretLedger {
     }
   }
 
+  /** 推論の部品の鍵(起動ごとの 32 バイト)を生・16 進・Base64 の 3 つの形で控える。 */
+  addInferenceKey(key: Uint8Array): void {
+    if (key.byteLength === 0) return;
+    const raw = Buffer.from(key);
+    if (this.#rawKeys.some((k) => k.equals(raw))) return;
+    this.#rawKeys.push(raw);
+    this.#values.inferenceKey.add(raw.toString('hex'));
+    this.#values.inferenceKey.add(raw.toString('base64'));
+  }
+
   /** 種類ごとの発行の件数と、入力の中の一致の件数(目印を含む。全体の目印はクエリの一致にも数える)。 */
   probe(input: ProbeInput): SecretProbeResult {
     const hay = toBuffer(input);
@@ -143,7 +191,8 @@ export class SecretLedger {
       let matches = countIn(hay, secretMark(kind));
       if (kind === 'signedQuery') matches += countIn(hay, secretMark('signedUrl'));
       for (const v of this.#values[kind]) matches += countIn(hay, v);
-      result[kind] = { issued: this.#values[kind].size, matches };
+      if (kind === 'inferenceKey') for (const raw of this.#rawKeys) matches += countBytes(hay, raw);
+      result[kind] = { issued: kind === 'inferenceKey' ? this.#rawKeys.length : this.#values[kind].size, matches };
     }
     return result;
   }
@@ -160,7 +209,8 @@ export class SecretLedger {
       if (typeof v === 'string') return ordered.reduce((s, [kind, secret]) => s.split(secret).join(secretMark(kind)), v);
       if (ArrayBuffer.isView(v) || v instanceof ArrayBuffer) {
         const hay = toBuffer(v);
-        return { byteLength: hay.byteLength, redacted: ordered.flatMap(([kind, secret]) => Array.from({ length: countIn(hay, secret) }, () => secretMark(kind))) };
+        const raw = this.#rawKeys.flatMap((k) => Array.from({ length: countBytes(hay, k) }, () => secretMark('inferenceKey')));
+        return { byteLength: hay.byteLength, redacted: [...ordered.flatMap(([kind, secret]) => Array.from({ length: countIn(hay, secret) }, () => secretMark(kind))), ...raw] };
       }
       if (Array.isArray(v)) return v.map(go);
       if (typeof v === 'object' && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, go(x)]));
@@ -202,6 +252,103 @@ export class IpcLog {
   }
 }
 
+// ---- 推論の部品の試験の口(詳細設計 §15.11) ----
+
+/** 推論の部品の要求の印(main が付ける署名のヘッダ)。 */
+const SV_TIME_HEADER = 'x-sv-time';
+const SV_SIGNATURE_HEADER = 'x-sv-signature';
+
+/**
+ * main が推論の部品へ送った要求のパスごとの回数と、受けた署名の無い応答の状態のコードごとの回数。
+ * node:http の診断のチャネルで見るので、inference-client.ts に試験の分岐を入れずに済む。127.0.0.1 宛てで X-SV-Time を付けた要求だけを数える。
+ */
+export class InferenceTraffic {
+  readonly requests: Record<string, number> = {};
+  readonly rejections: Record<string, number> = {};
+
+  /** 購読を始める。戻りの関数で解除する。 */
+  observe(): () => void {
+    const onRequest = (message: unknown): void => {
+      const request = (message as { request?: ClientRequest }).request;
+      if (request === undefined || !isInferenceRequest(request)) return;
+      const path = request.path;
+      this.requests[path] = (this.requests[path] ?? 0) + 1;
+    };
+    const onResponse = (message: unknown): void => {
+      const { request, response } = message as { request?: ClientRequest; response?: IncomingMessage };
+      if (request === undefined || response === undefined || !isInferenceRequest(request)) return;
+      if (response.headers[SV_SIGNATURE_HEADER] !== undefined) return;
+      const status = String(response.statusCode ?? 0);
+      this.rejections[status] = (this.rejections[status] ?? 0) + 1;
+    };
+    subscribe('http.client.request.start', onRequest);
+    subscribe('http.client.response.finish', onResponse);
+    return () => {
+      unsubscribe('http.client.request.start', onRequest);
+      unsubscribe('http.client.response.finish', onResponse);
+    };
+  }
+}
+
+function isInferenceRequest(request: ClientRequest): boolean {
+  return request.host === '127.0.0.1' && request.getHeader(SV_TIME_HEADER) !== undefined;
+}
+
+const KEY_LINE_RE = /^[0-9a-f]{64}\n$/;
+
+/** 子の標準入力へ書いた鍵の行(16 進 64 字と改行。§15.2.3)を控える spawn の包み。他の書き込みはそのまま渡す。 */
+export function watchInferenceKey(spawn: SpawnFn, onKey: (key: Buffer) => void): SpawnFn {
+  return (command, args, options) => {
+    const child = spawn(command, args, options);
+    const stdin = child.stdin;
+    if (stdin === null) return child;
+    const watched: ChildStdin = {
+      write: (chunk) => {
+        if (KEY_LINE_RE.test(chunk)) onKey(Buffer.from(chunk.slice(0, 64), 'hex'));
+        return stdin.write(chunk);
+      },
+      end: () => stdin.end(),
+    };
+    const wrapped: ChildLike = {
+      get pid() {
+        return child.pid;
+      },
+      stdin: watched,
+      stdout: child.stdout,
+      stderr: child.stderr,
+      kill: (signal) => child.kill(signal),
+      once: ((event: 'exit' | 'error', listener: (...args: never[]) => void) => child.once(event as 'exit', listener as () => void)) as ChildLike['once'],
+    };
+    return wrapped;
+  };
+}
+
+/** ai() が読む元。process は local の推論の部品(他の推論の口では null)。 */
+export interface AiHookSource {
+  readonly provider: Pick<InferenceProvider, 'kind' | 'state'>;
+  readonly process: { snapshot(): ProcessSnapshot } | null;
+  readonly admin: { info(): AdminInfo } | null;
+  readonly traffic: Pick<InferenceTraffic, 'requests' | 'rejections'>;
+}
+
+/** ai() の値を組む。鍵は持たない。 */
+export function aiProbeOf(source: AiHookSource): AiProbe {
+  const snap = source.process?.snapshot() ?? null;
+  const job = source.admin?.info().job ?? null;
+  return {
+    provider: source.provider.kind,
+    state: snap?.state ?? source.provider.state().state,
+    form: snap?.form ?? null,
+    tier: snap?.tier ?? null,
+    pid: snap?.pid ?? null,
+    port: snap?.port ?? null,
+    failure: snap?.failure ?? null,
+    requests: { ...source.traffic.requests },
+    rejections: { ...source.traffic.rejections },
+    job: job === null ? null : { op: job.op, stage: job.stage },
+  };
+}
+
 /** レンダラの値は 3D 表示ができる前と読めないときに null。 */
 export type MemoryBudget = { readonly [K in keyof RendererBudget]: RendererBudget[K] | null } & ReturnType<Backend['readStatsForTest']>;
 
@@ -224,6 +371,12 @@ export interface TestHooks {
   storageStats(): Promise<StorageStats>;
   /** 回収を今すぐ呼ぶ。 */
   storageRecover(): Promise<{ readonly removed: number; readonly completed: number }>;
+  /** 推論の部品の状態・形・pid・ポート・要求と拒否の回数・ジョブの段(詳細設計 §15.11)。 */
+  ai(): AiProbe;
+  /** レンダラの AI の口(memoryBudget と同じく executeJavaScript で読む)。読めなければ null。 */
+  aiRun(): Promise<AiRunProbe | null>;
+  frameTimes(): Promise<number[] | null>;
+  aiWorkFiles(): Promise<AiWorkFilesProbe | null>;
 }
 
 /** 保存先の種類・状態・段と、Model3dBackend の数(詳細設計 §14.10)。 */
@@ -246,6 +399,17 @@ export interface TestHookDeps {
     readonly clock: Pick<TestClock, 'withGrace'>;
     readonly graceMs: number | null;
   };
+  readonly ai: AiHookSource;
+  /** レンダラの AI の 3 つの口を読む(executeJavaScript。式は test-probe.ts の RENDERER_AI_*)。 */
+  readonly readRendererAi: (expression: 'aiRun' | 'frameTimes' | 'aiWorkFiles') => Promise<unknown>;
+}
+
+async function readParsed<T>(read: () => Promise<unknown>, parse: (v: unknown) => T | null): Promise<T | null> {
+  try {
+    return parse(await read());
+  } catch {
+    return null;
+  }
 }
 
 export function createTestHooks(deps: TestHookDeps): TestHooks {
@@ -286,6 +450,10 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
       return { type, state, guarantee, ...deps.storage.model3d.statsForTest() };
     },
     storageRecover: () => deps.storage.clock.withGrace(deps.storage.graceMs, () => deps.storage.model3d.recoverNow()),
+    ai: () => aiProbeOf(deps.ai),
+    aiRun: () => readParsed(() => deps.readRendererAi('aiRun'), parseAiRunProbe),
+    frameTimes: () => readParsed(() => deps.readRendererAi('frameTimes'), parseFrameTimes),
+    aiWorkFiles: () => readParsed(() => deps.readRendererAi('aiWorkFiles'), parseAiWorkFiles),
   };
 }
 

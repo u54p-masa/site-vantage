@@ -116,8 +116,8 @@ export interface FetchedRange {
 /** 点群のファイル、パノラマ写真の storage_file_path、データセットの接頭辞の下のパス(2D マップの画像)。 */
 export type DataRef = { readonly layer: Layer; readonly file: CloudFileKind } | { readonly storagePath: string } | { readonly prefixPath: string };
 
-/** readApi の種類(サイトの下の API。詳細設計 §8.6.2)。 */
-export type ApiKind = 'site_model' | 'pois' | 'poi_types' | 'poi_type_groups';
+/** readApi の種類(サイトの下の API。詳細設計 §8.6.2。images は AI のラベル付けの画像の一覧で §15.6.1)。 */
+export type ApiKind = 'site_model' | 'pois' | 'poi_types' | 'poi_type_groups' | 'images';
 
 export interface PinLayerInfo {
   readonly firstChunkSize: number;
@@ -420,7 +420,8 @@ export class SiteSession implements PinSource {
         // オンラインへ戻った: 表示を続けたまま、dataset:open で開き直すまでキャッシュの読みを続ける。
         Object.assign(record, { layers: previous.layers, version: previous.version, firstChunkSize: previous.firstChunkSize, fromCache: true });
       }
-      next.set(record.id, record);
+      // 開いている間の読み直し(AI の ai:panoramas・ai:cloud-version)は同じ記録を使い続ける(作り直すと開いた状態と開いている途中の dataset:open の結果が消え、以後の点の読みが invalidArgument になる)。
+      next.set(record.id, !preserve && previous !== undefined && previous.prefix === record.prefix && previous.streamable === record.streamable ? previous : record);
       views.push({ id: record.id, label: record.label, streamable: record.streamable, ...(unavailable === undefined ? {} : { reason: unavailable }) });
     }
     this.#datasets.clear();

@@ -1,0 +1,231 @@
+// 推論の部品の配布物の manifest.json の検証(詳細設計 §15.5.2)。形が 1 か所でも違えば受けない(理由 manifest)。
+// 段の閾値は配布物が持ち、アプリに持たせない(§15.5.2)。
+import { readFileSync } from 'node:fs';
+import { isInferenceVersion } from './inference-paths.ts';
+
+export const MANIFEST_FILE = 'manifest.json';
+export const MANIFEST_FORMAT = 1;
+/** アプリが話せる推論の部品の口の版(§15.3.2 の準備の行の api と同じ)。 */
+export const INFERENCE_API_VERSION = 1;
+
+/** 互換の表(機能設計 §14.2.2)。table は表の版、minDriverCuda はドライバの CUDA の版の下限(例 "12.6")。 */
+export interface CompatTable {
+  readonly table: string;
+  readonly minDriverCuda: string;
+}
+
+export interface ManifestModel {
+  readonly id: string;
+  readonly repo: string;
+  readonly revision: string;
+  readonly licenseName: string;
+  readonly licenseUrl: string;
+  readonly gated: boolean;
+  readonly quant: string | null;
+  /** 取るファイルの名前。null は全部を取る。 */
+  readonly include: readonly string[] | null;
+  readonly sizeBytes: number;
+}
+
+export interface LlamaAsset {
+  readonly tag: string;
+  readonly url: string;
+  readonly sha256: string;
+}
+
+export interface ManifestTier {
+  readonly tier: number;
+  /** モデルの ID(models の行)。 */
+  readonly qwen: string;
+  readonly residency: 'swap' | 'together';
+  /** 実際の空き VRAM の閾値。 */
+  readonly gpuMiB: number;
+  /** PC のメモリの閾値。 */
+  readonly ramMiB: number;
+}
+
+export interface Manifest {
+  readonly format: 1;
+  readonly version: string;
+  readonly apiVersion: number;
+  /** 相対パス('/' 区切り)→ SHA-256(小文字の 16 進)。manifest.json 自身を含まない。 */
+  readonly files: Readonly<Record<string, string>>;
+  readonly compat: { readonly native: CompatTable; readonly wsl: CompatTable };
+  readonly models: readonly ManifestModel[];
+  readonly llama: { readonly native: LlamaAsset; readonly wsl: LlamaAsset | null };
+  readonly tiers: readonly ManifestTier[];
+  /** 見積もりのバイト数。env は版の環境、temp は一時ファイル。 */
+  readonly disk: { readonly env: number; readonly temp: number };
+  readonly wslImage: { readonly url: string; readonly sha256: string };
+}
+
+export type ManifestRead = { readonly ok: true; readonly manifest: Manifest } | { readonly ok: false; readonly reason: 'manifest' };
+
+const LICENSE_PREFIXES = ['https://huggingface.co/', 'https://github.com/'] as const;
+const LLAMA_PREFIX = 'https://github.com/ggml-org/llama.cpp/releases/download/';
+const SHA256_RE = /^[0-9a-f]{64}$/;
+const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
+const REVISION_RE = /^[0-9a-f]{40}$/;
+const TAG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const TOP_KEYS = ['format', 'version', 'apiVersion', 'files', 'compat', 'models', 'llama', 'tiers', 'disk', 'wslImage'] as const;
+
+class Bad extends Error {}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const need = (cond: boolean): void => {
+  if (!cond) throw new Bad();
+};
+const str = (v: unknown, re?: RegExp): string => {
+  need(typeof v === 'string' && v !== '' && v.length <= 2048 && (re === undefined || re.test(v)));
+  return v as string;
+};
+const posInt = (v: unknown): number => {
+  need(typeof v === 'number' && Number.isSafeInteger(v) && v > 0);
+  return v as number;
+};
+const nonNegInt = (v: unknown): number => {
+  need(typeof v === 'number' && Number.isSafeInteger(v) && v >= 0);
+  return v as number;
+};
+const obj = (v: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> => {
+  need(isRecord(v));
+  const o = v as Record<string, unknown>;
+  for (const k of Object.keys(o)) need(keys.includes(k) || optional.includes(k));
+  for (const k of keys) need(Object.hasOwn(o, k));
+  return o;
+};
+const httpsUrl = (v: unknown, prefixes: readonly string[]): string => {
+  const s = str(v);
+  need(prefixes.some((p) => s.startsWith(p)) && !/[\s\\]/.test(s));
+  return s;
+};
+
+/** files のキー: 相対で、'..'・空の区切り・絶対パス・ドライブ文字・バックスラッシュを含まない(タスク §4.2 の 10)。 */
+export function isPackagePath(key: string): boolean {
+  if (key === '' || key.length > 512 || key.includes('\\') || key.startsWith('/') || /^[A-Za-z]:/.test(key) || key.includes(':')) return false;
+  if (/[\0-\x1f]/.test(key)) return false;
+  return key.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
+}
+
+/** include の名前: '/'・'\'・'..' を含まない。 */
+const isIncludeName = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 255 && !v.includes('/') && !v.includes('\\') && !v.includes('..');
+
+function files(v: unknown): Record<string, string> {
+  need(isRecord(v));
+  const entries = Object.entries(v as Record<string, unknown>);
+  need(entries.length > 0);
+  const out: Record<string, string> = {};
+  for (const [k, h] of entries) {
+    need(isPackagePath(k) && k !== MANIFEST_FILE);
+    out[k] = str(h, SHA256_RE);
+  }
+  return out;
+}
+
+function compat(v: unknown): CompatTable {
+  const o = obj(v, ['table', 'minDriverCuda']);
+  return { table: str(o['table']), minDriverCuda: str(o['minDriverCuda'], /^\d{1,3}(\.\d{1,3}){0,2}$/) };
+}
+
+function model(v: unknown): ManifestModel {
+  const o = obj(v, ['id', 'repo', 'revision', 'licenseName', 'licenseUrl', 'gated', 'quant', 'sizeBytes'], ['include']);
+  need(typeof o['gated'] === 'boolean');
+  need(o['quant'] === null || typeof o['quant'] === 'string');
+  let include: string[] | null = null;
+  if (o['include'] !== undefined && o['include'] !== null) {
+    need(Array.isArray(o['include']) && (o['include'] as unknown[]).length > 0 && (o['include'] as unknown[]).length <= 32);
+    need((o['include'] as unknown[]).every(isIncludeName));
+    include = [...(o['include'] as string[])];
+  }
+  return {
+    id: str(o['id'], MODEL_ID_RE),
+    repo: str(o['repo'], REPO_RE),
+    revision: str(o['revision'], REVISION_RE),
+    licenseName: str(o['licenseName']),
+    licenseUrl: httpsUrl(o['licenseUrl'], LICENSE_PREFIXES),
+    gated: o['gated'] as boolean,
+    quant: o['quant'] === null ? null : str(o['quant']),
+    include,
+    sizeBytes: nonNegInt(o['sizeBytes']),
+  };
+}
+
+function llama(v: unknown): LlamaAsset {
+  const o = obj(v, ['tag', 'url', 'sha256']);
+  return { tag: str(o['tag'], TAG_RE), url: httpsUrl(o['url'], [LLAMA_PREFIX]), sha256: str(o['sha256'], SHA256_RE) };
+}
+
+function tier(v: unknown, modelIds: ReadonlySet<string>): ManifestTier {
+  const o = obj(v, ['tier', 'qwen', 'residency', 'gpuMiB', 'ramMiB']);
+  const n = posInt(o['tier']);
+  need(n >= 1 && n <= 4);
+  const qwen = str(o['qwen'], MODEL_ID_RE);
+  need(modelIds.has(qwen));
+  need(o['residency'] === 'swap' || o['residency'] === 'together');
+  return { tier: n, qwen, residency: o['residency'] as 'swap' | 'together', gpuMiB: posInt(o['gpuMiB']), ramMiB: posInt(o['ramMiB']) };
+}
+
+/** 値(JSON を読んだもの)を確かめる。 */
+export function parseManifest(value: unknown): ManifestRead {
+  try {
+    const o = obj(value, TOP_KEYS);
+    need(o['format'] === MANIFEST_FORMAT);
+    need(isInferenceVersion(o['version']));
+    const apiVersion = posInt(o['apiVersion']);
+    const c = obj(o['compat'], ['native', 'wsl']);
+    need(Array.isArray(o['models']) && (o['models'] as unknown[]).length > 0 && (o['models'] as unknown[]).length <= 64);
+    const models = (o['models'] as unknown[]).map(model);
+    const ids = new Set(models.map((m) => m.id));
+    need(ids.size === models.length);
+    const l = obj(o['llama'], ['native', 'wsl']);
+    need(Array.isArray(o['tiers']) && (o['tiers'] as unknown[]).length <= 4);
+    const tiers = (o['tiers'] as unknown[]).map((t) => tier(t, ids));
+    need(new Set(tiers.map((t) => t.tier)).size === tiers.length);
+    const d = obj(o['disk'], ['env', 'temp']);
+    const w = obj(o['wslImage'], ['url', 'sha256']);
+    const manifest: Manifest = {
+      format: MANIFEST_FORMAT,
+      version: o['version'] as string,
+      apiVersion,
+      files: files(o['files']),
+      compat: { native: compat(c['native']), wsl: compat(c['wsl']) },
+      models,
+      llama: { native: llama(l['native']), wsl: l['wsl'] === null ? null : llama(l['wsl']) },
+      tiers: [...tiers].sort((a, b) => a.tier - b.tier),
+      disk: { env: nonNegInt(d['env']), temp: nonNegInt(d['temp']) },
+      wslImage: { url: httpsUrl(w['url'], ['https://']), sha256: str(w['sha256'], SHA256_RE) },
+    };
+    return { ok: true, manifest };
+  } catch {
+    return { ok: false, reason: 'manifest' };
+  }
+}
+
+/** JSON の文字列を読んで確かめる。 */
+export function parseManifestText(text: string): ManifestRead {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: 'manifest' };
+  }
+  return parseManifest(value);
+}
+
+/** ファイルを読んで確かめる。読めなければ理由 manifest。 */
+export function readManifest(path: string): ManifestRead {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch {
+    return { ok: false, reason: 'manifest' };
+  }
+  return parseManifestText(text);
+}
+
+/** SAM の重み: どの段の qwen にも使われていないモデル(判定の「SAM 3.1」の行と、語の指示に要るもの)。 */
+export function samModelIds(manifest: Pick<Manifest, 'models' | 'tiers'>): string[] {
+  const qwen = new Set(manifest.tiers.map((t) => t.qwen));
+  return manifest.models.filter((m) => !qwen.has(m.id)).map((m) => m.id);
+}

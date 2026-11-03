@@ -5,6 +5,7 @@ import {
   MAX_FILE_BYTES,
   StorageError,
   type FileWriter,
+  type LabelEntry,
   type LibraryListing,
   type OperationState,
   type PlacementRecord,
@@ -143,6 +144,30 @@ export class UnavailableStorage implements StorageProvider {
     return unavailable();
   }
   recover(): Promise<{ readonly removed: number; readonly completed: number }> {
+    return unavailable();
+  }
+  listLabels(): Promise<{ readonly records: LabelEntry[]; readonly unreadable: Unreadable[] }> {
+    return unavailable();
+  }
+  getLabel(): Promise<LabelEntry> {
+    return unavailable();
+  }
+  newLabelId(): RecordId {
+    throw new StorageError('storageUnavailable');
+  }
+  putLabel(): Promise<void> {
+    return unavailable();
+  }
+  removeLabel(): Promise<void> {
+    return unavailable();
+  }
+  writeLabelFile(): Promise<void> {
+    return unavailable();
+  }
+  readLabelFile(): Promise<Uint8Array> {
+    return unavailable();
+  }
+  removeLabelInstance(): Promise<void> {
     return unavailable();
   }
   watch(): () => void {

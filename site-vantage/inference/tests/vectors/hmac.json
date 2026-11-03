@@ -1,0 +1,82 @@
+{
+  "comment": "HMAC の試験ベクトル(詳細設計 §15.2.3)。vitest(test/main/ai/hmac.test.ts)と pytest(tests/test_auth.py)の両方が読む。canonical は正規の文字列(改行は \\n)。",
+  "requests": [
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "method": "POST",
+      "path": "/v1/hello",
+      "host": "127.0.0.1:52011",
+      "time": "1762156800000",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "bodyBase64": "eyJjaGFsbGVuZ2UiOiIwZjBlMGQwYzBiMGEwOTA4MDcwNjA1MDQwMzAyMDEwMCJ9",
+      "bodySha256": "9f68e8c8d4fb1225b663131bf431352c34729c947540e1f690676427800aca42",
+      "canonical": "SV1-REQ\nPOST\n/v1/hello\n127.0.0.1:52011\n1762156800000\n00112233445566778899aabbccddeeff\n9f68e8c8d4fb1225b663131bf431352c34729c947540e1f690676427800aca42",
+      "signature": "0dbc43dc822163164c944f91112d95eea72b164a7cabe20968830bb2ff075136"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "method": "GET",
+      "path": "/v1/health",
+      "host": "127.0.0.1:52011",
+      "time": "1762156801234",
+      "nonce": "ffeeddccbbaa99887766554433221100",
+      "bodyBase64": "",
+      "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "SV1-REQ\nGET\n/v1/health\n127.0.0.1:52011\n1762156801234\nffeeddccbbaa99887766554433221100\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "12552e41d67c76749233702177370d695ee86e2274d7a31dfdceb9feef6a237c"
+    },
+    {
+      "key": "8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f",
+      "method": "POST",
+      "path": "/v1/segment",
+      "host": "127.0.0.1:65535",
+      "time": "1762156899999",
+      "nonce": "0123456789abcdef0123456789abcdef",
+      "bodyBase64": "U1ZGMQIAAAB7fQD/EA==",
+      "bodySha256": "3f38f7727c733bb8bea5b656350f41fc20afefa9d24c6bd0d9779b143ede7149",
+      "canonical": "SV1-REQ\nPOST\n/v1/segment\n127.0.0.1:65535\n1762156899999\n0123456789abcdef0123456789abcdef\n3f38f7727c733bb8bea5b656350f41fc20afefa9d24c6bd0d9779b143ede7149",
+      "signature": "acd857c00d3bf290d4dd1cca0fa5f8edcec3e93177d17c21a4a23006889aa34f"
+    },
+    {
+      "key": "8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f",
+      "method": "POST",
+      "path": "/v1/translate",
+      "host": "127.0.0.1:1024",
+      "time": "0",
+      "nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bodyBase64": "eyJ0ZXh0Ijoi5raI54Gr5ZmoIn0=",
+      "bodySha256": "01a9cc05c6242ef7eda8173bd2c156b17d575086928721af8fcce0d1db39e1ac",
+      "canonical": "SV1-REQ\nPOST\n/v1/translate\n127.0.0.1:1024\n0\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n01a9cc05c6242ef7eda8173bd2c156b17d575086928721af8fcce0d1db39e1ac",
+      "signature": "b96622c37b231eeb3bd3d0ffe03d6d128d43f730e4abe8007996267e35ef4f54"
+    }
+  ],
+  "responses": [
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "status": 200,
+      "bodyBase64": "eyJhcGlWZXJzaW9uIjoxfQ==",
+      "bodySha256": "cde0840398af2d85abb377f3b83b141a28d8974c827a9320b5970ffaf89c6bad",
+      "canonical": "SV1-RES\n00112233445566778899aabbccddeeff\n200\ncde0840398af2d85abb377f3b83b141a28d8974c827a9320b5970ffaf89c6bad",
+      "signature": "2b22687a1ef5aded9291ddc14c1894dac0e1301288620b0e794469a8685c3682"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce": "ffeeddccbbaa99887766554433221100",
+      "status": 503,
+      "bodyBase64": "eyJlcnJvciI6ImxvYWRpbmcifQ==",
+      "bodySha256": "69c548a6125095cf8f867a8e2d713d7d9017b3b27e40d247c99472f35e2572df",
+      "canonical": "SV1-RES\nffeeddccbbaa99887766554433221100\n503\n69c548a6125095cf8f867a8e2d713d7d9017b3b27e40d247c99472f35e2572df",
+      "signature": "aa129b9275fe7d5e563d419603c19cf0b267849d7cdb23bcbf719a95622b02d1"
+    },
+    {
+      "key": "8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f",
+      "nonce": "0123456789abcdef0123456789abcdef",
+      "status": 409,
+      "bodyBase64": "",
+      "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "SV1-RES\n0123456789abcdef0123456789abcdef\n409\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "3bab5c537f21dac0e1da065af537b3c60c396df43d60c978f60fb864aa0686cd"
+    }
+  ]
+}

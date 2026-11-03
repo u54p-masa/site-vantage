@@ -206,7 +206,7 @@ describe('UT-288 インスタンスの切り替えと削除で表示を閉じ、
     expect(h.site.selectedSite()).toEqual(SITE);
     expect(h.order).toEqual([]);
     expect(h.settingsUpdate).not.toHaveBeenCalled();
-    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['cacheLimits', 'crops', 'dollhouses', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme']);
+    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['aiLabel', 'cacheLimits', 'crops', 'dollhouses', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme']);
   });
 });
 

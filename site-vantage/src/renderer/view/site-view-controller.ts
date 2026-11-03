@@ -1,5 +1,6 @@
 // エンジン・ビュー・ナビゲータ・クロップ・計測の配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8・§13.9)。POI の印を持ち、ホバーとクリックを当たり判定へつなぐ(§9.4.1・§9.4.6)。Angular を知らない。
 // 3D モデルの層は useModel3d で載せる: 持ち手の列・拾う源・遠平面の箱・描く前の追従・カーソル(詳細設計 §14.6.3・§14.6.4・§14.7.1)。
+// パノラマの印(詳細設計 §15.10.4): AI のラベル付けの対象の印を描き、動かさずに離した押下を POI より先に印の判定へ渡す。
 // ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
 import type { PerspectiveCamera } from 'three';
 import type { ViewMode } from '../../shared/dollhouse.ts';
@@ -18,6 +19,8 @@ import { type MeasureCamera, MeasureController, type MeasureControllerEvents, ty
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickNearest } from './pick.ts';
 import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
+import { PanoMarkers, type PanoMarkerDraw } from './pano-markers.ts';
+import { pickMarker, type ScreenMarker } from './pano-pick.ts';
 import { POI_STATE, PoiLayer } from './poi-layer.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
@@ -171,6 +174,10 @@ export class SiteViewController {
   /** 描いている印(重なりの順)。 */
   #poiOrder: readonly PoiMarkerInput[] = [];
   #poiListener: (event: PoiPointerEvent) => void = () => undefined;
+  readonly #panoMarkers: PanoMarkers;
+  #panos: readonly PanoMarkerDraw[] = [];
+  /** 印を押した(選んだパノラマを対象にしているときだけ置く。null なら印の判定をしない)。 */
+  #panoListener: ((imageId: number) => void) | null = null;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -251,10 +258,12 @@ export class SiteViewController {
       pointer: (note) => this.#pointer(note),
     });
     this.#poiLayer = new PoiLayer(this.#engine.scene);
+    this.#panoMarkers = new PanoMarkers(this.#engine.scene);
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
         this.#poiLayer.setPixelRatio(this.#engine.pixelRatio);
+        this.#panoMarkers.setPixelRatio(this.#engine.pixelRatio);
         this.view.flushUploads();
         // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
         this.crop.prepareFrame();
@@ -777,6 +786,57 @@ export class SiteViewController {
     return projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height);
   }
 
+  // ---- パノラマの印(詳細設計 §15.10.4) ----
+
+  /** 印の列(空の列で消す)。 */
+  setPanoMarkers(markers: readonly PanoMarkerDraw[]): void {
+    this.#panos = markers;
+    this.#panoMarkers.setMarkers(markers);
+    this.#engine.requestRender();
+  }
+
+  /** 印を押したときの聞き手(null で印の判定をしない)。 */
+  onPanoPick(listener: ((imageId: number) => void) | null): void {
+    this.#panoListener = listener;
+  }
+
+  /** 強調色(CSS の色)。 */
+  setPanoAccent(color: string): void {
+    this.#panoMarkers.setAccent(color);
+    this.#engine.requestRender();
+  }
+
+  /** 印の画面の位置と奥行き(視点が無い・近平面より手前の印は除く。試験の口と押した印の判定が使う)。 */
+  panoScreenMarkers(): ScreenMarker[] {
+    if (this.navigator.camera === null || this.#panos.length === 0) return [];
+    const camera = this.#engine.camera;
+    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
+    const { width, height } = this.#engine;
+    const out: ScreenMarker[] = [];
+    for (const pano of this.#panos) {
+      const p = pano.position;
+      const w = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
+      if (w < camera.near) continue;
+      out.push({
+        imageId: pano.imageId,
+        x: ((m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!) / w + 1) * (width / 2),
+        y: (1 - (m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!) / w) * (height / 2),
+        depth: w,
+      });
+    }
+    return out;
+  }
+
+  /** 押した位置の印を聞き手へ渡す。渡したら真。 */
+  #pickPano(x: number, y: number): boolean {
+    const listener = this.#panoListener;
+    if (listener === null) return false;
+    const id = pickMarker(this.panoScreenMarkers(), x, y);
+    if (id === null) return false;
+    listener(id);
+    return true;
+  }
+
   /** 描いている範囲の点か: クロップの箱の中で、天井より下(機能設計 §9・§11。POI の印と計測のピックが使う)。 */
   #shownAt(p: Vec3): boolean {
     const box = this.view.crop;
@@ -818,6 +878,8 @@ export class SiteViewController {
       case 'click':
         // 計測の道具を選んでいる間のクリックは計測の点を置くだけで、POI を選ばない(計測が優先)。
         if (this.measure !== null && this.measure.snapshot().kind !== null) return;
+        // パノラマの印は点と POI の上に重ねるので先に見る(押してから 3 px 以内で離したときだけ。cloud-navigator の click)。
+        if (this.#pickPano(note.x, note.y)) return;
         this.#poiListener({ kind: 'click', id: this.#pick(note.x, note.y) });
         return;
       default:
@@ -837,6 +899,7 @@ export class SiteViewController {
     this.#cropLayer.dispose();
     this.view.reset();
     this.#poiLayer.dispose();
+    this.#panoMarkers.dispose();
     this.#engine.dispose();
   }
 }

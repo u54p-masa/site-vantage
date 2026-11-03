@@ -4,6 +4,28 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
+import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
+
+/** AI の口と、それが invoke するチャネルと引数の数(詳細設計 §15.9.1)。 */
+const AI_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['aiStatus', A.status, 0],
+  ['aiInstall', A.install, 1],
+  ['aiInstallConsent', A.installConsent, 2],
+  ['aiInstallCancel', A.installCancel, 0],
+  ['aiTokenSet', A.tokenSet, 1],
+  ['aiTokenClear', A.tokenClear, 0],
+  ['aiPanoramas', A.panoramas, 1],
+  ['aiPrepare', A.prepare, 1],
+  ['aiSegmentPano', A.segmentPano, 1],
+  ['aiCancel', A.cancel, 1],
+  ['aiCloudVersion', A.cloudVersion, 2],
+  ['labelsList', A.labelsList, 1],
+  ['labelsLoad', A.labelsLoad, 2],
+  ['labelsSave', A.labelsSave, 1],
+  ['labelsRename', A.labelsRename, 3],
+  ['labelsDelete', A.labelsDelete, 2],
+];
+const AI_STATUS = { provider: 'local', installed: false, judgement: 'notInstalled', reasons: ['notInstalled'], process: { state: 'stopped' } };
 
 /** 3D モデルの口と、それが invoke するチャネル(詳細設計 §14.4.1)。 */
 const MODEL3D_METHODS: readonly (readonly [keyof SiteVantageBridge, string])[] = [
@@ -38,6 +60,8 @@ const EVENTS: readonly (readonly [keyof SiteVantageBridge, string, unknown])[] =
   ['onModel3dChanged', MODEL3D_EVENTS.changed, CHANGED],
   ['onModel3dProgress', MODEL3D_EVENTS.progress, PROGRESS],
   ['onAppCloseRequested', APP_CLOSE_CHANNELS.closeRequested, undefined],
+  ['onAiChanged', AI_EVENTS.changed, AI_STATUS],
+  ['onAiInstallProgress', AI_EVENTS.installProgress, { stage: 'fetch', done: 1, total: 2 }],
 ];
 import { fakeIpcRenderer } from './fake-electron.ts';
 
@@ -59,7 +83,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -119,6 +143,10 @@ describe('preload', () => {
     invoke.mockClear();
     for (const [name] of MODEL3D_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(MODEL3D_METHODS.map(([, ch]) => ch));
+    invoke.mockClear();
+    // AI の口は決まった数の引数だけを渡す(余分な引数を素通ししない)。
+    for (const [name] of AI_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
+    expect(invoke.mock.calls).toEqual(AI_METHODS.map(([, ch, n]) => [ch, ...[1, 2, 3, 4, 5, 6].slice(0, n)]));
     invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');
     expect(invoke.mock.calls).toEqual([[CHANNELS.settingsGet]]);

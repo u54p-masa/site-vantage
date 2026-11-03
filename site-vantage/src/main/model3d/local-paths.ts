@@ -149,6 +149,22 @@ export class LocalPaths {
   modelFile(scope: PlacementScope, id: string, name: string): string {
     return this.resolve('placements', instanceKey(scope.instanceUrl), 'models', String(assertSiteId(scope.siteId)), assertRecordId(id), assertFileName(name));
   }
+  // ラベル(AI のラベル付け。詳細設計 §15.8.1): labels/<インスタンスの鍵>/records/<サイト ID>/<ID>.json と files/<サイト ID>/<ID>/<名前>。
+  labelInstanceDir(instanceUrl: string): string {
+    return this.resolve('labels', instanceKey(instanceUrl));
+  }
+  labelRecordsDir(scope: PlacementScope): string {
+    return this.resolve('labels', instanceKey(scope.instanceUrl), 'records', String(assertSiteId(scope.siteId)));
+  }
+  labelRecordFile(scope: PlacementScope, id: string): string {
+    return this.resolve('labels', instanceKey(scope.instanceUrl), 'records', String(assertSiteId(scope.siteId)), `${assertRecordId(id)}.json`);
+  }
+  labelFilesDir(scope: PlacementScope, id: string): string {
+    return this.resolve('labels', instanceKey(scope.instanceUrl), 'files', String(assertSiteId(scope.siteId)), assertRecordId(id));
+  }
+  labelFile(scope: PlacementScope, id: string, name: string): string {
+    return this.resolve('labels', instanceKey(scope.instanceUrl), 'files', String(assertSiteId(scope.siteId)), assertRecordId(id), assertFileName(name));
+  }
   get libraryDir(): string {
     return this.resolve('library');
   }

@@ -1,15 +1,19 @@
 // 表示の設定(機能設計 §2.6・§9.3・§11.5)。変えた時点で表示に効かせて保存する。クロップの入切と箱のリセット、ドールハウスの天井の高さ(階とスライダー)もここに置く。
+// 推論の部品の項(機能設計 §14.5.7)は推論の部品が無い PC でも出し、押すと推論の部品のダイアログを出す。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
+import { AiStatusService } from '../services/ai-status.service.ts';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { ceilingToSlider, floorOptions, matchFloor, sliderSteps, sliderToCeiling } from '../view/ceiling.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
+import { InferenceDialog } from './inference-dialog.ts';
 
 @Component({
   selector: 'sv-settings-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [InferenceDialog],
   template: `
     <div class="panel-head">{{ i18n.t('settings.title') }}</div>
     <div class="body">
@@ -62,7 +66,12 @@ import { SettingsService } from '../services/settings.service.ts';
         <input type="checkbox" data-testid="show-pois" [checked]="showPois()" (change)="onShowPois($event)" />
         <span>{{ i18n.t('settings.showPois') }}</span>
       </label>
+      <div class="field">
+        <span class="name">{{ i18n.t('aiLabel.install.open') }}</span>
+        <button type="button" class="btn btn-sm" data-testid="inference-open" (click)="ai.openDialog()">{{ i18n.t('aiLabel.install.openButton') }}</button>
+      </div>
     </div>
+    <sv-inference-dialog />
   `,
   styles: `
     .body { padding: 8px; font-size: 12px; }
@@ -92,6 +101,7 @@ export class SettingsPanel {
   readonly #settings = inject(SettingsService);
   protected readonly crop = inject(CropService);
   protected readonly dollhouse = inject(DollhouseService);
+  protected readonly ai = inject(AiStatusService);
   protected readonly limits = SETTINGS_LIMITS;
   protected readonly budget = computed(() => this.#settings.settings().pointBudget);
   protected readonly size = computed(() => this.#settings.settings().pointSize);
