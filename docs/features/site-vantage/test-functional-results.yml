@@ -89,10 +89,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "形の誤り 4 件が同じ文「URL の形が正しくありません。」、http は「URL は https で始まる必要があります。」、https://A.example/iv/ は重複の文。全部ダイアログが残り dialog-error は入力欄の下、行は 1 のまま。"
-  FT-19:
-    status: pass
-    date: '2026-11-03'
-    note: "追加と削除のダイアログ(temp/site-vantage-ft-shots/FT-19/)を ui/instance-dialogs.png と見比べ要素・配置が一致、.modal-title/.form-field/.btn あり。削除の確認は aaa とログインの情報も消える旨を含む。 Escape・枠の外・キャンセルのどれでも閉じ行は増減しない、ダイアログの間は行の上に暗幕が重なり押せない(枠の外の押下はダイアログが描かれてから行う)。"
+  FT-19: {status: untested}
   FT-20:
     status: pass
     date: '2026-11-03'
@@ -109,10 +106,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "F2 へ替えると N(赤) 15,040→0、F2 の 8 件が出て選択中のサイト無し・状態行無し・view-guide あり。未ログインの https://127.0.0.1:1/none では login-section が出てサイト・データセットの節無し。 F1 へ戻すと login-start 無しで 8 件、サイト未選択で dataset-row 0。SwiftShader → common_causes[0]。"
-  FT-24:
-    status: pass
-    date: '2026-11-03'
-    note: "偽 IVION を立てず http://127.0.0.1:1/iv で起動・追加・選択・テーマ/言語/点の大きさ・削除ができた。 login-start の後は「Cannot connect. Check your connection.」の赤の知らせ(login-action-error)で未ログインのまま、login-start は押せる。"
+  FT-24: {status: untested}
   FT-25:
     status: pass
     date: '2026-11-03'
@@ -161,10 +155,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "環境 K、401/400/403 の 3 通りを作業フォルダを替えて実施。どれも login-reason「ログインの有効期限が切れました。ログインし直してください。」、view-guide、N(赤) 0、tokens.json の項目が消える。"
-  FT-37:
-    status: pass
-    date: '2026-11-03'
-    note: "drop で refresh-stalled がサイトの節に出て site-row 8・N(赤) 15,040・user-menu が残り login-section 無し。503 で refresh-retry を押しても同じ。 外して refresh-retry で消え、以降の sites は 200。SwiftShader → common_causes[0]。"
+  FT-37: {status: untested}
   FT-38:
     status: pass
     date: '2026-11-03'
@@ -246,10 +237,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "一覧は Alpha 現場, Beta 倉庫, Deep 棟, Large 敷地, Near 基準, Proxy 棟, Visibility 棟, 遠方 Far の順。ALP は Alpha 現場だけ、棟 は Deep・Proxy・Visibility 棟だけ、空にすると 8 件に戻る(表示の更新は非同期で、待って読んだ)。 絞り込みで sites の要求は 1 本のまま、F2 の口への要求 0。"
-  FT-43:
-    status: pass
-    date: '2026-11-03'
-    note: "読み込み中「サイトを読み込んでいます…」、zzz「絞り込みに一致するサイトがありません。」、FE「見られるサイトがありません。」で 3 つとも別の文。読み込みの後は sites-status が消える。"
+  FT-43: {status: untested}
   FT-44:
     status: pass
     date: '2026-11-03'
@@ -270,10 +258,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "D2 を外すと N(緑) 0・N(赤) 15,040・表示 9,000・見出しと site-info が 1 / 5、入れると N(緑) 14,856・18,000・2 / 5。octree.bin は 18 本のまま増えない。SwiftShader → common_causes[0]。"
-  FT-49:
-    status: pass
-    date: '2026-11-03'
-    note: "読み込み中に D2 を外すと hold 中の 6 本が切られ D2 の新しい要求 0、解いて 3 秒後 N(緑) 0。外して入れると D2 の要求が 9 本出て N(緑) 14,856・表示 18,000。"
+  FT-49: {status: untested}
   FT-50: {status: untested}
   FT-51: {status: untested}
   FT-90:
@@ -288,14 +273,8 @@ results:
     status: pass
     date: '2026-11-03'
     note: "kke(umeda_test、承認画面を通す)。RVCテスト２ で表示 644,243 / 8,000,000 点、view-failed 無し、8 データセット、site-info は名前・総点数 25,053,055・範囲 49.1 × 77.3 × 14.0 m。 canvas の標準偏差 29.2・空の canvas と D=5.98、スクリーンショットで建物の点群を目視。blocked 0、パスワード漏れ 0・secretProbe 一致 0(発行 18)。SwiftShader → common_causes[0]。"
-  FT-54:
-    status: pass
-    date: '2026-11-03'
-    note: "D2 の変換を hold の間に赤が描かれ N(緑) 0・範囲 16.0 × 16.0 × 16.0、B(赤) は canvas に収まる。 解くと範囲 56.0 × 16.0 × 16.0、B(赤)・B(緑) とも収まり B(赤) の幅 757→320px(視点を当て直した)。SwiftShader → common_causes[0]。"
-  FT-55:
-    status: pass
-    date: '2026-11-03'
-    note: "右へ 100px 見回した後に D2 が加わっても範囲は 56.0 へ広がり B(赤) は (276,150,674×741) のまま。 変換を 6 秒遅らせて 500 にした別のフォルダでも B(赤) は不変、green の行が失敗で範囲 16.0 のまま。SwiftShader → common_causes[0]。"
+  FT-54: {status: untested}
+  FT-55: {status: untested}
   FT-56:
     status: pass
     date: '2026-11-03'
@@ -304,14 +283,8 @@ results:
     status: pass
     date: '2026-11-03'
     note: "Near 基準と遠方 Far はどちらも範囲 16.0 × 16.0 × 16.0、全体の画とホイール 3 段後の画の差がどちらも D=0、B(赤) も 2 組とも完全一致。SwiftShader → common_causes[0]。"
-  FT-58:
-    status: pass
-    date: '2026-11-03'
-    note: "D10 の hierarchy.bin は根の塊 bytes=0-197 の次に r0 の塊 bytes=198-219(いずれも 206)。表示 9,000、N(赤) 14,625。 B(赤) は 738×668 で同じ形の Near 基準の 723×672 と 5% 以内(根の箱の全体を占める)。SwiftShader → common_causes[0]。"
-  FT-59:
-    status: pass
-    date: '2026-11-03'
-    note: "全体の視点で読んだのは段 0:1・1:8・2:64・3:256 で段 4 は 0、最初は段 0 から低い順。中央へホイール 3 段で段 4 が 10 ノード読まれ、4,096 の全部は読まない。 表示は 32,900→48,900。SwiftShader → common_causes[0]。"
+  FT-58: {status: untested}
+  FT-59: {status: untested}
   FT-60:
     status: pass
     date: '2026-11-03'
@@ -373,10 +346,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "離す前に x の上端 16.8(16〜40)、N(緑) 0、crops は B0 のまま。離すと中心 (8.4,8,8)・辺 (16.8,16,16) で x の下端・y・z・yaw は B0 と同じ、crops も同じ。表示 9,000、N(赤) 14,101、N(緑) 0。face:z+ 5 割で z の上端だけ 16→8.74。SwiftShader → common_causes[0]"
-  FT-404:
-    status: pass
-    date: '2026-11-03'
-    note: "face:x+ を face:x- の先へ引くと x の辺 0.1・x の下端 0 のまま、y・z・yaw は不変。face:z+ も z の辺 0.1・z の下端 0。crops は口 C と同じで辺は 0.1 以上。view-cropping あり、notice-bar 無し。"
+  FT-404: {status: untested}
   FT-405:
     status: pass
     date: '2026-11-03'
@@ -419,10 +389,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "F2 へ替えると cropping 無し・口 C null・crops の F1 の行は残る。F1 へ戻すと B1。ログアウトで cropping が消え F1 の行は残り、ログインし直すと B1。F1 を削除すると crops に F1 の行が無い。"
-  FT-417:
-    status: pass
-    date: '2026-11-03'
-    note: "手順 W の後の縮めで notice-bar 1 件(閉じる操作あり、dialog 無し、3D の見回し D 6.8・右パネルの point-size に当たる)、cropping あり、表示 9,000、box は縮んだ箱。閉じると消え、face:z+ の D で再び出る。フォルダを消した後の axis:x の D で crops が口 C と同じ。"
+  FT-417: {status: untested}
   FT-418:
     status: pass
     date: '2026-11-03'

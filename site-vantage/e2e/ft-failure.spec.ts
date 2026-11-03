@@ -422,7 +422,7 @@ test('FT-83 レンダラから Node.js に触れず、ウィンドウの守り�
     }
   });
   const prefs = await app.app.evaluate(({ BrowserWindow }) => {
-    const p = BrowserWindow.getAllWindows()[0]!.webContents.getLastWebPreferences()! as Record<string, unknown>;
+    const p = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Record<string, unknown> }).getLastWebPreferences();
     return { sandbox: p['sandbox'], contextIsolation: p['contextIsolation'], nodeIntegration: p['nodeIntegration'], nodeIntegrationInWorker: p['nodeIntegrationInWorker'], webviewTag: p['webviewTag'] };
   });
   const dev = await app.app.evaluate(async ({ BrowserWindow }) => {

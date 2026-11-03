@@ -365,3 +365,42 @@ cases:
     implemented: true
     input: "style を持つ偽の canvas を付けた SiteViewController に Model3dController を載せ、選んだモデルのギズモの Z のハンドルの上へ動かし、押し、離し、何も無い所へ動かす"
     expected: "カーソルが grab → grabbing → grab → 空の順になる"
+
+  - id: UT-1532
+    type: blackbox
+    title: "POI の印と 3D モデルが重なる位置のクリックは POI を選び、3D モデルを選ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/model3d-controller.ts の #selectAt と site-view-controller.ts の poiAt"
+    design_ref: "functional-design.md §13.11.2、functional-design.md §8.4.3、detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "画面の中心にモデル M を置き、a. その手前に POI の印を置いて中心を押して離す b. 印を外して同じ所を押して離す"
+    expected: "1. a は POI のクリック(id)が届き、モデルの選択は null のまま。2. b は M を選ぶ"
+
+  - id: UT-1533
+    type: blackbox
+    title: "取らなかった押下の pointercancel は調停の pending を消し、クリックにしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts の cancel と site-view-controller.ts の combineClaims の passCancel、model3d-controller.ts の before.passCancel"
+    design_ref: "functional-design.md §13.11.3、detailed-design.md §14.7.1"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "モデルの上を a. 左で押して pointercancel b. 右で押して pointercancel"
+    expected: "1. a は pending から idle へ戻り、選択しない。2. b も idle へ戻り、メニューを開かない"
+
+  - id: UT-1534
+    type: blackbox
+    title: "ギズモのドラッグ中に入力を止める(ダイアログが開く)と、ドラッグを取り消して押す前の変形へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の setInputEnabled"
+    design_ref: "functional-design.md §13.11.3、detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "選んだモデルのギズモの Z のハンドルを押して動かし、setInputEnabled(false) を呼び、続けて動かして離す"
+    expected: "1. 止めた時点で idle に戻り、外側の行列は押した時へ戻り、未保存にならず、捕まえを外す。2. その後の移動と離しは変形も確定もしない"

@@ -146,6 +146,7 @@ export function model3dHarness(o: { pointerClaims?: readonly PointerClaim[]; cam
           },
           viewSize: () => site.viewSize(),
           requestRender: () => site.requestRender(),
+          poiAt: (x, y) => site.poiAt(x, y),
         };
   const controller = new Model3dController({
     site: sitePort,

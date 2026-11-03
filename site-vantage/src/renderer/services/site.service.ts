@@ -239,6 +239,8 @@ export class SiteService {
   connectivityChanged(event: ConnectivityChanged): void {
     if (this.#instance === null || event.instanceId !== this.#instance.id) return;
     const wasOffline = this.#connectivityOffline;
+    // 「オンラインに戻った」は接続できない状態からの戻りだけ(ログインでの未ログインからの切り替わりでは出さない。機能設計 §7.15.5)。
+    const wasUnreachable = wasOffline && this.#connectivityReason !== 'notLoggedIn';
     const offline = event.connectivity === 'offline';
     // 一覧はオンライン・オフラインと理由が変わったときだけ読み直す(online から online では読まない)。
     const changed = wasOffline !== offline || this.#connectivityReason !== event.reason;
@@ -254,8 +256,10 @@ export class SiteService {
     if (offline) {
       this.#deps.notices.clear(NOTICE_ONLINE);
     } else if (wasOffline) {
+      // 読み直しの間に前のオフラインの一覧の印(見出し・空の文言)を残さない(読み込み中はオンラインの文言)。
+      this.offline.set(null);
       this.closedByOffline.set(false);
-      this.#deps.notices.report(NOTICE_ONLINE, 'backOnline');
+      if (wasUnreachable) this.#deps.notices.report(NOTICE_ONLINE, 'backOnline');
       void this.#reopenOnline();
     }
     if (changed) void this.loadSites();

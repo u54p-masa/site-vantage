@@ -509,7 +509,14 @@ export class FakeIvion {
 
   /** pois・poi_types・poi_type_groups の今の本文。 */
   poiBodies(siteId: number, instance: InstanceName = 'iv'): Required<PoiBodies> {
-    return { ...defaultPoiBodies(siteId), ...this.#state(instance).poiOverride.get(siteId) } as Required<PoiBodies>;
+    const state = this.#state(instance);
+    // POI の表示の見本のサイトはその本文(icon の目印を偽 IVION の目印へ替えたもの)が既定で、置き換えは渡した項目だけに効く。
+    const catalog = state.sites.find((s) => s.id === siteId)?.pois;
+    const base: Required<PoiBodies> =
+      catalog === undefined
+        ? defaultPoiBodies(siteId)
+        : (JSON.parse(JSON.stringify({ pois: catalog.pois, poi_types: catalog.types, poi_type_groups: catalog.groups }).replaceAll(POI_MARK_PLACEHOLDER, this.marker)) as Required<PoiBodies>);
+    return { ...base, ...state.poiOverride.get(siteId) } as Required<PoiBodies>;
   }
 
   /** アイコン(インスタンスの下の img/…)。path は 'img/poi_navvis/access_steps.png' の形。消したものは null。 */
@@ -1046,13 +1053,7 @@ export class FakeIvion {
     }
     const poiKind = /\/(pois|poi_types|poi_type_groups)$/.exec(subPath)?.[1] as keyof PoiBodies | undefined;
     if (poiKind !== undefined) {
-      const catalog = route.site.pois;
-      if (catalog !== undefined && !state.poiOverride.has(route.site.id)) {
-        // POI の表示の見本のサイト: icon の目印を偽 IVION の目印へ替える(漏れの判定 X の対象)。
-        const rows = poiKind === 'pois' ? catalog.pois : poiKind === 'poi_types' ? catalog.types : catalog.groups;
-        this.#json(res, record, 200, JSON.parse(JSON.stringify(rows).replaceAll(POI_MARK_PLACEHOLDER, this.marker)), action);
-        return;
-      }
+      // POI の表示の見本のサイトは icon の目印を偽 IVION の目印へ替えて配る(漏れの判定 X の対象。poiBodies)。
       this.#json(res, record, 200, this.poiBodies(route.site.id, state.name)[poiKind], action);
       return;
     }

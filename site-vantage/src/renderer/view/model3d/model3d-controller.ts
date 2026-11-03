@@ -22,7 +22,7 @@ import { type UrdfJointInfo, applyUrdfPose, attributeMap, findUrdfRobot, setUrdf
 export const FOCUS_FALLBACK_RADIUS_M = 2;
 
 /** コントローラが使う 3D 表示の口。 */
-export type Model3dSitePort = Pick<SiteViewController, 'pickQuery' | 'cloudPickable' | 'fitSphere' | 'refreshFar' | 'camera' | 'viewSize' | 'requestRender'>;
+export type Model3dSitePort = Pick<SiteViewController, 'pickQuery' | 'cloudPickable' | 'fitSphere' | 'refreshFar' | 'camera' | 'viewSize' | 'requestRender' | 'poiAt'>;
 /** コントローラが使う層の口。 */
 export type Model3dLayerPort = Pick<
   Model3dLayer,
@@ -129,6 +129,8 @@ export class Model3dController implements SiteModel3d {
       move: (x, y) => void this.#dispatch({ type: 'move', x, y }),
       up: (x, y, time) => void this.#dispatch({ type: 'up', x, y, time }),
       cancel: () => this.#dispatch({ type: 'cancel' }),
+      // 取らなかった押下の取り消しも調停へ渡す(pending を消す)。
+      passCancel: () => void this.#dispatch({ type: 'cancel' }),
       hover: (x, y) => this.#hover(x, y),
       click: () => undefined,
       // キーはメニューの Escape とギズモの取り消しだけ(計測より先。詳細設計 §14.7.3)。
@@ -505,6 +507,8 @@ export class Model3dController implements SiteModel3d {
 
   /** 選択はメッシュの源だけに問い、点群に隠れていても当たる。当たらなければ選択を変えない(機能設計 §13.11.2)。 */
   #selectAt(x: number, y: number): void {
+    // POI の印に当たるクリックは POI を選ぶ(印はモデルより上に描く)。モデルの選択は変えない(機能設計 §13.11.3)。
+    if (this.#deps.site.poiAt(x, y)) return;
     const query = this.#deps.site.pickQuery(x, y);
     if (query === null) return;
     const hit = pickMesh(this.#deps.layer, query);

@@ -83,6 +83,8 @@ export interface PointerClaim {
   /** time は離した時刻(動かさずに離したとき、持ち手が点を置くのに使う)。 */
   up(x: number, y: number, time: number): void;
   cancel(): void;
+  /** 取らなかった押下の取り消し(pointercancel・入力の停止)。取った押下の取り消しは cancel。無ければ知らせない(3D モデルの調停の pending を消す。詳細設計 §14.7.3)。 */
+  passCancel?(): void;
   /** 押していない間の移動。canvas を出たら null。 */
   hover(x: number | null, y: number | null): void;
   /** 取らなかった押下を、押した位置から 3 px 以内(ユークリッド距離。動いた最大で見る)で離した(離した位置で。どのボタンでも)。 */
@@ -482,12 +484,15 @@ export class CloudNavigator {
 
   /** ポインタの取り消し(pointercancel)。クリックにしない。取った持ち手(3D モデルのギズモ・再配置、クロップの取っ手、計測)は取り消して押す前の状態へ戻す(途中の変形・箱・点で保存しない。機能設計 §9.5・詳細設計 §10.7・§13.9.2・§14.7.3)。 */
   cancel(): void {
+    const pressed = this.#press !== null;
     this.#press = null;
     if (this.#claimed) {
       this.#claimed = false;
       this.#deps.pointerClaim?.cancel();
       return;
     }
+    // 取らなかった押下も持ち手へ知らせる(クリックにしない)。
+    if (pressed) this.#deps.pointerClaim?.passCancel?.();
     this.up();
   }
 
