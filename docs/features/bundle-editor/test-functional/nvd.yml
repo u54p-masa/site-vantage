@@ -333,7 +333,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.34.9, §2.34.10"
-    precondition: "手順 C でコピー N を作り、控え N を取る。E1 でコピー N から nocolor.nvd を作る。D/cloud/metadata.json の rgb 属性の名前だけを x_rgb に替える(バイト列の並びは保つ。§3.5 で位置・色以外の属性はバイト列のまま持つ)。"
+    precondition: "手順 C でコピー N を作り、控え N を取る。E1 でコピー N から nocolor.nvd を作る。D/cloud/metadata.json を JSON として読み、rgb 属性を name x_rgb・size 8・numElements 4 に替え、min・max に 4 つ目の要素 0 を足す(BROTLI の点群は rgb が 1 点 8 バイトのため。octree.bin と hierarchy.bin は変えない。§3.5 で位置・色以外の属性はバイト列のまま持つ)。nocolor.nvd を開いて点群表示に点が出ることを先に確かめ、出なければ試験データの不備として blocked にする。"
     steps:
       - "手順 L と手順 U2 で起動し、手順 T3 を付けて手順 O で nocolor.nvd を開く。文言 T が消えるまで待つ。B の有無と status-warnings の文字を読み、カーソルを外して地図 S1 を採り、手順 Mm で G を集める。"
       - "手順 O でコピー N を開き、文言 T が消えるまで待ち、B を押す。"
