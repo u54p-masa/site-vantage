@@ -315,7 +315,7 @@ results:
   UT-369: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
   UT-370: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
   UT-371: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
-  UT-372: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-372: {status: untested, note: "2026-11-04 プレートの読み取りの取り込みで実行の錠・推論の口の種類などを 1 本にそろえたため、判定をやり直す。"}
   UT-373: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
   UT-377: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
   UT-365: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
@@ -375,11 +375,11 @@ results:
   UT-2056: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2057: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2058: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
-  UT-2059: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
+  UT-2059: {status: untested, note: "2026-11-04 プレートの読み取りの取り込みで実行の錠・推論の口の種類などを 1 本にそろえたため、判定をやり直す。"}
   UT-2060: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2061: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
-  UT-2062: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
-  UT-2063: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
+  UT-2062: {status: untested, note: "2026-11-04 プレートの読み取りの取り込みで実行の錠・推論の口の種類などを 1 本にそろえたため、判定をやり直す。"}
+  UT-2063: {status: untested, note: "2026-11-04 プレートの読み取りの取り込みで実行の錠・推論の口の種類などを 1 本にそろえたため、判定をやり直す。"}
   UT-2064: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2065: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2066: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
@@ -397,7 +397,7 @@ results:
   UT-2048: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2049: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2050: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
-  UT-2051: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
+  UT-2051: {status: untested, note: "2026-11-04 プレートの読み取りの取り込みで実行の錠・推論の口の種類などを 1 本にそろえたため、判定をやり直す。"}
   UT-2052: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2053: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2054: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
@@ -558,7 +558,7 @@ results:
   UT-2427: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
   UT-2428: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
   UT-2429: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
-  UT-2430: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
+  UT-2430: {status: untested, note: "2026-11-04 プレートの読み取りの取り込みで実行の錠・推論の口の種類などを 1 本にそろえたため、判定をやり直す。"}
   UT-2431: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
   UT-2432: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-tiled-api.test.ts 内の ID 照合で確認。"}
   UT-2433: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
