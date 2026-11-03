@@ -494,7 +494,7 @@ cases:
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "共通の段の表で、調べの結果を a. 実際の空き 5 GB・Qwen 2B と 4B と SAM が導入済み b. 実際の空き 3 GB・SAM が導入済み c. 実際の空き 5 GB・Qwen が無く SAM が導入済み とし、設定の段を auto と 3 で問う"
-    expected: "a は available が真、requestKinds が segment・translate、methods が word・sentence、tiers が 1・2、autoTier が 2、設定 3 では tier 2 と tierFallback gpuMemory、limits が 1008・6・64・500、languages が word [en]・sentence [*]・translateFrom [*]、place の form と gpu が調べの値。b は available が偽で reasons に lowMemory。c は requestKinds が segment だけ、methods が word だけで reasons に noTier。どれも同じ入力の ai-judge.ts の判定と同じ値"
+    expected: "a は available が真、requestKinds が segment・translate、methods が word・sentence、tiers が 1・2、autoTier が 2、設定 3 では tier 2 と tierFallback に gpuMemory を含む、notices が samSlow(空き 5 GB は SAM の速さの段の閾値 7.5 GB 未満)、limits が 1008・6・64・500、languages が word [en]・sentence [*]・translateFrom [*]、place の form と gpu が調べの値。b は available が偽で reasons に lowMemory。c は requestKinds が segment だけ、methods が word だけで reasons に noTier。どれも同じ入力の ai-judge.ts の判定と同じ値"
 
   - id: UT-1698
     type: blackbox
@@ -586,3 +586,16 @@ cases:
     implemented: true
     input: "hf-token.json の壊れ・version の違い・復号の例外。点検の各命令の失敗と読めない出力"
     expected: "どれも例外が外へ出ず、token は未保存、点検は満たさないになる"
+
+  - id: UT-W906
+    type: blackbox
+    title: "SAM の速さの段: 使えるときだけ、実際の空きが閾値未満なら知らせ samSlow を出し、判定と理由は変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-judge.ts と src/main/ai/manifest.ts の samFastMiB"
+    design_ref: "detailed-design.md §15.5.5、detailed-design.md §15.5.2、functional-design.md §14.2.3、functional-design.md §14.2.7"
+    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    implemented: true
+    input: "満たす調べの結果で、使う機器の実際の空きを a. 7,680 MiB b. 7,679 MiB c. 5,105 MiB(RTX 2060 の WSL2)にし、d. manifest の samFastMiB を 4,000 にして c、e. c で記録が壊れ(unusable)、f. manifest に samFastMiB が無い c、g. samFastMiB が 0・文字列の manifest"
+    expected: "a は notices が空。b・c・f は notices が [samSlow] で、判定は usable・reasons は samSlow を含まない。d は空。e は notices が空。g は manifest の検証で manifest の不正"

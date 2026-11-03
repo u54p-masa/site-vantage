@@ -139,6 +139,7 @@ export class LocalProvider implements InferenceProvider {
       models,
       precision,
       limits: LOCAL_LIMITS,
+      notices: available ? j.notices : [],
       languages: LOCAL_LANGUAGES,
       place: { form, gpu: j.device === null ? null : { name: j.device.name, totalMiB: j.device.totalMiB, freeMiB: j.device.freeMiB } },
     };

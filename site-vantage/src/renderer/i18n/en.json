@@ -924,7 +924,8 @@
       "verifyFailed": "Verification failed.",
       "gated": "Access to the model has not been approved. Request it on Hugging Face.",
       "fetchFailed": "Could not download the models.",
-      "cancelled": "Cancelled."
+      "cancelled": "Cancelled.",
+      "samSlow": "GPU on which SAM runs slowly"
     },
     "install": {
       "open": "Inference component",
@@ -987,7 +988,11 @@
       "tokenInvalid": "Enter 8 to 256 letters, digits, _ or -.",
       "failed": "Failed. {reason}",
       "close": "Close",
-      "gpu": "GPU: {name} ({total} MiB, {free} MiB free)"
+      "gpu": "GPU: {name} ({total} MiB, {free} MiB free)",
+      "recommended": "Recommended: an NVIDIA GPU with 8 GB of VRAM or more"
+    },
+    "notice": {
+      "samSlow": "SAM runs slowly on this GPU (over ten seconds per panorama)."
     }
   }
 }

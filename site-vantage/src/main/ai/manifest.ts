@@ -57,7 +57,12 @@ export interface Manifest {
   /** 見積もりのバイト数。env は版の環境、temp は一時ファイル。 */
   readonly disk: { readonly env: number; readonly temp: number };
   readonly wslImage: { readonly url: string; readonly sha256: string };
+  /** SAM の速さの段の閾値(実際の空き VRAM、MiB。詳細設計 §15.5.2)。配布物に無ければ既定 SAM_FAST_MIB_DEFAULT。 */
+  readonly samFastMiB: number;
 }
+
+/** SAM の速さの段の閾値の既定(7.5 GB。機能設計 §14.2.3 の実測)。 */
+export const SAM_FAST_MIB_DEFAULT = 7_680;
 
 export type ManifestRead = { readonly ok: true; readonly manifest: Manifest } | { readonly ok: false; readonly reason: 'manifest' };
 
@@ -169,7 +174,7 @@ function tier(v: unknown, modelIds: ReadonlySet<string>): ManifestTier {
 /** 値(JSON を読んだもの)を確かめる。 */
 export function parseManifest(value: unknown): ManifestRead {
   try {
-    const o = obj(value, TOP_KEYS);
+    const o = obj(value, TOP_KEYS, ['samFastMiB']);
     need(o['format'] === MANIFEST_FORMAT);
     need(isInferenceVersion(o['version']));
     const apiVersion = posInt(o['apiVersion']);
@@ -195,6 +200,7 @@ export function parseManifest(value: unknown): ManifestRead {
       tiers: [...tiers].sort((a, b) => a.tier - b.tier),
       disk: { env: nonNegInt(d['env']), temp: nonNegInt(d['temp']) },
       wslImage: { url: httpsUrl(w['url'], ['https://']), sha256: str(w['sha256'], SHA256_RE) },
+      samFastMiB: o['samFastMiB'] === undefined ? SAM_FAST_MIB_DEFAULT : posInt(o['samFastMiB']),
     };
     return { ok: true, manifest };
   } catch {

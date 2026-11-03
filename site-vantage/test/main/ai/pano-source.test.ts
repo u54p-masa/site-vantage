@@ -23,7 +23,7 @@ function fakeSource(over: Partial<PanoSourcePort> & { readonly images?: unknown 
     return body;
   });
   return {
-    listDatasets: over.listDatasets ?? (async () => DATASETS),
+    datasetViews: over.datasetViews ?? (() => DATASETS),
     readApi: (over.readApi as typeof readApi | undefined) ?? readApi,
     probe: over.probe ?? (async () => ({ size: 1, etag: null })),
     fetchTo: over.fetchTo ?? (async () => ({ length: 0, sha256: '', etag: null, total: null })),
@@ -88,7 +88,7 @@ describe('UT-1700 画像の一覧は型・データセット・パスの形の�
     expect(await listPanoramas(broken)).toEqual({ ok: false, error: { kind: 'invalid', reason: 'response' } });
     const forbidden = fakeSource({ readApi: async () => Promise.reject(new IvionError('forbidden', { status: 403 })) });
     expect(await listPanoramas(forbidden)).toEqual({ ok: false, error: { kind: 'forbidden', status: 403 } });
-    const unknown = fakeSource({ listDatasets: async () => Promise.reject(new Error('x')) });
+    const unknown = fakeSource({ datasetViews: () => { throw new Error('x'); } });
     expect(await listPanoramas(unknown)).toEqual({ ok: false, error: { kind: 'network' } });
     const invalid = fakeSource({ readApi: async () => Promise.reject(new IvionError('invalid', { reason: 'response' })) });
     expect(await listPanoramas(invalid)).toEqual({ ok: false, error: { kind: 'invalid', reason: 'response' } });

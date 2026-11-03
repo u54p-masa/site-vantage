@@ -26,6 +26,11 @@ export function statusLine(s: AiStatus, t: Translate): string {
   return parts.join('・');
 }
 
+/** 知らせの文言(SAM が遅い GPU など。機能設計 §14.5.2)。知らせが無ければ空の列。 */
+export function noticeTexts(s: Pick<AiStatus, 'notices'>, t: Translate): string[] {
+  return [...new Set(s.notices)].map((n) => t(`aiLabel.notice.${n}`));
+}
+
 /** 理由ごとの飛ばした枚数(理由の文言と枚数)。 */
 export function skippedText(skipped: Readonly<Record<string, number>>, t: Translate): string {
   return Object.entries(skipped)
@@ -100,6 +105,9 @@ const RATIOS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
               <div class="status" data-testid="ai-label-status" [class.bad]="s.process.state === 'failed'">{{ line(s) }}</div>
               @if (s.models.length > 0) {
                 <div class="muted" data-testid="ai-label-models">{{ models(s) }}</div>
+              }
+              @for (n of notices(s); track n) {
+                <div class="muted" data-testid="ai-label-notice">{{ n }}</div>
               }
               @if (s.tierFallback.length > 0) {
                 <div class="muted" data-testid="ai-label-fallback">{{ i18n.t('aiLabel.fallback', { reasons: reasons(s.tierFallback) }) }}</div>
@@ -299,6 +307,7 @@ export class AiLabelSection {
   readonly #t: Translate = (key, params) => this.i18n.t(key, params ?? {});
 
   protected line = (s: AiStatus): string => statusLine(s, this.#t);
+  protected notices = (s: AiStatus): string[] => noticeTexts(s, this.#t);
   protected reasons = (r: readonly AiReason[]): string => reasonsText(r, this.#t);
   protected models = (s: AiStatus): string => s.models.map((m) => this.i18n.t('aiLabel.model', { id: m.id, license: m.licenseName })).join('・');
   protected outcome = (o: AiRunOutcome): string => outcomeText(o, this.#t);

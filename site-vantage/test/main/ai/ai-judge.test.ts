@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { type JudgeInput, type ProbeDevice, compareVersions, judge, parseProbeOutput, parseProbeResult, pickDevice } from '../../../src/main/ai/ai-judge.ts';
 import type { RecordRead } from '../../../src/main/ai/inference-record.ts';
+import { SAM_FAST_MIB_DEFAULT, parseManifest } from '../../../src/main/ai/manifest.ts';
 import { GB, MODEL_IDS, manifestJson, manifestValue, probeValue, recordValue } from './install-fixtures.ts';
 
 const ok = (record = recordValue()): RecordRead => ({ state: 'ok', record });
@@ -50,6 +51,21 @@ describe('judge', () => {
     expect(e.reasons).toEqual(['noTier']);
     expect(e.methods).toEqual(['word']);
     expect(judge(cases[0]![1]).methods).toEqual(['word', 'sentence']);
+  });
+
+  it('UT-W906 SAM の速さの段: 使えるときだけ、実際の空きが閾値未満なら知らせ samSlow を出し、判定と理由は変えない', () => {
+    const at = (freeMiB: number, over: Partial<JudgeInput> = {}) => judge(withProbe(probeValue({ freeMiB, ramMiB: 32 * GB }), over));
+    expect(at(7_680).notices, 'a').toEqual([]);
+    for (const [name, r] of [['b', at(7_679)], ['c', at(5_105)], ['f', at(5_105, { manifest: { ...manifestValue(), samFastMiB: undefined } })]] as const) {
+      expect(r.notices, name).toEqual(['samSlow']);
+      expect(r.judgement, name).toBe('usable');
+      expect(r.reasons as readonly string[], name).not.toContain('samSlow');
+    }
+    expect(at(5_105, { manifest: { ...manifestValue(), samFastMiB: 4_000 } }).notices, 'd').toEqual([]);
+    expect(judge(withProbe(probeValue({ freeMiB: 5_105 }), { record: { state: 'broken' } })).notices, 'e').toEqual([]);
+    expect(manifestValue().samFastMiB, '既定').toBe(SAM_FAST_MIB_DEFAULT);
+    for (const bad of [0, '7680']) expect(parseManifest(manifestJson({ samFastMiB: bad })), `g ${String(bad)}`).toEqual({ ok: false, reason: 'manifest' });
+    expect(parseManifest(manifestJson({ samFastMiB: 9_000 }))).toMatchObject({ ok: true, manifest: { samFastMiB: 9_000 } });
   });
 
   it('UT-1689 設定の段が選べないときは自動へ戻し、理由を添え、入力を書き換えない', () => {

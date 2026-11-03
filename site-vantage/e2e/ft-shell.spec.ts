@@ -471,6 +471,8 @@ test('FT-15 読めない設定のファイルは別名で残し、既定で起�
   const st = { left: await width(app, 'left-panel'), right: await width(app, 'right-panel'), rows: await app.testId('instance-row').count(), budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size').inputValue() };
   // 非モーダル: 知らせが出ている間に操作できる。
   await app.testId('instance-add').click();
+  // 押した後の描き直しを待ってから数える(押した直後に数えると描く前を読みうる)。
+  await expect(app.testId('dialog')).toHaveCount(1, { timeout: 2_000 }).catch(() => undefined);
   const dialogOpened = await app.testId('dialog').count();
   await app.page.keyboard.press('Escape');
   await app.shot('notice');

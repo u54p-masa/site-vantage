@@ -22,6 +22,7 @@ export function fakeCapabilities(over: Partial<Capabilities> = {}): Capabilities
     models: [{ id: 'sam3.1', revision: '1'.repeat(40), licenseName: 'SAM License' }],
     precision: 'bf16',
     limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 },
+    notices: [],
     languages: { word: ['en'], sentence: ['*'], translateFrom: ['*'] },
     place: { form: 'native', gpu: { name: 'GPU A', totalMiB: 8192, freeMiB: 7000 } },
     ...over,

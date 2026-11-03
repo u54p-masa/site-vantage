@@ -36,7 +36,7 @@ export function fakeSource(images: readonly Record<string, unknown>[] = [imageRo
   const holds: (() => void)[] = [];
   const control = { holdFetch: false };
   const source: PanoSourcePort & CloudVersionSource = {
-    listDatasets: async () => DATASETS,
+    datasetViews: () => DATASETS,
     readApi: async () => new TextEncoder().encode(JSON.stringify(images)),
     probe: async () => ({ size: NVR_BYTES, etag: null }),
     fetchTo: async (_d: number, _r: DataRef, _offset: number, length: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange> => {

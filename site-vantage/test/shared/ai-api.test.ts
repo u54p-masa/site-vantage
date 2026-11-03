@@ -5,6 +5,7 @@ import {
   AI_EVENTS,
   AI_FALLBACK_REASONS,
   AI_INSTALL_REASONS,
+  AI_NOTICE_REASONS,
   AI_JUDGE_REASONS,
   AI_REASONS,
   AI_SKIP_REASONS,
@@ -70,7 +71,8 @@ describe('UT-1770 ai と labels のチャネルと理由のコードの集合が
       'providerAuth', 'providerRateLimit', 'providerQuota', 'providerUnavailable',
     ]);
     expect([...AI_INSTALL_REASONS]).toEqual(['unsupportedOs', 'noGpu', 'oldDriver', 'lowMemory', 'noDisk', 'noWsl', 'wslNoGpu', 'packageHash', 'manifest', 'envFailed', 'verifyFailed', 'gated', 'fetchFailed', 'cancelled']);
-    const union = new Set([...AI_JUDGE_REASONS, ...AI_FALLBACK_REASONS, ...AI_SKIP_REASONS, ...AI_STOP_REASONS, ...AI_INSTALL_REASONS]);
+    expect([...AI_NOTICE_REASONS]).toEqual(['samSlow']);
+    const union = new Set([...AI_JUDGE_REASONS, ...AI_FALLBACK_REASONS, ...AI_SKIP_REASONS, ...AI_STOP_REASONS, ...AI_NOTICE_REASONS, ...AI_INSTALL_REASONS]);
     expect([...AI_REASONS].sort()).toEqual([...union].sort());
     expect(new Set(AI_REASONS).size).toBe(AI_REASONS.length);
   });

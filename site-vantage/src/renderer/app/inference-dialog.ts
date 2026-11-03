@@ -27,6 +27,10 @@ export function installOps(installed: boolean, hasPrevious: boolean): AiInstallO
         <h2 class="modal-title">{{ i18n.t('aiLabel.install.title') }}</h2>
         <div class="body">
           <div data-testid="inference-state">{{ stateText() }}</div>
+          <div class="muted" data-testid="inference-recommended">{{ i18n.t('aiLabel.install.recommended') }}</div>
+          @for (n of ai.status()?.notices ?? []; track n) {
+            <div class="muted" data-testid="inference-notice">{{ i18n.t('aiLabel.notice.' + n) }}</div>
+          }
           @if (ai.status()?.gpu; as g) {
             <div class="muted" data-testid="inference-gpu">{{ i18n.t('aiLabel.install.gpu', { name: g.name, total: g.totalMiB, free: g.freeMiB }) }}</div>
           }

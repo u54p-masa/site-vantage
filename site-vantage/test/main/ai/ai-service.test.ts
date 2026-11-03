@@ -112,7 +112,7 @@ describe('UT-1691 調べは 60 秒で打ち切り、最後の JSON の行を読�
 });
 
 describe('UT-1692 AiStatus は変わったときだけ ai:changed で送り、ポート・pid・鍵・パスを持たない', () => {
-  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job'];
+  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices'];
 
   it('状態が変わるたびに 1 回で、同じ値の再計算では送らない', async () => {
     const provider = new FakeProvider();

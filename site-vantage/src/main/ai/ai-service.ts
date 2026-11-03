@@ -236,6 +236,7 @@ export class AiService implements AiBackendHooks {
       models: (caps?.models ?? []).map((m) => ({ id: m.id, licenseName: m.licenseName })),
       tokenSaved: admin?.tokenSaved ?? false,
       job: admin?.job ?? null,
+      notices: caps?.notices ?? [],
     };
   }
 
@@ -674,7 +675,7 @@ export class AiService implements AiBackendHooks {
     if (site === null) return err('aborted');
     let known: Set<number>;
     try {
-      known = new Set((await site.source.listDatasets()).map((d) => d.id));
+      known = new Set(site.source.datasetViews().map((d) => d.id));
     } catch {
       return err('aborted');
     }

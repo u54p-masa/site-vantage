@@ -13,7 +13,7 @@ cases:
     spec_file: site-vantage/test/shared/ai-api.test.ts
     implemented: true
     input: "チャネルの一覧と理由のコードの一覧を読む"
-    expected: "1. R→M が ai:status・ai:install・ai:install-consent・ai:install-cancel・ai:token-set・ai:token-clear・ai:panoramas・ai:prepare・ai:segment-pano・ai:cancel・ai:cloud-version・labels:list・labels:load・labels:save・labels:rename・labels:delete の 16 本、M→R が ai:changed・ai:install-progress。2. 理由のコードが §15.9.2 の表の 5 区分の和と一致する"
+    expected: "1. R→M が ai:status・ai:install・ai:install-consent・ai:install-cancel・ai:token-set・ai:token-clear・ai:panoramas・ai:prepare・ai:segment-pano・ai:cancel・ai:cloud-version・labels:list・labels:load・labels:save・labels:rename・labels:delete の 16 本、M→R が ai:changed・ai:install-progress。2. 理由のコードが §15.9.2 の表の 6 区分(知らせの samSlow を含む)の和と一致する"
 
   - id: UT-1771
     type: blackbox
@@ -443,3 +443,16 @@ cases:
     implemented: true
     input: "ai:changed の前(null)・サイトなし・ラベルの読み込みの失敗・名前を手で直した後の指示の変更"
     expected: "分岐の真偽の両側を通り、手で直した名前は指示に追従しない"
+
+  - id: UT-W907
+    type: blackbox
+    title: "知らせ samSlow は能力から AiStatus へ写り、節と設定の推論の部品の画面に SAM が遅い旨を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-service.ts の AiStatus.notices と src/renderer/app/ai-label-section.ts・inference-dialog.ts の文言"
+    design_ref: "detailed-design.md §15.9.1、detailed-design.md §15.17.2、functional-design.md §14.5.2、functional-design.md §14.5.7"
+    spec_file: site-vantage/test/main/ai/ai-service.provider.test.ts
+    implemented: true
+    input: "偽の推論の口の能力の notices を a. [samSlow] b. [] にして ai:status を読む。節の知らせの文言の関数と、設定の画面の推奨の表記を ja・en で読む"
+    expected: "a は AiStatus.notices が [samSlow] で、節の知らせの文言が aiLabel.notice.samSlow の文言。b は notices が空で知らせを出さない。設定の画面は推奨の表記 aiLabel.install.recommended(VRAM 8 GB 以上)を出す"

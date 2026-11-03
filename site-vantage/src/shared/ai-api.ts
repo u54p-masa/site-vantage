@@ -41,6 +41,8 @@ export const AI_STOP_REASONS = [
   'inferenceDown', 'inferenceResponse', 'startFailed', 'wslNetwork', 'portConflict', 'gpuMemory', 'cloudUnreadable', 'memory', 'disk', 'tooBroad', 'workFile', 'translateFailed',
   'providerAuth', 'providerRateLimit', 'providerQuota', 'providerUnavailable',
 ] as const;
+/** 知らせ(使えるが注意の要るもの。判定は変えない。§15.5.5)。 */
+export const AI_NOTICE_REASONS = ['samSlow'] as const;
 export const AI_INSTALL_REASONS = [
   'unsupportedOs', 'noGpu', 'oldDriver', 'lowMemory', 'noDisk', 'noWsl', 'wslNoGpu', 'packageHash', 'manifest', 'envFailed', 'verifyFailed', 'gated', 'fetchFailed', 'cancelled',
 ] as const;
@@ -50,10 +52,11 @@ export type AiFallbackReason = (typeof AI_FALLBACK_REASONS)[number];
 export type AiSkipReason = (typeof AI_SKIP_REASONS)[number];
 export type AiStopReason = (typeof AI_STOP_REASONS)[number];
 export type AiInstallReason = (typeof AI_INSTALL_REASONS)[number];
-export type AiReason = AiJudgeReason | AiFallbackReason | AiSkipReason | AiStopReason | AiInstallReason;
+export type AiNoticeReason = (typeof AI_NOTICE_REASONS)[number];
+export type AiReason = AiJudgeReason | AiFallbackReason | AiSkipReason | AiStopReason | AiNoticeReason | AiInstallReason;
 
-/** 5 区分の和(重なるコードは 1 つに数える)。 */
-export const AI_REASONS: readonly AiReason[] = [...new Set<AiReason>([...AI_JUDGE_REASONS, ...AI_FALLBACK_REASONS, ...AI_SKIP_REASONS, ...AI_STOP_REASONS, ...AI_INSTALL_REASONS])];
+/** 6 区分の和(重なるコードは 1 つに数える)。 */
+export const AI_REASONS: readonly AiReason[] = [...new Set<AiReason>([...AI_JUDGE_REASONS, ...AI_FALLBACK_REASONS, ...AI_SKIP_REASONS, ...AI_STOP_REASONS, ...AI_NOTICE_REASONS, ...AI_INSTALL_REASONS])];
 
 export const isAiReason = (v: unknown): v is AiReason => (AI_REASONS as readonly unknown[]).includes(v);
 
@@ -96,6 +99,8 @@ export interface AiStatus {
   readonly models: readonly { readonly id: string; readonly licenseName: string }[];
   readonly tokenSaved: boolean;
   readonly job: AiJob | null;
+  /** 知らせ(今は samSlow だけ)。 */
+  readonly notices: readonly AiNoticeReason[];
 }
 
 /** 点検の 1 行(機能設計 §14.2.2)。ok が偽なら reason。 */

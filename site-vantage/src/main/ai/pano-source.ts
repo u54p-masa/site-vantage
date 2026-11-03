@@ -5,13 +5,13 @@ import type { QuatTuple, Vec3Tuple } from '../../shared/ai-api.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import { isPanoPath } from '../cache/pin-job.ts';
 import { IvionError } from '../ivion-client.ts';
-import type { ByteSink, PinSource } from '../site-session.ts';
+import type { ByteSink, PinSource, SiteSession } from '../site-session.ts';
 
 /** .nvr の上限(probe の長さで先に見る)。 */
 export const NVR_MAX_BYTES = 256 * 1024 * 1024;
 
 /** 使う PinSource の口。 */
-export type PanoSourcePort = Pick<PinSource, 'listDatasets' | 'readApi' | 'probe' | 'fetchTo'>;
+export type PanoSourcePort = Pick<PinSource, 'readApi' | 'probe' | 'fetchTo'> & Pick<SiteSession, 'datasetViews'>;
 
 /** 画像の一覧の 1 行。position はサイト座標(m)、quaternion は局所 → サイトの回転 [w, x, y, z](BE の core の rotateByQuat と同じ)。 */
 export interface PanoImage {
@@ -73,7 +73,7 @@ export async function listPanoramas(source: PanoSourcePort): Promise<Result<Pano
   let body: Uint8Array;
   let ready: Set<number>;
   try {
-    ready = new Set((await source.listDatasets()).filter((d) => d.streamable).map((d) => d.id));
+    ready = new Set(source.datasetViews().filter((d) => d.streamable).map((d) => d.id));
     body = await source.readApi('images');
   } catch (error) {
     return failure(error);

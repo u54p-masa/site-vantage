@@ -924,7 +924,8 @@
       "verifyFailed": "確かめに通りませんでした。",
       "gated": "モデルの利用の申請が承認されていません。Hugging Face で申請してください。",
       "fetchFailed": "モデルを取得できません。",
-      "cancelled": "中止しました。"
+      "cancelled": "中止しました。",
+      "samSlow": "SAM が遅い GPU"
     },
     "install": {
       "open": "推論の部品",
@@ -987,7 +988,11 @@
       "tokenInvalid": "8〜256 字の英数字・_・- で入れてください。",
       "failed": "失敗しました。{reason}",
       "close": "閉じる",
-      "gpu": "GPU: {name}({total} MiB・空き {free} MiB)"
+      "gpu": "GPU: {name}({total} MiB・空き {free} MiB)",
+      "recommended": "推奨: NVIDIA の GPU、VRAM 8 GB 以上"
+    },
+    "notice": {
+      "samSlow": "この GPU では SAM が遅くなります(1 枚に十数秒)。"
     }
   }
 }

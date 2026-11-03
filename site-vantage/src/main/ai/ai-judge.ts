@@ -1,8 +1,8 @@
 // 調べの結果と導入の記録と段の表からの判定(詳細設計 §15.5.5、機能設計 §14.2.7・§14.2.3)。純関数。
 // 段の閾値と比べるのは機器の実際の空き(freeMiB)で、総量と nvidia-smi の値は使わない。
-import type { AiFallbackReason, AiJudgeReason, AiJudgement, AiMethod, TierSetting } from '../../shared/ai-api.ts';
+import type { AiFallbackReason, AiJudgeReason, AiJudgement, AiMethod, AiNoticeReason, TierSetting } from '../../shared/ai-api.ts';
 import type { InstallRecord, RecordRead } from './inference-record.ts';
-import { INFERENCE_API_VERSION, type Manifest, type ManifestTier, samModelIds } from './manifest.ts';
+import { INFERENCE_API_VERSION, type Manifest, type ManifestTier, SAM_FAST_MIB_DEFAULT, samModelIds } from './manifest.ts';
 
 /** 計算能力の下限(機能設計 §14.2.7)。 */
 export const MIN_CAPABILITY: readonly [number, number] = [7, 5];
@@ -33,7 +33,8 @@ export interface ProbeResult {
 export type ProbeOutcome = { readonly kind: 'ok'; readonly result: ProbeResult } | { readonly kind: 'timeout' } | { readonly kind: 'failed' };
 
 /** 判定に使う manifest の部分。 */
-export type JudgeManifest = Pick<Manifest, 'tiers' | 'models' | 'compat'>;
+/** samFastMiB が無ければ SAM_FAST_MIB_DEFAULT(試験の組み立てを短くするため省いてよい)。 */
+export type JudgeManifest = Pick<Manifest, 'tiers' | 'models' | 'compat'> & Partial<Pick<Manifest, 'samFastMiB'>>;
 
 export interface JudgeInput {
   readonly record: RecordRead;
@@ -60,9 +61,11 @@ export interface JudgeResult {
   readonly tierFallback: readonly AiFallbackReason[];
   /** 使う機器(実際の空きの最も大きいもの。CUDA_VISIBLE_DEVICES に入れる)。機器が無ければ null。 */
   readonly device: ProbeDevice | null;
+  /** 知らせ。使えるときだけ、使う機器の実際の空きが samFastMiB 未満なら samSlow(判定と理由は変えない。詳細設計 §15.5.5)。 */
+  readonly notices: readonly AiNoticeReason[];
 }
 
-const EMPTY = { methods: [], tiers: [], autoTier: null, tier: null, tierFallback: [], device: null } as const;
+const EMPTY = { methods: [], tiers: [], autoTier: null, tier: null, tierFallback: [], device: null, notices: [] } as const;
 
 const stop = (judgement: AiJudgement, reason: AiJudgeReason, device: ProbeDevice | null = null): JudgeResult => ({ ...EMPTY, judgement, reasons: [reason], device });
 
@@ -151,6 +154,7 @@ export function judge(input: JudgeInput): JudgeResult {
     tier,
     tierFallback,
     device,
+    notices: device.freeMiB < (manifest.samFastMiB ?? SAM_FAST_MIB_DEFAULT) ? ['samSlow'] : [],
   };
 }
 

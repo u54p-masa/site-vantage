@@ -35,7 +35,7 @@
 |---|---|
 | `RequestKind` | `REQUEST_KINDS = ['segment', 'translate'] as const` の要素。種類を足すときはこの列挙に足す(機能設計 §14.16.6) |
 | `JobRequest` | `{requestId, kind, tier, payload}`。`requestId` は `crypto.randomUUID()` の小文字の UUID。`payload` は種類ごとの判別の共用体: `segment` は `{method, text, threshold, faceSize, faces: {face, rgb}[]}`(`rgb` は 1,008 × 1,008 × 3 バイトの `Uint8Array`)、`translate` は `{text}` |
-| `Capabilities` | `{available, reasons, requestKinds, methods, tiers, autoTier, tier, tierFallback, models: {id, revision, licenseName}[], precision, limits: {faceSizeMax, facesPerJobMax, wordMax, sentenceMax}, languages: {word: string[], sentence: string[], translateFrom: string[]}, place}`。`languages` は BCP 47 の言語の列で、`'*'` は問わない。`place` は担い手の表示で、local は `{form, gpu: {name, totalMiB, freeMiB}}` |
+| `Capabilities` | `{available, reasons, requestKinds, methods, tiers, autoTier, tier, tierFallback, models: {id, revision, licenseName}[], precision, limits: {faceSizeMax, facesPerJobMax, wordMax, sentenceMax}, notices, languages: {word: string[], sentence: string[], translateFrom: string[]}, place}`。`languages` は BCP 47 の言語の列で、`'*'` は問わない。`place` は担い手の表示で、local は `{form, gpu: {name, totalMiB, freeMiB}}`。`notices` は知らせの理由のコード(使えるが注意の要るもの。local は §15.5.5 の `samSlow`) |
 | `ProviderState` | `{state, stage}`。`state` は `unavailable`・`stopped`・`preparing`・`idle`・`busy`・`stopping`・`failed`、`stage` は `preparing` のときだけ `starting`・`verifying`・`loading`・`connecting` |
 | `JobEvent` | `{jobId, state, done, total}`。`state` は `queued`・`running`・`done`・`failed`・`cancelled` |
 | `JobStatus` | `JobEvent` の `jobId` を除いたもの、または `{state: 'unknown'}` |

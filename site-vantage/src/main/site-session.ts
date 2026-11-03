@@ -420,13 +420,17 @@ export class SiteSession implements PinSource {
         // オンラインへ戻った: 表示を続けたまま、dataset:open で開き直すまでキャッシュの読みを続ける。
         Object.assign(record, { layers: previous.layers, version: previous.version, firstChunkSize: previous.firstChunkSize, fromCache: true });
       }
-      // 開いている間の読み直し(AI の ai:panoramas・ai:cloud-version)は同じ記録を使い続ける(作り直すと開いた状態と開いている途中の dataset:open の結果が消え、以後の点の読みが invalidArgument になる)。
-      next.set(record.id, !preserve && previous !== undefined && previous.prefix === record.prefix && previous.streamable === record.streamable ? previous : record);
+      next.set(record.id, record);
       views.push({ id: record.id, label: record.label, streamable: record.streamable, ...(unavailable === undefined ? {} : { reason: unavailable }) });
     }
     this.#datasets.clear();
     for (const [id, r] of next) this.#datasets.set(id, r);
     return views;
+  }
+
+  /** 今の一覧の写し(通信せず、記録を作り直さない)。AI のラベル付けの口が開いたサイトのデータセットを引く(詳細設計 §15.6.1)。 */
+  datasetViews(): DatasetView[] {
+    return [...this.#datasets.values()].map((r) => ({ id: r.id, label: r.label, streamable: r.streamable, ...(r.reason === undefined ? {} : { reason: r.reason }) }));
   }
 
   /** site_model の階(詳細設計 §12.3.1)。404 は階の無いサイトとして空の列。サイトを閉じると取り消す。応答の本文と URL は返さない。 */

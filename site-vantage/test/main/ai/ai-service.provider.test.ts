@@ -1,7 +1,10 @@
 // ai-service.ts の推論の口の使い方(詳細設計 §15.17.3、機能設計 §14.16)。偽の推論の口(test/main/ai/fake-provider.ts)で AiService を回す。
 import * as childProcess from 'node:child_process';
 import * as http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { noticeTexts } from '../../../src/renderer/app/ai-label-section.ts';
 import type { JobRequest, ProviderKind } from '../../../src/main/ai/provider/inference-provider.ts';
 import { type AiStatus, isAiReason } from '../../../src/shared/ai-api.ts';
 import { makeService, prepareReq, segmentReq, faceMask } from './ai-service-harness.ts';
@@ -145,5 +148,36 @@ describe('UT-1739 面の組は能力の面の数の上限ごとに分けて順�
     });
     const { service } = makeService({ provider });
     expect(await service.segmentPano(segmentReq())).toEqual({ ok: false, error: { kind: 'skipped', reason: 'responseShape' } });
+  });
+});
+
+describe('UT-W907 知らせ samSlow は能力から AiStatus へ写り、節と設定の推論の部品の画面に SAM が遅い旨を出す', () => {
+  const dict = (lang: 'ja' | 'en'): { aiLabel: { notice: Record<string, string>; install: Record<string, string> } } => JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf8'));
+
+  it('a・b 能力の notices がそのまま AiStatus.notices になり、節の文言の関数が知らせの文言を返す', async () => {
+    for (const [name, notices] of [['a', ['samSlow']], ['b', []]] as const) {
+      const provider = new FakeProvider({ caps: fakeCapabilities({ notices }) });
+      const { service } = makeService({ provider, admin: null });
+      service.start();
+      await vi.waitFor(() => expect(service.status().judgement).toBe('usable'));
+      expect(service.status().notices, name).toEqual(notices);
+      for (const lang of ['ja', 'en'] as const) {
+        const d = dict(lang);
+        const t = (key: string): string => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], d) as string;
+        expect(noticeTexts(service.status(), t), `${name} ${lang}`).toEqual(notices.map(() => d.aiLabel.notice['samSlow']));
+      }
+      await service.shutdown();
+    }
+  });
+
+  it('設定の推論の部品の画面は推奨の表記を出し、ja・en の両方に知らせと推奨の文言がある', () => {
+    const dialog = readFileSync(join(process.cwd(), 'src/renderer/app/inference-dialog.ts'), 'utf8');
+    expect(dialog).toContain("i18n.t('aiLabel.install.recommended')");
+    expect(dialog).toContain("'aiLabel.notice.' + n");
+    for (const lang of ['ja', 'en'] as const) {
+      const d = dict(lang);
+      expect(d.aiLabel.install['recommended'], lang).toMatch(/8 GB/);
+      expect(d.aiLabel.notice['samSlow'], lang).toBeTruthy();
+    }
   });
 });

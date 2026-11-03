@@ -253,7 +253,7 @@ describe('local-provider.ts', () => {
       for (const tier of ['auto', 3] as const) {
         const caps = await lp.capabilities(tier);
         const j = judge({ record: read, manifest, probe: { kind: 'ok', result: c.probe }, tier });
-        expect(caps, `${name} ${tier}`).toMatchObject({ available: j.judgement === 'usable', reasons: j.reasons, tiers: j.tiers, autoTier: j.autoTier, tier: j.tier, tierFallback: j.tierFallback });
+        expect(caps, `${name} ${tier}`).toMatchObject({ available: j.judgement === 'usable', reasons: j.reasons, tiers: j.tiers, autoTier: j.autoTier, tier: j.tier, tierFallback: j.tierFallback, notices: j.judgement === 'usable' ? j.notices : [] });
         expect(caps.limits).toEqual({ faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 });
         expect(caps.languages).toEqual({ word: ['en'], sentence: ['*'], translateFrom: ['*'] });
         if (name === 'a') {
@@ -265,6 +265,8 @@ describe('local-provider.ts', () => {
           expect(caps.tier).toBe(2);
           if (tier === 3) expect(caps.tierFallback).toContain('gpuMemory');
           expect(caps.place).toEqual({ form: 'native', gpu: { name: 'GPU A', totalMiB: 6 * GB, freeMiB: 5 * GB } });
+          // 空き 5 GB は SAM の速さの段の閾値(7.5 GB)未満(詳細設計 §15.5.5)。
+          expect(caps.notices).toEqual(['samSlow']);
           expect(caps.models.map((m) => m.id)).toEqual(['sam3.1', 'qwen3-vl-4b']);
         }
         if (name === 'b') {

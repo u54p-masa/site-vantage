@@ -99,6 +99,8 @@ export function sectionKind(status: AiStatus | null, runState: AiRunState | null
   }
   if (status === null) return hasLabels ? 'listOnly' : 'hidden';
   if (status.job !== null && status.job.op !== 'remove') return 'updating';
+  // 未導入は調べの前でも未導入の行(機能設計 §14.5.6)。調べ中の欄を一度描いて消すことをしない。
+  if (!status.installed) return hasLabels ? 'listOnly' : 'hidden';
   switch (status.judgement) {
     case 'notInstalled':
       return hasLabels ? 'listOnly' : 'hidden';

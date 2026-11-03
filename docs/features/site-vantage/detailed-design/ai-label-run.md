@@ -149,7 +149,7 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null) |
+| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`notices`(知らせの理由のコード。今は `samSlow` だけ) |
 | `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl` のどれか | なし。ファイルの選択を取りやめたら `aborted` |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
@@ -178,6 +178,7 @@
 | 段の戻し | `modelMissing`・`gpuMemory`・`hostMemory`(PC のメモリ不足。理由が重なるときは全部を並べる) |
 | 飛ばす | `panoNetwork`・`panoNotFound`・`panoCorrupt`・`faceFormat`・`faceTimeout`・`faceModel`・`responseShape` |
 | 止める | `inferenceDown`・`inferenceResponse`・`startFailed`・`wslNetwork`・`portConflict`・`gpuMemory`・`cloudUnreadable`・`memory`・`disk`・`tooBroad`・`workFile`・`translateFailed`・`providerAuth`・`providerRateLimit`・`providerQuota`・`providerUnavailable`(最後の 4 つは推論の口の remote の種別。§15.17.3) |
+| 知らせ | `samSlow`(使えるが SAM が遅い GPU。§15.5.5) |
 | 導入 | `unsupportedOs`・`noGpu`・`oldDriver`・`lowMemory`・`noDisk`・`noWsl`・`wslNoGpu`・`packageHash`・`manifest`・`envFailed`・`verifyFailed`・`gated`・`fetchFailed`・`cancelled` |
 
 #### 15.9.3. 設定
@@ -346,7 +347,7 @@
 - 5 m に縮めても保持の上限を超えるときの理由は、機能設計 §14.9.2 と UT-1782 のとおり `memory` とした(タスク §4.2 の 5 の `tooBroad` とは違う)。
 - 記録の `models` の revision: `AiStatus.models` が revision を持たないので、renderer は `'unknown'` を入れて送る(`AiStatus.models` に revision を足すかは次の見直しで決める)。
 - 右パネルの節は、今のコードの右パネルの中身が `app/model3d/right-tabs.ts` にあるので、そこへ置いた(§15.1.4 の `app-shell.ts` の行)。
-- 開いたサイトのデータセットの一覧を AI の口が読むと `SiteSession.listDatasets` が記録を作り直して開いたデータセットを読めなくしていたので、preserve でない読み直しでも接頭辞と準備の状態が同じ記録は使い続けるように `site-session.ts` を直した。
+- 開いたサイトのデータセットの一覧: AI の口(`ai:panoramas`・`ai:cloud-version`)は `SiteSession.listDatasets` を呼ばない(記録を作り直して、開いたデータセットとキャッシュから開いた状態を失わせるため)。`SiteSession` に通信しない読み取りだけの `datasetViews()` を足し、`pano-source.ts` と `AiService` はそれを使う(§15.6.1 の `PinSource` の口に加える)。
 - 試験の口 `ai()` の要求と拒否の数は `node:http` の診断の口(`http.client.request.start`・`response.finish`)で数え、鍵は `spawn` の包みで標準入力への書き込みから控える。E2E は Linux で流すので、記録の形を `native` にし、Linux の待ち受けの確かめで通す。
 - 機能設計 §14.8 の保証する範囲(見かけ 20° 以内の物はいずれかの面に収まる)は、視野 110° では面の境の辺と隅の近くで成り立たない(縦横 20° の正方形は 236 か所で収まらない。直径 16° の円なら全部で収まる)。UT-1719 は実装せず、範囲を直すか視野を約 125° に広げるかを上位で決める(未決)。
 

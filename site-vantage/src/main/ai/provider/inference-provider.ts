@@ -1,7 +1,7 @@
 // 推論の口の型(詳細設計 §15.17.2、機能設計 §14.16)。アプリの側(AiService・パノラマ・写し・保存・renderer)はこの型だけに依り、
 // local の部品(推論の部品の起動・HTTP・導入)を import しない。実装を持たない(checkRequest の純関数だけ)。
 // 型にパス・ポート・pid・鍵・資格情報・GPU の番号を持たせない。
-import type { AiInstallOp, AiInstallProgress, AiJob, AiMethod, AiReason, TierSetting } from '../../../shared/ai-api.ts';
+import type { AiInstallOp, AiInstallProgress, AiJob, AiMethod, AiNoticeReason, AiReason, TierSetting } from '../../../shared/ai-api.ts';
 
 export type { TierSetting };
 
@@ -74,6 +74,8 @@ export interface Capabilities {
   readonly models: readonly ModelInfo[];
   readonly precision: string | null;
   readonly limits: ProviderLimits;
+  /** 知らせ(使えるが注意の要るもの。local は SAM が遅い GPU の samSlow。詳細設計 §15.5.5)。 */
+  readonly notices: readonly AiNoticeReason[];
   /** BCP 47 の言語の列。'*' は問わない。 */
   readonly languages: { readonly word: readonly string[]; readonly sentence: readonly string[]; readonly translateFrom: readonly string[] };
   readonly place: ProviderPlace;

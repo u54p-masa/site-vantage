@@ -1,9 +1,12 @@
 """SAM 3.1 の包み(詳細設計 §15.1.3)。公式の実装(`sam3` のパッケージ)を呼ぶだけにする。
 
-- 精度: 計算能力 8.0 以上(bf16 を持つ)の GPU で bf16、それより前で fp16(機能設計 §14.2.3)。fp16 で
-  崩れる処理は §14.2.4 の照合で見つけて fp32 へ回す(見つかったものをここに足す)。
+- 精度: FP32 の重みに BF16 の autocast(機能設計 §14.2.3 の SAM 3.1 の実測。RTX 2060 でも動く)。`half()` は型が
+  食い違って動かず、backbone だけの BF16 は収まらず検出も落ちるので使わない。
 - 語の指示は概念の指示(テキスト)で該当する物をすべて切り出し、文の指示は箱ごとに 1 物を切り出す。
-- 重みは `HF_HOME` の下の記録の revision のファイルを直接指し、取得の機能を使わない。
+- 重みは `HF_HOME` の下の記録の revision のファイル(`sam3.1_multiplex.pt`)を明示して読む。`detector.*` の接頭辞を
+  外して静止画のモデル(`build_sam3_image_model(checkpoint_path=None, load_from_HF=False)`)へ `strict=False` で読ませ、
+  欠けてよいのは scalp = 1 で捨てる `convs.3.*` だけとする(詳細設計 §15.1.3)。`load_from_HF` の取得(既定は
+  `facebook/sam3`)を使わない。
 - torch の GPU のメモリ不足は `GpuMemoryError` に替える。
 
 公式の実装の呼び方(`build_sam3_image_model`・`Sam3Processor`・`predict_inst`)は SAM 3 の公開の案内に
@@ -23,7 +26,26 @@ from ..residency import GpuMemoryError, ModelLoadError, Place
 
 
 def choose_precision(capability: tuple[int, int]) -> str:
-    return "bf16" if capability >= (8, 0) else "fp16"
+    """FP32 の重みに BF16 の autocast(計算能力に依らない。機能設計 §14.2.3 の実測)。"""
+    del capability
+    return "bf16"
+
+
+#: 欠けてよい重みの接頭辞(scalp = 1 で捨てる層)。
+ALLOWED_MISSING_PREFIXES = ("convs.3.",)
+
+
+def detector_state(raw: dict[str, Any]) -> dict[str, Any]:
+    """multiplex の重みから静止画のモデルの重み(`detector.*` の接頭辞を外したもの)を取り出す。"""
+    state = raw.get("model", raw)
+    return {k[len("detector."):]: v for k, v in state.items() if k.startswith("detector.")}
+
+
+def check_missing(missing: list[str], unexpected: list[str]) -> None:
+    """欠けた重みが許したものだけで、余分が無いことを確かめる。違えば読み込みの失敗。"""
+    bad = [k for k in missing if not k.startswith(ALLOWED_MISSING_PREFIXES)]
+    if bad or unexpected:
+        raise ModelLoadError(f"sam weights do not match the image model ({len(bad)} missing, {len(unexpected)} unexpected)")
 
 
 class Sam:
@@ -56,8 +78,14 @@ class Sam:
             from sam3.model_builder import build_sam3_image_model
 
             self.precision = choose_precision(torch.cuda.get_device_capability(0))
-            self._model = build_sam3_image_model(checkpoint_path=str(self._checkpoint), load_from_HF=False,
-                                                 enable_inst_interactivity=True, device="cuda")
+            # 重みはファイルを明示して読み、公式の実装の Hugging Face からの取得を使わない。
+            model = build_sam3_image_model(checkpoint_path=None, load_from_HF=False,
+                                           enable_inst_interactivity=True, device="cpu")
+            raw = torch.load(str(self._checkpoint), map_location="cpu", weights_only=True)
+            missing, unexpected = model.load_state_dict(detector_state(raw), strict=False)
+            del raw
+            check_missing(list(missing), list(unexpected))
+            self._model = model.to("cuda")
             self._model.eval()
             self._processor = Sam3Processor(self._model)
             self._place = "gpu"

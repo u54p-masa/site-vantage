@@ -27,7 +27,7 @@ const STATUS: AiStatus = {
   gpu: { name: 'RTX 2060', totalMiB: 6144, freeMiB: 5000 },
   models: [{ id: 'facebook/sam3.1', licenseName: 'SAM' }],
   tokenSaved: false,
-  job: null,
+  job: null, notices: [],
 };
 
 const pano = (imageId: number, datasetId: number, hidden = false): AiPanorama => ({ imageId, datasetId, position: [4, 4, 4], hidden });
