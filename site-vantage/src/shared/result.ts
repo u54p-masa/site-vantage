@@ -1,6 +1,7 @@
 // IPC の結果型とエラー種別(詳細設計 §3.3)。例外で返さないのは、ipcRenderer.invoke の拒否が独自のプロパティを落とし、メッセージに内部の文字列を混ぜるため。
 import type { AiReason, RunOwner } from './ai-api.ts';
 import type { MeshReason } from './mesh-api.ts';
+import type { MeshTiledReason } from './mesh-tiled-api.ts';
 
 export const ERROR_KINDS = [
   'network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate',
@@ -23,8 +24,8 @@ export type InvalidReason = (typeof INVALID_REASONS)[number];
 export interface ResultError {
   readonly kind: ErrorKind;
   readonly status?: number;
-  /** invalid・unsupported は InvalidReason、inference・skipped は AiReason(詳細設計 §15.9.2)、mesh は MeshReason(§17.3.2)。 */
-  readonly reason?: InvalidReason | AiReason | MeshReason;
+  /** invalid・unsupported は InvalidReason、inference・skipped は AiReason(詳細設計 §15.9.2)、mesh は MeshReason(§17.3.2)と MeshTiledReason(§19.3.2)。 */
+  readonly reason?: InvalidReason | AiReason | MeshReason | MeshTiledReason;
   readonly detail?: number;
   /** rateLimited のときの待つ時間(ミリ秒。分かるときだけ)。 */
   readonly retryAfterMs?: number;
@@ -40,5 +41,5 @@ export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
 export const err = (
   kind: ErrorKind,
-  detail: { readonly status?: number; readonly reason?: InvalidReason | AiReason | MeshReason; readonly detail?: number; readonly retryAfterMs?: number; readonly owner?: RunOwner; readonly cause?: ErrorKind } = {},
+  detail: { readonly status?: number; readonly reason?: InvalidReason | AiReason | MeshReason | MeshTiledReason; readonly detail?: number; readonly retryAfterMs?: number; readonly owner?: RunOwner; readonly cause?: ErrorKind } = {},
 ): Result<never> => ({ ok: false, error: { kind, ...detail } });

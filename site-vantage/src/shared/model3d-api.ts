@@ -58,6 +58,8 @@ export const MODEL3D_LIMITS = {
   placementJsonBytes: 1024 * 1024,
   categoryLength: 200,
   fileNameBytes: 200,
+  /** アイテムと配置の記録の files の数(タイル化したモデルの GLB。詳細設計 §19.3.4)。 */
+  filesMax: 2048,
 } as const;
 
 // ---- DTO ----
@@ -91,6 +93,10 @@ export interface PlacementInput {
   readonly attributes: readonly PlacementAttribute[];
   /** 預かりの欄(POI タイプ・表示グループ・編集グループ・知らない項目)。読んだ値のまま返す。 */
   readonly held: Readonly<Record<string, unknown>>;
+  /** アイテムから写したファイルの名前の列(タイル化したモデルの GLB。詳細設計 §19.3.4)。回収・削除・写しはこれも参照に数える。 */
+  readonly files?: readonly string[];
+  /** 位置を固定した配置(ギズモ・数値入力・再配置の対象から外す。§19.3.4)。 */
+  readonly pinned?: boolean;
 }
 
 /** 保存先にある配置の記録。 */
@@ -112,6 +118,8 @@ export interface LibraryItem {
   readonly thumbnailFileName: string | null;
   readonly yUpToZUp?: boolean;
   readonly boundingBoxOriginCorrectionType: OriginCorrection;
+  /** 同じアイテムの置き場に並べたファイルの名前の列(.svtiles のタイルの GLB。詳細設計 §19.3.4)。 */
+  readonly files?: readonly string[];
 }
 export type LibraryItemInput = LibraryItem;
 
@@ -319,8 +327,20 @@ function jsonBytes(v: unknown): number | null {
 }
 
 /** 配置の記録の中身の形と上限(詳細設計 §14.4.2)。クォータニオンは正規化した値を返す。違反なら null。 */
+/** files の形(ファイル名の規則・重なりなし・上限の数)。NFC にそろえた列を返す。違反なら null。 */
+export function parseFileNames(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length > MODEL3D_LIMITS.filesMax) return null;
+  const out: string[] = [];
+  for (const n of v) {
+    const name = normalizeFileName(n);
+    if (name === null || out.includes(name)) return null;
+    out.push(name);
+  }
+  return out;
+}
+
 export function parsePlacementInput(v: unknown): PlacementInput | null {
-  if (!isRecord(v) || !hasOnlyKeys(v, ['title', 'description', 'position', 'quaternion', 'attributes', 'held'])) return null;
+  if (!isRecord(v) || !hasOnlyKeys(v, ['title', 'description', 'position', 'quaternion', 'attributes', 'held', 'files', 'pinned'])) return null;
   const { title, description } = v;
   if (typeof title !== 'string' || title.length < 1 || title.length > MODEL3D_LIMITS.titleLength) return null;
   if (typeof description !== 'string' || description.length > MODEL3D_LIMITS.descriptionLength) return null;
@@ -332,7 +352,11 @@ export function parsePlacementInput(v: unknown): PlacementInput | null {
   if (!isRecord(held)) return null;
   const heldBytes = jsonBytes(held);
   if (heldBytes === null || heldBytes > MODEL3D_LIMITS.heldJsonBytes) return null;
-  const input: PlacementInput = { title, description, position, quaternion, attributes, held };
+  const files = v['files'] === undefined ? undefined : parseFileNames(v['files']);
+  if (files === null) return null;
+  const pinned = v['pinned'];
+  if (pinned !== undefined && typeof pinned !== 'boolean') return null;
+  const input: PlacementInput = { title, description, position, quaternion, attributes, held, ...(files === undefined ? {} : { files }), ...(pinned === undefined ? {} : { pinned }) };
   const total = jsonBytes(v);
   if (total === null || total > MODEL3D_LIMITS.placementJsonBytes) return null;
   return input;
@@ -340,7 +364,7 @@ export function parsePlacementInput(v: unknown): PlacementInput | null {
 
 /** ライブラリのアイテムの中身の形(詳細設計 §14.4.2)。違反なら null。 */
 export function parseLibraryItemInput(v: unknown): LibraryItemInput | null {
-  if (!isRecord(v) || !hasOnlyKeys(v, ['categoryName', 'title', 'fileName', 'thumbnailFileName', 'yUpToZUp', 'boundingBoxOriginCorrectionType'])) return null;
+  if (!isRecord(v) || !hasOnlyKeys(v, ['categoryName', 'title', 'fileName', 'thumbnailFileName', 'yUpToZUp', 'boundingBoxOriginCorrectionType', 'files'])) return null;
   const categoryName = normalizeCategoryName(v['categoryName']);
   const title = v['title'];
   if (categoryName === null || typeof title !== 'string' || title.length < 1 || title.length > MODEL3D_LIMITS.titleLength) return null;
@@ -353,6 +377,8 @@ export function parseLibraryItemInput(v: unknown): LibraryItemInput | null {
   if (yUpToZUp !== undefined && typeof yUpToZUp !== 'boolean') return null;
   const correction = v['boundingBoxOriginCorrectionType'];
   if (!(ORIGIN_CORRECTIONS as readonly unknown[]).includes(correction)) return null;
+  const files = v['files'] === undefined ? undefined : parseFileNames(v['files']);
+  if (files === null) return null;
   return {
     categoryName,
     title,
@@ -360,6 +386,7 @@ export function parseLibraryItemInput(v: unknown): LibraryItemInput | null {
     thumbnailFileName,
     ...(yUpToZUp === undefined ? {} : { yUpToZUp }),
     boundingBoxOriginCorrectionType: correction as OriginCorrection,
+    ...(files === undefined ? {} : { files }),
   };
 }
 

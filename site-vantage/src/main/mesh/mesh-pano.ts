@@ -523,6 +523,12 @@ export class MeshPanoPreparer {
     return ok(undefined);
   }
 
+  /** 画像の答えを捨てる(タイル化メッシュで格子を消した後に作り直すため。詳細設計 §19.4.3)。準備の途中の画像は捨てない。 */
+  forget(imageId: number): void {
+    const e = this.#entries.get(imageId);
+    if (e !== undefined && e.answer !== null) this.#entries.delete(imageId);
+  }
+
   // ---- 取り消しと worker ----
 
   /** 取り消し: 世代を進め、待ち手を解き、投入中のジョブに cancel を呼ぶ。以後の準備は aborted。 */

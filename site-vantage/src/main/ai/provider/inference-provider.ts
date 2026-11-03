@@ -10,17 +10,21 @@ export type { TierSetting };
 export type ProviderKind = 'local';
 
 /** 要求の種類。足すときはこの列挙と payload の共用体と結果の value に足し、既存の種類の形を変えない(機能設計 §14.16.6)。 */
-export const REQUEST_KINDS = ['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare'] as const;
+export const REQUEST_KINDS = ['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
-/** 通り道(詳細設計 §17.3.3)。meshBuild だけが cpu。 */
+/** 通り道(詳細設計 §17.3.3・§19.3.3)。meshBuild・meshLod が cpu。 */
 export type Lane = 'gpu' | 'cpu';
 export const LANES: readonly Lane[] = ['gpu', 'cpu'];
 
 /** 要求の通り道(プレートの読み取りの設計の形。site-vantage-plate ブランチで設計中)。 */
 export function laneOf(request: { readonly kind: RequestKind }): Lane {
-  return request.kind === 'meshBuild' ? 'cpu' : 'gpu';
+  return request.kind === 'meshBuild' || request.kind === 'meshLod' ? 'cpu' : 'gpu';
 }
+
+/** 入力を分けて送る種類(submit を使わず openInput で送る。§17.3.3・§19.3.3)。 */
+export type InputKind = 'meshBuild' | 'meshLod';
+export const isInputKind = (kind: RequestKind): kind is InputKind => kind === 'meshBuild' || kind === 'meshLod';
 
 /** 失敗の種別。最後の 3 つは remote だけが返す(local は返さない)。 */
 export const FAILURE_KINDS = ['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded'] as const;
@@ -64,13 +68,10 @@ export type JobRequest =
   | { readonly requestId: string; readonly kind: 'panoDepth'; readonly tier: number; readonly payload: PanoDepthPayload }
   | { readonly requestId: string; readonly kind: 'meshCompare'; readonly tier: number; readonly payload: MeshComparePayload };
 
-/** 入力を分けて送るジョブを開く要求(§17.3.3)。header は MeshHeader(JSON の値)。 */
-export interface InputOpenRequest {
-  readonly requestId: string;
-  readonly kind: 'meshBuild';
-  readonly header: MeshBuildHeader;
-  readonly totalBytes: number;
-}
+/** 入力を分けて送るジョブを開く要求(§17.3.3・§19.3.3)。header は MeshHeader か meshLod の見出し(JSON の値)。 */
+export type InputOpenRequest =
+  | { readonly requestId: string; readonly kind: 'meshBuild'; readonly header: MeshBuildHeader; readonly totalBytes: number }
+  | { readonly requestId: string; readonly kind: 'meshLod'; readonly header: MeshLodHeader; readonly totalBytes: number };
 
 /** 入力を閉じる(塊の数・全体の大きさ・全体の SHA-256 の 16 進)。 */
 export interface InputClose {
@@ -84,6 +85,22 @@ export interface MeshBuildHeader {
   readonly points: { readonly count: number };
   readonly panoramas: readonly unknown[];
   readonly [key: string]: unknown;
+}
+
+/** meshLod の見出し(§19.3.3)。塊は vertices(float32 × 3、L)・colors(u8 × 3、4 の倍数へ 0 で詰める)・faces(u32 × 3)の順。 */
+export interface MeshLodHeader {
+  readonly version: 1;
+  readonly box: { readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number] };
+  readonly lod: { readonly ratios: readonly number[] };
+  readonly threads: number;
+  readonly blobs: readonly { readonly name: string; readonly offset: number; readonly length: number }[];
+  readonly [key: string]: unknown;
+}
+
+/** meshLod の上限(§19.3.3)。 */
+export interface MeshLodLimits {
+  readonly inputBytesMax: number;
+  readonly facesMax: number;
 }
 
 export interface ModelInfo {
@@ -107,6 +124,8 @@ export interface ProviderLimits {
   readonly sentenceMax: number;
   /** meshBuild が無ければ null。省くのは meshBuild を持たない今までの実装(null と同じ)。 */
   readonly meshBuild?: MeshBuildLimits | null;
+  /** meshLod が無ければ null。省くのは meshLod を持たない今までの実装(null と同じ。§19.3.3)。 */
+  readonly meshLod?: MeshLodLimits | null;
   /** 推論の部品の作業の置き場の空き(調べの時点のバイト数)。分からなければ省く。 */
   readonly workFreeBytes?: number;
 }
@@ -230,6 +249,7 @@ export type JobResult =
   | { readonly ok: true; readonly kind: 'panoDepth'; readonly value: PanoDepthValue }
   | { readonly ok: true; readonly kind: 'meshCompare'; readonly value: MeshCompareValue }
   | { readonly ok: true; readonly kind: 'meshBuild'; readonly value: InputResultValue }
+  | { readonly ok: true; readonly kind: 'meshLod'; readonly value: InputResultValue }
   | { readonly ok: false; readonly failure: FailureKind; readonly reason?: AiReason | MeshReason; readonly retryAfterMs?: number };
 
 export type RestReason = 'idle' | 'quit' | 'tierChange' | 'recordReload';
@@ -298,8 +318,9 @@ export const MESH_COMPARE_FACES_MAX = 6;
  * 能力に対する要求の確かめ(§15.17.2・§17.3.3)。通れば null。AiService・MeshService は投入の前にこれを通す。
  * meshBuild は submit で送らないので requestKind で拒み、openInput の見出しは checkInputOpen で確かめる。
  */
-export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | 'methods' | 'limits'>, request: JobRequest | { readonly kind: 'meshBuild' }): CheckReason | null {
-  if (request.kind === 'meshBuild' || !capabilities.requestKinds.includes(request.kind)) return 'requestKind';
+export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | 'methods' | 'limits'>, request: JobRequest | { readonly kind: InputKind }): CheckReason | null {
+  if (!('payload' in request)) return 'requestKind';
+  if (!capabilities.requestKinds.includes(request.kind)) return 'requestKind';
   const { limits } = capabilities;
   if (request.kind === 'translate') return [...request.payload.text].length > limits.wordMax ? 'textLength' : null;
   if (request.kind === 'panoDepth') {
@@ -322,8 +343,17 @@ export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | '
   return null;
 }
 
-/** openInput の確かめ(§17.3.3)。meshBuild が能力に無い・上限が null なら requestKind、点の数・パノラマの数・入力の大きさが上限を超えれば meshInput。 */
+/**
+ * openInput の確かめ(§17.3.3・§19.3.3)。種類が能力に無い・上限が null なら requestKind、meshBuild の点の数・パノラマの数・入力の大きさ、
+ * meshLod の面の数(faces の塊の長さ ÷ 12)・入力の大きさが上限を超えれば meshInput。
+ */
 export function checkInputOpen(capabilities: Pick<Capabilities, 'requestKinds' | 'limits'>, request: InputOpenRequest): CheckReason | null {
+  if (request.kind === 'meshLod') {
+    const l = capabilities.limits.meshLod ?? null;
+    if (!capabilities.requestKinds.includes('meshLod') || l === null) return 'requestKind';
+    const faces = (request.header.blobs.find((b) => b.name === 'faces')?.length ?? 0) / 12;
+    return faces > l.facesMax || request.totalBytes > l.inputBytesMax ? 'meshInput' : null;
+  }
   const m = capabilities.limits.meshBuild ?? null;
   if (request.kind !== 'meshBuild' || !capabilities.requestKinds.includes('meshBuild') || m === null) return 'requestKind';
   if (request.header.points.count > m.pointsMax || request.header.panoramas.length > m.panoramasMax || request.totalBytes > m.inputBytesMax) return 'meshInput';

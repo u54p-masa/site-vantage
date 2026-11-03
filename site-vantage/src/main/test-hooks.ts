@@ -9,6 +9,8 @@ import {
   type AiWorkFilesProbe,
   type MeshLayerProbe,
   type MeshRunProbe,
+  type MeshTiledLayerProbe,
+  type MeshTiledRunProbe,
   type RendererBudget,
   type VolumeProbe,
   parseAiRunProbe,
@@ -16,6 +18,8 @@ import {
   parseFrameTimes,
   parseMeshLayerProbe,
   parseMeshRunProbe,
+  parseMeshTiledLayerProbe,
+  parseMeshTiledRunProbe,
   parseRendererBudget,
   parseVolumeProbe,
 } from '../shared/test-probe.ts';
@@ -384,6 +388,9 @@ export interface TestHooks {
   /** レンダラのメッシュ化の口(aiRun と同じ形。詳細設計 §17.1.6)。読めなければ null。 */
   meshRun(): Promise<MeshRunProbe | null>;
   meshLayer(): Promise<MeshLayerProbe | null>;
+  /** レンダラのタイル化メッシュの口(meshRun と同じ形。詳細設計 §19.1.5)。読めなければ null。 */
+  meshTiledRun(): Promise<MeshTiledRunProbe | null>;
+  meshTiledLayer(): Promise<MeshTiledLayerProbe | null>;
 }
 
 /** 保存先の種類・状態・段と、Model3dBackend の数(詳細設計 §14.10)。 */
@@ -411,6 +418,8 @@ export interface TestHookDeps {
   readonly readRendererAi: (expression: 'aiRun' | 'frameTimes' | 'aiWorkFiles') => Promise<unknown>;
   /** レンダラのメッシュ化の 2 つの口を読む(executeJavaScript。式は test-probe.ts の RENDERER_MESH_*)。配線していなければ省く(口は null を返す)。 */
   readonly readRendererMesh?: (expression: 'meshRun' | 'meshLayer') => Promise<unknown>;
+  /** レンダラのタイル化メッシュの 2 つの口を読む(式は test-probe.ts の RENDERER_MESH_TILED_*)。配線していなければ省く(口は null を返す)。 */
+  readonly readRendererMeshTiled?: (expression: 'meshTiledRun' | 'meshTiledLayer') => Promise<unknown>;
 }
 
 async function readParsed<T>(read: () => Promise<unknown>, parse: (v: unknown) => T | null): Promise<T | null> {
@@ -465,6 +474,8 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     aiWorkFiles: () => readParsed(() => deps.readRendererAi('aiWorkFiles'), parseAiWorkFiles),
     meshRun: () => readParsed(() => deps.readRendererMesh?.('meshRun') ?? Promise.resolve(null), parseMeshRunProbe),
     meshLayer: () => readParsed(() => deps.readRendererMesh?.('meshLayer') ?? Promise.resolve(null), parseMeshLayerProbe),
+    meshTiledRun: () => readParsed(() => deps.readRendererMeshTiled?.('meshTiledRun') ?? Promise.resolve(null), parseMeshTiledRunProbe),
+    meshTiledLayer: () => readParsed(() => deps.readRendererMeshTiled?.('meshTiledLayer') ?? Promise.resolve(null), parseMeshTiledLayerProbe),
   };
 }
 

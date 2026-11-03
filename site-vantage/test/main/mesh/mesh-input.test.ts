@@ -205,3 +205,27 @@ describe('UT-W1112 mesh-input の境の分岐', () => {
     expect(await createMeshInput(spec(11, []))).toEqual({ ok: false, error: { kind: 'mesh', reason: 'inputIncomplete' } });
   });
 });
+
+describe('UT-2493 mesh-input の見出しの tile(詳細設計 §19.3.3)', () => {
+  it('UT-2493 mesh-input は見出しに tile を足し、voxel.origin を −o_t にし、tile が無ければ §16 の見出しのまま', async () => {
+    await writePoints(10);
+    // b. §16 の 1 つの箱の控え(tile のキーが無い)。
+    const single = await createMeshInput(spec(10, []));
+    expect(single.ok && Object.hasOwn(single.value.header, 'tile')).toBe(false);
+    const singleBytes = single.ok ? JSON.stringify(single.value.header) : '';
+    // a. タイルの実行の控え(B1、o_t (5, −2, 1.5))。
+    const tiled = await createMeshInput({ ...spec(10, []), tile: { name: 'B1', origin: [5, -2, 1.5] } });
+    expect(tiled.ok).toBe(true);
+    if (!tiled.ok || !single.ok) return;
+    expect(tiled.value.header['tile']).toEqual({ name: 'B1', origin: [5, -2, 1.5], lod: { ratios: [0.25, 0.0625] } });
+    expect(tiled.value.header.voxel).toEqual({ size: 0.02, origin: [-5, 2, -1.5] });
+    // tile と voxel 以外は同じで、塊の表と区間も同じ。
+    const { tile: _t, voxel: _v, ...rest } = tiled.value.header;
+    const { voxel: _v2, ...restSingle } = single.value.header;
+    expect(rest).toEqual(restSingle);
+    expect(tiled.value.segments).toEqual(single.value.segments);
+    // 同じ控えで作り直しても §16 の見出しのバイト列は変わらない。
+    const again = await createMeshInput(spec(10, []));
+    expect(again.ok && JSON.stringify(again.value.header)).toBe(singleBytes);
+  });
+});

@@ -19,6 +19,7 @@ import {
   type SettingsInfo,
   type SettingsPatch,
   type SettingsUpdated,
+  type FloorView,
   type SiteModel,
   type SiteOpened,
   type SiteView,
@@ -62,7 +63,8 @@ import {
 } from '../shared/model3d-api.ts';
 import type { AiBackendHooks } from './ai/ai-service.ts';
 import type { MeshBackendHooks } from './mesh/mesh-service.ts';
-import { findCrop } from '../shared/crop.ts';
+import type { TiledBackendHooks } from './mesh-tiled/tiled-service.ts';
+import { type CropBox, findCrop } from '../shared/crop.ts';
 import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
 import type { PlacementScope } from './model3d/storage-provider.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
@@ -358,6 +360,8 @@ export interface BackendDeps {
   readonly ai?: AiBackendHooks;
   /** メッシュ化(詳細設計 §17.1.6): 開いたサイトを渡し、閉じる・選択の変更・ログイン状態の喪失で実行を取り消して作業を捨てる。 */
   readonly mesh?: MeshBackendHooks;
+  /** タイル化メッシュ(詳細設計 §19.4.1)。サイト・インスタンス・ログインの変化を伝える。 */
+  readonly tiled?: TiledBackendHooks;
 }
 
 interface Connection {
@@ -475,6 +479,7 @@ export class Backend implements IpcHandlers, SiteScopes {
         if (this.#selectedId === id) {
           this.#deps.ai?.sessionLost();
           this.#deps.mesh?.sessionLost();
+          this.#deps.tiled?.sessionLost();
         }
       },
       onConnectivity: () => this.#evaluate(id),
@@ -503,10 +508,11 @@ export class Backend implements IpcHandlers, SiteScopes {
     return { settings: this.#deps.settings.settings, osLanguage: this.#deps.osLanguage, encryptionAvailable: this.#deps.tokens.encryptionAvailable, loadFailed: this.#deps.settings.loadFailed };
   }
 
-  /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受ける(詳細設計 §10.3.1・§12.3.2)。キャッシュの上限は確かめてから当てる(§8.3)。 */
+  /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受け、タイル化の条件は今の値と合わせて確かめる(詳細設計 §10.3.1・§12.3.2・§19.2.2)。キャッシュの上限は確かめてから当てる(§8.3)。 */
   async settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated> {
     if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
     if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
+    if (!this.#deps.settings.acceptsTiledPatch(patch)) throw badArgument();
     if (patch.cacheLimits !== undefined) {
       await this.#deps.cache.ready;
       this.#deps.cache.checkLimits(patch.cacheLimits);
@@ -741,11 +747,23 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (site === null) {
       this.#deps.ai?.siteClosed();
       this.#deps.mesh?.siteClosed();
+      this.#deps.tiled?.siteClosed();
     } else if (this.#session !== null) {
       this.#deps.ai?.siteOpened({ ...site, source: this.#session });
       const instanceId = this.#volumeTarget?.instanceId ?? null;
       const siteId = site.scope.siteId;
-      this.#deps.mesh?.siteOpened({ ...site, source: this.#session, crop: () => (instanceId === null ? null : findCrop(this.#deps.settings.settings.crops, instanceId, siteId)) });
+      const crop = (): CropBox | null => (instanceId === null ? null : findCrop(this.#deps.settings.settings.crops, instanceId, siteId));
+      this.#deps.mesh?.siteOpened({ ...site, source: this.#session, crop });
+      const session = this.#session;
+      // 階は main がサイトのモデルを読み直して決める(オフラインでは PIN の記録から読む。§19.3.1)。
+      const readFloors = async (): Promise<Result<readonly FloorView[]>> => {
+        try {
+          return ok((await session.readSiteModel()).floors);
+        } catch (e) {
+          return { ok: false, error: e instanceof IvionError ? e.toResultError() : { kind: 'network' } };
+        }
+      };
+      this.#deps.tiled?.siteOpened({ ...site, source: session, crop, readFloors });
     }
   }
 

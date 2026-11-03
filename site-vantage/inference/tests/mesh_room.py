@@ -1,4 +1,4 @@
-"""合成の部屋(詳細設計 §17.8、機能設計 §16.11)。単体試験・見本・E2E が同じ部屋を使う。
+"""合成の部屋(詳細設計 §17.8・§19.8、機能設計 §16.11・§18.11)。単体試験・見本・E2E が同じ部屋を使う。
 
 部屋の正は `fixtures/mesh-room.json`。座標は 3 つ: 部屋の局所(角が原点)、サイト(origin + Rz(yaw)·局所)、
 フレーム L(クロップの箱の中心が原点で、軸は部屋の軸。L = 局所 − crop.center)。
@@ -16,19 +16,21 @@ from typing import Any
 
 import numpy as np
 
+import tile_grid
 from sv_inference.mesh import schema
 from sv_inference.mesh.grid import direction_pixel, pixel_direction, rotate_z
 from sv_inference.mesh.holes import quantize
 
 SPEC_PATH = Path(__file__).parent / "fixtures" / "mesh-room.json"
+TILED_SPEC_PATH = Path(__file__).parent / "fixtures" / "mesh-room-tiled.json"
 W, H = schema.GRID_WIDTH, schema.GRID_HEIGHT
 SPHERE = 15.0
 SAMPLE_VOXEL = 0.05  # 見本のボクセル(確かめを数十秒で済ませるため)
 NEAR_MIN = 0.5
 
 
-def load_spec() -> dict[str, Any]:
-    return json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+def load_spec(path: Path = SPEC_PATH) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 # ---- 面(局所の座標の矩形) ----
@@ -59,6 +61,14 @@ def _wall_axis(wall: str) -> tuple[int, float, int]:
     return axis, 1.0 if high else 0.0, -1 if high else 1
 
 
+def _depth(spec: dict[str, Any], which: str) -> float:
+    """開口は壁の厚みを外の向きの符号つきで(膜は外の面にも張りうる)。点の抜けは厚みの無い壁なので 0。"""
+    if which != "opening":
+        return 0.0
+    _, _, normal = _wall_axis(spec[which]["wall"])
+    return -normal * spec["wallThickness"]
+
+
 def surfaces(spec: dict[str, Any]) -> list[Rect]:
     sx, sy, sz = spec["size"]
     t = spec["wallThickness"]
@@ -81,12 +91,10 @@ def surfaces(spec: dict[str, Any]) -> list[Rect]:
     u0, u1 = op["u"]
     z0, z1 = op["z"]
     other = 1 - o_axis  # 壁に沿う水平の軸
-    if other == 1:
-        rects.append(Rect("jamb", 1, u0, depth_range, (z0, z1), 1))  # type: ignore[arg-type]
-        rects.append(Rect("jamb", 1, u1, depth_range, (z0, z1), -1))  # type: ignore[arg-type]
-        rects.append(Rect("jamb", 2, z1, depth_range, (u0, u1), -1))  # type: ignore[arg-type]
-    else:  # pragma: no cover — 部屋の定義は x の壁に開口を置く
-        raise ValueError("opening must be on an x wall")
+    rects.append(Rect("jamb", other, u0, depth_range, (z0, z1), 1))  # type: ignore[arg-type]
+    rects.append(Rect("jamb", other, u1, depth_range, (z0, z1), -1))  # type: ignore[arg-type]
+    lintel = (depth_range, (u0, u1)) if other == 1 else ((u0, u1), depth_range)  # 上の面の u・v は x・y の順
+    rects.append(Rect("jamb", 2, z1, lintel[0], lintel[1], -1))  # type: ignore[arg-type]
     beyond_value = face_value + out_dir * op["beyond"]
     ext = op["beyondExtent"]
     rects.append(Rect("beyond", o_axis, beyond_value, tuple(ext["u"]), tuple(ext["z"]), o_normal))  # type: ignore[arg-type]
@@ -270,9 +278,9 @@ def voxel_index(points: np.ndarray, v: float, origin: np.ndarray | tuple[float, 
     return q, k, q - (oq + k * step)
 
 
-def voxelize(points_l: np.ndarray, colors: np.ndarray, v: float, origin: np.ndarray | tuple[float, ...] = (0, 0, 0)
-             ) -> tuple[np.ndarray, np.ndarray]:
-    """代表の点(L の単精度、番号の (x, y, z) の符号付きの辞書順)と色(四捨五入の 8 ビット)。"""
+def voxel_units(points_l: np.ndarray, colors: np.ndarray, v: float, origin: np.ndarray | tuple[float, ...] = (0, 0, 0),
+                shift_q: np.ndarray | tuple[int, ...] = (0, 0, 0)) -> tuple[np.ndarray, np.ndarray]:
+    """代表の点を 0.1 mm の単位の倍精度(角の整数 − shift_q + 角からの差の平均)で、色(四捨五入の 8 ビット)と返す。"""
     _, k, off = voxel_index(points_l, v, origin)
     order = np.lexsort((k[:, 2], k[:, 1], k[:, 0]))
     k, off, cols = k[order], off[order], np.asarray(colors, dtype=np.int64)[order]
@@ -284,9 +292,19 @@ def voxelize(points_l: np.ndarray, colors: np.ndarray, v: float, origin: np.ndar
     sums = np.stack([np.bincount(group, weights=off[:, a], minlength=n) for a in range(3)], axis=1)
     csum = np.stack([np.bincount(group, weights=cols[:, a], minlength=n) for a in range(3)], axis=1)
     corner = quantize(np.asarray(origin, dtype=np.float64)) + k[change] * int(quantize(np.array([v]))[0])
-    positions = (corner + sums / counts[:, None]) / 10_000
+    units = corner - np.asarray(shift_q, dtype=np.int64) + sums / counts[:, None]
     mean_colors = np.floor(csum / counts[:, None] + 0.5).astype(np.uint8)
-    return positions.astype(np.float32), mean_colors
+    return units, mean_colors
+
+
+def voxelize(points_l: np.ndarray, colors: np.ndarray, v: float, origin: np.ndarray | tuple[float, ...] = (0, 0, 0),
+             shift_q: np.ndarray | tuple[int, ...] = (0, 0, 0)) -> tuple[np.ndarray, np.ndarray]:
+    """代表の点(L の単精度、番号の (x, y, z) の符号付きの辞書順)と色(四捨五入の 8 ビット)。
+
+    shift_q は代表の点から引く 0.1 mm の整数(タイルの出力の原点 o_t。間引きは R で行い、出すときだけ引く。§19.2.1)。
+    """
+    units, mean_colors = voxel_units(points_l, colors, v, origin, shift_q)
+    return (units / 10_000).astype(np.float32), mean_colors
 
 
 # ---- 入力の再現 ----
@@ -310,7 +328,7 @@ class RoomInput:
         other = 1 - axis
         u = (part["u"][0] - c[other], part["u"][1] - c[other])
         z = (part["z"][0] - c[2], part["z"][1] - c[2])
-        return {"axis": axis, "value": value - c[axis], "ranges": {other: u, 2: z}}
+        return {"axis": axis, "value": value - c[axis], "ranges": {other: u, 2: z}, "depth": _depth(spec, which)}
 
     @property
     def box(self) -> schema.BoxL:
@@ -396,6 +414,103 @@ def build_input(room: Room, out_dir: Path, *, tile: bool = False, estimate: bool
     del center
     return RoomInput(out_dir, header, points_l[in_box], np.asarray([e["position"] for e in pano_entries]),
                      spec, crop)
+
+
+# ---- タイル化メッシュの入力の再現(詳細設計 §19.8・§19.2.1) ----
+
+LOD_RATIOS = [0.25, 0.0625]
+
+
+@dataclass
+class TileInput:
+    name: str
+    tile: tile_grid.Tile
+    job_dir: Path
+    header: dict[str, Any]
+    origin: np.ndarray  # o_t(R)
+    origin_q: tuple[int, int, int]
+    panoramas: list[int]  # 使うパノラマ(部屋の定義の番号)
+    reps_q: np.ndarray  # 代表の点の R の値(0.1 mm の単位、float64。o_t を引く前)
+    reps_l: np.ndarray  # 送る代表の点(L の単精度)
+
+
+@dataclass
+class TiledRoom:
+    spec: dict[str, Any]
+    room: Room
+    grid: tile_grid.Grid
+    center: np.ndarray  # R の原点(範囲の底面の中心)のサイト座標
+    tiles: list[TileInput]
+    points_r: np.ndarray  # 範囲の中の全解像度の点(R)
+    panoramas_r: np.ndarray
+
+    def tile(self, name: str) -> TileInput:
+        return next(t for t in self.tiles if t.name == name)
+
+    def rect_r(self, which: str) -> dict[str, Any]:
+        """開口(opening)か点の抜け(gap)の矩形を R で。"""
+        part = self.spec[which]
+        axis, high, _ = _wall_axis(part["wall"])
+        value = self.spec["size"][axis] * high
+        c = crop_center(self.spec)
+        other = 1 - axis
+        return {"axis": axis, "value": value - c[axis],
+                "ranges": {other: (part["u"][0] - c[other], part["u"][1] - c[other]),
+                           2: (part["z"][0] - c[2], part["z"][1] - c[2])}, "depth": _depth(self.spec, which)}
+
+
+def build_tile_inputs(spec: dict[str, Any], out_dir: Path, *, room: Room | None = None, threads: int = 2,
+                      seed: int = 0, density: float = 1.0, threshold: float = 0.05) -> TiledRoom:
+    """部屋の点を R に置き、タイルごとに広げた範囲で切り、R の原点からの間引きと o_t の差し引きで main と同じ入力を作る。
+
+    間引きは R(ボクセルの原点は R の 0)で行い、代表の点を出すときだけ o_t を 0.1 mm の整数で引く。見出しの
+    `voxel.origin` は −o_t、`tile` は名前・o_t・粗さの段の比。パノラマは広げた範囲の中に撮影位置があるものを使い、
+    番号は部屋の定義の番号のまま(範囲全体の使うパノラマの番号)。格子は点群から作る(穴の補完なし)。
+    """
+    room = room or generate_room(spec)
+    tiling = spec["tiling"]
+    size = tuple(spec["crop"]["size"])
+    grid = tile_grid.make_grid(size, tiling["tileSize"], tiling["overlap"])  # type: ignore[arg-type]
+    center = local_to_site(spec, crop_center(spec)[None])[0]
+    site = room.site
+    points_r = tile_grid.site_to_r(site, center, spec["yaw"])
+    panos_r = tile_grid.site_to_r(room.panoramas_site, center, spec["yaw"])
+    v = spec["voxel"]
+    in_range = tile_grid.Box((-size[0] / 2, -size[1] / 2, 0.0), (size[0] / 2, size[1] / 2, size[2])).contains(points_r)
+    tiles: list[TileInput] = []
+    for t in grid.tiles:
+        oq = tile_grid.output_origin_q(t)
+        o = np.asarray(oq, dtype=np.float64) / tile_grid.QUANTUM
+        inside = t.expanded.contains(points_r)
+        reps_l, rep_colors = voxelize(points_r[inside], room.colors[inside], v, (0.0, 0.0, 0.0), oq)
+        reps_q, _ = voxel_units(points_r[inside], room.colors[inside], v)
+        chosen = [k for k in range(len(panos_r)) if t.expanded.contains(panos_r[k][None])[0]]
+        entries: list[dict[str, Any]] = []
+        grids: list[bytes] = []
+        for k in chosen:
+            depth_grid, count = cloud_depth_grid(site, room.panoramas_site[k])
+            entries.append({"index": k, "position": list(panos_r[k] - o), "depthSource": "cloud", "mask": False,
+                            "estimate": False})
+            grids += [depth_grid.astype("<f4").tobytes(), count.tobytes()]
+        n = len(reps_l)
+        header = {"version": 1, "yaw": spec["yaw"],
+                  "box": {"center": list(np.asarray(t.core.center) - o), "half": list(t.core.half)},
+                  "range": {"center": list(np.asarray(t.expanded.center) - o), "half": list(t.expanded.half)},
+                  "voxel": {"size": v, "origin": list(-o)},
+                  "conditions": {"depth": "auto", "densityPercent": density, "distanceThreshold": threshold,
+                                 "holeFill": False, "threads": threads, "seed": seed},
+                  "points": {"count": n}, "panoramas": entries, "blobs": schema.layout(n, entries),
+                  "tile": {"name": t.name, "origin": list(o), "lod": {"ratios": list(LOD_RATIOS)}}}
+        job_dir = out_dir / t.name
+        job_dir.mkdir(parents=True, exist_ok=True)
+        (job_dir / "header.json").write_text(json.dumps(header), encoding="utf-8")
+        with open(job_dir / "input.bin", "wb") as f:
+            f.write(reps_l.astype("<f4").tobytes())
+            f.write(rep_colors.tobytes() + b"\0" * (schema.padded(n * 3) - n * 3))
+            for blob in grids:
+                f.write(blob)
+        tiles.append(TileInput(t.name, t, job_dir, header, o, oq, chosen, reps_q, reps_l))
+    return TiledRoom(spec, room, grid, center, tiles, points_r[in_range], panos_r)
 
 
 def dump(room: Room, out_dir: Path) -> None:

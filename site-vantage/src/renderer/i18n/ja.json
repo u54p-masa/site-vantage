@@ -1049,7 +1049,8 @@
       "busy": "ほかの実行中は始められません",
       "probing": "推論の部品を調べています",
       "running": "実行中です",
-      "op": "処理中です"
+      "op": "処理中です",
+      "tiled": "タイル化メッシュの結果か実行がある間は始められません"
     },
     "cancel": "取り消し",
     "cancelling": "取り消しています",
@@ -1194,5 +1195,176 @@
       "writeFailed": "書き込めませんでした",
       "noSpace": "空きが足りません"
     }
+  },
+  "meshTiled": {
+    "range": {
+      "label": "範囲",
+      "box": "クロップの箱",
+      "floor": "階の全体",
+      "floorLabel": "階",
+      "floorPick": "階を選んでください",
+      "floorUnusable": "{{name}}(選べません)",
+      "size": "大きさ",
+      "sizeValue": "{{x}} × {{y}} × {{z}} m",
+      "split": "タイルに分けます: {{cols}} × {{rows}} = {{count}} タイル",
+      "noFloors": "このサイトには選べる階がありません"
+    },
+    "cond": {
+      "title": "タイル化の条件",
+      "threshold": "タイル化の閾値",
+      "tileSize": "タイルの大きさ",
+      "overlap": "重なりの幅",
+      "concurrency": "並行に流す数",
+      "auto": "自動",
+      "meter": "{{value}} m",
+      "invalid": {
+        "threshold": "10〜50 m(1 m 刻み)にします",
+        "tileSize": "タイルの大きさは閾値以下にします",
+        "overlap": "0.5〜3 m(0.5 m 刻み)にします",
+        "concurrency": "自動か 1〜32 にします"
+      }
+    },
+    "run": "この範囲をメッシュ化",
+    "block": {
+      "noSite": "サイトを開いていません",
+      "noRange": "範囲を決めてください(クロップするか、選べる階を選ぶ)",
+      "busy": "ほかの実行中は始められません",
+      "mesh": "メッシュ化(1 つの箱)の結果か実行がある間は始められません",
+      "running": "実行中です",
+      "op": "処理中です",
+      "probing": "推論の部品を調べています"
+    },
+    "planning": "計画を作っています(点の階層を読んでいます)",
+    "planCancel": "取りやめ",
+    "confirm": {
+      "title": "タイル化メッシュの見積もり",
+      "range": "範囲",
+      "rangeBox": "クロップの箱・{{x}} × {{y}} × {{z}} m",
+      "rangeFloor": "階の全体 {{name}}・{{x}} × {{y}} × {{z}} m",
+      "tiles": "タイル",
+      "tilesValue": "{{cols}} × {{rows}} = {{count}}({{size}} m・重なり {{overlap}} m)",
+      "run": "流すタイル",
+      "skipped": "飛ばす",
+      "skippedValue": "{{count}}(使うパノラマが無い)",
+      "fewPoints": "飛ばす見込み",
+      "fewPointsValue": "{{count}}(点が少ない)",
+      "plan": "段階の予定",
+      "concurrency": "並行",
+      "time": "時間の見積もり",
+      "timeValue": "約 {{h}} 時間 {{m}} 分(仮の係数で求めました)",
+      "disk": "ディスク",
+      "diskValue": "見積もり {{need}} GB / 空き {{free}} GB",
+      "diskShort": "{{short}} GB 足りません",
+      "discardWork": "始めると、今の途中の結果(済み {{done}} タイル)を捨てます",
+      "start": "始める",
+      "cancel": "キャンセル",
+      "reduced": {
+        "cores": "論理コアの数に合わせて減らしました",
+        "memory": "メモリに合わせて減らしました",
+        "resource": "資源の不足で減らしました"
+      }
+    },
+    "work": {
+      "paused": "中断した実行があります(済み {{done}} / {{total}} タイル)",
+      "done": "保存していないタイル化の結果があります",
+      "running": "実行中の途中の結果があります",
+      "resume": "再開",
+      "open": "開く",
+      "discard": "捨てる",
+      "cannotResume": "再開できません: {{reason}}",
+      "capacity": "途中の結果が {{gb}} GB あります。捨てると空きます"
+    },
+    "progress": {
+      "head": "実行中 — {{count}} タイル・並行 {{n}}",
+      "counts": "済み {{done}}・失敗 {{failed}}・飛ばした {{skipped}}・実行中 {{running}}・待ち {{wait}}",
+      "remaining": "残り 約 {{min}} 分(済んだタイルから見積もり)",
+      "step": {
+        "prepare": "準備",
+        "wait": "面張りを待っています",
+        "build": "面張り",
+        "finish": "仕上げ"
+      },
+      "cancel": "取り消し",
+      "cancelling": "取り消しています",
+      "stopped": "実行を止めました: {{reason}}"
+    },
+    "map": {
+      "title": "タイルの地図",
+      "state": {
+        "wait": "待ち",
+        "running": "実行中",
+        "done": "済み",
+        "failed": "失敗",
+        "skipped": "飛ばした"
+      },
+      "tooltip": "{{name}}・{{state}}",
+      "tooltipReason": "{{name}}・{{state}}・{{reason}}",
+      "outline": "タイルの枠"
+    },
+    "result": {
+      "title": "タイル化の結果",
+      "unsaved": "(保存していません)",
+      "selected": "選んだタイル: {{names}}",
+      "stats": "面 {{faces}}・タイル {{done}} / {{total}}",
+      "compare": "見比べ",
+      "deleteFaces": "面を削る",
+      "undo": "元に戻す",
+      "redo": "選んだタイルをやり直す",
+      "save": "保存",
+      "register": "ライブラリへ登録",
+      "plyTile": "PLY(タイル)",
+      "plyAll": "PLY(全体)",
+      "close": "閉じる",
+      "discard": "捨てる",
+      "registered": "ライブラリへ写しました({{count}} ファイル)",
+      "plyWarn": "全体の面の数が {{faces}} あります。書き出しますか?",
+      "noMesh": "このタイルにはメッシュがありません({{state}})",
+      "compareTile": "対象のタイル: {{tile}}",
+      "closeCompare": "閉じる"
+    },
+    "op": {
+      "saving": "保存しています",
+      "registering": "登録の準備をしています",
+      "exporting": "書き出しています",
+      "loading": "読み込んでいます",
+      "discarding": "捨てています"
+    },
+    "opFailed": "失敗しました: {{reason}}",
+    "failed": "メッシュ化(タイル化)できませんでした: {{reason}}",
+    "reason": {
+      "belowThreshold": "範囲が閾値を超えません(1 つの箱で流します)",
+      "floorUnusable": "この階は選べません(区画が無いか高さが足りません)",
+      "noFloors": "選べる階がありません",
+      "tooManyTiles": "タイルが多すぎます。タイルを大きくするか範囲を分けてください",
+      "noTilesToRun": "流すタイルがありません",
+      "noPanoramas": "使うパノラマがありません",
+      "disk": "ディスクの空きが足りません",
+      "memory": "PC のメモリが足りません",
+      "busy": "ほかの実行中です",
+      "tooFewPoints": "点が少ない",
+      "cloudUnreadable": "点を読めない",
+      "tooManyPoints": "点が多すぎる",
+      "voxelMemory": "間引きのメモリが足りない",
+      "noDepth": "奥行きが無い",
+      "timeout": "時間切れ",
+      "buildFailed": "面張りに失敗した",
+      "emptyMesh": "面ができなかった",
+      "inferenceResponse": "推論の部品の応答が不正",
+      "tooLarge": "ファイルが大きすぎる",
+      "redoFailed": "やり直しに失敗した(前の世代を残しました)",
+      "networkRepeated": "通信の失敗が続きました",
+      "inferenceDown": "推論の部品が止まりました",
+      "workWrite": "途中の結果を書けません",
+      "datasetMissing": "データセットがありません",
+      "cloudVersion": "点群の版が変わりました",
+      "inferenceUnavailable": "推論の部品を使えません"
+    },
+    "confirmDiscard": {
+      "title": "途中の結果を捨てる",
+      "body": "タイル化の途中の結果を捨てます。元に戻せません。",
+      "discard": "捨てる"
+    },
+    "defaultName": "タイル化メッシュ {{date}}",
+    "listTiles": "タイル化 {{count}} タイル"
   }
 }

@@ -5,6 +5,7 @@ import { CHANNELS, type SiteVantageBridge, isAuthChanged, isConnectivityChanged 
 import { AI_CHANNELS as A, AI_EVENTS, isAiInstallProgress, isAiStatus } from '../shared/ai-api.ts';
 import { isCacheView } from '../shared/cache-api.ts';
 import { MESH_CHANNELS as MC, MESH_EVENTS, isMeshProgress } from '../shared/mesh-api.ts';
+import { MESH_TILED_CHANNELS as MT, MESH_TILED_EVENTS, isMeshTiledChanged } from '../shared/mesh-tiled-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS, isModel3dChanged, isModel3dProgress } from '../shared/model3d-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
@@ -112,7 +113,7 @@ const bridge: SiteVantageBridge = {
   meshBuild: (request) => ipcRenderer.invoke(MC.build, request),
   meshComparePano: (request) => ipcRenderer.invoke(MC.comparePano, request),
   meshCancel: (runId) => ipcRenderer.invoke(MC.cancel, runId),
-  meshPanoImage: (workId, imageId) => ipcRenderer.invoke(MC.panoImage, workId, imageId),
+  meshPanoImage: (workId, imageId, tile) => (tile === undefined ? ipcRenderer.invoke(MC.panoImage, workId, imageId) : ipcRenderer.invoke(MC.panoImage, workId, imageId, tile)),
   meshList: (handle) => ipcRenderer.invoke(MC.list, handle),
   meshLoad: (handle, resultId) => ipcRenderer.invoke(MC.load, handle, resultId),
   meshSave: (request) => ipcRenderer.invoke(MC.save, request),
@@ -121,6 +122,26 @@ const bridge: SiteVantageBridge = {
   meshExportPly: (workId, deleted, suggestedName) => ipcRenderer.invoke(MC.exportPly, workId, deleted, suggestedName),
   meshDiscard: (workId) => ipcRenderer.invoke(MC.discard, workId),
   onMeshProgress: (listener) => subscribe(MESH_EVENTS.progress, isMeshProgress, listener),
+
+  meshTiledPlan: (request) => ipcRenderer.invoke(MT.plan, request),
+  meshTiledStart: (request) => ipcRenderer.invoke(MT.start, request),
+  meshTiledNext: (runId) => ipcRenderer.invoke(MT.next, runId),
+  meshTiledBuild: (request) => ipcRenderer.invoke(MT.build, request),
+  meshTiledTileAbort: (request) => ipcRenderer.invoke(MT.tileAbort, request),
+  meshTiledPointed: (request) => ipcRenderer.invoke(MT.pointed, request),
+  meshTiledCancel: (runId) => ipcRenderer.invoke(MT.cancel, runId),
+  meshTiledWork: (handle) => ipcRenderer.invoke(MT.work, handle),
+  meshTiledResume: (handle) => ipcRenderer.invoke(MT.resume, handle),
+  meshTiledOpenWork: (handle) => ipcRenderer.invoke(MT.openWork, handle),
+  meshTiledLoad: (handle, resultId, discard) => ipcRenderer.invoke(MT.load, handle, resultId, discard),
+  meshTiledRedo: (request) => ipcRenderer.invoke(MT.redo, request),
+  meshTiledTileGlb: (request) => ipcRenderer.invoke(MT.tileGlb, request),
+  meshTiledDeleteFaces: (request) => ipcRenderer.invoke(MT.deleteFaces, request),
+  meshTiledSave: (request) => ipcRenderer.invoke(MT.save, request),
+  meshTiledLibraryPrepare: (request) => ipcRenderer.invoke(MT.libraryPrepare, request),
+  meshTiledExportPly: (request) => ipcRenderer.invoke(MT.exportPly, request),
+  meshTiledDiscard: (workId) => ipcRenderer.invoke(MT.discard, workId),
+  onMeshTiledChanged: (listener) => subscribe(MESH_TILED_EVENTS.changed, isMeshTiledChanged, listener),
 };
 
 contextBridge.exposeInMainWorld('siteVantage', bridge);

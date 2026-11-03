@@ -34,9 +34,11 @@ class Runner:
         if not block:
             self.gate.set()
         self.calls = 0
+        self.modes: list[str] = []
 
-    def __call__(self, job_dir: Path, threads: int, token: Any, on_progress: Any) -> ChildReport:
+    def __call__(self, job_dir: Path, threads: int, token: Any, on_progress: Any, mode: str) -> ChildReport:
         self.calls += 1
+        self.modes.append(mode)
         on_progress("poisson", 0.25, None)
         while not self.gate.wait(0.02):
             if token.cancelled:

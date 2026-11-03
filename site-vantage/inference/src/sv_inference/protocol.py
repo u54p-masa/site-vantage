@@ -260,13 +260,14 @@ def parse_mesh_close(body: bytes) -> tuple[int, int, int, str]:
     return value["requestId"], value["parts"], value["totalBytes"], value["sha256"]
 
 
-def parse_result_path(path: str) -> tuple[int, int] | None:
-    """`/v1/mesh-result/<requestId>/<seq>` の 2 つの番号(合わなければ None)。"""
-    match = re.fullmatch(r"/v1/mesh-result/([1-9][0-9]{0,15})/(0|[1-9][0-9]{0,8})", path)
+def parse_result_path(path: str) -> tuple[str, tuple[int, int]] | None:
+    """`/v1/mesh-result/<requestId>/<seq>`・`/v1/mesh-lod-result/<requestId>/<seq>` の接頭辞(`mesh`・`mesh-lod`)と
+    2 つの番号(合わなければ None)。"""
+    match = re.fullmatch(r"/v1/(mesh|mesh-lod)-result/([1-9][0-9]{0,15})/(0|[1-9][0-9]{0,8})", path)
     if match is None:
         return None
-    request_id = int(match.group(1))
-    return (request_id, int(match.group(2))) if request_id <= REQUEST_ID_MAX else None
+    request_id = int(match.group(2))
+    return (match.group(1), (request_id, int(match.group(3)))) if request_id <= REQUEST_ID_MAX else None
 
 
 def parse_pano_depth(header: dict[str, Any], blobs: list[memoryview]) -> PanoDepthRequest:

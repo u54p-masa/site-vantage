@@ -920,6 +920,8 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
       quaternion: { ...input.quaternion },
       attributes: input.attributes.map((a) => ({ name: a.name, value: a.value })),
       held: structuredClone(prev === null ? input.held : prev.held),
+      ...(input.files === undefined ? {} : { files: [...input.files] }),
+      ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
       hasIcon,
       createdAt: prev?.createdAt ?? at,
       updatedAt: at,
@@ -929,6 +931,10 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   /** 記録が参照するファイル: 属性の値と、その / の後ろの名前のうちファイル名の形のもの、とその変換結果(ローカルと同じ規則。詳細設計 §14.3.5)。 */
   #placementRefs(record: PlacementRecord): Set<string> {
     const refs = new Set<string>();
+    for (const name of record.files ?? []) {
+      refs.add(name);
+      refs.add(convertedNameOf(name));
+    }
     for (const { value } of record.attributes) {
       for (const candidate of [value, value.slice(value.lastIndexOf('/') + 1)]) {
         const name = normalizeFileName(candidate);
@@ -942,7 +948,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
 
   #itemRefs(item: LibraryItem): Set<string> {
     const refs = new Set<string>();
-    for (const name of [item.fileName, item.thumbnailFileName]) {
+    for (const name of [item.fileName, item.thumbnailFileName, ...(item.files ?? [])]) {
       if (name === null) continue;
       refs.add(name);
       refs.add(convertedNameOf(name));

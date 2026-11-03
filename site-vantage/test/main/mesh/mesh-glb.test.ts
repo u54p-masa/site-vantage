@@ -2,7 +2,7 @@
 import { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
-import { readMeshGlb, writeMeshGlb } from '../../../src/main/mesh/mesh-glb.ts';
+import { readMeshGlb, readMeshGlbAt, writeMeshGlb, writeMeshGlbAt } from '../../../src/main/mesh/mesh-glb.ts';
 import { cubeMesh } from './mesh-fixture.ts';
 
 const SIZE = [4, 3, 3] as const;
@@ -100,5 +100,31 @@ describe('mesh-glb', () => {
     const badIndex = glb.slice();
     badIndex[badIndex.length - 4] = 99;
     expect(readMeshGlb(badIndex, SIZE)).toBeNull();
+  });
+
+  it('UT-2494 mesh-glb は頂点から引く原点を引数で受ける', async () => {
+    const mesh = { vertices: new Float32Array([10, 20, 3, 11, 20, 3, 10, 21, 3]), colors: new Uint8Array(9).fill(7), faces: new Uint32Array([0, 1, 2]) };
+    const firstPosition = async (glb: Uint8Array): Promise<number[]> => {
+      const gltf = await new GLTFLoader().parseAsync(arrayBufferOf(glb), '');
+      let pos: number[] = [];
+      gltf.scene.traverse((o) => {
+        if ((o as Mesh).isMesh) {
+          const a = ((o as Mesh).geometry as BufferGeometry).getAttribute('position');
+          pos = [a.getX(0), a.getY(0), a.getZ(0)];
+        }
+      });
+      return pos;
+    };
+    // a. 箱の底面の中心 (9, 19, 0) → (1, 1, 3) を glTF の軸 (x, z, −y) へ。
+    const a = writeMeshGlbAt(mesh, [9, 19, 0]);
+    expect(await firstPosition(a)).toEqual([1, 3, -1]);
+    // b. R の原点 (0, 0, 0) → (10, 20, 3) を写した (10, 3, −20)。
+    const b = writeMeshGlbAt(mesh, [0, 0, 0]);
+    expect(await firstPosition(b)).toEqual([10, 3, -20]);
+    // 読み戻しは同じ原点を足して元へ戻る。
+    expect([...readMeshGlbAt(a, [9, 19, 0])!.vertices]).toEqual([...mesh.vertices]);
+    expect([...readMeshGlbAt(b, [0, 0, 0])!.vertices]).toEqual([...mesh.vertices]);
+    // §16 の箱の形は原点 (0, 0, −H/2) と同じバイト列。
+    expect(writeMeshGlb(cubeMesh(), SIZE)).toEqual(writeMeshGlbAt(cubeMesh(), [0, 0, -SIZE[2] / 2]));
   });
 });

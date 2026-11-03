@@ -15,6 +15,14 @@ import { type Result, err, ok } from '../../../src/shared/result.ts';
 import { useTmp } from '../helpers.ts';
 import { UUID, BOX, HANDLE, cube, resultBody, image, aiStatus, meshCaps, NO_POINTING, prepareReq, pointsOf, toReading, buildReq, toBuilt, reasonOf, harness as makeHarness } from './mesh-service-harness.ts';
 
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import type { PanoSourcePort } from '../../../src/main/ai/pano-source.ts';
+import { MeshPanoPreparer } from '../../../src/main/mesh/mesh-pano.ts';
+import { FakeMeshProvider, FakePanoWorker, fakeFetch, image as panoImage, scriptOf } from './mesh-pano-fakes.ts';
+import { FakePano } from './mesh-service-harness.ts';
+import { PANOS, nextTile, runAll, startRun, tiledHarness } from '../mesh-tiled/tiled-service-harness.ts';
+
 const tmp = useTmp();
 afterEach(() => vi.restoreAllMocks());
 const harness = (opts: Parameters<typeof makeHarness>[1] = {}) => makeHarness(tmp, opts);
@@ -561,5 +569,148 @@ describe('UT-W1110 MeshService の状態ごとの受け付けの分岐', () => {
     expect(reasonOf(await slow.service.prepare(prepareReq()))).toBe('busy');
     resolveImages(ok(new Map([[1, image(1, 5, [1000.25, 2000.5, 50])]])));
     expect((await first).ok).toBe(true);
+  });
+});
+
+// ---- タイル化メッシュのタイルの実行の控え(詳細設計 §19.4.1・§19.1.5。単体試験仕様 test-unit/mesh-tiled-service.yml) ----
+
+const TILE_RUN = '00000000-0000-4000-8000-00000000a001';
+
+function tileSpec(dir: string, pano: FakePano | MeshPanoPreparer, over: Partial<Parameters<MeshService['openTileRun']>[0]> = {}): Parameters<MeshService['openTileRun']>[0] {
+  const images = new Map<number, PanoImage>([[1, image(1, 5, [1000.25, 2000.5, 50])], [2, image(2, 5, [1001, 2000.5, 50])]]);
+  return {
+    tileRunId: TILE_RUN,
+    dir,
+    panoramas: [...images.values()].map((i) => ({ imageId: i.imageId, datasetId: i.datasetId, position: i.position })),
+    uses: [0, 1],
+    images,
+    pano,
+    pointsMax: 1000,
+    signal: new AbortController().signal,
+    ...over,
+  };
+}
+
+describe('UT-2483 MeshService はタイルの実行の控えを実行 ID の表で持ち、開いている間だけ mesh:pano・mesh:points がそのタイルの実行 ID を受ける', () => {
+  it('a 開いた控えで mesh:pano・mesh:points が通り格子は pano-pool の置き場に書く。b 閉じた後は aborted。c 開いている間の §16 の mesh:prepare は busy で、状態と錠は変わらない', async () => {
+    const h = makeHarness(tmp);
+    const dir = tmp();
+    const panosDir = tmp();
+    const pano = new FakePano(panosDir);
+    const marked: number[] = [];
+    const lock = h.lock.acquire('meshTiled');
+    h.service.openTileRun(tileSpec(dir, pano, { onPano: (i) => marked.push(i) }));
+    expect(h.service.state()).toBe('idle');
+    const p = await h.service.pano({ runId: TILE_RUN, imageId: 2, requestId: TILE_RUN });
+    expect(p).toEqual({ ok: true, value: { index: 1, depthSource: 'tile', mask: { state: 'ok' }, depthEstimate: { state: 'notPlanned' } } });
+    expect(existsSync(join(panosDir, 'pano-1.grid'))).toBe(true);
+    expect(marked).toEqual([1]);
+    expect(await h.service.points({ runId: TILE_RUN, seq: 0, count: 10, ...pointsOf(10) })).toEqual({ ok: true, value: undefined });
+    expect(statSync(join(dir, 'points.f32')).size).toBe(120);
+    expect(await h.service.points({ runId: TILE_RUN, seq: 0, count: 10, ...pointsOf(10) })).toEqual({ ok: true, value: undefined });
+    expect(await h.service.points({ runId: TILE_RUN, seq: 3, count: 10, ...pointsOf(10) })).toEqual({ ok: false, error: { kind: 'mesh', reason: 'badRange' } });
+    expect(await h.service.points({ runId: TILE_RUN, seq: 1, count: 2000, ...pointsOf(2000) })).toEqual({ ok: false, error: { kind: 'mesh', reason: 'tooManyPoints' } });
+    expect(await h.service.pano({ runId: TILE_RUN, imageId: 9, requestId: TILE_RUN })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await h.service.panoDepth({ runId: TILE_RUN, index: 5, depth: new Float32Array(2048 * 1024), count: new Uint8Array(2048 * 1024) })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await h.service.tileInputs(TILE_RUN)).toMatchObject({ chunks: 1, points: 10 });
+    // c
+    expect(await h.service.prepare(prepareReq())).toEqual({ ok: false, error: { kind: 'mesh', reason: 'busy', owner: 'meshTiled' } });
+    expect(h.service.state()).toBe('idle');
+    expect(h.lock.owner()).toBe('meshTiled');
+    // b
+    h.service.closeTileRun(TILE_RUN);
+    expect(h.service.hasTileRun(TILE_RUN)).toBe(false);
+    expect(await h.service.pano({ runId: TILE_RUN, imageId: 1, requestId: TILE_RUN })).toEqual({ ok: false, error: { kind: 'aborted' } });
+    expect(await h.service.points({ runId: TILE_RUN, seq: 1, count: 10, ...pointsOf(10) })).toEqual({ ok: false, error: { kind: 'aborted' } });
+    expect(await h.service.tileInputs(TILE_RUN)).toBeNull();
+    expect(h.service.state()).toBe('idle');
+    if (lock.ok) lock.release();
+  });
+
+  it('mesh:pano-depth は控えのパノラマに点群の奥行きを書いて知らせる', async () => {
+    const h = makeHarness(tmp);
+    const pano = new FakePano(tmp());
+    pano.outcome = () => 'cloud';
+    const depths: number[] = [];
+    h.service.openTileRun(tileSpec(tmp(), pano, { onDepth: (i) => depths.push(i) }));
+    await h.service.pano({ runId: TILE_RUN, imageId: 1, requestId: TILE_RUN });
+    const depth = new Float32Array(2048 * 1024).fill(2);
+    expect(await h.service.panoDepth({ runId: TILE_RUN, index: 0, depth, count: new Uint8Array(2048 * 1024) })).toEqual({ ok: true, value: undefined });
+    expect(depths).toEqual([0]);
+  });
+});
+
+describe('UT-2451 2 つ目のタイルの mesh:pano は格子を作り直さず、推論の口も pano-source も呼ばない', () => {
+  it('同じ MeshPanoPreparer を 2 つの控えで使うと 2 回目は取得も投入も無く同じ答え、forget の後は作り直す', async () => {
+    const h = makeHarness(tmp);
+    const dir = mkdtempSync(join(tmpdir(), 'sv-tile-pano-'));
+    const calls: string[] = [];
+    const provider = new FakeMeshProvider(scriptOf());
+    const preparer = new MeshPanoPreparer({
+      workDir: dir,
+      provider,
+      caps: { requestKinds: ['segment', 'panoDepth'], methods: ['word', 'sentence'], limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } },
+      tier: 2,
+      source: {} as PanoSourcePort,
+      createWorker: () => new FakePanoWorker(() => 'ok'),
+      plan: { mask: false, depthEstimate: false },
+      fetchNvr: fakeFetch(calls),
+    });
+    const images = new Map<number, PanoImage>([[11, panoImage(11)]]);
+    const spec = { panoramas: [{ imageId: 11, datasetId: 1, position: [0, 0, 0] as const }], uses: [0], images, pano: preparer };
+    h.service.openTileRun({ ...tileSpec(tmp(), preparer), ...spec, tileRunId: TILE_RUN });
+    const first = await h.service.pano({ runId: TILE_RUN, imageId: 11, requestId: TILE_RUN });
+    expect(first.ok).toBe(true);
+    const submitted = provider.submitted.length;
+    h.service.closeTileRun(TILE_RUN);
+    const second = '00000000-0000-4000-8000-00000000a002';
+    h.service.openTileRun({ ...tileSpec(tmp(), preparer), ...spec, tileRunId: second });
+    expect(await h.service.pano({ runId: second, imageId: 11, requestId: second })).toEqual(first);
+    expect(calls).toEqual(['fetch:11']);
+    expect(provider.submitted.length).toBe(submitted);
+    preparer.forget(11);
+    await h.service.pano({ runId: second, imageId: 11, requestId: second });
+    expect(calls).toEqual(['fetch:11', 'fetch:11']);
+    preparer.dispose();
+  });
+});
+
+describe('UT-2484 mesh:compare-pano と mesh:pano-image はタイル化の作業 ID とタイルの名前で指せる', () => {
+  const faces = () => Array.from({ length: 6 }, () => new Uint8Array(1008 * 1008 * 3));
+  it('a 作業 ID と A1 で写真・b B1 で見比べが通り、写真が消えていれば作り直す。c 無いタイルは invalidArgument、d 古い作業 ID は aborted', async () => {
+    const t = tiledHarness(tmp);
+    const runId = await startRun(t);
+    await runAll(t, runId);
+    const a = await t.mesh.panoImage(runId, PANOS.A1.imageId, 'A1');
+    expect(a.ok).toBe(true);
+    const view = t.panos.at(-1)!;
+    expect(view.entries.has(PANOS.A1.imageId)).toBe(true);
+    const b = await t.mesh.comparePano({ runId, imageId: PANOS.B1.imageId, faces: faces(), requestId: TILE_RUN, tile: 'B1' });
+    expect(b).toEqual({ ok: true, value: { faces: [] } });
+    expect(t.meshHarness.provider.submitted.at(-1)!.kind).toBe('meshCompare');
+    expect(await t.mesh.panoImage(runId, PANOS.B1.imageId, 'A1')).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await t.mesh.panoImage(runId, PANOS.A1.imageId, 'Z9')).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await t.mesh.comparePano({ runId, imageId: PANOS.A1.imageId, faces: faces(), requestId: TILE_RUN, tile: 'Z9' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    const opened = await t.service.openWork(7);
+    expect(opened.ok).toBe(true);
+    expect(await t.mesh.panoImage(runId, PANOS.A1.imageId, 'A1')).toEqual({ ok: false, error: { kind: 'aborted' } });
+    expect(await t.mesh.comparePano({ runId, imageId: PANOS.A1.imageId, faces: faces(), requestId: TILE_RUN, tile: 'A1' })).toEqual({ ok: false, error: { kind: 'aborted' } });
+  });
+
+  it('実行中の作業は実行のパノラマの準備を使い、消えた写真は作り直す', async () => {
+    const t = tiledHarness(tmp);
+    t.provider.answer = (tile) => (tile === 'A1' ? 'ok' : 'hold');
+    const runId = await startRun(t);
+    const tile = (await nextTile(t, runId))!;
+    for (const p of tile.panoramas) await t.mesh.pano({ runId: tile.tileRunId, imageId: p.imageId, requestId: TILE_RUN });
+    await t.mesh.points({ runId: tile.tileRunId, seq: 0, count: 10, ...pointsOf(10) });
+    await t.service.build({ tileRunId: tile.tileRunId, representatives: 10, chunks: 1, rangePoints: 2000, boxPoints: 1500 });
+    await vi.waitFor(async () => expect((await t.manifest())!.tiles[0]!.state).toBe('done'));
+    const runPano = t.panos[0]!;
+    const before = runPano.forgotten.length;
+    const r = await t.mesh.panoImage(runId, PANOS.A1.imageId, 'A1');
+    expect(r.ok).toBe(true);
+    expect(runPano.forgotten.length).toBeGreaterThanOrEqual(before);
+    expect(t.panos).toHaveLength(1);
   });
 });

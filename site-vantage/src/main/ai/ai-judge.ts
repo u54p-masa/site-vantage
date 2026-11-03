@@ -33,6 +33,8 @@ export interface ProbeResult {
   readonly depthWeights?: boolean;
   /** 推論の部品の作業の置き場の空き(バイト。分からなければ省く)。 */
   readonly workFreeBytes?: number;
+  /** meshLod を受ける版の上限(詳細設計 §19.3.3)。受けない版は省くか null。 */
+  readonly meshLod?: { readonly inputBytesMax: number; readonly facesMax: number } | null;
 }
 
 /** 調べの結末。null(判定の入力)はまだ調べていない・調べている最中。 */
@@ -214,6 +216,10 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
   if (depthWeights !== undefined && typeof depthWeights !== 'boolean') return null;
   const workFree = v['workFreeBytes'];
   if (workFree !== undefined && !(typeof workFree === 'number' && Number.isSafeInteger(workFree) && workFree >= 0)) return null;
+  // タイル化メッシュの粗さの段(§19.3.3)。受けない版は省く。
+  const lod = v['meshLod'];
+  const posInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
+  if (lod !== undefined && lod !== null && !(isRecord(lod) && posInt(lod['inputBytesMax']) && posInt(lod['facesMax']))) return null;
   return {
     devices: devices as ProbeDevice[],
     driverCuda: driver as string | null,
@@ -225,6 +231,7 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
     ...(open3d === undefined ? {} : { open3d: open3d as string | null }),
     ...(depthWeights === undefined ? {} : { depthWeights }),
     ...(workFree === undefined ? {} : { workFreeBytes: workFree as number }),
+    ...(lod === undefined ? {} : { meshLod: lod === null ? null : { inputBytesMax: lod['inputBytesMax'] as number, facesMax: lod['facesMax'] as number } }),
   };
 }
 

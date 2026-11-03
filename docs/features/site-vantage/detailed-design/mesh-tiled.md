@@ -13,7 +13,7 @@
 | 参照する名前 | 置き場 | 使い方 |
 |---|---|---|
 | `StorageProvider` の `prepare`・`prepareCopy`・`putItem`・`readFile`・`status().maxFileBytes`、§17.2.4 の結果の置き場、`LibraryItem`・`PlacementInput`、回収の参照 `itemFileNames`・`recordFileNames`(`local-catalog.ts`)と `LocalStaging.recover`(詳細設計 §14.2・§14.3.5) | 3D モデル(詳細設計 §14) | 結果の置き場の目録、1 アイテム = 目録 + 複数のファイル、位置を固定した配置(§19.3.4) |
-| `ModelLoader`(`model-loader.ts`)と `file-types.ts` の `ACCEPTED_MODEL_EXTENSIONS`(§14.5.1)、`Model3dLayer`(§14.6.1)、ギズモと再配置の対象の判定(`gizmo.ts`・`relocation.ts`・`input-arbiter.ts`) | 3D モデル(詳細設計 §14) | `.svtiles` のローダと位置を固定した配置(§19.3.4) |
+| `ModelLoader`(`model-loader.ts`)と `file-types.ts`(§14.5.1)、`ModelLoadService`・`ModelBuilder`(§14.8.1)、`Model3dLayer`(§14.6.1)、ギズモ・数値入力・再配置の対象の判定(`model3d-scene.service.ts` の `transformBlocked`)、ライブラリから置く `placement-catalog.service.ts` の `place` | 3D モデル(詳細設計 §14) | `.svtiles` のローダと位置を固定した配置(§19.3.4) |
 | 通り道 `laneOf(request)`・`Capabilities.lanes`・`sv_inference/lanes.py` の通り道ごとの同時の数(§17.1.6 で作る。形はプレートの読み取りの詳細設計 §16.4。site-vantage-plate ブランチで設計中) | §17 | `cpu` の通り道に `meshBuild`・`meshLod` を N まで載せる(§19.7.4) |
 
 ### 19.1. ファイル構成
@@ -60,8 +60,8 @@
 
 | ファイル | 関数・型 | 変更 |
 |---|---|---|
-| `main/mesh/mesh-service.ts` | 実行の控え | 実行の控えを実行 ID の表で持ち、`TiledService` がタイルの実行の控えを開いて閉じる口を足す(`openTileRun`・`closeTileRun`)。`mesh:pano`・`mesh:pano-depth`・`mesh:points` はこの表で引き、`mesh:compare-pano`・`mesh:pano-image` はタイル化の作業 ID とタイルの名前も受ける。錠と状態の遷移はタイルの実行の控えでは扱わない(§19.4.1) |
-| `main/mesh/mesh-pano.ts` | 格子のファイルの場所 | 格子と写真のファイルを控えが指す置き場に書く。タイルの実行では `pano-pool.ts` の置き場を指す |
+| `main/mesh/mesh-service.ts`・`shared/mesh-api.ts` | 実行の控え・`MeshCompareRequest` | 実行の控えを実行 ID の表で持ち、`TiledService` がタイルの実行の控えを開いて閉じる口(`openTileRun`・`closeTileRun`)と、届いた塊と点の数・使うパノラマの状態を返す `tileInputs` を足す。`mesh:pano`・`mesh:pano-depth`・`mesh:points` はこの表で引く。`mesh:compare-pano` は任意の `tile`、`mesh:pano-image` は 3 つ目の引数のタイルの名前を受け、そのときは `runId`・`workId` を作業 ID として `TiledService` が置く引き方(`setTiledResolver`)でタイルの使うパノラマを引く。錠と状態の遷移はタイルの実行の控えでは扱わない(§19.4.1) |
+| `main/mesh/mesh-pano.ts` | 格子のファイルの場所・`forget` | 格子と写真のファイルを控えが指す置き場に書く。タイルの実行では `pano-pool.ts` の置き場を指す。`forget(imageId)` は画像の答えを捨てる(`pano-pool.ts` が格子を消した後に作り直すため) |
 | `main/mesh/mesh-input.ts`・`mesh-output.ts` | 見出し・結果の検証 | 見出しの `tile`、結果の粗さの段の塊の検証(§19.3.3) |
 | `main/mesh/mesh-glb.ts` | GLB の原点 | 頂点から引く原点を引数で受ける(§16 は箱の底面の中心、タイルは R の原点) |
 | `main/mesh/mesh-repository.ts` | 一覧 | `format` が `sv-mesh-tiled` の記録も行にし、行に種類とタイルの数を足す。`mesh:delete` は両方の種類を消せる |
@@ -69,12 +69,12 @@
 | `main/main.ts`・`main/ipc.ts`・`preload/preload.ts` | `start`・`Backend` | `TiledService` の配線と口(`mesh-tiled/tiled-ipc.ts` の `registerTiledIpc` を `registerMeshIpc` と並べて呼ぶ)。サイト・インスタンス・ログインの変化を伝える。起動のときに途中の結果の置き場を片付ける |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings` | `meshTiled`(§19.2.2) |
 | `main/ai/run-lock.ts` | 持ち主 | `meshTiled` を足す |
-| `main/ai/provider/inference-provider.ts`・`local-provider.ts`・`inference-client.ts` | `REQUEST_KINDS`・`ProviderLimits`・`laneOf`・`InferenceOp` | `meshLod`、`meshLod` の上限、`cpu` の通り道の同時の数(§19.3.3) |
+| `main/ai/provider/inference-provider.ts`・`local-provider.ts`・`inference-client.ts`・`inference-process.ts`・`ai-judge.ts` | `REQUEST_KINDS`・`ProviderLimits`・`laneOf`・`InputOpenRequest`・`ProbeResult` | `meshLod`、`meshLod` の上限、`cpu` の通り道の同時の数、HTTP の口の種類、調べの答えの `meshLod`(§19.3.3) |
 | `shared/model3d-api.ts`・`main/model3d/local-catalog.ts`・`local-staging.ts`・`memory-storage.ts` | `LibraryItem`・`PlacementInput`・`itemFileNames`・`recordFileNames` | アイテムと配置の記録の `files`、配置の記録の `pinned`(§19.3.4) |
-| `renderer/view/model3d/model-loader.ts`・`file-types.ts`・`gizmo.ts`・`relocation.ts`・`input-arbiter.ts` | `ModelLoader`・`ACCEPTED_MODEL_EXTENSIONS` | `.svtiles` のローダ、`pinned` の配置を動かす対象から外す(§19.3.4) |
-| `renderer/mesh/mesh-run.ts`・`mesh.worker.ts` | 実行の目標・`begin` | 出力の原点(§19.2.1)。`mesh:pano` の戻りの `depthReady` が真なら点群の奥行きを作らない |
+| `renderer/view/model3d/model-loader.ts`・`file-types.ts`、`renderer/services/model-load.service.ts`・`model3d-scene.service.ts`・`placement-catalog.service.ts`、`app/viewport.ts` の `Model3dBuilder`、`app/model3d/place-dialog.ts` | `loadTiledModel`・`TILED_MODEL_EXTENSION`・`ModelBuilder.buildTiled`・`transformBlocked`・`inputOf`・`place` | `.svtiles` の読み込み、`pinned` の配置を動かす対象から外す、ライブラリから置くときの `files` の写し(§19.3.4) |
+| `renderer/mesh/mesh-run.ts`・`mesh-protocol.ts`・`mesh-voxel.ts` | 実行の目標・`begin`・`buildPort` | 目標と `begin` の `voxel.outputOrigin`(出力の原点 o_t。§19.2.1)。目標の使うパノラマの `depthReady`(`mesh-tiled:next` の値)が真なら点群の奥行きを作らない。`buildPort` が値 null を返したら結果を待たずに worker を閉じ、終わり方 `submitted` で終える |
 | `renderer/view/site-view-controller.ts`・`app/viewport.ts`・`app/app-shell.ts`・`i18n/{ja,en}.json` | | 層・地図・節・文言 |
-| `main/test-hooks.ts`・`shared/test-probe.ts` | | `meshTiledRun()`(状態・タイルの状態ごとの数・N・実行中のタイル)と `meshTiledLayer()`(タイルごとの段・描いている面の数・GPU に載せた量) |
+| `main/test-hooks.ts`・`shared/test-probe.ts` | | `meshTiledRun()`(`{state, counts, n, running}`。状態・目録のタイルの状態ごとの数・N・実行中のタイルの名前)と `meshTiledLayer()`(`{tiles: {name, level, faces}[], faces, gpuBytes}`)。`meshRun()` と同じく renderer の `__siteVantageTestRenderer` を読む |
 | `scripts/build.ts`・`angular.json`・`vitest.config.ts` | | `tile-glb.worker.ts` の入口と数えない対象(§19.11) |
 
 `mesh:pano` の戻りに足す `depthReady` は、格子が奥行きのタイルか点群の奥行きを既に持つときに真で、2 つ目以降のタイルが同じパノラマの点群の奥行きを作り直さないためのものである(§17.4.2 の使い回し)。
@@ -86,7 +86,7 @@
 - 範囲の局所の座標 R: サイト座標から、鉛直の軸の周りに −yaw 回して範囲の底面の中心 c を引いたもの(Z が鉛直、単位 m)。階の範囲は yaw = 0。格子・芯・目録の値・タイルの GLB はすべて R で表す。
 - 格子(`tile-grid.ts`): 範囲の底面の角 (−W/2, −D/2) から s で区切る。列 i の芯は X ∈ [−W/2 + i·s, min(−W/2 + (i+1)·s, W/2))、行も同じ。最後の列と行だけ上の端を含む。芯の Z は [0, H]。広げた範囲は芯を水平へ重なりの幅 w、上下へ 1 m 広げた箱。
 - `tileAt(p)`: R の点が属する芯を ⌊(x + W/2) ÷ s⌋ を列の数 − 1 で頭打ちにして求める。境の上の点は大きい側に入る。浮動小数の境の判定はこの式だけで行い、比べを別に書かない(main の見比べの対象と renderer の地図の当たりが食い違わないため)。
-- 名前: 列は 0 → A、25 → Z、26 → AA の 26 進(0 を持たない形)、行は 1 から。`parseTileName` は大文字と 1 以上の行だけを受ける。
+- 名前: 列は 0 → A、25 → Z、26 → AA の 26 進(0 を持たない形)、行は 1 から。`parseTileName` は大文字の列と 1 以上の行だけを受ける。タイルは 400 までなので、見出しの `tile.name` は推論の部品の検証(列 3 字・行 5 桁まで)に収まる。
 - 蛇行の順: 行 1 は列の小さい順、行 2 は大きい順、と交互にする。
 - 推論の部品へ送るタイルのフレーム L: R から出力の原点 o_t を引いたもの。o_t は芯の中心を 0.1 mm の格子へ丸めた R の点(`outputOrigin`)。
 - ボクセル: worker は §17.5.3 の間引きを R で行い(フレームの原点は c、ボクセルの原点は R の 0)、代表の点を出すときだけ o_t を 0.1 mm の整数で引く。見出しの `voxel.origin` は −o_t。こうするとボクセルの境と代表の点の位置が全タイルで同じになり、重なりの中の代表の点はどのタイルでも同じ値になる。
@@ -143,7 +143,7 @@
 | `deleted` | 途中の結果だけ。削った面の数(列は §19.2.5 の別のファイル) |
 
 - 不変条件: `levels` を持つのは `done` か、やり直しの途中で前の世代を出している `wait`。`failed`・`skipped` はファイルを持たない。実行中の中の段は書かず、書くときは `wait` にする。
-- 読めない目録: §17.2.4 と同じに `corrupt`・`newerFormat`。加えて、`tiles` の数が列 × 行と合わない、名前と列・行が合わない、芯が格子から求めた値と 1e-6 m を超えて違う、同じファイルの名前を 2 つのタイルが指す、上の不変条件に反する(`levels` を持つ `failed`・`skipped`、`marks` を持つ `failed`・`skipped`)、は `corrupt`。
+- 読めない目録: §17.2.4 と同じに `corrupt`・`newerFormat`。加えて、`tiles` の数が列 × 行と合わない、名前と列・行が合わない、芯が格子から求めた値と 1e-6 m を超えて違う、`levels`・`marks` のファイルの名前がそのタイルの名前と段の形(`<名前>-g<世代>-l<段>.glb`・`<名前>-g<世代>-marks.bin`)でない(このため 2 つのタイルが同じファイルを指すことも無い)、上の不変条件に反する(`levels` を持つ `failed`・`skipped`、`marks` を持つ `failed`・`skipped`)、は `corrupt`。
 - ファイルの大きさが `bytes` と違う・GLB を読めないタイルは、そのタイルだけを読めないとして表示から外す(目録は読める)。
 
 #### 19.2.5. 途中の結果の置き場と作業の置き場
@@ -180,13 +180,13 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `mesh-tiled:plan` | 取り回し番号、`range`(`{kind: 'box', box}` の `box` は `CropBox`、`{kind: 'floor', floorId}`)、`datasets`、`conditions`(`checkMeshConditions`)、`tiled`(`checkTiledConditions`)、`estimates`(行優先の列 × 行の長さの `{range, core}`。0 以上の安全な整数) | `{planId, grid, tiles, panoramas, plan, concurrency: {n, reduced?}, estimate}` か `meshTiled` の拒否の理由 |
+| `mesh-tiled:plan` | 取り回し番号、`range`(`{kind: 'box', box}` の `box` は `CropBox`、`{kind: 'floor', floorId}`)、`datasets`、`conditions`(`checkMeshConditions`)、`tiled`(`checkTiledConditions`)、`estimates`(行優先の列 × 行の長さの `{range, core}`。0 以上の安全な整数。400 件まで) | `{planId, range, grid, tiles, panoramas, plan, mask, concurrency: {n, reduced?}, threads, estimate}` か `meshTiled` の拒否の理由 |
 | `mesh-tiled:start` | `planId`、`discard`(真偽) | `{runId}` |
-| `mesh-tiled:next` | `runId` | `{tile: {name, core, range, tileRunId, outputOrigin, panoramas: {imageId, position, depthReady}[]}}` か `{end: true}` |
+| `mesh-tiled:next` | `runId` | `{tile: {name, frame, core, range, tileRunId, outputOrigin, voxelSize, plan, panoramas: {imageId, position, depthReady}[]}}` か `{end: true}` |
 | `mesh-tiled:build` | `tileRunId`、`representatives`、`chunks`、`rangePoints`・`boxPoints` | `{accepted: true}` |
-| `mesh-tiled:tile-abort` | `tileRunId`、`state`(`skipped`・`failed`)、`reason`(§19.3.2 のタイルの理由に限る) | なし |
+| `mesh-tiled:tile-abort` | `tileRunId`、`state`(`skipped`・`failed`)、`reason`(§19.3.2 のタイルの理由に限る)、任意の `cause`(`cloudUnreadable` の §2.10 の種別) | なし |
 | `mesh-tiled:pointed` | `workId`、`tile`、`items`(指摘 ID → 面の番号の列。面の数の内) | なし |
-| `mesh-tiled:changed`(M→R) | | `{workId, tiles: {name, state, reason?, gen, stats?, levels?}[], stats, running: {name, step, stage, ratio}[], remainingSec, concurrency}` |
+| `mesh-tiled:changed`(M→R) | | `{workId, state, reason?, tiles: {name, state, reason?, gen, stats?, levels?}[], stats, running: {name, step, stage, ratio}[], remainingSec, concurrency}`。`state` は実行の状態、`reason` は実行を止めた理由 |
 | `mesh-tiled:cancel` | `runId` | なし |
 | `mesh-tiled:work` | 取り回し番号 | `{state, counts, bytes, base?, resumable, reason?}` か null |
 | `mesh-tiled:resume` | 取り回し番号 | `{runId}` か拒否の理由 |
@@ -194,12 +194,14 @@
 | `mesh-tiled:redo` | `workId`、`tiles`(名前の列、1 件以上、重複なし)、`conditions`、`discardEdits` | `{runId}` か拒否の理由 |
 | `mesh-tiled:tile-glb` | `workId`、`tile`、`level`(0〜2) | `{glb}`、`level` が 0 なら `{glb, marks, distances, deleted}` |
 | `mesh-tiled:delete-faces` | `workId`、`tile`、`deleted`(昇順・重複なし・細かい段の面の数の内) | なし |
-| `mesh-tiled:save` | `workId`、`name`、`overwrite` | `{state: 'saved', resultId, version, manifest}` か `{state: 'nameTaken'}` |
+| `mesh-tiled:save` | `workId`、`name`、`overwrite` | `{state: 'saved', resultId, version, manifest}` か `{state: 'nameTaken'}` か `{state: 'tooLarge', tile}` |
 | `mesh-tiled:library-prepare` | `workId`、`opId` | `{fileName, files, bytes}` |
 | `mesh-tiled:export-ply` | `workId`、`tile`(名前か null = 全体)、`warned` | `{written}` か `{warn: {faces}}` |
 | `mesh-tiled:discard` | `workId` | なし |
 
 - `mesh-tiled:next` は、面張りの空きを待つタイルが既にあるとき、空くか取り消すまで解決しない。準備中のタイルがあるうちに呼ばれたら `invalidArgument`(renderer は 1 タイルずつ準備する)。
+- `next` のタイルに `frame`(c と yaw)・`voxelSize`・`plan`(段階の予定)を載せるのは、再開とやり直しでも renderer が目録を持たずにタイルを準備できるようにするためである。
+- タイルの数が 400 を超える計画は `estimates` の長さを見る前に `tooManyTiles` にする(renderer はそのとき空の列を送ってよい)。
 - `estimates` を renderer から受けるのは、点の階層の読み込みが renderer の経路にあるためで、main は長さと形だけを確かめ、格子は `tile-grid.ts` で自分で求める。
 - 階の範囲は ID だけを受け、main が計画のときに `SiteSession.readSiteModel` を呼び直して区画と床と上端を引く(renderer の幾何を信じない。オフラインでは PIN の記録から読む)。`floorId` がサイトのモデルの階に無い・区画の無い階・上端が床 + 0.5 m より高くない階は `floorUnusable`(`id` が null の階は選べないので、この場合も無い階として扱う)。
 - `mesh-tiled:tile-glb` が返すのは表示・見比べ・指摘・面の選択のためだけで、保存・登録・PLY は main が置き場から読む。
@@ -221,14 +223,15 @@
 
 | 足すもの | 中身 |
 |---|---|
-| `MeshHeader.tile` | `{name, origin: [x, y, z], lod: {ratios: [0.25, 0.0625]}}`。`origin` は o_t(R)。無ければ §16 の 1 つの箱 |
-| 結果の塊 | `lod` があるとき、`l1-vertices`・`l1-colors`・`l1-faces`・`l2-…` を §17.3.4 の結果の並びの後に足し、見出しの `counts` に段ごとの数と `lod: {snapped, retargeted, outOfTolerance}` を足す |
+| `MeshHeader.tile` | `{name, origin: [x, y, z], lod?: {ratios: [0.25, 0.0625]}}`。`origin` は o_t(R)。`name` は `[A-Z]{1,3}[1-9][0-9]{0,4}`、`ratios` は 0 < r < 1 の狭義の減少の 2 つ。`lod` が無ければ段 `lod` を流さない。`tile` が無ければ §16 の 1 つの箱 |
+| 結果の塊 | `lod` があるとき、`l1-vertices`(float32 × 3、L)・`l1-colors`(u8 × 3)・`l1-faces`(u32 × 3)・`l2-…` を §17.3.4 の結果の並びの後に足し、見出しの `counts` に `l1: {vertices, faces}`・`l2: {…}` と `lod: {snapped, retargeted, outOfTolerance}`(2 段の合計)を足す |
 | `REQUEST_KINDS` | `meshLod`(`laneOf(request)` は `cpu`)。`submit` を使わず入力の操作で送る |
-| `meshLod` の見出し | `{version, box, lod: {ratios}, threads, blobs}`。塊は `vertices`(float32 × 3、L)・`colors`・`faces`。結果は粗さの段 2 つと `counts`・`libs` |
-| `Capabilities` | 判定のメッシュ化を満たし `meshLod` を受ける版のとき `requestKinds` に `meshLod`。`ProviderLimits.meshLod: {inputBytesMax, facesMax} \| null` |
-| HTTP | `POST /v1/mesh-lod-open`・`mesh-lod-part`・`mesh-lod-close`・`GET /v1/mesh-lod-result/<requestId>/<seq>`。本文の形と時間の上限は §17.3.4 の対の口と同じで、`mesh-lod-close` の後の上限は 10 分 |
+| `meshLod` の見出し | `{version, box, lod: {ratios}, threads, blobs}`。塊は `vertices`(float32 × 3、L)・`colors`(u8 × 3、4 の倍数へ 0 で詰める)・`faces`(u32 × 3)の順で、頂点と面の数は塊の長さから決める(頂点 3 以上・面 1 以上 `facesMax` 以下)。面の頂点の番号の範囲は閉じるときに確かめる。結果は見出し `{status: 'ok', counts: {l1, l2, lod}, libs}` と `l1-vertices`〜`l2-faces` の塊 |
+| `Capabilities` | 判定のメッシュ化を満たし `meshLod` を受ける版のとき `requestKinds` に `meshLod`。`ProviderLimits.meshLod: {inputBytesMax, facesMax} \| null`。受ける版かは調べ(`probe`)の答えの `meshLod: {inputBytesMax, facesMax}` で決め(受けない版は省くか null)、値は §19.9 の上限で抑える。`ProviderLimits.meshBuild.concurrentMax` と `Capabilities.lanes.cpu` は `meshLod` の有無に依らず PC の論理コアの数にする(推論の部品の `cpu` の席も `os.cpu_count()`。§19.7.4) |
+| HTTP | `POST /v1/mesh-lod-open`・`mesh-lod-part`・`mesh-lod-close`・`GET /v1/mesh-lod-result/<requestId>/<seq>`。本文の形と時間の上限は §17.3.4 の対の口と同じで、`mesh-lod-close` の後の上限は 10 分。口が種類を固定し、`mesh-lod-open` の `kind` は `meshLod`・`mesh-open` は `meshBuild` だけを受け、違う種類のジョブの塊・閉じる・結果は 400 |
 
-- `mesh-output.ts` は粗さの段の頂点にも芯(L)の各辺の半分 + 0.1 mm の内を当て、外れたら `inferenceResponse`。
+- `mesh-output.ts` は粗さの段の頂点にも芯(L)の各辺の半分 + 0.1 mm の内を当て、外れたら `inferenceResponse`。境は単精度へ丸めた値で比べる(単精度で書いたちょうど境の頂点を受ける。§17 の細かい段も同じ)。
+- HTTP の口の種類は `inference-client.ts` の `meshOpen` が本文の `kind` で、`meshPart`・`meshClose`・`meshResult` が引数の種類で選び、照会は §17 と同じ `POST /v1/job-progress` を使う。
 - `meshBuild` を N まで同時に投入するのは `TiledService` だけで、`LocalProvider` の `cpu` の待ち行列は `meshBuild`・`meshLod` を合わせて `concurrentMax` まで同時に送る(§19.7.4)。
 
 #### 19.3.4. 保存先の口・ライブラリ・`.svtiles`
@@ -239,11 +242,12 @@
 | ライブラリのアイテム | `fileName` は `<結果の名前>.svtiles`(中身は目録から `marks`・`pointed`・タイルの `stats` を除いたもの)。タイルの GLB を同じアイテムの置き場に並べ、`LibraryItem` に任意の `files`(並べたファイルの名前の列)を足す |
 | 配置の記録(ライブラリから置く) | 属性 `RvcPoiModel` が `.svtiles` を指し、`PlacementInput` に任意の `files`(アイテムから写したファイルの名前の列)と `pinned: true` を足す。位置と姿勢は目録の `center` と `yaw` |
 
-- 結果の名前から `.svtiles` のファイル名を作るときは §14.3.4 の規則で拒まれる文字を `_` に替え、空になれば `tiles` とする。
+- 結果の名前から `.svtiles` のファイル名を作るときは §14.3.4 の規則で拒まれる文字(区切り `/`・`\`・`:` と制御文字)を `_` に替え、拒まれる文字しか無ければ `tiles` とする。
 - 回収・削除・写しが参照とみなすファイル: `local-catalog.ts` の `itemFileNames` がアイテムの `files` を、`recordFileNames` が配置の記録の `files` を足して返す(足さないとタイルの GLB が回収で消える)。`prepareCopy` でライブラリから配置へ写すのは `fileName` と `files` の全部。
-- `pinned` の記録は、ギズモ・数値入力・再配置・位置の編集の対象から外す(`input-arbiter.ts` が押した配置を `gizmo` へ渡さない)。表示と削除は他の配置と同じ。IPC の検証は `files` を `model3d-api.ts` のファイル名の規則で、`pinned` を真偽値で見る。
-- `.svtiles` のローダ: `ACCEPTED_MODEL_EXTENSIONS` に `svtiles` を足し、`ModelLoader` は `.svtiles` を受けたら、目録のバイト列と名前でファイルを読む関数を受けて `tiled-layer.ts` の層を返す(他の形式のように `Object3D` 1 つを返す形にしない)。プレビューは `l2` だけを読む。
-- 1 ファイルの上限は目録と各ファイルに当て、保存・登録の準備の前に `status().maxFileBytes` と比べる。
+- `pinned` の記録は、ギズモ・数値入力・再配置・位置の編集の対象から外す(`model3d-scene.service.ts` の `transformBlocked` が `pinned` の行を動かせない行にし、ギズモ・数値入力・再配置が同じ判定を通る)。`inputOf` は書き戻しで `files` と `pinned` を落とさない。表示と削除は他の配置と同じ。IPC の検証は `files` を `model3d-api.ts` のファイル名の規則で、`pinned` を真偽値で見る。
+- ライブラリから置くときは `placement-catalog.service.ts` の `place` が `fileName` と `files` の全部を `prepareCopy` で写し、配置の記録に `files` と `pinned: true` を付ける(`place-dialog.ts` がアイテムの `files` を渡す)。
+- `.svtiles` の読み込み: `file-types.ts` の `TILED_MODEL_EXTENSION`(`isTiledModelFile`)で見分け、ファイルの選択で受ける 13 の拡張子(`ACCEPTED_MODEL_EXTENSIONS`)には入れない(目録だけでは読めず、登録はメッシュ化の結果から行うため)。`ModelLoadService` は `.svtiles` の配置を、目録と、同じ置き場の兄弟のファイルを名前で読む関数とともに `ModelBuilder.buildTiled` へ渡し、`model-loader.ts` の `loadTiledModel` が全タイルの 1 つの段の面を 1 つの `Group` にして返す(置いた配置は段 1、プレビューは段 2)。GLB の原点は R の原点なので、`Group` を配置の位置と姿勢(目録の `center`・`yaw`)に置けばサイト座標に重なる。
+- 1 ファイルの上限は目録と各ファイルに当て、保存・登録の準備の前に `status().maxFileBytes` と比べる。超えれば `tiled-repository.ts` は `{state: 'tooLarge', tile}`(目録なら `tile` は null)を返し、`mesh-tiled:save` はそのまま、`mesh-tiled:library-prepare` は `mesh` の `tooLarge` で返す。
 
 ### 19.4. main
 
@@ -252,7 +256,9 @@
 実行の状態は `idle`・`planning`・`running`・`cancelling`・`paused`・`done` とし、遷移は機能設計 §18.9.1 の図に従う。錠(持ち主 `meshTiled`)を持つのは `running` と `cancelling` だけで、`MeshService` の錠と同じ錠を取り合う(どちらかの実行の間は他方を `busy` で拒む)。
 
 - 世代: 実行ごとに世代を持ち、取り消し・サイトの切り替え・実行を止める失敗で進める。遅れて届いた `onJob`・結果の塊・renderer の口は世代とタイルの実行 ID で捨てる。
-- タイルの実行の控え: `next` でタイルを渡すときに `MeshService.openTileRun` で控え(L のフレーム・芯・広げた範囲・ボクセル・使うパノラマと格子の置き場・作業の置き場)を開き、タイルの入力を送り終えたか、飛ばした・失敗したときに閉じる。控えが開いている間だけ `mesh:pano`・`mesh:points` がそのタイルの実行 ID を受ける。
+- タイルの実行の控え: `next` でタイルを渡すときに `MeshService.openTileRun` で控え(計画の使うパノラマとタイルの使う番号・実行で 1 つのパノラマの準備・作業の置き場)を開き、`mesh-tiled:build` で届いた数を `tileInputs` で受けたとき、`tile-abort`・取り消し・待ちに戻したときに閉じる。控えが開いている間だけ `mesh:pano`・`mesh:points` がそのタイルの実行 ID を受ける。パノラマの数を減らす(`pano-pool.ts`)のは入力を送り終えたとき・飛ばした・失敗したとき。
+- 見比べの写真: `mesh:compare-pano`・`mesh:pano-image` を作業 ID とタイルの名前で指すと、実行中の作業は実行のパノラマの準備を、済んだ作業は色だけの準備(`mesh-work/` の別の置き場)を使い、写真が消えていれば作り直す。受けた指摘の項目は作業に控え、`mesh-tiled:pointed` が ID で引いて目録の `pointed` に足す。
+- 途中の結果の許可: `start` は途中の結果があり `discard` が偽なら、`load` は `discard` が偽なら `conflict`。`redo` は削った面のあるタイルを選び `discardEdits` が偽なら `conflict` で、真なら削った面の列を消してから流す。
 - `mesh-tiled:build`: `checkBuildInputs` で確かめ、`boxPoints` が下限に満たなければタイルを飛ばした(`tooFewPoints`)にする(renderer の `tile-abort` を待たない)。通れば `TileScheduler` に「準備済み」を渡す。
 - 作業: 実行の作業 ID は実行 ID と同じ値で、終わった後もその置き場を指す。`open-work`・`load` は新しい作業 ID を振る。作業は 1 サイトに 1 つで、別の作業を開くと前の作業 ID は `aborted` になる。
 - 破棄: サイト・インスタンスの切り替え、ログイン状態の喪失、更新の拒否、アプリの終了で、確かめずに取り消して `paused` にし、目録を書く。表示の作業は閉じる(置き場は残す)。
@@ -267,12 +273,14 @@
 - 広げた範囲の点の見積もりが 5,000 万を超えるタイルは計画では弾かず、準備の中で失敗にする(見積もりは上限であり、ノードの交わりの割合で多めに出るため)。
 - N: 設定の値(`auto` は ⌊論理コアの数 ÷ 2⌋、1 以上)を max(1, 論理コアの数 − 1) で抑え、さらに ⌊(`os.freemem()` − 4 GiB) ÷ M⌋ で抑える。M は流すタイルのうち §17.4.1 の PC のメモリの見積もりの最大。⌊…⌋ が 0 なら `memory`。スレッドの数は max(1, ⌊論理コアの数 ÷ N⌋) で、目録に固めて再開・N を減らした後も変えない。
 - 時間: タイルごとに準備の時間 a·点 + b·パノラマと、面張りの時間 c·代表の点の見積もり + d·4^深さ + e·パノラマを求め、max(Σ準備, Σ面張り ÷ N) とする。係数は §19.9 の仮置き。実行の間は、済んだタイルの実際の時間 ÷ その見積もりの比の中央値を係数全体に掛けて残りを出し直す。
-- ディスク: 途中の結果の置き場のドライブに結果の量(150 MB × 流すタイルの数)+ 2 GiB、推論の部品の導入先のドライブに一時の量((N + 1) × min(§16.5.1 の 1 タイルの見積もりの最大, 10 GiB))。同じドライブなら足して比べる。
-- 再開とやり直しは、目録から計画を組み立て直して同じ確かめ(ディスク・メモリ・データセット・点群の版・推論の部品)だけを行う。格子と使うパノラマは目録の値を使い、作り直さない。流すタイル(`failed` と `wait`)が 1 つも無ければ `noTilesToRun` とし、`mesh-tiled:work` の `resumable` は偽で同じ理由を返す。
+- ディスク: 途中の結果の置き場のドライブに結果の量(150 MB × 流すタイルの数)+ 2 GiB、推論の部品の導入先のドライブに一時の量((N + 1) × min(§16.5.1 の 1 タイルの見積もりの最大, 10 GiB))。同じドライブなら足して比べる。`disk` の拒否は足りないドライブの要る量を添え、計画の関数はドライブごとの要る量と空きの列も返す(`Result` の種別はこの列を運べないので、IPC の戻りは要る量だけになる)。
+- 再開とやり直しは、目録から計画を組み立て直して同じ確かめ(ディスク・メモリ・データセット・点群の版・推論の部品)だけを行う。格子と使うパノラマは目録の値を使い、作り直さない。流すタイル(`failed` と `wait`)が 1 つも無ければ `noTilesToRun` とし、`mesh-tiled:work` の `resumable` は偽で同じ理由を返す。目録は点の見積もりを持たないので、組み立て直しのメモリ・一時ディスク・時間の見積もりは、タイルの広げた範囲の表面積から求めた代表の点の上限(§17.4.1 の式)で出す。流さないタイルは計画の状態を `skipped` にする(目録の状態は変えない)。
 
 #### 19.4.3. 待ち行列と並行(`tile-scheduler.ts`・`pano-pool.ts`)
 
-`TileScheduler` は出来事を受けて行いの列を返す。出来事は `next`・準備済み・投入した・結果・失敗・取り消し・空きのメモリの値。行いは「タイルを渡す」「`next` を待たせる」「投入する」「待ちに戻す」「N を減らす」「実行を止める」「終わり」。
+`TileScheduler` は出来事を受けて行いの列を返す。出来事は `next`・準備済み・結果・仕上げ済み・飛ばした・失敗・資源の不足(`memory`・`disk`)・実行を止める失敗・取り消し・空きのメモリの値(どの出来事にも添えられる)。行いは「タイルを渡す」「`next` を待たせる」「`next` に終わりを返す」「投入する」「待ちに戻す」「状態が決まった(目録を書く)」「N を減らす」「実行を止める」「終わり」。
+
+- `next` は、流すタイルが無く準備・待ち・面張り・仕上げのどれかが残るときも待たせる(面張りの `memory`・`disk` で待ちに戻ったタイルを渡すため)。全部が終わったときに「`next` に終わりを返す」で答える。
 
 - 不変条件: 準備中は 0 か 1、面張りの待ちは 0 か 1、面張り中は N 以下。準備中のタイルが無く、面張りの待ちも無いときだけ `next` に次のタイルを渡す。
 - 次のタイル: `wait` のタイルを蛇行の順で先頭から取る。待ちに戻したタイルは順の元の位置に戻るので、次に先頭から取られる。
@@ -283,6 +291,7 @@
 
 - 格子は計画の使うパノラマの番号で `panos/` に 1 つずつ置き、最初に使うタイルの `mesh:pano` で作る(§17.4.2 の 2 回目の使い回しの規則がそのまま当たる)。
 - パノラマごとに、それを使うタイルのうち入力を送り終えていない数を持つ。タイルの `closeInput` が済んだとき・飛ばした・失敗したときに 1 つ減らし、0 になったら格子と写真を消す。見比べの写真は `mesh:pano-image` が要るときに作り直す(§17.2.5)。
+- 入力を送り終えた後に面張りの `memory`・`disk` で待ちに戻したタイルは数え直し、0 になって消した格子はそのタイルの `mesh:pano` で作り直す(MeshService はその画像の答えを捨てる)。
 - 取り消し・実行を止める失敗では `mesh-work/<実行 ID>/` ごと消す。再開では作り直す。
 
 #### 19.4.4. タイルの状態遷移

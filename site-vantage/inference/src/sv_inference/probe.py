@@ -108,6 +108,13 @@ def work_free_bytes(root: Path) -> int:
     return int(shutil.disk_usage(work if work.is_dir() else root).free)
 
 
+def mesh_lod_limits() -> dict[str, int]:
+    """この版が受ける meshLod の上限(詳細設計 §19.3.3。受けない版はこのキーを出さない)。"""
+    from sv_inference.mesh.schema import LOD_FACES_MAX, LOD_INPUT_BYTES_MAX
+
+    return {"inputBytesMax": LOD_INPUT_BYTES_MAX, "facesMax": LOD_FACES_MAX}
+
+
 def total_ram_mib() -> int:
     import psutil
 
@@ -149,7 +156,7 @@ def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = i
             "cudaAvailable": report["cudaAvailable"],
             "llama": {"tag": tag, "ok": tag is not None and tag == expected},
             "ramMiB": ram(), "models": models, "open3d": open3d_version(open3d),
-            "depthWeights": depth_weights(models), "workFreeBytes": free(root)}
+            "depthWeights": depth_weights(models), "workFreeBytes": free(root), "meshLod": mesh_lod_limits()}
 
 
 def main(root: Path, hf_home: Path | None, stdout: IO[str]) -> int:

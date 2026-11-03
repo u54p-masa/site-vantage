@@ -172,21 +172,21 @@ export function makeHarness(root: string, over: Partial<Pick<InferenceProcessDep
       calls.push({ op: 'meshOpen', conn, arg: body });
       return h.script.meshOpen ? h.script.meshOpen(conn, body, o) : ok({ requestId: body.requestId });
     },
-    meshPart: async (conn, requestId, seq, bytes, o) => {
-      calls.push({ op: 'meshPart', conn, arg: { requestId, seq, bytes } });
-      return h.script.meshPart ? h.script.meshPart(conn, requestId, seq, bytes, o) : ok({ received: seq });
+    meshPart: async (conn, requestId, seq, bytes, o, kind) => {
+      calls.push({ op: 'meshPart', conn, arg: { requestId, seq, bytes, ...(kind === undefined || kind === 'meshBuild' ? {} : { kind }) } });
+      return h.script.meshPart ? h.script.meshPart(conn, requestId, seq, bytes, o, kind) : ok({ received: seq });
     },
-    meshClose: async (conn, body, o) => {
-      calls.push({ op: 'meshClose', conn, arg: body });
-      return h.script.meshClose ? h.script.meshClose(conn, body, o) : ok({ started: true as const });
+    meshClose: async (conn, body, o, kind) => {
+      calls.push({ op: 'meshClose', conn, arg: kind === undefined || kind === 'meshBuild' ? body : { ...body, kind } });
+      return h.script.meshClose ? h.script.meshClose(conn, body, o, kind) : ok({ started: true as const });
     },
     jobProgress: async (conn, requestId, o) => {
       calls.push({ op: 'jobProgress', conn, arg: requestId });
       return h.script.jobProgress ? h.script.jobProgress(conn, requestId, o) : ok({ state: 'running' as const });
     },
-    meshResult: async (conn, requestId, seq, o) => {
-      calls.push({ op: 'meshResult', conn, arg: { requestId, seq } });
-      return h.script.meshResult ? h.script.meshResult(conn, requestId, seq, o) : ok(new Uint8Array([seq]));
+    meshResult: async (conn, requestId, seq, o, kind) => {
+      calls.push({ op: 'meshResult', conn, arg: { requestId, seq, ...(kind === undefined || kind === 'meshBuild' ? {} : { kind }) } });
+      return h.script.meshResult ? h.script.meshResult(conn, requestId, seq, o, kind) : ok(new Uint8Array([seq]));
     },
     panoDepth: async (conn, req, o) => {
       calls.push({ op: 'panoDepth', conn, arg: req });

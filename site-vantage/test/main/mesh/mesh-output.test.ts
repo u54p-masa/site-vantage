@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildFrames } from '../../../src/main/ai/frames.ts';
 import type { InferenceProvider } from '../../../src/main/ai/provider/inference-provider.ts';
-import { parseMeshResult, readMeshResult, receiveMeshResult, type MeshResultProvider } from '../../../src/main/mesh/mesh-output.ts';
+import { parseLodResult, parseMeshResult, readMeshResult, receiveMeshResult, type MeshResultProvider } from '../../../src/main/mesh/mesh-output.ts';
 
 const HALF = [2, 1.5, 1.5] as const;
 let dir: string;
@@ -156,5 +156,47 @@ describe('UT-W1113 mesh-output の結果の status と塊の分岐', () => {
       error: { kind: 'mesh', reason: 'inferenceDown' },
     });
     expect(await receiveMeshResult(new FakeResult([body]), 'job', { parts: 1, totalBytes: body.byteLength - 1, sha256 }, join(dir, 'b.svf'), new AbortController().signal)).toEqual(bad);
+  });
+});
+
+describe('UT-2492 粗さの段の塊の検証(詳細設計 §19.3.3)', () => {
+  const CORE = [5, 5, 1.5] as const;
+  const fine = (): Parts => ({ vertices: [0, 0, 0, 1, 0, 0, 0, 1, 0], colors: [1, 2, 3, 4, 5, 6, 7, 8, 9], faces: [0, 1, 2], marks: [0], distances: [0.01] });
+  const level = (x = 1): { v: number[]; c: number[]; f: number[] } => ({ v: [0, 0, 0, x, 0, 0, 0, 1, 0], c: [9, 9, 9, 8, 8, 8, 7, 7, 7], f: [0, 1, 2] });
+  const LOD = { snapped: 1, retargeted: 0, outOfTolerance: 0 };
+  function lodFrame(l1 = level(), l2 = level(), over: Record<string, unknown> = {}, drop = 0): Uint8Array {
+    const p = fine();
+    const blobs = [f32(p.vertices), new Uint8Array(p.colors), u32(p.faces), new Uint8Array(p.marks), f32(p.distances)];
+    for (const l of [l1, l2]) blobs.push(f32(l.v), new Uint8Array(l.c), u32(l.f));
+    return frame(p, { counts: { vertices: 3, faces: 1, l1: { vertices: l1.v.length / 3, faces: l1.f.length / 3 }, l2: { vertices: l2.v.length / 3, faces: l2.f.length / 3 }, lod: LOD }, ...over }, drop > 0 ? blobs.slice(0, -drop) : blobs);
+  }
+
+  it('UT-2492 mesh-output は粗さの段の塊を検証し、芯の各辺の半分 + 0.1 mm の外の頂点を inferenceResponse にする', () => {
+    // a. 段 1 の頂点の x が 5.0001(単精度で書いた境ちょうど)は通る。
+    const a = parseMeshResult(lodFrame(level(5.0001)), CORE, { lod: true });
+    expect(a.ok).toBe(true);
+    if (a.ok && a.value.status === 'ok') {
+      expect(a.value.levels?.lod).toEqual(LOD);
+      expect([...a.value.levels!.levels[0].faces]).toEqual([0, 1, 2]);
+      expect([...a.value.levels!.levels[1].colors]).toEqual([9, 9, 9, 8, 8, 8, 7, 7, 7]);
+    }
+    // b. 5.00011 は芯の外。
+    expect(parseMeshResult(lodFrame(level(5.00011)), CORE, { lod: true })).toEqual(bad);
+    // c. 段 2 の faces が頂点の数を超える番号。
+    expect(parseMeshResult(lodFrame(level(), { ...level(), f: [0, 1, 3] }), CORE, { lod: true })).toEqual(bad);
+    // d. l2 の塊が欠ける。
+    expect(parseMeshResult(lodFrame(level(), level(), {}, 3), CORE, { lod: true })).toEqual(bad);
+    // e. counts.lod が無い。
+    expect(parseMeshResult(lodFrame(level(), level(), { counts: { vertices: 3, faces: 1, l1: { vertices: 3, faces: 1 }, l2: { vertices: 3, faces: 1 } } }), CORE, { lod: true })).toEqual(bad);
+    // 粗さの段を待たない(§16 の)読みは塊が多ければ拒む。
+    expect(parseMeshResult(lodFrame(), CORE)).toEqual(bad);
+    // meshLod の結果(粗さの段の塊だけ)。
+    const l1 = level();
+    const l2 = level();
+    const lodOnly = buildFrames({ status: 'ok', counts: { l1: { vertices: 3, faces: 1 }, l2: { vertices: 3, faces: 1 }, lod: LOD }, libs: {} }, [f32(l1.v), new Uint8Array(l1.c), u32(l1.f), f32(l2.v), new Uint8Array(l2.c), u32(l2.f)]);
+    const r = parseLodResult(lodOnly, CORE);
+    expect(r.ok && r.value.lod).toEqual(LOD);
+    expect(parseLodResult(buildFrames({ status: 'empty', counts: {} }, []), CORE)).toEqual(bad);
+    expect(parseLodResult(new Uint8Array([1, 2, 3]), CORE)).toEqual(bad);
   });
 });

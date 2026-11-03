@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12, FloorView } from '../../../src/shared/bridge-api.ts';
 import { ceilingToSlider, defaultCeiling, floorCeiling, floorOptions, matchFloor, nodeCeilingPlane, nodeLowestZ, showBox, sliderSteps, sliderToCeiling } from '../../../src/renderer/view/ceiling.ts';
 
-const F = (name: string, floor: number, top: number | null = null, building: string | null = null): FloorView => ({ name, building, floor, top });
+const F = (name: string, floor: number, top: number | null = null, building: string | null = null): FloorView => ({ name, building, floor, top, id: null, region: null });
 const closeBox = (b: { min: readonly number[]; max: readonly number[] }, min: number[], max: number[]): void => {
   b.min.forEach((v, i) => expect(v).toBeCloseTo(min[i]!, 3));
   b.max.forEach((v, i) => expect(v).toBeCloseTo(max[i]!, 3));

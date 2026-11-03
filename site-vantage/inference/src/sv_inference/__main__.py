@@ -60,7 +60,7 @@ def variant_of(root: Path) -> str:
 
 def build_app(root: Path, tier: int | None, *, clock=now_ms) -> tuple[App, LlamaServer | None]:  # type: ignore[no-untyped-def]
     """形に応じて App を組む。CPU のみの形は residency を持たず、torch を import しない。"""
-    lanes, table = Lanes(), ProgressTable()
+    lanes, table = Lanes(cpu_max=max(1, os.cpu_count() or 1)), ProgressTable()  # cpu は論理コアの数まで(§19.7.4)
     jobs = InputJobs(root / "work", lanes, table)
     jobs.clear()
     if variant_of(root) == "cpu":
@@ -168,8 +168,9 @@ def main(argv: list[str] | None = None) -> int:
 
         parser.add_argument("--job", type=Path, required=True)
         parser.add_argument("--threads", type=int, required=True)
+        parser.add_argument("--mode", choices=("build", "lod"), default="build")
         parsed = parser.parse_args(rest)
-        return build.main(parsed.job, parsed.threads, sys.stdin, sys.stdout)
+        return build.main(parsed.job, parsed.threads, sys.stdin, sys.stdout, parsed.mode)
     if command == "serve":
         parser.add_argument("--tier", type=int, choices=range(1, 5))
         return serve(parser.parse_args(rest).tier)

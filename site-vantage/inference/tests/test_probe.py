@@ -16,7 +16,7 @@ import pytest
 from sv_inference import probe
 
 MIB = 1024 * 1024
-KEYS = {"devices", "driverCuda", "torch", "cudaAvailable", "llama", "ramMiB", "models", "open3d", "depthWeights", "workFreeBytes"}  # §17.7.12 で 3 つ足した
+KEYS = {"devices", "driverCuda", "torch", "cudaAvailable", "llama", "ramMiB", "models", "open3d", "depthWeights", "workFreeBytes", "meshLod"}  # §17.7.12 で 3 つ、§19.3.3 で 1 つ足した
 
 
 class FakeCuda:

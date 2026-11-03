@@ -11,6 +11,7 @@ import {
   type MeshRecord,
   parseMeshRecord,
 } from '../../shared/mesh-api.ts';
+import { MESH_TILED_FORMAT, parseTiledManifest } from '../../shared/mesh-tiled-api.ts';
 import { type Result, err, ok } from '../../shared/result.ts';
 import {
   InvalidArgumentError,
@@ -182,7 +183,10 @@ export class MeshRepository {
     this.#now = options.now ?? (() => new Date());
   }
 
-  /** 一覧: format が sv-mesh の記録を保存した日時の新しい順に。版の新しい・形の合わない・format の無い記録と、保存先が読めない記録は読めない行。 */
+  /**
+   * 一覧: format が sv-mesh と sv-mesh-tiled の記録を保存した日時の新しい順に、種類(とタイル化はタイルの数)を添えて。
+   * 版の新しい・形の合わない・format の無い・知らない format の記録と、保存先が読めない記録は読めない行。
+   */
   async list(scope: PlacementScope): Promise<Result<MeshListItem[]>> {
     try {
       const listing = await this.#storage.listResults(scope);
@@ -190,11 +194,23 @@ export class MeshRepository {
       for (const r of listing.records) {
         const raw = r.content.content;
         const format = isRecord(raw) ? raw['format'] : undefined;
-        // 他の形式(タイル化の目録など)は別の一覧が出す。
-        if (typeof format === 'string' && format !== MESH_FORMAT) continue;
+        // タイル化の目録(§19.1.5)は種類とタイルの数を持つ行。知らない形式は読めない行。
+        if (format === MESH_TILED_FORMAT) {
+          const tiled = parseTiledManifest(raw);
+          const m = tiled.ok ? tiled.manifest : null;
+          if (m !== null && m.name !== undefined && m.savedAt !== undefined) {
+            const faces = m.tiles.reduce((sum, t) => sum + (t.levels?.[0].faces ?? 0), 0);
+            rows.push({ id: r.id, name: m.name, faces, savedAt: m.savedAt, readable: true, kind: 'meshTiled', tiles: m.tiles.length });
+          } else rows.push({ ...unreadableRow(r.id, raw), kind: 'meshTiled' });
+          continue;
+        }
+        if (typeof format === 'string' && format !== MESH_FORMAT) {
+          rows.push(unreadableRow(r.id, raw));
+          continue;
+        }
         const parsed = parseMeshRecord(raw);
-        if (parsed.ok) rows.push({ id: r.id, name: parsed.record.name, faces: parsed.record.files.faces, savedAt: parsed.record.savedAt, readable: true });
-        else rows.push(unreadableRow(r.id, raw));
+        if (parsed.ok) rows.push({ id: r.id, name: parsed.record.name, faces: parsed.record.files.faces, savedAt: parsed.record.savedAt, readable: true, kind: 'mesh' });
+        else rows.push({ ...unreadableRow(r.id, raw), ...(format === MESH_FORMAT ? { kind: 'mesh' as const } : {}) });
       }
       for (const u of listing.unreadable) rows.push({ id: u.id, name: '', faces: 0, savedAt: '', readable: false });
       rows.sort((a, b) => (a.savedAt < b.savedAt ? 1 : a.savedAt > b.savedAt ? -1 : 0));

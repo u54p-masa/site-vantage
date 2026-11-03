@@ -7,6 +7,7 @@ import { type MeshArrays } from '../../../src/main/mesh/mesh-arrays.ts';
 import { writeMeshGlb } from '../../../src/main/mesh/mesh-glb.ts';
 import { MESH_IO_CHUNK, MeshRepository, decodeMarks, encodeMarks, type MeshSaveInput } from '../../../src/main/mesh/mesh-repository.ts';
 import { BOX, cubeMesh, pointedRecord, recordBase, savedRecord } from './mesh-fixture.ts';
+import { MemoryWorkFiles, buildWork } from '../mesh-tiled/tiled-files-fixture.ts';
 
 const SCOPE: PlacementScope = { instanceUrl: 'https://ivion.example', siteId: 7 };
 const P1 = '11111111-1111-4111-8111-111111111111';
@@ -158,7 +159,6 @@ describe('mesh-repository', () => {
     const b = await putFiles(storage, { 'mesh.glb': glb, 'marks.bin': marks }, savedRecord('B', '2026-11-03T00:00:00.000Z'));
     const c = await putFiles(storage, { 'mesh.glb': glb, 'marks.bin': marks }, { ...savedRecord('C', '2026-11-02T00:00:00.000Z'), version: 2 });
     const d = await putFiles(storage, { 'mesh.glb': glb, 'marks.bin': marks }, { name: 'X' });
-    await putFiles(storage, { 'mesh.glb': glb, 'marks.bin': marks }, { format: 'sv-mesh-tiled', name: 'T' });
     await storage.putPlacement(SCOPE, null, { title: 'P', description: '', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, attributes: [], held: {} }, null, null);
     const listResults = storage.listResults.bind(storage);
     const broken = '44444444-4444-4444-8444-444444444444' as RecordId;
@@ -169,9 +169,9 @@ describe('mesh-repository', () => {
     const r = await repo.list(SCOPE);
     if (!r.ok) throw new Error('list failed');
     expect(r.value.slice(0, 3)).toEqual([
-      { id: b, name: 'B', faces: 12, savedAt: '2026-11-03T00:00:00.000Z', readable: true },
-      { id: c, name: 'C', faces: 0, savedAt: '2026-11-02T00:00:00.000Z', readable: false },
-      { id: a, name: 'A', faces: 12, savedAt: '2026-11-01T00:00:00.000Z', readable: true },
+      { id: b, name: 'B', faces: 12, savedAt: '2026-11-03T00:00:00.000Z', readable: true, kind: 'mesh' },
+      { id: c, name: 'C', faces: 0, savedAt: '2026-11-02T00:00:00.000Z', readable: false, kind: 'mesh' },
+      { id: a, name: 'A', faces: 12, savedAt: '2026-11-01T00:00:00.000Z', readable: true, kind: 'mesh' },
     ]);
     expect(r.value.slice(3).sort((x, y) => x.id.localeCompare(y.id))).toEqual(
       [
@@ -295,5 +295,37 @@ describe('mesh-repository', () => {
     expect(await repo.save(SCOPE, input)).toEqual({ ok: false, error: { kind: 'storageUnavailable' } });
     expect(input.work).toHaveLength(0);
     expect(await inner.queryOperation(OP)).toEqual({ state: 'prepared' });
+  });
+
+  it('UT-2503 mesh-repository の一覧は format が sv-mesh-tiled の記録も種類とタイルの数を持つ行にし、mesh:delete は両方の種類を消せる', async () => {
+    const { storage, repo } = setup();
+    const glb = writeMeshGlb(cubeMesh(), BOX.size);
+    const marks = encodeMarks(new Uint8Array(12), new Float32Array(12), []);
+    const single = await putFiles(storage, { 'mesh.glb': glb, 'marks.bin': marks }, savedRecord('A', '2026-11-01T00:00:00.000Z'));
+    // 4 タイルの目録(A1・B1 が済み、A2・B2 は飛ばした)。
+    const tiled = buildWork({ A1: {}, B1: {} }, new MemoryWorkFiles()).manifest;
+    const { work: _w, ...content } = { ...tiled, tiles: tiled.tiles.map(({ src: _s, ...t }) => t), name: 'T', savedAt: '2026-11-02T00:00:00.000Z' };
+    const op = crypto.randomUUID();
+    const tiledId = (await storage.putResult(SCOPE, null, content, [], null, op)).id;
+    const unknown = (await storage.putResult(SCOPE, null, { format: 'other', name: 'U' }, [], null, crypto.randomUUID())).id;
+    const r = await repo.list(SCOPE);
+    if (!r.ok) throw new Error('list failed');
+    const faces = tiled.tiles.reduce((s, t) => s + (t.levels?.[0].faces ?? 0), 0);
+    expect(r.value).toEqual([
+      { id: tiledId, name: 'T', faces, savedAt: '2026-11-02T00:00:00.000Z', readable: true, kind: 'meshTiled', tiles: 4 },
+      { id: single, name: 'A', faces: 12, savedAt: '2026-11-01T00:00:00.000Z', readable: true, kind: 'mesh' },
+      { id: unknown, name: 'U', faces: 0, savedAt: '', readable: false },
+    ]);
+    // 形の合わない sv-mesh-tiled は種類を持つ読めない行。
+    const broken = (await storage.putResult(SCOPE, null, { format: 'sv-mesh-tiled', name: 'X' }, [], null, crypto.randomUUID())).id;
+    const r2 = await repo.list(SCOPE);
+    expect(r2.ok && r2.value.find((x) => x.id === broken)).toEqual({ id: broken, name: 'X', faces: 0, savedAt: '', readable: false, kind: 'meshTiled' });
+    // mesh:delete は両方の種類を removeResult で消す。
+    const remove = vi.spyOn(storage, 'removeResult');
+    expect(await repo.remove(SCOPE, tiledId)).toEqual({ ok: true, value: { filesLeft: false } });
+    expect(await repo.remove(SCOPE, single)).toEqual({ ok: true, value: { filesLeft: false } });
+    expect(remove.mock.calls.map((c) => c[1])).toEqual([tiledId, single]);
+    const after = await repo.list(SCOPE);
+    expect(after.ok && after.value.some((x) => x.kind === 'meshTiled' && x.readable)).toBe(false);
   });
 });

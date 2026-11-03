@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { realFs, type LocalFs } from '../../../src/main/model3d/local-files.ts';
 import { instanceKey } from '../../../src/main/model3d/local-paths.ts';
 import { FREE_MARGIN_BYTES, MAX_FILE_BYTES, type Area, type RecordId } from '../../../src/main/model3d/storage-provider.ts';
-import { isFileRole } from '../../../src/shared/model3d-api.ts';
+import { isFileRole, parseLibraryItemInput, parsePlacementInput } from '../../../src/shared/model3d-api.ts';
+import { itemFileNames, recordFileNames } from '../../../src/main/model3d/local-catalog.ts';
 import { LIBRARY, PLACEMENTS, SCOPE, errno, itemInput, makeStorage, placeWithFiles, placementInput, prepareBytes, statfsOf, tree, useTmp, uuid } from './local-helpers.ts';
 
 const tmp = useTmp();
@@ -309,6 +310,95 @@ describe('local-storage', () => {
     expect(await kindOf(s.getResult(SCOPE, orphan.slice(-36) as RecordId))).toBe('corrupt');
     expect(await kindOf(s.removeResult(SCOPE, kept.id, null))).toBe('conflict');
     expect(await s.removeResult(SCOPE, orphan.slice(-36) as RecordId, null)).toEqual({ filesLeft: false });
+    await s.dispose();
+  });
+
+  // タイル化メッシュの files と pinned(詳細設計 §19.3.4)。
+  const TILE_GLBS = ['A1-g1-l0.glb', 'A1-g1-l1.glb', 'A1-g1-l2.glb', 'B1-g1-l0.glb', 'B1-g1-l1.glb', 'B1-g1-l2.glb'];
+  const ageAll = async (root: string): Promise<void> => {
+    for (const p of tree(root)) await fsp.utimes(join(root, p), new Date(0), new Date(0)).catch(() => undefined);
+  };
+  const exists = async (s: Awaited<ReturnType<typeof makeStorage>>, ref: Parameters<Awaited<ReturnType<typeof makeStorage>>['statFile']>[0]): Promise<boolean> => (await kindOf(s.statFile(ref))) === 'ok';
+
+  it('UT-2504 保存先の回収・削除・写しはアイテムと配置の記録と結果の記録の files を参照に数え、タイルの GLB を消さない', async () => {
+    let now = 1_000_000;
+    const root = join(tmp(), 'model3d');
+    const s = await makeStorage(root, { now: () => now, ttlMs: 1000 });
+    // a. files に 6 つの GLB を持つ .svtiles のアイテムを置いて recover。
+    const op = uuid();
+    await prepareBytes(s, op, LIBRARY, 'model', 'F.svtiles', '{}');
+    for (const n of TILE_GLBS) await prepareBytes(s, op, LIBRARY, 'model', n, `glb-${n}`);
+    const item = await s.putItem(null, itemInput({ fileName: 'F.svtiles', files: TILE_GLBS }), null, 'C', op);
+    expect(itemFileNames(itemInput({ fileName: 'F.svtiles', files: TILE_GLBS }))).toEqual(['F.svtiles', ...TILE_GLBS]);
+    expect((await s.listLibrary()).items.find((i) => i.id === item.id)?.content.files).toEqual(TILE_GLBS);
+    now += 10_000;
+    await ageAll(root);
+    await s.recover();
+    for (const n of ['F.svtiles', ...TILE_GLBS]) expect(await exists(s, { area: 'library', itemId: item.id, name: n }), n).toBe(true);
+    // d. ライブラリから配置へ prepareCopy する(fileName と files の全部)。
+    const placeOp = uuid();
+    for (const n of ['F.svtiles', ...TILE_GLBS]) await s.prepareCopy(placeOp, { area: 'library', itemId: item.id, name: n }, 'model', n, () => undefined, new AbortController().signal);
+    const input = placementInput({ attributes: [{ name: 'RvcPoiModel', value: 'F.svtiles' }], files: TILE_GLBS, pinned: true });
+    expect(recordFileNames(input)).toEqual(expect.arrayContaining(['F.svtiles', ...TILE_GLBS]));
+    const placed = await s.putPlacement(SCOPE, null, input, null, placeOp);
+    for (const n of ['F.svtiles', ...TILE_GLBS]) expect(await exists(s, { area: 'placementModel', scope: SCOPE, id: placed.id, name: n }), n).toBe(true);
+    // b. 配置の記録を残してアイテムを削除して recover。
+    const listed = (await s.listLibrary()).items.find((i) => i.id === item.id)!;
+    await s.removeItem(item.id, listed.version as never);
+    now += 10_000;
+    await ageAll(root);
+    await s.recover();
+    for (const n of ['F.svtiles', ...TILE_GLBS]) expect(await exists(s, { area: 'placementModel', scope: SCOPE, id: placed.id, name: n }), n).toBe(true);
+    // c. 結果の記録を保存し直して古い世代を参照しなくしてから recover。
+    const RESULTS: Area = { kind: 'results', scope: SCOPE };
+    const r1 = uuid();
+    for (const n of ['tiles.json', 'A1-g1-l0.glb', 'A1-g1-marks.bin']) await prepareBytes(s, r1, RESULTS, n.endsWith('.bin') ? 'marks' : 'model', n, n);
+    const put = await s.putResult(SCOPE, null, { format: 'sv-mesh-tiled' }, ['tiles.json', 'A1-g1-l0.glb', 'A1-g1-marks.bin'], null, r1);
+    const r2 = uuid();
+    for (const n of ['tiles.json', 'A1-g2-l0.glb', 'A1-g2-marks.bin']) await prepareBytes(s, r2, RESULTS, n.endsWith('.bin') ? 'marks' : 'model', n, n);
+    await s.putResult(SCOPE, put.id, { format: 'sv-mesh-tiled' }, ['tiles.json', 'A1-g2-l0.glb', 'A1-g2-marks.bin'], put.version, r2);
+    now += 10_000;
+    await ageAll(root);
+    await s.recover();
+    const res = (name: string) => ({ area: 'result', scope: SCOPE, id: put.id, name }) as const;
+    expect(await exists(s, res('A1-g1-l0.glb'))).toBe(false);
+    expect(await exists(s, res('A1-g1-marks.bin'))).toBe(false);
+    for (const n of ['tiles.json', 'A1-g2-l0.glb', 'A1-g2-marks.bin']) expect(await exists(s, res(n)), n).toBe(true);
+    await s.dispose();
+  });
+
+  it('UT-2505 ライブラリから置いた .svtiles の配置の記録は属性 RvcPoiModel が .svtiles を指し、PlacementInput の files と pinned を持ち、位置と姿勢が目録の center と yaw', async () => {
+    const s = await makeStorage(join(tmp(), 'model3d'));
+    const yaw = 0.5;
+    // a. 目録の center (100, 50, 3)・yaw 0.5、files 6 つ、pinned 真。
+    const op = uuid();
+    for (const n of ['F.svtiles', ...TILE_GLBS]) await prepareBytes(s, op, PLACEMENTS, 'model', n, n);
+    const input = placementInput({
+      position: { x: 100, y: 50, z: 3 },
+      quaternion: { x: 0, y: 0, z: Math.sin(yaw / 2), w: Math.cos(yaw / 2) },
+      attributes: [{ name: 'RvcPoiModel', value: 'F.svtiles' }],
+      files: TILE_GLBS,
+      pinned: true,
+    });
+    const put = await s.putPlacement(SCOPE, null, input, null, op);
+    const got = (await s.getPlacement(SCOPE, put.id)).content;
+    expect(got).not.toHaveProperty('fileName');
+    expect(got.attributes).toEqual([{ name: 'RvcPoiModel', value: 'F.svtiles' }]);
+    expect(got.files).toEqual(TILE_GLBS);
+    expect(got.pinned).toBe(true);
+    expect(got.position).toEqual({ x: 100, y: 50, z: 3 });
+    expect(2 * Math.atan2(got.quaternion.z, got.quaternion.w)).toBeCloseTo(yaw, 12);
+    // IPC の検証: files はファイル名の規則、pinned は真偽値。
+    expect(parsePlacementInput({ ...input, files: ['../x.glb'] })).toBeNull();
+    expect(parsePlacementInput({ ...input, files: ['a.glb', 'a.glb'] })).toBeNull();
+    expect(parsePlacementInput({ ...input, pinned: 'yes' })).toBeNull();
+    expect(parsePlacementInput(input)).toEqual(input);
+    expect(parseLibraryItemInput(itemInput({ files: ['a/b.glb'] }))).toBeNull();
+    // b. files の無い今までの PlacementInput。
+    const plain = await placeWithFiles(s);
+    const old = (await s.getPlacement(SCOPE, plain.id)).content;
+    expect(old).not.toHaveProperty('files');
+    expect(old).not.toHaveProperty('pinned');
     await s.dispose();
   });
 });

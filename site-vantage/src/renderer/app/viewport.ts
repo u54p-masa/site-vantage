@@ -39,7 +39,7 @@ import { ThemeService } from '../services/theme.service.ts';
 import { UnsavedGuardService } from '../services/unsaved-guard.service.ts';
 import { acceptedModelFileTypes, fileNameExtension } from '../view/model3d/file-types.ts';
 import { resolveLoadCorrections } from '../view/model3d/load-corrections.ts';
-import { ModelLoader, discardModelObject } from '../view/model3d/model-loader.ts';
+import { ModelLoader, discardModelObject, loadTiledModel } from '../view/model3d/model-loader.ts';
 import { Model3dController } from '../view/model3d/model3d-controller.ts';
 import { AMBIENT_LIGHT_NAME, DIRECTIONAL_LIGHT_NAME, Model3dLayer } from '../view/model3d/model3d-layer.ts';
 import { judgeOcctResultJson, OCCT_SOURCE_VERSION_FIELD, buildOcctGroup, serializeOcctResult } from '../view/model3d/occt-result-json.ts';
@@ -58,6 +58,10 @@ import { StatusLine } from './status-line.ts';
 import { MeshCompare } from './mesh/mesh-compare.ts';
 import { MeshService } from '../services/mesh.service.ts';
 import { MeshController } from '../view/mesh/mesh-controller.ts';
+import { MeshTiledService } from '../services/mesh-tiled.service.ts';
+import { BridgeService } from '../services/bridge.service.ts';
+import { TiledLayer } from '../view/mesh-tiled/tiled-layer.ts';
+import { workerParser } from '../view/mesh-tiled/tile-loader.ts';
 
 /** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
 declare const __SV_TEST_HOOKS__: boolean;
@@ -137,6 +141,11 @@ export class Model3dBuilder implements ModelBuilder<Object3D> {
 
   serializeConverted(occtResult: unknown, sourceVersion: string): Uint8Array {
     return new TextEncoder().encode(serializeOcctResult(occtResult as OcctReadResult, sourceVersion));
+  }
+
+  /** タイル化したモデル(詳細設計 §19.3.4)。置いた配置は粗さの段 1 を全タイル分描く(段の入れ替えはしない)。 */
+  buildTiled(manifest: Uint8Array, readFile: (name: string, signal: AbortSignal) => Promise<Uint8Array>, signal: AbortSignal): Promise<Object3D> {
+    return loadTiledModel(manifest, readFile, signal, 1);
   }
 }
 
@@ -313,6 +322,9 @@ export class Viewport implements OnDestroy {
   protected readonly mesh = inject(MeshService);
   /** メッシュ化の層とコントローラ(詳細設計 §17.5.4。3D 表示ができる前は null)。 */
   protected readonly meshController = signal<MeshController | null>(null);
+  protected readonly tiled = inject(MeshTiledService);
+  readonly #tiledApi = inject(BridgeService).api;
+  #tiledLayer: TiledLayer | null = null;
   /** Alt + ドラッグの矩形の選択(canvas の CSS px)。 */
   protected readonly meshRect = signal<{ x: number; y: number; w: number; h: number } | null>(null);
   readonly #labels = inject(LabelService);
@@ -646,6 +658,8 @@ export class Viewport implements OnDestroy {
         aiRun: () => this.#aiLabel.probe(),
         meshRun: () => this.mesh.probe(),
         meshLayer: () => this.mesh.layerProbe(),
+        meshTiledRun: () => this.tiled.probe(),
+        meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });
@@ -675,6 +689,23 @@ export class Viewport implements OnDestroy {
     this.meshController.set(mc);
     this.mesh.attachReader(controller.view);
     this.mesh.attachView(mc);
+    // タイル化したモデルの層(詳細設計 §19.5.3)。描く前に毎フレーム段の入れ替えを進める。
+    const tiledLayer = new TiledLayer({
+      scene: engine.scene,
+      requestRender: () => engine.requestRender(),
+      camera: () => engine.camera,
+      fetch: (tile, level) => {
+        const work = this.tiled.work();
+        return work === null ? Promise.resolve({ ok: false, error: { kind: 'aborted' } }) : this.#tiledApi.meshTiledTileGlb({ workId: work.workId, tile, level });
+      },
+      createParser: () => workerParser(new Worker(new URL('../view/mesh-tiled/tile-glb.worker.ts', import.meta.url), { type: 'module' })),
+      cloudLoading: () => controller.view.pendingUploads > 0,
+      now: () => performance.now(),
+    });
+    this.#tiledLayer = tiledLayer;
+    this.tiled.attachReader(controller.view);
+    this.tiled.attachView(tiledLayer);
+    this.#off.push(engine.beforeEachRender(() => tiledLayer.frame()));
     const DRAG_PX = 4;
     let down: { x: number; y: number; rect: boolean } | null = null;
     const local = (e: PointerEvent): { x: number; y: number } => {
@@ -940,6 +971,9 @@ export class Viewport implements OnDestroy {
     this.mesh.attachView(null);
     this.mesh.attachReader(null);
     this.meshController()?.dispose();
+    this.tiled.attachView(null);
+    this.tiled.attachReader(null);
+    this.#tiledLayer?.dispose();
     for (const off of this.#off.splice(0)) off();
     this.#model3d?.dispose();
     this.#adapter.attach(null);

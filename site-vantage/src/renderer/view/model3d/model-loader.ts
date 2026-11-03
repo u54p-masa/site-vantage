@@ -2,7 +2,7 @@
 // プレビュー・3D 表示・試し読みがここを通る。材質・包み方(FBX・DAE を Group で包む)は mmview2 `cad/cad-model-file-loader.service.ts` のまま写し、
 // URL からの取得をバイト列からの解析に替えた。取得の関数と object URL の生成を呼ばない(three の内側で埋め込み画像に使われるものを除く)。
 // ローダに渡す LoadingManager は URL の書き換えで `blob:` と `data:` 以外を空の `data:` に替え、外の画像を読まない(画像の無い材質になる)。
-import { DoubleSide, Group, LoadingManager, Mesh, MeshPhongMaterial, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, LoadingManager, Mesh, MeshLambertMaterial, MeshPhongMaterial, type Object3D } from 'three';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
@@ -16,6 +16,8 @@ import { ModelLoadAbortedError, OcctLoader } from './occt-loader.ts';
 import { buildOcctGroup } from './occt-result-json.ts';
 import type { OcctReadResult } from './occt.worker.ts';
 import { UrdfLoader, type UrdfMeshParsers } from './urdf-loader.ts';
+import { parseTiledManifest } from '../../../shared/mesh-tiled-api.ts';
+import { parseTileGlb } from '../mesh-tiled/tile-glb-parse.ts';
 
 export { ModelLoadAbortedError, isModelLoadAborted } from './occt-loader.ts';
 
@@ -127,6 +129,44 @@ export class ModelLoader {
         return { root: await this.#deps.urdf.load(new Uint8Array(bytes), meshParsers(manager)), occtResult: null };
     }
   }
+}
+
+/** タイルのファイルを名前で読む関数(同じアイテム・配置の置き場の兄弟のファイル)。 */
+export type TiledFileReader = (name: string, signal: AbortSignal) => Promise<Uint8Array>;
+
+/**
+ * タイル化したモデル(.svtiles の目録 + タイルの GLB。詳細設計 §19.3.4)を、全タイルの段 level の面を 1 つの Group にして返す。
+ * GLB の原点は全タイルで R の原点なので、Group を目録の center・yaw に置けばサイト座標に重なる(位置は配置の記録が持つ)。プレビューは段 2 だけを読む。
+ * 目録が読めない・タイルの GLB が 1 つも読めなければ投げる。読めないタイルは外す。
+ */
+export async function loadTiledModel(manifestBytes: Uint8Array, readFile: TiledFileReader, signal: AbortSignal, level: 0 | 1 | 2 = 2): Promise<Object3D> {
+  const parsed = parseTiledManifest(new TextDecoder().decode(manifestBytes));
+  if (!parsed.ok) throw new Error(`The tiled model manifest is ${parsed.reason}.`);
+  const root = new Group();
+  const inner = new Group();
+  // GLB は Y が上なので R(Z が上)へ戻す。
+  inner.rotation.x = Math.PI / 2;
+  root.add(inner);
+  for (const tile of parsed.manifest.tiles) {
+    const file = tile.levels?.[level]?.file;
+    if (file === undefined) continue;
+    if (signal.aborted) {
+      disposeThreeResources(root);
+      throw new ModelLoadAbortedError();
+    }
+    const arrays = parseTileGlb(await readFile(file, signal));
+    if (arrays === null) continue;
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(arrays.positions, 3));
+    g.setAttribute('normal', new BufferAttribute(arrays.normals, 3));
+    g.setAttribute('color', new BufferAttribute(arrays.colors, 3, true));
+    g.setIndex(new BufferAttribute(arrays.indices, 1));
+    const mesh = new Mesh(g, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+    mesh.name = tile.name;
+    inner.add(mesh);
+  }
+  if (inner.children.length === 0) throw new Error('The tiled model has no readable tile.');
+  return root;
 }
 
 /** 読み込みの途中で要らなくなったオブジェクトを捨てる(ジオメトリ・材質・テクスチャ。IFC のモデルは読み込みの直後に閉じてある)。 */

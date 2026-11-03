@@ -18,8 +18,8 @@ export interface MeshBegin {
   /** 箱と広げた範囲(L)。 */
   readonly box: MeshBoxL;
   readonly range: MeshBoxL;
-  /** ボクセルの大きさ(m)と原点(L)。 */
-  readonly voxel: { readonly size: number; readonly origin: Vec3 };
+  /** ボクセルの大きさ(m)と原点(L)。outputOrigin は代表の点から引く出力の原点(タイル化メッシュの o_t。無ければ 0。詳細設計 §19.2.1)。 */
+  readonly voxel: { readonly size: number; readonly origin: Vec3; readonly outputOrigin?: Vec3 };
   /** データセットの ID(10 進の文字列)→ データセット座標からサイト座標への行列 12 項。 */
   readonly matrices: Readonly<Record<string, AffineMatrix12>>;
   /** ボクセルの表の確保の上限(バイト)。 */
@@ -206,7 +206,7 @@ export function handleMeshMessage(state: MeshWorkerState, message: MeshRequest, 
   if (message.type === 'begin') {
     Object.assign(state, newMeshWorkerState(), { generation: message.generation, begin: message });
     try {
-      state.voxels = new VoxelAccumulator(message.voxel.size, message.voxel.origin, message.tableLimitBytes);
+      state.voxels = new VoxelAccumulator(message.voxel.size, message.voxel.origin, message.tableLimitBytes, message.voxel.outputOrigin);
     } catch {
       fail(state, post, 'invalid');
       return;

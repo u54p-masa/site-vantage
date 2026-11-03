@@ -64,3 +64,27 @@ def write_job(directory: Path, h: dict[str, Any], data: bytes) -> Path:
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+# ---- タイル化メッシュ(詳細設計 §19.3.3・§19.7.3) ----
+
+TILE = {"name": "B2", "origin": [5.0, 5.0, 2.0], "lod": {"ratios": [0.25, 0.0625]}}
+
+
+def tile_header(points: int = 10, **kwargs: Any) -> dict[str, Any]:
+    """見出しに `tile` を足した meshBuild の見出し。"""
+    return {**header(points, **kwargs), "tile": copy.deepcopy(TILE)}
+
+
+def lod_header(vertices: int, faces: int, *, threads: int = 1,
+               half: tuple[float, float, float] = (1.0, 1.0, 1.0)) -> dict[str, Any]:
+    return {"version": 1, "box": {"center": [0.0, 0.0, 0.0], "half": list(half)},
+            "lod": {"ratios": [0.25, 0.0625]}, "threads": threads, "blobs": schema.lod_layout(vertices, faces)}
+
+
+def lod_body(vertices: np.ndarray, colors: np.ndarray, faces: np.ndarray) -> bytes:
+    """meshLod の input.bin(vertices float32 × 3・colors u8 × 3 を 4 の倍数へ詰める・faces u32 × 3)。"""
+    n = len(vertices)
+    color_bytes = np.ascontiguousarray(colors, dtype=np.uint8).tobytes()
+    return (np.ascontiguousarray(vertices, dtype="<f4").tobytes() + color_bytes
+            + b"\0" * (schema.padded(n * 3) - n * 3) + np.ascontiguousarray(faces, dtype="<u4").tobytes())

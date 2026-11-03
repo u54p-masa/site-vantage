@@ -2,6 +2,7 @@
 // 同じ PC の推論の部品(InferenceProcess・inference-client)をジョブの形に写し、能力は調べ(§15.5.5)と ai-judge.ts の判定から返す。
 // ジョブの控え(Map<requestId, Job>)を持ち、推論の部品への HTTP は 1 要求ずつ順に送る。導入・token の管理 LocalAdmin(install-job.ts)も返す。
 import { readFile, readdir, readlink } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import type { AiStopReason, TierSetting } from '../../../shared/ai-api.ts';
 import type { MeshVariant } from '../../../shared/mesh-api.ts';
@@ -16,8 +17,8 @@ import { type RunCommand, checkDirectListen, readWindowsListeners } from '../lis
 import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, readManifest, samModelIds } from '../manifest.ts';
 import {
   type Capabilities, type FaceResult, type InferenceProvider, type InputClose, type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type JobState, type JobStatus,
-  type Lane, type LocalAdmin, type MeshBuildLimits, type ModelInfo, type ProviderLimits, type ProviderState, type RequestKind, type RestReason,
-  InputError, LANES, laneOf,
+  type InputKind, type Lane, type LocalAdmin, type MeshBuildLimits, type MeshLodLimits, type ModelInfo, type ProviderLimits, type ProviderState, type RequestKind, type RestReason,
+  InputError, LANES, isInputKind, laneOf,
 } from './inference-provider.ts';
 
 /** local の上限と言語(§15.17.4)。 */
@@ -49,6 +50,8 @@ export interface LocalProviderDeps {
   readonly manifest: () => LocalManifest | null;
   /** 既定は ai-judge.ts の judge。 */
   readonly judge?: (input: JudgeInput) => JudgeResult;
+  /** 論理コアの数(meshLod を受ける版の cpu の同時の数。既定は os.availableParallelism)。 */
+  readonly cpuCount?: () => number;
 }
 
 interface Job {
@@ -74,6 +77,8 @@ interface Job {
   opening: Promise<void> | null;
   close: InputClose | null;
   pollTimer: ReturnType<typeof setTimeout> | undefined;
+  /** meshLod の閉じの後の時間の上限の時計。 */
+  limitTimer?: ReturnType<typeof setTimeout> | undefined;
   release: (() => void) | null;
   /** closeInput の送りの済み(cpu の通り道で閉じを送った・失敗した)。 */
   closeSent?: { readonly resolve: () => void; readonly reject: (e: Error) => void };
@@ -86,8 +91,12 @@ const FINISHED: ReadonlySet<JobState> = new Set(['done', 'failed', 'cancelled'])
 export const PROGRESS_POLL_MS = 1_000;
 /** 照会の通信の失敗を続けて許す回数(超えたら推論の部品に届かない)。 */
 export const PROGRESS_MISSES = 3;
-/** local の meshBuild の上限(機能設計 §16.3.1)。 */
+/** local の meshBuild の上限(機能設計 §16.3.1)。concurrentMax は能力を作るときに PC の論理コアの数へ置き換える(詳細設計 §19.7.4)。 */
 export const LOCAL_MESH_LIMITS: MeshBuildLimits = { inputBytesMax: 4 * 1024 ** 3, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 1 };
+/** local の meshLod の上限(詳細設計 §19.9)。調べの答えの値がこれより大きくても、これで抑える。 */
+export const LOCAL_MESH_LOD_LIMITS: MeshLodLimits = { inputBytesMax: 4 * 1024 ** 3, facesMax: 20_000_000 };
+/** meshLod の mesh-lod-close の後の時間の上限(詳細設計 §19.9)。 */
+export const MESH_LOD_TIMEOUT_MS = 10 * 60_000;
 /** 深度推定の実際の空き VRAM の閾値(決めるまでは段 1 の 3.5 GB。機能設計 §16.2.3)。 */
 export const DEPTH_GPU_MIB = 3_584;
 
@@ -187,7 +196,12 @@ export class LocalProvider implements InferenceProvider {
     this.unusable = !available && !mesh.kinds.includes('meshBuild');
     if (wasUnusable !== this.unusable) this.emitState();
     const label: RequestKind[] = available ? (j.methods.includes('sentence') ? ['segment', 'translate'] : ['segment']) : [];
-    const meshLimits = mesh.kinds.includes('meshBuild') ? LOCAL_MESH_LIMITS : null;
+    // cpu の通り道の同時の数は PC の論理コアの数(推論の部品の cpu の席も os.cpu_count()。§19.7.4)。meshLod の上限は §19.9 の値で抑える。
+    const probed: MeshLodLimits | null = mesh.kinds.includes('meshLod') ? mesh.lodLimits : null;
+    const lodLimits: MeshLodLimits | null =
+      probed === null ? null : { inputBytesMax: Math.min(probed.inputBytesMax, LOCAL_MESH_LOD_LIMITS.inputBytesMax), facesMax: Math.min(probed.facesMax, LOCAL_MESH_LOD_LIMITS.facesMax) };
+    const cores = Math.max(1, Math.floor((this.deps.cpuCount ?? availableParallelism)()));
+    const meshLimits = mesh.kinds.includes('meshBuild') ? { ...LOCAL_MESH_LIMITS, concurrentMax: cores } : null;
     this.laneLimits = { gpu: 1, cpu: meshLimits?.concurrentMax ?? 1 };
     const workFree = probe?.kind === 'ok' ? probe.result.workFreeBytes : undefined;
     return {
@@ -201,7 +215,7 @@ export class LocalProvider implements InferenceProvider {
       tierFallback: j.tierFallback,
       models,
       precision,
-      limits: { ...LOCAL_LIMITS, meshBuild: meshLimits, ...(workFree === undefined ? {} : { workFreeBytes: workFree }) },
+      limits: { ...LOCAL_LIMITS, meshBuild: meshLimits, meshLod: lodLimits, ...(workFree === undefined ? {} : { workFreeBytes: workFree }) },
       notices: available ? j.notices : [],
       languages: LOCAL_LANGUAGES,
       place: { form, gpu: j.device === null ? null : { name: j.device.name, totalMiB: j.device.totalMiB, freeMiB: j.device.freeMiB } },
@@ -252,7 +266,7 @@ export class LocalProvider implements InferenceProvider {
   private failUnfinished(reason: AiStopReason): void {
     for (const job of [...this.jobs.values()]) {
       if (FINISHED.has(job.state)) continue;
-      const inFlight = this.running[job.lane].has(job) || (job.kind === 'meshBuild' && job.sent);
+      const inFlight = this.running[job.lane].has(job) || (isInputKind(job.kind) && job.sent);
       const result: JobResult = inFlight && reason === 'inferenceResponse' ? { ok: false, failure: 'badResponse', reason } : { ok: false, failure: 'unavailable', reason };
       this.finish(job, result);
     }
@@ -325,7 +339,7 @@ export class LocalProvider implements InferenceProvider {
     if (i >= 0) queue.splice(i, 1);
     // 送った要求は POST /v1/cancel を送り、取り消しの期限(§15.3.3)に任せる。応答は待たない。
     // meshBuild は通り道を取らない取り消しで、開いた入力ごと推論の部品に捨てさせる(§17.3.4)。
-    if (job.kind === 'meshBuild') {
+    if (isInputKind(job.kind)) {
       if (job.sent) this.deps.process.cancelPlain(job.httpId);
     } else if (job.sent) this.deps.process.cancel(job.httpId);
     this.finish(job, { ok: false, failure: 'cancelled' });
@@ -335,13 +349,13 @@ export class LocalProvider implements InferenceProvider {
     const job = this.jobs.get(jobId);
     if (job === undefined || job.result === null) return { ok: false, failure: 'unavailable' };
     // meshBuild の済みは結果の塊を受け終えるまで控えを残す(最後の塊で消す)。
-    if (!(job.kind === 'meshBuild' && job.result.ok)) this.forget(job);
+    if (!(isInputKind(job.kind) && job.result.ok)) this.forget(job);
     return job.result;
   }
 
   async rest(reason: RestReason): Promise<void> {
     // cpu の仕事(meshBuild)が推論の部品の中で続いている間は、無操作で休ませない(§17.3.3)。
-    if (reason === 'idle' && [...this.jobs.values()].some((j) => j.kind === 'meshBuild' && !FINISHED.has(j.state))) return;
+    if (reason === 'idle' && [...this.jobs.values()].some((j) => isInputKind(j.kind) && !FINISHED.has(j.state))) return;
     if (reason === 'idle' || reason === 'quit') await this.deps.process.stop();
     else await this.deps.process.stopWhenIdle();
   }
@@ -374,6 +388,8 @@ export class LocalProvider implements InferenceProvider {
     } else job.state = result.failure === 'cancelled' ? 'cancelled' : 'failed';
     if (job.pollTimer !== undefined) clearTimeout(job.pollTimer);
     job.pollTimer = undefined;
+    if (job.limitTimer !== undefined) clearTimeout(job.limitTimer);
+    job.limitTimer = undefined;
     job.release?.();
     job.release = null;
     if (job.state === 'cancelled') {
@@ -382,7 +398,7 @@ export class LocalProvider implements InferenceProvider {
       }, CANCELLED_KEEP_MS);
     }
     // 済んだ meshBuild の段の進みは添えない(done・total は 1・1)。
-    if (job.kind === 'meshBuild') job.progress = {};
+    if (isInputKind(job.kind)) job.progress = {};
     this.emitJob(job);
     job.settle();
   }
@@ -394,7 +410,7 @@ export class LocalProvider implements InferenceProvider {
       const job = this.queues[lane].shift();
       if (job === undefined) return;
       this.running[lane].add(job);
-      const work = job.kind === 'meshBuild' ? this.runClose(job) : this.runJob(job);
+      const work = isInputKind(job.kind) ? this.runClose(job) : this.runJob(job);
       void work.finally(() => {
         this.running[lane].delete(job);
         this.pump(lane);
@@ -452,11 +468,11 @@ export class LocalProvider implements InferenceProvider {
   async openInput(request: InputOpenRequest): Promise<{ readonly jobId: string }> {
     const existing = this.jobs.get(request.requestId);
     if (existing !== undefined) {
-      if (existing.kind !== 'meshBuild') throw new InputError('badResponse', 'inferenceResponse');
+      if (existing.kind !== request.kind) throw new InputError('badResponse', 'inferenceResponse');
       await existing.opening;
       return { jobId: existing.jobId };
     }
-    const job = this.newJob('meshBuild', request.requestId, null, request, 1);
+    const job = this.newJob(request.kind, request.requestId, null, request, 1);
     this.emitJob(job);
     job.opening = this.openWork(job, request);
     await job.opening;
@@ -474,7 +490,7 @@ export class LocalProvider implements InferenceProvider {
     }
     job.release = this.deps.process.hold();
     job.sent = true;
-    const r = await this.deps.process.meshOpen({ requestId: job.httpId, kind: 'meshBuild', header: request.header, totalBytes: request.totalBytes });
+    const r = await this.deps.process.meshOpen({ requestId: job.httpId, kind: request.kind, header: request.header, totalBytes: request.totalBytes });
     if (FINISHED.has(job.state)) throw toInputError(job.result as Extract<JobResult, { ok: false }>);
     if (!r.ok) {
       const f = clientFailure(r, this.deps.process.failure());
@@ -486,7 +502,7 @@ export class LocalProvider implements InferenceProvider {
   /** 開いたまま閉じていない meshBuild(他は投げる)。 */
   private openJob(jobId: string): Job {
     const job = this.jobs.get(jobId);
-    if (job === undefined || job.kind !== 'meshBuild') throw new InputError('cancelled');
+    if (job === undefined || !isInputKind(job.kind)) throw new InputError('cancelled');
     if (FINISHED.has(job.state)) throw toInputError((job.result as Extract<JobResult, { ok: false }> | null) ?? { ok: false, failure: 'cancelled' });
     return job;
   }
@@ -495,7 +511,7 @@ export class LocalProvider implements InferenceProvider {
     const job = this.openJob(jobId);
     await job.opening;
     if (job.close !== null) throw new InputError('badResponse', 'inferenceResponse');
-    const r = await this.deps.process.meshPart(job.httpId, seq, bytes);
+    const r = await this.deps.process.meshPart(job.httpId, seq, bytes, job.kind as InputKind);
     if (FINISHED.has(job.state)) throw toInputError(job.result as Extract<JobResult, { ok: false }>);
     // 塊の失敗はジョブを終わらせない(呼び手が同じ番号で送り直す)。推論の部品の異常は failUnfinished が終わらせる。
     if (!r.ok) throw toInputError(clientFailure(r, this.deps.process.failure()));
@@ -522,7 +538,7 @@ export class LocalProvider implements InferenceProvider {
       return;
     }
     const close = job.close!;
-    const r = await this.deps.process.meshClose({ requestId: job.httpId, parts: close.parts, totalBytes: close.totalBytes, sha256: close.sha256 });
+    const r = await this.deps.process.meshClose({ requestId: job.httpId, parts: close.parts, totalBytes: close.totalBytes, sha256: close.sha256 }, job.kind as InputKind);
     if (FINISHED.has(job.state)) {
       waiter?.reject(toInputError(job.result as Extract<JobResult, { ok: false }>));
       return;
@@ -534,6 +550,15 @@ export class LocalProvider implements InferenceProvider {
       return;
     }
     waiter?.resolve();
+    // meshLod は閉じの後 10 分で時間切れにし、推論の部品に取り消しを送る(§19.3.3)。
+    if (job.kind === 'meshLod') {
+      job.limitTimer = setTimeout(() => {
+        job.limitTimer = undefined;
+        if (FINISHED.has(job.state)) return;
+        this.deps.process.cancelPlain(job.httpId);
+        this.finish(job, { ok: false, failure: 'unavailable', reason: 'timeout' });
+      }, MESH_LOD_TIMEOUT_MS);
+    }
     this.schedulePoll(job, 0);
     await job.finished;
   }
@@ -559,7 +584,7 @@ export class LocalProvider implements InferenceProvider {
     const v = r.value;
     switch (v.state) {
       case 'done':
-        this.finish(job, { ok: true, kind: 'meshBuild', value: v.result! });
+        this.finish(job, { ok: true, kind: job.kind as InputKind, value: v.result! });
         return;
       case 'failed':
         this.finish(job, progressFailure(v.failure!));
@@ -581,10 +606,10 @@ export class LocalProvider implements InferenceProvider {
 
   async resultPart(jobId: string, seq: number): Promise<Uint8Array> {
     const job = this.jobs.get(jobId);
-    if (job === undefined || job.kind !== 'meshBuild' || job.result === null || !job.result.ok || job.result.kind !== 'meshBuild') throw new InputError('cancelled');
+    if (job === undefined || !isInputKind(job.kind) || job.result === null || !job.result.ok || job.result.kind !== job.kind) throw new InputError('cancelled');
     const { parts } = job.result.value;
     if (!Number.isSafeInteger(seq) || seq < 0 || seq >= parts) throw new InputError('badResponse', 'inferenceResponse');
-    const r = await this.deps.process.meshResult(job.httpId, seq);
+    const r = await this.deps.process.meshResult(job.httpId, seq, job.kind);
     if (!r.ok) throw toInputError(clientFailure(r, this.deps.process.failure()));
     if (seq === parts - 1) this.forget(job);
     return r.value;
@@ -635,13 +660,13 @@ export function meshKinds(input: {
   readonly probe: ProbeOutcome | null;
   readonly judge: JudgeResult;
   readonly variant: MeshVariant;
-}): { readonly kinds: RequestKind[]; readonly depthReason: 'noGpu' | 'noDepthModel' | 'gpuMemory' | null } {
+}): { readonly kinds: RequestKind[]; readonly depthReason: 'noGpu' | 'noDepthModel' | 'gpuMemory' | null; readonly lodLimits: MeshLodLimits | null } {
   const { record, manifest, probe, judge: j, variant } = input;
   const open3d = probe?.kind === 'ok' ? probe.result.open3d : undefined;
   const fixed = manifest?.open3d ?? null;
   // Open3D が読み込め、その版が互換の表(配布物の固定した版)と一致するとき。
   const meshOk = record.state === 'ok' && record.record.current.apiVersion === INFERENCE_API_VERSION && typeof open3d === 'string' && fixed !== null && open3d === fixed;
-  if (!meshOk) return { kinds: [], depthReason: null };
+  if (!meshOk) return { kinds: [], depthReason: null, lodLimits: null };
   const kinds: RequestKind[] = ['meshBuild'];
   const available = j.judgement === 'usable';
   let depthReason: 'noGpu' | 'noDepthModel' | 'gpuMemory' | null = null;
@@ -650,7 +675,10 @@ export function meshKinds(input: {
   else if (!available || j.device.freeMiB < DEPTH_GPU_MIB) depthReason = 'gpuMemory';
   if (depthReason === null) kinds.push('panoDepth');
   if (variant === 'gpu' && available && j.methods.includes('sentence')) kinds.push('meshCompare');
-  return { kinds, depthReason };
+  // 粗さの段(§19.3.3)。調べが meshLod の上限を返す版だけ。
+  const lod = probe?.kind === 'ok' ? (probe.result.meshLod ?? null) : null;
+  if (lod !== null) kinds.push('meshLod');
+  return { kinds, depthReason, lodLimits: lod };
 }
 
 function allFaces(faces: readonly { readonly face: number }[], status: 'modelFailed' | 'timeout'): FaceResult[] {

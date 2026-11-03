@@ -6,6 +6,7 @@ import { CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
 import { MESH_CHANNELS as MC, MESH_EVENTS } from '../../src/shared/mesh-api.ts';
+import { MESH_TILED_CHANNELS as MT } from '../../src/shared/mesh-tiled-api.ts';
 
 /** メッシュ化の口と、それが invoke するチャネルと引数の数(詳細設計 §17.3.1)。 */
 const MESH_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
@@ -16,7 +17,7 @@ const MESH_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number]
   ['meshBuild', MC.build, 1],
   ['meshComparePano', MC.comparePano, 1],
   ['meshCancel', MC.cancel, 1],
-  ['meshPanoImage', MC.panoImage, 2],
+  ['meshPanoImage', MC.panoImage, 3],
   ['meshList', MC.list, 1],
   ['meshLoad', MC.load, 2],
   ['meshSave', MC.save, 1],
@@ -24,6 +25,28 @@ const MESH_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number]
   ['meshGlb', MC.glb, 2],
   ['meshExportPly', MC.exportPly, 3],
   ['meshDiscard', MC.discard, 1],
+];
+
+/** タイル化メッシュの口と、それが invoke するチャネルと引数の数(詳細設計 §19.3.1)。 */
+const MESH_TILED_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['meshTiledPlan', MT.plan, 1],
+  ['meshTiledStart', MT.start, 1],
+  ['meshTiledNext', MT.next, 1],
+  ['meshTiledBuild', MT.build, 1],
+  ['meshTiledTileAbort', MT.tileAbort, 1],
+  ['meshTiledPointed', MT.pointed, 1],
+  ['meshTiledCancel', MT.cancel, 1],
+  ['meshTiledWork', MT.work, 1],
+  ['meshTiledResume', MT.resume, 1],
+  ['meshTiledOpenWork', MT.openWork, 1],
+  ['meshTiledLoad', MT.load, 3],
+  ['meshTiledRedo', MT.redo, 1],
+  ['meshTiledTileGlb', MT.tileGlb, 1],
+  ['meshTiledDeleteFaces', MT.deleteFaces, 1],
+  ['meshTiledSave', MT.save, 1],
+  ['meshTiledLibraryPrepare', MT.libraryPrepare, 1],
+  ['meshTiledExportPly', MT.exportPly, 1],
+  ['meshTiledDiscard', MT.discard, 1],
 ];
 
 /** AI の口と、それが invoke するチャネルと引数の数(詳細設計 §15.9.1)。 */
@@ -103,7 +126,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], MESH_METHODS.map(([k]) => k), ['onMeshProgress']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -301,9 +324,19 @@ describe('UT-1318 preload は 3D モデルの口と 3 つの知らせの聞き�
 describe('UT-2058 preload は mesh の口と mesh:progress の聞き手を出し、聞き手を外せる', () => {
   it('a 出した口は §17.3.1 のチャネルの口だけで、決まったチャネルへ決まった数の引数を渡す', async () => {
     const { bridge, invoke } = await load();
-    const meshKeys = Object.keys(bridge).filter((k) => k.startsWith('mesh') || k === 'onMeshProgress');
+    const meshKeys = Object.keys(bridge).filter((k) => (k.startsWith('mesh') && !k.startsWith('meshTiled')) || k === 'onMeshProgress');
     expect(meshKeys.sort()).toEqual([...MESH_METHODS.map(([k]) => k as string), 'onMeshProgress'].sort());
     for (const [name, channel, n] of MESH_METHODS) {
+      invoke.mockClear();
+      const args = Array.from({ length: n }, (_, i) => `arg${i}`);
+      await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');
+      expect(invoke).toHaveBeenCalledWith(channel, ...args);
+    }
+    // mesh:pano-image のタイルの名前は省けば渡さない(§16 の作業)。
+    invoke.mockClear();
+    await bridge.meshPanoImage('w', 3);
+    expect(invoke).toHaveBeenCalledWith(MC.panoImage, 'w', 3);
+    for (const [name, channel, n] of MESH_TILED_METHODS) {
       invoke.mockClear();
       const args = Array.from({ length: n }, (_, i) => `arg${i}`);
       await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');

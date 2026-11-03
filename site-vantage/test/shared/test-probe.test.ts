@@ -96,7 +96,7 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
 });
 
 describe('UT-1059 レンダラの試験の口が表示の種類・天井の高さ・オービットの状態・階の数を返す', () => {
-  const floor: FloorView = { name: 'F', building: null, floor: 0, top: null };
+  const floor: FloorView = { name: 'F', building: null, floor: 0, top: null, id: null, region: null };
   const source = (mode: ViewMode, ceiling: number | null, floors: readonly FloorView[] | null, state: RendererDollhouseSource['navigator']['state']): RendererDollhouseSource => ({
     service: { mode: signal({ value: mode, byUser: false }), effectiveCeiling: signal(ceiling), floors: signal(floors) },
     navigator: { state },

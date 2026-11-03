@@ -1049,7 +1049,8 @@
       "busy": "Cannot start while another run is in progress",
       "probing": "Checking the inference component",
       "running": "Running",
-      "op": "Processing"
+      "op": "Processing",
+      "tiled": "Cannot start while a tiled mesh result or run exists"
     },
     "cancel": "Cancel",
     "cancelling": "Cancelling",
@@ -1194,5 +1195,176 @@
       "writeFailed": "Could not write",
       "noSpace": "Not enough space"
     }
+  },
+  "meshTiled": {
+    "range": {
+      "label": "Range",
+      "box": "Crop box",
+      "floor": "Whole floor",
+      "floorLabel": "Floor",
+      "floorPick": "Choose a floor",
+      "floorUnusable": "{{name}} (not selectable)",
+      "size": "Size",
+      "sizeValue": "{{x}} × {{y}} × {{z}} m",
+      "split": "Split into tiles: {{cols}} × {{rows}} = {{count}} tiles",
+      "noFloors": "This site has no selectable floor"
+    },
+    "cond": {
+      "title": "Tiling conditions",
+      "threshold": "Tiling threshold",
+      "tileSize": "Tile size",
+      "overlap": "Overlap",
+      "concurrency": "Tiles in parallel",
+      "auto": "Auto",
+      "meter": "{{value}} m",
+      "invalid": {
+        "threshold": "Use 10–50 m (1 m steps)",
+        "tileSize": "The tile size must not exceed the threshold",
+        "overlap": "Use 0.5–3 m (0.5 m steps)",
+        "concurrency": "Use auto or 1–32"
+      }
+    },
+    "run": "Mesh this range",
+    "block": {
+      "noSite": "No site is open",
+      "noRange": "Set a range (crop, or choose a selectable floor)",
+      "busy": "Cannot start while another run is in progress",
+      "mesh": "Cannot start while a single-box mesh result or run exists",
+      "running": "Running",
+      "op": "Busy",
+      "probing": "Checking the inference component"
+    },
+    "planning": "Making the plan (reading the point hierarchy)",
+    "planCancel": "Stop",
+    "confirm": {
+      "title": "Tiled mesh estimate",
+      "range": "Range",
+      "rangeBox": "Crop box · {{x}} × {{y}} × {{z}} m",
+      "rangeFloor": "Whole floor {{name}} · {{x}} × {{y}} × {{z}} m",
+      "tiles": "Tiles",
+      "tilesValue": "{{cols}} × {{rows}} = {{count}} ({{size}} m, overlap {{overlap}} m)",
+      "run": "Tiles to run",
+      "skipped": "Skipped",
+      "skippedValue": "{{count}} (no panoramas)",
+      "fewPoints": "Likely skipped",
+      "fewPointsValue": "{{count}} (few points)",
+      "plan": "Stage plan",
+      "concurrency": "Parallel",
+      "time": "Time estimate",
+      "timeValue": "About {{h}} h {{m}} min (provisional coefficients)",
+      "disk": "Disk",
+      "diskValue": "Estimate {{need}} GB / free {{free}} GB",
+      "diskShort": "{{short}} GB short",
+      "discardWork": "Starting discards the current partial result ({{done}} tiles done)",
+      "start": "Start",
+      "cancel": "Cancel",
+      "reduced": {
+        "cores": "Reduced to fit the logical cores",
+        "memory": "Reduced to fit the memory",
+        "resource": "Reduced for lack of resources"
+      }
+    },
+    "work": {
+      "paused": "An interrupted run exists ({{done}} / {{total}} tiles done)",
+      "done": "An unsaved tiled result exists",
+      "running": "A partial result of a running run exists",
+      "resume": "Resume",
+      "open": "Open",
+      "discard": "Discard",
+      "cannotResume": "Cannot resume: {{reason}}",
+      "capacity": "Partial results use {{gb}} GB. Discarding frees the space"
+    },
+    "progress": {
+      "head": "Running — {{count}} tiles · parallel {{n}}",
+      "counts": "Done {{done}} · failed {{failed}} · skipped {{skipped}} · running {{running}} · waiting {{wait}}",
+      "remaining": "About {{min}} min left (estimated from finished tiles)",
+      "step": {
+        "prepare": "Preparing",
+        "wait": "Waiting for meshing",
+        "build": "Meshing",
+        "finish": "Finishing"
+      },
+      "cancel": "Cancel",
+      "cancelling": "Cancelling",
+      "stopped": "The run was stopped: {{reason}}"
+    },
+    "map": {
+      "title": "Tile map",
+      "state": {
+        "wait": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed",
+        "skipped": "Skipped"
+      },
+      "tooltip": "{{name}} · {{state}}",
+      "tooltipReason": "{{name}} · {{state}} · {{reason}}",
+      "outline": "Tile outlines"
+    },
+    "result": {
+      "title": "Tiled result",
+      "unsaved": "(not saved)",
+      "selected": "Selected tiles: {{names}}",
+      "stats": "Faces {{faces}} · tiles {{done}} / {{total}}",
+      "compare": "Compare",
+      "deleteFaces": "Delete faces",
+      "undo": "Undo",
+      "redo": "Redo selected tiles",
+      "save": "Save",
+      "register": "Add to library",
+      "plyTile": "PLY (tile)",
+      "plyAll": "PLY (all)",
+      "close": "Close",
+      "discard": "Discard",
+      "registered": "Copied to the library ({{count}} files)",
+      "plyWarn": "The whole model has {{faces}} faces. Export it?",
+      "noMesh": "This tile has no mesh ({{state}})",
+      "compareTile": "Tile: {{tile}}",
+      "closeCompare": "Close"
+    },
+    "op": {
+      "saving": "Saving",
+      "registering": "Preparing the library entry",
+      "exporting": "Exporting",
+      "loading": "Loading",
+      "discarding": "Discarding"
+    },
+    "opFailed": "Failed: {{reason}}",
+    "failed": "Tiled meshing failed: {{reason}}",
+    "reason": {
+      "belowThreshold": "The range does not exceed the threshold (runs as a single box)",
+      "floorUnusable": "This floor cannot be selected (no region or not tall enough)",
+      "noFloors": "No selectable floors",
+      "tooManyTiles": "Too many tiles. Use larger tiles or split the range",
+      "noTilesToRun": "No tiles to run",
+      "noPanoramas": "No panoramas to use",
+      "disk": "Not enough free disk space",
+      "memory": "Not enough PC memory",
+      "busy": "Another run is in progress",
+      "tooFewPoints": "Too few points",
+      "cloudUnreadable": "Points unreadable",
+      "tooManyPoints": "Too many points",
+      "voxelMemory": "Not enough memory for thinning",
+      "noDepth": "No depth",
+      "timeout": "Timed out",
+      "buildFailed": "Meshing failed",
+      "emptyMesh": "No faces were made",
+      "inferenceResponse": "Invalid inference response",
+      "tooLarge": "File too large",
+      "redoFailed": "Redo failed (previous generation kept)",
+      "networkRepeated": "Network failures repeated",
+      "inferenceDown": "The inference component stopped",
+      "workWrite": "Cannot write the partial result",
+      "datasetMissing": "A dataset is missing",
+      "cloudVersion": "The point cloud version changed",
+      "inferenceUnavailable": "The inference component is unavailable"
+    },
+    "confirmDiscard": {
+      "title": "Discard the partial result",
+      "body": "Discards the partial tiled result. This cannot be undone.",
+      "discard": "Discard"
+    },
+    "defaultName": "Tiled mesh {{date}}",
+    "listTiles": "tiled, {{count}} tiles"
   }
 }

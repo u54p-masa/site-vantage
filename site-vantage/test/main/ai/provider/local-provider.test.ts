@@ -9,8 +9,11 @@ import { signRequest, signResponse } from '../../../../src/main/ai/hmac.ts';
 import { type ClientResult, type SegmentValue, cancel, jobProgress, meshClose, meshOpen, meshPart, meshResult, readJobProgress } from '../../../../src/main/ai/inference-client.ts';
 import type { InferenceState } from '../../../../src/main/ai/inference-process.ts';
 import type { RecordRead } from '../../../../src/main/ai/inference-record.ts';
-import { type LocalProcess, LocalProvider, mapState, meshKinds, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
-import { type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type ProviderState, InputError } from '../../../../src/main/ai/provider/inference-provider.ts';
+import { LOCAL_LIMITS, type LocalProcess, LocalProvider, MESH_LOD_TIMEOUT_MS, mapState, meshKinds, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
+import { parseProbeOutput } from '../../../../src/main/ai/ai-judge.ts';
+import { type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type ProviderState, type RequestKind, InputError, checkInputOpen, checkRequest, laneOf } from '../../../../src/main/ai/provider/inference-provider.ts';
+
+const laneOfKind = (kind: RequestKind) => laneOf({ kind });
 import { useTmp } from '../../helpers.ts';
 import { GB, manifestValue, probeValue, recordValue } from '../install-fixtures.ts';
 import { type Harness, clientFail, healthValue, makeHarness, never, ok } from '../process-fakes.ts';
@@ -273,7 +276,7 @@ describe('local-provider.ts', () => {
         const caps = await lp.capabilities(tier);
         const j = judge({ record: read, manifest, probe: { kind: 'ok', result: c.probe }, tier });
         expect(caps, `${name} ${tier}`).toMatchObject({ available: j.judgement === 'usable', reasons: j.reasons, tiers: j.tiers, autoTier: j.autoTier, tier: j.tier, tierFallback: j.tierFallback, notices: j.judgement === 'usable' ? j.notices : [] });
-        expect(caps.limits).toEqual({ faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, meshBuild: null });
+        expect(caps.limits).toEqual({ faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, meshBuild: null, meshLod: null });
         expect(caps.languages).toEqual({ word: ['en'], sentence: ['*'], translateFrom: ['*'] });
         if (name === 'a') {
           expect(caps.available).toBe(true);
@@ -664,7 +667,7 @@ describe('local-provider.ts のメッシュ化', () => {
     const caps: Record<string, Awaited<ReturnType<LocalProvider['capabilities']>>> = {};
     for (const [name, c] of Object.entries(cases)) {
       const read: RecordRead = { state: 'ok', record: c.record };
-      const lp = new LocalProvider({ process: new FakeProcess(), probe: async () => ({ kind: 'ok', result: c.probe }), record: () => read, manifest: () => c.manifest });
+      const lp = new LocalProvider({ process: new FakeProcess(), probe: async () => ({ kind: 'ok', result: c.probe }), record: () => read, manifest: () => c.manifest, cpuCount: () => 2 });
       caps[name] = await lp.capabilities('auto');
       if (name === 'd') expect(lp.state(), 'cpu の形は unavailable にしない').toEqual({ state: 'stopped' });
     }
@@ -675,7 +678,7 @@ describe('local-provider.ts のメッシュ化', () => {
     expect(caps['d']!.available).toBe(false);
     expect(caps['d']!.reasons).toEqual(['cpuOnly']);
     for (const n of ['a', 'd']) {
-      expect(caps[n]!.limits.meshBuild, n).toEqual({ inputBytesMax: 4 * 1024 ** 3, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 1 });
+      expect(caps[n]!.limits.meshBuild, n).toEqual({ inputBytesMax: 4 * 1024 ** 3, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 2 });
       expect(caps[n]!.limits.workFreeBytes, n).toBe(9_000_000_000);
     }
     for (const n of ['b', 'c']) expect(caps[n]!.limits.meshBuild, n).toBeNull();
@@ -683,7 +686,7 @@ describe('local-provider.ts のメッシュ化', () => {
     expect(caps['d']!.variant).toBe('cpu');
     expect(caps['d']!.depthReason).toBe('noGpu');
     expect(caps['a']!.depthReason).toBeNull();
-    expect(caps['a']!.lanes).toEqual({ gpu: 1, cpu: 1 });
+    expect(caps['a']!.lanes).toEqual({ gpu: 1, cpu: 2 });
     // panoDepth を入れない理由: 重みが無い・空き VRAM が閾値より少ない。
     const kinds = (probe: ReturnType<typeof probeValue>) => {
       const read: RecordRead = { state: 'ok', record: recordValue() };
@@ -799,5 +802,172 @@ describe('local-provider.ts のメッシュ化の HTTP(inference-client.ts の�
     } finally {
       await fake.close();
     }
+  });
+
+  it('UT-2510 meshLod の本文は mesh-lod-open・mesh-lod-part・mesh-lod-close で HMAC が付き、結果は GET /v1/mesh-lod-result/<requestId>/<seq>', async () => {
+    vi.useRealTimers();
+    const fake = await server((s, res) => {
+      if (s.url === '/v1/mesh-lod-open') send(s, res, 200, JSON.stringify({ requestId: 9 }));
+      else if (s.url === '/v1/mesh-lod-part') send(s, res, 200, JSON.stringify({ received: 0 }));
+      else if (s.url === '/v1/mesh-lod-close') send(s, res, 200, JSON.stringify({ started: true }));
+      else send(s, res, 200, Buffer.from([1, 2]), 'application/octet-stream');
+    });
+    try {
+      const c = { port: fake.port, key: KEY, offsetMs: 0 };
+      expect(await meshOpen(c, { requestId: 9, kind: 'meshLod', header: { a: 1 }, totalBytes: 3 })).toEqual({ ok: true, value: { requestId: 9 } });
+      expect(await meshPart(c, 9, 0, new Uint8Array([1, 2, 3]), {}, 'meshLod')).toEqual({ ok: true, value: { received: 0 } });
+      expect(await meshClose(c, { requestId: 9, parts: 1, totalBytes: 3, sha256: SHA }, {}, 'meshLod')).toEqual({ ok: true, value: { started: true } });
+      expect(await meshResult(c, 9, 0, {}, 'meshLod')).toEqual({ ok: true, value: new Uint8Array([1, 2]) });
+      expect(fake.seen.map((s) => [s.method, s.url])).toEqual([['POST', '/v1/mesh-lod-open'], ['POST', '/v1/mesh-lod-part'], ['POST', '/v1/mesh-lod-close'], ['GET', '/v1/mesh-lod-result/9/0']]);
+      expect(JSON.parse(fake.seen[0]!.body.toString())).toEqual({ requestId: 9, kind: 'meshLod', header: { a: 1 }, totalBytes: 3 });
+      expect(JSON.parse(fake.seen[2]!.body.toString())).toEqual({ requestId: 9, parts: 1, totalBytes: 3, sha256: SHA });
+      for (const s of fake.seen) {
+        const expected = signRequest(KEY, { method: s.method, path: s.url, host: `127.0.0.1:${fake.port}`, time: String(s.headers['x-sv-time']), nonce: String(s.headers['x-sv-nonce']), body: s.body.byteLength === 0 ? null : s.body });
+        expect(s.headers['x-sv-signature'], s.url).toBe(expected);
+      }
+    } finally {
+      await fake.close();
+    }
+  });
+});
+
+describe('local-provider.ts のタイル化メッシュの meshLod(詳細設計 §19.3.3・§19.7.4)', () => {
+  const open3d = '0.19.0';
+  const LOD = { inputBytesMax: 4 * 1024 ** 3, facesMax: 20_000_000 };
+  const lodHeader = { version: 1 as const, box: { center: [0, 0, 0] as const, half: [5, 5, 1.5] as const }, lod: { ratios: [0.25, 0.0625] }, threads: 2, blobs: [{ name: 'vertices', offset: 0, length: 36 }, { name: 'colors', offset: 36, length: 12 }, { name: 'faces', offset: 48, length: 12 }] };
+  const lodReq = (requestId: string): InputOpenRequest => ({ requestId, kind: 'meshLod', header: lodHeader, totalBytes: 60 });
+
+  async function capsOf(probe: ReturnType<typeof probeValue>, cpuCount = 8) {
+    const read: RecordRead = { state: 'ok', record: recordValue() };
+    const lp = new LocalProvider({ process: new FakeProcess(), probe: async () => ({ kind: 'ok', result: probe }), record: () => read, manifest: () => manifestValue({ open3d }), cpuCount: () => cpuCount });
+    return lp.capabilities('auto');
+  }
+
+  it('UT-2509 meshLod は cpu の通り道の種類で、能力が満たすときだけ requestKinds と ProviderLimits.meshLod に入る', async () => {
+    // a.
+    expect(laneOfKind('meshLod')).toBe('cpu');
+    // b. 判定のメッシュ化を満たし meshLod を受ける版。
+    const b = await capsOf(probeValue({ open3d, depthWeights: true, meshLod: LOD }));
+    expect(b.requestKinds).toContain('meshLod');
+    expect(b.limits.meshLod).toEqual(LOD);
+    // 受ける版は cpu の同時の数を論理コアの数にする。
+    expect(b.limits.meshBuild?.concurrentMax).toBe(8);
+    expect(b.lanes).toEqual({ gpu: 1, cpu: 8 });
+    // c. meshLod を受けない版(調べが meshLod を返さない)。d. 答えの meshLod が null。
+    for (const probe of [probeValue({ open3d, depthWeights: true }), probeValue({ open3d, depthWeights: true, meshLod: null })]) {
+      const c = await capsOf(probe);
+      expect(c.requestKinds).not.toContain('meshLod');
+      expect(c.limits.meshLod).toBeNull();
+      // cpu の同時の数は meshLod の有無に依らず論理コアの数(§19.7.4)。
+      expect(c.limits.meshBuild?.concurrentMax).toBe(8);
+    }
+    // 調べの答えの上限が §19.9 の値より大きければ §19.9 の値で抑える。
+    const big = await capsOf(probeValue({ open3d, depthWeights: true, meshLod: { inputBytesMax: 8 * 1024 ** 3, facesMax: 40_000_000 } }));
+    expect(big.limits.meshLod).toEqual(LOD);
+    // 判定のメッシュ化を満たさない(Open3D の版が違う)なら meshLod も入れない。
+    const e = await capsOf(probeValue({ open3d: '0.18.0', meshLod: LOD }));
+    expect(e.requestKinds).not.toContain('meshLod');
+    expect(e.limits.meshLod).toBeNull();
+    // 調べの答えの meshLod の形(正の安全な整数の上限)。
+    expect(parseProbeOutput(JSON.stringify({ ...probeValue(), meshLod: { inputBytesMax: 0, facesMax: 1 } }))).toBeNull();
+    expect(parseProbeOutput(JSON.stringify({ ...probeValue(), meshLod: LOD }))?.meshLod).toEqual(LOD);
+  });
+
+  it('UT-2510 meshLod は mesh-lod-open・part・close で送り、close の後 10 分で timeout', async () => {
+    // a. 9 分 59 秒で結果。
+    {
+      const { h, p } = onHarness();
+      const opened = p.openInput(lodReq('l1'));
+      await boot();
+      expect(await opened).toEqual({ jobId: 'l1' });
+      const open = callsOf(h, 'meshOpen')[0] as { requestId: number; kind: string };
+      expect(open).toEqual({ requestId: open.requestId, kind: 'meshLod', header: lodHeader, totalBytes: 60 });
+      expect(Number.isSafeInteger(open.requestId) && open.requestId > 0).toBe(true);
+      await p.sendInputPart('l1', 0, new Uint8Array(60));
+      expect(callsOf(h, 'meshPart')).toEqual([{ requestId: open.requestId, seq: 0, bytes: new Uint8Array(60), kind: 'meshLod' }]);
+      let done = false;
+      h.script.jobProgress = async () => (done ? ok({ state: 'done' as const, result: { parts: 1, totalBytes: 8, sha256: SHA } }) : ok({ state: 'running' as const, stage: 'lod' }));
+      await p.closeInput('l1', { parts: 1, totalBytes: 60, sha256: SHA });
+      expect(callsOf(h, 'meshClose')).toEqual([{ requestId: open.requestId, parts: 1, totalBytes: 60, sha256: SHA, kind: 'meshLod' }]);
+      await tick(599_000 - 1_000);
+      done = true;
+      await tick(1_000);
+      expect(await p.result('l1')).toEqual({ ok: true, kind: 'meshLod', value: { parts: 1, totalBytes: 8, sha256: SHA } });
+      expect(await p.resultPart('l1', 0)).toEqual(new Uint8Array([0]));
+      expect(callsOf(h, 'meshResult')).toEqual([{ requestId: open.requestId, seq: 0, kind: 'meshLod' }]);
+      expect(callsOf(h, 'cancel')).toEqual([]);
+    }
+    // b. 10 分経っても done が来ない。
+    {
+      const { h, p } = onHarness();
+      const opened = p.openInput(lodReq('l2'));
+      await boot();
+      await opened;
+      h.script.jobProgress = async () => ok({ state: 'running' as const });
+      await p.closeInput('l2', { parts: 0, totalBytes: 0, sha256: SHA });
+      const id = (callsOf(h, 'meshOpen')[0] as { requestId: number }).requestId;
+      await tick(MESH_LOD_TIMEOUT_MS - 1);
+      expect(await p.status('l2')).toMatchObject({ state: 'running' });
+      await tick(1);
+      expect(await p.result('l2')).toEqual({ ok: false, failure: 'unavailable', reason: 'timeout' });
+      await tick(0);
+      expect(callsOf(h, 'cancel')).toEqual([id]);
+    }
+    // c. submit で meshLod を送る(型の外から)は checkRequest で requestKind。
+    expect(checkRequest({ requestKinds: ['meshLod'], methods: [], limits: { ...LOCAL_LIMITS, meshLod: LOD } }, { kind: 'meshLod' })).toBe('requestKind');
+    // openInput の確かめ: 面の数・入力の大きさの上限。
+    const caps = { requestKinds: ['meshLod'] as const, limits: { ...LOCAL_LIMITS, meshLod: { inputBytesMax: 60, facesMax: 1 } } };
+    expect(checkInputOpen(caps, lodReq('x'))).toBeNull();
+    expect(checkInputOpen({ ...caps, limits: { ...caps.limits, meshLod: { inputBytesMax: 59, facesMax: 1 } } }, lodReq('x'))).toBe('meshInput');
+    expect(checkInputOpen({ ...caps, limits: { ...caps.limits, meshLod: { inputBytesMax: 60, facesMax: 0 } } }, lodReq('x'))).toBe('meshInput');
+    expect(checkInputOpen({ ...caps, limits: { ...caps.limits, meshLod: null } }, lodReq('x'))).toBe('requestKind');
+    expect(checkInputOpen({ ...caps, requestKinds: [] }, lodReq('x'))).toBe('requestKind');
+  });
+
+  it('UT-2511 LocalProvider の cpu の待ち行列は meshBuild と meshLod を合わせて concurrentMax まで同時に送る', async () => {
+    const fp = new FakeProcess();
+    fp.go('idle');
+    const read: RecordRead = { state: 'ok', record: recordValue() };
+    const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'ok', result: probeValue({ open3d, depthWeights: true, meshLod: LOD }) }), record: () => read, manifest: () => manifestValue({ open3d }), cpuCount: () => 3 });
+    // 止まっている間に能力を問い合わせて concurrentMax 3 にしてから動かす。
+    fp.go('stopped');
+    expect((await lp.capabilities('auto')).limits.meshBuild?.concurrentMax).toBe(3);
+    fp.go('idle');
+    const closes: { id: number; kind: string | undefined }[] = [];
+    const parts: { id: number; seq: number }[] = [];
+    fp.meshClose = async (b, kind) => (closes.push({ id: b.requestId, kind }), ok({ started: true as const }));
+    fp.meshPart = async (id, seq) => (parts.push({ id, seq }), ok({ received: seq }));
+    const ids = new Map<string, number>();
+    fp.meshOpen = async (b) => ok({ requestId: b.requestId });
+    let doneId = -1;
+    fp.jobProgress = async (id) => (id === doneId ? ok({ state: 'done' as const, result: { parts: 1, totalBytes: 1, sha256: SHA } }) : never());
+    const sent: string[] = [];
+    fp.panoDepth = () => (sent.push('panoDepth'), never());
+    // a. meshBuild 3 つと meshLod 1 つを続けて閉じる。
+    const names = ['b1', 'b2', 'b3', 'l4'];
+    const closing: Promise<void>[] = [];
+    for (const n of names) {
+      await lp.openInput(n.startsWith('l') ? lodReq(n) : openReq(n));
+      await lp.sendInputPart(n, 0, new Uint8Array(4));
+      closing.push(lp.closeInput(n, { parts: 1, totalBytes: 4, sha256: SHA }));
+      await tick(0);
+    }
+    await tick(0);
+    expect(closes).toHaveLength(3);
+    expect(await lp.status('l4')).toMatchObject({ state: 'queued' });
+    // 別の要求 ID の入力が混ざらない(塊はそれぞれのジョブの番号で 1 つずつ)。
+    expect(new Set(parts.map((x) => x.id)).size).toBe(4);
+    // b. その間の panoDepth は gpu の通り道で送る。
+    await lp.submit({ requestId: 'g1', kind: 'panoDepth', tier: 2, payload: { rgb: new Uint8Array(2048 * 1024 * 3), width: 2048, height: 1024 } });
+    await tick(0);
+    expect(sent).toEqual(['panoDepth']);
+    // c. 1 つが済むと 4 つ目を送る。
+    doneId = closes[0]!.id;
+    for (const [k, v] of [...lp['jobs'].entries()]) ids.set(k, v.httpId);
+    await tick(1_000);
+    await tick(0);
+    expect(closes).toHaveLength(4);
+    expect(closes[3]).toEqual({ id: ids.get('l4'), kind: 'meshLod' });
+    await Promise.all(closing);
   });
 });

@@ -337,11 +337,14 @@ export interface MeshProgress {
 }
 
 export interface MeshCompareRequest {
+  /** 実行 ID。タイル化メッシュでは作業 ID(tile と組で指す。詳細設計 §19.1.5)。 */
   readonly runId: string;
   readonly imageId: number;
   /** 6 枚の描画の面(各 1,008 × 1,008 × 3 の RGB)。 */
   readonly faces: readonly Uint8Array[];
   readonly requestId: string;
+  /** タイル化メッシュのタイルの名前(あれば runId は作業 ID)。 */
+  readonly tile?: string;
 }
 
 /** 指摘の 1 項目。box は面の 0〜1000 の 4 つの整数 [x0, y0, x1, y1]。 */
@@ -416,6 +419,10 @@ export interface MeshListItem {
   readonly faces: number;
   readonly savedAt: string;
   readonly readable: boolean;
+  /** 記録の種類(format が sv-mesh は mesh、sv-mesh-tiled は meshTiled。詳細設計 §19.1.5)。format が分からない記録は持たない。 */
+  readonly kind?: 'mesh' | 'meshTiled';
+  /** タイル化の記録のタイルの数。 */
+  readonly tiles?: number;
 }
 
 export interface MeshLoaded {
@@ -459,7 +466,8 @@ export interface MeshBridge {
   meshBuild(request: MeshBuildRequest): Promise<Result<MeshBuilt>>;
   meshComparePano(request: MeshCompareRequest): Promise<Result<MeshCompared>>;
   meshCancel(runId: string): Promise<Result<void>>;
-  meshPanoImage(workId: string, imageId: number): Promise<Result<Uint8Array>>;
+  /** tile はタイル化メッシュの作業のタイルの名前(詳細設計 §19.1.5)。 */
+  meshPanoImage(workId: string, imageId: number, tile?: string): Promise<Result<Uint8Array>>;
   meshList(handle: number): Promise<Result<{ items: MeshListItem[] }>>;
   meshLoad(handle: number, resultId: string): Promise<Result<MeshLoaded>>;
   meshSave(request: MeshSaveRequest): Promise<Result<MeshSaved>>;
@@ -577,13 +585,22 @@ export function parseMeshBuild(v: unknown): MeshBuildRequest | null {
 
 const FACE_BYTES = MESH_FACE_SIZE * MESH_FACE_SIZE * 3;
 
+/** タイルの名前の形(大文字の列と 1 以上の行。shared/tile-grid.ts の parseTileName と同じ)。 */
+const TILE_NAME_RE = /^[A-Z]{1,4}[1-9][0-9]{0,5}$/;
+
 export function parseMeshCompare(v: unknown): MeshCompareRequest | null {
-  if (!isRecord(v) || !hasExactKeys(v, ['runId', 'imageId', 'faces', 'requestId'])) return null;
+  if (!isRecord(v)) return null;
+  const withTile = Object.hasOwn(v, 'tile');
+  if (!hasExactKeys(v, withTile ? ['runId', 'imageId', 'faces', 'requestId', 'tile'] : ['runId', 'imageId', 'faces', 'requestId'])) return null;
   const { runId, imageId, faces, requestId } = v;
   if (!isMeshUuid(runId) || !isMeshImageId(imageId) || !isMeshUuid(requestId)) return null;
   if (!Array.isArray(faces) || faces.length !== MESH_FACE_COUNT || !faces.every((f) => f instanceof Uint8Array && f.byteLength === FACE_BYTES)) return null;
-  return { runId, imageId, faces: [...(faces as Uint8Array[])], requestId };
+  if (withTile && (typeof v['tile'] !== 'string' || !TILE_NAME_RE.test(v['tile']))) return null;
+  return { runId, imageId, faces: [...(faces as Uint8Array[])], requestId, ...(withTile ? { tile: v['tile'] as string } : {}) };
 }
+
+/** mesh:pano-image のタイルの名前(省けば §16 の作業)。 */
+export const isMeshTileName = (v: unknown): v is string => typeof v === 'string' && TILE_NAME_RE.test(v);
 
 export function parseMeshSave(v: unknown): MeshSaveRequest | null {
   if (!isRecord(v) || !hasExactKeys(v, ['handle', 'workId', 'name', 'deleted', 'pointed', 'overwrite'])) return null;

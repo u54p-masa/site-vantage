@@ -253,6 +253,38 @@ export interface MeshRendererProbe {
   meshLayer(): MeshLayerProbe | null;
 }
 
+// ---- タイル化メッシュの口(詳細設計 §19.1.5)。meshRun と同じく、メインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_MESH_TILED_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshTiledRun?.() ?? null';
+export const RENDERER_MESH_TILED_LAYER_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshTiledLayer?.() ?? null';
+
+/** タイル化メッシュの実行の状態(実行の無いときも state idle・数 0 で返す)。 */
+export interface MeshTiledRunProbe {
+  /** 実行の状態(idle・planning・running・cancelling・paused・done)。 */
+  readonly state: string;
+  /** 目録のタイルの状態ごとの数。 */
+  readonly counts: { readonly wait: number; readonly done: number; readonly failed: number; readonly skipped: number };
+  /** 今の N(実行が無ければ null)。 */
+  readonly n: number | null;
+  /** 実行中(準備・面張りの待ち・面張り・仕上げ)のタイルの名前(蛇行の順)。 */
+  readonly running: readonly string[];
+}
+
+/** タイル化したモデルの層(層が無ければ口は null を返す)。level は描いている段(描かなければ null)。 */
+export interface MeshTiledLayerProbe {
+  readonly tiles: readonly { readonly name: string; readonly level: 0 | 1 | 2 | null; readonly faces: number }[];
+  /** 描いている面の数の合計。 */
+  readonly faces: number;
+  /** GPU に載せた量(頂点 × 28 + 面 × 12 バイト)。 */
+  readonly gpuBytes: number;
+}
+
+/** renderer のタイル化メッシュの口。 */
+export interface MeshTiledRendererProbe {
+  meshTiledRun(): MeshTiledRunProbe | null;
+  meshTiledLayer(): MeshTiledLayerProbe | null;
+}
+
 /** メインの ai() の値(詳細設計 §15.11)。鍵は持たない。ポートと pid は外からの拒否と強制終了の試験のために返す。 */
 export interface AiProbe {
   /** 推論の口の種類。 */
@@ -273,7 +305,7 @@ export interface AiProbe {
 }
 
 /** 3D モデルの口と AI の口は、その部品を配線したときだけ足す。 */
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<MeshRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */
@@ -494,4 +526,40 @@ export function parseMeshLayerProbe(value: unknown): MeshLayerProbe | null {
   const keys = ['far', 'filled', 'suspect', 'pointed'];
   if (!hasOnlyKeys(k, keys) || !keys.every((x) => isCount(k[x]))) return null;
   return { faces: v['faces'], marks: { far: k['far'] as number, filled: k['filled'] as number, suspect: k['suspect'] as number, pointed: k['pointed'] as number } };
+}
+
+const TILE_NAME = /^[A-Z]{1,4}[1-9][0-9]{0,5}$/;
+
+/** meshTiledRun の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshTiledRunProbe(value: unknown): MeshTiledRunProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['state', 'counts', 'n', 'running']) || typeof v['state'] !== 'string' || v['state'].length > 32) return null;
+  const c = v['counts'];
+  if (typeof c !== 'object' || c === null || Array.isArray(c)) return null;
+  const k = c as Record<string, unknown>;
+  const keys = ['wait', 'done', 'failed', 'skipped'];
+  if (!hasOnlyKeys(k, keys) || !keys.every((x) => isCount(k[x]))) return null;
+  if (!(v['n'] === null || (isCount(v['n']) && (v['n'] as number) >= 1))) return null;
+  const running = v['running'];
+  if (!Array.isArray(running) || !running.every((r) => typeof r === 'string' && TILE_NAME.test(r))) return null;
+  return { state: v['state'], counts: { wait: k['wait'] as number, done: k['done'] as number, failed: k['failed'] as number, skipped: k['skipped'] as number }, n: v['n'] as number | null, running: [...(running as string[])] };
+}
+
+/** meshTiledLayer の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshTiledLayerProbe(value: unknown): MeshTiledLayerProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['tiles', 'faces', 'gpuBytes']) || !isCount(v['faces']) || !isCount(v['gpuBytes'])) return null;
+  const tiles = v['tiles'];
+  if (!Array.isArray(tiles)) return null;
+  const out: MeshTiledLayerProbe['tiles'][number][] = [];
+  for (const t of tiles) {
+    if (typeof t !== 'object' || t === null || Array.isArray(t)) return null;
+    const o = t as Record<string, unknown>;
+    if (!hasOnlyKeys(o, ['name', 'level', 'faces']) || typeof o['name'] !== 'string' || !TILE_NAME.test(o['name']) || !isCount(o['faces'])) return null;
+    if (!(o['level'] === null || o['level'] === 0 || o['level'] === 1 || o['level'] === 2)) return null;
+    out.push({ name: o['name'], level: o['level'] as 0 | 1 | 2 | null, faces: o['faces'] });
+  }
+  return { tiles: out, faces: v['faces'], gpuBytes: v['gpuBytes'] };
 }

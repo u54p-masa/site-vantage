@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+import numpy as np
 import pytest
 
 import mesh_inputs
@@ -30,14 +31,16 @@ class Runner:
     def __init__(self, outcome: str = "done", *, block: bool = False, body: bytes = b"r" * 10) -> None:
         self.outcome = outcome
         self.calls: list[Path] = []
+        self.seen: list[tuple[str, int, str]] = []
         self.gate = threading.Event()
         if not block:
             self.gate.set()
         self.body = body
 
     def __call__(self, job_dir: Path, threads: int, token: Any,
-                 on_progress: Callable[[str, float, int | None], None]) -> ChildReport:
+                 on_progress: Callable[[str, float, int | None], None], mode: str) -> ChildReport:
         self.calls.append(job_dir)
+        self.seen.append((job_dir.name, threads, mode))
         on_progress("normals", 0.5, None)
         while not self.gate.wait(0.02):
             if token.cancelled:
@@ -274,3 +277,198 @@ def test_ut_w1170_state_branches(tmp_path: Path) -> None:
         jobs.open(3, "meshBuild", {"bad": 1}, len(data))
     with pytest.raises(JobError):
         jobs.open(3, "meshBuild", h, len(data) + 1)
+
+
+# ---- タイル化メッシュの meshLod と同時の数(詳細設計 §19.7.3・§19.7.4) ----
+
+def _lod_payload(cells: int = 16) -> tuple[dict, bytes, np.ndarray]:
+    from mesh_shapes import square
+
+    fine = square((0.0, 0.0, 0.0), 2, 0.9, cells)
+    colors = np.random.default_rng(5).integers(0, 256, (len(fine.vertices), 3)).astype(np.uint8)
+    h = mesh_inputs.lod_header(len(fine.vertices), fine.face_count, threads=3)
+    return h, mesh_inputs.lod_body(fine.vertices, colors, fine.faces), colors
+
+
+class InProcessChild:
+    """子の代わりに、子の本体(build.main)を同じプロセスで動かす。起動の引数(child_command)と呼ばれた段の関数を控える。"""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from sv_inference.mesh import stages
+
+        self.commands: list[list[str]] = []
+        self.stages: list[str] = []
+        for name in stages.__all__:
+            real = getattr(stages, name)
+
+            def wrapped(*args: Any, _name: str = name, _real: Any = real, **kwargs: Any) -> Any:
+                self.stages.append(_name)
+                return _real(*args, **kwargs)
+
+            monkeypatch.setattr(stages, name, wrapped)
+
+    def __call__(self, job_dir: Path, threads: int, token: Any, on_progress: Any, mode: str) -> ChildReport:
+        import io
+
+        from sv_inference.mesh import build
+        from sv_inference.mesh.child import child_command
+
+        self.commands.append(child_command(job_dir, threads, mode))  # type: ignore[arg-type]
+        code = build.main(job_dir, threads, io.StringIO(""), io.StringIO(), mode)
+        return ChildReport("done" if code == 0 else "modelFailed", 0, code)
+
+
+def test_ut_2569_mesh_lod_job(harness_factory: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """UT-2569 /v1/mesh-lod-* は種類 meshLod のジョブへ振り分け、mesh-child --mode lod が decimate_lod だけを呼んで
+    結果の枠を書く。"""
+    from sv_inference import frames, protocol
+    from sv_inference.mesh import result as result_frame
+
+    child = InProcessChild(monkeypatch)
+    table, lanes = ProgressTable(), Lanes()
+    jobs = InputJobs(tmp_path, lanes, table, runner=child, free_bytes=lambda p: 10**15)
+    jobs.clear()
+    h = harness_factory(None, lanes=lanes, progress=table, jobs=jobs)
+    head, data, colors = _lod_payload()
+    res = h.send("POST", "/v1/mesh-lod-open", protocol.json_bytes(
+        {"requestId": 9, "kind": "meshLod", "header": head, "totalBytes": len(data)}))[0]
+    assert res.status == 200 and res.json() == {"requestId": 9}
+    assert (tmp_path / "jobs" / "9" / "header.json").is_file()
+    half = len(data) // 2
+    for seq, part in enumerate((data[:half], data[half:])):
+        res = h.send("POST", "/v1/mesh-lod-part", frames.build({"requestId": 9, "seq": seq}, [part]),
+                     content_type=frames.CONTENT_TYPE)[0]
+        assert res.json() == {"received": seq}
+    res = h.send("POST", "/v1/mesh-lod-close", protocol.json_bytes(
+        {"requestId": 9, "parts": 2, "totalBytes": len(data), "sha256": mesh_inputs.sha(data)}))[0]
+    assert res.json() == {"started": True}
+    _wait(lambda: table.answer(9)["state"] == "done", 120)
+    assert child.commands[0][-2:] == ["--mode", "lod"] and child.commands[0][child.commands[0].index("--job") + 1] \
+        == str(tmp_path / "jobs" / "9")
+    assert child.stages == ["decimate_lod"]
+    parts = table.answer(9)["result"]["parts"]
+    body = b"".join(h.send("GET", f"/v1/mesh-lod-result/9/{k}")[0].body for k in range(parts))
+    header, arrays = result_frame.parse(body)
+    assert set(header) == {"status", "counts", "libs", "blobs"} and header["status"] == "ok"
+    assert set(header["counts"]) == {"l1", "l2", "lod"} and header["libs"]["open3d"]
+    fine_vertices = np.frombuffer(data[:head["blobs"][0]["length"]], dtype="<f4").reshape(-1, 3).astype(np.float64)
+    from scipy.spatial import cKDTree
+
+    tree = cKDTree(fine_vertices)
+    for k in (1, 2):  # 結果の頂点は float32 なので、最も近い距離の 1e-5 m 以内の同点のどれかの色であればよい
+        dist, near = tree.query(arrays[f"l{k}-vertices"].astype(np.float64), k=4)
+        tie = dist <= dist[:, :1] + 1e-5
+        same = (colors[near] == arrays[f"l{k}-colors"][:, None, :]).all(axis=2)
+        assert (same & tie).any(axis=1).all()
+    # 口が種類を固定する: mesh-open の kind meshLod・mesh-lod-open の kind meshBuild・違う種類のジョブの塊と結果は 400
+    for path, kind in (("/v1/mesh-open", "meshLod"), ("/v1/mesh-lod-open", "meshBuild")):
+        assert h.send("POST", path, protocol.json_bytes(
+            {"requestId": 10, "kind": kind, "header": head, "totalBytes": len(data)}))[0].status == 400
+    assert h.send("GET", "/v1/mesh-result/9/0")[0].status == 400
+    assert h.send("POST", "/v1/mesh-part", frames.build({"requestId": 9, "seq": 0}, [b"x"]),
+                  content_type=frames.CONTENT_TYPE)[0].status == 400
+
+
+def test_ut_2569_real_child(tmp_path: Path) -> None:
+    """UT-2569 の子の起動: run_child(mode lod)が実際の mesh-child --mode lod を起動して結果を書く。"""
+    from sv_inference.mesh import result as result_frame
+    from sv_inference.mesh.child import run_child
+    from sv_inference.progress import CancelToken
+
+    head, data, _ = _lod_payload(8)
+    job = mesh_inputs.write_job(tmp_path / "job", head, data)
+    stages_seen: list[str] = []
+    report = run_child(job, 2, CancelToken(0), lambda s, r, d: stages_seen.append(s), mode="lod")
+    assert report.outcome == "done" and set(stages_seen) == {"lod"}
+    header, _ = result_frame.parse((job / "result.svf").read_bytes())
+    assert set(header["counts"]) == {"l1", "l2", "lod"}
+
+
+def test_ut_2570_lanes(tmp_path: Path) -> None:
+    """UT-2570 子の同時の数は cpu の席で meshBuild と meshLod を合わせて concurrentMax までで、超えた分は queued、
+    OMP_NUM_THREADS は見出しのスレッドの数。"""
+    runner = Runner(block=True)
+    jobs, table, lanes = _jobs(tmp_path, runner, lanes=Lanes(cpu_max=2))
+    build_head = mesh_inputs.header(10, threads=3)
+    build_data = mesh_inputs.body(build_head)
+    for rid in (1, 2):
+        _upload(jobs, rid, build_head, build_data)
+        jobs.close(rid, 3, len(build_data), mesh_inputs.sha(build_data))
+    lod_head, lod_data, _ = _lod_payload()
+    jobs.open(3, "meshLod", lod_head, len(lod_data))
+    jobs.part(3, 0, lod_data)
+    jobs.close(3, 1, len(lod_data), mesh_inputs.sha(lod_data))
+    _wait(lambda: len(runner.calls) == 2)
+    assert lanes.held("cpu") == 2 and table.answer(3)["state"] == "queued"
+    assert lanes.try_acquire("gpu", 900)  # b: pano-depth は cpu の席に関わらず gpu の通り道で動く
+    lanes.release("gpu", 900)
+    runner.gate.set()
+    _wait(lambda: table.answer(3)["state"] == "done")
+    assert sorted(runner.seen) == [("1", 3, "build"), ("2", 3, "build"), ("3", 3, "lod")]
+    from sv_inference.mesh.child import run_child
+    from sv_inference.progress import CancelToken
+
+    out = tmp_path / "env.json"  # 子の環境の OMP_NUM_THREADS(偽の子で読む)
+    import json
+    import sys
+
+    fake = Path(__file__).parent / "fakes" / "child.py"
+    run_child(tmp_path, 3, CancelToken(0), lambda *_: None, command=[sys.executable, str(fake), "env", str(out)],
+              mode="lod")
+    assert json.loads(out.read_text())["env"]["OMP_NUM_THREADS"] == "3"
+
+
+def test_ut_w1361_job_branches(tmp_path: Path) -> None:
+    """UT-W1361 input_job.py の meshLod と同時の数の分岐(queued の間の取り消し・子の異常終了・時間切れ・面の番号)。"""
+    clock = Clock()
+    runner = Runner(block=True)
+    jobs, table, lanes = _jobs(tmp_path, runner, lanes=Lanes(cpu_max=1), clock=clock)
+    lod_head, lod_data, _ = _lod_payload()
+    h, data = _payload()
+    _upload(jobs, 1, h, data)
+    jobs.close(1, 3, len(data), mesh_inputs.sha(data))
+    _wait(lambda: len(runner.calls) == 1)
+    jobs.open(2, "meshLod", lod_head, len(lod_data))
+    jobs.part(2, 0, lod_data)
+    jobs.close(2, 1, len(lod_data), mesh_inputs.sha(lod_data))
+    assert table.answer(2)["state"] == "queued"
+    table.cancel(2)  # queued の間の取り消し
+    assert table.answer(2)["state"] == "cancelled" and not (tmp_path / "jobs" / "2").exists()
+    jobs.open(3, "meshLod", lod_head, len(lod_data))
+    jobs.part(3, 0, lod_data)
+    jobs.close(3, 1, len(lod_data), mesh_inputs.sha(lod_data))
+    runner.outcome = "modelFailed"  # 子の異常終了でも席が戻り、queued の次が動く
+    runner.gate.set()
+    _wait(lambda: table.answer(3)["state"] == "failed")
+    assert table.answer(1)["state"] == "failed" and lanes.held("cpu") == 0
+    assert [s[2] for s in runner.seen] == ["build", "lod"]
+    bad_faces = bytearray(lod_data)  # 面の頂点の番号が頂点の数と同じ: 閉じるで 400 とし、ジョブを消す
+    nv = lod_head["blobs"][0]["length"] // 12
+    offset = lod_head["blobs"][2]["offset"]
+    bad_faces[offset:offset + 4] = np.array([nv], dtype="<u4").tobytes()
+    jobs.open(4, "meshLod", lod_head, len(bad_faces))
+    jobs.part(4, 0, bytes(bad_faces))
+    with pytest.raises(JobError) as err:
+        jobs.close(4, 1, len(bad_faces), mesh_inputs.sha(bytes(bad_faces)))
+    assert _status(err) == 400 and jobs.get(4) is None and not (tmp_path / "jobs" / "4").exists()
+    with pytest.raises(JobError):  # 種類を固定した口: 違う種類のジョブの塊・閉じる・結果
+        jobs.part(1, 0, b"x", "meshLod")
+    jobs.open(5, "meshLod", lod_head, len(lod_data))
+    with pytest.raises(JobError):
+        jobs.part(5, 0, lod_data, "meshBuild")
+    jobs.part(5, 0, lod_data, "meshLod")
+    with pytest.raises(JobError):
+        jobs.close(5, 1, len(lod_data), mesh_inputs.sha(lod_data), "meshBuild")
+    jobs.close(5, 1, len(lod_data), mesh_inputs.sha(lod_data), "meshLod")
+    _wait(lambda: table.answer(5)["state"] == "failed")
+    runner.outcome = "done"
+    jobs.open(6, "meshLod", lod_head, len(lod_data))
+    jobs.part(6, 0, lod_data)
+    jobs.close(6, 1, len(lod_data), mesh_inputs.sha(lod_data))
+    _wait(lambda: table.answer(6)["state"] == "done")
+    with pytest.raises(JobError):
+        jobs.result_part(6, 0, "meshBuild")
+    assert jobs.result_part(6, 0, "meshLod") == runner.body
+    clock.now += 600  # close の後の上限の時間切れ(受け取られない結果は済んでから 10 分で消える)
+    jobs.sweep()
+    assert jobs.get(6) is None and not (tmp_path / "jobs" / "6").exists()

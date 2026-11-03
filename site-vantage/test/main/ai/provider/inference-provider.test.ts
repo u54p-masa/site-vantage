@@ -15,7 +15,7 @@ const seg = (over: Partial<{ method: 'word' | 'sentence'; text: string; faceSize
 
 describe('inference-provider.ts', () => {
   it('UT-1628 要求の種類と失敗の種別は列挙で持ち、checkRequest は能力に無い種類・方式と上限を超える要求を拒む', () => {
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod']);
     expect([...FAILURE_KINDS]).toEqual(['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded']);
     const caps = { requestKinds: ['segment'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } };
     // a. segment の語・6 面。
@@ -69,7 +69,7 @@ describe('inference-provider.ts', () => {
     const depth = (width: number): JobRequest => ({ requestId: 'd', kind: 'panoDepth', tier: 2, payload: { rgb: new Uint8Array(width * 1024 * 3), width, height: 1024 } });
     const open = (points: number, panoramas: number, totalBytes: number): InputOpenRequest => ({ requestId: 'm', kind: 'meshBuild', header: { points: { count: points }, panoramas: Array.from({ length: panoramas }, () => ({})) }, totalBytes });
     // a. 通り道。
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod']);
     expect(laneOf({ kind: 'meshBuild' })).toBe('cpu');
     for (const kind of ['panoDepth', 'meshCompare', 'segment', 'translate'] as const) expect(laneOf({ kind }), kind).toBe('gpu');
     // b. 見出しの点の数・パノラマの数・入力の大きさの上限ちょうどと 1 超え。

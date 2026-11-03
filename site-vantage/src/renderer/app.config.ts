@@ -1,5 +1,5 @@
 // レンダラの構成。サービスは Angular に依らないクラスにして、ここで依存を渡して作る(試験でクラスを直接作るため)。
-import { effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
+import { effect, inject, Injector, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { formatDate } from './app/volume-panel.ts';
@@ -34,6 +34,8 @@ import { PlacementCatalogService } from './services/placement-catalog.service.ts
 import { UnsavedGuardService } from './services/unsaved-guard.service.ts';
 import { MeshService } from './services/mesh.service.ts';
 import { MeshRun } from './mesh/mesh-run.ts';
+import { MeshTiledService } from './services/mesh-tiled.service.ts';
+import { TiledRun } from './mesh-tiled/tiled-run.ts';
 import { DEFAULT_LABEL_LIMITS } from './ai/label-protocol.ts';
 import { FullResReader, type FullResDeps } from './volume/full-res-reader.ts';
 import { Model3dBuilder, Model3dLayerAdapter } from './app/viewport.ts';
@@ -251,6 +253,7 @@ export const appConfig: ApplicationConfig = {
         const confirm = inject(ConfirmRequests);
         const i18n = inject(I18nService);
         const instances = inject(InstanceService);
+        const injector = inject(Injector);
         type ReaderView = Parameters<MeshService['attachReader']>[0];
         const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
           new Promise((resolve) => {
@@ -293,8 +296,84 @@ export const appConfig: ApplicationConfig = {
           confirmDelete: (name) => confirm.ask({ title: i18n.t('mesh.confirm.deleteTitle'), body: i18n.t('mesh.confirm.deleteBody', { name }), confirmLabel: i18n.t('mesh.delete') }),
           defaultName: (at) => i18n.t('mesh.defaultName', { date: formatDate(at) }),
           now: () => new Date(),
+          // タイル化メッシュに結果か実行がある間は始められない(詳細設計 §19.5.1)。互いに参照するので遅れて引く。
+          tiledActive: () => injector.get(MeshTiledService).active(),
         });
         // サイトの開閉で結果を捨てて一覧を読み直す。ログイン状態を失えば取り消して捨てる(§17.4.1 の破棄)。
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.siteChanged(handle));
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
+    // タイル化メッシュ(詳細設計 §19.5)。実行は TiledRun の 1 個で、1 タイルの準備は §17 の MeshRun に任せる。
+    {
+      provide: MeshTiledService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const settings = inject(SettingsService);
+        const crop = inject(CropService);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        const instances = inject(InstanceService);
+        const dollhouse = inject(DollhouseService);
+        const mesh = inject(MeshService);
+        type ReaderView = Parameters<MeshTiledService['attachReader']>[0];
+        const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+          });
+        const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
+          loadProxy: (d, n, p, sg) => site.nodeLoader.loadProxy(d, n, p, sg),
+          readNodeBytes: (d, n, p, sg) => site.readNodeBytes(d, n, p, sg),
+          decode: (i, sg) => decoder.decode(i, sg),
+          retained: (d, n) => {
+            const positions = view?.retainedPositions(d, n) ?? null;
+            return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+          },
+          budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+          sleep,
+        });
+        const service = new MeshTiledService({
+          bridge: api,
+          status: () => status.status(),
+          settings,
+          site: { handle: () => site.openHandle(), datasets: () => site.datasets(), volumeSources: () => site.volumeSources() },
+          crop: () => crop.box(),
+          floors: () => dollhouse.floors(),
+          meshBusy: () => mesh.running() || mesh.result() !== null,
+          createRun: (view) =>
+            new TiledRun({
+              bridge: api,
+              planNodes: (sources, filter, signal) => new FullResReader(sources, filter, { ...readerDeps(view), sink: async () => true, progress: () => undefined }, signal).plan(),
+              createMeshRun: (bridge, options) =>
+                new MeshRun(
+                  {
+                    bridge,
+                    reader: readerDeps(view),
+                    retainedColors: (d, n) => view?.retainedColors(d, n) ?? null,
+                    createWorker: () => new Worker(new URL('./mesh/mesh.worker.ts', import.meta.url), { type: 'module' }),
+                    newRequestId: () => crypto.randomUUID(),
+                  },
+                  options,
+                ),
+              newRequestId: () => crypto.randomUUID(),
+              depthPointsMax: () => Math.floor(DEFAULT_LABEL_LIMITS.heldBytes / 16),
+            }),
+          confirmDiscard: () => confirm.ask({ title: i18n.t('meshTiled.confirmDiscard.title'), body: i18n.t('meshTiled.confirmDiscard.body'), confirmLabel: i18n.t('meshTiled.confirmDiscard.discard') }),
+          confirmOverwrite: (name) => confirm.ask({ title: i18n.t('mesh.confirm.overwriteTitle'), body: i18n.t('mesh.confirm.overwriteBody', { name }), confirmLabel: i18n.t('mesh.confirm.overwrite') }),
+          defaultName: (at) => i18n.t('meshTiled.defaultName', { date: formatDate(at) }),
+          now: () => new Date(),
+        });
         effect(() => {
           const handle = site.openHandle();
           untracked(() => void service.siteChanged(handle));
@@ -367,6 +446,7 @@ export const appConfig: ApplicationConfig = {
       inject(MeasureService);
       inject(AiLabelService);
       inject(MeshService);
+      inject(MeshTiledService);
       const aiStatus = inject(AiStatusService);
       // 前の起動で残った AI のラベル付けの作業の置き場を消す(アプリは同時に 1 つしか起動しない。詳細設計 §15.7.3)。待たない。
       void clearWorkFiles(() => navigator.storage.getDirectory());

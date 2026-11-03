@@ -35,7 +35,7 @@
 |---|---|---|
 | `estimate_normals(points, v, fixed=None)` | 点(L、float64)、ボクセルの大きさ、法線の決まった点の印と法線(任意) | 法線。`fixed` の点は推定の近傍に入れず、受けた法線をそのまま返す |
 | `orient_normals(points, normals, grids, fixed=None, fallback)` | 点と法線、パノラマの格子、決まった点(向けない)、どのパノラマにも写らない点の向け方(最も近いパノラマの側か、指定した点から離れる側) | 向けた法線、点ごとに写したパノラマの番号(無ければ −1) |
-| `poisson(points, normals, depth, threads)` と `trim_density(mesh, densities, percent)` | 点と法線、深さ、スレッドの数。密度と下位の割合 | メッシュと頂点ごとの密度。削った後のメッシュと削った面の数 |
+| `poisson(points, normals, depth)` と `trim_density(mesh, densities, percent)` | 点と法線、深さ。密度と下位の割合 | メッシュと頂点ごとの密度。削った後のメッシュと削った面の数 |
 | `remove_membranes(mesh, marks, grids, rays=None, rounds)` | メッシュ、面ごとの印、パノラマの格子、パノラマごとに光線を出す画素の真偽の格子(任意。無ければ見えた画素と決められない画素。§17.7.8)、回数の上限 | 削った後のメッシュ・印・各面の元の面の番号、統計 |
 | `fill_holes(mesh, points, grids, box, voxel)` | 膜を削ったメッシュ、代表の点、格子(推定と色を持つもの)、範囲、ボクセル | 補う点(位置・色・法線・元のパノラマ)、パノラマごとの使い方 |
 | `clip_to_box(mesh, box)` | メッシュ(印を除く)、箱 | 切った後のメッシュと、各面の元の面の番号 `parent` |
@@ -96,7 +96,7 @@
 #### 17.7.7. 面張りと密度(`poisson.py`)
 
 - 深さ: `depth_for(range, v)` = ⌈log₂(1.1 × 範囲の最も長い辺 ÷ v)⌉ を 9〜12 に収めた値。`shared/mesh-box.ts` の `autoDepth` と試験ベクトル `mesh-depth.json` を共有する。
-- Poisson 法: `create_from_point_cloud_poisson`(scale 1.1・linear_fit 偽・`n_threads` は見出しの数)。
+- Poisson 法: `create_from_point_cloud_poisson`(scale 1.1・linear_fit 偽・`n_threads` は 1)。Open3D 0.19 の Poisson 法は 2 スレッド以上では同じ入力でも頂点の値が呼ぶたびに変わり、密度で削る面と切り落とした後の面の数が 1〜2 ずれる(1 スレッドでは一致する)ので、見出しのスレッドの数を渡さない(機能設計 §16.3.4 の決まった結果)。
 - 密度: 割合 q が 0 なら削らない。他は密度を昇順に並べた q × 頂点の数(床)番目の値を閾値とし、閾値より小さい頂点とそれを持つ面を削る。閾値は q について減らないので、削る集合は q を上げると広がるだけである(要件 AC-432)。
 
 #### 17.7.8. 膜(`membrane.py`)
@@ -166,7 +166,7 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 
 | 関数 | 数えるもの |
 |---|---|
-| `membrane_ratio(mesh, rect)` | 重心が矩形の中(壁の面から ±2 cm)にある面の面積の和 ÷ 矩形の面積。開口と点の抜けに当てる(開口が開いたままか) |
+| `membrane_ratio(mesh, rect)` | 重心が、矩形を壁の厚みの分だけ外へ伸ばした角柱の中(壁の内の面の −2 cm から外の面の +2 cm まで。点の抜けは厚みの無い壁なので内の面の ±2 cm)にあり、開口の側面でない面の面積の和 ÷ 矩形の面積。側面は、重心が矩形の辺から 2 cm 以内で法線がその辺の軸と 45° 以内の面(開口の両脇・床・まぐさの真の面)。開口と点の抜けに当てる(開口が開いたままか)。膜は内の面にも外の面にも張りうり、側面の面は矩形の縁に重心が来ても膜ではないため |
 | `distance_median(points, mesh)` | 箱の中の全解像度の点からメッシュまでの距離の中央値(`RaycastingScene.compute_distance`) |
 | `backface_ratio(mesh, panos)` | どれかのパノラマから最初に当たる面のうち、最も近い見えたパノラマへの向きと法線の内積が負の面の割合 |
 | `outside_vertices(mesh, box)` | 箱の外(各辺の半分 + 0.1 mm)の頂点の数 |
@@ -196,6 +196,7 @@ E2E は `dump` が書いた点とパノラマの位置を `e2e/fake-ivion/catalo
 | PC のメモリの係数 | 測って決める(機能設計 §16.11) | `mesh-plan.ts` |
 | 写真の JPEG の品質 | 90 | `jpeg-encode.ts` |
 | 向けの候補のパノラマ | 16 | `normals.py` |
+| Poisson 法のスレッドの数 | 1(§17.7.7) | `poisson.py` |
 | 光線の束 | 262,144 本 | `membrane.py` |
 | Huber の閾値・尺度の下限 | 1.345・1 mm | `holes.py` |
 | ジョブの寿命 | 塊の間 60 秒、結果は返してから 60 秒・済んでから 10 分 | `input_job.py` |

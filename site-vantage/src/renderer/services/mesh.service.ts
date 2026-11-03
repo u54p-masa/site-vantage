@@ -104,13 +104,15 @@ export interface MeshServiceDeps {
   /** 保存の既定の名前(「メッシュ YYYY-MM-DD hh:mm」)。 */
   defaultName(at: Date): string;
   now(): Date;
+  /** タイル化メッシュに結果か実行があるか(あれば開始を押せない。詳細設計 §19.5.1)。 */
+  tiledActive?(): boolean;
 }
 
 /** 節の状態(機能設計 §16.8.7 の状態表の行)。 */
 export type MeshSectionKind = 'hidden' | 'listOnly' | 'probing' | 'unusable' | 'usable' | 'running' | 'done' | 'failed';
 
 /** この範囲をメッシュ化を押せない理由。 */
-export type MeshRunBlock = 'noSite' | 'noCrop' | 'busy' | 'probing' | 'running' | 'op' | null;
+export type MeshRunBlock = 'noSite' | 'noCrop' | 'busy' | 'probing' | 'running' | 'op' | 'tiled' | null;
 
 export type MeshPhase = 'idle' | 'planning' | 'preparing' | 'running' | 'cancelling' | 'failed';
 
@@ -244,6 +246,7 @@ export class MeshService {
     if (s === null || s.mesh.reasons.includes('probing')) return 'probing';
     if (this.#deps.site.handle() === null) return 'noSite';
     if (this.#deps.crop() === null) return 'noCrop';
+    if (this.#deps.tiledActive?.() === true) return 'tiled';
     if (s.running !== null && s.running !== 'mesh') return 'busy';
     return null;
   });
@@ -538,6 +541,8 @@ export class MeshService {
       this.failure.set(outcome.error);
       return;
     }
+    // submitted は buildPort を差し替えたタイル化メッシュだけが返す(この節の実行は差し替えない)。
+    if (outcome.kind === 'submitted') return;
     const { built, pointed } = outcome;
     const items: MeshPointedRecord[] = pointed.items.map((i: MeshPointedRunItem) => ({ id: i.id, imageId: i.imageId, face: i.face, box: i.box, text: i.text }));
     const view: MeshResultView = {

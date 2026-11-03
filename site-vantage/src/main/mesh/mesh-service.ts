@@ -51,7 +51,7 @@ import { type MeshBoxL, type MeshFrame, boxInLocal, expandBox, frameOfBox, siteT
 import { type Result, err, ok } from '../../shared/result.ts';
 import type { CloudVersionSource, CloudVersions } from '../ai/cloud-version.ts';
 import type { PanoImage, PanoSourcePort } from '../ai/pano-source.ts';
-import { type Capabilities, type InferenceProvider, type JobEvent, type JobRequest, type JobResult, checkInputOpen } from '../ai/provider/inference-provider.ts';
+import { type Capabilities, type InferenceProvider, type JobEvent, type JobRequest, type JobResult, type MeshCompareValue, checkInputOpen } from '../ai/provider/inference-provider.ts';
 import type { RunLock } from '../ai/run-lock.ts';
 import type { PlacementScope } from '../model3d/storage-provider.ts';
 import { type MeshArrays, compactMesh, faceCount, readMeshFile, writeMeshFile } from './mesh-arrays.ts';
@@ -59,7 +59,7 @@ import { writeMeshGlb } from './mesh-glb.ts';
 import { createMeshInput, sendMeshInput } from './mesh-input.ts';
 import { judgeMesh } from './mesh-judge.ts';
 import { readMeshResult, receiveMeshResult } from './mesh-output.ts';
-import type { MeshPanoDeps, MeshPanoPreparer } from './mesh-pano.ts';
+import type { MeshPanoDeps, MeshPanoPreparer, MeshPanoState } from './mesh-pano.ts';
 import {
   checkBuildInputs,
   checkDisk,
@@ -86,7 +86,56 @@ const BOX_EPS = 1e-9;
 export type MeshState = 'idle' | 'preparing' | 'reading' | 'building' | 'comparing' | 'done';
 
 /** 使うパノラマの準備の口(MeshPanoPreparer の使う部分)。 */
-export type MeshPanoPort = Pick<MeshPanoPreparer, 'prepare' | 'addCloudDepth' | 'states' | 'stages' | 'readJpeg' | 'photoFaces' | 'cancel' | 'dispose'>;
+export type MeshPanoPort = Pick<MeshPanoPreparer, 'prepare' | 'addCloudDepth' | 'states' | 'stages' | 'readJpeg' | 'photoFaces' | 'forget' | 'cancel' | 'dispose'>;
+
+/**
+ * タイルの実行の控え(詳細設計 §19.4.1・§19.1.5)。TiledService が mesh-tiled:next でタイルを渡すときに開き、build・tile-abort・取り消しで閉じる。
+ * 開いている間だけ mesh:pano・mesh:pano-depth・mesh:points がそのタイルの実行 ID を受ける。錠と MeshService の状態はこの控えでは扱わない。
+ */
+export interface TileRunSpec {
+  readonly tileRunId: string;
+  /** タイルの作業の置き場(points.f32・colors.u8 を置く)。 */
+  readonly dir: string;
+  /** 計画の使うパノラマ(番号は計画の番号。格子の名前 pano-<n> に使う)。 */
+  readonly panoramas: readonly MeshPanoramaRef[];
+  /** このタイルが使うパノラマの番号。 */
+  readonly uses: readonly number[];
+  readonly images: ReadonlyMap<number, PanoImage>;
+  /** 実行で 1 つのパノラマの準備(格子の置き場は pano-pool の panos/)。 */
+  readonly pano: MeshPanoPort;
+  /** 代表の点の数の上限。 */
+  readonly pointsMax: number;
+  readonly signal: AbortSignal;
+  /** mesh:pano で格子を作った(使い回しの答えも含む)。 */
+  readonly onPano?: (index: number, prepared: MeshPanoPrepared) => void;
+  /** mesh:pano-depth で点群の奥行きを書いた。 */
+  readonly onDepth?: (index: number) => void;
+}
+
+/** タイルの入力の数え(build の照合に使う)。 */
+export interface TileRunInputs {
+  readonly chunks: number;
+  readonly points: number;
+  readonly panoramas: readonly MeshPanoState[];
+}
+
+/** タイル化の作業のパノラマ(mesh:compare-pano・mesh:pano-image を作業 ID とタイルの名前で指すとき。§19.1.5)。 */
+export interface TiledPanoAccess {
+  readonly panoramas: readonly MeshPanoramaRef[];
+  /** タイルが使うパノラマの番号。 */
+  readonly uses: readonly number[];
+  /** 写真を持つパノラマの準備(実行中は実行のもの、済んだ作業では色だけの準備)。 */
+  pano(): Promise<MeshPanoPort | null>;
+  image(imageId: number): Promise<PanoImage | null>;
+  readonly tier: number;
+  readonly signal: AbortSignal;
+  live(): boolean;
+  /** 指摘の項目を受けた(mesh-tiled:pointed が面の番号を足す)。 */
+  onCompared(tile: string, items: readonly MeshPointedRecord[]): void;
+}
+
+/** 作業 ID とタイルの名前を引く(今の作業でなければ null、作業にタイルが無ければ badTile)。 */
+export type TiledPanoResolver = (workId: string, tile: string) => TiledPanoAccess | 'badTile' | null;
 
 /** 開いたサイト(Backend が siteOpen の成功で渡す)。 */
 export interface MeshOpenSite {
@@ -188,6 +237,18 @@ interface Run {
   compareTimer: (() => void) | null;
 }
 
+interface TileCtl extends TileRunSpec {
+  nextSeq: number;
+  points: number;
+  pointsChain: Promise<unknown>;
+}
+
+/** gpu のジョブの持ち手(§17 の実行か、タイル化の作業)。 */
+interface JobHolder {
+  readonly signal: AbortSignal;
+  setJob(jobId: string | null): void;
+}
+
 const TERMINAL = new Set<JobEvent['state']>(['done', 'failed', 'cancelled']);
 const STOP_REASONS = new Set<string>(MESH_STOP_REASONS);
 const FACE_SKIP: Readonly<Record<string, MeshReason>> = { badFormat: 'faceFormat', timeout: 'faceTimeout', modelFailed: 'faceModel' };
@@ -239,6 +300,9 @@ export class MeshService implements MeshBackendHooks {
   #run: Run | null = null;
   /** 画面に出している作業(実行の結果か、開き直した結果)。 */
   #shown: Work | null = null;
+  /** タイルの実行の控え(タイルの実行 ID → 控え。§19.4.1)。 */
+  readonly #tiles = new Map<string, TileCtl>();
+  #tiled: TiledPanoResolver | null = null;
 
   constructor(deps: MeshServiceDeps) {
     this.#deps = deps;
@@ -452,6 +516,8 @@ export class MeshService implements MeshBackendHooks {
   // ---- パノラマ ----
 
   async pano(req: MeshPanoRequest): Promise<Result<MeshPanoPrepared>> {
+    const tile = this.#tiles.get(req.runId);
+    if (tile !== undefined) return this.#tilePano(tile, req);
     const run = this.#current(req.runId, ['reading']);
     if (run === null) return err('aborted');
     const index = run.work.panoramas.findIndex((p) => p.imageId === req.imageId);
@@ -464,6 +530,14 @@ export class MeshService implements MeshBackendHooks {
   }
 
   async panoDepth(req: MeshPanoDepthRequest): Promise<Result<void>> {
+    const tile = this.#tiles.get(req.runId);
+    if (tile !== undefined) {
+      if (!tile.uses.includes(req.index)) return err('invalidArgument');
+      const r = await tile.pano.addCloudDepth(req.index, req.depth, req.count);
+      if (this.#tiles.get(req.runId) !== tile) return err('aborted');
+      if (r.ok) tile.onDepth?.(req.index);
+      return r;
+    }
     const run = this.#current(req.runId, ['reading']);
     if (run === null || run.work.pano === null) return err('aborted');
     const r = await run.work.pano.addCloudDepth(req.index, req.depth, req.count);
@@ -473,6 +547,8 @@ export class MeshService implements MeshBackendHooks {
   // ---- 点 ----
 
   points(req: MeshPointsRequest): Promise<Result<void>> {
+    const tile = this.#tiles.get(req.runId);
+    if (tile !== undefined) return this.#tilePoints(tile, req);
     const run = this.#current(req.runId, ['reading']);
     if (run === null) return Promise.resolve(err('aborted'));
     const w = run.work;
@@ -494,6 +570,69 @@ export class MeshService implements MeshBackendHooks {
       return ok(undefined);
     });
     w.pointsChain = next.catch(() => undefined);
+    return next;
+  }
+
+  // ---- タイルの実行の控え(§19.4.1) ----
+
+  /** タイルの実行の控えを開く。同じ ID が開いていれば置き換える。 */
+  openTileRun(spec: TileRunSpec): void {
+    this.#tiles.set(spec.tileRunId, { ...spec, nextSeq: 0, points: 0, pointsChain: Promise.resolve() });
+  }
+
+  /** 控えを閉じる(以後そのタイルの実行 ID は aborted)。 */
+  closeTileRun(tileRunId: string): void {
+    this.#tiles.delete(tileRunId);
+  }
+
+  /** 開いている控えか。 */
+  hasTileRun(tileRunId: string): boolean {
+    return this.#tiles.has(tileRunId);
+  }
+
+  /** 控えの届いた塊と点の数・使うパノラマの状態(届いた点を書き終えてから)。閉じた控えは null。 */
+  async tileInputs(tileRunId: string): Promise<TileRunInputs | null> {
+    const tile = this.#tiles.get(tileRunId);
+    if (tile === undefined) return null;
+    await tile.pointsChain;
+    if (this.#tiles.get(tileRunId) !== tile) return null;
+    const states = tile.pano.states();
+    return { chunks: tile.nextSeq, points: tile.points, panoramas: tile.uses.map((i) => states.find((s) => s.index === i) ?? { index: i, imageId: tile.panoramas[i]?.imageId ?? -1, state: 'pending' as const }) };
+  }
+
+  /** タイル化の作業の引き方を置く(TiledService が配線する)。 */
+  setTiledResolver(resolver: TiledPanoResolver | null): void {
+    this.#tiled = resolver;
+  }
+
+  async #tilePano(tile: TileCtl, req: MeshPanoRequest): Promise<Result<MeshPanoPrepared>> {
+    const index = tile.panoramas.findIndex((p) => p.imageId === req.imageId);
+    const image = tile.images.get(req.imageId);
+    if (index < 0 || !tile.uses.includes(index) || image === undefined) return err('invalidArgument');
+    const r = await tile.pano.prepare(index, image, tile.signal);
+    if (this.#tiles.get(tile.tileRunId) !== tile) return err('aborted');
+    if (r.ok) tile.onPano?.(index, r.value);
+    return r;
+  }
+
+  #tilePoints(tile: TileCtl, req: MeshPointsRequest): Promise<Result<void>> {
+    const next = tile.pointsChain.then(async (): Promise<Result<void>> => {
+      if (this.#tiles.get(tile.tileRunId) !== tile) return err('aborted');
+      if (req.seq === tile.nextSeq - 1) return ok(undefined);
+      if (req.seq !== tile.nextSeq) return meshErr('badRange');
+      if (tile.points + req.count > tile.pointsMax) return meshErr('tooManyPoints');
+      try {
+        await appendFile(join(tile.dir, 'points.f32'), req.positions);
+        await appendFile(join(tile.dir, 'colors.u8'), req.colors);
+      } catch {
+        return this.#tiles.get(tile.tileRunId) === tile ? meshErr('disk') : err('aborted');
+      }
+      if (this.#tiles.get(tile.tileRunId) !== tile) return err('aborted');
+      tile.nextSeq++;
+      tile.points += req.count;
+      return ok(undefined);
+    });
+    tile.pointsChain = next.catch(() => undefined);
     return next;
   }
 
@@ -708,6 +847,7 @@ export class MeshService implements MeshBackendHooks {
   // ---- 指摘 ----
 
   async comparePano(req: MeshCompareRequest): Promise<Result<MeshCompared>> {
+    if (req.tile !== undefined) return this.#tiledCompare(req, req.tile);
     const run = this.#current(req.runId, ['comparing']);
     if (run === null) return err('aborted');
     const w = run.work;
@@ -733,7 +873,7 @@ export class MeshService implements MeshBackendHooks {
       tier: run.tier,
       payload: { faceSize: MESH_FACE_SIZE, faces: photos.slice(0, MESH_FACE_COUNT).map((photo, face) => ({ face, photo, render: req.faces[face]! })) },
     };
-    const r = await this.#runJob(run, request);
+    const r = await this.#runJob({ signal: run.abort.signal, setJob: (id) => void (run.jobId = id) }, request);
     if (!this.#live(run)) return err('aborted');
     if (!r.ok) {
       if (r.failure === 'cancelled') return err('aborted');
@@ -749,8 +889,16 @@ export class MeshService implements MeshBackendHooks {
       return skipPano(r.failure === 'badResponse' ? 'responseShape' : 'faceModel');
     }
     if (r.kind !== 'meshCompare') return skipPano('responseShape');
+    const { faces, records } = this.#readCompared(r.value.faces, req.imageId);
+    w.pointed.push(...records);
+    return done(ok({ faces }));
+  }
+
+  /** 推論の部品の指摘の答えを、面の番号・箱・文の上限で確かめて項目にする(ID を振る)。 */
+  #readCompared(raw: MeshCompareValue['faces'], imageId: number): { faces: MeshCompared['faces'][number][]; records: MeshPointedRecord[] } {
     const faces: MeshCompared['faces'][number][] = [];
-    for (const f of r.value.faces) {
+    const records: MeshPointedRecord[] = [];
+    for (const f of raw) {
       if (!Number.isInteger(f.face) || f.face < 0 || f.face >= MESH_FACE_COUNT) continue;
       const items: MeshPointedItem[] = [];
       if (FACE_SKIP[f.status] === undefined) {
@@ -762,12 +910,57 @@ export class MeshService implements MeshBackendHooks {
           const text = [...it.text].slice(0, MESH_LIMITS.pointedTextMax).join('');
           const item: MeshPointedItem = { id: this.#uuid(), box: [box[0]!, box[1]!, box[2]!, box[3]!], text };
           items.push(item);
-          w.pointed.push({ id: item.id, imageId: req.imageId, face: f.face, box: item.box, text });
+          records.push({ id: item.id, imageId, face: f.face, box: item.box, text });
         }
       }
       faces.push({ face: f.face, status: f.status, items });
     }
-    return done(ok({ faces }));
+    return { faces, records };
+  }
+
+  /** タイル化の作業の写真を持つパノラマの準備を引き、写真が消えていれば作り直す(§19.1.5)。 */
+  async #tiledPano(access: TiledPanoAccess, imageId: number): Promise<Result<MeshPanoPort>> {
+    const index = access.panoramas.findIndex((p) => p.imageId === imageId);
+    if (index < 0 || !access.uses.includes(index)) return err('invalidArgument');
+    const pano = await access.pano();
+    if (pano === null || !access.live()) return err('aborted');
+    if ((await pano.readJpeg(imageId).catch(() => null)) !== null) return ok(pano);
+    pano.forget(imageId);
+    const image = await access.image(imageId);
+    if (image === null || !access.live()) return err('aborted');
+    const r = await pano.prepare(index, image, access.signal);
+    if (!access.live()) return err('aborted');
+    if (!r.ok) return r;
+    if ('skipped' in r.value) return err('skipped', { reason: r.value.skipped });
+    return ok(pano);
+  }
+
+  async #tiledCompare(req: MeshCompareRequest, tile: string): Promise<Result<MeshCompared>> {
+    const access = this.#tiled?.(req.runId, tile) ?? null;
+    if (access === null) return err('aborted');
+    if (access === 'badTile') return err('invalidArgument');
+    const got = await this.#tiledPano(access, req.imageId);
+    if (!got.ok) return got;
+    const photos = await got.value.photoFaces(req.imageId).catch(() => null);
+    if (!access.live()) return err('aborted');
+    if (photos === null) return meshErr('panoCorrupt');
+    const request: JobRequest = {
+      requestId: this.#uuid(),
+      kind: 'meshCompare',
+      tier: access.tier,
+      payload: { faceSize: MESH_FACE_SIZE, faces: photos.slice(0, MESH_FACE_COUNT).map((photo, face) => ({ face, photo, render: req.faces[face]! })) },
+    };
+    const r = await this.#runJob({ signal: access.signal, setJob: () => undefined }, request);
+    if (!access.live()) return err('aborted');
+    if (!r.ok) {
+      if (r.failure === 'cancelled') return err('aborted');
+      if (r.failure === 'resource') return meshErr('gpuMemory');
+      return meshErr(r.failure === 'badResponse' ? 'responseShape' : 'faceModel');
+    }
+    if (r.kind !== 'meshCompare') return meshErr('responseShape');
+    const { faces, records } = this.#readCompared(r.value.faces, req.imageId);
+    access.onCompared(tile, records);
+    return ok({ faces });
   }
 
   #setPointingUse(w: Work, imageId: number, use: MeshPanoUse): void {
@@ -775,7 +968,7 @@ export class MeshService implements MeshBackendHooks {
   }
 
   /** gpu のジョブを 1 つ投入し、終わりを待って結果を受ける。 */
-  async #runJob(run: Run, request: JobRequest): Promise<JobResult> {
+  async #runJob(holder: JobHolder, request: JobRequest): Promise<JobResult> {
     const provider = this.#deps.provider;
     let wanted: string | null = null;
     const ended = new Set<string>();
@@ -787,24 +980,24 @@ export class MeshService implements MeshBackendHooks {
       if (e.jobId === wanted) release();
     });
     const onAbort = (): void => release();
-    run.abort.signal.addEventListener('abort', onAbort);
+    holder.signal.addEventListener('abort', onAbort);
     try {
       const { jobId } = await provider.submit(request);
-      run.jobId = jobId;
+      holder.setJob(jobId);
       wanted = jobId;
       if (ended.has(jobId)) release();
       await finished;
-      if (run.abort.signal.aborted) {
+      if (holder.signal.aborted) {
         await provider.cancel(jobId).catch(() => undefined);
         return { ok: false, failure: 'cancelled' };
       }
-      run.jobId = null;
+      holder.setJob(null);
       return await provider.result(jobId);
     } catch {
       return { ok: false, failure: 'unavailable' };
     } finally {
       off();
-      run.abort.signal.removeEventListener('abort', onAbort);
+      holder.signal.removeEventListener('abort', onAbort);
     }
   }
 
@@ -819,7 +1012,17 @@ export class MeshService implements MeshBackendHooks {
 
   // ---- 結果の作業 ----
 
-  async panoImage(workId: string, imageId: number): Promise<Result<Uint8Array>> {
+  async panoImage(workId: string, imageId: number, tile?: string): Promise<Result<Uint8Array>> {
+    if (tile !== undefined) {
+      const access = this.#tiled?.(workId, tile) ?? null;
+      if (access === null) return err('aborted');
+      if (access === 'badTile') return err('invalidArgument');
+      const got = await this.#tiledPano(access, imageId);
+      if (!got.ok) return got;
+      const jpeg = await got.value.readJpeg(imageId).catch(() => null);
+      if (!access.live()) return err('aborted');
+      return jpeg === null ? err('invalidArgument') : ok(jpeg);
+    }
     const w = this.#workOf(workId) ?? (this.#run?.work.id === workId ? this.#run.work : null);
     if (w === null) return err('aborted');
     if (!w.panoramas.some((p) => p.imageId === imageId)) return err('invalidArgument');

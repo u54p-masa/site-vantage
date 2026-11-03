@@ -16,6 +16,7 @@ import sys
 import threading
 from collections import Counter
 from dataclasses import dataclass
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import IO, Any, Callable
 
@@ -37,7 +38,10 @@ BODY_MAX = 64 * 1024 * 1024
 OCTET_TYPE = "application/octet-stream"
 # 口ごとの本文の上限(機能設計 §16.3.4)。mesh-part は塊の上限 32 MiB に枠の見出しの分を足す(詳細設計 §17.3.4)
 FRAME_HEAD_ALLOWANCE = 64 * 1024
-BODY_LIMITS = {"/v1/mesh-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024}
+BODY_LIMITS = {"/v1/mesh-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE,
+               "/v1/mesh-lod-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024}
+# 入力を分けて送る口の接頭辞と、口が固定する要求の種類(詳細設計 §19.3.3)
+JOB_ROUTES = {"mesh": "meshBuild", "mesh-lod": "meshLod"}
 
 
 def body_limit(path: str) -> int:
@@ -173,16 +177,19 @@ class App:
             ("POST", "/v1/translate"): self._translate, ("POST", "/v1/segment"): self._segment,
             ("POST", "/v1/cancel"): self._cancel, ("POST", "/v1/shutdown"): self._shutdown,
             ("POST", "/v1/job-progress"): self._job_progress,
-            ("POST", "/v1/mesh-open"): self._mesh_open, ("POST", "/v1/mesh-part"): self._mesh_part,
-            ("POST", "/v1/mesh-close"): self._mesh_close,
             ("POST", "/v1/pano-depth"): self._pano_depth, ("POST", "/v1/mesh-compare"): self._mesh_compare,
         }
+        for prefix, kind in JOB_ROUTES.items():
+            routes[("POST", f"/v1/{prefix}-open")] = partial(self._mesh_open, kind)
+            routes[("POST", f"/v1/{prefix}-part")] = partial(self._mesh_part, kind)
+            routes[("POST", f"/v1/{prefix}-close")] = partial(self._mesh_close, kind)
         handler = routes.get((method, path))  # クエリを持つパスはここで外れる(形の不正)
         if handler is None:
-            numbers = protocol.parse_result_path(path) if method == "GET" else None
-            if numbers is None:
+            found = protocol.parse_result_path(path) if method == "GET" else None
+            if found is None:
                 return _error(*BAD_REQUEST)
-            return self._call(lambda: self._mesh_result(numbers, body))
+            prefix, numbers = found
+            return self._call(lambda: self._mesh_result(JOB_ROUTES[prefix], numbers, body))
         return self._call(lambda: handler(content_type, body))
 
     @staticmethod
@@ -341,22 +348,24 @@ class App:
             raise ProtocolError("no jobs")
         return self.jobs
 
-    def _mesh_open(self, content_type: str | None, body: bytes) -> Reply:
+    def _mesh_open(self, route: str, content_type: str | None, body: bytes) -> Reply:
         request_id, kind, header, total = self._json(content_type, body, protocol.parse_mesh_open)
+        if kind != route:
+            raise ProtocolError("kind of route")
         return Reply(200, protocol.json_bytes(self._require_jobs().open(request_id, kind, header, total)))
 
-    def _mesh_part(self, content_type: str | None, body: bytes) -> Reply:
+    def _mesh_part(self, route: str, content_type: str | None, body: bytes) -> Reply:
         header, blobs = self._frames(content_type, body)
         request_id, seq, blob = protocol.parse_mesh_part(header, blobs)
-        return Reply(200, protocol.json_bytes(self._require_jobs().part(request_id, seq, blob)))
+        return Reply(200, protocol.json_bytes(self._require_jobs().part(request_id, seq, blob, route)))
 
-    def _mesh_close(self, content_type: str | None, body: bytes) -> Reply:
+    def _mesh_close(self, route: str, content_type: str | None, body: bytes) -> Reply:
         request_id, parts, total, sha = self._json(content_type, body, protocol.parse_mesh_close)
-        return Reply(200, protocol.json_bytes(self._require_jobs().close(request_id, parts, total, sha)))
+        return Reply(200, protocol.json_bytes(self._require_jobs().close(request_id, parts, total, sha, route)))
 
-    def _mesh_result(self, numbers: tuple[int, int], body: bytes) -> Reply:
+    def _mesh_result(self, route: str, numbers: tuple[int, int], body: bytes) -> Reply:
         protocol.parse_empty(body)
-        data = self._require_jobs().result_part(*numbers)
+        data = self._require_jobs().result_part(*numbers, route)
         return Reply(200, data, OCTET_TYPE)
 
 

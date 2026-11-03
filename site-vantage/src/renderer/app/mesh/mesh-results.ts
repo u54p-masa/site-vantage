@@ -3,6 +3,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
 import { MeshService } from '../../services/mesh.service.ts';
+import { MeshTiledService } from '../../services/mesh-tiled.service.ts';
 import { formatDate } from '../volume-panel.ts';
 
 @Component({
@@ -16,10 +17,10 @@ import { formatDate } from '../volume-panel.ts';
     <ul class="list" data-testid="mesh-list">
       @for (item of svc.items(); track item.id) {
         <li class="row" [class.open]="svc.result()?.resultId === item.id" [attr.data-testid]="'mesh-list-row'">
-          <button type="button" class="main" [disabled]="!item.readable || !svc.listOpenable()" (click)="svc.open(item.id)">
+          <button type="button" class="main" [disabled]="!item.readable || !svc.listOpenable()" (click)="item.kind === 'meshTiled' ? tiled.load(item.id) : svc.open(item.id)">
             <span class="name">{{ item.name }}</span>
             @if (item.readable) {
-              <span class="meta">{{ i18n.t('mesh.listFaces', { faces: item.faces.toLocaleString('en-US') }) }}・{{ date(item.savedAt) }}</span>
+              <span class="meta">{{ i18n.t('mesh.listFaces', { faces: item.faces.toLocaleString('en-US') }) }}@if (item.tiles !== undefined) {・{{ i18n.t('meshTiled.listTiles', { count: item.tiles }) }}}・{{ date(item.savedAt) }}</span>
             } @else {
               <span class="meta bad" data-testid="mesh-list-unreadable">{{ i18n.t('mesh.unreadable') }}</span>
             }
@@ -54,6 +55,7 @@ import { formatDate } from '../volume-panel.ts';
 export class MeshResults {
   protected readonly i18n = inject(I18nService);
   protected readonly svc = inject(MeshService);
+  protected readonly tiled = inject(MeshTiledService);
   protected readonly menu = signal<string | null>(null);
   protected date = formatDate;
 }

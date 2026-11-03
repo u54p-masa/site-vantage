@@ -6,11 +6,13 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
 
 PLANE_TOLERANCE = 0.02  # 壁の面から ±2 cm
+SIDE_COS = math.cos(math.pi / 4)  # 開口の側面: 矩形の辺から ±2 cm で、法線がその辺の軸と 45° 以内の面
 
 
 def face_areas(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
@@ -19,21 +21,33 @@ def face_areas(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
 
 
 def membrane_ratio(vertices: np.ndarray, faces: np.ndarray, rect: dict[str, Any]) -> float:
-    """重心が矩形の中(壁の面から ±2 cm)にある面の面積の和 ÷ 矩形の面積。
+    """開口に残る面の面積の和 ÷ 矩形の面積。
 
-    rect は `{axis, value, ranges: {軸: (下, 上)}}`(軸の番号は文字列でもよい)。
+    数えるのは、重心が矩形を壁の厚みの分だけ伸ばした角柱の中(壁の面から ±2 cm と、`depth` があれば面から
+    `depth` の先の面の ±2 cm までの間)にあり、開口の側面(矩形の辺から ±2 cm で、法線がその辺の軸と 45° 以内の
+    面)でない面。側面・床・まぐさの面は開口の縁の真の面で、膜は壁の内の面にも外の面にも張りうるため。
+    rect は `{axis, value, ranges: {軸: (下, 上)}, depth?}`(軸の番号は文字列でもよい。`depth` は壁の厚みを
+    外の向きの符号つきで。無ければ 0)。
     """
     if not len(faces):
         return 0.0
     axis = int(rect["axis"])
     ranges = {int(k): tuple(v) for k, v in rect["ranges"].items()}
-    centroids = np.asarray(vertices, dtype=np.float64)[np.asarray(faces, dtype=np.int64)].mean(axis=1)
-    inside = np.abs(centroids[:, axis] - rect["value"]) <= PLANE_TOLERANCE
+    depth = float(rect.get("depth", 0.0))
+    p = np.asarray(vertices, dtype=np.float64)[np.asarray(faces, dtype=np.int64)]
+    centroids = p.mean(axis=1)
+    cross = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    length = np.linalg.norm(cross, axis=1)
+    lo, hi = sorted((rect["value"], rect["value"] + depth))
+    inside = (centroids[:, axis] >= lo - PLANE_TOLERANCE) & (centroids[:, axis] <= hi + PLANE_TOLERANCE)
+    side = np.zeros(len(centroids), dtype=bool)
     area = 1.0
-    for k, (lo, hi) in ranges.items():
-        inside &= (centroids[:, k] >= lo) & (centroids[:, k] <= hi)
-        area *= hi - lo
-    return float(face_areas(vertices, faces)[inside].sum() / area)
+    for k, (a, b) in ranges.items():
+        inside &= (centroids[:, k] >= a) & (centroids[:, k] <= b)
+        near = np.minimum(centroids[:, k] - a, b - centroids[:, k]) <= PLANE_TOLERANCE
+        side |= near & (np.abs(cross[:, k]) >= SIDE_COS * length) & (length > 0)
+        area *= b - a
+    return float(face_areas(vertices, faces)[inside & ~side].sum() / area)
 
 
 def distance_median(points: np.ndarray, vertices: np.ndarray, faces: np.ndarray) -> float:

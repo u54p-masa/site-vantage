@@ -305,7 +305,7 @@ results:
   UT-336: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-337: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-338: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
-  UT-339: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
+  UT-339: {status: untested, note: "2026-11-04 タイル化メッシュでカバレッジの除外の書き方を変えたため、判定をやり直す。"}
   UT-W90: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-367: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
   UT-368: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}

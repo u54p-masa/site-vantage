@@ -9,7 +9,7 @@ import { CacheService } from '../../src/main/cache/cache-service.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
-import { RENDERER_MESH_LAYER_EXPRESSION, RENDERER_MESH_RUN_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_MESH_LAYER_EXPRESSION, RENDERER_MESH_RUN_EXPRESSION, RENDERER_MESH_TILED_LAYER_EXPRESSION, RENDERER_MESH_TILED_RUN_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { InferenceTraffic, IpcLog, SecretLedger, watchInferenceKey, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
 import { health, translate } from '../../src/main/ai/inference-client.ts';
@@ -78,7 +78,7 @@ describe('readTestOptions', () => {
 });
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
-const HOOK_NAMES = ['ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
+const HOOK_NAMES = ['ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
 
 const ZERO = { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 };
@@ -408,12 +408,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('19 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、メッシュ化の meshRun・meshLayer)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('21 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(19);
+    expect(HOOK_NAMES).toHaveLength(21);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -794,6 +794,52 @@ describe('UT-2066 試験の口 meshRun() と meshLayer() は renderer の口を 
       [true, false, {}],
     ] as const)
       expect(testHooksEnabled(build, packaged, env)).toBe(false);
+    delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
+  });
+});
+
+describe('UT-2485 試験の口 meshTiledRun・meshTiledLayer は renderer の口を aiRun() と同じ形で読み、状態・タイルの状態ごとの数・N・実行中のタイルを返す', () => {
+  const idle = { state: 'idle', counts: { wait: 0, done: 0, failed: 0, skipped: 0 }, n: null, running: [] };
+  const running = { state: 'running', counts: { wait: 3, done: 1, failed: 0, skipped: 0 }, n: 2, running: ['B1', 'B2'] };
+  const layer = { tiles: [{ name: 'A1', level: 0, faces: 1000 }, { name: 'B1', level: null, faces: 0 }, { name: 'B2', level: 2, faces: 60 }], faces: 1060, gpuBytes: 1060 * 12 + 600 * 28 };
+  const read = (value: (e: 'meshTiledRun' | 'meshTiledLayer') => unknown) => createTestHooks(hookDeps({ readRendererMeshTiled: async (e) => value(e) }));
+
+  it('a 実行の無い状態は state idle で数が 0', async () => {
+    expect(await read(() => idle).meshTiledRun()).toEqual(idle);
+  });
+
+  it('b N 2 で A1 done・B1 面張り中・B2 準備中の値を返し、パスと鍵が無い', async () => {
+    const asked: string[] = [];
+    const hooks = read((e) => {
+      asked.push(e);
+      return e === 'meshTiledRun' ? running : layer;
+    });
+    const r = await hooks.meshTiledRun();
+    expect(r).toEqual(running);
+    const l = await hooks.meshTiledLayer();
+    expect(l).toEqual(layer);
+    expect(asked).toEqual(['meshTiledRun', 'meshTiledLayer']);
+    const text = JSON.stringify([r, l]);
+    expect(text).not.toMatch(/[\\/]|mesh-tiled|mesh-work|[0-9a-f]{32}/);
+  });
+
+  it('c 形の合わない値・読みの reject は null', async () => {
+    for (const bad of [{ ...running, n: 0 }, { ...running, counts: { ...running.counts, done: -1 } }, { ...running, path: '/x' }, { ...running, running: ['b1'] }, { ...running, running: ['/tmp/x'] }, { ...running, counts: { ...running.counts, other: 1 } }, 'x', [running]])
+      expect(await read(() => bad).meshTiledRun(), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ ...layer, faces: -1 }, { ...layer, tiles: [{ name: 'A1', level: 3, faces: 1 }] }, { ...layer, tiles: [{ name: 'A1', level: 0, faces: 1, file: 'A1-g1-l0.glb' }] }, { ...layer, key: 'k' }, null])
+      expect(await read(() => bad).meshTiledLayer(), JSON.stringify(bad)).toBeNull();
+    const rejected = createTestHooks(hookDeps({ readRendererMeshTiled: () => Promise.reject(new Error('x')) }));
+    expect(await rejected.meshTiledRun()).toBeNull();
+    expect(await rejected.meshTiledLayer()).toBeNull();
+    const unwired = createTestHooks(hookDeps());
+    expect(await unwired.meshTiledRun()).toBeNull();
+  });
+
+  it('d 差し込み口が無効なら口が無い(式は meshRun と同じ形で globalThis.__siteVantageTestRenderer を読む)', async () => {
+    expect(RENDERER_MESH_TILED_RUN_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshTiledRun?.() ?? null');
+    expect(RENDERER_MESH_TILED_LAYER_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshTiledLayer?.() ?? null');
     delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
     await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
     expect(hooksGlobal()).toBeUndefined();

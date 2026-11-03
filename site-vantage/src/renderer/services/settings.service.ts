@@ -24,6 +24,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     model3d: mergeModel3d(base.model3d, patch.model3d),
     aiLabel: { ...base.aiLabel, ...patch.aiLabel },
     mesh: { ...base.mesh, ...patch.mesh },
+    meshTiled: { ...base.meshTiled, ...patch.meshTiled },
   };
 }
 

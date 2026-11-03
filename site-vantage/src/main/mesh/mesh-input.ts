@@ -6,6 +6,7 @@ import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { MeshBoxL } from '../../shared/mesh-box.ts';
+import { TILED_LIMITS } from '../../shared/mesh-tiled-api.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import type { InferenceProvider } from '../ai/provider/inference-provider.ts';
 import { GRID_SIZE, readGridLayout } from './mesh-pano.ts';
@@ -45,7 +46,14 @@ export interface MeshHeaderBlob {
   readonly length: number;
 }
 
-/** 見出し(§17.3.3 の MeshHeader)。 */
+/** タイル化メッシュの見出しの tile(§19.3.3)。origin は出力の原点 o_t(R)。 */
+export interface MeshHeaderTile {
+  readonly name: string;
+  readonly origin: Vec3;
+  readonly lod: { readonly ratios: readonly number[] };
+}
+
+/** 見出し(§17.3.3 の MeshHeader。タイルのときだけ tile を持つ)。 */
 export interface MeshHeader {
   readonly version: 1;
   readonly yaw: number;
@@ -74,6 +82,8 @@ export interface MeshInputSpec {
   /** 代表の点の数(mesh:points で届いた数)。 */
   readonly points: number;
   readonly panoramas: readonly MeshInputPano[];
+  /** タイルの実行の控え(名前と出力の原点 o_t)。あれば見出しに tile を足し、voxel.origin を −o_t にする(§19.2.1・§19.3.3)。 */
+  readonly tile?: { readonly name: string; readonly origin: Vec3 };
 }
 
 /** 読み出しの区間。path が null なら 0 の詰め。 */
@@ -147,6 +157,16 @@ export async function createMeshInput(spec: MeshInputSpec): Promise<Result<MeshI
     panoramas,
     blobs,
   };
+  if (spec.tile !== undefined) {
+    const o = spec.tile.origin;
+    const tiled: MeshHeader = {
+      ...header,
+      // ボクセルの境は R の 0 にそろえ、代表の点は L(R − o_t)で受けるので、L から見たボクセルの原点は −o_t。
+      voxel: { size: spec.voxel.size, origin: [-o[0] || 0, -o[1] || 0, -o[2] || 0] },
+      tile: { name: spec.tile.name, origin: [o[0], o[1], o[2]], lod: { ratios: [...TILED_LIMITS.lodRatios] } },
+    };
+    return ok({ header: tiled, segments, totalBytes: offset });
+  }
   return ok({ header, segments, totalBytes: offset });
 }
 

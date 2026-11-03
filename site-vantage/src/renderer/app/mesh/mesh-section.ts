@@ -11,6 +11,10 @@ import { MeshService, type MeshDisplay, type MeshResultView } from '../../servic
 import { MESH_MARK_COLORS } from '../../view/mesh/mesh-layer.ts';
 import { ItemDialog, type ItemDialogRequest } from '../model3d/item-dialog.ts';
 import { MeshResults } from './mesh-results.ts';
+import { MeshTiledService } from '../../services/mesh-tiled.service.ts';
+import { TiledConfirm } from '../mesh-tiled/tiled-confirm.ts';
+import { TiledProgress } from '../mesh-tiled/tiled-progress.ts';
+import { TiledRange } from '../mesh-tiled/tiled-range.ts';
 
 export type Translate = (key: string, params?: Readonly<Record<string, unknown>>) => string;
 
@@ -57,7 +61,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
 @Component({
   selector: 'sv-mesh-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MeshResults, ItemDialog],
+  imports: [MeshResults, ItemDialog, TiledRange, TiledConfirm, TiledProgress],
   template: `
     @if (kind() !== 'hidden') {
       <div class="panel-head">{{ i18n.t('mesh.title') }}</div>
@@ -75,15 +79,21 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
             }
           }
         }
+        @if (controls() || tiled.work() !== null || tiled.workSummary() !== null) {
+          <sv-mesh-tiled-range />
+        }
+        <sv-mesh-tiled-progress />
         @if (controls()) {
-          <div class="field">
-            <span class="name">{{ i18n.t('mesh.rangeLabel') }}</span>
-            @if (crop.box(); as b) {
-              <span data-testid="mesh-range">{{ i18n.t('mesh.rangeSize', { x: b.size[0].toFixed(2), y: b.size[1].toFixed(2), z: b.size[2].toFixed(2) }) }}</span>
-            } @else {
-              <span class="muted" data-testid="mesh-range-crop">{{ i18n.t('mesh.rangeCrop') }}</span>
-            }
-          </div>
+          @if (!useTiled()) {
+            <div class="field">
+              <span class="name">{{ i18n.t('mesh.rangeLabel') }}</span>
+              @if (crop.box(); as b) {
+                <span data-testid="mesh-range">{{ i18n.t('mesh.rangeSize', { x: b.size[0].toFixed(2), y: b.size[1].toFixed(2), z: b.size[2].toFixed(2) }) }}</span>
+              } @else {
+                <span class="muted" data-testid="mesh-range-crop">{{ i18n.t('mesh.rangeCrop') }}</span>
+              }
+            </div>
+          }
           <details class="details" data-testid="mesh-conditions">
             <summary>{{ i18n.t('mesh.conditions') }}</summary>
             <label class="field">
@@ -136,7 +146,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
               }
             }
           </div>
-          @if (!svc.running()) {
+          @if (!svc.running() && !useTiled()) {
             <button type="button" class="btn btn-primary run" data-testid="mesh-run" [disabled]="!svc.canRun()" (click)="svc.run()">{{ i18n.t('mesh.run') }}</button>
             @if (svc.runBlock(); as b) {
               @if (b !== 'running') {
@@ -263,6 +273,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
         }
         <sv-mesh-results />
       </div>
+      <sv-mesh-tiled-confirm />
       @if (libraryRequest(); as req) {
         <sv-item-dialog [request]="req" (closed)="svc.libraryFile.set(null)" />
       }
@@ -308,6 +319,9 @@ export class MeshSection {
   protected readonly i18n = inject(I18nService);
   protected readonly svc = inject(MeshService);
   protected readonly aiStatus = inject(AiStatusService);
+  protected readonly tiled = inject(MeshTiledService);
+  /** タイル化で流す範囲か(階の全体か、閾値を超える箱。詳細設計 §19.5.1)。その間は 1 つの箱のメッシュ化の範囲と実行の欄を出さない。 */
+  protected readonly useTiled = computed(() => this.tiled.rangeKind() === 'floor' || this.tiled.exceeds());
   protected readonly crop = inject(CropService);
   protected readonly voxels = VOXELS;
   protected readonly depths = DEPTHS;

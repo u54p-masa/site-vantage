@@ -33,7 +33,7 @@ def _sphere(step: float = 0.02) -> np.ndarray:
 def test_ut_2138_poisson_sphere() -> None:
     """UT-2138 poisson は向けた法線の閉じた形から面を張り、頂点ごとの密度を返す。"""
     pts = _sphere()
-    mesh, densities = stages.poisson(pts, pts.copy(), 9, 1)
+    mesh, densities = stages.poisson(pts, pts.copy(), 9)
     assert len(densities) == len(mesh.vertices) > 0
     assert abs(float(np.median(np.linalg.norm(mesh.vertices, axis=1))) - 1.0) <= 0.01
     assert mesh.vertices.dtype == np.float64 and mesh.faces.dtype == np.int32

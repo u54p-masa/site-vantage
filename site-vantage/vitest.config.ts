@@ -16,7 +16,10 @@ export default defineConfig({
         'scripts/package-win.ts',
         'src/renderer/main.ts',
         'src/renderer/app.config.ts',
-        'src/renderer/app/**',
+        // 画面の部品(app/)。タイル化メッシュの地図の座標の純関数 tile-map-geom.ts だけは数える(詳細設計 §19.11)。
+        'src/renderer/app/*.ts',
+        'src/renderer/app/!(mesh-tiled)/**',
+        'src/renderer/app/mesh-tiled/!(tile-map-geom).ts',
         'src/renderer/view/{view-engine,cloud-view,cloud-material,crop-layer,node-decoder.worker,volume-layer,measure-overlay,poi-layer,poi-icon-image}.ts',
         'src/renderer/volume/volume.worker.ts',
         // worker の入口と WebGL の描画(詳細設計 §14.11.3)。memory-storage.ts・faulty-storage.ts は共通の試験の対象なので除外しない。
@@ -30,6 +33,9 @@ export default defineConfig({
         'src/renderer/mesh/mesh.worker.ts',
         'src/renderer/view/mesh/**',
         'src/renderer/app/mesh/**',
+        // タイル化メッシュの worker の入口と three の層(詳細設計 §19.11)。
+        'src/renderer/view/mesh-tiled/tile-glb.worker.ts',
+        'src/renderer/view/mesh-tiled/tiled-layer.ts',
       ],
       reportsDirectory: 'coverage',
     },

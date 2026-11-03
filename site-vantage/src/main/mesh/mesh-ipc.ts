@@ -7,6 +7,7 @@ import {
   isMeshHandle,
   isMeshImageId,
   isMeshResultId,
+  isMeshTileName,
   isMeshUuid,
   isSuggestedName,
   parseDeletedFaces,
@@ -69,7 +70,7 @@ export function registerMeshIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => 
   handle(C.build, (v) => unwrap(handlers.build(need(parseMeshBuild(v)))));
   handle(C.comparePano, (v) => unwrap(handlers.comparePano(need(parseMeshCompare(v)))));
   handle(C.cancel, (id) => unwrap(handlers.cancel(uuid(id))));
-  handle(C.panoImage, (w, i) => unwrap(handlers.panoImage(uuid(w), is(isMeshImageId)(i))));
+  handle(C.panoImage, (w, i, t) => unwrap(handlers.panoImage(uuid(w), is(isMeshImageId)(i), t === undefined ? undefined : is(isMeshTileName)(t))));
   handle(C.list, (v) => unwrap(handlers.list(h(v))));
   handle(C.load, (v, id) => unwrap(handlers.load(h(v), resultId(id))));
   handle(C.save, (v) => unwrap(handlers.save(need(parseMeshSave(v)))));

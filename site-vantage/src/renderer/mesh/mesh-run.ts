@@ -64,8 +64,18 @@ export interface MeshRunDeps {
 export interface MeshRunOptions {
   /** ボクセルの表の上限(既定 2 GiB)。 */
   readonly tableLimitBytes?: number;
-  /** 手順 5 の口の差し替え(タイル化メッシュ。§19.5.2)。 */
-  readonly buildPort?: (request: MeshBuildRequest) => Promise<Result<MeshBuilt>>;
+  /**
+   * 手順 5 の口の差し替え(タイル化メッシュ。§19.5.2)。値が null なら結果を待たずに受け付けたとし、worker を閉じて submitted で終わる
+   * (面張りの結果は呼び手が別の口で受ける)。
+   */
+  readonly buildPort?: (request: MeshBuildRequest) => Promise<Result<MeshBuilt | null>>;
+}
+
+/** 使うパノラマ(depthReady が真なら点群の奥行きを作らない。タイル化メッシュの 2 つ目以降のタイル。§19.1.5)。 */
+export interface MeshRunPanorama {
+  readonly imageId: number;
+  readonly position: Vec3;
+  readonly depthReady?: boolean;
 }
 
 export interface MeshRunTarget {
@@ -74,9 +84,10 @@ export interface MeshRunTarget {
   readonly frame: MeshFrame;
   readonly box: MeshBoxL;
   readonly range: MeshBoxL;
-  readonly voxel: { readonly size: number; readonly origin: Vec3 };
-  /** mesh:prepare の戻りの順。 */
-  readonly panoramas: readonly MeshPanoramaRef[];
+  /** outputOrigin は代表の点から引く出力の原点(タイル化メッシュの o_t。§19.2.1)。 */
+  readonly voxel: { readonly size: number; readonly origin: Vec3; readonly outputOrigin?: Vec3 };
+  /** mesh:prepare の戻りの順(タイル化メッシュは mesh-tiled:next の順)。 */
+  readonly panoramas: readonly MeshRunPanorama[];
   readonly plan: readonly MeshPlanItem[];
   /** 表示していて準備の済んだデータセット。 */
   readonly sources: readonly FullResSource[];
@@ -97,6 +108,8 @@ export type MeshRunOutcome =
       readonly pointingSkipped: MeshReason | null;
       readonly readPoints: number;
     }
+  /** buildPort が結果を待たずに受け付けた(タイル化メッシュ)。 */
+  | { readonly kind: 'submitted'; readonly readPoints: number }
   | { readonly kind: 'failed'; readonly error: ResultError }
   | { readonly kind: 'cancelled' };
 
@@ -242,9 +255,14 @@ export class MeshRun {
       this.#stageTo('normals', 0);
       const request: MeshBuildRequest = { runId: target.runId, representatives: done.representatives, chunks: done.chunks, rangePoints: done.rangePoints, boxPoints: done.boxPoints };
       const build = this.#options.buildPort ?? ((r: MeshBuildRequest) => this.#deps.bridge.meshBuild(r));
-      const built = await this.#step(build(request));
+      const built = await this.#step<Result<MeshBuilt | null>>(build(request));
       if (!built.ok) throw this.#bridgeFailure(built.error);
       this.#terminateWorker();
+      if (built.value === null) {
+        this.#state = 'done';
+        this.#deps.changed?.();
+        return { kind: 'submitted', readPoints: this.#readPoints };
+      }
       await this.#step(this.#deps.onBuilt?.(built.value) ?? Promise.resolve());
       // 手順 6: 指摘。
       const pointing = await this.#pointing(target, built.value);
@@ -497,7 +515,7 @@ export class MeshRun {
       if ('skipped' in v) {
         this.#skipped++;
       } else {
-        if (v.depthSource !== 'tile') await this.#cloudDepth(target, v.index, pano.position);
+        if (v.depthSource !== 'tile' && pano.depthReady !== true) await this.#cloudDepth(target, v.index, pano.position);
         this.#prepared++;
       }
       this.#readRatio(target);

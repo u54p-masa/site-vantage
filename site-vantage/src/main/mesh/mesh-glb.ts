@@ -1,7 +1,7 @@
 // メッシュ化の結果の GLB の書き出しと、自分が書いた GLB の読み戻し readMeshGlb(詳細設計 §17.4.4)。
 // glTF 2.0 の 1 メッシュ 1 プリミティブで、POSITION(float32)・COLOR_0(u8 の正規化 VEC4、α は 255)・添字(u32)だけを持ち、
-// 法線と材質の画像を持たない。材質は基本色 白・金属 0・粗さ 1。頂点は L から箱の底面の中心を引き(z に半分の高さを足す)、
-// (x, y, z) → (x, z, −y) で Y を上にする。
+// 法線と材質の画像を持たない。材質は基本色 白・金属 0・粗さ 1。頂点から原点を引き(§16 は箱の底面の中心で z に半分の高さを足す、
+// タイル化メッシュは R の原点 (0, 0, 0)。§19.1.5)、(x, y, z) → (x, z, −y) で Y を上にする。
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { MeshArrays } from './mesh-arrays.ts';
 
@@ -17,11 +17,19 @@ const GENERATOR = 'SiteVantage mesh';
 
 const pad4 = (n: number): number => (n + 3) & ~3;
 
+/** 箱の底面の中心(L。中心 0 の箱の z の −半分)。 */
+const boxOrigin = (boxSize: Vec3): Vec3 => [0, 0, -boxSize[2] / 2];
+
 /** GLB を書く。boxSize は記録の箱の 3 辺(底面の中心を原点にするため z の半分を使う)。 */
 export function writeMeshGlb(mesh: MeshGeometry, boxSize: Vec3): Uint8Array {
+  return writeMeshGlbAt(mesh, boxOrigin(boxSize));
+}
+
+/** GLB を書く。頂点から origin を引いてから軸を写す(タイル化メッシュは R の原点 (0, 0, 0)。§19.1.5)。 */
+export function writeMeshGlbAt(mesh: MeshGeometry, origin: Vec3): Uint8Array {
   const n = mesh.vertices.length / 3;
   const m = mesh.faces.length / 3;
-  const halfZ = boxSize[2] / 2;
+  const [ox, oy, oz] = origin;
   const posBytes = 12 * n;
   const colBytes = 4 * n;
   const idxBytes = 12 * m;
@@ -34,7 +42,7 @@ export function writeMeshGlb(mesh: MeshGeometry, boxSize: Vec3): Uint8Array {
     const y = mesh.vertices[3 * v + 1]!;
     const z = mesh.vertices[3 * v + 2]!;
     // 単精度に入れてから min・max を取る(accessor の min・max は書いた値と一致させる)。
-    const g = [Math.fround(x), Math.fround(z + halfZ), Math.fround(-y)];
+    const g = [Math.fround(x - ox), Math.fround(z - oz), Math.fround(-(y - oy))];
     for (let k = 0; k < 3; k++) {
       view.setFloat32(12 * v + 4 * k, g[k]!, true);
       min[k] = Math.min(min[k]!, g[k]!);
@@ -100,14 +108,19 @@ interface View {
  * 面の頂点の番号は頂点の数の内であることも確かめる。
  */
 export function readMeshGlb(glb: Uint8Array, boxSize: Vec3): MeshGeometry | null {
+  return readMeshGlbAt(glb, boxOrigin(boxSize));
+}
+
+/** readMeshGlb の原点を引数で受ける形(書いたときと同じ origin を足して戻す)。 */
+export function readMeshGlbAt(glb: Uint8Array, origin: Vec3): MeshGeometry | null {
   try {
-    return parseGlb(glb, boxSize);
+    return parseGlb(glb, origin);
   } catch {
     return null;
   }
 }
 
-function parseGlb(glb: Uint8Array, boxSize: Vec3): MeshGeometry | null {
+function parseGlb(glb: Uint8Array, origin: Vec3): MeshGeometry | null {
   if (glb.length < 28) return null;
   const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
   if (dv.getUint32(0, true) !== GLB_MAGIC || dv.getUint32(4, true) !== 2 || dv.getUint32(8, true) !== glb.length) return null;
@@ -153,7 +166,6 @@ function parseGlb(glb: Uint8Array, boxSize: Vec3): MeshGeometry | null {
   const n = pos.count;
   if (col.count !== n || pos.view.length !== 12 * n || col.view.length !== 4 * n || idx.count % 3 !== 0 || idx.view.length !== 4 * idx.count) return null;
   const bdv = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
-  const halfZ = boxSize[2] / 2;
   const vertices = new Float32Array(3 * n);
   const colors = new Uint8Array(3 * n);
   for (let v = 0; v < n; v++) {
@@ -162,9 +174,9 @@ function parseGlb(glb: Uint8Array, boxSize: Vec3): MeshGeometry | null {
     const gy = bdv.getFloat32(at + 4, true);
     const gz = bdv.getFloat32(at + 8, true);
     if (!Number.isFinite(gx) || !Number.isFinite(gy) || !Number.isFinite(gz)) return null;
-    vertices[3 * v] = gx;
-    vertices[3 * v + 1] = -gz;
-    vertices[3 * v + 2] = gy - halfZ;
+    vertices[3 * v] = gx + origin[0];
+    vertices[3 * v + 1] = -gz + origin[1];
+    vertices[3 * v + 2] = gy + origin[2];
     const c = col.view.offset + 4 * v;
     colors[3 * v] = bin[c]!;
     colors[3 * v + 1] = bin[c + 1]!;

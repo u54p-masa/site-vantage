@@ -109,7 +109,7 @@ export class FakeRun implements MeshRunPort {
   }
 }
 
-export function meshHarness(over: { status?: AiStatus | null; estimate?: number; holdRun?: boolean } = {}) {
+export function meshHarness(over: { status?: AiStatus | null; estimate?: number; holdRun?: boolean; tiledActive?: () => boolean } = {}) {
   const status = signal<AiStatus | null>(over.status === undefined ? aiStatus() : over.status);
   const settings = signal<AppSettings>(DEFAULT_SETTINGS);
   const patch = vi.fn(async (p: SettingsPatch) => {
@@ -158,6 +158,7 @@ export function meshHarness(over: { status?: AiStatus | null; estimate?: number;
     confirmDelete,
     defaultName: () => 'メッシュ 2026-11-03 10:00',
     now: () => new Date('2026-11-03T10:00:00Z'),
+    ...(over.tiledActive === undefined ? {} : { tiledActive: over.tiledActive }),
   });
   const view: MeshViewPort = {
     show: vi.fn(async () => undefined),

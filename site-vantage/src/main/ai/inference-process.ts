@@ -9,7 +9,7 @@ import { delimiter, posix, win32 } from 'node:path';
 import type { AiStopReason } from '../../shared/ai-api.ts';
 import { randomNonce } from './hmac.ts';
 import type {
-  ClientResult, InferenceClient, InferenceConnection, JobProgressValue, MeshCloseBody, MeshCompareBody, MeshCompareClientValue, MeshOpenBody, PanoDepthBody, PanoDepthClientValue,
+  ClientResult, InferenceClient, InferenceConnection, JobProgressValue, MeshCloseBody, MeshInputKind, MeshCompareBody, MeshCompareClientValue, MeshOpenBody, PanoDepthBody, PanoDepthClientValue,
   SegmentRequestBody, SegmentValue,
 } from './inference-client.ts';
 import { type InferenceForm, type SidecarCommand, inferencePaths, isInferenceVersion, versionDir } from './inference-paths.ts';
@@ -335,20 +335,20 @@ export class InferenceProcess {
     return this.plain((conn) => this.deps.client.meshOpen(conn, body, { now: this.now }));
   }
 
-  meshPart(requestId: number, seq: number, bytes: Uint8Array): Promise<ClientResult<{ readonly received: number }>> {
-    return this.plain((conn) => this.deps.client.meshPart(conn, requestId, seq, bytes, { now: this.now }));
+  meshPart(requestId: number, seq: number, bytes: Uint8Array, kind: MeshInputKind = 'meshBuild'): Promise<ClientResult<{ readonly received: number }>> {
+    return this.plain((conn) => this.deps.client.meshPart(conn, requestId, seq, bytes, { now: this.now }, kind));
   }
 
-  meshClose(body: MeshCloseBody): Promise<ClientResult<{ readonly started: true }>> {
-    return this.plain((conn) => this.deps.client.meshClose(conn, body, { now: this.now }));
+  meshClose(body: MeshCloseBody, kind: MeshInputKind = 'meshBuild'): Promise<ClientResult<{ readonly started: true }>> {
+    return this.plain((conn) => this.deps.client.meshClose(conn, body, { now: this.now }, kind));
   }
 
   jobProgress(requestId: number): Promise<ClientResult<JobProgressValue>> {
     return this.plain((conn) => this.deps.client.jobProgress(conn, requestId, { now: this.now }));
   }
 
-  meshResult(requestId: number, seq: number): Promise<ClientResult<Uint8Array>> {
-    return this.plain((conn) => this.deps.client.meshResult(conn, requestId, seq, { now: this.now }));
+  meshResult(requestId: number, seq: number, kind: MeshInputKind = 'meshBuild'): Promise<ClientResult<Uint8Array>> {
+    return this.plain((conn) => this.deps.client.meshResult(conn, requestId, seq, { now: this.now }, kind));
   }
 
   /** 通り道を取らない取り消し(cpu の要求)。応答を待たずに返る。 */

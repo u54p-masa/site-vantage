@@ -378,9 +378,14 @@ export async function shutdown(conn: InferenceConnection, options: ClientOptions
 
 // ---- メッシュ化の口(詳細設計 §17.3.4)。requestId は LocalProvider が振る正の安全な整数 ----
 
+/** 入力を分けて送る種類。meshLod は /v1/mesh-lod-* へ送る(詳細設計 §19.3.3。本文の形と時間の上限は対の口と同じ)。 */
+export type MeshInputKind = 'meshBuild' | 'meshLod';
+
+const meshPath = (kind: MeshInputKind, op: 'open' | 'part' | 'close' | 'result'): string => `/v1/${kind === 'meshLod' ? 'mesh-lod' : 'mesh'}-${op}`;
+
 export interface MeshOpenBody {
   readonly requestId: number;
-  readonly kind: 'meshBuild';
+  readonly kind: MeshInputKind;
   readonly header: Readonly<Record<string, unknown>>;
   readonly totalBytes: number;
 }
@@ -464,24 +469,24 @@ export function readJobProgress(v: unknown): JobProgressValue | null {
 }
 
 export async function meshOpen(conn: InferenceConnection, body: MeshOpenBody, options: ClientOptions = {}): Promise<ClientResult<{ readonly requestId: number }>> {
-  const raw = await send(conn, { op: 'meshOpen', method: 'POST', path: '/v1/mesh-open', body: jsonBody(body), contentType: JSON_TYPE }, options);
+  const raw = await send(conn, { op: 'meshOpen', method: 'POST', path: meshPath(body.kind, 'open'), body: jsonBody(body), contentType: JSON_TYPE }, options);
   return interpret(raw, (b) => {
     const v = parseJson(b);
     return isRecord(v) && hasOnlyKeys(v, ['requestId']) && v['requestId'] === body.requestId ? { requestId: body.requestId } : null;
   });
 }
 
-export async function meshPart(conn: InferenceConnection, requestId: number, seq: number, bytes: Uint8Array, options: ClientOptions = {}): Promise<ClientResult<{ readonly received: number }>> {
+export async function meshPart(conn: InferenceConnection, requestId: number, seq: number, bytes: Uint8Array, options: ClientOptions = {}, kind: MeshInputKind = 'meshBuild'): Promise<ClientResult<{ readonly received: number }>> {
   const body = buildFrames({ requestId, seq }, [bytes]);
-  const raw = await send(conn, { op: 'meshPart', method: 'POST', path: '/v1/mesh-part', body, contentType: FRAMES_CONTENT_TYPE }, options);
+  const raw = await send(conn, { op: 'meshPart', method: 'POST', path: meshPath(kind, 'part'), body, contentType: FRAMES_CONTENT_TYPE }, options);
   return interpret(raw, (b) => {
     const v = parseJson(b);
     return isRecord(v) && hasOnlyKeys(v, ['received']) && isCount(v['received']) ? { received: v['received'] } : null;
   });
 }
 
-export async function meshClose(conn: InferenceConnection, body: MeshCloseBody, options: ClientOptions = {}): Promise<ClientResult<{ readonly started: true }>> {
-  const raw = await send(conn, { op: 'meshClose', method: 'POST', path: '/v1/mesh-close', body: jsonBody(body), contentType: JSON_TYPE }, options);
+export async function meshClose(conn: InferenceConnection, body: MeshCloseBody, options: ClientOptions = {}, kind: MeshInputKind = 'meshBuild'): Promise<ClientResult<{ readonly started: true }>> {
+  const raw = await send(conn, { op: 'meshClose', method: 'POST', path: meshPath(kind, 'close'), body: jsonBody(body), contentType: JSON_TYPE }, options);
   return interpret(raw, (b) => {
     const v = parseJson(b);
     return isRecord(v) && hasOnlyKeys(v, ['started']) && v['started'] === true ? { started: true as const } : null;
@@ -493,8 +498,8 @@ export async function jobProgress(conn: InferenceConnection, requestId: number, 
   return interpret(raw, (b) => readJobProgress(parseJson(b)));
 }
 
-export async function meshResult(conn: InferenceConnection, requestId: number, seq: number, options: ClientOptions = {}): Promise<ClientResult<Uint8Array>> {
-  const raw = await send(conn, { op: 'meshResult', method: 'GET', path: `/v1/mesh-result/${requestId}/${seq}`, body: null }, options);
+export async function meshResult(conn: InferenceConnection, requestId: number, seq: number, options: ClientOptions = {}, kind: MeshInputKind = 'meshBuild'): Promise<ClientResult<Uint8Array>> {
+  const raw = await send(conn, { op: 'meshResult', method: 'GET', path: `${meshPath(kind, 'result')}/${requestId}/${seq}`, body: null }, options);
   return interpret(raw, (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
 }
 

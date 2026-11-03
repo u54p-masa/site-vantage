@@ -6,6 +6,7 @@ import { err, ok, type ErrorKind, type Result } from '../../shared/result.ts';
 import { attributeOf, type Model3dSceneService } from './model3d-scene.service.ts';
 import type { Model3dBusyService } from './model3d-busy.service.ts';
 import type { Model3dStorageService } from './model3d-storage.service.ts';
+import { isTiledModelFile } from '../view/model3d/file-types.ts';
 
 /** 記録のファイル名の属性と、ライブラリから置いたときの元のアイテムの ID の属性(MM と同じ名前)。 */
 export const FILE_NAME_ATTRIBUTE = 'mmviewCadFilename';
@@ -36,6 +37,8 @@ export interface ModelBuilder<T> {
   parseConverted(bytes: Uint8Array): { readonly sourceVersion: string; build(): T } | null;
   /** 変換結果の JSON を作る。 */
   serializeConverted(occtResult: unknown, sourceVersion: string): Uint8Array;
+  /** タイル化したモデル(.svtiles の目録)を、同じ置き場のタイルのファイルを名前で読んで組み立てる(詳細設計 §19.3.4)。 */
+  buildTiled(manifest: Uint8Array, readFile: (name: string, signal: AbortSignal) => Promise<Uint8Array>, signal: AbortSignal): Promise<T>;
 }
 
 /** シーンへの出し入れの口(実物は view/model3d/model3d-layer.ts)。remove は GPU の資源を解放する。 */
@@ -174,6 +177,7 @@ export class ModelLoadService<T> {
   }
 
   async #loadFrom(ref: FileRefDto, fileName: string, signal: AbortSignal): Promise<Result<{ root: T; source: FileRefDto }>> {
+    if (isTiledModelFile(fileName)) return this.#loadTiled(ref, signal);
     if (!isConvertible(fileName)) {
       const file = await this.#deps.storage.readFile(ref, { signal });
       if (!file.ok) return file;
@@ -181,6 +185,22 @@ export class ModelLoadService<T> {
       return ok({ root: built.root, source: ref });
     }
     return this.#loadConvertible(ref, fileName, signal);
+  }
+
+  /** タイル化したモデル: 目録を読み、タイルのファイルを同じ置き場の兄弟として読む。1 つでも読めなければ失敗にする。 */
+  async #loadTiled(ref: FileRefDto, signal: AbortSignal): Promise<Result<{ root: T; source: FileRefDto }>> {
+    const manifest = await this.#deps.storage.readFile(ref, { signal });
+    if (!manifest.ok) return manifest;
+    const readFile = async (name: string, s: AbortSignal): Promise<Uint8Array> => {
+      const file = await this.#deps.storage.readFile(sibling(ref, name), { signal: s });
+      if (!file.ok) throw new Error(`tile file: ${file.error.kind}`);
+      return file.value.bytes;
+    };
+    try {
+      return ok({ root: await this.#deps.builder.buildTiled(manifest.value.bytes, readFile, signal), source: ref });
+    } catch {
+      return err(signal.aborted ? 'aborted' : 'corrupt');
+    }
   }
 
   /** 変換結果の再利用(機能設計 §13.23)。元の版を調べられないときは変換結果を読みも書きもしない。 */

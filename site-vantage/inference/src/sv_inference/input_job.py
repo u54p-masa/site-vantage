@@ -1,7 +1,9 @@
-"""入力を分けて送るジョブ(詳細設計 §17.7.2、機能設計 §16.3.2)。
+"""入力を分けて送るジョブ(詳細設計 §17.7.2・§19.7.3・§19.7.4、機能設計 §16.3.2)。
 
 開く・塊・閉じる・結果の塊の受け渡し・寿命・作業の置き場を持ち、要求の種類の中身は知らない(見出しの検証と
-子の起動は種類ごとの関数を呼ぶ)。置き場は作業の置き場の `jobs/<requestId>/` に `header.json`・`input.bin`・
+子の起動は種類ごとの関数を呼ぶ)。種類は `meshBuild`(子の `--mode build`)と `meshLod`(`--mode lod`)で、
+どちらも `cpu` の通り道の席を 1 つずつ取る。口(`/v1/mesh-*`・`/v1/mesh-lod-*`)が種類を固定し、合わない
+ジョブの塊・閉じる・結果は 400。置き場は作業の置き場の `jobs/<requestId>/` に `header.json`・`input.bin`・
 `result.svf`。`requestId` は正の安全な整数だけを受ける。閉じたジョブは `cpu` の通り道(`lanes.py`)の席を
 取って子を起動し、取れなければ `queued` で待つ(`gpu` の通り道とは独立で、モデルの読み込み中でも受ける)。
 """
@@ -19,8 +21,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .lanes import Lanes
-from .mesh.child import ChildReport, run_child
-from .mesh.schema import MeshHeader, SchemaError, parse_header
+import numpy as np
+
+from .mesh.child import ChildReport, Mode, run_child
+from .mesh.schema import LodHeader, MeshHeader, SchemaError, check_lod_faces, parse_header, parse_lod_header
 from .progress import ProgressTable, Row
 
 PART_MAX = 32 * 1024 * 1024
@@ -28,7 +32,10 @@ DISK_RESERVE = 2 * 1024**3
 IDLE_SEC = 60.0  # 塊の間
 RETURNED_SEC = 60.0  # 結果を全部返してから
 DONE_SEC = 600.0  # 済んでから(受け取られなければ)
-KINDS = ("meshBuild",)
+PARSERS: dict[str, Callable[[Any], MeshHeader | LodHeader]] = {"meshBuild": parse_header,
+                                                                 "meshLod": parse_lod_header}
+MODES: dict[str, Mode] = {"meshBuild": "build", "meshLod": "lod"}
+KINDS = tuple(PARSERS)
 
 
 class JobError(Exception):
@@ -48,7 +55,7 @@ class Job:
     request_id: int
     kind: str
     header_json: str
-    header: MeshHeader
+    header: MeshHeader | LodHeader
     total_bytes: int
     directory: Path
     row: Row
@@ -64,12 +71,12 @@ class Job:
     returned_at: float | None = None
 
 
-Runner = Callable[[Path, int, Any, Callable[[str, float, int | None], None]], ChildReport]
+Runner = Callable[[Path, int, Any, Callable[[str, float, int | None], None], Mode], ChildReport]
 
 
 def _default_runner(job_dir: Path, threads: int, token: Any,
-                    on_progress: Callable[[str, float, int | None], None]) -> ChildReport:
-    return run_child(job_dir, threads, token, on_progress)
+                    on_progress: Callable[[str, float, int | None], None], mode: Mode) -> ChildReport:
+    return run_child(job_dir, threads, token, on_progress, mode=mode)
 
 
 def _free_bytes(path: Path) -> int:
@@ -108,7 +115,7 @@ class InputJobs:
         if kind not in KINDS:
             raise BAD
         try:
-            parsed = parse_header(header)
+            parsed = PARSERS[kind](header)
         except SchemaError:
             raise BAD from None
         if total_bytes != parsed.total_bytes:
@@ -133,10 +140,14 @@ class InputJobs:
             self._jobs[request_id] = job
         return {"requestId": request_id}
 
-    def part(self, request_id: int, seq: int, data: memoryview | bytes) -> dict[str, Any]:
+    def _job(self, request_id: int, kind: str | None) -> Job | None:
+        job = self._jobs.get(request_id)
+        return None if job is None or (kind is not None and job.kind != kind) else job
+
+    def part(self, request_id: int, seq: int, data: memoryview | bytes, kind: str | None = None) -> dict[str, Any]:
         self.sweep()
         with self._lock:
-            job = self._jobs.get(request_id)
+            job = self._job(request_id, kind)
             if job is None or job.state != "open" or len(data) > self._part_max:
                 raise BAD
             if seq == job.last_seq and seq >= 0:
@@ -152,20 +163,39 @@ class InputJobs:
             job.touched = self._clock()
             return {"received": seq}
 
-    def close(self, request_id: int, parts: int, total_bytes: int, sha256: str) -> dict[str, Any]:
+    def close(self, request_id: int, parts: int, total_bytes: int, sha256: str,
+              kind: str | None = None) -> dict[str, Any]:
         self.sweep()
         with self._lock:
-            job = self._jobs.get(request_id)
+            job = self._job(request_id, kind)
             if job is None or job.state != "open":
                 raise BAD
             if parts != job.last_seq + 1 or total_bytes != job.written or total_bytes != job.total_bytes \
-                    or sha256 != job.digest.hexdigest():
+                    or sha256 != job.digest.hexdigest() or not self._faces_ok(job):
                 self._discard(job, remove_row=True)
                 raise BAD
             job.state = "queued"
             self._queue.append(request_id)
         self._pump()
         return {"started": True}
+
+    @staticmethod
+    def _faces_ok(job: Job) -> bool:
+        """`meshLod` の面の頂点の番号が頂点の数より小さいか(入力がそろってから確かめる)。"""
+        header = job.header
+        if not isinstance(header, LodHeader):
+            return True
+        ref = header.blob("faces")
+        assert ref is not None
+        faces = np.memmap(job.directory / "input.bin", dtype="<u4", mode="r", offset=ref.offset,
+                          shape=(header.face_count * 3,))
+        try:
+            check_lod_faces(faces, header.vertex_count)
+        except SchemaError:
+            return False
+        finally:
+            del faces
+        return True
 
     # ---- 子の起動 ----
 
@@ -195,7 +225,7 @@ class InputJobs:
             self.progress.update(rid, stage=stage, ratio=ratio, detail=detail)
 
         try:
-            report = self._runner(job.directory, job.header.conditions.threads, job.row.token, on_progress)
+            report = self._runner(job.directory, job.header.threads, job.row.token, on_progress, MODES[job.kind])
             outcome = report.outcome
         except Exception:  # noqa: BLE001 — 起動の失敗は種別だけにする
             outcome = "modelFailed"
@@ -228,10 +258,10 @@ class InputJobs:
 
     # ---- 結果 ----
 
-    def result_part(self, request_id: int, seq: int) -> bytes:
+    def result_part(self, request_id: int, seq: int, kind: str | None = None) -> bytes:
         self.sweep()
         with self._lock:
-            job = self._jobs.get(request_id)
+            job = self._job(request_id, kind)
             if job is None or job.state != "done" or not 0 <= seq < job.result_parts:
                 raise BAD
             with open(job.directory / "result.svf", "rb") as f:

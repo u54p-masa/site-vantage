@@ -70,6 +70,7 @@ class Recorder:
 
 
 ORIENT = stages.orient_normals
+_REAL_DISTANCE = stages.distance_marks
 ALL = ["estimate_normals", "orient_normals", "depth_for", "poisson", "trim_density", "remove_membranes",
        "fill_holes", "clip_to_box", "colorize", "distance_marks"]
 
@@ -198,7 +199,7 @@ def test_ut_2184_filled_marks(inputs: dict, tmp_path: Path, monkeypatch: pytest.
     rerun_mesh = MeshArrays(verts, faces)
     count = {"poisson": 0}
 
-    def fake_poisson(points: np.ndarray, normals: np.ndarray, depth: int, threads: int) -> Any:
+    def fake_poisson(points: np.ndarray, normals: np.ndarray, depth: int) -> Any:
         count["poisson"] += 1
         return rerun_mesh, np.ones(len(verts))
 
@@ -335,3 +336,107 @@ def test_ut_2192_no_leak(inputs: dict, room: mesh_room.Room, tmp_path: Path, har
     assert "1234.5678" not in text and "1234.567" not in text and str(work) not in text
     assert list(temp.iterdir()) == []
     assert sorted(p.name for p in tmp_path.iterdir()) == ["temp", "work"]
+
+
+# ---- タイル化メッシュの段 lod(詳細設計 §19.7.1・§19.3.3) ----
+
+def _with_tile(src: mesh_room.RoomInput, dest: Path, *, lod: bool = True) -> Path:
+    job = _copy(src, dest)
+    head = json.loads((job / "header.json").read_text())
+    head["tile"] = {"name": "B2", "origin": [5.0, 5.0, 2.0]}
+    if lod:
+        head["tile"]["lod"] = {"ratios": [0.25, 0.0625]}
+    (job / "header.json").write_text(json.dumps(head))
+    return job
+
+
+def _stage_runs(events: list[tuple[str, float]]) -> list[str]:
+    seen: list[str] = []
+    for stage, _ in events:
+        if not seen or seen[-1] != stage:
+            seen.append(stage)
+    return seen
+
+
+def test_ut_2566_lod_stage(inputs: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """UT-2566 段 lod は見出しに tile.lod があるときだけ color の後に流し、結果に粗さの段の塊と counts.lod を足す。"""
+    rec = Recorder(monkeypatch)
+    for name in ALL + ["decimate_lod"]:
+        rec.wrap(name)
+    job = _with_tile(inputs["one"], tmp_path / "a")  # a
+    events = _run(job)
+    assert rec.names()[-3:] == ["colorize", "distance_marks", "decimate_lod"]
+    assert _stage_runs(events) == ["normals", "poisson", "membrane", "holes", "clip", "color", "lod"]
+    lod_ratios = [r for s, r in events if s == "lod"]
+    assert lod_ratios == sorted(lod_ratios) and lod_ratios[0] == 0.0 and lod_ratios[-1] == 1.0
+    header, arrays = result_frame.parse((job / "result.svf").read_bytes())
+    counts = header["counts"]
+    assert set(counts) == {"vertices", "faces", "l1", "l2", "lod"}
+    assert set(counts["lod"]) == {"snapped", "retargeted", "outOfTolerance"}
+    assert list(arrays) == ["vertices", "colors", "faces", "marks", "distances", "l1-vertices", "l1-colors",
+                            "l1-faces", "l2-vertices", "l2-colors", "l2-faces"]
+    for k, ratio in ((1, 0.25), (2, 0.0625)):
+        assert counts[f"l{k}"] == {"vertices": len(arrays[f"l{k}-vertices"]), "faces": len(arrays[f"l{k}-faces"])}
+        assert abs(counts[f"l{k}"]["faces"] / counts["faces"] - ratio) <= 0.1 * ratio
+    rec.calls.clear()
+    plain = _copy(inputs["one"], tmp_path / "b")  # b: tile なし(§16 の 1 つの箱)
+    events = _run(plain)
+    assert "decimate_lod" not in rec.names() and "lod" not in _stage_runs(events)
+    header_b, arrays_b = result_frame.parse((plain / "result.svf").read_bytes())
+    assert set(header_b["counts"]) == {"vertices", "faces"} and len(arrays_b) == 5
+    rec.calls.clear()
+    no_lod = _with_tile(inputs["one"], tmp_path / "c", lod=False)  # tile はあるが lod が無い
+    _run(no_lod)
+    assert "decimate_lod" not in rec.names()
+    assert set(result_frame.parse((no_lod / "result.svf").read_bytes())[0]["counts"]) == {"vertices", "faces"}
+
+
+def test_ut_2567_lod_cancel(inputs: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """UT-2567 段 lod の取り消しは段の間で確かめる。"""
+    from sv_inference.mesh import lod
+
+    token = CancelToken(0)
+    rec = Recorder(monkeypatch)
+    rec.wrap("distance_marks", after=lambda *a, **k: token.cancel())  # a: color の終わり
+    rec.wrap("decimate_lod")
+    job = _with_tile(inputs["one"], tmp_path / "a")
+    with pytest.raises(Cancelled):
+        _run(job, token)
+    assert "decimate_lod" not in rec.names() and not (job / "result.svf").exists()
+    monkeypatch.setattr(stages, "distance_marks", _REAL_DISTANCE)
+    token = CancelToken(0)
+    targets: list[int] = []
+
+    def simplify(vertices: np.ndarray, faces: np.ndarray, target: int, **options: Any) -> Any:
+        targets.append(target)
+        token.cancel()  # b: 段 1 の減らしの間(目標どおりの面の数を返し、作り直しに入らない)
+        return vertices, faces[:target]
+
+    monkeypatch.setattr(lod, "simplify", simplify)
+    job = _with_tile(inputs["one"], tmp_path / "b")
+    with pytest.raises(Cancelled):
+        _run(job, token)
+    assert len(targets) == 1 and not (job / "result.svf").exists()  # 段 2 を始めずに終わる
+
+
+
+
+def test_lod_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """mesh-child --mode lod の本体(run_lod_job)は decimate_lod だけを呼び、結果の枠に粗さの段 2 つ・counts・libs を書く。"""
+    import mesh_inputs
+    from mesh_shapes import square
+
+    fine = square((0.0, 0.0, 0.0), 2, 0.9, 32)
+    colors = np.random.default_rng(3).integers(0, 256, (len(fine.vertices), 3)).astype(np.uint8)
+    job = mesh_inputs.write_job(tmp_path / "lod", mesh_inputs.lod_header(len(fine.vertices), fine.face_count),
+                                mesh_inputs.lod_body(fine.vertices, colors, fine.faces))
+    out = io.StringIO()
+    assert build.main(job, 2, io.StringIO(""), out, "lod") == build.EXIT_DONE
+    lines = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert {line["stage"] for line in lines} == {"lod"} and lines[-1]["ratio"] == 1.0
+    header, arrays = result_frame.parse((job / "result.svf").read_bytes())
+    assert header["status"] == "ok" and set(header["counts"]) == {"l1", "l2", "lod"} and header["libs"]["open3d"]
+    assert list(arrays) == ["l1-vertices", "l1-colors", "l1-faces", "l2-vertices", "l2-colors", "l2-faces"]
+    bad = mesh_inputs.write_job(tmp_path / "bad", mesh_inputs.lod_header(len(fine.vertices), fine.face_count),
+                                mesh_inputs.lod_body(fine.vertices, colors, fine.faces + len(fine.vertices)))
+    assert build.main(bad, 2, io.StringIO(""), io.StringIO(), "lod") == build.EXIT_FAILED

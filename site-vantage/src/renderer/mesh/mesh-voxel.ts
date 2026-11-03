@@ -2,6 +2,7 @@
 // L の位置を 0.1 mm の整数 q(0 から遠い側への四捨五入)にし、ボクセルの番号 k = ⌊(q − 原点の q) ÷ (v × 10,000)⌋ と角からの差 q − 角の q を求め、
 // ボクセルごとに差の和(u32 × 3)・色の和(u32 × 3)・点の数(u32)を整数で足す。整数の足し算なので点の届く順に関わらず同じ代表になる(要件 AC-428)。
 // 表は番号(3 軸それぞれ 21 ビット)を詰めた 64 ビットの鍵の開番地の表で、1 項目 36 バイト(u32 × 9)、負荷率 0.9 で広げる。
+// タイル化メッシュ(詳細設計 §19.2.1)では R で間引き(原点 0)、代表の点を出すときだけ出力の原点 o_t を 0.1 mm の整数で引く。
 
 /** 1 m を 0.1 mm の整数にする倍率。 */
 export const Q_SCALE = 10_000;
@@ -71,17 +72,23 @@ export class VoxelAccumulator {
   readonly #step: number;
   /** 原点の q(3 軸)。 */
   readonly #origin: readonly [number, number, number];
+  /** 代表の点から引く出力の原点の q(3 軸)。 */
+  readonly #output: readonly [number, number, number];
   readonly #limit: number;
   #capacity: number;
   #table: Uint32Array | null;
   #size = 0;
   #failed = false;
 
-  /** voxelSize は m、voxelOrigin は L(m)、limitBytes は表の確保の上限。 */
-  constructor(voxelSize: number, voxelOrigin: readonly [number, number, number], limitBytes: number = VOXEL_TABLE_LIMIT_BYTES) {
+  /**
+   * voxelSize は m、voxelOrigin は L(m)、limitBytes は表の確保の上限。outputOrigin は代表の点から引く出力の原点(m。0.1 mm の格子の上の値で、
+   * 0.1 mm の整数にして引く。§16 の 1 つの箱は 0)。
+   */
+  constructor(voxelSize: number, voxelOrigin: readonly [number, number, number], limitBytes: number = VOXEL_TABLE_LIMIT_BYTES, outputOrigin: readonly [number, number, number] = [0, 0, 0]) {
     this.#step = Math.round(voxelSize * Q_SCALE);
     if (!(this.#step > 0)) throw new RangeError('ボクセルの大きさが正でない');
     this.#origin = [quantize(voxelOrigin[0]), quantize(voxelOrigin[1]), quantize(voxelOrigin[2])];
+    this.#output = [quantize(outputOrigin[0]), quantize(outputOrigin[1]), quantize(outputOrigin[2])];
     this.#limit = limitBytes;
     this.#capacity = INITIAL_CAPACITY;
     if (this.#capacity * VOXEL_ENTRY_BYTES >= limitBytes) {
@@ -203,7 +210,7 @@ export class VoxelAccumulator {
   }
 
   /**
-   * 代表の点を番号の (x, y, z) の符号付きの辞書順に並べ、chunkPoints ごとの塊で返す。位置は角 + 差の和 ÷ 点の数(L の単精度)、
+   * 代表の点を番号の (x, y, z) の符号付きの辞書順に並べ、chunkPoints ごとの塊で返す。位置は角 − 出力の原点 + 差の和 ÷ 点の数(L の単精度)、
    * 色は和 ÷ 点の数の四捨五入。表を捨てる。
    */
   finish(chunkPoints: number = REPRESENTATIVE_CHUNK_POINTS): RepresentativeChunk[] {
@@ -225,7 +232,7 @@ export class VoxelAccumulator {
         const c = t[o + 8]!;
         const ks = [kx, ky, kz];
         for (let a = 0; a < 3; a++) {
-          const corner = this.#origin[a]! + ks[a]! * this.#step;
+          const corner = this.#origin[a]! + ks[a]! * this.#step - this.#output[a]!;
           positions[i * 3 + a] = (corner + t[o + 2 + a]! / c) / Q_SCALE;
           // 四捨五入(.5 は切り上げ)を整数で: ⌊(2 × 和 + 点の数) ÷ (2 × 点の数)⌋。
           colors[i * 3 + a] = Math.floor((2 * t[o + 5 + a]! + c) / (2 * c));

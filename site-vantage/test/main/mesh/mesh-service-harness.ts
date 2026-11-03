@@ -185,6 +185,11 @@ export class FakePano implements MeshPanoPort {
   cancel: MeshPanoPort['cancel'] = () => {
     this.cancelled = true;
   };
+  readonly forgotten: number[] = [];
+  forget: MeshPanoPort['forget'] = (imageId) => {
+    this.forgotten.push(imageId);
+    this.entries.delete(imageId);
+  };
   dispose: MeshPanoPort['dispose'] = () => {
     this.disposed = true;
   };

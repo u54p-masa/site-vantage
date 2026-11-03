@@ -17,6 +17,8 @@ import {
   voxelKeyHash,
 } from '../../../src/renderer/mesh/mesh-voxel.ts';
 import { begin, collector, node } from './mesh-fakes.ts';
+import { buildTileGrid, outputOrigin } from '../../../src/shared/tile-grid.ts';
+import { VOXEL_TABLE_LIMIT_BYTES as VOXEL_TABLE_LIMIT_BYTES_TEST } from '../../../src/renderer/mesh/mesh-voxel.ts';
 
 /** 倍精度の次の値(上へ)。 */
 function nextUp(x: number): number {
@@ -299,5 +301,66 @@ describe('UT-W1130 ボクセルの表の広げと衝突と鍵の詰めの分岐'
     }
     expect(packVoxelKey(VOXEL_INDEX_MAX + 1, 0, 0)).toBeNull();
     expect(packVoxelKey(0, VOXEL_INDEX_MIN - 1, 0)).toBeNull();
+  });
+});
+
+describe('UT-2528 R で間引いて o_t を 0.1 mm の整数で引くと、重なりの中の点の代表がどのタイルでも同じ R の値になる', () => {
+  // W 12.34567・D 10・H 2.5、s 10: A1 の芯の中心 x = (−6.172835 + 3.827165) ÷ 2 は 0.1 mm の格子に乗らない。重なりは x ∈ [2.827165, 4.827165]。
+  const grid = buildTileGrid([12.34567, 10, 2.5], 10, 1);
+  const a1 = grid.tiles.find((t) => t.name === 'A1')!;
+  const b1 = grid.tiles.find((t) => t.name === 'B1')!;
+  const oA = outputOrigin(a1.core);
+  const oB = outputOrigin(b1.core);
+  // 1,000 点(10 × 10 × 10、間隔 0.05 m)。どの点も別のボクセル(0.02 m)に入る。
+  const points: Vec3[] = [];
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) for (let k = 0; k < 10; k++) points.push([3.0013 + 0.05 * i, -1.0027 + 0.05 * j, 0.5031 + 0.05 * k]);
+  const run = (o: Vec3): Float32Array => {
+    const v = new VoxelAccumulator(0.02, [0, 0, 0], VOXEL_TABLE_LIMIT_BYTES_TEST, o);
+    for (const p of points) v.add(p[0], p[1], p[2], 10, 20, 30);
+    const chunks = v.finish();
+    const out = new Float32Array(chunks.reduce((n, c) => n + c.positions.length, 0));
+    let at = 0;
+    for (const c of chunks) {
+      out.set(c.positions, at);
+      at += c.positions.length;
+    }
+    return out;
+  };
+  it('両方の代表の点の列が同じボクセルの番号(同じ順と数)を持ち、代表の点 + o_t を 0.1 mm の整数で比べると一致する', () => {
+    expect(oA[0]).not.toBe((a1.core.min[0] + a1.core.max[0]) / 2);
+    const a = run(oA);
+    const b = run(oB);
+    expect(a.length).toBe(3000);
+    expect(b.length).toBe(3000);
+    for (let i = 0; i < 1000; i++) {
+      for (let k = 0; k < 3; k++) {
+        const qa = Math.round((a[3 * i + k]! + oA[k]!) * 10_000);
+        const qb = Math.round((b[3 * i + k]! + oB[k]!) * 10_000);
+        expect(qa).toBe(qb);
+      }
+    }
+    // 1 点のボクセルの代表は点を 0.1 mm にしたものそのもの。
+    const want = new Set(points.map((p) => p.map(quantize).join(',')));
+    const got = new Set<string>();
+    for (let i = 0; i < 1000; i++) got.add([0, 1, 2].map((k) => Math.round((a[3 * i + k]! + oA[k]!) * 10_000)).join(','));
+    expect(got).toEqual(want);
+  });
+  it('begin の voxel.outputOrigin は worker の間引きに渡り、無ければ 0(§16 の 1 つの箱の形のまま)', () => {
+    const frame = { origin: [0, 0, 0] as Vec3, yaw: 0 };
+    const box = { center: [0, 0, 1.25] as Vec3, half: [10, 10, 10] as Vec3 };
+    const send = (o: Vec3 | undefined): Float32Array => {
+      const state = newMeshWorkerState();
+      const { out, post } = collector();
+      const b = begin({ frame, box, range: box });
+      handleMeshMessage(state, o === undefined ? b : { ...b, voxel: { ...b.voxel, outputOrigin: o } }, post);
+      handleMeshMessage(state, node([0, 0, 0], [[1.0001, 2.0001, 0.0001]], [[1, 2, 3]]), post);
+      handleMeshMessage(state, { type: 'finish', generation: 1 }, post);
+      return (out.find((m) => m.type === 'chunk') as MeshChunk).positions;
+    };
+    const plain = send(undefined);
+    const shifted = send([1, 2, 0]);
+    expect(Math.round(plain[0]! * 10_000)).toBe(10_001);
+    expect(Math.round(shifted[0]! * 10_000)).toBe(1);
+    expect(Math.round(shifted[1]! * 10_000)).toBe(1);
   });
 });

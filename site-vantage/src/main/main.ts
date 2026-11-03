@@ -10,6 +10,10 @@ import { registerMeshIpc } from './mesh/mesh-ipc.ts';
 import { MeshRepository } from './mesh/mesh-repository.ts';
 import { MeshService } from './mesh/mesh-service.ts';
 import { MeshWork } from './mesh/mesh-work.ts';
+import { registerTiledIpc } from './mesh-tiled/tiled-ipc.ts';
+import { TiledRepository } from './mesh-tiled/tiled-repository.ts';
+import { TiledService } from './mesh-tiled/tiled-service.ts';
+import { TiledStore } from './mesh-tiled/tiled-store.ts';
 import { RunLock } from './ai/run-lock.ts';
 import { CHANNELS } from '../shared/bridge-api.ts';
 import { AiService } from './ai/ai-service.ts';
@@ -42,6 +46,8 @@ import {
   RENDERER_BUDGET_EXPRESSION,
   RENDERER_FRAME_TIMES_EXPRESSION,
   RENDERER_MESH_LAYER_EXPRESSION,
+  RENDERER_MESH_TILED_LAYER_EXPRESSION,
+  RENDERER_MESH_TILED_RUN_EXPRESSION,
   RENDERER_MESH_RUN_EXPRESSION,
   RENDERER_VOLUME_EXPRESSION,
 } from '../shared/test-probe.ts';
@@ -238,7 +244,35 @@ async function start(): Promise<void> {
     },
     send: (channel, payload) => send(channel, payload),
   });
-  void meshWork.cleanup().catch(() => undefined);
+  // タイル化メッシュ(詳細設計 §19.1.5・§19.4)。途中の結果の置き場は起動のときに片付ける(mesh-work/ の片付けは MeshWork と同じ)。
+  const tiledStore = new TiledStore(userData);
+  const tiled = new TiledService({
+    userData,
+    provider,
+    ai,
+    lock,
+    mesh,
+    store: tiledStore,
+    repository: new TiledRepository(storage),
+    maxFileBytes: async () => (await storage.status()).maxFileBytes,
+    cloudVersions,
+    createPano: (spec) => new MeshPanoPreparer({ ...spec, provider, createWorker: () => new Worker(PANO_WORKER) }),
+    startInference: () => {
+      const p = local.process;
+      if (p !== null && (p.state() === 'stopped' || p.state() === 'failed')) void p.ensureStarted(1).catch(() => undefined);
+    },
+    disk: async (caps) => {
+      const work = await freeDiskBytes().catch(() => 0);
+      const temp = caps?.limits.workFreeBytes;
+      return { work: { drive: 'userData', free: work }, temp: temp === undefined ? { drive: 'userData', free: work } : { drive: 'inference', free: temp } };
+    },
+    showSaveDialog: async (defaultName) => {
+      const r = await dialog.showSaveDialog(win, { defaultPath: defaultName, filters: [{ name: 'PLY', extensions: ['ply'] }] });
+      return r.canceled || r.filePath === undefined || r.filePath === '' ? null : r.filePath;
+    },
+    send: (channel, payload) => send(channel, payload),
+  });
+  void meshWork.cleanup().catch(() => undefined).finally(() => void tiledStore.cleanup());
 
   const backend = new Backend({
     cache,
@@ -262,12 +296,14 @@ async function start(): Promise<void> {
     volumes: new VolumeStore(userData),
     ai,
     mesh,
+    tiled,
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
   registerIpc(ipcMain, appContents, backend, record);
   registerAiIpc(ipcMain, appContents, ai, record);
   registerMeshIpc(ipcMain, appContents, mesh, record);
+  registerTiledIpc(ipcMain, appContents, tiled, record);
   // 残った推論の部品の片付け(§15.3.3)の後に、未完の片付けと調べを始める。どちらも起動を待たせない。
   const run = createRunCommand();
   void cleanupLeftover({ root, platform, run, wslExe: join(system32, 'wsl.exe'), processPath: defaultProcessPath(platform, run, readlink) })
@@ -309,7 +345,9 @@ async function start(): Promise<void> {
     const aiHooks = { provider, process: local.process, admin, traffic: traffic ?? new InferenceTraffic() };
     const readRendererMesh = async (name: 'meshRun' | 'meshLayer'): Promise<unknown> =>
       (await appContents()?.executeJavaScript(name === 'meshRun' ? RENDERER_MESH_RUN_EXPRESSION : RENDERER_MESH_LAYER_EXPRESSION)) ?? null;
-    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume, storage: storageHooks, ai: aiHooks, readRendererAi, readRendererMesh }));
+    const readRendererMeshTiled = async (name: 'meshTiledRun' | 'meshTiledLayer'): Promise<unknown> =>
+      (await appContents()?.executeJavaScript(name === 'meshTiledRun' ? RENDERER_MESH_TILED_RUN_EXPRESSION : RENDERER_MESH_TILED_LAYER_EXPRESSION)) ?? null;
+    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume, storage: storageHooks, ai: aiHooks, readRendererAi, readRendererMesh, readRendererMeshTiled }));
   }
 
   app.on('window-all-closed', () => app.quit());
@@ -320,6 +358,7 @@ async function start(): Promise<void> {
     quitting = true;
     event.preventDefault();
     // 推論の部品は実行を取り消して停止を最大 5 秒だけ待つ(§15.3.3)。終わり切らなくても標準入力の終わりで自分で止まる。
+    tiled.shutdown();
     mesh.shutdown();
     void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined)]).finally(() => app.quit());
   });

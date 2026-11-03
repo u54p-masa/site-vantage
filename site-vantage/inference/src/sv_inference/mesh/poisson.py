@@ -9,6 +9,7 @@ import numpy as np
 from .schema import DEPTH_MAX, DEPTH_MIN, BoxL, MeshArrays
 
 SCALE = 1.1
+THREADS = 1  # 複数のスレッドでは Open3D 0.19 の Poisson 法が同じ入力で同じ面を返さない(§17.7.7)
 
 
 def depth_for(extent: BoxL, v: float) -> int:
@@ -17,14 +18,14 @@ def depth_for(extent: BoxL, v: float) -> int:
     return int(min(DEPTH_MAX, max(DEPTH_MIN, math.ceil(math.log2(SCALE * longest / v)))))
 
 
-def poisson(points: np.ndarray, normals: np.ndarray, depth: int, threads: int) -> tuple[MeshArrays, np.ndarray]:
-    """Open3D の Poisson 法(scale 1.1・linear_fit 偽)。メッシュと頂点ごとの密度を返す。"""
+def poisson(points: np.ndarray, normals: np.ndarray, depth: int) -> tuple[MeshArrays, np.ndarray]:
+    """Open3D の Poisson 法(scale 1.1・linear_fit 偽・1 スレッド)。メッシュと頂点ごとの密度を返す。"""
     import open3d as o3d
 
     cloud = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(np.asarray(points, dtype=np.float64)))
     cloud.normals = o3d.utility.Vector3dVector(np.asarray(normals, dtype=np.float64))
     mesh, densities = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(
-        cloud, depth=depth, scale=SCALE, linear_fit=False, n_threads=threads)
+        cloud, depth=depth, scale=SCALE, linear_fit=False, n_threads=THREADS)
     return MeshArrays(np.asarray(mesh.vertices), np.asarray(mesh.triangles)), np.asarray(densities, dtype=np.float64)
 
 
