@@ -137,3 +137,4 @@ flow: impl-first
   - §18.6 を bim-infer.md へ移した(bim.md が上限 51,200 バイトに近いため)。目次と INDEX を直した。
   - sv-mesh の実装の後に残すもの: 点の送りを入力を分けて送るジョブ(`openInput`・`sendInputPart`・`closeInput`)へ寄せるか、CPU のみの形と `cpuFormUnusable`、`/v1/job-progress` の広げた形(`state`・`result`・`failure`)との合わせ。
   - 単体試験仕様で直すケース(仕様作成者へ): UT-2236・UT-2239・UT-2250・UT-2251・UT-2253・UT-2375・UT-2376・UT-2382・UT-2392・`bim-main.yml` の共通の行・`meta.command`(`uv run` → `.venv`)、足すケース(`verify bim` を `install-job.ts` が流す・CPU の種類は段の載せ替えと読み込みを待たない・取り消しの表・`registerBimIpc`)。
+- ユーザーの承認(2026-11-03): 角柱として組めた面に壁のラベルを当てない・合成の部屋に H 形鋼の柱を足して確かめる(断面の型の追加は確かめの後の別タスク)
