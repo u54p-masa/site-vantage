@@ -8,7 +8,7 @@ import { createServer as createTlsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
+import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
 import { seededRandom, wrongLengthBrotli } from './potree-encode.ts';
 
@@ -110,8 +110,8 @@ export interface IssueOptions {
 }
 
 export interface FakeIvionOptions {
-  /** 'functional' は /iv・/other に §2.3 の表、'system' は総合試験の表、'volume' は体積が既知の形(詳細設計 §11.13)、'none' はサイト 0 件(偽 CDN・接続先に足さないサーバ)。 */
-  readonly catalog?: 'functional' | 'system' | 'volume' | 'none';
+  /** 'functional' は /iv・/other に §2.3 の表、'system' は総合試験の表、'volume' は体積が既知の形(詳細設計 §11.13)、'measure' は計測の見本の既知の点のサイト、'none' はサイト 0 件(偽 CDN・接続先に足さないサーバ)。 */
+  readonly catalog?: 'functional' | 'system' | 'volume' | 'measure' | 'none';
   /** 自己署名の証明書の https で立てる。 */
   readonly tls?: boolean;
   /** カタログの後ろに足すサイト(総合試験の ST-P5 の大きなノードのサイトなど)。 */
@@ -241,7 +241,7 @@ export class FakeIvion {
   readonly records: RequestRecord[] = [];
   /** 目印(機能試験は SVSECRET、総合試験は STSECRET<乱数>)。 */
   readonly marker: string;
-  readonly #catalogKind: 'functional' | 'system' | 'volume' | 'none';
+  readonly #catalogKind: 'functional' | 'system' | 'volume' | 'measure' | 'none';
   readonly #server: Server;
   readonly #scheme: string;
   readonly #states = new Map<InstanceName, InstanceState>();
@@ -257,7 +257,7 @@ export class FakeIvion {
   private constructor(options: FakeIvionOptions) {
     this.#catalogKind = options.catalog ?? 'functional';
     this.marker = this.#catalogKind === 'system' ? `STSECRET${randomBytes(8).toString('hex')}` : 'SVSECRET';
-    const catalog: Catalog = [...(this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : this.#catalogKind === 'volume' ? volumeCatalog() : []), ...(options.extraSites ?? [])];
+    const catalog: Catalog = [...(this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : this.#catalogKind === 'volume' ? volumeCatalog() : this.#catalogKind === 'measure' ? measureCatalog() : []), ...(options.extraSites ?? [])];
     for (const name of INSTANCE_NAMES) {
       this.#states.set(name, {
         name,

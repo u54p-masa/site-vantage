@@ -28,6 +28,9 @@ const bridge: SiteVantageBridge = {
   volumeLoad: (handle, id) => ipcRenderer.invoke(CHANNELS.volumeLoad, handle, id),
   volumeSave: (handle, request) => ipcRenderer.invoke(CHANNELS.volumeSave, handle, request),
   volumeDelete: (handle, id) => ipcRenderer.invoke(CHANNELS.volumeDelete, handle, id),
+  measureList: (handle) => ipcRenderer.invoke(CHANNELS.measureList, handle),
+  measurePut: (handle, measurement) => ipcRenderer.invoke(CHANNELS.measurePut, handle, measurement),
+  measureRemove: (handle, id) => ipcRenderer.invoke(CHANNELS.measureRemove, handle, id),
   onAuthChanged: (listener) => {
     const fn = (_e: unknown, event: unknown): void => {
       if (isAuthChanged(event)) listener(event);

@@ -32,6 +32,7 @@ import {
   parseVolumeSave,
 } from '../shared/bridge-api.ts';
 import { type CacheKind, type CacheView, isCacheKind, isPinHandle, isPinId } from '../shared/cache-api.ts';
+import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
 import { type Result, err, ok } from '../shared/result.ts';
 import type { CacheService } from './cache/cache-service.ts';
 import { isUnreachable, opensFromCache } from './offline.ts';
@@ -40,6 +41,7 @@ import type { ResolveHost } from './address-policy.ts';
 import { AuthFlow } from './auth-flow.ts';
 import type { InstanceStore } from './instance-store.ts';
 import { type FetchFn, IvionClient, IvionError, type LoginTokens, type RefreshTokenStore, type SecretSink, readJson, statusError } from './ivion-client.ts';
+import type { MeasureStore } from './measure-store.ts';
 import { MAX_CONCURRENT_DATASET_OPENS, PIN_CONCURRENT_READS, PIN_INFLIGHT_BYTES, PIN_QUEUED_READS, ReadGate } from './node-fetcher.ts';
 import type { OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
@@ -79,6 +81,9 @@ export interface IpcHandlers {
   volumeLoad(handle: number, id: string): VolumeLoaded;
   volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
   volumeDelete(handle: number, id: string): void;
+  measureList(handle: number): MeasureList;
+  measurePut(handle: number, measurement: Measurement): MeasurePutResult;
+  measureRemove(handle: number, id: string): MeasureRemoveResult;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -197,11 +202,25 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     return handlers.volumeSave(intId(h), request);
   });
   handle(CHANNELS.volumeDelete, (h, id) => handlers.volumeDelete(intId(h), recordId(id)));
+  handle(CHANNELS.measureList, (h) => handlers.measureList(intId(h)));
+  handle(CHANNELS.measurePut, (h, v) => {
+    const handleId = intId(h);
+    const measurement = parseMeasurement(v);
+    if (measurement === null) throw badArgument();
+    return handlers.measurePut(handleId, measurement);
+  });
+  handle(CHANNELS.measureRemove, (h, id) => {
+    const handleId = intId(h);
+    if (!isNonEmptyString(id) || id.length > MEASURE_LIMITS.idLength) throw badArgument();
+    return handlers.measureRemove(handleId, id);
+  });
 }
 
 export interface BackendDeps {
   readonly settings: SettingsStore;
   readonly instances: InstanceStore;
+  /** 計測のファイル(詳細設計 §13.3)。 */
+  readonly measures: Pick<MeasureStore, 'list' | 'put' | 'remove' | 'removeInstance'>;
   readonly tokens: RefreshTokenStore & { readonly encryptionAvailable: boolean };
   readonly allowlist: Pick<OriginAllowlist, 'setInstances' | 'addSigned' | 'clearSigned'>;
   readonly fetch: FetchFn;
@@ -244,6 +263,8 @@ export class Backend implements IpcHandlers {
   #session: SiteSession | null = null;
   /** 開いているサイトの取り回し番号・インスタンス ID・サイト ID の組(体積の記録の対象。§11.1)。 */
   #volumeTarget: { readonly handle: number; readonly instanceId: string; readonly siteId: number } | null = null;
+  /** 開いているサイトの ID(計測の口が引く)。 */
+  #sessionSiteId = -1;
   #nextHandle = 1;
   /** インスタンスごとの版の判定(真は 11.9.5 より古い)。 */
   readonly #oldVersion = new Map<string, boolean>();
@@ -391,6 +412,7 @@ export class Backend implements IpcHandlers {
     this.#oldVersion.delete(instanceId);
     this.#offline.delete(instanceId);
     this.#deps.tokens.remove(instanceId);
+    this.#deps.measures.removeInstance(instanceId);
     this.#deps.instances.remove(instanceId);
     this.#deps.volumes.removeInstance(instanceId);
     this.#syncAllowlist();
@@ -491,6 +513,7 @@ export class Backend implements IpcHandlers {
     if (generation !== this.#openGeneration || this.#selectedId !== instanceId) throw new IvionError('aborted');
     const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, null);
     this.#session = session;
+    this.#sessionSiteId = siteId;
     try {
       const old = this.#oldVersion.get(instanceId) === true;
       const opened = { handle: session.handle, datasets: await session.listDatasets(old) };
@@ -509,6 +532,8 @@ export class Backend implements IpcHandlers {
     if (pin === undefined) throw badArgument();
     const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, this.#deps.cache.offlineStore(pin));
     this.#session = session;
+    // 計測の記録もこの PC にあるので、キャッシュから開いたサイトでも引く。
+    this.#sessionSiteId = siteId;
     try {
       const opened = { handle: session.handle, datasets: await session.listDatasets(), offline: reason };
       // 体積の記録はこの PC にあるので、キャッシュから開いたサイトでも読み書きできる。
@@ -687,6 +712,32 @@ export class Backend implements IpcHandlers {
   volumeDelete(handle: number, id: string): void {
     const t = this.#volumeSite(handle);
     this.#deps.volumes.delete(t.instanceId, t.siteId, id);
+  }
+
+  /** 計測の口のサイト: 開いているサイトの handle を、選択中のインスタンスとサイト ID に引く(§13.4)。 */
+  #measureSite(handle: number): { readonly instanceId: string; readonly siteId: number } {
+    this.#open(handle);
+    if (this.#selectedId === null) throw new IvionError('aborted');
+    return { instanceId: this.#selectedId, siteId: this.#sessionSiteId };
+  }
+
+  measureList(handle: number): MeasureList {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    return this.#deps.measures.list(instanceId, siteId);
+  }
+
+  measurePut(handle: number, measurement: Measurement): MeasurePutResult {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    const result = this.#deps.measures.put(instanceId, siteId, measurement);
+    if (result === null) throw badArgument();
+    return result;
+  }
+
+  measureRemove(handle: number, id: string): MeasureRemoveResult {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    const result = this.#deps.measures.remove(instanceId, siteId, id);
+    if (result === null) throw badArgument();
+    return result;
   }
 
   #idForUrl(url: string): string | undefined {

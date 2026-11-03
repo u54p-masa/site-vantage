@@ -16,6 +16,7 @@ import { LodSelector, type LodResult, type LodSelection, type LodTree } from './
 import { NodeCache } from './node-cache.ts';
 import type { DecodedNode } from './node-decode.ts';
 import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
+import type { DrawnNode } from './pick.ts';
 import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
 
@@ -52,7 +53,7 @@ export interface CloudStats {
 }
 
 /** 描いているノード 1 つ(bundle-editor の point-pick.ts の PickNode の形)。点は positions + offset をデータセット座標とし、matrix でサイトへ移す。 */
-export interface DrawnNode {
+export interface VolumeDrawnNode {
   /** サイト座標のノードの箱。 */
   readonly box: Box3;
   readonly offset: Vec3;
@@ -124,6 +125,9 @@ export class CloudView {
   #cropOriented: OrientedBox | null = null;
   /** 天井の高さ(除いていなければ null。ドールハウスの間だけ値を持つ)。 */
   #ceiling: number | null = null;
+  /** 見せているノードの鍵の組と、その組の版(詳細設計 §13.5.2)。 */
+  #drawnKeys: ReadonlySet<string> = new Set();
+  #drawnVersion = 0;
 
   /** 後ろの引数は試験で差し替える。 */
   constructor(
@@ -249,9 +253,9 @@ export class CloudView {
     return attr === undefined ? null : (attr.array as Float32Array).slice();
   }
 
-  /** 今描いているノード(仮の高さを求める。§11.7)。 */
-  drawnNodes(): DrawnNode[] {
-    const out: DrawnNode[] = [];
+  /** 今描いているノード(仮の高さを求める。§11.7。計測の drawnNodes とは形が違う)。 */
+  volumeDrawnNodes(): VolumeDrawnNode[] {
+    const out: VolumeDrawnNode[] = [];
     for (const n of this.#cache.values()) {
       if (!n.value.visible) continue;
       const tree = this.#trees.get(datasetOf(n.key));
@@ -282,6 +286,39 @@ export class CloudView {
   /** 読み込み途中の予約ができずに要求を出さずに待った回数(累計。試験と状態の確かめ用)。 */
   get deferredRequests(): number {
     return this.#deferredRequests;
+  }
+
+  /** 見せているノードの組が変わるたびに進む整数(断面の「表示が変わりました」の判定)。 */
+  get drawnVersion(): number {
+    return this.#drawnVersion;
+  }
+
+  /** 今見せているノード(詳細設計 §13.5.2)。配列は写さず参照を渡す。 */
+  drawnNodes(): DrawnNode[] {
+    const out: DrawnNode[] = [];
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      if (!points.visible) continue;
+      const dataset = datasetOf(n.key);
+      const tree = this.#trees.get(dataset);
+      const group = this.#groups.get(dataset);
+      if (tree === undefined || group === undefined || !group.visible) continue;
+      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
+      const position = points.geometry.getAttribute('position');
+      const color = points.geometry.getAttribute('color');
+      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array });
+    }
+    return out;
+  }
+
+  /** 見せているノードの組を数え直し、変わっていれば版を進める。 */
+  #syncDrawn(): void {
+    const keys = new Set<string>();
+    for (const n of this.#cache.values()) if (n.value.visible) keys.add(n.key);
+    const same = keys.size === this.#drawnKeys.size && [...keys].every((k) => this.#drawnKeys.has(k));
+    if (same) return;
+    this.#drawnKeys = keys;
+    this.#drawnVersion++;
   }
 
   /** 消すデータセットを替える: 消したデータセットの世代を進め、Group を隠し、読み込みを取り消す。読み込み済みのノードは捨てない。 */
@@ -572,6 +609,7 @@ export class CloudView {
   #stats(): void {
     let drawn = 0;
     for (const n of this.#cache.values()) if (n.value.visible) drawn += n.points;
+    this.#syncDrawn();
     this.#events.stats({ drawn, loading: this.#loading.size, failed: this.#failedNodes.size, failedKind: this.#failedKind });
   }
 

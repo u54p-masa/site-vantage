@@ -5,20 +5,8 @@ import type { CloudCamera } from './cloud-camera.ts';
 import { metersPerPx } from './cloud-camera.ts';
 import type { CloudView } from './cloud-view.ts';
 import { cursorRay, dragCropBox, pickCropHandle, placeCropHandles, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle, type Ray } from './crop-box.ts';
+import type { PointerClaim } from './cloud-navigator.ts';
 import type { CropLayer } from './crop-layer.ts';
-
-/** CloudNavigator がポインタを先に渡す口(詳細設計 §10.4)。 */
-export interface PointerClaim {
-  /** 左ボタンで修飾キーの無い押下。真なら以後の移動・離す・取り消しを受ける。 */
-  down(x: number, y: number): boolean;
-  move(x: number, y: number): void;
-  up(): void;
-  /** Escape・入力の停止: 押した時の箱へ戻す。 */
-  cancel(): void;
-  /** 押していない間の移動。 */
-  hover(x: number, y: number): void;
-  readonly dragging: boolean;
-}
 
 export type CropCursor = 'grab' | 'grabbing' | '';
 
@@ -160,13 +148,29 @@ export class CropController implements PointerClaim {
     this.#deps.reselectNow();
   }
 
-  hover(x: number, y: number): void {
+  /** canvas を出たら null(取っ手の強調を外す)。 */
+  hover(x: number | null, y: number | null): void {
     if (this.#drag !== null) return;
-    const next = this.#box === null ? null : pickCropHandle(this.handles(), [x, y]);
+    const next = this.#box === null || x === null || y === null ? null : pickCropHandle(this.handles(), [x, y]);
     if (sameHandle(next, this.#hover) || (next === null && this.#hover === null)) return;
     this.#hover = next;
     this.#updateCursor();
     this.#deps.requestRender();
+  }
+
+  /** 取っ手の外のクリックは受けない(計測が受ける)。 */
+  click(): void {}
+
+  /** 取っ手のドラッグ中の Escape は取り消す。他のキーは受けない。 */
+  key(code: string): boolean {
+    if (code !== 'Escape' || this.#drag === null) return false;
+    this.cancel();
+    return true;
+  }
+
+  /** 取っ手は押した時に決まるので、見回しを遅らせない。 */
+  lookDelayPx(): number {
+    return 0;
   }
 
   #updateCursor(): void {

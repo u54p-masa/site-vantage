@@ -1,6 +1,7 @@
 // 実物の Backend と IPC の受け口を、偽の fetch とメモリのトークンの上で組む(UT-13〜15・18・19・36・39・41 の共通)。
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { InstanceStore } from '../../src/main/instance-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import { Backend, registerIpc } from '../../src/main/ipc.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
@@ -28,7 +29,7 @@ export function harness(dir: string, routes: Readonly<Record<string, Route>>, st
   const f = fakeFetch(routes);
   const events: AuthChanged[] = [];
   const opened: string[] = [];
-  const b = new Backend({ cache: testCache(dir, settings), settings, instances, tokens, allowlist: new OriginAllowlist(), fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir) });
+  const b = new Backend({ cache: testCache(dir, settings), settings, instances, measures: new MeasureStore(dir), tokens, allowlist: new OriginAllowlist(), fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir) });
   const handlers = new Map<string, Handler>();
   const mainFrame = { url: 'app://site-vantage/index.html' };
   const app = { mainFrame } as unknown as WebContents;

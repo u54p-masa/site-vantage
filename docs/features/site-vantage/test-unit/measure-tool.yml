@@ -1,0 +1,316 @@
+# test-unit.yml の分割パーツ(計測の操作: 状態機械・ポインタとキーの振り分け・視点を当てる・MeasureController の操作の配線)。帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709(UT-1180〜UT-1184 を受ける)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: step の事象は時刻・座標・ピックの当たり・ラベルの当たりを運ぶ。「当たり」はサイト座標の点を持つ PickHit。クリックの間隔は断りが無ければ 401 ms 以上・10 px 以上離す。命令は計測の追加・更新・選択の変更・削除の確認を出す。
+cases:
+  - id: UT-1125
+    type: blackbox
+    title: "状態機械: 種類を選ぶ・外す・上限で選べない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "a. idle で distance を選ぶ b. armed で null を選ぶ c. armed で area を選ぶ d. armed で Escape e. サイトの件数 999 と 1,000 で idle から種類を選ぶ"
+    expected: "a は armed(distance)。b は idle。c は armed(area)。d は idle。e は 999 で armed、1,000 で idle のまま。どれも計測の追加の命令を出さない"
+
+  - id: UT-1126
+    type: blackbox
+    title: "決まった数で終わる種類は最後の点で追加と選択の命令を出し、armed に留まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7、requirements.md §3.12"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "armed から当たりのあるクリックを、point は 1 回、height・azimuth・section は 2 回、angle・circle は 3 回送る"
+    expected: "最後のクリックで種類と点の列(クリックの順)の追加の命令と、その計測の選択の命令を 1 回ずつ出し、状態が同じ種類の armed。途中は placing で命令が無い。section の幅は 0.5"
+
+  - id: UT-1127
+    type: blackbox
+    title: "当たりの無いクリックは点を置かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.6"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "a. armed(distance) b. placing(distance、1 点) で当たりが null のクリック"
+    expected: "どちらも状態と点の数が変わらず、命令が無い"
+
+  - id: UT-1128
+    type: blackbox
+    title: "距離と面積は Enter とダブルクリックで終え、下限に満たなければ何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "a. distance の 1 点で Enter b. distance の 3 点で Enter c. area の 2 点で Enter d. area の 3 点で Enter e. distance の 2 点目の後、400 ms・3 px で同じ当たりのクリック f. e を 401 ms で g. e を 3.01 px で h. distance の 1 点目の後、100 ms・0 px のクリック"
+    expected: "a・c・h は placing のまま点の数が変わらず命令が無い。b・d・e は置いた点(e は 2 点)で追加と選択の命令を出して armed。f・g は 3 点目を置いて placing"
+
+  - id: UT-1129
+    type: blackbox
+    title: "終えた直後のダブルクリックの 2 回目は次の計測を始めない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "height の 2 点目で終えた後に a. 400 ms・3 px のクリック b. 401 ms のクリック。c. distance をダブルクリックで終えた後に 3 回目の速いクリック"
+    expected: "a は armed のまま点を置かない。b は新しい height の 1 点目を置いて placing。c は armed のまま点を置かない"
+
+  - id: UT-1130
+    type: blackbox
+    title: "点の数が 200 に達したら終える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、detailed-design.md §13.11"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "distance と area で、クリックを 199 回と 200 回送る"
+    expected: "199 回は placing で 199 点。200 回目で 200 点の追加の命令を出して armed"
+
+  - id: UT-1131
+    type: blackbox
+    title: "Backspace は最後の点を取り消し、Escape は置いている計測をやめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "a. placing(distance、3 点)で Backspace を 3 回 b. placing(area、2 点)で Escape c. armed で Backspace"
+    expected: "a は 2 点・1 点の placing の後に armed。b は armed で命令が無い。c は armed のまま命令が無い"
+
+  - id: UT-1132
+    type: blackbox
+    title: "点のドラッグは離すと更新を 1 回出し、Escape で押した時の点へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7、requirements.md §3.12"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "選んだ height の 2 点目の取っ手を idle で押し、当たりのある移動を 2 回送って a. 離す b. Escape c. 当たりの無い移動の後に離す d. 3 px 以内の移動だけで離す"
+    expected: "移動のたびにドラッグ中の点が当たりへ動く。a は最後の当たりの点で更新を 1 回出して idle。b は押した時の点に戻り命令が無く idle。c は直前の当たりの点で更新(押した時の点へ跳ばない)。d は命令が無く idle"
+
+  - id: UT-1133
+    type: blackbox
+    title: "ドラッグの戻り先は押した時の状態で、置いている途中のドラッグは保存しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "a. armed(angle)で選んだ計測の取っ手を押して動かし離す b. placing(distance、2 点)で 1 点目を押して動かし離す c. b で離す代わりに Escape"
+    expected: "a は更新を出して armed(angle)。b は置いている計測の 1 点目が変わり、更新を出さずに placing(2 点)。c は 1 点目が戻り placing"
+
+  - id: UT-1134
+    type: blackbox
+    title: "ラベルの当たりで選ぶのは idle のクリックだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "a. idle でラベルの当たり X のクリック b. idle でラベルも当たりも無いクリック c. idle でラベルが無く点の当たりだけのクリック d. armed(point)でラベル X と点の当たりのあるクリック"
+    expected: "a は X の選択の命令。b・c は選びを解く命令で点を置かない。d は点を置いて追加の命令を出し、X を選ぶ命令を出さない"
+
+  - id: UT-1135
+    type: blackbox
+    title: "Delete は選んだ計測の削除の確認を出し、止める事象は置いている計測とドラッグを捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "a. idle で X を選んで Delete b. idle で選び無しで Delete c. placing(distance、2 点)で止める d. ドラッグ中に止める e. armed で止める"
+    expected: "a は X の削除の確認の命令で、削除そのものは命令に無い。b は命令が無い。c・d・e は idle で追加と更新の命令が無く、d のドラッグ中の点は押した時の点"
+
+  - id: UT-1136
+    type: blackbox
+    title: "クリックは 3 px 以内の押下と離しで離した位置へ出し、道具の間は 3 px まで見回さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts の pointerClaim と click"
+    design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7、requirements.md §3.12"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "偽の canvas と持ち手で修飾キー無しの左を押し、a. 2 px 動かして離す b. 3 px で離す c. 3.01 px で離す。lookDelayPx を 3 と 0 にして、それぞれ 3 px と 4 px 動かした向きを読む。d. 右と Shift + 左で動かさずに離す"
+    expected: "a・b は離した位置と時刻で click が 1 回。c は click が無い。lookDelayPx 3 は 3 px で向きが変わらず 4 px で変わる。0 は 3 px で変わる。d は click も down も呼ばない"
+
+  - id: UT-1137
+    type: blackbox
+    title: "持ち手が押下を取ると見回しを始めず、移動・離す・取り消しを渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts の pointerClaim"
+    design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "down が a. 真 b. 偽 の持ち手で、修飾キー無しの左を押して 20 px 動かし離す。a は pointercancel でも試す。c. 押していない間に動かして canvas を出る d. Ctrl + 左を押す"
+    expected: "a はカメラが動かず、持ち手に移動と離す(取り消し)が渡り、click は呼ばない。b は見回す。c は hover(x, y) の後に hover(null)。d は down を呼ばない"
+
+  - id: UT-1138
+    type: blackbox
+    title: "Enter・Backspace・Escape・Delete は持ち手へ先に渡し、受けたら既定の動作を止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts の pointerClaim と keyAccepted"
+    design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "key が a. 真 b. 偽 の持ち手で 4 つのキーを送る。c. text の input にフォーカス d. ダイアログが開いている。e. W のキー"
+    expected: "a は preventDefault される。b はされない。c・d は key を呼ばない。e は key を呼ばずに移動する"
+
+  - id: UT-1139
+    type: blackbox
+    title: "moving はドラッグ・慣性・キーの移動の間だけ真"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts の moving"
+    design_ref: "detailed-design.md §13.5.4、detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "a. 止まっている b. 見回しのドラッグ中 c. 離した後の慣性の間と止まった後 d. W を押している間と離した後 e. 持ち手が取った押下の間"
+    expected: "a 偽、b 真、c は真の後に偽、d は真の後に偽、e 偽"
+
+  - id: UT-1140
+    type: blackbox
+    title: "SiteViewController は複数の持ち手を先の順に問い、計測が先"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "計測の持ち手ともう 1 つの持ち手を並べ、down を a. 計測が真 b. 計測が偽で他が真 c. 両方偽 にする"
+    expected: "a は他の持ち手の down を呼ばず、以後を計測へ渡す。b は計測の down の後に他を問い、以後を他へ渡す。c は見回す"
+
+  - id: UT-1141
+    type: blackbox
+    title: "点の列へ視点を当てる関数は今の向きのまま外接球を画角の狭い方へ収め、半径の下限は 1 m"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-fit.ts の点の列へ視点を当てる関数"
+    design_ref: "detailed-design.md §13.10、functional-design.md §12.4"
+    spec_file: site-vantage/test/renderer/view/site-fit.test.ts
+    implemented: true
+    input: "縦の画角 90°・縦横比 2、視線の向き (0, 1, 0) で、a. (0,0,0)・(6,8,0) b. 1 点 (10, 20, 30) c. b を縦横比 0.5 で"
+    expected: "向きが変わらない。中心が a. (3, 4, 0) b・c. (10, 20, 30) で、カメラは中心から向きの逆へ a. 5 ÷ sin 45° b. 1 ÷ sin 45° c. 1 ÷ sin(横の画角 ÷ 2) の位置"
+
+  - id: UT-1142
+    type: blackbox
+    title: "armed と placing では印を押して 3 px を超えて動かさずに離すと、その位置のクリックとして点を置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-tool.ts の step と src/renderer/view/measure-controller.ts の up"
+    design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "選んだ height の 2 点目の取っ手を押し、a. armed(distance)で 3 px 動かして当たりのある位置で離す b. placing(distance、1 点)で動かさずに離す c. armed(point)で動かさずに離す d. armed で当たりの無い位置で離す e. idle で離す f. armed で 3.01 px 動かして離す。コントローラでも armed で印を 2 px 動かして離す・idle で離す"
+    expected: "a は離した位置の当たりを 1 点目に置いて placing。b は 2 点目に置く。c は追加と選択の命令を出して armed。d は点を置かず armed。e は idle で命令が無い。f はドラッグで更新を 1 回出す。コントローラは armed で placing(1 点)になり更新を出さず、idle は何も出さない"
+
+  # UT-1180〜UT-1184 は measure-data.yml の帯から採った(MeasureController の操作の配線)。
+  - id: UT-1180
+    type: blackbox
+    title: "ホバーのピックは描く前に、カーソルが動き視点が止まっているときだけ行う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の MeasureController"
+    design_ref: "detailed-design.md §13.5.4、functional-design.md §12.6、requirements.md §3.12"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "道具を選び、偽の Pickable の呼び出しを数える。a. hover を 3 回送ってから描く前の口を 1 回呼ぶ b. hover なしで描く前の口を呼ぶ c. moving が真の間に hover して描く前の口を呼ぶ d. hover(null)"
+    expected: "a は pick が 1 回で最後の座標。b は pick を呼ばず前の候補を使う。c は pick を呼ばず候補の輪が無い。d は候補が無い。hover は描画を 1 回求め、描く前の口のピックは結果が変わっても描画を求め直さない(結果はその描画の同じフレームで書く)"
+
+  - id: UT-1181
+    type: blackbox
+    title: "クリックはそのたびにピックして状態機械へ渡し、命令をイベントで返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の MeasureController"
+    design_ref: "detailed-design.md §13.5.4、detailed-design.md §13.10"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "point を選んで、偽の Pickable が当たりを返す位置と null を返す位置をクリックする。ラベルの当たりを返す偽の labelAt を渡して idle でクリックする"
+    expected: "当たりの位置は追加と選択の命令のイベントが出て、点がその当たりのサイト座標。null の位置はイベントが無い。idle のクリックはラベルの計測を選ぶイベント"
+
+  - id: UT-1182
+    type: blackbox
+    title: "印の当たりは選んだ計測と置いている計測の点を 8 px で見て近い方を取る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の down"
+    design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "選んだ計測の点の像から a. 8 px b. 8.01 px で押す。c. 選んだ計測の点 7 px と置いている計測の点 3 px の位置で押す d. 選んでいない計測の点の上で押す e. 選んだ計測の表示が切"
+    expected: "a は真で、その点のドラッグが始まる。b・d・e は偽。c は真で置いている計測の点を動かす"
+
+  - id: UT-1183
+    type: blackbox
+    title: "ドラッグの間は外からの列で動かしている点を上書きしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-controller.ts の setMeasurements"
+    design_ref: "detailed-design.md §13.10"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "X の点をドラッグして動かした後、動かす前の X を含む列で setMeasurements を呼び、離す"
+    expected: "離すまでの描画の列と値はドラッグの点のまま。離した後の更新のイベントが動かした点を持つ"
+
+  - id: UT-1184
+    type: blackbox
+    title: "lookDelayPx は道具を選んでいる間 3、他は 0 で、key は受けたときだけ真"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-controller.ts の lookDelayPx と key"
+    design_ref: "detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "a. idle b. armed c. placing で lookDelayPx を読む。d. placing で Backspace e. idle で選び無しの Delete f. idle で Enter"
+    expected: "a は 0、b・c は 3。d は真。e・f は偽"
+
+  - id: UT-W703
+    type: whitebox
+    title: "measure-tool の受けない組み合わせは状態をそのまま返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-tool.ts の step"
+    design_ref: "detailed-design.md §13.9.1"
+    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    implemented: true
+    input: "idle の Enter・Backspace・Escape・離す・ドラッグの移動、armed の Enter・離す、dragging のクリック・Enter・Backspace を送る"
+    expected: "どれも例外にならず、同じ状態の参照と空の命令の列を返す"

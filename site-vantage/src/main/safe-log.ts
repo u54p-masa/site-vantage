@@ -6,6 +6,8 @@ export type LogEvent =
   | 'windowLoadFailed'
   | 'settingsReset'
   | 'settingsWriteFailed'
+  | 'measureReset'
+  | 'measureWriteFailed'
   | 'tokensWriteFailed'
   | 'tokensDecryptFailed'
   | 'ipcFailed'

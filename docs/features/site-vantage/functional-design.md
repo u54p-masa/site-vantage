@@ -8,7 +8,7 @@ updated: 2026-11-03
 
 > V字の中段。要件をどう実現するかを機能レベルで設計する。上位: [`requirements.md`](requirements.md) / 対になる試験仕様: [`test-functional.md`](test-functional.md)(機能試験 = E2E)。
 
-§7(キャッシュ)は [functional-design/cache.md](functional-design/cache.md)、§9(クロップ表示)は [functional-design/crop.md](functional-design/crop.md)、§10(体積の計測)は [functional-design/volume.md](functional-design/volume.md)、§11(ドールハウス表示)は [functional-design/dollhouse.md](functional-design/dollhouse.md) に置く。
+§7(キャッシュ)は [functional-design/cache.md](functional-design/cache.md)、§9(クロップ表示)は [functional-design/crop.md](functional-design/crop.md)、§10(体積の計測)は [functional-design/volume.md](functional-design/volume.md)、§11(ドールハウス表示)は [functional-design/dollhouse.md](functional-design/dollhouse.md)、§12(計測)は [functional-design/measure.md](functional-design/measure.md) に置く。
 
 ## 1. アーキテクチャ設計
 
@@ -36,7 +36,7 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 
 ### 1.3. IPC の口
 
-レンダラから呼べる操作はこの表だけとする。URL・ヘッダ・ストレージのパスを引数に取る口を持たず、レンダラは ID と層とバイトの範囲でだけ対象を指す。受け口は次の 3 つと引数の型を確かめ、合わないものは処理せずに拒む: 呼び出し元がアプリの作った唯一のウィンドウの `webContents` であること、送信元がその主フレームであること、主フレームの URL が `app://site-vantage/` の下であること。
+レンダラから呼べる操作はこの表と計測の口(§12.10)だけとする。URL・ヘッダ・ストレージのパスを引数に取る口を持たず、レンダラは ID と層とバイトの範囲でだけ対象を指す。受け口は次の 3 つと引数の型を確かめ、合わないものは処理せずに拒む: 呼び出し元がアプリの作った唯一のウィンドウの `webContents` であること、送信元がその主フレームであること、主フレームの URL が `app://site-vantage/` の下であること。
 
 | 口 | 向き | 渡すもの | 返すもの | 検証・役割 |
 |---|---|---|---|---|
@@ -687,6 +687,7 @@ bundle-editor の `LodSelector` / `NodeCache` の方式を採る。IVION の点�
 | REQ-70〜REQ-75 | §11 | §11.11 |
 | REQ-23 以降 | §7(§7.14) | §7.14 |
 | REQ-60〜REQ-69 | §10 | §10.11 |
+| REQ-80〜REQ-87 | §12 | §12.12 |
 | 要件 §4.1 | §1.1、§1.3、§4.1、§4.6.2 | FT-62(残りは総合試験) |
 | 要件 §4.2 | §1.3、§1.4、§3.3、§3.4 | FT-25、FT-39、FT-41、FT-72、FT-78、FT-80、FT-83〜FT-88 |
 | 要件 §4.3 | §1.5、§2.4.1 | FT-24、FT-89 |

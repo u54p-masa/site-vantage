@@ -5,7 +5,7 @@ import type { AffineMatrix12, SiteVantageBridge, VolumeCeiling, VolumeConditions
 import type { Box3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 import type { VolumeProbe } from '../../shared/test-probe.ts';
-import type { DrawnNode, NodeLoader } from '../view/cloud-view.ts';
+import type { NodeLoader, VolumeDrawnNode } from '../view/cloud-view.ts';
 import type { DecodedNode, NodeDecodeInput } from '../view/node-decode.ts';
 import { EMPTY_EDITOR, addVertex, closePolygon, commitDrag, previewInsert, previewMove, provisionalHeight, removeVertex, selectVertex, undoVertex, type DragPreview, type EditorState } from '../view/polygon-editor.ts';
 import type { BaseCondition, Ceiling } from '../volume/base-surface.ts';
@@ -73,7 +73,7 @@ export interface VolumeViewPort {
   endMeasure(): void;
   setPlan(on: boolean): void;
   fitPlan(rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null): void;
-  drawnNodes(): DrawnNode[];
+  volumeDrawnNodes(): VolumeDrawnNode[];
   readonly loadBudget: BudgetPort;
   retainedPositions(dataset: number, name: string): Float32Array | null;
 }
@@ -285,7 +285,7 @@ export class VolumeService {
     const before = this.editor();
     this.editor.set(state);
     // 頂点の並びが変わった分だけ仮の高さを求め直す。
-    const nodes = this.#view?.drawnNodes() ?? [];
+    const nodes = this.#view?.volumeDrawnNodes() ?? [];
     const old = this.provisional();
     this.provisional.set(state.vertices.map((v, i) => (before.vertices[i] === v ? (old[i] ?? null) : provisionalHeight(nodes, v[0], v[1]))));
   }

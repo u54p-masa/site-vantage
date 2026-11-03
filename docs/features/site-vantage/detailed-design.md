@@ -19,6 +19,8 @@ updated: 2026-11-03
 | 1.〜7. | 本ファイル |
 | 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
 
+§13(計測)は [detailed-design/measure.md](detailed-design/measure.md) に置く。
+
 ## 1. ファイル構成設計
 
 ### 1.1. 全体
@@ -38,7 +40,7 @@ site-vantage/
 | `package.json` | BE `package.json` とルートの `bundle-editor/package.json` の devDependencies | 版は同じ値に固定する。`@bundle-editor/core` を除く。名前は `site-vantage`。scripts は BE と同じ名前で、`test` `test:coverage` を足す |
 | `angular.json` | BE `angular.json` | prefix は `sv`。`styles` は `src/renderer/styles.scss`。辞書の資産は `src/renderer/i18n` を直接配る |
 | `tsconfig.*.json` | `bundle-editor/tsconfig.base.json` と BE の 3 本 | ひとつの階層へ畳み、`@bundle-editor/core` の paths を除く |
-| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`crop-layer.ts`・`renderer/app/**`・worker の入口) |
+| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`crop-layer.ts`・`volume-layer.ts`・`measure-overlay.ts`・`renderer/app/**`・worker の入口) |
 
 ### 1.2. メインプロセス `src/main/`
 
@@ -60,6 +62,7 @@ site-vantage/
 | `dataset-compat.ts` | 新規 | metadata の適合判定(§5.4) |
 | `cache/` | 新規 | ディスクキャッシュと PIN。既存のファイルの変更も §8.1 |
 | `volume-store.ts` | 新規 | 体積の測定の保存(§11.9) |
+| `measure-store.ts` | 新規 | 計測の保存(§13.3) |
 
 ### 1.3. プリロードと共有 `src/preload/`・`src/shared/`
 
@@ -142,6 +145,7 @@ site-vantage/
 | `crops` | 行の配列 | 空 | サイトごとのクロップの箱(§10.2.2) |
 | `dollhouses` | 行の配列 | 空 | §12.2.3 |
 | `cacheLimits` | `{cloud, pano}`(GB) | 10・1 | §8.3。記録と索引の置き場は §8.2 |
+| `measureDigits` | 計測の桁 | §13.3.2 | |
 
 - 不変条件: `instances` はレンダラの `settings:update` で変えられない。`instances:add` と `instances:remove` だけが書く。
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
@@ -222,7 +226,7 @@ site-vantage/
 | `cloud:read-hierarchy` | `handle`・`datasetId`・`layer`・`offset`・`size`・`requestId` | Uint8Array。`size` は 64 MiB まで |
 | `cloud:read-node` | 同上と `expectedBytes` | 解凍済みの Uint8Array。`size` は 64 MiB まで。`expectedBytes` は 256 MiB までで、解凍の上限と予算の見積もりに使い、解凍後の長さと一致しなければ `invalid` |
 
-`layer` は `cloud`・`visibility`。`offset` と `size` は安全な範囲の非負の整数で、`size` は正。`requestId` は正の整数で、未完了の ID と重なれば拒む。`cloud:cancel` の列は 1,024 件まで。`instances:add` の URL は 2,048 字、表示名は 200 字まで。
+`layer` は `cloud`・`visibility`。`offset` と `size` は安全な範囲の非負の整数で、`size` は正。`requestId` は正の整数で、未完了の ID と重なれば拒む。`cloud:cancel` の列は 1,024 件まで。`instances:add` の URL は 2,048 字、表示名は 200 字まで。計測の口は §13.4。
 
 `isTrustedSender` は次のすべてを満たす呼び出しだけを受ける。`event.sender` がアプリのウィンドウの `webContents` であること、`event.senderFrame` がその `mainFrame` であること(サブフレームと worker を拒む)、フレームの URL が `app://site-vantage/` で始まること。
 

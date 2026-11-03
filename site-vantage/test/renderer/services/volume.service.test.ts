@@ -98,7 +98,7 @@ function harness(o: Options = {}) {
     volumeDelete: vi.fn(async () => ok(undefined)),
   };
   const budget = new LoadBudget();
-  const view: VolumeViewPort = { beginMeasure: vi.fn(), endMeasure: vi.fn(), setPlan: vi.fn(), fitPlan: vi.fn(), drawnNodes: () => [], loadBudget: budget, retainedPositions: () => null };
+  const view: VolumeViewPort = { beginMeasure: vi.fn(), endMeasure: vi.fn(), setPlan: vi.fn(), fitPlan: vi.fn(), volumeDrawnNodes: () => [], loadBudget: budget, retainedPositions: () => null };
   const deps: VolumeServiceDeps = {
     api: api as unknown as Pick<SiteVantageBridge, 'volumeList' | 'volumeLoad' | 'volumeSave' | 'volumeDelete'>,
     site,

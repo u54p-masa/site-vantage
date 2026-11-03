@@ -55,6 +55,10 @@ describe('preload', () => {
     await bridge.volumeLoad(1, 'r');
     await bridge.volumeSave(1, save);
     await bridge.volumeDelete(1, 'r');
+    const m = { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 } as const;
+    await bridge.measureList(3);
+    await bridge.measurePut(3, m);
+    await bridge.measureRemove(3, 'm');
     await bridge.cacheGet();
     await bridge.cacheClear('cloud');
     await bridge.cachePin(3, true);
@@ -68,6 +72,9 @@ describe('preload', () => {
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeSave, 1, save);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeLoad, 1, 'r');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.measureList, 3);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.measurePut, 3, m);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.measureRemove, 3, 'm');
     invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');
     expect(invoke.mock.calls).toEqual([[CHANNELS.settingsGet]]);

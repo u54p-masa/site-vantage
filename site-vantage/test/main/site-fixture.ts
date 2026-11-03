@@ -1,6 +1,7 @@
 // SiteSession と Backend の試験の共通(実物の IvionClient を偽の fetch の上で使う。test-unit.yml の meta.framework 2)。
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { InstanceStore } from '../../src/main/instance-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import { Backend, registerIpc } from '../../src/main/ipc.ts';
 import { type FetchFn, IvionClient } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
@@ -244,7 +245,7 @@ export async function backendFixture(routes: Readonly<Record<string, Route>> = {
     '/api/sites': () => json([{ id: 7, name: 'A' }, { id: 8, name: 'B' }]),
     ...routes,
   });
-  const backend = new Backend({ cache: testCache(dir, settings), settings, instances, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir) });
+  const backend = new Backend({ cache: testCache(dir, settings), settings, instances, measures: new MeasureStore(dir), tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir) });
   const ipc = new Map<string, IpcRoute>();
   registerIpc({ handle: (ch: string, h: IpcRoute) => void ipc.set(ch, h) } as unknown as Pick<IpcMain, 'handle'>, () => appContents, backend);
   const call = async (channel: string, ...args: unknown[]): Promise<Result<unknown>> => {

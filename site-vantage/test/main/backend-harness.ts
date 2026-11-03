@@ -2,6 +2,7 @@
 import { brotliCompressSync } from 'node:zlib';
 import { vi } from 'vitest';
 import { InstanceStore } from '../../src/main/instance-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import { Backend, type BackendDeps } from '../../src/main/ipc.ts';
 import type { SecretSink } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
@@ -52,7 +53,8 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
   });
   const phase = { opening: 0 };
   const cache = testCache(dir, settings, options.cache);
-  const deps: BackendDeps = { cache, settings, instances, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
+  const measures = new MeasureStore(dir);
+  const deps: BackendDeps = { cache, settings, instances, measures, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
   const b = new Backend(deps);
   // dataset:open の中の根の塊の読みと probe は試験の経路に通さない(従来の経路の試験のため。詳細設計 §8.2.3)。
   const open = b.datasetOpen.bind(b);
@@ -68,7 +70,7 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
     }
     return work.finally(() => void phase.opening--);
   };
-  return { b, f, events, opened, allowlist, dir, tokens, settings, cache };
+  return { b, f, events, opened, allowlist, dir, tokens, settings, cache, measures };
 }
 export type BackendHarness = ReturnType<typeof makeBackend>;
 

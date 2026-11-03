@@ -1,13 +1,14 @@
 // ipc.ts の受け口と Backend(詳細設計 §3.2・§4.2・§5.4)。
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { apiKey, cloudKey, panoKey } from '../../src/main/cache/cache-key.ts';
 import type { CacheServiceDeps } from '../../src/main/cache/cache-service.ts';
 import { LEDGER_FILE, newPin, type PinRecord, serializeLedger } from '../../src/main/cache/pin-ledger.ts';
 import { VolumeStore } from '../../src/main/volume-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import type { PinJobContext } from '../../src/main/cache/pin-job.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import type { PinState } from '../../src/shared/cache-api.ts';
@@ -78,6 +79,9 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.cacheCheck]: ['p'],
     [CHANNELS.cacheCancelPin]: ['p'],
     [CHANNELS.cacheUnpin]: ['p'],
+    [CHANNELS.measureList]: [1],
+    [CHANNELS.measurePut]: [1, { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 }],
+    [CHANNELS.measureRemove]: [1, 'm'],
   };
   return args[channel] ?? [];
 };
@@ -110,7 +114,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(30);
+    expect(routes.size).toBe(33);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -948,7 +952,7 @@ async function oflBackend(pins: readonly OflPinDef[], options: { routes?: Record
   const events: OflConnectivityChanged[] = [];
   const jobs: { pinId: string; mode: string }[] = [];
   const cache = new OflCacheService({ dir: cacheDir, settings, send: () => undefined, runJob: options.runJob ?? (async (ctx: PinJobContext) => void jobs.push({ pinId: ctx.pin.id, mode: ctx.mode })) });
-  const backend = new Backend({ cache, sendConnectivity: (e) => void events.push(e), volumes: new VolumeStore(dir), settings, instances, tokens: new OflTokenStore(dir, fakeSafeStorage()), allowlist: new OflOriginAllowlist(), fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: () => undefined });
+  const backend = new Backend({ cache, sendConnectivity: (e) => void events.push(e), volumes: new VolumeStore(dir), measures: new MeasureStore(dir), settings, instances, tokens: new OflTokenStore(dir, fakeSafeStorage()), allowlist: new OflOriginAllowlist(), fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: () => undefined });
   await cache.ready;
   const disk = cache.cloudCache()!;
   const write = async (key: { text: string; hash: string }, bytes: Uint8Array, pinId: string | null): Promise<void> => {
@@ -1344,5 +1348,84 @@ describe('体積の記録の口(詳細設計 §11.10)', () => {
     rmSync(join(dir, 'volumes'), { recursive: true, force: true });
     writeFileSync(join(dir, 'volumes'), 'x');
     expect(await call(CHANNELS.volumeSave, h, validVolumeSave())).toEqual({ ok: false, error: { kind: 'storage' } });
+  });
+});
+
+describe('計測の口(詳細設計 §13.4)', () => {
+  const pm = (id: string, over: Record<string, unknown> = {}) => ({ id, kind: 'distance', name: `n-${id}`, visible: true, points: [[0, 0, 0], [3, 4, 0]], createdAt: 5, ...over });
+  /** ログイン済みでサイト 7 を開き、受け口を通して呼ぶ。 */
+  const opened = async (dir = tmp()) => {
+    const m = backend({}, dir);
+    const v = loggedIn(m);
+    await m.b.sitesList();
+    const { handle } = await m.b.siteOpen(7);
+    const { ipcMain, routes } = fakeIpcMain();
+    registerIpc(ipcMain, () => appContents, m.b);
+    const call = (ch: string, ...a: unknown[]) => routes.get(ch)!(event(), ...a) as Promise<{ ok: boolean; value?: unknown; error?: unknown }>;
+    return { m, v, handle, call, dir, file: join(dir, 'measurements', v.id, '7.json') };
+  };
+  const listFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [`${e.name}/`, ...listFiles(join(dir, e.name)).map((f) => `${e.name}/${f}`)] : [e.name]));
+
+  it('UT-1162 measure の 3 つの口は handle を選択中のインスタンスとサイトに引いて読み書きする', async () => {
+    const { handle, call, file, dir, v } = await opened();
+    expect(await call(CHANNELS.measurePut, handle, pm('a'))).toEqual({ ok: true, value: { measurement: pm('a'), saved: true } });
+    expect(await call(CHANNELS.measurePut, handle, pm('b'))).toMatchObject({ ok: true, value: { saved: true } });
+    expect(await call(CHANNELS.measureRemove, handle, 'a')).toEqual({ ok: true, value: { saved: true } });
+    expect(await call(CHANNELS.measureList, handle)).toEqual({ ok: true, value: { measurements: [pm('b')], loadFailed: false } });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, measurements: [pm('b')] });
+    // 保存の失敗: 置き場のフォルダをファイルに替えて書けなくする。
+    rmSync(join(dir, 'measurements', v.id), { recursive: true });
+    writeFileSync(join(dir, 'measurements', v.id), 'x');
+    expect(await call(CHANNELS.measurePut, handle, pm('c'))).toEqual({ ok: true, value: { measurement: pm('c'), saved: false } });
+  });
+
+  it('UT-1163 measure の口は閉じたサイトを aborted、形と上限の外と無い id を invalidArgument で拒む', async () => {
+    const { m, handle, call, file } = await opened();
+    const aborted = { ok: false, error: { kind: 'aborted' } };
+    const bad = { ok: false, error: { kind: 'invalidArgument' } };
+    // 999 件のファイルを先に置き(読むのは最初の口の時点)、1 件足して 1,000 件にする。
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ version: 1, measurements: Array.from({ length: 999 }, (_, i) => pm(`m${i}`)) }));
+    expect(await call(CHANNELS.measurePut, handle, pm('a'))).toMatchObject({ ok: true });
+    const full = readFileSync(file, 'utf8');
+    expect(await call(CHANNELS.measurePut, handle, pm('x', { points: [[0, 0, 0]] }))).toEqual(bad);
+    expect(await call(CHANNELS.measureRemove, handle, 'none')).toEqual(bad);
+    expect(readFileSync(file, 'utf8')).toBe(full);
+    expect(await call(CHANNELS.measurePut, handle, pm('over'))).toEqual(bad);
+    expect(readFileSync(file, 'utf8')).toBe(full);
+    expect((m.b.measureList(handle).measurements as unknown[]).length).toBe(1000);
+    m.b.siteClose();
+    expect(await call(CHANNELS.measureList, handle)).toEqual(aborted);
+    expect(await call(CHANNELS.measurePut, handle, pm('a'))).toEqual(aborted);
+    expect(await call(CHANNELS.measureRemove, handle, 'a')).toEqual(aborted);
+  });
+
+  it('UT-1164 instances:remove は計測を消し、ログアウトとサイトの切り替えでは消さない', async () => {
+    const { m, v, handle, call, dir, file } = await opened();
+    await call(CHANNELS.measurePut, handle, pm('a'));
+    // a. 別のサイトを開き直して 7 へ戻る。
+    await m.b.siteOpen(8);
+    const back = await m.b.siteOpen(7);
+    expect(m.b.measureList(back.handle).measurements).toEqual([pm('a')]);
+    // b. ログアウトしてログインし直す。
+    m.b.authLogout();
+    m.b.setTokensForTest('https://x.example/iv', { accessToken: 'opaque', refreshToken: 'r' });
+    await m.b.sitesList();
+    const again = await m.b.siteOpen(7);
+    expect(m.b.measureList(again.handle).measurements).toEqual([pm('a')]);
+    expect(existsSync(file)).toBe(true);
+    // c. インスタンスの削除。
+    m.b.instancesRemove(v.id);
+    expect(existsSync(join(dir, 'measurements', v.id))).toBe(false);
+  });
+
+  it('UT-1165 ファイルのパスにレンダラの文字列を入れない', async () => {
+    const { handle, call, dir, file, v } = await opened();
+    const before = new Set(listFiles(dir));
+    expect(await call(CHANNELS.measurePut, handle, pm('../../x', { name: '..\\a/b' }))).toMatchObject({ ok: true });
+    const added = listFiles(dir).filter((f) => !before.has(f));
+    expect(added.sort()).toEqual([`measurements/`, `measurements/${v.id}/`, `measurements/${v.id}/7.json`].sort());
+    expect(readFileSync(file, 'utf8')).toContain('../../x');
   });
 });

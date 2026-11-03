@@ -3,7 +3,7 @@
 import { translate, validatePolygon, type PolygonIssue, type Vec2 } from '../volume/polygon.ts';
 import { vertexHeight } from '../volume/base-surface.ts';
 import { MAX_VERTICES, MIN_VERTICES, VERTEX_RADIUS_M } from '../volume/volume-constants.ts';
-import type { DrawnNode } from './cloud-view.ts';
+import type { VolumeDrawnNode } from './cloud-view.ts';
 
 export interface EditorState {
   readonly vertices: readonly Vec2[];
@@ -95,8 +95,8 @@ export function edgeMidpoints(s: EditorState): Vec2[] {
   });
 }
 
-/** 仮の高さを求める描いているノード(CloudView.drawnNodes の形)。 */
-export type ProvisionalNode = Pick<DrawnNode, 'box' | 'offset' | 'matrix' | 'positions'>;
+/** 仮の高さを求める描いているノード(CloudView.volumeDrawnNodes の形)。 */
+export type ProvisionalNode = Pick<VolumeDrawnNode, 'box' | 'offset' | 'matrix' | 'positions'>;
 
 /**
  * 仮の高さ(§11.7): 描いている点のうち頂点から水平距離 0.3 m 以内の z の下位 10% の値(§11.3.2 と同じ関数)。点が無ければ null。

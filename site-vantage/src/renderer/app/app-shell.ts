@@ -9,6 +9,7 @@ import { DatasetList } from './dataset-list.ts';
 import { InstanceAddDialog } from './instance-add-dialog.ts';
 import { InstancePanel } from './instance-panel.ts';
 import { LoginSection } from './login-section.ts';
+import { MeasurePanel } from './measure-panel.ts';
 import { NoticeBar } from './notice-bar.ts';
 import { SettingsPanel } from './settings-panel.ts';
 import { SiteInfo } from './site-info.ts';
@@ -21,7 +22,7 @@ import { VolumePanel } from './volume-panel.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, VolumePanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, VolumePanel, MeasurePanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -52,6 +53,7 @@ import { VolumePanel } from './volume-panel.ts';
         <aside class="panel scroll" data-testid="right-panel">
           <sv-settings-panel />
           <sv-volume-panel class="volume" />
+          <sv-measure-panel class="measure" />
           <sv-site-info />
           <sv-cache-panel />
         </aside>
@@ -69,6 +71,7 @@ import { VolumePanel } from './volume-panel.ts';
     .grow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     .center { min-width: 0; min-height: 0; }
     .volume { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+    .measure { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
     .splitter { cursor: col-resize; touch-action: none; background: var(--border); }
     .splitter:hover { background: var(--accent); }
   `,

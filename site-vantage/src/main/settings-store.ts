@@ -6,6 +6,7 @@ import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
 import { isCacheLimit } from '../shared/cache-api.ts';
+import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -32,6 +33,13 @@ function readPanel(v: unknown, limit: { readonly min: number; readonly max: numb
   };
 }
 
+/** 計測の桁は項目ごとに範囲の外を既定へ戻す(詳細設計 §13.3.2)。 */
+function readMeasureDigits(v: unknown): MeasureDigits {
+  const o = isRecord(v) ? v : {};
+  const pick = (key: keyof MeasureDigits): number => (isMeasureDigit(key, o[key]) ? (o[key] as number) : DEFAULT_MEASURE_DIGITS[key]);
+  return { length: pick('length'), area: pick('area'), angle: pick('angle') };
+}
+
 /** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。クロップの箱とドールハウスの状態は instanceIds に在るインスタンスの行だけを残す(詳細設計 §10.2.2・§12.2.3)。 */
 export function normalizeSettings(o: Record<string, unknown>, instanceIds: ReadonlySet<string> = new Set()): AppSettings {
   const panels = isRecord(o['panels']) ? o['panels'] : {};
@@ -48,6 +56,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     crops: readCropRows(o['crops'], instanceIds),
     dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
     cacheLimits: readCacheLimits(o['cacheLimits']),
+    measureDigits: readMeasureDigits(o['measureDigits']),
   };
 }
 
@@ -143,6 +152,7 @@ export class SettingsStore {
       crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
       dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
       cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },
+      measureDigits: patch.measureDigits ?? cur.measureDigits,
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

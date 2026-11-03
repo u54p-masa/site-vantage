@@ -1,4 +1,4 @@
-// 中央パネル(機能設計 §2.5・§10.4.3・§10.4.5・§11.3)。3D 表示と、右上の表示の切り替え「通常 / ドールハウス」・「平面図 / 3D」と「全体を表示」、右下の凡例、下端の状態行。
+// 中央パネル(機能設計 §2.5・§10.4.3・§10.4.5・§11.3・§12.8・§12.9)。3D 表示と、右上の表示の切り替え「通常 / ドールハウス」・「平面図 / 3D」と「全体を表示」、右下の凡例、下端の状態行、計測の線とラベルの層と断面の帯。
 // 体積の計測では平面図の入力(plan-input.ts)と重ね表示(volume-layer.ts)を配線する。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
@@ -11,6 +11,11 @@ import { edgeMidpoints } from '../view/polygon-editor.ts';
 import { VolumeLayer, type MarkerState } from '../view/volume-layer.ts';
 import { heightRanges, legend, overlayFor, polygonPositions } from '../view/volume-overlay.ts';
 import { formatNumber } from './volume-panel.ts';
+import { MeasureService } from '../services/measure.service.ts';
+import { createLabelFormatter } from '../view/measure-format.ts';
+import { measureValues } from '../view/measure-math.ts';
+import { MeasureOverlay } from '../view/measure-overlay.ts';
+import { MeasureSectionBand } from './measure-section-band.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
@@ -28,50 +33,57 @@ declare const __SV_TEST_HOOKS__: boolean;
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine],
+  imports: [StatusLine, MeasureSectionBand],
   template: `
-    <canvas #canvas data-testid="view-canvas"></canvas>
-    @if (site.selectedSite() !== null) {
-      <div class="tools">
-        <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
-          <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
-          <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
+    <div class="stage">
+      <canvas #canvas data-testid="view-canvas"></canvas>
+      <div #layer class="measure-layer" data-testid="measure-layer"></div>
+      @if (site.selectedSite() !== null) {
+        <div class="tools">
+          <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
+            <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
+            <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
+          </div>
+          @if (volume.measuring()) {
+            <div class="seg" role="group">
+              <button type="button" class="btn" data-testid="view-plan" [class.btn-primary]="volume.plan()" [attr.aria-pressed]="volume.plan()" (click)="volume.setPlan(true)">{{ i18n.t('volume.plan') }}</button>
+              <button type="button" class="btn" data-testid="view-3d" [class.btn-primary]="!volume.plan()" [attr.aria-pressed]="!volume.plan()" (click)="volume.setPlan(false)">{{ i18n.t('volume.view3d') }}</button>
+            </div>
+          }
+          <button type="button" class="btn" data-testid="view-fit" (click)="controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
         </div>
         @if (volume.measuring()) {
-          <div class="seg" role="group">
-            <button type="button" class="btn" data-testid="view-plan" [class.btn-primary]="volume.plan()" [attr.aria-pressed]="volume.plan()" (click)="volume.setPlan(true)">{{ i18n.t('volume.plan') }}</button>
-            <button type="button" class="btn" data-testid="view-3d" [class.btn-primary]="!volume.plan()" [attr.aria-pressed]="!volume.plan()" (click)="volume.setPlan(false)">{{ i18n.t('volume.view3d') }}</button>
+          <div class="mode-label" data-testid="view-mode">{{ i18n.t(volume.plan() ? 'volume.planLabel' : 'volume.view3dLabel') }}</div>
+        }
+        @if (legendView(); as l) {
+          <div class="legend" data-testid="volume-legend">
+            <div class="legend-title">{{ i18n.t('volume.legend') }}</div>
+            <div class="legend-body">
+              <div class="legend-bar" [style.background]="l.gradient"></div>
+              <div class="legend-ticks"><span>+{{ l.top }} m</span><span>0</span><span>{{ l.bottom }} m</span></div>
+            </div>
           </div>
         }
-        <button type="button" class="btn" data-testid="view-fit" (click)="controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
-      </div>
-      @if (volume.measuring()) {
-        <div class="mode-label" data-testid="view-mode">{{ i18n.t(volume.plan() ? 'volume.planLabel' : 'volume.view3dLabel') }}</div>
-      }
-      @if (legendView(); as l) {
-        <div class="legend" data-testid="volume-legend">
-          <div class="legend-title">{{ i18n.t('volume.legend') }}</div>
-          <div class="legend-body">
-            <div class="legend-bar" [style.background]="l.gradient"></div>
-            <div class="legend-ticks"><span>+{{ l.top }} m</span><span>0</span><span>{{ l.bottom }} m</span></div>
+        @if (volume.menu(); as m) {
+          <div class="vertex-menu" [style.left.px]="m.x" [style.top.px]="m.y">
+            <button type="button" class="btn btn-sm" data-testid="volume-vertex-delete" [attr.aria-disabled]="volume.editor().vertices.length <= 3" (click)="volume.editor().vertices.length > 3 && volume.removeVertex(m.index); volume.closeMenu()">{{ i18n.t('volume.deleteVertex') }}</button>
           </div>
-        </div>
+        }
+        <sv-status-line />
+      } @else {
+        <div class="guide" data-testid="view-guide">{{ i18n.t('view.guide') }}</div>
       }
-      @if (volume.menu(); as m) {
-        <div class="vertex-menu" [style.left.px]="m.x" [style.top.px]="m.y">
-          <button type="button" class="btn btn-sm" data-testid="volume-vertex-delete" [attr.aria-disabled]="volume.editor().vertices.length <= 3" (click)="volume.editor().vertices.length > 3 && volume.removeVertex(m.index); volume.closeMenu()">{{ i18n.t('volume.deleteVertex') }}</button>
-        </div>
+      @if (fatal()) {
+        <div class="guide fatal" data-testid="view-fatal">{{ i18n.t('view.noWebgl') }}</div>
       }
-      <sv-status-line />
-    } @else {
-      <div class="guide" data-testid="view-guide">{{ i18n.t('view.guide') }}</div>
-    }
-    @if (fatal()) {
-      <div class="guide fatal" data-testid="view-fatal">{{ i18n.t('view.noWebgl') }}</div>
+    </div>
+    @if (measure.sectionRequest().measurement !== null) {
+      <sv-measure-section-band />
     }
   `,
   styles: `
-    :host { position: relative; display: block; overflow: hidden; background: var(--app-bg); }
+    :host { display: flex; flex-direction: column; overflow: hidden; background: var(--app-bg); }
+    .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     .tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 8px; }
     .modes { display: flex; }
@@ -88,6 +100,7 @@ declare const __SV_TEST_HOOKS__: boolean;
     .legend-bar { width: 14px; height: 120px; border: 1px solid var(--border); }
     .legend-ticks { display: flex; flex-direction: column; justify-content: space-between; }
     .vertex-menu { position: absolute; z-index: var(--z-menu); padding: 4px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
+    .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     .fatal { color: var(--state-danger-text); }
   `,
@@ -103,7 +116,10 @@ export class Viewport implements OnDestroy {
   protected readonly dollhouse = inject(DollhouseService);
   protected readonly volume = inject(VolumeService);
   readonly #layer = new VolumeLayer();
+  protected readonly measure = inject(MeasureService);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  #overlay: MeasureOverlay | null = null;
   protected readonly controller = signal<SiteViewController | null>(null);
   protected readonly fatal = signal(false);
 
@@ -124,7 +140,7 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const c = this.controller();
-      const enabled = this.#instances.dialog() === null && this.volume.confirm() === null;
+      const enabled = this.#instances.dialog() === null && this.volume.confirm() === null && this.measure.confirm() === null;
       untracked(() => c?.setInputEnabled(enabled));
     });
     // クロップの箱を 3D 表示へ渡す。自分が出した箱は CropController が同じ参照で捨てる(詳細設計 §10.4)。
@@ -157,6 +173,39 @@ export class Viewport implements OnDestroy {
       const invalid = this.volume.dragInvalid();
       const box = this.site.bounds();
       untracked(() => this.#syncLayer(c, measuring, editor, provisional, result, failure, plan, show, invalid, box));
+    });
+    // 計測の写し・道具・ラベルの文字列・断面・「見る」・止める事象をコントローラへ渡す(詳細設計 §13.10)。
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const list = this.measure.measurements();
+      const selected = this.measure.selectedId();
+      untracked(() => m?.setMeasurements(list, selected));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const tool = this.measure.tool();
+      untracked(() => m?.setTool(tool));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const digits = this.#settings.settings().measureDigits;
+      this.i18n.language();
+      untracked(() => m?.setFormatter(createLabelFormatter(digits, (key, params) => this.i18n.t(key, params))));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const request = this.measure.sectionRequest();
+      untracked(() => m?.scanSection(request.measurement));
+    });
+    effect(() => {
+      const c = this.controller();
+      const request = this.measure.fitRequest();
+      if (request !== null) untracked(() => c?.fitPoints(request.measurement.points));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      this.measure.stops();
+      untracked(() => m?.stop());
     });
   }
 
@@ -219,8 +268,26 @@ export class Viewport implements OnDestroy {
       this.fatal.set(true);
       return;
     }
+    const canvas = this.canvas().nativeElement;
+    const overlay = new MeasureOverlay(this.layer().nativeElement);
+    this.#overlay = overlay;
+    const measure = this.measure;
     const controller = new SiteViewController({
       engine,
+      measure: {
+        writer: overlay,
+        nameFor: (kind) => measure.nameFor(kind),
+        newId: () => crypto.randomUUID(),
+        events: {
+          add: (m) => measure.add(m),
+          update: (m) => measure.update(m),
+          select: (id) => measure.select(id),
+          confirmRemove: (id) => measure.requestRemove(id),
+          tool: (kind) => measure.toolChanged(kind),
+          section: (state) => measure.sectionChanged(state),
+          cursor: (cursor) => void (canvas.style.cursor = cursor),
+        },
+      },
       loader: this.site.nodeLoader,
       stats: (s) => this.site.setStats(s),
       contextLost: () => {
@@ -256,7 +323,7 @@ export class Viewport implements OnDestroy {
       endMeasure: () => controller.endMeasure(),
       setPlan: (on) => controller.setPlan(on),
       fitPlan: (rect) => controller.fitPlan(rect),
-      drawnNodes: () => controller.view.drawnNodes(),
+      volumeDrawnNodes: () => controller.view.volumeDrawnNodes(),
       loadBudget: controller.view.loadBudget,
       retainedPositions: (d, n) => controller.view.retainedPositions(d, n),
     });
@@ -279,6 +346,10 @@ export class Viewport implements OnDestroy {
           () => this.controller()?.crop ?? null,
           dollhouse,
           () => ({ probe: () => volume.probe(), planToScreen: planToScreenAt }),
+          () => {
+            const m = this.controller()?.measure ?? null;
+            return m === null ? null : { measurements: () => this.measure.measurements(), selectedId: () => this.measure.selectedId(), values: measureValues, controller: m };
+          },
         ),
       );
     }
@@ -293,5 +364,6 @@ export class Viewport implements OnDestroy {
     this.site.detachView();
     this.#crop.detachView();
     this.controller()?.dispose();
+    this.#overlay?.dispose();
   }
 }

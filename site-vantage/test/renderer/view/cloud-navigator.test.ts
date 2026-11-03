@@ -1,16 +1,15 @@
 // CloudNavigator(詳細設計 §1.5)。
 import { Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { CloudNavigator, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
+import { CloudNavigator, type PointerClaim, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import { interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
-import type { PointerClaim } from '../../../src/renderer/view/crop-controller.ts';
 import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
 import { FrameScheduler, ViewCameras, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
 
-function harness() {
+function harness(claim?: PointerClaim) {
   let now = 0;
   const pending: ((t: number) => void)[] = [];
   const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
@@ -26,6 +25,7 @@ function harness() {
     moveSpeed: () => 2,
     orbitMaxDistance: () => 1000,
     changed: (_c, byUser) => changes.push(byUser),
+    ...(claim === undefined ? {} : { pointerClaim: claim }),
   });
   const tick = (t: number) => {
     now = t;
@@ -239,6 +239,9 @@ function claimHarness(claimDown: boolean, withClaim = true) {
     up: vi.fn<PointerClaim['up']>(() => void (dragging = false)),
     cancel: vi.fn<PointerClaim['cancel']>(() => void (dragging = false)),
     hover: vi.fn<PointerClaim['hover']>(),
+    click: vi.fn<PointerClaim['click']>(),
+    key: vi.fn<PointerClaim['key']>(() => false),
+    lookDelayPx: vi.fn<PointerClaim['lookDelayPx']>(() => 0),
     get dragging() {
       return dragging;
     },
@@ -568,6 +571,9 @@ describe('UT-1015 オービットの間もクロップの取っ手を先に取�
       up: vi.fn<PointerClaim['up']>(() => void (dragging = false)),
       cancel: vi.fn<PointerClaim['cancel']>(() => void (dragging = false)),
       hover: vi.fn<PointerClaim['hover']>(),
+      click: vi.fn<PointerClaim['click']>(),
+      key: vi.fn<PointerClaim['key']>(() => false),
+      lookDelayPx: vi.fn<PointerClaim['lookDelayPx']>(() => 0),
       get dragging() {
         return dragging;
       },
@@ -644,5 +650,142 @@ describe('UT-W605 cloud-navigator.ts の動きと種類の分岐', () => {
     d.nav.down(0, 0, 2, {});
     d.nav.move(10, 0);
     expect(d.nav.state).toEqual({ kind: 'orbit', orbit: orbitPan(ORBIT, 10, 0, orbitPanMetersPerPx(ORBIT, 200)) });
+  });
+});
+
+/** 実物の口から型を取った偽の持ち手(詳細設計 §13.9.2)。 */
+function fakeClaim(o: { down?: boolean; key?: boolean; delay?: number } = {}) {
+  return {
+    down: vi.fn<PointerClaim['down']>(() => o.down ?? false),
+    move: vi.fn<PointerClaim['move']>(),
+    up: vi.fn<PointerClaim['up']>(),
+    cancel: vi.fn<PointerClaim['cancel']>(),
+    hover: vi.fn<PointerClaim['hover']>(),
+    click: vi.fn<PointerClaim['click']>(),
+    key: vi.fn<PointerClaim['key']>(() => o.key ?? false),
+    lookDelayPx: vi.fn<PointerClaim['lookDelayPx']>(() => o.delay ?? 0),
+  } satisfies PointerClaim;
+}
+
+describe('ポインタとキーの持ち手(詳細設計 §13.9.2)', () => {
+  const setup = (claim: PointerClaim) => {
+    const h = harness(claim);
+    const t = targets();
+    h.nav.attach(t.canvas, t.win);
+    h.nav.set(CAM);
+    return { ...h, ...t };
+  };
+
+  it('UT-1136 クリックは 3 px 以内の押下と離しで離した位置へ出し、道具の間は 3 px まで見回さない', () => {
+    for (const [dx, clicks] of [[2, 1], [3, 1], [3.01, 0]] as const) {
+      const claim = fakeClaim();
+      const h = setup(claim);
+      h.setNow(500);
+      h.fire(h.canvas, 'pointerdown', { clientX: 10, clientY: 10, button: 0, pointerId: 1 });
+      h.fire(h.canvas, 'pointermove', { clientX: 10 + dx, clientY: 10 });
+      h.setNow(700);
+      h.fire(h.canvas, 'pointerup', { clientX: 10 + dx, clientY: 10 });
+      expect(claim.click.mock.calls, String(dx)).toEqual(clicks === 1 ? [[10 + dx, 10, 700]] : []);
+    }
+    const turned = (delay: number, dist: number) => {
+      const h = setup(fakeClaim({ delay }));
+      h.fire(h.canvas, 'pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1 });
+      h.fire(h.canvas, 'pointermove', { clientX: dist, clientY: 0 });
+      return h.nav.camera!.yaw !== CAM.yaw;
+    };
+    expect([turned(3, 3), turned(3, 4), turned(0, 3)]).toEqual([false, true, true]);
+    for (const props of [{ button: 2 }, { button: 0, shiftKey: true }]) {
+      const claim = fakeClaim();
+      const h = setup(claim);
+      h.fire(h.canvas, 'pointerdown', { clientX: 0, clientY: 0, pointerId: 1, ...props });
+      h.fire(h.canvas, 'pointerup', { clientX: 0, clientY: 0 });
+      expect(claim.down).not.toHaveBeenCalled();
+      expect(claim.click).not.toHaveBeenCalled();
+    }
+  });
+
+  it('UT-1137 持ち手が押下を取ると見回しを始めず、移動・離す・取り消しを渡す', () => {
+    const a = fakeClaim({ down: true });
+    const h = setup(a);
+    h.fire(h.canvas, 'pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1 });
+    h.fire(h.canvas, 'pointermove', { clientX: 20, clientY: 0 });
+    h.fire(h.canvas, 'pointerup', { clientX: 20, clientY: 0 });
+    expect(h.nav.camera).toEqual(CAM);
+    expect(a.move).toHaveBeenCalledWith(20, 0);
+    expect(a.up).toHaveBeenCalledWith(20, 0, expect.any(Number));
+    expect(a.click).not.toHaveBeenCalled();
+    h.fire(h.canvas, 'pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1 });
+    h.fire(h.canvas, 'pointercancel');
+    expect(a.cancel).toHaveBeenCalledOnce();
+    expect(a.click).not.toHaveBeenCalled();
+    // b. 持ち手が取らなければ見回す。
+    const b = setup(fakeClaim({ down: false }));
+    b.fire(b.canvas, 'pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1 });
+    b.fire(b.canvas, 'pointermove', { clientX: 20, clientY: 0 });
+    expect(b.nav.camera!.yaw).not.toBe(CAM.yaw);
+    // c. 押していない間の移動と canvas を出る。
+    const c = fakeClaim();
+    const hc = setup(c);
+    hc.fire(hc.canvas, 'pointermove', { clientX: 5, clientY: 6 });
+    hc.fire(hc.canvas, 'pointerleave');
+    expect(c.hover.mock.calls).toEqual([[5, 6], [null, null]]);
+    // d. Ctrl + 左。
+    const d = fakeClaim({ down: true });
+    const hd = setup(d);
+    hd.fire(hd.canvas, 'pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1, ctrlKey: true });
+    expect(d.down).not.toHaveBeenCalled();
+  });
+
+  it('UT-1138 Enter・Backspace・Escape・Delete は持ち手へ先に渡し、受けたら既定の動作を止める', () => {
+    for (const accepted of [true, false]) {
+      const claim = fakeClaim({ key: accepted });
+      const h = setup(claim);
+      for (const code of ['Enter', 'Backspace', 'Escape', 'Delete']) {
+        const preventDefault = vi.fn();
+        expect(h.nav.keydown(key(code, null, { preventDefault }))).toBe(accepted);
+        expect(preventDefault).toHaveBeenCalledTimes(accepted ? 1 : 0);
+      }
+      expect(claim.key).toHaveBeenCalledTimes(4);
+    }
+    const c = fakeClaim({ key: true });
+    const hc = setup(c);
+    hc.nav.keydown(key('Enter', { tagName: 'INPUT', type: 'text' }));
+    expect(c.key).not.toHaveBeenCalled();
+    hc.setActive(false);
+    hc.nav.keydown(key('Enter'));
+    expect(c.key).not.toHaveBeenCalled();
+    hc.setActive(true);
+    expect(hc.nav.keydown(key('KeyW'))).toBe(true);
+    expect(c.key).not.toHaveBeenCalled();
+    hc.tick(0);
+    hc.tick(1000 / 60);
+    expect(hc.nav.camera!.position).not.toEqual(CAM.position);
+  });
+
+  it('UT-1139 moving はドラッグ・慣性・キーの移動の間だけ真', () => {
+    const h = harness();
+    h.nav.set(CAM);
+    expect(h.nav.moving).toBe(false);
+    h.nav.down(0, 0, 0, {});
+    h.setNow(10);
+    h.nav.move(10, 0);
+    expect(h.nav.moving).toBe(true);
+    h.setNow(20);
+    h.nav.up();
+    expect(h.nav.moving).toBe(true);
+    h.tick(400);
+    expect(h.nav.moving).toBe(true);
+    h.tick(800);
+    expect(h.nav.moving).toBe(false);
+    h.nav.keydown(key('KeyW'));
+    expect(h.nav.moving).toBe(true);
+    h.nav.keyup({ code: 'KeyW', shiftKey: false });
+    h.tick(900);
+    expect(h.nav.moving).toBe(false);
+    const e = harness(fakeClaim({ down: true }));
+    e.nav.set(CAM);
+    e.nav.down(0, 0, 0, {});
+    e.nav.move(30, 0);
+    expect(e.nav.moving).toBe(false);
   });
 });

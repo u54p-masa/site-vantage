@@ -14,7 +14,7 @@ const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, req
 describe('チャネル', () => {
   it('UT-175 チャネルの集合が決めたものと完全一致する', () => {
     expect(Object.values(CHANNELS).sort()).toEqual(
-      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'volume:list', 'volume:load', 'volume:save', 'volume:delete', 'cache:get', 'cache:clear', 'cache:pin', 'cache:resume', 'cache:check', 'cache:cancel-pin', 'cache:unpin', 'auth:changed', 'cache:changed', 'connectivity:changed'].sort(),
+      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'volume:list', 'volume:load', 'volume:save', 'volume:delete', 'measure:list', 'measure:put', 'measure:remove', 'cache:get', 'cache:clear', 'cache:pin', 'cache:resume', 'cache:check', 'cache:cancel-pin', 'cache:unpin', 'auth:changed', 'cache:changed', 'connectivity:changed'].sort(),
     );
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
     const bridge = /export interface SiteVantageBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
@@ -65,6 +65,11 @@ describe('引数の検証', () => {
     expect(parseSettingsPatch({ pointSize: 6 })).toBeNull();
     expect(parseSettingsPatch({ pointBudget: 3_000_000 })).toBeNull();
     expect(parseSettingsPatch({ pointSize: 5 })).toEqual({ pointSize: 5 });
+    // measureDigits は 3 項目を全部そろえて渡す。
+    expect(parseSettingsPatch({ measureDigits: { length: 1, area: 3, angle: 2 } })).toEqual({ measureDigits: { length: 1, area: 3, angle: 2 } });
+    for (const measureDigits of [{ length: 5, area: 2, angle: 1 }, { length: 3, area: 0, angle: 1 }, { length: 3, area: 2, angle: 3 }, { length: 3 }, { length: 3, area: 2, angle: 1, extra: 1 }, { length: 3, area: 2, angle: 1.5 }, 'x', null]) {
+      expect(parseSettingsPatch({ measureDigits }), JSON.stringify(measureDigits)).toBeNull();
+    }
 
     // cloud:cancel の件数と、URL・表示名の字数は受け口で見る。
     const { call, instancesAdd, cloudCancel } = setup();
@@ -80,6 +85,13 @@ describe('引数の検証', () => {
     expect(await call(CHANNELS.instancesAdd)).toEqual(bad);
     expect(await call(CHANNELS.instancesAdd, null)).toEqual(bad);
     expect(instancesAdd).toHaveBeenCalledTimes(2);
+    // measure の口: handle は非負の整数、id は空でない文字列(中身の検証は UT-1150〜UT-1154)。
+    for (const handle of [-1, 1.5, '1', null]) {
+      expect(await call(CHANNELS.measureList, handle), String(handle)).toEqual(bad);
+      expect(await call(CHANNELS.measurePut, handle, {}), String(handle)).toEqual(bad);
+      expect(await call(CHANNELS.measureRemove, handle, 'x'), String(handle)).toEqual(bad);
+    }
+    for (const id of ['', 1, null, 'x'.repeat(65)]) expect(await call(CHANNELS.measureRemove, 1, id), String(id)).toEqual(bad);
   });
 });
 
@@ -95,7 +107,7 @@ describe('parseSettingsPatch', () => {
     }
   });
   it('既定値は機能設計の値', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 } });
+    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 } });
   });
 });
 
