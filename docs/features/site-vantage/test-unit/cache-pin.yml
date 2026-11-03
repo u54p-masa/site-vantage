@@ -54,7 +54,7 @@ cases:
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
     implemented: true
     input: "UT-470 と UT-584 の状態で取得まで進める。時計を固定する"
-    expected: "1. ノードとマスクの取得は無い記録の分だけで、すでにある記録を取らない。2. 見積もりで読んだ塊と API の応答を取り直さずに記録として書く。3. 全記録の pins にこの PIN がある。4. 進捗が書くたびに増え、最後に見積もりと件数に一致する。5. 完了で diff が null、checkedAt が時計の値"
+    expected: "1. ノードとマスクの取得は無い記録の分だけで、すでにある記録を取らない。2. 見積もりで読んだ塊と API の応答を取り直さずに記録として書く。3. 全記録の pins にこの PIN がある。4. 進捗が書くたびに増え、最後に見積もりと件数に一致する。側ごとの件数(点群のノードとマスクの数、.nvr の枚数)も最後に全体と一致する。5. 完了で diff が null、checkedAt が時計の値"
 
   - id: UT-599
     type: blackbox
@@ -227,16 +227,16 @@ cases:
 
   - id: UT-484
     type: blackbox
-    title: "PIN した後の cache/ の全ファイルにトークン・署名付き URL・storage_prefix が無い"
+    title: "PIN した後の cache/ の全ファイルにトークン・署名付き URL が無く、点群の側のファイルに storage_prefix が無い"
     origin: agent
     status: active
     priority: high
     target: "src/main/cache/pin-job.ts と src/main/site-session.ts の PinSource"
     design_ref: "functional-design.md §7.2、requirements.md §4.2"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
+    implemented: true
     input: "mkdtemp の実フォルダと偽の IVION で、目印のトークン・署名付き URL・storage_prefix を返させ、POI を含めてサイトを PIN し、終了の書き切りを呼ぶ"
-    expected: "1. cache/ の下の全ファイル(pins.json を含む)の中身とファイル名に、トークン・署名付き URL・storage_prefix の目印が無い。2. pins.json の名前はサイトの名前だけ"
+    expected: "1. cache/ の下の全ファイル(pins.json を含む)の中身とファイル名に、トークン・署名付き URL の目印が無い。2. 点群の側(cache/cloud の下)のファイルの中身とファイル名に storage_prefix の目印が無い(storage_prefix は秘密ではないので、storage_file_path を持つ pano/index.json と pins.json には入ってよい)。3. pins.json の名前はサイトの名前だけ"
 
   # ---- 全階層の走査(hierarchy-walk.ts)----
   - id: UT-455

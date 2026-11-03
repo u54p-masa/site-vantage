@@ -317,8 +317,8 @@ cases:
     design_ref: "detailed-design.md §8.10.4、detailed-design.md §8.10.2"
     spec_file: site-vantage/test/main/ipc.test.ts
     implemented: true
-    input: "offline のインスタンスで、戻りの試しの応答を止めたまま、完了の PIN のサイトを sites:list してから site:open し、時計を 5 秒進める"
-    expected: "1. 試しの応答を待たずに sites:list と site:open が返る。2. version.json も GET datasets も呼ばない。3. SiteOpened の datasets が PIN の datasets の記録と同じ項目で、offline が付く。4. PIN の確認を列へ足さない"
+    input: "offline のインスタンスで、戻りの試しの応答を止めたまま、完了の PIN のサイトを sites:list してから site:open し、時計を 5 秒進める。PIN の datasets の記録には、控え(取得済みのデータセット)に無い表示できるデータセットを 1 つ含める"
+    expected: "1. 試しの応答を待たずに sites:list と site:open が返る。2. version.json も GET datasets も呼ばない。3. SiteOpened の datasets が PIN の datasets の記録と同じ項目で、offline が付く。ただし PIN の控えに無いデータセットは streamable が偽になる(キャッシュから描けないため)。4. PIN の確認を列へ足さない"
 
   - id: UT-500
     type: blackbox

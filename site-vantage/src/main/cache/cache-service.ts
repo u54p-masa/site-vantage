@@ -206,8 +206,8 @@ export class CacheService {
 
   #pinView(p: PinRecord): PinView {
     const host = this.#host;
-    const cloud = this.#caches?.cloud.pinProgress(p.id) ?? { bytes: 0, count: 0 };
-    const pano = this.#caches?.pano.pinProgress(p.id) ?? { bytes: 0, count: 0 };
+    const cloud = this.#caches?.cloud.pinProgress(p.id) ?? { bytes: 0, count: 0, items: 0 };
+    const pano = this.#caches?.pano.pinProgress(p.id) ?? { bytes: 0, count: 0, items: 0 };
     return {
       id: p.id,
       instanceId: p.instanceId,
@@ -223,7 +223,13 @@ export class CacheService {
       reason: p.reason,
       shortage: p.shortage,
       diff: p.diff,
-      progress: { doneBytes: cloud.bytes + pano.bytes, doneCount: cloud.count + pano.count, totalCount: p.itemCount },
+      progress: {
+        doneBytes: cloud.bytes + pano.bytes,
+        doneCount: cloud.count + pano.count,
+        totalCount: p.itemCount,
+        cloud: { doneBytes: cloud.bytes, estimateBytes: p.estimateBytes.cloud, doneCount: cloud.items, totalCount: p.sideCounts.cloud },
+        pano: { doneBytes: pano.bytes, estimateBytes: p.estimateBytes.pano, doneCount: pano.items, totalCount: p.sideCounts.pano },
+      },
     };
   }
 

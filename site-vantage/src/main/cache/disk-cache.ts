@@ -573,16 +573,18 @@ export class DiskCache {
     return [...this.#index.entries].filter(([, e]) => e.pins.includes(pinId)).map(([k]) => k);
   }
 
-  /** その PIN に属する記録の大きさと件数。 */
-  pinProgress(pinId: string): { readonly bytes: number; readonly count: number } {
+  /** その PIN に属する記録の大きさと件数。items は点群のノードとマスク(octree.bin の範囲)か .nvr の数。 */
+  pinProgress(pinId: string): { readonly bytes: number; readonly count: number; readonly items: number } {
     let bytes = 0;
     let count = 0;
-    for (const e of this.#index.entries.values()) {
+    let items = 0;
+    for (const [key, e] of this.#index.entries) {
       if (!e.pins.includes(pinId)) continue;
       bytes += e.length;
       count++;
+      if (key.startsWith('pano|') || (key.startsWith('cloud|') && key.split('|')[6] === 'octree')) items++;
     }
-    return { bytes, count };
+    return { bytes, count, items };
   }
 
   // ---- 索引の書き込み ----

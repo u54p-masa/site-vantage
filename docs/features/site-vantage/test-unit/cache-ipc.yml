@@ -185,7 +185,7 @@ cases:
     spec_file: site-vantage/test/main/cache/cache-service.test.ts
     implemented: true
     input: "取得中と、両側で容量不足と、差分ありの PIN を持つ状態で cache:get の値を作る"
-    expected: "1. 種類ごとのキーが limitGb・usedBytes・pinnedUsedBytes・pinnedEstimateBytes・writeFailure・indexReset で、pins が別にある。2. 行に id・siteName・インスタンスの表示名・ログイン済みか・includePois・state・estimateBytes の cloud と pano・進捗(済んだバイトと件数・全体の件数)・diff・reason がある。3. 容量不足の行の shortage が cloud と pano の両方を持つ。4. 行に控え(datasetId・version・hierarchyDigest・storage_file_path・etag)と kind が無い"
+    expected: "1. 種類ごとのキーが limitGb・usedBytes・pinnedUsedBytes・pinnedEstimateBytes・writeFailure・indexReset で、pins が別にある。2. 行に id・siteName・インスタンスの表示名・ログイン済みか・includePois・state・estimateBytes の cloud と pano・進捗(済んだバイトと件数・全体の件数と、cloud・pano ごとの doneBytes・estimateBytes・doneCount・totalCount)・diff・reason がある。3. 容量不足の行の shortage が cloud と pano の両方を持つ。4. 行に控え(datasetId・version・hierarchyDigest・storage_file_path・etag)と kind が無い"
 
   - id: UT-543
     type: blackbox
@@ -342,8 +342,8 @@ cases:
     design_ref: "functional-design.md §7.10"
     spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
     implemented: true
-    input: "8 つの状態の行をログイン済みでオンラインで出す。中断・完了・差分ありの行を a. インスタンスが未ログイン b. オフライン で出す。サイト名 b・a・c の完了の行と取得中の行 z を並べる"
-    expected: "1. 操作が functional-design.md §7.10 の表どおりで、行に両側の大きさと POI を含むかが出る。2. a は再開・差分を確認・取り直すを押せずログインが要る旨、b は同じく押せずオフラインの旨がある。解除はどちらも押せる。3. 並びが z・a・b・c"
+    input: "8 つの状態の行をログイン済みでオンラインで出す(取得中と中断の行は点群 70×10^6 / 150×10^6 バイト・1,204 / 2,650 ノード、パノラマ写真 100×10^6 / 390×10^6 バイト・30 / 97 枚の進捗)。中断・完了・差分ありの行を a. インスタンスが未ログイン b. オフライン で出す。サイト名 b・a・c の完了の行と取得中の行 z を並べる"
+    expected: "1. 操作が functional-design.md §7.10 の表どおりで、行に POI を含むかと、側ごとの大きさ(取得中と中断は点群 0.07 / 0.15 GB・1,204 / 2,650 ノードとパノラマ 0.10 / 0.39 GB・30 / 97 枚、他は側ごとの見積もり)が出る。2. a は再開・差分を確認・取り直すを押せずログインが要る旨、b は同じく押せずオフラインの旨がある。解除はどちらも押せる。3. 並びが z・a・b・c"
 
   - id: UT-565
     type: blackbox

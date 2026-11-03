@@ -73,6 +73,8 @@ export interface PinRecord {
   estimateBytes: { cloud: number; pano: number };
   /** 全体の件数(記録の数)。 */
   itemCount: number;
+  /** 側ごとの件数(点群のノードとマスクの数、.nvr の枚数)。 */
+  sideCounts: { cloud: number; pano: number };
   checkedAt: number | null;
   reason: PinReason | null;
   shortage: { cloud?: PinShortage; pano?: PinShortage } | null;
@@ -94,6 +96,7 @@ export function newPin(id: string, instanceId: string, siteId: number, siteName:
     checkFrom: null,
     estimateBytes: { cloud: 0, pano: 0 },
     itemCount: 0,
+    sideCounts: { cloud: 0, pano: 0 },
     checkedAt: null,
     reason: null,
     shortage: null,
@@ -201,6 +204,7 @@ export function readPin(v: unknown): PinRecord | null {
     checkFrom: (checkFrom ?? null) as CheckFrom | null,
     estimateBytes: { cloud: estimateBytes['cloud'], pano: estimateBytes['pano'] },
     itemCount: isCount(itemCount) ? itemCount : 0,
+    sideCounts: isRecord(v['sideCounts']) && isCount(v['sideCounts']['cloud']) && isCount(v['sideCounts']['pano']) ? { cloud: v['sideCounts']['cloud'], pano: v['sideCounts']['pano'] } : { cloud: 0, pano: 0 },
     checkedAt: (checkedAt ?? null) as number | null,
     reason: (reason ?? null) as PinReason | null,
     shortage,

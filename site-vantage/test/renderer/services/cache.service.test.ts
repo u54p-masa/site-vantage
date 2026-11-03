@@ -8,6 +8,8 @@ import { err, ok } from '../../../src/shared/result.ts';
 import { CacheService, cacheIndexTarget, cacheWriteTarget, donePercent, formatGb, sortPins, type CacheBridge } from '../../../src/renderer/services/cache.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 
+const SIDE0 = { doneBytes: 0, estimateBytes: 0, doneCount: 0, totalCount: 0 };
+
 const KIND: CacheKindView = { limitGb: 10, usedBytes: 0, pinnedUsedBytes: 0, pinnedEstimateBytes: 0, writeFailure: null, indexReset: false };
 const pin = (over: Partial<PinView> = {}): PinView => ({
   id: '00000000-0000-4000-8000-000000000001',
@@ -24,7 +26,7 @@ const pin = (over: Partial<PinView> = {}): PinView => ({
   reason: null,
   shortage: null,
   diff: null,
-  progress: { doneBytes: 0, doneCount: 0, totalCount: 0 },
+  progress: { doneBytes: 0, doneCount: 0, totalCount: 0, cloud: SIDE0, pano: SIDE0 },
   ...over,
 });
 const view = (over: Partial<CacheView> = {}): CacheView => ({ cloud: KIND, pano: { ...KIND, limitGb: 1 }, pins: [], ...over });
@@ -137,8 +139,8 @@ describe('cache.service の行の並べ替えと表示の値', () => {
   it('GB は 10^9 バイトで小数 2 桁、割合は見積もりに対する済んだバイト', () => {
     expect(formatGb(1_420_000_000)).toBe('1.42');
     expect(formatGb(0)).toBe('0.00');
-    expect(donePercent({ estimateBytes: { cloud: 150, pano: 50 }, progress: { doneBytes: 90, doneCount: 0, totalCount: 0 } })).toBe(45);
-    expect(donePercent({ estimateBytes: { cloud: 0, pano: 0 }, progress: { doneBytes: 9, doneCount: 0, totalCount: 0 } })).toBe(0);
-    expect(donePercent({ estimateBytes: { cloud: 10, pano: 0 }, progress: { doneBytes: 20, doneCount: 0, totalCount: 0 } })).toBe(100);
+    expect(donePercent({ estimateBytes: { cloud: 150, pano: 50 }, progress: { doneBytes: 90, doneCount: 0, totalCount: 0, cloud: SIDE0, pano: SIDE0 } })).toBe(45);
+    expect(donePercent({ estimateBytes: { cloud: 0, pano: 0 }, progress: { doneBytes: 9, doneCount: 0, totalCount: 0, cloud: SIDE0, pano: SIDE0 } })).toBe(0);
+    expect(donePercent({ estimateBytes: { cloud: 10, pano: 0 }, progress: { doneBytes: 20, doneCount: 0, totalCount: 0, cloud: SIDE0, pano: SIDE0 } })).toBe(100);
   });
 });

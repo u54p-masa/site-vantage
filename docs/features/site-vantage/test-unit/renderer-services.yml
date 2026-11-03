@@ -121,7 +121,7 @@ cases:
 
   - id: UT-289
     type: blackbox
-    title: "選択中のインスタンスの loggedOut で表示を閉じる"
+    title: "選択中のインスタンスの loggedOut では、メインが閉じたサイト(closedSiteId)だけを閉じる"
     origin: agent
     status: active
     priority: high
@@ -129,8 +129,8 @@ cases:
     design_ref: "detailed-design.md §2.3、requirements.md §3.2"
     spec_file: site-vantage/test/renderer/services/instance.service.test.ts
     implemented: true
-    input: "a. 選択中の b. 選択中でない インスタンスの auth:changed で loggedOut(refreshRejected)を送る"
-    expected: "a はサイトの選択が消えて CloudView.reset が呼ばれる。b は表示が変わらない"
+    input: "a. 選択中のインスタンスの auth:changed で loggedOut(refreshRejected)を送り、続けて connectivity:changed(offline・notLoggedIn・closedSiteId が開いているサイト)を送る b. 選択中でないインスタンスに同じ 2 つを送る c. 選択中のインスタンスに loggedOut と、closedSiteId の無い connectivity:changed(offline・notLoggedIn)を送る"
+    expected: "a はサイトの選択が消えて CloudView.reset が呼ばれ、閉じた案内が出て、理由が refreshRejected になる。b は表示が変わらない。c は PIN したサイトなので表示を続ける(auth:changed だけでは閉じない)"
 
   - id: UT-290
     type: blackbox

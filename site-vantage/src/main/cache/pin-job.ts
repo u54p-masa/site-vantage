@@ -75,6 +75,7 @@ interface Current {
   readonly tasks: FetchTask[];
   readonly estimate: { cloud: number; pano: number };
   readonly itemCount: number;
+  readonly sideCounts: { cloud: number; pano: number };
   readonly skipped: number;
   readonly apiItems: ApiDiffItem[];
   readonly mapItems: FileDiffItem[];
@@ -297,7 +298,8 @@ async function collect(ctx: PinJobContext): Promise<Current> {
   const siteItem = { complete: false };
   tracked.push({ item: siteItem, keys: siteKeys });
   itemCount += memory.length;
-  return { site: siteSnapshot, datasets, images, pois, tracked, siteKeys, memory, tasks, estimate, itemCount, skipped, apiItems, mapItems, iconItems };
+  const sideCounts = { cloud: tasks.filter((t) => t.side === 'cloud' && 'layer' in t.ref).length, pano: images.length };
+  return { site: siteSnapshot, datasets, images, pois, tracked, siteKeys, memory, tasks, estimate, itemCount, sideCounts, skipped, apiItems, mapItems, iconItems };
 }
 
 /** 控えの API の応答・2D マップ・アイコンの比べる項目。 */
@@ -412,6 +414,7 @@ async function fetchAll(ctx: PinJobContext, current: Current, diff: PerSide<PinD
   pin.pois = current.pois;
   pin.estimateBytes = current.estimate;
   pin.itemCount = current.itemCount;
+  pin.sideCounts = current.sideCounts;
   ctx.changed();
   const wanted = new Set(allKeys);
   const replaced = new Set<number | string>([...diff.cloud.changedIds, ...diff.cloud.removedIds]);

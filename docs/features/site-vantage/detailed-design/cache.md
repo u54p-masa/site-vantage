@@ -150,7 +150,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 
 - 容量不足・空きの不足・取得の失敗は口の戻りで返さず、PIN の行の状態と `reason`・`shortage` で `cache:changed` に載せる(機能設計 §7.7.2)。
 - `CacheView` は種類ごとに `limitGb`・`usedBytes`・`pinnedUsedBytes`(PIN を含む記録の大きさ)・`pinnedEstimateBytes`(PIN の見積もりの合計)・`writeFailure`(`diskFull`・`diskError`・null)・`indexReset`、と `pins`。
-- PIN の行は台帳の行から控えを除き、サイトの名前、インスタンスの表示名とログイン済みか、進捗(済んだバイトと件数・全体の件数)、`diff`(`added`・`changed`・`removed` の件数と大きさ、`refetchBytes`、`removeBytes`)を足したもの。`shortage` は足りない側ごと(`cloud`・`pano`)に `neededBytes`・`availableBytes`・`recommendedBytes`・`recommendedGb`(推奨値以上で最小の選択肢、無ければ null)。
+- PIN の行は台帳の行から控えを除き、サイトの名前、インスタンスの表示名とログイン済みか、進捗(済んだバイトと件数・全体の件数と、側ごとの `cloud`・`pano` の済んだバイト・見積もりのバイト・済んだ件数・全体の件数。件数は点群の側がノードとマスクの数、パノラマ写真の側が `.nvr` の枚数)、`diff`(`added`・`changed`・`removed` の件数と大きさ、`refetchBytes`、`removeBytes`)を足したもの。`shortage` は足りない側ごと(`cloud`・`pano`)に `neededBytes`・`availableBytes`・`recommendedBytes`・`recommendedGb`(推奨値以上で最小の選択肢、無ければ null)。
 
 #### 8.4.2. 結果の種別
 

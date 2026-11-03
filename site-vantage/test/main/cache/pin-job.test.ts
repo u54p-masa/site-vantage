@@ -176,6 +176,9 @@ describe('UT-471 取得は無い記録だけを取り、すでにある記録に
     expect(progress.at(-1)! > progress[0]!).toBe(true);
     expect(pin.estimateBytes.cloud).toBeGreaterThanOrEqual(chunkBytes + nodeBytes + 50);
     expect(s.real.cloud.pinProgress(pin.id).count).toBe(pin.itemCount);
+    // 側ごとの件数: 点群の側はノードとマスクの 8 つ、パノラマ写真は無し。
+    expect(pin.sideCounts).toEqual({ cloud: 8, pano: 0 });
+    expect(s.real.cloud.pinProgress(pin.id).items).toBe(8);
     expect(pin.state).toBe('done');
     expect(pin.diff).toBeNull();
     expect(pin.checkedAt).toBe(NOW);
@@ -667,9 +670,9 @@ describe('UT-599 取得の控えはオフライン用の記録を SHA-256 で指
   });
 });
 
-describe('UT-484 PIN した後の cache/ の全ファイルにトークン・署名付き URL・storage_prefix が無い', () => {
-  // 未実装(仕様と設計の食い違い): .nvr の記録のキーと控えは storage_file_path(<siteId>/<storage_prefix>/pano/<番号>.nvr。詳細設計 §8.2.1・§8.2.2)を持つので、
-  // pano/index.json と pins.json に storage_prefix が必ず現れる。ここではトークンと署名付き URL の目印と、点群の側の storage_prefix だけを確かめる。
+describe('UT-484 PIN した後の cache/ の全ファイルにトークン・署名付き URL が無く、点群の側のファイルに storage_prefix が無い', () => {
+  // storage_prefix は秘密ではない。.nvr のキーと控えは storage_file_path(<siteId>/<storage_prefix>/pano/<番号>.nvr。詳細設計 §8.2.1・§8.2.2)を持つので、
+  // pano/index.json と pins.json には入ってよい。点群の側(cache/cloud の下)だけ prefix が無いことを見る。
   it('トークンと署名付き URL の目印がどのファイルにも無い(storage_prefix は点群の側だけ)', async () => {
     const dir = tmp();
     const settings = new SettingsStore(dir);
@@ -687,7 +690,10 @@ describe('UT-484 PIN した後の cache/ の全ファイルにトークン・署
         expect(f, f).not.toContain(mark);
         expect(text.includes(mark), `${f} ${mark}`).toBe(false);
       }
-      if (f.startsWith('cloud')) expect(text.includes(MARK.prefix), f).toBe(false);
+      if (f.startsWith('cloud')) {
+        expect(f, f).not.toContain(MARK.prefix);
+        expect(text.includes(MARK.prefix), f).toBe(false);
+      }
     }
     const ledger = readFileSync(join(dir, 'cache', 'pins.json'), 'utf8');
     expect(ledger).toContain('サイト名');

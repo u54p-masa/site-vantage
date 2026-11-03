@@ -183,7 +183,7 @@
       "stopped": "Stopped · {missing}% missing",
       "shortage": "Not enough space",
       "diskFull": "Not enough free storage.",
-      "fetching": "Fetching {percent}% · {doneGb} / {totalGb} GB · {done} / {total} items"
+      "fetching": "Fetching {percent}%"
     },
     "action": {
       "cancel": "Cancel",
@@ -206,7 +206,13 @@
     "reasonFileMissing": "files are missing",
     "shortageSide": "{side}: needed {needed} GB, available {available} GB. Recommended limit: {recommended} GB (pinned total + {margin} GB).",
     "shortageMax": " Even the largest limit is not enough.",
-    "setLimit": "Set the {side} limit to {gb} GB"
+    "setLimit": "Set the {side} limit to {gb} GB",
+    "progress": {
+      "cloud": "Cloud {done} / {total} GB · {doneCount} / {totalCount} nodes",
+      "pano": "Panoramas {done} / {total} GB · {doneCount} / {totalCount} images",
+      "separator": " · "
+    },
+    "reasonResponse": "an IVION response was too large"
   },
   "offline": {
     "badge": "Offline",

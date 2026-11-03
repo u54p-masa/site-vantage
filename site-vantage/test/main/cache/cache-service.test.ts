@@ -147,7 +147,10 @@ describe('UT-542 CacheView の形', () => {
     for (const row of view.pins) {
       for (const k of ['id', 'siteName', 'instanceName', 'loggedIn', 'includePois', 'state', 'estimateBytes', 'progress', 'diff', 'reason']) expect(row).toHaveProperty(k);
       expect(Object.keys(row.estimateBytes).sort()).toEqual(['cloud', 'pano']);
-      expect(Object.keys(row.progress).sort()).toEqual(['doneBytes', 'doneCount', 'totalCount']);
+      expect(Object.keys(row.progress).sort()).toEqual(['cloud', 'doneBytes', 'doneCount', 'pano', 'totalCount']);
+      for (const side of [row.progress.cloud, row.progress.pano]) expect(Object.keys(side).sort()).toEqual(['doneBytes', 'doneCount', 'estimateBytes', 'totalCount']);
+      expect(row.progress.cloud.estimateBytes).toBe(row.estimateBytes.cloud);
+      expect(row.progress.pano.estimateBytes).toBe(row.estimateBytes.pano);
       const text = JSON.stringify(row);
       for (const bad of ['datasetId', 'version', 'hierarchyDigest', 'storage_file_path', 'etag', '"kind"']) expect(text).not.toContain(bad);
     }

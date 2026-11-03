@@ -1033,7 +1033,7 @@ describe('UT-594 真の site:open は版の確認を飛ばし、PIN の datasets
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const held = oflDeferred<Response>();
     let hold = false;
-    const m = await oflBackend([{ siteId: 1, state: 'done', datasets: [[1, 'v1'], [2, 'v1']] }], { routes: { refresh_access_token: () => (hold ? held.promise : json({ access_token: 'opaque' })) } });
+    const m = await oflBackend([{ siteId: 1, state: 'done', datasets: [[1, 'v1']] }], { routes: { refresh_access_token: () => (hold ? held.promise : json({ access_token: 'opaque' })) } });
     m.login();
     m.b.instancesSelect(m.ids.A);
     m.state.down = true;
@@ -1043,7 +1043,8 @@ describe('UT-594 真の site:open は版の確認を飛ばし、PIN の datasets
     const before = m.f.calls.length;
     expect((await m.b.sitesList()).sites.map((s) => s.id)).toEqual([1]);
     const opened = await m.b.siteOpen(1);
-    expect(opened).toEqual({ handle: opened.handle, datasets: [{ id: 1, label: 'T1', streamable: true }, { id: 2, label: 'n2', streamable: true }], offline: 'unreachable' });
+    // 控えに無いデータセット(2)はキャッシュから描けないので streamable が偽(詳細設計 §8.10.3)。
+    expect(opened).toEqual({ handle: opened.handle, datasets: [{ id: 1, label: 'T1', streamable: true }, { id: 2, label: 'n2', streamable: false }], offline: 'unreachable' });
     const since = m.f.calls.slice(before).map((c) => c.url);
     expect(since.filter((u) => u.includes('version.json') || u.includes('/datasets'))).toEqual([]);
     await vi.advanceTimersByTimeAsync(5_000);

@@ -2,7 +2,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CACHE_KINDS, CACHE_LIMITS, type CacheKind, type CacheKindView, type PinShortage, type PinView } from '../../shared/cache-api.ts';
 import type { ResultError } from '../../shared/result.ts';
-import { CacheService, donePercent, formatGb, totalEstimate } from '../services/cache.service.ts';
+import { CacheService, donePercent, formatGb } from '../services/cache.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
@@ -70,13 +70,25 @@ export function usageText(t: Translate, k: Pick<CacheKindView, 'usedBytes' | 'pi
 /** 行の側ごとの大きさ(見積もり)。 */
 export const pinSizeText = (t: Translate, pin: Pick<PinView, 'estimateBytes'>): string => t('cache.sizes', { cloud: formatGb(pin.estimateBytes.cloud), pano: formatGb(pin.estimateBytes.pano) });
 
+/** 取得中・中断の行の側ごとの進捗(済んだ / 見積もりの大きさと、点群はノード数・パノラマ写真は枚数)。 */
+export function pinProgressText(t: Translate, pin: Pick<PinView, 'progress'>): string {
+  const side = (kind: CacheKind): string => {
+    const p = pin.progress[kind];
+    return t(`cache.progress.${kind}`, { done: formatGb(p.doneBytes), total: formatGb(p.estimateBytes), doneCount: p.doneCount.toLocaleString(), totalCount: p.totalCount.toLocaleString() });
+  };
+  return `${side('cloud')}${t('cache.progress.separator')}${side('pano')}`;
+}
+
+/** 行の大きさの欄: 取得中と中断は側ごとの進捗、他は側ごとの見積もり。 */
+export const pinSizeLine = (t: Translate, pin: Pick<PinView, 'state' | 'estimateBytes' | 'progress'>): string => (pin.state === 'fetching' || pin.state === 'stopped' ? pinProgressText(t, pin) : pinSizeText(t, pin));
+
 const hhmm = (ms: number): string => {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
 /** 理由の文言(fileMissing は辞書の cache.reasonFileMissing、他は errors.*)。 */
-export const pinReasonText = (t: Translate, reason: NonNullable<PinView['reason']>): string => t(reason === 'fileMissing' ? 'cache.reasonFileMissing' : `errors.${reason}`);
+export const pinReasonText = (t: Translate, reason: NonNullable<PinView['reason']>): string => t(reason === 'fileMissing' ? 'cache.reasonFileMissing' : reason === 'response' ? 'cache.reasonResponse' : `errors.${reason}`);
 
 /** 行の状態の文言(機能設計 §7.10・§7.11)。容量不足の側ごとの本文は shortageText。 */
 export function pinStatusText(t: Translate, pin: PinView): string {
@@ -87,7 +99,7 @@ export function pinStatusText(t: Translate, pin: PinView): string {
     case 'checking':
       return t(`cache.state.${pin.state}`);
     case 'fetching':
-      return t('cache.state.fetching', { percent: donePercent(pin), doneGb: formatGb(pin.progress.doneBytes), totalGb: formatGb(totalEstimate(pin)), done: pin.progress.doneCount.toLocaleString(), total: pin.progress.totalCount.toLocaleString() });
+      return t('cache.state.fetching', { percent: donePercent(pin) });
     case 'done':
       return (pin.checkedAt === null ? t('cache.state.done') : t('cache.state.doneAt', { time: hhmm(pin.checkedAt) })) + reason;
     case 'diff': {
@@ -400,7 +412,7 @@ export class CachePanel {
   }
 
   protected sizeText(pin: PinView): string {
-    return pinSizeText(this.#t, pin);
+    return pinSizeLine(this.#t, pin);
   }
 
   protected statusText(pin: PinView): string {

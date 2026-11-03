@@ -59,12 +59,22 @@ export interface PinDiffView {
   readonly removeBytes: number;
 }
 
+/** 側ごとの進捗。件数は点群の側がノードとマスクの数、パノラマ写真の側が .nvr の枚数。 */
+export interface PinSideProgress {
+  readonly doneBytes: number;
+  readonly estimateBytes: number;
+  readonly doneCount: number;
+  readonly totalCount: number;
+}
+
 export interface PinProgress {
   /** 済んだ大きさ(両側の和)。 */
   readonly doneBytes: number;
   /** 済んだ件数(点群のノードとマスク、.nvr、2D マップの画像、API の応答、アイコンの記録の数)。 */
   readonly doneCount: number;
   readonly totalCount: number;
+  readonly cloud: PinSideProgress;
+  readonly pano: PinSideProgress;
 }
 
 /** 側ごとの値(点群の側とパノラマ写真の側)。 */

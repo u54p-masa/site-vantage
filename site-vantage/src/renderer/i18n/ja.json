@@ -183,7 +183,7 @@
       "stopped": "中断・欠け {missing}%",
       "shortage": "容量不足",
       "diskFull": "ストレージの空きが足りません。",
-      "fetching": "取得中 {percent}%・{doneGb} / {totalGb} GB・{done} / {total} 件"
+      "fetching": "取得中 {percent}%"
     },
     "action": {
       "cancel": "取り消し",
@@ -206,7 +206,13 @@
     "reasonFileMissing": "ファイルが欠けた",
     "shortageSide": "{side}: 必要 {needed} GB、使える {available} GB。推奨の上限は {recommended} GB です(PIN の合計 + {margin} GB)。",
     "shortageMax": "選べる上限の最大でも足りません。",
-    "setLimit": "{side}の上限を {gb} GB にする"
+    "setLimit": "{side}の上限を {gb} GB にする",
+    "progress": {
+      "cloud": "点群 {done} / {total} GB・{doneCount} / {totalCount} ノード",
+      "pano": "パノラマ {done} / {total} GB・{doneCount} / {totalCount} 枚",
+      "separator": "・"
+    },
+    "reasonResponse": "IVION の応答が大きすぎる"
   },
   "offline": {
     "badge": "オフライン",
