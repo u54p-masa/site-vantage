@@ -373,7 +373,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
 | §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
-| §2.6 | `settings-panel.ts`・`site-info.ts` |
+| §2.6 | `settings-panel.ts`・`site-info.ts`・`model3d/right-tabs.ts`(「表示」のタブ。§13.9) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
 | §2.11 | `i18n.service.ts`・`theme.service.ts` |
 | §3.2・§3.4・§4.3 | `ivion-client.ts` |
@@ -387,6 +387,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §10(体積の計測) | §11.14 |
 | §11(ドールハウス表示) | §12.10 |
 | §12(計測) | §13.12 |
+| §13(3D モデルの配置とライブラリ) | §14.12 |
 
 ## 7. 既知の制約
 
