@@ -281,7 +281,7 @@ describe('ポインタとキーの持ち手(詳細設計 §13.9.2)', () => {
     h.fire(h.canvas, 'pointerup', { clientX: 20, clientY: 0 });
     expect(h.nav.camera).toEqual(CAM);
     expect(a.move).toHaveBeenCalledWith(20, 0);
-    expect(a.up).toHaveBeenCalledWith(20, 0);
+    expect(a.up).toHaveBeenCalledWith(20, 0, expect.any(Number));
     expect(a.click).not.toHaveBeenCalled();
     h.fire(h.canvas, 'pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1 });
     h.fire(h.canvas, 'pointercancel');

@@ -158,13 +158,18 @@ export class AppHandle {
     await this.testId('site-row').filter({ hasText: name }).click();
   }
 
-  /** 落ち着くのを待つ: view-loading が無く、view-drawn の文字が 2 秒変わらない。 */
+  /**
+   * 落ち着くのを待つ: view-loading が無く、データセットの一覧を読み込み中・準備中のものが無く、view-drawn の文字が 2 秒変わらない。
+   * データセットの準備(dataset:open と階層の根)の間は view-loading が出ず表示点数も 0 のままなので、準備中を見ないと
+   * 重い環境では準備の途中で「落ち着いた」と判断してしまう(UT-364 の回帰の見本が 0 点で落ちた。2026-11-03)。
+   */
   async waitSettled(timeoutMs = WAIT_MS): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     let last = '';
     let since = Date.now();
     for (;;) {
-      const loading = await this.testId('view-loading').count();
+      const preparing = (await this.page.locator('[data-testid="dataset-list"] .progress').count()) + (await this.testId('datasets-status').filter({ hasText: /…$/ }).count());
+      const loading = (await this.testId('view-loading').count()) + preparing;
       const text = (await this.testId('view-drawn').count()) === 0 ? '' : await this.testId('view-drawn').innerText();
       if (loading > 0 || text !== last) {
         last = text;

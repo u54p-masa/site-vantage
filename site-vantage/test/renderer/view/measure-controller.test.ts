@@ -68,11 +68,16 @@ describe('MeasureController', () => {
     h.c.setTool('distance');
     h.c.render();
     h.picks.length = 0;
+    h.requestRender.mockClear();
     h.c.hover(10, 10);
     h.c.hover(20, 20);
     h.c.hover(30, 40);
     expect(h.picks).toHaveLength(0);
+    expect(h.requestRender).toHaveBeenCalled();
+    h.requestRender.mockClear();
     h.c.render();
+    // ピックの結果は同じフレームで書くので、描画を求め直さない。
+    expect(h.requestRender).not.toHaveBeenCalled();
     expect(h.picks.map((q) => [q.x, q.y])).toEqual([[30, 40]]);
     expect(h.c.candidate).toEqual([30, 10, 40]);
     // b. hover なしの描画は前の候補を使う。
@@ -150,8 +155,29 @@ describe('MeasureController', () => {
     h.c.render();
     const markers = h.written.at(-1)!.filter((i) => i.type === 'marker' && i.id === 'x');
     expect(markers.map((i) => (i.type === 'marker' ? [Math.round(i.x), Math.round(i.y)] : null))).toEqual([px([0, 10, 0]), px([1, 10, 1])]);
-    h.c.up();
+    h.c.up(150, 50, 9000);
     expect((h.of('update')[0] as Measurement).points).toEqual([[0, 10, 0], [1, 10, 1]]);
+  });
+
+  it('UT-1142 道具を選んでいる間は、選んだ計測の印の上でも動かさずに離せば点を置く', () => {
+    const sel = meas('s', [[0, 10, 0], [2, 10, 0]]);
+    const h = harness({ pick: () => ({ point: [0, 10, 0], depth: 10, source: 'cloud' }) });
+    h.c.setMeasurements([sel], 's');
+    h.c.setTool('distance');
+    // armed: 印を押して 2 px だけ動かして離すと、離した位置で拾った点を置く(ドラッグにしない)。
+    expect(h.c.down(100, 100)).toBe(true);
+    h.c.move(102, 100);
+    h.c.up(102, 100, 1000);
+    expect(h.c.state.mode).toBe('placing');
+    expect(h.c.state.placing!.points).toEqual([[0, 10, 0]]);
+    expect(h.of('update')).toEqual([]);
+    // idle では何もしない(点を置かず、更新も出さない)。
+    const idle = harness();
+    idle.c.setMeasurements([sel], 's');
+    expect(idle.c.down(100, 100)).toBe(true);
+    idle.c.up(100, 100, 1000);
+    expect(idle.c.state.mode).toBe('idle');
+    expect(idle.log.filter(([t]) => t === 'add' || t === 'update' || t === 'select')).toEqual([]);
   });
 
   it('UT-1184 lookDelayPx は道具を選んでいる間 3、他は 0 で、key は受けたときだけ真', () => {

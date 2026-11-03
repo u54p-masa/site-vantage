@@ -44,7 +44,8 @@ export interface PointerClaim {
   /** 左ボタンで修飾キーの無い押下。真なら以後の移動・離す・取り消しをこちらへ渡し、見回しを始めない。 */
   down(x: number, y: number): boolean;
   move(x: number, y: number): void;
-  up(x: number, y: number): void;
+  /** time は離した時刻(動かさずに離したとき、持ち手が点を置くのに使う)。 */
+  up(x: number, y: number, time: number): void;
   cancel(): void;
   /** 押していない間の移動。canvas を出たら null。 */
   hover(x: number | null, y: number | null): void;
@@ -229,7 +230,7 @@ export class CloudNavigator {
     this.#press = null;
     if (this.#claimed) {
       this.#claimed = false;
-      this.#deps.pointerClaim?.up(x ?? press?.x ?? 0, y ?? press?.y ?? 0);
+      this.#deps.pointerClaim?.up(x ?? press?.x ?? 0, y ?? press?.y ?? 0, this.#deps.now());
       return;
     }
     const d = this.#drag;

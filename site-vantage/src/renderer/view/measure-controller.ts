@@ -247,8 +247,15 @@ export class MeasureController implements PointerClaim {
     this.#apply({ type: 'dragMove', x, y, hit: this.pickAt(x, y)?.point ?? null });
   }
 
-  up(): void {
-    this.#apply({ type: 'up' });
+  up(x: number, y: number, time: number): void {
+    const s = this.#state;
+    // 動かさずに離したら、armed・placing ではその位置のクリックとして点を置く(状態機械が決める)。
+    const back = s.mode === 'dragging' && !s.drag.moved ? s.drag.back : null;
+    if (back === null || back.mode === 'idle' || back.kind === null) {
+      this.#apply({ type: 'up' });
+      return;
+    }
+    this.#apply({ type: 'up', click: { x, y, time, hit: this.pickAt(x, y)?.point ?? null, label: null, fresh: { id: this.#deps.newId(), name: this.#deps.nameFor(back.kind) } } });
   }
 
   cancel(): void {

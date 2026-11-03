@@ -45,10 +45,10 @@ export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
       return active !== null;
     },
     move: (x, y) => active?.move(x, y),
-    up: (x, y) => {
+    up: (x, y, time) => {
       const c = active;
       active = null;
-      c?.up(x, y);
+      c?.up(x, y, time);
     },
     cancel: () => {
       const c = active;

@@ -79,15 +79,8 @@ async function clickPoint(a: AppHandle, at: Record<PointName, { x: number; y: nu
   await a.page.mouse.click(box.x + at[name].x, box.y + at[name].y);
 }
 
-/**
- * 種類のボタンを押して道具を選ぶ。終えた計測は選んだ状態になり、その点の印を押すとドラッグになって点を置けない(詳細設計 §13.9)。
- * 前の計測と点を共有するので、先に Escape で道具を外し、何も無い所のクリックで選びを解いてから選ぶ。
- */
+/** 種類のボタンを押して道具を選ぶ。前の計測は選んだままにし、その点の印の上のクリックでも点を置けることを見る(詳細設計 §13.9.1)。 */
 async function pickTool(a: AppHandle, kind: string): Promise<void> {
-  if ((await measureState(a)).tool.kind !== null) await a.page.keyboard.press('Escape');
-  const box = (await a.testId('view-canvas').boundingBox())!;
-  await a.page.mouse.click(box.x + 10, box.y + 10);
-  await expect.poll(async () => (await measureState(a)).selectedId).toBeNull();
   await a.testId(`measure-kind-${kind}`).click();
   await expect.poll(async () => (await measureState(a)).tool.kind).toBe(kind);
 }

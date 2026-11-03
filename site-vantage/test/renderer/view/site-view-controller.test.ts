@@ -370,7 +370,7 @@ describe('持ち手の列(詳細設計 §13.9.2)', () => {
       const taken = c.down(0, 0);
       if (taken) {
         c.move(1, 1);
-        c.up(1, 1);
+        c.up(1, 1, 0);
       }
       expect(log).toEqual(expected);
       expect(taken).toBe(first || second);

@@ -57,7 +57,8 @@ export type ToolEvent =
   | { readonly type: 'hover' }
   | { readonly type: 'handleDown'; readonly x: number; readonly y: number; readonly measurement: Measurement; readonly index: number }
   | { readonly type: 'dragMove'; readonly x: number; readonly y: number; readonly hit: MeasurePoint | null }
-  | { readonly type: 'up' }
+  /** 離す。click は離した位置のクリック(押した印から 3 px を超えて動かさずに離したとき、armed・placing では点を置くのに使う)。 */
+  | { readonly type: 'up'; readonly click?: Omit<Extract<ToolEvent, { type: 'click' }>, 'type'> }
   | { readonly type: 'key'; readonly code: string; readonly selectedId: string | null }
   | { readonly type: 'stop' };
 
@@ -196,7 +197,11 @@ export function step(state: ToolState, e: ToolEvent): StepResult {
     case 'up': {
       if (state.mode !== 'dragging') return result(state);
       const d = state.drag;
-      if (!d.moved) return result(d.back);
+      if (!d.moved) {
+        // armed・placing では動かさずに離したら、選んだ計測の印の上でも点を置く(ドラッグは 3 px を超えて動かしたときだけ)。
+        if (e.click !== undefined && (d.back.mode === 'armed' || d.back.mode === 'placing')) return click(d.back, { type: 'click', ...e.click });
+        return result(d.back);
+      }
       if (d.back.mode === 'placing') return result({ ...d.back, placing: d.measurement });
       return result(d.back, [{ type: 'update', measurement: d.measurement }]);
     }

@@ -176,6 +176,32 @@ describe('step', () => {
     expect(d.commands).toEqual([]);
   });
 
+  it('UT-1142 armed と placing では印を押して 3 px を超えて動かさずに離すと、その位置のクリックとして点を置く', () => {
+    const up = (hit: MeasurePoint | null, time = 5000): ToolEvent => ({ type: 'up', click: { x: 0, y: 0, time, hit, label: null, fresh: { id: 'f', name: 'f' } } });
+    const press: ToolEvent = { type: 'handleDown', x: 0, y: 0, measurement: sel, index: 1 };
+    // a. armed: 選んだ計測の点の上から距離を始める。
+    const a = run(armed('distance'), [press, { type: 'dragMove', x: 3, y: 0, hit: P(9) }, up(P(1))]);
+    expect(a.state.mode).toBe('placing');
+    expect(a.state.placing!.points).toEqual([P(1)]);
+    expect(a.commands).toEqual([]);
+    // b. placing: 選んだ計測の点を 2 点目に置く。
+    const p = placing('distance', 1);
+    const b = run(p, [press, up(P(1))]);
+    expect(b.state.placing!.points).toEqual([P(0), P(1)]);
+    // c. 決まった数で終わる種類はそこで終える。
+    const c = run(armed('point'), [press, up(P(1))]);
+    expect(c.state.mode).toBe('armed');
+    expect(c.commands[0]).toMatchObject({ type: 'add', measurement: { points: [P(1)] } });
+    // d. 当たりが無ければ点を置かない。e. idle は何もしない。f. 3 px を超えて動かせばドラッグ(更新)。
+    expect(run(armed('distance'), [press, up(null)]).state.mode).toBe('armed');
+    const e = run(IDLE, [press, up(P(1))]);
+    expect(e.state).toEqual(IDLE);
+    expect(e.commands).toEqual([]);
+    const f = run(armed('distance'), [press, { type: 'dragMove', x: 3.01, y: 0, hit: P(9) }, up(P(9))]);
+    expect(f.state.mode).toBe('armed');
+    expect(f.commands).toEqual([{ type: 'update', measurement: { ...sel, points: [P(0), P(9)] } }]);
+  });
+
   it('UT-1133 ドラッグの戻り先は押した時の状態で、置いている途中のドラッグは保存しない', () => {
     const a = run(armed('angle'), [{ type: 'handleDown', x: 0, y: 0, measurement: sel, index: 0 }, { type: 'dragMove', x: 10, y: 0, hit: P(7) }, { type: 'up' }]);
     expect(a.state).toMatchObject({ mode: 'armed', kind: 'angle' });
