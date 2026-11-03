@@ -45,7 +45,7 @@ flow: impl-first
 
 - [x] 1. 要件・機能設計・詳細設計(タイル化したモデルの形式と、タイルの進捗の UI 図を含む) — 要件 `requirements/mesh-tiled.md`(REQ-270〜289・AC-560〜596)、機能設計 §18、詳細設計 §19
 - [x] 2. 単体試験仕様(`test-unit/mesh-tiled-*.yml` の 6 パーツ 167 件。UT-2400〜2580・UT-W1300〜W1362)
-- [ ] 3. 実装 → 単体試験(メッシュ化の実装と同じ時期。依存するブランチの取り込みの後)
+- [x] 3. 実装 → 単体試験(メッシュ化の実装と同じ時期。依存するブランチの取り込みの後)
 - [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
@@ -124,3 +124,9 @@ UT-2577(開口の膜 0.0268 > 0.01)と UT-2580(同じ入力でタイルの面の
 - 再発防止の提案(試験仕様の作成者へ): (a) `membrane_ratio` の WhiteBox のケース(側面の面だけ・外の面の膜だけ・`depth` 無し)。(b) 薄い面の裏の側に最も近いパノラマがある形で、`orient_normals` が裏へ向ける点の数を数えるケース(今の向けの弱さを記録として残す)。
 - 設計への申し送り(機能設計 §16.5.3 の向け): 最も近い写ったパノラマを採る規則と、どれにも写らない点を最も近いパノラマへ向ける規則は、壁の開口の側面のような薄い面で、裏の側のパノラマが最も近いと法線を裏へ向ける。タイルでは広げた範囲の外のパノラマを使わない(REQ-274)ので起きやすい。実データで膜が残るなら、写ったかの幅に収まる候補のうち奥行きの差の最も小さいパノラマを採る形などを機能設計で検討する。
 - 確認(2026-11-04): `site-vantage/inference` の pytest 全体 175 件 pass(35 分 38 秒。`test_mesh_room_tiled.py` の 8 件は約 31 分で、UT-2580 が 1,337 秒、組み立ての fixture が 371 秒)。check_unit_test_ids・check_docs_yaml・check_design_refs・lint_docs はエラー 0。
+
+### 4.4. 単体試験(2026-11-04、unit-test-runner を sonnet で)
+
+- 6 パーツ 165 件と、再実施の UT-339・UT-2155・UT-2156・UT-2161 がすべて pass(`test-unit-results.yml`)。`test_mesh_room_tiled.py` は 38 分 47 秒。
+- カバレッジの目標に届かないもの(試験は全 pass。異常系の試験の段で足す): 分岐 100% 目標の tile-lod 94.0%・tile-glb-parse 98.9%、90% 目標の tiled-service 79.8%・tiled-rebuild 66.3%・tiled-repository 88.9%・tile-loader 88.4%・mesh-tiled.service 88.1%。Python の lod.py・schema.py・build.py・input_job.py は目標を満たす。
+- site-vantage へプレートの読み取りが取り込まれたため、実行の錠・通り道などの共通の部品を 1 本にそろえる取り込みを `site-vantage-mesh-merge` で進めている。そろえた後に影響するケースを流し直す。
