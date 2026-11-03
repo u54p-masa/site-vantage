@@ -30,6 +30,10 @@ export const ARC_SEGMENTS = 16;
 export const ARC_HIT_PX = 6;
 /** 軸の線の当たり(px)。 */
 export const AXIS_HIT_PX = 6;
+/** 軸の線の候補が 2 本以上のとき、押した位置からこれを超えて動いた時点で軸を選ぶ(px)。 */
+export const AXIS_DECIDE_PX = 3;
+/** 軸の選び直しで、そろい方(余弦の絶対値)の差がこの内なら同じとみなす。 */
+export const AXIS_TIE_COS = 0.001;
 /** 直線と視線がほぼ平行(この余弦の絶対値を超えると動きが定まらない)。 */
 export const PARALLEL_COS = 0.995;
 /** 円弧の水平面を真横から見る(鉛直とのなす角の余弦の絶対値がこれ未満)。 */
@@ -480,6 +484,44 @@ export function pickCropHandle(handles: readonly PlacedCropHandle[], cursor: Px)
     if (best === null || order < best.order || (order === best.order && distance < best.distance)) best = { handle: h.handle, order, distance };
   }
   return best?.handle ?? null;
+}
+
+/**
+ * 押した時の候補(詳細設計 §10.7.1): 当たりが角の四角・面の丸・円弧ならその 1 つ。当たりが軸の線なら、距離の内にある軸の線をすべて置いた順で返す
+ * (2 本以上なら押した時点では決めず、chooseAxisByDrag で選ぶ)。当たりが無ければ空。
+ */
+export function pickCropCandidates(handles: readonly PlacedCropHandle[], cursor: Px): PlacedCropHandle[] {
+  const picked = pickCropHandle(handles, cursor);
+  if (picked === null) return [];
+  if (picked.kind !== 'axis') return handles.filter((h) => sameHandle(h.handle, picked)).slice(0, 1);
+  return handles.filter((h) => h.handle.kind === 'axis' && handleDistance(h, cursor) <= AXIS_HIT_PX);
+}
+
+/**
+ * 軸の選び直し(詳細設計 §10.7.1): 画面に写した各軸の線の向きとドラッグの向き(from → to)のなす角の余弦の絶対値をそろい方とし、
+ * 最大から AXIS_TIE_COS の内にある候補のうち置いた順の最後(上に描く軸)を選ぶ。画面で長さ 0 の線とドラッグの長さ 0 はそろい方 0。
+ */
+export function chooseAxisByDrag(candidates: readonly PlacedCropHandle[], from: Px, to: Px): CropHandle | null {
+  if (candidates.length === 0) return null;
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const dl = Math.hypot(dx, dy);
+  const scores = candidates.map((h) => {
+    const segments = h.segments ?? [];
+    if (segments.length === 0 || dl === 0) return 0;
+    const a = segments[0]!.pa;
+    const b = segments[segments.length - 1]!.pb;
+    const ux = b[0] - a[0];
+    const uy = b[1] - a[1];
+    const ul = Math.hypot(ux, uy);
+    return ul === 0 ? 0 : Math.abs(ux * dx + uy * dy) / (ul * dl);
+  });
+  const best = Math.max(...scores);
+  let chosen = 0;
+  scores.forEach((score, i) => {
+    if (score >= best - AXIS_TIE_COS) chosen = i;
+  });
+  return candidates[chosen]!.handle;
 }
 
 // ---- ドラッグ(詳細設計 §10.7.2) ----

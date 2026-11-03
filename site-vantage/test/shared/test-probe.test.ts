@@ -60,7 +60,7 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
   const box: CropBox = { center: [1, 2, 3], size: [4, 4, 2], yaw: 0 };
   it('a. 3D 表示が無ければ null、箱が無ければ箱が null で取っ手が空', () => {
     expect(createRendererProbe(() => null).crop()).toBeNull();
-    const source: RendererCropSource = { box: null, handles: () => [] };
+    const source: RendererCropSource = { box: null, handles: () => [], viewSize: () => ({ width: 200, height: 150 }) };
     expect(createRendererProbe(() => null, () => source).crop()).toEqual({ box: null, handles: [] });
   });
   it('b. 種類・識別・px を取り違えずに返す', () => {
@@ -74,15 +74,22 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
         { handle: { kind: 'arc' }, segments: [seg(0, 0, 10, 0), seg(10, 0, 20, 10), seg(20, 10, 30, 30)] },
         { handle: { kind: 'axis', axis: 2 }, segments: [seg(100, 100, 100, 200)] },
         { handle: { kind: 'axis', axis: 0 }, segments: [] },
+        point({ kind: 'face', axis: 0, sign: 1 }, -0.5, 40),
+        point({ kind: 'face', axis: 0, sign: -1 }, 200, 150),
+        point({ kind: 'face', axis: 2, sign: 1 }, 50, 150.5),
       ],
+      viewSize: () => ({ width: 200, height: 150 }),
     };
     expect(createRendererProbe(() => null, () => source).crop()).toEqual({
       box,
       handles: [
-        { kind: 'corner', id: 'corner:+-+', x: 10, y: 20 },
-        { kind: 'face', id: 'face:y-', x: 30, y: 40 },
-        { kind: 'arc', id: 'arc', x: 15, y: 5 },
-        { kind: 'axis', id: 'axis:z', x: 100, y: 175 },
+        { kind: 'corner', id: 'corner:+-+', x: 10, y: 20, onScreen: true },
+        { kind: 'face', id: 'face:y-', x: 30, y: 40, onScreen: true },
+        { kind: 'arc', id: 'arc', x: 15, y: 5, onScreen: true },
+        { kind: 'axis', id: 'axis:z', x: 100, y: 175, onScreen: false },
+        { kind: 'face', id: 'face:x+', x: -0.5, y: 40, onScreen: false },
+        { kind: 'face', id: 'face:x-', x: 200, y: 150, onScreen: true },
+        { kind: 'face', id: 'face:z+', x: 50, y: 150.5, onScreen: false },
       ],
     });
   });

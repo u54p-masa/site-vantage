@@ -29,13 +29,13 @@ import { SettingsService } from '../services/settings.service.ts';
       <label class="field">
         <span class="name">{{ i18n.t('settings.crop') }}</span>
         <span class="switch">
-          <input type="checkbox" role="switch" data-testid="crop-toggle" [checked]="crop.active()" [disabled]="!crop.canToggle()" (change)="onCrop($event)" />
+          <input type="checkbox" role="switch" data-testid="crop-toggle" [title]="i18n.t('settings.cropTitle')" [attr.aria-label]="i18n.t('settings.cropTitle')" [checked]="crop.active()" [disabled]="!crop.canToggle()" (change)="onCrop($event)" />
           <span class="track" aria-hidden="true"></span>
         </span>
       </label>
       <div class="field">
         <span class="name"></span>
-        <button type="button" class="btn btn-sm" data-testid="crop-reset" [disabled]="!crop.canReset()" (click)="crop.reset()">{{ i18n.t('settings.cropReset') }}</button>
+        <button type="button" class="btn btn-sm" data-testid="crop-reset" [title]="i18n.t('settings.cropResetTitle')" [attr.aria-label]="i18n.t('settings.cropResetTitle')" [disabled]="!crop.canReset()" (click)="crop.reset()">{{ i18n.t('settings.cropReset') }}</button>
       </div>
       <div class="sub">{{ i18n.t('settings.dollhouse') }}</div>
       <label class="field">

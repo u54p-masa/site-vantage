@@ -19,6 +19,7 @@ interface H {
   readonly id: string;
   readonly x: number;
   readonly y: number;
+  readonly onScreen: boolean;
 }
 interface ProbeCrop {
   readonly box: Box3 | null;
@@ -141,7 +142,7 @@ const fit = async (app: AppHandle): Promise<void> => {
 };
 /** 中心 n×n の平均色。 */
 function avg(img: Image, x: number, y: number, n: number): number[] {
-  const s = [0, 0, 0];
+  const s: [number, number, number] = [0, 0, 0];
   let k = 0;
   const h = Math.floor(n / 2);
   for (let dy = -h; dy <= h; dy++)
@@ -462,30 +463,27 @@ test('FT-408 取っ手の外の左ドラッグ、Shift + 左・右ドラッグ�
   const app = await fresh('FT-408');
   await opened(app, 'Alpha 現場');
   const b0 = await stepC(app);
-  const results: { op: string; d: number; same: boolean; crops: boolean; dist?: number }[] = [];
-  const check = async (op: string, act: () => Promise<void>, dist?: number): Promise<void> => {
+  const results: { op: string; d: number; same: boolean; crops: boolean; dist?: number; onScreen?: boolean }[] = [];
+  const check = async (op: string, act: () => Promise<void>, dist?: number, onScreen?: boolean): Promise<void> => {
     const before = (await app.canvasShot()).image;
     await act();
     await waitStill(app);
     const after = (await app.canvasShot()).image;
-    results.push({ op, d: +D(before, after).toFixed(2), same: same((await probe(app))!.box, b0), crops: same(cropsOf(app)[0]?.box, b0), ...(dist === undefined ? {} : { dist }) });
+    results.push({ op, d: +D(before, after).toFixed(2), same: same((await probe(app))!.box, b0), crops: same(cropsOf(app)[0]?.box, b0), ...(dist === undefined ? {} : { dist }), ...(onScreen === undefined ? {} : { onScreen }) });
   };
   const fp = await freePoint(app);
   await check('left', async () => dragCanvas(app, 100, 0, { from: await toPage(app, fp) }), fp.dist);
-  // face:x+ が canvas の外へ出ていたら全体を表示で戻す(箱は変えない)。手順の「face:x+ の上で」を満たすため。
+  // 手順 2・3: face:x+ の onScreen が偽なら全体を表示で戻す(箱は変えない)。
   const visibleFace = async (): Promise<H & { refit: boolean }> => {
-    const cb = (await app.testId('view-canvas').boundingBox())!;
-    let f = hd((await probe(app))!, 'face:x+');
-    const ok = (h: H): boolean => h.x > 20 && h.y > 20 && h.x < cb.width - 20 && h.y < cb.height - 40;
-    if (ok(f)) return { ...f, refit: false };
+    const f = hd((await probe(app))!, 'face:x+');
+    if (f.onScreen) return { ...f, refit: false };
     await fit(app);
-    f = hd((await probe(app))!, 'face:x+');
-    return { ...f, refit: true };
+    return { ...hd((await probe(app))!, 'face:x+'), refit: true };
   };
   let fx = await visibleFace();
-  await check('shift-left', async () => dragCanvas(app, 100, 0, { from: await toPage(app, fx), shift: true }), fx.refit ? -1 : undefined);
+  await check('shift-left' + (fx.refit ? '(fit)' : ''), async () => dragCanvas(app, 100, 0, { from: await toPage(app, fx), shift: true }), undefined, fx.onScreen);
   fx = await visibleFace();
-  await check('right', async () => dragCanvas(app, 0, 100, { from: await toPage(app, fx), button: 'right' }), fx.refit ? -1 : undefined);
+  await check('right' + (fx.refit ? '(fit)' : ''), async () => dragCanvas(app, 0, 100, { from: await toPage(app, fx), button: 'right' }), undefined, fx.onScreen);
   await check('wheel', async () => wheel(app, 2));
   const fp2 = await freePoint(app);
   await check('W', async () => {
@@ -496,6 +494,7 @@ test('FT-408 取っ手の外の左ドラッグ、Shift + 左・右ドラッグ�
   await app.shot('after');
   log('FT-408', { b0: r3(b0), results });
   for (const r of results) {
+    if (r.onScreen !== undefined) expect.soft(r.onScreen, `${r.op} onScreen`).toBe(true);
     expect.soft(r.same, r.op).toBe(true);
     expect.soft(r.crops, r.op).toBe(true);
     expect.soft(r.d, r.op).toBeGreaterThanOrEqual(2);
@@ -567,9 +566,8 @@ test('FT-410 箱と取っ手の色・ホバーの黄と掴む形のカーソル�
     expect.soft(fy[1] - Math.max(fy[0], fy[2]), `${name} fy`).toBeGreaterThanOrEqual(80);
     expect.soft(fz[2] - Math.max(fz[0], fz[1]), `${name} fz`).toBeGreaterThanOrEqual(80);
     expect.soft(Math.min(...h), `${name} h`).toBeGreaterThanOrEqual(200);
-    expect.soft(h[2] - v.hover.h[2], `${name} hover B`).toBeGreaterThanOrEqual(100);
-    expect.soft(Math.abs(v.hover.h[0] - h[0]), `${name} hover R`).toBeLessThanOrEqual(40);
-    expect.soft(Math.abs(v.hover.h[1] - h[1]), `${name} hover G`).toBeLessThanOrEqual(40);
+    // ホバーの黄 (242, 201, 76)(機能設計 §9.5)から各成分 ±16。
+    [242, 201, 76].forEach((c, i) => expect.soft(Math.abs(v.hover.h[i] - c), `${name} hover ${'RGB'[i]}`).toBeLessThanOrEqual(16));
     expect.soft(v.hover.cursor, `${name} cursor`).toBe('grab');
     expect.soft(v.out.cursor, `${name} out cursor`).not.toBe('grab');
     expect.soft(Math.abs(v.out.h[2] - h[2]), `${name} out`).toBeLessThanOrEqual(16);
@@ -959,7 +957,16 @@ test('FT-420 クロップの文言が ja/en で切り替わり、切り替えで
     expect.soft((en[k] as string).trim().length, k).toBeGreaterThan(0);
     expect.soft(CJK.test(en[k] as string), k).toBe(false);
   }
-  expect.soft((en['attrs'] as (string | null)[]).some((a) => a !== null && CJK.test(a))).toBe(false);
+  const jaAttrs = ja['attrs'] as (string | null)[];
+  const enAttrs = en['attrs'] as (string | null)[];
+  for (const [lang, attrs] of [['ja', jaAttrs], ['en', enAttrs]] as const) {
+    attrs.forEach((a, i) => expect.soft((a ?? '').trim().length, `${lang} attr ${i}`).toBeGreaterThan(0));
+    expect.soft(attrs[0], `${lang} toggle title = aria-label`).toBe(attrs[1]);
+    expect.soft(attrs[2], `${lang} reset title = aria-label`).toBe(attrs[3]);
+  }
+  jaAttrs.forEach((a, i) => expect.soft(CJK.test(a ?? ''), `ja attr ${i} CJK`).toBe(true));
+  enAttrs.forEach((a, i) => expect.soft(a, `en attr ${i} differs`).not.toBe(jaAttrs[i]));
+  expect.soft(enAttrs.some((a) => a !== null && CJK.test(a))).toBe(false);
   expect.soft(noticeEn.length).toBeGreaterThan(0);
   expect.soft(noticeEn.some((t) => CJK.test(t))).toBe(false);
   expect.soft(noticeJa.length).toBeGreaterThan(0);

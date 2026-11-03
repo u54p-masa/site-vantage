@@ -106,7 +106,9 @@
     "customHeight": "Custom height",
     "ceilingValue": "{height} m",
     "floorsFailed": "Cannot read the floor information.",
-    "showPois": "Show POIs"
+    "showPois": "Show POIs",
+    "cropTitle": "Show only the points inside a box",
+    "cropResetTitle": "Reset the box to the site extent"
   },
   "siteInfo": {
     "title": "Site information",

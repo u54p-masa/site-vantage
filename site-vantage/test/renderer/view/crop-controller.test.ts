@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import { projectToScreen, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import type { CloudView } from '../../../src/renderer/view/cloud-view.ts';
-import { cropHandleId } from '../../../src/renderer/view/crop-box.ts';
+import { cropHandleId, pickCropCandidates } from '../../../src/renderer/view/crop-box.ts';
 import { CropController, type CropControllerDeps, type CropCursor } from '../../../src/renderer/view/crop-controller.ts';
 import type { CropLayer, CropLayerState } from '../../../src/renderer/view/crop-layer.ts';
 
@@ -203,5 +203,47 @@ describe('UT-W403 CropController の状態の分岐', () => {
     h.c.up();
     expect(h.changed.at(-1)![1]).toBe(true);
     expect(h.changed.at(-1)![0]).not.toEqual(BOX);
+  });
+});
+
+describe('UT-856 軸の線の候補が 2 本以上なら、3 px を超えて動くまで箱を変えず、動いた向きで軸を選ぶ', () => {
+  // カメラが箱の中心の x の面にあり、y と z の軸の線が画面で同じ縦の線に写る(FT-421 の視点)。
+  const BIG: CropBox = { center: [0, 0, 0], size: [10, 10, 10], yaw: 0 };
+  const setup = () => {
+    const h = harness();
+    h.setCamera(lookAt([0, -10, 10]));
+    h.c.setCrop(BIG);
+    const cam = h.camera()!;
+    const p = projectToScreen(cam, [0, 0, -2], 200, 200);
+    return { h, x: p.x, y: p.y };
+  };
+  it('a. 押した時は決めず、3 px 以内の動きでは箱を変えない。超えたら上へ引いた向きの z を選ぶ', () => {
+    const { h, x, y } = setup();
+    expect(pickCropCandidates(h.c.handles(), [x, y]).map((c) => cropHandleId(c.handle))).toEqual(['axis:y', 'axis:z']);
+    expect(h.c.down(x, y)).toBe(true);
+    expect(h.c.dragging).toBe(true);
+    h.c.move(x, y - 3);
+    expect(h.changed).toEqual([]);
+    expect(h.c.box).toBe(BIG);
+    h.c.move(x, y - 30);
+    expect(h.c.hovered).toEqual({ kind: 'axis', axis: 2 });
+    const moved = h.changed.at(-1)![0];
+    expect(moved.center[2]).toBeGreaterThan(0.5);
+    expect([moved.center[0], moved.center[1]]).toEqual([0, 0]);
+    expect(moved.size).toEqual(BIG.size);
+    h.c.up();
+    expect(h.changed.at(-1)).toEqual([moved, true]);
+  });
+  it('b. 決まる前に離すと保存しない。決まる前の取り消しは押した時の箱のまま', () => {
+    const { h, x, y } = setup();
+    h.c.down(x, y);
+    h.c.move(x + 1, y - 2);
+    h.c.up();
+    expect(h.changed).toEqual([]);
+    expect(h.c.dragging).toBe(false);
+    h.c.down(x, y);
+    h.c.cancel();
+    expect(h.changed).toEqual([[BIG, false]]);
+    expect(h.c.box).toBe(BIG);
   });
 });

@@ -112,6 +112,11 @@ describe('UT-852 右パネルにクロップのスイッチと箱をリセット
     expect(toggle).toContain('[disabled]="!crop.canToggle()"');
     expect(reset).toContain('[disabled]="!crop.canReset()"');
     expect(reset).toContain('(click)="crop.reset()"');
+    // 言語に応じた説明を title と aria-label に付ける(機能設計 §9.3)。
+    expect(toggle).toContain(`[title]="i18n.t('settings.cropTitle')"`);
+    expect(toggle).toContain(`[attr.aria-label]="i18n.t('settings.cropTitle')"`);
+    expect(reset).toContain(`[title]="i18n.t('settings.cropResetTitle')"`);
+    expect(reset).toContain(`[attr.aria-label]="i18n.t('settings.cropResetTitle')"`);
     // 押せる条件: 入っている間はいつでも切れ、入っていなければサイトの箱が要る。リセットはクロップ中でサイトの箱があるとき。
     const service = read('services/crop.service.ts');
     expect(service).toContain('readonly canToggle = computed(() => this.active() || (this.#site() !== null && this.#deps.bounds() !== null));');
@@ -129,7 +134,7 @@ describe('UT-852 右パネルにクロップのスイッチと箱をリセット
     expect(read('app.config.ts')).toContain('provide: CropService');
     for (const lang of ['ja', 'en']) {
       const keys = flat(dict(lang));
-      for (const k of ['settings.crop', 'settings.cropReset', 'view.cropping', 'notice.cropSaveFailed']) expect(keys, `${lang} ${k}`).toContain(k);
+      for (const k of ['settings.crop', 'settings.cropReset', 'settings.cropTitle', 'settings.cropResetTitle', 'view.cropping', 'notice.cropSaveFailed']) expect(keys, `${lang} ${k}`).toContain(k);
     }
   });
 });

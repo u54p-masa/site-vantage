@@ -50,6 +50,9 @@ const ORANGE_16: Rgb = [65280, 32768, 0];
 const LIGHT_BLUE_16: Rgb = [32768, 53248, 65280];
 const ANY_MAX: Rgb = [65280, 65280, 65280];
 
+/** データセットの色(16 ビット。表示では 256 で割る)。偽 IVION の確かめが、クロップの取っ手の色と重ならないことを見る(総合試験仕様 §2.4)。 */
+export const DATASET_COLORS: Readonly<Record<string, Rgb>> = { RED_16, GREEN_8, GREEN_16, BLUE_16, YELLOW_16, MAGENTA_16, CYAN_16, ORANGE_16, LIGHT_BLUE_16 };
+
 const cube = (size: number): Box => ({ min: [0, 0, 0], max: [size, size, size] });
 
 const lazy = (build: () => Cloud): (() => Cloud) => {
@@ -198,6 +201,62 @@ export function measureCatalog(): Catalog {
   ];
 }
 
+/**
+ * S-K の目印(総合試験仕様 §2.4・§2.4.1)の色を選ぶときに避ける色(8 ビット)。クロップの箱の辺とホバーの黄・軸の赤・緑・青・角の四角の白と縁(機能設計 §9.5)は
+ * 各チャネル ±16 の内、背景(ライト #fff・ダーク #0d1117)は ±32 の内を避ける。偽 IVION は製品のコードを読まないので値を写す(確かめが製品の定数と突き合わせる)。
+ */
+const SK_AVOID: readonly { readonly rgb: readonly [number, number, number]; readonly margin: number }[] = [
+  ...([[242, 201, 76], [255, 77, 77], [77, 214, 77], [77, 139, 255], [255, 255, 255], [51, 51, 51]] as const).map((rgb) => ({ rgb, margin: 16 })),
+  ...([[255, 255, 255], [13, 17, 23]] as const).map((rgb) => ({ rgb, margin: 32 })),
+];
+
+/** S-K の目印 1 つ。中心はサイト座標(= データセット座標。変換は単位行列)、色は 8 ビット。 */
+export interface SkMarker {
+  readonly center: Vec3;
+  readonly rgb: readonly [number, number, number];
+}
+
+/** S-K の目印の一辺(m)と、1 つに詰める点の格子(10 × 10 × 10 = 1,000 点)。 */
+export const SK_MARKER_SIZE = 0.2;
+const SK_LATTICE = 10;
+
+/**
+ * S-K の目印 243 個: x・y が 0〜16 m、z が 0〜4 m の 2 m 間隔の格子点(x が最も速く変わる順)。色は各チャネル 32 の倍数(0〜224)の組から
+ * SK_AVOID を除き、1 つおきに取った先頭 243 色(どの 2 色も、どれかのチャネルが 32 以上違う)。
+ */
+export function skMarkers(): SkMarker[] {
+  const colors: [number, number, number][] = [];
+  for (let r = 0; r < 256; r += 32)
+    for (let g = 0; g < 256; g += 32)
+      for (let b = 0; b < 256; b += 32) {
+        const near = SK_AVOID.some((a) => Math.abs(a.rgb[0] - r) <= a.margin && Math.abs(a.rgb[1] - g) <= a.margin && Math.abs(a.rgb[2] - b) <= a.margin);
+        if (!near) colors.push([r, g, b]);
+      }
+  const picked = colors.filter((_, i) => i % 2 === 0);
+  const out: SkMarker[] = [];
+  for (let z = 0; z <= 4; z += 2) for (let y = 0; y <= 16; y += 2) for (let x = 0; x <= 16; x += 2) out.push({ center: [x, y, z], rgb: picked[out.length]! });
+  return out;
+}
+
+/** S-K の K1: 目印ごとに一辺 0.2 m の立方体の格子に 1,000 点を詰めた 1 ノードの点群。データの箱は点を置いた範囲。 */
+function skDataset(): DatasetDef {
+  const markers = skMarkers();
+  const half = SK_MARKER_SIZE / 2;
+  const box: Box = { min: [-half, -half, -half], max: [16 + half, 16 + half, 4 + half] };
+  const per = SK_LATTICE ** 3;
+  const step = SK_MARKER_SIZE / (SK_LATTICE - 1);
+  const position = (i: number): Vec3 => {
+    const c = markers[Math.floor(i / per)]!.center;
+    const k = i % per;
+    return [c[0] - half + (k % SK_LATTICE) * step, c[1] - half + (Math.floor(k / SK_LATTICE) % SK_LATTICE) * step, c[2] - half + Math.floor(k / SK_LATTICE ** 2) * step];
+  };
+  const color = (i: number): Rgb => {
+    const [r, g, b] = markers[Math.floor(i / per)]!.rgb;
+    return [r * 256, g * 256, b * 256];
+  };
+  return { key: 'K1', id: 61, name: 'sk-markers', box, cloud: lazy(() => new MaterializedCloud({ name: 'sk-markers', box, seed: 'sk', rgbMax: ANY_MAX, nodes: [{ name: 'r', count: markers.length * per, color, position }] })) };
+}
+
 /** 3,000,000 点 / 段 4 までの木(proxy あり)。ST-26 のため octree.bin の見かけを 1 GiB 超にする。 */
 function saCloud(name: string, box: Box, color: Rgb): () => Cloud {
   return lazy(() => new ProceduralCloud({ name, box, seed: name, points: 3_000_000, maxLevel: 4, step: 3, color, rgbMax: ANY_MAX, minOctreeBytes: 1.1 * 2 ** 30, cornerMarkers: true }));
@@ -287,7 +346,8 @@ export function systemCatalog(): Catalog {
   };
   const largeBox = cube(4000);
   const siteL: SiteDef = { id: 206, name: 'S-L', datasets: [{ key: 'L1', id: 51, name: 'l1', box: largeBox, cloud: lazy(() => new ProceduralCloud({ name: 'l1', box: largeBox, seed: 'l1', points: 200_000_000, maxLevel: 6, color: RED_16, rgbMax: RED_16 })) }] };
-  return [siteX, siteL, siteA, siteV, siteB, siteC];
+  const siteK: SiteDef = { id: 207, name: 'S-K', datasets: [skDataset()] };
+  return [siteX, siteL, siteA, siteV, siteB, siteC, siteK];
 }
 
 const toTransform = (m: Matrix12): SiteTransform => ({ r11: m[0], r12: m[1], r13: m[2], tx: m[3], r21: m[4], r22: m[5], r23: m[6], ty: m[7], r31: m[8], r32: m[9], r33: m[10], tz: m[11] });

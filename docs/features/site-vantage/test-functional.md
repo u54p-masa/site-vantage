@@ -137,9 +137,9 @@ updated: 2026-11-03
 
 見本は `site-vantage/e2e/crop.spec.ts`。
 
-- 口 C: レンダラの evaluate で `globalThis.__siteVantageTestRenderer.crop()` を読む(`--test-hooks` のビルドだけにある)。値は `{box, handles}` で、`box` は `{center, size, yaw}`(サイト座標の m とラジアン。詳細設計 §10.2.1)か null、`handles` は画面に写った取っ手の `{kind, id, x, y}`(`x`・`y` は掴む位置で、`view-canvas` の左上からの px)。`id` は `corner:+-+`(x・y・z の符号)・`face:x+`・`arc`・`axis:z` の形。3D 表示ができる前は値の全体が null。
+- 口 C: レンダラの evaluate で `globalThis.__siteVantageTestRenderer.crop()` を読む(`--test-hooks` のビルドだけにある)。値は `{box, handles}` で、`box` は `{center, size, yaw}`(サイト座標の m とラジアン。詳細設計 §10.2.1)か null、`handles` は画面に写った取っ手の `{kind, id, x, y, onScreen}`(`x`・`y` は掴む位置で、`view-canvas` の左上からの px。`onScreen` は掴む位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあれば真。近平面より奥にあっても画面の外に写る取っ手は偽で、掴めない)。`id` は `corner:+-+`(x・y・z の符号)・`face:x+`・`arc`・`axis:z` の形。3D 表示ができる前は値の全体が null。
 - 手順 C(クロップを入れる): サイトを開いて落ち着くのを待ち、`crop-toggle` を入れ、`view-cropping` が出るまで待つ。口 C の box を B0 と控える。
-- D(ドラッグ): 「h を … 先へ D」は、h の位置で左ボタンを押し、先まで 10 回に分けて動かして離す。「face:x+ を n 割の所まで D」は、画面で face:x- から face:x+ への線の face:x- から n 割の点を先とする(z などの軸も同じ)。
+- D(ドラッグ): 「h を … 先へ D」は、h の位置で左ボタンを押し、先まで 10 回に分けて動かして離す。h の `onScreen` が偽の取っ手は掴めないので、手順で「全体を表示」(`view-fit`。サイトの箱へ視点を当て、クロップの箱は変えない。機能設計 §9.6)を押して落ち着くのを待ってから読み直す(FT-408 など、前の操作で視点が動くケースは手順に書く)。「face:x+ を n 割の所まで D」は、画面で face:x- から face:x+ への線の face:x- から n 割の点を先とする(z などの軸も同じ)。
 - 箱の比較: 中心と辺は ±0.01 m、yaw は ±0.001 rad で「同じ」とする。yaw が 0 の箱の上端・下端は中心 ± 辺 ÷ 2。
 - crops: `user-data` の settings.json の `crops`(行 `{instanceId, siteId, box}`。詳細設計 §10.2.2)。「F1 の行」は `instanceId` が settings.json の `instances` の F1 の ID の行。
 - 色: 取っ手と辺の色は点の色の判定(§2.2 の ±16)に入らない前提で、クロップ中も N をそのまま数える。取っ手が判定に入って N が狂うときは要確認として報告する。

@@ -106,7 +106,9 @@
     "customHeight": "任意の高さ",
     "ceilingValue": "{height} m",
     "floorsFailed": "階の情報を読めません。",
-    "showPois": "POI を表示"
+    "showPois": "POI を表示",
+    "cropTitle": "点群を箱で切り取って表示する",
+    "cropResetTitle": "箱をサイトの範囲に戻す"
   },
   "siteInfo": {
     "title": "サイトの情報",
