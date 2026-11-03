@@ -17,7 +17,9 @@ export type LogEvent =
   | 'cacheIndexReset'
   | 'cacheWriteFailed'
   | 'cacheIndexWriteFailed'
-  | 'pinFailed';
+  | 'pinFailed'
+  | 'volumeIndexReset'
+  | 'volumeWriteFailed';
 
 export interface LogFields {
   readonly kind?: ErrorKind;

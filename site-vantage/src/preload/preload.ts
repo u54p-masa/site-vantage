@@ -24,6 +24,10 @@ const bridge: SiteVantageBridge = {
   cloudReadHierarchy: (request) => ipcRenderer.invoke(CHANNELS.cloudReadHierarchy, request),
   cloudReadNode: (request) => ipcRenderer.invoke(CHANNELS.cloudReadNode, request),
   cloudCancel: (requestIds) => ipcRenderer.invoke(CHANNELS.cloudCancel, requestIds),
+  volumeList: (handle) => ipcRenderer.invoke(CHANNELS.volumeList, handle),
+  volumeLoad: (handle, id) => ipcRenderer.invoke(CHANNELS.volumeLoad, handle, id),
+  volumeSave: (handle, request) => ipcRenderer.invoke(CHANNELS.volumeSave, handle, request),
+  volumeDelete: (handle, id) => ipcRenderer.invoke(CHANNELS.volumeDelete, handle, id),
   onAuthChanged: (listener) => {
     const fn = (_e: unknown, event: unknown): void => {
       if (isAuthChanged(event)) listener(event);

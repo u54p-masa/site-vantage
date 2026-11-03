@@ -23,6 +23,8 @@ export interface NodeDecodeInput {
   /** ノードの箱の最小の角。 */
   readonly origin: readonly [number, number, number];
   readonly colorDivisor: number;
+  /** 偽なら色を作らない(体積の計算。詳細設計 §11.1)。colors は長さ 0 になる。位置の計算は変えない。 */
+  readonly colors?: boolean;
 }
 
 export interface DecodedNode {
@@ -80,6 +82,7 @@ function readWord(buf: Uint8Array, offset: number, out: Uint32Array, outOffset: 
 /** 長さが契約に合わなければ例外(呼び手が invalid として扱い、その点は描かない。REQ-12)。 */
 export function decodeNode(input: NodeDecodeInput): DecodedNode {
   const { points, bytes, mask, attributes, scale, offset, origin, colorDivisor } = input;
+  const withColors = input.colors !== false;
   if (!Number.isInteger(points) || points < 0) throw new Error('points');
   if (bytes.byteLength !== points * pointBytes(attributes)) throw new Error('bytes');
   if (mask !== null && mask.byteLength !== points) throw new Error('mask');
@@ -101,7 +104,7 @@ export function decodeNode(input: NodeDecodeInput): DecodedNode {
     for (let i = 0; i < points; i++) if (mask[i] === 0) visible++;
   }
   const positions = new Float32Array(visible * 3);
-  const colors = new Uint8Array(visible * 3);
+  const colors = new Uint8Array(withColors ? visible * 3 : 0);
   const word = new Uint32Array(6);
   let out = 0;
   for (let i = 0; i < points; i++) {
@@ -116,6 +119,10 @@ export function decodeNode(input: NodeDecodeInput): DecodedNode {
     positions[out * 3] = (word[0]! * 65536 + word[3]!) * scale[0] + offset[0] - origin[0];
     positions[out * 3 + 1] = (word[1]! * 65536 + word[4]!) * scale[1] + offset[1] - origin[1];
     positions[out * 3 + 2] = (word[2]! * 65536 + word[5]!) * scale[2] + offset[2] - origin[2];
+    if (!withColors) {
+      out++;
+      continue;
+    }
     readWord(bytes, rgbAt + i * COLOR_BYTES, word, 0);
     colors[out * 3] = Math.min(255, Math.floor(word[0]! / colorDivisor));
     colors[out * 3 + 1] = Math.min(255, Math.floor(word[1]! / colorDivisor));

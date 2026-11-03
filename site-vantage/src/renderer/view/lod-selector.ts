@@ -3,7 +3,7 @@
 // 根は必ず候補にし、子は画面上の半径が最小ノードサイズ(50 px)に満たなければ候補にしない。段の上限は 8。上限の判定は段・視野の判定より先に行う。
 // クロップ中は、サイト座標のノードの有向の箱がクロップの箱と交わらないノードを選ばず、proxy でも読まず、子も探さない(詳細設計 §10.6)。
 // 天井を除いている間は、サイト座標のノードの最も低い点が天井の高さより上のノードを同じく扱う(詳細設計 §12.6)。
-import { Frustum, Matrix4, Sphere, Vector3, type PerspectiveCamera } from 'three';
+import { Frustum, Matrix4, OrthographicCamera, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { childBox, type Box3 as PlainBox } from '../../shared/node-box.ts';
 import { MAX_NODE_DEPTH, MIN_NODE_PIXELS } from './constants.ts';
@@ -38,7 +38,8 @@ export interface LodResult {
 }
 
 export interface LodCamera {
-  readonly camera: PerspectiveCamera;
+  /** 平行投影(平面図)では画面上の半径を外接球の半径 ÷ 1 px の長さで求め、距離の項は使わない(機能設計 §10.4.3)。 */
+  readonly camera: PerspectiveCamera | OrthographicCamera;
   /** 画面の高さ(px)。 */
   readonly height: number;
 }
@@ -112,8 +113,9 @@ export class LodSelector {
     camera.updateMatrixWorld();
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const eye = camera.getWorldPosition(new Vector3());
-    // 投影の倍率 H / 2 / tan(θ / 2)(距離で割る)。
-    const scale = height / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    const ortho = camera instanceof OrthographicCamera;
+    // 投影の倍率: 透視は H / 2 / tan(θ / 2)(距離で割る)、平行投影は 1 m の px(画面の高さ ÷ 見える高さ)。
+    const scale = ortho ? height / ((camera.top - camera.bottom) / camera.zoom) : height / 2 / Math.tan(((camera as PerspectiveCamera).fov * Math.PI) / 360);
 
     let order = 0;
     // データセット座標のカメラの位置は木ごとに 1 回だけ求め、ノードごとには three のオブジェクトを作らない(上限が大きいと候補が多いため)。
@@ -130,9 +132,9 @@ export class LodSelector {
       sphere.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyMatrix4(tree.matrix);
       sphere.radius = radius;
       const d = Math.max(sphere.center.distanceTo(eye), 1e-9);
-      const inside = local.x >= x0 && local.x <= x1 && local.y >= y0 && local.y <= y1 && local.z >= z0 && local.z <= z1;
-      const pixels = inside ? Infinity : (radius / d) * scale;
-      const priority = inside ? Infinity : pixels + 1 / d;
+      const inside = !ortho && local.x >= x0 && local.x <= x1 && local.y >= y0 && local.y <= y1 && local.z >= z0 && local.z <= z1;
+      const pixels = inside ? Infinity : ortho ? radius * scale : (radius / d) * scale;
+      const priority = inside ? Infinity : ortho ? pixels : pixels + 1 / d;
       return { tree, name, box, priority, pixels, inFrustum: inside || frustum.intersectsSphere(sphere), order: order++ };
     };
 

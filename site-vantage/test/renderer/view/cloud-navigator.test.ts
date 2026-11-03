@@ -6,7 +6,7 @@ import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import { interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
 import type { PointerClaim } from '../../../src/renderer/view/crop-controller.ts';
 import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
-import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
+import { FrameScheduler, ViewCameras, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
 
@@ -326,9 +326,14 @@ describe('UT-838 Escape はドラッグ中なら入力欄のフォーカスに�
   });
   it('d. setInputEnabled(false) は取っ手のドラッグを取り消す', () => {
     const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
+    const cameras = new ViewCameras();
     const engine: ViewEnginePort = {
       scene: new Scene(),
-      camera: createViewCamera(),
+      camera: cameras.camera,
+      get activeCamera() {
+        return cameras.activeCamera;
+      },
+      setPlan: (view, box) => cameras.setPlan(view, box),
       width: 200,
       height: 200,
       pixelRatio: 1,

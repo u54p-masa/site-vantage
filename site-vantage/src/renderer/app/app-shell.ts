@@ -16,11 +16,12 @@ import { SiteList } from './site-list.ts';
 import { SPLITTER_PX, dragColumnWidth, fitColumns, trackSplitDrag } from './splitter.ts';
 import { TopBar } from './top-bar.ts';
 import { Viewport } from './viewport.ts';
+import { VolumePanel } from './volume-panel.ts';
 
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, VolumePanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -50,6 +51,7 @@ import { Viewport } from './viewport.ts';
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
         <aside class="panel scroll" data-testid="right-panel">
           <sv-settings-panel />
+          <sv-volume-panel class="volume" />
           <sv-site-info />
           <sv-cache-panel />
         </aside>
@@ -66,6 +68,7 @@ import { Viewport } from './viewport.ts';
     .panel.scroll > * { flex: none; }
     .grow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     .center { min-width: 0; min-height: 0; }
+    .volume { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
     .splitter { cursor: col-resize; touch-action: none; background: var(--border); }
     .splitter:hover { background: var(--accent); }
   `,

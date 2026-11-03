@@ -229,12 +229,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/site.service.ts の NodeLoader"
-    design_ref: "detailed-design.md §4.2、detailed-design.md §2.4"
+    target: "src/renderer/services/site.service.ts の NodeLoader と readNodeBytes"
+    design_ref: "detailed-design.md §4.2、detailed-design.md §2.4、detailed-design.md §11.1"
     spec_file: site-vantage/test/renderer/services/site.service.test.ts
     implemented: true
     input: "a. cloud:read-node の成功 b. ok: false(server) c. attributes が position・intensity(size 2)・rgb で点数 100 の要求"
-    expected: "a は attributes・scale・offset・origin・colorDivisor を添えて復号へ渡して結果を返す。b は復号へ渡さず kind を伝える。c は expectedBytes が 2,600"
+    expected: "a は readNodeBytes で読んだバイト列に attributes・scale・offset・origin・colorDivisor を添えて復号へ渡して結果を返す。b は復号へ渡さず kind を伝える。c は expectedBytes が 2,600"
 
   - id: UT-298
     type: blackbox

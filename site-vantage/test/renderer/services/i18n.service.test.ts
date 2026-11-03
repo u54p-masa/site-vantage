@@ -70,3 +70,17 @@ describe('UT-283 ja と en の辞書のキーが一致し、エラー種別と a
     }
   });
 });
+
+describe('UT-994 辞書の volume の名前空間に高さの上限の文言と失敗の理由がある', () => {
+  const read = (lang: string): Record<string, unknown> => (JSON.parse(readFileSync(join(process.cwd(), 'src/renderer/i18n', `${lang}.json`), 'utf8')) as Record<string, Record<string, unknown>>)['volume']!;
+  it('ja の文言と、ja・en の失敗の文言', () => {
+    const ja = read('ja');
+    for (const [k, v] of [['ceiling', '高さの上限'], ['ceilingOn', '指定する'], ['ceilingBase', '底面から'], ['ceilingSite', 'サイトの座標の高さ']]) expect(ja[k!]).toBe(v);
+    for (const lang of ['ja', 'en']) {
+      const v = read(lang);
+      const fail = v['fail'] as Record<string, string>;
+      for (const k of ['noPoints', 'vertexNoPoints', 'tooLarge', 'invalid', 'compute']) expect(fail[k]?.length, `${lang} ${k}`).toBeGreaterThan(0);
+      expect((v['saveFailed'] as string).length).toBeGreaterThan(0);
+    }
+  });
+});

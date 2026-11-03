@@ -7,6 +7,7 @@ import type { SecretSink } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { TokenStore, type SafeStorageLike } from '../../src/main/token-store.ts';
+import { VolumeStore } from '../../src/main/volume-store.ts';
 import type { AuthChanged, DatasetOpened } from '../../src/shared/bridge-api.ts';
 import { fakeSafeStorage } from './fake-electron.ts';
 import type { CacheServiceDeps } from '../../src/main/cache/cache-service.ts';
@@ -51,7 +52,7 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
   });
   const phase = { opening: 0 };
   const cache = testCache(dir, settings, options.cache);
-  const deps: BackendDeps = { cache, settings, instances, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
+  const deps: BackendDeps = { cache, settings, instances, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
   const b = new Backend(deps);
   // dataset:open の中の根の塊の読みと probe は試験の経路に通さない(従来の経路の試験のため。詳細設計 §8.2.3)。
   const open = b.datasetOpen.bind(b);

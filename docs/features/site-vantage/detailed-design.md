@@ -14,6 +14,11 @@ updated: 2026-11-03
 
 §10(クロップ表示)は [detailed-design/crop.md](detailed-design/crop.md)、§12(ドールハウス表示)は [detailed-design/dollhouse.md](detailed-design/dollhouse.md) に置く。
 
+| 節 | ファイル |
+|---|---|
+| 1.〜7. | 本ファイル |
+| 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
+
 ## 1. ファイル構成設計
 
 ### 1.1. 全体
@@ -54,6 +59,7 @@ site-vantage/
 | `address-policy.ts` | 新規 | 署名付き URL の先の検証(§5.3) |
 | `dataset-compat.ts` | 新規 | metadata の適合判定(§5.4) |
 | `cache/` | 新規 | ディスクキャッシュと PIN。既存のファイルの変更も §8.1 |
+| `volume-store.ts` | 新規 | 体積の測定の保存(§11.9) |
 
 ### 1.3. プリロードと共有 `src/preload/`・`src/shared/`
 
@@ -141,6 +147,7 @@ site-vantage/
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
 - 読んだ項目の値だけが範囲の外なら、その項目を既定にして知らせない。`settings:update` の範囲外の値は拒む。
 - 中央パネルの下限 320 px を保てないときに詰めるのは表示の幅だけで、保存した幅は変えない。
+- 体積の測定はここに入れず、サイトごとのファイルに置く(§11.9)。
 
 ### 2.2. `tokens.json`
 
@@ -226,6 +233,8 @@ site-vantage/
 - 不変条件: 戻りと `auth:changed` にトークンと署名付き URL を載せない。`InstanceView.url` は利用者が入力したインスタンスの URL だけで秘密を含まない。
 - 不変条件: レンダラが URL・ヘッダ・ストレージのパスを指定できる口を置かない。ファイルは `layer` と口の種類でメインが決める。
 
+体積の測定の口 `volume:*` は §11.10。
+
 ### 3.3. 結果とエラー
 
 `Result<T>` は `{ok: true, value}` か `{ok: false, error: {kind, status?}}`。例外で返さないのは、`ipcRenderer.invoke` の拒否が独自のプロパティを落とし、メッセージに内部の文字列を混ぜるためである。
@@ -252,8 +261,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 1. `scripts/build.ts --test-hooks` でビルドした(定数 `__SV_TEST_HOOKS__`。`--production` だけのビルドと `package:win` では偽で、esbuild が分岐ごと落とす)。
 2. `app.isPackaged` が偽。
 3. 環境変数 `SITE_VANTAGE_TEST_HOOKS` がちょうど `1`。
-
-`npm run test:e2e` は `--production --test-hooks` でビルドする。
 
 | 口 | 内容 |
 |---|---|

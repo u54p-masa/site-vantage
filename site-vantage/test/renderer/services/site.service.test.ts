@@ -731,3 +731,66 @@ describe('UT-W215 site.service の接続の知らせの受けの分岐', () => {
     expect(h.api.sitesList).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('UT-976 SiteService は計算の対象の写し・復号しない読み取り・サイトの世代の知らせを持つ', () => {
+  const three = () =>
+    siteHarness({
+      siteOpen: vi.fn(async () =>
+        ok({
+          handle: 1,
+          datasets: [
+            { id: 1, label: 'shown', streamable: true },
+            { id: 2, label: 'hidden', streamable: true },
+            { id: 3, label: 'preparing', streamable: true },
+          ],
+        }),
+      ) as never,
+      datasetOpen: vi.fn((_h: number, id: number) => (id === 3 ? new Promise(() => undefined) : Promise.resolve(ok(OPENED)))) as never,
+    });
+  it('a. 表示中で準備済みの 1 件だけを写し、切り替えても変わらない', async () => {
+    const h = three();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.s.setVisible(2, false);
+    const sources = h.s.volumeSources();
+    expect(sources.map((x) => [x.id, x.name])).toEqual([[1, 'shown']]);
+    const s = sources[0]!;
+    expect(s.rootBox).toEqual(META.boundingBox);
+    expect(s.matrix).toEqual(OPENED.matrix);
+    expect(s.attributes).toEqual(META.attributes);
+    expect([s.scale, s.offset, s.colorDivisor, s.pointBytes]).toEqual([META.scale, META.offset, META.colorDivisor, 24]);
+    expect(s.tree.nodes.has('r')).toBe(true);
+    expect(h.s.volumeReady()).toBe(false);
+    h.s.setVisible(1, false);
+    expect(sources.map((x) => x.id)).toEqual([1]);
+  });
+  it('b. readNodeBytes は表示と同じ cloud:read-node を呼び、復号へ渡さない。abort は aborted', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const plan = { kind: 'read', points: 2, cloud: { offset: 10, size: 20 }, mask: { offset: 0, size: 5 } } as const;
+    const r = await h.s.readNodeBytes(1, 'r', plan, new AbortController().signal);
+    expect(r).toEqual(ok({ bytes: new Uint8Array(24), mask: new Uint8Array(24) }));
+    expect(h.readNode).toHaveBeenCalledWith({ handle: 1, datasetId: 1, layer: 'cloud', offset: 10, size: 20, expectedBytes: 48 }, expect.any(AbortSignal));
+    expect(h.readNode).toHaveBeenCalledWith({ handle: 1, datasetId: 1, layer: 'visibility', offset: 0, size: 5, expectedBytes: 2 }, expect.any(AbortSignal));
+    expect(h.decode).not.toHaveBeenCalled();
+    const ctl = new AbortController();
+    const pending = h.s.readNodeBytes(1, 'r', plan, ctl.signal);
+    ctl.abort();
+    expect(await pending).toEqual(err('aborted'));
+  });
+  it('c. リスナは閉じると開き直しで 1 回ずつ呼ばれる', async () => {
+    const h = siteHarness();
+    await flush();
+    const listener = vi.fn();
+    h.s.setSiteListener(listener);
+    await h.s.openSite(SITE);
+    expect(listener).toHaveBeenCalledTimes(1);
+    h.s.closeSite();
+    expect(listener).toHaveBeenCalledTimes(2);
+    await h.s.openSite(SITE);
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+});

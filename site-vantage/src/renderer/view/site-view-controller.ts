@@ -10,11 +10,16 @@ import { cropBoxFromBounds, frustumCorners, visibleCropBox, type CropBox } from 
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
+import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
+import type { VolumeLayer } from './volume-layer.ts';
 
 /** 配線が使うエンジンの口。 */
-export type ViewEnginePort = Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'pixelRatio' | 'requestRender' | 'onBeforeRender' | 'beforeEachRender' | 'onResize' | 'onContextLost' | 'onContextRestored' | 'setBackground' | 'dispose'>;
+export type ViewEnginePort = Pick<
+  ViewEngine,
+  'scene' | 'camera' | 'activeCamera' | 'setPlan' | 'width' | 'height' | 'pixelRatio' | 'requestRender' | 'onBeforeRender' | 'beforeEachRender' | 'onResize' | 'onContextLost' | 'onContextRestored' | 'setBackground' | 'dispose'
+>;
 
 export interface SiteViewDeps {
   readonly engine: ViewEnginePort;
@@ -50,6 +55,11 @@ export class SiteViewController {
   #userMoved = false;
   #inputEnabled = true;
   #cursorTarget: CursorTarget | null = null;
+  /** 平面図を表示しているか(詳細設計 §11.7)と、前の平面図の視点・計測を始める前の透視の視点。 */
+  #planOn = false;
+  #lastPlan: PlanView | null = null;
+  #beforeMeasure: CloudCamera | null = null;
+  #overlay: VolumeLayer | null = null;
   readonly #off: (() => void)[] = [];
   /** 表示の種類(ナビゲータが視点を持つ前に受けた種類も覚える)。 */
   #viewMode: ViewMode = 'normal';
@@ -87,7 +97,7 @@ export class SiteViewController {
       camera: this.#engine.camera,
       size: () => ({ width: this.#engine.width, height: this.#engine.height }),
       now: this.#now,
-      active: () => this.#inputEnabled && this.view.preparedCount > 0,
+      active: () => this.#inputEnabled && !this.#planOn && this.view.preparedCount > 0,
       panDepth: () => {
         const box = this.view.bounds();
         const cam = this.navigator.camera;
@@ -210,6 +220,8 @@ export class SiteViewController {
 
   /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。覚えた一人称の視点を捨てる。 */
   setDatasets(ids: readonly number[]): void {
+    if (this.#planOn || this.#overlay !== null) this.endMeasure();
+    this.#beforeMeasure = null;
     this.navigator.clear();
     this.#firstPersonMemo = null;
     this.#userMoved = false;
@@ -231,10 +243,91 @@ export class SiteViewController {
     this.reselectNow();
   }
 
-  /** 全体を表示。 */
+  /** 全体を表示(平面図ではサイトの箱を真上から収める)。 */
   fitSite(): void {
+    if (this.#planOn) {
+      this.fitPlan(null);
+      return;
+    }
     if (this.#fit()) this.#userMoved = false;
     this.reselectNow();
+  }
+
+  // ---- 平面図(詳細設計 §11.7) ----
+
+  get planOn(): boolean {
+    return this.#planOn;
+  }
+
+  /** 入力を受けるか(ダイアログの間は偽)。 */
+  get inputEnabled(): boolean {
+    return this.#inputEnabled;
+  }
+
+  get planView(): PlanView | null {
+    return this.#planOn ? this.#lastPlan : null;
+  }
+
+  /** 計測を始める: 透視の視点を控え、今の視点から平面図を当てる。 */
+  beginMeasure(): void {
+    this.#beforeMeasure = this.navigator.camera;
+    this.#lastPlan = null;
+    this.setPlan(true);
+  }
+
+  /** 計測を終える: 重ね表示を外し、始める前の透視の視点へ戻す。 */
+  endMeasure(): void {
+    this.setOverlay(null);
+    this.setPlan(false);
+    this.#lastPlan = null;
+    this.#beforeMeasure = null;
+  }
+
+  /** 平面図と 3D の切り替え。平面図は前の平面図の視点へ、3D は計測を始める前の視点へ戻す。 */
+  setPlan(on: boolean): void {
+    if (on) {
+      const box = this.view.bounds();
+      const cam = this.navigator.camera;
+      const view = this.#lastPlan ?? (cam !== null ? initialPlan(cam, box) : box !== null ? fitPlanRect({ x0: box.min[0], y0: box.min[1], x1: box.max[0], y1: box.max[1] }, this.#aspect(), box, 1) : { cx: 0, cy: 0, height: 100 });
+      this.#planOn = true;
+      this.navigator.blur();
+      this.setPlanView(view);
+      return;
+    }
+    this.#planOn = false;
+    this.#engine.setPlan(null, null);
+    if (this.#beforeMeasure !== null) this.navigator.set(this.#beforeMeasure);
+    this.reselectNow();
+  }
+
+  /** 平面図の視点を置き換える(表示の高さは範囲へ丸める)。 */
+  setPlanView(view: PlanView): void {
+    if (!this.#planOn) return;
+    const box = this.view.bounds();
+    const v = clampPlan(view, box);
+    this.#lastPlan = v;
+    this.#engine.setPlan(v, box);
+    this.requestReselect();
+    this.#engine.requestRender();
+  }
+
+  /** 矩形(サイト座標の x・y)か、null ならサイトの箱を収める。 */
+  fitPlan(rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null): void {
+    const box = this.view.bounds();
+    if (rect === null) {
+      if (box === null) return;
+      this.setPlanView(fitPlanRect({ x0: box.min[0], y0: box.min[1], x1: box.max[0], y1: box.max[1] }, this.#aspect(), box, 1));
+      return;
+    }
+    this.setPlanView(fitPlanRect(rect, this.#aspect(), box));
+  }
+
+  /** 重ね表示を差し替える(Scene には 1 組だけ置く)。 */
+  setOverlay(layer: VolumeLayer | null): void {
+    if (this.#overlay !== null && this.#overlay !== layer) this.#overlay.group.removeFromParent();
+    this.#overlay = layer;
+    if (layer !== null && layer.group.parent !== this.#engine.scene) this.#engine.scene.add(layer.group);
+    this.#engine.requestRender();
   }
 
   /** 収める: ドールハウスの間は見せる範囲のドールハウスの視点を今の方位で(最初の視点は FIT_YAW_DEG)、通常は初期の視点。 */
@@ -308,7 +401,8 @@ export class SiteViewController {
 
   reselectNow(): void {
     this.#lastReselect = this.#now();
-    if (this.navigator.camera !== null) this.view.update(this.#engine.camera, this.#engine.height);
+    if (this.#planOn) this.view.update(this.#engine.activeCamera, this.#engine.height);
+    else if (this.navigator.camera !== null) this.view.update(this.#engine.camera, this.#engine.height);
     this.#engine.requestRender();
   }
 

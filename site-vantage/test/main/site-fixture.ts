@@ -6,6 +6,7 @@ import { type FetchFn, IvionClient } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
+import { VolumeStore } from '../../src/main/volume-store.ts';
 import { SiteSession, type SessionCache } from '../../src/main/site-session.ts';
 import { TokenStore, type SafeStorageLike } from '../../src/main/token-store.ts';
 import { CHANNELS, type AuthChanged, type CloudReadRequest } from '../../src/shared/bridge-api.ts';
@@ -243,7 +244,7 @@ export async function backendFixture(routes: Readonly<Record<string, Route>> = {
     '/api/sites': () => json([{ id: 7, name: 'A' }, { id: 8, name: 'B' }]),
     ...routes,
   });
-  const backend = new Backend({ cache: testCache(dir, settings), settings, instances, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e) });
+  const backend = new Backend({ cache: testCache(dir, settings), settings, instances, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir) });
   const ipc = new Map<string, IpcRoute>();
   registerIpc({ handle: (ch: string, h: IpcRoute) => void ipc.set(ch, h) } as unknown as Pick<IpcMain, 'handle'>, () => appContents, backend);
   const call = async (channel: string, ...args: unknown[]): Promise<Result<unknown>> => {

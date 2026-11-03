@@ -3,9 +3,9 @@
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
 // クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。天井の高さ(§12.5・§12.6)も同じく材質の係数と選択の高さへ書く。
-import { BufferAttribute, BufferGeometry, Group, Points, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Points, type Matrix4, type OrthographicCamera, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
-import { nodeBox, type Box3 } from '../../shared/node-box.ts';
+import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 import { nodeCeilingPlane } from './ceiling.ts';
 import { createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, type SharedCloudUniforms } from './cloud-material.ts';
@@ -49,6 +49,15 @@ export interface CloudStats {
   readonly failed: number;
   /** 最後の失敗の種別(失敗が無ければ null)。 */
   readonly failedKind: ErrorKind | null;
+}
+
+/** 描いているノード 1 つ(bundle-editor の point-pick.ts の PickNode の形)。点は positions + offset をデータセット座標とし、matrix でサイトへ移す。 */
+export interface DrawnNode {
+  /** サイト座標のノードの箱。 */
+  readonly box: Box3;
+  readonly offset: Vec3;
+  readonly matrix: Matrix4;
+  readonly positions: ArrayLike<number>;
 }
 
 export interface CloudViewEvents {
@@ -227,6 +236,34 @@ export class CloudView {
     setCropMatrix(points.material as ShaderMaterial, cropNodeMatrix(box, tree.source.matrix, nodeBox(tree.rootBox, name).min));
   }
 
+  /** 読み込み途中の予算(体積の読み込みが同じ予約で数える。詳細設計 §11.4)。 */
+  get loadBudget(): LoadBudget {
+    return this.#inFlight;
+  }
+
+  /** 保持しているノードの位置の写し(マスクの後。ノードの箱の最小の角からの相対)。無ければ null(§11.4)。 */
+  retainedPositions(dataset: number, name: string): Float32Array | null {
+    const n = this.#cache.get(key(dataset, name));
+    if (n === undefined) return null;
+    const attr = n.value.geometry.getAttribute('position');
+    return attr === undefined ? null : (attr.array as Float32Array).slice();
+  }
+
+  /** 今描いているノード(仮の高さを求める。§11.7)。 */
+  drawnNodes(): DrawnNode[] {
+    const out: DrawnNode[] = [];
+    for (const n of this.#cache.values()) {
+      if (!n.value.visible) continue;
+      const tree = this.#trees.get(datasetOf(n.key));
+      if (tree === undefined) continue;
+      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
+      const attr = n.value.geometry.getAttribute('position');
+      if (attr === undefined) continue;
+      out.push({ box: siteBox(box, tree.matrix), offset: box.min, matrix: tree.matrix, positions: attr.array });
+    }
+    return out;
+  }
+
   /** 読み込み途中の予約の合計(試験と状態の確かめ用)。 */
   get inFlightBytes(): number {
     return this.#inFlight.used;
@@ -295,8 +332,8 @@ export class CloudView {
     this.#stats();
   }
 
-  /** 選び直す。 */
-  update(camera: PerspectiveCamera, height: number): void {
+  /** 選び直す(透視か平面図の平行投影のカメラ)。 */
+  update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
     this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling);
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));

@@ -40,6 +40,7 @@ meta:
     # サービス: npx vitest run test/renderer/services test/renderer/app
     # 配布物: npx vitest run test/scripts
     # ドールハウス: npx vitest run test/renderer/view/orbit-camera test/renderer/view/ceiling test/renderer/view/cloud-gesture test/renderer/view/cloud-navigator test/renderer/view/lod-selector test/renderer/view/cloud-view test/renderer/view/cloud-material test/renderer/view/site-view-controller test/renderer/services/dollhouse.service test/renderer/services/settings.service test/shared test/main/site-model test/main/site-session test/main/ipc test/main/preload test/main/settings-store
+    # 体積: npx vitest run test/renderer/volume test/main/volume-store test/renderer/services/volume.service test/renderer/view/plan-camera test/renderer/view/plan-input test/renderer/view/polygon-editor test/renderer/view/volume-overlay test/renderer/view/lod-selector test/fake-ivion
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -53,9 +54,10 @@ meta:
     python3 tests/check_spec_source_paths.py
   coverage_basis: 分岐網羅(C1)。if / 三項 / switch / `??` / `||` / `&&` / try-catch の真偽両側を通し、境界は値の両側を通す。
   coverage_target: |-
-    src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・site-fit.ts・point-size.ts・cloud-gesture.ts・crop-box.ts・orbit-camera.ts・ceiling.ts、main/address-policy.ts・dataset-compat.ts・offline.ts・site-model.ts、main/cache/cache-key.ts・eviction.ts・dataset-version.ts・hierarchy-walk.ts・pin-diff.ts)は分岐 100%。
+    src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・site-fit.ts・point-size.ts・cloud-gesture.ts・plan-camera.ts・plan-input.ts・volume-overlay.ts・crop-box.ts・orbit-camera.ts・ceiling.ts、main/address-policy.ts・dataset-compat.ts・offline.ts・site-model.ts、main/cache/cache-key.ts・eviction.ts・dataset-version.ts・hierarchy-walk.ts・pin-diff.ts、volume/polygon.ts・base-surface.ts・quantile.ts・volume-grid.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
+    volume/volume-accumulator.ts・volume-protocol.ts・volume-reader.ts、view/polygon-editor.ts、main/volume-store.ts は分岐 90% 以上。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・safe-log.ts・test-hooks.ts と main/cache/ の cache-index.ts・pin-ledger.ts・disk-cache.ts・pin-job.ts・cache-service.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
-    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・renderer/app/**・worker の入口。詳細設計 §1.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)。詳細設計 §1.1・§11.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -73,3 +75,7 @@ meta:
     - test-unit/crop-view.yml           # クロップのドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面(帯は UT-830〜UT-899 / UT-W403〜UT-W419)
     - test-unit/dollhouse.yml           # 点群のドールハウス表示(帯は UT-1000〜UT-1099 / UT-W600〜UT-W649)
     - test-unit/dollhouse-store.yml     # ドールハウスの続き(サービス・保存の行・階の取り出し・メインの口。UT-1033〜、UT-W604〜)
+    - test-unit/volume.yml              # 体積の計算と精度(帯は UT-900〜UT-949 / UT-W500〜UT-W519。UT-931〜UT-943・UT-W505 は次のパーツ)
+    - test-unit/volume-reader.yml       # 体積の全解像度の読み取り(UT-931〜UT-943・UT-995 / UT-W505)
+    - test-unit/volume-store.yml        # 体積の記録の保存・IPC・保存の検証・試験の口(UT-950〜UT-963・UT-996 / UT-W520〜UT-W521)
+    - test-unit/volume-app.yml          # 計測の状態・本体の口・平面図とポリゴンの操作・重ね表示・パネル(帯は UT-950〜UT-999 / UT-W520〜UT-W539 の残り)

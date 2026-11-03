@@ -1,6 +1,6 @@
 // 試験の差し込み口(詳細設計 §3.4)。--test-hooks でビルドし、パッケージでなく、環境変数がちょうど 1 のときだけ置く。
 // 読み取りの口はトークンと署名付き URL の値を返さない(secretProbe は件数だけ、ipcLog は伏せた形で控える)。
-import { type RendererBudget, parseRendererBudget } from '../shared/test-probe.ts';
+import { type RendererBudget, type VolumeProbe, parseRendererBudget, parseVolumeProbe } from '../shared/test-probe.ts';
 import type { Backend, IpcRecord } from './ipc.ts';
 import type { LoginTokens, SecretKind } from './ivion-client.ts';
 import type { NetworkGuard, OriginAllowlist } from './network-guard.ts';
@@ -153,6 +153,8 @@ export interface TestHooks {
   takeOpenedUrls(): string[];
   blocked(): number;
   memoryBudget(): Promise<MemoryBudget>;
+  /** 体積の計測の状態と丸める前の結果(レンダラの口を memoryBudget と同じ形で読む。詳細設計 §11.1)。読めなければ null。 */
+  volumeResult(): Promise<VolumeProbe | null>;
   tokenStats(url: string): ReturnType<Backend['refreshInfoForTest']>;
   ipcLog(): IpcLogEntry[];
   secretProbe(input: ProbeInput): SecretProbeResult;
@@ -170,6 +172,8 @@ export interface TestHookDeps {
   readonly log: IpcLog;
   /** レンダラの予算を読む(executeJavaScript)。 */
   readonly readRenderer: () => Promise<unknown>;
+  /** レンダラの体積の計測の状態を読む(executeJavaScript)。 */
+  readonly readVolume: () => Promise<unknown>;
 }
 
 export function createTestHooks(deps: TestHookDeps): TestHooks {
@@ -191,6 +195,13 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
         deferredRequests: renderer?.deferredRequests ?? null,
         ...deps.backend.readStatsForTest(),
       };
+    },
+    volumeResult: async () => {
+      try {
+        return parseVolumeProbe(await deps.readVolume());
+      } catch {
+        return null;
+      }
     },
     tokenStats: (url) => deps.backend.refreshInfoForTest(url),
     ipcLog: () => deps.log.entries,

@@ -8,7 +8,7 @@ updated: 2026-11-03
 
 > V字の中段。要件をどう実現するかを機能レベルで設計する。上位: [`requirements.md`](requirements.md) / 対になる試験仕様: [`test-functional.md`](test-functional.md)(機能試験 = E2E)。
 
-§7(キャッシュ)は [functional-design/cache.md](functional-design/cache.md)、§9(クロップ表示)は [functional-design/crop.md](functional-design/crop.md)、§11(ドールハウス表示)は [functional-design/dollhouse.md](functional-design/dollhouse.md) に置く。
+§7(キャッシュ)は [functional-design/cache.md](functional-design/cache.md)、§9(クロップ表示)は [functional-design/crop.md](functional-design/crop.md)、§10(体積の計測)は [functional-design/volume.md](functional-design/volume.md)、§11(ドールハウス表示)は [functional-design/dollhouse.md](functional-design/dollhouse.md) に置く。
 
 ## 1. アーキテクチャ設計
 
@@ -61,7 +61,7 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 | `cloud:cancel` | R→M | 要求 ID の列 | なし | 未完了のものだけ取り消す |
 | `auth:changed` | M→R | インスタンス ID、状態、理由、ユーザー名、承認の残り秒 | | トークンと承認のトークンを載せない |
 
-取り回し番号はメインが発行するサイトの世代で、閉じたサイトの番号を受けた要求は「取り消し済み」で返す(§4.7)。失敗の応答は §2.10 の種別だけを返し、URL と本文を載せない。
+取り回し番号はメインが発行するサイトの世代で、閉じたサイトの番号を受けた要求は「取り消し済み」で返す(§4.7)。失敗の応答は §2.10 の種別だけを返し、URL と本文を載せない。体積の計測の記録の口は §10.3。
 
 キャッシュの口は §7.12。
 
@@ -221,6 +221,7 @@ Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を
   - どちらも変えた時点で表示に効かせて保存する。上限を下げたときは次の描画までに選択をやり直し、描く点が新しい上限を超えない。
   - クロップ: §9.3。ドールハウス: §11.5。
 - キャッシュ: §7.10。
+- 体積の計測: §10.4.2。
 - サイトの情報: 名前、説明、ID、データセット(表示中 / 全数)、総点数(表示できるデータセットの metadata の点数の和)、範囲(サイトの箱の幅 × 奥行き × 高さ)。サイトが開かれていないときは節の中に案内を出す。
 
 ### 2.7. パネルの開閉と幅
@@ -407,6 +408,7 @@ stateDiagram-v2
 - `safeStorage` の方式が `basic_text`(Linux で鍵の保管が無いとき)なら暗号化できないものとする。暗号化できなければ refresh token をメモリにだけ持ち、以前の値が残っていれば消す。
 - 復号できない値は捨てて未ログインへ戻す(OS のユーザーが変わったときなど)。
 - キャッシュの上限と記録は §7.13。
+- 体積の計測の記録は §10.9。
 
 ### 3.4. 認証・認可
 
@@ -684,6 +686,7 @@ bundle-editor の `LodSelector` / `NodeCache` の方式を採る。IVION の点�
 | REQ-50〜REQ-54 | §9 | §9.9 |
 | REQ-70〜REQ-75 | §11 | §11.11 |
 | REQ-23 以降 | §7(§7.14) | §7.14 |
+| REQ-60〜REQ-69 | §10 | §10.11 |
 | 要件 §4.1 | §1.1、§1.3、§4.1、§4.6.2 | FT-62(残りは総合試験) |
 | 要件 §4.2 | §1.3、§1.4、§3.3、§3.4 | FT-25、FT-39、FT-41、FT-72、FT-78、FT-80、FT-83〜FT-88 |
 | 要件 §4.3 | §1.5、§2.4.1 | FT-24、FT-89 |
@@ -692,7 +695,7 @@ bundle-editor の `LodSelector` / `NodeCache` の方式を採る。IVION の点�
 
 - 拒否の見分け: 利用ガイドの確認の応答(`authorized`・`exchanged`・`expired`)に拒否を表す値は無い。応答で区別できないときは mandate の期限まで承認待ちが続き、期限切れとして知らせる(その間も取り消しはできる)。
 - `point_cloud_type` の値: 利用ガイドに列挙が無く、`POTREE2` だけをストリーミングの点群とするのは mmview2 の判定に合わせた仮定である。実際の値が異なるインスタンスでは、該当するデータセットが表示できないと出る。
-- 版の取得: `version.json` は利用ガイドに無い口なので、読めないときは版の判定を飛ばし、metadata の検査で判定する。
+- 版の取得: `version.json` は利用ガイドに無い口である(読めないときは §4.4)。
 - 範囲取得: `206` に応じない配信先の点群は表示できない(§4.5)。
 - 範囲と階層の結び付き: メインは表示の読み込みで階層を読まないので、`offset` と `size` が実際のノードの範囲かを確かめない。上限と `206` の検証で量を抑え、不正な範囲は解凍か長さの検証で失敗になる。
 - トークンの失効: 利用ガイドに失効の口が無いので、ログアウトと削除ではこの PC のトークンを消すだけとなる。

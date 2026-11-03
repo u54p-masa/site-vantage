@@ -1,5 +1,5 @@
 // LOD の選択(詳細設計 §1.5、機能設計 §4.6)。WebGL を持たない three のカメラの上で試す。
-import { Box3, Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, Frustum, Matrix4, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { OrientedBox } from '../../../src/renderer/view/crop-box.ts';
 import { LodSelector, type LodCamera, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
@@ -248,5 +248,48 @@ describe('UT-W607 lod-selector.ts の天井の判定と proxy の分岐', () => 
   it('視錐台の外で天井の上のノード', () => {
     expect(names(select.select(NARROW.view(), [tree({ r: 1, r0: 1 }, NARROW.root)], BIG, null, -50))).toEqual([]);
     expect(names(select.select(NARROW.view(), [tree({ r: 1, r0: 1 }, NARROW.root)], BIG, null, 100))).toEqual(['r']);
+  });
+});
+
+describe('UT-978 LOD は正射影では画面上の半径を外接球の半径 ÷ 1 px の長さで求め、距離の項とカメラの包含を使わない', () => {
+  /** 上から見下ろす正射影(top − bottom = 20 m、画面 200 px で 1 px = 0.1 m)。 */
+  const ortho = (zoom = 1, z = 100): LodCamera => {
+    const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 1000);
+    camera.up.set(0, 1, 0);
+    camera.position.set(0, 0, z);
+    camera.lookAt(0, 0, z - 1);
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    return { camera: camera as unknown as LodCamera['camera'], height: 200 };
+  };
+  /** r0 の外接球の半径が r になる根の箱(r0 は各辺が半分)。 */
+  const rootFor = (r: number): PlainBox => {
+    const edge = (2 * r) / Math.sqrt(3);
+    return { min: [-edge, -edge, -edge], max: [edge, edge, edge] };
+  };
+  it('a. 49.5 px と 50.5 px', () => {
+    expect(names(select.select(ortho(), [tree({ r: 1, r0: 1 }, rootFor(4.95))], BIG))).toEqual(['r']);
+    expect(names(select.select(ortho(), [tree({ r: 1, r0: 1 }, rootFor(5.05))], BIG))).toEqual(['r', 'r0']);
+  });
+  it('b. 距離の違う同じ大きさの 2 ノードは重みが同じで入れた順', () => {
+    const near = tree({ r: 1 }, { min: [-1, -1, 0], max: [1, 1, 2] }, 0);
+    const far = tree({ r: 1 }, { min: [-1, -1, -50], max: [1, 1, -48] }, 1);
+    const r = select.select(ortho(), [far, near], BIG);
+    expect(r.selected.map((s) => s.dataset)).toEqual([1, 0]);
+    expect(r.selected[0]!.priority).toBe(r.selected[1]!.priority);
+  });
+  it('c. カメラを含む箱より大きく映る箱が先で priority は有限', () => {
+    const containing = tree({ r: 1 }, { min: [-1, -1, 99], max: [1, 1, 101] }, 0);
+    const bigger = tree({ r: 1 }, { min: [-5, -5, 0], max: [5, 5, 10] }, 1);
+    const r = select.select(ortho(), [containing, bigger], BIG);
+    expect(r.selected[0]!.dataset).toBe(1);
+    for (const s of r.selected) expect(Number.isFinite(s.priority)).toBe(true);
+  });
+  it('d. 直方体の視野の外は選ばない e. zoom 2 で 2 倍', () => {
+    expect(names(select.select(ortho(), [tree({ r: 1 }, { min: [50, 50, 0], max: [52, 52, 2] })], BIG))).toEqual([]);
+    const one = select.select(ortho(1), [tree({ r: 1 }, rootFor(4.95))], BIG).selected[0]!.priority;
+    const two = select.select(ortho(2), [tree({ r: 1 }, rootFor(4.95))], BIG).selected[0]!.priority;
+    expect(two).toBeCloseTo(2 * one, 9);
+    expect(names(select.select(ortho(2), [tree({ r: 1, r0: 1 }, rootFor(4.95))], BIG))).toEqual(['r', 'r0']);
   });
 });

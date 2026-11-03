@@ -29,6 +29,7 @@ updated: 2026-11-03
 
 - 網羅基準: 分岐網羅(C1)。目標は `meta.coverage_target`。
 - 独立した期待値: Morton の復号は手で決めたビットの固定バイト列で確かめ、座標と色の期待値は本体の式を通さない。階層のレコードも試験の中でバイト単位に組み立てる。
+- 体積の期待値: 格子・底面・補いは手計算の小さな入力で、精度は既知の形(`e2e/fake-ivion/shapes.ts`)の解析解と要件 §4.5 の許容(±2%)で確かめる。原点から遠い座標は、同じ形を遠くへ置いた結果との一致で見る。
 - 秘密の漏れ: 偽の IVION が返すトークンと署名付き URL に目印を入れ、IPC の戻り・`auth:changed`・`console`・保存ファイルの直列化に目印が無いことを見る。
 - キャッシュ: `DiskCache` はファイルの操作の口と時計を偽物で受け、`ENOSPC`・`EACCES`・途中で落ちた一時ファイル・壊れた索引を試験の中で起こす。再起動をまたぐケースだけ実フォルダを使う。SHA-256 の期待値は `node:crypto` で求め、本体を通さない(詳細設計 §8.8)。
 - オフライン: 接続できない状態は偽の `fetch` が `network` で終わる形で、ログインが無い状態はログアウトで作る。戻りの試しの 30 秒は偽のタイマーで回す(詳細設計 §8.10.7)。
@@ -39,7 +40,7 @@ updated: 2026-11-03
 | 対象 | 理由 |
 |---|---|
 | `src/main/main.ts`・`src/renderer/main.ts`・`app.config.ts`・worker の入口 | 配線だけ。結果は機能試験が見る |
-| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts`・`crop-layer.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
+| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts`・`crop-layer.ts`・`volume-layer.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
 | `renderer/app/**` | 画面の部品で計測から除く。見え方は機能試験が見る |
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
 

@@ -12,7 +12,7 @@ describe('result', () => {
     expect(Object.keys(withStatus.error).sort()).toEqual(['kind', 'status']);
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['url']));
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['body']));
-    expect([...ERROR_KINDS].sort()).toEqual(['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate', 'cacheTooSmall', 'diskFull', 'diskError', 'offline'].sort());
+    expect([...ERROR_KINDS].sort()).toEqual(['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate', 'cacheTooSmall', 'diskFull', 'diskError', 'offline', 'storage'].sort());
   });
   it('UT-529 結果の種別に cacheTooSmall・diskFull・diskError・offline があり、detail は数値だけ', () => {
     for (const k of ['cacheTooSmall', 'diskFull', 'diskError', 'offline'] as const) expect(ERROR_KINDS).toContain(k);
