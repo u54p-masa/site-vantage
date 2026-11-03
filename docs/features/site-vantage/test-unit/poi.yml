@@ -114,7 +114,7 @@ cases:
     status: active
     priority: high
     target: "src/main/site-session.ts の listPois"
-    design_ref: "detailed-design.md §9.3、detailed-design.md §9.2.1、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.3、detailed-design.md §9.2.1、requirements.md §3.13"
     spec_file: site-vantage/test/main/site-session.test.ts
     implemented: true
     input: "poi_types と poi_type_groups の応答を止めたまま、pois を a. 403 b. 500 c. fetch の拒否 d. 200 で JSON のオブジェクト e. 200 で壊れた JSON にする"
@@ -127,7 +127,7 @@ cases:
     status: active
     priority: high
     target: "src/main/site-session.ts の listPois"
-    design_ref: "detailed-design.md §9.2.2、functional-design.md §8.3、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.2.2、functional-design.md §8.3、requirements.md §3.13"
     spec_file: site-vantage/test/main/site-session.test.ts
     implemented: true
     input: "a. poi_types が 500 b. poi_type_groups が 403 c. 両方が配列でない"
@@ -284,7 +284,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-text.ts の pickLocalized"
-    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.8、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.8、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi-text.test.ts
     implemented: true
     input: "lang が ja で辞書が a. {de, en, ja} b. {de, EN} c. {de, fr} d. {ja_JP} e. {JA-jp, ja} f. {} 。lang が en で g. {ja, de}"
@@ -297,7 +297,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-text.ts の HTML の節点から文を作る処理"
-    design_ref: "detailed-design.md §9.4.3、functional-design.md §8.4.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.3、functional-design.md §8.4.4、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi-text.test.ts
     implemented: true
     input: "手で組んだ節点(nodeType・nodeName・nodeValue・childNodes)で a. P の中に SCRIPT・STYLE・TEMPLATE と文字 b. 文字・BR・文字 c. DIV・LI・TR・H1・H6 の並び d. SPAN の入れ子 e. 空白の続く文字と空の P の連続"
@@ -323,7 +323,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-text.ts の絞り込み"
-    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.5、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.5、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi-text.test.ts
     implemented: true
     input: "タイトル Fire Door・種別名 Exit・グループ名 Safety の行に、文字 a. door b. EXI c. safe d. 空 e. xyz で絞る"
@@ -336,7 +336,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-text.ts のアイコンの候補"
-    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.2、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi-text.test.ts
     implemented: true
     input: "POI の iconId 1・種別の iconId 2 で 1 と 2 の状態を a. 両方読み込み済み b. 1 が読み込み中 c. 1 が失敗 d. 両方失敗 e. 両方読み込み中。f. POI の iconId が null で 2 が読み込み済み g. POI の iconId が null で種別が一覧に無い"
@@ -349,7 +349,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-text.ts の sortForDrawing"
-    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.2、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi-text.test.ts
     implemented: true
     input: "カメラから 1 m・5 m・10 m の重要度 0 の 3 件、10 m の重要度 5 の 1 件、20 m の選択中、30 m のホバー中を渡す"
@@ -388,7 +388,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/poi-pick.ts の poiFocusView"
-    design_ref: "detailed-design.md §9.4.7、functional-design.md §8.4.6、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.7、functional-design.md §8.4.6、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/view/poi-pick.test.ts
     implemented: true
     input: "a. 方位 30°・仰角 −20°・画角 60° のカメラと POI (100, 200, 5) b. 視点がまだ無い"
@@ -402,7 +402,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi.service.ts"
-    design_ref: "detailed-design.md §9.4.8、functional-design.md §8.4.7、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.8、functional-design.md §8.4.7、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "a. handle が null で showPois が真 b. handle 1 で showPois が偽 c. b から showPois を真にする d. handle 1・showPois 真で始める"
@@ -415,7 +415,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi.service.ts の世代"
-    design_ref: "detailed-design.md §9.4.8、detailed-design.md §9.2.4、functional-design.md §8.5、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.8、detailed-design.md §9.2.4、functional-design.md §8.5、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "一覧・選択・ホバー・絞り込み・画像・知らせを持つ状態で a. handle を 2 にする b. handle を null にする c. showPois を偽にする。別に、pois:list と poi:icon の応答を止めたまま a〜c を行ってから応答を返す"
@@ -441,7 +441,7 @@ cases:
     status: active
     priority: normal
     target: "src/renderer/services/poi.service.ts のアイコンの読み込みの列"
-    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.9、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "POI の iconId 1・種別の iconId 2 で a. 1 の poi:icon が invalid b. 1 の画像の復号(偽の依存)が失敗 c. 1 と 2 の両方が失敗"
@@ -454,7 +454,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi.service.ts の失敗と再試行"
-    design_ref: "detailed-design.md §9.4.8、functional-design.md §8.4.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.8、functional-design.md §8.4.9、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "a. pois:list が network・forbidden・server を返し、再試行で成功する b. アイコンを読み込んだ後に typesError 付きの成功から再試行する"
@@ -467,7 +467,7 @@ cases:
     status: active
     priority: normal
     target: "src/renderer/services/poi.service.ts の失敗"
-    design_ref: "detailed-design.md §9.2.2、functional-design.md §8.4.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.2.2、functional-design.md §8.4.9、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "a. typesError が server で types が空 b. groupsError が forbidden c. 一覧に無い typeId を持つ POI"
@@ -480,7 +480,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi.service.ts の行の computed"
-    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.8、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.8、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "ja と en でタイトルの順が逆になる 2 件、titles が空の 1 件を読み、絞り込みを ja のタイトルの一部にしてから言語を en へ切り替える"
@@ -533,7 +533,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/cloud-navigator.ts のポインタの移動とクリックの口"
-    design_ref: "detailed-design.md §9.4.6、functional-design.md §8.4.3、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.6、functional-design.md §8.4.3、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "偽の canvas で a. ボタンを押さない pointermove b. 左の押下から 4 px 動いて離す c. 4.01 px 動いて離す d. Shift を押した左の押下から 0 px で離す e. 右の押下から 0 px で離す f. pointerleave g. ホイール"
@@ -572,7 +572,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/site-view-controller.ts の POI の口"
-    design_ref: "detailed-design.md §9.4.5、detailed-design.md §9.4.6、functional-design.md §8.4.3、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.5、detailed-design.md §9.4.6、functional-design.md §8.4.3、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "印の列を渡して a. 最初のデータセットの準備の前 b. 準備の後 c. b で showPois を偽にする。b でナビゲータの移動とクリックを印の上・印の無いところで起こし、Escape を フォーカスなし・text の input で送る"
@@ -625,7 +625,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/app/poi-detail.ts・poi-list.ts のテンプレート"
-    design_ref: "detailed-design.md §9.4.3、detailed-design.md §9.3.1、requirements.md §3.7"
+    design_ref: "detailed-design.md §9.4.3、detailed-design.md §9.3.1、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の poi-detail.ts と poi-list.ts を読む"

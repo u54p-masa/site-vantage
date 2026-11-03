@@ -35,7 +35,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/volume.service.ts の取り消し"
-    design_ref: "detailed-design.md §11.6、functional-design.md §10.8、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.6、functional-design.md §10.8、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "計算中(読み込み 3 本が走り、worker に点を渡した状態)に取り消し、その後に古い世代の ack と result を届ける。続けてもう一度計算する"
@@ -48,7 +48,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/volume.service.ts と SiteService.setSiteListener"
-    design_ref: "detailed-design.md §11.6、functional-design.md §10.4.6、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.6、functional-design.md §10.4.6、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. 計算中にサイトを閉じる b. 保存していない結果ありでサイトを開き直す c. 置いている途中でインスタンスを切り替える"
@@ -61,7 +61,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/volume.service.ts の失敗"
-    design_ref: "detailed-design.md §11.5、detailed-design.md §11.6、functional-design.md §10.10、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.5、detailed-design.md §11.6、functional-design.md §10.10、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. worker の failure が noPoints・vertexNoPoints(頂点 1)・tooLarge b. 読み取りが network・forbidden・server で失敗 c. worker が error イベントを出す。それぞれの後に計算し直す"
@@ -74,7 +74,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/volume.service.ts の条件と結果、src/renderer/view/volume-overlay.ts の overlayFor"
-    design_ref: "detailed-design.md §11.6、functional-design.md §10.4.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.6、functional-design.md §10.4.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "結果ありの状態と、記録を開いた状態のそれぞれで、a. 頂点を動かす b. 頂点を足す c. 頂点を消す d. 底面の方式 e. 水平面の高さ f. 格子の大きさ g. 高さの上限の有無・基準・数値 を変える"
@@ -87,7 +87,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/volume.service.ts の保存していない結果"
-    design_ref: "detailed-design.md §11.6、functional-design.md §10.4.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.6、functional-design.md §10.4.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. 計算した直後に終える(確認を拒む・受ける) b. 保存の後に終える c. 記録を開いた直後に別の記録を開く d. 計算した直後に別の記録を開く e. volume:save が storage で失敗する"
@@ -100,7 +100,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/volume.service.ts の保存"
-    design_ref: "detailed-design.md §11.10、functional-design.md §10.4.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.10、functional-design.md §10.4.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "時刻を 2026-11-03 09:05 に固定し、a. 新しい計測 b. 記録 X を開いた計測 で保存を始める。続けて volume:save が {exists: true} を返し、確認を受ける"
@@ -113,7 +113,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/volume.service.ts の記録"
-    design_ref: "detailed-design.md §11.10、functional-design.md §10.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.10、functional-design.md §10.9、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. サイトを開いて一覧 b. 読める記録を開く c. readable が偽の記録を開く d. 計算中に記録を開く e. reset: true の一覧 f. 削除を確認のうえ行う"
@@ -230,7 +230,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/plan-camera.ts"
-    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/view/plan-camera.test.ts
     implemented: true
     input: "箱 60 m × 20 m で a. 画面の角でホイールの拡大と縮小 b. 縮小し続ける・拡大し続ける c. 100 px のドラッグ d. W・A・S・D e. 画面 → サイト → 画面の変換"
@@ -256,7 +256,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/plan-input.ts の planPointerAction(置いている間)"
-    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/view/plan-input.test.ts
     implemented: true
     input: "頂点 3 つを置いた状態で、a. 左を押して 4 px と 4.1 px 動かして離す b. 始点の印から 8 px と 8.1 px でクリック c. ダブルクリック(頂点 3 つ・2 つ) d. Backspace e. Escape f. 右ドラッグ・Shift + 左ドラッグ"
@@ -269,7 +269,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/plan-input.ts の planPointerAction(閉じた後)"
-    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/view/plan-input.test.ts
     implemented: true
     input: "a. 頂点から 8 px のクリック b. 何も無い所のクリック c. 頂点のドラッグ d. 辺の中点の印のドラッグ e. 頂点を選んで Delete f. 頂点の右クリック g. Escape h. 何も無い所の左ドラッグ i. ダブルクリック"
@@ -282,7 +282,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/polygon-editor.ts の置く・閉じる"
-    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/view/polygon-editor.test.ts
     implemented: true
     input: "a. 前の辺と交わる位置に頂点を置く b. 既存の頂点から 0.005 m に置く c. 200 頂点の後に 201 個目を置く d. 閉じる辺が他の辺と交わる e. 面積 0.005 m² で閉じる f. 頂点 2 つで閉じる"
@@ -295,7 +295,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/polygon-editor.ts の動かす・足す・消す"
-    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/view/polygon-editor.test.ts
     implemented: true
     input: "閉じた四角形で a. 頂点を辺が交わる位置へドラッグして離す b. 交わる位置を通って交わらない位置で離す c. 辺の中点から足して動かす d. 頂点が 3 つで消す e. 消すと辺が交わる凹の五角形の頂点を消す"
@@ -321,7 +321,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setPlan"
-    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "透視の視点 P で計測を始め(setPlan 真)、平面図を Q へ動かして 3D へ、もう一度平面図へ、計測を終える"
@@ -334,7 +334,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/volume-overlay.ts の色と凡例"
-    design_ref: "detailed-design.md §11.8、functional-design.md §10.4.5、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.8、functional-design.md §10.4.5、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/view/volume-overlay.test.ts
     implemented: true
     input: "底面からの高さが 2.0・1.0・0・−0.5・−1.5 の格子(最大の盛り 2.0・最大の掘り 1.5)と、2.0 の格子を補ったもの"
@@ -373,7 +373,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/app/volume-panel.ts の条件の入力"
-    design_ref: "detailed-design.md §11.1、functional-design.md §10.4.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.1、functional-design.md §10.4.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/app/volume-panel.test.ts
     implemented: true
     input: "サイトの箱の z が −3〜12 で、a. 底面からの上限 0.09・0.1・1,000・1,000.01 b. サイトの座標の高さの上限 −103.01・−103・112・112.01 c. 水平面の数値 −103.01・−103・112・112.01 d. 指定するのチェックを外す"
@@ -386,7 +386,7 @@ cases:
     status: active
     priority: normal
     target: "src/renderer/app/volume-panel.ts の結果の表示"
-    design_ref: "functional-design.md §10.4.5、functional-design.md §10.4.2、requirements.md §3.7"
+    design_ref: "functional-design.md §10.4.5、functional-design.md §10.4.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/app/volume-panel.test.ts
     implemented: true
     input: "盛り 800.126・掘り 0.004・面積 484・最大の高さ 2.006・補った割合 0.2 と 0.2001 で、上限が null・{ref: 'base', height: 6}・{ref: 'site', z: 12.5}、言語 ja"

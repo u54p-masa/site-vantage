@@ -9,7 +9,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-reader.ts の階層の段階"
-    design_ref: "detailed-design.md §11.4、functional-design.md §10.6、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.6、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
     implemented: true
     input: "段 0〜12 の偽の木で、柱に交わる枝と交わらない枝を持ち、段 12 のノードが柱の中にある"
@@ -113,7 +113,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-reader.ts の失敗"
-    design_ref: "detailed-design.md §11.4、functional-design.md §10.10、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.10、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
     implemented: true
     input: "a. 1 本が busy を返し、999 ms と 1,000 ms へ時刻を進める b. 1 本が network・forbidden・server・invalid を返す c. proxy の読み込みが server を返す"
@@ -152,7 +152,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-reader.ts と volume-accumulator.ts(shapes.ts の非表示の形)"
-    design_ref: "detailed-design.md §11.13、detailed-design.md §11.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
     implemented: true
     input: "円錐の上に浮く点を部分可視のノードと全不可視のノードに入れてマスクで隠した木を、偽の readNodeBytes と実の decodeNode で読んで求める。比べとして、マスクを当てずに同じ点を渡して求める"
@@ -165,7 +165,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-reader.ts(shapes.ts の段の形)"
-    design_ref: "detailed-design.md §11.13、detailed-design.md §11.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
     implemented: true
     input: "箱の点を段 0〜最深へ振り、一部のノードを proxy の塊に置いた木で、表示の保持が a. 無い b. 一部のノード c. 全ノード として求める"

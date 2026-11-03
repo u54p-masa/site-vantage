@@ -22,7 +22,7 @@ cases:
     status: active
     priority: high
     target: "src/main/volume-store.ts"
-    design_ref: "detailed-design.md §11.9、detailed-design.md §11.10、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.9、detailed-design.md §11.10、requirements.md §3.10"
     spec_file: site-vantage/test/main/volume-store.test.ts
     implemented: true
     input: "ceiling を null・{ref: 'base', height: 6}・{ref: 'site', z: 12.5} にした 3 件を時刻を進めて保存し(上面に NaN を含む)、同じ userData で作り直した VolumeStore で一覧と読み出しをする"
@@ -48,7 +48,7 @@ cases:
     status: active
     priority: high
     target: "src/main/volume-store.ts の読めない記録"
-    design_ref: "detailed-design.md §11.9、functional-design.md §10.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.9、functional-design.md §10.9、requirements.md §3.10"
     spec_file: site-vantage/test/main/volume-store.test.ts
     implemented: true
     input: "索引の 1 行を a. name が 101 字 b. fill が文字列 c. ceiling の height が 0 d. filledRatio が 1.0001 e. vertices が 2 個 に書き換える。別に f. .grid を消す g. .grid を 1 バイト短くする h. .grid の列を索引と違う値にする"
@@ -74,7 +74,7 @@ cases:
     status: active
     priority: high
     target: "src/main/volume-store.ts の保存"
-    design_ref: "detailed-design.md §11.10、detailed-design.md §11.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.10、detailed-design.md §11.9、requirements.md §3.10"
     spec_file: site-vantage/test/main/volume-store.test.ts
     implemented: true
     input: "名前 A を保存し、同じ名前 A を a. overwrite 偽 b. overwrite 真 で、別の上面で保存する。c. 名前 B で保存する"
@@ -100,7 +100,7 @@ cases:
     status: active
     priority: high
     target: "src/main/volume-store.ts の削除と removeInstance"
-    design_ref: "detailed-design.md §11.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.9、requirements.md §3.10"
     spec_file: site-vantage/test/main/volume-store.test.ts
     implemented: true
     input: "インスタンス I の 2 サイトとインスタンス J に記録を置き、I の 1 件を削除してから removeInstance(I) を呼ぶ"
@@ -113,7 +113,7 @@ cases:
     status: active
     priority: high
     target: "src/main/ipc.ts の volume:* と Backend"
-    design_ref: "detailed-design.md §11.10、detailed-design.md §11.1、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.10、detailed-design.md §11.1、requirements.md §3.10"
     spec_file: site-vantage/test/main/ipc.test.ts
     implemented: true
     input: "偽の IVION でサイト A を開いて保存し、a. A の handle で一覧 b. サイト B を開いて B の handle で一覧 c. 閉じた A の handle で 4 つの口 d. 存在しない記録 ID で load と delete e. Backend を作り直して A を開き直して一覧"
@@ -126,7 +126,7 @@ cases:
     status: active
     priority: high
     target: "src/main/ipc.ts の instancesRemove と auth:logout"
-    design_ref: "detailed-design.md §11.1、detailed-design.md §11.9、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.1、detailed-design.md §11.9、requirements.md §3.10"
     spec_file: site-vantage/test/main/ipc.test.ts
     implemented: true
     input: "インスタンス A と B に記録を保存し、a. A で auth:logout b. A を instances:remove"

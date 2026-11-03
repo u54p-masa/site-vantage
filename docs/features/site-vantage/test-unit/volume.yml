@@ -87,7 +87,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/quantile.ts"
-    design_ref: "detailed-design.md §11.3.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/quantile.test.ts
     implemented: true
     input: "値 1〜n を並べ替えた配列で n が a. 1(値 7 の 1 つ) b. 10 c. 20 d. 21。同じ値を重ねた配列と、同じ値の並べ方を 3 通り変えた配列"
@@ -100,7 +100,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/base-surface.ts の頂点の高さ"
-    design_ref: "detailed-design.md §11.3.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/base-surface.test.ts
     implemented: true
     input: "頂点 (0, 0) で a. 水平 0.2 m 以内に z = 1〜20 の 20 点と、水平 0.3001 m に z = −5 の点 b. 水平距離ちょうど 0.3 に z = −5 の点を 3 つ a に足す c. 4 頂点のうち 3 番目(0 始まり 2)の円に点が無い"
@@ -113,7 +113,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/base-surface.ts の頂点の面"
-    design_ref: "detailed-design.md §11.3.2、detailed-design.md §11.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.2、detailed-design.md §11.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/base-surface.test.ts
     implemented: true
     input: "a. 3 頂点 (0,0,1)(10,0,2)(0,10,3) b. 同一平面の 4 頂点 c. 4 頂点 (0,0,0)(1,0,0)(0,1,0)(1,1,1) d. a〜c を遠い座標で"
@@ -126,7 +126,7 @@ cases:
     status: active
     priority: normal
     target: "src/renderer/volume/base-surface.ts の水平面"
-    design_ref: "detailed-design.md §11.3.2、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.2、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/base-surface.test.ts
     implemented: true
     input: "頂点の高さ 1.2・0.7・3.0 で a. 最も低い頂点 b. 数値 5.25"
@@ -139,7 +139,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/base-surface.ts の高さの上限、src/renderer/volume/volume-accumulator.ts"
-    design_ref: "detailed-design.md §11.3.3、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.3、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
     implemented: true
     input: "ポリゴン [0,10]²・格子 0.5 m で、頂点から 0.3 m より離れた別々の格子に z = 3.9・4.0・4.5 の点。頂点の円(ポリゴンの外の側)に z = 0・1・2 を 1 点ずつと z = 5 を 22 点・z = 9 を 30 点。条件 a. ceiling null・底面は数値の水平面 0 b. {ref: 'site', z: 4} c. 数値の水平面 1 と {ref: 'base', height: 3}"
@@ -204,7 +204,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-accumulator.ts の確定"
-    design_ref: "detailed-design.md §11.3.4、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.4、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
     implemented: true
     input: "数値の水平面 0 で、格子 A に z = 1〜20 の 20 点、格子 B に z = 3 の 1 点、格子 C に z = 1〜21 の 21 点を順不同で渡す"
@@ -217,7 +217,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-grid.ts の補い"
-    design_ref: "detailed-design.md §11.3.5、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.5、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-grid.test.ts
     implemented: true
     input: "重みがすべて正の格子で上面が a. 1 行 4 列 [5, 空, 空, 9] b. 1 行 5 列 [5, 空, 空, 空, 9] c. 3 × 3 で中央だけ空、周り 1〜8 d. 2 行 2 列 [[5, 空], [重み 0, 9]] e. すべて空"
@@ -230,7 +230,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-grid.ts の体積と高さ"
-    design_ref: "detailed-design.md §11.3.5、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.3.5、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-grid.test.ts
     implemented: true
     input: "a. 正方形 [0,1]²・格子 0.5・底面 z = 0.2 x で、上面 1.05・1.15・0.05・−0.85(左下・右下・左上・右上) b. 三角形 (0,0)(1,0)(0,1)・格子 1 m・底面 z = 0.3 x + 0.6 y で上面 1.3 c. 正方形 [0,2]²・格子 1 m・底面 z = −2x − 2y で、左下・右下・左上の上面 −1・−3・−3、右上は点なし"
@@ -347,7 +347,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の補いの形)"
-    design_ref: "detailed-design.md §11.13、detailed-design.md §11.3.5、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.3.5、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
     implemented: true
     input: "UT-922 の箱の上面から円板の領域の点を抜いた形を、同じ条件で求める"
@@ -360,7 +360,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の上限の形)"
-    design_ref: "detailed-design.md §11.13、detailed-design.md §11.3.3、requirements.md §3.7"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.3.3、requirements.md §3.10"
     spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
     implemented: true
     input: "UT-922 の箱の上に、上限より高い位置の板を置いた形を、高さの上限 a. {ref: 'base', height: 板の高さより低く箱の上面より高い値} b. 同じ高さの {ref: 'site', z} で求める"
