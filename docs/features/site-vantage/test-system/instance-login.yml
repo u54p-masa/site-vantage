@@ -124,7 +124,7 @@ cases:
 
   - id: ST-13
     category: acceptance
-    title: 承認画面での拒否は、応答で区別できれば拒否として、できなければ期限切れとして知らされる
+    title: 拒否の応答は、区別できれば拒否として、できなければ期限切れとして知らされる(偽応答で確かめる範囲。§2.5.1)
     origin: agent
     status: active
     priority: normal

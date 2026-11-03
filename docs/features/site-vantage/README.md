@@ -1,13 +1,13 @@
 ---
-feature: <feature-slug>
-title: <機能名>
-target: <対象アプリ/モジュール>
-status: 計画中
+feature: site-vantage
+title: SiteVantage
+target: site-vantage/
+status: 開発中
 ---
 
-# <機能名>
+# SiteVantage
 
-この機能の概要(1〜3 行)。
+IVION の点群・パノラマ・POI(将来は 3DGS)をデータソースにして、ローカル PC で分析するデスクトップツール(Electron + Angular 22)。今の範囲は、選んだインスタンスの選んだサイトの点群表示まで。
 
 ## 1. ドキュメント
 

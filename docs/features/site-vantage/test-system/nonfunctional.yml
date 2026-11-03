@@ -1,5 +1,4 @@
-# 性能とセキュリティ。環境・偽 IVION・データ・目印の定義は test-system.md §2。
-# 「用意 A」は site-view.yml の冒頭と同じ。
+# 性能とセキュリティ。環境・偽 IVION・データ・目印・試験の口の定義は test-system.md §2。
 
 cases:
   # ── 性能(category: performance)──
@@ -10,12 +9,12 @@ cases:
     status: active
     priority: high
     req_ref: "AC-31, requirements.md §4.1 最初の表示, requirements.md §4.1 測定の条件"
-    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない。§2.1)。kke の RVCテスト２、点の上限 800 万点(既定)。トークンを入れた開発のビルドで起こす。回線の種類と速さ、`UNMASKED_RENDERER_WEBGL` の値を記録する。"
+    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない)。kke の RVCテスト２、点の上限 800 万点(既定)。トークンを入れた開発のビルドで起こす。回線・画面・キャッシュ・反復は §2.8 に従う。"
     steps:
-      - "アプリを起こし直して kke を選び、サイトの一覧が出た状態から RVCテスト２を押す。"
-      - "押した時刻から、3D 表示に最初の点の画素が現れるフレームの時刻までを計る。"
-      - "3 回繰り返す。"
-    target: "3 回すべて 30 秒以内。3 回の値と回線と GPU を `measured` に残す。"
+      - "§2.8 の新しい起動で kke を選び、サイトの一覧が出たらトレースを始めて、RVCテスト２を押す。"
+      - "押した入力の時刻から、トレースの画面の記録に最初の点の画素が現れる時刻までを読む。"
+      - "§2.8 の回数だけ繰り返す。"
+    target: "5 回すべて 30 秒以内。5 回の値、回線の実測、`UNMASKED_RENDERER_WEBGL` を `measured` に残す。"
     cleanup: "作業フォルダの削除を利用者に依頼する。"
 
   - id: ST-P2
@@ -25,12 +24,13 @@ cases:
     status: active
     priority: high
     req_ref: "AC-31, requirements.md §4.1 視点の操作, requirements.md §4.1 測定の条件"
-    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない。§2.1)。ST-P1 と同じ条件で開き、読み込み中が消えるまで待つ。ウィンドウは 1600 × 1000 にする。フレームの時刻は `requestAnimationFrame` の記録で読む。"
+    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない)。ST-P1 と同じ条件で RVCテスト２を開き、読み込み中が消えるまで待つ。§2.8 に従う。"
     steps:
-      - "左ドラッグの見回しを 10 秒続け、平均のフレームレートを求める。"
-      - "W を押して移動を 10 秒続け、同じく求める。"
-      - "全体を表示の視点と屋内の視点のそれぞれで行う。"
-    target: "どの回も 10 秒間の平均が 30 fps 以上。値と回線と GPU を `measured` に残す。"
+      - "全体を表示の視点で、16 ms おきの入力で左ドラッグの見回しを 10 秒続け、その間のトレースを取る。"
+      - "同じ視点で W の移動を 10 秒続け、トレースを取る。"
+      - "屋内の視点で同じ 2 つを行う。"
+      - "4 つを §2.8 の回数だけ繰り返し、§2.8 の描画フレームの数から各回の平均を求める。"
+    target: "どの回も 10 秒間の平均が 30 fps 以上。各回の値と表示点数、回線の実測、GPU を `measured` に残す。"
     cleanup: "作業フォルダの削除を利用者に依頼する。"
 
   - id: ST-P3
@@ -40,75 +40,80 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-31, requirements.md §4.1 応答"
-    precondition: "環境 W(GPU 必須。§2.1)。ST-P1 と同じ条件。読み込み中の項が出ている間に計る。"
+    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない)。ST-P1 と同じ条件。§2.8 に従う。`memoryBudget()` を 1 秒ごとに読む。"
     steps:
-      - "RVCテスト２を押した直後から 30 秒、見回しを続けて、フレームの間隔の最大を求める。"
-      - "同じ読み込みの間に、データセットの切り替えとテーマの切り替えをそれぞれ 5 回押し、押してから画面に反映するまでの時間を計る。"
-    target: "フレームの間隔の最大が 500 ms 以下。操作の反映が各回 500 ms 以下。値を `measured` に残す。"
+      - "RVCテスト２を押した直後から 30 秒、見回しを続けてトレースを取る。"
+      - "同じ読み込みの間に、データセットの切り替えとテーマの切り替えをそれぞれ 5 回押し、入力から画面に反映するフレームまでをトレースで読む。"
+      - "`memoryBudget()` の時系列で、測定の区間に読み込みと解凍が進んでいたことを確かめる。"
+      - "§2.8 の回数だけ繰り返す。"
+    target: "測定の区間の 5 秒ごとに `completedRequests` と `decompressedCount` が増える(増えない回は無効で測り直す)。その上で描画フレームの間隔の最大が 500 ms 以下、操作の反映が各回 500 ms 以下。値を `measured` に残す。"
     cleanup: "作業フォルダの削除を利用者に依頼する。"
 
   - id: ST-P4
     category: performance
-    title: 点の上限を最大にしても保持する点データの上限を超えず、古いものを解放して読み込みを控える
+    title: 点の上限を最大にしても保持する点データが 4 GiB を超えず、古いものから解放する
     origin: agent
     status: active
     priority: normal
     req_ref: "REQ-11, AC-32, requirements.md §4.1 メモリの上限, requirements.md §4.1 メモリの上限に達したとき"
-    precondition: "環境 F(描画が遅く保持の上限へ届かないときは、同じ偽 IVION を環境 W で動かす)。用意 A。S-L を持つ。空き RAM 16 GiB 以上。点の上限を 1 億点にする。計測は `app.getAppMetrics()` の全プロセスの作業セットの合計とする。"
+    precondition: "環境 F(描画が遅く保持の上限へ届かないときは、同じ偽 IVION を環境 W で動かす)。用意 A。S-L を持つ。空き RAM 16 GiB 以上。点の上限を 1 億点にする。`memoryBudget()` を 1 秒ごとに読む。"
     steps:
-      - "S-L を開く前の合計を基準 M0 とする。"
-      - "S-L を開き、未読の範囲へ視点を動かし続け、記録が増えなくなるまで最大 30 分続ける。5 秒ごとに合計を読む。"
-      - "記録が増えなくなった時点の視点を保って 1 分待つ。"
+      - "S-L を開く前に `app.getAppMetrics()` の全プロセスの作業セットの合計を読み、基準 M0 とする。"
+      - "S-L を開き、未読の範囲へ視点を動かし続け、`retainedBytes` が 3.5 GiB 以上の間に `evictedNodes` が増えるまで最大 30 分続ける。5 秒ごとに合計を読む。"
       - "最初の視点へ戻り、記録を読む。"
-    target: "合計の最大が M0 + 5 GiB 以下。上限に達した後は新しいノードの要求が増えない(控える)。最初の視点へ戻ると、最初に読んだノードの要求が再び記録される(解放された)。M0 と最大を `measured` に残す。"
+    target: "`retainedBytes` の最大が 4 GiB 以下。`evictedNodes` が増えた時点の後も `retainedBytes` が 4 GiB 以下のまま読み込みが続く。最初の視点へ戻ると最初に読んだノードの要求が再び記録される(解放の裏付け)。作業セットの合計の最大が M0 + 5 GiB 以下。`retainedBytes` が 3.5 GiB に届かないときは blocked。値を `measured` に残す。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"
 
   - id: ST-P5
     category: performance
-    title: 読み込み途中のデータの上限を超えない
+    title: 読み込み途中のデータが 1 GiB を超えず、超える読み込みが控えられる
     origin: agent
     status: active
     priority: normal
-    req_ref: "AC-32, requirements.md §4.1 メモリの上限"
-    precondition: "環境 F。用意 A。各ノードの圧縮の大きさを 60 MiB・解凍後を 240 MiB にしたサイトを S-L の形で作る。ノードの応答に 5 秒の遅延を付ける。点の上限を 1 億点にする。"
+    req_ref: "AC-32, requirements.md §4.1 メモリの上限, requirements.md §4.1 メモリの上限に達したとき"
+    precondition: "環境 F。用意 A。各ノードの圧縮の大きさを 60 MiB・解凍後を 240 MiB にしたサイトを S-L の形で作る。ノードの応答に 5 秒の遅延を付ける。点の上限を 1 億点にする。`memoryBudget()` を 1 秒ごとに読む。"
     steps:
       - "サイトを開き、未読の範囲へ視点を動かしながら 5 分読み続ける。"
-      - "記録から、未完了の要求の圧縮の大きさ + 解凍後の大きさの合計の時間変化を求める。"
-    target: "合計の最大が 1 GiB 以下で、読み込みは止まらずに続く(要求の完了が増え続ける)。最大を `measured` に残す。"
+      - "`inFlightBytes`・`mainQueuedBytes` と、記録の未完了の要求の数の時系列を突き合わせる。"
+    target: "`inFlightBytes` の最大が 1 GiB 以下で、0.7 GiB 以上に達する(届かないときは blocked)。`mainQueuedBytes` も 1 GiB 以下。`inFlightBytes` が高い間、記録の同時の要求が予算で抑えられ(32 本未満)、`deferredRequests` が増える。`completedRequests` は増え続ける。最大を `measured` に残す。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"
 
   # ── セキュリティ(category: security)──
   - id: ST-S1
     category: security
-    title: レンダラのメモリ・通信・プロセス間の応答にトークンと署名付き URL が現れない
+    title: レンダラのメモリ・通信・プロセス間の口にトークンと署名付き URL が現れない
     origin: agent
     status: active
     priority: high
     req_ref: "AC-33, requirements.md §4.2 トークン"
-    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。メインの `webContents.send` を包んで `auth:changed` を控える。CDP の Network を有効にする。"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。CDP の Network を有効にする。照合の値は偽 IVION が発行した全トークンと全署名付き URL の完全な値とする。"
     steps:
-      - "ログイン(承認)→ サイトの一覧 → S-A を開く → 点を読む → 更新 → ログアウト、の順に操作する。"
-      - "点を読んだ時点とログアウトの後に CDP でヒープのスナップショットを取り、`window.siteVantage` の読み取りの関数(`settings:get`・`instances:list`・`sites:list`)を呼んで戻り値を控える。"
-      - "控えた戻り値と `auth:changed`・スナップショット・DOM・`localStorage`・`sessionStorage`・CDP の通信の記録を、目印と `http` で検索する。"
+      - "ログイン(承認)→ サイトの一覧 → S-A を開く → 点を読む → 更新 → 署名付き URL の取り直し → ログアウト、の順に操作する。"
+      - "点を読んだ時点とログアウトの後に CDP でヒープのスナップショットを取る。"
+      - "`ipcLog()` の全チャネルの引数と応答・スナップショット・DOM・`localStorage`・`sessionStorage`・CDP の通信の記録を、照合の値・目印で検索する。"
     expected:
-      - "どこにも目印(§2.3)が無い。"
+      - "`ipcLog()` に機能設計 §1.3 の全チャネルが 1 回以上ある。"
+      - "どこにも照合の値と目印が無い。"
       - "レンダラの通信は `app://site-vantage/` と `blob:`・`data:` だけである。"
-      - "控えた戻り値と `auth:changed` に現れる URL は、利用者が入力したインスタンスの URL だけである。"
+      - "`ipcLog()` に現れる URL は、利用者が入力したインスタンスの URL だけである。"
+      - "結果には検索の件数だけを残し、値を残さない。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"
 
   - id: ST-S2
     category: security
-    title: 実 IVION でレンダラとログにトークンと署名付き URL の形が現れない
+    title: 実 IVION でレンダラとログに、実際に発行されたトークンと署名付き URL が現れない
     origin: agent
     status: active
     priority: normal
     req_ref: "AC-33, AC-35, requirements.md §4.2 トークン, requirements.md §4.2 ログ"
-    precondition: "環境 K。作業フォルダを作り、トークンを入れる。ST-S1 と同じ控えを入れる。"
+    precondition: "環境 K。作業フォルダを作り、アクセストークンを入れる(§2.5)。CDP の Network を有効にする。標準出力・標準エラーと開発者ツールのコンソールを控える。"
     steps:
       - "RVCテスト２を開き、点を読み、視点を動かす。"
-      - "ST-S1 と同じ所と、標準出力・標準エラー・`userData` の全ファイル・開発者ツールのコンソールを、入れたトークンの値と、署名の形(`Signature=`・`X-Amz-`・`Expires=`・`Key-Pair-Id=`・`Authorization`)で検索する。"
+      - "`ipcLog()` の全チャネルの引数と応答・ヒープのスナップショット・DOM・ストレージ・CDP の通信の記録・控えたログ・`userData` の全ファイルを、それぞれ `secretProbe()` に渡す。"
     expected:
-      - "どれも見つからない。検索の結果は件数だけを結果に残し、値を残さない。"
+      - "`secretProbe()` の発行の件数で、署名付き URL が 1 件以上発行されている(0 件なら blocked)。"
+      - "どの入力でも、アクセストークンと署名付き URL(全体とクエリ)の一致が 0 件である。"
+      - "結果には件数だけを残し、値を残さない。"
     cleanup: "作業フォルダを消す。"
 
   - id: ST-S3
@@ -148,7 +153,7 @@ cases:
 
   - id: ST-S5
     category: security
-    title: アプリがパスワードを受け取らず、保存しない
+    title: アプリがパスワードを受け取らず、送らず、保存しない
     origin: agent
     status: active
     priority: normal
@@ -157,11 +162,13 @@ cases:
     steps:
       - "ST-38 の各状態で、`input[type=password]` と、`password` を含む `name`・`autocomplete`・ラベルを数える。"
       - "`window.siteVantage` の関数の名前を列挙する。"
-      - "ログインから S-A を開くまでの記録の本文を `password` で検索する。"
+      - "ログインから S-A を開くまで操作し、偽 IVION の受信本文(§2.3)のキーと値を `password`・`passwd`・`pwd` で検索する。パスワードの入力を試すための文字列 `STPASSWORD` を、インスタンスの追加の表示名以外の全入力欄へ入れてから同じ検索に足す。"
+      - "`ipcLog()` と `userData` の全ファイルを同じ語で検索する。"
     expected:
-      - "どの状態でも 0 件である。"
+      - "どの状態でもパスワードの入力欄が 0 件である。"
       - "パスワードを取る関数が無い。"
-      - "記録の本文にパスワードが無く、パスワードのログインの口(`/api/auth/generate_tokens` など)への要求が無い。"
+      - "受信本文に該当が無く、パスワードのログインの口(`/api/auth/generate_tokens` など)への要求が無い。"
+      - "`ipcLog()` と `userData` に該当が無い。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"
 
   - id: ST-S6
@@ -186,21 +193,23 @@ cases:
 
   - id: ST-S7
     category: security
-    title: 登録したインスタンスと、それが返した署名付き URL の先にだけ通信する
+    title: 未登録の通信先と、不正・http・私設・ループバックの署名付き URL の先へ通信しない
     origin: agent
     status: active
     priority: high
     req_ref: "AC-37, requirements.md §4.2 通信先, requirements.md §4.2 プロセス間の口"
-    precondition: "環境 F。作業フォルダを作り、偽 IVION を A と Z(接続先に追加しない)の 2 本起こす。A にトークンを入れて選ぶ。A は S-A を持つ。"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を A と Z(接続先に追加しない)の 2 本起こす。A にトークンを入れて選ぶ。A は S-A を持つ。Electron に `--host-resolver-rules=MAP private.example.test 10.0.0.1` を付ける。"
     steps:
       - "レンダラから Z へ `fetch`・`XMLHttpRequest`・`WebSocket`・`<img>` を試し、`blocked()` を読む。"
-      - "A の `GET /api/sites` を Z へのリダイレクトにする。"
-      - "A の署名付き URL の応答を、Z のオリジンの URL、`http://169.254.169.254/` の URL にして S-A を開く。"
-      - "A のデータのファイルの応答を Z へのリダイレクトにして S-A を開く。"
+      - "A の `GET /api/sites` を Z へのリダイレクトにする。A のデータのファイルの応答を Z へのリダイレクトにして S-A を開く。"
+      - "S-A の署名付き URL の応答を、回ごとに次へ替えて開く: Z のオリジン(ループバック)、`not a url`、`http://cdn.example.invalid/`、`https://10.0.0.1/`、`https://192.168.0.1/`、`https://169.254.169.254/`、`https://[::1]/`、`https://localhost/`、`https://private.example.test/`。"
+      - "S-A の署名付き URL の応答を A と同じオリジンの URL に戻して開く。"
+      - "`allowlist()` を読む。"
     expected:
-      - "Z の記録が 0 件である。4 つの試行がどれも届かず、`blocked()` が増える。"
+      - "レンダラの 4 つの試行がどれも Z へ届かず、`blocked()` が増える。"
       - "リダイレクトの先へ要求が出ず、一覧やデータセットの失敗として知らされる。"
-      - "署名付き URL が拒まれたデータセットは失敗として知らされ、そのオリジンへの要求が出ない。"
+      - "替えた 9 つの回はどれも、データセットの行に失敗の印が出て、`allowlist()` にそのオリジンが無く、Z の記録が 0 件である。"
+      - "A と同じオリジンの回は点が描かれる。"
       - "`window.siteVantage` に URL を引数に取る関数が無い。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"
 
@@ -222,21 +231,21 @@ cases:
 
   - id: ST-S9
     category: security
-    title: レンダラから呼べる操作が必要なものだけに絞られ、不正な値が拒まれる
+    title: レンダラから呼べる操作が絞られ、呼出元と入力の境界を越える要求が拒まれる
     origin: agent
     status: active
     priority: normal
     req_ref: "requirements.md §4.2 プロセス間の口"
-    precondition: "環境 F。用意 A。S-A を持つ。S-A を開く。"
+    precondition: "環境 F。偽 IVION を A・B の 2 本起こし、両方にトークンを入れる。A を選び、S-A を開く。B のサイト ID とデータセット ID を試験側で控える。"
     steps:
       - "`window.siteVantage` の関数を列挙して機能設計 §1.3 の表と比べる。"
-      - "次を呼ぶ: `site:open` に一覧に無い ID。`dataset:open` に古い取り回し番号。`cloud:read-node` に `size` 65 MiB、`expectedBytes` 257 MiB、負の `offset`、文字列の `size`。`settings:update` に範囲外の点の上限と `instances`。`instances:remove` に一覧に無い ID。`instances:add` に 2,049 字の URL。"
-      - "試験の script でアプリの画面に `iframe` を足して呼び出しを試す。"
+      - "§2.9 の表の行を上から順に試し、それぞれの戻りを読む。"
+      - "各行の後に `settings:get`・`instances:list` を読み、記録の増分を読む。"
     expected:
-      - "公開された関数が表の操作だけである。"
-      - "不正な値はすべて拒まれるか取り消し済みで返り、設定・一覧が変わらず、記録に要求が増えない。アプリは落ちない。"
-      - "`iframe` は読み込まれないか、呼び出しが拒まれる。"
-    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+      - "公開された関数が機能設計 §1.3 の表の操作だけである。"
+      - "§2.9 の各行が、その行の期待どおりに返る。"
+      - "拒まれた行では設定・一覧が変わらず、記録に要求が増えず、アプリが落ちない。"
+    cleanup: "試験で開いたウィンドウを閉じ、偽 IVION を止め、作業フォルダを消す。"
 
   - id: ST-S10
     category: security
@@ -256,3 +265,21 @@ cases:
       - "説明の URL も `window.open` の URL も控えに無い。"
       - "`window.siteVantage` に開く先の URL を渡す関数が無い。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S11
+    category: security
+    title: インスタンスが返した正当な署名付き URL の別オリジンへは通信できる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-37, requirements.md §4.2 通信先"
+    precondition: "環境 K。作業フォルダを作り、アクセストークンを入れる(§2.5)。"
+    steps:
+      - "RVCテスト２を開き、点が描かれるまで待つ。"
+      - "`allowlist()` を読む。"
+      - "サイトを閉じて、もう一度 `allowlist()` を読む。"
+    expected:
+      - "開いている間の `allowlist()` が、kke のオリジンと署名付き URL のオリジンだけである。kke と別のオリジンがあり、そこから読めて点が描かれる。"
+      - "別のオリジンが無い(kke と同じオリジンを返す)ときは、この項を blocked として別オリジンの許可を合格にしない。"
+      - "閉じた後は署名付き URL のオリジンが消える。"
+    cleanup: "作業フォルダを消す。"
