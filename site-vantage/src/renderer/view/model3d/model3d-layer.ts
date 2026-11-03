@@ -23,7 +23,6 @@ import {
 import type { BufferAttribute, InterleavedBufferAttribute, Material, Object3D, Scene, Texture } from 'three';
 import type { Box3 as SiteBox } from '../../../shared/node-box.ts';
 import type { ViewEngine } from '../view-engine.ts';
-import { releaseIfcModel } from './ifc-loader.ts';
 import type { ResolvedLoadCorrections } from './load-corrections.ts';
 import { normalizeOriginCorrection, type OriginCorrection } from './origin-correction.ts';
 
@@ -478,7 +477,7 @@ export class Model3dLayer {
     return [...this.#entries.keys()];
   }
 
-  /** モデルを外して、ジオメトリ・材質・テクスチャと補助の表示を解放し、IFC は CloseModel する。 */
+  /** モデルを外して、ジオメトリ・材質・テクスチャと補助の表示を解放する(IFC のモデルは読み込みの直後に閉じてある)。 */
   remove(id: string): void {
     if (!this.#entries.has(id)) return;
     this.#detach(id);
@@ -699,7 +698,6 @@ export class Model3dLayer {
     this.#entries.delete(id);
     entry.outer.removeFromParent();
     entry.helpers.removeFromParent();
-    releaseIfcModel(entry.content);
     disposeThreeResources(entry.outer);
     disposeThreeResources(entry.helpers);
     entry.originalOpacity.clear();

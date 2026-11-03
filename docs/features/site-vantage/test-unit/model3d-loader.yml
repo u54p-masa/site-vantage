@@ -147,16 +147,16 @@ cases:
 
   - id: UT-1441
     type: blackbox
-    title: "web-ifc は app:// の wasm の場所と単一スレッドで初期化する"
+    title: "web-ifc は app:// の wasm の場所と単一スレッドで初期化し、変換の直後に CloseModel する"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/model3d/ifc-loader.ts"
-    design_ref: "detailed-design.md §14.5.3"
+    design_ref: "detailed-design.md §14.5.1、§14.5.3"
     spec_file: site-vantage/test/renderer/view/model3d/ifc-loader.test.ts
     implemented: true
-    input: "偽の IfcAPI で IFC を 2 回読み、モデルを解放する"
-    expected: "SetWasmPath('app://site-vantage/wasm/web-ifc/', true) と Init(undefined, true) が 1 回ずつで、解放で CloseModel が呼ばれる"
+    input: "偽の IfcAPI で IFC を 2 回読む"
+    expected: "1. SetWasmPath('app://site-vantage/wasm/web-ifc/', true) と Init(undefined, true) が 1 回ずつ。2. 読み込みごとに、変換(メッシュの流し)の後で OpenModel が返した ID の CloseModel が 1 回呼ばれる。3. 返したオブジェクトは閉じた後もメッシュを持つ"
 
   - id: UT-1442
     type: blackbox
@@ -186,7 +186,7 @@ cases:
 
   - id: UT-1444
     type: blackbox
-    title: "解放はジオメトリ・材質・テクスチャと補助の表示を捨て、IFC は CloseModel を呼ぶ"
+    title: "解放はジオメトリ・材質・テクスチャと補助の表示を捨て、IFC のモデルを閉じ直さない"
     origin: agent
     status: active
     priority: high
@@ -195,7 +195,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "テクスチャ付きのメッシュ 2 つのモデルと IFC のモデルを足して選択の枠を出し、dispose を見張って 1 つずつ外す。最後に層を捨てる"
-    expected: "外したモデルのすべての geometry・material・texture の dispose が 1 回ずつ呼ばれ、補助の表示も捨てられる。IFC は CloseModel が呼ばれる。層を捨てると scene に sv-model3d が無い"
+    expected: "外したモデルのすべての geometry・material・texture の dispose が 1 回ずつ呼ばれ、補助の表示も捨てられる。IFC のモデルは geometry の dispose が 1 回ずつ呼ばれ、CloseModel は読み込みのときの 1 回のまま増えない。層を捨てると scene に sv-model3d が無い"
 
   - id: UT-1445
     type: blackbox

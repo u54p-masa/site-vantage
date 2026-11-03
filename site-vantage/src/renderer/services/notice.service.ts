@@ -16,11 +16,18 @@ export interface Notice {
 export const APP_TARGET_PREFIX = 'app:';
 /** 利用者へ知らせない種別(機能設計 §2.10)。 */
 const SILENT_KINDS: readonly string[] = ['aborted', 'busy'];
+/** 帯に「再試行」を出す保存先の失敗の種別(機能設計 §13.24)。 */
+const RETRY_KINDS: readonly string[] = ['network', 'rateLimited'];
+
+/** 帯のボタン(詳細設計 §14.9.4)。retry は失敗した操作のやり直し、login は保存先の認証(認証の後に待っていた操作が続く)。 */
+export type NoticeAction = 'retry' | 'login';
 
 export class NoticeService {
   readonly notices = signal<readonly Notice[]>([]);
   /** 上端の帯に出す知らせ。 */
   readonly appNotices = computed(() => this.notices().filter((n) => n.target.startsWith(APP_TARGET_PREFIX)));
+  /** 対象ごとのやり直しの関数(保存先の失敗の知らせに添える。詳細設計 §14.9.4)。 */
+  readonly #retries = new Map<string, () => void>();
 
   /** 知らせる。count を渡さなければ同じ組の件数を 1 足す。同じ対象の別の種別は置き換えない。params は渡したときだけ置き換える。 */
   report(target: string, kind: string, count?: number, params?: NoticeParams): void {
@@ -35,20 +42,42 @@ export class NoticeService {
     });
   }
 
-  /** 保存先の失敗を知らせる(詳細設計 §14.4.3)。対象は app:model3d-* で IVION の知らせとまとめない。aborted は知らせない。 */
-  reportStorage(target: string, error: ResultError): void {
+  /**
+   * 保存先の失敗を知らせる(詳細設計 §14.4.3)。対象は app:model3d-* で IVION の知らせとまとめない。aborted は知らせない。
+   * retry は同じ操作を同じ引数でもう一度呼ぶ関数で、対象ごとに 1 つ持つ(次の知らせで置き換える。詳細設計 §14.9.4)。
+   */
+  reportStorage(target: string, error: ResultError, retry?: () => void): void {
     if (!target.startsWith(MODEL3D_TARGET_PREFIX)) throw new Error('保存先の知らせの対象は app:model3d- で始める');
+    if (SILENT_KINDS.includes(error.kind)) return;
+    if (retry === undefined) this.#retries.delete(target);
+    else this.#retries.set(target, retry);
     const params = storageErrorParams(error);
     this.report(target, error.kind, undefined, params ?? undefined);
   }
 
+  /** 帯のボタン。再認証で再開できる失敗は login、通信できない・回数の制限はやり直しの関数があるときだけ retry。 */
+  action(n: Pick<Notice, 'target' | 'kind'>): NoticeAction | null {
+    if (!n.target.startsWith(MODEL3D_TARGET_PREFIX)) return null;
+    if (n.kind === 'reauthResumable') return 'login';
+    return RETRY_KINDS.includes(n.kind) && this.#retries.has(n.target) ? 'retry' : null;
+  }
+
+  /** 知らせとやり直しの関数を消してから、関数を 1 回呼ぶ。 */
+  retry(target: string): void {
+    const fn = this.#retries.get(target);
+    this.clear(target);
+    fn?.();
+  }
+
   /** 対象の知らせを消す。 */
   clear(target: string): void {
+    this.#retries.delete(target);
     this.notices.update((list) => (list.some((n) => n.target === target) ? list.filter((n) => n.target !== target) : list));
   }
 
   /** 接頭辞で消す(サイトを閉じたとき)。 */
   clearPrefix(prefix: string): void {
+    for (const target of [...this.#retries.keys()]) if (target.startsWith(prefix)) this.#retries.delete(target);
     this.notices.update((list) => list.filter((n) => !n.target.startsWith(prefix)));
   }
 

@@ -10,7 +10,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { CadDaeNoSceneError } from './file-validation.ts';
 import { modelExtensionOf, occtFormatOfExtension } from './file-types.ts';
-import { IfcLoader, releaseIfcModel } from './ifc-loader.ts';
+import { IfcLoader } from './ifc-loader.ts';
 import { disposeThreeResources } from './model3d-layer.ts';
 import { ModelLoadAbortedError, OcctLoader } from './occt-loader.ts';
 import { buildOcctGroup } from './occt-result-json.ts';
@@ -129,9 +129,8 @@ export class ModelLoader {
   }
 }
 
-/** 読み込みの途中で要らなくなったオブジェクトを捨てる(ジオメトリ・材質・テクスチャと、IFC は開いたモデル)。 */
+/** 読み込みの途中で要らなくなったオブジェクトを捨てる(ジオメトリ・材質・テクスチャ。IFC のモデルは読み込みの直後に閉じてある)。 */
 export function discardModelObject(root: Object3D): void {
-  releaseIfcModel(root);
   disposeThreeResources(root);
 }
 

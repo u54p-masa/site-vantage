@@ -129,8 +129,11 @@ export class Model3dSceneService {
   /** 移動量(mm。既定 10)と回転量(°。既定 15)。 */
   readonly moveStepMm = signal(10);
   readonly rotateStepDeg = signal(15);
-  /** 同時変形の参照の行(機能設計 §13.10.2)。 */
+  /** 同時変形の参照アイテムの行(機能設計 §13.10.2)。書くのは setReference と維持の規則だけ(詳細設計 §14.8.7)。 */
   readonly simultaneousRef = signal<string | null>(null);
+  /** ロックを外した順の番号(行 ID → 番号。ロックを外している行だけを持つ)と、付番の数。 */
+  readonly #unlockSeq = new Map<string, number>();
+  #unlockCounter = 0;
   /** 処理中の対象の行(Model3dBusyService の写し。ギズモを出さない)。 */
   readonly busyTargets = signal<ReadonlySet<string>>(new Set());
   /** 開いているサイトの未保存(競合の下書きを除く)。 */
@@ -158,17 +161,40 @@ export class Model3dSceneService {
     const ids = new Set(rows.map((r) => r.id));
     if (this.selectedId() !== null && !ids.has(this.selectedId()!)) this.selectedId.set(null);
     if ([...this.checked()].some((id) => !ids.has(id))) this.checked.set(new Set([...this.checked()].filter((id) => ids.has(id))));
-    if (this.simultaneousRef() !== null && !ids.has(this.simultaneousRef()!)) this.simultaneousRef.set(null);
+    this.#syncReference();
   }
 
   /** 行を足す(同じ ID は置き換える)。 */
   upsertRow(row: SceneRow): void {
     const rows = this.rows();
     this.rows.set(rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]);
+    this.#syncReference();
   }
 
   patchRow(id: string, patch: Partial<Omit<SceneRow, 'id'>>): void {
     this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    this.#syncReference();
+  }
+
+  /** 参照アイテムを選び直す(一覧の行の印)。ロックを外した行だけを受け、同じ行を押しても外さない(MM model3d-cad 機能設計 §2.11.4)。 */
+  setReference(id: string): void {
+    if (this.#unlockSeq.has(id)) this.simultaneousRef.set(id);
+  }
+
+  /**
+   * 参照アイテムの維持の規則(MM の規則 1〜3。詳細設計 §14.8.7)。行の状態を書き換える口の最後に呼ぶ。
+   * 新しくロックを外した行に番号を付け、ロックした・消えた行の番号を捨てる。集合が空なら null、今の参照が集合に無ければ最も古い 1 件。
+   */
+  #syncReference(): void {
+    const unlocked = this.rows().filter((r) => !r.locked).map((r) => r.id);
+    const live = new Set(unlocked);
+    for (const id of [...this.#unlockSeq.keys()]) if (!live.has(id)) this.#unlockSeq.delete(id);
+    for (const id of unlocked) if (!this.#unlockSeq.has(id)) this.#unlockSeq.set(id, ++this.#unlockCounter);
+    const current = this.simultaneousRef();
+    if (current !== null && live.has(current)) return;
+    let oldest: string | null = null;
+    for (const [id, seq] of this.#unlockSeq) if (oldest === null || seq < this.#unlockSeq.get(oldest)!) oldest = id;
+    if (oldest !== current) this.simultaneousRef.set(oldest);
   }
 
   removeRows(ids: readonly string[]): void {
@@ -270,6 +296,7 @@ export class Model3dSceneService {
     this.rows.set([]);
     this.selectedId.set(null);
     this.checked.set(new Set());
+    this.#unlockSeq.clear();
     this.simultaneousRef.set(null);
     this.mode.set('move');
   }

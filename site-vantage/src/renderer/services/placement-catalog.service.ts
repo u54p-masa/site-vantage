@@ -330,7 +330,7 @@ export class PlacementCatalogService<T = unknown> {
     if (request.icon?.type === 'bytes') prepare.push({ type: 'file', area: { kind: 'placements', handle: site.handle }, role: 'icon', name: ICON_NAME, bytes: request.icon.bytes });
     if (request.icon?.type === 'copy') prepare.push({ type: 'copy', from: request.icon.from, role: 'icon', name: ICON_NAME });
     const content: PlacementInput = { ...request.content, attributes: withAttributes(request.content.attributes, { [FILE_NAME_ATTRIBUTE]: fileName }) };
-    const result = await this.#deps.storage.run<PlacementPutResult>('place', { prepare, publish: (opId) => this.#deps.storage.api.placementPut(site.handle, null, content, null, opId) }, { notify: NOTICE_PLACE });
+    const result = await this.#deps.storage.run<PlacementPutResult>('place', { prepare, publish: (opId) => this.#deps.storage.api.placementPut(site.handle, null, content, null, opId) }, { notify: NOTICE_PLACE, retry: () => void this.place(request) });
     if (!result.ok || this.#site !== site) return result.ok ? err('aborted') : result;
     const row = rowFromRecord({ id: result.value.id, version: result.value.version, writable: true, content: syntheticRecord(result.value.id, site.siteId, content) });
     this.#deps.scene.setRows([...this.#deps.scene.rows().filter((r) => r.id !== row.id), { ...row, visible: true }].sort(compareRows));
@@ -531,7 +531,7 @@ export class PlacementCatalogService<T = unknown> {
         this.#deps.scene.removeRows([id]);
         this.#deps.notices.report(NOTICE_CANCEL, 'cancelRemoved');
       } else {
-        this.#deps.notices.reportStorage(NOTICE_CANCEL, read.error);
+        this.#deps.notices.reportStorage(NOTICE_CANCEL, read.error, () => void this.cancel(id));
       }
       return err(read.error.kind);
     }
@@ -586,7 +586,7 @@ export class PlacementCatalogService<T = unknown> {
       lease.release();
     }
     if (!result.ok) {
-      this.#deps.notices.reportStorage(NOTICE_CONFLICT, result.error);
+      this.#deps.notices.reportStorage(NOTICE_CONFLICT, result.error, () => void this.saveConflictCopy(id));
       return result;
     }
     if (this.#site !== site) return result;
@@ -620,7 +620,7 @@ export class PlacementCatalogService<T = unknown> {
       this.#deps.scene.removeRows([id]);
       return ok(undefined);
     }
-    this.#deps.notices.reportStorage(NOTICE_CONFLICT, read.error);
+    this.#deps.notices.reportStorage(NOTICE_CONFLICT, read.error, () => void this.discardConflict(id));
     return err(read.error.kind);
   }
 

@@ -1,7 +1,9 @@
 // 操作パネル(機能設計 §13.10.2。移植元 MM `cad/cad-model-panel-base.ts`)。モデルを選んでいるあいだ一覧の下に出す。
 // 数値の入力は確定ごとに Model3dSceneService.commit へ写し(未保存の印)、3D 表示の外側の行列は Model3dController が場面から当て直す。
 // 再配置の設定とスケールの比の固定は Model3dUiState に置き、3D 表示の Model3dController が読む。
-import { ChangeDetectionStrategy, Component, Injectable, computed, inject, input, signal } from '@angular/core';
+// 変形(可動モデルの関節と寸法。詳細設計 §14.8.6)は MM `cad/cad-model-panel-base.ts` の関節の行と `floating-panel/cad-model-float-menu.ts` の変形の区画を写す。
+// 関節の定義は 3D 表示の層のロボットから Model3dUiState.joints で読み、値は記録の属性(JN_・rszeScale*_)へ確定で写す。
+import { ChangeDetectionStrategy, Component, DestroyRef, Injectable, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Quaternion, Vector3 } from 'three';
 import { I18nService } from '../../services/i18n.service.ts';
 import { Model3dBusyService } from '../../services/model3d-busy.service.ts';
@@ -11,7 +13,8 @@ import { PlacementCatalogService } from '../../services/placement-catalog.servic
 import { SettingsService } from '../../services/settings.service.ts';
 import { BASELINE_ATTRIBUTE_KEYS, baselineAttributesOf, formatScaleText } from '../../view/model3d/model-transform.ts';
 import type { RelocationAxisLimit, RelocationPivot, RelocationSettings } from '../../view/model3d/relocation.ts';
-import { isUrdfMovableModel } from '../../view/model3d/urdf-attributes.ts';
+import { isUrdfMovableModel, isUrdfPrismaticInMeters, urdfResizableRows } from '../../view/model3d/urdf-attributes.ts';
+import { type UrdfJointInfo, type UrdfJointNotice, type UrdfJointRow, parseFiniteInput, urdfJointFromInput, urdfJointFromPercent, urdfJointPercent, urdfJointRow, urdfResizePatch } from '../../view/model3d/urdf-joints.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
 
 /** 右パネルと 3D 表示が共有する画面の状態(再配置の設定・比の固定・視点を移す口)。 */
@@ -21,7 +24,29 @@ export class Model3dUiState {
   readonly scaleLocked = signal(true);
   /** 視点をモデルへ移す(3D 表示が置く)。 */
   focus: (id: string) => void = () => undefined;
+  /** 読み込んだ可動モデルの関節(3D 表示が置く。読み込む前・URDF でなければ null)。 */
+  joints: (id: string) => UrdfJointInfo[] | null = () => null;
+  /** 関節を動かして確定する(3D 表示が置く)。 */
+  setJoint: (id: string, name: string, value: number) => void = () => undefined;
+  /** 関節ごとの数値の表示の単位(キーはモデルの ID と関節の名前。MM は場面のサービスが持つ)。 */
+  readonly jointModes = signal<ReadonlyMap<string, JointDisplayMode>>(new Map());
 }
+
+/** 関節の数値の表示の単位(実単位か %)。 */
+export type JointDisplayMode = 'abs' | 'pct';
+
+/** 範囲外の知らせの文言のキー(MM と同じ文)。 */
+const JOINT_NOTICE_KEYS: Readonly<Record<UrdfJointNotice, string>> = { above: 'model3d.ops.jointAboveMax', below: 'model3d.ops.jointBelowMin' };
+/** 範囲外の知らせを出しておく時間(MM と同じ 2 秒)。 */
+const JOINT_NOTICE_MS = 2000;
+/** 寸法の 3 軸の見出し(横幅 = X・奥行き = Y・高さ = Z)。 */
+const RESIZE_AXES = [
+  { axis: 'x', labelKey: 'model3d.ops.width' },
+  { axis: 'y', labelKey: 'model3d.ops.depth' },
+  { axis: 'z', labelKey: 'model3d.ops.height' },
+] as const;
+
+const jointKey = (id: string, name: string): string => `${id}\u0000${name}`;
 
 const MOVE_PRESETS_MM = [1, 10, 100] as const;
 const SCALE_FACTORS = [2, 10, 1000] as const;
@@ -123,7 +148,39 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
           <p class="guide">{{ i18n.t('model3d.ops.relocateGuide') }}</p>
         }
         @case ('deform') {
-          <p class="guide">{{ i18n.t('model3d.ops.deformUnsupported') }}</p>
+          @for (j of jointRows(); track j.info.name) {
+            <div class="joint" data-testid="model3d-joint" [attr.data-name]="j.info.name">
+              <div class="line">
+                <span class="joint-name" [title]="j.info.name">{{ j.info.name }}</span>
+                @if (jointNotice(j); as noticeKey) {
+                  <span class="joint-notice" role="status">{{ i18n.t(noticeKey) }}</span>
+                }
+              </div>
+              <div class="line">
+                <input type="range" class="slider" data-testid="model3d-joint-slider" [min]="j.sliderMin" [max]="j.sliderMax" [step]="j.sliderStep" [value]="j.sliderValue" (input)="onJointSliderInput(j, $any($event.target).value)" (change)="onJointSliderChange(j, $any($event.target).value)" />
+                @if (jointMode(j) === 'pct') {
+                  <input type="number" class="num" min="0" max="100" step="0.1" data-testid="model3d-joint-value" [value]="percent(j)" (input)="onJointPercentInput(j, $any($event.target))" />
+                } @else {
+                  <input type="number" class="num" data-testid="model3d-joint-value" [min]="j.displayMin" [max]="j.displayMax" [step]="j.step" [value]="j.displayValue" (input)="onJointInput(j, $any($event.target))" />
+                }
+                <span class="unit">{{ jointMode(j) === 'pct' ? '%' : j.unit }}</span>
+                <button type="button" class="btn btn-sm" [class.on]="jointMode(j) === 'abs'" [attr.aria-label]="i18n.t('model3d.ops.jointUnitActual', { unit: j.unit })" (click)="setJointMode(j, 'abs')">{{ j.unit }}</button>
+                <button type="button" class="btn btn-sm" [class.on]="jointMode(j) === 'pct'" [attr.aria-label]="i18n.t('model3d.ops.jointUnitPercent')" (click)="setJointMode(j, 'pct')">%</button>
+              </div>
+            </div>
+          }
+          @for (m of resizeRows(); track m.name) {
+            <div class="joint" data-testid="model3d-resize" [attr.data-name]="m.name">
+              <div class="line"><span class="joint-name" [title]="m.name">{{ i18n.t('model3d.ops.boardResize') }}:{{ m.name }}</span></div>
+              @for (a of m.axes; track a.axis) {
+                <div class="line">
+                  <span class="resize-label">{{ i18n.t(a.labelKey) }}</span>
+                  <input type="number" class="num" [attr.data-testid]="'model3d-resize-' + a.axis" [value]="a.valueMm" (input)="onResizeInput(m.name, a.axis, $any($event.target).value)" />
+                  <span class="unit">mm</span>
+                </div>
+              }
+            </div>
+          }
         }
       }
       <div class="line">
@@ -160,6 +217,13 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
     .on { color: var(--accent); border-color: var(--accent); }
     .guide, .muted { margin: 0; color: var(--muted); }
     .spacer { flex: 1; }
+    .joint { margin-bottom: 6px; padding-bottom: 2px; border-bottom: 1px dashed var(--border); }
+    .joint .line { margin-bottom: 2px; }
+    .joint-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+    .joint-notice { color: var(--state-danger-text); }
+    .slider { flex: 1; min-width: 80px; }
+    .unit { min-width: 18px; color: var(--muted); }
+    .resize-label { min-width: 48px; color: var(--muted); }
   `,
 })
 export class Model3dOpsPanel {
@@ -182,6 +246,34 @@ export class Model3dOpsPanel {
 
   protected readonly writable = computed(() => (this.#storage.status()?.placementsWritable ?? false) && this.row().writable);
   protected readonly movable = computed(() => isUrdfMovableModel(attrMap(this.row())));
+  /** 範囲外の知らせ(キー → 上限 / 下限)と消す時計。 */
+  readonly #jointNotices = signal<ReadonlyMap<string, UrdfJointNotice>>(new Map());
+  readonly #jointNoticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** スライダーを動かしている間の値(キー → 内部の単位の値)。 */
+  readonly #jointDrags = signal<ReadonlyMap<string, number>>(new Map());
+  /** 変形の関節の行(読み込む前・URDF でなければ空)。行の中身と読み込みの状態が変わるたびに層から読み直す。 */
+  protected readonly jointRows = computed<UrdfJointRow[]>(() => {
+    const r = this.row();
+    const joints = r.load === 'ready' ? (this.ui.joints(r.id) ?? []) : [];
+    const inMeters = isUrdfPrismaticInMeters(attrMap(r));
+    const drags = this.#jointDrags();
+    return joints.map((info) => urdfJointRow(info, inMeters, drags.get(jointKey(r.id, info.name)) ?? info.value));
+  });
+  /** 寸法の行(値 × 1000 を丸めずに mm で出す。MM と同じ)。 */
+  protected readonly resizeRows = computed(() =>
+    urdfResizableRows(attrMap(this.row())).map((m) => ({ name: m.name, axes: RESIZE_AXES.map((a) => ({ ...a, valueMm: m[a.axis] * 1000 })) })),
+  );
+
+  constructor() {
+    // 可動モデルでない行を選んだら、変形のモードを移動へ移す(変形は可動モデルのときだけ選べる。REQ-110)。
+    effect(() => {
+      if (this.scene.mode() === 'deform' && !this.movable()) untracked(() => this.scene.setMode('move'));
+    });
+    inject(DestroyRef).onDestroy(() => {
+      for (const t of this.#jointNoticeTimers.values()) clearTimeout(t);
+      this.#jointNoticeTimers.clear();
+    });
+  }
   /** 変形が効かない(表示中でロックを外したモデルだけ効く。REQ-107)。 */
   protected readonly blocked = computed(() => transformBlocked(this.row(), this.busy.targets()));
   protected readonly blockedReason = computed(() => {
@@ -230,13 +322,18 @@ export class Model3dOpsPanel {
     else (e.target as HTMLInputElement).value = `${this.scene.rotateStepDeg()}`;
   }
 
-  /** 変形の対象: 同時変形が ON ならアンロック中の全モデル、OFF なら選んでいる 1 件(機能設計 §13.10.2)。 */
+  /**
+   * 変形の対象: 同時変形が ON ならアンロック中の全モデル、OFF なら選んでいる 1 件(機能設計 §13.10.2)。
+   * 先頭が中心と軸の行で、ON では参照アイテム(変形を止める行なら選んでいる行。詳細設計 §14.8.7)。
+   */
   #targets(): SceneRow[] {
     const busy = this.busy.targets();
     const r = this.row();
     if (transformBlocked(r, busy)) return [];
     if (!this.#settings.settings().model3d.simultaneous) return [r];
-    return [r, ...this.scene.rows().filter((x) => x.id !== r.id && !transformBlocked(x, busy))];
+    const all = [r, ...this.scene.rows().filter((x) => x.id !== r.id && !transformBlocked(x, busy))];
+    const ref = all.find((x) => x.id === this.scene.simultaneousRef());
+    return ref === undefined ? all : [ref, ...all.filter((x) => x !== ref)];
   }
 
   protected move(axis: Axis, sign: 1 | -1): void {
@@ -309,6 +406,96 @@ export class Model3dOpsPanel {
     if (b === null) return;
     const [lx, ly, lz, rx, ry, rz, rw, sx, sy, sz] = b as [number, number, number, number, number, number, number, number, number, number];
     this.scene.commit([{ id: this.row().id, transform: { position: { x: lx, y: ly, z: lz }, quaternion: { x: rx, y: ry, z: rz, w: rw }, scale: { x: sx, y: sy, z: sz } } }]);
+  }
+
+  // ---- 変形(詳細設計 §14.8.6) ----
+
+  protected jointMode(j: UrdfJointRow): JointDisplayMode {
+    return this.ui.jointModes().get(jointKey(this.row().id, j.info.name)) ?? 'abs';
+  }
+
+  protected setJointMode(j: UrdfJointRow, mode: JointDisplayMode): void {
+    this.ui.jointModes.update((m) => new Map(m).set(jointKey(this.row().id, j.info.name), mode));
+  }
+
+  protected percent(j: UrdfJointRow): number {
+    return urdfJointPercent(j);
+  }
+
+  protected jointNotice(j: UrdfJointRow): string | null {
+    const notice = this.#jointNotices().get(jointKey(this.row().id, j.info.name));
+    return notice === undefined ? null : JOINT_NOTICE_KEYS[notice];
+  }
+
+  /** 範囲外の知らせを出す(同じキーの時計を止めて 2 秒を数え直す)・null で消す。 */
+  #setJointNotice(name: string, notice: UrdfJointNotice | null): void {
+    const key = jointKey(this.row().id, name);
+    const timer = this.#jointNoticeTimers.get(key);
+    if (timer !== undefined) clearTimeout(timer);
+    this.#jointNoticeTimers.delete(key);
+    const drop = (): void =>
+      this.#jointNotices.update((m) => {
+        const next = new Map(m);
+        next.delete(key);
+        return next;
+      });
+    if (notice === null) {
+      drop();
+      return;
+    }
+    this.#jointNotices.update((m) => new Map(m).set(key, notice));
+    this.#jointNoticeTimers.set(
+      key,
+      setTimeout(() => {
+        this.#jointNoticeTimers.delete(key);
+        drop();
+      }, JOINT_NOTICE_MS),
+    );
+  }
+
+  /** 実単位の数値欄: 範囲を超えたら端へ戻して知らせ、端へ戻したときは欄の文字も書き戻す。 */
+  protected onJointInput(j: UrdfJointRow, field: HTMLInputElement): void {
+    const parsed = urdfJointFromInput(j, field.value);
+    if (parsed === null) return;
+    this.#setJointNotice(j.info.name, parsed.notice);
+    this.ui.setJoint(this.row().id, j.info.name, parsed.value);
+    if (parsed.shown !== null) field.value = String(parsed.shown);
+  }
+
+  /** % の数値欄: 0〜100 へ丸めて範囲の中の位置へ換算する。 */
+  protected onJointPercentInput(j: UrdfJointRow, field: HTMLInputElement): void {
+    const parsed = urdfJointFromPercent(j, field.value);
+    if (parsed === null) return;
+    this.#setJointNotice(j.info.name, null);
+    this.ui.setJoint(this.row().id, j.info.name, parsed.value);
+    if (parsed.shown !== null) field.value = String(parsed.shown);
+  }
+
+  /** スライダーを動かしている間は途中の値だけを覚え、姿勢を変えない。 */
+  protected onJointSliderInput(j: UrdfJointRow, text: string): void {
+    const value = parseFiniteInput(text);
+    if (value !== null) this.#jointDrags.update((m) => new Map(m).set(jointKey(this.row().id, j.info.name), value));
+  }
+
+  /** スライダーを離したとき: 関節の値を入れてから途中の値を消す。 */
+  protected onJointSliderChange(j: UrdfJointRow, text: string): void {
+    const value = parseFiniteInput(text);
+    const key = jointKey(this.row().id, j.info.name);
+    if (value !== null) this.ui.setJoint(this.row().id, j.info.name, value);
+    this.#jointDrags.update((m) => {
+      const next = new Map(m);
+      next.delete(key);
+      return next;
+    });
+  }
+
+  /** 寸法の数値欄: 入力のたびに mm → m で確定する(範囲の制限を持たない。MM `updateResizableScale`)。 */
+  protected onResizeInput(name: string, axis: 'x' | 'y' | 'z', text: string): void {
+    const mm = parseFiniteInput(text);
+    const r = this.row();
+    if (mm === null || transformBlocked(r, this.busy.targets())) return;
+    const patch = urdfResizePatch(attrMap(r), name, axis, mm / 1000);
+    if (patch !== null) this.scene.commit([{ id: r.id, attributes: patch }]);
   }
 
   protected save(): void {

@@ -11,7 +11,7 @@
 | OBJ・DAE | `loadAsync(url)` | `TextDecoder` で文字列にして `parse(text, '')` |
 | PLY・FBX | 同上 | `parse(arrayBuffer, '')` |
 | GLB | 同上 | `GLTFLoader.parseAsync(arrayBuffer, '')` |
-| IFC | `fetch(url)` → `OpenModel` | `OpenModel(bytes)`。`IfcAPI` は 1 つを使い回す(MM と同じ理由) |
+| IFC | `fetch(url)` → `OpenModel` | `OpenModel(bytes)`。`IfcAPI` は 1 つを使い回す(MM と同じ理由)。MM の `load` と同じく、three のオブジェクトへ変換したら成否にかかわらず同期のまま `CloseModel` する(wasm のメモリを残さない。頂点と添字は wasm のヒープから写してあるので閉じた後も使える) |
 | STEP・IGES・BREP | `fetch(url)` → worker | worker へバイト列を transfer する(§14.5.2) |
 | URDF の ZIP | `fetch(url)` → `unzipSync` | `unzipSync(bytes)`。メッシュは ZIP の中の名前の末尾で引き、`urdf-loader` の `loadMeshCb` で同じ表の `parse` を呼ぶ |
 
@@ -48,7 +48,7 @@
 
 - 補助の表示(枠・エッジ・バウンディングボックス・基準面・座標軸・ギズモ)はモデルの外側の子にせず、層の中の別の `Group` に置いて毎フレーム外側の行列を写す。拾う源と選択の走査が補助の表示を辿らないためである。
 - 位置はサイト座標のまま持つ。three は `modelViewMatrix` を倍精度で掛けてから Float32 にするので、点群(本体 §5.6)と同じく原点から遠くても桁を落とさない。
-- 解放は MM `cad-dispose.ts` の手順で、ジオメトリ・材質・テクスチャと、IFC は `CloseModel`、補助の表示を捨てる。試験の口は `renderer.info.memory` で残りを読む。
+- 解放は MM `cad-dispose.ts` の手順で、ジオメトリ・材質・テクスチャと補助の表示を捨てる。IFC のモデルは読み込みの直後に `CloseModel` してある(§14.5.1)ので、層は `CloseModel` を呼ばない。試験の口は `renderer.info.memory` で残りを読む。
 
 #### 14.6.2. 描く順
 
@@ -75,7 +75,8 @@
 #### 14.6.4. 遠平面と視点
 
 - `SiteViewController` の遠平面の計算は、サイトの箱と、層が返す表示中のモデルの世界の箱の和を使う。モデルの表示の切り替え・変形の確定・読み込みの完了で求め直す。
-- モデルへ視点を移す(機能設計 §13.18.4)は、`site-fit.ts` の向きを保って球を収める関数 `fitSphereView`(この機能が足す。計測の `fitPointsView` は取り込みのときにこの上に書き直して 1 本にする)に、モデルの箱の外接球か、記録の位置と半径 2 m を渡す。
+- モデルへ視点を移す(機能設計 §13.18.4)は、`site-fit.ts` の向きを保って球を収める関数 `fitSphereView`(この機能が足す)に、モデルの箱の外接球か、記録の位置と半径 2 m を渡す。
+- `fitSphereView` はそのままにし、計測のブランチ site-vantage-measure を取り込むときに、計測の `fitPointsView` をその上に寄せて(点の組の外接球を `fitSphereView` に渡す形にして)1 本にする。
 
 ### 14.7. 入力の調停の状態機械
 
@@ -121,7 +122,7 @@ stateDiagram-v2
 
 | 持ち主 | 持つもの | 持たないもの |
 |---|---|---|
-| `Model3dSceneService` | 行ごとの状態(記録・版・表示・ロック・エッジ・透過・枠・未保存・読み込みの状態・競合の下書き)、選択、操作モード、座標系、移動量、基準、同時変形の参照 | three のオブジェクト、IPC |
+| `Model3dSceneService` | 行ごとの状態(記録・版・表示・ロック・エッジ・透過・枠・未保存・読み込みの状態・競合の下書き)、選択、操作モード、座標系、移動量、基準、同時変形の参照とロックを外した順(§14.8.7) | three のオブジェクト、IPC |
 | `Model3dLayer`(view) | three のオブジェクト・光源・補助の表示・GPU の解放 | 記録・版・未保存 |
 | `PlacementCatalogService` | 開いているサイトの一覧の世代、操作(置く・複製・削除・保存・キャンセル・属性編集・読み直し) | 変形の値 |
 | `LibraryCatalogService` | アイテムとカテゴリの写し、目録の版、選択、絞り込み | |
@@ -171,6 +172,61 @@ stateDiagram-v2
 - `AppSettings` に `model3d: {autoPreview, selectionBox: {visible, color, opacity}, simultaneous, libraryView}` を足す。既定は機能設計 §13.16.1 と MM `cad-preview-settings.service.ts` の値、範囲の外は項目ごとに既定へ戻し、`settings:update` では拒む。`version` は 1 のまま。
 - 保存先の項目 `storage: {type, options}` は `settings.json` の最上位に置き、`AppSettings` に入れない(レンダラへ出さず、`settings:update` で受けない)。`SettingsStore` は読んだ値を形を見ずに持ち、書くときにそのまま戻す(知らない種類を直して消さないため)。
 
+#### 14.8.6. 可動モデルの変形(関節と寸法)
+
+操作パネルの「変形」(機能設計 §13.10.2・§13.19.4)は MM の操作パネルの変形(`cad-model-panel-base.ts` の `jointRows`・`resizeRows`、`floating-panel/cad-model-float-menu.ts` の `deform` の区画)と、`cad-scene.service.ts` の関節と寸法の処理を写す。MM の 2 つの規則の系統のうち、移植元どおりの系統(MM model3d-cad 詳細設計 §4.21.5・§4.21.6)だけを持つ。従来の系統は搬入経路の POI のためのもので、SiteVantage の記録には無い。
+
+| 持ち主 | 持つもの |
+|---|---|
+| `Model3dSceneService` の行の `working.attributes` | 関節の値 `JN_<関節>` と寸法 `rszeScaleX/Y/Z_<名前>`(保存で書く値の正。確定のたびに `commit` で写し、未保存の印を付ける) |
+| `Model3dLayer` の中身(urdf-loader の `URDFRobot`) | 関節の定義(名前・種類・範囲)と、いま当てている姿勢 |
+| `Model3dUiState`(`app/model3d/model3d-ops-panel.ts`) | 関節ごとの数値の表示の単位(実単位か %。キーはモデルの ID と関節の名前。MM は場面のサービスが持つ) |
+| 操作パネル | 範囲外の知らせ(2 秒)とスライダーを動かしている間の途中の値 |
+
+純関数は `view/model3d/urdf-joints.ts`(新規)に置く。
+
+| 関数 | MM の該当 | 振る舞い |
+|---|---|---|
+| `findUrdfRobot(root)` | — | 中身を辿って `isURDFRobot` の最初のものを返す。無ければ null |
+| `urdfJointInfos(robot, attributes)` | `selectedUrdfJoints` | 種類が revolute・prismatic・continuous の関節を `robot.joints` の順に返す。属性 `mimic_` で従関節とされるものを除く。範囲は `limit` のまま |
+| `setUrdfJoint(robot, attributes, name, value)` | `applyUrdfJointValue`・`collectUrdfJointAttributes` | 関節へ値を入れ、`mimic_<主>_<従>` の従関節へ「値 × 倍率 + オフセット」を入れ、fixed 以外の全関節の `JN_` を返す |
+| `applyUrdfPose(root, attributes)` | `restoreUrdfJointValues`・`setupResizableMeshes` | fixed でも従関節でもない関節へ `JN_` の有限の値を入れる(従関節は主関節から追従)。`JN_` が無い・読めない関節は、初めて当てたときの値へ戻す(キャンセルで値が消えたときに読み込み直後の姿勢へ戻すため)。寸法の行ごとに、名前を含む最初のオブジェクトの `scale` を行の値にする。URDF でなければ偽 |
+| `urdfResizePatch(attributes, name, axis, value)` | `setSelectedResizableMeshScale`・`collectResizableMeshAttributes` | 行の 3 軸の属性を返す。行に無い名前と有限でない値は null(0 と負は受ける) |
+| `urdfJointRow(info, inMeters)`・`urdfJointPercent(row, value)`・`urdfJointFromInput(row, text)`・`urdfJointFromPercent(row, text)` | `jointRows`・`jointPercent`・`onJointInput`・`onJointPercentInput`・`parseFiniteInput` | 表示の単位(回転は ° で 0.1 刻み、直動は mm で 1 刻み、`meta_valuesInMeter` のモデルは m で 0.01 刻み)への換算と丸め、範囲を超えた値の端への戻しと知らせ(上限・下限)、% の 0〜100 への丸め。空・数でない入力は null |
+
+流れ:
+
+1. 操作パネルは選んでいる行が変わるたび(読み込みの完了を含む)に `Model3dUiState.joints(id)` で関節の定義と値を読む。3D 表示(`viewport.ts`)がこの口に `Model3dController.urdfJoints(id)` を置く(`focus` と同じ置き方)。読み込む前・URDF でないモデルは空で、行を出さない。
+2. 関節の数値の入力・% の入力・スライダーを離したときは `Model3dUiState.setJoint(id, name, value)` を呼ぶ。`Model3dController.setUrdfJoint` が層のロボットへ入れ、返った `JN_` を `Model3dSceneService.commit` で写す。スライダーを動かしている間は途中の値を覚えるだけで姿勢を変えない(MM と同じ)。
+3. 寸法の入力は `urdfResizePatch` の属性を操作パネルから `commit` で写す。
+4. `Model3dController.syncLayer` は、行の `JN_`・`rszeScale*_` の属性の並びと層の中身のオブジェクトを控え、どちらかが変わったら `applyUrdfPose` で層へ当て、`setCorrections` で箱と枠を求め直す。読み込みの完了・キャンセル・下書きの戻し・他者の変更による読み直しも、属性か中身が変わるのでこの 1 か所で当たる。
+5. 選んでいる行が可動モデルでなくなったとき、操作モードが変形なら移動へ移す(変形のボタンは可動モデルのときだけ押せる。REQ-110)。
+
+- 変形が効かないとき(表示中でロックを外したモデルでない。REQ-107)は、他のモードと同じく区画の入力を押せなくする。
+- MM の範囲外の知らせの文言・単位の切り替え・寸法の見出し(「盤サイズ変更:<名前>」、`rsze_` を除かない)と横幅・奥行き・高さの並びをそのまま写す。
+
+#### 14.8.7. 同時変形の参照アイテム
+
+同時変形モード(機能設計 §13.10.2・§13.19.3)の参照アイテムの持ち方と行の印は、MM の参照アイテム(model3d-cad 機能設計 §2.11.3〜§2.11.5)を写す。
+
+- 持ち主は `Model3dSceneService.simultaneousRef`。対象の集合は「ロックを外した行」(非表示の行・競合の下書きはロックされるので含まれない)。
+- 維持の規則(MM の規則 1〜3): 集合が空なら null。今の参照アイテムが集合にあれば変えない。無い・集合の外なら、集合のうちロックを外した順の最も古い 1 件にする。ロックを外した順は、行の状態を書き換える口(`setRows`・`upsertRow`・`patchRow`・`setLocked`・`setVisible`・`markConflict`・`removeRows`)の最後で、新しく集合に入った行に単調に増える番号を付けて持つ(ロックされた・消えた行の番号は捨てる)。規則は同時変形の設定によらず働く(設定を ON に戻したときに直前の参照アイテムが生きている)。
+- `setReference(id)` で利用者が選び直す。集合の外の ID は無視し、同じ行を押しても外さない。
+- 一覧の行(`model3d-row.ts`)は、同時変形が ON で表示中・ロックを外した行にだけ、照準の形(同心円と十字)のボタンを右端のボタンの左に出す。参照アイテムの行は塗りとアクセントの色、他は淡色の輪郭で、押すと `setReference` を呼び、選択を変えない。集合の行の左端にアクセントの色の帯(4 px)を出す。OFF のあいだはどちらも DOM に置かない。
+- 移動・回転の中心: ON のとき、ギズモは参照アイテムの外側に付け(移動と回転。スケールは選んでいる 1 件)、ギズモのドラッグと操作パネルの ± は参照アイテムの原点と姿勢を中心・軸にして集合の全部を動かす。参照アイテムが変形を止める行(処理中・読み込む前)なら選んでいる行に付ける。
+- MM から持たないもの: 参照アイテムが無いときの警告の帯(REQ-56)、3D 表示の参照アイテムの印と掴めない印、集合の輪郭(MM model3d-cad 機能設計 §2.11.6・§2.11.7)。選んでいる行がロック中のときに移動・回転を受ける読み替え(同 §2.11.10)も持たず、操作パネルは選んでいる行が変形できるときだけ押せる。
+
+#### 14.8.8. ライブラリの既定の画像
+
+サムネイルの無いアイテムと読めないサムネイルに出す既定の画像(機能設計 §13.13・§13.24)はアプリが持つ。MM の `noimage.png`(テナントの保存先に置く 1 枚。`cad-library-noimage-key`)に当たるもので、SiteVantage は保存先に置かず、`library-catalog.service.ts` の定数 `NO_IMAGE_URL`(SVG の `data:` の URL。CSP の `img-src data:` で出せる)にする。
+
+- 画像の決め方は純関数 `libraryThumbnailSource(item, inputs)`(MM `cad/library-thumbnail-source.ts` の写し)。`inputs` は読めたサムネイルの URL の表、読めなかったアイテムの ID の集合、既定の画像を出せるか。
+  - サムネイルがあり URL があればそれ。読んでいる間は拡張子のバッジ。
+  - サムネイルが無い、または読めなかった(保存先から読めない・`img` の読み込みの失敗)なら既定の画像。MM は登録済みで読めないサムネイルを拡張子のバッジにするが、SiteVantage は機能設計 §13.13 に従い既定の画像にする。
+  - 既定の画像を出せなかった(`img` の読み込みの失敗)ら拡張子のバッジ。
+- 状態の持ち主はライブラリのパネル(`library-panel.ts`)で、URL の表・読めなかった集合・既定の画像を出せるかを signal で持つ。
+- 配置の行のアイコン(`model3d-row.ts`)も、アイコンがあるのに読めないときは同じ既定の画像を出す(機能設計 §13.24)。アイコンの無い行は空の枠のまま。
+
 ### 14.9. 失敗時の戻し
 
 #### 14.9.1. 操作の実行
@@ -208,6 +264,15 @@ stateDiagram-v2
 - 突き合わせ(機能設計 §13.21.3)で「無くなった」の未保存の行は、`Model3dLayer` から外して GPU を解放し、行を競合の下書きにする。
 - 段 B の保存先で、公開の応答の後に読み直した記録が自分の書いた中身と違えば、`Model3dSceneService` はその行を競合の下書きにする(上書きされた側の内容を残す)。比べるのは保存先が返す版ではなく、`shared/model3d-api.ts` の正規化した中身である。
 
+#### 14.9.4. 上端の帯の再試行
+
+機能設計 §13.24 の「通信できない・回数の制限・再認証で再開できる」の知らせに、帯の中のボタンを出す。MM の CAD の機能は上端の帯に再試行を持たないので、振る舞いはこの節で決める。
+
+- `NoticeService.reportStorage(target, error, retry?)` は、やり直しの関数を対象ごとに 1 つ持つ(同じ対象の次の知らせで置き換え、`clear`・`clearPrefix` で捨てる)。
+- `NoticeService.action(notice)` が帯のボタンを決める。`reauthResumable` は「ログイン」(`Model3dStorageService.startAuth()` を呼ぶ。認証の後は待っていた操作が同じ操作 ID で続く。§14.9.1)。`network`・`rateLimited` はやり直しの関数があるときだけ「再試行」。他の種別はボタンを出さない。
+- `NoticeService.retry(target)` は知らせとやり直しの関数を消してから、関数を 1 回呼ぶ。回数の制限で待つ時間が分かるときは文言に秒を出し、ボタンはいつも押せる(待たずに押した失敗は同じ知らせに戻る)。
+- やり直しの関数は「失敗した操作を同じ引数でもう一度呼ぶ」もので、次の失敗の知らせに渡す: 配置(`PlacementCatalogService.place` の同じ要求。`Model3dStorageService.run` の `RunOptions.retry` を通す)、キャンセルの読み直し、競合の下書きの「コピーとして保存」と「破棄」、アイテムの削除、カテゴリの削除。一括の操作の件数の知らせ(成功と失敗の件数)と、ダイアログの中に出す失敗には出さない(やり直す対象が利用者の選び直しで変わるため)。
+
 ### 14.10. 試験の読み取りの口
 
 本体 §3.4 の 3 つの条件がそろうときだけ置く。
@@ -241,6 +306,7 @@ stateDiagram-v2
 | `placement-catalog.service.ts`・`library-catalog.service.ts`・`model3d-scene.service.ts`・`unsaved-guard.service.ts`・`drafts.ts` | 突き合わせ、競合の下書き、下書きの移しと戻し、一括操作の件数、確認の件数 |
 | `model-loader.ts` と形式別のローダ | 13 形式の振り分け、バイト列からの読み、URL の書き換え、`json`・`gltf` の拒否。web-ifc と occt-import-js は差し替えた偽で試し、wasm を読まない |
 | `input-arbiter.ts`・`mesh-pick.ts`・`plane-fit.ts`・`relocation.ts`・`model-transform.ts`・`load-corrections.ts`・`model3d-layer.ts`・`gizmo.ts` | 状態機械の遷移と命令、奥行きの尺度、法線、面の当てはめの閾値、変形と属性の往復、描く順の材質の設定、解放 |
+| `urdf-joints.ts` | 関節の列挙と従関節、関節の値と寸法の属性の往復、姿勢の当て直し、表示の単位の換算と範囲(§14.8.6) |
 | 静的検査 | CSP の 2 か所が同じで `'wasm-unsafe-eval'` があり `'unsafe-eval'` が無い、`.wasm` の MIME、`angular.json` の wasm の資産、ローダが `fetch` を呼ばない、メインの model3d が `console` を直接呼ばない |
 
 #### 14.11.2. 保存先の共通の試験
@@ -279,10 +345,10 @@ stateDiagram-v2
 | §13.15・§13.16 | `unsaved-guard.service.ts`・`drafts.ts`・`confirm-dialog.ts`・`settings.service.ts` |
 | §13.17 | `model-loader.ts`・形式別のローダ・`occt.worker.ts`・`app-protocol.ts`・`index.html`・`angular.json` |
 | §13.18 | `model3d-layer.ts`・`model-load.service.ts`・`site-view-controller.ts` |
-| §13.19 | `pick.ts`・`mesh-pick.ts`・`plane-fit.ts`・`gizmo.ts`・`relocation.ts`・`model-transform.ts` |
+| §13.19 | `pick.ts`・`mesh-pick.ts`・`plane-fit.ts`・`gizmo.ts`・`relocation.ts`・`model-transform.ts`・`urdf-joints.ts` |
 | §13.20〜§13.22 | `placement-catalog.service.ts`・`library-catalog.service.ts`・`model3d-storage.service.ts` |
 | §13.23 | `model-load.service.ts`・`occt-result-json.ts` |
-| §13.24 | `notice.service.ts`・`i18n/*.json` |
+| §13.24 | `notice.service.ts`・`notice-bar.ts`・`i18n/*.json` |
 
 ### 14.13. 既知の制約
 

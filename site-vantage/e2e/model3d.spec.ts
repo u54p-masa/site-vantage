@@ -1,5 +1,7 @@
 // 3D モデルの配置とライブラリの見本(詳細設計 §14.10・機能設計 §13.10〜§13.14)。偽 IVION でサイトを開き、ローカルの保存先(<userData>/model3d)で試す。
 // ケース全部の実装と結果の記録は試験実行者の担当。GLB の検体は試験の中で作る(立方体 1 つ、任意で埋め込みの PNG のテクスチャ)。
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { type Locator, expect, test } from '@playwright/test';
 import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PickProbe } from '../src/shared/test-probe.ts';
@@ -265,3 +267,221 @@ test('3D モデルの見本 (b) ライブラリへ登録し、そこから置く
   expect(await app.findLeaks(fake.secrets())).toEqual([]);
 });
 
+// ---- 正常系の操作(ドロップ・属性編集・複製・削除・キャンセル・カテゴリ) ----
+
+/** ライブラリのタブで GLB を登録する(category が既存なら選び、無ければ新しいカテゴリとして作る)。 */
+async function registerLibraryItem(a: AppHandle, file: { name: string; buffer: Buffer }, category: string): Promise<void> {
+  await a.testId('right-tab-library').click();
+  await a.testId('library-list').waitFor();
+  const before = await a.testId('library-item').count();
+  await chooseFile(a, () => a.testId('library-add').click(), a.testId('library-add-file'), file);
+  await a.testId('item-dialog').waitFor();
+  const known = await a.testId('item-category').locator('option', { hasText: category }).count();
+  if (known > 0) await a.testId('item-category').selectOption(category);
+  else await a.testId('item-new-category').fill(category);
+  await expect(a.testId('item-submit')).toBeEnabled();
+  await a.testId('item-submit').click();
+  await expect(a.testId('item-dialog')).toHaveCount(0);
+  await expect(a.testId('library-item')).toHaveCount(before + 1);
+}
+
+/** 原点に GLB を置き、読み込みが終わるまで待つ。置いた行を返す。 */
+async function placeAtOrigin(a: AppHandle, name: string): Promise<Model3dProbe['rows'][number]> {
+  const at = await findCloudPixel(a);
+  await openViewMenu(a, at);
+  await chooseFile(a, () => a.testId('view-menu-load-origin').click(), a.testId('view-model-file'), { name, buffer: cubeGlb() });
+  await a.testId('place-dialog').waitFor();
+  await expect(a.testId('place-validation')).toContainText(/成功|succeeded/);
+  await a.testId('place-submit').click();
+  await expect(a.testId('place-dialog')).toHaveCount(0);
+  const title = name.replace(/\.[^.]+$/, '');
+  await expect.poll(async () => (await probe(a)).rows.find((r) => r.title === title)?.loadState).toBe('loaded');
+  return (await probe(a)).rows.find((r) => r.title === title)!;
+}
+
+const rowOf = (a: AppHandle, id: string): Locator => a.page.locator(`[data-testid="model3d-row"][data-id="${id}"]`);
+
+/** userData の下の .json のうち text を含むものの数(保存先のファイルで確かめる)。 */
+function jsonFilesContaining(dir: string, text: string): number {
+  if (!existsSync(dir)) return 0;
+  let n = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) n += jsonFilesContaining(path, text);
+    else if (entry.name.endsWith('.json') && readFileSync(path, 'utf8').includes(text)) n++;
+  }
+  return n;
+}
+
+test('3D モデル: ライブラリのアイテムを 3D 表示へドラッグ&ドロップして、落とした点に置く', async () => {
+  app = await launchApp({ caseId: 'model3d-drop' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await registerLibraryItem(app, { name: 'valve.glb', buffer: cubeGlb(0.5) }, '設備');
+  const itemId = (await app.testId('library-item').getAttribute('data-id'))!;
+
+  // アイテムの dragstart が型 application/x-sv-library-item に ID を載せ、3D 表示の drop がその点で配置ダイアログを開く。
+  const at = await findCloudPixel(app);
+  const hit = (await app.page.evaluate(([x, y]) => (globalThis as unknown as { __siteVantageTestRenderer: { pickAt(x: number, y: number): unknown } }).__siteVantageTestRenderer.pickAt(x!, y!), [at.x, at.y])) as PickProbe;
+  const box = (await app.testId('view-canvas').boundingBox())!;
+  const dataTransfer = await app.page.evaluateHandle(() => new DataTransfer());
+  await app.testId('library-item').dispatchEvent('dragstart', { dataTransfer });
+  expect(await dataTransfer.evaluate((d) => d.getData('application/x-sv-library-item'))).toBe(itemId);
+  const point = { clientX: box.x + at.x, clientY: box.y + at.y };
+  await app.testId('view-canvas').dispatchEvent('dragover', { dataTransfer, ...point });
+  await app.testId('view-canvas').dispatchEvent('drop', { dataTransfer, ...point });
+  await app.testId('place-dialog').waitFor();
+  await expect(app.testId('place-title')).toHaveValue('valve');
+  await expect(app.testId('place-pos-x')).toHaveValue(String(hit.point.x));
+  await expect(app.testId('place-pos-z')).toHaveValue(String(hit.point.z));
+  await expect(app.testId('place-submit')).toBeEnabled();
+  await app.testId('place-submit').click();
+  await expect(app.testId('place-dialog')).toHaveCount(0);
+  await app.testId('right-tab-models').click();
+  await expect.poll(async () => (await probe(app!)).rows.map((r) => [r.title, r.loadState])).toEqual([['valve', 'loaded']]);
+  const row = (await probe(app)).rows[0]!;
+  expect(row.position.x).toBeCloseTo(hit.point.x, 6);
+  expect(row.position.y).toBeCloseTo(hit.point.y, 6);
+  expect(row.position.z).toBeCloseTo(hit.point.z, 6);
+  expect(row.unsaved).toBe(false);
+  await app.shot('dropped-from-library');
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});
+
+test('3D モデル: 属性を編集し、複製(X・Y に +1 m)・削除(確認あり)・キャンセル(未保存の変形を戻す)をする', async () => {
+  app = await launchApp({ caseId: 'model3d-ops' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await openAlpha(app);
+  const placed = await placeAtOrigin(app, 'cube.glb');
+  expect(placed.unsaved).toBe(false);
+
+  // 属性の編集: タイトルとメモを変えて OK で保存する(未保存の印は付かない)。
+  const memo = `e2e-memo-${Date.now()}`;
+  await rowOf(app, placed.id).getByTestId('model3d-row-edit').click();
+  await app.testId('place-dialog').waitFor();
+  await expect(app.testId('place-title')).toHaveValue('cube');
+  await app.testId('place-title').fill('cube-edited');
+  await app.testId('place-memo').fill(memo);
+  await expect(app.testId('place-submit')).toBeEnabled();
+  await app.testId('place-submit').click();
+  await expect(app.testId('place-dialog')).toHaveCount(0);
+  await expect.poll(async () => (await probe(app!)).rows.map((r) => [r.id, r.title, r.unsaved])).toEqual([[placed.id, 'cube-edited', false]]);
+  await expect(rowOf(app, placed.id).getByTestId('model3d-row-title')).toHaveText('cube-edited');
+  expect(jsonFilesContaining(app.userData, memo)).toBeGreaterThan(0);
+
+  // 複製: 保存済みの位置から X・Y に +1 m ずらした新しい行ができる(Z と回転は同じ)。
+  await rowOf(app, placed.id).getByTestId('model3d-row-check').check();
+  await app.testId('model3d-bulk-duplicate').click();
+  await expect.poll(async () => (await probe(app!)).rows.length).toBe(2);
+  const copy = (await probe(app)).rows.find((r) => r.id !== placed.id)!;
+  expect(copy.title).toBe('cube-edited');
+  expect(copy.position.x).toBeCloseTo(1, 6);
+  expect(copy.position.y).toBeCloseTo(1, 6);
+  expect(copy.position.z).toBeCloseTo(0, 6);
+  expect(copy.quaternion).toEqual(placed.quaternion);
+  expect(copy.unsaved).toBe(false);
+  await expect(app.testId('model3d-row')).toHaveCount(2);
+
+  // 削除: 確認でキャンセルすれば残り、確定で消える(複製した方だけ)。
+  if (await rowOf(app, placed.id).getByTestId('model3d-row-check').isChecked()) await rowOf(app, placed.id).getByTestId('model3d-row-check').uncheck();
+  await rowOf(app, copy.id).getByTestId('model3d-row-check').check();
+  await app.testId('model3d-bulk-remove').click();
+  await app.testId('dialog').waitFor();
+  await expect(app.testId('dialog-body')).toContainText('1');
+  await app.testId('dialog-cancel').click();
+  await expect(app.testId('dialog')).toHaveCount(0);
+  expect((await probe(app)).rows.map((r) => r.id).sort()).toEqual([placed.id, copy.id].sort());
+  await app.testId('model3d-bulk-remove').click();
+  await app.testId('dialog').waitFor();
+  await app.testId('dialog-confirm').click();
+  await expect(app.testId('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await probe(app!)).rows.map((r) => r.id)).toEqual([placed.id]);
+  await expect(app.testId('model3d-row')).toHaveCount(1);
+  await app.testId('model3d-refresh').click();
+  await expect.poll(async () => (await probe(app!)).rows.map((r) => r.id)).toEqual([placed.id]);
+
+  // キャンセル: ロックを外して X+ に 100 mm 動かし(未保存)、キャンセルを確定すると保存済みの位置に戻る。
+  await rowOf(app, placed.id).click();
+  await expect.poll(async () => (await probe(app!)).selectedId).toBe(placed.id);
+  if ((await probe(app)).rows[0]!.locked) await rowOf(app, placed.id).getByTestId('model3d-row-lock').click();
+  await app.testId('model3d-move-step').fill('100');
+  await app.testId('model3d-move-step').dispatchEvent('change');
+  await app.testId('model3d-move-x-plus').click();
+  await expect.poll(async () => (await probe(app!)).rows[0]!.position.x).toBeCloseTo(0.1, 6);
+  expect((await probe(app)).rows[0]!.unsaved).toBe(true);
+  await app.testId('model3d-ops-cancel').click();
+  await app.testId('dialog').waitFor();
+  await app.testId('dialog-confirm').click();
+  await expect(app.testId('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await probe(app!)).rows[0]!.unsaved).toBe(false);
+  expect((await probe(app)).rows[0]!.position.x).toBeCloseTo(0, 6);
+  await expect(app.testId('model3d-row-dirty')).toHaveCount(0);
+  await app.shot('ops-done');
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});
+
+test('3D モデル: ライブラリのカテゴリの名前を変え、空のカテゴリとアイテムを含むカテゴリ(名前の一致の確認)を削除する', async () => {
+  app = await launchApp({ caseId: 'model3d-category' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await registerLibraryItem(app, { name: 'pump.glb', buffer: cubeGlb(0.5) }, '設備');
+  await registerLibraryItem(app, { name: 'tank.glb', buffer: cubeGlb(0.8) }, '設備');
+  const options = async (): Promise<string[]> => (await app!.testId('library-category').locator('option').allTextContents()).slice(1).map((s) => s.trim());
+
+  // カテゴリの追加(空のカテゴリ)。
+  await app.testId('library-category-add').click();
+  await app.testId('name-dialog').waitFor();
+  await app.testId('name-dialog-input').fill('空き');
+  await app.testId('name-dialog-ok').click();
+  await expect(app.testId('name-dialog')).toHaveCount(0);
+  await expect.poll(options).toEqual(expect.arrayContaining(['設備', '空き']));
+
+  // 名前の変更: 既存の名前は入力欄の下に理由を出して閉じない。新しい名前で確定すると、アイテムは新しい名前のカテゴリに属する。
+  await app.testId('library-category').selectOption('設備');
+  await expect(app.testId('library-item')).toHaveCount(2);
+  await app.testId('library-category-rename').click();
+  await app.testId('name-dialog').waitFor();
+  await expect(app.testId('name-dialog-input')).toHaveValue('設備');
+  await app.testId('name-dialog-input').fill('空き');
+  await app.testId('name-dialog-ok').click();
+  await expect(app.testId('name-dialog-error')).toBeVisible();
+  await app.testId('name-dialog-input').fill('機器');
+  await app.testId('name-dialog-ok').click();
+  await expect(app.testId('name-dialog')).toHaveCount(0);
+  await expect.poll(options).toEqual(expect.arrayContaining(['機器', '空き']));
+  expect(await options()).not.toContain('設備');
+  await expect(app.testId('library-category')).toHaveValue('機器');
+  await expect(app.testId('library-item')).toHaveCount(2);
+
+  // 空のカテゴリの削除: 入力の一致の欄は無く、確定で消える。
+  await app.testId('library-category').selectOption('空き');
+  await expect(app.testId('library-item')).toHaveCount(0);
+  await app.testId('library-category-remove').click();
+  await app.testId('dialog').waitFor();
+  await expect(app.testId('dialog-match')).toHaveCount(0);
+  await app.testId('dialog-confirm').click();
+  await expect(app.testId('dialog')).toHaveCount(0);
+  await expect.poll(options).toEqual(['機器']);
+
+  // アイテムを含むカテゴリの削除: カテゴリ名を打つまで確定を押せない。違う名前では押せず、一致で押すとアイテムごと消える。
+  await app.testId('library-category').selectOption('機器');
+  await app.testId('library-category-remove').click();
+  await app.testId('dialog').waitFor();
+  await expect(app.testId('dialog-body')).toContainText('2');
+  await expect(app.testId('dialog')).toContainText('pump');
+  await expect(app.testId('dialog')).toContainText('tank');
+  await expect(app.testId('dialog-confirm')).toBeDisabled();
+  await app.testId('dialog-match').fill('機');
+  await expect(app.testId('dialog-confirm')).toBeDisabled();
+  await app.testId('dialog-match').fill('機器');
+  await expect(app.testId('dialog-confirm')).toBeEnabled();
+  await app.testId('dialog-confirm').click();
+  await expect(app.testId('dialog')).toHaveCount(0);
+  await expect.poll(options).toEqual([]);
+  await app.testId('library-category').selectOption('');
+  await expect(app.testId('library-item')).toHaveCount(0);
+  await app.shot('categories-removed');
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});

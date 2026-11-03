@@ -1,6 +1,6 @@
 // mmview2 `cad/cad-origin-correction.ts` の写し(詳細設計 §14.1.3)。中の節・要件の参照は移植元 mmview2 の文書を指す。
 /**
- * 原点補正の4値の単一ソース(model3d-library requirements.md §5.5 の AC-O6)。
+ * 原点補正の4値の単一ソース(model3d-cad requirements.md §5.5 の AC-O6)。
  * 配置ダイアログの選択肢・表示順・ラベル、選択値から POI 属性値への変換、
  * 読み込み側が区別する値の型は、すべてこの配列から導出する。値を増減するときはここだけを直す。
  * choice = ダイアログ内部の語彙(ライブラリ登録値と同じ語彙 + center)

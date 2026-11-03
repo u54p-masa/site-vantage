@@ -1,11 +1,11 @@
 // ifc-loader.ts(詳細設計 §14.5.1・§14.5.3)。IfcAPI は実物の型から導出した偽で、wasm を読まない。
 import { describe, expect, it } from 'vitest';
 import { Mesh } from 'three';
-import { IFC_WASM_PATH, IfcLoader, releaseIfcModel } from '../../../../src/renderer/view/model3d/ifc-loader.ts';
+import { IFC_WASM_PATH, IfcLoader } from '../../../../src/renderer/view/model3d/ifc-loader.ts';
 import { fakeIfcApi } from './model3d-fakes.ts';
 
 describe('ifc-loader', () => {
-  it('UT-1441 web-ifc は app:// の wasm の場所と単一スレッドで初期化する', async () => {
+  it('UT-1441 web-ifc は app:// の wasm の場所と単一スレッドで初期化し、変換の直後に CloseModel する', async () => {
     const api = fakeIfcApi();
     const loader = new IfcLoader(api);
     const signal = new AbortController().signal;
@@ -17,14 +17,14 @@ describe('ifc-loader', () => {
     expect(api.Init).toHaveBeenCalledTimes(1);
     expect(api.Init).toHaveBeenCalledWith(undefined, true);
     expect(api.OpenModel.mock.calls.map((c) => Array.from(c[0]))).toEqual([[1, 2, 3], [4]]);
-    // 読み込みの間は開いたまま。解放で CloseModel(2 回目は何もしない)
-    expect(api.CloseModel).not.toHaveBeenCalled();
-    expect(releaseIfcModel(a)).toBe(true);
-    expect(api.CloseModel).toHaveBeenCalledWith(1);
-    expect(releaseIfcModel(a)).toBe(false);
-    expect(releaseIfcModel(b)).toBe(true);
+    // 読み込みごとに、変換(StreamAllMeshesWithTypes が最後)の後で開いたモデルを閉じる(wasm のメモリを残さない)
     expect(api.CloseModel).toHaveBeenCalledTimes(2);
-    // 中身: 三角形のメッシュ(行列は web-ifc の配置、色ごとの両面の材質)
+    expect(api.CloseModel.mock.calls.map((c) => c[0])).toEqual(api.OpenModel.mock.results.map((r) => r.value));
+    for (let i = 0; i < 2; i++) {
+      expect(api.CloseModel.mock.invocationCallOrder[i]).toBeGreaterThan(api.StreamAllMeshesWithTypes.mock.invocationCallOrder[i]!);
+    }
+    // 中身: 三角形のメッシュ(行列は web-ifc の配置、色ごとの両面の材質)。閉じた後も頂点を持つ
+    expect(b.children.length).toBe(1);
     const mesh = a.children[0] as Mesh;
     expect(mesh.name).toBe('ifc-3');
     expect(mesh.matrixAutoUpdate).toBe(false);

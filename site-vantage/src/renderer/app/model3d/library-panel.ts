@@ -4,7 +4,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, type OnDestroy } from '@angular/core';
 import type { LibraryView } from '../../../shared/bridge-api.ts';
 import { I18nService } from '../../services/i18n.service.ts';
-import { LibraryCatalogService, type LibraryItemView, categoryDeletionTargets } from '../../services/library-catalog.service.ts';
+import { LibraryCatalogService, type LibraryItemView, type LibraryThumbnailSource, categoryDeletionTargets, libraryThumbnailSource } from '../../services/library-catalog.service.ts';
 import { Model3dBusyService } from '../../services/model3d-busy.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import { NoticeService, storageErrorKey } from '../../services/notice.service.ts';
@@ -63,8 +63,11 @@ type NameRequest = { readonly type: 'add' } | { readonly type: 'rename'; readonl
           @for (item of library.visibleItems(); track item.id) {
             <button type="button" class="item" draggable="true" data-testid="library-item" [attr.data-id]="item.id" [class.selected]="library.selectedId() === item.id" (click)="library.toggleSelect(item.id)" (dragstart)="dragStart($event, item)">
               <span class="thumb">
-                @if (thumbs().get(item.id); as url) {
-                  <img [src]="url" alt="" (error)="thumbFailed(item.id)" />
+                @let source = thumbnailSource(item);
+                @if (source.kind === 'thumbnail') {
+                  <img [src]="source.url" alt="" data-testid="library-thumb" (error)="thumbFailed(item.id)" />
+                } @else if (source.kind === 'noimage') {
+                  <img [src]="source.url" alt="" data-testid="library-noimage" (error)="noImageAvailable.set(false)" />
                 } @else {
                   <span class="badge">{{ extension(item) }}</span>
                 }
@@ -140,8 +143,11 @@ export class LibraryPanel implements OnDestroy {
   protected readonly writable = computed(() => this.#storage.status()?.libraryWritable ?? false);
   protected readonly itemRequest = signal<ItemDialogRequest | null>(null);
   protected readonly nameRequest = signal<NameRequest | null>(null);
-  /** サムネイルの URL(ID → blob の URL)。読めないものは載せない(拡張子のバッジになる)。 */
+  /** サムネイルの URL(ID → blob の URL)。読めないものは載せず、failed に入れる(既定の画像になる。詳細設計 §14.8.8)。 */
   protected readonly thumbs = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly failed = signal<ReadonlySet<string>>(new Set());
+  /** 既定の画像を出せる(出せなければ拡張子のバッジ)。 */
+  protected readonly noImageAvailable = signal(true);
   readonly #thumbKeys = new Map<string, string>();
 
   constructor() {
@@ -169,6 +175,7 @@ export class LibraryPanel implements OnDestroy {
       const key = `${item.version}/${name}`;
       if (this.#thumbKeys.get(item.id) === key) continue;
       this.#thumbKeys.set(item.id, key);
+      this.#setFailed(item.id, false);
       if (name === null) {
         this.#setThumb(item.id, null);
         continue;
@@ -176,6 +183,7 @@ export class LibraryPanel implements OnDestroy {
       void this.#storage.readFile({ area: 'library', itemId: item.id, name }).then((res) => {
         if (this.#thumbKeys.get(item.id) !== key) return;
         this.#setThumb(item.id, res.ok ? URL.createObjectURL(new Blob([res.value.bytes as Uint8Array<ArrayBuffer>], { type: 'image/png' })) : null);
+        if (!res.ok) this.#setFailed(item.id, true);
       });
     }
   }
@@ -191,8 +199,23 @@ export class LibraryPanel implements OnDestroy {
     });
   }
 
+  #setFailed(id: string, failed: boolean): void {
+    if (this.failed().has(id) === failed) return;
+    this.failed.update((s) => {
+      const next = new Set(s);
+      if (failed) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   protected thumbFailed(id: string): void {
     this.#setThumb(id, null);
+    this.#setFailed(id, true);
+  }
+
+  protected thumbnailSource(item: LibraryItemView): LibraryThumbnailSource {
+    return libraryThumbnailSource(item, { thumbnailUrls: this.thumbs(), failed: this.failed(), noImageAvailable: this.noImageAvailable() });
   }
 
   protected extension(item: LibraryItemView): string {

@@ -115,7 +115,8 @@
     "close": "閉じる",
     "retry": "再試行",
     "settingsReset": "保存した設定を読めなかったので、既定の設定で起動しました。",
-    "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。"
+    "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。",
+    "login": "ログイン"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -214,7 +215,9 @@
       "conflict": "競合の下書き",
       "loading": "読み込み中…",
       "failed": "読み込めませんでした",
-      "details": "詳細"
+      "details": "詳細",
+      "referenceItem": "参照アイテム",
+      "setAsReferenceItem": "参照アイテムにする"
     },
     "ops": {
       "close": "閉じる",
@@ -248,7 +251,6 @@
       "level": "水平にする",
       "alignToFace": "選択面に合わせる",
       "relocateGuide": "Ctrl + クリックかダブルクリックした位置へ動かします。",
-      "deformUnsupported": "関節の操作はまだこの画面にありません。",
       "baselineSet": "基準設定",
       "baselineReset": "基準に戻す",
       "displacement": "基準からの変位 {meters} m",
@@ -259,7 +261,15 @@
       "save": "保存",
       "blockedHidden": "表示中のモデルだけ変形できます。",
       "blockedLocked": "ロックを外すと変形できます。",
-      "blockedOther": "このモデルは今は変形できません。"
+      "blockedOther": "このモデルは今は変形できません。",
+      "jointAboveMax": "入力値の上限を超えています。",
+      "jointBelowMin": "入力値の下限を下回っています。",
+      "jointUnitActual": "実単位({unit})で入力",
+      "jointUnitPercent": "パーセントで入力",
+      "boardResize": "盤サイズ変更",
+      "width": "横幅",
+      "depth": "奥行き",
+      "height": "高さ"
     },
     "settings": {
       "autoPreview": "3D モデルの自動プレビュー",

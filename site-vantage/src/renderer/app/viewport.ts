@@ -295,6 +295,9 @@ export class Viewport implements OnDestroy {
     });
     this.#model3d = m3d;
     this.#ui.focus = (id) => m3d.focusModel(id);
+    // 変形の関節は層のロボットから読み、動かした値を場面へ写す(詳細設計 §14.8.6)。
+    this.#ui.joints = (id) => m3d.urdfJoints(id);
+    this.#ui.setJoint = (id, name, value) => m3d.setUrdfJoint(id, name, value);
     this.#off.push(controller.useModel3d(m3d), m3d.attach(this.canvas().nativeElement, window));
     // 3D 表示ができる前に読み込み済みのモデルは無い(ModelLoadService は層が無いあいだ捨てる)。行の状態を層へ写す。
     m3d.syncLayer();

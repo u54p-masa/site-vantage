@@ -30,6 +30,41 @@ export function matchesQuery(item: LibraryItemView, query: string): boolean {
 }
 
 /** 登録・編集で送るファイル。 */
+/**
+ * アプリが持つ既定の画像(MM のテナント共通の noimage.png に当たる。詳細設計 §14.8.8)。保存先に置かず、CSP の img-src data: で出す。
+ * 灰の枠と山と太陽の線画で、ライトとダークのどちらの背景でも見える中間の灰にする。
+ */
+export const NO_IMAGE_URL =
+  'data:image/svg+xml;charset=utf-8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="44" rx="4" fill="none" stroke="#8a8f98" stroke-width="3"/><circle cx="22" cy="24" r="5" fill="#8a8f98"/><path d="M10 48l14-14 10 10 8-8 12 12" fill="none" stroke="#8a8f98" stroke-width="3" stroke-linejoin="round"/></svg>',
+  );
+
+/** 一覧の行・タイルが出す画像(MM `cad/library-thumbnail-source.ts` の写し)。 */
+export type LibraryThumbnailSource = { readonly kind: 'thumbnail'; readonly url: string } | { readonly kind: 'noimage'; readonly url: string } | { readonly kind: 'ext' };
+
+/** 画像を決めるのに読むパネルの値。 */
+export interface LibraryThumbnailInputs {
+  /** 読めたサムネイルの URL(アイテム ID → URL)。 */
+  readonly thumbnailUrls: ReadonlyMap<string, string>;
+  /** サムネイルを読めなかった(保存先から読めない・img の読み込みの失敗)アイテムの ID。 */
+  readonly failed: ReadonlySet<string>;
+  /** 既定の画像を出せる(img の読み込みに失敗していない)。 */
+  readonly noImageAvailable: boolean;
+}
+
+/**
+ * アイテムの画像を決める純関数(詳細設計 §14.8.8)。サムネイルがあり URL があればそれ、読んでいる間は拡張子のバッジ。
+ * サムネイルが無い・読めなかったなら既定の画像(MM は読めないサムネイルを拡張子のバッジにするが、機能設計 §13.13 に従う)。既定の画像を出せなければ拡張子のバッジ。
+ */
+export function libraryThumbnailSource(item: LibraryItemView, inputs: LibraryThumbnailInputs): LibraryThumbnailSource {
+  if (item.content.thumbnailFileName !== null && !inputs.failed.has(item.id)) {
+    const url = inputs.thumbnailUrls.get(item.id);
+    return url === undefined ? { kind: 'ext' } : { kind: 'thumbnail', url };
+  }
+  return inputs.noImageAvailable ? { kind: 'noimage', url: NO_IMAGE_URL } : { kind: 'ext' };
+}
+
 export interface ItemFile {
   readonly name: string;
   readonly bytes: Uint8Array;
@@ -168,7 +203,7 @@ export class LibraryCatalogService {
       lease.release();
     }
     if (!result.ok) {
-      this.#deps.notices.reportStorage(NOTICE_LIBRARY, result.error);
+      this.#deps.notices.reportStorage(NOTICE_LIBRARY, result.error, () => void this.removeItem(id));
       return err(result.error.kind);
     }
     this.#deps.notices.clear(NOTICE_LIBRARY);
@@ -191,9 +226,12 @@ export class LibraryCatalogService {
   }
 
   async renameCategory(from: string, to: string): Promise<Result<void>> {
-    const result = await this.#categoryOp(() => this.#deps.storage.api.categoryRename(from, to));
-    if (result.ok && this.category() === from) this.category.set(to);
-    return result;
+    // 絞り込みは取り直しの前に新しい名前へ移す(取り直しは一覧に無い絞り込みを外すため、後で移すと「すべて」に戻ってしまう)。
+    return this.#categoryOp(async () => {
+      const renamed = await this.#deps.storage.api.categoryRename(from, to);
+      if (renamed.ok && this.category() === from) this.category.set(to);
+      return renamed;
+    });
   }
 
   async #categoryOp(call: () => Promise<Result<string>>): Promise<Result<void>> {
@@ -238,7 +276,7 @@ export class LibraryCatalogService {
     this.#deps.notices.clear(NOTICE_CATEGORY);
     if (failure !== null && failure !== 'aborted') {
       if (targets.length > 0 && deleted < targets.length) this.#deps.notices.report(NOTICE_CATEGORY, 'categoryPartial', 1, { deleted, total: targets.length });
-      else this.#deps.notices.reportStorage(NOTICE_CATEGORY, { kind: failure });
+      else this.#deps.notices.reportStorage(NOTICE_CATEGORY, { kind: failure }, () => void this.removeCategory(name));
     }
     if (failure === null && this.category() === name) this.category.set(null);
     await this.refresh();

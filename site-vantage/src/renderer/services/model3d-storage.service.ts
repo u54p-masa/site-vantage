@@ -59,6 +59,8 @@ export interface RunOptions {
   readonly lease?: BusyLease;
   /** 失敗を上端の帯へ知らせる対象(app:model3d-*)。無ければ呼び手が知らせる。 */
   readonly notify?: string;
+  /** 知らせに添えるやり直しの関数(帯の再試行。詳細設計 §14.9.4)。 */
+  readonly retry?: () => void;
 }
 
 /** 成立の値。照会の done で成立したときは value が null。 */
@@ -276,7 +278,7 @@ export class Model3dStorageService {
     }
     if (options.notify !== undefined) {
       if (result.ok) this.#deps.notices.clear(options.notify);
-      else this.#deps.notices.reportStorage(options.notify, result.error);
+      else this.#deps.notices.reportStorage(options.notify, result.error, options.retry);
     }
     return result;
   }

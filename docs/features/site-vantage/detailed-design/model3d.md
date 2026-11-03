@@ -59,6 +59,7 @@
 | `view/model3d/model-loader.ts` | MM `cad-model-file-loader.service.ts` | 拡張子とバイト列から three のオブジェクト(§14.5) |
 | `view/model3d/{ifc,occt,urdf}-loader.ts`・`occt.worker.ts`・`occt-result-json.ts`・`urdf-extract.ts` | MM の同名 | 形式別の解析 |
 | `view/model3d/file-types.ts`・`file-validation.ts`・`load-corrections.ts`・`origin-correction.ts`・`urdf-attributes.ts` | MM の同名 | 拡張子の表、ヘッダ検査、補正、属性の読み書き。そのまま写す |
+| `view/model3d/urdf-joints.ts` | MM `cad-scene.service.ts` の関節と寸法の処理、`cad-model-panel-base.ts` の関節の行 | 可動モデルの関節と寸法の純関数(§14.8.6) |
 | `view/model3d/model-transform.ts` | MM `cad-scene.service.ts` の `scaleAttributesOf`・`withoutBaselineAttributes`、`cad-number-value.ts`・`cad-scale-text.ts` | 記録 ⇄ 変形の純関数 |
 | `view/model3d/model3d-layer.ts` | MM `cad-dispose.ts`・`cad-scene-lights.ts`・`cad-axes-helper.ts`・`cad-tight-bbox.ts` | シーンの中の層・光源・補助の表示・解放(§14.6) |
 | `view/model3d/gizmo.ts` | MM `cad-transform-gizmo.ts` | ギズモ。IVION のビュー・カメラの抑止・`touch-action` を除く |

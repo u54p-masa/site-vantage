@@ -3,7 +3,8 @@
 // 変形は Model3dLayer の外側の行列が正で、確定(ギズモを離す・再配置)のたびに場面へ写す(詳細設計 §14.8.1)。
 import { Quaternion, Vector3 } from 'three';
 import type { Box3, Vec3 } from '../../../shared/node-box.ts';
-import { type Model3dSceneService, type SceneRow, transformOf, transformBlocked } from '../../services/model3d-scene.service.ts';
+import { FILE_NAME_ATTRIBUTE } from '../../services/model-load.service.ts';
+import { type Model3dSceneService, type SceneRow, attributeOf, transformOf, transformBlocked } from '../../services/model3d-scene.service.ts';
 import type { ClaimPointerEvent, ClaimResult, PointerClaim } from '../cloud-navigator.ts';
 import { type DrawnNode, type PickHit, type Pickable, pickNearest } from '../pick.ts';
 import type { SiteModel3d, SiteViewController } from '../site-view-controller.ts';
@@ -12,8 +13,10 @@ import { type ArbiterCommand, type ArbiterContext, type ArbiterEvent, type Arbit
 import { meshPickable, pickMesh } from './mesh-pick.ts';
 import { transformFromObject } from './model-transform.ts';
 import type { Model3dLayer, SelectionBoxStyle } from './model3d-layer.ts';
+import { resolveLoadCorrections } from './load-corrections.ts';
 import { fitPlaneAt } from './plane-fit.ts';
 import { type RelocationSettings, applyRelocation, relocationPlan } from './relocation.ts';
+import { type UrdfJointInfo, applyUrdfPose, attributeMap, findUrdfRobot, setUrdfJoint, urdfJointInfos, urdfPoseSignature } from './urdf-joints.ts';
 
 /** 読み込む前・非表示のモデルへ視点を移すときの球の半径(m。機能設計 §13.18.4)。 */
 export const FOCUS_FALLBACK_RADIUS_M = 2;
@@ -23,7 +26,7 @@ export type Model3dSitePort = Pick<SiteViewController, 'pickQuery' | 'cloudPicka
 /** コントローラが使う層の口。 */
 export type Model3dLayerPort = Pick<
   Model3dLayer,
-  'pickTargets' | 'get' | 'localBox' | 'worldBox' | 'bounds' | 'commitTransform' | 'overlay' | 'onBoundsChanged' | 'setPose' | 'setVisible' | 'setEdges' | 'setTransparent' | 'setBoundingBox' | 'setSelectionBox' | 'setAxes'
+  'pickTargets' | 'get' | 'localBox' | 'worldBox' | 'bounds' | 'commitTransform' | 'overlay' | 'onBoundsChanged' | 'setPose' | 'setVisible' | 'setEdges' | 'setTransparent' | 'setBoundingBox' | 'setSelectionBox' | 'setAxes' | 'setCorrections'
 >;
 /** コントローラが使う場面の口。 */
 export type Model3dScenePort = Pick<Model3dSceneService, 'rows' | 'row' | 'selected' | 'selectedId' | 'mode' | 'space' | 'busyTargets' | 'simultaneousRef' | 'select' | 'commit' | 'setRenderListener'>;
@@ -75,6 +78,9 @@ interface Applied {
   selection: string | null;
   axes: boolean;
   pose: string;
+  /** 当てた関節の値と寸法の属性の控えと、当てた中身(読み直しで替わる。詳細設計 §14.8.6)。 */
+  urdf: string;
+  content: object;
 }
 
 /** 同時変形のドラッグの始めの値。 */
@@ -101,6 +107,8 @@ export class Model3dController implements SiteModel3d {
   #canvas: Model3dCanvas | null = null;
   /** ギズモのドラッグの対象(参照と、同時変形の他のモデルの始めの値)。 */
   #drag: { readonly id: string; readonly reference: Snapshot; readonly others: readonly Snapshot[] } | null = null;
+  /** ギズモを付けている行(選んでいる行か、同時変形の参照アイテム)。 */
+  #gizmoId: string | null = null;
   readonly #applied = new Map<string, Applied>();
   readonly #off: (() => void)[] = [];
 
@@ -216,6 +224,8 @@ export class Model3dController implements SiteModel3d {
         selection: row.id === selectedId && style !== null ? `${style.color}/${style.opacity}` : null,
         axes: relocate && row.id === selectedId && row.visible,
         pose,
+        urdf: urdfPoseSignature(attributeMap(row.working.attributes)),
+        content: layer.get(row.id)!.content,
       };
       if (prev?.visible !== next.visible) layer.setVisible(row.id, next.visible);
       if (prev?.edges !== next.edges) layer.setEdges(row.id, next.edges);
@@ -229,9 +239,32 @@ export class Model3dController implements SiteModel3d {
         // 外から確定した変形(数値の入力・キャンセル)は遠平面と座標軸を合わせ直す。
         if (prev !== undefined) layer.commitTransform(row.id);
       }
+      // 関節の値と寸法は属性が正。変わったとき・中身が替わったときに当て直し、箱と枠を求め直す。
+      if (prev === undefined || prev.urdf !== next.urdf || prev.content !== next.content) {
+        const attrs = attributeMap(row.working.attributes);
+        if (applyUrdfPose(layer.get(row.id)!.content, attrs)) layer.setCorrections(row.id, resolveLoadCorrections(attrs, attributeOf(row.working, FILE_NAME_ATTRIBUTE) ?? ''));
+      }
       this.#applied.set(row.id, next);
     }
     for (const id of [...this.#applied.keys()]) if (!seen.has(id)) this.#applied.delete(id);
+  }
+
+  /** 読み込んだ可動モデルの関節(操作パネルの変形。詳細設計 §14.8.6)。読み込む前・URDF でなければ null。 */
+  urdfJoints(id: string): UrdfJointInfo[] | null {
+    const row = this.#deps.scene.row(id);
+    const entry = this.#deps.layer.get(id);
+    const robot = entry === null ? null : findUrdfRobot(entry.content);
+    return row === null || robot === null ? null : urdfJointInfos(robot, attributeMap(row.working.attributes));
+  }
+
+  /** 関節を動かして `JN_` の属性を場面へ写す(未保存の印)。変形を止める行は受けない。 */
+  setUrdfJoint(id: string, name: string, value: number): void {
+    const { scene, layer } = this.#deps;
+    const row = scene.row(id);
+    const entry = layer.get(id);
+    const robot = entry === null ? null : findUrdfRobot(entry.content);
+    if (row === null || robot === null || !Number.isFinite(value) || transformBlocked(row, scene.busyTargets())) return;
+    scene.commit([{ id, attributes: setUrdfJoint(robot, attributeMap(row.working.attributes), name, value) }]);
   }
 
   dispose(): void {
@@ -365,11 +398,16 @@ export class Model3dController implements SiteModel3d {
     const entry = row === null ? null : layer.get(row.id);
     if (row === null || mode === undefined || entry === null || this.#deps.measureTool() || transformBlocked(row, scene.busyTargets())) {
       if (this.gizmo.target !== null) this.gizmo.detach();
+      this.#gizmoId = null;
       return;
     }
+    // 同時変形の移動と回転は参照アイテムに付ける(詳細設計 §14.8.7)。参照アイテムが変形を止める行なら選んでいる行。
+    const ref = mode !== 'scale' && this.#deps.simultaneous() ? scene.row(scene.simultaneousRef() ?? '') : null;
+    const refEntry = ref === null || transformBlocked(ref, scene.busyTargets()) ? null : layer.get(ref.id);
+    this.#gizmoId = refEntry === null ? row.id : ref!.id;
     this.gizmo.space = scene.space() === 'object' ? 'local' : 'world';
     this.gizmo.uniformScale = this.#deps.scaleLocked();
-    this.gizmo.attach(entry.outer, mode);
+    this.gizmo.attach((refEntry ?? entry).outer, mode);
     this.gizmo.update(this.#deps.site.camera);
   }
 
@@ -394,7 +432,7 @@ export class Model3dController implements SiteModel3d {
   #gizmoBegin(x: number, y: number): void {
     const axis = this.#hitAxis;
     const target = this.gizmo.target;
-    const selected = this.#deps.scene.selectedId();
+    const selected = this.#gizmoId;
     if (axis === null || target === null || selected === null) return;
     const { width, height } = this.#deps.site.viewSize();
     if (!this.gizmo.begin(axis, { x, y, width, height }, this.#deps.site.camera)) return;

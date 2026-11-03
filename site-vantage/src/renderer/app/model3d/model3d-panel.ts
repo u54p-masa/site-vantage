@@ -9,6 +9,7 @@ import { Model3dSceneService, type SceneRow, attributeOf } from '../../services/
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import { NoticeService } from '../../services/notice.service.ts';
 import { NOTICE_PLACEMENT_LIST, PlacementCatalogService } from '../../services/placement-catalog.service.ts';
+import { SettingsService } from '../../services/settings.service.ts';
 import { SiteService } from '../../services/site.service.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
 import { ConflictDraftPanel } from './conflict-draft-panel.ts';
@@ -75,6 +76,9 @@ const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
           [writable]="placementsWritable() && r.writable"
           [canWrite]="busy.canWrite()"
           [handle]="handle()"
+          [simultaneous]="simultaneous()"
+          [reference]="scene.simultaneousRef() === r.id"
+          (setReference)="scene.setReference(r.id)"
           (pick)="scene.select(r.id)"
           (focus)="focus(r)"
           (toggleCheck)="scene.toggleChecked(r.id)"
@@ -129,6 +133,9 @@ export class Model3dPanel {
   readonly #storage = inject(Model3dStorageService);
   readonly #notices = inject(NoticeService);
   readonly #site = inject(SiteService);
+  readonly #settings = inject(SettingsService);
+  /** 同時変形の設定(行の参照アイテムの印。詳細設計 §14.8.7)。 */
+  protected readonly simultaneous = computed(() => this.#settings.settings().model3d.simultaneous);
   readonly #ui = inject(Model3dUiState);
   readonly #confirm = inject(ConfirmRequests);
   protected readonly nextSort = NEXT_SORT;

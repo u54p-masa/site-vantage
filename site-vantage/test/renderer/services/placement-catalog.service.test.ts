@@ -303,3 +303,38 @@ describe('placement-catalog.service', () => {
     expect(samePlacementContent(a, { ...b, description: 'd' })).toBe(false);
   });
 });
+
+describe('UT-1402 配置とキャンセルの通信の失敗は、帯の再試行で同じ引数のままやり直す', () => {
+  it('配置の再試行は同じ要求で置き直し、キャンセルの再試行は記録を読み直す', async () => {
+    const h = catalogHarness();
+    await openWith(h, [record('A')]);
+    h.bridge.placementPut.mockResolvedValueOnce(err('network'));
+    const request = { content: placementInput({ title: 'new' }), source: { type: 'local' as const, name: 'a.glb', bytes: new Uint8Array(4) }, icon: null };
+    const placed = await h.catalog.place(request);
+    expect(placed.ok).toBe(false);
+    const notice = h.notices.of('app:model3d-place')!;
+    expect(notice.kind).toBe('network');
+    expect(h.notices.action(notice)).toBe('retry');
+    const place = vi.spyOn(h.catalog, 'place');
+    h.notices.retry('app:model3d-place');
+    expect(place).toHaveBeenCalledWith(request);
+    expect(await place.mock.results[0]!.value).toEqual(ok('new-1'));
+    expect(h.bridge.placementPut).toHaveBeenCalledTimes(2);
+    expect(h.notices.of('app:model3d-place')).toBeNull();
+    // キャンセル: 読み直しが network → 再試行で読み直して戻す
+    edit(h, 'A', 5);
+    h.bridge.placementGet.mockResolvedValueOnce(err('network'));
+    await h.catalog.cancel('A');
+    expect(h.notices.action(h.notices.of('app:model3d-cancel')!)).toBe('retry');
+    h.bridge.placementGet.mockResolvedValueOnce(ok(record('A', 'v3')));
+    const cancel = vi.spyOn(h.catalog, 'cancel');
+    h.notices.retry('app:model3d-cancel');
+    expect(cancel).toHaveBeenCalledWith('A');
+    await cancel.mock.results[0]!.value;
+    expect(h.scene.row('A')).toMatchObject({ version: 'v3', dirty: false });
+    // 競合(conflict)は再試行を出さない
+    h.bridge.placementPut.mockResolvedValueOnce(err('conflict'));
+    await h.catalog.place(request);
+    expect(h.notices.action(h.notices.of('app:model3d-place')!)).toBeNull();
+  });
+});

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { err, ok } from '../../../src/shared/result.ts';
 import type { LibraryItem, LibraryListing, VersionedDto } from '../../../src/shared/model3d-api.ts';
-import { LibraryCatalogService } from '../../../src/renderer/services/library-catalog.service.ts';
+import { LibraryCatalogService, NO_IMAGE_URL, libraryThumbnailSource } from '../../../src/renderer/services/library-catalog.service.ts';
 import { flush, storageHarness } from './model3d-fakes.ts';
 
 const item = (id: string, title: string, categoryName = 'c'): VersionedDto<LibraryItem> => ({ id, version: `v-${id}`, writable: true, content: { categoryName, title, fileName: `${id}.glb`, thumbnailFileName: null, boundingBoxOriginCorrectionType: 'none' } });
@@ -65,5 +65,58 @@ describe('library-catalog.service', () => {
     expect(h.lib.listState()).toBe('error');
     expect(h.lib.listError()).toBe('network');
     expect(h.notices.notices()).toEqual([]);
+  });
+
+  it('UT-1404 名前を変えたカテゴリで絞り込んでいれば、取り直しの後も新しい名前で絞り込む(E2E で見つけた戻り)', async () => {
+    const h = harness();
+    h.bridge.libraryList.mockResolvedValue(ok(listing([item('i1', 'A', 'old')], ['old'])));
+    await h.lib.tabOpened();
+    h.lib.category.set('old');
+    h.bridge.libraryList.mockResolvedValue(ok(listing([item('i1', 'A', 'new')], ['new'])));
+    expect((await h.lib.renameCategory('old', 'new')).ok).toBe(true);
+    expect(h.bridge.categoryRename).toHaveBeenCalledWith('old', 'new');
+    expect(h.lib.category()).toBe('new');
+  });
+});
+
+describe('UT-1400 ライブラリのアイテムの画像は、サムネイル・既定の画像・拡張子のバッジの順に決まる', () => {
+  it('無い・読めないサムネイルは既定の画像、読んでいる間と既定の画像を出せないときは拡張子のバッジ', () => {
+    const withThumb = { ...item('t', 'T'), content: { ...item('t', 'T').content, thumbnailFileName: 'thumb.png' } };
+    const none = item('n', 'N');
+    const inputs = { thumbnailUrls: new Map([['t', 'blob:t']]), failed: new Set<string>(), noImageAvailable: true };
+    expect(libraryThumbnailSource(withThumb, inputs)).toEqual({ kind: 'thumbnail', url: 'blob:t' });
+    expect(libraryThumbnailSource(none, inputs)).toEqual({ kind: 'noimage', url: NO_IMAGE_URL });
+    // 読んでいる間(URL がまだ無い)は拡張子のバッジ
+    expect(libraryThumbnailSource(withThumb, { ...inputs, thumbnailUrls: new Map() })).toEqual({ kind: 'ext' });
+    // 読めなかったサムネイルは既定の画像(MM は拡張子のバッジ)
+    expect(libraryThumbnailSource(withThumb, { ...inputs, thumbnailUrls: new Map(), failed: new Set(['t']) })).toEqual({ kind: 'noimage', url: NO_IMAGE_URL });
+    // 既定の画像を出せなければ拡張子のバッジ
+    expect(libraryThumbnailSource(none, { ...inputs, noImageAvailable: false })).toEqual({ kind: 'ext' });
+    // 既定の画像はアプリが持つ data: の SVG(CSP の img-src data: で出す)
+    expect(NO_IMAGE_URL.startsWith('data:image/svg+xml')).toBe(true);
+    expect(decodeURIComponent(NO_IMAGE_URL)).toContain('<svg');
+  });
+});
+
+describe('UT-1403 アイテムとカテゴリの削除の通信の失敗は、帯の再試行で同じ引数のままやり直す', () => {
+  it('アイテムの削除の再試行は同じアイテムを消し、カテゴリの削除の再試行は同じカテゴリを消す', async () => {
+    const h = harness();
+    h.bridge.libraryList.mockResolvedValue(ok(listing([item('i1', 'A')], ['c', 'e'])));
+    await h.lib.tabOpened();
+    h.bridge.libraryRemove.mockResolvedValueOnce(err('network'));
+    await h.lib.removeItem('i1');
+    expect(h.notices.action(h.notices.of('app:model3d-library')!)).toBe('retry');
+    h.notices.retry('app:model3d-library');
+    await flush();
+    expect(h.bridge.libraryRemove).toHaveBeenCalledTimes(2);
+    expect(h.bridge.libraryRemove.mock.calls[1]![0]).toBe('i1');
+    expect(h.notices.of('app:model3d-library')).toBeNull();
+    h.bridge.categoryRemove.mockResolvedValueOnce(err('rateLimited'));
+    await h.lib.removeCategory('e');
+    expect(h.notices.action(h.notices.of('app:model3d-category')!)).toBe('retry');
+    h.notices.retry('app:model3d-category');
+    await flush();
+    expect(h.bridge.categoryRemove).toHaveBeenCalledTimes(2);
+    expect(h.bridge.categoryRemove.mock.calls[1]![0]).toBe('e');
   });
 });

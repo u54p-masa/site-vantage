@@ -131,6 +131,7 @@ cases:
     implemented: true
     input: "偽の canvas に持ち手 H1(claim を返す)と H2(pass を返す)を順に置き、押下・移動・離しを送る。H1 を外し、H2 だけで 3 px と 4 px の離しを送る。計測の持ち手に右・Ctrl + 左・修飾なしの左を送る"
     expected: "1. H1 が claim の間は H2 に届かず、移動・離し・取り消しが H1 に届き、カメラが動かない。2. H2 だけでは視点が動き、3 px の離しで click が H2 に届き、4 px では届かない。3. 事象がボタン・修飾キー・時刻を持つ。4. 計測の持ち手は修飾なしの左以外に pass"
+    note: "4.(計測の持ち手は修飾なしの左以外に pass)は、計測の持ち手がこのブランチにまだ無いため、計測のブランチ site-vantage-measure を取り込むときにテストを足す。"
 
   - id: UT-1480
     type: blackbox
@@ -238,7 +239,7 @@ cases:
 
   - id: UT-1488
     type: blackbox
-    title: "選択面に合わせるはメッシュなら面の法線、点群なら当てはめを使い、乗らなければ位置だけを動かす"
+    title: "選択面に合わせるは水平のみのとき Z 軸まわりだけ回して基準面を面へ正対させ(メッシュは面の法線、点群は当てはめ)、乗らなければ位置だけを動かす"
     origin: agent
     status: active
     priority: high
@@ -246,8 +247,8 @@ cases:
     design_ref: "detailed-design.md §14.6.3、functional-design.md §13.19.3"
     spec_file: site-vantage/test/renderer/view/model3d/relocation.test.ts
     implemented: true
-    input: "選択面に合わせるを ON にして a. メッシュの斜めの面 b. 点群の平面 c. 点群の 5 点だけの所 d. 何も無い所 で再配置する"
-    expected: "1. a・b はモデルの上方向が面の法線になり、位置が拾った点。2. c は位置だけが動き、姿勢が変わらず、面の向きを求められない旨を 1 回知らせる。3. d は動かさない"
+    input: "移動制限を水平のみ、基準点を −Y の面にして選択面に合わせるを ON にし、a. メッシュの鉛直の壁(Z まわりに斜め) b. 点群の鉛直の平面 c. 点群の 5 点だけの所 d. 何も無い所 で再配置する"
+    expected: "1. a・b は Z 軸まわりだけ回り(上方向は Z のまま変わらない)、基準面の外向きの法線が面の法線の逆向き(面へ向かう向き)に正対し、基準点が拾った点の水平位置へ来る(高さは保つ)。2. c は位置だけが動き、姿勢が変わらず、面の向きを求められない旨を 1 回知らせる。3. d は動かさない。(水平のみでないとき回さないことは UT-1489 で見る)"
 
   - id: UT-1489
     type: blackbox

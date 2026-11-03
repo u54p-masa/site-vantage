@@ -115,7 +115,8 @@
     "close": "Close",
     "retry": "Retry",
     "settingsReset": "The saved settings could not be read, so the app started with the default settings.",
-    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out."
+    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out.",
+    "login": "Sign in"
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -214,7 +215,9 @@
       "conflict": "Conflict draft",
       "loading": "Loading…",
       "failed": "Could not load",
-      "details": "Details"
+      "details": "Details",
+      "referenceItem": "Reference item",
+      "setAsReferenceItem": "Set as reference item"
     },
     "ops": {
       "close": "Close",
@@ -248,7 +251,6 @@
       "level": "Level",
       "alignToFace": "Align to the face",
       "relocateGuide": "Ctrl + click or double-click a position to move there.",
-      "deformUnsupported": "Joint controls are not available in this panel yet.",
       "baselineSet": "Set baseline",
       "baselineReset": "Back to baseline",
       "displacement": "Displacement {meters} m",
@@ -259,7 +261,15 @@
       "save": "Save",
       "blockedHidden": "Only visible models can be transformed.",
       "blockedLocked": "Unlock the model to transform it.",
-      "blockedOther": "This model cannot be transformed now."
+      "blockedOther": "This model cannot be transformed now.",
+      "jointAboveMax": "The value exceeds the upper limit.",
+      "jointBelowMin": "The value is below the lower limit.",
+      "jointUnitActual": "Enter in actual unit ({unit})",
+      "jointUnitPercent": "Enter as percent",
+      "boardResize": "Board size",
+      "width": "Width",
+      "depth": "Depth",
+      "height": "Height"
     },
     "settings": {
       "autoPreview": "Preview 3D models automatically",

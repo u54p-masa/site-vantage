@@ -153,7 +153,7 @@ describe('model3d-layer', () => {
     expect([translucent.transparent, translucent.depthWrite, translucent.opacity]).toEqual([false, true, 1]);
   });
 
-  it('UT-1444 解放はジオメトリ・材質・テクスチャと補助の表示を捨て、IFC は CloseModel を呼ぶ', async () => {
+  it('UT-1444 解放はジオメトリ・材質・テクスチャと補助の表示を捨て、IFC のモデルを閉じ直さない', async () => {
     const e = engine();
     const layer = new Model3dLayer(e.port);
     // テクスチャ付きのメッシュ 2 つのモデル(材質とジオメトリは別々)
@@ -188,8 +188,16 @@ describe('model3d-layer', () => {
     for (const d of helperDisposals) expect(d).toHaveBeenCalledTimes(1);
     expect(textured.helpers.parent).toBeNull();
     expect(textured.outer.parent).toBeNull();
-    expect(api.CloseModel).not.toHaveBeenCalled();
+    // IFC は読み込みの直後に閉じてある。外すのはジオメトリ・材質の解放だけで、CloseModel を重ねて呼ばない
+    expect(api.CloseModel).toHaveBeenCalledTimes(1);
+    const ifcGeometries: ReturnType<typeof vi.spyOn>[] = [];
+    ifcRoot.traverse((n) => {
+      const g = (n as Mesh).geometry;
+      if (g) ifcGeometries.push(vi.spyOn(g, 'dispose'));
+    });
+    expect(ifcGeometries.length).toBeGreaterThan(0);
     layer.remove('ifc');
+    for (const d of ifcGeometries) expect(d).toHaveBeenCalledTimes(1);
     expect(api.CloseModel).toHaveBeenCalledTimes(1);
     expect(layer.ids()).toEqual([]);
     // 層を捨てると scene に sv-model3d が無い(光源は 3D 表示のものなので残る)

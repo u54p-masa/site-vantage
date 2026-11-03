@@ -1,6 +1,7 @@
 // IFC の解析(詳細設計 §14.5.1・§14.5.3、機能設計 §13.17)。mmview2 `cad/cad-ifc-loader.service.ts` の写しで、取得をやめてバイト列を
 // `OpenModel` に渡す。web-ifc は `app://site-vantage/wasm/web-ifc/` の wasm を単一スレッド(COOP・COEP を付けない)で使い、`IfcAPI` は
-// 1 つを使い回す。開いたモデルは 3D モデルの層が解放するまで開いたままにし、解放で `CloseModel` する(詳細設計 §14.6.1)。
+// 1 つを使い回す。mmview2 の `load` と同じく、three のオブジェクトへ変換したら成否にかかわらずすぐ `CloseModel` する(wasm のメモリを
+// 残さない。変換の結果は wasm のヒープの写しなので閉じた後も使える。詳細設計 §14.5.1)。
 import {
   BufferAttribute,
   BufferGeometry,
@@ -12,7 +13,6 @@ import {
   Matrix4,
   Mesh,
   MeshLambertMaterial,
-  type Object3D,
   SRGBColorSpace,
 } from 'three';
 import { IfcAPI, type FlatMesh, type PlacedGeometry } from 'web-ifc';
@@ -29,18 +29,6 @@ export type IfcApiPort = Pick<
 
 const VERTEX_STRIDE = 6;
 
-/** 開いたままの IFC のモデルの閉じ方(読み込みの結果の根 → 閉じる関数)。 */
-const openModels = new WeakMap<Object3D, () => void>();
-
-/** 根が開いたままの IFC のモデルなら `CloseModel` して真を返す(2 回目からは何もせず偽)。 */
-export function releaseIfcModel(root: Object3D): boolean {
-  const close = openModels.get(root);
-  if (close === undefined) return false;
-  openModels.delete(root);
-  close();
-  return true;
-}
-
 export class IfcLoader {
   readonly #api: IfcApiPort;
   #initialization: Promise<void> | null = null;
@@ -50,24 +38,20 @@ export class IfcLoader {
   }
 
   /**
-   * バイト列を開いて three のオブジェクトにする。返した根は開いたままのモデルで、`releaseIfcModel(root)` で閉じる。
-   * 取り消し(初期化の待ちの後で signal が切れていた)と変換の失敗では、開いたモデルを閉じて投げる。
+   * バイト列を開いて three のオブジェクトにし、モデルを閉じて返す。取り消し(初期化の待ちの後で signal が切れていた)では開かずに投げ、
+   * 変換の失敗では閉じてから投げ直す。
    */
   async load(bytes: Uint8Array, signal: AbortSignal): Promise<Group> {
     await this.#initialize();
     if (signal.aborted) throw new ModelLoadAbortedError();
-    // OpenModel → 変換 → 登録の間に await を置かない(共有の IfcAPI を他の読み込みに割り込まれない)。
+    // OpenModel → 変換 → CloseModel の間に await を置かない(共有の IfcAPI を他の読み込みに割り込まれない)。
     const modelId = this.#api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false, CIRCLE_SEGMENTS: 36 });
     if (modelId < 0) throw new Error('web-ifc could not open the IFC model.');
-    let root: Group;
     try {
-      root = this.#convertToThreeObject(modelId);
-    } catch (error) {
+      return this.#convertToThreeObject(modelId);
+    } finally {
       this.#api.CloseModel(modelId);
-      throw error;
     }
-    openModels.set(root, () => this.#api.CloseModel(modelId));
-    return root;
   }
 
   #initialize(): Promise<void> {

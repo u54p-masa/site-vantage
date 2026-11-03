@@ -6,7 +6,9 @@ import type { PointerClaim } from '../../../../src/renderer/view/cloud-navigator
 import type { Model3dCanvas, Model3dWindow } from '../../../../src/renderer/view/model3d/model3d-controller.ts';
 import { FOCUS_FALLBACK_RADIUS_M } from '../../../../src/renderer/view/model3d/model3d-controller.ts';
 import { rowFromRecord } from '../../../../src/renderer/services/model3d-scene.service.ts';
+import URDFLoader from 'urdf-loader';
 import { model3dHarness, nodeOf, record } from './input-fakes.ts';
+import { installDomParser } from './model3d-fakes.ts';
 
 /** 計測の持ち手の形の記録係(claim を返すかを試験が決める)。 */
 function measureClaim() {
@@ -250,5 +252,85 @@ describe('Model3dController', () => {
     expect(h.site.camera.far).toBeGreaterThan(farSiteOnly);
     h.offModel3d();
     expect(h.site.camera.far).toBeCloseTo(farSiteOnly, 9);
+  });
+});
+
+const URDF = `<?xml version="1.0"?>
+<robot name="r">
+  <link name="base"><visual name="base_v"><geometry><box size="1 1 1"/></geometry></visual></link>
+  <link name="arm"><visual name="arm_v"><origin xyz="1 0 0"/><geometry><box size="1 1 1"/></geometry></visual></link>
+  <joint name="rot" type="revolute"><parent link="base"/><child link="arm"/><axis xyz="0 0 1"/><limit lower="-2" upper="2"/></joint>
+</robot>`;
+const NO_CORRECTION = { leftToRight: false, upCorrection: 'none', originCorrection: 'none' } as const;
+const POSE = { position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1] } as const;
+
+describe('Model3dController の可動モデルと同時変形(詳細設計 §14.8.6・§14.8.7)', () => {
+  it('UT-1396 関節の値は属性が正で、syncLayer が変わったとき・中身が替わったときに層へ当て、setUrdfJoint が JN_ を場面へ写す', () => {
+    const restore = installDomParser();
+    try {
+      const h = model3dHarness();
+      const robot = new URDFLoader().parse(URDF);
+      h.layer.add('u', robot, NO_CORRECTION, POSE);
+      const content = { ...record('u', [0, 0, 0]), attributes: [{ name: 'mmviewMovable', value: 'True' }, { name: 'JN_rot', value: '0.3' }] };
+      h.scene.upsertRow({ ...rowFromRecord({ id: 'u', version: 'v1', writable: true, content }), visible: true, locked: false, load: 'ready' });
+      h.controller.syncLayer();
+      expect(robot.joints['rot']!.angle).toBeCloseTo(0.3);
+      expect(h.controller.urdfJoints('u')).toEqual([{ name: 'rot', type: 'revolute', value: robot.joints['rot']!.angle, lower: -2, upper: 2 }]);
+      // 関節を動かすと JN_ が写り、未保存の印が付く(描き直しで当て直しても同じ値)
+      h.controller.setUrdfJoint('u', 'rot', 0.5);
+      expect(h.scene.row('u')!.dirty).toBe(true);
+      expect(h.scene.row('u')!.working.attributes.find((a) => a.name === 'JN_rot')!.value).toBe('0.5');
+      expect(robot.joints['rot']!.angle).toBeCloseTo(0.5);
+      // 腕が回ると箱が求め直される
+      const box = h.layer.localBox('u')!;
+      // キャンセル(記録の値へ戻す)で属性が戻り、姿勢も戻る
+      h.scene.revertRow('u');
+      expect(robot.joints['rot']!.angle).toBeCloseTo(0.3);
+      expect(h.layer.localBox('u')!.equals(box)).toBe(false);
+      // 読み直しで中身が替わったら、属性が同じでも新しい中身へ当てる
+      const reloaded = new URDFLoader().parse(URDF);
+      h.layer.add('u', reloaded, NO_CORRECTION, POSE);
+      h.controller.syncLayer();
+      expect(reloaded.joints['rot']!.angle).toBeCloseTo(0.3);
+      // 変形を止める行(ロック)は受けない。URDF でないモデルは関節が無い
+      h.scene.setLocked('u', true);
+      h.controller.setUrdfJoint('u', 'rot', 1);
+      expect(reloaded.joints['rot']!.angle).toBeCloseTo(0.3);
+      h.addModel('box', [5, 0, 0]);
+      expect(h.controller.urdfJoints('box')).toBeNull();
+      expect(h.controller.urdfJoints('none')).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('UT-1399 同時変形の移動・回転のギズモは参照アイテムに付き、スケールと参照が変形を止める行のときは選んでいる行に付く', () => {
+    const h = model3dHarness();
+    h.settings.simultaneous = true;
+    h.addModel('A', [0, 0, 0]);
+    h.addModel('B', [2, 0, 0]);
+    // ロックを外した順で最も古い A が参照アイテム
+    expect(h.scene.simultaneousRef()).toBe('A');
+    h.scene.setReference('B');
+    h.scene.select('A');
+    h.scene.setMode('move');
+    h.controller.beforeRender();
+    expect(h.controller.gizmo.target).toBe(h.layer.get('B')!.outer);
+    h.scene.setMode('rotate');
+    h.controller.beforeRender();
+    expect(h.controller.gizmo.target).toBe(h.layer.get('B')!.outer);
+    h.scene.setMode('scale');
+    h.controller.beforeRender();
+    expect(h.controller.gizmo.target).toBe(h.layer.get('A')!.outer);
+    // 参照アイテムが処理中なら選んでいる行
+    h.scene.setMode('move');
+    h.scene.busyTargets.set(new Set(['B']));
+    h.controller.beforeRender();
+    expect(h.controller.gizmo.target).toBe(h.layer.get('A')!.outer);
+    // OFF では選んでいる行
+    h.scene.busyTargets.set(new Set());
+    h.settings.simultaneous = false;
+    h.controller.beforeRender();
+    expect(h.controller.gizmo.target).toBe(h.layer.get('A')!.outer);
   });
 });

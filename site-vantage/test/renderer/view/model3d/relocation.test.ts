@@ -42,7 +42,7 @@ function relocateHarness(drawn: Vec3[], wall: Mesh | null) {
 }
 
 describe('relocation', () => {
-  it('UT-1488 選択面に合わせるはメッシュなら面の法線、点群なら当てはめを使い、乗らなければ位置だけを動かす', () => {
+  it('UT-1488 選択面に合わせるは水平のみのとき Z 軸まわりだけ回して基準面を面へ正対させ(メッシュは面の法線、点群は当てはめ)、乗らなければ位置だけを動かす', () => {
     // a. メッシュの斜めの面(Z まわり 30° に回した壁。手前の面の法線は (sin30°, −cos30°, 0))。
     const wall = new Mesh(new BoxGeometry(4, 0.01, 4).rotateZ(Math.PI / 6), new MeshBasicMaterial());
     const a = relocateHarness([], wall);
@@ -50,6 +50,8 @@ describe('relocation', () => {
     const surface = new Vector3(Math.sin(Math.PI / 6), -Math.cos(Math.PI / 6), 0);
     // 基準面(−Y の面)の外向きの法線が、面へ向かう向き(−法線)に正対する(移植元の「選択面に合わせる」)。
     closeVec(new Vector3(0, -1, 0).applyQuaternion(a.outer.quaternion), surface.clone().negate().toArray(), 1e-6);
+    // Z 軸まわりだけ回す(上方向は変えない)。
+    closeVec(Z.clone().applyQuaternion(a.outer.quaternion), [0, 0, 1], 1e-9);
     // 基準点(−Y の面の中心)が拾った点へ来る(水平のみなので高さは保つ)。
     const hitY = 10 - 0.005 / Math.cos(Math.PI / 6);
     closeVec(new Vector3(0, -0.5, 0).applyQuaternion(a.outer.quaternion).add(a.outer.position), [0, hitY, 0], 1e-6);
@@ -63,6 +65,7 @@ describe('relocation', () => {
     const b = relocateHarness(grid, null);
     b.relocate();
     closeVec(new Vector3(0, -1, 0).applyQuaternion(b.outer.quaternion), [0, 1, 0], 1e-6);
+    closeVec(Z.clone().applyQuaternion(b.outer.quaternion), [0, 0, 1], 1e-9);
     closeVec(new Vector3(0, -0.5, 0).applyQuaternion(b.outer.quaternion).add(b.outer.position), [0, 10, 0], 1e-5);
     expect(b.h.events.planeFitFailed).not.toHaveBeenCalled();
 
