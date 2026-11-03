@@ -1,0 +1,342 @@
+# test-unit.yml の分割パーツ(部材の当てはめ — 推論の部品の Python: 点の束・当てはめの段取りと取り消し・進み・誤りの写し、型と検証、足した HTTP の口、IFC・GLB・形、能力と確かめ)。帯は UT-2370〜UT-2399 / UT-W1260〜UT-W1279。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: pytest(cwd は site-vantage/inference/)。作業の置き場は tmp_path、時計は差し替え。HTTP の口は server.py を 127.0.0.1:0 で起こして枠の形と HMAC は既存の試験の道具で付ける。点・部材・書き出した内容の漏れは、点の座標と部材の ID に目印の値を使い、caplog と作業の置き場の外のファイルに目印が無いことで見る。
+# 共通: 形の試験ベクトルは tests/vectors/bim-shapes.json、IFC の検証は ifcopenshell.validate。小さな形の部材は試験の中で params.py の dataclass で組む。
+cases:
+  - id: UT-2370
+    type: blackbox
+    title: "点の束は次の番号だけを書き、同じ番号は捨てて成功、他の番号・長さ違い・3,000 万点超は 400"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/bundle.py の受け取り"
+    design_ref: "detailed-design.md §18.7.2"
+    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    implemented: false
+    input: "同じ bundleId で seq 0(count 10)・1・1(送り直し)・3、長さ count × 13 − 1 の 2 を送る。合計の上限を 100 に差し替えて、合計 100 と 101 になる送り"
+    expected: "seq 0・1 が bim/<bundleId>/0.bin・1.bin に書かれ、1 の送り直しは成功でファイルが変わらない。3・長さ違い・合計 101 は 400 で書かない。合計 100 は通る"
+
+  - id: UT-2371
+    type: blackbox
+    title: "bundleId は UUID の形だけを受け、作業の置き場の外へ書かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/bundle.py"
+    design_ref: "detailed-design.md §18.7.2、detailed-design.md §18.3.4"
+    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    implemented: false
+    input: "bundleId を ../x・大文字の UUID でない文字列・空・正しい UUID にして seq 0 を送る"
+    expected: "正しい UUID だけが書かれ、他は 400。tmp_path の外にファイルが増えない"
+
+  - id: UT-2372
+    type: blackbox
+    title: "bim-fit の受け取りで束を閉じ、塊を float32 の (n, 3) と uint8 の (n,) に連結して読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/bundle.py の閉じる・読み"
+    design_ref: "detailed-design.md §18.7.2、detailed-design.md §18.3.4"
+    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    implemented: false
+    input: "塊 2 つ(3 点と 2 点。x・y・z と種類の番号を決めた値)を送り、束を閉じて読む。閉じた後に seq 2 を送る"
+    expected: "点が dtype float32 の (5, 3) で送った順の値、種類が uint8 の (5,)。閉じた後の seq 2 は 400"
+
+  - id: UT-2373
+    type: blackbox
+    title: "束は終わり・取り消し・失敗・bim-drop・起動・10 分の放置で消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/bundle.py の消す"
+    design_ref: "detailed-design.md §18.7.2、detailed-design.md §18.9"
+    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    implemented: false
+    input: "a. 当てはめの成功の後 b. 取り消しの後 c. 失敗の後 d. bim-drop(在る束と無い束) e. bim/ に残りがある状態で起動 f. 最後の受け取りから 9 分 59 秒と 10 分の開いたままの束"
+    expected: "a〜c・d の在る束・e・f の 10 分で bim/<bundleId>/ が無い。d は在る束で {found: true}、無い束で {found: false}。f の 9 分 59 秒は残る"
+
+  - id: UT-2374
+    type: blackbox
+    title: "空きが足りない書き込みは 503 disk で書きかけの塊を消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/bundle.py"
+    design_ref: "detailed-design.md §18.7.2"
+    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    implemented: false
+    input: "書き込みが途中で OSError(ENOSPC)を投げるよう差し替えて seq 1 を送る"
+    expected: "503 で本文の理由が disk。1.bin が無く、0.bin は残る。次に seq 1 を送ると受ける"
+
+  - id: UT-2375
+    type: blackbox
+    title: "当てはめは segment → fit → evidence の順で、型は床と天井・柱・壁・開口・配管の順に呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/fit.py、progress.py"
+    design_ref: "detailed-design.md §18.7.3"
+    spec_file: site-vantage/inference/tests/test_bim_fit.py
+    implemented: false
+    input: "各段の関数をスパイに替えて小さな部屋(spacing=0.02)を当て、途中で /v1/job-progress を 1 秒ごとに読む"
+    expected: "呼びの順が pre.prepare・planes.extract・cylinders.extract・classify.decide・slabs.fit・columns.fit・walls.fit・openings.fit・pipes.fit・evidence.measure。job-progress の stage が segment・fit・evidence の順で、各段の ratio が 0〜1 で減らない。終わった後と知らない requestId は {stage: null}"
+
+  - id: UT-2376
+    type: blackbox
+    title: "取り消しは段の間の確かめで Cancelled を投げ、束を消して 503 cancelled を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/fit.py、progress.py の CancelToken"
+    design_ref: "detailed-design.md §18.7.3"
+    spec_file: site-vantage/inference/tests/test_bim_fit.py
+    implemented: false
+    input: "a. 前処理の 50 万点目 b. 平面の RANSAC の 100 反復目 c. 部材の 2 つ目の evidence の前、のそれぞれで /v1/cancel を当てる"
+    expected: "3 つとも 503 で理由 cancelled、束が消え、次の段の関数が呼ばれない"
+
+  - id: UT-2377
+    type: blackbox
+    title: "誤りは MemoryError → memory、空きの不足 → disk、面も円柱も無い → tooFewPoints、他 → modelFailed(文を載せない)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/fit.py"
+    design_ref: "detailed-design.md §18.7.3"
+    spec_file: site-vantage/inference/tests/test_bim_fit.py
+    implemented: false
+    input: "planes.extract を a. MemoryError b. OSError(ENOSPC) c. 空の結果(円柱も空) d. 目印の文を持つ ValueError に替える。e. 面は取れるが部材が 0"
+    expected: "a は 503 memory、b は 503 disk、c は 200 の tooFewPoints、d は 503 modelFailed で本文と caplog に目印が無い、e は 200 の ok と空の members"
+
+  - id: UT-2378
+    type: blackbox
+    title: "返す前に全部の部材を params.py の判定に通し、通らない部材は捨てて dropped に数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/fit.py"
+    design_ref: "detailed-design.md §18.7.3、detailed-design.md §18.7.1"
+    spec_file: site-vantage/inference/tests/test_bim_fit.py
+    implemented: false
+    input: "walls.fit を、厚み 0.005 の壁 1 つと正しい壁 2 つを返す偽物に替える"
+    expected: "members の壁が 2 つで、stats.dropped が 1"
+
+  - id: UT-2380
+    type: blackbox
+    title: "params.py の受け付ける値の判定が共有の試験ベクトルで TS の checkParams と同じ答え"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/params.py"
+    design_ref: "detailed-design.md §18.7.1、detailed-design.md §18.11、detailed-design.md §18.2.1"
+    spec_file: site-vantage/inference/tests/test_bim_params.py
+    implemented: false
+    input: "§18.11 の checkParams と共有の試験ベクトルを全件渡す。UT-2200〜UT-2205 の境の値がベクトルにあることも見る"
+    expected: "全件で受け付けるか拒むかがベクトルの期待と一致する"
+
+  - id: UT-2381
+    type: blackbox
+    title: "params.py の JSON との行き来で値が保たれ、要求の形の誤りは 400"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/params.py"
+    design_ref: "detailed-design.md §18.7.1、detailed-design.md §18.3.3"
+    spec_file: site-vantage/inference/tests/test_bim_params.py
+    implemented: false
+    input: "a. 5 種類の部材の dataclass を JSON にして戻す b. bimFit の要求の labelKinds に 8、range.size に負の値、conditions のキーの欠け、panoramas の position が 2 要素 c. ifcExport の guids が UUID でない値"
+    expected: "a は元と等しい(浮動小数の値が変わらない)。b・c は検証で拒み、口は 400"
+
+  - id: UT-2382
+    type: blackbox
+    title: "足した口の枠と本文の上限、job-progress は通り道を取らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/server.py・protocol.py の bim の口"
+    design_ref: "detailed-design.md §18.3.4、detailed-design.md §18.7.1"
+    spec_file: site-vantage/inference/tests/test_bim_server.py
+    implemented: false
+    input: "a. bim-points を枠の形で送る b. bim-points の本文 32 MiB と 32 MiB + 1 c. bim-fit の本文 64 MiB + 1 d. bim-fit の実行中に job-progress と別の bim-fit e. ifc-export の応答"
+    expected: "a は {received: 0}。b の 32 MiB は通り、+ 1 は拒む。c は拒む。d の job-progress はすぐ返り、別の bim-fit は cpu の通り道で 409 busy。e は枠の形で、見出しに bytes が無く、塊がファイルのバイト列"
+
+  - id: UT-2383
+    type: blackbox
+    title: "推論の部品は点・部材・書き出した内容をログと作業の置き場の外のファイルに書かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ の全体"
+    design_ref: "detailed-design.md §18.3.4"
+    spec_file: site-vantage/inference/tests/test_bim_server.py
+    implemented: false
+    input: "目印の座標と部材の ID で bim-points・bim-fit・ifc-export・glb-export を通し、失敗(modelFailed)の回も行う"
+    expected: "caplog と tmp_path の作業の置き場の外に目印が無い。作業の置き場の中は bim/<bundleId>/ の塊だけで、要求の後に消える"
+
+  - id: UT-2384
+    type: blackbox
+    title: "IFC は空間の構造の下に種類ごとの要素と開口・ドア・窓を組み、単位がメートルとラジアン"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/ifc.py の build_ifc"
+    design_ref: "detailed-design.md §18.7.9、functional-design.md §17.7.1"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "ドアと窓と opening の開口を持つ壁・床・天井・角柱・丸柱・区間 2 の配管を、建物 A の 2 階分の storeys で書き出し、ifcopenshell.file.from_string で読み直す"
+    expected: "IfcProject(SiteVantage)→ IfcSite → IfcBuilding → IfcBuildingStorey(2、Elevation が要求の値)。IfcWall STANDARD・IfcSlab FLOOR・IfcCovering CEILING・IfcColumn COLUMN 2・IfcPipeSegment RIGIDSEGMENT 2。IfcOpeningElement 3 が IfcRelVoidsElement で壁に、IfcDoor・IfcWindow が IfcRelFillsElement で埋まり OverallWidth・OverallHeight が開口の値。単位が METRE と RADIAN。ifcopenshell.validate が誤り 0"
+
+  - id: UT-2385
+    type: blackbox
+    title: "IFC の形と置き方は種類ごとの押し出しで、階の配置からの相対・サイト座標のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py の形と置き方"
+    design_ref: "detailed-design.md §18.7.9、functional-design.md §17.7.1"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "UT-2384 の書き出しを ifcopenshell.geom で形にし、各要素の配置を組み立てる。壁と配管はサイト座標 x 1000 付近に置く"
+    expected: "壁の Body が基準線の中点に置いた IfcRectangleProfileDef の高さ分の押し出しで、Axis が基準線の IfcPolyline。開口の厚みが壁 + 0.02、ドアと窓が 0.05。床は高さから下、天井は上へ厚み分。配管の区間の配置の z 軸が区間の向き。階の配置が z = Elevation だけを持ち、各要素の外接箱がサイト座標で部材の外接箱と 1 mm 以内"
+
+  - id: UT-2386
+    type: blackbox
+    title: "IFC の GlobalId は要求の guids の compress で、足りなければ 400"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py の GlobalId"
+    design_ref: "detailed-design.md §18.7.9、detailed-design.md §18.2.5"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "a. UT-2384 の要求を 2 回書き出す b. guids から開口の fill の鍵を 1 つ除く"
+    expected: "a は空間の構造・部材・開口・ドア・窓・配管の区間の GlobalId が、それぞれの guids の UUID を ifcopenshell.guid.compress した値で、2 回で同じ。b は 400"
+
+  - id: UT-2387
+    type: blackbox
+    title: "IFC の名前とプロパティセット SiteVantage_Member の値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py の名前と属性"
+    design_ref: "detailed-design.md §18.7.9、functional-design.md §17.7.1"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "approved の壁(厚みを測った)と edited の配管(区間 2、既定値の印なし)、外部のキーが全部 null の部材で書き出す"
+    expected: "Name が要求の names、Description が無い。SiteVantage_Member に部材の ID・状態・確度・厚みの出どころ(測った)・外部のキー 3 つが空の文字列。配管の 2 区間が同じ部材の ID と区間の番号 0・1"
+
+  - id: UT-2388
+    type: blackbox
+    title: "検証で誤りの出た実体を部材の ID へ引き当て、schemaInvalid でバイト列を返さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py の検証"
+    design_ref: "detailed-design.md §18.7.9"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "ifcopenshell.validate を、配管の 1 区間の実体と壁の開口の実体に誤りを報告するよう差し替えて書き出す"
+    expected: "status が schemaInvalid、bytes が無い、invalid が配管と壁の部材の ID の 2 件(重ならない)"
+
+  - id: UT-2389
+    type: blackbox
+    title: "GLB は部材ごとのノード・外接箱の中心の平行移動・Y-up の回転・種類の色で、ドアと窓を出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/glb.py"
+    design_ref: "detailed-design.md §18.7.10、functional-design.md §17.7.3"
+    spec_file: site-vantage/inference/tests/test_bim_glb.py
+    implemented: false
+    input: "ドアの開口を持つ壁と配管をサイト座標 (1000, 2000, 50) 付近で書き出し、trimesh.load で読み直す"
+    expected: "ノードが 2 つで名前が names、extras が {memberId, kind}。根のノードの平行移動が出す部材の外接箱の中心(Y-up へ回した値)で、x 軸の周りに −90° の回転。材質が colors の色の不透明。ドアの板の形が無く、壁の三角形の数が shapes.py の壁と同じ"
+
+  - id: UT-2390
+    type: blackbox
+    title: "bim-shapes.json の全部の部材で shapes.py の頂点の数・三角形の数・外接箱・体積が期待と一致する(Python の側)"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/shapes.py"
+    design_ref: "detailed-design.md §18.7.10、detailed-design.md §18.10"
+    spec_file: site-vantage/inference/tests/test_bim_shapes.py
+    implemented: false
+    input: "tests/vectors/bim-shapes.json の部材の入力を全件渡す"
+    expected: "全件で頂点の数・三角形の数が一致し、外接箱と体積が 1e-6 の相対誤差以内(UT-2305 と同じファイル)"
+
+  - id: UT-2392
+    type: blackbox
+    title: "verify.py は壁 2 枚の角と配管 1 本の小さな部屋を当てはめて IFC の検証まで通し、通らなければ verifyFailed"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/verify.py の部材の当てはめの見本"
+    design_ref: "detailed-design.md §18.7.11"
+    spec_file: site-vantage/inference/tests/test_bim_verify.py
+    implemented: false
+    input: "a. そのまま流す b. walls.fit を壁 1 枚だけ返す偽物に替える c. ifcopenshell.validate を誤り 1 件に替える"
+    expected: "a は通る(壁 2・配管 1、IFC の検証の誤り 0)。b・c は verifyFailed"
+
+  - id: UT-2393
+    type: blackbox
+    title: "合成の部屋の組んだ部材を全部書き出すと IFC の検証に通り、2 回の書き出しで GlobalId が同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/ifc.py・glb.py"
+    design_ref: "detailed-design.md §18.11、functional-design.md §17.14.2"
+    spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
+    implemented: false
+    input: "UT-2353 の当てはめの部材を全部 approved として階 1 つで ifcExport を 2 回、glbExport を 1 回行う。IFC は tests/out/bim-room.ifc に書く"
+    expected: "ifcopenshell.validate の誤り 0。2 回の IFC で、空間の構造・部材・開口・ドア・窓・配管の区間の GlobalId が要素ごとに同じ。GLB のノードの数が部材の数"
+
+  - id: UT-2394
+    type: blackbox
+    title: "合成の部屋の IFC を web-ifc で開いて、要素の種類・階・寸法を読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py(web-ifc での読み)"
+    design_ref: "detailed-design.md §18.11、functional-design.md §17.14.2"
+    spec_file: site-vantage/test/inference/bim-ifc-webifc.test.ts
+    implemented: false
+    input: "UT-2393 が書いた bim-room.ifc を join(process.cwd(), 'inference/tests/out/bim-room.ifc') で web-ifc に読み込む"
+    expected: "IfcWall 4・IfcColumn 2・IfcPipeSegment が配管の区間の数・IfcOpeningElement 2・IfcDoor 1・IfcWindow 1 があり、全部が 1 つの IfcBuildingStorey に入る。ドアの OverallWidth が 0.9 に 5 cm 以内"
+
+  - id: UT-W1260
+    type: whitebox
+    title: "bundle.py の受け取りの分岐(初回・送り直し・閉じた後・知らない束の drop)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/bundle.py"
+    design_ref: "detailed-design.md §18.7.2"
+    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    implemented: false
+    input: "a. 初回の seq 1 b. seq 0 の 2 回の送り直し c. 閉じた束の送り直し(最後の番号と同じ)"
+    expected: "a は 400。b はどちらも成功で 1 つの塊。c は 400"
+
+  - id: UT-W1261
+    type: whitebox
+    title: "fit.py の誤りの写しの分岐と後始末"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/fit.py"
+    design_ref: "detailed-design.md §18.7.3"
+    spec_file: site-vantage/inference/tests/test_bim_fit.py
+    implemented: false
+    input: "段ごと(segment・fit・evidence)に MemoryError・ENOSPC 以外の OSError・Cancelled・RuntimeError を投げさせる"
+    expected: "ENOSPC 以外の OSError は modelFailed。どの組み合わせでも束が消え、その要求 ID の job-progress が {stage: null}"
+
+  - id: UT-W1262
+    type: whitebox
+    title: "ifc.py の空間の構造と要素の分岐(建物の無い階・階 1 つ・開口の種類・区間の数)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py"
+    design_ref: "detailed-design.md §18.7.9"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "a. building が空の階だけ b. 建物 A と建物の無い階 c. 開口の無い壁 d. opening だけの壁 e. 区間 1 の配管 f. 円の断面の柱だけ"
+    expected: "a は IfcBuilding 1。b は IfcBuilding 2。c は IfcOpeningElement が無い。d は IfcRelFillsElement が無い。e は IfcPipeSegment 1。f は IfcCircleProfileDef。どれも検証の誤り 0"

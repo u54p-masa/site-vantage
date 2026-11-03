@@ -1,0 +1,395 @@
+# test-unit.yml の分割パーツ(部材の当てはめ — renderer の worker の切り取り・ラベル・詰め、BimRun の段取り、部材の形・拾う・残差・一覧・欄、bim.service)。帯は UT-2290〜UT-2329 / UT-W1230〜UT-W1239。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: worker の試験は BimPacker と handleBimMessage を直接呼び、node には decodeNode(色を作らない指定)の出力の形の配列を試験の中で組んで渡す。「遠い座標」は原点・nodeMin を (1e6, −1e6, 0) 足したもの。
+# 共通: BimRun には偽の full-res-reader・偽の worker(postMessage を控え、chunk・done・error を試験が返す)・偽の bridge(bim:* を控えて結果を決める)を渡す。時計は vi.useFakeTimers。
+# 共通: 形の試験ベクトルは join(process.cwd(), 'inference/tests/vectors/bim-shapes.json')。three の WebGL を使わない。
+cases:
+  - id: UT-2290
+    type: blackbox
+    title: "切り取りは nodeMin と行列を倍精度で当て、原点を引き、−yaw で回して 3 軸の半分以内(境を含む)を残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-pack.ts の切り取り"
+    design_ref: "detailed-design.md §18.5.3、functional-design.md §17.4.3"
+    spec_file: site-vantage/test/renderer/bim/bim-pack.test.ts
+    implemented: false
+    input: "範囲の中心 (0,0,0)・大きさ (2,2,2)・yaw 30° を原点からの相対で begin に渡し、z 軸の周りに 90° 回す行列のデータセットのノードで、移すと範囲の局所の (±1, 0, 0)・(0, 0, ±1)・(1.0001, 0, 0)・(0.5, 0.5, 0.5) になる点を送る。近い座標と遠い座標の 2 回"
+    expected: "境の 4 点と (0.5, 0.5, 0.5) の 5 点を残し、(1.0001, 0, 0) を捨てる。塊の座標がサイト座標 − 原点を float32 にした値で、近い座標と遠い座標で塊のバイト列が同じ"
+
+  - id: UT-2291
+    type: blackbox
+    title: "ラベルは元の番号を昇順の列で引き、優先の高いラベルの種類を付け、当たらなければ 0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-pack.ts のラベルの付与"
+    design_ref: "detailed-design.md §18.5.3、functional-design.md §17.4.3"
+    spec_file: site-vantage/test/renderer/bim/bim-pack.test.ts
+    implemented: false
+    input: "点 6 つのノードで、ラベルが優先の順に 柱(4)[1, 3] と 壁(1)[0, 1, 2]。a. indices が null b. indices が [10, 11, 12, 13, 0, 1](元の番号)で、切り取りで 3 番目の点を捨てる"
+    expected: "a の種類が [1, 4, 1, 4, 0, 0]。b は元の番号 10〜13 に当たる列が無いので最初の 4 点が 0、元の 0・1 の点が 1・4。b で捨てた点の分は詰めた列に無い"
+
+  - id: UT-2292
+    type: blackbox
+    title: "詰めは 200 万点で塊を transfer し、finish で残りの短い塊と done を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-pack.ts の詰め、src/renderer/bim/bim-protocol.ts"
+    design_ref: "detailed-design.md §18.5.3、detailed-design.md §18.3.4"
+    spec_file: site-vantage/test/renderer/bim/bim-protocol.test.ts
+    implemented: false
+    input: "範囲の中の点を 1,500,000・1,000,000 の 2 ノードで送り、finish を送る"
+    expected: "chunk が 2 つで、0 番が 2,000,000 点・1 番が 500,000 点、バイト列の長さが点数 × 13 で前の点数 × 12 バイトが x・y・z の float32(little-endian)、後ろが種類の uint8。0 番の配列が transfer の列に入る。done が塊 2・点 2,500,000"
+
+  - id: UT-2293
+    type: blackbox
+    title: "ack はノードの数と残した点の数を返し、世代の違う通知は捨て、壊れた通知は failure"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-protocol.ts の handleBimMessage"
+    design_ref: "detailed-design.md §18.5.3"
+    spec_file: site-vantage/test/renderer/bim/bim-protocol.test.ts
+    implemented: false
+    input: "世代 2 の begin の後に a. 世代 2 の node(点 10・範囲の中 7) b. 世代 1 の node c. 点数と位置の配列の長さが合わない node d. begin の前の node(新しい packer)"
+    expected: "a は ack(ノード 1・点 7)。b は何も返さず数えない。c・d は failure(invalid)"
+
+  - id: UT-2294
+    type: blackbox
+    title: "BimRun は見積もり → prepare → begin → node → points → finish → fit → commit の順に進む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-run.ts"
+    design_ref: "detailed-design.md §18.5.2、detailed-design.md §18.6"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "範囲と交わるノード 3 つ(点 100,000 で boxFraction 1・0.5・0.25)を返す偽の読み取りで実行を始め、worker が塊 2 つと done を返す"
+    expected: "bim:prepare の estimate が 175,000。呼びの順が prepare・begin・node 3 回・bim:points 2 回(seq 0・1)・finish・bim:fit・bim:commit。終わりに worker を terminate し、bim.service へ読み直しを知らせる"
+
+  - id: UT-2295
+    type: blackbox
+    title: "送り途中の塊は 2 つまでで、2 つあるうちは worker へ node を送らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts"
+    design_ref: "detailed-design.md §18.5.2、detailed-design.md §18.9"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "偽の bridge の bim:points を解かずに止め、worker が node のたびに塊を 1 つ返す。ノードは 5 つ"
+    expected: "bim:points の未解決が 2 つになった時点で node の送りが止まる。1 つ解くと次の node を 1 つ送る。同時の未解決が 3 つにならない"
+
+  - id: UT-2296
+    type: blackbox
+    title: "prepare の拒否は理由を出して終わり、worker を作らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts"
+    design_ref: "detailed-design.md §18.5.2"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "bim:prepare が a. busy(持ち主 mesh) b. tooManyPoints を返す"
+    expected: "実行の結果が失敗で、理由のコードと添えた値(持ち主の名前)を持つ。worker の生成とノードの読み込みが 0 回"
+
+  - id: UT-2297
+    type: blackbox
+    title: "取り消しは世代を進め、読み込みを止め、worker を 2 秒の猶予で終わらせ、bim:cancel を送る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts の取り消し"
+    design_ref: "detailed-design.md §18.5.2、functional-design.md §17.11"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "a. 読み込みの途中で取り消し、worker が 1 秒で終わる b. 同じく worker が終わらない c. bim:fit の途中で取り消す"
+    expected: "a・b とも AbortController が切られ(cloud:cancel)、bim:cancel を 1 回送る。a は 1 秒で、b は 2 秒で terminate してから待機へ戻る。c は bim:cancel を送り、遅れて届く bim:fit の結果を捨てて bim:commit を送らない"
+
+  - id: UT-2298
+    type: blackbox
+    title: "読み込みの失敗は bim:cancel を送ってから理由と「やり直す」、保存の失敗は「保存し直す」と「捨てる」"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts"
+    design_ref: "detailed-design.md §18.5.2"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "a. 偽の読み取りが network で失敗 b. bim:commit が保存先の種別で失敗し、その後に保存し直す(成功)c. b の後で捨てる d. worker が error イベントを出す"
+    expected: "a は bim:cancel の後に失敗(network)でやり直せる。やり直すと見積もりから始める。b は bim:commit を 2 回送り 2 回目で済む。c は bim:discard を送る。d は worker を terminate して失敗"
+
+  - id: UT-2299
+    type: blackbox
+    title: "読み取りの進みは送った点 ÷ 見積もりを renderer で求め、全体は 3 : 4 : 3 の重み"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts の進み"
+    design_ref: "detailed-design.md §18.3.1、functional-design.md §17.11"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "見積もり 4,000,000 で 2,000,000 点の塊を 1 つ送った後と、bim:progress が segment 0.5 を出した後に進みを読む"
+    expected: "読み取りの段 0.5・全体 0.15。segment 0.5 で全体 0.3 + 0.4 × 0.5 = 0.5 の形で、段の名前を添える"
+
+  - id: UT-2300
+    type: blackbox
+    title: "選んだラベルは labels:load と label-codec で復号し、ラベルの一覧の順にノードごとの番号の列にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts のラベルの準備"
+    design_ref: "detailed-design.md §18.5.2、detailed-design.md §18.5.3"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "ラベル 2 つ(上が窓、下が壁)を選び、偽の labels:load が 2 つのデータセットにまたがる点の指しを返す"
+    expected: "begin のラベルの種類の表が [7, 1] の順。各 node の label の列が (データセット・ノード)に当たる番号だけを昇順で持ち、当たらないラベルは空の列"
+
+  - id: UT-2301
+    type: blackbox
+    title: "壁の形は開口の u・v の境で切った矩形ごとの箱で、体積が壁 − 開口"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-shapes.ts の memberMesh(壁)"
+    design_ref: "detailed-design.md §18.5.4、functional-design.md §17.9.5"
+    spec_file: site-vantage/test/renderer/bim/bim-shapes.test.ts
+    implemented: false
+    input: "長さ 8・厚み 0.15・高さ 2.8 の壁に a. 開口なし b. ドア(u 1.2・v 0・0.9 × 2.1) c. b と窓(u 3.0・v 0.9・1.2 × 1.0) d. 壁の端に接する開口(u 0)"
+    expected: "三角形の組の体積(箱ごとの和)が a は 3.36、b は 3.36 − 0.2835、c は さらに − 0.18。d も壁 − 開口。外接箱が壁の箱。開口の枠の線分が開口ごとに 8 本(両面の 4 辺)"
+
+  - id: UT-2302
+    type: blackbox
+    title: "床は height から下へ、天井は上へ押し出し、凹の輪郭も体積が合う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-shapes.ts の memberMesh(床・天井)"
+    design_ref: "detailed-design.md §18.5.4"
+    spec_file: site-vantage/test/renderer/bim/bim-shapes.test.ts
+    implemented: false
+    input: "L 字の輪郭(面積 7)・height 2.8・thickness 0.2 の床と天井。輪郭を時計回りと反時計回りで"
+    expected: "床の z の範囲 [2.6, 2.8]、天井 [2.8, 3.0]。閉じた三角形の組の体積の絶対値がどちらも 1.4 で、輪郭の向きによらない"
+
+  - id: UT-2303
+    type: blackbox
+    title: "柱は角柱を angle で回した箱、丸柱と配管の区間は 32 分割の円柱で、縁は上下の円と 4 本の母線"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-shapes.ts の memberMesh(柱・配管)"
+    design_ref: "detailed-design.md §18.5.4、detailed-design.md §18.9"
+    spec_file: site-vantage/test/renderer/bim/bim-shapes.test.ts
+    implemented: false
+    input: "a. 0.4 × 0.4・angle 45°・高さ 0〜2.8 の角柱 b. 径 0.35・高さ 0〜2.8 の丸柱 c. 外径 0.1 の 2 区間の配管(水平と鉛直)"
+    expected: "a の体積 0.448 で外接箱が半幅 0.2√2。b の体積が正 32 角形の面積 × 2.8。c は区間ごとに 32 角柱で端の面を持ち、継ぎ目を埋めない。b と c の各円柱の縁が 32 × 2 + 4 本"
+
+  - id: UT-2304
+    type: blackbox
+    title: "頂点は origin からの相対の float32 で、遠い座標でも形が崩れない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-shapes.ts"
+    design_ref: "detailed-design.md §18.5.4"
+    spec_file: site-vantage/test/renderer/bim/bim-shapes.test.ts
+    implemented: false
+    input: "UT-2301 の c を x・y に (1e6, −1e6) 足して置き、origin をその近くの 1 m に丸めた点にする"
+    expected: "頂点の配列が Float32Array で、UT-2301 の c と頂点の差が 1e-4 m 以内、体積の相対誤差が 1e-5 以内"
+
+  - id: UT-2305
+    type: blackbox
+    title: "bim-shapes.json の全部の部材で頂点の数・三角形の数・外接箱・体積が期待と一致する(TS の側)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-shapes.ts"
+    design_ref: "detailed-design.md §18.7.10、detailed-design.md §18.10"
+    spec_file: site-vantage/test/renderer/bim/bim-shapes.test.ts
+    implemented: false
+    input: "bim-shapes.json の部材の入力を全件渡す"
+    expected: "全件で頂点の数・三角形の数が一致し、外接箱と体積が 1e-6 の相対誤差以内。ベクトルが 5 種類・開口のある壁・角柱と丸柱を含む"
+
+  - id: UT-2306
+    type: blackbox
+    title: "bimPickable は表示中の部材の最も手前の交点を返し、外れたら null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-pick.ts"
+    design_ref: "detailed-design.md §18.5.6"
+    spec_file: site-vantage/test/renderer/bim/bim-pick.test.ts
+    implemented: false
+    input: "光線の上に壁(距離 5)と柱(距離 3)を置き、a. 両方表示 b. 柱を非表示(却下で入切が切) c. 光線が両方を外す d. 壁のドアの開口を通る光線(柱なし)"
+    expected: "a は柱で奥行きが meshPickable と同じ尺度の 3。b は壁で 5。c は null。d は開口を抜けて null"
+
+  - id: UT-2307
+    type: blackbox
+    title: "残差は面の外向きを正とする符号付きの距離で、帯は面から 5 cm 以内で外形の中"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-residual.ts の residualPaint"
+    design_ref: "detailed-design.md §18.5.5、functional-design.md §17.9.5"
+    spec_file: site-vantage/test/renderer/bim/bim-residual.test.ts
+    implemented: false
+    input: "a. 厚み 0.2 の壁の片面から外へ +0.01・内へ −0.01・+0.049・+0.051 の点と、壁の端の外の +0.01 の点 b. 床の上面から +0.02 c. 天井の下面から下へ 0.02 d. 角柱の側面から +0.01 e. 径 0.1 の配管の面から外へ 0.01 と内へ 0.01"
+    expected: "a の距離が +0.01・−0.01・+0.049 で色を付け、+0.051 と端の外の点は色を返さない。b・c・d・e の外向きが正(e の内は負)"
+
+  - id: UT-2308
+    type: blackbox
+    title: "残差の色は −2 cm 以下が青・0 が白・+2 cm 以上が赤で、間を線形に補う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-residual.ts"
+    design_ref: "detailed-design.md §18.5.5"
+    spec_file: site-vantage/test/renderer/bim/bim-residual.test.ts
+    implemented: false
+    input: "床の上面からの距離が −0.03・−0.02・−0.01・0・+0.01・+0.02・+0.03 の点"
+    expected: "−0.03 と −0.02 が青、0 が白、+0.02 と +0.03 が赤、±0.01 がそれぞれの中間の色(各成分の手計算と 1/255 以内)"
+
+  - id: UT-2310
+    type: blackbox
+    title: "一覧の絞り込みは種類・確認の状態・確度の下限で、既定は却下を除くすべて"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-list.ts の visibleMembers"
+    design_ref: "detailed-design.md §18.5.7、functional-design.md §17.9.3"
+    spec_file: site-vantage/test/renderer/bim/bim-list.test.ts
+    implemented: false
+    input: "5 種類 × 4 状態で確度 0.49・0.5・0.79・0.8 の部材を並べ、a. 既定 b. 壁と承認だけ c. 確度 中以上 d. 高のみ"
+    expected: "a は rejected 以外。b は壁の approved だけ。c は確度 0.5 以上、d は 0.8 以上。件数が N 件中 M 件の N(全件)と M(絞った数)で返る"
+
+  - id: UT-2311
+    type: blackbox
+    title: "並びは確度の低い順(既定)・高い順・種類の順で、主な寸法は種類ごとの値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-list.ts の visibleMembers・summaryOf"
+    design_ref: "detailed-design.md §18.5.7、functional-design.md §17.9.3"
+    spec_file: site-vantage/test/renderer/bim/bim-list.test.ts
+    implemented: false
+    input: "a. 確度の違う 3 部材を 3 つの並びで b. 長さ 4・厚み 0.15 の壁、面積 7 の床、0.4 × 0.4 の角柱、径 0.35 の丸柱、外径 0.1・長さ 7 の配管の summaryOf"
+    expected: "a はそれぞれの順(種類の順は 壁・床・天井・柱・配管)。b は 壁 長さ × 厚み、床 面積、柱 断面(幅 × 奥行き・径)、配管 外径 × 長さの値と単位"
+
+  - id: UT-2312
+    type: blackbox
+    title: "欄の表し方は m で小数 3 桁、mm で整数、度で小数 1 桁で、当てはめた時の値と既定値の印を添える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-fields.ts の fieldsOf"
+    design_ref: "detailed-design.md §18.5.7、functional-design.md §17.9.4"
+    spec_file: site-vantage/test/renderer/bim/bim-fields.test.ts
+    implemented: false
+    input: "始点 (1000.12345, 2.0005)・厚み 0.1504(既定値の印あり)・fitted の厚み 0.15 の壁と、angle 0.7854 の角柱"
+    expected: "始点の x が 1000.123、厚みが 150 mm で既定値の印、当てはめた時の値 150、角柱の向きが 45.0 度"
+
+  - id: UT-2313
+    type: blackbox
+    title: "paramsFromFields は単位を戻して新しい params を組み、受け付けない値は checkParams の理由を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-fields.ts の paramsFromFields"
+    design_ref: "detailed-design.md §18.5.7、detailed-design.md §18.2.1"
+    spec_file: site-vantage/test/renderer/bim/bim-fields.test.ts
+    implemented: false
+    input: "a. 壁の厚み 200 mm・角柱の向き 90.0 度 b. 厚み 5 mm c. 数でない文字列 d. 床の頂点を 1 つ足す・消して 2 頂点にする e. 配管の頂点を足して外径の欄が 1 つ増える f. 開口を足す"
+    expected: "a は厚み 0.2 m・angle π/2。b は checkParams の理由のコード。c は受け付けない。d の足すは頂点 n + 1、2 頂点は理由のコード。e は diameters が頂点の数 − 1。f は新しい開口が UUID の id を持ち、既存の開口の id は変わらない"
+
+  - id: UT-2314
+    type: blackbox
+    title: "bim.service は bim:changed の読み直しに未保存の変更を重ね、保存の失敗で未保存の印を付ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bim.service.ts"
+    design_ref: "detailed-design.md §18.5.1、functional-design.md §17.10.2"
+    spec_file: site-vantage/test/renderer/services/bim.service.test.ts
+    implemented: false
+    input: "a. 部材 A を approve し bim:update が失敗 b. その後 bim:changed で読み直し(A は他で candidate のまま、B が変わった) c. 保存し直して成功"
+    expected: "a は A が approved の仮の当てで描かれ、未保存の件数 1。b の写しは B が新しい値、A は未保存の approved を重ねた値。c で未保存の件数 0 で、送った opId が a と同じ"
+
+  - id: UT-2315
+    type: blackbox
+    title: "まとめての操作は受けない部材を先に除いて 1 回の bim:update にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/bim.service.ts"
+    design_ref: "detailed-design.md §18.2.2、functional-design.md §17.9.3"
+    spec_file: site-vantage/test/renderer/services/bim.service.test.ts
+    implemented: false
+    input: "candidate 2・edited 1・approved 1 を選んでまとめて承認する"
+    expected: "bim:update が 1 回で、changes が candidate の 2 件だけ。各 basis が写しの changedAt"
+
+  - id: UT-2316
+    type: blackbox
+    title: "未保存があるときの書き出しは renderer で止め、サイトを閉じる確かめに部材の未保存の件数を加える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/bim.service.ts、src/renderer/services/unsaved-guard.service.ts の confirm"
+    design_ref: "detailed-design.md §18.5.1、detailed-design.md §18.1.5"
+    spec_file: site-vantage/test/renderer/services/bim.service.test.ts
+    implemented: false
+    input: "未保存の部材 2 件で a. 書き出しを押す b. UnsavedGuardService.confirm を呼ぶ c. サイトを閉じる"
+    expected: "a は bim:export を送らず未保存の旨。b の件数に 2 が加わる。c の後は選択・絞り込み・未保存・範囲とラベルの選びが空"
+
+  - id: UT-W1230
+    type: whitebox
+    title: "handleBimMessage の種類ごとの分岐と finish の後の node"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-protocol.ts"
+    design_ref: "detailed-design.md §18.5.3"
+    spec_file: site-vantage/test/renderer/bim/bim-protocol.test.ts
+    implemented: false
+    input: "a. 知らない type b. 2 回目の begin(新しい世代) c. finish の後の node d. 範囲の中が 0 点の node と、点 0 で finish"
+    expected: "a は failure。b は状態を新しい世代で作り直す。c は failure。d は ack(点 0)と、chunk を出さず done(塊 0・点 0)"
+
+  - id: UT-W1231
+    type: whitebox
+    title: "BimRun の段ごとの取り消しの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts"
+    design_ref: "detailed-design.md §18.5.2"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "a. 見積もりの途中(runId がまだ無い) b. finish の後の残りの塊の送りの途中 c. bim:commit の途中 で取り消す"
+    expected: "a は読み込みを止めて待機へ戻り、bim:cancel を送らない。b は bim:cancel を送り、残りの塊と bim:fit を送らない。c は取り消しを受けず commit の結果で終わる"
+
+  - id: UT-W1232
+    type: whitebox
+    title: "fieldsOf・paramsFromFields の種類と断面の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-fields.ts"
+    design_ref: "detailed-design.md §18.5.7"
+    spec_file: site-vantage/test/renderer/bim/bim-fields.test.ts
+    implemented: false
+    input: "壁・床・天井・角柱・丸柱・配管の 6 つで fieldsOf と、各欄を 1 つずつ変えた paramsFromFields"
+    expected: "6 つとも欄の列が種類の項目を全部持ち、変えた欄の項目だけが params で変わる"
+
+  - id: UT-W1233
+    type: whitebox
+    title: "residualPaint の種類ごとの面の選びの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-residual.ts"
+    design_ref: "detailed-design.md §18.5.5"
+    spec_file: site-vantage/test/renderer/bim/bim-residual.test.ts
+    implemented: false
+    input: "a. 厚み 0.08 の壁の両面の中間の点(両面から等距離) b. 角柱の 2 つの側面から等距離の角の近くの点 c. 床と天井のそれぞれの反対の面(床の下面・天井の上面)の近くの点"
+    expected: "a・b はどちらか一方の面の距離で色を返し、2 回呼んで同じ。c は床は上面、天井は下面からの距離で判定し、5 cm を超えれば色を返さない"

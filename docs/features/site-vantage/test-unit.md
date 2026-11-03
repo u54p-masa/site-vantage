@@ -24,6 +24,7 @@ updated: 2026-11-03
 - Electron もディスプレイも使わない。`electron` のモジュールは `test/main/fake-electron.ts` と `vi.mock` で差し替える。
 - 実 IVION にも AWS にも接続しない。IVION は偽の `fetch` で作り、試験データは試験の中で作る。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。
+- 部材の当てはめの推論の部品(`site-vantage/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。
 
 ## 3. 方針
 
@@ -33,6 +34,7 @@ updated: 2026-11-03
 - 秘密の漏れ: 偽の IVION が返すトークンと署名付き URL に目印を入れ、IPC の戻り・`auth:changed`・`console`・保存ファイルの直列化に目印が無いことを見る。
 - キャッシュ: `DiskCache` はファイルの操作の口と時計を偽物で受け、`ENOSPC`・`EACCES`・途中で落ちた一時ファイル・壊れた索引を試験の中で起こす。再起動をまたぐケースだけ実フォルダを使う。SHA-256 の期待値は `node:crypto` で求め、本体を通さない(詳細設計 §8.8)。
 - オフライン: 接続できない状態は偽の `fetch` が `network` で終わる形で、ログインが無い状態はログアウトで作る。戻りの試しの 30 秒は偽のタイマーで回す(詳細設計 §8.10.7)。
+- 部材の当てはめ(パーツ `bim-*.yml`): 分け方は詳細設計 §18.11 に従う。TS と Python に 2 つある判定(`checkParams` と `params.py`、`sameMember` と `same_member`、`bim-shapes.ts` と `shapes.py`)は共有の試験ベクトルを両側で読んでずれを見る。精度(壁の基準線 ±2 cm・配管の外径 ±5 mm)は間隔 5 mm の合成の部屋(§18.8)をラベルありとなしで当てはめ、`score_members` で数える。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -45,6 +47,7 @@ updated: 2026-11-03
 | `view/poi-layer.ts`・`poi-icon-image.ts` | 描画と DOM の画像の部品で計測から除く(判定は `poi-text.ts`・`poi-pick.ts` に寄せてある。詳細設計 §9.1)。`PoiLayer` の頂点と材質の設定を固定するケースは持つが分母に数えない |
 | `renderer/app/**` | 画面の部品で計測から除く。見え方は機能試験が見る |
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
+| `renderer/bim/bim.worker.ts`・`view/bim/bim-layer.ts`・`view/bim/bim-controller.ts`・`app/bim/*.ts` | 部材の当てはめの worker の入口・three のオブジェクト・配線・画面の部品(詳細設計 §18.11)。判定は `bim-pack.ts`・`bim-shapes.ts`・`bim-pick.ts`・`bim-residual.ts`・`bim-list.ts`・`bim-fields.ts` に寄せてあり、振る舞いは機能試験が見る |
 
 ## 4. 最新の実施状況
 

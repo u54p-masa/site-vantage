@@ -25,6 +25,7 @@ meta:
     5. トークン・署名付き URL の漏れを見る試験は、識別できる目印の文字列を偽の IVION に返させ、出力の直列化に目印が無いことを見る。
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
+    8. 推論の部品の部材の当てはめ(sv_inference/bim/ と tests/bim_room.py・bim_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・SciPy・IfcOpenShell・trimesh は実物を使う。vitest と pytest は tests/vectors/bim-match.json・bim-shapes.json を共有する(詳細設計 §18.11)。
   command_scoped: |-
     cd /workspace/site-vantage
     npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
@@ -43,12 +44,16 @@ meta:
     # 体積: npx vitest run test/renderer/volume test/main/volume-store test/renderer/services/volume.service test/renderer/view/plan-camera test/renderer/view/plan-input test/renderer/view/polygon-editor test/renderer/view/volume-overlay test/renderer/view/lod-selector test/fake-ivion
     # 計測: npx vitest run test/shared/measure test/main/measure-store test/main/ipc test/main/preload test/shared/bridge-api test/shared/test-probe test/main/settings-store test/renderer/view/pick test/renderer/view/measure test/renderer/view/cloud-view test/renderer/view/cloud-navigator test/renderer/view/site-fit test/renderer/view/site-view-controller test/renderer/services/measure.service test/renderer/services/settings.service
     # POI: npx vitest run test/main/poi-source test/main/site-session test/main/ivion-client test/main/ipc test/main/preload test/main/settings-store test/shared test/renderer/services/poi test/renderer/services/site.service test/renderer/services/settings.service test/renderer/view/poi test/renderer/view/cloud-navigator test/renderer/view/site-view-controller test/renderer/view/constants test/renderer/app/app-sources
+    # 部材の当てはめ: npx vitest run test/shared/bim-api test/shared/bim-match test/shared/bim-geometry test/main/bim test/main/settings-store test/main/model3d test/main/ai test/main/test-hooks test/renderer/bim test/renderer/services/bim.service test/inference/bim-ifc-webifc
+    # 部材の当てはめ(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_bim_*.py
   command: |-
     cd /workspace/site-vantage
     npm ci
     npm run typecheck
     npm run test:coverage
     npm run build
+    cd /workspace/site-vantage/inference
+    uv run pytest --cov=sv_inference.bim --cov-branch tests
     cd /workspace
     python3 tests/check_docs_yaml.py --feature site-vantage
     python3 tests/check_unit_test_ids.py --feature site-vantage
@@ -60,6 +65,7 @@ meta:
     volume/volume-accumulator.ts・volume-protocol.ts・volume-reader.ts、view/polygon-editor.ts、main/volume-store.ts は分岐 90% 以上。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・measure-store.ts・safe-log.ts・test-hooks.ts と main/cache/ の cache-index.ts・pin-ledger.ts・disk-cache.ts・pin-job.ts・cache-service.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
     除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・view/measure-overlay.ts・view/poi-layer.ts・view/poi-icon-image.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)。詳細設計 §1.1・§9.1・§11.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    部材の当てはめ: shared/bim-api.ts・bim-match.ts・bim-geometry.ts、main/bim/bim-judge.ts・bim-range.ts・bim-merge.ts、renderer/bim/bim-shapes.ts・bim-pick.ts・bim-residual.ts・bim-list.ts・bim-fields.ts・bim-pack.ts は分岐 100%。main/bim/bim-service.ts・bim-repository.ts・bim-export.ts、renderer/bim/bim-run.ts・bim-protocol.ts、services/bim.service.ts は分岐 90% 以上。除外は bim.worker.ts(入口)・view/bim/bim-layer.ts・bim-controller.ts・app/bim/*.ts(詳細設計 §18.11)。推論の部品の sv_inference/bim/ は pytest-cov の分岐 90% 以上(classify.py・geom.py・params.py は 100%)。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -85,3 +91,9 @@ meta:
     - test-unit/measure-tool.yml        # 計測の操作: 状態機械・ポインタとキー・視点を当てる(帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709。UT-1180〜UT-1184 を受ける)
     - test-unit/measure-data.yml        # 計測の検証・保存・IPC・サービス・断面・コントローラ・試験の口(帯は UT-1150〜UT-1199 / UT-W710〜UT-W719)
     - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)
+    - test-unit/bim-shared.yml          # 部材の当てはめ: shared の型と検証・確認の状態・同じ部材の判定・範囲と部材の幾何(帯は UT-2200〜UT-2229 / UT-W1200〜UT-W1209。bim*.yml 全体で UT-2200〜UT-2399 / UT-W1200〜UT-W1299)
+    - test-unit/bim-main.yml            # 部材の当てはめ: main の可否・範囲・BimService・設定・保存先の口・錠・推論の口に足すもの(帯は UT-2230〜UT-2259 / UT-W1210〜UT-W1219)
+    - test-unit/bim-store.yml           # 部材の当てはめ: 結果の当て方・操作ごとの保存・書き出し・GlobalId(帯は UT-2260〜UT-2289 / UT-W1220〜UT-W1229)
+    - test-unit/bim-renderer.yml        # 部材の当てはめ: worker・BimRun・形・拾う・残差・一覧・欄・bim.service(帯は UT-2290〜UT-2329 / UT-W1230〜UT-W1239)
+    - test-unit/bim-infer.yml           # 部材の当てはめ: 推論の部品の前処理・分割・種類・型ごとの当てはめ・確度、合成の部屋と精度(帯は UT-2330〜UT-2369 / UT-W1240〜UT-W1259)
+    - test-unit/bim-infer-io.yml        # 部材の当てはめ: 推論の部品の点の束・段取り・型と検証・口・IFC・GLB・形・確かめ(帯は UT-2370〜UT-2399 / UT-W1260〜UT-W1299)

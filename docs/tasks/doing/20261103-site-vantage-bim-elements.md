@@ -59,8 +59,8 @@ flow: impl-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計(部材の型と IFC への対応表、承認と編集のパネルの UI 図を含む)— 要件 `requirements/bim.md`(REQ-230〜257・AC-480〜535)と機能設計 §17(`functional-design/bim.md`・`bim-run.md`、UI 図 `ui/bim`・`ui/bim-panel`、フロー図 `diagrams/bim-flow`)は済み
-- [ ] 2. 単体試験仕様
+- [x] 1. 要件・機能設計・詳細設計(部材の型と IFC への対応表、承認と編集のパネルの UI 図を含む)— 要件 `requirements/bim.md`(REQ-230〜257・AC-480〜535)と機能設計 §17(`functional-design/bim.md`・`bim-run.md`、UI 図 `ui/bim`・`ui/bim-panel`、フロー図 `diagrams/bim-flow`)、詳細設計 §18(`detailed-design/bim.md`・`bim-infer.md`)
+- [x] 2. 単体試験仕様(`test-unit/bim-*.yml` の 6 パーツ、167 件。UT-2200〜2394・UT-W1200〜W1262)
 - [ ] 3. 実装 → 単体試験(メッシュ化の実装の後)
 - [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
@@ -101,3 +101,19 @@ flow: impl-first
   - **取り込みのときの申し送り**: sv-ai(`REQUEST_KINDS`・`sendBimPoints` / `dropBimPoints`・`JobEvent` の `stage` / `ratio`・`Capabilities.limits.workFreeBytes`・`/v1/job-progress`)、sv-plate(`RunLock` の持ち主 `bim`)、sv-model3d(サイトの文書の 3 操作と `StorageChange`、`Model3dController` の選択に部材、`UnsavedGuardService` の件数に部材)、全解像度の読み取り `full-res-reader.ts`(見積もりと点の段階を分けて呼べる形)。詳細は §18.1.5。
 - 他ブランチの文書への参照(2026-11-03、オーケストレータの決定): AI のラベル付け(sv-ai、§14/§15)・3D モデル(sv-model3d、§13/§14)・メッシュ化(sv-mesh、§16/§17)の文書はこのブランチに無い。取り込むと目次と単体試験の yml が衝突する(sv-mesh で確かめた)ので取り込まず、設計者には書き出したコピー(読み取り専用)を渡し、本文では節番号と「(site-vantage-ai ブランチで設計中)」のような添え書きで指す。取り込みの順は ai → model3d → mesh → bim とし、そのときに参照を確かめる。着手時の機能フォルダの大きさは 6,400 KB。
 - 将来の構想(本タスクの対象外): プレートの読み取りのデータベースと部材を結び、設備データベースの機器を部材の位置に置く。隠れた配管の推定と継手の生成。
+
+### 4.1. 単体試験仕様の未決への決定(2026-11-03、推奨案で決定。実装の前に詳細設計 §18 へ反映する)
+
+単体試験仕様は unit-test-spec-author(既定のモデル)で作った。6 パーツ 167 件(目安 160 件を少し超えたが、冗長な組は無い)。検査は check_docs_yaml・check_unit_test_ids(受け皿なし 167 件は implemented: false のため)・check_design_refs・lint_docs すべてエラー 0。
+
+1. `bim:points` で拒むときは送らずに `Result` の失敗(理由 `badRange`)を返す。
+2. パノラマの選びは範囲の箱を水平に 15 m 広げ、高さは範囲の箱の上下に 1 m 広げた中に限る。UT-2239 に高さの境を足す。
+3. IFC の関係(IfcRel*)とプロパティセットの GlobalId も、親の要素の ID と役割の名前から UUIDv5 で決め、2 回の書き出しで同じにする(§18.2.5 の表に足す)。UT-2393 の対象に含める。
+4. 共有の試験ベクトルのファイル名は `site-vantage/test/vectors/bim-params.json`(bim-match.json・bim-shapes.json と同じ置き場)。
+5. web-ifc の試験は、pytest が `inference/tests/out/bim-room.ifc` に書き、vitest がそれを読む。無ければ skip ではなく失敗にする(流す順を `command` に書く)。
+6. 進みの重みは「分割」(segment)3・「当てはめ」(fit・evidence)4・「保存」3 とし、計算は bim-run.ts が持つ。
+7. 残差の帯は「面から 5 cm 以下」を含み、開口の中は帯に含めない。
+8. カバレッジの目標は作成者の置いた値で採る(services/bim.service.ts 90%)。§18.11 の表に足す。
+9. accepted_constraint は付けない(既知の制約の振る舞いを固定する試験として残す)。
+10. Python の試験用の extra は AI のラベル付けと同じ名前・Python 3.12・テストファイルは `inference/tests/test_bim_<モジュール>.py`。取り込みのときに sv-ai の実名へそろえる。
+11. test-hooks の `bimRun()`・`bimLayer()` と probe.py の版の返しは単体で見ず、E2E と導入の確かめに任せる。
