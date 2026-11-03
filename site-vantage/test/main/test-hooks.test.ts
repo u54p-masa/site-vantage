@@ -7,7 +7,7 @@ import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { IpcLog, SecretLedger, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_BUDGET_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_BUDGET_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -69,6 +69,7 @@ function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
     ledger,
     log: new IpcLog(ledger),
     readRenderer: async () => null,
+    readVolume: async () => null,
     ...over,
   };
 }
@@ -162,7 +163,7 @@ describe('main.ts の差し込み口の配線', () => {
     const returned = JSON.stringify([hooks.takeOpenedUrls(), hooks.blocked(), Object.keys(hooks)]);
     expect(returned).not.toContain(MARK.access);
     expect(returned).not.toContain(MARK.refresh);
-    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
+    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats', 'volumeResult']);
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/MARK_/);
   });
 
@@ -365,11 +366,11 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('8 つの口を置き、どの戻りにも秘密の値が無い', async () => {
+  it('volumeResult を含む 9 つの口を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
+    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats', 'volumeResult']);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
     await fake.invoke('instances:select', list.value.instances[0]!.id);
@@ -395,5 +396,25 @@ describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し�
 
     const returned = JSON.stringify([hooks.ipcLog(), probe, hooks.allowlist(), hooks.tokenStats('https://x.example'), await hooks.memoryBudget()]);
     expect(returned).not.toMatch(/MARK_/);
+  });
+});
+
+describe('UT-963 試験の口 volumeResult は memoryBudget と同じ形でレンダラの口を読む', () => {
+  const good = { state: 'done', vertices: 4, result: { fill: 1, cut: 0, area: 2, maxHeight: 3, points: 4, excluded: 0, filledRatio: 0 }, failure: null, vertex: null };
+  it('正しい形だけを返し、他は null', async () => {
+    const read = (v: () => Promise<unknown>) => createTestHooks(hookDeps({ readVolume: v })).volumeResult();
+    expect(await read(async () => good)).toEqual(good);
+    expect(await read(async () => null)).toBeNull();
+    expect(await read(async () => ({ ...good, state: 'x' }))).toBeNull();
+    expect(await read(() => Promise.reject(new Error('x')))).toBeNull();
+  });
+  it('main.ts は決まった式で executeJavaScript を呼び、差し込み口が無効なら口が無い', async () => {
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const hooks = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    exec.mockResolvedValueOnce(good);
+    expect(await hooks.volumeResult()).toEqual(good);
+    expect(exec).toHaveBeenCalledWith(RENDERER_VOLUME_EXPRESSION);
   });
 });

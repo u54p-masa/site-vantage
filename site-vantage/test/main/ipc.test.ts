@@ -1,5 +1,5 @@
 // ipc.ts の受け口と Backend(詳細設計 §3.2・§4.2・§5.4)。
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -10,6 +10,7 @@ import { CHANNELS } from '../../src/shared/bridge-api.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, leakedMarks, loggedIn as loggedInHarness, makeBackend, secretRoutes, settle } from './backend-harness.ts';
 import { bootMain, fakeIpcMain, fakeSafeStorage } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
+import { validVolumeSave, volumeRecordInput } from '../shared/volume-fixtures.ts';
 import { json, type Route } from './ivion-fake.ts';
 
 const tmp = useTmp();
@@ -56,6 +57,10 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.cloudReadHierarchy]: [validRead],
     [CHANNELS.cloudReadNode]: [{ ...validRead, expectedBytes: 26 }],
     [CHANNELS.cloudCancel]: [[1]],
+    [CHANNELS.volumeList]: [1],
+    [CHANNELS.volumeLoad]: [1, 'id'],
+    [CHANNELS.volumeSave]: [1, validVolumeSave()],
+    [CHANNELS.volumeDelete]: [1, 'id'],
   };
   return args[channel] ?? [];
 };
@@ -87,7 +92,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(18);
+    expect(routes.size).toBe(22);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -482,5 +487,96 @@ describe('テーマの地の色', () => {
   it('window.ts の定数は _tokens.scss の --app-bg と同じ', () => {
     const scss = readFileSync(join(process.cwd(), '../ng-apps/projects/lib/styles/_tokens.scss'), 'utf8');
     expect([...scss.matchAll(/--app-bg:\s*([^;]+);/g)].map((m) => m[1])).toEqual([APP_BG.light, APP_BG.dark]);
+  });
+});
+
+describe('体積の記録の口(詳細設計 §11.10)', () => {
+  const overIpc = (b: Backend) => {
+    const { ipcMain, routes } = fakeIpcMain();
+    registerIpc(ipcMain, () => appContents, b);
+    return (ch: string, ...a: unknown[]) => routes.get(ch)!(event(), ...a) as Promise<{ ok: boolean; value?: unknown; error?: { kind: string; status?: number } }>;
+  };
+  const open = async (b: Backend, site = 7): Promise<number> => {
+    await b.sitesList();
+    return (await b.siteOpen(site)).handle;
+  };
+
+  it('UT-958 volume:* は開いているサイトの handle だけを受け、記録はそのサイトに閉じる', async () => {
+    const dir = tmp();
+    const m = backend({}, dir);
+    loggedIn(m);
+    const call = overIpc(m.b);
+    const a = await open(m.b, 7);
+    expect(await call(CHANNELS.volumeSave, a, validVolumeSave())).toMatchObject({ ok: true, value: { saved: expect.any(String) } });
+    const listed = await call(CHANNELS.volumeList, a);
+    expect((listed.value as { items: unknown[] }).items).toHaveLength(1);
+    const b = await open(m.b, 8);
+    expect((await call(CHANNELS.volumeList, b)).value).toEqual({ items: [], reset: false });
+    for (const [ch, args] of [
+      [CHANNELS.volumeList, [a]],
+      [CHANNELS.volumeLoad, [a, 'x']],
+      [CHANNELS.volumeSave, [a, validVolumeSave()]],
+      [CHANNELS.volumeDelete, [a, 'x']],
+    ] as const)
+      expect(await call(ch, ...args), ch).toEqual({ ok: false, error: { kind: 'aborted' } });
+    expect(await call(CHANNELS.volumeLoad, b, 'none')).toEqual({ ok: false, error: { kind: 'notFound' } });
+    expect(await call(CHANNELS.volumeDelete, b, 'none')).toEqual({ ok: false, error: { kind: 'notFound' } });
+    // 作り直した Backend(再起動)でも A の記録が残る。
+    const again = backend({}, dir);
+    again.b.instancesSelect(again.b.instancesList().instances[0]!.id);
+    again.b.setTokensForTest('https://x.example/iv', { accessToken: 'opaque', refreshToken: 'r' });
+    const a2 = await open(again.b, 7);
+    expect((again.b.volumeList(a2).items)).toHaveLength(1);
+  });
+
+  it('UT-959 インスタンスの削除で記録を消し、ログアウトでは消さない', async () => {
+    const dir = tmp();
+    const m = backend({}, dir);
+    const A = m.b.instancesAdd('https://a.example', 'A');
+    const B = m.b.instancesAdd('https://b.example', 'B');
+    for (const v of [A, B]) {
+      m.b.setTokensForTest(v.url, { accessToken: 'opaque', refreshToken: 'r' });
+      m.b.instancesSelect(v.id);
+      m.b.volumeSave(await open(m.b), validVolumeSave());
+    }
+    m.b.instancesSelect(A.id);
+    m.b.authLogout();
+    m.b.setTokensForTest(A.url, { accessToken: 'opaque', refreshToken: 'r' });
+    m.b.instancesSelect(A.id);
+    expect(m.b.volumeList(await open(m.b)).items).toHaveLength(1);
+    m.b.instancesRemove(A.id);
+    expect(existsSync(join(dir, 'volumes', A.id))).toBe(false);
+    m.b.instancesSelect(B.id);
+    expect(m.b.volumeList(await open(m.b)).items).toHaveLength(1);
+  });
+
+  it('UT-960 volume:* の戻りに秘密とパスを載せず、書けないときは storage', async () => {
+    const consoles = (['log', 'info', 'warn', 'error', 'debug', 'trace'] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => undefined));
+    const dir = tmp();
+    const m = backend(secretRoutes(), dir);
+    const v = m.b.instancesAdd('https://x.example', 'X');
+    m.b.setTokensForTest('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
+    m.b.instancesSelect(v.id);
+    const call = overIpc(m.b);
+    const h = await open(m.b);
+    const saved = await call(CHANNELS.volumeSave, h, validVolumeSave());
+    const id = (saved.value as { saved: string }).saved;
+    const results = [saved, await call(CHANNELS.volumeList, h), await call(CHANNELS.volumeLoad, h, id), await call(CHANNELS.volumeDelete, h, id)];
+    expect(results.every((r) => r.ok)).toBe(true);
+    const text = JSON.stringify(results, (_k, x: unknown) => (ArrayBuffer.isView(x) ? [...(x as Uint8Array)] : x)) + JSON.stringify(consoles.map((c) => c.mock.calls));
+    expect(leakedMarks(text)).toEqual([]);
+    expect(text).not.toContain(dir);
+    // 保存したファイルに目印が無い。
+    await call(CHANNELS.volumeSave, h, validVolumeSave({ record: volumeRecordInput({ name: 'keep' }) }));
+    const files: string[] = [];
+    const walk = (d: string): void => {
+      for (const f of readdirSync(d)) statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : files.push(join(d, f));
+    };
+    walk(join(dir, 'volumes'));
+    for (const f of files) expect(leakedMarks(readFileSync(f, 'latin1')), f).toEqual([]);
+    // 置き場を書けなくする(フォルダをファイルに置き換える)。
+    rmSync(join(dir, 'volumes'), { recursive: true, force: true });
+    writeFileSync(join(dir, 'volumes'), 'x');
+    expect(await call(CHANNELS.volumeSave, h, validVolumeSave())).toEqual({ ok: false, error: { kind: 'storage' } });
   });
 });

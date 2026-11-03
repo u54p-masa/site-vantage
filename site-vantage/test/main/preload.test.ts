@@ -48,6 +48,13 @@ describe('preload', () => {
     await bridge.cloudReadHierarchy(read);
     await bridge.cloudReadNode({ ...read, expectedBytes: 2 });
     await bridge.cloudCancel([1]);
+    const save = { record: {} as never, top: new Float32Array(0), filled: new Uint8Array(0), overwrite: false };
+    await bridge.volumeList(1);
+    await bridge.volumeLoad(1, 'r');
+    await bridge.volumeSave(1, save);
+    await bridge.volumeDelete(1, 'r');
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeSave, 1, save);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeLoad, 1, 'r');
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => c !== CHANNELS.authChanged));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
     invoke.mockClear();

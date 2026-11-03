@@ -11,6 +11,7 @@ import { NodeTree } from '../view/node-tree.ts';
 import type { HierarchyChunk } from '../view/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from '../view/site-fit.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
+import type { NodeBytes, ReadPlan, VolumeSource } from '../volume/volume-reader.ts';
 import type { BridgeService } from './bridge.service.ts';
 import type { NoticeService } from './notice.service.ts';
 
@@ -103,6 +104,13 @@ export class SiteService {
     for (const p of this.#prepared().values()) sum += p.opened.metadata.points;
     return sum;
   });
+  /** 体積の計算を始められる(表示しているデータセットが 1 つ以上あり、すべて準備が済んでいる。機能設計 §10.4.2)。 */
+  readonly volumeReady = computed(() => {
+    const shown = this.datasets().filter((d) => d.visible);
+    return shown.length > 0 && shown.every((d) => d.state === 'ready');
+  });
+  /** サイトを閉じた・開き直した時点を知らせる(体積の計測を止める。§11.6)。 */
+  #siteListener: () => void = () => undefined;
   /** サイトの箱(準備の済んだ分の和)。 */
   readonly bounds = computed<Box3 | null>(() => unionBoxes([...this.#prepared().values()].map((p) => siteBox(p.opened.contentBox, affineMatrix(p.opened.matrix)))));
 
@@ -126,6 +134,28 @@ export class SiteService {
 
   detachView(): void {
     this.#view = null;
+  }
+
+  /** 開いているサイトの取り回し番号(開いていなければ null)。 */
+  get handle(): number | null {
+    return this.#handle;
+  }
+
+  setSiteListener(listener: () => void): void {
+    this.#siteListener = listener;
+  }
+
+  /** 体積の計算に使うデータセットの写し(表示していて準備の済んだもの。§11.4)。木は表示と共有する。 */
+  volumeSources(): VolumeSource[] {
+    const prepared = this.#prepared();
+    const out: VolumeSource[] = [];
+    for (const row of this.datasets()) {
+      const p = prepared.get(row.id);
+      if (!row.visible || p === undefined) continue;
+      const m = p.opened.metadata;
+      out.push({ id: row.id, name: row.label, tree: p.tree, rootBox: m.boundingBox, matrix: p.opened.matrix, attributes: m.attributes, scale: m.scale, offset: m.offset, colorDivisor: m.colorDivisor, pointBytes: pointBytes(m.attributes) });
+    }
+    return out;
   }
 
   setStats(stats: CloudStats): void {
@@ -282,6 +312,7 @@ export class SiteService {
   #clearSite(tellMain: boolean): number {
     const open = this.#handle !== null;
     const generation = ++this.#generation;
+    this.#siteListener();
     this.#handle = null;
     this.#preparing = 0;
     this.#siteAbort.abort();
@@ -307,11 +338,11 @@ export class SiteService {
     this.datasets.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
-  async #loadNode(dataset: number, name: string, plan: Parameters<NodeLoader['loadNode']>[2], signal: AbortSignal, onDecoding?: () => void): Promise<Result<DecodedNode>> {
+  /** ノードを読む(表示と同じ cloud:read-node。復号しない。§11.1)。点群とマスクの片方が失敗したら、もう片方を切る。 */
+  async readNodeBytes(dataset: number, _name: string, plan: ReadPlan, signal: AbortSignal): Promise<Result<NodeBytes>> {
     const handle = this.#handle;
     const open = this.#prepared().get(dataset);
     if (handle === null || open === undefined) return err('aborted');
-    // 点群とマスクの片方が失敗したら、もう片方を切る。
     const pair = new AbortController();
     const reading = AbortSignal.any([signal, pair.signal]);
     const read = async (layer: 'cloud' | 'visibility', range: { offset: number; size: number }, expectedBytes: number): Promise<Result<Uint8Array>> => {
@@ -326,12 +357,20 @@ export class SiteService {
     if (!cloud.ok && cloud.error.kind !== 'aborted') return cloud;
     if (mask !== null && !mask.ok) return mask;
     if (!cloud.ok) return cloud;
+    return ok({ bytes: cloud.value, mask: mask === null ? null : (mask as { ok: true; value: Uint8Array }).value });
+  }
+
+  async #loadNode(dataset: number, name: string, plan: Parameters<NodeLoader['loadNode']>[2], signal: AbortSignal, onDecoding?: () => void): Promise<Result<DecodedNode>> {
+    const read = await this.readNodeBytes(dataset, name, plan, signal);
+    if (!read.ok) return read;
+    const open = this.#prepared().get(dataset);
+    if (open === undefined) return err('aborted');
     const { metadata } = open.opened;
     return this.#deps.decode(
       {
         points: plan.points,
-        bytes: cloud.value,
-        mask: mask === null ? null : (mask as { ok: true; value: Uint8Array }).value,
+        bytes: read.value.bytes,
+        mask: read.value.mask,
         attributes: metadata.attributes,
         scale: metadata.scale,
         offset: metadata.offset,

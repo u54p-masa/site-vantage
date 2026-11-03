@@ -12,6 +12,6 @@ describe('result', () => {
     expect(Object.keys(withStatus.error).sort()).toEqual(['kind', 'status']);
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['url']));
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['body']));
-    expect([...ERROR_KINDS].sort()).toEqual(['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate'].sort());
+    expect([...ERROR_KINDS].sort()).toEqual(['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate', 'storage'].sort());
   });
 });

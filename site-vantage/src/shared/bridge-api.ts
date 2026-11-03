@@ -22,6 +22,10 @@ export const CHANNELS = {
   cloudReadHierarchy: 'cloud:read-hierarchy',
   cloudReadNode: 'cloud:read-node',
   cloudCancel: 'cloud:cancel',
+  volumeList: 'volume:list',
+  volumeLoad: 'volume:load',
+  volumeSave: 'volume:save',
+  volumeDelete: 'volume:delete',
   authChanged: 'auth:changed',
 } as const;
 
@@ -232,6 +236,113 @@ export const MAX_URL_LENGTH = 2048;
 export const MAX_NAME_LENGTH = 200;
 export const MAX_CANCEL_IDS = 1024;
 
+// ---- 体積の計測の記録(詳細設計 §11.9・§11.10) ----
+
+/** 保存の検証に使う上限。 */
+export const VOLUME_LIMITS = {
+  nameMax: 100,
+  verticesMin: 3,
+  verticesMax: 200,
+  cellSizes: [0.05, 0.1, 0.2, 0.5],
+  maxCells: 10_000_000,
+  datasetsMax: 1000,
+  dateMax: 40,
+} as const;
+
+export type VolumeCeiling = null | { readonly ref: 'base'; readonly height: number } | { readonly ref: 'site'; readonly z: number };
+
+export interface VolumeConditions {
+  readonly base: 'surface' | 'horizontal';
+  /** 水平面の数値(サイト座標の高さ)。最も低い頂点・頂点の面なら null。 */
+  readonly height: number | null;
+  readonly cellSize: number;
+  readonly ceiling: VolumeCeiling;
+}
+
+export interface VolumeVertex {
+  /** サイト座標。 */
+  readonly x: number;
+  readonly y: number;
+  /** 確定の高さ。数値の水平面で求まらなかった頂点は null。 */
+  readonly z: number | null;
+}
+
+export interface VolumeResultValues {
+  readonly fill: number;
+  readonly cut: number;
+  readonly area: number;
+  readonly maxHeight: number;
+  /** 上面に使った点の数。 */
+  readonly points: number;
+  /** 高さの上限で除いた点の数。 */
+  readonly excluded: number;
+  /** 0〜1。 */
+  readonly filledRatio: number;
+  /** 底面 z = a x + b y + c(grid.origin からの相対)。 */
+  readonly plane: { readonly a: number; readonly b: number; readonly c: number };
+}
+
+export interface VolumeGridInfo {
+  /** 計算の原点 O(サイト座標)。 */
+  readonly origin: readonly [number, number, number];
+  /** 格子の起点(origin からの相対)。 */
+  readonly x0: number;
+  readonly y0: number;
+  readonly cellSize: number;
+  readonly cols: number;
+  readonly rows: number;
+}
+
+/** 保存する記録(id・savedAt はメインが付ける)。 */
+export interface VolumeRecordInput {
+  readonly name: string;
+  /** ISO 8601。 */
+  readonly computedAt: string;
+  readonly vertices: readonly VolumeVertex[];
+  readonly conditions: VolumeConditions;
+  readonly datasets: readonly { readonly id: number; readonly name: string }[];
+  readonly result: VolumeResultValues;
+  readonly grid: VolumeGridInfo;
+}
+
+export interface VolumeRecord extends VolumeRecordInput {
+  readonly id: string;
+  readonly savedAt: string;
+}
+
+/** 一覧の 1 行。読めない記録は readable が偽で、名前・盛り・日時は読めた分だけ。 */
+export interface VolumeListItem {
+  readonly id: string;
+  readonly name: string;
+  readonly fill: number | null;
+  readonly savedAt: string | null;
+  readonly readable: boolean;
+}
+
+/** volume:list の値。reset は索引を読めず退避して空にした。 */
+export interface VolumeList {
+  readonly items: VolumeListItem[];
+  readonly reset: boolean;
+}
+
+/** volume:load の値。 */
+export interface VolumeLoaded {
+  readonly record: VolumeRecord;
+  /** O.z からの上面(重み 0 は NaN)。 */
+  readonly top: Float32Array;
+  readonly filled: Uint8Array;
+}
+
+/** volume:save の引数。 */
+export interface VolumeSaveRequest {
+  readonly record: VolumeRecordInput;
+  readonly top: Float32Array;
+  readonly filled: Uint8Array;
+  readonly overwrite: boolean;
+}
+
+export type VolumeSaved = { readonly saved: string } | { readonly exists: true };
+
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
@@ -255,6 +366,11 @@ export interface SiteVantageBridge {
   /** 解凍済みのバイト列。 */
   cloudReadNode(request: CloudReadNodeRequest): Promise<Result<Uint8Array>>;
   cloudCancel(requestIds: readonly number[]): Promise<Result<void>>;
+  /** 開いているサイトの記録(handle が開いているサイトの番号でなければ aborted)。 */
+  volumeList(handle: number): Promise<Result<VolumeList>>;
+  volumeLoad(handle: number, id: string): Promise<Result<VolumeLoaded>>;
+  volumeSave(handle: number, request: VolumeSaveRequest): Promise<Result<VolumeSaved>>;
+  volumeDelete(handle: number, id: string): Promise<Result<void>>;
   /** 戻りの関数で解除する。 */
   onAuthChanged(listener: (event: AuthChanged) => void): () => void;
 }
@@ -328,4 +444,96 @@ export function parseCloudReadNode(v: unknown): CloudReadNodeRequest | null {
   const expectedBytes = (v as Record<string, unknown>)['expectedBytes'];
   if (!isIntId(expectedBytes) || expectedBytes <= 0 || expectedBytes > MAX_DECOMPRESSED_BYTES) return null;
   return { ...base, expectedBytes };
+}
+
+// ---- 体積の記録の検証(詳細設計 §11.10) ----
+
+const isIsoDate = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= VOLUME_LIMITS.dateMax && !Number.isNaN(Date.parse(v));
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const hasOnly = (o: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(o).every((k) => keys.includes(k));
+
+/** 記録の名前(1〜100 字。前後の空白だけの名前は受けない)。 */
+export const isVolumeName = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= VOLUME_LIMITS.nameMax;
+
+function parseCeiling(v: unknown): VolumeCeiling | undefined {
+  if (v === null) return null;
+  if (!isRecord(v)) return undefined;
+  if (v['ref'] === 'base' && hasOnly(v, ['ref', 'height']) && finite(v['height']) && v['height'] > 0) return { ref: 'base', height: v['height'] };
+  if (v['ref'] === 'site' && hasOnly(v, ['ref', 'z']) && finite(v['z'])) return { ref: 'site', z: v['z'] };
+  return undefined;
+}
+
+function parseConditions(v: unknown): VolumeConditions | null {
+  if (!isRecord(v) || !hasOnly(v, ['base', 'height', 'cellSize', 'ceiling'])) return null;
+  const { base, height, cellSize } = v;
+  if (base !== 'surface' && base !== 'horizontal') return null;
+  if (height !== null && !finite(height)) return null;
+  if (base === 'surface' && height !== null) return null;
+  if (!(VOLUME_LIMITS.cellSizes as readonly unknown[]).includes(cellSize)) return null;
+  const ceiling = parseCeiling(v['ceiling']);
+  if (ceiling === undefined) return null;
+  return { base, height, cellSize: cellSize as number, ceiling };
+}
+
+function parseResultValues(v: unknown): VolumeResultValues | null {
+  if (!isRecord(v) || !hasOnly(v, ['fill', 'cut', 'area', 'maxHeight', 'points', 'excluded', 'filledRatio', 'plane'])) return null;
+  const { fill, cut, area, maxHeight, points, excluded, filledRatio, plane } = v;
+  if (!finite(fill) || fill < 0 || !finite(cut) || cut < 0 || !finite(area) || area <= 0 || !finite(maxHeight)) return null;
+  if (!isCount(points) || !isCount(excluded) || !finite(filledRatio) || filledRatio < 0 || filledRatio > 1) return null;
+  if (!isRecord(plane) || !hasOnly(plane, ['a', 'b', 'c']) || !finite(plane['a']) || !finite(plane['b']) || !finite(plane['c'])) return null;
+  return { fill, cut, area, maxHeight, points, excluded, filledRatio, plane: { a: plane['a'], b: plane['b'], c: plane['c'] } };
+}
+
+function parseGrid(v: unknown): VolumeGridInfo | null {
+  if (!isRecord(v) || !hasOnly(v, ['origin', 'x0', 'y0', 'cellSize', 'cols', 'rows'])) return null;
+  const { origin, x0, y0, cellSize, cols, rows } = v;
+  if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(finite)) return null;
+  if (!finite(x0) || !finite(y0) || !(VOLUME_LIMITS.cellSizes as readonly unknown[]).includes(cellSize)) return null;
+  if (!isCount(cols) || !isCount(rows) || cols === 0 || rows === 0 || cols * rows > VOLUME_LIMITS.maxCells) return null;
+  return { origin: [origin[0] as number, origin[1] as number, origin[2] as number], x0, y0, cellSize: cellSize as number, cols, rows };
+}
+
+/** 記録(id・savedAt を除く)の形と範囲。合わなければ null。 */
+export function parseVolumeRecordInput(v: unknown): VolumeRecordInput | null {
+  if (!isRecord(v) || !hasOnly(v, ['name', 'computedAt', 'vertices', 'conditions', 'datasets', 'result', 'grid'])) return null;
+  const { name, computedAt, vertices, datasets } = v;
+  if (!isVolumeName(name) || !isIsoDate(computedAt)) return null;
+  if (!Array.isArray(vertices) || vertices.length < VOLUME_LIMITS.verticesMin || vertices.length > VOLUME_LIMITS.verticesMax) return null;
+  const vs: VolumeVertex[] = [];
+  for (const p of vertices) {
+    if (!isRecord(p) || !hasOnly(p, ['x', 'y', 'z']) || !finite(p['x']) || !finite(p['y']) || (p['z'] !== null && !finite(p['z']))) return null;
+    vs.push({ x: p['x'], y: p['y'], z: p['z'] as number | null });
+  }
+  if (!Array.isArray(datasets) || datasets.length > VOLUME_LIMITS.datasetsMax) return null;
+  const ds: { id: number; name: string }[] = [];
+  for (const d of datasets) {
+    if (!isRecord(d) || !hasOnly(d, ['id', 'name']) || !isIntId(d['id']) || typeof d['name'] !== 'string' || d['name'].length > MAX_NAME_LENGTH) return null;
+    ds.push({ id: d['id'], name: d['name'] });
+  }
+  const conditions = parseConditions(v['conditions']);
+  const result = parseResultValues(v['result']);
+  const grid = parseGrid(v['grid']);
+  if (conditions === null || result === null || grid === null || grid.cellSize !== conditions.cellSize) return null;
+  return { name, computedAt, vertices: vs, conditions, datasets: ds, result, grid };
+}
+
+/** 保存した記録(id・savedAt を含む)。 */
+export function parseVolumeRecord(v: unknown): VolumeRecord | null {
+  if (!isRecord(v)) return null;
+  const { id, savedAt, ...rest } = v;
+  if (!isNonEmptyString(id) || !isIsoDate(savedAt)) return null;
+  const input = parseVolumeRecordInput(rest);
+  return input === null ? null : { ...input, id, savedAt };
+}
+
+/** volume:save の引数。上面の格子と補いの印の長さが列 × 行と一致すること、格子数が 1,000 万までを確かめる。 */
+export function parseVolumeSave(v: unknown): VolumeSaveRequest | null {
+  if (!isRecord(v) || !hasOnly(v, ['record', 'top', 'filled', 'overwrite'])) return null;
+  const { top, filled, overwrite } = v;
+  if (typeof overwrite !== 'boolean' || !(top instanceof Float32Array) || !(filled instanceof Uint8Array)) return null;
+  const record = parseVolumeRecordInput(v['record']);
+  if (record === null) return null;
+  const cells = record.grid.cols * record.grid.rows;
+  if (top.length !== cells || filled.length !== cells) return null;
+  return { record, top, filled, overwrite };
 }

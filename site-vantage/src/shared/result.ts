@@ -1,6 +1,6 @@
 // IPC の結果型とエラー種別(詳細設計 §3.3)。例外で返さないのは、ipcRenderer.invoke の拒否が独自のプロパティを落とし、メッセージに内部の文字列を混ぜるため。
 
-export const ERROR_KINDS = ['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate'] as const;
+export const ERROR_KINDS = ['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate', 'storage'] as const;
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 
 /** kind が invalid・unsupported のときの理由(不適合は理由付きで返す)。URL・本文は持たない。 */

@@ -7,6 +7,7 @@ import type { SecretSink } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { TokenStore, type SafeStorageLike } from '../../src/main/token-store.ts';
+import { VolumeStore } from '../../src/main/volume-store.ts';
 import type { AuthChanged } from '../../src/shared/bridge-api.ts';
 import { fakeSafeStorage } from './fake-electron.ts';
 import { fakeFetch, json, type Route } from './ivion-fake.ts';
@@ -46,7 +47,7 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
     'cloud/hierarchy.bin': () => new Response(new Uint8Array(22), { status: 206, headers: { 'Content-Range': 'bytes 0-21/22' } }),
     ...routes,
   });
-  const deps: BackendDeps = { settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
+  const deps: BackendDeps = { settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
   return { b: new Backend(deps), f, events, opened, allowlist, dir, tokens, settings };
 }
 export type BackendHarness = ReturnType<typeof makeBackend>;

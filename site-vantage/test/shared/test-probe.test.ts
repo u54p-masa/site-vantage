@@ -1,7 +1,7 @@
 // shared/test-probe.ts(詳細設計 §3.4)。レンダラの側の試験の口は view の口から値を読み、メインはその戻りを確かめて使う。
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDERER_BUDGET_EXPRESSION, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parseRendererBudget, type RendererBudgetSource } from '../../src/shared/test-probe.ts';
+import { RENDERER_BUDGET_EXPRESSION, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parseRendererBudget, parseVolumeProbe, type RendererBudgetSource, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
 import { CloudView, type NodeLoader } from '../../src/renderer/view/cloud-view.ts';
 
 describe('UT-373 レンダラの口は 3D 表示ができるまで null で、できたら読み込み途中の予約を返す', () => {
@@ -44,5 +44,24 @@ describe('UT-377 レンダラの口は CloudView の保持・捨てたノード�
   it('各項目を取り違えずに写す', () => {
     const view: RendererBudgetSource = { inFlightBytes: 1, retainedBytes: 2, evictedNodes: 3, deferredRequests: 4 };
     expect(createRendererProbe(() => view).memoryBudget()).toEqual({ inFlightBytes: 1, retainedBytes: 2, evictedNodes: 3, deferredRequests: 4 });
+  });
+});
+
+describe('UT-962 レンダラの口 volumeResult は丸める前の結果と計測の状態を返す', () => {
+  it('a〜d', () => {
+    let source: VolumeProbeSource | null = null;
+    const probe = createRendererProbe(() => null, () => source);
+    expect(probe.volumeResult()).toBeNull();
+    expect(probe.planToScreen(1, 2)).toBeNull();
+    let state: VolumeProbe = { state: 'idle', vertices: 0, result: null, failure: null, vertex: null };
+    source = { probe: () => state, planToScreen: (x, y) => [x * 2, y * 2] };
+    expect(probe.volumeResult()).toEqual({ state: 'idle', vertices: 0, result: null, failure: null, vertex: null });
+    state = { state: 'done', vertices: 4, result: { fill: 800.123456, cut: 0, area: 576, maxHeight: 2, points: 10, excluded: 0, filledRatio: 0 }, failure: null, vertex: null };
+    expect(probe.volumeResult()?.result?.fill).toBe(800.123456);
+    expect(parseVolumeProbe(probe.volumeResult())).toEqual(state);
+    state = { state: 'fail', vertices: 4, result: null, failure: 'vertexNoPoints', vertex: 2 };
+    expect(parseVolumeProbe(probe.volumeResult())).toEqual(state);
+    expect(probe.planToScreen(1, 2)).toEqual([2, 4]);
+    for (const bad of [null, 'x', { ...state, state: 'other' }, { ...state, vertex: -1 }, { ...state, result: { fill: 'x' } }]) expect(parseVolumeProbe(bad), JSON.stringify(bad)).toBeNull();
   });
 });

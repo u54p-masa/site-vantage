@@ -16,7 +16,7 @@
 | `src/renderer/volume/polygon.ts`・`base-surface.ts`・`quantile.ts`・`volume-grid.ts` | 新規 | §11.3 の純関数 |
 | `src/renderer/volume/volume-accumulator.ts`・`volume-protocol.ts`・`volume.worker.ts` | 新規 | 体積の worker の状態(点の振り分けと保持・確定)と 1 通の処理 `handleVolumeMessage`(§11.5)。入口はそれを呼ぶだけ。DOM も three も知らない |
 | `src/renderer/volume/volume-reader.ts`・`volume-constants.ts` | 新規 | 階層の展開・読むノードの選択と見積もり・読み込みの待ち行列と予算・進捗(§11.4)。Angular を知らない |
-| `src/renderer/view/node-decode.ts` | 変更 | `NodeDecodeInput` に色を作らない指定を足す。位置の計算は変えない |
+| `src/renderer/view/node-decode.ts` | 変更 | `NodeDecodeInput` に色を作らない指定を足す。指定すると `colors` を長さ 0 で返し、位置は指定なしと同じ |
 | `src/renderer/view/view-engine.ts`・`lod-selector.ts` | 変更 | 平面図の `OrthographicCamera` と、描く・大きさを合わせる対象の `activeCamera`。LOD は正射影も受ける(画面上の半径は BE `lod-selector.ts` のオルソの分岐) |
 | `src/renderer/view/plan-camera.ts`・`plan-input.ts`・`polygon-editor.ts` | 新規 | 平面図の視点、入力の配線(振り分けは純関数 `planPointerAction`)、ポリゴンの操作の状態機械(§11.7) |
 | `src/renderer/view/volume-overlay.ts`・`volume-layer.ts` | 新規 | 重ね表示・ポリゴン・凡例の配列と色の純関数と、three のオブジェクト(§11.8) |
@@ -24,14 +24,14 @@
 | `src/renderer/view/site-view-controller.ts` | 変更 | `setPlan(on)`・重ね表示の差し替え。平面図の間は `CloudNavigator` の `active()` を偽にして `plan-input.ts` に入力を渡す |
 | `src/renderer/services/site.service.ts` | 変更 | `readNodeBytes`(`#loadNode` の読み取りの部分を切り出し、復号しない)・`volumeSources()`・`setSiteListener` |
 | `src/renderer/services/volume.service.ts` | 新規 | 計測の状態機械(機能設計 §10.4.6)・記録の口・体積の worker の生成と立て直し。状態は signal |
-| `src/renderer/app/volume-panel.ts`・`viewport.ts`・`app-shell.ts`・`app.config.ts`・`i18n/{ja,en}.json` | 新規・変更 | 右パネルの節(高さの上限の入力を含む)、平面図と 3D の切り替え・凡例・入力と重ね表示の配線。辞書の名前空間は `volume` |
+| `src/renderer/app/volume-panel.ts`・`viewport.ts`・`app-shell.ts`・`app.config.ts`・`i18n/{ja,en}.json` | 新規・変更 | 右パネルの節(高さの上限の入力を含む)、平面図と 3D の切り替え・凡例・入力と重ね表示の配線。辞書の名前空間は `volume`。条件の範囲の判定と結果の表し方は `volume-panel.ts` の純関数に置く |
 | `e2e/fake-ivion/shapes.ts`・`catalog.ts` | 新規・変更 | 体積が既知の形の点群と、それを置くサイト(§11.13)。製品のコードを読み込まない |
 | `vitest.config.ts` | 変更 | 数えない対象に `volume.worker.ts`・`volume-layer.ts` を足す |
 
 ### 11.2. 座標と数値精度
 
 - 計算は倍精度で行う。単精度は、復号の位置(ノードの箱の最小の角からの相対。§5.6 の段 3)、worker が持つ点の高さ、重ね表示の頂点と上面の格子のファイルだけとする。
-- 計算の原点 `O`: x・y はポリゴンの外接矩形の中心を格子の大きさの倍数へ切り下げた値、z は仮の頂点の高さの中央値を 1 m に丸めた値(仮の高さが 1 つも無ければサイトの箱の下端)。worker の中の量は `O` からの相対で持つ。
+- 計算の原点 `O`: x・y はポリゴンの外接矩形の中心を格子の大きさの倍数へ切り下げた値、z は仮の頂点の高さの中央値を 1 m に丸めた値(仮の高さが 1 つも無ければサイトの箱の下端)。worker の中の量は `O` からの相対で持つ。`O` は `volume.service.ts` が `begin` を作る時点で求める。
 - 点の経路: 復号の位置 `l`(単精度)→ ノードの最小の角 `nodeMin`(倍精度)を足してデータセット座標 → `S`(12 項)を倍精度で当ててサイト座標 → `O` を引く。three の行列は通さない。
 - 誤差の見積もり: 復号の位置の丸めは根の箱の最長の辺 × 2^-24(1 km で 6e-5 m)以下。サイト座標の絶対値が 1e7 m までなら倍精度の丸めは 2e-9 m 以下。持つ高さは `O` から ±1,000 m の範囲で 6.1e-5 m 以下。格子は 1,000 万までなので、体積は倍精度の素朴な和で足りる。
 - 最小二乗は頂点の重心を引いてから正規方程式を作る(サイト座標のまま二乗すると桁が落ちる)。
@@ -46,7 +46,7 @@
 - 面積: 相対座標の靴紐の公式の絶対値。
 - 格子の重み: 格子 1 つとポリゴンの共通部分の面積と重心。ポリゴンを格子の正方形で Sutherland–Hodgman で切って求める(切る側が凸なので、凹のポリゴンでも面積と重心は正しい)。辺が通らない格子は中心の内外で、重み 0 か格子の面積・重心は中心とする。
 - ノードとの交わり: ノードの箱(`nodeBox`)を `siteBox` でサイトへ移した外接箱の x・y を 0.3 m 広げた矩形が、ポリゴンと交わるか(矩形の角がポリゴンの内・頂点が矩形の内・辺が交わる)。z は見ない。
-- 柱の中の割合(見積もり用): 上の外接箱の x・y の矩形とポリゴンの共通部分の面積 ÷ 矩形の面積。頂点の円の分は数えない(持つ点の大半はポリゴンの中の点なので)。
+- 柱の中の割合(見積もり用): 上の外接箱の x・y を 0.3 m 広げた矩形とポリゴンの共通部分の面積 ÷ その矩形の面積。頂点の円の分は数えない(持つ点の大半はポリゴンの中の点なので)。
 
 #### 11.3.2. 底面(`base-surface.ts`・`quantile.ts`)
 
@@ -115,7 +115,7 @@
 | → | `finish` | 世代 |
 | ← | `ack` | ノードの番号、ポリゴンの内に振り分けた点の数 |
 | ← | `progress` | 終えた行の数 |
-| ← | `result` | §11.9 の結果の数値・頂点の高さ・底面の係数、格子の上面(`O.z` からの相対の単精度。重み 0 は NaN)と補いの印。配列は transfer |
+| ← | `result` | §11.9 の結果の数値(高さの上限で除いた点の数を含む)・頂点の高さ・底面の係数、格子の上面(`O.z` からの相対の単精度。重み 0 は NaN)と補いの印。配列は transfer |
 | ← | `failure` | 理由(`noPoints`・`vertexNoPoints` と頂点の番号・`tooLarge`・`invalid`) |
 
 - 世代が今の計算と違う通知は、worker も `volume.service.ts` も捨てる。
@@ -137,6 +137,7 @@
 - `view-engine.ts` は平面図のカメラを持ち、`activeCamera` を描画・大きさの変更・LOD に使う。カメラの z はサイトの箱の上端 + 1 m、far は箱の高さ + 2 m、near は 0.1 m。
 - `plan-camera.ts` の状態は中心の x・y と表示の高さ(m)。初めの当て方・収める・カーソルを保った拡大縮小・平行移動・表示の高さの範囲は機能設計 §10.4.3 で、画面とサイトの座標の変換とあわせて純関数で持つ。
 - 透視の視点(`CloudCamera`)と前の平面図の視点は `site-view-controller.ts` が持ち、切り替えで当て直す。計測を終えたら透視の視点へ戻す。
+- 置いている間に頂点が 3 つ未満で始点の印をクリックしたときは、閉じず頂点も足さない(何もしない)。
 - `planPointerAction` は、押した位置・動いた量(4 px)・ボタン・修飾キー・クリックの回数・当たり(頂点・辺の中点の印・始点の印、8 px)・編集の状態から、機能設計 §10.4.4 の操作を 1 つに決める。`plan-input.ts` は DOM の配線だけを持つ。
 - `polygon-editor.ts` の操作は新しい状態か拒否の理由(`intersect`・`tooClose`・`tooMany`・`tooSmall`)を返す。ドラッグの間は仮の形と判定を返し、離した時点で拒否なら操作の前の状態を返す。
 - 仮の高さ: 頂点を置いた・動かした時点で、`CloudView.drawnNodes()` の点のうち水平距離 0.3 m 以内の z の下位 10% の値(§11.3.2 と同じ関数)。点が無ければ null(高さ未定の印)。
@@ -145,6 +146,7 @@
 
 - `volume-layer.ts` はポリゴン・上面の格子を 1 つの `Group` に持ち、`Group` を `O` に置いて中身を相対の単精度で持つ(§5.6 の段 4 と同じ理由)。
 - ポリゴンは深度の判定をせず、点群の後に描く。平面図では頂点を z に依らず描き、3D では頂点を求めた高さ(未定は仮の高さ)に置く。
+- 色分けの「0 付近は白」は、底面からの高さの絶対値が盛りの最大と掘りの最大の大きいほうの 1% 以内のものとする。
 - 上面の格子は重みが正の格子ごとの四角形を上面の高さに置く。色の段(盛り・掘り・0 付近)と補った格子の薄さは `volume-overlay.ts` の純関数が持ち、凡例の両端の値も同じ関数から出す。
 - 格子が 100 万を超えるときは、表示だけ k × k(k = ⌈√(格子数 ÷ 100 万)⌉)をまとめる(上面は重みで重み付けした平均、補いはまとめた中に補った格子があれば補ったとする)。数値は元の格子で求める。
 - 結果を捨てたら GPU の資源を返す。
@@ -159,7 +161,7 @@
 - `vertices`: `{x, y, z}` の配列(3〜200)。x・y はサイト座標、z は確定の高さか null(数値の水平面で求まらなかった頂点)。
 - `conditions`: `base`(`surface`・`horizontal`)、`height`(水平面の数値。最も低い頂点なら null)、`cellSize`(0.05・0.1・0.2・0.5)、`ceiling`(null か `{ref: 'base', height}`・`{ref: 'site', z}`。`height` は正)。
 - `datasets`: `{id, name}` の配列。
-- `result`: `fill`・`cut`・`area`・`maxHeight`・`points`・`filledRatio`(0〜1)・`plane`(`a`・`b`・`c`。`grid` の `origin` からの相対)。
+- `result`: `fill`・`cut`・`area`・`maxHeight`・`points`・`excluded`(高さの上限で除いた点の数。REQ-67)・`filledRatio`(0〜1)・`plane`(`a`・`b`・`c`。`grid` の `origin` からの相対)。
 - `grid`: `origin`(`O` の x・y・z)・`x0`・`y0`(格子の起点。`origin` からの相対)・`cellSize`・`cols`・`rows`。
 
 上面の格子のファイルは little-endian で、先頭 16 バイトが目印 `SVVG`・版 1・列・行(各 32 ビット)、続いて `O.z` からの上面の単精度 × 格子数、補いの印 1 バイト × 格子数。長さと列・行が索引と合わなければ、その記録を読めないものとする。

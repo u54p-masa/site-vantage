@@ -1,5 +1,5 @@
 // CloudView(詳細設計 §5.5・§5.7、機能設計 §4.6.2・§4.7)。WebGL を持たない three の Scene の上で試す。
-import { BufferGeometry, Group, PerspectiveCamera, Points, Scene } from 'three';
+import { BufferGeometry, Group, PerspectiveCamera, Points, Scene, Matrix4, OrthographicCamera } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
 import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
@@ -1070,5 +1070,39 @@ describe('CloudView の世代(UT-360・UT-362)', () => {
     expect(b.worker.decodes.length).toBe(0);
     expect(b.view.pendingUploads).toBe(2);
     expect(held(b.view).map((p) => p.name).sort()).toEqual(['1/r', '1/r0', '1/r2']);
+  });
+});
+
+describe('UT-977 CloudView は読み込み途中の予算・保持の写し・描いているノードを渡し、update は両方のカメラを受ける', () => {
+  it('a〜d', async () => {
+    const h = harness({ nodes: rows(3), proxies: [] }, fixedSelector({ selected: [{ dataset: 0, name: 'r0', points: 10 }] }));
+    h.update();
+    // a. 体積の予約で表示の空きが減る(同じ予算)。
+    const used = h.view.loadBudget.used;
+    expect(used).toBe(h.view.inFlightBytes);
+    expect(h.view.loadBudget.reserve(100)).toBe(true);
+    expect(h.view.inFlightBytes).toBe(used + 100);
+    h.view.loadBudget.release(100);
+    // マスクで 2 点を落とした 8 点のノード。
+    const d: DecodedNode = { points: 8, positions: Float32Array.from({ length: 24 }, (_, i) => i), colors: new Uint8Array(24) };
+    h.nodes[0]!.resolve({ ok: true, value: d });
+    await flush();
+    h.view.flushUploads();
+    // b. 写しを書き換えても Points の位置は変わらない。未読は null。
+    const copy = h.view.retainedPositions(0, 'r0')!;
+    expect([...copy]).toEqual([...d.positions]);
+    copy[0] = 999;
+    expect(h.view.retainedPositions(0, 'r0')![0]).toBe(0);
+    expect(h.view.retainedPositions(0, 'r1')).toBeNull();
+    // c. 描いているノード。
+    const drawn = h.view.drawnNodes();
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.offset).toEqual([0, 0, 0]);
+    expect(drawn[0]!.box).toEqual({ min: [0, 0, 0], max: [4, 4, 4] });
+    expect(drawn[0]!.positions).toHaveLength(24);
+    expect(drawn[0]!.matrix.elements).toEqual(new Matrix4().elements);
+    // d. 正射影のカメラで選び直せる。
+    const ortho = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+    expect(() => h.view.update(ortho, 100)).not.toThrow();
   });
 });

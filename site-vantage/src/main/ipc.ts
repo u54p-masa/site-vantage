@@ -16,11 +16,16 @@ import {
   type SettingsPatch,
   type SiteOpened,
   type SiteView,
+  type VolumeList,
+  type VolumeLoaded,
+  type VolumeSaveRequest,
+  type VolumeSaved,
   isIntId,
   isNonEmptyString,
   parseCloudRead,
   parseCloudReadNode,
   parseSettingsPatch,
+  parseVolumeSave,
 } from '../shared/bridge-api.ts';
 import { type Result, err, ok } from '../shared/result.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
@@ -34,6 +39,7 @@ import { safeLog } from './safe-log.ts';
 import type { SettingsStore } from './settings-store.ts';
 import { isOlderThanMinimum } from './dataset-compat.ts';
 import { SiteSession, readJsonArray } from './site-session.ts';
+import type { VolumeStore } from './volume-store.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
@@ -54,6 +60,10 @@ export interface IpcHandlers {
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array>;
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array>;
   cloudCancel(requestIds: readonly number[]): void;
+  volumeList(handle: number): VolumeList;
+  volumeLoad(handle: number, id: string): VolumeLoaded;
+  volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
+  volumeDelete(handle: number, id: string): void;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -141,6 +151,19 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     if (!Array.isArray(v) || v.length > MAX_CANCEL_IDS || !v.every(isIntId)) throw badArgument();
     handlers.cloudCancel(v);
   });
+  // 体積の記録(詳細設計 §11.10)。ID はメインが発番した記録の ID で、パスはメインが決める。
+  const recordId = (v: unknown): string => {
+    if (!isNonEmptyString(v) || v.length > 64) throw badArgument();
+    return v;
+  };
+  handle(CHANNELS.volumeList, (h) => handlers.volumeList(intId(h)));
+  handle(CHANNELS.volumeLoad, (h, id) => handlers.volumeLoad(intId(h), recordId(id)));
+  handle(CHANNELS.volumeSave, (h, v) => {
+    const request = parseVolumeSave(v);
+    if (request === null) throw badArgument();
+    return handlers.volumeSave(intId(h), request);
+  });
+  handle(CHANNELS.volumeDelete, (h, id) => handlers.volumeDelete(intId(h), recordId(id)));
 }
 
 export interface BackendDeps {
@@ -156,6 +179,8 @@ export interface BackendDeps {
   readonly allowLoopbackHttp?: boolean;
   /** 試験の口だけが置く(詳細設計 §3.4)。 */
   readonly onSecret?: SecretSink;
+  /** 体積の計測の記録(詳細設計 §11.9)。 */
+  readonly volumes: Pick<VolumeStore, 'list' | 'load' | 'save' | 'delete' | 'removeInstance'>;
 }
 
 interface Connection {
@@ -171,6 +196,8 @@ export class Backend implements IpcHandlers {
   readonly #openGate = new ReadGate(MAX_CONCURRENT_DATASET_OPENS, Number.POSITIVE_INFINITY);
   #selectedId: string | null = null;
   #session: SiteSession | null = null;
+  /** 開いているサイトの取り回し番号・インスタンス ID・サイト ID の組(体積の記録の対象。§11.1)。 */
+  #volumeTarget: { readonly handle: number; readonly instanceId: string; readonly siteId: number } | null = null;
   #nextHandle = 1;
   /** インスタンスごとの版の判定(真は 11.9.5 より古い)。 */
   readonly #oldVersion = new Map<string, boolean>();
@@ -251,6 +278,7 @@ export class Backend implements IpcHandlers {
     this.#oldVersion.delete(instanceId);
     this.#deps.tokens.remove(instanceId);
     this.#deps.instances.remove(instanceId);
+    this.#deps.volumes.removeInstance(instanceId);
     this.#syncAllowlist();
   }
 
@@ -330,7 +358,9 @@ export class Backend implements IpcHandlers {
     this.#session = session;
     try {
       const old = this.#oldVersion.get(instanceId) === true;
-      return { handle: session.handle, datasets: await session.listDatasets(old) };
+      const opened = { handle: session.handle, datasets: await session.listDatasets(old) };
+      if (this.#session === session) this.#volumeTarget = { handle: session.handle, instanceId, siteId };
+      return opened;
     } catch (error) {
       if (this.#session === session) this.siteClose();
       throw error;
@@ -357,6 +387,7 @@ export class Backend implements IpcHandlers {
   siteClose(): void {
     this.#session?.close();
     this.#session = null;
+    this.#volumeTarget = null;
   }
 
   /** 開いているサイトの番号でなければ aborted(機能設計 §1.3)。 */
@@ -392,6 +423,33 @@ export class Backend implements IpcHandlers {
 
   cloudCancel(requestIds: readonly number[]): void {
     this.#session?.cancel(requestIds);
+  }
+
+  /** 開いているサイトの番号でなければ aborted(§11.10)。 */
+  #volumeSite(handle: number): { readonly instanceId: string; readonly siteId: number } {
+    const t = this.#volumeTarget;
+    if (t === null || t.handle !== handle) throw new IvionError('aborted');
+    return t;
+  }
+
+  volumeList(handle: number): VolumeList {
+    const t = this.#volumeSite(handle);
+    return this.#deps.volumes.list(t.instanceId, t.siteId);
+  }
+
+  volumeLoad(handle: number, id: string): VolumeLoaded {
+    const t = this.#volumeSite(handle);
+    return this.#deps.volumes.load(t.instanceId, t.siteId, id);
+  }
+
+  volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved {
+    const t = this.#volumeSite(handle);
+    return this.#deps.volumes.save(t.instanceId, t.siteId, request);
+  }
+
+  volumeDelete(handle: number, id: string): void {
+    const t = this.#volumeSite(handle);
+    this.#deps.volumes.delete(t.instanceId, t.siteId, id);
   }
 
   #idForUrl(url: string): string | undefined {

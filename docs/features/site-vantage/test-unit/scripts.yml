@@ -126,11 +126,11 @@ cases:
     status: active
     priority: normal
     target: "vitest.config.ts の原文"
-    design_ref: "detailed-design.md §1.1"
+    design_ref: "detailed-design.md §1.1、detailed-design.md §11.1"
     spec_file: site-vantage/test/scripts/package-json.test.ts
     implemented: true
     input: "join(process.cwd(), 'vitest.config.ts') を読む"
-    expected: "対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・renderer/app/**・worker の入口がある"
+    expected: "対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・volume-layer.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)がある"
 
   - id: UT-W90
     type: whitebox

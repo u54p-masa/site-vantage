@@ -9,9 +9,10 @@ import { Backend, registerIpc } from './ipc.ts';
 import { NetworkGuard, OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
 import { SettingsStore } from './settings-store.ts';
-import { RENDERER_BUDGET_EXPRESSION } from '../shared/test-probe.ts';
+import { RENDERER_BUDGET_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../shared/test-probe.ts';
 import { IpcLog, SecretLedger, createTestHooks, installTestHooks, readTestOptions, testHooksEnabled, type TestOptions } from './test-hooks.ts';
 import { TokenStore } from './token-store.ts';
+import { VolumeStore } from './volume-store.ts';
 import { APP_BG, hardenSession, hardenWebContents, windowOptions } from './window.ts';
 
 /** scripts/build.ts の define(詳細設計 §3.4)。 */
@@ -84,12 +85,14 @@ async function start(): Promise<void> {
       appContents()?.send(CHANNELS.authChanged, event);
     },
     allowLoopbackHttp,
+    volumes: new VolumeStore(userData),
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   registerIpc(ipcMain, appContents, backend, probe === null ? undefined : (entry) => probe.log.invoke(entry));
   if (__SV_TEST_HOOKS__ && probe !== null) {
     const readRenderer = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_BUDGET_EXPRESSION)) ?? null;
-    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer }));
+    const readVolume = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_VOLUME_EXPRESSION)) ?? null;
+    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume }));
   }
 
   app.on('window-all-closed', () => app.quit());

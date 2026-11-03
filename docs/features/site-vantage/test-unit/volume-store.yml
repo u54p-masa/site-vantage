@@ -1,0 +1,211 @@
+# test-unit.yml の分割パーツ(体積の記録の保存・IPC・保存の検証・試験の口)。帯は volume-app.yml と共有の UT-950〜UT-963 / UT-W520〜UT-W521。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: メインは偽の Electron と mkdtemp の userData で試す。記録の例は detailed-design.md §11.9 の全項目を埋めたもの。
+cases:
+  - id: UT-950
+    type: blackbox
+    title: "記録の置き場はインスタンス ID のフォルダで、ファイル名はサイトの鍵の SHA-256"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts"
+    design_ref: "detailed-design.md §11.9、requirements.md §4.2"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "インスタンス ID(UUID)とサイト ID '../x/..\\y' で記録を 1 件保存し、userData/volumes の下を列挙する。鍵は node:crypto でインスタンス ID + 改行 + サイト ID の SHA-256 の 16 進を試験の中で求める"
+    expected: "ファイルが volumes/<インスタンス ID>/<鍵>.json と volumes/<インスタンス ID>/<鍵>/<記録 ID>.grid の 2 つだけで、パスにサイト ID の文字列が現れない"
+
+  - id: UT-951
+    type: blackbox
+    title: "保存と読み出しの往復で記録・上面・補いの印が戻り、一覧は保存の新しい順"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts"
+    design_ref: "detailed-design.md §11.9、detailed-design.md §11.10、requirements.md §3.7"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "ceiling を null・{ref: 'base', height: 6}・{ref: 'site', z: 12.5} にした 3 件を時刻を進めて保存し(上面に NaN を含む)、同じ userData で作り直した VolumeStore で一覧と読み出しをする"
+    expected: "1. 一覧が 3 件で savedAt の新しい順、各項目が id・name・fill・savedAt・readable(真)だけ。2. 読み出しの記録が保存したものと savedAt を除いて等しく、savedAt はメインが付けた ISO 8601。3. 上面が NaN の位置を含めて一致し、補いの印も一致する"
+
+  - id: UT-952
+    type: blackbox
+    title: "上面の格子のファイルは SVVG・版 1・列・行の 16 バイトの後に単精度と 1 バイトの印"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts の格子のファイル"
+    design_ref: "detailed-design.md §11.9"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "列 3・行 2 で上面 [0.5, NaN, −1.25, 2, 3, 4]・印 [0, 0, 1, 0, 1, 0] を保存し、.grid をバイト列で読む"
+    expected: "長さ 16 + 24 + 6 = 46。先頭 4 バイトが ASCII の SVVG、続く 3 つの little-endian の u32 が 1・3・2。続く 6 つの little-endian の float32 と 6 バイトが渡した値"
+
+  - id: UT-953
+    type: blackbox
+    title: "形の合わない記録は readable: false で一覧に出し、読み出しは invalid、削除は受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts の読めない記録"
+    design_ref: "detailed-design.md §11.9、functional-design.md §10.9、requirements.md §3.7"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "索引の 1 行を a. name が 101 字 b. fill が文字列 c. ceiling の height が 0 d. filledRatio が 1.0001 e. vertices が 2 個 に書き換える。別に f. .grid を消す g. .grid を 1 バイト短くする h. .grid の列を索引と違う値にする"
+    expected: "a〜h はその記録だけ readable が偽で、他の記録は真のまま。読み出しは invalid。削除は成功し一覧から消え、.grid が残っていれば消える"
+
+  - id: UT-954
+    type: blackbox
+    title: "読めない索引と新しい版は .json.broken へ退避し、空の一覧と reset: true を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts の索引の読み"
+    design_ref: "detailed-design.md §11.9、functional-design.md §10.9"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "索引を a. JSON でない文字列 b. {version: 2, records: []} c. 配列 にする。a の後にもう一度壊して一覧を取る"
+    expected: "どれも items が空で reset が真、元の中身が <鍵>.json.broken にあり <鍵>.json が無い。2 回目は .json.broken が 2 回目の中身に置き換わる(1 世代)。次の一覧は reset が偽"
+
+  - id: UT-955
+    type: blackbox
+    title: "同じ名前は overwrite が偽なら exists で書かず、真なら ID を保って置き換える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts の保存"
+    design_ref: "detailed-design.md §11.10、detailed-design.md §11.9、requirements.md §3.7"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "名前 A を保存し、同じ名前 A を a. overwrite 偽 b. overwrite 真 で、別の上面で保存する。c. 名前 B で保存する"
+    expected: "a は {exists: true} でファイルが変わらない。b は {saved: 元の ID} で上面が新しい値になり、元の .grid が新しい中身に置き換わって余分な .grid が残らない。c は新しい ID で 2 件になる"
+
+  - id: UT-956
+    type: blackbox
+    title: "書き込みは格子が先・索引が後で、どちらも一時ファイルと rename。失敗は storage"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts の書き込み"
+    design_ref: "detailed-design.md §11.9、functional-design.md §10.10"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "fs のスパイで保存の呼び出しの順を控える。次に a. .grid の書き込み b. 索引の rename を失敗させて保存する。c. 上書きで古い .grid の削除の時機を見る"
+    expected: "1. 順が .grid の一時ファイル → rename → 索引の一時ファイル → rename。2. a・b は kind が storage で、索引が保存の前の中身のまま読める。3. c は古い .grid の削除が索引の rename の後"
+
+  - id: UT-957
+    type: blackbox
+    title: "削除は索引の行と格子のファイルを消し、removeInstance はインスタンスの置き場を丸ごと消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/volume-store.ts の削除と removeInstance"
+    design_ref: "detailed-design.md §11.9、requirements.md §3.7"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "インスタンス I の 2 サイトとインスタンス J に記録を置き、I の 1 件を削除してから removeInstance(I) を呼ぶ"
+    expected: "削除で行と .grid が消え、残りは読める。removeInstance の後は volumes/I が無く、J の記録は読める"
+
+  - id: UT-958
+    type: blackbox
+    title: "volume:* は開いているサイトの handle だけを受け、記録はそのサイトに閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の volume:* と Backend"
+    design_ref: "detailed-design.md §11.10、detailed-design.md §11.1、requirements.md §3.7"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "偽の IVION でサイト A を開いて保存し、a. A の handle で一覧 b. サイト B を開いて B の handle で一覧 c. 閉じた A の handle で 4 つの口 d. 存在しない記録 ID で load と delete e. Backend を作り直して A を開き直して一覧"
+    expected: "a は 1 件。b は 0 件。c は aborted。d は notFound。e は 1 件(再起動後も残る)"
+
+  - id: UT-959
+    type: blackbox
+    title: "インスタンスの削除で記録を消し、ログアウトでは消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の instancesRemove と auth:logout"
+    design_ref: "detailed-design.md §11.1、detailed-design.md §11.9、requirements.md §3.7"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "インスタンス A と B に記録を保存し、a. A で auth:logout b. A を instances:remove"
+    expected: "a の後も A の記録が残り、ログインし直して開くと一覧に出る。b で volumes/<A の ID> が無くなり、B の記録は残る"
+
+  - id: UT-960
+    type: blackbox
+    title: "volume:* の戻りに秘密とパスを載せず、書けないときは storage"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の volume:*"
+    design_ref: "detailed-design.md §11.10、detailed-design.md §3.3、requirements.md §4.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "目印のトークンと署名付き URL の偽の IVION でサイトを開き、4 つの口を成功させ、次に userData/volumes を書けなくして volume:save を呼ぶ"
+    expected: "1. 戻りの直列化と console のスパイに目印も userData のパスも無い。2. 保存は ok: false で kind が storage、status を持たない。3. 保存したファイルの中身に目印が無い"
+
+  - id: UT-961
+    type: blackbox
+    title: "parseVolumeSave は記録の形と範囲、上面と印の長さ、格子数 1,000 万までを確かめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の parseVolumeSave"
+    design_ref: "detailed-design.md §11.10、detailed-design.md §11.9"
+    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    implemented: true
+    input: "正しい記録の 1 項目ずつを崩す。境界: name 0・1・100・101 字、vertices 2・3・200・201 個、vertices の z が null、cellSize 0.05・0.1・0.2・0.5・0.3、base が surface・horizontal・他、height が null・数値、ceiling が null・base の height 0.1・0・−1・site の z・ref が他、filledRatio −0.0001・0・1・1.0001、数値に NaN・Infinity、top と filled の長さが cols × rows と ±1、cols × rows が 10,000,000 と 10,000,001"
+    expected: "境界の内側(1・100 字、3・200 個、z の null、4 つの格子の大きさ、2 つの base、height の null と数値、ceiling の null・height 0.1・site、filledRatio 0・1、長さ一致、10,000,000)だけを通し、他は invalidArgument"
+
+  - id: UT-962
+    type: blackbox
+    title: "レンダラの口 volumeResult は丸める前の結果と計測の状態を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の volumeResult"
+    design_ref: "detailed-design.md §11.1、detailed-design.md §3.4"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. 体積のサービスが無い b. 計測していない c. 盛り 800.123456 の結果あり d. 失敗 vertexNoPoints(頂点 2)で読む"
+    expected: "a は null。b は状態だけで結果が null。c は盛りが 800.123456 のまま(丸めない)。d は失敗の理由と頂点の番号"
+
+  - id: UT-963
+    type: blackbox
+    title: "試験の口 volumeResult は memoryBudget と同じ形でレンダラの口を読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の volumeResult"
+    design_ref: "detailed-design.md §11.1、detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "executeJavaScript の戻りを正しい形・null・形の崩れた値・例外にして volumeResult を呼ぶ"
+    expected: "決まった式で executeJavaScript を呼び、正しい形だけを返して他は null。差し込み口が無効なら口が無い"
+
+  - id: UT-W520
+    type: whitebox
+    title: "記録の置き場の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/volume-store.ts"
+    design_ref: "detailed-design.md §11.9"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "a. 索引が無いサイトの一覧と削除 b. 索引はあるが records が空 c. 置き場のフォルダが無いインスタンスの removeInstance d. 一時ファイルが残った状態での保存 e. 上書きの対象の .grid が既に無い"
+    expected: "a は空の一覧と notFound。b は空の一覧で reset が偽。c は例外にならない。d は保存が成功する。e は保存が成功し例外にならない"
+
+  - id: UT-W521
+    type: whitebox
+    title: "parseVolumeSave の型の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bridge-api.ts の parseVolumeSave"
+    design_ref: "detailed-design.md §11.10"
+    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    implemented: true
+    input: "a. record が null・配列・文字列 b. top が Float64Array・Array c. filled が Uint16Array d. overwrite が文字列 e. vertices の要素が配列"
+    expected: "どれも invalidArgument で、例外にならない"

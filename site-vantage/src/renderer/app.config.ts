@@ -2,6 +2,7 @@
 import { inject, provideAppInitializer, provideZonelessChangeDetection, type ApplicationConfig } from '@angular/core';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
+import { formatDate } from './app/volume-panel.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
 import { InstanceService } from './services/instance.service.ts';
@@ -10,6 +11,7 @@ import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { SettingsService } from './services/settings.service.ts';
 import { SiteService } from './services/site.service.ts';
 import { ThemeService } from './services/theme.service.ts';
+import { VolumeService, type VolumeWorkerPort } from './services/volume.service.ts';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -56,6 +58,22 @@ export const appConfig: ApplicationConfig = {
         return site;
       },
     },
+    {
+      provide: VolumeService,
+      useFactory: () => {
+        const decoder = inject(NodeDecoderService);
+        const site = inject(SiteService);
+        const i18n = inject(I18nService);
+        return new VolumeService({
+          api: inject(BridgeService).api,
+          site: { get handle() { return site.handle; }, nodeLoader: site.nodeLoader, volumeSources: () => site.volumeSources(), volumeReady: () => site.volumeReady(), bounds: () => site.bounds(), readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s), setSiteListener: (l) => site.setSiteListener(l) },
+          decode: (input, signal) => decoder.decode(input, signal),
+          createWorker: (): VolumeWorkerPort => new Worker(new URL('./volume/volume.worker.ts', import.meta.url), { type: 'module' }),
+          now: () => new Date(),
+          defaultName: (at) => i18n.t('volume.saveDefault', { date: formatDate(at) }),
+        });
+      },
+    },
     provideAppInitializer(async () => {
       const settings = inject(SettingsService);
       const i18n = inject(I18nService);
@@ -63,6 +81,7 @@ export const appConfig: ApplicationConfig = {
       const instances = inject(InstanceService);
       const notices = inject(NoticeService);
       inject(SiteService);
+      inject(VolumeService);
       await settings.load();
       await i18n.setLanguage(resolveLanguage(settings.settings().language, settings.osLanguage()));
       theme.apply();

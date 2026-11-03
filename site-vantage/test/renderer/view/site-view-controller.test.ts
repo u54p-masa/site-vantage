@@ -1,5 +1,6 @@
 // SiteViewController の配線(詳細設計 §1.5・§5.6・§5.7)。WebGL を持たない three の Scene の上で試す。
-import { PerspectiveCamera, Scene } from 'three';
+import { OrthographicCamera, PerspectiveCamera, Scene } from 'three';
+import { VolumeLayer } from '../../../src/renderer/view/volume-layer.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AffineMatrix12, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import { ok, type Result } from '../../../src/shared/result.ts';
@@ -12,7 +13,7 @@ import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
 import { fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
 import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
-import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
+import { FrameScheduler, ViewCameras } from '../../../src/renderer/view/view-engine.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const rows = (n: number, points = 10) => Array.from({ length: n }, (_, i) => ({ name: i === 0 ? 'r' : `r${i - 1}`, points, offset: i * 10, size: 10 }));
@@ -37,9 +38,14 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
   const frames = new FrameScheduler({ request: (cb) => pendingFrames.push(cb), cancel: () => undefined }, () => undefined);
   const lost: (() => void)[] = [];
   const restored: (() => void)[] = [];
+  const cameras = new ViewCameras();
   const engine: ViewEnginePort = {
     scene: new Scene(),
-    camera: createViewCamera(),
+    camera: cameras.camera,
+    get activeCamera() {
+      return cameras.activeCamera;
+    },
+    setPlan: vi.fn((view, box) => cameras.setPlan(view, box)),
     width: over.width ?? 200,
     height: over.height ?? 100,
     pixelRatio: 1,
@@ -339,5 +345,39 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     await flushService();
     expect(h.s.bounds()).toEqual({ min: [11, 1, 1], max: [13, 2, 4] });
     expect(h.view.addPrepared).toHaveBeenCalledWith(1, expect.objectContaining({ rootBox: OPENED.metadata.boundingBox, contentBox: content }));
+  });
+});
+
+describe('UT-988 平面図の間はナビゲータを止めて入力を平面図へ渡し、切り替えで視点を当て直す', () => {
+  it('P で始め、Q へ動かして 3D・平面図・終える', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const P = h.c.navigator.camera!;
+    h.c.beginMeasure();
+    expect(h.c.planOn).toBe(true);
+    expect(h.engine.activeCamera).toBeInstanceOf(OrthographicCamera);
+    // 平面図の間はナビゲータが入力を受けない。
+    h.c.navigator.down(0, 0, 0, {});
+    h.c.navigator.move(50, 0);
+    expect(h.c.navigator.camera).toEqual(P);
+    const Q = { cx: 3, cy: 4, height: 6 };
+    h.c.setPlanView(Q);
+    h.c.setPlan(false);
+    expect(h.c.navigator.camera).toEqual(P);
+    expect(h.engine.activeCamera).toBeInstanceOf(PerspectiveCamera);
+    h.c.setPlan(true);
+    expect(h.c.planView).toEqual(Q);
+    // 重ね表示の差し替えは Scene に 1 組だけ置く。
+    const a = new VolumeLayer();
+    const b = new VolumeLayer();
+    h.c.setOverlay(a);
+    h.c.setOverlay(b);
+    h.c.setOverlay(b);
+    expect(h.engine.scene.children.filter((o) => o.name === 'volume')).toEqual([b.group]);
+    h.c.endMeasure();
+    expect(h.c.planOn).toBe(false);
+    expect(h.c.navigator.camera).toEqual(P);
+    expect(h.engine.scene.children.filter((o) => o.name === 'volume')).toEqual([]);
   });
 });

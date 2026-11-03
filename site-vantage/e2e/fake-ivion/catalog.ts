@@ -1,6 +1,7 @@
 // サイトとデータセットの内容。FT は機能試験仕様 §2.3、ST は総合試験仕様 §2.4 の表。作るのは最初の要求の時点で、作ったものはプロセスの中で使い回す。
 import { type Box, type Cloud, MaterializedCloud, type NodeSpec, ProceduralCloud, type Rgb, type Vec3 } from './cloud.ts';
 import { VISIBILITY_FULL, VISIBILITY_NONE, VISIBILITY_PARTIAL } from './potree-encode.ts';
+import { FAR_PLACEMENT, IDENTITY, boxScene, coneScene, junkScene, placeScene, roofScene, shapeCloud, type Matrix12, type Placement, type ShapeScene } from './shapes.ts';
 
 export type SiteTransform = Readonly<Record<'r11' | 'r12' | 'r13' | 'tx' | 'r21' | 'r22' | 'r23' | 'ty' | 'r31' | 'r32' | 'r33' | 'tz', number>>;
 
@@ -251,4 +252,38 @@ export function systemCatalog(): Catalog {
   const largeBox = cube(4000);
   const siteL: SiteDef = { id: 206, name: 'S-L', datasets: [{ key: 'L1', id: 51, name: 'l1', box: largeBox, cloud: lazy(() => new ProceduralCloud({ name: 'l1', box: largeBox, seed: 'l1', points: 200_000_000, maxLevel: 6, color: RED_16, rgbMax: RED_16 })) }] };
   return [siteX, siteL, siteA, siteV, siteB, siteC];
+}
+
+const toTransform = (m: Matrix12): SiteTransform => ({ r11: m[0], r12: m[1], r13: m[2], tx: m[3], r21: m[4], r22: m[5], r23: m[6], ty: m[7], r31: m[8], r32: m[9], r33: m[10], tz: m[11] });
+
+/** 体積が既知の形の 1 データセット(詳細設計 §11.13)。点群は最初の要求の時点で作る。 */
+function shapeDataset(key: string, id: number, scene: ShapeScene, place: Placement = IDENTITY): DatasetDef {
+  const placed = place === IDENTITY ? scene : placeScene(scene, place);
+  const made = lazy(() => shapeCloud(placed, place, { proxies: ['r0', 'r4', 'r12'] }).cloud);
+  // datasets の bounding_box は実データに沿う箱(作る前に要るので、点から求める)。
+  let lo = [Infinity, Infinity, Infinity];
+  let hi = [-Infinity, -Infinity, -Infinity];
+  const m = place.matrix;
+  for (let i = 0; i < placed.points.length; i += 3) {
+    const dx = placed.points[i]! - m[3];
+    const dy = placed.points[i + 1]! - m[7];
+    const dz = placed.points[i + 2]! - m[11];
+    const d = [m[0] * dx + m[4] * dy + m[8] * dz, m[1] * dx + m[5] * dy + m[9] * dz, m[2] * dx + m[6] * dy + m[10] * dz];
+    lo = lo.map((v, a) => Math.min(v, d[a]!));
+    hi = hi.map((v, a) => Math.max(v, d[a]!));
+  }
+  return { key, id, name: scene.key, box: { min: lo as unknown as Vec3, max: hi as unknown as Vec3 }, transform: toTransform(place.matrix), cloud: made };
+}
+
+/** 体積の計測の試験のカタログ(要件 §4.5 の形)。サイトの頂点はサイト座標で shapes.ts の各場面の polygon にある。 */
+export function volumeCatalog(): Catalog {
+  return [
+    { id: 301, name: 'Volume 箱', datasets: [shapeDataset('VB', 61, boxScene(0))] },
+    { id: 302, name: 'Volume 傾き', datasets: [shapeDataset('VB30', 62, boxScene(30))] },
+    { id: 303, name: 'Volume 円錐', datasets: [shapeDataset('VC', 63, coneScene(1))] },
+    { id: 304, name: 'Volume 穴', datasets: [shapeDataset('VP', 64, coneScene(-1))] },
+    { id: 305, name: 'Volume 屋根', datasets: [shapeDataset('VR', 65, roofScene())] },
+    { id: 306, name: 'Volume 非表示', datasets: [shapeDataset('VJ', 66, junkScene())] },
+    { id: 307, name: 'Volume 遠方', datasets: [shapeDataset('VF', 67, boxScene(30), FAR_PLACEMENT)] },
+  ];
 }

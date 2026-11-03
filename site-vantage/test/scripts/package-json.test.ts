@@ -40,6 +40,6 @@ describe('UT-339 vitest の除外が決めたものと一致する', () => {
   it('対象が test/**/*.test.ts で、除外がある', () => {
     const s = readFileSync(join(process.cwd(), 'vitest.config.ts'), 'utf8');
     expect(s).toContain("include: ['test/**/*.test.ts']");
-    for (const w of ["'src/main/main.ts'", "'src/renderer/app/**'", 'view-engine', 'cloud-view', 'cloud-material', 'node-decoder.worker']) expect(s, w).toContain(w);
+    for (const w of ["'src/main/main.ts'", "'src/renderer/app/**'", 'view-engine', 'cloud-view', 'cloud-material', 'node-decoder.worker', 'volume-layer', "'src/renderer/volume/volume.worker.ts'"]) expect(s, w).toContain(w);
   });
 });
