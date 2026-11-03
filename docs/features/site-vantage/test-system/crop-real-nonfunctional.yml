@@ -1,0 +1,146 @@
+# 点群のクロップ表示の、環境 K・W の受入シナリオ(ST-414・ST-415)と性能・セキュリティ。環境 F の受入は crop.yml。
+# 環境・偽 IVION・データ・目印の判定・試験の口・性能の測定条件の定義は test-system.md §2。用語「用意 A」「箱を置く」は crop.yml の冒頭と同じ。
+# クロップはこの PC にだけ保存し、IVION には何も書かない。
+
+cases:
+  - id: ST-414
+    category: acceptance
+    title: 実 IVION のサイトで、クロップを入れ・操作し・起こし直して戻し・サイトの箱へリセットできる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-50, REQ-51, REQ-53, REQ-54, AC-100, AC-103, AC-108, AC-111"
+    precondition: "環境 K(dev-site-vantage。読むだけ)。作業フォルダを作り、承認でログインして(§2.5)RVCテスト２を開き、読み込み中が消えるまで待つ。`ipcLog()` の `site:open` と各 `dataset:open` の応答のデータの箱と `site_transform` から、試験側でサイトの箱を求める。"
+    steps:
+      - "屋内の部屋の 1 つへ入り、クロップを入れて `crop()` を読む。全体を表示して撮る。"
+      - "面の丸で箱を部屋の 1 つほどに縮め、円弧で部屋の壁に合わせて回して離す。`box` を控えて撮る。"
+      - "起こし直し(§2.2)、承認でログインして RVCテスト２を開く。読み込み中が消えるまで待ち、`crop()`・スイッチ・状態行を読んで撮る。"
+      - "「箱をリセット」を押して `crop()` を読む。クロップを切る。"
+      - "最初のクロップから切るまでの `ipcLog()` のチャネルを数える。"
+    expected:
+      - "入れた箱の `yaw` が 0 で、サイトの箱の内側(1 mm の許し)にある。"
+      - "回した後の `box` は `yaw` だけが変わり、z の辺と中心の高さが 1 mm 以内で変わらない。"
+      - "起こし直した後の `box` が控えた箱と 1 mm 以内(`yaw` は 1e−6 rad 以内)で一致し、スイッチが入で「クロップ中」が出る。"
+      - "リセットの後の `box` が、求めたサイトの箱と中心・3 辺とも 1 mm 以内で一致し、`yaw` が 0 である。"
+      - "その区間の `ipcLog()` のチャネルが、点群の読み込み(`cloud:*`・`dataset:open`・`site:open`)と `settings:*` だけである。"
+    note: "補助の確認: 全体を表示の画面で、背景色でない画素が角の四角 8 つの凸包の外に無いことも見る(円弧の掴む位置から 80 px の内は除く)。内外の判定の根拠は ST-416 とし、この項の不一致は note に残して fail にしない。"
+    cleanup: "作業フォルダを消す。IVION には何もしない。"
+
+  - id: ST-415
+    category: acceptance
+    title: 実機で箱の取っ手の操作が IVION の点群表示のクロップと同じ感覚で行え、IVION に何も書かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-51"
+    precondition: "環境 W で利用者が手作業で行う。開発のビルドで起こし、§2.5 のアカウントで承認してログインし、RVCテスト２を開く。比較の相手は既定の試験環境(dev04)の mmview2 で開く同じサイトの IVION の点群表示のクロップ。そのブラウザの開発者ツールのネットワークの記録を、クロップの操作を始める前に始める。開けないときは blocked とする。"
+    steps:
+      - "両方で、面の丸・角の四角での大きさの変更、平行の移動、鉛直の軸の周りの回転を、屋内と屋外で 1 分ずつ行い、操作ごとに箱の動く向きを表に書く。"
+      - "取っ手の外のドラッグで視点を動かし、取っ手を掴み違えた回数を数える。"
+      - "IVION の側のネットワークの記録で、操作の区間の IVION のオリジンへの要求のメソッドを数える。GET 以外が 1 件でも現れたら、その時点で IVION の側の操作をやめる。"
+    expected:
+      - "全操作で、同じ向きのドラッグに対して箱の動く向きが IVION と一致する。"
+      - "利用者が、IVION の点群表示のクロップと同じ感覚で操作できると判断する。外れた操作は内容を note に残して fail とする。"
+      - "IVION の側の操作の区間の要求が GET だけである。GET 以外が現れたときは blocked とし、要求のパスを note に残す(IVION のデータを変えた疑いがあるので、人間に報告する)。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"
+
+  # ── 性能(category: performance)──
+  - id: ST-P400
+    category: performance
+    title: 箱の取っ手をドラッグして新しい範囲を読み込んでいる 10 秒間の平均フレームレートと応答
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-51, AC-104, requirements.md §4.1 視点の操作, requirements.md §4.1 応答, requirements.md §4.1 測定の条件"
+    precondition: "環境 W(GPU 必須)。ST-P1 と同じ条件で RVCテスト２を開き、ST-414 と同じく `ipcLog()` の応答からサイトの箱を求める。§2.8 に従い、回ごとに新しい `userData` で起こす。`memoryBudget()` を 1 秒ごとに読む。箱 R0 は、サイトの箱の x の最小の側の 1/5 の厚みで y・z はサイトの箱と同じ、`yaw` 0 とする。"
+    steps:
+      - "各回、R0 を置き、全体を表示して読み込み中が消えるまで待つ。押した時刻 t0 からトレースを始め、t0 + 10 秒で止める。"
+      - "操作 1: `face:x+` を押し、16 ms おきの入力で 10 秒かけて x+ の面をサイトの箱の x の最大まで動かす。"
+      - "操作 2: R0 に戻して、角の四角(x+ の側)を同じく 10 秒かけて x・y の最大の側へ動かす。"
+      - "操作 3: R0 に戻して、`axis:x` で箱を 10 秒かけて x の最大の側へ動かす。"
+      - "操作 4: R0 に戻して、`arc` で 10 秒かけて箱を 1 周回す。操作 5: 箱をサイトの箱にして、視点を屋内の一点に置いて左ドラッグの見回しを 10 秒かけて 1 周行う。"
+      - "§2.8 の回数だけ繰り返し、描画フレームの数から各回の平均と、フレームの間隔の最大を求める。"
+    target: "t0〜t0 + 10 秒の 5 秒ごとに `completedRequests` と `decompressedCount` が増えた回だけを有効とし、増えない回は無効にしてやり直す。有効な各回で、10 秒間の平均が 30 fps 以上、フレームの間隔の最大が 500 ms 以下。各回の値と表示点数、回線の実測、GPU を `measured` に残す。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"
+
+  - id: ST-P401
+    category: performance
+    title: クロップ中は箱と交わらないノードを読まず、同じ経路で受信と保持が減る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-52, AC-105, requirements.md §4.1 メモリの上限"
+    precondition: "環境 F。用意 A。S-L を持つ。試験側は S-L の全ノードのサイト座標の箱を持つ。点の上限を 1 億点にする。`memoryBudget()` を 1 秒ごとに読む。サイトの箱を x・y で 10 × 10 の区画に分け、区画 (i, j) は x の i 番目・y の j 番目とする。入力の列 P は、全体を表示の後に、W を 30 秒・左ドラッグで 10 秒かけて見回し 1 周・W を 30 秒を、決まった時刻に送るものとする。"
+    steps:
+      - "1 回目: クロップを切ったまま S-L を開き、全体を表示してから P を送る。開いた時刻から P の終わりの 30 秒後までを集計の区間とし、記録の `octree.bin` の受信の合計と `retainedBytes` の最大を読む。"
+      - "起こし直してトークンを入れ直す。箱 C1(区画 (0〜2, 0〜2) の範囲、高さはサイトの箱と同じ、`yaw` 0)を置く。"
+      - "2 回目: 起こし直してトークンを入れ直し、S-L を開いて 1 回目と同じ時刻で P を送り、同じ区間で同じ値を読む。"
+      - "箱 C2(区画 (5〜7, 5〜7))を置き、読み込み中が消えるまで待って記録の差分を取る。"
+    target: "2 回目と C2 の区間で、その時の箱と交わらないノードの `octree.bin` の要求が 0 件。2 回目の受信の合計と `retainedBytes` の最大が 1 回目より小さい。C2 の後の新しい要求がすべて C2 と交わるノード。値を `measured` に残す。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-P402
+    category: performance
+    title: クロップ中も保持する点データが 4 GiB を超えず、古いものから解放する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-32, requirements.md §4.1 メモリの上限, requirements.md §4.1 メモリの上限に達したとき"
+    precondition: "ST-P4 と同じ条件で、S-L に箱(区画 (0〜9, 0〜4) の範囲、高さはサイトの箱と同じ、`yaw` 0)を置く(ST-P401 の区画)。"
+    steps:
+      - "ST-P4 の手順を、視点を箱の中の未読の範囲へ動かし続けて行う。"
+    target: "ST-P4 の target と同じ。加えて、測定の区間に箱と交わらないノードの `octree.bin` の要求が 0 件。値を `measured` に残す。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-P403
+    category: performance
+    title: クロップ中も読み込み途中のデータが 1 GiB を超えず、超える読み込みが控えられる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-32, requirements.md §4.1 メモリの上限, requirements.md §4.1 メモリの上限に達したとき"
+    precondition: "ST-P5 と同じ条件で、そのサイトに箱(サイトの箱の x の半分、y・z はサイトの箱と同じ、`yaw` 0)を置く。"
+    steps:
+      - "ST-P5 の手順を、視点を箱の中の未読の範囲へ動かしながら行う。"
+    target: "ST-P5 の target と同じ。加えて、測定の区間に箱と交わらないノードの要求が 0 件。値を `measured` に残す。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── セキュリティ(category: security)──
+  - id: ST-S400
+    category: security
+    title: 箱の保存の口が、型・範囲・形・登録の無いインスタンスの入力をすべて拒み、拒んだ値を保存しない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-53, requirements.md §4.2 プロセス間の口"
+    precondition: "環境 F。用意 A。S-A を持つ。S-A を選んでクロップを入れて離し、`settings:get` と `settings.json` の `crops` と `box` を控える。正しい値 V は控えた行の `instanceId`・`siteId`・`box`。"
+    steps:
+      - "`settings:update` を、V の 1 か所だけを次の表の値に替えて、表の行ごとに呼ぶ。そのつど戻り・`settings:get`・`settings.json` の `crops`・`crop()` を読む。"
+      - "表 `box.size` の要素: 0.09、100,001、0、−1、`NaN`、`Infinity`、文字列、要素 2 つの列、要素 4 つの列、欠落。"
+      - "表 `box.center` の要素: `NaN`、`Infinity`、`-Infinity`、文字列、要素 2 つの列、要素 4 つの列、欠落。"
+      - "表 `box.yaw`: 4、`-Math.PI`、`NaN`、`Infinity`、文字列、欠落。表 `box`: 余分なキー、3 軸の回転のキーを足したもの、列、文字列。"
+      - "表 `siteId`: 文字列、−1、1.5、2^53、`NaN`、欠落。表 `instanceId`: 数値、空文字、登録の無い ID、`../../settings` の形の登録の無い ID、欠落。表 `crop`: 余分なキー、列、文字列。"
+      - "最後に、辺 0.1 と 100,000、`yaw` `Math.PI` の箱で呼び、同じく読む。"
+    expected:
+      - "表のどの行も `invalidArgument` で拒まれ、`settings:get` と `settings.json` の `crops` と `crop()` の `box` が控えから変わらず、アプリが落ちない。"
+      - "境界の値(辺 0.1・100,000、`yaw` `Math.PI`)は受け付けられ、`crops` に書かれる。"
+      - "`crops` にトークンと URL が無く、`userData` に `settings.json` 以外のファイルが増えない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S401
+    category: security
+    title: 保存の行は 500 行を超えず、超えたら最も古く書いた行から消える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-53, requirements.md §4.2 プロセス間の口"
+    precondition: "環境 F。用意 A。"
+    steps:
+      - "`settings:update` で、そのインスタンスの `siteId` 1〜501 に正しい箱を順に書く。`settings:get` と `settings.json` の `crops` を読む。"
+      - "`siteId` 2 の箱を書き直し、`siteId` 502 を書いて、同じく読む。"
+      - "アプリを閉じ、`settings.json` の `crops` を、`siteId` 1001〜1502 の正しい行 502 行に書き換える。起こし直して `settings:get` の `crops` を読む。"
+    expected:
+      - "501 行目を書いた後は 500 行で、`siteId` 1 の行が無く、2〜501 がある。"
+      - "書き直した `siteId` 2 は末尾へ移り、502 を書くと `siteId` 3 の行が消えて 500 行のままである。"
+      - "起こし直した後は 500 行で、`siteId` 1003〜1502 だけがある(後ろの 500 行)。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"

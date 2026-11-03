@@ -24,6 +24,8 @@ meta:
     - test-system/ui.yml              # 画面・言語・テーマ・設定・オフライン(ST-35〜ST-43)
     - test-system/failure.yml         # 通信の失敗(ST-44〜ST-49)
     - test-system/nonfunctional.yml   # 性能(ST-P1〜ST-P5)・セキュリティ(ST-S1〜ST-S11)
+    - test-system/crop.yml            # 点群のクロップ表示の環境 F の受入(ST-400〜ST-413・ST-416)
+    - test-system/crop-real-nonfunctional.yml  # 同じく環境 K・W の受入(ST-414・ST-415)と性能(ST-P400〜ST-P403)・セキュリティ(ST-S400・ST-S401)
 
 cases:
   - id: ST-1

@@ -19,6 +19,7 @@ updated: 2026-11-03
 | [`test-functional/site-dataset.yml`](test-functional/site-dataset.yml) | サイト、データセット、古い結果の破棄 | FT-42〜FT-51・FT-90 |
 | [`test-functional/view.yml`](test-functional/view.yml) | 点群表示、状態行、視点操作、全体表示 | FT-52〜FT-70・FT-91 |
 | [`test-functional/failure-guard.yml`](test-functional/failure-guard.yml) | 失敗表示、Electron の守り、パッケージ | FT-71〜FT-89 |
+| [`test-functional/crop.yml`](test-functional/crop.yml) | 点群のクロップ表示 | FT-400〜FT-422 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -106,6 +107,18 @@ updated: 2026-11-03
 - 後片付け: アプリを閉じ(10 秒で終わらなければ kill)、偽 IVION を止め、環境 K の daemon を止めて、作業フォルダをフォルダごと消す。`temp/site-vantage-ft-shots/` は証跡として残す。
 - 実施の途中で止めたときも同じ後片付けを行う。
 
+### 2.7. クロップの試験(FT-400〜FT-422)
+
+見本は `site-vantage/e2e/crop.spec.ts`。
+
+- 口 C: レンダラの evaluate で `globalThis.__siteVantageTestRenderer.crop()` を読む(`--test-hooks` のビルドだけにある)。値は `{box, handles}` で、`box` は `{center, size, yaw}`(サイト座標の m とラジアン。詳細設計 §10.2.1)か null、`handles` は画面に写った取っ手の `{kind, id, x, y}`(`x`・`y` は掴む位置で、`view-canvas` の左上からの px)。`id` は `corner:+-+`(x・y・z の符号)・`face:x+`・`arc`・`axis:z` の形。3D 表示ができる前は値の全体が null。
+- 手順 C(クロップを入れる): サイトを開いて落ち着くのを待ち、`crop-toggle` を入れ、`view-cropping` が出るまで待つ。口 C の box を B0 と控える。
+- D(ドラッグ): 「h を … 先へ D」は、h の位置で左ボタンを押し、先まで 10 回に分けて動かして離す。「face:x+ を n 割の所まで D」は、画面で face:x- から face:x+ への線の face:x- から n 割の点を先とする(z などの軸も同じ)。
+- 箱の比較: 中心と辺は ±0.01 m、yaw は ±0.001 rad で「同じ」とする。yaw が 0 の箱の上端・下端は中心 ± 辺 ÷ 2。
+- crops: `user-data` の settings.json の `crops`(行 `{instanceId, siteId, box}`。詳細設計 §10.2.2)。「F1 の行」は `instanceId` が settings.json の `instances` の F1 の ID の行。
+- 色: 取っ手と辺の色は点の色の判定(§2.2 の ±16)に入らない前提で、クロップ中も N をそのまま数える。取っ手が判定に入って N が狂うときは要確認として報告する。
+- 手順 W(保存を失敗させる): 起動の後、`user-data` の settings.json を消して同じ名前の空のフォルダを置く。戻すときはそのフォルダを消す。作業フォルダの中だけを触る。
+
 ## 3. 方針
 
 - 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・`user-data` のファイルを判定に使う。
@@ -117,8 +130,8 @@ updated: 2026-11-03
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-03(ローカルの Electron + 偽 IVION・kke、描画は SwiftShader)
-- 合否: 91 件中 pass 81 / fail 7(FT-50・51・71・74・75・78・86)/ blocked 3(FT-5・62・88)
-- タスク: [20261103-site-vantage-ivion-site-view](../../tasks/doing/20261103-site-vantage-ivion-site-view.md)
+- 最終実施: 2026-11-03(FT-1〜FT-91: ローカルの Electron + 偽 IVION・kke。FT-400〜FT-422: 偽 IVION。描画は SwiftShader)
+- 合否: FT-1〜FT-91 は 91 件中 pass 81 / fail 7(FT-50・51・71・74・75・78・86)/ blocked 3(FT-5・62・88)。FT-400〜FT-422 は pass 19 / fail 2(FT-410・FT-421)/ blocked 1(FT-422)
+- タスク: [20261103-site-vantage-ivion-site-view](../../tasks/doing/20261103-site-vantage-ivion-site-view.md)、[20261103-site-vantage-cloud-crop](../../tasks/doing/20261103-site-vantage-cloud-crop.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
