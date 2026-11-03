@@ -133,7 +133,7 @@ const toPage = async (app: AppHandle, p: P): Promise<P> => {
 };
 const cropsOf = (app: AppHandle): any[] => settingsOf(app)?.['crops'] ?? [];
 const idOf = (app: AppHandle, url: string): string | undefined => (settingsOf(app)?.['instances'] as any[] | undefined)?.find((i) => i.url === url)?.id;
-const greenReads = (since: number): number => fake!.records.slice(since).filter((r) => r.dataset === 'D2' && r.file === 'octree.bin').length;
+const greenReads = (since: number): number => fake!.records.slice(since).filter((r) => r.dataset === 'D2' && r.file === 'octree.bin' && r.method === 'GET').length;
 const extent = async (app: AppHandle): Promise<string> => /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await app.testId('site-info').innerText())?.[1] ?? '';
 const fit = async (app: AppHandle): Promise<void> => {
   await app.testId('view-fit').click();

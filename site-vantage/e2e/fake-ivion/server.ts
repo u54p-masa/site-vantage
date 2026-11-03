@@ -510,7 +510,9 @@ export class FakeIvion {
     const state = this.#state(instance);
     if (state.removedIcons.has(path)) return null;
     const generation = state.iconGeneration.get(path) ?? 0;
-    const bytes = pngBytes(`icon:${path}:${generation}`);
+    // POI の表示の見本のアイコンは単色の PNG(作り直す前だけ)。
+    const solid = POI_ICONS[`/${path}`];
+    const bytes = generation === 0 && solid !== undefined ? solidPng(solid) : pngBytes(`icon:${path}:${generation}`);
     return { size: bytes.byteLength, etag: this.#etag(state, 'icon', path, bytes.byteLength, generation), bytes };
   }
 
@@ -896,13 +898,12 @@ export class FakeIvion {
       this.#auth(state, res, record, subPath, parsed, body, action);
       return;
     }
-    if (subPath.startsWith('/img/') && method === 'GET' && POI_ICONS[subPath] !== undefined) {
-      // POI の表示の見本のアイコン(インスタンスの下の相対パス。認証あり)。
-      if (!this.#authorized(state, req)) this.#send(res, record, 401, 'application/json', '{"error":"unauthorized"}');
-      else this.#send(res, record, 200, 'image/png', solidPng(POI_ICONS[subPath]!));
-      return;
-    }
     if (subPath.startsWith('/img/') && (method === 'GET' || method === 'HEAD')) {
+      // POI の表示の見本のアイコンは認証を要る(インスタンスの下の相対パス)。中身は icon() が HEAD と GET で同じものを返す。
+      if (POI_ICONS[subPath] !== undefined && !this.#authorized(state, req)) {
+        this.#send(res, record, 401, 'application/json', '{"error":"unauthorized"}');
+        return;
+      }
       const path = subPath.slice(1);
       const info = /^img\/[A-Za-z0-9._\/-]+\.png$/.test(path) && !path.includes('..') ? this.icon(path, state.name) : null;
       record.file = path;

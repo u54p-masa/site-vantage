@@ -48,7 +48,8 @@ const fit = async (app: AppHandle): Promise<void> => {
 
 test('FT-52 点群を範囲の取得で読み、元の色で描き、状態行に点数と読み込み中を出す', async () => {
   const app = await fresh('FT-52');
-  fake!.inject({ dataset: 'D1', file: 'octree.bin', count: 1, delayMs: 3_000, action: { type: 'pass' } });
+  // 版の確かめの HEAD(キャッシュ。詳細設計 §8.6)には効かせず、ノードの GET だけを遅らせる。
+  fake!.inject({ method: 'GET', dataset: 'D1', file: 'octree.bin', count: 1, delayMs: 3_000, action: { type: 'pass' } });
   await app.openSite('Alpha 現場');
   await app.testId('view-loading').waitFor();
   const loadingText = await app.testId('view-loading').innerText();
@@ -56,7 +57,7 @@ test('FT-52 点群を範囲の取得で読み、元の色で描き、状態行�
   const r = { loading: await app.testId('view-loading').count(), drawn: await app.testId('view-drawn').innerText(), nRed: await N(app, RED), nGreen: await N(app, GREEN), renderer: await app.webglRenderer() };
   await app.shot('settled');
   const cloud = fake!.records.filter((x) => x.subPath.startsWith('/_cdn/'));
-  const bins = cloud.filter((x) => x.file === 'hierarchy.bin' || x.file === 'octree.bin');
+  const bins = cloud.filter((x) => (x.file === 'hierarchy.bin' || x.file === 'octree.bin') && x.method === 'GET');
   const leaks = await app.findLeaks(fake!.secrets());
   log('FT-52', { loadingText, r, bins: bins.length, bad: bins.filter((x) => x.range === null || x.status !== 206).length, auth: cloud.filter((x) => x.hasAuthorization).length, noSig: cloud.filter((x) => !x.url.includes('sig=')).length, bytes: cloud.reduce((s, x) => s + x.bytesSent, 0), leaks });
   expect.soft(loadingText).toMatch(/読み込み中 \d+ ノード/);

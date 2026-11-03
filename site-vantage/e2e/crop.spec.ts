@@ -38,7 +38,7 @@ async function dragHandle(a: AppHandle, from: { x: number; y: number }, to: { x:
 }
 
 /** D2(緑)の octree.bin の要求の数(since 以後の記録)。 */
-const greenNodeReads = (since: number): number => fake.records.slice(since).filter((r) => r.dataset === 'D2' && r.file === 'octree.bin').length;
+const greenNodeReads = (since: number): number => fake.records.slice(since).filter((r) => r.dataset === 'D2' && r.file === 'octree.bin' && r.method === 'GET').length;
 
 test('クロップ(見本) 取っ手で箱を縮めると箱の外の点が消えて読み込みも減り、再起動の後に箱が戻る', async () => {
   app = await launchApp({ caseId: 'crop-sample' });
