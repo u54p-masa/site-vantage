@@ -1,0 +1,42 @@
+{
+  "note": "部材の当てはめの合成の部屋(機能設計 §17.14.1、詳細設計 §18.8)。座標は origin からの相対(m)。panoramas は見えの判定と bimFit の両方に使い、corridorPanoramas は東の壁の外側の面を見た廊下のパノラマで bimFit にだけ渡す。",
+  "origin": [1000.0, 2000.0, 50.0],
+  "spacing": 0.005,
+  "noise": 0.002,
+  "wrongLabelRatio": 0.05,
+  "seed": 0,
+  "panoramas": [
+    {"imageId": 101, "position": [2.5, 3.0, 1.5]},
+    {"imageId": 102, "position": [5.5, 3.0, 1.5]}
+  ],
+  "corridorPanoramas": [
+    {"imageId": 103, "position": [9.5, 3.0, 1.5]}
+  ],
+  "elements": [
+    {"name": "south", "kind": "wall", "inner": "+y",
+     "params": {"start": [0.0, -0.075], "end": [8.0, -0.075], "thickness": 0.15, "bottom": 0.0, "top": 2.8,
+                "openings": [{"id": "00000000-0000-5000-8000-000000000001", "kind": "door", "u": 1.2, "v": 0.0, "width": 0.9, "height": 2.1}]}},
+    {"name": "north", "kind": "wall", "inner": "-y",
+     "params": {"start": [0.0, 6.075], "end": [8.0, 6.075], "thickness": 0.15, "bottom": 0.0, "top": 2.8,
+                "openings": [{"id": "00000000-0000-5000-8000-000000000002", "kind": "window", "u": 3.0, "v": 0.9, "width": 1.2, "height": 1.0}]}},
+    {"name": "west", "kind": "wall", "inner": "+x",
+     "params": {"start": [-0.075, 0.0], "end": [-0.075, 6.0], "thickness": 0.15, "bottom": 0.0, "top": 2.8, "openings": []}},
+    {"name": "east", "kind": "wall", "inner": "-x", "outerFace": true,
+     "params": {"start": [8.06, 0.0], "end": [8.06, 6.0], "thickness": 0.12, "bottom": 0.0, "top": 2.8, "openings": []}},
+    {"name": "floor", "kind": "floor",
+     "params": {"outline": [[0.0, 0.0], [8.0, 0.0], [8.0, 6.0], [0.0, 6.0]], "height": 0.0, "thickness": 0.2}},
+    {"name": "ceiling", "kind": "ceiling",
+     "params": {"outline": [[0.0, 0.0], [8.0, 0.0], [8.0, 6.0], [0.0, 6.0]], "height": 2.8, "thickness": 0.2}},
+    {"name": "squareColumn", "kind": "column",
+     "params": {"position": [2.0, 2.0], "section": {"shape": "rect", "width": 0.4, "depth": 0.4, "angle": 0.0}, "bottom": 0.0, "top": 2.8}},
+    {"name": "roundColumn", "kind": "column",
+     "params": {"position": [6.0, 4.0], "section": {"shape": "circle", "diameter": 0.35}, "bottom": 0.0, "top": 2.8}},
+    {"name": "hBeam", "kind": "column", "scored": false, "labelKind": "wall",
+     "hBeam": {"depth": 0.3, "width": 0.3, "web": 0.01, "flange": 0.015, "flangeNormal": "x"},
+     "params": {"position": [4.0, 1.5], "section": {"shape": "rect", "width": 0.3, "depth": 0.3, "angle": 0.0}, "bottom": 0.0, "top": 2.8}},
+    {"name": "horizontalPipe", "kind": "pipe",
+     "params": {"axis": [[0.5, 5.5, 2.5], [7.5, 5.5, 2.5]], "diameters": [0.1]}},
+    {"name": "verticalPipe", "kind": "pipe",
+     "params": {"axis": [[7.7, 0.3, 0.1], [7.7, 0.3, 2.7]], "diameters": [0.05]}}
+  ]
+}

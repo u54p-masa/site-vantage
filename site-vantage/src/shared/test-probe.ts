@@ -338,6 +338,40 @@ export interface PlateRendererProbe {
   plateRun(): PlateRunProbe | null;
 }
 
+/** メインの bimRun() の値(詳細設計 §18.1.5)。実行の状態・段・送った点の数・塊の数・統計。パスは返さない。 */
+export interface BimRunProbe {
+  readonly state: string;
+  readonly stage: string | null;
+  readonly points: number;
+  readonly chunks: number;
+  readonly stats: Readonly<Record<string, unknown>> | null;
+}
+
+// ---- 部材の重ねの口(詳細設計 §18.1.5)。メインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_BIM_LAYER_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.bimLayer?.() ?? null';
+
+/** 部材の重ね(層が無ければ口は null を返す)。members は描いている部材の数、groups は種類 × 確認の状態のまとまりの数。 */
+export interface BimLayerProbe {
+  readonly members: number;
+  readonly groups: number;
+}
+
+/** renderer の部材の当てはめの口。 */
+export interface BimRendererProbe {
+  bimLayer(): BimLayerProbe | null;
+}
+
+/** bimLayer の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseBimLayerProbe(value: unknown): BimLayerProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const keys = Object.keys(v);
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  if (keys.length !== 2 || !count(v['members']) || !count(v['groups'])) return null;
+  return { members: v['members'], groups: v['groups'] };
+}
+
 /** メインの plates() の値(§16.13)。パスは返さない。 */
 export interface PlatesProbe {
   /** 実行の状態(none・prepared・committing・committed・failedCommit)と、今の実行の段階の目安。 */
@@ -354,7 +388,7 @@ export interface PlatesProbe {
 }
 
 /** 3D モデルの口・AI の口・プレートの口・メッシュ化の口は、その部品を配線したときだけ足す。 */
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

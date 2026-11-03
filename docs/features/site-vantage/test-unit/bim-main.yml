@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(部材の当てはめ — main の可否・範囲・BimService の実行と取り消し、設定・保存先の口・錠・推論の口に足すもの)。帯は UT-2230〜UT-2259 / UT-W1210〜UT-W1219。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: BimService には偽の推論の口(test/main/ai/fake-provider.ts。投入・取り消しと入力の操作 openInput・sendInputPart・closeInput・resultPart を控え、結果と JobEvent を試験が決める)、錠(RunLock)、mkdtemp の userData、メモリの保存先(memory-storage.ts)、偽の LabelRepository・CloudVersions・listPanoramas・site model を渡す。時計は vi.useFakeTimers。
+# 共通: BimService には偽の推論の口(test/main/bim/bim-service-harness.ts。実物の InferenceProvider から型を取り、投入・取り消しと入力の操作 openInput・sendInputPart・closeInput・resultPart を控え、結果と JobEvent を試験が決める)、錠(RunLock)、mkdtemp の userData、メモリの保存先(memory-storage.ts)、偽の LabelRepository・CloudVersions・listPanoramas・site model を渡す。時計は vi.useFakeTimers。
 # 共通: 戻りと bim:progress・bim:changed の直列化に、偽の口が返すパス・鍵・ポートの目印が無いことを各ケースの終わりに見る。
 cases:
   - id: UT-2230
@@ -12,7 +12,7 @@ cases:
     target: "src/main/bim/bim-judge.ts"
     design_ref: "detailed-design.md §18.3.2、detailed-design.md §18.7.11"
     spec_file: site-vantage/test/main/bim/bim-judge.test.ts
-    implemented: false
+    implemented: true
     input: "a. 導入済み・調べの ramMiB が CHECK_MIN_MEMORY_BYTES ちょうど・requestKinds に bimFit・ifcExport・glbExport b. 推論の部品が notInstalled c. 調べの ramMiB が CHECK_MIN_MEMORY_BYTES より 1 MiB 少ない d. requestKinds に ifcExport が無い e. 調べの途中 f. a で GPU の有無を両方 g. a で variant を cpu と gpu"
     expected: "a・f・g は可。b は notInstalled、c は cpuFormUnusable、d は bimUnsupported、e は probing。f の GPU の有無と g の variant で結果が変わらない"
 
@@ -25,7 +25,7 @@ cases:
     target: "src/main/bim/bim-range.ts"
     design_ref: "detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-range.test.ts
-    implemented: false
+    implemented: true
     input: "保存の行のクロップの箱(中心 (1000.25, 2000.5, 50)・yaw 0.3)に対し、受けた箱が a. 同じ b. 中心の x が 1e-9 ずれる c. 1.1e-9 ずれる d. yaw が 1.1e-9 ずれる e. 保存の行が無い"
     expected: "a・b は受け、原点が受けた箱の中心(倍精度)。c・d・e は rangeMismatch"
 
@@ -38,7 +38,7 @@ cases:
     target: "src/main/bim/bim-range.ts"
     design_ref: "detailed-design.md §18.4.1、functional-design.md §17.4.1"
     spec_file: site-vantage/test/main/bim/bim-range.test.ts
-    implemented: false
+    implemented: true
     input: "階の列が 1F(床 0・上端 3.0)・2F(床 3.5・上端なし)・3F(床 7.0・上端なし)で、a. 1F の z [−0.05, 3.05] b. 1F の z の下端を 0.001 と 0.0011 ずらす c. 2F の z [3.45, 7.05] d. 3F の z の上側を 12.34 e. floorIndex 3 f. 水平の範囲を任意の値"
     expected: "a・b の 0.001・c・d は受ける(d の上側は 12.34 のまま、f の水平は受けた値のまま)。b の 0.0011・e は rangeMismatch"
 
@@ -51,7 +51,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 可否が notInstalled b. 錠を ai が持つ c. 範囲が合わない d. すべて通る"
     expected: "a は錠を取らずに notInstalled。b は acquire('bim') が null で、busy に busyOwner の持ち主(ai)を添える。c は rangeMismatch で錠が空く。d は {runId, origin} を返し、錠の持ち主が bim、runId が UUID で、<userData>/bim-work/<runId>/ がある"
 
@@ -64,7 +64,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.9"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "estimate を 9,999・10,000・30,000,000・30,000,001 にする"
     expected: "10,000・30,000,000 は通る。9,999 は tooFewPoints、30,000,001 は tooManyPoints で、どちらも錠が空く"
 
@@ -77,7 +77,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.9、functional-design.md §17.4.2"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "estimate 10,000,000(要る空き 390,000,000 + 2^31)で、userData の空き・workFreeBytes を a. ちょうど・ちょうど + 1 b. ちょうど + 1・1 少ない c. 1 少ない・ちょうど + 1 d. ちょうど・null e. 1 少ない・null"
     expected: "a・d は通る。b・c・e は disk で要る空き 2,537,483,648 を添え、錠が空く"
 
@@ -90,7 +90,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.3.2"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 保存先の記録が version 2 b. 選んだラベル 2 つのうち 1 つの LabelRecord.datasets の版が CloudVersions の今の版と違う c. 2 つとも一致 d. ラベルを選ばない e. 1 つのラベルの記録の版が null f. 1 つのラベルのデータセットの今の版を CloudVersions が求められない"
     expected: "a は recordReadOnly、b・e・f は labelVersion で該当のラベルの ID だけを添え、どれも錠が空く。c・d は通る"
 
@@ -103,7 +103,7 @@ cases:
     target: "src/main/bim/bim-service.ts"
     design_ref: "detailed-design.md §18.2.4、detailed-design.md §18.3.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "設定 wallThickness 0.12・slabThickness 0.25 で prepare し、その後に 0.3・0.3 へ変えてから bim:fit を呼ぶ"
     expected: "openInput に渡した bimFit の見出しの conditions が BIM_FIT_DEFAULTS の値と 0.12・0.25 を持つ。commit した実行の記録の conditions も同じ"
 
@@ -116,7 +116,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:points、src/main/bim/bim-input.ts"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.1.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "fit の実行で seq 0(count 6,000)・1(4,000)・1(送り直し)・3・別の runId の 2・長さが count × 13 − 1 の 2 を順に送る"
     expected: "bim-work/<runId>/points.f32 が 10,000 × 12 バイト・kinds.u8 が 10,000 バイトで送った順の値。1 の送り直しは成功でファイルが変わらない。seq 3・別の runId・長さ違いは書かずに Result の失敗(理由 badRange)を返し、実行の状態を変えない。送った点の数は 10,000。偽の推論の口の入力の操作を呼ばない"
 
@@ -129,7 +129,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:fit"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "listPanoramas の一覧で a. 送った点 9,999 b. 10,000 で、範囲の箱の高さの中にあるパノラマが範囲の箱の局所の x の半幅 + 15・+ 15.01・箱の中で非表示のもの c. 10,000 で、水平は箱の中で高さが範囲の箱の上端 + 1・+ 1.01・下端 − 1・− 1.01 のパノラマ d. 10,000 で、listPanoramas が失敗する(IVION に接続していない)"
     expected: "a は openInput を呼ばず tooFewPoints。b は bimFit の openInput を 1 回呼び、見出しの panoramas が半幅 + 15 の 1 つで、position が原点からの相対。range.center も原点からの相対。c の panoramas は上端 + 1 と下端 − 1 の 2 つ。d は失敗にせず openInput を 1 回呼び、panoramas が 0 件"
 
@@ -142,7 +142,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:fit"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "原点 (1000.123456789, 2000.987654321, 50.5)。偽の口が JobEvent(segment 0.5・fit 0.2)を出した後、相対の座標の壁 1 つと配管 1 つを返す。別に部材 0 の ok を返す回も行う"
     expected: "bim:progress が {runId, stage, ratio} で 2 回出る。戻りの stats と、メモリに持つ部材の座標が相対 + 原点と 1e-9 以内で一致し、状態が fitted。部材 0 は成功で stats.members 0"
 
@@ -155,7 +155,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:fit、src/main/bim/bim-input.ts の結果の枠の読み"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "偽の口の resultPart が返す result.svf の枠の見出しを a. 部材の 1 つの座標が NaN b. 厚み 0.005 の壁 c. 部材 10,001 件 d. status が tooFewPoints にして receiveMeshResult で受ける"
     expected: "a〜c は inferenceResponse で fitted にならない。d は tooFewPoints。どれも錠が空く"
 
@@ -168,7 +168,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:commit・bim:discard"
     design_ref: "detailed-design.md §18.4.1、functional-design.md §17.11"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "fitted の状態で a. commit が成功 b. 保存先の put が 4 回続けて conflict(saveFailed)→ 次の commit が成功 c. b の saveFailed で discard"
     expected: "a は {version, added, replaced, skipped} を返し idle、錠が空く。b の 1 回目は保存先の種別で失敗して saveFailed、錠は bim のまま。2 回目で a と同じ。c は idle で錠が空き、記録は実行の前のまま"
 
@@ -181,7 +181,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:cancel"
     design_ref: "detailed-design.md §18.4.1、functional-design.md §17.11"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. reading(塊 1 つを送った後)で cancel b. fitting の送りの途中(sendInputPart の解けを止めた間)で cancel c. fitting の閉じた後で cancel し、偽の口の cancel の解けを 20 秒止める d. c の後で古い runId の bim:points と、遅れて届く古いジョブの結果"
     expected: "a はジョブを開いておらず cancel を呼ばず、bim-work/<runId>/ が消える。b・c は開いたジョブの cancel を呼び、偽の口が解ける前に idle で錠が空き、bim-work/<runId>/ が消える。d の古い通知と結果は捨て、bim:progress を出さない"
 
@@ -194,7 +194,7 @@ cases:
     target: "src/main/bim/bim-service.ts"
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.1.5"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. reading b. fitted c. saveFailed d. exporting の各状態で、4 つの出来事をそれぞれ起こす"
     expected: "16 通りとも idle で錠が空き、開いたジョブと投入中の書き出しには cancel を呼び、bim-work/<runId>/ が消える。b・c の結果を捨て、記録は変わらない"
 
@@ -207,7 +207,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:update"
     design_ref: "detailed-design.md §18.3.1、detailed-design.md §18.9"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 同じ opId で 2 回送る b. 異なる opId で 257 回送った後に 1 回目の opId を送る c. サイトを閉じて開き直してから a の opId を送る"
     expected: "a の 2 回目は putSiteDoc を呼ばず 1 回目と同じ {version, members}。b と c は新しい変更として当てる(版が合わなければ conflict)"
 
@@ -220,7 +220,7 @@ cases:
     target: "src/main/bim/bim-service.ts"
     design_ref: "detailed-design.md §18.3.1、detailed-design.md §18.2.3、detailed-design.md §18.4.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 閉じたサイトの取り回し番号で bim:load・bim:prepare・bim:update・bim:delete・bim:export b. 保存先へ外から siteDoc の bim の変更を知らせる c. 他のサイトの bim と、名前の違う文書の変更 d. 自分の bim:update"
     expected: "a は全部 aborted。b は bim:changed を {handle, version} で 1 回。c・d は出さない"
 
@@ -233,7 +233,7 @@ cases:
     target: "src/main/settings-store.ts、src/shared/bridge-api.ts の parseSettingsPatch"
     design_ref: "detailed-design.md §18.2.4、functional-design.md §17.13"
     spec_file: site-vantage/test/main/settings-store.test.ts
-    implemented: false
+    implemented: true
     input: "a. bim キーの無い settings.json b. 範囲の外の値(1.5)を書いた settings.json c. settings:update で 0.01・1.0・0.009・1.01・0.015"
     expected: "a・b は 0.15・0.2(b の他のキーは保つ)。c の 0.01・1.0 は保存し、0.009・1.01・0.015 は invalidArgument で保存しない"
 
@@ -246,7 +246,7 @@ cases:
     target: "src/main/model3d/memory-storage.ts・local-storage.ts の getSiteDoc・putSiteDoc・removeSiteDoc"
     design_ref: "detailed-design.md §18.2.3、detailed-design.md §20.4.4"
     spec_file: site-vantage/test/main/model3d/storage-site-doc.test.ts
-    implemented: false
+    implemented: true
     input: "メモリとローカル(mkdtemp)の両方で、操作 ID を null にして a. 無い文書の get b. absent で put → 同じ absent で put c. 読んだ版で put → 古い版で put d. ファイルを参照しない文書の remove e. 名前が ../bim・bim/../x・空"
     expected: "a は notFound。b の 2 回目と c の 2 回目は conflict。d は {filesLeft: false} を返し、後の get は notFound。e は書かずに拒む。両実装で同じ結果(操作 ID を渡す形は UT-2668・UT-2669)"
 
@@ -259,7 +259,7 @@ cases:
     target: "src/main/model3d/local-storage.ts・local-watch.ts"
     design_ref: "detailed-design.md §18.2.3"
     spec_file: site-vantage/test/main/model3d/local-storage.test.ts
-    implemented: false
+    implemented: true
     input: "mkdtemp の置き場に配置の記録 1 件と bim の文書を書き、配置の一覧を取る。置き場の外から site-bim.json と配置の記録をそれぞれ書き換える"
     expected: "ファイルが placements/<鍵>/records/<サイト ID>/site-bim.json。一覧は配置の 1 件だけ。変更の知らせが {area: 'siteDoc', scope, name: 'bim'} と配置の知らせに分かれる"
 
@@ -272,7 +272,7 @@ cases:
     target: "src/main/ai/run-lock.ts の RunLock・RunLease・busyOwner、src/main/ai/ai-service.ts の AiStatus"
     design_ref: "detailed-design.md §18.1.5、detailed-design.md §18.3.2、detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. acquire('bim') の後に acquire('label') b. label が持つ錠に acquire('bim') c. mesh・meshTiled・plate が持つ錠に acquire('bim') d. bim の lease を release して別の持ち主が取った後に、古い bim の lease の release をもう一度 e. 推論の部品が notInstalled と可の 2 つで AiStatus を読む f. bim の実行中に AiStatus を読む"
     expected: "a の 1 回目は RunLease、a・b・c の 2 回目は null で、busyOwner が持ち主(bim・label・mesh・meshTiled・plate のどれか)を返す。d の古い release は何もせず、錠は別の持ち主のまま。e の bim が {可否, reasons} で、notInstalled のとき reasons が [notInstalled]。f の running が bim"
 
@@ -285,7 +285,7 @@ cases:
     target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・InputKind・laneOf・JobRequest・checkInputOpen・checkRequest"
     design_ref: "detailed-design.md §18.3.3、detailed-design.md §18.1.5"
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
-    implemented: false
+    implemented: true
     input: "a. 3 つの種類の laneOf b. bimFit の開くの見出しの点 30,000,000 と 30,000,001 c. panoramas 10,000 件と 10,001 件 d. 能力に bimFit が無い e. ifcExport と glbExport の members 10,000 件と 10,001 件 f. 3 つの種類の JobRequest の型を expectTypeOf で見る"
     expected: "a は 3 つとも cpu。b・c の超えは checkInputOpen が bimInput、d は requestKind。e の 10,001 は checkRequest が bimInput。上限ちょうどは通る。f は 3 つとも tier のキーを持たない"
 
@@ -298,7 +298,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の openInput・sendInputPart・closeInput・resultPart・submit、src/main/ai/inference-client.ts の OP_TIMEOUT_MS"
     design_ref: "detailed-design.md §18.3.4、detailed-design.md §18.3.3、detailed-design.md §20.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "偽の推論の部品(127.0.0.1:0)で bimFit の a. openInput・sendInputPart(seq 0)・closeInput・resultPart(seq 0)を順に呼ぶ b. bim-open を 5 秒・bim-part を 60 秒・bim-close を 30 秒・bim-result を 60 秒止める c. ifc-export・glb-export を 5 分止め、別の回で枠の応答を返す"
     expected: "a の道が POST /v1/bim-open・/v1/bim-part・/v1/bim-close と GET /v1/bim-result/<requestId>/0 で、bim-part の本文が枠の形(見出し {requestId, seq})。b は op meshOpen・meshPart・meshClose・meshResult のそれぞれの上限で timeout。c は 5 分で timeout、枠の応答は見出しと塊からバイト列を返す"
 
@@ -311,7 +311,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の runJob・queue・job-progress の照会"
     design_ref: "detailed-design.md §18.3.4、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "偽の推論の部品で a. bimFit を bim-close まで送り、job-progress が {state: queued, stage: \"\", ratio: 0}・{state: running, stage: segment, ratio: 0.1}・{state: running, stage: fit, ratio: 0.4}・{state: done, stage: evidence, ratio: 1, result} を返す b. 表に無い要求 ID の答え {stage: \"\", ratio: 0} を挟む c. glb-export の応答を 3.5 秒止める d. a の途中で取り消す e. gpu の要求の応答を止めている間に bimFit を投入する"
     expected: "a は bim-close の前に照会せず、後に 1 秒ごとに照会して JobEvent に segment 0.1・fit 0.4 が出て、done の後は照会しない。a・b の stage が空の答えは失敗にせず照会を続ける。c は 1 秒ごとの照会が running・stage export。a〜d の bim-*・job-progress・/v1/cancel の本文の requestId が LocalProvider の httpId と同じ値。e の bimFit は gpu の要求の済みを待たずに送られる"
 
@@ -324,7 +324,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts"
     design_ref: "detailed-design.md §18.3.4、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "偽の推論の部品が bimFit の job-progress に a. {state: failed, failure: {kind: resource, reason: memory}} b. 同じく reason disk c. done を返し、結果の枠の見出しの status が tooFewPoints。ifc-export に d. 200 の status schemaInvalid と invalid 2 件を返す"
     expected: "a・b は失敗の種別 resource で reason が memory・disk。c は成功の結果で、resultPart で受けた見出しの status が tooFewPoints。d は成功の結果として status と invalid をそのまま返す"
 
@@ -337,7 +337,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の runJob・openInput"
     design_ref: "detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "偽の推論の部品と偽の InferenceProcess で 3 つの種類をそれぞれ投入する。a. 推論の部品が gpu の段を載せた状態 b. 健康確認が loading(モデルの読み込み中) c. 推論の部品が止まっている d. 比べとして切り出しの要求を a の状態で投入する"
     expected: "a・b は ensureReady(tier) を呼ばず、ensureStarted と hold を呼び、読み込みの済みを待たずにすぐ送る。c は ensureStarted で起動を始め、起動が済んでから送る。a〜c は仕事の済みで hold を解く。d は今までどおり ensureReady(tier) を経て送る"
 
@@ -350,7 +350,7 @@ cases:
     target: "src/main/ai/install-job.ts の verifySample の段"
     design_ref: "detailed-design.md §18.7.11、detailed-design.md §18.1.5"
     spec_file: site-vantage/test/main/ai/install-job.test.ts
-    implemented: false
+    implemented: true
     input: "偽の子プロセスで a. GPU を使う形で段ごとの verify sample と verify bim がどちらも通る b. verify bim の結果の行が失敗 c. CPU のみの形で verify mesh-sample と verify bim が通る d. 段ごとの見本が失敗"
     expected: "a は verify bim を段ごとの verify sample の後に 1 回、c は verify mesh-sample の後に 1 回流し、次の段へ進む。b は導入の確かめの失敗(verifyFailed)で止まる。d は verify bim を流さずに verifyFailed"
 
@@ -363,9 +363,9 @@ cases:
     target: "src/main/bim/bim-ipc.ts の registerBimIpc"
     design_ref: "detailed-design.md §18.1.1、detailed-design.md §18.3.1、detailed-design.md §20.3.1"
     spec_file: site-vantage/test/main/bim/bim-ipc.test.ts
-    implemented: false
+    implemented: true
     input: "fake-electron の ipcMain と偽の BimService で登録し、a. 登録されたチャネルの一覧 b. bim:prepare の labels 17 件・kind 8、bim:points の count 0 と 2,000,001、bim:update の changes 10,001 件、bim:export の kindNames に 33 字 c. 自分の窓でない送り手 d. 正しい引数の bim:fit"
-    expected: "a は §18.3.1 の口(bim:load・prepare・points・fit・commit・cancel・discard・update・delete・export)と bim:objectify がそろう。b は invalidArgument で BimService を呼ばない。c は送り手の検査で invoke が拒否で終わり(Result も理由のコードも返さない)、BimService を呼ばず、fake-electron の記録が rejected: true。d は BimService の fit を 1 回呼び、その Result をそのまま返す"
+    expected: "a は §18.3.1 の口(bim:load・prepare・points・fit・commit・cancel・discard・update・delete・export)がそろう(bim:objectify はオブジェクト化の試験が見る)。b は invalidArgument で BimService を呼ばない。c は送り手の検査で invoke が拒否で終わり(Result も理由のコードも返さない)、BimService を呼ばず、fake-electron の記録が rejected: true。d は BimService の fit を 1 回呼び、その Result をそのまま返す"
 
   - id: UT-W1210
     type: whitebox
@@ -376,7 +376,7 @@ cases:
     target: "src/main/bim/bim-service.ts"
     design_ref: "detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. idle で bim:points・bim:fit・bim:commit・bim:discard b. reading で bim:commit c. fitted で bim:points・bim:fit d. preparing のうちの 2 回目の bim:prepare e. exporting で bim:prepare"
     expected: "a〜c は状態を変えずに拒む。d・e は busy"
 
@@ -389,7 +389,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "可否・錠・範囲・見積もりの上・下・ディスク・newerFormat・ラベルの版・記録の読みの失敗のそれぞれで 1 つずつ拒ませる"
     expected: "可否と錠で拒むときは錠の release を呼ばない。他は release をちょうど 1 回呼ぶ"
 
@@ -402,6 +402,6 @@ cases:
     target: "src/main/bim/bim-range.ts"
     design_ref: "detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-range.test.ts
-    implemented: false
+    implemented: true
     input: "a. 階の列が空のサイトで floor b. 上端ありの最上階 c. 上端なしで次の階がある階"
     expected: "a は rangeMismatch。b は上端 + 0.05、c は次の床 + 0.05 で照合する"

@@ -3,6 +3,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { CHANNELS, type SiteVantageBridge, isAuthChanged, isConnectivityChanged } from '../shared/bridge-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS, isAiInstallProgress, isAiStatus } from '../shared/ai-api.ts';
+import { BIM_CHANNELS as B, BIM_EVENTS, isBimChanged, isBimProgress } from '../shared/bim-api.ts';
 import { isCacheView } from '../shared/cache-api.ts';
 import { MESH_CHANNELS as MC, MESH_EVENTS, isMeshProgress } from '../shared/mesh-api.ts';
 import { MESH_TILED_CHANNELS as MT, MESH_TILED_EVENTS, isMeshTiledChanged } from '../shared/mesh-tiled-api.ts';
@@ -143,6 +144,18 @@ const bridge: SiteVantageBridge = {
   meshTiledExportPly: (request) => ipcRenderer.invoke(MT.exportPly, request),
   meshTiledDiscard: (workId) => ipcRenderer.invoke(MT.discard, workId),
   onMeshTiledChanged: (listener) => subscribe(MESH_TILED_EVENTS.changed, isMeshTiledChanged, listener),
+  bimLoad: (handle) => ipcRenderer.invoke(B.load, handle),
+  bimPrepare: (request) => ipcRenderer.invoke(B.prepare, request),
+  bimPoints: (request) => ipcRenderer.invoke(B.points, request),
+  bimFit: (request) => ipcRenderer.invoke(B.fit, request),
+  bimCommit: (runId) => ipcRenderer.invoke(B.commit, runId),
+  bimCancel: (runId) => ipcRenderer.invoke(B.cancel, runId),
+  bimDiscard: (runId) => ipcRenderer.invoke(B.discard, runId),
+  bimUpdate: (request) => ipcRenderer.invoke(B.update, request),
+  bimDelete: (request) => ipcRenderer.invoke(B.delete, request),
+  bimExport: (request) => ipcRenderer.invoke(B.export, request),
+  onBimProgress: (listener) => subscribe(BIM_EVENTS.progress, isBimProgress, listener),
+  onBimChanged: (listener) => subscribe(BIM_EVENTS.changed, isBimChanged, listener),
   platesGroups: () => ipcRenderer.invoke(P.groups),
   platesGroupsSave: (group) => ipcRenderer.invoke(P.groupsSave, group),
   platesGroupsDelete: (id) => ipcRenderer.invoke(P.groupsDelete, id),

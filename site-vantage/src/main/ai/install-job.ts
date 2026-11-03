@@ -484,7 +484,7 @@ export class InstallJobs implements LocalAdmin {
       }
     }
 
-    // verifySample(取ったモデルの段ごと。CPU のみの形は面張りの見本 verify mesh-sample の 1 回)
+    // verifySample(取ったモデルの段ごと。CPU のみの形は面張りの見本 verify mesh-sample の 1 回)。最後に部材の当てはめの見本 verify bim を 1 回(詳細設計 §18.7.11)
     const have = new Set([...Object.keys(before?.models ?? {}).filter((id) => manifest.models.some((m) => m.id === id && before?.models[id]?.revision === m.revision)), ...fetched.map((m) => m.id)]);
     const tiers = variant === 'cpu' ? [] : manifest.tiers.filter((t) => have.has(t.qwen));
     const verification: Record<string, TierVerification> = {};
@@ -501,6 +501,8 @@ export class InstallJobs implements LocalAdmin {
         this.#emit(run, 'verifySample', i + 1, tiers.length);
       }
     }
+    // 前の見本が失敗すれば verifyFailed で投げているので、ここへ来るのは通ったときだけ。
+    await this.#verifyBim(run, form, version);
     if (ocrChosen) await this.#verifyOcr(run, form, version);
 
     // record
@@ -720,6 +722,12 @@ export class InstallJobs implements LocalAdmin {
     const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
     if (v === null || !num(v['seconds']) || !num(v['peakRamMiB'])) throw new StageFail('verifyFailed');
     return { seconds: v['seconds'], peakRamMiB: v['peakRamMiB'] };
+  }
+
+  /** 部材の当てはめの見本(verify bim。壁 2・配管 1 の当てはめと IFC の検証)。結果の行が ok でなければ verifyFailed。 */
+  async #verifyBim(run: Running, form: InferenceForm, version: string): Promise<void> {
+    const r = await this.#sidecar(run, form, version, ['verify', 'bim'], 'verifyFailed', { offline: true });
+    if (r.result === null || r.result['ok'] !== true) throw new StageFail('verifyFailed');
   }
 
   async #fetch(run: Running, form: InferenceForm, version: string, m: ManifestModel): Promise<void> {

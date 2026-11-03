@@ -221,7 +221,7 @@ export function aiStatus(over: Partial<AiStatus['mesh']> = {}): AiStatus {
     notices: [],
     running: null,
     plates: { usable: false, reasons: [], ocr: { installed: false, version: null } },
-    mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [], ...over },
+    mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [], ...over }, bim: { usable: true, reasons: [] },
   };
 }
 

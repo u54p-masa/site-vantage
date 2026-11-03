@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { AiStopReason, TierSetting } from '../../../shared/ai-api.ts';
 import type { MeshVariant } from '../../../shared/mesh-api.ts';
 import { type JudgeInput, type JudgeManifest, type JudgeResult, type ProbeDevice, type ProbeOutcome, judge as defaultJudge, parseProbeOutput } from '../ai-judge.ts';
-import type { ClientResult, JobProgressValue, MeshCompareClientValue, PanoDepthClientValue, PlateDetectResponse, ReadTextResponse, SegmentValue as ClientSegmentValue } from '../inference-client.ts';
+import type { BimExportClientValue, ClientResult, JobProgressValue, MeshCompareClientValue, PanoDepthClientValue, PlateDetectResponse, ReadTextResponse, SegmentValue as ClientSegmentValue } from '../inference-client.ts';
 import { inferenceClient } from '../inference-client.ts';
 import { type InferenceForm, type SidecarCommand, inferencePaths, sidecarCommand, versionDir } from '../inference-paths.ts';
 import { InferenceProcess, type InferenceState, type LaunchPlan, type SpawnFn, childEnv, createRunCommand, defaultSpawn } from '../inference-process.ts';
@@ -42,6 +42,8 @@ export type LocalProcess = Pick<
   | 'plateDetect' | 'readText'
   // メッシュ化(詳細設計 §17.3.3)。
   | 'ensureStarted' | 'hold' | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'cancelPlain' | 'panoDepth' | 'meshCompare'
+  // 部材の当てはめの書き出し(詳細設計 §18.3.4)。
+  | 'bimExport'
 >;
 
 /** 調べの出力の ocr(§16.4.6 の `ocr: {ok, version}`)。 */
@@ -121,6 +123,15 @@ export const LOCAL_MESH_LIMITS: MeshBuildLimits = { inputBytesMax: 4 * 1024 ** 3
 export const LOCAL_MESH_LOD_LIMITS: MeshLodLimits = { inputBytesMax: 4 * 1024 ** 3, facesMax: 20_000_000 };
 /** meshLod の mesh-lod-close の後の時間の上限(詳細設計 §19.9)。 */
 export const MESH_LOD_TIMEOUT_MS = 10 * 60_000;
+/** bimFit の bim-close の後の時間の上限(詳細設計 §18.3.4)。 */
+export const BIM_FIT_TIMEOUT_MS = 30 * 60_000;
+/** bimFit の結果の大きさの上限(§18.3.4)。超える答えは塊を受けずに inferenceResponse。 */
+export const BIM_RESULT_MAX_BYTES = 64 * 1024 * 1024;
+
+/** 段とモデルを使わず、submit で送る cpu の種類(書き出し。§18.3.3)。 */
+const isTierless = (kind: RequestKind): kind is 'ifcExport' | 'glbExport' => kind === 'ifcExport' || kind === 'glbExport';
+/** 推論の部品の中で cpu の仕事を続ける種類(無操作で休ませない)。 */
+const isCpuWork = (kind: RequestKind): boolean => isInputKind(kind) || isTierless(kind);
 /** 深度推定の実際の空き VRAM の閾値(決めるまでは段 1 の 3.5 GB。機能設計 §16.2.3)。 */
 export const DEPTH_GPU_MIB = 3_584;
 /** 1 ジョブの数(面のある種類は面の数)。 */
@@ -152,6 +163,8 @@ export function mapState(s: InferenceState): ProviderState {
 /** HTTP の失敗 → JobResult の失敗(入力の操作と meshBuild の照会。§17.3.4)。 */
 function clientFailure(r: Extract<ClientResult<unknown>, { ok: false }>, processFailure: AiStopReason | null): Extract<JobResult, { ok: false }> {
   const kind = r.error.kind;
+  // 書き出しの応答の上限超え(§18.3.4)。推論の部品は異常にしない。
+  if (kind === 'tooLarge') return { ok: false, failure: 'badResponse', reason: 'tooLarge' };
   if (kind === 'memory' || kind === 'disk' || kind === 'gpuMemory') return { ok: false, failure: 'resource', reason: kind };
   if (kind === 'cancelled' || kind === 'aborted') return { ok: false, failure: 'cancelled' };
   if (kind === 'timeout') return { ok: false, failure: 'unavailable', reason: 'timeout' };
@@ -255,6 +268,7 @@ export class LocalProvider implements InferenceProvider {
       variant,
       depthReason: mesh.depthReason,
       ocr,
+      ...(probe?.kind === 'ok' ? { ramMiB: probe.result.ramMiB } : {}),
     };
   }
 
@@ -379,7 +393,7 @@ export class LocalProvider implements InferenceProvider {
     if (i >= 0) queue.splice(i, 1);
     // 送った要求は POST /v1/cancel を送り、取り消しの期限(§15.3.3)に任せる。応答は待たない。
     // meshBuild は通り道を取らない取り消しで、開いた入力ごと推論の部品に捨てさせる(§17.3.4)。
-    if (isInputKind(job.kind)) {
+    if (isCpuWork(job.kind)) {
       if (job.sent) this.deps.process.cancelPlain(job.httpId);
     } else if (job.sent) this.deps.process.cancel(job.httpId);
     this.finish(job, { ok: false, failure: 'cancelled' });
@@ -395,7 +409,7 @@ export class LocalProvider implements InferenceProvider {
 
   async rest(reason: RestReason): Promise<void> {
     // cpu の仕事(meshBuild)が推論の部品の中で続いている間は、無操作で休ませない(§17.3.3)。
-    if (reason === 'idle' && [...this.jobs.values()].some((j) => isInputKind(j.kind) && !FINISHED.has(j.state))) return;
+    if (reason === 'idle' && [...this.jobs.values()].some((j) => isCpuWork(j.kind) && !FINISHED.has(j.state))) return;
     if (reason === 'idle' || reason === 'quit') await this.deps.process.stop();
     else await this.deps.process.stopWhenIdle();
   }
@@ -460,6 +474,7 @@ export class LocalProvider implements InferenceProvider {
 
   private async runJob(job: Job): Promise<void> {
     const req = job.request!;
+    if (req.kind === 'ifcExport' || req.kind === 'glbExport') return this.runExport(job, req);
     const lane = job.lane;
     for (;;) {
       // cpu の通り道は gpu の要求の間も待たずに送る(相手が確かめ済みなら)。
@@ -486,7 +501,28 @@ export class LocalProvider implements InferenceProvider {
     }
   }
 
-  private send(job: Job, req: JobRequest): Promise<ClientResult<unknown>> {
+  /**
+   * 書き出し(§18.3.3・§18.3.4)。段の載せ替えをせず起動だけを待ち、仕事の間は hold で待機の停止を止める。
+   * 応答を待つ間は 1 秒ごとに job-progress を照会して進みにする(照会の失敗と running 以外の答えは進みに使わない)。
+   */
+  private async runExport(job: Job, req: Extract<JobRequest, { kind: 'ifcExport' | 'glbExport' }>): Promise<void> {
+    const ready = await this.deps.process.ensureStarted(this.startTier());
+    if (FINISHED.has(job.state)) return;
+    if (!ready.ok) {
+      this.finish(job, { ok: false, failure: 'unavailable', reason: ready.reason });
+      return;
+    }
+    job.release = this.deps.process.hold();
+    job.sent = true;
+    job.state = 'running';
+    this.emitJob(job);
+    this.schedulePoll(job, 0);
+    const r = await this.deps.process.bimExport({ requestId: job.httpId, kind: req.kind, payload: req.payload });
+    if (FINISHED.has(job.state)) return;
+    this.finish(job, r.ok ? exportResult(r.value) : clientFailure(r, this.deps.process.failure()));
+  }
+
+  private send(job: Job, req: Exclude<JobRequest, { kind: 'ifcExport' | 'glbExport' }>): Promise<ClientResult<unknown>> {
     const p = this.deps.process;
     switch (req.kind) {
       case 'segment':
@@ -609,14 +645,17 @@ export class LocalProvider implements InferenceProvider {
       return;
     }
     waiter?.resolve();
-    // meshLod は閉じの後 10 分で時間切れにし、推論の部品に取り消しを送る(§19.3.3)。
-    if (job.kind === 'meshLod') {
-      job.limitTimer = setTimeout(() => {
-        job.limitTimer = undefined;
-        if (FINISHED.has(job.state)) return;
-        this.deps.process.cancelPlain(job.httpId);
-        this.finish(job, { ok: false, failure: 'unavailable', reason: 'timeout' });
-      }, MESH_LOD_TIMEOUT_MS);
+    // meshLod は閉じの後 10 分、bimFit は 30 分で時間切れにし、推論の部品に取り消しを送る(§19.3.3・§18.3.4)。
+    if (job.kind === 'meshLod' || job.kind === 'bimFit') {
+      job.limitTimer = setTimeout(
+        () => {
+          job.limitTimer = undefined;
+          if (FINISHED.has(job.state)) return;
+          this.deps.process.cancelPlain(job.httpId);
+          this.finish(job, { ok: false, failure: 'unavailable', reason: 'timeout' });
+        },
+        job.kind === 'meshLod' ? MESH_LOD_TIMEOUT_MS : BIM_FIT_TIMEOUT_MS,
+      );
     }
     this.schedulePoll(job, 0);
     await job.finished;
@@ -632,6 +671,15 @@ export class LocalProvider implements InferenceProvider {
     if (FINISHED.has(job.state)) return;
     const r = await this.deps.process.jobProgress(job.httpId);
     if (FINISHED.has(job.state)) return;
+    // 書き出しの照会は進みだけに使う(結果と失敗は書き出しの応答で決まる)。
+    if (isTierless(job.kind)) {
+      if (r.ok && (r.value.state === undefined || r.value.state === 'running') && r.value.stage !== undefined && r.value.stage !== '') {
+        job.progress = { stage: r.value.stage, ...(r.value.ratio === undefined ? {} : { ratio: r.value.ratio }) };
+        this.emitJob(job);
+      }
+      this.schedulePoll(job, 0);
+      return;
+    }
     if (!r.ok) {
       if (r.error.fatal || misses + 1 >= PROGRESS_MISSES) {
         this.finish(job, clientFailure(r, this.deps.process.failure()));
@@ -643,6 +691,11 @@ export class LocalProvider implements InferenceProvider {
     const v = r.value;
     switch (v.state) {
       case 'done':
+        // bimFit の結果の大きさの上限(§18.3.4)。超える答えは受けない。
+        if (job.kind === 'bimFit' && v.result!.totalBytes > BIM_RESULT_MAX_BYTES) {
+          this.finish(job, { ok: false, failure: 'badResponse', reason: 'inferenceResponse' });
+          return;
+        }
         this.finish(job, { ok: true, kind: job.kind as InputKind, value: v.result! });
         return;
       case 'failed':
@@ -683,7 +736,7 @@ export class LocalProvider implements InferenceProvider {
 
   /** HTTP と状態 → JobResult(§15.17.4 の表・§16.4.1・§16.4.2・§17.3.3)。 */
   private toResult(job: Job, r: ClientResult<unknown>): JobResult {
-    const req = job.request!;
+    const req = job.request as Exclude<JobRequest, { kind: 'ifcExport' | 'glbExport' }>;
     if (r.ok) {
       switch (req.kind) {
         case 'translate':
@@ -732,6 +785,12 @@ export class LocalProvider implements InferenceProvider {
   }
 }
 
+/** 書き出しの応答 → 結果(§18.3.3)。 */
+function exportResult(v: BimExportClientValue): JobResult {
+  if (v.kind === 'glbExport') return { ok: true, kind: 'glbExport', value: { bytes: v.bytes, count: v.count } };
+  return { ok: true, kind: 'ifcExport', value: { status: v.status, bytes: v.bytes, invalid: v.invalid, counts: v.counts } };
+}
+
 /** meshBuild・panoDepth・meshCompare を入れるか(§17.7.12・§17.3.2)と、panoDepth を入れなかった理由。 */
 export function meshKinds(input: {
   readonly record: RecordRead;
@@ -757,6 +816,8 @@ export function meshKinds(input: {
   // 粗さの段(§19.3.3)。調べが meshLod の上限を返す版だけ。
   const lod = probe?.kind === 'ok' ? (probe.result.meshLod ?? null) : null;
   if (lod !== null) kinds.push('meshLod');
+  // 部材の当てはめ(§18.7.11)。Open3D に加えて IfcOpenShell と trimesh を読み込めた版だけ。GPU の有無と形を見ない。
+  if (probe?.kind === 'ok' && typeof probe.result.ifcopenshell === 'string' && typeof probe.result.trimesh === 'string') kinds.push('bimFit', 'ifcExport', 'glbExport');
   return { kinds, depthReason, lodLimits: lod };
 }
 

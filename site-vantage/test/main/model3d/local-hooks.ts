@@ -20,6 +20,7 @@ export function localHooks(root: string, clock: ContractClock): LocalHooks {
   const locked = new Set<string>();
   const placementDir = (scope: PlacementScope): string => join(root, 'placements', instanceKey(scope.instanceUrl));
   const fileOf = (ref: FileRef): string => {
+    if (ref.area === 'siteDocFile') return join(placementDir(ref.scope), 'models', String(ref.scope.siteId), `site-${ref.name}`, ref.file);
     if (ref.area === 'library') return join(root, 'library', 'cadlib', ref.itemId, ref.name);
     if (ref.area === 'placementIcon') return join(placementDir(ref.scope), 'icons', String(ref.scope.siteId), `${ref.id}.png`);
     return join(placementDir(ref.scope), 'models', String(ref.scope.siteId), ref.id, ref.name);
@@ -79,6 +80,11 @@ export function localHooks(root: string, clock: ContractClock): LocalHooks {
           };
           mutate(draft);
           await writeAtomic(path, `${JSON.stringify({ ...top, version: 1, categories: draft.categories, items: draft.items }, null, 2)}\n`);
+        },
+        writeSiteDoc: async (scope, name, bytes) => {
+          const path = join(placementDir(scope), 'records', String(scope.siteId), `site-${name}.json`);
+          if (bytes === null) await rm(path, { force: true });
+          else await writeAtomic(path, bytes);
         },
         writeFile: async (ref, bytes) => {
           const path = fileOf(ref);

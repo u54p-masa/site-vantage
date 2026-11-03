@@ -421,6 +421,8 @@ export class Model3dBackend implements Model3dHandlers {
 
   #changed(change: StorageChange): void {
     if (this.#disposed) return;
+    // サイトの文書の変更は部材の当てはめ(BimService)が自分の監視で受ける(詳細設計 §18.2.3)。
+    if (change.area === 'siteDoc') return;
     if (change.area === 'placements') {
       // 配置は開いているサイトの範囲のものだけ(機能設計 §13.3.6)。
       if (this.#site === null || !sameScope(change.scope, this.#site.scope)) return;

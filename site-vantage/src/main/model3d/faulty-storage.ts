@@ -18,6 +18,7 @@ import {
   type PlacementScope,
   type RecordId,
   type ResultEntry,
+  type SiteDocName,
   type StorageChange,
   type StorageErrorKind,
   type StorageProvider,
@@ -61,6 +62,9 @@ export const PROVIDER_FAULT_OPS = [
   'getResult',
   'putResult',
   'removeResult',
+  'getSiteDoc',
+  'putSiteDoc',
+  'removeSiteDoc',
 ] as const;
 /** 書き込みの手(FileWriter)の操作。 */
 export const WRITER_FAULT_OPS = ['write', 'finish', 'abort'] as const;
@@ -96,6 +100,8 @@ export interface ExternalWriter {
   removePlacement(scope: PlacementScope, id: RecordId): Promise<void>;
   /** 目録を読んで mutate で書き替えて書く。 */
   writeCatalog(mutate: (catalog: ExternalCatalog) => void): Promise<void>;
+  /** サイトの文書を直接書く(null は消す。詳細設計 §18.2.3)。 */
+  writeSiteDoc(scope: PlacementScope, name: SiteDocName, bytes: Uint8Array | null): Promise<void>;
   /** ファイルを直接置く(記録が無ければ参照されない置き場になる)。 */
   writeFile(ref: FileRef, bytes: Uint8Array): Promise<void>;
 }
@@ -323,6 +329,18 @@ export class FaultyStorage implements StorageProvider {
 
   removeResult(scope: PlacementScope, id: RecordId, expected: Version | null): Promise<{ readonly filesLeft: boolean }> {
     return this.#run('removeResult', () => this.#inner.removeResult(scope, id, expected));
+  }
+
+  getSiteDoc(scope: PlacementScope, name: SiteDocName): Promise<{ readonly version: Version; readonly bytes: Uint8Array }> {
+    return this.#run('getSiteDoc', () => this.#inner.getSiteDoc(scope, name));
+  }
+
+  putSiteDoc(scope: PlacementScope, name: SiteDocName, bytes: Uint8Array, condition: WriteCondition, op: OperationId | null): Promise<Version> {
+    return this.#run('putSiteDoc', () => this.#inner.putSiteDoc(scope, name, bytes, condition, op));
+  }
+
+  removeSiteDoc(scope: PlacementScope, name: SiteDocName, expected: Version): Promise<{ readonly filesLeft: boolean }> {
+    return this.#run('removeSiteDoc', () => this.#inner.removeSiteDoc(scope, name, expected));
   }
 
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void {

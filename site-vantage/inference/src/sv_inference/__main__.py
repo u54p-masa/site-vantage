@@ -205,14 +205,18 @@ def main(argv: list[str] | None = None) -> int:
 
         parser.add_argument("--job", type=Path, required=True)
         parser.add_argument("--threads", type=int, required=True)
-        parser.add_argument("--mode", choices=("build", "lod"), default="build")
+        parser.add_argument("--mode", choices=("build", "lod", "bim-fit"), default="build")
         parsed = parser.parse_args(rest)
+        if parsed.mode == "bim-fit":
+            from .bim import fit
+
+            return fit.main(parsed.job, parsed.threads, sys.stdin, sys.stdout)
         return build.main(parsed.job, parsed.threads, sys.stdin, sys.stdout, parsed.mode)
     if command == "serve":
         parser.add_argument("--tier", type=int, choices=range(1, 5))
         return serve(parser.parse_args(rest).tier)
     if command == "verify":
-        parser.add_argument("what", choices=("env", "sample", "mesh-sample", "ocr"))
+        parser.add_argument("what", choices=("env", "sample", "mesh-sample", "ocr", "bim"))
         parser.add_argument("--tier", type=int, choices=range(1, 5))
         parsed = parser.parse_args(rest)
         root = version_root()
@@ -221,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
         if parsed.what == "mesh-sample":
             return verify.run(lambda: verify.verify_mesh_sample(root / "samples" / "mesh", root / "work"),
                               sys.stdout, "verifyMeshSample")
+        if parsed.what == "bim":
+            return verify.run(lambda: verify.verify_bim(root / "work"), sys.stdout, "verifyBim")
         if parsed.what == "ocr":
             def ocr_sample() -> dict:
                 import psutil

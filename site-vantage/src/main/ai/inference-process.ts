@@ -9,7 +9,7 @@ import { delimiter, posix, win32 } from 'node:path';
 import type { AiStopReason } from '../../shared/ai-api.ts';
 import { randomNonce } from './hmac.ts';
 import type {
-  ClientResult, InferenceClient, InferenceConnection, JobProgressValue, MeshCloseBody, MeshInputKind, MeshCompareBody, MeshCompareClientValue, MeshOpenBody, PanoDepthBody, PanoDepthClientValue,
+  BimExportBody, BimExportClientValue, ClientResult, InferenceClient, InferenceConnection, JobProgressValue, MeshCloseBody, MeshInputKind, MeshCompareBody, MeshCompareClientValue, MeshOpenBody, PanoDepthBody, PanoDepthClientValue,
   PlateDetectRequestBody, PlateDetectResponse, ReadTextRequestBody, ReadTextResponse, SegmentRequestBody, SegmentValue,
 } from './inference-client.ts';
 import { type InferenceForm, type SidecarCommand, inferencePaths, isInferenceVersion, versionDir } from './inference-paths.ts';
@@ -358,6 +358,11 @@ export class InferenceProcess {
 
   meshResult(requestId: number, seq: number, kind: MeshInputKind = 'meshBuild'): Promise<ClientResult<Uint8Array>> {
     return this.plain((conn) => this.deps.client.meshResult(conn, requestId, seq, { now: this.now }, kind));
+  }
+
+  /** 部材の当てはめの書き出し(cpu の要求。通り道を取らず、状態を変えない。詳細設計 §18.3.4)。 */
+  bimExport(body: BimExportBody): Promise<ClientResult<BimExportClientValue>> {
+    return this.plain((conn) => this.deps.client.bimExport(conn, body, { now: this.now }));
   }
 
   /** 通り道を取らない取り消し(cpu の要求)。応答を待たずに返る。 */

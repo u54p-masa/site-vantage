@@ -10,6 +10,10 @@ import { registerMeshIpc } from './mesh/mesh-ipc.ts';
 import { MeshRepository } from './mesh/mesh-repository.ts';
 import { MeshService } from './mesh/mesh-service.ts';
 import { MeshWork } from './mesh/mesh-work.ts';
+import { registerBimIpc } from './bim/bim-ipc.ts';
+import { BimRepository } from './bim/bim-repository.ts';
+import { BimService } from './bim/bim-service.ts';
+import { BIM_WORK_DIR } from './bim/bim-input.ts';
 import { registerTiledIpc } from './mesh-tiled/tiled-ipc.ts';
 import { TiledRepository } from './mesh-tiled/tiled-repository.ts';
 import { TiledService } from './mesh-tiled/tiled-service.ts';
@@ -323,6 +327,35 @@ async function start(): Promise<void> {
     send: (channel, payload) => send(channel, payload),
   });
   void meshWork.cleanup().catch(() => undefined).finally(() => void tiledStore.cleanup());
+  // 部材の当てはめ(詳細設計 §18.1.5・§18.4)。記録は 3D モデルと同じ保存先のサイトの文書に置く。作業の置き場は起動のときに片付ける。
+  const bimWork = new MeshWork(userData, undefined, BIM_WORK_DIR);
+  const labelsForBim = new LabelRepository(storage);
+  const bim = new BimService({
+    provider,
+    ai,
+    lock: runLock,
+    work: bimWork,
+    repository: new BimRepository(() => storage),
+    labels: labelsForBim,
+    cloudVersions,
+    listPanoramas: async (handle) => {
+      const r = await ai.siteImages(handle);
+      return r.ok ? { ok: true, value: [...r.value.values()] } : r;
+    },
+    settings: () => settings.settings.bim,
+    freeDiskBytes,
+    showSaveDialog: async (defaultName, format) => {
+      const r = await dialog.showSaveDialog(win, { defaultPath: defaultName, filters: [{ name: format.toUpperCase(), extensions: [format] }] });
+      return r.canceled || r.filePath === undefined || r.filePath === '' ? null : r.filePath;
+    },
+    watch: (scope, listener) => storage.watch(scope, listener),
+    send: (channel, payload) => send(channel, payload),
+    startInference: () => {
+      const p = local.process;
+      if (p !== null && (p.state() === 'stopped' || p.state() === 'failed')) void p.ensureStarted(1).catch(() => undefined);
+    },
+  });
+  void bimWork.cleanup().catch(() => undefined);
 
   const backend = new Backend({
     cache,
@@ -348,6 +381,7 @@ async function start(): Promise<void> {
     mesh,
     tiled,
     plates,
+    bim,
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
@@ -355,6 +389,7 @@ async function start(): Promise<void> {
   registerAiIpc(ipcMain, appContents, ai, record);
   registerMeshIpc(ipcMain, appContents, mesh, record);
   registerTiledIpc(ipcMain, appContents, tiled, record);
+  registerBimIpc(ipcMain, appContents, bim, record);
   registerPlateIpc(ipcMain, appContents, plates, record);
   // 前の起動で消せなかった作業の置き場と、削除の印のあるインスタンスのデータベースを消す(起動を待たせない)。
   void plateWork.sweep().catch(() => undefined);
@@ -417,6 +452,7 @@ async function start(): Promise<void> {
         readRendererAi,
         plates: { probe: () => plates.probe(), failNextDbWrite: (reason) => plateStore.failNextDbWrite(reason) },
         readRendererMesh,
+        bim,
         readRendererMeshTiled,
       }),
     );
@@ -432,6 +468,7 @@ async function start(): Promise<void> {
     // 推論の部品は実行を取り消して停止を最大 5 秒だけ待つ(§15.3.3)。終わり切らなくても標準入力の終わりで自分で止まる。
     tiled.shutdown();
     mesh.shutdown();
+    bim.shutdown();
     // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。
     const platesDown = plates.shutdown().catch(() => undefined).then(() => plateStore.shutdown().catch(() => undefined));
     void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), platesDown]).finally(() => app.quit());

@@ -9,6 +9,7 @@ import type {
   PlacementRecord,
   StorageStatusDto,
 } from '../../shared/model3d-api.ts';
+import { bimRecordFiles } from '../../shared/bim-api.ts';
 import type { ResultError } from '../../shared/result.ts';
 
 export type { LibraryItem, LibraryItemInput, LibraryListing, PlacementInput, PlacementRecord };
@@ -17,9 +18,9 @@ export type { LibraryItem, LibraryItemInput, LibraryListing, PlacementInput, Pla
  * 準備のファイルの役割。renderer から受ける役割(shared の FileRole)に、main の中だけで使う marks(メッシュ化の結果の印のファイル。
  * 詳細設計 §17.2.4)を足したもの。IPC の isFileRole は marks を受けない。
  */
-export type FileRole = SharedFileRole | 'marks';
-/** main の中の役割の確かめ(保存先の prepare が使う)。 */
-export const isMainFileRole = (v: unknown): v is FileRole => v === 'model' || v === 'icon' || v === 'thumbnail' || v === 'marks';
+export type FileRole = SharedFileRole | 'marks' | 'docFile';
+/** main の中の役割の確かめ(保存先の prepare が使う)。docFile はサイトの文書に属するファイル(詳細設計 §18.2.3)。 */
+export const isMainFileRole = (v: unknown): v is FileRole => v === 'model' || v === 'icon' || v === 'thumbnail' || v === 'marks' || v === 'docFile';
 
 /** 保存先が決める不透明な値。比べず、受けて返すだけ。 */
 export type Version = string & { readonly __brand: 'StorageVersion' };
@@ -32,14 +33,27 @@ export interface PlacementScope {
   readonly instanceUrl: string;
   readonly siteId: number;
 }
-/** results は配置の記録とは別の結果の置き場(メッシュ化の結果。詳細設計 §17.2.4)。範囲は配置と同じ。 */
-export type Area = { readonly kind: 'placements'; readonly scope: PlacementScope } | { readonly kind: 'library' } | { readonly kind: 'results'; readonly scope: PlacementScope };
+/**
+ * サイトの文書の表(詳細設計 §18.2.3)。名前ごとに「文書のバイト列から参照するファイル名の列を返す関数」を持ち、読めない文書には null を返す。
+ * 保存先は文書の中身をこの関数でしか解釈しない。名前は表のキーだけを受け、パスに直接入れない。
+ */
+export const SITE_DOCS = { bim: bimRecordFiles } as const satisfies Readonly<Record<string, (bytes: Uint8Array) => readonly string[] | null>>;
+export type SiteDocName = keyof typeof SITE_DOCS;
+export const isSiteDocName = (v: unknown): v is SiteDocName => typeof v === 'string' && Object.hasOwn(SITE_DOCS, v);
+
+/** results は配置の記録とは別の結果の置き場(メッシュ化の結果。詳細設計 §17.2.4)。siteDoc はサイトの文書に属するファイルの置き場(§18.2.3)。範囲は配置と同じ。 */
+export type Area =
+  | { readonly kind: 'placements'; readonly scope: PlacementScope }
+  | { readonly kind: 'library' }
+  | { readonly kind: 'results'; readonly scope: PlacementScope }
+  | { readonly kind: 'siteDoc'; readonly scope: PlacementScope; readonly name: SiteDocName };
 
 export type FileRef =
   | { readonly area: 'placementModel'; readonly scope: PlacementScope; readonly id: RecordId; readonly name: string }
   | { readonly area: 'placementIcon'; readonly scope: PlacementScope; readonly id: RecordId }
   | { readonly area: 'library'; readonly itemId: RecordId; readonly name: string }
-  | { readonly area: 'result'; readonly scope: PlacementScope; readonly id: RecordId; readonly name: string };
+  | { readonly area: 'result'; readonly scope: PlacementScope; readonly id: RecordId; readonly name: string }
+  | { readonly area: 'siteDocFile'; readonly scope: PlacementScope; readonly name: SiteDocName; readonly file: string };
 export type WriteCondition = { readonly kind: 'absent' } | { readonly kind: 'match'; readonly version: Version };
 
 export const STORAGE_ERROR_KINDS = [
@@ -132,7 +146,8 @@ export interface ResultEntry {
 
 export type StorageChange =
   | { readonly area: 'placements'; readonly scope: PlacementScope; readonly ids: readonly RecordId[] | null }
-  | { readonly area: 'library'; readonly ids: readonly RecordId[] | null };
+  | { readonly area: 'library'; readonly ids: readonly RecordId[] | null }
+  | { readonly area: 'siteDoc'; readonly scope: PlacementScope; readonly name: SiteDocName };
 
 export interface StorageProvider {
   status(): Promise<StorageStatus>;
@@ -219,7 +234,19 @@ export interface StorageProvider {
    */
   removeResult(scope: PlacementScope, id: RecordId, expected: Version | null): Promise<{ readonly filesLeft: boolean }>;
 
-  /** 自分の書き込みは知らせない。ids が null は全件の照合。戻りの関数で止める。 */
+  // ---- サイトの文書(詳細設計 §18.2.3)。範囲ごとに名前 1 つの文書。版・原子的な書き込み・直列化は配置の記録と同じ規則 ----
+
+  /** 無ければ notFound。 */
+  getSiteDoc(scope: PlacementScope, name: SiteDocName): Promise<{ readonly version: Version; readonly bytes: Uint8Array }>;
+  /**
+   * 条件付きで文書を書き、新しい版を返す。条件が合わなければ conflict。op があればその操作の準備({kind: 'siteDoc'})のファイルを
+   * 文書のファイルの置き場へ移してから書き、書けたら前の文書だけが参照するファイルを消す。成立した op の 2 回目は前の結果を返す。
+   */
+  putSiteDoc(scope: PlacementScope, name: SiteDocName, bytes: Uint8Array, condition: WriteCondition, op: OperationId | null): Promise<Version>;
+  /** 読んだ版を条件に文書とファイルの置き場を消す。条件が合わなければ conflict。ファイルの一部を消せずに残したら filesLeft。 */
+  removeSiteDoc(scope: PlacementScope, name: SiteDocName, expected: Version): Promise<{ readonly filesLeft: boolean }>;
+
+  /** 自分の書き込みは知らせない。ids が null は全件の照合。戻りの関数で止める。範囲の監視はサイトの文書の変更も {area: 'siteDoc'} で知らせる。 */
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void;
   dispose(): Promise<void>;
 }

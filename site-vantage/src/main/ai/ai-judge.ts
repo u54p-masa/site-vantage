@@ -35,6 +35,9 @@ export interface ProbeResult {
   readonly workFreeBytes?: number;
   /** meshLod を受ける版の上限(詳細設計 §19.3.3)。受けない版は省くか null。 */
   readonly meshLod?: { readonly inputBytesMax: number; readonly facesMax: number } | null;
+  /** 読み込めた IfcOpenShell・trimesh の版(部材の当てはめ。詳細設計 §18.7.11)。読めなければ null、今までの推論の部品は省く。 */
+  readonly ifcopenshell?: string | null;
+  readonly trimesh?: string | null;
 }
 
 /** 調べの結末。null(判定の入力)はまだ調べていない・調べている最中。 */
@@ -220,6 +223,10 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
   const lod = v['meshLod'];
   const posInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
   if (lod !== undefined && lod !== null && !(isRecord(lod) && posInt(lod['inputBytesMax']) && posInt(lod['facesMax']))) return null;
+  // 部材の当てはめの調べ(§18.7.11)。
+  const ifc = v['ifcopenshell'];
+  const tri = v['trimesh'];
+  if ((ifc !== undefined && ifc !== null && !shortText(ifc)) || (tri !== undefined && tri !== null && !shortText(tri))) return null;
   return {
     devices: devices as ProbeDevice[],
     driverCuda: driver as string | null,
@@ -232,6 +239,8 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
     ...(depthWeights === undefined ? {} : { depthWeights }),
     ...(workFree === undefined ? {} : { workFreeBytes: workFree as number }),
     ...(lod === undefined ? {} : { meshLod: lod === null ? null : { inputBytesMax: lod['inputBytesMax'] as number, facesMax: lod['facesMax'] as number } }),
+    ...(ifc === undefined ? {} : { ifcopenshell: ifc as string | null }),
+    ...(tri === undefined ? {} : { trimesh: tri as string | null }),
   };
 }
 

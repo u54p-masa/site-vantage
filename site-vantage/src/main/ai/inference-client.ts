@@ -10,7 +10,9 @@ export type InferenceOp =
   // プレートの読み取り(詳細設計 §16.4.2)。
   | 'plateDetect' | 'readTextVlm' | 'readTextOcr'
   // メッシュ化(詳細設計 §17.3.4)。
-  | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'panoDepth' | 'meshCompare';
+  | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'panoDepth' | 'meshCompare'
+  // 部材の当てはめの書き出し(詳細設計 §18.3.4。入力の口は meshOpen などの op を使う)。
+  | 'bimExport';
 
 /** 時間切れ(§15.2.4・§16.4.2・§17.3.4)。 */
 export const OP_TIMEOUT_MS: Readonly<Record<InferenceOp, number>> = {
@@ -30,10 +32,11 @@ export const OP_TIMEOUT_MS: Readonly<Record<InferenceOp, number>> = {
   meshResult: 60_000,
   panoDepth: 120_000,
   meshCompare: 300_000,
+  bimExport: 300_000,
 };
 
 /** 大きな応答を返す要求(結果の塊・深度推定の格子・プレートのマスク。§16.4.2)。 */
-const LARGE_RESPONSE: ReadonlySet<InferenceOp> = new Set(['segment', 'plateDetect', 'meshResult', 'panoDepth']);
+const LARGE_RESPONSE: ReadonlySet<InferenceOp> = new Set(['segment', 'plateDetect', 'meshResult', 'panoDepth', 'bimExport']);
 
 /** 応答の本文の上限(§15.2.4・§15.12)。 */
 export const SEGMENT_RESPONSE_MAX = 64 * 1024 * 1024;
@@ -52,7 +55,7 @@ export interface InferenceConnection {
  * 失敗の種別。fatal は推論の部品を異常にして止める印(400・409・署名と形の不正。§15.2.2)。
  * response は署名が無い・合わない・本文の上限超え・JSON や形の不正(理由 inferenceResponse)。
  */
-export type ClientErrorKind = 'response' | 'timeout' | 'network' | 'aborted' | 'badRequest' | 'busy' | 'loading' | 'gpuMemory' | 'cancelled' | 'modelFailed' | 'memory' | 'disk' | 'ocrStart';
+export type ClientErrorKind = 'response' | 'timeout' | 'network' | 'aborted' | 'badRequest' | 'busy' | 'loading' | 'gpuMemory' | 'cancelled' | 'modelFailed' | 'memory' | 'disk' | 'ocrStart' | 'tooLarge';
 
 export interface ClientError {
   readonly kind: ClientErrorKind;
@@ -416,9 +419,11 @@ function send(conn: InferenceConnection, spec: SendSpec, options: ClientOptions)
     signal?.addEventListener('abort', onAbort, { once: true });
     timer = setTimeout(() => cut('timeout'), OP_TIMEOUT_MS[spec.op]);
     req.on('response', (res: IncomingMessage) => {
+      // 書き出しの応答の上限超えは推論の部品の異常にせず tooLarge(§18.3.4)。
+      const over: ClientErrorKind = spec.op === 'bimExport' ? 'tooLarge' : 'response';
       const declared = Number(res.headers['content-length']);
       if (Number.isFinite(declared) && declared > limit) {
-        cut('response');
+        cut(over);
         return;
       }
       const chunks: Buffer[] = [];
@@ -427,7 +432,7 @@ function send(conn: InferenceConnection, spec: SendSpec, options: ClientOptions)
         if (settled) return;
         total += chunk.byteLength;
         if (total > limit) {
-          cut('response');
+          cut(over);
           return;
         }
         chunks.push(chunk);
@@ -560,10 +565,11 @@ export async function shutdown(conn: InferenceConnection, options: ClientOptions
 
 // ---- メッシュ化の口(詳細設計 §17.3.4)。requestId は LocalProvider が振る正の安全な整数 ----
 
-/** 入力を分けて送る種類。meshLod は /v1/mesh-lod-* へ送る(詳細設計 §19.3.3。本文の形と時間の上限は対の口と同じ)。 */
-export type MeshInputKind = 'meshBuild' | 'meshLod';
+/** 入力を分けて送る種類。meshLod は /v1/mesh-lod-*、bimFit は /v1/bim-* へ送る(詳細設計 §19.3.3・§18.3.4。本文の形と時間の上限は対の口と同じ)。 */
+export type MeshInputKind = 'meshBuild' | 'meshLod' | 'bimFit';
 
-const meshPath = (kind: MeshInputKind, op: 'open' | 'part' | 'close' | 'result'): string => `/v1/${kind === 'meshLod' ? 'mesh-lod' : 'mesh'}-${op}`;
+const MESH_PREFIX: Readonly<Record<MeshInputKind, string>> = { meshBuild: 'mesh', meshLod: 'mesh-lod', bimFit: 'bim' };
+const meshPath = (kind: MeshInputKind, op: 'open' | 'part' | 'close' | 'result'): string => `/v1/${MESH_PREFIX[kind]}-${op}`;
 
 export interface MeshOpenBody {
   readonly requestId: number;
@@ -730,6 +736,57 @@ export async function meshCompare(conn: InferenceConnection, req: MeshCompareBod
   });
 }
 
+// ---- 部材の当てはめの書き出し(詳細設計 §18.3.4) ----
+
+export type BimExportKind = 'ifcExport' | 'glbExport';
+
+export interface BimExportBody {
+  readonly requestId: number;
+  readonly kind: BimExportKind;
+  /** 書き出しの要求の payload(JSON の値)。 */
+  readonly payload: unknown;
+}
+
+/**
+ * 書き出しの応答(枠の見出しは結果の bytes を除いたもの、塊はファイルのバイト列 1 つ)。ifcExport の schemaInvalid は塊を持たない(あっても捨てる)。
+ */
+export type BimExportClientValue =
+  | { readonly kind: 'ifcExport'; readonly status: 'ok' | 'schemaInvalid'; readonly bytes: Uint8Array | null; readonly invalid: readonly string[]; readonly counts: Readonly<Record<string, number>> }
+  | { readonly kind: 'glbExport'; readonly bytes: Uint8Array; readonly count: number };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function readBimExport(kind: BimExportKind, header: Readonly<Record<string, unknown>>, blob: Uint8Array | undefined): BimExportClientValue | null {
+  if (kind === 'glbExport') {
+    if (!hasOnlyKeys(header, ['count']) || !isCount(header['count']) || blob === undefined) return null;
+    return { kind, bytes: new Uint8Array(blob), count: header['count'] };
+  }
+  if (!hasOnlyKeys(header, ['status', 'invalid', 'counts'])) return null;
+  const { status, invalid, counts } = header;
+  if ((status !== 'ok' && status !== 'schemaInvalid') || !Array.isArray(invalid) || invalid.length > 10_000 || !invalid.every((x) => typeof x === 'string' && UUID_RE.test(x))) return null;
+  if (!isRecord(counts) || Object.keys(counts).length > 64 || !Object.values(counts).every(isCount)) return null;
+  if (status === 'ok' && blob === undefined) return null;
+  return { kind, status, bytes: status === 'ok' ? new Uint8Array(blob!) : null, invalid: [...(invalid as string[])], counts: { ...(counts as Record<string, number>) } };
+}
+
+const exportPath = (kind: BimExportKind): string => (kind === 'ifcExport' ? '/v1/ifc-export' : '/v1/glb-export');
+
+/** 書き出し(JSON の {requestId, payload} を送り、枠の応答を受ける)。5 分で時間切れ、64 MiB を超える応答は tooLarge、409 busy は異常にしない。 */
+export async function bimExport(conn: InferenceConnection, body: BimExportBody, options: ClientOptions = {}): Promise<ClientResult<BimExportClientValue>> {
+  const raw = await send(conn, { op: 'bimExport', method: 'POST', path: exportPath(body.kind), body: jsonBody({ requestId: body.requestId, payload: body.payload }), contentType: JSON_TYPE }, options);
+  const r = interpret(raw, (b) => {
+    const frames = readFrames(b);
+    if (!frames.ok || frames.blobs.length > 1) return null;
+    // blobs は枠の塊の表(readFrames が読む)。見出しの値は残りのキー。
+    const { requestId, blobs: _blobs, ...header } = frames.header;
+    if (requestId !== undefined && requestId !== body.requestId) return null;
+    return readBimExport(body.kind, header, frames.blobs[0]);
+  });
+  // 書き出しは受けた時に cpu の席を取り、空いていなければ 409 busy(推論の部品の異常ではない)。
+  if (!r.ok && r.error.kind === 'busy') return { ok: false, error: { kind: 'busy', fatal: false } };
+  return r;
+}
+
 /** InferenceProcess が受ける HTTP の相手(試験で差し替える)。 */
 export interface InferenceClient {
   hello: typeof hello;
@@ -747,6 +804,7 @@ export interface InferenceClient {
   meshResult: typeof meshResult;
   panoDepth: typeof panoDepth;
   meshCompare: typeof meshCompare;
+  bimExport: typeof bimExport;
 }
 
-export const inferenceClient: InferenceClient = { hello, health, translate, segment, plateDetect, readText, cancel, shutdown, meshOpen, meshPart, meshClose, jobProgress, meshResult, panoDepth, meshCompare };
+export const inferenceClient: InferenceClient = { hello, health, translate, segment, plateDetect, readText, cancel, shutdown, meshOpen, meshPart, meshClose, jobProgress, meshResult, panoDepth, meshCompare, bimExport };

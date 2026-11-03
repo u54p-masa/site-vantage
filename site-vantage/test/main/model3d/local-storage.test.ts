@@ -1,11 +1,12 @@
 // local-storage.ts(詳細設計 §14.3.1・§14.3.6、機能設計 §13.3.7・§13.5.1)。
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { realFs, type LocalFs } from '../../../src/main/model3d/local-files.ts';
 import { instanceKey } from '../../../src/main/model3d/local-paths.ts';
-import { FREE_MARGIN_BYTES, MAX_FILE_BYTES, type Area, type RecordId } from '../../../src/main/model3d/storage-provider.ts';
+import { FREE_MARGIN_BYTES, MAX_FILE_BYTES, type Area, type RecordId, type StorageChange } from '../../../src/main/model3d/storage-provider.ts';
+import { encodeBimRecord, emptyBimRecord } from '../../../src/shared/bim-api.ts';
 import { isFileRole, parseLibraryItemInput, parsePlacementInput } from '../../../src/shared/model3d-api.ts';
 import { itemFileNames, recordFileNames } from '../../../src/main/model3d/local-catalog.ts';
 import { LIBRARY, PLACEMENTS, SCOPE, errno, itemInput, makeStorage, placeWithFiles, placementInput, prepareBytes, statfsOf, tree, useTmp, uuid } from './local-helpers.ts';
@@ -400,5 +401,38 @@ describe('local-storage', () => {
     expect(old).not.toHaveProperty('files');
     expect(old).not.toHaveProperty('pinned');
     await s.dispose();
+  });
+});
+
+describe('UT-2249 ローカルのサイトの文書は site-bim.json に置き、配置の一覧に出ず、変更は siteDoc として知らせる', () => {
+  it('site-bim.json に置き、一覧は配置の 1 件だけで、外の書き換えは siteDoc と配置の知らせに分かれる', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const root = join(tmp(), 'model3d');
+      const s = await makeStorage(root);
+      const rec = await s.putPlacement(SCOPE, null, placementInput(), null, null);
+      await s.putSiteDoc(SCOPE, 'bim', encodeBimRecord(emptyBimRecord()), { kind: 'absent' }, null);
+      const dir = join(root, 'placements', instanceKey(SCOPE.instanceUrl), 'records', String(SCOPE.siteId));
+      expect(readdirSync(dir).sort()).toEqual([`${rec.id}.json`, 'site-bim.json'].sort());
+      const listing = await s.listPlacements(SCOPE);
+      expect(listing.records.map((r) => r.id)).toEqual([rec.id]);
+      expect(listing.unreadable).toEqual([]);
+      const changes: StorageChange[] = [];
+      s.watch(SCOPE, (c) => void changes.push(c));
+      await s.watcher.settled();
+      // 置き場の外から書き換える。
+      const doc = join(dir, 'site-bim.json');
+      writeFileSync(doc, readFileSync(doc, 'utf8').replace('"runs":[]', '"runs":[] '));
+      const recPath = join(dir, `${rec.id}.json`);
+      writeFileSync(recPath, readFileSync(recPath, 'utf8').replace('"T"', '"outside"'));
+      await vi.advanceTimersByTimeAsync(5000);
+      await s.watcher.settled();
+      expect(changes).toContainEqual({ area: 'siteDoc', scope: SCOPE, name: 'bim' });
+      expect(changes).toContainEqual({ area: 'placements', scope: SCOPE, ids: [rec.id] });
+      expect(changes.every((c) => c.area !== 'placements' || c.ids?.every((id) => id === rec.id))).toBe(true);
+      await s.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

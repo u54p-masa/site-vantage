@@ -26,7 +26,7 @@ import {
   type Catalog,
 } from './local-catalog.ts';
 import { LocalFiles, fileVersionOf, isErrno, readIfExists, realFs, sha256Hex, statFileVersion, type LocalFs } from './local-files.ts';
-import { LocalPaths, assertFileName, assertOperationId, assertRecordId, assertSiteId, convertedNameOf, isLocalRecordId, normalizeScopeUrl } from './local-paths.ts';
+import { LocalPaths, assertFileName, assertOperationId, assertRecordId, assertSiteDocName, assertSiteId, convertedNameOf, isLocalRecordId, normalizeScopeUrl } from './local-paths.ts';
 import { LocalStaging, areaControlOf, resultRecordFiles, type BuiltRecord, type PublishTarget, type StagedFile } from './local-staging.ts';
 import { LocalWatch, type PowerMonitorLike, type WatchFn } from './local-watch.ts';
 import {
@@ -36,6 +36,7 @@ import {
   OPERATION_TTL_MS,
   StorageError,
   isMainFileRole,
+  SITE_DOCS,
   type Area,
   type FileRef,
   type FileRole,
@@ -50,6 +51,7 @@ import {
   type PlacementScope,
   type RecordId,
   type ResultEntry,
+  type SiteDocName,
   type StorageChange,
   type StorageProvider,
   type StorageStatus,
@@ -511,6 +513,8 @@ export class LocalStorageProvider implements StorageProvider {
         return this.#paths.itemFile(ref.itemId, ref.name);
       case 'result':
         return this.#paths.resultFile(validScope(ref.scope), ref.id, ref.name);
+      case 'siteDocFile':
+        return this.#paths.siteDocFilePath(validScope(ref.scope), ref.name, ref.file);
       default:
         throw new InvalidArgumentError();
     }
@@ -562,8 +566,9 @@ export class LocalStorageProvider implements StorageProvider {
       assertOperationId(op);
       if (!isMainFileRole(role)) throw new InvalidArgumentError();
       const control = this.#areaControl(area);
-      // 印のファイルは結果の置き場だけ、結果の置き場はモデルと印だけ(詳細設計 §17.2.4)。
+      // 印のファイルは結果の置き場だけ、結果の置き場はモデルと印だけ(詳細設計 §17.2.4)。文書のファイルはサイトの文書の置き場だけで、その置き場は文書のファイルだけ(§18.2.3)。
       if (role === 'marks' ? control.kind !== 'results' : control.kind === 'results' && role !== 'model') throw new InvalidArgumentError();
+      if ((role === 'docFile') !== (control.kind === 'siteDoc')) throw new InvalidArgumentError();
       await this.#checkSpace(totalBytes);
       return mappedWriter(await this.#staging.begin(op, control, role, name, totalBytes));
     });
@@ -574,6 +579,7 @@ export class LocalStorageProvider implements StorageProvider {
     if (area.kind === 'library') return areaControlOf(area);
     if (area.kind === 'placements') return areaControlOf({ kind: 'placements', scope: validScope(area.scope) });
     if (area.kind === 'results') return areaControlOf({ kind: 'results', scope: validScope(area.scope) });
+    if (area.kind === 'siteDoc') return areaControlOf({ kind: 'siteDoc', scope: validScope(area.scope), name: assertSiteDocName(area.name) });
     throw new InvalidArgumentError();
   }
 
@@ -593,7 +599,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   writeConverted(ref: FileRef, totalBytes: number, condition: WriteCondition): Promise<FileWriter> {
     return run(async () => {
-      if (ref.area === 'placementIcon' || ref.area === 'result' || !isConvertedName(ref.name)) throw new InvalidArgumentError();
+      if (ref.area === 'placementIcon' || ref.area === 'result' || ref.area === 'siteDocFile' || !isConvertedName(ref.name)) throw new InvalidArgumentError();
       if (typeof condition !== 'object' || condition === null || (condition.kind !== 'absent' && condition.kind !== 'match')) throw new InvalidArgumentError();
       const target = this.#refPath(ref);
       await this.#paths.guard(target);
@@ -875,6 +881,84 @@ export class LocalStorageProvider implements StorageProvider {
         await this.#files.fs.unlink(path);
       });
       // 記録を消した時点で成立。続く消去の失敗は「ファイルが残った」で返して回収に任せる。
+      return { filesLeft: await this.#files.removeTree(dir) };
+    });
+  }
+
+  // ---- サイトの文書(詳細設計 §18.2.3)。版はバイト列の SHA-256。監視は配置の範囲の監視が名前の形で分けて知らせる ----
+
+  getSiteDoc(scope: PlacementScope, name: SiteDocName): Promise<{ readonly version: Version; readonly bytes: Uint8Array }> {
+    return run(async () => {
+      const path = this.#paths.siteDocFile(validScope(scope), assertSiteDocName(name));
+      await this.#paths.guard(path);
+      const bytes = await readIfExists(this.#files.fs, path);
+      if (bytes === null) throw new StorageError('notFound');
+      // fs の Buffer を素の Uint8Array にして返す(呼び手が Buffer の作りに依らないため)。
+      return { version: sha256Hex(bytes) as Version, bytes: new Uint8Array(bytes) };
+    });
+  }
+
+  putSiteDoc(scope: PlacementScope, name: SiteDocName, bytes: Uint8Array, condition: WriteCondition, op: OperationId | null): Promise<Version> {
+    return run(async () => {
+      const s = validScope(scope);
+      const doc = assertSiteDocName(name);
+      if (!(bytes instanceof Uint8Array) || bytes.length > MAX_FILE_BYTES) throw new InvalidArgumentError();
+      if (typeof condition !== 'object' || condition === null || (condition.kind !== 'absent' && condition.kind !== 'match')) throw new InvalidArgumentError();
+      if (op !== null) assertOperationId(op);
+      await this.#ensureInstanceFile(s);
+      const path = this.#paths.siteDocFile(s, doc);
+      const out = bytes.slice();
+      const target: PublishTarget = {
+        // 文書は ID を持たない。控えの ID は採番に任せ、移しは記録を書く前に行う(新規の形。ファイル名は中身で決まるので前の文書の参照を壊さない)。
+        id: null,
+        area: areaControlOf({ kind: 'siteDoc', scope: s, name: doc }),
+        recordKey: () => this.#paths.relativeOf(path),
+        destOf: (_rid, file) => this.#paths.siteDocFilePath(s, doc, file.name),
+        build: (rid) => this.#buildSiteDoc(s, doc, rid, out, condition),
+      };
+      const result = op !== null ? await this.#staging.publish(op, target) : await this.#publishDirect(target);
+      return result.version as Version;
+    });
+  }
+
+  async #buildSiteDoc(s: PlacementScope, name: SiteDocName, rid: RecordId, out: Uint8Array, condition: WriteCondition): Promise<BuiltRecord> {
+    const path = this.#paths.siteDocFile(s, name);
+    const dir = this.#paths.siteDocFilesDir(s, name);
+    await this.#paths.guard(path);
+    await this.#paths.guard(dir);
+    const current = await readIfExists(this.#files.fs, path);
+    if (condition.kind === 'absent' ? current !== null : current === null || sha256Hex(current) !== condition.version) throw new StorageError('conflict');
+    const before = current === null ? [] : (SITE_DOCS[name](current) ?? []);
+    const after = new Set(SITE_DOCS[name](out) ?? before);
+    const version = sha256Hex(out);
+    return {
+      recordVersion: version,
+      removes: [],
+      write: async () => {
+        await this.#files.writeAtomic(path, out, async () => this.#watch.noteOwn(path, version));
+        // 前の文書だけが参照するファイルを消す(消せなければ回収に任せる)。
+        for (const f of before) if (!after.has(f)) await this.#files.removeFile(this.#paths.siteDocFilePath(s, name, f)).catch(() => false);
+        return { id: rid, version };
+      },
+    };
+  }
+
+  removeSiteDoc(scope: PlacementScope, name: SiteDocName, expected: Version): Promise<{ readonly filesLeft: boolean }> {
+    return run(async () => {
+      const s = validScope(scope);
+      const doc = assertSiteDocName(name);
+      const path = this.#paths.siteDocFile(s, doc);
+      const dir = this.#paths.siteDocFilesDir(s, doc);
+      await this.#paths.guard(path);
+      await this.#paths.guard(dir);
+      await this.#files.serial(this.#paths.relativeOf(path), async () => {
+        const bytes = await readIfExists(this.#files.fs, path);
+        if (bytes === null) throw new StorageError('notFound');
+        if (sha256Hex(bytes) !== expected) throw new StorageError('conflict');
+        this.#watch.noteOwn(path, null);
+        await this.#files.fs.unlink(path);
+      });
+      // 文書を消した時点で成立。続く消去の失敗は「ファイルが残った」で返して回収に任せる。
       return { filesLeft: await this.#files.removeTree(dir) };
     });
   }

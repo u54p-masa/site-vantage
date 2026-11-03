@@ -16,6 +16,7 @@ import {
   isSelectionOpacity,
 } from '../shared/bridge-api.ts';
 import { readAiLabelSettings } from '../shared/ai-api.ts';
+import { readBimSettings } from '../shared/bim-api.ts';
 import { readMeshSettings } from '../shared/mesh-api.ts';
 import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-api.ts';
 import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
@@ -100,6 +101,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     meshTiled: readTiledSettings(o['meshTiled']),
     // 無いグループの ID は読むときに外す(PlateService が withExistingGroups でグループの一覧と合わせる。詳細設計 §16.9.3)。
     plates: readPlateSettings(o['plates']),
+    bim: readBimSettings(o['bim']),
   };
 }
 
@@ -221,6 +223,7 @@ export class SettingsStore {
       mesh: { ...cur.mesh, ...patch.mesh },
       meshTiled: { ...cur.meshTiled, ...patch.meshTiled },
       plates: applyPlateSettingsPatch(cur.plates, patch.plates),
+      bim: { ...cur.bim, ...patch.bim },
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

@@ -136,8 +136,8 @@ sequenceDiagram
 
 | 段(`stage`) | 呼ぶもの | 出力 |
 |---|---|---|
-| `segment` | `pre.prepare` → `planes.extract` → `cylinders.extract` | 間引いた点・法線・ラベル・占有の格子、面の塊、円柱の塊、残りの点 |
-| `fit` | `classify.decide` → `slabs.fit` → `columns.fit` → `walls.fit` → `openings.fit` → `pipes.fit` | 型ごとの部材(根拠を除く) |
+| `segment` | `pre.prepare` → `planes.extract` → `planes.edge_points` → `cylinders.extract` | 間引いた点・法線・ラベル・占有の格子、面の塊、円柱の塊、残りの点 |
+| `fit` | `classify.decide` → `slabs.fit` → `columns.fit` → `walls.fit` → `walls.absorb_slabs` → `openings.fit` → `pipes.fit` | 型ごとの部材(根拠を除く) |
 | `evidence` | `evidence.measure` | 部材ごとの根拠と確度 |
 
 - 型の順は床と天井を先にし(壁と柱の高さのそろえに床と天井の高さを使うため)、柱を壁の前にする(角柱にならなかった面を壁へ戻すため)。
@@ -146,20 +146,25 @@ sequenceDiagram
 - 乱数: Open3D の乱数(`o3d.utility.random.seed`)と NumPy の `default_rng` に要求ごとに同じ種(条件の `seed`。§18.9)を与え、同じ入力と条件で同じ結果を返す。
 - 誤り: `MemoryError` は終わり方 10(`failure` の `resource`・`memory`)、`OSError` の空きの不足は 11(`resource`・`disk`)、他の例外は `modelFailed`(例外の文を親へ渡さない)。間引いた後に面も円柱も取れないときは結果の `status` を `tooFewPoints`、部材が 0 は `ok` と空の列にして、どちらも終わり方 0 で結果を書く。
 - 返す前に全部の部材を `params.py` の判定に通す。通らない部材(当てはめの誤りで寸法が範囲の外など)は捨てて統計の `dropped` に数える。
+- `run_job(job_dir, threads, emit, token)` は終わり方の値を返し、例外を外へ出さない。`main` は `mesh-child --mode bim-fit` の本体で、`emit` を標準出力の行にする。
+- 結果の見出し: `{status, members, stats, libs}`。`stats` は `{points, downsampled, planes, cylinders, counts: {wall, floor, ceiling, column, pipe}, unused, dropped, durationMs}`(`unused` は部材にしない円柱の塊の数)、`libs` は `open3d`・`numpy`・`scipy` の版。
 
 #### 18.7.4. 前処理(`pre.py`・`occupancy.py`)
 
 - 間引き: ボクセルの番号(1 cm の床関数)で並べ替え、ボクセルごとに最初の点を代表、ラベルはボクセルの中の最頻(同数なら小さい番号)。Open3D の `voxel_down_sample` はラベルを運べないので使わない。
-- 外れ値: Open3D の `remove_statistical_outlier`(近傍 16、標準偏差 3)。
+- 外れ値: 近い 16 点との距離の平均が、全体の平均 + 3 × 標準偏差を超える点を除く(SciPy の `cKDTree`)。しきい値はボクセルの一辺の 2 倍(`OUTLIER_FLOOR`)を下限にする。ボクセルの境と面の位置の重なりで面ごとの代表の点の密度が 2 倍ほど違い、ばらつきの小さい点群では平均 + 3 × 標準偏差が密度の低い面(合成の部屋の H 形鋼のウェブ)の点を外れ値にしてしまうため(Open3D の `remove_statistical_outlier` は下限を持たない)。
 - 法線: Open3D の `estimate_normals`(半径 5 cm・最大 30 点の混合の探索)。向きは、点から最も近いパノラマの位置への向き(パノラマが無ければ範囲の中心)との内積が負なら反転する。最も近いパノラマは SciPy の `cKDTree` で引く。
 - 占有の格子: 間引いた点のボクセル(5 cm)の集合。範囲の箱の外接箱に張った 3 次元の真偽の配列で持つ(3,000 万点の範囲でも 5 cm の格子は数百 MB に収まらないときがあるので、格子の数が 2 億を超えるときは占有のボクセルの番号の整列済みの配列と二分探索で持つ)。
 - `blocked(p, q)`: 線分 p→q が通るボクセルを 3 次元の DDA で辿り、両端から 10 cm 以内を除いて占有のボクセルに当たれば真。
 
 #### 18.7.5. 分割(`planes.py`・`cylinders.py`)
 
-- 平面: 残りの点に `segment_plane`(距離・3 点・反復)を当て、当たった点が下限に満たなくなるまで繰り返す。当たった点のうち法線が平面と 15° 以内の点を、Open3D の `cluster_dbscan`(eps 5 cm、最小 1 点)で塊に分ける。塊の面積は平面の上の 5 cm の格子の点のあるセルの数 × 0.0025 m² とし、0.1 m² 未満の塊と法線の外れた点は残りの点へ戻す。
+- 平面: 残りの点に `segment_plane`(距離・3 点・反復。反復は 100 回ずつに分けて当て、当たりの最も多い平面を採る)を当て、当たった点が下限に満たなくなるまで繰り返す。当たった点は束から外す(戻した点は円柱の段の入力で、平面の段には戻さない)。当たった点のうち法線が平面と 15° 以内の点を、Open3D の `cluster_dbscan`(eps 5 cm、最小 1 点)で塊に分ける。塊の面積は平面の上の 5 cm の格子の点のあるセルの数 × 0.0025 m² とし、0.1 m² 未満の塊と法線の外れた点は残りの点へ戻す。
+- 曲面の帯: 塊の平面の中の 2 つの主軸のそれぞれで、点の法線の傾きを位置の一次式で当て、塊の広がりの中で法線が回る角(傾き × 広がり)の大きいほうが 15°(`PLANE_TURN_DEG`)を超える塊は、円柱の接する面の帯として残りの点へ戻す(向きの判定の前に当てる)。間引いた 1 cm の点では丸柱と配管の接する面の帯が下限の点の数を超え、壁や角柱の面になってしまうため。面の縁の法線の曲がりは塊の幅に比べて狭く、この角を超えない。
 - 向き: 機能設計 §17.5.2 の 3 で分け、傾いた面は残りの点へ戻さずに捨てる(円柱の RANSAC に面の点を混ぜないため)。
-- 円柱: 法線の付いた 2 点から軸(2 つの法線の外積)を、軸に直交する面へ写した 2 本の法線の直線の交点から中心と半径を決める。距離 5 mm で当たった点を数え、最も多い候補を SciPy の `least_squares` で当て直す。軸の向きの範囲で長さを求め、`cluster_dbscan` で 5 cm の塊に分け、長さと点の数の下限を満たす塊を円柱の塊とする。反復は 1 回の取り出しで 2,000 まで。
+- 表の向き: 塊の法線は、塊の見本(200 点まで)から面の表と裏のそれぞれの側のパノラマへの線分のうち、占有の格子で遮られない(両端から 7.5 cm(`SIDE_MARGIN`)を除く)ものの多い側へ向ける。点の法線は最も近いパノラマの側へそろえてあり、壁を両側から見たとき裏の面も近い側のパノラマへ向いてしまうため(厚み 12 cm の壁の裏の面に当てるので、除きを 10 cm より短くする)。
+- 面の縁の点: `edge_points` は、残りの点のうち、ある塊の点から 5 cm 以内でその塊の平面から 1 cm 以内の点(稜線で法線が曲がった縁の点)に印を付け、`fit.py` は印の点を円柱の段へ渡さない(凸の稜線を細い円柱にしないため)。
+- 円柱: 法線の付いた 2 点から軸(2 つの法線の外積)を、軸に直交する面へ写した 2 本の法線の直線の交点から中心と半径を決める。当たりは、軸からの距離が半径から 5 mm 以内で、法線が軸から外へ向く向きと 30°(`NORMAL_DEG`)以内の点とする(凹の角を円柱にしないため)。候補の数えは束から選んだ 2 万点までで行う。最も多い候補を SciPy の `least_squares` で当て直して当たりを数え直す(3 回。当て直しには幅 2 倍の帯の当たりを使う)。半径からの距離が 5 mm 以内の点(法線を問わない)を束から外し、`cluster_dbscan` で 5 cm の塊に分け、塊ごとに当て直して、長さと点の数の下限を満たし、軸の周りの角の広がり(360° から角の並びの最も大きい隙間を引いたもの)が 90°(`SPAN_DEG`)以上の塊を円柱の塊とする(平らな面の帯は 60° を超えない)。反復は 1 回の取り出しで 2,000 まで。
 - 面の塊は `PlaneCluster`(点の番号・平面・法線・面積・水平の幅・ラベルの数え)、円柱の塊は `CylinderCluster`(点の番号・軸の点と向き・半径・軸の範囲・ラベルの数え)で持つ。
 
 #### 18.7.6. 種類の決定(`classify.py`)
@@ -175,17 +180,17 @@ sequenceDiagram
 
 入力は種類の決まった塊と前処理の結果、出力は部材(`params` と、根拠に要る使った点の番号・既定値の印・凸包の印)。値と規則の正は機能設計 §17.5.4〜§17.5.8 とし、ここには手順の分け方と前提だけを書く。
 
-- `walls.fit`: 面ごとに SVD で平面を当て直して法線を水平に直す → 点を u へ写し 5 cm の格子で区間をつなぐ → 最も長い区間を壁、他の区間は同じ面の別の壁の候補として同じ手順へ → 高さの分位点と床・天井へのそろえ → 2 面の組(向き・距離・重なり)を総当たりで探し、重なりの大きい順に 1 対 1 で組む → 基準線。組めなかった面は既定の厚みと既定値の印。
-- `openings.fit`: 壁ごとに u・v の格子(5 cm)を埋まったセルで作る → 埋まっていないセルの中心から最も近いパノラマ(15 m 以内)への線分を `blocked` で確かめて抜けのセルを決める → SciPy の `ndimage.label`(4 近傍)でつなぐ → 外接の矩形の大きさと抜けの割合 → 壁の面へ切り詰め、重なりは大きいほうを残す → ラベルで種類。`v` は壁の下端からの相対で返す。
-- `slabs.fit`: 点を水平へ写して 5 cm の格子 → 最大の 8 近傍のつながり → 穴を埋める(`ndimage.binary_fill_holes`)→ 境界のセルの外周を辿って多角形 → Douglas–Peucker で 5 cm に単純化 → 自己交差なら SciPy の `ConvexHull` に替えて印 → 厚みの組。
-- `columns.fit`: 丸柱は円柱の塊から、角柱は角柱の面の候補の組(直交か平行・1.2 m 以内)から断面を作る → 組めた角柱ごとに、機能設計 §17.5.7 の吸いの条件に当たる残りの候補の面をその角柱の使った点に吸う → 吸われず組めなかった面を壁へ戻す。吸いは組の大きい(面の多い)角柱から先に当て、1 つの面は 1 つの角柱にだけ吸う。
+- `walls.fit`: 面ごとに SVD で平面を当て直して法線を水平に直す(塊の表の向きの側)→ 点を u へ写し 5 cm の格子で区間をつなぐ → 最も長い区間を壁、他の区間は同じ面の別の壁の候補として同じ手順へ → 高さの分位点と床・天井へのそろえ → 2 面の組(向き・距離・重なり。2 面の裏どうしが向き合う並びだけ)を総当たりで探し、重なりの大きい順に 1 対 1 で組む → 基準線。組めなかった面は既定の厚みと既定値の印。区間のつなぎの切れ目は点どうしの間で測る。最後に、短い壁から順に、点の 90% 以上が長い壁の箱(基準線の矩形と下端〜上端を 5 cm 広げたもの)に入るものをその壁の使った点に吸って壁にしない(開口の側面・壁の厚みの中の小さな面)。`absorb_slabs` は同じ条件で壁の箱に入る床・天井の部材(開口の上と下の縁)を壁に吸う。吸いの 5 cm と 90% は条件の `prismAbsorbMargin`・`prismAbsorbRatio` を使う。
+- `openings.fit`: 壁ごとに u・v の格子(5 cm)を埋まったセルで作る → 埋まっていないセルの中心から、15 m 以内のパノラマ(近い順に 8 つまで。`OPENING_PANORAMAS`)のどれかへの線分(始点はそのパノラマの側の面の上)が `blocked` で遮られなければ抜けのセルとする → 行と列のそれぞれで抜けのセルの間の 0.3 m 未満の隙間を閉じる(埋まっていないセルに限る。遮りの近くを通る線分は 5 cm の格子の粗さで遮られたことになりやすく、ドアが柱の近くを通る線分で縦に割れるため)→ SciPy の `ndimage.label`(4 近傍)でつなぐ → 外接の矩形の大きさと抜けの割合 → 壁の面へ切り詰め、重なりは大きいほうを残す → ラベルで種類(矩形を 5 cm 広げた中で、壁の中心の面から ±(厚み/2 + 5 cm)の点。ラベルの付いた点が 10% に満たなければ opening)。`v` は壁の下端からの相対で返す。開口の `id` は壁の順番と開口の順番から決めた UUIDv5(`OPENING_NAMESPACE`)で、同じ入力で同じ値になる(部材の中で重ならない。GlobalId の名前空間は部材の ID なので、部材をまたいで同じ値でも重ならない)。
+- `slabs.fit`: 点を水平へ写して 5 cm の格子 → 最大の 8 近傍のつながり → 穴を埋める(`ndimage.binary_fill_holes`)→ 境界のセルの外周を辿って多角形 → Douglas–Peucker で 5 cm に単純化 → 自己交差なら SciPy の `ConvexHull` に替えて印 → 厚みの組(重なりは穴を埋めたセルの、小さいほうに対する割合)。床を面積の大きい順に先に当て、次に天井を当てる。厚みを測った相手の面はその部材の使った点に入れ、別の部材にしない。
+- `columns.fit`: 丸柱は円柱の塊から、角柱は角柱の面の候補の組から断面を作る。候補の面を、直交(5° 以内)で水平の線分の間が 10 cm 以内のもの、平行で同じ向きで線分の間が 10 cm 以内のもの、平行で逆向きで裏どうしが向き合い(間に中身がある並び)面の距離が 1.2 m 以内で水平の広がりが重なるものでつなぎ、つながりごとに最も幅の広い面の法線を軸 a、直交する向きを軸 b とする。±a・±b の 4 つの向きごとに最も外の面を選んで組(2〜4 面)とし、a と b の両方の向きの面が無ければ角柱にしない。断面は組の点の a・b の外接の矩形(H 形鋼の柱では両フランジとウェブの組が外接の矩形になる)、向きは a の水平の角(−π/2 より大きく π/2 以下)→ 組めた角柱ごとに、機能設計 §17.5.7 の吸いの条件に当たる残りの候補の面をその角柱の使った点に吸う → 吸われず組めなかった面を壁へ戻す。吸いは組の大きい(面の多い)角柱から先に当て、1 つの面は 1 つの角柱にだけ吸う。
 - `pipes.fit`: 円柱の塊を区間にし、同じ直線の区間をまとめ、端の近さで折れ線にまとめる。3 本以上が会う点は折れ線にしない。まとめは区間を頂点とするグラフの次数で判定する。
 
 #### 18.7.8. 確度と根拠(`evidence.py`)
 
-- 残差: 部材の使った点の、`shapes.py` の面(壁・床・天井・角柱は平面、丸柱と配管は円柱)からの距離の RMS と 95 パーセンタイル(mm)。
-- 被覆: 部材の見える面(壁は 2 面のうち点のある面、床は上面、天井は下面、柱と配管は側面)に 5 cm の格子を張り、使った点の写ったセルの割合。
-- 証拠のパノラマ: 見える面の格子のセルの中心から、等間隔に 200 点までを見本にし、部材から 15 m 以内のパノラマごとに `blocked` で遮られない見本の割合を求める。値と並べ方は機能設計 §17.5.9。
+- 残差: 部材の使った点(吸った面の点を除く)の、`shapes.py` の面(壁・床・天井・角柱は平面、丸柱と配管は円柱)からの距離の RMS と 95 パーセンタイル(mm)。
+- 被覆: 部材の見える面(壁は 2 面のうち点のある面、床は上面、天井は下面、柱と配管は側面)に 5 cm の格子を張り、使った点(吸った面の点を除く)の写ったセルの割合。壁の開口の矩形の中のセルは数えない。
+- 証拠のパノラマ: 見える面の格子のセルの中心から、等間隔に 200 点までを見本にし(点の写ったセル。無ければ全部のセル)、見本への最短の距離が 15 m 以内のパノラマごとに `blocked` で遮られない見本の割合を求める。値と並べ方は機能設計 §17.5.9。
 - 確度は機能設計 §17.5.9 の式。ラベルの一致の割合が null のときはラベルなしの式。
 
 #### 18.7.9. IFC(`ifc.py`)
@@ -195,21 +200,23 @@ sequenceDiagram
 - 単位は `unit.assign_unit` でメートルとラジアン。表現の文脈は `Model/Body/MODEL_VIEW` と `Model/Axis/GRAPH_VIEW`。
 - 形: 壁は `IfcRectangleProfileDef` を基準線の中点に置いて `IfcExtrudedAreaSolid` で高さ分押し出し、`Axis` は基準線の `IfcPolyline`。開口は壁の局所の座標に置いた矩形を厚み + 2 cm で押し出し、ドアと窓は同じ矩形の 5 cm の板。床と天井は `IfcArbitraryClosedProfileDef`、柱は矩形か `IfcCircleProfileDef`、配管の区間は円の断面を区間の向きへ押し出す(配置の z 軸を区間の向きにする)。
 - 置き方: 各要素の `ObjectPlacement` は階の配置からの相対(`IfcLocalPlacement`)。座標はサイト座標のまま(階の配置は z = Elevation だけを持つ)。
-- GlobalId: 要求の `guids` の UUID を `ifcopenshell.guid` の `compress` で 22 文字にする。要求に無い要素の GlobalId を作らない(`guids` が足りなければ 400)。関係とプロパティセットは §18.2.5 の決め方で親の UUID から導き、`api` が付けた乱数の GlobalId を組んだ後(検証の前)に置き換える。
+- GlobalId: 要求の `guids` のキーは `project`・`site`・`building:<建物名>`・`storey:<階の key>`・`<部材の ID>`・`<部材の ID>/opening:<開口の ID>`・`<部材の ID>/fill:<開口の ID>`(door・window だけ)・`<部材の ID>/segment:<区間の番号>` で、階の key は main が振る `s<階の番号>`。その UUID を `ifcopenshell.guid` の `compress` で 22 文字にする。要求に無い要素の GlobalId を作らない(`guids` が足りなければ 400)。関係とプロパティセットは §18.2.5 の決め方で親の UUID から導き、`api` が付けた乱数の GlobalId を組んだ後(検証の前)に置き換える。
 - 検証: 組んだ後に `ifcopenshell.validate` を走らせ、誤りの出た実体を属する部材の ID へ引き当てて `invalid` に入れる。1 件でもあれば `schemaInvalid` でバイト列を返さない。
-- 名前: `Name` は要求の `names`、`Description` は書かない。`SiteVantage_Member` の値は機能設計 §17.7.1(空の外部のキーは空の文字列)。
+- 名前: `Name` は要求の `names`(配管の区間は部材の名前)、`Description` は書かない。`SiteVantage_Member` は `MemberId`・`State`・`Confidence`・`ThicknessSource`(`measured` か `default`)・`PlateRecordId`・`EquipmentKey`・`PoiId`(空の外部のキーは空の文字列)、配管の区間は `SegmentIndex` を足す。配管は部材の ID の要素を作らず、区間ごとの `IfcPipeSegment` だけを作る。
+- 結果の `counts` は `IfcWall`・`IfcSlab`・`IfcCovering`・`IfcColumn`・`IfcPipeSegment`・`IfcOpeningElement`・`IfcDoor`・`IfcWindow` の数。検証の誤りは `ifcopenshell.validate` の `json_logger` の `error` の行の実体で、部材ごとに作った実体の番号の範囲で引き当てる。
+- 口(`server.py`): 本文 `{requestId, payload}` を受け、`cpu` の席を取れなければ 409 `busy`。応答の見出しは `ifcExport` が `{status, invalid, counts}`(`ok` のとき塊 1 つ)、`glbExport` が `{count}` と塊 1 つ。取り消しは 503 `cancelled`、`MemoryError` は 503 `memory`、他は 503 `modelFailed`。`payload` の形の誤りと `guids` の欠けは 400。
 
 #### 18.7.10. GLB(`glb.py`・`shapes.py`)
 
-- `shapes.py` は `bim-shapes.ts`(§18.5.4)と同じ作り方を Python で持つ。両者のずれは試験ベクトル `inference/tests/vectors/bim-shapes.json`(部材の入力と、頂点の数・三角形の数・外接箱・体積の期待)を vitest と pytest が両方読んで見つける。
-- trimesh の `Scene` に部材ごとに 1 つのノード(名前は `names`、`extras` は `{memberId, kind}`)を置く。頂点は出す部材の外接箱の中心からの相対、根のノードの平行移動にその中心を持たせ、Z-up から Y-up へ x 軸の周りに −90° 回す。
+- `shapes.py` は `bim-shapes.ts`(§18.5.4)と同じ作り方を Python で持つ。両者のずれは試験ベクトル `inference/tests/vectors/bim-shapes.json`(`{cases: [{name, member, expect: {vertices, triangles, bbox: {min, max}, volume}}]}`。`member` は `{kind, params}`、外接箱は原点 0 の頂点の、体積は三角形の符号付きの体積の和(外向きの巻きで正)。5 種類・開口のある壁・角柱と丸柱を含む)を vitest と pytest が両方読んで見つける。形の数え方は両者で次にそろえる: 箱は頂点 8・三角形 12(壁は開口の u と v の境で切った格子の矩形ごとに 1 つ)、円柱の 1 区間は頂点 64(32 の輪を 2 つ。中心の頂点を置かない)・三角形 124(側面 64 と、端の面ごとに扇の 30)、床と天井は輪郭の頂点 n で頂点 2n・三角形 2(n − 2) + 2n。
+- trimesh の `Scene` に部材ごとに 1 つのノード(名前は `names`、`extras` は `{memberId, kind}`)を、根のノード `SiteVantage` の子として置く。`payload` は `{members, names, colors}`。頂点は出す部材の外接箱の中心からの相対、根のノードの平行移動にその中心を持たせ、Z-up から Y-up へ x 軸の周りに −90° 回す。
 - 色は要求の `colors`(種類 → `#rrggbb`)の不透明の材質。ドアと窓は出さない。
 
 #### 18.7.11. 能力・確かめ・導入
 
-- 能力: `probe.py` の出力の `open3d`(§17.7.12)と、足す `ifcopenshell`・`trimesh` の版が互換の表(機能設計 §14.2.2・§16.2.2)の組にあれば、`LocalProvider` は `requestKinds` に 3 つを入れる。CPU のみの形(`variant` が `cpu`)でも GPU を使う形でも同じ判定とする。
+- 能力: `probe.py` の出力の `open3d`(§17.7.12)と、足す `ifcopenshell`・`trimesh`(読み込めなければ null)の版が互換の表(機能設計 §14.2.2・§16.2.2)の組にあれば、`LocalProvider` は `requestKinds` に 3 つを入れる。CPU のみの形(`variant` が `cpu`)でも GPU を使う形でも同じ判定とする。
 - `workFreeBytes`・`ramMiB`: `probe.py` が返す作業の置き場(`work/`)の空きと PC のメモリの総量(§17.7.12)を使う。`workFreeBytes` はディスクの確かめ(§18.4.1)、`ramMiB` は可否の `cpuFormUnusable`(§18.3.2)に使う。
-- 確かめ(`verify bim`): 合成の部屋(§18.8)の小さい形(壁 2 枚の角と 1 本の配管、間隔 2 cm)を `bimFit` の子と同じ入口で当てはめ、壁 2・配管 1 が組めることと、それを IFC に書き出して検証に通ることを見る。段とモデルを使わない。出力は `verify sample` と同じ結果の行。`install-job.ts` は見本の確かめの最後(GPU を使う形は段ごとの `verify sample` の後、CPU のみの形は `verify mesh-sample` の後)にこれを 1 回流し、通らなければ導入の確かめの失敗(`verifyFailed`)。前の見本が失敗したときは流さない。
+- 確かめ(`verify bim`): 合成の部屋(§18.8)の小さい形(壁 2 枚の角と 1 本の配管、間隔 2 cm)を `bimFit` の子と同じ入口で当てはめ、壁 2・配管 1 が組めることと、それを IFC に書き出して検証に通ることを見る。段とモデルを使わない。出力は `verify sample` と同じ結果の行(通れば `{event: 'result', ok: true, kind: 'bim', walls, pipes, seconds}`、通らなければ `{event: 'error', kind}` で、`kind` は数が違えば `bimMismatch`、IFC の検証の誤りは `bimInvalid`、子の終わり方は `memory`・`disk`・`bimFailed`)。点は `verify.py` の `bim_sample_points` が作り(配布物に試験の部品を入れないため)、条件は `BIM_SAMPLE_CONDITIONS`(§18.9 の既定)。`install-job.ts` は見本の確かめの最後(GPU を使う形は段ごとの `verify sample` の後、CPU のみの形は `verify mesh-sample` の後)にこれを 1 回流し、通らなければ導入の確かめの失敗(`verifyFailed`)。前の見本が失敗したときは流さない。
 - 配布物: `pyproject.toml` の `dependencies`(torch に依らない側)と、両方の形の `requirements-*.lock`(CPU のみの形の `requirements-cpu-*.lock` を含む)に IfcOpenShell・trimesh を足す。配布物と `manifest.json` の扱いは §15.5.2・§17.7.12 のまま。
 
 ### 18.8. 合成の部屋と数え方
@@ -219,18 +226,19 @@ sequenceDiagram
 | ファイル | 中身 |
 |---|---|
 | `inference/tests/fixtures/bim-room.json` | 機能設計 §17.14.1 の真の要素を §18.2.1 の `params` の形で、パノラマの位置、原点、点の間隔、雑音、誤ったラベルの割合、乱数の種 |
-| `inference/tests/bim_room.py` | 点とラベルを作る `generate_room`、`bimFit` のジョブの置き場(`header.json`・`input.bin`)を書く `write_job`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力>`) |
+| `inference/tests/bim_room.py` | 点とラベルを作る `generate_room`、`bimFit` のジョブの置き場(`header.json`・`input.bin`)を書く `write_job`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力>`。`points.bin`(float64 × 3、サイト座標、LE)・`labels.bin`(u8)・`meta.json`(`{count, origin, panoramas: {imageId, position}[], labelKinds}`、位置はサイト座標)) |
 | `inference/tests/bim_score.py` | 数える `score_members` と、同じ部材の判定 `same_member`(`shared/bim-match.ts` の対) |
-| `inference/tests/vectors/bim-match.json` | 部材の対と `sameMember` の期待。vitest と pytest が両方読む |
-| `inference/tests/vectors/bim-params.json` | 部材の `params` と `checkParams` の可否の期待。vitest(`shared/bim-api.ts`)と pytest(`params.py`)が両方読む |
+| `inference/tests/vectors/bim-match.json` | 部材の対と `sameMember` の期待 `{pairs: [{name, a, b, same}]}`(`a`・`b` は `{kind, params}`)。5 種類と真偽の両方を含む。vitest と pytest が両方読む |
+| `inference/tests/vectors/bim-params.json` | 部材の `params` と `checkParams` の可否の期待 `{cases: [{name, kind, params, valid, case?}]}`(`case` は境の値の元の単体試験の ID。数値の欄の文字列 `"NaN"`・`"Infinity"`・`"-Infinity"` は読む側がその浮動小数に替える)。pytest(`params.py`)が読む |
 
 `generate_room(spec, *, labels, spacing=None, seed=None)`:
 
 - 入力: 定義のファイルを読んだ値。`labels` はラベルを付けるか、`spacing` は点の間隔(既定は定義の 5 mm。速さの要る試験は 2 cm を渡す)。
 - 出力: サイト座標の点(float64 の (n, 3))、ラベルの番号(uint8。`labels` が偽なら全部 0)、点の出どころ(真の要素の番号。数え方の確かめに使う)、真の要素の列。
 - 面: 要素ごとに見える面(壁の内側の面、東の壁の外側の面、床の上面、天井の下面、柱と配管の側面。H 形鋼の柱はフランジ 2 枚とウェブ 1 枚の箱の外面のすべて)に間隔の格子で点を置き、ドアと窓の矩形の中の壁の点を除く。開口の側面(壁の厚みの縁)にも点を置く。
-- 見え: 点ごとに、2 つのパノラマのどちらかからの線分が他の要素の形(柱・配管の円柱と角柱の箱、H 形鋼の柱の 3 つの箱)に解析的に遮られないものだけを残す。東の壁の外側の面は見えの判定をしない(廊下から見えた形)。
-- 雑音: 面の法線の向きに、`default_rng(seed)` の正規分布(標準偏差は定義の値)を足す。
+- 見え: 点ごとに、2 つの部屋のパノラマのどちらかから、面の表から見え(法線との内積が正)、線分が他の要素の形(柱・配管の円柱と角柱の箱、H 形鋼の柱の 3 つの箱。H 形鋼の柱の点は点の乗る箱を除いた 2 つの箱)に解析的に遮られないものだけを残す。開口の側面は、線分が壁の内側の面を開口の矩形の中で横切ることも求める。東の壁の外側の面は見えの判定をしない(廊下から見えた形)。H 形鋼の柱のウェブとフランジの接する面には点を置かない。
+- パノラマ: 定義のファイルは部屋の 2 つ(`panoramas`)と、東の壁の外側の面を見た廊下のパノラマ(`corridorPanoramas`、(9.5, 3.0, 1.5))を持つ。廊下のパノラマは見えの判定に使わず、`write_job` と `dump` が `bimFit` に部屋のパノラマと一緒に渡す(実データで廊下の面を写したパノラマが範囲の 15 m 以内にあるのと同じ形にし、面の表の向き(§18.7.5)を決められるようにする)。
+- 揺らしと雑音: 点を面の上で間隔の半分まで一様にずらし(格子とボクセルの境の重なりで面ごとの点の密度が偏らないように)、面の法線の向きに `default_rng(seed)` の正規分布(標準偏差は定義の値)を足す。
 - ラベル: 点の出どころの要素の種類(H 形鋼の柱は定義のファイルが持つ種類。§17.14.1 では wall)にし、開口の側面と開口の縁から 5 cm の点を door・window にする。定義の割合の点を、同じ乱数で選んだ別の種類へ置き換える。
 
 `score_members(truth, members)`:
@@ -245,7 +253,7 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 
 ### 18.9. 定数
 
-条件(`conditions`)は main の `BIM_FIT_DEFAULTS`(`shared/bim-api.ts`)が持ち、値の正は機能設計 §17.5。他は次のとおり。
+条件(`conditions`)は main の `BIM_FIT_DEFAULTS`(`shared/bim-api.ts`)が持ち、値の正は機能設計 §17.5。見出しの `conditions` は数値だけの平らな JSON の値で、キーは次の 57 個に限る(長さは m、名前が `Deg` で終わるものは度、`Mm` は mm。欠け・未知のキーは 400): `seed` 0、`voxel` 0.01、`outlierNeighbors` 16、`outlierStd` 3、`normalRadius` 0.05、`normalMaxNeighbors` 30、`occupancy` 0.05、`planeDistance` 0.01、`planeIterations` 1000、`planeMinPoints` 2000、`regionDistance` 0.05、`regionNormalDeg` 15、`regionMinArea` 0.1、`orientationDeg` 10、`cylinderDistance` 0.005、`cylinderRadiusMin` 0.005、`cylinderRadiusMax` 0.5、`cylinderMinLength` 0.2、`cylinderMinPoints` 300、`cylinderIterations` 2000、`prismFaceWidth` 1.2、`labelMinRatio` 0.1、`labelMajority` 0.5、`columnAxisDeg` 5、`columnRadiusMin` 0.1、`columnHeightRatio` 0.8、`columnMinLength` 2.0、`pipeRadiusMax` 0.3、`wallGrid` 0.05、`wallGapFill` 0.5、`heightPercentile` 1(下端は 1、上端は 100 − 1 のパーセンタイル)、`snapDistance` 0.1、`pairAngleDeg` 5、`pairDistanceMin` 0.03、`pairDistanceMax` 0.6、`pairOverlap` 0.5、`openingGrid` 0.05、`openingPanoramaRange` 15、`openingMinSize` 0.3、`openingFillRatio` 0.7、`openingLabelRatio` 0.3、`openingBand` 0.05、`slabGrid` 0.05、`slabSimplify` 0.05、`prismAngleDeg` 5、`prismAbsorbMargin` 0.05、`prismAbsorbRatio` 0.9、`pipeMergeDeg` 2、`pipeMergeGap` 0.5、`pipeCornerFactor` 2、`evidenceSamples` 200、`evidenceRange` 15、`evidenceVisibleRatio` 0.5、`evidencePanoramas` 5、`residualScaleMm` 10 と、設定の既定の厚み `wallThickness`・`slabThickness`。他は次のとおり。
 
 | 定数 | 値 | 置き場 |
 |---|---|---|
@@ -262,6 +270,12 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 | 重なりの面積の格子の一辺 | max(0.02 m, √(面積 ÷ 250,000)) | `shared/bim-match.ts` |
 | 点の数の上限(入力のジョブ) | 3,000 万 | `bim/schema.py`・`inference-provider.ts` |
 | 円柱の RANSAC の反復 | 1 回の取り出しで 2,000 | `cylinders.py`(条件で受ける) |
+| 平面の RANSAC の 1 回の当て(取り消しの確かめの区切り) | 100 反復 | `planes.py` の `RANSAC_BATCH` |
+| 曲面の帯の法線の回る角 | 15° | `planes.py` の `PLANE_TURN_DEG` |
+| 面の表の向きの見本・線分の両端の除き | 200 点・7.5 cm | `planes.py` の `SIDE_SAMPLES`・`SIDE_MARGIN` |
+| 外れ値のしきい値の下限 | ボクセルの一辺の 2 倍 | `pre.py` の `OUTLIER_FLOOR` |
+| 円柱の当たりの法線の角・塊の角の広がり・当て直しの回数 | 30°・90°・3 回 | `cylinders.py` の `NORMAL_DEG`・`SPAN_DEG`・`REFINE_ROUNDS` |
+| 開口の抜けを確かめるパノラマ | 近い順に 8 つ | `openings.py` の `OPENING_PANORAMAS` |
 
 ### 18.10. なぜその構造か
 

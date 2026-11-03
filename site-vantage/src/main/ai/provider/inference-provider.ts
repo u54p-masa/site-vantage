@@ -12,23 +12,30 @@ export type { TierSetting };
 export type ProviderKind = 'local';
 
 /** 要求の種類。足すときはこの列挙と payload の共用体と結果の value に足し、既存の種類の形を変えない(機能設計 §14.16.6)。 */
-// plateDetect・readText はプレートの読み取り(詳細設計 §16.4.1)、meshBuild・panoDepth・meshCompare はメッシュ化(§17.3.3)、meshLod はタイル化メッシュ(§19.3.3)。
-export const REQUEST_KINDS = ['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod'] as const;
+// plateDetect・readText はプレートの読み取り(詳細設計 §16.4.1)、meshBuild・panoDepth・meshCompare はメッシュ化(§17.3.3)、meshLod はタイル化メッシュ(§19.3.3)、
+// bimFit・ifcExport・glbExport は部材の当てはめ(§18.3.3)。
+export const REQUEST_KINDS = ['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod', 'bimFit', 'ifcExport', 'glbExport'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 /** 通り道(§16.4.1・§16.4.2・§17.3.3)。通り道ごとに Capabilities.lanes の数まで同時に投入してよい。 */
 export type Lane = 'gpu' | 'cpu';
 export const LANES: readonly Lane[] = ['gpu', 'cpu'];
 
-/** readText の ocr と meshBuild・meshLod は cpu、plateDetect・segment・translate・readText の vlm・panoDepth・meshCompare は gpu(§16.4.1・§17.3.3)。 */
+/** CPU だけで動く種類(§17.3.3・§18.3.3)。 */
+const CPU_KINDS: ReadonlySet<RequestKind> = new Set(['meshBuild', 'meshLod', 'bimFit', 'ifcExport', 'glbExport']);
+
+/** readText の ocr と meshBuild・meshLod・bimFit・ifcExport・glbExport は cpu、plateDetect・segment・translate・readText の vlm・panoDepth・meshCompare は gpu(§16.4.1・§17.3.3・§18.3.3)。 */
 export function laneOf(request: JobRequest | { readonly kind: Exclude<RequestKind, 'readText'> }): Lane {
   if (request.kind === 'readText') return request.payload.reader === 'ocr' ? 'cpu' : 'gpu';
-  return request.kind === 'meshBuild' || request.kind === 'meshLod' ? 'cpu' : 'gpu';
+  return CPU_KINDS.has(request.kind) ? 'cpu' : 'gpu';
 }
 
+/** 段とモデルを使わず tier を持たない種類(§18.3.3)。 */
+export type TierlessKind = 'ifcExport' | 'glbExport';
+
 /** 入力を分けて送る種類(submit を使わず openInput で送る。§17.3.3・§19.3.3)。 */
-export type InputKind = 'meshBuild' | 'meshLod';
-export const isInputKind = (kind: RequestKind): kind is InputKind => kind === 'meshBuild' || kind === 'meshLod';
+export type InputKind = 'meshBuild' | 'meshLod' | 'bimFit';
+export const isInputKind = (kind: RequestKind): kind is InputKind => kind === 'meshBuild' || kind === 'meshLod' || kind === 'bimFit';
 
 /** 失敗の種別。最後の 3 つは remote だけが返す(local は返さない)。 */
 export const FAILURE_KINDS = ['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded'] as const;
@@ -103,12 +110,60 @@ export type JobRequest =
   | { readonly requestId: string; readonly kind: 'plateDetect'; readonly tier: number; readonly payload: PlateDetectPayload }
   | { readonly requestId: string; readonly kind: 'readText'; readonly tier: number; readonly payload: ReadTextPayload }
   | { readonly requestId: string; readonly kind: 'panoDepth'; readonly tier: number; readonly payload: PanoDepthPayload }
-  | { readonly requestId: string; readonly kind: 'meshCompare'; readonly tier: number; readonly payload: MeshComparePayload };
+  | { readonly requestId: string; readonly kind: 'meshCompare'; readonly tier: number; readonly payload: MeshComparePayload }
+  | { readonly requestId: string; readonly kind: 'ifcExport'; readonly payload: IfcExportPayload }
+  | { readonly requestId: string; readonly kind: 'glbExport'; readonly payload: GlbExportPayload };
+
+/** 書き出しの部材(サイト座標。§18.3.3)。storeyKey は ifcExport だけ。 */
+export interface ExportMember {
+  readonly id: string;
+  readonly kind: 'wall' | 'floor' | 'ceiling' | 'column' | 'pipe';
+  readonly params: unknown;
+  readonly state: string;
+  readonly confidence: number;
+  readonly defaultThickness: boolean;
+  readonly external: { readonly plateRecordId: string | null; readonly equipmentKey: string | null; readonly poiId: string | null };
+  readonly storeyKey?: string;
+}
+
+/** IFC の書き出し(§18.3.3)。guids は要素の鍵 → UUID、names は部材の ID → 表示名。 */
+export interface IfcExportPayload {
+  readonly members: readonly ExportMember[];
+  readonly storeys: readonly { readonly key: string; readonly building: string; readonly name: string; readonly elevation: number }[];
+  readonly siteName: string;
+  readonly guids: Readonly<Record<string, string>>;
+  readonly names: Readonly<Record<string, string>>;
+}
+
+/** GLB の書き出し(§18.3.3)。colors は種類 → #rrggbb。 */
+export interface GlbExportPayload {
+  readonly members: readonly ExportMember[];
+  readonly names: Readonly<Record<string, string>>;
+  readonly colors: Readonly<Record<string, string>>;
+}
 
 /** 入力を分けて送るジョブを開く要求(§17.3.3・§19.3.3)。header は MeshHeader か meshLod の見出し(JSON の値)。 */
 export type InputOpenRequest =
   | { readonly requestId: string; readonly kind: 'meshBuild'; readonly header: MeshBuildHeader; readonly totalBytes: number }
-  | { readonly requestId: string; readonly kind: 'meshLod'; readonly header: MeshLodHeader; readonly totalBytes: number };
+  | { readonly requestId: string; readonly kind: 'meshLod'; readonly header: MeshLodHeader; readonly totalBytes: number }
+  | { readonly requestId: string; readonly kind: 'bimFit'; readonly header: BimFitHeader; readonly totalBytes: number };
+
+/** bimFit の見出し(§18.3.3)。座標は origin からの相対。塊は positions(float32 × 3、L)・kinds(u8、4 の倍数へ 0 で詰める)の順。 */
+export interface BimFitHeader {
+  readonly version: 1;
+  readonly origin: readonly [number, number, number];
+  readonly range: { readonly center: readonly [number, number, number]; readonly size: readonly [number, number, number]; readonly yaw: number };
+  readonly labelKinds: readonly string[];
+  readonly conditions: Readonly<Record<string, number>>;
+  readonly panoramas: readonly { readonly imageId: number; readonly position: readonly [number, number, number] }[];
+  readonly threads: number;
+  readonly points: { readonly count: number; readonly format: 1 };
+  readonly blobs: readonly { readonly name: string; readonly offset: number; readonly length: number }[];
+  readonly [key: string]: unknown;
+}
+
+/** bimFit の上限(§18.3.3・§18.9)。 */
+export const BIM_FIT_LIMITS = { pointsMax: 30_000_000, panoramasMax: 10_000, exportMembersMax: 10_000 } as const;
 
 /** 入力を閉じる(塊の数・全体の大きさ・全体の SHA-256 の 16 進)。 */
 export interface InputClose {
@@ -213,6 +268,8 @@ export interface Capabilities {
   readonly depthReason?: 'noGpu' | 'noDepthModel' | 'gpuMemory' | null;
   /** OCR の部品の状態。持たない実装では readers に ocr があるかで決める。 */
   readonly ocr?: OcrInfo;
+  /** PC のメモリの総量(MiB。調べから。部材の当てはめの cpuFormUnusable の判定。詳細設計 §18.3.2)。分からなければ省く。 */
+  readonly ramMiB?: number;
 }
 
 export type ProviderStateName = 'unavailable' | 'stopped' | 'preparing' | 'idle' | 'busy' | 'stopping' | 'failed';
@@ -350,7 +407,23 @@ export type JobResult =
   | { readonly ok: true; readonly kind: 'meshCompare'; readonly value: MeshCompareValue }
   | { readonly ok: true; readonly kind: 'meshBuild'; readonly value: InputResultValue }
   | { readonly ok: true; readonly kind: 'meshLod'; readonly value: InputResultValue }
+  | { readonly ok: true; readonly kind: 'bimFit'; readonly value: InputResultValue }
+  | { readonly ok: true; readonly kind: 'ifcExport'; readonly value: IfcExportValue }
+  | { readonly ok: true; readonly kind: 'glbExport'; readonly value: GlbExportValue }
   | { readonly ok: false; readonly failure: FailureKind; readonly reason?: JobFailureReason; readonly retryAfterMs?: number };
+
+/** IFC の書き出しの結果(§18.3.3)。schemaInvalid では bytes が null で invalid に部材の ID。counts は出した要素の種類ごとの数。 */
+export interface IfcExportValue {
+  readonly status: 'ok' | 'schemaInvalid';
+  readonly bytes: Uint8Array | null;
+  readonly invalid: readonly string[];
+  readonly counts: Readonly<Record<string, number>>;
+}
+
+export interface GlbExportValue {
+  readonly bytes: Uint8Array;
+  readonly count: number;
+}
 
 export type RestReason = 'idle' | 'quit' | 'tierChange' | 'recordReload';
 
@@ -406,7 +479,7 @@ export interface LocalAdmin {
   cleanup(): Promise<void>;
 }
 
-export type CheckReason = 'requestKind' | 'method' | 'faceSize' | 'faceCount' | 'textLength' | 'reader' | 'imageSize' | 'groupCount' | 'meshInput' | 'depthSize';
+export type CheckReason = 'requestKind' | 'method' | 'faceSize' | 'faceCount' | 'textLength' | 'reader' | 'imageSize' | 'groupCount' | 'meshInput' | 'depthSize' | 'bimInput';
 
 /** plateDetect の 1 要求のグループの数(§16.4.1)。 */
 export const PLATE_DETECT_GROUPS_MAX = 8;
@@ -424,6 +497,8 @@ export const MESH_COMPARE_FACES_MAX = 6;
 export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | 'methods' | 'limits'> & Partial<Pick<Capabilities, 'readers'>>, request: JobRequest | { readonly kind: InputKind }): CheckReason | null {
   if (!('payload' in request)) return 'requestKind';
   if (!capabilities.requestKinds.includes(request.kind)) return 'requestKind';
+  // 書き出しの部材の数(§18.3.3)。
+  if (request.kind === 'ifcExport' || request.kind === 'glbExport') return request.payload.members.length > BIM_FIT_LIMITS.exportMembersMax ? 'bimInput' : null;
   const { limits } = capabilities;
   if (request.kind === 'translate') return [...request.payload.text].length > limits.wordMax ? 'textLength' : null;
   if (request.kind === 'readText') {
@@ -459,9 +534,13 @@ export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | '
 
 /**
  * openInput の確かめ(§17.3.3・§19.3.3)。種類が能力に無い・上限が null なら requestKind、meshBuild の点の数・パノラマの数・入力の大きさ、
- * meshLod の面の数(faces の塊の長さ ÷ 12)・入力の大きさが上限を超えれば meshInput。
+ * meshLod の面の数(faces の塊の長さ ÷ 12)・入力の大きさが上限を超えれば meshInput、bimFit の点の数・パノラマの数が上限を超えれば bimInput(§18.3.3)。
  */
 export function checkInputOpen(capabilities: Pick<Capabilities, 'requestKinds' | 'limits'>, request: InputOpenRequest): CheckReason | null {
+  if (request.kind === 'bimFit') {
+    if (!capabilities.requestKinds.includes('bimFit')) return 'requestKind';
+    return request.header.points.count > BIM_FIT_LIMITS.pointsMax || request.header.panoramas.length > BIM_FIT_LIMITS.panoramasMax ? 'bimInput' : null;
+  }
   if (request.kind === 'meshLod') {
     const l = capabilities.limits.meshLod ?? null;
     if (!capabilities.requestKinds.includes('meshLod') || l === null) return 'requestKind';

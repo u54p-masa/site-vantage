@@ -261,13 +261,22 @@ def parse_mesh_close(body: bytes) -> tuple[int, int, int, str]:
 
 
 def parse_result_path(path: str) -> tuple[str, tuple[int, int]] | None:
-    """`/v1/mesh-result/<requestId>/<seq>`・`/v1/mesh-lod-result/<requestId>/<seq>` の接頭辞(`mesh`・`mesh-lod`)と
+    """`/v1/mesh-result/<requestId>/<seq>`・`/v1/mesh-lod-result/<requestId>/<seq>`・`/v1/bim-result/<requestId>/<seq>` の
+    接頭辞(`mesh`・`mesh-lod`・`bim`)と
     2 つの番号(合わなければ None)。"""
-    match = re.fullmatch(r"/v1/(mesh|mesh-lod)-result/([1-9][0-9]{0,15})/(0|[1-9][0-9]{0,8})", path)
+    match = re.fullmatch(r"/v1/(mesh|mesh-lod|bim)-result/([1-9][0-9]{0,15})/(0|[1-9][0-9]{0,8})", path)
     if match is None:
         return None
     request_id = int(match.group(2))
     return (match.group(1), (request_id, int(match.group(3)))) if request_id <= REQUEST_ID_MAX else None
+
+
+def parse_export(body: bytes) -> tuple[int, Any]:
+    """書き出しの要求 `{requestId, payload}`(`/v1/ifc-export`・`/v1/glb-export`。詳細設計 §18.3.4)。"""
+    value = parse_json(body, {"requestId", "payload"})
+    if not _is_request_id(value["requestId"]):
+        raise ProtocolError("bad requestId")
+    return value["requestId"], value["payload"]
 
 
 def parse_pano_depth(header: dict[str, Any], blobs: list[memoryview]) -> PanoDepthRequest:

@@ -190,7 +190,8 @@
     "storageUnavailable": "The storage is unavailable.",
     "inference": "The inference component cannot continue.",
     "skipped": "The panorama was skipped.",
-    "mesh": "Meshing cannot continue."
+    "mesh": "Meshing cannot continue.",
+    "bim": "Element fitting cannot continue."
   },
   "cache": {
     "title": "Cache",
@@ -998,7 +999,8 @@
     "notice": {
       "samSlow": "SAM runs slowly on this GPU (over ten seconds per panorama)."
     },
-    "plateRunning": "Plate reading is running. Wait until it finishes."
+    "plateRunning": "Plate reading is running. Wait until it finishes.",
+    "bimRunning": "Element fitting is running. You cannot run until it finishes."
   },
   "plates": {
     "title": "Plate reading",
@@ -1657,5 +1659,238 @@
     },
     "defaultName": "Tiled mesh {{date}}",
     "listTiles": "tiled, {{count}} tiles"
+  },
+  "bim": {
+    "title": "Element fitting",
+    "noSite": "Open a site",
+    "probing": "Checking",
+    "unusable": "Element fitting is unavailable: {reasons}",
+    "openSetup": "Install from the inference component in Settings",
+    "busy": "Cannot start while {owner} is running",
+    "statusLine": "Inference component {version} · runs on the CPU",
+    "fitArea": "Fitting",
+    "range": "Range",
+    "rangeNone": "Choose",
+    "rangeCrop": "Crop box",
+    "rangeFloor": "Floor {name}",
+    "rangeNoCrop": "The crop box is unavailable because no crop is set",
+    "rangeNoFloor": "Floors are unavailable because the floor information cannot be read",
+    "labels": "Labels",
+    "noLabels": "No labels (decided by shape only)",
+    "labelStale": "Unavailable: the point cloud version does not match",
+    "labelKind": {
+      "wall": "Wall",
+      "floor": "Floor",
+      "ceiling": "Ceiling",
+      "column": "Column",
+      "pipe": "Pipe",
+      "door": "Door",
+      "window": "Window"
+    },
+    "run": "Fit elements",
+    "block": {
+      "noSite": "No site is open",
+      "noRange": "Choose a range",
+      "unusable": "The inference component is unavailable",
+      "busy": "Cannot start while another run is in progress",
+      "running": "Running",
+      "saveFailed": "Save again or discard before running",
+      "unreadable": "Cannot run because the element record is unreadable"
+    },
+    "stage": {
+      "read": "Reading",
+      "segment": "Segmenting",
+      "fit": "Fitting",
+      "save": "Saving",
+      "export": "Exporting"
+    },
+    "progressLine": "{percent} % · points sent {points}",
+    "cancel": "Cancel",
+    "exporting": "Exporting",
+    "retry": "Retry",
+    "retrySave": "Save again",
+    "discard": "Discard",
+    "saveAgain": "Save again",
+    "saveFailed": "Could not save ({reason}). {count} element(s) unsaved",
+    "exportUnsaved": "Cannot export while there are unsaved changes. Save them again first",
+    "result": {
+      "committed": "{added} new candidate(s) · {replaced} replaced · {skipped} skipped as duplicates",
+      "empty": "No elements were found",
+      "failed": "Could not fit: {reason}",
+      "saveFailed": "Could not save the result: {reason}",
+      "exported": "Exported {count} element(s)",
+      "exportFailed": "Could not export: {reason}"
+    },
+    "members": "Elements",
+    "exportIfc": "Export to IFC",
+    "exportGlb": "Export to GLB",
+    "deleteSelected": "Delete selected elements",
+    "deleteAll": "Delete all elements",
+    "unreadable": {
+      "corrupt": "The element record is unreadable. Use \"Delete all elements\" to start over",
+      "newerFormat": "The element record uses a newer format and cannot be written by this version"
+    },
+    "confirm": {
+      "deleteTitle": "Delete elements",
+      "deleteBody": "Delete {count} selected element(s).",
+      "deleteAllTitle": "Delete all elements",
+      "deleteAllBody": "Delete all {count} element(s). Run records are kept.",
+      "delete": "Delete",
+      "replaceTitle": "Fit elements",
+      "replaceBody": "{count} approved, edited or rejected element(s) are kept; candidates in the range are replaced."
+    },
+    "kind": {
+      "wall": "Wall",
+      "floor": "Floor",
+      "ceiling": "Ceiling",
+      "column": "Column",
+      "pipe": "Pipe",
+      "object": "Object"
+    },
+    "state": {
+      "candidate": "Candidate",
+      "approved": "Approved",
+      "edited": "Edited",
+      "rejected": "Rejected"
+    },
+    "confidence": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "confidenceFloor": {
+      "all": "Any confidence",
+      "medium": "Medium or higher",
+      "high": "High only"
+    },
+    "sort": {
+      "confidenceAsc": "Lowest confidence first",
+      "confidenceDesc": "Highest confidence first",
+      "kind": "By kind"
+    },
+    "count": "{shown} of {total}",
+    "rowsCut": "Showing the first {max} only",
+    "defaultMark": "Default",
+    "defaultShort": "D",
+    "op": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "revert": "Back to candidate",
+      "delete": "Delete"
+    },
+    "back": "← List",
+    "field": {
+      "start": "Start",
+      "end": "End",
+      "thickness": "Thickness",
+      "bottom": "Bottom",
+      "top": "Top",
+      "openings": "Opening",
+      "outline": "Vertex",
+      "height": "Height",
+      "position": "Position",
+      "section": "Section",
+      "axis": "Vertex",
+      "diameters": "Diameter"
+    },
+    "fitted": "fitted {value}",
+    "openings": "Openings",
+    "openingKind": {
+      "door": "Door",
+      "window": "Window",
+      "opening": "Opening"
+    },
+    "remove": "Remove",
+    "addVertex": "Add a vertex",
+    "evidence": "Evidence",
+    "ev": {
+      "confidence": "Confidence {level} {value} · {points} points",
+      "residual": "Residual RMS {rms} mm · 95 % {p95} mm",
+      "coverage": "Coverage {coverage} % · label agreement {label}",
+      "defaultThickness": "The thickness is the default value",
+      "hullOutline": "The outline was replaced by its convex hull"
+    },
+    "panoramas": "Evidence panoramas",
+    "noPanoramas": "No panorama shows this element",
+    "panoramaRow": "Panorama {id} visible {visible} % · {distance} m",
+    "gizmo": "Gizmo",
+    "gizmoMode": {
+      "none": "Hide",
+      "move": "Move",
+      "rotate": "Rotate"
+    },
+    "residual": "Color by residual",
+    "legend": "Residual",
+    "owner": {
+      "label": "AI labeling",
+      "mesh": "meshing",
+      "meshTiled": "tiled meshing",
+      "plate": "plate reading",
+      "bim": "element fitting"
+    },
+    "settings": {
+      "title": "Element fitting",
+      "wallThickness": "Default wall thickness",
+      "slabThickness": "Default floor and ceiling thickness"
+    },
+    "reason": {
+      "notInstalled": "The inference component is not installed",
+      "cpuFormUnusable": "The PC does not have enough memory for the CPU-only form",
+      "bimUnsupported": "The installed version does not support element fitting",
+      "probing": "Checking the inference component",
+      "objectsUnsupported": "The installed version does not support objectification",
+      "busy": "Cannot start while {extra} is running",
+      "rangeMismatch": "The range does not match the crop box or floor",
+      "tooManyPoints": "Too many points in the range (up to 30 million). Narrow the range",
+      "tooFewPoints": "Not enough points in the range",
+      "disk": "Not enough disk space (needs {extra})",
+      "labelVersion": "A label does not match the point cloud version",
+      "recordReadOnly": "The element record uses a newer format and cannot be written",
+      "noMembers": "No usable elements in the range",
+      "objectMissing": "The target is not in the record",
+      "objectUnreadable": "The target shape cannot be read",
+      "joinTooLarge": "The range to join is too large",
+      "badRange": "The chunk number or length does not match",
+      "cloudUnreadable": "Could not read the point cloud ({extra})",
+      "inputIncomplete": "Cannot read the points in the work folder",
+      "inferenceDown": "The inference component does not respond",
+      "inferenceResponse": "The inference component returned an invalid response",
+      "memory": "The inference component ran out of memory. Narrow the range",
+      "timeout": "The time limit was exceeded. Narrow the range",
+      "noClusters": "No clusters were found",
+      "splitTooSmall": "One side of the split is too small",
+      "tooLarge": "Too large (up to 16 MiB or 10,000 elements)",
+      "nothingToExport": "There are no elements to export (approved or edited)",
+      "schemaInvalid": "Some elements failed IFC validation",
+      "writeFailed": "Cannot write to the destination (permission, space or name)"
+    },
+    "param": {
+      "shape": "The shape is invalid",
+      "notFinite": "A value is not a number",
+      "coordRange": "A coordinate is too large",
+      "wallLength": "Make the wall at least 0.05 m long",
+      "thickness": "Make the thickness 10–2,000 mm",
+      "wallHeight": "Make the top higher than the bottom",
+      "openingCount": "Up to 100 openings",
+      "openingKind": "The opening kind is invalid",
+      "openingId": "The opening ID is invalid",
+      "openingU": "The opening is outside the wall start",
+      "openingWidth": "Make the opening at least 0.05 m wide and inside the wall",
+      "openingV": "The opening is below the wall bottom",
+      "openingHeight": "Make the opening at least 0.05 m high and inside the wall",
+      "openingOverlap": "Openings overlap",
+      "outlineVertices": "Use 3–500 outline vertices",
+      "outlineSelfIntersect": "The outline intersects itself",
+      "outlineArea": "Make the outline area at least 0.01 m²",
+      "sectionShape": "The section shape is invalid",
+      "columnSize": "Make the dimensions at least 10 mm",
+      "columnHeight": "Make the top higher than the bottom",
+      "pipeVertices": "Use 2–100 vertices",
+      "pipeSegment": "Make each segment at least 0.01 m long",
+      "pipeDiameter": "Make the diameter 5–2,000 mm",
+      "pipeDiameterCount": "The number of diameters does not match the segments",
+      "number": "Enter a number",
+      "field": "This field cannot be edited"
+    }
   }
 }

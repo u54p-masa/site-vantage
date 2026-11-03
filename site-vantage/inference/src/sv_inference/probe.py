@@ -102,6 +102,17 @@ def open3d_version(loader: Callable[[], Any] = import_open3d) -> str | None:
         return None
 
 
+def library_version(name: str, loader: Callable[[str], Any] | None = None) -> str | None:
+    """部材の当てはめと書き出しのライブラリ(`ifcopenshell`・`trimesh`)が読み込めればその版(詳細設計 §18.7.11)。"""
+    import importlib
+
+    try:
+        module = (loader or importlib.import_module)(name)
+        return str(getattr(module, "version", None) if name == "ifcopenshell" else module.__version__)
+    except Exception:  # noqa: BLE001 — 例外の文を出さない
+        return None
+
+
 def depth_weights(models: dict[str, dict[str, Any]]) -> bool:
     """深度推定の重みがそろっているか(候補のどれかの取るファイルがそろう)。"""
     return any(models.get(model_id, {}).get("complete") for model_id in DEPTH_MODEL_IDS)
@@ -171,7 +182,8 @@ def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = i
               ram: Callable[[], int] = total_ram_mib, form: str | None = None,
               open3d: Callable[[], Any] = import_open3d,
               free: Callable[[Path], int] = work_free_bytes,
-              ocr_output: Callable[[Path], str] = ocr_version_output) -> dict[str, Any]:
+              ocr_output: Callable[[Path], str] = ocr_version_output,
+              library: Callable[[str], str | None] = library_version) -> dict[str, Any]:
     try:
         manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -188,7 +200,8 @@ def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = i
             "llama": {"tag": tag, "ok": tag is not None and tag == expected},
             "ramMiB": ram(), "models": models, "open3d": open3d_version(open3d),
             "depthWeights": depth_weights(models), "workFreeBytes": free(root), "meshLod": mesh_lod_limits(),
-            "ocr": ocr_report(root / "ocr", ocr_output)}
+            "ocr": ocr_report(root / "ocr", ocr_output),
+            "ifcopenshell": library("ifcopenshell"), "trimesh": library("trimesh")}
 
 
 def main(root: Path, hf_home: Path | None, stdout: IO[str]) -> int:

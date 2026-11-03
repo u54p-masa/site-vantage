@@ -4,16 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { judge } from '../../../../src/main/ai/ai-judge.ts';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
-import { readFrames } from '../../../../src/main/ai/frames.ts';
+import { buildFrames, readFrames } from '../../../../src/main/ai/frames.ts';
 import { signRequest, signResponse } from '../../../../src/main/ai/hmac.ts';
-import { type ClientResult, type SegmentValue, cancel, jobProgress, meshClose, meshOpen, meshPart, meshResult, readJobProgress } from '../../../../src/main/ai/inference-client.ts';
+import { type BimExportClientValue, type ClientResult, type SegmentValue, bimExport, cancel, jobProgress, meshClose, meshOpen, meshPart, meshResult, readJobProgress } from '../../../../src/main/ai/inference-client.ts';
 import type { InferenceState } from '../../../../src/main/ai/inference-process.ts';
 import type { RecordRead } from '../../../../src/main/ai/inference-record.ts';
 import type { PlateDetectResponse, ReadTextResponse } from '../../../../src/main/ai/inference-client.ts';
-import { LOCAL_LIMITS, type LocalProcess, LocalProvider, MESH_LOD_TIMEOUT_MS, installedOcr, mapState, meshKinds, parseProbeOcr, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
+import { BIM_RESULT_MAX_BYTES, LOCAL_LIMITS, type LocalProcess, LocalProvider, MESH_LOD_TIMEOUT_MS, installedOcr, mapState, meshKinds, parseProbeOcr, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
 import { parseProbeOutput } from '../../../../src/main/ai/ai-judge.ts';
 import {
-  type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type ProviderState, type RequestKind, InputError, checkInputOpen, checkRequest, laneOf,
+  type BimFitHeader, type ExportMember, type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type ProviderState, type RequestKind, InputError, checkInputOpen, checkRequest, laneOf,
 } from '../../../../src/main/ai/provider/inference-provider.ts';
 import { fakeCapabilities } from '../fake-provider.ts';
 
@@ -102,6 +102,7 @@ class FakeProcess implements LocalProcess {
   cancelPlain: LocalProcess['cancelPlain'] = (id) => void this.plainCancels.push(id);
   panoDepth: LocalProcess['panoDepth'] = () => never();
   meshCompare: LocalProcess['meshCompare'] = () => never();
+  bimExport: LocalProcess['bimExport'] = () => never();
   state: LocalProcess['state'] = () => this.current;
   onState: LocalProcess['onState'] = (l) => {
     this.listeners.add(l);
@@ -1035,6 +1036,80 @@ describe('local-provider.ts のメッシュ化の HTTP(inference-client.ts の�
       await fake.close();
     }
   });
+  it('UT-2252 a bimFit の入力の操作は bim-open・bim-part(枠 {requestId, seq})・bim-close と GET /v1/bim-result/<requestId>/0 で HMAC が付く', async () => {
+    vi.useRealTimers();
+    const fake = await server((s, res) => {
+      if (s.url === '/v1/bim-open') send(s, res, 200, JSON.stringify({ requestId: 5 }));
+      else if (s.url === '/v1/bim-part') send(s, res, 200, JSON.stringify({ received: 0 }));
+      else if (s.url === '/v1/bim-close') send(s, res, 200, JSON.stringify({ started: true }));
+      else send(s, res, 200, Buffer.from([4, 5]), 'application/octet-stream');
+    });
+    try {
+      const c = { port: fake.port, key: KEY, offsetMs: 0 };
+      expect(await meshOpen(c, { requestId: 5, kind: 'bimFit', header: { a: 1 }, totalBytes: 3 })).toEqual({ ok: true, value: { requestId: 5 } });
+      expect(await meshPart(c, 5, 0, new Uint8Array([1, 2, 3]), {}, 'bimFit')).toEqual({ ok: true, value: { received: 0 } });
+      expect(await meshClose(c, { requestId: 5, parts: 1, totalBytes: 3, sha256: SHA }, {}, 'bimFit')).toEqual({ ok: true, value: { started: true } });
+      expect(await meshResult(c, 5, 0, {}, 'bimFit')).toEqual({ ok: true, value: new Uint8Array([4, 5]) });
+      expect(fake.seen.map((s) => [s.method, s.url])).toEqual([['POST', '/v1/bim-open'], ['POST', '/v1/bim-part'], ['POST', '/v1/bim-close'], ['GET', '/v1/bim-result/5/0']]);
+      expect(JSON.parse(fake.seen[0]!.body.toString())).toEqual({ requestId: 5, kind: 'bimFit', header: { a: 1 }, totalBytes: 3 });
+      const frames = readFrames(fake.seen[1]!.body);
+      expect(frames.ok && frames.header).toMatchObject({ requestId: 5, seq: 0 });
+      for (const s of fake.seen) {
+        const expected = signRequest(KEY, { method: s.method, path: s.url, host: `127.0.0.1:${fake.port}`, time: String(s.headers['x-sv-time']), nonce: String(s.headers['x-sv-nonce']), body: s.body.byteLength === 0 ? null : s.body });
+        expect(s.headers['x-sv-signature'], s.url).toBe(expected);
+      }
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it('UT-2252 b bim-open は 5 秒・bim-part は 60 秒・bim-close は 30 秒・bim-result は 60 秒、c ifc-export・glb-export は 5 分で timeout', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fake = await server(() => undefined);
+    try {
+      const c = { port: fake.port, key: KEY, offsetMs: 0 };
+      const ops: [string, number, () => Promise<ClientResult<unknown>>][] = [
+        ['bim-open', 5_000, () => meshOpen(c, { requestId: 1, kind: 'bimFit', header: {}, totalBytes: 1 })],
+        ['bim-part', 60_000, () => meshPart(c, 1, 0, new Uint8Array(1), {}, 'bimFit')],
+        ['bim-close', 30_000, () => meshClose(c, { requestId: 1, parts: 1, totalBytes: 1, sha256: SHA }, {}, 'bimFit')],
+        ['bim-result', 60_000, () => meshResult(c, 1, 0, {}, 'bimFit')],
+        ['ifc-export', 300_000, () => bimExport(c, { requestId: 1, kind: 'ifcExport', payload: {} })],
+        ['glb-export', 300_000, () => bimExport(c, { requestId: 1, kind: 'glbExport', payload: {} })],
+      ];
+      for (const [name, limit, run] of ops) {
+        let result: ClientResult<unknown> | undefined;
+        void run().then((r) => (result = r));
+        await until(() => fake.sockets.size === 1);
+        await vi.advanceTimersByTimeAsync(limit - 1);
+        expect(result, name).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(result, name).toEqual({ ok: false, error: { kind: 'timeout', fatal: false } });
+        await until(() => fake.sockets.size === 0);
+      }
+      expect(fake.seen.slice(4).map((s) => [s.method, s.url])).toEqual([['POST', '/v1/ifc-export'], ['POST', '/v1/glb-export']]);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it('UT-2252 c 書き出しの枠の応答は見出しと塊からバイト列を返し、schemaInvalid は塊を持たない', async () => {
+    vi.useRealTimers();
+    const fake = await server((s, res) => {
+      const body = JSON.parse(s.body.toString()) as { requestId: number };
+      if (s.url === '/v1/glb-export') send(s, res, 200, Buffer.from(buildFrames({ requestId: body.requestId, count: 2 }, [new Uint8Array([7, 7, 7])])), 'application/x-sv-frames');
+      else if (body.requestId === 3) send(s, res, 200, Buffer.from(buildFrames({ status: 'schemaInvalid', invalid: ['00000000-0000-4000-8000-000000000001'], counts: {} }, [])), 'application/x-sv-frames');
+      else send(s, res, 200, Buffer.from(buildFrames({ requestId: body.requestId, status: 'ok', invalid: [], counts: { IfcWall: 1 } }, [new Uint8Array([1, 2])])), 'application/x-sv-frames');
+    });
+    try {
+      const c = { port: fake.port, key: KEY, offsetMs: 0 };
+      expect(await bimExport(c, { requestId: 2, kind: 'glbExport', payload: { members: [] } })).toEqual({ ok: true, value: { kind: 'glbExport', bytes: new Uint8Array([7, 7, 7]), count: 2 } });
+      expect(await bimExport(c, { requestId: 4, kind: 'ifcExport', payload: {} })).toEqual({ ok: true, value: { kind: 'ifcExport', status: 'ok', bytes: new Uint8Array([1, 2]), invalid: [], counts: { IfcWall: 1 } } });
+      expect(await bimExport(c, { requestId: 3, kind: 'ifcExport', payload: {} })).toEqual({ ok: true, value: { kind: 'ifcExport', status: 'schemaInvalid', bytes: null, invalid: ['00000000-0000-4000-8000-000000000001'], counts: {} } });
+      expect(JSON.parse(fake.seen[0]!.body.toString())).toEqual({ requestId: 2, payload: { members: [] } });
+    } finally {
+      await fake.close();
+    }
+  });
 });
 
 describe('local-provider.ts のタイル化メッシュの meshLod(詳細設計 §19.3.3・§19.7.4)', () => {
@@ -1175,5 +1250,242 @@ describe('local-provider.ts のタイル化メッシュの meshLod(詳細設計 
     expect(closes).toHaveLength(4);
     expect(closes[3]).toEqual({ id: ids.get('l4'), kind: 'meshLod' });
     await Promise.all(closing);
+  });
+});
+
+// ---- 部材の当てはめ(詳細設計 §18.3.3・§18.3.4)----
+
+const bimHeader: BimFitHeader = {
+  version: 1,
+  origin: [100, 200, 3],
+  range: { center: [0, 0, 0], size: [4, 4, 3], yaw: 0 },
+  labelKinds: ['wall', 'floor', 'ceiling', 'column', 'pipe', 'door', 'window'],
+  conditions: { seed: 0 },
+  panoramas: [],
+  threads: 4,
+  points: { count: 10, format: 1 },
+  blobs: [{ name: 'positions', offset: 0, length: 120 }, { name: 'kinds', offset: 120, length: 12 }],
+};
+const bimOpen = (requestId = 'b1'): InputOpenRequest => ({ requestId, kind: 'bimFit', header: bimHeader, totalBytes: 132 });
+const exportMember: ExportMember = { id: '00000000-0000-4000-8000-000000000001', kind: 'wall', params: {}, state: 'approved', confidence: 0.9, defaultThickness: false, external: { plateRecordId: null, equipmentKey: null, poiId: null } };
+const ifcReq = (requestId = 'x1'): JobRequest => ({ requestId, kind: 'ifcExport', payload: { members: [exportMember], storeys: [], siteName: 's', guids: {}, names: {} } });
+const glbReq = (requestId = 'g1'): JobRequest => ({ requestId, kind: 'glbExport', payload: { members: [exportMember], names: {}, colors: {} } });
+
+describe('local-provider.ts の部材の当てはめ', () => {
+  it('UT-2253 a・b bim-close の後に 1 秒ごとに照会し、stage が空の答えを失敗にせず、done の後は照会しない', async () => {
+    const { h, p, events } = onHarness();
+    const answers = [
+      ok({ state: 'queued' as const, stage: '', ratio: 0 }),
+      ok({ state: 'running' as const, stage: 'segment', ratio: 0.1 }),
+      ok({ stage: '', ratio: 0 }),
+      ok({ state: 'running' as const, stage: 'fit', ratio: 0.4 }),
+      ok({ state: 'done' as const, stage: 'evidence', ratio: 1, result: { parts: 1, totalBytes: 8, sha256: SHA } }),
+    ];
+    h.script.jobProgress = async () => answers.shift() ?? never();
+    const o = p.openInput(bimOpen());
+    await boot();
+    await o;
+    await p.sendInputPart('b1', 0, new Uint8Array(132));
+    await tick(3_000);
+    expect(callsOf(h, 'jobProgress')).toHaveLength(0);
+    await p.closeInput('b1', { parts: 1, totalBytes: 132, sha256: SHA });
+    for (let i = 0; i < 5; i++) await tick(1_000);
+    const mine = events.filter((e) => e.jobId === 'b1');
+    expect(mine.filter((e) => e.state === 'running').map((e) => [e.stage, e.ratio])).toEqual([['segment', 0.1], ['', 0], ['fit', 0.4]]);
+    expect(mine.at(-1)).toMatchObject({ state: 'done' });
+    await tick(5_000);
+    expect(callsOf(h, 'jobProgress')).toHaveLength(5);
+    expect(await p.result('b1')).toEqual({ ok: true, kind: 'bimFit', value: { parts: 1, totalBytes: 8, sha256: SHA } });
+    // 道は bim の口で、本文の requestId は LocalProvider の httpId。
+    const id = (callsOf(h, 'meshOpen')[0] as { requestId: number; kind: string }).requestId;
+    expect((callsOf(h, 'meshOpen')[0] as { kind: string }).kind).toBe('bimFit');
+    expect(callsOf(h, 'meshPart')).toEqual([{ requestId: id, seq: 0, bytes: new Uint8Array(132), kind: 'bimFit' }]);
+    expect(callsOf(h, 'meshClose')).toEqual([{ requestId: id, parts: 1, totalBytes: 132, sha256: SHA, kind: 'bimFit' }]);
+    expect(new Set(callsOf(h, 'jobProgress'))).toEqual(new Set([id]));
+    expect(await p.resultPart('b1', 0)).toEqual(new Uint8Array([0]));
+    expect(callsOf(h, 'meshResult')).toEqual([{ requestId: id, seq: 0, kind: 'bimFit' }]);
+  });
+
+  it('UT-2253 c 書き出しの応答を待つ間は 1 秒ごとに照会して running・stage export にする。d 取り消しの本文の requestId は httpId', async () => {
+    const { h, p, events } = onHarness();
+    const reply = deferred<ClientResult<BimExportClientValue>>();
+    h.script.bimExport = () => reply.promise;
+    h.script.jobProgress = async () => ok({ state: 'running' as const, stage: 'export', ratio: 0.5 });
+    await p.submit(glbReq());
+    await boot();
+    await tick(3_500);
+    const id = (callsOf(h, 'bimExport')[0] as { requestId: number; kind: string }).requestId;
+    expect((callsOf(h, 'bimExport')[0] as { kind: string }).kind).toBe('glbExport');
+    expect(callsOf(h, 'jobProgress')).toEqual([id, id, id]);
+    expect(events.filter((e) => e.jobId === 'g1' && e.state === 'running' && e.stage !== undefined).map((e) => [e.stage, e.ratio])).toEqual([['export', 0.5], ['export', 0.5], ['export', 0.5]]);
+    reply.resolve(ok({ kind: 'glbExport', bytes: new Uint8Array([1, 2]), count: 1 }));
+    await tick(0);
+    expect(await p.result('g1')).toEqual({ ok: true, kind: 'glbExport', value: { bytes: new Uint8Array([1, 2]), count: 1 } });
+    await tick(3_000);
+    expect(callsOf(h, 'jobProgress')).toHaveLength(3);
+    // d. 当てはめの途中の取り消し。
+    h.script.jobProgress = async () => ok({ state: 'running' as const, stage: 'segment', ratio: 0.2 });
+    const o = p.openInput(bimOpen('b2'));
+    await tick(0);
+    await o;
+    await p.closeInput('b2', { parts: 0, totalBytes: 0, sha256: SHA });
+    await tick(1_000);
+    const fitId = (callsOf(h, 'meshOpen').at(-1) as { requestId: number }).requestId;
+    await p.cancel('b2');
+    await tick(0);
+    expect(callsOf(h, 'cancel')).toEqual([fitId]);
+    expect(callsOf(h, 'jobProgress').slice(3)).toEqual([fitId]);
+  });
+
+  it('UT-2253 e gpu の要求の応答を止めている間も bimFit は送られる', async () => {
+    const fp = new FakeProcess();
+    fp.go('idle');
+    const sent: string[] = [];
+    fp.segment = () => (sent.push('segment'), never());
+    fp.meshOpen = async (b) => (sent.push('meshOpen'), ok({ requestId: b.requestId }));
+    fp.meshClose = async () => (sent.push('meshClose'), ok({ started: true as const }));
+    const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+    await lp.submit(segReq('s1'));
+    await tick(0);
+    await lp.openInput(bimOpen('b3'));
+    await lp.closeInput('b3', { parts: 0, totalBytes: 0, sha256: SHA });
+    expect(sent).toEqual(['segment', 'meshOpen', 'meshClose']);
+  });
+
+  it('UT-2254 a・b 子のメモリ・空きの不足は resource の理由。c tooFewPoints は結果の見出しのまま。d schemaInvalid と invalid をそのまま返す', async () => {
+    for (const reason of ['memory', 'disk'] as const) {
+      const { h, p } = onHarness();
+      h.script.jobProgress = async () => ok({ state: 'failed' as const, failure: { kind: 'resource' as const, reason } });
+      const o = p.openInput(bimOpen('f1'));
+      await boot();
+      await o;
+      await p.closeInput('f1', { parts: 0, totalBytes: 0, sha256: SHA });
+      await tick(1_000);
+      expect(await p.result('f1')).toEqual({ ok: false, failure: 'resource', reason });
+    }
+    {
+      const { h, p } = onHarness();
+      const frame = buildFrames({ status: 'tooFewPoints', members: [], stats: {}, libs: {} }, []);
+      h.script.jobProgress = async () => ok({ state: 'done' as const, result: { parts: 1, totalBytes: frame.byteLength, sha256: SHA } });
+      h.script.meshResult = async () => ok(frame);
+      const o = p.openInput(bimOpen('c1'));
+      await boot();
+      await o;
+      await p.closeInput('c1', { parts: 0, totalBytes: 0, sha256: SHA });
+      await tick(1_000);
+      const r = await p.result('c1');
+      expect(r.ok).toBe(true);
+      const got = readFrames(await p.resultPart('c1', 0));
+      expect(got.ok && got.header['status']).toBe('tooFewPoints');
+    }
+    {
+      // 64 MiB を超える結果は受けない。
+      const { h, p } = onHarness();
+      h.script.jobProgress = async () => ok({ state: 'done' as const, result: { parts: 3, totalBytes: BIM_RESULT_MAX_BYTES + 1, sha256: SHA } });
+      const o = p.openInput(bimOpen('c2'));
+      await boot();
+      await o;
+      await p.closeInput('c2', { parts: 0, totalBytes: 0, sha256: SHA });
+      await tick(1_000);
+      expect(await p.result('c2')).toEqual({ ok: false, failure: 'badResponse', reason: 'inferenceResponse' });
+    }
+    {
+      const { h, p } = onHarness();
+      const invalid = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
+      h.script.bimExport = async () => ok({ kind: 'ifcExport', status: 'schemaInvalid', bytes: null, invalid, counts: { IfcWall: 2 } });
+      await p.submit(ifcReq());
+      await boot();
+      expect(await p.result('x1')).toEqual({ ok: true, kind: 'ifcExport', value: { status: 'schemaInvalid', bytes: null, invalid, counts: { IfcWall: 2 } } });
+    }
+    {
+      // 書き出しの応答の上限超えは tooLarge(推論の部品を異常にしない)。
+      const { h, p } = onHarness();
+      h.script.bimExport = async () => clientFail('tooLarge');
+      await p.submit(ifcReq('x2'));
+      await boot();
+      expect(await p.result('x2')).toEqual({ ok: false, failure: 'badResponse', reason: 'tooLarge' });
+      expect(h.process.state()).not.toBe('failed');
+    }
+  });
+
+  it('UT-2255 3 つの種類は ensureReady(tier) を呼ばず ensureStarted で起動だけを待ち、仕事の間は hold で止める', async () => {
+    // a・b. gpu の段を載せた状態と読み込み中。
+    for (const state of ['idle', 'loading'] as const) {
+      const fp = new FakeProcess();
+      fp.go(state);
+      const readies: number[] = [];
+      const starts: number[] = [];
+      fp.ensureReady = (tier) => (readies.push(tier), never());
+      fp.ensureShared = (tier) => (readies.push(tier), never());
+      fp.ensureStarted = async (tier) => (starts.push(tier), { ok: true });
+      const exportReply = deferred<ClientResult<BimExportClientValue>>();
+      fp.bimExport = () => exportReply.promise;
+      fp.jobProgress = () => never();
+      const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+      await lp.openInput(bimOpen('f'));
+      await lp.submit(ifcReq('i'));
+      await tick(0);
+      expect(readies, state).toEqual([]);
+      expect(starts.length, state).toBe(2);
+      expect(fp.holds[0], state).toBe(2);
+      exportReply.resolve(ok({ kind: 'ifcExport', status: 'ok', bytes: new Uint8Array(1), invalid: [], counts: {} }));
+      await tick(0);
+      expect(fp.holds[0], state).toBe(1);
+      await lp.cancel('f');
+      expect(fp.holds[0], state).toBe(0);
+      // glbExport も同じ。
+      fp.bimExport = async () => ok({ kind: 'glbExport', bytes: new Uint8Array(1), count: 1 });
+      await lp.submit(glbReq('g'));
+      await tick(0);
+      expect(readies, state).toEqual([]);
+      expect(starts.length, state).toBe(3);
+      expect(fp.holds[0], state).toBe(0);
+    }
+    // c. 止まっている推論の部品は ensureStarted で起動を始め、済んでから送る。
+    {
+      const fp = new FakeProcess();
+      const started = deferred<{ ok: true }>();
+      fp.ensureStarted = () => started.promise;
+      const sent: string[] = [];
+      fp.bimExport = async () => (sent.push('export'), ok({ kind: 'glbExport', bytes: new Uint8Array(1), count: 1 }));
+      fp.jobProgress = () => never();
+      const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+      await lp.submit(glbReq('g2'));
+      await tick(0);
+      expect(sent).toEqual([]);
+      started.resolve({ ok: true });
+      await tick(0);
+      expect(sent).toEqual(['export']);
+      expect(fp.holds[0]).toBe(0);
+    }
+    // d. 比べ: 切り出しは今までどおり ensureReady(tier) を経て送る。
+    {
+      const fp = new FakeProcess();
+      fp.go('idle');
+      const readies: number[] = [];
+      fp.ensureReady = async (tier) => (readies.push(tier), { ok: true });
+      fp.segment = () => never();
+      const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+      await lp.submit(segReq('s', 2));
+      await tick(0);
+      expect(readies).toEqual([2]);
+    }
+  });
+
+  it('UT-2255 能力の requestKinds は調べの IfcOpenShell・trimesh の版がそろうときだけ 3 つの種類を入れ、ramMiB を写す', async () => {
+    const open3d = '0.19.0';
+    const kindsOf = async (over: Parameters<typeof probeValue>[0]) => {
+      const lp = new LocalProvider({ process: new FakeProcess(), probe: async () => ({ kind: 'ok', result: probeValue({ open3d, ...over }) }), record: () => okRecord, manifest: () => manifestValue({ open3d }) });
+      return lp.capabilities('auto');
+    };
+    const both = await kindsOf({ ifcopenshell: '0.8.2', trimesh: '4.6.0' });
+    expect(both.requestKinds).toEqual(expect.arrayContaining(['bimFit', 'ifcExport', 'glbExport']));
+    expect(both.ramMiB).toBe(probeValue().ramMiB);
+    expect((await kindsOf({ ifcopenshell: '0.8.2', trimesh: null })).requestKinds).not.toContain('bimFit');
+    expect((await kindsOf({})).requestKinds).not.toContain('bimFit');
+    // Open3D の版が合わなければ入れない。
+    expect((await kindsOf({ open3d: '0.18.0', ifcopenshell: '0.8.2', trimesh: '4.6.0' })).requestKinds).not.toContain('bimFit');
+    expect(parseProbeOutput(JSON.stringify({ ...probeValue(), ifcopenshell: '0.8.2', trimesh: '4.6.0' }))).toMatchObject({ ifcopenshell: '0.8.2', trimesh: '4.6.0' });
+    expect(parseProbeOutput(JSON.stringify({ ...probeValue(), ifcopenshell: 3 }))).toBeNull();
   });
 });

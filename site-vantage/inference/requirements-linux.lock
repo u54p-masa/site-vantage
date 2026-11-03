@@ -2,6 +2,7 @@
 # uv pip compile pyproject.toml --extra gpu --extra test --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --no-header --emit-index-url
 # で作り、torch・torchvision を PyTorch の CUDA 12.6 向けの公式の配布物の URL(SHA-256 付き)へ置き換えたもの。SAM 3.1 のコード(公式のリポジトリの固定したコミット)はまだ入れていない。
 # Open3D と SciPy(メッシュ化。詳細設計 §17.7.12)は uv の無い環境で pip install open3d==0.19.0 scipy の解いた版を足した(via の注記なしの行)。Windows の行は Linux で解いた版と同じにしてあり、Windows の配布物を作るときに uv pip compile で確かめる。
+# IfcOpenShell と trimesh(部材の当てはめの書き出し。詳細設計 §18.7.11)と、その依存の isodate・lark・shapely は uv の無い環境で pip install ifcopenshell==0.9.0.post1 trimesh==5.2.0 の解いた版を足した(via の注記なしの行)。Windows の行は Linux で解いた版と同じにしてあり、Windows の配布物を作るときに uv pip compile で確かめる。
 --index-url https://pypi.org/simple
 
 addict==2.4.0
@@ -55,12 +56,14 @@ idna==3.20
     # via
     #   anyio
     #   httpx2
+ifcopenshell==0.9.0.post1
 importlib-metadata==10.1.0
 iniconfig==2.3.1
     # via pytest
 ipython==9.18.1
 ipython-pygments-lexers==1.1.1
 ipywidgets==8.1.9
+isodate==0.7.2
 itsdangerous==2.2.0
 janus==2.0.0
 jedi==0.20.1
@@ -72,6 +75,7 @@ jsonschema-specifications==2025.9.1
 jupyter-core==5.9.1
 jupyterlab-widgets==3.0.17
 kiwisolver==1.5.1
+lark==1.3.1
 markupsafe==3.0.4
     # via jinja2
 matplotlib==3.11.2
@@ -172,6 +176,7 @@ scikit-learn==1.9.1
 scipy==1.18.1
 setuptools==84.2.1
     # via torch
+shapely==2.2.0
 stack-data==0.6.3
 sympy==1.14.0
     # via torch
@@ -185,6 +190,7 @@ torchvision @ https://download-r2.pytorch.org/whl/cu126/torchvision-0.29.1%2Bcu1
 tqdm==4.70.1
     # via huggingface-hub
 traitlets==5.16.1
+trimesh==5.2.0
 triton==3.8.0
     # via torch
 truststore==0.10.5

@@ -17,6 +17,7 @@ import {
   parsePlateRunProbe,
   type PlateRunProbe,
   type PlatesProbe,
+  type BimRunProbe,
   parseAiWorkFiles,
   parseFrameTimes,
   parseMeshLayerProbe,
@@ -402,6 +403,8 @@ export interface TestHooks {
   failNextDbWrite(reason: 'dbWrite' | 'dbFull'): Promise<boolean>;
   /** レンダラのプレートの口(memoryBudget と同じく executeJavaScript で読む)。読めなければ null。 */
   plateRun(): Promise<PlateRunProbe | null>;
+  /** メインの部材の当てはめの実行(詳細設計 §18.1.5)。配線していなければ null。 */
+  bimRun(): BimRunProbe | null;
 }
 
 /** plates() と failNextDbWrite が読む元(PlateService と PlateStore)。 */
@@ -438,6 +441,8 @@ export interface TestHookDeps {
   readonly readRendererMeshTiled?: (expression: 'meshTiledRun' | 'meshTiledLayer') => Promise<unknown>;
   readonly readRendererAi: (expression: 'aiRun' | 'frameTimes' | 'aiWorkFiles' | 'plateRun') => Promise<unknown>;
   readonly plates: PlatesHookSource;
+  /** 部材の当てはめの実行の状態(BimService.probe)。配線していなければ省く。 */
+  readonly bim?: { probe(): BimRunProbe };
 }
 
 async function readParsed<T>(read: () => Promise<unknown>, parse: (v: unknown) => T | null): Promise<T | null> {
@@ -497,6 +502,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     plates: () => deps.plates.probe(),
     failNextDbWrite: async (reason) => (reason === 'dbWrite' || reason === 'dbFull' ? (await deps.plates.failNextDbWrite(reason)).ok : false),
     plateRun: () => readParsed(() => deps.readRendererAi('plateRun'), parsePlateRunProbe),
+    bimRun: () => deps.bim?.probe() ?? null,
   };
 }
 

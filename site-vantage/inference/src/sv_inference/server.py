@@ -40,10 +40,11 @@ OCTET_TYPE = "application/octet-stream"
 # 口ごとの本文の上限(詳細設計 §16.4.2・§17.3.4)。他は BODY_MAX。mesh-part は塊の上限 32 MiB に枠の見出しの分を足す
 FRAME_HEAD_ALLOWANCE = 64 * 1024
 BODY_LIMITS = {"/v1/mesh-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE,
-               "/v1/mesh-lod-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024,
+               "/v1/mesh-lod-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE,
+               "/v1/bim-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024,
                "/v1/read-text": 8 * 1024 * 1024, "/v1/plate-detect": 64 * 1024 * 1024}
-# 入力を分けて送る口の接頭辞と、口が固定する要求の種類(詳細設計 §19.3.3)
-JOB_ROUTES = {"mesh": "meshBuild", "mesh-lod": "meshLod"}
+# 入力を分けて送る口の接頭辞と、口が固定する要求の種類(詳細設計 §19.3.3・§18.3.4)
+JOB_ROUTES = {"mesh": "meshBuild", "mesh-lod": "meshLod", "bim": "bimFit"}
 
 
 def body_limit(path: str) -> int:
@@ -192,6 +193,8 @@ class App:
             ("POST", "/v1/cancel"): self._cancel, ("POST", "/v1/shutdown"): self._shutdown,
             ("POST", "/v1/job-progress"): self._job_progress,
             ("POST", "/v1/pano-depth"): self._pano_depth, ("POST", "/v1/mesh-compare"): self._mesh_compare,
+            ("POST", "/v1/ifc-export"): partial(self._export, "ifcExport"),
+            ("POST", "/v1/glb-export"): partial(self._export, "glbExport"),
         }
         for prefix, kind in JOB_ROUTES.items():
             routes[("POST", f"/v1/{prefix}-open")] = partial(self._mesh_open, kind)
@@ -463,6 +466,45 @@ class App:
     def _mesh_close(self, route: str, content_type: str | None, body: bytes) -> Reply:
         request_id, parts, total, sha = self._json(content_type, body, protocol.parse_mesh_close)
         return Reply(200, protocol.json_bytes(self._require_jobs().close(request_id, parts, total, sha, route)))
+
+    # ---- 書き出し(詳細設計 §18.3.4・§18.7.9・§18.7.10) ----
+
+    def _export(self, kind: str, content_type: str | None, body: bytes) -> Reply:
+        """`cpu` の席を受けた時に取り(取れなければ 409 busy)、進みの表に `stage: export` の行を足して組み立てる。
+        モデルの読み込み中と CPU のみの形でも受ける。取り消しは要素の組み立ての間に確かめる。"""
+        from .bim import glb, ifc
+        from .bim.params import ParamsError, parse_glb_request, parse_ifc_request
+
+        request_id, payload = self._json(content_type, body, protocol.parse_export)
+        try:
+            request = parse_ifc_request(payload) if kind == "ifcExport" else parse_glb_request(payload)
+        except ParamsError:
+            raise ProtocolError("bad payload") from None
+        if not self.lanes.acquire("cpu", request_id):
+            return _error(409, "busy")
+        row = self.progress.add(request_id, kind, "running")
+        row.stage = "export"
+        try:
+            if kind == "ifcExport":
+                data, invalid, counts = ifc.build_ifc(request, row.token.check)  # type: ignore[arg-type]
+                status = "ok" if data is not None else "schemaInvalid"
+                head: dict[str, Any] = {"status": status, "invalid": invalid, "counts": counts}
+                blobs = [] if data is None else [data]
+            else:
+                data, count = glb.build_glb(request, row.token.check)  # type: ignore[arg-type]
+                head, blobs = {"count": count}, [data]
+        except ParamsError:
+            raise ProtocolError("bad payload") from None
+        except Cancelled:
+            return _error(503, "cancelled")
+        except MemoryError:
+            return _error(503, "memory")
+        except Exception:  # noqa: BLE001 — 例外の文は返さない
+            return _error(503, "modelFailed")
+        finally:
+            self.progress.remove(request_id, row)
+            self.lanes.release("cpu", request_id)
+        return Reply(200, frames.build(head, blobs), frames.CONTENT_TYPE)
 
     def _mesh_result(self, route: str, numbers: tuple[int, int], body: bytes) -> Reply:
         protocol.parse_empty(body)

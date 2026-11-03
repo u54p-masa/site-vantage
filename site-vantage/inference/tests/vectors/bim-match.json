@@ -1,0 +1,793 @@
+{
+ "note": "同じ部材の判定の試験ベクトル(詳細設計 §18.8、機能設計 §17.10.3)。vitest(bim-match.ts の sameMember)と pytest(bim_score.py の same_member)が読む。",
+ "pairs": [
+  {
+   "name": "wall-same",
+   "a": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0,
+      0
+     ],
+     "end": [
+      6,
+      0
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "b": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0.2,
+      0.03
+     ],
+     "end": [
+      5.8,
+      0.03
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "wall-reversed",
+   "a": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0,
+      0
+     ],
+     "end": [
+      6,
+      0
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "b": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      6,
+      0.05
+     ],
+     "end": [
+      0,
+      0.05
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "wall-far-coords",
+   "a": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      1000000.0,
+      -1000000.0
+     ],
+     "end": [
+      1000006.0,
+      -1000000.0
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "b": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      1000001.0,
+      -999999.96
+     ],
+     "end": [
+      1000005.0,
+      -999999.96
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "wall-angle",
+   "a": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0,
+      0
+     ],
+     "end": [
+      6,
+      0
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "b": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0,
+      0
+     ],
+     "end": [
+      6,
+      0.8432450082143488
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "wall-distance",
+   "a": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0,
+      0
+     ],
+     "end": [
+      6,
+      0
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "b": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0,
+      0.3
+     ],
+     "end": [
+      6,
+      0.3
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "wall-overlap",
+   "a": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      0,
+      0
+     ],
+     "end": [
+      4,
+      0
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "b": {
+    "kind": "wall",
+    "params": {
+     "start": [
+      3.5,
+      0.02
+     ],
+     "end": [
+      8,
+      0.02
+     ],
+     "thickness": 0.15,
+     "bottom": 0.0,
+     "top": 2.8,
+     "openings": []
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "floor-same",
+   "a": {
+    "kind": "floor",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "height": 0.0,
+     "thickness": 0.2
+    }
+   },
+   "b": {
+    "kind": "floor",
+    "params": {
+     "outline": [
+      [
+       0.5,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0.5,
+       4
+      ]
+     ],
+     "height": 0.03,
+     "thickness": 0.2
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "floor-height",
+   "a": {
+    "kind": "floor",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "height": 0.0,
+     "thickness": 0.2
+    }
+   },
+   "b": {
+    "kind": "floor",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "height": 0.2,
+     "thickness": 0.2
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "floor-overlap",
+   "a": {
+    "kind": "floor",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "height": 0.0,
+     "thickness": 0.2
+    }
+   },
+   "b": {
+    "kind": "floor",
+    "params": {
+     "outline": [
+      [
+       3,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       7,
+       4
+      ],
+      [
+       3,
+       4
+      ]
+     ],
+     "height": 0.0,
+     "thickness": 0.2
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "ceiling-same",
+   "a": {
+    "kind": "ceiling",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "height": 2.8,
+     "thickness": 0.2
+    }
+   },
+   "b": {
+    "kind": "ceiling",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       4
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       4,
+       0
+      ]
+     ],
+     "height": 2.79,
+     "thickness": 0.2
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "column-same",
+   "a": {
+    "kind": "column",
+    "params": {
+     "position": [
+      2,
+      2
+     ],
+     "section": {
+      "shape": "rect",
+      "width": 0.4,
+      "depth": 0.4,
+      "angle": 0.0
+     },
+     "bottom": 0.0,
+     "top": 2.8
+    }
+   },
+   "b": {
+    "kind": "column",
+    "params": {
+     "position": [
+      2.05,
+      1.97
+     ],
+     "section": {
+      "shape": "rect",
+      "width": 0.4,
+      "depth": 0.4,
+      "angle": 0.0
+     },
+     "bottom": 0.0,
+     "top": 2.8
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "column-shape",
+   "a": {
+    "kind": "column",
+    "params": {
+     "position": [
+      2,
+      2
+     ],
+     "section": {
+      "shape": "rect",
+      "width": 0.4,
+      "depth": 0.4,
+      "angle": 0.0
+     },
+     "bottom": 0.0,
+     "top": 2.8
+    }
+   },
+   "b": {
+    "kind": "column",
+    "params": {
+     "position": [
+      2,
+      2
+     ],
+     "section": {
+      "shape": "circle",
+      "diameter": 0.3
+     },
+     "bottom": 0.0,
+     "top": 2.8
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "column-far",
+   "a": {
+    "kind": "column",
+    "params": {
+     "position": [
+      2,
+      2
+     ],
+     "section": {
+      "shape": "circle",
+      "diameter": 0.3
+     },
+     "bottom": 0.0,
+     "top": 2.8
+    }
+   },
+   "b": {
+    "kind": "column",
+    "params": {
+     "position": [
+      2.3,
+      2
+     ],
+     "section": {
+      "shape": "circle",
+      "diameter": 0.3
+     },
+     "bottom": 0.0,
+     "top": 2.8
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "pipe-same",
+   "a": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       0,
+       0,
+       2.5
+      ],
+      [
+       6,
+       0,
+       2.5
+      ]
+     ],
+     "diameters": [
+      0.1
+     ]
+    }
+   },
+   "b": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       1,
+       0.04,
+       2.5
+      ],
+      [
+       5,
+       0.04,
+       2.5
+      ]
+     ],
+     "diameters": [
+      0.1
+     ]
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "pipe-polyline",
+   "a": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       0,
+       0,
+       2.5
+      ],
+      [
+       6,
+       0,
+       2.5
+      ],
+      [
+       6,
+       0,
+       0.5
+      ]
+     ],
+     "diameters": [
+      0.1,
+      0.1
+     ]
+    }
+   },
+   "b": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       6.02,
+       0,
+       2.3
+      ],
+      [
+       6.02,
+       0,
+       0.7
+      ]
+     ],
+     "diameters": [
+      0.1
+     ]
+    }
+   },
+   "same": true
+  },
+  {
+   "name": "pipe-distance",
+   "a": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       0,
+       0,
+       2.5
+      ],
+      [
+       6,
+       0,
+       2.5
+      ]
+     ],
+     "diameters": [
+      0.05
+     ]
+    }
+   },
+   "b": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       0,
+       0.3,
+       2.5
+      ],
+      [
+       6,
+       0.3,
+       2.5
+      ]
+     ],
+     "diameters": [
+      0.05
+     ]
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "pipe-angle",
+   "a": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       0,
+       0,
+       2.5
+      ],
+      [
+       6,
+       0,
+       2.5
+      ]
+     ],
+     "diameters": [
+      0.1
+     ]
+    }
+   },
+   "b": {
+    "kind": "pipe",
+    "params": {
+     "axis": [
+      [
+       0,
+       0,
+       2.5
+      ],
+      [
+       6,
+       1.0579618842507899,
+       2.5
+      ]
+     ],
+     "diameters": [
+      0.1
+     ]
+    }
+   },
+   "same": false
+  },
+  {
+   "name": "kind-differs",
+   "a": {
+    "kind": "floor",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "height": 0.0,
+     "thickness": 0.2
+    }
+   },
+   "b": {
+    "kind": "ceiling",
+    "params": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ]
+     ],
+     "height": 0.0,
+     "thickness": 0.2
+    }
+   },
+   "same": false
+  }
+ ]
+}

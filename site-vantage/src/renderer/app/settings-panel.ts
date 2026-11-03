@@ -76,6 +76,23 @@ import { InferenceDialog } from './inference-dialog.ts';
         <span class="name">{{ i18n.t('plates.settingsGroups') }}</span>
         <button type="button" class="btn btn-sm" data-testid="settings-plate-groups" (click)="plateGroups.open()">{{ i18n.t('plates.editGroups') }}</button>
       </div>
+      <div class="sub">{{ i18n.t('bim.settings.title') }}</div>
+      <label class="field">
+        <span class="name">{{ i18n.t('bim.settings.wallThickness') }}</span>
+        <select data-testid="bim-wall-thickness" (change)="onThickness('wallThickness', $event)">
+          @for (mm of thicknessesMm; track mm) {
+            <option [value]="mm" [selected]="mm === wallMm()">{{ mm }} mm</option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span class="name">{{ i18n.t('bim.settings.slabThickness') }}</span>
+        <select data-testid="bim-slab-thickness" (change)="onThickness('slabThickness', $event)">
+          @for (mm of thicknessesMm; track mm) {
+            <option [value]="mm" [selected]="mm === slabMm()">{{ mm }} mm</option>
+          }
+        </select>
+      </label>
     </div>
     <sv-inference-dialog />
   `,
@@ -141,6 +158,15 @@ export class SettingsPanel {
     return h === null ? this.i18n.t('settings.noCut') : this.i18n.t('settings.ceilingValue', { height: h.toFixed(1) });
   });
   protected readonly showPois = computed(() => this.#settings.settings().showPois);
+  /** 部材の当てはめの既定の厚み(10〜1,000 mm の 10 mm 刻み。機能設計 §17.13)。 */
+  protected readonly thicknessesMm = Array.from({ length: 100 }, (_, i) => (i + 1) * 10);
+  protected readonly wallMm = computed(() => Math.round(this.#settings.settings().bim.wallThickness * 1000));
+  protected readonly slabMm = computed(() => Math.round(this.#settings.settings().bim.slabThickness * 1000));
+
+  protected onThickness(key: 'wallThickness' | 'slabThickness', e: Event): void {
+    const mm = Number((e.target as HTMLSelectElement).value);
+    void this.#settings.patch({ bim: { [key]: Math.round(mm) / 1000 } });
+  }
 
   protected budgetLabel(points: number): string {
     if (this.i18n.language() === 'en') return this.i18n.t('settings.budgetMillion', { count: points / 1_000_000 });

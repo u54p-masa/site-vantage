@@ -64,6 +64,9 @@ import { StatusLine } from './status-line.ts';
 import { MeshCompare } from './mesh/mesh-compare.ts';
 import { MeshService } from '../services/mesh.service.ts';
 import { MeshController } from '../view/mesh/mesh-controller.ts';
+import { BimService } from '../services/bim.service.ts';
+import { BimController } from '../view/bim/bim-controller.ts';
+import { BimLegend } from './bim/bim-legend.ts';
 import { MeshTiledService } from '../services/mesh-tiled.service.ts';
 import { BridgeService } from '../services/bridge.service.ts';
 import { TiledLayer } from '../view/mesh-tiled/tiled-layer.ts';
@@ -212,7 +215,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <div class="stage">
@@ -221,6 +224,7 @@ interface MenuState {
       @if (meshRect(); as r) {
         <div class="mesh-rect" [style.left.px]="r.x" [style.top.px]="r.y" [style.width.px]="r.w" [style.height.px]="r.h"></div>
       }
+      <sv-bim-legend />
       @if (mesh.comparing() !== null) {
         @if (meshController(); as mc) {
           <sv-mesh-compare [controller]="mc" />
@@ -334,6 +338,8 @@ export class Viewport implements OnDestroy {
   protected readonly poi = inject(PoiService);
   readonly #aiLabel = inject(AiLabelService);
   protected readonly mesh = inject(MeshService);
+  readonly #bim = inject(BimService);
+  #bimController: BimController | null = null;
   /** メッシュ化の層とコントローラ(詳細設計 §17.5.4。3D 表示ができる前は null)。 */
   protected readonly meshController = signal<MeshController | null>(null);
   protected readonly tiled = inject(MeshTiledService);
@@ -381,6 +387,19 @@ export class Viewport implements OnDestroy {
 
   constructor() {
     afterNextRender(() => this.#start());
+    // 選択はモデルと部材で 1 つ(詳細設計 §18.5.6): 部材を選んだらモデルの選択を外し、モデルを選んだら部材の選択を外す。
+    effect(() => {
+      const id = this.#bim.selected();
+      untracked(() => {
+        if (id !== null && this.#scene.selectedId() !== null) this.#scene.select(null);
+      });
+    });
+    effect(() => {
+      const id = this.#scene.selectedId();
+      untracked(() => {
+        if (id !== null && this.#bim.selected() !== null) this.#bim.select(null);
+      });
+    });
     effect(() => {
       const c = this.controller();
       const { pointBudget, pointSize } = this.#settings.settings();
@@ -693,6 +712,7 @@ export class Viewport implements OnDestroy {
         meshLayer: () => this.mesh.layerProbe(),
         meshTiledRun: () => this.tiled.probe(),
         meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
+        bimLayer: () => this.#bimController?.probe() ?? null,
         plateRun: () => this.#plates.probe(),
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
@@ -805,7 +825,24 @@ export class Viewport implements OnDestroy {
     this.#modelLayer = layer;
     this.#adapter.attach(layer);
     const settings = (): ReturnType<SettingsService['settings']>['model3d'] => this.#settings.settings().model3d;
+    // 部材の重ね(詳細設計 §18.5.5・§18.5.6)。選択はモデルと部材で 1 つにし、ギズモは Model3dController のものを使う。
+    const bim = this.#bim;
+    const labels = this.#labels;
+    const bc = new BimController({
+      scene: engine.scene,
+      requestRender: () => engine.requestRender(),
+      drawnNodeEntries: () => controller.view.drawnNodeEntries(),
+      setOverlay: (overlay) => labels.setOverlay(overlay),
+      fitSphere: (center, radius) => controller.fitSphere(center, radius),
+      lookFrom: (position, target) => void controller.flyToPlate({ position, target, up: [0, 0, 1] }),
+      select: (id) => bim.select(id),
+      move: (id, params) => void bim.change(id, 'move', params),
+    });
+    this.#bimController = bc;
+    bim.attachReader(controller.view);
+    bim.attachView(bc);
     const m3d = new Model3dController({
+      bim: bc,
       site: controller,
       layer,
       scene: this.#scene,
@@ -1004,6 +1041,9 @@ export class Viewport implements OnDestroy {
     this.#aiLabel.attachView(null);
     this.mesh.attachView(null);
     this.mesh.attachReader(null);
+    this.#bim.attachView(null);
+    this.#bim.attachReader(null);
+    this.#bimController?.dispose();
     this.meshController()?.dispose();
     this.tiled.attachView(null);
     this.tiled.attachReader(null);

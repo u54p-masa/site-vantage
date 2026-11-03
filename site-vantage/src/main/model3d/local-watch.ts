@@ -6,7 +6,13 @@ import type { PowerMonitor } from 'electron';
 import { itemVersionOf, parseCatalog, recordIdOfFileName } from './local-catalog.ts';
 import { isErrno, sha256Hex, type LocalFs } from './local-files.ts';
 import type { LocalPaths } from './local-paths.ts';
-import type { PlacementScope, RecordId, StorageChange } from './storage-provider.ts';
+import { isSiteDocName, type PlacementScope, type RecordId, type SiteDocName, type StorageChange } from './storage-provider.ts';
+
+/** サイトの文書のファイル名 site-<名前>.json から名前(SITE_DOCS のキーでなければ null。詳細設計 §18.2.3)。 */
+const siteDocOfFileName = (name: string): SiteDocName | null => {
+  const m = /^site-(.+)\.json$/.exec(name);
+  return m !== null && isSiteDocName(m[1]) ? m[1] : null;
+};
 
 /** 照合の間隔(機能設計 §13.6.2 のローカルの期限)。 */
 export const WATCH_INTERVAL_MS = 5000;
@@ -218,7 +224,19 @@ export class LocalWatch {
     const prev = sub.snapshot;
     const next = new Map<string, FileSnap>();
     const changed: RecordId[] = [];
+    const docs: SiteDocName[] = [];
     for (const name of names) {
+      // サイトの文書は配置と同じ照合で版を覚え、{area: 'siteDoc'} で分けて知らせる。鍵はファイル名(配置の ID と重ならない)。
+      const doc = siteDocOfFileName(name);
+      if (doc !== null) {
+        const path = join(dir, name);
+        const before = prev?.get(name);
+        const snap = await this.#snapOf(path, before);
+        if (snap === null) continue;
+        next.set(name, snap);
+        if (prev !== null && before?.version !== snap.version && !this.#isOwn(path, snap.version)) docs.push(doc);
+        continue;
+      }
       const id = recordIdOfFileName(name);
       if (id === null) continue;
       const path = join(dir, name);
@@ -230,13 +248,18 @@ export class LocalWatch {
       changed.push(id);
     }
     if (prev !== null) {
-      for (const id of prev.keys()) {
-        if (!next.has(id) && !this.#isOwn(join(dir, `${id}.json`), null)) changed.push(id as RecordId);
+      for (const key of prev.keys()) {
+        if (next.has(key)) continue;
+        const doc = siteDocOfFileName(key);
+        if (doc !== null) {
+          if (!this.#isOwn(join(dir, key), null)) docs.push(doc);
+        } else if (!this.#isOwn(join(dir, `${key}.json`), null)) changed.push(key as RecordId);
       }
     }
     if (sub.stopped) return;
     sub.snapshot = next;
     if (changed.length > 0) sub.listener({ area: 'placements', scope, ids: changed });
+    for (const name of docs) sub.listener({ area: 'siteDoc', scope, name });
   }
 
   async #checkLibrary(sub: Subscription, _dir: string): Promise<void> {

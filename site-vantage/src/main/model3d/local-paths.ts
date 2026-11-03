@@ -5,7 +5,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { normalizeFileName } from '../../shared/model3d-api.ts';
 import { normalizeInstanceUrl } from '../instance-store.ts';
 import type { LocalFs } from './local-files.ts';
-import { InvalidArgumentError, StorageError, type PlacementScope, type RecordId } from './storage-provider.ts';
+import { InvalidArgumentError, StorageError, isSiteDocName, type PlacementScope, type RecordId, type SiteDocName } from './storage-provider.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -34,6 +34,12 @@ export function assertFileName(value: unknown): string {
   const name = normalizeFileName(value);
   if (name === null) throw new InvalidArgumentError();
   return name;
+}
+
+/** サイトの文書の名前: SITE_DOCS のキーだけ(パスに直接入れない。詳細設計 §18.2.3)。 */
+export function assertSiteDocName(value: unknown): SiteDocName {
+  if (!isSiteDocName(value)) throw new InvalidArgumentError();
+  return value;
 }
 
 /** 範囲の URL を正規化する(機能設計 §2.4.1)。正規化できなければ形の誤り。 */
@@ -148,6 +154,17 @@ export class LocalPaths {
   }
   modelFile(scope: PlacementScope, id: string, name: string): string {
     return this.resolve('placements', instanceKey(scope.instanceUrl), 'models', String(assertSiteId(scope.siteId)), assertRecordId(id), assertFileName(name));
+  }
+  // サイトの文書(詳細設計 §18.2.3): records/<サイト ID>/site-<名前>.json と models/<サイト ID>/site-<名前>/<ファイル名>。
+  // 配置の一覧は <UUID>.json の名前だけを読むので、文書は一覧に出ない。
+  siteDocFile(scope: PlacementScope, name: string): string {
+    return this.resolve('placements', instanceKey(scope.instanceUrl), 'records', String(assertSiteId(scope.siteId)), `site-${assertSiteDocName(name)}.json`);
+  }
+  siteDocFilesDir(scope: PlacementScope, name: string): string {
+    return this.resolve('placements', instanceKey(scope.instanceUrl), 'models', String(assertSiteId(scope.siteId)), `site-${assertSiteDocName(name)}`);
+  }
+  siteDocFilePath(scope: PlacementScope, name: string, file: string): string {
+    return this.resolve('placements', instanceKey(scope.instanceUrl), 'models', String(assertSiteId(scope.siteId)), `site-${assertSiteDocName(name)}`, assertFileName(file));
   }
   // ラベル(AI のラベル付け。詳細設計 §15.8.1): labels/<インスタンスの鍵>/records/<サイト ID>/<ID>.json と files/<サイト ID>/<ID>/<名前>。
   labelInstanceDir(instanceUrl: string): string {

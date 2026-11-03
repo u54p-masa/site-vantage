@@ -63,6 +63,7 @@ import {
 } from '../shared/model3d-api.ts';
 import type { AiBackendHooks } from './ai/ai-service.ts';
 import type { MeshBackendHooks } from './mesh/mesh-service.ts';
+import type { BimBackendHooks } from './bim/bim-service.ts';
 import type { TiledBackendHooks } from './mesh-tiled/tiled-service.ts';
 import { type CropBox, findCrop } from '../shared/crop.ts';
 import type { PlateBackendHooks } from './plates/plate-service.ts';
@@ -363,6 +364,8 @@ export interface BackendDeps {
   readonly mesh?: MeshBackendHooks;
   /** タイル化メッシュ(詳細設計 §19.4.1)。サイト・インスタンス・ログインの変化を伝える。 */
   readonly tiled?: TiledBackendHooks;
+  /** 部材の当てはめ(詳細設計 §18.1.5): 開いたサイトを渡し、閉じる・選択の変更・ログイン状態の喪失で実行と書き出しを取り消す。インスタンスの削除では記録を消さない。 */
+  readonly bim?: BimBackendHooks;
   /** プレートの読み取り(詳細設計 §16.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でデータベースのフォルダを消す。 */
   readonly plates?: PlateBackendHooks;
 }
@@ -484,6 +487,7 @@ export class Backend implements IpcHandlers, SiteScopes {
           this.#deps.mesh?.sessionLost();
           this.#deps.tiled?.sessionLost();
           this.#deps.plates?.sessionLost();
+          this.#deps.bim?.sessionLost();
         }
       },
       onConnectivity: () => this.#evaluate(id),
@@ -753,6 +757,7 @@ export class Backend implements IpcHandlers, SiteScopes {
       this.#deps.plates?.siteClosed();
       this.#deps.mesh?.siteClosed();
       this.#deps.tiled?.siteClosed();
+      this.#deps.bim?.siteClosed();
     } else if (this.#session !== null) {
       this.#deps.ai?.siteOpened({ ...site, source: this.#session });
       if (this.#selectedId !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#selectedId, source: this.#session });
@@ -770,6 +775,9 @@ export class Backend implements IpcHandlers, SiteScopes {
         }
       };
       this.#deps.tiled?.siteOpened({ ...site, source: session, crop, readFloors });
+      const selected = this.#selectedId;
+      const siteName = (): string => (selected === null ? undefined : this.#siteRows.get(`${selected}|${siteId}`)?.name) ?? String(siteId);
+      this.#deps.bim?.siteOpened({ ...site, source: session, crop, readFloors, siteName });
     }
   }
 

@@ -66,6 +66,7 @@ export class LabelService {
   readonly #versions = signal<Readonly<Record<string, CloudVersion | null>>>({});
   /** (データセット/ノード)→ 一覧の上のラベルが先の色の層。 */
   #layers = new Map<string, PaintLayer[]>();
+  #overlay: ((dataset: number, name: string, colors: Uint8Array) => Uint8Array | null) | null = null;
 
   readonly loading = signal(false);
   readonly listError = signal<ErrorKind | null>(null);
@@ -184,10 +185,17 @@ export class LabelService {
     return this.#rows().find((r) => r.name === name.trim())?.id ?? null;
   }
 
-  /** CloudView の色の受け手。当たる層が無ければ元の色をそのまま返す。 */
+  /** CloudView の色の受け手。当たる層が無ければ元の色をそのまま返す。ラベルの色の後に重ねの色(部材の残差。詳細設計 §18.5.5)を当てる。 */
   paint(dataset: number, name: string, indices: Uint32Array | null, colors: Uint8Array): Uint8Array {
     const layers = this.#layers.get(`${dataset}/${name}`);
-    return layers === undefined ? colors : paintNode(colors, indices, layers);
+    const labelled = layers === undefined ? colors : paintNode(colors, indices, layers);
+    return this.#overlay?.(dataset, name, labelled) ?? labelled;
+  }
+
+  /** ラベルの色の後に重ねる色(null で外す)。受け手は重ねない点の色を変えない写しか null(重ねなし)を返す。載っているノードを塗り直す。 */
+  setOverlay(overlay: ((dataset: number, name: string, colors: Uint8Array) => Uint8Array | null) | null): void {
+    this.#overlay = overlay;
+    this.#view?.repaint();
   }
 
   /** 色の層を作り直して、載っているノードを塗り直す。 */

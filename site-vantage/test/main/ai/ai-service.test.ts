@@ -2,7 +2,7 @@
 // 本物の InferenceProcess に偽の spawn と偽の inference-client を渡した LocalProvider にする(子プロセスと HTTP を起こさない)。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDLE_REST_MS, LABEL_LEASE_MS, QUIT_WAIT_MS, WORKER_GRACE_MS } from '../../../src/main/ai/ai-service.ts';
-import { RunLock } from '../../../src/main/ai/run-lock.ts';
+import { RunLock, busyOwner } from '../../../src/main/ai/run-lock.ts';
 import type { ClientResult, SegmentValue } from '../../../src/main/ai/inference-client.ts';
 import { LocalProvider, PROBE_LIMIT_MS, runProbeCommand } from '../../../src/main/ai/provider/local-provider.ts';
 import type { RecordRead } from '../../../src/main/ai/inference-record.ts';
@@ -113,7 +113,7 @@ describe('UT-1691 調べは 60 秒で打ち切り、最後の JSON の行を読�
 });
 
 describe('UT-1692 AiStatus は変わったときだけ ai:changed で送り、ポート・pid・鍵・パスを持たない', () => {
-  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices', 'running', 'plates', 'mesh'];
+  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices', 'running', 'plates', 'mesh', 'bim'];
 
   it('状態が変わるたびに 1 回で、同じ値の再計算では送らない', async () => {
     const provider = new FakeProvider();
@@ -600,5 +600,53 @@ describe('UT-1928 AiStatus の plates は文の指示と OCR の部品の有無�
     const e = await statusOf({ state: 'missing' }, null);
     expect(e.judgement).toBe('notInstalled');
     expect(e.plates).toEqual({ usable: false, reasons: ['notInstalled', 'ocrNotInstalled'], ocr: { installed: false, version: null } });
+  });
+});
+
+describe('UT-2250 錠の持ち主に bim があり、AiStatus に bim の可否と理由、実行中の running に bim が入る', () => {
+  const bimCaps = () => fakeCapabilities({ requestKinds: ['segment', 'translate', 'meshBuild', 'bimFit', 'ifcExport', 'glbExport'] });
+
+  it('UT-2250 a〜c bim と他の持ち主は互いに錠を取れず、busyOwner が持ち主を返す', () => {
+    const lock = new RunLock();
+    const bim = lock.acquire('bim');
+    expect(bim).not.toBeNull();
+    expect(lock.acquire('label')).toBeNull();
+    expect(busyOwner(lock)).toEqual({ owner: 'bim' });
+    bim!.release();
+    for (const owner of ['label', 'mesh', 'meshTiled', 'plate'] as const) {
+      const held = lock.acquire(owner)!;
+      expect(lock.acquire('bim'), owner).toBeNull();
+      expect(busyOwner(lock)).toEqual({ owner });
+      held.release();
+    }
+  });
+
+  it('UT-2250 d 古い bim の lease の 2 回目の release は何もしない', () => {
+    const lock = new RunLock();
+    const bim = lock.acquire('bim')!;
+    bim.release();
+    const other = lock.acquire('plate')!;
+    bim.release();
+    expect(lock.owner()).toBe('plate');
+    expect(bim.held).toBe(false);
+    expect(other.held).toBe(true);
+  });
+
+  it('UT-2250 e 推論の部品が notInstalled と可の 2 つで AiStatus の bim を読む。f bim の実行中は running が bim', async () => {
+    const admin = new FakeAdmin();
+    const lock = new RunLock();
+    const { service } = makeService({ admin, provider: new FakeProvider({ caps: bimCaps() }), deps: { lock } });
+    service.start();
+    await flushAll();
+    const usable = service.aiStatus();
+    if (!usable.ok) throw new Error('ok のはず');
+    expect(usable.value.bim).toEqual({ usable: true, reasons: [] });
+    admin.set({ installed: false });
+    const none = service.aiStatus();
+    expect(none.ok && none.value.bim).toEqual({ usable: false, reasons: ['notInstalled'] });
+    const lease = lock.acquire('bim');
+    const running = service.aiStatus();
+    expect(running.ok && running.value.running).toBe('bim');
+    lease?.release();
   });
 });

@@ -12,7 +12,7 @@ cases:
     target: "src/main/bim/bim-merge.ts の mergeRun"
     design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3、detailed-design.md §20.1.5"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
-    implemented: false
+    implemented: true
     input: "記録に、範囲の中の candidate 2・approved 1・edited 1・rejected 1 と、範囲の外の candidate 1、範囲の中の candidate のオブジェクト 1 を置き、新しい部材 0 件で当てる"
     expected: "残るのは範囲の中の approved・edited・rejected と範囲の外の candidate とオブジェクトの 5 件で、中身が元のまま。replaced が 2、added が 0"
 
@@ -25,7 +25,7 @@ cases:
     target: "src/main/bim/bim-merge.ts の mergeRun"
     design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
-    implemented: false
+    implemented: true
     input: "記録の approved の壁・edited の柱・rejected の配管・candidate の床と、それぞれに同じ部材にあたる新しい部材 4 つ、互いに同じ部材にあたる新しい壁 2 つ、approved のオブジェクトと外接箱の重なる新しい柱 1 つを当てる"
     expected: "壁・柱・配管にあたる 3 つは作らず skipped 3。床は新しい候補として足す(元の候補は除く)。互いに同じの壁 2 つは 2 つとも足す。オブジェクトと重なる柱は足す(オブジェクトを同じ部材の判定に入れない)"
 
@@ -38,7 +38,7 @@ cases:
     target: "src/main/bim/bim-merge.ts の mergeRun"
     design_ref: "detailed-design.md §18.4.2、detailed-design.md §18.2.1"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
-    implemented: false
+    implemented: true
     input: "nextSeq が wall 5・pipe 1・object 4 の記録に、壁 2・配管 1・床 1(nextSeq に floor の無い記録)を当てる。newId は決めた UUID を順に返す偽物"
     expected: "壁の seq が 5・6、配管 1、床 1。nextSeq が wall 7・pipe 2・floor 2・object 4 のまま。どれも state candidate、fitted が params と等しい別のオブジェクト、runId が実行の ID、changedBy fit、changedAt が now、id が newId の順"
 
@@ -51,7 +51,7 @@ cases:
     target: "src/main/bim/bim-merge.ts の mergeRun"
     design_ref: "detailed-design.md §18.4.2、detailed-design.md §18.2.3"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
-    implemented: false
+    implemented: true
     input: "runs が 99 件と 100 件の記録に当てる。入力の記録を structuredClone で控えて比べる"
     expected: "99 件は 100 件に、100 件は最も古い 1 件を捨てて 100 件になり、先頭が今回の実行で kind fit と counts を持つ。入力の記録が控えと等しい"
 
@@ -64,8 +64,8 @@ cases:
     target: "src/main/bim/bim-repository.ts の読み"
     design_ref: "detailed-design.md §18.4.3、detailed-design.md §18.3.1"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
-    implemented: false
-    input: "保存先が a. notFound b. 正しい記録 c. JSON でないバイト列 d. version 2 の記録 を返し、bim:load を呼ぶ"
+    implemented: true
+    input: "保存先が a. notFound b. 正しい記録 c. JSON でないバイト列 d. version 2 の記録 を返し、read で読んで loadedOf で bim:load の値にする"
     expected: "a は {state: 'empty'}、b は {state: 'ok', version, writable, members, runs}、c は unreadable の corrupt、d は unreadable の newerFormat。c・d に版を添える"
 
   - id: UT-2265
@@ -77,7 +77,7 @@ cases:
     target: "src/main/bim/bim-repository.ts の書き"
     design_ref: "detailed-design.md §18.2.3、detailed-design.md §18.3.2"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
-    implemented: false
+    implemented: true
     input: "外部のキーに全角の文字を入れて長さを調整し、UTF-8 が a. 16,777,216 バイト b. 16,777,217 バイト になる記録を書く。c. 部材 10,001 件になる commit"
     expected: "a は書く。b・c は putSiteDoc を呼ばず tooLarge。b は JavaScript の文字列の長さでは 16 MiB 未満であることも確かめる"
 
@@ -90,7 +90,7 @@ cases:
     target: "src/main/bim/bim-repository.ts の update"
     design_ref: "detailed-design.md §18.4.3、functional-design.md §17.10.2"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
-    implemented: false
+    implemented: true
     input: "putSiteDoc が先頭から n 回 conflict を返す差し込みで、bim:update と bim:delete を n = 1・2、bim:commit を n = 3・4 で行う"
     expected: "update・delete の n = 1 と commit の n = 3 は書けて、get が n + 1 回。update・delete の n = 2 と commit の n = 4 は conflict で、記録が元のまま。update・delete の putSiteDoc の操作 ID は毎回 null"
 
@@ -103,7 +103,7 @@ cases:
     target: "src/main/bim/bim-repository.ts の update"
     design_ref: "detailed-design.md §18.4.3、detailed-design.md §18.10"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
-    implemented: false
+    implemented: true
     input: "部材 A・B・C の記録を読んだ後、差し込みで他の書き手が a. C だけを変える b. A を変える c. A を消す。その後に A・B の approve をまとめて送る"
     expected: "a は読み直して A・B を当てて書く(C は他の書き手の値のまま)。b・c は conflict で何も書かない"
 
@@ -116,9 +116,9 @@ cases:
     target: "src/main/bim/bim-repository.ts の bim:delete"
     design_ref: "detailed-design.md §18.4.3、functional-design.md §17.10.4、detailed-design.md §18.2.3"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
-    implemented: false
-    input: "all: true を a. 部材 5(オブジェクト 1 を含む)・runs 3 の記録 b. corrupt の記録(removeSiteDoc が {filesLeft: true} を返す) c. newerFormat の記録 に送る。d. ids で 2 件を消す"
-    expected: "a は members 空・nextSeq が全種類 1(object を含む)・runs 3 のまま、操作 ID null の putSiteDoc で書き、{version}。b は removeSiteDoc を範囲・bim・読んだ版で呼び、filesLeft にかかわらず version null。c は readOnly で変えない。d は 2 件だけ消して nextSeq を変えない"
+    implemented: true
+    input: "all: true を a. 5 種類の部材 5・runs 3 の記録 b. corrupt の記録(removeSiteDoc が {filesLeft: true} を返す) c. newerFormat の記録 に送る。d. ids で 2 件を消す"
+    expected: "a は members 空・nextSeq が全種類 1・runs 3 のまま、操作 ID null の putSiteDoc で書き、{version}。b は removeSiteDoc を範囲・bim・読んだ版で呼び、filesLeft にかかわらず version null。c は readOnly で変えない。d は 2 件だけ消して nextSeq を変えない"
 
   - id: UT-2269
     type: blackbox
@@ -129,7 +129,7 @@ cases:
     target: "src/main/bim/bim-repository.ts"
     design_ref: "detailed-design.md §18.4.3、detailed-design.md §18.3.2"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
-    implemented: false
+    implemented: true
     input: "putSiteDoc に保存先の種別の失敗(書けない・空きが無い)を 1 回差し込み、bim:update と bim:commit を行う"
     expected: "どちらも差し込んだ種別のまま失敗し、putSiteDoc は 1 回だけ呼ばれる"
 
@@ -142,7 +142,7 @@ cases:
     target: "src/main/bim/bim-export.ts"
     design_ref: "detailed-design.md §18.4.4、functional-design.md §17.9.7"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "a. 錠を ai が持つ b. 記録に candidate と rejected だけ c. ダイアログを取りやめる d. approved 1・edited 1・candidate 1 で書き出す。サイト名 東棟、時刻 2026-11-03 09:05 で ifc と glb"
     expected: "a は busy でダイアログを出さない。b は nothingToExport でダイアログを出さない。c は aborted で錠を取らない。d はダイアログの既定の名前が 東棟_20261103-0905.ifc と .glb、投入の members が 2 件、終わりに錠が空き {count: 2}"
 
@@ -155,7 +155,7 @@ cases:
     target: "src/main/bim/bim-export.ts の階"
     design_ref: "detailed-design.md §18.4.4、functional-design.md §17.7.1"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "a. 建物 A の 1F(0)・2F(3.5)と建物の無い B1(−3.0)の site model b. 階の無いサイトで、出す部材の下端が 0.2・−0.1・1.0"
     expected: "a は storeys が 3 つで {key, building, name, elevation} が site model の値。B1 の building は空。b は 1 つで name 階 1・elevation −0.1"
 
@@ -168,7 +168,7 @@ cases:
     target: "src/main/bim/bim-export.ts の storeyOf"
     design_ref: "detailed-design.md §18.4.4、functional-design.md §17.7.1"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "階の床 0・3.5 で、a. 下端 3.45 と 3.4499 の壁 b. 高さ 3.45 の床 c. 下端 3.5 の柱 d. 最も低い z が 3.46 の配管 e. 下端 −1.0 の柱"
     expected: "a の 3.45・b・c・d は床 3.5 の階、a の 3.4499 は床 0 の階、e は床 0 の階"
 
@@ -181,7 +181,7 @@ cases:
     target: "src/main/bim/bim-export.ts の書き込み"
     design_ref: "detailed-design.md §18.4.4、functional-design.md §17.11.1"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "書き出し先に既存の out.ifc(中身 old)がある mkdtemp で a. 成功 b. 書き込みの途中で失敗を差し込む c. 推論の口の途中で取り消す d. rename に EBUSY を差し込む"
     expected: "a は out.ifc が新しいバイト列で、.out.ifc.<UUID>.tmp の形の名前が残らず、fsync が rename の前。b・c・d は out.ifc が old のままで一時のファイルが無く、d は writeFailed。どれも錠が空く"
 
@@ -194,7 +194,7 @@ cases:
     target: "src/main/bim/bim-export.ts"
     design_ref: "detailed-design.md §18.4.4、detailed-design.md §18.3.2"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "偽の口の ifcExport の結果を a. schemaInvalid と invalid 2 件 b. 応答の上限を超える(偽の口が tooLarge の失敗を返す)"
     expected: "a は書き出し先にファイルを作らず、理由 schemaInvalid と 2 件の部材の ID。b は tooLarge。どちらも錠が空く"
 
@@ -207,7 +207,7 @@ cases:
     target: "src/main/bim/bim-export.ts の payload"
     design_ref: "detailed-design.md §18.3.3、detailed-design.md §18.4.4"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "approved の壁 3(開口 2)・edited の配管 1(区間 2)を、kindNames 壁・床・天井・柱・配管・オブジェクト で書き出す。glb も同じ部材で"
     expected: "ifc の members が 2 件で各 storeyKey を持ち、names が kindNames の名前と seq から作った表示名。guids が プロジェクト・サイト・建物・階・2 部材・開口 2・埋め 2・区間 2 の鍵を全部持つ。glb の payload は {members, colors} で colors が 5 種類。どちらにもインスタンスの鍵とサイト ID が無い"
 
@@ -220,7 +220,7 @@ cases:
     target: "src/main/bim/bim-export.ts の GlobalId の UUID"
     design_ref: "detailed-design.md §18.2.5、functional-design.md §17.7.2"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "インスタンスの鍵 32 桁・サイト ID を決め、建物 A・階 1F(床 3.4996)と、建物の無い階 B1(床 −3.0)、開口 ID 1 つ・区間 0 と 1 の配管で guids を作る"
     expected: "サイトの名前空間が SV_IFC_NAMESPACE と <鍵>/<サイト ID> の UUIDv5。project・site・building:A・building:(建物名が空)・storey:A U+0000 1F U+0000 3500・storey: U+0000 B1 U+0000 -3000(区切りの空白は無し)、opening:<ID>・fill:<ID>・segment:0・segment:1 の UUID が試験の中の値と全部一致する"
 
@@ -233,7 +233,7 @@ cases:
     target: "src/main/bim/bim-export.ts の GlobalId の UUID"
     design_ref: "detailed-design.md §18.2.5、detailed-design.md §18.13"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "床 0 の階 1F が 1 つのサイトで a. 同じ記録を 2 回書き出す b. 階の名前を 1F から 1階 に変える c. 床の高さを 0.0004 と 0.0006 にする d. 部材の params を変える"
     expected: "a は guids が全部同じ。b と c の 0.0006 は階の UUID だけが変わる(c の 0.0004 は mm に丸めて同じ)。d は何も変わらない。壁・床・天井・柱の UUID は部材の ID そのもの"
 
@@ -246,7 +246,7 @@ cases:
     target: "src/main/bim/bim-merge.ts"
     design_ref: "detailed-design.md §18.4.2"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
-    implemented: false
+    implemented: true
     input: "a. 空の記録(版 null)と部材 0 b. 空の記録と部材 3 c. range が floor の実行 d. range が crop の実行"
     expected: "a は部材 0・runs 1。b は seq が 1 から。c・d はどちらも範囲の箱で範囲の中を判定する"
 
@@ -259,7 +259,7 @@ cases:
     target: "src/main/bim/bim-repository.ts"
     design_ref: "detailed-design.md §18.4.3"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
-    implemented: false
+    implemented: true
     input: "conflict の後の読み直しで a. getSiteDoc が保存先の種別の失敗 b. 他の書き手が壊した記録(corrupt) c. 他の書き手が消した(notFound)を返す"
     expected: "a は保存先の種別で失敗。b は corrupt で書かない。c の update は部材が無いので conflict、commit は空の記録へ当てて absent の条件で書く"
 
@@ -272,6 +272,6 @@ cases:
     target: "src/main/bim/bim-export.ts"
     design_ref: "detailed-design.md §18.4.4"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
-    implemented: false
+    implemented: true
     input: "記録の読みの失敗・ダイアログの例外・錠を取る前の取り消し・投入の失敗(inferenceDown)・fsync の失敗のそれぞれ"
     expected: "どれも錠を持たずに終わり、書き出し先のフォルダに .tmp で終わるファイルが無い。失敗の種別がそれぞれの段のもの"

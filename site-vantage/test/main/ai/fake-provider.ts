@@ -90,6 +90,15 @@ export const failureResult = (failure: FailureKind, reason?: JobFailureReason, r
   ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
 });
 
+/** IFC の書き出しの結果(詳細設計 §18.3.3)。schemaInvalid は bytes が null。 */
+export const ifcExportResult = (opts: { readonly status?: 'ok' | 'schemaInvalid'; readonly bytes?: Uint8Array; readonly invalid?: readonly string[]; readonly counts?: Readonly<Record<string, number>> } = {}): JobResult => {
+  const status = opts.status ?? 'ok';
+  return { ok: true, kind: 'ifcExport', value: { status, bytes: status === 'ok' ? (opts.bytes ?? new TextEncoder().encode('ISO-10303-21;')) : null, invalid: opts.invalid ?? [], counts: opts.counts ?? {} } };
+};
+
+/** GLB の書き出しの結果。 */
+export const glbExportResult = (count: number, bytes: Uint8Array = new Uint8Array([0x67, 0x6c, 0x54, 0x46])): JobResult => ({ ok: true, kind: 'glbExport', value: { bytes, count } });
+
 /**
  * ジョブの筋書き。結果を返すと投入の後(次の microtask)に running を経てその結果で終わる。
  * 'hold' はジョブを running のまま止め、試験が complete で終わらせる。
@@ -97,7 +106,10 @@ export const failureResult = (failure: FailureKind, reason?: JobFailureReason, r
 export type JobScript = (request: JobRequest, index: number) => JobResult | 'hold';
 
 interface FakeJob {
-  readonly request: JobRequest;
+  /** submit の要求(入力を分けて送るジョブは null)。 */
+  readonly request: JobRequest | null;
+  /** 入力を分けて送るジョブの段の進み(stage で知らせる)。 */
+  progress?: { readonly stage: string; readonly ratio: number };
   state: JobState;
   done: number;
   readonly total: number;
@@ -142,6 +154,15 @@ export class FakeProvider implements InferenceProvider {
     this.end(jobId, job, result);
   }
 
+  /** 段の進みを知らせる(running のまま。bimFit・meshBuild の段の名前と段の中の進み)。 */
+  stage(jobId: string, stage: string, ratio: number): void {
+    const job = this.jobs.get(jobId);
+    if (job === undefined || job.result !== null) return;
+    job.state = 'running';
+    job.progress = { stage, ratio };
+    this.emit(jobId, job);
+  }
+
   /** 進みだけを知らせる(running のまま)。 */
   progress(jobId: string, done: number): void {
     const job = this.jobs.get(jobId);
@@ -184,7 +205,7 @@ export class FakeProvider implements InferenceProvider {
       if (job.result !== null) return;
       job.state = 'running';
       const lane = laneOf(request);
-      const running = [...this.jobs.values()].filter((j) => j.state === 'running' && laneOf(j.request) === lane).length;
+      const running = [...this.jobs.values()].filter((j) => j.state === 'running' && (j.request === null ? 'cpu' : laneOf(j.request)) === lane).length;
       this.maxRunning[lane] = Math.max(this.maxRunning[lane], running);
       this.emit(jobId, job);
       const r = this.script(request, index);
@@ -221,7 +242,8 @@ export class FakeProvider implements InferenceProvider {
     this.rested.push(reason);
   }
 
-  // ---- 入力を分けて送る(meshBuild。詳細設計 §17.3.3)。記録だけを持ち、結果の塊は試験が resultParts に置く ----
+  // ---- 入力を分けて送る(meshBuild・bimFit。詳細設計 §17.3.3・§18.3.3)。記録を持ち、閉じたらジョブを queued で控える。
+  // 試験が stage で進みを、complete で結果({kind: 'bimFit', value: {parts, totalBytes, sha256}})を知らせ、結果の塊は resultParts に置く ----
 
   /** 開いた入力(同じ requestId の 2 回目は数えない)。 */
   readonly inputs: { readonly request: InputOpenRequest; readonly parts: { readonly seq: number; readonly bytes: Uint8Array }[]; close: InputClose | null }[] = [];
@@ -243,6 +265,10 @@ export class FakeProvider implements InferenceProvider {
     const input = this.inputs.find((i) => i.request.requestId === jobId);
     if (input === undefined) throw new InputError('cancelled');
     input.close = close;
+    if (this.jobs.has(jobId)) return;
+    const job: FakeJob = { request: null, state: 'queued', done: 0, total: 1, result: null };
+    this.jobs.set(jobId, job);
+    this.emit(jobId, job);
   }
 
   async resultPart(jobId: string, seq: number): Promise<Uint8Array> {
@@ -261,7 +287,7 @@ export class FakeProvider implements InferenceProvider {
   }
 
   private emit(jobId: string, job: FakeJob): void {
-    const e: JobEvent = { jobId, state: job.state, done: job.done, total: job.total };
+    const e: JobEvent = { jobId, state: job.state, done: job.done, total: job.total, ...(job.progress === undefined || job.result !== null ? {} : { stage: job.progress.stage, ratio: job.progress.ratio }) };
     for (const l of [...this.jobListeners]) l(e);
   }
 }

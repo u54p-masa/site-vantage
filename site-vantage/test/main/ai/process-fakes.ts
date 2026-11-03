@@ -78,7 +78,7 @@ export interface ClientScript {
 
 export const healthValue = (state: HealthValue['state']): HealthValue => ({ state, tier: 2, precision: 'bf16', form: 'native', models: [], gpuMemoryUsedMiB: 0 });
 export const ok = <T>(value: T): ClientResult<T> => ({ ok: true, value });
-export const clientFail = (kind: 'timeout' | 'network' | 'response' | 'loading' | 'cancelled' | 'gpuMemory' | 'modelFailed' | 'badRequest' | 'busy' | 'memory' | 'disk' | 'ocrStart'): ClientResult<never> => ({
+export const clientFail = (kind: 'timeout' | 'network' | 'response' | 'loading' | 'cancelled' | 'gpuMemory' | 'modelFailed' | 'badRequest' | 'busy' | 'memory' | 'disk' | 'ocrStart' | 'tooLarge'): ClientResult<never> => ({
   ok: false,
   error: { kind, fatal: kind === 'response' || kind === 'badRequest' || kind === 'busy' },
 });
@@ -94,7 +94,7 @@ export interface Harness {
   readonly client: InferenceClient;
   /** 次の子の pid と、準備の行で名乗る pid とポート。 */
   ready: { port: number; pid: number; auto: boolean; line?: (port: number, pid: number) => string };
-  script: ClientScript & Partial<Pick<InferenceClient, 'segment' | 'translate' | 'plateDetect' | 'readText' | 'cancel' | 'shutdown' | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'panoDepth' | 'meshCompare'>>;
+  script: ClientScript & Partial<Pick<InferenceClient, 'segment' | 'translate' | 'plateDetect' | 'readText' | 'cancel' | 'shutdown' | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'panoDepth' | 'meshCompare' | 'bimExport'>>;
   runResult: (command: string, args: readonly string[]) => RunResult | Promise<RunResult>;
   listenDirect: (port: number, pid: number) => Promise<boolean>;
   listenWindows: InferenceProcessDeps['listenWindows'];
@@ -203,6 +203,10 @@ export function makeHarness(root: string, over: Partial<Pick<InferenceProcessDep
     meshCompare: async (conn, req, o) => {
       calls.push({ op: 'meshCompare', conn, arg: req });
       return h.script.meshCompare ? h.script.meshCompare(conn, req, o) : ok({ requestId: req.requestId, faces: [], model: 'qwen', tier: 2 });
+    },
+    bimExport: async (conn, body, o) => {
+      calls.push({ op: 'bimExport', conn, arg: body });
+      return h.script.bimExport ? h.script.bimExport(conn, body, o) : ok({ kind: 'glbExport', bytes: new Uint8Array(4), count: 0 });
     },
   };
   const run: RunCommand = async (command, args, options) => {

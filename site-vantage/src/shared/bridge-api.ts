@@ -5,6 +5,7 @@ import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './d
 import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
+import { type BimBridge, type BimSettings, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
 import { type MeshBridge, type MeshConditions, DEFAULT_MESH_CONDITIONS, parseMeshPatch } from './mesh-api.ts';
 import { type MeshTiledBridge, type MeshTiledConditions, DEFAULT_TILED_CONDITIONS, parseTiledPatch } from './mesh-tiled-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
@@ -107,6 +108,8 @@ export interface AppSettings {
   readonly meshTiled: MeshTiledConditions;
   /** プレートの読み取りの条件と最後に選んだグループ(詳細設計 §16.9.3)。 */
   readonly plates: PlateSettings;
+  /** 部材の当てはめの既定の厚み(詳細設計 §18.2.4)。 */
+  readonly bim: BimSettings;
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -141,6 +144,8 @@ export interface SettingsPatch {
   readonly meshTiled?: Partial<MeshTiledConditions>;
   /** 5 つの部分ごとに受ける(詳細設計 §16.9.3)。 */
   readonly plates?: Partial<PlateSettings>;
+  /** 項目ごとに受ける(詳細設計 §18.2.4)。 */
+  readonly bim?: Partial<BimSettings>;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -185,6 +190,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mesh: DEFAULT_MESH_CONDITIONS,
   meshTiled: DEFAULT_TILED_CONDITIONS,
   plates: DEFAULT_PLATE_SETTINGS,
+  bim: DEFAULT_BIM_SETTINGS,
 };
 
 /** settings:get の値。 */
@@ -577,7 +583,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
@@ -680,7 +686,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -760,6 +766,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const plates = parsePlateSettingsPatch(v['plates']);
     if (plates === null) return null;
     out.plates = plates;
+  }
+  if (v['bim'] !== undefined) {
+    const bim = parseBimSettingsPatch(v['bim']);
+    if (bim === null) return null;
+    out.bim = bim;
   }
   return out;
 }

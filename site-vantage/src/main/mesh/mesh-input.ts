@@ -8,7 +8,7 @@ import type { Vec3 } from '../../shared/node-box.ts';
 import type { MeshBoxL } from '../../shared/mesh-box.ts';
 import { TILED_LIMITS } from '../../shared/mesh-tiled-api.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
-import type { InferenceProvider } from '../ai/provider/inference-provider.ts';
+import type { BimFitHeader, InferenceProvider } from '../ai/provider/inference-provider.ts';
 import { GRID_SIZE, readGridLayout } from './mesh-pano.ts';
 
 /** 入力・結果の塊(§17.9)。 */
@@ -98,6 +98,9 @@ export interface MeshInput {
   readonly segments: readonly InputSegment[];
   readonly totalBytes: number;
 }
+
+/** sendMeshInput が送る入力(メッシュ化の MeshInput か、部材の当てはめの bimFit の見出しと区間。詳細設計 §18.4.1)。 */
+export type InputPayload = MeshInput | { readonly header: BimFitHeader; readonly segments: readonly InputSegment[]; readonly totalBytes: number };
 
 const pad4 = (n: number): number => (n + 3) & ~3;
 
@@ -214,16 +217,22 @@ export type MeshInputProvider = Pick<InferenceProvider, 'openInput' | 'sendInput
 export async function sendMeshInput(
   provider: MeshInputProvider,
   requestId: string,
-  input: MeshInput,
+  input: InputPayload,
   signal: AbortSignal,
   partBytes = INPUT_PART_BYTES,
   /** 開けたときの jobId(閉じた直後の進みの知らせを呼び手が落とさないため)。 */
   onOpen?: (jobId: string) => void,
+  /** 開く種類(既定 meshBuild。部材の当てはめは bimFit。詳細設計 §18.1.5)。見出しの形は種類に合わせて呼び手が渡す。 */
+  kind: 'meshBuild' | 'bimFit' = 'meshBuild',
 ): Promise<Result<{ readonly jobId: string }>> {
   if (signal.aborted) return err('aborted');
   let jobId: string;
   try {
-    ({ jobId } = await provider.openInput({ requestId, kind: 'meshBuild', header: input.header, totalBytes: input.totalBytes }));
+    const open =
+      kind === 'bimFit'
+        ? { requestId, kind, header: input.header as BimFitHeader, totalBytes: input.totalBytes }
+        : { requestId, kind, header: input.header as MeshHeader, totalBytes: input.totalBytes };
+    ({ jobId } = await provider.openInput(open));
   } catch {
     return err('mesh', { reason: 'inferenceDown' });
   }

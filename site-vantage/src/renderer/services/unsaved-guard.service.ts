@@ -4,6 +4,7 @@
 import { computed, signal } from '@angular/core';
 import type { Model3dBridge } from '../../shared/model3d-api.ts';
 import { countDrafts, draftKey, EMPTY_DRAFTS, putDrafts, takeDrafts, type DraftEntry, type DraftSet, type DraftTable } from '../view/model3d/drafts.ts';
+import type { BimService } from './bim.service.ts';
 import type { InstanceConfirmReason, InstanceService } from './instance.service.ts';
 import type { MeshService } from './mesh.service.ts';
 import type { Model3dBusyService } from './model3d-busy.service.ts';
@@ -29,6 +30,8 @@ export interface UnsavedGuardDeps {
   readonly bridge: Pick<Model3dBridge, 'appClose' | 'onAppCloseRequested'>;
   /** 保存していないメッシュ化の結果(機能設計 §16.10.1)。ログアウトでは数えずに捨てる。省けば数えない。 */
   readonly mesh?: Pick<MeshService, 'unsavedCount' | 'discardUnsaved'>;
+  /** 部材の当てはめの保存に失敗した変更(詳細設計 §18.5.1)。省けば数えない。 */
+  readonly bim?: Pick<BimService, 'unsavedCount' | 'discardUnsaved'>;
 }
 
 export class UnsavedGuardService {
@@ -63,7 +66,8 @@ export class UnsavedGuardService {
   async confirm(reason: ConfirmReason): Promise<boolean> {
     // ログアウトではメッシュ化の結果を確かめずに捨てる(機能設計 §16.10.1)。
     const mesh = reason === 'logout' ? 0 : (this.#deps.mesh?.unsavedCount() ?? 0);
-    const count = this.totalCount() + mesh;
+    const bim = this.#deps.bim?.unsavedCount() ?? 0;
+    const count = this.totalCount() + mesh + bim;
     const busy = this.#deps.busy.card() !== null;
     if (count === 0 && !busy) {
       if (reason === 'logout') await this.#deps.mesh?.discardUnsaved();
@@ -84,6 +88,7 @@ export class UnsavedGuardService {
     }
     this.#deps.scene.discardAll();
     await this.#deps.mesh?.discardUnsaved();
+    await this.#deps.bim?.discardUnsaved();
     return true;
   }
 

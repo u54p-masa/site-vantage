@@ -2,7 +2,7 @@
 
 開く・塊・閉じる・結果の塊の受け渡し・寿命・作業の置き場を持ち、要求の種類の中身は知らない(見出しの検証と
 子の起動は種類ごとの関数を呼ぶ)。種類は `meshBuild`(子の `--mode build`)と `meshLod`(`--mode lod`)で、
-どちらも `cpu` の通り道の席を 1 つずつ取る。口(`/v1/mesh-*`・`/v1/mesh-lod-*`)が種類を固定し、合わない
+部材の当てはめ `bimFit`(`--mode bim-fit`。詳細設計 §18.7.2)も同じ規則で、どれも `cpu` の通り道の席を 1 つずつ取る。口(`/v1/mesh-*`・`/v1/mesh-lod-*`)が種類を固定し、合わない
 ジョブの塊・閉じる・結果は 400。置き場は作業の置き場の `jobs/<requestId>/` に `header.json`・`input.bin`・
 `result.svf`。`requestId` は正の安全な整数だけを受ける。閉じたジョブは `cpu` の通り道(`lanes.py`)の席を
 取って子を起動し、取れなければ `queued` で待つ(`gpu` の通り道とは独立で、モデルの読み込み中でも受ける)。
@@ -23,6 +23,7 @@ from typing import Any, Callable
 from .lanes import Lanes
 import numpy as np
 
+from .bim.schema import FitHeader, parse_fit_header
 from .mesh.child import ChildReport, Mode, run_child
 from .mesh.schema import LodHeader, MeshHeader, SchemaError, check_lod_faces, parse_header, parse_lod_header
 from .progress import ProgressTable, Row
@@ -32,9 +33,9 @@ DISK_RESERVE = 2 * 1024**3
 IDLE_SEC = 60.0  # 塊の間
 RETURNED_SEC = 60.0  # 結果を全部返してから
 DONE_SEC = 600.0  # 済んでから(受け取られなければ)
-PARSERS: dict[str, Callable[[Any], MeshHeader | LodHeader]] = {"meshBuild": parse_header,
-                                                                 "meshLod": parse_lod_header}
-MODES: dict[str, Mode] = {"meshBuild": "build", "meshLod": "lod"}
+PARSERS: dict[str, Callable[[Any], MeshHeader | LodHeader | FitHeader]] = {
+    "meshBuild": parse_header, "meshLod": parse_lod_header, "bimFit": parse_fit_header}
+MODES: dict[str, Mode] = {"meshBuild": "build", "meshLod": "lod", "bimFit": "bim-fit"}
 KINDS = tuple(PARSERS)
 
 
@@ -55,7 +56,7 @@ class Job:
     request_id: int
     kind: str
     header_json: str
-    header: MeshHeader | LodHeader
+    header: MeshHeader | LodHeader | FitHeader
     total_bytes: int
     directory: Path
     row: Row

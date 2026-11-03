@@ -25,6 +25,7 @@ import { FACE_COUNT, FACE_SIZE } from '../../shared/pano-geometry.ts';
 import type { PlateAvailability } from '../../shared/plate-api.ts';
 import { ERROR_KINDS, type ErrorKind, type Result, type ResultReason, err, ok } from '../../shared/result.ts';
 import { judgeMesh } from '../mesh/mesh-judge.ts';
+import { judgeBim } from '../bim/bim-judge.ts';
 import type { CloudVersionSource, CloudVersions } from './cloud-version.ts';
 import type { LabelRepository, LabelScope } from './label-repository.ts';
 import type { PanoMergeFace, PanoRequest, PanoResponse } from './pano-protocol.ts';
@@ -273,6 +274,7 @@ export class AiService implements AiBackendHooks {
       running: this.#lock.owner(),
       plates: plateAvailability(caps, usable, reasons),
       mesh: judgeMesh({ caps, installed: admin?.installed ?? true, variant: admin?.variant ?? caps?.variant ?? 'gpu' }),
+      bim: judgeBim({ caps, installed: admin?.installed ?? true }),
     };
   }
 

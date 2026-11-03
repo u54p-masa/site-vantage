@@ -11,6 +11,7 @@ import type { SiteModel3d, SiteViewController } from '../site-view-controller.ts
 import { type GizmoAxis, type GizmoMode, TransformGizmo } from './gizmo.ts';
 import { type ArbiterCommand, type ArbiterContext, type ArbiterEvent, type ArbiterState, IDLE, step } from './input-arbiter.ts';
 import { meshPickable, pickMesh } from './mesh-pick.ts';
+import type { BimSelectionPort } from '../bim/bim-controller.ts';
 import { transformFromObject } from './model-transform.ts';
 import type { Model3dLayer, SelectionBoxStyle } from './model3d-layer.ts';
 import { resolveLoadCorrections } from './load-corrections.ts';
@@ -62,12 +63,16 @@ export interface Model3dControllerDeps {
   simultaneous(): boolean;
   /** 選択の枠の見た目(出さないなら null)。 */
   selectionBox(): SelectionBoxStyle | null;
+  /** 部材の当てはめの選択とギズモ(詳細設計 §18.5.6)。省けば部材を拾わない。 */
+  readonly bim?: BimSelectionPort;
   /** 試験で差し替える(既定は setTimeout・clearTimeout)。 */
   schedule?(fn: () => void, ms: number): unknown;
   cancelSchedule?(handle: unknown): void;
 }
 
 const GIZMO_MODES: Partial<Record<string, GizmoMode>> = { move: 'translate', rotate: 'rotate', scale: 'scale' };
+/** ギズモを部材の代理に付けているときの #gizmoId(行の ID と重ならない)。 */
+const BIM_GIZMO = '\u0000bim';
 
 /** 層へ当てた見た目の控え(変わったときだけ当て直す)。 */
 interface Applied {
@@ -404,6 +409,18 @@ export class Model3dController implements SiteModel3d {
     const row = scene.selected();
     const mode = GIZMO_MODES[scene.mode()];
     const entry = row === null ? null : layer.get(row.id);
+    const bim = row === null && !this.#deps.measureTool() ? (this.#deps.bim?.gizmoTarget() ?? null) : null;
+    if (bim !== null) {
+      // モデルを選んでいないときだけ、部材の代理に付ける(選択はモデルと部材で 1 つ)。
+      const fresh = this.gizmo.target !== bim.object || this.gizmo.mode !== bim.mode;
+      this.#gizmoId = BIM_GIZMO;
+      this.gizmo.space = 'world';
+      this.gizmo.uniformScale = false;
+      this.gizmo.attach(bim.object, bim.mode);
+      if (fresh) this.#deps.bim?.gizmoAttached();
+      this.gizmo.update(this.#deps.site.camera);
+      return;
+    }
     if (row === null || mode === undefined || entry === null || this.#deps.measureTool() || transformBlocked(row, scene.busyTargets())) {
       if (this.gizmo.target !== null) this.gizmo.detach();
       this.#gizmoId = null;
@@ -444,6 +461,10 @@ export class Model3dController implements SiteModel3d {
     if (axis === null || target === null || selected === null) return;
     const { width, height } = this.#deps.site.viewSize();
     if (!this.gizmo.begin(axis, { x, y, width, height }, this.#deps.site.camera)) return;
+    if (selected === BIM_GIZMO) {
+      this.#drag = { id: BIM_GIZMO, reference: { id: BIM_GIZMO, position: target.position.clone(), quaternion: target.quaternion.clone() }, others: [] };
+      return;
+    }
     const reference = this.#snapshot(selected);
     if (reference === null) return;
     // 同時変形は移動と回転だけ(スケールは選んでいる 1 件。機能設計 §13.10.2)。
@@ -455,6 +476,11 @@ export class Model3dController implements SiteModel3d {
   /** ドラッグの途中: 参照の変化(回転 → 移動)を同時変形の他のモデルへ配る。 */
   #gizmoChanged(): void {
     const drag = this.#drag;
+    if (drag?.id === BIM_GIZMO) {
+      this.#deps.bim?.gizmoDrag();
+      this.#deps.site.requestRender();
+      return;
+    }
     if (drag !== null && drag.others.length > 0) {
       const outer = this.#deps.layer.get(drag.id)?.outer;
       if (outer !== undefined) {
@@ -473,6 +499,14 @@ export class Model3dController implements SiteModel3d {
 
   #gizmoEnd(cancelled: boolean): void {
     const drag = this.#drag;
+    if (drag?.id === BIM_GIZMO) {
+      if (cancelled) this.gizmo.cancel();
+      else this.gizmo.end();
+      this.#drag = null;
+      this.#deps.bim?.gizmoEnd(cancelled);
+      this.#deps.site.requestRender();
+      return;
+    }
     if (cancelled) {
       this.gizmo.cancel();
       for (const o of drag?.others ?? []) {
@@ -512,6 +546,18 @@ export class Model3dController implements SiteModel3d {
     const query = this.#deps.site.pickQuery(x, y);
     if (query === null) return;
     const hit = pickMesh(this.#deps.layer, query);
+    const bim = this.#deps.bim;
+    if (bim !== undefined) {
+      // 部材の拾う口を加え、最も手前の側を選ぶ。選択はモデルと部材で 1 つ(詳細設計 §18.5.6)。
+      const member = bim.pickAt(query);
+      if (member !== null && (hit === null || member.depth < hit.depth)) {
+        if (this.#deps.scene.selectedId() !== null) this.#deps.scene.select(null);
+        bim.select(member.id);
+        this.#deps.site.requestRender();
+        return;
+      }
+      if (bim.selected() !== null) bim.select(null);
+    }
     if (hit === null) return;
     this.#deps.scene.select(hit.id);
     this.#deps.site.requestRender();

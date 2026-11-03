@@ -12,7 +12,7 @@ cases:
     target: "inference/src/sv_inference/bim/pre.py の間引き"
     design_ref: "detailed-design.md §18.7.4、functional-design.md §17.5.1"
     spec_file: site-vantage/inference/tests/test_bim_pre.py
-    implemented: false
+    implemented: true
     input: "a. 同じボクセルの 4 点(ラベル 1・2・2・0) b. 同じボクセルの 2 点(ラベル 3・1) c. x が −0.001 と 0.001 の 2 点(床関数で別のボクセル) d. 入力の dtype が float32"
     expected: "a は 1 点で位置が並べ替えの後の最初の点、ラベル 2。b はラベル 1。c は 2 点のまま。d の出力も float32"
 
@@ -25,7 +25,7 @@ cases:
     target: "inference/src/sv_inference/bim/pre.py の外れ値・法線"
     design_ref: "detailed-design.md §18.7.4、functional-design.md §17.5.1"
     spec_file: site-vantage/inference/tests/test_bim_pre.py
-    implemented: false
+    implemented: true
     input: "z = 0 の 1 m 四方の平面(1 cm 間隔)と、平面から 0.5 m 離れた孤立点 5 つ。a. パノラマ (0.5, 0.5, 1.5) b. パノラマ (0.5, 0.5, −1.5) c. パノラマなしで範囲の中心が平面の下"
     expected: "孤立点 5 つが除かれる。法線の z が a は +1 の向き、b・c は −1 の向き(内積の符号で全点がそろう)"
 
@@ -38,7 +38,7 @@ cases:
     target: "inference/src/sv_inference/bim/occupancy.py の blocked"
     design_ref: "detailed-design.md §18.7.4"
     spec_file: site-vantage/inference/tests/test_bim_occupancy.py
-    implemented: false
+    implemented: true
     input: "占有のボクセルが x = 1.0 の壁(5 cm)だけの格子で、a. (0,0,0)→(2,0,0) b. (0,0,0)→(0.95,0,0)(壁の手前) c. (0.95,0,0)→(2,0,0)(始点が壁から 5 cm) d. (0,0,0)→(2,2,0) の斜め e. (0,0,0)→(2,0,0) で壁に 5 cm の穴があり線分が穴を通る"
     expected: "a・d は真。b・c・e は偽"
 
@@ -51,7 +51,7 @@ cases:
     target: "inference/src/sv_inference/bim/occupancy.py"
     design_ref: "detailed-design.md §18.7.4"
     spec_file: site-vantage/inference/tests/test_bim_occupancy.py
-    implemented: false
+    implemented: true
     input: "UT-2332 の格子と線分を、格子の数のしきい値を 2 億と 100 に差し替えて 2 回作る"
     expected: "100 のときは整列済みの番号の持ち方になり、UT-2332 の a〜e の答えが 2 億のときと全部同じ"
 
@@ -64,7 +64,7 @@ cases:
     target: "inference/src/sv_inference/bim/planes.py の extract"
     design_ref: "detailed-design.md §18.7.5、functional-design.md §17.5.2"
     spec_file: site-vantage/inference/tests/test_bim_planes.py
-    implemented: false
+    implemented: true
     input: "雑音 2 mm の 4 m × 3 m の鉛直の面 2 枚(直交)と床 1 枚、同じ平面の上で 1 m 離れた 0.3 m × 0.3 m(0.09 m²)の塊、法線を 20° 傾けた点 100 個"
     expected: "面の塊が 3 つ(壁 2・床 1)で、各平面の距離の誤差が 2 mm 以内。0.09 m² の塊と傾けた点は残りの点に入る。面積が 5 cm の格子のセルの数 × 0.0025"
 
@@ -77,7 +77,7 @@ cases:
     target: "inference/src/sv_inference/bim/planes.py の向きの分類"
     design_ref: "detailed-design.md §18.7.5、functional-design.md §17.5.2"
     spec_file: site-vantage/inference/tests/test_bim_planes.py
-    implemented: false
+    implemented: true
     input: "水平から 9.9°・10.1°、鉛直から 9.9°・10.1°、45° の面(各 2 m 四方)"
     expected: "9.9° の 2 つはそれぞれ水平と鉛直。10.1° の 2 つと 45° は塊にも残りの点にも無い"
 
@@ -90,7 +90,7 @@ cases:
     target: "inference/src/sv_inference/bim/cylinders.py の extract"
     design_ref: "detailed-design.md §18.7.5、functional-design.md §17.5.2"
     spec_file: site-vantage/inference/tests/test_bim_cylinders.py
-    implemented: false
+    implemented: true
     input: "雑音 1 mm の a. 半径 0.05・長さ 2 の水平の円柱 b. 長さ 0.19 c. 点 299 になるよう間引いた円柱 d. 半径 0.6 e. 同じ軸の上で 0.3 m の切れ目を挟む 2 本"
     expected: "a は半径の誤差 1 mm 以内・軸の向きの誤差 1° 以内・長さの誤差 2 cm 以内。b・c・d は円柱にならない。e は 2 つの円柱の塊"
 
@@ -103,7 +103,7 @@ cases:
     target: "inference/src/sv_inference/bim/classify.py の decide(面)"
     design_ref: "detailed-design.md §18.7.6、functional-design.md §17.5.3"
     spec_file: site-vantage/inference/tests/test_bim_classify.py
-    implemented: false
+    implemented: true
     input: "パノラマ (0,0,1.5) と (10,0,3.0) で、a. 重心 (1,0,0) の水平の面(ラベルなし) b. 重心 (9,0,2.5) c. a で天井のラベル 60% d. a でラベルの付いた点が 9%(全部天井) e. パノラマなしで範囲の中心の高さ 1.4、面の高さ 2.8"
     expected: "a は床(ラベルの一致 null)、b は床(近いパノラマが 3.0)、c は天井(一致 0.6)、d は床(ラベルなし扱い)、e は天井"
 
@@ -116,7 +116,7 @@ cases:
     target: "inference/src/sv_inference/bim/classify.py の decide(面)"
     design_ref: "detailed-design.md §18.7.6、functional-design.md §17.5.3"
     spec_file: site-vantage/inference/tests/test_bim_classify.py
-    implemented: false
+    implemented: true
     input: "a. 幅 1.21 m の面(ラベルなし) b. a で柱のラベル 50% c. 幅 1.2 m の面(ラベルなし) d. c で壁のラベル 50% e. 幅 1.2 m でドアのラベル 100% f. c で壁のラベル 100%"
     expected: "a は壁、b は角柱の面の候補、c は角柱の面の候補。d・f も角柱の面の候補(ラベルでは種類を変えず、decide の段で壁にしない)。e は角柱の面の候補(ドアのラベルは種類を決めない)"
 
@@ -129,7 +129,7 @@ cases:
     target: "inference/src/sv_inference/bim/classify.py の decide(円柱)"
     design_ref: "detailed-design.md §18.7.6、functional-design.md §17.5.3"
     spec_file: site-vantage/inference/tests/test_bim_classify.py
-    implemented: false
+    implemented: true
     input: "柱の軸の真下に床 0・真上に天井 2.2 の塊がある範囲で、a. 鉛直・半径 0.175・長さ 1.76(80%) b. a の長さ 1.75 c. 床と天井の無い範囲で長さ 2.0 と 1.99 d. 軸が 5.1° 傾いた a e. 半径 0.099 f. 水平・半径 0.05 g. 水平・半径 0.31 h. a で配管のラベル 60% i. f で柱のラベル 60%"
     expected: "a・c の 2.0 は丸柱。b・c の 1.99・d・e・f は配管。g は部材にしない。h は配管。i は柱の条件を満たさないので配管"
 
@@ -142,7 +142,7 @@ cases:
     target: "inference/src/sv_inference/bim/walls.py の fit"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.4"
     spec_file: site-vantage/inference/tests/test_bim_walls.py
-    implemented: false
+    implemented: true
     input: "床 0・天井 2.8 の部材があり、パノラマが面の +y の側にある y = 0 の面の点で、a. x 0〜3 と 3.5〜6(切れ目 0.5) b. x 0〜3 と 3.6〜5(切れ目 0.6) c. 点の高さが 0.05〜2.75 の一様 d. 0.12〜2.68 の一様 e. 法線が 2° 傾いた面"
     expected: "a は長さ 6 の壁 1 つ。b は長さ 3 と 1.4 の壁 2 つ。c は下端 0・上端 2.8 にそろう。d は 1 と 99 パーセンタイルのまま。どれも厚み 0.15 で既定値の印、基準線が y = −0.075。e の法線が水平に直る"
 
@@ -155,7 +155,7 @@ cases:
     target: "inference/src/sv_inference/bim/walls.py の fit"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.4"
     spec_file: site-vantage/inference/tests/test_bim_walls.py
-    implemented: false
+    implemented: true
     input: "y = 0 の面(法線 −y)と、a. y = 0.12(法線 +y、同じ x 0〜4) b. 距離 0.029 と 0.61 c. x 2.1〜6 の面(重なり 1.9 / 短いほう 3.9) d. 4.9° と 5.1° 傾けた面 e. 2 つの面が同じ 1 面と組める並び(距離 0.12 と 0.2、重なり 4 と 2)"
     expected: "a は厚み 0.12(誤差 2 mm 以内)で既定値の印なし、基準線 y = 0.06。b・c・d の 5.1° は組まず既定値。d の 4.9° は組む。e は重なりの大きい対だけを組み、残りは既定値"
 
@@ -168,8 +168,8 @@ cases:
     target: "inference/src/sv_inference/bim/openings.py の fit"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.5"
     spec_file: site-vantage/inference/tests/test_bim_openings.py
-    implemented: false
-    input: "下端 0 の長さ 6・高さ 2.8 の壁(点の間隔 1 cm)で、パノラマが壁の前 3 m。a. u 1.2・v 0 の 0.9 × 2.1 の穴 b. 0.25 × 0.5 の穴 c. 0.6 × 0.6 の穴の中の 35% に点がある d. 壁の前の柱で点が抜けた 0.5 × 2.0 の影 e. 壁の端を越えて u 5.8〜6.3 の穴"
+    implemented: true
+    input: "下端 0 の長さ 6・高さ 2.8 の壁(点の間隔 1 cm)で、パノラマが壁の前 3 m。a. u 1.2・v 0 の 0.9 × 2.1 の穴 b. 0.25 × 0.5 の穴 c. 0.6 × 0.6 の穴の中の 35% に点がある d. 壁の前の柱で点が抜けた 0.5 × 2.0 の影 e. 壁の端を越えて u 5.6〜6.3 の穴(壁の中の部分は 0.4 m)"
     expected: "a は開口 1 つで u・v・幅・高さの誤差が 5 cm 以内、v は壁の下端からの相対。b・c・d は開口にしない。e は u + 幅 ≤ 6 に切り詰める"
 
   - id: UT-2344
@@ -181,7 +181,7 @@ cases:
     target: "inference/src/sv_inference/bim/openings.py の種類"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.5"
     spec_file: site-vantage/inference/tests/test_bim_openings.py
-    implemented: false
+    implemented: true
     input: "UT-2343 の a の開口で、矩形と厚みの帯の点のラベルが a. door 30%・window 10% b. door 29%・window 0% c. door 20%・window 40% d. ラベルなし e. 床に接する穴でラベルなし"
     expected: "a は door、b は opening、c は window、d・e は opening"
 
@@ -194,7 +194,7 @@ cases:
     target: "inference/src/sv_inference/bim/openings.py"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.5"
     spec_file: site-vantage/inference/tests/test_bim_openings.py
-    implemented: false
+    implemented: true
     input: "壁に 1.0 × 1.0 と 0.5 × 0.5 の穴を、矩形の切り詰めの後に外接の矩形が重なる並びで置く"
     expected: "大きいほうの 1 つだけが残り、返した開口が checkParams の対(params.py)を通る"
 
@@ -207,7 +207,7 @@ cases:
     target: "inference/src/sv_inference/bim/slabs.py の fit"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.6"
     spec_file: site-vantage/inference/tests/test_bim_slabs.py
-    implemented: false
+    implemented: true
     input: "a. 8 × 6 の床(中に 1 m 四方の穴) b. 8 × 6 の床と 1 m 離れた 2 × 2 の床 c. L 字の床 d. 単純化の後の多角形が自己交差になる形(geom.py の単純化を差し替えて蝶ネクタイ形を返させる)"
     expected: "a は穴を埋めた 4 頂点の輪郭で各辺の誤差 5 cm 以内。b は 8 × 6 だけ。c は 6 頂点の L 字。d は凸包で hullOutline の印。どれも checkParams の対を通る"
 
@@ -220,8 +220,8 @@ cases:
     target: "inference/src/sv_inference/bim/slabs.py の厚み"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.6"
     spec_file: site-vantage/inference/tests/test_bim_slabs.py
-    implemented: false
-    input: "上面 z = 0(法線 +z)の床で、下に a. z = −0.2 の法線 −z の面(同じ輪郭) b. z = −0.61 c. 重なり 49% d. 無し。天井(下面 2.8)で上に z = 3.0 の法線 +z の面"
+    implemented: true
+    input: "上面 z = 0(法線 +z)の床で、下に a. z = −0.2 の法線 −z の面(同じ輪郭) b. z = −0.61 c. 同じ大きさの面をずらし、穴を埋めたセルの重なりが小さいほうの 50% 未満 d. 無し。天井(下面 2.8)で上に z = 3.0 の法線 +z の面"
     expected: "a は厚み 0.2 で印なし。b・c・d は既定の 0.2 と既定値の印。天井は厚み 0.2 で印なし"
 
   - id: UT-2348
@@ -233,7 +233,7 @@ cases:
     target: "inference/src/sv_inference/bim/columns.py の fit"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.7"
     spec_file: site-vantage/inference/tests/test_bim_columns.py
-    implemented: false
+    implemented: true
     input: "0.4 × 0.6 の角柱(向き 30°)の a. 4 面 b. 隣り合う 2 面 c. 向かい合う 2 面 d. 1 面。e. 丸柱の円柱の塊(径 0.35)で、点の高さ 0.05〜2.75 と床 0・天井 2.8。a の角柱に加えて f. 外接の矩形の内側の面(点が全部矩形の中) g. 矩形を水平に 5 cm 広げた境から外へ 1 cm はみ出す面 h. 点の 89% だけが広げた矩形に入る面 i. 4 面の角柱と隣り合う 2 面の角柱の、両方の広げた矩形に入る面"
     expected: "a は位置の誤差 1 cm・幅と奥行きの誤差 1 cm・向きの誤差 1° 以内。b は見えた 2 面の幅を幅と奥行き。c・d は角柱にせず戻しとして返る。e は径 0.35(誤差 2 mm)で下端 0・上端 2.8 にそろう。f はその角柱の使った点に吸われて戻しに出ず、断面・位置・向きが f の無い a と同じ。g・h は戻しに出る。i は 4 面の角柱にだけ吸われ、2 面の角柱の使った点に入らない"
 
@@ -246,7 +246,7 @@ cases:
     target: "inference/src/sv_inference/bim/pipes.py の fit"
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.8"
     spec_file: site-vantage/inference/tests/test_bim_pipes.py
-    implemented: false
+    implemented: true
     input: "外径 0.1 の円柱の塊で a. 同じ軸の 2 区間(切れ目 0.5 と 0.51、点の数 100 と 300、外径 0.1 と 0.104) b. 90° の L 字(端から 0.15 で会う) c. 端から 0.21 で会う L 字 d. 1 点で会う 3 本"
     expected: "a の 0.5 は 1 区間で外径 0.103(重みの平均)、0.51 は 2 本。b は頂点 3 の折れ線で折れ点が 2 つの最近点の中点。c は 2 本。d は 3 本の別々の配管"
 
@@ -259,7 +259,7 @@ cases:
     target: "inference/src/sv_inference/bim/evidence.py の measure"
     design_ref: "detailed-design.md §18.7.8、functional-design.md §17.5.9"
     spec_file: site-vantage/inference/tests/test_bim_evidence.py
-    implemented: false
+    implemented: true
     input: "1 m × 1 m の壁の面で、使った点の面からの距離が既知の列(RMS 6 mm・95 パーセンタイルを手計算)、5 cm のセル 400 のうち 300 に点、ラベルの一致 0.9 と null。既定の厚みの印あり"
     expected: "rmsMm 6・p95Mm が手計算の値、coverage 0.75。確度が 0.4 × 0.75 + 0.4 × 0.4 + 0.2 × 0.9 = 0.64 と、null で 0.5 × 0.75 + 0.5 × 0.4 = 0.575。既定の厚みの印で確度が変わらない"
 
@@ -272,7 +272,7 @@ cases:
     target: "inference/src/sv_inference/bim/evidence.py の証拠のパノラマ"
     design_ref: "detailed-design.md §18.7.8、functional-design.md §17.5.9"
     spec_file: site-vantage/inference/tests/test_bim_evidence.py
-    implemented: false
+    implemented: true
     input: "壁の前に、遮りの無いパノラマ 7 つ(距離 2〜14 m)、15.1 m のもの、半分だけ遮られるもの(50%)と 51% 遮られるもの。blocked の呼びを数える"
     expected: "panoramas が 5 件で visibleRatio の降順・同じ割合は距離の昇順。15.1 m と 51% 遮られるものは入らない。1 つのパノラマあたりの blocked の呼びが 200 以下"
 
@@ -285,7 +285,7 @@ cases:
     target: "inference/src/sv_inference/bim/geom.py"
     design_ref: "detailed-design.md §18.7.1、detailed-design.md §18.7.7"
     spec_file: site-vantage/inference/tests/test_bim_geom.py
-    implemented: false
+    implemented: true
     input: "a. 平面 z = 0.1x + 2 の上の点(雑音なし)の SVD の当てはめ b. 正方形の辺に 1 cm の凹凸を入れた多角形の 5 cm の単純化 c. 蝶ネクタイ形と L 字の自己交差の判定 d. 5 × 5 の格子の 3 × 3 の埋まったセルの境界の追跡"
     expected: "a の法線と距離が解析解と 1e-9 以内。b は 4 頂点。c は蝶ネクタイだけ真。d は 3 × 3 のセルの外周(0.15 m 四方)をなぞる閉じた列で、囲む面積が 0.0225"
 
@@ -298,7 +298,7 @@ cases:
     target: "inference/src/sv_inference/bim/fit.py の当てはめの全体"
     design_ref: "detailed-design.md §18.11、detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
-    implemented: false
+    implemented: true
     input: "間隔 5 mm・ラベルありの合成の部屋(H 形鋼の柱を含み、その点のラベルは wall)を write_job でジョブの置き場に書き、fit.run_job で当てて result.svf の部材を score_members で数える"
     expected: "壁・柱・配管の見逃しと偽陽性が 0 で組が 4・2・2(H 形鋼の柱は数えず、柱の偽陽性から H 形鋼の柱と同じ部材にあたる角柱を外す)、開口の組が 2 で種類がドアは door・窓は window。丸柱と角柱の断面の形が真と同じ。H 形鋼の柱の点が使った点の過半を占める壁が無い。H 形鋼の柱は外接の矩形 0.30 × 0.30(±2 cm)の角柱 1 本か残差のどちらかで、断面か位置の違う角柱・2 本以上の柱は不合格。どちらになったかを記録する(期待は角柱)"
 
@@ -311,7 +311,7 @@ cases:
     target: "inference/src/sv_inference/bim/fit.py の当てはめの全体"
     design_ref: "detailed-design.md §18.11、detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
-    implemented: false
+    implemented: true
     input: "UT-2353 と UT-2355 の 2 回の当てはめの score_members の壁の誤差の列と配管の外径の差の列"
     expected: "2 回とも壁 4 枚の誤差がすべて 0.02 m 以下、配管 2 本の全区間の外径の差の絶対値が 0.005 m 以下。H 形鋼の柱の点を使った部材が壁の誤差の列に入らない"
 
@@ -324,7 +324,7 @@ cases:
     target: "inference/src/sv_inference/bim/fit.py の当てはめの全体"
     design_ref: "detailed-design.md §18.11、detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
-    implemented: false
+    implemented: true
     input: "間隔 5 mm・ラベルなしの合成の部屋(H 形鋼の柱を含む)で UT-2353 と同じに当てて数える"
     expected: "壁 4・開口 2・柱 2・配管 2 が組め、偽陽性が 0(柱の偽陽性から H 形鋼の柱と同じ部材にあたる角柱を外す)。開口 2 つの種類が opening。全部材の labelRatio が null。H 形鋼の柱の判定は UT-2353 と同じ(過半を占める壁が無いことは必須、角柱か残差かを記録)"
 
@@ -337,7 +337,7 @@ cases:
     target: "inference/src/sv_inference/bim/fit.py、inference/tests/bim_score.py"
     design_ref: "detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
-    implemented: false
+    implemented: true
     input: "UT-2353 の当てはめの結果と score_members の記録だけ取る値"
     expected: "東の壁が既定値の印なしで厚みを持ち、他の 3 枚が既定値の印。柱の寸法と位置・開口の位置と大きさ・床と天井の高さ・残差と確度・時間と、H 形鋼の柱の結果(角柱か残差か、角柱ならその寸法と位置)が記録の値に全部ある(値の合否は見ない)"
 
@@ -350,7 +350,7 @@ cases:
     target: "inference/src/sv_inference/bim/fit.py"
     design_ref: "detailed-design.md §18.7.3、functional-design.md §17.14.1"
     spec_file: site-vantage/inference/tests/test_bim_fit.py
-    implemented: false
+    implemented: true
     input: "spacing=0.02 の合成の部屋を a. 同じ seed で 2 回 b. 原点を定義の (1000, 2000, 50) と (0, 0, 0) にした 2 つのジョブ(write_job)で当てる"
     expected: "a は部材の列が完全に同じ。b は部材の数が同じで、原点からの相対の座標の差が 1 mm 以内"
 
@@ -363,7 +363,7 @@ cases:
     target: "inference/tests/bim_room.py の generate_room・write_job・dump"
     design_ref: "detailed-design.md §18.8、functional-design.md §17.14.1"
     spec_file: site-vantage/inference/tests/test_bim_room.py
-    implemented: false
+    implemented: true
     input: "spacing=0.02 で a. labels 真・同じ seed で 2 回 b. labels 偽 c. write_job でジョブの置き場に書く d. dump で書き出して読み直す"
     expected: "a の点とラベルが同じ。ドアと窓の矩形の中に壁の点が無く、開口の側面に点があり、柱の陰の面に点が無く、東の壁の外側の面に点がある。H 形鋼の柱のフランジ 2 枚とウェブ 1 枚の箱の外面に点があり、その 3 つの箱の陰に他の要素の点が無く、H 形鋼の柱の点のラベルが(誤ったラベルの点を除き)wall。面の法線の向きの差の標準偏差が 2 mm に 10% 以内。誤ったラベルの割合が 5% に 1% 以内。b のラベルが全部 0。c の header.json が parse_fit_header を通り、inputs.py で読んだ点が元の点の原点からの相対(float32)と種類。d が元と同じ"
 
@@ -376,7 +376,7 @@ cases:
     target: "inference/tests/bim_score.py の score_members"
     design_ref: "detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_score.py
-    implemented: false
+    implemented: true
     input: "真の壁 2 枚と候補 3 枚(1 枚は両方の真に same_member が真で誤差が違う、1 枚はどれとも偽)、開口の矩形の重なりが 0.5 と 0.49 の候補。別に数えの対象の外の印を持つ H 形鋼の柱の真と、点の出どころで H 形鋼の柱の点が a. 過半を占める外接の矩形の角柱 b. 過半を占める短い壁 c. 半分ちょうどの壁 d. どの部材にも無い(残差)"
     expected: "壁の組が誤差の小さい組み合わせの 2 つで偽陽性 1・見逃し 0。壁の誤差が真の両端から当てはめた直線への距離の大きいほう(手計算)。開口は 0.5 だけ組む。H 形鋼の柱は種類ごとの組・見逃しに入らず、過半を占める部材の列が a は角柱 1(外接の矩形と同じ部材にあたる)、b は壁 1、c は空、d は空で残差に残った印。戻りに合否の項目が無い"
 
@@ -389,7 +389,7 @@ cases:
     target: "inference/tests/bim_score.py の same_member"
     design_ref: "detailed-design.md §18.8、detailed-design.md §18.10"
     spec_file: site-vantage/inference/tests/test_bim_score.py
-    implemented: false
+    implemented: true
     input: "tests/vectors/bim-match.json の部材の対を全件渡す"
     expected: "全件で same_member の真偽がベクトルの期待と一致する(UT-2220 と同じファイル)"
 
@@ -402,7 +402,7 @@ cases:
     target: "inference/src/sv_inference/bim/classify.py"
     design_ref: "detailed-design.md §18.7.6"
     spec_file: site-vantage/inference/tests/test_bim_classify.py
-    implemented: false
+    implemented: true
     input: "a. ラベルの付いた点がちょうど 10% と 9.99% b. 床のラベルがちょうど 50% と 49.99% c. 軸の真下にも真上にも床と天井の塊が無い鉛直の円柱(長さ 2.0) d. 円柱も面も 0 の入力"
     expected: "a の 10% はラベルありの判定、9.99% はラベルなし。b の 50% は床、49.99% は幾何の判定。c は 2 m の条件だけで決める。d は空の結果"
 
@@ -415,7 +415,7 @@ cases:
     target: "inference/src/sv_inference/bim/pipes.py"
     design_ref: "detailed-design.md §18.7.7"
     spec_file: site-vantage/inference/tests/test_bim_pipes.py
-    implemented: false
+    implemented: true
     input: "区間を頂点とするグラフの次数が a. 0(孤立) b. 1 c. 2(Z 字の 3 区間) d. 3 の頂点を持つ入力"
     expected: "a は 1 区間の配管。b・c は 1 本の折れ線(c は頂点 4)。d は折れ線にしない"
 
@@ -428,7 +428,7 @@ cases:
     target: "inference/src/sv_inference/bim/walls.py・columns.py"
     design_ref: "detailed-design.md §18.7.7、detailed-design.md §18.7.6、functional-design.md §17.5.3"
     spec_file: site-vantage/inference/tests/test_bim_walls.py
-    implemented: false
+    implemented: true
     input: "a. 向きだけ・距離だけ・重なりだけが外れる 3 組 b. 同じ向き(法線が同じ側)の平行な 2 面 c. columns.fit が戻した 1 面を walls.fit に渡す d. c の面のラベルが壁 80%・柱 20%"
     expected: "a・b は組まず既定値。c は壁 1 つになり既定値の印。d の壁のラベルの一致の割合が、壁として求め直した 0.8"
 
@@ -441,6 +441,6 @@ cases:
     target: "inference/src/sv_inference/bim/pre.py・planes.py・cylinders.py"
     design_ref: "detailed-design.md §18.7.4、detailed-design.md §18.7.5"
     spec_file: site-vantage/inference/tests/test_bim_planes.py
-    implemented: false
+    implemented: true
     input: "a. 点が 1 つ b. 平面だけの点(円柱の段の入力が空) c. 円柱だけの点(平面が 1 つも取れない) d. ちょうど 2,000 点と 1,999 点の平面"
     expected: "a は面も円柱も無い。b の円柱は空、c の面は空で円柱は取れる。d の 2,000 点は面、1,999 点は残りの点"

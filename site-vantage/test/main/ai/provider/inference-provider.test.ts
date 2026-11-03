@@ -1,7 +1,7 @@
 // inference-provider.ts の列挙と checkRequest(詳細設計 §15.17.2)。偽の推論の口 fake-provider.ts が口の約束を満たすことも確かめる。
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
-  FAILURE_KINDS, type InputOpenRequest, type JobEvent, type JobRequest, REQUEST_KINDS, checkInputOpen, checkRequest, laneOf,
+  BIM_FIT_LIMITS, type BimFitHeader, type ExportMember, FAILURE_KINDS, type InputOpenRequest, type JobEvent, type JobRequest, REQUEST_KINDS, checkInputOpen, checkRequest, laneOf,
 } from '../../../../src/main/ai/provider/inference-provider.ts';
 import { FakeProvider, failureResult, fakeCapabilities, segmentResult } from '../fake-provider.ts';
 
@@ -15,7 +15,7 @@ const seg = (over: Partial<{ method: 'word' | 'sentence'; text: string; faceSize
 
 describe('inference-provider.ts', () => {
   it('UT-1628 要求の種類と失敗の種別は列挙で持ち、checkRequest は能力に無い種類・方式と上限を超える要求を拒む', () => {
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod', 'bimFit', 'ifcExport', 'glbExport']);
     expect([...FAILURE_KINDS]).toEqual(['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded']);
     const caps = { requestKinds: ['segment'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } };
     // a. segment の語・6 面。
@@ -69,7 +69,7 @@ describe('inference-provider.ts', () => {
     const depth = (width: number): JobRequest => ({ requestId: 'd', kind: 'panoDepth', tier: 2, payload: { rgb: new Uint8Array(width * 1024 * 3), width, height: 1024 } });
     const open = (points: number, panoramas: number, totalBytes: number): InputOpenRequest => ({ requestId: 'm', kind: 'meshBuild', header: { points: { count: points }, panoramas: Array.from({ length: panoramas }, () => ({})) }, totalBytes });
     // a. 通り道。
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod', 'bimFit', 'ifcExport', 'glbExport']);
     expect(laneOf({ kind: 'meshBuild' })).toBe('cpu');
     for (const kind of ['panoDepth', 'meshCompare', 'segment', 'translate'] as const) expect(laneOf({ kind }), kind).toBe('gpu');
     // b. 見出しの点の数・パノラマの数・入力の大きさの上限ちょうどと 1 超え。
@@ -90,5 +90,59 @@ describe('inference-provider.ts', () => {
     expect(checkInputOpen({ ...caps, limits: { ...limits, meshBuild: null } }, open(1, 1, 1))).toBe('requestKind');
     expect(checkInputOpen({ ...caps, requestKinds: ['segment'] }, open(1, 1, 1))).toBe('requestKind');
     expect(checkRequest({ ...caps, requestKinds: ['segment'] }, depth(2048))).toBe('requestKind');
+  });
+});
+
+describe('UT-2251 要求の種類に bimFit・ifcExport・glbExport を足し、通り道は cpu・tier なし、bimFit の上限は checkInputOpen・書き出しの上限は checkRequest', () => {
+  const limits = { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 };
+  const caps = { requestKinds: ['bimFit', 'ifcExport', 'glbExport'] as const, methods: [] as const, limits };
+  const header = (points: number, panoramas: number): BimFitHeader => ({
+    version: 1,
+    origin: [0, 0, 0],
+    range: { center: [0, 0, 0], size: [1, 1, 1], yaw: 0 },
+    labelKinds: [],
+    conditions: {},
+    panoramas: Array.from({ length: panoramas }, (_, i) => ({ imageId: i, position: [0, 0, 0] as const })),
+    threads: 4,
+    points: { count: points, format: 1 },
+    blobs: [],
+  });
+  const open = (points: number, panoramas: number): InputOpenRequest => ({ requestId: 'b', kind: 'bimFit', header: header(points, panoramas), totalBytes: 1 });
+  const member: ExportMember = { id: '00000000-0000-4000-8000-000000000001', kind: 'wall', params: {}, state: 'approved', confidence: 1, defaultThickness: false, external: { plateRecordId: null, equipmentKey: null, poiId: null } };
+  const members = (n: number): ExportMember[] => Array.from({ length: n }, () => member);
+
+  it('UT-2251 a 3 つの種類の laneOf は cpu', () => {
+    for (const kind of ['bimFit', 'ifcExport', 'glbExport'] as const) expect(laneOf({ kind }), kind).toBe('cpu');
+  });
+
+  it('UT-2251 b・c 点 3,000 万・パノラマ 10,000 件ちょうどは通り、超えれば bimInput。d 能力に bimFit が無ければ requestKind', () => {
+    expect(BIM_FIT_LIMITS).toMatchObject({ pointsMax: 30_000_000, panoramasMax: 10_000, exportMembersMax: 10_000 });
+    expect(checkInputOpen(caps, open(30_000_000, 10_000))).toBeNull();
+    expect(checkInputOpen(caps, open(30_000_001, 0))).toBe('bimInput');
+    expect(checkInputOpen(caps, open(1, 10_001))).toBe('bimInput');
+    expect(checkInputOpen({ ...caps, requestKinds: ['ifcExport', 'glbExport'] }, open(1, 0))).toBe('requestKind');
+  });
+
+  it('UT-2251 e 書き出しの部材 10,000 件は通り、10,001 件は bimInput', () => {
+    const ifc = (n: number): JobRequest => ({ requestId: 'i', kind: 'ifcExport', payload: { members: members(n), storeys: [], siteName: 's', guids: {}, names: {} } });
+    const glb = (n: number): JobRequest => ({ requestId: 'g', kind: 'glbExport', payload: { members: members(n), names: {}, colors: {} } });
+    expect(checkRequest(caps, ifc(10_000))).toBeNull();
+    expect(checkRequest(caps, ifc(10_001))).toBe('bimInput');
+    expect(checkRequest(caps, glb(10_000))).toBeNull();
+    expect(checkRequest(caps, glb(10_001))).toBe('bimInput');
+    expect(checkRequest({ ...caps, requestKinds: ['bimFit'] }, glb(1))).toBe('requestKind');
+    // bimFit は submit で送らない。
+    expect(checkRequest(caps, { kind: 'bimFit' })).toBe('requestKind');
+  });
+
+  it('UT-2251 f 3 つの種類の要求の型は tier のキーを持たない', () => {
+    type Ifc = Extract<JobRequest, { kind: 'ifcExport' }>;
+    type Glb = Extract<JobRequest, { kind: 'glbExport' }>;
+    type Fit = Extract<InputOpenRequest, { kind: 'bimFit' }>;
+    expectTypeOf<'tier' extends keyof Ifc ? true : false>().toEqualTypeOf<false>();
+    expectTypeOf<'tier' extends keyof Glb ? true : false>().toEqualTypeOf<false>();
+    expectTypeOf<'tier' extends keyof Fit ? true : false>().toEqualTypeOf<false>();
+    // 比べ: 切り出しは tier を持つ。
+    expectTypeOf<'tier' extends keyof Extract<JobRequest, { kind: 'segment' }> ? true : false>().toEqualTypeOf<true>();
   });
 });

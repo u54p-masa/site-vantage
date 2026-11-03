@@ -182,6 +182,15 @@ export class UnavailableStorage implements StorageProvider {
   removeResult(): Promise<never> {
     return unavailable();
   }
+  getSiteDoc(): Promise<never> {
+    return unavailable();
+  }
+  putSiteDoc(): Promise<never> {
+    return unavailable();
+  }
+  removeSiteDoc(): Promise<never> {
+    return unavailable();
+  }
   watch(): () => void {
     return () => undefined;
   }

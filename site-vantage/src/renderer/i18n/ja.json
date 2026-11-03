@@ -190,7 +190,8 @@
     "storageUnavailable": "保存先を使えません。",
     "inference": "推論の部品で処理を続けられません。",
     "skipped": "パノラマを飛ばしました。",
-    "mesh": "メッシュ化を続けられません。"
+    "mesh": "メッシュ化を続けられません。",
+    "bim": "部材の当てはめを続けられません。"
   },
   "cache": {
     "title": "キャッシュ",
@@ -998,7 +999,8 @@
     "notice": {
       "samSlow": "この GPU では SAM が遅くなります(1 枚に十数秒)。"
     },
-    "plateRunning": "プレートの読み取りを実行しています。終わるまで実行できません。"
+    "plateRunning": "プレートの読み取りを実行しています。終わるまで実行できません。",
+    "bimRunning": "部材の当てはめを実行しています。終わるまで実行できません。"
   },
   "plates": {
     "title": "プレートの読み取り",
@@ -1657,5 +1659,238 @@
     },
     "defaultName": "タイル化メッシュ {{date}}",
     "listTiles": "タイル化 {{count}} タイル"
+  },
+  "bim": {
+    "title": "部材の当てはめ",
+    "noSite": "サイトを開いてください",
+    "probing": "調べています",
+    "unusable": "部材の当てはめを実行できません: {reasons}",
+    "openSetup": "設定の推論の部品から導入できます",
+    "busy": "{owner}の実行中は始められません",
+    "statusLine": "推論の部品 {version}・CPU で動きます",
+    "fitArea": "当てはめ",
+    "range": "範囲",
+    "rangeNone": "選んでください",
+    "rangeCrop": "クロップの箱",
+    "rangeFloor": "階 {name}",
+    "rangeNoCrop": "クロップを入れていないので、クロップの箱は選べません",
+    "rangeNoFloor": "階の情報を読めないので、階は選べません",
+    "labels": "ラベル",
+    "noLabels": "ラベルなし(形だけで決めます)",
+    "labelStale": "点群の版が合わないため使えません",
+    "labelKind": {
+      "wall": "壁",
+      "floor": "床",
+      "ceiling": "天井",
+      "column": "柱",
+      "pipe": "配管",
+      "door": "ドア",
+      "window": "窓"
+    },
+    "run": "部材を当てはめる",
+    "block": {
+      "noSite": "サイトを開いていません",
+      "noRange": "範囲を選んでください",
+      "unusable": "推論の部品が使えません",
+      "busy": "ほかの実行中は始められません",
+      "running": "実行中です",
+      "saveFailed": "保存し直すか捨てるまで実行できません",
+      "unreadable": "部材の記録を読めないため実行できません"
+    },
+    "stage": {
+      "read": "読み取り",
+      "segment": "分割",
+      "fit": "当てはめ",
+      "save": "保存しています",
+      "export": "書き出しています"
+    },
+    "progressLine": "{percent} %・送った点 {points}",
+    "cancel": "取り消し",
+    "exporting": "書き出しています",
+    "retry": "やり直す",
+    "retrySave": "保存し直す",
+    "discard": "捨てる",
+    "saveAgain": "保存し直す",
+    "saveFailed": "保存できませんでした({reason})。未保存の部材 {count} 件",
+    "exportUnsaved": "保存していない変更があるため書き出せません。保存し直してください",
+    "result": {
+      "committed": "新しい候補 {added} 件・置き換えた候補 {replaced} 件・重なりで作らなかった {skipped} 件",
+      "empty": "部材が見つかりませんでした",
+      "failed": "当てはめられませんでした: {reason}",
+      "saveFailed": "結果を保存できませんでした: {reason}",
+      "exported": "{count} 件の部材を書き出しました",
+      "exportFailed": "書き出せませんでした: {reason}"
+    },
+    "members": "部材",
+    "exportIfc": "IFC に書き出す",
+    "exportGlb": "GLB に書き出す",
+    "deleteSelected": "選んだ部材を消す",
+    "deleteAll": "全部材を消す",
+    "unreadable": {
+      "corrupt": "部材の記録を読めません。「全部材を消す」で空から始められます",
+      "newerFormat": "新しい形式の部材の記録のため、この版では書けません"
+    },
+    "confirm": {
+      "deleteTitle": "部材を消す",
+      "deleteBody": "選んだ {count} 件の部材を消します。",
+      "deleteAllTitle": "全部材を消す",
+      "deleteAllBody": "{count} 件の部材を全部消します。実行の記録は残します。",
+      "delete": "消す",
+      "replaceTitle": "部材を当てはめる",
+      "replaceBody": "承認・人が直した・却下の部材 {count} 件は変えず、範囲の候補を置き換えます。"
+    },
+    "kind": {
+      "wall": "壁",
+      "floor": "床",
+      "ceiling": "天井",
+      "column": "柱",
+      "pipe": "配管",
+      "object": "オブジェクト"
+    },
+    "state": {
+      "candidate": "候補",
+      "approved": "承認",
+      "edited": "人が直した",
+      "rejected": "却下"
+    },
+    "confidence": {
+      "high": "高",
+      "medium": "中",
+      "low": "低"
+    },
+    "confidenceFloor": {
+      "all": "すべての確度",
+      "medium": "中以上",
+      "high": "高のみ"
+    },
+    "sort": {
+      "confidenceAsc": "確度の低い順",
+      "confidenceDesc": "確度の高い順",
+      "kind": "種類の順"
+    },
+    "count": "{total} 件中 {shown} 件",
+    "rowsCut": "先頭の {max} 件だけを出しています",
+    "defaultMark": "既定値",
+    "defaultShort": "既",
+    "op": {
+      "approve": "承認",
+      "reject": "却下",
+      "revert": "候補へ戻す",
+      "delete": "消す"
+    },
+    "back": "← 一覧へ",
+    "field": {
+      "start": "始点",
+      "end": "終点",
+      "thickness": "厚み",
+      "bottom": "下端",
+      "top": "上端",
+      "openings": "開口",
+      "outline": "頂点",
+      "height": "高さ",
+      "position": "位置",
+      "section": "断面",
+      "axis": "頂点",
+      "diameters": "外径"
+    },
+    "fitted": "当て {value}",
+    "openings": "開口",
+    "openingKind": {
+      "door": "ドア",
+      "window": "窓",
+      "opening": "開口"
+    },
+    "remove": "消す",
+    "addVertex": "頂点を足す",
+    "evidence": "根拠",
+    "ev": {
+      "confidence": "確度 {level} {value}・点 {points}",
+      "residual": "残差 RMS {rms} mm・95 % {p95} mm",
+      "coverage": "被覆 {coverage} %・ラベルの一致 {label}",
+      "defaultThickness": "厚みは既定値です",
+      "hullOutline": "輪郭を凸包に置き換えました"
+    },
+    "panoramas": "証拠のパノラマ",
+    "noPanoramas": "部材が写るパノラマがありません",
+    "panoramaRow": "パノラマ {id} 見える {visible} %・{distance} m",
+    "gizmo": "ギズモ",
+    "gizmoMode": {
+      "none": "出さない",
+      "move": "移動",
+      "rotate": "回転"
+    },
+    "residual": "残差の色分け",
+    "legend": "残差",
+    "owner": {
+      "label": "AI のラベル付け",
+      "mesh": "メッシュ化",
+      "meshTiled": "タイル化メッシュ",
+      "plate": "プレートの読み取り",
+      "bim": "部材の当てはめ"
+    },
+    "settings": {
+      "title": "部材の当てはめ",
+      "wallThickness": "壁の既定の厚み",
+      "slabThickness": "床と天井の既定の厚み"
+    },
+    "reason": {
+      "notInstalled": "推論の部品を導入していません",
+      "cpuFormUnusable": "PC のメモリが足りないため CPU のみの形で動かせません",
+      "bimUnsupported": "導入した版が部材の当てはめに対応していません",
+      "probing": "推論の部品を調べています",
+      "objectsUnsupported": "導入した版がオブジェクト化に対応していません",
+      "busy": "{extra}の実行中は始められません",
+      "rangeMismatch": "範囲がクロップの箱・階と合いません",
+      "tooManyPoints": "範囲の点が多すぎます(3,000 万点まで)。範囲を狭めてください",
+      "tooFewPoints": "範囲の点が足りません",
+      "disk": "ディスクの空きが足りません(要る空き {extra})",
+      "labelVersion": "点群の版が合わないラベルがあります",
+      "recordReadOnly": "部材の記録が新しい形式のため書けません",
+      "noMembers": "範囲に使う部材がありません",
+      "objectMissing": "対象が記録にありません",
+      "objectUnreadable": "対象の形を読めません",
+      "joinTooLarge": "つなぐ範囲が大きすぎます",
+      "badRange": "点の塊の番号か長さが合いません",
+      "cloudUnreadable": "点群を読めませんでした({extra})",
+      "inputIncomplete": "作業の置き場の点を読めません",
+      "inferenceDown": "推論の部品が応答しません",
+      "inferenceResponse": "推論の部品の応答が正しくありません",
+      "memory": "推論の部品のメモリが足りません。範囲を狭めてください",
+      "timeout": "時間の上限を超えました。範囲を狭めてください",
+      "noClusters": "まとまりが見つかりませんでした",
+      "splitTooSmall": "分けた片側が小さすぎます",
+      "tooLarge": "大きすぎます(16 MiB か 10,000 件まで)",
+      "nothingToExport": "書き出す部材(承認・人が直した)がありません",
+      "schemaInvalid": "IFC の検証に通らない部材があります",
+      "writeFailed": "書き出す先に書けません(権限・空き・名前)"
+    },
+    "param": {
+      "shape": "形が正しくありません",
+      "notFinite": "数でない値があります",
+      "coordRange": "座標が大きすぎます",
+      "wallLength": "壁の長さは 0.05 m 以上にしてください",
+      "thickness": "厚みは 10〜2,000 mm にしてください",
+      "wallHeight": "上端は下端より高くしてください",
+      "openingCount": "開口は 100 件までです",
+      "openingKind": "開口の種類が正しくありません",
+      "openingId": "開口の ID が正しくありません",
+      "openingU": "開口が壁の始点より外にあります",
+      "openingWidth": "開口の幅は 0.05 m 以上で壁の中に収めてください",
+      "openingV": "開口が壁の下端より下にあります",
+      "openingHeight": "開口の高さは 0.05 m 以上で壁の中に収めてください",
+      "openingOverlap": "開口どうしが重なっています",
+      "outlineVertices": "輪郭の頂点は 3〜500 にしてください",
+      "outlineSelfIntersect": "輪郭が自分と交差しています",
+      "outlineArea": "輪郭の面積は 0.01 m² 以上にしてください",
+      "sectionShape": "断面の形が正しくありません",
+      "columnSize": "寸法は 10 mm 以上にしてください",
+      "columnHeight": "上端は下端より高くしてください",
+      "pipeVertices": "頂点は 2〜100 にしてください",
+      "pipeSegment": "区間の長さは 0.01 m 以上にしてください",
+      "pipeDiameter": "外径は 5〜2,000 mm にしてください",
+      "pipeDiameterCount": "外径の数が区間の数と合いません",
+      "number": "数を入れてください",
+      "field": "この欄は直せません"
+    }
   }
 }

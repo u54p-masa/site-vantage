@@ -64,7 +64,7 @@
 | `main/ai/provider/*`・`main/ai/inference-process.ts`・`inference-client.ts`・`main/ai/ai-service.ts` | `REQUEST_KINDS`・`InputKind`・`InputOpenRequest`・`JobResult`・`JobEvent`・`MeshInputKind`・`AiStatus.bim` | §20.3.3・§20.3.4(入力のジョブの種類 `bimObjects`) |
 | `main/bim/bim-input.ts` | | 形 2 の点のファイルと、対象の GLB を足した塊の表(§20.3.4) |
 | 推論の部品の `server.py`・`protocol.py`・`input_job.py`・`mesh/child.py`・`__main__.py` | `JOB_ROUTES`・`BODY_LIMITS`・`parse_result_path`・`PARSERS`・`MODES`・`Mode` | 入力の口の接頭辞 `bim-objects`(`bimObjects`)と子の `--mode bim-objects`(§20.3.4・§20.7.2) |
-| `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `bim.objects`(§20.2.4) |
+| `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `bim` の `objects`(§20.2.4) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | `bimRun()`・`bimLayer()` | 実行の種類、面張りの済んだ塊と総数、描いているオブジェクトの数と三角形の数 |
 | `renderer/bim/bim-run.ts` | `BimRun` | 実行の種類で準備の引数と最後の口(`bim:fit` か `bim:objectify`)を分け、形 2 で読む(§20.5.2) |
 | `renderer/bim/bim-pack.ts`・`bim-protocol.ts` | `BimPacker` | 形 2 の詰め(§20.3.4) |
@@ -211,7 +211,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
 状態は §18.4.1 のまま使い、`fitting` を「推論の部品の段の実行中」と読み替え、実行の種類を持つ。錠・取り消し・破棄・`bim:commit` と `bim:discard` の扱いは §18.4.1 と同じ。
 
-- `bim:prepare`(`objects`)の順: 能力(`bimObjects`)→ 錠 → 範囲と原点(`bim-range.ts`)→ 見積もり → ディスク(見積もり × 16 × 3 + 2 GiB。10 GiB を超えれば拒む)→ 記録が `newerFormat` でない → 使う部材を固める(機能設計 §19.4.2。部材の箱が範囲を各辺 0.1 m 広げた箱と交わる候補・承認・人が直した部材。0 件なら `noMembers`)→ ラベルの番号の表(開いているサイトの保存済みのラベルのうち、記録の `datasets` の版が `cloud-version.ts` の今の版とすべて一致するものを一覧の順に 255 件まで)→ 条件(設定の `bim.objects` と `BIM_OBJECTS_CONSTANTS`)→ `runId` と作業の置き場 `bim-work/<runId>/`(§18.4.1 と同じ)。
+- `bim:prepare`(`objects`)の順: 能力(`bimObjects`)→ 錠 → 範囲と原点(`bim-range.ts`)→ 見積もり → ディスク(見積もり × 16 × 3 + 2 GiB。10 GiB を超えれば拒む)→ 記録が `newerFormat` でない → 使う部材を固める(機能設計 §19.4.2。部材の箱が範囲を各辺 0.1 m 広げた箱と交わる候補・承認・人が直した部材。0 件なら `noMembers`)→ ラベルの番号の表(開いているサイトの保存済みのラベルのうち、記録の `datasets` の版が `cloud-version.ts` の今の版とすべて一致するものを一覧の順に 255 件まで)→ 条件(設定の `bim` の `objects` と `BIM_OBJECTS_CONSTANTS`)→ `runId` と作業の置き場 `bim-work/<runId>/`(§18.4.1 と同じ)。
 - `join`・`split`: 記録から対象を引き、無い・却下は `objectMissing`、ファイルが読めないものは `objectUnreadable`、合わせた外接箱の最も長い辺が 20 m を超えれば `joinTooLarge`。`objectReadBox(対象)` と受けた `box` が合わなければ `rangeMismatch`。部材はこの箱で固める。対象の `changedAt` を控え、GLB を記録のファイルから読んで持つ。
 - `bim:objectify`: パノラマは §18.4.1 と同じ規則で固め、`bim-input.ts` で形 2 の点のファイルと対象の GLB から塊の表を組み、`sendMeshInput`(種類 `bimObjects`)で送る。時間の上限は `run` 45 分、`join`・`split` 5 分(§20.3.4)。結果は `receiveMeshResult` で受けて §20.4.2 で確かめて持ち、作業の置き場を消して `fitted` にする。
 

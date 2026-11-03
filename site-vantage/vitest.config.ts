@@ -33,6 +33,10 @@ export default defineConfig({
         'src/renderer/mesh/mesh.worker.ts',
         'src/renderer/view/mesh/**',
         'src/renderer/app/mesh/**',
+        // 部材の当てはめの worker の入口・three の層と配線・画面の部品(詳細設計 §18.11)。中身は bim-protocol.ts・bim-shapes.ts などで数える。
+        'src/renderer/bim/bim.worker.ts',
+        'src/renderer/view/bim/**',
+        'src/renderer/app/bim/**',
         // タイル化メッシュの worker の入口と three の層(詳細設計 §19.11)。
         'src/renderer/view/mesh-tiled/tile-glb.worker.ts',
         'src/renderer/view/mesh-tiled/tiled-layer.ts',

@@ -341,3 +341,112 @@ def verify_ocr(plates_dir: Path, read: OcrRead, *, ram_used: Callable[[], int | 
         raise VerifyError("sampleMismatch")
     return {"event": "result", "ok": True, "kind": "ocr", "secondsPerImage": round(max(seconds, default=0.0), 3),
             "peakRamMiB": ram_peak.peak}
+
+
+# ---- verify bim(詳細設計 §18.7.11) ----
+
+BIM_SAMPLE_SPACING = 0.02
+
+
+def bim_sample_points(spacing: float = BIM_SAMPLE_SPACING) -> tuple[np.ndarray, list[tuple[float, float, float]]]:
+    """確かめの小さな部屋: 壁 2 枚の角(y = 0 の面と x = 0 の面、高さ 2.5 m)と水平の配管 1 本(外径 0.1 m)の点
+    (原点からの相対、雑音 2 mm)と、パノラマの位置。合成の部屋(§18.8)を縮めた形。"""
+    rng = np.random.default_rng(0)
+    parts = []
+    u, z = np.meshgrid(np.arange(0.0, 4.0, spacing), np.arange(0.0, 2.5, spacing))
+    parts.append((np.stack([u.ravel(), np.zeros(u.size), z.ravel()], 1), np.array([0.0, 1.0, 0.0])))
+    v, z = np.meshgrid(np.arange(0.0, 3.0, spacing), np.arange(0.0, 2.5, spacing))
+    parts.append((np.stack([np.zeros(v.size), v.ravel(), z.ravel()], 1), np.array([1.0, 0.0, 0.0])))
+    pts, nrm = [], []
+    for p, n in parts:
+        pts.append(p)
+        nrm.append(np.tile(n, (len(p), 1)))
+    r = 0.05
+    t, a = np.meshgrid(np.arange(0.5, 3.5, spacing), np.linspace(-np.pi, 0.0, max(8, int(np.pi * r / spacing) * 2)))
+    normal = np.stack([np.zeros(a.size), np.cos(a.ravel()), np.sin(a.ravel())], 1)
+    pts.append(np.stack([t.ravel(), np.full(t.size, 1.5), np.full(t.size, 2.0)], 1) + r * normal)
+    nrm.append(normal)
+    points = np.vstack(pts)
+    normals = np.vstack(nrm)
+    points = points + normals * rng.normal(0.0, 0.002, size=(len(points), 1))
+    return points, [(2.0, 2.0, 1.0)]
+
+
+def verify_bim(work_dir: Path, *, clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
+    """小さな部屋を bimFit の子の入口(fit.run_job)で当てはめ、壁 2・配管 1 と IFC の検証を見る。段とモデルを使わない。"""
+    import shutil
+    import tempfile
+    import uuid
+
+    from .bim import fit, ifc
+    from .bim.params import parse_ifc_request
+    from .bim.schema import CONDITION_KEYS, fit_layout
+    from .progress import CancelToken
+
+    points, panoramas = bim_sample_points()
+    conditions = dict(BIM_SAMPLE_CONDITIONS)
+    assert set(conditions) == set(CONDITION_KEYS)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    job = Path(tempfile.mkdtemp(prefix="verify-bim-", dir=work_dir))
+    try:
+        lo, hi = points.min(axis=0), points.max(axis=0)
+        header = {"version": 1, "origin": [0.0, 0.0, 0.0],
+                  "range": {"center": ((lo + hi) / 2).tolist(), "size": (hi - lo + 1.0).tolist(), "yaw": 0.0},
+                  "labelKinds": ["wall", "floor", "ceiling", "column", "pipe", "door", "window"],
+                  "conditions": conditions, "panoramas": [{"imageId": 1, "position": list(p)} for p in panoramas],
+                  "threads": 2, "points": {"count": int(len(points)), "format": 1}, "blobs": fit_layout(len(points))}
+        (job / "header.json").write_text(json.dumps(header), encoding="utf-8")
+        kinds = np.zeros(len(points) + (-len(points)) % 4, dtype=np.uint8)
+        (job / "input.bin").write_bytes(np.ascontiguousarray(points, dtype="<f4").tobytes() + kinds.tobytes())
+        start = clock()
+        code = fit.run_job(job, 2, lambda stage, ratio: None, CancelToken(0))
+        if code != fit.EXIT_DONE:
+            raise VerifyError({fit.EXIT_MEMORY: "memory", fit.EXIT_DISK: "disk"}.get(code, "bimFailed"))
+        result = fit.parse_result((job / "result.svf").read_bytes())
+    finally:
+        shutil.rmtree(job, ignore_errors=True)
+    members = result["members"]
+    walls = sum(1 for m in members if m["kind"] == "wall")
+    pipes = sum(1 for m in members if m["kind"] == "pipe")
+    if walls != 2 or pipes != 1:
+        raise VerifyError("bimMismatch")
+    guids: dict[str, str] = {"project": str(uuid.uuid4()), "site": str(uuid.uuid4()), "building:": str(uuid.uuid4()),
+                             "storey:s0": str(uuid.uuid4())}
+    export = []
+    for m in members:
+        mid = str(uuid.uuid4())
+        guids[mid] = mid
+        for o in m["params"].get("openings", []):
+            guids[f"{mid}/opening:{o['id']}"] = str(uuid.uuid4())
+            guids[f"{mid}/fill:{o['id']}"] = str(uuid.uuid4())
+        for k in range(len(m["params"].get("diameters", []))):
+            guids[f"{mid}/segment:{k}"] = str(uuid.uuid4())
+        export.append({"id": mid, "kind": m["kind"], "params": m["params"], "state": "approved",
+                       "confidence": m["evidence"]["confidence"], "defaultThickness": m["defaultThickness"],
+                       "external": {"plateRecordId": None, "equipmentKey": None, "poiId": None}, "storeyKey": "s0"})
+    request = parse_ifc_request({"members": export, "storeys": [{"key": "s0", "building": "", "name": "1",
+                                                                  "elevation": 0.0}],
+                                 "siteName": "verify", "guids": guids, "names": {m["id"]: m["kind"] for m in export}})
+    data, _, _ = ifc.build_ifc(request)
+    if data is None:
+        raise VerifyError("bimInvalid")
+    return {"event": "result", "ok": True, "kind": "bim", "walls": walls, "pipes": pipes,
+            "seconds": round(clock() - start, 3)}
+
+
+# main の BIM_FIT_DEFAULTS と既定の厚み(詳細設計 §18.9)。確かめは設定に依らないこの値で当てる
+BIM_SAMPLE_CONDITIONS: dict[str, float] = {
+    "seed": 0, "voxel": 0.01, "outlierNeighbors": 16, "outlierStd": 3, "normalRadius": 0.05,
+    "normalMaxNeighbors": 30, "occupancy": 0.05, "planeDistance": 0.01, "planeIterations": 1000,
+    "planeMinPoints": 2000, "regionDistance": 0.05, "regionNormalDeg": 15, "regionMinArea": 0.1,
+    "orientationDeg": 10, "cylinderDistance": 0.005, "cylinderRadiusMin": 0.005, "cylinderRadiusMax": 0.5,
+    "cylinderMinLength": 0.2, "cylinderMinPoints": 300, "cylinderIterations": 2000, "prismFaceWidth": 1.2,
+    "labelMinRatio": 0.1, "labelMajority": 0.5, "columnAxisDeg": 5, "columnRadiusMin": 0.1, "columnHeightRatio": 0.8,
+    "columnMinLength": 2.0, "pipeRadiusMax": 0.3, "wallGrid": 0.05, "wallGapFill": 0.5, "heightPercentile": 1,
+    "snapDistance": 0.1, "pairAngleDeg": 5, "pairDistanceMin": 0.03, "pairDistanceMax": 0.6, "pairOverlap": 0.5,
+    "openingGrid": 0.05, "openingPanoramaRange": 15, "openingMinSize": 0.3, "openingFillRatio": 0.7,
+    "openingLabelRatio": 0.3, "openingBand": 0.05, "slabGrid": 0.05, "slabSimplify": 0.05, "prismAngleDeg": 5,
+    "prismAbsorbMargin": 0.05, "prismAbsorbRatio": 0.9, "pipeMergeDeg": 2, "pipeMergeGap": 0.5,
+    "pipeCornerFactor": 2, "evidenceSamples": 200, "evidenceRange": 15, "evidenceVisibleRatio": 0.5,
+    "evidencePanoramas": 5, "residualScaleMm": 10, "wallThickness": 0.15, "slabThickness": 0.2,
+}

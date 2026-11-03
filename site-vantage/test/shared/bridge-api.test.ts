@@ -38,7 +38,7 @@ describe('チャネル', () => {
       ['ai:changed', 'ai:install-progress', 'app:close-requested', 'auth:changed', 'cache:changed', 'connectivity:changed', 'model3d:changed', 'model3d:progress', 'plates:changed'],
     );
     expect(Object.values(APP_CLOSE_CHANNELS).sort()).toEqual(['app:close', 'app:close-requested']);
-    // 4. 3D モデルの口と AI の口とプレートの口に URL を引数に持つものは無い。
+    // 4. 3D モデルの口と AI の口とプレートの口と部材の当てはめの口に URL を引数に持つものは無い。
     const api = readFileSync(join(process.cwd(), 'src/shared/model3d-api.ts'), 'utf8');
     const model3dBridge = /export interface Model3dBridge \{([\s\S]*?)\n\}/.exec(api)?.[1] ?? '';
     expect(model3dBridge.length).toBeGreaterThan(0);
@@ -51,8 +51,12 @@ describe('チャネル', () => {
     const plateBridge = /export interface PlateBridge \{([\s\S]*?)\n\}/.exec(plateSource)?.[1] ?? '';
     expect(plateBridge.length).toBeGreaterThan(0);
     expect(plateBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
+    const bimSource = readFileSync(join(process.cwd(), 'src/shared/bim-api.ts'), 'utf8');
+    const bimBridge = /export interface BimBridge \{([\s\S]*?)\n\}/.exec(bimSource)?.[1] ?? '';
+    expect(bimBridge.length).toBeGreaterThan(0);
+    expect(bimBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
-    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     const withUrl = bridge.split('\n').filter((l) => /\burl\b/i.test(l) && !l.trim().startsWith('/**'));
     expect(withUrl).toHaveLength(1);
     expect(withUrl[0]).toContain('instancesAdd(url: string');
@@ -158,6 +162,7 @@ describe('parseSettingsPatch', () => {
       plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] },
       mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 },
       meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' },
+      bim: { wallThickness: 0.15, slabThickness: 0.2 },
     });
   });
 });

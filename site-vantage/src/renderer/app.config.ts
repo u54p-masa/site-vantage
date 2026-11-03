@@ -37,6 +37,8 @@ import { decodePoiIcon, releasePoiIcon } from './view/poi-icon-image.ts';
 import { PlacementCatalogService } from './services/placement-catalog.service.ts';
 import { UnsavedGuardService } from './services/unsaved-guard.service.ts';
 import { MeshService } from './services/mesh.service.ts';
+import { BimService } from './services/bim.service.ts';
+import { BimRun } from './bim/bim-run.ts';
 import { MeshRun } from './mesh/mesh-run.ts';
 import { MeshTiledService } from './services/mesh-tiled.service.ts';
 import { TiledRun } from './mesh-tiled/tiled-run.ts';
@@ -315,6 +317,81 @@ export const appConfig: ApplicationConfig = {
         return service;
       },
     },
+    // 部材の当てはめ(詳細設計 §18.5)。導入の状態は ai:changed の写し、記録の写しはサイトごと、実行は BimRun の 1 個。
+    {
+      provide: BimService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const crop = inject(CropService);
+        const dollhouse = inject(DollhouseService);
+        const aiLabel = inject(AiLabelService);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        const instances = inject(InstanceService);
+        type ReaderView = Parameters<BimService['attachReader']>[0];
+        const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+          });
+        const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
+          loadProxy: (d, n, p, sg) => site.nodeLoader.loadProxy(d, n, p, sg),
+          readNodeBytes: (d, n, p, sg) => site.readNodeBytes(d, n, p, sg),
+          decode: (i, sg) => decoder.decode(i, sg),
+          retained: (d, n) => {
+            const positions = view?.retainedPositions(d, n) ?? null;
+            return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+          },
+          budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+          sleep,
+        });
+        const service = new BimService({
+          bridge: api,
+          status: () => status.status(),
+          site: { handle: () => site.openHandle(), volumeSources: () => site.volumeSources() },
+          crop: () => crop.box(),
+          floors: () => dollhouse.floors(),
+          siteBox: () => dollhouse.siteBox(),
+          createRun: (input, changed, view) =>
+            new BimRun(
+              {
+                bridge: api,
+                reader: readerDeps(view),
+                zip: streamZip,
+                createWorker: () => new Worker(new URL('./bim/bim.worker.ts', import.meta.url), { type: 'module' }),
+                newRequestId: () => crypto.randomUUID(),
+                changed,
+              },
+              input,
+            ),
+          newId: () => crypto.randomUUID(),
+          now: () => new Date().toISOString(),
+          kindNames: () => ({
+            wall: i18n.t('bim.kind.wall'),
+            floor: i18n.t('bim.kind.floor'),
+            ceiling: i18n.t('bim.kind.ceiling'),
+            column: i18n.t('bim.kind.column'),
+            pipe: i18n.t('bim.kind.pipe'),
+            object: i18n.t('bim.kind.object'),
+          }),
+          confirmReplace: (count) => confirm.ask({ title: i18n.t('bim.confirm.replaceTitle'), body: i18n.t('bim.confirm.replaceBody', { count }), confirmLabel: i18n.t('bim.run') }),
+          panoramas: () => aiLabel.panoramas(),
+        });
+        // サイトの開閉で写しと選びを捨てて読み直す。ログイン状態を失えば取り消す(§18.4.1 の破棄)。
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.siteChanged(handle));
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
     // タイル化メッシュ(詳細設計 §19.5)。実行は TiledRun の 1 個で、1 タイルの準備は §17 の MeshRun に任せる。
     {
       provide: MeshTiledService,
@@ -521,6 +598,7 @@ export const appConfig: ApplicationConfig = {
           catalog: inject(PlacementCatalogService),
           bridge: inject(BridgeService).api,
           mesh: inject(MeshService),
+          bim: inject(BimService),
         }),
     },
     provideAppInitializer(async () => {
@@ -537,6 +615,7 @@ export const appConfig: ApplicationConfig = {
       inject(AiLabelService);
       inject(MeshService);
       inject(MeshTiledService);
+      inject(BimService);
       inject(PlateService);
       const plateGroups = inject(PlateGroupsService);
       const aiStatus = inject(AiStatusService);

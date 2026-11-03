@@ -24,6 +24,9 @@ import {
   type PlacementScope,
   type RecordId,
   type ResultEntry,
+  SITE_DOCS,
+  isSiteDocName,
+  type SiteDocName,
   type StorageChange,
   type StorageErrorKind,
   type StorageProvider,
@@ -88,6 +91,11 @@ interface ResultScopeStore {
   readonly records: Map<RecordId, ResultRecordEntry>;
   readonly files: Map<RecordId, FileArea>;
 }
+/** サイトの文書(詳細設計 §18.2.3)。中身はバイト列のまま持つ。 */
+interface SiteDocEntry {
+  readonly bytes: Uint8Array;
+  readonly version: Version;
+}
 interface StagedFile {
   readonly role: FileRole;
   readonly name: string;
@@ -97,6 +105,7 @@ interface StagedFile {
 type OpResult =
   | { readonly kind: 'placement'; readonly id: RecordId; readonly version: Version }
   | { readonly kind: 'result'; readonly id: RecordId; readonly version: Version }
+  | { readonly kind: 'siteDoc'; readonly id: RecordId; readonly version: Version }
   | { readonly kind: 'item'; readonly id: RecordId; readonly version: Version; readonly catalogVersion: Version; readonly categoryCreated: boolean };
 /** 操作の控え(詳細設計 §14.3.5 の op.json にあたる)。 */
 interface Staging {
@@ -113,7 +122,13 @@ interface Staging {
 
 const scopeKey = (scope: PlacementScope): string => `p\u0000${scope.instanceUrl}\u0000${scope.siteId}`;
 const resultKey = (scope: PlacementScope): string => `r\u0000${scope.instanceUrl}\u0000${scope.siteId}`;
-const areaKeyOf = (area: Area): string => (area.kind === 'library' ? 'library' : area.kind === 'results' ? resultKey(area.scope) : scopeKey(area.scope));
+const docKey = (scope: PlacementScope, name: SiteDocName): string => `d\u0000${scope.instanceUrl}\u0000${scope.siteId}\u0000${name}`;
+const areaKeyOf = (area: Area): string =>
+  area.kind === 'library' ? 'library' : area.kind === 'results' ? resultKey(area.scope) : area.kind === 'siteDoc' ? docKey(area.scope, area.name) : scopeKey(area.scope);
+const assertDocName = (name: unknown): SiteDocName => {
+  if (!isSiteDocName(name)) throw new InvalidArgumentError();
+  return name;
+};
 const stagedKey = (role: FileRole, name: string): string => `${role}\u0000${name}`;
 
 /** `<元のファイルの名前から拡張子を除いたもの>.json`(機能設計 §13.23)。 */
@@ -180,6 +195,9 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   readonly #scopes = new Map<string, ScopeStore>();
   readonly #labels = new Map<string, LabelScopeStore>();
   readonly #results = new Map<string, ResultScopeStore>();
+  readonly #siteDocs = new Map<string, SiteDocEntry>();
+  /** サイトの文書に属するファイルの置き場(鍵は docKey。文書が無くても残りうる)。 */
+  readonly #siteDocFiles = new Map<string, FileArea>();
   /** 目録。null は目録がまだ無い(最初の書き込みで作る)。 */
   #catalog: { categories: string[]; items: Map<RecordId, ItemEntry>; version: Version } | null = null;
   readonly #library = new Map<RecordId, FileArea>();
@@ -500,7 +518,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   }
 
   async writeConverted(ref: FileRef, totalBytes: number, condition: WriteCondition): Promise<FileWriter> {
-    if (ref.area === 'placementIcon' || ref.area === 'result' || !isConvertedName(ref.name) || normalizeFileName(ref.name) !== ref.name) throw new InvalidArgumentError();
+    if (ref.area === 'placementIcon' || ref.area === 'result' || ref.area === 'siteDocFile' || !isConvertedName(ref.name) || normalizeFileName(ref.name) !== ref.name) throw new InvalidArgumentError();
     if (!Number.isSafeInteger(totalBytes) || totalBytes < 1) throw new InvalidArgumentError();
     if (totalBytes > this.#maxFileBytes) throw new StorageError('noSpace');
     const owner = ref.area === 'library' ? this.#catalog?.items.get(ref.itemId) : this.#scopes.get(scopeKey(ref.scope))?.records.get(ref.id);
@@ -585,6 +603,13 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
         }
         removed += this.#dropOldUnreferenced(area, new Set(record.files), old);
       }
+    }
+    for (const [key, area] of this.#siteDocFiles) {
+      const name = key.slice(key.lastIndexOf('\u0000') + 1) as SiteDocName;
+      const doc = this.#siteDocs.get(key);
+      const refs = doc === undefined ? [] : SITE_DOCS[name](doc.bytes);
+      // 読めない文書(関数が null)のファイルは消さない。
+      if (refs !== null) removed += this.#dropOldUnreferenced(area, new Set(refs), old);
     }
     for (const [id, area] of this.#library) {
       const item = this.#catalog?.items.get(id);
@@ -800,6 +825,62 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
     return { id, version: entry.version, content: { content, files: [...entry.files] }, writable: true };
   }
 
+  // ---- サイトの文書(詳細設計 §18.2.3) ----
+
+  async getSiteDoc(scope: PlacementScope, name: SiteDocName): Promise<{ readonly version: Version; readonly bytes: Uint8Array }> {
+    const entry = this.#siteDocs.get(docKey(scope, assertDocName(name)));
+    if (entry === undefined) throw new StorageError('notFound');
+    return { version: entry.version, bytes: entry.bytes.slice() };
+  }
+
+  async putSiteDoc(scope: PlacementScope, name: SiteDocName, bytes: Uint8Array, condition: WriteCondition, op: OperationId | null): Promise<Version> {
+    const doc = assertDocName(name);
+    if (!(bytes instanceof Uint8Array) || typeof condition !== 'object' || condition === null || (condition.kind !== 'absent' && condition.kind !== 'match')) throw new InvalidArgumentError();
+    const prior = this.#priorResult(op, 'siteDoc');
+    if (prior !== null) return prior.version;
+    const key = docKey(scope, doc);
+    const current = this.#siteDocs.get(key);
+    if (condition.kind === 'absent' ? current !== undefined : current?.version !== condition.version) throw new StorageError('conflict');
+    const staging = op === null ? null : this.#stagingFor(op, key);
+    // 準備のファイルを先に移す(名前は中身で決まるので前の文書の参照を壊さない)。
+    if (staging !== null) {
+      staging.state = 'publishing';
+      const moved: { name: string; bytes: Uint8Array }[] = [];
+      for (const f of staging.files.values()) if (f.bytes !== null && f.role === 'docFile') moved.push({ name: f.name, bytes: f.bytes });
+      this.#hitInternal('move');
+      this.#placeDocFiles(key, moved);
+    }
+    const before = current === undefined ? [] : (SITE_DOCS[doc](current.bytes) ?? []);
+    const entry: SiteDocEntry = { bytes: bytes.slice(), version: this.#version() };
+    this.#siteDocs.set(key, entry);
+    const after = new Set(SITE_DOCS[doc](entry.bytes) ?? before);
+    const area = this.#siteDocFiles.get(key);
+    if (area !== undefined) for (const f of before) if (!after.has(f)) area.files.delete(f);
+    this.#markDone(staging, { kind: 'siteDoc', id: randomUUID() as RecordId, version: entry.version });
+    return entry.version;
+  }
+
+  async removeSiteDoc(scope: PlacementScope, name: SiteDocName, expected: Version): Promise<{ readonly filesLeft: boolean }> {
+    const key = docKey(scope, assertDocName(name));
+    const current = this.#siteDocs.get(key);
+    if (current === undefined) throw new StorageError('notFound');
+    if (current.version !== expected) throw new StorageError('conflict');
+    this.#siteDocs.delete(key);
+    if (this.#internalFailed('removeArea')) return { filesLeft: this.#siteDocFiles.has(key) };
+    this.#siteDocFiles.delete(key);
+    return { filesLeft: false };
+  }
+
+  #placeDocFiles(key: string, files: readonly { readonly name: string; readonly bytes: Uint8Array }[]): void {
+    if (files.length === 0) return;
+    let area = this.#siteDocFiles.get(key);
+    if (area === undefined) {
+      area = { files: new Map(), createdAt: this.#now() };
+      this.#siteDocFiles.set(key, area);
+    }
+    for (const f of files) area.files.set(f.name, this.#file(f.bytes));
+  }
+
   // ---- 通知 ----
 
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void {
@@ -862,8 +943,15 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
         this.#catalog = { categories: draft.categories, items, version: this.#version() };
         this.#notify({ area: 'library', ids: changed });
       },
+      writeSiteDoc: async (scope, name, bytes) => {
+        const key = docKey(scope, assertDocName(name));
+        if (bytes === null) this.#siteDocs.delete(key);
+        else this.#siteDocs.set(key, { bytes: bytes.slice(), version: this.#version() });
+        this.#notify({ area: 'siteDoc', scope, name });
+      },
       writeFile: async (ref, bytes) => {
-        if (ref.area === 'placementIcon') this.#scope(ref.scope).icons.set(ref.id, this.#file(bytes));
+        if (ref.area === 'siteDocFile') this.#placeDocFiles(docKey(ref.scope, assertDocName(ref.name)), [{ name: ref.file, bytes }]);
+        else if (ref.area === 'placementIcon') this.#scope(ref.scope).icons.set(ref.id, this.#file(bytes));
         else if (ref.area === 'result') this.#placeFiles(this.#resultScope(ref.scope).files, ref.id, [{ name: ref.name, bytes }]);
         else if (ref.area === 'library') this.#placeFiles(this.#library, ref.itemId, [{ name: ref.name, bytes }]);
         else this.#placeModels(this.#scope(ref.scope), ref.id, [{ name: ref.name, bytes }]);
@@ -989,6 +1077,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   #fileAt(ref: FileRef): StoredFile | undefined {
     if (ref.area === 'placementIcon') return this.#scopes.get(scopeKey(ref.scope))?.icons.get(ref.id);
     if (ref.area === 'result') return this.#results.get(resultKey(ref.scope))?.files.get(ref.id)?.files.get(ref.name);
+    if (ref.area === 'siteDocFile') return isSiteDocName(ref.name) ? this.#siteDocFiles.get(docKey(ref.scope, ref.name))?.files.get(ref.file) : undefined;
     const area = ref.area === 'library' ? this.#library.get(ref.itemId) : this.#scopes.get(scopeKey(ref.scope))?.models.get(ref.id);
     return area?.files.get(ref.name);
   }
@@ -1002,6 +1091,8 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
     const fileName = normalizeFileName(name);
     if (fileName === null || !Number.isSafeInteger(totalBytes) || totalBytes < 1) throw new InvalidArgumentError();
     // アイコンは配置だけ、サムネイルはライブラリだけ、印のファイルは結果の置き場だけ。結果の置き場はモデルと印だけ。
+    // 文書のファイルはサイトの文書の置き場だけで、その置き場は文書のファイルだけ(詳細設計 §18.2.3)。
+    if ((role === 'docFile') !== (areaKind === 'siteDoc')) throw new InvalidArgumentError();
     if (
       areaKind !== null &&
       ((role === 'icon' && areaKind !== 'placements') || (role === 'thumbnail' && areaKind !== 'library') || (role === 'marks' && areaKind !== 'results') || (areaKind === 'results' && role !== 'model' && role !== 'marks'))

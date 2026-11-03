@@ -1,6 +1,7 @@
 // AI のラベル付けの IPC の口(詳細設計 §15.9、機能設計 §14.4)。チャネル・値の形・理由のコード・引数の検証関数を持つ。
 // どの値にも鍵・ポート・pid・導入先のパス・token・パノラマの画像・署名付き URL を載せない(§15.9.1 の不変条件)。
 import type { AiMeshStatus } from './mesh-api.ts';
+import type { AiBimStatus } from './bim-api.ts';
 import type { PlateAvailability } from './plate-api.ts';
 import type { Result } from './result.ts';
 
@@ -117,6 +118,8 @@ export interface AiStatus {
   readonly plates: PlateAvailability;
   /** メッシュ化の判定(詳細設計 §17.3.2)。 */
   readonly mesh: AiMeshStatus;
+  /** 部材の当てはめの可否と理由(詳細設計 §18.3.2)。 */
+  readonly bim: AiBimStatus;
 }
 
 /** 点検の 1 行(機能設計 §14.2.2)。ok が偽なら reason。 */

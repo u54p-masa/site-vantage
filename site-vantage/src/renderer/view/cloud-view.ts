@@ -357,6 +357,25 @@ export class CloudView {
     return out;
   }
 
+  /** 今見せているノードをデータセットとノードの名前と組で(部材の残差の色。詳細設計 §18.5.5)。 */
+  drawnNodeEntries(): { readonly dataset: number; readonly name: string; readonly node: DrawnNode }[] {
+    const out: { readonly dataset: number; readonly name: string; readonly node: DrawnNode }[] = [];
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      if (!points.visible) continue;
+      const dataset = datasetOf(n.key);
+      const tree = this.#trees.get(dataset);
+      const group = this.#groups.get(dataset);
+      if (tree === undefined || group === undefined || !group.visible) continue;
+      const name = n.key.slice(n.key.indexOf('/') + 1);
+      const box = nodeBox(tree.rootBox, name);
+      const position = points.geometry.getAttribute('position');
+      const color = points.geometry.getAttribute('color');
+      out.push({ dataset, name, node: { transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array } });
+    }
+    return out;
+  }
+
   /** 見せているノードの組を数え直し、変わっていれば版を進める。 */
   #syncDrawn(): void {
     const keys = new Set<string>();

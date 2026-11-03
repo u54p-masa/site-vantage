@@ -46,6 +46,7 @@ const subOf = (call: SpawnCall): string[] | null => {
 };
 const argAfter = (call: SpawnCall, flag: string): string => call.args[call.args.indexOf(flag) + 1]!;
 const SAMPLE = { event: 'result', precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 };
+const BIM_SAMPLE = { event: 'result', ok: true, kind: 'bim', walls: 2, pipes: 1 };
 
 interface Options {
   readonly version?: string;
@@ -113,6 +114,7 @@ function harness(o: Options = {}): Harness {
     const sub = subOf(call);
     if (sub !== null) {
       if (sub[0] === 'verify' && sub[1] === 'sample') return { stdout: [jsonLine(SAMPLE)] };
+      if (sub[0] === 'verify' && sub[1] === 'bim') return { stdout: [jsonLine(BIM_SAMPLE)] };
       if (sub[0] === 'fetch') return { stdout: [jsonLine({ event: 'progress', done: 1, total: 1 }), jsonLine({ event: 'result' })] };
       return {};
     }
@@ -707,7 +709,7 @@ describe('CPU のみの形(詳細設計 §17.7.12)', () => {
     const stages = h.stages();
     expect(stages.slice(stages.indexOf('askCpu'))).toEqual(['askCpu', 'env', 'verifyEnv', 'verifySample', 'record']);
     for (const s of ['selectModels', 'consent', 'fetch'] as const) expect(stages).not.toContain(s);
-    expect(h.calls.filter(isSidecar('verify')).map((c) => subOf(c)!.slice(0, 2))).toEqual([['verify', 'env'], ['verify', 'mesh-sample']]);
+    expect(h.calls.filter(isSidecar('verify')).map((c) => subOf(c)!.slice(0, 2))).toEqual([['verify', 'env'], ['verify', 'mesh-sample'], ['verify', 'bim']]);
     expect(h.calls.filter(isSidecar('fetch'))).toHaveLength(0);
     // llama.cpp を取らない。
     expect(h.calls.filter((c) => basename(c.command) === 'curl.exe')).toHaveLength(0);
@@ -860,5 +862,45 @@ describe('OCR の導入', () => {
     expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.2.3', models: [MODEL_IDS.sam] } } })).toEqual({ installed: true, version: '1.2.3' });
     expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.2.3', models: ['missing-model'] } } })).toEqual({ installed: false, version: null });
     expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.0.0', models: [MODEL_IDS.sam] } } })).toEqual({ installed: false, version: null });
+  });
+});
+
+describe('部材の当てはめの見本(詳細設計 §18.7.11)', () => {
+  const offer: CheckResult = { ok: false, rows: [{ item: 'os', ok: true }, { item: 'gpu', ok: false, reason: 'noGpu' }], requiredDiskBytes: 1, cpuOffer: true };
+  const verifySubs = (h: Harness): string[] => h.calls.filter(isSidecar('verify')).map((c) => subOf(c)!.slice(0, 2).join(' '));
+
+  it('UT-2256 a GPU を使う形は段ごとの verify sample の後に verify bim を 1 回流して次の段へ進む', async () => {
+    const h = harness({});
+    await h.jobs.install('install');
+    const subs = verifySubs(h);
+    expect(subs.filter((s) => s === 'verify bim')).toHaveLength(1);
+    expect(subs.indexOf('verify bim')).toBeGreaterThan(subs.lastIndexOf('verify sample'));
+    expect(subs.filter((s) => s === 'verify sample').length).toBeGreaterThan(0);
+    expect(h.stages().at(-1)).toBe('record');
+  });
+
+  it('UT-2256 b verify bim の結果の行が失敗なら verifyFailed で止まる', async () => {
+    for (const script of [{ code: 1 }, { stdout: [jsonLine({ event: 'result', ok: false })] }] as ChildScript[]) {
+      const h = harness({ on: (c) => (subOf(c)?.[1] === 'bim' ? script : undefined) });
+      await expect(h.jobs.install('install')).rejects.toMatchObject({ kind: 'inference', reason: 'verifyFailed' });
+      expect(existsSync(join(h.root, 'install.json'))).toBe(false);
+      expect(failureOf(h)).toBe('verifyFailed');
+    }
+  });
+
+  it('UT-2256 c CPU のみの形は verify mesh-sample の後に verify bim を 1 回流す', async () => {
+    const h = harness({ check: offer, on: (c) => (subOf(c)?.[1] === 'mesh-sample' ? { stdout: [jsonLine({ event: 'result', seconds: 3.5, peakRamMiB: 2048 })] } : undefined) });
+    const done = h.jobs.install('install');
+    await vi.waitFor(() => expect(h.jobs.info().job?.stage).toBe('askCpu'), { interval: 1 });
+    await h.jobs.install('continueCpu');
+    await done;
+    expect(verifySubs(h)).toEqual(['verify env', 'verify mesh-sample', 'verify bim']);
+    expect(h.stages().at(-1)).toBe('record');
+  });
+
+  it('UT-2256 d 段ごとの見本が失敗すれば verify bim を流さずに verifyFailed', async () => {
+    const h = harness({ on: (c) => (subOf(c)?.[1] === 'sample' ? { code: 1 } : undefined) });
+    await expect(h.jobs.install('install')).rejects.toMatchObject({ kind: 'inference', reason: 'verifyFailed' });
+    expect(verifySubs(h)).not.toContain('verify bim');
   });
 });

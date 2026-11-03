@@ -19,8 +19,8 @@ describe('result', () => {
     // AI のラベル付け(詳細設計 §15.9.2)。
     const ai = ['inference', 'skipped'];
     // メッシュ化(詳細設計 §17.3.2)。
-    const mesh = ['mesh'];
-    expect(ERROR_KINDS).toHaveLength(30);
+    const mesh = ['mesh', 'bim'];
+    expect(ERROR_KINDS).toHaveLength(31);
     expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage, ...ai, ...mesh].sort());
     // 4. rateLimited は待つ時間を持つ。
     expect(err('rateLimited', { retryAfterMs: 1500 })).toEqual({ ok: false, error: { kind: 'rateLimited', retryAfterMs: 1500 } });

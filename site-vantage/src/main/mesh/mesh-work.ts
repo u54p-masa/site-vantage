@@ -20,9 +20,9 @@ export class MeshWork {
   readonly #root: string;
   readonly #fs: MeshWorkFs;
 
-  /** userData は app.getPath('userData')。 */
-  constructor(userData: string, fs: MeshWorkFs = defaultFs) {
-    this.#root = join(userData, MESH_WORK_DIR);
+  /** userData は app.getPath('userData')。dirName は置き場のフォルダの名前(部材の当てはめは bim-work。詳細設計 §18.1.5)。 */
+  constructor(userData: string, fs: MeshWorkFs = defaultFs, dirName: string = MESH_WORK_DIR) {
+    this.#root = join(userData, dirName);
     this.#fs = fs;
   }
 

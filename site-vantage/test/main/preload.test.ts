@@ -8,6 +8,7 @@ import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
 import { PLATE_CHANNELS as P, PLATE_EVENTS } from '../../src/shared/plate-api.ts';
 import { MESH_CHANNELS as MC, MESH_EVENTS } from '../../src/shared/mesh-api.ts';
 import { MESH_TILED_CHANNELS as MT } from '../../src/shared/mesh-tiled-api.ts';
+import { BIM_CHANNELS as B } from '../../src/shared/bim-api.ts';
 
 /** メッシュ化の口と、それが invoke するチャネルと引数の数(詳細設計 §17.3.1)。 */
 const MESH_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
@@ -48,6 +49,20 @@ const MESH_TILED_METHODS: readonly (readonly [keyof SiteVantageBridge, string, n
   ['meshTiledLibraryPrepare', MT.libraryPrepare, 1],
   ['meshTiledExportPly', MT.exportPly, 1],
   ['meshTiledDiscard', MT.discard, 1],
+];
+
+/** 部材の当てはめの口と、それが invoke するチャネルと引数の数(詳細設計 §18.3.1)。 */
+const BIM_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['bimLoad', B.load, 1],
+  ['bimPrepare', B.prepare, 1],
+  ['bimPoints', B.points, 1],
+  ['bimFit', B.fit, 1],
+  ['bimCommit', B.commit, 1],
+  ['bimCancel', B.cancel, 1],
+  ['bimDiscard', B.discard, 1],
+  ['bimUpdate', B.update, 1],
+  ['bimDelete', B.delete, 1],
+  ['bimExport', B.export, 1],
 ];
 
 /** プレートの口と、それが invoke するチャネルと引数の数(詳細設計 §16.9.1)。 */
@@ -151,7 +166,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -369,6 +384,12 @@ describe('UT-2058 preload は mesh の口と mesh:progress の聞き手を出し
     await bridge.meshPanoImage('w', 3);
     expect(invoke).toHaveBeenCalledWith(MC.panoImage, 'w', 3);
     for (const [name, channel, n] of MESH_TILED_METHODS) {
+      invoke.mockClear();
+      const args = Array.from({ length: n }, (_, i) => `arg${i}`);
+      await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');
+      expect(invoke).toHaveBeenCalledWith(channel, ...args);
+    }
+    for (const [name, channel, n] of BIM_METHODS) {
       invoke.mockClear();
       const args = Array.from({ length: n }, (_, i) => `arg${i}`);
       await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');
