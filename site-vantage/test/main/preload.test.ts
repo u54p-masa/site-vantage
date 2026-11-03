@@ -59,6 +59,8 @@ describe('preload', () => {
     await bridge.measureList(3);
     await bridge.measurePut(3, m);
     await bridge.measureRemove(3, 'm');
+    await bridge.poisList(3);
+    await bridge.poiIcon(3, 4);
     await bridge.cacheGet();
     await bridge.cacheClear('cloud');
     await bridge.cachePin(3, true);
@@ -75,6 +77,9 @@ describe('preload', () => {
     expect(invoke).toHaveBeenCalledWith(CHANNELS.measureList, 3);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.measurePut, 3, m);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.measureRemove, 3, 'm');
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.poisList, 3);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.poiIcon, 3, 4);
     invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');
     expect(invoke.mock.calls).toEqual([[CHANNELS.settingsGet]]);
@@ -113,5 +118,15 @@ describe('preload', () => {
     expect(a).toEqual([]);
     expect(b).toEqual([AUTH]);
     expect(emitter.listenerCount(CHANNELS.authChanged)).toBe(1);
+  });
+
+  it('UT-619 preload の poisList と poiIcon は決めたチャネルへ引数をそのまま渡す', async () => {
+    const { bridge, invoke } = await load();
+    await bridge.poisList(3);
+    await bridge.poiIcon(3, 5);
+    expect(invoke.mock.calls).toEqual([
+      [CHANNELS.poisList, 3],
+      [CHANNELS.poiIcon, 3, 5],
+    ]);
   });
 });

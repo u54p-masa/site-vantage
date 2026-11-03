@@ -275,3 +275,48 @@ export async function backendFixture(routes: Readonly<Record<string, Route>> = {
   };
   return { backend, f, events, allowlist, call, select, openSite };
 }
+
+// ---- POI(詳細設計 §9.3)----
+
+/** POI の試験のインスタンス(パスなし)。 */
+export const POI_BASE = 'https://ivion.example';
+/** アイコンの参照に入れる目印(x_authorization)。 */
+export const POI_MARK = 'MARK_POI_ICON_TOKEN';
+export const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+export const GIF_BYTES = new TextEncoder().encode('GIF89a-gif');
+
+/** kke の実データ(2026-11-03)の形の pois・poi_types・poi_type_groups。 */
+export const POI_ROWS = [
+  { id: 1, scs_location: [1, 2, 3], titles: { ja: '消火器', en: 'Extinguisher', de: 'Feuerlöscher' }, descriptions: { ja: '<p>1F</p>' }, poi_type_id: 10, icon: 'img/a.png', importance: 1, updated_date: 1762128000000, visibility_check: true, attributes: {} },
+  { id: 2, scs_location: [4, 5, 6], titles: { en: 'Door' }, descriptions: {}, poi_type_id: 10, icon: `/img/a.png?x_authorization=${POI_MARK}`, importance: 0, updated_date: 1762128000000, visibility_check: false, attributes: { k: 'v' } },
+  { id: 3, scs_location: [7, 8, 9], titles: { ja: '階段' }, descriptions: {}, poi_type_id: 11, icon: 'img/b.png', importance: 0, updated_date: 1762128000000, visibility_check: false, attributes: {} },
+  { id: 4, scs_location: [0, 0, 0], titles: { ja: '外' }, descriptions: {}, poi_type_id: null, icon: 'https://cdn.example/x.png', importance: 0, updated_date: 1762128000000, visibility_check: false, attributes: {} },
+];
+export const POI_TYPE_ROWS = [
+  { id: 10, name: { ja: '消火', en: 'Fire' }, icon: 'img/a.png', poi_type_group_id: 20 },
+  { id: 11, name: { ja: '階段', en: 'Stairs' }, icon: null, poi_type_group_id: 20 },
+];
+export const POI_GROUP_ROWS = [{ id: 20, name: { ja: '設備', en: 'Facility' } }];
+
+export const poiRoutes = (over: Readonly<Record<string, Route>> = {}): Record<string, Route> => ({
+  '/api/site/7/pois': () => json(POI_ROWS),
+  '/api/site/7/poi_types': () => json(POI_TYPE_ROWS),
+  '/api/site/7/poi_type_groups': () => json(POI_GROUP_ROWS),
+  '/img/a.png': () => new Response(PNG_BYTES as BodyInit, { headers: { 'Content-Type': 'image/png' } }),
+  '/img/b.png': () => new Response(GIF_BYTES as BodyInit, { headers: { 'Content-Type': 'image/gif' } }),
+  ...over,
+});
+
+/** 応答の最終の URL を置く(実物の fetch はリダイレクトの後の URL を持つ)。 */
+export const withUrl = (response: Response, url: string): Response => Object.defineProperty(response, 'url', { value: url });
+
+/** POI の口を試す SiteSession(インスタンスは POI_BASE、サイト 7、handle 1)。 */
+export function poiSessionFixture(routes: Readonly<Record<string, Route>> = {}) {
+  const f = fakeFetch(poiRoutes(routes));
+  const client = new IvionClient({ instanceId: 'i', baseUrl: POI_BASE, fetch: f.fetch, tokens: { load: () => undefined, save: () => undefined, remove: () => undefined }, onChanged: () => undefined, onSessionLost: () => undefined });
+  client.completeLogin({ accessToken: 'opaque', refreshToken: 'r' });
+  const allowlist = new OriginAllowlist();
+  allowlist.setInstances([POI_BASE]);
+  const session = new SiteSession({ client, allowlist, gate: new ReadGate(), openGate: new ReadGate(4, Number.POSITIVE_INFINITY), resolveHost: async () => ['8.8.8.8'], siteId: 7, handle: 1 });
+  return { session, f, client };
+}

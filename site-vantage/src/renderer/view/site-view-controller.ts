@@ -1,9 +1,11 @@
-// エンジン・ビュー・ナビゲータ・クロップ・計測の配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8・§13.9)。Angular を知らない。
+// エンジン・ビュー・ナビゲータ・クロップ・計測の配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8・§13.9)。POI の印を持ち、ホバーとクリックを当たり判定へつなぐ(§9.4.1・§9.4.6)。Angular を知らない。
 // ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
 import type { ViewMode } from '../../shared/dollhouse.ts';
 import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
+import type { Box3, Vec3 } from '../../shared/node-box.ts';
+import { sortForDrawing } from '../services/poi-text.ts';
 import { showBox } from './ceiling.ts';
-import { CloudNavigator, type PointerClaim } from './cloud-navigator.ts';
+import { CloudNavigator, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import { type CloudCamera, screenRayDir } from './cloud-camera.ts';
 import { RESELECT_INTERVAL_MS } from './constants.ts';
@@ -14,9 +16,23 @@ import { type MeasureCamera, MeasureController, type MeasureControllerEvents, ty
 import { cloudPickable, multiply } from './pick.ts';
 import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitView, moveSpeed, panDepth } from './site-fit.ts';
+import { POI_STATE, PoiLayer } from './poi-layer.ts';
+import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
 import type { VolumeLayer } from './volume-layer.ts';
+
+/** POI の印の入力(絵は読み込み済みの最初の候補の iconId。無ければ null)。 */
+export interface PoiMarkerInput {
+  readonly id: number;
+  /** サイト座標。 */
+  readonly location: Vec3;
+  readonly importance: number;
+  readonly iconId: number | null;
+}
+
+/** 印の当たりの知らせ。hover と click の id は当たった印(無ければ null)。x・y は canvas の CSS px。 */
+export type PoiPointerEvent = { readonly kind: 'hover'; readonly id: number | null; readonly x: number; readonly y: number } | { readonly kind: 'click'; readonly id: number | null } | { readonly kind: 'leave' | 'escape' };
 
 /** 配線が使うエンジンの口。 */
 export type ViewEnginePort = Pick<
@@ -117,6 +133,14 @@ export class SiteViewController {
   #firstPersonMemo: CloudCamera | null = null;
   /** 天井の高さ(除いていなければ null)。 */
   #ceiling: number | null = null;
+  readonly #poiLayer: PoiLayer;
+  #pois: readonly PoiMarkerInput[] = [];
+  #poiBox: Box3 | null = null;
+  #poiSelected: number | null = null;
+  #poiHover: number | null = null;
+  /** 描いている印(重なりの順)。 */
+  #poiOrder: readonly PoiMarkerInput[] = [];
+  #poiListener: (event: PoiPointerEvent) => void = () => undefined;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -158,11 +182,7 @@ export class SiteViewController {
             nameFor: (kind) => measureDeps.nameFor(kind),
             newId: () => measureDeps.newId(),
             // クロップの外と天井より上の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。
-            accept: (p) => {
-              const box = this.view.crop;
-              const ceiling = this.view.ceiling;
-              return (box === null || cropContains(box, p)) && (ceiling === null || p[2] <= ceiling);
-            },
+            accept: (p) => this.#shownAt(p),
           });
     // 入力の取り合いは、クロップの取っ手のドラッグ > 計測 > 視点の操作の順(先の持ち手から問う)。
     const claims: PointerClaim[] = [this.crop, ...(this.measure === null ? [] : [this.measure]), ...(deps.pointerClaims ?? [])];
@@ -188,10 +208,13 @@ export class SiteViewController {
       },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
       pointerClaim: combineClaims(claims),
+      pointer: (note) => this.#pointer(note),
     });
+    this.#poiLayer = new PoiLayer(this.#engine.scene);
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
+        this.#poiLayer.setPixelRatio(this.#engine.pixelRatio);
         this.view.flushUploads();
         // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
         this.crop.prepareFrame();
@@ -334,7 +357,7 @@ export class SiteViewController {
     this.#firstPersonMemo = null;
     this.#userMoved = false;
     this.view.setDatasets(ids);
-    this.#engine.requestRender();
+    this.#drawPois();
   }
 
   /** 準備が届いた: 最初の 1 つで視点を決めて表示を始め、箱が広がれば、利用者が視点を動かしていないときだけ当て直す(詳細設計 §5.6)。 */
@@ -487,10 +510,10 @@ export class SiteViewController {
     this.requestReselect();
   }
 
-  /** 遠い面をサイトの箱の最も遠い点までの距離に合わせる(機能設計 §2.5.1)。 */
+  /** 遠い面をサイトの箱と POI の箱の最も遠い点までの距離に合わせる(機能設計 §2.5.1・詳細設計 §9.5)。 */
   #updateFar(cam: CloudCamera | null = this.navigator.camera): void {
     const camera = this.#engine.camera;
-    const box = this.view.bounds();
+    const box = unionBoxes([this.view.bounds(), this.#poiBox].filter((b): b is Box3 => b !== null));
     camera.near = FIT_NEAR_M;
     camera.far = box === null || cam === null ? DEFAULT_FAR_M : farPlane(cam.position, box);
     camera.updateProjectionMatrix();
@@ -515,7 +538,113 @@ export class SiteViewController {
     this.#lastReselect = this.#now();
     if (this.#planOn) this.view.update(this.#engine.activeCamera, this.#engine.height);
     else if (this.navigator.camera !== null) this.view.update(this.#engine.camera, this.#engine.height);
+    // 印の重なりの順も選び直しと同じ間引きで並べ直す。
+    this.#drawPois();
+  }
+
+  // ---- POI(詳細設計 §9.4.5〜§9.4.7) ----
+
+  /** 印の列(空の列で消す)。 */
+  setPois(markers: readonly PoiMarkerInput[]): void {
+    this.#pois = markers;
+    this.#poiBox = poiBox(markers.map((m) => m.location));
+    this.#updateFar();
+    this.#drawPois();
+  }
+
+  /** 絵をアトラスへ載せる。 */
+  setPoiIcon(iconId: number, image: CanvasImageSource): void {
+    this.#poiLayer.addIcon(iconId, image);
+    this.#drawPois();
+  }
+
+  /** アトラスを空にする(POI の世代が変わったとき)。 */
+  clearPoiIcons(): void {
+    this.#poiLayer.clearIcons();
+  }
+
+  setPoiState(selectedId: number | null, hoverId: number | null): void {
+    this.#poiSelected = selectedId;
+    this.#poiHover = hoverId;
+    this.#drawPois();
+  }
+
+  /** 強調色(CSS の色)。 */
+  setPoiAccent(color: string): void {
+    this.#poiLayer.setAccent(color);
     this.#engine.requestRender();
+  }
+
+  /** ホバー・クリック・Escape の聞き手。 */
+  onPoiPointer(listener: (event: PoiPointerEvent) => void): void {
+    this.#poiListener = listener;
+  }
+
+  /** その POI が画面の中央に見える位置へ視点を移す。視点が無い・知らない ID なら偽。 */
+  focusPoi(id: number): boolean {
+    const marker = this.#pois.find((m) => m.id === id);
+    const target = marker === undefined ? null : poiFocusView(this.navigator.camera, marker.location);
+    if (target === null) return false;
+    this.navigator.flyTo(target);
+    return true;
+  }
+
+  /** 描いている印の画面の位置(重なりの順。試験の口が使う)。 */
+  poiScreenPositions(): ScreenPoi[] {
+    if (this.#poiOrder.length === 0) return [];
+    return projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height);
+  }
+
+  /** 描いている範囲の点か: クロップの箱の中で、天井より下(機能設計 §9・§11。POI の印と計測のピックが使う)。 */
+  #shownAt(p: Vec3): boolean {
+    const box = this.view.crop;
+    const ceiling = this.view.ceiling;
+    return (box === null || cropContains(box, p)) && (ceiling === null || p[2] <= ceiling);
+  }
+
+  /** 出すのは印があって視点が決まった後だけ。クロップの箱の外と天井より上の印は出さない。重なりの順に頂点を並べる。 */
+  #drawPois(): void {
+    const cam = this.navigator.camera;
+    const pois = this.#pois.filter((m) => this.#shownAt(m.location));
+    if (cam === null || pois.length === 0) {
+      if (this.#poiOrder.length > 0) this.#poiLayer.setMarkers([]);
+      this.#poiOrder = [];
+      this.#poiLayer.setVisible(false);
+      this.#engine.requestRender();
+      return;
+    }
+    const layer = this.#poiLayer;
+    this.#poiOrder = sortForDrawing(pois, cam.position, this.#poiSelected, this.#poiHover);
+    layer.setMarkers(
+      this.#poiOrder.map((m) => ({
+        id: m.id,
+        location: m.location,
+        slot: m.iconId === null ? -1 : layer.slotOf(m.iconId),
+        state: m.id === this.#poiSelected ? POI_STATE.selected : m.id === this.#poiHover ? POI_STATE.hover : POI_STATE.normal,
+      })),
+    );
+    layer.setVisible(true);
+    this.#engine.requestRender();
+  }
+
+  #pointer(note: PointerNote): void {
+    if (!this.#inputEnabled && note.kind !== 'leave') return;
+    switch (note.kind) {
+      case 'hover':
+        this.#poiListener({ kind: 'hover', id: this.#pick(note.x, note.y), x: note.x, y: note.y });
+        return;
+      case 'click':
+        this.#poiListener({ kind: 'click', id: this.#pick(note.x, note.y) });
+        return;
+      default:
+        this.#poiListener({ kind: note.kind });
+    }
+  }
+
+  /** 印を出していない間は当たらない。 */
+  #pick(x: number, y: number): number | null {
+    if (this.#poiOrder.length === 0) return null;
+    return pickPoi(projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height), x, y, this.#poiSelected);
   }
 
   dispose(): void {
@@ -523,6 +652,7 @@ export class SiteViewController {
     for (const off of this.#off) off();
     this.#cropLayer.dispose();
     this.view.reset();
+    this.#poiLayer.dispose();
     this.#engine.dispose();
   }
 }

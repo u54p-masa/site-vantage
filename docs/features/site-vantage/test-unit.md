@@ -40,8 +40,9 @@ updated: 2026-11-03
 | 対象 | 理由 |
 |---|---|
 | `src/main/main.ts`・`src/renderer/main.ts`・`app.config.ts`・worker の入口 | 配線だけ。結果は機能試験が見る |
-| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts`・`crop-layer.ts`・`volume-layer.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
+| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts`・`crop-layer.ts`・`volume-layer.ts`・`poi-layer.ts`・`poi-icon-image.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
 | `view/measure-overlay.ts` | 描画の列を SVG とラベルの要素へ書くだけの DOM の層。列は `measure-draw.ts` のケースが見て、見え方は機能試験が見る |
+| `view/poi-layer.ts`・`poi-icon-image.ts` | 描画と DOM の画像の部品で計測から除く(判定は `poi-text.ts`・`poi-pick.ts` に寄せてある。詳細設計 §9.1)。`PoiLayer` の頂点と材質の設定を固定するケースは持つが分母に数えない |
 | `renderer/app/**` | 画面の部品で計測から除く。見え方は機能試験が見る |
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
 

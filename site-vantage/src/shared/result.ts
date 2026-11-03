@@ -4,7 +4,7 @@ export const ERROR_KINDS = ['network', 'tls', 'forbidden', 'notFound', 'server',
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 
 /** kind が invalid・unsupported のときの理由(不適合は理由付きで返す)。URL・本文は持たない。 */
-export const INVALID_REASONS = ['encoding', 'noPosition', 'noRgb', 'metadata', 'transform', 'range', 'length', 'decompress', 'signedUrl', 'response'] as const;
+export const INVALID_REASONS = ['encoding', 'noPosition', 'noRgb', 'metadata', 'transform', 'range', 'length', 'decompress', 'signedUrl', 'response', 'icon'] as const;
 export type InvalidReason = (typeof INVALID_REASONS)[number];
 
 /** status は HTTP の状態だけで、URL・ヘッダ・本文は持たない。detail は数値だけ(cacheTooSmall の PIN の見積もりの合計。詳細設計 §8.4.2)。 */

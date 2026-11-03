@@ -105,7 +105,8 @@
     "noCut": "No cut",
     "customHeight": "Custom height",
     "ceilingValue": "{height} m",
-    "floorsFailed": "Cannot read the floor information."
+    "floorsFailed": "Cannot read the floor information.",
+    "showPois": "Show POIs"
   },
   "siteInfo": {
     "title": "Site information",
@@ -427,5 +428,29 @@
       "axisT": "Position on line (m, horizontal from A)",
       "axisZ": "Z (m)"
     }
+  },
+  "pois": {
+    "title": "POIs",
+    "count": "POIs ({count})",
+    "countFiltered": "POIs ({shown} / {total})",
+    "filter": "Filter POIs",
+    "none": "Select a site to see its POIs.",
+    "off": "POIs are hidden. Turn them on in the display settings on the right panel.",
+    "loading": "Loading POIs…",
+    "empty": "This site has no POIs.",
+    "noMatch": "No POIs match the filter.",
+    "failed": "Cannot load the POIs. {reason}",
+    "metaFailed": "Cannot load the POI types. {reason}",
+    "untitled": "(Untitled)"
+  },
+  "poiDetail": {
+    "title": "POI",
+    "close": "Clear the selection",
+    "type": "Type",
+    "group": "Group",
+    "updated": "Updated",
+    "description": "Description",
+    "focus": "Go to POI",
+    "none": "—"
   }
 }

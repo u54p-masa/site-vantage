@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
+import { POI_ICONS, POI_MARK_PLACEHOLDER, solidPng } from './poi.ts';
 import { seededRandom, wrongLengthBrotli } from './potree-encode.ts';
 
 export type InstanceName = 'iv' | 'other' | 'empty';
@@ -895,6 +896,12 @@ export class FakeIvion {
       this.#auth(state, res, record, subPath, parsed, body, action);
       return;
     }
+    if (subPath.startsWith('/img/') && method === 'GET' && POI_ICONS[subPath] !== undefined) {
+      // POI の表示の見本のアイコン(インスタンスの下の相対パス。認証あり)。
+      if (!this.#authorized(state, req)) this.#send(res, record, 401, 'application/json', '{"error":"unauthorized"}');
+      else this.#send(res, record, 200, 'image/png', solidPng(POI_ICONS[subPath]!));
+      return;
+    }
     if (subPath.startsWith('/img/') && (method === 'GET' || method === 'HEAD')) {
       const path = subPath.slice(1);
       const info = /^img\/[A-Za-z0-9._\/-]+\.png$/.test(path) && !path.includes('..') ? this.icon(path, state.name) : null;
@@ -1017,6 +1024,13 @@ export class FakeIvion {
     }
     const poiKind = /\/(pois|poi_types|poi_type_groups)$/.exec(subPath)?.[1] as keyof PoiBodies | undefined;
     if (poiKind !== undefined) {
+      const catalog = route.site.pois;
+      if (catalog !== undefined && !state.poiOverride.has(route.site.id)) {
+        // POI の表示の見本のサイト: icon の目印を偽 IVION の目印へ替える(漏れの判定 X の対象)。
+        const rows = poiKind === 'pois' ? catalog.pois : poiKind === 'poi_types' ? catalog.types : catalog.groups;
+        this.#json(res, record, 200, JSON.parse(JSON.stringify(rows).replaceAll(POI_MARK_PLACEHOLDER, this.marker)), action);
+        return;
+      }
       this.#json(res, record, 200, this.poiBodies(route.site.id, state.name)[poiKind], action);
       return;
     }

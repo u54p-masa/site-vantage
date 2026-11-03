@@ -1,4 +1,4 @@
-// 中央パネル(機能設計 §2.5・§10.4.3・§10.4.5・§11.3・§12.8・§12.9)。3D 表示と、右上の表示の切り替え「通常 / ドールハウス」・「平面図 / 3D」と「全体を表示」、右下の凡例、下端の状態行、計測の線とラベルの層と断面の帯。
+// 中央パネル(機能設計 §2.5・§8.4.2・§8.4.3・§10.4.3・§10.4.5・§11.3・§12.8・§12.9)。3D 表示と、右上の表示の切り替え「通常 / ドールハウス」・「平面図 / 3D」と「全体を表示」、右下の凡例、下端の状態行、計測の線とラベルの層と断面の帯、POI の吹き出しとカーソル。
 // 体積の計測では平面図の入力(plan-input.ts)と重ね表示(volume-layer.ts)を配線する。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
@@ -19,11 +19,12 @@ import { MeasureSectionBand } from './measure-section-band.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
+import { PoiService } from '../services/poi.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
 import { clampPointSize } from '../view/point-size.ts';
-import { SiteViewController } from '../view/site-view-controller.ts';
+import { SiteViewController, type PoiPointerEvent } from '../view/site-view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
 import { StatusLine } from './status-line.ts';
 
@@ -36,8 +37,18 @@ declare const __SV_TEST_HOOKS__: boolean;
   imports: [StatusLine, MeasureSectionBand],
   template: `
     <div class="stage">
-      <canvas #canvas data-testid="view-canvas"></canvas>
+      <canvas #canvas data-testid="view-canvas" [style.cursor]="poi.hoverId() !== null ? 'pointer' : null"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
+      @if (poi.hovered(); as h) {
+        @if (tip(); as p) {
+          <div class="poi-tip" data-testid="poi-tooltip" [style.left.px]="p.x + 14" [style.top.px]="p.y + 18">
+            <div class="tip-title">{{ h.title }}</div>
+            @if (h.typeName !== '') {
+              <div class="tip-type">{{ h.typeName }}</div>
+            }
+          </div>
+        }
+      }
       @if (site.selectedSite() !== null) {
         <div class="tools">
           <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
@@ -103,6 +114,9 @@ declare const __SV_TEST_HOOKS__: boolean;
     .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     .fatal { color: var(--state-danger-text); }
+    .poi-tip { position: absolute; max-width: 260px; padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); pointer-events: none; }
+    .tip-title { font-weight: 600; overflow-wrap: anywhere; }
+    .tip-type { color: var(--muted); }
   `,
 })
 export class Viewport implements OnDestroy {
@@ -117,6 +131,9 @@ export class Viewport implements OnDestroy {
   protected readonly volume = inject(VolumeService);
   readonly #layer = new VolumeLayer();
   protected readonly measure = inject(MeasureService);
+  protected readonly poi = inject(PoiService);
+  /** 吹き出しの位置(canvas の CSS px。ホバーで当たっている間)。 */
+  protected readonly tip = signal<{ readonly x: number; readonly y: number } | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   #overlay: MeasureOverlay | null = null;
@@ -136,7 +153,17 @@ export class Viewport implements OnDestroy {
     effect(() => {
       const c = this.controller();
       const color = this.#theme.background();
-      if (color !== '') untracked(() => c?.setBackground(color));
+      if (color !== '')
+        untracked(() => {
+          c?.setBackground(color);
+          // 印の縁と既定の印は強調色(テーマの --accent)。
+          const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+          if (accent !== '') c?.setPoiAccent(accent);
+        });
+    });
+    effect(() => {
+      const show = this.#settings.settings().showPois;
+      untracked(() => this.poi.setEnabled(show));
     });
     effect(() => {
       const c = this.controller();
@@ -327,7 +354,9 @@ export class Viewport implements OnDestroy {
       loadBudget: controller.view.loadBudget,
       retainedPositions: (d, n) => controller.view.retainedPositions(d, n),
     });
+    controller.onPoiPointer((e) => this.#poiPointer(e));
     this.site.attachView(controller);
+    this.poi.attachView(controller);
     this.#crop.attachView(controller);
     this.controller.set(controller);
     if (__SV_TEST_HOOKS__) {
@@ -350,8 +379,28 @@ export class Viewport implements OnDestroy {
             const m = this.controller()?.measure ?? null;
             return m === null ? null : { measurements: () => this.measure.measurements(), selectedId: () => this.measure.selectedId(), values: measureValues, controller: m };
           },
+          () => this.controller()?.poiScreenPositions() ?? null,
         ),
       );
+    }
+  }
+
+  /** 当たりを POI の状態へ渡す(文言は PoiService から引く)。 */
+  #poiPointer(e: PoiPointerEvent): void {
+    switch (e.kind) {
+      case 'hover':
+        this.poi.setHover(e.id);
+        this.tip.set(e.id === null ? null : { x: e.x, y: e.y });
+        return;
+      case 'click':
+        this.poi.select(e.id);
+        return;
+      case 'leave':
+        this.poi.setHover(null);
+        this.tip.set(null);
+        return;
+      case 'escape':
+        this.poi.select(null);
     }
   }
 
@@ -363,6 +412,7 @@ export class Viewport implements OnDestroy {
     this.#layer.dispose();
     this.site.detachView();
     this.#crop.detachView();
+    this.poi.detachView();
     this.controller()?.dispose();
     this.#overlay?.dispose();
   }

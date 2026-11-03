@@ -57,6 +57,9 @@ import { SettingsService } from '../services/settings.service.ts';
         <span class="name">{{ i18n.t('settings.ceiling') }}</span>
         <input type="range" data-testid="dollhouse-ceiling" min="0" [max]="steps()" step="1" [value]="sliderValue()" [disabled]="!dollhouse.isDollhouse() || box() === null" (input)="onSlide($event)" (change)="dollhouse.commitSlide()" />
         <span class="value wide" data-testid="dollhouse-ceiling-value">{{ ceilingText() }}</span>
+      <label class="field check">
+        <input type="checkbox" data-testid="show-pois" [checked]="showPois()" (change)="onShowPois($event)" />
+        <span>{{ i18n.t('settings.showPois') }}</span>
       </label>
     </div>
   `,
@@ -79,6 +82,8 @@ import { SettingsService } from '../services/settings.service.ts';
     .switch input:checked + .track::after { transform: translateX(16px); }
     .switch input:disabled + .track { opacity: 0.5; }
     .switch input:focus-visible + .track { box-shadow: 0 0 0 2px var(--accent); }
+    .check { gap: 6px; cursor: pointer; }
+    .check input { flex: none; margin: 0; }
   `,
 })
 export class SettingsPanel {
@@ -117,6 +122,7 @@ export class SettingsPanel {
     const h = this.#shown();
     return h === null ? this.i18n.t('settings.noCut') : this.i18n.t('settings.ceilingValue', { height: h.toFixed(1) });
   });
+  protected readonly showPois = computed(() => this.#settings.settings().showPois);
 
   protected budgetLabel(points: number): string {
     if (this.i18n.language() === 'en') return this.i18n.t('settings.budgetMillion', { count: points / 1_000_000 });
@@ -147,5 +153,9 @@ export class SettingsPanel {
     this.crop.setEnabled(input.checked);
     // 入れられなかったとき(サイトの箱が無い)はスイッチを状態へ戻す。
     input.checked = this.crop.active();
+  }
+
+  protected onShowPois(e: Event): void {
+    void this.#settings.patch({ showPois: (e.target as HTMLInputElement).checked });
   }
 }

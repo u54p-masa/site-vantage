@@ -57,6 +57,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
     cacheLimits: readCacheLimits(o['cacheLimits']),
     measureDigits: readMeasureDigits(o['measureDigits']),
+    showPois: typeof o['showPois'] === 'boolean' ? o['showPois'] : DEFAULT_SETTINGS.showPois,
   };
 }
 
@@ -153,6 +154,7 @@ export class SettingsStore {
       dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
       cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },
       measureDigits: patch.measureDigits ?? cur.measureDigits,
+      showPois: patch.showPois ?? cur.showPois,
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

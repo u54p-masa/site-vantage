@@ -1,6 +1,7 @@
 // 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルを並べ、列の幅と開閉は設定へ保存する。
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { InstanceService } from '../services/instance.service.ts';
+import { PoiService } from '../services/poi.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { CachePanel } from './cache-panel.ts';
@@ -11,6 +12,8 @@ import { InstancePanel } from './instance-panel.ts';
 import { LoginSection } from './login-section.ts';
 import { MeasurePanel } from './measure-panel.ts';
 import { NoticeBar } from './notice-bar.ts';
+import { PoiDetail } from './poi-detail.ts';
+import { PoiList } from './poi-list.ts';
 import { SettingsPanel } from './settings-panel.ts';
 import { SiteInfo } from './site-info.ts';
 import { SiteList } from './site-list.ts';
@@ -22,7 +25,7 @@ import { VolumePanel } from './volume-panel.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, VolumePanel, MeasurePanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, PoiList, Viewport, PoiDetail, SettingsPanel, VolumePanel, MeasurePanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -35,6 +38,7 @@ import { VolumePanel } from './volume-panel.ts';
             @if (s.auth === 'loggedIn') {
               <sv-site-list class="grow" />
               <sv-dataset-list class="grow" />
+              <sv-poi-list class="grow" />
             } @else {
               <!-- ログインが無くてもオフラインで開ける PIN があれば、ログインの節をサイトの節の上に置く(機能設計 §7.15.6)。 -->
               <sv-login-section />
@@ -51,6 +55,9 @@ import { VolumePanel } from './volume-panel.ts';
       @if (panels().right.open) {
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
         <aside class="panel scroll" data-testid="right-panel">
+          @if (poi.detail() !== null) {
+            <sv-poi-detail />
+          }
           <sv-settings-panel />
           <sv-volume-panel class="volume" />
           <sv-measure-panel class="measure" />
@@ -80,6 +87,7 @@ export class AppShell {
   readonly #settings = inject(SettingsService);
   protected readonly instances = inject(InstanceService);
   protected readonly site = inject(SiteService);
+  protected readonly poi = inject(PoiService);
   protected readonly windowWidth = signal(window.innerWidth);
   protected readonly panels = computed(() => this.#settings.settings().panels);
   /** ドラッグ中の幅(離したら保存する)。 */
@@ -103,6 +111,16 @@ export class AppShell {
     if (p.right.open) parts.push(`${SPLITTER_PX}px`, `${w.right}px`);
     return parts.join(' ');
   });
+
+  constructor() {
+    // POI を選んだら右パネルを開く(開閉の保存は機能設計 §2.7 に従う)。
+    effect(() => {
+      if (this.poi.selectedId() === null) return;
+      untracked(() => {
+        if (!this.panels().right.open) void this.#settings.patch({ panels: { right: { open: true } } });
+      });
+    });
+  }
 
   protected windowInnerWidth(): number {
     return window.innerWidth;

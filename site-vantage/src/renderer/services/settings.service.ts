@@ -12,6 +12,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     pointBudget: patch.pointBudget ?? base.pointBudget,
     pointSize: patch.pointSize ?? base.pointSize,
     measureDigits: patch.measureDigits ?? base.measureDigits,
+    showPois: patch.showPois ?? base.showPois,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },
       right: { ...base.panels.right, ...patch.panels?.right },

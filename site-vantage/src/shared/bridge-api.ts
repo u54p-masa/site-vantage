@@ -5,7 +5,7 @@ import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './d
 import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import type { Box3, Vec3 } from './node-box.ts';
-import type { Result } from './result.ts';
+import type { Result, ResultError } from './result.ts';
 
 export const CHANNELS = {
   settingsGet: 'settings:get',
@@ -34,6 +34,8 @@ export const CHANNELS = {
   measureList: 'measure:list',
   measurePut: 'measure:put',
   measureRemove: 'measure:remove',
+  poisList: 'pois:list',
+  poiIcon: 'poi:icon',
   authChanged: 'auth:changed',
   cacheGet: 'cache:get',
   cacheClear: 'cache:clear',
@@ -75,6 +77,8 @@ export interface AppSettings {
   readonly cacheLimits: { readonly cloud: number; readonly pano: number };
   /** 計測の桁(詳細設計 §13.3.2)。 */
   readonly measureDigits: MeasureDigits;
+  /** POI を表示するか(詳細設計 §9.2.3)。 */
+  readonly showPois: boolean;
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -91,6 +95,7 @@ export interface SettingsPatch {
   readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
   /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
   readonly measureDigits?: MeasureDigits;
+  readonly showPois?: boolean;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -121,6 +126,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
   measureDigits: DEFAULT_MEASURE_DIGITS,
+  showPois: true,
 };
 
 /** settings:get の値。 */
@@ -332,6 +338,58 @@ export interface CloudReadNodeRequest extends CloudReadRequest {
   readonly expectedBytes: number;
 }
 
+// ---- POI(詳細設計 §9.2.2) ----
+
+/** 言語 → 文字列の辞書。キーの順は応答の順。 */
+export type LocalizedText = Readonly<Record<string, string>>;
+
+/** POI。アイコンの文字列も URL も載せず、メインが振った iconId で指す。 */
+export interface PoiView {
+  readonly id: number;
+  readonly typeId: number | null;
+  /** サイト座標。 */
+  readonly location: Vec3;
+  readonly titles: LocalizedText;
+  readonly descriptions: LocalizedText;
+  readonly iconId: number | null;
+  readonly importance: number;
+  /** UNIX ミリ秒。読めなければ null。 */
+  readonly updatedAt: number | null;
+}
+
+export interface PoiTypeView {
+  readonly id: number;
+  readonly groupId: number | null;
+  readonly name: LocalizedText;
+  readonly iconId: number | null;
+}
+
+export interface PoiGroupView {
+  readonly id: number;
+  readonly name: LocalizedText;
+}
+
+/** pois:list の値。種別・グループの一覧が失敗したら、その配列は空で失敗の種別を添える。 */
+export interface PoiList {
+  readonly pois: readonly PoiView[];
+  readonly types: readonly PoiTypeView[];
+  readonly groups: readonly PoiGroupView[];
+  readonly typesError: ResultError | null;
+  readonly groupsError: ResultError | null;
+}
+
+export const POI_ICON_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'] as const;
+export type PoiIconMime = (typeof POI_ICON_MIMES)[number];
+
+/** poi:icon の値。 */
+export interface PoiIcon {
+  readonly mime: PoiIconMime;
+  readonly bytes: Uint8Array;
+}
+
+/** アイコンの大きさの上限(1 MiB)。 */
+export const MAX_POI_ICON_BYTES = 1024 * 1024;
+
 /** 1 回の読み込みの size の上限(64 MiB)と解凍後の上限(256 MiB)。URL と表示名の字数の上限(詳細設計 §3.2)。 */
 export const MAX_READ_BYTES = 64 * 1024 * 1024;
 export const MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024;
@@ -480,6 +538,10 @@ export interface SiteVantageBridge {
   measureList(handle: number): Promise<Result<MeasureList>>;
   measurePut(handle: number, measurement: Measurement): Promise<Result<MeasurePutResult>>;
   measureRemove(handle: number, id: string): Promise<Result<MeasureRemoveResult>>;
+  /** 開いているサイトの POI・種別・グループ(詳細設計 §9.3)。 */
+  poisList(handle: number): Promise<Result<PoiList>>;
+  /** pois:list で振ったアイコンの番号の画像。 */
+  poiIcon(handle: number, iconId: number): Promise<Result<PoiIcon>>;
   /** 戻りの関数で解除する。 */
   onAuthChanged(listener: (event: AuthChanged) => void): () => void;
   // キャッシュと PIN(詳細設計 §8.4)。PIN はメインが発番する ID で指す。
@@ -518,7 +580,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -544,6 +606,10 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const keys = Object.keys(d);
     if (keys.length !== 3 || !isMeasureDigit('length', d['length']) || !isMeasureDigit('area', d['area']) || !isMeasureDigit('angle', d['angle'])) return null;
     out.measureDigits = { length: d['length'], area: d['area'], angle: d['angle'] };
+  }
+  if (v['showPois'] !== undefined) {
+    if (typeof v['showPois'] !== 'boolean') return null;
+    out.showPois = v['showPois'];
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];

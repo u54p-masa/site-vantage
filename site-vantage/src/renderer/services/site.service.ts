@@ -89,6 +89,8 @@ export class SiteService {
   #preparing = 0;
   /** 開いたサイトの親。閉じると準備の読み込みを切る。 */
   #siteAbort = new AbortController();
+  /** サイトの開閉の聞き手(POI の読み込み。詳細設計 §9.1)。開いたら handle、閉じたら null で呼ぶ。 */
+  #siteListener: (handle: number | null) => void = () => undefined;
   readonly #prepared = signal<ReadonlyMap<number, OpenDataset>>(new Map());
   /** 開いているサイトの handle が変わったら呼ぶ(計測の読み込み。詳細設計 §13.10)。 */
   #handleListener: (handle: number | null) => void = () => undefined;
@@ -123,7 +125,7 @@ export class SiteService {
     return shown.length > 0 && shown.every((d) => d.state === 'ready');
   });
   /** サイトを閉じた・開き直した時点を知らせる(体積の計測を止める。§11.6)。 */
-  #siteListener: () => void = () => undefined;
+  #volumeSiteListener: () => void = () => undefined;
   /** サイトの箱(準備の済んだ分の和)。 */
   readonly bounds = computed<Box3 | null>(() => unionBoxes([...this.#prepared().values()].map((p) => siteBox(p.opened.contentBox, affineMatrix(p.opened.matrix)))));
 
@@ -135,6 +137,10 @@ export class SiteService {
 
   constructor(deps: SiteServiceDeps) {
     this.#deps = deps;
+  }
+
+  setSiteListener(listener: (handle: number | null) => void): void {
+    this.#siteListener = listener;
   }
 
   /** ビューができた: 開いている分を渡し直す。 */
@@ -159,8 +165,8 @@ export class SiteService {
     return this.#handle;
   }
 
-  setSiteListener(listener: () => void): void {
-    this.#siteListener = listener;
+  setVolumeSiteListener(listener: () => void): void {
+    this.#volumeSiteListener = listener;
   }
 
   /** 体積の計算に使うデータセットの写し(表示していて準備の済んだもの。§11.4)。木は表示と共有する。 */
@@ -319,6 +325,7 @@ export class SiteService {
     this.datasetsState.set('ready');
     this.datasets.set(opened.value.datasets.map((d) => ({ id: d.id, label: d.label, state: d.streamable ? 'waiting' : 'unavailable', visible: d.streamable, error: null, reason: d.streamable ? null : unavailableReason(d.reason) })));
     this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id));
+    this.#siteListener(opened.value.handle);
     this.#pumpPrepare(generation);
   }
 
@@ -414,7 +421,7 @@ export class SiteService {
   #clearSite(tellMain: boolean): number {
     const open = this.#handle !== null;
     const generation = ++this.#generation;
-    this.#siteListener();
+    this.#volumeSiteListener();
     this.#handle = null;
     this.openHandle.set(null);
     this.#preparing = 0;
@@ -431,6 +438,7 @@ export class SiteService {
     this.#deps.notices.clear(NOTICE_CLOUD);
     this.#view?.setDatasets([]);
     if (open) this.#handleListener(null);
+    this.#siteListener(null);
     return generation;
   }
 

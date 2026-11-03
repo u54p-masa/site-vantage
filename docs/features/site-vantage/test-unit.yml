@@ -42,6 +42,7 @@ meta:
     # ドールハウス: npx vitest run test/renderer/view/orbit-camera test/renderer/view/ceiling test/renderer/view/cloud-gesture test/renderer/view/cloud-navigator test/renderer/view/lod-selector test/renderer/view/cloud-view test/renderer/view/cloud-material test/renderer/view/site-view-controller test/renderer/services/dollhouse.service test/renderer/services/settings.service test/shared test/main/site-model test/main/site-session test/main/ipc test/main/preload test/main/settings-store
     # 体積: npx vitest run test/renderer/volume test/main/volume-store test/renderer/services/volume.service test/renderer/view/plan-camera test/renderer/view/plan-input test/renderer/view/polygon-editor test/renderer/view/volume-overlay test/renderer/view/lod-selector test/fake-ivion
     # 計測: npx vitest run test/shared/measure test/main/measure-store test/main/ipc test/main/preload test/shared/bridge-api test/shared/test-probe test/main/settings-store test/renderer/view/pick test/renderer/view/measure test/renderer/view/cloud-view test/renderer/view/cloud-navigator test/renderer/view/site-fit test/renderer/view/site-view-controller test/renderer/services/measure.service test/renderer/services/settings.service
+    # POI: npx vitest run test/main/poi-source test/main/site-session test/main/ivion-client test/main/ipc test/main/preload test/main/settings-store test/shared test/renderer/services/poi test/renderer/services/site.service test/renderer/services/settings.service test/renderer/view/poi test/renderer/view/cloud-navigator test/renderer/view/site-view-controller test/renderer/view/constants test/renderer/app/app-sources
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -55,10 +56,10 @@ meta:
     python3 tests/check_spec_source_paths.py
   coverage_basis: 分岐網羅(C1)。if / 三項 / switch / `??` / `||` / `&&` / try-catch の真偽両側を通し、境界は値の両側を通す。
   coverage_target: |-
-    src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・site-fit.ts・point-size.ts・cloud-gesture.ts・pick.ts・measure-math.ts・measure-format.ts・measure-draw.ts・measure-tool.ts・measure-section.ts・plan-camera.ts・plan-input.ts・volume-overlay.ts・crop-box.ts・orbit-camera.ts・ceiling.ts、main/address-policy.ts・dataset-compat.ts・offline.ts・site-model.ts、main/cache/cache-key.ts・eviction.ts・dataset-version.ts・hierarchy-walk.ts・pin-diff.ts、volume/polygon.ts・base-surface.ts・quantile.ts・volume-grid.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
+    src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・site-fit.ts・point-size.ts・cloud-gesture.ts・poi-pick.ts・pick.ts・measure-math.ts・measure-format.ts・measure-draw.ts・measure-tool.ts・measure-section.ts・plan-camera.ts・plan-input.ts・volume-overlay.ts・crop-box.ts・orbit-camera.ts・ceiling.ts、services/poi-text.ts、main/address-policy.ts・dataset-compat.ts・offline.ts・site-model.ts、main/cache/cache-key.ts・eviction.ts・dataset-version.ts・hierarchy-walk.ts・pin-diff.ts、volume/polygon.ts・base-surface.ts・quantile.ts・volume-grid.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
     volume/volume-accumulator.ts・volume-protocol.ts・volume-reader.ts、view/polygon-editor.ts、main/volume-store.ts は分岐 90% 以上。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・measure-store.ts・safe-log.ts・test-hooks.ts と main/cache/ の cache-index.ts・pin-ledger.ts・disk-cache.ts・pin-job.ts・cache-service.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
-    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・view/measure-overlay.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)。詳細設計 §1.1・§11.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・view/measure-overlay.ts・view/poi-layer.ts・view/poi-icon-image.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)。詳細設計 §1.1・§9.1・§11.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -83,3 +84,4 @@ meta:
     - test-unit/measure.yml             # 計測の値・桁・ピック・描いているノード・描き方(帯は UT-1100〜UT-1124 / UT-W700〜UT-W702・UT-W704)
     - test-unit/measure-tool.yml        # 計測の操作: 状態機械・ポインタとキー・視点を当てる(帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709。UT-1180〜UT-1184 を受ける)
     - test-unit/measure-data.yml        # 計測の検証・保存・IPC・サービス・断面・コントローラ・試験の口(帯は UT-1150〜UT-1199 / UT-W710〜UT-W719)
+    - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)

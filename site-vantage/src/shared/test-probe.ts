@@ -49,6 +49,13 @@ export interface RendererBudget {
   readonly deferredRequests: number | null;
 }
 
+/** 描いている POI の印の画面の位置(canvas の CSS px。詳細設計 §9.1)。 */
+export interface PoiMarkerPosition {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** 画面に写した取っ手の 1 つ(E2E が掴む位置。canvas の左上からの px)。 */
 export interface ProbeCropHandle {
   /** 種類(corner・face・arc・axis)。 */
@@ -120,6 +127,8 @@ export interface RendererProbe {
   measure(): MeasureProbeState | null;
   /** 指定した px(描く面の左上からの CSS の px)のピック。3D 表示の前と当たりが無いときは null。 */
   measurePick(x: number, y: number): { readonly point: MeasurePoint; readonly depth: number } | null;
+  /** 描いている POI の印(重なりの順で手前ほど後)。3D 表示ができる前は null。E2E が印を押すのに使う。 */
+  poiMarkers(): PoiMarkerPosition[] | null;
 }
 
 /** 取っ手を掴む位置: 点の取っ手はその点、円弧は真ん中の折れ線の中点、軸の線は中心から + の側の面へ 3/4 の所(3 本が交わる中心を避ける)。 */
@@ -153,8 +162,8 @@ export interface RendererDollhouseSource {
   readonly navigator: Pick<CloudNavigator, 'state'>;
 }
 
-/** view・crop・dollhouse は 3D 表示ができるまで null を返す。volume は計測の部品ができるまで null を返す。measure は 3D 表示ができるまで null を返す。 */
-export function createRendererProbe(view: () => RendererBudgetSource | null, crop: () => RendererCropSource | null = () => null, dollhouse: () => RendererDollhouseSource | null = () => null, volume: () => VolumeProbeSource | null = () => null, measure: () => MeasureProbeSource | null = () => null): RendererProbe {
+/** view・crop・dollhouse は 3D 表示ができるまで null を返す。volume は計測の部品ができるまで null を返す。measure は 3D 表示ができるまで null を返す。pois は描いている印の位置を返す口(3D 表示ができるまで null)。 */
+export function createRendererProbe(view: () => RendererBudgetSource | null, crop: () => RendererCropSource | null = () => null, dollhouse: () => RendererDollhouseSource | null = () => null, volume: () => VolumeProbeSource | null = () => null, measure: () => MeasureProbeSource | null = () => null, pois: () => readonly PoiMarkerPosition[] | null = () => null): RendererProbe {
   return {
     dollhouse: () => {
       const d = dollhouse();
@@ -200,6 +209,10 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
     },
     volumeResult: () => volume()?.probe() ?? null,
     planToScreen: (x, y) => volume()?.planToScreen(x, y) ?? null,
+    poiMarkers: () => {
+      const list = pois();
+      return list === null ? null : list.map((p) => ({ id: p.id, x: p.x, y: p.y }));
+    },
   };
 }
 
@@ -209,6 +222,19 @@ export function installRendererProbe(target: object, probe: RendererProbe): void
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const isCountOrNull = (v: unknown): v is number | null => v === null || isCount(v);
+
+/** E2E がレンダラから読んだ印の位置を確かめる。配列でなければ null。形の合わない項目は捨て、余分な項目は落とす。 */
+export function parsePoiMarkers(value: unknown): PoiMarkerPosition[] | null {
+  if (!Array.isArray(value)) return null;
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const out: PoiMarkerPosition[] = [];
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) continue;
+    const v = item as Record<string, unknown>;
+    if (finite(v['id']) && finite(v['x']) && finite(v['y'])) out.push({ id: v['id'], x: v['x'], y: v['y'] });
+  }
+  return out;
+}
 
 /** executeJavaScript の戻りを確かめる。形が合わなければ null。 */
 export function parseRendererBudget(value: unknown): RendererBudget | null {

@@ -18,7 +18,8 @@ import { APP_BG } from '../../src/main/window.ts';
 import { CHANNELS } from '../../src/shared/bridge-api.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, leakedMarks, loggedIn as loggedInHarness, makeBackend, secretRoutes, settle } from './backend-harness.ts';
 import { bootMain, fakeIpcMain, fakeSafeStorage } from './fake-electron.ts';
-import { backendFixture } from './site-fixture.ts';
+import { POI_MARK, POI_ROWS, backendFixture, poiRoutes } from './site-fixture.ts';
+import type { PoiList } from '../../src/shared/bridge-api.ts';
 import { useTmp } from './helpers.ts';
 import { validVolumeSave, volumeRecordInput } from '../shared/volume-fixtures.ts';
 import { json, type Route } from './ivion-fake.ts';
@@ -82,6 +83,8 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.measureList]: [1],
     [CHANNELS.measurePut]: [1, { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 }],
     [CHANNELS.measureRemove]: [1, 'm'],
+    [CHANNELS.poisList]: [1],
+    [CHANNELS.poiIcon]: [1, 1],
   };
   return args[channel] ?? [];
 };
@@ -114,7 +117,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(33);
+    expect(routes.size).toBe(35);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -1427,5 +1430,55 @@ describe('計測の口(詳細設計 §13.4)', () => {
     const added = listFiles(dir).filter((f) => !before.has(f));
     expect(added.sort()).toEqual([`measurements/`, `measurements/${v.id}/`, `measurements/${v.id}/7.json`].sort());
     expect(readFileSync(file, 'utf8')).toContain('../../x');
+  });
+});
+
+// ---- POI(詳細設計 §9.3)----
+
+describe('UT-617 pois:list と poi:icon の引数は handle と iconId の整数だけを受ける', () => {
+  const setup = () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const handlers = allHandlers();
+    registerIpc(ipcMain, () => appContents, handlers as unknown as IpcHandlers);
+    return { call: (ch: string, ...a: unknown[]) => routes.get(ch)!(event(), ...a), handlers };
+  };
+
+  it('型の違いは invalidArgument でハンドラ本体を呼ばない。正しい引数だけが渡る', async () => {
+    const { call, handlers } = setup();
+    for (const args of [[], ['1'], [-1], [1.5], [null]]) expect(await call(CHANNELS.poisList, ...args), JSON.stringify(args)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    for (const args of [[1], [1, '1'], [1, -1], [1, 'https://ivion.example/img/a.png'], ['1', 0]]) expect(await call(CHANNELS.poiIcon, ...args), JSON.stringify(args)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers['poisList']).not.toHaveBeenCalled();
+    expect(handlers['poiIcon']).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.poisList, 1)).toEqual({ ok: true, value: 'done' });
+    expect(await call(CHANNELS.poiIcon, 1, 0)).toEqual({ ok: true, value: 'done' });
+    expect(handlers['poisList']).toHaveBeenCalledWith(1);
+    expect(handlers['poiIcon']).toHaveBeenCalledWith(1, 0);
+  });
+});
+
+describe('UT-618 POI とアイコンの取得を通しても、戻りとログに URL とトークンが出ず、通信先がインスタンスだけ', () => {
+  it('ログイン → site:open → pois:list → 全 iconId の poi:icon', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => undefined));
+    const instance = 'https://ivion.example';
+    const rows = [...POI_ROWS, { id: 9, scs_location: [0, 0, 1], titles: {}, descriptions: {}, poi_type_id: null, icon: `data:image/png;base64,AA==`, importance: 0, updated_date: 0, attributes: {} }];
+    const m = await backendFixture(poiRoutes({ '/api/site/7/pois': () => json(rows) }), [instance]);
+    const handle = await m.openSite(7);
+    const results: unknown[] = [];
+    const list = await m.call(CHANNELS.poisList, handle);
+    results.push(list);
+    expect(list.ok).toBe(true);
+    const value = (list as { value: PoiList }).value;
+    const ids = new Set([...value.pois, ...value.types].map((p) => p.iconId).filter((id): id is number => id !== null));
+    expect(ids.size).toBe(2);
+    for (const id of ids) {
+      const icon = await m.call(CHANNELS.poiIcon, handle, id);
+      expect(icon.ok).toBe(true);
+      results.push(icon);
+    }
+    const text = JSON.stringify(results) + spies.flatMap((s) => s.mock.calls.map((c) => JSON.stringify(c))).join('\n');
+    for (const word of [POI_MARK, 'opaque', 'img/', '.png', 'cdn.example', 'data:', 'https:']) expect(text, word).not.toContain(word);
+    expect(m.f.calls.every((c) => c.url.startsWith(`${instance}/`))).toBe(true);
+    expect(m.f.calls.some((c) => /x_authorization/i.test(c.url))).toBe(false);
+    expect(m.f.calls.every((c) => (c.init.method ?? 'GET') === 'GET')).toBe(true);
   });
 });

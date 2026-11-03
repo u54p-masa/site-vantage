@@ -1,6 +1,6 @@
 // result.ts(詳細設計 §3.3)。
 import { describe, expect, it } from 'vitest';
-import { ERROR_KINDS, err, ok } from '../../src/shared/result.ts';
+import { ERROR_KINDS, INVALID_REASONS, err, ok } from '../../src/shared/result.ts';
 
 describe('result', () => {
   it('UT-174 Result の組み立てと種別の一覧', () => {
@@ -25,5 +25,6 @@ describe('result', () => {
     }
     if (!small.ok) expect(typeof small.error.detail).toBe('number');
     expect(JSON.stringify(small)).not.toMatch(/https?:|\/|\\/);
+    expect([...INVALID_REASONS].sort()).toEqual(['encoding', 'noPosition', 'noRgb', 'metadata', 'transform', 'range', 'length', 'decompress', 'signedUrl', 'response', 'icon'].sort());
   });
 });

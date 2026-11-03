@@ -1,6 +1,6 @@
 // ivion-client.ts(詳細設計 §5.2・§3.3)。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IvionClient, IvionError, UPDATE_RETRY_MS, classifyFetchError, jwtClaims, principalName, statusError, type FetchFn } from '../../src/main/ivion-client.ts';
+import { IvionClient, IvionError, UPDATE_RETRY_MS, classifyFetchError, jwtClaims, principalName, readBytesLimited, statusError, type FetchFn } from '../../src/main/ivion-client.ts';
 import type { AuthView } from '../../src/shared/bridge-api.ts';
 import { CHANNELS } from '../../src/shared/bridge-api.ts';
 import { ID_A, ID_B, URL_A, URL_B, harness } from './auth-harness.ts';
@@ -1129,5 +1129,96 @@ describe('UT-W217 戻りの試しのタイマーの重複と停止の分岐', ()
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(90_000);
     expect(m.refreshes()).toBe(0);
+  });
+});
+
+// ---- POI(詳細設計 §9.1・§9.3.1)----
+
+function poiClient(fetch: FetchFn) {
+  const saved = new Map<string, string>([['i', 'r']]);
+  const views: AuthView[] = [];
+  const client = new IvionClient({
+    instanceId: 'i',
+    baseUrl: 'https://ivion.example',
+    fetch,
+    tokens: { load: (id) => saved.get(id), save: (id, t) => void saved.set(id, t), remove: (id) => void saved.delete(id) },
+    onChanged: (v) => views.push(v),
+    onSessionLost: () => undefined,
+    now: () => NOW,
+  });
+  client.completeLogin({ accessToken: 'old', refreshToken: 'r' });
+  return { client, saved, views };
+}
+
+describe('UT-616 同じオリジンの絶対 URL への認証付きの要求は 401 で更新して 1 回やり直す', () => {
+  it('a. 1 回目 401・更新の後 200 は新しいトークンで 1 回だけやり直す', async () => {
+    const answers = [() => new Response('', { status: 401 }), () => new Response('ok', { status: 200 })];
+    const f = fakeFetch({ '/img/a.png': () => answers.shift()!(), refresh_access_token: () => json({ access_token: 'new' }), update_refresh_token: rejected });
+    const { client } = poiClient(f.fetch);
+    const response = await client.authorizedFetchUrl('https://ivion.example/img/a.png');
+    expect(response.status).toBe(200);
+    const icons = f.calls.filter((c) => c.url === 'https://ivion.example/img/a.png');
+    expect(icons.map((c) => header(c.init))).toEqual(['Bearer old', 'Bearer new']);
+    expect(refreshes(f.calls)).toHaveLength(1);
+  });
+
+  it('b. 別のオリジンは要求を出さずに失敗する', async () => {
+    const f = fakeFetch({});
+    const { client } = poiClient(f.fetch);
+    for (const url of ['https://other.example/a.png', 'http://ivion.example/a.png', 'not a url']) await expect(client.authorizedFetchUrl(url)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it('c. 更新が拒否されると authorizedFetch の 401 と同じ扱い(refresh token を消して loggedOut)', async () => {
+    const outcome = async (call: (c: IvionClient) => Promise<Response>) => {
+      const f = fakeFetch({ '/img/a.png': () => new Response('', { status: 401 }), '/api/sites': () => new Response('', { status: 401 }), refresh_access_token: () => new Response('', { status: 401 }) });
+      const { client, saved, views } = poiClient(f.fetch);
+      const error = await call(client).catch((e: unknown) => e);
+      return { kind: (error as IvionError).kind, stored: saved.has('i'), state: client.view, last: views.at(-1) };
+    };
+    const byUrl = await outcome((c) => c.authorizedFetchUrl('https://ivion.example/img/a.png'));
+    const byPath = await outcome((c) => c.authorizedFetch('/api/sites'));
+    expect(byUrl).toEqual(byPath);
+    expect(byUrl.stored).toBe(false);
+    expect(byUrl.state).toEqual({ state: 'loggedOut', reason: 'refreshRejected' });
+  });
+});
+
+describe('UT-W303 バイト列を上限まで読む関数の分割と取り消し', () => {
+  const MIB = 1024 * 1024;
+  const stream = (chunks: Uint8Array[]) => {
+    const seen = { pulled: 0, cancelled: false };
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          const next = chunks.shift();
+          if (next === undefined) c.close();
+          else {
+            seen.pulled++;
+            c.enqueue(next);
+          }
+        },
+        cancel() {
+          seen.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { response: new Response(body), seen };
+  };
+
+  it('a. 3 つの塊の合計がちょうど 1 MiB は連結したバイト列', async () => {
+    const parts = [new Uint8Array(MIB / 2).fill(1), new Uint8Array(MIB / 4).fill(2), new Uint8Array(MIB / 4).fill(3)];
+    const { response } = stream([...parts]);
+    const out = await readBytesLimited(response, MIB, 'icon');
+    expect(out.length).toBe(MIB);
+    expect([out[0], out[MIB / 2], out[MIB - 1]]).toEqual([1, 2, 3]);
+  });
+
+  it('b. 2 つ目で 1 MiB を超えると 3 つ目を読まずに取り消して invalid(icon)', async () => {
+    const { response, seen } = stream([new Uint8Array(MIB / 2), new Uint8Array(MIB / 2 + 1), new Uint8Array(1)]);
+    await expect(readBytesLimited(response, MIB, 'icon')).rejects.toMatchObject({ kind: 'invalid', reason: 'icon' });
+    expect(seen.pulled).toBe(2);
+    expect(seen.cancelled).toBe(true);
   });
 });

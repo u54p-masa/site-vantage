@@ -16,7 +16,8 @@ import type { CacheView } from '../../src/shared/cache-api.ts';
 import { useTmp } from './helpers.ts';
 import { type Call, fakeFetch, fileRoute, json, zeroRange, type Route } from './ivion-fake.ts';
 import { REAL_META, SIGNED as FIXTURE_SIGNED, SIGNED_LIFETIME_MS, type SiteFixtureOptions, TRANSFORM as REAL_TRANSFORM, VISIBILITY_META, backendFixture, bearer, callsTo, memoryCache, rootOr, deferred, hang, holdRoute, isAllowed, openedFixture, partial as partialResponse, prefixOf, readRequest, siteFixture, status, tick } from './site-fixture.ts';
-import { CHANNELS } from '../../src/shared/bridge-api.ts';
+import { GIF_BYTES, PNG_BYTES, POI_BASE, POI_GROUP_ROWS, POI_MARK, POI_ROWS, POI_TYPE_ROWS, poiRoutes, poiSessionFixture, withUrl } from './site-fixture.ts';
+import { CHANNELS, MAX_POI_ICON_BYTES, type PoiList } from '../../src/shared/bridge-api.ts';
 
 const META = {
   points: 1,
@@ -1492,5 +1493,323 @@ describe('UT-597 goOnline の後の dataset:open はオンラインで開き直�
     const before = octreeGets(m.f).length;
     expect(await s.readNode(nodeReq({ handle: 2, offset: 300 }))).toHaveLength(72);
     expect(octreeGets(m.f).length).toBe(before + 1);
+  });
+});
+
+// ---- POI(詳細設計 §9.3・§9.3.1・§9.2.4)----
+
+const poiCalls = (f: { readonly calls: readonly { url: string }[] }, name: string) => f.calls.filter((c) => c.url === `${POI_BASE}/api/site/7/${name}`);
+const settledOf = <T>(p: Promise<T>) => {
+  const box: { done: boolean; value?: T; error?: unknown } = { done: false };
+  p.then(
+    (value) => Object.assign(box, { done: true, value }),
+    (error: unknown) => Object.assign(box, { done: true, error }),
+  );
+  return box;
+};
+/** 本文を塊で流す応答。取り消しと読んだ塊の数を記録する。 */
+function streamed(chunks: readonly Uint8Array[], headers: Record<string, string> = {}) {
+  const seen = { pulled: 0, cancelled: false };
+  const queue = [...chunks];
+  const body = new ReadableStream<Uint8Array>({
+    pull(c) {
+      const next = queue.shift();
+      if (next === undefined) c.close();
+      else {
+        seen.pulled++;
+        c.enqueue(next);
+      }
+    },
+    cancel() {
+      seen.cancelled = true;
+    },
+  }, { highWaterMark: 0 });
+  return { response: new Response(body, { headers }), seen };
+}
+const iconIdOf = (list: PoiList, poiId: number): number => list.pois.find((p) => p.id === poiId)!.iconId!;
+
+describe('UT-607 pois:list は 3 つの口を並べて認証付きで取り、PoiList を返す', () => {
+  it('応答の前に 3 本が X-Authorization 付きで出て、値が 5 つの項目を持つ', async () => {
+    const holds = { pois: holdRoute(), types: holdRoute(), groups: holdRoute() };
+    const m = poiSessionFixture({ '/api/site/7/pois': holds.pois.route, '/api/site/7/poi_types': holds.types.route, '/api/site/7/poi_type_groups': holds.groups.route });
+    const listing = m.session.listPois();
+    await tick();
+    const calls = [holds.pois, holds.types, holds.groups].map((h) => h.held[0]!.call);
+    expect(calls.map((c) => c.url)).toEqual([`${POI_BASE}/api/site/7/pois`, `${POI_BASE}/api/site/7/poi_types`, `${POI_BASE}/api/site/7/poi_type_groups`]);
+    expect(calls.every((c) => (c.init.method ?? 'GET') === 'GET')).toBe(true);
+    for (const c of calls) expect(bearer(c)).toBe('Bearer opaque');
+    holds.pois.held[0]!.resolve(json(POI_ROWS));
+    holds.types.held[0]!.resolve(json(POI_TYPE_ROWS));
+    holds.groups.held[0]!.resolve(json(POI_GROUP_ROWS));
+    const list = await listing;
+    expect(Object.keys(list).sort()).toEqual(['groups', 'groupsError', 'pois', 'types', 'typesError']);
+    expect(list.pois.map((p) => p.id)).toEqual([1, 2, 3, 4]);
+    expect(list.types.map((t) => t.id)).toEqual([10, 11]);
+    expect(list.groups).toEqual([{ id: 20, name: { ja: '設備', en: 'Facility' } }]);
+    expect([list.typesError, list.groupsError]).toEqual([null, null]);
+  });
+});
+
+describe('UT-600 PoiView はアイコンの番号だけを持ち、読まない項目と icon の文字列を返さない', () => {
+  it('pois:list の値の直列化に visibility_check・attributes・icon の文字列が無い', async () => {
+    const m = poiSessionFixture();
+    const list = await m.session.listPois();
+    expect(Object.keys(list.pois[0]!).sort()).toEqual(['descriptions', 'iconId', 'id', 'importance', 'location', 'titles', 'typeId', 'updatedAt']);
+    expect(Object.keys(list.types[0]!).sort()).toEqual(['groupId', 'iconId', 'id', 'name']);
+    const text = JSON.stringify(list);
+    for (const word of ['visibility_check', 'attributes', 'img/', 'png', POI_MARK, 'cdn.example', 'https:']) expect(text, word).not.toContain(word);
+    expect(list.pois.find((p) => p.id === 4)!.iconId).toBeNull();
+    expect(list.types.find((t) => t.id === 11)!.iconId).toBeNull();
+  });
+});
+
+describe('UT-608 pois が失敗したら他を待たずにその種別を返す', () => {
+  const cases: [string, () => Response, string, string | undefined][] = [
+    ['a. 403', () => new Response('', { status: 403 }), 'forbidden', undefined],
+    ['b. 500', () => new Response('', { status: 500 }), 'server', undefined],
+    [
+      'c. fetch の拒否',
+      () => {
+        throw new TypeError('fetch failed');
+      },
+      'network',
+      undefined,
+    ],
+    ['d. 200 でオブジェクト', () => json({ pois: [] }), 'invalid', 'response'],
+    ['e. 200 で壊れた JSON', () => new Response('[{"id":', { status: 200 }), 'invalid', 'response'],
+  ];
+  it.each(cases)('%s', async (_name, respond, kind, reason) => {
+    const types = holdRoute();
+    const groups = holdRoute();
+    const m = poiSessionFixture({ '/api/site/7/pois': respond, '/api/site/7/poi_types': types.route, '/api/site/7/poi_type_groups': groups.route });
+    const error = await m.session.listPois().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(IvionError);
+    expect((error as IvionError).kind).toBe(kind);
+    expect((error as IvionError).reason).toBe(reason);
+    // 止めた 2 本は返していない。
+    expect(types.held).toHaveLength(1);
+    expect(groups.held).toHaveLength(1);
+  });
+});
+
+describe('UT-609 種別かグループだけの失敗は POI を返して失敗の種別を添える', () => {
+  it('a. poi_types が 500', async () => {
+    const list = await poiSessionFixture({ '/api/site/7/poi_types': () => new Response('', { status: 500 }) }).session.listPois();
+    expect(list.pois).toHaveLength(4);
+    expect(list.types).toEqual([]);
+    expect(list.typesError).toMatchObject({ kind: 'server' });
+    expect(list.groupsError).toBeNull();
+  });
+
+  it('b. poi_type_groups が 403', async () => {
+    const list = await poiSessionFixture({ '/api/site/7/poi_type_groups': () => new Response('', { status: 403 }) }).session.listPois();
+    expect(list.pois).toHaveLength(4);
+    expect(list.groups).toEqual([]);
+    expect(list.groupsError).toMatchObject({ kind: 'forbidden' });
+    expect(list.typesError).toBeNull();
+  });
+
+  it('c. 両方が配列でない', async () => {
+    const list = await poiSessionFixture({ '/api/site/7/poi_types': () => json({}), '/api/site/7/poi_type_groups': () => json('x') }).session.listPois();
+    expect(list.pois).toHaveLength(4);
+    expect([list.types, list.groups]).toEqual([[], []]);
+    expect(list.typesError).toMatchObject({ kind: 'invalid', reason: 'response' });
+    expect(list.groupsError).toMatchObject({ kind: 'invalid', reason: 'response' });
+  });
+});
+
+describe('UT-610 同じ URL には同じ iconId を振り、読み直しても番号が変わらない', () => {
+  it('1 回目は同じアイコンの 3 か所が同じ番号、2 回目は番号がそのままで新しい URL に新しい番号', async () => {
+    let rows: unknown[] = POI_ROWS;
+    const m = poiSessionFixture({ '/api/site/7/pois': () => json(rows) });
+    const first = await m.session.listPois();
+    const a = iconIdOf(first, 1);
+    expect(iconIdOf(first, 2)).toBe(a);
+    expect(first.types.find((t) => t.id === 10)!.iconId).toBe(a);
+    const b = iconIdOf(first, 3);
+    expect(b).not.toBe(a);
+    rows = [...POI_ROWS, { id: 5, scs_location: [0, 0, 1], titles: {}, descriptions: {}, poi_type_id: null, icon: 'img/c.png', importance: 0, updated_date: 0, attributes: {} }];
+    const second = await m.session.listPois();
+    expect([iconIdOf(second, 1), iconIdOf(second, 3)]).toEqual([a, b]);
+    const c = iconIdOf(second, 5);
+    expect([a, b]).not.toContain(c);
+  });
+});
+
+describe('UT-611 poi:icon は表の URL を X-Authorization で取り、形式とバイト列を返す', () => {
+  const row = { id: 1, scs_location: [0, 0, 0], titles: {}, descriptions: {}, poi_type_id: null, icon: `img/a.png?x_authorization=${POI_MARK}&v=1`, importance: 0, updated_date: 0, attributes: {} };
+
+  it('a. Content-Type が image/png で GIF のバイト列は image/gif', async () => {
+    const m = poiSessionFixture({ '/api/site/7/pois': () => json([row]), '/img/a.png': () => new Response(GIF_BYTES as BodyInit, { headers: { 'Content-Type': 'image/png' } }) });
+    const list = await m.session.listPois();
+    const icon = await m.session.readPoiIcon(iconIdOf(list, 1));
+    const call = m.f.calls.find((c) => c.url.includes('/img/a.png'))!;
+    expect(call.url).toBe(`${POI_BASE}/img/a.png?v=1`);
+    expect(call.url).not.toContain('x_authorization');
+    expect(bearer(call)).toBe('Bearer opaque');
+    expect(icon.mime).toBe('image/gif');
+    expect([...icon.bytes]).toEqual([...GIF_BYTES]);
+  });
+
+  it('b. Content-Type が text/html で PNG のバイト列は image/png', async () => {
+    const m = poiSessionFixture({ '/api/site/7/pois': () => json([row]), '/img/a.png': () => new Response(PNG_BYTES as BodyInit, { headers: { 'Content-Type': 'text/html' } }) });
+    const icon = await m.session.readPoiIcon(iconIdOf(await m.session.listPois(), 1));
+    expect(icon.mime).toBe('image/png');
+    expect([...icon.bytes]).toEqual([...PNG_BYTES]);
+  });
+});
+
+describe('UT-612 poi:icon の検査に外れたら invalid の icon を返す', () => {
+  const png = (size: number): Uint8Array => {
+    const b = new Uint8Array(size);
+    b.set(PNG_BYTES.subarray(0, 8));
+    return b;
+  };
+  const read = async (route: Route) => {
+    const m = poiSessionFixture({ '/img/a.png': route });
+    return m.session.readPoiIcon(iconIdOf(await m.session.listPois(), 1));
+  };
+
+  it('a. 本文が 1 MiB ちょうどの PNG は成功', async () => {
+    expect((await read(() => new Response(png(MAX_POI_ICON_BYTES) as BodyInit))).bytes.length).toBe(MAX_POI_ICON_BYTES);
+  });
+
+  it('b. 1 MiB + 1 バイトを分けて流すと、超えた時点で読み取りを取り消して invalid(icon)', async () => {
+    const half = MAX_POI_ICON_BYTES / 2;
+    const s = streamed([png(half), new Uint8Array(half), new Uint8Array(1), new Uint8Array(10)]);
+    const error = await read(() => s.response).catch((e: unknown) => e);
+    expect(error).toMatchObject({ kind: 'invalid', reason: 'icon' });
+    expect(s.seen.cancelled).toBe(true);
+    expect(s.seen.pulled).toBe(3);
+  });
+
+  it('c. 最終の URL が別のオリジンなら本文を読まずに invalid(icon)', async () => {
+    const s = streamed([PNG_BYTES]);
+    const error = await read(() => withUrl(s.response, 'https://cdn.example/a.png')).catch((e: unknown) => e);
+    expect(error).toMatchObject({ kind: 'invalid', reason: 'icon' });
+    expect(s.seen.pulled).toBe(0);
+  });
+
+  it('d. 同じオリジンへのリダイレクトは成功', async () => {
+    const icon = await read(() => withUrl(new Response(PNG_BYTES as BodyInit), `${POI_BASE}/other/a.png`));
+    expect(icon.mime).toBe('image/png');
+  });
+
+  it('e. 形式の判定に外れる本文は invalid(icon)', async () => {
+    await expect(read(() => new Response('<html></html>'))).rejects.toMatchObject({ kind: 'invalid', reason: 'icon' });
+  });
+});
+
+describe('UT-613 表に無い iconId は取りに行かず、通信の失敗は種別で返して再試行しない', () => {
+  it('a. pois:list で振っていない iconId は invalidArgument で fetch を呼ばない', async () => {
+    const m = poiSessionFixture();
+    await m.session.listPois();
+    const before = m.f.calls.length;
+    await expect(m.session.readPoiIcon(999)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(m.f.calls).toHaveLength(before);
+  });
+
+  const cases: [string, Route, string][] = [
+    ['b. 404', () => new Response('', { status: 404 }), 'notFound'],
+    ['c. 500', () => new Response('', { status: 500 }), 'server'],
+    [
+      'd. fetch の拒否',
+      () => {
+        throw new TypeError('fetch failed');
+      },
+      'network',
+    ],
+  ];
+  it.each(cases)('%s', async (_n, route, kind) => {
+    const m = poiSessionFixture({ '/img/a.png': route });
+    const id = iconIdOf(await m.session.listPois(), 1);
+    await expect(m.session.readPoiIcon(id)).rejects.toMatchObject({ kind });
+    expect(m.f.calls.filter((c) => c.url.includes('/img/a.png'))).toHaveLength(1);
+  });
+
+  it('e. 30 秒応答しないと network', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // AbortSignal.timeout は偽のタイマーで進まないので、同じ長さで切れる signal に差し替える。
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const c = new AbortController();
+        setTimeout(() => c.abort(new DOMException('timed out', 'TimeoutError')), ms);
+        return c.signal;
+      });
+      const m = poiSessionFixture({ '/img/a.png': hang });
+      const id = iconIdOf(await m.session.listPois(), 1);
+      const box = settledOf(m.session.readPoiIcon(id));
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(box.done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await tick();
+      expect(box.error).toMatchObject({ kind: 'network' });
+      expect(m.f.calls.filter((c) => c.url.includes('/img/a.png'))).toHaveLength(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('UT-614 同じ iconId の実行中の取得は 1 本にまとめる', () => {
+  it('3 回の呼び出しで要求は 1 本、終わった後は新しく 1 本', async () => {
+    const h = holdRoute();
+    const m = poiSessionFixture({ '/img/a.png': h.route });
+    const id = iconIdOf(await m.session.listPois(), 1);
+    const calls = [m.session.readPoiIcon(id), m.session.readPoiIcon(id), m.session.readPoiIcon(id)];
+    await tick();
+    expect(h.held).toHaveLength(1);
+    h.held[0]!.resolve(new Response(PNG_BYTES as BodyInit));
+    const values = await Promise.all(calls);
+    expect(values[1]).toBe(values[0]);
+    expect(values[2]).toBe(values[0]);
+    const again = m.session.readPoiIcon(id);
+    await tick();
+    expect(h.held).toHaveLength(2);
+    h.held[1]!.resolve(new Response(PNG_BYTES as BodyInit));
+    expect((await again).mime).toBe('image/png');
+  });
+});
+
+describe('UT-615 サイトを閉じると POI の取得が切れ、アイコンの表を捨てる', () => {
+  const run = async (change: (m: Awaited<ReturnType<typeof backendFixture>>) => Promise<unknown>) => {
+    const pois = holdRoute();
+    const icon = holdRoute();
+    let holdPois = false;
+    const m = await backendFixture(poiRoutes({ '/api/site/7/pois': (c) => (holdPois ? pois.route(c) : json(POI_ROWS)), '/img/a.png': icon.route }));
+    const handle = await m.openSite(7);
+    const first = await m.call(CHANNELS.poisList, handle);
+    expect(first.ok).toBe(true);
+    const iconId = iconIdOf((first as { value: PoiList }).value, 1);
+    holdPois = true;
+    const listing = m.call(CHANNELS.poisList, handle);
+    const reading = m.call(CHANNELS.poiIcon, handle, iconId);
+    await tick();
+    expect(pois.held).toHaveLength(1);
+    expect(icon.held).toHaveLength(1);
+    await change(m);
+    await tick();
+    // 1. 止めていた要求の signal が中断され、戻りが aborted。
+    expect(pois.held[0]!.call.init.signal?.aborted).toBe(true);
+    expect(icon.held[0]!.call.init.signal?.aborted).toBe(true);
+    expect(await listing).toMatchObject({ ok: false, error: { kind: 'aborted' } });
+    expect(await reading).toMatchObject({ ok: false, error: { kind: 'aborted' } });
+    // 2. 前の handle は aborted。
+    expect(await m.call(CHANNELS.poisList, handle)).toMatchObject({ ok: false, error: { kind: 'aborted' } });
+    expect(await m.call(CHANNELS.poiIcon, handle, iconId)).toMatchObject({ ok: false, error: { kind: 'aborted' } });
+    return { m, iconId };
+  };
+
+  it('a. site:close', async () => {
+    await run((m) => m.call(CHANNELS.siteClose));
+  });
+
+  it('b. 別のサイトの site:open。新しい handle で前の iconId は invalidArgument で fetch を呼ばない', async () => {
+    let next = 0;
+    const { m, iconId } = await run(async (m) => void (next = await m.openSite(8)));
+    const before = m.f.calls.length;
+    expect(await m.call(CHANNELS.poiIcon, next, iconId)).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(m.f.calls).toHaveLength(before);
   });
 });

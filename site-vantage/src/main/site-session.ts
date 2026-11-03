@@ -1,8 +1,9 @@
-// 1 サイトのセッション(詳細設計 §4.2・§5.3・§5.4・§8.6)。取り回し番号・データセットごとの署名付き URL・metadata・版を持つ。URL をクラスの外へ返さない。
+// 1 サイトのセッション(詳細設計 §4.2・§5.3・§5.4・§8.6・§9.3)。取り回し番号・データセットごとの署名付き URL・metadata・版・POI のアイコンの表を持つ。URL をクラスの外へ返さない。
 // 表示の読みはキャッシュ(点群の DiskCache)を先に引き、PIN の仕事には PinSource の口を出す。メインが階層を読むのは PIN の走査だけ(hierarchy-walk.ts)。
 import { createHash } from 'node:crypto';
-import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, DatasetUnavailableReason, DatasetView, Layer, SiteModel, VisibilityMetadata } from '../shared/bridge-api.ts';
+import { MAX_POI_ICON_BYTES, type AffineMatrix12, type CloudReadNodeRequest, type CloudReadRequest, type DatasetOpened, type DatasetUnavailableReason, type DatasetView, type Layer, type PoiIcon, type PoiList, type SiteModel, type VisibilityMetadata } from '../shared/bridge-api.ts';
 import type { Box3 } from '../shared/node-box.ts';
+import type { ResultError } from '../shared/result.ts';
 import { type ResolveHost, checkSignedUrl } from './address-policy.ts';
 import { type CacheKey, type CloudFileKind, cloudKey } from './cache/cache-key.ts';
 import type { DiskCache } from './cache/disk-cache.ts';
@@ -11,6 +12,7 @@ import { parseCloudMetadata, parseVisibilityMetadata } from './dataset-compat.ts
 import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readBytesLimited, readJson, readTextLimited, statusError } from './ivion-client.ts';
 import { type ReadGate, contentRangeMatches, contentRangeTotal, decompressNode, readRangeResponse, responseEtag, withRetry } from './node-fetcher.ts';
 import { parseSiteModel } from './site-model.ts';
+import { parsePoiGroups, parsePoiTypes, parsePois, sniffImage } from './poi-source.ts';
 
 export const SIGNED_URL_MARGIN_MS = 60_000;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
@@ -212,7 +214,7 @@ interface SignedEntry {
 }
 
 export interface SiteSessionDeps {
-  readonly client: Pick<IvionClient, 'baseUrl' | 'authorizedFetch' | 'rawFetch'>;
+  readonly client: Pick<IvionClient, 'baseUrl' | 'authorizedFetch' | 'authorizedFetchUrl' | 'rawFetch'>;
   /** 持ち主はこのセッションの取り回し番号。 */
   readonly allowlist: { addSigned(owner: number, origin: string): void; clearSigned(owner: number): void };
   /** キーのインスタンス ID。 */
@@ -251,6 +253,11 @@ export class SiteSession implements PinSource {
   /** HEAD を一度拒まれたら、このセッションでは試さない。 */
   #headRefused = false;
   #offline: OfflineStore | null;
+  /** アイコンの表(解決後の URL ↔ 番号)。番号は振り足すだけで、pois:list を読み直しても同じ URL は同じ番号(詳細設計 §9.2.4)。 */
+  readonly #iconIds = new Map<string, number>();
+  readonly #iconUrls = new Map<number, string>();
+  /** 実行中のアイコンの取得(同じ番号は 1 本にまとめる)。 */
+  readonly #iconLoads = new Map<number, Promise<PoiIcon>>();
 
   constructor(deps: SiteSessionDeps) {
     this.#deps = deps;
@@ -355,6 +362,9 @@ export class SiteSession implements PinSource {
     this.#requests.clear();
     this.#signed.clear();
     this.#issuing.clear();
+    this.#iconIds.clear();
+    this.#iconUrls.clear();
+    this.#iconLoads.clear();
     this.#deps.allowlist.clearSigned(this.handle);
   }
 
@@ -665,6 +675,100 @@ export class SiteSession implements PinSource {
         if (this.#requests.get(requestId) === controller) this.#requests.delete(requestId);
       },
     };
+  }
+
+  /** POI・種別・グループを並べて読む(詳細設計 §9.3)。POI の失敗は他を待たずに投げ、種別・グループの失敗は種別を添えて空で返す。 */
+  async listPois(): Promise<PoiList> {
+    this.#checkOpen();
+    const parent = this.#abort.signal;
+    // POI が失敗したら残りの 2 本を切る。
+    const rest = new AbortController();
+    const signal = AbortSignal.any([parent, rest.signal]);
+    const list = async (name: string, s: AbortSignal): Promise<unknown[]> => {
+      try {
+        const response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/${name}`, { signal: s });
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => undefined);
+          throw statusError(response.status);
+        }
+        return await readJsonArray(response);
+      } catch (error) {
+        throw classifyFetchError(error, s);
+      }
+    };
+    const settle = (work: Promise<unknown[]>): Promise<{ rows: unknown[]; error: ResultError | null }> =>
+      work.then(
+        (rows) => ({ rows, error: null }),
+        (error: unknown) => ({ rows: [], error: classifyFetchError(error, parent).toResultError() }),
+      );
+    const types = settle(list('poi_types', signal));
+    const groups = settle(list('poi_type_groups', signal));
+    let rows: unknown[];
+    try {
+      rows = await list('pois', parent);
+    } catch (error) {
+      rest.abort();
+      throw error;
+    }
+    const [t, g] = await Promise.all([types, groups]);
+    this.#checkOpen();
+    const base = this.#deps.client.baseUrl;
+    return {
+      pois: parsePois(rows, base).map(({ iconUrl, ...p }) => ({ ...p, iconId: this.#iconIdOf(iconUrl) })),
+      types: parsePoiTypes(t.rows, base).map(({ iconUrl, ...p }) => ({ ...p, iconId: this.#iconIdOf(iconUrl) })),
+      groups: parsePoiGroups(g.rows),
+      typesError: t.error,
+      groupsError: g.error,
+    };
+  }
+
+  #iconIdOf(url: string | null): number | null {
+    if (url === null) return null;
+    let id = this.#iconIds.get(url);
+    if (id === undefined) {
+      id = this.#iconIds.size + 1;
+      this.#iconIds.set(url, id);
+      this.#iconUrls.set(id, url);
+    }
+    return id;
+  }
+
+  /** pois:list で振った番号のアイコンを取る(詳細設計 §9.3.1。PIN の readIcon とは別)。表に無い番号は invalidArgument。再試行しない。 */
+  readPoiIcon(iconId: number): Promise<PoiIcon> {
+    this.#checkOpen();
+    const url = this.#iconUrls.get(iconId);
+    if (url === undefined) return Promise.reject(new IvionError('invalidArgument'));
+    const running = this.#iconLoads.get(iconId);
+    if (running !== undefined) return running;
+    const load = this.#fetchIcon(url).finally(() => {
+      if (this.#iconLoads.get(iconId) === load) this.#iconLoads.delete(iconId);
+    });
+    this.#iconLoads.set(iconId, load);
+    return load;
+  }
+
+  async #fetchIcon(url: string): Promise<PoiIcon> {
+    const signal = this.#abort.signal;
+    try {
+      const response = await this.#deps.client.authorizedFetchUrl(url, { signal });
+      // リダイレクトは追うが、最後の URL がインスタンスと別のオリジンなら本文を読まない。
+      const finalUrl = response.url === '' ? url : response.url;
+      if (new URL(finalUrl).origin !== new URL(this.#deps.client.baseUrl).origin) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new IvionError('invalid', { reason: 'icon' });
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw statusError(response.status);
+      }
+      const bytes = await readBytesLimited(response, MAX_POI_ICON_BYTES, 'icon');
+      const mime = sniffImage(bytes);
+      if (mime === null) throw new IvionError('invalid', { reason: 'icon' });
+      this.#checkOpen();
+      return { mime, bytes };
+    } catch (error) {
+      throw classifyFetchError(error, signal);
+    }
   }
 
   cancel(requestIds: readonly number[]): void {
