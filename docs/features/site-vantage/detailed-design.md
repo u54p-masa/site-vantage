@@ -28,6 +28,7 @@ updated: 2026-11-03
 | 12. 点群のドールハウス表示 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
 | 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
 | 17. 箱の中の点群のメッシュ化とパノラマによる修正 | [detailed-design/mesh.md](detailed-design/mesh.md)(§17〜§17.6)、[detailed-design/mesh-infer.md](detailed-design/mesh-infer.md)(§17.7〜§17.13) |
+| 19. 広い範囲のタイル化メッシュ | [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md)(§19〜§19.4)、[detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md)(§19.5〜§19.13) |
 
 ## 1. ファイル構成設計
 

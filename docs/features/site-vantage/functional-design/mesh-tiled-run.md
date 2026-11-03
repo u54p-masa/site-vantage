@@ -19,13 +19,14 @@
 | `mesh-tiled:redo` | R→M | 作業 ID、タイルの名前の列、条件、人が削った面を捨てる許可 | 実行 ID、または拒否の理由 | 1 つ以上のタイル。§16.8.2 のやり直しの規則 |
 | `mesh-tiled:tile-glb` | R→M | 作業 ID、タイルの名前、段 | GLB のバイト列、細かい段なら印 | 済んだタイル |
 | `mesh-tiled:delete-faces` | R→M | 作業 ID、タイルの名前、削った面の番号の列(今の全体) | なし | 面の番号が面の数の内。途中の結果の置き場に書く |
+| `mesh-tiled:pointed` | R→M | 作業 ID、タイルの名前、指摘の ID から面の番号の列への対応 | なし | 指摘を受けた後だけ。main がそのタイルの印のファイルに足す(§18.3.1) |
 | `mesh-tiled:load` | R→M | 取り回し番号、結果 ID、途中の結果を捨てる許可 | 作業 ID、目録 | そのサイトの「メッシュ化の結果(タイル化)」 |
 | `mesh-tiled:save` | R→M | 作業 ID、名前、上書きの許可 | 結果 ID と版、または同じ名前がある旨 | 名前は 1〜100 字、実行中でないこと。進みは `mesh-tiled:changed` |
 | `mesh-tiled:library-prepare` | R→M | 作業 ID、操作 ID | 目録のファイル名、ファイルの数と大きさ | 保存先の準備(§13.3.5)へ全ファイルを写す。進みは `model3d:progress` |
 | `mesh-tiled:export-ply` | R→M | 作業 ID、タイルの名前か全体、面の数の警告を見たか | 書いたか、取りやめたか、警告が要る旨(面の数) | main が OS の保存のダイアログを出す |
 | `mesh-tiled:discard` | R→M | 作業 ID | なし | 途中の結果の置き場を消す |
 
-- 準備の点・パノラマの口は §16.7 の `mesh:pano`・`mesh:pano-depth`・`mesh:points` を、実行 ID の代わりにタイルの実行 ID で使う。指摘は `mesh:compare-pano` を、見比べの写真は `mesh:pano-image` を、作業 ID とタイルの実行 ID で使う。
+- 準備の点・パノラマの口は §16.7 の `mesh:pano`・`mesh:pano-depth`・`mesh:points` を、実行 ID の代わりにタイルの実行 ID で使う。指摘は `mesh:compare-pano` を、見比べの写真は `mesh:pano-image` を、作業 ID とタイルの名前で使う(タイルの実行 ID は入力を送り終えた時点で閉じ、指摘と見比べはタイルが済んだ後に行うため)。
 - 一覧と削除は §16.7 の `mesh:list`・`mesh:delete` を使い、一覧の行に種類(1 つの箱・タイル化)とタイルの数を足す。
 - 要求にはサイトの世代と実行の世代を付け、§4.7 と同じ段階で照合する。
 - タイルの GLB を renderer へ渡すのは表示・見比べ・指摘の描画のためだけとし、保存・登録・PLY では main が置き場から直接読む。

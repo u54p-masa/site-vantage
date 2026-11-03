@@ -69,3 +69,9 @@ flow: impl-first
   5. 未確認(分散版 Poisson のライセンスとコード、Open3D の `boundary_weight` の有無、quadric decimation の頂点色)は版を固定するときに確かめる。色は常に付け直すので結果には影響しない。
   6. 既知の制約: 別のサイトに配置すると意味のない位置に置かれる、mmview2 は `.svtiles` を読めない。
 - 設計の中で確かめること: PoissonRecon の分散版のコードの状態とライセンス(候補として)。quadric decimation の実装(Open3D の `simplify_quadric_decimation`)で頂点色が保たれるか。three.js でのタイルの入れ替え(LOD)の方式。
+- 詳細設計 §19 の作成(2026-11-03、detailed-designer を opus で。`detailed-design/mesh-tiled.md` 41.1KB(§19〜§19.4)・`mesh-tiled-2.md` 29.3KB(§19.5〜§19.13))。§17 は 3 か所の数文字(出力の原点・参照の付け替え。`mesh.md` は 51,078 バイトで上限まで 122 バイト)、ドールハウスは機能設計 §11.5・§11.10 と詳細設計 §12.2.1・§12.3.1 に `id`・`scs_polygon` の区画を足した。要確認への決定(推奨案で決定):
+  1. 機能設計 §18.7 に `mesh-tiled:pointed`(指摘の ID から面の番号への対応を main が印のファイルに足す口)をオーケストレータが足した。
+  2. 指摘 `mesh:compare-pano` と見比べの写真は、作業 ID とタイルの名前で指す(タイルの実行 ID は入力を送り終えた時点で閉じるため)。§18.7 の文言をオーケストレータが直した。
+  3. 分量(約 70KB)は削らずに採る(lint の W007 は出ない。削る候補は §19.3.1 の IPC の表・§19.4.4 の状態遷移の表・§19.6 の取り消しと再開のシーケンス。実物レビューのときに見直す)。
+  - **実装の申し送り**: `site-vantage/src/main/site-model.ts` の先頭のコメントと `parseSiteModel` を §12.2.1 の新しい規則(`id`・`region`・階の `children` の頂点)に合わせる。`FloorView` の型と dollhouse の既存の単体試験の期待値(4 項目 → 6 項目)が変わる。§17 の部品に足すものは §19.1.5。
+  - **取り込みのときの申し送り**: sv-model3d(記録の種類 `meshTiled`、アイテムと記録の `files` を回収・削除・写しの参照に数える(数えないとタイルの GLB が回収で消える)、`pinned` の記録をギズモ・数値入力・再配置から外す、`.svtiles` のローダは層を返し目録と名前でファイルを読む関数を受ける)、sv-plate(`lanes.py` の `cpu` の同時の数を `concurrentMax` まで)。
