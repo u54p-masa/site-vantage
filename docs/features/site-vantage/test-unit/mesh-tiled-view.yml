@@ -229,7 +229,7 @@ cases:
 
   - id: UT-2537
     type: blackbox
-    title: "1 フレームに新しく描き始める配列は 32 MB までで、前の段は同じフレームで外し、残りは次のフレームへ回す"
+    title: "1 フレームに新しく描き始める配列は 32 MB までで、前の段は同じフレームで外し、残りは次のフレームへ回す。32 MB を超える 1 つはそのフレームにそれだけを入れる"
     origin: agent
     status: active
     priority: high
@@ -237,8 +237,8 @@ cases:
     design_ref: "detailed-design.md §19.5.4、detailed-design.md §19.10"
     spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-loader.test.ts
     implemented: false
-    input: "解析の済んだ 20 MB・10 MB・5 MB の配列(それぞれ別のタイルの段 2 → 段 0)を同じフレームで受ける"
-    expected: "1 フレーム目に 20 MB と 10 MB を入れ替え、5 MB は 2 フレーム目。どのフレームでも各タイルの描く段が 1 つだけで、描く段の無いフレームが無い"
+    input: "解析の済んだ配列(それぞれ別のタイルの段 2 → 段 0)を同じフレームで受ける。a. 20 MB・10 MB・5 MB b. 40 MB・5 MB c. 20 MB・40 MB"
+    expected: "a. 1 フレーム目に 20 MB と 10 MB を入れ替え、5 MB は 2 フレーム目 b. 1 フレーム目は 40 MB だけ、5 MB は 2 フレーム目 c. 1 フレーム目は 20 MB、2 フレーム目に 40 MB だけ。どれもどのフレームでも各タイルの描く段が 1 つだけで、描く段の無いフレームが無い"
 
   - id: UT-2538
     type: blackbox

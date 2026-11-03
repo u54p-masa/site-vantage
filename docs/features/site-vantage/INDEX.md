@@ -45,10 +45,10 @@
 | | 　10.9. 定数 (L175) | 0.9KB | 置き場は crop-box.ts(保存の範囲は shared/crop.ts、件数は shared/… |
 | | 　10.10. 対応関係 (L193) | 1.0KB | 単体試験のケースは単体試験仕様のパーツ test-unit/crop.yml(保存の形・IPC・箱の… |
 | | 　10.11. 既知の制約 (L206) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
-| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 23.1KB | 上位は機能設計 §11。切り取りの仕組みと保存の行の扱いはクロップ(§10)の作りに乗せる。オービッ… |
+| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 23.3KB | 上位は機能設計 §11。切り取りの仕組みと保存の行の扱いはクロップ(§10)の作りに乗せる。オービッ… |
 | | 12. 点群のドールハウス表示 (L3) | 0.4KB |  |
 | | 　12.1. ファイル構成 (L7) | 3.9KB | ファイル | 移植元 | 変更点・責務 | |
-| | 　12.2. データ (L34) | 3.0KB | site:model の値は {floors: FloorView[]}。FloorView は次の… |
+| | 　12.2. データ (L34) | 3.2KB | site:model の値は {floors: FloorView[]}。FloorView は次の… |
 | | 　12.3. I/F (L76) | 1.6KB | 引数は handle。開いているサイトの番号でなければ aborted。 |
 | | 　12.4. カメラ (L95) | 3.3KB | OrbitState は {target, distance, yaw, pitch, fov}。y… |
 | | 　12.5. 天井の切り取りの精度 (L119) | 1.7KB | ノードごとに、ノード基準の座標 l(§5.6 の段 3)から h(l) = サイト座標の高さ − 天… |
@@ -81,22 +81,22 @@
 | | 　17.11. 単体試験の分け方とカバレッジの除外 (L208) | 2.1KB | 単位 | 対象 | 入力の作り方 | |
 | | 　17.12. 対応関係 (L227) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
 | | 　17.13. 既知の制約 (L266) | 1.3KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
-| [detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md) | (全体) | 28.6KB | 状態 | 持ち主 | 備考 | |
-| | 　19.5. renderer (L3) | 7.5KB |  |
+| [detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md) | (全体) | 29.0KB | 状態 | 持ち主 | 備考 | |
+| | 　19.5. renderer (L3) | 7.6KB |  |
 | | 　19.6. 処理フロー (L57) | 2.1KB | 1 回の実行(計画からタイルの表示まで): |
 | | 　19.7. 推論の部品の側 (L123) | 3.9KB | §17.7 の段の関数と段取りにタイルの分を足す。段の関数は見出しを知らない配列の関数のままとし(§… |
 | | 　19.8. 合成の大きな部屋と継ぎ目の数え方 (L162) | 3.6KB | §17.8 の部屋の作り方と数える関数を使い、部屋の定義と、タイルに分けて流す試験の段取りと、継ぎ目… |
-| | 　19.9. 定数 (L190) | 1.7KB | 条件の既定と範囲は shared/mesh-tiled-api.ts、値の正は機能設計 §18.2.… |
-| | 　19.10. なぜその構造か (L217) | 3.2KB | 方式の選択(統合の形・管理の場所・並行の単位・ボクセルの基準・粗さの段・結果の形式・段の選び方)の理… |
-| | 　19.11. 単体試験の分け方とカバレッジの除外 (L236) | 2.1KB | 単位 | 対象 | 入力の作り方 | |
-| | 　19.12. 対応関係 (L254) | 2.7KB | 機能設計 | 実装対象 | 本章 | |
-| | 　19.13. 既知の制約 (L292) | 1.2KB | 指摘は done の後に renderer が行うので、指摘の途中で取り消したタイルは指摘の無いまま… |
-| [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md) | (全体) | 40.2KB | 上位は機能設計 §18(functional-design/mesh-tiled.md・mesh-t… |
+| | 　19.9. 定数 (L190) | 1.8KB | 条件の既定と範囲は shared/mesh-tiled-api.ts、値の正は機能設計 §18.2.… |
+| | 　19.10. なぜその構造か (L218) | 3.2KB | 方式の選択(統合の形・管理の場所・並行の単位・ボクセルの基準・粗さの段・結果の形式・段の選び方)の理… |
+| | 　19.11. 単体試験の分け方とカバレッジの除外 (L237) | 2.1KB | 単位 | 対象 | 入力の作り方 | |
+| | 　19.12. 対応関係 (L255) | 2.7KB | 機能設計 | 実装対象 | 本章 | |
+| | 　19.13. 既知の制約 (L293) | 1.2KB | 指摘は done の後に renderer が行うので、指摘の途中で取り消したタイルは指摘の無いまま… |
+| [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md) | (全体) | 41.3KB | 上位は機能設計 §18(functional-design/mesh-tiled.md・mesh-t… |
 | | 19. 広い範囲のタイル化メッシュ (L3) | 2.2KB |  |
 | | 　19.1. ファイル構成 (L19) | 7.7KB | ファイル | 責務(持たないもの) | |
-| | 　19.2. データ (L81) | 9.1KB | 範囲の局所の座標 R: サイト座標から、鉛直の軸の周りに −yaw 回して範囲の底面の中心 c を引… |
-| | 　19.3. I/F (L174) | 7.9KB | 口の一覧と役割の正は機能設計 §18.7。送り手の検査・Result・取り回し番号と UUID の扱… |
-| | 　19.4. main (L247) | 12.8KB | 実行の状態は idle・planning・running・cancelling・paused・don… |
+| | 　19.2. データ (L81) | 9.5KB | 範囲の局所の座標 R: サイト座標から、鉛直の軸の周りに −yaw 回して範囲の底面の中心 c を引… |
+| | 　19.3. I/F (L174) | 8.1KB | 口の一覧と役割の正は機能設計 §18.7。送り手の検査・Result・取り回し番号と UUID の扱… |
+| | 　19.4. main (L247) | 13.3KB | 実行の状態は idle・planning・running・cancelling・paused・don… |
 | [detailed-design/mesh.md](detailed-design/mesh.md) | (全体) | 50.0KB | 上位は機能設計 §16(functional-design/mesh.md・mesh-run.md)… |
 | | 17. 箱の中の点群のメッシュ化とパノラマによる修正 (L3) | 3.0KB |  |
 | | 　17.1. ファイル構成 (L19) | 8.3KB | ファイル | 責務(持たないもの) | |
@@ -443,7 +443,7 @@
 | [test-unit/mesh-room.yml](test-unit/mesh-room.yml) | 定義 | 8 | UT-2155 〜 UT-2162 |
 | [test-unit/mesh-shared.yml](test-unit/mesh-shared.yml) | 定義 | 32 | UT-2000 〜 UT-W1104 |
 | [test-unit/mesh-store.yml](test-unit/mesh-store.yml) | 定義 | 18 | UT-2070 〜 UT-W1127 |
-| [test-unit/mesh-tiled-grid.yml](test-unit/mesh-tiled-grid.yml) | 定義 | 36 | UT-2400 〜 UT-W1303 |
+| [test-unit/mesh-tiled-grid.yml](test-unit/mesh-tiled-grid.yml) | 定義 | 39 | UT-2400 〜 UT-W1304 |
 | [test-unit/mesh-tiled-infer.yml](test-unit/mesh-tiled-infer.yml) | 定義 | 24 | UT-2560 〜 UT-W1362 |
 | [test-unit/mesh-tiled-run.yml](test-unit/mesh-tiled-run.yml) | 定義 | 25 | UT-2440 〜 UT-W1313 |
 | [test-unit/mesh-tiled-service.yml](test-unit/mesh-tiled-service.yml) | 定義 | 23 | UT-2465 〜 UT-W1321 |

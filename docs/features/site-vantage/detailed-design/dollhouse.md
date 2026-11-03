@@ -43,8 +43,8 @@
 | `building` | 親の建物の `name`。建物の無い階は null |
 | `floor` | `scs_z_min`(サイト座標の高さ m) |
 | `top` | `scs_z_max`。有限の数で `floor` より大きいときだけ値を持ち、他は null |
-| `id` | 階の `id` を文字列にしたもの(数か空でない文字列のとき。200 字まで)。他は null |
-| `region` | 区画 `{xMin, yMin, xMax, yMax}`(サイト座標 m)。階の `scs_polygon` の頂点を囲む矩形で、階が持たなければ階の `children` の要素の `scs_polygon` の頂点の全部を囲む矩形。どちらも無い・幅か奥行きが 0 なら null |
+| `id` | 階の `id` を文字列にしたもの(数か空でない文字列のとき。200 字まで)。201 字以上の文字列と他の値は null。201 字以上のときは切らない(切った ID が別の階と同じになりうるため) |
+| `region` | 区画 `{xMin, yMin, xMax, yMax}`(サイト座標 m)。階の `scs_polygon` の頂点を囲む矩形で、階が持たなければ階の `children` の要素の `scs_polygon` の頂点の全部を囲む矩形。どちらも無い・幅か奥行きが 0 なら null。`id` が 201 字以上で null になった階も null(区画を使わない) |
 
 `parseSiteModel` の規則(機能設計 §11.5):
 

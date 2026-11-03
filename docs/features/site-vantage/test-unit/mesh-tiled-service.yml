@@ -148,7 +148,7 @@ cases:
 
   - id: UT-2476
     type: blackbox
-    title: "再開できないときは理由を返し、流すタイルが無ければ noPending"
+    title: "再開できないときは理由を返し、流すタイルが無ければ noTilesToRun"
     origin: agent
     status: active
     priority: normal
@@ -157,7 +157,7 @@ cases:
     spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
     implemented: false
     input: "paused の置き場で a. データセットがサイトに無い b. 点群の版が違う c. 推論の部品が使えない d. 全タイルが done か skipped"
-    expected: "a. datasetMissing b. cloudVersion c. inferenceUnavailable d. noPending。どれも錠を取らず置き場を変えない。mesh-tiled:work の resumable は偽で reason が同じ"
+    expected: "a. datasetMissing b. cloudVersion c. inferenceUnavailable d. noTilesToRun。どれも錠を取らず置き場を変えない。mesh-tiled:work の resumable は偽で reason が同じ"
 
   - id: UT-2477
     type: blackbox

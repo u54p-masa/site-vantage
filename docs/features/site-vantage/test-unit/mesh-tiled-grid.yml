@@ -145,8 +145,8 @@ cases:
     design_ref: "detailed-design.md §19.2.2、functional-design.md §18.2.4"
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: false
-    input: "a. settings.json の meshTiled が {threshold: 12, tileSize: 15, overlap: 2, concurrency: 64}(論理コア 8) b. overlap 0.75 だけ範囲の外 c. meshTiled が無い d. settings:update で threshold 51 e. settings:update で overlap 2.5 を書いて読み直す"
-    expected: "a. tileSize だけ 10 で、threshold 12・overlap 2・concurrency 64 は読んだ値 b. overlap だけ 1 c. 既定 d. invalidArgument でファイルを変えない e. 2.5 が残る"
+    input: "a. settings.json の meshTiled が {threshold: 12, tileSize: 15, overlap: 2, concurrency: 16}(論理コア 8) b. overlap 0.75 だけ範囲の外 c. meshTiled が無い d. settings:update で threshold 51 e. settings:update で overlap 2.5 を書いて読み直す"
+    expected: "a. tileSize だけ 10 で、threshold 12・overlap 2・concurrency 16 は読んだ値 b. overlap だけ 1 c. 既定 d. invalidArgument でファイルを変えない e. 2.5 が残る"
 
   - id: UT-2411
     type: blackbox
@@ -189,7 +189,7 @@ cases:
 
   - id: UT-2414
     type: blackbox
-    title: "parseTiledManifest はタイルの数・名前・芯・ファイルの重複の食い違いを corrupt、新しい版を newerFormat にする"
+    title: "parseTiledManifest はタイルの数・名前・芯・ファイルの重複の食い違いと状態とファイルの不変条件の違反を corrupt、新しい版を newerFormat にする"
     origin: agent
     status: active
     priority: high
@@ -197,8 +197,8 @@ cases:
     design_ref: "detailed-design.md §19.2.4"
     spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
     implemented: false
-    input: "UT-2413 の a を元に a. tiles が 3 件 b. 列 1・行 0 のタイルの名前が A1 c. 芯の値を格子から 1.1e-6 m ずらす d. 0.9e-6 m ずらす e. 2 つのタイルの levels が同じファイル名 f. format が別の文字列 g. version 2"
-    expected: "a・b・c・e・f は corrupt。d は成功。g は newerFormat"
+    input: "UT-2413 の a を元に a. tiles が 3 件 b. 列 1・行 0 のタイルの名前が A1 c. 芯の値を格子から 1.1e-6 m ずらす d. 0.9e-6 m ずらす e. 2 つのタイルの levels が同じファイル名 f. format が別の文字列 g. version 2 h. failed のタイルが levels を持つ i. skipped のタイルが marks を持つ j. wait のタイルが levels を持つ(やり直しの途中)"
+    expected: "a・b・c・e・f・h・i は corrupt。d・j は成功。g は newerFormat"
 
   # ---- 階の区画(main/site-model.ts の parseSiteModel) ----
   - id: UT-2415
@@ -242,7 +242,7 @@ cases:
 
   - id: UT-2418
     type: blackbox
-    title: "階の id は数か空でない文字列を文字列にし、他は null"
+    title: "階の id は数か 200 字までの空でない文字列を文字列にし、他は null。201 字以上の階は区画も null"
     origin: agent
     status: active
     priority: normal
@@ -250,8 +250,8 @@ cases:
     design_ref: "detailed-design.md §12.2.1"
     spec_file: site-vantage/test/main/site-model.test.ts
     implemented: false
-    input: "階の id を a. 12 b. 'f-1' c. 200 字の文字列 d. '' e. true f. {} g. 欠落"
-    expected: "a. '12' b. 'f-1' c. 200 字のまま d〜g. null"
+    input: "区画を持つ階の id を a. 12 b. 'f-1' c. 200 字の文字列 d. '' e. true f. {} g. 欠落 h. 201 字の文字列"
+    expected: "a. '12' b. 'f-1' c. 200 字のまま d〜g. null h. id・region とも null(200 字に切らない)。a〜g の region は区画の矩形"
 
   # ---- 計画(main/mesh-tiled/tiled-plan.ts) ----
   - id: UT-2419
@@ -295,7 +295,7 @@ cases:
 
   - id: UT-2422
     type: blackbox
-    title: "区画の無い階と上端が床 + 0.5 m より高くない階は floorUnusable、階の無いサイトは noFloors"
+    title: "サイトのモデルに無い階・区画の無い階・上端が床 + 0.5 m より高くない階は floorUnusable、階の無いサイトは noFloors"
     origin: agent
     status: active
     priority: normal
@@ -303,8 +303,8 @@ cases:
     design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.3.2、functional-design.md §18.2.1"
     spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
     implemented: false
-    input: "floor 3 の階で a. region null b. top null c. top 3.5 d. top 3.51 e. readSiteModel が {floors: []}"
-    expected: "a・b・c は floorUnusable、d は計画に進む、e は noFloors"
+    input: "floor 3 の階で a. region null b. top null c. top 3.5 d. top 3.51 e. readSiteModel が {floors: []} f. floorId 'f9' で、readSiteModel が 'f2' の階だけを返す"
+    expected: "a・b・c・f は floorUnusable、d は計画に進む、e は noFloors"
 
   - id: UT-2423
     type: blackbox
@@ -360,7 +360,7 @@ cases:
 
   - id: UT-2427
     type: blackbox
-    title: "N は設定の値を論理コアの数と空きのメモリで抑え、スレッドの数は論理コアの数 ÷ N(AC-584)"
+    title: "N は設定の値を論理コアの数 − 1 と空きのメモリで抑え、スレッドの数は論理コアの数 ÷ N(AC-584)"
     origin: agent
     status: active
     priority: high
@@ -368,8 +368,8 @@ cases:
     design_ref: "detailed-design.md §19.4.2、functional-design.md §18.3.3"
     spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
     implemented: false
-    input: "M(1 つの面張りの見積もりの最大)4 GiB で a. auto・論理コア 8・空き 64 GiB b. auto・論理コア 1 c. 16・論理コア 8 d. auto・論理コア 16・空き 16 GiB e. 3・論理コア 8・空き 64 GiB f. 空き 8 GiB − 1 バイト"
-    expected: "a. N 4・スレッド 2 b. N 1・スレッド 1 c. N 8・スレッド 1 d. N 3・reduced あり・スレッド 5 e. N 3・スレッド 2 f. memory で要る量を添える"
+    input: "M(1 つの面張りの見積もりの最大)4 GiB で a. auto・論理コア 8・空き 64 GiB b. auto・論理コア 1 c. 16・論理コア 8 d. auto・論理コア 16・空き 16 GiB e. 3・論理コア 8・空き 64 GiB f. 空き 8 GiB − 1 バイト g. 7・論理コア 8・空き 64 GiB h. 1・論理コア 1"
+    expected: "a. N 4・スレッド 2 b. N 1・スレッド 1 c. N 7・スレッド 1 d. N 3・reduced あり・スレッド 5 e. N 3・スレッド 2 f. memory で要る量を添える g. N 7・スレッド 1 h. N 1・スレッド 1"
 
   - id: UT-2428
     type: blackbox
@@ -423,6 +423,32 @@ cases:
     input: "目録(スレッド 2)を元に a. サイトのパノラマと階の区画が変わった状態 b. データセットが無い c. 点群の版が違う d. 推論の部品が使えない e. 論理コアが 16 に増えた"
     expected: "a. 格子・タイルの使うパノラマが目録のまま b. datasetMissing c. cloudVersion d. inferenceUnavailable e. スレッドが 2 のまま"
 
+  - id: UT-2432
+    type: blackbox
+    title: "checkTiledConditions の concurrency の上限は 32 で、論理コアの数に依らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-tiled-api.ts の checkTiledConditions"
+    design_ref: "detailed-design.md §19.2.2"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: false
+    input: "既定の他の項目に concurrency を a. 32 b. 33 c. 1000 d. 2^53 として渡す"
+    expected: "a は成功で 32 のまま。b・c・d は拒み、誤りの項目が concurrency"
+
+  - id: UT-2433
+    type: blackbox
+    title: "再開とやり直しの組み立て直しで流すタイルが残っていなければ noTilesToRun"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の組み立て直し"
+    design_ref: "detailed-design.md §19.4.2、detailed-design.md §19.3.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: false
+    input: "2 × 2 の目録で a. done 3・skipped 1 b. done 2・skipped 1・failed 1 c. done 3 と levels を持つ wait 1(やり直しの途中で止めたもの) d. skipped 4"
+    expected: "a・d は noTilesToRun で計画を控えない。b は failed の 1 タイル、c は wait の 1 タイルを流す計画"
+
   - id: UT-W1300
     type: whitebox
     title: "tile-grid.ts の分岐(最後の列と行・頭打ち・名前の桁上がり・回した箱)"
@@ -472,5 +498,18 @@ cases:
     design_ref: "detailed-design.md §19.4.2"
     spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
     implemented: false
-    input: "拒否の理由の全部(belowThreshold・floorUnusable・noFloors・tooManyTiles・noPanoramas・disk・memory・busy)、N の 3 つの抑えのそれぞれが効く組、同じドライブと別のドライブ、オフラインの PIN の記録から読む階"
+    input: "拒否の理由の全部(belowThreshold・floorUnusable・noFloors・tooManyTiles・noTilesToRun・noPanoramas・disk・memory・busy)、N の 3 つの抑えのそれぞれが効く組、同じドライブと別のドライブ、オフラインの PIN の記録から読む階"
     expected: "分岐 100% で、拒否のときは計画を控えない"
+
+  - id: UT-W1304
+    type: whitebox
+    title: "tiled-plan.ts の流すタイルの判定は、飛ばす判定の後に wait のタイルが無ければ noTilesToRun"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の流すタイルの判定"
+    design_ref: "detailed-design.md §19.4.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: false
+    input: "飛ばす判定の後のタイルの列を直接渡す。a. 全部 skipped(noPanoramas) b. skipped 3 と fewPoints の wait 1 c. 0 件"
+    expected: "a・c は noTilesToRun で計画を控えない。b は wait の 1 タイルを流す計画(範囲全体の使うパノラマを通った範囲では a が起きないので、判定の部品へ直接渡して見る)"
