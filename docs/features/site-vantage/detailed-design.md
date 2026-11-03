@@ -27,6 +27,7 @@ updated: 2026-11-03
 | 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
 | 12. 点群のドールハウス表示 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
 | 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
+| 17. 箱の中の点群のメッシュ化とパノラマによる修正 | [detailed-design/mesh.md](detailed-design/mesh.md)(§17〜§17.6)、[detailed-design/mesh-infer.md](detailed-design/mesh-infer.md)(§17.7〜§17.13) |
 
 ## 1. ファイル構成設計
 
