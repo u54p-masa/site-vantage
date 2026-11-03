@@ -1,31 +1,26 @@
-// 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルを並べ、列の幅と開閉は設定へ保存する。
+// 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルを並べ、列の幅と開閉は設定へ保存する。右パネルはタブ(機能設計 §13.9)。
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { InstanceService } from '../services/instance.service.ts';
 import { PoiService } from '../services/poi.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
-import { CachePanel } from './cache-panel.ts';
 import { ConfirmDialog } from './confirm-dialog.ts';
 import { DatasetList } from './dataset-list.ts';
 import { InstanceAddDialog } from './instance-add-dialog.ts';
 import { InstancePanel } from './instance-panel.ts';
 import { LoginSection } from './login-section.ts';
-import { MeasurePanel } from './measure-panel.ts';
 import { NoticeBar } from './notice-bar.ts';
-import { PoiDetail } from './poi-detail.ts';
 import { PoiList } from './poi-list.ts';
-import { SettingsPanel } from './settings-panel.ts';
-import { SiteInfo } from './site-info.ts';
+import { RightTabs } from './model3d/right-tabs.ts';
 import { SiteList } from './site-list.ts';
 import { SPLITTER_PX, dragColumnWidth, fitColumns, trackSplitDrag } from './splitter.ts';
 import { TopBar } from './top-bar.ts';
 import { Viewport } from './viewport.ts';
-import { VolumePanel } from './volume-panel.ts';
 
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, PoiList, Viewport, PoiDetail, SettingsPanel, VolumePanel, MeasurePanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, PoiList, Viewport, RightTabs, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -54,15 +49,8 @@ import { VolumePanel } from './volume-panel.ts';
       <sv-viewport class="center" />
       @if (panels().right.open) {
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
-        <aside class="panel scroll" data-testid="right-panel">
-          @if (poi.detail() !== null) {
-            <sv-poi-detail />
-          }
-          <sv-settings-panel />
-          <sv-volume-panel class="volume" />
-          <sv-measure-panel class="measure" />
-          <sv-site-info />
-          <sv-cache-panel />
+        <aside class="panel" data-testid="right-panel">
+          <sv-right-tabs />
         </aside>
       }
     </div>
@@ -73,12 +61,8 @@ import { VolumePanel } from './volume-panel.ts';
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; }
     .columns { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
     .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel-bg); }
-    .panel.scroll { overflow-y: auto; }
-    .panel.scroll > * { flex: none; }
     .grow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     .center { min-width: 0; min-height: 0; }
-    .volume { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-    .measure { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
     .splitter { cursor: col-resize; touch-action: none; background: var(--border); }
     .splitter:hover { background: var(--accent); }
   `,

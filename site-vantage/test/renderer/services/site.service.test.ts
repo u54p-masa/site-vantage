@@ -673,6 +673,27 @@ describe('UT-586 site.service は offline を写し、closedSiteId で閉じて�
     h.s.connectivityChanged(offlineEvent());
     expect(h.notices.of(NOTICE_ONLINE)).toBeNull();
   });
+
+  it('5. e 未ログイン(notLoggedIn)からログインで online になったときは offline の印を外して sites:list を読み直すが「オンラインに戻った」を出さない', async () => {
+    const h = siteHarness();
+    await flush();
+    h.api.sitesList.mockResolvedValueOnce(ok({ sites: [], offline: 'notLoggedIn' }) as never);
+    h.s.selectionChanged({ ...I1, connectivity: 'offline', reason: 'notLoggedIn' });
+    await flush();
+    expect(h.s.offline()).toBe('notLoggedIn');
+    const listed = h.api.sitesList.mock.calls.length;
+    h.s.connectivityChanged({ instanceId: I1.id, connectivity: 'online', reason: null, lastOnlineAt: 2 });
+    // 読み直しの間はオフラインの一覧の印を残さない(読み込み中の文言はオンラインのもの)。
+    expect(h.s.offline()).toBeNull();
+    expect(h.s.sitesState()).toBe('loading');
+    await flush();
+    expect(h.api.sitesList).toHaveBeenCalledTimes(listed + 1);
+    expect(h.notices.of(NOTICE_ONLINE)).toBeNull();
+    // 接続できない状態(unreachable)を経て戻ったときは出す。
+    h.s.connectivityChanged(offlineEvent());
+    h.s.connectivityChanged({ instanceId: I1.id, connectivity: 'online', reason: null, lastOnlineAt: 3 });
+    expect(h.notices.appNotices()).toEqual([{ target: NOTICE_ONLINE, kind: 'backOnline', count: 1 }]);
+  });
 });
 
 describe('UT-W215 site.service の接続の知らせの受けの分岐', () => {

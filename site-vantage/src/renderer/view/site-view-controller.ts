@@ -1,5 +1,7 @@
 // エンジン・ビュー・ナビゲータ・クロップ・計測の配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8・§13.9)。POI の印を持ち、ホバーとクリックを当たり判定へつなぐ(§9.4.1・§9.4.6)。Angular を知らない。
+// 3D モデルの層は useModel3d で載せる: 持ち手の列・拾う源・遠平面の箱・描く前の追従・カーソル(詳細設計 §14.6.3・§14.6.4・§14.7.1)。
 // ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
+import type { PerspectiveCamera } from 'three';
 import type { ViewMode } from '../../shared/dollhouse.ts';
 import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
@@ -13,12 +15,12 @@ import { cropBoxFromBounds, cropContains, frustumCorners, visibleCropBox, type C
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
-import { cloudPickable, multiply } from './pick.ts';
+import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickNearest } from './pick.ts';
 import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
 import { POI_STATE, PoiLayer } from './poi-layer.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
 import type { VolumeLayer } from './volume-layer.ts';
 
@@ -62,7 +64,7 @@ export interface SiteViewDeps {
   /** クロップの箱が取っ手のドラッグで変わった(done は離した時だけ真。詳細設計 §10.4)。 */
   cropChanged?(box: CropBox, done: boolean): void;
   readonly measure?: SiteMeasureDeps;
-  /** 計測の後に問う持ち手(先の持ち手から問う。詳細設計 §13.9.2)。 */
+  /** 計測の後に問う持ち手(先の持ち手から問う。詳細設計 §13.9.2。3D モデルの持ち手は useModel3d で足す)。 */
   readonly pointerClaims?: readonly PointerClaim[];
 }
 
@@ -71,12 +73,30 @@ export interface CursorTarget {
   readonly style?: { cursor: string };
 }
 
-/** 複数の持ち手を列にまとめる: down は先から問い、取った持ち手へ以後の移動・離す・取り消しを渡す。キーも先から問う。 */
+/** SiteViewController に載せる 3D モデルの層(Model3dController が満たす。詳細設計 §14.7.1)。 */
+export interface SiteModel3d {
+  /** ギズモと再配置の持ち手(クロップの取っ手と計測より先に問う)。 */
+  readonly before: PointerClaim;
+  /** 選択とメニューの持ち手(計測の後に問う)。 */
+  readonly after: PointerClaim;
+  /** メッシュの拾う源。 */
+  readonly pickable: Pickable;
+  /** 表示中のモデルの世界の箱の和(無ければ null)。 */
+  bounds(): Box3 | null;
+  /** 描く前(ギズモと補助の表示の追従)。 */
+  beforeRender(): void;
+  /** 利用者が視点を動かした。 */
+  viewChanged(): void;
+  /** ギズモのホバー(grab)とドラッグ(grabbing)のカーソル。無ければ空。 */
+  cursor(): string;
+}
+
+/** 複数の持ち手を列にまとめる: down は先から問い、取った持ち手へ以後の移動・離す・取り消しを渡す。キーも先から問う。列は呼ぶたびに読む。 */
 export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
   let active: PointerClaim | null = null;
   return {
-    down: (x, y) => {
-      active = claims.find((c) => c.down(x, y)) ?? null;
+    down: (x, y, time, press) => {
+      active = claims.find((c) => c.down(x, y, time, press)) ?? null;
       return active !== null;
     },
     move: (x, y) => active?.move(x, y),
@@ -90,11 +110,14 @@ export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
       active = null;
       c?.cancel();
     },
+    passCancel: () => {
+      for (const c of claims) c.passCancel?.();
+    },
     hover: (x, y) => {
       for (const c of claims) c.hover(x, y);
     },
-    click: (x, y, time) => {
-      for (const c of claims) c.click(x, y, time);
+    click: (x, y, time, press) => {
+      for (const c of claims) c.click(x, y, time, press);
     },
     key: (code) => claims.some((c) => c.key(code)),
     lookDelayPx: () => Math.max(0, ...claims.map((c) => c.lookDelayPx())),
@@ -113,6 +136,11 @@ export class SiteViewController {
   readonly measure: MeasureController | null;
   readonly #engine: ViewEnginePort;
   #hidden: ReadonlySet<number> = new Set();
+  /** 点群の拾う源。 */
+  readonly cloudPickable: Pickable;
+  /** 持ち手の列(3D モデルの先・クロップの取っ手・計測・3D モデルの後)。navigator が呼ぶたびに読む。 */
+  readonly #claims: PointerClaim[];
+  #model3d: SiteModel3d | null = null;
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
@@ -158,6 +186,7 @@ export class SiteViewController {
         this.#engine.requestRender();
       },
     });
+    this.cloudPickable = cloudPickable(this.view);
     this.#cropLayer = new CropLayer(this.#engine.scene, this.#engine.camera);
     this.crop = new CropController({
       view: this.view,
@@ -178,7 +207,8 @@ export class SiteViewController {
         : new MeasureController({
             frames: this.#engine,
             camera: () => this.#measureCamera(),
-            pickables: () => [cloudPickable(this.view)],
+            // 3D モデルを載せていればメッシュも拾う(要件 REQ-118。メッシュはクロップと天井で隠さないので accept を当てない)。
+            pickables: () => this.pickables(),
             drawnNodes: () => this.view.drawnNodes(),
             drawnVersion: () => this.view.drawnVersion,
             moving: () => this.navigator.moving,
@@ -197,8 +227,8 @@ export class SiteViewController {
             // クロップの外と天井より上の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。
             accept: (p) => this.#shownAt(p),
           });
-    // 入力の取り合いは、クロップの取っ手のドラッグ > 計測 > 視点の操作の順(先の持ち手から問う)。
-    const claims: PointerClaim[] = [this.crop, ...(this.measure === null ? [] : [this.measure]), ...(deps.pointerClaims ?? [])];
+    // 入力の取り合いは、3D モデルのギズモ・再配置 > クロップの取っ手のドラッグ > 計測 > 3D モデルの選択・メニュー > 視点の操作の順(先の持ち手から問う。3D モデルは useModel3d で足す)。
+    this.#claims = [this.crop, ...(this.measure === null ? [] : [this.measure]), ...(deps.pointerClaims ?? [])];
     this.navigator = new CloudNavigator({
       frames: this.#engine,
       camera: this.#engine.camera,
@@ -220,7 +250,7 @@ export class SiteViewController {
         return box === null ? Number.POSITIVE_INFINITY : orbitMaxDistance(box, this.#aspect());
       },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
-      pointerClaim: combineClaims(claims),
+      pointerClaim: combineClaims(this.#claims),
       pointer: (note) => this.#pointer(note),
     });
     this.#poiLayer = new PoiLayer(this.#engine.scene);
@@ -232,6 +262,7 @@ export class SiteViewController {
         // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
         this.crop.prepareFrame();
         this.measure?.render();
+        this.#model3d?.beforeRender();
       }),
       this.#engine.onResize(() => this.requestReselect()),
       this.#engine.onContextLost(() => {
@@ -255,16 +286,140 @@ export class SiteViewController {
     this.#off.push(this.navigator.attach(canvas, win));
   }
 
+  /** 持ち手の列(試験で並びを確かめる)。 */
+  get pointerClaims(): readonly PointerClaim[] {
+    return this.#claims;
+  }
+
+  /** 描くカメラ。 */
+  get camera(): PerspectiveCamera {
+    return this.#engine.camera;
+  }
+
+  /** 描く面の大きさ(CSS の px)。 */
+  viewSize(): { readonly width: number; readonly height: number } {
+    return { width: this.#engine.width, height: this.#engine.height };
+  }
+
+  requestRender(): void {
+    this.#engine.requestRender();
+  }
+
+  /**
+   * 3D モデルの層を載せる: 持ち手を [3D モデルの先, クロップの取っ手, 計測, 他の持ち手, 3D モデルの後] に並べる(詳細設計 §13.9.2・§14.7.1)。外す関数を返す。
+   * 先の持ち手はカーソルを当て直すよう包む(ギズモのホバーとドラッグはクロップの取っ手と同じ段)。
+   */
+  useModel3d(model3d: SiteModel3d): () => void {
+    this.#model3d = model3d;
+    const before = this.#cursorAfter(model3d.before);
+    this.#claims.unshift(before);
+    this.#claims.push(model3d.after);
+    this.refreshFar();
+    return () => {
+      if (this.#model3d !== model3d) return;
+      this.#model3d = null;
+      for (const c of [before, model3d.after]) {
+        const i = this.#claims.indexOf(c);
+        if (i >= 0) this.#claims.splice(i, 1);
+      }
+      this.#applyCursor();
+      this.refreshFar();
+    };
+  }
+
+  /** 持ち手の各操作の後にカーソルを当て直す包み。 */
+  #cursorAfter(claim: PointerClaim): PointerClaim {
+    const after = <T>(value: T): T => {
+      this.#applyCursor();
+      return value;
+    };
+    return {
+      down: (x, y, time, press) => after(claim.down(x, y, time, press)),
+      move: (x, y) => after(claim.move(x, y)),
+      up: (x, y, time) => after(claim.up(x, y, time)),
+      cancel: () => after(claim.cancel()),
+      passCancel: () => after(claim.passCancel?.()),
+      hover: (x, y) => after(claim.hover(x, y)),
+      click: (x, y, time, press) => after(claim.click(x, y, time, press)),
+      key: (code) => after(claim.key(code)),
+      lookDelayPx: () => claim.lookDelayPx(),
+    };
+  }
+
+  /** カーソルの問い(視点が無ければ null)。行列は倍精度のまま掛ける。 */
+  pickQuery(x: number, y: number): PickQuery | null {
+    const cam = this.navigator.camera;
+    if (cam === null) return null;
+    const camera = this.#engine.camera;
+    const { width, height } = this.#engine;
+    return {
+      x,
+      y,
+      radius: PICK_RADIUS_PX,
+      width,
+      height,
+      viewProjection: multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements),
+      near: camera.near,
+      ray: { origin: cam.position, direction: screenRayDir(cam, x, y, width, height) },
+      focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
+      // クロップの外と天井より上の点は拾わない(計測と同じ。メッシュの源は accept を見ない)。
+      accept: (p) => this.#shownAt(p),
+    };
+  }
+
+  /** 拾う源の列(点群と、載せていれば 3D モデル)。 */
+  pickables(): Pickable[] {
+    return this.#model3d === null ? [this.cloudPickable] : [this.cloudPickable, this.#model3d.pickable];
+  }
+
+  /** 位置を拾う(点群とメッシュのうち奥行きの最も小さいもの。試験の口 pickAt にも使う)。 */
+  pickAt(x: number, y: number): PickHit | null {
+    const query = this.pickQuery(x, y);
+    return query === null ? null : pickNearest(this.pickables(), query);
+  }
+
+  /** サイト座標の点の画面の px(視点が無い・近平面より手前なら null。試験の口 project に使う)。 */
+  projectPoint(p: Vec3): { readonly x: number; readonly y: number } | null {
+    if (this.navigator.camera === null) return null;
+    const camera = this.#engine.camera;
+    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
+    const w = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
+    if (w < camera.near) return null;
+    const { width, height } = this.#engine;
+    return {
+      x: ((m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!) / w + 1) * (width / 2),
+      y: (1 - (m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!) / w) * (height / 2),
+    };
+  }
+
+  /** 今の向きのまま球を収める視点へ移す(3D モデルへ視点を移す。詳細設計 §14.6.4)。 */
+  fitSphere(center: Vec3, radius: number): void {
+    const cam = this.navigator.camera;
+    if (cam === null) return;
+    const next = fitSphereView(cam, center, radius, this.#engine.width / Math.max(1, this.#engine.height));
+    if (next === null) return;
+    this.navigator.set(next);
+    this.#userMoved = true;
+    this.reselectNow();
+  }
+
+  /** 遠平面を求め直す(モデルの表示の切り替え・変形の確定・読み込みの完了。詳細設計 §14.6.4)。 */
+  refreshFar(): void {
+    this.#updateFar();
+    this.#engine.requestRender();
+  }
+
   #setCursor(cursor: CropCursor): void {
     this.#cropCursor = cursor;
     this.#applyCursor();
   }
 
-  /** カーソルの形: クロップの取っ手のホバーとドラッグ > 計測の道具 > POI の印のホバー(POI のホバーでクロップと計測のカーソルを上書きしない)。 */
+  /** カーソルの形: クロップの取っ手・3D モデルのギズモのホバーとドラッグ > 計測の道具 > POI の印のホバー(POI のホバーでクロップと計測のカーソルを上書きしない)。 */
   #applyCursor(): void {
     const style = this.#cursorTarget?.style;
     if (style === undefined) return;
-    style.cursor = this.#cropCursor !== '' ? this.#cropCursor : this.#measureCursor !== '' ? this.#measureCursor : this.#poiHover !== null ? 'pointer' : '';
+    const top = this.#cropCursor !== '' ? this.#cropCursor : (this.#model3d?.cursor() ?? '');
+    style.cursor = top !== '' ? top : this.#measureCursor !== '' ? this.#measureCursor : this.#poiHover !== null ? 'pointer' : '';
   }
 
   /** ピックと描画のカメラ(視点が無ければ null)。行列は倍精度のまま掛ける。 */
@@ -296,10 +451,11 @@ export class SiteViewController {
     this.reselectNow();
   }
 
-  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
+  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。押している途中の押下は pointercancel と同じく取り消す(ギズモのドラッグは押した時の変形へ戻す。詳細設計 §14.7.3)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
   setInputEnabled(enabled: boolean): void {
     this.#inputEnabled = enabled;
     if (!enabled) {
+      this.navigator.cancel();
       this.navigator.blur();
       this.crop.cancel();
       this.measure?.stop();
@@ -531,15 +687,19 @@ export class SiteViewController {
   }
 
   #cameraChanged(cam: CloudCamera, byUser: boolean): void {
-    if (byUser) this.#userMoved = true;
+    if (byUser) {
+      this.#userMoved = true;
+      this.#model3d?.viewChanged();
+    }
     this.#updateFar(cam);
     this.requestReselect();
   }
 
-  /** 遠い面をサイトの箱と POI の箱の最も遠い点までの距離に合わせる(機能設計 §2.5.1・詳細設計 §9.5)。 */
+  /** 遠い面を、サイトの箱と POI の箱と表示中のモデルの箱の和の最も遠い点までの距離に合わせる(機能設計 §2.5.1・§13.18.1・詳細設計 §9.5)。 */
   #updateFar(cam: CloudCamera | null = this.navigator.camera): void {
     const camera = this.#engine.camera;
-    const box = unionBoxes([this.view.bounds(), this.#poiBox].filter((b): b is Box3 => b !== null));
+    const models = this.#model3d?.bounds() ?? null;
+    const box = unionBoxes([this.view.bounds(), this.#poiBox, models].filter((b): b is Box3 => b !== null));
     camera.near = FIT_NEAR_M;
     camera.far = box === null || cam === null ? DEFAULT_FAR_M : farPlane(cam.position, box);
     camera.updateProjectionMatrix();
@@ -668,6 +828,11 @@ export class SiteViewController {
       default:
         this.#poiListener({ kind: note.kind });
     }
+  }
+
+  /** その位置に POI の印があるか(印は 3D モデルより上に描くので、クリックは POI を選び 3D モデルを選ばない。機能設計 §13.11.3)。 */
+  poiAt(x: number, y: number): boolean {
+    return this.#pick(x, y) !== null;
   }
 
   /** 印を出していない間は当たらない。 */

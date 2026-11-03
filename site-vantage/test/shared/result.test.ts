@@ -12,7 +12,13 @@ describe('result', () => {
     expect(Object.keys(withStatus.error).sort()).toEqual(['kind', 'status']);
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['url']));
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['body']));
-    expect([...ERROR_KINDS].sort()).toEqual(['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate', 'cacheTooSmall', 'diskFull', 'diskError', 'offline', 'storage'].sort());
+    const kinds = ['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate'];
+    const cache = ['cacheTooSmall', 'diskFull', 'diskError', 'offline', 'storage'];
+    const storage = ['readOnly', 'conflict', 'outcomeUnknown', 'rateLimited', 'noSpace', 'authRequired', 'reauthResumable', 'corrupt', 'storageUnavailable'];
+    expect(ERROR_KINDS).toHaveLength(27);
+    expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage].sort());
+    // 4. rateLimited は待つ時間を持つ。
+    expect(err('rateLimited', { retryAfterMs: 1500 })).toEqual({ ok: false, error: { kind: 'rateLimited', retryAfterMs: 1500 } });
   });
   it('UT-529 結果の種別に cacheTooSmall・diskFull・diskError・offline があり、detail は数値だけ', () => {
     for (const k of ['cacheTooSmall', 'diskFull', 'diskError', 'offline'] as const) expect(ERROR_KINDS).toContain(k);

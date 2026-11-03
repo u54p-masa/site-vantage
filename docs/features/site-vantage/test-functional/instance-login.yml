@@ -50,7 +50,7 @@ cases:
       - "行のメニューから instance-remove を押す。dialog の文字を読み、図と見比べる。Escape、枠の外、dialog-cancel を同様に試す。"
     expected:
       - "追加のダイアログは URL・表示名・キャンセル・追加を持ち、3 つの閉じ方のどれでも閉じて行が増えない。"
-      - "削除の確認は aaa とログインの情報も消える旨を含み、3 つの閉じ方のどれでも閉じて行が残る。"
+      - "削除の確認は aaa と、ログインの情報(と計測・体積の計測の記録)も消える旨と、3D モデルの記録とファイルはこの PC に残る旨を含み、3 つの閉じ方のどれでも閉じて行が残る。"
       - "3 つのクラスを持つ要素がある。ダイアログの間 instance-row は押せない。"
     cleanup: "§2.6"
 
@@ -334,14 +334,14 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.1.2, §2.9.2, §2.10, §4.3"
-    precondition: "接続先: 偽。手順 L。F1 に手順 T(アクセストークンの期限 65 秒)。Alpha 現場を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 L。F1 に手順 T(アクセストークンの期限 90 秒。更新は期限の 60 秒前に飛ぶので、サイトを開いて落ち着いた後に更新が来る)。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "refresh_access_token を drop に替える。refresh-stalled が出るまで待つ。site-row、N(赤)、user-menu を読む。login-section の有無を読む。"
-      - "503 に替え、refresh-retry を押す。refresh-stalled を読む。"
+      - "refresh_access_token を 503 に替える(接続そのものを切る drop はオフラインになる。機能設計 §7.15.1。cache-offline.yml で見る)。refresh-stalled が出るまで待つ。site-row、N(赤)、user-menu を読む。login-section の有無を読む。"
+      - "503 のまま refresh-retry を押す。refresh-stalled を読む。"
       - "差し替えを外して refresh-retry を押す。"
     expected:
       - "refresh-stalled がサイトの節に出て、一覧と点が残り、ログアウトされない。"
-      - "503 でも同じ。"
+      - "再試行が 503 でも同じ。"
       - "回復すると refresh-stalled が消え、以降の要求が通る。"
     cleanup: "§2.6"
 

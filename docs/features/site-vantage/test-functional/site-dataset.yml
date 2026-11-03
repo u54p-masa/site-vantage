@@ -124,7 +124,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.4.4, §4.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の octree.bin を hold にする。Alpha 現場を押し、D2 の要求が hold されるまで待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の octree.bin の GET を hold にする(キャッシュの版の確かめの HEAD は止めない。止めるとデータセットを開く手前で止まる)。Alpha 現場を押し、D2 の要求が hold されるまで待つ。"
     steps:
       - "D2 の dataset-toggle を外す。hold 中の接続の状態と D2 の octree.bin の新しい要求を読む。hold を解く。3 秒待って N(緑)を読む。"
       - "手順 S を外して D2 を入れる。落ち着くのを待つ。"
@@ -153,7 +153,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.9.3, §4.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。D1 の octree.bin の最初の 2 本だけを hold にする(偽 IVION は API とデータが同じオリジンで、全部を hold にすると Chromium の 1 ホストあたりの接続 6 本が埋まり、sites と refresh_access_token の要求が送られない)。Alpha 現場を押して 2 本の hold を待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。D1 の octree.bin の GET の最初の 2 本だけを hold にする(キャッシュの版の確かめの HEAD は止めない。偽 IVION は API とデータが同じオリジンで、全部を hold にすると Chromium の 1 ホストあたりの接続 6 本が埋まり、sites と refresh_access_token の要求が送られない)。Alpha 現場を押して 2 本の hold を待つ。"
     steps:
       - "user-menu、logout を押す。hold の接続の状態を読む。hold を解く。3 秒待つ。N(赤)、状態行、エラーの有無を読む。"
       - "F1 に再度手順 T、同じく hold まで進める。refresh_access_token を 401 にし、アクセストークンを 401 にして更新の拒否を起こす。同じものを読む。"

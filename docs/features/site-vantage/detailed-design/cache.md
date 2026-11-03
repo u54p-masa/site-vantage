@@ -365,7 +365,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 | | `cacheUnpin` | 真の間に開いているサイトの PIN なら閉じる |
 | `shared/bridge-api.ts`・`shared/result.ts`・`preload/preload.ts`・`renderer/services/bridge.service.ts` | | §8.10.5 |
 | `renderer/services/instance.service.ts` | | `connectivity:changed` の写し |
-| `renderer/services/site.service.ts` | `loadSites`・`openSite` | `offline` の写し、`closedSiteId` での閉じと案内、`reopenDatasets` と戻ったときの `dataset:open` の開き直しと `versionChanged`、戻ったときの一覧の読み直し |
+| `renderer/services/site.service.ts` | `loadSites`・`openSite` | `offline` の写し、`closedSiteId` での閉じと案内、`reopenDatasets` と戻ったときの `dataset:open` の開き直しと `versionChanged`、戻ったときの一覧の読み直し。「オンラインに戻った」(`backOnline`)は直前の理由が `notLoggedIn` でない offline からの戻りだけで出す(ログインでは出さない。機能設計 §7.15.5) |
 | `renderer/app/top-bar.ts`・`status-line.ts`・`site-list.ts`・`login-section.ts`・`cache-panel.ts`・`services/notice.service.ts`・`i18n/{ja,en}.json` | | 機能設計 §7.15.6 |
 
 #### 8.10.7. 単体試験の分け方

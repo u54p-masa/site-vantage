@@ -1,0 +1,394 @@
+# test-unit.yml の分割パーツ(3D モデル: IPC の検証・種別の写し・Model3dBackend・preload・終了・守りの静的検査・試験の口・ビルド)。帯は UT-1300〜UT-1359 / UT-W830〜UT-W839。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 偽の ipcMain と fake-electron で Model3dBackend を起こし、保存先は MemoryStorageProvider の段 A を見張りの包みで使う(呼ばれたかを数える)。原文を読むケースの起点は join(process.cwd(), '<パス>')。
+cases:
+  - id: UT-1300
+    type: blackbox
+    title: "記録の ID は 1〜200 字で制御文字を含まない文字列だけを IPC で受け、形は保存先に問う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/model3d-api.ts の検証と src/main/model3d/model3d-backend.ts"
+    design_ref: "detailed-design.md §14.4.2、functional-design.md §13.7"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "model3d:placement-get と model3d:library-remove の ID に 空・1 字・200 字・201 字・U+0000 を含む・数値・null と、200 字以内で isRecordId が偽の abc を渡す"
+    expected: "1. 1 字と 200 字だけが検証を通る。2. 他は invalidArgument で保存先の操作を呼ばない。3. abc は検証を通り、Model3dBackend が isRecordId を呼んで invalidArgument を返し、操作を呼ばない"
+
+  - id: UT-1301
+    type: blackbox
+    title: "操作 ID は小文字の UUID だけで、写しの操作 ID は未完了の写しと重なれば拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/model3d-api.ts と model3d-backend.ts の prepare-copy"
+    design_ref: "detailed-design.md §14.4.2"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "opId に 小文字の UUID・大文字の UUID・ハイフンなし・空を渡す。写しの途中で同じ opId の prepare-copy を送り、写しが終わってからもう一度送る"
+    expected: "小文字の UUID だけが通る。途中の重なりは invalidArgument で、終わった後は受ける"
+
+  - id: UT-1302
+    type: blackbox
+    title: "取り回し番号は正の安全な整数で、閉じたサイトの番号は aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/model3d-api.ts と model3d-backend.ts の placementScope"
+    design_ref: "detailed-design.md §14.4.1、detailed-design.md §14.4.2"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "handle に 0・1・1.5・−1・2^53・文字列の 1 を渡す。サイトを開いた番号で placements-list を呼び、サイトを閉じてから同じ番号で呼ぶ"
+    expected: "1. 1 以外の形は invalidArgument。2. 開いている番号は保存先へインスタンスの URL(正規化の後)とサイト ID の範囲で渡る。3. 閉じた番号は aborted で保存先を呼ばない"
+
+  - id: UT-1303
+    type: blackbox
+    title: "offset・size・totalBytes の境界"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/model3d-api.ts の数の検証"
+    design_ref: "detailed-design.md §14.4.2"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "file-read の size に 0・1・16 MiB・16 MiB + 1、offset に 0・−1・1.5・2^53。prepare-begin の totalBytes に 1・1 GiB・1 GiB + 1・NaN・文字列"
+    expected: "size の 1 と 16 MiB、offset の 0、totalBytes の 1 と 1 GiB だけが通り、他は invalidArgument"
+
+  - id: UT-1304
+    type: blackbox
+    title: "PlacementInput の文字列と数の境界"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/model3d-api.ts の PlacementInput の検証"
+    design_ref: "detailed-design.md §14.4.2、functional-design.md §13.7"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "タイトル 0・1・200・201 字、説明 2,000・2,001 字、位置の成分 10^8・−10^8・10^8 + 1・NaN・Infinity、クォータニオンの長さ 0.999・1.001・0.9989・1.0011・NaN を含む"
+    expected: "タイトル 1・200 字、説明 2,000 字、位置 ±10^8、長さ 0.999・1.001 だけが通り、他は invalidArgument"
+
+  - id: UT-1305
+    type: blackbox
+    title: "PlacementInput の属性・預かりの欄・全体の上限と、クォータニオンの正規化"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/model3d-api.ts と model3d-backend.ts の placement-put"
+    design_ref: "detailed-design.md §14.4.2"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "属性 512・513 個、名前 0・1・100・101 字、名前の重複、値 65,536・65,537 字、預かりの欄の JSON 256 KiB・+ 1 バイト、全体 1 MiB・+ 1 バイト。長さ 1.0005 のクォータニオンで保存する"
+    expected: "512 個・1 と 100 字・65,536 字・256 KiB・1 MiB だけが通る。保存先へ渡る値のクォータニオンの長さが 1(誤差 10^−12 以内)"
+
+  - id: UT-1306
+    type: blackbox
+    title: "LibraryItemInput とカテゴリ名の検証"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/model3d-api.ts の LibraryItemInput とカテゴリ名の検証"
+    design_ref: "detailed-design.md §14.4.2、functional-design.md §13.7"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "fileName を禁止の名前、thumbnailFileName を null と禁止の名前、yUpToZUp を true・false・無し・文字列 true、原点補正を none・center・min・bottom-center・top にする。カテゴリ名に 空白だけ・前後に空白を付けた 200 字・201 字・U+0007 を含む名前"
+    expected: "1. 禁止の名前・文字列 true・top・空白だけ・201 字・U+0007 は invalidArgument。2. null のサムネイル・3 つの yUpToZUp・4 つの原点補正・前後の空白を除くと 200 字の名前は通る"
+
+  - id: UT-1307
+    type: blackbox
+    title: "ファイルの指し方と置き場の区分は 3 つと 2 つの形だけを受け、知らないキーを拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/model3d-api.ts の FileRefDto・AreaDto・role の検証"
+    design_ref: "detailed-design.md §14.4.1、functional-design.md §13.7"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "placementModel・placementIcon・library の正しい形、placementIcon に name を足す、library に handle を足す、area が other、キーの欠落。AreaDto の placements と library と library に handle を足す。role に model・icon・thumbnail・other"
+    expected: "正しい 3 つと 2 つの形と 3 つの役割だけが通り、他は invalidArgument"
+
+  - id: UT-1308
+    type: blackbox
+    title: "書き込みの手は 8 個まで、順に送り、直前の塊の再送だけを受け、全体まで送ってから終える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/model3d-backend.ts の書き込みの手"
+    design_ref: "detailed-design.md §14.4.2、detailed-design.md §14.4.4"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "手を 8 個と 9 個目を開く。全体 3 MiB の手に a. offset 0 の 1 MiB b. 同じ塊の再送 c. 長さの違う offset 0 d. offset 2 MiB e. offset 1 MiB の 3 MiB f. 応答の前の次の塊 g. 2 MiB までで write-finish h. 知らない writeId"
+    expected: "1. 9 個目は invalidArgument。2. a・b は受けて送り済みが 1 MiB のまま。3. c〜h は invalidArgument で、手の状態が変わらない。4. 全体まで送った後の write-finish は成功する"
+
+  - id: UT-1309
+    type: blackbox
+    title: "保存先の種別は同じ名前で Result の kind へ写り、rateLimited は待つ時間を添える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の例外の写しと StorageError の toResultError"
+    design_ref: "detailed-design.md §14.4.3、functional-design.md §13.3.3"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "保存先に StorageErrorKind の 13 種を 1 つずつ投げさせ、rateLimited は retryAfterMs 1,500 を付ける。メッセージに目印のパスを入れた普通の Error も投げさせる"
+    expected: "1. 13 種がそれぞれ同じ名前の kind の ok: false。2. rateLimited だけ retryAfterMs 1,500。3. 普通の Error も ok: false で、どの戻りの直列化にも目印のパスが無い"
+
+  - id: UT-1310
+    type: blackbox
+    title: "配置の手と写しはサイトを閉じる・選択が変わると切れ、ライブラリの手は残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/model3d-backend.ts の手と写しの寿命"
+    design_ref: "detailed-design.md §14.4.4"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "配置の準備の手・ライブラリの準備の手・配置への写しを開き、a. site:close b. instances:select で別のインスタンス にする。続けて各手へ write-chunk を送る"
+    expected: "1. 配置の手は FileWriter.abort が呼ばれ、その後の write-chunk が invalidArgument。2. 写しは aborted で書きかけが消える。3. ライブラリの手は書き続けられる。4. 準備の置き場は消さない(照会が prepared)"
+
+  - id: UT-1311
+    type: blackbox
+    title: "書き込みの手は最後の塊か開始から 60 秒で時間切れ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/model3d-backend.ts の手の時間切れ"
+    design_ref: "detailed-design.md §14.4.4、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "a. 手を開いて 59,999 ms と 60,000 ms に進める b. 塊を送ってから 59,999 ms ごとに塊を 3 回送る c. b の最後の塊から 60,000 ms 進める"
+    expected: "a は 60,000 ms で abort され、その後の write-chunk が invalidArgument。b は切れない。c で切れる"
+
+  - id: UT-1312
+    type: blackbox
+    title: "レンダラが落ちた・終了で全部の手を捨て、写しの取り消しは aborted"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/model3d-backend.ts の dispose・render-process-gone・model3d:cancel"
+    design_ref: "detailed-design.md §14.4.4、detailed-design.md §14.8.4"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "手を 3 つ開いて写しを 1 つ走らせ、a. render-process-gone を出す b. dispose を呼ぶ。別に写しの途中で model3d:cancel を送る"
+    expected: "a・b は 3 つの abort が呼ばれ、監視が止まる。cancel は写しが aborted で返り、書きかけが消える。どれも準備の置き場を消さない"
+
+  - id: UT-1313
+    type: blackbox
+    title: "写しの進みは操作ごとに 100 ms に 1 回まで"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/model3d-backend.ts の model3d:progress"
+    design_ref: "detailed-design.md §14.4.1"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "保存先の onProgress を 10 ms ごとに 1 秒間呼ぶ写しを 2 つ同時に走らせる"
+    expected: "どちらの opId も、送った model3d:progress の時刻の差が 100 ms 以上で、値の done が減らない"
+
+  - id: UT-1314
+    type: blackbox
+    title: "変更の知らせは 500 ms まとめ、配置は開いているサイトの分だけを今の handle で送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/model3d-backend.ts の model3d:changed"
+    design_ref: "detailed-design.md §14.4.1、functional-design.md §13.3.6"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "保存先の watch の聞き手に、開いているサイトの ids [a]・[b]、ライブラリの [c]、閉じたサイトの範囲の [d] を 100 ms 間隔で渡し、500 ms 進める。次に [e] と null を渡して 500 ms 進める"
+    expected: "1. 1 回目は配置 {handle: 今の番号, ids: [a, b]} とライブラリ {ids: [c]} の 2 件だけで、d は送らない。2. 2 回目は配置の ids が null の 1 件"
+
+  - id: UT-1315
+    type: blackbox
+    title: "回収は起動の後に裏で 1 回と、削除でファイルが残った後に呼ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/model3d-backend.ts の回収の時機"
+    design_ref: "detailed-design.md §14.3.5、functional-design.md §13.3.8"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "recover を保留する保存先で起こし、すぐ model3d:status を呼ぶ。placement-remove の戻りを filesLeft 真にする"
+    expected: "1. 起動の後の recover が 1 回で、status は recover の終わりを待たずに返る。2. filesLeft の後に recover がもう 1 回呼ばれ、結果をレンダラへ送らない"
+
+  - id: UT-1316
+    type: blackbox
+    title: "model3d と app:close の全チャネルは送り手の検査と Result への写しを本体と共有する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の createRegistrar と registerModel3dIpc"
+    design_ref: "detailed-design.md §14.1.1、detailed-design.md §14.4"
+    spec_file: site-vantage/test/main/ipc-model3d.test.ts
+    implemented: true
+    input: "UT-177 の a〜e の信頼できない送り手から model3d の 23 本と app:close を呼ぶ。信頼できる送り手から型の違う引数で呼ぶ"
+    expected: "1. 信頼できない送り手ではハンドラ本体も保存先も呼ばれない。2. 型の違いは拒否でなく ok: false の invalidArgument"
+
+  - id: UT-1317
+    type: blackbox
+    title: "app:close は閉じる要求を送った後だけ受け、落ちた・応答しないレンダラは確認を待たずに閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の app:close と src/main/main.ts の close の配線"
+    design_ref: "detailed-design.md §14.8.4、functional-design.md §13.15.2"
+    spec_file: site-vantage/test/main/ipc-model3d.test.ts
+    implemented: true
+    input: "a. 要求の前に app:close b. close を出して app:close-requested を受けてから app:close c. did-finish-load の前の close d. render-process-gone の後の close e. unresponsive の後の close"
+    expected: "1. a は invalidArgument で閉じない。2. b は 1 回目の close が preventDefault され、app:close の後に dispose が呼ばれてから閉じる。3. c・d・e は preventDefault されず app:close-requested を送らない"
+
+  - id: UT-1318
+    type: blackbox
+    title: "preload は 3D モデルの口と 3 つの知らせの聞き手を足し、ipcRenderer を出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/preload/preload.ts の Model3dBridge"
+    design_ref: "detailed-design.md §14.1.2、detailed-design.md §14.4.1"
+    spec_file: site-vantage/test/main/preload.test.ts
+    implemented: true
+    input: "偽の contextBridge と ipcRenderer で読み込み、model3d の各口を呼び、model3d:changed・model3d:progress・app:close-requested を購読して発火し、解除する。write-chunk に Uint8Array を渡す"
+    expected: "1. 各口が対応するチャネル名で invoke する。2. 聞き手が event の sender を受けず、解除の後は呼ばれない。3. Uint8Array がそのまま渡る。4. invoke の素通しが無い"
+
+  - id: UT-1319
+    type: blackbox
+    title: "CSP は wasm-unsafe-eval と connect-src blob: を足し、unsafe-eval を持たず、.wasm を application/wasm で配る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/app-protocol.ts と src/renderer/index.html の原文"
+    design_ref: "detailed-design.md §14.5.3、functional-design.md §13.17.2"
+    spec_file: site-vantage/test/main/app-protocol.test.ts
+    implemented: true
+    input: "定数 CSP と index.html の meta を読み、指令ごとに分ける。app://site-vantage/wasm/occt/occt-import-js.wasm と worker の .js を一時フォルダから配る"
+    expected: "1. script-src が 'self' と 'wasm-unsafe-eval' だけ。2. connect-src が 'self' と blob:。3. 単独の語 'unsafe-eval' が無い。4. 2 か所が同じ。5. .wasm の Content-Type が application/wasm で、worker の応答にも CSP が付く"
+
+  - id: UT-1320
+    type: blackbox
+    title: "angular.json は 2 つの wasm を決めた場所へ写し、package.json の依存の版は mmview2 にそろう"
+    origin: agent
+    status: active
+    priority: normal
+    target: "angular.json と package.json の原文"
+    design_ref: "detailed-design.md §14.1.4"
+    spec_file: site-vantage/test/scripts/package-json.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'angular.json')・'package.json' と join(process.cwd(), '../ng-apps/package-lock.json') を読む"
+    expected: "1. assets に web-ifc.wasm → wasm/web-ifc/ と occt-import-js.wasm → wasm/occt/ がある。2. fflate・urdf-loader・web-ifc の版が mmview2 の解決済みの値と同じ。3. occt-import-js が file:../ng-apps/occt-import-js-0.0.23-4gb.1.tgz"
+
+  - id: UT-1321
+    type: blackbox
+    title: "src/main/model3d は console を直接呼ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d の原文"
+    design_ref: "detailed-design.md §14.11.1"
+    spec_file: site-vantage/test/main/safe-log.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/main/model3d') の全 .ts を読む"
+    expected: "console. の出現が無い"
+
+  - id: UT-1322
+    type: blackbox
+    title: "SITE_VANTAGE_TEST_STORAGE は差し込み口が有効なときだけ保存先を替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts と storage-registry.ts の試験の保存先"
+    design_ref: "detailed-design.md §14.10"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "判定が真で値を memory-a・memory-b・unknown・未設定、判定が偽で memory-a にして保存先を作り status を読む"
+    expected: "真の memory-a は guarantee A の偽の保存先、memory-b は B、unknown は state unavailable、未設定と偽は設定のとおり(local)"
+
+  - id: UT-1323
+    type: blackbox
+    title: "storageFault・storageStats・storageRecover の口"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の保存先の口"
+    design_ref: "detailed-design.md §14.10"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "ローカルの保存先で storageFault に putPlacement・conflict・1 回を置いて保存し、null で外して保存する。手を 2 つ開き写しを 1 つ走らせて storageStats を読む。SITE_VANTAGE_TEST_STORAGE_GRACE_MS を 1,000 にして 2 秒前の準備を置き storageRecover を呼ぶ"
+    expected: "1. 規則の間は conflict、外すと成功。2. 統計が種類 local・状態 ready・段 A・手 2・写し 1・監視の数・回収の累計を持つ。3. 回収で準備が消え、累計が増える"
+
+  - id: UT-1324
+    type: blackbox
+    title: "verify は 3D モデルの試験の口の文字列を束に見つけたら落とし、2 つの wasm が無ければ落とす"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts"
+    design_ref: "detailed-design.md §14.1.4、detailed-design.md §14.10"
+    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "展開済みの一時フォルダに a. 2 つの .wasm があり口の文字列なし b. storageFault を含む c. SITE_VANTAGE_TEST_STORAGE を含む d. memory-storage を含む e. occt-import-js.wasm が無い"
+    expected: "a は通る。b〜d は失敗して文字列とファイルを名指しする。e は失敗して無いファイルを名指しする"
+
+  - id: UT-1325
+    type: blackbox
+    title: "--test-hooks なしの束に偽の保存先と失敗の包みが入らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/build.ts と src/main/model3d/storage-registry.ts"
+    design_ref: "detailed-design.md §14.1.1、detailed-design.md §14.10"
+    spec_file: site-vantage/test/scripts/build.test.ts
+    implemented: true
+    input: "src/main/main.ts を入口に esbuild を define の真・偽で束ねる"
+    expected: "偽の束に MemoryStorageProvider・FaultyStorage・storageFault・SITE_VANTAGE_TEST_STORAGE が無い。真の束にはある"
+
+  - id: UT-W830
+    type: whitebox
+    title: "model3d-api の検証関数の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/model3d-api.ts"
+    design_ref: "detailed-design.md §14.4.2"
+    spec_file: site-vantage/test/shared/model3d-api.test.ts
+    implemented: true
+    input: "各検証関数に、オブジェクトでない値・配列・null・余分なキー・各項目だけが違反の値を渡す"
+    expected: "各条件が単独で偽を返し、全部を満たす値だけが真"
+
+  - id: UT-W831
+    type: whitebox
+    title: "Model3dBackend の手の表と知らせのまとめの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/model3d-backend.ts"
+    design_ref: "detailed-design.md §14.4.4、detailed-design.md §14.4.1"
+    spec_file: site-vantage/test/main/model3d/model3d-backend.test.ts
+    implemented: true
+    input: "finish の成功・失敗・abort の後の表、時間切れの後の finish、知らせのまとめで ids の和・null との合流・同じ ID の重なり・ライブラリだけ"
+    expected: "1. どの終わり方でも手が表から消えて時計が止まる。2. まとめは ids の重なりを 1 つにし、null が 1 つでもあれば null"
+
+  - id: UT-W832
+    type: whitebox
+    title: "createRegistrar の例外の写しの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts の createRegistrar"
+    design_ref: "detailed-design.md §14.1.1、detailed-design.md §3.3"
+    spec_file: site-vantage/test/main/ipc-model3d.test.ts
+    implemented: true
+    input: "ハンドラが IvionError・StorageError・toResultError を持たない Error・文字列を投げる。記録の口が有効・無効"
+    expected: "前の 2 つは toResultError の値、後の 2 つも ok: false で、メッセージを載せない。記録の口が有効なときだけ ipcLog に残る"
+
+  - id: UT-1530
+    type: blackbox
+    title: "キャッシュ(PIN)から開いたサイトでも 3D モデルの配置の範囲を渡し、閉じたら外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#openOffline・siteClose・placementScope・onSiteChanged"
+    design_ref: "detailed-design.md §14.4.1、detailed-design.md §8.10.4"
+    spec_file: site-vantage/test/main/ipc-model3d.test.ts
+    implemented: true
+    input: "サイト 7 の PIN(datasets の記録あり)を置き、ログアウトしてキャッシュから site:open する。onSiteChanged を聞き、placementScope を引き、siteClose する"
+    expected: "1. 開くと onSiteChanged に {handle, scope: {instanceUrl, siteId: 7}} が届き、placementScope が同じ範囲を返す。2. 閉じると null が届き、閉じた handle の placementScope は aborted"
+

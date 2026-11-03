@@ -131,8 +131,15 @@ function walk(root: string): { readonly rel: string; readonly abs: string; reado
   return out;
 }
 
-/** app の置き場に在るべきファイル。 */
-const APP_FILES = ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/renderer/browser/index.html'] as const;
+/** app の置き場に在るべきファイル。2 つの .wasm は 3D モデルのローダが読む(詳細設計 §14.1.4)。 */
+export const APP_FILES = [
+  'package.json',
+  'dist/main/main.mjs',
+  'dist/preload/preload.cjs',
+  'dist/renderer/browser/index.html',
+  'dist/renderer/browser/wasm/web-ifc/web-ifc.wasm',
+  'dist/renderer/browser/wasm/occt/occt-import-js.wasm',
+] as const;
 
 /** 配布物の main・preload・renderer に現れてはならない試験の口の文字列(詳細設計 §1.6・§3.4)。__siteVantageTest はレンダラの口の名前も含む。 */
 export const TEST_HOOK_STRINGS = [
@@ -146,6 +153,10 @@ export const TEST_HOOK_STRINGS = [
   'ipcLog',
   'secretProbe',
   '[secret:',
+  // 3D モデルの試験の口と偽の保存先(詳細設計 §14.10)。
+  'storageFault',
+  'SITE_VANTAGE_TEST_STORAGE',
+  'memory-storage',
 ] as const;
 
 /** 展開済みフォルダの確かめ(site-vantage.exe・app の置き場・依存の不在・混入・出自の記録・試験の口)。 */
@@ -189,6 +200,8 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
   // 試験の口: 束に文字列が無い(§3.4 の定数が偽で分岐ごと落ちていること)。
   for (const e of entries) {
     if (e.kind !== 'file' || !/^resources\/app\/dist\/(main|preload|renderer)\//.test(e.rel)) continue;
+    // wasm は同梱の依存のバイナリで、束のコードではない。
+    if (e.rel.endsWith('.wasm')) continue;
     const text = readFileSync(e.abs, 'utf8');
     for (const s of TEST_HOOK_STRINGS) if (text.includes(s)) add('試験の口', `${e.rel} に ${s} が残っています`);
   }

@@ -835,7 +835,10 @@ test('FT-417 箱の保存に失敗すると閉じられる知らせを出し、�
   const rb = (await app.testId('point-size').boundingBox())!;
   const hit = await app.page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.getAttribute('data-testid') ?? null, { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 });
   await bar.first().locator('button').click();
+  // 帯が消えると 3D 表示が帯の高さだけ上へ広がる。消えるのと描き直しを待ってから取っ手の位置を読む。
+  await expect(bar).toHaveCount(0, { timeout: 5_000 }).catch(() => undefined);
   const afterClose = await bar.count();
+  await waitStill(app);
   await dragFrac(app, 'z', 0.9);
   await app.page.waitForTimeout(1_000);
   const again = await bar.count();

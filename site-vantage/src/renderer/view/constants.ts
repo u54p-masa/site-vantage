@@ -32,3 +32,9 @@ export const POI_CLICK_SLOP_PX = 4;
 /** 視点の移動: POI から手前へ置く距離(m)と時間(ms)。 */
 export const POI_FOCUS_DISTANCE_M = 8;
 export const POI_FOCUS_MS = 500;
+/** クリックとみなす押下から離すまでの動き(px)。押した位置からのユークリッド距離で、ちょうどこの値は「動いていない」に含める(詳細設計 §14.7.1)。 */
+export const CLICK_MOVE_PX = 3;
+/** ダブルクリックの 2 回目までの時間(ms。計測と 3D モデルの再配置で共有する。詳細設計 §14.7.3)。 */
+export const DOUBLE_CLICK_MS = 400;
+/** ダブルクリックの 2 回目の位置の許し(px。ちょうどこの値は同じ位置に含める)。 */
+export const DOUBLE_CLICK_PX = 3;

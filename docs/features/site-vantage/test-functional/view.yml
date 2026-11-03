@@ -47,7 +47,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.1, §4.4"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を手順 S で hold にする。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を手順 S で hold にする。hold はインスタンスの API の時間切れ(30 秒)より前に解く(過ぎると「接続できない」のオフラインになりサイトが閉じる。機能設計 §7.15.1)。hold の間は準備中の D2 を待たず、読み込み中のノードが無くなるのを待つ。範囲は右パネルの「表示」のタブのサイトの情報で読む。"
     steps:
       - "Alpha 現場を押す。N(赤)> 0 まで待つ。N(緑)、B(赤)、site-info の範囲を読む。B(赤)が canvas の中に収まるか読む。"
       - "hold を解く。落ち着くのを待つ。B(赤)、B(緑)、site-info の範囲を読む。"
@@ -62,7 +62,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.1, §2.10, §4.4"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を hold にする。Alpha 現場を押し N(赤)> 0 まで待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を hold にする(FT-54 と同じく 30 秒より前に解き、hold の間は準備中の D2 を待たない)。Alpha 現場を押し N(赤)> 0 まで待つ。範囲は右パネルの「表示」のタブのサイトの情報で読む。"
     steps:
       - "左ドラッグで右へ 100px 見回す。落ち着くのを待ち、スクリーンショットの B(赤)を控える。"
       - "hold を解く。落ち着くのを待つ。B(赤)と範囲を読む。"
@@ -112,7 +112,7 @@ cases:
     design_ref: "functional-design.md §4.5"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
     steps:
-      - "Proxy 棟を開いて落ち着くのを待つ。hierarchy.bin の要求の Range を順に読む。view-drawn と N(赤)を読む。"
+      - "Proxy 棟を開いて落ち着くのを待つ。hierarchy.bin の読みの要求(GET。キャッシュの版の確かめの HEAD は除く)の Range を順に読む。view-drawn と N(赤)を読む。"
     expected:
       - "根の塊の次に r0 の塊の Range の要求が飛ぶ。"
       - "表示点数が 9,000(proxy の指し先を含み、proxy を重ねて数えない)。"
@@ -127,7 +127,7 @@ cases:
     design_ref: "functional-design.md §4.5, §4.6.1"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Deep 棟を開いて落ち着くのを待つ。"
     steps:
-      - "octree.bin の Range をノードの範囲へ対応づけ、段ごとの読んだノード数を数える。view-drawn を読む。"
+      - "octree.bin の読みの要求(GET。キャッシュの版の確かめの HEAD は除く)の Range をノードの範囲へ対応づけ、段ごとの読んだノード数を数える。view-drawn を読む。"
       - "canvas の中央へホイールで進み(段 4 が読まれるまで最大 20 段)、落ち着くのを待つ。もう一度数える。view-drawn を読む。"
     expected:
       - "全体の視点で段 4 のノードを読まない。段の低いノードから読まれる。"

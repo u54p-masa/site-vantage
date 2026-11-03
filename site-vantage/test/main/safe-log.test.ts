@@ -38,6 +38,12 @@ describe('safe-log', () => {
       expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/\bconsole\./);
     }
   });
+  it('UT-1321 src/main/model3d は console を直接呼ばない', () => {
+    const dir = join(process.cwd(), 'src/main/model3d');
+    const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));
+    expect(files).toContain('model3d-backend.ts');
+    for (const f of files) expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/\bconsole\./);
+  });
   it('UT-172 fetch の例外のメッセージは kind へ分類したら捨てる', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const mark = 'https://secret.example/?token=FETCHMARK';

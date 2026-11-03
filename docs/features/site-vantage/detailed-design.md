@@ -27,6 +27,7 @@ updated: 2026-11-03
 | 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
 | 12. 点群のドールハウス表示 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
 | 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
+| 14. 3D モデルの配置とライブラリ | [detailed-design/model3d.md](detailed-design/model3d.md)(〜§14.4)・[detailed-design/model3d-2.md](detailed-design/model3d-2.md)(§14.5〜) |
 | 17. 箱の中の点群のメッシュ化とパノラマによる修正 | [detailed-design/mesh.md](detailed-design/mesh.md)(§17〜§17.6)、[detailed-design/mesh-infer.md](detailed-design/mesh-infer.md)(§17.7〜§17.13) |
 | 19. 広い範囲のタイル化メッシュ | [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md)(§19〜§19.4)、[detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md)(§19.5〜§19.13) |
 
@@ -374,7 +375,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
 | §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
-| §2.6 | `settings-panel.ts`・`site-info.ts` |
+| §2.6 | `settings-panel.ts`・`site-info.ts`・`model3d/right-tabs.ts`(「表示」のタブ。§13.9) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
 | §2.11 | `i18n.service.ts`・`theme.service.ts` |
 | §3.2・§3.4・§4.3 | `ivion-client.ts` |
@@ -388,6 +389,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §10(体積の計測) | §11.14 |
 | §11(ドールハウス表示) | §12.10 |
 | §12(計測) | §13.12 |
+| §13(3D モデルの配置とライブラリ) | §14.12 |
 
 ## 7. 既知の制約
 
