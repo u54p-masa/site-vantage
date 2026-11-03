@@ -1,4 +1,4 @@
-# 総合試験仕様(受入+非機能)ケース定義 — 試験ケースの正はこのファイル(前提環境・方針は test-system.md、実行結果は test-system-results.yml)
+# 総合試験仕様(受入+非機能)ケース定義 — 試験ケースの正はこのファイルと meta.parts のパーツ(前提環境・方針は test-system.md、実行結果は test-system-results.yml)
 # 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる(結果ファイルを結合して出す)
 #
 # 記入ルール:
@@ -6,57 +6,132 @@
 # - origin: human のケースをエージェントが削除・改変することは禁止(draft の肉付けのみ可)
 # - 不要になったケースは削除せず status: obsolete にして note に理由を書く
 # - priority: high は「機能の中核・主要な正常系」に付ける(回帰確認の主要項目のみ実行で使う。目安: 機能あたり数件)
-# - accepted_constraint: 「受け入れると決めた不完全な挙動」を固定するケースに付ける(値は受入の根拠へのリンク)
-#   このケースの pass は「要件を満たした」ではなく「合意どおりのままである」ことを意味する
 # - 実行結果はこのファイルに書かない(test-<kind>-results.yml に実行者が書く。定義は振る舞いが変わらない限り差分が出ない状態を保つ)
 # - 1 ケース 2KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。steps / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
 # - 試験データは自己完結させる: precondition で自分で作り、cleanup で自分が作ったものだけを消す
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
+#
+# 環境 F・K・W、偽 IVION、S-A などのデータ、作業フォルダの定義は test-system.md §2。
+# このファイルに実 IVION と Windows の実機の受入シナリオ(ST-1〜ST-6)を置き、他は meta.parts のパーツに置く。ケース ID は全体で一意。
 
 meta:
-  feature: <feature-slug>
+  feature: site-vantage
   kind: system
-  updated: <YYYY-MM-DD>
-  # parts:                      # ケースが多い場合の分割(writing-conventions.md §4)。
-  #   - test-system/<サブ領域>.yml       # 相対パスの列。使うときは cases: をパーツ側へ移す
+  updated: 2026-11-03
+  parts:                              # このファイルの cases に続けて連結して読む(規約: writing-conventions.md §4)
+    - test-system/instance-login.yml  # 接続先とログイン(ST-7〜ST-19)
+    - test-system/site-view.yml       # サイト・データセット・点群の表示(ST-20〜ST-34)
+    - test-system/ui.yml              # 画面・言語・テーマ・設定・オフライン(ST-35〜ST-43)
+    - test-system/failure.yml         # 通信の失敗(ST-44〜ST-49)
+    - test-system/nonfunctional.yml   # 性能(ST-P1〜ST-P5)・セキュリティ(ST-S1〜ST-S10)
 
 cases:
-  # ── 受入シナリオ(category: acceptance)──
   - id: ST-1
-    category: acceptance       # acceptance | performance | security | accessibility | other
-    title: <利用者が〜する一連の流れ>
-    origin: agent              # agent | human
-    status: active             # active | draft | obsolete
-    priority: high             # high(主要項目) | normal
-    req_ref: REQ-1             # 対応する要件ID(requirements.md の REQ-n / AC-n。カンマ区切り可)
-    # accepted_constraint: "requirements.md §6-3"  # 受入済みの制約を固定するケースのみ(下記コメント参照)
-    precondition: <前提条件>
-    steps:
-      - <ユーザー視点の操作1>
-    expected:
-      - <受入基準に照らした期待結果>
-    cleanup: <後片付け>
-
-  # ── 性能(category: performance)──
-  - id: ST-P1
-    category: performance
-    title: <計測項目>
+    category: acceptance
+    title: 実 IVION のサイト RVCテスト２を選び、データセットの一覧と点群を見て、表示を切り替える
     origin: agent
     status: active
-    req_ref: <非機能要件への参照>
-    precondition: <計測条件(データ量・環境)>
+    priority: high
+    req_ref: "REQ-8, REQ-9, REQ-10, AC-12, AC-13, AC-14, AC-16"
+    precondition: "環境 K。作業フォルダを作り(§2.6)、kke を接続先にしてトークンを入れる(§2.5)。比較用に、同じトークンで `GET /api/sites` と RVCテスト２の `GET /api/site/{id}/datasets` を試験側で読んでおく。"
     steps:
-      - <計測手順>
-    target: <目標値(数値で)>
+      - "kke を選び、サイトの一覧を見る。"
+      - "絞り込みに `rvcテスト` の一部を入力してから、RVCテスト２を選ぶ。"
+      - "状態行が読み込み中の間に 1 枚、読み込み中が消えた後に 1 枚、3D 表示を撮る。"
+      - "表示できるデータセットの 1 つを消して撮り、出し直して撮る。"
+      - "別のサイトがあれば選び、撮る。"
+    expected:
+      - "一覧の名前の集合が `GET /api/sites` の応答と一致し、名前の昇順で並ぶ。"
+      - "データセットの一覧の行数が応答と一致し、表示できないものには理由が出る。"
+      - "読み込み中の表示が出ている間に点が描かれ、全部の読み込みを待たない。"
+      - "消した間はそのデータセットの範囲の点が消え、出し直すと戻る。"
+      - "別のサイトへ切り替えると、前のサイトの点が残らない。"
+    cleanup: "作業フォルダを消す。IVION には何もしない。"
 
-  # ── セキュリティ(category: security)──
-  - id: ST-S1
-    category: security
-    title: <確認する観点(認可・入力検証・トークン管理 等)>
+  - id: ST-2
+    category: acceptance
+    title: 実 IVION の承認画面で承認してログインする(SSO を含む)
     origin: agent
     status: active
-    req_ref: <非機能要件への参照>
+    priority: high
+    req_ref: "REQ-4, REQ-5, AC-4, AC-6"
+    precondition: "環境 K か環境 W。作業フォルダを作り、kke を接続先に追加する。トークンは入れない。承認画面を通れないときの扱いは §2.5。"
     steps:
-      - <確認手順>
+      - "「ブラウザでログイン」を押す。環境 K は `takeOpenedUrls()` の URL を Playwright のブラウザで開き、環境 W は既定のブラウザで開いた画面を使う。"
+      - "組織の SSO がある場合はそれを含めて IVION にログインし、承認する。"
+      - "ログアウトして、もう一度ログインを始める。承認画面に拒否の操作があれば拒否し、結果を見る。無ければ取り消す。"
     expected:
-      - <期待結果>
+      - "開いた画面が kke の承認画面である。"
+      - "承認の後、手で切り替えずにログイン済みになり、サイトの一覧が出る。"
+      - "拒否できたときは、拒否として出るか、期限切れまで承認待ちが続いて期限切れとして出るかのどちらかで、もう一度ログインを始められる。どちらだったかを note に残す。"
+    cleanup: "ログアウトし、作業フォルダを消す。"
+
+  - id: ST-3
+    category: acceptance
+    title: 実 IVION の複数のデータセットが IVION と同じ位置関係で重なり、非表示の点が出ない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-12, REQ-13, AC-18, AC-20"
+    precondition: "環境 K。作業フォルダを作り、トークンを入れて RVCテスト２を開き、読み込み中が消えるまで待つ。IVION の点群表示を同じサイトで開けるなら開く(読むだけ)。"
+    steps:
+      - "全体を表示し、データセットを 1 つずつ消して、それぞれの範囲を撮る。"
+      - "隣り合うデータセットの境の壁と床に寄って撮る。"
+      - "IVION の点群表示を開けたときは、同じ場所を同じ向きで撮って並べる。"
+      - "`dataset:open` の可視性が有るデータセットの有無を note に残す。有れば IVION の点群表示で消えている箇所を見る。"
+    expected:
+      - "境の壁と床の面がデータセットの間でずれず、1 つの面に見える。"
+      - "IVION の点群表示と並べて、データセットの位置関係が同じである。"
+      - "可視性が有るときは、IVION で消えている点が描かれない。無いときはこの項を対象外とし、判定は ST-30 に任せる。"
+    cleanup: "作業フォルダを消す。"
+
+  - id: ST-4
+    category: acceptance
+    title: 実 IVION で refresh token からアクセストークンを更新して使い続ける
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-6, AC-7"
+    precondition: "環境 K。作業フォルダを作り、kke を接続先にして refresh token だけを入れる(アクセストークンを入れない)。"
+    steps:
+      - "kke を選び、サイトの一覧を見る。"
+      - "RVCテスト２を開いて、視点を動かしながら点の読み込みを待つ。"
+    expected:
+      - "ログインの操作を求められずにサイトの一覧が出て、点群が読み込まれる。"
+      - "ログインし直しの知らせも、権限が無いという知らせも出ない。"
+    cleanup: "作業フォルダを消す。"
+
+  - id: ST-5
+    category: acceptance
+    title: Windows x64 向けのパッケージを手順どおりに作り、起動してログインから点群の表示までを行う
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-38, requirements.md §4.3 Windows x64, requirements.md §4.3 パッケージ"
+    precondition: "環境 W(差し込み口なし)。パッケージは `package:win` で作る。kke の承認画面を通れるアカウントを利用者が持つ。通れないときの扱いは §2.5。"
+    steps:
+      - "機能設計 §1.5 の手順でパッケージを作り、Windows x64 の実機に置いて起動する。"
+      - "kke を接続先に追加し、既定のブラウザの承認画面で承認する。"
+      - "RVCテスト２を選び、点群を表示して視点を動かす。"
+      - "言語とテーマを切り替えて閉じ、起動し直す。"
+    expected:
+      - "手順の途中で止まらずにパッケージができ、そのまま起動する。"
+      - "ログインからサイトの点群の表示までを行える。"
+      - "起動し直すと接続先と設定が残り、ログインし直さずにサイトの一覧が出る。"
+    cleanup: "ログアウトし、接続先を削除して、置いたパッケージの削除を利用者に依頼する。"
+
+  - id: ST-6
+    category: acceptance
+    title: 実機で視点の操作が IVION の点群表示と同じ感覚で行え、見た目が崩れない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-14, REQ-16, REQ-18"
+    precondition: "環境 W。ST-5 のパッケージか、トークンを入れた開発のビルドで RVCテスト２を開く。IVION の点群表示を別に開けるなら開く(読むだけ)。"
+    steps:
+      - "見回し、平行移動、ホイールの前後、キーの移動を、サイトの外と屋内の両方で 1 分ずつ行う。"
+      - "パネルを開閉して幅を変え、テーマを切り替える。"
+    expected:
+      - "利用者が、IVION の点群表示と同じ感覚で動かせると判断する。そう判断しない操作があれば note に具体的に残す。"
+      - "パネルの操作とテーマの切り替えで、3D 表示が歪まず、ちらつきで使えなくならない。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"

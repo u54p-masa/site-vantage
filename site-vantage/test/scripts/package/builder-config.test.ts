@@ -1,0 +1,46 @@
+// scripts/package/builder-config.ts builderConfig(詳細設計 §1.6。)。
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { builderConfig, builderEnv } from '../../../scripts/package/builder-config.ts';
+
+describe('は win の dir・x64 だけを対象にし、asar・署名と exe の書き換え・依存の作り直しを切り、Electron は照合した zip のフォルダから取り、fuses と後処理の口を設定しない', () => {
+  it('全体', () => {
+    const work = '/w/.package/work';
+    const c = builderConfig({ work, electronVersion: '44.7.2', electronDist: '/w/.package/cache/electron/v44.7.2' });
+    // 1. 対象と置き場。
+    expect(c.win?.target).toEqual([{ target: 'dir', arch: ['x64'] }]);
+    expect('mac' in c || 'linux' in c).toBe(false);
+    expect(c.projectDir).toBe(join(work, 'app'));
+    expect(c.directories).toEqual({ app: join(work, 'app'), output: join(work, 'out') });
+    // 2. 切るもの・取り元・名前。
+    expect([c.asar, c.win?.signAndEditExecutable, c.forceCodeSigning, c.npmRebuild, c.nodeGypRebuild, c.buildDependenciesFromSource]).toEqual([false, false, false, false, false, false]);
+    expect(c.publish).toBeNull();
+    expect(c.electronVersion).toBe('44.7.2');
+    expect(c.electronDist).toBe('/w/.package/cache/electron/v44.7.2');
+    expect([c.executableName, c.productName]).toEqual(['site-vantage', 'site-vantage']);
+    // 3. extraResources の対応。
+    const extra = c.extraResources as { from: string; to: string; filter: string[] }[];
+    expect(new Set(extra.map((e) => `${e.from}→${e.to}`))).toEqual(
+      new Set([`${join(work, 'resources/build-info.json')}→build-info.json`]),
+    );
+    for (const e of extra) expect(e.filter).toEqual(['**/*']);
+    // 4. 設定しないキー。
+    for (const k of ['electronFuses', 'afterPack', 'afterSign', 'electronLanguages', 'portable', 'artifactBuildCompleted']) expect(k in c, k).toBe(false);
+  });
+});
+
+describe('は electron-builder と Electron のキャッシュを .package/cache の下へ向け、署名の自動探索を切り、署名の環境変数 4 つを外し、受けた環境変数を書き換えない', () => {
+  it('全体', () => {
+    const before = { PATH: '/bin', CSC_LINK: 'a', WIN_CSC_LINK: 'b', CSC_KEY_PASSWORD: 'c', WIN_CSC_KEY_PASSWORD: 'd' };
+    const copy = structuredClone(before);
+    // 1. 返す環境変数(toStrictEqual でキーの集合も見る)。
+    expect(builderEnv(before, '/w/.package/cache')).toStrictEqual({
+      PATH: '/bin',
+      ELECTRON_BUILDER_CACHE: '/w/.package/cache/electron-builder',
+      ELECTRON_CACHE: '/w/.package/cache/electron',
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+    });
+    // 2. 受けた環境変数は書き換えない。
+    expect(before).toStrictEqual(copy);
+  });
+});

@@ -1,0 +1,328 @@
+# test-functional.yml の分割パーツ(失敗表示、Electron の守り、パッケージ。FT-71〜FT-89)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。
+
+cases:
+  - id: FT-71
+    title: サイトの一覧の失敗が種別で見分けられ、再試行で回復する
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。"
+    steps:
+      - "F2 を手順 T で用意する。F2 の sites を順に drop、403、404、500、429、JSON 破損にし、毎回 F2 を選び直して sites-error を読む。sites の要求数を読む。"
+      - "手順 S を外して sites-retry を押す。"
+    expected:
+      - "通信できない・権限が無い・見つからない・サーバのエラー(500 と 429 は同じ文)・応答が不正が別の文で、再試行がある。"
+      - "API は自動で再試行せず、選択ごとの要求が 1 本。"
+      - "失敗の文にトークンと URL が無い。"
+      - "再試行で sites-error が消え、一覧が出る。判定 X を満たす。"
+    cleanup: "§2.6"
+
+  - id: FT-72
+    title: 証明書の検証に失敗する接続先は接続せずに証明書の失敗として知らせる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.4, §2.10"
+    precondition: "接続先: 偽(自己署名の https を別ポートに立てる。F-TLS)。手順 L。"
+    steps:
+      - "手順 A で F-TLS の URL(https://127.0.0.1:<port>/iv)を足して選ぶ。login-start を押す。ログインの節を読む。要求の記録を読む。"
+      - "作業フォルダを替え手順 T で同じ URL を入れ、sites-error を読む。sites-retry を押す。"
+    expected:
+      - "証明書の失敗を示す文で、通信できないの文と違う。"
+      - "F-TLS のサーバに HTTP の要求が届かない(ハンドシェイクで止まる)。"
+      - "再試行しても同じで、自動の再試行が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-73
+    title: データセットの一覧の失敗でサイトの選択を保ち、再試行で回復する
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1.4, §2.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。datasets を手順 S で 500 にする。"
+    steps:
+      - "Alpha 現場を押す。datasets-error、選択の行、top-title を読む。"
+      - "手順 S を外して datasets-retry を押す。落ち着くのを待つ。"
+    expected:
+      - "データセットの節に知らせと再試行が出て、Alpha 現場の選択とタイトルが残る。"
+      - "回復で知らせが消え、D1 と D2 が描かれる。"
+    cleanup: "§2.6"
+
+  - id: FT-74
+    title: 署名付き URL・metadata・階層の根の失敗はその行だけに出て、他のデータセットを描き続ける
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.1.4, §2.10, §4.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "D2 の signed/url を 500 にする。Alpha 現場を開いて待つ。dataset-row、dataset-retry、N(赤)、N(緑)、見出しを読む。"
+      - "dataset-retry の押下で回復するのを確かめる(手順 S を外してから)。"
+      - "別の作業フォルダで D2 の metadata を 404、次の作業フォルダで D2 の hierarchy.bin を 500 にして同じことを行う。階層のときは hierarchy.bin の要求数も読む。"
+    expected:
+      - "D2 の行だけ失敗の印と dataset-retry が出て、赤が描かれ続ける。N(緑)が 0。見出しは 1 / 5。"
+      - "再試行で D2 が描かれ、失敗の印が消える。見出し 2 / 5。"
+      - "API の signed/url は 1 本、データの hierarchy.bin は再試行の 4 本(初回 + 3 回)。"
+    cleanup: "§2.6"
+
+  - id: FT-75
+    title: ノードの失敗を自動で再試行の後に状態行へ数え、読めた点を描き続け、再試行で消える
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.1.4, §2.5, §2.10, §4.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D1 の r0 の octree.bin の範囲を手順 S で 503 にする。"
+    steps:
+      - "Alpha 現場を開く。view-failed を待つ。view-failed、view-retry、view-drawn、N(赤)、N(緑)を読む。スクリーンショットを ui/failure-states.png と見比べる。"
+      - "要求の記録で r0 の要求の本数と時刻を読む。"
+      - "手順 S を drop に替える。view-retry を押す。本数と時刻を読む。"
+      - "手順 S を外して view-retry を押す。落ち着くのを待つ。"
+    expected:
+      - "view-failed が 1 ノード、view-drawn が 17,000、読めた赤と緑を描き続ける。"
+      - "r0 の要求が 4 本(初回 + 3 回)で、間隔が広がる。モーダルが無い。"
+      - "drop でも同じ本数。"
+      - "回復で表示点数 18,000、view-failed と view-retry が消える。"
+      - "凡例 3 の形で状態行に出る。"
+    cleanup: "§2.6"
+
+  - id: FT-76
+    title: Range の契約違反は受信を打ち切ってノードの失敗にし、再試行しない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.3, §2.10, §4.1, §4.5, §6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。octree.bin は 1 GiB の見かけの大きさで 200 全体を流すモードを持つ。"
+    steps:
+      - "D1 の r0 の octree.bin を手順 S で 200 全体にする。Alpha 現場を開く。view-failed を読む。その要求の接続の切断と送信できたバイト数、要求の本数を読む。"
+      - "作業フォルダを替えて、同じ範囲を次のそれぞれにして同じことを読む: Content-Range のずれ / 本文が短い / 本文が長い / Brotli の破損 / 解凍の長さの不一致。"
+      - "別の作業フォルダで hierarchy.bin の根を 200 全体にする。D1 の行を読む。"
+    expected:
+      - "200 全体では接続が切られ、送信が全体に届かない。要求が 1 本で再試行が無い。view-failed が 1 ノードで他の点が描かれる。"
+      - "5 通りとも view-failed が 1 ノードで要求が 1 本。"
+      - "階層の 200 は D1 の行の失敗で、再試行が 1 本もなく、D2 は描かれる。"
+    cleanup: "§2.6"
+
+  - id: FT-77
+    title: 署名付き URL の 403 と期限切れは利用者に見せずに取り直し、それでも 403 なら権限の失敗にする
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.10, §4.4, §4.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "D1 の octree.bin の最初の 1 回だけ 403 にする。Alpha 現場を開いて落ち着くのを待つ。signed/url の要求数、新しい sig での要求、view-failed を読む。"
+      - "別の作業フォルダで signed/url の expires_at_millis を 70 秒後にして開き、D1 を残して 20 秒待つ。ホイールで進んで読み足しを起こす。signed/url の要求数を読む。"
+      - "別の作業フォルダで D1 の octree.bin の r0 を常に 403 にする。view-failed を読み、r0 の要求数を読む。"
+    expected:
+      - "403 の後に取り直して同じ範囲を 1 回読み直し、view-failed と知らせが出ない。"
+      - "期限の前に取り直し、画面が変わらない。同じ prefix の同時の発行が 1 本。"
+      - "常に 403 のときは取り直しと再要求が各 1 回で、view-failed が 1 ノード。"
+    cleanup: "§2.6"
+
+  - id: FT-78
+    title: 許されない署名付き URL の先は通信せずに拒み、そのデータセットを応答が不正の失敗にする
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.4, §2.10, §3.2"
+    precondition: "接続先: 偽。別ポートに偽 CDN を立て要求を記録する。手順 L の後、F1 に手順 G。"
+    steps:
+      - "D2 の signed/url が http://127.0.0.1:<CDN ポート>/ を返すようにする。Alpha 現場を開いて待つ。D2 の行、偽 CDN の記録、口 H の blocked を読む。"
+      - "別の作業フォルダで https://127.0.0.1:<CDN ポート>/、https://localhost:<CDN ポート>/ で同じことをする。"
+      - "別の作業フォルダで D2 の metadata を、同じオリジンから http://127.0.0.1:<CDN ポート>/ への 302 にする。"
+      - "別の作業フォルダで signed/url を相対の URL にする。"
+    expected:
+      - "最初の 3 通りで偽 CDN に要求が届かない。D2 の行が失敗で D1 は描かれる。"
+      - "リダイレクトの先の偽 CDN にも要求が届かない。D2 が失敗で、blocked が増える。"
+      - "相対の URL はインスタンスの URL で解決され、D2 が描かれる。"
+    cleanup: "§2.6"
+
+  - id: FT-79
+    title: 同じ失敗を 1 つにまとめて件数だけ更新し、操作を妨げず、対象を閉じると消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D1 の r0〜r3 の octree.bin の範囲を 503 にする。"
+    steps:
+      - "Alpha 現場を開く。view-failed が 4 になるまで待つ間、view-failed と知らせの要素の数を読む。dialog の有無を読む。"
+      - "失敗が出ている間に theme、point-size、D2 の切り替え、ホイールの操作をする。"
+      - "別のサイトの Beta 倉庫を開く。view-failed の有無を読む。"
+    expected:
+      - "状態行の失敗の項は常に 1 つで、数字だけが 1 から 4 へ増える。"
+      - "モーダルが出ず、操作がすべて効く。"
+      - "対象のサイトを閉じると失敗の項が消える。"
+    cleanup: "§2.6"
+
+  - id: FT-80
+    title: 主要な流れと失敗を通してトークン・署名付き URL・ヘッダが画面とログに出ない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.3, §1.4, §2.10, §3.3"
+    precondition: "接続先: 偽。環境 K で手順 L。トークンと署名は全部 SVSECRET を含む。コンソール・標準出力・標準エラーを起動から控える。"
+    steps:
+      - "手順 G。Alpha 現場を開く。D2 の signed/url を 500 にして開き直す。r0 に 503 を当てて開き直す。update_refresh_token を 403 にして更新を起こす。"
+      - "レンダラの evaluate で window.siteVantage の settingsGet・instancesList・sitesList・siteOpen・datasetOpen の戻りを JSON にして SVSECRET を探す。"
+      - "ログアウトして閉じる。"
+      - "判定 X の範囲を走査する。user-data をバイト列で走査する。ログの行に Authorization・sig= を探す。"
+    expected:
+      - "判定 X を満たす。戻りの JSON に SVSECRET と sig= と X-Authorization が無い。"
+      - "ファイルの走査で SVSECRET が見つからない。"
+      - "ログに URL の文字列が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-81
+    title: GPU のメモリ不足で点の上限を 1 段下げて描き直し、保存して閉じられる知らせを出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.2, §2.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。point-budget を 800 万点。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "canvas の WEBGL_lose_context で loseContext を呼ぶ。1 秒後に restoreContext を呼ぶ。"
+      - "point-budget、settings.json、notice-bar、N(青)、view-drawn を読む。notice-bar の閉じる操作を押す。"
+    expected:
+      - "point-budget が 400 万点へ下がり settings.json も 4000000。"
+      - "notice-bar が 1 件出て、再描画で N(青)> 0、状態行の上限が 4,000,000。"
+      - "閉じると notice-bar が消える。モーダルが無い。"
+    cleanup: "§2.6"
+
+  - id: FT-82
+    title: 最小の段でも復帰できないときは再初期化できない旨を中央に出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.2, §2.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。point-budget を 200 万点。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "canvas の WEBGL_lose_context で loseContext を呼び、restoreContext を呼ばない。view-fatal を待つ。"
+      - "左パネルと右パネルの操作(theme、instance-add)をする。"
+    expected:
+      - "view-fatal が中央パネルの中に出て、空でない文。"
+      - "point-budget が 200 万点のまま。アプリは落ちず、3D 以外の操作が効く。"
+    cleanup: "§2.6"
+
+  - id: FT-83
+    title: レンダラから Node.js に触れず、ウィンドウの守りが有効で、開発者ツールを開かない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.1, §1.4"
+    precondition: "接続先: なし。手順 L。"
+    steps:
+      - "レンダラの evaluate で typeof require・typeof process・typeof module・typeof Buffer と、Worker の中で同じ 4 つを読む。"
+      - "メインの evaluate で getLastWebPreferences の sandbox・contextIsolation・nodeIntegration・nodeIntegrationInWorker・webviewTag を読む。"
+      - "webContents.isDevToolsOpened を読み、openDevTools を呼び、もう一度読む。"
+    expected:
+      - "レンダラと worker の 4 つが全部 undefined。"
+      - "sandbox・contextIsolation が真、残り 3 つが偽。"
+      - "開発者ツールが閉じていて、開発の条件でないので開かない。"
+    cleanup: "§2.6"
+
+  - id: FT-84
+    title: 画面からの移動・新しいウィンドウ・webview・権限の要求を拒む
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.4"
+    precondition: "接続先: 偽(移動先の記録)。手順 L。"
+    steps:
+      - "location.href に F1 のパスを入れる。2 秒後の location と要求の記録を読む。"
+      - "window.open(F1) の戻りと窓の数を読む。target=_blank のリンクを足して click し、窓の数と takeOpenedUrls を読む。"
+      - "webview の要素を足して did-attach の有無と要求の記録を読む。"
+      - "Notification.requestPermission の結果、navigator.mediaDevices.getUserMedia({video:true}) の結果、geolocation の結果を読む。"
+    expected:
+      - "location が app://site-vantage/ の下のまま。"
+      - "window.open が null、窓が 1 つ。takeOpenedUrls が 0 件。偽 IVION への要求が 0 件。"
+      - "webview の要求が 0 件。"
+      - "権限が全部拒否される。"
+    cleanup: "§2.6"
+
+  - id: FT-85
+    title: 全応答に CSP が付き、アプリ外のスクリプトが動かず、配信は host とパスを絞る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.4"
+    precondition: "接続先: 偽(スクリプトを配る)。手順 L。"
+    steps:
+      - "レンダラの evaluate で fetch('app://site-vantage/index.html') の Content-Security-Policy を読む。js と json の応答でも読む。"
+      - "インラインの script を足す。eval を呼ぶ。F1 の .js を src にした script を足す。実行の印を読む。"
+      - "fetch('app://site-vantage/%2e%2e/%2e%2e/package.json')、fetch('app://site-vantage/none.js') の状態を読む。メインの evaluate でレンダラのセッションの fetch('app://other/index.html') の状態を読む。"
+    expected:
+      - "CSP が 3 つの応答で機能設計 §1.4 の値と一致する。"
+      - "3 通りのスクリプトが実行されない。F1 に要求が届かない。"
+      - "パスの逃げと無いファイルが 404。別の host は解決されない(404 か失敗)。"
+    cleanup: "§2.6"
+
+  - id: FT-86
+    title: レンダラから外へ通信できず、遮断が数えられる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.1, §1.4, §3.1"
+    precondition: "接続先: 偽(要求の記録)。手順 L。手順 A で F1 を足す。"
+    steps:
+      - "口 H の blocked を控える。レンダラの evaluate で fetch(F1/api/sites)、new WebSocket、navigator.sendBeacon(F1)、Image の src に F1 を当てる。"
+      - "blocked と偽 IVION の要求の記録を読む。"
+      - "blob: と data: の fetch の結果を読む。"
+    expected:
+      - "fetch が失敗し、Image が読めず、偽 IVION に要求が届かない。"
+      - "blob: と data: は読める。"
+      - "CSP かセッションの遮断のどちらかで止まる。セッションに届いたものは blocked が増える。"
+    cleanup: "§2.6"
+
+  - id: FT-87
+    title: レンダラに決まった操作だけを公開し、範囲外の引数と閉じたサイトの番号を拒む
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §1.3, §4.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。レンダラの evaluate の siteOpen(101) で取り回し番号を控える。"
+    steps:
+      - "window.siteVantage のキーの列を読む。ipcRenderer の有無を読む。"
+      - "instancesRemove(不明な ID)、siteOpen(一覧に無い ID)、settingsUpdate({pointSize:99})、cloudReadNode(size 64 MiB + 1)、cloudReadNode(expectedBytes 256 MiB + 1)、cloudReadHierarchy(offset が負)、cloudReadNode(datasetId が D3)の戻りを読む。"
+      - "進行中の要求 ID を重ねた cloudReadNode の戻りを読む。別のサイトを開き、古い番号で cloudReadNode の戻りを読む。"
+      - "各呼び出しの前後の偽 IVION の要求の記録を比べる。"
+    expected:
+      - "キーは機能設計 §1.3 の 18 の口(R→M)と auth:changed の受け手の計 19 個に対応するものだけで、URL やパスを受ける口と ipcRenderer が無い。instancesAdd の URL は例外で §2.4.1 の規則にかかる。"
+      - "全部が失敗の結果で、例外でプロセスが落ちない。settings.json の pointSize が変わらない。"
+      - "古い番号の結果は取り消し済みで、画面に出ない。"
+      - "拒まれた呼び出しで要求が増えない。"
+    cleanup: "§2.6"
+
+  - id: FT-88
+    title: 多重起動を 1 つに絞り、2 つ目の起動は既存のウィンドウを前へ出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.4"
+    precondition: "接続先: なし。手順 L。"
+    steps:
+      - "メインの evaluate で窓を最小化する。isMinimized を読む。"
+      - "同じ環境変数と user-data で Electron を child_process で起動する。終了を待つ。"
+      - "窓の数、isMinimized、isVisible を読む。"
+    expected:
+      - "2 つ目のプロセスが 10 秒以内に終わる。"
+      - "窓は 1 つのままで、最小化が解かれて見える。"
+    cleanup: "§2.6"
+
+  - id: FT-89
+    title: Windows x64 の未署名のパッケージを手順で作れて、試験の口を含まない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.5"
+    precondition: "接続先: なし。devcontainer。"
+    steps:
+      - "site-vantage/ で npm run package:win -- --keep-work を実行する。終了コードと標準出力を読む。"
+      - "できた exe の先頭のバイトと PE の Machine を Python の struct で読む。"
+      - "スクリプトの検証の出力のうち、試験の口の検査の結果を読む。展開済みフォルダの main の束に __siteVantageTest が無いことを読む。"
+    expected:
+      - "終了コード 0 で exe ができる。先頭が MZ、内側の Electron が x64(0x8664)。"
+      - "束に __siteVantageTest と SITE_VANTAGE_TEST_ が無い。"
+    cleanup: "--keep-work で残した展開済みの作業フォルダを消す。出力の exe は残す。"

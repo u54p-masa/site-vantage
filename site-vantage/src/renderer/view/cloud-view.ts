@@ -1,0 +1,469 @@
+// 点群の描画と LOD(詳細設計 §1.5・§5.5・§5.7)。データセットごとの Group に site_transform の行列を当て、ノードごとの Points を
+// ノードの箱の最小の角に置く。読み込みは予算の許す間 32 本まで、選ばれなくなった読み込みは取り消す。読み込んだノードは隠して足し、
+// 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
+// 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
+import { BufferAttribute, BufferGeometry, Group, Points, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
+import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
+import { nodeBox, type Box3 } from '../../shared/node-box.ts';
+import type { ErrorKind, Result } from '../../shared/result.ts';
+import { createCloudMaterial, createSharedUniforms, type SharedCloudUniforms } from './cloud-material.ts';
+import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from './constants.ts';
+import { LoadBudget, RETAINED_BUDGET_BYTES, chunkLoadBytes, nodeLoadBytes, retainedNodeBytes, retainedTreeBytes } from './load-budget.ts';
+import { LodSelector, type LodResult, type LodSelection, type LodTree } from './lod-selector.ts';
+import { NodeCache } from './node-cache.ts';
+import type { DecodedNode } from './node-decode.ts';
+import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
+import type { HierarchyChunk } from './potree-hierarchy.ts';
+import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
+
+/** 読む口(site.service.ts がつなぐ。詳細設計 §4.2)。 */
+/** busy を受けたときに要求を止める時間(ms)。 */
+const BUSY_PAUSE_MS = 1000;
+
+export interface NodeLoader {
+  /** ノードを読んで復号する。 */
+  loadNode(dataset: number, name: string, plan: Extract<NodePlan, { kind: 'read' }>, signal: AbortSignal, onDecoding?: () => void): Promise<Result<DecodedNode>>;
+  /** proxy の塊(可視性があれば両方)を読んで解析する。 */
+  loadProxy(dataset: number, name: string, plan: Extract<ProxyPlan, { kind: 'read' }>, signal: AbortSignal): Promise<Result<{ readonly cloud: HierarchyChunk; readonly visibility: HierarchyChunk | null }>>;
+}
+
+export interface CloudPreparedTree {
+  readonly rootBox: Box3;
+  /** 全体表示の箱(実データに沿う)。無ければ rootBox。 */
+  readonly contentBox?: Box3;
+  readonly matrix: AffineMatrix12;
+  readonly tree: NodeTree;
+  /** 読むノードの 1 点の実サイズの和(見積もり用)。 */
+  readonly pointBytes: number;
+}
+
+export interface CloudStats {
+  /** 描いている点数。 */
+  readonly drawn: number;
+  /** 読み込み中のノード数。 */
+  readonly loading: number;
+  /** 読めていないノード数。 */
+  readonly failed: number;
+  /** 最後の失敗の種別(失敗が無ければ null)。 */
+  readonly failedKind: ErrorKind | null;
+}
+
+export interface CloudViewEvents {
+  stats(stats: CloudStats): void;
+  /** 描き直しと選び直しが要る。 */
+  changed(): void;
+}
+
+interface Load {
+  readonly controller: AbortController;
+  /** 本数(部分可視のノードと可視性ありの proxy は 2)。 */
+  readonly requests: number;
+  readonly bytes: number;
+  readonly generation: number;
+  /** worker が復号を始めた(選択から外れても切らず、結果を残す。機能設計 §4.7)。 */
+  decoding: boolean;
+}
+
+interface Upload {
+  readonly key: string;
+  readonly generation: number;
+  readonly bytes: number;
+}
+
+const key = (dataset: number, name: string): string => `${dataset}/${name}`;
+const datasetOf = (k: string): number => Number(k.slice(0, k.indexOf('/')));
+
+export class CloudView {
+  readonly root = new Group();
+  readonly #groups = new Map<number, Group>();
+  readonly #trees = new Map<number, LodTree & { readonly contentBox: Box3; readonly source: CloudPreparedTree }>();
+  #hidden: ReadonlySet<number> = new Set();
+  readonly #cache = new NodeCache<Points>();
+  readonly #loading = new Map<string, Load>();
+  /** データセットの世代(表示の切り替えのたびに進める)。 */
+  readonly #generations = new Map<number, number>();
+  /** 失敗したノードの鍵 → 失敗の時刻。 */
+  readonly #failedNodes = new Map<string, number>();
+  #failedKind: ErrorKind | null = null;
+  readonly #selector: Pick<LodSelector, 'select'>;
+  readonly #uniforms = createSharedUniforms();
+  readonly #loader: NodeLoader;
+  readonly #events: CloudViewEvents;
+  readonly #now: () => number;
+  readonly #inFlight: LoadBudget;
+  readonly #retainedLimit: number;
+  #selection: LodResult = { selected: [], proxies: [] };
+  #selectedKeys: ReadonlySet<string> = new Set();
+  #budget = 8_000_000;
+  /** GPU へ載せる(描ける印を付ける)のを待つノード(来た順)と、印を付けたノードの鍵。 */
+  #uploads: Upload[] = [];
+  readonly #uploaded = new Set<string>();
+  /** マスクの後の点数が 0 だったノード(Points を作らず、頼み直さない)。 */
+  readonly #emptyNodes = new Set<string>();
+  #time = 0;
+  /** busy を受けたら、この時刻まで新しい要求を出さない。 */
+  #pausedUntil = 0;
+
+  /** 後ろの引数は試験で差し替える。 */
+  constructor(
+    scene: Scene,
+    loader: NodeLoader,
+    events: CloudViewEvents,
+    options: { readonly selector?: Pick<LodSelector, 'select'>; readonly now?: () => number; readonly inFlightBytes?: number; readonly retainedBytes?: number } = {},
+  ) {
+    this.#selector = options.selector ?? new LodSelector();
+    this.#now = options.now ?? Date.now;
+    this.#inFlight = new LoadBudget(options.inFlightBytes);
+    this.#retainedLimit = options.retainedBytes ?? RETAINED_BUDGET_BYTES;
+    scene.add(this.root);
+    this.#loader = loader;
+    this.#events = events;
+  }
+
+  /** サイトを替える(全部捨てて、データセットの Group を置く)。 */
+  setDatasets(ids: readonly number[]): void {
+    this.reset();
+    for (const id of ids) {
+      const g = new Group();
+      g.matrixAutoUpdate = false;
+      this.root.add(g);
+      this.#groups.set(id, g);
+      this.#generations.set(id, 0);
+    }
+  }
+
+  /** 準備の済んだデータセットを足す。 */
+  addPrepared(dataset: number, prepared: CloudPreparedTree): void {
+    const g = this.#groups.get(dataset);
+    if (g === undefined) return;
+    const matrix = affineMatrix(prepared.matrix);
+    g.matrix.copy(matrix);
+    g.matrixWorldNeedsUpdate = true;
+    this.#trees.set(dataset, { dataset, matrix, rootBox: prepared.rootBox, contentBox: prepared.contentBox ?? prepared.rootBox, nodes: prepared.tree.nodes, source: prepared });
+  }
+
+  get preparedCount(): number {
+    return this.#trees.size;
+  }
+
+  /** 準備の済んだ全データセットのサイト座標の外接箱(消しているものも含む)。無ければ null。 */
+  bounds(): Box3 | null {
+    return unionBoxes([...this.#trees.values()].map((t) => siteBox(t.contentBox, t.matrix)));
+  }
+
+  /** 点の大きさ(共有の uniform を書き換えるだけ。選び直さない)。 */
+  setPointSize(px: number): void {
+    this.#uniforms.uFixedPx.value = px;
+  }
+
+  /** 画素比を合わせる(描くたびに直前に呼ぶ)。 */
+  syncPixelRatio(pixelRatio: number): void {
+    this.#uniforms.uPixelRatio.value = pixelRatio;
+  }
+
+  /** 全ノードの材質で共有する uniform(同じ参照)。 */
+  get sharedUniforms(): SharedCloudUniforms {
+    return this.#uniforms;
+  }
+
+  setBudget(budget: number): void {
+    this.#budget = budget;
+  }
+
+  /** 読み込み途中の予約の合計(試験と状態の確かめ用)。 */
+  get inFlightBytes(): number {
+    return this.#inFlight.used;
+  }
+
+  /** 消すデータセットを替える: 消したデータセットの世代を進め、Group を隠し、読み込みを取り消す。読み込み済みのノードは捨てない。 */
+  setHidden(hidden: ReadonlySet<number>): void {
+    for (const id of this.#groups.keys()) {
+      if (!this.#hidden.has(id) && hidden.has(id)) this.#generations.set(id, (this.#generations.get(id) ?? 0) + 1);
+    }
+    this.#hidden = new Set(hidden);
+    // 消したデータセットの登録待ちは捨てる(機能設計 §4.7)。
+    this.#uploads = this.#uploads.filter((u) => {
+      if (!this.#hidden.has(datasetOf(u.key))) return true;
+      this.#inFlight.release(u.bytes);
+      const n = this.#cache.get(u.key);
+      if (n !== undefined) {
+        this.#cache.delete(u.key);
+        this.#disposePoints(n.value);
+      }
+      return false;
+    });
+    for (const [dataset, g] of this.#groups) g.visible = !this.#hidden.has(dataset);
+    for (const n of this.#cache.values()) if (this.#hidden.has(datasetOf(n.key))) n.value.visible = false;
+    this.#cancelLoads((k) => this.#hidden.has(datasetOf(k)));
+    this.#stats();
+  }
+
+  /** 手動の再試行: 失敗の記録を空にする(次の選び直しで読み直す)。 */
+  retryFailed(): void {
+    this.#failedNodes.clear();
+    this.#failedKind = null;
+    this.#stats();
+  }
+
+  /** 選び直す。 */
+  update(camera: PerspectiveCamera, height: number): void {
+    const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
+    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget);
+    const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
+    this.#selectedKeys = selectedKeys;
+    const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));
+    this.#time++;
+    this.#cache.touch(selectedKeys, this.#time);
+    this.#cancelLoads((k, l) => !l.decoding && !selectedKeys.has(k) && !proxyKeys.has(k));
+    for (const n of this.#cache.values()) n.value.visible = selectedKeys.has(n.key) && this.#uploaded.has(n.key);
+    this.#evict(this.#retainedLimit - this.#treeBytes());
+    this.#pump();
+    this.#stats();
+  }
+
+  #treeBytes(): number {
+    let sum = 0;
+    for (const t of this.#trees.values()) sum += retainedTreeBytes(t.source.tree.size);
+    return sum;
+  }
+
+  #evict(byteLimit: number): void {
+    for (const removed of this.#cache.evict(this.#budget, this.#selectedKeys, byteLimit)) this.#disposeNode(removed.key, removed.value);
+  }
+
+  /**
+   * 描くたびに直前に呼ぶ: 載せる列の先頭から MAX_NODE_UPLOADS ノードに描ける印を付け、今選んでいるものを見せる。予約はここで返す。
+   * 世代が違うノードは見せずに捨てる。列が残れば次の描画を求める。取り出した数を返す。
+   */
+  flushUploads(): number {
+    if (this.#uploads.length === 0) return 0;
+    const batch = this.#uploads.splice(0, MAX_NODE_UPLOADS);
+    for (const u of batch) {
+      this.#inFlight.release(u.bytes);
+      const n = this.#cache.get(u.key);
+      if (n === undefined) continue;
+      if (u.generation !== this.#generations.get(datasetOf(u.key))) {
+        this.#cache.delete(u.key);
+        this.#disposePoints(n.value);
+        continue;
+      }
+      this.#uploaded.add(u.key);
+      n.value.visible = this.#selectedKeys.has(u.key) && !this.#hidden.has(datasetOf(u.key));
+    }
+    this.#pump();
+    this.#stats();
+    if (this.#uploads.length > 0) this.#events.changed();
+    return batch.length;
+  }
+
+  get pendingUploads(): number {
+    return this.#uploads.length;
+  }
+
+  #blocked(k: string): boolean {
+    const at = this.#failedNodes.get(k);
+    return at !== undefined && this.#now() - at < NODE_RETRY_AFTER_MS;
+  }
+
+  #requestsInUse(): number {
+    let sum = 0;
+    for (const l of this.#loading.values()) sum += l.requests;
+    return sum;
+  }
+
+  /** 読み込みを出す。proxy を先に(木が広がらないと選べないため)、続いて選択の順に。本数か予算が尽きたらそこで止め、返るのを待つ。 */
+  #pump(): void {
+    if (this.#now() < this.#pausedUntil) return;
+    let inUse = this.#requestsInUse();
+    for (const p of this.#selection.proxies) {
+      const k = key(p.dataset, p.name);
+      if (this.#loading.has(k) || this.#blocked(k) || this.#hidden.has(p.dataset)) continue;
+      const tree = this.#trees.get(p.dataset);
+      if (tree === undefined) continue;
+      const plan = tree.source.tree.planProxy(p.name);
+      if (plan.kind === 'invalid') {
+        this.#fail(k, 'invalid');
+        continue;
+      }
+      const requests = plan.visibility === null ? 1 : 2;
+      if (inUse + requests > MAX_NODE_LOADS) return;
+      const bytes = chunkLoadBytes(plan.cloud.size) + (plan.visibility === null ? 0 : chunkLoadBytes(plan.visibility.size));
+      if (!this.#inFlight.reserve(bytes)) return;
+      inUse += requests;
+      this.#startProxy(k, p.dataset, p.name, plan, requests, bytes);
+    }
+    for (const s of this.#selection.selected) {
+      const k = key(s.dataset, s.name);
+      // 点数 0 のノード(全不可視)は読まない。消したデータセットは取り消した読み込みの後始末からも頼まない。
+      if (s.points === 0 || this.#emptyNodes.has(k) || this.#cache.has(k) || this.#loading.has(k) || this.#blocked(k) || this.#hidden.has(s.dataset)) continue;
+      const tree = this.#trees.get(s.dataset);
+      if (tree === undefined) continue;
+      const plan = tree.source.tree.planNode(s.name);
+      if (plan.kind === 'skip') continue;
+      if (plan.kind === 'invalid') {
+        this.#fail(k, 'invalid');
+        continue;
+      }
+      const requests = plan.mask === null ? 1 : 2;
+      if (inUse + requests > MAX_NODE_LOADS) return;
+      const expected = plan.points * tree.source.pointBytes;
+      const bytes = nodeLoadBytes(plan.cloud.size, expected, plan.points) + (plan.mask === null ? 0 : nodeLoadBytes(plan.mask.size, plan.points, 0));
+      // 保持の予算: 選択していないノードを古い順に捨て、それでも超えるなら新しい読み込みを止めて描いている分を保つ(§4.1)。
+      const estimate = retainedNodeBytes(plan.points);
+      const limit = this.#retainedLimit - this.#treeBytes() - estimate;
+      this.#evict(limit);
+      if (this.#cache.totalBytes > limit) return;
+      if (!this.#inFlight.reserve(bytes)) return;
+      inUse += requests;
+      this.#startNode(k, s, plan, requests, bytes);
+    }
+  }
+
+  #begin(k: string, dataset: number, requests: number, bytes: number): Load {
+    const load: Load = { controller: new AbortController(), requests, bytes, generation: this.#generations.get(dataset) ?? 0, decoding: false };
+    this.#loading.set(k, load);
+    return load;
+  }
+
+  /** 読み込みの後始末。keepBytes なら予約を返さない(載せる列が持つ)。 */
+  #finish(k: string, load: Load, keepBytes: boolean): void {
+    if (this.#loading.get(k) === load) this.#loading.delete(k);
+    if (!keepBytes) this.#inFlight.release(load.bytes);
+    this.#pump();
+    this.#stats();
+    this.#events.changed();
+  }
+
+  /** 結果がまだ有効か(取り消されておらず世代が同じ)。 */
+  #current(k: string, dataset: number, load: Load): boolean {
+    return this.#loading.get(k) === load && load.generation === this.#generations.get(dataset);
+  }
+
+  #startProxy(k: string, dataset: number, name: string, plan: Extract<ProxyPlan, { kind: 'read' }>, requests: number, bytes: number): void {
+    const load = this.#begin(k, dataset, requests, bytes);
+    this.#loader.loadProxy(dataset, name, plan, load.controller.signal).then(
+      (result) => {
+        if (this.#current(k, dataset, load)) {
+          if (result.ok) {
+            this.#trees.get(dataset)?.source.tree.insert(result.value.cloud, result.value.visibility);
+            this.#succeeded(k);
+          } else if (result.error.kind !== 'aborted') {
+            this.#fail(k, result.error.kind);
+          }
+        }
+        this.#finish(k, load, false);
+      },
+      () => {
+        if (this.#current(k, dataset, load)) this.#fail(k, 'invalid');
+        this.#finish(k, load, false);
+      },
+    );
+  }
+
+  #startNode(k: string, s: LodSelection, plan: Extract<NodePlan, { kind: 'read' }>, requests: number, bytes: number): void {
+    const load = this.#begin(k, s.dataset, requests, bytes);
+    const onDecoding = (): void => {
+      load.decoding = true;
+    };
+    this.#loader.loadNode(s.dataset, s.name, plan, load.controller.signal, onDecoding).then(
+      (result) => {
+        let added = false;
+        if (this.#current(k, s.dataset, load)) {
+          if (result.ok) added = this.#addNode(k, s, result.value, load);
+          else if (result.error.kind !== 'aborted') this.#fail(k, result.error.kind);
+        }
+        this.#finish(k, load, added);
+      },
+      () => {
+        if (this.#current(k, s.dataset, load)) this.#fail(k, 'invalid');
+        this.#finish(k, load, false);
+      },
+    );
+  }
+
+  #addNode(k: string, s: LodSelection, data: DecodedNode, load: Load): boolean {
+    const tree = this.#trees.get(s.dataset);
+    const group = this.#groups.get(s.dataset);
+    if (tree === undefined || group === undefined) return false;
+    if (data.points === 0) {
+      this.#emptyNodes.add(k);
+      this.#succeeded(k);
+      return false;
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
+    geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
+    const points = new Points(geometry, createCloudMaterial(this.#uniforms));
+    const box = nodeBox(tree.rootBox, s.name);
+    points.position.set(box.min[0], box.min[1], box.min[2]);
+    points.frustumCulled = false;
+    points.name = k;
+    points.visible = false;
+    group.add(points);
+    this.#cache.add(k, data.points, points, this.#time);
+    this.#uploads.push({ key: k, generation: load.generation, bytes: load.bytes });
+    this.#succeeded(k);
+    return true;
+  }
+
+  #succeeded(k: string): void {
+    this.#failedNodes.delete(k);
+    if (this.#failedNodes.size === 0) this.#failedKind = null;
+  }
+
+  #fail(k: string, kind: ErrorKind): void {
+    // 混雑は画面に出さず、少し待って選び直しで出し直す(§3.3)。
+    if (kind === 'busy') {
+      this.#pausedUntil = this.#now() + BUSY_PAUSE_MS;
+      return;
+    }
+    this.#failedNodes.set(k, this.#now());
+    this.#failedKind = kind;
+  }
+
+  #cancelLoads(predicate: (k: string, load: Load) => boolean): void {
+    for (const [k, l] of [...this.#loading.entries()]) {
+      if (!predicate(k, l)) continue;
+      this.#loading.delete(k);
+      l.controller.abort();
+    }
+  }
+
+  #stats(): void {
+    let drawn = 0;
+    for (const n of this.#cache.values()) if (n.value.visible) drawn += n.points;
+    this.#events.stats({ drawn, loading: this.#loading.size, failed: this.#failedNodes.size, failedKind: this.#failedKind });
+  }
+
+  #disposeNode(k: string, points: Points): void {
+    this.#uploaded.delete(k);
+    const i = this.#uploads.findIndex((u) => u.key === k);
+    if (i >= 0) this.#inFlight.release(this.#uploads.splice(i, 1)[0]!.bytes);
+    this.#disposePoints(points);
+  }
+
+  #disposePoints(points: Points): void {
+    points.removeFromParent();
+    points.geometry.dispose();
+    (points.material as ShaderMaterial).dispose();
+  }
+
+  reset(): void {
+    this.#cancelLoads(() => true);
+    for (const n of this.#cache.clear()) this.#disposePoints(n.value);
+    for (const u of this.#uploads) this.#inFlight.release(u.bytes);
+    this.#uploads = [];
+    this.#uploaded.clear();
+    this.#emptyNodes.clear();
+    for (const g of this.#groups.values()) g.removeFromParent();
+    this.#groups.clear();
+    this.#generations.clear();
+    this.#trees.clear();
+    this.#failedNodes.clear();
+    this.#failedKind = null;
+    this.#hidden = new Set();
+    this.#selection = { selected: [], proxies: [] };
+    this.#selectedKeys = new Set();
+    this.#stats();
+  }
+}

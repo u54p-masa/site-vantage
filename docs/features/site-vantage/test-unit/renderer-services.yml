@@ -1,0 +1,380 @@
+# test-unit.yml の分割パーツ(レンダラのサービスとパネルの判定)。帯は UT-280〜UT-329 / UT-W80〜UT-W89。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: サービスは TestBed を使わず直接作り、window.siteVantage は偽物にする。signal の値を直接読む。
+cases:
+  - id: UT-280
+    type: blackbox
+    title: "bridge は結果型のまま返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bridge.service.ts"
+    design_ref: "detailed-design.md §1.4、detailed-design.md §3.3"
+    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
+    implemented: true
+    input: "偽の口が ok: true と ok: false を返す"
+    expected: "そのままの値で resolve し、ok: false でも reject しない"
+
+  - id: UT-281
+    type: blackbox
+    title: "AbortSignal を cloud:cancel へつなぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bridge.service.ts"
+    design_ref: "detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
+    implemented: true
+    input: "a. 走っている間に abort b. 呼ぶ前に abort 済み c. 完了の後に abort"
+    expected: "a は同じ requestId の列で cloud:cancel を呼ぶ。b は cloud:read-node を呼ばず aborted。c は cloud:cancel を呼ばない"
+
+  - id: UT-282
+    type: blackbox
+    title: "言語は既定が OS の言語で、再起動なしで切り替わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/i18n.service.ts"
+    design_ref: "detailed-design.md §2.1、requirements.md §3.5"
+    spec_file: site-vantage/test/renderer/services/i18n.service.test.ts
+    implemented: true
+    input: "language が null で osLanguage が ja・en と、language が en で osLanguage が ja。その後 ja へ切り替える"
+    expected: "順に ja・en・en。切り替えで翻訳の値が変わり、settings:update が出る"
+
+  - id: UT-283
+    type: blackbox
+    title: "ja と en の辞書のキーが一致し、エラー種別と auth の reason がすべて訳せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/i18n/ja.json と en.json"
+    design_ref: "detailed-design.md §1.4、detailed-design.md §3.3、detailed-design.md §3.2"
+    spec_file: site-vantage/test/renderer/services/i18n.service.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer/i18n') の 2 つの辞書と src/shared/result.ts の種別を読む"
+    expected: "1. 両辞書のキーの集合が同じで値が空でない。2. 全種別と reason の 5 種の文言が両方にある"
+
+  - id: UT-284
+    type: blackbox
+    title: "テーマは既定が OS の設定で、切り替えて初めて値を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/theme.service.ts"
+    design_ref: "detailed-design.md §2.1、requirements.md §3.5"
+    spec_file: site-vantage/test/renderer/services/theme.service.test.ts
+    implemented: true
+    input: "theme が null で OS が a. ダーク b. ライト、c. 保存の dark で OS がライト。その後に切り替える"
+    expected: "1. :root.dark の有無が a. あり b. なし c. あり。2. 切り替えまで settings:update を出さない。3. 切り替えで class と 3D の背景の通知が変わる"
+
+  - id: UT-285
+    type: blackbox
+    title: "設定は変えた時点で settings:update を呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/settings.service.ts"
+    design_ref: "detailed-design.md §1.4、functional-design.md §2.6"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: true
+    input: "pointBudget と pointSize を順に変える。別に settings:update の戻りを invalidArgument にする"
+    expected: "変えるたびに変更した項目だけで呼ぶ。拒まれたら signal が前の値のまま"
+
+  - id: UT-286
+    type: blackbox
+    title: "メインが返した反映後の設定を signal の写しにする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/settings.service.ts"
+    design_ref: "functional-design.md §1.3、functional-design.md §2.9.1"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: true
+    input: "settings:update の戻りが渡した値と違う項目を持つ"
+    expected: "signal の値が戻りの値になる"
+
+  - id: UT-287
+    type: blackbox
+    title: "ログイン状態は auth:changed だけで変わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/instance.service.ts"
+    design_ref: "detailed-design.md §4.2、detailed-design.md §3.2"
+    spec_file: site-vantage/test/renderer/services/instance.service.test.ts
+    implemented: true
+    input: "auth:start の呼び出しが成功した直後と、auth:changed の awaitingApproval(remainingSeconds・confirmFailing)・exchanging・restoring・loggedIn(refresh: stalled)・loggedOut(reason 付き)を送る。sites:list の forbidden も受ける"
+    expected: "auth:changed の後にだけ状態が変わり、reason・username・remainingSeconds・confirmFailing・refresh が signal に入る。forbidden の戻りだけでは状態を変えない"
+
+  - id: UT-288
+    type: blackbox
+    title: "インスタンスの切り替えと削除で表示を閉じ、選択を保存しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/instance.service.ts"
+    design_ref: "detailed-design.md §2.3、requirements.md §3.1"
+    spec_file: site-vantage/test/renderer/services/instance.service.test.ts
+    implemented: true
+    input: "A を選んでサイトを開いた状態で a. B を選ぶ b. A を削除する c. 選択中でない B を削除する"
+    expected: "a は instances:select が B で呼ばれ、CloudView.reset の後に戻りの AuthView で続く。b は選択が null。c は A の選択が残る。どれも settings:update に選択が載らない"
+
+  - id: UT-289
+    type: blackbox
+    title: "選択中のインスタンスの loggedOut で表示を閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/instance.service.ts と site.service.ts"
+    design_ref: "detailed-design.md §2.3、requirements.md §3.2"
+    spec_file: site-vantage/test/renderer/services/instance.service.test.ts
+    implemented: true
+    input: "a. 選択中の b. 選択中でない インスタンスの auth:changed で loggedOut(refreshRejected)を送る"
+    expected: "a はサイトの選択が消えて CloudView.reset が呼ばれる。b は表示が変わらない"
+
+  - id: UT-290
+    type: blackbox
+    title: "サイトの切り替えは古いセッションの応答を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts"
+    design_ref: "detailed-design.md §4.2、detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "サイト A の site:open と dataset:open の応答を止めてサイト B を開き、その後で A の応答を返す"
+    expected: "1. CloudView.reset の後に B で始まる。2. 一覧と CloudView に A の結果が入らない"
+
+  - id: UT-291
+    type: blackbox
+    title: "サイトを開くと表示できる全データセットを 4 本ずつ準備する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts"
+    design_ref: "detailed-design.md §4.1、requirements.md §3.3"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "streamable が 6 件・そうでないものが 1 件で、dataset:open の応答を止める"
+    expected: "同時の dataset:open が 4 本ちょうどで、1 本の完了で次が出る。streamable でないものを開かない。全 streamable が表示になる"
+
+  - id: UT-292
+    type: blackbox
+    title: "表示できないデータセットは切り替えの対象にならない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts"
+    design_ref: "detailed-design.md §3.2、requirements.md §3.3"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "streamable が偽のデータセットの表示を切り替える"
+    expected: "状態が変わらず、準備も要求も出ない"
+
+  - id: UT-293
+    type: blackbox
+    title: "消しているデータセットも準備はする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/site.service.ts"
+    design_ref: "detailed-design.md §5.4"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "準備の待ちの列にあるデータセットを消し、列を進める"
+    expected: "dataset:open と階層の根の読み込みが出て、ノードの読み込みは出ない"
+
+  - id: UT-294
+    type: blackbox
+    title: "データセットの準備の失敗は一覧に示し、手動の再試行でやり直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts"
+    design_ref: "detailed-design.md §5.7、requirements.md §3.6"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "a. 1 件が dataset:open の server で失敗し、他は成功する b. 階層の根の読み込みが失敗 c. 1 件が unsupported。a・b は再試行を呼んで成功させる"
+    expected: "1. 失敗の行に kind が入り、他は表示される。2. a・b の再試行は dataset:open から出て失敗の表示が消える。3. c は行に非対応を示し再試行を出さない"
+
+  - id: UT-295
+    type: blackbox
+    title: "一覧の失敗で前の選択と表示を消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts"
+    design_ref: "detailed-design.md §5.7、requirements.md §3.6"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "読めていたサイトの一覧の再読み込みを network で失敗させ、再試行で成功させる"
+    expected: "前の一覧と選択が残り、失敗の kind が signal に入る。再試行の成功で消える"
+
+  - id: UT-296
+    type: blackbox
+    title: "サイトの一覧は名前の昇順で、絞り込みは名前の一部で大文字と小文字を区別しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の filterSites"
+    design_ref: "functional-design.md §2.4.3、requirements.md §3.3"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "Plant-A・Office・plant-b の順で届いた一覧を plant・PLANT-B・空文字・zzz で絞る。一覧の状態を 読み込み中・0 件・絞り込みで 0 件 にする"
+    expected: "一覧が名前の昇順。順に 2 件・1 件・3 件・0 件。3 つの状態を別の値で見分けられる"
+
+  - id: UT-297
+    type: blackbox
+    title: "NodeLoader は bridge と復号をつなぎ、失敗を kind で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の NodeLoader"
+    design_ref: "detailed-design.md §4.2、detailed-design.md §2.4"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "a. cloud:read-node の成功 b. ok: false(server) c. attributes が position・intensity(size 2)・rgb で点数 100 の要求"
+    expected: "a は attributes・scale・offset・origin・colorDivisor を添えて復号へ渡して結果を返す。b は復号へ渡さず kind を伝える。c は expectedBytes が 2,600"
+
+  - id: UT-298
+    type: blackbox
+    title: "worker の数は min(4, max(1, hardwareConcurrency − 2))"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/node-decoder.service.ts"
+    design_ref: "detailed-design.md §4.1"
+    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    implemented: true
+    input: "hardwareConcurrency が 1・3・4・6・7・16"
+    expected: "順に 1・1・2・4・4・4"
+
+  - id: UT-299
+    type: blackbox
+    title: "復号の入力は ArrayBuffer を transfer し、結果を要求に対応づける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/node-decoder.service.ts"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §4.1"
+    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    implemented: true
+    input: "偽の Worker で 2 本を投入し、逆の順で応答する"
+    expected: "transfer に点群とマスクの buffer がある。それぞれの Promise が自分の結果で解決する。階層の塊の解析も同じ列で worker へ渡る"
+
+  - id: UT-300
+    type: blackbox
+    title: "取り消した復号は worker へ渡らず、worker の失敗で列が止まらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/node-decoder.service.ts"
+    design_ref: "detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    implemented: true
+    input: "worker を全部埋めて列に 2 本を積み、1 本を取り消してから worker を空ける。さらに worker が error を出す"
+    expected: "取り消した要求は postMessage されず aborted。残りが流れる。error の要求は失敗で返り、次の要求が処理される"
+
+  - id: UT-301
+    type: blackbox
+    title: "知らせは対象と kind で 1 件へまとめ、成功で消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/notice.service.ts"
+    design_ref: "detailed-design.md §5.7、requirements.md §3.6"
+    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    implemented: true
+    input: "同じ (対象, kind) を 3 回、同じ対象の別の kind を 1 回、別の対象を 1 回通知する。最初の対象の成功を通知する"
+    expected: "件数が 3。成功でその対象の 2 件が消えて 1 件になる"
+
+  - id: UT-302
+    type: blackbox
+    title: "ノードの失敗は点群の 1 件にまとめ、件数だけを更新する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/notice.service.ts"
+    design_ref: "detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    implemented: true
+    input: "ノードの失敗を server と network で計 5 回通知し、失敗の件数を 0 にする"
+    expected: "知らせが kind ごとに 1 件で件数の合計が 5。0 件で消える"
+
+  - id: UT-303
+    type: blackbox
+    title: "aborted と busy は知らせず、知らせの値に秘密を持てない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/notice.service.ts"
+    design_ref: "detailed-design.md §3.3、requirements.md §3.6"
+    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    implemented: true
+    input: "aborted と busy を通知する。別の失敗の通知で kind と status を渡す"
+    expected: "aborted と busy は増えない。知らせの値が対象・kind・件数だけを持ち、URL を持つキーが無い"
+
+  - id: UT-304
+    type: blackbox
+    title: "パネルの幅は左 220〜480・右 280〜560 px で、中央 320 px を割るときは表示の幅だけを詰める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/splitter.ts"
+    design_ref: "functional-design.md §2.7、detailed-design.md §2.1"
+    spec_file: site-vantage/test/renderer/app/splitter.test.ts
+    implemented: true
+    input: "ドラッグの幅を左 219・220・480・481、右 279・280・560・561 にする。別に、ウィンドウの幅 960 px で左 480・右 560 を保存している状態の表示の幅を求める"
+    expected: "下限か上限に丸まり、丸めた値を離した時点で保存する。ウィンドウが狭いときは中央が 320 px 以上で、保存した幅は 480・560 のまま"
+
+  - id: UT-305
+    type: blackbox
+    title: "styles.scss は lib の tokens と base を @use で共有する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/styles.scss の原文"
+    design_ref: "detailed-design.md §1.4、requirements.md §6.2"
+    spec_file: site-vantage/test/renderer/app/styles.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer/styles.scss') を読む"
+    expected: "ng-apps/projects/lib/styles の tokens と base を指す @use が相対パスにあり、--surface などのトークンの値の定義が無い"
+
+  - id: UT-306
+    type: blackbox
+    title: "レンダラのコードに IVION への通信とトークンの語が無い"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer の原文"
+    design_ref: "detailed-design.md §3.2、requirements.md §4.2"
+    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の全 .ts を読む"
+    expected: "X-Authorization・refresh_token・access_token・signed/url・/api/ の出現が無い"
+
+  - id: UT-W80
+    type: whitebox
+    title: "NodeLoader の取り消しが復号の待ちへ届く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/site.service.ts の NodeLoader"
+    design_ref: "detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "a. cloud:read-node の途中 b. 復号の待ち で abort する"
+    expected: "どちらも aborted で CloudView へ失敗として返さない"
+
+  - id: UT-W81
+    type: whitebox
+    title: "hardwareConcurrency が無いときの既定"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/node-decoder.service.ts"
+    design_ref: "detailed-design.md §4.1"
+    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    implemented: true
+    input: "hardwareConcurrency が undefined"
+    expected: "worker が 1 個以上で 4 個以下"

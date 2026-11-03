@@ -1,0 +1,412 @@
+# test-functional.yml の分割パーツ(インスタンス、ログイン、トークンの更新と復元。FT-17〜FT-41)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。
+
+cases:
+  - id: FT-17
+    title: URL を正規化して追加し、接続を試さず、再起動後も残る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.1, §2.8, §3.3"
+    precondition: "接続先: 偽(要求が無いことの確認)。手順 L。"
+    steps:
+      - "手順 A で https://KKE.Example.com/iv/ を表示名なしで足す。"
+      - "手順 A で F1 を表示名 inst1 で足す。"
+      - "instance-row と settings.json の instances を読む。要求の記録を読む。閉じて手順 L。instance-row を読む。"
+    expected:
+      - "1 件目の url が https://kke.example.com/iv で、パスが残り末尾の / が無く、表示名が kke.example.com。"
+      - "2 件目の表示名が inst1。"
+      - "追加では要求の記録が増えない。"
+      - "再起動の後も 2 行があり、未選択。"
+    cleanup: "§2.6"
+
+  - id: FT-18
+    title: 形の誤り・https でない・重複の URL は理由を出して追加せず、ダイアログを閉じない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.1, §2.8"
+    precondition: "接続先: なし。LOOPBACK の環境変数を足さず手順 L。手順 A で https://a.example/iv を足す。"
+    steps:
+      - "instance-add を押し、dialog-url に次を順に入れて毎回 dialog-add し、dialog-error と dialog の有無を読む: not a url / https://u:p@b.example / https://b.example?x=1 / https://b.example#f / http://b.example / https://A.example/iv/ 。"
+      - "instance-row の数と settings.json を読む。"
+    expected:
+      - "全部で追加されず dialog が残り、dialog-error が入力欄の下に出る。"
+      - "形の誤りの 4 件が同じ文、http が別の文、https://A.example/iv/ がそのどちらとも違う文。"
+      - "行の数は 1 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-19
+    title: 追加と削除のダイアログが図の要素を持ち、Escape と枠の外とキャンセルで閉じる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1.3, §2.2, §2.8"
+    precondition: "接続先: なし。手順 L。手順 A で https://a.example/iv を表示名 aaa で足す。"
+    steps:
+      - "instance-add を押す。スクリーンショットを ui/instance-dialogs.png と見比べる。.modal-title・.form-field・.btn の有無を読む。Escape。"
+      - "もう一度開いて枠の外を押す。もう一度開いて dialog-cancel を押す。"
+      - "行のメニューから instance-remove を押す。dialog の文字を読み、図と見比べる。Escape、枠の外、dialog-cancel を同様に試す。"
+    expected:
+      - "追加のダイアログは URL・表示名・キャンセル・追加を持ち、3 つの閉じ方のどれでも閉じて行が増えない。"
+      - "削除の確認は aaa とログインの情報も消える旨を含み、3 つの閉じ方のどれでも閉じて行が残る。"
+      - "3 つのクラスを持つ要素がある。ダイアログの間 instance-row は押せない。"
+    cleanup: "§2.6"
+
+  - id: FT-20
+    title: 選択していないインスタンスを削除すると一覧とファイルから消え、選択は変わらない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.1, §2.8, §3.3"
+    precondition: "接続先: 偽。環境 K で手順 L。F1 に手順 G、F2 に手順 T(persist: true)。F1 を選ぶ。"
+    steps:
+      - "tokens.json の内容を読む。F2 の行のメニューから instance-remove を押し、dialog-remove を押す。"
+      - "instance-row、選択の行、settings.json、tokens.json を読む。閉じて手順 L。instance-row を読む。"
+    expected:
+      - "F2 の行が消え、F1 の選択とサイトの一覧は変わらない。"
+      - "settings.json に F2 の URL が無く、tokens.json に F2 の項目が無い。"
+      - "再起動の後も F2 が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-21
+    title: 選択中のインスタンスの削除はサイトを閉じて未選択へ戻す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.1, §2.9.3, §4.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "F1 の行のメニューから instance-remove、dialog-remove を押す。"
+      - "instance-row、top-title、view-guide、状態行、site-list、dataset-list、site-info、user-menu を読む。"
+      - "2 秒後の要求の記録の数を読む。"
+    expected:
+      - "行が 0 件で、未選択。top-title は SiteVantage だけ。"
+      - "view-guide が出る。site-list・dataset-list・site-info・user-menu が無い。"
+      - "削除の後の要求が増え続けない。"
+    cleanup: "§2.6"
+
+  - id: FT-22
+    title: 承認待ちのインスタンスの削除は待ちをやめる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.1, §2.9.2"
+    precondition: "接続先: 偽。手順 L。手順 A で F1 を足して選び、login-start を押して login-waiting を待つ。"
+    steps:
+      - "F1 の削除を確定する。そのときの validate の要求数を読み、7 秒待ってもう一度読む。"
+    expected:
+      - "行が消え未選択。validate の要求数が増えない。exchange の要求が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-23
+    title: インスタンスの切り替えで表示を閉じ、切り替え先の状態の節を出す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.1, §2.9.3"
+    precondition: "接続先: 偽。手順 L。F1 に手順 G、F2 に手順 T、手順 A で FE を足す。さらに手順 A で https://127.0.0.1:1/none を足す。"
+    steps:
+      - "F1 を選び Alpha 現場を開いて落ち着くのを待つ。F2 を選ぶ。top-title、site-row の選択、状態行、view-guide、N(赤)を読む。"
+      - "F1 を選び Alpha 現場を開く。https://127.0.0.1:1/none を選ぶ。login-section、site-list の有無を読む。"
+      - "もう一度 F1 を選ぶ。site-list と dataset-row を読む。"
+    expected:
+      - "F2 へ替えると点が消え(N(赤)0)、F2 のサイトの一覧が出て、選択中のサイトが無い。"
+      - "未ログインへ替えると login-section が出てサイトとデータセットの節が無い。"
+      - "F1 へ戻すとログインは保たれ login-start を押さずに一覧が出るが、サイトは未選択で dataset-row が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-24
+    title: 通信できない状態でも起動でき、設定の変更と接続先の管理ができる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.1, §2.10"
+    precondition: "接続先: 偽を立てない(ポート 1 は待ち受け無し)。SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1 を足して手順 L。"
+    steps:
+      - "手順 A で http://127.0.0.1:1/iv を足して選ぶ。theme、language、point-size を変える。行を削除する。"
+      - "手順 A でもう一度足して選び、login-start を押す。login-section を読む。"
+    expected:
+      - "起動・追加・選択・設定の変更・削除が全部できる。"
+      - "login-start の後は通信できない旨の赤の知らせが出て未ログインのまま、login-start をまた押せる。"
+    cleanup: "§2.6"
+
+  - id: FT-25
+    title: ブラウザの承認でログインし、サイトの一覧が出る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.1.2, §2.4.2, §3.2, §4.2"
+    precondition: "接続先: 偽。手順 L。手順 A で F1 を足す。exchange を手順 S で hold にする。"
+    steps:
+      - "F1 を選ぶ。login-section を読み、password の input の数を数える。"
+      - "login-start を押す。login-waiting、login-remaining、login-reopen、login-cancel を読み、スクリーンショットを ui/login-states.png と見比べる。takeOpenedUrls を読む。"
+      - "login-reopen を押す。takeOpenedUrls を読む。login-remaining を 4 秒後に読み直す。"
+      - "承認を立てる。login-progress を読む。hold を解く。site-list、user-menu、要求の記録を読む。"
+    expected:
+      - "未ログインの節に login-start があり、password の input が 0 個。"
+      - "開いた URL が 1 件で F1 の後ろに ?mandate=<authorization_token>&supplicant=SiteVantage。reopen は同じ URL で、mandate/request は 1 回だけ。"
+      - "残り時間が減る。validate の間隔は約 3 秒(±1 秒)。"
+      - "承認の後は login-progress だけが出て、hold を解くとサイトの一覧と user01 が出る。"
+      - "mandate/request・validate・exchange に X-Authorization が無く、sites にある。"
+      - "判定 X を満たす。"
+    cleanup: "§2.6"
+
+  - id: FT-26
+    title: 承認待ちを取り消すと確認を止めて未ログインへ戻り、やり直せる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.2, §2.9.2, §4.2"
+    precondition: "接続先: 偽。手順 L。手順 A で F1 を足して選び、login-start を押す。"
+    steps:
+      - "login-cancel を押す。login-section と login-reason を読む。validate の数を 7 秒あけて 2 回読む。"
+      - "login-start を押し、承認を立てる。"
+    expected:
+      - "未ログインへ戻り login-start が出る。validate が増えない。"
+      - "もう一度始めると新しい mandate/request が飛び、承認でログイン済みになる。"
+    cleanup: "§2.6"
+
+  - id: FT-27
+    title: 承認の期限切れで理由を出して未ログインへ戻る(期限の経過・expired・4xx)
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1.2, §2.4.2, §4.2, §6"
+    precondition: "接続先: 偽。手順 L。手順 A で F1 を足す。mandate/request の expiration を 8 秒にする。"
+    steps:
+      - "F1 を選び login-start を押す。何もせず待ち、login-reason を読む。文字を控える。"
+      - "expiration を既定へ戻す。validate に expired: true を返す。login-start を押して待つ。login-reason を読む。"
+      - "validate を 410 に替える。login-start を押して待つ。login-reason を読む。"
+    expected:
+      - "3 通りとも未ログインへ戻り、login-reason が同じ文で出て、login-start を押せる。"
+      - "1 つ目では 8 秒の前に戻らない。"
+    cleanup: "§2.6"
+
+  - id: FT-28
+    title: 承認の拒否を応答で区別できるときは拒否として知らせる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.2, §4.2, §6"
+    precondition: "接続先: 偽。手順 L。手順 A で F1 を足す。validate が denied: true(次の回は rejected: true)を返すようにする。"
+    steps:
+      - "F1 を選び login-start を押して待つ。login-reason を読む。"
+      - "validate を rejected: true に替え、もう一度行う。"
+      - "validate を expired: true に替えてもう一度行い、login-reason を比べる。"
+    expected:
+      - "未ログインへ戻り、denied と rejected で拒否の文が出る。"
+      - "拒否の文が期限切れの文と違う。exchange の要求が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-29
+    title: 開始・交換の失敗と不正な確認の応答はログインの節へ知らせて未ログインへ戻す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.10, §4.2"
+    precondition: "接続先: 偽。手順 L。手順 A で F1 を足して選ぶ。"
+    steps:
+      - "mandate/request を手順 S で 500。login-start を押し、左パネルを読む。takeOpenedUrls を読む。"
+      - "手順 S を外す。exchange を 500 に替える。login-start、承認を立てる。左パネルを読む。"
+      - "exchange の差し替えを外す。validate に exchanged: true を返す。login-start を押して待つ。左パネルを読む。"
+    expected:
+      - "どの場合も未ログインで赤の知らせが出て login-start を押せる。"
+      - "1 つ目は開いた URL が 0 件。"
+      - "3 つ目は exchange の要求が無い。"
+      - "判定 X を満たす。"
+    cleanup: "§2.6"
+
+  - id: FT-30
+    title: 承認の確認が通信で失敗している間はその旨を出して確認を続ける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.2, §2.10, §4.2"
+    precondition: "接続先: 偽。手順 L。手順 A で F1 を足して選び、login-start を押す。"
+    steps:
+      - "validate を 503 にする。login-confirm-failing を待つ。"
+      - "validate を drop に替える。7 秒待つ。login-waiting と validate の数を読む。"
+      - "差し替えを外して承認を立てる。"
+    expected:
+      - "503 でも drop でも login-confirm-failing が出て承認待ちのまま。validate が続く。"
+      - "戻すと login-confirm-failing が消え、承認でログイン済みになる。"
+    cleanup: "§2.6"
+
+  - id: FT-31
+    title: 承認待ちの間も他の操作ができ、別のインスタンスを見ている間の承認で選択を動かさない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.2, §2.9.2"
+    precondition: "接続先: 偽。手順 L。F2 に手順 T、手順 A で F1 を足す。"
+    steps:
+      - "F1 を選び login-start を押す。theme と point-size を操作する。"
+      - "F2 を選ぶ。F2 のサイトの一覧を読む。F1 の承認を立て、6 秒待つ。選択の行、top-title、site-list を読む。"
+      - "F1 を選ぶ。site-list と user-menu を読む。"
+    expected:
+      - "承認待ちの間も theme・point-size・選択の切り替えが効く。"
+      - "承認の後も選択は F2 のままで、F2 の一覧を保つ。exchange が 1 回飛ぶ。"
+      - "F1 を選ぶとログイン操作なしでサイトの一覧が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-32
+    title: 未ログインへ戻った理由の知らせは次のログインの開始か別の選択で消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1.2, §2.4.2"
+    precondition: "接続先: 偽。手順 L。F1 を足して選び、validate に expired: true を返して login-reason を出す。F2 を手順 A で足す。"
+    steps:
+      - "validate を既定へ戻す。login-start を押す。login-waiting の間の login-reason の有無を読む。login-cancel を押す。"
+      - "F1 で再度 expired の知らせを出す。F2 を選び、F1 へ戻す。login-reason の有無を読む。"
+    expected:
+      - "開始すると期限切れの知らせが消える。"
+      - "別の選択で消え、戻っても出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-33
+    title: ログアウトでトークンを消してサイトを閉じ、一覧にはインスタンスを残す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.3, §2.4.2, §2.9.3, §3.4, §6"
+    precondition: "接続先: 偽。環境 K で手順 L。F1 に手順 T(persist: true)。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "user-menu、logout を押す。login-section、instance-row、top-title、view-guide、user-menu、tokens.json を読む。"
+      - "要求の記録を 5 秒あけて 2 回読む。閉じて手順 L。F1 を選ぶ。"
+    expected:
+      - "login-section が出て F1 の行が残り、点と site-info が消え、user-menu が無い。"
+      - "tokens.json に F1 の項目が無い。"
+      - "ログアウトの後に IVION への要求が増えない。"
+      - "再起動の後も未ログインで login-start が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-34
+    title: アクセストークンの期限の前に自動で更新し、利用者の操作なしに続く
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.9.2, §3.4, §4.3"
+    precondition: "接続先: 偽。手順 L。F1 に手順 T(アクセストークンの期限を 70 秒後)。"
+    steps:
+      - "Alpha 現場を開く。何もせず 30 秒待つ。refresh_access_token の要求数を読む。"
+      - "サイトを開き直す。login-section の有無と、以降の要求の X-Authorization のトークンの版を読む。"
+    expected:
+      - "更新が期限の前に 1 回だけ飛ぶ。"
+      - "画面に知らせと login-section が出ず、以降の要求は新しいトークンを使う。"
+    cleanup: "§2.6"
+
+  - id: FT-35
+    title: 401 は更新の後に 1 回だけやり直し、更新は同時に 1 本にまとめる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.10, §4.3"
+    precondition: "接続先: 偽。手順 L。F1 に手順 T(exp なしのトークン)。偽 IVION が古いトークンの要求に 401 を返す。refresh_access_token を手順 S で 1 秒遅らせる。"
+    steps:
+      - "Alpha 現場を押す。データセットと一覧の 401 と更新の順を要求の記録で読む。"
+      - "偽 IVION が新しいトークンにも 401 を返すようにし、F2 に手順 T を行って選ぶ。sites-error と sites の要求数を読む。"
+    expected:
+      - "同じ間の要求が何本でも refresh_access_token は 1 本で、401 の要求が 1 回だけやり直され、サイトが開く。"
+      - "更新の後も 401 なら「権限が無い」の知らせになり、3 回目の要求が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-36
+    title: トークンの更新を拒否されると未ログインへ戻してサイトを閉じる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.9.2, §2.9.3, §2.10, §4.3"
+    precondition: "接続先: 偽。環境 K で手順 L。F1 に手順 T(persist: true、アクセストークンの期限 65 秒)。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "refresh_access_token を 401 に替える。login-reason が出るまで待つ。左パネル、top-title、view-guide、tokens.json を読む。"
+      - "閉じて作業フォルダを替え、400 と 403 について同じことを行う。"
+    expected:
+      - "3 通りとも login-section に更新の拒否の知らせ(ログインし直しが必要な旨)が出て、点が消える。"
+      - "tokens.json に当該の項目が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-37
+    title: 更新の通信の失敗ではログインの状態を保ち、読めた分を残して再試行できる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1.2, §2.9.2, §2.10, §4.3"
+    precondition: "接続先: 偽。手順 L。F1 に手順 T(アクセストークンの期限 65 秒)。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "refresh_access_token を drop に替える。refresh-stalled が出るまで待つ。site-row、N(赤)、user-menu を読む。login-section の有無を読む。"
+      - "503 に替え、refresh-retry を押す。refresh-stalled を読む。"
+      - "差し替えを外して refresh-retry を押す。"
+    expected:
+      - "refresh-stalled がサイトの節に出て、一覧と点が残り、ログアウトされない。"
+      - "503 でも同じ。"
+      - "回復すると refresh-stalled が消え、以降の要求が通る。"
+    cleanup: "§2.6"
+
+  - id: FT-38
+    title: refresh token は残りが半分以下で更新し、拒否されたら今のトークンで使い続ける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.3"
+    precondition: "接続先: 偽。環境 K で手順 L。アクセストークンの期限 65 秒。refresh token は iat が 20 日前で exp が 10 日後。"
+    steps:
+      - "F1 に手順 T(persist: true)。更新を待つ。update_refresh_token の要求数を読み、tokens.json を控える。"
+      - "新しい refresh token の iat を今にしたものが届いた後の次の更新で、update_refresh_token の増加を読む。"
+      - "作業フォルダを替えて同じ前提で、update_refresh_token を 403 にする。アクセストークンの更新を 2 回待つ。"
+    expected:
+      - "1 回目で update_refresh_token が飛び tokens.json の暗号文が変わる。残りが半分を超えた次の更新では飛ばない。"
+      - "403 の後は 2 回目の更新で update_refresh_token が飛ばず、アクセストークンの更新は今の refresh token で成功し、知らせが出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-39
+    title: 保存したトークンで再起動後にログインし直さず入り、平文を残さない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.2, §2.9.2, §3.3, §4.3"
+    precondition: "接続先: 偽。環境 K で手順 L。F1 に手順 G。閉じる。refresh_access_token に 1 秒の遅れを入れる。"
+    steps:
+      - "user-data 全体をバイト列のまま走査して SVSECRET を探す。"
+      - "手順 L。F1 の行を押す。login-progress を読む。site-list を待つ。要求の記録と takeOpenedUrls を読む。"
+    expected:
+      - "走査で SVSECRET が見つからない。tokens.json がある。"
+      - "選択の時点で復元中の表示だけが出て、続けてサイトの一覧が出る。login-start が出ない。"
+      - "起動して選ぶ前は refresh_access_token が飛ばない。mandate/request が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-40
+    title: 復元の拒否と復号の失敗は未ログインへ、通信の失敗は更新待ちで入る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.9.2, §3.3"
+    precondition: "接続先: 偽。環境 K で手順 L。F1 に手順 G。閉じる。tokens.json を控える。"
+    steps:
+      - "refresh_access_token を 401 にする。手順 L で F1 を選ぶ。左パネルと tokens.json を読む。閉じる。"
+      - "tokens.json を控えから戻し、refresh を drop にする。手順 L で F1 を選ぶ。左パネルを読む。閉じる。"
+      - "tokens.json を控えから戻し、refresh を既定へ戻し、暗号文を 1 バイト壊す。手順 L で F1 を選ぶ。左パネルと tokens.json を読む。"
+    expected:
+      - "401 は login-section と拒否の知らせで、項目が消える。"
+      - "drop はサイトの節と refresh-stalled で、ログイン済みの扱い。"
+      - "壊れた値は login-section で、項目が捨てられる。モーダルもクラッシュも無い。"
+    cleanup: "§2.6"
+
+  - id: FT-41
+    title: 暗号化できない環境では保存せず、起動のたびにログインが必要と常に示す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1.2, §2.4.2, §3.3"
+    precondition: "接続先: 偽。環境 K で手順 L。F1 に手順 G(tokens.json に値が残る)。閉じる。"
+    steps:
+      - "SITE_VANTAGE_TEST_NO_ENCRYPTION=1 で手順 L。F1 を選ぶ。login-memory-only を読み、tokens.json を読む。"
+      - "login-start を押して承認し、ログイン済みの間に tokens.json と user-data の走査で SVSECRET を探す。"
+      - "閉じて同じ環境変数で手順 L。F1 を選ぶ。"
+    expected:
+      - "login-memory-only が出る。以前の値がファイルから消える。"
+      - "ログイン済みになっても SVSECRET と refresh token がファイルに無い。"
+      - "再起動の後は未ログインで、login-memory-only が出る。"
+    cleanup: "§2.6"

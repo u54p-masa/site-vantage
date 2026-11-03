@@ -1,0 +1,355 @@
+// サイトの選択・セッションの世代・データセットの表示の状態(詳細設計 §4.2・§5.7)。古いサイトの応答は世代で捨てる。
+// bridge.service.ts と node-decoder.service.ts を NodeLoader でつなぎ、CloudView は Angular も IPC も知らない。
+import { computed, signal } from '@angular/core';
+import type { DatasetOpened, InstanceView, SiteView } from '../../shared/bridge-api.ts';
+import { nodeBox, type Box3 } from '../../shared/node-box.ts';
+import { err, ok, type ErrorKind, type Result, type ResultError } from '../../shared/result.ts';
+import type { CloudStats, NodeLoader } from '../view/cloud-view.ts';
+import { MAX_DATASET_OPENS } from '../view/constants.ts';
+import { pointBytes, type DecodedNode, type NodeDecodeInput } from '../view/node-decode.ts';
+import { NodeTree } from '../view/node-tree.ts';
+import type { HierarchyChunk } from '../view/potree-hierarchy.ts';
+import { affineMatrix, siteBox, unionBoxes } from '../view/site-fit.ts';
+import type { SiteViewController } from '../view/site-view-controller.ts';
+import type { BridgeService } from './bridge.service.ts';
+import type { NoticeService } from './notice.service.ts';
+
+export const NOTICE_SITES = 'sites';
+export const NOTICE_DATASETS = 'datasets';
+export const NOTICE_CLOUD = 'cloud';
+
+export type LoadState = 'idle' | 'loading' | 'ready' | 'error';
+export type DatasetState = 'unavailable' | 'waiting' | 'preparing' | 'ready' | 'failed';
+
+export interface DatasetRow {
+  readonly id: number;
+  readonly label: string;
+  readonly state: DatasetState;
+  readonly visible: boolean;
+  readonly error: ErrorKind | null;
+  /** 表示できない理由(unavailable のとき。辞書の datasets.reason.* を引く。null は理由の決まりが無い)。 */
+  readonly reason: string | null;
+}
+
+/** サービスが使うビューの口。 */
+export type SiteViewPort = Pick<SiteViewController, 'setDatasets' | 'addPrepared' | 'setHidden' | 'retryFailed'>;
+
+export interface SiteServiceDeps {
+  readonly bridge: Pick<BridgeService, 'api' | 'readHierarchy' | 'readNode'>;
+  readonly notices: NoticeService;
+  /** onStart は worker へ渡した時点で呼ぶ。 */
+  decode(input: NodeDecodeInput, signal: AbortSignal, onStart?: () => void): Promise<Result<DecodedNode>>;
+  parseHierarchy(bytes: Uint8Array, rootName: string, visibility: boolean, signal: AbortSignal): Promise<Result<HierarchyChunk>>;
+  /** サイトを閉じたら worker の待ち行列を空にする。 */
+  clearDecoders(): void;
+}
+
+export const NO_STATS: CloudStats = { drawn: 0, loading: 0, failed: 0, failedKind: null };
+
+/** 名前の昇順(機能設計 §2.4.3)。 */
+export function sortSites(sites: readonly SiteView[]): SiteView[] {
+  return [...sites].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** 名前の部分一致(大文字と小文字を区別しない)。 */
+export function filterSites(sites: readonly SiteView[], query: string): readonly SiteView[] {
+  const q = query.trim().toLowerCase();
+  return q === '' ? sites : sites.filter((s) => s.name.toLowerCase().includes(q));
+}
+
+/** 辞書に文言がある表示できない理由。 */
+export const UNAVAILABLE_REASONS: readonly string[] = ['oldVersion', 'notPotree2', 'noReferenceSystem', 'encoding', 'noPosition', 'noRgb', 'metadata'];
+
+/** 行に出す理由(文言の無いものは null で、一般の「表示できません」にする)。 */
+export function unavailableReason(reason: string | undefined): string | null {
+  return reason !== undefined && UNAVAILABLE_REASONS.includes(reason) ? reason : null;
+}
+
+/** metadata が適合しない失敗か(行を「表示できません」にして再試行を出さない)。 */
+export function isIncompatible(error: ResultError): boolean {
+  return error.kind === 'unsupported';
+}
+
+interface OpenDataset {
+  readonly opened: DatasetOpened;
+  readonly tree: NodeTree;
+}
+
+export class SiteService {
+  readonly #deps: SiteServiceDeps;
+  #view: SiteViewPort | null = null;
+  #instance: InstanceView | null = null;
+  /** 開いているサイトの取り回し番号と世代(世代が変わると応答を捨てる)。 */
+  #handle: number | null = null;
+  #generation = 0;
+  #sitesGeneration = 0;
+  #preparing = 0;
+  /** 開いたサイトの親。閉じると準備の読み込みを切る。 */
+  #siteAbort = new AbortController();
+  readonly #prepared = signal<ReadonlyMap<number, OpenDataset>>(new Map());
+
+  readonly sites = signal<readonly SiteView[]>([]);
+  readonly sitesState = signal<LoadState>('idle');
+  readonly filter = signal('');
+  readonly filteredSites = computed(() => filterSites(this.sites(), this.filter()));
+  readonly selectedSite = signal<SiteView | null>(null);
+  readonly datasetsState = signal<LoadState>('idle');
+  readonly datasets = signal<readonly DatasetRow[]>([]);
+  readonly stats = signal<CloudStats>(NO_STATS);
+  readonly shownCount = computed(() => this.datasets().filter((d) => d.visible).length);
+  /** 総点数(準備の済んだデータセットの metadata の点数の和)。 */
+  readonly totalPoints = computed(() => {
+    let sum = 0;
+    for (const p of this.#prepared().values()) sum += p.opened.metadata.points;
+    return sum;
+  });
+  /** サイトの箱(準備の済んだ分の和)。 */
+  readonly bounds = computed<Box3 | null>(() => unionBoxes([...this.#prepared().values()].map((p) => siteBox(p.opened.contentBox, affineMatrix(p.opened.matrix)))));
+
+  /** ビューの読み手。 */
+  readonly nodeLoader: NodeLoader = {
+    loadNode: (dataset, name, plan, signal, onDecoding) => this.#loadNode(dataset, name, plan, signal, onDecoding),
+    loadProxy: (dataset, name, plan, signal) => this.#loadProxy(dataset, name, plan, signal),
+  };
+
+  constructor(deps: SiteServiceDeps) {
+    this.#deps = deps;
+  }
+
+  /** ビューができた: 開いている分を渡し直す。 */
+  attachView(view: SiteViewPort): void {
+    this.#view = view;
+    view.setDatasets(this.datasets().filter((d) => d.state !== 'unavailable').map((d) => d.id));
+    this.#applyHidden();
+    for (const [id, p] of this.#prepared()) this.#addToView(view, id, p);
+  }
+
+  detachView(): void {
+    this.#view = null;
+  }
+
+  setStats(stats: CloudStats): void {
+    this.stats.set(stats);
+    const notices = this.#deps.notices;
+    notices.clear(NOTICE_CLOUD);
+    if (stats.failed > 0) notices.report(NOTICE_CLOUD, stats.failedKind ?? 'invalid', stats.failed);
+  }
+
+  /** 選択中のインスタンスかログイン済みかが変わった: サイトを閉じ、ログイン済みなら一覧を読む。 */
+  selectionChanged(instance: InstanceView | null): void {
+    this.closeSite();
+    this.#instance = instance;
+    this.#sitesGeneration++;
+    this.sites.set([]);
+    this.filter.set('');
+    this.#deps.notices.clear(NOTICE_SITES);
+    this.sitesState.set('idle');
+    if (instance?.auth === 'loggedIn') void this.loadSites();
+  }
+
+  /** サイトの一覧を読む(失敗しても読めている一覧を残す)。 */
+  async loadSites(): Promise<void> {
+    const instance = this.#instance;
+    if (instance === null) return;
+    const generation = ++this.#sitesGeneration;
+    this.sitesState.set('loading');
+    const result = await this.#deps.bridge.api.sitesList();
+    if (generation !== this.#sitesGeneration) return;
+    if (result.ok) {
+      this.sites.set(sortSites(result.value));
+      this.sitesState.set('ready');
+      this.#deps.notices.clear(NOTICE_SITES);
+    } else if (result.error.kind === 'aborted') {
+      this.sitesState.set('idle');
+    } else {
+      this.sitesState.set('error');
+      this.#deps.notices.clear(NOTICE_SITES);
+      this.#deps.notices.report(NOTICE_SITES, result.error.kind);
+    }
+  }
+
+  /** サイトを開く(前のサイトの取得を取り消して点を捨ててから)。site:open がメインの前のサイトも閉じる。 */
+  async openSite(site: SiteView): Promise<void> {
+    if (this.#instance === null) return;
+    const generation = this.#clearSite(false);
+    this.selectedSite.set(site);
+    this.datasetsState.set('loading');
+    const opened = await this.#deps.bridge.api.siteOpen(site.id);
+    if (generation !== this.#generation) return;
+    if (!opened.ok) {
+      this.datasetsState.set(opened.error.kind === 'aborted' ? 'idle' : 'error');
+      this.#deps.notices.clear(NOTICE_DATASETS);
+      if (opened.error.kind !== 'aborted') this.#deps.notices.report(NOTICE_DATASETS, opened.error.kind);
+      return;
+    }
+    this.#deps.notices.clear(NOTICE_DATASETS);
+    this.#handle = opened.value.handle;
+    this.datasetsState.set('ready');
+    this.datasets.set(opened.value.datasets.map((d) => ({ id: d.id, label: d.label, state: d.streamable ? 'waiting' : 'unavailable', visible: d.streamable, error: null, reason: d.streamable ? null : unavailableReason(d.reason) })));
+    this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id));
+    this.#pumpPrepare(generation);
+  }
+
+  /** データセットの一覧の再試行(選択を保って開き直す)。 */
+  async retryDatasets(): Promise<void> {
+    const site = this.selectedSite();
+    if (site !== null) await this.openSite(site);
+  }
+
+  /** 未準備のデータセットを 4 つまで準備する。表示の切り替えによらず全部(サイトの箱に要るため。§5.4)。 */
+  #pumpPrepare(generation: number): void {
+    for (const row of this.datasets()) {
+      if (this.#preparing >= MAX_DATASET_OPENS) return;
+      if (row.state !== 'waiting') continue;
+      this.#preparing++;
+      this.#patchRow(row.id, { state: 'preparing', error: null });
+      void this.#prepare(row.id, generation);
+    }
+  }
+
+  async #prepare(id: number, generation: number): Promise<void> {
+    const result = await this.#openDataset(id, generation);
+    if (generation !== this.#generation) return;
+    this.#preparing--;
+    if (result.ok) {
+      this.#prepared.update((m) => new Map(m).set(id, result.value));
+      this.#patchRow(id, { state: 'ready', error: null });
+      if (this.#view !== null) this.#addToView(this.#view, id, result.value);
+    } else if (result.error.kind === 'aborted') {
+      this.#patchRow(id, { state: 'waiting', error: null });
+    } else if (isIncompatible(result.error)) {
+      // 表示対象から外す。理由を出し、再試行は出さない。
+      this.#patchRow(id, { state: 'unavailable', visible: false, error: null, reason: unavailableReason(result.error.reason) });
+      this.#applyHidden();
+    } else {
+      this.#patchRow(id, { state: 'failed', error: result.error.kind });
+    }
+    this.#pumpPrepare(generation);
+  }
+
+  /** dataset:open と階層の根の読み込み(§5.4)。 */
+  async #openDataset(id: number, generation: number): Promise<Result<OpenDataset>> {
+    const handle = this.#handle as number;
+    const signal = this.#siteAbort.signal;
+    const opened = await this.#deps.bridge.api.datasetOpen(handle, id);
+    if (generation !== this.#generation) return err('aborted');
+    if (!opened.ok) return opened;
+    const { metadata, visibility } = opened.value;
+    const root = (layer: 'cloud' | 'visibility', size: number): Promise<Result<HierarchyChunk>> => this.#readChunk(handle, id, layer, { offset: 0, size }, 'r', signal);
+    const [cloud, vis] = await Promise.all([root('cloud', metadata.firstChunkSize), visibility === null ? null : root('visibility', visibility.firstChunkSize)]);
+    if (generation !== this.#generation) return err('aborted');
+    if (!cloud.ok) return cloud;
+    if (vis !== null && !vis.ok) return vis;
+    return ok({ opened: opened.value, tree: new NodeTree(cloud.value, vis === null ? null : (vis as { ok: true; value: HierarchyChunk }).value) });
+  }
+
+  async #readChunk(handle: number, datasetId: number, layer: 'cloud' | 'visibility', range: { offset: number; size: number }, rootName: string, signal: AbortSignal): Promise<Result<HierarchyChunk>> {
+    const bytes = await this.#deps.bridge.readHierarchy({ handle, datasetId, layer, ...range }, signal);
+    if (!bytes.ok) return bytes;
+    if (signal.aborted || handle !== this.#handle) return err('aborted');
+    return this.#deps.parseHierarchy(bytes.value, rootName, layer === 'visibility', signal);
+  }
+
+  #addToView(view: SiteViewPort, id: number, p: OpenDataset): void {
+    view.addPrepared(id, { rootBox: p.opened.metadata.boundingBox, contentBox: p.opened.contentBox, matrix: p.opened.matrix, tree: p.tree, pointBytes: pointBytes(p.opened.metadata.attributes) });
+  }
+
+  /** データセットの準備の再試行。 */
+  retryDataset(id: number): void {
+    this.#patchRow(id, { state: 'waiting', error: null });
+    this.#pumpPrepare(this.#generation);
+  }
+
+  /** データセットを出す・消す。 */
+  setVisible(id: number, visible: boolean): void {
+    // 表示できないデータセットは切り替えの対象にしない。
+    if (this.datasets().find((d) => d.id === id)?.state === 'unavailable') return;
+    this.#patchRow(id, { visible });
+    this.#applyHidden();
+  }
+
+  /** 読めていないノードの再試行。 */
+  retryNodes(): void {
+    this.#view?.retryFailed();
+  }
+
+  /** サイトを閉じる。 */
+  closeSite(): void {
+    this.#clearSite(true);
+  }
+
+  /** 開いている分を全部捨てて世代を進める。 */
+  #clearSite(tellMain: boolean): number {
+    const open = this.#handle !== null;
+    const generation = ++this.#generation;
+    this.#handle = null;
+    this.#preparing = 0;
+    this.#siteAbort.abort();
+    this.#siteAbort = new AbortController();
+    this.#deps.clearDecoders();
+    if (tellMain && open) void this.#deps.bridge.api.siteClose();
+    this.selectedSite.set(null);
+    this.datasets.set([]);
+    this.datasetsState.set('idle');
+    this.#prepared.set(new Map());
+    this.stats.set(NO_STATS);
+    this.#deps.notices.clear(NOTICE_DATASETS);
+    this.#deps.notices.clear(NOTICE_CLOUD);
+    this.#view?.setDatasets([]);
+    return generation;
+  }
+
+  #applyHidden(): void {
+    this.#view?.setHidden(new Set(this.datasets().filter((d) => !d.visible).map((d) => d.id)));
+  }
+
+  #patchRow(id: number, patch: Partial<DatasetRow>): void {
+    this.datasets.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  }
+
+  async #loadNode(dataset: number, name: string, plan: Parameters<NodeLoader['loadNode']>[2], signal: AbortSignal, onDecoding?: () => void): Promise<Result<DecodedNode>> {
+    const handle = this.#handle;
+    const open = this.#prepared().get(dataset);
+    if (handle === null || open === undefined) return err('aborted');
+    // 点群とマスクの片方が失敗したら、もう片方を切る。
+    const pair = new AbortController();
+    const reading = AbortSignal.any([signal, pair.signal]);
+    const read = async (layer: 'cloud' | 'visibility', range: { offset: number; size: number }, expectedBytes: number): Promise<Result<Uint8Array>> => {
+      const result = await this.#deps.bridge.readNode({ handle, datasetId: dataset, layer, ...range, expectedBytes }, reading);
+      if (!result.ok) pair.abort();
+      return result;
+    };
+    const [cloud, mask] = await Promise.all([read('cloud', plan.cloud, plan.points * pointBytes(open.opened.metadata.attributes)), plan.mask === null ? null : read('visibility', plan.mask, plan.points)]);
+    // 世代の照合: IPC の応答を受けた時点と worker へ渡す前(§5.7)。
+    if (handle !== this.#handle || signal.aborted) return err('aborted');
+    // 切った側の aborted でなく、先に失敗した側の種別を返す。
+    if (!cloud.ok && cloud.error.kind !== 'aborted') return cloud;
+    if (mask !== null && !mask.ok) return mask;
+    if (!cloud.ok) return cloud;
+    const { metadata } = open.opened;
+    return this.#deps.decode(
+      {
+        points: plan.points,
+        bytes: cloud.value,
+        mask: mask === null ? null : (mask as { ok: true; value: Uint8Array }).value,
+        attributes: metadata.attributes,
+        scale: metadata.scale,
+        offset: metadata.offset,
+        origin: nodeBox(metadata.boundingBox, name).min,
+        colorDivisor: metadata.colorDivisor,
+      },
+      signal,
+      onDecoding,
+    );
+  }
+
+  async #loadProxy(dataset: number, name: string, plan: Parameters<NodeLoader['loadProxy']>[2], signal: AbortSignal): Promise<Result<{ readonly cloud: HierarchyChunk; readonly visibility: HierarchyChunk | null }>> {
+    const handle = this.#handle;
+    if (handle === null) return err('aborted');
+    const [cloud, vis] = await Promise.all([this.#readChunk(handle, dataset, 'cloud', plan.cloud, name, signal), plan.visibility === null ? null : this.#readChunk(handle, dataset, 'visibility', plan.visibility, name, signal)]);
+    if (handle !== this.#handle || signal.aborted) return err('aborted');
+    if (!cloud.ok) return cloud;
+    if (vis !== null && !vis.ok) return vis;
+    return ok({ cloud: cloud.value, visibility: vis === null ? null : (vis as { ok: true; value: HierarchyChunk }).value });
+  }
+}

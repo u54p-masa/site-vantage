@@ -1,0 +1,157 @@
+// scripts/package/verify.ts(詳細設計 §1.6)。7za は偽物にし、確かめる木は一時フォルダに合成する。
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { RunLike } from '../../../scripts/package/stage.ts';
+import { SEVEN_Z_SIGNATURE, TEST_HOOK_STRINGS, findEmbedded, listArchive, nativeKind, readPeMachine, verifyArtifact, verifyUnpacked, type VerifyItem } from '../../../scripts/package/verify.ts';
+import { V, pe, put, storedZip } from './fixtures.ts';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const tmp = (): string => {
+  const d = mkdtempSync(join(tmpdir(), 'sv-verify-'));
+  dirs.push(d);
+  return d;
+};
+
+/** 正しい展開済みフォルダと Electron の zip。 */
+function goodTree() {
+  const root = tmp();
+  const unpacked = join(root, 'win-unpacked');
+  const exe = pe(0x8664, randomBytes(64));
+  put(join(unpacked, 'site-vantage.exe'), exe);
+  for (const f of ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/renderer/browser/index.html']) put(join(unpacked, 'resources/app', f), `// ${f}`);
+  put(join(unpacked, 'resources/build-info.json'), JSON.stringify(V));
+  const electronZip = join(root, 'electron.zip');
+  writeFileSync(electronZip, storedZip({ 'electron.exe': exe }));
+  return { unpacked, electronZip, input: { unpacked, electronZip, buildInfo: V } };
+}
+const items = (problems: readonly { readonly item: VerifyItem }[]): Set<VerifyItem> => new Set(problems.map((p) => p.item));
+
+describe('実行形式の見分け', () => {
+  it('readPeMachine は machine を分け、PE でなければ null', () => {
+    expect([0x8664, 0x14c, 0xaa64, 0x1c0].map((m) => readPeMachine(pe(m)))).toEqual(['x64', 'x86', 'arm64', 'other']);
+    expect(readPeMachine(Buffer.from('MZ', 'latin1'))).toBeNull();
+  });
+  it('nativeKind は ELF と Mach-O を見分ける', () => {
+    expect(nativeKind(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))).toBe('elf');
+    expect(nativeKind(Buffer.from([0xcf, 0xfa, 0xed, 0xfe]))).toBe('macho');
+    expect(nativeKind(pe(0x8664))).toBeNull();
+    expect(nativeKind(Buffer.from([0x7f]))).toBeNull();
+  });
+});
+
+describe('findEmbedded', () => {
+  it('書庫の写しの位置を返し、違えば null', () => {
+    const archive = Buffer.concat([SEVEN_Z_SIGNATURE, Buffer.from([1, 2, 3])]);
+    expect(findEmbedded(Buffer.concat([Buffer.from([9, 9]), archive, Buffer.from([8])]), archive)).toBe(2);
+    expect(findEmbedded(Buffer.concat([SEVEN_Z_SIGNATURE, Buffer.from([1, 2, 4])]), archive)).toBeNull();
+    expect(findEmbedded(archive, Buffer.from([1, 2, 3, 4, 5, 6]))).toBeNull();
+  });
+});
+
+describe('listArchive', () => {
+  it('ファイルのパス・大きさ・CRC を読み、フォルダを除く。7za の失敗で止める', async () => {
+    const out = 'Path = x.7z\nType = 7z\n\n----------\nPath = a\\b.txt\nSize = 3\nAttributes = A\nCRC = 0000000A\n\nPath = dir\nSize = 0\nAttributes = D\nCRC =\n\n';
+    const run: RunLike = async (_c, args) => ({ status: 0, stdout: args[0] === 'l' ? out : '' });
+    expect(await listArchive('x.7z', '7za', run, '/')).toEqual([{ path: 'a/b.txt', size: 3, crc: 10 }]);
+    await expect(listArchive('x.7z', '7za', async () => ({ status: 2, stdout: '' }), '/')).rejects.toThrow('7za t');
+  });
+});
+
+describe('verifyUnpacked', () => {
+  it('正しい木で外れ 0', async () => {
+    expect(await verifyUnpacked(goodTree().input)).toEqual([]);
+  });
+
+  it('箇条を 1 つずつ壊すとその箇条だけが外れる', async () => {
+    const cases: [VerifyItem, (t: ReturnType<typeof goodTree>) => void][] = [
+      ['site-vantage.exe', (t) => put(join(t.unpacked, 'site-vantage.exe'), pe(0x8664, randomBytes(64)))],
+      ['app の置き場', (t) => unlinkSync(join(t.unpacked, 'resources/app/dist/main/main.mjs'))],
+      ['依存', (t) => put(join(t.unpacked, 'resources/app/node_modules/a/index.js'), 'a')],
+      ['ELF・Mach-O・リンク', (t) => put(join(t.unpacked, 'resources/app/x.bin'), Buffer.from([0x7f, 0x45, 0x4c, 0x46]))],
+      ['ELF・Mach-O・リンク', (t) => symlinkSync('package.json', join(t.unpacked, 'resources/app/l'))],
+      ['map・d.ts', (t) => put(join(t.unpacked, 'resources/app/dist/main/main.mjs.map'), '{}')],
+      ['試験の口', (t) => put(join(t.unpacked, 'resources/app/dist/main/main.mjs'), `x=${TEST_HOOK_STRINGS[0]}`)],
+      ['出自の記録', (t) => put(join(t.unpacked, 'resources/build-info.json'), JSON.stringify({ ...V, commit: 'x' }))],
+      ['出自の記録', (t) => put(join(t.unpacked, 'resources/build-info.json'), 'x')],
+    ];
+    for (const [item, breakIt] of cases) {
+      const t = goodTree();
+      breakIt(t);
+      expect(items(await verifyUnpacked(t.input)), item).toEqual(new Set([item]));
+    }
+  });
+});
+
+describe('verifyArtifact', () => {
+  /** 正しい exe と書庫。7za は展開済みフォルダと同じ中身を答える。 */
+  function artifact() {
+    const root = tmp();
+    const unpacked = join(root, 'u');
+    const body = Buffer.from('hello');
+    put(join(unpacked, 'a.txt'), body);
+    const archiveBytes = Buffer.concat([SEVEN_Z_SIGNATURE, Buffer.from([1, 2, 3])]);
+    const checkDir = join(root, 'check');
+    put(join(checkDir, 'x.nsis.7z'), archiveBytes);
+    const exe = join(root, 'o.exe');
+    put(exe, Buffer.concat([pe(0x14c), archiveBytes]));
+    const listing = `----------\nPath = a.txt\nSize = ${body.length}\nAttributes = A\nCRC = ${crc32(body).toString(16).toUpperCase()}\n\n`;
+    const run: RunLike = async (_c, args) => ({ status: 0, stdout: args[0] === 'l' ? `head\n${listing}` : '' });
+    return { exe, maxBytes: 1_000_000, checkDir, unpacked, sevenZip: '7za', run };
+  }
+
+  it('正しければ外れ 0', async () => {
+    expect(await verifyArtifact(artifact())).toEqual([]);
+  });
+  it('大きさの超過と exe の不在は外側の exe の外れ', async () => {
+    expect(items(await verifyArtifact({ ...artifact(), maxBytes: 1 }))).toEqual(new Set(['外側の exe']));
+    const a = artifact();
+    unlinkSync(a.exe);
+    expect(items(await verifyArtifact(a))).toEqual(new Set(['外側の exe']));
+  });
+  it('中身の食い違いと 7za の失敗は書庫の外れで、投げない', async () => {
+    const a = artifact();
+    put(join(a.unpacked, 'b.txt'), 'x');
+    expect(items(await verifyArtifact(a))).toEqual(new Set(['書庫']));
+    expect(items(await verifyArtifact({ ...artifact(), run: () => Promise.reject(new Error('x')) }))).toEqual(new Set(['書庫']));
+  });
+});
+
+const hookProblems = async (t: ReturnType<typeof goodTree>) => (await verifyUnpacked(t.input)).filter((p) => p.item === '試験の口');
+
+describe('UT-333 verify は束に試験の口の文字列があれば落とす', () => {
+  it.each([
+    ['b __siteVantageTest', '__siteVantageTest'],
+    ['c SITE_VANTAGE_TEST_HOOKS', 'SITE_VANTAGE_TEST_HOOKS'],
+  ])('%s は失敗し、見つけた文字列を名指しする', async (_label, word) => {
+    const t = goodTree();
+    put(join(t.unpacked, 'resources/app/dist/main/main.mjs'), `const x = "${word}";`);
+    const problems = await hookProblems(t);
+    expect(problems.length).toBe(1);
+    expect(problems[0]!.detail).toContain(word);
+  });
+
+  it('a 文字列が無ければ通る', async () => {
+    expect(await hookProblems(goodTree())).toEqual([]);
+  });
+});
+
+describe('UT-W90 verify の走査で空のフォルダと入れ子を通す', () => {
+  it('a 空のフォルダは通る', async () => {
+    const t = goodTree();
+    mkdirSync(join(t.unpacked, 'resources/app/dist/main/empty'));
+    expect(await verifyUnpacked(t.input)).toEqual([]);
+  });
+
+  it('b 3 段下のファイルの文字列で失敗する', async () => {
+    const t = goodTree();
+    put(join(t.unpacked, 'resources/app/dist/main/a/b/c/x.mjs'), '__siteVantageTest');
+    expect((await hookProblems(t)).length).toBe(1);
+  });
+});

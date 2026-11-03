@@ -1,0 +1,318 @@
+# test-functional.yml の分割パーツ(点群表示、状態行、視点操作、全体表示。FT-52〜FT-70)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。カメラの量の値は単体試験が持ち、ここでは向きと変化だけを見る。
+
+cases:
+  - id: FT-52
+    title: 点群を範囲の取得で読み、元の色で描き、状態行に点数と読み込み中を出す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.5, §2.5.2, §3.2, §4.4, §4.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D1 の octree.bin の最初の 1 本を 3 秒遅らせる。"
+    steps:
+      - "Alpha 現場を押す。その間 view-loading を読む。落ち着くのを待つ。"
+      - "view-loading の有無、view-drawn、N(赤)、N(緑)を読む。"
+      - "要求の記録で cloud/ の下の要求の Range と応答の状態、受信の合計を読む。"
+    expected:
+      - "読み込み中は view-loading にノード数が出て、0 になると項が消える。"
+      - "view-drawn が 18,000 と上限の 8,000,000 を含む(既定)。N(赤)> 0、N(緑)> 0 で赤は 16 ビット、緑は 8 ビットの色が同じ判定で読める。"
+      - "hierarchy.bin・octree.bin の要求の全部に Range があり 206。Range なしの要求が無い。"
+      - "cloud/ の下の全要求に X-Authorization が無く、URL に sig がある。"
+      - "判定 X を満たす。"
+    cleanup: "§2.6"
+
+  - id: FT-53
+    title: 実 IVION のサイト RVCテスト２の点群が描かれる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.5, §2.6, §3.2, §4.4, §4.5"
+    precondition: "接続先: kke。手順 L の後、手順 K。空の canvas のスクリーンショットを採る。"
+    steps:
+      - "RVCテスト２を押す。view-drawn の点数が 0 より大きくなるまで待つ(最大 300 秒)。"
+      - "さらに 60 秒待つ。view-drawn、view-failed、dataset-row、site-info を読む。canvas のスクリーンショットを採る。"
+      - "口 H の blocked を読む。判定 X を見る。"
+    expected:
+      - "表示点数が 0 より大きく、上限 8,000,000 以下。"
+      - "canvas の画素の標準偏差が 5 以上で、空の canvas と D ≥ 2。"
+      - "site-info の名前が RVCテスト２、範囲と総点数が空でない。"
+      - "view-failed が無いか、あれば件数が表示できるノードの一部に留まる(点が描かれ続ける)。"
+      - "blocked の値が 0 で、kke の署名付き URL の先が通る。判定 X を満たす(トークンの文字列で照合)。"
+    cleanup: "§2.6"
+
+  - id: FT-54
+    title: 最初に準備できたデータセットで表示を始め、動かす前は加わった箱へ視点を広げる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.1, §4.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を手順 S で hold にする。"
+    steps:
+      - "Alpha 現場を押す。N(赤)> 0 まで待つ。N(緑)、B(赤)、site-info の範囲を読む。B(赤)が canvas の中に収まるか読む。"
+      - "hold を解く。落ち着くのを待つ。B(赤)、B(緑)、site-info の範囲を読む。"
+    expected:
+      - "hold の間に赤が描かれ、N(緑)が 0、範囲が 16.0 × 16.0 × 16.0。"
+      - "解くと範囲が 56.0 × 16.0 × 16.0 へ広がり、B(赤)と B(緑)が canvas に収まる。B(赤)の幅が小さくなる(視点が当て直された)。"
+    cleanup: "§2.6"
+
+  - id: FT-55
+    title: 視点を動かした後は、データセットの追加でも失敗でも視点を変えない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.1, §2.10, §4.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を hold にする。Alpha 現場を押し N(赤)> 0 まで待つ。"
+    steps:
+      - "左ドラッグで右へ 100px 見回す。落ち着くのを待ち、スクリーンショットの B(赤)を控える。"
+      - "hold を解く。落ち着くのを待つ。B(赤)と範囲を読む。"
+      - "作業フォルダを替えて同じ前提で、hold の代わりに affine_ref_sys を遅らせて 500 にする。視点を動かした後に失敗を待つ。B(赤)を読む。"
+    expected:
+      - "加わった後、範囲は 56.0 へ広がるが、B(赤)の位置と大きさが ±2px で変わらない。"
+      - "失敗でも B(赤)が変わらず、D2 の行に失敗が出て範囲が 16.0 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-56
+    title: データセットをサイトへの変換で重ねる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §4.5.1, §4.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "site-info の範囲、B(赤)、B(緑)を読む。"
+      - "偽 IVION の D2 の変換を、z 軸の 90° の回転と x に +40 m に替え、サイトを開き直す。範囲を読む。"
+      - "D2 の affine_ref_sys を 500 にして開き直す。D2 の行を読む。N(緑)を読む。"
+    expected:
+      - "範囲が 56.0 × 16.0 × 16.0 で、B(赤)と B(緑)の中心が 50px 以上離れる。"
+      - "回転で D2 の箱は x が 24〜40 に写るので、範囲が 40.0 × 16.0 × 16.0(D1 の 0〜16 との和)。"
+      - "変換が取れないと D2 が失敗の行になり N(緑)が 0。単位行列で描かない(範囲が 16.0)。"
+    cleanup: "§2.6"
+
+  - id: FT-57
+    title: 原点から離れた座標でも原点の近くと同じ画になる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.5.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "Near 基準を開いて落ち着くのを待ち、canvas を採る。ホイールで前へ 3 段回して落ち着くのを待ち、canvas を採る。"
+      - "遠方 Far で同じことをする。範囲を読む。"
+    expected:
+      - "範囲が 16.0 × 16.0 × 16.0。"
+      - "2 組の canvas の差がどちらも D ≤ 2 で、B(赤)の位置と大きさが ±2px で一致する。"
+    cleanup: "§2.6"
+
+  - id: FT-58
+    title: proxy のノードは選択に当たってから塊を読み、点数に数えない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §4.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "Proxy 棟を開いて落ち着くのを待つ。hierarchy.bin の要求の Range を順に読む。view-drawn と N(赤)を読む。"
+    expected:
+      - "根の塊の次に r0 の塊の Range の要求が飛ぶ。"
+      - "表示点数が 9,000(proxy の指し先を含み、proxy を重ねて数えない)。"
+      - "r0 の範囲の点が描かれる(B(赤)が根の箱の全体を占める)。"
+    cleanup: "§2.6"
+
+  - id: FT-59
+    title: 全体を収めた視点では細かなノードを読まず、近づくと見えている範囲だけ読み足す
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §4.5, §4.6.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Deep 棟を開いて落ち着くのを待つ。"
+    steps:
+      - "octree.bin の Range をノードの範囲へ対応づけ、段ごとの読んだノード数を数える。view-drawn を読む。"
+      - "canvas の中央へホイールで進み(段 4 が読まれるまで最大 20 段)、落ち着くのを待つ。もう一度数える。view-drawn を読む。"
+    expected:
+      - "全体の視点で段 4 のノードを読まない。段の低いノードから読まれる。"
+      - "近づくと段 4 のノードが読まれる。"
+      - "段 4 の全 4,096 ノードを読まない(視野の外を読まない)。"
+    cleanup: "§2.6"
+
+  - id: FT-60
+    title: IVION で隠した点を描かず、可視性を持たないデータセットは全点を描く
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §4.4, §4.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "Visibility 棟を開いて落ち着くのを待つ。N(マゼンタ)、N(黄)、N(シアン)、view-drawn を読む。"
+      - "要求の記録で D8 の r0 の octree.bin の Range と、r1 の可視性の octree.bin の Range を読む。"
+    expected:
+      - "N(マゼンタ)が 0、N(黄)> 0、N(シアン)> 0。"
+      - "表示点数が 2,500(根の黄 1,000 + r1 の黄 500 + D9 の 1,000)。"
+      - "r0 の点の Range が要求されない。r1 は点とマスクの両方が要求される。"
+    cleanup: "§2.6"
+
+  - id: FT-61
+    title: 可視性の情報を読めなければその部分を描かず失敗にする
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.10, §4.4, §4.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。可視性の octree.bin の r1 の範囲を 500 にする。"
+    steps:
+      - "Visibility 棟を開く。view-failed まで待つ(再試行の後)。N(マゼンタ)、view-drawn、view-failed を読む。"
+      - "手順 S を外して view-retry を押す。落ち着くのを待つ。同じものを読む。"
+      - "作業フォルダを替えて、可視性の metadata を 500(D8 の失敗)、次に encoding が BROTLI でないもの(非対応)で開く。D8 の行を読む。"
+    expected:
+      - "r1 の点を描かない(N(マゼンタ)0、表示点数 2,000)。view-failed が 1 件。"
+      - "回復で 2,500、view-failed が消える。"
+      - "metadata の 500 は行の失敗と再試行、encoding は無効の行で再試行なし。どちらも N(マゼンタ)0 で D9 は描かれる。"
+    cleanup: "§2.6"
+
+  - id: FT-62
+    title: 点の上限が描く点を抑え、下げるとすぐ効く(実データ)
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.6, §4.6.1, §4.6.2"
+    precondition: "接続先: kke。手順 L の後、手順 K。point-budget の選択肢を読む。RVCテスト２を開いて、表示点数が 2,000,000 を超えるまで待つ(最大 300 秒)。"
+    steps:
+      - "point-budget を 200 万点にする。次のフレームから view-drawn を 100 ms ごとに 5 秒読む。"
+      - "point-budget を 400 万点にする。落ち着くのを待つ。view-drawn を読む。settings.json を読む。"
+    expected:
+      - "選択肢が 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億の 8 つで、既定が 800 万。"
+      - "200 万の後、表示点数が 2,000,000 を超えない。"
+      - "400 万へ上げると表示点数が増え、4,000,000 以下。settings.json の値が 4000000。再読み込みの操作を要さない。"
+    cleanup: "§2.6"
+
+  - id: FT-63
+    title: 点の大きさがスライダで 1〜5 px に変わり、すぐ効いて保存される
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.2, §2.6, §3.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Large 敷地を開いて落ち着くのを待つ。"
+    steps:
+      - "point-size の min・max・step・value と point-size-value を読む。N(赤)を読む。"
+      - "point-size を 1、5 に替えて毎回 N(赤)と octree.bin の要求数を読む。settings.json を読む。"
+      - "大きさ 5 のまま、ホイールで 2 段進む前後で、孤立した点の画素の幅を読む。"
+    expected:
+      - "min 1・max 5・step 1・既定 2。表示の値が追随する。"
+      - "N(赤)は 1 < 2 < 5 の順に大きい。要求数が増えない。settings.json が 5。"
+      - "距離が変わっても 1 点の幅が変わらない(±1px)。"
+    cleanup: "§2.6"
+
+  - id: FT-64
+    title: 左ドラッグでその場で見回し、真上・真下を越えない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.5.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "B(青)の中心を控える。左ドラッグで右へ 100px。慣性が止まるのを待ち、B(青)を読む。"
+      - "全体を表示を押す。左ドラッグで下へ 5,000px。慣性が止まるのを待ち canvas A を採る。もう一度下へ 5,000px して canvas B を採る。"
+      - "全体を表示を押す。上へも同じ 2 回を行い canvas C・E を採る。"
+    expected:
+      - "右へドラッグすると画が変わり(D ≥ 2)、B(青)の中心が横へ動く。"
+      - "A と B、C と E がそれぞれ変わらない(D ≤ 0.5)。A か C の少なくとも一方で N(青)> 0。"
+    cleanup: "§2.6"
+
+  - id: FT-65
+    title: Shift + 左ドラッグと右ドラッグで平行に動く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "B(青)を控える。Shift + 左ドラッグで右へ 100px。B(青)を読む。"
+      - "全体を表示を押す。右ドラッグで下へ 100px。B(青)を読む。"
+    expected:
+      - "Shift + 左ドラッグで B(青)の大きさが ±3% で、中心が横へ動く。"
+      - "右ドラッグで B(青)の大きさが ±3% で、中心が縦へ動く。"
+    cleanup: "§2.6"
+
+  - id: FT-66
+    title: ホイールがカーソルの方向へ前後に動き、サイトの外では距離に応じて量を伸ばす
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "canvas の中心で前へ 3 段回す。B(青)の幅を読む。後へ 3 段回す。"
+      - "全体を表示の後、B(青)の左上の外の点へカーソルを置いて前へ 3 段回す。B(青)の中心を読む。"
+      - "Large 敷地を開いて落ち着くのを待ち、B(赤)の幅を控える。中心で前へ 3 段回して読む。"
+    expected:
+      - "前で幅が広がり、後で戻る(±3%)。"
+      - "カーソルを左上の外に置いた前進で、B(青)の中心が右下へ動く。"
+      - "Large 敷地でも 3 段で B(赤)の幅が 5% 以上広がる。"
+    cleanup: "§2.6"
+
+  - id: FT-67
+    title: W/S・A/D・Q/E が視線・右・上の軸で動き、同時押しが足され、Shift で速い
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待つ。canvas を一度押してフォーカスする。"
+    steps:
+      - "全体を表示を押してから、W を 1 秒押して離し B(青)の幅を読む。全体を表示の後、S で同じことを行う。"
+      - "A、D、Q、E について、毎回全体を表示の後に 1 秒押して B(青)の中心を読む。"
+      - "全体を表示の後、D だけと D + E の 1 秒を比べる。D だけと Shift + D の 1 秒を比べる。"
+    expected:
+      - "W で幅が広がり、S で狭まる。"
+      - "D で中心が左へ、A で右へ、E で下へ、Q で上へ動く。"
+      - "D + E は D の動きに下の成分を足した向きへ動く。"
+      - "Shift + D の中心の動きが D だけの 2 倍以上。"
+    cleanup: "§2.6"
+
+  - id: FT-68
+    title: 入力欄・選択欄・スライダのフォーカス中とダイアログの間はキーを受けない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.1, §2.8"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "canvas の画を控える。site-filter にフォーカスして W を 1 秒押す。canvas を比べる。site-filter の文字を空に戻す。"
+      - "point-budget、point-size にフォーカスして A を 1 秒押す。比べる。"
+      - "instance-add で dialog を開き、W を 1 秒押す。比べる。"
+    expected:
+      - "どの場合も canvas の画が変わらない(D ≤ 0.5)。"
+      - "site-filter には W が入力される。"
+    cleanup: "§2.6"
+
+  - id: FT-69
+    title: 全体を表示でその時点のサイトの箱へ視点を当て直し、箱が収まる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.5, §2.5.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "canvas を基準として採る。view-fit の位置が中央パネルの右上にあることを読む。"
+      - "左ドラッグ・ホイール・W で視点を動かす。canvas を読む(基準と D ≥ 2)。"
+      - "view-fit を押す。落ち着くのを待つ。canvas を読む。B(赤)と B(緑)を読む。"
+      - "D2 を消して view-fit を押す。B(赤)を読む。"
+    expected:
+      - "view-fit の後の画が基準と変わらない(D ≤ 0.5)。"
+      - "B(赤)と B(緑)が全部 canvas に収まる。"
+      - "D2 を消しても準備の済んだ箱で当てるので B(赤)の大きさが D2 ありと同じ(±3%)。"
+    cleanup: "§2.6"
+
+  - id: FT-70
+    title: 実データで視点の操作が効き、読み足しで点数が変わる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5.1, §4.6.1"
+    precondition: "接続先: kke。手順 L の後、手順 K。RVCテスト２を開いて表示点数が 0 より大きくなるまで待つ(最大 300 秒)。"
+    steps:
+      - "canvas を基準として採る。ホイールで前へ 5 段回す。60 秒待って canvas と view-drawn を読む。"
+      - "左ドラッグで 200px 見回し、W を 2 秒押す。canvas を読む。"
+      - "view-fit を押し、落ち着くまで待ち、canvas を読む。"
+    expected:
+      - "各操作で画が変わる(D ≥ 2)。view-drawn は上限以下で、0 にならない。"
+      - "view-fit の後、背景の色でない画素の外接矩形が canvas の四辺に接しない。"
+    cleanup: "§2.6"

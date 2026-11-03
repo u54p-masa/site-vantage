@@ -1,0 +1,179 @@
+// SiteSession と Backend の試験の共通(実物の IvionClient を偽の fetch の上で使う。test-unit.yml の meta.framework 2)。
+import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
+import { InstanceStore } from '../../src/main/instance-store.ts';
+import { Backend, registerIpc } from '../../src/main/ipc.ts';
+import { IvionClient } from '../../src/main/ivion-client.ts';
+import { OriginAllowlist } from '../../src/main/network-guard.ts';
+import { ReadGate } from '../../src/main/node-fetcher.ts';
+import { SettingsStore } from '../../src/main/settings-store.ts';
+import { SiteSession } from '../../src/main/site-session.ts';
+import { TokenStore, type SafeStorageLike } from '../../src/main/token-store.ts';
+import { CHANNELS, type AuthChanged, type CloudReadRequest } from '../../src/shared/bridge-api.ts';
+import type { Result } from '../../src/shared/result.ts';
+import { useTmp } from './helpers.ts';
+import { fakeFetch, json, type Call, type Route } from './ivion-fake.ts';
+
+/** 実データ(kke, 2026-11-03)の attributes。 */
+export const REAL_ATTRIBUTES = [
+  { name: 'position', size: 12, numElements: 3, type: 'int32' },
+  { name: 'rgb', size: 6, numElements: 3, type: 'uint16', max: [65280, 65280, 65280] },
+  { name: 'normal_oct16', size: 2, numElements: 2, type: 'uint8' },
+];
+export const REAL_META = {
+  points: 10,
+  encoding: 'BROTLI',
+  attributes: REAL_ATTRIBUTES,
+  scale: [0.001, 0.001, 0.001],
+  offset: [1, 2, 3],
+  spacing: 0.5,
+  boundingBox: { min: [0, 0, 0], max: [10, 64, 20] },
+  hierarchy: { firstChunkSize: 22 },
+};
+export const VISIBILITY_META = { encoding: 'BROTLI', hierarchy: { firstChunkSize: 44 } };
+export const TRANSFORM = { site_transform: { r11: 1, r12: 0, r13: 0, tx: 5, r21: 0, r22: 1, r23: 0, ty: 6, r31: 0, r32: 0, r33: 1, tz: 7 } };
+export const DATASETS = [
+  { id: 1, name: 'n1', title: 'T1', storage_prefix: 'pre/fix', point_cloud_type: 'POTREE2', reference_system_id: 9 },
+  { id: 2, name: 'n2', point_cloud_type: 'POTREE2', reference_system_id: 'ref' },
+  { id: 3, name: 'n3', point_cloud_type: 'E57', reference_system_id: 9 },
+];
+export const SIGNED = 'https://cdn.example/base?sig=1';
+/** 署名付き URL の有効期間(実データは 5 分)。 */
+export const SIGNED_LIFETIME_MS = 5 * 60 * 1000;
+const NOW = 1_000_000;
+const INSTANCE = 'https://x.example/iv';
+
+export const tick = async (n = 5): Promise<void> => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+};
+export const partial = (bytes: Uint8Array, offset: number): Response => new Response(bytes as BodyInit, { status: 206, headers: { 'Content-Range': `bytes ${offset}-${offset + bytes.length - 1}/${offset + bytes.length}` } });
+export const status = (code: number): Response => new Response(null, { status: code });
+export const bearer = (c: Call): string | null => new Headers(c.init.headers).get('X-Authorization');
+export const rangeOf = (c: Call): string | null => new Headers(c.init.headers).get('Range');
+export const prefixOf = (c: Call): string => (JSON.parse(c.init.body as string) as { prefix_in_site: string }).prefix_in_site;
+export const callsTo = (f: { readonly calls: readonly Call[] }, part: string): Call[] => f.calls.filter((c) => c.url.includes(part));
+
+export function deferred<T = void>(): { readonly promise: Promise<T>; readonly resolve: (v: T) => void } {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+/** abort でだけ終わる応答。 */
+export const hang: Route = (c) =>
+  new Promise<Response>((_r, reject) => {
+    if (c.init.signal?.aborted) reject(new Error('aborted'));
+    c.init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+
+export interface Held {
+  readonly call: Call;
+  readonly resolve: (r: Response) => void;
+  readonly reject: (e: unknown) => void;
+}
+
+/** 応答を止めて、試験から 1 本ずつ終わらせる。abort で拒否する。 */
+export function holdRoute(): { readonly route: Route; readonly held: Held[] } {
+  const held: Held[] = [];
+  const route: Route = (call) =>
+    new Promise<Response>((resolve, reject) => {
+      call.init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      held.push({ call, resolve, reject });
+    });
+  return { route, held };
+}
+
+export const isAllowed = (a: Pick<OriginAllowlist, 'handle'>, url: string): boolean => {
+  let cancel = true;
+  a.handle({ url }, (r) => (cancel = r.cancel));
+  return !cancel;
+};
+
+export const readRequest = (over: Partial<CloudReadRequest> = {}): CloudReadRequest => ({ handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1, ...over });
+
+export interface SiteFixtureOptions {
+  /** 真なら本物の待ち(偽のタイマーで回す)。偽なら待ちの長さを記録してすぐ返す。 */
+  readonly realSleep?: boolean;
+  readonly accessToken?: string;
+}
+
+const baseRoutes = (now: () => number): Record<string, Route> => ({
+  '/datasets': () => json(DATASETS),
+  'signed/url': () => json({ url: SIGNED, expires_at_millis: now() + SIGNED_LIFETIME_MS }),
+  affine_ref_sys: () => json(TRANSFORM),
+  'cloud/metadata.json': () => json(REAL_META),
+  // 実データでは無いファイルの署名付き URL は 404。
+  'visibility/metadata.json': () => status(404),
+});
+
+export function siteFixture(routes: Readonly<Record<string, Route>> = {}, options: SiteFixtureOptions = {}) {
+  let now = NOW;
+  const f = fakeFetch({ ...baseRoutes(() => now), ...routes });
+  const client = new IvionClient({ instanceId: 'i', baseUrl: INSTANCE, fetch: f.fetch, tokens: { load: () => undefined, save: () => undefined, remove: () => undefined }, onChanged: () => undefined, onSessionLost: () => undefined, now: () => now });
+  client.completeLogin({ accessToken: options.accessToken ?? 'opaque', refreshToken: 'r' });
+  const allowlist = new OriginAllowlist();
+  allowlist.setInstances([INSTANCE]);
+  const delays: number[] = [];
+  const gate = new ReadGate();
+  const session = new SiteSession({
+    client,
+    allowlist,
+    gate,
+    openGate: new ReadGate(4, Number.POSITIVE_INFINITY),
+    resolveHost: async () => ['8.8.8.8'],
+    siteId: 7,
+    handle: 1,
+    now: () => now,
+    ...(options.realSleep === true ? {} : { sleep: async (ms: number) => void delays.push(ms) }),
+  });
+  return { session, f, allowlist, gate, delays, client, now: () => now, advance: (ms: number) => (now += ms) };
+}
+
+/** 一覧を読んでデータセットを開いた状態。 */
+export async function openedFixture(routes: Readonly<Record<string, Route>> = {}, options: SiteFixtureOptions = {}, datasetId = 1) {
+  const m = siteFixture(routes, options);
+  await m.session.listDatasets();
+  await m.session.openDataset(datasetId);
+  return m;
+}
+
+const storage: SafeStorageLike = { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(t), decryptString: (b) => b.toString() };
+const tmp = useTmp();
+
+const mainFrame = { url: 'app://site-vantage/index.html' };
+const appContents = { mainFrame } as unknown as WebContents;
+const trustedEvent = { sender: appContents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent;
+type IpcRoute = (e: IpcMainInvokeEvent, ...a: unknown[]) => Promise<unknown>;
+
+/** 実物の Backend と registerIpc を、ログイン済みで選択した状態で返す。 */
+export async function backendFixture(routes: Readonly<Record<string, Route>> = {}, urls: readonly string[] = [INSTANCE]) {
+  const dir = tmp();
+  const settings = new SettingsStore(dir);
+  const instances = new InstanceStore(settings);
+  const tokens = new TokenStore(dir, storage);
+  const allowlist = new OriginAllowlist();
+  const events: AuthChanged[] = [];
+  const f = fakeFetch({
+    ...baseRoutes(Date.now),
+    'version.json': () => json({ version: '12.1.6' }),
+    '/api/sites': () => json([{ id: 7, name: 'A' }, { id: 8, name: 'B' }]),
+    ...routes,
+  });
+  const backend = new Backend({ settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e) });
+  const ipc = new Map<string, IpcRoute>();
+  registerIpc({ handle: (ch: string, h: IpcRoute) => void ipc.set(ch, h) } as unknown as Pick<IpcMain, 'handle'>, () => appContents, backend);
+  const call = (channel: string, ...args: unknown[]): Promise<Result<unknown>> => ipc.get(channel)!(trustedEvent, ...args) as Promise<Result<unknown>>;
+  const select = async (url: string): Promise<void> => {
+    const id = backend.instancesList().instances.find((i) => i.url === url)!.id;
+    backend.instancesSelect(id);
+    await backend.sitesList();
+  };
+  for (const url of urls) backend.setTokensForTest(url, { accessToken: 'opaque', refreshToken: 'r' });
+  await select(urls[0]!);
+  /** site:open して handle を返す。 */
+  const openSite = async (siteId = 7): Promise<number> => {
+    const r = await call(CHANNELS.siteOpen, siteId);
+    if (!r.ok) throw new Error(`site:open ${r.error.kind}`);
+    return (r.value as { handle: number }).handle;
+  };
+  return { backend, f, events, allowlist, call, select, openSite };
+}

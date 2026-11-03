@@ -1,0 +1,380 @@
+# test-unit.yml の分割パーツ(階層の解析・ノードの木・可視性の読み分け・予算・世代の照合)。帯は UT-350〜UT-379 / UT-W100〜UT-W109。main-points.yml から UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 階層は試験の中でレコードをバイト単位に組み立てる(種別 1・子のマスク 1・点数 u32・offset u64・size u64、リトルエンディアン)。CloudView は WebGL を持たない three の Scene の上で、偽の NodeLoader か偽の bridge で試す。
+cases:
+  - id: UT-80
+    type: blackbox
+    title: "22 バイトのレコードから名前・点数・範囲を読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    design_ref: "detailed-design.md §5.4、detailed-design.md §1.5"
+    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    implemented: true
+    input: "先頭の名前 r で、r(通常・子 0 と 5)、r0(葉)、r5(葉)の 3 レコード。点数と offset・size をすべて別の値にする"
+    expected: "nodes の名前が r・r0・r5 で、点数・offset・size が入力どおり。proxies が空。結果に Box3 と level が無い"
+
+  - id: UT-81
+    type: blackbox
+    title: "PROXY のレコードは nodes に入れず proxies に分けて返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    design_ref: "detailed-design.md §5.4、functional-design.md §4.5"
+    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    implemented: true
+    input: "r(通常・子 1)と r1(PROXY。点数の欄に値を入れる)の塊"
+    expected: "nodes が r だけ。proxies が r1 で、offset と size がレコードの値で、点数を持たない"
+
+  - id: UT-82
+    type: blackbox
+    title: "先頭の名前から子のマスクの全ビットを読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    design_ref: "detailed-design.md §5.4"
+    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    implemented: true
+    input: "先頭の名前 r3 で、子のマスクが 0xFF の通常のノードと葉 8 個"
+    expected: "名前が r3、r30〜r37 の順"
+
+  - id: UT-83
+    type: blackbox
+    title: "種別は下位 4 bit で読み、可視性の階層では上位 4 bit を可視性にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    design_ref: "detailed-design.md §5.4"
+    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    implemented: true
+    input: "先頭のバイトが 0x01・0x11・0x21 のレコードと 0x12(全可視の PROXY)を、可視性の解釈 a. あり b. なし で読む"
+    expected: "a の visibility が順に 部分可視・全可視・全不可視で、0x12 は proxies に入る。b は visibility を持たない"
+
+  - id: UT-84
+    type: blackbox
+    title: "未知の可視性は既知の値に丸めない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    design_ref: "detailed-design.md §5.4、detailed-design.md §5.5"
+    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    implemented: true
+    input: "先頭のバイトが 0x31 のレコードを可視性の解釈ありで読む"
+    expected: "visibility が 部分可視・全可視・全不可視 のどれでもない値で結果に残る"
+
+  - id: UT-85
+    type: blackbox
+    title: "offset と size が MAX_SAFE_INTEGER を超えるノードは木に残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    design_ref: "detailed-design.md §5.4"
+    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    implemented: true
+    input: "通常のノードの offset が a. 2^53 − 1 b. 2^53、size が c. 2^53 のレコード"
+    expected: "どれも例外にならず結果に残る。a は読める値で、b・c は読むときに失敗にできる(UT-103)"
+
+  - id: UT-86
+    type: blackbox
+    title: "塊の長さが契約に合わなければ invalid"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §5.4"
+    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    implemented: true
+    input: "a. 長さが 21 バイト b. 長さが 22 の倍数でない c. 空 d. 子のマスクの数よりレコードが少ない"
+    expected: "どれも invalid(部分的な結果を木へ入れない)"
+
+  - id: UT-94
+    type: blackbox
+    title: "可視性の無いデータセットはマスクを取らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts と src/renderer/view/node-tree.ts の planNode"
+    design_ref: "detailed-design.md §5.5、requirements.md §3.4"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "visibility が null の木のノードで planNode を呼ぶ"
+    expected: "read で mask が null"
+
+  - id: UT-95
+    type: blackbox
+    title: "全可視はマスクを取らず、全不可視は通信しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/node-tree.ts の planNode"
+    design_ref: "detailed-design.md §5.5、functional-design.md §4.5"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "可視性の木の種別が a. 全可視 b. 全不可視 のノード"
+    expected: "a は read で mask が null。b は skip で、nodes の点数が 0、子の探索のために木に残る"
+
+  - id: UT-96
+    type: blackbox
+    title: "部分可視は点群とマスクを同時に読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/node-tree.ts の planNode と src/renderer/view/cloud-view.ts"
+    design_ref: "detailed-design.md §5.5、detailed-design.md §4.1"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "部分可視のノードで planNode を呼ぶ。CloudView で点群の応答を止めている間にマスクの要求が出るかを見る"
+    expected: "1. mask が可視性の木の範囲。2. 同時に 2 本で、layer が cloud と visibility。3. 2 本に数える。4. expectedBytes が点群は 点数 × 1 点の実サイズの和、マスクは 点数"
+
+  - id: UT-97
+    type: blackbox
+    title: "マスクの失敗と長さの不一致はノードの失敗で、点を描かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts と src/renderer/view/node-decode.ts"
+    design_ref: "detailed-design.md §2.4、functional-design.md §4.5、requirements.md §3.4"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "部分可視で a. マスクの要求が server で失敗 b. マスクが 点数 − 1 バイト c. 点数 + 1 バイト"
+    expected: "どれも Points を作らず、失敗の件数に数え、kind が a は server、b・c は invalid(可視として扱わない)"
+
+  - id: UT-98
+    type: blackbox
+    title: "可視性の木に無いノードと未知の種別は通信せず invalid の失敗"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/node-tree.ts の planNode"
+    design_ref: "detailed-design.md §5.5"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "可視性ありの木で a. 点群の木にあり可視性の木に無いノード b. 可視性の種別が未知のノード"
+    expected: "どちらも planNode が invalid"
+
+  - id: UT-103
+    type: blackbox
+    title: "offset か size が MAX_SAFE_INTEGER を超えるノードは読むときに invalid"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/node-tree.ts の planNode と planProxy"
+    design_ref: "detailed-design.md §5.4"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "offset が 2^53 のノードと proxy で、計画を求める"
+    expected: "どちらも invalid で、木には残る"
+
+  - id: UT-350
+    type: blackbox
+    title: "proxy の塊の実ノードが同じ名前の proxy を置き換えて木が広がる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/node-tree.ts の insert"
+    design_ref: "detailed-design.md §5.4"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "根の塊が r と r1(proxy)。次に r1(通常・子 2)と r12(葉)の塊を insert する。さらに次の段の proxy を持つ塊も入れる"
+    expected: "1. 置き換えの前は nodes の r1 が proxy で点数 0。2. 後は r1 が実の点数で r12 が加わる。3. 名前の重複が無い。4. 新しい proxy は同じ手順で広がる"
+
+  - id: UT-351
+    type: blackbox
+    title: "可視性を持つ木の proxy は 2 つの層の範囲を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/node-tree.ts の planProxy"
+    design_ref: "detailed-design.md §5.5、functional-design.md §4.5"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "a. 可視性なし b. 可視性あり・同じ名前の proxy あり c. 可視性あり・同じ名前の proxy なし d. 実ノードの名前 e. 無い名前"
+    expected: "a は cloud だけで visibility が null。b は両方の範囲。c・d・e は invalid"
+
+  - id: UT-352
+    type: blackbox
+    title: "proxy は 2 つの塊がそろってから木へ入れる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の #pump"
+    design_ref: "detailed-design.md §5.5"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "可視性を持つ木の未読の proxy が選択に入る。点群の塊を先に、可視性の塊を後で返す。別に可視性の塊を失敗させる"
+    expected: "1. 片方だけの間は木が広がらない。2. 両方そろって広がり、選び直しが走る。3. 片方の失敗は失敗の件数に入り、木を広げない"
+
+  - id: UT-353
+    type: blackbox
+    title: "読み込み途中の見積もりの式"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/load-budget.ts の nodeLoadBytes と chunkLoadBytes"
+    design_ref: "functional-design.md §4.6.2、detailed-design.md §4.1"
+    spec_file: site-vantage/test/renderer/view/load-budget.test.ts
+    implemented: true
+    input: "ノード: size 1,000・expectedBytes 2,400・点数 100。階層の塊: size 1,000"
+    expected: "ノードが 1,000 + 2,400 + 100 × 15 = 4,900。塊が 2,000"
+
+  - id: UT-354
+    type: blackbox
+    title: "保持の数え方の式"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/load-budget.ts の retainedNodeBytes と retainedTreeBytes"
+    design_ref: "functional-design.md §4.6.2、detailed-design.md §4.1"
+    spec_file: site-vantage/test/renderer/view/load-budget.test.ts
+    implemented: true
+    input: "点数 1,000 のノードと、ノード数 1,000 の木"
+    expected: "ノードが 30,000 バイト。木が 128,000 バイト"
+
+  - id: UT-355
+    type: blackbox
+    title: "読み込み途中の予約は 1 GiB ちょうどまで"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/load-budget.ts の LoadBudget"
+    design_ref: "functional-design.md §4.6.2、requirements.md §4.1"
+    spec_file: site-vantage/test/renderer/view/load-budget.test.ts
+    implemented: true
+    input: "1 GiB の予約、続けて 1 バイトの予約。1 GiB を返してから 1 バイトの予約。IN_FLIGHT_BUDGET_BYTES と RETAINED_BUDGET_BYTES を読む"
+    expected: "1. 1 GiB は通り 1 バイトは通らない。2. 返した後は通る。3. 定数が 1,073,741,824 と 4,294,967,296"
+
+  - id: UT-356
+    type: blackbox
+    title: "予約は取り消し・失敗・世代違い・GPU へ載せた時点で 1 回だけ返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts と src/renderer/view/load-budget.ts"
+    design_ref: "functional-design.md §4.6.2、functional-design.md §4.7"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "ノードを a. 取り消す b. 失敗させる c. 応答の後に世代を進める d. GPU へ載せる まで進める。取り消しの直後に応答も届かせる"
+    expected: "どれも読み込み途中の使用量が 0 に戻り、負にならない"
+
+  - id: UT-357
+    type: blackbox
+    title: "予約できなければ要求を出さずに待つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の #pump"
+    design_ref: "detailed-design.md §5.5、functional-design.md §4.6.2"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "1 本の見積もりが 400 MiB のノードを 5 件選択し、応答を止める。1 本を完了させて GPU へ載せる"
+    expected: "要求は 2 本で止まり、予約が返ると次が出る。失敗の件数は増えない"
+
+  - id: UT-358
+    type: blackbox
+    title: "保持が 4 GiB を超えたら選択していないノードを古い順に子孫ごと捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/node-cache.ts と src/renderer/view/load-budget.ts"
+    design_ref: "detailed-design.md §1.5、functional-design.md §4.6.2、requirements.md §4.1"
+    spec_file: site-vantage/test/renderer/view/node-cache.test.ts
+    implemented: true
+    input: "1 億点の上限で、保持のバイトが 4 GiB + 1 になるノードと木を持つ。点の合計は上限の 2 倍未満"
+    expected: "4 GiB 以下になるまで古い選択外のノードを子孫ごと捨てる。木のバイトも数えに入る"
+
+  - id: UT-359
+    type: blackbox
+    title: "選択中だけで 4 GiB を超えるなら新しい読み込みを止めて描いている分を保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts"
+    design_ref: "functional-design.md §4.6.2、requirements.md §3.4"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "選択中のノードだけで保持が 4 GiB を超えた状態で選び直す。次に点の上限を下げる"
+    expected: "1. 新しい要求が出ず、選択中のノードを捨てない。2. 失敗の件数は増えない。3. 上限を下げて解放が進むと読み込みを再開する"
+
+  - id: UT-360
+    type: blackbox
+    title: "レンダラは応答・worker へ渡す前・結果・GPU の前に世代を照合して捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts と src/renderer/services/site.service.ts の NodeLoader"
+    design_ref: "functional-design.md §4.7、detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "世代を進める時機を a. IPC の応答の前 b. worker へ渡す前 c. worker の結果の前 d. GPU へ載せる列の中 にする"
+    expected: "a は worker へ渡さない。b・c は Points を作らない。d は Scene に足さず dispose する。どれも予約が返り、失敗の件数は増えない"
+
+  - id: UT-361
+    type: blackbox
+    title: "worker は処理を始めるときに世代を照合する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/node-decode.ts の handleWorkerRequest"
+    design_ref: "functional-design.md §4.7"
+    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    implemented: true
+    input: "取り消し済みの世代の復号の要求と、現在の世代の要求を渡す"
+    expected: "前者は復号せず取り消しの応答を返す。後者は復号の結果を返す"
+
+  - id: UT-362
+    type: blackbox
+    title: "データセットを消すと世代を進めて待ち行列と登録待ちを捨て、選択から外れただけなら世代を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の世代"
+    design_ref: "functional-design.md §4.7、functional-design.md §2.4.4"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "a. データセット A を消す b. A のノードが選択から外れる。どちらも読み込み中と登録待ちを持つ"
+    expected: "a は A の待ち行列と登録待ちが空で、走っている要求が cloud:cancel される。b は未返却の要求だけ cloud:cancel され、worker の待ち行列のノードは渡らず、復号中の結果と登録待ちは残る。保持の Points はどちらも残る"
+
+  - id: UT-363
+    type: blackbox
+    title: "階層の塊と dataset:open の応答も世代を照合して木へ入れない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/site.service.ts"
+    design_ref: "detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "dataset:open と cloud:read-hierarchy の応答を止めてサイトを切り替え、その後で応答を返す"
+    expected: "新しいサイトの CloudView に古いデータセットが入らない"
+
+  - id: UT-W100
+    type: whitebox
+    title: "木の読み方の残りの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/node-tree.ts"
+    design_ref: "detailed-design.md §5.5"
+    spec_file: site-vantage/test/renderer/view/node-tree.test.ts
+    implemented: true
+    input: "a. 点数 0 の実ノード b. size が 0 のノード c. 無い名前 d. 未読の proxy に planNode e. 部分可視で可視性の範囲が MAX_SAFE_INTEGER を超える"
+    expected: "a は skip。b・c・d・e は invalid"
+
+  - id: UT-W101
+    type: whitebox
+    title: "点群とマスクの片方が失敗すればもう片方を切る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-view.ts の #pump"
+    design_ref: "detailed-design.md §5.5、detailed-design.md §5.7"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "部分可視で a. 点群が先に失敗 b. マスクが先に失敗"
+    expected: "ノードの失敗が 1 件で、残りの要求の signal が切れ、予約が返り、未処理の拒否が出ない"

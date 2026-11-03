@@ -1,0 +1,33 @@
+// アプリのビルド(詳細設計 §1.6): esbuild(main・preload)→ ng build(レンダラ)。依存は electron だけを外して束ねる。
+// node scripts/build.ts [--production] [--test-hooks]
+import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const appRoot = fileURLToPath(new URL('..', import.meta.url));
+const production = process.argv.includes('--production');
+const testHooks = process.argv.includes('--test-hooks');
+
+for (const dir of ['main', 'preload']) rmSync(join(appRoot, 'dist', dir), { recursive: true, force: true });
+
+const common = {
+  bundle: true,
+  sourcemap: !production,
+  minify: false,
+  external: ['electron'],
+  // 偽のビルドでは試験の口の分岐ごと落ちる(詳細設計 §1.6)。
+  define: { __SV_TEST_HOOKS__: testHooks ? 'true' : 'false' },
+  logLevel: 'warning' as const,
+};
+
+await build({ ...common, entryPoints: [join(appRoot, 'src/main/main.ts')], outfile: join(appRoot, 'dist/main/main.mjs'), platform: 'node', target: 'node24', format: 'esm' });
+await build({ ...common, entryPoints: [join(appRoot, 'src/preload/preload.ts')], outfile: join(appRoot, 'dist/preload/preload.cjs'), platform: 'browser', target: 'chrome140', format: 'cjs' });
+
+const ng = spawnSync('npx', ['ng', 'build', '--configuration', production ? 'production' : 'development'], {
+  cwd: appRoot,
+  stdio: 'inherit',
+  env: { ...process.env, NG_CLI_ANALYTICS: 'false' },
+});
+if (ng.status !== 0) process.exit(ng.status ?? 1);

@@ -1,0 +1,89 @@
+// メインプロセスの入口(詳細設計 §1.2)。ready の前に app:// の特権を決め、ready の後に部品を配線してウィンドウを作る。
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BrowserWindow, Menu, app, ipcMain, nativeTheme, protocol, safeStorage, session, shell } from 'electron';
+import { CHANNELS } from '../shared/bridge-api.ts';
+import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
+import { InstanceStore } from './instance-store.ts';
+import { Backend, registerIpc } from './ipc.ts';
+import { NetworkGuard, OriginAllowlist } from './network-guard.ts';
+import { safeLog } from './safe-log.ts';
+import { SettingsStore } from './settings-store.ts';
+import { createTestHooks, installTestHooks, readTestOptions, testHooksEnabled, type TestOptions } from './test-hooks.ts';
+import { TokenStore } from './token-store.ts';
+import { APP_BG, hardenSession, hardenWebContents, windowOptions } from './window.ts';
+
+/** scripts/build.ts の define(詳細設計 §3.4)。 */
+declare const __SV_TEST_HOOKS__: boolean;
+
+/** dist/main/main.mjs の 2 つ上。 */
+const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const RENDERER_ROOT = join(APP_ROOT, 'dist', 'renderer', 'browser');
+
+const testOptions: TestOptions | null = __SV_TEST_HOOKS__ && testHooksEnabled(true, app.isPackaged, process.env) ? readTestOptions(process.env) : null;
+
+app.setName('site-vantage');
+if (testOptions?.userData != null) app.setPath('userData', testOptions.userData);
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  protocol.registerSchemesAsPrivileged(APP_SCHEME_PRIVILEGES.map((s) => ({ scheme: s.scheme, privileges: { ...s.privileges } })));
+  app.commandLine.appendSwitch('disable-background-networking');
+  Menu.setApplicationMenu(null);
+  void app.whenReady().then(start).catch(() => {
+    safeLog('startupFailed');
+    app.exit(1);
+  });
+}
+
+async function start(): Promise<void> {
+  const devTools = !app.isPackaged && process.env['SITE_VANTAGE_DEVTOOLS'] === '1';
+  const guard = new NetworkGuard({ allowDevtools: devTools });
+  const rendererSession = session.defaultSession;
+  rendererSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => guard.handle(details, callback));
+  hardenSession(rendererSession);
+  rendererSession.protocol.handle(APP_SCHEME, createAppHandler(RENDERER_ROOT));
+  app.on('web-contents-created', (_event, contents) => hardenWebContents(contents));
+
+  // 通信専用セッション(保存しないメモリ上のセッション。機能設計 §1.4)。
+  const allowlist = new OriginAllowlist();
+  const ivionSession = session.fromPartition('ivion');
+  ivionSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => allowlist.handle(details, callback));
+  ivionSession.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => allowlist.handleHeaders(details, callback));
+
+  const userData = app.getPath('userData');
+  const allowLoopbackHttp = testOptions?.allowLoopbackHttp === true;
+  const settings = new SettingsStore(userData, { allowLoopbackHttp });
+  const instances = new InstanceStore(settings, { allowLoopbackHttp });
+  const tokens = new TokenStore(userData, safeStorage, { forceNoEncryption: testOptions?.noEncryption === true });
+
+  const dark = settings.settings.theme === null ? nativeTheme.shouldUseDarkColors : settings.settings.theme === 'dark';
+  const win = new BrowserWindow(windowOptions(join(APP_ROOT, 'dist', 'preload', 'preload.cjs'), devTools, dark ? APP_BG.dark : APP_BG.light));
+  const appContents = (): Electron.WebContents | null => (win.isDestroyed() ? null : win.webContents);
+
+  const opened: string[] = [];
+  const backend = new Backend({
+    settings,
+    instances,
+    tokens,
+    allowlist,
+    fetch: (url, init) => ivionSession.fetch(url, init),
+    resolveHost: async (host) => (await ivionSession.resolveHost(host)).endpoints.map((e) => e.address),
+    openExternal: testOptions !== null ? (url) => void opened.push(url) : (url) => shell.openExternal(url),
+    osLanguage: (app.getPreferredSystemLanguages()[0] ?? '').toLowerCase().startsWith('ja') ? 'ja' : 'en',
+    send: (event) => appContents()?.send(CHANNELS.authChanged, event),
+    allowLoopbackHttp,
+  });
+  registerIpc(ipcMain, appContents, backend);
+  if (__SV_TEST_HOOKS__ && testOptions !== null) installTestHooks(globalThis, createTestHooks({ backend, guard, opened }));
+
+  app.on('window-all-closed', () => app.quit());
+  app.on('second-instance', () => {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) win.show();
+  });
+  await win.loadURL(`${APP_BASE_URL}index.html`).catch(() => safeLog('windowLoadFailed'));
+}

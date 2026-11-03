@@ -1,0 +1,163 @@
+# 画面・言語・テーマ・設定・オフラインの受入シナリオ。環境・偽 IVION・データの定義は test-system.md §2。
+# 「用意 A」は site-view.yml の冒頭と同じ。
+
+cases:
+  - id: ST-35
+    category: acceptance
+    title: トップバーと 3 つのパネルが要件の内容で並び、共有トークンを使い、帯が 26px である
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-15, AC-22, requirements.md §4.4 アクセシビリティ"
+    precondition: "環境 F。用意 A。S-A を持つ。`ng-apps/projects/lib/styles/_tokens.scss` の値を参照する(読むだけ)。"
+    steps:
+      - "S-A を開き、ライトとダークのそれぞれで全体を撮る。"
+      - "トップバー・各パネルの見出し・本文・ボタンの計算済みのスタイルを読む。"
+    expected:
+      - "トップバーに、アプリの名前、インスタンスとサイト、言語、テーマ、ログアウト(ユーザー名のメニューの中)がある。高さが 26px である。"
+      - "左パネルにインスタンス・サイト・データセット、中央に 3D 表示、右パネルに点の上限・点の大きさ・サイトの情報がある。"
+      - "読んだ色・文字の大きさが、両方のテーマで `_tokens.scss` の対応するトークンの値と一致する。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-36
+    category: acceptance
+    title: パネルの見出し・一覧の行・ボタンが mmview2 の POIツールパネルと並べて同じ見た目である
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-15, AC-22"
+    precondition: "環境 K。SiteVantage は ST-1 と同じ。mmview2 は既定の試験環境(dev04)で RVCテスト２を開き、POIツールパネルを出す(読むだけで、POI を作らない・変えない)。"
+    steps:
+      - "両者のパネルの見出し・一覧の行・ボタンを、ライトとダークのそれぞれで撮って並べる。"
+      - "同じ部品の高さ・余白・文字の大きさ・色の計算済みのスタイルを読み比べる。"
+    expected:
+      - "各部品の計算済みのスタイルの値が一致する。一致しない項目は note に値の組で残す。"
+      - "並べた画像を見て、利用者が同じ見た目と判断する。"
+    cleanup: "作業フォルダを消す。mmview2 の状態を変えない。"
+
+  - id: ST-37
+    category: acceptance
+    title: 左右のパネルを開閉し、下限と上限の間で幅を変えられ、3D 表示が歪まない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-16, AC-23"
+    precondition: "環境 F。用意 A。S-C を持つ(格子の 1 区画が正方形)。ウィンドウは 1600 × 1000 にする。"
+    steps:
+      - "S-C を開き、格子を正面から撮る。"
+      - "左パネルのスライドグリッドを、左端と右端までドラッグする。右パネルも同じ。"
+      - "左右のパネルをトップバーで閉じ、開く。"
+      - "ウィンドウを小さくする操作で 960 × 640 まで下げ、それより小さくしようとする。"
+    expected:
+      - "左は 220〜480 px、右は 280〜560 px で止まる。"
+      - "開くと前の幅に戻る。"
+      - "どの操作の後も、格子の 1 区画の縦横の比が ±2% に収まり、点が描き直されている。"
+      - "ウィンドウは 960 × 640 より小さくならず、中央パネルの幅が 320 px を割らない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-38
+    category: acceptance
+    title: 日本語と英語を再起動なしで切り替えられ、切り替わらない文言が残らない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-17, AC-24, requirements.md §4.4 i18n"
+    precondition: "環境 F。用意 A。S-A と S-X を持つ。サイト名に日本語の `現場ア` を持たせる。"
+    steps:
+      - "次の各状態を日本語と英語で表示し、全部の文字と `title` 属性を読む: 未選択の案内、追加のダイアログと 3 つの拒否の理由、削除の確認、未ログイン、承認待ち、3 種の未ログインの理由、サイトの読み込み中・0 件・絞り込みで 0 件、通信の 3 種の失敗、S-X の無効の理由、状態行の読めていない数、右パネル、ユーザー名のメニュー、壊れた設定の知らせ。"
+      - "状態を保ったまま切り替えて読む。"
+    expected:
+      - "英語の表示に、IVION から届く名前とトークンの値以外の日本語が無い。"
+      - "日本語の表示に、製品名・単位・略語(URL・IVION など)以外の英語の文が無い。"
+      - "辞書のキーがそのまま表示されない。"
+      - "再起動なしで切り替わり、`現場ア` は翻訳されない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-39
+    category: acceptance
+    title: 初回の起動の言語が OS の言語に従う
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-17, AC-24"
+    precondition: "環境 F。OS の言語の指定を変えて 3 回起こす(`LANGUAGE`・`LANG` と Electron の `--lang`)。それぞれ新しい空の `userData` を使う。"
+    steps:
+      - "言語を日本語で起こして、画面の言語を読む。"
+      - "言語を英語で起こして、画面の言語を読む。"
+      - "言語をドイツ語で起こして、画面の言語を読む。"
+    expected:
+      - "順に日本語、英語、英語で始まる。"
+    cleanup: "作業フォルダを消す。"
+
+  - id: ST-40
+    category: acceptance
+    title: ライトとダークを再起動なしで切り替えられ、初回の起動は OS の設定に従う
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-18, AC-25"
+    precondition: "環境 F。用意 A。S-B を持つ。OS の設定は `nativeTheme.themeSource` を `electronApp.evaluate` で変えて作る。空の `userData` で OS をダークにして起こす。"
+    steps:
+      - "起こした直後の画面を撮る。"
+      - "OS の設定をライトへ変えて撮る。"
+      - "S-B を開き、テーマのボタンで切り替えて、それぞれ撮る。"
+      - "切り替えの後、OS の設定を変えて撮る。"
+    expected:
+      - "はじめはダークで、OS を変えるとライトへ追従する。"
+      - "ボタンで切り替わり、パネルと 3D 表示の背景の画素が `--app-bg` の値に変わる。"
+      - "ボタンで切り替えた後は、OS の設定を変えてもテーマが変わらない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-41
+    category: acceptance
+    title: 保存するものは再起動後に引き継がれ、選択と表示の切り替えは引き継がれない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-19, AC-26"
+    precondition: "環境 F。用意 A。S-A を持つ。"
+    steps:
+      - "言語を変え、テーマを変え、左パネルの幅を 300 px にし、右パネルを閉じ、点の上限を 400 万点、点の大きさを 4 にする。"
+      - "S-A を開き、D1 を消す。"
+      - "起こし直す。トークンを入れ直してインスタンスを選び、S-A を開く。"
+    expected:
+      - "起こし直した直後、一覧のインスタンス、言語、テーマ、左パネルの幅、右パネルの閉じた状態、点の上限、点の大きさが、変えたとおりである。"
+      - "起こし直した直後、インスタンスは未選択で、サイトは未選択である。"
+      - "S-A を開くと、D1 を含む全データセットが表示である。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-42
+    category: acceptance
+    title: 保存した設定が読めないときに、既定の設定で起動して知らせが出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-19, AC-27"
+    precondition: "環境 F。作業フォルダの `userData` に、自分で作った壊れた `settings.json`(JSON でない内容)を置く。"
+    steps:
+      - "起こして、画面を読む。"
+      - "知らせを閉じて、テーマを変え、起こし直す。"
+    expected:
+      - "起動して、既定(点の上限 800 万点・点の大きさ 2 px・パネルの既定の幅・接続先なし)で、読めなかった旨の知らせが出る。"
+      - "知らせはモーダルでなく、閉じられる。"
+      - "起こし直すと、変えたテーマが残り、知らせが出ない。"
+    cleanup: "作業フォルダを消す。"
+
+  - id: ST-43
+    category: acceptance
+    title: 通信できない状態でも起動でき、設定の変更と接続先の管理ができる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-39, requirements.md §4.3 オフライン"
+    precondition: "環境 W はネットワークのアダプタを無効にする。環境 F で行うときはネットワークの名前空間を切って起こす。`userData` は作業フォルダの新しいものに、接続先を 1 件追加した状態にする。"
+    steps:
+      - "通信できない状態で起動する。"
+      - "言語・テーマ・点の上限・点の大きさ・パネルの幅を変える。"
+      - "`https://offline.example.invalid` を追加し、選び、ログインを始める。"
+      - "追加したインスタンスを削除する。"
+    expected:
+      - "起動し、白い画面やエラーの画面で止まらない。"
+      - "設定の変更と追加・削除が効く。"
+      - "ログインの開始は通信の失敗の知らせになり、未ログインへ戻る。アプリは操作を続けられる。"
+    cleanup: "ネットワークを元に戻し、作業フォルダを消す。"

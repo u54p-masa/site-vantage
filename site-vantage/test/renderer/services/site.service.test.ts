@@ -1,0 +1,545 @@
+// site.service.ts(詳細設計 §4.2・§5.4・§5.7)。
+import { describe, expect, it, vi } from 'vitest';
+import type { SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import { err, ok } from '../../../src/shared/result.ts';
+import { BridgeService } from '../../../src/renderer/services/bridge.service.ts';
+import { NodeDecoderService } from '../../../src/renderer/services/node-decoder.service.ts';
+import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
+import { NOTICE_CLOUD, NOTICE_DATASETS, NOTICE_SITES, SiteService, filterSites, sortSites, unavailableReason, type SiteViewPort } from '../../../src/renderer/services/site.service.ts';
+import { I1, I2, META, NODE, OPENED, SITE, fakeWorker, flush, siteHarness } from './service-fakes.ts';
+
+describe('site.service', () => {
+  it('並びと絞り込み', () => {
+    expect(sortSites([SITE, { id: 1, name: 'A', description: '' }]).map((s) => s.name)).toEqual(['A', 'S']);
+    expect(filterSites([{ id: 1, name: 'Abc', description: '' }], 'aB').length).toBe(1);
+    expect(filterSites([{ id: 1, name: 'Abc', description: '' }], 'x').length).toBe(0);
+    expect(unavailableReason('oldVersion')).toBe('oldVersion');
+    expect(unavailableReason('range')).toBeNull();
+    expect(unavailableReason(undefined)).toBeNull();
+  });
+
+  it('ログイン済みの選択で一覧を読み、未ログインでは読まない', async () => {
+    const h = siteHarness();
+    await flush();
+    expect(h.s.sites().map((x) => x.name)).toEqual(['A', 'S']);
+    expect(h.s.sitesState()).toBe('ready');
+    h.s.selectionChanged(I2);
+    expect(h.s.sites()).toEqual([]);
+    expect(h.s.sitesState()).toBe('idle');
+  });
+
+  it('一覧の失敗は読めている一覧を残し、再試行の成功で知らせを消す', async () => {
+    const h = siteHarness();
+    await flush();
+    h.api.sitesList.mockResolvedValueOnce(err('server') as never);
+    await h.s.loadSites();
+    expect(h.s.sites().length).toBe(2);
+    expect(h.notices.of(NOTICE_SITES)?.kind).toBe('server');
+    await h.s.loadSites();
+    expect(h.notices.of(NOTICE_SITES)).toBeNull();
+  });
+
+  it('古い一覧の応答は捨てる', async () => {
+    const h = siteHarness();
+    await flush();
+    let resolve!: (r: never) => void;
+    h.api.sitesList.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    const p = h.s.loadSites();
+    h.s.selectionChanged(I2);
+    resolve(ok([SITE]) as never);
+    await p;
+    expect(h.s.sites()).toEqual([]);
+  });
+
+  it('サイトを開くと表示できるものを全部準備して、最初の結果からビューへ渡す', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.view.setDatasets).toHaveBeenLastCalledWith([1]);
+    expect(h.api.datasetOpen).toHaveBeenCalledWith(1, 1);
+    expect(h.view.addPrepared).toHaveBeenCalledTimes(1);
+    expect(h.s.datasets()).toEqual([
+      { id: 1, label: 'd1', state: 'ready', visible: true, error: null, reason: null },
+      { id: 2, label: 'd2', state: 'unavailable', visible: false, error: null, reason: 'notPotree2' },
+    ]);
+    expect(h.s.shownCount()).toBe(1);
+    expect(h.s.totalPoints()).toBe(100);
+    expect(h.s.bounds()).toEqual({ min: [10, 0, 0], max: [18, 8, 8] });
+  });
+
+  it('dataset:open は 4 本まで', async () => {
+    const pending: ((v: never) => void)[] = [];
+    const h = siteHarness({
+      siteOpen: (async () => ok({ handle: 1, datasets: Array.from({ length: 6 }, (_, i) => ({ id: i, label: String(i), streamable: true })) })) as never,
+      datasetOpen: (() => new Promise((r) => pending.push(r))) as never,
+    });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(pending.length).toBe(4);
+    pending[0]!(ok(OPENED) as never);
+    await flush();
+    expect(pending.length).toBe(5);
+  });
+
+  it('適合しないデータセットは理由を出して外し、失敗は再試行できる', async () => {
+    const h = siteHarness({
+      siteOpen: (async () => ok({ handle: 1, datasets: [{ id: 1, label: 'a', streamable: true }, { id: 2, label: 'b', streamable: true }] })) as never,
+      datasetOpen: vi.fn(async (_h: number, id: number) => (id === 1 ? err('unsupported', { reason: 'encoding' }) : err('network'))) as never,
+    });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.s.datasets()[0]).toMatchObject({ state: 'unavailable', visible: false, reason: 'encoding' });
+    expect(h.s.datasets()[1]).toMatchObject({ state: 'failed', error: 'network' });
+    h.api.datasetOpen.mockResolvedValue(ok(OPENED));
+    h.s.retryDataset(2);
+    await flush();
+    expect(h.s.datasets()[1]).toMatchObject({ state: 'ready' });
+  });
+
+  it('可視性の階層の根も読み、片方の失敗はデータセットの失敗', async () => {
+    const opened = { ...OPENED, visibility: { encoding: 'BROTLI', attributes: [{ name: 'v', size: 1 }], firstChunkSize: 44 } };
+    const h = siteHarness({ datasetOpen: (async () => ok(opened)) as never });
+    await flush();
+    h.readHierarchy.mockResolvedValueOnce(ok(new Uint8Array(22)));
+    h.readHierarchy.mockResolvedValueOnce(err('server') as never);
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.readHierarchy.mock.calls.length).toBe(2);
+    expect(h.s.datasets()[0]).toMatchObject({ state: 'failed', error: 'server' });
+  });
+
+  it('サイトの切り替えの後に届いた古い dataset:open は捨てる', async () => {
+    let resolve!: (r: never) => void;
+    const h = siteHarness({ datasetOpen: (() => new Promise((r) => (resolve = r))) as never });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const old = resolve;
+    h.s.closeSite();
+    expect(h.clearDecoders).toHaveBeenCalled();
+    expect(h.api.siteClose).toHaveBeenCalledTimes(1);
+    old(ok(OPENED) as never);
+    await flush();
+    expect(h.view.addPrepared).not.toHaveBeenCalled();
+    expect(h.s.selectedSite()).toBeNull();
+  });
+
+  it('サイトの一覧を開けないときは選択を保ち、再試行で開き直す', async () => {
+    const h = siteHarness();
+    await flush();
+    h.api.siteOpen.mockResolvedValueOnce(err('forbidden') as never);
+    await h.s.openSite(SITE);
+    expect(h.s.selectedSite()).toEqual(SITE);
+    expect(h.notices.of(NOTICE_DATASETS)?.kind).toBe('forbidden');
+    await h.s.retryDatasets();
+    expect(h.notices.of(NOTICE_DATASETS)).toBeNull();
+    expect(h.s.datasets().length).toBe(2);
+  });
+
+  it('表示の切り替えはビューへ渡す', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.s.setVisible(1, false);
+    expect(h.view.setHidden).toHaveBeenLastCalledWith(new Set([1, 2]));
+    expect(h.s.shownCount()).toBe(0);
+  });
+
+  it('ノードは点群とマスクを読んで、世代を確かめて復号へ渡す', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const signal = new AbortController().signal;
+    const r = await h.s.nodeLoader.loadNode(1, 'r7', { kind: 'read', points: 2, cloud: { offset: 1, size: 2 }, mask: { offset: 3, size: 4 } }, signal);
+    expect(r.ok).toBe(true);
+    expect(h.readNode.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      { handle: 1, datasetId: 1, layer: 'cloud', offset: 1, size: 2, expectedBytes: 48 },
+      { handle: 1, datasetId: 1, layer: 'visibility', offset: 3, size: 4, expectedBytes: 2 },
+    ]);
+    expect(h.decode.mock.calls[0]![0]).toMatchObject({ points: 2, origin: [4, 4, 4], colorDivisor: 1 });
+  });
+
+  it('応答の前にサイトを閉じたら worker へ渡さない。読めなければその種別を返す', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const plan = { kind: 'read', points: 2, cloud: { offset: 1, size: 2 }, mask: null } as const;
+    const signal = new AbortController().signal;
+    const p = h.s.nodeLoader.loadNode(1, 'r', plan, signal);
+    h.s.closeSite();
+    expect(await p).toEqual(err('aborted'));
+    expect(h.decode).not.toHaveBeenCalled();
+    expect(await h.s.nodeLoader.loadNode(1, 'r', plan, signal)).toEqual(err('aborted'));
+    await h.s.openSite(SITE);
+    await flush();
+    h.readNode.mockResolvedValueOnce(err('server') as never);
+    expect(await h.s.nodeLoader.loadNode(1, 'r', plan, signal)).toEqual(err('server'));
+  });
+
+  it('proxy は塊を読んで解析し、名前を根にする', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.parseHierarchy.mockClear();
+    const r = await h.s.nodeLoader.loadProxy(1, 'r0', { kind: 'read', cloud: { offset: 0, size: 22 }, visibility: { offset: 22, size: 22 } }, new AbortController().signal);
+    expect(r.ok).toBe(true);
+    expect(h.parseHierarchy.mock.calls.map((c) => [(c as unknown[])[1], (c as unknown[])[2]])).toEqual([['r0', false], ['r0', true]]);
+  });
+
+  it('ノードの失敗の件数を 1 つの知らせにまとめ、回復で消す。再試行はビューへ渡す', () => {
+    const h = siteHarness();
+    h.s.setStats({ drawn: 0, loading: 0, failed: 3, failedKind: 'server' });
+    expect(h.notices.of(NOTICE_CLOUD)).toEqual({ target: NOTICE_CLOUD, kind: 'server', count: 3 });
+    h.s.setStats({ drawn: 0, loading: 0, failed: 0, failedKind: null });
+    expect(h.notices.of(NOTICE_CLOUD)).toBeNull();
+    h.s.retryNodes();
+    expect(h.view.retryFailed).toHaveBeenCalled();
+  });
+
+  it('ビューを付け直すと開いている分を渡し直す', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.s.detachView();
+    const view = { setDatasets: vi.fn(), addPrepared: vi.fn(), setHidden: vi.fn(), retryFailed: vi.fn() } satisfies SiteViewPort;
+    h.s.attachView(view);
+    expect(view.setDatasets).toHaveBeenCalledWith([1]);
+    expect(view.addPrepared).toHaveBeenCalledTimes(1);
+  });
+});
+
+type Pending = (v: never) => void;
+const stopped = (bag: Pending[]) => vi.fn(() => new Promise((r) => bag.push(r))) as never;
+const streamables = (ids: readonly number[]) => ids.map((id) => ({ id, label: String(id), streamable: true }));
+const siteOf = (id: number) => ({ id, name: `S${id}`, description: '' });
+
+describe('UT-290 サイトの切り替えは古いセッションの応答を捨てる', () => {
+  it('site:open の古い応答は一覧へ入らず、reset の後に B で始まる', async () => {
+    const pending: Pending[] = [];
+    const h = siteHarness({ siteOpen: stopped(pending) });
+    await flush();
+    const a = h.s.openSite(siteOf(1));
+    const b = h.s.openSite(siteOf(2));
+    await flush();
+    const resets = h.view.setDatasets.mock.calls.flatMap((c, i) => (c[0].length === 0 ? [h.view.setDatasets.mock.invocationCallOrder[i]!] : []));
+    expect(resets.at(-1)!).toBeLessThan(h.api.siteOpen.mock.invocationCallOrder[1]!);
+    expect(h.api.siteOpen.mock.calls.map((c) => c[0])).toEqual([1, 2]);
+    pending[1]!(ok({ handle: 2, datasets: streamables([20]) }) as never);
+    pending[0]!(ok({ handle: 1, datasets: streamables([10]) }) as never);
+    await Promise.all([a, b]);
+    await flush();
+    expect(h.s.datasets().map((d) => d.id)).toEqual([20]);
+    expect(h.s.selectedSite()).toEqual(siteOf(2));
+    expect(h.view.setDatasets).not.toHaveBeenCalledWith([10]);
+    expect(h.api.datasetOpen).not.toHaveBeenCalledWith(1, 10);
+  });
+
+  it('dataset:open の古い応答は CloudView へ入らない', async () => {
+    const pending: Pending[] = [];
+    const h = siteHarness({ siteOpen: (async (id: number) => ok({ handle: id, datasets: streamables([id * 10]) })) as never, datasetOpen: stopped(pending) });
+    await flush();
+    await h.s.openSite(siteOf(1));
+    await flush();
+    await h.s.openSite(siteOf(2));
+    await flush();
+    pending[0]!(ok(OPENED) as never);
+    await flush();
+    expect(h.view.addPrepared).not.toHaveBeenCalled();
+    pending[1]!(ok(OPENED) as never);
+    await flush();
+    expect(h.view.addPrepared.mock.calls.map((c) => c[0])).toEqual([20]);
+  });
+});
+
+describe('UT-291 サイトを開くと表示できる全データセットを 4 本ずつ準備する', () => {
+  it('同時 4 本ちょうどで 1 本の完了で次が出る。streamable でないものを開かず、全 streamable が表示になる', async () => {
+    const pending: Pending[] = [];
+    const h = siteHarness({
+      siteOpen: (async () => ok({ handle: 1, datasets: [...streamables([1, 2, 3, 4, 5, 6]), { id: 7, label: '7', streamable: false, reason: 'notPotree2' }] })) as never,
+      datasetOpen: stopped(pending),
+    });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(pending.length).toBe(4);
+    pending[0]!(ok(OPENED) as never);
+    await flush();
+    expect(pending.length).toBe(5);
+    pending[1]!(ok(OPENED) as never);
+    await flush();
+    expect(pending.length).toBe(6);
+    for (const p of pending.slice(2)) p(ok(OPENED) as never);
+    await flush();
+    expect(h.api.datasetOpen.mock.calls.map((c) => c[1])).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(h.s.datasets().filter((d) => d.visible).map((d) => d.id)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(h.s.datasets().filter((d) => d.state === 'ready').length).toBe(6);
+  });
+});
+
+describe('UT-292 表示できないデータセットは切り替えの対象にならない', () => {
+  it('状態が変わらず、準備も要求も出ない', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const row = h.s.datasets().find((d) => d.id === 2)!;
+    const opens = h.api.datasetOpen.mock.calls.length;
+    const hides = h.view.setHidden.mock.calls.length;
+    h.s.setVisible(2, true);
+    await flush();
+    expect(h.s.datasets().find((d) => d.id === 2)).toEqual(row);
+    expect(h.api.datasetOpen.mock.calls.length).toBe(opens);
+    expect(h.view.setHidden.mock.calls.length).toBe(hides);
+    expect(h.readNode).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-293 消しているデータセットも準備はする', () => {
+  it('dataset:open と階層の根の読み込みが出て、ノードの読み込みは出ない', async () => {
+    const pending: Pending[] = [];
+    const h = siteHarness({ siteOpen: (async () => ok({ handle: 1, datasets: streamables([1, 2, 3, 4, 5]) })) as never, datasetOpen: stopped(pending) });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.s.datasets().find((d) => d.id === 5)?.state).toBe('waiting');
+    h.s.setVisible(5, false);
+    for (const p of pending.splice(0)) p(ok(OPENED) as never);
+    await flush();
+    expect(h.api.datasetOpen).toHaveBeenCalledWith(1, 5);
+    pending[0]!(ok(OPENED) as never);
+    await flush();
+    expect(h.readHierarchy.mock.calls.map((c) => ((c as unknown[])[0] as { datasetId: number }).datasetId)).toContain(5);
+    expect(h.s.datasets().find((d) => d.id === 5)).toMatchObject({ state: 'ready', visible: false });
+    expect(h.readNode).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-294 データセットの準備の失敗は一覧に示し、手動の再試行でやり直す', () => {
+  const two = (async () => ok({ handle: 1, datasets: streamables([1, 2]) })) as never;
+
+  it('a dataset:open の server は行に kind が入り他は表示される。再試行は dataset:open から出る', async () => {
+    const h = siteHarness({ siteOpen: two, datasetOpen: vi.fn(async (_h: number, id: number) => (id === 1 ? err('server') : ok(OPENED))) as never });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.s.datasets()[0]).toMatchObject({ state: 'failed', error: 'server' });
+    expect(h.s.datasets()[1]).toMatchObject({ state: 'ready', visible: true });
+    h.api.datasetOpen.mockResolvedValue(ok(OPENED));
+    h.s.retryDataset(1);
+    expect(h.s.datasets()[0]?.error).toBeNull();
+    await flush();
+    expect(h.api.datasetOpen.mock.calls.filter((c) => c[1] === 1).length).toBe(2);
+    expect(h.s.datasets()[0]).toMatchObject({ state: 'ready', error: null });
+  });
+
+  it('b 階層の根の失敗も行に出し、再試行は dataset:open から出る', async () => {
+    const h = siteHarness();
+    await flush();
+    h.readHierarchy.mockResolvedValueOnce(err('network') as never);
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.s.datasets()[0]).toMatchObject({ state: 'failed', error: 'network' });
+    const opens = h.api.datasetOpen.mock.calls.length;
+    h.s.retryDataset(1);
+    await flush();
+    expect(h.api.datasetOpen.mock.calls.length).toBe(opens + 1);
+    expect(h.s.datasets()[0]).toMatchObject({ state: 'ready', error: null });
+  });
+
+  it('c unsupported は行に非対応を示し再試行を出さない', async () => {
+    const h = siteHarness({ datasetOpen: (async () => err('unsupported', { reason: 'encoding' })) as never });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.s.datasets()[0]).toMatchObject({ state: 'unavailable', reason: 'encoding', error: null, visible: false });
+    // 再試行の口は failed の行にだけある(dataset-list のテンプレート)。
+    expect(h.s.datasets()[0]?.state).not.toBe('failed');
+  });
+});
+
+describe('UT-295 一覧の失敗で前の選択と表示を消さない', () => {
+  it('前の一覧と選択が残り、失敗の kind が signal に入る。再試行の成功で消える', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const before = h.s.sites();
+    h.api.sitesList.mockResolvedValueOnce(err('network') as never);
+    await h.s.loadSites();
+    expect(h.s.sites()).toEqual(before);
+    expect(h.s.selectedSite()).toEqual(SITE);
+    expect(h.s.datasets().length).toBe(2);
+    expect(h.notices.of(NOTICE_SITES)?.kind).toBe('network');
+    await h.s.loadSites();
+    expect(h.notices.of(NOTICE_SITES)).toBeNull();
+    expect(h.s.selectedSite()).toEqual(SITE);
+  });
+});
+
+describe('UT-296 サイトの一覧は名前の昇順で、絞り込みは名前の一部で大文字と小文字を区別しない', () => {
+  const list = ['Plant-A', 'Office', 'plant-b'].map((name, id) => ({ id, name, description: '' }));
+
+  it('昇順で、plant・PLANT-B・空文字・zzz は順に 2・1・3・0 件', () => {
+    expect(sortSites(list).map((s) => s.name)).toEqual(['Office', 'Plant-A', 'plant-b']);
+    expect(['plant', 'PLANT-B', '', 'zzz'].map((q) => filterSites(list, q).length)).toEqual([2, 1, 3, 0]);
+  });
+
+  it('読み込み中・0 件・絞り込みで 0 件 を別の値で見分けられる', async () => {
+    let resolve!: Pending;
+    const h = siteHarness({ sitesList: vi.fn(() => new Promise((r) => (resolve = r))) as never });
+    const shape = (): string => `${h.s.sitesState()}/${h.s.sites().length}/${h.s.filteredSites().length}`;
+    const loading = shape();
+    resolve(ok([]) as never);
+    await flush();
+    const empty = shape();
+    h.api.sitesList.mockResolvedValueOnce(ok(list) as never);
+    await h.s.loadSites();
+    h.s.filter.set('zzz');
+    const noMatch = shape();
+    expect([loading, empty, noMatch]).toEqual(['loading/0/0', 'ready/0/0', 'ready/3/0']);
+  });
+});
+
+describe('UT-297 NodeLoader は bridge と復号をつなぎ、失敗を kind で返す', () => {
+  const signal = new AbortController().signal;
+  const plan = { kind: 'read', points: 2, cloud: { offset: 1, size: 2 }, mask: null } as const;
+
+  async function opened(metadata: typeof META | Record<string, unknown> = META) {
+    const h = siteHarness({ datasetOpen: (async () => ok({ ...OPENED, metadata })) as never });
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    return h;
+  }
+
+  it('a 成功は attributes・scale・offset・origin・colorDivisor を添えて復号へ渡して結果を返す', async () => {
+    const h = await opened({ ...META, scale: [0.001, 0.001, 0.001], offset: [1, 2, 3], colorDivisor: 256 });
+    expect(await h.s.nodeLoader.loadNode(1, 'r7', plan, signal)).toEqual(ok(NODE));
+    expect(h.decode.mock.calls[0]![0]).toMatchObject({ points: 2, attributes: META.attributes, scale: [0.001, 0.001, 0.001], offset: [1, 2, 3], origin: [4, 4, 4], colorDivisor: 256 });
+  });
+
+  it('b ok: false(server)は復号へ渡さず kind を伝える', async () => {
+    const h = await opened();
+    h.readNode.mockResolvedValueOnce(err('server') as never);
+    expect(await h.s.nodeLoader.loadNode(1, 'r', plan, signal)).toEqual(err('server'));
+    expect(h.decode).not.toHaveBeenCalled();
+  });
+
+  it('c position・intensity(size 2)・rgb で点数 100 の expectedBytes が 2,600。実データの属性も同じ', async () => {
+    const points100 = { ...plan, points: 100 };
+    const expected = async (attributes: readonly { name: string; size: number }[]): Promise<number> => {
+      const h = await opened({ ...META, attributes });
+      await h.s.nodeLoader.loadNode(1, 'r', points100, signal);
+      return ((h.readNode.mock.calls[0] as unknown[])[0] as { expectedBytes: number }).expectedBytes;
+    };
+    expect(await expected([{ name: 'position', size: 12 }, { name: 'intensity', size: 2 }, { name: 'rgb', size: 6 }])).toBe(2600);
+    expect(await expected([{ name: 'position', size: 12 }, { name: 'rgb', size: 6 }, { name: 'normal_oct16', size: 2 }])).toBe(2600);
+  });
+});
+
+describe('UT-W80 NodeLoader の取り消しが復号の待ちへ届く', () => {
+  function real() {
+    const cloudReadNode = vi.fn<SiteVantageBridge['cloudReadNode']>();
+    const cloudCancel = vi.fn<SiteVantageBridge['cloudCancel']>(async () => ok(undefined));
+    const api = {
+      sitesList: async () => ok([SITE]),
+      siteOpen: async () => ok({ handle: 1, datasets: streamables([1]) }),
+      siteClose: async () => ok(undefined),
+      datasetOpen: async () => ok(OPENED),
+      cloudReadHierarchy: async () => ok(new Uint8Array(22)),
+      cloudReadNode,
+      cloudCancel,
+    } as Pick<SiteVantageBridge, 'sitesList' | 'siteOpen' | 'siteClose' | 'datasetOpen' | 'cloudReadHierarchy' | 'cloudReadNode' | 'cloudCancel'> as SiteVantageBridge;
+    const worker = fakeWorker();
+    const decoder = new NodeDecoderService(() => worker.worker, 1);
+    const s = new SiteService({
+      bridge: new BridgeService(api),
+      notices: new NoticeService(),
+      decode: (i, sig) => decoder.decode(i, sig),
+      parseHierarchy: async () => ok({ nodes: [{ name: 'r', points: 1, offset: 0, size: 1 }], proxies: [] }),
+      clearDecoders: () => decoder.clearQueue(),
+    });
+    s.selectionChanged({ ...I1 });
+    return { s, cloudReadNode, cloudCancel, worker };
+  }
+  const plan = { kind: 'read', points: 1, cloud: { offset: 0, size: 1 }, mask: null } as const;
+
+  it('a cloud:read-node の途中で abort すると aborted で返す', async () => {
+    const h = real();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    let resolve!: (r: Awaited<ReturnType<SiteVantageBridge['cloudReadNode']>>) => void;
+    h.cloudReadNode.mockReturnValue(new Promise((r) => (resolve = r)));
+    const c = new AbortController();
+    const p = h.s.nodeLoader.loadNode(1, 'r', plan, c.signal);
+    await flush();
+    c.abort();
+    expect(h.cloudCancel).toHaveBeenCalledTimes(1);
+    resolve(ok(new Uint8Array(24)));
+    expect(await p).toEqual(err('aborted'));
+    expect(h.worker.requests()).toEqual([]);
+  });
+
+  it('b 復号の待ちで abort すると aborted で返す', async () => {
+    const h = real();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.cloudReadNode.mockResolvedValue(ok(new Uint8Array(24)));
+    const c = new AbortController();
+    const p = h.s.nodeLoader.loadNode(1, 'r', plan, c.signal);
+    await flush();
+    const request = h.worker.requests()[0]!;
+    c.abort();
+    h.worker.reply({ id: request.id, ok: true, value: NODE });
+    expect(await p).toEqual(err('aborted'));
+  });
+});
+
+describe('UT-363 階層の塊と dataset:open の応答も世代を照合して木へ入れない', () => {
+  it('切り替えの後に届いた cloud:read-hierarchy の応答は解析せず、新しいサイトの CloudView に古いデータセットが入らない', async () => {
+    const h = siteHarness({ siteOpen: (async (id: number) => ok({ handle: id, datasets: streamables([id * 10]) })) as never });
+    await flush();
+    let resolve!: (r: never) => void;
+    h.readHierarchy.mockReturnValueOnce(new Promise((r) => (resolve = r)) as never);
+    await h.s.openSite(siteOf(1));
+    await flush();
+    await h.s.openSite(siteOf(2));
+    await flush();
+    const parsed = h.parseHierarchy.mock.calls.length;
+    resolve(ok(new Uint8Array(22)) as never);
+    await flush();
+    expect(h.parseHierarchy.mock.calls.length).toBe(parsed);
+    expect(h.view.addPrepared.mock.calls.map((c) => c[0])).toEqual([20]);
+  });
+
+  it('切り替えの後に届いた dataset:open の応答は階層を読まず木へ入れない', async () => {
+    const pending: Pending[] = [];
+    const h = siteHarness({ siteOpen: (async (id: number) => ok({ handle: id, datasets: streamables([id * 10]) })) as never, datasetOpen: stopped(pending) });
+    await flush();
+    await h.s.openSite(siteOf(1));
+    await flush();
+    await h.s.openSite(siteOf(2));
+    await flush();
+    pending[0]!(ok(OPENED) as never);
+    await flush();
+    expect(h.readHierarchy).not.toHaveBeenCalled();
+    expect(h.view.addPrepared).not.toHaveBeenCalled();
+  });
+});
+
+describe('NOTICE の対象', () => {
+  it('知らせの対象は別々の値', () => {
+    expect(new Set([NOTICE_CLOUD, NOTICE_DATASETS, NOTICE_SITES]).size).toBe(3);
+    expect(I2.auth).toBe('loggedOut');
+  });
+});

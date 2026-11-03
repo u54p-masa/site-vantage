@@ -1,48 +1,63 @@
-# 単体試験仕様ケース定義 — 試験ケースの正はこのファイル(前提環境・方針は test-unit.md、実行結果は test-unit-results.yml)
-# 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる(結果ファイルを結合して出す)
+# 単体試験仕様ケース定義 — 試験ケースの正はこのファイルの meta と meta.parts のパーツ yml(前提環境・方針は test-unit.md、実行結果は test-unit-results.yml)
+# 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる
 #
 # 記入ルール:
-# - 人間が観点を足すときは id / title / origin: human / status: draft の数行だけでよい
+# - 人間が観点を足すときは該当パーツに id / title / origin: human / status: draft の数行だけでよい
 # - origin: human のケースをエージェントが削除・改変することは禁止(draft の肉付けのみ可)
 # - 不要になったケースは削除せず status: obsolete にして note に理由を書く
-# - priority: high は「機能の中核・主要な正常系」に付ける(回帰確認の主要項目のみ実行で使う。目安: 機能あたり数件)
-# - accepted_constraint: 「受け入れると決めた不完全な挙動」を固定するケースに付ける(値は受入の根拠へのリンク)
-#   このケースの pass は「要件を満たした」ではなく「合意どおりのままである」ことを意味する
-# - 実行結果はこのファイルに書かない(test-<kind>-results.yml に実行者が書く。定義は振る舞いが変わらない限り差分が出ない状態を保つ)
-# - 1 ケース 2KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。steps / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
+# - priority: high は「機能の中核・主要な正常系」に付ける
+# - 実行結果はこのファイルに書かない(test-unit-results.yml に実行者が書く)
+# - 1 ケース 4KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。input / expected は操作と判定だけ
+#
+# ケース ID は全パーツ横断で一意。パーツごとに番号の帯を分ける(後からそのパーツへ足すケースは帯の残りから採る)。
+# spec_file は src のモジュールと 1 対 1 で、src/<層>/<名前>.ts に対して test/<層>/<名前>.test.ts。受け皿の describe / it の題にケース ID を名乗らせる。
 
 meta:
-  feature: <feature-slug>
+  feature: site-vantage
   kind: unit
-  updated: <YYYY-MM-DD>
-  framework: "<テストフレームワーク(例 Karma/Jasmine, vitest, pytest)>"
-  command: "<全体の実行コマンド(全体回帰・型検査・ビルドを含む全手順。最終確認ラウンドで使う)>"
-  command_scoped: "<影響スコープに絞った実行コマンド(例 npx ng test --include '<機能フォルダ>/*.spec.ts'。デバッグループ中はこちらだけ回す)>"
-  coverage_basis: 分岐網羅        # ホワイトボックスの網羅基準
-  coverage_target: <カバレッジ目標(%)>
-  # parts:                      # ケースが多い場合の分割(writing-conventions.md §4)。
-  #   - test-unit/<サブ領域>.yml         # 相対パスの列。使うときは cases: をパーツ側へ移す
-
-cases:
-  # ── ブラックボックス(type: blackbox)──
-  - id: UT-1
-    type: blackbox               # blackbox | whitebox
-    title: <検証内容の一言>
-    origin: agent                # agent | human
-    status: active               # active | draft | obsolete
-    priority: high               # high(主要項目) | normal
-    target: <対象の関数/クラス/API>
-    design_ref: "detailed-design.md §…"
-    # accepted_constraint: "requirements.md §6-3"  # 受入済みの制約を固定するケースのみ(下記コメント参照)
-    input: <入力・前提(正常系/異常系/境界値)>
-    expected: <期待出力・期待挙動>
-
-  # ── ホワイトボックス(type: whitebox)──
-  - id: UT-W1
-    type: whitebox
-    title: <通す経路・条件>
-    origin: agent
-    status: active
-    target: <対象>
-    input: <この分岐を通す入力>
-    expected: <期待結果>
+  updated: 2026-11-03
+  framework: |-
+    vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
+    1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
+    2. IVION は偽の fetch(ses.fetch の差し替え)で作る。実 IVION にも AWS にも接続しない。待ちは vi.useFakeTimers で回す。
+    3. ファイルが要る試験は os.tmpdir() の下の mkdtemp を userData にし、afterEach で消す。
+    4. ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする。import.meta.url を使わない。
+    5. トークン・署名付き URL の漏れを見る試験は、識別できる目印の文字列を偽の IVION に返させ、出力の直列化に目印が無いことを見る。
+    6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
+    7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
+  command_scoped: |-
+    cd /workspace/site-vantage
+    npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
+    # 通信とログイン: npx vitest run test/main/ivion-client test/main/auth-flow test/main/safe-log
+    # 点群の取得: npx vitest run test/main/site-session test/main/dataset-compat test/main/address-policy test/main/node-fetcher
+    # 階層と可視性と予算: npx vitest run test/renderer/view/potree-hierarchy test/renderer/view/node-tree test/renderer/view/load-budget test/renderer/view/cloud-view
+    # 永続化: npx vitest run test/main/instance-store test/main/settings-store test/main/token-store test/main/json-file
+    # 守り: npx vitest run test/main/ipc test/main/preload test/main/window test/main/app-protocol test/main/network-guard test/main/test-hooks test/shared
+    # 描画の判定: npx vitest run test/renderer/view
+    # サービス: npx vitest run test/renderer/services test/renderer/app
+    # 配布物: npx vitest run test/scripts
+  command: |-
+    cd /workspace/site-vantage
+    npm ci
+    npm run typecheck
+    npm run test:coverage
+    npm run build
+    cd /workspace
+    python3 tests/check_docs_yaml.py --feature site-vantage
+    python3 tests/check_unit_test_ids.py --feature site-vantage
+    python3 tests/check_design_refs.py --feature site-vantage
+    python3 tests/check_spec_source_paths.py
+  coverage_basis: 分岐網羅(C1)。if / 三項 / switch / `??` / `||` / `&&` / try-catch の真偽両側を通し、境界は値の両側を通す。
+  coverage_target: |-
+    src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・potree-hierarchy.ts・site-fit.ts・point-size.ts・cloud-gesture.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
+    src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・safe-log.ts・test-hooks.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
+    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口。詳細設計 §1.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+  parts:                                # ケース本体(この順で連結して読む)
+    - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
+    - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
+    - test-unit/main-store.yml          # 接続先の検証・設定・トークン・書き込み(帯は UT-120〜UT-169 / UT-W40〜UT-W49)
+    - test-unit/main-guard.yml          # ログ・IPC・preload・Electron の守り・テストの差し込み口(帯は UT-170〜UT-219 / UT-W50〜UT-W59)
+    - test-unit/renderer-view.yml       # 復号・座標・LOD・保持・ビュー・操作(帯は UT-220〜UT-279 / UT-W60〜UT-W79)
+    - test-unit/renderer-services.yml   # レンダラのサービスとパネルの判定(帯は UT-280〜UT-329 / UT-W80〜UT-W89)
+    - test-unit/scripts.yml             # ビルドと配布物(帯は UT-330〜UT-349 / UT-W90〜UT-W99)
+    - test-unit/renderer-tree.yml       # 階層の解析・ノードの木・可視性の読み分け・予算・世代の照合(帯は UT-350〜UT-379 / UT-W100〜UT-W109。UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける)

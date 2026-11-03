@@ -1,0 +1,163 @@
+# test-functional.yml の分割パーツ(サイト、データセット、古い結果の破棄。FT-42〜FT-51)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。
+
+cases:
+  - id: FT-42
+    title: サイトを名前の昇順に一覧し、部分一致で絞り込む
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.3, §3.2"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "site-row の文字を順に読む。要求の記録で F2 の口への要求の有無を読む。"
+      - "site-filter に ALP を入れる。site-row を読む。要求の記録の sites の数を読む。"
+      - "site-filter に 棟 を入れる。site-row を読む。空にする。"
+    expected:
+      - "Alpha 現場、Beta 倉庫、Deep 棟、Large 敷地、Near 基準、Proxy 棟、Visibility 棟、遠方 Far の順。応答の順にならない。"
+      - "ALP は Alpha 現場だけ。棟 は Deep 棟・Proxy 棟・Visibility 棟だけ。"
+      - "絞り込みで sites の要求が増えない。空にすると全部戻る。"
+      - "選択中のインスタンスの口だけが呼ばれる。"
+    cleanup: "§2.6"
+
+  - id: FT-43
+    title: 読み込み中・0 件・絞り込みで 0 件を別の文言で出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.3"
+    precondition: "接続先: 偽。手順 L。F1 の sites を手順 S で hold にする。"
+    steps:
+      - "手順 G の承認まで行い、sites-status を読む。hold を解く。"
+      - "site-filter に zzz を入れて sites-status を読む。"
+      - "手順 T で FE を足して選ぶ。sites-status を読む。"
+    expected:
+      - "3 つの sites-status が全部違う文で、空でない。"
+      - "読み込みの後は読み込み中の文が消える。"
+    cleanup: "§2.6"
+
+  - id: FT-44
+    title: 実 IVION でサイトの一覧に RVCテスト２が出て絞り込める
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.3, §3.2"
+    precondition: "接続先: kke。手順 L の後、手順 K。"
+    steps:
+      - "site-row を読む。site-filter に rvc を入れて site-row を読む。"
+    expected:
+      - "RVCテスト２が一覧にある。全行が名前の昇順。"
+      - "rvc の絞り込みの全行が大文字小文字を区別せず rvc を含み、RVCテスト２が残る。"
+    cleanup: "§2.6"
+
+  - id: FT-45
+    title: 別のサイトへ切り替えると前の取得を取り消して点を捨て、遅れて届いた結果を描かない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.3, §4.4, §4.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D1 の octree.bin を手順 S で hold にする。"
+    steps:
+      - "Alpha 現場を押す。octree.bin の要求が hold されるまで待つ。"
+      - "Beta 倉庫を押す。hold 中の接続の状態を読む。D7 が描かれて落ち着くのを待つ。"
+      - "hold を解く。5 秒待つ。N(赤)、N(青)、view-drawn、top-title、選択の行、dataset-row を読む。"
+    expected:
+      - "切り替えで hold 中の接続が切られる。"
+      - "N(赤)が 0、N(青)> 0、表示点数は 9,000(D7 の分だけ)。"
+      - "タイトルと選択の行は Beta 倉庫、dataset-row は D7 だけ。"
+    cleanup: "§2.6"
+
+  - id: FT-46
+    title: サイトを開くと表示できる全データセットが表示になり、右パネルに情報が出る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.1.1, §2.4.4, §2.6, §2.10, §4.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "Alpha 現場を押して落ち着くのを待つ。dataset-row、dataset-toggle の状態、節の見出し、site-info を読む。"
+      - "dataset-unavailable の各行に dataset-toggle・dataset-retry が無いことを読む。"
+    expected:
+      - "赤の棟(title)と green(title なしの name)の 2 行が表示で、見出しの数が 2 / 5。"
+      - "e57 はストリーミングの点群を持たない旨、noref はサイトの座標へ変換できない旨を行に出す。"
+      - "plain は無効の行で理由または「表示できません」を出す。e57・noref・plain は切り替えと再試行が無い。"
+      - "site-info: 名前 Alpha 現場、説明 試験の現場、ID 101、データセット 2 / 5、総点数 18,000、範囲に 56.0・16.0・16.0。"
+    cleanup: "§2.6"
+
+  - id: FT-47
+    title: 版の判定(古い版は全部表示できない・11.9.5 は可・読めないときは飛ばす)
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.2, §4.4, §6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "version.json を 11.9.4 にする。Alpha 現場を開く。dataset-row と signed/url の要求の有無を読む。"
+      - "作業フォルダを替えて手順 L からやり直し、version.json を 404 にして開く。"
+      - "作業フォルダを替えて手順 L からやり直し、既定の 11.9.5 で開く。"
+    expected:
+      - "11.9.4: 全行が版が古い旨で無効。signed/url の要求が無い。"
+      - "404: 版の判定を飛ばし、FT-46 と同じ行になり D1 と D2 が描かれる。"
+      - "11.9.5: FT-46 と同じ行。"
+    cleanup: "§2.6"
+
+  - id: FT-48
+    title: データセットを消すと点を描かず、出し直すと読み直さずに戻る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.4.4, §2.6, §4.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "N(赤)、N(緑)、octree.bin の要求数を控える。"
+      - "D2 の dataset-toggle を外す。落ち着くのを待つ。N(緑)、N(赤)、view-drawn、節の見出し、site-info のデータセットと範囲を読む。"
+      - "もう一度入れる。落ち着くのを待つ。同じものと octree.bin の要求数を読む。"
+    expected:
+      - "外すと N(緑)が 0、表示点数 9,000、見出しと site-info が 1 / 5。N(赤)は 0 でない。"
+      - "入れると N(緑)と 18,000 と 2 / 5 に戻り、octree.bin の要求が増えない。"
+    cleanup: "§2.6"
+
+  - id: FT-49
+    title: 読み込み中にデータセットを消すと進行中の取得を取り消し、出し直すと選択に戻る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.4, §4.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の octree.bin を hold にする。Alpha 現場を押し、D2 の要求が hold されるまで待つ。"
+    steps:
+      - "D2 の dataset-toggle を外す。hold 中の接続の状態と D2 の octree.bin の新しい要求を読む。hold を解く。3 秒待って N(緑)を読む。"
+      - "手順 S を外して D2 を入れる。落ち着くのを待つ。"
+    expected:
+      - "外すと hold 中の接続が切られ、D2 の新しい要求が出ない。N(緑)が 0。"
+      - "入れると D2 の要求が再び出て、N(緑)> 0 かつ表示点数 18,000。"
+    cleanup: "§2.6"
+
+  - id: FT-50
+    title: 実 IVION でデータセットの一覧と切り替えが効く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.4, §2.6, §4.4"
+    precondition: "接続先: kke。手順 L の後、手順 K。RVCテスト２を開いて view-drawn の点数が 0 より大きくなるまで待つ(最大 300 秒)。"
+    steps:
+      - "dataset-row と節の見出し、site-info を読む。表示の最初の行の dataset-toggle を外す。表示が落ち着くのを待つ。view-drawn と見出しを読む。入れ直す。"
+    expected:
+      - "行が 1 つ以上あり、見出しの数と site-info のデータセットが一致する。名前、ID、総点数、範囲が空でない。"
+      - "外すと見出しの表示中の数が 1 減り、表示点数が減るか同じ(他のノードが選び足される場合)で、切り替えの前の画と D ≥ 2。"
+    cleanup: "§2.6"
+
+  - id: FT-51
+    title: ログアウトと更新の拒否で読み込み途中の結果を捨てる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.9.3, §4.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。D1 の octree.bin を hold にする。Alpha 現場を押して hold を待つ。"
+    steps:
+      - "user-menu、logout を押す。hold の接続の状態を読む。hold を解く。3 秒待つ。N(赤)、状態行、エラーの有無を読む。"
+      - "F1 に再度手順 T、同じく hold まで進める。refresh_access_token を 401 にし、アクセストークンを 401 にして更新の拒否を起こす。同じものを読む。"
+    expected:
+      - "どちらも接続が切られ、N(赤)が 0、状態行の失敗の件数が出ない。"
+      - "login-section が出て、取り消しの結果は知らせに出ない。"
+    cleanup: "§2.6"

@@ -1,31 +1,122 @@
 ---
-feature: <feature-slug>
-title: <機能名>
-updated: <YYYY-MM-DD>
+feature: site-vantage
+title: SiteVantage — IVION のサイトの点群表示
+updated: 2026-11-03
 ---
 
-# 機能試験仕様書(E2E)— <機能名>
+# 機能試験仕様書(E2E)— SiteVantage — IVION のサイトの点群表示
 
-> V字の中段(機能設計)に対応する試験。**ブラウザで実際に操作する E2E**。**サーバ側は実際に構築した環境**を使う(モック不可)。対象: [`functional-design.md`](functional-design.md)。実行手段: Playwright 等(テスト環境・ログイン情報は `CLAUDE.md` / `docs/architecture/` 参照)。
+> V字の中段(機能設計)に対応する試験。実物の Electron を Playwright の `_electron` で起動して画面を操作する。対象: [`functional-design.md`](functional-design.md)。CloudFront 経由のブラウザ操作([docs/testing/README.md](../../testing/README.md))は当てない。
 
 ## 1. テストケース
 
-**ケースの正は [`test-functional.yml`](test-functional.yml)**(このファイルには書かない)。
+ケースの正は [`test-functional.yml`](test-functional.yml) の `meta.parts` が指す次のパーツ(このファイルには書かない)。
 
-- 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)
-- 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/<feature> -o tests.xlsx`
+| パーツ | 範囲 | ケース |
+|---|---|---|
+| [`test-functional/shell.yml`](test-functional/shell.yml) | 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存 | FT-1〜FT-16 |
+| [`test-functional/instance-login.yml`](test-functional/instance-login.yml) | インスタンス、ログイン、トークンの更新と復元 | FT-17〜FT-41 |
+| [`test-functional/site-dataset.yml`](test-functional/site-dataset.yml) | サイト、データセット、古い結果の破棄 | FT-42〜FT-51 |
+| [`test-functional/view.yml`](test-functional/view.yml) | 点群表示、状態行、視点操作、全体表示 | FT-52〜FT-70 |
+| [`test-functional/failure-guard.yml`](test-functional/failure-guard.yml) | 失敗表示、Electron の守り、パッケージ | FT-71〜FT-89 |
+
+- 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
+- 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
+- ケース中の「§n」はこのファイルの節、`design_ref` は機能設計書の節を指す。
+- 各ケースの冒頭の `接続先:` は §2.3 の偽 IVION か §2.4 の実 IVION kke のどちらで流すかを示す。
 
 ## 2. 前提環境
 
-- テスト環境 / ログイン / 対象データ
-- ログインからサイトを開くまでは [docs/testing/README.md](../../testing/README.md) §2.5 に従う(サイトを開いたら §7.3 のアクティブサイトの関門を確かめる)
-- 事前セットアップ・後片付けの共通事項(試験で作成したデータは必ず削除)
+### 2.1. 起動(手順 L)
 
-## 3. 最新の実施状況
+- ビルド: `site-vantage/` で `npm ci` の後、`node scripts/build.ts --production --test-hooks`(`npm run test:e2e` と同じ形)。試験の script は `site-vantage/e2e/` に置き、`@playwright/test` で書く。
+- 仮想ディスプレイ: `xvfb-run -a` の下で流す。
+- 起動の引数: `_electron.launch` の `args` に `site-vantage` のパスと、`--enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage` を渡す。OS の sandbox が使えないホストでは `--no-sandbox` も渡す。アプリのコードには足さない。
+- 環境変数: `process.env` の写しから `ELECTRON_RUN_AS_NODE` を消し、`SITE_VANTAGE_TEST_HOOKS=1` と `SITE_VANTAGE_TEST_USER_DATA=<作業フォルダ>/user-data` を足す。偽 IVION のケースでは `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1` も足す。`SITE_VANTAGE_DEVTOOLS` は足さない。ケースが示すときだけ `SITE_VANTAGE_TEST_NO_ENCRYPTION=1` を足す。
+- 窓: `firstWindow` の後、メインの evaluate で窓の内側を 1600 × 1000 にそろえる(ケースが別に示すときを除く)。
+- 再起動: `electronApp.close()` で閉じ、同じ `user-data` で手順 L をやり直す。
+- 待ち: 画面の状態を待つ上限はケースが別に示さなければ 120 秒。超えたら不合格。
+- WebGL: canvas が現れたら `getContext('webgl2')` が null でなく `isContextLost()` が偽であることを確かめる(FT-81・FT-82 の失わせる操作を除く)。実効のレンダラは結果の `meta.last_run.renderer` に書く。SwiftShader の下でコンテキストが失われたらケースを 2 回までやり直し、3 回とも失われたら blocked にする。
+- 暗号化できる環境(環境 K): `dbus-run-session` の下で `gnome-keyring-daemon --unlock --components=secrets` を起動し、Electron に `--password-store=gnome-libsecret` を渡す。メインの evaluate で `safeStorage.isEncryptionAvailable()` が真、`safeStorage.getSelectedStorageBackend()` が `basic_text` でないことを確かめる。作れないときは、環境 K を要するケースを blocked にする。
+
+### 2.2. 画面の読み方と共通の判定
+
+- 領域・行・ボタンは `data-testid`(`site-vantage/src/renderer/app` を参照)で引き、表示は `innerText` で読む。期待値は機能設計書から決める。
+- 手順 A(インスタンスの追加): `instance-add`、`dialog-url` に URL、`dialog-name` に表示名(ケースが示すとき)、`dialog-add`。`instance-row` が増えるまで待つ。
+- 口 H: メインの evaluate で `globalThis.__siteVantageTest` の `setTokens`・`takeOpenedUrls`・`blocked` を呼ぶ。トークンは `electronApp.evaluate` の引数で渡し、Playwright の trace を切った区間で呼ぶ。
+- 落ち着くのを待つ: `view-loading` が無く、`view-drawn` の文字が 2 秒変わらない状態まで待つ。
+- 色の画素: `view-canvas` の要素スクリーンショットで、RGB のすべてが指定の色から ±16 以内の画素の数を N(色)、その外接矩形を B(色) と書く。状態行と「全体を表示」に重なる領域は数えない。
+- 画の比較: 2 枚の RGB の差の絶対値の平均を D とし、「変わる」は D ≥ 2、「変わらない」は D ≤ 0.5。
+- 証跡: スクリーンショットを `temp/site-vantage-ft-shots/<ケース ID>/` に残す。
+- 判定 X(機密なし): 発行したトークン・署名の文字列(§2.3 のマーカー `SVSECRET`)が、`document.documentElement.outerHTML`・全 `title` 属性・Playwright で採ったコンソール・Electron の標準出力と標準エラー・`user-data` 配下のログに現れない。
+- 図との比較: `ui/*.png` はワイヤーフレームなので、凡例の要素があること・相対の配置(上下左右の順)が同じことを見る。寸法と色の実値は機能設計書の節で判定する。
+
+### 2.3. 偽 IVION(接続先: 偽)
+
+ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwright の試験プロセスの中に Node の `http` で立て、`127.0.0.1` の空きポートで待つ。試験対象のコードを使わない。
+
+- インスタンス: `F1 = http://127.0.0.1:<port>/iv`、`F2 = http://127.0.0.1:<port>/other`、`FE = http://127.0.0.1:<port>/empty`(サイト 0 件)。`/iv` と `/other` の状態は別々に持つ。口は機能設計書 §3.2 に従う。
+- 版: `version.json` は既定で `11.9.5`。
+- トークン: `h.<base64url の claims>.s` の形で、claims に `exp`・`iat`・`SVSECRET` を含む。既定の期限はアクセストークン 1 時間、refresh token 30 日。`exchange` の `principal` のユーザー名は `user01`。
+- 承認を立てる: `takeOpenedUrls` の URL の mandate について、偽 IVION の `validate` が `authorized: true` を返すようにする。
+- 手順 G(ログイン): 手順 A でインスタンスを足して行を押し、`login-start` を押し、承認を立てて `site-list` が出るまで待つ。
+- 手順 T(トークンの注入): 手順 A でインスタンスを足し、口 H の `setTokens(url, {accessToken, refreshToken})` を呼んで行を押す。`persist` はケースが示すときだけ付ける。
+- 署名付き URL: 既定で `{instance}/_cdn/?sig=SVSECRET<通番>`、`expires_at_millis` は 1 時間後。Range は `206` と正しい `Content-Range` で返す。
+- 記録: 全要求の時刻・メソッド・パス・`X-Authorization` の有無・`Range`・応答の状態・接続が途中で切られたかを控える。以下「要求の記録」。
+- 振る舞いの差し替え(手順 S): パスの前方一致と回数を指定して、状態コード n を返す / 接続を切る(`drop`)/ 応答を止めて解放されるまで保つ(`hold`)/ Range に `200` と全体で返す / `Content-Range` をずらす / 本文を短くする・長くする / Brotli を壊す / JSON を壊す、に替える。
+
+サイトとデータセット(点は箱の中に一様に置き、`scale` は 0.001、`position` は `int32` × 3、`rgb` は `uint16` × 3。形式は [利用ガイド](https://knowledge.navvis.com/docs/point-streaming-api-usage-guide) に従う)。応答は名前の順にしない。
+
+| サイト(ID) | データセット | 内容 |
+|---|---|---|
+| Alpha 現場(101)。説明「試験の現場」 | D1(title 「赤の棟」) | 16 m の立方体、原点の角。赤(rgb の最大 65280)。根と子 8 個、各 1,000 点。変換は単位行列 |
+| | D2(title なし、name `green`) | D1 と同じ形で緑(rgb の最大 255)。変換は x に +40 m |
+| | D3(name `e57`) | `point_cloud_type` が `E57` |
+| | D4(name `noref`) | `reference_system_id` なし |
+| | D5(name `plain`) | metadata の `encoding` が `BROTLI` でない |
+| Beta 倉庫(102) | D7(name `blue`) | D1 と同じ形で青 |
+| Visibility 棟(103) | D8(name `vis`) | 可視性あり。根はすべて見える黄 1,000 点、r0 はすべて見えないマゼンタ 1,000 点、r1 は一部(黄 500 点とマゼンタ 500 点。マゼンタをマスクで隠す) |
+| | D9(name `novis`) | 可視性の metadata が 404。シアン。根 1,000 点 |
+| Proxy 棟(104) | D10(name `proxy`) | D1 と同じ形で赤。根の塊では r0 が proxy で、r0 の塊を別の範囲に置く |
+| Deep 棟(106) | D11(name `deep`) | 16 m の立方体で赤。段 4 までの完全な八分木、各ノード 100 点 |
+| Near 基準(108) | D14(name `near`) | D1 と同じ形で赤。変換は単位行列。D12 と点の配置が同じ |
+| 遠方 Far(105) | D12(name `far`) | D1 と同じ形で赤。変換は x に +1,000,000 m |
+| Large 敷地(107) | D13(name `large`) | 1,000 m の立方体で赤。根と子 8 個、各 5,000 点 |
+
+期待値の控え: Alpha 現場の範囲は `56.0 × 16.0 × 16.0`、総点数は 18,000(D1 + D2)。
+
+### 2.4. 実 IVION kke(接続先: kke)
+
+実データでの読み取りの確認に使う。接続先は `https://kke.navvis-enterprise.com/iv`、サイトは RVCテスト２(環境 `dev-default` と同じ)。
+
+- 手順 K: 手順 A で kke を足し、口 H の `setTokens(url, {accessToken})` を呼んで行を押す。`refreshToken` と `persist` は渡さない(更新の口を呼ばない)。
+- トークンの入手: 試験の script は環境変数 `SV_E2E_KKE_ACCESS_TOKEN` から読む(値はコミット対象へ書かない)。無い・期限切れで 401 が返るときは kke のケースを blocked にする。
+- 読み取りのみ: サイト・データセット・POI の作成・変更・削除を行わない。後片付けはローカルだけで、kke 側には消すものが無い。
+- ログインの承認(人の操作を要する)はここでは流さない。総合試験が持つ。
+
+### 2.5. mmview2 の比較(手順 M)
+
+- 環境 `dev-default` の mmview2 に [docs/testing/README.md](../../testing/README.md) §2.5 に従って入り、RVCテスト２を開いて POI ツールパネルを開く。読むだけで、POI を作らない・変えない。
+- 見出し・一覧の行・ボタンの要素の計算スタイル(`font-size`・`font-weight`・`color`・`background-color`・`border-*-width`・`border-radius`・`padding-*`)と `height` を読む。ライトとダークの両方を読む。
+- 比較: 文字の大きさ・太さ・色は一致、寸法は ±1 px。POI が 0 件で行を読めないときは行の比較だけ blocked にする。
+
+### 2.6. 作業フォルダと後片付け
+
+- 各ケースは `temp/site-vantage-ft/<ケース ID>/` を作り、`user-data` はその下に置く。既定の `userData` を使わない。
+- 後片付け: アプリを閉じ(10 秒で終わらなければ kill)、偽 IVION を止め、環境 K の daemon を止めて、作業フォルダをフォルダごと消す。`temp/site-vantage-ft-shots/` は証跡として残す。
+- 実施の途中で止めたときも同じ後片付けを行う。
+
+## 3. 方針
+
+- 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・`user-data` のファイルを判定に使う。
+- 分担: LOD の重みと打ち切りの式、メモリの予算の値、Morton の復号と属性の読み飛ばし、座標の式の数値、カメラの量の値、待ち行列の上限(`busy`)、受け口の送信元の検査(サブフレーム・worker)、大きさの変化での LOD の選び直しは単体試験([test-unit.md](test-unit.md))が持つ。
+- 分担: 性能(30 秒・30 fps)、メモリの上限の実測、実 IVION の承認によるログイン、Windows のパッケージの起動と実機の見た目・操作感は総合試験([test-system.md](test-system.md))が持つ。開発のコンテナはソフトウェア描画なので、機能試験では速さを判定しない。
+- 実 IVION では同じ状況を作れない失敗系は偽 IVION で、実データの形式への適合は kke で見る。
+
+## 4. 最新の実施状況
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: YYYY-MM-DD / 合否: pass n / fail n / blocked n / untested n
-- 実施したタスク: [<ID>](../../tasks/done/<ID>.md)(実施記録・レビュー記録はタスクの記録欄)
+- 最終実施: 未実施
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

@@ -1,0 +1,277 @@
+# test-functional.yml の分割パーツ(3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存。FT-1〜FT-16)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。
+
+cases:
+  - id: FT-1
+    title: 初回の起動でトップバーと左・中央・右のパネルが並び、未選択の案内が出る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.2, §2.5, §2.6, §2.7"
+    precondition: "接続先: なし。空の user-data で手順 L。"
+    steps:
+      - "トップバー、left-panel、left-splitter、view-canvas の親、right-splitter、right-panel の矩形を読む。"
+      - "トップバーの計算スタイル(height・background-color・font-size)と、ルートの --surface を読む。"
+      - "メインの evaluate で BrowserWindow の getMinimumSize と getAllWindows の数を読む。"
+    expected:
+      - "トップバーが最上部で高さ 26px、地が --surface の値、文字 12px。"
+      - "その下に左パネル、スライドグリッド、中央、スライドグリッド、右パネルの順で横に並ぶ。スライドグリッドの幅は各 5px。"
+      - "左パネルの幅 280px、右パネルの幅 360px。"
+      - "最小の大きさが 960 × 640、窓は 1 つ。ルーターの URL の変化が無い(location は app://site-vantage/ の下)。"
+      - "top-title が SiteVantage だけ。user-menu が無い。view-guide が出る。"
+      - "site-info が無く、右パネルのサイトの情報の節に案内が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-2
+    title: トップバーの要素が順に並び、タイトルが選択に応じて変わる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に表示名 inst1 で手順 G。"
+    steps:
+      - "トップバーの各要素の left を読む。toggle-left・theme・toggle-right の title を読む。"
+      - "top-title を読み、Alpha 現場を開いて、もう一度読む。"
+      - "top-title の文字の中心と窓の中心の差を読む。"
+    expected:
+      - "左から アプリのアイコン・toggle-left・top-title・language・theme・user-menu・toggle-right の順。"
+      - "toggle-left・theme・toggle-right はアイコンだけで、title が空でない。language は今の言語名を出す。アプリのアイコンは押しても状態が変わらない。"
+      - "ログイン直後は「SiteVantage — inst1」、サイトを開くと「SiteVantage — inst1 / Alpha 現場」。"
+      - "タイトルの文字の中心と窓の中心の差が 80px 以内。"
+    cleanup: "§2.6"
+
+  - id: FT-3
+    title: ユーザー名のメニューはログイン済みのときだけ出て、外の押下と Escape で閉じる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.3"
+    precondition: "接続先: 偽。手順 L。"
+    steps:
+      - "手順 A で F1 を足して行を押す。user-menu の有無を読む。"
+      - "手順 G を続けて完了し、user-menu を読む。押す。中央パネルを押す。もう一度押し、Escape を押す。"
+      - "F2 に手順 T(exchange を経ない)を行い、user-menu を読む。"
+    expected:
+      - "未ログインでは user-menu が無い。"
+      - "手順 G の後は user01 を含む。押すと logout が出て、外の押下でも Escape でも消える。"
+      - "手順 T の後はユーザー名が不明なので「ログイン中」を含む。"
+    cleanup: "§2.6"
+
+  - id: FT-4
+    title: メイン画面が ui/main-window.png の要素と配置に一致する(ライト・ダーク)
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.1.1, §1.2"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "全体のスクリーンショットを採り、ui/main-window.png の凡例 1〜13 と見比べる。"
+      - "theme を押し、同じ比較をする。"
+      - "ルートの --app-bg・--surface・--panel-bg・--app-fg を読み、ng-apps/projects/lib/styles/_tokens.scss のライト・ダークの値と比べる。"
+    expected:
+      - "凡例 1〜13 の要素が全部あり、上下左右の順が図と同じ。"
+      - "ダークでは配置が変わらず、地と文字がダークのトークンへ替わる。"
+      - "4 つの変数の実値がトークンのファイルの値と一致する。"
+    cleanup: "§2.6"
+
+  - id: FT-5
+    title: パネルの見出し・一覧の行・ボタンが mmview2 の POI ツールパネルと同じ見た目である
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §1.2, §2.6"
+    precondition: "接続先: 偽 + mmview2(dev04 を読むだけ)。手順 M で比較の値を控える。手順 L の後、F1 に手順 G。"
+    steps:
+      - "インスタンスの節の見出し、instance-row、site-row、instance-add、view-fit について、手順 M と同じ項目を読む(ライト)。"
+      - "theme を押してダークで読む。"
+      - "両アプリの当該領域のスクリーンショットを並べて残す。"
+    expected:
+      - "§2.5 の比較の条件で、見出し・行・ボタンの値が一致する(ライト・ダーク)。"
+    cleanup: "§2.6(mmview2 では何も作っていない)"
+
+  - id: FT-6
+    title: 左右のパネルをトップバーで開閉すると領域が畳まれ、開くと前の幅に戻り、3D 表示が歪まない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.3, §2.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "左パネルの幅を 300px へドラッグする。B(青)の幅 ÷ 高さを読む。"
+      - "toggle-left を押す。left-panel・left-splitter の有無、canvas の clientWidth・clientHeight・width・height、B(青)を読む。"
+      - "toggle-right を押す。同じものを読む。"
+      - "両方を開く。左パネルの幅、右パネルの幅を読む。"
+    expected:
+      - "閉じるとパネルとスライドグリッドが無くなり、中央パネルの幅がその分だけ増える。"
+      - "各時点で canvas の width ÷ height と clientWidth ÷ clientHeight の差が 1% 以内。"
+      - "B(青)の幅 ÷ 高さの変化が 5% 以内。"
+      - "開くと左は 300px、右は 360px に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-7
+    title: スライドグリッドのドラッグで下限と上限の間で幅が変わり、離した時点で保存する
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.7, §3.3"
+    precondition: "接続先: なし。手順 L。"
+    steps:
+      - "left-splitter を押し、左へ 300px 動かし、離す前に settings.json を読み、左パネルの幅を読む。離して settings.json を読む。"
+      - "left-splitter を右へ 600px ドラッグする。左パネルの幅と settings.json を読む。"
+      - "right-splitter を右へ 300px ドラッグする。右パネルの幅を読む。左へ 600px ドラッグする。右パネルの幅を読む。"
+    expected:
+      - "左パネルは下限 220px で止まり、離す前の settings.json は変わらず、離した後に 220 になる。"
+      - "左の上限は 480px で、settings.json が 480。"
+      - "右は下限 280px、上限 560px で止まる。"
+    cleanup: "§2.6"
+
+  - id: FT-8
+    title: 窓が狭いと表示の幅だけ詰めて中央 320px を保ち、保存した幅を変えない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.2, §2.7"
+    precondition: "接続先: なし。手順 L。左を 480px、右を 560px へドラッグする。"
+    steps:
+      - "メインの evaluate で窓の内側を 960 × 640 にする。中央パネルの幅、左右のパネルの幅、settings.json を読む。"
+      - "窓の内側を 1600 × 1000 に戻し、左右のパネルの幅を読む。"
+    expected:
+      - "960 のとき中央パネルの幅が 320px 以上で、横スクロールが無い。"
+      - "settings.json の幅は 480 と 560 のまま。"
+      - "戻すと左 480px、右 560px に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-9
+    title: 言語を再起動なしで切り替えると画面の文言が変わり、IVION から届く名前は翻訳しない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.3, §2.11"
+    precondition: "接続先: 偽。LANGUAGE=ja で手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "language の文字と body の innerText を読む。"
+      - "language を押す。同じものを読む。全要素の title・placeholder・aria-label を集める。"
+      - "もう一度押す。"
+    expected:
+      - "language の表示が日本語と英語で切り替わる。アプリの再起動が無い。"
+      - "英語のとき、innerText と集めた属性に、Alpha 現場・赤の棟の名前を除いて CJK の文字が無い。"
+      - "英語でも Alpha 現場・赤の棟はそのまま。"
+      - "日本語へ戻ると最初の innerText と同じ(点数の表示を除く)。"
+    cleanup: "§2.6"
+
+  - id: FT-10
+    title: 知らせ・ダイアログ・確認の文言も切り替わる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.8, §2.10, §2.11"
+    precondition: "接続先: 偽。手順 L の後、language で英語にする。F1 を手順 A で足す。"
+    steps:
+      - "instance-add で開き、dialog-url に http://a.example を入れて dialog-add。dialog の innerText を読む。Escape。"
+      - "F1 の行のメニューから instance-remove を押し、dialog の innerText を読む。dialog-cancel。"
+      - "手順 G の開始の口(mandate/request)に手順 S で 500。F1 を選び login-start を押し、左パネルを読む。"
+      - "mandate/request の手順 S を外し、sites を手順 S で 500 にして手順 G の承認まで進める。sites-error が出た左パネルを読む。language で日本語へ替えて、もう一度読む。"
+    expected:
+      - "各時点の英語の文字に CJK の文字が無い。"
+      - "日本語へ替えると、出ている知らせがそのまま日本語の文へ替わる(再操作なし)。"
+      - "どの文にもトークンと URL が含まれない。"
+    cleanup: "§2.6"
+
+  - id: FT-11
+    title: 初回の言語が OS の言語に従い、切り替えるまで保存しない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.11, §3.3"
+    precondition: "接続先: なし。LANGUAGE と LANG を起動ごとに変え、各回で空の user-data。"
+    steps:
+      - "LANGUAGE=ja、LANG=ja_JP.UTF-8 で手順 L。メインの evaluate で app.getPreferredSystemLanguages() の先頭を読む。language の文字を読む。閉じる。"
+      - "en、fr でも同じことをする。"
+      - "en の起動で settings.json の language を読み、language を押して読み直す。"
+    expected:
+      - "先頭が ja のときは日本語、en・fr のときは英語で始まる。getPreferredSystemLanguages の先頭が指定に従わないときは blocked。"
+      - "押す前の language は null か項目なし、押した後は ja。"
+    cleanup: "§2.6"
+
+  - id: FT-12
+    title: テーマの切り替えが 3D の背景を含む画面全体へ効く
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.3, §2.5.2, §2.11"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - ":root の class、--app-bg、canvas の左上の角と左辺の中央の画素を読む。"
+      - "theme を押す。再起動せず同じものを読む。N(青)を読む。"
+      - "もう一度押す。"
+    expected:
+      - "ダークのとき :root に dark があり、ライトのとき無い。"
+      - "読んだ画素がそのときの --app-bg と各チャネル ±2 で一致する。"
+      - "切り替えの前後で N(青)が 0 にならず、点の再読み込み(octree.bin の要求の増加)が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-13
+    title: 切り替えるまでは OS のテーマに追従し、切り替えた後は固定され、窓の地の色が起動時のテーマと同じ
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.11, §3.3"
+    precondition: "接続先: なし。空の user-data で手順 L。"
+    steps:
+      - "メインの evaluate で nativeTheme.themeSource を dark にして :root を読み、light にして読む。settings.json の theme を読む。"
+      - "theme を押す。settings.json を読む。themeSource を反対へ替えて :root を読む。"
+      - "閉じて手順 L。:root と --app-bg を読み、BrowserWindow の getBackgroundColor を読む。"
+    expected:
+      - "切り替える前は themeSource に従い dark が付き外れし、theme は null か項目なし。"
+      - "押した後は値が保存され、themeSource を替えても変わらない。"
+      - "再起動後も保存した値で、getBackgroundColor が --app-bg と同じ色。"
+    cleanup: "§2.6"
+
+  - id: FT-14
+    title: 保存する設定が再起動後に引き継がれ、選択は引き継がれない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §2.9.1, §3.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開く。"
+    steps:
+      - "言語を替え、theme を押し、左幅 300px、右パネルを閉じ、point-budget を 400 万点、point-size を 4、D2 の dataset-toggle を外す。"
+      - "settings.json を読む。閉じて手順 L。"
+      - "language、:root、左幅、right-panel の有無を読む。右パネルを開いて point-budget、point-size-value、幅を読む。instance-row、selected の行、site-row、top-title を読む。"
+    expected:
+      - "再起動の後、言語・テーマ・左幅 300・右は閉・点の上限 400 万・大きさ 4 が引き継がれ、右の幅は 360。"
+      - "インスタンスの行は残り、どの行も選択されず、サイトとデータセットの節が無く、top-title は SiteVantage だけ。"
+      - "F1 を選び Alpha 現場を開き直すと D2 は表示に戻る。"
+      - "settings.json にトークン・署名付き URL・選択中のインスタンスが無い。"
+    cleanup: "§2.6"
+
+  - id: FT-15
+    title: 読めない設定のファイルは別名で残し、既定で起動して閉じられる知らせを出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.10, §3.3"
+    precondition: "接続先: なし。user-data に壊れた JSON の settings.json を置く。"
+    steps:
+      - "手順 L。notice-bar、左右の幅、instance-row を読む。user-data のファイル一覧を読む。"
+      - "notice-bar の閉じる操作を押す。テーマを押し、設定が保存されるか settings.json を読む。"
+    expected:
+      - "notice-bar が 1 件出て、モーダルでなく操作できる。"
+      - "幅と点の設定が既定で、インスタンスは空。元の中身が別名のファイルに残る。"
+      - "閉じると消える。新しい settings.json が読める JSON で書かれる。"
+    cleanup: "§2.6"
+
+  - id: FT-16
+    title: 値だけが範囲の外の項目はその項目を既定にして知らせない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §3.3"
+    precondition: "接続先: なし。user-data の settings.json に、JSON として正しく、左幅 9999・点の上限 123・点の大きさ 99・言語 en を書く。"
+    steps:
+      - "手順 L。notice-bar の有無、左幅、point-budget、point-size-value、language を読む。"
+    expected:
+      - "notice-bar が無い。"
+      - "左幅 280px、点の上限 800 万点、大きさ 2 px。範囲内の言語 en は効く。"
+    cleanup: "§2.6"

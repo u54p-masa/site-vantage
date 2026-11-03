@@ -1,0 +1,393 @@
+// IVION への通信とトークン(詳細設計 §4.2・§5.2、機能設計 §4.3)。1 インスタンス 1 個で、トークンを持つ唯一のクラス。
+import type { AuthView } from '../shared/bridge-api.ts';
+import type { ErrorKind, InvalidReason, ResultError } from '../shared/result.ts';
+import { safeLog } from './safe-log.ts';
+
+/** 時間切れ(機能設計 §2.10)。 */
+export const API_TIMEOUT_MS = 30_000;
+export const DATA_TIMEOUT_MS = 60_000;
+/** アクセストークンの期限の何ミリ秒前に更新するか。 */
+export const REFRESH_MARGIN_MS = 60_000;
+/** refresh token の更新を通信障害の後に試し直すまでの時間(詳細設計 §5.2)。 */
+export const UPDATE_RETRY_MS = 10 * 60 * 1000;
+/** API の応答の上限(詳細設計 §4.4)。 */
+export const MAX_API_RESPONSE_BYTES = 64 * 1024 * 1024;
+
+/** 例外で運ぶ分類。message に URL・本文を入れない。 */
+export class IvionError extends Error {
+  readonly kind: ErrorKind;
+  readonly status: number | undefined;
+  readonly reason: InvalidReason | undefined;
+  constructor(kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason } = {}) {
+    super(kind);
+    this.name = 'IvionError';
+    this.kind = kind;
+    this.status = detail.status;
+    this.reason = detail.reason;
+  }
+  toResultError(): ResultError {
+    return { kind: this.kind, ...(this.status === undefined ? {} : { status: this.status }), ...(this.reason === undefined ? {} : { reason: this.reason }) };
+  }
+}
+
+/** fetch の例外を分類する。メッセージには URL が含まれうるので分類したら捨てる(詳細設計 §5.8)。 */
+export function classifyFetchError(error: unknown, signal?: AbortSignal): IvionError {
+  if (error instanceof IvionError) return error;
+  if (signal?.aborted === true) return new IvionError('aborted');
+  const message = error instanceof Error ? `${error.message} ${error.cause instanceof Error ? error.cause.message : ''}` : '';
+  return new IvionError(message.includes('net::ERR_CERT') ? 'tls' : 'network');
+}
+
+/** HTTP の状態を分類する。401 は呼び手が先に扱う。 */
+export function statusError(status: number): IvionError {
+  if (status === 401 || status === 403) return new IvionError('forbidden', { status });
+  if (status === 404) return new IvionError('notFound', { status });
+  if (status === 429 || status >= 500) return new IvionError('server', { status });
+  return new IvionError('invalid', { status, reason: 'response' });
+}
+
+/** JWT の項目(読めなければ null)。 */
+export function jwtClaims(token: string): { readonly exp: number | null; readonly iat: number | null } {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return { exp: null, iat: null };
+    const payload = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8')) as { exp?: unknown; iat?: unknown };
+    return { exp: typeof payload.exp === 'number' ? payload.exp : null, iat: typeof payload.iat === 'number' ? payload.iat : null };
+  } catch {
+    return { exp: null, iat: null };
+  }
+}
+
+/** principal からユーザー名を取る(形は定まっていないので読めるものだけ)。 */
+export function principalName(principal: unknown): string | undefined {
+  if (typeof principal === 'string' && principal !== '') return principal;
+  if (typeof principal !== 'object' || principal === null) return undefined;
+  const o = principal as Record<string, unknown>;
+  for (const k of ['username', 'name', 'email']) {
+    const v = o[k];
+    if (typeof v === 'string' && v !== '') return v;
+  }
+  return undefined;
+}
+
+export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface RefreshTokenStore {
+  load(instanceId: string): string | undefined;
+  save(instanceId: string, refreshToken: string): void;
+  remove(instanceId: string): void;
+}
+
+export interface IvionClientDeps {
+  readonly instanceId: string;
+  /** 正規化済みのインスタンスの URL(末尾の / なし)。 */
+  readonly baseUrl: string;
+  /** 通信専用セッションの fetch。 */
+  readonly fetch: FetchFn;
+  readonly tokens: RefreshTokenStore;
+  /** 状態が変わるたびに呼ぶ。 */
+  readonly onChanged: (view: AuthView) => void;
+  /** ログインの状態を失った(ログアウト・更新の拒否)。開いているサイトを閉じる。 */
+  readonly onSessionLost: () => void;
+  readonly now?: () => number;
+}
+
+export interface LoginTokens {
+  readonly accessToken?: string;
+  readonly refreshToken?: string;
+  readonly username?: string;
+  /** 偽ならファイルへ書かない(試験の口だけが偽にする)。 */
+  readonly persist?: boolean;
+}
+
+export class IvionClient {
+  readonly baseUrl: string;
+  readonly #deps: IvionClientDeps;
+  readonly #now: () => number;
+  #access: string | null = null;
+  #refresh: string | null;
+  #persist = true;
+  #view: AuthView = { state: 'loggedOut' };
+  #fresh: Promise<void> | null = null;
+  /** ログアウト・削除で進む。更新の結果を捨てる判定に使う。 */
+  #generation = 0;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  /** update_refresh_token を拒否された refresh token は期限まで使い、試し直さない。 */
+  #updateRejected = false;
+  #updateTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(deps: IvionClientDeps) {
+    this.#deps = deps;
+    this.baseUrl = deps.baseUrl;
+    this.#now = deps.now ?? Date.now;
+    this.#refresh = deps.tokens.load(deps.instanceId) ?? null;
+  }
+
+  get view(): AuthView {
+    return this.#view;
+  }
+
+  /** 状態を置いて知らせる(AuthFlow も使う)。 */
+  setView(view: AuthView): void {
+    this.#view = view;
+    this.#deps.onChanged(view);
+  }
+
+  /** credentials・cache・時間切れを付けて要求する。例外は分類して投げる。 */
+  async rawFetch(url: string, init: RequestInit = {}, timeoutMs = API_TIMEOUT_MS): Promise<Response> {
+    const callerSignal = init.signal ?? undefined;
+    const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(callerSignal ? [callerSignal] : [])]);
+    try {
+      return await this.#deps.fetch(url, { ...init, credentials: 'omit', cache: 'no-store', signal });
+    } catch (error) {
+      throw classifyFetchError(error, callerSignal);
+    }
+  }
+
+  /** インスタンスの URL の下へ、認証なしで要求する。 */
+  plainFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    return this.rawFetch(`${this.baseUrl}${path}`, init);
+  }
+
+  /** ログインの完了(AuthFlow と試験の口)。 */
+  completeLogin(tokens: LoginTokens): void {
+    this.#generation++;
+    this.#access = tokens.accessToken ?? null;
+    this.#refresh = tokens.refreshToken ?? null;
+    this.#persist = tokens.persist !== false;
+    this.#updateRejected = false;
+    if (this.#refresh !== null && this.#persist) this.#deps.tokens.save(this.#deps.instanceId, this.#refresh);
+    this.#scheduleRefresh();
+    this.setView({ state: 'loggedIn', refresh: 'fresh', ...(tokens.username === undefined ? {} : { username: tokens.username }) });
+  }
+
+  /** 選択の時点の復元。保存のトークンがあれば更新を始める(完了を待たない)。 */
+  restoreIfNeeded(): void {
+    if (this.#view.state !== 'loggedOut' || this.#refresh === null) return;
+    this.setView({ state: 'restoring' });
+    void this.ensureFresh().catch(() => undefined);
+  }
+
+  /** auth:retry。更新待ちのときだけ受ける。 */
+  async retryRefresh(): Promise<void> {
+    if (this.#view.state !== 'loggedIn' || this.#view.refresh !== 'stalled') throw new IvionError('invalidArgument');
+    await this.ensureFresh();
+  }
+
+  /** ログアウト: この PC のトークンを消す。 */
+  logout(): void {
+    this.#clearTokens();
+    this.#deps.onSessionLost();
+    this.setView({ state: 'loggedOut' });
+  }
+
+  /** インスタンスの削除。知らせずに捨てる。 */
+  dispose(): void {
+    this.#clearTokens();
+    // 以後の要求を更新へ進めず forbidden で返す(onChanged は呼ばない)。
+    this.#view = { state: 'loggedOut' };
+  }
+
+  #clearTokens(): void {
+    this.#generation++;
+    this.#access = null;
+    this.#refresh = null;
+    this.#fresh = null;
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#clearUpdateTimer();
+    this.#deps.tokens.remove(this.#deps.instanceId);
+  }
+
+  /** 認証付きの要求(詳細設計 §5.2)。path はインスタンスの下のパス。 */
+  async authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    if (this.#view.state !== 'loggedIn' && this.#view.state !== 'restoring') throw new IvionError('forbidden');
+    if (this.#access === null || this.#expiringSoon(this.#access)) await this.#freshFor(init.signal);
+    const used = this.#access;
+    if (used === null) throw new IvionError('forbidden');
+    const first = await this.#withToken(path, init, used);
+    if (first.status !== 401) return first;
+    await first.body?.cancel().catch(() => undefined);
+    if (this.#access === used) await this.#freshFor(init.signal);
+    if (this.#access === null) throw new IvionError('forbidden');
+    const second = await this.#withToken(path, init, this.#access);
+    if (second.status === 401) {
+      await second.body?.cancel().catch(() => undefined);
+      throw new IvionError('forbidden', { status: 401 });
+    }
+    return second;
+  }
+
+  /** 更新を待つ。待っている間に要求が取り消されていたら、更新の失敗の種別でなく aborted で返す。 */
+  async #freshFor(signal: AbortSignal | null | undefined): Promise<void> {
+    try {
+      await this.ensureFresh();
+    } catch (error) {
+      if (signal?.aborted === true) throw new IvionError('aborted');
+      throw error;
+    }
+  }
+
+  #withToken(path: string, init: RequestInit, token: string): Promise<Response> {
+    const headers = new Headers(init.headers);
+    headers.set('X-Authorization', `Bearer ${token}`);
+    return this.rawFetch(`${this.baseUrl}${path}`, { ...init, headers });
+  }
+
+  #expiringSoon(token: string): boolean {
+    const { exp } = jwtClaims(token);
+    // exp を読めないトークンは期限不明として 401 に任せる。
+    return exp !== null && exp * 1000 - this.#now() < REFRESH_MARGIN_MS;
+  }
+
+  /** 更新は 1 インスタンスにつき同時に 1 本。 */
+  ensureFresh(): Promise<void> {
+    this.#fresh ??= this.#doRefresh().finally(() => {
+      this.#fresh = null;
+    });
+    return this.#fresh;
+  }
+
+  async #doRefresh(): Promise<void> {
+    const generation = this.#generation;
+    const refreshToken = this.#refresh;
+    if (refreshToken === null) {
+      this.#reject();
+      throw new IvionError('aborted');
+    }
+    if (this.#view.state === 'loggedIn') this.setView({ ...this.#view, refresh: 'refreshing' });
+    let response: Response;
+    let body: { access_token?: unknown; principal?: unknown };
+    try {
+      response = await this.plainFetch('/api/auth/refresh_access_token', jsonPost({ refresh_token: refreshToken }));
+      if (generation !== this.#generation) throw new IvionError('aborted');
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        await response.body?.cancel().catch(() => undefined);
+        this.#reject();
+        throw new IvionError('aborted');
+      }
+      if (!response.ok) throw statusError(response.status);
+      body = await readJson(response);
+      if (typeof body.access_token !== 'string' || body.access_token === '') throw new IvionError('invalid', { reason: 'response' });
+    } catch (error) {
+      const classified = classifyFetchError(error);
+      // 世代が変わった・拒否で落ちた後は状態を触らない。
+      if (generation === this.#generation && classified.kind !== 'aborted') {
+        safeLog('refreshFailed', { kind: classified.kind, ...(classified.status === undefined ? {} : { status: classified.status }) });
+        const username = this.#view.username;
+        this.setView({ state: 'loggedIn', refresh: 'stalled', ...(username === undefined ? {} : { username }) });
+      }
+      throw classified;
+    }
+    if (generation !== this.#generation) throw new IvionError('aborted');
+    this.#access = body.access_token as string;
+    this.#scheduleRefresh();
+    const username = principalName(body.principal) ?? this.#view.username;
+    this.setView({ state: 'loggedIn', refresh: 'fresh', ...(username === undefined ? {} : { username }) });
+    void this.#updateRefreshToken(refreshToken, generation);
+  }
+
+  /** 拒否: トークンを消して未ログインへ戻す。 */
+  #reject(): void {
+    this.#clearTokens();
+    this.#deps.onSessionLost();
+    this.setView({ state: 'loggedOut', reason: 'refreshRejected' });
+  }
+
+  #scheduleRefresh(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
+    if (this.#access === null || this.#refresh === null) return;
+    const { exp } = jwtClaims(this.#access);
+    if (exp === null) return;
+    const wait = Math.max(0, exp * 1000 - this.#now() - REFRESH_MARGIN_MS);
+    // setTimeout の上限を超える値は 1 ms に丸められるので抑える。
+    this.#timer = setTimeout(() => void this.ensureFresh().catch(() => undefined), Math.min(wait, 2 ** 31 - 1));
+    this.#timer.unref?.();
+  }
+
+  /** refresh token の更新を試すか(詳細設計 §5.2)。 */
+  #shouldUpdate(token: string): boolean {
+    if (this.#updateRejected) return false;
+    const { exp, iat } = jwtClaims(token);
+    if (exp === null || iat === null) return true;
+    return exp * 1000 - this.#now() <= ((exp - iat) * 1000) / 2;
+  }
+
+  #clearUpdateTimer(): void {
+    if (this.#updateTimer !== null) clearTimeout(this.#updateTimer);
+    this.#updateTimer = null;
+  }
+
+  /** どの失敗でも今の refresh token を使い続ける。拒否は二度と試さず、通信障害は 10 分後と次の更新の成功の後に試す(詳細設計 §5.2)。 */
+  async #updateRefreshToken(token: string, generation: number): Promise<void> {
+    if (!this.#shouldUpdate(token)) return;
+    this.#clearUpdateTimer();
+    const retryLater = (): void => {
+      if (generation !== this.#generation) return;
+      this.#updateTimer = setTimeout(() => void this.#updateRefreshToken(token, generation), UPDATE_RETRY_MS);
+      this.#updateTimer.unref?.();
+    };
+    try {
+      const response = await this.plainFetch('/api/auth/update_refresh_token', jsonPost({ refresh_token: token }));
+      if (generation !== this.#generation) return;
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        await response.body?.cancel().catch(() => undefined);
+        this.#updateRejected = true;
+        return;
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return retryLater();
+      }
+      const body = await readJson<{ refresh_token?: unknown }>(response);
+      if (generation !== this.#generation) return;
+      if (typeof body.refresh_token !== 'string' || body.refresh_token === '') return retryLater();
+      this.#refresh = body.refresh_token;
+      if (this.#persist) this.#deps.tokens.save(this.#deps.instanceId, body.refresh_token);
+    } catch {
+      retryLater();
+    }
+  }
+}
+
+/** JSON の本文の POST。 */
+export function jsonPost(body: unknown, signal?: AbortSignal): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal === undefined ? {} : { signal }) };
+}
+
+/** 本文を maxBytes まで読む。Content-Length の有無によらず、超えたら受信を切って invalid。 */
+export async function readTextLimited(response: Response, maxBytes: number, reason: InvalidReason): Promise<string> {
+  if (Number(response.headers.get('content-length') ?? Number.NaN) > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new IvionError('invalid', { reason });
+  }
+  const reader = response.body?.getReader();
+  if (reader === undefined) return '';
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new IvionError('invalid', { reason });
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/** JSON の応答。読めなければ invalid。 */
+export async function readJson<T extends object>(response: Response): Promise<T> {
+  let value: unknown;
+  try {
+    value = await response.json();
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw new IvionError('aborted');
+    throw new IvionError('invalid', { reason: 'response' });
+  }
+  if (typeof value !== 'object' || value === null) throw new IvionError('invalid', { reason: 'response' });
+  return value as T;
+}

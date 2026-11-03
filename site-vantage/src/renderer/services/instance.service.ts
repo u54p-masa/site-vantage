@@ -1,0 +1,131 @@
+// インスタンスの一覧・選択・ログインの状態の写し(詳細設計 §1.4・§4.2)。正はメインで、ログインの状態は auth:changed で追従し、自分で推測しない。
+import { computed, signal } from '@angular/core';
+import type { AuthChanged, AuthReason, AuthView, InstanceView, SiteVantageBridge } from '../../shared/bridge-api.ts';
+import type { ErrorKind, Result } from '../../shared/result.ts';
+
+type InstanceBridge = Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged'>;
+
+export type InstanceDialog = { readonly type: 'add' } | { readonly type: 'remove'; readonly instance: InstanceView } | null;
+
+export class InstanceService {
+  readonly #bridge: InstanceBridge;
+  /** サイトの一覧を読むか閉じるかの判断の口。選択が変わるときは先に null で呼ぶ。 */
+  #selectionListener: (selected: InstanceView | null) => void = () => undefined;
+  readonly instances = signal<readonly InstanceView[]>([]);
+  readonly selectedId = signal<string | null>(null);
+  readonly selected = computed(() => this.instances().find((i) => i.id === this.selectedId()) ?? null);
+  readonly #auths = signal<ReadonlyMap<string, AuthView>>(new Map());
+  /** 選択中のインスタンスのログインの状態。 */
+  readonly auth = computed<AuthView | null>(() => {
+    const s = this.selected();
+    return s === null ? null : (this.#auths().get(s.id) ?? { state: s.auth });
+  });
+  readonly username = computed(() => this.auth()?.username ?? null);
+  /** 未ログインへ戻った理由(次のログインの開始か別の選択で消す)。 */
+  readonly reason = signal<AuthReason | null>(null);
+  /** ログインの操作の失敗。 */
+  readonly actionError = signal<ErrorKind | null>(null);
+  readonly dialog = signal<InstanceDialog>(null);
+
+  constructor(bridge: InstanceBridge) {
+    this.#bridge = bridge;
+    bridge.onAuthChanged((event) => this.#authChanged(event));
+  }
+
+  setSelectionListener(listener: (selected: InstanceView | null) => void): void {
+    this.#selectionListener = listener;
+  }
+
+  async load(): Promise<void> {
+    const result = await this.#bridge.instancesList();
+    if (!result.ok) return;
+    this.instances.set(result.value.instances);
+    this.selectedId.set(result.value.selectedId);
+    if (result.value.selectedId !== null) this.#selectionListener(this.selected());
+  }
+
+  /** 行を押す。同じ行なら何もしない。サイトを先に閉じ、メインの選択が済んでから次を読む(sites:list はメインの選択を対象にするため)。 */
+  async select(id: string | null): Promise<void> {
+    if (id === this.selectedId()) return;
+    this.selectedId.set(id);
+    this.reason.set(null);
+    this.actionError.set(null);
+    this.#selectionListener(null);
+    const result = await this.#bridge.instancesSelect(id);
+    if (this.selectedId() !== id) return;
+    if (!result.ok) {
+      this.actionError.set(result.error.kind);
+      return;
+    }
+    if (id !== null) this.#setAuth(id, result.value);
+    this.#selectionListener(this.selected());
+  }
+
+  /** 追加。拒否の理由はダイアログが結果から出す。 */
+  async add(url: string, name: string): Promise<Result<InstanceView>> {
+    const result = await this.#bridge.instancesAdd(url, name === '' ? undefined : name);
+    if (result.ok) this.instances.update((list) => [...list, result.value]);
+    return result;
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    const result = await this.#bridge.instancesRemove(id);
+    if (result.ok) {
+      if (this.selectedId() === id) {
+        // メインが未選択へ戻している。
+        this.selectedId.set(null);
+        this.reason.set(null);
+        this.actionError.set(null);
+        this.#selectionListener(null);
+      }
+      this.instances.update((list) => list.filter((i) => i.id !== id));
+      this.#auths.update((m) => {
+        const next = new Map(m);
+        next.delete(id);
+        return next;
+      });
+    }
+    return result;
+  }
+
+  async login(): Promise<void> {
+    this.reason.set(null);
+    this.actionError.set(null);
+    this.#noteAction(await this.#bridge.authStart());
+  }
+
+  async reopen(): Promise<void> {
+    this.#noteAction(await this.#bridge.authReopen());
+  }
+
+  async cancelLogin(): Promise<void> {
+    this.#noteAction(await this.#bridge.authCancel());
+  }
+
+  async retryRefresh(): Promise<void> {
+    this.#noteAction(await this.#bridge.authRetry());
+  }
+
+  async logout(): Promise<void> {
+    this.#noteAction(await this.#bridge.authLogout());
+  }
+
+  #noteAction(result: Result<void>): void {
+    if (!result.ok) this.actionError.set(result.error.kind);
+  }
+
+  #setAuth(id: string, view: AuthView): void {
+    this.#auths.update((m) => new Map(m).set(id, view));
+    this.instances.update((list) => list.map((i) => (i.id === id ? { ...i, auth: view.state } : i)));
+  }
+
+  #authChanged(event: AuthChanged): void {
+    const before = this.instances().find((i) => i.id === event.instanceId);
+    if (before === undefined) return;
+    this.#setAuth(event.instanceId, event);
+    // 選択中でなければ画面の選択を動かさない(機能設計 §2.4.2)。
+    if (event.instanceId !== this.selectedId()) return;
+    if (event.state === 'loggedOut' && event.reason !== undefined) this.reason.set(event.reason);
+    if ((before.auth === 'loggedIn') !== (event.state === 'loggedIn')) this.#selectionListener(this.selected());
+  }
+}

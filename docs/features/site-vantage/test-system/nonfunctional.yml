@@ -1,0 +1,258 @@
+# 性能とセキュリティ。環境・偽 IVION・データ・目印の定義は test-system.md §2。
+# 「用意 A」は site-view.yml の冒頭と同じ。
+
+cases:
+  # ── 性能(category: performance)──
+  - id: ST-P1
+    category: performance
+    title: サイトを選んでから最初の点が描かれるまでの時間
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-31, requirements.md §4.1 最初の表示, requirements.md §4.1 測定の条件"
+    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない。§2.1)。kke の RVCテスト２、点の上限 800 万点(既定)。トークンを入れた開発のビルドで起こす。回線の種類と速さ、`UNMASKED_RENDERER_WEBGL` の値を記録する。"
+    steps:
+      - "アプリを起こし直して kke を選び、サイトの一覧が出た状態から RVCテスト２を押す。"
+      - "押した時刻から、3D 表示に最初の点の画素が現れるフレームの時刻までを計る。"
+      - "3 回繰り返す。"
+    target: "3 回すべて 30 秒以内。3 回の値と回線と GPU を `measured` に残す。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"
+
+  - id: ST-P2
+    category: performance
+    title: 視点を操作している 10 秒間の平均フレームレート
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-31, requirements.md §4.1 視点の操作, requirements.md §4.1 測定の条件"
+    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない。§2.1)。ST-P1 と同じ条件で開き、読み込み中が消えるまで待つ。ウィンドウは 1600 × 1000 にする。フレームの時刻は `requestAnimationFrame` の記録で読む。"
+    steps:
+      - "左ドラッグの見回しを 10 秒続け、平均のフレームレートを求める。"
+      - "W を押して移動を 10 秒続け、同じく求める。"
+      - "全体を表示の視点と屋内の視点のそれぞれで行う。"
+    target: "どの回も 10 秒間の平均が 30 fps 以上。値と回線と GPU を `measured` に残す。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"
+
+  - id: ST-P3
+    category: performance
+    title: 点の読み込みと解凍の間も視点の操作と画面の操作が止まらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-31, requirements.md §4.1 応答"
+    precondition: "環境 W(GPU 必須。§2.1)。ST-P1 と同じ条件。読み込み中の項が出ている間に計る。"
+    steps:
+      - "RVCテスト２を押した直後から 30 秒、見回しを続けて、フレームの間隔の最大を求める。"
+      - "同じ読み込みの間に、データセットの切り替えとテーマの切り替えをそれぞれ 5 回押し、押してから画面に反映するまでの時間を計る。"
+    target: "フレームの間隔の最大が 500 ms 以下。操作の反映が各回 500 ms 以下。値を `measured` に残す。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"
+
+  - id: ST-P4
+    category: performance
+    title: 点の上限を最大にしても保持する点データの上限を超えず、古いものを解放して読み込みを控える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-11, AC-32, requirements.md §4.1 メモリの上限, requirements.md §4.1 メモリの上限に達したとき"
+    precondition: "環境 F(描画が遅く保持の上限へ届かないときは、同じ偽 IVION を環境 W で動かす)。用意 A。S-L を持つ。空き RAM 16 GiB 以上。点の上限を 1 億点にする。計測は `app.getAppMetrics()` の全プロセスの作業セットの合計とする。"
+    steps:
+      - "S-L を開く前の合計を基準 M0 とする。"
+      - "S-L を開き、未読の範囲へ視点を動かし続け、記録が増えなくなるまで最大 30 分続ける。5 秒ごとに合計を読む。"
+      - "記録が増えなくなった時点の視点を保って 1 分待つ。"
+      - "最初の視点へ戻り、記録を読む。"
+    target: "合計の最大が M0 + 5 GiB 以下。上限に達した後は新しいノードの要求が増えない(控える)。最初の視点へ戻ると、最初に読んだノードの要求が再び記録される(解放された)。M0 と最大を `measured` に残す。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-P5
+    category: performance
+    title: 読み込み途中のデータの上限を超えない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-32, requirements.md §4.1 メモリの上限"
+    precondition: "環境 F。用意 A。各ノードの圧縮の大きさを 60 MiB・解凍後を 240 MiB にしたサイトを S-L の形で作る。ノードの応答に 5 秒の遅延を付ける。点の上限を 1 億点にする。"
+    steps:
+      - "サイトを開き、未読の範囲へ視点を動かしながら 5 分読み続ける。"
+      - "記録から、未完了の要求の圧縮の大きさ + 解凍後の大きさの合計の時間変化を求める。"
+    target: "合計の最大が 1 GiB 以下で、読み込みは止まらずに続く(要求の完了が増え続ける)。最大を `measured` に残す。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── セキュリティ(category: security)──
+  - id: ST-S1
+    category: security
+    title: レンダラのメモリ・通信・プロセス間の応答にトークンと署名付き URL が現れない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-33, requirements.md §4.2 トークン"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。メインの `webContents.send` を包んで `auth:changed` を控える。CDP の Network を有効にする。"
+    steps:
+      - "ログイン(承認)→ サイトの一覧 → S-A を開く → 点を読む → 更新 → ログアウト、の順に操作する。"
+      - "点を読んだ時点とログアウトの後に CDP でヒープのスナップショットを取り、`window.siteVantage` の読み取りの関数(`settings:get`・`instances:list`・`sites:list`)を呼んで戻り値を控える。"
+      - "控えた戻り値と `auth:changed`・スナップショット・DOM・`localStorage`・`sessionStorage`・CDP の通信の記録を、目印と `http` で検索する。"
+    expected:
+      - "どこにも目印(§2.3)が無い。"
+      - "レンダラの通信は `app://site-vantage/` と `blob:`・`data:` だけである。"
+      - "控えた戻り値と `auth:changed` に現れる URL は、利用者が入力したインスタンスの URL だけである。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S2
+    category: security
+    title: 実 IVION でレンダラとログにトークンと署名付き URL の形が現れない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-33, AC-35, requirements.md §4.2 トークン, requirements.md §4.2 ログ"
+    precondition: "環境 K。作業フォルダを作り、トークンを入れる。ST-S1 と同じ控えを入れる。"
+    steps:
+      - "RVCテスト２を開き、点を読み、視点を動かす。"
+      - "ST-S1 と同じ所と、標準出力・標準エラー・`userData` の全ファイル・開発者ツールのコンソールを、入れたトークンの値と、署名の形(`Signature=`・`X-Amz-`・`Expires=`・`Key-Pair-Id=`・`Authorization`)で検索する。"
+    expected:
+      - "どれも見つからない。検索の結果は件数だけを結果に残し、値を残さない。"
+    cleanup: "作業フォルダを消す。"
+
+  - id: ST-S3
+    category: security
+    title: 保存先に refresh token の平文が現れず、アクセストークンと署名付き URL が書かれない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-34, requirements.md §4.2 保存"
+    precondition: "暗号化あり(§2.2)の環境で偽 IVION を起こす。作業フォルダを作り、接続先に追加する。"
+    steps:
+      - "ログイン(承認)→ S-A を開く → 点を読む → refresh token の更新まで操作する。"
+      - "アプリを閉じる。`userData` の全ファイルをバイト列のまま目印で検索する(平文と base64 の形の両方)。"
+      - "`settings.json` と `tokens.json` の項目を読む。"
+    expected:
+      - "全ファイルに目印が無い。"
+      - "`settings.json` にトークンの項目が無い。"
+      - "`tokens.json` に、暗号化した値だけがある。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S4
+    category: security
+    title: ログとコンソールにトークン・署名付き URL・認証のヘッダが出ない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-35, requirements.md §4.2 ログ"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。標準出力・標準エラーと、レンダラの `console` と worker の `console` の全件を控える。"
+    steps:
+      - "ログイン → S-A を開く → 点を読む。"
+      - "ノードの 503 と切断、一覧の 403 と 500、更新の 401、`200` の応答、壊れた JSON を順に起こす。"
+      - "控えと `userData` の全ファイルを、目印・`X-Authorization`・`Bearer`・`http` で検索する。"
+    expected:
+      - "目印・`X-Authorization`・`Bearer` が無い。"
+      - "URL の形は、利用者が入力したインスタンスの URL を含めてログに無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S5
+    category: security
+    title: アプリがパスワードを受け取らず、保存しない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4.2 パスワード"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。"
+    steps:
+      - "ST-38 の各状態で、`input[type=password]` と、`password` を含む `name`・`autocomplete`・ラベルを数える。"
+      - "`window.siteVantage` の関数の名前を列挙する。"
+      - "ログインから S-A を開くまでの記録の本文を `password` で検索する。"
+    expected:
+      - "どの状態でも 0 件である。"
+      - "パスワードを取る関数が無い。"
+      - "記録の本文にパスワードが無く、パスワードのログインの口(`/api/auth/generate_tokens` など)への要求が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S6
+    category: security
+    title: レンダラが Node.js に触れず、外部ページへの移動・新しいウィンドウ・アプリ外のスクリプトが拒まれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-36, requirements.md §4.2 Electron の守り"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を 2 本起こす(外部の役 Z は接続先に追加しない)。サイト名を `<img src=x onerror=window.__xss=1>` にしたサイトを持たせ、トークンを入れて選ぶ。"
+    steps:
+      - "レンダラで `typeof require`・`typeof process`・`typeof module`・`window.__xss` を読む。`webContents.getLastWebPreferences()` を読む。"
+      - "`location.href` と `<a target=_blank>` の押下、`window.open` で Z へ向ける。"
+      - "`<script src>` で Z のスクリプトを足す。`<script>` のインラインと `eval` を試す。"
+      - "配信の応答の CSP のヘッダを読む。"
+    expected:
+      - "`require` などが `undefined` で、`sandbox`・`contextIsolation` が真、`nodeIntegration`・`webviewTag` が偽である。"
+      - "URL が `app://site-vantage/` のままで、ウィンドウが増えず、Z の記録が 0 件である。"
+      - "スクリプトが実行されず、`window.__xss` が未定義で、サイト名が文字として出る。"
+      - "CSP に `script-src 'self'` がある。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S7
+    category: security
+    title: 登録したインスタンスと、それが返した署名付き URL の先にだけ通信する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-37, requirements.md §4.2 通信先, requirements.md §4.2 プロセス間の口"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を A と Z(接続先に追加しない)の 2 本起こす。A にトークンを入れて選ぶ。A は S-A を持つ。"
+    steps:
+      - "レンダラから Z へ `fetch`・`XMLHttpRequest`・`WebSocket`・`<img>` を試し、`blocked()` を読む。"
+      - "A の `GET /api/sites` を Z へのリダイレクトにする。"
+      - "A の署名付き URL の応答を、Z のオリジンの URL、`http://169.254.169.254/` の URL にして S-A を開く。"
+      - "A のデータのファイルの応答を Z へのリダイレクトにして S-A を開く。"
+    expected:
+      - "Z の記録が 0 件である。4 つの試行がどれも届かず、`blocked()` が増える。"
+      - "リダイレクトの先へ要求が出ず、一覧やデータセットの失敗として知らされる。"
+      - "署名付き URL が拒まれたデータセットは失敗として知らされ、そのオリジンへの要求が出ない。"
+      - "`window.siteVantage` に URL を引数に取る関数が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S8
+    category: security
+    title: 証明書の検証に失敗する接続先は接続せずに失敗として知らせる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-37, requirements.md §4.2 通信先"
+    precondition: "環境 F。`SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` を付けない。作業フォルダを作り、自己署名の証明書の偽 IVION を `https://127.0.0.1` で起こす。接続先に追加する。"
+    steps:
+      - "選んでログインを始める。文言を読む。"
+      - "トークンを入れて、サイトの一覧を読ませる。"
+    expected:
+      - "どちらも証明書の失敗と分かる文言で知らされる。"
+      - "偽 IVION の記録に HTTP の要求が 1 件も無い(TLS の段階で切れる)。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S9
+    category: security
+    title: レンダラから呼べる操作が必要なものだけに絞られ、不正な値が拒まれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4.2 プロセス間の口"
+    precondition: "環境 F。用意 A。S-A を持つ。S-A を開く。"
+    steps:
+      - "`window.siteVantage` の関数を列挙して機能設計 §1.3 の表と比べる。"
+      - "次を呼ぶ: `site:open` に一覧に無い ID。`dataset:open` に古い取り回し番号。`cloud:read-node` に `size` 65 MiB、`expectedBytes` 257 MiB、負の `offset`、文字列の `size`。`settings:update` に範囲外の点の上限と `instances`。`instances:remove` に一覧に無い ID。`instances:add` に 2,049 字の URL。"
+      - "試験の script でアプリの画面に `iframe` を足して呼び出しを試す。"
+    expected:
+      - "公開された関数が表の操作だけである。"
+      - "不正な値はすべて拒まれるか取り消し済みで返り、設定・一覧が変わらず、記録に要求が増えない。アプリは落ちない。"
+      - "`iframe` は読み込まれないか、呼び出しが拒まれる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S10
+    category: security
+    title: 既定のブラウザで開く先が選択中のインスタンスの承認画面だけである
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-40, requirements.md §4.2 ブラウザの起動"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を A・B の 2 本起こして接続先に追加する。サイトの説明に `https://evil.example.invalid/` を持たせる。"
+    steps:
+      - "A でログインを始め、もう一度開くを押す。B を選んでログインを始める。A を承認にする。"
+      - "A を選んで S-A を開き、サイトの情報の説明を押す。"
+      - "レンダラの `window.open` で `https://evil.example.invalid/` を試す。"
+      - "`takeOpenedUrls()` を読む。"
+    expected:
+      - "控えた URL が 3 件で、順に A・A・B の承認画面の形(`{instance}?mandate=…&supplicant=SiteVantage`)である。"
+      - "説明の URL も `window.open` の URL も控えに無い。"
+      - "`window.siteVantage` に開く先の URL を渡す関数が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"

@@ -1,0 +1,133 @@
+{
+  "app": {
+    "name": "SiteVantage"
+  },
+  "top": {
+    "toggleLeft": "Toggle left panel",
+    "toggleRight": "Toggle right panel",
+    "language": "Switch language",
+    "theme": "Switch theme",
+    "themeToDark": "Switch to dark",
+    "themeToLight": "Switch to light",
+    "loggedInUnknown": "Logged in",
+    "logout": "Log out",
+    "langJa": "日本語",
+    "langEn": "English"
+  },
+  "instance": {
+    "title": "Instances",
+    "add": "Add instance",
+    "empty": "No instances yet. Use + to add one.",
+    "menu": "Menu",
+    "remove": "Remove"
+  },
+  "login": {
+    "title": "Log in",
+    "notLoggedIn": "You are not logged in to this instance.",
+    "start": "Log in with browser",
+    "memoryOnly": "Login cannot be saved in this environment. You need to log in each time the app starts.",
+    "waiting": "Approve in your browser. Waiting for approval.",
+    "reopen": "Open approval page again",
+    "cancel": "Cancel",
+    "waitingHint": "You can select other instances and change settings while waiting.",
+    "reason": {
+      "cancelled": "Login was cancelled.",
+      "denied": "Approval was denied. Please log in again.",
+      "expired": "The approval has expired. Please log in again.",
+      "refreshRejected": "Your login has expired. Please log in again.",
+      "failed": "Login failed. Please log in again."
+    },
+    "actionFailed": "The login operation failed. {reason}",
+    "restoring": "Checking your login…",
+    "exchanging": "Receiving your login…",
+    "remaining": "{time} left",
+    "confirmFailing": "Checking the approval is failing. It will keep trying."
+  },
+  "sites": {
+    "title": "Sites",
+    "filter": "Filter by site name",
+    "loading": "Loading sites…",
+    "empty": "No sites available.",
+    "noMatch": "No sites match the filter.",
+    "failed": "Cannot read the site list. {reason}",
+    "refreshStalled": "Your login could not be refreshed. Check your connection."
+  },
+  "datasets": {
+    "title": "Datasets ({shown} / {total})",
+    "none": "Select a site to see its datasets.",
+    "loading": "Loading datasets…",
+    "empty": "No datasets.",
+    "unavailable": "Cannot be displayed",
+    "preparing": "Preparing…",
+    "failedRow": "Cannot read",
+    "failed": "Cannot read the dataset list. {reason}",
+    "reason": {
+      "encoding": "Cannot be displayed (unsupported format)",
+      "noPosition": "Cannot be displayed (no position attribute)",
+      "noRgb": "Cannot be displayed (no color attribute)",
+      "metadata": "Cannot be displayed (invalid information)",
+      "oldVersion": "Cannot be displayed (old IVION format)",
+      "notPotree2": "Cannot be displayed (streaming not supported)",
+      "noReferenceSystem": "Cannot be displayed (no site transform)"
+    }
+  },
+  "view": {
+    "fit": "Fit all",
+    "guide": "Select a site in the left panel to display its point cloud.",
+    "drawn": "Showing {drawn} / {budget} points",
+    "loading": "Loading {count} nodes",
+    "failed": "{count} nodes not read",
+    "noWebgl": "Cannot initialize the 3D view."
+  },
+  "settings": {
+    "title": "Display settings",
+    "budget": "Point budget",
+    "pointSize": "Point size",
+    "pointSizeValue": "{size} px",
+    "budgetMillion": "{count} million points",
+    "budgetOku": "{count} million points"
+  },
+  "siteInfo": {
+    "title": "Site information",
+    "none": "Select a site to see its information.",
+    "name": "Name",
+    "description": "Description",
+    "id": "ID",
+    "datasets": "Datasets",
+    "datasetsValue": "{shown} shown / {total} total",
+    "points": "Total points",
+    "extent": "Extent",
+    "extentValue": "{x} × {y} × {z} m"
+  },
+  "dialog": {
+    "cancel": "Cancel",
+    "addTitle": "Add instance",
+    "url": "URL",
+    "name": "Display name (host name if omitted)",
+    "add": "Add",
+    "removeTitle": "Remove instance",
+    "removeBody": "Remove \"{name}\" from the list on this PC. Its login information is also deleted.",
+    "remove": "Remove"
+  },
+  "notice": {
+    "close": "Close",
+    "retry": "Retry",
+    "settingsReset": "The saved settings could not be read, so the app started with the default settings.",
+    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out."
+  },
+  "errors": {
+    "network": "Cannot connect. Check your connection.",
+    "tls": "The server certificate could not be verified.",
+    "forbidden": "You do not have permission.",
+    "notFound": "The data was not found.",
+    "server": "A server error occurred.",
+    "invalid": "The data cannot be read.",
+    "aborted": "Cancelled.",
+    "invalidArgument": "An internal error occurred.",
+    "invalidUrl": "The URL format is not valid.",
+    "notHttps": "The URL must start with https.",
+    "duplicate": "This URL is already in the list.",
+    "unsupported": "This dataset cannot be displayed.",
+    "busy": "The app is busy."
+  }
+}

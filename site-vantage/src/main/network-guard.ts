@@ -1,0 +1,92 @@
+// 外への要求の遮断(詳細設計 §4.3)。app://site-vantage/・blob:・data:(開発の条件では devtools: も)以外を取り消して数える。
+import { APP_BASE_URL } from './app-protocol.ts';
+
+export const RECENT_BLOCKED_LIMIT = 20;
+
+export class NetworkGuard {
+  readonly #allowDevtools: boolean;
+  #count = 0;
+  readonly #recent: string[] = [];
+
+  constructor(options: { readonly allowDevtools?: boolean } = {}) {
+    this.#allowDevtools = options.allowDevtools === true;
+  }
+
+  isAllowed(url: string): boolean {
+    if (url.startsWith(APP_BASE_URL) || url.startsWith('blob:') || url.startsWith('data:')) return true;
+    return this.#allowDevtools && url.startsWith('devtools:');
+  }
+
+  /** webRequest.onBeforeRequest の受け手。 */
+  handle(details: { readonly url: string }, callback: (response: { cancel: boolean }) => void): void {
+    if (this.isAllowed(details.url)) {
+      callback({ cancel: false });
+      return;
+    }
+    this.#count++;
+    this.#recent.push(details.url);
+    if (this.#recent.length > RECENT_BLOCKED_LIMIT) this.#recent.shift();
+    callback({ cancel: true });
+  }
+
+  get blockedCount(): number {
+    return this.#count;
+  }
+
+  get recentBlocked(): readonly string[] {
+    return [...this.#recent];
+  }
+}
+
+/**
+ * 通信専用セッションの通信先の判定(詳細設計 §5.9)。登録済みインスタンスのオリジンと、開いているサイトの署名付き URL のオリジンだけを通す。
+ * webRequest の受け手はリダイレクトの先にも呼ばれる。インスタンスのオリジン以外へ X-Authorization を渡さない。
+ */
+export class OriginAllowlist {
+  #instances = new Set<string>();
+  readonly #signed = new Set<string>();
+
+  /** インスタンスの URL の一覧を丸ごと置き換える(追加・削除・起動時)。 */
+  setInstances(urls: readonly string[]): void {
+    this.#instances = new Set(urls.map((u) => new URL(u).origin));
+  }
+
+  addSigned(origin: string): void {
+    this.#signed.add(origin);
+  }
+
+  clearSigned(): void {
+    this.#signed.clear();
+  }
+
+  isAllowed(url: string): boolean {
+    let origin: string;
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      return false;
+    }
+    return this.#instances.has(origin) || this.#signed.has(origin);
+  }
+
+  /** webRequest.onBeforeRequest の受け手。 */
+  handle(details: { readonly url: string }, callback: (response: { cancel: boolean }) => void): void {
+    callback({ cancel: !this.isAllowed(details.url) });
+  }
+
+  /** webRequest.onBeforeSendHeaders の受け手。 */
+  handleHeaders(details: { readonly url: string; readonly requestHeaders: Record<string, string> }, callback: (response: { requestHeaders: Record<string, string> }) => void): void {
+    let isInstance = false;
+    try {
+      isInstance = this.#instances.has(new URL(details.url).origin);
+    } catch {
+      isInstance = false;
+    }
+    if (isInstance) {
+      callback({ requestHeaders: details.requestHeaders });
+      return;
+    }
+    const headers = Object.fromEntries(Object.entries(details.requestHeaders).filter(([k]) => k.toLowerCase() !== 'x-authorization'));
+    callback({ requestHeaders: headers });
+  }
+}

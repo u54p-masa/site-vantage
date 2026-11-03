@@ -1,0 +1,247 @@
+# 接続先のインスタンスとログインの受入シナリオ。環境と偽 IVION の定義は test-system.md §2。
+
+cases:
+  - id: ST-7
+    category: acceptance
+    title: インスタンスを追加し、不正な URL は理由が出て追加されず、再起動後も一覧に残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1, AC-1"
+    precondition: "環境 F。作業フォルダを作り(§2.6)、空の `userData` で起こす。接続は要らない。"
+    steps:
+      - "`https://a.example.invalid/iv/` を表示名 `拠点A` で追加する。"
+      - "`https://b.example.invalid` を表示名なしで追加する。"
+      - "`not a url`、`http://c.example.invalid`、`https://A.EXAMPLE.INVALID/iv` を順に追加しようとする。"
+      - "起こし直す。"
+    expected:
+      - "1 件目は `拠点A`、2 件目は `b.example.invalid` の表示名で一覧に出る。"
+      - "3 つの URL は、形の誤り・`https` でない・一覧にある、の別々の理由がダイアログに出て、一覧に増えない。"
+      - "起こし直した後も、2 件が同じ表示名で残る。"
+    cleanup: "作業フォルダを消す。"
+
+  - id: ST-8
+    category: acceptance
+    title: インスタンスを切り替えると表示が閉じ、切替先のログインの状態に応じた画面が出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-2, AC-2"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を A・B・C の 3 本起こして(§2.3)、A と C にトークンを入れ、B は入れない。A は S-A、C は S-B を持つ。"
+    steps:
+      - "A を選び、S-A を開いて点が描かれるまで待つ。"
+      - "B へ切り替える。"
+      - "A へ切り替える。"
+      - "S-A を開き、C へ切り替える。"
+    expected:
+      - "B へ切り替えると、点とサイトの選択が消え、ログインの操作が出る。"
+      - "A へ戻すと、ログインの操作なしにサイトの一覧が出て、サイトは未選択で、3D 表示に点が無い。"
+      - "C へ切り替えると、S-A の点が消え、C のサイトの一覧が出る。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-9
+    category: acceptance
+    title: 確認のうえインスタンスを削除すると、接続先とトークンがこの PC から消える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-3, AC-3"
+    precondition: "暗号化あり(§2.2)の環境で偽 IVION を A・B の 2 本起こす。作業フォルダを作り、A と B に目印入りのトークンを `persist` 付きで入れる。"
+    steps:
+      - "A を選び、S-A を開く。"
+      - "A の削除を押し、確認でキャンセルする。"
+      - "B の削除を確認して進める。"
+      - "A の削除を確認して進める。"
+      - "起こし直し、`userData` の全ファイルを読む。"
+    expected:
+      - "キャンセルでは何も変わらない。"
+      - "確認に対象の表示名とログインの情報も消える旨が出る。"
+      - "選択中の A を削除すると、点とサイトの選択が閉じ、インスタンスが未選択になる。"
+      - "起こし直した後の一覧に A・B が無く、`userData` の全ファイルに A・B の URL・表示名・refresh token の値(暗号化した値を含む)が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-10
+    category: acceptance
+    title: 偽 IVION で承認してログインし、サイトの一覧が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-4, AC-4"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。トークンは入れない。"
+    steps:
+      - "インスタンスを選び、「ブラウザでログイン」を押す。"
+      - "`takeOpenedUrls()` を読む。"
+      - "偽 IVION の制御の口で承認にする。"
+      - "各状態で `input[type=password]` の数を数える。"
+    expected:
+      - "開いた URL が `{instance}?mandate=…&supplicant=SiteVantage` の形である。"
+      - "承認の後、操作なしにログイン済みになり、サイトの一覧とトップバーのユーザー名が出る。"
+      - "未ログイン・承認待ち・ログイン済みのどの状態でも、パスワードの入力欄が 0 個である。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-11
+    category: acceptance
+    title: 承認を待つ間も表示と取り消しが出て、他の操作が止まらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-4, AC-5"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を A・B の 2 本起こす。A は接続先に追加して未ログイン、B はトークンを入れる。"
+    steps:
+      - "A でログインを始める。"
+      - "「承認画面をもう一度開く」を押し、`takeOpenedUrls()` を読む。"
+      - "偽 IVION で A の `validate` を一時的に 503 にして節を見て、503 を解く。"
+      - "承認待ちのまま、言語とテーマを切り替え、インスタンスを追加し、B へ切り替えてサイトを開く。"
+      - "B を選んだまま、A を承認にする。"
+      - "A へ切り替える。"
+    expected:
+      - "承認を待っている旨・残り時間・もう一度開く・取り消しが出る。"
+      - "もう一度開くと、同じ mandate の URL がもう 1 件控えられる。"
+      - "承認待ちの間の操作がすべて効く。"
+      - "503 の間は確認の失敗が節に出て承認待ちを続け、解くと消える。"
+      - "A の承認の時点で、選択は B のまま動かず、B の点も閉じない。"
+      - "A へ切り替えると、ログインの操作なしにサイトの一覧が出る。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-12
+    category: acceptance
+    title: 承認の取り消しと期限切れで、理由が出て未ログインへ戻り、やり直せる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-5, AC-6"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。mandate の期限を 15 秒にする。"
+    steps:
+      - "ログインを始めて、取り消す。"
+      - "ログインを始めて、`expired` が偽のままの応答で 15 秒待つ。"
+      - "ログインを始めて、`validate` が `expired` を真で返すようにする。"
+      - "ログインを始めて、承認にする。"
+    expected:
+      - "取り消すと未ログインへ戻り、確認の通信が止まる(記録)。"
+      - "2 つの期限切れは、どちらも期限切れの知らせが出て未ログインへ戻る。"
+      - "どの場合も次のログインを始められ、最後の承認でログイン済みになる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-13
+    category: acceptance
+    title: 承認画面での拒否は、応答で区別できれば拒否として、できなければ期限切れとして知らされる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-5, AC-6"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして接続先に追加する。mandate の期限を 15 秒にする。"
+    steps:
+      - "ログインを始めて、`validate` が詳細設計 §5.1 の拒否を表す値を返すようにする。"
+      - "ログインを始めて、拒否を表す値を返さず、3 値を偽のまま期限まで待つ。"
+    expected:
+      - "前者は期限を待たずに拒否の知らせが出て、未ログインへ戻る。文言は期限切れと別である。"
+      - "後者は期限まで承認待ちが続き、期限切れの知らせが出て未ログインへ戻る。"
+      - "どちらも次のログインを始められる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-14
+    category: acceptance
+    title: アクセストークンの期限をまたいでも操作なしにサイトの一覧と点群の読み込みが続く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-6, AC-7"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして、アクセストークンの期限を 90 秒にしたトークンを入れる。S-A・S-B を持つ。切り替え先のインスタンスとして `https://other.example.invalid` を追加する。"
+    steps:
+      - "S-A を開き、3 分間視点を動かし続ける。"
+      - "偽 IVION で今のアクセストークンを失効にして(次の要求へ 401 を返す)、別のサイトを選ぶ。"
+      - "インスタンスを別のものへ切り替えて戻し、サイトの一覧を読ませる。"
+    expected:
+      - "記録に更新の要求が 2 回以上あり、期限の切れたトークンでの要求が 401 の後に 1 回だけやり直されている。"
+      - "その間、ログインの節に戻らず、知らせが出ず、点の読み込みが続く。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-15
+    category: acceptance
+    title: 暗号化して保存できる環境で、再起動後にログインし直さずにサイトの一覧が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-6, AC-8"
+    precondition: "暗号化あり(§2.2)の環境で偽 IVION を起こす。作業フォルダを作り、接続先に追加する。"
+    steps:
+      - "ST-10 と同じ手順でログインする。"
+      - "起こし直し、インスタンスを選ぶ。"
+    expected:
+      - "承認を求められず、復元中の表示の後にサイトの一覧が出る。"
+      - "記録に `mandate/request` が増えず、`refresh_access_token` が増える。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-16
+    category: acceptance
+    title: 更新を拒否されると、ログインし直しが必要なことが出て未ログインへ戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-6, AC-9"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして、期限の切れかけたトークンを入れる。S-A を持つ。"
+    steps:
+      - "S-A を開き、点が描かれるまで待つ。"
+      - "偽 IVION の `refresh_access_token` を 401 にして、更新が走るまで待つ。"
+      - "もう一度ログインを始める。"
+    expected:
+      - "ログインし直しが必要な知らせが出て、ログインの節へ戻り、点とサイトの選択が閉じる。"
+      - "接続先の一覧にインスタンスが残り、ログインを始められる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-17
+    category: acceptance
+    title: 通信の失敗で更新できないときは未ログインへ戻らず、再試行で回復する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-6, AC-9, REQ-20, REQ-21"
+    precondition: "環境 F。作業フォルダを作り、偽 IVION を起こして、期限の切れかけたトークンを入れる。S-A を持つ。"
+    steps:
+      - "S-A を開き、点が描かれるまで待つ。"
+      - "`refresh_access_token` を接続の切断にして、更新が走るまで待つ。"
+      - "視点を動かす。"
+      - "切断を解いて、再試行を押す。"
+      - "`refresh_access_token` を 503 にして同じことを行う。"
+    expected:
+      - "どちらの失敗でも、ログインの節へ戻らず、サイトの節に知らせと再試行が出る。"
+      - "サイトの一覧・サイトの選択・読めた点が残る。"
+      - "再試行の後は知らせが消え、点の読み込みが続く。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-18
+    category: acceptance
+    title: 暗号化して保存できない環境では、トークンをファイルに書かず、起動のたびにログインが要ることが出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-6, AC-10, requirements.md §4.2 保存"
+    precondition: "環境 F。`SITE_VANTAGE_TEST_NO_ENCRYPTION=1` を付ける。作業フォルダの `userData` に、自分で作ったダミーの `tokens.json` を置く。偽 IVION を起こして接続先に追加する。"
+    steps:
+      - "起こして、ログインの節を見る。"
+      - "ST-10 と同じ手順でログインし、`userData` の全ファイルを目印で検索する。"
+      - "起こし直し、インスタンスを選ぶ。"
+    expected:
+      - "未ログインの節に、起動のたびにログインが必要な旨が常に出る。"
+      - "ログインの後も `tokens.json` が無く、全ファイルに目印が無い。"
+      - "起こし直すと未ログインで、ログインの操作が出る。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-19
+    category: acceptance
+    title: ログアウトするとトークンが消え、表示が閉じて、一覧にはインスタンスが残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-7, AC-11"
+    precondition: "暗号化あり(§2.2)の環境で偽 IVION を起こす。作業フォルダを作り、ST-10 と同じ手順でログインする。S-A を持つ。"
+    steps:
+      - "S-A を開き、点が描かれるまで待つ。"
+      - "トップバーのユーザー名のメニューからログアウトする。"
+      - "`tokens.json` を読む。起こし直して、インスタンスを選ぶ。"
+    expected:
+      - "点とサイトの選択が閉じ、ログインの節が出て、ユーザー名のメニューが消える。"
+      - "一覧にインスタンスが残る。"
+      - "`tokens.json` にそのインスタンスの値が無い。"
+      - "起こし直しても未ログインで、記録に更新の要求が増えない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"

@@ -1,0 +1,264 @@
+// 出力の確かめ(詳細設計 §1.6)。外れた項目を全部集めて返し、投げない(最初の 1 つで打ち切らない)。
+// 外側の exe(NSIS)は開かず、exe に詰めた 7z の書庫の写しが exe にバイト列のまま含まれることと、その中身が展開済みフォルダと一致することで、
+// 展開済みフォルダに当てた確かめが exe の中身にも当たることを示す。
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { createReadStream } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { crc32 } from 'node:zlib';
+import { parseBuildInfo, type BuildInfo } from '../../src/shared/build-info.ts';
+import { PackageError, sha256File, zipEntrySha256 } from './fetch.ts';
+import type { RunLike } from './stage.ts';
+
+// ---- 実行形式の見分け ----
+
+export type PeMachine = 'x64' | 'x86' | 'arm64' | 'other';
+
+/** 先頭の MZ・e_lfanew の先の PE\0\0・machine を読む。PE でなければ null。 */
+export function readPeMachine(head: Uint8Array): PeMachine | null {
+  if (head.length < 0x40 || head[0] !== 0x4d || head[1] !== 0x5a) return null;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const lfanew = view.getInt32(0x3c, true);
+  if (lfanew < 0 || lfanew + 6 > head.length) return null;
+  if (head[lfanew] !== 0x50 || head[lfanew + 1] !== 0x45 || head[lfanew + 2] !== 0 || head[lfanew + 3] !== 0) return null;
+  const machine = view.getUint16(lfanew + 4, true);
+  return machine === 0x8664 ? 'x64' : machine === 0x14c ? 'x86' : machine === 0xaa64 ? 'arm64' : 'other';
+}
+
+/** Mach-O の magic(32/64 の両エンディアンと fat)。 */
+const MACHO_MAGICS = new Set([0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca]);
+
+/** 先頭のバイトで ELF・Mach-O を見分ける。どちらでもなければ null。 */
+export function nativeKind(head: Uint8Array): 'elf' | 'macho' | null {
+  if (head.length < 4) return null;
+  if (head[0] === 0x7f && head[1] === 0x45 && head[2] === 0x4c && head[3] === 0x46) return 'elf';
+  const magic = new DataView(head.buffer, head.byteOffset, 4).getUint32(0, false);
+  return MACHO_MAGICS.has(magic) ? 'macho' : null;
+}
+
+/** ファイルの先頭 n バイト。 */
+export function readHead(path: string, n = 4096): Buffer {
+  const fd = openSync(path, 'r');
+  try {
+    const buf = Buffer.alloc(n);
+    const read = readSync(fd, buf, 0, n, 0);
+    return buf.subarray(0, read);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// ---- 書庫 ----
+
+/** 7z の signature。 */
+export const SEVEN_Z_SIGNATURE = Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]);
+
+/** exe のバイト列の中で書庫のバイト列が現れる位置(signature で候補を絞り、全体を比べる)。無ければ null。 */
+export function findEmbedded(exe: Buffer, archive: Buffer): number | null {
+  if (archive.length < SEVEN_Z_SIGNATURE.length || !archive.subarray(0, SEVEN_Z_SIGNATURE.length).equals(SEVEN_Z_SIGNATURE)) return null;
+  let from = 0;
+  for (;;) {
+    const pos = exe.indexOf(SEVEN_Z_SIGNATURE, from);
+    if (pos < 0 || pos + archive.length > exe.length) return null;
+    if (exe.subarray(pos, pos + archive.length).equals(archive)) return pos;
+    from = pos + 1;
+  }
+}
+
+/** 書庫・展開済みフォルダのファイル 1 つ(パスは / 区切り)。 */
+export interface FileRecord {
+  readonly path: string;
+  readonly size: number;
+  readonly crc: number;
+}
+
+/** 7za で書庫を検査(t)し、l -slt の出力からファイルのパス・大きさ・CRC32 を読む(書庫そのものの欄とフォルダは除く)。失敗は止める。 */
+export async function listArchive(archive: string, sevenZip: string, run: RunLike, cwd: string): Promise<FileRecord[]> {
+  const tested = await run(sevenZip, ['t', archive], { cwd });
+  if (tested.status !== 0) throw new PackageError(`7za t が失敗しました(終了コード ${String(tested.status)})`);
+  const listed = await run(sevenZip, ['l', '-slt', archive], { cwd });
+  if (listed.status !== 0) throw new PackageError(`7za l が失敗しました(終了コード ${String(listed.status)})`);
+  const body = listed.stdout.split(/\r?\n----------\r?\n/)[1] ?? '';
+  const records: FileRecord[] = [];
+  for (const block of body.split(/\r?\n\s*\r?\n/)) {
+    const fields = new Map<string, string>();
+    for (const line of block.split(/\r?\n/)) {
+      const m = /^([^=]+?) = ?(.*)$/.exec(line);
+      if (m !== null) fields.set(m[1] as string, m[2] as string);
+    }
+    const path = fields.get('Path');
+    // フォルダは Folder = +(zip など)か、Attributes の先頭の D(7z の書庫は Folder の欄を持たない)。
+    if (path === undefined || fields.get('Folder') === '+' || (fields.get('Attributes') ?? '').startsWith('D')) continue;
+    const crc = fields.get('CRC') ?? '';
+    records.push({ path: path.replaceAll('\\', '/'), size: Number(fields.get('Size') ?? '0'), crc: crc === '' ? 0 : Number.parseInt(crc, 16) });
+  }
+  return records;
+}
+
+// ---- 確かめ ----
+
+/** 外れた項目の箇条(詳細設計 §1.6)。 */
+export type VerifyItem = '外側の exe' | 'site-vantage.exe' | 'app の置き場' | '依存' | 'ELF・Mach-O・リンク' | 'map・d.ts' | '書庫' | '出自の記録' | '試験の口';
+
+export interface Problem {
+  readonly item: VerifyItem;
+  readonly detail: string;
+}
+
+export interface VerifyUnpackedInput {
+  /** 展開済みフォルダ(win-unpacked)。 */
+  readonly unpacked: string;
+  /** 照合した Electron の zip(electron.exe とバイト一致を見る)。 */
+  readonly electronZip: string;
+  /** 1 で読んだ値(出自の記録と比べる)。 */
+  readonly buildInfo: Pick<BuildInfo, 'version' | 'commit' | 'electron' | 'target'>;
+}
+
+/** フォルダの下の全部(フォルダ・ファイル・リンク)を / 区切りの相対パスで返す。 */
+function walk(root: string): { readonly rel: string; readonly abs: string; readonly kind: 'dir' | 'file' | 'link' | 'other' }[] {
+  const out: { rel: string; abs: string; kind: 'dir' | 'file' | 'link' | 'other' }[] = [];
+  const go = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      const rel = relative(root, abs).split(sep).join('/');
+      if (entry.isSymbolicLink()) out.push({ rel, abs, kind: 'link' });
+      else if (entry.isDirectory()) {
+        out.push({ rel, abs, kind: 'dir' });
+        go(abs);
+      } else out.push({ rel, abs, kind: entry.isFile() ? 'file' : 'other' });
+    }
+  };
+  if (existsSync(root)) go(root);
+  return out;
+}
+
+/** app の置き場に在るべきファイル。 */
+const APP_FILES = ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/renderer/browser/index.html'] as const;
+
+/** 配布物の main に現れてはならない試験の口の文字列(詳細設計 §1.6)。 */
+export const TEST_HOOK_STRINGS = ['__siteVantageTest', 'SITE_VANTAGE_TEST_HOOKS', 'SITE_VANTAGE_TEST_USER_DATA', 'SITE_VANTAGE_TEST_NO_ENCRYPTION', 'SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP'] as const;
+
+/** 展開済みフォルダの確かめ(site-vantage.exe・app の置き場・依存の不在・混入・出自の記録・試験の口)。 */
+export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Problem[]> {
+  const problems: Problem[] = [];
+  const add = (item: VerifyItem, detail: string): void => void problems.push({ item, detail });
+  const resources = join(input.unpacked, 'resources');
+  const entries = walk(input.unpacked);
+
+  // site-vantage.exe: PE の x64 で、Electron の zip の electron.exe とバイト一致。
+  await guard(add, 'site-vantage.exe', async () => {
+    const exe = join(input.unpacked, 'site-vantage.exe');
+    if (!existsSync(exe)) return add('site-vantage.exe', `${exe} がありません`);
+    const machine = readPeMachine(readHead(exe));
+    if (machine !== 'x64') add('site-vantage.exe', `${exe} が PE の x64 ではありません(${String(machine)})`);
+    const [actual, expected] = await Promise.all([sha256File(exe), zipEntrySha256(input.electronZip, 'electron.exe')]);
+    if (actual !== expected) add('site-vantage.exe', `${exe} が Electron の zip の electron.exe と一致しません`);
+  });
+
+  // app の置き場: ファイルが在る。
+  for (const f of APP_FILES) if (!existsSync(join(resources, 'app', f))) add('app の置き場', `resources/app/${f} がありません`);
+
+  // 依存: 束ねるので resources の下に node_modules を置かない。
+  for (const e of entries) if (e.rel.startsWith('resources/') && e.kind === 'dir' && e.rel.endsWith('node_modules')) add('依存', `${e.rel} は置きません`);
+
+  // 混入: ELF・Mach-O・シンボリックリンクが無い。
+  for (const e of entries) {
+    if (e.kind === 'link') add('ELF・Mach-O・リンク', `${e.rel} はシンボリックリンクです`);
+    else if (e.kind === 'file') {
+      const kind = nativeKind(readHead(e.abs, 4));
+      if (kind !== null) add('ELF・Mach-O・リンク', `${e.rel} は ${kind === 'elf' ? 'ELF' : 'Mach-O'} です`);
+    }
+  }
+
+  // map・d.ts: resources/ の下に無い。
+  for (const e of entries) {
+    if (e.kind !== 'file' || !e.rel.startsWith('resources/')) continue;
+    if (e.rel.endsWith('.map') || e.rel.endsWith('.d.ts')) add('map・d.ts', `${e.rel} は置きません`);
+  }
+
+  // 試験の口: 束に文字列が無い(§3.4 の定数が偽で分岐ごと落ちていること)。
+  for (const e of entries) {
+    if (e.kind !== 'file' || !/^resources\/app\/dist\/(main|preload)\//.test(e.rel)) continue;
+    const text = readFileSync(e.abs, 'utf8');
+    for (const s of TEST_HOOK_STRINGS) if (text.includes(s)) add('試験の口', `${e.rel} に ${s} が残っています`);
+  }
+
+  // 出自の記録: parseBuildInfo で読め、1 で読んだ値と一致する。
+  const infoPath = join(resources, 'build-info.json');
+  let info: BuildInfo | null = null;
+  try {
+    info = parseBuildInfo(JSON.parse(readFileSync(infoPath, 'utf8')));
+  } catch {
+    info = null;
+  }
+  if (info === null) add('出自の記録', `${infoPath} を読めません`);
+  else {
+    for (const k of ['version', 'commit', 'electron', 'target'] as const) {
+      if (info[k] !== input.buildInfo[k]) add('出自の記録', `build-info.json の ${k} が ${info[k]} です(期待 ${input.buildInfo[k]})`);
+    }
+  }
+  return problems;
+}
+
+export interface VerifyArtifactInput {
+  /** 外側の exe。 */
+  readonly exe: string;
+  readonly maxBytes: number;
+  /** 書庫の写しを置いたフォルダ(.package/work/check)。 */
+  readonly checkDir: string;
+  readonly unpacked: string;
+  /** 7za の実行ファイル。 */
+  readonly sevenZip: string;
+  readonly run: RunLike;
+}
+
+/** 展開済みフォルダのファイルの集合(パス・大きさ・CRC32)。 */
+async function unpackedRecords(unpacked: string): Promise<FileRecord[]> {
+  const records: FileRecord[] = [];
+  for (const e of walk(unpacked)) {
+    if (e.kind !== 'file') continue;
+    let crc = 0;
+    for await (const chunk of createReadStream(e.abs)) crc = crc32(chunk as Buffer, crc);
+    records.push({ path: e.rel, size: statSync(e.abs).size, crc });
+  }
+  return records;
+}
+
+const recordKey = (r: FileRecord): string => `${r.path}\t${r.size}\t${r.crc.toString(16).padStart(8, '0')}`;
+
+/** 外側の exe と書庫の確かめ。 */
+export async function verifyArtifact(input: VerifyArtifactInput): Promise<Problem[]> {
+  const problems: Problem[] = [];
+  const add = (item: VerifyItem, detail: string): void => void problems.push({ item, detail });
+
+  // 外側の exe: 在り、PE(x86 か x64)で、大きさが上限以下。
+  const exeExists = existsSync(input.exe);
+  if (!exeExists) add('外側の exe', `${input.exe} がありません`);
+  else {
+    const machine = readPeMachine(readHead(input.exe));
+    if (machine !== 'x86' && machine !== 'x64') add('外側の exe', `${input.exe} が PE の x86・x64 ではありません(${String(machine)})`);
+    const size = statSync(input.exe).size;
+    if (size > input.maxBytes) add('外側の exe', `${input.exe} の大きさ ${size} バイトが上限 ${input.maxBytes} バイトを超えています`);
+  }
+
+  // 書庫: 写しがちょうど 1 つで、exe の中に在り、7za t が通り、中身が展開済みフォルダと一致する。
+  await guard(add, '書庫', async () => {
+    const copies = existsSync(input.checkDir) ? readdirSync(input.checkDir).filter((n) => n.endsWith('.nsis.7z')) : [];
+    if (copies.length !== 1) return add('書庫', `${input.checkDir} に書庫の写しがちょうど 1 つありません(${copies.length} 個)`);
+    const archive = join(input.checkDir, copies[0] as string);
+    if (exeExists && findEmbedded(readFileSync(input.exe), readFileSync(archive)) === null) add('書庫', `${archive} が外側の exe の中に見つかりません`);
+    const listed = new Set((await listArchive(archive, input.sevenZip, input.run, input.checkDir)).map(recordKey));
+    const local = new Set((await unpackedRecords(input.unpacked)).map(recordKey));
+    for (const k of listed) if (!local.has(k)) add('書庫', `書庫にだけ在るか違うもの: ${k}`);
+    for (const k of local) if (!listed.has(k)) add('書庫', `展開済みフォルダにだけ在るか違うもの: ${k}`);
+  });
+  return problems;
+}
+
+/** 確かめの中の例外を、その箇条の外れとして受ける(投げない)。 */
+async function guard(add: (item: VerifyItem, detail: string) => void, item: VerifyItem, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (error) {
+    add(item, error instanceof Error ? error.message : String(error));
+  }
+}

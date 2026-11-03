@@ -1,0 +1,146 @@
+# test-unit.yml の分割パーツ(ビルドと配布物)。帯は UT-330〜UT-349 / UT-W90〜UT-W99。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 原文を読むケースの起点は join(process.cwd(), '<パス>')(cwd は site-vantage/)。実際のパッケージは作らず、切り出した判定を一時フォルダで試す。
+cases:
+  - id: UT-330
+    type: blackbox
+    title: "--test-hooks を付けたビルドだけ __SV_TEST_HOOKS__ が真"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/build.ts の引数の読み"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §1.6"
+    spec_file: site-vantage/test/scripts/build.test.ts
+    implemented: true
+    input: "引数が a. なし b. --production c. --production --test-hooks"
+    expected: "esbuild の define の __SV_TEST_HOOKS__ が a・b は false、c は true"
+
+  - id: UT-331
+    type: blackbox
+    title: "esbuild は main と preload の 2 つで、external は electron だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/build.ts"
+    design_ref: "detailed-design.md §1.6"
+    spec_file: site-vantage/test/scripts/build.test.ts
+    implemented: true
+    input: "esbuild に渡す設定を読む"
+    expected: "入口が src/main/main.ts と src/preload/preload.ts の 2 つで、external が electron だけ"
+
+  - id: UT-332
+    type: blackbox
+    title: "--test-hooks なしの束に差し込み口の文字列が残らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/build.ts と src/main/test-hooks.ts"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/scripts/build.test.ts
+    implemented: true
+    input: "src/main/main.ts を入口に esbuild を define の真・偽で束ねる"
+    expected: "偽の束に __siteVantageTest・SITE_VANTAGE_TEST_ が無い。真の束にはある"
+
+  - id: UT-333
+    type: blackbox
+    title: "verify は束に試験の口の文字列があれば落とす"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts"
+    design_ref: "detailed-design.md §1.6、detailed-design.md §3.4"
+    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "一時フォルダの束に a. 試験の口の文字列なし b. __siteVantageTest を含む c. SITE_VANTAGE_TEST_HOOKS を含む"
+    expected: "a は通る。b・c は失敗し、見つけた文字列を名指しする"
+
+  - id: UT-334
+    type: blackbox
+    title: "stage が置くのは dist と build-info.json だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/stage.ts"
+    design_ref: "detailed-design.md §1.6"
+    spec_file: site-vantage/test/scripts/package/stage.test.ts
+    implemented: true
+    input: "dist・build-info.json・node_modules・src・test を持つ一時フォルダから stage する"
+    expected: "置き場に dist と build-info.json があり、node_modules・src・test・Node の実行ファイルが無い"
+
+  - id: UT-335
+    type: blackbox
+    title: "パッケージの名前は site-vantage で、上限の環境変数は SITE_VANTAGE_PACKAGE_MAX_MB"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/options.ts と scripts/package/builder-config.ts"
+    design_ref: "detailed-design.md §1.6"
+    spec_file: site-vantage/test/scripts/package/options.test.ts
+    implemented: true
+    input: "環境変数が なし・100・0・abc で読む。builderConfig を作る"
+    expected: "100 は 100 MiB、なしは既定、0・abc は失敗。設定の製品名と出力の名前が site-vantage を使い、bundle-editor の語が無い"
+
+  - id: UT-336
+    type: blackbox
+    title: "fetch の Electron の版と SHA の読みは bundle-editor と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/fetch.ts"
+    design_ref: "detailed-design.md §1.6"
+    spec_file: site-vantage/test/scripts/package/fetch.test.ts
+    implemented: true
+    input: "package.json の electron の版 a. あり b. なし。SHASUMS の本文に対象の行が c. ある d. 無い"
+    expected: "a と c は値を返し、b・d は失敗する"
+
+  - id: UT-337
+    type: blackbox
+    title: "launcher の版の 4 桁と makensis の引数"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/launcher.ts"
+    design_ref: "detailed-design.md §1.6"
+    spec_file: site-vantage/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: "版 1.2.3 と 1.2.3-rc.1 で version4 と makensisArgs を呼ぶ"
+    expected: "version4 が数字 4 つの形。引数に launcher.nsi と site-vantage の名前があり、Node の同梱の項目が無い"
+
+  - id: UT-338
+    type: blackbox
+    title: "package.json は bundle-editor の版にそろえ、core の依存を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "package.json の原文"
+    design_ref: "detailed-design.md §1.1"
+    spec_file: site-vantage/test/scripts/package-json.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'package.json') と join(process.cwd(), '../bundle-editor/packages/app/package.json') を読む"
+    expected: "1. 名前が site-vantage。2. @bundle-editor/core が無い。3. 共通の依存の版が同じ値。4. scripts に test・test:coverage・build・typecheck・test:e2e・package:win がある"
+
+  - id: UT-339
+    type: blackbox
+    title: "vitest の除外が決めたものと一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "vitest.config.ts の原文"
+    design_ref: "detailed-design.md §1.1"
+    spec_file: site-vantage/test/scripts/package-json.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'vitest.config.ts') を読む"
+    expected: "対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・renderer/app/**・worker の入口がある"
+
+  - id: UT-W90
+    type: whitebox
+    title: "verify の走査で空のフォルダと入れ子を通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts"
+    design_ref: "detailed-design.md §1.6"
+    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "a. 空のフォルダ b. 3 段下のファイルに文字列を含む"
+    expected: "a は通る。b は失敗する"

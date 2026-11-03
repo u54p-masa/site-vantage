@@ -1,0 +1,367 @@
+# test-unit.yml の分割パーツ(接続先の検証・設定・トークン・書き込み)。帯は UT-120〜UT-169 / UT-W40〜UT-W49。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: userData は mkdtemp の一時フォルダ。safeStorage は偽物で、暗号化は可逆な目印付きの変換にする。既定と上下限は実装の定数から引かず、ケースの値を試験に持つ。
+cases:
+  - id: UT-120
+    type: blackbox
+    title: "接続先の URL を origin と末尾の / を除いたパスの形にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/instance-store.ts の normalizeInstanceUrl"
+    design_ref: "detailed-design.md §5.9"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "https://IVION.Example/・https://ivion.example・https://ivion.example:8443/・https://ivion.example/app/・https://ivion.example/app"
+    expected: "順に https://ivion.example・https://ivion.example・https://ivion.example:8443・https://ivion.example/app・https://ivion.example/app"
+
+  - id: UT-121
+    type: blackbox
+    title: "解釈できない URL・ユーザー情報・クエリ・フラグメントは invalidUrl"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/instance-store.ts の normalizeInstanceUrl"
+    design_ref: "detailed-design.md §5.9、requirements.md §3.1"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "空文字・ivion.example・https://・https://u:p@ivion.example・https://u@ivion.example・https://ivion.example?a=1・https://ivion.example#x"
+    expected: "すべて invalidUrl"
+
+  - id: UT-122
+    type: blackbox
+    title: "https でなければ notHttps"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/instance-store.ts の normalizeInstanceUrl"
+    design_ref: "detailed-design.md §5.9、requirements.md §3.1"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "http://ivion.example・ftp://ivion.example・file:///x・http://127.0.0.1:1234(例外の条件なし)"
+    expected: "すべて notHttps"
+
+  - id: UT-123
+    type: blackbox
+    title: "http のループバックの例外は差し込み口の条件のときの 127.0.0.1 だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/instance-store.ts の normalizeInstanceUrl"
+    design_ref: "detailed-design.md §5.9、detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "例外を有効にして http://127.0.0.1:1234・http://localhost:1234・http://127.0.0.2:1234・http://ivion.example を渡す"
+    expected: "http://127.0.0.1:1234 だけ受け、他は notHttps"
+
+  - id: UT-124
+    type: blackbox
+    title: "正規化した形で重複を判定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/instance-store.ts の追加"
+    design_ref: "detailed-design.md §5.9、requirements.md §3.1"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "https://ivion.example/ を追加した後に https://IVION.example・https://ivion.example/app を追加する"
+    expected: "前者は duplicate で一覧が増えない。後者は追加される"
+
+  - id: UT-125
+    type: blackbox
+    title: "追加は UUID を発番し、表示名の既定はホスト名で、再起動後も残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/instance-store.ts の追加"
+    design_ref: "detailed-design.md §2.1、requirements.md §3.1"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "a. 表示名なし b. 表示名 現場 A で追加し、同じ userData で作り直して読む"
+    expected: "1. id は UUID の形で別々。2. name は a がホスト名、b が 現場 A。3. 読み直しても同じ一覧"
+
+  - id: UT-126
+    type: blackbox
+    title: "削除は接続先とそのインスタンスのトークンを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/instance-store.ts の削除"
+    design_ref: "detailed-design.md §2.3、requirements.md §3.1"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "A・B を持ち、どちらも refresh token を保存している状態で A を削除し、作り直して読む"
+    expected: "settings.json と tokens.json に A の URL・表示名・ID が無く、B は残る"
+
+  - id: UT-127
+    type: blackbox
+    title: "instances の不正な行を読み飛ばす"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "instances が 正しい行・id が無い行・url が数値の行・http の url の行・null を含む"
+    expected: "正しい行だけが残り、loadFailed は偽"
+
+  - id: UT-130
+    type: blackbox
+    title: "ファイルが無ければ既定で始める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "空の userData で読む"
+    expected: "version 1、language と theme が null、instances が空、panels が開で左 280・右 360 px、pointBudget が 8,000,000、pointSize が 2、loadFailed が偽"
+
+  - id: UT-131
+    type: blackbox
+    title: "保存するものだけが次回に引き継がれる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の保存と読み込み"
+    design_ref: "detailed-design.md §2.1、requirements.md §3.5"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "language・theme・panels・pointBudget・pointSize を変えて作り直す。インスタンスを選択し直す"
+    expected: "変えた値がそのまま読める。選択中のインスタンスとサイトはファイルに無い"
+
+  - id: UT-132
+    type: blackbox
+    title: "読んだ項目の値が範囲の外ならその項目を既定にして知らせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "pointBudget を 2,000,000・100,000,000・3,000,000・文字列、pointSize を 1・5・0・6・1.5、左の幅を 220・480・219・481、右の幅を 280・560・279・561 にする"
+    expected: "1. pointBudget の 2,000,000 と 100,000,000、pointSize の 1 と 5、幅の 220・480・280・560 はそのまま。2. 他はその項目だけ既定(8,000,000・2・左 280・右 360)。3. どれでも loadFailed は偽"
+
+  - id: UT-133
+    type: blackbox
+    title: "JSON として読めない設定は退避して既定で起動し、知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.1、requirements.md §3.5"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "settings.json の中身を 壊れた JSON にして読む。続けてもう一度壊して読む"
+    expected: "1. 中身が settings.json.broken へ移り、既定で読め、loadFailed が真。2. 2 回目は .broken が新しい中身になり 1 世代だけ。3. 正しいファイルに戻した次の読みでは loadFailed が偽"
+
+  - id: UT-134
+    type: blackbox
+    title: "新しい version の設定は読めないものとして扱う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "version が a. 1 b. 2 のファイルを読む"
+    expected: "a はそのまま読める。b は .broken へ退避して既定で、loadFailed が真"
+
+  - id: UT-135
+    type: blackbox
+    title: "settings:update は instances を変えられず、settings:get は instances を返さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の patch と get"
+    design_ref: "detailed-design.md §2.1、detailed-design.md §3.2"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "instances を持つ状態で instances: [] と theme: dark を含む更新を渡し、get する"
+    expected: "ファイルの instances は変わらない。get の値に instances キーが無い"
+
+  - id: UT-136
+    type: blackbox
+    title: "settings:update の範囲外の値は拒み、正しい値は反映後の設定を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts と settings:update の処理"
+    design_ref: "detailed-design.md §2.1、functional-design.md §1.3"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "a. pointBudget が 3,000,000 b. pointSize が 6 c. 左の幅が 481 d. pointBudget が 16,000,000"
+    expected: "a・b・c は invalidArgument でファイルが変わらない。d は反映後の設定を返して保存する"
+
+  - id: UT-137
+    type: blackbox
+    title: "json-file は一時ファイルと rename で書き、失敗で元を壊さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/json-file.ts"
+    design_ref: "detailed-design.md §1.2"
+    spec_file: site-vantage/test/main/json-file.test.ts
+    implemented: true
+    input: "a. 正常に書く b. rename を失敗させる"
+    expected: "a は中身が読めて一時ファイルが残らない。b は元のファイルが元のまま読め、一時ファイルが残らない"
+
+  - id: UT-140
+    type: blackbox
+    title: "refresh token は encryptString の結果を base64 で tokens.json に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/token-store.ts の保存"
+    design_ref: "detailed-design.md §2.2、requirements.md §4.2"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "目印の refresh token を保存し、ファイルを読む"
+    expected: "1. 形が version 1 と refreshTokens の instanceId → base64。2. ファイルの本文に目印の平文が無い。3. 作り直して読むと目印に戻る"
+
+  - id: UT-141
+    type: blackbox
+    title: "tokens.json に refresh token 以外を書かず、settings.json にトークンの痕跡を置かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/token-store.ts と src/main/settings-store.ts"
+    design_ref: "detailed-design.md §2.2、requirements.md §4.2"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "ログイン・更新・署名付き URL の発行を、それぞれ目印のアクセストークン・mandate のトークン・署名付き URL で行う"
+    expected: "userData の全ファイルに 3 種の目印が無く、settings.json に refresh token の暗号文も無い"
+
+  - id: UT-142
+    type: blackbox
+    title: "復号できない項目だけを捨てて未ログインにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/token-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.2"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "A は復号できる値、B は decryptString が投げる値、C は base64 でない値"
+    expected: "A だけが読め、B・C は未ログインになる。例外が外へ出ない"
+
+  - id: UT-143
+    type: blackbox
+    title: "暗号化できない環境では作らず書かず、既存のファイルを読まず消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/token-store.ts"
+    design_ref: "detailed-design.md §2.2、requirements.md §4.2"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "a. isEncryptionAvailable が偽 b. isEncryptionAvailable が真で getSelectedStorageBackend が basic_text。どちらも既存の tokens.json を置き、refresh token を保存する"
+    expected: "1. encryptionAvailable が偽。2. 既存の tokens.json が消え、decryptString を呼ばない。3. 保存の後もファイルが無い。4. 同じ起動の間はメモリの値で要求できる"
+
+  - id: UT-144
+    type: blackbox
+    title: "暗号化できる環境の判定で basic_text 以外と backend の口が無い環境を受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/token-store.ts の判定"
+    design_ref: "detailed-design.md §2.2"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "isEncryptionAvailable が真で a. getSelectedStorageBackend が無い b. gnome_libsecret c. kwallet5"
+    expected: "どれもファイルへ保存し、encryptionAvailable が真"
+
+  - id: UT-145
+    type: blackbox
+    title: "SITE_VANTAGE_TEST_NO_ENCRYPTION は差し込み口が有効なときだけ効く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/token-store.ts と src/main/test-hooks.ts"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "環境変数を 1 にして、差し込み口が a. 有効 b. 無効 の条件で生成する。値が 0 で有効の条件 c も見る"
+    expected: "a だけ encryptionAvailable が偽。b・c は暗号化できる環境のまま"
+
+  - id: UT-146
+    type: blackbox
+    title: "ログアウトと削除で保存のその項目だけを消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/token-store.ts の削除"
+    design_ref: "detailed-design.md §2.3"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "A・B を保存して A を消す"
+    expected: "ファイルに A のキーが無く B は読める"
+
+  - id: UT-W40
+    type: whitebox
+    title: "設定の型の違う値の全分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "language が fr と数値、theme が blue、panels が配列、panels.left.open が文字列"
+    expected: "読みが例外にならず、その項目が既定になる"
+
+  - id: UT-W41
+    type: whitebox
+    title: "退避の失敗で起動を止めない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の退避"
+    design_ref: "detailed-design.md §2.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "rename が失敗する状態で壊れた設定を読む"
+    expected: "既定で読め、loadFailed が真"
+
+  - id: UT-W42
+    type: whitebox
+    title: "tokens.json の version と形の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/token-store.ts の読み込み"
+    design_ref: "detailed-design.md §2.2"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "tokens.json を a. 壊れた JSON b. refreshTokens が配列 c. 値が数値の項目を持つ にする"
+    expected: "どれも例外にならず、読めない項目は未ログインになる"
+
+  - id: UT-W43
+    type: whitebox
+    title: "暗号化の失敗は平文へ退避しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/token-store.ts の保存"
+    design_ref: "detailed-design.md §2.2"
+    spec_file: site-vantage/test/main/token-store.test.ts
+    implemented: true
+    input: "encryptString が投げる状態で保存する"
+    expected: "ファイルに目印が無く、例外が外へ出ず、メモリの値は使える"
+
+  - id: UT-W44
+    type: whitebox
+    title: "URL の検証で new URL の投げる例外を受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/instance-store.ts の normalizeInstanceUrl"
+    design_ref: "detailed-design.md §5.9"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "https://[bad・http://[bad"
+    expected: "invalidUrl で例外が外へ出ない"

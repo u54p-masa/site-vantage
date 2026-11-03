@@ -1,0 +1,107 @@
+/* 全体のスタイル(詳細設計 §1.4)。配色と土台は lib を共有し、値を写さない。 */
+@use '../../../ng-apps/projects/lib/styles/tokens';
+@use '../../../ng-apps/projects/lib/styles/base';
+
+/* _base.scss が参照する重なり順。段の順は mmview2 と同じで、IVION を載せないので基準は小さくてよい。 */
+:root {
+  --z-menu: 30;
+  --z-modal-backdrop: 70;
+  --z-modal: 80;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  overflow: hidden;
+}
+
+sv-app-shell {
+  display: block;
+  height: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.btn-danger {
+  color: var(--on-emphasis);
+  background: var(--state-danger);
+  border-color: var(--state-danger);
+}
+
+.form-field .field-error {
+  color: var(--state-danger-text);
+}
+
+/* 右パネル・左パネルの節の見出し(mmview2 の右パネルの値)。部品をまたいで使う。 */
+.panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.cmd-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cmd-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--hover-bg);
+}
+
+.notice-box {
+  margin: 8px;
+  padding: 8px;
+  font-size: 12px;
+  border: 1px solid var(--state-danger-text);
+  border-radius: 4px;
+  color: var(--state-danger-text);
+}
+
+.notice-box.warn {
+  border-color: var(--state-warning-text);
+  color: var(--state-warning-text);
+}
+
+.notice-box .btn {
+  display: block;
+  margin: 6px 0 0 auto;
+}
+
+.status-text {
+  margin: 12px 8px;
+  font-size: 12px;
+  color: var(--faint);
+}

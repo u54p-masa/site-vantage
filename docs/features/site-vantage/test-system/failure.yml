@@ -1,0 +1,108 @@
+# 通信の失敗の受入シナリオ。環境・偽 IVION・データの定義は test-system.md §2。
+# 「用意 A」は site-view.yml の冒頭と同じ。
+
+cases:
+  - id: ST-44
+    category: acceptance
+    title: サイトの一覧の失敗を見分けられる文言で知らせ、再試行で回復し、読めた一覧を消さない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-20, REQ-22, AC-28"
+    precondition: "環境 F。用意 A。S-A を持つ。`GET /api/sites` を順に切断・403・500 にできるようにする。"
+    steps:
+      - "切断の状態でインスタンスを選ぶ。文言を読む。設定を解いて再試行を押す。"
+      - "403 で同じことを行う。"
+      - "500 で同じことを行う。"
+    expected:
+      - "切断・403・500 の文言がそれぞれ異なり、通信できない・権限が無い・サーバのエラーと読み取れる。"
+      - "どれもサイトの節に再試行の操作が出て、インスタンスの選択を保ち、設定を解いた再試行で一覧が出て、知らせが消える。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-45
+    category: acceptance
+    title: データセットの一覧の失敗を見分けられる文言で知らせ、再試行で回復し、サイトの選択を保つ
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-20, REQ-22, AC-28"
+    precondition: "環境 F。用意 A。S-A を持つ。`GET /api/site/{id}/datasets` を順に切断・403・500 にできるようにする。"
+    steps:
+      - "切断の状態で S-A を選ぶ。文言を読む。設定を解いて再試行を押す。"
+      - "403 で同じことを行う。"
+      - "500 で同じことを行う。"
+    expected:
+      - "データセットの節に、3 種の異なる文言と再試行の操作が出る。"
+      - "失敗の間も、サイトの一覧が残り、S-A が選ばれたままである。"
+      - "再試行でデータセットの一覧と点が出て、知らせが消える。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-46
+    category: acceptance
+    title: 点群の一部を読めなくても読めた点を見続けられ、自動と手動の再試行で回復する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-21, AC-29"
+    precondition: "環境 F。用意 A。S-A を持つ。D1 のノード N1 への要求を 2 回だけ 503 にする。ノード N2 への要求は解くまで 503 にする。N1・N2 は初期視点で選ばれるノードにする。"
+    steps:
+      - "S-A を選び、読み込み中が消えるまで待ち、状態行を読んで撮る。"
+      - "視点を動かす。"
+      - "N2 の設定を解いて、状態行の再試行を押す。"
+    expected:
+      - "N1 は利用者の操作なしに読める(記録に再試行があり、読めていない数に入らない)。"
+      - "N2 は自動の再試行の後、読めていない数 1 と再試行が状態行に出て、他の点は描かれ続ける。"
+      - "手動の再試行で N2 が読めて、読めていない数と失敗の表示が消える。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-47
+    category: acceptance
+    title: データセット単位で読めないとき、一覧のそのデータセットに失敗が出て、再試行で回復する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-21, REQ-22, AC-29"
+    precondition: "環境 F。用意 A。S-A を持つ。D3 の `hierarchy.bin` への要求を解くまで 503 にする。"
+    steps:
+      - "S-A を選び、D1・D2 が読めるまで待つ。"
+      - "設定を解いて、D3 の行の再試行を押す。"
+    expected:
+      - "D3 の行に失敗の印と再試行が出て、D1・D2 は描かれ続ける。"
+      - "再試行で D3 の点が描かれ、失敗の印が消える。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-48
+    category: acceptance
+    title: 署名付き URL の期限をまたいでも利用者の操作なしに読み込みが続く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-21, AC-30"
+    precondition: "環境 F。用意 A。S-A を持つ。署名付き URL の期限を 90 秒にする。"
+    steps:
+      - "S-A を選び、3 分間視点を動かし続ける。"
+      - "偽 IVION で今の署名付き URL を失効にして(以後 403 を返す)、視点を動かす。"
+    expected:
+      - "記録に署名付き URL の発行が 2 回以上あり、失効の後に発行し直して読めている。"
+      - "その間、状態行の読めていない数が増えず、知らせが出ない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-49
+    category: acceptance
+    title: 同じ原因の失敗の知らせが操作を妨げず、どの操作の失敗かが分かり、回復すると消え、秘密を含まない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-22, AC-29, AC-41"
+    precondition: "環境 F。用意 A。S-A を持つ。D1・D2 の全ノードへの要求を解くまで 503 にする。"
+    steps:
+      - "S-A を選び、視点を 1 分動かしながら、知らせの数と文字を読む。"
+      - "その間に、右パネルの点の大きさを変え、パネルを開閉し、データセットを切り替える。"
+      - "設定を解いて再試行を押す。"
+      - "画面に出た全部の文字を目印(§2.3)と URL の形で検索する。"
+    expected:
+      - "失敗の表示は状態行の 1 か所で、件数だけが増え、同じ知らせが並ばない。モーダルが出ない。"
+      - "操作がすべて効く。"
+      - "再試行に成功すると失敗の表示が消える。"
+      - "画面の文字に目印と署名付き URL が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"

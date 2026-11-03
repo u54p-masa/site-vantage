@@ -1,0 +1,133 @@
+{
+  "app": {
+    "name": "SiteVantage"
+  },
+  "top": {
+    "toggleLeft": "左パネルの開閉",
+    "toggleRight": "右パネルの開閉",
+    "language": "言語の切り替え",
+    "theme": "テーマの切り替え",
+    "themeToDark": "ダークへ切り替え",
+    "themeToLight": "ライトへ切り替え",
+    "loggedInUnknown": "ログイン中",
+    "logout": "ログアウト",
+    "langJa": "日本語",
+    "langEn": "English"
+  },
+  "instance": {
+    "title": "インスタンス",
+    "add": "インスタンスを追加",
+    "empty": "接続先がありません。+ で追加してください。",
+    "menu": "メニュー",
+    "remove": "削除"
+  },
+  "login": {
+    "title": "ログイン",
+    "notLoggedIn": "このインスタンスにログインしていません。",
+    "start": "ブラウザでログイン",
+    "memoryOnly": "この環境ではログインを保存できません。起動のたびにログインが必要です。",
+    "waiting": "ブラウザで承認してください。承認を待っています。",
+    "reopen": "承認画面をもう一度開く",
+    "cancel": "取り消し",
+    "waitingHint": "待っている間も他のインスタンスの選択や設定の変更ができます。",
+    "reason": {
+      "cancelled": "ログインを取り消しました。",
+      "denied": "承認画面で拒否されました。もう一度ログインしてください。",
+      "expired": "承認の期限が切れました。もう一度ログインしてください。",
+      "refreshRejected": "ログインの有効期限が切れました。ログインし直してください。",
+      "failed": "ログインに失敗しました。もう一度ログインしてください。"
+    },
+    "actionFailed": "ログインの操作に失敗しました。{reason}",
+    "restoring": "ログインを確かめています…",
+    "exchanging": "ログインを受け取っています…",
+    "remaining": "残り {time}",
+    "confirmFailing": "承認の確認に失敗しています。確認は続けます。"
+  },
+  "sites": {
+    "title": "サイト",
+    "filter": "サイト名で絞り込む",
+    "loading": "サイトを読み込んでいます…",
+    "empty": "見られるサイトがありません。",
+    "noMatch": "絞り込みに一致するサイトがありません。",
+    "failed": "サイトの一覧を読めません。{reason}",
+    "refreshStalled": "ログインの更新に失敗しました。通信を確認してください。"
+  },
+  "datasets": {
+    "title": "データセット({shown} / {total})",
+    "none": "サイトを選ぶとデータセットが出ます。",
+    "loading": "データセットを読み込んでいます…",
+    "empty": "データセットがありません。",
+    "unavailable": "表示できません",
+    "preparing": "準備中…",
+    "failedRow": "読めません",
+    "failed": "データセットの一覧を読めません。{reason}",
+    "reason": {
+      "encoding": "表示できません(形式が対応外)",
+      "noPosition": "表示できません(位置の属性が無い)",
+      "noRgb": "表示できません(色の属性が無い)",
+      "metadata": "表示できません(情報が不正)",
+      "oldVersion": "表示できません(IVION の版が古い形式)",
+      "notPotree2": "表示できません(ストリーミングに非対応)",
+      "noReferenceSystem": "表示できません(サイトへの変換が無い)"
+    }
+  },
+  "view": {
+    "fit": "全体を表示",
+    "guide": "左のパネルでサイトを選ぶと、点群を表示します。",
+    "drawn": "表示 {drawn} / {budget} 点",
+    "loading": "読み込み中 {count} ノード",
+    "failed": "読めていない {count} ノード",
+    "noWebgl": "3D 表示を初期化できません。"
+  },
+  "settings": {
+    "title": "表示の設定",
+    "budget": "点の上限",
+    "pointSize": "点の大きさ",
+    "pointSizeValue": "{size} px",
+    "budgetMillion": "{count} 万点",
+    "budgetOku": "{count} 億点"
+  },
+  "siteInfo": {
+    "title": "サイトの情報",
+    "none": "サイトを選ぶと情報が出ます。",
+    "name": "名前",
+    "description": "説明",
+    "id": "ID",
+    "datasets": "データセット",
+    "datasetsValue": "表示 {shown} / 全 {total}",
+    "points": "総点数",
+    "extent": "範囲",
+    "extentValue": "{x} × {y} × {z} m"
+  },
+  "dialog": {
+    "cancel": "キャンセル",
+    "addTitle": "インスタンスを追加",
+    "url": "URL",
+    "name": "表示名(省略するとホスト名)",
+    "add": "追加",
+    "removeTitle": "インスタンスを削除",
+    "removeBody": "「{name}」をこの PC の一覧から削除します。ログインの情報も消えます。",
+    "remove": "削除"
+  },
+  "notice": {
+    "close": "閉じる",
+    "retry": "再試行",
+    "settingsReset": "保存した設定を読めなかったので、既定の設定で起動しました。",
+    "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。"
+  },
+  "errors": {
+    "network": "通信できません。接続を確認してください。",
+    "tls": "接続先の証明書を確認できません。",
+    "forbidden": "権限がありません。",
+    "notFound": "データが見つかりません。",
+    "server": "サーバのエラーです。",
+    "invalid": "データを読めません。",
+    "aborted": "取り消しました。",
+    "invalidArgument": "内部エラーです。",
+    "invalidUrl": "URL の形が正しくありません。",
+    "notHttps": "URL は https で始まる必要があります。",
+    "duplicate": "この URL はすでに一覧にあります。",
+    "unsupported": "表示できないデータセットです。",
+    "busy": "混み合っています。"
+  }
+}

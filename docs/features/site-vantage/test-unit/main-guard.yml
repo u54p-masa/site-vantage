@@ -1,0 +1,484 @@
+# test-unit.yml の分割パーツ(ログ・結果の型・IPC・preload・Electron の守り・テストの差し込み口)。帯は UT-170〜UT-219 / UT-W50〜UT-W59。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 原文を読むケースの起点は join(process.cwd(), '<パス>')(cwd は site-vantage/)。目印は偽の IVION が返すトークンと署名付き URL に入れた文字列。
+cases:
+  - id: UT-170
+    type: blackbox
+    title: "safe-log は固定の項目だけを出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/safe-log.ts"
+    design_ref: "detailed-design.md §5.8"
+    spec_file: site-vantage/test/main/safe-log.test.ts
+    implemented: true
+    input: "事象名・kind・status・データセット ID を渡す。型を外して url・headers・message・ノード名の余分なキーと、kind に Error のオブジェクトを渡す"
+    expected: "出力に 4 項目の値があり、余分なキーの値と Error のメッセージが無い"
+
+  - id: UT-171
+    type: blackbox
+    title: "src/main の console の直接呼び出しは safe-log.ts だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main の原文"
+    design_ref: "detailed-design.md §5.8"
+    spec_file: site-vantage/test/main/safe-log.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/main') の全 .ts を読む"
+    expected: "console. の出現が safe-log.ts の他に無い"
+
+  - id: UT-172
+    type: blackbox
+    title: "fetch の例外のメッセージは kind へ分類したら捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts と src/main/node-fetcher.ts の失敗"
+    design_ref: "detailed-design.md §5.8、detailed-design.md §3.3"
+    spec_file: site-vantage/test/main/safe-log.test.ts
+    implemented: true
+    input: "fetch の拒否のメッセージに目印の URL とトークンを入れて、認証付き要求と cloud:read-node を失敗させる"
+    expected: "戻りの直列化と console のスパイに目印が無く、kind が network か tls"
+
+  - id: UT-173
+    type: blackbox
+    title: "ログインから表示と失敗までを通しても、ログと IPC に秘密が出ない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main の IPC の全チャネル"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §5.8、requirements.md §4.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "偽の ipcMain と偽の IVION で、ログイン → sites:list → site:open → dataset:open → cloud:read-hierarchy → cloud:read-node → 401 と更新 → 403 と再発行 → 500 → ログアウトを通す"
+    expected: "全チャネルの戻りと auth:changed の全件(バイナリは除く)と console の全メソッドのスパイに、アクセストークン・refresh token・mandate のトークン・署名付き URL の目印が無い"
+
+  - id: UT-174
+    type: blackbox
+    title: "Result の組み立てと種別の一覧"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/result.ts"
+    design_ref: "detailed-design.md §3.3"
+    spec_file: site-vantage/test/shared/result.test.ts
+    implemented: true
+    input: "成功の値と、status あり・なしの失敗を作る"
+    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate と完全一致する"
+
+  - id: UT-175
+    type: blackbox
+    title: "チャネルの集合が決めたものと完全一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts"
+    design_ref: "functional-design.md §1.3、requirements.md §4.2"
+    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    implemented: true
+    input: "チャネルの一覧を読む"
+    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel の 18 本と auth:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
+
+  - id: UT-176
+    type: blackbox
+    title: "引数の検証関数は型の違いを拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の検証関数"
+    design_ref: "detailed-design.md §3.2"
+    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    implemented: true
+    input: "各チャネルに 欠落・型違い・null を渡す。境界: size の 64 MiB と +1 と 0、expectedBytes の 256 MiB と +1 と 0、offset の 0 と −1 と 1.5 と 2^53、requestId の 0 と 1、layer の cloud・visibility・other、cloud:cancel の 1,024 件と 1,025 件、URL の 2,048 字と 2,049 字、表示名の 200 字と 201 字、settings:update の instances・範囲外の値"
+    expected: "境界の内側(64 MiB・256 MiB・offset 0・requestId 1・cloud と visibility・1,024 件・2,048 字・200 字)だけを通す"
+
+  - id: UT-177
+    type: blackbox
+    title: "信頼できない送り手はハンドラ本体を呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の isTrustedSender"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §1.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "a. 別の webContents b. app://site-vantage/ でない senderFrame の URL c. senderFrame が無い d. アプリのウィンドウがまだ無い e. app://site-vantage/ のサブフレーム で全チャネルを呼ぶ"
+    expected: "どれもハンドラ本体が呼ばれない"
+
+  - id: UT-178
+    type: blackbox
+    title: "引数の型が違えば invalidArgument"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §3.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "信頼できる送り手から、各チャネルへ型の違う引数を渡す"
+    expected: "拒否でなく ok: false の invalidArgument が返り、ハンドラ本体を呼ばない"
+
+  - id: UT-179
+    type: blackbox
+    title: "ハンドラの例外は Result にして、メッセージを渡さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §3.3"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "ハンドラ本体が目印を含む Error を投げる"
+    expected: "invoke が拒否にならず ok: false で、戻りの直列化に目印が無い"
+
+  - id: UT-180
+    type: blackbox
+    title: "instances:add の失敗の種別と settings:get の値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §3.2、detailed-design.md §2.1"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "instances:add に不正な URL・http・重複を渡す。設定の破損と暗号化なしの条件で、getPreferredSystemLanguages の先頭が a. ja-JP b. en-US c. 空 として settings:get を呼ぶ"
+    expected: "順に invalidUrl・notHttps・duplicate。settings:get が settings(instances なし)・encryptionAvailable: false・loadFailed: true を持ち、osLanguage が a は ja、b・c は en"
+
+  - id: UT-181
+    type: blackbox
+    title: "instances:list の戻りはインスタンスの情報だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §3.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "ログイン済みと未ログインのインスタンスを持つ状態で呼ぶ"
+    expected: "各項目のキーが id・url・name・auth だけで、auth が状態どおり。selectedId が選択中の ID"
+
+  - id: UT-182
+    type: blackbox
+    title: "preload は window.siteVantage だけを公開する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/preload/preload.ts"
+    design_ref: "detailed-design.md §1.3、requirements.md §4.2"
+    spec_file: site-vantage/test/main/preload.test.ts
+    implemented: true
+    input: "偽の contextBridge と ipcRenderer で読み込み、公開された値を見る"
+    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. 購読の解除ができ、event の sender を渡さない。4. MessagePort を受け渡さない"
+
+  - id: UT-183
+    type: blackbox
+    title: "ウィンドウの設定は sandbox と contextIsolation を有効にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/window.ts の windowOptions"
+    design_ref: "detailed-design.md §1.2、requirements.md §4.2"
+    spec_file: site-vantage/test/main/window.test.ts
+    implemented: true
+    input: "devTools を真・偽で呼ぶ"
+    expected: "sandbox と contextIsolation が真、nodeIntegration・nodeIntegrationInWorker・webviewTag が偽、devTools が引数どおり、最小の大きさが 960 × 640"
+
+  - id: UT-184
+    type: blackbox
+    title: "移動・新しいウィンドウ・権限を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/window.ts の hardenWebContents と hardenSession"
+    design_ref: "detailed-design.md §1.2、requirements.md §4.2"
+    spec_file: site-vantage/test/main/window.test.ts
+    implemented: true
+    input: "will-navigate・will-redirect・will-attach-webview を発火し、setWindowOpenHandler の関数を呼ぶ。権限の要求と確認を呼ぶ"
+    expected: "すべて preventDefault され、新しいウィンドウは deny、権限は偽。スペルチェックの取得先が app://site-vantage/"
+
+  - id: UT-185
+    type: blackbox
+    title: "app:// の配信は host が site-vantage で、外へ出るパスを 404 にして CSP を付ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/app-protocol.ts"
+    design_ref: "detailed-design.md §1.2、requirements.md §4.2"
+    spec_file: site-vantage/test/main/app-protocol.test.ts
+    implemented: true
+    input: "app://site-vantage/・app://site-vantage/a.js・app://other/a.js・..・%2e%2e・%2f・%5c を含むパス・無いファイル"
+    expected: "前の 2 つだけ 200。他は 404。すべての応答に CSP が付き、connect-src が 'self' で外のスクリプトの出どころが無い"
+
+  - id: UT-186
+    type: blackbox
+    title: "index.html の CSP の meta が app-protocol.ts の値と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/index.html と src/main/app-protocol.ts の原文"
+    design_ref: "detailed-design.md §1.4"
+    spec_file: site-vantage/test/main/app-protocol.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer/index.html') を読む"
+    expected: "meta の content が定数 CSP と一字一句同じ"
+
+  - id: UT-187
+    type: blackbox
+    title: "NetworkGuard はアプリの中と blob・data だけを通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/network-guard.ts"
+    design_ref: "detailed-design.md §1.2、requirements.md §4.2"
+    spec_file: site-vantage/test/main/network-guard.test.ts
+    implemented: true
+    input: "app://site-vantage/x・blob:x・data:x・https://ivion.example・http://127.0.0.1・devtools:x を、allowDevtools の真・偽で渡す"
+    expected: "前の 3 つは通す。https と http は取り消して blockedCount が増える。devtools は真のときだけ通す"
+
+  - id: UT-188
+    type: blackbox
+    title: "NetworkGuard は defaultSession に掛け、IVION の通信は非永続の ivion のセッション"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/main.ts の原文"
+    design_ref: "detailed-design.md §4.3、detailed-design.md §1.2"
+    spec_file: site-vantage/test/main/network-guard.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/main') の原文を読む"
+    expected: "session.fromPartition('ivion') があり persist: で始まる名前が無い。onBeforeRequest の受け手は defaultSession が NetworkGuard、ivion のセッションが OriginAllowlist"
+
+  - id: UT-189
+    type: blackbox
+    title: "証明書の検証を無効にする設定を入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src と scripts の原文"
+    design_ref: "detailed-design.md §5.9、requirements.md §4.2"
+    spec_file: site-vantage/test/main/network-guard.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src') と join(process.cwd(), 'scripts') の全ファイルを読む"
+    expected: "setCertificateVerifyProc・ignore-certificate-errors・certificate-error・NODE_TLS_REJECT_UNAUTHORIZED の出現が無い"
+
+  - id: UT-190
+    type: blackbox
+    title: "差し込み口は 3 条件がすべて成り立つときだけ有効"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の有効の判定"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "__SV_TEST_HOOKS__ の真偽 × isPackaged の真偽 × SITE_VANTAGE_TEST_HOOKS(1・未設定)の 8 通りと、ビルドが真・isPackaged が偽で環境変数が 0・true・空文字・1 に空白を足した値"
+    expected: "ビルドが真・isPackaged が偽・環境変数がちょうど 1 の 1 通りだけ真"
+
+  - id: UT-191
+    type: blackbox
+    title: "無効のときは口を何も置かず、既定のブラウザを開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の設置"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "判定を偽にして設置する口を呼び、AuthFlow の開く口を呼ぶ"
+    expected: "globalThis.__siteVantageTest が undefined。shell.openExternal が呼ばれる"
+
+  - id: UT-192
+    type: blackbox
+    title: "環境変数の口は差し込み口が無効なら効かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の環境変数の読み"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "判定を偽にして SITE_VANTAGE_TEST_USER_DATA・SITE_VANTAGE_TEST_NO_ENCRYPTION=1・SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1 を置く"
+    expected: "userData は既定のまま、暗号化の判定は変わらず、http://127.0.0.1 は notHttps"
+
+  - id: UT-193
+    type: blackbox
+    title: "環境変数の口は差し込み口が有効で値がちょうど 1 のときに効く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の環境変数の読み"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "判定を真にして、3 つの環境変数を置く。NO_ENCRYPTION と ALLOW_LOOPBACK_HTTP は 0 でも試す"
+    expected: "userData が指定の場所。1 のときだけ encryptionAvailable の偽と http://127.0.0.1 の許可が効く"
+
+  - id: UT-194
+    type: blackbox
+    title: "setTokens はインスタンスを足してメモリへ入れ、値を読み返す口を持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の setTokens"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "目印のトークンで a. 未登録の URL b. 登録済みの URL c. persist: true を渡す"
+    expected: "1. a は追加されて loggedIn。2. b は増えない。3. 戻りが undefined で、口の全メソッドの戻りに目印が無い。4. a・b は tokens.json に書かず、c は書く。5. console のスパイに目印が無い"
+
+  - id: UT-195
+    type: blackbox
+    title: "takeOpenedUrls は既定のブラウザの代わりに控え、取り出すと空になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の takeOpenedUrls"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "判定を真にして AuthFlow の開く口を 2 回呼び、takeOpenedUrls を 2 回呼ぶ"
+    expected: "shell.openExternal を呼ばない。1 回目は 2 件、2 回目は空"
+
+  - id: UT-196
+    type: blackbox
+    title: "blocked は NetworkGuard の遮断の数を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の blocked"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "外への要求を 2 回遮断してから blocked を呼ぶ"
+    expected: "遮断の数が 2"
+
+  - id: UT-197
+    type: blackbox
+    title: "build-info の形の読みは bundle-editor と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/build-info.ts の parseBuildInfo"
+    design_ref: "detailed-design.md §1.3"
+    spec_file: site-vantage/test/shared/build-info.test.ts
+    implemented: true
+    input: "a. 正しい形 b. 文字列の項目が数値 c. 項目の欠落 d. オブジェクトでない値"
+    expected: "a は値を返す。b・c・d は受けない。src/main に build-info-reader.ts が無い"
+
+  - id: UT-198
+    type: blackbox
+    title: "instances:select は開いているサイトを閉じ、選択中のインスタンスをメインが持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend"
+    design_ref: "detailed-design.md §4.2、functional-design.md §1.3"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "A を選択してサイトを開き、a. B を選択 b. null を選択 c. 一覧に無い ID を選択。その後に sites:list と auth:start を呼ぶ"
+    expected: "a・b はサイトの要求が aborted になり AuthView を返す。c は invalidArgument で選択が変わらない。sites:list と auth:start は引数なしで選択中を対象にし、未選択では invalidArgument"
+
+  - id: UT-199
+    type: blackbox
+    title: "選択中のインスタンスの削除は未選択へ戻し、許可とトークンを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend"
+    design_ref: "functional-design.md §2.4.1、detailed-design.md §5.9"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "選択中でサイトを開いた A を instances:remove する"
+    expected: "サイトが閉じ、selectedId が null で、A のオリジンが OriginAllowlist から消え、A のトークンが消える"
+
+  - id: UT-200
+    type: blackbox
+    title: "OriginAllowlist は登録済みのインスタンスと開いているサイトの署名付き URL のオリジンだけを通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/network-guard.ts の OriginAllowlist"
+    design_ref: "detailed-design.md §5.9、functional-design.md §1.4"
+    spec_file: site-vantage/test/main/network-guard.test.ts
+    implemented: true
+    input: "インスタンス https://ivion.example と署名付き URL のオリジン https://cdn.example を足す。両者と https://other.example、ポート違い、http の同名、リダイレクトの先としての https://other.example を判定する。次にそれぞれを消す"
+    expected: "足した 2 つだけ通し、他は取り消す(リダイレクトの先も同じ)。消した後は通さない"
+
+  - id: UT-201
+    type: blackbox
+    title: "インスタンスのオリジン以外への X-Authorization を外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/network-guard.ts の onBeforeSendHeaders の受け手"
+    design_ref: "detailed-design.md §5.9"
+    spec_file: site-vantage/test/main/network-guard.test.ts
+    implemented: true
+    input: "X-Authorization 付きの要求の URL が a. インスタンスのオリジン b. 署名付き URL のオリジン(リダイレクトの先)にする。ヘッダ名を小文字にした形も渡す"
+    expected: "a は残す。b は大文字小文字によらず外し、他のヘッダは変えない"
+
+  - id: UT-202
+    type: blackbox
+    title: "ウィンドウの backgroundColor の定数が _tokens.scss の --app-bg と一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/window.ts の APP_BG"
+    design_ref: "detailed-design.md §5.9、functional-design.md §2.11"
+    spec_file: site-vantage/test/main/window.test.ts
+    implemented: true
+    input: "join(process.cwd(), '../ng-apps/projects/lib/styles/_tokens.scss') のライトとダークの --app-bg を読み、テーマ別に windowOptions を呼ぶ"
+    expected: "backgroundColor がテーマごとに読んだ値と同じ"
+
+  - id: UT-203
+    type: blackbox
+    title: "多重起動は 1 つに絞り、2 つ目は既存のウィンドウを前へ出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/main.ts の原文"
+    design_ref: "functional-design.md §1.4"
+    spec_file: site-vantage/test/main/window.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/main/main.ts') を読む"
+    expected: "requestSingleInstanceLock と second-instance の受け手がある"
+
+  - id: UT-W50
+    type: whitebox
+    title: "safe-log の省略できる項目の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/safe-log.ts"
+    design_ref: "detailed-design.md §5.8"
+    spec_file: site-vantage/test/main/safe-log.test.ts
+    implemented: true
+    input: "事象名だけ・kind だけ足す・status だけ足す・全部"
+    expected: "渡した項目だけが出て、undefined の項目を出さない"
+
+  - id: UT-W51
+    type: whitebox
+    title: "isTrustedSender の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts の isTrustedSender"
+    design_ref: "detailed-design.md §3.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "app が null・sender が違う・senderFrame が mainFrame でない・senderFrame の url が app://site-vantage.evil/・主フレームで url が app://site-vantage/"
+    expected: "最後だけ真"
+
+  - id: UT-W52
+    type: whitebox
+    title: "preload の購読の解除は重ねて呼んでも他の購読に影響しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/preload/preload.ts"
+    design_ref: "detailed-design.md §1.3"
+    spec_file: site-vantage/test/main/preload.test.ts
+    implemented: true
+    input: "2 つを購読して片方を 2 回解除する"
+    expected: "残りの購読は auth:changed を受け続ける"

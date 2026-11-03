@@ -1,0 +1,563 @@
+# test-unit.yml の分割パーツ(IvionClient・AuthFlow)。帯は UT-1〜UT-49 / UT-W1〜UT-W19。UT-16・UT-17・UT-W4 は main-points.yml へ移した。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: インスタンスは https://ivion.example。ses.fetch は呼び出しを記録する偽物。JWT は試験の中で payload の exp と iat を決めて組み立てる。時刻は vi.useFakeTimers で固定する。
+cases:
+  - id: UT-1
+    type: blackbox
+    title: "認証付きの要求は X-Authorization と決めた fetch の設定で出る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の authorizedFetch"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "exp まで 1 時間のアクセストークンを持つ状態で GET /api/sites を要求する"
+    expected: "1. fetch は 1 回。2. ヘッダの X-Authorization が Bearer とアクセストークン。3. credentials は omit、cache は no-store で、redirect に error を指定しない。4. 更新の API を呼ばない"
+
+  - id: UT-2
+    type: blackbox
+    title: "アクセストークンの exp まで 60 秒未満なら要求の前に更新する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の authorizedFetch と ensureFresh"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "exp までの残りを a. 60 秒 b. 59 秒 c. 0 秒 にして要求する"
+    expected: "a は更新せず今のトークンで要求する。b・c は refresh_access_token の後に新しいトークンで要求する"
+
+  - id: UT-3
+    type: blackbox
+    title: "アクセストークンが無ければ更新してから要求する。refresh token も無ければ通信せず forbidden"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の authorizedFetch"
+    design_ref: "detailed-design.md §5.2、detailed-design.md §3.3"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "a. refresh token だけを持つ b. どちらも持たない の状態で要求する"
+    expected: "a は更新の後に要求し成功する。b は fetch を呼ばず error.kind が forbidden"
+
+  - id: UT-4
+    type: blackbox
+    title: "exp を読めないトークンは期限不明として 401 に任せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の authorizedFetch"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "JWT でないアクセストークンで要求し、偽の IVION が a. 200 b. 401 の後に新しいトークンで 200 を返す"
+    expected: "どちらも最初の要求の前に更新しない。a は更新なしで成功する。b は更新を 1 回行って再要求し成功する"
+
+  - id: UT-5
+    type: blackbox
+    title: "401 で控えと今のトークンが同じなら更新して 1 回だけ再要求する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の authorizedFetch"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "要求 → 401 → 更新の成功 → 再要求 → 200"
+    expected: "1. 更新は 1 回。2. 再要求の X-Authorization が新しいトークン。3. 結果は ok: true"
+
+  - id: UT-6
+    type: blackbox
+    title: "401 の時点で別の要求が更新を済ませていれば更新せず今のトークンで再要求する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の authorizedFetch"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "要求 A の応答を止めている間に要求 B の 401 から更新を完了させ、その後で A に 401 を返す"
+    expected: "1. 更新は全体で 1 回。2. A の再要求は更新後のトークンで出る"
+
+  - id: UT-7
+    type: blackbox
+    title: "再要求でも 401 なら forbidden で、3 回目の要求を出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の authorizedFetch"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "対象の API が常に 401 を返す。更新は成功する"
+    expected: "1. 対象の API への要求は 2 回。2. 更新は 1 回。3. error.kind が forbidden。4. refresh token は消えない"
+
+  - id: UT-8
+    type: blackbox
+    title: "同時に更新が要っても refresh の要求は 1 本にまとまる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の ensureFresh"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "期限切れ間近のトークンで 5 本を同時に要求し、更新の応答を止めてから成功させる。その後に別インスタンスの IvionClient でも更新する"
+    expected: "1. 同じインスタンスの更新の要求は 1 本。2. 5 本とも新しいトークンで出る。3. 別インスタンスの更新は別に 1 本出る"
+
+  - id: UT-9
+    type: blackbox
+    title: "更新の 400・401・403 は拒否で、refresh token を消して loggedOut(refreshRejected) にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の ensureFresh"
+    design_ref: "detailed-design.md §5.2、functional-design.md §4.3"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "更新の応答を 400・401・403 にして、更新を待つ要求を 3 本走らせる"
+    expected: "どの状態でも 1. refresh token が保存からも消える。2. auth:changed が state: loggedOut・reason: refreshRejected で 1 回。3. サイトを閉じる口が呼ばれる。4. 待っていた 3 本すべてが aborted"
+
+  - id: UT-10
+    type: blackbox
+    title: "更新の障害はログインの状態を保って stalled にし、次の要求で回復できる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の ensureFresh"
+    design_ref: "detailed-design.md §5.2、functional-design.md §2.9.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "更新を a. fetch の拒否 b. 時間切れ c. 429 d. 500 e. 503 f. access_token の無い 200 で失敗させ、次の要求では更新を成功させる"
+    expected: "1. 要求の kind が a・b は network、c・d・e は server、f は invalid。2. refresh token は消えない。3. auth:changed が loggedIn・refresh: stalled で、reason を持たない。4. 次の要求は成功し refresh が fresh に戻る"
+
+  - id: UT-11
+    type: blackbox
+    title: "更新の途中でログアウト・削除すると更新の結果を捨てる(認証の世代)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の ensureFresh"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "更新の応答を止めている間に a. auth:logout b. インスタンスの削除 を行い、その後で更新を成功させる"
+    expected: "1. 新しいトークンをメモリにも保存にも置かない。2. loggedIn の auth:changed を出さない。3. 待っていた要求は ok: false。4. 次の認証付き要求は通信せず forbidden"
+
+  - id: UT-12
+    type: blackbox
+    title: "ログアウトの後のログインで得たトークンを古い更新の結果が上書きしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の ensureFresh"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "更新の応答を止めている間にログアウトし、新しいトークンでログインしてから古い更新を成功させる"
+    expected: "次の要求の X-Authorization が新しいログインのトークンで、古い更新の応答の値でない"
+
+  - id: UT-13
+    type: blackbox
+    title: "応答の状態と例外を種別へ分類し、status の他を持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts のエラーの分類"
+    design_ref: "detailed-design.md §3.3、functional-design.md §2.10"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "応答を 403・404・429・500・503 にする。fetch を net::ERR_CERT_AUTHORITY_INVALID・net::ERR_CERT_DATE_INVALID・net::ERR_CONNECTION_REFUSED で拒否させる"
+    expected: "1. 順に forbidden・notFound・server・server・server・tls・tls・network。2. HTTP の失敗の status は応答の値。3. error のキーは kind と status だけ。4. API は自動でやり直さない"
+
+  - id: UT-14
+    type: blackbox
+    title: "IVION の応答の形が契約に合わなければ invalid"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-session.ts の readJsonArray と src/main/ipc.ts の sitesList"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §4.4"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "/api/sites の応答を a. JSON でない本文 b. 配列でない値 c. 64 MiB を超える本文 にする"
+    expected: "すべて error.kind が invalid で例外にならない"
+
+  - id: UT-15
+    type: blackbox
+    title: "サイトの一覧は id・name・description だけを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の sitesList"
+    design_ref: "detailed-design.md §3.1、functional-design.md §1.3"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "/api/sites が 3 項目の他に余分な項目を持つ 2 件と 0 件を返す"
+    expected: "1. 値のキーが id・name・description だけ。2. 0 件は空配列の ok: true"
+
+  - id: UT-18
+    type: blackbox
+    title: "保存の refresh token を持つインスタンスは選択した時点で restoring から更新を始める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の復元"
+    design_ref: "detailed-design.md §5.2、functional-design.md §2.9.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "a. 保存あり・更新が成功 b. 保存あり・更新が 401 c. 保存あり・更新が fetch の拒否 d. 保存なし で、生成してから選択する"
+    expected: "1. どれも選択の前は更新を呼ばない。2. a は restoring の後に loggedIn の fresh。3. b は loggedOut(refreshRejected)。4. c は loggedIn の stalled でトークンを消さない。5. d は loggedOut で通信しない"
+
+  - id: UT-19
+    type: blackbox
+    title: "ログアウトはこのインスタンスのトークンだけを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts のログアウト"
+    design_ref: "detailed-design.md §2.3、functional-design.md §3.4"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "インスタンス A・B がログイン済みで A をログアウトする"
+    expected: "1. A のトークンがメモリと保存から消える。2. A の auth:changed が loggedOut。3. サイトを閉じる口が呼ばれる。4. A の更新のタイマーが残らない。5. B のトークンと状態は変わらない"
+
+  - id: UT-20
+    type: blackbox
+    title: "update_refresh_token は残りが発行時の半分以下のときだけ試し、読めなければ毎回試す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の update_refresh_token"
+    design_ref: "detailed-design.md §5.2、functional-design.md §4.3"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "発行から期限までが 100 時間の refresh token で、残りを a. 51 時間 b. 50 時間 c. 49 時間 にする。d. JWT でない e. iat が無い の refresh token。それぞれアクセストークンを更新する"
+    expected: "a は呼ばない。b・c・d・e は更新の成功の後に呼ぶ。更新が失敗した回は呼ばない"
+
+  - id: UT-21
+    type: blackbox
+    title: "update_refresh_token の成功は置き換え、拒否は同じトークンで二度と試さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の update_refresh_token"
+    design_ref: "detailed-design.md §5.2、functional-design.md §4.3"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "a. 200 で新しい値 b. a で保存が失敗 c. 400 d. 401 e. 403。c〜e の後にアクセストークンを 2 回更新し、次にログインし直して別の refresh token にする"
+    expected: "a は保存が新しい値。b はメモリが新しい値で状態は変わらない。c〜e は今の refresh token を使い続け、loggedIn のままで 2 回の更新で呼ばない。ログインし直した後は再び試す"
+
+  - id: UT-22
+    type: blackbox
+    title: "更新の API は認証なしで、本文に refresh_token を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の ensureFresh"
+    design_ref: "detailed-design.md §3.1"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "更新を 1 回行う"
+    expected: "POST /api/auth/refresh_access_token で、本文が refresh_token だけの JSON、ヘッダに X-Authorization が無い"
+
+  - id: UT-23
+    type: blackbox
+    title: "update_refresh_token の障害は 10 分後と次の更新の成功の後に試す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の update_refresh_token"
+    design_ref: "detailed-design.md §5.2、detailed-design.md §4.4"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "応答を a. fetch の拒否 b. 時間切れ c. 429 d. 500 e. refresh_token の無い 200 にし、時刻を 10 分 − 1 秒と 10 分へ進める。別に、10 分の前にアクセストークンを更新する"
+    expected: "1. 今の refresh token を使い続ける。2. 10 分 − 1 秒では呼ばず 10 分で呼ぶ。3. 更新の成功の後でも呼ぶ"
+
+  - id: UT-24
+    type: blackbox
+    title: "exp の 60 秒前のタイマーで要求が無くても更新する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の更新のタイマー"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "exp まで 10 分のトークンで、要求を出さずに時刻を 9 分 − 1 秒と 9 分へ進める"
+    expected: "9 分 − 1 秒では呼ばず、9 分で refresh_access_token を 1 回呼ぶ"
+
+  - id: UT-25
+    type: blackbox
+    title: "auth:retry で stalled の更新をやり直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の再試行"
+    design_ref: "detailed-design.md §5.2、detailed-design.md §3.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "a. stalled の状態で auth:retry を呼び更新が成功 b. fresh の状態で auth:retry を呼ぶ"
+    expected: "a は refreshing を通って fresh に戻る。b は invalidArgument で更新を呼ばない"
+
+  - id: UT-26
+    type: blackbox
+    title: "API の時間切れは 30 秒で network"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の時間切れ"
+    design_ref: "detailed-design.md §3.1、detailed-design.md §4.4"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "/api/sites の応答を返さず時刻を 29 秒と 30 秒へ進める"
+    expected: "29 秒では終わらず、30 秒で signal が切れて error.kind が network"
+
+  - id: UT-30
+    type: blackbox
+    title: "承認の主経路: mandate の取得 → ブラウザ → 待ち → exchange → loggedIn"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts"
+    design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "auth:start の後に validate が 3 項目すべて偽、続いて authorized だけ真を返す。exchange は access_token・refresh_token・principal を返す"
+    expected: "1. auth:changed が awaitingApproval(remainingSeconds あり)、exchanging、loggedIn(username あり)の順。2. 開く URL が https://ivion.example?mandate=<エンコードした値>&supplicant=SiteVantage。3. IvionClient にトークンが渡る。4. loggedIn の後は validate を呼ばない"
+
+  - id: UT-31
+    type: blackbox
+    title: "validate は 3 秒待ってから呼び、通信の失敗と 5xx では confirmFailing で続ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts の待ち"
+    design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "auth:start から時刻を 2,999 ms、3,000 ms、6,000 ms、9,000 ms と進める。応答は順に fetch の拒否、500、3 項目すべて偽"
+    expected: "1. 2,999 ms では呼ばない。2. 3,000 ms で 1 回目、6,000 ms で 2 回目。3. 失敗の間は awaitingApproval で confirmFailing が真。4. 3 回目の応答で confirmFailing が偽に戻る"
+
+  - id: UT-32
+    type: blackbox
+    title: "auth:cancel は loggedOut(cancelled) にして、途中の応答を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts の取り消し"
+    design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "validate の応答を止めている間に auth:cancel し、その後で authorized を真にして返す"
+    expected: "1. auth:changed が loggedOut・reason: cancelled。2. exchange を呼ばない。3. もう一度 auth:start で新しい mandate を取れる"
+
+  - id: UT-33
+    type: blackbox
+    title: "expired の真・4xx・期限の超過は loggedOut(expired)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts の期限"
+    design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "a. validate の expired が真 b. validate が 400 c. 403 d. 404 e. expiration が開始の 60 秒後(UNIX 秒)で 3 項目すべて偽のまま(59 秒と 60 秒超を見る) f. expiration が数値に読めず 3 項目すべて偽のまま(10 分の前後を見る)"
+    expected: "どれも reason が expired の loggedOut で、denied にならない。e・f は期限の前は awaitingApproval のまま"
+
+  - id: UT-34
+    type: blackbox
+    title: "拒否は応答に拒否を表す値があるときだけ loggedOut(denied)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts の validate"
+    design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "validate の応答に a. denied が真 b. rejected が真 c. denied が偽 d. rejected が偽 を含める"
+    expected: "a・b は reason が denied の loggedOut で exchange を呼ばない。c・d は拒否に数えず待ちを続ける"
+
+  - id: UT-35
+    type: blackbox
+    title: "exchange の失敗と validate の exchanged の真は loggedOut(failed) でトークンを残さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/auth-flow.ts の exchange"
+    design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "authorized が真の後の exchange を a. 500 b. fetch の拒否 c. access_token の無い 200 にする。d. validate の exchanged が真"
+    expected: "どれも reason が failed の loggedOut で、IvionClient にトークンが渡らない。d は exchange を呼ばない"
+
+  - id: UT-36
+    type: blackbox
+    title: "待ちの間の auth:start は拒み、auth:reopen は同じ URL を開く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/auth-flow.ts の開始と再表示"
+    design_ref: "detailed-design.md §3.2、functional-design.md §4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "待ちの間に auth:start と auth:reopen を呼ぶ。未ログインで auth:reopen と auth:cancel を呼ぶ"
+    expected: "1. 待ちの間の auth:start は invalidArgument で mandate/request は全体で 1 回。2. auth:reopen で開く URL が最初の URL と同じ。3. 未ログインの auth:reopen と auth:cancel は invalidArgument で何も開かない"
+
+  - id: UT-37
+    type: blackbox
+    title: "開く URL の先頭が登録済みのインスタンスと一致しなければ開かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts の openExternal"
+    design_ref: "detailed-design.md §5.1、functional-design.md §1.4"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "a. 登録済みの URL b. 登録一覧に無い URL で開始する。authorization_token に & と # を含む値を返させる"
+    expected: "a は値がエンコードされて開き、URL の host と supplicant が変わらない。b は openExternal を呼ばない"
+
+  - id: UT-38
+    type: blackbox
+    title: "authorization_token と exchange_token は AuthFlow の外へ出ない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts"
+    design_ref: "detailed-design.md §4.2、detailed-design.md §3.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "目印を入れた mandate のトークンで主経路と各失敗の経路を通す"
+    expected: "auth:changed の全件・console のスパイ・保存ファイルのどれにも目印が無い(承認の URL の中の authorization_token だけは openExternal の引数に現れる)"
+
+  - id: UT-39
+    type: blackbox
+    title: "待ちの間にインスタンスを消すと待ちを止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/auth-flow.ts の待ち"
+    design_ref: "functional-design.md §2.4.1、functional-design.md §2.9.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "待ちの間にインスタンスを削除し、時刻を 10 秒進める"
+    expected: "validate も exchange も呼ばない"
+
+  - id: UT-43
+    type: blackbox
+    title: "expiration は UNIX 秒の絶対時刻で、過去の値と不正な値は既定の 10 分"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts の start"
+    design_ref: "detailed-design.md §5.1"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "mandate/request の expiration を a. 開始の 300 秒後の UNIX 秒 b. 過去の時刻 c. 開始と同じ時刻 d. 300(相対の秒数に見える値) e. 0 f. 負 g. 文字列 h. null にする"
+    expected: "a は残りが 300 秒で、その時刻を過ぎると reason が expired の loggedOut。b〜h は残りが 600 秒"
+
+  - id: UT-40
+    type: blackbox
+    title: "src/main で shell.openExternal を呼ぶのは 1 か所だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main の原文"
+    design_ref: "detailed-design.md §5.1"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/main') の .ts を読む"
+    expected: "shell.openExternal の出現が 1 か所で、AuthFlow へ渡すブラウザの口にだけつながる"
+
+  - id: UT-41
+    type: blackbox
+    title: "待ちはインスタンスごとに持ち、選択を変えても続く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/auth-flow.ts の待ち"
+    design_ref: "detailed-design.md §4.2、functional-design.md §2.4.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "インスタンス A で待ちに入り、B を選択してから A の validate で authorized を真にする"
+    expected: "1. 選択を変えても validate が続く。2. A の exchange が通り、auth:changed の instanceId が A で loggedIn。3. 選択中は B のまま"
+
+  - id: UT-42
+    type: blackbox
+    title: "拒否を区別できない応答は期限まで待ちを続ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/auth-flow.ts の validate"
+    design_ref: "detailed-design.md §7.1、functional-design.md §6"
+    accepted_constraint: "requirements.md §3.2"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "承認画面で拒否された想定で、validate が期限まで 3 項目すべて偽を返す"
+    expected: "期限まで awaitingApproval のままで、期限の超過で reason が expired の loggedOut になる"
+
+  - id: UT-W1
+    type: whitebox
+    title: "JWT の読みの全分岐: 区切りの数・base64・JSON・exp の型"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の jwtClaims"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "区切りが 2 つでない・payload が base64 でない・payload が JSON でない・exp が文字列・exp が無い のトークン"
+    expected: "どれも例外を投げず期限不明になり、要求の前に更新しない"
+
+  - id: UT-W2
+    type: whitebox
+    title: "更新の実行中の Promise は成功でも失敗でも片付き、次の更新が走る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の ensureFresh"
+    design_ref: "detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "更新を a. 成功 b. 通信の失敗 で終え、それぞれ後でもう一度更新が要る要求を出す"
+    expected: "どちらも新しい更新の要求が 1 本出る(終わった Promise を使い回さない)"
+
+  - id: UT-W3
+    type: whitebox
+    title: "取り消しの signal は更新を待つ要求と fetch の両方に効く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の authorizedFetch"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §5.7"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "a. 更新を待っている間 b. fetch の途中 c. 401 の再要求の前 に abort する"
+    expected: "どれも error.kind が aborted で、network に分類しない。a の取り消しは他の待ちの要求の更新を止めない"
+
+  - id: UT-W5
+    type: whitebox
+    title: "validate の 200 の形が崩れても例外にせず待ちを続ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/auth-flow.ts の validate"
+    design_ref: "detailed-design.md §5.1"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "validate が 200 で JSON でない本文を返し、次に authorized を真にして返す"
+    expected: "例外にならず、次の応答で exchange へ進む"
+
+  - id: UT-W6
+    type: whitebox
+    title: "mandate の取得の失敗は待ちへ入らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/auth-flow.ts の開始"
+    design_ref: "detailed-design.md §5.1、functional-design.md §2.10"
+    spec_file: site-vantage/test/main/auth-flow.test.ts
+    implemented: true
+    input: "mandate/request を a. fetch の拒否 b. 500 c. authorization_token の無い 200 にする"
+    expected: "どれも openExternal を呼ばず、reason が failed の loggedOut で、タイマーが残らない"
