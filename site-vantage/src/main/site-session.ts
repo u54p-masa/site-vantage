@@ -3,7 +3,7 @@ import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpe
 import type { Box3 } from '../shared/node-box.ts';
 import { type ResolveHost, checkSignedUrl } from './address-policy.ts';
 import { parseCloudMetadata, parseVisibilityMetadata } from './dataset-compat.ts';
-import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, classifyFetchError, jsonPost, readJson, readTextLimited, statusError } from './ivion-client.ts';
+import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readJson, readTextLimited, statusError } from './ivion-client.ts';
 import { type ReadGate, decompressNode, readRangeResponse, withRetry } from './node-fetcher.ts';
 
 export const SIGNED_URL_MARGIN_MS = 60_000;
@@ -61,6 +61,10 @@ export interface SiteSessionDeps {
   readonly allowLoopbackHttp?: boolean;
   readonly now?: () => number;
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** 試験の口だけが置く(詳細設計 §3.4)。 */
+  readonly onSecret?: SecretSink;
+  /** 解凍を 1 つ終えるたびに呼ぶ。 */
+  readonly onDecompressed?: () => void;
 }
 
 export class SiteSession {
@@ -181,6 +185,7 @@ export class SiteSession {
     if (!response.ok) throw statusError(response.status);
     const body = await readJson<{ url?: unknown; expires_at_millis?: unknown }>(response);
     if (typeof body.url !== 'string' || body.url === '' || typeof body.expires_at_millis !== 'number') throw new IvionError('invalid', { reason: 'signedUrl' });
+    this.#deps.onSecret?.('signedUrl', body.url);
     const url = await checkSignedUrl(body.url, this.#deps.client.baseUrl, this.#deps.resolveHost, this.#deps.allowLoopbackHttp === true);
     this.#checkOpen();
     const entry = { url, expiresAt: body.expires_at_millis };
@@ -299,6 +304,7 @@ export class SiteSession {
         const compressed = await this.#readRange(dataset, `${LAYER_DIR[request.layer]}/octree.bin`, request.offset, request.size, signal);
         if (signal.aborted) throw new IvionError('aborted');
         const out = await decompressNode(compressed, request.expectedBytes);
+        this.#deps.onDecompressed?.();
         if (signal.aborted) throw new IvionError('aborted');
         return out;
       });

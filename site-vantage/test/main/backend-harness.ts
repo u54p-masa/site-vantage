@@ -3,6 +3,7 @@ import { brotliCompressSync } from 'node:zlib';
 import { vi } from 'vitest';
 import { InstanceStore } from '../../src/main/instance-store.ts';
 import { Backend, type BackendDeps } from '../../src/main/ipc.ts';
+import type { SecretSink } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { TokenStore, type SafeStorageLike } from '../../src/main/token-store.ts';
@@ -27,7 +28,7 @@ export const META = {
 /** 署名付き URL の有効期間は 5 分(実データ)。 */
 export const SIGNED_LIFETIME_MS = 5 * 60 * 1000;
 
-export function makeBackend(dir: string, routes: Readonly<Record<string, Route>> = {}, options: { readonly storage?: SafeStorageLike } = {}) {
+export function makeBackend(dir: string, routes: Readonly<Record<string, Route>> = {}, options: { readonly storage?: SafeStorageLike; readonly onSecret?: SecretSink } = {}) {
   const settings = new SettingsStore(dir);
   const instances = new InstanceStore(settings);
   const tokens = new TokenStore(dir, options.storage ?? fakeSafeStorage());
@@ -45,7 +46,7 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
     'cloud/hierarchy.bin': () => new Response(new Uint8Array(22), { status: 206, headers: { 'Content-Range': 'bytes 0-21/22' } }),
     ...routes,
   });
-  const deps: BackendDeps = { settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e) };
+  const deps: BackendDeps = { settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
   return { b: new Backend(deps), f, events, opened, allowlist, dir, tokens, settings };
 }
 export type BackendHarness = ReturnType<typeof makeBackend>;

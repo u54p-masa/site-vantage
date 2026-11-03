@@ -1,0 +1,858 @@
+// 偽 IVION(機能試験仕様 §2.3、総合試験仕様 §2.3)。試験のプロセスの中に node:http で立て、127.0.0.1 の空きポートで待つ。試験対象のコードを読み込まない。
+// 制御は同じプロセスからメソッドで行う。要求の記録は全件を records に残す。記録に本物の秘密は入らない(偽のトークンと署名だけ)。
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
+import { createServer as createTlsServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, systemCatalog, translate } from './catalog.ts';
+import type { ByteSource, CloudFile, Layer } from './cloud.ts';
+import { wrongLengthBrotli } from './potree-encode.ts';
+
+export type InstanceName = 'iv' | 'other' | 'empty';
+
+/** 振る舞いの差し替え(手順 S)。 */
+export type InjectAction =
+  | { readonly type: 'pass' }
+  | { readonly type: 'status'; readonly status: number; readonly body?: string }
+  | { readonly type: 'json'; readonly body: unknown; readonly status?: number }
+  | { readonly type: 'redirect'; readonly location: string; readonly status?: number }
+  /** 応答を返さずに接続を切る。 */
+  | { readonly type: 'drop' }
+  /** 本文の途中で接続を切る。 */
+  | { readonly type: 'dropMidBody' }
+  /** 応答を止めて、解放されるまで保つ。解放の後は既定の応答を返す。 */
+  | { readonly type: 'hold' }
+  /** Range に 200 と全体で返す。apparentBytes があればその大きさの 0 を流す。 */
+  | { readonly type: 'full200'; readonly apparentBytes?: number; readonly bytesPerSecond?: number }
+  /** Content-Range の開始と終了をずらす(本文はそのまま)。 */
+  | { readonly type: 'shiftContentRange' }
+  | { readonly type: 'shortBody' }
+  | { readonly type: 'longBody' }
+  | { readonly type: 'corruptBrotli' }
+  /** 大きさは範囲どおりで、解凍の長さが合わない。 */
+  | { readonly type: 'wrongDecompressedLength' }
+  | { readonly type: 'corruptJson' };
+
+export interface InjectRule {
+  /** 省略は全インスタンス。 */
+  readonly instance?: InstanceName;
+  /** インスタンスの下のパスの前方一致(例 /api/sites、/api/auth/mandate/exchange)。 */
+  readonly path?: string;
+  /** データセットのキー(D1 など)。signed/url・affine_ref_sys・データのファイルに効く。 */
+  readonly dataset?: string;
+  readonly layer?: Layer;
+  /** metadata.json / hierarchy.bin / octree.bin。 */
+  readonly file?: string;
+  /** ノードの名前。その octree.bin の範囲の要求に効く。 */
+  readonly node?: string;
+  /** 効く回数。省略は外すまで。 */
+  readonly count?: number;
+  /** 応答の前に待つ。 */
+  readonly delayMs?: number;
+  readonly action: InjectAction;
+}
+
+export interface InjectHandle {
+  /** 差し替えを外す(保っている要求は解放しない)。 */
+  remove(): void;
+  /** hold の要求を解放して差し替えを外す。 */
+  release(): void;
+  /** 今 hold で止まっている要求。 */
+  held(): readonly RequestRecord[];
+  /** n 本が hold に入るまで待つ。 */
+  waitHeld(n?: number, timeoutMs?: number): Promise<void>;
+}
+
+/** 要求の記録。 */
+export interface RequestRecord {
+  readonly time: number;
+  readonly method: string;
+  /** クエリを含むパス。 */
+  readonly url: string;
+  /** クエリを除くパス。 */
+  readonly path: string;
+  readonly instance: InstanceName | null;
+  /** インスタンスの下のパス(クエリなし)。 */
+  readonly subPath: string;
+  readonly hasAuthorization: boolean;
+  /** X-Authorization のアクセストークンの通番(読めないときは null)。 */
+  tokenVersion: number | null;
+  readonly range: string | null;
+  dataset: string | null;
+  layer: Layer | null;
+  file: string | null;
+  /** Range の開始が当たったノードの名前。 */
+  node: string | null;
+  status: number | null;
+  /** 応答の本文として書いたバイト数。 */
+  bytesSent: number;
+  /** 応答を書き終える前に接続が切れた。 */
+  aborted: boolean;
+  finished: boolean;
+  /** 差し替えの drop / dropMidBody で切った。 */
+  dropped: boolean;
+  /** hold で止まっている間。 */
+  holding: boolean;
+}
+
+export interface IssueOptions {
+  /** アクセストークンの有効秒。null は exp なし。 */
+  readonly accessTtlSec?: number | null;
+  readonly refreshTtlSec?: number;
+  /** refresh token の iat を今からこの秒だけ前にする。 */
+  readonly refreshIatAgoSec?: number;
+}
+
+export interface FakeIvionOptions {
+  /** 'functional' は /iv・/other に §2.3 の表、'system' は総合試験の表、'none' はサイト 0 件(偽 CDN・接続先に足さないサーバ)。 */
+  readonly catalog?: 'functional' | 'system' | 'none';
+  /** 自己署名の証明書の https で立てる。 */
+  readonly tls?: boolean;
+}
+
+interface InstanceState {
+  readonly name: InstanceName;
+  readonly sites: readonly SiteDef[];
+  version: string | null;
+  siteList: readonly { readonly id: number; readonly name: string; readonly description?: string }[] | null;
+  accessTtlSec: number | null;
+  refreshTtlSec: number;
+  rejectAllAccess: boolean;
+  readonly access: Map<string, { version: number; revoked: boolean }>;
+  readonly refresh: Map<string, { revoked: boolean }>;
+  mandateTtlSec: number;
+  readonly mandates: Map<string, { exchange: string; authorized: boolean; exchanged: boolean }>;
+  validateOverride: Record<string, unknown> | null;
+  readonly signed: Map<string, { siteId: number; prefix: string; expiresAt: number; revoked: boolean }>;
+  signedTtlMs: number;
+  /** データセットのキーごとの署名付き URL の差し替え(キー '*' は全部)。 */
+  readonly signedOverride: Map<string, { url?: string; ttlMs?: number; relative?: boolean }>;
+  readonly transformOverride: Map<string, unknown>;
+}
+
+interface Route {
+  dataset?: DatasetDef;
+  site?: SiteDef;
+  layer?: Layer;
+  file?: string;
+  node?: string;
+}
+
+interface ActiveRule {
+  readonly rule: InjectRule;
+  remaining: number;
+  readonly held: { record: RequestRecord; resume: () => void }[];
+  readonly waiters: (() => void)[];
+  removed: boolean;
+}
+
+const INSTANCE_NAMES: readonly InstanceName[] = ['iv', 'other', 'empty'];
+const CHUNK_BYTES = 64 * 1024;
+const HOUR_SEC = 3600;
+const DAY_SEC = 86400;
+
+const base64url = (text: string): string => Buffer.from(text, 'utf8').toString('base64url');
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** 127.0.0.1 の自己署名の証明書を作る(FT-72・ST-S8)。 */
+function selfSignedCertificate(): { key: Buffer; cert: Buffer } {
+  const dir = mkdtempSync(join(tmpdir(), 'sv-fake-tls-'));
+  try {
+    const key = join(dir, 'key.pem');
+    const cert = join(dir, 'cert.pem');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost'], { stdio: 'ignore' });
+    return { key: readFileSync(key), cert: readFileSync(cert) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export class FakeIvion {
+  /** 全要求の記録(到着順)。 */
+  readonly records: RequestRecord[] = [];
+  /** 目印(機能試験は SVSECRET、総合試験は STSECRET<乱数>)。 */
+  readonly marker: string;
+  readonly #catalogKind: 'functional' | 'system' | 'none';
+  readonly #server: Server;
+  readonly #scheme: string;
+  readonly #states = new Map<InstanceName, InstanceState>();
+  readonly #rules: ActiveRule[] = [];
+  /** 発行した秘密の全部(判定 X の照合に使う)。 */
+  readonly #secrets = new Set<string>();
+  #seq = 0;
+  #tokenVersion = 0;
+  #port = 0;
+
+  private constructor(options: FakeIvionOptions) {
+    this.#catalogKind = options.catalog ?? 'functional';
+    this.marker = this.#catalogKind === 'system' ? `STSECRET${randomBytes(8).toString('hex')}` : 'SVSECRET';
+    const catalog: Catalog = this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : [];
+    for (const name of INSTANCE_NAMES) {
+      this.#states.set(name, {
+        name,
+        sites: name === 'empty' ? [] : catalog,
+        version: '11.9.5',
+        siteList: null,
+        accessTtlSec: HOUR_SEC,
+        refreshTtlSec: 30 * DAY_SEC,
+        rejectAllAccess: false,
+        access: new Map(),
+        refresh: new Map(),
+        mandateTtlSec: 600,
+        mandates: new Map(),
+        validateOverride: null,
+        signed: new Map(),
+        signedTtlMs: 60 * 60 * 1000,
+        signedOverride: new Map(),
+        transformOverride: new Map(),
+      });
+    }
+    const handler = (req: IncomingMessage, res: ServerResponse): void => {
+      void this.#handle(req, res).catch(() => {
+        res.destroy();
+      });
+    };
+    this.#scheme = options.tls === true ? 'https' : 'http';
+    this.#server = options.tls === true ? createTlsServer(selfSignedCertificate(), handler) : createServer(handler);
+  }
+
+  static async start(options: FakeIvionOptions = {}): Promise<FakeIvion> {
+    const fake = new FakeIvion(options);
+    await new Promise<void>((resolve, reject) => {
+      fake.#server.once('error', reject);
+      fake.#server.listen(0, '127.0.0.1', resolve);
+    });
+    fake.#port = (fake.#server.address() as AddressInfo).port;
+    return fake;
+  }
+
+  async stop(): Promise<void> {
+    for (const rule of this.#rules) this.#releaseHeld(rule);
+    await new Promise<void>((resolve) => {
+      this.#server.close(() => resolve());
+      this.#server.closeAllConnections();
+    });
+  }
+
+  get port(): number {
+    return this.#port;
+  }
+  get origin(): string {
+    return `${this.#scheme}://127.0.0.1:${this.#port}`;
+  }
+  url(instance: InstanceName): string {
+    return `${this.origin}/${instance}`;
+  }
+  get F1(): string {
+    return this.url('iv');
+  }
+  get F2(): string {
+    return this.url('other');
+  }
+  get FE(): string {
+    return this.url('empty');
+  }
+
+  /** 発行した全部の秘密の文字列と目印(判定 X の照合に使う。試験の外へ出さない)。 */
+  secrets(): string[] {
+    return [this.marker, ...this.#secrets];
+  }
+
+  #state(name: InstanceName = 'iv'): InstanceState {
+    return this.#states.get(name)!;
+  }
+
+  // --- 制御の口 ---------------------------------------------------------------
+
+  /** 承認を立てる。openedUrl は takeOpenedUrls の URL か authorization_token。未知なら投げる。 */
+  authorize(openedUrl: string, instance?: InstanceName): void {
+    const mandate = openedUrl.includes('?') ? new URL(openedUrl).searchParams.get('mandate') : openedUrl;
+    const names = instance === undefined ? INSTANCE_NAMES : [instance];
+    for (const name of names) {
+      const entry = this.#state(name).mandates.get(mandate ?? '');
+      if (entry !== undefined) {
+        entry.authorized = true;
+        return;
+      }
+    }
+    throw new Error('FakeIvion.authorize: unknown mandate');
+  }
+
+  /** validate の応答へ重ねる値(expired: true、exchanged: true、拒否を表す値など)。null で既定へ戻す。 */
+  setValidateResponse(instance: InstanceName, override: Record<string, unknown> | null): void {
+    this.#state(instance).validateOverride = override;
+  }
+
+  setMandateTtl(instance: InstanceName, seconds: number): void {
+    this.#state(instance).mandateTtlSec = seconds;
+  }
+
+  /** 手順 T に渡すトークンを発行する。 */
+  issueTokens(instance: InstanceName = 'iv', options: IssueOptions = {}): { accessToken: string; refreshToken: string } {
+    const state = this.#state(instance);
+    return { accessToken: this.#issueAccess(state, options.accessTtlSec === undefined ? state.accessTtlSec : options.accessTtlSec), refreshToken: this.#issueRefresh(state, options.refreshTtlSec ?? state.refreshTtlSec, options.refreshIatAgoSec ?? 0) };
+  }
+
+  /** 以後の exchange・更新で発行する期限。 */
+  setTokenPolicy(instance: InstanceName, policy: { accessTtlSec?: number | null; refreshTtlSec?: number }): void {
+    const state = this.#state(instance);
+    if (policy.accessTtlSec !== undefined) state.accessTtlSec = policy.accessTtlSec;
+    if (policy.refreshTtlSec !== undefined) state.refreshTtlSec = policy.refreshTtlSec;
+  }
+
+  /** 今までに発行したアクセストークンを失効にする(次の要求から 401)。 */
+  revokeAccessTokens(instance: InstanceName = 'iv'): void {
+    for (const entry of this.#state(instance).access.values()) entry.revoked = true;
+  }
+
+  /** 真の間、どのアクセストークンにも 401 を返す。 */
+  setRejectAllAccess(instance: InstanceName, reject: boolean): void {
+    this.#state(instance).rejectAllAccess = reject;
+  }
+
+  revokeRefreshTokens(instance: InstanceName = 'iv'): void {
+    for (const entry of this.#state(instance).refresh.values()) entry.revoked = true;
+  }
+
+  /** 今の署名付き URL を失効にする(以後 403)。 */
+  revokeSignedUrls(instance: InstanceName = 'iv'): void {
+    for (const entry of this.#state(instance).signed.values()) entry.revoked = true;
+  }
+
+  /** 以後に発行する署名付き URL の期限。 */
+  setSignedUrlTtl(instance: InstanceName, ttlMs: number): void {
+    this.#state(instance).signedTtlMs = ttlMs;
+  }
+
+  /** データセットの署名付き URL の応答を差し替える(url は固定の値、relative は相対の URL で返す)。dataset 省略は全部。null で外す。 */
+  setSignedUrlResponse(instance: InstanceName, dataset: string | null, override: { url?: string; ttlMs?: number; relative?: boolean } | null): void {
+    const map = this.#state(instance).signedOverride;
+    if (override === null) map.delete(dataset ?? '*');
+    else map.set(dataset ?? '*', override);
+  }
+
+  /** version.json の版。null で 404。 */
+  setVersion(instance: InstanceName, version: string | null): void {
+    this.#state(instance).version = version;
+  }
+
+  /** サイトの一覧の応答を置き換える(ST-20 の名前の指定や 0 件)。null で表へ戻す。 */
+  setSiteList(instance: InstanceName, sites: readonly { id: number; name: string; description?: string }[] | null): void {
+    this.#state(instance).siteList = sites;
+  }
+
+  /** affine_ref_sys の応答(site_transform の中身)を差し替える。 */
+  setTransformResponse(instance: InstanceName, dataset: string, body: unknown): void {
+    this.#state(instance).transformOverride.set(dataset, body);
+  }
+
+  /** 手順 S。 */
+  inject(rule: InjectRule): InjectHandle {
+    const active: ActiveRule = { rule, remaining: rule.count ?? Number.POSITIVE_INFINITY, held: [], waiters: [], removed: false };
+    this.#rules.push(active);
+    const remove = (): void => {
+      active.removed = true;
+      const i = this.#rules.indexOf(active);
+      if (i >= 0) this.#rules.splice(i, 1);
+    };
+    return {
+      remove,
+      release: () => {
+        remove();
+        this.#releaseHeld(active);
+      },
+      held: () => active.held.map((h) => h.record),
+      waitHeld: async (n = 1, timeoutMs = 120_000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (active.held.length < n) {
+          if (Date.now() > deadline) throw new Error(`FakeIvion: hold did not reach ${n}`);
+          await sleep(50);
+        }
+      },
+    };
+  }
+
+  clearInjections(): void {
+    for (const rule of [...this.#rules]) {
+      rule.removed = true;
+      this.#releaseHeld(rule);
+    }
+    this.#rules.length = 0;
+  }
+
+  #releaseHeld(rule: ActiveRule): void {
+    for (const held of rule.held.splice(0)) held.resume();
+  }
+
+  /** 試験の判定用: データセットの定義と、ノードの範囲。 */
+  dataset(key: string, instance: InstanceName = 'iv'): DatasetDef {
+    const found = this.#state(instance).sites.flatMap((s) => s.datasets).find((d) => d.key === key);
+    if (found === undefined) throw new Error(`FakeIvion: unknown dataset ${key}`);
+    return found;
+  }
+
+  // --- 発行 -------------------------------------------------------------------
+
+  #token(claims: Record<string, unknown>): string {
+    const seq = ++this.#seq;
+    const body = base64url(JSON.stringify({ ...claims, jti: seq, SVSECRET: `${this.marker}-${seq}` }));
+    // 総合試験は目印を平文で含める(§2.3)。機能試験は仕様の形 h.<claims>.s。
+    const token = `h.${body}.${this.#catalogKind === 'system' ? this.marker : 's'}`;
+    this.#secrets.add(token);
+    return token;
+  }
+
+  #issueAccess(state: InstanceState, ttlSec: number | null): string {
+    const now = Math.floor(Date.now() / 1000);
+    const token = this.#token({ iat: now, ...(ttlSec === null ? {} : { exp: now + ttlSec }), typ: 'access' });
+    state.access.set(token, { version: ++this.#tokenVersion, revoked: false });
+    return token;
+  }
+
+  #issueRefresh(state: InstanceState, ttlSec: number, iatAgoSec: number): string {
+    const now = Math.floor(Date.now() / 1000);
+    const token = this.#token({ iat: now - iatAgoSec, exp: now + ttlSec, typ: 'refresh' });
+    state.refresh.set(token, { revoked: false });
+    return token;
+  }
+
+  #secret(kind: string): string {
+    const value = `${this.marker}-${kind}-${++this.#seq}`;
+    this.#secrets.add(value);
+    return value;
+  }
+
+  // --- 要求の処理 -------------------------------------------------------------
+
+  async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const parsed = new URL(req.url ?? '/', 'http://x');
+    const segments = parsed.pathname.split('/');
+    const first = segments[1] ?? '';
+    const instance = (INSTANCE_NAMES as readonly string[]).includes(first) ? (first as InstanceName) : null;
+    const subPath = instance === null ? parsed.pathname : parsed.pathname.slice(first.length + 1);
+    const headerAuth = req.headers['x-authorization'];
+    const record: RequestRecord = {
+      time: Date.now(),
+      method: req.method ?? '',
+      url: req.url ?? '',
+      path: parsed.pathname,
+      instance,
+      subPath,
+      hasAuthorization: headerAuth !== undefined,
+      tokenVersion: null,
+      range: req.headers.range ?? null,
+      dataset: null,
+      layer: null,
+      file: null,
+      node: null,
+      status: null,
+      bytesSent: 0,
+      aborted: false,
+      finished: false,
+      dropped: false,
+      holding: false,
+    };
+    this.records.push(record);
+    res.once('finish', () => {
+      record.finished = true;
+    });
+    res.once('close', () => {
+      if (!res.writableFinished) record.aborted = true;
+    });
+    const body = await this.#readBody(req);
+    if (instance === null) {
+      this.#send(res, record, 404, 'text/plain', 'not found');
+      return;
+    }
+    const state = this.#state(instance);
+    const route = this.#resolveRoute(state, subPath, body);
+    record.dataset = route.dataset?.key ?? null;
+    record.layer = route.layer ?? null;
+    record.file = route.file ?? null;
+    const start = /^bytes=(\d+)-/.exec(record.range ?? '');
+    if (route.dataset !== undefined && route.layer !== undefined && route.file === 'octree.bin' && start !== null) {
+      record.node = this.#nodeAt(route.dataset, route.layer, Number(start[1]));
+    }
+    const authRecord = headerAuth === undefined ? undefined : state.access.get(String(headerAuth).replace(/^Bearer /, ''));
+    record.tokenVersion = authRecord?.version ?? null;
+
+    const active = this.#matchRule(state.name, subPath, route, record);
+    let action: InjectAction = { type: 'pass' };
+    if (active !== null) {
+      if (active.remaining !== Number.POSITIVE_INFINITY) active.remaining--;
+      if (active.remaining <= 0) {
+        const i = this.#rules.indexOf(active);
+        if (i >= 0) this.#rules.splice(i, 1);
+      }
+      if (active.rule.delayMs !== undefined) await sleep(active.rule.delayMs);
+      action = active.rule.action;
+      if (action.type === 'hold') {
+        record.holding = true;
+        await new Promise<void>((resolve) => {
+          const entry = { record, resume: resolve };
+          active.held.push(entry);
+          // 切られた接続も待ちから外す(hold 中の接続の状態は record.aborted で読む)。
+          res.once('close', () => {
+            const i = active.held.indexOf(entry);
+            if (i >= 0) active.held.splice(i, 1);
+            resolve();
+          });
+        });
+        record.holding = false;
+        if (res.destroyed) return;
+        action = { type: 'pass' };
+      }
+    }
+    switch (action.type) {
+      case 'status':
+        this.#send(res, record, action.status, 'text/plain', action.body ?? `injected ${action.status}`);
+        return;
+      case 'json':
+        this.#send(res, record, action.status ?? 200, 'application/json', JSON.stringify(action.body));
+        return;
+      case 'redirect':
+        res.setHeader('Location', action.location);
+        this.#send(res, record, action.status ?? 302, 'text/plain', '');
+        return;
+      case 'drop':
+        record.dropped = true;
+        req.socket.destroy();
+        return;
+      default:
+    }
+    this.#dispatch(state, req, res, record, subPath, parsed, body, route, action);
+  }
+
+  #readBody(req: IncomingMessage): Promise<string> {
+    return new Promise((resolve) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      req.on('error', () => resolve(''));
+    });
+  }
+
+  #matchRule(instance: InstanceName, subPath: string, route: Route, record: RequestRecord): ActiveRule | null {
+    for (const active of this.#rules) {
+      const { rule } = active;
+      if (active.removed || active.remaining <= 0) continue;
+      if (rule.instance !== undefined && rule.instance !== instance) continue;
+      if (rule.path !== undefined && !subPath.startsWith(rule.path)) continue;
+      if (rule.dataset !== undefined && route.dataset?.key !== rule.dataset) continue;
+      if (rule.layer !== undefined && route.layer !== rule.layer) continue;
+      if (rule.file !== undefined && route.file !== rule.file) continue;
+      if (rule.node !== undefined && record.node !== rule.node) continue;
+      return active;
+    }
+    return null;
+  }
+
+  #nodeAt(dataset: DatasetDef, layer: Layer, offset: number): string | null {
+    const cloud = dataset.cloud();
+    // 木を辿らず、記録に使う名前を浅い順に探す(深いノードは必要な試験だけが指定する)。
+    const queue = ['r'];
+    for (let i = 0; i < queue.length && i < 6000; i++) {
+      const name = queue[i]!;
+      if (cloud.nodeRange(layer, name)?.offset === offset) return name;
+      for (let c = 0; c < 8; c++) queue.push(`${name}${c}`);
+    }
+    return null;
+  }
+
+  #resolveRoute(state: InstanceState, subPath: string, body: string): Route {
+    const data = /^\/_cdn\/(\d+)\/(.+)\/(cloud|cloud_attributes\/visibility)\/(metadata\.json|hierarchy\.bin|octree\.bin)$/.exec(subPath);
+    if (data !== null) {
+      const site = state.sites.find((s) => s.id === Number(data[1]));
+      const dataset = site?.datasets.find((d) => prefixOf(d) === data[2]);
+      return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), layer: data[3] === 'cloud' ? 'cloud' : 'visibility', file: data[4]! };
+    }
+    const api = /^\/api\/site\/(\d+)\/(datasets|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
+    if (api === null) return {};
+    const site = state.sites.find((s) => s.id === Number(api[1]));
+    if (site === undefined) return {};
+    if (api[3] !== undefined) {
+      const dataset = site.datasets.find((d) => String(referenceOf(d)) === decodeURIComponent(api[3]!));
+      return { site, ...(dataset === undefined ? {} : { dataset }) };
+    }
+    if (api[2] === 'datasets') return { site };
+    let prefix: unknown;
+    try {
+      prefix = (JSON.parse(body) as { prefix_in_site?: unknown }).prefix_in_site;
+    } catch {
+      prefix = undefined;
+    }
+    const dataset = site.datasets.find((d) => prefixOf(d) === prefix);
+    return { site, ...(dataset === undefined ? {} : { dataset }) };
+  }
+
+  #send(res: ServerResponse, record: RequestRecord, status: number, type: string, body: string | Buffer): void {
+    const bytes = typeof body === 'string' ? Buffer.from(body, 'utf8') : body;
+    record.status = status;
+    record.bytesSent += bytes.byteLength;
+    res.writeHead(status, { 'Content-Type': type, 'Content-Length': String(bytes.byteLength) });
+    res.end(bytes);
+  }
+
+  #json(res: ServerResponse, record: RequestRecord, status: number, value: unknown, action: InjectAction): void {
+    const text = JSON.stringify(value);
+    this.#send(res, record, status, 'application/json', action.type === 'corruptJson' ? text.slice(0, Math.floor(text.length / 2)) : text);
+  }
+
+  #dispatch(state: InstanceState, req: IncomingMessage, res: ServerResponse, record: RequestRecord, subPath: string, parsed: URL, body: string, route: Route, action: InjectAction): void {
+    const method = req.method ?? 'GET';
+    if (subPath === '' || subPath === '/') {
+      // 承認画面の代わり(開かれても何もしない。承認は authorize で立てる)。
+      this.#send(res, record, 200, 'text/html', '<!doctype html><title>fake ivion</title>');
+      return;
+    }
+    if (subPath === '/version.json' && method === 'GET') {
+      if (state.version === null) this.#send(res, record, 404, 'text/plain', 'not found');
+      else this.#json(res, record, 200, { version: state.version }, action);
+      return;
+    }
+    if (subPath.startsWith('/api/auth/')) {
+      this.#auth(state, res, record, subPath, parsed, body, action);
+      return;
+    }
+    if (subPath.startsWith('/_cdn/')) {
+      void this.#data(state, req, res, record, parsed, route, action).catch(() => res.destroy());
+      return;
+    }
+    if (subPath.startsWith('/api/')) {
+      if (!this.#authorized(state, req)) {
+        this.#send(res, record, 401, 'application/json', '{"error":"unauthorized"}');
+        return;
+      }
+      this.#api(state, res, record, subPath, route, action);
+      return;
+    }
+    this.#send(res, record, 404, 'text/plain', 'not found');
+  }
+
+  #authorized(state: InstanceState, req: IncomingMessage): boolean {
+    if (state.rejectAllAccess) return false;
+    const header = req.headers['x-authorization'];
+    if (typeof header !== 'string' || !header.startsWith('Bearer ')) return false;
+    const token = header.slice('Bearer '.length);
+    const entry = state.access.get(token);
+    if (entry === undefined || entry.revoked) return false;
+    const exp = (JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: number }).exp;
+    return exp === undefined || exp * 1000 > Date.now();
+  }
+
+  #auth(state: InstanceState, res: ServerResponse, record: RequestRecord, subPath: string, parsed: URL, body: string, action: InjectAction): void {
+    const requestBody = (): Record<string, unknown> => {
+      try {
+        return JSON.parse(body) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    };
+    const principal = { username: 'user01' };
+    switch (subPath) {
+      case '/api/auth/mandate/request': {
+        const authorization = this.#secret('auth');
+        const exchange = this.#secret('exchange');
+        state.mandates.set(authorization, { exchange, authorized: false, exchanged: false });
+        this.#json(res, record, 200, { authorization_token: authorization, exchange_token: exchange, expiration: Math.floor(Date.now() / 1000) + state.mandateTtlSec }, action);
+        return;
+      }
+      case '/api/auth/mandate/validate': {
+        const entry = state.mandates.get(parsed.searchParams.get('authorization_token') ?? '');
+        if (entry === undefined) {
+          this.#send(res, record, 404, 'application/json', '{"error":"unknown mandate"}');
+          return;
+        }
+        // expired は差し替えのときだけ真にする。期限切れの判定はアプリの時計で行う(ST-12)。
+        this.#json(res, record, 200, { authorized: entry.authorized, exchanged: entry.exchanged, expired: false, ...state.validateOverride }, action);
+        return;
+      }
+      case '/api/auth/mandate/exchange': {
+        const exchange = requestBody()['exchange_token'];
+        const entry = [...state.mandates.values()].find((m) => m.exchange === exchange);
+        if (entry === undefined || !entry.authorized || entry.exchanged) {
+          this.#send(res, record, 400, 'application/json', '{"error":"invalid exchange"}');
+          return;
+        }
+        entry.exchanged = true;
+        this.#json(res, record, 200, { access_token: this.#issueAccess(state, state.accessTtlSec), refresh_token: this.#issueRefresh(state, state.refreshTtlSec, 0), principal }, action);
+        return;
+      }
+      case '/api/auth/refresh_access_token': {
+        const entry = state.refresh.get(String(requestBody()['refresh_token']));
+        if (entry === undefined || entry.revoked) {
+          this.#send(res, record, 401, 'application/json', '{"error":"invalid refresh token"}');
+          return;
+        }
+        this.#json(res, record, 200, { access_token: this.#issueAccess(state, state.accessTtlSec), principal }, action);
+        return;
+      }
+      case '/api/auth/update_refresh_token': {
+        const entry = state.refresh.get(String(requestBody()['refresh_token']));
+        if (entry === undefined || entry.revoked) {
+          this.#send(res, record, 401, 'application/json', '{"error":"invalid refresh token"}');
+          return;
+        }
+        this.#json(res, record, 200, { refresh_token: this.#issueRefresh(state, state.refreshTtlSec, 0) }, action);
+        return;
+      }
+      default:
+        this.#send(res, record, 404, 'text/plain', 'not found');
+    }
+  }
+
+  #api(state: InstanceState, res: ServerResponse, record: RequestRecord, subPath: string, route: Route, action: InjectAction): void {
+    if (subPath === '/api/sites') {
+      const sites = state.siteList ?? state.sites.map((s) => ({ id: s.id, name: s.name, ...(s.description === undefined ? {} : { description: s.description }) }));
+      this.#json(res, record, 200, sites, action);
+      return;
+    }
+    if (route.site === undefined) {
+      this.#send(res, record, 404, 'application/json', '{"error":"unknown site"}');
+      return;
+    }
+    if (subPath.endsWith('/datasets')) {
+      this.#json(res, record, 200, route.site.datasets.map(datasetRow), action);
+      return;
+    }
+    if (route.dataset === undefined) {
+      this.#send(res, record, 404, 'application/json', '{"error":"unknown dataset"}');
+      return;
+    }
+    if (subPath.includes('/affine_ref_sys/')) {
+      const override = state.transformOverride.get(route.dataset.key);
+      this.#json(res, record, 200, { id: referenceOf(route.dataset), site_transform: override ?? route.dataset.transform ?? translate(0) }, action);
+      return;
+    }
+    const sig = this.#secret('sig');
+    const override = state.signedOverride.get(route.dataset.key) ?? state.signedOverride.get('*');
+    const ttl = override?.ttlMs ?? state.signedTtlMs;
+    const expiresAt = Date.now() + ttl;
+    state.signed.set(sig, { siteId: route.site.id, prefix: prefixOf(route.dataset), expiresAt, revoked: false });
+    const instancePath = `/${state.name}/_cdn/?sig=${encodeURIComponent(sig)}`;
+    const url = override?.url ?? (override?.relative === true ? instancePath : `${this.origin}${instancePath}`);
+    this.#json(res, record, 200, { url, expires_at_millis: expiresAt }, action);
+  }
+
+  async #data(state: InstanceState, req: IncomingMessage, res: ServerResponse, record: RequestRecord, parsed: URL, route: Route, action: InjectAction): Promise<void> {
+    const sig = state.signed.get(parsed.searchParams.get('sig') ?? '');
+    if (sig === undefined || sig.revoked || sig.expiresAt <= Date.now() || route.dataset === undefined || route.site === undefined || sig.siteId !== route.site.id || sig.prefix !== prefixOf(route.dataset)) {
+      this.#send(res, record, 403, 'application/xml', '<Error><Code>AccessDenied</Code></Error>');
+      return;
+    }
+    const cloud = route.dataset.cloud();
+    const layer = route.layer!;
+    if (route.file === 'metadata.json') {
+      const metadata = layer === 'cloud' ? cloud.metadata : cloud.visibilityMetadata;
+      if (metadata === null) {
+        this.#send(res, record, 404, 'application/xml', '<Error><Code>NoSuchKey</Code></Error>');
+        return;
+      }
+      this.#json(res, record, 200, metadata, action);
+      return;
+    }
+    const source = cloud.file(layer, route.file as CloudFile);
+    if (source === null) {
+      this.#send(res, record, 404, 'application/xml', '<Error><Code>NoSuchKey</Code></Error>');
+      return;
+    }
+    if (action.type === 'full200' || req.headers.range === undefined) {
+      await this.#streamWhole(res, record, source, action);
+      return;
+    }
+    const m = /^bytes=(\d+)-(\d+)?$/.exec(req.headers.range);
+    if (m === null) {
+      this.#send(res, record, 416, 'text/plain', 'bad range');
+      return;
+    }
+    const start = Number(m[1]);
+    const end = Math.min(m[2] === undefined ? source.size - 1 : Number(m[2]), source.size - 1);
+    if (start > end) {
+      res.setHeader('Content-Range', `bytes */${source.size}`);
+      this.#send(res, record, 416, 'text/plain', 'out of range');
+      return;
+    }
+    let bytes: Buffer = source.read(start, end - start + 1);
+    let contentRange = `bytes ${start}-${end}/${source.size}`;
+    switch (action.type) {
+      case 'shiftContentRange':
+        contentRange = `bytes ${start + 1}-${end + 1}/${source.size}`;
+        break;
+      case 'shortBody':
+        bytes = bytes.subarray(0, Math.max(1, bytes.byteLength - 16));
+        break;
+      case 'longBody':
+        bytes = Buffer.concat([bytes, Buffer.alloc(16)]);
+        break;
+      case 'corruptBrotli':
+        bytes = Buffer.alloc(bytes.byteLength, 0xff);
+        break;
+      case 'wrongDecompressedLength':
+        bytes = wrongLengthBrotli(bytes.byteLength);
+        break;
+      default:
+    }
+    res.setHeader('Content-Range', contentRange);
+    if (action.type === 'dropMidBody') {
+      record.status = 206;
+      record.dropped = true;
+      res.writeHead(206, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(bytes.byteLength) });
+      const half = bytes.subarray(0, Math.floor(bytes.byteLength / 2));
+      record.bytesSent += half.byteLength;
+      res.write(half, () => req.socket.destroy());
+      return;
+    }
+    this.#send(res, record, 206, 'application/octet-stream', bytes);
+  }
+
+  /** Range を無視した 200。切られたら止める。切られなければ最後まで流す。 */
+  async #streamWhole(res: ServerResponse, record: RequestRecord, source: ByteSource, action: InjectAction): Promise<void> {
+    const apparent = action.type === 'full200' ? action.apparentBytes : undefined;
+    const rate = action.type === 'full200' ? action.bytesPerSecond : undefined;
+    const total = apparent ?? source.size;
+    const zeros = apparent === undefined ? null : Buffer.alloc(CHUNK_BYTES);
+    record.status = 200;
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(total) });
+    for (let at = 0; at < total && !res.destroyed; ) {
+      const take = Math.min(CHUNK_BYTES, total - at);
+      const chunk = zeros === null ? source.read(at, take) : zeros.subarray(0, take);
+      const flushed = res.write(chunk);
+      record.bytesSent += take;
+      at += take;
+      if (!flushed) {
+        await new Promise<void>((resolve) => {
+          const done = (): void => {
+            res.off('drain', done);
+            res.off('close', done);
+            resolve();
+          };
+          res.once('drain', done);
+          res.once('close', done);
+        });
+      }
+      if (rate !== undefined) await sleep((take / rate) * 1000);
+    }
+    if (!res.destroyed) res.end();
+  }
+}
+
+const prefixOf = (d: DatasetDef): string => `datasets_web/${d.name}`;
+const referenceOf = (d: DatasetDef): number | null => (d.referenceSystemId === undefined ? 1000 + d.id : d.referenceSystemId);
+
+function datasetRow(d: DatasetDef): Record<string, unknown> {
+  const reference = referenceOf(d);
+  return {
+    id: d.id,
+    name: d.name,
+    ...(d.title === undefined ? {} : { title: d.title }),
+    point_cloud_type: d.pointCloudType ?? 'POTREE2',
+    storage_prefix: prefixOf(d),
+    ...(reference === null ? {} : { reference_system_id: reference }),
+    bounding_box_min: d.box.min,
+    bounding_box_max: d.box.max,
+  };
+}

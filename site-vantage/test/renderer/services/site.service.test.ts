@@ -543,3 +543,43 @@ describe('NOTICE の対象', () => {
     expect(I2.auth).toBe('loggedOut');
   });
 });
+
+describe('UT-366 サイトの一覧の再読み込みは開いているサイトを閉じずに sites:list を読み直す', () => {
+  const NEW = { id: 9, name: 'B', description: '' };
+
+  it('読み直しの間は loading で、成功で一覧を替え、失敗で一覧・選択・表示を残して知らせる', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const before = { sites: h.s.sites(), datasets: h.s.datasets(), viewCalls: h.view.setDatasets.mock.calls.length };
+    h.s.filter.set('a');
+
+    let resolve!: (r: never) => void;
+    h.api.sitesList.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    const reloading = h.s.loadSites();
+    expect(h.s.sitesState()).toBe('loading');
+    expect(h.s.sites()).toEqual(before.sites);
+    resolve(ok([SITE, NEW]) as never);
+    await reloading;
+    expect(h.s.sitesState()).toBe('ready');
+    expect(h.s.sites().map((x) => x.name)).toEqual(['B', 'S']);
+    expect(h.s.filter()).toBe('a');
+    expect(h.s.selectedSite()).toEqual(SITE);
+    expect(h.s.datasets()).toEqual(before.datasets);
+    expect(h.api.siteClose).not.toHaveBeenCalled();
+    expect(h.view.setDatasets.mock.calls.length).toBe(before.viewCalls);
+
+    const listed = h.s.sites();
+    h.api.sitesList.mockResolvedValueOnce(err('server', { status: 503 }) as never);
+    await h.s.loadSites();
+    expect(h.s.sitesState()).toBe('error');
+    expect(h.s.sites()).toEqual(listed);
+    expect(h.s.selectedSite()).toEqual(SITE);
+    expect(h.s.datasets()).toEqual(before.datasets);
+    expect(h.api.siteClose).not.toHaveBeenCalled();
+    expect(h.view.setDatasets.mock.calls.length).toBe(before.viewCalls);
+    expect(h.notices.of(NOTICE_SITES)?.kind).toBe('server');
+    expect(h.api.sitesList).toHaveBeenCalledTimes(3);
+  });
+});

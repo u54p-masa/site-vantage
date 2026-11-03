@@ -56,3 +56,33 @@ describe('原文', () => {
     expect(s).not.toContain('modelMatrix');
   });
 });
+
+describe('UT-365 サイトの節の見出しに再読み込みのアイコンボタンを置く', () => {
+  const src = read('app/site-list.ts');
+  const head = /<div class="panel-head">([\s\S]*?)<\/div>/.exec(src)![1]!;
+  const button = /<button[^>]*data-testid="sites-reload"[^>]*>([\s\S]*?)<\/button>/.exec(head);
+
+  it('見出しの中の cmd-btn で、文言はツールチップと読み上げ名の両方に辞書から引く', () => {
+    expect(button).not.toBeNull();
+    const tag = button![0];
+    expect(tag).toContain('class="cmd-btn"');
+    expect(tag).toContain(`[title]="i18n.t('sites.reload')"`);
+    expect(tag).toContain(`[attr.aria-label]="i18n.t('sites.reload')"`);
+    expect(button![1]!).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(button![1]!.replace(/<svg[\s\S]*<\/svg>/, '').trim()).toBe('');
+  });
+
+  it('押すと sites:list を読み直す loadSites を呼び、読み直しの間は押せない', () => {
+    const tag = button![0];
+    expect(tag).toContain('(click)="site.loadSites()"');
+    expect(tag).toContain(`[disabled]="site.sitesState() === 'loading'"`);
+  });
+
+  it('ja と en に文言がある', () => {
+    for (const lang of ['ja', 'en']) {
+      const sites = dict(lang)['sites'] as Record<string, unknown>;
+      expect(typeof sites['reload'], lang).toBe('string');
+      expect((sites['reload'] as string).length, lang).toBeGreaterThan(0);
+    }
+  });
+});

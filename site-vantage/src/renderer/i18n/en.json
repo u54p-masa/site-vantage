@@ -50,7 +50,8 @@
     "empty": "No sites available.",
     "noMatch": "No sites match the filter.",
     "failed": "Cannot read the site list. {reason}",
-    "refreshStalled": "Your login could not be refreshed. Check your connection."
+    "refreshStalled": "Your login could not be refreshed. Check your connection.",
+    "reload": "Reload the site list"
   },
   "datasets": {
     "title": "Datasets ({shown} / {total})",

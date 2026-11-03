@@ -106,7 +106,7 @@ export function fakeMainElectron(options: FakeMainOptions) {
   const shell = { openExternal: vi.fn(async () => undefined) } satisfies Partial<Record<keyof Shell, unknown>>;
 
   class BrowserWindow {
-    readonly webContents = { mainFrame: { url: 'app://site-vantage/index.html' }, send: vi.fn() };
+    readonly webContents = { mainFrame: { url: 'app://site-vantage/index.html' }, send: vi.fn(), executeJavaScript: vi.fn(async (_code: string): Promise<unknown> => null) } satisfies Partial<Record<keyof WebContents, unknown>>;
     constructor(o: BrowserWindowConstructorOptions) {
       windowOptions.push(o);
       contents = this.webContents as unknown as WebContents;
@@ -138,7 +138,9 @@ export function fakeMainElectron(options: FakeMainOptions) {
     if (route === undefined) throw new Error(`未登録のチャネル ${channel}`);
     return route({ sender: c, senderFrame: c.mainFrame } as unknown as IpcMainInvokeEvent, ...args);
   };
-  return { module, app, shell, invoke, windowOptions, defaultListeners: defaultSession.listeners, started: startedPromise };
+  /** アプリのウィンドウの webContents(作る前は null)。 */
+  const webContents = () => contents as unknown as BrowserWindow['webContents'] | null;
+  return { module, app, shell, invoke, webContents, windowOptions, defaultListeners: defaultSession.listeners, ivionListeners: ivionSession.listeners, started: startedPromise };
 }
 
 /** main.ts を実物のまま読み込み、ウィンドウの読み込みまで進める。ビルドの define は同名の global で与える。 */

@@ -41,6 +41,13 @@ export class ReadGate {
     return this.#queue.length;
   }
 
+  /** 待ち行列の見積もりの合計。 */
+  get queuedBytes(): number {
+    let sum = 0;
+    for (const e of this.#queue) sum += e.bytes;
+    return sum;
+  }
+
   #fits(bytes: number): boolean {
     return this.#slots < this.#maxSlots && this.#bytes + bytes <= this.#maxBytes;
   }

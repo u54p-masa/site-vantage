@@ -1,5 +1,6 @@
 // 中央パネル(機能設計 §2.5)。3D 表示と、右上の「全体を表示」、下端の状態行。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
+import { createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
@@ -10,6 +11,9 @@ import { clampPointSize } from '../view/point-size.ts';
 import { SiteViewController } from '../view/site-view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
 import { StatusLine } from './status-line.ts';
+
+/** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
+declare const __SV_TEST_HOOKS__: boolean;
 
 @Component({
   selector: 'sv-viewport',
@@ -90,6 +94,7 @@ export class Viewport implements OnDestroy {
     controller.attach(this.canvas().nativeElement, window);
     this.site.attachView(controller);
     this.controller.set(controller);
+    if (__SV_TEST_HOOKS__) installRendererProbe(globalThis, createRendererProbe(() => this.controller()?.view ?? null));
   }
 
   ngOnDestroy(): void {

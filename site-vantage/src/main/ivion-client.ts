@@ -78,6 +78,11 @@ export interface RefreshTokenStore {
   remove(instanceId: string): void;
 }
 
+/** 試験の口が照合に使う秘密の種類(詳細設計 §3.4)。 */
+export type SecretKind = 'accessToken' | 'refreshToken' | 'signedUrl';
+/** 受け取った秘密を試験の口の控えへ渡す。試験の口が無効なら置かない。 */
+export type SecretSink = (kind: SecretKind, value: string) => void;
+
 export interface IvionClientDeps {
   readonly instanceId: string;
   /** 正規化済みのインスタンスの URL(末尾の / なし)。 */
@@ -90,6 +95,7 @@ export interface IvionClientDeps {
   /** ログインの状態を失った(ログアウト・更新の拒否)。開いているサイトを閉じる。 */
   readonly onSessionLost: () => void;
   readonly now?: () => number;
+  readonly onSecret?: SecretSink;
 }
 
 export interface LoginTokens {
@@ -115,12 +121,29 @@ export class IvionClient {
   /** update_refresh_token を拒否された refresh token は期限まで使い、試し直さない。 */
   #updateRejected = false;
   #updateTimer: ReturnType<typeof setTimeout> | null = null;
+  #refreshCount = 0;
 
   constructor(deps: IvionClientDeps) {
     this.#deps = deps;
     this.baseUrl = deps.baseUrl;
     this.#now = deps.now ?? Date.now;
     this.#refresh = deps.tokens.load(deps.instanceId) ?? null;
+    this.#secret('refreshToken', this.#refresh);
+  }
+
+  #secret(kind: SecretKind, value: string | null | undefined): void {
+    if (value !== null && value !== undefined && value !== '') this.#deps.onSecret?.(kind, value);
+  }
+
+  /** アクセストークンの更新に成功した回数。 */
+  get refreshCount(): number {
+    return this.#refreshCount;
+  }
+
+  /** アクセストークンの期限の時刻(ミリ秒)。持たない・読めないなら null。 */
+  get accessExpiresAt(): number | null {
+    const exp = this.#access === null ? null : jwtClaims(this.#access).exp;
+    return exp === null ? null : exp * 1000;
   }
 
   get view(): AuthView {
@@ -156,6 +179,8 @@ export class IvionClient {
     this.#refresh = tokens.refreshToken ?? null;
     this.#persist = tokens.persist !== false;
     this.#updateRejected = false;
+    this.#secret('accessToken', this.#access);
+    this.#secret('refreshToken', this.#refresh);
     if (this.#refresh !== null && this.#persist) this.#deps.tokens.save(this.#deps.instanceId, this.#refresh);
     this.#scheduleRefresh();
     this.setView({ state: 'loggedIn', refresh: 'fresh', ...(tokens.username === undefined ? {} : { username: tokens.username }) });
@@ -281,6 +306,8 @@ export class IvionClient {
     }
     if (generation !== this.#generation) throw new IvionError('aborted');
     this.#access = body.access_token as string;
+    this.#refreshCount++;
+    this.#secret('accessToken', this.#access);
     this.#scheduleRefresh();
     const username = principalName(body.principal) ?? this.#view.username;
     this.setView({ state: 'loggedIn', refresh: 'fresh', ...(username === undefined ? {} : { username }) });
@@ -344,6 +371,7 @@ export class IvionClient {
       if (generation !== this.#generation) return;
       if (typeof body.refresh_token !== 'string' || body.refresh_token === '') return retryLater();
       this.#refresh = body.refresh_token;
+      this.#secret('refreshToken', body.refresh_token);
       if (this.#persist) this.#deps.tokens.save(this.#deps.instanceId, body.refresh_token);
     } catch {
       retryLater();

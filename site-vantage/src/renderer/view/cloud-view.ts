@@ -280,6 +280,8 @@ export class CloudView {
       if (this.#loading.has(k) || this.#blocked(k) || this.#hidden.has(p.dataset)) continue;
       const tree = this.#trees.get(p.dataset);
       if (tree === undefined) continue;
+      // 読み終えて実ノードに置き換わった proxy は飛ばす。読み終わりの出し直しは選び直しの前に走り、選択がまだ古いため(選び直しで実ノードとして読む)。
+      if (tree.nodes.get(p.name)?.proxy === false) continue;
       const plan = tree.source.tree.planProxy(p.name);
       if (plan.kind === 'invalid') {
         this.#fail(k, 'invalid');

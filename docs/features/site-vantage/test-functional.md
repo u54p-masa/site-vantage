@@ -16,7 +16,7 @@ updated: 2026-11-03
 |---|---|---|
 | [`test-functional/shell.yml`](test-functional/shell.yml) | 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存 | FT-1〜FT-16 |
 | [`test-functional/instance-login.yml`](test-functional/instance-login.yml) | インスタンス、ログイン、トークンの更新と復元 | FT-17〜FT-41 |
-| [`test-functional/site-dataset.yml`](test-functional/site-dataset.yml) | サイト、データセット、古い結果の破棄 | FT-42〜FT-51 |
+| [`test-functional/site-dataset.yml`](test-functional/site-dataset.yml) | サイト、データセット、古い結果の破棄 | FT-42〜FT-51・FT-90 |
 | [`test-functional/view.yml`](test-functional/view.yml) | 点群表示、状態行、視点操作、全体表示 | FT-52〜FT-70 |
 | [`test-functional/failure-guard.yml`](test-functional/failure-guard.yml) | 失敗表示、Electron の守り、パッケージ | FT-71〜FT-89 |
 

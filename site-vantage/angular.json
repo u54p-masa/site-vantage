@@ -19,7 +19,8 @@
             "tsConfig": "tsconfig.renderer.json",
             "assets": [{ "glob": "**/*", "input": "src/renderer/i18n", "output": "i18n" }],
             "styles": ["src/renderer/styles.scss"],
-            "polyfills": []
+            "polyfills": [],
+            "define": { "__SV_TEST_HOOKS__": "false" }
           },
           "configurations": {
             "production": {
@@ -32,6 +33,9 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "testHooks": {
+              "define": { "__SV_TEST_HOOKS__": "true" }
             }
           },
           "defaultConfiguration": "production"

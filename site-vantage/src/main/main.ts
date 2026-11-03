@@ -9,7 +9,8 @@ import { Backend, registerIpc } from './ipc.ts';
 import { NetworkGuard, OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
 import { SettingsStore } from './settings-store.ts';
-import { createTestHooks, installTestHooks, readTestOptions, testHooksEnabled, type TestOptions } from './test-hooks.ts';
+import { RENDERER_BUDGET_EXPRESSION } from '../shared/test-probe.ts';
+import { IpcLog, SecretLedger, createTestHooks, installTestHooks, readTestOptions, testHooksEnabled, type TestOptions } from './test-hooks.ts';
 import { TokenStore } from './token-store.ts';
 import { APP_BG, hardenSession, hardenWebContents, windowOptions } from './window.ts';
 
@@ -62,6 +63,13 @@ async function start(): Promise<void> {
   const appContents = (): Electron.WebContents | null => (win.isDestroyed() ? null : win.webContents);
 
   const opened: string[] = [];
+  // 試験の口の控え(秘密の照合と IPC の記録)。無効なら作らない(詳細設計 §3.4)。偽のビルドで分岐ごと落ちるよう if で書く。
+  let tools: { readonly ledger: SecretLedger; readonly log: IpcLog } | null = null;
+  if (__SV_TEST_HOOKS__ && testOptions !== null) {
+    const ledger = new SecretLedger();
+    tools = { ledger, log: new IpcLog(ledger) };
+  }
+  const probe = tools;
   const backend = new Backend({
     settings,
     instances,
@@ -71,11 +79,18 @@ async function start(): Promise<void> {
     resolveHost: async (host) => (await ivionSession.resolveHost(host)).endpoints.map((e) => e.address),
     openExternal: testOptions !== null ? (url) => void opened.push(url) : (url) => shell.openExternal(url),
     osLanguage: (app.getPreferredSystemLanguages()[0] ?? '').toLowerCase().startsWith('ja') ? 'ja' : 'en',
-    send: (event) => appContents()?.send(CHANNELS.authChanged, event),
+    send: (event) => {
+      probe?.log.event(CHANNELS.authChanged, event);
+      appContents()?.send(CHANNELS.authChanged, event);
+    },
     allowLoopbackHttp,
+    ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
-  registerIpc(ipcMain, appContents, backend);
-  if (__SV_TEST_HOOKS__ && testOptions !== null) installTestHooks(globalThis, createTestHooks({ backend, guard, opened }));
+  registerIpc(ipcMain, appContents, backend, probe === null ? undefined : (entry) => probe.log.invoke(entry));
+  if (__SV_TEST_HOOKS__ && probe !== null) {
+    const readRenderer = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_BUDGET_EXPRESSION)) ?? null;
+    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer }));
+  }
 
   app.on('window-all-closed', () => app.quit());
   app.on('second-instance', () => {

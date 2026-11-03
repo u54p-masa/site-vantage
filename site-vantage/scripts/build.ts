@@ -25,7 +25,9 @@ const common = {
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/main.ts')], outfile: join(appRoot, 'dist/main/main.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/preload/preload.ts')], outfile: join(appRoot, 'dist/preload/preload.cjs'), platform: 'browser', target: 'chrome140', format: 'cjs' });
 
-const ng = spawnSync('npx', ['ng', 'build', '--configuration', production ? 'production' : 'development'], {
+// レンダラも同じ定数を angular.json の define で受ける(testHooks の構成で真)。
+const configuration = [production ? 'production' : 'development', ...(testHooks ? ['testHooks'] : [])].join(',');
+const ng = spawnSync('npx', ['ng', 'build', '--configuration', configuration], {
   cwd: appRoot,
   stdio: 'inherit',
   env: { ...process.env, NG_CLI_ANALYTICS: 'false' },

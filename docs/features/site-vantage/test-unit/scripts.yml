@@ -144,3 +144,30 @@ cases:
     implemented: true
     input: "a. 空のフォルダ b. 3 段下のファイルに文字列を含む"
     expected: "a は通る。b は失敗する"
+
+  # UT-374・UT-375 は帯の外から採った(試験の口の読み取りの口。2026-11-03 の指示で UT-365 以降)。
+  - id: UT-374
+    type: blackbox
+    title: "--test-hooks のときだけ ng build に testHooks の構成を足し、レンダラの define を真にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/build.ts と angular.json の define"
+    design_ref: "detailed-design.md §1.6、detailed-design.md §3.4"
+    spec_file: site-vantage/test/scripts/build.test.ts
+    implemented: true
+    input: "引数が a. なし b. --production c. --production --test-hooks d. --test-hooks。join(process.cwd(), 'angular.json') を読む。実物の esbuild で偽の main を束ねる"
+    expected: "1. ng build の構成が development・production・production,testHooks・development,testHooks。2. 既定の define は false で、testHooks の構成だけが true。3. 偽の束に verify が名指しする文字列が 1 つも無い"
+
+  - id: UT-375
+    type: blackbox
+    title: "verify は読み取りの口の名前とレンダラの束も検査する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts の試験の口の検査"
+    design_ref: "detailed-design.md §1.6、detailed-design.md §3.4"
+    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "resources/app/dist/renderer/browser/ の束に memoryBudget・tokenStats・ipcLog・secretProbe・[secret:・__siteVantageTestRenderer を 1 つずつ置く"
+    expected: "どれも試験の口の外れが 1 件で、ファイルを名指しする。allowlist は名指しの対象に入れない"

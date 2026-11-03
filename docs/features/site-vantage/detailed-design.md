@@ -59,6 +59,7 @@ site-vantage/
 | `shared/result.ts` | 新規 | §3.3 の結果型とエラー種別 |
 | `shared/node-box.ts` | BE `src/shared/node-box.ts` | そのまま |
 | `shared/build-info.ts` | BE `src/shared/build-info.ts` | そのまま |
+| `shared/test-probe.ts` | 新規 | 試験の口のレンダラの側(§3.4) |
 
 ### 1.4. レンダラ `src/renderer/`
 
@@ -102,9 +103,9 @@ site-vantage/
 
 | ファイル | 移植元 | 変更点 |
 |---|---|---|
-| `scripts/build.ts` | BE `scripts/build.ts` | esbuild は main と preload の 2 つ。辞書の合成と CLI の tsc を除く。external は `electron` だけ。`--test-hooks` で定数 `__SV_TEST_HOOKS__` を真にする |
+| `scripts/build.ts` | BE `scripts/build.ts` | esbuild は main と preload の 2 つ。辞書の合成と CLI の tsc を除く。external は `electron` だけ。`--test-hooks` で定数 `__SV_TEST_HOOKS__` を真にし、レンダラは `angular.json` の構成 `testHooks` の define で同じ定数を受ける |
 | `scripts/package-win.ts` | BE `scripts/package-win.ts` | Node の取得・同梱と依存の `npm ci` を除く。依存は束ねるので置くのは `dist/` と `build-info.json` だけ |
-| `scripts/package/{fetch,builder-config,launcher,options,stage,verify}.ts`・`launcher.nsi`・`splash.bmp` | BE の同名 | 名前を `site-vantage` へ替え、Node と依存の検査を除く。上限の環境変数は `SITE_VANTAGE_PACKAGE_MAX_MB`。`verify` に試験の口の文字列が束に無いことの検査を足す |
+| `scripts/package/{fetch,builder-config,launcher,options,stage,verify}.ts`・`launcher.nsi`・`splash.bmp` | BE の同名 | 名前を `site-vantage` へ替え、Node と依存の検査を除く。上限の環境変数は `SITE_VANTAGE_PACKAGE_MAX_MB`。`verify` に試験の口の文字列が main・preload・renderer の束に無いことの検査を足す |
 | `test/{main,renderer,shared,scripts}/` | BE `test/` の分け方と `test/main/fake-electron.ts` | vitest。IVION は偽の `fetch` で差し替える |
 | `e2e/` | 新規 | Playwright の electron。実 IVION への接続は §3.4 の口を使う |
 
@@ -172,7 +173,7 @@ site-vantage/
 
 ### 3.1. IVION の API
 
-事実の正は [Point Streaming API Usage Guide](https://knowledge.navvis.com/docs/point-streaming-api-usage-guide)。すべて `ses.fetch`(§4.3)で、`credentials: 'omit'`・`cache: 'no-store'` を付ける。リダイレクトは追い、先の判定は §5.9 に従う。時間切れは API 30 秒、データ 60 秒。
+事実の正は [Point Streaming API Usage Guide](https://knowledge.navvis.com/docs/point-streaming-api-usage-guide)。すべて `ses.fetch`(§4.3)で、`credentials: 'omit'`・`cache: 'no-store'` を付ける。リダイレクトは追い、先の判定は §5.9 に従う。時間切れは §4.4。
 
 口の一覧は機能設計 §3.2。読む項目と本文は次のとおり。
 
@@ -248,12 +249,19 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 
 | 口 | 内容 |
 |---|---|
-| `globalThis.__siteVantageTest.setTokens(url, {accessToken?, refreshToken?, persist?})` | インスタンスを無ければ追加し、トークンをメモリへ入れて `loggedIn` にする。`persist` が真でなければファイルへ書かない。戻りはなく、値を読み返す口も置かない |
+| `globalThis.__siteVantageTest.setTokens(url, {accessToken?, refreshToken?, persist?})` | インスタンスを無ければ追加し、トークンをメモリへ入れて `loggedIn` にする。`persist` が真でなければファイルへ書かない。戻りはない |
 | `takeOpenedUrls()` | `shell.openExternal` の代わりに控えた URL を取り出す。有効な間は既定のブラウザを開かず、E2E が Playwright のブラウザで承認画面を操作する |
 | `blocked()` | `NetworkGuard` の遮断の数 |
+| `memoryBudget()` | 総合試験 §2.7 の 7 項目。レンダラの値は `executeJavaScript` で `shared/test-probe.ts` の口を読み、`CloudView` が読む口を持たない値と 3D 表示の前は null |
+| `tokenStats(url)` | アクセストークンの更新の成功の回数と `exp`(ミリ秒)。登録が無ければ null |
+| `ipcLog()` | 全チャネルの呼び出しと `auth:changed` の向き・引数・応答。受け取った秘密を `[secret:<種類>]` へ伏せて控え、バイト列は長さと目印だけにする |
+| `secretProbe(input)` | 文字列・バイト列の中の、受け取った秘密(アクセス・refresh token、署名付き URL の全体とクエリ)と目印の一致の件数と、種類ごとの受け取りの件数 |
+| `allowlist()` | `OriginAllowlist` の許可のオリジン(昇順) |
 | 環境変数 `SITE_VANTAGE_TEST_USER_DATA` | `userData` の置き場 |
 | 環境変数 `SITE_VANTAGE_TEST_NO_ENCRYPTION` | 値が `1` なら暗号化できない環境として扱う |
 | 環境変数 `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` | 値が `1` なら `http://127.0.0.1` を接続先に許す(偽の IVION 用) |
+
+読み取りの口はトークンと署名付き URL の値を返さない。秘密の控え(`SecretLedger`)と記録(`IpcLog`)は有効なときだけ作り、`IvionClient`・`SiteSession` へ `onSecret` を渡す。
 
 トークンは環境変数やコマンドライン引数に載せず、Playwright の `electronApp.evaluate` の引数で渡す(プロセスの一覧に出ないため)。`setTokens` は値をログへ渡さない。E2E 側はこの呼び出しを trace に残さない。
 
@@ -266,7 +274,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | 対象 | 上限 | 置き場と理由 |
 |---|---|---|
 | 読み込み(レンダラ) | アプリ全体で 32 本 | `MAX_NODE_LOADS`。選択の順に出す(機能設計 §4.6) |
-| 読み込み(メイン) | 実行 32 本、待ち行列 256 本 | `node-fetcher.ts`。レンダラの不具合で要求が増えても HTTP を増やさない。超えたら `busy`。待っている間に取り消されたら走らせない |
+| 読み込み(メイン) | 実行 32 本、待ち行列 256 本 | `node-fetcher.ts`。レンダラの不具合で要求が増えても HTTP を増やさない。超えたら `busy`。取り消された待ちは走らせない |
 | `dataset:open`(レンダラ) | 4 データセット | `site.service.ts`。署名付き URL の発行 API を詰まらせない |
 | `dataset:open`(メイン) | 実行 4 本、待ち行列 256 本 | 同じ待ち行列の形で、超えたら `busy` |
 | 解凍 | zlib の非同期の既定(libuv のプール) | メインのイベントループを止めない |
@@ -345,7 +353,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 2. 使ったトークンを控えて要求する。
 3. 401 なら、現在のトークンが控えと同じなら `ensureFresh` し、違えば今のトークンで、1 回だけ再要求する。2 回目の 401 は `forbidden`。
 
-`exp` が読めたらその 60 秒前にタイマーを置き、要求が無くても更新する。保存の refresh token を持つインスタンスは、選択した時点で `restoring` から更新を始める。
+`exp` が読めたら §4.4 の時期にタイマーを置き、要求が無くても更新する。保存の refresh token を持つインスタンスは、選択した時点で `restoring` から更新を始める。
 
 `ensureFresh` はインスタンスごとに実行中の Promise を 1 本にまとめる。更新の結果の扱いは次のとおり。
 
@@ -467,12 +475,12 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 - 読み込みの取り消し: 選択から外れたら `AbortController.abort()` → `bridge.service.ts` が `cloud:cancel` → メインの fetch を切る。解凍はキャンセルできないので結果を捨てる。worker の復号は次の列へ渡る前に確かめる。
 - サイトの切り替え: `site:open` が前の `SiteSession` を閉じて親の `AbortController` を切る。レンダラは `CloudView.reset()` のあと新しい `handle` で始める。古い `handle` の要求は `aborted`。
 - ノードと塊の失敗: `#failedNodes` へ時刻と一緒に入れ、読めた点は残す。BE の `#fail` のようにデータセットごと捨てない(REQ-21)。30 秒は選ばれても読み直さない。子は選択の対象のままである。状態行の再試行でこの表を空にして選び直す。成功すれば件数から消える。
-- GPU のメモリ不足: `webglcontextlost` で点の上限を 1 段下げて保存し、知らせを出し、復帰を待って描き直す。最小の段でも復帰できないときは、再初期化できない旨を中央に出す。
+- GPU のメモリ不足: 振る舞いは機能設計 §2.5.2。契機は `webglcontextlost` で、復帰を待って描き直す。
 
 ### 5.8. ログ
 
 - `safe-log.ts` の引数は固定の事象名と `kind`・`status`・データセット ID だけで、文字列の URL やエラーのオブジェクトを受ける形にしない。
-- `src/main` の `console` の直接呼び出しは `safe-log.ts` だけに限る。単体試験がソースの原文で確かめる。
+- `src/main` の `console` の直接呼び出しは `safe-log.ts` だけに限る。
 - `ses.fetch` の例外のメッセージには URL が含まれうるので、`kind` へ分類したら捨てる。
 
 ### 5.9. 接続先の検証と通信先の判定
@@ -481,38 +489,37 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 
 `OriginAllowlist` は通信専用セッションの `webRequest.onBeforeRequest` で判定し、登録済みインスタンスのオリジンと、開いているサイトの署名付き URL のオリジンだけを通す。この受け手はリダイレクトの先にも呼ばれる。
 
-- インスタンスのオリジンは `instances:add`・起動時の読み込みで足し、`instances:remove` で消す。
-- 署名付き URL のオリジンは §5.3 の検証の後に足し、そのサイトを閉じたら消す。
+- インスタンスのオリジンは `instances:add`・起動時の読み込みで足し、`instances:remove` で消す。署名付き URL のオリジンは §5.3・§2.3 に従う。
 - `onBeforeSendHeaders` で、インスタンスのオリジン以外への `X-Authorization` を外す。リダイレクトでトークンが CDN へ渡らないためである。
 
 証明書の検証を無効にする設定(`setCertificateVerifyProc`・`ignore-certificate-errors`・`certificate-error` での許可)を入れない。
 
-ウィンドウの `backgroundColor` は起動時に解決したテーマの `--app-bg` と同じ値で、メインの定数に持つ。単体試験が `_tokens.scss` の値と一致することを確かめる。
+ウィンドウの `backgroundColor`(機能設計 §2.11)はメインの定数に持つ。
 
 ## 6. 対応関係
 
-単体試験のケース ID は単体試験仕様の作成時に埋める。
+単体試験のケースは単体試験仕様の各パーツの `design_ref` から引く。
 
-| 機能設計 § | 実装対象 | 単体試験 |
-|---|---|---|
-| §1.3 | `shared/bridge-api.ts`・`shared/result.ts`・`ipc.ts`・`preload.ts` | 未割当 |
-| §1.4(署名付き URL の先) | `address-policy.ts` | 未割当 |
-| §1.4 | `window.ts`・`app-protocol.ts`・`network-guard.ts`・`safe-log.ts`・`test-hooks.ts` | 未割当 |
-| §1.5 | `scripts/build.ts`・`scripts/package-win.ts`・`scripts/package/` | 未割当 |
-| §2.2・§2.3・§2.7 | `app-shell.ts`・`splitter.ts`・`top-bar.ts` | 未割当 |
-| §2.4.1・§2.8 | `instance-store.ts`・`normalizeInstanceUrl`・`instance-panel.ts`・`instance-add-dialog.ts`・`confirm-dialog.ts` | 未割当 |
-| §2.4.2・§2.9.2・§4.2 | `auth-flow.ts`・`login-section.ts`・`instance.service.ts` | 未割当 |
-| §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` | 未割当 |
-| §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` | 未割当 |
-| §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` | 未割当 |
-| §2.6 | `settings-panel.ts`・`site-info.ts` | 未割当 |
-| §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` | 未割当 |
-| §2.11 | `i18n.service.ts`・`theme.service.ts` | 未割当 |
-| §3.2・§3.4・§4.3 | `ivion-client.ts` | 未割当 |
-| §3.3 | `settings-store.ts`・`token-store.ts`・`json-file.ts`・`settings.service.ts` | 未割当 |
-| §4.4 | `site-session.ts`・`dataset-compat.ts`・`site.service.ts`・`site-fit.ts` | 未割当 |
-| §4.5 | `node-fetcher.ts`・`potree-hierarchy.ts`・`node-tree.ts`・`node-decode.ts`・`node-decoder.service.ts` | 未割当 |
-| §4.6 | `lod-selector.ts`・`node-cache.ts`・`load-budget.ts`・`cloud-view.ts` | 未割当 |
+| 機能設計 § | 実装対象 |
+|---|---|
+| §1.3 | `shared/bridge-api.ts`・`shared/result.ts`・`ipc.ts`・`preload.ts` |
+| §1.4(署名付き URL の先) | `address-policy.ts` |
+| §1.4 | `window.ts`・`app-protocol.ts`・`network-guard.ts`・`safe-log.ts`・`test-hooks.ts` |
+| §1.5 | `scripts/build.ts`・`scripts/package-win.ts`・`scripts/package/` |
+| §2.2・§2.3・§2.7 | `app-shell.ts`・`splitter.ts`・`top-bar.ts` |
+| §2.4.1・§2.8 | `instance-store.ts`・`normalizeInstanceUrl`・`instance-panel.ts`・`instance-add-dialog.ts`・`confirm-dialog.ts` |
+| §2.4.2・§2.9.2・§4.2 | `auth-flow.ts`・`login-section.ts`・`instance.service.ts` |
+| §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
+| §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
+| §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
+| §2.6 | `settings-panel.ts`・`site-info.ts` |
+| §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
+| §2.11 | `i18n.service.ts`・`theme.service.ts` |
+| §3.2・§3.4・§4.3 | `ivion-client.ts` |
+| §3.3 | `settings-store.ts`・`token-store.ts`・`json-file.ts`・`settings.service.ts` |
+| §4.4 | `site-session.ts`・`dataset-compat.ts`・`site.service.ts`・`site-fit.ts` |
+| §4.5 | `node-fetcher.ts`・`potree-hierarchy.ts`・`node-tree.ts`・`node-decode.ts`・`node-decoder.service.ts` |
+| §4.6 | `lod-selector.ts`・`node-cache.ts`・`load-budget.ts`・`cloud-view.ts` |
 
 ## 7. 既知の制約
 

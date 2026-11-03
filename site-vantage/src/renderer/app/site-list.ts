@@ -1,4 +1,4 @@
-// サイトの節(機能設計 §2.4.3)。
+// サイトの節(機能設計 §2.4.3)。見出しの再読み込みは sites:list を読み直し、失敗しても読めている一覧と選択を残す(§2.10)。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
@@ -9,7 +9,12 @@ import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
   selector: 'sv-site-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="panel-head">{{ i18n.t('sites.title') }}</div>
+    <div class="panel-head">
+      <span>{{ i18n.t('sites.title') }}</span>
+      <button type="button" class="cmd-btn" data-testid="sites-reload" [title]="i18n.t('sites.reload')" [attr.aria-label]="i18n.t('sites.reload')" [disabled]="site.sitesState() === 'loading'" (click)="site.loadSites()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M12.5 1.75V5H9.25" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+      </button>
+    </div>
     <div class="filter"><input type="text" data-testid="site-filter" [placeholder]="i18n.t('sites.filter')" [value]="site.filter()" (input)="onFilter($event)" /></div>
     @if (failure(); as f) {
       <div class="notice-box" data-testid="sites-error">
@@ -33,6 +38,8 @@ import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
     }
   `,
   styles: `
+    .cmd-btn svg { width: 14px; height: 14px; }
+    .cmd-btn:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
     .filter { flex: none; padding: 6px 8px; }
     input { width: 100%; padding: 4px 8px; font-size: 12px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     .rows { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }

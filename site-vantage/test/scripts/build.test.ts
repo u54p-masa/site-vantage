@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import type { BuildOptions } from 'esbuild';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readFileSync } from 'node:fs';
+import { TEST_HOOK_STRINGS } from '../../scripts/package/verify.ts';
+
 const fakes = vi.hoisted(() => ({ build: vi.fn(async () => ({})), spawnSync: vi.fn(() => ({ status: 0 })), rmSync: vi.fn() }));
 
 vi.mock('esbuild', async (importOriginal) => ({ ...(await importOriginal<typeof import('esbuild')>()), build: fakes.build }));
@@ -61,5 +64,36 @@ describe('UT-332 --test-hooks なしの束に差し込み口の文字列が残�
       expect(off, word).not.toContain(word);
       expect(on, word).toContain(word);
     }
+  });
+});
+
+describe('UT-374 --test-hooks のときだけ ng build に testHooks の構成を足し、レンダラの define を真にする', () => {
+  const ngConfiguration = (): string => {
+    const args = (fakes.spawnSync.mock.calls as unknown as [string, string[]][])[0]![1];
+    return args[args.indexOf('--configuration') + 1]!;
+  };
+
+  it.each([
+    ['a なし', [], 'development'],
+    ['b --production', ['--production'], 'production'],
+    ['c --production --test-hooks', ['--production', '--test-hooks'], 'production,testHooks'],
+    ['d --test-hooks', ['--test-hooks'], 'development,testHooks'],
+  ] as const)('%s', async (_label, args, expected) => {
+    await runBuild(args);
+    expect(ngConfiguration()).toBe(expected);
+  });
+
+  it('angular.json の既定は偽で、testHooks の構成だけが真', () => {
+    const build = (JSON.parse(readFileSync(join(process.cwd(), 'angular.json'), 'utf8')) as { projects: { renderer: { architect: { build: { options: { define: Record<string, string> }; configurations: Record<string, { define?: Record<string, string> }> } } } } }).projects.renderer.architect.build;
+    expect(build.options.define).toEqual({ __SV_TEST_HOOKS__: 'false' });
+    expect(build.configurations['testHooks']?.define).toEqual({ __SV_TEST_HOOKS__: 'true' });
+    for (const [name, c] of Object.entries(build.configurations)) if (name !== 'testHooks') expect(c.define, name).toBeUndefined();
+  });
+
+  it('偽の main の束に verify が名指しする文字列が 1 つも無い', async () => {
+    const { build: realBuild } = await vi.importActual<typeof import('esbuild')>('esbuild');
+    const r = await realBuild({ entryPoints: [join(process.cwd(), 'src/main/main.ts')], bundle: true, write: false, external: ['electron'], define: { __SV_TEST_HOOKS__: 'false' }, platform: 'node', target: 'node24', format: 'esm', logLevel: 'silent' });
+    const text = r.outputFiles[0]!.text;
+    for (const word of TEST_HOOK_STRINGS) expect(text, word).not.toContain(word);
   });
 });

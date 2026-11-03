@@ -346,10 +346,20 @@ export class SiteService {
   async #loadProxy(dataset: number, name: string, plan: Parameters<NodeLoader['loadProxy']>[2], signal: AbortSignal): Promise<Result<{ readonly cloud: HierarchyChunk; readonly visibility: HierarchyChunk | null }>> {
     const handle = this.#handle;
     if (handle === null) return err('aborted');
-    const [cloud, vis] = await Promise.all([this.#readChunk(handle, dataset, 'cloud', plan.cloud, name, signal), plan.visibility === null ? null : this.#readChunk(handle, dataset, 'visibility', plan.visibility, name, signal)]);
+    // 点群と可視性の塊の片方が失敗したら、もう片方を切る(#loadNode と同じ)。
+    const pair = new AbortController();
+    const reading = AbortSignal.any([signal, pair.signal]);
+    const read = async (layer: 'cloud' | 'visibility', range: { offset: number; size: number }): Promise<Result<HierarchyChunk>> => {
+      const result = await this.#readChunk(handle, dataset, layer, range, name, reading);
+      if (!result.ok) pair.abort();
+      return result;
+    };
+    const [cloud, vis] = await Promise.all([read('cloud', plan.cloud), plan.visibility === null ? null : read('visibility', plan.visibility)]);
     if (handle !== this.#handle || signal.aborted) return err('aborted');
-    if (!cloud.ok) return cloud;
+    // 切った側の aborted でなく、先に失敗した側の種別を返す。
+    if (!cloud.ok && cloud.error.kind !== 'aborted') return cloud;
     if (vis !== null && !vis.ok) return vis;
+    if (!cloud.ok) return cloud;
     return ok({ cloud: cloud.value, visibility: vis === null ? null : (vis as { ok: true; value: HierarchyChunk }).value });
   }
 }

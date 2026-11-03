@@ -155,3 +155,18 @@ describe('UT-W90 verify の走査で空のフォルダと入れ子を通す', ()
     expect((await hookProblems(t)).length).toBe(1);
   });
 });
+
+describe('UT-375 verify は読み取りの口の名前とレンダラの束も検査する', () => {
+  it.each(['memoryBudget', 'tokenStats', 'ipcLog', 'secretProbe', '[secret:', '__siteVantageTestRenderer'])('%s がレンダラの束にあれば失敗する', async (word) => {
+    const t = goodTree();
+    put(join(t.unpacked, 'resources/app/dist/renderer/browser/main-ABC.js'), `var x = "${word}";`);
+    const problems = await hookProblems(t);
+    expect(problems.length).toBe(1);
+    expect(problems[0]!.detail).toContain('dist/renderer/browser/main-ABC.js');
+  });
+
+  it('allowlist のように通常のコードにも現れる語は名指ししない', () => {
+    expect(TEST_HOOK_STRINGS).not.toContain('allowlist');
+    for (const w of ['memoryBudget', 'tokenStats', 'ipcLog', 'secretProbe']) expect(TEST_HOOK_STRINGS).toContain(w);
+  });
+});

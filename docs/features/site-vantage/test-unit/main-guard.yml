@@ -482,3 +482,95 @@ cases:
     implemented: true
     input: "2 つを購読して片方を 2 回解除する"
     expected: "残りの購読は auth:changed を受け続ける"
+
+  # UT-367〜UT-373 は帯の外から採った(試験の口の読み取りの口。2026-11-03 の指示で UT-365 以降)。
+  - id: UT-367
+    type: blackbox
+    title: "memoryBudget はレンダラの予算とメインの見積もり・数を合わせて返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の memoryBudget、src/main/node-fetcher.ts の ReadGate、src/main/ipc.ts の readStatsForTest"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §4.1"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "a. レンダラの戻りを正しい形・値が欠けた形・負・文字列・NaN・例外にする b. 実行 1 本の門に 10 と 20 を並べる c. 偽の IVION で階層の塊を 1 つ読み、ノードの応答を保留してから返す"
+    expected: "1. a は正しい形のときだけレンダラの値を返し、他はレンダラの 4 項目が null でメインの値は残る。2. b は実行 10・待ち 20 で、終わると 0。3. c は保留の間 mainQueuedBytes が size + expectedBytes で、終わると 0、completedRequests 2、decompressedCount 1"
+
+  - id: UT-368
+    type: blackbox
+    title: "tokenStats は更新の回数とアクセストークンの期限だけを返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の tokenStats、src/main/ivion-client.ts の refreshCount・accessExpiresAt"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §5.2"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "期限の近い JWT と目印の refresh token を入れて sites:list で更新させ、末尾に / を付けた URL・登録の無い URL・exp の無いトークンで読む"
+    expected: "1. 更新の前は回数 0 と元の exp × 1000、後は回数 1 と新しい exp × 1000。2. 末尾の / は同じインスタンス。3. 登録の無い URL は null。4. exp の無いトークンは期限が null。5. 戻りに目印が無い"
+
+  - id: UT-369
+    type: blackbox
+    title: "ipcLog は全チャネルの向き・引数・応答を、秘密を目印へ伏せて控える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の IpcLog と SecretLedger の mask"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "目印のアクセストークンと署名付き URL を控え、それらを含む文字列・バイト列・応答の呼び出し、auth:changed、拒んだ送り手を記録する"
+    expected: "1. 番号順に toMain・toRenderer・拒否が並ぶ。2. 文字列の秘密は [secret:<種類>] に置き換わり、バイト列は長さと見つけた秘密の目印だけになる。3. 直列化に目印の値が無い。4. 読んだ写しを変えても控えは変わらない。5. secretProbe は伏せた目印を一致に数える"
+
+  - id: UT-370
+    type: blackbox
+    title: "secretProbe は種類ごとの発行と一致の件数だけを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/test-hooks.ts の SecretLedger の probe、src/main/ivion-client.ts と src/main/site-session.ts の onSecret"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "a. アクセス 2 件(と空)・refresh 1 件・署名付き URL 2 件(クエリあり 1 件)を控え、同じ内容を文字列・Uint8Array の一部・ArrayBuffer で渡す。目印だけの文字列も渡す b. 偽の IVION でログインしてサイトを開いた Backend の控えに、アクセストークンと署名付き URL を渡す"
+    expected: "1. a は 3 つの形で同じ件数(アクセス 2/2・refresh 1/1・URL 2/1・クエリ 1/2)。空は数えない。2. 目印は種類ごとに 1 件で、全体の目印はクエリにも数える。3. 戻りに値が無い。4. b は発行がアクセス・refresh・URL・クエリとも 1 件で、一致は refresh を除き 1 件"
+
+  - id: UT-371
+    type: blackbox
+    title: "allowlist は通信専用セッションの許可のオリジンを返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の allowlist、src/main/network-guard.ts の OriginAllowlist の origins"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §5.9"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "a. インスタンス 2 件と署名付き URL のオリジン 2 件(1 件はインスタンスと同じ)を置き、署名付き URL を消す b. 偽の IVION でサイトを開いてから閉じる"
+    expected: "1. a は重なりの無い昇順で、消すとインスタンスだけ。2. b は開いている間インスタンスと CDN のオリジン、閉じるとインスタンスだけ"
+
+  - id: UT-372
+    type: blackbox
+    title: "main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/main.ts の差し込み口の配線"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "判定を真にして起こし、setTokens に目印のトークンを渡して instances:list・instances:select・sites:list を呼び、各口を読む。executeJavaScript の戻りを null と値で替える"
+    expected: "1. 口は 8 つ。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
+
+  - id: UT-373
+    type: blackbox
+    title: "レンダラの口は 3D 表示ができるまで null で、できたら読み込み途中の予約を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. view が無い・inFlightBytes が 42・0 の view で読む b. 対象へ置き、メインの式を読む c. 正しい形・余分な項目・欠けた項目・負・Infinity・文字列の戻りを確かめる"
+    expected: "1. a は null、42、0。口を持たない 3 項目は null。2. b は決まった名前で置かれ、式がその名前を読む。3. c は正しい形だけを通し、余分な項目を落とす"

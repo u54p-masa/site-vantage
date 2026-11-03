@@ -834,6 +834,53 @@ describe('CloudView の proxy と SiteService(UT-352)', () => {
     expect(f.trees.get(1)!.nodes.get('r0')!.proxy).toBe(true);
     expect(f.view.inFlightBytes).toBe(0);
   });
+
+  /** 木の今の形から選ぶ(未読の proxy は proxies、実ノードは selected)。LodSelector と同じく、木が広がれば次の選び直しで実ノードになる。 */
+  const treeSelector = (): Pick<LodSelector, 'select'> => ({
+    select: (_view, trees) => {
+      const selected: { dataset: number; name: string; points: number; priority: number }[] = [];
+      const proxies: { dataset: number; name: string }[] = [];
+      for (const t of trees) {
+        for (const [name, n] of t.nodes) {
+          if (n.proxy) proxies.push({ dataset: t.dataset, name });
+          else selected.push({ dataset: t.dataset, name, points: n.points, priority: 1 });
+        }
+      }
+      return { selected, proxies };
+    },
+  });
+
+  it('UT-364 読んだ proxy は直後の読み込みの出し直しで失敗にせず、選び直しで実ノードとして読む', async () => {
+    for (const withVisibility of [false, true]) {
+      const s = await realStack({ cloud: proxyRoot(600, 0), visibility: withVisibility ? proxyRoot(700, 1) : null }, treeSelector());
+      s.update();
+      expect(s.chunkReads.map((r) => r.request.offset)).toEqual(withVisibility ? [600, 700] : [600]);
+      s.chunkReads[0]!.resolve(ok(hierarchyBytes([[1, 0, 9, 800, 50]])));
+      if (withVisibility) s.chunkReads[1]!.resolve(ok(hierarchyBytes([[0x11, 0, 9, 0, 0]])));
+      await flushAll();
+      expect(s.trees.get(1)!.nodes.get('r0')).toMatchObject({ proxy: false, points: 9 });
+      // proxy の読み込みの終わりで出し直す時点では選択はまだ古い(r0 が proxy のまま)。これを invalid にしない。
+      expect(s.last()).toMatchObject({ failed: 0, failedKind: null });
+      // changed を受けた選び直しで r0 を実ノードとして読む。
+      s.update();
+      expect(s.nodeReads.some((r) => r.request.layer === 'cloud' && r.request.offset === 800)).toBe(true);
+      expect(s.last().failed).toBe(0);
+    }
+  });
+
+  it('UT-W102 proxy の点群と可視性の塊の片方が失敗すればもう片方を切る', async () => {
+    for (const [failed, other] of [[0, 1], [1, 0]] as const) {
+      const s = await realStack({ cloud: proxyRoot(600, 0), visibility: proxyRoot(700, 1) }, mutableSelector(() => [], () => [{ dataset: 1, name: 'r0' }]));
+      s.update();
+      const remaining = s.chunkReads[other]!;
+      s.chunkReads[failed]!.resolve(err('server'));
+      await flushAll();
+      expect(s.cancelled).toEqual([remaining.request.requestId]);
+      expect(s.last()).toMatchObject({ failed: 1, failedKind: 'server' });
+      expect(s.trees.get(1)!.nodes.get('r0')!.proxy).toBe(true);
+      expect(s.view.inFlightBytes).toBe(0);
+    }
+  });
 });
 
 describe('CloudView の部分可視(UT-97・UT-W101)', () => {

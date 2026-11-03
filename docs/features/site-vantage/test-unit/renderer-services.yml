@@ -378,3 +378,30 @@ cases:
     implemented: true
     input: "hardwareConcurrency が undefined"
     expected: "worker が 1 個以上で 4 個以下"
+
+  # UT-365・UT-366 は帯の外から採った(サイトの一覧の再読み込み。2026-11-03 の指示で UT-365 以降)。
+  - id: UT-365
+    type: blackbox
+    title: "サイトの節の見出しに再読み込みのアイコンボタンを置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/site-list.ts のテンプレートと辞書の sites.reload"
+    design_ref: "functional-design.md §2.4.3、functional-design.md §1.2"
+    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の site-list.ts と i18n/ja.json・en.json を読む"
+    expected: "1. 見出しの中に cmd-btn のボタンがあり、中身はアイコン(aria-hidden の svg)だけ。2. title と aria-label を sites.reload から引く。3. 押すと loadSites を呼び、sitesState が loading の間は disabled。4. ja と en に sites.reload がある"
+
+  - id: UT-366
+    type: blackbox
+    title: "サイトの一覧の再読み込みは開いているサイトを閉じずに sites:list を読み直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の loadSites"
+    design_ref: "functional-design.md §2.4.3、functional-design.md §2.10、requirements.md §3.6"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "サイトを開いて絞り込みを入れた後、loadSites を a. 応答を保留 b. 別の一覧で成功 c. server(503)で失敗 の順に呼ぶ"
+    expected: "1. a の間は sitesState が loading で前の一覧が残る。2. b で一覧が替わり、絞り込み・選択・データセットが残り、site:close とビューの setDatasets を呼ばない。3. c で sitesState が error、一覧・選択・データセットが残り、サイトの知らせが server。4. sites:list は計 3 回"

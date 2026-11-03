@@ -2,12 +2,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, createTestHooks, installTestHooks, readTestOptions, testHooksEnabled, type TestHooks } from '../../src/main/test-hooks.ts';
+import { ReadGate } from '../../src/main/node-fetcher.ts';
+import { OriginAllowlist } from '../../src/main/network-guard.ts';
+import { IpcLog, SecretLedger, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
-import { MARK } from './backend-harness.ts';
+import { ok } from '../../src/shared/result.ts';
+import { RENDERER_BUDGET_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
-import { fakeFetch, json } from './ivion-fake.ts';
+import { fakeFetch, json, jwt } from './ivion-fake.ts';
 
 const tmp = useTmp();
 const USER_DATA = 'SITE_VANTAGE_TEST_USER_DATA';
@@ -52,10 +56,27 @@ describe('readTestOptions', () => {
   });
 });
 
+const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
+
+/** createTestHooks の依存(実物の SecretLedger・IpcLog・OriginAllowlist と、Backend の口だけの偽物)。 */
+function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
+  const ledger = new SecretLedger();
+  return {
+    backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS },
+    guard: { blockedCount: 0 },
+    allowlist: new OriginAllowlist(),
+    opened: [],
+    ledger,
+    log: new IpcLog(ledger),
+    readRenderer: async () => null,
+    ...over,
+  };
+}
+
 describe('createTestHooks', () => {
   it('口を渡し、値を読み返さない', () => {
-    const backend = { setTokensForTest: vi.fn() };
-    const hooks = createTestHooks({ backend, guard: { blockedCount: 3 }, opened: ['u'] });
+    const backend = { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS };
+    const hooks = createTestHooks(hookDeps({ backend, guard: { blockedCount: 3 }, opened: ['u'] }));
     expect(hooks.setTokens('https://x', { accessToken: 'a' })).toBeUndefined();
     expect(backend.setTokensForTest).toHaveBeenCalledWith('https://x', { accessToken: 'a' });
     expect(hooks.blocked()).toBe(3);
@@ -141,7 +162,7 @@ describe('main.ts の差し込み口の配線', () => {
     const returned = JSON.stringify([hooks.takeOpenedUrls(), hooks.blocked(), Object.keys(hooks)]);
     expect(returned).not.toContain(MARK.access);
     expect(returned).not.toContain(MARK.refresh);
-    expect(Object.keys(hooks).sort()).toEqual(['blocked', 'setTokens', 'takeOpenedUrls']);
+    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/MARK_/);
   });
 
@@ -169,5 +190,210 @@ describe('main.ts の差し込み口の配線', () => {
     guardListener({ url: 'app://site-vantage/x' }, callback);
     expect(callback.mock.calls.map((c) => c[0])).toEqual([{ cancel: true }, { cancel: true }, { cancel: false }]);
     expect(hooksGlobal()!.blocked()).toBe(2);
+  });
+});
+
+const SIGNED = `https://cdn.example/b?sig=${MARK.signed}`;
+
+/** ログイン済みで S を開き、データセット 1 を開いた Backend(目印の署名付き URL)。 */
+async function openedSite(over: Parameters<typeof makeBackend>[1] = {}) {
+  const ledger = new SecretLedger();
+  const m = makeBackend(tmp(), { 'signed/url': () => json({ url: SIGNED, expires_at_millis: Date.now() + 300_000 }), 'cloud/octree.bin': secretRoutes()['cloud/octree.bin']!, ...over }, { onSecret: (k, v) => ledger.add(k, v) });
+  const v = m.b.instancesAdd('https://x.example', 'X');
+  m.b.setTokensForTest('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
+  m.b.instancesSelect(v.id);
+  await m.b.sitesList();
+  const { handle } = await m.b.siteOpen(7);
+  await m.b.datasetOpen(handle, 1);
+  const node = { handle, datasetId: 1, layer: 'cloud' as const, offset: 0, size: NODE_COMPRESSED.length, expectedBytes: NODE_PLAIN.length };
+  return { m, ledger, handle, node };
+}
+
+describe('UT-367 memoryBudget はレンダラの予算とメインの見積もり・数を合わせて返す', () => {
+  const renderer = { inFlightBytes: 10, retainedBytes: null, evictedNodes: null, deferredRequests: null };
+  const stats = { mainQueuedBytes: 5, completedRequests: 2, decompressedCount: 1 };
+  const NULLS = { inFlightBytes: null, retainedBytes: null, evictedNodes: null, deferredRequests: null };
+  const budget = (readRenderer: TestHookDeps['readRenderer']) =>
+    createTestHooks(hookDeps({ backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => stats }, readRenderer })).memoryBudget();
+
+  it('レンダラの値を確かめて合わせ、読めない・形が違うときはレンダラの値を null にする', async () => {
+    expect(await budget(async () => renderer)).toEqual({ ...renderer, ...stats });
+    expect(await budget(async () => ({ ...renderer, retainedBytes: 7, evictedNodes: 1, deferredRequests: 3 }))).toEqual({ ...renderer, retainedBytes: 7, evictedNodes: 1, deferredRequests: 3, ...stats });
+    for (const bad of [null, 'x', { ...renderer, inFlightBytes: -1 }, { ...renderer, inFlightBytes: null }, { ...renderer, retainedBytes: '1' }, { ...renderer, deferredRequests: Number.NaN }]) {
+      expect(await budget(async () => bad), JSON.stringify(bad)).toEqual({ ...NULLS, ...stats });
+    }
+    expect(await budget(() => Promise.reject(new Error('x')))).toEqual({ ...NULLS, ...stats });
+  });
+
+  it('メインの見積もりは実行中と待ちの size + expectedBytes の和で、応答した読み込みと解凍を数える', async () => {
+    const gate = new ReadGate(1, Number.POSITIVE_INFINITY);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const signal = new AbortController().signal;
+    const first = gate.run(10, signal, () => held);
+    const second = gate.run(20, signal, async () => undefined);
+    expect([gate.inflightBytes, gate.queuedBytes]).toEqual([10, 20]);
+    release();
+    await Promise.all([first, second]);
+    expect([gate.inflightBytes, gate.queuedBytes]).toEqual([0, 0]);
+
+    let answer!: () => void;
+    const waiting = new Promise<void>((r) => (answer = r));
+    const { m, handle, node } = await openedSite({
+      'cloud/octree.bin': async (call) => {
+        await waiting;
+        return secretRoutes()['cloud/octree.bin']!(call);
+      },
+    });
+    expect(m.b.readStatsForTest()).toEqual(NO_STATS);
+    await m.b.cloudReadHierarchy({ handle, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 });
+    const reading = m.b.cloudReadNode({ ...node, requestId: 2 });
+    await vi.waitFor(() => expect(m.b.readStatsForTest().mainQueuedBytes).toBe(node.size + node.expectedBytes));
+    answer();
+    await reading;
+    expect(m.b.readStatsForTest()).toEqual({ mainQueuedBytes: 0, completedRequests: 2, decompressedCount: 1 });
+  });
+});
+
+describe('UT-368 tokenStats は更新の回数とアクセストークンの期限だけを返す', () => {
+  it('更新の成功で回数が増えて期限が替わる。登録の無い URL は null', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const second = jwt({ exp: now + 3600, iat: now });
+      const m = makeBackend(tmp(), { refresh_access_token: () => json({ access_token: second }), update_refresh_token: () => new Response('', { status: 400 }) });
+      const v = m.b.instancesAdd('https://x.example', 'X');
+      m.b.setTokensForTest('https://x.example', { accessToken: jwt({ exp: now + 10, iat: now }), refreshToken: MARK.refresh });
+      m.b.instancesSelect(v.id);
+      expect(m.b.refreshInfoForTest('https://x.example/')).toEqual({ refreshCount: 0, accessExpiresAt: (now + 10) * 1000 });
+      await m.b.sitesList();
+      const after = m.b.refreshInfoForTest('https://x.example');
+      expect(after).toEqual({ refreshCount: 1, accessExpiresAt: (now + 3600) * 1000 });
+      expect(JSON.stringify(after)).not.toContain(MARK.refresh);
+      expect(m.b.refreshInfoForTest('https://other.example')).toBeNull();
+      const hooks = createTestHooks(hookDeps({ backend: m.b }));
+      expect(hooks.tokenStats('https://x.example')).toEqual(after);
+      m.b.setTokensForTest('https://x.example', { accessToken: 'opaque' });
+      expect(hooks.tokenStats('https://x.example')).toEqual({ refreshCount: 1, accessExpiresAt: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('UT-369 ipcLog は全チャネルの向き・引数・応答を、秘密を目印へ伏せて控える', () => {
+  it('呼び出し・イベント・拒んだ送り手を順に控え、文字列とバイト列の秘密を伏せる', () => {
+    const ledger = new SecretLedger();
+    ledger.add('accessToken', MARK.access);
+    ledger.add('signedUrl', SIGNED);
+    const log = new IpcLog(ledger);
+    log.invoke({ channel: 'sites:list', args: [`a ${MARK.access} b`, new Uint8Array(Buffer.from(`x${SIGNED}y`)), 3, null], result: ok({ url: `${SIGNED}&n=1`, list: [MARK.access] }) });
+    log.event('auth:changed', { instanceId: 'i', state: 'loggedIn' });
+    log.invoke({ channel: 'site:open', args: [7], rejected: true });
+    const entries = log.entries;
+    expect(entries).toEqual([
+      {
+        seq: 1,
+        direction: 'toMain',
+        channel: 'sites:list',
+        args: [`a ${secretMark('accessToken')} b`, { byteLength: SIGNED.length + 2, redacted: [secretMark('signedUrl'), secretMark('signedQuery')] }, 3, null],
+        result: { ok: true, value: { url: `${secretMark('signedUrl')}&n=1`, list: [secretMark('accessToken')] } },
+      },
+      { seq: 2, direction: 'toRenderer', channel: 'auth:changed', args: [{ instanceId: 'i', state: 'loggedIn' }] },
+      { seq: 3, direction: 'toMain', channel: 'site:open', args: [7], rejected: true },
+    ]);
+    expect(JSON.stringify(entries)).not.toMatch(/MARK_/);
+    // 控えは写しで、読んだ側が書き換えても次の読みに出ない。
+    entries.pop();
+    expect(log.entries).toHaveLength(3);
+    // 伏せた目印は secretProbe が一致に数える。
+    const probe = ledger.probe(JSON.stringify(log.entries));
+    expect(probe.accessToken.matches).toBe(2);
+    expect(probe.signedUrl.matches).toBe(2);
+  });
+});
+
+describe('UT-370 secretProbe は種類ごとの発行と一致の件数だけを返す', () => {
+  it('文字列・バイト列・ArrayBuffer で同じ件数を数え、目印も数える', () => {
+    const ledger = new SecretLedger();
+    ledger.add('accessToken', 'AT1');
+    ledger.add('accessToken', 'AT2');
+    ledger.add('accessToken', '');
+    ledger.add('refreshToken', 'RT1');
+    ledger.add('signedUrl', 'https://cdn.example/b?sig=SQ1');
+    ledger.add('signedUrl', 'https://cdn.example/c');
+    const text = 'AT1 AT1 RT1 https://cdn.example/b?sig=SQ1/x sig=SQ1';
+    const expected = {
+      accessToken: { issued: 2, matches: 2 },
+      refreshToken: { issued: 1, matches: 1 },
+      signedUrl: { issued: 2, matches: 1 },
+      signedQuery: { issued: 1, matches: 2 },
+    };
+    expect(ledger.probe(text)).toEqual(expected);
+    const bytes = new Uint8Array(Buffer.from(`\u0000${text}\u0000`)).subarray(1, text.length + 1);
+    expect(ledger.probe(bytes)).toEqual(expected);
+    expect(ledger.probe(bytes.slice().buffer)).toEqual(expected);
+    expect(JSON.stringify(ledger.probe(text))).not.toMatch(/AT1|RT1|SQ1/);
+    const marks = ledger.probe(`${secretMark('accessToken')} ${secretMark('signedUrl')} ${secretMark('refreshToken')}`);
+    expect([marks.accessToken.matches, marks.refreshToken.matches, marks.signedUrl.matches, marks.signedQuery.matches]).toEqual([1, 1, 1, 1]);
+    expect(ledger.probe('nothing')).toEqual({ accessToken: { issued: 2, matches: 0 }, refreshToken: { issued: 1, matches: 0 }, signedUrl: { issued: 2, matches: 0 }, signedQuery: { issued: 1, matches: 0 } });
+  });
+
+  it('メインが受け取った秘密(ログイン・保存・更新・署名付き URL)を発行に数える', async () => {
+    const { ledger } = await openedSite();
+    const r = ledger.probe(`${MARK.access} ${SIGNED}`);
+    expect(r).toEqual({ accessToken: { issued: 1, matches: 1 }, refreshToken: { issued: 1, matches: 0 }, signedUrl: { issued: 1, matches: 1 }, signedQuery: { issued: 1, matches: 1 } });
+  });
+});
+
+describe('UT-371 allowlist は通信専用セッションの許可のオリジンを返す', () => {
+  it('開いている間はインスタンスと署名付き URL のオリジン、閉じるとインスタンスだけ', async () => {
+    const a = new OriginAllowlist();
+    a.setInstances(['https://y.example/iv', 'https://x.example']);
+    a.addSigned('https://cdn.example');
+    a.addSigned('https://x.example');
+    expect(a.origins).toEqual(['https://cdn.example', 'https://x.example', 'https://y.example']);
+    a.clearSigned();
+    expect(a.origins).toEqual(['https://x.example', 'https://y.example']);
+
+    const { m } = await openedSite();
+    const hooks = createTestHooks(hookDeps({ allowlist: m.allowlist }));
+    expect(hooks.allowlist()).toEqual(['https://cdn.example', 'https://x.example']);
+    m.b.siteClose();
+    expect(hooks.allowlist()).toEqual(['https://x.example']);
+  });
+});
+
+describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
+  it('8 つの口を置き、どの戻りにも秘密の値が無い', async () => {
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
+    const hooks = hooksGlobal()!;
+    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
+    hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
+    const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
+    await fake.invoke('instances:select', list.value.instances[0]!.id);
+    expect(await fake.invoke('sites:list')).toMatchObject({ ok: true });
+
+    const log = hooks.ipcLog();
+    expect(log.filter((e) => e.direction === 'toMain').map((e) => e.channel)).toEqual(['instances:list', 'instances:select', 'sites:list']);
+    expect(log.some((e) => e.direction === 'toRenderer' && e.channel === 'auth:changed')).toBe(true);
+    expect(log.find((e) => e.channel === 'sites:list')?.result).toEqual({ ok: true, value: [{ id: 7, name: 'S', description: '' }] });
+
+    const probe = hooks.secretProbe(JSON.stringify(log));
+    expect(probe.accessToken).toEqual({ issued: 1, matches: 0 });
+    expect(probe.refreshToken).toEqual({ issued: 1, matches: 0 });
+    expect(hooks.secretProbe(`x${MARK.access}`).accessToken.matches).toBe(1);
+    expect(hooks.allowlist()).toEqual(['https://x.example']);
+    expect(hooks.tokenStats('https://x.example')).toEqual({ refreshCount: 0, accessExpiresAt: null });
+
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    expect(await hooks.memoryBudget()).toEqual({ inFlightBytes: null, retainedBytes: null, evictedNodes: null, deferredRequests: null, ...NO_STATS });
+    expect(exec).toHaveBeenCalledWith(RENDERER_BUDGET_EXPRESSION);
+    exec.mockResolvedValueOnce({ inFlightBytes: 4, retainedBytes: null, evictedNodes: null, deferredRequests: null });
+    expect((await hooks.memoryBudget()).inFlightBytes).toBe(4);
+
+    const returned = JSON.stringify([hooks.ipcLog(), probe, hooks.allowlist(), hooks.tokenStats('https://x.example'), await hooks.memoryBudget()]);
+    expect(returned).not.toMatch(/MARK_/);
   });
 });

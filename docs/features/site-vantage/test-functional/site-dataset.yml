@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(サイト、データセット、古い結果の破棄。FT-42〜FT-51)。
+# test-functional.yml の分割パーツ(サイト、データセット、古い結果の破棄。FT-42〜FT-51・FT-90)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。
 
@@ -160,4 +160,23 @@ cases:
     expected:
       - "どちらも接続が切られ、N(赤)が 0、状態行の失敗の件数が出ない。"
       - "login-section が出て、取り消しの結果は知らせに出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-90
+    title: サイトの一覧の再読み込みで一覧を読み直し、失敗しても一覧・選択・表示を残して知らせる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.4.3, §2.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を押して落ち着くのを待つ。"
+    steps:
+      - "sites-reload の title と aria-label を読み、computed style(幅・高さ・枠・角丸・色)を instance-add と比べる。言語を英語に替えて同じく読み、日本語に戻す。"
+      - "F1 の sites を手順 S で hold にして sites-reload を押す。sites-reload の disabled を読む。hold を解き、要求の記録の sites の数を読む。"
+      - "F1 の sites を手順 S で 500 にし、view-canvas を撮ってから sites-reload を押す。sites-error、site-row、選択の行、top-title、dataset-row を読み、もう一度撮る。要求の記録の datasets の数を読む。"
+      - "手順 S を外して sites-reload を押す。sites-error と site-row を読む。"
+    expected:
+      - "title と aria-label が同じ空でない文で、日本語と英語で違う。中身はアイコンだけで、見た目が instance-add と同じ。"
+      - "hold の間は押せず、押すたびに sites の要求が 1 本だけ増える。"
+      - "500 では sites-error にサーバのエラーの文と再試行が出て、site-row・Alpha 現場の選択・top-title・dataset-row が残り、押す前の画と D ≤ 0.5。datasets の要求が増えない。"
+      - "成功で sites-error が消え、一覧が出る。判定 X を満たす。"
     cleanup: "§2.6"

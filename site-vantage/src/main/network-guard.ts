@@ -59,6 +59,11 @@ export class OriginAllowlist {
     this.#signed.clear();
   }
 
+  /** 許可のオリジンの一覧(インスタンスと署名付き URL。昇順)。 */
+  get origins(): string[] {
+    return [...new Set([...this.#instances, ...this.#signed])].sort();
+  }
+
   isAllowed(url: string): boolean {
     let origin: string;
     try {

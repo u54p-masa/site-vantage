@@ -27,7 +27,7 @@ import { APP_BASE_URL } from './app-protocol.ts';
 import type { ResolveHost } from './address-policy.ts';
 import { AuthFlow } from './auth-flow.ts';
 import type { InstanceStore } from './instance-store.ts';
-import { type FetchFn, IvionClient, IvionError, type LoginTokens, type RefreshTokenStore, readJson, statusError } from './ivion-client.ts';
+import { type FetchFn, IvionClient, IvionError, type LoginTokens, type RefreshTokenStore, type SecretSink, readJson, statusError } from './ivion-client.ts';
 import { MAX_CONCURRENT_DATASET_OPENS, ReadGate } from './node-fetcher.ts';
 import type { OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
@@ -66,18 +66,34 @@ export function isTrustedSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'send
 
 const badArgument = (): IvionError => new IvionError('invalidArgument');
 
-export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, handlers: IpcHandlers): void {
+/** 試験の口の記録へ渡す 1 回の呼び出し(詳細設計 §3.4)。拒んだ送り手は result を持たない。 */
+export interface IpcRecord {
+  readonly channel: string;
+  readonly args: readonly unknown[];
+  readonly result?: Result<unknown>;
+  readonly rejected?: true;
+}
+
+export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, handlers: IpcHandlers, record?: (entry: IpcRecord) => void): void {
+  const run = async (fn: (...args: unknown[]) => unknown, args: unknown[]): Promise<Result<unknown>> => {
+    try {
+      return ok(await fn(...args));
+    } catch (error) {
+      if (error instanceof IvionError) return { ok: false, error: error.toResultError() };
+      // 未知の例外の文は URL を含みうるので捨てる。
+      safeLog('ipcFailed');
+      return err('invalid', { reason: 'response' });
+    }
+  };
   const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
     ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<Result<unknown>> => {
-      if (!isTrustedSender(event, getApp())) throw new Error('信頼できない送り手');
-      try {
-        return ok(await fn(...args));
-      } catch (error) {
-        if (error instanceof IvionError) return { ok: false, error: error.toResultError() };
-        // 未知の例外の文は URL を含みうるので捨てる。
-        safeLog('ipcFailed');
-        return err('invalid', { reason: 'response' });
+      if (!isTrustedSender(event, getApp())) {
+        record?.({ channel, args, rejected: true });
+        throw new Error('信頼できない送り手');
       }
+      const result = await run(fn, args);
+      record?.({ channel, args, result });
+      return result;
     });
   };
   const instanceId = (v: unknown): string => {
@@ -138,6 +154,8 @@ export interface BackendDeps {
   readonly osLanguage: 'ja' | 'en';
   readonly send: (event: { readonly instanceId: string } & AuthView) => void;
   readonly allowLoopbackHttp?: boolean;
+  /** 試験の口だけが置く(詳細設計 §3.4)。 */
+  readonly onSecret?: SecretSink;
 }
 
 interface Connection {
@@ -158,6 +176,9 @@ export class Backend implements IpcHandlers {
   readonly #oldVersion = new Map<string, boolean>();
   /** 直近の一覧にあるサイトの ID。 */
   #siteIds = new Set<number>();
+  /** 応答した読み込みと解凍の数。 */
+  #completed = 0;
+  #decompressed = 0;
 
   constructor(deps: BackendDeps) {
     this.#deps = deps;
@@ -179,6 +200,7 @@ export class Backend implements IpcHandlers {
       onSessionLost: () => {
         if (this.#selectedId === id) this.siteClose();
       },
+      ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
     const flow = new AuthFlow({ client, openExternal: this.#deps.openExternal, isRegistered: () => this.#deps.instances.get(id) !== undefined });
     const connection = { client, flow };
@@ -302,6 +324,8 @@ export class Backend implements IpcHandlers {
       siteId,
       handle: this.#nextHandle++,
       ...(this.#deps.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
+      onDecompressed: () => void this.#decompressed++,
+      ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
     this.#session = session;
     try {
@@ -353,15 +377,25 @@ export class Backend implements IpcHandlers {
   }
 
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array> {
-    return this.#current(request.handle, this.#open(request.handle).readHierarchy(request));
+    return this.#counted(this.#current(request.handle, this.#open(request.handle).readHierarchy(request)));
   }
 
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array> {
-    return this.#current(request.handle, this.#open(request.handle).readNode(request));
+    return this.#counted(this.#current(request.handle, this.#open(request.handle).readNode(request)));
+  }
+
+  async #counted(work: Promise<Uint8Array>): Promise<Uint8Array> {
+    const bytes = await work;
+    this.#completed++;
+    return bytes;
   }
 
   cloudCancel(requestIds: readonly number[]): void {
     this.#session?.cancel(requestIds);
+  }
+
+  #idForUrl(url: string): string | undefined {
+    return this.#deps.instances.list().find((i) => i.url === url.replace(/\/+$/, ''))?.id;
   }
 
   /** 試験の口(詳細設計 §3.4): インスタンスを無ければ追加し、トークンをメモリへ入れて loggedIn にする。 */
@@ -373,9 +407,21 @@ export class Backend implements IpcHandlers {
       this.#connect(added.instance.id, added.instance.url);
       id = added.instance.id;
     } else {
-      id = this.#deps.instances.list().find((i) => i.url === url.replace(/\/+$/, ''))?.id;
+      id = this.#idForUrl(url);
     }
     if (id === undefined) throw badArgument();
     this.#connections.get(id)?.client.completeLogin({ ...tokens, persist: tokens.persist === true });
+  }
+
+  /** 試験の口: 更新の回数とアクセストークンの期限。登録の無い URL は null。 */
+  refreshInfoForTest(url: string): { readonly refreshCount: number; readonly accessExpiresAt: number | null } | null {
+    const id = this.#idForUrl(url);
+    const client = id === undefined ? undefined : this.#connections.get(id)?.client;
+    return client === undefined ? null : { refreshCount: client.refreshCount, accessExpiresAt: client.accessExpiresAt };
+  }
+
+  /** 試験の口: メインの読み込みの見積もり(実行中と待ち)と、応答した読み込み・解凍の数。 */
+  readStatsForTest(): { readonly mainQueuedBytes: number; readonly completedRequests: number; readonly decompressedCount: number } {
+    return { mainQueuedBytes: this.#gate.inflightBytes + this.#gate.queuedBytes, completedRequests: this.#completed, decompressedCount: this.#decompressed };
   }
 }
