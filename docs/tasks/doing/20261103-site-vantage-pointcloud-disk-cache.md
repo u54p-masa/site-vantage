@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 点群データをストレージにキャッシュする(上限は設定で指定、既定 10 GB)
 feature: site-vantage
 target: site-vantage/(src/main の取得の経路、設定、右パネル)
-status: todo
+status: doing
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「点群データをストレージにキャッシュする仕組みをいれてください。キャッシュサイズを設定で指定可能にして、既定は10GBにしてください」"
 interactive: false
