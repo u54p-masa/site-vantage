@@ -52,6 +52,8 @@ class SamModel(Protocol):
 
     def segment_boxes(self, image: np.ndarray, boxes: list[list[float]]) -> list[Detection]: ...
 
+    def segment_box_word(self, image: np.ndarray, box: list[float], word: str) -> Detection: ...
+
 
 class QwenModel(Protocol):
     """Qwen3-VL の包み(models/qwen.py の `Qwen` と試験の偽が満たす)。"""
@@ -68,17 +70,46 @@ class QwenModel(Protocol):
 
     def ask_boxes(self, image: np.ndarray, sentence: str) -> str: ...
 
+    def ask_compare(self, photo: np.ndarray, render: np.ndarray) -> str: ...
+
     def translate(self, text: str) -> str: ...
+
+    def ask_plates(self, image: np.ndarray, prompt: str) -> str: ...
+
+    def read_text(self, png: bytes, prompt: str, *, max_tokens: int, temperature: float) -> str: ...
+
+
+class DepthModel(Protocol):
+    """深度推定の包み(models/depth.py の `Depth` と試験の偽が満たす。詳細設計 §17.7.11)。"""
+
+    model_id: str
+    revision: str
+    precision: str
+
+    @property
+    def place(self) -> Place: ...
+
+    def to_gpu(self) -> None: ...
+
+    def to_cpu(self) -> None: ...
+
+    def estimate(self, rgb: np.ndarray) -> np.ndarray: ...
 
 
 class Residency:
-    """載せ方を持ち、使うモデルを GPU へ置いて返す。GPU を使う要求は同時に 1 つなので、呼び手が直列にする。"""
+    """載せ方を持ち、使うモデルを GPU へ置いて返す。GPU を使う要求は同時に 1 つなので、呼び手が直列にする。
 
-    def __init__(self, tier: int, mode: Mode, sam: SamModel, qwen: QwenModel) -> None:
+    深度推定(任意)はどの段でも 1 つずつ載せる(SAM・Qwen3-VL を退かしてから載せ、SAM・Qwen3-VL を使う前に
+    退かす。詳細設計 §17.7.11)。
+    """
+
+    def __init__(self, tier: int, mode: Mode, sam: SamModel, qwen: QwenModel,
+                 depth: DepthModel | None = None) -> None:
         self.tier = tier
         self.mode = mode
         self.sam = sam
         self.qwen = qwen
+        self.depth = depth
         self._lock = threading.Lock()
 
     def load(self) -> None:
@@ -90,6 +121,7 @@ class Residency:
 
     def use_sam(self) -> SamModel:
         with self._lock:
+            self._evict_depth()
             if self.mode == "swap" and self.qwen.place == "gpu":
                 self._guard(self.qwen.stop)
             if self.sam.place != "gpu":
@@ -98,14 +130,33 @@ class Residency:
 
     def use_qwen(self) -> QwenModel:
         with self._lock:
+            self._evict_depth()
             if self.mode == "swap" and self.sam.place == "gpu":
                 self._guard(self.sam.to_cpu)
             if self.qwen.place != "gpu":
                 self._guard(self.qwen.start)
             return self.qwen
 
+    def use_depth(self) -> DepthModel:
+        """深度推定を載せる(SAM・Qwen3-VL を退かす)。深度推定が無ければ ModelLoadError。"""
+        with self._lock:
+            if self.depth is None:
+                raise ModelLoadError("no depth model")
+            if self.sam.place == "gpu":
+                self._guard(self.sam.to_cpu)
+            if self.qwen.place == "gpu":
+                self._guard(self.qwen.stop)
+            if self.depth.place != "gpu":
+                self._guard(self.depth.to_gpu)
+            return self.depth
+
+    def _evict_depth(self) -> None:
+        if self.depth is not None and self.depth.place == "gpu":
+            self._guard(self.depth.to_cpu)
+
     def models(self) -> list[dict[str, str]]:
-        return [{"id": m.model_id, "revision": m.revision, "place": m.place} for m in (self.sam, self.qwen)]
+        held: list[Any] = [self.sam, self.qwen] + ([self.depth] if self.depth is not None else [])
+        return [{"id": m.model_id, "revision": m.revision, "place": m.place} for m in held]
 
     def close(self) -> None:
         """llama-server を止める(推論の部品の終わり)。失敗しても止めを続ける。"""

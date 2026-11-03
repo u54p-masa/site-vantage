@@ -78,7 +78,7 @@ export interface ClientScript {
 
 export const healthValue = (state: HealthValue['state']): HealthValue => ({ state, tier: 2, precision: 'bf16', form: 'native', models: [], gpuMemoryUsedMiB: 0 });
 export const ok = <T>(value: T): ClientResult<T> => ({ ok: true, value });
-export const clientFail = (kind: 'timeout' | 'network' | 'response' | 'loading' | 'cancelled' | 'gpuMemory' | 'modelFailed' | 'badRequest' | 'busy'): ClientResult<never> => ({
+export const clientFail = (kind: 'timeout' | 'network' | 'response' | 'loading' | 'cancelled' | 'gpuMemory' | 'modelFailed' | 'badRequest' | 'busy' | 'memory' | 'disk' | 'ocrStart'): ClientResult<never> => ({
   ok: false,
   error: { kind, fatal: kind === 'response' || kind === 'badRequest' || kind === 'busy' },
 });
@@ -94,7 +94,7 @@ export interface Harness {
   readonly client: InferenceClient;
   /** 次の子の pid と、準備の行で名乗る pid とポート。 */
   ready: { port: number; pid: number; auto: boolean; line?: (port: number, pid: number) => string };
-  script: ClientScript & Partial<Pick<InferenceClient, 'segment' | 'translate' | 'cancel' | 'shutdown'>>;
+  script: ClientScript & Partial<Pick<InferenceClient, 'segment' | 'translate' | 'plateDetect' | 'readText' | 'cancel' | 'shutdown' | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'panoDepth' | 'meshCompare'>>;
   runResult: (command: string, args: readonly string[]) => RunResult | Promise<RunResult>;
   listenDirect: (port: number, pid: number) => Promise<boolean>;
   listenWindows: InferenceProcessDeps['listenWindows'];
@@ -159,6 +159,14 @@ export function makeHarness(root: string, over: Partial<Pick<InferenceProcessDep
       calls.push({ op: 'segment', conn, arg: req });
       return h.script.segment ? h.script.segment(conn, req, o) : ok({ requestId: req.requestId, tier: 2, precision: 'bf16', faces: [] });
     },
+    plateDetect: async (conn, req, o) => {
+      calls.push({ op: 'plateDetect', conn, arg: req });
+      return h.script.plateDetect ? h.script.plateDetect(conn, req, o) : ok({ requestId: req.requestId, tier: 2, precision: 'bf16', models: [], faces: [] });
+    },
+    readText: async (conn, req, o) => {
+      calls.push({ op: 'readText', conn, arg: req });
+      return h.script.readText ? h.script.readText(conn, req, o) : ok({ requestId: req.requestId, status: 'ok', model: { id: 'm', revision: 'r' } });
+    },
     cancel: async (conn, id, o) => {
       calls.push({ op: 'cancel', conn, arg: id });
       return h.script.cancel ? h.script.cancel(conn, id, o) : ok({ found: true });
@@ -166,6 +174,35 @@ export function makeHarness(root: string, over: Partial<Pick<InferenceProcessDep
     shutdown: async (conn, o) => {
       calls.push({ op: 'shutdown', conn });
       return h.script.shutdown ? h.script.shutdown(conn, o) : ok({});
+    },
+    // メッシュ化の口(詳細設計 §17.3.4)。既定は成功の答え。
+    meshOpen: async (conn, body, o) => {
+      calls.push({ op: 'meshOpen', conn, arg: body });
+      return h.script.meshOpen ? h.script.meshOpen(conn, body, o) : ok({ requestId: body.requestId });
+    },
+    meshPart: async (conn, requestId, seq, bytes, o, kind) => {
+      calls.push({ op: 'meshPart', conn, arg: { requestId, seq, bytes, ...(kind === undefined || kind === 'meshBuild' ? {} : { kind }) } });
+      return h.script.meshPart ? h.script.meshPart(conn, requestId, seq, bytes, o, kind) : ok({ received: seq });
+    },
+    meshClose: async (conn, body, o, kind) => {
+      calls.push({ op: 'meshClose', conn, arg: kind === undefined || kind === 'meshBuild' ? body : { ...body, kind } });
+      return h.script.meshClose ? h.script.meshClose(conn, body, o, kind) : ok({ started: true as const });
+    },
+    jobProgress: async (conn, requestId, o) => {
+      calls.push({ op: 'jobProgress', conn, arg: requestId });
+      return h.script.jobProgress ? h.script.jobProgress(conn, requestId, o) : ok({ state: 'running' as const });
+    },
+    meshResult: async (conn, requestId, seq, o, kind) => {
+      calls.push({ op: 'meshResult', conn, arg: { requestId, seq, ...(kind === undefined || kind === 'meshBuild' ? {} : { kind }) } });
+      return h.script.meshResult ? h.script.meshResult(conn, requestId, seq, o, kind) : ok(new Uint8Array([seq]));
+    },
+    panoDepth: async (conn, req, o) => {
+      calls.push({ op: 'panoDepth', conn, arg: req });
+      return h.script.panoDepth ? h.script.panoDepth(conn, req, o) : ok({ requestId: req.requestId, status: 'ok' as const, model: 'dap', precision: 'fp16', depth: new Float32Array(req.width * req.height) });
+    },
+    meshCompare: async (conn, req, o) => {
+      calls.push({ op: 'meshCompare', conn, arg: req });
+      return h.script.meshCompare ? h.script.meshCompare(conn, req, o) : ok({ requestId: req.requestId, faces: [], model: 'qwen', tier: 2 });
     },
   };
   const run: RunCommand = async (command, args, options) => {

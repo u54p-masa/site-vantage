@@ -20,10 +20,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import IO, Any, Callable, Mapping
+from typing import IO, Callable, Mapping
 
+from . import childproc
+from .childproc import ALLOWED_ENV  # noqa: F401 — 今までの import 先(試験と呼び手)
 from .residency import GpuMemoryError, ModelLoadError
 
 CONTEXT = 4096
@@ -33,12 +34,7 @@ PORT_ATTEMPTS = 3
 START_TIMEOUT_SEC = 300.0
 STOP_WAIT_SEC = 5.0
 
-# 詳細設計 §15.3.1 の許した変数(子の環境はこれと LLAMA_API_KEY だけ)
-ALLOWED_ENV = ("SystemRoot", "TEMP", "TMP", "PATH", "HF_HOME", "HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE",
-               "HF_HUB_DISABLE_TELEMETRY", "PYTHONUNBUFFERED", "CUDA_VISIBLE_DEVICES")
-
 _OOM_MARK = b"out of memory"
-_CREATE_NO_WINDOW = 0x08000000
 
 
 class LlamaStartError(ModelLoadError):
@@ -75,53 +71,6 @@ def health_status(port: int) -> int | None:
         return None
 
 
-def _set_parent_death_signal() -> None:  # pragma: no cover — 子の側で動く(Linux)
-    import ctypes
-    import signal
-
-    libc = ctypes.CDLL("libc.so.6", use_errno=True)
-    libc.prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
-
-
-class _WindowsJob:  # pragma: no cover — Windows だけ。GPU の PC の確かめで見る
-    """子を `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` の Job Object に入れ、推論の部品の終わりで子も終わらせる。"""
-
-    def __init__(self) -> None:
-        import ctypes
-        from ctypes import wintypes
-
-        class _Basic(ctypes.Structure):
-            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
-                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
-                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
-                        ("SchedulingClass", wintypes.DWORD)]
-
-        class _Io(ctypes.Structure):
-            _fields_ = [(n, ctypes.c_uint64) for n in ("ReadOperationCount", "WriteOperationCount",
-                                                       "OtherOperationCount", "ReadTransferCount",
-                                                       "WriteTransferCount", "OtherTransferCount")]
-
-        class _Extended(ctypes.Structure):
-            _fields_ = [("BasicLimitInformation", _Basic), ("IoInfo", _Io),
-                        ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
-                        ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
-
-        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        self._handle = self._kernel32.CreateJobObjectW(None, None)
-        info = _Extended()
-        info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if not self._kernel32.SetInformationJobObject(self._handle, 9, ctypes.byref(info), ctypes.sizeof(info)):
-            raise OSError("SetInformationJobObject failed")
-
-    def assign(self, proc: subprocess.Popen[bytes]) -> None:
-        if not self._kernel32.AssignProcessToJobObject(self._handle, int(proc._handle)):  # type: ignore[attr-defined]
-            raise OSError("AssignProcessToJobObject failed")
-
-    def close(self) -> None:
-        self._kernel32.CloseHandle(self._handle)
-
-
 class LlamaServer:
     """llama-server を 1 つ持つ。start・stop は呼び手(residency)が直列にする。
 
@@ -144,11 +93,10 @@ class LlamaServer:
         self._port_finder, self._sleep, self._clock = port_finder, sleep, clock
         self._environ = os.environ if environ is None else environ
         self._start_timeout = start_timeout
-        self._spawner = ThreadPoolExecutor(max_workers=1, thread_name_prefix="llama-spawn")
         self._proc: subprocess.Popen[bytes] | None = None
         self._key: str | None = None
         self._port: int | None = None
-        self._job: Any = None
+        self._spawned: childproc.Spawned | None = None
         self._oom = threading.Event()
         self._drainer: threading.Thread | None = None
         self.output_lines = 0  # 読み捨てた行の数(中身は控えない)
@@ -180,9 +128,7 @@ class LlamaServer:
                 "--image-min-tokens", str(IMAGE_MIN_TOKENS), "--no-webui", "--parallel", "1"]
 
     def child_env(self, key: str) -> dict[str, str]:
-        env = {name: self._environ[name] for name in ALLOWED_ENV if name in self._environ}
-        env["LLAMA_API_KEY"] = key
-        return env
+        return childproc.child_env(self._environ, {"LLAMA_API_KEY": key})
 
     def start(self) -> None:
         """起動して準備を待つ。持ち主の食い違いは 3 回まで別のポートでやり直す。"""
@@ -197,7 +143,7 @@ class LlamaServer:
         port = self._port_finder()
         key = secrets.token_hex(32)
         self._oom.clear()
-        proc = self._spawner.submit(self._spawn, port, key).result()
+        proc = self._spawn(port, key)
         self._proc, self._key, self._port = proc, key, port
         while True:
             if proc.poll() is not None:
@@ -219,16 +165,10 @@ class LlamaServer:
             self._sleep(READY_POLL_SEC)
 
     def _spawn(self, port: int, key: str) -> subprocess.Popen[bytes]:
-        kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
-                                  "stderr": subprocess.STDOUT, "env": self.child_env(key), "close_fds": True}
-        if sys.platform == "win32":  # pragma: no cover
-            kwargs["creationflags"] = _CREATE_NO_WINDOW
-        else:
-            kwargs["preexec_fn"] = _set_parent_death_signal
-        proc = self._popen(self.args(port), **kwargs)
-        if sys.platform == "win32":  # pragma: no cover
-            self._job = _WindowsJob()
-            self._job.assign(proc)
+        """推論の部品の終わりまで生きるスレッドから起動する(`childproc.spawn`。§17.7.1)。"""
+        self._spawned = childproc.spawn(self.args(port), env=self.child_env(key), popen=self._popen,
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        proc = self._spawned.proc
         self._drainer = None
         if proc.stdout is not None:
             self._drainer = threading.Thread(target=self._drain, args=(proc.stdout,), daemon=True)
@@ -257,10 +197,9 @@ class LlamaServer:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
-        if self._job is not None:  # pragma: no cover — Windows だけ
-            self._job.close()
-            self._job = None
+        if self._spawned is not None:
+            self._spawned.close_job()
+            self._spawned = None
 
     def close(self) -> None:
         self.stop()
-        self._spawner.shutdown(wait=False)

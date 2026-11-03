@@ -23,6 +23,7 @@ import {
   type PlacementRecord,
   type PlacementScope,
   type RecordId,
+  type ResultEntry,
   type StorageChange,
   type StorageErrorKind,
   type StorageProvider,
@@ -77,6 +78,16 @@ interface LabelScopeStore {
   readonly records: Map<RecordId, string>;
   readonly files: Map<RecordId, Map<string, Uint8Array>>;
 }
+/** 結果の置き場の範囲ごとの置き場(詳細設計 §17.2.4)。記録は JSON の文字列で持ち、読むたびに解く。 */
+interface ResultRecordEntry {
+  readonly text: string;
+  readonly files: readonly string[];
+  readonly version: Version;
+}
+interface ResultScopeStore {
+  readonly records: Map<RecordId, ResultRecordEntry>;
+  readonly files: Map<RecordId, FileArea>;
+}
 interface StagedFile {
   readonly role: FileRole;
   readonly name: string;
@@ -85,6 +96,7 @@ interface StagedFile {
 }
 type OpResult =
   | { readonly kind: 'placement'; readonly id: RecordId; readonly version: Version }
+  | { readonly kind: 'result'; readonly id: RecordId; readonly version: Version }
   | { readonly kind: 'item'; readonly id: RecordId; readonly version: Version; readonly catalogVersion: Version; readonly categoryCreated: boolean };
 /** 操作の控え(詳細設計 §14.3.5 の op.json にあたる)。 */
 interface Staging {
@@ -100,7 +112,8 @@ interface Staging {
 }
 
 const scopeKey = (scope: PlacementScope): string => `p\u0000${scope.instanceUrl}\u0000${scope.siteId}`;
-const areaKeyOf = (area: Area): string => (area.kind === 'library' ? 'library' : scopeKey(area.scope));
+const resultKey = (scope: PlacementScope): string => `r\u0000${scope.instanceUrl}\u0000${scope.siteId}`;
+const areaKeyOf = (area: Area): string => (area.kind === 'library' ? 'library' : area.kind === 'results' ? resultKey(area.scope) : scopeKey(area.scope));
 const stagedKey = (role: FileRole, name: string): string => `${role}\u0000${name}`;
 
 /** `<元のファイルの名前から拡張子を除いたもの>.json`(機能設計 §13.23)。 */
@@ -166,6 +179,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   readonly #maxFileBytes: number;
   readonly #scopes = new Map<string, ScopeStore>();
   readonly #labels = new Map<string, LabelScopeStore>();
+  readonly #results = new Map<string, ResultScopeStore>();
   /** 目録。null は目録がまだ無い(最初の書き込みで作る)。 */
   #catalog: { categories: string[]; items: Map<RecordId, ItemEntry>; version: Version } | null = null;
   readonly #library = new Map<RecordId, FileArea>();
@@ -486,7 +500,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   }
 
   async writeConverted(ref: FileRef, totalBytes: number, condition: WriteCondition): Promise<FileWriter> {
-    if (ref.area === 'placementIcon' || !isConvertedName(ref.name) || normalizeFileName(ref.name) !== ref.name) throw new InvalidArgumentError();
+    if (ref.area === 'placementIcon' || ref.area === 'result' || !isConvertedName(ref.name) || normalizeFileName(ref.name) !== ref.name) throw new InvalidArgumentError();
     if (!Number.isSafeInteger(totalBytes) || totalBytes < 1) throw new InvalidArgumentError();
     if (totalBytes > this.#maxFileBytes) throw new StorageError('noSpace');
     const owner = ref.area === 'library' ? this.#catalog?.items.get(ref.itemId) : this.#scopes.get(scopeKey(ref.scope))?.records.get(ref.id);
@@ -557,6 +571,19 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
           store.icons.delete(id);
           removed += 1;
         }
+      }
+    }
+    for (const store of this.#results.values()) {
+      for (const [id, area] of store.files) {
+        const record = store.records.get(id);
+        if (record === undefined) {
+          if (old(area.createdAt)) {
+            store.files.delete(id);
+            removed += 1;
+          }
+          continue;
+        }
+        removed += this.#dropOldUnreferenced(area, new Set(record.files), old);
       }
     }
     for (const [id, area] of this.#library) {
@@ -660,6 +687,119 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
     return { id, content, files };
   }
 
+  // ---- 結果の置き場(詳細設計 §17.2.4)。見張りの対象にしない ----
+
+  async listResults(scope: PlacementScope): Promise<{ readonly records: Versioned<ResultEntry>[]; readonly unreadable: Unreadable[] }> {
+    const store = this.#results.get(resultKey(scope));
+    const records: Versioned<ResultEntry>[] = [];
+    const unreadable: Unreadable[] = [];
+    for (const [id, entry] of store?.records ?? []) {
+      const v = this.#resultVersioned(id, entry);
+      if (v === null) unreadable.push({ id, kind: 'corrupt' });
+      else records.push(v);
+    }
+    return { records, unreadable };
+  }
+
+  async getResult(scope: PlacementScope, id: RecordId): Promise<Versioned<ResultEntry>> {
+    const entry = this.#results.get(resultKey(scope))?.records.get(id);
+    if (entry === undefined) throw new StorageError('notFound');
+    const v = this.#resultVersioned(id, entry);
+    if (v === null) throw new StorageError('corrupt');
+    return v;
+  }
+
+  async putResult(
+    scope: PlacementScope,
+    id: RecordId | null,
+    content: unknown,
+    files: readonly string[],
+    expected: Version | null,
+    op: OperationId | null,
+  ): Promise<{ readonly id: RecordId; readonly version: Version }> {
+    const prior = this.#priorResult(op, 'result');
+    if (prior !== null) return { id: prior.id, version: prior.version };
+    let text: string | undefined;
+    try {
+      text = JSON.stringify(content);
+    } catch {
+      throw new InvalidArgumentError();
+    }
+    if (typeof text !== 'string' || !Array.isArray(files) || !files.every((f) => typeof f === 'string' && normalizeFileName(f) === f)) throw new InvalidArgumentError();
+    if (id !== null && !this.isRecordId(id)) throw new InvalidArgumentError();
+    const store = this.#resultScope(scope);
+    const staging = op === null ? null : this.#stagingFor(op, resultKey(scope));
+    const take = (): { name: string; bytes: Uint8Array }[] => {
+      if (staging === null) return [];
+      const out: { name: string; bytes: Uint8Array }[] = [];
+      for (const f of staging.files.values()) if (f.bytes !== null && (f.role === 'model' || f.role === 'marks')) out.push({ name: f.name, bytes: f.bytes });
+      return out;
+    };
+    const names = [...files];
+    if (id === null) {
+      if (expected !== null) throw new StorageError('conflict');
+      if (staging !== null) staging.state = 'publishing';
+      this.#hitInternal('move');
+      const newId = randomUUID() as RecordId;
+      this.#placeFiles(store.files, newId, take());
+      const entry: ResultRecordEntry = { text, files: names, version: this.#version() };
+      store.records.set(newId, entry);
+      this.#markDone(staging, { kind: 'result', id: newId, version: entry.version });
+      return { id: newId, version: entry.version };
+    }
+    const current = store.records.get(id);
+    if (current === undefined) throw new StorageError('notFound');
+    if (expected === null || current.version !== expected) throw new StorageError('conflict');
+    if (staging !== null) staging.state = 'publishing';
+    const moved = take();
+    const entry: ResultRecordEntry = { text, files: names, version: this.#version() };
+    store.records.set(id, entry);
+    const result = { kind: 'result', id, version: entry.version } as const;
+    if (staging === null) return { id, version: entry.version };
+    staging.result = result;
+    staging.state = 'moving';
+    staging.complete = () => {
+      const area = store.files.get(id);
+      const before = area === undefined ? [] : [...area.files.keys()];
+      this.#placeFiles(store.files, id, moved);
+      this.#dropUnreferenced(store.files.get(id), before, new Set(moved.map((f) => f.name)), new Set(names));
+    };
+    this.#hitInternal('move');
+    this.#completeMove(staging);
+    return { id, version: entry.version };
+  }
+
+  async removeResult(scope: PlacementScope, id: RecordId, expected: Version | null): Promise<{ readonly filesLeft: boolean }> {
+    const store = this.#results.get(resultKey(scope));
+    const current = store?.records.get(id);
+    if (store === undefined || current === undefined) throw new StorageError('notFound');
+    if (expected === null ? this.#resultVersioned(id, current) !== null : current.version !== expected) throw new StorageError('conflict');
+    store.records.delete(id);
+    if (this.#internalFailed('removeArea')) return { filesLeft: store.files.has(id) };
+    store.files.delete(id);
+    return { filesLeft: false };
+  }
+
+  #resultScope(scope: PlacementScope): ResultScopeStore {
+    const key = resultKey(scope);
+    let store = this.#results.get(key);
+    if (store === undefined) {
+      store = { records: new Map(), files: new Map() };
+      this.#results.set(key, store);
+    }
+    return store;
+  }
+
+  #resultVersioned(id: RecordId, entry: ResultRecordEntry): Versioned<ResultEntry> | null {
+    let content: unknown;
+    try {
+      content = JSON.parse(entry.text);
+    } catch {
+      return null;
+    }
+    return { id, version: entry.version, content: { content, files: [...entry.files] }, writable: true };
+  }
+
   // ---- 通知 ----
 
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void {
@@ -724,6 +864,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
       },
       writeFile: async (ref, bytes) => {
         if (ref.area === 'placementIcon') this.#scope(ref.scope).icons.set(ref.id, this.#file(bytes));
+        else if (ref.area === 'result') this.#placeFiles(this.#resultScope(ref.scope).files, ref.id, [{ name: ref.name, bytes }]);
         else if (ref.area === 'library') this.#placeFiles(this.#library, ref.itemId, [{ name: ref.name, bytes }]);
         else this.#placeModels(this.#scope(ref.scope), ref.id, [{ name: ref.name, bytes }]);
       },
@@ -779,6 +920,8 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
       quaternion: { ...input.quaternion },
       attributes: input.attributes.map((a) => ({ name: a.name, value: a.value })),
       held: structuredClone(prev === null ? input.held : prev.held),
+      ...(input.files === undefined ? {} : { files: [...input.files] }),
+      ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
       hasIcon,
       createdAt: prev?.createdAt ?? at,
       updatedAt: at,
@@ -788,6 +931,10 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   /** 記録が参照するファイル: 属性の値と、その / の後ろの名前のうちファイル名の形のもの、とその変換結果(ローカルと同じ規則。詳細設計 §14.3.5)。 */
   #placementRefs(record: PlacementRecord): Set<string> {
     const refs = new Set<string>();
+    for (const name of record.files ?? []) {
+      refs.add(name);
+      refs.add(convertedNameOf(name));
+    }
     for (const { value } of record.attributes) {
       for (const candidate of [value, value.slice(value.lastIndexOf('/') + 1)]) {
         const name = normalizeFileName(candidate);
@@ -801,7 +948,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
 
   #itemRefs(item: LibraryItem): Set<string> {
     const refs = new Set<string>();
-    for (const name of [item.fileName, item.thumbnailFileName]) {
+    for (const name of [item.fileName, item.thumbnailFileName, ...(item.files ?? [])]) {
       if (name === null) continue;
       refs.add(name);
       refs.add(convertedNameOf(name));
@@ -841,6 +988,7 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
 
   #fileAt(ref: FileRef): StoredFile | undefined {
     if (ref.area === 'placementIcon') return this.#scopes.get(scopeKey(ref.scope))?.icons.get(ref.id);
+    if (ref.area === 'result') return this.#results.get(resultKey(ref.scope))?.files.get(ref.id)?.files.get(ref.name);
     const area = ref.area === 'library' ? this.#library.get(ref.itemId) : this.#scopes.get(scopeKey(ref.scope))?.models.get(ref.id);
     return area?.files.get(ref.name);
   }
@@ -853,8 +1001,12 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   #preparedName(areaKind: Area['kind'] | null, role: FileRole, name: string, totalBytes: number): string {
     const fileName = normalizeFileName(name);
     if (fileName === null || !Number.isSafeInteger(totalBytes) || totalBytes < 1) throw new InvalidArgumentError();
-    // アイコンは配置だけ、サムネイルはライブラリだけ。
-    if (areaKind !== null && ((role === 'icon' && areaKind !== 'placements') || (role === 'thumbnail' && areaKind !== 'library'))) throw new InvalidArgumentError();
+    // アイコンは配置だけ、サムネイルはライブラリだけ、印のファイルは結果の置き場だけ。結果の置き場はモデルと印だけ。
+    if (
+      areaKind !== null &&
+      ((role === 'icon' && areaKind !== 'placements') || (role === 'thumbnail' && areaKind !== 'library') || (role === 'marks' && areaKind !== 'results') || (areaKind === 'results' && role !== 'model' && role !== 'marks'))
+    )
+      throw new InvalidArgumentError();
     if (totalBytes > this.#maxFileBytes) throw new StorageError('noSpace');
     return fileName;
   }

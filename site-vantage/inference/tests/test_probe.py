@@ -16,7 +16,7 @@ import pytest
 from sv_inference import probe
 
 MIB = 1024 * 1024
-KEYS = {"devices", "driverCuda", "torch", "cudaAvailable", "llama", "ramMiB", "models"}
+KEYS = {"devices", "driverCuda", "torch", "cudaAvailable", "llama", "ramMiB", "models", "open3d", "depthWeights", "workFreeBytes", "meshLod", "ocr"}  # §17.7.12 で 3 つ、§19.3.3 で 1 つ、§16.4.6 で 1 つ足した
 
 
 class FakeCuda:
@@ -120,3 +120,64 @@ def test_probe_helpers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert probe.main(root, None, out) == 0 and out.getvalue() == '{"devices":[]}\n'
     with pytest.raises((OSError, subprocess.SubprocessError)):
         probe.llama_version_output(tmp_path / "missing")
+
+
+def _ocr_env(root: Path) -> Path:
+    python = root / "ocr" / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    return python
+
+
+def test_ut_1979_probe_ocr(tmp_path: Path) -> None:
+    """UT-1979 調べは OCR の環境の import を 30 秒までで確かめ、ok と版を返す。"""
+    root, hf = _root(tmp_path)
+    common: dict[str, Any] = dict(loader=lambda: (_ for _ in ()).throw(ImportError()), driver=lambda: None,
+                                  llama_output=lambda exe: "", ram=lambda: 1, form="wsl")
+    # b. OCR の環境が無い(run を呼ばない)
+    called: list[Path] = []
+    report = probe.run_probe(root, hf, ocr_output=lambda p: called.append(p) or "3.1.0", **common)
+    assert report["ocr"] == {"ok": False, "version": None} and called == []
+    python = _ocr_env(root)
+    # a. 版 3.1.0(ライブラリの出力の後の最後の行)
+    report = probe.run_probe(root, hf, ocr_output=lambda p: called.append(p) or "Creating model x\n3.1.0\n", **common)
+    assert report["ocr"] == {"ok": True, "version": "3.1.0"} and called == [python]
+
+    # c. import が 31 秒かかる(subprocess.run の時間切れ)
+    def slow(p: Path) -> str:
+        raise subprocess.TimeoutExpired(cmd=str(p), timeout=probe.OCR_PROBE_TIMEOUT_SEC)
+
+    report = probe.run_probe(root, hf, ocr_output=slow, **common)
+    assert report["ocr"] == {"ok": False, "version": None}
+    assert report["models"]["qwen3-vl-4b"]["complete"] is True  # 調べの全体は失敗にしない
+    assert probe.ocr_report(root / "ocr", lambda p: "not a version\n") == {"ok": False, "version": None}
+    assert probe.ocr_report(root / "ocr", lambda p: "") == {"ok": False, "version": None}
+    assert probe.ocr_report(root / "ocr", lambda p: (_ for _ in ()).throw(OSError())) == {"ok": False, "version": None}
+    assert probe.OCR_PROBE_TIMEOUT_SEC == 30
+    win = tmp_path / "win" / "ocr" / ".venv" / "Scripts" / "python.exe"
+    win.parent.mkdir(parents=True)
+    win.write_text("")
+    assert probe.ocr_report(tmp_path / "win" / "ocr", lambda p: "3.7.0", platform="win32")["version"] == "3.7.0"
+
+
+def test_ut_1979_ocr_version_output(tmp_path: Path) -> None:
+    """UT-1979 本物の子で版を読み、import が通らなければ OSError、時間を超えれば TimeoutExpired。"""
+    fake = tmp_path / "py"
+    fake.write_text(f"#!{sys.executable}\nimport sys, time\n"
+                    "code = sys.argv[2]\n"
+                    "if 'paddleocr' not in code: sys.exit(5)\n"
+                    "import os\n"
+                    "mode = os.path.basename(sys.argv[0])\n"
+                    "print('3.7.0')\n")
+    fake.chmod(0o755)
+    assert probe.ocr_version_output(fake).strip() == "3.7.0"
+    failing = tmp_path / "fail"
+    failing.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(1)\n")
+    failing.chmod(0o755)
+    with pytest.raises(OSError):
+        probe.ocr_version_output(failing)
+    slow = tmp_path / "slow"
+    slow.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(5)\n")
+    slow.chmod(0o755)
+    with pytest.raises(subprocess.TimeoutExpired):
+        probe.ocr_version_output(slow, timeout=0.2)

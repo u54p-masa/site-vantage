@@ -1,6 +1,8 @@
 // 導入・更新・戻し・取り除きのジョブ(詳細設計 §15.5.3・§15.5.4、機能設計 §14.2.5)と、それを LocalAdmin(詳細設計 §15.17.3)として出す InstallJobs。
 // ジョブは同時に 1 つ。子プロセス・OS のファイルの選択・推論の部品の停止は注入で受け、試験では偽と一時フォルダで行う。
 // 子の出力は 1 行 4 KiB までの JSON の行だけを読み、画面へは段と進みと理由のコードだけを渡す(原文・パスを載せない)。
+// プレートの読み取りの OCR(§16.4.6): manifest に ocr の節があれば、OCR のモデル(kind 'ocr')を同意の列に出し、選んだときだけ
+// env の段で版の環境の ocr/.venv を作り、fetch で取り、verifySample で見本のプレートを読み、install.json の ocr を書く。
 import { spawn as nodeSpawnRaw } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
@@ -15,22 +17,27 @@ import { type CheckInput, type CheckResult, type RunLike, checkWslGpu, runInstal
 import {
   type CreatedItem,
   type InstallRecord,
+  type InferenceVariant,
+  type InstalledOcr,
   type InstalledVersion,
   type JobRecord,
+  type MeshSampleVerification,
   type RecordRead,
   type TierVerification,
+  ocrInstallState,
   readInstallRecord,
   readJobRecord,
   writeInstallRecord,
   writeJobRecord,
 } from './inference-record.ts';
 import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePaths, isInferenceVersion, sidecarCommand, toWslPath, versionDir } from './inference-paths.ts';
-import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, readManifest } from './manifest.ts';
+import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, ocrModels, readManifest } from './manifest.ts';
 import type { AdminInfo, LocalAdmin } from './provider/inference-provider.ts';
 
 /** 子の出力の 1 行の上限(§15.5.3)。 */
 export const CHILD_LINE_MAX = 4096;
-const PACKAGE_NAME_RE = /^site-vantage-inference-(\d{1,4}\.\d{1,4}\.\d{1,4})\.zip$/;
+// CPU のみの形の配布物は site-vantage-inference-cpu-<版>.zip(詳細設計 §17.7.12)。
+const PACKAGE_NAME_RE = /^site-vantage-inference-(?:cpu-)?(\d{1,4}\.\d{1,4}\.\d{1,4})\.zip$/;
 
 /** 子プロセスの口(ChildProcess の部分。実物はそのまま満たす)。 */
 export interface ChildLike {
@@ -231,7 +238,7 @@ export const hfRepoCacheDir = (modelsDir: string, repo: string): string => join(
 
 const toConsentModel = (m: ManifestModel): AiConsentModel => ({ id: m.id, licenseName: m.licenseName, licenseUrl: m.licenseUrl, gated: m.gated, sizeBytes: m.sizeBytes });
 
-type Answer = { readonly kind: 'askWsl' } | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
+type Answer = { readonly kind: 'askWsl' } | { readonly kind: 'askCpu' } | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
 
 interface Running {
   readonly op: AiInstallOp;
@@ -276,12 +283,24 @@ export class InstallJobs implements LocalAdmin {
   info(): AdminInfo {
     const r = this.#record;
     const job: AiJob | null = this.#running === null ? null : { op: this.#running.op, stage: this.#running.stage };
-    return { installed: r.state !== 'missing', version: r.state === 'ok' ? r.record.current.version : null, tokenSaved: this.#deps.tokens.saved, job };
+    return {
+      installed: r.state !== 'missing',
+      version: r.state === 'ok' ? r.record.current.version : null,
+      tokenSaved: this.#deps.tokens.saved,
+      job,
+      // 記録の形(記録が無い・読めなければ gpu。詳細設計 §17.7.12)。
+      variant: r.state === 'ok' ? r.record.current.variant : 'gpu',
+    };
   }
 
   /** 今の記録(判定の入力)。 */
   record(): RecordRead {
     return this.#record;
+  }
+
+  /** プレートの読み取りの OCR の導入の状態(AiStatus.plates.ocr の元。§16.4.6)。 */
+  ocrState(): { readonly installed: boolean; readonly version: string | null } {
+    return ocrInstallState(this.#record);
   }
 
   onChanged(listener: () => void): () => void {
@@ -295,10 +314,11 @@ export class InstallJobs implements LocalAdmin {
   }
 
   async install(op: AiInstallOp): Promise<void> {
-    if (op === 'continueWsl') {
+    if (op === 'continueWsl' || op === 'continueCpu') {
+      const kind = op === 'continueWsl' ? 'askWsl' : 'askCpu';
       const w = this.#running?.waiting;
-      if (w?.kind !== 'askWsl') throw new InstallJobError('invalidArgument');
-      w.resolve({ kind: 'askWsl' });
+      if (w?.kind !== kind) throw new InstallJobError('invalidArgument');
+      w.resolve({ kind });
       return;
     }
     if (this.#running !== null) throw new InstallJobError('busy');
@@ -403,17 +423,27 @@ export class InstallJobs implements LocalAdmin {
     if (!(await verifyPackageFiles(dir, manifest.files, (done, total) => this.#emit(run, 'hash', done, total)))) throw new StageFail('packageHash');
     this.#checkAborted(run);
 
-    // check
-    const needed = manifest.models.filter((m) => before?.models[m.id]?.revision !== m.revision);
+    // check(GPU を使う形で GPU の行だけが満たされなければ、CPU のみの形の申し出を出して待つ。§17.7.12)
+    // OCR のモデルは選んだときだけ取るので、見積もりと needed に入れない(§16.4.6)。CPU のみの形はプレートの読み取りを使えないので OCR を出さない。
+    let variant: InferenceVariant = manifest.variant;
+    let ocrRows = variant === 'cpu' ? [] : ocrModels(manifest);
+    let needed = variant === 'cpu' ? [] : manifest.models.filter((m) => m.kind !== 'ocr' && before?.models[m.id]?.revision !== m.revision);
     this.#emit(run, 'check', 0, 1);
     const required = manifest.disk.env + manifest.disk.temp + needed.reduce((s, m) => s + m.sizeBytes, 0);
-    const checked = await this.#check({ form, root: this.#deps.root, requiredDiskBytes: required });
+    const checked = await this.#check({ form, root: this.#deps.root, requiredDiskBytes: required, variant });
     this.#emitProgress({ stage: 'check', done: 1, total: 1, checks: checked.rows });
     this.#checkAborted(run);
-    if (!checked.ok) throw new StageFail(checked.rows.find((r) => !r.ok)?.reason ?? 'unsupportedOs');
+    if (!checked.ok) {
+      if (checked.cpuOffer !== true) throw new StageFail(checked.rows.find((r) => !r.ok)?.reason ?? 'unsupportedOs');
+      this.#emit(run, 'askCpu', 0, 1);
+      await this.#wait(run, 'askCpu', []);
+      variant = 'cpu';
+      needed = [];
+      ocrRows = [];
+    }
 
     // env → verifyEnv(native で通らなければ WSL2 へ切り替えるかを訊く)
-    if (form === 'native') await this.#envNative(run, dir, manifest);
+    if (form === 'native') await this.#envNative(run, dir, manifest, variant);
     else await this.#wslSetupUser(run, version, manifest);
     if (!(await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']))) {
       if (op === 'update' || form === 'wsl') throw new StageFail('verifyFailed');
@@ -422,57 +452,76 @@ export class InstallJobs implements LocalAdmin {
       form = 'wsl';
       run.job = { ...run.job, form };
       writeJobRecord(this.#deps.root, run.job);
-      await this.#wslCreate(run, version, dir, manifest);
+      await this.#wslCreate(run, version, dir, manifest, variant);
       if (!(await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']))) throw new StageFail('verifyFailed');
     }
 
-    // selectModels・consent → fetch
+    // selectModels・consent → (OCR の env)→ fetch。OCR のモデルは版ごとの OCR の環境と組なので、manifest に ocr があれば毎回出す。
     const fetched: ManifestModel[] = [];
     const consentAt = new Map<string, string>();
-    if (needed.length > 0) {
-      const models = needed.map(toConsentModel);
-      this.#emitProgress({ stage: 'selectModels', done: 0, total: needed.length, models });
+    const offered = [...needed, ...ocrRows];
+    let ocrChosen = false;
+    if (offered.length > 0) {
+      const models = offered.map(toConsentModel);
+      this.#emitProgress({ stage: 'selectModels', done: 0, total: offered.length, models });
       this.#setStage(run, 'selectModels');
-      this.#emit(run, 'consent', 0, needed.length, { models });
-      const answer = await this.#wait(run, 'consent', needed.map((m) => m.id));
+      this.#emit(run, 'consent', 0, offered.length, { models });
+      const answer = await this.#wait(run, 'consent', offered.map((m) => m.id));
       if (answer.kind !== 'consent' || !answer.agreed) throw new StageFail('cancelled');
       const at = this.#now().toISOString();
-      for (const m of needed) if (answer.ids.includes(m.id)) {
+      // OCR は 1 つでも選べば 3 つとも使う(行の検出・認識・行の向きの組)。取り済みの同じ revision は取り直さない。
+      ocrChosen = ocrRows.some((m) => answer.ids.includes(m.id));
+      for (const m of offered) {
+        const chosen = m.kind === 'ocr' ? ocrChosen && before?.models[m.id]?.revision !== m.revision : answer.ids.includes(m.id);
+        if (!chosen) continue;
         fetched.push(m);
         consentAt.set(m.id, at);
       }
+      if (ocrChosen) await this.#ocrEnv(run, form, version, manifest);
       for (const [i, m] of fetched.entries()) {
         this.#emit(run, 'fetch', i, fetched.length);
         await this.#fetch(run, form, version, m);
       }
     }
 
-    // verifySample(取ったモデルの段ごと)
+    // verifySample(取ったモデルの段ごと。CPU のみの形は面張りの見本 verify mesh-sample の 1 回)
     const have = new Set([...Object.keys(before?.models ?? {}).filter((id) => manifest.models.some((m) => m.id === id && before?.models[id]?.revision === m.revision)), ...fetched.map((m) => m.id)]);
-    const tiers = manifest.tiers.filter((t) => have.has(t.qwen));
+    const tiers = variant === 'cpu' ? [] : manifest.tiers.filter((t) => have.has(t.qwen));
     const verification: Record<string, TierVerification> = {};
-    this.#emit(run, 'verifySample', 0, tiers.length);
-    for (const [i, t] of tiers.entries()) {
-      const result = await this.#verifyResult(run, form, version, ['verify', 'sample', '--tier', String(t.tier)]);
-      verification[String(t.tier)] = result;
-      this.#emit(run, 'verifySample', i + 1, tiers.length);
+    let meshSample: MeshSampleVerification | undefined;
+    if (variant === 'cpu') {
+      this.#emit(run, 'verifySample', 0, 1);
+      meshSample = await this.#verifyMeshSample(run, form, version);
+      this.#emit(run, 'verifySample', 1, 1);
+    } else {
+      this.#emit(run, 'verifySample', 0, tiers.length);
+      for (const [i, t] of tiers.entries()) {
+        const result = await this.#verifyResult(run, form, version, ['verify', 'sample', '--tier', String(t.tier)]);
+        verification[String(t.tier)] = result;
+        this.#emit(run, 'verifySample', i + 1, tiers.length);
+      }
     }
+    if (ocrChosen) await this.#verifyOcr(run, form, version);
 
     // record
     this.#checkAborted(run);
     run.committed = true;
     this.#emit(run, 'record', 0, 1);
-    const current: InstalledVersion = { version, form, apiVersion: manifest.apiVersion };
+    const current: InstalledVersion = { version, form, apiVersion: manifest.apiVersion, variant };
     const models = { ...(before?.models ?? {}) };
     for (const m of fetched) models[m.id] = { revision: m.revision, licenseName: m.licenseName, licenseUrl: m.licenseUrl, consentAt: consentAt.get(m.id)! };
+    // OCR を選ばなかった更新は前の版の OCR の記録を残す(戻しで前の版へ戻ったときにまた使える。installed は版で決まる)。
+    const ocr: InstalledOcr | null = ocrChosen ? { version, models: ocrRows.map((m) => m.id) } : (before?.ocr ?? null);
     const record: InstallRecord = {
+      ...(ocr !== null || manifest.ocr !== null || before?.ocr !== undefined ? { ocr } : {}),
       version: 1,
       current,
       previous: op === 'update' ? before!.current : null,
       distro: form === 'wsl' || before?.distro === WSL_DISTRO ? WSL_DISTRO : null,
       models,
-      verification: { ...(before?.verification ?? {}), [version]: { at: this.#now().toISOString(), tiers: verification } },
+      verification: { ...(before?.verification ?? {}), [version]: { at: this.#now().toISOString(), tiers: verification, ...(meshSample === undefined ? {} : { meshSample }) } },
     };
+
     this.#rm(join(dir, INCOMPLETE_MARK));
     this.#writeRecord(record);
     this.#rm(this.#paths.job);
@@ -521,7 +570,7 @@ export class InstallJobs implements LocalAdmin {
 
   // ---- 段の部品 ----
 
-  async #envNative(run: Running, dir: string, manifest: Manifest): Promise<void> {
+  async #envNative(run: Running, dir: string, manifest: Manifest, variant: InferenceVariant): Promise<void> {
     this.#emit(run, 'env', 0, 3);
     const uv = this.#deps.uvCommand ?? 'uv';
     const venv = join(dir, '.venv');
@@ -529,8 +578,15 @@ export class InstallJobs implements LocalAdmin {
     const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
     await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
     this.#emit(run, 'env', 1, 3);
-    await this.#runOk(run, uv, ['pip', 'sync', win ? 'requirements-win.lock' : 'requirements-linux.lock', '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    // CPU のみの配布物は PyTorch・SAM 3.1・llama.cpp を含まない lock を使う(§17.7.12)。
+    const lock = manifest.variant === 'cpu' ? (win ? 'requirements-cpu-win.lock' : 'requirements-cpu-linux.lock') : win ? 'requirements-win.lock' : 'requirements-linux.lock';
+    await this.#runOk(run, uv, ['pip', 'sync', lock, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
     this.#emit(run, 'env', 2, 3);
+    // CPU のみの形は llama.cpp を取らない。
+    if (variant === 'cpu' || manifest.llama === null) {
+      this.#emit(run, 'env', 3, 3);
+      return;
+    }
     const llama = manifest.llama.native;
     mkdirSync(this.#paths.downloads, { recursive: true });
     const archive = join(this.#paths.downloads, `llama-${llama.tag}.zip`);
@@ -540,6 +596,40 @@ export class InstallJobs implements LocalAdmin {
     await this.#runOk(run, join(this.#system32, 'tar.exe'), ['-x', '-f', archive, '-C', llamaDir], 'envFailed');
     this.#tryRm(archive);
     this.#emit(run, 'env', 3, 3);
+  }
+
+  /** OCR の環境(§16.4.6)を版の環境の ocr/.venv に作る。native は uv venv と uv pip sync、WSL2 は setup-ocr.sh。 */
+  async #ocrEnv(run: Running, form: InferenceForm, version: string, manifest: Manifest): Promise<void> {
+    const req = manifest.ocr!.requirements;
+    const dir = versionDir(this.#deps.root, version)!;
+    this.#emit(run, 'env', 0, 2);
+    if (form === 'wsl') {
+      await this.#runOk(
+        run,
+        join(this.#system32, 'wsl.exe'),
+        ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-ocr.sh')), version, req.wsl],
+        'envFailed',
+      );
+      this.#emit(run, 'env', 2, 2);
+      return;
+    }
+    const uv = this.#deps.uvCommand ?? 'uv';
+    const win = this.#platform === 'win32';
+    const venv = join(dir, 'ocr', '.venv');
+    const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
+    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
+    this.#emit(run, 'env', 1, 2);
+    await this.#runOk(run, uv, ['pip', 'sync', win ? req.native : req.wsl, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    this.#emit(run, 'env', 2, 2);
+  }
+
+  /** 見本のプレートを OCR で読む(verify ocr)。結果の形が違えば verifyFailed。 */
+  async #verifyOcr(run: Running, form: InferenceForm, version: string): Promise<void> {
+    this.#emit(run, 'verifySample', 0, 1);
+    const r = await this.#sidecar(run, form, version, ['verify', 'ocr'], 'verifyFailed', { offline: true });
+    const v = r.result;
+    if (v === null || v['ok'] !== true || v['kind'] !== 'ocr') throw new StageFail('verifyFailed');
+    this.#emit(run, 'verifySample', 1, 1);
   }
 
   /** curl.exe で取り、SHA-256 を確かめる。合わなければ消して envFailed。 */
@@ -565,7 +655,7 @@ export class InstallJobs implements LocalAdmin {
     return w;
   }
 
-  async #wslCreate(run: Running, version: string, dir: string, manifest: Manifest): Promise<void> {
+  async #wslCreate(run: Running, version: string, dir: string, manifest: Manifest, variant: InferenceVariant): Promise<void> {
     const wsl = join(this.#system32, 'wsl.exe');
     this.#emit(run, 'wslImage', 0, 1);
     const status = await this.#collect(wsl, ['--status']);
@@ -582,8 +672,11 @@ export class InstallJobs implements LocalAdmin {
     await this.#runOk(run, wsl, ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-root.sh')), version, this.#wslPath(dir)], 'envFailed');
     this.#emit(run, 'wslSetup', 1, 2);
     await this.#wslSetupUser(run, version, manifest, 'wslSetup');
-    const gpu = await checkWslGpu({ run: (c, a, o) => this.#collectOrThrow(c, a, o), system32: this.#system32, env: this.#baseEnv() });
-    if (!gpu.ok) throw new StageFail('wslNoGpu');
+    // CPU のみの形は GPU の受け渡しを見ない(機能設計 §16.2.2)。
+    if (variant !== 'cpu') {
+      const gpu = await checkWslGpu({ run: (c, a, o) => this.#collectOrThrow(c, a, o), system32: this.#system32, env: this.#baseEnv() });
+      if (!gpu.ok) throw new StageFail('wslNoGpu');
+    }
     this.#emit(run, 'wslSetup', 2, 2);
   }
 
@@ -591,7 +684,7 @@ export class InstallJobs implements LocalAdmin {
   async #wslSetupUser(run: Running, version: string, manifest: Manifest, stage: AiInstallStage = 'env'): Promise<void> {
     if (stage === 'env') this.#emit(run, 'env', 0, 1);
     const dir = versionDir(this.#deps.root, version)!;
-    const llama = manifest.llama.wsl;
+    const llama = manifest.llama?.wsl ?? null;
     await this.#runOk(
       run,
       join(this.#system32, 'wsl.exe'),
@@ -618,6 +711,15 @@ export class InstallJobs implements LocalAdmin {
     const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
     if (v === null || typeof v['precision'] !== 'string' || !/^[a-z0-9]{1,16}$/.test(v['precision']) || !num(v['secondsPerFace']) || !num(v['peakGpuMiB']) || !num(v['peakRamMiB'])) throw new StageFail('verifyFailed');
     return { precision: v['precision'], secondsPerFace: v['secondsPerFace'], peakGpuMiB: v['peakGpuMiB'], peakRamMiB: v['peakRamMiB'] };
+  }
+
+  /** 面張りの見本(verify mesh-sample)。結果の時間と PC のメモリのピークを記録に残す。 */
+  async #verifyMeshSample(run: Running, form: InferenceForm, version: string): Promise<MeshSampleVerification> {
+    const r = await this.#sidecar(run, form, version, ['verify', 'mesh-sample'], 'verifyFailed', { offline: true });
+    const v = r.result;
+    const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+    if (v === null || !num(v['seconds']) || !num(v['peakRamMiB'])) throw new StageFail('verifyFailed');
+    return { seconds: v['seconds'], peakRamMiB: v['peakRamMiB'] };
   }
 
   async #fetch(run: Running, form: InferenceForm, version: string, m: ManifestModel): Promise<void> {

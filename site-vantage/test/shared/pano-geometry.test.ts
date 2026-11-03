@@ -1,4 +1,4 @@
-// 方向と画素の式(詳細設計 §15.6.4・§15.13。単体試験仕様 test-unit/ai-label-pano.yml の UT-1708・UT-1709)。
+// 方向と画素の式(詳細設計 §15.6.4・§15.13・§16.5.6。単体試験仕様 test-unit/ai-label-pano.yml の UT-1708・UT-1709、test-unit/plate-geometry.yml の UT-1836・UT-W1012 の fineFaceDirection の部分)。
 // 期待値は BE の core の test/mask-projection.test.ts(UT-210・UT-211・UT-214・UT-215)の値を写したもので、本体の式を通さない。浮動小数の比較は差 1e-9 以内。
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,6 +8,11 @@ import {
   equirectPosition,
   FACE,
   faceAxisComponent,
+  FINE_FACE_AXES,
+  FINE_FACE_COUNT,
+  fineFaceContains,
+  fineFaceDirection,
+  fineFacePosition,
   rotateByQuat,
   wideFaceDirection,
   wideFacePosition,
@@ -171,5 +176,125 @@ describe('UT-1709 視野 110° の面の方向と逆', () => {
   it('UT-1709 補 面の番号が範囲外なら RangeError', () => {
     expect(() => wideFaceDirection(S, 6, 0, 0)).toThrow(RangeError);
     expect(() => wideFacePosition(S, -1, [1, 0, 0])).toThrow(RangeError);
+  });
+});
+
+// ---- 細かく探す 24 面(§16.5.6) ----
+
+/** キューブの面の前・横(u)・縦(v)の軸(詳細設計 §15.6.4 の面の式 前 (1, −u, −v) などを手で書いたもの)。 */
+const CUBE_AXES: readonly (readonly [Vec3, Vec3, Vec3])[] = [
+  [
+    [1, 0, 0],
+    [0, -1, 0],
+    [0, 0, -1],
+  ],
+  [
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+  ],
+  [
+    [0, 1, 0],
+    [1, 0, 0],
+    [0, 0, -1],
+  ],
+  [
+    [0, -1, 0],
+    [-1, 0, 0],
+    [0, 0, -1],
+  ],
+  [
+    [0, 0, 1],
+    [0, -1, 0],
+    [1, 0, 0],
+  ],
+  [
+    [0, 0, -1],
+    [0, -1, 0],
+    [-1, 0, 0],
+  ],
+];
+const dot3 = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+describe('UT-1836 細かく探す 24 面は全周を覆い、方向と位置が往復する', () => {
+  it('UT-1836 a. 24 面の中心は各キューブの面の中心から 2 軸に 22.5° ずれる(σ は i・j が 0 なら −、1 なら +)', () => {
+    expect(FINE_FACE_COUNT).toBe(24);
+    for (let k = 0; k < 24; k++) {
+      const [F, U, V] = CUBE_AXES[k >> 2]!;
+      const c = fineFaceDirection(1008, k, 504, 504);
+      close(c, FINE_FACE_AXES[k]!.center);
+      const si = (k & 1) === 1 ? 1 : -1;
+      const sj = (k & 2) === 2 ? 1 : -1;
+      expect(Math.abs((Math.atan2(dot3(c, U), dot3(c, F)) * 180) / Math.PI - si * 22.5)).toBeLessThanOrEqual(1e-9);
+      expect(Math.abs((Math.atan2(dot3(c, V), dot3(c, F)) * 180) / Math.PI - sj * 22.5)).toBeLessThanOrEqual(1e-9);
+      // 右は U の写し(c に垂直)、下は V の側で右と c の両方に垂直。
+      const { right, down } = FINE_FACE_AXES[k]!;
+      expect(Math.abs(dot3(right, c))).toBeLessThanOrEqual(1e-12);
+      expect(Math.abs(dot3(down, c))).toBeLessThanOrEqual(1e-12);
+      expect(Math.abs(dot3(down, right))).toBeLessThanOrEqual(1e-12);
+      expect(dot3(right, U)).toBeGreaterThan(0);
+      expect(dot3(down, V)).toBeGreaterThan(0);
+      // 縁の中点は中心から 30°(視野 60°)。
+      expect(Math.abs(angleDeg(fineFaceDirection(1008, k, 1008, 504), c) - 30)).toBeLessThanOrEqual(1e-9);
+      expect(Math.abs(angleDeg(fineFaceDirection(1008, k, 504, 0), c) - 30)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+
+  it('UT-1836 b. 決まった種の一様な方向 10 万本の全部が 1 つ以上の面に入る', () => {
+    const rand = seeded(1836);
+    let missed = 0;
+    for (let n = 0; n < 100_000; n++) {
+      const z = 2 * rand() - 1;
+      const t = 2 * Math.PI * rand();
+      const r = Math.sqrt(1 - z * z);
+      const d: Vec3 = [r * Math.cos(t), r * Math.sin(t), z];
+      let inside = false;
+      for (let k = 0; k < 24 && !inside; k++) inside = fineFacePosition(1008, k, d) !== null;
+      if (!inside) missed++;
+    }
+    expect(missed).toBe(0);
+  });
+
+  it('UT-1836 c. 各面の 9 つの画素の方向を fineFacePosition へ戻すと 1e-6 px で戻る', () => {
+    for (let k = 0; k < 24; k++) {
+      for (const a of [0.5, 504, 1007.5]) {
+        for (const b of [0.5, 504, 1007.5]) {
+          const p = fineFacePosition(1008, k, fineFaceDirection(1008, k, a, b));
+          expect(p).not.toBeNull();
+          close(p!, [a, b], 1e-6);
+        }
+      }
+      // 縁ちょうども入る。
+      expect(fineFacePosition(1008, k, fineFaceDirection(1008, k, 0, 1008))).not.toBeNull();
+    }
+  });
+
+  it('UT-1836 d. 面の後ろ向きと視野の外の方向は null', () => {
+    for (let k = 0; k < 24; k++) {
+      const c = FINE_FACE_AXES[k]!.center;
+      expect(fineFacePosition(1008, k, [-c[0], -c[1], -c[2]])).toBeNull();
+      // 縁の外へ 0.5°(右へ 30.5°)。
+      const { right } = FINE_FACE_AXES[k]!;
+      const out = Math.tan((30.5 * Math.PI) / 180);
+      expect(fineFacePosition(1008, k, [c[0] + out * right[0], c[1] + out * right[1], c[2] + out * right[2]])).toBeNull();
+      expect(fineFacePosition(1008, k, [c[0] + 0.5 * right[0], c[1] + 0.5 * right[1], c[2] + 0.5 * right[2]])).not.toBeNull();
+    }
+  });
+});
+
+describe('UT-W1012 fineFaceDirection・fineFacePosition の分岐', () => {
+  it('UT-W1012 面の軸の成分が 0(面の横ちょうど)・負は外、番号の範囲外は RangeError', () => {
+    const { center: c, right } = FINE_FACE_AXES[5]!;
+    // 軸の成分 0(右の向きそのもの)。
+    expect(fineFaceContains(5, right[0], right[1], right[2])).toBe(false);
+    expect(fineFacePosition(1008, 5, right)).toBeNull();
+    // 軸の成分が正でも縦の成分が大きすぎれば外。
+    const { down } = FINE_FACE_AXES[5]!;
+    expect(fineFaceContains(5, c[0] + down[0], c[1] + down[1], c[2] + down[2])).toBe(false);
+    expect(fineFaceContains(5, c[0], c[1], c[2])).toBe(true);
+    for (const bad of [-1, 24, 1.5, Number.NaN]) {
+      expect(() => fineFaceDirection(1008, bad, 0, 0)).toThrow(RangeError);
+      expect(() => fineFacePosition(1008, bad, [1, 0, 0])).toThrow(RangeError);
+    }
   });
 });

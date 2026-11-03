@@ -5,7 +5,10 @@ import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './d
 import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
+import { type MeshBridge, type MeshConditions, DEFAULT_MESH_CONDITIONS, parseMeshPatch } from './mesh-api.ts';
+import { type MeshTiledBridge, type MeshTiledConditions, DEFAULT_TILED_CONDITIONS, parseTiledPatch } from './mesh-tiled-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
+import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
 
@@ -98,6 +101,12 @@ export interface AppSettings {
   readonly model3d: Model3dSettings;
   /** AI のラベル付けの条件・段・推論の口の種類(詳細設計 §15.9.3)。 */
   readonly aiLabel: AiLabelSettings;
+  /** メッシュ化の条件(詳細設計 §17.2.2)。 */
+  readonly mesh: MeshConditions;
+  /** タイル化の条件(詳細設計 §19.2.2)。 */
+  readonly meshTiled: MeshTiledConditions;
+  /** プレートの読み取りの条件と最後に選んだグループ(詳細設計 §16.9.3)。 */
+  readonly plates: PlateSettings;
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -126,6 +135,12 @@ export interface SettingsPatch {
   readonly model3d?: Model3dSettingsPatch;
   /** 6 つの部分ごとに受ける(詳細設計 §15.9.3)。 */
   readonly aiLabel?: Partial<AiLabelSettings>;
+  /** 項目ごとに受ける(詳細設計 §17.2.2)。 */
+  readonly mesh?: Partial<MeshConditions>;
+  /** 項目ごとに受ける。今の値と合わせた組み合わせ(タイルの大きさ ≤ 閾値)は main が確かめる(詳細設計 §19.2.2)。 */
+  readonly meshTiled?: Partial<MeshTiledConditions>;
+  /** 5 つの部分ごとに受ける(詳細設計 §16.9.3)。 */
+  readonly plates?: Partial<PlateSettings>;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -167,6 +182,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showPois: true,
   model3d: DEFAULT_MODEL3D_SETTINGS,
   aiLabel: DEFAULT_AI_LABEL_SETTINGS,
+  mesh: DEFAULT_MESH_CONDITIONS,
+  meshTiled: DEFAULT_TILED_CONDITIONS,
+  plates: DEFAULT_PLATE_SETTINGS,
 };
 
 /** settings:get の値。 */
@@ -311,6 +329,18 @@ export interface FloorView {
   readonly floor: number;
   /** 上端(scs_z_max)。床より大きい有限の数でなければ null。 */
   readonly top: number | null;
+  /** 階の id を文字列にしたもの(数か 200 字までの空でない文字列)。他は null。 */
+  readonly id: string | null;
+  /** 区画(サイト座標 m)。階の scs_polygon の頂点、無ければ子の要素の頂点の全部を囲む矩形。どちらも無い・幅か奥行きが 0 なら null。 */
+  readonly region: FloorRegion | null;
+}
+
+/** 階の区画の矩形(詳細設計 §12.2.1)。 */
+export interface FloorRegion {
+  readonly xMin: number;
+  readonly yMin: number;
+  readonly xMax: number;
+  readonly yMax: number;
 }
 
 /** site:model の値。 */
@@ -547,7 +577,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge, AiBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
@@ -650,7 +680,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -715,6 +745,21 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const aiLabel = parseAiLabelPatch(v['aiLabel']);
     if (aiLabel === null) return null;
     out.aiLabel = aiLabel;
+  }
+  if (v['mesh'] !== undefined) {
+    const mesh = parseMeshPatch(v['mesh']);
+    if (mesh === null) return null;
+    out.mesh = mesh;
+  }
+  if (v['meshTiled'] !== undefined) {
+    const meshTiled = parseTiledPatch(v['meshTiled']);
+    if (meshTiled === null) return null;
+    out.meshTiled = meshTiled;
+  }
+  if (v['plates'] !== undefined) {
+    const plates = parsePlateSettingsPatch(v['plates']);
+    if (plates === null) return null;
+    out.plates = plates;
   }
   return out;
 }

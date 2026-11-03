@@ -10,8 +10,9 @@
 
 | 参照する名前 | 置き場(ブランチ) | 使い方 |
 |---|---|---|
-| メッシュ化の段の関数(仮の名前 `sv_inference/mesh/stages.py` の法線・Poisson 法・密度による削除・膜の削除・切り落とし・距離の印)と面張りの子プロセスの起動(仮の名前 `sv_inference/mesh/child.py`)。メッシュ化の詳細設計 §17 | site-vantage-mesh(設計中) | 塊ごとの面張り(§20.7.7)と要求の子(§20.7.2) |
-| パノラマの格子の奥行きの作り方(機能設計 §14.9.3 の作り方を §16.4.3 の格子に当てたもの。メッシュ化の `mesh-depth.ts`・`mesh/grid.py`、詳細設計 §17.5.3・§17.7.5) | site-vantage-mesh(設計中) | Python の対を持つ(§20.7.6) |
+| メッシュ化の段の関数の入口 `sv_inference/mesh/stages.py`(`estimate_normals`・`orient_normals`・`poisson`・`trim_density`・`remove_membranes`・`clip_to_box`・`colorize`・`distance_marks`。詳細設計 §17.7.1) | `site-vantage` | 塊ごとの面張り(§20.7.7) |
+| 入力を分けて送るジョブ `input_job.py` と子の起動 `mesh/child.py`(§17.7.2・§17.7.3)、main の `sendMeshInput`・`receiveMeshResult`(§17.4.3) | `site-vantage` | 点を送ってオブジェクト化を要求の子で行い、結果を塊で受ける(§20.3.4・§20.7.2) |
+| 点群の奥行きの格子 `DepthGridBuilder`・`DEPTH_NEAR_M`(`renderer/mesh/mesh-depth.ts`。§17.5.3)と画素の式(`shared/mesh-grid.ts`・`mesh/grid.py`。§17.7.5) | `site-vantage` | Python の対を持つ(§20.7.6) |
 | ローダ `model-loader.ts`(詳細設計 §14.5.1)、拾う口 `pick.ts`(§14.6.3)、描く順(§14.6.2)、光源の組(§14.6.1)、準備・回収 `local-staging.ts` の `recover`(§14.3.5) | `site-vantage` | メッシュの読み込みと重ね(§20.5.3)、記録に属するファイル(§20.4.4) |
 
 ### 20.1. ファイル構成
@@ -60,7 +61,9 @@
 | `main/bim/bim-export.ts` | | 確定した読めるオブジェクトを出す。`storeyOf` は外接箱の下端で当てる(§20.4.5) |
 | `shared/bim-api.ts` | 口の引数・DTO・理由のコード・`parseBimRecord`・`applyChange`・実行の記録 | §20.2・§20.3。`members` の要素を部材とオブジェクトの判別の共用体にし、`kind` が `object` のものは `applyObjectChange` へ回す |
 | `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-staging.ts`・`memory-storage.ts`・`storage-registry.ts`・`faulty-storage.ts`、`shared/model3d-api.ts` | `SITE_DOCS`・`Area`・`FileRef`・`FileRole`・`putSiteDoc`・`recover` | 記録に属するファイル(§18.2.3) |
-| `main/ai/provider/*`・`main/ai/inference-process.ts`・`inference-client.ts`・`main/ai/ai-service.ts` | `REQUEST_KINDS`・`JobRequest`・`JobResult`・`JobEvent`・`InferenceOp`・`AiStatus.bim` | §20.3.3・§20.3.4(要求 `bimObjects`) |
+| `main/ai/provider/*`・`main/ai/inference-process.ts`・`inference-client.ts`・`main/ai/ai-service.ts` | `REQUEST_KINDS`・`InputKind`・`InputOpenRequest`・`JobResult`・`JobEvent`・`MeshInputKind`・`AiStatus.bim` | §20.3.3・§20.3.4(入力のジョブの種類 `bimObjects`) |
+| `main/bim/bim-input.ts` | | 形 2 の点のファイルと、対象の GLB を足した塊の表(§20.3.4) |
+| 推論の部品の `server.py`・`protocol.py`・`input_job.py`・`mesh/child.py`・`__main__.py` | `JOB_ROUTES`・`BODY_LIMITS`・`parse_result_path`・`PARSERS`・`MODES`・`Mode` | 入力の口の接頭辞 `bim-objects`(`bimObjects`)と子の `--mode bim-objects`(§20.3.4・§20.7.2) |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `bim.objects`(§20.2.4) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | `bimRun()`・`bimLayer()` | 実行の種類、面張りの済んだ塊と総数、描いているオブジェクトの数と三角形の数 |
 | `renderer/bim/bim-run.ts` | `BimRun` | 実行の種類で準備の引数と最後の口(`bim:fit` か `bim:objectify`)を分け、形 2 で読む(§20.5.2) |
@@ -113,7 +116,7 @@
 オブジェクトごとに 2 つのファイルを部材の記録のファイルの置き場(§18.2.3)に置く。推論の部品が作り、main が名前を付けて準備へ書く。
 
 - 名前: `<オブジェクトの ID>-<中身の SHA-256 の先頭 16 桁>.glb` と、同じ形で拡張子が `.svm` の印のファイル。中身が同じなら同じ名前で、名前が同じなら中身が同じ(上書きが起きない)。規則は `bimRecordFiles` と保存先の名前の規則(§14.3.4 の 2)の両方を通る形に限る。
-- `bimRecordFiles(bytes)`: 記録を `parseBimRecord` で読み、すべてのオブジェクトの `mesh.file`・`marks.file` を返す。読めない記録には null。
+- `bimRecordFiles(bytes)`: 記録を `parseBimRecord` で読み、すべてのオブジェクトの `mesh` と `marks` の `file` を返す。読めない記録には null。
 
 GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
@@ -151,7 +154,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 | チャネル | 広げる引数の検証 | 広げる成功の値 |
 |---|---|---|
 | `bim:prepare` | `kind` で分ける。`fit` は §18.3.1。`objects` は `range`・`estimate`(ラベルを受けない)。`join` は `ids`(2〜20、UUID、重ならない、チェックした順)・`box`・`estimate`。`split` は `id`・`plane`(`{point, normal}`。有限、法線の長さ 1e-6 以上)・`box`・`estimate`。`box` は §10.2.1 の形 | `objects`・`join`・`split` は `labels`(`{no, labelId, name}` の列。`no` は 1〜255)を足す |
-| `bim:points` | `bytes` の長さが `count` × 13 か `count` × 16。どちらかは main が実行の種類で決め、合わなければ `badRange`(§18.4.1) | |
+| `bim:points` | `bytes` の長さが `count` × 13 か `count` × 16。どちらかは main が実行の種類で決め、合わなければ `badRange`(§18.4.1)。形 2 は作業の置き場の `points.f32`・`colors.u8`・`labels.u8` へ分けて足す | |
 | `bim:objectify` | `runId`、`requestId`(UUID) | `{stats}` |
 | `bim:commit` | | `objects` は `{version, added, replaced, skipped}`、`join`・`split` は `{version, changed}`(変えた・足した ID) |
 | `bim:load` | `known`(renderer が持つファイル名の列、20,000 件まで) | `ok` に `files`(ファイル名 → バイト列。`known` に無く、照合を通ったものだけ)と `unreadable`(オブジェクトの ID → `fileMissing`・`fileMismatch`・`meshInvalid`)を足す |
@@ -179,28 +182,28 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
 | 足すもの | 中身 |
 |---|---|
-| `REQUEST_KINDS` | `bimObjects`。`laneOf` は `cpu` |
-| `sendBimPoints` | 引数に形の番号(1 か 2)を足す |
-| `payload` の `bimObjects` | `{bundleId, origin, mode, range?, targets?, plane?, members, labels, conditions, panoramas}`。`mode` は `run`・`join`・`split`。`range` は `run` だけ(§18.3.3 の形)。`targets` は `join`・`split` の `{id, box, glb}`(`glb` は Base64)、`plane` は `split` だけ。`members` は固めた部材の `{id, kind, params, defaultThickness}`、`labels` は `{no, name}`、`panoramas` は `{position}`。座標はすべて `origin` からの相対 |
-| 結果の `bimObjects` | `{status: 'ok' \| 'tooFewPoints' \| 'splitTooSmall', objects, stats, libs}`。`objects` の要素は §20.2.1 の `box`(中心は相対)・`touching`・`points`・`meshing`・`evidence`、名前の候補 `{no, ratio}` か null、`role`(分けるだけ。`keep`・`new`)、GLB と印のファイルのバイト列。`id`・`seq`・`state`・ファイル名を持たない |
+| `REQUEST_KINDS` | `bimObjects`。`laneOf` は `cpu`。`InputKind` に入れ、`openInput` → `sendInputPart` → `closeInput` で送り、結果を `resultPart` で受ける(§18.3.3 の `bimFit` と同じ) |
+| 見出しの `bimObjects` | `{version, origin, mode, range?, targets?, plane?, members, labels, conditions, panoramas, threads, points: {count, format: 2}, blobs}`。`mode` は `run`・`join`・`split`。`range` は `run` だけ(§18.3.3 の形)。`targets` は `join`・`split` の `{id, box, blob}`(`blob` は対象の GLB の塊の名前 `glb-<n>`)、`plane` は `split` だけ。`members` は固めた部材の `{id, kind, params, defaultThickness}`、`labels` は `{no, name}`、`panoramas` は `{position}`。座標はすべて `origin` からの相対。`threads` は 1(§20.7.2 の決まった結果のため) |
+| 結果の `bimObjects` | 枠の形の見出し `{status: 'ok' \| 'tooFewPoints' \| 'splitTooSmall', objects, stats, libs}` と塊。`objects` の要素は §20.2.1 の `box`(中心は相対)・`touching`・`points`・`meshing`・`evidence`、名前の候補 `{no, ratio}` か null、`role`(分けるだけ。`keep`・`new`)、GLB と印のファイルの塊の番号。塊はファイルのバイト列。`id`・`seq`・`state`・ファイル名を持たない |
 | `payload` の `ifcExport`・`glbExport` | `objects` を足す。`{id, name, state, confidence, points, touching, labelName, external, box, storeyKey, glb}`(`glb` は Base64。`glbExport` は `id`・`name`・`box`・`glb`) |
-| `JobEvent` | `stage` に `remove`・`cluster`・`mesh` を、`mesh` に `done`・`total` を足す |
+| `JobEvent` | `stage` の値に `remove`・`cluster`・`mesh` を足す。`mesh` の段は `detail` を塊の総数、`ratio` を済んだ塊の数 ÷ 総数とし、main は済んだ数を round(`ratio` × `detail`) で戻す |
 
-- `checkRequest`: `bimObjects` の束が閉じていない・形が 2 でない、`run` に `range` が無い、`join` の `targets` が 2〜20 件でない、`split` の `targets` が 1 件でない・`plane` が無い、`members` が 10,000 件を超える、`labels` が 255 件を超える、を拒む。書き出しの要求の本文が 64 MiB を超えるときは投入せずに `tooLarge`。
+- `checkInputOpen`: `bimObjects` が能力に無ければ `requestKind`。`points.format` が 2 でない、`run` に `range` が無い、`join` の `targets` が 2〜20 件でない、`split` の `targets` が 1 件でない・`plane` が無い、`members` が 10,000 件を超える、`labels` が 255 件を超える、点の数が 3,000 万を超えるは `bimInput`。書き出しの要求の本文が 64 MiB を超えるときは投入せずに `tooLarge`。
 - 塊が 1 つもできないときは `ok` で `objects` を空にして返し、main が `noClusters` にする。
-- 段とモデルを使わないこと・`tier` を持たないこと・通り道ごとの待ち行列(§18.3.3・§18.3.4)は `bimObjects` にも当てる。
+- 段とモデルを使わないこと・`tier` を持たないこと・起動の待ち方・通り道は §18.3.3・§18.3.4 を `bimObjects` にも当てる。
+- `mesh` の段の済んだ数と総数を `job-progress` の形(§17.3.4)の `detail` と `ratio` で運ぶのは、メッシュ化と共有する答えの形にキーを足さないためである(`detail` の意味は種類ごとに決まる)。
 
-#### 20.3.4. HTTP の口と点の束の形 2
+#### 20.3.4. HTTP の口と点の形 2
 
 | 要求 | 本文 | 応答 | 時間の上限(main) |
 |---|---|---|---|
-| `POST /v1/bim-points` | 見出しに `format`(1 か 2)を足す | §18.3.4 | 60 秒 |
-| `POST /v1/bim-objects` | JSON(`bimObjects` の `payload` と `requestId`) | 枠の形(§15.2.1)。見出しは結果からバイト列を除き、オブジェクトごとに GLB と印の塊の番号を持つ。塊はファイルのバイト列 | `run` 45 分、`join`・`split` 5 分 |
-| `POST /v1/job-progress` | | `done`・`total` を足す | 5 秒 |
+| `POST /v1/bim-objects-open`・`-part`・`-close` | §18.3.4 の `bim-*` と同じ(`kind` は `bimObjects`) | §18.3.4 | 5 秒・60 秒・30 秒 |
+| `GET /v1/bim-objects-result/<requestId>/<seq>` | なし | 結果の塊 | 60 秒 |
+| `POST /v1/job-progress` | | §18.3.4 の形。`mesh` の段で `detail` を持つ | 5 秒 |
 
-- 形 2 の塊: `count` × 12 バイトの float32 の x・y・z、続けて `count` × 3 バイトの R・G・B、続けて `count` バイトのラベルの番号(0 = なし)。形 1 と同じく列ごとに並べる。
-- 束の形は最初の塊の `format` で決まり、違う形の塊は 400。
-- 応答の上限は 64 MiB。面 3,000・頂点 9,000 の上限でオブジェクト 1 つのファイルは 0.2 MiB ほどに収まり、200 個でも上限の内にある。
+- 形 2 の入力の並び: 塊の表 `blobs` の順に `positions`(float32 × 3 × 点の数)、`colors`(u8 × 3 × 点の数)、`labels`(u8 × 点の数、ラベルの番号。0 = なし)、`join`・`split` は対象ごとの `glb-<n>`(対象の GLB)。u8 の塊と GLB は 4 の倍数へ 0 で詰める。推論の部品は開くときに、塊が隙間なく並び長さが見出しから決まる値と合うこと(GLB は長さが正であること)を確かめ、合わなければ 400。
+- 時間の上限 `run` 45 分、`join`・`split` 5 分は main が閉じてから数え、超えれば取り消しを送って `timeout` にする。
+- 結果の大きさ: 面 3,000・頂点 9,000 の上限でオブジェクト 1 つのファイルは 0.2 MiB ほどに収まり、200 個でも 64 MiB の内にある。main は結果の `totalBytes` が 64 MiB を超える答えを塊を受けずに `inferenceResponse` にする。
 
 ### 20.4. main
 
@@ -210,7 +213,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
 - `bim:prepare`(`objects`)の順: 能力(`bimObjects`)→ 錠 → 範囲と原点(`bim-range.ts`)→ 見積もり → ディスク(見積もり × 16 × 3 + 2 GiB。10 GiB を超えれば拒む)→ 記録が `newerFormat` でない → 使う部材を固める(機能設計 §19.4.2。部材の箱が範囲を各辺 0.1 m 広げた箱と交わる候補・承認・人が直した部材。0 件なら `noMembers`)→ ラベルの番号の表(開いているサイトの保存済みのラベルのうち、記録の `datasets` の版が `cloud-version.ts` の今の版とすべて一致するものを一覧の順に 255 件まで)→ 条件(設定の `bim.objects` と `BIM_OBJECTS_CONSTANTS`)→ `runId`・`bundleId`。
 - `join`・`split`: 記録から対象を引き、無い・却下は `objectMissing`、ファイルが読めないものは `objectUnreadable`、合わせた外接箱の最も長い辺が 20 m を超えれば `joinTooLarge`。`objectReadBox(対象)` と受けた `box` が合わなければ `rangeMismatch`。部材はこの箱で固める。対象の `changedAt` を控え、GLB を記録のファイルから読んで持つ。
-- `bim:objectify`: パノラマは §18.4.1 と同じ規則で固め、`bimObjects` を投入する。時間の上限は `run` 45 分、`join`・`split` 5 分。結果は §20.4.2 で確かめて持ち、`fitted` にする。
+- `bim:objectify`: パノラマは §18.4.1 と同じ規則で固め、`bim-input.ts` で形 2 の点のファイルと対象の GLB から塊の表を組み、`sendMeshInput`(種類 `bimObjects`)で送る。時間の上限は `run` 45 分、`join`・`split` 5 分(§20.3.4)。結果は `receiveMeshResult` で受けて §20.4.2 で確かめて持ち、作業の置き場を消して `fitted` にする。
 
 #### 20.4.2. 結果の確かめと ID(`bim-objects.ts`)
 

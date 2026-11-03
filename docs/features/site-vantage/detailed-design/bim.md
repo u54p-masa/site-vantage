@@ -4,18 +4,18 @@
 
 上位は機能設計 §17([`functional-design/bim.md`](../functional-design/bim.md)・[`bim-run.md`](../functional-design/bim-run.md))で、方式の選択と理由・値・画面・状態・失敗の振る舞いはそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/bim-*.yml`(UT-2200〜2399・UT-W1200〜W1299)の `design_ref` が本章の § を指す。
 
-本パーツは構成・データ・口・main・renderer(§18.1〜§18.5)を、[bim-infer.md](bim-infer.md) は処理の流れ・推論の部品の Python の側・合成の部屋と数え方・定数・構造の理由・単体試験の分け方・対応関係・既知の制約(§18.6〜§18.13)を持つ。
+§18.6〜§18.13 は [bim-infer.md](bim-infer.md) に置く。
 
-他の機能の部品を名前で参照する。置き場が `site-vantage` のものは実装済みのコードの名前で、他はその機能の設計の名前で書く。後者は、その機能が先に入っていなければ本章の実装で §18.1.5 の形に足す。
+他の機能の部品を名前で参照する。置き場が `site-vantage` のものは実装済みのコードの名前である。
 
 | 参照する名前 | 置き場 | 使い方 |
 |---|---|---|
-| 推論の口(詳細設計 §15.17)、`InferenceProcess`・`inference-client.ts`・枠の形(§15.2・§15.3)、推論の部品 `sv_inference`(§15.1.3) | `site-vantage` | 要求の種類 3 つと点の束の送り、進みの照会を足す(§18.1.5・§18.3.3・§18.3.4) |
+| 推論の口(§15.17)、`InferenceProcess`・`inference-client.ts`・枠の形(§15.2・§15.3)、`sv_inference`(§15.1.3) | `site-vantage` | 要求の種類 3 つを足す(§18.3.3・§18.3.4) |
 | `LabelRepository`・`decodeLabelPoints`・`CloudVersions`(§15.8)、`listPanoramas`(§15.6.1)、`ai:panoramas`・`AiStatus`(§15.9)、`node-decode.ts` の `indices`、`CloudView.setPaint`(§15.10.3) | `site-vantage` | ラベルの付与(§18.5.3)、証拠のパノラマ(§18.4.1)、残差の色(§18.5.5) |
-| 全解像度の読み取り `renderer/volume/full-res-reader.ts` の `FullResReader`(§15.16.1) | `site-vantage` | 範囲の箱との交わりで読む(§18.5.2) |
+| 全解像度の読み取り `FullResReader`(`renderer/volume/full-res-reader.ts`。§15.16.1) | `site-vantage` | 範囲の箱との交わりで読む(§18.5.2) |
 | 保存先の口 `StorageProvider`・`LocalStorageProvider`・`memory-storage.ts`(詳細設計 §14.2・§14.3)、ギズモ `view/model3d/gizmo.ts`・入力の調停 `input-arbiter.ts`(§14.7)、`pickNearest`・`meshPickable`・`fitSphereView`(§14.6)、`UnsavedGuardService`(§14.8.3) | `site-vantage` | 部材の記録(§18.2.3)、移動と回転・拾う(§18.5.6)、未保存の確認 |
-| 実行の錠 `main/ai/run-lock.ts`・`AiStatus.running`、通り道 `lanes`・`laneOf`・`sv_inference/lanes.py`(プレートの読み取りの詳細設計 §16.1.4・§16.4.1・§16.4.2) | site-vantage-plate(設計のみ) | 錠の持ち主 `bim`、通り道 `cpu`(§18.1.5) |
-| CPU のみの形(機能設計 §16.2)、入力を分けて送るジョブ(§16.3.2)、進みの照会の広げた形(メッシュ化の詳細設計 §17.3.4) | site-vantage-mesh(設計中) | 能力の判定(§18.7.11)。点の送りの寄せ先(§18.13) |
+| 実行の錠 `RunLock`・`RunLease`・`busyOwner`・`RUN_OWNERS`(§16.1.4・§17.1.6)、通り道 `laneOf`・`lanes.py`(§16.4) | `site-vantage` | 持ち主 `bim`(§18.4.1・§18.4.4)、通り道 `cpu`(§18.3.3) |
+| 入力を分けて送るジョブ(`input_job.py`・`mesh/child.py`・`progress.py`、main の `sendMeshInput`・`receiveMeshResult`・`MeshWork`)、調べの `ramMiB`・`workFreeBytes`、`ensureStarted`・`hold`(メッシュ化の詳細設計 §17) | `site-vantage` | 点の送り・子での当てはめ・結果の受け(§18.3.3・§18.3.4・§18.4.1)、可否(§18.3.2) |
 | パノラマの表示 | 別の機能 | 証拠のパノラマを開いて向ける口(§18.5.7) |
 
 ### 18.1. ファイル構成
@@ -24,7 +24,8 @@
 
 | ファイル | 責務(持たないもの) |
 |---|---|
-| `bim-service.ts` | `BimService`。`bim:*` の窓口。実行の状態と世代・実行の ID・原点・点の束の ID・ジョブの ID・保存に失敗した結果を持つ。錠を取って返し、推論の口へ投入し、取り消す(§18.4.1)。点の解釈・幾何・ファイルの書き込みを持たない |
+| `bim-service.ts` | `BimService`。`bim:*` の窓口。実行の状態と世代・実行の ID・原点・`RunLease`・ジョブの ID・保存に失敗した結果を持つ。錠を取って返し、推論の口へ投入し、取り消す(§18.4.1)。点の解釈・幾何・ファイルの書き込みを持たない |
+| `bim-input.ts` | `<userData>/bim-work/<runId>/` の点のファイルへの追記、見出しと塊の表の組み立て、結果の枠の読み(§18.4.1)。送りと受けは `mesh-input.ts`・`mesh-output.ts` に任せる |
 | `bim-judge.ts` | `AiStatus` と能力から、部材の当てはめの可否と理由のコードを求める純関数(§18.3.2) |
 | `bim-range.ts` | 範囲の検証と原点の決定。クロップは保存の行と、階は site model の階の列と突き合わせる純関数(§18.4.1) |
 | `bim-merge.ts` | 実行の結果を記録へ当てる純関数 `mergeRun`(機能設計 §17.10.3 の 4 段)。採番と実行の記録の追加を含む(§18.4.2) |
@@ -59,7 +60,7 @@
 
 #### 18.1.4. 推論の部品 `site-vantage/inference/`
 
-`src/sv_inference/bim/` に分割・当てはめ・書き出しのモジュールを、`tests/` に合成の部屋と数え方と `test_bim_<モジュール>.py` を、`tests/vectors/` に TS と Python が共有する試験ベクトル(`bim-params.json`・`bim-match.json`・`bim-shapes.json`)を置く。`tests/out/` は試験が書く一時の出力(web-ifc の試験が読む IFC)で、コミットしない。モジュールの責務は §18.7.1、試験の分け方は §18.11。
+`src/sv_inference/bim/` に分割・当てはめ・書き出しのモジュールを、`tests/` に合成の部屋と数え方と `test_bim_<モジュール>.py` を、`tests/vectors/` に TS と Python が共有する試験ベクトル(`bim-params.json`・`bim-match.json`・`bim-shapes.json`)を置く。`tests/out/` は試験が書く一時の出力(web-ifc の試験が読む IFC と期待の数。§18.11)で、コミットしない。モジュールの責務は §18.7.1、試験の分け方は §18.11。
 
 #### 18.1.5. 既存のファイルの変更
 
@@ -67,15 +68,13 @@
 
 | ファイル | 関数・型 | 変更 |
 |---|---|---|
-| `main/main.ts` | `start` | `BimService` を作り、`createProvider` の推論の口・錠・保存先の口・`LabelRepository`・`CloudVersions`・`listPanoramas` を渡し、`registerBimIpc` を呼ぶ |
+| `main/main.ts` | `start` | `BimService` に推論の口・錠・保存先の口・`LabelRepository`・`CloudVersions`・`listPanoramas`・作業の置き場を渡し、`registerBimIpc` を呼ぶ。起動のときに `bim-work/` を片付ける |
 | `main/ipc.ts` | `BackendDeps`・`Backend` | `BackendDeps` に `bim`(`AiBackendHooks` と同じ 5 つの口)を足し、`siteOpen` の成功・`site:close`・ログイン状態の喪失・インスタンスの選択の変更を `BimService` へ伝える。`instanceRemoved` では記録を消さない |
-| `main/ai/run-lock.ts` | `RunLock` | 無ければ新規(形はプレートの読み取りの §16.1.4)。持ち主に `bim` を足し、実行と書き出しの両方で取る。AI のラベル付けの側(`AiService.prepare` で取る)の取り方と返し方はその設計に従う |
-| `main/ai/ai-service.ts`・`shared/ai-api.ts` | `AiStatus` | `running`(錠の持ち主か null)と `bim`(可否と理由のコード)を足す |
-| `main/ai/provider/inference-provider.ts` | `REQUEST_KINDS`・`JobRequest`・`JobResult`・`ProviderLimits`・`JobEvent`・`InferenceProvider`・`checkRequest` | §18.3.3。`laneOf` は無ければ足す |
-| `main/ai/provider/local-provider.ts` | `LocalProcess`・`capabilities`・`runJob`・`queue` | 3 つの種類の送り、`requestKinds` と `workFreeBytes`、進みの照会。待ち行列を通り道ごとに分ける(§18.3.4) |
-| `main/ai/inference-process.ts`・`inference-client.ts` | `InferenceProcess`・`InferenceOp`・`OP_TIMEOUT_MS`・`inferenceClient` | §18.3.4 の 6 つの要求(`bimPoints`・`bimFit`・`bimDrop`・`jobProgress`・`ifcExport`・`glbExport`)と時間の上限・応答の上限 |
-| `main/ai/install-job.ts` | `verifySample` の段 | 段ごとの見本の後に `verify bim` を流す(GPU の無い形でも流す。§18.7.11) |
-| `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-watch.ts`・`local-staging.ts`・`memory-storage.ts`・`storage-registry.ts`(`UnavailableStorage`)・`faulty-storage.ts`、`shared/model3d-api.ts` | `StorageProvider`・`Area`・`FileRef`・`FileRole`・`StorageChange` | サイトの文書の 3 つの操作・記録に属するファイル・変更の知らせ(§18.2.3) |
+| `main/ai/ai-service.ts`・`shared/ai-api.ts` | `AiStatus` | `bim`(可否と理由のコード)を足す |
+| `main/ai/provider/*`・`inference-process.ts`・`inference-client.ts` | `REQUEST_KINDS`・`InputKind`・`InputOpenRequest`・`JobResult`・`CheckReason`・`laneOf`・`checkRequest`・`checkInputOpen`・`LocalProvider`・`InferenceOp`・`OP_TIMEOUT_MS`・`MeshInputKind` | §18.3.3・§18.3.4 |
+| `main/mesh/mesh-input.ts`・`mesh-work.ts` | `sendMeshInput`・`MeshWork` | 開く種類と置き場のフォルダの名前を引数で受ける(既定 `meshBuild`・`mesh-work`)。他の規則は変えない |
+| `main/ai/install-job.ts` | `verifySample` の段 | 見本の確かめの最後に `verify bim` を 1 回流す(§18.7.11) |
+| `main/model3d/` の `storage-provider.ts`・`local-*.ts`・`memory-storage.ts`・`storage-registry.ts`・`faulty-storage.ts`、`shared/model3d-api.ts` | `StorageProvider`・`Area`・`FileRef`・`FileRole`・`StorageChange` | サイトの文書の 3 つの操作・記録に属するファイル・変更の知らせ(§18.2.3) |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`DEFAULT_SETTINGS`・`parseSettingsPatch` | `bim`(§18.2.4) |
 | `shared/result.ts` | `ERROR_KINDS` | 種別 `bim`(理由のコードを添える。§18.3.2) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | `createTestHooks` | `bimRun()`(実行の状態・段・送った点の数・塊の数・統計)と `bimLayer()`(描いている部材の数・グループの数) |
@@ -85,17 +84,15 @@
 | `renderer/app/model3d/right-tabs.ts`・`settings-panel.ts`・`ai-label-section.ts`・`i18n/{ja,en}.json` | | 右パネルの節・設定の「部材の当てはめ」の項・AI のラベル付けの状態の行(機能設計 §14.5.6)・文言 |
 | `renderer/app.config.ts` | | `bim.worker.ts` の worker の作り方(`label.worker.ts` と同じ形)と `bim.service.ts` の配線 |
 | `vitest.config.ts` | | 数えない対象(§18.11) |
-| `test/main/ai/fake-provider.ts` | | 3 つの種類と点の束の送り |
+| `test/main/ai/fake-provider.ts` | | 3 つの種類 |
 
-推論の部品の側(`inference/`):
+推論の部品の側(`inference/src/sv_inference/` と `inference/`):
 
 | ファイル | 関数・型 | 変更 |
 |---|---|---|
-| `src/sv_inference/server.py` | `App.dispatch`・`App._gpu_slot`・`App._current` | §18.3.4 の 6 つの口を道の表に足す。占有を `lanes.py`(無ければ新規。`gpu` と `cpu`)へ移し、3 つの種類は `cpu` を取る。取り消しの印を要求 ID ごとの表にし、`/v1/cancel` が通り道を問わず引く |
-| `src/sv_inference/progress.py` | 新規 | 要求 ID ごとの段と進み具合、取り消しの印。`segment.py` の `CancelToken`・`Cancelled` をここへ移し、切り出しも同じものを使う(§18.7.1) |
-| `src/sv_inference/protocol.py`・`frames.py` | | 6 つの口の本文の検証と、点の塊・書き出しの応答の枠 |
-| `src/sv_inference/probe.py`・`verify.py` | | Open3D・IfcOpenShell・trimesh の版、`verify bim`(§18.7.11) |
-| `pyproject.toml`・`requirements-*.lock` | `dependencies` | IfcOpenShell・trimesh を足す(torch に依らない依存の側。Open3D・SciPy はメッシュ化が足す) |
+| `server.py`・`protocol.py`・`input_job.py`・`mesh/child.py`・`__main__.py` | `JOB_ROUTES`・`BODY_LIMITS`・`parse_result_path`・`PARSERS`・`MODES`・`Mode` | 入力の口の接頭辞 `bim`(`bimFit`、子の `--mode bim-fit`)と `/v1/ifc-export`・`/v1/glb-export`(§18.3.4・§18.7.2) |
+| `probe.py`・`verify.py` | | 調べの `ifcopenshell`・`trimesh` の版と `verify bim`(§18.7.11) |
+| `pyproject.toml`・`requirements-*.lock`(両方の形) | `dependencies` | IfcOpenShell・trimesh(torch に依らない側) |
 
 ### 18.2. データ
 
@@ -201,7 +198,7 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 
 #### 18.3.1. IPC
 
-口の一覧と役割の正は機能設計 §17.8。送り手の検査と `Result` は §3.2・§3.3 のとおり。取り回し番号が開いているサイトでなければ `aborted`。
+口の一覧と役割の正は機能設計 §17.8。送り手の検査と `Result` は §3.2・§3.3 のとおりで、送り手の検査で拒んだ要求は `Result`(理由のコード)を返さず `invoke` を拒否で終える(`createRegistrar`)。取り回し番号が開いているサイトでなければ `aborted`。
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
@@ -231,46 +228,49 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 | 可否(`bim-judge.ts`) | `notInstalled`・`cpuFormUnusable`(PC のメモリが足りない)・`bimUnsupported`(導入した版が要求の種類を持たない)・`probing` |
 | 準備の拒否 | `busy`(錠。使っている機能の名前を添える)・`rangeMismatch`(クロップの行・階と合わない)・`tooManyPoints`・`tooFewPoints`・`disk`(要る空きを添える)・`labelVersion`(版の合わないラベルの ID を添える)・`recordReadOnly` |
 | 点の受け取りの拒否 | `badRange`(`bim:points` の `runId`・`seq`・長さが合わない) |
-| 実行の失敗 | `tooFewPoints`・`cloudUnreadable`(§2.10 の種別を添える)・`inferenceDown`・`inferenceResponse`・`memory`・`disk`・`timeout` |
+| 実行の失敗 | `tooFewPoints`・`cloudUnreadable`(§2.10 の種別を添える)・`inputIncomplete`(作業の置き場の点のファイルを読めない)・`inferenceDown`・`inferenceResponse`・`memory`・`disk`・`timeout` |
 | 保存の失敗 | 保存先の種別(§13.3.3)・`tooLarge`(16 MiB か 10,000 件) |
 | 書き出しの失敗 | `nothingToExport`・`schemaInvalid`(通らなかった部材の ID を添える)・`writeFailed`(権限・空き・名前)・`tooLarge`(応答の上限) |
 
-- `bim-judge.ts`: 推論の部品の判定が `notInstalled` なら `notInstalled`、CPU のみの形の判定がメモリで使えないなら `cpuFormUnusable`、能力の `requestKinds` に `bimFit`・`ifcExport`・`glbExport` の 3 つがそろわなければ `bimUnsupported`、調べの途中なら `probing`。GPU の有無を見ない。
+- `bim-judge.ts`: 導入していなければ `notInstalled`、調べの途中なら `probing`、調べの `ramMiB`(PC のメモリの総量)が `CHECK_MIN_MEMORY_BYTES`(機能設計 §16.2 の 16 GB)に満たなければ `cpuFormUnusable`、能力の `requestKinds` に `bimFit`・`ifcExport`・`glbExport` の 3 つがそろわなければ `bimUnsupported`。GPU の有無・`variant`・AI のラベル付けの判定(`cpuOnly`)を見ない。
+- `ResultError` の `busy` には `owner`、`cloudUnreadable` には `cause` を添える(§17.1.6)。
 
 #### 18.3.3. 推論の口に足すもの
 
+メッシュ化が足した口(§17.3.3)の上に、次を足す。
+
 | 足すもの | 中身 |
 |---|---|
-| `REQUEST_KINDS` | `bimFit`・`ifcExport`・`glbExport`。`laneOf` は 3 つとも `cpu`。3 つの `JobRequest` は `tier` を持たない |
-| 点の束 | `sendBimPoints(bundleId, seq, count, bytes)`・`dropBimPoints(bundleId)` を `InferenceProvider` に足す。`bundleId` は main の UUID |
-| `payload` の `bimFit` | `{bundleId, origin, range: {center, size, yaw}, labelKinds, conditions, panoramas: {imageId, position}[]}`。`range.center` と `position` は `origin` からの相対、`labelKinds` は種類の番号 1〜7 の意味の固定表(機能設計 §17.4.3) |
-| 結果の `bimFit` | `{status: 'ok' \| 'tooFewPoints', members, stats, libs}`。`members` は §18.2.1 の `kind`・`params`(`origin` からの相対)・`defaultThickness`・`evidence` で、`id`・`seq`・`state` を持たない |
+| `REQUEST_KINDS` | `bimFit`・`ifcExport`・`glbExport`。`laneOf` は 3 つとも `cpu`。3 つの要求は `tier` を持たない |
+| 入力の操作 | `bimFit` は `InputKind` に入れ、`openInput` → `sendInputPart` → `closeInput` で送る(約束は §17.3.3 のまま)。`ifcExport`・`glbExport` は `submit` |
+| 見出しの `bimFit` | `{version, origin, range: {center, size, yaw}, labelKinds, conditions, panoramas: {imageId, position}[], threads, points: {count, format: 1}, blobs: {name, offset, length}[]}`。`range.center` と `position` は `origin` からの相対、`labelKinds` は種類の番号 1〜7 の意味の固定表(機能設計 §17.4.3)、`threads` は子のスレッドの数(論理コアの数)。未知のキーは拒む |
+| 結果の `bimFit` | `result(jobId)` の `{parts, totalBytes, sha256}` と `resultPart` で受ける枠の形(§15.2.1)。見出し `{status: 'ok' \| 'tooFewPoints', members, stats, libs}`、塊なし。`members` は §18.2.1 の `kind`・`params`(`origin` からの相対)・`defaultThickness`・`evidence` で、`id`・`seq`・`state` を持たない |
 | `payload` の `ifcExport` | `{members, storeys, siteName, guids, names}`。`members` はサイト座標と ID と状態と確度と外部のキー、`storeys` は `{key, building, name, elevation}`、`guids` は §18.2.5 の UUID(要素の鍵 → UUID)、`names` は部材の ID → 表示名、部材ごとに `storeyKey` |
 | 結果の `ifcExport` | `{status: 'ok' \| 'schemaInvalid', bytes, invalid: memberId[], counts}` |
 | `payload` の `glbExport`・結果 | `{members, colors}` → `{bytes, count}` |
-| `JobEvent` | `stage`(`segment`・`fit`・`evidence`・`export`)と `ratio`(0〜1)を任意で足す |
-| `Capabilities.limits`(`ProviderLimits`) | `workFreeBytes`(推論の部品の作業の置き場の空き。分からなければ null) |
+| `JobEvent` | §17.3.3 の `stage`・`ratio` を使い、`stage` の値に `segment`・`fit`・`evidence`・`export` を足す |
+| `CheckReason` | `bimInput` |
 
-- `checkRequest` に、`bimFit` の点の束が閉じていない・`panoramas` が 10,000 件を超える、`ifcExport`・`glbExport` の部材が 10,000 件を超える、を足す。
-- 失敗の種別の写しは §15.17.3 の表に従う。`resource` の `reason` は `memory`・`disk` のどちらか。
-- 3 つの種類は段とモデルを使わない。`LocalProvider` は推論の部品の起動だけを待ち(段の載せ替えをしない)、推論の部品はモデルの読み込み中(健康確認の `loading`)でも受ける(`App._not_ready` を当てない)。
+- `checkInputOpen` は `bimFit` が能力に無ければ `requestKind`、点が 3,000 万・`panoramas` が 10,000 件を超えれば `bimInput`。`checkRequest` は書き出しの部材が 10,000 件を超えれば `bimInput`。
+- 失敗の種別の写しは §15.17.3・§17.3.3 に従う。`resource` の `reason` は `memory`・`disk`。
+- 3 つの種類は段とモデルを使わない。`LocalProvider` は `ensureReady(tier)` を呼ばず(段の載せ替えをせず)、`ensureStarted` で起動だけを待ち、仕事の間は `hold` で待機の停止を止める(§17.1.6)。推論の部品はモデルの読み込み中と CPU のみの形でも受ける(`App._not_ready` を当てない)。
 
 #### 18.3.4. HTTP の口
 
 | 要求 | 本文 | 応答 | 時間の上限(main) |
 |---|---|---|---|
-| `POST /v1/bim-points` | 枠の形(§15.2.1)。見出し `{bundleId, seq, count}`、塊 1 つ | JSON `{received}`(受けた最後の番号) | 60 秒 |
-| `POST /v1/bim-fit` | JSON(`bimFit` の `payload` と `requestId`) | JSON(`bimFit` の結果と `requestId`) | 30 分 |
-| `POST /v1/bim-drop` | JSON `{bundleId}` | JSON `{found}` | 5 秒 |
-| `POST /v1/job-progress` | JSON `{requestId}` | JSON `{stage, ratio}` か `{stage: null}` | 5 秒 |
+| `POST /v1/bim-open`・`/v1/bim-part`・`/v1/bim-close` | `mesh-open`・`-part`・`-close` と同じ(§17.3.4。`kind` は `bimFit`) | 同じ | 5 秒・60 秒・30 秒 |
+| `POST /v1/job-progress` | JSON `{requestId}` | JSON `{state, stage, ratio, detail?, result?, failure?}`(§17.3.4 の形) | 5 秒 |
+| `GET /v1/bim-result/<requestId>/<seq>` | なし | 結果の塊(32 MiB まで) | 60 秒 |
 | `POST /v1/ifc-export`・`/v1/glb-export` | JSON(`payload` と `requestId`) | 枠の形。見出しは結果の `bytes` を除いたもの、塊はファイルのバイト列 1 つ | 5 分 |
 
-- 点の塊の形: `count` × 12 バイトの float32(little-endian)の x・y・z の列に続き、`count` バイトの種類の番号。float32 の並びを 4 バイトの境にそろえるため、点ごとに交互に並べない。
-- 要求の本文の `requestId` は §15.2.1 の HTTP の要求 ID(`LocalProvider` の `httpId`)で、`/v1/cancel` と同じ値を使う。
-- 本文の上限: `bim-points` は 32 MiB、`bim-fit`・書き出しの要求は 64 MiB(`server.py` の `BODY_MAX`)、`bim-fit`・書き出しの応答は 64 MiB(`inference-client.ts` の切り出しの応答と同じ。超える書き出しは `tooLarge`)。
-- 進み: `LocalProvider` は `bim-fit` と書き出しを送っている間 1 秒ごとに `job-progress` を送り、`JobEvent` の `stage`・`ratio` にする。`/v1/job-progress` は通り道を取らない。`LocalProvider` の待ち行列は通り道ごとに持ち、`cpu` の要求を `gpu` の要求の後ろに並べない。
-- 状態のコードは §15.2.2 に従い、503 の本文に `memory`・`disk` を足す(`resource`)。`tooFewPoints`・`schemaInvalid` は 200 の中の `status` で返す。
-- 推論の部品は点・部材・書き出した内容をファイル(作業の置き場の点の束を除く)とログに書かない。
+- 入力のジョブの規則・本文の上限(`bim-part` は 32 MiB + 64 KiB)・進みの表の行の状態・表に無い要求 ID の答え `{stage: "", ratio: 0}`・取り消し(子へ `cancel`、2 秒で子の木を終わらせる)は `mesh-*` と同じ(§17.3.4・§17.7.2・§17.7.3)。口の接頭辞が種類を固定する(`bim` → `bimFit`)。
+- 入力の並び: 塊の表 `blobs` の順に `positions`(float32 × 3 × 点の数、little-endian、`origin` からの相対)、`kinds`(u8 × 点の数、ラベルの種類の番号 0〜7。4 の倍数へ 0 で詰める)。長さが点の数と合わなければ開くときに 400。
+- 時間と大きさ: `bimFit` の 30 分は閉じてから数え、超えれば取り消して `timeout`。結果の `totalBytes` が 64 MiB を超えれば受けずに `inferenceResponse`。書き出しの要求と応答は 64 MiB まで(超えれば `tooLarge`)。
+- 進み: `LocalProvider` は `bim-close` の後と書き出しの間 1 秒ごとに `job-progress` を `JobEvent` にする。書き出しの行は `running`・`stage: 'export'`。
+- 通り道: `bimFit` の子は閉じた時に `cpu` の席を取り(取れなければ `queued`)、書き出しは受けた時に取る(取れなければ 409 `busy`)。`gpu` とは独立で、モデルの読み込み中も受ける。書き出しの取り消しは要素の組み立ての間に確かめる。
+- 状態のコードは §15.2.2・§17.3.4。`tooFewPoints`・`schemaInvalid` は結果の `status`。
+- 推論の部品は点・部材・書き出した内容を `jobs/<requestId>/` の外とログに書かない。
 
 ### 18.4. main
 
@@ -278,13 +278,14 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 
 状態は `idle`・`preparing`・`reading`・`fitting`・`fitted`(結果を持ち保存を待つ)・`saving`・`saveFailed`・`exporting` とし、遷移は機能設計 §17.11 の図に従う。`BimService` は 1 つの実行と 1 つの書き出しの控えだけを持つ(錠で同時に 1 つ)。
 
-- `bim:prepare` の順: 能力(`bim-judge.ts`)→ 錠を取る(`bim`)→ `bim-range.ts` で範囲を確かめて原点(範囲の箱の中心)を決める → 見積もりの上限と下限 → ディスク(`workFreeBytes` が null なら確かめずに進む)→ 記録が `newerFormat` でないこと → ラベルの版(選んだラベルの `LabelRecord.datasets` の版が `CloudVersions` の今の版とすべて一致。記録の版が null のもの・今の版を求められないものは一致としない)→ 条件を作る → `runId`・`bundleId` を発番。どこかで拒めば錠を返す。推論の部品が止まっていれば、`ensureReady` を待たずに起動を始める(`bim:points` の送りが起動を待つ)。
+- `bim:prepare` の順: 能力(`bim-judge.ts`)→ 錠を取る(`acquire('bim')`。null なら `busy` に `busyOwner` を添える)→ `bim-range.ts` で範囲を確かめて原点(範囲の箱の中心)を決める → 見積もりの上限と下限 → ディスク(`userData` の空きと `workFreeBytes` の小さいほう。null は数えない)→ 記録が `newerFormat` でないこと → ラベルの版(選んだラベルの `LabelRecord.datasets` の版が `CloudVersions` の今の版とすべて一致。記録の版が null のもの・今の版を求められないものは一致としない)→ 条件を作る → `runId` を発番し、作業の置き場を作る。どこかで拒めば `RunLease.release` で錠を返す。
 - `bim-range.ts`: クロップは保存の行(`findCrop`)と箱が一致(各値の差 1e-9 以内)すること。階は `floorIndex` が site model の階の列にあり、`box` の z の範囲が機能設計 §17.4.1 の式(床 − 0.05 m から、上端か次に高い床 + 0.05 m)と 1 mm 以内で一致すること。上端も次の階も無い階は、z の上側を受けた値のままとする(サイトの箱は renderer が持つため)。水平の範囲は受けた値を使う。
-- `bim:points`: 今の `runId` で、`seq` が前の番号 + 1(同じ番号の送り直しは推論の部品へ送り直す)で、長さが合うものだけを `sendBimPoints` へ渡す。送った点の数を数える(送り直しは重ねて数えない)。どれかが合わない塊は推論の部品へ送らず、`Result` の失敗(理由 `badRange`)を返す。実行の状態は変えない。
-- `bim:fit`: 送った点の数が 1 万未満なら `tooFewPoints` で終える。パノラマは `listPanoramas` の一覧から、範囲の箱を水平に 15 m、高さを上下に 1 m 広げた中にあり、非表示でないものを原点からの相対にする(高さを絞るのは、上下の階のパノラマを根拠に混ぜないため)。一覧を読めない(画像の一覧は IVION に接続している間だけ読める)ときはパノラマ 0 件で投入する。`bimFit` を投入し、`onJob` を `bim:progress` へ写し、済んだら結果を受けて形を確かめ(数値の有限・`checkParams`・件数。外れたら `inferenceResponse`)、原点を倍精度で足し戻してメモリに持ち、`fitted` にする。
+- `bim:points`: 今の `runId` で `seq` が前の番号 + 1、長さが合う塊だけを、位置を `points.f32`、種類を `kinds.u8` の末尾へ足して点の数を数える。同じ番号の送り直しは書かずに成功を返す。合わない塊は書かずに `badRange` を返し、実行の状態は変えない。空きの不足は `disk` で実行を止める。
+- `bim:fit`: 送った点の数が 1 万未満なら `tooFewPoints` で終える。パノラマは `listPanoramas` の一覧から、範囲の箱を水平に 15 m、高さを上下に 1 m 広げた中にあり、非表示でないものを原点からの相対にする(高さを絞るのは、上下の階のパノラマを根拠に混ぜないため)。一覧を読めない(IVION に接続していない)ときはパノラマ 0 件で投入する。`bim-input.ts` で見出しと塊の表を組んで `sendMeshInput`(種類 `bimFit`)で送り、`onJob` を `bim:progress` へ写す。済んだら `receiveMeshResult` で `result.svf` へ受け、見出しの形を確かめ(数値の有限・`checkParams`・件数。外れたら `inferenceResponse`)、原点を倍精度で足し戻して持ち、`fitted` にする。2 つの関数の種別 `mesh` の失敗は同じ理由の種別 `bim` に写す。
 - `bim:commit`: `fitted` か `saveFailed` の結果を §18.4.2 で記録へ当てる。成功で結果を捨て、錠を返す。失敗で `saveFailed` にし、錠は持ったままにする(機能設計 §17.9.8 の「選ぶまで実行を押せない」)。`bim:discard` で結果を捨てて錠を返す。
-- 取り消し: 世代を進め、投入したジョブには `cancel`、送り途中の束には `dropBimPoints` を呼び、`idle` へ戻して錠を返す。推論の部品が 10 秒で止まらないときの停止は `LocalProvider` の取り消しの期限(§15.3.3)に任せる。錠は推論の部品の止まりを待たずに返し、次の実行の投入は通り道の 409 `busy` が解けるまで `LocalProvider` の待ち行列で待つ。
+- 取り消し: 世代を進め、開いたジョブ(送りの途中を含む)に `cancel` を呼び、`idle` へ戻して錠を返す。錠は子の止まりを待たずに返し、次の実行の子は前の子が `cpu` の席を返すまで `queued` で待つ。
 - 破棄: サイトの切り替え・`site:close`・インスタンスの選択の変更・ログイン状態の喪失で、実行と書き出しを取り消し、`fitted`・`saveFailed` の結果も捨てる。
+- 作業の置き場 `bim-work/<runId>/`(`points.f32`・`kinds.u8`・`result.svf`)は結果を受けた時・取り消し・失敗・破棄で消し始め、起動のときに全部消す。
 
 #### 18.4.2. 結果と記録の突き合わせ(`bim-match.ts`・`bim-merge.ts`)
 
@@ -306,7 +307,7 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 
 #### 18.4.4. 書き出し(`bim-export.ts`)
 
-順: 錠が空いていること → 記録を読み、`approved`・`edited` の部材を集める(無ければ `nothingToExport`)→ 保存のダイアログ(既定の名前は機能設計 §17.9.7。取りやめたら `aborted`)→ 錠を取る → 階を組む → 投入 → 結果 → ファイルへ書く → 錠を返す。
+順: 錠が空いていること(持たれていれば `busy` に `busyOwner` を添える)→ 記録を読み、`approved`・`edited` の部材を集める(無ければ `nothingToExport`)→ 保存のダイアログ(既定の名前は機能設計 §17.9.7。取りやめたら `aborted`)→ 錠を取る(`acquire('bim')`。ダイアログの間に取られていれば `busy`)→ 階を組む → 投入 → 結果 → ファイルへ書く → `RunLease.release` で錠を返す。
 
 - 階: site model の階の列(`site:model` と同じ読み)から `{key, building, name, elevation}` を作る。階の無いサイトは「階 1」(`elevation` は出す部材の下端の最小)の 1 つ。
 - `storeyOf(member, storeys)`: 部材の下端(壁と柱は `bottom`、床と天井は `height`、配管は折れ線の最も低い z)+ 0.05 m 以下に床がある階のうち床が最も高いもの。無ければ床の最も低い階。

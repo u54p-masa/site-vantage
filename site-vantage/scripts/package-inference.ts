@@ -1,7 +1,11 @@
 // 推論の部品の配布物 site-vantage-inference-<版>.zip を作る(詳細設計 §15.1.4・§15.5.2)。
-// node scripts/package-inference.ts --version <版> --base <manifest の files 以外の JSON> [--source <inference のフォルダ>] [--out <出力のフォルダ>]
+// node scripts/package-inference.ts --version <版> --base <manifest の files 以外の JSON> [--source <inference のフォルダ>] [--out <出力のフォルダ>] [--variant gpu|cpu]
+// --variant cpu は CPU のみの形(詳細設計 §17.7.12): requirements-cpu-win.lock・requirements-cpu-linux.lock(PyTorch・SAM 3.1・llama.cpp を含まない)を入れ、
+// GPU の形の lock を入れず、manifest の variant を cpu にして site-vantage-inference-cpu-<版>.zip に書く。gpu(既定)は CPU の形の lock を入れない。
 // 中身の全ファイルの SHA-256 を manifest.json の files に書き(manifest.json 自身を除く)、manifest.ts の検証に通してから zip にする。
 // 試験・キャッシュ・仮想環境は入れず、モデルの重みが混ざっていれば止める(要件 REQ-159)。終了コード: 0 は出力した、1 はそれ以外。
+// プレートの読み取りの OCR の子 ocr/(pyproject.toml・src/sv_ocr・requirements-*.lock)と wsl/setup-ocr.sh・samples/plates/ も
+// 同じ規則で入る(ocr/tests と ocr/.venv は入れない。詳細設計 §16.4.6)。base の ocr の節は manifest.ts が files と突き合わせる。
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,10 +16,20 @@ import { MANIFEST_FILE, type Manifest, parseManifest } from '../src/main/ai/mani
 /** 配布物に入れないフォルダ(試験・キャッシュ・仮想環境)。 */
 const SKIP_DIRS = new Set(['tests', '__pycache__', '.venv', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.git', 'node_modules', 'dist', 'build']);
 const SKIP_FILE = (name: string): boolean => name.endsWith('.pyc') || name === '.DS_Store' || name === MANIFEST_FILE;
+/** どの深さでも入れないファイル(pytest-cov の控え)。 */
+const SKIP_ANY = new Set(['.coverage', '.DS_Store']);
 /** モデルの重みの拡張子(入っていれば止める)。 */
 const WEIGHT_EXT = ['.safetensors', '.gguf', '.pt', '.pth', '.ckpt', '.onnx', '.bin'];
 
 export class PackageInferenceError extends Error {}
+
+export type PackageVariant = 'gpu' | 'cpu';
+
+/** 形ごとの lock(最上位)。もう一方の形の lock は配布物に入れない。 */
+export const VARIANT_LOCKS: Readonly<Record<PackageVariant, readonly string[]>> = {
+  gpu: ['requirements-win.lock', 'requirements-linux.lock'],
+  cpu: ['requirements-cpu-win.lock', 'requirements-cpu-linux.lock'],
+};
 
 /** 入れるファイルの相対パス('/' 区切り、並べ替え済み)。シンボリックリンクと重みは止める。 */
 export function collectFiles(dir: string, prefix = ''): string[] {
@@ -25,7 +39,7 @@ export function collectFiles(dir: string, prefix = ''): string[] {
     if (e.isSymbolicLink()) throw new PackageInferenceError(`シンボリックリンクは配布物に置けません: ${rel}`);
     if (e.isDirectory()) {
       if (!SKIP_DIRS.has(e.name) && !e.name.endsWith('.egg-info')) out.push(...collectFiles(join(dir, e.name), rel));
-    } else if (e.isFile() && !(prefix === '' && SKIP_FILE(e.name)) && !e.name.endsWith('.pyc')) {
+    } else if (e.isFile() && !(prefix === '' && SKIP_FILE(e.name)) && !e.name.endsWith('.pyc') && !SKIP_ANY.has(e.name)) {
       if (WEIGHT_EXT.some((x) => e.name.toLowerCase().endsWith(x))) throw new PackageInferenceError(`モデルの重みは配布物に入れません: ${rel}`);
       out.push(rel);
     }
@@ -36,8 +50,14 @@ export function collectFiles(dir: string, prefix = ''): string[] {
 const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
 /** base(files 以外のキー)と版と中身から manifest を作り、検証する。 */
-export function buildManifest(dir: string, base: Readonly<Record<string, unknown>>, version: string): { readonly manifest: Manifest; readonly files: readonly string[] } {
-  const files = collectFiles(dir);
+export function buildManifest(dir: string, base: Readonly<Record<string, unknown>>, version: string, variant: PackageVariant = 'gpu'): { readonly manifest: Manifest; readonly files: readonly string[] } {
+  const other = VARIANT_LOCKS[variant === 'cpu' ? 'gpu' : 'cpu'];
+  const files = collectFiles(dir).filter((f) => !other.includes(f));
+  if (variant === 'cpu') {
+    const missing = VARIANT_LOCKS.cpu.filter((f) => !files.includes(f));
+    if (missing.length > 0) throw new PackageInferenceError(`CPU のみの形の lock がありません: ${missing.join(', ')}`);
+    base = { ...base, variant: 'cpu' };
+  }
   if (files.length === 0) throw new PackageInferenceError('入れるファイルがありません');
   const value = { ...base, version, files: Object.fromEntries(files.map((f) => [f, sha256(readFileSync(join(dir, ...f.split('/'))))])) };
   const r = parseManifest(value);
@@ -50,16 +70,18 @@ export interface PackageInferenceOptions {
   readonly base: Readonly<Record<string, unknown>>;
   readonly version: string;
   readonly out: string;
+  readonly variant?: PackageVariant;
 }
 
 /** zip を書き、そのパスと manifest を返す。manifest.json は zip の最上位に置く(source には書かない)。 */
 export function packageInference(options: PackageInferenceOptions): { readonly zipPath: string; readonly manifest: Manifest } {
-  const { manifest, files } = buildManifest(options.source, options.base, options.version);
+  const variant = options.variant ?? 'gpu';
+  const { manifest, files } = buildManifest(options.source, options.base, options.version, variant);
   const entries: Record<string, Uint8Array> = {};
   for (const f of files) entries[f] = readFileSync(join(options.source, ...f.split('/')));
   entries[MANIFEST_FILE] = new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`);
   mkdirSync(options.out, { recursive: true });
-  const zipPath = join(options.out, `site-vantage-inference-${manifest.version}.zip`);
+  const zipPath = join(options.out, `site-vantage-inference-${variant === 'cpu' ? 'cpu-' : ''}${manifest.version}.zip`);
   writeFileSync(zipPath, zipSync(entries, { level: 6 }));
   return { zipPath, manifest };
 }
@@ -70,9 +92,11 @@ export function parseArgs(argv: readonly string[], cwd: string): PackageInferenc
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i]!;
     const value = argv[i + 1];
-    if (!['--version', '--base', '--source', '--out'].includes(key) || value === undefined) throw new PackageInferenceError(`引数が違います: ${key}`);
+    if (!['--version', '--base', '--source', '--out', '--variant'].includes(key) || value === undefined) throw new PackageInferenceError(`引数が違います: ${key}`);
     values.set(key, value);
   }
+  const variant = values.get('--variant') ?? 'gpu';
+  if (variant !== 'gpu' && variant !== 'cpu') throw new PackageInferenceError(`--variant は gpu か cpu にしてください: ${variant}`);
   const version = values.get('--version');
   const basePath = values.get('--base');
   if (version === undefined || basePath === undefined) throw new PackageInferenceError('--version と --base が要ります');
@@ -84,6 +108,7 @@ export function parseArgs(argv: readonly string[], cwd: string): PackageInferenc
     base: base as Record<string, unknown>,
     source: resolve(cwd, values.get('--source') ?? 'inference'),
     out: resolve(cwd, values.get('--out') ?? 'release'),
+    variant,
   };
 }
 

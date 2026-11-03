@@ -10,8 +10,8 @@ import type { AiRun, AiRunBridge, AiRunInput, AiRunOutcome, AiRunProgress, AiRun
 import { pickLabelColor } from '../ai/label-colors.ts';
 import type { LabelService } from './label.service.ts';
 
-/** 節の状態(機能設計 §14.5.6 の状態表の行。プレートの読み取りの行はその実装を取り込むときに足す)。 */
-export type AiSectionKind = 'hidden' | 'listOnly' | 'probing' | 'unusable' | 'usable' | 'preparing' | 'running' | 'saving' | 'saveFailed' | 'updating';
+/** 節の状態(機能設計 §14.5.6 の状態表の行)。plateRunning はプレートの読み取りの実行中(AiStatus.running が plate)。 */
+export type AiSectionKind = 'hidden' | 'listOnly' | 'probing' | 'unusable' | 'usable' | 'preparing' | 'running' | 'saving' | 'saveFailed' | 'updating' | 'plateRunning';
 
 /** 状態表の列。run は実行の操作(none は出さない)、list は一覧の操作(toggleOnly は表示の入切だけ)。 */
 export interface AiSectionState {
@@ -76,6 +76,7 @@ export function sectionState(kind: AiSectionKind, canRun: boolean): AiSectionSta
       return { kind, run: 'none', editable: false, cancel: false, list: 'full' };
     case 'probing':
     case 'updating':
+    case 'plateRunning':
       return { kind, run: 'disabled', editable: true, cancel: false, list: 'full' };
     case 'usable':
       return { kind, run: canRun ? 'enabled' : 'disabled', editable: true, cancel: false, list: 'full' };
@@ -101,6 +102,8 @@ export function sectionKind(status: AiStatus | null, runState: AiRunState | null
   if (status.job !== null && status.job.op !== 'remove') return 'updating';
   // 未導入は調べの前でも未導入の行(機能設計 §14.5.6)。調べ中の欄を一度描いて消すことをしない。
   if (!status.installed) return hasLabels ? 'listOnly' : 'hidden';
+  // 実行は AI のラベル付けとプレートの読み取りを合わせて 1 つずつ(§14.5.6 の最後の行)。
+  if (status.running === 'plate' && status.judgement !== 'notInstalled') return 'plateRunning';
   switch (status.judgement) {
     case 'notInstalled':
       return hasLabels ? 'listOnly' : 'hidden';

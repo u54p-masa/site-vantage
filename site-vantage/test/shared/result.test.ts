@@ -1,5 +1,6 @@
 // result.ts(詳細設計 §3.3)。
 import { describe, expect, it } from 'vitest';
+import { isMeshReason } from '../../src/shared/mesh-api.ts';
 import { ERROR_KINDS, INVALID_REASONS, err, ok } from '../../src/shared/result.ts';
 
 describe('result', () => {
@@ -17,8 +18,10 @@ describe('result', () => {
     const storage = ['readOnly', 'conflict', 'outcomeUnknown', 'rateLimited', 'noSpace', 'authRequired', 'reauthResumable', 'corrupt', 'storageUnavailable'];
     // AI のラベル付け(詳細設計 §15.9.2)。
     const ai = ['inference', 'skipped'];
-    expect(ERROR_KINDS).toHaveLength(29);
-    expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage, ...ai].sort());
+    // メッシュ化(詳細設計 §17.3.2)。
+    const mesh = ['mesh'];
+    expect(ERROR_KINDS).toHaveLength(30);
+    expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage, ...ai, ...mesh].sort());
     // 4. rateLimited は待つ時間を持つ。
     expect(err('rateLimited', { retryAfterMs: 1500 })).toEqual({ ok: false, error: { kind: 'rateLimited', retryAfterMs: 1500 } });
   });
@@ -34,5 +37,16 @@ describe('result', () => {
     if (!small.ok) expect(typeof small.error.detail).toBe('number');
     expect(JSON.stringify(small)).not.toMatch(/https?:|\/|\\/);
     expect([...INVALID_REASONS].sort()).toEqual(['encoding', 'noPosition', 'noRgb', 'metadata', 'transform', 'range', 'length', 'decompress', 'signedUrl', 'response', 'icon'].sort());
+  });
+
+  it('UT-2065 Result の種別 mesh は理由のコードと要る量を添え、表に無い理由のコードは検証で拒む', () => {
+    expect(ERROR_KINDS).toContain('mesh');
+    const r = err('mesh', { reason: 'disk', detail: 12_000_000_000 });
+    expect(r).toEqual({ ok: false, error: { kind: 'mesh', reason: 'disk', detail: 12_000_000_000 } });
+    expect(isMeshReason('disk')).toBe(true);
+    // b. 表に無いコード
+    expect(isMeshReason('diskFull')).toBe(false);
+    expect(isMeshReason('')).toBe(false);
+    expect(isMeshReason(undefined)).toBe(false);
   });
 });

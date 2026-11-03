@@ -1,5 +1,5 @@
 // 推論の部品の配布物の manifest.json の検証(詳細設計 §15.5.2)。形が 1 か所でも違えば受けない(理由 manifest)。
-// 段の閾値は配布物が持ち、アプリに持たせない(§15.5.2)。
+// 段の閾値は配布物が持ち、アプリに持たせない(§15.5.2)。プレートの読み取りの OCR の節 ocr とモデルの行の kind 'ocr' は §16.4.6。
 import { readFileSync } from 'node:fs';
 import { isInferenceVersion } from './inference-paths.ts';
 
@@ -12,6 +12,8 @@ export const INFERENCE_API_VERSION = 1;
 export interface CompatTable {
   readonly table: string;
   readonly minDriverCuda: string;
+  /** OCR の環境の版(例 "paddleocr 3.7.0 / paddlepaddle 3.2.2"。§16.4.6)。配布物に無ければ省く。 */
+  readonly ocr?: string;
 }
 
 export interface ManifestModel {
@@ -25,7 +27,20 @@ export interface ManifestModel {
   /** 取るファイルの名前。null は全部を取る。 */
   readonly include: readonly string[] | null;
   readonly sizeBytes: number;
+  /** 'ocr' はプレートの読み取りの OCR のモデル(§16.4.6。repo は PaddlePaddle/<モデル名>)。他のモデルは省く。 */
+  readonly kind?: 'ocr';
 }
+
+/** プレートの読み取りの OCR の節(§16.4.6)。requirements は版の環境の中の lock の相対パスで、files に在る。 */
+export interface ManifestOcr {
+  readonly requirements: { readonly native: string; readonly wsl: string };
+  /** models の行(kind 'ocr')の ID。行の検出・認識・行の向きの 3 つ。 */
+  readonly models: readonly string[];
+}
+
+/** OCR のモデルの repo の組織(PaddlePaddle の公式の取得先。機能設計 §15.6.1)。 */
+export const OCR_REPO_PREFIX = 'PaddlePaddle/';
+export const OCR_MODELS_MAX = 8;
 
 export interface LlamaAsset {
   readonly tag: string;
@@ -44,21 +59,31 @@ export interface ManifestTier {
   readonly ramMiB: number;
 }
 
+/** 配布物の形(詳細設計 §17.7.12)。cpu の配布物は models・tiers が空で llama が null。 */
+export type ManifestVariant = 'gpu' | 'cpu';
+
 export interface Manifest {
   readonly format: 1;
+  /** 無ければ gpu。 */
+  readonly variant: ManifestVariant;
   readonly version: string;
   readonly apiVersion: number;
   /** 相対パス('/' 区切り)→ SHA-256(小文字の 16 進)。manifest.json 自身を含まない。 */
   readonly files: Readonly<Record<string, string>>;
   readonly compat: { readonly native: CompatTable; readonly wsl: CompatTable };
   readonly models: readonly ManifestModel[];
-  readonly llama: { readonly native: LlamaAsset; readonly wsl: LlamaAsset | null };
+  /** cpu の配布物は null(llama.cpp を含まない)。 */
+  readonly llama: { readonly native: LlamaAsset; readonly wsl: LlamaAsset | null } | null;
   readonly tiers: readonly ManifestTier[];
   /** 見積もりのバイト数。env は版の環境、temp は一時ファイル。 */
   readonly disk: { readonly env: number; readonly temp: number };
   readonly wslImage: { readonly url: string; readonly sha256: string };
   /** SAM の速さの段の閾値(実際の空き VRAM、MiB。詳細設計 §15.5.2)。配布物に無ければ既定 SAM_FAST_MIB_DEFAULT。 */
   readonly samFastMiB: number;
+  /** 互換の表の Open3D の版(配布物が固定した版。無ければ null で、メッシュ化を使えない。§17.7.12)。 */
+  readonly open3d: string | null;
+  /** プレートの読み取りの OCR(§16.4.6)。配布物に無ければ null で、OCR を選べない。 */
+  readonly ocr: ManifestOcr | null;
 }
 
 /** SAM の速さの段の閾値の既定(7.5 GB。機能設計 §14.2.3 の実測)。 */
@@ -129,12 +154,15 @@ function files(v: unknown): Record<string, string> {
 }
 
 function compat(v: unknown): CompatTable {
-  const o = obj(v, ['table', 'minDriverCuda']);
-  return { table: str(o['table']), minDriverCuda: str(o['minDriverCuda'], /^\d{1,3}(\.\d{1,3}){0,2}$/) };
+  const o = obj(v, ['table', 'minDriverCuda'], ['ocr']);
+  const table = { table: str(o['table']), minDriverCuda: str(o['minDriverCuda'], /^\d{1,3}(\.\d{1,3}){0,2}$/) };
+  return o['ocr'] === undefined ? table : { ...table, ocr: str(o['ocr']) };
 }
 
 function model(v: unknown): ManifestModel {
-  const o = obj(v, ['id', 'repo', 'revision', 'licenseName', 'licenseUrl', 'gated', 'quant', 'sizeBytes'], ['include']);
+  const o = obj(v, ['id', 'repo', 'revision', 'licenseName', 'licenseUrl', 'gated', 'quant', 'sizeBytes'], ['include', 'kind']);
+  need(o['kind'] === undefined || o['kind'] === 'ocr');
+  if (o['kind'] === 'ocr') need(typeof o['repo'] === 'string' && o['repo'].startsWith(OCR_REPO_PREFIX));
   need(typeof o['gated'] === 'boolean');
   need(o['quant'] === null || typeof o['quant'] === 'string');
   let include: string[] | null = null;
@@ -153,7 +181,26 @@ function model(v: unknown): ManifestModel {
     quant: o['quant'] === null ? null : str(o['quant']),
     include,
     sizeBytes: nonNegInt(o['sizeBytes']),
+    ...(o['kind'] === 'ocr' ? { kind: 'ocr' as const } : {}),
   };
+}
+
+/** ocr の節: lock は files に在り、models は kind 'ocr' の行をちょうど全部指す。 */
+function ocr(v: unknown, models: readonly ManifestModel[], fileMap: Readonly<Record<string, string>>): ManifestOcr | null {
+  const ocrRows = models.filter((m) => m.kind === 'ocr').map((m) => m.id);
+  if (v === undefined || v === null) {
+    need(ocrRows.length === 0);
+    return null;
+  }
+  const o = obj(v, ['requirements', 'models']);
+  const r = obj(o['requirements'], ['native', 'wsl']);
+  const native = str(r['native']);
+  const wsl = str(r['wsl']);
+  for (const p of [native, wsl]) need(isPackagePath(p) && Object.hasOwn(fileMap, p));
+  need(Array.isArray(o['models']) && (o['models'] as unknown[]).length > 0 && (o['models'] as unknown[]).length <= OCR_MODELS_MAX);
+  const ids = (o['models'] as unknown[]).map((id) => str(id, MODEL_ID_RE));
+  need(new Set(ids).size === ids.length && ids.length === ocrRows.length && ids.every((id) => ocrRows.includes(id)));
+  return { requirements: { native, wsl }, models: ids };
 }
 
 function llama(v: unknown): LlamaAsset {
@@ -174,33 +221,45 @@ function tier(v: unknown, modelIds: ReadonlySet<string>): ManifestTier {
 /** 値(JSON を読んだもの)を確かめる。 */
 export function parseManifest(value: unknown): ManifestRead {
   try {
-    const o = obj(value, TOP_KEYS, ['samFastMiB']);
+    const o = obj(value, TOP_KEYS, ['samFastMiB', 'variant', 'open3d', 'ocr']);
     need(o['format'] === MANIFEST_FORMAT);
     need(isInferenceVersion(o['version']));
+    const rawVariant = o['variant'] ?? 'gpu';
+    need(rawVariant === 'gpu' || rawVariant === 'cpu');
+    const variant = rawVariant as ManifestVariant;
+    const cpu = variant === 'cpu';
     const apiVersion = posInt(o['apiVersion']);
     const c = obj(o['compat'], ['native', 'wsl']);
-    need(Array.isArray(o['models']) && (o['models'] as unknown[]).length > 0 && (o['models'] as unknown[]).length <= 64);
+    // cpu の配布物はモデルと段と llama.cpp を持たない。
+    need(Array.isArray(o['models']) && (cpu ? (o['models'] as unknown[]).length === 0 : (o['models'] as unknown[]).length > 0) && (o['models'] as unknown[]).length <= 64);
     const models = (o['models'] as unknown[]).map(model);
     const ids = new Set(models.map((m) => m.id));
     need(ids.size === models.length);
-    const l = obj(o['llama'], ['native', 'wsl']);
-    need(Array.isArray(o['tiers']) && (o['tiers'] as unknown[]).length <= 4);
-    const tiers = (o['tiers'] as unknown[]).map((t) => tier(t, ids));
+    need(cpu ? o['llama'] === null : true);
+    const l = cpu ? null : obj(o['llama'], ['native', 'wsl']);
+    need(Array.isArray(o['tiers']) && (o['tiers'] as unknown[]).length <= (cpu ? 0 : 4));
+    const tierIds = new Set(models.filter((m) => m.kind !== 'ocr').map((m) => m.id));
+    const tiers = (o['tiers'] as unknown[]).map((t) => tier(t, tierIds));
     need(new Set(tiers.map((t) => t.tier)).size === tiers.length);
     const d = obj(o['disk'], ['env', 'temp']);
     const w = obj(o['wslImage'], ['url', 'sha256']);
+    const open3d = o['open3d'] === undefined || o['open3d'] === null ? null : str(o['open3d'], /^\d{1,3}(\.\d{1,3}){1,3}$/);
+    const fileMap = files(o['files']);
     const manifest: Manifest = {
       format: MANIFEST_FORMAT,
+      variant,
       version: o['version'] as string,
       apiVersion,
-      files: files(o['files']),
+      files: fileMap,
       compat: { native: compat(c['native']), wsl: compat(c['wsl']) },
       models,
-      llama: { native: llama(l['native']), wsl: l['wsl'] === null ? null : llama(l['wsl']) },
+      llama: l === null ? null : { native: llama(l['native']), wsl: l['wsl'] === null ? null : llama(l['wsl']) },
       tiers: [...tiers].sort((a, b) => a.tier - b.tier),
       disk: { env: nonNegInt(d['env']), temp: nonNegInt(d['temp']) },
       wslImage: { url: httpsUrl(w['url'], ['https://']), sha256: str(w['sha256'], SHA256_RE) },
       samFastMiB: o['samFastMiB'] === undefined ? SAM_FAST_MIB_DEFAULT : posInt(o['samFastMiB']),
+      open3d,
+      ocr: ocr(o['ocr'], models, fileMap),
     };
     return { ok: true, manifest };
   } catch {
@@ -230,8 +289,13 @@ export function readManifest(path: string): ManifestRead {
   return parseManifestText(text);
 }
 
-/** SAM の重み: どの段の qwen にも使われていないモデル(判定の「SAM 3.1」の行と、語の指示に要るもの)。 */
+/** SAM の重み: どの段の qwen にも使われていない、OCR でないモデル(判定の「SAM 3.1」の行と、語の指示に要るもの)。 */
 export function samModelIds(manifest: Pick<Manifest, 'models' | 'tiers'>): string[] {
   const qwen = new Set(manifest.tiers.map((t) => t.qwen));
-  return manifest.models.filter((m) => !qwen.has(m.id)).map((m) => m.id);
+  return manifest.models.filter((m) => !qwen.has(m.id) && m.kind !== 'ocr').map((m) => m.id);
+}
+
+/** OCR のモデル(kind 'ocr' の行。§16.4.6)。ocr の節が無ければ空。 */
+export function ocrModels(manifest: Pick<Manifest, 'models' | 'ocr'>): ManifestModel[] {
+  return manifest.ocr === null ? [] : manifest.models.filter((m) => m.kind === 'ocr');
 }

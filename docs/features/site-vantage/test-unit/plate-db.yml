@@ -1,0 +1,368 @@
+# test-unit.yml の分割パーツ(プレートの読み取り — データベースの置き場・形の版と移行・トランザクション・一覧の問い合わせ・worker thread・作業の置き場・CSV)。帯は UT-1890〜UT-1919 / UT-W1045〜UT-W1059。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: データベースは os.tmpdir() の下の mkdtemp に置く実際の SQLite(node:sqlite)。handleDbMessage は直接呼び、worker thread は plate-store の試験だけで起こす。表の中身の期待は試験の中で SQL で読んで確かめる(本体の読みの関数を通さない)。
+# 共通: 秘密の目印は アクセストークン・refresh token・署名付き URL・推論の部品の鍵(生・16 進・Base64)。
+cases:
+  - id: UT-1890
+    type: blackbox
+    title: "置き場はインスタンスの UUID とサイト ID の整数だけからパスを作り、読むだけの口はファイルを作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-paths.ts と plate-db-core.ts の open"
+    design_ref: "detailed-design.md §16.8.1"
+    spec_file: site-vantage/test/main/plates/plate-paths.test.ts
+    implemented: true
+    input: "インスタンスの ID が UUID・../x・空、サイト ID が 0・42・−1・1.5・2^53・'42'。ファイルの無いサイトで query・get・stats を呼ぶ"
+    expected: "UUID と 0・42 だけがパス(userData/plates/db/<ID>/<サイト>.sqlite)になり、他は invalidArgument。query は空の結果、get は notFound、stats は null で、ファイルとフォルダが作られない"
+
+  - id: UT-1891
+    type: blackbox
+    title: "最初の書き込みで形の版 1 の表と索引を作り、WAL と外部キーで開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts と plate-schema.ts"
+    design_ref: "detailed-design.md §16.8.2、detailed-design.md §16.8.3"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "空の置き場で commit を 1 回通し、sqlite_master・PRAGMA user_version・journal_mode・foreign_keys・meta を読む"
+    expected: "表 meta・group_snapshot・run・record・reading・reading_image・edit_log と 5 つの索引があり、user_version 1、wal、foreign_keys 1。meta に instanceUrl・siteId・createdAt"
+
+  - id: UT-1892
+    type: blackbox
+    title: "新しい版は dbNewer、別のサイトのファイルと壊れたファイルは dbCorrupt で、どれも書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts の open"
+    design_ref: "detailed-design.md §16.8.3、functional-design.md §15.8.1"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "a. user_version 2 のファイル b. meta の siteId が違うファイル c. 先頭 100 バイトを乱数にしたファイル。それぞれで query と commit を呼び、ファイルのハッシュを前後で比べる"
+    expected: "a は storage の dbNewer、b・c は dbCorrupt。ハッシュが変わらない。戻りに SQLite の文言とパスが無い"
+
+  - id: UT-1893
+    type: blackbox
+    title: "古い版は写しを残してから 1 つのトランザクションで移し、途中の失敗は巻き戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts と plate-schema.ts の MIGRATIONS"
+    design_ref: "detailed-design.md §16.8.3"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "試験の中で SCHEMA_VERSION を 2、MIGRATIONS に版 1 → 2 の段(列を 1 つ足す)を差し込む。a. 版 1 のファイルを開く b. 段の 2 文目で失敗させる"
+    expected: "a は <名前>.v1.bak が在り、user_version 2 で列が在り、元の記録が残る。b は storage の dbWrite で、user_version 1 のまま列が無く、写しが残る"
+
+  - id: UT-1894
+    type: blackbox
+    title: "実行の保存は 1 つのトランザクションで全部を書き、途中の失敗ではデータベースが実行の前のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts の commit"
+    design_ref: "detailed-design.md §16.8.4、functional-design.md §15.8.3"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "記録 3 件のあるデータベースに、新しいまとめ 2 つと合わせるまとめ 1 つを保存する。続けて同じ入力で、画像の 2 枚目の書き込みで失敗させる"
+    expected: "1 回目は group_snapshot・run・record・reading・reading_image が増え、実行の数が新しい 2・合わせた 1。2 回目は storage の dbWrite で、全部の表の行の数と中身が 2 回目の前と同じ"
+
+  - id: UT-1895
+    type: blackbox
+    title: "保存は保存の時点の記録の状態を読んで合わせ、先に書かれた人の直しを上書きしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts の commit と plate-merge.ts"
+    design_ref: "detailed-design.md §16.8.4、requirements.md §3.15"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "未確認の記録 R に当たるまとめを用意し、保存の前に R を update で直す(人が直したになる)。その後に保存する"
+    expected: "R の text と items は直した値のまま、review は edited、読みが足され、代表の鍵が違えば conflict 1"
+
+  - id: UT-1896
+    type: blackbox
+    title: "人の直しは updated_at が同じときだけ書き、直しの記録を足し、updated_at を必ず増やす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts の update"
+    design_ref: "detailed-design.md §16.8.4、functional-design.md §15.11.4"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "a. 正しい expectedUpdatedAt で text と items の model を直す b. 古い expectedUpdatedAt で直す c. 時計を止めたまま 2 回続けて直す"
+    expected: "a は text・model・normalized・match_key・search が替わり、machine_text は変わらず、review edited、edit_log に 2 行(前と後の値)。b は conflict で何も書かない。c の 2 回目の updated_at は 1 回目より 1 ms 大きい"
+
+  - id: UT-1897
+    type: blackbox
+    title: "代表を替えると記録の文字列・項目・向きが替えた読みのものになる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts の update の representative"
+    design_ref: "detailed-design.md §16.8.4、requirements.md §3.15"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "読み 3 つの記録で、a. 2 つ目の読みを代表にする b. 別の記録の読みの ID を渡す"
+    expected: "a は representative_id・text・共通の列・items・向きが 2 つ目の読みのもので、review edited、machine_text は変わらない。b は invalidArgument で何も書かない"
+
+  - id: UT-1898
+    type: blackbox
+    title: "確認済み・除外・除外を戻すは状態だけを書き、食い違いの印を確認と直しで消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-db-core.ts の update"
+    design_ref: "detailed-design.md §16.8.4"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "conflict 1 の記録に confirm、別の記録に exclude と unexclude"
+    expected: "confirm は review confirmed・conflict 0。exclude は state excluded で読みが残る。unexclude は normal。どれも edit_log に 1 行"
+
+  - id: UT-1899
+    type: blackbox
+    title: "グループごとと全部の消すは、記録と読みと画像と直しの記録を消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts の delete"
+    design_ref: "detailed-design.md §16.8.4、requirements.md §3.15"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "2 つのグループの記録と除外した記録のあるデータベースで、a. room-sign を消す b. all を消す"
+    expected: "a は room-sign の記録(除外を含む)と、その読み・画像・直しの記録だけが消え、deleted がその数。b は 4 つの表が空になり、実行とグループの写しは残る"
+
+  - id: UT-1900
+    type: blackbox
+    title: "一覧の問い合わせはグループ・状態・確度・確認・場所・食い違いで絞り、3 つの並びと範囲と総数を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-query.ts と plate-db-core.ts の query"
+    design_ref: "detailed-design.md §16.8.5、functional-design.md §15.11.3"
+    spec_file: site-vantage/test/main/plates/plate-query.test.ts
+    implemented: true
+    input: "確度・確認・場所・食い違い・除外を組み合わせた 30 件の記録で、各条件を 1 つずつと 2 つの組で問い、並び updated・text・confidence、offset 0・10・29・30、limit 10 で問う"
+    expected: "どれも手で数えた件数と並びの ID の列と一致し、total が範囲によらず同じ。既定は除外を含まず、除外したものを出すで両方。offset 0 だけに groups(削除したグループの写しを含む)が付く"
+
+  - id: UT-1901
+    type: blackbox
+    title: "検索の語は全角半角と大文字小文字を問わず部分で探し、% と _ とバックスラッシュを字として扱う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-query.ts の語"
+    design_ref: "detailed-design.md §16.8.5、requirements.md §3.15"
+    spec_file: site-vantage/test/main/plates/plate-query.test.ts
+    implemented: true
+    input: "記録 ABC-100(model)・機械室・50%・A_B・C:バックスラッシュD と、items の値だけに XYZ を持つ記録で、語 ａｂｃ・abc-1・ｷｶｲ を含まない 機械・%・_・バックスラッシュ・xyz・' OR 1=1 --・ABC-1OO で問う"
+    expected: "ａｂｃ・abc-1 は ABC-100、機械 は機械室、% は 50%、_ は A_B、バックスラッシュは C の記録、xyz は items の記録だけ。' OR 1=1 -- と ABC-1OO(寄せない)は 0 件"
+
+  - id: UT-1902
+    type: blackbox
+    title: "記録 1 万件で一覧の問い合わせが 1 秒以内に返る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-db-core.ts の query"
+    design_ref: "detailed-design.md §16.8.5、requirements.md §4.15.2"
+    spec_file: site-vantage/test/main/plates/plate-query.test.ts
+    implemented: true
+    input: "1 万件の記録(語の当たりが 5%)で、語あり・絞り込み 2 つ・並び text の問い合わせを 10 回流す"
+    expected: "どの回も 1 秒以内(devcontainer の目安。性能の判定の正は総合試験)"
+
+  - id: UT-1903
+    type: blackbox
+    title: "search の列は文字列・共通の列・items の値を NFKC と小文字でつないで作り、直しで作り直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-db-core.ts の search の列"
+    design_ref: "detailed-design.md §16.8.2"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "text ＡＢＣ・maker Ｘ社・items {rating: 200V} の記録を保存し、text を def に直す"
+    expected: "保存の後の search が abc・x社・200v を U+001F でつないだもの。直しの後は abc の代わりに def"
+
+  - id: UT-1904
+    type: blackbox
+    title: "保存の後にファイルが 1 GiB を超えれば sizeWarning を立てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-db-core.ts の commit"
+    design_ref: "detailed-design.md §16.8.4、requirements.md §4.15.3"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "page_count × page_size を読む関数を偽にして 1 GiB ちょうどと +1 バイトを返す"
+    expected: "1 GiB ちょうどは偽、+1 バイトは真"
+
+  - id: UT-1905
+    type: blackbox
+    title: "SQLite の失敗は理由のコードだけに写し、文言とパスを返さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-db-core.ts の失敗の写し"
+    design_ref: "detailed-design.md §16.8.3、functional-design.md §15.12"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "書き込みの文を差し替えて SQLITE_FULL・SQLITE_IOERR・SQLITE_CORRUPT・その他の例外を投げさせる"
+    expected: "dbFull・dbWrite・dbCorrupt・dbWrite で、戻りの直列化に例外の文言とファイルのパスが無い"
+
+  - id: UT-1906
+    type: blackbox
+    title: "PlateStore は要求を受けた順に流し、worker の例外では待ちを全部 dbWrite にして作り直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-store.ts"
+    design_ref: "detailed-design.md §16.8.6"
+    spec_file: site-vantage/test/main/plates/plate-store.test.ts
+    implemented: true
+    input: "実際の worker thread で commit・update・query を続けて送る。次に worker を落とす通知を差し込み、待っている 2 つの要求を見る。続けて query を送る。exportRows で 2,500 行を読む"
+    expected: "3 つが送った順に済む。落ちたときの 2 つは storage の dbWrite。次の query は作り直した worker で通る。exportRows は 1,000・1,000・500 の塊の後に ok"
+
+  - id: UT-1907
+    type: blackbox
+    title: "サイトを閉じると接続を閉じ、インスタンスの削除はフォルダを消し、消せなければ次の起動で消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-store.ts と plate-db-core.ts の close・dropInstance"
+    design_ref: "detailed-design.md §16.8.1、requirements.md §3.15"
+    spec_file: site-vantage/test/main/plates/plate-store.test.ts
+    implemented: true
+    input: "a. 書いた後に site:close b. インスタンスを削除 c. 削除のフォルダの rm を一度失敗させ、起動の片付けを流す d. アプリの終了で close の応答を返さない"
+    expected: "a は -wal が空になり接続が無い。b はそのインスタンスのフォルダが無く、他のインスタンスは残る。c は <ID>.removed の印が残り、起動の片付けでフォルダと印が消える。d は 2 秒で terminate する"
+
+  - id: UT-1908
+    type: blackbox
+    title: "作業の置き場は実行の ID ごとに置き、保存・取り消し・捨てるで消し、起動で残りを消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-work.ts"
+    design_ref: "detailed-design.md §16.1.1、functional-design.md §15.8.3"
+    spec_file: site-vantage/test/main/plates/plate-work.test.ts
+    implemented: true
+    input: "2 つの実行の ID で置き、片方を消す。実行の ID に ../x を渡す。残ったフォルダがある状態で起動の片付けを流す"
+    expected: "消した実行のフォルダだけが無い。../x は invalidArgument。起動の片付けで work の下が空になる"
+
+  - id: UT-1909
+    type: blackbox
+    title: "CSV は BOM・CRLF・文字列の引用で書き、数値と null の形を決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-csv.ts"
+    design_ref: "detailed-design.md §16.10、functional-design.md §15.11.7"
+    spec_file: site-vantage/test/main/plates/plate-csv.test.ts
+    implemented: true
+    input: "文字列に 引用符・カンマ・改行(LF)・日本語を含み、数値に 1.23456・−0.5・法線 0.123456、床からの高さが null の行"
+    expected: "先頭が EF BB BF、行の終わりが CRLF、文字列は全部 引用符で囲まれ中の引用符が 2 つ、改行は値の中に残る。1.235・−0.500・0.1235 で数値は囲まない。null は空"
+
+  - id: UT-1910
+    type: blackbox
+    title: "式と見なされる先頭の字で始まる文字列の値だけに ' を付け、数値の列には付けない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-csv.ts"
+    design_ref: "detailed-design.md §16.10、requirements.md §4.15.4"
+    spec_file: site-vantage/test/main/plates/plate-csv.test.ts
+    implemented: true
+    input: "text が =1+1・+A・-10℃・@SUM(A1)・タブ始まり・CR 始まり・A=1、center_x が −1.5"
+    expected: "最初の 6 つの値の前に ' が付き、A=1 には付かない。center_x は −1.500 のまま"
+
+  - id: UT-1911
+    type: blackbox
+    title: "CSV の列は決めた見出しの順で、除外した記録を含めず、画面の並びで書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-csv.ts と plate-service.ts の plates:export-csv"
+    design_ref: "detailed-design.md §16.10、requirements.md §3.15"
+    spec_file: site-vantage/test/main/plates/plate-csv.test.ts
+    implemented: true
+    input: "除外 1 件を含む 5 件で、a. all b. 確度が high の条件で「除外したものを出す」を真 c. 並び text"
+    expected: "見出しが id から updated_at までの 33 列の決めた順。a は 4 行、b は high の除外でない行だけ、c は normalized の順。equipment_key と poi_id は空"
+
+  - id: UT-1912
+    type: blackbox
+    title: "CSV は一時ファイルに書いて rename し、失敗は一時ファイルを消し、取りやめは aborted"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-service.ts の plates:export-csv"
+    design_ref: "detailed-design.md §16.10"
+    spec_file: site-vantage/test/main/plates/plate-service.test.ts
+    implemented: true
+    input: "a. 3,000 件を書く b. 2 つ目の塊の書き込みで失敗させる c. ダイアログを取りやめる。既定のファイル名を控える"
+    expected: "a は written 3,000 で、書き終わるまで決めたパスにファイルが無い。b は storage の dbWrite で、一時ファイルも決めたパスのファイルも無い。c は aborted。既定の名前が plates-<サイト ID>-<YYYYMMDD>.csv"
+
+  - id: UT-1913
+    type: blackbox
+    title: "データベースと CSV に秘密の目印が現れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-service.ts・plate-db-core.ts・plate-csv.ts"
+    design_ref: "detailed-design.md §16.9.1、requirements.md §4.15.4"
+    spec_file: site-vantage/test/main/plates/plate-service.test.ts
+    implemented: true
+    input: "偽の IVION と偽の推論の口に目印を返させて、実行・保存・直し・CSV の書き出しを通し、sqlite のファイルと -wal と CSV のバイト列を読む"
+    expected: "どのバイト列にも目印(4 種と鍵の 3 つの形)が無い"
+
+  - id: UT-W1045
+    type: whitebox
+    title: "plate-db-core.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-db-core.ts"
+    design_ref: "detailed-design.md §16.8"
+    spec_file: site-vantage/test/main/plates/plate-db-core.test.ts
+    implemented: true
+    input: "知らない op、開いていないサイトへの query、同じ (group_id, rev) の写しの 2 回目、空のまとめの列の commit、ROLLBACK の失敗"
+    expected: "分岐の真偽の両側を通る。知らない op は invalidArgument"
+
+  - id: UT-W1046
+    type: whitebox
+    title: "plate-query.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-query.ts"
+    design_ref: "detailed-design.md §16.8.5"
+    spec_file: site-vantage/test/main/plates/plate-query.test.ts
+    implemented: true
+    input: "全部の条件が空、各集合が 1 つ・全部、語が空白だけ、並びの 3 つ"
+    expected: "分岐の真偽の両側を通り、束縛の値の数が文の ? の数と一致する"
+
+  - id: UT-W1047
+    type: whitebox
+    title: "plate-csv.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-csv.ts"
+    design_ref: "detailed-design.md §16.10"
+    spec_file: site-vantage/test/main/plates/plate-csv.test.ts
+    implemented: true
+    input: "空の文字列、NaN と無限(拒む)、向きの無い記録、円筒の記録、items が空"
+    expected: "分岐の真偽の両側を通る。有限でない数値は書かずに失敗する"
+
+  - id: UT-W1048
+    type: whitebox
+    title: "plate-store.ts と plate-paths.ts と plate-work.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-store.ts・plate-paths.ts・plate-work.ts"
+    design_ref: "detailed-design.md §16.8.1、detailed-design.md §16.8.6"
+    spec_file: site-vantage/test/main/plates/plate-store.test.ts
+    implemented: true
+    input: "worker の作成の失敗、知らない id の応答、exportRows の途中の失敗、置き場の作成の失敗、印が残っているのにフォルダが無い"
+    expected: "分岐の真偽の両側を通る"

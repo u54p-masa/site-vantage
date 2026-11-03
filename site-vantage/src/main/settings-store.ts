@@ -16,6 +16,9 @@ import {
   isSelectionOpacity,
 } from '../shared/bridge-api.ts';
 import { readAiLabelSettings } from '../shared/ai-api.ts';
+import { readMeshSettings } from '../shared/mesh-api.ts';
+import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-api.ts';
+import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
@@ -93,6 +96,10 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     showPois: typeof o['showPois'] === 'boolean' ? o['showPois'] : DEFAULT_SETTINGS.showPois,
     model3d: readModel3d(o['model3d']),
     aiLabel: readAiLabelSettings(o['aiLabel']),
+    mesh: readMeshSettings(o['mesh']),
+    meshTiled: readTiledSettings(o['meshTiled']),
+    // 無いグループの ID は読むときに外す(PlateService が withExistingGroups でグループの一覧と合わせる。詳細設計 §16.9.3)。
+    plates: readPlateSettings(o['plates']),
   };
 }
 
@@ -184,6 +191,11 @@ export class SettingsStore {
     }
   }
 
+  /** 今の値と合わせたタイル化の条件が組み合わせの規則(タイルの大きさ ≤ 閾値)を満たすか(詳細設計 §19.2.2)。 */
+  acceptsTiledPatch(patch: SettingsPatch): boolean {
+    return patch.meshTiled === undefined || checkTiledConditions({ ...this.#settings.meshTiled, ...patch.meshTiled }).ok;
+  }
+
   /** 検証済みの変更を当てて保存する。書けなくてもメモリの値は新しくし、saved を偽で返す(詳細設計 §10.3.1)。 */
   patch(patch: SettingsPatch): SettingsUpdated {
     const cur = this.#settings;
@@ -206,6 +218,9 @@ export class SettingsStore {
         selectionBox: { ...cur.model3d.selectionBox, ...patch.model3d?.selectionBox },
       },
       aiLabel: { ...cur.aiLabel, ...patch.aiLabel },
+      mesh: { ...cur.mesh, ...patch.mesh },
+      meshTiled: { ...cur.meshTiled, ...patch.meshTiled },
+      plates: applyPlateSettingsPatch(cur.plates, patch.plates),
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

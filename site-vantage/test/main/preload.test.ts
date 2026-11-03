@@ -5,6 +5,73 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
+import { PLATE_CHANNELS as P, PLATE_EVENTS } from '../../src/shared/plate-api.ts';
+import { MESH_CHANNELS as MC, MESH_EVENTS } from '../../src/shared/mesh-api.ts';
+import { MESH_TILED_CHANNELS as MT } from '../../src/shared/mesh-tiled-api.ts';
+
+/** メッシュ化の口と、それが invoke するチャネルと引数の数(詳細設計 §17.3.1)。 */
+const MESH_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['meshPrepare', MC.prepare, 1],
+  ['meshPano', MC.pano, 1],
+  ['meshPanoDepth', MC.panoDepth, 1],
+  ['meshPoints', MC.points, 1],
+  ['meshBuild', MC.build, 1],
+  ['meshComparePano', MC.comparePano, 1],
+  ['meshCancel', MC.cancel, 1],
+  ['meshPanoImage', MC.panoImage, 3],
+  ['meshList', MC.list, 1],
+  ['meshLoad', MC.load, 2],
+  ['meshSave', MC.save, 1],
+  ['meshDelete', MC.delete, 2],
+  ['meshGlb', MC.glb, 2],
+  ['meshExportPly', MC.exportPly, 3],
+  ['meshDiscard', MC.discard, 1],
+];
+
+/** タイル化メッシュの口と、それが invoke するチャネルと引数の数(詳細設計 §19.3.1)。 */
+const MESH_TILED_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['meshTiledPlan', MT.plan, 1],
+  ['meshTiledStart', MT.start, 1],
+  ['meshTiledNext', MT.next, 1],
+  ['meshTiledBuild', MT.build, 1],
+  ['meshTiledTileAbort', MT.tileAbort, 1],
+  ['meshTiledPointed', MT.pointed, 1],
+  ['meshTiledCancel', MT.cancel, 1],
+  ['meshTiledWork', MT.work, 1],
+  ['meshTiledResume', MT.resume, 1],
+  ['meshTiledOpenWork', MT.openWork, 1],
+  ['meshTiledLoad', MT.load, 3],
+  ['meshTiledRedo', MT.redo, 1],
+  ['meshTiledTileGlb', MT.tileGlb, 1],
+  ['meshTiledDeleteFaces', MT.deleteFaces, 1],
+  ['meshTiledSave', MT.save, 1],
+  ['meshTiledLibraryPrepare', MT.libraryPrepare, 1],
+  ['meshTiledExportPly', MT.exportPly, 1],
+  ['meshTiledDiscard', MT.discard, 1],
+];
+
+/** プレートの口と、それが invoke するチャネルと引数の数(詳細設計 §16.9.1)。 */
+const PLATE_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['platesGroups', P.groups, 0],
+  ['platesGroupsSave', P.groupsSave, 1],
+  ['platesGroupsDelete', P.groupsDelete, 1],
+  ['platesGroupsReset', P.groupsReset, 1],
+  ['platesGroupsExport', P.groupsExport, 1],
+  ['platesGroupsImport', P.groupsImport, 1],
+  ['platesPrepare', P.prepare, 1],
+  ['platesDetectPano', P.detectPano, 1],
+  ['platesCrop', P.crop, 1],
+  ['platesRead', P.read, 1],
+  ['platesCancel', P.cancel, 1],
+  ['platesDiscard', P.discard, 1],
+  ['platesCommit', P.commit, 1],
+  ['platesQuery', P.query, 1],
+  ['platesGet', P.get, 1],
+  ['platesImage', P.image, 1],
+  ['platesUpdate', P.update, 1],
+  ['platesDelete', P.delete, 1],
+  ['platesExportCsv', P.exportCsv, 1],
+];
 
 /** AI の口と、それが invoke するチャネルと引数の数(詳細設計 §15.9.1)。 */
 const AI_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
@@ -62,6 +129,7 @@ const EVENTS: readonly (readonly [keyof SiteVantageBridge, string, unknown])[] =
   ['onAppCloseRequested', APP_CLOSE_CHANNELS.closeRequested, undefined],
   ['onAiChanged', AI_EVENTS.changed, AI_STATUS],
   ['onAiInstallProgress', AI_EVENTS.installProgress, { stage: 'fetch', done: 1, total: 2 }],
+  ['onPlatesChanged', PLATE_EVENTS.changed, { handle: 1, ids: ['a'], all: false }],
 ];
 import { fakeIpcRenderer } from './fake-electron.ts';
 
@@ -83,7 +151,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -147,6 +215,13 @@ describe('preload', () => {
     // AI の口は決まった数の引数だけを渡す(余分な引数を素通ししない)。
     for (const [name] of AI_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
     expect(invoke.mock.calls).toEqual(AI_METHODS.map(([, ch, n]) => [ch, ...[1, 2, 3, 4, 5, 6].slice(0, n)]));
+    invoke.mockClear();
+    // プレートの口も決まった数の引数だけを渡す。読み込みの 1 回目(引数なし)は null を渡す。
+    for (const [name] of PLATE_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
+    expect(invoke.mock.calls).toEqual(PLATE_METHODS.map(([, ch, n]) => [ch, ...[1, 2, 3, 4, 5, 6].slice(0, n)]));
+    invoke.mockClear();
+    await bridge.platesGroupsImport();
+    expect(invoke.mock.calls).toEqual([[P.groupsImport, null]]);
     invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');
     expect(invoke.mock.calls).toEqual([[CHANNELS.settingsGet]]);
@@ -275,5 +350,41 @@ describe('UT-1318 preload は 3D モデルの口と 3 つの知らせの聞き�
     const source = readFileSync(join(process.cwd(), 'src/preload/preload.ts'), 'utf8');
     expect(source).not.toMatch(/invoke\(\s*channel|\.\.\.args|invoke:\s*ipcRenderer|exposeInMainWorld\([^)]*ipcRenderer/);
     expect([...source.matchAll(/exposeInMainWorld\(/g)]).toHaveLength(1);
+  });
+});
+
+describe('UT-2058 preload は mesh の口と mesh:progress の聞き手を出し、聞き手を外せる', () => {
+  it('a 出した口は §17.3.1 のチャネルの口だけで、決まったチャネルへ決まった数の引数を渡す', async () => {
+    const { bridge, invoke } = await load();
+    const meshKeys = Object.keys(bridge).filter((k) => (k.startsWith('mesh') && !k.startsWith('meshTiled')) || k === 'onMeshProgress');
+    expect(meshKeys.sort()).toEqual([...MESH_METHODS.map(([k]) => k as string), 'onMeshProgress'].sort());
+    for (const [name, channel, n] of MESH_METHODS) {
+      invoke.mockClear();
+      const args = Array.from({ length: n }, (_, i) => `arg${i}`);
+      await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');
+      expect(invoke).toHaveBeenCalledWith(channel, ...args);
+    }
+    // mesh:pano-image のタイルの名前は省けば渡さない(§16 の作業)。
+    invoke.mockClear();
+    await bridge.meshPanoImage('w', 3);
+    expect(invoke).toHaveBeenCalledWith(MC.panoImage, 'w', 3);
+    for (const [name, channel, n] of MESH_TILED_METHODS) {
+      invoke.mockClear();
+      const args = Array.from({ length: n }, (_, i) => `arg${i}`);
+      await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');
+      expect(invoke).toHaveBeenCalledWith(channel, ...args);
+    }
+  });
+  it('b mesh:progress の聞き手は 2 回呼ばれ、外した後は呼ばれない。形の違う値は渡さない', async () => {
+    const { bridge, emitter } = await load();
+    const seen: unknown[] = [];
+    const off = bridge.onMeshProgress((p) => seen.push(p));
+    const p = { runId: '00000000-0000-4000-8000-000000000001', stage: 'membrane', ratio: 0.5 };
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, p);
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, { ...p, ratio: 0.6, detail: 2 });
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, { ...p, ratio: 2 });
+    off();
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, p);
+    expect(seen).toEqual([p, { ...p, ratio: 0.6, detail: 2 }]);
   });
 });

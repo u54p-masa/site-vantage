@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-03
+updated: 2026-11-04
 ---
 
 # 詳細設計書 — SiteVantage — IVION のサイトの点群表示
@@ -29,7 +29,10 @@ updated: 2026-11-03
 | 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
 | 14. 3D モデルの配置とライブラリ | [detailed-design/model3d.md](detailed-design/model3d.md)(〜§14.4)・[detailed-design/model3d-2.md](detailed-design/model3d-2.md)(§14.5〜) |
 | 15. パノラマの物の切り出しと点群のラベル付け | [detailed-design/ai-label.md](detailed-design/ai-label.md)(15.1〜15.5)・[ai-label-run.md](detailed-design/ai-label-run.md)(15.6〜) |
+| 16. プレートの読み取り | [detailed-design/plate.md](detailed-design/plate.md)(16.1〜)・[plate-run.md](detailed-design/plate-run.md)(16.8〜) |
+| 17. 箱の中の点群のメッシュ化とパノラマによる修正 | [detailed-design/mesh.md](detailed-design/mesh.md)(§17〜§17.3)、[detailed-design/mesh-main.md](detailed-design/mesh-main.md)(§17.4〜§17.6)、[detailed-design/mesh-infer.md](detailed-design/mesh-infer.md)(§17.7〜§17.13) |
 | 18. 部材の当てはめによるモデル化 | [detailed-design/bim.md](detailed-design/bim.md)(§18〜§18.5)・[detailed-design/bim-infer.md](detailed-design/bim-infer.md)(§18.6〜§18.13) |
+| 19. 広い範囲のタイル化メッシュ | [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md)(§19〜§19.4)、[detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md)(§19.5〜§19.13) |
 | 20. 部材の残りの点群のオブジェクト化 | [detailed-design/bim-residual.md](detailed-design/bim-residual.md)(§20〜§20.6)・[detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md)(§20.7〜§20.13) |
 
 ## 1. ファイル構成設計
@@ -196,7 +199,6 @@ POI の表示で足す・変えるファイルは §9.1。
 | worker の出力 | `points`(マスクの後)・`positions`(Float32Array)・`colors`(Uint8Array、正規化前提) |
 | GPU | `position` と正規化の `color` の `BufferAttribute`。`Points` を箱の最小の角に置き、データセットの `Group` に行列を当てる |
 
-- 位置の演算は §5.6。
 - 色は `min(255, floor(値 ÷ colorDivisor))`。`colorDivisor` は `rgb` の `max` の最大が 255 以下なら 1、それ以外は 256(BE `src/reader/cloud-store.ts` の `readCloudExtras`)。
 - マスクは 0 が可視で、それ以外は捨てる。
 - 長さの契約: 点群のバイト列は `points × 1 点の実サイズの和`、マスクは `points` と一致しなければ `invalid`。その点は描かない(REQ-12)。`position` と `rgb` 以外の属性は読み飛ばす。
@@ -338,8 +340,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | proxy を選択が当たったときに読む | 全体を先に取ると、大きなサイトで最初の点が遅れる。選択は同期のまま、塊の到着で選び直す |
 
 ### 4.4. 定数の一覧
-
-同時数は §4.1。
 
 | 定数 | 値 | 置き場 |
 |---|---|---|

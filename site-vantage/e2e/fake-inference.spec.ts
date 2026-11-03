@@ -11,13 +11,18 @@ import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { parseProbeOutput } from '../src/main/ai/ai-judge.ts';
 import { buildFrames as productBuildFrames, readFrames as productReadFrames } from '../src/main/ai/frames.ts';
-import { type InferenceConnection, cancel, health, hello, segment, shutdown, translate } from '../src/main/ai/inference-client.ts';
+import { type InferenceConnection, cancel, health, hello, plateDetect, readText, segment, shutdown, translate } from '../src/main/ai/inference-client.ts';
+import { ocrInstallState, readInstallRecord } from '../src/main/ai/inference-record.ts';
+import { ocrModels, readManifest } from '../src/main/ai/manifest.ts';
+import { parseProbeOcr } from '../src/main/ai/provider/local-provider.ts';
 import { DECODER_WASM_SOURCES, createTileDecoder } from '../src/main/ai/image-decode.ts';
 import { checkLinuxListen } from '../src/main/ai/listen-check.ts';
-import { readNvrLevel } from '../src/main/ai/nvr.ts';
+import { deepestLevel, parseNvr, readNvrLevel } from '../src/main/ai/nvr.ts';
 import { equirectPosition, rotateByQuat } from '../src/shared/pano-geometry.ts';
 import { AI_CAMERA, AI_COLORS, AI_OBJECT, AI_POSE, AI_SHIFT, aiPanoNvr } from './fake-ivion/ai-pano.ts';
-import { FAKE_INFERENCE_MAIN } from './fake-inference/install.ts';
+import { PLATE_BOARDS, PLATE_BOARD_POINTS, PLATE_GROUP_COLORS, PLATE_POSE, PLATE_SCENE_COLORS, boardCenter, platePanoNvr } from './fake-ivion/plate-pano.ts';
+import { FAKE_INFERENCE_MAIN, FAKE_INFERENCE_VERSION, FAKE_OCR_ENV_VERSION, writeFakeInstall } from './fake-inference/install.ts';
+import { centerMean } from './fake-inference/serve.ts';
 import type { Scenario } from './fake-inference/scenario.ts';
 import { findObjects } from './fake-inference/segment.ts';
 import { buildFrames, packMask, readFrames, requestCanonical, responseCanonical, sha256Hex, sign, signatureMatches } from './fake-inference/wire.ts';
@@ -271,6 +276,149 @@ test.describe('serve', () => {
   });
 });
 
+/** 幅 w・高さ h の RGB を色 c で塗る(縁の 1/3 を枠の色 edge にする)。 */
+function crop(w: number, h: number, c: readonly number[], edge: readonly number[] = [128, 128, 128]): Uint8Array {
+  const rgb = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rgb.set(x >= w / 3 && x < (2 * w) / 3 && y >= h / 3 && y < (2 * h) / 3 ? c : edge, (y * w + x) * 3);
+  return rgb;
+}
+
+const RED = [220, 60, 40] as const;
+const BLUE = [40, 90, 220] as const;
+
+/** 灰の面に、色ごとの四角を塗る。 */
+function colorFace(rects: readonly { readonly rgb: readonly number[]; readonly r: readonly [number, number, number, number] }[]): Uint8Array {
+  const rgb = new Uint8Array(FACE * FACE * 3).fill(128);
+  for (const { rgb: c, r: [x0, y0, x1, y1] } of rects) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgb.set(c, (y * FACE + x) * 3);
+  return rgb;
+}
+
+test.describe('serve のプレートの読み取り(§16.13)', () => {
+  const groups = [
+    { id: 'room-sign', prompt: 'Room signs.', samWord: 'room sign' },
+    { id: 'equipment-nameplate', prompt: 'Nameplates.', samWord: 'nameplate' },
+  ];
+  const scenario = (extra: Partial<Scenario> = {}): Scenario => ({
+    prompts: {},
+    loadingMs: 0,
+    plates: { 'room-sign': { rgb: RED, tolerance: 30, score: 0.8 }, 'equipment-nameplate': { rgb: BLUE, tolerance: 30, score: 0.7 } },
+    readText: [
+      { rgb: RED, vlm: { lines: ['MEETING ROOM A', '201'], items: { location: 'MEETING ROOM A', number: '201', other: 'x' } }, ocr: [{ text: 'MEETING ROOM A', score: 0.97 }, { text: '201' }] },
+      { rgb: BLUE, vlm: { lines: ['ACME'], arrow: { kind: 'one', angleDeg: 90 } } },
+    ],
+    log: join(dir, 'requests.log'),
+    ...extra,
+  });
+  const open = async (s: Scenario): Promise<InferenceConnection> => {
+    const { conn } = await startServe(s);
+    const h = await hello(conn, randomBytes(16).toString('hex'));
+    return { ...conn, offsetMs: h.ok ? h.value.offsetMs : 0 };
+  };
+  const readReq = (requestId: number, reader: 'vlm' | 'ocr', rgb: Uint8Array, w = 90, h = 60) =>
+    reader === 'vlm'
+      ? { requestId, reader, width: w, height: h, rgb, script: 'mixed' as const, vertical: false, items: [{ key: 'location', name: '場所名' }, { key: 'number', name: '番号' }], hint: '', direction: 'none' as const }
+      : { requestId, reader, width: w, height: h, rgb, script: 'mixed' as const, vertical: false };
+  const logLines = (): Record<string, unknown>[] => readFileSync(join(dir, 'requests.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+
+  test('plate-detect はグループの色の連結成分をプレート・外接矩形を箱・連結成分をマスクにし、24 面の番号を受ける', async () => {
+    const c = await open(scenario());
+    const r = await plateDetect(c, {
+      requestId: 5,
+      faceSize: FACE,
+      threshold: 0.5,
+      groups,
+      faces: [
+        { face: 0, rgb: colorFace([{ rgb: RED, r: [100, 200, 300, 260] }, { rgb: BLUE, r: [500, 500, 600, 550] }]) },
+        { face: 17, rgb: colorFace([]) },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.models.map((m) => m.id)).toEqual(['sam3.1', 'qwen3-vl-4b']);
+    expect(r.value.faces.map((f) => [f.face, f.status, f.plates.length])).toEqual([[0, 'ok', 2], [17, 'ok', 0]]);
+    const [first, second] = r.value.faces[0]!.plates;
+    expect(first!.groups).toEqual([{ id: 'room-sign', score: 0.8 }]);
+    expect(first!.box.map((v) => Math.round(v * 10) / 10)).toEqual([99.2, 198.4, 297.6, 257.9]);
+    expect(bitAt(first!.mask, 200 * FACE + 100)).toBe(1);
+    expect(bitAt(first!.mask, 200 * FACE + 99)).toBe(0);
+    expect(second!.groups).toEqual([{ id: 'equipment-nameplate', score: 0.7 }]);
+    // しきい値より確からしさが低いグループは見つからない。選ばなかったグループも見つからない。
+    const high = await plateDetect(c, { requestId: 6, faceSize: FACE, threshold: 0.75, groups: [groups[1]!], faces: [{ face: 0, rgb: colorFace([{ rgb: RED, r: [100, 200, 300, 260] }, { rgb: BLUE, r: [500, 500, 600, 550] }]) }] });
+    expect(high.ok && high.value.faces[0]!.plates.length).toBe(0);
+    expect(logLines().filter((l) => l['path'] === '/v1/plate-detect').map((l) => [l['status'], l['lane']])).toEqual([[200, 'gpu'], [200, 'gpu']]);
+  });
+
+  test('read-text は中央の 1/3 の平均の色で表を引き、vlm と ocr を別の通り道で同時に受ける。表に無い色は readable 偽と空の行', async () => {
+    const c = await open(scenario({ laneDelayMs: { gpu: 400, cpu: 400 } }));
+    const [vlm, ocr] = await Promise.all([readText(c, readReq(11, 'vlm', crop(90, 60, RED))), readText(c, readReq(12, 'ocr', crop(90, 60, RED)))]);
+    expect(vlm.ok && vlm.value.vlm).toEqual({ readable: true, lines: ['MEETING ROOM A', '201'], items: { location: 'MEETING ROOM A', number: '201' }, arrow: { kind: 'none' } });
+    expect(vlm.ok && vlm.value.model.id).toBe('qwen3-vl-4b');
+    expect(ocr.ok && ocr.value.ocr?.lines).toEqual([
+      { text: 'MEETING ROOM A', score: 0.97, poly: [[0, 0], [90, 0], [90, 60], [0, 60]], vertical: false },
+      { text: '201', score: 0.95, poly: [[0, 0], [90, 0], [90, 60], [0, 60]], vertical: false },
+    ]);
+    expect(ocr.ok && ocr.value.model.id).toBe('pp-ocrv5');
+    // 同じ通り道の 2 つ目は 409 busy。
+    const [a, b] = await Promise.all([readText(c, readReq(13, 'vlm', crop(30, 30, BLUE), 30, 30)), readText(c, readReq(14, 'vlm', crop(30, 30, BLUE), 30, 30))]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    const rejected = [a, b].find((x) => !x.ok)!;
+    expect(!rejected.ok && rejected.error.kind).toBe('busy');
+    // 向きは要求の direction が none なら none。表に無い色は readable 偽。
+    const blue = [a, b].find((x) => x.ok)!;
+    expect(blue.ok && blue.value.vlm).toEqual({ readable: true, lines: ['ACME'], items: {}, arrow: { kind: 'none' } });
+    const unknown = await readText(c, readReq(17, 'vlm', crop(30, 30, [0, 255, 0]), 30, 30));
+    expect(unknown.ok && unknown.value.vlm).toEqual({ readable: false, lines: [], items: {}, arrow: { kind: 'none' } });
+    const arrow = await readText(c, { ...readReq(15, 'vlm', crop(30, 30, BLUE), 30, 30), items: [{ key: 'maker', name: 'メーカー' }], direction: 'arrow' });
+    expect(arrow.ok && arrow.value.vlm).toEqual({ readable: true, lines: ['ACME'], items: {}, arrow: { kind: 'one', angleDeg: 90 } });
+    const none = await readText(c, readReq(16, 'ocr', crop(30, 30, [0, 255, 0]), 30, 30));
+    expect(none.ok && none.value.ocr?.lines).toEqual([]);
+    // 控え: vlm と ocr が同時に使用中だった(cpu と gpu が並んだ)。
+    const reads = logLines().filter((l) => l['path'] === '/v1/read-text');
+    expect(reads.some((l) => (l['busy'] as { gpu: number; cpu: number }).gpu === 1 && (l['busy'] as { gpu: number; cpu: number }).cpu === 1)).toBe(true);
+    expect(reads.at(-1)!['laneStats']).toEqual({ gpu: 1, cpu: 1, both: 2 });
+  });
+
+  test('中央の 1/3 の平均の色は枠の色を含まない', () => {
+    expect(centerMean(crop(90, 60, RED), 90, 60)).toEqual([...RED]);
+    expect(centerMean(crop(90, 60, BLUE, RED), 90, 60)).toEqual([...BLUE]);
+  });
+
+  test('筋書きの失敗: 読み手ごとの N 回目の badFormat・timeout・modelFailed、OCR の起動の失敗(1 回目は modelFailed、続けて 2 回で 503 ocrStart)', async () => {
+    const c = await open(
+      scenario({
+        ocrStartFailures: 2,
+        faults: [
+          { on: 'readTextVlm', nth: 1, action: 'badFormat' },
+          { on: 'readTextVlm', nth: 2, action: 'timeout' },
+          { on: 'plateDetect', nth: 1, action: 'modelFailed' },
+        ],
+      }),
+    );
+    const v1 = await readText(c, readReq(21, 'vlm', crop(30, 30, RED), 30, 30));
+    expect(v1.ok && [v1.value.status, v1.value.vlm]).toEqual(['badFormat', undefined]);
+    const v2 = await readText(c, readReq(22, 'vlm', crop(30, 30, RED), 30, 30));
+    expect(v2.ok && v2.value.status).toBe('timeout');
+    const v3 = await readText(c, readReq(23, 'vlm', crop(30, 30, RED), 30, 30));
+    expect(v3.ok && v3.value.status).toBe('ok');
+    const o1 = await readText(c, readReq(24, 'ocr', crop(30, 30, RED), 30, 30));
+    expect(o1.ok && o1.value.status).toBe('modelFailed');
+    const o2 = await readText(c, readReq(25, 'ocr', crop(30, 30, RED), 30, 30));
+    expect(!o2.ok && o2.error.kind).toBe('ocrStart');
+    const o3 = await readText(c, readReq(26, 'ocr', crop(30, 30, RED), 30, 30));
+    expect(!o3.ok && o3.error.kind).toBe('ocrStart');
+    const p1 = await plateDetect(c, { requestId: 27, faceSize: FACE, threshold: 0.5, groups, faces: [{ face: 3, rgb: colorFace([{ rgb: RED, r: [0, 0, 100, 100] }]) }] });
+    expect(p1.ok && p1.value.faces.map((f) => [f.status, f.plates.length])).toEqual([['modelFailed', 0]]);
+  });
+
+  test('OCR の起動の失敗が 1 回なら次の要求で起動して読む', async () => {
+    const c = await open(scenario({ ocrStartFailures: 1 }));
+    const o1 = await readText(c, readReq(31, 'ocr', crop(30, 30, RED), 30, 30));
+    expect(o1.ok && o1.value.status).toBe('modelFailed');
+    const o2 = await readText(c, readReq(32, 'ocr', crop(30, 30, RED), 30, 30));
+    expect(o2.ok && o2.value.ocr?.lines.map((l) => l.text)).toEqual(['MEETING ROOM A', '201']);
+  });
+});
+
 /** 下位のコマンドを流して標準出力を読む。 */
 async function runSub(scenario: Scenario, args: readonly string[], env: NodeJS.ProcessEnv = {}, stdin = ''): Promise<{ code: number | null; stdout: string }> {
   const { cmd, argv } = command(scenario, ...args);
@@ -292,6 +440,21 @@ test.describe('probe・verify・fetch', () => {
     expect(p!.cudaAvailable).toBe(true);
     expect(p!.devices[0]!.freeMiB).toBeGreaterThan(0);
     expect(p!.models).toEqual({ 'sam3.1': { revision: 'a'.repeat(40), complete: true } });
+  });
+
+  test('導入の置き場は OCR を導入済みとして製品に読め、probe は ocr の ok と版を答える(§16.4.6)', async () => {
+    const install = writeFakeInstall(dir, { prompts: {} });
+    const record = readInstallRecord(install.root);
+    expect(record.state).toBe('ok');
+    expect(ocrInstallState(record)).toEqual({ installed: true, version: FAKE_INFERENCE_VERSION });
+    const m = readManifest(join(install.root, 'versions', FAKE_INFERENCE_VERSION, 'manifest.json'));
+    expect(m.ok && ocrModels(m.manifest).map((x) => x.id)).toEqual(['PP-OCRv5_mobile_det', 'PP-OCRv5_server_rec', 'PP-LCNet_x1_0_textline_ori']);
+    const r = await runSub({ prompts: {} }, ['probe'], { HF_HOME: join(install.root, 'models') });
+    expect(parseProbeOcr(r.stdout)).toEqual({ ok: true, version: FAKE_OCR_ENV_VERSION });
+    // OCR なしの置き場は導入済みでなく、probe は ocr を答えない。
+    const bare = writeFakeInstall(join(dir, 'bare'), { prompts: {} }, { ocr: false });
+    expect(ocrInstallState(readInstallRecord(bare.root)).installed).toBe(false);
+    expect(parseProbeOcr((await runSub({ prompts: {} }, ['probe'], { HF_HOME: join(bare.root, 'models') })).stdout)).toBeNull();
   });
 
   test('verify は env と sample の結果を返し、筋書きで verifyEnv を通さない', async () => {
@@ -339,5 +502,36 @@ test.describe('見本のパノラマ(偽 IVION)', () => {
     expect(near(colorAt(objectCenter), AI_COLORS.object)).toBe(true);
     expect(near(colorAt([wallX, 3.5 + AI_SHIFT[1], 2 + AI_SHIFT[2]]), AI_COLORS.wall)).toBe(true);
     expect(near(colorAt([AI_CAMERA[0] - 3 + AI_SHIFT[0], AI_CAMERA[1] + AI_SHIFT[1], AI_CAMERA[2] + AI_SHIFT[2]]), AI_COLORS.background)).toBe(true);
+  });
+});
+
+test.describe('プレートの見本のパノラマ(偽 IVION。§16.13)', () => {
+  test('4 つの段の見出しが読めて最も深い段が 4,096 の正距円筒になり、板の方向に板の色、板はグループの色の許す差の内', async () => {
+    const bytes = await platePanoNvr();
+    const archive = parseNvr(bytes);
+    expect(archive?.format).toBe('equirect');
+    expect(deepestLevel(archive!)).toMatchObject({ equirectWidth: 4096 });
+    const wasm = (path: string): WebAssembly.Module => new WebAssembly.Module(readFileSync(join(APP_ROOT, path)));
+    const decoder = await createTileDecoder({ jpeg: wasm(DECODER_WASM_SOURCES.jpeg), webp: wasm(DECODER_WASM_SOURCES.webp) });
+    const level = await readNvrLevel(bytes, decoder);
+    if (level?.format !== 'equirect') throw new Error('equirect でない');
+    const q = [PLATE_POSE.orientation.w, PLATE_POSE.orientation.x, PLATE_POSE.orientation.y, PLATE_POSE.orientation.z] as const;
+    const inverse = [q[0], -q[1], -q[2], -q[3]] as const;
+    const colorAt = (site: readonly [number, number, number]): number[] => {
+      const p = [PLATE_POSE.location.x, PLATE_POSE.location.y, PLATE_POSE.location.z];
+      const local = rotateByQuat(inverse, [site[0] - p[0]!, site[1] - p[1]!, site[2] - p[2]!]);
+      const [x, y] = equirectPosition(4096, 2048, local);
+      const i = (Math.floor(y) * 4096 + Math.floor(x)) * 3;
+      return [...level.rgb.subarray(i, i + 3)];
+    };
+    const diff = (a: readonly number[], b: readonly number[]): number => Math.max(...a.map((v, k) => Math.abs(v - b[k]!)));
+    for (const b of PLATE_BOARDS) {
+      expect(diff(colorAt(boardCenter(b)), b.rgb), b.key).toBeLessThanOrEqual(12);
+      expect(diff(b.rgb, PLATE_GROUP_COLORS[b.groupId]), b.key).toBeLessThanOrEqual(30);
+      expect(diff(PLATE_SCENE_COLORS.wall, PLATE_GROUP_COLORS[b.groupId])).toBeGreaterThan(60);
+      expect(PLATE_BOARD_POINTS[b.key], b.key).toBeGreaterThan(2_000);
+    }
+    // 同じグループの札どうしは、read-text の表の許す差(24)で分かれる。
+    expect(diff(PLATE_BOARDS[0]!.rgb, PLATE_BOARDS[1]!.rgb)).toBeGreaterThan(48);
   });
 });

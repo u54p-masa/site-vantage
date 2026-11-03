@@ -1,6 +1,8 @@
 // inference-provider.ts の列挙と checkRequest(詳細設計 §15.17.2)。偽の推論の口 fake-provider.ts が口の約束を満たすことも確かめる。
 import { describe, expect, it } from 'vitest';
-import { FAILURE_KINDS, type JobEvent, type JobRequest, REQUEST_KINDS, checkRequest } from '../../../../src/main/ai/provider/inference-provider.ts';
+import {
+  FAILURE_KINDS, type InputOpenRequest, type JobEvent, type JobRequest, REQUEST_KINDS, checkInputOpen, checkRequest, laneOf,
+} from '../../../../src/main/ai/provider/inference-provider.ts';
 import { FakeProvider, failureResult, fakeCapabilities, segmentResult } from '../fake-provider.ts';
 
 const face = (n: number) => ({ face: n, rgb: new Uint8Array(0) });
@@ -13,9 +15,9 @@ const seg = (over: Partial<{ method: 'word' | 'sentence'; text: string; faceSize
 
 describe('inference-provider.ts', () => {
   it('UT-1628 要求の種類と失敗の種別は列挙で持ち、checkRequest は能力に無い種類・方式と上限を超える要求を拒む', () => {
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod']);
     expect([...FAILURE_KINDS]).toEqual(['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded']);
-    const caps = { requestKinds: ['segment'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } };
+    const caps = { requestKinds: ['segment'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } };
     // a. segment の語・6 面。
     expect(checkRequest(caps, seg())).toBeNull();
     // b. translate。
@@ -52,5 +54,41 @@ describe('inference-provider.ts', () => {
     p.complete(r2.jobId, failureResult('unavailable', 'wslNetwork'));
     expect(await p.result(r2.jobId)).toEqual({ ok: false, failure: 'unavailable', reason: 'wslNetwork' });
     expect((await p.capabilities('auto')).limits).toEqual(fakeCapabilities().limits);
+  });
+
+  it('UT-2059 REQUEST_KINDS と laneOf と checkRequest・checkInputOpen に meshBuild・panoDepth・meshCompare を足す', () => {
+    const meshBuild = { inputBytesMax: 4 * 1024 ** 3, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 1 };
+    const limits = { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600, meshBuild };
+    const caps = { requestKinds: ['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare'] as const, methods: ['word', 'sentence'] as const, limits };
+    const cmp = (faces: number, size = 1008): JobRequest => ({
+      requestId: 'c',
+      kind: 'meshCompare',
+      tier: 2,
+      payload: { faceSize: size, faces: Array.from({ length: faces }, (_, i) => ({ face: i, photo: new Uint8Array(size * size * 3), render: new Uint8Array(size * size * 3) })) },
+    });
+    const depth = (width: number): JobRequest => ({ requestId: 'd', kind: 'panoDepth', tier: 2, payload: { rgb: new Uint8Array(width * 1024 * 3), width, height: 1024 } });
+    const open = (points: number, panoramas: number, totalBytes: number): InputOpenRequest => ({ requestId: 'm', kind: 'meshBuild', header: { points: { count: points }, panoramas: Array.from({ length: panoramas }, () => ({})) }, totalBytes });
+    // a. 通り道。
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod']);
+    expect(laneOf({ kind: 'meshBuild' })).toBe('cpu');
+    for (const kind of ['panoDepth', 'meshCompare', 'segment', 'translate'] as const) expect(laneOf({ kind }), kind).toBe('gpu');
+    // b. 見出しの点の数・パノラマの数・入力の大きさの上限ちょうどと 1 超え。
+    expect(checkInputOpen(caps, open(50_000_000, 200, 4 * 1024 ** 3))).toBeNull();
+    expect(checkInputOpen(caps, open(50_000_001, 200, 1))).toBe('meshInput');
+    expect(checkInputOpen(caps, open(1, 201, 1))).toBe('meshInput');
+    expect(checkInputOpen(caps, open(1, 1, 4 * 1024 ** 3 + 1))).toBe('meshInput');
+    // c. meshCompare の面 7・大きさ 1,007。6 面の 1,008 は通る。
+    expect(checkRequest(caps, cmp(6))).toBeNull();
+    expect(checkRequest(caps, cmp(7))).toBe('faceCount');
+    expect(checkRequest(caps, cmp(6, 1007))).toBe('faceSize');
+    // d. panoDepth の width 2,047。
+    expect(checkRequest(caps, depth(2048))).toBeNull();
+    expect(checkRequest(caps, depth(2047))).toBe('depthSize');
+    // e. meshBuild を submit で投入する形は拒む。
+    expect(checkRequest(caps, { kind: 'meshBuild' })).toBe('requestKind');
+    // f. limits.meshBuild が null、能力に meshBuild が無い。
+    expect(checkInputOpen({ ...caps, limits: { ...limits, meshBuild: null } }, open(1, 1, 1))).toBe('requestKind');
+    expect(checkInputOpen({ ...caps, requestKinds: ['segment'] }, open(1, 1, 1))).toBe('requestKind');
+    expect(checkRequest({ ...caps, requestKinds: ['segment'] }, depth(2048))).toBe('requestKind');
   });
 });

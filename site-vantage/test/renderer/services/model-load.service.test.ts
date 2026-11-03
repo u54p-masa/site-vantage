@@ -24,6 +24,7 @@ function harness() {
       return { sourceVersion: json.sourceVersion, build: () => ({ from: 'converted' }) };
     }),
     serializeConverted: vi.fn<ModelBuilder<Obj>['serializeConverted']>((_r, v) => enc.encode(JSON.stringify({ sourceVersion: v }))),
+    buildTiled: vi.fn<ModelBuilder<Obj>['buildTiled']>(async () => ({ from: 'tiled' })),
   } satisfies ModelBuilder<Obj>;
   const layer = { add: vi.fn<ModelLayerPort<Obj>['add']>(), remove: vi.fn<ModelLayerPort<Obj>['remove']>() } satisfies ModelLayerPort<Obj>;
   const loader = new ModelLoadService<Obj>({ storage: h.storage, scene: h.scene, busy: h.busy, builder, layer });

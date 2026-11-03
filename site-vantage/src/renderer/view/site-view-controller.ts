@@ -21,6 +21,9 @@ import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
 import { PanoMarkers, type PanoMarkerDraw } from './pano-markers.ts';
 import { pickMarker, type ScreenMarker } from './pano-pick.ts';
+import { PlateMarkers, type PlateMarkerDraw } from './plate-markers.ts';
+import { pickPlate, type ScreenPlate } from './plate-pick.ts';
+import { flyCamera, type FlyTarget } from './plate-fly.ts';
 import { POI_STATE, PoiLayer } from './poi-layer.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
@@ -181,6 +184,10 @@ export class SiteViewController {
   #panos: readonly PanoMarkerDraw[] = [];
   /** 印を押した(選んだパノラマを対象にしているときだけ置く。null なら印の判定をしない)。 */
   #panoListener: ((imageId: number) => void) | null = null;
+  readonly #plateMarkers: PlateMarkers;
+  #plates: readonly PlateMarkerDraw[] = [];
+  /** プレートの印を押した(null なら印の判定をしない)。 */
+  #plateListener: ((id: string) => void) | null = null;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -262,11 +269,14 @@ export class SiteViewController {
     });
     this.#poiLayer = new PoiLayer(this.#engine.scene);
     this.#panoMarkers = new PanoMarkers(this.#engine.scene);
+    this.#plateMarkers = new PlateMarkers(this.#engine.scene);
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
         this.#poiLayer.setPixelRatio(this.#engine.pixelRatio);
         this.#panoMarkers.setPixelRatio(this.#engine.pixelRatio);
+        // プレートの印の 10 px の下限(1 px の長さ / 奥行き 1 m)。
+        this.#plateMarkers.setPxToWorld((2 * Math.tan((this.#engine.camera.fov * Math.PI) / 360)) / Math.max(1, this.#engine.height));
         this.view.flushUploads();
         // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
         this.crop.prepareFrame();
@@ -842,6 +852,77 @@ export class SiteViewController {
     return true;
   }
 
+  // ---- プレートの記録の印(詳細設計 §16.11.4) ----
+
+  /** 印の列と選んだ記録(空の列で消す)。 */
+  setPlateMarkers(markers: readonly PlateMarkerDraw[], selected: string | null): void {
+    this.#plates = markers;
+    this.#plateMarkers.setMarkers(markers, selected);
+    this.#engine.requestRender();
+  }
+
+  /** 印を押したときの聞き手(null で印の判定をしない)。 */
+  onPlatePick(listener: ((id: string) => void) | null): void {
+    this.#plateListener = listener;
+  }
+
+  setPlateAccent(color: string): void {
+    this.#plateMarkers.setAccent(color);
+    this.#engine.requestRender();
+  }
+
+  /** 印の画面の四角(面の 4 隅を投影した外接矩形)と奥行き。隅が近平面より手前の印は除く。 */
+  plateScreenRects(): ScreenPlate[] {
+    if (this.navigator.camera === null || this.#plates.length === 0) return [];
+    const camera = this.#engine.camera;
+    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
+    const { width, height } = this.#engine;
+    const out: ScreenPlate[] = [];
+    for (const plate of this.#plates) {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      let ok = true;
+      const c = plate.center;
+      const wc = m[3]! * c[0] + m[7]! * c[1] + m[11]! * c[2] + m[15]!;
+      for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const) {
+        const p = [0, 1, 2].map((k) => c[k]! + plate.e1[k]! * a * plate.w + plate.e2[k]! * b * plate.h);
+        const w = m[3]! * p[0]! + m[7]! * p[1]! + m[11]! * p[2]! + m[15]!;
+        if (w < camera.near) {
+          ok = false;
+          break;
+        }
+        const x = ((m[0]! * p[0]! + m[4]! * p[1]! + m[8]! * p[2]! + m[12]!) / w + 1) * (width / 2);
+        const y = (1 - (m[1]! * p[0]! + m[5]! * p[1]! + m[9]! * p[2]! + m[13]!) / w) * (height / 2);
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+      if (ok) out.push({ id: plate.id, x0, y0, x1, y1, depth: wc });
+    }
+    return out;
+  }
+
+  #pickPlate(x: number, y: number): boolean {
+    const listener = this.#plateListener;
+    if (listener === null) return false;
+    const id = pickPlate(this.plateScreenRects(), x, y);
+    if (id === null) return false;
+    listener(id);
+    return true;
+  }
+
+  /** 記録へ飛ぶ(§2.5.1 の補間)。視点が無ければ偽。 */
+  flyToPlate(target: FlyTarget): boolean {
+    const cam = this.navigator.camera;
+    if (cam === null) return false;
+    this.navigator.flyTo(flyCamera(target, cam.fov));
+    this.#userMoved = true;
+    return true;
+  }
+
   /** 描いている範囲の点か: クロップの箱の中で、天井より下(機能設計 §9・§11。POI の印と計測のピックが使う)。 */
   #shownAt(p: Vec3): boolean {
     const box = this.view.crop;
@@ -885,6 +966,8 @@ export class SiteViewController {
         if (this.measure !== null && this.measure.snapshot().kind !== null) return;
         // パノラマの印は点と POI の上に重ねるので先に見る(押してから 3 px 以内で離したときだけ。cloud-navigator の click)。
         if (this.#pickPano(note.x, note.y)) return;
+        // プレートの印も点と POI の上に重ねるので POI より先に見る。
+        if (this.#pickPlate(note.x, note.y)) return;
         this.#poiListener({ kind: 'click', id: this.#pick(note.x, note.y) });
         return;
       default:
@@ -910,6 +993,7 @@ export class SiteViewController {
     this.view.reset();
     this.#poiLayer.dispose();
     this.#panoMarkers.dispose();
+    this.#plateMarkers.dispose();
     this.#engine.dispose();
   }
 }

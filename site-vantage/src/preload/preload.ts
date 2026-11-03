@@ -4,7 +4,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { CHANNELS, type SiteVantageBridge, isAuthChanged, isConnectivityChanged } from '../shared/bridge-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS, isAiInstallProgress, isAiStatus } from '../shared/ai-api.ts';
 import { isCacheView } from '../shared/cache-api.ts';
+import { MESH_CHANNELS as MC, MESH_EVENTS, isMeshProgress } from '../shared/mesh-api.ts';
+import { MESH_TILED_CHANNELS as MT, MESH_TILED_EVENTS, isMeshTiledChanged } from '../shared/mesh-tiled-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS, isModel3dChanged, isModel3dProgress } from '../shared/model3d-api.ts';
+import { PLATE_CHANNELS as P, PLATE_EVENTS, type PlateBridge, isPlateChanged } from '../shared/plate-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
 function subscribe<T>(channel: string, accept: (v: unknown) => v is T, listener: (event: T) => void): () => void {
@@ -103,6 +106,64 @@ const bridge: SiteVantageBridge = {
   labelsDelete: (handle, id) => ipcRenderer.invoke(A.labelsDelete, handle, id),
   onAiChanged: (listener) => subscribe(AI_EVENTS.changed, isAiStatus, listener),
   onAiInstallProgress: (listener) => subscribe(AI_EVENTS.installProgress, isAiInstallProgress, listener),
+
+  meshPrepare: (request) => ipcRenderer.invoke(MC.prepare, request),
+  meshPano: (request) => ipcRenderer.invoke(MC.pano, request),
+  meshPanoDepth: (request) => ipcRenderer.invoke(MC.panoDepth, request),
+  meshPoints: (request) => ipcRenderer.invoke(MC.points, request),
+  meshBuild: (request) => ipcRenderer.invoke(MC.build, request),
+  meshComparePano: (request) => ipcRenderer.invoke(MC.comparePano, request),
+  meshCancel: (runId) => ipcRenderer.invoke(MC.cancel, runId),
+  meshPanoImage: (workId, imageId, tile) => (tile === undefined ? ipcRenderer.invoke(MC.panoImage, workId, imageId) : ipcRenderer.invoke(MC.panoImage, workId, imageId, tile)),
+  meshList: (handle) => ipcRenderer.invoke(MC.list, handle),
+  meshLoad: (handle, resultId) => ipcRenderer.invoke(MC.load, handle, resultId),
+  meshSave: (request) => ipcRenderer.invoke(MC.save, request),
+  meshDelete: (handle, resultId) => ipcRenderer.invoke(MC.delete, handle, resultId),
+  meshGlb: (workId, deleted) => ipcRenderer.invoke(MC.glb, workId, deleted),
+  meshExportPly: (workId, deleted, suggestedName) => ipcRenderer.invoke(MC.exportPly, workId, deleted, suggestedName),
+  meshDiscard: (workId) => ipcRenderer.invoke(MC.discard, workId),
+  onMeshProgress: (listener) => subscribe(MESH_EVENTS.progress, isMeshProgress, listener),
+
+  meshTiledPlan: (request) => ipcRenderer.invoke(MT.plan, request),
+  meshTiledStart: (request) => ipcRenderer.invoke(MT.start, request),
+  meshTiledNext: (runId) => ipcRenderer.invoke(MT.next, runId),
+  meshTiledBuild: (request) => ipcRenderer.invoke(MT.build, request),
+  meshTiledTileAbort: (request) => ipcRenderer.invoke(MT.tileAbort, request),
+  meshTiledPointed: (request) => ipcRenderer.invoke(MT.pointed, request),
+  meshTiledCancel: (runId) => ipcRenderer.invoke(MT.cancel, runId),
+  meshTiledWork: (handle) => ipcRenderer.invoke(MT.work, handle),
+  meshTiledResume: (handle) => ipcRenderer.invoke(MT.resume, handle),
+  meshTiledOpenWork: (handle) => ipcRenderer.invoke(MT.openWork, handle),
+  meshTiledLoad: (handle, resultId, discard) => ipcRenderer.invoke(MT.load, handle, resultId, discard),
+  meshTiledRedo: (request) => ipcRenderer.invoke(MT.redo, request),
+  meshTiledTileGlb: (request) => ipcRenderer.invoke(MT.tileGlb, request),
+  meshTiledDeleteFaces: (request) => ipcRenderer.invoke(MT.deleteFaces, request),
+  meshTiledSave: (request) => ipcRenderer.invoke(MT.save, request),
+  meshTiledLibraryPrepare: (request) => ipcRenderer.invoke(MT.libraryPrepare, request),
+  meshTiledExportPly: (request) => ipcRenderer.invoke(MT.exportPly, request),
+  meshTiledDiscard: (workId) => ipcRenderer.invoke(MT.discard, workId),
+  onMeshTiledChanged: (listener) => subscribe(MESH_TILED_EVENTS.changed, isMeshTiledChanged, listener),
+  platesGroups: () => ipcRenderer.invoke(P.groups),
+  platesGroupsSave: (group) => ipcRenderer.invoke(P.groupsSave, group),
+  platesGroupsDelete: (id) => ipcRenderer.invoke(P.groupsDelete, id),
+  platesGroupsReset: (id) => ipcRenderer.invoke(P.groupsReset, id),
+  platesGroupsExport: (ids) => ipcRenderer.invoke(P.groupsExport, ids),
+  // 引数なしは 1 回目(ファイルを選ぶ)、答えは 2 回目。
+  platesGroupsImport: ((answer?: unknown) => ipcRenderer.invoke(P.groupsImport, answer ?? null)) as PlateBridge['platesGroupsImport'],
+  platesPrepare: (request) => ipcRenderer.invoke(P.prepare, request),
+  platesDetectPano: (request) => ipcRenderer.invoke(P.detectPano, request),
+  platesCrop: (request) => ipcRenderer.invoke(P.crop, request),
+  platesRead: (request) => ipcRenderer.invoke(P.read, request),
+  platesCancel: (requestIds) => ipcRenderer.invoke(P.cancel, requestIds),
+  platesDiscard: (runId) => ipcRenderer.invoke(P.discard, runId),
+  platesCommit: (request) => ipcRenderer.invoke(P.commit, request),
+  platesQuery: (request) => ipcRenderer.invoke(P.query, request),
+  platesGet: (request) => ipcRenderer.invoke(P.get, request),
+  platesImage: (request) => ipcRenderer.invoke(P.image, request),
+  platesUpdate: (request) => ipcRenderer.invoke(P.update, request),
+  platesDelete: (request) => ipcRenderer.invoke(P.delete, request),
+  platesExportCsv: (request) => ipcRenderer.invoke(P.exportCsv, request),
+  onPlatesChanged: (listener) => subscribe(PLATE_EVENTS.changed, isPlateChanged, listener),
 };
 
 contextBridge.exposeInMainWorld('siteVantage', bridge);

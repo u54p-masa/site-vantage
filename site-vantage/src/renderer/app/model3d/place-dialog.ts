@@ -364,7 +364,7 @@ export class PlaceDialog {
     }
     // 置いた直後の表示はプレビューで組み立てたオブジェクトを使う(保存先から読み直さない。機能設計 §13.20.1)。
     const object = this.trial().status === 'loaded' ? (this.preview()?.takeContent() ?? undefined) : undefined;
-    const source: PlaceRequest['source'] = r.type === 'local' ? { type: 'local', name: r.file.name, bytes: bytes ?? new Uint8Array() } : { type: 'library', itemId: r.item.id, fileName: r.item.content.fileName };
+    const source: PlaceRequest['source'] = r.type === 'local' ? { type: 'local', name: r.file.name, bytes: bytes ?? new Uint8Array() } : { type: 'library', itemId: r.item.id, fileName: r.item.content.fileName, ...(r.item.content.files === undefined ? {} : { files: r.item.content.files }) };
     void this.#catalog.place({ content, source, icon, ...(object === undefined ? {} : { object }) });
     this.closed.emit();
   }

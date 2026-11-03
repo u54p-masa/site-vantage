@@ -10,17 +10,25 @@ from __future__ import annotations
 import ctypes
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import IO, Any, Callable
 
 from .llama_server import executable
+from .ocr_proc import CHILD_ENV, venv_python
 from .residency import snapshot_dir
 from .server import detect_form
 
 MIB = 1024 * 1024
 LLAMA_VERSION_TIMEOUT_SEC = 20
+# 深度推定のモデルの ID(機能設計 §16.2.3。既定と代わりの候補)
+DEPTH_MODEL_IDS = ("depth-any-panoramas", "depthmaster", "moge")
+#: OCR の環境の調べの上限(詳細設計 §16.4.6)。
+OCR_PROBE_TIMEOUT_SEC = 30
+OCR_PROBE_CODE = "import paddleocr; print(paddleocr.__version__)"
+_OCR_VERSION = re.compile(r"\d{1,4}\.\d{1,4}(?:\.\d{1,4})?(?:[A-Za-z0-9.+-]{0,32})")
 
 
 def import_torch() -> Any:
@@ -80,6 +88,63 @@ def llama_tag(output: str) -> str | None:
     return f"b{match.group(1)}" if match else None
 
 
+def import_open3d() -> Any:
+    import open3d
+
+    return open3d
+
+
+def open3d_version(loader: Callable[[], Any] = import_open3d) -> str | None:
+    """Open3D が読み込めればその版(メッシュ化の判定。詳細設計 §17.7.12)。読めなければ None。"""
+    try:
+        return str(loader().__version__)
+    except Exception:  # noqa: BLE001 — 例外の文を出さない
+        return None
+
+
+def depth_weights(models: dict[str, dict[str, Any]]) -> bool:
+    """深度推定の重みがそろっているか(候補のどれかの取るファイルがそろう)。"""
+    return any(models.get(model_id, {}).get("complete") for model_id in DEPTH_MODEL_IDS)
+
+
+def work_free_bytes(root: Path) -> int:
+    """作業の置き場(版の環境の work/。無ければ版の環境)の空き。"""
+    work = root / "work"
+    return int(shutil.disk_usage(work if work.is_dir() else root).free)
+
+
+def mesh_lod_limits() -> dict[str, int]:
+    """この版が受ける meshLod の上限(詳細設計 §19.3.3。受けない版はこのキーを出さない)。"""
+    from sv_inference.mesh.schema import LOD_FACES_MAX, LOD_INPUT_BYTES_MAX
+
+    return {"inputBytesMax": LOD_INPUT_BYTES_MAX, "facesMax": LOD_FACES_MAX}
+def ocr_version_output(python: Path, timeout: float = OCR_PROBE_TIMEOUT_SEC) -> str:
+    """OCR の環境の Python で paddleocr を import して版を書かせる。環境は OCR の子と同じ許した変数だけ。"""
+    import os
+
+    env = {name: os.environ[name] for name in CHILD_ENV if name in os.environ}
+    result = subprocess.run([str(python), "-c", OCR_PROBE_CODE], stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=timeout, check=False, env=env)
+    if result.returncode != 0:
+        raise OSError("ocr import failed")
+    return result.stdout.decode("utf-8", "replace")
+
+
+def ocr_report(ocr_dir: Path, run: Callable[[Path], str] = ocr_version_output,
+               platform: str = sys.platform) -> dict[str, Any]:
+    """`ocr: {ok, version}`。環境が無い・import が通らない・30 秒を超えたら ok 偽(調べの全体は失敗にしない)。"""
+    python = venv_python(ocr_dir, platform)
+    if not python.is_file():
+        return {"ok": False, "version": None}
+    try:
+        output = run(python)
+    except (OSError, subprocess.SubprocessError):
+        return {"ok": False, "version": None}
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    version = lines[-1] if lines and _OCR_VERSION.fullmatch(lines[-1]) else None
+    return {"ok": version is not None, "version": version}
+
+
 def total_ram_mib() -> int:
     import psutil
 
@@ -103,7 +168,10 @@ def models_report(manifest: dict[str, Any], hf_home: Path | None) -> dict[str, d
 def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = import_torch,
               driver: Callable[[], str | None] = cuda_driver_version,
               llama_output: Callable[[Path], str] = llama_version_output,
-              ram: Callable[[], int] = total_ram_mib, form: str | None = None) -> dict[str, Any]:
+              ram: Callable[[], int] = total_ram_mib, form: str | None = None,
+              open3d: Callable[[], Any] = import_open3d,
+              free: Callable[[Path], int] = work_free_bytes,
+              ocr_output: Callable[[Path], str] = ocr_version_output) -> dict[str, Any]:
     try:
         manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -114,10 +182,13 @@ def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = i
     except (OSError, subprocess.SubprocessError):
         tag = None
     report = torch_report(loader)
+    models = models_report(manifest, hf_home)
     return {"devices": report["devices"], "driverCuda": driver(), "torch": report["torch"],
             "cudaAvailable": report["cudaAvailable"],
             "llama": {"tag": tag, "ok": tag is not None and tag == expected},
-            "ramMiB": ram(), "models": models_report(manifest, hf_home)}
+            "ramMiB": ram(), "models": models, "open3d": open3d_version(open3d),
+            "depthWeights": depth_weights(models), "workFreeBytes": free(root), "meshLod": mesh_lod_limits(),
+            "ocr": ocr_report(root / "ocr", ocr_output)}
 
 
 def main(root: Path, hf_home: Path | None, stdout: IO[str]) -> int:

@@ -9,6 +9,7 @@ import { volumeRecordInput } from './volume-fixtures.ts';
 import { fakeIpcMain } from '../main/fake-electron.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS, AI_EVENTS } from '../../src/shared/ai-api.ts';
+import { PLATE_CHANNELS, PLATE_EVENTS } from '../../src/shared/plate-api.ts';
 
 const MIB = 1024 * 1024;
 const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
@@ -18,7 +19,7 @@ describe('チャネル', () => {
     expect(Object.values(CHANNELS).sort()).toEqual(
       ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'volume:list', 'volume:load', 'volume:save', 'volume:delete', 'measure:list', 'measure:put', 'measure:remove', 'pois:list', 'poi:icon', 'cache:get', 'cache:clear', 'cache:pin', 'cache:resume', 'cache:check', 'cache:cancel-pin', 'cache:unpin', 'auth:changed', 'cache:changed', 'connectivity:changed'].sort(),
     );
-    // 2. invoke は本体の 35 本と、詳細設計 §14.4.1 の model3d の 23 本と app:close と、UT-1770 の ai と labels の 16 本の計 75 本。
+    // 2. invoke は本体の 35 本と、詳細設計 §14.4.1 の model3d の 23 本と app:close と、UT-1770 の ai と labels の 16 本と、UT-1920 の plates の 19 本の計 94 本。
     const model3d = [
       'model3d:status', 'model3d:auth-start', 'model3d:placements-list', 'model3d:placement-get', 'model3d:placement-put', 'model3d:placement-remove',
       'model3d:library-list', 'model3d:library-put', 'model3d:library-remove', 'model3d:category-add', 'model3d:category-rename', 'model3d:category-remove',
@@ -26,17 +27,18 @@ describe('チャネル', () => {
       'model3d:write-abort', 'model3d:prepare-copy', 'model3d:op-query', 'model3d:op-abort', 'model3d:cancel',
     ];
     const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
-    const invokes = [...Object.values(CHANNELS).filter((c) => !events.includes(c)), ...Object.values(MODEL3D_CHANNELS), APP_CLOSE_CHANNELS.close, ...Object.values(AI_CHANNELS)];
-    expect(invokes).toHaveLength(75);
+    const invokes = [...Object.values(CHANNELS).filter((c) => !events.includes(c)), ...Object.values(MODEL3D_CHANNELS), APP_CLOSE_CHANNELS.close, ...Object.values(AI_CHANNELS), ...Object.values(PLATE_CHANNELS)];
+    expect(invokes).toHaveLength(94);
     expect(Object.values(MODEL3D_CHANNELS).sort()).toEqual(model3d.sort());
     expect(Object.values(AI_CHANNELS)).toHaveLength(16);
-    expect(new Set(invokes).size).toBe(75);
-    // 3. メインからの知らせは 8 本。
-    expect([...events, ...Object.values(MODEL3D_EVENTS), APP_CLOSE_CHANNELS.closeRequested, ...Object.values(AI_EVENTS)].sort()).toEqual(
-      ['ai:changed', 'ai:install-progress', 'app:close-requested', 'auth:changed', 'cache:changed', 'connectivity:changed', 'model3d:changed', 'model3d:progress'],
+    expect(Object.values(PLATE_CHANNELS)).toHaveLength(19);
+    expect(new Set(invokes).size).toBe(94);
+    // 3. メインからの知らせは 9 本。
+    expect([...events, ...Object.values(MODEL3D_EVENTS), APP_CLOSE_CHANNELS.closeRequested, ...Object.values(AI_EVENTS), ...Object.values(PLATE_EVENTS)].sort()).toEqual(
+      ['ai:changed', 'ai:install-progress', 'app:close-requested', 'auth:changed', 'cache:changed', 'connectivity:changed', 'model3d:changed', 'model3d:progress', 'plates:changed'],
     );
     expect(Object.values(APP_CLOSE_CHANNELS).sort()).toEqual(['app:close', 'app:close-requested']);
-    // 4. 3D モデルの口と AI の口に URL を引数に持つものは無い。
+    // 4. 3D モデルの口と AI の口とプレートの口に URL を引数に持つものは無い。
     const api = readFileSync(join(process.cwd(), 'src/shared/model3d-api.ts'), 'utf8');
     const model3dBridge = /export interface Model3dBridge \{([\s\S]*?)\n\}/.exec(api)?.[1] ?? '';
     expect(model3dBridge.length).toBeGreaterThan(0);
@@ -45,8 +47,12 @@ describe('チャネル', () => {
     const aiBridge = /export interface AiBridge \{([\s\S]*?)\n\}/.exec(aiSource)?.[1] ?? '';
     expect(aiBridge.length).toBeGreaterThan(0);
     expect(aiBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
+    const plateSource = readFileSync(join(process.cwd(), 'src/shared/plate-api.ts'), 'utf8');
+    const plateBridge = /export interface PlateBridge \{([\s\S]*?)\n\}/.exec(plateSource)?.[1] ?? '';
+    expect(plateBridge.length).toBeGreaterThan(0);
+    expect(plateBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
-    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     const withUrl = bridge.split('\n').filter((l) => /\burl\b/i.test(l) && !l.trim().startsWith('/**'));
     expect(withUrl).toHaveLength(1);
     expect(withUrl[0]).toContain('instancesAdd(url: string');
@@ -149,6 +155,9 @@ describe('parseSettingsPatch', () => {
       showPois: true,
       model3d: { autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l' },
       aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' },
+      plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] },
+      mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 },
+      meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' },
     });
   });
 });

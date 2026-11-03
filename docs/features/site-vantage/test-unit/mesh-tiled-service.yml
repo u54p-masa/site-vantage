@@ -1,0 +1,303 @@
+# test-unit.yml の分割パーツ(タイル化メッシュ — 実行の窓口 main/mesh-tiled/tiled-service.ts と IPC の tiled-ipc.ts、MeshService のタイルの実行の控え・錠・preload・試験の口に足すもの)。帯は UT-2465〜UT-2489 / UT-W1320〜UT-W1329(mesh-tiled*.yml 全体で UT-2400〜UT-2599 / UT-W1300〜UT-W1399)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 偽の推論の口(投入した要求と入力の塊を記録する)・偽の錠・偽の MeshService(または実物の MeshService と偽の IVION)・一時のフォルダで TiledService を作り、時計は vi.useFakeTimers(詳細設計 §19.11 の「実行」)。
+# 共通: 範囲は 2 × 2(W 18・D 14 の箱、s 10、w 1)、パノラマは各タイルに 1 枚以上、N 2 を既定にする。
+cases:
+  - id: UT-2465
+    type: blackbox
+    title: "plan → start → next → build で、目録を書いてからタイルを渡し、見出しに tile とスレッドの数を載せて投入する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-service.ts の TiledService"
+    design_ref: "detailed-design.md §19.4.1、detailed-design.md §19.3.1、detailed-design.md §19.3.3、functional-design.md §18.3.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "mesh-tiled:plan → start(discard 偽)→ next → A1 の build(boxPoints が下限以上)"
+    expected: "start の前に置き場の tiles.json があり work.state が running。next の値が {name: A1, frame, core, range, tileRunId, outputOrigin, voxelSize, plan, panoramas} で openTileRun を 1 回呼ぶ。投入の見出しの tile が {name: A1, origin: o_t, lod: {ratios: [0.25, 0.0625]}}、threads が計画の値"
+
+  - id: UT-2466
+    type: blackbox
+    title: "実行の間は錠 meshTiled を持ち、メッシュ化と AI のラベル付けを busy で拒み、その逆も拒む(AC-586)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-service.ts の錠、src/main/ai/run-lock.ts の RunLock の持ち主 meshTiled"
+    design_ref: "detailed-design.md §19.4.1、detailed-design.md §19.1.5、detailed-design.md §17.1.6"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "TiledService・MeshService・AiService に同じ RunLock を渡し、a. running の間に mesh:prepare と ai:prepare b. cancelling の間に同じ c. paused と done で同じ d. MeshService の実行の間に mesh-tiled:start e. a・c の間の ai:status"
+    expected: "a・b は busy で持ち主 meshTiled を添える。c は錠を持たず通る。d は busy で持ち主 mesh。e の running は a で meshTiled、c で null。錠の持ち主は running と cancelling の間だけ meshTiled"
+
+  - id: UT-2467
+    type: blackbox
+    title: "計画は新しい計画・start・サイトの切り替え・10 分で捨て、捨てた planId は aborted"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の計画の控え"
+    design_ref: "detailed-design.md §19.2.3、detailed-design.md §19.9"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "計画 P1 を作り a. 9 分 59 秒後に start(P1) b. 10 分後に start(P1) c. P2 を作ってから start(P1) d. サイトを切り替えてから start(P1) e. start(P1) の成功の後にもう一度 start(P1)"
+    expected: "a は成功。b〜e は aborted"
+
+  - id: UT-2468
+    type: blackbox
+    title: "next は準備中のタイルがあるうちは invalidArgument、面張りの待ちがあるうちは空くか取り消すまで解決しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:next"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.4.3"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "N 1 で a. A1 を受けて build の前に next b. A1 を面張り中・B1 を待ちにしてから next c. b の next の後に A1 の結果 d. b の next の後に cancel e. 全タイルが渡り終えた後の next"
+    expected: "a. invalidArgument b. 解決しない c. 次のタイルで解決 d. aborted で解決 e. {end: true}"
+
+  - id: UT-2469
+    type: blackbox
+    title: "build の boxPoints が下限に満たなければ tile-abort を待たずに skipped(tooFewPoints)にし、タイルの実行の控えを閉じる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:build"
+    design_ref: "detailed-design.md §19.4.1、functional-design.md §18.2.3"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "下限を L として A1 の build の boxPoints が a. L − 1 b. L"
+    expected: "a. 投入せず A1 が skipped(tooFewPoints)で目録を書き、closeTileRun を呼び、使ったパノラマの数を減らす b. 投入する"
+
+  - id: UT-2470
+    type: blackbox
+    title: "tile-abort は今のタイルの実行 ID だけを受け、状態と理由を目録に書いて控えを閉じる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:tile-abort"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.4.4"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "a. 準備中の A1 に {failed, tooManyPoints} b. 閉じた控えのタイルの実行 ID c. 前の世代の実行のタイルの実行 ID"
+    expected: "a. A1 が failed で理由が残り、closeTileRun を呼んで次の next に B1 を渡す b・c. aborted で目録を変えない"
+
+  - id: UT-2471
+    type: blackbox
+    title: "取り消し・サイトの切り替えの後に遅れて届いた onJob・結果の塊・renderer の口は世代とタイルの実行 ID で捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の世代"
+    design_ref: "detailed-design.md §19.4.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "A1 の面張り中に cancel し、その後に偽の推論の口から A1 の done と結果の塊、renderer から A1 の build を届ける"
+    expected: "A1 は wait のまま、置き場に A1 のファイルが無く、目録が取り消しの時点から変わらない。build は aborted"
+
+  - id: UT-2472
+    type: blackbox
+    title: "取り消しは全部の面張りに cancel を並べて送り、仕上げを待ち、目録を書いて作業の置き場を消し、錠を返して paused にする(AC-579)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-service.ts の取り消し"
+    design_ref: "detailed-design.md §19.4.6、functional-design.md §18.9.4"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "A1 が仕上げ中(GLB を書いている)、B1・B2 が面張り中、A2 が準備中で mesh-tiled:cancel。偽の推論の口は cancel に 3 秒で応える"
+    expected: "B1・B2 の cancel を待たずに続けて送る。A1 が done、B1・B2・A2 が wait の目録を書き、mesh-work/<実行 ID>/ が無く、錠が空いて paused。10 秒以内に済む。済んだタイルのファイルは残る"
+
+  - id: UT-2473
+    type: blackbox
+    title: "サイト・インスタンスの切り替え、ログインの喪失、更新の拒否、アプリの終了では確かめずに取り消して paused にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の破棄"
+    design_ref: "detailed-design.md §19.4.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "running の間に a. サイトの切り替え b. インスタンスの切り替え c. ログインの喪失 d. 更新の拒否 e. アプリの終了 を伝える"
+    expected: "どれも目録の work.state が paused で、置き場が残り、表示の作業 ID が aborted になる"
+
+  - id: UT-2474
+    type: blackbox
+    title: "再開は failed と wait のタイルを流し、done と skipped を流さない(AC-580)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:resume・mesh-tiled:work"
+    design_ref: "detailed-design.md §19.4.6、functional-design.md §18.9.5"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "A1 done・B1 failed・B2 wait・A2 skipped の paused の置き場で、TiledService を作り直して mesh-tiled:work → resume → next を繰り返す"
+    expected: "work が {state: paused, counts, bytes, resumable: true}。resume が新しい runId を返し、B1 が wait に戻り、next で渡るのは蛇行の順で B1・B2 だけ。A1 のファイルは変わらない"
+
+  - id: UT-2475
+    type: blackbox
+    title: "途中で取り消して再開した実行と止めずに流した実行で、偽の推論の口へ送る入力がタイルごとに一致する(AC-581)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-service.ts の再開"
+    design_ref: "detailed-design.md §19.8、detailed-design.md §19.4.6"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "同じ偽の点とパノラマで a. 4 タイルを止めずに流す b. 2 つ目のタイルの面張りの途中で cancel し、resume して流し終える"
+    expected: "タイルごとの見出し(tile・voxel・threads・条件)と入力の塊のバイト列が a と b で一致する。b で 1 つ目のタイルを 2 回送らない"
+
+  - id: UT-2476
+    type: blackbox
+    title: "再開できないときは理由を返し、流すタイルが無ければ noTilesToRun"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:resume"
+    design_ref: "detailed-design.md §19.3.2、detailed-design.md §19.4.6"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "paused の置き場で a. データセットがサイトに無い b. 点群の版が違う c. 推論の部品が使えない d. 全タイルが done か skipped"
+    expected: "a. datasetMissing b. cloudVersion c. inferenceUnavailable d. noTilesToRun。どれも錠を取らず置き場を変えない。mesh-tiled:work の resumable は偽で reason が同じ"
+
+  - id: UT-2477
+    type: blackbox
+    title: "実行を止める失敗は paused にして理由を目録の work に残し、済んだタイルを残す(AC-585)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-service.ts の実行を止める失敗"
+    design_ref: "detailed-design.md §19.4.5、functional-design.md §18.9.6"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "A1 done の後に a. 推論の部品の停止 b. 置き場への書き込みの失敗 c. 置き場の空きの不足 d. 3 タイル続く network"
+    expected: "a. inferenceDown b. workWrite c. disk d. networkRepeated。どれも paused、mesh-work/<実行 ID>/ が無く、A1 が done のまま、mesh-tiled:changed に理由が載る"
+
+  - id: UT-2478
+    type: blackbox
+    title: "mesh-tiled:changed は範囲全体の統計を毎回タイルの項目から足し直し、実行中のタイルと N を載せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:changed、src/main/mesh-tiled/tiled-finish.ts の統計"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.4.6、functional-design.md §18.9.3"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "a. A1(面 1,000)・B1(面 2,000)が done の後 b. B1 を面 500 でやり直した後 c. A2 が面張り中で N を 2 から 1 に減らした後"
+    expected: "a. stats の面の数 3,000・状態ごとの数 b. 1,500(差分で足さない) c. running に A2 の {step, stage, ratio}、concurrency が 1 で減らした旨"
+
+  - id: UT-2479
+    type: blackbox
+    title: "実行の作業 ID は実行 ID と同じで、open-work・load は新しい作業 ID を振り、前の作業 ID を aborted にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の作業"
+    design_ref: "detailed-design.md §19.4.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "a. 実行を終えて runId の作業 ID で tile-glb b. open-work の後に a の作業 ID で tile-glb c. load の後に b の作業 ID で tile-glb"
+    expected: "a. 成功 b. 新しい作業 ID が返り、古い作業 ID は aborted c. 同じく aborted"
+
+  - id: UT-2480
+    type: blackbox
+    title: "やり直しは選んだタイルだけを wait にし、done のタイルの levels を残して流す(AC-576)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:redo"
+    design_ref: "detailed-design.md §19.4.4、detailed-design.md §19.2.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "done の作業で redo(tiles [A1, B2]、conditions の voxelSize 0.03)。B2 は skipped"
+    expected: "A1 は levels を持つ wait、B2 は wait になり、B1・A2 は変わらない。A1 の見出しの条件が voxelSize 0.03 で、格子と使うパノラマは目録のまま"
+
+  - id: UT-2481
+    type: blackbox
+    title: "mesh-tiled:pointed は指摘を印のファイルと目録の pointed に足し、面の数の外は invalidArgument"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts の mesh-tiled:pointed"
+    design_ref: "detailed-design.md §19.4.4、detailed-design.md §19.3.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "面 100 の done の A1 に a. {p1: [3, 7]} b. {p1: [100]} c. 指摘の途中で cancel して resume"
+    expected: "a. A1 の印のファイルの指摘の列に 3・7 が入り、目録の pointed に p1 の項目 b. invalidArgument で変えない c. A1 は指摘の無い done のまま、resume で A1 を流さない"
+
+  - id: UT-2482
+    type: blackbox
+    title: "どの口の戻りと mesh-tiled:changed にも置き場のパス・鍵・推論の部品の中のパスが無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-ipc.ts の registerTiledIpc と src/main/mesh-tiled/tiled-service.ts の戻り"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.1.5、functional-design.md §18.9.5"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-ipc.test.ts
+    implemented: true
+    input: "userData と推論の部品の作業の置き場のパスに目印の文字列を入れ、plan から discard までの全部の口と changed の値を直列化する"
+    expected: "どの直列化にも目印と鍵が無い。目録の levels[].file の名前だけが現れる"
+
+  - id: UT-2483
+    type: blackbox
+    title: "MeshService はタイルの実行の控えを実行 ID の表で持ち、開いている間だけ mesh:pano・mesh:points がそのタイルの実行 ID を受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-service.ts の openTileRun・closeTileRun"
+    design_ref: "detailed-design.md §19.1.5、detailed-design.md §19.4.1"
+    spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
+    implemented: true
+    input: "a. openTileRun の後に mesh:pano・mesh:points を A1 のタイルの実行 ID で b. closeTileRun の後に同じ c. A1 の控えが開いている間に §16 の mesh:prepare"
+    expected: "a. 通り、格子は pano-pool の置き場に書く b. aborted c. busy(錠は TiledService が持つ)。控えの開け閉めで MeshService の状態と錠は変わらない"
+
+  - id: UT-2484
+    type: blackbox
+    title: "mesh:compare-pano と mesh:pano-image はタイル化の作業 ID とタイルの名前で指せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-service.ts の mesh:compare-pano・mesh:pano-image"
+    design_ref: "detailed-design.md §19.1.5、detailed-design.md §19.5.5"
+    spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
+    implemented: true
+    input: "done の作業で a. 作業 ID と A1 で mesh:pano-image b. 作業 ID と B1 で mesh:compare-pano c. 存在しないタイルの名前 d. 古い作業 ID"
+    expected: "a・b は成功し、A1・B1 の使うパノラマの格子を使う。写真が消えていれば作り直す。c は invalidArgument、d は aborted"
+
+  - id: UT-2485
+    type: blackbox
+    title: "試験の口 meshTiledRun・meshTiledLayer は renderer の口を aiRun() と同じ形で読み、状態・タイルの状態ごとの数・N・実行中のタイルを返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の meshTiledRun・meshTiledLayer(renderer の口の読み)、src/shared/test-probe.ts の式と形の確かめ"
+    design_ref: "detailed-design.md §19.1.5、detailed-design.md §17.1.6"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: true
+    input: "renderer の口の読みを偽物にして、a. 実行の無い状態の値 b. N 2 で A1 done・B1 面張り中・B2 準備中の値 c. 形の合わない値・読みの reject d. 差し込み口が無効"
+    expected: "a. state idle で数が 0 b. meshTiledRun が {state: running, counts: {done: 1, …}, n: 2, running: [B1, B2]}、meshTiledLayer がタイルごとの段・描いている面の数・GPU に載せた量の形で、パスと鍵が無い c. null d. 口が無い"
+
+  - id: UT-W1320
+    type: whitebox
+    title: "TiledService の状態ごとの口の受け付けの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts"
+    design_ref: "detailed-design.md §19.4.1、functional-design.md §18.9.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "状態 idle・planning・running・cancelling・paused・done のそれぞれで plan・start・next・build・cancel・resume・redo・save・discard を呼ぶ"
+    expected: "機能設計 §18.9.1 の遷移に無い組は状態と錠を変えずに拒む。分岐 90% 以上"
+
+  - id: UT-W1321
+    type: whitebox
+    title: "TiledService の推論の口の出来事と置き場の失敗の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-service.ts"
+    design_ref: "detailed-design.md §19.4.5、detailed-design.md §19.4.6"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "JobEvent(done・total は 0・1、済んで 1・1。stage・ratio・detail は省ける)の queued・running・done・failed の各理由、結果の塊の欠け、openInput・sendInputPart・closeInput の失敗、目録の書き込みの失敗を各状態で差し込む"
+    expected: "分岐 90% 以上で、どの組でも錠が残らず、目録が読める形のまま"

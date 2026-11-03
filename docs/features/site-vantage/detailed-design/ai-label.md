@@ -102,6 +102,7 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 - 準備: `GET /health` が 200 になるまで 0.5 秒ごとに待つ。上限は推論の部品の読み込みの上限(§15.3.1 の 5 分)に含める。
 - 親への結び付け: Windows は子を `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` の Job Object に入れ、Linux は子の起動の前に `prctl(PR_SET_PDEATHSIG, SIGKILL)` を置く。推論の部品がどう終わっても子が残らない。
 - 出力: 子の標準出力と標準エラーは読み捨てる(行の数だけを数える)。ログのファイルを持たせない。
+- 時間切れ: 1 回の問いの HTTP の時間切れは既定 300 秒(`models/qwen.py` の `REQUEST_TIMEOUT_SEC`)。推論の部品の環境変数 `SV_QWEN_TIMEOUT_SEC` が 30〜1,800 の数なら、その秒を使う(範囲外・数でない値は既定。機能設計 §14.3.3)。
 - 失敗: 子の終わり・HTTP の失敗・時間切れはその面の `modelFailed`・`timeout`(§15.2.2)とし、次の Qwen3-VL の要求で起動し直す。読み込みの GPU のメモリ不足は 503 `gpuMemory`。
 
 #### 15.1.4. 既存のファイルの変更
@@ -200,6 +201,7 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 - Node の `http.request` で `127.0.0.1` へ直接送り、`agent: false`(要求ごとに接続)、`Host: 127.0.0.1:<ポート>` を明示する。Electron の `net` と通信専用セッションを通さない(プロキシの設定と `OriginAllowlist` の外にあるループバックで、要求ごとの接続が要るため)。
 - 応答の本文の上限は、切り出し 64 MiB、他は 1 MiB。超えたら読みを切って `inferenceResponse` とする。
 - 時間切れは、相手の確かめ 5 秒、健康確認 5 秒、訳 60 秒、切り出し 5 分、取り消し 5 秒、停止 5 秒。
+- 時間の上限で諦めた要求には、`inference-process.ts` が同じ要求 ID で `/v1/cancel` を送る(応答は待たない。機能設計 §14.3.3)。
 - 切り出しは同時に 1 つで、`LocalProvider` がジョブの控えに HTTP の要求 ID を持つ(§15.17.4)。実行の世代は `AiService` が控える。健康確認・取り消しは並べて送る。
 
 ### 15.3. 起動・相手の確かめ・停止
@@ -223,7 +225,7 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 - 子プロセスの `exit` はどの状態でも受け、`stopping` なら `stopped`、他なら `failed` にする。`failed` へ入るときは子プロセスを必ず終わらせ、標準入力を閉じる。
 - 段の変更・記録の読み直し・導入のジョブの開始では、`idle` なら止め、`busy` なら実行の後に止める。導入のジョブは推論の部品が `stopped` か `failed` になってから始める。
 - 状態が変わるたびに `AiService` が `ai:changed` を送る。renderer へは状態の名前だけを渡し、ポート・pid・鍵を渡さない。
-- 子プロセスの環境は許した変数だけで作る(`SystemRoot`・`TEMP`・`TMP`・`PATH`(版の環境の `Scripts` を先頭)・`HF_HOME`・`HF_HUB_OFFLINE=1`・`TRANSFORMERS_OFFLINE=1`・`HF_HUB_DISABLE_TELEMETRY=1`・`PYTHONUNBUFFERED=1`・`CUDA_VISIBLE_DEVICES`)。アプリの環境を引き継がないので、token や他の資格情報が子に渡らない。
+- 子プロセスの環境は許した変数だけで作る(`SystemRoot`・`TEMP`・`TMP`・`PATH`(版の環境の `Scripts` を先頭)・`HF_HOME`・`HF_HUB_OFFLINE=1`・`TRANSFORMERS_OFFLINE=1`・`HF_HUB_DISABLE_TELEMETRY=1`・`PYTHONUNBUFFERED=1`・`CUDA_VISIBLE_DEVICES`・`SV_QWEN_TIMEOUT_SEC`(アプリの環境に在り数字(10 進の 1〜5 桁)のときだけ写す。範囲は推論の部品の側で見る。§15.1.3 の llama-server の時間切れ))。アプリの環境を引き継がないので、token や他の資格情報が子に渡らない。WSL2 の形は `WSLENV` を付けない(§15.4)ので `SV_QWEN_TIMEOUT_SEC` は中へ渡らず、既定の 300 秒になる。
 - 起動したら、導入先の `runtime.json` に pid・形・版・起動の時刻を書き、止めたら消す(§15.3.3 の片付けに使う)。
 
 #### 15.3.2. 起動の順

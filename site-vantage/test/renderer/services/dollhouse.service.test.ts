@@ -8,7 +8,7 @@ import { SettingsService, mergeSettings } from '../../../src/renderer/services/s
 import { flush } from './service-fakes.ts';
 
 const BOX = { min: [0, 0, 0], max: [10, 10, 20] } as const;
-const F = (name: string, floor: number, top: number | null = null): FloorView => ({ name, building: null, floor, top });
+const F = (name: string, floor: number, top: number | null = null): FloorView => ({ name, building: null, floor, top, id: null, region: null });
 
 function harness(start: Partial<AppSettings> = {}, saved: () => Result<boolean> = () => ok(true)) {
   let confirmed: AppSettings = { ...DEFAULT_SETTINGS, ...start };

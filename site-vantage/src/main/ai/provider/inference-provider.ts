@@ -1,7 +1,10 @@
-// 推論の口の型(詳細設計 §15.17.2、機能設計 §14.16)。アプリの側(AiService・パノラマ・写し・保存・renderer)はこの型だけに依り、
+// 推論の口の型(詳細設計 §15.17.2・§16.4.1、機能設計 §14.16・§15.9)。アプリの側(AiService・パノラマ・写し・保存・renderer)はこの型だけに依り、
 // local の部品(推論の部品の起動・HTTP・導入)を import しない。実装を持たない(checkRequest の純関数だけ)。
 // 型にパス・ポート・pid・鍵・資格情報・GPU の番号を持たせない。
 import type { AiInstallOp, AiInstallProgress, AiJob, AiMethod, AiNoticeReason, AiReason, TierSetting } from '../../../shared/ai-api.ts';
+import type { MeshReason, MeshVariant } from '../../../shared/mesh-api.ts';
+import type { ArrowKind, PlateStopReason, Reader } from '../../../shared/plate-api.ts';
+import type { DirectionKind, Script } from '../../../shared/plate-group.ts';
 
 export type { TierSetting };
 
@@ -9,8 +12,23 @@ export type { TierSetting };
 export type ProviderKind = 'local';
 
 /** 要求の種類。足すときはこの列挙と payload の共用体と結果の value に足し、既存の種類の形を変えない(機能設計 §14.16.6)。 */
-export const REQUEST_KINDS = ['segment', 'translate'] as const;
+// plateDetect・readText はプレートの読み取り(詳細設計 §16.4.1)、meshBuild・panoDepth・meshCompare はメッシュ化(§17.3.3)、meshLod はタイル化メッシュ(§19.3.3)。
+export const REQUEST_KINDS = ['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
+
+/** 通り道(§16.4.1・§16.4.2・§17.3.3)。通り道ごとに Capabilities.lanes の数まで同時に投入してよい。 */
+export type Lane = 'gpu' | 'cpu';
+export const LANES: readonly Lane[] = ['gpu', 'cpu'];
+
+/** readText の ocr と meshBuild・meshLod は cpu、plateDetect・segment・translate・readText の vlm・panoDepth・meshCompare は gpu(§16.4.1・§17.3.3)。 */
+export function laneOf(request: JobRequest | { readonly kind: Exclude<RequestKind, 'readText'> }): Lane {
+  if (request.kind === 'readText') return request.payload.reader === 'ocr' ? 'cpu' : 'gpu';
+  return request.kind === 'meshBuild' || request.kind === 'meshLod' ? 'cpu' : 'gpu';
+}
+
+/** 入力を分けて送る種類(submit を使わず openInput で送る。§17.3.3・§19.3.3)。 */
+export type InputKind = 'meshBuild' | 'meshLod';
+export const isInputKind = (kind: RequestKind): kind is InputKind => kind === 'meshBuild' || kind === 'meshLod';
 
 /** 失敗の種別。最後の 3 つは remote だけが返す(local は返さない)。 */
 export const FAILURE_KINDS = ['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded'] as const;
@@ -34,10 +52,93 @@ export interface TranslatePayload {
   readonly text: string;
 }
 
-/** requestId は crypto.randomUUID() の小文字の UUID。同じ requestId の投入は冪等。 */
+/** 深度推定の入力(パノラマの向きの正距円筒、行優先の RGB。§17.3.3)。 */
+export interface PanoDepthPayload {
+  readonly rgb: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** 見比べの指摘の入力(写真の面と描画の面の RGB の組)。 */
+export interface MeshComparePayload {
+  readonly faceSize: number;
+  readonly faces: readonly { readonly face: number; readonly photo: Uint8Array; readonly render: Uint8Array }[];
+}
+
+/** plateDetect の探すグループ 1 つ(§16.4.1)。prompt は Qwen3-VL への探す指示、samWord は SAM 3.1 の語。 */
+export interface PlateDetectGroup {
+  readonly id: string;
+  readonly prompt: string;
+  readonly samWord: string;
+}
+
+/** プレートを探す(§16.4.1)。face は 6 面の 0〜5 か細かく探す 24 面の 0〜23、groups は 1〜8 個。 */
+export interface PlateDetectPayload {
+  readonly faceSize: number;
+  readonly faces: readonly FaceImage[];
+  readonly groups: readonly PlateDetectGroup[];
+  readonly threshold: number;
+}
+
+/** 文字を読む(§16.4.1)。rgb は width × height × 3 バイトの切り出し。items・hint・direction は vlm だけ。 */
+export interface ReadTextPayload {
+  readonly reader: Reader;
+  readonly width: number;
+  readonly height: number;
+  readonly rgb: Uint8Array;
+  readonly script: Script;
+  readonly vertical: boolean;
+  /** 読む項目のキーと名前。 */
+  readonly items?: readonly { readonly key: string; readonly name: string }[];
+  /** 読み方のヒント(グループの hint.text)。 */
+  readonly hint?: string;
+  /** 向きの読み方。 */
+  readonly direction?: DirectionKind;
+}
+
+/** requestId は crypto.randomUUID() の小文字の UUID。同じ requestId の投入は冪等。meshBuild・meshLod は submit を使わず openInput で送る(§17.3.3)。 */
 export type JobRequest =
   | { readonly requestId: string; readonly kind: 'segment'; readonly tier: number; readonly payload: SegmentPayload }
-  | { readonly requestId: string; readonly kind: 'translate'; readonly tier: number; readonly payload: TranslatePayload };
+  | { readonly requestId: string; readonly kind: 'translate'; readonly tier: number; readonly payload: TranslatePayload }
+  | { readonly requestId: string; readonly kind: 'plateDetect'; readonly tier: number; readonly payload: PlateDetectPayload }
+  | { readonly requestId: string; readonly kind: 'readText'; readonly tier: number; readonly payload: ReadTextPayload }
+  | { readonly requestId: string; readonly kind: 'panoDepth'; readonly tier: number; readonly payload: PanoDepthPayload }
+  | { readonly requestId: string; readonly kind: 'meshCompare'; readonly tier: number; readonly payload: MeshComparePayload };
+
+/** 入力を分けて送るジョブを開く要求(§17.3.3・§19.3.3)。header は MeshHeader か meshLod の見出し(JSON の値)。 */
+export type InputOpenRequest =
+  | { readonly requestId: string; readonly kind: 'meshBuild'; readonly header: MeshBuildHeader; readonly totalBytes: number }
+  | { readonly requestId: string; readonly kind: 'meshLod'; readonly header: MeshLodHeader; readonly totalBytes: number };
+
+/** 入力を閉じる(塊の数・全体の大きさ・全体の SHA-256 の 16 進)。 */
+export interface InputClose {
+  readonly parts: number;
+  readonly totalBytes: number;
+  readonly sha256: string;
+}
+
+/** meshBuild の見出しのうち checkRequest が見る部分(全体の形は mesh-input.ts の MeshHeader)。 */
+export interface MeshBuildHeader {
+  readonly points: { readonly count: number };
+  readonly panoramas: readonly unknown[];
+  readonly [key: string]: unknown;
+}
+
+/** meshLod の見出し(§19.3.3)。塊は vertices(float32 × 3、L)・colors(u8 × 3、4 の倍数へ 0 で詰める)・faces(u32 × 3)の順。 */
+export interface MeshLodHeader {
+  readonly version: 1;
+  readonly box: { readonly center: readonly [number, number, number]; readonly half: readonly [number, number, number] };
+  readonly lod: { readonly ratios: readonly number[] };
+  readonly threads: number;
+  readonly blobs: readonly { readonly name: string; readonly offset: number; readonly length: number }[];
+  readonly [key: string]: unknown;
+}
+
+/** meshLod の上限(§19.3.3)。 */
+export interface MeshLodLimits {
+  readonly inputBytesMax: number;
+  readonly facesMax: number;
+}
 
 export interface ModelInfo {
   readonly id: string;
@@ -45,11 +146,34 @@ export interface ModelInfo {
   readonly licenseName: string;
 }
 
+/** meshBuild の上限(§17.3.3)。 */
+export interface MeshBuildLimits {
+  readonly inputBytesMax: number;
+  readonly pointsMax: number;
+  readonly panoramasMax: number;
+  readonly concurrentMax: number;
+}
+
 export interface ProviderLimits {
   readonly faceSizeMax: number;
   readonly facesPerJobMax: number;
   readonly wordMax: number;
   readonly sentenceMax: number;
+  /** meshBuild が無ければ null。省くのは meshBuild を持たない今までの実装(null と同じ)。 */
+  readonly meshBuild?: MeshBuildLimits | null;
+  /** meshLod が無ければ null。省くのは meshLod を持たない今までの実装(null と同じ。§19.3.3)。 */
+  readonly meshLod?: MeshLodLimits | null;
+  /** 推論の部品の作業の置き場の空き(調べの時点のバイト数)。分からなければ省く。 */
+  readonly workFreeBytes?: number;
+  /** readText の切り出しの長辺の上限(px。§16.4.1)。 */
+  readonly readTextLongSideMax: number;
+}
+
+/** OCR の部品の状態(local の表示と理由のため。§16.9.1)。installed は導入の記録に在る、ok は調べが通った。 */
+export interface OcrInfo {
+  readonly installed: boolean;
+  readonly ok: boolean;
+  readonly version: string | null;
 }
 
 /** 担い手の表示。local は形と GPU の名前とメモリ(freeMiB は調べのときの実際の空き)。 */
@@ -63,6 +187,10 @@ export interface Capabilities {
   /** 判定の理由のコード(詳細設計 §15.9.2 の判定)。 */
   readonly reasons: readonly AiReason[];
   readonly requestKinds: readonly RequestKind[];
+  /** readText の使える読み手(§16.4.1)。 */
+  readonly readers: readonly Reader[];
+  /** 通り道ごとに同時に投入してよい数(§16.4.1)。 */
+  readonly lanes: { readonly gpu: number; readonly cpu: number };
   readonly methods: readonly AiMethod[];
   /** 選べる段。 */
   readonly tiers: readonly number[];
@@ -79,6 +207,12 @@ export interface Capabilities {
   /** BCP 47 の言語の列。'*' は問わない。 */
   readonly languages: { readonly word: readonly string[]; readonly sentence: readonly string[]; readonly translateFrom: readonly string[] };
   readonly place: ProviderPlace;
+  /** 導入の記録の形(CPU のみの形は cpu。記録に無ければ gpu。§17.7.12)。省けば gpu。 */
+  readonly variant?: MeshVariant;
+  /** panoDepth を入れなかった理由(調べから。§17.3.2)。入れたか分からなければ省く。 */
+  readonly depthReason?: 'noGpu' | 'noDepthModel' | 'gpuMemory' | null;
+  /** OCR の部品の状態。持たない実装では readers に ocr があるかで決める。 */
+  readonly ocr?: OcrInfo;
 }
 
 export type ProviderStateName = 'unavailable' | 'stopped' | 'preparing' | 'idle' | 'busy' | 'stopping' | 'failed';
@@ -97,6 +231,12 @@ export interface JobEvent {
   readonly state: JobState;
   readonly done: number;
   readonly total: number;
+  /** 段の名前(meshBuild の進み。§17.3.3)。 */
+  readonly stage?: string;
+  /** 段の中の進み(0〜1)。 */
+  readonly ratio?: number;
+  /** 今のパノラマの番号。 */
+  readonly detail?: number;
 }
 
 export type JobStatus = Omit<JobEvent, 'jobId'> | { readonly state: 'unknown' };
@@ -125,10 +265,92 @@ export interface SegmentValue {
   readonly models: readonly ModelInfo[];
 }
 
+/** 深度推定の結果(depth は float32 × width × height、m)。 */
+export interface PanoDepthValue {
+  readonly status: FaceStatus;
+  readonly depth: Float32Array | null;
+  readonly model: string;
+  readonly precision: string;
+}
+
+/** 見比べの指摘の結果。box は面の 0〜1000、dropped は読めずに捨てた項目の数。 */
+export interface MeshCompareValue {
+  readonly faces: readonly {
+    readonly face: number;
+    readonly status: FaceStatus;
+    readonly items: readonly { readonly box: readonly number[]; readonly text: string }[];
+    readonly dropped: number;
+  }[];
+  readonly model: string;
+  readonly tier: number;
+}
+
+/** meshBuild の結果の控え(中身は resultPart で順に受ける)。 */
+export interface InputResultValue {
+  readonly parts: number;
+  readonly totalBytes: number;
+  readonly sha256: string;
+}
+
+/** プレート 1 つ(§16.4.1)。box は 0〜1000 の正規化、groups は候補と確からしさ、mask は面の 1 ビットの格子(SegmentObject と同じ形)。 */
+export interface PlateBox {
+  readonly box: readonly [number, number, number, number];
+  readonly groups: readonly { readonly id: string; readonly score: number }[];
+  readonly mask: Uint8Array;
+}
+
+export interface PlateFaceResult {
+  readonly face: number;
+  readonly status: FaceStatus;
+  readonly plates: readonly PlateBox[];
+  readonly boxesInvalid: number;
+  readonly boxesOverLimit: number;
+}
+
+export interface PlateDetectValue {
+  readonly faces: readonly PlateFaceResult[];
+  readonly tier: number;
+  readonly precision: string;
+  readonly models: readonly ModelInfo[];
+}
+
+export interface ReadTextVlm {
+  readonly readable: boolean;
+  readonly lines: readonly string[];
+  readonly items: Readonly<Record<string, string>>;
+  readonly arrow: { readonly kind: ArrowKind; readonly angleDeg?: number };
+}
+
+export interface ReadTextOcrLine {
+  readonly text: string;
+  readonly score: number;
+  /** 4 点(切り出しの画素)。 */
+  readonly poly: readonly (readonly [number, number])[];
+  readonly vertical: boolean;
+}
+
+/** 文字を読んだ結果(§16.4.1)。status の失敗は飛ばさずにその読み手の失敗として返す。vlm・ocr は status が ok のときその読み手の側だけ持つ。 */
+export interface ReadTextValue {
+  readonly status: FaceStatus;
+  /** 読んだモデル。main の時間切れ・推論の部品のモデルの失敗で応答が無ければ null。 */
+  readonly model: { readonly id: string; readonly revision: string } | null;
+  readonly vlm?: ReadTextVlm;
+  readonly ocr?: { readonly lines: readonly ReadTextOcrLine[] };
+}
+
+/** 失敗の理由は §15.9.2 のコードと、プレートの読み取りの止めるコード(ocrStartFailed。§16.9.2)と、メッシュ化の理由のコード(meshBuild は資源の gpuMemory・memory・disk、時間切れ timeout・失敗 buildFailed も。§17.3.3)。 */
+export type JobFailureReason = AiReason | PlateStopReason | MeshReason;
+
 export type JobResult =
   | { readonly ok: true; readonly kind: 'segment'; readonly value: SegmentValue }
   | { readonly ok: true; readonly kind: 'translate'; readonly value: { readonly phrase: string } }
-  | { readonly ok: false; readonly failure: FailureKind; readonly reason?: AiReason; readonly retryAfterMs?: number };
+  | { readonly ok: true; readonly kind: 'plateDetect'; readonly value: PlateDetectValue }
+  | { readonly ok: true; readonly kind: 'readText'; readonly value: ReadTextValue }
+  | { readonly ok: true; readonly kind: 'panoDepth'; readonly value: PanoDepthValue }
+  | { readonly ok: true; readonly kind: 'meshCompare'; readonly value: MeshCompareValue }
+  | { readonly ok: true; readonly kind: 'meshBuild'; readonly value: InputResultValue }
+  | { readonly ok: true; readonly kind: 'meshLod'; readonly value: InputResultValue }
+  | { readonly ok: false; readonly failure: FailureKind; readonly reason?: JobFailureReason; readonly retryAfterMs?: number };
 
 export type RestReason = 'idle' | 'quit' | 'tierChange' | 'recordReload';
 
@@ -145,9 +367,17 @@ export interface InferenceProvider {
   status(jobId: string): Promise<JobStatus>;
   /** 受けた時点で解ける(担い手の止まりを待たない)。 */
   cancel(jobId: string): Promise<void>;
-  /** 済み・失敗のジョブにだけ使う。受け取ったら控えを消す。 */
+  /** 済み・失敗のジョブにだけ使う。受け取ったら控えを消す(meshBuild は最後の塊を受けたら消す)。 */
   result(jobId: string): Promise<JobResult>;
   rest(reason: RestReason): Promise<void>;
+  /** 入力を分けて送るジョブを開く。同じ requestId には同じ jobId を返す。この時点では処理を始めない(§17.3.3)。 */
+  openInput(request: InputOpenRequest): Promise<{ readonly jobId: string }>;
+  /** 塊を 1 つ送る(32 MiB 以下)。番号の順に送り、同じ番号の送り直しは捨てられる。失敗は投げる。 */
+  sendInputPart(jobId: string, seq: number, bytes: Uint8Array): Promise<void>;
+  /** 閉じて処理を始めさせる。大きさとハッシュが合わなければ失敗(投げる)。 */
+  closeInput(jobId: string, close: InputClose): Promise<void>;
+  /** 済んだ meshBuild の結果の塊 seq(0 から)。 */
+  resultPart(jobId: string, seq: number): Promise<Uint8Array>;
 }
 
 /** 導入の管理の値(AiStatus の installed・version・tokenSaved・job)。 */
@@ -156,6 +386,8 @@ export interface AdminInfo {
   readonly version: string | null;
   readonly tokenSaved: boolean;
   readonly job: AiJob | null;
+  /** 今の版の導入の記録の形(記録に無ければ gpu。§17.7.12)。省けば gpu。 */
+  readonly variant?: MeshVariant;
 }
 
 /** local の導入と token の管理(§15.17.3)。remote の実装は持たない(ai:install 系は unsupported)。 */
@@ -174,13 +406,48 @@ export interface LocalAdmin {
   cleanup(): Promise<void>;
 }
 
-export type CheckReason = 'requestKind' | 'method' | 'faceSize' | 'faceCount' | 'textLength';
+export type CheckReason = 'requestKind' | 'method' | 'faceSize' | 'faceCount' | 'textLength' | 'reader' | 'imageSize' | 'groupCount' | 'meshInput' | 'depthSize';
 
-/** 能力に対する要求の確かめ(§15.17.2)。通れば null。AiService は投入の前にこれを通す。 */
-export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | 'methods' | 'limits'>, request: JobRequest): CheckReason | null {
+/** plateDetect の 1 要求のグループの数(§16.4.1)。 */
+export const PLATE_DETECT_GROUPS_MAX = 8;
+/** 深度推定の入力の大きさ(§17.3.3)。 */
+export const PANO_DEPTH_SIZE = { width: 2048, height: 1024 } as const;
+/** 見比べの面の大きさ。 */
+export const MESH_COMPARE_FACE_SIZE = 1008;
+export const MESH_COMPARE_FACES_MAX = 6;
+
+/**
+ * 能力に対する要求の確かめ(§15.17.2・§16.4.1・§17.3.3)。通れば null。AiService・PlateService・MeshService は投入の前にこれを通す。
+ * readers を渡さない呼び手(プレートの読み取りを知らない試験)では readText を読み手で拒む。
+ * meshBuild・meshLod は submit で送らないので requestKind で拒み、openInput の見出しは checkInputOpen で確かめる。
+ */
+export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | 'methods' | 'limits'> & Partial<Pick<Capabilities, 'readers'>>, request: JobRequest | { readonly kind: InputKind }): CheckReason | null {
+  if (!('payload' in request)) return 'requestKind';
   if (!capabilities.requestKinds.includes(request.kind)) return 'requestKind';
   const { limits } = capabilities;
   if (request.kind === 'translate') return [...request.payload.text].length > limits.wordMax ? 'textLength' : null;
+  if (request.kind === 'readText') {
+    const r = request.payload;
+    if (!(capabilities.readers ?? []).includes(r.reader)) return 'reader';
+    return Math.max(r.width, r.height) > limits.readTextLongSideMax ? 'imageSize' : null;
+  }
+  if (request.kind === 'plateDetect') {
+    const d = request.payload;
+    if (d.groups.length === 0 || d.groups.length > PLATE_DETECT_GROUPS_MAX) return 'groupCount';
+    if (d.faceSize > limits.faceSizeMax) return 'faceSize';
+    return d.faces.length > limits.facesPerJobMax ? 'faceCount' : null;
+  }
+  if (request.kind === 'panoDepth') {
+    const p = request.payload;
+    return p.width !== PANO_DEPTH_SIZE.width || p.height !== PANO_DEPTH_SIZE.height || p.rgb.byteLength !== p.width * p.height * 3 ? 'depthSize' : null;
+  }
+  if (request.kind === 'meshCompare') {
+    const p = request.payload;
+    if (p.faces.length > MESH_COMPARE_FACES_MAX) return 'faceCount';
+    const bytes = MESH_COMPARE_FACE_SIZE * MESH_COMPARE_FACE_SIZE * 3;
+    if (p.faceSize !== MESH_COMPARE_FACE_SIZE || p.faces.some((f) => f.photo.byteLength !== bytes || f.render.byteLength !== bytes)) return 'faceSize';
+    return null;
+  }
   const p = request.payload;
   if (!capabilities.methods.includes(p.method)) return 'method';
   if (p.faceSize > limits.faceSizeMax) return 'faceSize';
@@ -188,4 +455,37 @@ export function checkRequest(capabilities: Pick<Capabilities, 'requestKinds' | '
   const max = p.method === 'word' ? limits.wordMax : limits.sentenceMax;
   if ([...p.text].length > max) return 'textLength';
   return null;
+}
+
+/**
+ * openInput の確かめ(§17.3.3・§19.3.3)。種類が能力に無い・上限が null なら requestKind、meshBuild の点の数・パノラマの数・入力の大きさ、
+ * meshLod の面の数(faces の塊の長さ ÷ 12)・入力の大きさが上限を超えれば meshInput。
+ */
+export function checkInputOpen(capabilities: Pick<Capabilities, 'requestKinds' | 'limits'>, request: InputOpenRequest): CheckReason | null {
+  if (request.kind === 'meshLod') {
+    const l = capabilities.limits.meshLod ?? null;
+    if (!capabilities.requestKinds.includes('meshLod') || l === null) return 'requestKind';
+    const faces = (request.header.blobs.find((b) => b.name === 'faces')?.length ?? 0) / 12;
+    return faces > l.facesMax || request.totalBytes > l.inputBytesMax ? 'meshInput' : null;
+  }
+  const m = capabilities.limits.meshBuild ?? null;
+  if (request.kind !== 'meshBuild' || !capabilities.requestKinds.includes('meshBuild') || m === null) return 'requestKind';
+  if (request.header.points.count > m.pointsMax || request.header.panoramas.length > m.panoramasMax || request.totalBytes > m.inputBytesMax) return 'meshInput';
+  return null;
+}
+
+/**
+ * 入力の操作(openInput・sendInputPart・closeInput・resultPart)の失敗。種別と理由のコードだけを持ち、原文を載せない(§17.3.3)。
+ * cancelled は取り消し済み・知らないジョブ、unavailable は推論の部品に届かない(reason は inferenceDown・timeout など)、
+ * badResponse は応答の不正、resource は資源の不足(reason は gpuMemory・memory・disk)。
+ */
+export class InputError extends Error {
+  readonly failure: FailureKind;
+  readonly reason: JobFailureReason | undefined;
+  constructor(failure: FailureKind, reason?: JobFailureReason) {
+    super(failure);
+    this.name = 'InputError';
+    this.failure = failure;
+    this.reason = reason;
+  }
 }

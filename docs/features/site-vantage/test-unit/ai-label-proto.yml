@@ -378,7 +378,7 @@ cases:
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
     implemented: true
     input: "列挙を読む。能力を requestKinds [segment]・methods [word, sentence]・faceSizeMax 1008・facesPerJobMax 6・wordMax 64・sentenceMax 500 とし、a. segment の語・6 面 b. translate c. 面 7 枚 d. faceSize 1,009 e. 語 65 字 f. methods から sentence を外して文の指示、を checkRequest に渡す"
-    expected: "REQUEST_KINDS が segment・translate、FAILURE_KINDS が cancelled・unavailable・badResponse・resource・authRequired・rateLimited・quotaExceeded と完全一致する。a だけ通り、b〜f はそれぞれ理由を返す"
+    expected: "REQUEST_KINDS が segment・translate と、プレートの読み取りの plateDetect・readText(詳細設計 §16.4.1)とメッシュ化の meshBuild・panoDepth・meshCompare・meshLod(§17.3.3・§19.3.3)、FAILURE_KINDS が cancelled・unavailable・badResponse・resource・authRequired・rateLimited・quotaExceeded と完全一致する。a だけ通り、b〜f はそれぞれ理由を返す"
 
   - id: UT-1629
     type: blackbox

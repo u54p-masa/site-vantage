@@ -35,6 +35,8 @@ export interface CheckInput {
   readonly root: string;
   /** 環境と選んだモデルと一時ファイルの見積もりの和。 */
   readonly requiredDiskBytes: number;
+  /** 導入する形(省けば gpu)。cpu では GPU とドライバの行を作らない(詳細設計 §17.7.12、機能設計 §16.2.2)。 */
+  readonly variant?: 'gpu' | 'cpu';
 }
 
 export interface CheckResult {
@@ -42,6 +44,8 @@ export interface CheckResult {
   readonly rows: readonly AiCheckRow[];
   /** 空きが足りないときに画面へ出す要る量(noDisk)。 */
   readonly requiredDiskBytes: number;
+  /** GPU を使う形で GPU とドライバの行だけが満たされないとき真(CPU のみの形の申し出)。他は省く。 */
+  readonly cpuOffer?: true;
 }
 
 const row = (item: string, reason: AiInstallReason | null): AiCheckRow => (reason === null ? { item, ok: true } : { item, ok: false, reason });
@@ -90,13 +94,17 @@ async function checkWsl(deps: CheckDeps): Promise<AiInstallReason | null> {
 
 /** 導入の前の点検。全部を見て、満たさない項目を行に出す。 */
 export async function runInstallCheck(deps: CheckDeps, input: CheckInput): Promise<CheckResult> {
-  const rows: AiCheckRow[] = [row('os', checkOs(deps)), row('gpu', await checkGpu(deps))];
+  const cpu = input.variant === 'cpu';
+  const rows: AiCheckRow[] = [row('os', checkOs(deps))];
+  if (!cpu) rows.push(row('gpu', await checkGpu(deps)));
   const mem = await safely(() => deps.totalMemBytes());
   rows.push(row('memory', mem !== null && Number.isFinite(mem) && mem >= CHECK_MIN_MEMORY_BYTES ? null : 'lowMemory'));
   const free = await safely(() => deps.freeDiskBytes(input.root));
   rows.push(row('disk', free !== null && Number.isFinite(free) && free >= input.requiredDiskBytes ? null : 'noDisk'));
   if (input.form === 'wsl') rows.push(row('wsl', await checkWsl(deps)));
-  return { ok: rows.every((r) => r.ok), rows, requiredDiskBytes: input.requiredDiskBytes };
+  const failed = rows.filter((r) => !r.ok);
+  const offer = !cpu && failed.length > 0 && failed.every((r) => r.item === 'gpu');
+  return { ok: failed.length === 0, rows, requiredDiskBytes: input.requiredDiskBytes, ...(offer ? { cpuOffer: true as const } : {}) };
 }
 
 /** WSL2 の中で GPU が見えるか(機能設計 §14.2.2 の GPU の受け渡し)。ディストリビューションを作った後に見る。 */

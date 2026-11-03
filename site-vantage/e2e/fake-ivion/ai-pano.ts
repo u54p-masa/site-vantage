@@ -47,9 +47,10 @@ export const AI_OBJECT = { y: [4.6, 5.4], z: [1.1, 1.9] } as const;
 const WALL_STEP = 0.015;
 const OBJECT_STEP = 0.01;
 
-const EQ_W = 4096;
-const EQ_H = 2048;
-const TILE = 512;
+/** 正距円筒の大きさとタイルの一辺(plate-pano.ts も使う)。 */
+export const EQ_W = 4096;
+export const EQ_H = 2048;
+export const TILE = 512;
 
 const inObject = (y: number, z: number): boolean => y >= AI_OBJECT.y[0] && y <= AI_OBJECT.y[1] && z >= AI_OBJECT.z[0] && z <= AI_OBJECT.z[1];
 
@@ -80,7 +81,7 @@ const DEG = Math.PI / 180;
 const QUAT: readonly [number, number, number, number] = [Math.cos((YAW_DEG / 2) * DEG), 0, 0, Math.sin((YAW_DEG / 2) * DEG)];
 
 /** 四元数 [w, x, y, z] の回転を v に当てる(局所 → サイト)。 */
-function rotate(q: readonly [number, number, number, number], v: Vec3): Vec3 {
+export function rotate(q: readonly [number, number, number, number], v: Vec3): Vec3 {
   const [w, qx, qy, qz] = q;
   const [vx, vy, vz] = v;
   const tx = 2 * (qy * vz - qz * vy);
@@ -90,7 +91,7 @@ function rotate(q: readonly [number, number, number, number], v: Vec3): Vec3 {
 }
 
 /** 正距円筒の位置 → 単位方向(経度 = 180° − x / W × 360°、緯度 = 90° − y / H × 180°)。 */
-function equirectDirection(x: number, y: number): Vec3 {
+export function equirectDirection(x: number, y: number): Vec3 {
   const lon = (180 - (x / EQ_W) * 360) * DEG;
   const lat = (90 - (y / EQ_H) * 180) * DEG;
   const c = Math.cos(lat);
@@ -121,13 +122,13 @@ export function renderEquirect(): Uint8Array {
 
 let encoderReady: Promise<void> | null = null;
 
-function initEncoder(): Promise<void> {
+export function initEncoder(): Promise<void> {
   const wasm = resolve(dirname(fileURLToPath(import.meta.url)), '../../node_modules/@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm');
   encoderReady ??= (jpegEncoder.init as unknown as (m: WebAssembly.Module) => Promise<unknown>)(new WebAssembly.Module(readFileSync(wasm))).then(() => undefined);
   return encoderReady;
 }
 
-async function encodeTile(src: Uint8Array, col: number, row: number): Promise<Uint8Array> {
+export async function encodeTile(src: Uint8Array, col: number, row: number): Promise<Uint8Array> {
   const data = new Uint8ClampedArray(TILE * TILE * 4);
   for (let y = 0; y < TILE; y++) {
     for (let x = 0; x < TILE; x++) {
@@ -143,7 +144,7 @@ async function encodeTile(src: Uint8Array, col: number, row: number): Promise<Ui
 }
 
 /** エントリを並べて .nvr にする(NVR\x01・本体・サイズ表(big-endian)・フッタ 42(本体の SHA-256・件数・版・RVN))。 */
-function packNvr(entries: readonly Uint8Array[]): Buffer {
+export function packNvr(entries: readonly Uint8Array[]): Buffer {
   const table = Buffer.alloc(entries.length * 4);
   const hash = createHash('sha256');
   entries.forEach((e, i) => {

@@ -59,6 +59,8 @@ export function parseRecord(bytes: Uint8Array, id: RecordId, siteId: number): Pa
     quaternion: raw['quaternion'],
     attributes: raw['attributes'],
     held: raw['held'],
+    ...('files' in raw ? { files: raw['files'] } : {}),
+    ...('pinned' in raw ? { pinned: raw['pinned'] } : {}),
   });
   const { createdAt, updatedAt, hasIcon } = raw;
   if (input === null || typeof createdAt !== 'string' || typeof updatedAt !== 'string' || typeof hasIcon !== 'boolean') return { kind: 'corrupt' };
@@ -87,6 +89,8 @@ export function buildRecord(args: {
     hasIcon,
     attributes: input.attributes,
     held: previous === null ? input.held : previous.held,
+    ...(input.files === undefined ? {} : { files: input.files }),
+    ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
     createdAt: previous === null ? now : previous.createdAt,
     updatedAt: now,
   };
@@ -96,9 +100,13 @@ export function serializeRecord(record: PlacementRecord): Uint8Array {
   return encoder.encode(`${JSON.stringify(record, null, 2)}\n`);
 }
 
-/** 記録が参照するファイル名(属性の値と、その / の後ろの名前のうちファイル名の形のもの)。 */
-export function recordFileNames(record: Pick<PlacementRecord, 'attributes'>): string[] {
+/** 記録が参照するファイル名(属性の値と、その / の後ろの名前のうちファイル名の形のもの、と files の名前。詳細設計 §19.3.4)。 */
+export function recordFileNames(record: Pick<PlacementRecord, 'attributes' | 'files'>): string[] {
   const names = new Set<string>();
+  for (const f of record.files ?? []) {
+    const name = normalizeFileName(f);
+    if (name !== null) names.add(name);
+  }
   for (const { value } of record.attributes) {
     for (const candidate of [value, value.slice(value.lastIndexOf('/') + 1)]) {
       const name = normalizeFileName(candidate);
@@ -133,7 +141,7 @@ export const EMPTY_CATALOG: Catalog = { top: {}, categories: [], entries: [] };
 function parseItem(raw: unknown): LibraryItem | null {
   if (!isObject(raw) || !isLocalRecordId(raw['itemId'])) return null;
   const known: Record<string, unknown> = {};
-  for (const key of ['categoryName', 'title', 'fileName', 'thumbnailFileName', 'yUpToZUp', 'boundingBoxOriginCorrectionType'] as const) {
+  for (const key of ['categoryName', 'title', 'fileName', 'thumbnailFileName', 'yUpToZUp', 'boundingBoxOriginCorrectionType', 'files'] as const) {
     if (key in raw) known[key] = raw[key];
   }
   if (!('thumbnailFileName' in known)) return null;
@@ -198,9 +206,11 @@ export function findEntry(catalog: Catalog, id: string): CatalogEntry | undefine
   return catalog.entries.find((e) => e.id === id);
 }
 
-/** アイテムが参照するファイル名。 */
+/** アイテムが参照するファイル名(files の名前を含む。詳細設計 §19.3.4)。 */
 export function itemFileNames(item: LibraryItem): string[] {
-  return item.thumbnailFileName === null ? [item.fileName] : [item.fileName, item.thumbnailFileName];
+  const names = item.thumbnailFileName === null ? [item.fileName] : [item.fileName, item.thumbnailFileName];
+  for (const f of item.files ?? []) if (!names.includes(f)) names.push(f);
+  return names;
 }
 
 function itemRaw(previous: unknown, id: string, input: LibraryItemInput): Record<string, unknown> {
@@ -212,6 +222,8 @@ function itemRaw(previous: unknown, id: string, input: LibraryItemInput): Record
   base['thumbnailFileName'] = input.thumbnailFileName;
   if (input.yUpToZUp === undefined) delete base['yUpToZUp'];
   else base['yUpToZUp'] = input.yUpToZUp;
+  if (input.files === undefined) delete base['files'];
+  else base['files'] = [...input.files];
   base['boundingBoxOriginCorrectionType'] = input.boundingBoxOriginCorrectionType;
   return base;
 }

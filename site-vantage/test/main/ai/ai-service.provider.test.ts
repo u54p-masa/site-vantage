@@ -67,7 +67,7 @@ describe('UT-1698 偽の推論の口に替えると、AiService は子プロセ�
   }
 
   it('能力のまま状態を作り、訳・切り出し・導入を能力と口のとおりに扱う', async () => {
-    const caps = fakeCapabilities({ tiers: [1], autoTier: 1, tier: 1, requestKinds: ['segment'], methods: ['word'], limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } });
+    const caps = fakeCapabilities({ tiers: [1], autoTier: 1, tier: 1, requestKinds: ['segment'], methods: ['word'], limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } });
     const provider = new OtherProvider({ caps, script: (req) => maskedResult(req) });
     const { service, sent } = makeService({ provider, admin: null });
     service.start();
@@ -97,7 +97,7 @@ describe('UT-1739 面の組は能力の面の数の上限ごとに分けて順�
   const runWith = async (facesPerJobMax: number) => {
     const order: { faces: number[]; held: number }[] = [];
     const provider = new FakeProvider({
-      caps: fakeCapabilities({ limits: { faceSizeMax: 1008, facesPerJobMax, wordMax: 64, sentenceMax: 500 } }),
+      caps: fakeCapabilities({ limits: { faceSizeMax: 1008, facesPerJobMax, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } }),
       script: (req) => {
         if (req.kind === 'segment') order.push({ faces: req.payload.faces.map((f) => f.face), held: provider.heldJobs().length });
         return maskedResult(req);
@@ -132,7 +132,7 @@ describe('UT-1739 面の組は能力の面の数の上限ごとに分けて順�
   });
 
   it('d faceSizeMax 512 は投入せず、判定が unusable で providerLimits', async () => {
-    const provider = new FakeProvider({ caps: fakeCapabilities({ limits: { faceSizeMax: 512, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } }) });
+    const provider = new FakeProvider({ caps: fakeCapabilities({ limits: { faceSizeMax: 512, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } }) });
     const { service } = makeService({ provider });
     expect(await service.segmentPano(segmentReq())).toEqual({ ok: false, error: { kind: 'inference', reason: 'providerLimits' } });
     expect(provider.submitted).toEqual([]);

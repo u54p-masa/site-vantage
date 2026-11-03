@@ -38,20 +38,44 @@ describe('UT-330 --test-hooks を付けたビルドだけ __SV_TEST_HOOKS__ が�
     ['c --production --test-hooks', ['--production', '--test-hooks'], 'true'],
   ] as const)('%s', async (_label, args, expected) => {
     const options = await runBuild(args);
-    expect(options.length).toBe(3);
+    expect(options.length).toBe(4);
     for (const o of options) expect(o.define?.['__SV_TEST_HOOKS__']).toBe(expected);
   });
 });
 
-describe('UT-331 esbuild は main・preload・パノラマの worker の 3 つで、external は electron だけ', () => {
+describe('UT-331 esbuild は main・preload・パノラマの worker(とプレートのデータベースの worker)で、external は electron だけ', () => {
   it('入口と external', async () => {
     const options = await runBuild([]);
     const rel = (p: string): string => p.replaceAll('\\', '/').replace(/^.*\/(src|dist)\//, '$1/');
     const entries = options.flatMap((o) => o.entryPoints as string[]).map(rel);
-    expect(entries).toEqual(['src/main/main.ts', 'src/preload/preload.ts', 'src/main/ai/pano-worker.ts']);
-    expect(options.map((o) => rel(o.outfile as string))).toEqual(['dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/main/pano-worker.mjs']);
+    expect(entries.slice(0, 3)).toEqual(['src/main/main.ts', 'src/preload/preload.ts', 'src/main/ai/pano-worker.ts']);
+    expect(options.slice(0, 3).map((o) => rel(o.outfile as string))).toEqual(['dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/main/pano-worker.mjs']);
     expect(options[2]).toMatchObject({ platform: 'node', format: 'esm' });
-    for (const o of options) expect(o.external).toEqual(['electron']);
+    // プレートのデータベースの worker だけは node:sqlite も外す(UT-1951)。
+    for (const o of options.slice(0, 3)) expect(o.external).toEqual(['electron']);
+  });
+});
+
+describe('UT-1951 ビルドは plate-db-worker の入口を作り、node:sqlite を束ねない', () => {
+  it('入口と external', async () => {
+    const options = await runBuild([]);
+    const rel = (p: string): string => p.replaceAll('\\', '/').replace(/^.*\/(src|dist)\//, '$1/');
+    const worker = options.find((o) => rel(o.outfile as string) === 'dist/main/plate-db-worker.mjs');
+    expect(worker).toBeDefined();
+    expect((worker!.entryPoints as string[]).map(rel)).toEqual(['src/main/plates/plate-db-worker.ts']);
+    expect(worker).toMatchObject({ platform: 'node', format: 'esm', bundle: true });
+    expect(worker!.external).toEqual(['electron', 'node:sqlite']);
+  });
+
+  it('束に sqlite の実装が入らず、node:sqlite の import が残る', async () => {
+    const { build: realBuild } = await vi.importActual<typeof import('esbuild')>('esbuild');
+    const r = await realBuild({ entryPoints: [join(process.cwd(), 'src/main/plates/plate-db-worker.ts')], bundle: true, write: false, external: ['electron', 'node:sqlite'], platform: 'node', target: 'node24', format: 'esm', logLevel: 'silent' });
+    const text = r.outputFiles[0]!.text;
+    expect(text).toMatch(/from "node:sqlite"/);
+    expect(text).toContain('handleDbMessage');
+    // SQLite の本体(C の実装や wasm)は束に入らない。
+    expect(text).not.toMatch(/sqlite3_|\.wasm/);
+    expect(text.length).toBeLessThan(200_000);
   });
 });
 

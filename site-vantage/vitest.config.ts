@@ -16,7 +16,10 @@ export default defineConfig({
         'scripts/package-win.ts',
         'src/renderer/main.ts',
         'src/renderer/app.config.ts',
-        'src/renderer/app/**',
+        // 画面の部品(app/)。タイル化メッシュの地図の座標の純関数 tile-map-geom.ts だけは数える(詳細設計 §19.11)。
+        'src/renderer/app/*.ts',
+        'src/renderer/app/!(mesh-tiled)/**',
+        'src/renderer/app/mesh-tiled/!(tile-map-geom).ts',
         'src/renderer/view/{view-engine,cloud-view,cloud-material,crop-layer,node-decoder.worker,volume-layer,measure-overlay,poi-layer,poi-icon-image}.ts',
         'src/renderer/volume/volume.worker.ts',
         // worker の入口と WebGL の描画(詳細設計 §14.11.3)。memory-storage.ts・faulty-storage.ts は共通の試験の対象なので除外しない。
@@ -26,6 +29,17 @@ export default defineConfig({
         'src/main/ai/pano-worker.ts',
         'src/renderer/ai/label.worker.ts',
         'src/renderer/view/pano-markers.ts',
+        // メッシュ化の worker の入口・three と WebGL の層・画面の部品(詳細設計 §17.11)。中身は mesh-protocol.ts・mesh-marks.ts などで数える。
+        'src/renderer/mesh/mesh.worker.ts',
+        'src/renderer/view/mesh/**',
+        'src/renderer/app/mesh/**',
+        // タイル化メッシュの worker の入口と three の層(詳細設計 §19.11)。
+        'src/renderer/view/mesh-tiled/tile-glb.worker.ts',
+        'src/renderer/view/mesh-tiled/tiled-layer.ts',
+        // プレートの読み取りの worker の入口と、記録の印の three のオブジェクト(詳細設計 §16.16)。中身は plate-db-core.ts・plate-core.ts・plate-pick.ts・plate-fly.ts で数える。
+        'src/main/plates/plate-db-worker.ts',
+        'src/renderer/plates/plate.worker.ts',
+        'src/renderer/view/plate-markers.ts',
       ],
       reportsDirectory: 'coverage',
     },

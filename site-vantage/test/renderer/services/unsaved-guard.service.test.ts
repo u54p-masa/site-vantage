@@ -5,6 +5,7 @@ import { ok } from '../../../src/shared/result.ts';
 import { UnsavedGuardService } from '../../../src/renderer/services/unsaved-guard.service.ts';
 import { catalogHarness, flush, openWith, record, SITE_CTX } from './model3d-fakes.ts';
 import { I1, I2, instanceHarness, SITE, siteHarness } from './service-fakes.ts';
+import { meshHarness, RUN_ID } from './mesh-fakes.ts';
 
 type CloseBridge = Pick<Model3dBridge, 'appClose' | 'onAppCloseRequested'>;
 
@@ -230,5 +231,50 @@ describe('unsaved-guard.service', () => {
     await new Promise((r) => setTimeout(r, 5));
     await flush();
     expect(order).toEqual(['released', 'app:close']);
+  });
+});
+
+describe('unsaved-guard.service のメッシュ化の結果(機能設計 §16.10.1)', () => {
+  /** 保存していない結果を出した mesh.service.ts を UnsavedGuardDeps に渡す。 */
+  async function meshGuard() {
+    const g = catalogHarness();
+    const m = meshHarness();
+    await m.service.run();
+    const bridge = {
+      appClose: vi.fn<CloseBridge['appClose']>(async () => ok(undefined)),
+      onAppCloseRequested: vi.fn<CloseBridge['onAppCloseRequested']>(() => () => undefined),
+    } satisfies CloseBridge;
+    const guard = new UnsavedGuardService({ scene: g.scene, busy: g.busy, catalog: g.catalog, bridge, mesh: m.service });
+    return { guard, m };
+  }
+
+  it('UT-2116 未保存の確認は保存していない結果を加え、ログアウトでは確かめずに捨てる', async () => {
+    // a. confirm('site') を確定: 件数にメッシュ化の結果の 1 が足され、確定で捨ててから真。
+    const a = await meshGuard();
+    const pa = a.guard.confirm('site');
+    expect(a.guard.request()).toEqual({ reason: 'site', count: 1, busy: false });
+    a.guard.answer(true);
+    expect(await pa).toBe(true);
+    expect(a.m.bridge.meshDiscard).toHaveBeenCalledWith(RUN_ID);
+    expect(a.m.service.result()).toBeNull();
+    // b. confirm('quit') をキャンセル: 偽で捨てない。
+    const b = await meshGuard();
+    const pb = b.guard.confirm('quit');
+    expect(b.guard.request()?.count).toBe(1);
+    b.guard.answer(false);
+    expect(await pb).toBe(false);
+    expect(b.m.bridge.meshDiscard).not.toHaveBeenCalled();
+    expect(b.m.service.result()).not.toBeNull();
+    // c. ログアウト: 確かめずに mesh:discard。
+    const c = await meshGuard();
+    expect(await c.guard.confirm('logout')).toBe(true);
+    expect(c.guard.request()).toBeNull();
+    expect(c.m.bridge.meshDiscard).toHaveBeenCalledWith(RUN_ID);
+    // d. 保存した後の confirm('site'): 件数に含めず、0 ならダイアログを出さない。
+    const d = await meshGuard();
+    expect(await d.m.service.save('部屋A')).toBe(true);
+    expect(await d.guard.confirm('site')).toBe(true);
+    expect(d.guard.request()).toBeNull();
+    expect(d.m.service.result()).not.toBeNull();
   });
 });

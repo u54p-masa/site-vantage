@@ -80,7 +80,17 @@ export function transformOf(input: PlacementInput): SceneTransform {
 
 /** 記録から送る中身を取り出す(ID・時刻などメインが決める項目を除く)。 */
 export function inputOf(record: PlacementInput): PlacementInput {
-  return { title: record.title, description: record.description, position: record.position, quaternion: record.quaternion, attributes: record.attributes, held: record.held };
+  return {
+    title: record.title,
+    description: record.description,
+    position: record.position,
+    quaternion: record.quaternion,
+    attributes: record.attributes,
+    held: record.held,
+    // タイル化したモデルのファイルの列と位置の固定(詳細設計 §19.3.4)。書き戻しで落とさない。
+    ...(record.files === undefined ? {} : { files: record.files }),
+    ...(record.pinned === undefined ? {} : { pinned: record.pinned }),
+  };
 }
 
 /** 中身へ変形を重ねる。 */
@@ -115,7 +125,8 @@ export function rowFromRecord(v: VersionedDto<PlacementRecord>): SceneRow {
 
 /** 変形を止める行か(処理中の対象・競合の下書き・ロック・非表示・書けない)。ギズモを出さない。 */
 export function transformBlocked(row: SceneRow, busyTargets: ReadonlySet<string>): boolean {
-  return busyTargets.has(row.id) || row.conflict !== null || row.locked || !row.visible || !row.writable;
+  // 位置を固定した配置(タイル化したモデル。詳細設計 §19.3.4)はギズモ・数値入力・再配置の対象にしない。
+  return busyTargets.has(row.id) || row.conflict !== null || row.locked || !row.visible || !row.writable || row.working.pinned === true;
 }
 
 export class Model3dSceneService {

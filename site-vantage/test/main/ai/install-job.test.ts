@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiInstallProgress } from '../../../src/shared/ai-api.ts';
 import type { CheckResult } from '../../../src/main/ai/install-check.ts';
 import { CHILD_LINE_MAX, InstallJobs, type InstallJobDeps, createLocalAdmin, hfRepoCacheDir, parseChildLine, selectPackageWith } from '../../../src/main/ai/install-job.ts';
-import { type InstallRecord, type JobRecord, readJobRecord } from '../../../src/main/ai/inference-record.ts';
+import { type InstallRecord, type JobRecord, ocrInstallState, parseInstallRecord, readJobRecord } from '../../../src/main/ai/inference-record.ts';
 import { WSL_DISTRO } from '../../../src/main/ai/inference-paths.ts';
 import { useTmp } from '../helpers.ts';
 import { type ChildScript, type SpawnCall, fakeSpawn, jsonLine } from './fake-spawn.ts';
-import { MODEL_IDS, installedModel, manifestJson, recordValue } from './install-fixtures.ts';
+import { MODEL_IDS, installedModel, manifestJson, recordValue, rev } from './install-fixtures.ts';
 
 const tmp = useTmp();
 afterEach(() => {
@@ -56,6 +56,8 @@ interface Options {
   readonly check?: CheckResult;
   readonly on?: (call: SpawnCall, h: Harness) => ChildScript | undefined;
   readonly deps?: Partial<InstallJobDeps>;
+  /** 配布物の manifest(既定は pkgManifest)。 */
+  readonly manifest?: (version: string) => Record<string, unknown>;
 }
 
 interface Harness {
@@ -99,7 +101,7 @@ function harness(o: Options = {}): Harness {
             mkdirSync(dirname(join(dest, k)), { recursive: true });
             writeFileSync(join(dest, k), v);
           }
-          writeFileSync(join(dest, 'manifest.json'), JSON.stringify(pkgManifest(version)));
+          writeFileSync(join(dest, 'manifest.json'), JSON.stringify(o.manifest?.(version) ?? pkgManifest(version)));
         },
       };
     }
@@ -170,10 +172,10 @@ describe('導入', () => {
     });
     await h.jobs.install('install');
     expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'selectModels', 'consent', 'fetch', 'verifySample', 'record']);
-    expect(recordOf(h)).toMatchObject({ version: 1, current: { version: '1.2.3', form: 'native', apiVersion: 1 }, previous: null, distro: null });
+    expect(recordOf(h)).toMatchObject({ version: 1, current: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' }, previous: null, distro: null });
     expect(existsSync(join(h.root, 'job.json'))).toBe(false);
     expect(existsSync(join(h.root, 'versions', '1.2.3', '.incomplete'))).toBe(false);
-    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null });
+    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null, variant: 'gpu' });
     // 段 1(Qwen 2B)だけを確かめ、記録に残す。
     expect(recordOf(h).verification['1.2.3']!.tiers).toEqual({ '1': { precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 } });
   });
@@ -399,7 +401,7 @@ describe('WSL2 と更新・戻し・取り除き', () => {
   });
 
   it('UT-1675 戻しは今と前を入れ替え、verifyEnv に通らなければ入れ替えを戻す', async () => {
-    const before = recordValue(['sam'], { current: { version: '1.3.0', form: 'native', apiVersion: 1 }, previous: { version: '1.2.3', form: 'native', apiVersion: 1 } });
+    const before = recordValue(['sam'], { current: { version: '1.3.0', form: 'native', apiVersion: 1, variant: 'gpu' }, previous: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' } });
     const a = harness({ record: before });
     await a.jobs.install('rollback');
     expect(recordOf(a)).toMatchObject({ current: { version: '1.2.3' }, previous: { version: '1.3.0' } });
@@ -417,7 +419,7 @@ describe('WSL2 と更新・戻し・取り除き', () => {
     mkdirSync(join(user, 'labels'));
     writeFileSync(join(user, 'labels', 'a.json'), '{}');
     const h = harness({
-      record: recordValue(['sam'], { current: { version: '1.2.3', form: 'wsl', apiVersion: 1 }, distro: WSL_DISTRO }),
+      record: recordValue(['sam'], { current: { version: '1.2.3', form: 'wsl', apiVersion: 1, variant: 'gpu' }, distro: WSL_DISTRO }),
       deps: {},
       on: (c) => (c.args.includes('--unregister') ? { effect: () => void h.log.push('job.json at unregister: ' + String(existsSync(join(h.root, 'job.json')))) } : undefined),
     });
@@ -679,5 +681,184 @@ describe('install-job の分岐', () => {
     expect(existsSync(join(h.root, 'job.json'))).toBe(false);
     expect(existsSync(join(h.root, 'versions', '1.3.0'))).toBe(true);
     expect(h.jobs.info()).toMatchObject({ installed: true, version: null });
+  });
+});
+
+describe('CPU のみの形(詳細設計 §17.7.12)', () => {
+  const offer: CheckResult = { ok: false, rows: [{ item: 'os', ok: true }, { item: 'gpu', ok: false, reason: 'noGpu' }], requiredDiskBytes: 1, cpuOffer: true };
+  const meshSample = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'mesh-sample' ? { stdout: [jsonLine({ event: 'result', seconds: 3.5, peakRamMiB: 2048 })] } : undefined);
+
+  it('UT-2028 CPU のみの形の申し出で askCpu を待ち、continueCpu で続け、モデルの段を飛ばして verify mesh-sample で確かめる', async () => {
+    // a. 点検が CPU のみの形を申し出る(askWsl と同じく時間切れなしに待つ)。
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const h = harness({ check: offer, on: meshSample });
+    const done = h.jobs.install('install');
+    await vi.waitFor(() => expect(h.jobs.info().job?.stage).toBe('askCpu'), { interval: 1 });
+    vi.advanceTimersByTime(24 * 3600 * 1000);
+    await Promise.resolve();
+    expect(h.jobs.info().job?.stage).toBe('askCpu');
+    // c. askCpu の間に continueWsl は受けない(段を変えない)。
+    await expect(h.jobs.install('continueWsl')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(h.jobs.info().job?.stage).toBe('askCpu');
+    // b. continueCpu で続ける。
+    await h.jobs.install('continueCpu');
+    await done;
+    vi.useRealTimers();
+    const stages = h.stages();
+    expect(stages.slice(stages.indexOf('askCpu'))).toEqual(['askCpu', 'env', 'verifyEnv', 'verifySample', 'record']);
+    for (const s of ['selectModels', 'consent', 'fetch'] as const) expect(stages).not.toContain(s);
+    expect(h.calls.filter(isSidecar('verify')).map((c) => subOf(c)!.slice(0, 2))).toEqual([['verify', 'env'], ['verify', 'mesh-sample']]);
+    expect(h.calls.filter(isSidecar('fetch'))).toHaveLength(0);
+    // llama.cpp を取らない。
+    expect(h.calls.filter((c) => basename(c.command) === 'curl.exe')).toHaveLength(0);
+    const record = recordOf(h);
+    expect(record.current).toEqual({ version: '1.2.3', form: 'native', apiVersion: 1, variant: 'cpu' });
+    expect(record.verification['1.2.3']).toEqual({ at: '2026-11-03T01:02:03.000Z', tiers: {}, meshSample: { seconds: 3.5, peakRamMiB: 2048 } });
+    expect(h.jobs.info()).toMatchObject({ installed: true, variant: 'cpu', job: null });
+  });
+
+  it('UT-2028 askCpu でないときの continueCpu は continueWsl と同じく invalidArgument で段を変えない', async () => {
+    const idle = harness();
+    await expect(idle.jobs.install('continueCpu')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(idle.jobs.info().job).toBeNull();
+    const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+    const wsl = harness({ on: failEnv });
+    const p = wsl.jobs.install('install');
+    await vi.waitFor(() => expect(wsl.jobs.info().job?.stage).toBe('askWsl'));
+    await expect(wsl.jobs.install('continueCpu')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(wsl.jobs.info().job?.stage).toBe('askWsl');
+    await wsl.jobs.cancelInstall();
+    await expect(p).rejects.toMatchObject({ kind: 'aborted' });
+    // GPU の行のほかも満たさない点検は申し出ずに止める。
+    const fail = harness({ check: { ok: false, rows: [{ item: 'gpu', ok: false, reason: 'noGpu' }, { item: 'memory', ok: false, reason: 'lowMemory' }], requiredDiskBytes: 1 } });
+    await expect(fail.jobs.install('install')).rejects.toMatchObject({ kind: 'inference', reason: 'noGpu' });
+    expect(fail.stages()).not.toContain('askCpu');
+  });
+
+  it('CPU のみの配布物(manifest の variant cpu)は申し出なしに cpu の lock で作り、モデルの段を飛ばす', async () => {
+    const h = harness({
+      on: (c) => {
+        if (basename(c.command) === 'tar.exe' && basename(argAfter(c, '-C')) !== 'llama') {
+          const dest = argAfter(c, '-C');
+          const files = { ...PKG, 'requirements-cpu-win.lock': 'rc' };
+          return {
+            effect: () => {
+              for (const [k, v] of Object.entries(files)) {
+                mkdirSync(dirname(join(dest, k)), { recursive: true });
+                writeFileSync(join(dest, k), v);
+              }
+              const m = manifestJson({ version: '1.2.3', variant: 'cpu', models: [], tiers: [], llama: null, open3d: '0.19.0', files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, hex(v)])) });
+              writeFileSync(join(dest, 'manifest.json'), JSON.stringify(m));
+            },
+          };
+        }
+        return meshSample(c);
+      },
+    });
+    await h.jobs.install('install');
+    expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'verifySample', 'record']);
+    const sync = h.calls.find((c) => c.args.includes('sync'))!;
+    expect(sync.args).toContain('requirements-cpu-win.lock');
+    expect(recordOf(h).current.variant).toBe('cpu');
+  });
+});
+
+// ---- プレートの読み取りの OCR(詳細設計 §16.4.6) ----
+
+const PKG_OCR: Record<string, string> = { ...PKG, 'ocr/requirements-win.lock': 'ow', 'ocr/requirements-linux.lock': 'ol', 'wsl/setup-ocr.sh': 'so' };
+const OCR_IDS = ['pp-ocrv5-mobile-det', 'pp-ocrv5-server-rec', 'pp-lcnet-textline-ori'] as const;
+const OCR_REPOS = ['PaddlePaddle/PP-OCRv5_mobile_det', 'PaddlePaddle/PP-OCRv5_server_rec', 'PaddlePaddle/PP-LCNet_x1_0_textline_ori'];
+
+/** ocr の節を持つ配布物の manifest。 */
+function ocrManifest(version: string): Record<string, unknown> {
+  const base = pkgManifest(version, PKG_OCR);
+  const rows = OCR_IDS.map((id, i) => ({ id, repo: OCR_REPOS[i], revision: rev(String.fromCharCode(97 + i)), licenseName: 'Apache-2.0', licenseUrl: `https://huggingface.co/${OCR_REPOS[i]}`, gated: false, quant: null, sizeBytes: 5_000_000, kind: 'ocr' }));
+  return { ...base, models: [...(base['models'] as unknown[]), ...rows], ocr: { requirements: { native: 'ocr/requirements-win.lock', wsl: 'ocr/requirements-linux.lock' }, models: [...OCR_IDS] } };
+}
+
+const OCR_RESULT = { event: 'result', ok: true, kind: 'ocr', secondsPerImage: 0.8, peakRamMiB: 1100 };
+
+describe('OCR の導入', () => {
+  it('UT-1980 導入は OCR を選んだときだけ OCR の環境を作り、3 つのモデルを取って見本で確かめ、記録に書く', async () => {
+    const ocrSample = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'ocr' ? { stdout: [jsonLine(OCR_RESULT)] } : undefined);
+    // a. OCR を選ぶ
+    const a = harness({ extracted: PKG_OCR, manifest: ocrManifest, consent: [MODEL_IDS.sam, MODEL_IDS.q2, ...OCR_IDS], on: ocrSample });
+    await a.jobs.install('install');
+    const offered = a.progress.find((p) => p.stage === 'consent')!.models!.map((m) => m.id);
+    expect(offered).toEqual([MODEL_IDS.sam, MODEL_IDS.q2, MODEL_IDS.q4, ...OCR_IDS]);
+    const dir = join(a.root, 'versions', '1.2.3');
+    const uv = a.calls.filter((c) => c.command === 'uv');
+    expect(uv.map((c) => c.args).slice(2)).toEqual([
+      ['venv', '--python', '3.12', '--cache-dir', join(a.root, 'uv-cache'), join(dir, 'ocr', '.venv')],
+      ['pip', 'sync', 'ocr/requirements-win.lock', '--python', join(dir, 'ocr', '.venv', 'Scripts', 'python.exe'), '--cache-dir', join(a.root, 'uv-cache')],
+    ]);
+    expect(uv.every((c) => c.options.cwd === dir)).toBe(true);
+    const fetches = a.calls.filter(isSidecar('fetch')).map((c) => argAfter(c, '--repo'));
+    expect(fetches).toEqual(['facebook/sam3.1', 'Qwen/Qwen3-VL-2B-Instruct-GGUF', ...OCR_REPOS]);
+    const subs = a.calls.map(subOf).filter((x) => x !== null).map((x) => x!.slice(0, 2).join(' '));
+    expect(subs.indexOf('verify ocr')).toBeGreaterThan(subs.lastIndexOf('verify sample'));
+    expect(a.calls.find((c) => subOf(c)?.[1] === 'ocr')!.options.env['HF_HUB_OFFLINE']).toBe('1');
+    expect(a.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'selectModels', 'consent', 'env', 'fetch', 'verifySample', 'record']);
+    const ra = recordOf(a);
+    expect(ra.ocr).toEqual({ version: '1.2.3', models: [...OCR_IDS] });
+    expect(Object.keys(ra.models)).toEqual([MODEL_IDS.sam, MODEL_IDS.q2, ...OCR_IDS]);
+    expect(a.jobs.ocrState()).toEqual({ installed: true, version: '1.2.3' });
+    // b. 選ばない
+    const b = harness({ extracted: PKG_OCR, manifest: ocrManifest, consent: [MODEL_IDS.sam, MODEL_IDS.q2], on: ocrSample });
+    await b.jobs.install('install');
+    expect(b.calls.filter((c) => c.command === 'uv')).toHaveLength(2);
+    expect(b.calls.some((c) => subOf(c)?.[1] === 'ocr')).toBe(false);
+    expect(b.calls.filter(isSidecar('fetch')).map((c) => argAfter(c, '--repo'))).toEqual(['facebook/sam3.1', 'Qwen/Qwen3-VL-2B-Instruct-GGUF']);
+    expect(recordOf(b).ocr).toBeNull();
+    expect(b.jobs.ocrState()).toEqual({ installed: false, version: null });
+    // c. 選んでモデルの取得の 2 つ目で失敗させる
+    const c = harness({
+      extracted: PKG_OCR,
+      manifest: ocrManifest,
+      consent: [...OCR_IDS],
+      on: (call) => (subOf(call)?.[0] === 'fetch' && argAfter(call, '--repo') === OCR_REPOS[1] ? { code: 1 } : ocrSample(call)),
+    });
+    await expect(c.jobs.install('install')).rejects.toMatchObject({ kind: 'inference', reason: 'fetchFailed' });
+    expect(existsSync(join(c.root, 'install.json'))).toBe(false);
+    expect(c.jobs.ocrState()).toEqual({ installed: false, version: null });
+    for (const repo of OCR_REPOS.slice(0, 2)) expect(c.log, repo).toContain(`rm ${hfRepoCacheDir(join(c.root, 'models'), repo)}`);
+    expect(existsSync(join(c.root, 'versions', '1.2.3'))).toBe(false);
+    expect(existsSync(join(c.root, 'job.json'))).toBe(false);
+  });
+
+  it('UT-1980 WSL2 の形は setup-ocr.sh で作り、OCR を選ばない更新は前の版の記録を残し、見本の形の違いは verifyFailed', async () => {
+    const ocrSample = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'ocr' ? { stdout: [jsonLine(OCR_RESULT)] } : undefined);
+    const before = { ...recordValue(['sam', 'q2'], { current: { version: '1.2.3', form: 'wsl', apiVersion: 1, variant: 'gpu' }, distro: WSL_DISTRO }), ocr: { version: '1.2.3', models: [...OCR_IDS] } };
+    const ocrModelsInstalled = Object.fromEntries(OCR_IDS.map((id, i) => [id, { revision: rev(String.fromCharCode(97 + i)), licenseName: 'Apache-2.0', licenseUrl: `https://huggingface.co/${OCR_REPOS[i]}`, consentAt: '2026-11-01T00:00:00.000Z' }]));
+    const withOcr: InstallRecord = { ...before, models: { ...before.models, ...ocrModelsInstalled } };
+    const w = harness({ version: '1.3.0', record: withOcr, extracted: PKG_OCR, manifest: ocrManifest, consent: [...OCR_IDS], on: ocrSample, deps: { platform: 'linux' } });
+    await w.jobs.install('update');
+    const setup = w.calls.find((c) => c.args.some((x) => x.endsWith('setup-ocr.sh')))!;
+    expect(setup.command).toBe(sys('wsl.exe'));
+    expect(setup.args.slice(-2)).toEqual(['1.3.0', 'ocr/requirements-linux.lock']);
+    expect(w.calls.filter(isSidecar('fetch'))).toHaveLength(0); // 同じ revision は取り直さない
+    expect(recordOf(w).ocr).toEqual({ version: '1.3.0', models: [...OCR_IDS] });
+    // 選ばない更新: 前の版の OCR の記録を残し、今の版では使えない
+    const n = harness({ version: '1.3.0', record: withOcr, extracted: PKG_OCR, manifest: ocrManifest, consent: [], on: ocrSample });
+    await n.jobs.install('update');
+    expect(recordOf(n).ocr).toEqual({ version: '1.2.3', models: [...OCR_IDS] });
+    expect(n.jobs.ocrState()).toEqual({ installed: false, version: null });
+    // 見本の結果の形の違い
+    const bad = harness({ extracted: PKG_OCR, manifest: ocrManifest, consent: [...OCR_IDS], on: (c) => (subOf(c)?.[1] === 'ocr' ? { stdout: [jsonLine({ event: 'result', ok: true })] } : undefined) });
+    await expect(bad.jobs.install('install')).rejects.toMatchObject({ reason: 'verifyFailed' });
+    expect(existsSync(join(bad.root, 'install.json'))).toBe(false);
+  });
+
+  it('UT-1980 記録の ocr の形と導入の状態', () => {
+    const base = recordValue(['sam']);
+    const ok = (ocr: unknown) => parseInstallRecord({ ...base, ocr });
+    expect(ok(undefined)).not.toHaveProperty('ocr');
+    expect(ok(null)!.ocr).toBeNull();
+    expect(ok({ version: '1.2.3', models: [MODEL_IDS.sam] })!.ocr).toEqual({ version: '1.2.3', models: [MODEL_IDS.sam] });
+    for (const bad of [{ version: 'x', models: ['a'] }, { version: '1.2.3', models: [] }, { version: '1.2.3', models: ['a', 'a'] }, { version: '1.2.3', models: ['../x'] }, { version: '1.2.3' }, 'x']) expect(ok(bad), JSON.stringify(bad)).toBeNull();
+    expect(ocrInstallState({ state: 'missing' })).toEqual({ installed: false, version: null });
+    expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.2.3', models: [MODEL_IDS.sam] } } })).toEqual({ installed: true, version: '1.2.3' });
+    expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.2.3', models: ['missing-model'] } } })).toEqual({ installed: false, version: null });
+    expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.0.0', models: [MODEL_IDS.sam] } } })).toEqual({ installed: false, version: null });
   });
 });

@@ -151,7 +151,7 @@ cases:
   # ---- 階の取り出し(main/site-model.ts) ----
   - id: UT-1044
     type: blackbox
-    title: "建物の children を階として、応答の順に 4 項目で返す"
+    title: "建物の children を階として、応答の順に 6 項目で返す"
     origin: agent
     status: active
     priority: high
@@ -159,8 +159,8 @@ cases:
     design_ref: "detailed-design.md §12.2.1、functional-design.md §11.5、§11.10"
     spec_file: site-vantage/test/main/site-model.test.ts
     implemented: true
-    input: "[{name: B1, children: [{name: 1F, scs_z_min: 0, scs_z_max: 3}, {name: 2F, scs_z_min: 3, scs_z_max: 6}]}, {name: B2, children: [{name: GF, scs_z_min: −1, scs_z_max: null}]}]"
-    expected: "floors が [{name: 1F, building: B1, floor: 0, top: 3}, {2F, B1, 3, 6}, {GF, B2, −1, null}] の順で、各要素のキーが name・building・floor・top の 4 つだけ"
+    input: "[{name: B1, children: [{name: 1F, scs_z_min: 0, scs_z_max: 3}, {name: 2F, scs_z_min: 3, scs_z_max: 6}]}, {name: B2, children: [{name: GF, scs_z_min: −1, scs_z_max: null}]}](id と scs_polygon を持たない)"
+    expected: "floors が [{name: 1F, building: B1, floor: 0, top: 3, id: null, region: null}, {2F, B1, 3, 6, null, null}, {GF, B2, −1, null, null, null}] の順で、各要素のキーが name・building・floor・top・id・region の 6 つだけ"
 
   - id: UT-1045
     type: blackbox
@@ -173,7 +173,7 @@ cases:
     spec_file: site-vantage/test/main/site-model.test.ts
     implemented: true
     input: "a. {name: Yard, scs_z_min: 0} b. {name: Shed, children: [], scs_z_min: 2} c. 建物の children に scs_z_min が 文字列 3・null・欠落 の要素 d. 階の children に scs_z_min を持つ孫 e. scs_z_min を持つ建物(children あり)"
-    expected: "a・b は building null の階 c は階にしない d は孫を読まない e は建物そのものを階にせず children だけを読む"
+    expected: "a・b は building null の階 c は階にしない d は孫を階にしない e は建物そのものを階にせず children だけを読む"
 
   - id: UT-1046
     type: blackbox
@@ -203,7 +203,7 @@ cases:
 
   - id: UT-1048
     type: blackbox
-    title: "type・輪郭・中心・属性・面積・体積・id は結果に影響しない"
+    title: "type・中心・属性・面積・体積は結果に影響せず、多角形そのものを返さない"
     origin: agent
     status: active
     priority: normal
@@ -211,8 +211,8 @@ cases:
     design_ref: "detailed-design.md §12.2.1、§12.3.1"
     spec_file: site-vantage/test/main/site-model.test.ts
     implemented: true
-    input: "UT-1044 の入力の各要素に type・scs_polygon・scs_center・attributes・area・volume・id を目印の文字列入りで足したもの"
-    expected: "結果が UT-1044 と同じで、結果の直列化に目印が無い"
+    input: "UT-1044 の入力の各要素に type・scs_center・attributes・area・volume を目印の文字列入りで足したものと、1F に scs_polygon [[0, 0], [4, 0], [4, 3]] を足したもの"
+    expected: "前者は結果が UT-1044 と同じで、直列化に目印が無い。後者は 1F の region が {0, 0, 4, 3} で他は UT-1044 と同じ、結果に頂点の列が無い"
 
   # ---- メインの口(site-session.ts・ipc.ts・preload.ts・settings-store.ts) ----
   - id: UT-1049
@@ -256,7 +256,7 @@ cases:
 
   - id: UT-1052
     type: blackbox
-    title: "site:model は開いているサイトの handle だけを受け、4 項目だけを返す"
+    title: "site:model は開いているサイトの handle だけを受け、6 項目だけを返す"
     origin: agent
     status: active
     priority: high
@@ -265,7 +265,7 @@ cases:
     spec_file: site-vantage/test/main/ipc.test.ts
     implemented: true
     input: "a. handle が文字列・欠落 b. 閉じたサイトの handle c. 開いているサイトの handle で、本文の id・attributes・name と URL に目印を入れた応答"
-    expected: "a. invalidArgument b. aborted c. 値が {floors} で各要素が 4 項目。戻りの直列化に URL・トークン・読まない項目の目印が無い"
+    expected: "a. invalidArgument b. aborted c. 値が {floors} で各要素が 6 項目(§12.2.1)。戻りの直列化に URL・トークン・読まない項目の目印と多角形の頂点の列が無い"
 
   - id: UT-1053
     type: blackbox

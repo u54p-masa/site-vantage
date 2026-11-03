@@ -7,6 +7,7 @@ import { registerIpc } from '../../src/main/ipc.ts';
 import { SETTINGS_BROKEN_FILE, SETTINGS_FILE, SETTINGS_VERSION, SettingsStore } from '../../src/main/settings-store.ts';
 import { CHANNELS, DEFAULT_MODEL3D_SETTINGS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
+import { readPlateSettings, withExistingGroups } from '../../src/shared/plate-api.ts';
 import { makeBackend } from './backend-harness.ts';
 import { fakeIpcMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -26,7 +27,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -49,7 +50,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -540,5 +541,119 @@ describe('UT-1777 設定の aiLabel の既定と範囲', () => {
     expect(r.value.settings.aiLabel).toEqual({ ...DEF, radius: 20 });
     expect(fileOf(d)['aiLabel']).toEqual({ ...DEF, radius: 20 });
     expect(new SettingsStore(d).settings.aiLabel).toEqual({ ...DEF, radius: 20 });
+  });
+});
+
+describe('UT-1814 設定の plates は既定と範囲を持ち、無いグループの ID を外す', () => {
+  const BUILTIN = ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'];
+  const DEF = { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: BUILTIN };
+  const GOOD = { radius: 12, fine: true, readCount: 3, mergeDistanceCm: 45, lastGroups: ['room-sign'] };
+
+  it('a plates の無い settings.json は既定(8・切・2・30・初めの 5 つ)', () => {
+    expect(new SettingsStore(withFile({ version: 1 })).settings.plates).toEqual(DEF);
+    expect(new SettingsStore(withFile({ version: 1, plates: 'x' })).settings.plates).toEqual(DEF);
+  });
+
+  it('b 範囲の外の項目だけが既定になり、lastGroups は在る ID の 8 個まで', () => {
+    for (const radius of [3, 15]) expect(new SettingsStore(withFile({ version: 1, plates: { ...GOOD, radius } })).settings.plates.radius).toBe(radius);
+    for (const readCount of [1, 4]) expect(new SettingsStore(withFile({ version: 1, plates: { ...GOOD, readCount } })).settings.plates.readCount).toBe(readCount);
+    for (const mergeDistanceCm of [10, 100]) expect(new SettingsStore(withFile({ version: 1, plates: { ...GOOD, mergeDistanceCm } })).settings.plates.mergeDistanceCm).toBe(mergeDistanceCm);
+    const cases: Record<string, unknown>[] = [{ radius: 2 }, { radius: 16 }, { radius: 4.5 }, { readCount: 0 }, { readCount: 5 }, { mergeDistanceCm: 5 }, { mergeDistanceCm: 105 }, { mergeDistanceCm: 12 }, { fine: 'on' }];
+    for (const bad of cases) {
+      const got = new SettingsStore(withFile({ version: 1, plates: { ...GOOD, ...bad } })).settings.plates;
+      const key = Object.keys(bad)[0]!;
+      expect(got, JSON.stringify(bad)).toEqual({ ...GOOD, [key]: DEF[key as keyof typeof DEF] });
+    }
+    // 9 個の列は 8 個まで。形の違う ID と重なりは外す。
+    const nine = Array.from({ length: 9 }, (_, i) => `g${i}`);
+    expect(new SettingsStore(withFile({ version: 1, plates: { ...GOOD, lastGroups: nine } })).settings.plates.lastGroups).toEqual(nine.slice(0, 8));
+    expect(new SettingsStore(withFile({ version: 1, plates: { ...GOOD, lastGroups: ['room-sign', 'Bad', 1, 'room-sign', 'gone'] } })).settings.plates.lastGroups).toEqual(['room-sign', 'gone']);
+    expect(new SettingsStore(withFile({ version: 1, plates: { ...GOOD, lastGroups: 'room-sign' } })).settings.plates.lastGroups).toEqual(BUILTIN);
+    // 無いグループの ID は読むとき(グループの一覧を受ける関数)に外し、在る ID の 8 個までにする。
+    const exist = new Set([...nine.slice(1), 'room-sign']);
+    expect(readPlateSettings({ ...GOOD, lastGroups: ['gone', ...nine] }, exist).lastGroups).toEqual(nine.slice(1, 9));
+    expect(readPlateSettings({}, new Set(['room-sign'])).lastGroups).toEqual(['room-sign']);
+    const s = new SettingsStore(withFile({ version: 1, plates: { ...GOOD, lastGroups: ['room-sign', 'gone'] } })).settings.plates;
+    expect(withExistingGroups(s, new Set(['room-sign'])).lastGroups).toEqual(['room-sign']);
+    expect(withExistingGroups(s, new Set(['room-sign', 'gone']))).toBe(s);
+  });
+
+  it('c settings:update は内側だけを受け、外は invalidArgument で他の部分を変えない', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    const { call } = ipcOver(m);
+    const bad = [
+      { radius: 2 }, { radius: 16 }, { radius: 4.5 }, { readCount: 0 }, { readCount: 5 }, { mergeDistanceCm: 5 }, { mergeDistanceCm: 105 }, { mergeDistanceCm: 12 }, { fine: 1 },
+      { lastGroups: Array.from({ length: 9 }, (_, i) => `g${i}`) }, { lastGroups: ['a', 'a'] }, { lastGroups: ['Bad'] }, { lastGroups: 'a' }, { extra: 1 }, null,
+    ];
+    for (const plates of bad) {
+      expect(await call(CHANNELS.settingsUpdate, { plates, pointSize: 4 }), JSON.stringify(plates)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+      expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    }
+    for (const [key, value] of [['radius', 3], ['radius', 15], ['readCount', 1], ['readCount', 4], ['mergeDistanceCm', 10], ['mergeDistanceCm', 100], ['fine', true], ['lastGroups', ['room-sign']]] as const) {
+      const r = (await call(CHANNELS.settingsUpdate, { plates: { [key]: value } })) as { ok: true; value: { settings: { plates: Record<string, unknown> } } };
+      expect(r.value.settings.plates[key], key).toEqual(value);
+    }
+    const final = { radius: 15, fine: true, readCount: 4, mergeDistanceCm: 100, lastGroups: ['room-sign'] };
+    expect(fileOf(d)['plates']).toEqual(final);
+    expect(new SettingsStore(d).settings.plates).toEqual(final);
+    expect(new SettingsStore(d).settings.pointSize).toBe(3);
+  });
+});
+
+describe('UT-2002 設定の mesh は読んだ値が範囲の外なら項目ごとに既定へ戻し、settings:update の範囲の外は invalidArgument', () => {
+  const DEF = { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 };
+
+  it('a voxelSize 0.5 だけが既定へ戻り、他は読んだ値', () => {
+    const got = new SettingsStore(withFile({ version: 1, mesh: { voxelSize: 0.5, depth: 11, densityPercent: 2, distanceThreshold: 0.05, holeFill: false, opacity: 0.7 } })).settings.mesh;
+    expect(got).toEqual({ voxelSize: 0.02, depth: 11, densityPercent: 2, distanceThreshold: 0.05, holeFill: false, opacity: 0.7 });
+  });
+
+  it('b mesh が無ければ既定', () => {
+    expect(new SettingsStore(withFile({ version: 1 })).settings.mesh).toEqual(DEF);
+  });
+
+  it('c settings:update の depth 13 は invalidArgument でファイルを変えない。d voxelSize 0.03 を書いて読み直すと残る', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    const { call } = ipcOver(m);
+    expect(await call(CHANNELS.settingsUpdate, { mesh: { depth: 13 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    const r = (await call(CHANNELS.settingsUpdate, { mesh: { voxelSize: 0.03 } })) as { ok: true; value: { settings: { mesh: unknown } } };
+    expect(r.value.settings.mesh).toEqual({ ...DEF, voxelSize: 0.03 });
+    expect(new SettingsStore(d).settings.mesh).toEqual({ ...DEF, voxelSize: 0.03 });
+  });
+});
+
+describe('UT-2410 設定の meshTiled は範囲の外の項目だけを既定へ戻し、論理コアの数を超える concurrency は保存したまま読む', () => {
+  const DEF = { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' };
+
+  it('a tileSize だけ既定へ戻る(閾値を超える)。concurrency 16 は論理コアの数に依らずそのまま', () => {
+    expect(new SettingsStore(withFile({ version: 1, meshTiled: { threshold: 12, tileSize: 15, overlap: 2, concurrency: 16 } })).settings.meshTiled).toEqual({ threshold: 12, tileSize: 10, overlap: 2, concurrency: 16 });
+  });
+
+  it('b overlap 0.75 だけ既定 c meshTiled が無ければ既定', () => {
+    expect(new SettingsStore(withFile({ version: 1, meshTiled: { threshold: 20, tileSize: 12, overlap: 0.75, concurrency: 2 } })).settings.meshTiled).toEqual({ threshold: 20, tileSize: 12, overlap: 1, concurrency: 2 });
+    expect(new SettingsStore(withFile({ version: 1 })).settings.meshTiled).toEqual(DEF);
+  });
+
+  it('d threshold 51 と今の値に合わせて閾値を超える tileSize は invalidArgument でファイルを変えない。e overlap 2.5 を書いて読み直すと残る', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    const { call } = ipcOver(m);
+    expect(await call(CHANNELS.settingsUpdate, { meshTiled: { threshold: 51 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { meshTiled: { threshold: 10, tileSize: 11 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { meshTiled: { tileSize: 16 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { meshTiled: { unknown: 1 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    const r = (await call(CHANNELS.settingsUpdate, { meshTiled: { overlap: 2.5 } })) as { ok: true; value: { settings: { meshTiled: unknown } } };
+    expect(r.value.settings.meshTiled).toEqual({ ...DEF, overlap: 2.5 });
+    expect(new SettingsStore(d).settings.meshTiled).toEqual({ ...DEF, overlap: 2.5 });
   });
 });

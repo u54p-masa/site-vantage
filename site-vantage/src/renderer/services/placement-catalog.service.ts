@@ -36,7 +36,7 @@ export type { OpenSiteContext };
 /** 置く元のファイル(機能設計 §13.20.1・§13.20.2)。 */
 export type PlaceSource =
   | { readonly type: 'local'; readonly name: string; readonly bytes: Uint8Array }
-  | { readonly type: 'library'; readonly itemId: string; readonly fileName: string };
+  | { readonly type: 'library'; readonly itemId: string; readonly fileName: string; readonly files?: readonly string[] };
 
 /** 置く要求。content の属性に mmviewCadFilename・補正・可動の補助属性を入れて渡す(ライブラリは mmviewSourceLibraryId も)。 */
 export interface PlaceRequest<T = unknown> {
@@ -327,9 +327,13 @@ export class PlacementCatalogService<T = unknown> {
         ? { type: 'file', area: { kind: 'placements', handle: site.handle }, role: 'model', name: fileName, bytes: request.source.bytes }
         : { type: 'copy', from: { area: 'library', itemId: request.source.itemId, name: fileName }, role: 'model', name: fileName },
     ];
+    // タイル化したモデル(.svtiles)は目録に加えてアイテムの files の全部を写し、位置を固定した配置にする(詳細設計 §19.3.4)。
+    const files = request.source.type === 'library' ? (request.source.files ?? []) : [];
+    for (const name of files) if (request.source.type === 'library') prepare.push({ type: 'copy', from: { area: 'library', itemId: request.source.itemId, name }, role: 'model', name });
     if (request.icon?.type === 'bytes') prepare.push({ type: 'file', area: { kind: 'placements', handle: site.handle }, role: 'icon', name: ICON_NAME, bytes: request.icon.bytes });
     if (request.icon?.type === 'copy') prepare.push({ type: 'copy', from: request.icon.from, role: 'icon', name: ICON_NAME });
-    const content: PlacementInput = { ...request.content, attributes: withAttributes(request.content.attributes, { [FILE_NAME_ATTRIBUTE]: fileName }) };
+    const base: PlacementInput = { ...request.content, attributes: withAttributes(request.content.attributes, { [FILE_NAME_ATTRIBUTE]: fileName }) };
+    const content: PlacementInput = files.length === 0 ? base : { ...base, files: [...files], pinned: true };
     const result = await this.#deps.storage.run<PlacementPutResult>('place', { prepare, publish: (opId) => this.#deps.storage.api.placementPut(site.handle, null, content, null, opId) }, { notify: NOTICE_PLACE, retry: () => void this.place(request) });
     if (!result.ok || this.#site !== site) return result.ok ? err('aborted') : result;
     const row = rowFromRecord({ id: result.value.id, version: result.value.version, writable: true, content: syntheticRecord(result.value.id, site.siteId, content) });

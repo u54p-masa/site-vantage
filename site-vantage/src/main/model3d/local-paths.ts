@@ -165,6 +165,22 @@ export class LocalPaths {
   labelFile(scope: PlacementScope, id: string, name: string): string {
     return this.resolve('labels', instanceKey(scope.instanceUrl), 'files', String(assertSiteId(scope.siteId)), assertRecordId(id), assertFileName(name));
   }
+  // 結果の置き場(メッシュ化の結果。詳細設計 §17.2.4): results/<インスタンスの鍵>/records/<サイト ID>/<ID>.json と files/<サイト ID>/<ID>/<名前>。
+  get resultsRoot(): string {
+    return this.resolve('results');
+  }
+  resultRecordsDir(scope: PlacementScope): string {
+    return this.resolve('results', instanceKey(scope.instanceUrl), 'records', String(assertSiteId(scope.siteId)));
+  }
+  resultRecordFile(scope: PlacementScope, id: string): string {
+    return this.resolve('results', instanceKey(scope.instanceUrl), 'records', String(assertSiteId(scope.siteId)), `${assertRecordId(id)}.json`);
+  }
+  resultFilesDir(scope: PlacementScope, id: string): string {
+    return this.resolve('results', instanceKey(scope.instanceUrl), 'files', String(assertSiteId(scope.siteId)), assertRecordId(id));
+  }
+  resultFile(scope: PlacementScope, id: string, name: string): string {
+    return this.resolve('results', instanceKey(scope.instanceUrl), 'files', String(assertSiteId(scope.siteId)), assertRecordId(id), assertFileName(name));
+  }
   get libraryDir(): string {
     return this.resolve('library');
   }

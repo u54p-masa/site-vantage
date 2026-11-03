@@ -2,6 +2,8 @@
 
 - `verify env`(段 `verifyEnv`): モデルを読まずに、PyTorch と SAM のコードの import・CUDA の小さな計算・
   `llama-server --version` が固定したタグを返し、`--list-devices` が GPU を認めることを見る。
+- `verify ocr`(段 `verifySample` の OCR。詳細設計 §16.4.6): 同梱の見本のプレート(samples/plates/)を OCR の子で読み、
+  期待の文字列がそろうかを見る。結果に 1 枚の時間の最大と PC のメモリの最大を返す。読んだ文字列は出さない。
 - `verify sample --tier <段>`(段 `verifySample`): 同梱の見本(samples/)をその段の載せ方と精度で切り出し、
   基準の結果と比べる(物ごとの切り出しの IoU 0.95 以上・物の数と箱の数の一致)。結果に精度・1 面の時間・
   ピークの GPU のメモリ(CUDA の空きの待機時からの減りの最大)・PC のメモリの最大を返す。
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import unicodedata
 import threading
 import time
 from pathlib import Path
@@ -184,6 +187,89 @@ def _reference_mask(samples_dir: Path, name: str) -> np.ndarray:
         return np.asarray(img.convert("1"), dtype=bool)
 
 
+# ---- verify mesh-sample(詳細設計 §17.7.12) ----
+
+def _tree_rss_mib(pid: int) -> int:
+    import psutil
+
+    try:
+        root = psutil.Process(pid)
+        members = [root, *root.children(recursive=True)]
+    except psutil.Error:
+        return 0
+    total = 0
+    for member in members:
+        try:
+            total += member.memory_info().rss
+        except psutil.Error:
+            pass
+    return int(total // (1024 * 1024))
+
+
+def verify_mesh_sample(sample_dir: Path, work_dir: Path, *, clock: Callable[[], float] = time.monotonic,
+                       command: list[str] | None = None) -> dict[str, Any]:
+    """同梱の見本(合成の部屋を間隔 2 cm・パノラマ 1 枚に縮めた入力)を面張りの子で面張りし、基準と比べる。
+
+    通り道を取らず GPU のモデルを読まない。面の数が基準の ±1%、膜の割合と距離の中央値が基準の上限以下であることを
+    見る。時間と子の PC のメモリのピークを結果に残す。
+    """
+    import shutil
+    import tempfile
+
+    from .mesh import measure
+    from .mesh import result as result_frame
+    from .mesh.child import run_child
+    from .progress import CancelToken
+
+    try:
+        reference = json.loads((sample_dir / "reference.json").read_text(encoding="utf-8"))
+        box_points = np.load(sample_dir / "box-points.npy")
+    except (OSError, ValueError):
+        raise VerifyError("sample") from None
+    work_dir.mkdir(parents=True, exist_ok=True)
+    job = Path(tempfile.mkdtemp(prefix="verify-", dir=work_dir))
+    peak = [0]
+    stop = threading.Event()
+    try:
+        for name in ("header.json", "input.bin"):
+            shutil.copyfile(sample_dir / "job" / name, job / name)
+
+        def watch(proc: Any) -> None:
+            def loop() -> None:
+                while not stop.is_set() and proc.poll() is None:
+                    peak[0] = max(peak[0], _tree_rss_mib(proc.pid))
+                    stop.wait(PEAK_POLL_SEC)
+            threading.Thread(target=loop, daemon=True).start()
+
+        threads = int(json.loads((job / "header.json").read_text(encoding="utf-8"))["conditions"]["threads"])
+        start = clock()
+        report = run_child(job, threads, CancelToken(0), lambda *_: None, command=command, on_spawn=watch)
+        seconds = clock() - start
+        if report.outcome != "done":
+            raise VerifyError("meshFailed" if report.outcome == "modelFailed" else report.outcome)
+        header, arrays = result_frame.parse((job / "result.svf").read_bytes())
+    finally:
+        stop.set()
+        shutil.rmtree(job, ignore_errors=True)
+    measured = {"faces": int(header["counts"]["faces"]),
+                "membraneRatio": measure.membrane_ratio(arrays["vertices"], arrays["faces"], reference["rect"]),
+                "distanceMedian": measure.distance_median(box_points, arrays["vertices"], arrays["faces"])}
+    if not mesh_sample_ok(reference, measured):
+        raise VerifyError("sampleMismatch")
+    return {"event": "result", "ok": True, "faces": measured["faces"],
+            "membraneRatio": round(measured["membraneRatio"], 6),
+            "distanceMedian": round(measured["distanceMedian"], 6), "seconds": round(seconds, 3),
+            "peakRamMiB": peak[0], "open3d": header["libs"].get("open3d")}
+
+
+def mesh_sample_ok(reference: dict[str, Any], measured: dict[str, Any]) -> bool:
+    """面の数が基準の ±1%、膜の割合と距離の中央値が基準の上限以下。"""
+    expected = int(reference["faces"])
+    return (abs(int(measured["faces"]) - expected) <= expected * float(reference["facesTolerance"])
+            and measured["membraneRatio"] <= float(reference["membraneRatioMax"])
+            and measured["distanceMedian"] <= float(reference["distanceMedianMax"]))
+
+
 def run(action: Callable[[], dict[str, Any]], stdout: IO[str], stage: str) -> int:
     """確かめを流し、結果か種別だけの失敗を 1 行で書く。例外の文とスタックを出さない。"""
     emit(stdout, {"event": "progress", "stage": stage, "done": 0, "total": 1})
@@ -198,3 +284,60 @@ def run(action: Callable[[], dict[str, Any]], stdout: IO[str], stage: str) -> in
     emit(stdout, {"event": "progress", "stage": stage, "done": 1, "total": 1})
     emit(stdout, result)
     return 0
+
+
+# ---- verify ocr(詳細設計 §16.4.6) ----
+
+OcrRead = Callable[[int, np.ndarray, str, bool], tuple[str, list[dict[str, Any]]]]
+
+
+def normalize_text(text: str) -> str:
+    """照合の正規化: NFKC・空白を除く・英字を大文字。"""
+    return "".join(unicodedata.normalize("NFKC", text).split()).upper()
+
+
+def load_plates(directory: Path) -> list[dict[str, Any]]:
+    from PIL import Image
+
+    spec = json.loads((directory / "plates.json").read_text(encoding="utf-8"))
+    out = []
+    for entry in spec["plates"]:
+        with Image.open(directory / entry["image"]) as img:
+            pixels = np.asarray(img.convert("RGB"), dtype=np.uint8)
+        if not entry["expect"] or entry["script"] not in ("latin", "japanese", "mixed"):
+            raise VerifyError("sample")
+        out.append({"image": pixels, "script": entry["script"], "vertical": bool(entry["vertical"]),
+                    "expect": [normalize_text(e) for e in entry["expect"]]})
+    return out
+
+
+def verify_ocr(plates_dir: Path, read: OcrRead, *, ram_used: Callable[[], int | None],
+               clock: Callable[[], float] = time.monotonic,
+               progress: Callable[[int, int], None] = lambda done, total: None) -> dict[str, Any]:
+    """見本のプレートを OCR で読み、期待の文字列がすべて読みに含まれるかを見る。"""
+    try:
+        plates = load_plates(plates_dir)
+    except VerifyError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError):
+        raise VerifyError("sample") from None
+    seconds: list[float] = []
+    ok = True
+    with _Peak(ram_used) as ram_peak:
+        for done, plate in enumerate(plates):
+            progress(done, len(plates))
+            start = clock()
+            try:
+                status, lines = read(done + 1, plate["image"], plate["script"], plate["vertical"])
+            except Exception:  # noqa: BLE001
+                raise VerifyError("modelFailed") from None
+            seconds.append(clock() - start)
+            if status != "ok":
+                raise VerifyError("modelFailed")
+            joined = "".join(normalize_text(str(line.get("text", ""))) for line in lines)
+            ok = ok and all(expect in joined for expect in plate["expect"])
+    progress(len(plates), len(plates))
+    if not ok:
+        raise VerifyError("sampleMismatch")
+    return {"event": "result", "ok": True, "kind": "ocr", "secondsPerImage": round(max(seconds, default=0.0), 3),
+            "peakRamMiB": ram_peak.peak}

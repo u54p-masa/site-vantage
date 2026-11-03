@@ -1,5 +1,5 @@
 // レンダラの構成。サービスは Angular に依らないクラスにして、ここで依存を渡して作る(試験でクラスを直接作るため)。
-import { effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
+import { Injector, effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { formatDate } from './app/volume-panel.ts';
@@ -8,6 +8,10 @@ import { AiRun } from './ai/ai-run.ts';
 import { clearWorkFiles } from './ai/work-files.ts';
 import { streamZip } from '../shared/label-codec.ts';
 import { AiLabelService } from './services/ai-label.service.ts';
+import { PlateRun } from './plates/plate-run.ts';
+import { PlateService } from './services/plate.service.ts';
+import { PlateRecordsService } from './services/plate-records.service.ts';
+import { PlateGroupsService } from './services/plate-groups.service.ts';
 import { AiStatusService } from './services/ai-status.service.ts';
 import { LabelService } from './services/label.service.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
@@ -32,6 +36,12 @@ import { VolumeService, type VolumeWorkerPort } from './services/volume.service.
 import { decodePoiIcon, releasePoiIcon } from './view/poi-icon-image.ts';
 import { PlacementCatalogService } from './services/placement-catalog.service.ts';
 import { UnsavedGuardService } from './services/unsaved-guard.service.ts';
+import { MeshService } from './services/mesh.service.ts';
+import { MeshRun } from './mesh/mesh-run.ts';
+import { MeshTiledService } from './services/mesh-tiled.service.ts';
+import { TiledRun } from './mesh-tiled/tiled-run.ts';
+import { DEFAULT_LABEL_LIMITS } from './ai/label-protocol.ts';
+import { FullResReader, type FullResDeps } from './volume/full-res-reader.ts';
 import { Model3dBuilder, Model3dLayerAdapter } from './app/viewport.ts';
 import { ModelLoader } from './view/model3d/model-loader.ts';
 import type { Object3D } from 'three';
@@ -234,6 +244,237 @@ export const appConfig: ApplicationConfig = {
         return service;
       },
     },
+    // メッシュ化(詳細設計 §17.5)。導入の状態は ai:changed の写し、結果の一覧はサイトごと、実行は MeshRun の 1 個。
+    {
+      provide: MeshService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const settings = inject(SettingsService);
+        const crop = inject(CropService);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        const instances = inject(InstanceService);
+        const injector = inject(Injector);
+        type ReaderView = Parameters<MeshService['attachReader']>[0];
+        const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+          });
+        const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
+          loadProxy: (d, n, p, s) => site.nodeLoader.loadProxy(d, n, p, s),
+          readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s),
+          decode: (i, s) => decoder.decode(i, s),
+          retained: (d, n) => {
+            const positions = view?.retainedPositions(d, n) ?? null;
+            return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+          },
+          budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+          sleep,
+        });
+        const service = new MeshService({
+          bridge: api,
+          status: () => status.status(),
+          settings,
+          site: { handle: () => site.openHandle(), datasets: () => site.datasets(), volumeSources: () => site.volumeSources() },
+          crop: () => crop.box(),
+          planNodes: (sources, filter, signal, view) =>
+            new FullResReader(sources, filter, { ...readerDeps(view), sink: async () => true, progress: () => undefined }, signal).plan(),
+          createRun: (hooks, view) =>
+            new MeshRun({
+              bridge: api,
+              reader: readerDeps(view),
+              retainedColors: (d, n) => view?.retainedColors(d, n) ?? null,
+              createWorker: () => new Worker(new URL('./mesh/mesh.worker.ts', import.meta.url), { type: 'module' }),
+              newRequestId: () => crypto.randomUUID(),
+              onBuilt: (built) => hooks.onBuilt(built),
+              renderFaces: (position) => hooks.renderFaces(position),
+              changed: () => hooks.changed(),
+            }),
+          depthPointsMax: () => Math.floor(DEFAULT_LABEL_LIMITS.heldBytes / 16),
+          confirmDiscard: () => confirm.ask({ title: i18n.t('mesh.confirm.discardTitle'), body: i18n.t('mesh.confirm.discardBody'), confirmLabel: i18n.t('mesh.confirm.discard') }),
+          confirmOverwrite: (name) => confirm.ask({ title: i18n.t('mesh.confirm.overwriteTitle'), body: i18n.t('mesh.confirm.overwriteBody', { name }), confirmLabel: i18n.t('mesh.confirm.overwrite') }),
+          confirmDelete: (name) => confirm.ask({ title: i18n.t('mesh.confirm.deleteTitle'), body: i18n.t('mesh.confirm.deleteBody', { name }), confirmLabel: i18n.t('mesh.delete') }),
+          defaultName: (at) => i18n.t('mesh.defaultName', { date: formatDate(at) }),
+          now: () => new Date(),
+          // タイル化メッシュに結果か実行がある間は始められない(詳細設計 §19.5.1)。互いに参照するので遅れて引く。
+          tiledActive: () => injector.get(MeshTiledService).active(),
+        });
+        // サイトの開閉で結果を捨てて一覧を読み直す。ログイン状態を失えば取り消して捨てる(§17.4.1 の破棄)。
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.siteChanged(handle));
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
+    // タイル化メッシュ(詳細設計 §19.5)。実行は TiledRun の 1 個で、1 タイルの準備は §17 の MeshRun に任せる。
+    {
+      provide: MeshTiledService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const settings = inject(SettingsService);
+        const crop = inject(CropService);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        const instances = inject(InstanceService);
+        const dollhouse = inject(DollhouseService);
+        const mesh = inject(MeshService);
+        type ReaderView = Parameters<MeshTiledService['attachReader']>[0];
+        const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+          });
+        const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
+          loadProxy: (d, n, p, sg) => site.nodeLoader.loadProxy(d, n, p, sg),
+          readNodeBytes: (d, n, p, sg) => site.readNodeBytes(d, n, p, sg),
+          decode: (i, sg) => decoder.decode(i, sg),
+          retained: (d, n) => {
+            const positions = view?.retainedPositions(d, n) ?? null;
+            return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+          },
+          budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+          sleep,
+        });
+        const service = new MeshTiledService({
+          bridge: api,
+          status: () => status.status(),
+          settings,
+          site: { handle: () => site.openHandle(), datasets: () => site.datasets(), volumeSources: () => site.volumeSources() },
+          crop: () => crop.box(),
+          floors: () => dollhouse.floors(),
+          meshBusy: () => mesh.running() || mesh.result() !== null,
+          createRun: (view) =>
+            new TiledRun({
+              bridge: api,
+              planNodes: (sources, filter, signal) => new FullResReader(sources, filter, { ...readerDeps(view), sink: async () => true, progress: () => undefined }, signal).plan(),
+              createMeshRun: (bridge, options) =>
+                new MeshRun(
+                  {
+                    bridge,
+                    reader: readerDeps(view),
+                    retainedColors: (d, n) => view?.retainedColors(d, n) ?? null,
+                    createWorker: () => new Worker(new URL('./mesh/mesh.worker.ts', import.meta.url), { type: 'module' }),
+                    newRequestId: () => crypto.randomUUID(),
+                  },
+                  options,
+                ),
+              newRequestId: () => crypto.randomUUID(),
+              depthPointsMax: () => Math.floor(DEFAULT_LABEL_LIMITS.heldBytes / 16),
+            }),
+          confirmDiscard: () => confirm.ask({ title: i18n.t('meshTiled.confirmDiscard.title'), body: i18n.t('meshTiled.confirmDiscard.body'), confirmLabel: i18n.t('meshTiled.confirmDiscard.discard') }),
+          confirmOverwrite: (name) => confirm.ask({ title: i18n.t('mesh.confirm.overwriteTitle'), body: i18n.t('mesh.confirm.overwriteBody', { name }), confirmLabel: i18n.t('mesh.confirm.overwrite') }),
+          defaultName: (at) => i18n.t('meshTiled.defaultName', { date: formatDate(at) }),
+          now: () => new Date(),
+        });
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.siteChanged(handle));
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
+    // プレートの読み取り(詳細設計 §16.11)。一覧と印はサイトごと、グループの一覧と編集、実行は PlateRun の 1 個。
+    {
+      provide: PlateRecordsService,
+      useFactory: () =>
+        new PlateRecordsService({
+          bridge: inject(BridgeService).api,
+          createUrl: (bytes) => URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })),
+          revokeUrl: (url) => URL.revokeObjectURL(url),
+        }),
+    },
+    {
+      provide: PlateGroupsService,
+      useFactory: () => {
+        const injector = inject(Injector);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        // 実行の状態は PlateService が持つ(PlateService はグループの一覧を読むので、互いに後から引く)。
+        return new PlateGroupsService({
+          bridge: inject(BridgeService).api,
+          runGroups: () => injector.get(PlateService).runGroups(),
+          confirmDiscard: () => confirm.ask({ title: i18n.t('plates.groupsDialog.discardTitle'), body: i18n.t('plates.groupsDialog.discardBody'), confirmLabel: i18n.t('plates.groupsDialog.discard') }),
+        });
+      },
+    },
+    {
+      provide: PlateService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const settings = inject(SettingsService);
+        const records = inject(PlateRecordsService);
+        const groups = inject(PlateGroupsService);
+        const aiLabel = inject(AiLabelService);
+        const instances = inject(InstanceService);
+        let requestId = 1;
+        const service = new PlateService({
+          status: () => status.status(),
+          settings,
+          groups: () => groups.groups(),
+          hasRecords: () => records.hasRecords(),
+          site: { handle: () => site.openHandle(), volumeSources: () => site.volumeSources() },
+          // 対象の選び方は AI のラベル付けと同じ印の選びを使う(機能設計 §15.11.2)。
+          targets: { markers: () => aiLabel.markers(), selected: () => aiLabel.selected() },
+          createRun: (input, changed, view) =>
+            new PlateRun(
+              {
+                bridge: api,
+                reader: {
+                  loadProxy: (d, n, p, s) => site.nodeLoader.loadProxy(d, n, p, s),
+                  readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s),
+                  decode: (i, s) => decoder.decode(i, s),
+                  retained: (d, n) => {
+                    const positions = view?.retainedPositions(d, n) ?? null;
+                    return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+                  },
+                  budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+                  sleep: (ms, signal) =>
+                    new Promise((resolve) => {
+                      const t = setTimeout(resolve, ms);
+                      signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+                    }),
+                },
+                createWorker: () => new Worker(new URL('./plates/plate.worker.ts', import.meta.url), { type: 'module' }),
+                nextRequestId: () => requestId++,
+                changed,
+              },
+              input,
+            ),
+        });
+        // サイトの開閉で一覧・印・結果を捨てて読み直す。ログイン状態を失えば取り消す(§16.12.2 の破棄)。
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => {
+            void records.siteChanged(handle);
+            service.siteChanged(handle);
+          });
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
     // 3D モデル(詳細設計 §14.8.1)。層は 3D 表示ができてから Model3dLayerAdapter へ付く。
     { provide: Model3dBusyService, useFactory: () => new Model3dBusyService() },
     { provide: Model3dSceneService, useFactory: () => new Model3dSceneService() },
@@ -279,6 +520,7 @@ export const appConfig: ApplicationConfig = {
           busy: inject(Model3dBusyService),
           catalog: inject(PlacementCatalogService),
           bridge: inject(BridgeService).api,
+          mesh: inject(MeshService),
         }),
     },
     provideAppInitializer(async () => {
@@ -293,6 +535,10 @@ export const appConfig: ApplicationConfig = {
       inject(VolumeService);
       inject(MeasureService);
       inject(AiLabelService);
+      inject(MeshService);
+      inject(MeshTiledService);
+      inject(PlateService);
+      const plateGroups = inject(PlateGroupsService);
       const aiStatus = inject(AiStatusService);
       // 前の起動で残った AI のラベル付けの作業の置き場を消す(アプリは同時に 1 つしか起動しない。詳細設計 §15.7.3)。待たない。
       void clearWorkFiles(() => navigator.storage.getDirectory());
@@ -308,6 +554,7 @@ export const appConfig: ApplicationConfig = {
       await cache.load();
       void storage.refreshStatus();
       void aiStatus.load();
+      void plateGroups.load();
     }),
   ],
 };

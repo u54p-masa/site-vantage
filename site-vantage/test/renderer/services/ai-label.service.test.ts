@@ -1,4 +1,6 @@
 // ai-label.service.ts(詳細設計 §15.10.1・§15.10.2・§15.10.4、機能設計 §14.5.3・§14.5.6)。AiRun は本物を偽の bridge・worker・読み取りで回す。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { computed, signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiPanorama, AiStatus, LabelRow } from '../../../src/shared/ai-api.ts';
@@ -28,6 +30,7 @@ const STATUS: AiStatus = {
   models: [{ id: 'facebook/sam3.1', licenseName: 'SAM' }],
   tokenSaved: false,
   job: null, notices: [],
+  running: null, plates: { usable: false, reasons: [], ocr: { installed: false, version: null } }, mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [] },
 };
 
 const pano = (imageId: number, datasetId: number, hidden = false): AiPanorama => ({ imageId, datasetId, position: [4, 4, 4], hidden });
@@ -170,6 +173,24 @@ describe('UT-1795 節の状態は状態表どおり', () => {
     for (const op of ['install', 'update', 'rollback'] as const) {
       expect(cols(harness({ status: { ...STATUS, job: { op, stage: 'fetch' } } }).service.section())).toEqual({ kind: 'updating', run: 'disabled', editable: true, cancel: false, list: 'full' });
     }
+  });
+
+  it('プレートの読み取りの実行中(running が plate)は、そろっていても押せず変えられ、状態の行に理由を出す', async () => {
+    const h = harness({ status: { ...STATUS, running: 'plate' } });
+    await h.ready();
+    expect(h.service.runBlock()).toBeNull();
+    expect(cols(h.service.section())).toEqual({ kind: 'plateRunning', run: 'disabled', editable: true, cancel: false, list: 'full' });
+    await h.service.run();
+    expect(h.run.bridge.aiPrepare).not.toHaveBeenCalled();
+    // 状態の行の文言(実行を押せない理由)は辞書にある。
+    const src = readFileSync(join(process.cwd(), 'src/renderer/app/ai-label-section.ts'), 'utf8');
+    expect(src).toContain("@case ('plateRunning')");
+    expect(src).toContain("i18n.t('aiLabel.plateRunning')");
+    const ja = JSON.parse(readFileSync(join(process.cwd(), 'src/renderer/i18n/ja.json'), 'utf8')) as { aiLabel: Record<string, unknown> };
+    expect(ja.aiLabel['plateRunning']).toBeTypeOf('string');
+    // 錠を返せば使えるに戻る。
+    expect(sectionKind({ ...STATUS, running: null }, null, false)).toBe('usable');
+    expect(sectionKind({ ...STATUS, running: 'label' }, null, false)).toBe('usable');
   });
 });
 

@@ -7,17 +7,30 @@ import {
   type AiProbe,
   type AiRunProbe,
   type AiWorkFilesProbe,
+  type MeshLayerProbe,
+  type MeshRunProbe,
+  type MeshTiledLayerProbe,
+  type MeshTiledRunProbe,
   type RendererBudget,
   type VolumeProbe,
   parseAiRunProbe,
+  parsePlateRunProbe,
+  type PlateRunProbe,
+  type PlatesProbe,
   parseAiWorkFiles,
   parseFrameTimes,
+  parseMeshLayerProbe,
+  parseMeshRunProbe,
+  parseMeshTiledLayerProbe,
+  parseMeshTiledRunProbe,
   parseRendererBudget,
   parseVolumeProbe,
 } from '../shared/test-probe.ts';
 import type { ChildLike, ChildStdin, ProcessSnapshot, SpawnFn } from './ai/inference-process.ts';
 import type { AdminInfo, InferenceProvider } from './ai/provider/inference-provider.ts';
 import type { Backend, IpcRecord } from './ipc.ts';
+import type { PlateStorageReason } from '../shared/plate-api.ts';
+import type { Result } from '../shared/result.ts';
 import type { LoginTokens, SecretKind } from './ivion-client.ts';
 import type { FaultRule, FaultyStorage } from './model3d/faulty-storage.ts';
 import type { Model3dBackend, Model3dStats } from './model3d/model3d-backend.ts';
@@ -377,6 +390,24 @@ export interface TestHooks {
   aiRun(): Promise<AiRunProbe | null>;
   frameTimes(): Promise<number[] | null>;
   aiWorkFiles(): Promise<AiWorkFilesProbe | null>;
+  /** レンダラのメッシュ化の口(aiRun と同じ形。詳細設計 §17.1.6)。読めなければ null。 */
+  meshRun(): Promise<MeshRunProbe | null>;
+  meshLayer(): Promise<MeshLayerProbe | null>;
+  /** レンダラのタイル化メッシュの口(meshRun と同じ形。詳細設計 §19.1.5)。読めなければ null。 */
+  meshTiledRun(): Promise<MeshTiledRunProbe | null>;
+  meshTiledLayer(): Promise<MeshTiledLayerProbe | null>;
+  /** プレートの読み取りの実行・投入の数・通り道の最大・作業の置き場・データベース(詳細設計 §16.13)。パスは返さない。 */
+  plates(): Promise<PlatesProbe>;
+  /** 次の書き込みのトランザクションを dbWrite・dbFull の失敗にする(要件 AC-408)。 */
+  failNextDbWrite(reason: 'dbWrite' | 'dbFull'): Promise<boolean>;
+  /** レンダラのプレートの口(memoryBudget と同じく executeJavaScript で読む)。読めなければ null。 */
+  plateRun(): Promise<PlateRunProbe | null>;
+}
+
+/** plates() と failNextDbWrite が読む元(PlateService と PlateStore)。 */
+export interface PlatesHookSource {
+  probe(): Promise<PlatesProbe>;
+  failNextDbWrite(reason: Extract<PlateStorageReason, 'dbWrite' | 'dbFull'>): Promise<Result<void>>;
 }
 
 /** 保存先の種類・状態・段と、Model3dBackend の数(詳細設計 §14.10)。 */
@@ -401,7 +432,12 @@ export interface TestHookDeps {
   };
   readonly ai: AiHookSource;
   /** レンダラの AI の 3 つの口を読む(executeJavaScript。式は test-probe.ts の RENDERER_AI_*)。 */
-  readonly readRendererAi: (expression: 'aiRun' | 'frameTimes' | 'aiWorkFiles') => Promise<unknown>;
+  /** レンダラのメッシュ化の 2 つの口を読む(executeJavaScript。式は test-probe.ts の RENDERER_MESH_*)。配線していなければ省く(口は null を返す)。 */
+  readonly readRendererMesh?: (expression: 'meshRun' | 'meshLayer') => Promise<unknown>;
+  /** レンダラのタイル化メッシュの 2 つの口を読む(式は test-probe.ts の RENDERER_MESH_TILED_*)。配線していなければ省く(口は null を返す)。 */
+  readonly readRendererMeshTiled?: (expression: 'meshTiledRun' | 'meshTiledLayer') => Promise<unknown>;
+  readonly readRendererAi: (expression: 'aiRun' | 'frameTimes' | 'aiWorkFiles' | 'plateRun') => Promise<unknown>;
+  readonly plates: PlatesHookSource;
 }
 
 async function readParsed<T>(read: () => Promise<unknown>, parse: (v: unknown) => T | null): Promise<T | null> {
@@ -454,6 +490,13 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     aiRun: () => readParsed(() => deps.readRendererAi('aiRun'), parseAiRunProbe),
     frameTimes: () => readParsed(() => deps.readRendererAi('frameTimes'), parseFrameTimes),
     aiWorkFiles: () => readParsed(() => deps.readRendererAi('aiWorkFiles'), parseAiWorkFiles),
+    meshRun: () => readParsed(() => deps.readRendererMesh?.('meshRun') ?? Promise.resolve(null), parseMeshRunProbe),
+    meshLayer: () => readParsed(() => deps.readRendererMesh?.('meshLayer') ?? Promise.resolve(null), parseMeshLayerProbe),
+    meshTiledRun: () => readParsed(() => deps.readRendererMeshTiled?.('meshTiledRun') ?? Promise.resolve(null), parseMeshTiledRunProbe),
+    meshTiledLayer: () => readParsed(() => deps.readRendererMeshTiled?.('meshTiledLayer') ?? Promise.resolve(null), parseMeshTiledLayerProbe),
+    plates: () => deps.plates.probe(),
+    failNextDbWrite: async (reason) => (reason === 'dbWrite' || reason === 'dbFull' ? (await deps.plates.failNextDbWrite(reason)).ok : false),
+    plateRun: () => readParsed(() => deps.readRendererAi('plateRun'), parsePlateRunProbe),
   };
 }
 

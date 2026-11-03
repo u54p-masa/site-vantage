@@ -42,7 +42,7 @@ describe('UT-339 vitest の除外が決めたものと一致する', () => {
   it('対象が test/**/*.test.ts で、除外がある', () => {
     const s = readFileSync(join(process.cwd(), 'vitest.config.ts'), 'utf8');
     expect(s).toContain("include: ['test/**/*.test.ts']");
-    for (const w of ["'src/main/main.ts'", "'src/renderer/app/**'", 'view-engine', 'cloud-view', 'cloud-material', 'node-decoder.worker', 'volume-layer', "'src/renderer/volume/volume.worker.ts'"]) expect(s, w).toContain(w);
+    for (const w of ["'src/main/main.ts'", "'src/renderer/app/*.ts'", "'src/renderer/app/!(mesh-tiled)/**'", "'src/renderer/app/mesh-tiled/!(tile-map-geom).ts'", 'view-engine', 'cloud-view', 'cloud-material', 'node-decoder.worker', 'volume-layer', "'src/renderer/volume/volume.worker.ts'"]) expect(s, w).toContain(w);
     // AI のラベル付けの worker の入口とパノラマの印(詳細設計 §15.14)。
     const exclude = /exclude:\s*\[([\s\S]*?)\]/.exec(s)?.[1] ?? '';
     for (const w of ["'src/main/ai/pano-worker.ts'", "'src/renderer/ai/label.worker.ts'", "'src/renderer/view/pano-markers.ts'"]) expect(exclude, w).toContain(w);

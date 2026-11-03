@@ -24,8 +24,9 @@ updated: 2026-11-03
 - Electron もディスプレイも使わない。`electron` のモジュールは `test/main/fake-electron.ts` と `vi.mock` で差し替える。
 - 実 IVION にも AWS にも接続しない。IVION は偽の `fetch` で作り、試験データは試験の中で作る。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。
-- 推論の部品(`site-vantage/inference/`)の試験は pytest で、`uv` と Python 3.12 を使う。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
-- 部材の当てはめの推論の部品(`site-vantage/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。流し方は `npm run test:inference`(`inference/.venv` の pytest、extra `test`)で、`uv run pytest` は使わない(詳細設計 §18.11)。
+- 推論の部品(`site-vantage/inference/`)の試験は Python 3.12 の pytest で、`npm run test:inference` が作る `inference/.venv` の pytest で流す(`.venv` を作るのに `uv` を使う)。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
+- メッシュ化の推論の部品(`site-vantage/inference/` の `sv_inference/mesh/`・`input_job.py`・`childproc.py`・`progress.py`・`lanes.py`・`pano_depth.py`)は同じ `inference/.venv`(Open3D・NumPy・SciPy あり、PyTorch なし)の pytest で回す(実の推論の部品も IVION も起こさない。深度推定と Qwen3-VL は偽物)。
+- 部材の当てはめの推論の部品(`site-vantage/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。メッシュ化と同じ `inference/.venv` の pytest で流す(試験用の依存は extra `test`。詳細設計 §18.11)。
 
 ## 3. 方針
 
@@ -38,7 +39,9 @@ updated: 2026-11-03
 - 保存先の口: どの保存先の実装も共通の試験の束(`test/main/model3d/storage-contract.ts`)を通す。束は偽の保存先(段 A・段 B)と失敗を差し込む包みで、応答の消失・同時の編集・認証の期限切れ・通知の取りこぼし・回収を再現する(詳細設計 §14.11.2)。ローカルの保存先は実際の一時フォルダで試す。
 - 3D モデルの形式別の解析: web-ifc と occt-import-js は偽で差し替えて wasm を読まない。three を使う部品は WebGL の無い Node で three のオブジェクトだけを作って試す。
 - 推論の部品との口: HMAC は `inference/tests/vectors/hmac.json` の試験ベクトルを vitest と pytest の両方で照合し、片側だけの思い違いを互いに見つける(詳細設計 §15.2.3)。鍵の漏れは鍵を生・16 進・Base64 の 3 つの形で探す。
+- メッシュ化(パーツ `mesh-*.yml`): 分け方は詳細設計 §17.11 に従う。TS と Python に 2 つある式(`shared/mesh-grid.ts` と `grid.py`、`autoDepth` と `depth_for`、`mesh-voxel.ts` と `mesh_room.py` の `voxelize`)は共有の試験ベクトルを両側で読んでずれを見る。精度(膜・点群との距離・表裏・切り落とし・補った点)は合成の部屋(§17.8)を奥行きのタイルのある版と無い版で面張りし、`mesh_score.py` で数えて要件 §4.16.7 の合格線と比べる。
 - 部材の当てはめ(パーツ `bim-*.yml`): 分け方は詳細設計 §18.11 に従う。TS と Python に 2 つある判定(`checkParams` と `params.py`、`sameMember` と `same_member`、`bim-shapes.ts` と `shapes.py`)は共有の試験ベクトルを両側で読んでずれを見る。精度(壁の基準線 ±2 cm・配管の外径 ±5 mm)は間隔 5 mm の合成の部屋(§18.8)をラベルありとなしで当てはめ、`score_members` で数える。部屋の H 形鋼の柱は見つけの数に入れず、その点を主に使った壁が無いことと、外接の矩形の角柱か残差かを見る(機能設計 §17.14.2)。
+- タイル化メッシュ(パーツ `mesh-tiled-*.yml`): 分け方は詳細設計 §19.11 に従う。格子の式(`shared/tile-grid.ts` と `tests/tile_grid.py`)は `tests/vectors/tile-grid.json` を両側で読む。待ち行列は IO の無い `TileScheduler` に出来事の列を渡して試す。精度(継ぎ目の隙間と重なり・芯の外の頂点・粗さの段・範囲全体の距離と膜と表裏)は合成の大きな部屋(§19.8)を 4 タイルで面張りし、要件 §4.18.5 の合格線と比べる。
 - 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を、点群の奥行きの格子(メッシュ化の `mesh-depth.ts` と `objview.py`)は `bim-object-depth.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
@@ -55,14 +58,22 @@ updated: 2026-11-03
 | `view/model3d/occt.worker.ts`・`view/model3d/preview-engine.ts` | worker の入口と WebGL の描画で計測から除く。変換の待ち行列は `occt-loader.ts`、プレビューの見え方は機能試験が見る |
 | `src/main/ai/pano-worker.ts`・`src/renderer/ai/label.worker.ts` | worker の入口で配線だけ。中身は `handlePanoMessage`・`label-core.ts` のケースが見る |
 | `src/renderer/view/pano-markers.ts` | three のオブジェクトを作るだけ。押した印の判定は `pano-pick.ts` のケースが見る |
+| `src/main/plates/plate-db-worker.ts`・`src/renderer/plates/plate.worker.ts` | worker の入口で配線だけ。中身は `handleDbMessage`・`handlePlateMessage` のケースが見る |
+| `src/renderer/view/plate-markers.ts` | three のオブジェクトを作るだけ。判定は `plate-pick.ts`・`plate-fly.ts` のケースが見る |
+| OCR の子の `sv_ocr/__main__.py`・`sv_ocr/engine.py` | 起動の振り分けと PaddleOCR の薄い包み。GPU の PC の確かめ(機能設計 §15.6.2)が見る |
 | 推論の部品の `models/sam.py`・`models/qwen.py`・`__main__.py` | 公式の実装の薄い包みと下位のコマンドの振り分け。GPU の PC の確かめ(機能設計 §14.2.4)と E2E の偽の推論の部品が見る |
+| `renderer/mesh/mesh.worker.ts`・`view/mesh/*.ts`・`app/mesh/*.ts` | メッシュ化の worker の入口・three と WebGL の描画・画面の部品(詳細設計 §17.11)。判定は `mesh-protocol.ts`・`mesh-marks.ts`・`mesh-select.ts`・`mesh-pointed.ts`・`mesh-faces.ts` に寄せてあり、振る舞いは機能試験が見る |
+| 推論の部品の `models/depth.py`・`__main__.py` の `mesh-child` の振り分け | GPU のモデルの包みと入口の振り分け(詳細設計 §17.11) |
 | `renderer/bim/bim.worker.ts`・`view/bim/bim-layer.ts`・`view/bim/bim-controller.ts`・`app/bim/*.ts` | 部材の当てはめの worker の入口・three のオブジェクト・配線・画面の部品(詳細設計 §18.11)。判定は `bim-pack.ts`・`bim-shapes.ts`・`bim-pick.ts`・`bim-residual.ts`・`bim-list.ts`・`bim-fields.ts` に寄せてあり、振る舞いは機能試験が見る |
+| `view/mesh-tiled/tile-glb.worker.ts`・`tiled-layer.ts`・`app/mesh-tiled/*.ts`(`tile-map-geom.ts` を除く) | タイル化メッシュの worker の入口・three の層・画面の部品(詳細設計 §19.11)。判定は `tile-lod.ts`・`tile-loader.ts`・`tile-glb-parse.ts`・`tile-map-geom.ts` に寄せてあり、振る舞いは機能試験が見る |
 | `view/bim/bim-object-layer.ts`・`view/bim/bim-split-view.ts` | オブジェクト化の three のオブジェクトとギズモの配線(詳細設計 §20.11)。判定は `bim-object-mesh.ts`・`bim-split-plane.ts` に寄せてあり、振る舞いは機能試験が見る |
 
 ## 4. 最新の実施状況
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 未実施
+- 最終実施: 2026-11-04(タイル化メッシュ mesh-tiled*.yml の 165 ケース+再実施 4 ケース。vitest 626 件・pytest 64 件)
+- 合否集計: 今回 169 ケースは pass 169 / fail 0 / blocked 0(タイル化メッシュの一部モジュールは分岐の目標に未達。内訳は結果ファイルの meta)
+- タスク: [20261103-site-vantage-mesh-tiled-floor](../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

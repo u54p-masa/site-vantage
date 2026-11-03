@@ -9,6 +9,7 @@ import { CacheService } from '../../src/main/cache/cache-service.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
+import { RENDERER_MESH_LAYER_EXPRESSION, RENDERER_MESH_RUN_EXPRESSION, RENDERER_MESH_TILED_LAYER_EXPRESSION, RENDERER_MESH_TILED_RUN_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { InferenceTraffic, IpcLog, SecretLedger, watchInferenceKey, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
 import { health, translate } from '../../src/main/ai/inference-client.ts';
@@ -21,7 +22,7 @@ import { FakeProvider } from './ai/fake-provider.ts';
 import { probeValue } from './ai/install-fixtures.ts';
 import { healthValue } from './ai/process-fakes.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -77,13 +78,18 @@ describe('readTestOptions', () => {
 });
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
-const HOOK_NAMES = ['ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'frameTimes', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
+const HOOK_NAMES = [
+  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'failNextDbWrite', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
+  'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult',
+];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
 
 const ZERO = { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 };
 const NO_CACHE_STATS = { cloud: ZERO, pano: ZERO };
 
 /** createTestHooks の依存(実物の SecretLedger・IpcLog・OriginAllowlist と、Backend の口だけの偽物)。 */
+const NO_PLATES = { run: { state: 'none', stage: null }, submitted: { plateDetect: 0, vlm: 0, ocr: 0 }, lanesMax: { gpu: 0, cpu: 0 }, work: { files: 0, bytes: 0 }, db: null, commits: 0 };
+
 function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
   const ledger = new SecretLedger();
   return {
@@ -103,6 +109,7 @@ function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
     },
     ai: { provider: { kind: 'local', state: () => ({ state: 'stopped' }) }, process: null, admin: null, traffic: new InferenceTraffic() },
     readRendererAi: async () => null,
+    plates: { probe: async () => NO_PLATES, failNextDbWrite: async () => ({ ok: true, value: undefined }) },
     ...over,
   };
 }
@@ -407,12 +414,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('17 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('24 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(17);
+    expect(HOOK_NAMES).toHaveLength(24);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -743,5 +750,143 @@ describe('UT-1798 推論の部品の置き場と命令の環境変数は差し�
     expect(branch).toContain("inferenceRoot({ hooksEnabled: true, env: process.env })");
     expect(branch).toContain('providerCtx.testCommand = testOptions.inferenceCommand;');
     expect(main.split('inferenceRoot(').length - 1).toBe(1);
+  });
+});
+
+describe('UT-1950 試験の読み取りの口は plates・failNextDbWrite・plateRun を有効のときだけ置き、パスと秘密を返さない', () => {
+  it('a 無効なら口が無い b plates() と plateRun() c failNextDbWrite の後の commit', async () => {
+    // a. 判定を偽にして起こすと口(3 つを含む)が無い。
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
+    // b. 値は渡した元をそのまま返し、plateRun は決めた形だけを通す。
+    const probe = { run: { state: 'running', stage: 'read' }, submitted: { plateDetect: 2, vlm: 1, ocr: 1 }, lanesMax: { gpu: 1, cpu: 1 }, work: { files: 4, bytes: 400 }, db: { schema: 1, records: 1, readings: 1, images: 2, bytes: 4096 }, commits: 1 };
+    const fails: string[] = [];
+    const run = { progress: { stage: 'read', panosDone: 2, panosTotal: 3, clustersRead: 1, clustersTotal: 2, skipped: { panoNetwork: 1 }, placeMismatch: 0, readFailed: 0 }, sightings: 3, clusters: 2, heldBytesMax: 1024 };
+    const hooks = createTestHooks(
+      hookDeps({
+        plates: { probe: async () => probe, failNextDbWrite: async (reason) => (fails.push(reason), { ok: true, value: undefined }) },
+        readRendererAi: async (name) => (name === 'plateRun' ? run : null),
+      }),
+    );
+    expect(await hooks.plates()).toEqual(probe);
+    expect(await hooks.plateRun()).toEqual(run);
+    expect(JSON.stringify([await hooks.plates(), await hooks.plateRun()])).not.toMatch(/[\\/]tmp|userData|"path"/);
+    for (const bad of [null, { ...run, sightings: -1 }, { ...run, progress: { ...run.progress, stage: 'x' } }, { ...run, progress: { ...run.progress, skipped: { a: 'x' } } }, { progress: null }]) {
+      const h = createTestHooks(hookDeps({ readRendererAi: async () => bad }));
+      expect(await h.plateRun(), JSON.stringify(bad)).toBeNull();
+    }
+    // c. failNextDbWrite は dbWrite・dbFull だけを渡す(実際の commit の失敗とやり直しは plate-service.test.ts の UT-1933)。
+    expect(await hooks.failNextDbWrite('dbFull')).toBe(true);
+    expect(await hooks.failNextDbWrite('other' as never)).toBe(false);
+    expect(fails).toEqual(['dbFull']);
+    // main.ts の配線: 有効なら決まった式で plateRun を読み、plates() はデータベースを開く前は db が null。
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const live = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    exec.mockResolvedValueOnce(run);
+    expect(await live.plateRun()).toEqual(run);
+    expect(exec.mock.calls.at(-1)![0]).toBe(RENDERER_PLATE_RUN_EXPRESSION);
+    expect(await live.plates()).toMatchObject({ run: { state: 'none', stage: null }, submitted: { plateDetect: 0, vlm: 0, ocr: 0 }, db: null, commits: 0 });
+  });
+});
+
+describe('UT-2066 試験の口 meshRun() と meshLayer() は renderer の口を aiRun() と同じ形で読み、差し込み口の条件でだけ置く', () => {
+  const run = { state: 'running', stage: 'read', readPoints: 1200, representatives: 0, plan: [{ stage: 'read', state: 'run' }, { stage: 'holes', state: 'skip', reason: 'noGpu' }] };
+  const layer = { faces: 120, marks: { far: 3, filled: 0, suspect: 2, pointed: 1 } };
+  const read = (value: (e: 'meshRun' | 'meshLayer') => unknown) => createTestHooks(hookDeps({ readRendererMesh: async (e) => value(e) }));
+
+  it('a 形の合う値をそのまま返し、パスと鍵を含まない', async () => {
+    const asked: string[] = [];
+    const hooks = read((e) => {
+      asked.push(e);
+      return e === 'meshRun' ? run : layer;
+    });
+    expect(await hooks.meshRun()).toEqual(run);
+    expect(await hooks.meshLayer()).toEqual(layer);
+    expect(asked).toEqual(['meshRun', 'meshLayer']);
+    expect(await read(() => ({ ...run, stage: null })).meshRun()).toMatchObject({ stage: null });
+  });
+
+  it('b 形の合わない値(数が負・未知のキー)は null', async () => {
+    for (const bad of [{ ...run, readPoints: -1 }, { ...run, extra: 1 }, { ...run, plan: [{ stage: 'read', state: 'maybe' }] }, { ...run, plan: [{ stage: 'read', state: 'run', path: '/x' }] }, { ...run, stage: 3 }])
+      expect(await read(() => bad).meshRun(), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ ...layer, faces: -1 }, { ...layer, marks: { ...layer.marks, pointed: -2 } }, { ...layer, marks: { ...layer.marks, other: 1 } }, { ...layer, key: 'k' }])
+      expect(await read(() => bad).meshLayer(), JSON.stringify(bad)).toBeNull();
+  });
+
+  it('c 読みが reject・d renderer が null なら null。読みの口を配線していなくても null', async () => {
+    const rejected = createTestHooks(hookDeps({ readRendererMesh: () => Promise.reject(new Error('x')) }));
+    expect(await rejected.meshRun()).toBeNull();
+    expect(await rejected.meshLayer()).toBeNull();
+    expect(await read(() => null).meshRun()).toBeNull();
+    expect(await read(() => null).meshLayer()).toBeNull();
+    const unwired = createTestHooks(hookDeps());
+    expect(await unwired.meshRun()).toBeNull();
+    expect(await unwired.meshLayer()).toBeNull();
+  });
+
+  it('式は aiRun と同じ形で globalThis.__siteVantageTestRenderer の meshRun・meshLayer を読む', () => {
+    expect(RENDERER_MESH_RUN_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshRun?.() ?? null');
+    expect(RENDERER_MESH_LAYER_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshLayer?.() ?? null');
+  });
+
+  it('e §3.4 の条件の 1 つを欠くと口が無い', async () => {
+    for (const [build, packaged, env] of [
+      [false, false, { [TEST_HOOKS_ENV]: '1' }],
+      [true, true, { [TEST_HOOKS_ENV]: '1' }],
+      [true, false, {}],
+    ] as const)
+      expect(testHooksEnabled(build, packaged, env)).toBe(false);
+    delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
+  });
+});
+
+describe('UT-2485 試験の口 meshTiledRun・meshTiledLayer は renderer の口を aiRun() と同じ形で読み、状態・タイルの状態ごとの数・N・実行中のタイルを返す', () => {
+  const idle = { state: 'idle', counts: { wait: 0, done: 0, failed: 0, skipped: 0 }, n: null, running: [] };
+  const running = { state: 'running', counts: { wait: 3, done: 1, failed: 0, skipped: 0 }, n: 2, running: ['B1', 'B2'] };
+  const layer = { tiles: [{ name: 'A1', level: 0, faces: 1000 }, { name: 'B1', level: null, faces: 0 }, { name: 'B2', level: 2, faces: 60 }], faces: 1060, gpuBytes: 1060 * 12 + 600 * 28 };
+  const read = (value: (e: 'meshTiledRun' | 'meshTiledLayer') => unknown) => createTestHooks(hookDeps({ readRendererMeshTiled: async (e) => value(e) }));
+
+  it('a 実行の無い状態は state idle で数が 0', async () => {
+    expect(await read(() => idle).meshTiledRun()).toEqual(idle);
+  });
+
+  it('b N 2 で A1 done・B1 面張り中・B2 準備中の値を返し、パスと鍵が無い', async () => {
+    const asked: string[] = [];
+    const hooks = read((e) => {
+      asked.push(e);
+      return e === 'meshTiledRun' ? running : layer;
+    });
+    const r = await hooks.meshTiledRun();
+    expect(r).toEqual(running);
+    const l = await hooks.meshTiledLayer();
+    expect(l).toEqual(layer);
+    expect(asked).toEqual(['meshTiledRun', 'meshTiledLayer']);
+    const text = JSON.stringify([r, l]);
+    expect(text).not.toMatch(/[\\/]|mesh-tiled|mesh-work|[0-9a-f]{32}/);
+  });
+
+  it('c 形の合わない値・読みの reject は null', async () => {
+    for (const bad of [{ ...running, n: 0 }, { ...running, counts: { ...running.counts, done: -1 } }, { ...running, path: '/x' }, { ...running, running: ['b1'] }, { ...running, running: ['/tmp/x'] }, { ...running, counts: { ...running.counts, other: 1 } }, 'x', [running]])
+      expect(await read(() => bad).meshTiledRun(), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ ...layer, faces: -1 }, { ...layer, tiles: [{ name: 'A1', level: 3, faces: 1 }] }, { ...layer, tiles: [{ name: 'A1', level: 0, faces: 1, file: 'A1-g1-l0.glb' }] }, { ...layer, key: 'k' }, null])
+      expect(await read(() => bad).meshTiledLayer(), JSON.stringify(bad)).toBeNull();
+    const rejected = createTestHooks(hookDeps({ readRendererMeshTiled: () => Promise.reject(new Error('x')) }));
+    expect(await rejected.meshTiledRun()).toBeNull();
+    expect(await rejected.meshTiledLayer()).toBeNull();
+    const unwired = createTestHooks(hookDeps());
+    expect(await unwired.meshTiledRun()).toBeNull();
+  });
+
+  it('d 差し込み口が無効なら口が無い(式は meshRun と同じ形で globalThis.__siteVantageTestRenderer を読む)', async () => {
+    expect(RENDERER_MESH_TILED_RUN_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshTiledRun?.() ?? null');
+    expect(RENDERER_MESH_TILED_LAYER_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshTiledLayer?.() ?? null');
+    delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
   });
 });

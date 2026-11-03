@@ -1,0 +1,515 @@
+# test-unit.yml の分割パーツ(タイル化メッシュ — 格子と型: shared/tile-grid.ts・shared/mesh-tiled-api.ts・設定の meshTiled・階の区画 FloorView、計画: main/mesh-tiled/tiled-plan.ts)。帯は UT-2400〜UT-2439 / UT-W1300〜UT-W1309(mesh-tiled*.yml 全体で UT-2400〜UT-2599 / UT-W1300〜UT-W1399)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 値を直接渡す(詳細設計 §19.11 の「格子と型」「計画」)。期待値は手で決めた値と inference/tests/vectors/tile-grid.json の値で、本体の式を通さない。
+# 共通: タイル化の条件の既定は {threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto'}(機能設計 §18.2.4)を試験の中に書いた値で渡す。R は範囲の局所の座標(詳細設計 §19.2.1)。
+cases:
+  # ---- 格子(shared/tile-grid.ts) ----
+  - id: UT-2400
+    type: blackbox
+    title: "25 m × 15 m の範囲は 3 × 2 のタイルに分かれ、端のタイルが残りの幅で、高さには分けない(AC-563)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/tile-grid.ts の格子"
+    design_ref: "detailed-design.md §19.2.1、functional-design.md §18.2.2"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "W 25・D 15・H 3、s 10、w 1 の格子"
+    expected: "列 3・行 2。芯の X が A [−12.5, −2.5)・B [−2.5, 7.5)・C [7.5, 12.5]、Y が 1 [−7.5, 2.5)・2 [2.5, 7.5]、Z はどれも [0, 3]。A1 の広げた範囲は X [−13.5, −1.5]・Y [−8.5, 3.5]・Z [−1, 4]"
+
+  - id: UT-2401
+    type: blackbox
+    title: "辺が s のちょうど倍なら端の列を増やさず、少しでも超えれば残りの幅の列が 1 つ増える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/tile-grid.ts の格子"
+    design_ref: "detailed-design.md §19.2.1、functional-design.md §18.2.2"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "s 10 で a. W 20 b. W 20.5 c. W 10 d. D 5(1 行)"
+    expected: "a. 列 2 で B の芯の上の端が 10 b. 列 3 で C の幅 0.5 c. 列 1 で芯が [−5, 5] d. 行 1"
+
+  - id: UT-2402
+    type: blackbox
+    title: "tileAt は境の上の点を大きい側に入れ、範囲の最も大きい辺の上の点を最後の列と行に入れる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/tile-grid.ts の tileAt"
+    design_ref: "detailed-design.md §19.2.1、functional-design.md §18.2.2"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "UT-2400 の格子で a. (−2.5, 0) b. (−2.5 − 1e-9, 0) c. (12.5, 7.5) d. (−12.5, −7.5) e. (7.5, 2.5) f. tile-grid.json の tileAt の境の例の全部"
+    expected: "a. B1 b. A1 c. C2 d. A1 e. C2 f. どれもベクトルの名前と一致する"
+
+  - id: UT-2403
+    type: blackbox
+    title: "タイルの名前は列を 0 を持たない 26 進、行を 1 から数え、parseTileName は大文字と 1 以上の行だけを受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/tile-grid.ts の名前の付け方と parseTileName"
+    design_ref: "detailed-design.md §19.2.1"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "名前: 列 0・25・26・51・52・701・702 と行 0・2。parseTileName: B3・AA1・ZZ12・b3・B0・B・3・B-1・B1.5・空・A 1"
+    expected: "列は A・Z・AA・AZ・BA・ZZ・AAA、行 0 は 1、行 2 は 3。parseTileName は B3 → (1, 2)・AA1 → (26, 0)・ZZ12 → (701, 11) で、他は拒む"
+
+  - id: UT-2404
+    type: blackbox
+    title: "蛇行の順は奇数の行を列の小さい順、偶数の行を大きい順に並べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/tile-grid.ts の蛇行の順"
+    design_ref: "detailed-design.md §19.2.1、functional-design.md §18.2.2"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "a. 3 × 2 b. 3 × 3 c. 1 × 3 d. 2 × 1"
+    expected: "a. A1・B1・C1・C2・B2・A2 b. a に続けて A3・B3・C3 c. A1・A2・A3 d. A1・B1"
+
+  - id: UT-2405
+    type: blackbox
+    title: "サイト座標と R の行き来は鉛直の軸の周りの −yaw の回転と c の差し引きで、往復で元に戻る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/tile-grid.ts の座標の行き来"
+    design_ref: "detailed-design.md §19.2.1、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "c = (100, 50, 2) で a. yaw 0 のサイトの点 (103, 49, 5) b. yaw 90° のサイトの点 (100, 51, 2) c. yaw 30° の任意の 100 点を R へ移して戻す d. tile-grid.json の回した箱の例"
+    expected: "a. R (3, −1, 3) b. R (1, 0, 0)(1e-12 以内) c. 元の点と 1e-9 m 以内 d. ベクトルの R と 1e-9 m 以内"
+
+  - id: UT-2406
+    type: blackbox
+    title: "outputOrigin は芯の中心を 0.1 mm の格子へ丸めた R の点で、ベクトルと一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/tile-grid.ts の outputOrigin"
+    design_ref: "detailed-design.md §19.2.1、detailed-design.md §19.10"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "a. UT-2400 の A1 b. W 12.34567・D 10・H 2.5、s 10 の A1 と B1 c. tile-grid.json の出力の原点の丸めの例の全部"
+    expected: "a. (−7.5, −2.5, 1.5) b. 各成分が整数 × 1e-4 で、芯の中心との差が 5e-5 m 以内 c. ベクトルの値と一致(整数 × 1e-4 で比べる)"
+
+  - id: UT-2407
+    type: blackbox
+    title: "tile-grid.json の格子・名前・蛇行の順の例が vitest で全部一致する(pytest と同じベクトル)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/tile-grid.ts と inference/tests/vectors/tile-grid.json"
+    design_ref: "detailed-design.md §19.8、detailed-design.md §19.11"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "tile-grid.json を join(process.cwd(), 'inference/tests/vectors/tile-grid.json') から読み、格子・名前・蛇行の順の例を順に当てる"
+    expected: "列と行の数・芯・広げた範囲が 1e-9 m 以内、名前と順が一致する。ベクトルが 1 件も無い区分があれば失敗にする"
+
+  # ---- 条件・設定・口の引数・目録(shared/mesh-tiled-api.ts・settings-store.ts) ----
+  - id: UT-2408
+    type: blackbox
+    title: "checkTiledConditions は既定と各項目の範囲の両端を受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-tiled-api.ts の checkTiledConditions"
+    design_ref: "detailed-design.md §19.2.2、functional-design.md §18.2.4"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "a. 既定 b. threshold 10・50(tileSize 10) c. tileSize 5・15(threshold 15) d. overlap 0.5・3 e. concurrency 1・8"
+    expected: "どれも成功し、値はそのまま"
+
+  - id: UT-2409
+    type: blackbox
+    title: "checkTiledConditions は範囲と刻みの外を拒み、閾値を超えるタイルの大きさは tileSize の誤りにする(AC-577)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mesh-tiled-api.ts の checkTiledConditions"
+    design_ref: "detailed-design.md §19.2.2、functional-design.md §18.2.4"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "a. threshold 9・51・15.5 b. tileSize 4・21・10.5 c. overlap 0.4・3.5・0.75 d. threshold 10 で tileSize 11 e. concurrency 0・−1・1.5・'AUTO'"
+    expected: "どれも拒む。d は誤りの項目が tileSize で、threshold は誤りにしない"
+
+  - id: UT-2410
+    type: blackbox
+    title: "設定の meshTiled は範囲の外の項目だけを既定へ戻し、論理コアの数を超える concurrency は保存したまま読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts、src/shared/bridge-api.ts の parseSettingsPatch"
+    design_ref: "detailed-design.md §19.2.2、functional-design.md §18.2.4"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "a. settings.json の meshTiled が {threshold: 12, tileSize: 15, overlap: 2, concurrency: 16}(論理コア 8) b. overlap 0.75 だけ範囲の外 c. meshTiled が無い d. settings:update で threshold 51 e. settings:update で overlap 2.5 を書いて読み直す"
+    expected: "a. tileSize だけ 10 で、threshold 12・overlap 2・concurrency 16 は読んだ値 b. overlap だけ 1 c. 既定 d. invalidArgument でファイルを変えない e. 2.5 が残る"
+
+  - id: UT-2411
+    type: blackbox
+    title: "mesh-tiled:plan の引数の検証(範囲の種類・見積もりの値・条件)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-tiled-api.ts の口の引数の検証"
+    design_ref: "detailed-design.md §19.3.1"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "a. {kind: 'box', box} と {kind: 'floor', floorId} の正しい引数 b. kind 'room'・floor で floorId 欠落 c. estimates の range・core が 0・2^53 − 1 d. −1・1.5・2^53・文字列 e. tiled の tileSize 21 f. conditions の depth 13"
+    expected: "a・c は通る。b・d・e・f は invalidArgument"
+
+  - id: UT-2412
+    type: blackbox
+    title: "タイルを指す口の引数の検証(redo・tile-glb・delete-faces・tile-abort・pointed・export-ply)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-tiled-api.ts の口の引数の検証"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.3.2"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "a. redo の tiles が [] と [A1, A1] と [a1] b. tile-glb の level −1・3・1.5 c. delete-faces の deleted が [3, 1]・[1, 1]・[−1] d. tile-abort の state 'done'、reason が計画の拒否のコード(busy)・タイルの理由(tooFewPoints) e. pointed の面の番号が小数 f. export-ply の tile が null と B2"
+    expected: "d の tooFewPoints と f は通る。他は invalidArgument"
+
+  - id: UT-2413
+    type: blackbox
+    title: "parseTiledManifest は正しい目録を受け、未知のキーを捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mesh-tiled-api.ts の parseTiledManifest"
+    design_ref: "detailed-design.md §19.2.4、functional-design.md §18.5.2"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "a. 2 × 2 の目録(done 2・failed 1・skipped 1、range は box、work あり) b. a の最上位とタイルの項目に未知のキー c. a の range を floor にして floorId と floorName を持たせたもの"
+    expected: "a・c は成功で値がそのまま。b は成功し、戻りに未知のキーが無い"
+
+  - id: UT-2414
+    type: blackbox
+    title: "parseTiledManifest はタイルの数・名前・芯・ファイルの重複の食い違いと状態とファイルの不変条件の違反を corrupt、新しい版を newerFormat にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mesh-tiled-api.ts の parseTiledManifest"
+    design_ref: "detailed-design.md §19.2.4"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "UT-2413 の a を元に a. tiles が 3 件 b. 列 1・行 0 のタイルの名前が A1 c. 芯の値を格子から 1.1e-6 m ずらす d. 0.9e-6 m ずらす e. 2 つのタイルの levels が同じファイル名 f. format が別の文字列 g. version 2 h. failed のタイルが levels を持つ i. skipped のタイルが marks を持つ j. wait のタイルが levels を持つ(やり直しの途中)"
+    expected: "a・b・c・e・f・h・i は corrupt。d・j は成功。g は newerFormat"
+
+  # ---- 階の区画(main/site-model.ts の parseSiteModel) ----
+  - id: UT-2415
+    type: blackbox
+    title: "階の区画は階の scs_polygon の頂点を囲む矩形で、頂点は数の配列と {x, y} の両方を受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "建物の階の scs_polygon を a. [[0, 0, 3], [30, 0, 3], [30, 20, 3], [0, 20, 3]] b. [{x: −5, y: 2}, {x: 10, y: 2}, {x: 10, y: 8}] c. a に [NaN, 1] と {x: 1e9, y: 'a'} を足したもの"
+    expected: "region が a. {xMin: 0, yMin: 0, xMax: 30, yMax: 20} b. {−5, 2, 10, 8} c. a と同じ(有限でない頂点を捨てる)"
+
+  - id: UT-2416
+    type: blackbox
+    title: "階が区画を持たなければ子の要素の頂点の全部を囲み、どちらも無い・幅か奥行きが 0 なら null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "a. 階に scs_polygon が無く、children の 2 部屋が [[0,0],[5,0],[5,4]] と [[8,−1],[12,3]] b. 階も children も scs_polygon を持たない c. 階の頂点が [[0,0],[0,5]](幅 0) d. 階の scs_polygon が [] で children に頂点がある"
+    expected: "a. {xMin: 0, yMin: −1, xMax: 12, yMax: 4} b. null c. null d. children の頂点を囲む矩形。どれも children の要素を階にしない"
+
+  - id: UT-2417
+    type: blackbox
+    title: "1 つの階で読む区画の頂点は 100,000 個まで"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "階に区画が無く、children の頂点の合計が a. 100,000 個ちょうどで最後の頂点が (500, 500) b. 100,001 個で 100,001 個目だけが (500, 500)(他は [0, 10] の中)"
+    expected: "a. xMax・yMax が 500 b. xMax・yMax が 10(100,001 個目を読まない)"
+
+  - id: UT-2418
+    type: blackbox
+    title: "階の id は数か 200 字までの空でない文字列を文字列にし、他は null。201 字以上の階は区画も null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "区画を持つ階の id を a. 12 b. 'f-1' c. 200 字の文字列 d. '' e. true f. {} g. 欠落 h. 201 字の文字列"
+    expected: "a. '12' b. 'f-1' c. 200 字のまま d〜g. null h. id・region とも null(200 字に切らない)。a〜g の region は区画の矩形"
+
+  # ---- 計画(main/mesh-tiled/tiled-plan.ts) ----
+  - id: UT-2419
+    type: blackbox
+    title: "どちらの辺も閾値以下なら belowThreshold、どちらかが超えればタイル化する(AC-561)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-plan.ts"
+    design_ref: "detailed-design.md §19.4.2、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "閾値 15 で底面 a. 15 × 15 b. 15.01 × 5 c. 5 × 15.01 d. 14 × 10(階の範囲)"
+    expected: "a・d は belowThreshold。b は 2 × 1、c は 1 × 2 の格子の計画"
+
+  - id: UT-2420
+    type: blackbox
+    title: "タイルの数が 400 を超える計画は tooManyTiles"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts"
+    design_ref: "detailed-design.md §19.4.2、functional-design.md §18.2.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "s 5・閾値 10 で底面 a. 100 × 100(20 × 20) b. 100 × 100.5(20 × 21)"
+    expected: "a. 400 タイルの計画 b. tooManyTiles"
+
+  - id: UT-2421
+    type: blackbox
+    title: "階の範囲は区画の矩形と床から上端までで、c は底面の中心、yaw は 0(AC-560)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-plan.ts の範囲の解決"
+    design_ref: "detailed-design.md §19.4.2、detailed-design.md §19.3.1、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "偽の readSiteModel が floorId 'f2' の階 {floor: 3, top: 7, region: {xMin: 0, yMin: 0, xMax: 30, yMax: 20}} を返す"
+    expected: "範囲が {kind: 'floor', floorId: 'f2'}・c (15, 10, 3)・yaw 0・W 30・D 20・H 4 で、readSiteModel を計画のときに 1 回呼ぶ"
+
+  - id: UT-2422
+    type: blackbox
+    title: "サイトのモデルに無い階・区画の無い階・上端が床 + 0.5 m より高くない階は floorUnusable、階の無いサイトは noFloors"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の範囲の解決"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.3.2、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "floor 3 の階で a. region null b. top null c. top 3.5 d. top 3.51 e. readSiteModel が {floors: []} f. floorId 'f9' で、readSiteModel が 'f2' の階だけを返す"
+    expected: "a・b・c・f は floorUnusable、d は計画に進む、e は noFloors"
+
+  - id: UT-2423
+    type: blackbox
+    title: "箱の範囲は箱の底面の中心と箱の角で R を決め、格子が箱の辺の向きにそろう(AC-564)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の範囲の解決"
+    design_ref: "detailed-design.md §19.4.2、detailed-design.md §19.2.1、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "a. 中心 (50, 20)・底面 2 m・yaw 30°・30 × 12 × 4 のクロップの箱 b. a と食い違う箱(findCrop と照合できない)"
+    expected: "a. c (50, 20, 2)・yaw 30°・W 30・D 12・H 4、格子は 3 × 2 で、A1 の芯の角 (−15, −6) をサイトへ移すと箱の角と 1e-9 m 以内 b. §17.4.1 と同じ拒否"
+
+  - id: UT-2424
+    type: blackbox
+    title: "範囲全体の使うパノラマは水平に w、上下に 1 m 広げた箱の中のもので、1 枚も無ければ noPanoramas(AC-566)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の使うパノラマ"
+    design_ref: "detailed-design.md §19.4.2、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "W 25・D 15・H 3・w 1 の範囲で R の撮影位置 a. (13.5, 0, 1.5) b. (13.51, 0, 1.5) c. (0, 0, 4) d. (0, 0, 4.01) e. (0, 0, −1) f. b と d だけ"
+    expected: "a・c・e は使い、b・d は使わない。f は noPanoramas"
+
+  - id: UT-2425
+    type: blackbox
+    title: "タイルごとの使うパノラマは広げた範囲の中のものを芯の中心に近い順に 200 枚まで取り、0 枚のタイルは skipped(AC-566・AC-567)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-plan.ts のタイルごとの使うパノラマと飛ばす判定"
+    design_ref: "detailed-design.md §19.4.2、functional-design.md §18.2.3"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "UT-2400 の格子で a. 重なりの中の (−2.0, 0, 1.5) のパノラマ b. A1 の芯に 201 枚 c. C2 の広げた範囲に 1 枚も無い"
+    expected: "a. A1 と B1 の両方の列に入る b. A1 の列が 200 枚で芯の中心から遠い 1 枚が外れ、近い順に並ぶ c. C2 が skipped(noPanoramas)で、他のタイルは wait"
+
+  - id: UT-2426
+    type: blackbox
+    title: "芯の点の見積もりが下限に満たないタイルは見込み fewPoints を付けて wait に置き、5,000 万を超える広げた範囲は計画で弾かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の飛ばす判定"
+    design_ref: "detailed-design.md §19.4.2、functional-design.md §18.2.3"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "§4.16.3 の下限を L として、A1 の芯の見積もり a. L − 1 b. L、B1 の広げた範囲の見積もり c. 50,000,001"
+    expected: "a. A1 が wait で fewPoints あり b. fewPoints なし c. B1 が wait のまま(計画を拒まない)"
+
+  - id: UT-2427
+    type: blackbox
+    title: "N は設定の値を論理コアの数 − 1 と空きのメモリで抑え、スレッドの数は論理コアの数 ÷ N(AC-584)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-plan.ts の N とスレッドの数"
+    design_ref: "detailed-design.md §19.4.2、functional-design.md §18.3.3"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "M(1 つの面張りの見積もりの最大)4 GiB で a. auto・論理コア 8・空き 64 GiB b. auto・論理コア 1 c. 16・論理コア 8 d. auto・論理コア 16・空き 16 GiB e. 3・論理コア 8・空き 64 GiB f. 空き 8 GiB − 1 バイト g. 7・論理コア 8・空き 64 GiB h. 1・論理コア 1"
+    expected: "a. N 4・スレッド 2 b. N 1・スレッド 1 c. N 7・スレッド 1 d. N 3・reduced あり・スレッド 5 e. N 3・スレッド 2 f. memory で要る量を添える g. N 7・スレッド 1 h. N 1・スレッド 1"
+
+  - id: UT-2428
+    type: blackbox
+    title: "時間の見積もりは max(準備の和, 面張りの和 ÷ N) で、実行の間は実際の時間の比の中央値で残りを出し直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の時間の見積もり"
+    design_ref: "detailed-design.md §19.4.2、detailed-design.md §19.9、functional-design.md §18.3.4"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "係数 a〜e を §19.9 の定数から読み、点・パノラマ・代表の点・深さの違う 3 タイルで a. N 1 b. N 3 c. 済んだ 3 タイルの実際 ÷ 見積もりの比が 1・2・4 のときの残り"
+    expected: "a・b は手で計算した max の値と一致 c. 残りのタイルの見積もりの 2 倍"
+
+  - id: UT-2429
+    type: blackbox
+    title: "ディスクの見積もりは結果の置き場と一時の置き場をドライブごとに比べ、同じドライブなら足す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts のディスクの見積もり"
+    design_ref: "detailed-design.md §19.4.2、detailed-design.md §19.9"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "流すタイル 10、N 2、1 タイルの一時の見積もりの最大 12 GiB で a. 別のドライブで空きがちょうど要る量 b. a の結果の側が 1 バイト少ない c. 同じドライブで空きが 2 つの和 d. c より 1 バイト少ない"
+    expected: "結果の側の要る量が 150 MB × 10 + 2 GiB、一時の側が 3 × 10 GiB。a・c は計画、b・d は disk で要る量と空きをドライブごとに添える"
+
+  - id: UT-2430
+    type: blackbox
+    title: "計画の拒否は可否・錠・範囲の順に見て、錠は取らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の順"
+    design_ref: "detailed-design.md §19.4.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "a. 可否が不可で錠が使用中 b. 錠が使用中で底面が閾値以下 c. 錠が空いていて計画が成功"
+    expected: "a. 可否の理由 b. busy c. 計画が返り、錠の持ち主が空のまま"
+
+  - id: UT-2431
+    type: blackbox
+    title: "再開とやり直しは目録の格子と使うパノラマで計画を組み立て直し、データセット・点群の版・推論の部品を確かめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の組み立て直し"
+    design_ref: "detailed-design.md §19.4.2、functional-design.md §18.9.5"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "目録(スレッド 2)を元に a. サイトのパノラマと階の区画が変わった状態 b. データセットが無い c. 点群の版が違う d. 推論の部品が使えない e. 論理コアが 16 に増えた"
+    expected: "a. 格子・タイルの使うパノラマが目録のまま b. datasetMissing c. cloudVersion d. inferenceUnavailable e. スレッドが 2 のまま"
+
+  - id: UT-2432
+    type: blackbox
+    title: "checkTiledConditions の concurrency の上限は 32 で、論理コアの数に依らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-tiled-api.ts の checkTiledConditions"
+    design_ref: "detailed-design.md §19.2.2"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "既定の他の項目に concurrency を a. 32 b. 33 c. 1000 d. 2^53 として渡す"
+    expected: "a は成功で 32 のまま。b・c・d は拒み、誤りの項目が concurrency"
+
+  - id: UT-2433
+    type: blackbox
+    title: "再開とやり直しの組み立て直しで流すタイルが残っていなければ noTilesToRun"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の組み立て直し"
+    design_ref: "detailed-design.md §19.4.2、detailed-design.md §19.3.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "2 × 2 の目録で a. done 3・skipped 1 b. done 2・skipped 1・failed 1 c. done 3 と levels を持つ wait 1(やり直しの途中で止めたもの) d. skipped 4"
+    expected: "a・d は noTilesToRun で計画を控えない。b は failed の 1 タイル、c は wait の 1 タイルを流す計画"
+
+  - id: UT-W1300
+    type: whitebox
+    title: "tile-grid.ts の分岐(最後の列と行・頭打ち・名前の桁上がり・回した箱)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/tile-grid.ts"
+    design_ref: "detailed-design.md §19.2.1"
+    spec_file: site-vantage/test/shared/tile-grid.test.ts
+    implemented: true
+    input: "1 × 1・1 × n・n × 1 の格子、tileAt の上の端・頭打ち・負の端、名前の 1〜3 桁、parseTileName の拒む形の全部、yaw 0 と非 0"
+    expected: "分岐 100% で、どの戻りも有限の数か拒否"
+
+  - id: UT-W1301
+    type: whitebox
+    title: "mesh-tiled-api.ts の checkTiledConditions・口の引数・parseTiledManifest の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-tiled-api.ts"
+    design_ref: "detailed-design.md §19.2.2、detailed-design.md §19.2.4、detailed-design.md §19.3.1"
+    spec_file: site-vantage/test/shared/mesh-tiled-api.test.ts
+    implemented: true
+    input: "各項目の型の違い(null・配列・文字列)・欠落・範囲の両側、目録の任意の項目(floorId・work・name・levels・marks・src・deleted)の有無、タイルの状態 4 種"
+    expected: "分岐 100% で例外にならない"
+
+  - id: UT-W1302
+    type: whitebox
+    title: "parseSiteModel の id と区画の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "scs_polygon が null・数値・配列でない要素を含む配列・入れ子の深い配列、頂点の長さ 1、children の要素が null、頂点の上限に階の途中で達する列"
+    expected: "例外にならず、受ける形の頂点だけを数え、上限で読みを止める"
+
+  - id: UT-W1303
+    type: whitebox
+    title: "tiled-plan.ts の拒否と見積もりの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts"
+    design_ref: "detailed-design.md §19.4.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "拒否の理由の全部(belowThreshold・floorUnusable・noFloors・tooManyTiles・noTilesToRun・noPanoramas・disk・memory・busy)、N の 3 つの抑えのそれぞれが効く組、同じドライブと別のドライブ、オフラインの PIN の記録から読む階"
+    expected: "分岐 100% で、拒否のときは計画を控えない"
+
+  - id: UT-W1304
+    type: whitebox
+    title: "tiled-plan.ts の流すタイルの判定は、飛ばす判定の後に wait のタイルが無ければ noTilesToRun"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh-tiled/tiled-plan.ts の流すタイルの判定"
+    design_ref: "detailed-design.md §19.4.2"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-plan.test.ts
+    implemented: true
+    input: "飛ばす判定の後のタイルの列を直接渡す。a. 全部 skipped(noPanoramas) b. skipped 3 と fewPoints の wait 1 c. 0 件"
+    expected: "a・c は noTilesToRun で計画を控えない。b は wait の 1 タイルを流す計画(範囲全体の使うパノラマを通った範囲では a が起きないので、判定の部品へ直接渡して見る)"

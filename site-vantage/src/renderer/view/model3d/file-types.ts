@@ -12,6 +12,15 @@ export const ACCEPTED_MODEL_EXTENSIONS = ['glb', 'ifc', 'step', 'stp', 'iges', '
 
 export type ModelExtension = (typeof ACCEPTED_MODEL_EXTENSIONS)[number];
 
+/**
+ * タイル化したモデルの目録の拡張子(詳細設計 §19.3.4)。目録とタイルの GLB の組で 1 つのアイテムになり、メッシュ化の結果から登録するだけなので、
+ * ファイルの選択で受ける 13 には入れない。ModelLoader の loadTiled が読む。
+ */
+export const TILED_MODEL_EXTENSION = 'svtiles';
+
+/** ファイル名がタイル化したモデルの目録か(大文字小文字は問わない)。 */
+export const isTiledModelFile = (fileName: string): boolean => fileName.toLowerCase().endsWith(`.${TILED_MODEL_EXTENSION}`);
+
 /** 受けない拡張子(入口で失敗にする。REQ-99)。 */
 export const REJECTED_MODEL_EXTENSIONS: readonly string[] = ['json', 'gltf'];
 

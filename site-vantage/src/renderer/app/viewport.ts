@@ -10,6 +10,12 @@ import { WORK_DIR } from '../ai/work-files.ts';
 import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
 import { LabelService } from '../services/label.service.ts';
 import { PANO_STATE } from '../view/pano-markers.ts';
+import { PlateRecordsService, type PlateMarkerRecord } from '../services/plate-records.service.ts';
+import { PlateService } from '../services/plate.service.ts';
+import { labelColorHex } from '../ai/label-colors.ts';
+import { add as addVec, planeAxes } from '../../shared/plate-frame.ts';
+import { flyTarget } from '../view/plate-fly.ts';
+import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
@@ -39,7 +45,7 @@ import { ThemeService } from '../services/theme.service.ts';
 import { UnsavedGuardService } from '../services/unsaved-guard.service.ts';
 import { acceptedModelFileTypes, fileNameExtension } from '../view/model3d/file-types.ts';
 import { resolveLoadCorrections } from '../view/model3d/load-corrections.ts';
-import { ModelLoader, discardModelObject } from '../view/model3d/model-loader.ts';
+import { ModelLoader, discardModelObject, loadTiledModel } from '../view/model3d/model-loader.ts';
 import { Model3dController } from '../view/model3d/model3d-controller.ts';
 import { AMBIENT_LIGHT_NAME, DIRECTIONAL_LIGHT_NAME, Model3dLayer } from '../view/model3d/model3d-layer.ts';
 import { judgeOcctResultJson, OCCT_SOURCE_VERSION_FIELD, buildOcctGroup, serializeOcctResult } from '../view/model3d/occt-result-json.ts';
@@ -55,6 +61,13 @@ import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
 import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
 import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
 import { StatusLine } from './status-line.ts';
+import { MeshCompare } from './mesh/mesh-compare.ts';
+import { MeshService } from '../services/mesh.service.ts';
+import { MeshController } from '../view/mesh/mesh-controller.ts';
+import { MeshTiledService } from '../services/mesh-tiled.service.ts';
+import { BridgeService } from '../services/bridge.service.ts';
+import { TiledLayer } from '../view/mesh-tiled/tiled-layer.ts';
+import { workerParser } from '../view/mesh-tiled/tile-loader.ts';
 
 /** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
 declare const __SV_TEST_HOOKS__: boolean;
@@ -71,6 +84,14 @@ const PANO_STATE_OF: Readonly<Record<PanoMarkerState, (typeof PANO_STATE)[keyof 
   current: PANO_STATE.current,
   done: PANO_STATE.done,
 };
+
+/** プレートの記録の印の描き方(詳細設計 §16.11.4)。面の軸は法線から決める(床はパノラマの位置が分からないので +x を面へ写す)。確度が高・中は塗り。 */
+export function plateMarkerDraw(r: PlateMarkerRecord): PlateMarkerDraw {
+  const { e1, e2 } = planeAxes(r.n, r.center, addVec(r.center, r.n));
+  const v = r.direction.vector;
+  const arrow = v !== null && (r.direction.class === 'one' || r.direction.class === 'both') ? { vector: v, both: r.direction.class === 'both' } : null;
+  return { id: r.id, center: r.center, e1, e2, w: r.width, h: r.height, color: labelColorHex(r.color), fill: r.confidence === 'high' || r.confidence === 'mid', arrow };
+}
 
 /** OPFS の ai-work/ の下のファイルの数と合計の大きさ(試験の口 aiWorkFiles。詳細設計 §15.11)。無ければ 0、読めなければ null。 */
 async function countWorkFiles(): Promise<AiWorkFilesProbe | null> {
@@ -135,6 +156,11 @@ export class Model3dBuilder implements ModelBuilder<Object3D> {
   serializeConverted(occtResult: unknown, sourceVersion: string): Uint8Array {
     return new TextEncoder().encode(serializeOcctResult(occtResult as OcctReadResult, sourceVersion));
   }
+
+  /** タイル化したモデル(詳細設計 §19.3.4)。置いた配置は粗さの段 1 を全タイル分描く(段の入れ替えはしない)。 */
+  buildTiled(manifest: Uint8Array, readFile: (name: string, signal: AbortSignal) => Promise<Uint8Array>, signal: AbortSignal): Promise<Object3D> {
+    return loadTiledModel(manifest, readFile, signal, 1);
+  }
 }
 
 /** ModelLoadService のシーンの口。3D 表示ができるまでは層が無く、来た中身は捨てる。 */
@@ -186,12 +212,20 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <div class="stage">
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
+      @if (meshRect(); as r) {
+        <div class="mesh-rect" [style.left.px]="r.x" [style.top.px]="r.y" [style.width.px]="r.w" [style.height.px]="r.h"></div>
+      }
+      @if (mesh.comparing() !== null) {
+        @if (meshController(); as mc) {
+          <sv-mesh-compare [controller]="mc" />
+        }
+      }
       @if (poi.hovered(); as h) {
         @if (tip(); as p) {
           <div class="poi-tip" data-testid="poi-tooltip" [style.left.px]="p.x + 14" [style.top.px]="p.y + 18">
@@ -281,6 +315,7 @@ interface MenuState {
     .poi-tip { position: absolute; max-width: 260px; padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); pointer-events: none; }
     .tip-title { font-weight: 600; overflow-wrap: anywhere; }
     .tip-type { color: var(--muted); }
+    .mesh-rect { position: absolute; border: 1px dashed var(--accent); background: rgba(51, 204, 255, 0.12); pointer-events: none; }
     .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   `,
 })
@@ -298,7 +333,17 @@ export class Viewport implements OnDestroy {
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
   readonly #aiLabel = inject(AiLabelService);
+  protected readonly mesh = inject(MeshService);
+  /** メッシュ化の層とコントローラ(詳細設計 §17.5.4。3D 表示ができる前は null)。 */
+  protected readonly meshController = signal<MeshController | null>(null);
+  protected readonly tiled = inject(MeshTiledService);
+  readonly #tiledApi = inject(BridgeService).api;
+  #tiledLayer: TiledLayer | null = null;
+  /** Alt + ドラッグの矩形の選択(canvas の CSS px)。 */
+  protected readonly meshRect = signal<{ x: number; y: number; w: number; h: number } | null>(null);
   readonly #labels = inject(LabelService);
+  readonly #plates = inject(PlateService);
+  readonly #plateRecords = inject(PlateRecordsService);
   /** 3D 表示のフレームの時間(ms。試験の口 frameTimes。詳細設計 §15.11)。古いものから捨てる。 */
   readonly #frameTimes: number[] = [];
   /** 吹き出しの位置(canvas の CSS px。ホバーで当たっている間)。 */
@@ -355,6 +400,7 @@ export class Viewport implements OnDestroy {
           if (accent !== '') {
             c?.setPoiAccent(accent);
             c?.setPanoAccent(accent);
+            c?.setPlateAccent(accent);
           }
         });
     });
@@ -367,6 +413,21 @@ export class Viewport implements OnDestroy {
         c?.setPanoMarkers(items.map((m) => ({ imageId: m.imageId, position: m.position, state: PANO_STATE_OF[m.state] })));
         c?.onPanoPick(pickable ? (id) => this.#aiLabel.toggle(id) : null);
       });
+    });
+    // プレートの記録の印と押した印・飛ぶ(詳細設計 §16.11.4)。押した印は記録を選び詳細を出す(飛ばない)。一覧で選ぶと飛ぶ。
+    effect(() => {
+      const c = this.controller();
+      const markers = this.#plateRecords.markers();
+      const selected = this.#plateRecords.selectedId();
+      untracked(() => {
+        c?.setPlateMarkers(markers.map(plateMarkerDraw), selected);
+        c?.onPlatePick(markers.length === 0 ? null : (id) => void this.#plateRecords.select(id));
+      });
+    });
+    effect(() => {
+      const c = this.controller();
+      const fly = this.#plateRecords.flyRequest();
+      if (fly !== null) untracked(() => c?.flyToPlate(flyTarget(fly.center, fly.n, fly.longSide, fly.e2)));
     });
     effect(() => {
       const show = this.#settings.settings().showPois;
@@ -597,6 +658,8 @@ export class Viewport implements OnDestroy {
     this.#startModel3d(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
+    this.#startMesh(engine, controller, canvas);
+    this.#plates.attachView(controller.view);
     this.site.attachView(controller);
     this.poi.attachView(controller);
     this.#crop.attachView(controller);
@@ -626,6 +689,11 @@ export class Viewport implements OnDestroy {
         pickAt: (x, y) => this.#probePick(x, y),
         project: (p) => this.controller()?.projectPoint([p.x, p.y, p.z]) ?? null,
         aiRun: () => this.#aiLabel.probe(),
+        meshRun: () => this.mesh.probe(),
+        meshLayer: () => this.mesh.layerProbe(),
+        meshTiledRun: () => this.tiled.probe(),
+        meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
+        plateRun: () => this.#plates.probe(),
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });
@@ -639,6 +707,96 @@ export class Viewport implements OnDestroy {
         }),
       );
     }
+  }
+
+  /** メッシュ化の層と面の選択(詳細設計 §17.5.4・§17.5.5)。選択のモードの間、左クリックは面の選択で、見回しは 4 px より動かしたときだけ。 */
+  #startMesh(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
+    const mc = new MeshController({
+      scene: engine.scene,
+      renderer: engine.renderer,
+      requestRender: () => engine.requestRender(),
+      cloudRoot: controller.view.root,
+      pickQuery: (x, y) => controller.pickQuery(x, y),
+      camera: () => engine.camera,
+      size: () => ({ width: engine.width, height: engine.height }),
+    });
+    this.meshController.set(mc);
+    this.mesh.attachReader(controller.view);
+    this.mesh.attachView(mc);
+    // タイル化したモデルの層(詳細設計 §19.5.3)。描く前に毎フレーム段の入れ替えを進める。
+    const tiledLayer = new TiledLayer({
+      scene: engine.scene,
+      requestRender: () => engine.requestRender(),
+      camera: () => engine.camera,
+      fetch: (tile, level) => {
+        const work = this.tiled.work();
+        return work === null ? Promise.resolve({ ok: false, error: { kind: 'aborted' } }) : this.#tiledApi.meshTiledTileGlb({ workId: work.workId, tile, level });
+      },
+      createParser: () => workerParser(new Worker(new URL('../view/mesh-tiled/tile-glb.worker.ts', import.meta.url), { type: 'module' })),
+      cloudLoading: () => controller.view.pendingUploads > 0,
+      now: () => performance.now(),
+    });
+    this.#tiledLayer = tiledLayer;
+    this.tiled.attachReader(controller.view);
+    this.tiled.attachView(tiledLayer);
+    this.#off.push(engine.beforeEachRender(() => tiledLayer.frame()));
+    const DRAG_PX = 4;
+    let down: { x: number; y: number; rect: boolean } | null = null;
+    const local = (e: PointerEvent): { x: number; y: number } => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const onDown = (e: PointerEvent): void => {
+      if (!this.mesh.selecting() || e.button !== 0) return;
+      const p = local(e);
+      down = { ...p, rect: e.altKey };
+      if (e.altKey) {
+        // 矩形の選択の間は見回さない。
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+    };
+    const onMove = (e: PointerEvent): void => {
+      if (down === null || !down.rect) return;
+      const p = local(e);
+      this.meshRect.set({ x: Math.min(down.x, p.x), y: Math.min(down.y, p.y), w: Math.abs(p.x - down.x), h: Math.abs(p.y - down.y) });
+      e.stopImmediatePropagation();
+    };
+    const onUp = (e: PointerEvent): void => {
+      const d = down;
+      down = null;
+      if (d === null || !this.mesh.selecting()) return;
+      const p = local(e);
+      const mode = e.shiftKey ? 'add' : e.ctrlKey || e.metaKey ? 'remove' : 'replace';
+      if (d.rect) {
+        this.meshRect.set(null);
+        e.stopImmediatePropagation();
+        this.mesh.selectFaces(mc.facesInRect({ x0: d.x, y0: d.y, x1: p.x, y1: p.y }), mode === 'replace' ? 'replace' : mode);
+        return;
+      }
+      if (Math.hypot(p.x - d.x, p.y - d.y) > DRAG_PX) return;
+      this.mesh.selectFaces(mc.connectedFaces(p.x, p.y, this.mesh.deleted()), mode);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (!this.mesh.selecting() || this.mesh.result() === null) return;
+      const t = e.target as HTMLElement | null;
+      if (t !== null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.key === 'Delete') this.mesh.deleteFaces();
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') this.mesh.undo();
+      else if (e.key === 'Escape' && this.mesh.comparing() === null) this.mesh.clearSelection();
+      else return;
+      e.preventDefault();
+    };
+    canvas.addEventListener('pointerdown', onDown, true);
+    canvas.addEventListener('pointermove', onMove, true);
+    canvas.addEventListener('pointerup', onUp, true);
+    window.addEventListener('keydown', onKey);
+    this.#off.push(() => {
+      canvas.removeEventListener('pointerdown', onDown, true);
+      canvas.removeEventListener('pointermove', onMove, true);
+      canvas.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('keydown', onKey);
+    });
   }
 
   /** 3D モデルの層とコントローラを載せる(詳細設計 §14.6・§14.7)。 */
@@ -844,6 +1002,12 @@ export class Viewport implements OnDestroy {
     this.poi.detachView();
     this.#labels.detachView();
     this.#aiLabel.attachView(null);
+    this.mesh.attachView(null);
+    this.mesh.attachReader(null);
+    this.meshController()?.dispose();
+    this.tiled.attachView(null);
+    this.tiled.attachReader(null);
+    this.#tiledLayer?.dispose();
     for (const off of this.#off.splice(0)) off();
     this.#model3d?.dispose();
     this.#adapter.attach(null);

@@ -10,7 +10,7 @@
 
 | モジュール | 責務(持たないもの) |
 |---|---|
-| `objects.py` | `bimObjects` の 1 要求の段取り(要求の子の中。§20.7.2)。モードごとの点の選び、段の間の取り消しと進み、結果の組み立て。幾何の判定を持たない |
+| `objects.py` | `bimObjects` の子の入口 `run_job` と 1 要求の段取り(要求の子の中。§20.7.2)。モードごとの点の選び、段の間の取り消しと進み、結果の組み立て。幾何の判定を持たない |
 | `explain.py` | 部材ごとの説明の域と、0.5 m の格子の索引 `GridIndex`(§20.7.3) |
 | `clusters.py` | ボクセルの連結成分・捨てる塊・大きすぎる塊・並びと上限(§20.7.4) |
 | `contact.py` | 接触を判定する面の列・接触の点・格子・足元の領域・補う点(§20.7.5) |
@@ -20,7 +20,7 @@
 | `naming.py` | 名前の候補・確度・根拠と、外接箱 `min_area_box`(§20.7.8)。純関数 |
 | `objfiles.py` | GLB と印のファイルの書きと読み(§20.7.9)。`ifc.py`・`glb.py`・`objects.py` が使う |
 
-- `bundle.py` は形 2 を受け(§20.3.4)、読みは float32 の (n, 3)・uint8 の (n, 3)・uint8 の (n,) を返す。`params.py` に `bimObjects` の要求と結果の型と検証を足す。`server.py`・`protocol.py` に `/v1/bim-objects` を、`progress.py` に `done`・`total` を足す。
+- `schema.py` に `bimObjects` の見出しの検証 `parse_objects_header` を、`inputs.py` に形 2 の読み(float32 の (n, 3)・uint8 の (n, 3)・uint8 の (n,) と対象の GLB のバイト列)を足す。`params.py` に `bimObjects` の要求と結果の型と検証を足す。`server.py`・`protocol.py`・`input_job.py` に入力の口の接頭辞 `bim-objects` と子の `--mode bim-objects` を足す(§20.3.4)。
 - 接触の面と説明の域は部材の型(`params.py` の dataclass)から作り、`shapes.py` の三角形を使わない(域は面からの距離で決まり、三角形にすると開口と折れ点で余計な縁ができるため)。
 
 #### 20.7.2. 段取り・子と孫・取り消し・進み
@@ -31,11 +31,11 @@
 | `cluster` | `run`: `clusters.split`。`join`・`split`: 対象の点の選び(下記) | 塊の列(点の番号) |
 | `mesh` | 塊ごとに `contact.supplement` → `objview.select` → 孫の `objmesh.build` → `naming.describe` | オブジェクトの列 |
 
-- 要求の子: `objects.py` はメッシュ化の面張りの子プロセスの起動(§20 の参照の表)で要求ごとに起動した子の中で動く。親(HTTP の担い手)は進みと取り消しの印を子と共有し、取り消しから 2 秒で止まらなければ子と孫を終わらせる。
+- 要求の子: `objects.py` は入力のジョブの子(`python -m sv_inference mesh-child --mode bim-objects`。§17.7.3)の中で動く。親(`input_job.py`)は子の進みの行を進みの表へ写し、取り消しの印で子へ `cancel` の行を書き、2 秒で止まらなければ子と孫のプロセスの木を終わらせる。終わり方のコードは §17.7.3 のまま。
 - 塊の面張りの孫: 子は `objworker.py` の孫を 1 つ持ち続け、塊を 1 つずつ渡す。点と補う点と奥行きの格子は作業の置き場のファイル(`np.save` と `np.memmap`)で渡し、孫は結果を同じ置き場に書く。孫が 1 つの塊の時間の上限(5 分)を超えたら終わらせて作り直し、その塊を理由 `timeout` で飛ばす。孫が例外で終わった塊は `failed`、面が 0 の塊は `empty` で飛ばす。
 - 対象の点(`join`・`split`): 残りの点のうち、対象の外接箱を各辺 0.1 m 広げた箱の中にあり、対象の GLB(`objfiles.read_glb`)の面からの距離(Open3D の `RaycastingScene.compute_distance`)がボクセルの大きさ以内の点。`join` は対象ごとの点の番号の和集合(同じ点は 1 つ)を 1 塊、`split` は平面の符号付きの距離が 0 以上を表、負を裏とし、どちらかが捨てる塊の点の数に満たなければ `splitTooSmall`。表と裏の点の数の多いほう(同じなら表)を `keep` にする。
 - 取り消し: `CancelToken.check()` を、域の判定の部材ごと、連結の 100 万ボクセルごと、塊ごと、奥行きの格子ごとに呼ぶ。孫の中は止めない(親が終わらせる)。
-- 進み: `remove` は済んだ部材の割合、`cluster` は連結の済んだ割合、`mesh` は済んだ塊の数 ÷ 塊の総数(`done`・`total`)。
+- 進み: 子の進みの行 `{stage, ratio, detail}` で、`remove` は済んだ部材の割合、`cluster` は連結の済んだ割合、`mesh` は `ratio` を済んだ塊の数 ÷ 塊の総数、`detail` を塊の総数とする(§20.3.3)。
 - 決まった結果: 子と孫は Open3D のスレッドの数を 1 に固定し、乱数の種を条件の `seed` と塊の通し番号から作る。点は受けた順、塊は §20.7.4 の順で処理する。
 - 誤り: §18.7.3 の写しに従う。統計に飛ばした塊の数を理由ごとに残し、全部の塊を飛ばしても `ok`(空の列)で返す。
 
@@ -74,8 +74,8 @@
 
 - 選び: 固めたパノラマのうち塊の外接箱から 15 m 以内のものを候補にし、塊の代表の点から等間隔に 200 点までを見本とし、`occupancy.py` の `blocked` で見えの割合を求める。値と並べ方は機能設計 §19.4.6。
 - 占有の格子: 範囲の全点で 1 回だけ作る(§18.7.4 の `occupancy.py`)。
-- 奥行きの格子: パノラマごとに、範囲の全点から機能設計 §16.4.3 の向きの約束の格子に、画素ごとの最も近い距離と点の数を作る(メッシュ化の `mesh-depth.ts` と同じ作り方を Python に持ち、画素の式は `mesh/grid.py` を使う)。最初に使う塊が出た時に作業の置き場へ `np.memmap` で書き、実行の終わりまで使い回す。
-- 作り方のずれは、試験ベクトル `inference/tests/vectors/bim-object-depth.json`(点とパノラマの位置と、画素ごとの最も近い距離と点の数の期待)を vitest(`mesh-depth.ts`)と pytest(`objview.py`)が両方読んで見つける。
+- 奥行きの格子: パノラマごとに、範囲の全点から機能設計 §16.4.3 の向きの約束の 2,048 × 1,024 の格子に、画素ごとの最も近い距離(float32、無い画素は 0)と点の数(u8、255 で頭打ち)を作る。作り方はメッシュ化の `DepthGridBuilder` と同じで、パノラマの位置から `DEPTH_NEAR_M`(0.5 m)未満と、上限の距離を超える点を使わず、距離は float32 に丸めた値で比べる。画素の式は `mesh/grid.py` を使う。上限の距離はパノラマの位置から範囲の箱の最も遠い角までの距離とし、範囲の点を遠さで落とさない(メッシュ化の球の 15 m は読むノードを絞るためで、オブジェクト化は範囲の点を既に全部受けているため)。最初に使う塊が出た時に子の作業の置き場へ `np.memmap` で書き、実行の終わりまで使い回す。
+- 作り方のずれは、試験ベクトル `inference/tests/vectors/bim-object-depth.json`(例ごとにパノラマの位置・上限の距離・点と、画素ごとの最も近い距離と点の数の期待。上限の距離の外の点・0.5 m 未満の点・同じ画素の同じ距離の 2 点・256 点を超える画素を含む)を vitest(`DepthGridBuilder` に上限の距離をそのまま渡す)と pytest(`objview.py`)が両方読んで見つける。
 - 見えるパノラマが無い塊は、孫へ膜の削除をしない旨を渡し、根拠の `membrane` を null にする。
 
 #### 20.7.7. 塊ごとの面張り(`objmesh.py`)
@@ -193,10 +193,11 @@
 | ファイルと保存 | `bim-object-files.ts`・`bim-repository.ts`・保存先の記録に属するファイル | メモリの保存先と、ローカルの保存先の一時のフォルダ。準備・移し・競合の書き直し・成立の後の削除・回収・操作 ID の 2 回目。口の共通の試験(§14.11.2)に足す |
 | 実行 | `bim-service.ts`・`bim-judge.ts`・`bim-export.ts` | 偽の推論の口・偽の錠・メモリの保存先 |
 | renderer | `bim-object-mesh.ts`・`bim-split-plane.ts`・`bim-object-progress.ts`・`bim-pack.ts`(形 2)・`bim-pick.ts`・`bim-list.ts`・`bim-run.ts` | 小さな GLB(ベクトルのもの)と外接箱を直接渡す |
-| 推論の部品 | `explain.py`・`clusters.py`・`contact.py`・`objview.py`・`objmesh.py`・`objworker.py`・`naming.py`・`objfiles.py`・`objects.py`・`bundle.py`(形 2)・`ifc.py`・`glb.py`・`server.py` の足した口 | pytest。型ごとの小さな形(壁 1 面と床の上の箱、角柱に接する箱、opening の前の点)と、箱を足した合成の部屋(§20.8)。孫の時間切れは上限を短くした条件で見る |
+| 推論の部品 | `explain.py`・`clusters.py`・`contact.py`・`objview.py`・`objmesh.py`・`objworker.py`・`naming.py`・`objfiles.py`・`objects.py`・`schema.py`・`inputs.py`(形 2)・`ifc.py`・`glb.py`・`server.py` の足した口 | pytest。型ごとの小さな形(壁 1 面と床の上の箱、角柱に接する箱、opening の前の点)と、箱を足した合成の部屋(§20.8)。孫の時間切れは上限を短くした条件で見る |
 
 - カバレッジの目標(分岐): `shared/bim-object-api.ts`・`bim-object-geometry.ts`、`main/bim/bim-objects.ts`・`bim-object-merge.ts`、`renderer/bim/bim-object-mesh.ts`・`bim-split-plane.ts`・`bim-object-progress.ts` は 100%、`main/bim/bim-object-files.ts` は 90% 以上。推論の部品は `explain.py`・`clusters.py`・`contact.py`・`objview.py`・`objmesh.py`・`objworker.py`・`objects.py` を `sv_inference/bim/` の 90% 以上に含め、`naming.py`・`objfiles.py` は 100%。
 - カバレッジの除外(vitest): `bim-object-layer.ts`・`bim-split-view.ts`・`app/bim/*.ts`(§18.11 と同じ扱い)。
+- 奥行きの格子の TS の側は、メッシュ化の `test/renderer/mesh/mesh-depth.test.ts`(`mesh-depth.ts` の試験のファイル)にオブジェクト化の `describe` を足して `bim-object-depth.json` を読む。メッシュ化の自動の深さの試験ベクトル `mesh-depth.json` とは別のファイルである。
 - web-ifc の試験: pytest が書いた `inference/tests/out/bim-room-objects.ifc`(§20.8)を vitest が読む。部材の当てはめと同じ段取りで、ファイルが無ければ skip でなく失敗にし、流す順(pytest の後に vitest)は単体試験仕様の `command` に書く(§18.11)。
 - 精度の試験(機能設計 §19.13.2)は pytest で、間隔 5 mm の部屋をラベルありとなしで流して `score_objects` で数える。
 
@@ -207,7 +208,7 @@
 | §19 | 全体 | §20 |
 | §19.1 | 全体の構成 | §20.1・§20.10 |
 | §19.2 | `bim-run.ts`・`bim-service.ts`・`objects.py` | §20.4.1・§20.5.2・§20.6・§20.7.2 |
-| §19.3 | `inference-provider.ts`・`local-provider.ts`・`server.py`・`bundle.py`・`objects.py`・`objworker.py` | §20.3.3・§20.3.4・§20.7.2・§20.7.11 |
+| §19.3 | `inference-provider.ts`・`local-provider.ts`・`bim-input.ts`・`server.py`・`input_job.py`・`schema.py`・`inputs.py`・`objects.py`・`objworker.py` | §20.3.3・§20.3.4・§20.7.2・§20.7.11 |
 | §19.4.1 | `bim-run.ts`・`bim-pack.ts`・`bim-service.ts` | §20.4.1・§20.5.2 |
 | §19.4.2 | `bim-service.ts`・`bim-objects.ts` | §20.4.1 |
 | §19.4.3 | `explain.py` | §20.7.3 |
@@ -243,7 +244,7 @@
 
 ### 20.13. 既知の制約
 
-- メッシュ化の段の関数・面張りの子プロセスの起動の名前は仮で、取り込みのときにメッシュ化の詳細設計 §17(site-vantage-mesh ブランチで設計中)の名前と形へ合わせる。オブジェクト化は、切り落としの関数が切った面の元の面の番号を返すこと、法線の推定と向けを補う点を除いて呼べること、膜の削除が光線を出す画素を絞れることを前提にする。
+- オブジェクト化は、メッシュ化の段の関数の、切り落としが切った面の元の面の番号を返すこと(`clip_to_box`)、法線の推定と向けが受けた法線の点を固定して呼べること(`fixed`)、膜の削除が光線を出す画素を絞れること(`rays`)に依る。これらの形を変えるときは塊ごとの面張り(§20.7.7)も合わせる。
 - 点群の奥行きの格子の作り方は TS(`mesh-depth.ts`)と Python(`objview.py`)の 2 つにあり、試験ベクトルに無い形のずれは見つからない。
 - 書き出しの要求はオブジェクトの GLB を Base64 で載せるので、上限の大きさのオブジェクトでおよそ 250 個を超えると本文の 64 MiB に収まらず `tooLarge` になる。
 - 簡略化の後の塞いだ疑いの印は最も近い元の面から写すので、簡略化で大きく形の変わった所では印の範囲がずれうる。

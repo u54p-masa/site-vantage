@@ -1,9 +1,11 @@
 // .nvr のタイルの見出しの読みと復号(詳細設計 §15.6.3・§15.13)。JPEG は mozjpeg(libjpeg-turbo の派生)、WebP は libwebp の
 // WebAssembly 版(@jsquash/jpeg・@jsquash/webp の復号器)で RGB にする。native の部品(sharp)は束ねられないので使わない。
 // wasm は呼び手が渡す(パノラマの worker は束の隣の wasm/ から、試験は node_modules から読む)。
+// プレートの切り出し(詳細設計 §16.5.4)の JPEG の符号化も同じ部品(@jsquash/jpeg の mozjpeg の符号化の wasm)で行う。
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import mozjpegFactory from '@jsquash/jpeg/codec/dec/mozjpeg_dec.js';
+import mozjpegEncFactory from '@jsquash/jpeg/codec/enc/mozjpeg_enc.js';
 import webpFactory from '@jsquash/webp/codec/dec/webp_dec.js';
 
 export type TileFormat = 'jpeg' | 'webp';
@@ -169,4 +171,83 @@ export async function createTileDecoder(wasm: DecoderWasm): Promise<TileDecoder>
 export async function loadTileDecoder(dir: string): Promise<TileDecoder> {
   const [jpeg, webp] = await Promise.all([readFile(join(dir, DECODER_WASM_FILES.jpeg)), readFile(join(dir, DECODER_WASM_FILES.webp))]);
   return createTileDecoder({ jpeg: new WebAssembly.Module(jpeg), webp: new WebAssembly.Module(webp) });
+}
+
+// ---- JPEG の符号化(§16.5.4) ----
+
+/** 切り出しと周りの見えの JPEG の品質。 */
+export const JPEG_QUALITY = 85;
+
+/** 束の隣に写す符号化の wasm のファイル名と、node_modules の中の元(リポジトリの site-vantage/ からのパス)。 */
+export const ENCODER_WASM_FILE = 'mozjpeg_enc.wasm';
+export const ENCODER_WASM_SOURCE = 'node_modules/@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm';
+
+/** RGB(width × height × 3)を JPEG にする。符号化できなければ拒む(呼び手が workFile にする)。options を省けば JPEG_OPTIONS(メッシュ化の見比べの写真は jpeg-encode.ts の PHOTO_JPEG_OPTIONS。詳細設計 §17.1.2)。 */
+export interface JpegEncoder {
+  encode(rgb: Uint8Array, width: number, height: number, options?: Readonly<Record<string, unknown>>): Promise<Uint8Array>;
+}
+
+interface EncoderModule {
+  encode(data: Uint8Array | Uint8ClampedArray, width: number, height: number, options: Record<string, unknown>): Uint8Array;
+}
+
+/** 品質 85・4:2:0(chroma_subsample 2、自動の間引きを切る)・baseline の YCbCr。 */
+export const JPEG_OPTIONS: Readonly<Record<string, unknown>> = {
+  quality: JPEG_QUALITY,
+  baseline: true,
+  arithmetic: false,
+  progressive: false,
+  optimize_coding: true,
+  smoothing: 0,
+  color_space: 3,
+  quant_table: 3,
+  trellis_multipass: false,
+  trellis_opt_zero: false,
+  trellis_opt_table: false,
+  trellis_loops: 1,
+  auto_subsample: false,
+  chroma_subsample: 2,
+  separate_chroma_quality: false,
+  chroma_quality: JPEG_QUALITY,
+};
+
+/** RGB → RGBA(alpha 255)。符号化の口は RGBA を受ける。 */
+function toRgba(rgb: Uint8Array, width: number, height: number): Uint8Array {
+  const n = width * height;
+  const rgba = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    rgba[i * 4] = rgb[i * 3] as number;
+    rgba[i * 4 + 1] = rgb[i * 3 + 1] as number;
+    rgba[i * 4 + 2] = rgb[i * 3 + 2] as number;
+    rgba[i * 4 + 3] = 255;
+  }
+  return rgba;
+}
+
+/** wasm から符号化器を作る。大きさの不正・符号化の失敗は拒み、失敗の後は次の符号化で実体を作り直す。 */
+export async function createJpegEncoder(wasm: WebAssembly.Module): Promise<JpegEncoder> {
+  const factory = mozjpegEncFactory as unknown as CodecFactory;
+  const make = (): Promise<EncoderModule> => instantiate(factory, wasm) as unknown as Promise<EncoderModule>;
+  let module: Promise<EncoderModule> | null = make();
+  // 先に作り、wasm の不正をここで投げる。
+  await module;
+  return {
+    async encode(rgb, width, height, options = JPEG_OPTIONS) {
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || rgb.byteLength !== width * height * 3) throw new RangeError('符号化する画像の大きさが合わない');
+      module ??= make();
+      const m = await module;
+      try {
+        return new Uint8Array(m.encode(toRgba(rgb, width, height), width, height, { ...options }));
+      } catch (error) {
+        // 符号化器が exit した。実体の状態を信じず、次の符号化で作り直す。
+        module = null;
+        throw error;
+      }
+    },
+  };
+}
+
+/** フォルダの ENCODER_WASM_FILE を読んで符号化器を作る(read は試験が読みを記録するための差し込み)。 */
+export async function loadJpegEncoder(dir: string, read: (path: string) => Promise<Uint8Array> = readFile): Promise<JpegEncoder> {
+  return createJpegEncoder(new WebAssembly.Module((await read(join(dir, ENCODER_WASM_FILE))) as Uint8Array<ArrayBuffer>));
 }

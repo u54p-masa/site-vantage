@@ -223,6 +223,68 @@ export interface AiRendererProbe {
   aiWorkFiles(): Promise<AiWorkFilesProbe | null>;
 }
 
+// ---- メッシュ化の口(詳細設計 §17.1.6)。aiRun() と同じく、メインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_MESH_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshRun?.() ?? null';
+export const RENDERER_MESH_LAYER_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshLayer?.() ?? null';
+
+/** 1 回のメッシュ化の実行の状態(実行がまだ無ければ口は null を返す)。 */
+export interface MeshRunProbe {
+  /** 節の状態の名前(idle・preparing・running・done・failed・cancelled など)。 */
+  readonly state: string;
+  /** 今の段階(無ければ null)。 */
+  readonly stage: string | null;
+  /** 読んだ点の数と代表の点の数。 */
+  readonly readPoints: number;
+  readonly representatives: number;
+  /** 段階の予定。 */
+  readonly plan: readonly { readonly stage: string; readonly state: 'run' | 'skip'; readonly reason?: string }[];
+}
+
+/** メッシュの層の描いている面の数と、印の種類ごとの数(層が無ければ口は null を返す)。 */
+export interface MeshLayerProbe {
+  readonly faces: number;
+  readonly marks: { readonly far: number; readonly filled: number; readonly suspect: number; readonly pointed: number };
+}
+
+/** renderer のメッシュ化の口。 */
+export interface MeshRendererProbe {
+  meshRun(): MeshRunProbe | null;
+  meshLayer(): MeshLayerProbe | null;
+}
+
+// ---- タイル化メッシュの口(詳細設計 §19.1.5)。meshRun と同じく、メインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_MESH_TILED_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshTiledRun?.() ?? null';
+export const RENDERER_MESH_TILED_LAYER_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshTiledLayer?.() ?? null';
+
+/** タイル化メッシュの実行の状態(実行の無いときも state idle・数 0 で返す)。 */
+export interface MeshTiledRunProbe {
+  /** 実行の状態(idle・planning・running・cancelling・paused・done)。 */
+  readonly state: string;
+  /** 目録のタイルの状態ごとの数。 */
+  readonly counts: { readonly wait: number; readonly done: number; readonly failed: number; readonly skipped: number };
+  /** 今の N(実行が無ければ null)。 */
+  readonly n: number | null;
+  /** 実行中(準備・面張りの待ち・面張り・仕上げ)のタイルの名前(蛇行の順)。 */
+  readonly running: readonly string[];
+}
+
+/** タイル化したモデルの層(層が無ければ口は null を返す)。level は描いている段(描かなければ null)。 */
+export interface MeshTiledLayerProbe {
+  readonly tiles: readonly { readonly name: string; readonly level: 0 | 1 | 2 | null; readonly faces: number }[];
+  /** 描いている面の数の合計。 */
+  readonly faces: number;
+  /** GPU に載せた量(頂点 × 28 + 面 × 12 バイト)。 */
+  readonly gpuBytes: number;
+}
+
+/** renderer のタイル化メッシュの口。 */
+export interface MeshTiledRendererProbe {
+  meshTiledRun(): MeshTiledRunProbe | null;
+  meshTiledLayer(): MeshTiledLayerProbe | null;
+}
+
 /** メインの ai() の値(詳細設計 §15.11)。鍵は持たない。ポートと pid は外からの拒否と強制終了の試験のために返す。 */
 export interface AiProbe {
   /** 推論の口の種類。 */
@@ -242,8 +304,57 @@ export interface AiProbe {
   readonly job: { readonly op: string; readonly stage: string } | null;
 }
 
-/** 3D モデルの口と AI の口は、その部品を配線したときだけ足す。 */
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe> {
+// ---- プレートの読み取り(詳細設計 §16.13) ----
+
+export const RENDERER_PLATE_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.plateRun?.() ?? null';
+
+/** PlateRun の段階(§16.12.2)。 */
+export const PLATE_RUN_STAGES = ['prepare', 'detect', 'cluster', 'read', 'decide', 'commit'] as const;
+
+/** renderer の plateRun() の値(§16.13)。実行がまだ無ければ口は null を返す。 */
+export interface PlateRunProbe {
+  /** 進捗(§16.12.2)。 */
+  readonly progress: {
+    readonly stage: (typeof PLATE_RUN_STAGES)[number];
+    readonly panosDone: number;
+    readonly panosTotal: number;
+    readonly clustersRead: number;
+    readonly clustersTotal: number;
+    /** 理由のコード → 飛ばした枚数。 */
+    readonly skipped: Readonly<Record<string, number>>;
+    readonly placeMismatch: number;
+    readonly readFailed: number;
+  };
+  /** 写りの数。 */
+  readonly sightings: number;
+  /** まとめの数。 */
+  readonly clusters: number;
+  /** プレートの worker が持ったバイト数の最大。 */
+  readonly heldBytesMax: number;
+}
+
+/** renderer のプレートの口(G2 が viewport.ts の probe に plateRun: () => …probe() の形で足す)。 */
+export interface PlateRendererProbe {
+  plateRun(): PlateRunProbe | null;
+}
+
+/** メインの plates() の値(§16.13)。パスは返さない。 */
+export interface PlatesProbe {
+  /** 実行の状態(none・prepared・committing・committed・failedCommit)と、今の実行の段階の目安。 */
+  readonly run: { readonly state: string; readonly stage: string | null };
+  /** 推論の口へ投入した数。 */
+  readonly submitted: { readonly plateDetect: number; readonly vlm: number; readonly ocr: number };
+  /** 通り道ごとの同時の投入の最大。 */
+  readonly lanesMax: { readonly gpu: number; readonly cpu: number };
+  readonly work: { readonly files: number; readonly bytes: number };
+  /** 開いたデータベース(開いていなければ null)。 */
+  readonly db: { readonly schema: number; readonly records: number; readonly readings: number; readonly images: number; readonly bytes: number } | null;
+  /** 保存のトランザクションの回数。 */
+  readonly commits: number;
+}
+
+/** 3D モデルの口・AI の口・プレートの口・メッシュ化の口は、その部品を配線したときだけ足す。 */
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */
@@ -429,4 +540,102 @@ export function parseAiWorkFiles(value: unknown): AiWorkFilesProbe | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
   return isCount(v['files']) && isCount(v['bytes']) ? { files: v['files'], bytes: v['bytes'] } : null;
+}
+
+const hasOnlyKeys = (v: Record<string, unknown>, keys: readonly string[], optional: readonly string[] = []): boolean =>
+  keys.every((k) => Object.hasOwn(v, k)) && Object.keys(v).every((k) => keys.includes(k) || optional.includes(k));
+
+/** meshRun の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshRunProbe(value: unknown): MeshRunProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['state', 'stage', 'readPoints', 'representatives', 'plan'])) return null;
+  if (typeof v['state'] !== 'string' || !(v['stage'] === null || typeof v['stage'] === 'string') || !isCount(v['readPoints']) || !isCount(v['representatives'])) return null;
+  const plan = v['plan'];
+  if (!Array.isArray(plan)) return null;
+  const items: MeshRunProbe['plan'][number][] = [];
+  for (const p of plan) {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) return null;
+    const o = p as Record<string, unknown>;
+    if (!hasOnlyKeys(o, ['stage', 'state'], ['reason']) || typeof o['stage'] !== 'string' || (o['state'] !== 'run' && o['state'] !== 'skip')) return null;
+    if (o['reason'] !== undefined && typeof o['reason'] !== 'string') return null;
+    items.push(o['reason'] === undefined ? { stage: o['stage'], state: o['state'] } : { stage: o['stage'], state: o['state'], reason: o['reason'] as string });
+  }
+  return { state: v['state'], stage: v['stage'] as string | null, readPoints: v['readPoints'], representatives: v['representatives'], plan: items };
+}
+
+/** meshLayer の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshLayerProbe(value: unknown): MeshLayerProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['faces', 'marks']) || !isCount(v['faces'])) return null;
+  const m = v['marks'];
+  if (typeof m !== 'object' || m === null || Array.isArray(m)) return null;
+  const k = m as Record<string, unknown>;
+  const keys = ['far', 'filled', 'suspect', 'pointed'];
+  if (!hasOnlyKeys(k, keys) || !keys.every((x) => isCount(k[x]))) return null;
+  return { faces: v['faces'], marks: { far: k['far'] as number, filled: k['filled'] as number, suspect: k['suspect'] as number, pointed: k['pointed'] as number } };
+}
+
+const TILE_NAME = /^[A-Z]{1,4}[1-9][0-9]{0,5}$/;
+
+/** meshTiledRun の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshTiledRunProbe(value: unknown): MeshTiledRunProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['state', 'counts', 'n', 'running']) || typeof v['state'] !== 'string' || v['state'].length > 32) return null;
+  const c = v['counts'];
+  if (typeof c !== 'object' || c === null || Array.isArray(c)) return null;
+  const k = c as Record<string, unknown>;
+  const keys = ['wait', 'done', 'failed', 'skipped'];
+  if (!hasOnlyKeys(k, keys) || !keys.every((x) => isCount(k[x]))) return null;
+  if (!(v['n'] === null || (isCount(v['n']) && (v['n'] as number) >= 1))) return null;
+  const running = v['running'];
+  if (!Array.isArray(running) || !running.every((r) => typeof r === 'string' && TILE_NAME.test(r))) return null;
+  return { state: v['state'], counts: { wait: k['wait'] as number, done: k['done'] as number, failed: k['failed'] as number, skipped: k['skipped'] as number }, n: v['n'] as number | null, running: [...(running as string[])] };
+}
+
+/** meshTiledLayer の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshTiledLayerProbe(value: unknown): MeshTiledLayerProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['tiles', 'faces', 'gpuBytes']) || !isCount(v['faces']) || !isCount(v['gpuBytes'])) return null;
+  const tiles = v['tiles'];
+  if (!Array.isArray(tiles)) return null;
+  const out: MeshTiledLayerProbe['tiles'][number][] = [];
+  for (const t of tiles) {
+    if (typeof t !== 'object' || t === null || Array.isArray(t)) return null;
+    const o = t as Record<string, unknown>;
+    if (!hasOnlyKeys(o, ['name', 'level', 'faces']) || typeof o['name'] !== 'string' || !TILE_NAME.test(o['name']) || !isCount(o['faces'])) return null;
+    if (!(o['level'] === null || o['level'] === 0 || o['level'] === 1 || o['level'] === 2)) return null;
+    out.push({ name: o['name'], level: o['level'] as 0 | 1 | 2 | null, faces: o['faces'] });
+  }
+  return { tiles: out, faces: v['faces'], gpuBytes: v['gpuBytes'] };
+}
+
+/** plateRun の戻りを確かめる。形が合わなければ null。 */
+export function parsePlateRunProbe(value: unknown): PlateRunProbe | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const p = v['progress'];
+  if (typeof p !== 'object' || p === null) return null;
+  const g = p as Record<string, unknown>;
+  if (!(PLATE_RUN_STAGES as readonly unknown[]).includes(g['stage']) || !isCountMap(g['skipped'])) return null;
+  const counts = ['panosDone', 'panosTotal', 'clustersRead', 'clustersTotal', 'placeMismatch', 'readFailed'] as const;
+  if (!counts.every((k) => isCount(g[k])) || !isCount(v['sightings']) || !isCount(v['clusters']) || !isCount(v['heldBytesMax'])) return null;
+  return {
+    progress: {
+      stage: g['stage'] as PlateRunProbe['progress']['stage'],
+      panosDone: g['panosDone'] as number,
+      panosTotal: g['panosTotal'] as number,
+      clustersRead: g['clustersRead'] as number,
+      clustersTotal: g['clustersTotal'] as number,
+      skipped: { ...(g['skipped'] as Record<string, number>) },
+      placeMismatch: g['placeMismatch'] as number,
+      readFailed: g['readFailed'] as number,
+    },
+    sightings: v['sightings'],
+    clusters: v['clusters'],
+    heldBytesMax: v['heldBytesMax'],
+  };
 }

@@ -5,7 +5,7 @@ import { watch as fsWatch } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
-import { isConvertedName, isFileRole, isReadSize, normalizeCategoryName, parseLibraryItemInput, parsePlacementInput } from '../../shared/model3d-api.ts';
+import { isConvertedName, isReadSize, normalizeCategoryName, parseLibraryItemInput, parsePlacementInput } from '../../shared/model3d-api.ts';
 import {
   EMPTY_CATALOG,
   applyAddCategory,
@@ -26,8 +26,8 @@ import {
   type Catalog,
 } from './local-catalog.ts';
 import { LocalFiles, fileVersionOf, isErrno, readIfExists, realFs, sha256Hex, statFileVersion, type LocalFs } from './local-files.ts';
-import { LocalPaths, assertOperationId, assertRecordId, assertSiteId, convertedNameOf, isLocalRecordId, normalizeScopeUrl } from './local-paths.ts';
-import { LocalStaging, areaControlOf, type BuiltRecord, type PublishTarget, type StagedFile } from './local-staging.ts';
+import { LocalPaths, assertFileName, assertOperationId, assertRecordId, assertSiteId, convertedNameOf, isLocalRecordId, normalizeScopeUrl } from './local-paths.ts';
+import { LocalStaging, areaControlOf, resultRecordFiles, type BuiltRecord, type PublishTarget, type StagedFile } from './local-staging.ts';
 import { LocalWatch, type PowerMonitorLike, type WatchFn } from './local-watch.ts';
 import {
   FREE_MARGIN_BYTES,
@@ -35,6 +35,7 @@ import {
   MAX_FILE_BYTES,
   OPERATION_TTL_MS,
   StorageError,
+  isMainFileRole,
   type Area,
   type FileRef,
   type FileRole,
@@ -48,6 +49,7 @@ import {
   type PlacementRecord,
   type PlacementScope,
   type RecordId,
+  type ResultEntry,
   type StorageChange,
   type StorageProvider,
   type StorageStatus,
@@ -507,6 +509,8 @@ export class LocalStorageProvider implements StorageProvider {
         return this.#paths.iconFile(validScope(ref.scope), ref.id);
       case 'library':
         return this.#paths.itemFile(ref.itemId, ref.name);
+      case 'result':
+        return this.#paths.resultFile(validScope(ref.scope), ref.id, ref.name);
       default:
         throw new InvalidArgumentError();
     }
@@ -556,8 +560,10 @@ export class LocalStorageProvider implements StorageProvider {
   prepare(op: OperationId, area: Area, role: FileRole, name: string, totalBytes: number): Promise<FileWriter> {
     return run(async () => {
       assertOperationId(op);
-      if (!isFileRole(role)) throw new InvalidArgumentError();
+      if (!isMainFileRole(role)) throw new InvalidArgumentError();
       const control = this.#areaControl(area);
+      // 印のファイルは結果の置き場だけ、結果の置き場はモデルと印だけ(詳細設計 §17.2.4)。
+      if (role === 'marks' ? control.kind !== 'results' : control.kind === 'results' && role !== 'model') throw new InvalidArgumentError();
       await this.#checkSpace(totalBytes);
       return mappedWriter(await this.#staging.begin(op, control, role, name, totalBytes));
     });
@@ -567,13 +573,14 @@ export class LocalStorageProvider implements StorageProvider {
     if (typeof area !== 'object' || area === null) throw new InvalidArgumentError();
     if (area.kind === 'library') return areaControlOf(area);
     if (area.kind === 'placements') return areaControlOf({ kind: 'placements', scope: validScope(area.scope) });
+    if (area.kind === 'results') return areaControlOf({ kind: 'results', scope: validScope(area.scope) });
     throw new InvalidArgumentError();
   }
 
   prepareCopy(op: OperationId, from: FileRef, role: FileRole, name: string, onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<void> {
     return run(async () => {
       assertOperationId(op);
-      if (!isFileRole(role)) throw new InvalidArgumentError();
+      if (!isMainFileRole(role)) throw new InvalidArgumentError();
       const source = this.#refPath(from);
       await this.#paths.guard(source);
       const st = await statFileVersion(this.#files.fs, source);
@@ -586,7 +593,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   writeConverted(ref: FileRef, totalBytes: number, condition: WriteCondition): Promise<FileWriter> {
     return run(async () => {
-      if (ref.area === 'placementIcon' || !isConvertedName(ref.name)) throw new InvalidArgumentError();
+      if (ref.area === 'placementIcon' || ref.area === 'result' || !isConvertedName(ref.name)) throw new InvalidArgumentError();
       if (typeof condition !== 'object' || condition === null || (condition.kind !== 'absent' && condition.kind !== 'match')) throw new InvalidArgumentError();
       const target = this.#refPath(ref);
       await this.#paths.guard(target);
@@ -745,6 +752,133 @@ export class LocalStorageProvider implements StorageProvider {
     });
   }
 
+  // ---- 結果の置き場(詳細設計 §17.2.4)。見張りの対象にしない(この束だけが書く) ----
+  // 記録のファイルは {files, content} の JSON。版はバイト列の SHA-256(配置の記録と同じ)。
+
+  listResults(scope: PlacementScope): Promise<{ readonly records: Versioned<ResultEntry>[]; readonly unreadable: Unreadable[] }> {
+    return run(async () => {
+      const s = validScope(scope);
+      const dir = this.#paths.resultRecordsDir(s);
+      await this.#paths.guard(dir);
+      const records: Versioned<ResultEntry>[] = [];
+      const unreadable: Unreadable[] = [];
+      let entries;
+      try {
+        entries = await this.#files.fs.readdir(dir, { withFileTypes: true });
+      } catch (e) {
+        if (isErrno(e, 'ENOENT')) return { records, unreadable };
+        throw e;
+      }
+      for (const entry of entries) {
+        const id = recordIdOfFileName(entry.name);
+        if (id === null || !entry.isFile()) continue;
+        const read = await this.#readResult(s, id);
+        if (read === 'missing') continue;
+        if (read === 'corrupt') unreadable.push({ id, kind: 'corrupt' });
+        else records.push(read);
+      }
+      return { records, unreadable };
+    });
+  }
+
+  getResult(scope: PlacementScope, id: RecordId): Promise<Versioned<ResultEntry>> {
+    return run(async () => {
+      const read = await this.#readResult(validScope(scope), assertRecordId(id));
+      if (read === 'missing') throw new StorageError('notFound');
+      if (read === 'corrupt') throw new StorageError('corrupt');
+      return read;
+    });
+  }
+
+  async #readResult(s: PlacementScope, id: RecordId): Promise<Versioned<ResultEntry> | 'missing' | 'corrupt'> {
+    const path = this.#paths.resultRecordFile(s, id);
+    await this.#paths.guard(path);
+    const bytes = await readIfExists(this.#files.fs, path);
+    if (bytes === null) return 'missing';
+    return parseResultFile(bytes, id) ?? 'corrupt';
+  }
+
+  putResult(
+    scope: PlacementScope,
+    id: RecordId | null,
+    content: unknown,
+    files: readonly string[],
+    expected: Version | null,
+    op: OperationId | null,
+  ): Promise<{ readonly id: RecordId; readonly version: Version }> {
+    return run(async () => {
+      const s = validScope(scope);
+      if (id !== null) assertRecordId(id);
+      if (op !== null) assertOperationId(op);
+      if (id === null && expected !== null) throw new InvalidArgumentError();
+      if (!Array.isArray(files)) throw new InvalidArgumentError();
+      const names = files.map((f) => assertFileName(f));
+      if (new Set(names).size !== names.length) throw new InvalidArgumentError();
+      let text: string | undefined;
+      try {
+        text = JSON.stringify({ files: names, content }, null, 2);
+      } catch {
+        throw new InvalidArgumentError();
+      }
+      if (typeof text !== 'string') throw new InvalidArgumentError();
+      const out = new TextEncoder().encode(`${text}\n`);
+      const target: PublishTarget = {
+        id,
+        area: areaControlOf({ kind: 'results', scope: s }),
+        recordKey: (rid) => this.#paths.relativeOf(this.#paths.resultRecordFile(s, rid)),
+        destOf: (rid, file) => this.#paths.resultFile(s, rid, file.name),
+        build: (rid, staged) => this.#buildResult(s, rid, out, names, expected, staged),
+      };
+      const result = op !== null ? await this.#staging.publish(op, target) : await this.#publishDirect(target);
+      return { id: result.id as RecordId, version: result.version as Version };
+    });
+  }
+
+  async #buildResult(s: PlacementScope, rid: RecordId, out: Uint8Array, names: readonly string[], expected: Version | null, staged: readonly StagedFile[]): Promise<BuiltRecord> {
+    const path = this.#paths.resultRecordFile(s, rid);
+    await this.#paths.guard(path);
+    await this.#paths.guard(this.#paths.resultFilesDir(s, rid));
+    const bytes = await readIfExists(this.#files.fs, path);
+    let previous: string[] = [];
+    if (expected === null) {
+      if (bytes !== null) throw new StorageError('conflict');
+    } else {
+      if (bytes === null) throw new StorageError('notFound');
+      const prev = resultRecordFiles(bytes);
+      if (prev === null) throw new StorageError('readOnly');
+      if (sha256Hex(bytes) !== expected) throw new StorageError('conflict');
+      previous = prev;
+    }
+    const keep = new Set([...names, ...staged.map((f) => f.name)]);
+    const version = sha256Hex(out);
+    return {
+      recordVersion: version,
+      removes: previous.filter((n) => !keep.has(n)).map((n) => this.#paths.resultFile(s, rid, n)),
+      write: async () => {
+        await this.#files.writeAtomic(path, out);
+        return { id: rid, version };
+      },
+    };
+  }
+
+  removeResult(scope: PlacementScope, id: RecordId, expected: Version | null): Promise<{ readonly filesLeft: boolean }> {
+    return run(async () => {
+      const s = validScope(scope);
+      const path = this.#paths.resultRecordFile(s, assertRecordId(id));
+      const dir = this.#paths.resultFilesDir(s, id);
+      await this.#paths.guard(path);
+      await this.#paths.guard(dir);
+      await this.#files.serial(this.#paths.relativeOf(path), async () => {
+        const bytes = await readIfExists(this.#files.fs, path);
+        if (bytes === null) throw new StorageError('notFound');
+        if (expected === null ? resultRecordFiles(bytes) !== null : sha256Hex(bytes) !== expected) throw new StorageError('conflict');
+        await this.#files.fs.unlink(path);
+      });
+      // 記録を消した時点で成立。続く消去の失敗は「ファイルが残った」で返して回収に任せる。
+      return { filesLeft: await this.#files.removeTree(dir) };
+    });
+  }
+
   // ---- 通知 ----
 
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void {
@@ -842,4 +976,12 @@ class ConvertedWriter implements FileWriter {
     this.#closed = true;
     await this.#handle.close().catch(() => undefined);
   }
+}
+
+/** 結果の記録のファイル {files, content} を読む。形が合わなければ null。 */
+function parseResultFile(bytes: Uint8Array, id: RecordId): Versioned<ResultEntry> | null {
+  const files = resultRecordFiles(bytes);
+  if (files === null) return null;
+  const raw = JSON.parse(new TextDecoder('utf-8').decode(bytes)) as { content: unknown };
+  return { id, version: sha256Hex(bytes) as Version, content: { content: raw.content, files }, writable: true };
 }

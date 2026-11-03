@@ -546,9 +546,18 @@ describe('UT-810 settings:update は登録されていないインスタンス�
   });
 });
 
-describe('UT-1052 site:model は開いているサイトの handle だけを受け、4 項目だけを返す', () => {
+describe('UT-1052 site:model は開いているサイトの handle だけを受け、6 項目だけを返す', () => {
   it('a. 型の違う handle b. 閉じたサイトの handle c. 開いているサイトの handle', async () => {
-    const model = [{ id: 'MARK-id', name: 'B', attributes: { a: 'MARK-attr' }, url: 'https://MARK-url.example/x', children: [{ id: 'MARK-id2', name: 'F', scs_z_min: 0, scs_z_max: 3, attributes: 'MARK-attr2' }] }];
+    // 建物の id は読まない(階の id だけを読む)。多角形の頂点の列は区画の矩形にだけ使う。
+    const model = [
+      {
+        id: 'MARK-id',
+        name: 'B',
+        attributes: { a: 'MARK-attr' },
+        url: 'https://MARK-url.example/x',
+        children: [{ id: 'f-1', name: 'F', scs_z_min: 0, scs_z_max: 3, attributes: 'MARK-attr2', scs_polygon: [[0, 0, 1234.5678], [4, 0, 1234.5678], [4, 3, 1234.5678]] }],
+      },
+    ];
     const m = await backendFixture({ site_model: () => json(model) });
     for (const h of ['1', undefined]) expect(await m.call(CHANNELS.siteModel, h)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     const first = await m.openSite();
@@ -556,9 +565,9 @@ describe('UT-1052 site:model は開いているサイトの handle だけを受�
     expect(await m.call(CHANNELS.siteModel, first)).toEqual({ ok: false, error: { kind: 'aborted' } });
     const handle = await m.openSite();
     const r = await m.call(CHANNELS.siteModel, handle);
-    expect(r).toEqual({ ok: true, value: { floors: [{ name: 'F', building: 'B', floor: 0, top: 3 }] } });
+    expect(r).toEqual({ ok: true, value: { floors: [{ name: 'F', building: 'B', floor: 0, top: 3, id: 'f-1', region: { xMin: 0, yMin: 0, xMax: 4, yMax: 3 } }] } });
     const text = JSON.stringify(r);
-    for (const mark of ['MARK', 'https://', 'opaque', 'x.example']) expect(text).not.toContain(mark);
+    for (const mark of ['MARK', 'https://', 'opaque', 'x.example', '1234.5678', 'scs_polygon']) expect(text).not.toContain(mark);
   });
 });
 

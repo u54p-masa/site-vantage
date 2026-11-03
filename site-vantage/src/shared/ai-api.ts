@@ -1,5 +1,7 @@
 // AI のラベル付けの IPC の口(詳細設計 §15.9、機能設計 §14.4)。チャネル・値の形・理由のコード・引数の検証関数を持つ。
 // どの値にも鍵・ポート・pid・導入先のパス・token・パノラマの画像・署名付き URL を載せない(§15.9.1 の不変条件)。
+import type { AiMeshStatus } from './mesh-api.ts';
+import type { PlateAvailability } from './plate-api.ts';
 import type { Result } from './result.ts';
 
 export const AI_CHANNELS = {
@@ -31,6 +33,8 @@ export const AI_EVENTS = {
 
 export const AI_JUDGE_REASONS = [
   'notInstalled', 'noGpu', 'oldDriver', 'noSamWeights', 'lowMemory', 'recordBroken', 'apiMismatch', 'probeTimeout', 'probeFailed', 'noTier', 'providerLimits',
+  // CPU のみの形の推論の部品では AI のラベル付けを使えない(詳細設計 §17.7.12)。
+  'cpuOnly',
 ] as const;
 /** 段を自動へ戻した理由(hostMemory は PC のメモリ不足。タスク §4.2 の 6)。 */
 export const AI_FALLBACK_REASONS = ['modelMissing', 'gpuMemory', 'hostMemory'] as const;
@@ -69,8 +73,14 @@ export type TierSetting = 'auto' | number;
 
 export type AiJudgement = 'usable' | 'unusable' | 'probing' | 'notInstalled';
 export type AiProcessState = 'unavailable' | 'stopped' | 'preparing' | 'idle' | 'busy' | 'stopping' | 'failed';
-export type AiInstallOp = 'install' | 'update' | 'rollback' | 'remove' | 'continueWsl';
-export const AI_INSTALL_OPS: readonly AiInstallOp[] = ['install', 'update', 'rollback', 'remove', 'continueWsl'];
+/** continueCpu は CPU のみの形の申し出を受けて続ける(詳細設計 §17.7.12)。 */
+export type AiInstallOp = 'install' | 'update' | 'rollback' | 'remove' | 'continueWsl' | 'continueCpu';
+export const AI_INSTALL_OPS: readonly AiInstallOp[] = ['install', 'update', 'rollback', 'remove', 'continueWsl', 'continueCpu'];
+
+/** 実行の錠の持ち主(run-lock.ts。詳細設計 §16.1.4・§17.1.6)。AI のラベル付け・メッシュ化・タイル化メッシュ・プレートの読み取り・部材の当てはめ。 */
+export const RUN_OWNERS = ['label', 'mesh', 'meshTiled', 'plate', 'bim'] as const;
+export type RunOwner = (typeof RUN_OWNERS)[number];
+export const isRunOwner = (v: unknown): v is RunOwner => (RUN_OWNERS as readonly unknown[]).includes(v);
 
 /** 進行中の導入の操作と段。 */
 export interface AiJob {
@@ -79,7 +89,7 @@ export interface AiJob {
 }
 
 export type AiInstallStage =
-  | 'select' | 'extract' | 'hash' | 'check' | 'env' | 'verifyEnv' | 'askWsl' | 'wslImage' | 'wslImport' | 'wslSetup' | 'selectModels' | 'consent' | 'fetch' | 'verifySample' | 'record' | 'cleanup';
+  | 'select' | 'extract' | 'hash' | 'check' | 'env' | 'verifyEnv' | 'askWsl' | 'askCpu' | 'wslImage' | 'wslImport' | 'wslSetup' | 'selectModels' | 'consent' | 'fetch' | 'verifySample' | 'record' | 'cleanup';
 
 export interface AiStatus {
   readonly provider: string;
@@ -101,6 +111,12 @@ export interface AiStatus {
   readonly job: AiJob | null;
   /** 知らせ(今は samSlow だけ)。 */
   readonly notices: readonly AiNoticeReason[];
+  /** 実行の錠の持ち主(実行が無ければ null。AI のラベル付け・プレートの読み取り・メッシュ化などは 1 つずつ。詳細設計 §16.9.1・§17.1.6)。 */
+  readonly running: RunOwner | null;
+  /** プレートの読み取りを使えるかと理由・OCR の部品(詳細設計 §16.9.1)。 */
+  readonly plates: PlateAvailability;
+  /** メッシュ化の判定(詳細設計 §17.3.2)。 */
+  readonly mesh: AiMeshStatus;
 }
 
 /** 点検の 1 行(機能設計 §14.2.2)。ok が偽なら reason。 */

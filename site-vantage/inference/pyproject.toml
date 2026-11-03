@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sv-inference"
 version = "0.1.0"
-description = "SiteVantage の推論の部品(SAM 3.1 と Qwen3-VL によるパノラマの面の切り出し)"
+description = "SiteVantage の推論の部品(SAM 3.1 と Qwen3-VL によるパノラマの面の切り出し、Open3D による箱の中の点群のメッシュ化)"
 requires-python = ">=3.12,<3.13"
 # torch と GPU に依らない依存だけを置く(試験はこれと extra の test で動く。タスクの決定 §4.2 の 12)。
 dependencies = [
@@ -15,6 +15,9 @@ dependencies = [
   "pillow>=11.0",
   "psutil>=6.0",
   "huggingface_hub>=0.34",
+  # メッシュ化(詳細設計 §17.7.1)。CPU のみの形にも入る。版は互換の表(機能設計 §16.2.2)の固定した版
+  "open3d==0.19.0",
+  "scipy>=1.14",
 ]
 
 [project.optional-dependencies]
@@ -39,12 +42,13 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
-addopts = "-p no:cacheprovider"
+addopts = "-p no:cacheprovider -p no:dash"
 
 [tool.coverage.run]
 source = ["sv_inference"]
 branch = true
-# models/ と __main__.py は GPU の PC の確かめ(機能設計 §14.2.4)で見る(詳細設計 §15.14)。
+# models/(depth.py を含む)と __main__.py(mesh-child の振り分けを含む)は GPU の PC の確かめ(機能設計 §14.2.4)と
+# E2E で見る(詳細設計 §15.14・§17.11)。
 omit = ["*/sv_inference/models/*", "*/sv_inference/__main__.py"]
 
 [tool.coverage.report]

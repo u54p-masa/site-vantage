@@ -23,19 +23,26 @@ sequenceDiagram
         B->>W: node
         W-->>B: chunk(200 万点ごと)
         B->>M: bim:points
-        M->>P: sendBimPoints → POST /v1/bim-points
+        M->>M: 作業の置き場の points.f32・kinds.u8 へ足す
     end
     B->>W: finish
     W-->>B: chunk(残り)・done
     B->>M: bim:fit
-    M->>P: submit(bimFit)
+    M->>P: openInput(bimFit) → POST /v1/bim-open
+    loop 32 MiB ごと
+        M->>P: sendInputPart → POST /v1/bim-part
+    end
+    M->>P: closeInput → POST /v1/bim-close(子が動く)
     loop 1 秒ごと
         P->>P: POST /v1/job-progress
         P-->>M: JobEvent(stage、ratio)
         M-->>B: bim:progress
     end
-    P-->>M: result(部材の列)
-    M->>M: 形の確かめ、原点を足し戻す
+    P-->>M: result({parts, totalBytes, sha256})
+    loop 塊ごと
+        M->>P: resultPart → GET /v1/bim-result
+    end
+    M->>M: 枠の見出しの形の確かめ、原点を足し戻す
     M-->>B: stats
     B->>M: bim:commit
     M->>R: update(mergeRun)
@@ -99,9 +106,9 @@ sequenceDiagram
 
 | モジュール | 責務(持たないもの) |
 |---|---|
-| `bundle.py` | 点の束の受け取り・検証・読み・消去(§18.7.2)。作業の置き場の外へ書かない |
-| `fit.py` | `bimFit` の 1 要求の段取り(§18.7.3)。進みと取り消しの確かめを段の間に置く。幾何の判定を持たない |
-| `progress.py`(`sv_inference/` の直下) | 要求 ID ごとの段と進み具合、取り消しの印 `CancelToken`・`Cancelled`(切り出しの `segment.py` から移し、切り出しと共有する)。`/v1/job-progress` と `/v1/cancel` が読む |
+| `schema.py` | `bimFit` の見出しの検証 `parse_fit_header`(未知のキー・塊の表の隙間・長さの不一致・上限の超えは `SchemaError`)。`input_job.py` の `PARSERS` が呼ぶ(§18.7.2) |
+| `inputs.py` | ジョブの置き場の `input.bin` から塊の表で点と種類を読む(§18.7.2)。置き場の外へ書かない |
+| `fit.py` | `bimFit` の子の入口 `run_job` と 1 要求の段取り(§18.7.3)。進みの行と取り消しの確かめを段の間に置き、結果を `result.svf` に書く。幾何の判定を持たない |
 | `pre.py` | 間引き・外れ値・法線・占有の格子(§18.7.4) |
 | `occupancy.py` | 5 cm の占有の格子と、線分が遮られるかの判定 `blocked(p, q)` |
 | `planes.py` | 平面の RANSAC の繰り返し・領域成長・向きの分類(§18.7.5) |
@@ -115,16 +122,15 @@ sequenceDiagram
 | `glb.py` | GLB の組み立て(§18.7.10) |
 | `params.py` | 部材の型と受け付ける値の判定(`checkParams` の対)、要求と結果の JSON の検証。dataclass で持つ |
 
-- `server.py`(`App.dispatch` の道の表)・`protocol.py` に §18.3.4 の 6 つの口を足し、`lanes.py` の `cpu` を取る。`probe.py` は Open3D・IfcOpenShell・trimesh の版を返し、`verify.py` は下位のコマンド `verify bim`(§18.7.11)を足す。
+- 共通の部品はメッシュ化のものを使う: 入力のジョブと寿命は `input_job.py`、子の起動・取り消し・終わり方は `mesh/child.py`(§17.7.3)、要求 ID ごとの進みと取り消しの印 `CancelToken`・`Cancelled` は `progress.py`、通り道は `lanes.py`。`server.py`・`protocol.py` に §18.3.4 の口を足し、`probe.py` は IfcOpenShell・trimesh の版を返し、`verify.py` は下位のコマンド `verify bim`(§18.7.11)を足す。
 - 部材の型は `params.py` の dataclass(`Wall`・`Opening`・`Slab`・`Column`・`Pipe`・`Evidence`・`FittedMember`)とし、JSON との行き来は `params.py` の 1 か所に置く。pydantic は使わない(依存を増やさず、検証の規則を TS の `checkParams` と同じ形の手書きにして試験ベクトルで突き合わせるため)。
 
-#### 18.7.2. 点の束(`bundle.py`)
+#### 18.7.2. 入力のジョブと点の読み(`schema.py`・`inputs.py`)
 
-- 置き場: 作業の置き場の `bim/<bundleId>/<seq>.bin`。`bundleId` は UUID の形だけを受ける。
-- 受け取り: `seq` が今の最後の番号 + 1 なら書き、最後の番号と同じなら捨てて成功を返し(送り直し)、他は 400。長さが `count` × 13 でなければ 400。合計が 3,000 万点を超えたら 400。
-- 閉じる: `bim-fit` の受け取りで束を閉じ、以後の `bim-points` は 400。読みは塊ごとに `np.fromfile` で float32 の (n, 3) と uint8 の (n,) にし、連結する(点を float64 にしない)。
-- 消す: 要求の終わり・取り消し・失敗・`bim-drop` で `bim/<bundleId>/` を消す。起動のときに `bim/` の下を全部消す。最後の受け取りから 10 分たった開いたままの束も消す(main が落ちたときの残り)。
-- 空きが足りない書き込みは 503 `disk` を返し、書きかけの塊を消す。
+- 置き場・開く・塊・閉じる・寿命・消し方は `input_job.py` の規則(§17.7.2)のまま。種類 `bimFit` の見出しは `schema.py` が検証し、点の数が 3,000 万を超える・`points.format` が 1 でない・`panoramas` が 10,000 件を超えるものも 400 にする。
+- 閉じた後、`input_job.py` が `cpu` の席を取って子 `python -m sv_inference mesh-child --job <置き場> --threads <n> --mode bim-fit` を起動する(`--threads` は見出しの `threads`)。
+- 読み: `inputs.py` は `input.bin` を塊の表の `positions`・`kinds` の位置で `np.memmap` し、float32 の (n, 3) と uint8 の (n,) を返す(点を float64 にしない。写しを作らずに前処理へ渡す)。
+- 空きの不足の書き込みは `input_job.py` の 503 `disk`(開くときの「`totalBytes` + 2 GiB」の確かめを含む)。
 
 #### 18.7.3. 当てはめの段取りと取り消し・進み(`fit.py`)
 
@@ -135,10 +141,10 @@ sequenceDiagram
 | `evidence` | `evidence.measure` | 部材ごとの根拠と確度 |
 
 - 型の順は床と天井を先にし(壁と柱の高さのそろえに床と天井の高さを使うため)、柱を壁の前にする(角柱にならなかった面を壁へ戻すため)。
-- 取り消し: `CancelToken.check()` を、RANSAC の 100 反復ごと・塊ごと・部材ごと・前処理の 50 万点ごとに呼び、印があれば `Cancelled` を投げる。`fit.py` が受けて束を消し、503 `cancelled` を返す。
-- 進み: 段の中の進み具合は、`segment` は残りの点の割合と円柱の段の済んだ割合、`fit` と `evidence` は済んだ塊・部材の割合とする。
+- 取り消し: 子は標準入力の `cancel` の行で自分の `CancelToken` に印を付け(§17.7.3)、`CancelToken.check()` を、RANSAC の 100 反復ごと・塊ごと・部材ごと・前処理の 50 万点ごとに呼ぶ。印があれば `Cancelled` を投げて終わり方 12 で終わる。Open3D の 1 回の呼び出しの中では止まらないので、2 秒で終わらなければ親が子の木を終わらせる。
+- 進み: 子は段が変わるたびと段の中の区切りで標準出力に `{stage, ratio}` の行を書く(`detail` を使わない)。段の中の進み具合は、`segment` は残りの点の割合と円柱の段の済んだ割合、`fit` と `evidence` は済んだ塊・部材の割合とする。
 - 乱数: Open3D の乱数(`o3d.utility.random.seed`)と NumPy の `default_rng` に要求ごとに同じ種(条件の `seed`。§18.9)を与え、同じ入力と条件で同じ結果を返す。
-- 誤り: `MemoryError` は 503 `memory`、`OSError` の空きの不足は 503 `disk`、間引いた後に面も円柱も取れないときは 200 の `tooFewPoints`、部材が 0 は 200 の `ok` と空の列。他の例外は 503 `modelFailed`(本文に例外の文を載せない)。
+- 誤り: `MemoryError` は終わり方 10(`failure` の `resource`・`memory`)、`OSError` の空きの不足は 11(`resource`・`disk`)、他の例外は `modelFailed`(例外の文を親へ渡さない)。間引いた後に面も円柱も取れないときは結果の `status` を `tooFewPoints`、部材が 0 は `ok` と空の列にして、どちらも終わり方 0 で結果を書く。
 - 返す前に全部の部材を `params.py` の判定に通す。通らない部材(当てはめの誤りで寸法が範囲の外など)は捨てて統計の `dropped` に数える。
 
 #### 18.7.4. 前処理(`pre.py`・`occupancy.py`)
@@ -201,10 +207,10 @@ sequenceDiagram
 
 #### 18.7.11. 能力・確かめ・導入
 
-- 能力: `probe.py` が返す Open3D・IfcOpenShell・trimesh の版が互換の表(機能設計 §14.2.2・§16.2.2)の組にあれば、`LocalProvider` は `requestKinds` に 3 つを入れる。CPU のみの形でも GPU を使う形でも同じ判定とする。
-- `workFreeBytes`: `LocalProvider` が作業の置き場のボリュームの空きを `statfs` で求める。WSL2 の形では中の作業の置き場を `probe.py` が返す。
-- 確かめ(`verify bim`): 合成の部屋(§18.8)の小さい形(壁 2 枚の角と 1 本の配管、間隔 2 cm)を当てはめ、壁 2・配管 1 が組めることと、それを IFC に書き出して検証に通ることを見る。出力は `verify sample` と同じ結果の行。`install-job.ts` は `verifySample` の段の最後にこれを流し、通らなければ導入の確かめの失敗(`verifyFailed`)。
-- 配布物: `pyproject.toml` の `dependencies`(torch に依らない側)と `requirements-*.lock` に IfcOpenShell・trimesh を足す(Open3D・SciPy はメッシュ化が足す)。配布物と `manifest.json` の扱いは §15.5.2 のまま。
+- 能力: `probe.py` の出力の `open3d`(§17.7.12)と、足す `ifcopenshell`・`trimesh` の版が互換の表(機能設計 §14.2.2・§16.2.2)の組にあれば、`LocalProvider` は `requestKinds` に 3 つを入れる。CPU のみの形(`variant` が `cpu`)でも GPU を使う形でも同じ判定とする。
+- `workFreeBytes`・`ramMiB`: `probe.py` が返す作業の置き場(`work/`)の空きと PC のメモリの総量(§17.7.12)を使う。`workFreeBytes` はディスクの確かめ(§18.4.1)、`ramMiB` は可否の `cpuFormUnusable`(§18.3.2)に使う。
+- 確かめ(`verify bim`): 合成の部屋(§18.8)の小さい形(壁 2 枚の角と 1 本の配管、間隔 2 cm)を `bimFit` の子と同じ入口で当てはめ、壁 2・配管 1 が組めることと、それを IFC に書き出して検証に通ることを見る。段とモデルを使わない。出力は `verify sample` と同じ結果の行。`install-job.ts` は見本の確かめの最後(GPU を使う形は段ごとの `verify sample` の後、CPU のみの形は `verify mesh-sample` の後)にこれを 1 回流し、通らなければ導入の確かめの失敗(`verifyFailed`)。前の見本が失敗したときは流さない。
+- 配布物: `pyproject.toml` の `dependencies`(torch に依らない側)と、両方の形の `requirements-*.lock`(CPU のみの形の `requirements-cpu-*.lock` を含む)に IfcOpenShell・trimesh を足す。配布物と `manifest.json` の扱いは §15.5.2・§17.7.12 のまま。
 
 ### 18.8. 合成の部屋と数え方
 
@@ -213,7 +219,7 @@ sequenceDiagram
 | ファイル | 中身 |
 |---|---|
 | `inference/tests/fixtures/bim-room.json` | 機能設計 §17.14.1 の真の要素を §18.2.1 の `params` の形で、パノラマの位置、原点、点の間隔、雑音、誤ったラベルの割合、乱数の種 |
-| `inference/tests/bim_room.py` | 点とラベルを作る `generate_room`、点の束の塊にする `to_chunks`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力>`) |
+| `inference/tests/bim_room.py` | 点とラベルを作る `generate_room`、`bimFit` のジョブの置き場(`header.json`・`input.bin`)を書く `write_job`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力>`) |
 | `inference/tests/bim_score.py` | 数える `score_members` と、同じ部材の判定 `same_member`(`shared/bim-match.ts` の対) |
 | `inference/tests/vectors/bim-match.json` | 部材の対と `sameMember` の期待。vitest と pytest が両方読む |
 | `inference/tests/vectors/bim-params.json` | 部材の `params` と `checkParams` の可否の期待。vitest(`shared/bim-api.ts`)と pytest(`params.py`)が両方読む |
@@ -232,7 +238,7 @@ sequenceDiagram
 - 組: 種類ごとに、`same_member` が真の対の費用を誤差(壁は下の基準線の誤差、他は中心の距離)、偽の対を無限大とした表を SciPy の `linear_sum_assignment` で 1 対 1 に解く。費用が無限大の組は組まない。
 - 開口: 組んだ壁の中で、矩形の重なりの面積 ÷ 小さいほうの面積が 0.5 以上のものを同じく 1 対 1 で組む。
 - 壁の基準線の誤差: 真の基準線の両端から、当てはめた基準線を延ばした直線への距離の大きいほう。
-- H 形鋼の柱: 定義のファイルで数えの対象の外の印を持たせ、種類ごとの組には入れない。代わりに、点の出どころから H 形鋼の柱の点が使った点の過半を占める部材の列と、その中の角柱が外接の矩形と同じ部材にあたるか(残差に残ったかを含む)を返す。
+- H 形鋼の柱: 定義のファイルで数えの対象の外の印を持たせ、種類ごとの組には入れない。代わりに、点の出どころから H 形鋼の柱の点が使った点の過半を占める部材の列と、その中の角柱が外接の矩形と同じ部材にあたるか(残差に残ったかを含む)を返す。この判定は書き出しの試験が `tests/out/bim-room-expect.json` の `hBeamPrism` に書き、web-ifc の試験が読む(§18.11)。
 - 返す値: 種類ごとの組・見逃し・偽陽性、開口の組と種類の一致、壁の誤差の列、配管の区間ごとの外径の差の列、記録だけ取る値(機能設計 §17.14.2 の「記録だけ取るもの」)。合否の判定(目標の値)は試験の側に置き、この関数は持たない。
 
 E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `potree-encode.ts` で Potree 2 のノードに組んでサイトとして配り、数え方は E2E の終わりに書き出した記録を `bim_score.py` に渡して行う。
@@ -254,7 +260,7 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 | `opId` の覚え | 256 件 | `bim-service.ts` |
 | 円柱の分割 | 32 | `bim-shapes.ts`・`shapes.py` |
 | 重なりの面積の格子の一辺 | max(0.02 m, √(面積 ÷ 250,000)) | `shared/bim-match.ts` |
-| 開いたままの束の消去 | 10 分 | `bundle.py` |
+| 点の数の上限(入力のジョブ) | 3,000 万 | `bim/schema.py`・`inference-provider.ts` |
 | 円柱の RANSAC の反復 | 1 回の取り出しで 2,000 | `cylinders.py`(条件で受ける) |
 
 ### 18.10. なぜその構造か
@@ -275,6 +281,10 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 | 点の塊を x・y・z の列とラベルの列に分けて詰める | 1 点 13 バイトを交互に並べると float32 が 4 バイトの境にそろわず、NumPy で写しなしに読めない |
 | 進みを 1 秒ごとの照会で取る | 1 要求の HTTP の中で進みを流すと、応答の署名(本文全体の SHA-256。§15.2.3)を終わりまで出せない |
 | 選択をモデルと部材で 1 つにする | ギズモは 1 つで、2 つの選択があると数値の欄とギズモの対象がずれる |
+| 点をメッシュ化の入力のジョブ(開く・塊・閉じる)で送り、main の作業の置き場に一度ためる | 専用の点の束の口(束の ID で塊を送り、当てはめの投入で閉じる)は、受け取り・寿命・送り直し・ディスクの確かめ・結果の塊の受け渡しをもう 1 組持つことになる。入力のジョブは開くときに全体の大きさが要るので、読み取りの間は main がためる |
+| `bimFit` を要求ごとの子プロセスで当てはめる | 担い手の thread で当てはめると、Open3D の 1 回の呼び出しの中で取り消しが効かず、止めるには推論の部品ごと止めるしかない。子なら 2 秒で子の木だけを終わらせられ、メモリの不足も子の終わり方で分かる |
+| 書き出しは子にせず 1 回の投入の要求のまま | 入力は部材の列(数 MiB)で塊に分ける要が無く、時間も 5 分に収まる |
+| 部材の記録をサイトの文書(§18.2.3)に置き、メッシュ化の結果の置き場を使わない | 結果の置き場は記録を UUID で並べる一覧で、変更の知らせを出さない(監視の対象外)。部材の記録はサイトごとに 1 件で、別の窓の変更を `bim:changed` で知らせ、競合を当て直す |
 
 ### 18.11. 単体試験の分け方とカバレッジの除外
 
@@ -288,12 +298,12 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 | 段取り | `bim-run.ts` | 偽の読み取り・worker・bridge。取り消しと保存の失敗、進みの重み |
 | 節の状態 | `services/bim.service.ts` | 偽の bridge と偽の `BimRun`。`bim:changed`・自分の保存の戻り・サイトの世代の切り替え |
 | 形と拾う・残差・一覧・欄 | `bim-shapes.ts`・`bim-pick.ts`・`bim-residual.ts`・`bim-list.ts`・`bim-fields.ts` | 部材を直接渡す。`bim-shapes.json` を読む |
-| 推論の部品 | `bundle.py`・`fit.py`・`pre.py`・`occupancy.py`・`planes.py`・`cylinders.py`・`classify.py`・型ごとの当てはめ・`evidence.py`・`ifc.py`・`glb.py`・`shapes.py`・`params.py`・`server.py` の足した口 | pytest。合成の部屋(§18.8)と、型ごとの小さな形(壁 1 面、2 面の組、開口のある壁、角柱、配管の折れ線)。IFC は IfcOpenShell の検証と web-ifc(Node の試験から読む)の両方 |
+| 推論の部品 | `schema.py`・`inputs.py`・`fit.py`・`pre.py`・`occupancy.py`・`planes.py`・`cylinders.py`・`classify.py`・型ごとの当てはめ・`evidence.py`・`ifc.py`・`glb.py`・`shapes.py`・`params.py`・`server.py` の足した口 | pytest。合成の部屋(§18.8)と、型ごとの小さな形(壁 1 面、2 面の組、開口のある壁、角柱、配管の折れ線)。IFC は IfcOpenShell の検証と web-ifc(Node の試験から読む)の両方 |
 
 - カバレッジの目標(分岐): 純関数(`shared/bim-*.ts`・`bim-judge.ts`・`bim-range.ts`・`bim-merge.ts`・形・拾う・残差・一覧・欄・`bim-pack.ts`)は 100%、段取りと I/O を持つもの(`bim-service.ts`・`bim-repository.ts`・`bim-export.ts`・`bim-run.ts`・`bim-protocol.ts`・`services/bim.service.ts`)は 90% 以上。推論の部品は pytest-cov で 90% 以上(`classify.py`・`geom.py`・`params.py` は 100%)。値の正は単体試験仕様の `coverage_target`。
 - カバレッジの除外(vitest): `bim.worker.ts`(入口)・`bim-layer.ts`・`bim-controller.ts`・`app/bim/*.ts`。除外したものの振る舞いは E2E で見る。
-- pytest: Python 3.12 で、試験のファイルは `inference/tests/test_bim_<モジュール>.py`。試験用の依存は `pyproject.toml` の extra `test` に置き、torch と GPU に依らない。流し方は `npm run test:inference`(`inference/.venv`)。
-- web-ifc の試験: pytest(合成の部屋の書き出し)が `inference/tests/out/bim-room.ifc` に書き、vitest がそれを読む。ファイルが無ければ skip でなく失敗にする(skip だと pytest を流し忘れた回が緑になるため)。流す順(pytest の後に vitest)は単体試験仕様の `command` に書く。`tests/out/` はコミットしない。
+- pytest: Python 3.12 で、試験のファイルは `inference/tests/test_bim_<モジュール>.py`。試験用の依存は `pyproject.toml` の extra `test` に置き、torch と GPU に依らない。流し方はメッシュ化と同じく `inference/.venv` の pytest(`.venv` は `npm run test:inference` が作る。絞った実行とカバレッジは `.venv/bin/pytest` を直に呼ぶ)。子の入口(`fit.run_job`)は試験の中で直に呼び、子プロセスの起動と取り消しはメッシュ化の `childproc.py`・`mesh/child.py` の試験に任せる。
+- web-ifc の試験: pytest(合成の部屋の書き出し)が `inference/tests/out/bim-room.ifc` と、その回の期待の数 `inference/tests/out/bim-room-expect.json`(`{columns, pipeSegments, hBeamPrism}`。`hBeamPrism` は `score_members` が H 形鋼の柱を外接の矩形の角柱と見たか、`columns` はそれを含めた `IfcColumn` の数)を書き、vitest が両方を読む。H 形鋼の柱が角柱になるかは当てはめの結果で決まるので、vitest は期待の数を自分で決めず pytest の書いた値と比べる。どちらかが無ければ skip でなく失敗にする(skip だと pytest を流し忘れた回が緑になるため)。流す順(pytest の後に vitest)は単体試験仕様の `command` に書く。`tests/out/` はコミットしない。
 - 精度の試験(機能設計 §17.14.2 の見つけと誤差)は pytest で、間隔 5 mm の合成の部屋をラベルありとなしの 2 回当てはめて `score_members` で数える。
 
 ### 18.12. 対応関係
@@ -302,7 +312,7 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 |---|---|---|
 | §17.1 | 全体の構成 | §18.1・§18.10 |
 | §17.2 | `bim-run.ts`・`bim-service.ts`・`fit.py` | §18.4.1・§18.5.2・§18.6・§18.7.3 |
-| §17.3 | `inference-provider.ts`・`local-provider.ts`・`server.py`・`protocol.py`・`bundle.py`・`progress.py` | §18.3.3・§18.3.4・§18.7.2・§18.7.3 |
+| §17.3 | `inference-provider.ts`・`local-provider.ts`・`inference-client.ts`・`bim-input.ts`・`server.py`・`protocol.py`・`input_job.py`・`schema.py`・`inputs.py` | §18.3.3・§18.3.4・§18.4.1・§18.7.2・§18.7.3 |
 | §17.4.1 | `bim-range.ts`・`shared/bim-geometry.ts` | §18.4.1 |
 | §17.4.2 | `bim-run.ts`・`full-res-reader.ts`・`bim-service.ts` | §18.4.1・§18.5.2 |
 | §17.4.3 | `bim-pack.ts`・`bim-protocol.ts` | §18.5.3 |
@@ -336,7 +346,7 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 
 ### 18.13. 既知の制約
 
-- 点の送り方(`/v1/bim-points` と `sendBimPoints`、`bim-fit` の投入で束を閉じる形)は、取り込みのときにメッシュ化の「入力を分けて送るジョブ」(機能設計 §16.3.2 の開く・塊を送る・閉じる。site-vantage-mesh ブランチで設計中)へそろえる。そろえると `sendBimPoints`・`dropBimPoints`・`/v1/bim-points`・`/v1/bim-drop` と `bundle.py` の受け取りは共通の入力の操作に置き換わり、塊の形(§18.3.4)と束の消し方は残る。
+- 点は main の作業の置き場と推論の部品のジョブの置き場の両方に一度ずつ置かれるので、同じ PC ではディスクを点の大きさの 2 倍使う(ディスクの見積もりの 3 倍に含める)。
 - 階と建物の GlobalId は名前と床の高さで決まるので、IVION で階の名前・建物の名前・床の高さを変えると、次の書き出しから GlobalId が変わる。
 - 輪郭の重なりの面積は格子で求めるので、輪郭の周の近くで格子の一辺ほどの誤差がある。同じ部材の判定の 50% の境にちょうど載る対は、判定が揺れうる。
 - 部材の形・同じ部材の判定・`params` の判定は TS と Python に 2 つあり、試験ベクトルに無い形のずれは見つからない。
