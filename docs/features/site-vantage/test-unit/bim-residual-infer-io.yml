@@ -1,0 +1,355 @@
+# test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — 推論の部品の Python: GLB と印のファイル・1 要求の段取りと取り消し・形 2 の点の束・型と検証・足した口・IFC と GLB の書き出し・確かめ、箱を足した合成の部屋と数え方・精度)。帯は UT-2760〜UT-2799 / UT-W1460〜UT-W1499。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: pytest(cwd は site-vantage/inference/)。作業の置き場は tmp_path。HTTP の口は server.py を 127.0.0.1:0 で起こし、枠の形と HMAC は既存の試験の道具で付ける。試験ベクトルは tests/vectors/bim-object-files.json(vitest の側は UT-2614・UT-2667)。
+# 共通: 合成の部屋は tests/fixtures/bim-room.json と bim-room-objects.json を tests/bim_room.py の generate_room で作り、数えるのは tests/bim_object_score.py の score_objects。精度の試験は間隔 5 mm、他は spacing=0.02。真の要素をそのまま固めた部材として渡す(§20.8)。
+cases:
+  - id: UT-2760
+    type: blackbox
+    title: "write_glb と read_glb はサイトの (x, y, z) と glTF の (x, z, −y) を行き来し、面の順を保って頂点を併合しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/objfiles.py の write_glb・read_glb"
+    design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.2.3"
+    spec_file: site-vantage/inference/tests/test_bim_objfiles.py
+    implemented: false
+    input: "同じ位置の頂点を 2 つ含む頂点 6・面 2 と、頂点の色(uint8)を write_glb し、GLB の JSON の塊と BIN の塊を struct で直接読む。続けて read_glb で戻す"
+    expected: "シーン 1・ノード 1・メッシュ 1・プリミティブ 1(三角形)、テクスチャなし、POSITION が float32 の 3 成分で頂点 (1,2,3) が (1,3,−2)、COLOR_0 が正規化の uint8。read_glb の頂点・色・面が元と等しく、頂点が 6 のまま、面の順が同じ"
+
+  - id: UT-2761
+    type: blackbox
+    title: "write_marks は SVMK・版 1・面の数・印・4 バイトの詰め・float32 の距離の並び"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/objfiles.py の write_marks"
+    design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.2.3"
+    spec_file: site-vantage/inference/tests/test_bim_objfiles.py
+    implemented: false
+    input: "面の数 1・4・5 の印(ビット 0・1・2 を混ぜる)と距離を書き、struct で読む"
+    expected: "長さが 12 + n + 詰め + 4n(n 1 は 12 + 1 + 3 + 4)。先頭 SVMK、版 1、面の数、印のバイト、詰めが 0、距離が little-endian の float32 で渡した値"
+
+  - id: UT-2762
+    type: blackbox
+    title: "bim-object-files.json の全部の GLB と印のファイルで、Python の読みの読めるかと面の数が期待と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/objfiles.py の read_glb と印の読み"
+    design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.11"
+    spec_file: site-vantage/inference/tests/test_bim_objfiles.py
+    implemented: false
+    input: "ベクトルの GLB と印の Base64 を全件読む"
+    expected: "全件で読めるかと面の数がベクトルの期待と一致する(UT-2614・UT-2667 と同じファイル)。読めるものの中に write_glb・write_marks の出力が少なくとも 1 つずつある"
+
+  - id: UT-2763
+    type: blackbox
+    title: "run の 1 要求は remove → cluster → mesh の順で、進みの mesh に done と total を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/objects.py、progress.py"
+    design_ref: "detailed-design.md §20.7.2"
+    spec_file: site-vantage/inference/tests/test_bim_objects.py
+    implemented: false
+    input: "壁 1 面と床の上の箱 2 つ(離して置く)の小さな形で run を流し、各段の関数をスパイで包み、/v1/job-progress を 1 秒ごとに読む"
+    expected: "呼びの順が explain.remove・clusters.split、塊ごとに contact.supplement・objview.select・objmesh.build・naming.describe。stage が remove・cluster・mesh の順で、mesh の done が 0〜2 で減らず total 2。結果のオブジェクトが 2"
+
+  - id: UT-2764
+    type: blackbox
+    title: "join は対象の点の和集合を 1 塊にし、split は平面の表と裏に分けて点の多いほうを keep にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/objects.py の join・split の点の選び"
+    design_ref: "detailed-design.md §20.7.2、functional-design.md §19.6.1"
+    spec_file: site-vantage/inference/tests/test_bim_objects.py
+    implemented: false
+    input: "床の上の 2 つの近い箱 P・Q の run の結果を対象にして a. P・Q の join(外接箱の広げた箱が重なり、同じ点が両方に入る) b. P を x = 中心 + 0.1 の平面で split c. 面からの距離がボクセル + 0.001 の点を混ぜる"
+    expected: "a はオブジェクト 1 で points が和集合の数(同じ点は 1 回)。b は 2 つで、点の多い側が role keep、他が new。c の点はどちらにも入らない"
+
+  - id: UT-2765
+    type: blackbox
+    title: "split の片側が捨てる塊の点の数に満たなければ splitTooSmall、同じ数なら表を keep"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/objects.py"
+    design_ref: "detailed-design.md §20.7.2、functional-design.md §19.6.3"
+    spec_file: site-vantage/inference/tests/test_bim_objects.py
+    implemented: false
+    input: "捨てる点の数 500 で、平面の a. 裏が 499 点 b. 表と裏が 600 点ずつ c. 平面の上(符号付きの距離 0)の点を含む分け方"
+    expected: "a は status splitTooSmall で objects 空。b は表が keep。c の距離 0 の点は表に数える"
+
+  - id: UT-2766
+    type: blackbox
+    title: "取り消しは段の確かめで止め、孫が止まらなければ 2 秒で子と孫を終わらせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/objects.py、objworker.py の取り消し"
+    design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.9"
+    spec_file: site-vantage/inference/tests/test_bim_objects.py
+    implemented: false
+    input: "a. remove の 2 つ目の部材の前 b. 連結の途中 c. 孫が 10 秒眠る build の最中、のそれぞれで /v1/cancel を当てる"
+    expected: "3 つとも 503 で理由 cancelled、束が消える。a・b は次の段の関数を呼ばない。c は取り消しから 2 秒 + 余裕の内に子と孫のプロセスが無い"
+
+  - id: UT-2767
+    type: blackbox
+    title: "同じ要求を 2 回流すと GLB と印のバイト列が同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/objects.py、objmesh.py の決まった結果"
+    design_ref: "detailed-design.md §20.7.2"
+    spec_file: site-vantage/inference/tests/test_bim_objects.py
+    implemented: false
+    input: "床の上の箱 2 つの run を、条件の seed を同じにして 2 回、変えて 1 回流す"
+    expected: "同じ seed の 2 回でオブジェクトの順・GLB・印・box が全部同じ。Open3D のスレッドの数が 1 に固定されている"
+
+  - id: UT-2768
+    type: blackbox
+    title: "誤りは §18.7.3 の写しに従い、塊が 0 でも全部を飛ばしても ok で空の列と統計を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/objects.py"
+    design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.3.3"
+    spec_file: site-vantage/inference/tests/test_bim_objects.py
+    implemented: false
+    input: "a. 全部の点が説明済みになる形 b. clusters.split を MemoryError に替える c. 目印の文を持つ ValueError に替える d. conditions のキーを 1 つ欠かした要求"
+    expected: "a は 200 の ok・objects 空・統計の残りの点 0。b は 503 memory。c は 503 modelFailed で本文と caplog に目印が無い。d は 400"
+
+  - id: UT-2769
+    type: blackbox
+    title: "形 2 の点の束は × 16 の塊を受け、読みが位置・色・ラベルの番号の 3 つの配列を返し、形の混ざりは 400"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/bundle.py の形 2"
+    design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.7.1"
+    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    implemented: false
+    input: "a. 見出し format 2 で塊 2 つ(3 点と 2 点)を送って閉じて読む b. format 2 の束に count × 13 の塊 c. 最初の塊が format 1 の束に format 2 の塊"
+    expected: "a は float32 の (5, 3)・uint8 の (5, 3)・uint8 の (5,) で送った順の値。b・c は 400 で書かない"
+
+  - id: UT-2770
+    type: blackbox
+    title: "params.py は bimObjects の要求と結果の形を確かめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/params.py の bimObjects"
+    design_ref: "detailed-design.md §20.7.1、detailed-design.md §20.3.3"
+    spec_file: site-vantage/inference/tests/test_bim_params.py
+    implemented: false
+    input: "a. run・join・split の正しい要求 b. mode が merge c. run に range なし d. join の targets 1 件・21 件 e. split に plane なし f. labels 256 件 g. targets の glb が Base64 でない"
+    expected: "a は通る。b〜g は検証で拒み、口は 400"
+
+  - id: UT-2771
+    type: blackbox
+    title: "/v1/bim-objects は枠の形で返し、見出しにオブジェクトごとの GLB と印の塊の番号を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/server.py・protocol.py の bim-objects の口"
+    design_ref: "detailed-design.md §20.3.4"
+    spec_file: site-vantage/inference/tests/test_bim_server.py
+    implemented: false
+    input: "a. 床の上の箱 2 つの run b. 本文 64 MiB + 1 の要求 c. 実行中に別の bim-objects と bim-fit d. 実行中の job-progress"
+    expected: "a の見出しにバイト列が無く、オブジェクトごとの番号の塊が GLB と印のバイト列。b は拒む。c は cpu の通り道で 409 busy。d は {stage, ratio} に mesh では done・total を足して返る"
+
+  - id: UT-2772
+    type: blackbox
+    title: "IFC のオブジェクトは IfcBuildingElementProxy に IfcTriangulatedFaceSet の Body を付け、外接箱の中心に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/ifc.py のオブジェクト"
+    design_ref: "detailed-design.md §20.7.10、functional-design.md §19.10.1"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "壁 1 とオブジェクト 2(write_glb の GLB、中心のサイト座標 x 1000 付近)を階 1 つで書き出し、ifcopenshell.file.from_string で読み直す"
+    expected: "IfcBuildingElementProxy 2 で PredefinedType NOTDEFINED。IfcLocalPlacement が階の配置からの相対で中心に置き、回しが無い。Body の表現が Tessellation の IfcTriangulatedFaceSet 1 つで、点が置き場所からの相対、添字が 1 から。ifcopenshell.validate が誤り 0"
+
+  - id: UT-2773
+    type: blackbox
+    title: "Closed はどの辺もちょうど 2 つの面に属するときだけ真"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py の Closed"
+    design_ref: "detailed-design.md §20.7.10"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "a. 閉じた立方体(面 12) b. a から面を 1 つ除く c. 1 辺を 3 つの面が共有する形 d. a の 1 面の頂点の順を逆にする"
+    expected: "a・d は真(向きを問わない)。b・c は偽"
+
+  - id: UT-2774
+    type: blackbox
+    title: "面の色は 3 頂点の色の平均を各色 16 段に丸め、IfcColourRgbList と 1 からの ColourIndex で付ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py の色"
+    design_ref: "detailed-design.md §20.7.10、functional-design.md §19.10.1"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "面 3 つで、頂点の色が a. 全部 (255, 0, 0) b. (0,0,0)・(0,0,0)・(48,48,48)(平均 16) c. a と同じ赤"
+    expected: "IfcColourRgbList の色が 2 つ(赤と b の丸めた色)で、値が 0〜1。IfcIndexedColourMap の ColourIndex が [1, 2, 1]。b の丸めの期待値は試験の中で 16 段の式から作る"
+
+  - id: UT-2775
+    type: blackbox
+    title: "オブジェクトの名前・SiteVantage_Member の値・GlobalId、関係とプロパティセットの GlobalId が 2 回で同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/ifc.py の名前と属性と GlobalId"
+    design_ref: "detailed-design.md §20.7.10、detailed-design.md §18.2.5、functional-design.md §19.10.1"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "接している部材 2 つ・名前の候補 cabinet の approved のオブジェクトと、接している部材なし・候補なしの edited のオブジェクトを 2 回書き出す"
+    expected: "Name が要求の name。SiteVantage_Member が ID・状態・確度・点の数・接している部材の ID をカンマでつないだもの・cabinet・外部のキー。2 つ目は接している部材と名前の候補が空の文字列。GlobalId がオブジェクトの ID の compress で、関係とプロパティセットも含めて 2 回で同じ"
+
+  - id: UT-2776
+    type: blackbox
+    title: "検証で誤りの出たオブジェクトの実体をその ID へ引き当て、schemaInvalid でバイト列を返さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py の検証"
+    design_ref: "detailed-design.md §20.7.10、detailed-design.md §18.7.9"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "ifcopenshell.validate を、オブジェクト 1 つの IfcTriangulatedFaceSet と壁の実体に誤りを報告するよう差し替えて書き出す"
+    expected: "status schemaInvalid、bytes が無く、invalid がそのオブジェクトの ID と壁の ID の 2 件"
+
+  - id: UT-2777
+    type: blackbox
+    title: "GLB の書き出しはオブジェクトを 1 ノードで加え、extras が {memberId, kind: 'object'}、頂点を出す箱の中心からの相対へ移す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/glb.py のオブジェクト"
+    design_ref: "detailed-design.md §20.7.10、functional-design.md §19.10.2"
+    spec_file: site-vantage/inference/tests/test_bim_glb.py
+    implemented: false
+    input: "壁 1 とオブジェクト 1(中心 (1001, 2002, 50.4))を書き出し、trimesh.load で読み直す"
+    expected: "ノードが 2 つで、オブジェクトのノードの名前が name、extras が {memberId, kind: 'object'}、COLOR_0 を持つ。オブジェクトの頂点のサイト座標(根の回しを戻した値)が元の GLB の頂点 + 中心と 1e-4 以内。印を出さない"
+
+  - id: UT-2778
+    type: blackbox
+    title: "verify.py は見本に床の上の 0.3 m の立方体を足してオブジェクト化し、底に補完で足した面が無ければ verifyFailed"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/verify.py のオブジェクト化の見本"
+    design_ref: "detailed-design.md §20.7.11"
+    spec_file: site-vantage/inference/tests/test_bim_verify.py
+    implemented: false
+    input: "a. そのまま流す b. contact.supplement を補う点 0 を返す偽物に替える c. objmesh.build を面 0 を返す偽物に替える"
+    expected: "a は通り、オブジェクト 1 つで底に印のビット 1 の面がある。b・c は verifyFailed"
+
+  - id: UT-2779
+    type: blackbox
+    title: "generate_room の箱の足し分は接する面と隠れた床・壁に点を作らず、ラベルを別の列で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/tests/bim_room.py の generate_room(箱の足し分)"
+    design_ref: "detailed-design.md §20.8、functional-design.md §19.13.1"
+    spec_file: site-vantage/inference/tests/test_bim_room_objects.py
+    implemented: false
+    input: "spacing=0.02 で a. 箱 A・B・C を足し object_labels 真 b. 足し分を渡さない(§18.8 の呼び)"
+    expected: "a は箱 A・B の底と C の西の面に点が無く、A・B の下の床と C の裏の壁(x 0、y 3.6〜4.4、z 0.8〜1.3)にも無い。箱の面の点が面ごとの色。ラベルの列が A の点だけ 1。b は箱の位置に点が無く、返す値の形が §18.8 のまま(オブジェクトのラベルの列を持たない)"
+
+  - id: UT-2780
+    type: blackbox
+    title: "score_objects は中心が真の箱の中のものを組み、見逃し・余り・寸法・接触面の距離・体積の割合を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/tests/bim_object_score.py の score_objects"
+    design_ref: "detailed-design.md §20.8"
+    spec_file: site-vantage/inference/tests/test_bim_room_objects.py
+    implemented: false
+    input: "真の箱 A・B・C と手で作ったオブジェクト a. A に 2 つ、C に 0 b. 箱の外に 1 つ c. A と同じ形の閉じた直方体のメッシュで、size の水平の辺を入れ替えたもの"
+    expected: "a は A の重複 1・C の見逃し 1。b は余り 1。c は寸法の差が 0(長い辺どうし・短い辺どうしで比べる)、体積の割合 0、補完で足した面の頂点の距離が手計算の値"
+
+  - id: UT-2781
+    type: blackbox
+    title: "ラベルなしの合成の部屋で、箱 3 つに 1 つずつ組め、外接箱 ±2 cm・接触面 5 mm・体積 ±5% に収まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/ の全体(合成の部屋の精度)"
+    design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
+    spec_file: site-vantage/inference/tests/test_bim_room_objects.py
+    implemented: false
+    input: "間隔 5 mm・雑音 2 mm・ラベルなしの部屋(箱 A・B・C を足す)を、真の要素を固めた部材として run で流し、score_objects で数える"
+    expected: "組が 3 で見逃し 0・余り 0。各箱の 3 辺の差が ±0.02 m 以内。補完で足した面の頂点から接する面までの最大が 0.005 m 以内。体積の差の割合が ±5% 以内。接している部材・深さ・面の数・時間を記録に出す"
+
+  - id: UT-2782
+    type: blackbox
+    title: "ラベルありの合成の部屋で、箱 A の名前の候補が cabinet になり、精度はラベルなしと同じ合格線"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/ の全体(合成の部屋の精度)"
+    design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
+    spec_file: site-vantage/inference/tests/test_bim_room_objects.py
+    implemented: false
+    input: "UT-2781 の部屋に object_labels 真で箱 A にラベル 1(cabinet)を付け、labels [{no: 1, name: cabinet}] で流す"
+    expected: "箱 A と組んだオブジェクトの名前の候補が no 1 で ratio 0.5 以上、B・C は null。組・寸法・接触面・体積が UT-2781 と同じ合格線に収まる"
+
+  - id: UT-2783
+    type: blackbox
+    title: "合成の部屋の 3 つのオブジェクトを承認して書き出すと IFC の検証に通り、Proxy が 3 つ同じ階に入る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py(合成の部屋)"
+    design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
+    spec_file: site-vantage/inference/tests/test_bim_room_objects.py
+    implemented: false
+    input: "UT-2782 のオブジェクト 3 つと部材を全部 approved にし、階 1 つで ifcExport を 2 回行う"
+    expected: "ifcopenshell.validate の誤り 0。IfcBuildingElementProxy が 3 つで 1 つの IfcBuildingStorey に入り、箱 A の Name が cabinet。2 回で全部の GlobalId が同じ"
+
+  - id: UT-W1460
+    type: whitebox
+    title: "objfiles の読みの分岐(4 成分の色・添字の幅)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/objfiles.py"
+    design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.2.3"
+    spec_file: site-vantage/inference/tests/test_bim_objfiles.py
+    implemented: false
+    input: "a. COLOR_0 が 4 成分の GLB の read_glb b. 添字が 32 ビットの GLB の read_glb c. 添字が 16 ビットの GLB の read_glb"
+    expected: "a は色の 3 成分を返す。b と c が同じ形(頂点・色・面の配列)で返す"
+
+  - id: UT-W1461
+    type: whitebox
+    title: "objects の mode ごとの分岐と、統計の理由ごとの数"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/objects.py"
+    design_ref: "detailed-design.md §20.7.2"
+    spec_file: site-vantage/inference/tests/test_bim_objects.py
+    implemented: false
+    input: "a. join の対象の点が全部説明済みになる b. split の表と裏がどちらも 0 点 c. run で timeout・failed・empty・tooLarge を 1 つずつ起こす"
+    expected: "a は ok で objects 空。b は splitTooSmall。c の統計の飛ばした塊が理由ごとに 1"
+
+  - id: UT-W1462
+    type: whitebox
+    title: "ifc.py のオブジェクトの分岐(部材なし・オブジェクトだけ・階 2 つへの振り分け)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py"
+    design_ref: "detailed-design.md §20.7.10"
+    spec_file: site-vantage/inference/tests/test_bim_ifc.py
+    implemented: false
+    input: "a. オブジェクトだけで部材 0 b. objects のキーが無い要求(部材だけ) c. storeyKey の違うオブジェクト 2 つ"
+    expected: "a は Proxy だけの IFC で検証の誤り 0。b は今の部材の IFC と同じ。c はそれぞれの階に入る"

@@ -1,0 +1,329 @@
+# test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — shared の型と検証・確認の状態・名前・条件・印のファイル・記録が参照するファイル・外接箱の幾何)。帯は UT-2600〜UT-2629 / UT-W1400〜UT-W1409。bim-residual*.yml 全体で UT-2600〜UT-2799 / UT-W1400〜UT-W1499。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: オブジェクトは §20.2.1 の形を試験の中で直接組む。長さは m・角はラジアン。ファイルの参照の sha256 は node:crypto で求め、本体を通さない。「遠い座標」は x・y に (1e6, −1e6) を足したもの。
+# 共通: 試験ベクトルは join(process.cwd(), 'inference/tests/vectors/bim-object-files.json')(cwd は site-vantage/)。pytest の側(UT-2762)と同じファイルを読む。
+cases:
+  - id: UT-2600
+    type: blackbox
+    title: "parseBimRecord は members を kind で部材とオブジェクトに分けて読み、オブジェクトに params を求めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bim-api.ts の parseBimRecord、src/shared/bim-object-api.ts のオブジェクトの検証"
+    design_ref: "detailed-design.md §20.2.1、detailed-design.md §20.1.5"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. 壁 1・オブジェクト 2(params・fitted・defaultThickness なし)の正しい記録 b. a のオブジェクトの 1 つから box を除く c. a のオブジェクトの kind を objekt にする d. a の壁の kind を object にする(params を持つまま box が無い)"
+    expected: "a は読め、オブジェクトの name・nameCandidate・box・mesh・marks・touching・points・meshing・evidence が渡した値のまま。b・c・d は corrupt"
+
+  - id: UT-2601
+    type: blackbox
+    title: "オブジェクトの項目の範囲(名前の候補・外接箱・接している部材・面張りの条件・根拠)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts のオブジェクトの検証"
+    design_ref: "detailed-design.md §20.2.1"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "正しいオブジェクトの 1 項目ずつを替える。a. box.size の 1 辺 0 と 1e-9 b. yaw 0・π/2 − 1e-9・π/2・−1e-9 c. touching 100 件・101 件・同じ ID 2 つ d. meshing.depth 8 と 8.5 e. evidence.confidence 1.01、labelRatio null、filledRatio −0.01 f. evidence.membrane null g. nameCandidate.ratio 1.01 と nameCandidate null"
+    expected: "読めるのは 1e-9、yaw 0 と π/2 − 1e-9、100 件、depth 8、labelRatio null、membrane null、nameCandidate null。他は corrupt"
+
+  - id: UT-2602
+    type: blackbox
+    title: "mesh・marks のファイルの参照は <ID>-<16 桁>.glb / .svm の名前と大きさ・SHA-256 を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts のファイル名の規則とオブジェクトの検証"
+    design_ref: "detailed-design.md §20.2.3"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "オブジェクトの mesh.file を a. <ID>-<16 桁の 16 進>.glb b. 15 桁 c. 拡張子 .png d. ../<ID>-<16 桁>.glb e. marks.file を .svm と .glb にする f. sha256 を 63 桁にする"
+    expected: "a と e の .svm は読める。b・c・d・e の marks が .glb・f は corrupt"
+
+  - id: UT-2603
+    type: blackbox
+    title: "件数の 10,000 は部材とオブジェクトを合わせて数え、ID は種類をまたいで重ならない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-api.ts の parseBimRecord"
+    design_ref: "detailed-design.md §20.2.1"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. 部材 9,999・オブジェクト 1 b. 部材 9,999・オブジェクト 2 c. 壁とオブジェクトが同じ ID d. nextSeq に object を持つ記録と持たない記録 e. changedBy が objectify・rename・join・split・copy のオブジェクト"
+    expected: "a・d の両方・e の 4 つは読める。b・c・e の copy は corrupt"
+
+  - id: UT-2604
+    type: blackbox
+    title: "実行の記録の kind ごとに objects・join・split の項目を読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-api.ts の parseBimRecord(実行の記録)"
+    design_ref: "detailed-design.md §20.2.4、detailed-design.md §18.2.3"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. kind objects の実行の記録(labels {id, name}、members 12、conditions、counts) b. kind join(対象の ID 2 つと統計) c. kind split(対象の ID と平面と統計) d. a の labels の要素に kind を足さない形 e. kind が merge"
+    expected: "a〜d は読め、各項目が渡した値のまま。e は corrupt"
+
+  - id: UT-2605
+    type: blackbox
+    title: "applyObjectChange の approve・reject・revert は表の状態だけを受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bim-object-api.ts の applyObjectChange"
+    design_ref: "detailed-design.md §20.2.2、functional-design.md §19.5.3"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "candidate・approved・edited・rejected の 4 状態のオブジェクトに approve・reject・revert を当てる(12 通り)。now は固定の ISO 8601"
+    expected: "受けるのは candidate の approve、candidate・edited の reject、approved・rejected・edited の revert の 6 通りで、changedAt が now・changedBy が操作の名前。残り 6 通りは拒否"
+
+  - id: UT-2606
+    type: blackbox
+    title: "edited の revert は name を null に戻し、形とファイルを変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の applyObjectChange"
+    design_ref: "detailed-design.md §20.2.2、functional-design.md §19.5.3"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "name が 棚 の a. edited b. approved のオブジェクトに revert を当てる。入力を Object.freeze で凍らせる"
+    expected: "a は name が null で candidate。b は name が 棚 のまま。どちらも id・seq・box・mesh・marks・touching・evidence・nameCandidate が元のまま。凍らせた入力で例外が出ない"
+
+  - id: UT-2607
+    type: blackbox
+    title: "rename はどの状態からも edited にし、名前は前後の空白を除いたコードポイントで 1〜100 字、空白だけは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bim-object-api.ts の applyObjectChange・名前の受け付け"
+    design_ref: "detailed-design.md §20.2.2、detailed-design.md §20.2.1"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "4 状態のオブジェクトに rename で a. ' 棚 '(前後に空白) b. 100 字 c. 101 字 d. 絵文字(サロゲートペア)100 個 e. 前後に空白を付けた 100 字 f. '   ' g. null h. 数値 3"
+    expected: "a は name 棚。b・d・e は受ける(e は空白を除いた 100 字)。f・g は name null で受ける。c・h は拒否。受けたものは 4 状態とも edited・changedBy rename"
+
+  - id: UT-2608
+    type: blackbox
+    title: "オブジェクトの edit・move は拒み、applyChange は kind object を applyObjectChange へ回す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-api.ts の applyChange、src/shared/bim-object-api.ts の applyObjectChange"
+    design_ref: "detailed-design.md §20.2.2、detailed-design.md §20.1.5"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. candidate のオブジェクトに edit(壁の params)と move b. 同じオブジェクトに applyChange と applyObjectChange でそれぞれ approve・rename を当てる c. 壁に rename を当てる"
+    expected: "a はどちらも拒否。b は 2 つの関数の結果が等しい。c は拒否(部材は名前を持たない)"
+
+  - id: UT-2609
+    type: blackbox
+    title: "objectDisplayName は name → nameCandidate.name → objectWord + 空白 + seq の順"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の objectDisplayName"
+    design_ref: "detailed-design.md §20.2.1、functional-design.md §19.5.1"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "seq 7 のオブジェクトで a. name 棚・nameCandidate cabinet b. name null・nameCandidate cabinet c. どちらも null を、objectWord オブジェクト と Object で呼ぶ"
+    expected: "a は 棚、b は cabinet、c は オブジェクト 7 と Object 7。記録の値を変えない"
+
+  - id: UT-2610
+    type: blackbox
+    title: "checkObjectConditions は 10 項目の範囲と刻み(差 1e-9 以内)を確かめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の checkObjectConditions・BIM_OBJECTS_DEFAULTS"
+    design_ref: "detailed-design.md §20.2.4、functional-design.md §19.12"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "BIM_OBJECTS_DEFAULTS と、1 項目ずつ a. 範囲の下端と上端 b. 下端 − 刻み・上端 + 刻み c. 刻みの外(壁の閾値 0.0175・ボクセル 0.055・捨てる点 150・割合 0.52) d. 浮動小数の誤差を含む刻み(0.035・0.07)に替える"
+    expected: "既定は §19.12 の値(0.03・0.03・0.1・0.01・0.05・500・0.05・50・0.02・0.5)で通る。a・d は通る。b・c は理由を添えて拒む"
+
+  - id: UT-2611
+    type: blackbox
+    title: "接触の距離は壁・床・天井と柱の閾値の大きいほうより大きくなければ拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の checkObjectConditions"
+    design_ref: "detailed-design.md §20.2.4、functional-design.md §19.12"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "壁の閾値 0.03・柱の閾値 0.05 で、接触の距離 a. 0.05 b. 0.055 c. 柱 0.03・壁 0.05 で接触 0.05"
+    expected: "b は通る。a・c は組の規則で拒む"
+
+  - id: UT-2612
+    type: blackbox
+    title: "BIM_OBJECTS_CONSTANTS と印の形式の版・ハッシュの桁は §20.9 の値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の BIM_OBJECTS_CONSTANTS、src/shared/bim-api.ts の上限"
+    design_ref: "detailed-design.md §20.9"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "定数を読み、試験の中に書き写した §20.9 の値と比べる"
+    expected: "索引の格子 0.5、見えの見本 200、塊の面張りの時間の上限 5 分、印の版 1、ハッシュ 16 桁、bim:load の known 20,000、つなぐの対象 2〜20 が一致する"
+
+  - id: UT-2613
+    type: blackbox
+    title: "parseMarks は SVMK・版 1・面の数・印・4 バイトの詰め・距離を確かめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bim-object-api.ts の parseMarks"
+    design_ref: "detailed-design.md §20.2.3"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "試験の中で DataView で組んだ a. n 1(詰め 3)・n 4(詰め 0)・n 5 の正しいもの b. 先頭が SVMX c. 版 2 d. 長さが 1 短い・1 長い e. 印にビット 3 f. 距離が −0.001・NaN・Infinity g. 距離 0"
+    expected: "a・g は読め、面の数と面ごとの印のビット(0・1・2)と距離が組んだ値。b〜f は読めない"
+
+  - id: UT-2614
+    type: blackbox
+    title: "bim-object-files.json の全部の印のファイルで parseMarks の読めるかと面の数が期待と一致する(TS の側)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bim-object-api.ts の parseMarks"
+    design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.11"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "ベクトルの印のファイルの Base64 を全件渡す"
+    expected: "全件で読めるかと面の数がベクトルの期待と一致する。ベクトルが読めるものと読めないものの両方を含む"
+
+  - id: UT-2615
+    type: blackbox
+    title: "bimRecordFiles は全オブジェクトの mesh と marks のファイル名を返し、読めない記録には null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の bimRecordFiles"
+    design_ref: "detailed-design.md §20.2.3、detailed-design.md §18.2.3"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. オブジェクト 3(却下を含む)と部材 2 の記録 b. 部材だけの記録 c. JSON でないバイト列 d. version 2 の記録"
+    expected: "a は 6 つのファイル名(却下のものも含む)。b は空の列。c・d は null"
+
+  - id: UT-2616
+    type: blackbox
+    title: "bim:prepare の kind ごとの引数(objects・join・split)と、ラベルを受けない形"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-api.ts の口の引数の検証"
+    design_ref: "detailed-design.md §20.3.1"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. objects の range・estimate と、labels を足したもの b. join の ids 1・2・20・21 件、大文字の UUID、同じ ID 2 つ c. split の plane の法線の長さ 1e-6 と 9.9e-7、point に NaN d. join と split で box が無い e. kind が fit・無い"
+    expected: "a の labels なし、b の 2・20 件、c の 1e-6、e の fit(§18.3.1 の形で)は通る。他は invalidArgument"
+
+  - id: UT-2617
+    type: blackbox
+    title: "bim:points・bim:objectify・bim:load・bim:update・bim:export の広げた引数の境"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-api.ts の口の引数の検証"
+    design_ref: "detailed-design.md §20.3.1"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. bim:points の bytes の長さ count × 13・× 16・× 14・× 16 + 1 b. bim:objectify の requestId が UUID でない c. bim:load の known 20,000・20,001 件 d. bim:update の rename の name が文字列・null・数値 e. bim:export の kindNames の object が無い・0・1・32・33 字"
+    expected: "a の × 13・× 16、c の 20,000、d の文字列・null、e の 1・32 字は通る。他は invalidArgument"
+
+  - id: UT-2618
+    type: blackbox
+    title: "boxOverlapVolume は水平の回した矩形の共通部分の面積 × 高さの重なり"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bim-object-geometry.ts の boxOverlapVolume"
+    design_ref: "detailed-design.md §20.4.3、functional-design.md §19.9.3"
+    spec_file: site-vantage/test/shared/bim-object-geometry.test.ts
+    implemented: false
+    input: "a. 同じ 1 × 1 × 1 の箱 2 つ b. 中心を x に 0.5 ずらした箱 c. 一方を 45° 回した同じ中心の箱 d. 高さを 0.4 ずらした箱 e. 面で接するだけの箱 f. 離れた箱 g. 大きい箱に入る小さい箱。それぞれ引数の順を替え、遠い座標でも"
+    expected: "a 1、b 0.5、c 2(√2 − 1)(八角形の面積、手計算)、d 0.6、e 0、f 0、g 小さい箱の体積。どれも 1e-9 以内で、順と遠い座標で同じ"
+
+  - id: UT-2619
+    type: blackbox
+    title: "objectInRange は box.center が回した範囲の箱の中(境を含む)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-geometry.ts の objectInRange"
+    design_ref: "detailed-design.md §20.4.3、functional-design.md §19.9.3"
+    spec_file: site-vantage/test/shared/bim-object-geometry.test.ts
+    implemented: false
+    input: "中心 (0,0,1)・大きさ (4,2,2)・yaw 45° の範囲と、box.center が範囲の局所の (1.999, 0, 0)・(2, 0, 0)・(2.001, 0, 0)・(0, 1, 1) のオブジェクト。箱の大きさは範囲より大きいもの。遠い座標でも"
+    expected: "2.001 だけが外。箱の大きさは判定に効かない。遠い座標でも同じ"
+
+  - id: UT-2620
+    type: blackbox
+    title: "objectReadBox は対象の外接箱を各辺 0.1 m 広げた箱の全部を囲むサイトの軸の直方体"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-geometry.ts の objectReadBox"
+    design_ref: "detailed-design.md §20.4.3、detailed-design.md §20.5.2、functional-design.md §19.6.1"
+    spec_file: site-vantage/test/shared/bim-object-geometry.test.ts
+    implemented: false
+    input: "a. 中心 (1,2,0.5)・大きさ (1,0.6,0.8)・yaw 0 の 1 つ b. a を yaw π/4 にしたもの c. a と中心 (3,2,0.5) の同じ箱の 2 つ"
+    expected: "a は中心 (1,2,0.5)・大きさ (1.2,0.8,1.0)・yaw 0。b の水平の大きさは (1.2 + 0.8)/√2 の正方形(手計算)。c は x が 0.4〜3.6。どれも §10.2.1 の箱の形"
+
+  - id: UT-W1400
+    type: whitebox
+    title: "オブジェクトの検証の項目ごとの欠けと型の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts のオブジェクトの検証"
+    design_ref: "detailed-design.md §20.2.1"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "§20.2.1 の項目を 1 つずつ欠かしたオブジェクト。evidence.filled の要素の face が wall+・floor・column3・column4、membrane が {panoramas, removed} と数値"
+    expected: "欠けはどれも corrupt。face の column4 と membrane の数値は corrupt、他は読める"
+
+  - id: UT-W1401
+    type: whitebox
+    title: "applyObjectChange の拒否の分岐(知らない操作・名前の無い rename)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の applyObjectChange"
+    design_ref: "detailed-design.md §20.2.2"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. op が join(変更としては送らない) b. name のキーが無い rename c. kind が wall の要素を applyObjectChange へ直接渡す"
+    expected: "どれも拒否で、オブジェクトを返さない"
+
+  - id: UT-W1402
+    type: whitebox
+    title: "checkObjectConditions のキーの欠け・型の違い・組の規則の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の checkObjectConditions"
+    design_ref: "detailed-design.md §20.2.4"
+    spec_file: site-vantage/test/shared/bim-object-api.test.ts
+    implemented: false
+    input: "a. 1 項目が無い b. 1 項目が文字列 c. 範囲は全部通るが組の規則だけが外れる d. 捨てる点の数が 500.5"
+    expected: "a・b・d は項目の理由、c は組の理由で拒む"
+
+  - id: UT-W1403
+    type: whitebox
+    title: "parseMarks の長さの早期の判定と、boxOverlapVolume の早期の 0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bim-object-api.ts の parseMarks、src/shared/bim-object-geometry.ts の boxOverlapVolume"
+    design_ref: "detailed-design.md §20.2.3、detailed-design.md §20.4.3"
+    spec_file: site-vantage/test/shared/bim-object-geometry.test.ts
+    implemented: false
+    input: "a. 長さ 11 バイトの印のファイル b. n が 2^31 の見出しだけ c. 高さが重ならない箱 d. 水平の外接矩形が離れた箱 e. 頂点 1 つだけで接する 45° の箱"
+    expected: "a・b は読めない(配列を作らない)。c・d・e は 0"

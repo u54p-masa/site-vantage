@@ -283,11 +283,11 @@ cases:
     status: active
     priority: high
     target: "inference/src/sv_inference/bim/ifc.py・glb.py"
-    design_ref: "detailed-design.md §18.11、functional-design.md §17.14.2"
+    design_ref: "detailed-design.md §18.11、detailed-design.md §18.2.5、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
     implemented: false
     input: "UT-2353 の当てはめの部材を全部 approved として階 1 つで ifcExport を 2 回、glbExport を 1 回行う。IFC は tests/out/bim-room.ifc に書く"
-    expected: "ifcopenshell.validate の誤り 0。2 回の IFC で、空間の構造・部材・開口・ドア・窓・配管の区間の GlobalId が要素ごとに同じ。GLB のノードの数が部材の数"
+    expected: "ifcopenshell.validate の誤り 0。2 回の IFC で、空間の構造・部材・開口・ドア・窓・配管の区間に加え、関係(IfcRel*)とプロパティセットの GlobalId も要素ごとに同じ。GLB のノードの数が部材の数"
 
   - id: UT-2394
     type: blackbox
@@ -300,7 +300,7 @@ cases:
     spec_file: site-vantage/test/inference/bim-ifc-webifc.test.ts
     implemented: false
     input: "UT-2393 が書いた bim-room.ifc を join(process.cwd(), 'inference/tests/out/bim-room.ifc') で web-ifc に読み込む"
-    expected: "IfcWall 4・IfcColumn 2・IfcPipeSegment が配管の区間の数・IfcOpeningElement 2・IfcDoor 1・IfcWindow 1 があり、全部が 1 つの IfcBuildingStorey に入る。ドアの OverallWidth が 0.9 に 5 cm 以内"
+    expected: "IfcWall 4・IfcColumn 2・IfcPipeSegment が配管の区間の数・IfcOpeningElement 2・IfcDoor 1・IfcWindow 1 があり、全部が 1 つの IfcBuildingStorey に入る。ドアの OverallWidth が 0.9 に 5 cm 以内。bim-room.ifc が無ければ skip せずに失敗する"
 
   - id: UT-W1260
     type: whitebox

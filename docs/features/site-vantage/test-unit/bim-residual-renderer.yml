@@ -1,0 +1,264 @@
+# test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — renderer のメッシュの取り出しと印・分ける平面・進み・形 2 の詰め・BimRun・拾う・一覧・bim.service)。帯は UT-2690〜UT-2719 / UT-W1430〜UT-W1439。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 小さな GLB は bim-object-files.json(join(process.cwd(), 'inference/tests/vectors/bim-object-files.json'))の読めるものを GLTFLoader.parseAsync で解いて渡す。WebGL と DOM の描画を使わない。「遠い座標」は外接箱の中心に (1e6, −1e6, 0) を足したもの。
+# 共通: BimRun と bim.service は bim-renderer.yml と同じ偽物(偽の full-res-reader・偽の worker・偽の bridge)で試す。時計は vi.useFakeTimers。
+cases:
+  - id: UT-2690
+    type: blackbox
+    title: "メッシュの取り出しは glTF の (x, y, z) をサイトの (x, −z, y) に戻して中心を足し、層の原点からの float32 にし、添字の順を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-object-mesh.ts"
+    design_ref: "detailed-design.md §20.5.3、functional-design.md §19.5.2"
+    spec_file: site-vantage/test/renderer/bim/bim-object-mesh.test.ts
+    implemented: false
+    input: "頂点 (1, 2, 3) を含むベクトルの GLB を、外接箱の中心 (10.4, 20.6, 1.2) と a. 層の原点 (10, 21, 1) b. 遠い座標と、そこから 1 m に丸めた層の原点 で取り出す"
+    expected: "a の頂点 (1, 2, 3) が (1.4, −3.4, 2.2)(サイトの (11.4, 17.6, 3.2) − 原点)。b も同じ float32 の値。色と添字の配列がベクトルの値のままで、添字の順が同じ"
+
+  - id: UT-2691
+    type: blackbox
+    title: "状態ごとのまとめは候補・確定・却下の 3 つで、選んだものと形を読めないものを入れない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-object-mesh.ts の状態ごとのまとめ"
+    design_ref: "detailed-design.md §20.5.3、functional-design.md §19.8.5"
+    spec_file: site-vantage/test/renderer/bim/bim-object-mesh.test.ts
+    implemented: false
+    input: "candidate 2・approved 1・edited 1・rejected 1・形を読めない approved 1 のオブジェクトで、選んだものを candidate の 1 つにしてまとめる"
+    expected: "候補が 1 つ、確定が approved と edited の 2 つ、却下が 1 つ。選んだものと読めないものはどのまとめにも無い。各まとめの三角形の数が中のオブジェクトの面の数の和"
+
+  - id: UT-2692
+    type: blackbox
+    title: "markFaces は入にした印の面を色ごとの添字の列にし、1 つの面の複数の印は表の下の行の色を採る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-object-mesh.ts の markFaces"
+    design_ref: "detailed-design.md §20.5.3、functional-design.md §19.8.5"
+    spec_file: site-vantage/test/renderer/bim/bim-object-mesh.test.ts
+    implemented: false
+    input: "面 4 つの印 [0b001, 0b010, 0b011, 0b100] で、enabled を a. 全部入 b. 補完で足した面だけ入 c. 全部切。表の行の順は試験の中に書き写す"
+    expected: "a は面 0 が離れた面、1 が補完、2 が表の下の行の印の列だけ、3 が塞いだ疑いの列。b は面 1・2 だけ。c は全部の列が空。列の要素が面の 3 頂点の添字"
+
+  - id: UT-2693
+    type: blackbox
+    title: "分ける平面の既定は long・offset 0・angle 0 で、向きを変えると offset と angle を 0 に戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-split-plane.ts"
+    design_ref: "detailed-design.md §20.5.5、functional-design.md §19.8.6"
+    spec_file: site-vantage/test/renderer/bim/bim-split-plane.test.ts
+    implemented: false
+    input: "大きさ (1, 2, 0.8)・yaw 0.3 の外接箱で、a. 既定 b. offset 0.2・angle 0.5 の long を short・horizontal に変える"
+    expected: "a は long で、法線が外接箱の長い水平の辺(局所の y)の向き。b は offset 0・angle 0 で、short の法線が局所の x、horizontal の法線が z"
+
+  - id: UT-2694
+    type: blackbox
+    title: "切り詰めは offset を法線の向きの最も遠い頂点まで、angle を ±90° に収める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-split-plane.ts の切り詰め"
+    design_ref: "detailed-design.md §20.5.5"
+    spec_file: site-vantage/test/renderer/bim/bim-split-plane.test.ts
+    implemented: false
+    input: "大きさ (2, 1, 0.8)・yaw 0 の箱で a. long の offset 1・1.01・−1.01 b. long・angle 30° の offset 2 c. angle 90°・91°・−91°"
+    expected: "a は 1・1・−1。b は 1 × cos30° + 0.5 × sin30°(手計算)。c は 90°・90°・−90°"
+
+  - id: UT-2695
+    type: blackbox
+    title: "平面と外接箱の 12 本の稜線の交点を角で並べた凸多角形を矩形にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-split-plane.ts の矩形"
+    design_ref: "detailed-design.md §20.5.5"
+    spec_file: site-vantage/test/renderer/bim/bim-split-plane.test.ts
+    implemented: false
+    input: "大きさ (2, 1, 0.8)・yaw 0.3 の箱で a. long・中心 b. horizontal・offset 0.2 c. long・angle 45°。遠い座標でも"
+    expected: "a は 1 × 0.8 の矩形の 4 頂点、b は 2 × 1 で z が中心 + 0.2、c は 4 頂点で凸の順(隣どうしの外積の符号がそろう)。どれも頂点が平面の上(1e-9 以内)。遠い座標で同じ形"
+
+  - id: UT-2696
+    type: blackbox
+    title: "両側の頂点の数は法線との内積の符号で数え、0 は表、片側が 0 なら分けられない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-split-plane.ts の両側の頂点の数"
+    design_ref: "detailed-design.md §20.5.5"
+    spec_file: site-vantage/test/renderer/bim/bim-split-plane.test.ts
+    implemented: false
+    input: "x の法線・offset 0 の平面で、頂点の x が a. −1・0・0・1・2 b. −2・−1・−0.5 のオブジェクト。c. 送る時のサイト座標の {point, normal}(yaw 0.3 の箱・offset 0.2)"
+    expected: "a は表 4(0 を含む)・裏 1 で分けられる。b は表 0 で分けられない。c の point が局所の平面の点を yaw で回して中心を足した値(手計算)、normal が長さ 1"
+
+  - id: UT-2697
+    type: blackbox
+    title: "進み具合は読み取り・除去・分割・面張りを 3 : 1 : 1 : 5 で全体の棒へ写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-object-progress.ts"
+    design_ref: "detailed-design.md §20.5.2、functional-design.md §19.11.1"
+    spec_file: site-vantage/test/renderer/bim/bim-object-progress.test.ts
+    implemented: false
+    input: "a. reading 0・1 b. remove 0.5 c. cluster 1 d. mesh の done 5・total 10 と done 10・total 10"
+    expected: "a は 0・0.3、b は 0.35、c は 0.5、d は 0.75・1。段の名前を返す"
+
+  - id: UT-2698
+    type: blackbox
+    title: "形 2 の詰めは位置・色・ラベルの番号を 200 万点で持ち、x・y・z の float32、RGB、番号の順に並べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-pack.ts・bim-protocol.ts の形 2"
+    design_ref: "detailed-design.md §20.5.2、detailed-design.md §20.3.4"
+    spec_file: site-vantage/test/renderer/bim/bim-protocol.test.ts
+    implemented: false
+    input: "begin に形 2 を渡し、範囲の中の点を 1,500,000・1,000,000 の 2 ノードで送って finish する。色は元の色の属性の RGB、ラベルの番号を決めた値で"
+    expected: "chunk が 2 つで 2,000,000 点と 500,000 点、長さが点数 × 16。前の点数 × 12 が位置の float32(little-endian)、次の点数 × 3 が R・G・B、最後の点数が番号。値が送った点の順"
+
+  - id: UT-2699
+    type: blackbox
+    title: "形 2 のラベルの番号は優先の順の列で番号の小さいほうを採り、当たらなければ 0。色は表示の色付けでない元の RGB"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-pack.ts のラベルと色"
+    design_ref: "detailed-design.md §20.5.2、functional-design.md §19.4.1"
+    spec_file: site-vantage/test/renderer/bim/bim-pack.test.ts
+    implemented: false
+    input: "点 4 つのノードでラベル番号 1 が [1, 2]、番号 3 が [0, 1]。表示の色付けを高さに替えた状態で、元の色を (10,20,30) などに決める"
+    expected: "番号の列が [3, 1, 1, 0]。色の列が元の色の値で、高さの色付けの値でない"
+
+  - id: UT-2700
+    type: blackbox
+    title: "BimRun(objects)は prepare → ラベルの読み込み → 形 2 の begin → node → points → finish → objectify → commit → load の順"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-run.ts"
+    design_ref: "detailed-design.md §20.5.2、detailed-design.md §20.6"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "bim:prepare が labels 2 つを返す偽の bridge で objects を始め、worker が塊 2 つと done を返す"
+    expected: "呼びの順が bim:prepare(kind objects・labels なし)・labels:load 2 回(表の順)・begin(形 2)・node・bim:points 2 回・finish・bim:objectify・bim:commit。bim:fit を呼ばない。終わりに bim.service へ読み直しを知らせる"
+
+  - id: UT-2701
+    type: blackbox
+    title: "BimRun(join・split)は objectReadBox を範囲の箱として読み、prepare に ids か id と plane を載せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-run.ts"
+    design_ref: "detailed-design.md §20.5.2、detailed-design.md §20.6"
+    spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
+    implemented: false
+    input: "a. 対象 2 つの join b. 対象 1 つと分ける平面の split"
+    expected: "a は prepare が {kind: join, ids(チェックした順), box: objectReadBox, estimate}。b は {kind: split, id, plane: {point, normal}, box, estimate}。どちらも begin の範囲が box で、最後が bim:objectify → bim:commit"
+
+  - id: UT-2702
+    type: blackbox
+    title: "bimPickable はオブジェクトの三角形も見て最も手前を返し、描かないオブジェクトを拾わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-pick.ts の bimPickable"
+    design_ref: "detailed-design.md §20.5.4"
+    spec_file: site-vantage/test/renderer/bim/bim-pick.test.ts
+    implemented: false
+    input: "x = 2 の壁と、x = 1 に面を持つオブジェクトの前から x 軸に沿う光線。a. 両方を表示 b. オブジェクトを一覧で隠す c. オブジェクトが形を読めない d. 外接球の外を通る光線"
+    expected: "a はオブジェクトの ID と交点 x = 1。b・c は壁。d は null"
+
+  - id: UT-2703
+    type: blackbox
+    title: "一覧は種類 object で絞れ、summaryOf はオブジェクトに外接箱の長い辺・短い辺・高さを返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-list.ts の visibleMembers・summaryOf"
+    design_ref: "detailed-design.md §20.5.6、functional-design.md §19.8.3"
+    spec_file: site-vantage/test/renderer/bim/bim-list.test.ts
+    implemented: false
+    input: "a. 壁 2・オブジェクト 3 を種類 object で絞る b. size (0.6, 1.0, 0.8) のオブジェクトの summaryOf"
+    expected: "a はオブジェクト 3 つで、件数の N が 5・M が 3。b は長い辺 1.0・短い辺 0.6・高さ 0.8 の順"
+
+  - id: UT-2704
+    type: blackbox
+    title: "つなぐはチェックしたものがオブジェクトだけで 2〜20 個、却下と形を読めないものを含まないときだけ押せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/bim.service.ts のつなぐの可否"
+    design_ref: "detailed-design.md §20.5.6、detailed-design.md §20.5.1"
+    spec_file: site-vantage/test/renderer/services/bim.service.test.ts
+    implemented: false
+    input: "チェックを a. オブジェクト 1・2・20・21 個 b. オブジェクト 2 と壁 1 c. オブジェクト 2 のうち 1 つが却下 d. 1 つが形を読めない。チェックの順を B・A にする"
+    expected: "a の 2・20 個だけが押せる。b・c・d は押せない。つなぐの対象の列が B・A の順"
+
+  - id: UT-2705
+    type: blackbox
+    title: "bim.service はファイルの写しを名前で持ち、known に渡し、参照されなくなった名前とサイトを閉じた時に捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bim.service.ts のファイルの写し"
+    design_ref: "detailed-design.md §20.5.1、detailed-design.md §20.4.4"
+    spec_file: site-vantage/test/renderer/services/bim.service.test.ts
+    implemented: false
+    input: "a. 初回の bim:load がファイル 4 つ(オブジェクト 2)を返す b. 2 回目の読み直しでオブジェクト 1 つが消えた記録 c. サイトを閉じる"
+    expected: "a の後の 2 回目の bim:load の known が 4 つの名前。b の後は消えたオブジェクトの 2 つの名前の写しと解いたメッシュが無く、3 回目の known が 2 つ。c で写しが空"
+
+  - id: UT-2706
+    type: blackbox
+    title: "印の入切は選び直すと全部切に戻り、分ける平面は実行の間に変えられず、形を読めないものに理由を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/bim.service.ts の印・分ける平面・形を読めないもの"
+    design_ref: "detailed-design.md §20.5.1"
+    spec_file: site-vantage/test/renderer/services/bim.service.test.ts
+    implemented: false
+    input: "a. オブジェクト A で補完の印を入にして B を選ぶ b. 分ける平面を置いて split を始め、実行中に offset を変える c. bim:load の unreadable が {X: fileMismatch}"
+    expected: "a は B の印が全部切で、設定に保存されない。b は offset が変わらない。c は X の理由が fileMismatch"
+
+  - id: UT-W1430
+    type: whitebox
+    title: "メッシュの取り出しの添字の幅と色の成分の数の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-object-mesh.ts"
+    design_ref: "detailed-design.md §20.5.3、detailed-design.md §20.2.3"
+    spec_file: site-vantage/test/renderer/bim/bim-object-mesh.test.ts
+    implemented: false
+    input: "ベクトルの a. 16 ビットの添字 b. 32 ビットの添字 c. 3 成分の色 d. 4 成分の色の GLB"
+    expected: "どれも同じ形の頂点・色(RGB)・添字の配列を返し、d の 4 成分目を捨てる"
+
+  - id: UT-W1431
+    type: whitebox
+    title: "分ける平面の向きごとの angle の扱いと、offset が端のときの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-split-plane.ts"
+    design_ref: "detailed-design.md §20.5.5"
+    spec_file: site-vantage/test/renderer/bim/bim-split-plane.test.ts
+    implemented: false
+    input: "a. horizontal に angle 30° を渡す b. 立方体の箱で long・angle 45°・offset 0 c. b の offset を最大ちょうどにし、箱の 8 頂点を頂点として数える"
+    expected: "a は法線が z のまま。b は対角の矩形(幅 √2 × 辺)。c は矩形が箱の縦の稜線 1 本に潰れ、裏が 0 で分けられない"
+
+  - id: UT-W1432
+    type: whitebox
+    title: "BimPacker の形の切り替えと、bim-object-progress の段の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/bim/bim-pack.ts、src/renderer/bim/bim-object-progress.ts"
+    design_ref: "detailed-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/bim/bim-pack.test.ts
+    implemented: false
+    input: "a. 形 2 の begin の後に形 1 の begin(新しい世代) b. 形の番号 3 の begin c. reading の 1 と remove の 0、cluster の 1 と mesh の done 0・total 4"
+    expected: "a の塊は点数 × 13 の形 1。b は failure(invalid)。c は段の境で同じ値(0.3 と 0.5)で、棒が戻らない"

@@ -127,11 +127,11 @@ cases:
     status: active
     priority: high
     target: "src/shared/bim-api.ts の parseBimRecord"
-    design_ref: "detailed-design.md §18.2.3"
+    design_ref: "detailed-design.md §18.2.3、detailed-design.md §20.2.4"
     spec_file: site-vantage/test/shared/bim-api.test.ts
     implemented: false
-    input: "a. 5 種類の部材と実行の記録 1 件を持つ正しい記録 b. JSON でないバイト列 c. format が sv-other d. members が配列でない e. 部材の ID の重なり f. 部材 10,000 件と 10,001 件 g. runs 100 件と 101 件 h. format sv-bim で version 2 i. version 0"
-    expected: "a・f の 10,000・g の 100 は読める。b〜e・f の 10,001・g の 101・i は corrupt。h は newerFormat で version を返す"
+    input: "a. 5 種類の部材と kind fit の実行の記録 1 件を持つ正しい記録 b. JSON でないバイト列 c. format が sv-other d. members が配列でない e. 部材の ID の重なり f. 部材 10,000 件と 10,001 件 g. runs 100 件と 101 件 h. format sv-bim で version 2 i. version 0 j. a の実行の記録から kind を除く"
+    expected: "a・f の 10,000・g の 100 は読める。b〜e・f の 10,001・g の 101・i・j は corrupt。h は newerFormat で version を返す"
 
   - id: UT-2210
     type: blackbox
@@ -166,11 +166,11 @@ cases:
     status: active
     priority: normal
     target: "src/shared/bim-api.ts の口の引数の検証"
-    design_ref: "detailed-design.md §18.3.1"
+    design_ref: "detailed-design.md §18.3.1、detailed-design.md §20.3.1"
     spec_file: site-vantage/test/shared/bim-api.test.ts
     implemented: false
-    input: "a. bim:points の count 0・1・2,000,000・2,000,001 と、bytes の長さ count × 13 ± 1 b. bim:update の changes 10,000・10,001 件、op が swap、opId が UUID でない c. bim:delete の ids と all: true の両方・どちらも無い d. bim:export の format ifc・glb・obj、kindNames の 1 つが 0・1・32・33 字、4 種類だけ"
-    expected: "count 1・2,000,000 で長さが合うもの、10,000 件、ids か all の片方、ifc・glb、1・32 字の 5 種類は通る。他は invalidArgument"
+    input: "a. bim:points の count 0・1・2,000,000・2,000,001 と、bytes の長さ count × 13 ± 1・count × 16 b. bim:update の changes 10,000・10,001 件、op が swap、opId が UUID でない c. bim:delete の ids と all: true の両方・どちらも無い d. bim:export の format ifc・glb・obj、kindNames の 1 つが 0・1・32・33 字、5 種類だけ(object なし)"
+    expected: "count 1・2,000,000 で長さが × 13 か × 16 のもの、10,000 件、ids か all の片方、ifc・glb、1・32 字の 6 種類(object を含む)は通る。他は invalidArgument(× 13 と × 16 のどちらを受けるかは main が実行の種類で決める。UT-2646)"
 
   - id: UT-2213
     type: blackbox
@@ -179,11 +179,11 @@ cases:
     status: active
     priority: normal
     target: "src/shared/bim-api.ts の理由のコード、src/shared/result.ts の ERROR_KINDS"
-    design_ref: "detailed-design.md §18.3.2"
+    design_ref: "detailed-design.md §18.3.2、detailed-design.md §20.3.2"
     spec_file: site-vantage/test/shared/bim-api.test.ts
     implemented: false
-    input: "理由のコードの定数と、試験の中に書き写した表のコードの集合を比べる。ERROR_KINDS を読む"
-    expected: "集合が一致する(notInstalled・cpuFormUnusable・bimUnsupported・probing・busy・rangeMismatch・tooManyPoints・tooFewPoints・disk・labelVersion・recordReadOnly・cloudUnreadable・inferenceDown・inferenceResponse・memory・timeout・tooLarge・nothingToExport・schemaInvalid・writeFailed)。ERROR_KINDS に bim がある"
+    input: "理由のコードの定数と、試験の中に書き写した §18.3.2 と §20.3.2 の表のコードの集合を比べる。ERROR_KINDS を読む"
+    expected: "集合が一致する(notInstalled・cpuFormUnusable・bimUnsupported・probing・busy・rangeMismatch・tooManyPoints・tooFewPoints・disk・labelVersion・recordReadOnly・badRange・cloudUnreadable・inferenceDown・inferenceResponse・memory・timeout・tooLarge・nothingToExport・schemaInvalid・writeFailed と、objectsUnsupported・noMembers・objectMissing・objectUnreadable・joinTooLarge・noClusters・splitTooSmall)。ERROR_KINDS に bim がある"
 
   - id: UT-2215
     type: blackbox
@@ -218,11 +218,11 @@ cases:
     status: active
     priority: high
     target: "src/shared/bim-match.ts の sameMember(壁)"
-    design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
+    design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3、detailed-design.md §20.1.5"
     spec_file: site-vantage/test/shared/bim-match.test.ts
     implemented: false
-    input: "基準線 (0,0)→(4,0)・厚み 0.15 の壁と、a. 4.9°・5.1° 回した同じ長さの壁 b. y を 0.1・0.101 ずらした壁 c. 厚み 0.4 で y を 0.2・0.201 ずらした壁 d. x 2〜6 と 2.001〜6.001 の長さ 4 の壁(重なり 2.0 と 1.999) e. 床"
-    expected: "a の 4.9°・b の 0.1・c の 0.2・d の重なり 2.0 は同じ。5.1°・0.101・0.201・1.999・e は同じでない。引数の順を入れ替えても同じ判定"
+    input: "基準線 (0,0)→(4,0)・厚み 0.15 の壁と、a. 4.9°・5.1° 回した同じ長さの壁 b. y を 0.1・0.101 ずらした壁 c. 厚み 0.4 で y を 0.2・0.201 ずらした壁 d. x 2〜6 と 2.001〜6.001 の長さ 4 の壁(重なり 2.0 と 1.999) e. 床 f. 外接箱が壁の箱と重なるオブジェクト"
+    expected: "a の 4.9°・b の 0.1・c の 0.2・d の重なり 2.0 は同じ。5.1°・0.101・0.201・1.999・e・f は同じでない。引数の順を入れ替えても同じ判定"
 
   - id: UT-2218
     type: blackbox

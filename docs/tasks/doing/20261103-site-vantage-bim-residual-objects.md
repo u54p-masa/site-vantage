@@ -77,3 +77,18 @@ flow: impl-first
   3. 簡略化の後の「塞いだ疑い」の印は、最も近い元の面から写す近似にする。
   - **§18 の実装と単体試験仕様への影響**: 実行の記録の `kind`(必須)、`members` の判別の共用体、`bim:points` の長さの検証(13 か 16 の倍数)、`bim:export` の `kindNames` の `object`、`mergeRun`・`sameMember` からオブジェクトを外す、`putSiteDoc`・`removeSiteDoc` の形。§18 の単体試験のうちこれらを入力・期待に持つケースを、§20 の単体試験仕様を書くときに見直す。
   - **取り込みのときの申し送り**: sv-mesh(§17 の段の関数の名前を仮置き。切り落としが元の面の番号を返す・補う点を除いた法線・光線の画素の絞り込みの 3 つを §17 へ依頼済み)、sv-model3d(保存先の口に `siteDoc`・`siteDocFile`・`docFile`・`SITE_DOCS` の表と回収の規則)、sv-ai(奥行きの格子の Python の対 `objview.py` と TS とのずれを見る試験ベクトル)。
+
+### 4.1. 単体試験仕様(2026-11-03、unit-test-spec-author)
+
+§20 の単体試験仕様を 6 パーツ 155 件(UT-2600〜2783・UT-W1400〜W1462)で作り、§18 の既存ケース 19 件(UT-2209・2212・2213・2217・2238・2239・2248・2252・2260〜2263・2266・2268・2275・2292・2294・2393・2394 と `meta.command`)を §18 への反映と §20 の形の変更に合わせて直した。件数は目安の 130 を超えたが、冗長な組は無い(絞るなら renderer と infer の WhiteBox テスト)。検査は check_docs_yaml・check_unit_test_ids・check_design_refs・lint_docs・check_test_results すべてエラー 0。
+
+要確認への決定(推奨案で決定。2〜6・9 は実装の前に詳細設計 §18・§20 へ反映する):
+1. `bim:points` の長さ違いは `badRange`(§18.4.1)にそろえ、§20.3.1 をオーケストレータが直した。
+2. `removeSiteDoc` の `{filesLeft}` は boolean(model3d の `removePlacement` と同じ)。§18.2.3 に型を書く。
+3. `bim:objectify` で送った点が下限に満たないときの理由は `tooFewPoints` とし、§20.3.1 に書く。UT-2647 に理由を足す。
+4. ディスクの上限 10 GiB は見積もりの上限 3,000 万点では届かないので試験を置かない(定数は見直しの候補)。
+5. オブジェクトの IFC を web-ifc で読む試験は、部材の当てはめと同じ段取りで足す(pytest が `inference/tests/out/bim-room-objects.ifc` を書き、vitest が読む)。§20.8・§20.11 に書き、UT-2783 の後に 1 件足す。
+6. カバレッジの目標は作成者の置いた値で採り、§20.11 に数値を足す。
+7. 件数 155 はそのまま採る。
+8. UT-2692 の印の色は、機能設計 §16.8.4 の表の順を試験に書き写す前提で採る(取り込みのときに sv-mesh の表と突き合わせる)。
+9. 部材の当てはめの `bim:commit` の操作 ID は null、`bim:load` の `readFile` が保存先の種別の失敗を返したときは `unreadable`、`nextSeq` に `object` が無い古い記録は `object: 1` として読む。§18・§20 に書く。

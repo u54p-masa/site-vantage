@@ -40,7 +40,7 @@ cases:
     design_ref: "detailed-design.md §18.5.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/test/renderer/bim/bim-protocol.test.ts
     implemented: false
-    input: "範囲の中の点を 1,500,000・1,000,000 の 2 ノードで送り、finish を送る"
+    input: "begin に形 1 を渡し、範囲の中の点を 1,500,000・1,000,000 の 2 ノードで送り、finish を送る"
     expected: "chunk が 2 つで、0 番が 2,000,000 点・1 番が 500,000 点、バイト列の長さが点数 × 13 で前の点数 × 12 バイトが x・y・z の float32(little-endian)、後ろが種類の uint8。0 番の配列が transfer の列に入る。done が塊 2・点 2,500,000"
 
   - id: UT-2293
@@ -67,7 +67,7 @@ cases:
     spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
     implemented: false
     input: "範囲と交わるノード 3 つ(点 100,000 で boxFraction 1・0.5・0.25)を返す偽の読み取りで実行を始め、worker が塊 2 つと done を返す"
-    expected: "bim:prepare の estimate が 175,000。呼びの順が prepare・begin・node 3 回・bim:points 2 回(seq 0・1)・finish・bim:fit・bim:commit。終わりに worker を terminate し、bim.service へ読み直しを知らせる"
+    expected: "bim:prepare の kind が fit・estimate が 175,000。begin が形 1。呼びの順が prepare・begin・node 3 回・bim:points 2 回(seq 0・1)・finish・bim:fit・bim:commit。終わりに worker を terminate し、bim.service へ読み直しを知らせる"
 
   - id: UT-2295
     type: blackbox

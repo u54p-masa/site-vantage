@@ -117,12 +117,12 @@ cases:
     design_ref: "detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "seq 0(count 6,000)・1(4,000)・1(送り直し)・3・別の runId の 2・長さが count × 13 − 1 の 2 を順に送る"
-    expected: "sendBimPoints の呼びは seq 0・1・1 の 3 回で、bundleId が prepare の値。seq 3・別の runId・長さ違いは送らずに失敗を返す。送った点の数は 10,000(送り直しを重ねて数えない)"
+    input: "fit の実行で seq 0(count 6,000)・1(4,000)・1(送り直し)・3・別の runId の 2・長さが count × 13 − 1 の 2 を順に送る"
+    expected: "sendBimPoints の呼びは seq 0・1・1 の 3 回で、bundleId が prepare の値・形の番号 1。seq 3・別の runId・長さ違いは送らずに Result の失敗(理由 badRange)を返し、実行の状態を変えない。送った点の数は 10,000(送り直しを重ねて数えない)"
 
   - id: UT-2239
     type: blackbox
-    title: "bim:fit は送った点 1 万未満で tooFewPoints、パノラマは範囲を水平に 15 m 広げた中の非表示でないもの"
+    title: "bim:fit は送った点 1 万未満で tooFewPoints、パノラマは範囲を水平に 15 m・上下に 1 m 広げた中の非表示でないもの"
     origin: agent
     status: active
     priority: normal
@@ -130,8 +130,8 @@ cases:
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "a. 送った点 9,999 b. 10,000 で、範囲の箱の高さの中にあるパノラマが範囲の箱の局所の x の半幅 + 15・+ 15.01・箱の中で非表示のもの"
-    expected: "a は投入せず tooFewPoints。b は bimFit を 1 回投入し、payload の panoramas が半幅 + 15 の 1 つで、position が原点からの相対。range.center も原点からの相対"
+    input: "a. 送った点 9,999 b. 10,000 で、範囲の箱の高さの中にあるパノラマが範囲の箱の局所の x の半幅 + 15・+ 15.01・箱の中で非表示のもの c. 10,000 で、水平は箱の中で高さが範囲の箱の上端 + 1・+ 1.01・下端 − 1・− 1.01 のパノラマ"
+    expected: "a は投入せず tooFewPoints。b は bimFit を 1 回投入し、payload の panoramas が半幅 + 15 の 1 つで、position が原点からの相対。range.center も原点からの相対。c の panoramas は上端 + 1 と下端 − 1 の 2 つ"
 
   - id: UT-2240
     type: blackbox
@@ -244,11 +244,11 @@ cases:
     status: active
     priority: high
     target: "src/main/model3d/memory-storage.ts・local-storage.ts の getSiteDoc・putSiteDoc・removeSiteDoc"
-    design_ref: "detailed-design.md §18.2.3"
+    design_ref: "detailed-design.md §18.2.3、detailed-design.md §20.4.4"
     spec_file: site-vantage/test/main/model3d/storage-site-doc.test.ts
     implemented: false
-    input: "メモリとローカル(mkdtemp)の両方で a. 無い文書の get b. absent で put → 同じ absent で put c. 読んだ版で put → 古い版で put d. remove e. 名前が ../bim・bim/../x・空"
-    expected: "a は notFound。b の 2 回目と c の 2 回目は conflict。d の後の get は notFound。e は書かずに拒む。両実装で同じ結果"
+    input: "メモリとローカル(mkdtemp)の両方で、操作 ID を null にして a. 無い文書の get b. absent で put → 同じ absent で put c. 読んだ版で put → 古い版で put d. ファイルを参照しない文書の remove e. 名前が ../bim・bim/../x・空"
+    expected: "a は notFound。b の 2 回目と c の 2 回目は conflict。d は {filesLeft: false} を返し、後の get は notFound。e は書かずに拒む。両実装で同じ結果(操作 ID を渡す形は UT-2668・UT-2669)"
 
   - id: UT-2249
     type: blackbox
@@ -296,11 +296,11 @@ cases:
     status: active
     priority: normal
     target: "src/main/ai/provider/local-provider.ts の sendBimPoints・dropBimPoints・submit"
-    design_ref: "detailed-design.md §18.3.4"
+    design_ref: "detailed-design.md §18.3.4、detailed-design.md §20.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
     implemented: false
-    input: "偽の推論の部品(127.0.0.1:0)で a. count 3 の塊を送る b. bim-points の応答を 60 秒止める c. bim-fit の応答を 30 分止める d. bim-drop を 5 秒止める e. ifc-export を 5 分止め、別の回で枠の応答を返す"
-    expected: "a の本文が枠の形で、見出し {bundleId, seq, count}、塊が 36 バイトの float32(little-endian)の x・y・z に 3 バイトの種類の番号が続く。b〜e はそれぞれの上限で timeout。e の枠の応答は見出しと塊からバイト列を返す"
+    input: "偽の推論の部品(127.0.0.1:0)で a. 形 1 で count 3 の塊を送る b. bim-points の応答を 60 秒止める c. bim-fit の応答を 30 分止める d. bim-drop を 5 秒止める e. ifc-export を 5 分止め、別の回で枠の応答を返す"
+    expected: "a の本文が枠の形で、見出し {bundleId, seq, count, format: 1}、塊が 36 バイトの float32(little-endian)の x・y・z に 3 バイトの種類の番号が続く。b〜e はそれぞれの上限で timeout。e の枠の応答は見出しと塊からバイト列を返す"
 
   - id: UT-2253
     type: blackbox

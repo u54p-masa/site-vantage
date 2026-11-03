@@ -151,7 +151,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 | チャネル | 広げる引数の検証 | 広げる成功の値 |
 |---|---|---|
 | `bim:prepare` | `kind` で分ける。`fit` は §18.3.1。`objects` は `range`・`estimate`(ラベルを受けない)。`join` は `ids`(2〜20、UUID、重ならない、チェックした順)・`box`・`estimate`。`split` は `id`・`plane`(`{point, normal}`。有限、法線の長さ 1e-6 以上)・`box`・`estimate`。`box` は §10.2.1 の形 | `objects`・`join`・`split` は `labels`(`{no, labelId, name}` の列。`no` は 1〜255)を足す |
-| `bim:points` | `bytes` の長さが `count` × 13 か `count` × 16。どちらかは main が実行の種類で決め、合わなければ `invalidArgument` | |
+| `bim:points` | `bytes` の長さが `count` × 13 か `count` × 16。どちらかは main が実行の種類で決め、合わなければ `badRange`(§18.4.1) | |
 | `bim:objectify` | `runId`、`requestId`(UUID) | `{stats}` |
 | `bim:commit` | | `objects` は `{version, added, replaced, skipped}`、`join`・`split` は `{version, changed}`(変えた・足した ID) |
 | `bim:load` | `known`(renderer が持つファイル名の列、20,000 件まで) | `ok` に `files`(ファイル名 → バイト列。`known` に無く、照合を通ったものだけ)と `unreadable`(オブジェクトの ID → `fileMissing`・`fileMismatch`・`meshInvalid`)を足す |

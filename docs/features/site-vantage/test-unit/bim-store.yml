@@ -10,11 +10,11 @@ cases:
     status: active
     priority: high
     target: "src/main/bim/bim-merge.ts の mergeRun"
-    design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
+    design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3、detailed-design.md §20.1.5"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
     implemented: false
-    input: "記録に、範囲の中の candidate 2・approved 1・edited 1・rejected 1 と、範囲の外の candidate 1 を置き、新しい部材 0 件で当てる"
-    expected: "残るのは範囲の中の approved・edited・rejected と範囲の外の candidate の 4 件で、中身が元のまま。replaced が 2、added が 0"
+    input: "記録に、範囲の中の candidate 2・approved 1・edited 1・rejected 1 と、範囲の外の candidate 1、範囲の中の candidate のオブジェクト 1 を置き、新しい部材 0 件で当てる"
+    expected: "残るのは範囲の中の approved・edited・rejected と範囲の外の candidate とオブジェクトの 5 件で、中身が元のまま。replaced が 2、added が 0"
 
   - id: UT-2261
     type: blackbox
@@ -26,8 +26,8 @@ cases:
     design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
     implemented: false
-    input: "記録の approved の壁・edited の柱・rejected の配管・candidate の床と、それぞれに同じ部材にあたる新しい部材 4 つ、互いに同じ部材にあたる新しい壁 2 つを当てる"
-    expected: "壁・柱・配管にあたる 3 つは作らず skipped 3。床は新しい候補として足す(元の候補は除く)。互いに同じの壁 2 つは 2 つとも足す"
+    input: "記録の approved の壁・edited の柱・rejected の配管・candidate の床と、それぞれに同じ部材にあたる新しい部材 4 つ、互いに同じ部材にあたる新しい壁 2 つ、approved のオブジェクトと外接箱の重なる新しい柱 1 つを当てる"
+    expected: "壁・柱・配管にあたる 3 つは作らず skipped 3。床は新しい候補として足す(元の候補は除く)。互いに同じの壁 2 つは 2 つとも足す。オブジェクトと重なる柱は足す(オブジェクトを同じ部材の判定に入れない)"
 
   - id: UT-2262
     type: blackbox
@@ -39,8 +39,8 @@ cases:
     design_ref: "detailed-design.md §18.4.2、detailed-design.md §18.2.1"
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
     implemented: false
-    input: "nextSeq が wall 5・pipe 1 の記録に、壁 2・配管 1・床 1(nextSeq に floor の無い記録)を当てる。newId は決めた UUID を順に返す偽物"
-    expected: "壁の seq が 5・6、配管 1、床 1。nextSeq が wall 7・pipe 2・floor 2。どれも state candidate、fitted が params と等しい別のオブジェクト、runId が実行の ID、changedBy fit、changedAt が now、id が newId の順"
+    input: "nextSeq が wall 5・pipe 1・object 4 の記録に、壁 2・配管 1・床 1(nextSeq に floor の無い記録)を当てる。newId は決めた UUID を順に返す偽物"
+    expected: "壁の seq が 5・6、配管 1、床 1。nextSeq が wall 7・pipe 2・floor 2・object 4 のまま。どれも state candidate、fitted が params と等しい別のオブジェクト、runId が実行の ID、changedBy fit、changedAt が now、id が newId の順"
 
   - id: UT-2263
     type: blackbox
@@ -53,7 +53,7 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-merge.test.ts
     implemented: false
     input: "runs が 99 件と 100 件の記録に当てる。入力の記録を structuredClone で控えて比べる"
-    expected: "99 件は 100 件に、100 件は最も古い 1 件を捨てて 100 件になり、先頭が今回の実行で counts を持つ。入力の記録が控えと等しい"
+    expected: "99 件は 100 件に、100 件は最も古い 1 件を捨てて 100 件になり、先頭が今回の実行で kind fit と counts を持つ。入力の記録が控えと等しい"
 
   - id: UT-2264
     type: blackbox
@@ -92,7 +92,7 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
     implemented: false
     input: "putSiteDoc が先頭から n 回 conflict を返す差し込みで、bim:update と bim:delete を n = 1・2、bim:commit を n = 3・4 で行う"
-    expected: "update・delete の n = 1 と commit の n = 3 は書けて、get が n + 1 回。update・delete の n = 2 と commit の n = 4 は conflict で、記録が元のまま"
+    expected: "update・delete の n = 1 と commit の n = 3 は書けて、get が n + 1 回。update・delete の n = 2 と commit の n = 4 は conflict で、記録が元のまま。update・delete の putSiteDoc の操作 ID は毎回 null"
 
   - id: UT-2267
     type: blackbox
@@ -114,11 +114,11 @@ cases:
     status: active
     priority: normal
     target: "src/main/bim/bim-repository.ts の bim:delete"
-    design_ref: "detailed-design.md §18.4.3、functional-design.md §17.10.4"
+    design_ref: "detailed-design.md §18.4.3、functional-design.md §17.10.4、detailed-design.md §18.2.3"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
     implemented: false
-    input: "all: true を a. 部材 5・runs 3 の記録 b. corrupt の記録 c. newerFormat の記録 に送る。d. ids で 2 件を消す"
-    expected: "a は members 空・nextSeq が全種類 1・runs 3 のまま書き、{version}。b は removeSiteDoc を呼び version null。c は readOnly で変えない。d は 2 件だけ消して nextSeq を変えない"
+    input: "all: true を a. 部材 5(オブジェクト 1 を含む)・runs 3 の記録 b. corrupt の記録(removeSiteDoc が {filesLeft: true} を返す) c. newerFormat の記録 に送る。d. ids で 2 件を消す"
+    expected: "a は members 空・nextSeq が全種類 1(object を含む)・runs 3 のまま、操作 ID null の putSiteDoc で書き、{version}。b は removeSiteDoc を範囲・bim・読んだ版で呼び、filesLeft にかかわらず version null。c は readOnly で変えない。d は 2 件だけ消して nextSeq を変えない"
 
   - id: UT-2269
     type: blackbox
@@ -208,7 +208,7 @@ cases:
     design_ref: "detailed-design.md §18.3.3、detailed-design.md §18.4.4"
     spec_file: site-vantage/test/main/bim/bim-export.test.ts
     implemented: false
-    input: "approved の壁 3(開口 2)・edited の配管 1(区間 2)を、kindNames 壁・床・天井・柱・配管 で書き出す。glb も同じ部材で"
+    input: "approved の壁 3(開口 2)・edited の配管 1(区間 2)を、kindNames 壁・床・天井・柱・配管・オブジェクト で書き出す。glb も同じ部材で"
     expected: "ifc の members が 2 件で各 storeyKey を持ち、names が kindNames の名前と seq から作った表示名。guids が プロジェクト・サイト・建物・階・2 部材・開口 2・埋め 2・区間 2 の鍵を全部持つ。glb の payload は {members, colors} で colors が 5 種類。どちらにもインスタンスの鍵とサイト ID が無い"
 
   - id: UT-2276
