@@ -1,4 +1,4 @@
-// 点を拾う(詳細設計 §13.5)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
+// 点を拾う(詳細設計 §13.5、3D モデルのメッシュは §14.6.3)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
 // 行列はノードごとに倍精度で合成してから点を写す(サイト座標が原点から遠くても画面の位置の誤差を px の桁に入れない)。three と DOM を持たない。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 
@@ -38,6 +38,8 @@ export interface PickHit {
   /** 視線の向きの奥行き(m)。 */
   readonly depth: number;
   readonly source: PickSource;
+  /** 面の法線(サイト座標の単位ベクトル、カメラの側を向く)。メッシュの当たりだけが持つ(詳細設計 §14.6.3)。 */
+  readonly normal?: Vec3;
 }
 
 export interface Pickable {

@@ -47,6 +47,20 @@ export interface SiteServiceDeps {
   clearDecoders(): void;
 }
 
+/** 開いているサイト(3D モデルの目録と下書きの鍵。詳細設計 §14.8.3)。 */
+export interface OpenSiteContext {
+  readonly handle: number;
+  readonly siteId: number;
+  readonly instanceUrl: string;
+}
+
+/** 3D モデルの聞き手(詳細設計 §14.8.3)。confirm はサイトの選択の前に待つ未保存の確認、closing は閉じる直前(全部を捨てる前)。 */
+export interface SiteHooks {
+  confirm(reason: 'site'): Promise<boolean>;
+  opened(ctx: OpenSiteContext): void;
+  closing(ctx: OpenSiteContext): void;
+}
+
 export const NO_STATS: CloudStats = { drawn: 0, loading: 0, failed: 0, failedKind: null };
 
 /** 名前の昇順(機能設計 §2.4.3)。 */
@@ -91,6 +105,8 @@ export class SiteService {
   #siteAbort = new AbortController();
   /** サイトの開閉の聞き手(POI の読み込み。詳細設計 §9.1)。開いたら handle、閉じたら null で呼ぶ。 */
   #siteListener: (handle: number | null) => void = () => undefined;
+  #hooks: SiteHooks | null = null;
+  #openContext: OpenSiteContext | null = null;
   readonly #prepared = signal<ReadonlyMap<number, OpenDataset>>(new Map());
   /** 開いているサイトの handle が変わったら呼ぶ(計測の読み込み。詳細設計 §13.10)。 */
   #handleListener: (handle: number | null) => void = () => undefined;
@@ -155,6 +171,16 @@ export class SiteService {
   /** handle が変わったら呼ぶ関数(サイトを開いた・閉じた)。 */
   setHandleListener(listener: (handle: number | null) => void): void {
     this.#handleListener = listener;
+  }
+
+  /** 3D モデルの聞き手を置く(UnsavedGuardService.attach)。 */
+  setHooks(hooks: SiteHooks | null): void {
+    this.#hooks = hooks;
+  }
+
+  /** 開いているサイト(無ければ null)。 */
+  get openContext(): OpenSiteContext | null {
+    return this.#openContext;
   }
 
   detachView(): void {
@@ -304,9 +330,14 @@ export class SiteService {
     }
   }
 
-  /** サイトを開く(前のサイトの取得を取り消して点を捨ててから)。site:open がメインの前のサイトも閉じる。 */
+  /** サイトを開く(前のサイトの取得を取り消して点を捨ててから)。site:open がメインの前のサイトも閉じる。
+   * 別のサイトを選ぶときは先に未保存の確認を待ち、キャンセルなら何も変えない。 */
   async openSite(site: SiteView): Promise<void> {
     if (this.#instance === null) return;
+    if (this.#hooks !== null && this.#openContext !== null && this.#openContext.siteId !== site.id) {
+      if (!(await this.#hooks.confirm('site'))) return;
+      if (this.#instance === null) return;
+    }
     const generation = this.#clearSite(false);
     this.closedByOffline.set(false);
     this.selectedSite.set(site);
@@ -323,11 +354,13 @@ export class SiteService {
     this.#handle = opened.value.handle;
     this.openHandle.set(opened.value.handle);
     this.#handleListener(this.#handle);
+    this.#openContext = { handle: opened.value.handle, siteId: site.id, instanceUrl: this.#instance.url };
     this.datasetsState.set('ready');
     this.datasets.set(opened.value.datasets.map((d) => ({ id: d.id, label: d.label, state: d.streamable ? 'waiting' : 'unavailable', visible: d.streamable, error: null, reason: d.streamable ? null : unavailableReason(d.reason) })));
     this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id));
     this.#siteListener(opened.value.handle);
     this.#pumpPrepare(generation);
+    this.#hooks?.opened(this.#openContext);
   }
 
   /** データセットの一覧の再試行(選択を保って開き直す)。 */
@@ -420,6 +453,10 @@ export class SiteService {
 
   /** 開いている分を全部捨てて世代を進める。 */
   #clearSite(tellMain: boolean): number {
+    // 閉じる直前に知らせる(残った未保存を下書きへ移す時機。詳細設計 §14.8.3)。
+    const closing = this.#openContext;
+    this.#openContext = null;
+    if (closing !== null) this.#hooks?.closing(closing);
     const open = this.#handle !== null;
     const generation = ++this.#generation;
     this.#volumeSiteListener();

@@ -5,7 +5,7 @@ import type { CloudCamera } from './cloud-camera.ts';
 import { metersPerPx } from './cloud-camera.ts';
 import type { CloudView } from './cloud-view.ts';
 import { AXIS_DECIDE_PX, chooseAxisByDrag, cursorRay, dragCropBox, pickCropCandidates, pickCropHandle, placeCropHandles, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle, type Px, type Ray } from './crop-box.ts';
-import type { PointerClaim } from './cloud-navigator.ts';
+import { type ClaimPress, type PointerClaim, isPlainLeft } from './cloud-navigator.ts';
 import type { CropLayer } from './crop-layer.ts';
 
 export type CropCursor = 'grab' | 'grabbing' | '';
@@ -112,9 +112,10 @@ export class CropController implements PointerClaim {
     return cursorRay(cam, x, y, width, height);
   }
 
-  down(x: number, y: number): boolean {
+  /** 左ボタンで修飾キーの無い押下だけを受ける(詳細設計 §13.9.2)。 */
+  down(x: number, y: number, _time?: number, press?: ClaimPress): boolean {
     const box = this.#box;
-    if (box === null) return false;
+    if (box === null || !isPlainLeft(press)) return false;
     const handles = this.handles();
     const candidates = pickCropCandidates(handles, [x, y]);
     const startRay = this.#ray(x, y);

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RunLike } from '../../../scripts/package/stage.ts';
-import { SEVEN_Z_SIGNATURE, TEST_HOOK_STRINGS, findEmbedded, listArchive, nativeKind, readPeMachine, verifyArtifact, verifyUnpacked, type VerifyItem } from '../../../scripts/package/verify.ts';
+import { APP_FILES, SEVEN_Z_SIGNATURE, TEST_HOOK_STRINGS, findEmbedded, listArchive, nativeKind, readPeMachine, verifyArtifact, verifyUnpacked, type VerifyItem } from '../../../scripts/package/verify.ts';
 import { V, pe, put, storedZip } from './fixtures.ts';
 
 const dirs: string[] = [];
@@ -25,7 +25,7 @@ function goodTree() {
   const unpacked = join(root, 'win-unpacked');
   const exe = pe(0x8664, randomBytes(64));
   put(join(unpacked, 'site-vantage.exe'), exe);
-  for (const f of ['package.json', 'dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/renderer/browser/index.html']) put(join(unpacked, 'resources/app', f), `// ${f}`);
+  for (const f of APP_FILES) put(join(unpacked, 'resources/app', f), `// ${f}`);
   put(join(unpacked, 'resources/build-info.json'), JSON.stringify(V));
   const electronZip = join(root, 'electron.zip');
   writeFileSync(electronZip, storedZip({ 'electron.exe': exe }));
@@ -168,5 +168,35 @@ describe('UT-375 verify は読み取りの口の名前とレンダラの束も�
   it('allowlist のように通常のコードにも現れる語は名指ししない', () => {
     expect(TEST_HOOK_STRINGS).not.toContain('allowlist');
     for (const w of ['memoryBudget', 'tokenStats', 'ipcLog', 'secretProbe']) expect(TEST_HOOK_STRINGS).toContain(w);
+  });
+});
+
+describe('UT-1324 verify は 3D モデルの試験の口の文字列を束に見つけたら落とし、2 つの wasm が無ければ落とす', () => {
+  it('a 2 つの .wasm があり口の文字列が無ければ通る', async () => {
+    const t = goodTree();
+    expect(APP_FILES).toContain('dist/renderer/browser/wasm/web-ifc/web-ifc.wasm');
+    expect(APP_FILES).toContain('dist/renderer/browser/wasm/occt/occt-import-js.wasm');
+    expect(await verifyUnpacked(t.input)).toEqual([]);
+  });
+
+  it.each([
+    ['b storageFault', 'storageFault', 'dist/main/main.mjs'],
+    ['c SITE_VANTAGE_TEST_STORAGE', 'SITE_VANTAGE_TEST_STORAGE', 'dist/main/main.mjs'],
+    ['d memory-storage', 'memory-storage', 'dist/renderer/browser/main-ABC.js'],
+  ])('%s は失敗して文字列とファイルを名指しする', async (_label, word, file) => {
+    const t = goodTree();
+    put(join(t.unpacked, 'resources/app', file), `// src/main/model3d/x.ts\nvar x = "${word}";`);
+    const problems = await hookProblems(t);
+    expect(problems.length).toBe(1);
+    expect(problems[0]!.detail).toContain(word);
+    expect(problems[0]!.detail).toContain(file);
+  });
+
+  it('e occt-import-js.wasm が無ければ失敗して無いファイルを名指しする', async () => {
+    const t = goodTree();
+    unlinkSync(join(t.unpacked, 'resources/app/dist/renderer/browser/wasm/occt/occt-import-js.wasm'));
+    const problems = await verifyUnpacked(t.input);
+    expect(problems.map((p) => p.item)).toEqual(['app の置き場']);
+    expect(problems[0]!.detail).toContain('occt-import-js.wasm');
   });
 });

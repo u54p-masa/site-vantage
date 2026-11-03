@@ -10,6 +10,11 @@ import { CacheService } from './services/cache.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
 import { InstanceService } from './services/instance.service.ts';
 import { MeasureService } from './services/measure.service.ts';
+import { LibraryCatalogService } from './services/library-catalog.service.ts';
+import { ModelLoadService } from './services/model-load.service.ts';
+import { Model3dBusyService } from './services/model3d-busy.service.ts';
+import { Model3dSceneService } from './services/model3d-scene.service.ts';
+import { Model3dStorageService } from './services/model3d-storage.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { PoiService } from './services/poi.service.ts';
@@ -18,6 +23,11 @@ import { SiteService } from './services/site.service.ts';
 import { ThemeService } from './services/theme.service.ts';
 import { VolumeService, type VolumeWorkerPort } from './services/volume.service.ts';
 import { decodePoiIcon, releasePoiIcon } from './view/poi-icon-image.ts';
+import { PlacementCatalogService } from './services/placement-catalog.service.ts';
+import { UnsavedGuardService } from './services/unsaved-guard.service.ts';
+import { Model3dBuilder, Model3dLayerAdapter } from './app/viewport.ts';
+import { ModelLoader } from './view/model3d/model-loader.ts';
+import type { Object3D } from 'three';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -144,6 +154,53 @@ export const appConfig: ApplicationConfig = {
         return measure;
       },
     },
+    // 3D モデル(詳細設計 §14.8.1)。層は 3D 表示ができてから Model3dLayerAdapter へ付く。
+    { provide: Model3dBusyService, useFactory: () => new Model3dBusyService() },
+    { provide: Model3dSceneService, useFactory: () => new Model3dSceneService() },
+    { provide: ModelLoader, useFactory: () => new ModelLoader() },
+    {
+      provide: Model3dStorageService,
+      useFactory: () => new Model3dStorageService({ bridge: inject(BridgeService).api, busy: inject(Model3dBusyService), notices: inject(NoticeService) }),
+    },
+    { provide: Model3dBuilder, useFactory: () => new Model3dBuilder(inject(ModelLoader)) },
+    { provide: Model3dLayerAdapter, useFactory: () => new Model3dLayerAdapter(inject(Model3dSceneService)) },
+    {
+      provide: ModelLoadService,
+      useFactory: () =>
+        new ModelLoadService<Object3D>({
+          storage: inject(Model3dStorageService),
+          scene: inject(Model3dSceneService),
+          busy: inject(Model3dBusyService),
+          builder: inject(Model3dBuilder),
+          layer: inject(Model3dLayerAdapter),
+          log: (message) => console.warn(message),
+        }),
+    },
+    {
+      provide: PlacementCatalogService,
+      useFactory: () =>
+        new PlacementCatalogService<Object3D>({
+          storage: inject(Model3dStorageService),
+          scene: inject(Model3dSceneService),
+          busy: inject(Model3dBusyService),
+          notices: inject(NoticeService),
+          loader: inject(ModelLoadService) as ModelLoadService<Object3D>,
+        }),
+    },
+    {
+      provide: LibraryCatalogService,
+      useFactory: () => new LibraryCatalogService({ storage: inject(Model3dStorageService), busy: inject(Model3dBusyService), notices: inject(NoticeService) }),
+    },
+    {
+      provide: UnsavedGuardService,
+      useFactory: () =>
+        new UnsavedGuardService({
+          scene: inject(Model3dSceneService),
+          busy: inject(Model3dBusyService),
+          catalog: inject(PlacementCatalogService),
+          bridge: inject(BridgeService).api,
+        }),
+    },
     provideAppInitializer(async () => {
       const settings = inject(SettingsService);
       const i18n = inject(I18nService);
@@ -151,17 +208,21 @@ export const appConfig: ApplicationConfig = {
       const instances = inject(InstanceService);
       const notices = inject(NoticeService);
       const cache = inject(CacheService);
-      inject(SiteService);
       inject(CropService);
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);
+      const site = inject(SiteService);
+      // 未保存の確認と終了の確認をつなぐ(詳細設計 §14.8.3・§14.8.4)。
+      inject(UnsavedGuardService).attach(site, instances);
+      const storage = inject(Model3dStorageService);
       await settings.load();
       await i18n.setLanguage(resolveLanguage(settings.settings().language, settings.osLanguage()));
       theme.apply();
       if (settings.loadFailed()) notices.report(`${APP_TARGET_PREFIX}settings`, 'settingsReset');
       await instances.load();
       await cache.load();
+      void storage.refreshStatus();
     }),
   ],
 };

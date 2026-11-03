@@ -27,6 +27,7 @@ updated: 2026-11-03
 | 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
 | 12. 点群のドールハウス表示 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
 | 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
+| 14. 3D モデルの配置とライブラリ | [detailed-design/model3d.md](detailed-design/model3d.md)(〜§14.4)・[detailed-design/model3d-2.md](detailed-design/model3d-2.md)(§14.5〜) |
 
 ## 1. ファイル構成設計
 

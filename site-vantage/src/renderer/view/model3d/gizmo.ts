@@ -1,0 +1,574 @@
+// 移動・回転・スケールのギズモ(詳細設計 §14.1.3、§14.6.2、機能設計 §13.19.2)。移植元は MM cad-transform-gizmo.ts。
+// 部品の形・色・大きさの係数・ドラッグの式は移植元のまま、入力は Model3dController が入力の調停(詳細設計 §14.7)から渡す。
+// 移植元の 3D ビューの口・document の押下の先取り・カメラの操作の抑止・canvas のタッチの既定動作の保持は持たない(入力は詳細設計 §14.7 の調停が受ける)。ハンドルの当たりは自前の光線で判定する。
+import {
+  BoxGeometry,
+  BufferGeometry,
+  type Camera,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
+  Line,
+  LineBasicMaterial,
+  type Material,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  type Object3D,
+  PlaneGeometry,
+  Quaternion,
+  Raycaster,
+  TorusGeometry,
+  Vector2,
+  Vector3,
+} from 'three';
+
+/** ギズモの操作モード。 */
+export type GizmoMode = 'translate' | 'rotate' | 'scale';
+/** 座標系('world' はサイト座標、'local' は OBJECT 座標)。 */
+export type GizmoSpace = 'world' | 'local';
+/** 操作の軸('xy' は XY 平面のハンドル、'xyz' は中央のハンドルの等倍スケール)。 */
+export type GizmoAxis = 'x' | 'y' | 'z' | 'xy' | 'xyz';
+
+/** 描く順(詳細設計 §14.6.2。透過の列の最後)。 */
+export const GIZMO_RENDER_ORDER = 1000;
+/** カメラからの距離に対する見かけの大きさの係数(移植元と同じ)。 */
+export const GIZMO_SCREEN_SIZE_FACTOR = 0.3;
+
+const AXIS_VECTORS: Record<'x' | 'y' | 'z', Vector3> = {
+  x: new Vector3(1, 0, 0),
+  y: new Vector3(0, 1, 0),
+  z: new Vector3(0, 0, 1),
+};
+
+interface HandleMaterialBase {
+  baseColor: number;
+  baseEmissiveIntensity: number;
+  baseOpacity: number;
+}
+
+const HIGHLIGHT_LERP = 0.45;
+const HIGHLIGHT_EMISSIVE = 1.2;
+
+// 補助の表示は深度を比べず、透過の列で最後に描く(詳細設計 §14.6.2)。
+function createColorMaterial(hex: number, opacity = 1): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.35, metalness: 0, roughness: 0.35, depthTest: false, depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity });
+  material.userData = { baseColor: hex, baseEmissiveIntensity: 0.35, baseOpacity: opacity } satisfies HandleMaterialBase;
+  return material;
+}
+
+function setMaterialHighlight(material: MeshStandardMaterial, highlighted: boolean): void {
+  const base = material.userData as Partial<HandleMaterialBase>;
+  if (base.baseColor === undefined || base.baseEmissiveIntensity === undefined || base.baseOpacity === undefined) return;
+  if (highlighted) {
+    material.color.setHex(base.baseColor).lerp(new Color(0xffffff), HIGHLIGHT_LERP);
+    material.emissive.setHex(base.baseColor).lerp(new Color(0xffffff), HIGHLIGHT_LERP / 2);
+    material.emissiveIntensity = HIGHLIGHT_EMISSIVE;
+    material.opacity = Math.min(base.baseOpacity + 0.25, 1);
+  } else {
+    material.color.setHex(base.baseColor);
+    material.emissive.setHex(base.baseColor);
+    material.emissiveIntensity = base.baseEmissiveIntensity;
+    material.opacity = base.baseOpacity;
+  }
+}
+
+/** 当たりの判定用(描かない。自前の光線だけが当てる)。 */
+function createPickerMaterial(): MeshBasicMaterial {
+  return new MeshBasicMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity: 0 });
+}
+
+function createHelperLineMaterial(): LineBasicMaterial {
+  return new LineBasicMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity: 0.5 });
+}
+
+function createHelperPlaneMaterial(): MeshBasicMaterial {
+  return new MeshBasicMaterial({ side: DoubleSide, wireframe: true, opacity: 0.5, transparent: true, depthTest: false, depthWrite: false });
+}
+
+function arrowGeometry(): CylinderGeometry {
+  const geometry = new CylinderGeometry(0, 0.04, 0.1, 12);
+  geometry.translate(0, 0.05, 0);
+  return geometry;
+}
+
+function rotateDirectionArrowGeometry(): CylinderGeometry {
+  const geometry = new CylinderGeometry(0, 0.07, 0.18, 14);
+  geometry.translate(0, 0.09, 0);
+  return geometry;
+}
+
+/** 円錐(根本が原点、+Y に先端)を位置と向きへ焼き込む。 */
+function bakeDirectionalCone(geometry: CylinderGeometry, position: [number, number, number], direction: [number, number, number]): CylinderGeometry {
+  const quaternion = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...direction).normalize());
+  const baked = geometry.clone();
+  baked.applyMatrix4(new Matrix4().compose(new Vector3(...position), quaternion, new Vector3(1, 1, 1)));
+  geometry.dispose();
+  return baked;
+}
+
+function scaleHandleGeometry(): BoxGeometry {
+  return new BoxGeometry(0.08, 0.08, 0.08);
+}
+
+function scaleLineGeometry(): CylinderGeometry {
+  const geometry = new CylinderGeometry(0.009, 0.009, 0.76, 12);
+  geometry.translate(0, 0.38, 0);
+  return geometry;
+}
+
+function lineGeometry(): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3));
+  return geometry;
+}
+
+function lineGeometry2(): CylinderGeometry {
+  const geometry = new CylinderGeometry(0.014, 0.014, 0.5, 12);
+  geometry.translate(0, 0.25, 0);
+  return geometry;
+}
+
+/** 部分木のジオメトリと材質を捨てる(同じものは 1 回)。 */
+function disposeTree(root: Object3D): void {
+  const seen = new Set<unknown>();
+  root.traverse((o) => {
+    const m = o as Object3D & { geometry?: BufferGeometry; material?: Material | Material[] };
+    if (m.geometry !== undefined && !seen.has(m.geometry)) {
+      seen.add(m.geometry);
+      m.geometry.dispose();
+    }
+    for (const mat of m.material === undefined ? [] : Array.isArray(m.material) ? m.material : [m.material]) {
+      if (seen.has(mat)) continue;
+      seen.add(mat);
+      mat.dispose();
+    }
+  });
+}
+
+/** [部品, 位置?, 回転?, 拡大?](移植元の gizmoMap の 1 要素と同じ形)。 */
+type GizmoPart = [Mesh | Line, number[]?, number[]?, number[]?];
+
+/** 位置・回転・拡大をジオメトリへ焼き込んで 1 つのグループにまとめる。 */
+function setupGizmo(parts: Record<string, GizmoPart[]>): Group {
+  const group = new Group();
+  for (const name of Object.keys(parts)) {
+    for (const [object, position, rotation, scale] of parts[name]!) {
+      object.name = name;
+      if (position) object.position.set(position[0]!, position[1]!, position[2]!);
+      if (rotation) object.rotation.set(rotation[0]!, rotation[1]!, rotation[2]!);
+      if (scale) object.scale.set(scale[0]!, scale[1]!, scale[2]!);
+      object.updateMatrix();
+      const baked = object.geometry.clone();
+      baked.applyMatrix4(object.matrix);
+      object.geometry.dispose();
+      object.geometry = baked;
+      object.renderOrder = GIZMO_RENDER_ORDER;
+      object.position.set(0, 0, 0);
+      object.rotation.set(0, 0, 0);
+      object.scale.set(1, 1, 1);
+      group.add(object);
+    }
+  }
+  return group;
+}
+
+/** 描く面の上の位置(CSS の px)と大きさ。 */
+export interface GizmoPointer {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * 3D モデルの移動・回転・スケールのギズモ。translate・rotate は座標系の軸、scale はモデルの局所の軸。
+ * root は層の補助の表示のグループに置き、モデルの外側の子にしない(詳細設計 §14.6.1)。
+ */
+export class TransformGizmo {
+  readonly root = new Group();
+  /** ドラッグで変えたとき(毎回)。 */
+  onChange: (() => void) | null = null;
+  /** 座標系。translate・rotate の軸に効く(scale はいつも局所の軸)。 */
+  space: GizmoSpace = 'world';
+  /** スケールの軸のハンドルを全軸へ同じ倍率で掛ける(比の固定)。 */
+  uniformScale = false;
+
+  #target: Object3D | null = null;
+  #mode: GizmoMode = 'translate';
+  #builtMode: GizmoMode | null = null;
+  #helperGroup: Group | null = null;
+  #pickerGroup: Group | null = null;
+  readonly #handleMaterials = new Map<GizmoAxis, MeshStandardMaterial[]>();
+  #hoveredAxis: GizmoAxis | null = null;
+  #camera: Camera | null = null;
+  #size = { width: 0, height: 0 };
+
+  #dragging = false;
+  #dragMoved = false;
+  #dragAxis: GizmoAxis = 'x';
+  readonly #dragPlaneNormal = new Vector3();
+  readonly #dragPlaneOrigin = new Vector3();
+  readonly #dragAxisDir = new Vector3();
+  readonly #dragStartPoint = new Vector3();
+  readonly #startPosition = new Vector3();
+  readonly #startQuaternion = new Quaternion();
+  readonly #startScale = new Vector3();
+  readonly #guideQuaternionInverse = new Quaternion();
+
+  constructor() {
+    this.root.name = 'sv-model3d-gizmo';
+    this.root.visible = false;
+  }
+
+  get isDragging(): boolean {
+    return this.#dragging;
+  }
+
+  get target(): Object3D | null {
+    return this.#target;
+  }
+
+  get mode(): GizmoMode {
+    return this.#mode;
+  }
+
+  get hoveredAxis(): GizmoAxis | null {
+    return this.#hoveredAxis;
+  }
+
+  /** 対象にギズモを出す。ドラッグ中の付け替えは前のドラッグを取り消してから。 */
+  attach(target: Object3D, mode: GizmoMode): void {
+    if (this.#target !== target && this.#dragging) this.cancel();
+    this.#target = target;
+    if (this.#mode !== mode || this.#builtMode !== mode) {
+      this.#mode = mode;
+      this.#rebuild();
+    }
+    this.root.visible = true;
+  }
+
+  /** ギズモを隠す。ドラッグ中なら取り消す(対象を押した時の変形へ戻す)。 */
+  detach(): void {
+    if (this.#dragging) this.cancel();
+    this.#target = null;
+    this.#setHovered(null);
+    this.#hideHelpers();
+    this.root.visible = false;
+  }
+
+  /** 捨てる。2 回目以降は何もしない。 */
+  dispose(): void {
+    this.detach();
+    disposeTree(this.root);
+    this.root.clear();
+    this.root.removeFromParent();
+    this.#handleMaterials.clear();
+    this.#helperGroup = null;
+    this.#pickerGroup = null;
+    this.#builtMode = null;
+  }
+
+  /** 毎フレームの追従。対象の位置へ置き、カメラからの距離 × 0.3 の大きさにする(ドラッグ中は大きさを保つ)。 */
+  update(camera: Camera): void {
+    this.#camera = camera;
+    const target = this.#target;
+    if (target === null || !this.root.visible) return;
+    target.updateWorldMatrix(true, false);
+    target.getWorldPosition(this.root.position);
+    if (this.#mode === 'scale' || this.space === 'local') target.getWorldQuaternion(this.root.quaternion);
+    else this.root.quaternion.identity();
+    if (this.#dragging && this.#helperGroup !== null) {
+      // ガイドはドラッグを始めた位置に留める(root の追従を打ち消す)。
+      const guide = this.#helperGroup.children.find((c) => c.name === this.#dragAxis);
+      if (guide !== undefined) {
+        const scale = this.root.scale.x || 1;
+        this.#guideQuaternionInverse.copy(this.root.quaternion).invert();
+        guide.position.copy(this.#dragPlaneOrigin).sub(this.root.position).applyQuaternion(this.#guideQuaternionInverse).divideScalar(scale);
+      }
+    }
+    if (!this.#dragging) {
+      camera.updateMatrixWorld();
+      const cameraPosition = new Vector3().setFromMatrixPosition(camera.matrixWorld);
+      this.root.scale.setScalar(Math.max(cameraPosition.distanceTo(this.root.position) * GIZMO_SCREEN_SIZE_FACTOR, 0.001));
+    }
+    this.root.updateMatrixWorld(true);
+  }
+
+  /** 位置がハンドルに当たればその軸(自前の光線。出していない・対象が無ければ null)。状態を変えない。 */
+  hitTest(p: GizmoPointer, camera: Camera): GizmoAxis | null {
+    const picker = this.#pickerGroup;
+    if (picker === null || this.#target === null || !this.root.visible || p.width <= 0 || p.height <= 0) return null;
+    this.root.updateMatrixWorld(true);
+    const raycaster = new Raycaster();
+    raycaster.setFromCamera(new Vector2((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1), camera);
+    const hits = raycaster.intersectObjects(picker.children, false);
+    return hits.length > 0 ? (hits[0]!.object.name as GizmoAxis) : null;
+  }
+
+  /** ホバーの軸のハイライト。 */
+  hover(axis: GizmoAxis | null): void {
+    if (this.#dragging || axis === this.#hoveredAxis) return;
+    this.#setHovered(axis);
+  }
+
+  /** ドラッグを始める。ドラッグの平面と交われなければ始めずに偽。 */
+  begin(axis: GizmoAxis, p: GizmoPointer, camera: Camera): boolean {
+    const target = this.#target;
+    if (target === null) return false;
+    this.#camera = camera;
+    this.#size = { width: p.width, height: p.height };
+    this.#dragging = true;
+    this.#dragMoved = false;
+    this.#dragAxis = axis;
+    target.getWorldPosition(this.#dragPlaneOrigin);
+    this.#startPosition.copy(target.position);
+    this.#startQuaternion.copy(target.quaternion);
+    this.#startScale.copy(target.scale);
+    if (axis === 'x' || axis === 'y' || axis === 'z') {
+      this.#dragAxisDir.copy(AXIS_VECTORS[axis]);
+      if (this.#mode === 'scale' || this.space === 'local') this.#dragAxisDir.applyQuaternion(this.#startQuaternion).normalize();
+    }
+    camera.updateMatrixWorld();
+    const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld).sub(this.#dragPlaneOrigin).normalize();
+    if (axis === 'xyz') {
+      this.#dragPlaneNormal.copy(eye);
+    } else if (axis === 'xy') {
+      this.#dragPlaneNormal.copy(AXIS_VECTORS.z);
+      if (this.space === 'local') this.#dragPlaneNormal.applyQuaternion(this.#startQuaternion).normalize();
+    } else if (this.#mode === 'rotate') {
+      this.#dragPlaneNormal.copy(this.#dragAxisDir);
+    } else {
+      this.#dragPlaneNormal.copy(this.#dragAxisDir).cross(new Vector3().copy(eye).cross(this.#dragAxisDir));
+      if (this.#dragPlaneNormal.lengthSq() < 1e-10) this.#dragPlaneNormal.copy(eye);
+      this.#dragPlaneNormal.normalize();
+    }
+    const start = this.#intersectDragPlane(p.x, p.y);
+    if (start === null) {
+      this.#dragging = false;
+      return false;
+    }
+    this.#dragStartPoint.copy(start);
+    this.#showHelper(axis);
+    this.#refreshHighlights();
+    return true;
+  }
+
+  /** ドラッグの移動。対象を変えたら真。 */
+  drag(x: number, y: number): boolean {
+    const target = this.#target;
+    if (!this.#dragging || target === null) return false;
+    const point = this.#intersectDragPlane(x, y);
+    if (point === null) return false;
+    if (this.#mode === 'translate') {
+      const offset = new Vector3().subVectors(point, this.#dragStartPoint);
+      if (this.#dragAxis === 'xy') target.position.copy(this.#startPosition).add(offset);
+      else target.position.copy(this.#startPosition).addScaledVector(this.#dragAxisDir, offset.dot(this.#dragAxisDir));
+    } else if (this.#mode === 'rotate') {
+      const from = new Vector3().subVectors(this.#dragStartPoint, this.#dragPlaneOrigin);
+      const to = new Vector3().subVectors(point, this.#dragPlaneOrigin);
+      from.addScaledVector(this.#dragAxisDir, -from.dot(this.#dragAxisDir));
+      to.addScaledVector(this.#dragAxisDir, -to.dot(this.#dragAxisDir));
+      if (from.lengthSq() < 1e-10 || to.lengthSq() < 1e-10) return false;
+      const angle = Math.atan2(new Vector3().crossVectors(from, to).dot(this.#dragAxisDir), from.dot(to));
+      target.quaternion.copy(new Quaternion().setFromAxisAngle(this.#dragAxisDir, angle)).multiply(this.#startQuaternion);
+    } else if (this.#dragAxis === 'xyz') {
+      const startDistance = this.#dragStartPoint.distanceTo(this.#dragPlaneOrigin);
+      if (startDistance < 1e-10) return false;
+      target.scale.copy(this.#startScale).multiplyScalar(Math.max(point.distanceTo(this.#dragPlaneOrigin) / startDistance, 0.01));
+    } else if (this.#dragAxis !== 'xy') {
+      const amount = new Vector3().subVectors(point, this.#dragStartPoint).dot(this.#dragAxisDir);
+      // ギズモの見かけの大きさを基準に倍率へ直す。
+      const factor = Math.max(1 + amount / Math.max(this.root.scale.x, 1e-6), 0.01);
+      const scale = target.scale.copy(this.#startScale);
+      if (this.uniformScale) scale.multiplyScalar(factor);
+      else scale[this.#dragAxis] = this.#startScale[this.#dragAxis] * factor;
+    } else {
+      return false;
+    }
+    this.#dragMoved = true;
+    this.onChange?.();
+    return true;
+  }
+
+  /** ドラッグを終える。動かしていれば真(確定する)。 */
+  end(): boolean {
+    if (!this.#dragging) return false;
+    this.#dragging = false;
+    this.#hideHelpers();
+    this.#refreshHighlights();
+    return this.#dragMoved;
+  }
+
+  /** ドラッグを取り消し、押した時の変形へ戻す。 */
+  cancel(): void {
+    const target = this.#target;
+    if (!this.#dragging) return;
+    this.#dragging = false;
+    this.#hideHelpers();
+    if (this.#dragMoved && target !== null) {
+      target.position.copy(this.#startPosition);
+      target.quaternion.copy(this.#startQuaternion);
+      target.scale.copy(this.#startScale);
+      this.onChange?.();
+    }
+    this.#refreshHighlights();
+  }
+
+  #setHovered(axis: GizmoAxis | null): void {
+    this.#hoveredAxis = axis;
+    this.#refreshHighlights();
+  }
+
+  #refreshHighlights(): void {
+    const active = this.#dragging ? this.#dragAxis : this.#hoveredAxis;
+    for (const [axis, materials] of this.#handleMaterials) for (const m of materials) setMaterialHighlight(m, axis === active);
+  }
+
+  #showHelper(axis: GizmoAxis): void {
+    for (const child of this.#helperGroup?.children ?? []) child.visible = child.name === axis;
+  }
+
+  #hideHelpers(): void {
+    for (const child of this.#helperGroup?.children ?? []) child.visible = false;
+  }
+
+  /** 光線とドラッグの平面の交点(カメラの後ろ・平行なら null)。 */
+  #intersectDragPlane(x: number, y: number): Vector3 | null {
+    const camera = this.#camera;
+    const { width, height } = this.#size;
+    if (camera === null || width <= 0 || height <= 0) return null;
+    const origin = new Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const direction = new Vector3((x / width) * 2 - 1, -(y / height) * 2 + 1, 1).unproject(camera).sub(origin).normalize();
+    const denominator = direction.dot(this.#dragPlaneNormal);
+    if (Math.abs(denominator) < 1e-6) return null;
+    const t = new Vector3().subVectors(this.#dragPlaneOrigin, origin).dot(this.#dragPlaneNormal) / denominator;
+    if (t <= 0) return null;
+    return origin.addScaledVector(direction, t);
+  }
+
+  #rebuild(): void {
+    disposeTree(this.root);
+    this.root.clear();
+    this.#builtMode = this.#mode;
+    const matRed = (): MeshStandardMaterial => createColorMaterial(0xff0000);
+    const matGreen = (): MeshStandardMaterial => createColorMaterial(0x00ff00);
+    const matBlue = (): MeshStandardMaterial => createColorMaterial(0x0000ff);
+    const axisLines = (): Record<string, GizmoPart[]> => ({
+      x: [[new Line(lineGeometry(), createHelperLineMaterial()), [-1e3, 0, 0], undefined, [1e6, 1, 1]]],
+      y: [[new Line(lineGeometry(), createHelperLineMaterial()), [0, -1e3, 0], [0, 0, Math.PI / 2], [1e6, 1, 1]]],
+      z: [[new Line(lineGeometry(), createHelperLineMaterial()), [0, 0, -1e3], [0, -Math.PI / 2, 0], [1e6, 1, 1]]],
+    });
+    let gizmo: Group;
+    let picker: Group;
+    let helper: Group;
+    if (this.#mode === 'translate') {
+      gizmo = setupGizmo({
+        x: [
+          [new Mesh(arrowGeometry(), matRed()), [0.5, 0, 0], [0, 0, -Math.PI / 2]],
+          [new Mesh(arrowGeometry(), matRed()), [-0.5, 0, 0], [0, 0, Math.PI / 2]],
+          [new Mesh(lineGeometry2(), matRed()), [0, 0, 0], [0, 0, -Math.PI / 2]],
+        ],
+        y: [
+          [new Mesh(arrowGeometry(), matGreen()), [0, 0.5, 0]],
+          [new Mesh(arrowGeometry(), matGreen()), [0, -0.5, 0], [Math.PI, 0, 0]],
+          [new Mesh(lineGeometry2(), matGreen())],
+        ],
+        z: [
+          [new Mesh(arrowGeometry(), matBlue()), [0, 0, 0.5], [Math.PI / 2, 0, 0]],
+          [new Mesh(arrowGeometry(), matBlue()), [0, 0, -0.5], [-Math.PI / 2, 0, 0]],
+          [new Mesh(lineGeometry2(), matBlue()), undefined, [Math.PI / 2, 0, 0]],
+        ],
+        xy: [[new Mesh(new BoxGeometry(0.35, 0.35, 0.01), createColorMaterial(0x0000ff, 0.5)), [0.25, 0.25, 0]]],
+      });
+      const cone = (): CylinderGeometry => new CylinderGeometry(0.2, 0, 0.6, 4);
+      picker = setupGizmo({
+        x: [
+          [new Mesh(cone(), createPickerMaterial()), [0.3, 0, 0], [0, 0, -Math.PI / 2]],
+          [new Mesh(cone(), createPickerMaterial()), [-0.3, 0, 0], [0, 0, Math.PI / 2]],
+        ],
+        y: [
+          [new Mesh(cone(), createPickerMaterial()), [0, 0.3, 0]],
+          [new Mesh(cone(), createPickerMaterial()), [0, -0.3, 0], [0, 0, Math.PI]],
+        ],
+        z: [
+          [new Mesh(cone(), createPickerMaterial()), [0, 0, 0.3], [Math.PI / 2, 0, 0]],
+          [new Mesh(cone(), createPickerMaterial()), [0, 0, -0.3], [-Math.PI / 2, 0, 0]],
+        ],
+        xy: [[new Mesh(new BoxGeometry(0.4, 0.4, 0.01), createPickerMaterial()), [0.3, 0.3, 0]]],
+      });
+      helper = setupGizmo({ ...axisLines(), xy: [[new Mesh(new PlaneGeometry(20, 20, 60, 60), createHelperPlaneMaterial())]] });
+    } else if (this.#mode === 'rotate') {
+      const ringGeometry = (): TorusGeometry => new TorusGeometry(0.5, 0.02, 16, 64);
+      const ringPickerGeometry = (): TorusGeometry => new TorusGeometry(0.5, 0.08, 4, 16);
+      const helperArcGeometry = (): TorusGeometry => new TorusGeometry(0.6, 0.008, 8, 32, Math.PI);
+      const r = (0.5 * Math.SQRT2) / 2;
+      gizmo = setupGizmo({
+        x: [
+          [new Mesh(ringGeometry(), matRed()), [0, 0, 0], [0, Math.PI / 2, 0]],
+          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [0, r, -r], [0, r, r]), matRed())],
+        ],
+        y: [
+          [new Mesh(ringGeometry(), matGreen()), [0, 0, 0], [Math.PI / 2, 0, 0]],
+          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [r, 0, r], [-r, 0, r]), matGreen())],
+        ],
+        z: [
+          [new Mesh(ringGeometry(), matBlue()), [0, 0, 0]],
+          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [r, r, 0], [-r, r, 0]), matBlue())],
+        ],
+      });
+      picker = setupGizmo({
+        x: [[new Mesh(ringPickerGeometry(), createPickerMaterial()), [0, 0, 0], [0, Math.PI / 2, 0]]],
+        y: [[new Mesh(ringPickerGeometry(), createPickerMaterial()), [0, 0, 0], [Math.PI / 2, 0, 0]]],
+        z: [[new Mesh(ringPickerGeometry(), createPickerMaterial()), [0, 0, 0]]],
+      });
+      helper = setupGizmo({
+        x: [[new Line(helperArcGeometry(), createHelperLineMaterial()), [0, 0, 0], [0, Math.PI / 2, 0]]],
+        y: [[new Line(helperArcGeometry(), createHelperLineMaterial()), [0, 0, 0], [Math.PI / 2, 0, 0]]],
+        z: [[new Line(helperArcGeometry(), createHelperLineMaterial()), [0, 0, 0]]],
+      });
+    } else {
+      gizmo = setupGizmo({
+        x: [
+          [new Mesh(scaleHandleGeometry(), matRed()), [0.8, 0, 0]],
+          [new Mesh(scaleLineGeometry(), matRed()), [0, 0, 0], [0, 0, -Math.PI / 2]],
+        ],
+        y: [
+          [new Mesh(scaleHandleGeometry(), matGreen()), [0, 0.8, 0]],
+          [new Mesh(scaleLineGeometry(), matGreen())],
+        ],
+        z: [
+          [new Mesh(scaleHandleGeometry(), matBlue()), [0, 0, 0.8]],
+          [new Mesh(scaleLineGeometry(), matBlue()), undefined, [Math.PI / 2, 0, 0]],
+        ],
+        xyz: [[new Mesh(scaleHandleGeometry(), createColorMaterial(0xffffff, 0.25)), [0, 0, 0]]],
+      });
+      const box = (): BoxGeometry => scaleHandleGeometry().scale(1.5, 1.5, 1.5);
+      picker = setupGizmo({
+        x: [[new Mesh(box(), createPickerMaterial()), [0.8, 0, 0]]],
+        y: [[new Mesh(box(), createPickerMaterial()), [0, 0.8, 0]]],
+        z: [[new Mesh(box(), createPickerMaterial()), [0, 0, 0.8]]],
+        xyz: [[new Mesh(box(), createPickerMaterial()), [0, 0, 0]]],
+      });
+      helper = setupGizmo(axisLines());
+    }
+    this.#handleMaterials.clear();
+    this.#hoveredAxis = null;
+    for (const child of gizmo.children) {
+      const material = (child as Mesh).material as MeshStandardMaterial;
+      if (!('baseColor' in material.userData)) continue;
+      const axis = child.name as GizmoAxis;
+      const list = this.#handleMaterials.get(axis) ?? [];
+      list.push(material);
+      this.#handleMaterials.set(axis, list);
+    }
+    for (const child of helper.children) child.visible = false;
+    picker.name = 'picker';
+    this.#helperGroup = helper;
+    this.#pickerGroup = picker;
+    this.root.add(gizmo, picker, helper);
+  }
+}

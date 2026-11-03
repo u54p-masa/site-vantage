@@ -1,0 +1,355 @@
+# test-unit.yml の分割パーツ(3D モデル: 入力の調停・持ち手の口・拾う口・面の当てはめ・再配置・変形・ギズモ)。帯は UT-1470〜UT-1529 / UT-W870〜UT-W889。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: input-arbiter の step(state, event, context) は純関数として直接呼び、事象の時刻と座標を試験が決める。拾う口と面の当てはめは WebGL の無い three の Scene とカメラで、期待値は試験の中で式を通さずに作る(既知の平面の上の点・既知の交点)。
+cases:
+  - id: UT-1470
+    type: blackbox
+    title: "step() の押下の優先の順はギズモ → 再配置 → その他(視点へ渡す)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/input-arbiter.ts の step"
+    design_ref: "detailed-design.md §14.7.2、functional-design.md §13.11.3"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "idle で a. 左・ギズモに当たる・再配置のモード・Ctrl b. 左・ギズモに当たらない・再配置のモード・Ctrl c. 左・再配置のモード・修飾なし d. 左・通常のモード e. 右・ギズモに当たる f. 中ボタン の押下を送る"
+    expected: "1. a は gizmo の状態で claim と gizmoBegin。2. b は relocateHold で claim と setTimer(5,000 ms)。3. c・d・e・f は pending で pass"
+
+  - id: UT-1471
+    type: blackbox
+    title: "計測の道具を選んでいる間はギズモの当たりを偽にし、選択とメニューの持ち手は pass だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/input-arbiter.ts と model3d-controller.ts"
+    design_ref: "detailed-design.md §14.7.3、functional-design.md §13.11.3"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "context の計測の道具を真、ギズモの当たりの判定を真にして、左の押下・左の 3 px 以内の離し・右の 3 px 以内の離し・ダブルクリックを送る。道具を外して同じ押下を送る"
+    expected: "1. 道具がある間は gizmoBegin・selectAt・openMenu・relocateAt のどれも出ず、命令が pass だけ。2. コントローラがギズモを隠す。3. 道具を外すとギズモが戻り、押下が gizmoBegin になる"
+
+  - id: UT-1472
+    type: blackbox
+    title: "再配置のモードの左クリックは選択を 400 ms 遅らせ、その間の 3 px 以内の 2 回目で再配置にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/input-arbiter.ts の clickWait"
+    design_ref: "detailed-design.md §14.7.2、detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "再配置のモードで t = 0 に 3 px 以内のクリックを送り、2 回目のクリックを a. t = 399・2 px 先 b. t = 400・3 px 先 c. t = 400・4 px 先 にする。d. 2 回目を送らずに 400 ms の時間切れの事象を送る"
+    expected: "1. 1 回目は clickWait へ移り setTimer(400 ms)を出し、selectAt を出さない。2. a・b は clearTimer と 2 回目の位置の relocateAt で、selectAt を出さない。3. c は relocateAt を出さない。4. d は 1 回目の位置の selectAt で idle"
+
+  - id: UT-1473
+    type: blackbox
+    title: "右ボタンを 3 px 以内で離すとメニューを開き、3 px を超えたら開かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/input-arbiter.ts の pending"
+    design_ref: "detailed-design.md §14.7.2、functional-design.md §13.11.1"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "右の押下の後、a. 移動なしで離す b. (3, 0) で離す c. (2, 2) で離す(距離 2.83)d. (3, 1) で離す e. (4, 0) へ動かして (0, 0) へ戻って離す"
+    expected: "a・b・c は離した位置の openMenu で menuOpen。d・e は openMenu を出さずに idle(視点の平行移動のまま)"
+
+  - id: UT-1474
+    type: blackbox
+    title: "通常のモードの左を 3 px 以内で離すとすぐ選び、3 px を超えたら何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/input-arbiter.ts の pending"
+    design_ref: "detailed-design.md §14.7.2、functional-design.md §13.11.2"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "通常のモードで左の押下の後、a. (3, 0) で離す b. (3, 1) で離す。左のダブルクリックの 2 回を 100 ms 間隔で送る"
+    expected: "a は selectAt で idle で setTimer を出さない。b は何も出さずに idle。ダブルクリックは 2 回の selectAt だけで relocateAt を出さない"
+
+  - id: UT-1475
+    type: blackbox
+    title: "再配置の Ctrl + 左は離す位置で決め、取り消し・フォーカスの喪失・5 秒で状態を残さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/input-arbiter.ts の relocateHold"
+    design_ref: "detailed-design.md §14.7.2、detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "relocateHold で a. 3 px 以内で離す b. 4 px 先で離す c. lostpointercapture d. window の blur e. 5,000 ms の時間切れの事象 を送る。それぞれの後に左の押下を送る"
+    expected: "1. a は relocateAt と clearTimer で idle。2. b・c・d・e は relocateAt を出さずに idle。3. 後の押下が普通に振り分けられる"
+
+  - id: UT-1476
+    type: blackbox
+    title: "ギズモのドラッグは始め・動き・終わりの命令を出し、取り消しでも終える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/input-arbiter.ts の gizmo"
+    design_ref: "detailed-design.md §14.7.2"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "ギズモに当たる左の押下・移動 2 回・離す。別に押下・移動・lostpointercapture"
+    expected: "前者は gizmoBegin・gizmoDrag 2 回・gizmoEnd で idle。後者は gizmoEnd で idle。どちらも pass を出さない"
+
+  - id: UT-1477
+    type: blackbox
+    title: "メニューは Escape・外の押下・視点の操作・項目の選択で閉じ、Escape は開いているときだけ受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/input-arbiter.ts の menuOpen とキー"
+    design_ref: "detailed-design.md §14.7.2、detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "menuOpen で Escape・メニューの外の押下・視点の操作の開始・項目の選択を 1 つずつ送る。idle で Escape・Enter・Delete を送る"
+    expected: "1. menuOpen の 4 つはどれも closeMenu で idle で、Escape は受けたと返す。2. idle のキーはどれも受けずに返す(計測の持ち手へ渡る)"
+
+  - id: UT-1478
+    type: blackbox
+    title: "左の押下を pass するとき、表示中のモデルがあれば lookDelayPx を 3、無ければ 0 にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/input-arbiter.ts と model3d-controller.ts"
+    design_ref: "detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "context の表示中のモデルの有無を真・偽にして、ギズモに当たらない左の押下と右の押下を送り、持ち手の lookDelayPx() を読む"
+    expected: "左は表示中のモデルがあれば 3、無ければ 0。右の押下で値を変えない"
+
+  - id: UT-1479
+    type: blackbox
+    title: "持ち手の口は事象を運び、claim の後は視点を動かさず、pass の 3 px 以内の離しで click を届ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts の持ち手の口"
+    design_ref: "detailed-design.md §14.7.1"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "偽の canvas に持ち手 H1(claim を返す)と H2(pass を返す)を順に置き、押下・移動・離しを送る。H1 を外し、H2 だけで 3 px と 4 px の離しを送る。計測の持ち手に右・Ctrl + 左・修飾なしの左を送る"
+    expected: "1. H1 が claim の間は H2 に届かず、移動・離し・取り消しが H1 に届き、カメラが動かない。2. H2 だけでは視点が動き、3 px の離しで click が H2 に届き、4 px では届かない。3. 事象がボタン・修飾キー・時刻を持つ。4. 計測の持ち手は修飾なしの左以外に pass"
+    note: "4.(計測の持ち手は修飾なしの左以外に pass)は、計測の持ち手がこのブランチにまだ無いため、計測のブランチ site-vantage-measure を取り込むときにテストを足す。"
+
+  - id: UT-1480
+    type: blackbox
+    title: "SiteViewController は持ち手を 3D モデルの先・計測・3D モデルの後の順に並べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts と model3d-controller.ts"
+    design_ref: "detailed-design.md §14.7.1、functional-design.md §13.11.3"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "計測の偽の持ち手と Model3dController を持つ SiteViewController に、ギズモに当たる左・計測が受ける左・選択になる左を送る"
+    expected: "1. 並びが [3D モデルの先, 計測, 3D モデルの後]。2. ギズモに当たる左は計測に届かない。3. 計測が claim した押下は 3D モデルの後に届かない"
+
+  - id: UT-1481
+    type: blackbox
+    title: "ダブルクリックの 400 ms と 3 px は constants.ts の 1 か所に置いて計測と共有する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/constants.ts と input-arbiter.ts の原文"
+    design_ref: "detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "constants.ts の値を読み、join(process.cwd(), 'src/renderer/view/model3d/input-arbiter.ts') の原文を読む"
+    expected: "constants.ts に 400 と 3 の定数があり、input-arbiter.ts が数値の 400 と 3 を直接書かずに定数を import する"
+
+  - id: UT-1482
+    type: blackbox
+    title: "コントローラは命令をギズモ・拾う口・場面の呼び出しに替え、捕まえと 5 秒の時計を扱う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/model3d-controller.ts"
+    design_ref: "detailed-design.md §14.7.2、detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "偽の canvas・ギズモ・拾う口・Model3dSceneService で、ギズモのドラッグ・再配置の Ctrl + 左・選択・メニューを流す。処理中の行を選ぶ"
+    expected: "1. gizmo と relocateHold の間 setPointerCapture され、終わると外れる。2. setTimer(5,000)で時計が置かれ、時間切れで step に時間切れの事象が届く。3. selectAt で meshPickable だけに問い、relocateAt とメニューで pickNearest([cloud, mesh]) に問う。4. 処理中の行はギズモを出さない"
+
+  - id: UT-1483
+    type: blackbox
+    title: "meshPickable は表示中のモデルの中身の面の最も手前の交点を返し、補助の表示・非表示・読み込み中を辿らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/mesh-pick.ts"
+    design_ref: "detailed-design.md §14.6.3、functional-design.md §13.19.1"
+    spec_file: site-vantage/test/renderer/view/model3d/mesh-pick.test.ts
+    implemented: true
+    input: "カメラの前に、手前から 枠の補助の表示・非表示のモデル・読み込み中のモデル・表示中の箱 A・表示中の箱 B を光線の上に並べ、画面の中央で拾う。サイトの原点から 10^6 m 離した同じ並びでも拾う"
+    expected: "1. 当たりが A の手前の面の点で、種類が mesh。2. 原点から遠い並びでも点の誤差が 1 mm 以内。3. 何も無い位置は当たりなし"
+
+  - id: UT-1484
+    type: blackbox
+    title: "メッシュの当たりの奥行きは点群と同じ尺度で、法線はサイト座標でカメラの側を向く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/mesh-pick.ts と pick.ts の pickNearest"
+    design_ref: "detailed-design.md §14.6.3、functional-design.md §13.19.1"
+    spec_file: site-vantage/test/renderer/view/model3d/mesh-pick.test.ts
+    implemented: true
+    input: "a. 視線上 5 m に点群の点、7 m にメッシュ b. 7 m に点、5 m にメッシュ で pickNearest([cloud, mesh]) を呼ぶ。c. 外側を 90° 回してスケール (2, 1, 1) にしたモデルの面を、表と裏から拾う"
+    expected: "1. 奥行きが −(V × p).z。2. a は点、b はメッシュを採る。3. c の法線が回した後の面の向きの単位ベクトルで、裏から拾っても法線とカメラへの向きの内積が正"
+
+  - id: UT-1485
+    type: blackbox
+    title: "選択はメッシュの源だけに問い、点群に隠れていても当たる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/model3d-controller.ts の selectAt"
+    design_ref: "detailed-design.md §14.6.3、functional-design.md §13.11.2"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "視線上 5 m に点群の点、7 m にモデル M を置いて選ぶ。何にも当たらない位置で選ぶ"
+    expected: "前者は M を選ぶ。後者は選択を変えない"
+
+  - id: UT-1486
+    type: blackbox
+    title: "面の当てはめは 0.2 m 以内の点を最大 512 点集め、8 点未満を平面に乗らないとする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/plane-fit.ts"
+    design_ref: "detailed-design.md §14.6.3、functional-design.md §13.19.3"
+    spec_file: site-vantage/test/renderer/view/model3d/plane-fit.test.ts
+    implemented: true
+    input: "z = 0 の平面の上に、拾った点から a. 7 点 b. 8 点 c. 600 点 を 0.2 m 以内に置く。d. 0.2 m ちょうどの 4 点と 0.2001 m の 10 点を 4 点の内側の点に足す。点はすべて拾った画素から 12 px の中に写る"
+    expected: "1. a は平面に乗らない。2. b は法線 (0, 0, ±1) でカメラの側を向く。3. c は使った点が 512。4. d は 0.2 m ちょうどの点を数え、0.2001 m の点を数えない"
+
+  - id: UT-1487
+    type: blackbox
+    title: "面の当てはめは画面の 12 px の中に写る点だけを使い、厚みの比 0.2 を超えたら平面に乗らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/plane-fit.ts"
+    design_ref: "detailed-design.md §14.6.3"
+    spec_file: site-vantage/test/renderer/view/model3d/plane-fit.test.ts
+    implemented: true
+    input: "a. 0.2 m 以内で画面の 13 px 先に写る点だけを 20 点 b. 最小と中間の固有値の平方根の比が 0.2 ちょうどの点の組 c. 0.21 の点の組。点は CloudView.drawnNodes の偽から渡す"
+    expected: "a は点が 0 で平面に乗らない。b は平面に乗る。c は平面に乗らない"
+
+  - id: UT-1488
+    type: blackbox
+    title: "選択面に合わせるは水平のみのとき Z 軸まわりだけ回して基準面を面へ正対させ(メッシュは面の法線、点群は当てはめ)、乗らなければ位置だけを動かす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/relocation.ts と model3d-controller.ts の再配置"
+    design_ref: "detailed-design.md §14.6.3、functional-design.md §13.19.3"
+    spec_file: site-vantage/test/renderer/view/model3d/relocation.test.ts
+    implemented: true
+    input: "移動制限を水平のみ、基準点を −Y の面にして選択面に合わせるを ON にし、a. メッシュの鉛直の壁(Z まわりに斜め) b. 点群の鉛直の平面 c. 点群の 5 点だけの所 d. 何も無い所 で再配置する"
+    expected: "1. a・b は Z 軸まわりだけ回り(上方向は Z のまま変わらない)、基準面の外向きの法線が面の法線の逆向き(面へ向かう向き)に正対し、基準点が拾った点の水平位置へ来る(高さは保つ)。2. c は位置だけが動き、姿勢が変わらず、面の向きを求められない旨を 1 回知らせる。3. d は動かさない。(水平のみでないとき回さないことは UT-1489 で見る)"
+
+  - id: UT-1489
+    type: blackbox
+    title: "再配置の位置と姿勢の純関数は移動制限・基準点・水平にするを移植元と同じに当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/relocation.ts"
+    design_ref: "detailed-design.md §14.1.3、functional-design.md §13.19.3"
+    spec_file: site-vantage/test/renderer/view/model3d/relocation.test.ts
+    implemented: true
+    input: "MM cad-relocation-offset.ts の試験と同じ入力(移動制限 なし・XY・Z、基準点の各値、水平にするの ON・OFF)を渡す"
+    expected: "位置とクォータニオンが移植元の期待値と 10^−9 以内で一致する"
+
+  - id: UT-1490
+    type: blackbox
+    title: "記録 ⇄ 変形の往復で値と属性が変わらない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/model-transform.ts"
+    design_ref: "detailed-design.md §14.1.3"
+    spec_file: site-vantage/test/renderer/view/model3d/model-transform.test.ts
+    implemented: true
+    input: "rszeScale* と基準の属性と、SiteVantage が使わない属性を持つ記録を変形にして記録へ戻す。スケールの文字列に 1・1.0・1e-3・空・abc を渡す"
+    expected: "1. 位置・クォータニオン・スケールが往復で同じ。2. 基準の属性は withoutBaselineAttributes の規則どおり外れ、使わない属性は残る。3. スケールの文字列の読みが移植元と同じ"
+
+  - id: UT-1491
+    type: blackbox
+    title: "読み込みの補正(X 軸の反転・Y-up→Z-up・原点補正の 4 値)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/load-corrections.ts と origin-correction.ts"
+    design_ref: "detailed-design.md §14.6.1、functional-design.md §13.18.1"
+    spec_file: site-vantage/test/renderer/view/model3d/load-corrections.test.ts
+    implemented: true
+    input: "箱 (0..2, 0..4, 0..6) のメッシュに、Y-up→Z-up の ON・OFF と、原点補正 none・center・min・bottom-center を当て、補正の段の行列を読む"
+    expected: "補正の後の箱が、center は中心が原点、min は最小点が原点、bottom-center は底面の中心が原点、none は元のまま。Y-up→Z-up は Y の上を Z の上へ回す"
+
+  - id: UT-1492
+    type: blackbox
+    title: "ギズモはハンドルの当たりを自前の光線で判定し、画面の大きさを距離によらず一定にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/gizmo.ts"
+    design_ref: "detailed-design.md §14.1.3、functional-design.md §13.19.2"
+    spec_file: site-vantage/test/renderer/view/model3d/gizmo.test.ts
+    implemented: true
+    input: "カメラから 2 m と 50 m のモデルにギズモを付け、ハンドルの中心と外れの画素で当たりを問う。原文の IVION・touch-action の語を探す"
+    expected: "1. 両方の距離でハンドルの画面の大きさが同じ(1 px 以内)。2. 中心は当たり、外れは当たらない。3. 原文に IVION のビュー・カメラの抑止・touch-action が無い"
+
+  - id: UT-1493
+    type: blackbox
+    title: "ヘッダの検査は形式ごとの規則で読めないファイルを拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/file-validation.ts"
+    design_ref: "detailed-design.md §14.1.3、functional-design.md §13.12.1"
+    spec_file: site-vantage/test/renderer/view/model3d/file-validation.test.ts
+    implemented: true
+    input: "MM の同名の試験と同じ入力(GLB の magic の正誤・ZIP の PK・0 バイト・拡張子と中身の不一致)"
+    expected: "結果が MM の同名の試験の期待値と同じ"
+
+  - id: UT-W870
+    type: whitebox
+    title: "input-arbiter の全状態 × 事象の遷移"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/input-arbiter.ts"
+    design_ref: "detailed-design.md §14.7.2"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "idle・gizmo・relocateHold・pending・clickWait・menuOpen の各状態に、押下・移動・離す・取り消し・時間切れ・キー・blur を送る"
+    expected: "どの組でも例外を出さず、決めた遷移の他は状態を変えずに命令を出さない。step が引数の state を書き換えない"
+
+  - id: UT-W871
+    type: whitebox
+    title: "plane-fit の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/plane-fit.ts"
+    design_ref: "detailed-design.md §14.6.3"
+    spec_file: site-vantage/test/renderer/view/model3d/plane-fit.test.ts
+    implemented: true
+    input: "描いたノードが空・全部がカメラの後ろ・一直線に並んだ点・法線がカメラと逆向きに求まる点の組"
+    expected: "空・後ろ・一直線は平面に乗らない。逆向きは向きを反転してカメラの側にする"
+
+  - id: UT-W872
+    type: whitebox
+    title: "mesh-pick の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/mesh-pick.ts"
+    design_ref: "detailed-design.md §14.6.3"
+    spec_file: site-vantage/test/renderer/view/model3d/mesh-pick.test.ts
+    implemented: true
+    input: "モデルが 0 件・全部非表示・面の法線が無いジオメトリ・インデックスなしのジオメトリ"
+    expected: "前の 2 つは当たりなし。法線の無い面は三角形から法線を作り、インデックスなしでも当たる"

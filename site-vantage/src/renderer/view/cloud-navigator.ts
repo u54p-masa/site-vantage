@@ -1,7 +1,8 @@
 // 点群表示のカメラ(詳細設計 §1.5・§12.4.2)。一人称の CloudCamera かドールハウスのオービットの状態のどちらかを持ち、視点の操作を受けて状態を進め、
 // 変わるたびに今描いている CloudCamera を three のカメラへ写して changed を呼ぶ(呼び手は表示の種類を知らない)。表示の切り替えは 500 ms で動かす。
 // 量の計算はすべて cloud-camera.ts・orbit-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
-// クロップの取っ手(詳細設計 §10.4): 左ボタンで修飾キーの無い押下だけを先に pointerClaim へ渡し、受けたら以後のポインタをそちらへ渡す。
+// 持ち手(詳細設計 §13.9.2・§14.7.1): どのボタン・修飾キーの押下も先に pointerClaim へ渡し、受けたら以後のポインタをそちらへ渡す。
+// クロップの取っ手と計測は左ボタンで修飾キーの無い押下だけを受け、3D モデルのギズモ・再配置・選択・メニューは他のボタンと修飾キーも見る。
 import type { PerspectiveCamera } from 'three';
 import {
   INERTIA_MS,
@@ -22,7 +23,7 @@ import {
 } from './cloud-camera.ts';
 import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers, type ViewKind } from './cloud-gesture.ts';
 import { VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from './orbit-camera.ts';
-import { POI_CLICK_SLOP_PX, POI_FOCUS_MS } from './constants.ts';
+import { CLICK_MOVE_PX, POI_CLICK_SLOP_PX, POI_FOCUS_MS } from './constants.ts';
 import { focusStep } from './poi-pick.ts';
 import type { ViewEngine } from './view-engine.ts';
 
@@ -48,34 +49,53 @@ export interface CloudNavigatorDeps {
   orbitMaxDistance(): number;
   /** 状態が変わった(カメラへは写した後)。byUser は利用者の操作か。 */
   changed(cam: CloudCamera, byUser: boolean): void;
-  /** ポインタとキーを先に取る持ち手(クロップの取っ手 > 計測の順に問う。詳細設計 §10.4・§13.9.2)。 */
+  /** ポインタとキーを先に取る持ち手(3D モデルのギズモ・再配置 > クロップの取っ手 > 計測 > 3D モデルの選択・メニューの順に問う。詳細設計 §10.4・§13.9.2・§14.7.1)。 */
   readonly pointerClaim?: PointerClaim;
   /** ドラッグでないポインタの移動・クリック・Escape(POI の当たり判定)。 */
   pointer?(note: PointerNote): void;
 }
 
-/** ポインタとキーを先に取る口(詳細設計 §13.9.2)。座標は描く面の左上からの CSS の px。 */
+/** 押下の修飾キー(Ctrl は Ctrl か Meta)。 */
+export interface PointerModifiers extends DragModifiers {
+  readonly alt?: boolean;
+}
+
+/** 持ち手へ渡す押下の中身(詳細設計 §14.7.1)。クリックでも押した時の値。 */
+export interface ClaimPress {
+  /** 押したボタン(0 左・1 中・2 右)。 */
+  readonly button: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly pointerId: number;
+}
+
+/** 左ボタンで修飾キー(Shift・Ctrl)の無い押下か。クロップの取っ手と計測はこの押下だけを受ける。press を渡さない呼び方(単体試験)は左の押下とみなす。 */
+export function isPlainLeft(press: ClaimPress | undefined): boolean {
+  return press === undefined || (press.button === 0 && !press.shift && !press.ctrl);
+}
+
+/** ポインタとキーを先に取る口(詳細設計 §13.9.2。§14.7.1 でボタン・修飾キー・時刻を運ぶ形へ広げた)。座標は描く面の左上からの CSS の px、時刻は deps.now()。 */
 export interface PointerClaim {
-  /** 左ボタンで修飾キーの無い押下。真なら以後の移動・離す・取り消しをこちらへ渡し、見回しを始めない。 */
-  down(x: number, y: number): boolean;
+  /** どのボタン・修飾キーの押下でも先に問う(time は押した時刻)。真なら以後の移動・離す・取り消しをこちらへ渡し、視点を動かさない。 */
+  down(x: number, y: number, time: number, press: ClaimPress): boolean;
   move(x: number, y: number): void;
   /** time は離した時刻(動かさずに離したとき、持ち手が点を置くのに使う)。 */
   up(x: number, y: number, time: number): void;
   cancel(): void;
   /** 押していない間の移動。canvas を出たら null。 */
   hover(x: number | null, y: number | null): void;
-  /** 左の押下から離すまでの動きが 3 px 以内だった。 */
-  click(x: number, y: number, time: number): void;
+  /** 取らなかった押下を、押した位置から 3 px 以内(ユークリッド距離。動いた最大で見る)で離した(離した位置で。どのボタンでも)。 */
+  click(x: number, y: number, time: number, press: ClaimPress): void;
   /** Enter・Backspace・Escape・Delete。真なら既定の動作を止める。 */
   key(code: string): boolean;
-  /** この量(px)を動くまで左の見回しを始めない。 */
+  /** 左の押下を取らなかったとき、この量(px)を超えて動くまで見回しを始めない(ちょうどでは始めない)。 */
   lookDelayPx(): number;
   /** 取っ手をドラッグしている(Escape を入力欄のフォーカスによらず取り消しに使う。クロップだけが持つ)。 */
   readonly dragging?: boolean;
 }
 
-/** クリックとみなす押下から離すまでの動き(px)。 */
-export const CLICK_MOVE_PX = 3;
+export { CLICK_MOVE_PX };
 /** 持ち手へ先に渡すキー。 */
 export const CLAIM_KEYS: readonly string[] = ['Enter', 'Backspace', 'Escape', 'Delete'];
 
@@ -140,8 +160,8 @@ export class CloudNavigator {
   #fast = false;
   #keysRunning = false;
   #lastKeyTime = 0;
-  /** クリックの判定に使う左の押下(動いた最大の量を持つ)。 */
-  #press: { x: number; y: number; moved: number } | null = null;
+  /** 押している間の押下(クリックの判定と持ち手へ渡す中身。動いた最大の量を持つ)。 */
+  #press: { readonly x: number; readonly y: number; readonly info: ClaimPress; moved: number } | null = null;
   /** POI のクリックの判定に使う左の押下(Shift なし。離すまで)。 */
   #poiPress: { readonly x: number; readonly y: number } | null = null;
 
@@ -263,24 +283,30 @@ export class CloudNavigator {
 
   // ---- ポインタ ----
 
-  down(x: number, y: number, button: number, mods: DragModifiers): void {
+  down(x: number, y: number, button: number, mods: PointerModifiers, pointerId = 0): void {
     if (this.#cam === null || !this.#deps.active()) return;
     this.#motion = null;
     this.#endTransition();
     const cam = this.#cam;
     const state = this.#state;
     const orbit = state?.kind === 'orbit' ? state.orbit : null;
-    const kind = dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit');
-    if (kind === null) return;
     const claim = this.#deps.pointerClaim;
-    const plainLeft = button === 0 && mods.shift !== true && mods.ctrl !== true;
-    this.#press = plainLeft ? { x, y, moved: 0 } : null;
-    // 左ボタンで修飾キーの無い押下は持ち手(クロップの取っ手 > 計測)を先に見る(Shift + 左は取っ手の上でも平行移動)。
-    if ((kind === 'look' || kind === 'orbit') && plainLeft && claim !== undefined && claim.down(x, y)) {
+    // 取った押下の途中で別のボタンを押したら、取った側を取り消してから新しい押下として問う。
+    if (this.#claimed) {
+      this.#claimed = false;
+      claim?.cancel();
+    }
+    const info: ClaimPress = { button, shift: mods.shift === true, ctrl: mods.ctrl === true, alt: mods.alt === true, pointerId };
+    const plainLeft = isPlainLeft(info);
+    this.#press = { x, y, info, moved: 0 };
+    this.#drag = null;
+    // 持ち手を先に見る(Ctrl + 左の再配置・右のメニューも持ち手が判断する)。Shift + 左は取っ手の上でも平行移動。
+    if (claim !== undefined && claim.down(x, y, this.#deps.now(), info)) {
       this.#claimed = true;
-      this.#drag = null;
       return;
     }
+    const kind = dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit');
+    if (kind === null) return;
     const now = this.#deps.now();
     this.#drag = {
       kind,
@@ -351,9 +377,9 @@ export class CloudNavigator {
     }
     const d = this.#drag;
     this.#drag = null;
-    // 左の押下から離すまでの動きが 3 px 以内ならクリック(離した位置で)。
+    // 押下から離すまでの動きが 3 px 以内ならクリック(離した位置で。どのボタンでも。詳細設計 §14.7.1)。
     if (press !== null && x !== undefined && y !== undefined && Math.max(press.moved, Math.hypot(x - press.x, y - press.y)) <= CLICK_MOVE_PX) {
-      this.#deps.pointerClaim?.click(x, y, this.#deps.now());
+      this.#deps.pointerClaim?.click(x, y, this.#deps.now(), press.info);
     }
     if (d === null || !d.started) return;
     // 慣性は左の見回しだけ。最後の動きから 100 ms 以内に離したとき。
@@ -454,7 +480,7 @@ export class CloudNavigator {
     return keyAccepted({ active: this.#deps.active() && this.#cam !== null, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, focus, view: this.#state?.kind ?? 'firstPerson' });
   }
 
-  /** ポインタの取り消し(pointercancel)。クリックにしない。持ち手(クロップの取っ手・計測)は取り消して押す前の状態へ戻す(OS やブラウザが入力を奪ったときに途中の箱や点で保存しない。機能設計 §9.5・詳細設計 §10.7・§13.9.2)。 */
+  /** ポインタの取り消し(pointercancel)。クリックにしない。取った持ち手(3D モデルのギズモ・再配置、クロップの取っ手、計測)は取り消して押す前の状態へ戻す(途中の変形・箱・点で保存しない。機能設計 §9.5・詳細設計 §10.7・§13.9.2・§14.7.3)。 */
   cancel(): void {
     this.#press = null;
     if (this.#claimed) {
@@ -533,7 +559,7 @@ export class CloudNavigator {
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = local(e);
       this.press(x, y, e.button, e.shiftKey);
-      this.down(x, y, e.button, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+      this.down(x, y, e.button, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey }, e.pointerId);
     };
     const pointermove = (e: PointerEvent): void => {
       const [x, y] = local(e);
@@ -562,7 +588,7 @@ export class CloudNavigator {
       const [x, y] = local(e);
       this.wheel(x, y, e.deltaY);
     };
-    // 右クリックのメニューは持たない。
+    // ブラウザの右クリックのメニューは出さない(3D 表示のメニューは 3D モデルの持ち手が開く)。
     const menu = (e: Event): void => e.preventDefault();
     const keydown = (e: KeyboardEvent): void => void this.keydown(e);
     const keyup = (e: KeyboardEvent): void => this.keyup(e);

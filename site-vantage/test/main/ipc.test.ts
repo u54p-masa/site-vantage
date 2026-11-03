@@ -14,6 +14,7 @@ import { SettingsStore } from '../../src/main/settings-store.ts';
 import type { PinState } from '../../src/shared/cache-api.ts';
 import { Backend, isTrustedSender, registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
 import { IvionError } from '../../src/main/ivion-client.ts';
+import { StorageError } from '../../src/main/model3d/storage-provider.ts';
 import { APP_BG } from '../../src/main/window.ts';
 import { CHANNELS } from '../../src/shared/bridge-api.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, leakedMarks, loggedIn as loggedInHarness, makeBackend, secretRoutes, settle } from './backend-harness.ts';
@@ -124,13 +125,22 @@ describe('registerIpc', () => {
   it('UT-179 ハンドラの例外は Result にして、メッセージを渡さない', async () => {
     const { call, handlers } = setup();
     expect(await call(CHANNELS.sitesList)).toEqual({ ok: true, value: 'done' });
+    // a. 目印を含む Error
+    handlers['sitesList']!.mockImplementationOnce(() => { throw new Error('https://x/?sig=MARK_THROWN'); });
+    const a = await call(CHANNELS.sitesList);
+    expect(a).toMatchObject({ ok: false, error: { kind: 'invalid' } });
+    // b. IvionError(forbidden)
+    handlers['sitesList']!.mockImplementationOnce(() => { throw new IvionError('forbidden'); });
+    const b = await call(CHANNELS.sitesList);
+    expect(b).toEqual({ ok: false, error: { kind: 'forbidden' } });
     handlers['sitesList']!.mockImplementationOnce(() => { throw new IvionError('server', { status: 503 }); });
     expect(await call(CHANNELS.sitesList)).toEqual({ ok: false, error: { kind: 'server', status: 503 } });
-    handlers['sitesList']!.mockImplementationOnce(() => { throw new Error('https://x/?sig=MARK_THROWN'); });
-    const r = await call(CHANNELS.sitesList);
-    expect(JSON.stringify(r)).not.toContain('MARK_THROWN');
+    // c. 目印を含む message の StorageError(conflict)
+    handlers['sitesList']!.mockImplementationOnce(() => { throw Object.assign(new StorageError('conflict'), { message: 'C:\\MARK_THROWN\\x' }); });
+    const c = await call(CHANNELS.sitesList);
+    expect(c).toEqual({ ok: false, error: { kind: 'conflict' } });
+    expect(JSON.stringify([a, b, c])).not.toContain('MARK_THROWN');
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('MARK_THROWN');
-    expect(r).toMatchObject({ ok: false, error: { kind: 'invalid' } });
   });
   it.each([
     [CHANNELS.settingsUpdate, [{ instances: [] }]],

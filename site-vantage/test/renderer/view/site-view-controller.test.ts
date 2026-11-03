@@ -591,6 +591,9 @@ describe('UT-988 平面図の間はナビゲータを止めて入力を平面図
 });
 
 /** 実物の口から型を取った偽の持ち手。 */
+/** 修飾なしの左の押下。 */
+const LEFT = { button: 0, shift: false, ctrl: false, alt: false, pointerId: 1 } as const;
+
 function claimOf(name: string, downResult: boolean, log: string[]): PointerClaim {
   return {
     down: () => (log.push(`${name}.down`), downResult),
@@ -613,7 +616,7 @@ describe('持ち手の列(詳細設計 §13.9.2)', () => {
     ] as const) {
       const log: string[] = [];
       const c = combineClaims([claimOf('measure', first, log), claimOf('other', second, log)]);
-      const taken = c.down(0, 0);
+      const taken = c.down(0, 0, 0, LEFT);
       if (taken) {
         c.move(1, 1);
         c.up(1, 1, 0);
@@ -826,7 +829,7 @@ describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §
     const dragging: PointerClaim = { ...claimOf('crop', true, log), dragging: true };
     const list = combineClaims([dragging, claimOf('measure', true, log)]);
     expect(list.dragging).toBe(false);
-    list.down(0, 0);
+    list.down(0, 0, 0, LEFT);
     expect(list.dragging).toBe(true);
     expect(log).toEqual(['crop.down']);
   });

@@ -1,0 +1,227 @@
+// local-storage.ts(詳細設計 §14.3.1・§14.3.6、機能設計 §13.3.7・§13.5.1)。
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import * as fsp from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { realFs, type LocalFs } from '../../../src/main/model3d/local-files.ts';
+import { instanceKey } from '../../../src/main/model3d/local-paths.ts';
+import { FREE_MARGIN_BYTES, MAX_FILE_BYTES } from '../../../src/main/model3d/storage-provider.ts';
+import { LIBRARY, PLACEMENTS, SCOPE, errno, itemInput, makeStorage, placeWithFiles, placementInput, prepareBytes, statfsOf, tree, useTmp, uuid } from './local-helpers.ts';
+
+const tmp = useTmp();
+
+async function kindOf(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+    return 'ok';
+  } catch (e) {
+    return (e as { kind?: string }).kind ?? (e as Error).name;
+  }
+}
+
+describe('local-storage', () => {
+  it('UT-1242 起動時に .tmp/ を空にし、消せないものは残して起動を続ける', async () => {
+    const root = join(tmp(), 'model3d');
+    mkdirSync(join(root, '.tmp', `trash-${uuid()}`, 'inner'), { recursive: true });
+    writeFileSync(join(root, '.tmp', 'busy'), 'b');
+    writeFileSync(join(root, '.tmp', 'free'), 'f');
+    const fs: LocalFs = {
+      ...realFs,
+      rm: async (p, o) => {
+        if (String(p).endsWith('/.tmp/busy')) throw errno('EBUSY');
+        return fsp.rm(p, o);
+      },
+    };
+    const s = await makeStorage(root, { fs });
+    expect((await s.status()).state).toBe('ready');
+    expect(readdirSync(join(root, '.tmp'))).toEqual(['busy']);
+  });
+
+  it('UT-1270 状態は書けるかを試し書きで確かめ、空きを statfs から求める', async () => {
+    const statfs = async () => ({ bavail: 1000, bsize: 4096 });
+    // a. 普通の状態
+    {
+      const s = await makeStorage(join(tmp(), 'model3d'), { statfs });
+      expect(await s.status()).toEqual({
+        type: 'local',
+        state: 'ready',
+        placementsWritable: true,
+        libraryWritable: true,
+        maxFileBytes: MAX_FILE_BYTES,
+        freeBytes: 4_096_000,
+        cachesLocally: false,
+        guarantee: 'A',
+      });
+      expect(MAX_FILE_BYTES).toBe(1024 ** 3);
+    }
+    // b. .tmp/ への書き込みを EACCES にする
+    {
+      let deny = false;
+      const fs: LocalFs = {
+        ...realFs,
+        open: (async (p: string, f?: string, m?: number) => {
+          if (deny && String(p).includes('/.tmp/')) throw errno('EACCES');
+          return fsp.open(p, f, m);
+        }) as LocalFs['open'],
+      };
+      const s = await makeStorage(join(tmp(), 'model3d'), { statfs, fs });
+      deny = true;
+      expect(await s.status()).toMatchObject({ state: 'ready', placementsWritable: false, libraryWritable: false });
+    }
+    // c. 目録を壊す
+    {
+      const root = join(tmp(), 'model3d');
+      mkdirSync(join(root, 'library'), { recursive: true });
+      writeFileSync(join(root, 'library', 'catalog.json'), 'nope');
+      const s = await makeStorage(root, { statfs });
+      expect(await s.status()).toMatchObject({ state: 'ready', placementsWritable: true, libraryWritable: false });
+    }
+    // statfs が失敗したら空きは分からない(null)
+    {
+      const s = await makeStorage(join(tmp(), 'model3d'), { statfs: async () => Promise.reject(errno('ENOSYS')) });
+      expect((await s.status()).freeBytes).toBeNull();
+    }
+  });
+
+  it('UT-1271 準備の開始で空き − 全体が 64 MiB 未満なら noSpace、途中の ENOSPC も noSpace で準備を消す', async () => {
+    const total = 10;
+    {
+      const s = await makeStorage(join(tmp(), 'model3d'), { statfs: statfsOf(total + FREE_MARGIN_BYTES) });
+      const w = await s.prepare(uuid(), PLACEMENTS, 'model', 'a.glb', total);
+      await w.abort();
+    }
+    {
+      const s = await makeStorage(join(tmp(), 'model3d'), { statfs: statfsOf(total + FREE_MARGIN_BYTES - 1) });
+      expect(await kindOf(s.prepare(uuid(), PLACEMENTS, 'model', 'a.glb', total))).toBe('noSpace');
+    }
+    // 1 ファイルの上限を超える
+    {
+      const s = await makeStorage(join(tmp(), 'model3d'));
+      expect(await kindOf(s.prepare(uuid(), PLACEMENTS, 'model', 'a.glb', MAX_FILE_BYTES + 1))).toBe('noSpace');
+      expect(await kindOf(s.prepare(uuid(), PLACEMENTS, 'model', 'a.glb', 0))).toBe('InvalidArgumentError');
+    }
+    // 2 塊目の write を ENOSPC にする
+    {
+      const root = join(tmp(), 'model3d');
+      let writes = 0;
+      const fs: LocalFs = {
+        ...realFs,
+        open: (async (p: string, f?: string, m?: number) => {
+          const h = await fsp.open(p, f, m);
+          if (!String(p).endsWith('.part')) return h;
+          return new Proxy(h, {
+            get(target, prop, receiver) {
+              const v = Reflect.get(target, prop, receiver) as unknown;
+              if (prop === 'write') {
+                return async (...args: unknown[]) => {
+                  writes += 1;
+                  if (writes === 2) throw errno('ENOSPC');
+                  return (v as (...a: unknown[]) => unknown).apply(target, args);
+                };
+              }
+              return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+            },
+          });
+        }) as LocalFs['open'],
+      };
+      const s = await makeStorage(root, { fs });
+      const op = uuid();
+      const w = await s.prepare(op, PLACEMENTS, 'model', 'a.glb', 6);
+      await w.write(0, new TextEncoder().encode('abc'));
+      expect(await kindOf(w.write(3, new TextEncoder().encode('def')))).toBe('noSpace');
+      expect(existsSync(join(root, '.staging', op))).toBe(false);
+    }
+  });
+
+  it('UT-1272 公開の後の置き場の並びが機能設計のとおり', async () => {
+    const root = join(tmp(), 'model3d');
+    const s = await makeStorage(root);
+    const placed = await placeWithFiles(s, SCOPE, 'a.step');
+    const conv = await s.writeConverted({ area: 'placementModel', scope: SCOPE, id: placed.id, name: 'a.json' }, 2, { kind: 'absent' });
+    await conv.write(0, new TextEncoder().encode('{}'));
+    await conv.finish();
+    const op = uuid();
+    await prepareBytes(s, op, LIBRARY, 'model', 'm.glb', 'm');
+    await prepareBytes(s, op, LIBRARY, 'thumbnail', 't.png', 't');
+    const item = await s.putItem(null, itemInput({ thumbnailFileName: 't.png' }), null, 'C', op);
+    const key = instanceKey(SCOPE.instanceUrl);
+    const staging = tree(root).filter((p) => p.startsWith('.staging/'));
+    expect(tree(root).filter((p) => !p.startsWith('.staging/'))).toEqual(
+      [
+        '.staging',
+        '.tmp',
+        'library',
+        'library/catalog.json',
+        'library/cadlib',
+        `library/cadlib/${item.id}`,
+        `library/cadlib/${item.id}/m.glb`,
+        `library/cadlib/${item.id}/t.png`,
+        'placements',
+        `placements/${key}`,
+        `placements/${key}/icons`,
+        `placements/${key}/icons/7`,
+        `placements/${key}/icons/7/${placed.id}.png`,
+        `placements/${key}/instance.json`,
+        `placements/${key}/models`,
+        `placements/${key}/models/7`,
+        `placements/${key}/models/7/${placed.id}`,
+        `placements/${key}/models/7/${placed.id}/a.json`,
+        `placements/${key}/models/7/${placed.id}/a.step`,
+        `placements/${key}/records`,
+        `placements/${key}/records/7`,
+        `placements/${key}/records/7/${placed.id}.json`,
+      ].sort(),
+    );
+    // .staging/ に残るのは done の控えだけ
+    expect(staging.sort()).toEqual([`.staging/${placed.op}`, `.staging/${placed.op}/op.json`, `.staging/${op}`, `.staging/${op}/op.json`].sort());
+    expect(readdirSync(join(root, '.tmp'))).toEqual([]);
+  });
+
+  it('isRecordId・認証・状態の知らせ・読みの範囲', async () => {
+    const root = join(tmp(), 'model3d');
+    const s = await makeStorage(root);
+    expect(s.isRecordId(uuid())).toBe(true);
+    expect(s.isRecordId('x')).toBe(false);
+    await s.startAuth();
+    s.onStatusChanged(() => undefined)();
+    const placed = await placeWithFiles(s);
+    const ref = { area: 'placementModel' as const, scope: SCOPE, id: placed.id, name: 'a.glb' };
+    const st = await s.statFile(ref);
+    expect(st.size).toBe('model-bytes'.length);
+    expect(new TextDecoder().decode(await s.readFile(ref, 6, 5, st.version))).toBe('bytes');
+    expect(new TextDecoder().decode(await s.readFile(ref, 6, 100, st.version))).toBe('bytes');
+    expect(await kindOf(s.readFile(ref, 0, 1, 'other' as never))).toBe('conflict');
+    expect(await kindOf(s.readFile(ref, 0, 0, st.version))).toBe('InvalidArgumentError');
+    expect(await kindOf(s.statFile({ ...ref, name: 'missing.glb' }))).toBe('notFound');
+    const icon = await s.statFile({ area: 'placementIcon', scope: SCOPE, id: placed.id });
+    expect(icon.size).toBe(3);
+    // 変換結果の条件
+    const conv = { area: 'placementModel' as const, scope: SCOPE, id: placed.id, name: 'a.json' };
+    expect(await kindOf(s.writeConverted({ ...conv, name: 'a.glb' }, 1, { kind: 'absent' }))).toBe('InvalidArgumentError');
+    const w1 = await s.writeConverted(conv, 2, { kind: 'absent' });
+    await w1.write(0, new TextEncoder().encode('{}'));
+    const v1 = await w1.finish();
+    const w2 = await s.writeConverted(conv, 2, { kind: 'absent' });
+    await w2.write(0, new TextEncoder().encode('[]'));
+    expect(await kindOf(w2.finish())).toBe('conflict');
+    const w3 = await s.writeConverted(conv, 2, { kind: 'match', version: v1! });
+    await w3.write(0, new TextEncoder().encode('[]'));
+    expect(await w3.finish()).not.toBe(v1);
+    expect(await kindOf(s.writeConverted({ area: 'placementModel', scope: SCOPE, id: uuid() as never, name: 'a.json' }, 2, { kind: 'absent' }))).toBe('notFound');
+    // 写し
+    const op = uuid();
+    const progress: number[] = [];
+    await s.prepareCopy(op, ref, 'model', 'a.glb', (d) => progress.push(d), new AbortController().signal);
+    expect(progress.at(-1)).toBe('model-bytes'.length);
+    const ac = new AbortController();
+    ac.abort();
+    expect(await kindOf(s.prepareCopy(uuid(), ref, 'model', 'a.glb', () => undefined, ac.signal))).toBe('aborted');
+    const copied = await s.putPlacement(SCOPE, null, placementInput(), null, op);
+    expect((await s.statFile({ ...ref, id: copied.id })).size).toBe('model-bytes'.length);
+    // 削除はファイルの置き場とアイコンも消す
+    expect(await s.removePlacement(SCOPE, copied.id, copied.version as never)).toEqual({ filesLeft: false });
+    expect(await kindOf(s.statFile({ ...ref, id: copied.id }))).toBe('notFound');
+    expect(await kindOf(s.removePlacement(SCOPE, copied.id, copied.version as never))).toBe('notFound');
+    await s.dispose();
+  });
+});
