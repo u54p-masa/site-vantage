@@ -134,6 +134,9 @@ const toPage = async (app: AppHandle, p: P): Promise<P> => {
 const cropsOf = (app: AppHandle): any[] => settingsOf(app)?.['crops'] ?? [];
 const idOf = (app: AppHandle, url: string): string | undefined => (settingsOf(app)?.['instances'] as any[] | undefined)?.find((i) => i.url === url)?.id;
 const greenReads = (since: number): number => fake!.records.slice(since).filter((r) => r.dataset === 'D2' && r.file === 'octree.bin' && r.method === 'GET').length;
+/** 口 C(キャッシュ。test-functional.md §2.7)の cloud の数。 */
+const cloudStats = (app: AppHandle): Promise<{ hits: number; fetches: number; writes: number }> =>
+  app.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { cacheStats(): { cloud: { hits: number; fetches: number; writes: number } } } }).__siteVantageTest.cacheStats().cloud);
 const extent = async (app: AppHandle): Promise<string> => /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await app.testId('site-info').innerText())?.[1] ?? '';
 const fit = async (app: AppHandle): Promise<void> => {
   await app.testId('view-fit').click();
@@ -654,6 +657,9 @@ test('FT-413 再起動の後に同じサイトを開くと保存した箱で始�
   await dragFrac(app, 'x', 0.3);
   await app.waitSettled();
   const b1 = (await probe(app))!.box!;
+  // 1 回目の起動で読んだ octree.bin の GET の数(どれもディスクのキャッシュに書かれる)。
+  const gets = (ds: string): number => fake!.records.filter((r) => r.dataset === ds && r.file === 'octree.bin' && r.method === 'GET').length;
+  const first = { red: gets('D1'), green: gets('D2') };
   await app.close();
   const h = fake!.inject({ dataset: 'D1', path: '/api/site/101/affine_ref_sys', action: { type: 'hold' } });
   const r0 = fake!.records.length;
@@ -668,22 +674,25 @@ test('FT-413 再起動の後に同じサイトを開くと保存した箱で始�
   await expect.poll(() => extent(app)).not.toBe('');
   await app.waitSettled();
   await waitStill(app);
-  const s = { green: greenReads(r0), drawn: await app.drawnPoints(), nGreen: await N(app, GREEN), box: (await probe(app))?.box };
+  const s = { green: greenReads(r0), red: fake!.records.slice(r0).filter((r) => r.dataset === 'D1' && r.file === 'octree.bin' && r.method === 'GET').length, hits: (await cloudStats(app)).hits, drawn: await app.drawnPoints(), nGreen: await N(app, GREEN), box: (await probe(app))?.box };
   await app.shot('released');
   await app.testId('crop-reset').click();
   await app.waitSettled();
   await waitStill(app);
-  const t = { green: greenReads(r0), drawn: await app.drawnPoints(), nGreen: await N(app, GREEN) };
-  log('FT-413', { b1: r3(b1), held: { ...held, probe: held.probe === null ? null : r3(held.probe.box) }, s: { ...s, box: r3(s.box) }, t });
+  const t = { green: greenReads(r0), hits: (await cloudStats(app)).hits, drawn: await app.drawnPoints(), nGreen: await N(app, GREEN) };
+  log('FT-413', { b1: r3(b1), first, held: { ...held, probe: held.probe === null ? null : r3(held.probe.box) }, s: { ...s, box: r3(s.box) }, t });
   expect.soft(held.checked).toBe(true);
   expect.soft(held.cropping).toBe(1);
   expect.soft(same(held.probe?.box, b1)).toBe(true);
   expect.soft(s.green).toBe(0);
+  // 口 C の当たりはデータセットを分けないので、解いた後の当たりが 1 回目の D1 の GET の数以下なら、D2 の当たりは 0。
+  expect.soft(s.hits).toBeLessThanOrEqual(first.red);
   expect.soft(s.drawn).toBe(9_000);
   expect.soft(s.nGreen).toBe(0);
-  expect.soft(t.green).toBeGreaterThanOrEqual(1);
   expect.soft(t.drawn).toBe(18_000);
   expect.soft(t.nGreen).toBeGreaterThan(0);
+  // 緑の読み = D2 の octree.bin の GET か、キャッシュの当たり(キャッシュの機能が入ってからは、1 回目に読んだノードは記録から返る)。
+  expect.soft(t.green + (t.hits - s.hits)).toBeGreaterThanOrEqual(1);
 });
 
 test('FT-414 サイトを切り替えると切替先の保存した箱に替わり、箱の無いサイトではクロップが切れる', async () => {

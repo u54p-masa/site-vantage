@@ -236,16 +236,16 @@ cases:
     status: active
     priority: high
     design_ref: "functional-design.md §9.6, §9.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。口 C の box を B1 とする。アプリを閉じる。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。口 C の box を B1 とする。ここまでの D1 の octree.bin の GET の数を G1 とする(読んだノードはディスクのキャッシュに書かれる)。アプリを閉じる。"
     steps:
       - "D1 の affine_ref_sys を hold にする。要求の記録の数を R0 とする。手順 L。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を押す。"
       - "D1 が hold の間に crop-toggle、view-cropping、site-info の範囲、口 C を読む。"
-      - "hold を解く。落ち着くのを待つ。view-drawn、N(緑)、R0 以後の D2 の octree.bin の要求の数を読む。"
+      - "hold を解く。落ち着くのを待つ。view-drawn、N(緑)、R0 以後の D2 の octree.bin の GET の数、口 C(キャッシュ。§2.7)の cloud.hits を読む。"
       - "crop-reset を押して落ち着くのを待つ。同じものを読む。"
     expected:
       - "hold の間から crop-toggle が入り、view-cropping が出て、box が B1 と同じ。"
-      - "解いた後、D2 の octree.bin の要求が 0、表示点数 9,000、N(緑)が 0。"
-      - "リセットで D2 の octree.bin の要求が 1 以上になり、表示点数 18,000、N(緑)> 0。"
+      - "解いた後、D2 の octree.bin の GET が 0、cloud.hits が G1 以下(当たりはデータセットを分けないので、D1 の分を超えなければ D2 の当たりは 0)、表示点数 9,000、N(緑)が 0。"
+      - "リセットで D2 の読みが 1 以上になり(D2 の octree.bin の GET の増分と cloud.hits の増分の和。1 回目に読んだノードはキャッシュから返るので GET は 0 のままでよい)、表示点数 18,000、N(緑)> 0。"
     cleanup: "§2.6"
 
   - id: FT-414
