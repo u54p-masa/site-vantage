@@ -337,7 +337,7 @@ cases:
     status: active
     priority: normal
     req_ref: "REQ-51, requirements.md §4 NVD, requirements.md §4 メモリ, requirements.md §4 操作の応答(上面図)"
-    precondition: "実施環境: devcontainer(GPU。test-system.md §2.20)。作業フォルダ temp/bundle-editor-st/ST-P29/ を作り、NVD と VLX をコピーする。BUNDLE_EDITOR_TEST_HOOKS=1 と §2.25 の手順 U で起こす。他の重い処理を走らせていないこと。"
+    precondition: "実施環境: devcontainer(GPU。test-system.md §2.20)。作業フォルダ temp/bundle-editor-st/ST-P29/ を作り、NVD と VLX をコピーする。VLX のコピーからは Python の zipfile で maps/building_ で始まるエントリを除く(サイト地図があると上面図を作らないため)。BUNDLE_EDITOR_TEST_HOOKS=1 と §2.25 の手順 U で起こす。他の重い処理を走らせていないこと。"
     steps:
       - "NVD のコピーを開き、開いてから「上面図を作っています…」が消えるまでの時間を計る。読み取りプロセスとその子の RSS の和とレンダラの JS ヒープを 1 秒ごとに採る。これを開き直して 3 回行う。"
       - "文言が消えた後、ボタンを 2 秒おきに 20 回押す間も同じ値を採る。前半 10 回と後半 10 回の最大を出す。"
