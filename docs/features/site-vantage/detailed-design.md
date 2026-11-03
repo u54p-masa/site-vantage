@@ -28,6 +28,7 @@ updated: 2026-11-03
 | 12. 点群のドールハウス表示 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
 | 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
 | 14. 3D モデルの配置とライブラリ | [detailed-design/model3d.md](detailed-design/model3d.md)(〜§14.4)・[detailed-design/model3d-2.md](detailed-design/model3d-2.md)(§14.5〜) |
+| 15. パノラマの物の切り出しと点群のラベル付け | [detailed-design/ai-label.md](detailed-design/ai-label.md)(15.1〜15.5)・[ai-label-run.md](detailed-design/ai-label-run.md)(15.6〜) |
 | 18. 部材の当てはめによるモデル化 | [detailed-design/bim.md](detailed-design/bim.md)(§18〜§18.6)・[detailed-design/bim-infer.md](detailed-design/bim-infer.md)(§18.7〜§18.13) |
 | 20. 部材の残りの点群のオブジェクト化 | [detailed-design/bim-residual.md](detailed-design/bim-residual.md)(§20〜§20.6)・[detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md)(§20.7〜§20.13) |
 

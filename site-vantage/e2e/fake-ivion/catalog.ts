@@ -1,4 +1,5 @@
 // サイトとデータセットの内容。FT は機能試験仕様 §2.3、ST は総合試験仕様 §2.4 の表。作るのは最初の要求の時点で、作ったものはプロセスの中で使い回す。
+import type { PanoDef } from './ai-pano.ts';
 import { type Box, type Cloud, MaterializedCloud, type NodeSpec, ProceduralCloud, type Rgb, type Vec3 } from './cloud.ts';
 import { ALPHA_POIS, type PoiCatalog } from './poi.ts';
 import { VISIBILITY_FULL, VISIBILITY_NONE, VISIBILITY_PARTIAL } from './potree-encode.ts';
@@ -35,6 +36,8 @@ export interface SiteDef {
   readonly datasets: readonly DatasetDef[];
   /** POI・種別・グループの行(無ければ 3 つとも空の配列)。 */
   readonly pois?: PoiCatalog;
+  /** パノラマ写真(位置と向きつき。ai-pano.ts)。無ければ表示できるデータセットごとに既定の 2 枚。 */
+  readonly panoramas?: readonly PanoDef[];
 }
 
 export type Catalog = readonly SiteDef[];

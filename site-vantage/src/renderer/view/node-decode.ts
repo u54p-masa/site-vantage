@@ -34,6 +34,11 @@ export interface DecodedNode {
   readonly positions: Float32Array;
   /** r, g, b の繰り返し(0〜255)。 */
   readonly colors: Uint8Array;
+  /**
+   * マスクで点を落としたときの残した点の元の番号(昇順。詳細設計 §15.1.4)。落とさなければ null(点の並びの番号が元の番号)。
+   * ラベルの色の置き換え(§15.10.3)と写し(§15.7.1)が使う。復号の前の値を作る試験の偽が持たなくてよいよう省けるものとし、無ければ null とみなす。
+   */
+  readonly indices?: Uint32Array | null;
 }
 
 /** 属性の 1 点の実サイズ(BROTLI は position 16・rgb 8・他は size)。 */
@@ -105,10 +110,12 @@ export function decodeNode(input: NodeDecodeInput): DecodedNode {
   }
   const positions = new Float32Array(visible * 3);
   const colors = new Uint8Array(withColors ? visible * 3 : 0);
+  const indices = mask === null ? null : new Uint32Array(visible);
   const word = new Uint32Array(6);
   let out = 0;
   for (let i = 0; i < points; i++) {
     if (mask !== null && mask[i] !== 0) continue;
+    if (indices !== null) indices[out] = i;
     const p = positionAt + i * POSITION_BYTES;
     // mc1 はバイト 0〜3、mc2 はバイト 12〜15。どちらも 0 なら mc0 が立っていても上位 16 ビットは 0 とする。
     const hasUpper = (bytes[p]! | bytes[p + 1]! | bytes[p + 2]! | bytes[p + 3]! | bytes[p + 12]! | bytes[p + 13]! | bytes[p + 14]! | bytes[p + 15]!) !== 0;
@@ -129,7 +136,7 @@ export function decodeNode(input: NodeDecodeInput): DecodedNode {
     colors[out * 3 + 2] = Math.min(255, Math.floor(word[2]! / colorDivisor));
     out++;
   }
-  return { points: visible, positions, colors };
+  return { points: visible, positions, colors, indices };
 }
 
 /** worker との取り決め。 */
@@ -160,7 +167,9 @@ export function handleWorkerRequest(request: WorkerRequest, currentGeneration: n
     const { id, task } = request;
     if (task.type === 'hierarchy') return { response: { id, ok: true, value: readHierarchyChunk(task.bytes, task.rootName, task.visibility) }, transfer: [] };
     const node = decodeNode(task.input);
-    return { response: { id, ok: true, value: node }, transfer: [node.positions.buffer as ArrayBuffer, node.colors.buffer as ArrayBuffer] };
+    const transfer = [node.positions.buffer as ArrayBuffer, node.colors.buffer as ArrayBuffer];
+    if (node.indices != null) transfer.push(node.indices.buffer as ArrayBuffer);
+    return { response: { id, ok: true, value: node }, transfer };
   } catch {
     return { response: { id: request.id, ok: false }, transfer: [] };
   }

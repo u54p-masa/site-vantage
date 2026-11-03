@@ -1,8 +1,21 @@
 // メインプロセスの入口(詳細設計 §1.2)。ready の前に app:// の特権を決め、ready の後に部品を配線してウィンドウを作る。
+import { readlink, statfs } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, Menu, app, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
+import { Worker } from 'node:worker_threads';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
 import { CHANNELS } from '../shared/bridge-api.ts';
+import { AiService } from './ai/ai-service.ts';
+import { registerAiIpc } from './ai/ai-ipc.ts';
+import { CloudVersions, cloudVersionsFile } from './ai/cloud-version.ts';
+import { HfTokenStore } from './ai/hf-token-store.ts';
+import { inferenceRoot } from './ai/inference-paths.ts';
+import { type InferenceProcess, cleanupLeftover, createRunCommand, defaultProcessPath, defaultSpawn } from './ai/inference-process.ts';
+import { selectPackageWith } from './ai/install-job.ts';
+import { LabelRepository } from './ai/label-repository.ts';
+import { createLocalProvider } from './ai/provider/local-provider.ts';
+import { PROVIDERS, type ProviderContext, type ProviderFactory, createProvider } from './ai/provider/provider-registry.ts';
 import { APP_CLOSE_CHANNELS } from '../shared/model3d-api.ts';
 import { AppCloseState } from './app-close.ts';
 import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
@@ -17,8 +30,20 @@ import type { StorageProvider } from './model3d/storage-provider.ts';
 import { NetworkGuard, OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
 import { SettingsStore } from './settings-store.ts';
-import { RENDERER_BUDGET_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../shared/test-probe.ts';
-import { IpcLog, SecretLedger, TestClock, createTestHooks, createTestStorage, installTestHooks, readTestOptions, testHooksEnabled, type TestOptions } from './test-hooks.ts';
+import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../shared/test-probe.ts';
+import {
+  InferenceTraffic,
+  IpcLog,
+  SecretLedger,
+  TestClock,
+  createTestHooks,
+  createTestStorage,
+  installTestHooks,
+  readTestOptions,
+  testHooksEnabled,
+  watchInferenceKey,
+  type TestOptions,
+} from './test-hooks.ts';
 import { TokenStore } from './token-store.ts';
 import { VolumeStore } from './volume-store.ts';
 import { APP_BG, hardenSession, hardenWebContents, windowOptions } from './window.ts';
@@ -29,6 +54,17 @@ declare const __SV_TEST_HOOKS__: boolean;
 /** dist/main/main.mjs の 2 つ上。 */
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const RENDERER_ROOT = join(APP_ROOT, 'dist', 'renderer', 'browser');
+/** パノラマの worker thread(scripts/build.ts が束ねる。詳細設計 §15.6.2)。 */
+const PANO_WORKER = join(APP_ROOT, 'dist', 'main', 'pano-worker.mjs');
+
+/**
+ * 推論の部品の導入先の既定(詳細設計 §15.5.1)。inference-paths.ts の inferenceRoot は試験の環境変数の名前を持つので、
+ * 偽の束に残さないよう試験の分岐の中だけで呼び、既定はここで求める(値は inferenceRoot の既定と同じ)。
+ */
+function defaultInferenceRoot(env: NodeJS.ProcessEnv): string {
+  const local = env['LOCALAPPDATA'];
+  return join(local !== undefined && local !== '' ? local : join(homedir(), 'AppData', 'Local'), 'SiteVantage', 'inference');
+}
 
 const testOptions: TestOptions | null = __SV_TEST_HOOKS__ && testHooksEnabled(true, app.isPackaged, process.env) ? readTestOptions(process.env) : null;
 
@@ -88,6 +124,73 @@ async function start(): Promise<void> {
       appContents()?.send(CHANNELS.cacheChanged, view);
     },
   });
+  // 3D モデルの保存先(詳細設計 §14.1.1・§14.10)。試験の口が有効なら偽の保存先を選べ、どの保存先も失敗の包みで包む。
+  const storageDeps = { root: join(userData, 'model3d'), local: { powerMonitor } };
+  const send = (channel: string, payload?: unknown): void => {
+    probe?.log.event(channel, payload);
+    appContents()?.send(channel, payload);
+  };
+  let storage: StorageProvider;
+  let testStorage: { readonly faulty: Awaited<ReturnType<typeof createTestStorage>>; readonly clock: TestClock } | null = null;
+  if (__SV_TEST_HOOKS__ && testOptions !== null) {
+    const clock = new TestClock();
+    const faulty = await createTestStorage(testOptions, settings.storage, (setting, now) => createStorage(setting, { ...storageDeps, now }), clock);
+    testStorage = { faulty, clock };
+    storage = faulty;
+  } else {
+    storage = await createStorage(settings.storage, storageDeps);
+  }
+
+  // AI のラベル付け(詳細設計 §15.1.4・§15.17.3)。設定の aiLabel.provider で推論の口を 1 つ作り、AiService へ渡す。
+  // ラベルは 3D モデルと同じ保存先に置く。provider の変更は次の起動から効く。
+  const platform = process.platform;
+  const system32 = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32');
+  let root = defaultInferenceRoot(process.env);
+  let traffic: InferenceTraffic | null = null;
+  const local: { process: InferenceProcess | null } = { process: null };
+  let providerTable: Readonly<Record<string, ProviderFactory>> = PROVIDERS;
+  const providerCtx: { -readonly [K in keyof ProviderContext]: ProviderContext[K] } = {
+    root,
+    platform,
+    env: process.env,
+    testCommand: null,
+    tokens: new HfTokenStore(userData, safeStorage, { forceNoEncryption: testOptions?.noEncryption === true }),
+    selectPackage: selectPackageWith(dialog),
+    system32,
+  };
+  if (__SV_TEST_HOOKS__ && probe !== null && testOptions !== null) {
+    root = inferenceRoot({ hooksEnabled: true, env: process.env });
+    providerCtx.root = root;
+    providerCtx.testCommand = testOptions.inferenceCommand;
+    // 鍵を secretProbe の照合の対象に加え(標準入力の 1 行目を控える)、ai() のために推論の部品の状態の写しを持つ。
+    const ledger = probe.ledger;
+    providerCtx.spawn = watchInferenceKey(defaultSpawn, (key) => ledger.addInferenceKey(key));
+    providerTable = {
+      ...PROVIDERS,
+      local: (c) => {
+        const bundle = createLocalProvider(c);
+        local.process = bundle.process;
+        return { provider: bundle.provider, admin: bundle.admin };
+      },
+    };
+    traffic = new InferenceTraffic();
+    traffic.observe();
+  }
+  const { provider, admin } = createProvider(settings.settings.aiLabel.provider, providerCtx, providerTable);
+  const ai = new AiService({
+    provider,
+    admin,
+    settings: () => settings.settings.aiLabel,
+    labels: new LabelRepository(storage),
+    cloudVersions: new CloudVersions(cloudVersionsFile(userData)),
+    send: (channel, payload) => send(channel, payload),
+    createWorker: () => new Worker(PANO_WORKER),
+    freeDiskBytes: async () => {
+      const s = await statfs(userData);
+      return s.bavail * s.bsize;
+    },
+  });
+
   const backend = new Backend({
     cache,
     sendConnectivity: (event) => {
@@ -108,27 +211,18 @@ async function start(): Promise<void> {
       appContents()?.send(CHANNELS.authChanged, event);
     },
     volumes: new VolumeStore(userData),
+    ai,
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
   registerIpc(ipcMain, appContents, backend, record);
+  registerAiIpc(ipcMain, appContents, ai, record);
+  // 残った推論の部品の片付け(§15.3.3)の後に、未完の片付けと調べを始める。どちらも起動を待たせない。
+  const run = createRunCommand();
+  void cleanupLeftover({ root, platform, run, wslExe: join(system32, 'wsl.exe'), processPath: defaultProcessPath(platform, run, readlink) })
+    .catch(() => undefined)
+    .finally(() => ai.start());
 
-  // 3D モデルの保存先(詳細設計 §14.1.1・§14.10)。試験の口が有効なら偽の保存先を選べ、どの保存先も失敗の包みで包む。
-  const storageDeps = { root: join(userData, 'model3d'), local: { powerMonitor } };
-  const send = (channel: string, payload?: unknown): void => {
-    probe?.log.event(channel, payload);
-    appContents()?.send(channel, payload);
-  };
-  let storage: StorageProvider;
-  let testStorage: { readonly faulty: Awaited<ReturnType<typeof createTestStorage>>; readonly clock: TestClock } | null = null;
-  if (__SV_TEST_HOOKS__ && testOptions !== null) {
-    const clock = new TestClock();
-    const faulty = await createTestStorage(testOptions, settings.storage, (setting, now) => createStorage(setting, { ...storageDeps, now }), clock);
-    testStorage = { faulty, clock };
-    storage = faulty;
-  } else {
-    storage = await createStorage(settings.storage, storageDeps);
-  }
   const model3d = new Model3dBackend({ storage, sites: backend, send });
 
   // アプリの終了の確認(詳細設計 §14.8.4)。
@@ -159,7 +253,10 @@ async function start(): Promise<void> {
     const readRenderer = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_BUDGET_EXPRESSION)) ?? null;
     const readVolume = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_VOLUME_EXPRESSION)) ?? null;
     const storageHooks = { faulty: testStorage.faulty, model3d, clock: testStorage.clock, graceMs: testOptions?.storageGraceMs ?? null };
-    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume, storage: storageHooks }));
+    const aiExpressions = { aiRun: RENDERER_AI_RUN_EXPRESSION, frameTimes: RENDERER_FRAME_TIMES_EXPRESSION, aiWorkFiles: RENDERER_AI_WORK_FILES_EXPRESSION } as const;
+    const readRendererAi = async (name: keyof typeof aiExpressions): Promise<unknown> => (await appContents()?.executeJavaScript(aiExpressions[name])) ?? null;
+    const aiHooks = { provider, process: local.process, admin, traffic: traffic ?? new InferenceTraffic() };
+    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume, storage: storageHooks, ai: aiHooks, readRendererAi }));
   }
 
   app.on('window-all-closed', () => app.quit());
@@ -169,10 +266,8 @@ async function start(): Promise<void> {
     if (quitting) return;
     quitting = true;
     event.preventDefault();
-    void cache
-      .close()
-      .catch(() => safeLog('cacheIndexWriteFailed'))
-      .finally(() => app.quit());
+    // 推論の部品は実行を取り消して停止を最大 5 秒だけ待つ(§15.3.3)。終わり切らなくても標準入力の終わりで自分で止まる。
+    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined)]).finally(() => app.quit());
   });
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();

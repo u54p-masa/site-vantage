@@ -148,6 +148,8 @@ export function fakeMainElectron(options: FakeMainOptions) {
   const module = {
     app,
     BrowserWindow,
+    // 推論の部品の配布物の選択(詳細設計 §15.5.3)。試験では開かない。
+    dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
     Menu: { setApplicationMenu: vi.fn() },
     ipcMain,
     nativeTheme: { shouldUseDarkColors: false },

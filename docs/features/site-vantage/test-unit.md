@@ -24,6 +24,7 @@ updated: 2026-11-03
 - Electron もディスプレイも使わない。`electron` のモジュールは `test/main/fake-electron.ts` と `vi.mock` で差し替える。
 - 実 IVION にも AWS にも接続しない。IVION は偽の `fetch` で作り、試験データは試験の中で作る。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。
+- 推論の部品(`site-vantage/inference/`)の試験は pytest で、`uv` と Python 3.12 を使う。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
 - 部材の当てはめの推論の部品(`site-vantage/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。
 
 ## 3. 方針
@@ -36,6 +37,7 @@ updated: 2026-11-03
 - オフライン: 接続できない状態は偽の `fetch` が `network` で終わる形で、ログインが無い状態はログアウトで作る。戻りの試しの 30 秒は偽のタイマーで回す(詳細設計 §8.10.7)。
 - 保存先の口: どの保存先の実装も共通の試験の束(`test/main/model3d/storage-contract.ts`)を通す。束は偽の保存先(段 A・段 B)と失敗を差し込む包みで、応答の消失・同時の編集・認証の期限切れ・通知の取りこぼし・回収を再現する(詳細設計 §14.11.2)。ローカルの保存先は実際の一時フォルダで試す。
 - 3D モデルの形式別の解析: web-ifc と occt-import-js は偽で差し替えて wasm を読まない。three を使う部品は WebGL の無い Node で three のオブジェクトだけを作って試す。
+- 推論の部品との口: HMAC は `inference/tests/vectors/hmac.json` の試験ベクトルを vitest と pytest の両方で照合し、片側だけの思い違いを互いに見つける(詳細設計 §15.2.3)。鍵の漏れは鍵を生・16 進・Base64 の 3 つの形で探す。
 - 部材の当てはめ(パーツ `bim-*.yml`): 分け方は詳細設計 §18.11 に従う。TS と Python に 2 つある判定(`checkParams` と `params.py`、`sameMember` と `same_member`、`bim-shapes.ts` と `shapes.py`)は共有の試験ベクトルを両側で読んでずれを見る。精度(壁の基準線 ±2 cm・配管の外径 ±5 mm)は間隔 5 mm の合成の部屋(§18.8)をラベルありとなしで当てはめ、`score_members` で数える。
 - 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
@@ -51,6 +53,9 @@ updated: 2026-11-03
 | `renderer/app/**` | 画面の部品で計測から除く。見え方は機能試験が見る |
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
 | `view/model3d/occt.worker.ts`・`view/model3d/preview-engine.ts` | worker の入口と WebGL の描画で計測から除く。変換の待ち行列は `occt-loader.ts`、プレビューの見え方は機能試験が見る |
+| `src/main/ai/pano-worker.ts`・`src/renderer/ai/label.worker.ts` | worker の入口で配線だけ。中身は `handlePanoMessage`・`label-core.ts` のケースが見る |
+| `src/renderer/view/pano-markers.ts` | three のオブジェクトを作るだけ。押した印の判定は `pano-pick.ts` のケースが見る |
+| 推論の部品の `models/sam.py`・`models/qwen.py`・`__main__.py` | 公式の実装の薄い包みと下位のコマンドの振り分け。GPU の PC の確かめ(機能設計 §14.2.4)と E2E の偽の推論の部品が見る |
 | `renderer/bim/bim.worker.ts`・`view/bim/bim-layer.ts`・`view/bim/bim-controller.ts`・`app/bim/*.ts` | 部材の当てはめの worker の入口・three のオブジェクト・配線・画面の部品(詳細設計 §18.11)。判定は `bim-pack.ts`・`bim-shapes.ts`・`bim-pick.ts`・`bim-residual.ts`・`bim-list.ts`・`bim-fields.ts` に寄せてあり、振る舞いは機能試験が見る |
 | `view/bim/bim-object-layer.ts`・`view/bim/bim-split-view.ts` | オブジェクト化の three のオブジェクトとギズモの配線(詳細設計 §20.11)。判定は `bim-object-mesh.ts`・`bim-split-plane.ts` に寄せてあり、振る舞いは機能試験が見る |
 

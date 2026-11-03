@@ -1,12 +1,16 @@
 // scripts/package/verify.ts(詳細設計 §1.6)。7za は偽物にし、確かめる木は一時フォルダに合成する。
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RunLike } from '../../../scripts/package/stage.ts';
-import { APP_FILES, SEVEN_Z_SIGNATURE, TEST_HOOK_STRINGS, findEmbedded, listArchive, nativeKind, readPeMachine, verifyArtifact, verifyUnpacked, type VerifyItem } from '../../../scripts/package/verify.ts';
+import { unzipSync } from 'fflate';
+import { packageInference } from '../../../scripts/package-inference.ts';
+import { DECODER_WASM_FILES, DECODER_WASM_SOURCES } from '../../../src/main/ai/image-decode.ts';
+import { manifestJson } from '../../main/ai/install-fixtures.ts';
+import { APP_FILES, INFERENCE_FILE_RE, SEVEN_Z_SIGNATURE, TEST_HOOK_STRINGS, findEmbedded, listArchive, nativeKind, readPeMachine, verifyArtifact, verifyUnpacked, type VerifyItem } from '../../../scripts/package/verify.ts';
 import { V, pe, put, storedZip } from './fixtures.ts';
 
 const dirs: string[] = [];
@@ -198,5 +202,57 @@ describe('UT-1324 verify は 3D モデルの試験の口の文字列を束に見
     const problems = await verifyUnpacked(t.input);
     expect(problems.map((p) => p.item)).toEqual(['app の置き場']);
     expect(problems[0]!.detail).toContain('occt-import-js.wasm');
+  });
+});
+
+describe('UT-1799 ビルドは pano-worker と .wasm を置き、verify と推論の部品の配布物を検査する', () => {
+  it('a build の esbuild の設定に pano-worker.ts の入口(出力 dist/main/pano-worker.mjs)があり、.wasm を dist/main/wasm/ へ写す', () => {
+    const src = readFileSync(join(process.cwd(), 'scripts/build.ts'), 'utf8');
+    expect(src).toMatch(/entryPoints: \[join\(appRoot, 'src\/main\/ai\/pano-worker\.ts'\)\], outfile: join\(appRoot, 'dist\/main\/pano-worker\.mjs'\), platform: 'node'/);
+    expect(src).toMatch(/copyFileSync\(join\(appRoot, DECODER_WASM_SOURCES\[format\]\), join\(appRoot, 'dist\/main\/wasm', DECODER_WASM_FILES\[format\]\)\)/);
+    // 写す元が node_modules に在り、名前が APP_FILES と同じ。
+    for (const format of ['jpeg', 'webp'] as const) {
+      expect(existsSync(join(process.cwd(), DECODER_WASM_SOURCES[format])), format).toBe(true);
+      expect(APP_FILES).toContain(`dist/main/wasm/${DECODER_WASM_FILES[format]}`);
+    }
+    expect(APP_FILES).toContain('dist/main/pano-worker.mjs');
+  });
+
+  it('b .wasm があり Python と重みが無いときだけ通る', async () => {
+    expect(await verifyUnpacked(goodTree().input)).toEqual([]);
+    const noWasm = goodTree();
+    unlinkSync(join(noWasm.unpacked, 'resources/app/dist/main/wasm/webp_dec.wasm'));
+    const missing = await verifyUnpacked(noWasm.input);
+    expect(missing.map((p) => p.item)).toEqual(['app の置き場']);
+    expect(missing[0]!.detail).toContain('webp_dec.wasm');
+    for (const file of ['resources/app/inference/src/sv_inference/server.py', 'resources/app/x/segment.py', 'resources/models/sam3.1.safetensors', 'resources/app/q.gguf', 'resources/app/m.pt']) {
+      const t = goodTree();
+      put(join(t.unpacked, file), 'x');
+      const problems = await verifyUnpacked(t.input);
+      expect(problems.map((p) => p.item), file).toEqual(['推論の部品']);
+      expect(problems[0]!.detail).toContain(file);
+    }
+    // 名前に .py を含むだけのファイルは咎めない。
+    const near = goodTree();
+    put(join(near.unpacked, 'resources/app/dist/renderer/browser/copy.pyramid.js'), 'x');
+    expect(await verifyUnpacked(near.input)).toEqual([]);
+    expect(INFERENCE_FILE_RE.test('locales/pt-BR.pak')).toBe(false);
+  });
+
+  it('c 3 ファイルの一時フォルダで package-inference を流すと、manifest.json の files が 3 ファイルの SHA-256 で manifest.json 自身を含まない', () => {
+    const source = tmp();
+    const bodies: Record<string, string> = { 'pyproject.toml': '[project]\n', 'src/sv_inference/__main__.py': 'print(1)\n', 'requirements-win.lock': 'x==1\n' };
+    for (const [f, body] of Object.entries(bodies)) put(join(source, f), body);
+    const { files: _files, version: _version, ...base } = manifestJson();
+    const out = tmp();
+    const r = packageInference({ source, base, version: '1.2.3', out });
+    expect(r.zipPath).toBe(join(out, 'site-vantage-inference-1.2.3.zip'));
+    const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
+    expect(r.manifest.files).toEqual(Object.fromEntries(Object.entries(bodies).map(([f, b]) => [f, sha(b)])));
+    const zip = unzipSync(readFileSync(r.zipPath));
+    expect(Object.keys(zip).sort()).toEqual(['manifest.json', ...Object.keys(bodies)].sort());
+    const manifest = JSON.parse(new TextDecoder().decode(zip['manifest.json'])) as { files: Record<string, string> };
+    expect(Object.keys(manifest.files)).not.toContain('manifest.json');
+    expect(manifest.files).toEqual(r.manifest.files);
   });
 });

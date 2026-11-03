@@ -61,6 +61,12 @@ export interface VolumeDrawnNode {
   readonly positions: ArrayLike<number>;
 }
 
+/**
+ * ノードの色の受け手(ラベルの色の置き換え。詳細設計 §15.10.3)。元の色 colors を変えず、ラベルの色を当てた配列を返す
+ * (当てるものが無ければ colors をそのまま返してよい)。indices はマスクの後の点の元の番号で、null なら点の並びの番号が元の番号。
+ */
+export type NodePaint = (dataset: number, name: string, indices: Uint32Array | null, colors: Uint8Array) => Uint8Array;
+
 export interface CloudViewEvents {
   stats(stats: CloudStats): void;
   /** 描き直しと選び直しが要る。 */
@@ -128,6 +134,10 @@ export class CloudView {
   /** 見せているノードの鍵の組と、その組の版(詳細設計 §13.5.2)。 */
   #drawnKeys: ReadonlySet<string> = new Set();
   #drawnVersion = 0;
+  /** 色の受け手(無ければ元の色で描く)。 */
+  #paint: NodePaint | null = null;
+  /** 載っているノードの元の色と元の番号(塗り直しの元。§4.3 の CPU の写し。色の属性の配列と同じものを指すこともある)。 */
+  readonly #originals = new Map<string, { readonly colors: Uint8Array; readonly indices: Uint32Array | null }>();
 
   /** 後ろの引数は試験で差し替える。 */
   constructor(
@@ -251,6 +261,33 @@ export class CloudView {
     if (n === undefined) return null;
     const attr = n.value.geometry.getAttribute('position');
     return attr === undefined ? null : (attr.array as Float32Array).slice();
+  }
+
+  /** 保持しているノードの残した点の元の番号の写し(マスクで落としていなければ、また保持していなければ null。ラベルの写し §15.7.1)。 */
+  retainedIndices(dataset: number, name: string): Uint32Array | null {
+    return this.#originals.get(key(dataset, name))?.indices?.slice() ?? null;
+  }
+
+  /** 色の受け手を替え(null で外す)、載っているノードを塗り直す(詳細設計 §15.10.3)。 */
+  setPaint(paint: NodePaint | null): void {
+    this.#paint = paint;
+    this.repaint();
+  }
+
+  /** 載っているノードを元の色の配列から塗り直す(ラベルの表示の入切・削除・追加)。点は読み直さない。 */
+  repaint(): void {
+    for (const n of this.#cache.values()) {
+      const original = this.#originals.get(n.key);
+      const attr = n.value.geometry.getAttribute('color') as BufferAttribute | undefined;
+      if (original === undefined || attr === undefined) continue;
+      const k = n.key;
+      const next = this.#paint === null ? original.colors : this.#paint(datasetOf(k), k.slice(k.indexOf('/') + 1), original.indices, original.colors);
+      // 属性が元の配列を指したまま塗った色を書くと元が変わるので、配列を差し替える(長さは同じなので GPU の写しは作り直さない)。
+      if (attr.array === original.colors && next !== original.colors) attr.array = next;
+      else if (attr.array !== next) (attr.array as Uint8Array).set(next);
+      attr.needsUpdate = true;
+    }
+    this.#events.changed();
   }
 
   /** 今描いているノード(仮の高さを求める。§11.7。計測の drawnNodes とは形が違う)。 */
@@ -567,7 +604,10 @@ export class CloudView {
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
-    geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
+    const indices = data.indices ?? null;
+    this.#originals.set(k, { colors: data.colors, indices });
+    const colors = this.#paint === null ? data.colors : this.#paint(s.dataset, s.name, indices, data.colors);
+    geometry.setAttribute('color', new BufferAttribute(colors, 3, true));
     const points = new Points(geometry, createCloudMaterial(this.#uniforms));
     const box = nodeBox(tree.rootBox, s.name);
     points.position.set(box.min[0], box.min[1], box.min[2]);
@@ -621,6 +661,7 @@ export class CloudView {
   }
 
   #disposePoints(points: Points): void {
+    this.#originals.delete(points.name);
     points.removeFromParent();
     points.geometry.dispose();
     (points.material as ShaderMaterial).dispose();

@@ -101,6 +101,16 @@ export interface FileWriter {
 
 export type OperationState = OperationStateDto;
 
+/**
+ * ラベルの置き場の記録(AI のラベル付け。詳細設計 §15.8.1)。範囲は配置と同じ。中身は JSON の値のまま返し、形は label-repository.ts が確かめる。
+ */
+export interface LabelEntry {
+  readonly id: RecordId;
+  readonly content: unknown;
+  /** その記録のファイルの名前と大きさ。 */
+  readonly files: readonly { readonly name: string; readonly size: number }[];
+}
+
 export type StorageChange =
   | { readonly area: 'placements'; readonly scope: PlacementScope; readonly ids: readonly RecordId[] | null }
   | { readonly area: 'library'; readonly ids: readonly RecordId[] | null };
@@ -147,6 +157,24 @@ export interface StorageProvider {
   queryOperation(op: OperationId): Promise<OperationState>;
   abortOperation(op: OperationId): Promise<void>;
   recover(): Promise<{ readonly removed: number; readonly completed: number }>;
+
+  // ---- ラベル(詳細設計 §15.8.1・§15.8.4)。置き換えの順は label-repository.ts が持ち、ここは 1 操作ずつ ----
+
+  /** JSON として読めない記録は unreadable(corrupt)。 */
+  listLabels(scope: PlacementScope): Promise<{ readonly records: LabelEntry[]; readonly unreadable: Unreadable[] }>;
+  /** 無ければ notFound、JSON として読めなければ corrupt。 */
+  getLabel(scope: PlacementScope, id: RecordId): Promise<LabelEntry>;
+  /** 新しい記録の ID を採番する(ファイルを記録より先に書くため、書く前に決める)。 */
+  newLabelId(): RecordId;
+  /** 記録を書く(無ければ作り、あれば置き換える)。content は JSON にできる値。 */
+  putLabel(scope: PlacementScope, id: RecordId, content: unknown): Promise<void>;
+  /** 記録を消してからファイルを消す。無くても成功。記録を消せなければ失敗(ファイルに触れない)。 */
+  removeLabel(scope: PlacementScope, id: RecordId): Promise<void>;
+  writeLabelFile(scope: PlacementScope, id: RecordId, name: string, bytes: Uint8Array): Promise<void>;
+  /** 無ければ notFound。 */
+  readLabelFile(scope: PlacementScope, id: RecordId, name: string): Promise<Uint8Array>;
+  /** インスタンスの全サイトのラベルの記録とファイルを消す。 */
+  removeLabelInstance(instanceUrl: string): Promise<void>;
 
   /** 自分の書き込みは知らせない。ids が null は全件の照合。戻りの関数で止める。 */
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void;

@@ -1,8 +1,9 @@
 // 右パネルのタブ(機能設計 §13.9)。「表示」「3D モデル」「ライブラリ」を切り替える。起動時は「表示」で、選んだタブは保存しない。
-// 「表示」はタブを足す前の右パネルの節(POI の詳細・設定・体積・計測・サイトの情報・キャッシュ)を同じ順で持つ。POI を選んだら「表示」へ切り替える。
+// 「表示」はタブを足す前の右パネルの節(POI の詳細・設定・体積・計測・サイトの情報・キャッシュ)を同じ順で持ち、AI のラベル付けの節をサイトの情報の下に置く(機能設計 §14.5.2)。POI を選んだら「表示」へ切り替える。
 // 保存先が使えない・認証が要るときは、3D モデルとライブラリのタブの中に理由を出す(§13.3.7)。3D モデルはサイトを開いていないとき案内を出す。
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
+import { AiLabelSection } from '../ai-label-section.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import { PoiService } from '../../services/poi.service.ts';
 import { SiteService } from '../../services/site.service.ts';
@@ -21,7 +22,7 @@ const TABS: readonly RightTab[] = ['view', 'models', 'library'];
 @Component({
   selector: 'sv-right-tabs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiDetail, SettingsPanel, VolumePanel, MeasurePanel, SiteInfo, CachePanel, Model3dPanel, LibraryPanel],
+  imports: [PoiDetail, SettingsPanel, VolumePanel, MeasurePanel, SiteInfo, AiLabelSection, CachePanel, Model3dPanel, LibraryPanel],
   template: `
     <div class="tabs" role="tablist">
       @for (t of tabs; track t) {
@@ -38,6 +39,7 @@ const TABS: readonly RightTab[] = ['view', 'models', 'library'];
           <sv-volume-panel />
           <sv-measure-panel />
           <sv-site-info />
+          <sv-ai-label-section />
           <sv-cache-panel />
         </div>
       }

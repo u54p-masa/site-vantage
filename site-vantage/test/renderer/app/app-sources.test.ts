@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ERROR_KINDS } from '../../../src/shared/result.ts';
 import { AUTH_REASONS } from '../../../src/shared/bridge-api.ts';
 import { CACHE_KINDS } from '../../../src/shared/cache-api.ts';
+import { AI_INSTALL_OPS, AI_REASONS } from '../../../src/shared/ai-api.ts';
 
 const ROOT = join(process.cwd(), 'src/renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -51,6 +52,14 @@ describe('辞書', () => {
     for (const kind of CACHE_KINDS) expect(ja).toContain(`cache.side.${kind}`);
     for (const r of ['notLoggedIn', 'unreachable']) expect(ja).toContain(`offline.reason.${r}`);
     expect(ja).toContain('notice.backOnline');
+    // AI のラベル付け(詳細設計 §15.9.2): 理由のコードは全部、辞書の aiLabel にだけ置く。
+    for (const r of AI_REASONS) expect(ja).toContain(`aiLabel.reason.${r}`);
+    for (const s of ['unavailable', 'stopped', 'preparing', 'idle', 'busy', 'stopping', 'failed']) expect(ja).toContain(`aiLabel.process.${s}`);
+    for (const s of ['default', 'starting', 'verifying', 'loading', 'connecting']) expect(ja).toContain(`aiLabel.prepare.${s}`);
+    for (const s of ['segment', 'points', 'mapping', 'merge', 'save']) expect(ja).toContain(`aiLabel.stage.${s}`);
+    for (const s of ['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'askWsl', 'wslImage', 'wslImport', 'wslSetup', 'selectModels', 'consent', 'fetch', 'verifySample', 'record', 'cleanup']) expect(ja).toContain(`aiLabel.install.stage.${s}`);
+    for (const op of AI_INSTALL_OPS) expect(ja).toContain(`aiLabel.install.op.${op}`);
+    for (const s of ['partial', 'stale', 'unreadable', 'loading']) expect(ja).toContain(`aiLabel.list.${s}`);
   });
 });
 

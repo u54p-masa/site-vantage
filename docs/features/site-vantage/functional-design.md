@@ -25,6 +25,7 @@ updated: 2026-11-03
 | 11. 点群のドールハウス表示 | [functional-design/dollhouse.md](functional-design/dollhouse.md) |
 | 12. 計測 | [functional-design/measure.md](functional-design/measure.md) |
 | 13. 3D モデルの配置とライブラリ | [functional-design/model3d.md](functional-design/model3d.md)(〜§13.7)・[functional-design/model3d-2.md](functional-design/model3d-2.md)(〜§13.16)・[functional-design/model3d-3.md](functional-design/model3d-3.md)(〜§13.26) |
+| 14. パノラマの物の切り出しと点群のラベル付け | [functional-design/ai-label.md](functional-design/ai-label.md)(§14.1〜§14.3)・[ai-label-run.md](functional-design/ai-label-run.md)(§14.4〜) |
 | 17. 部材の当てはめによるモデル化 | [functional-design/bim.md](functional-design/bim.md)(§17〜§17.7)、[functional-design/bim-run.md](functional-design/bim-run.md)(§17.8〜§17.16) |
 | 19. 部材の残りの点群のオブジェクト化 | [functional-design/bim-residual.md](functional-design/bim-residual.md)(§19〜§19.6)、[functional-design/bim-residual-run.md](functional-design/bim-residual-run.md)(§19.7〜§19.15) |
 
@@ -468,6 +469,7 @@ stateDiagram-v2
 | REQ-70〜REQ-75 | §11 | §11.11 |
 | REQ-80〜REQ-87 | §12 | §12.12 |
 | REQ-90〜REQ-133 | §13 | §13.25 |
+| REQ-140〜REQ-159 | §14 | §14.14 |
 | 要件 §4.1 | §1.1、§1.3、§4.1、§4.6.2 | FT-62(残りは総合試験) |
 | 要件 §4.2 | §1.3、§1.4、§3.3、§3.4 | FT-25、FT-39、FT-41、FT-72、FT-78、FT-80、FT-83〜FT-88 |
 | 要件 §4.3 | §1.5、§2.4.1 | FT-24、FT-89 |

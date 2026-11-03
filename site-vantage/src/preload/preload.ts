@@ -2,6 +2,7 @@
 // 引数の検証はメインが行い、ここは決まったチャネルへ渡すだけ。3D モデルの口と知らせは詳細設計 §14.1.2・§14.4.1。
 import { contextBridge, ipcRenderer } from 'electron';
 import { CHANNELS, type SiteVantageBridge, isAuthChanged, isConnectivityChanged } from '../shared/bridge-api.ts';
+import { AI_CHANNELS as A, AI_EVENTS, isAiInstallProgress, isAiStatus } from '../shared/ai-api.ts';
 import { isCacheView } from '../shared/cache-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS, isModel3dChanged, isModel3dProgress } from '../shared/model3d-api.ts';
 
@@ -83,6 +84,25 @@ const bridge: SiteVantageBridge = {
   onModel3dChanged: (listener) => subscribe(MODEL3D_EVENTS.changed, isModel3dChanged, listener),
   onModel3dProgress: (listener) => subscribe(MODEL3D_EVENTS.progress, isModel3dProgress, listener),
   onAppCloseRequested: (listener) => subscribe(APP_CLOSE_CHANNELS.closeRequested, always, () => listener()),
+
+  aiStatus: () => ipcRenderer.invoke(A.status),
+  aiInstall: (op) => ipcRenderer.invoke(A.install, op),
+  aiInstallConsent: (modelIds, agreed) => ipcRenderer.invoke(A.installConsent, modelIds, agreed),
+  aiInstallCancel: () => ipcRenderer.invoke(A.installCancel),
+  aiTokenSet: (token) => ipcRenderer.invoke(A.tokenSet, token),
+  aiTokenClear: () => ipcRenderer.invoke(A.tokenClear),
+  aiPanoramas: (handle) => ipcRenderer.invoke(A.panoramas, handle),
+  aiPrepare: (request) => ipcRenderer.invoke(A.prepare, request),
+  aiSegmentPano: (request) => ipcRenderer.invoke(A.segmentPano, request),
+  aiCancel: (requestId) => ipcRenderer.invoke(A.cancel, requestId),
+  aiCloudVersion: (handle, datasetIds) => ipcRenderer.invoke(A.cloudVersion, handle, datasetIds),
+  labelsList: (handle) => ipcRenderer.invoke(A.labelsList, handle),
+  labelsLoad: (handle, id) => ipcRenderer.invoke(A.labelsLoad, handle, id),
+  labelsSave: (request) => ipcRenderer.invoke(A.labelsSave, request),
+  labelsRename: (handle, id, name) => ipcRenderer.invoke(A.labelsRename, handle, id, name),
+  labelsDelete: (handle, id) => ipcRenderer.invoke(A.labelsDelete, handle, id),
+  onAiChanged: (listener) => subscribe(AI_EVENTS.changed, isAiStatus, listener),
+  onAiInstallProgress: (listener) => subscribe(AI_EVENTS.installProgress, isAiInstallProgress, listener),
 };
 
 contextBridge.exposeInMainWorld('siteVantage', bridge);

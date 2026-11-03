@@ -1,5 +1,7 @@
 // test-hooks.ts(詳細設計 §3.4)。配線は main.ts を実物のまま偽の electron の上で読み込んで確かめる。
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, get as httpGet } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloudKey, objectPath } from '../../src/main/cache/cache-key.ts';
@@ -7,10 +9,19 @@ import { CacheService } from '../../src/main/cache/cache-service.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
-import { IpcLog, SecretLedger, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
+import { InferenceTraffic, IpcLog, SecretLedger, watchInferenceKey, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
+import { health, translate } from '../../src/main/ai/inference-client.ts';
+import { inferenceRoot, sidecarCommand } from '../../src/main/ai/inference-paths.ts';
+import type { RunCommand } from '../../src/main/ai/listen-check.ts';
+import { signResponse } from '../../src/main/ai/hmac.ts';
+import { runProbeCommand } from '../../src/main/ai/provider/local-provider.ts';
+import { FakeAdmin } from './ai/ai-service-harness.ts';
+import { FakeProvider } from './ai/fake-provider.ts';
+import { probeValue } from './ai/install-fixtures.ts';
+import { healthValue } from './ai/process-fakes.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_BUDGET_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -53,7 +64,7 @@ describe('testHooksEnabled', () => {
 
 describe('readTestOptions', () => {
   it('環境変数を読む', () => {
-    const none = { cacheGbBytes: null, storage: null, storageGraceMs: null };
+    const none = { cacheGbBytes: null, storage: null, storageGraceMs: null, inferenceCommand: null };
     expect(readTestOptions({})).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
     expect(readTestOptions({ [USER_DATA]: '', [NO_ENCRYPTION]: '0', [LOOPBACK]: '0' })).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
     expect(readTestOptions({ [USER_DATA]: '/d', [NO_ENCRYPTION]: '1', [LOOPBACK]: '1' })).toEqual({ userData: '/d', noEncryption: true, allowLoopbackHttp: true, ...none });
@@ -66,7 +77,7 @@ describe('readTestOptions', () => {
 });
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
-const HOOK_NAMES = ['allowlist', 'blocked', 'cacheStats', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
+const HOOK_NAMES = ['ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'frameTimes', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
 
 const ZERO = { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 };
@@ -90,6 +101,8 @@ function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
       clock: new TestClock(),
       graceMs: null,
     },
+    ai: { provider: { kind: 'local', state: () => ({ state: 'stopped' }) }, process: null, admin: null, traffic: new InferenceTraffic() },
+    readRendererAi: async () => null,
     ...over,
   };
 }
@@ -356,6 +369,7 @@ describe('UT-370 secretProbe は種類ごとの発行と一致の件数だけを
       refreshToken: { issued: 1, matches: 1 },
       signedUrl: { issued: 2, matches: 1 },
       signedQuery: { issued: 1, matches: 2 },
+      inferenceKey: { issued: 0, matches: 0 },
     };
     expect(ledger.probe(text)).toEqual(expected);
     const bytes = new Uint8Array(Buffer.from(`\u0000${text}\u0000`)).subarray(1, text.length + 1);
@@ -364,13 +378,13 @@ describe('UT-370 secretProbe は種類ごとの発行と一致の件数だけを
     expect(JSON.stringify(ledger.probe(text))).not.toMatch(/AT1|RT1|SQ1/);
     const marks = ledger.probe(`${secretMark('accessToken')} ${secretMark('signedUrl')} ${secretMark('refreshToken')}`);
     expect([marks.accessToken.matches, marks.refreshToken.matches, marks.signedUrl.matches, marks.signedQuery.matches]).toEqual([1, 1, 1, 1]);
-    expect(ledger.probe('nothing')).toEqual({ accessToken: { issued: 2, matches: 0 }, refreshToken: { issued: 1, matches: 0 }, signedUrl: { issued: 2, matches: 0 }, signedQuery: { issued: 1, matches: 0 } });
+    expect(ledger.probe('nothing')).toEqual({ accessToken: { issued: 2, matches: 0 }, refreshToken: { issued: 1, matches: 0 }, signedUrl: { issued: 2, matches: 0 }, signedQuery: { issued: 1, matches: 0 }, inferenceKey: { issued: 0, matches: 0 } });
   });
 
   it('メインが受け取った秘密(ログイン・保存・更新・署名付き URL)を発行に数える', async () => {
     const { ledger } = await openedSite();
     const r = ledger.probe(`${MARK.access} ${SIGNED}`);
-    expect(r).toEqual({ accessToken: { issued: 1, matches: 1 }, refreshToken: { issued: 1, matches: 0 }, signedUrl: { issued: 1, matches: 1 }, signedQuery: { issued: 1, matches: 1 } });
+    expect(r).toEqual({ accessToken: { issued: 1, matches: 1 }, refreshToken: { issued: 1, matches: 0 }, signedUrl: { issued: 1, matches: 1 }, signedQuery: { issued: 1, matches: 1 }, inferenceKey: { issued: 0, matches: 0 } });
   });
 });
 
@@ -393,11 +407,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('volumeResult・cacheStats を含む 13 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('17 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
+    vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(13);
+    expect(HOOK_NAMES).toHaveLength(17);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -594,5 +609,139 @@ describe('UT-1323 storageFault・storageStats・storageRecover の口', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('UT-1797 試験の口 ai と secretProbe の inferenceKey', () => {
+  it('1. ai は状態・形・pid・ポート・パスごとの回数・拒否の種別ごとの回数・ジョブの段を返し、鍵が無い', async () => {
+    const key = Buffer.alloc(32, 0x3d);
+    // 推論の部品の代わりの相手: /v1/health は署名した 200、/v1/translate は署名の無い 401。
+    const server = createServer((req, res) => {
+      const nonce = String(req.headers['x-sv-nonce'] ?? '');
+      req.resume();
+      req.on('end', () => {
+        if (req.url === '/v1/health') {
+          const body = Buffer.from(JSON.stringify(healthValue('idle')));
+          res.writeHead(200, { 'Content-Type': 'application/json', 'X-SV-Signature': signResponse(key, { nonce, status: 200, body }) });
+          res.end(body);
+          return;
+        }
+        res.writeHead(401);
+        res.end();
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as AddressInfo).port;
+    const traffic = new InferenceTraffic();
+    const stop = traffic.observe();
+    try {
+      const conn = { port, key, offsetMs: 0 };
+      expect((await health(conn)).ok).toBe(true);
+      expect((await health(conn)).ok).toBe(true);
+      expect((await translate(conn, 'x')).ok).toBe(false);
+      // 推論の部品の要求でないもの(X-SV-Time の無い要求)は数えない。
+      await new Promise<void>((r) => httpGet({ host: '127.0.0.1', port, path: '/v1/health' }, (res) => res.resume().on('end', r)));
+    } finally {
+      stop();
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+    const snapshot = { state: 'idle', form: 'native', tier: 2, pid: 4321, port, failure: null, discardedLines: 0 } as const;
+    const admin = new FakeAdmin();
+    admin.value = { ...admin.value, job: { op: 'install', stage: 'fetch' } };
+    const hooks = createTestHooks(hookDeps({ ai: { provider: new FakeProvider({ state: { state: 'idle' } }), process: { snapshot: () => snapshot }, admin, traffic } }));
+    const ai = hooks.ai();
+    expect(ai).toEqual({ provider: 'local', state: 'idle', form: 'native', tier: 2, pid: 4321, port, failure: null, requests: { '/v1/health': 2, '/v1/translate': 1 }, rejections: { '401': 1 }, job: { op: 'install', stage: 'fetch' } });
+    const text = JSON.stringify(ai);
+    expect(text).not.toContain(key.toString('hex'));
+    expect(text).not.toContain(key.toString('base64'));
+    // local でない推論の口は推論の口の状態を返す。
+    expect(createTestHooks(hookDeps()).ai()).toMatchObject({ provider: 'local', state: 'stopped', pid: null, port: null, requests: {}, rejections: {}, job: null });
+  });
+
+  it('2. 鍵を生・16 進・Base64 のどれか 1 つだけ含む入力のどれも inferenceKey の一致に数え、spawn の包みが標準入力の鍵を控える', () => {
+    const key = Buffer.from(Array.from({ length: 32 }, (_, i) => i * 7 + 1));
+    const ledger = new SecretLedger();
+    const children: { written: string[] }[] = [];
+    const spawn = watchInferenceKey(
+      () => {
+        const written: string[] = [];
+        children.push({ written });
+        return { pid: 1, stdin: { write: (c: string) => written.push(c) > 0, end: () => undefined }, stdout: null, stderr: null, kill: () => true, once: () => undefined };
+      },
+      (k) => ledger.addInferenceKey(k),
+    );
+    const child = spawn('python', ['-m', 'sv_inference', 'serve', '--tier', '2'], { env: {}, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+    child.stdin?.write(`${key.toString('hex')}\n`);
+    child.stdin?.write('not a key\n');
+    expect(children[0]!.written).toEqual([`${key.toString('hex')}\n`, 'not a key\n']);
+    expect(child.pid).toBe(1);
+    expect(ledger.probe('x').inferenceKey).toEqual({ issued: 1, matches: 0 });
+    expect(ledger.probe(`a${key.toString('hex')}b`).inferenceKey.matches).toBe(1);
+    expect(ledger.probe(`a${key.toString('base64')}b`).inferenceKey.matches).toBe(1);
+    expect(ledger.probe(Buffer.concat([Buffer.from('a'), key, Buffer.from('b')])).inferenceKey.matches).toBe(1);
+    // 伏せた写しにも残さない。
+    const masked = JSON.stringify(ledger.mask([`k=${key.toString('hex')}`, new Uint8Array(key)]));
+    expect(masked).not.toContain(key.toString('hex'));
+    expect(masked).toContain(secretMark('inferenceKey'));
+  });
+
+  it('3. renderer の 3 つの口は決めた形だけを返し、main.ts は決まった式で読み、無効のときは口が無い', async () => {
+    const run = { state: 'running', done: 2, total: 5, skipped: { panoNetwork: 1 }, shrunk: 1, candidates: 300, pointCount: null, pointsSha256: null, workerBytesMax: 1024 };
+    const read = (value: unknown) => createTestHooks(hookDeps({ readRendererAi: async () => value }));
+    expect(await read(run).aiRun()).toEqual(run);
+    expect(await read({ ...run, pointCount: 3, pointsSha256: 'a'.repeat(64) }).aiRun()).toMatchObject({ pointCount: 3 });
+    for (const bad of [null, { ...run, done: -1 }, { ...run, pointsSha256: 'x' }, { ...run, skipped: { a: 'x' } }]) expect(await read(bad).aiRun(), JSON.stringify(bad)).toBeNull();
+    expect(await read([16.6, 17.1]).frameTimes()).toEqual([16.6, 17.1]);
+    expect(await read([1, 'x']).frameTimes()).toBeNull();
+    expect(await read({ files: 2, bytes: 100 }).aiWorkFiles()).toEqual({ files: 2, bytes: 100 });
+    expect(await read({ files: 2 }).aiWorkFiles()).toBeNull();
+    expect(await createTestHooks(hookDeps({ readRendererAi: () => Promise.reject(new Error('x')) })).aiRun()).toBeNull();
+
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const hooks = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    exec.mockResolvedValueOnce(run).mockResolvedValueOnce([1, 2]).mockResolvedValueOnce({ files: 0, bytes: 0 });
+    expect(await hooks.aiRun()).toEqual(run);
+    expect(await hooks.frameTimes()).toEqual([1, 2]);
+    expect(await hooks.aiWorkFiles()).toEqual({ files: 0, bytes: 0 });
+    expect(exec.mock.calls.slice(-3).map((c) => c[0])).toEqual([RENDERER_AI_RUN_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION]);
+    expect(hooks.ai()).toMatchObject({ provider: 'local', state: 'stopped', pid: null, port: null });
+    vi.unstubAllEnvs();
+    delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
+  });
+});
+
+describe('UT-1798 推論の部品の置き場と命令の環境変数は差し込み口が有効なときだけ効く', () => {
+  const COMMAND = 'SITE_VANTAGE_TEST_INFERENCE_COMMAND';
+  const ROOT = 'SITE_VANTAGE_TEST_INFERENCE_ROOT';
+  /** main.ts と同じ読み: 差し込み口が有効なときだけ readTestOptions を読む。 */
+  const commandOf = (enabled: boolean, env: NodeJS.ProcessEnv): readonly string[] | null => (testHooksEnabled(enabled, false, { ...env, [TEST_HOOKS_ENV]: '1' }) ? readTestOptions(env).inferenceCommand : null);
+  const sidecar = (testCommand: readonly string[] | null) => sidecarCommand({ root: '/inf', form: 'native', version: '1.2.3', platform: 'linux', system32: '/s', testCommand });
+
+  it('a 無効なら python -m sv_inference、b 有効で [node, fake.js] は node fake.js probe を起こす、c・d は使わない', async () => {
+    const python = { command: join('/inf', 'versions', '1.2.3', '.venv', 'bin', 'python'), args: ['-m', 'sv_inference'] };
+    expect(sidecar(commandOf(false, { [COMMAND]: '["node","fake.js"]' }))).toEqual(python);
+    const b = sidecar(commandOf(true, { [COMMAND]: '["node","fake.js"]' }));
+    expect(b).toEqual({ command: 'node', args: ['fake.js'] });
+    const run = vi.fn<RunCommand>(async () => ({ code: 0, stdout: `${JSON.stringify(probeValue())}\n` }));
+    expect((await runProbeCommand(b!, {}, run)).kind).toBe('ok');
+    expect(run.mock.calls[0]!.slice(0, 2)).toEqual(['node', ['fake.js', 'probe']]);
+    for (const v of ['{"a":1}', '["node",1]', '[]', '"node"', 'not json', '']) {
+      expect(commandOf(true, { [COMMAND]: v }), v).toBeNull();
+      expect(sidecar(commandOf(true, { [COMMAND]: v })), v).toEqual(python);
+    }
+    // 導入先の置き場も差し込み口が有効なときだけ替わる。
+    expect(inferenceRoot({ hooksEnabled: true, env: { [ROOT]: '/t/inf' } })).toBe('/t/inf');
+    expect(inferenceRoot({ hooksEnabled: false, env: { [ROOT]: '/t/inf', LOCALAPPDATA: '/l' } })).toBe(join('/l', 'SiteVantage', 'inference'));
+    // main.ts は両方を差し込み口の分岐の中でだけ読む。
+    const main = readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8');
+    const branch = /if \(__SV_TEST_HOOKS__ && probe !== null && testOptions !== null\) \{([\s\S]*?)\n  \}/.exec(main)?.[1] ?? '';
+    expect(branch).toContain("inferenceRoot({ hooksEnabled: true, env: process.env })");
+    expect(branch).toContain('providerCtx.testCommand = testOptions.inferenceCommand;');
+    expect(main.split('inferenceRoot(').length - 1).toBe(1);
   });
 });

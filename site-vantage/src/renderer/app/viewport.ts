@@ -5,7 +5,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { Object3D } from 'three';
 import type { Point3 } from '../../shared/model3d-api.ts';
-import { type Model3dProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { type AiWorkFilesProbe, type Model3dProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { WORK_DIR } from '../ai/work-files.ts';
+import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
+import { LabelService } from '../services/label.service.ts';
+import { PANO_STATE } from '../view/pano-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
@@ -57,6 +61,48 @@ declare const __SV_TEST_HOOKS__: boolean;
 
 /** 画面の部品が出す 3D モデルの知らせの対象。 */
 const NOTICE_VIEW = 'app:model3d-view';
+
+/** 試験の口 frameTimes が持つフレームの数。 */
+const FRAME_TIMES_MAX = 10_000;
+
+const PANO_STATE_OF: Readonly<Record<PanoMarkerState, (typeof PANO_STATE)[keyof typeof PANO_STATE]>> = {
+  normal: PANO_STATE.normal,
+  selected: PANO_STATE.selected,
+  current: PANO_STATE.current,
+  done: PANO_STATE.done,
+};
+
+/** OPFS の ai-work/ の下のファイルの数と合計の大きさ(試験の口 aiWorkFiles。詳細設計 §15.11)。無ければ 0、読めなければ null。 */
+async function countWorkFiles(): Promise<AiWorkFilesProbe | null> {
+  interface Entry {
+    readonly kind: 'file' | 'directory';
+    getFile?(): Promise<{ readonly size: number }>;
+    values?(): AsyncIterable<Entry>;
+  }
+  const walk = async (dir: Entry, out: { files: number; bytes: number }): Promise<void> => {
+    for await (const entry of dir.values!()) {
+      if (entry.kind === 'directory') await walk(entry, out);
+      else {
+        out.files++;
+        out.bytes += (await entry.getFile!()).size;
+      }
+    }
+  };
+  try {
+    const root = (await navigator.storage.getDirectory()) as unknown as { getDirectoryHandle(name: string): Promise<Entry> };
+    let dir: Entry;
+    try {
+      dir = await root.getDirectoryHandle(WORK_DIR);
+    } catch {
+      return { files: 0, bytes: 0 };
+    }
+    const out = { files: 0, bytes: 0 };
+    await walk(dir, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
 
 /** ModelLoadService の組み立ての口(ModelLoader と変換結果の JSON。詳細設計 §14.5)。 */
 export class Model3dBuilder implements ModelBuilder<Object3D> {
@@ -251,6 +297,10 @@ export class Viewport implements OnDestroy {
   readonly #volumeLayer = new VolumeLayer();
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
+  readonly #aiLabel = inject(AiLabelService);
+  readonly #labels = inject(LabelService);
+  /** 3D 表示のフレームの時間(ms。試験の口 frameTimes。詳細設計 §15.11)。古いものから捨てる。 */
+  readonly #frameTimes: number[] = [];
   /** 吹き出しの位置(canvas の CSS px。ホバーで当たっている間)。 */
   protected readonly tip = signal<{ readonly x: number; readonly y: number } | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
@@ -302,8 +352,21 @@ export class Viewport implements OnDestroy {
           c?.setBackground(color);
           // 印の縁と既定の印は強調色(テーマの --accent)。
           const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-          if (accent !== '') c?.setPoiAccent(accent);
+          if (accent !== '') {
+            c?.setPoiAccent(accent);
+            c?.setPanoAccent(accent);
+          }
         });
+    });
+    // AI のラベル付けのパノラマの印(詳細設計 §15.10.4)。選んだパノラマを対象にして条件を変えられる間だけ、押した印で選ぶ・外す。
+    effect(() => {
+      const c = this.controller();
+      const items = this.#aiLabel.markerItems();
+      const pickable = this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable;
+      untracked(() => {
+        c?.setPanoMarkers(items.map((m) => ({ imageId: m.imageId, position: m.position, state: PANO_STATE_OF[m.state] })));
+        c?.onPanoPick(pickable ? (id) => this.#aiLabel.toggle(id) : null);
+      });
     });
     effect(() => {
       const show = this.#settings.settings().showPois;
@@ -532,6 +595,8 @@ export class Viewport implements OnDestroy {
     });
     controller.onPoiPointer((e) => this.#poiPointer(e));
     this.#startModel3d(engine, controller);
+    this.#labels.attachView(controller.view);
+    this.#aiLabel.attachView(controller.view);
     this.site.attachView(controller);
     this.poi.attachView(controller);
     this.#crop.attachView(controller);
@@ -560,7 +625,19 @@ export class Viewport implements OnDestroy {
         model3d: () => this.#probeModel3d(),
         pickAt: (x, y) => this.#probePick(x, y),
         project: (p) => this.controller()?.projectPoint([p.x, p.y, p.z]) ?? null,
+        aiRun: () => this.#aiLabel.probe(),
+        frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
+        aiWorkFiles: () => countWorkFiles(),
       });
+      let last: number | null = null;
+      this.#off.push(
+        engine.beforeEachRender(() => {
+          const now = performance.now();
+          if (last !== null) this.#frameTimes.push(now - last);
+          if (this.#frameTimes.length > FRAME_TIMES_MAX) this.#frameTimes.splice(0, this.#frameTimes.length - FRAME_TIMES_MAX);
+          last = now;
+        }),
+      );
     }
   }
 
@@ -765,6 +842,8 @@ export class Viewport implements OnDestroy {
     this.site.detachView();
     this.#crop.detachView();
     this.poi.detachView();
+    this.#labels.detachView();
+    this.#aiLabel.attachView(null);
     for (const off of this.#off.splice(0)) off();
     this.#model3d?.dispose();
     this.#adapter.attach(null);

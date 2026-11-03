@@ -3,6 +3,13 @@ import { effect, inject, provideAppInitializer, provideZonelessChangeDetection, 
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { formatDate } from './app/volume-panel.ts';
+import { ConfirmRequests } from './app/confirm-dialog.ts';
+import { AiRun } from './ai/ai-run.ts';
+import { clearWorkFiles } from './ai/work-files.ts';
+import { streamZip } from '../shared/label-codec.ts';
+import { AiLabelService } from './services/ai-label.service.ts';
+import { AiStatusService } from './services/ai-status.service.ts';
+import { LabelService } from './services/label.service.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { CropService } from './services/crop.service.ts';
 import { DollhouseService } from './services/dollhouse.service.ts';
@@ -154,6 +161,79 @@ export const appConfig: ApplicationConfig = {
         return measure;
       },
     },
+    // AI のラベル付け(詳細設計 §15.10)。導入の状態は ai:changed の写し、ラベルの一覧と色はサイトごと、実行は AiRun の 1 個。
+    { provide: AiStatusService, useFactory: () => new AiStatusService(inject(BridgeService).api) },
+    { provide: LabelService, useFactory: () => new LabelService({ bridge: inject(BridgeService).api, zip: streamZip }) },
+    {
+      provide: AiLabelService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const labels = inject(LabelService);
+        const settings = inject(SettingsService);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        const instances = inject(InstanceService);
+        let requestId = 1;
+        const service = new AiLabelService({
+          bridge: api,
+          status: () => status.status(),
+          settings,
+          labels,
+          site: { handle: () => site.openHandle(), datasets: () => site.datasets(), volumeSources: () => site.volumeSources() },
+          createRun: (input, changed, view) =>
+            new AiRun(
+              {
+                bridge: api,
+                reader: {
+                  loadProxy: (d, n, p, s) => site.nodeLoader.loadProxy(d, n, p, s),
+                  readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s),
+                  decode: (i, s) => decoder.decode(i, s),
+                  retained: (d, n) => {
+                    const positions = view?.retainedPositions(d, n) ?? null;
+                    return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+                  },
+                  budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+                  sleep: (ms, signal) =>
+                    new Promise((resolve) => {
+                      const t = setTimeout(resolve, ms);
+                      signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+                    }),
+                },
+                createWorker: () => new Worker(new URL('./ai/label.worker.ts', import.meta.url), { type: 'module' }),
+                workRoot: () => navigator.storage.getDirectory(),
+                zip: streamZip,
+                sha256: async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))].map((b) => b.toString(16).padStart(2, '0')).join(''),
+                nextRequestId: () => requestId++,
+                newRunId: () => crypto.randomUUID(),
+                now: () => new Date(),
+                changed,
+              },
+              input,
+            ),
+          confirmReplace: (name) => confirm.ask({ title: i18n.t('aiLabel.confirmReplaceTitle'), body: i18n.t('aiLabel.confirmReplaceBody', { name }), confirmLabel: i18n.t('aiLabel.replace') }),
+        });
+        // サイトの開閉で一覧と選びを捨てて読み直す。データセットの表示の切り替えで選びを絞る。ログイン状態を失えば取り消す(§15.10.2 の破棄)。
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => {
+            void labels.siteChanged(handle);
+            void service.siteChanged(handle);
+          });
+        });
+        effect(() => {
+          site.datasets();
+          untracked(() => service.syncDatasets());
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
     // 3D モデル(詳細設計 §14.8.1)。層は 3D 表示ができてから Model3dLayerAdapter へ付く。
     { provide: Model3dBusyService, useFactory: () => new Model3dBusyService() },
     { provide: Model3dSceneService, useFactory: () => new Model3dSceneService() },
@@ -212,6 +292,10 @@ export const appConfig: ApplicationConfig = {
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);
+      inject(AiLabelService);
+      const aiStatus = inject(AiStatusService);
+      // 前の起動で残った AI のラベル付けの作業の置き場を消す(アプリは同時に 1 つしか起動しない。詳細設計 §15.7.3)。待たない。
+      void clearWorkFiles(() => navigator.storage.getDirectory());
       const site = inject(SiteService);
       // 未保存の確認と終了の確認をつなぐ(詳細設計 §14.8.3・§14.8.4)。
       inject(UnsavedGuardService).attach(site, instances);
@@ -223,6 +307,7 @@ export const appConfig: ApplicationConfig = {
       await instances.load();
       await cache.load();
       void storage.refreshStatus();
+      void aiStatus.load();
     }),
   ],
 };

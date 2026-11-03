@@ -15,8 +15,10 @@ describe('result', () => {
     const kinds = ['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate'];
     const cache = ['cacheTooSmall', 'diskFull', 'diskError', 'offline', 'storage'];
     const storage = ['readOnly', 'conflict', 'outcomeUnknown', 'rateLimited', 'noSpace', 'authRequired', 'reauthResumable', 'corrupt', 'storageUnavailable'];
-    expect(ERROR_KINDS).toHaveLength(27);
-    expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage].sort());
+    // AI のラベル付け(詳細設計 §15.9.2)。
+    const ai = ['inference', 'skipped'];
+    expect(ERROR_KINDS).toHaveLength(29);
+    expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage, ...ai].sort());
     // 4. rateLimited は待つ時間を持つ。
     expect(err('rateLimited', { retryAfterMs: 1500 })).toEqual({ ok: false, error: { kind: 'rateLimited', retryAfterMs: 1500 } });
   });
