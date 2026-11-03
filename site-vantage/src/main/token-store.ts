@@ -86,10 +86,25 @@ export class TokenStore {
     return this.#values.has(instanceId);
   }
 
+  /** 同じファイルの storageCredentials。無い・読めなければ空。 */
+  #otherEntries(): Record<string, unknown> {
+    if (!existsSync(this.#path)) return {};
+    try {
+      const parsed = JSON.parse(readFileSync(this.#path, 'utf8')) as unknown;
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+      const stored = (parsed as Record<string, unknown>)['storageCredentials'];
+      return stored === undefined ? {} : { storageCredentials: stored };
+    } catch {
+      return {};
+    }
+  }
+
   #write(): void {
     if (!this.#encrypt) return;
     try {
-      writeJsonAtomic(this.#path, { version: TOKENS_VERSION, refreshTokens: Object.fromEntries(this.#values) });
+      // 同じファイルの保存先の資格情報(詳細設計 §14.3.7)は IVION のログアウト・インスタンスの削除で触らないので、読んだまま残す。
+      const kept = this.#otherEntries();
+      writeJsonAtomic(this.#path, { version: TOKENS_VERSION, refreshTokens: Object.fromEntries(this.#values), ...kept });
     } catch {
       safeLog('tokensWriteFailed');
     }

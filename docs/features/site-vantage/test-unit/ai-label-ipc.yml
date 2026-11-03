@@ -11,9 +11,9 @@ cases:
     target: "src/shared/ai-api.ts"
     design_ref: "functional-design.md §14.4、detailed-design.md §15.9.2"
     spec_file: site-vantage/test/shared/ai-api.test.ts
-    implemented: false
+    implemented: true
     input: "チャネルの一覧と理由のコードの一覧を読む"
-    expected: "1. R→M が ai:status・ai:install・ai:install-consent・ai:install-cancel・ai:token-set・ai:token-clear・ai:panoramas・ai:prepare・ai:segment-pano・ai:cancel・ai:cloud-version・labels:list・labels:load・labels:save・labels:rename・labels:delete の 16 本、M→R が ai:changed・ai:install-progress。2. 理由のコードが §15.9.2 の表の 5 区分の和と一致する"
+    expected: "1. R→M が ai:status・ai:install・ai:install-consent・ai:install-cancel・ai:token-set・ai:token-clear・ai:panoramas・ai:prepare・ai:segment-pano・ai:cancel・ai:cloud-version・labels:list・labels:load・labels:save・labels:rename・labels:delete の 16 本、M→R が ai:changed・ai:install-progress。2. 理由のコードが §15.9.2 の表の 6 区分(知らせの samSlow を含む)の和と一致する"
 
   - id: UT-1771
     type: blackbox
@@ -24,7 +24,7 @@ cases:
     target: "src/shared/ai-api.ts の検証関数"
     design_ref: "detailed-design.md §15.9.1"
     spec_file: site-vantage/test/shared/ai-api.test.ts
-    implemented: false
+    implemented: true
     input: "ai:install の操作 install・continueWsl・other。ai:token-set の 7・8・256・257 字と . を含む 8 字。ai:prepare の語の 0・1・64・65 字、文の 500・501 字、改行・タブを含む語、枚数 0・1・100,000・100,001。ai:segment-pano のしきい値 0.05・0.1・0.15・0.12・0.9・0.95、要求 ID 0・1・2^53。ai:install-consent の 64・65 件と重複"
     expected: "install・continueWsl、8・256 字、1・64 字の語、500 字の文、1・100,000 枚、0.1・0.15・0.9、要求 ID 1、64 件の重ならない ID だけを通す"
 
@@ -37,7 +37,7 @@ cases:
     target: "src/shared/ai-api.ts の検証関数"
     design_ref: "detailed-design.md §15.9.1"
     spec_file: site-vantage/test/shared/ai-api.test.ts
-    implemented: false
+    implemented: true
     input: "ai:cloud-version の ID 64・65 件。labels:load のラベル ID 128・129 字。labels:rename の名前 空・空白だけ・前後に空白の a・64 字・65 字。labels:save の記録の型違いと置き換える ID の null と文字列"
     expected: "64 件・128 字・前後に空白の a・64 字・null と文字列の置き換える ID を通し、他は通さない"
 
@@ -50,7 +50,7 @@ cases:
     target: "src/main/ipc.ts と src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.9.1"
     spec_file: site-vantage/test/main/ai/ai-ipc.test.ts
-    implemented: false
+    implemented: true
     input: "サイトを開いて閉じた後の取り回し番号と、別のサイトを開き直した後の古い番号で ai:prepare と ai:segment-pano を呼ぶ。今の番号で一覧に無い画像 ID も渡す"
     expected: "古い番号はどれも aborted で推論の部品へ送らない。一覧に無い画像 ID は invalidArgument"
 
@@ -63,7 +63,7 @@ cases:
     target: "src/main/ipc.ts と src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.1.4"
     spec_file: site-vantage/test/main/ai/ai-ipc.test.ts
-    implemented: false
+    implemented: true
     input: "切り出しの最中に a. site:close b. ログアウト c. 更新の拒否で未ログインになる"
     expected: "どれも .nvr の取得の signal が切れ、POST /v1/cancel を送り、ai:segment-pano が aborted"
 
@@ -76,7 +76,7 @@ cases:
     target: "src/main/ai/ai-service.ts の ai:prepare"
     design_ref: "functional-design.md §14.7、detailed-design.md §15.9.1"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 語 fire extinguisher b. 語 消火器 c. 語 café(ASCII の印字できる文字以外を含む) d. 文の指示 e. 文の指示を使えない(noTier)ときに b"
     expected: "a は translate を送らず samPrompt が同じ語。b・c は translate を 1 回送り samPrompt が訳した語。d は translate を送らない。e は translate を送らず noTier で拒む"
 
@@ -89,7 +89,7 @@ cases:
     target: "src/main/ai/ai-service.ts の ai:prepare"
     design_ref: "functional-design.md §14.9.2"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
-    implemented: false
+    implemented: true
     input: "1 枚あたりの作業のファイルの大きさ × 枚数が a. 10 GiB 以下で空きが 量 + 2 GiB ちょうど b. 10 GiB を超える c. 空きが 量 + 2 GiB − 1 バイト"
     expected: "a は通る。b・c は disk で拒み、推論の部品を起動しない。理由に最大の枚数と要る空きを持つ"
 
@@ -100,11 +100,11 @@ cases:
     status: active
     priority: high
     target: "src/main/settings-store.ts と src/shared/bridge-api.ts の parseSettingsPatch"
-    design_ref: "detailed-design.md §15.9.3、functional-design.md §14.12"
+    design_ref: "detailed-design.md §15.9.3、functional-design.md §14.12、functional-design.md §14.16.1"
     spec_file: site-vantage/test/main/settings-store.test.ts
-    implemented: false
-    input: "a. aiLabel の無い settings.json b. radius 4・31・15.5、ratio が 10% 未満・100% 超・10% 刻みでない値、threshold 0.12、tier 0 と文字列 を持つ settings.json c. settings:update で同じ範囲外の値を 1 つずつ渡す d. settings:update で radius だけ 20 を渡す"
-    expected: "a は method 語・radius 15・ratio 50%・threshold 0.5・tier auto。b はその項目だけ既定。c は invalidArgument でファイルが変わらない。d は radius だけが変わり他の 4 つは元のまま"
+    implemented: true
+    input: "a. aiLabel の無い settings.json b. radius 4・31・15.5、ratio が 10% 未満・100% 超・10% 刻みでない値、threshold 0.12、tier 0 と文字列、provider remote(実装の表に無い種類)を持つ settings.json c. settings:update で同じ範囲外の値を 1 つずつ渡す d. settings:update で radius だけ 20 を渡す"
+    expected: "a は method 語・radius 15・ratio 50%・threshold 0.5・tier auto・provider local。b はその項目だけ既定。c は invalidArgument でファイルが変わらない。d は radius だけが変わり他の 5 つは元のまま"
 
   - id: UT-1778
     type: blackbox
@@ -115,7 +115,7 @@ cases:
     target: "src/main の ai と labels の全チャネル"
     design_ref: "detailed-design.md §15.9.1、functional-design.md §14.3.5"
     spec_file: site-vantage/test/main/ai/ai-ipc.test.ts
-    implemented: false
+    implemented: true
     input: "目印を仕込み、導入(失敗を含む)→ token の保存 → ai:status → ai:panoramas → ai:prepare → ai:segment-pano(成功・飛ばし・推論の部品の異常)→ ai:cloud-version → labels:save・list・load・rename・delete を通す"
     expected: "全チャネルの戻り(バイナリは長さだけ)・ai:changed と ai:install-progress の全件・console の全メソッドのスパイに、目印のどれも無い"
 
@@ -128,7 +128,7 @@ cases:
     target: "src/renderer/ai/pano-order.ts"
     design_ref: "detailed-design.md §15.10.2"
     spec_file: site-vantage/test/renderer/ai/pano-order.test.ts
-    implemented: false
+    implemented: true
     input: "対象の列が A(0, 0, 0)・B(10, 0, 0)・C(1, 0, 0)・D(5, 0, 0)"
     expected: "並びが A・C・D・B"
 
@@ -141,7 +141,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts"
     design_ref: "detailed-design.md §15.10.2、functional-design.md §14.6"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "3 枚の対象で実行し、偽の bridge と worker が呼ばれた順を控える"
     expected: "1. ai:prepare → ai:cloud-version の後に 1 枚目の ai:segment-pano。2. i 枚目が返ると i + 1 枚目の ai:segment-pano を出してから i 枚目の need・node・pano。3. ai:segment-pano の未完は常に 1 つ以下。4. 最後に finish → result → 符号化 → labels:save"
 
@@ -154,7 +154,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts"
     design_ref: "detailed-design.md §15.10.2"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "準備できたデータセット 1・2 で、ai:cloud-version が 1 → 版・2 → null を返す"
     expected: "データセット 2 のノードを need・node に出さない。labels:save の記録の datasets が 1 → 版・2 → null"
 
@@ -167,7 +167,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts"
     design_ref: "detailed-design.md §15.7.1、functional-design.md §14.9.2"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "r 15 m で、交わるノードの点数 × 16 バイトが上限を a. 超えない b. 15 m と 12 m で超え 9.6 m で超えない c. 5 m でも超える"
     expected: "a は r 15 で縮めた枚数 0。b は r 9.6 で記録の panoramas の radius が 9.6、縮めた枚数 1。c は inference の memory で止め、取り消しと同じ片付けをする"
 
@@ -180,7 +180,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts と src/renderer/services/ai-label.service.ts"
     design_ref: "detailed-design.md §15.10.2、functional-design.md §14.11"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "a. 切り出しの最中 b. 点の読み込みの最中 c. ラベルの worker が 2 秒返さない間 d. 保存を始めた後 に取り消す"
     expected: "a は ai:cancel、b は cloud:cancel を呼ぶ。a〜c とも世代が進み、ラベルの worker を terminate(c は 2 秒後)、作業の置き場の削除を始め、ai:cancel の戻りと worker の終わりがそろってから節が使えるへ戻る。d は取り消しを受けない"
 
@@ -193,7 +193,7 @@ cases:
     target: "src/renderer/services/ai-label.service.ts"
     design_ref: "detailed-design.md §15.10.2"
     spec_file: site-vantage/test/renderer/services/ai-label.service.test.ts
-    implemented: false
+    implemented: true
     input: "実行中に a. 別のサイトを開く b. auth:changed で未ログイン c. auth:changed で更新の拒否"
     expected: "どれも UT-1783 の取り消しが 1 回走り、古い世代の結果が届いても保存しない"
 
@@ -206,7 +206,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts"
     design_ref: "functional-design.md §14.11"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "a. 3 枚のうち 1 枚が panoNotFound・1 枚が faceTimeout b. 3 枚とも飛ばす c. 飛ばしが無く result の点数が 0"
     expected: "a は残り 1 枚で保存し、記録の skipped が panoNotFound 1・faceTimeout 1。b は labels:save を呼ばず理由ごとの枚数を返す。c は labels:save を呼ばず見つからなかったを返す"
 
@@ -219,7 +219,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts と src/renderer/services/ai-label.service.ts"
     design_ref: "detailed-design.md §15.10.2、functional-design.md §14.11"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "ai:segment-pano が inference の a. inferenceDown b. gpuMemory(選べる段が 1・2 で使う段が 2) c. gpuMemory(段 1)を返す"
     expected: "どれも取り消しと同じ片付けをして結果の行に理由。b は段 1 を案内に添え、a・c は添えない"
 
@@ -232,7 +232,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts と src/renderer/services/ai-label.service.ts"
     design_ref: "detailed-design.md §15.10.2"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "labels:save を 1 回目は失敗、2 回目は成功させ、間に保存し直すを呼ぶ。別に、失敗の後でサイトを閉じる"
     expected: "保存し直すで ai:segment-pano も worker も呼ばずに labels:save だけを同じ中身で呼ぶ。サイトを閉じると結果を捨て、保存し直すを出さない"
 
@@ -245,7 +245,7 @@ cases:
     target: "src/renderer/ai/label-paint.ts"
     design_ref: "detailed-design.md §15.10.3、functional-design.md §14.5.4"
     spec_file: site-vantage/test/renderer/ai/label-paint.test.ts
-    implemented: false
+    implemented: true
     input: "ノード r0 の 6 点の元の色。上のラベル A が番号 [1, 2]、下の B が [2, 4]。indices が a. null b. [0, 2, 4](可視性で 1・3・5 を落とした 3 点)"
     expected: "a は点 1・2 が A の色、4 が B の色、他は元の色。b は 3 点の色が 元・A・B の色。どちらも元の色の配列が変わらない"
 
@@ -258,7 +258,7 @@ cases:
     target: "src/renderer/services/label.service.ts"
     design_ref: "functional-design.md §14.10、functional-design.md §14.5.4"
     spec_file: site-vantage/test/renderer/services/label.service.test.ts
-    implemented: false
+    implemented: true
     input: "ラベルの datasets が 1 → 版 X・2 → 版 Y・3 → null。今の版が 1 → X・2 → Z・3 → X"
     expected: "データセット 1 のノードだけを塗り、ラベルの行に一部が変わった旨の印が付く"
 
@@ -271,7 +271,7 @@ cases:
     target: "src/renderer/ai/label-colors.ts"
     design_ref: "detailed-design.md §15.10.3"
     spec_file: site-vantage/test/renderer/ai/label-colors.test.ts
-    implemented: false
+    implemented: true
     input: "使っている色が a. 無い b. 0・1・3 c. 0〜11 で作った数 13"
     expected: "a は 0、b は 2、c は 13 mod 12 = 1"
 
@@ -283,8 +283,8 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の setPaint"
     design_ref: "detailed-design.md §15.10.3、detailed-design.md §15.1.4"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
-    implemented: false
+    spec_file: site-vantage/test/renderer/view/cloud-view-paint.test.ts
+    implemented: true
     input: "受け手を渡してノード r0 を読み、次にラベルの表示を切って塗り直しを呼ぶ"
     expected: "1. 読み込みで受け手が (データセット, r0, indices, 元の色) で 1 回呼ばれ、戻りの色が属性に入る。2. 塗り直しで NodeLoader を呼ばず、元の色から塗り直して needsUpdate が立つ"
 
@@ -297,7 +297,7 @@ cases:
     target: "src/renderer/services/node-decoder.service.ts と src/renderer/view/node-decode.ts"
     design_ref: "detailed-design.md §15.7.1、detailed-design.md §15.1.4"
     spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
-    implemented: false
+    implemented: true
     input: "マスク [0, 1, 0] の 3 点を、色を作らない指定で復号する"
     expected: "位置が 2 点、nodeMin が倍精度、indices が [0, 2] で、色の配列を返さない"
 
@@ -310,7 +310,7 @@ cases:
     target: "src/renderer/view/pano-pick.ts の pickMarker"
     design_ref: "detailed-design.md §15.10.4"
     spec_file: site-vantage/test/renderer/view/pano-pick.test.ts
-    implemented: false
+    implemented: true
     input: "印が (100, 100) 深さ 0.5 と (103, 100) 深さ 0.3。押した位置 a. (100, 100) b. (108, 100) c. (109, 100)。押して離すまでの移動 d. 3 px e. 3.1 px"
     expected: "a は深さ 0.3 の印、b は深さ 0.3 の印(5 px ちょうど)、c は無し。d は選びを変え、e は変えない"
 
@@ -323,7 +323,7 @@ cases:
     target: "src/renderer/services/ai-label.service.ts"
     design_ref: "detailed-design.md §15.10.4、functional-design.md §14.5.3"
     spec_file: site-vantage/test/renderer/services/ai-label.service.test.ts
-    implemented: false
+    implemented: true
     input: "データセット 1・2 のパノラマ(2 の 1 枚は hidden)を選び、データセット 2 の表示を切る"
     expected: "印が hidden を除く 1・2 の分から 1 の分だけになり、選びから 2 のパノラマが外れる"
 
@@ -336,8 +336,8 @@ cases:
     target: "src/renderer/services/ai-label.service.ts の節の状態"
     design_ref: "functional-design.md §14.5.6、detailed-design.md §15.10.1"
     spec_file: site-vantage/test/renderer/services/ai-label.service.test.ts
-    implemented: false
-    input: "ai:changed と実行の状態を §14.5.6 の 11 行の状態にし、使える状態ではサイト・指示・名前・対象の 1 つずつを空にする"
+    implemented: true
+    input: "ai:changed と実行の状態を §14.5.6 の状態表のうち「プレートの読み取りの実行中」を除く 11 行の状態にし、使える状態ではサイト・指示・名前・対象の 1 つずつを空にする(プレートの読み取りの行は、その実装を取り込むときにこのケースへ足す)"
     expected: "節・実行・指示と条件・取り消し・一覧の可否が各行と一致する。使える状態で 1 つでも空なら実行を押せない"
 
   - id: UT-1796
@@ -349,7 +349,7 @@ cases:
     target: "src/renderer/services/label.service.ts と src/renderer/services/ai-status.service.ts"
     design_ref: "functional-design.md §14.5.5、detailed-design.md §15.10.1"
     spec_file: site-vantage/test/renderer/services/label.service.test.ts
-    implemented: false
+    implemented: true
     input: "createdAt の違う 3 件で一覧を作り、1 件の表示を切ってサイトを開き直す。ai:changed を 2 回送る"
     expected: "並びが新しい順。開き直すと全部が表示で、settings:update を呼ばない。ai-status.service の signal が 2 回目の値"
 
@@ -362,7 +362,7 @@ cases:
     target: "src/main/test-hooks.ts と src/shared/test-probe.ts"
     design_ref: "detailed-design.md §15.11"
     spec_file: site-vantage/test/main/test-hooks.test.ts
-    implemented: false
+    implemented: true
     input: "差し込み口を有効にして推論の部品を idle にし、health を 2 回、署名なしの 401 を 1 回受ける。鍵を inferenceKey として控え、鍵を生・16 進・Base64 のどれか 1 つだけ含む 3 つの文字列を別々に probe する。aiRun・frameTimes・aiWorkFiles を読む"
     expected: "1. ai が状態・形・pid・ポート・パスごとの回数(health 2)・拒否の種別ごとの回数(401 が 1)・ジョブの段を返し、鍵が無い。2. 3 つの文字列のどれも inferenceKey の一致に数える。3. renderer の 3 つの口が決めた形で、無効のときは口が無い"
 
@@ -375,7 +375,7 @@ cases:
     target: "src/main/test-hooks.ts の環境変数の読み"
     design_ref: "detailed-design.md §15.11"
     spec_file: site-vantage/test/main/test-hooks.test.ts
-    implemented: false
+    implemented: true
     input: "SITE_VANTAGE_TEST_INFERENCE_COMMAND を a. 無効で JSON の配列 b. 有効で [node, fake.js] c. 有効で配列でない JSON d. 有効で数値を含む配列。b で probe を起こす"
     expected: "a は python -m sv_inference を使う。b は node fake.js probe を起こす。c・d は使わず python -m sv_inference のまま"
 
@@ -388,7 +388,7 @@ cases:
     target: "scripts/build.ts と scripts/package/verify.ts と scripts/package-inference.ts"
     design_ref: "detailed-design.md §15.1.4、detailed-design.md §15.5.2"
     spec_file: site-vantage/test/scripts/package/verify.test.ts
-    implemented: false
+    implemented: true
     input: "a. build の esbuild の設定を読む b. 一時フォルダの束で .wasm の有無と、sv_inference の .py・モデルの重みのファイルの有無を変えて verify c. 3 ファイルの一時フォルダで package-inference を流す"
     expected: "a は入口に pano-worker.ts(出力 dist/main/pano-worker.mjs)があり .wasm を写す。b は .wasm があり Python と重みが無いときだけ通る。c の manifest.json の files が 3 ファイルの SHA-256 で manifest.json 自身を含まない"
 
@@ -401,7 +401,7 @@ cases:
     target: "src/shared/ai-api.ts"
     design_ref: "detailed-design.md §15.9.1"
     spec_file: site-vantage/test/shared/ai-api.test.ts
-    implemented: false
+    implemented: true
     input: "各チャネルに 欠落・型違い・null・余分なキーを渡す"
     expected: "分岐 100% を通る"
 
@@ -414,7 +414,7 @@ cases:
     target: "src/renderer/ai/ai-run.ts"
     design_ref: "detailed-design.md §15.10.2"
     spec_file: site-vantage/test/renderer/ai/ai-run.test.ts
-    implemented: false
+    implemented: true
     input: "準備・版・切り出し・見積もり・need・node・pano・finish・符号化・保存のそれぞれの直後に取り消しと失敗を起こす。worker の error イベントも起こす"
     expected: "どれも片付けが 1 回で、worker と要求と作業の置き場が残らない。error イベントは次の実行で worker を作り直す"
 
@@ -427,7 +427,7 @@ cases:
     target: "src/renderer/ai/label-paint.ts・label-colors.ts・pano-order.ts と src/renderer/view/pano-pick.ts"
     design_ref: "detailed-design.md §15.10.3、detailed-design.md §15.10.4"
     spec_file: site-vantage/test/renderer/ai/label-paint.test.ts
-    implemented: false
+    implemented: true
     input: "ラベル 0 件・番号の列が空・印 0 個・深さの等しい 2 つの印・対象 1 枚"
     expected: "分岐 100% を通る"
 
@@ -440,6 +440,19 @@ cases:
     target: "src/renderer/services/ai-label.service.ts・label.service.ts・ai-status.service.ts"
     design_ref: "detailed-design.md §15.10.1"
     spec_file: site-vantage/test/renderer/services/ai-label.service.test.ts
-    implemented: false
+    implemented: true
     input: "ai:changed の前(null)・サイトなし・ラベルの読み込みの失敗・名前を手で直した後の指示の変更"
     expected: "分岐の真偽の両側を通り、手で直した名前は指示に追従しない"
+
+  - id: UT-W907
+    type: blackbox
+    title: "知らせ samSlow は能力から AiStatus へ写り、節と設定の推論の部品の画面に SAM が遅い旨を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-service.ts の AiStatus.notices と src/renderer/app/ai-label-section.ts・inference-dialog.ts の文言"
+    design_ref: "detailed-design.md §15.9.1、detailed-design.md §15.17.2、functional-design.md §14.5.2、functional-design.md §14.5.7"
+    spec_file: site-vantage/test/main/ai/ai-service.provider.test.ts
+    implemented: true
+    input: "偽の推論の口の能力の notices を a. [samSlow] b. [] にして ai:status を読む。節の知らせの文言の関数と、設定の画面の推奨の表記を ja・en で読む"
+    expected: "a は AiStatus.notices が [samSlow] で、節の知らせの文言が aiLabel.notice.samSlow の文言。b は notices が空で知らせを出さない。設定の画面は推奨の表記 aiLabel.install.recommended(VRAM 8 GB 以上)を出す"

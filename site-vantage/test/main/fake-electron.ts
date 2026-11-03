@@ -87,6 +87,12 @@ export function fakeMainElectron(options: FakeMainOptions) {
   const ivionSession = fakeSession(options.fetch);
   const windowOptions: BrowserWindowConstructorOptions[] = [];
   let contents: WebContents | null = null;
+  let appWin: BrowserWindow | null = null;
+  const powerEvents = new EventEmitter();
+  const powerMonitor = {
+    on: (name: string, listener: (...args: unknown[]) => void) => powerEvents.on(name, listener),
+    removeListener: (name: string, listener: (...args: unknown[]) => void) => powerEvents.removeListener(name, listener),
+  };
   let started!: () => void;
   const startedPromise = new Promise<void>((resolve) => (started = resolve));
 
@@ -106,11 +112,30 @@ export function fakeMainElectron(options: FakeMainOptions) {
   const shell = { openExternal: vi.fn(async () => undefined) } satisfies Partial<Record<keyof Shell, unknown>>;
 
   class BrowserWindow {
-    readonly webContents = { mainFrame: { url: 'app://site-vantage/index.html' }, send: vi.fn(), executeJavaScript: vi.fn(async (_code: string): Promise<unknown> => null) } satisfies Partial<Record<keyof WebContents, unknown>>;
+    /** webContents の事象(did-finish-load・render-process-gone)。試験が emit する。 */
+    readonly contentsEvents = new EventEmitter();
+    /** ウィンドウの事象(close・unresponsive)。 */
+    readonly events = new EventEmitter();
+    readonly webContents = {
+      mainFrame: { url: 'app://site-vantage/index.html' },
+      send: vi.fn(),
+      executeJavaScript: vi.fn(async (_code: string): Promise<unknown> => null),
+      on: (name: string, listener: (...args: unknown[]) => void) => this.contentsEvents.on(name, listener),
+    } satisfies Partial<Record<keyof WebContents, unknown>>;
     constructor(o: BrowserWindowConstructorOptions) {
       windowOptions.push(o);
       contents = this.webContents as unknown as WebContents;
+      appWin = this;
     }
+    on = (name: string, listener: (...args: unknown[]) => void) => this.events.on(name, listener);
+    /** 実物と同じく close の事象を出し、preventDefault されなければ閉じたことにする。 */
+    close = vi.fn(() => {
+      const event = { preventDefault: vi.fn() };
+      this.events.emit('close', event);
+      if (event.preventDefault.mock.calls.length === 0) this.closed = true;
+      return event;
+    });
+    closed = false;
     isDestroyed = (): boolean => false;
     isMinimized = (): boolean => false;
     restore = vi.fn();
@@ -123,9 +148,12 @@ export function fakeMainElectron(options: FakeMainOptions) {
   const module = {
     app,
     BrowserWindow,
+    // 推論の部品の配布物の選択(詳細設計 §15.5.3)。試験では開かない。
+    dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
     Menu: { setApplicationMenu: vi.fn() },
     ipcMain,
     nativeTheme: { shouldUseDarkColors: false },
+    powerMonitor,
     protocol: { registerSchemesAsPrivileged: vi.fn() },
     safeStorage: options.storage ?? fakeSafeStorage(),
     session: { defaultSession: defaultSession.session, fromPartition: vi.fn((_name: string) => ivionSession.session) },
@@ -140,7 +168,9 @@ export function fakeMainElectron(options: FakeMainOptions) {
   };
   /** アプリのウィンドウの webContents(作る前は null)。 */
   const webContents = () => contents as unknown as BrowserWindow['webContents'] | null;
-  return { module, app, shell, invoke, webContents, windowOptions, defaultListeners: defaultSession.listeners, ivionListeners: ivionSession.listeners, started: startedPromise };
+  /** アプリのウィンドウ(作る前は null)。 */
+  const appWindow = () => appWin;
+  return { module, app, shell, invoke, webContents, appWindow, windowOptions, defaultListeners: defaultSession.listeners, ivionListeners: ivionSession.listeners, started: startedPromise };
 }
 
 /** main.ts を実物のまま読み込み、ウィンドウの読み込みまで進める。ビルドの define は同名の global で与える。 */

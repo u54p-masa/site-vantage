@@ -6,13 +6,23 @@ export type LogEvent =
   | 'windowLoadFailed'
   | 'settingsReset'
   | 'settingsWriteFailed'
+  | 'measureReset'
+  | 'measureWriteFailed'
   | 'tokensWriteFailed'
   | 'tokensDecryptFailed'
   | 'ipcFailed'
   | 'authFailed'
   | 'refreshFailed'
   | 'datasetFailed'
-  | 'readFailed';
+  | 'readFailed'
+  | 'cacheUnavailable'
+  | 'cacheIndexReset'
+  | 'cacheWriteFailed'
+  | 'cacheIndexWriteFailed'
+  | 'pinFailed'
+  | 'volumeIndexReset'
+  | 'volumeWriteFailed'
+  | 'storageFailed';
 
 export interface LogFields {
   readonly kind?: ErrorKind;

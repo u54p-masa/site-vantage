@@ -66,7 +66,8 @@ describe('TokenStore', () => {
     const { handle } = await m.b.siteOpen(7);
     await settle(m.b.datasetOpen(handle, 1));
     expect(m.f.calls.some((c) => c.url.includes('signed/url'))).toBe(true);
-    const files = readdirSync(d);
+    // キャッシュの置き場(詳細設計 §8.2.1)はフォルダで、トークンを含まない(UT-484 が中を見る)。
+    const files = readdirSync(d).filter((f) => f !== 'cache');
     expect(files.sort()).toEqual([SETTINGS_FILE, TOKENS_FILE].sort());
     const all = files.map((f) => readFileSync(join(d, f), 'utf8')).join('\n');
     for (const mark of [MARK.access, MARK.mandateAuth, MARK.mandateExchange, MARK.signed]) expect(all).not.toContain(mark);

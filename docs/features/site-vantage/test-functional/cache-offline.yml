@@ -1,0 +1,231 @@
+# test-functional.yml の分割パーツ(オフライン、キャッシュの節とオフラインの画面の ja/en・ライト/ダーク。FT-240〜FT-253)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(キャッシュの手順 P・口 C / V・環境 G・測り値・印・断つ / 戻す・フォルダは §2.7)。cleanup はすべて §2.6。
+
+cases:
+  - id: FT-240
+    title: 接続できなくなると PIN したサイトだけを一覧に出し、IVION にも CDN にも要求を出さずにキャッシュから描く
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.15.1, §7.15.2, §7.15.4, §7.15.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。site-info を控える。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "断つ。offline-badge とその title、status-offline、offline-retry、sites-offline、site-row、notice-bar を読む。"
+      - "印を付けて Alpha 現場を開き、落ち着くのを待つ。view-drawn、N(赤)、N(緑)、dataset-row、site-info、view-failed を読む。印の後の要求を読む。"
+      - "判定 X を見る。"
+    expected:
+      - "トップバーに印、title に接続できない旨と最後にオンラインだった時刻。状態行の先頭にオフラインと再接続を試す。見出しはオフライン(PIN したサイト)、site-row は Alpha 現場だけ。通信の失敗の知らせが notice-bar に出ない。"
+      - "表示点数 18,000、N(赤)> 0、N(緑)> 0、view-failed が無い。dataset-row と site-info(範囲 56.0・16.0・16.0)が控えと同じ。"
+      - "印の後に /_cdn/ の要求が無く、他の要求は refresh_access_token だけで、すべて dropped。判定 X を満たす。"
+    cleanup: "§2.6"
+
+  - id: FT-241
+    title: オフラインになったとき、PIN していないサイトは閉じて案内し、PIN したサイトは表示を続ける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.15.1, §7.15.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "Beta 倉庫を開いて落ち着くのを待つ。断つ。top-title、dataset-row、site-closed-offline、N(青)を読む。"
+      - "戻して offline-retry を押し、オンラインになるのを待つ。Alpha 現場を開いて落ち着くのを待つ。画を撮る。"
+      - "断つ。view-drawn、view-failed、top-title を読み、画を撮る。印を付けて D2 の dataset-toggle を外して入れ、落ち着くのを待つ。N(緑)と印の後の /_cdn/ の要求を読む。"
+    expected:
+      - "Beta 倉庫は閉じられ、dataset-row が無く、N(青)が 0、site-closed-offline に案内が出る。"
+      - "Alpha 現場は開いたまま表示点数 18,000、view-failed が無く、断つ前の画と D ≤ 0.5。"
+      - "外して入れた後も N(緑)> 0 で、/_cdn/ の要求が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-242
+    title: 「再接続を試す」で戻りを試し、戻るとオフラインの印を消して一覧を読み直し、開いているサイトの差分を確かめる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.15.1, §7.15.5, §7.15.6, §7.8"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。断つ。"
+    steps:
+      - "印を付けて offline-retry を押す。5 秒待つ。offline-badge と印の後の要求を読む。"
+      - "偽 IVION で D1 の 1 枚を replaceImage する。戻す。印を付けて offline-retry を押す。offline-badge、status-offline、notice-bar、site-row を読む。"
+      - "data-pin-state を 30 秒まで見る。印の後の metadata.json と octree.bin の GET、view-drawn を読む。"
+    expected:
+      - "戻らない間はオフラインのままで、押すたびに refresh_access_token の要求が 1 本(dropped)。"
+      - "戻ると印と状態行のオフラインが消え、notice-bar にオンラインに戻った旨が出る。site-row が 8 行。"
+      - "操作なしで checking を経て diff になる。D1・D2 の metadata.json の GET があり、octree.bin の GET は無く、表示点数 18,000 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-243
+    title: オフラインの間は 30 秒ごとに戻りを試し、操作しなくても戻る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.15.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。断つ。"
+    steps:
+      - "印を付け、何も押さずに 70 秒待つ。印の後の refresh_access_token の要求の時刻を読む。"
+      - "戻す。何も押さずに offline-badge が消えるまでの秒数を測る(上限 40 秒)。site-row を読む。"
+    expected:
+      - "70 秒の間に 2 本以上あり、間隔が 30 秒 ± 5 秒。"
+      - "戻した後 35 秒以内に印が消え、site-row が 8 行。"
+    cleanup: "§2.6"
+
+  - id: FT-244
+    title: ログアウトした後も、IVION に要求を出さずに PIN したサイトだけを一覧に出して開け、再起動しても開ける
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.15.1, §7.15.2, §7.15.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。Beta 倉庫を開く。"
+    steps:
+      - "印を付けて user-menu、logout を押す。login-section と sites-offline の上下、site-row、sites-reload の disabled、status-offline、offline-retry の有無、offline-badge の title を読む。"
+      - "Alpha 現場を開いて落ち着くのを待つ。view-drawn を読む。印の後の F1 への要求を数える。"
+      - "再起動し、印を付けて F1 の行を押す。site-row を読み、Alpha 現場を開いて落ち着くのを待つ。view-drawn と印の後の F1 への要求を読む。"
+      - "F1 に手順 G。offline-badge、site-row、data-pin-state を 30 秒まで読む。"
+    expected:
+      - "login-section がサイトの節の上にあり、見出しはオフライン(PIN したサイト)、site-row は Alpha 現場だけ。sites-reload は押せず、状態行はオフラインで再接続を試すが無い。title はログインが無い旨。"
+      - "ログアウトの後も再起動の後も表示点数 18,000 で、印の後に F1 への要求が 0 件(logout の要求を除く)。"
+      - "ログインで印が消え、site-row が 8 行になり、操作なしで差分の確認が走る。"
+    cleanup: "§2.6"
+
+  - id: FT-245
+    title: オフラインでは PIN・再開・差分の確認を押せず、解除と消去はでき、開いているサイトを解除すると閉じる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.10, §7.15.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。Beta 倉庫を開いて落ち着くのを待つ。断つ。"
+    steps:
+      - "cache-pin の disabled、cache-pin-offline、pin-check の disabled、pin-offline-note を読む。"
+      - "cache-clear-cloud を押して確定する。口 C と口 V の cloud.pinnedUsedBytes を読む。"
+      - "Alpha 現場を開いて落ち着くのを待つ。pin-unpin を押す。top-title、site-closed-offline、site-row、サイトの節の文を読む。"
+      - "作業フォルダを替えて前提をやり直し、断つ代わりに logout する。pin-check の disabled と pin-login-note を読む。"
+    expected:
+      - "cache-pin と pin-check が押せず、オフラインの旨が添えられる。"
+      - "消去が効き、cloud.usedBytes が pinnedUsedBytes と等しい。"
+      - "解除で Alpha 現場が閉じられて案内が出る。site-row が無く、オフラインで開けるサイトが無い旨が出る。"
+      - "ログインが無いときは pin-check が押せず、ログインが要る旨が添えられる。"
+    cleanup: "§2.6"
+
+  - id: FT-246
+    title: CDN だけの失敗と、応答のあるサーバのエラー・拒否はオフラインにしない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.1, §7.15.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "setCdnUnreachable(true) を呼ぶ。Beta 倉庫を開いて 20 秒待つ。offline-badge、view-failed、dataset-row、site-row を読む。setCdnUnreachable(false) を呼ぶ。"
+      - "手順 S で sites を 500 にして sites-reload を押す。offline-badge、sites-error を読む。sites を 403 にして同じく読む。"
+    expected:
+      - "CDN だけの失敗では印が出ず、Beta 倉庫の失敗(view-failed か dataset-row の失敗の文)として出て、site-row は 8 行のまま。"
+      - "500 と 403 では印が出ず、sites-error にそれぞれの文が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-247
+    title: 取得中の PIN は接続が切れると中断になり、オフラインの一覧に出ない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.7.3, §7.15.2, §7.15.4, §7.15.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。手順 S で method GET の pano/1.nvr を hold(S1)にする。Alpha 現場で手順 P。S1 の held が 1 以上になるまで待つ。"
+    steps:
+      - "Beta 倉庫を開く。断つ。pin-row の状態、S1 の held の接続の状態、site-row、サイトの節の文を読む。"
+      - "S1 を release する。戻して offline-retry を押す。pin-resume を押し、完了まで待つ。"
+    expected:
+      - "pin-row が stopped になり、held の接続が切られる。site-row が無く、オフラインで開けるサイトが無い旨が出る。"
+      - "戻った後の再開で done になる。"
+    cleanup: "§2.6"
+
+  - id: FT-248
+    title: オンラインへ戻ると開いているデータセットの版を確かめ、変わったものだけを読み直す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.15.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。断つ。"
+    steps:
+      - "偽 IVION で bumpDataset('D2') を呼ぶ。戻す。印を付けて offline-retry を押す。落ち着くのを待つ。"
+      - "印の後の octree.bin の GET をデータセットごとに数える。view-drawn、N(赤)、N(緑)、data-pin-state を読む。"
+    expected:
+      - "D2 の octree.bin の GET があり、D1 には無い。"
+      - "表示点数 18,000、N(赤)> 0、N(緑)> 0。PIN は操作なしで diff になる。"
+    cleanup: "§2.6"
+
+  - id: FT-249
+    title: オフラインで PIN の記録が欠けていると読めない分を失敗にし、PIN を中断にして一覧から外す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.7.3, §7.11, §7.15.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。Beta 倉庫を開いて落ち着くのを待つ。断つ。"
+    steps:
+      - "cloud/objects/ の下のファイルを全部消す。印を付けて site-row の Alpha 現場を押し、10 秒待つ。"
+      - "view-failed または dataset-row の失敗の文、pin-row、口 V の行の reason、site-row、印の後の /_cdn/ の要求を読む。"
+    expected:
+      - "読めない分が失敗として出て、アプリは落ちない。/_cdn/ の要求が無い。"
+      - "pin-row が stopped で reason が fileMissing。site-row から Alpha 現場が消える。"
+    cleanup: "§2.6"
+
+  - id: FT-250
+    title: IVION で一覧から外されたサイトも、ログインの無い間は PIN からオフラインで開ける(合意どおりの制約)
+    origin: agent
+    status: active
+    priority: normal
+    accepted_constraint: "requirements.md §6.3"
+    design_ref: "functional-design/cache.md §7.15.3, §7.16"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。logout する。"
+    steps:
+      - "偽 IVION で setSiteList('iv', Alpha 現場を除いた一覧) と revokeSignedUrls('iv') を行う。Alpha 現場を開いて落ち着くのを待つ。view-drawn を読む。"
+      - "F1 に手順 G。site-row を読む。"
+    expected:
+      - "ログインの無い間は表示点数 18,000 で描ける。"
+      - "ログインしてオンラインになると、site-row に Alpha 現場が出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-251
+    title: キャッシュの節とオフラインの表示の文言が日本語と英語で切り替わる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.10, §7.15.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "cache-section の innerText、cache-pin の文、pin-status を読む。cache-clear-cloud を押してダイアログの文を読み、取り消す。"
+      - "断つ。offline-badge の文と title、status-offline、offline-retry、sites-offline、cache-pin-offline、pin-offline-note を読む。"
+      - "language を押して英語にし、同じものを読む。"
+    expected:
+      - "どの要素も日本語と英語で違う空でない文で、辞書のキーの形(cache. で始まる文字列)が出ない。"
+      - "サイト名 Alpha 現場とインスタンスの表示名は翻訳されない。"
+    cleanup: "§2.6"
+
+  - id: FT-252
+    title: キャッシュの節が ui/cache-section.png と ui/cache-section-errors.png の要素と配置に一致する(ライト・ダーク)
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.10, §7.10.1, §7.10.2"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Visibility 棟で手順 P(完了まで)、D8 の 1 枚を replaceImage して pin-check で diff にする。手順 S で method GET の pano/1.nvr を hold にする。Beta 倉庫で手順 P、held を待って pin-cancel。Alpha 現場で手順 P、held を待つ。"
+    steps:
+      - "cache-section を撮り、§2.2 の図との比較で ui/cache-section.png と比べる。pin-row の順を読む。theme を押して同じ比較をする。"
+      - "作業フォルダを替え、測り値 Pc・Pp から環境 G = min(floor(Pc / 15), floor(Pp / 2)) で手順 L、F1 に手順 G。Alpha 現場で手順 P、shortage を待つ。パノラマ写真の上限を 無効 にする。ui/cache-section-errors.png と比べる。theme を押して比べる。"
+    expected:
+      - "点群・パノラマ写真の区画、PIN の区画の順で、行は取得中・中断・差分ありの要素(進捗の帯、欠けた割合、件数と取り直す)が図と同じ配置。行は進行中が先、他はサイト名の昇順。"
+      - "容量不足の行に側ごとの文とボタン、パノラマ写真の上限の下に拒否の理由が図と同じ配置で出る。"
+      - "ダークでも配置が変わらず、地と文字がダークのトークンへ替わる。"
+    cleanup: "§2.6"
+
+  - id: FT-253
+    title: オフラインの画面が ui/offline-view.png と ui/offline-logged-out.png の要素と配置に一致する(ライト・ダーク)
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.15.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "断つ。Alpha 現場を開いて落ち着くのを待つ。窓全体を撮り、ui/offline-view.png と比べる。theme を押して比べる。"
+      - "戻して offline-retry を押す。オンラインになったら logout し、Alpha 現場を開く。左パネルを撮り、ui/offline-logged-out.png と比べる。theme を押して比べる。"
+    expected:
+      - "接続できないとき、トップバーの印、状態行の先頭のオフラインと再接続を試す、サイトの節の見出しが図と同じ配置。"
+      - "ログインが無いとき、ログインの節がサイトの節の上にあり、図と同じ配置。"
+      - "ダークでも配置が変わらず、地と文字がダークのトークンへ替わる。"
+    cleanup: "§2.6"

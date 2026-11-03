@@ -1,0 +1,16 @@
+{
+  "comment": "見本の推論(機能設計 §14.2.4 の 3・4)。面の画像 1,008 × 1,008 px を 6 枚、語の指示と、1 面に箱の数の上限 32 個を超える物を含む文の指示。reference は WSL2・fp32 の SAM と同じ段の Qwen3-VL で切り出した基準の結果で、GPU の PC の確かめで埋める(null の間は verify sample が referenceMissing で止まる)。reference の形は面ごとに {face, masks: [reference/ の 1 ビットの PNG の名前], boxes?: 箱の数}。",
+  "faces": [
+    {"face": 0, "image": "faces/face0.png"},
+    {"face": 1, "image": "faces/face1.png"},
+    {"face": 2, "image": "faces/face2.png"},
+    {"face": 3, "image": "faces/face3.png"},
+    {"face": 4, "image": "faces/face4.png"},
+    {"face": 5, "image": "faces/face5.png"}
+  ],
+  "runs": [
+    {"method": "word", "text": "chair", "threshold": 0.5, "reference": null},
+    {"method": "sentence", "text": "every chair in the room", "threshold": 0.5, "reference": null},
+    {"method": "sentence", "text": "every small red square", "threshold": 0.5, "reference": null}
+  ]
+}

@@ -1,7 +1,26 @@
 // settings.json(詳細設計 §2.1、機能設計 §3.3)。メインだけが読み書きする。
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { type AppSettings, DEFAULT_SETTINGS, type PanelSettings, SETTINGS_LIMITS, type SettingsPatch, isPointSize } from '../shared/bridge-api.ts';
+import {
+  type AppSettings,
+  DEFAULT_MODEL3D_SETTINGS,
+  DEFAULT_SETTINGS,
+  type Model3dSettings,
+  type PanelSettings,
+  SETTINGS_LIMITS,
+  type SettingsPatch,
+  type SettingsUpdated,
+  isLibraryView,
+  isPointSize,
+  isSelectionColor,
+  isSelectionOpacity,
+} from '../shared/bridge-api.ts';
+import { readAiLabelSettings } from '../shared/ai-api.ts';
+import { applyCropPatch, readCropRows } from '../shared/crop.ts';
+import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
+import { filterSiteRows } from '../shared/site-rows.ts';
+import { isCacheLimit } from '../shared/cache-api.ts';
+import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -28,8 +47,34 @@ function readPanel(v: unknown, limit: { readonly min: number; readonly max: numb
   };
 }
 
-/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。 */
-export function normalizeSettings(o: Record<string, unknown>): AppSettings {
+/** 計測の桁は項目ごとに範囲の外を既定へ戻す(詳細設計 §13.3.2)。 */
+function readMeasureDigits(v: unknown): MeasureDigits {
+  const o = isRecord(v) ? v : {};
+  const pick = (key: keyof MeasureDigits): number => (isMeasureDigit(key, o[key]) ? (o[key] as number) : DEFAULT_MEASURE_DIGITS[key]);
+  return { length: pick('length'), area: pick('area'), angle: pick('angle') };
+}
+
+/** 3D モデルの設定を項目ごとに確かめる。型・範囲の違う項目だけ既定へ戻す(詳細設計 §14.8.5)。 */
+function readModel3d(v: unknown): Model3dSettings {
+  const o = isRecord(v) ? v : {};
+  const d = DEFAULT_MODEL3D_SETTINGS;
+  const box = isRecord(o['selectionBox']) ? o['selectionBox'] : {};
+  const color = box['color'];
+  const opacity = box['opacity'];
+  return {
+    autoPreview: typeof o['autoPreview'] === 'boolean' ? o['autoPreview'] : d.autoPreview,
+    selectionBox: {
+      visible: typeof box['visible'] === 'boolean' ? box['visible'] : d.selectionBox.visible,
+      color: isSelectionColor(color) ? color.toLowerCase() : d.selectionBox.color,
+      opacity: isSelectionOpacity(opacity) ? opacity : d.selectionBox.opacity,
+    },
+    simultaneous: typeof o['simultaneous'] === 'boolean' ? o['simultaneous'] : d.simultaneous,
+    libraryView: isLibraryView(o['libraryView']) ? o['libraryView'] : d.libraryView,
+  };
+}
+
+/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。クロップの箱とドールハウスの状態は instanceIds に在るインスタンスの行だけを残す(詳細設計 §10.2.2・§12.2.3)。 */
+export function normalizeSettings(o: Record<string, unknown>, instanceIds: ReadonlySet<string> = new Set()): AppSettings {
   const panels = isRecord(o['panels']) ? o['panels'] : {};
   const language = o['language'];
   const theme = o['theme'];
@@ -41,7 +86,21 @@ export function normalizeSettings(o: Record<string, unknown>): AppSettings {
     panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readPanel(panels['right'], SETTINGS_LIMITS.rightPanel) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
+    crops: readCropRows(o['crops'], instanceIds),
+    dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
+    cacheLimits: readCacheLimits(o['cacheLimits']),
+    measureDigits: readMeasureDigits(o['measureDigits']),
+    showPois: typeof o['showPois'] === 'boolean' ? o['showPois'] : DEFAULT_SETTINGS.showPois,
+    model3d: readModel3d(o['model3d']),
+    aiLabel: readAiLabelSettings(o['aiLabel']),
   };
+}
+
+/** キャッシュの上限(詳細設計 §8.3)。選択肢に無い値はその項目を既定にして知らせない。 */
+function readCacheLimits(v: unknown): AppSettings['cacheLimits'] {
+  const o = isRecord(v) ? v : {};
+  const limits = SETTINGS_LIMITS.cacheLimits;
+  return { cloud: isCacheLimit('cloud', o['cloud']) ? o['cloud'] : limits.cloud.default, pano: isCacheLimit('pano', o['pano']) ? o['pano'] : limits.pano.default };
 }
 
 /** 不正な行は読み飛ばす。URL の検証は追加のときと同じ(http はループバックの試験の口のときだけ残る)。 */
@@ -65,6 +124,8 @@ export class SettingsStore {
   #settings: AppSettings = DEFAULT_SETTINGS;
   #instances: InstanceRecord[] = [];
   #reset = false;
+  /** 保存先の項目(詳細設計 §14.8.5)。形を見ずに持ち、書くときにそのまま戻す。レンダラへ出さない。無ければ undefined。 */
+  #storage: unknown = undefined;
   readonly #allowLoopbackHttp: boolean;
 
   /** allowLoopbackHttp は試験の口(詳細設計 §3.4)だけが真にする。 */
@@ -88,6 +149,11 @@ export class SettingsStore {
     return this.#instances;
   }
 
+  /** 保存先の項目の原文(storage-registry が種類と接続の情報を確かめる)。 */
+  get storage(): unknown {
+    return this.#storage;
+  }
+
   #load(): void {
     if (!existsSync(this.#path)) return;
     let parsed: unknown;
@@ -101,8 +167,9 @@ export class SettingsStore {
       this.#quarantine();
       return;
     }
-    this.#settings = normalizeSettings(parsed);
     this.#instances = readInstances(parsed['instances'], this.#allowLoopbackHttp);
+    this.#settings = normalizeSettings(parsed, new Set(this.#instances.map((i) => i.id)));
+    this.#storage = parsed['storage'];
   }
 
   /** 読めないファイルは 1 世代だけ別名で残す。 */
@@ -117,8 +184,8 @@ export class SettingsStore {
     }
   }
 
-  /** 検証済みの変更を当てて保存する。 */
-  patch(patch: SettingsPatch): AppSettings {
+  /** 検証済みの変更を当てて保存する。書けなくてもメモリの値は新しくし、saved を偽で返す(詳細設計 §10.3.1)。 */
+  patch(patch: SettingsPatch): SettingsUpdated {
     const cur = this.#settings;
     this.#settings = {
       language: patch.language === undefined ? cur.language : patch.language,
@@ -126,23 +193,42 @@ export class SettingsStore {
       panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
+      crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
+      dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
+      cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },
+      measureDigits: patch.measureDigits ?? cur.measureDigits,
+      showPois: patch.showPois ?? cur.showPois,
+      model3d: {
+        ...cur.model3d,
+        ...(patch.model3d?.autoPreview === undefined ? {} : { autoPreview: patch.model3d.autoPreview }),
+        ...(patch.model3d?.simultaneous === undefined ? {} : { simultaneous: patch.model3d.simultaneous }),
+        ...(patch.model3d?.libraryView === undefined ? {} : { libraryView: patch.model3d.libraryView }),
+        selectionBox: { ...cur.model3d.selectionBox, ...patch.model3d?.selectionBox },
+      },
+      aiLabel: { ...cur.aiLabel, ...patch.aiLabel },
     };
-    this.#save();
-    return this.#settings;
+    const saved = this.#save();
+    return { settings: this.#settings, saved };
   }
 
-  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。 */
+  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。今の instances に無いインスタンスのクロップの箱とドールハウスの状態を同じ書き込みで落とす(§10.2.2・§12.2.3)。 */
   setInstances(instances: readonly InstanceRecord[]): void {
     this.#instances = [...instances];
+    const ids = new Set(instances.map((i) => i.id));
+    const { crops, dollhouses } = this.#settings;
+    if ([...crops, ...dollhouses].some((r) => !ids.has(r.instanceId))) this.#settings = { ...this.#settings, crops: filterSiteRows(crops, ids), dollhouses: filterSiteRows(dollhouses, ids) };
     this.#save();
   }
 
-  #save(): void {
+  /** 書けたら真。 */
+  #save(): boolean {
     try {
-      writeJsonAtomic(this.#path, { version: SETTINGS_VERSION, ...this.#settings, instances: this.#instances });
+      writeJsonAtomic(this.#path, { version: SETTINGS_VERSION, ...this.#settings, instances: this.#instances, ...(this.#storage === undefined ? {} : { storage: this.#storage }) });
+      return true;
     } catch {
       // 保存の失敗で操作は止めない(次の変更で書き直す)。
       safeLog('settingsWriteFailed');
+      return false;
     }
   }
 }

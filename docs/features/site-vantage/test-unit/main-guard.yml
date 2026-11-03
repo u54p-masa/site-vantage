@@ -61,11 +61,11 @@ cases:
     status: active
     priority: normal
     target: "src/shared/result.ts"
-    design_ref: "detailed-design.md §3.3、detailed-design.md §15.9.2、detailed-design.md §16.1.4"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §8.4.2、detailed-design.md §11.1、detailed-design.md §9.1、detailed-design.md §14.4.3、detailed-design.md §15.9.2、detailed-design.md §16.1.4"
     spec_file: site-vantage/test/shared/result.test.ts
     implemented: true
-    input: "成功の値と、status あり・なしの失敗を作る"
-    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate・inference・skipped・storage・conflict と完全一致する"
+    input: "成功の値と、status あり・なしの失敗と、retryAfterMs ありの rateLimited の失敗を作る。INVALID_REASONS を読む"
+    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate・cacheTooSmall・diskFull・diskError・offline・storage と、3D モデルの保存先の readOnly・conflict・outcomeUnknown・rateLimited・noSpace・authRequired・reauthResumable・corrupt・storageUnavailable と、AI のラベル付けの inference・skipped の 29 種と完全一致する。4. rateLimited の error が retryAfterMs を持つ。5. INVALID_REASONS が encoding・noPosition・noRgb・metadata・transform・range・length・decompress・signedUrl・response・icon と完全一致する"
 
   - id: UT-175
     type: blackbox
@@ -73,12 +73,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/shared/bridge-api.ts"
-    design_ref: "functional-design.md §1.3、functional-design.md §14.4、functional-design.md §15.10、requirements.md §4.2"
+    target: "src/shared/bridge-api.ts と src/shared/model3d-api.ts と src/shared/ai-api.ts と src/shared/plate-api.ts のチャネルの一覧"
+    design_ref: "functional-design.md §1.3、functional-design.md §7.12、requirements.md §4.2、functional-design.md §10.3、detailed-design.md §13.4、functional-design.md §8.2、functional-design.md §13.7、detailed-design.md §14.4.1、functional-design.md §14.4、functional-design.md §15.10"
     spec_file: site-vantage/test/shared/bridge-api.test.ts
     implemented: true
-    input: "bridge-api.ts と ai-api.ts と plate-api.ts のチャネルの一覧を読む"
-    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel の 18 本と UT-1770 の ai と labels の 16 本と UT-1920 の plates の 19 本の計 53 本、および auth:changed・ai:changed・ai:install-progress・plates:changed に完全一致する。URL とパスを引数に持つ口は instances:add の他に無い"
+    input: "4 つのファイルのチャネルの一覧を読んで合わせる"
+    expected: "1. settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:model・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel・volume:list・volume:load・volume:save・volume:delete・measure:list・measure:put・measure:remove・pois:list・poi:icon・cache:get・cache:clear・cache:pin・cache:resume・cache:check・cache:cancel-pin・cache:unpin の 35 本と auth:changed・cache:changed・connectivity:changed に完全一致する。2. invoke は本体の 35 本と詳細設計 §14.4.1 の model3d の 23 本と app:close と UT-1770 の ai と labels の 16 本と UT-1920 の plates の 19 本の計 94 本で重ならない。3. メインからの知らせが auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested・ai:changed・ai:install-progress・plates:changed の 9 本。4. URL を引数に持つ口は instances:add の他に無い"
 
   - id: UT-176
     type: blackbox
@@ -90,8 +90,8 @@ cases:
     design_ref: "detailed-design.md §3.2"
     spec_file: site-vantage/test/shared/bridge-api.test.ts
     implemented: true
-    input: "各チャネルに 欠落・型違い・null を渡す。境界: size の 64 MiB と +1 と 0、expectedBytes の 256 MiB と +1 と 0、offset の 0 と −1 と 1.5 と 2^53、requestId の 0 と 1、layer の cloud・visibility・other、cloud:cancel の 1,024 件と 1,025 件、URL の 2,048 字と 2,049 字、表示名の 200 字と 201 字、settings:update の instances・範囲外の値"
-    expected: "境界の内側(64 MiB・256 MiB・offset 0・requestId 1・cloud と visibility・1,024 件・2,048 字・200 字)だけを通す"
+    input: "各チャネルに 欠落・型違い・null を渡す。境界: size の 64 MiB と +1 と 0、expectedBytes の 256 MiB と +1 と 0、offset の 0 と −1 と 1.5 と 2^53、requestId の 0 と 1、layer の cloud・visibility・other、cloud:cancel の 1,024 件と 1,025 件、URL の 2,048 字と 2,049 字、表示名の 200 字と 201 字、settings:update の instances・範囲外の値(measureDigits を含む)、measure の 3 つの口の handle の −1 と 1.5、measure:remove の id の空文字と数値"
+    expected: "境界の内側(64 MiB・256 MiB・offset 0・requestId 1・cloud と visibility・1,024 件・2,048 字・200 字)だけを通す。measure の口は handle が非負の整数で、id が空でない文字列のときだけ通す(計測の中身の検証は UT-1150〜UT-1154)"
 
   - id: UT-177
     type: blackbox
@@ -126,11 +126,11 @@ cases:
     status: active
     priority: high
     target: "src/main/ipc.ts"
-    design_ref: "detailed-design.md §3.3"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §14.1.1"
     spec_file: site-vantage/test/main/ipc.test.ts
     implemented: true
-    input: "ハンドラ本体が目印を含む Error を投げる"
-    expected: "invoke が拒否にならず ok: false で、戻りの直列化に目印が無い"
+    input: "ハンドラ本体が a. 目印を含む Error b. IvionError(forbidden) c. 目印を含む message の StorageError(conflict) を投げる"
+    expected: "1. どれも invoke が拒否にならず ok: false で、戻りの直列化に目印が無い。2. b は kind forbidden、c は kind conflict(toResultError を持つ例外はその値を写す)"
 
   - id: UT-180
     type: blackbox
@@ -165,11 +165,11 @@ cases:
     status: active
     priority: high
     target: "src/preload/preload.ts"
-    design_ref: "detailed-design.md §1.3、requirements.md §4.2"
+    design_ref: "detailed-design.md §1.3、detailed-design.md §8.4.1、detailed-design.md §14.1.2、requirements.md §4.2"
     spec_file: site-vantage/test/main/preload.test.ts
     implemented: true
     input: "偽の contextBridge と ipcRenderer で読み込み、公開された値を見る"
-    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・ai:changed・ai:install-progress の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. 購読の解除ができ、event の sender を渡さない。4. MessagePort を受け渡さない"
+    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested・ai:changed・ai:install-progress の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. measureList・measurePut・measureRemove と 3D モデルの口と AI の口を含む各関数が決まったチャネルへ決まった引数だけを渡す。4. 購読の解除ができ、event の sender を渡さない。5. MessagePort を受け渡さない"
 
   - id: UT-183
     type: blackbox
@@ -204,11 +204,11 @@ cases:
     status: active
     priority: high
     target: "src/main/app-protocol.ts"
-    design_ref: "detailed-design.md §1.2、requirements.md §4.2"
+    design_ref: "detailed-design.md §1.2、detailed-design.md §14.5.3、requirements.md §4.2"
     spec_file: site-vantage/test/main/app-protocol.test.ts
     implemented: true
     input: "app://site-vantage/・app://site-vantage/a.js・app://other/a.js・..・%2e%2e・%2f・%5c を含むパス・無いファイル"
-    expected: "前の 2 つだけ 200。他は 404。すべての応答に CSP が付き、connect-src が 'self' で外のスクリプトの出どころが無い"
+    expected: "前の 2 つだけ 200。他は 404。すべての応答に CSP が付き、connect-src が 'self' と blob: だけ、script-src が 'self' と 'wasm-unsafe-eval' だけで、外のスクリプトの出どころが無い"
 
   - id: UT-186
     type: blackbox
@@ -342,16 +342,16 @@ cases:
 
   - id: UT-196
     type: blackbox
-    title: "blocked は NetworkGuard の遮断の数を返す"
+    title: "blocked は NetworkGuard と OriginAllowlist の遮断の数の和を返す"
     origin: agent
     status: active
     priority: normal
     target: "src/main/test-hooks.ts の blocked"
-    design_ref: "detailed-design.md §3.4"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §5.9"
     spec_file: site-vantage/test/main/test-hooks.test.ts
     implemented: true
-    input: "外への要求を 2 回遮断してから blocked を呼ぶ"
-    expected: "遮断の数が 2"
+    input: "レンダラのセッションの受け手で外への要求を 2 回遮断してから blocked を呼び、次に通信専用セッションの受け手で未登録のオリジン(リダイレクトの先)を 1 回遮断して blocked を呼ぶ"
+    expected: "遮断の数が 2、次に 3"
 
   - id: UT-197
     type: blackbox
@@ -399,11 +399,11 @@ cases:
     status: active
     priority: high
     target: "src/main/network-guard.ts の OriginAllowlist"
-    design_ref: "detailed-design.md §5.9、functional-design.md §1.4"
+    design_ref: "detailed-design.md §5.9、detailed-design.md §8.1、functional-design.md §1.4"
     spec_file: site-vantage/test/main/network-guard.test.ts
     implemented: true
-    input: "インスタンス https://ivion.example と署名付き URL のオリジン https://cdn.example を足す。両者と https://other.example、ポート違い、http の同名、リダイレクトの先としての https://other.example を判定する。次にそれぞれを消す"
-    expected: "足した 2 つだけ通し、他は取り消す(リダイレクトの先も同じ)。消した後は通さない"
+    input: "インスタンス https://ivion.example と、持ち主 o1 の署名付き URL のオリジン https://cdn.example(addSigned)を足す。両者と https://other.example、ポート違い、http の同名、リダイレクトの先としての https://other.example を判定する。次にインスタンスを消し、o1 を clearSigned する"
+    expected: "足した 2 つだけ通し、他は取り消す(リダイレクトの先も同じ)。消した後は通さない。取り消した回数を blockedCount で数える(8 回)"
 
   - id: UT-201
     type: blackbox
@@ -556,11 +556,11 @@ cases:
     status: active
     priority: high
     target: "src/main/main.ts の差し込み口の配線"
-    design_ref: "detailed-design.md §3.4"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §8.4.3、detailed-design.md §11.1、detailed-design.md §14.10、detailed-design.md §15.11、detailed-design.md §16.13"
     spec_file: site-vantage/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を真にして起こし、setTokens に目印のトークンを渡して instances:list・instances:select・sites:list を呼び、各口を読む。executeJavaScript の戻りを null と値で替える"
-    expected: "1. 口は既存の 8 つに ai・aiRun・frameTimes・aiWorkFiles(詳細設計 §15.11)と plates・failNextDbWrite・plateRun(詳細設計 §16.13)を足した 15。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
+    expected: "1. 口は 20(本体の 8 つと cacheStats・volumeResult・storageFault・storageStats・storageRecover と、詳細設計 §15.11 の ai・aiRun・frameTimes・aiWorkFiles と、詳細設計 §16.13 の plates・failNextDbWrite・plateRun)。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
 
   - id: UT-373
     type: blackbox

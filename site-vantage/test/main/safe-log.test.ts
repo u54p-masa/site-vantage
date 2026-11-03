@@ -38,6 +38,12 @@ describe('safe-log', () => {
       expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/\bconsole\./);
     }
   });
+  it('UT-1321 src/main/model3d は console を直接呼ばない', () => {
+    const dir = join(process.cwd(), 'src/main/model3d');
+    const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));
+    expect(files).toContain('model3d-backend.ts');
+    for (const f of files) expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/\bconsole\./);
+  });
   it('UT-172 fetch の例外のメッセージは kind へ分類したら捨てる', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const mark = 'https://secret.example/?token=FETCHMARK';
@@ -53,10 +59,10 @@ describe('safe-log', () => {
 
     const failingApi = makeBackend(tmp(), { '/api/sites': reject('net::ERR_FAILED') });
     loggedIn(failingApi);
-    const network = await failingApi.b.sitesList().catch((e: unknown) => e as { toResultError(): unknown; kind: string });
-    expect((network as { kind: string }).kind).toBe('network');
-    leaked((network as { toResultError(): unknown }).toResultError());
-    leaked(String(network));
+    // 届かない失敗はオフラインの一覧(PIN したサイト)で返す(詳細設計 §8.10.4)。
+    const network = await failingApi.b.sitesList();
+    expect(network).toEqual({ sites: [], offline: 'unreachable' });
+    leaked(network);
 
     const certApi = makeBackend(tmp(), { '/api/sites': reject('net::ERR_CERT_DATE_INVALID') });
     loggedIn(certApi);

@@ -1,0 +1,61 @@
+# SiteVantage の推論の部品(詳細設計 §15.1.3)。アプリの npm パッケージの外の Python のパッケージで、
+# アプリの束にも配布物(package:win)にも入れない。
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sv-inference"
+version = "0.1.0"
+description = "SiteVantage の推論の部品(SAM 3.1 と Qwen3-VL によるパノラマの面の切り出し)"
+requires-python = ">=3.12,<3.13"
+# torch と GPU に依らない依存だけを置く(試験はこれと extra の test で動く。タスクの決定 §4.2 の 12)。
+dependencies = [
+  "numpy>=2.0",
+  "pillow>=11.0",
+  "psutil>=6.0",
+  "huggingface_hub>=0.34",
+]
+
+[project.optional-dependencies]
+# 製品の環境だけに入れる GPU の依存。SAM 3.1 のコードは公式のリポジトリの固定したコミットを
+# ロックの側で足す(機能設計 §14.2.2。コミットは GPU の PC の確かめで決める)。
+gpu = [
+  "torch>=2.7",
+  "torchvision>=0.22",
+]
+# 試験用。torch と GPU の依存を持たない。
+test = [
+  "pytest>=8.0",
+  "pytest-cov>=6.0",
+]
+
+[project.scripts]
+sv-inference = "sv_inference.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.coverage.run]
+source = ["sv_inference"]
+branch = true
+# models/ と __main__.py は GPU の PC の確かめ(機能設計 §14.2.4)で見る(詳細設計 §15.14)。
+omit = ["*/sv_inference/models/*", "*/sv_inference/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+
+# torch と torchvision は PyTorch の CUDA 12.6 向けの公式の配布物から取る(機能設計 §14.2.2 の互換の表)。
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }

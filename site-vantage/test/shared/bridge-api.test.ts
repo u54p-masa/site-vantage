@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
-import { CHANNELS, DEFAULT_SETTINGS, isAuthChanged, isIntId, parseCloudRead, parseCloudReadNode, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
+import { CHANNELS, DEFAULT_SETTINGS, isAuthChanged, isIntId, parseCloudRead, parseCloudReadNode, parseSettingsPatch, parseVolumeSave } from '../../src/shared/bridge-api.ts';
+import { volumeRecordInput } from './volume-fixtures.ts';
 import { fakeIpcMain } from '../main/fake-electron.ts';
+import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
+import { AI_CHANNELS, AI_EVENTS } from '../../src/shared/ai-api.ts';
 
 const MIB = 1024 * 1024;
 const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
@@ -13,10 +16,37 @@ const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, req
 describe('チャネル', () => {
   it('UT-175 チャネルの集合が決めたものと完全一致する', () => {
     expect(Object.values(CHANNELS).sort()).toEqual(
-      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'auth:changed'].sort(),
+      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'volume:list', 'volume:load', 'volume:save', 'volume:delete', 'measure:list', 'measure:put', 'measure:remove', 'pois:list', 'poi:icon', 'cache:get', 'cache:clear', 'cache:pin', 'cache:resume', 'cache:check', 'cache:cancel-pin', 'cache:unpin', 'auth:changed', 'cache:changed', 'connectivity:changed'].sort(),
     );
+    // 2. invoke は本体の 35 本と、詳細設計 §14.4.1 の model3d の 23 本と app:close と、UT-1770 の ai と labels の 16 本の計 75 本。
+    const model3d = [
+      'model3d:status', 'model3d:auth-start', 'model3d:placements-list', 'model3d:placement-get', 'model3d:placement-put', 'model3d:placement-remove',
+      'model3d:library-list', 'model3d:library-put', 'model3d:library-remove', 'model3d:category-add', 'model3d:category-rename', 'model3d:category-remove',
+      'model3d:file-stat', 'model3d:file-read', 'model3d:prepare-begin', 'model3d:converted-begin', 'model3d:write-chunk', 'model3d:write-finish',
+      'model3d:write-abort', 'model3d:prepare-copy', 'model3d:op-query', 'model3d:op-abort', 'model3d:cancel',
+    ];
+    const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
+    const invokes = [...Object.values(CHANNELS).filter((c) => !events.includes(c)), ...Object.values(MODEL3D_CHANNELS), APP_CLOSE_CHANNELS.close, ...Object.values(AI_CHANNELS)];
+    expect(invokes).toHaveLength(75);
+    expect(Object.values(MODEL3D_CHANNELS).sort()).toEqual(model3d.sort());
+    expect(Object.values(AI_CHANNELS)).toHaveLength(16);
+    expect(new Set(invokes).size).toBe(75);
+    // 3. メインからの知らせは 8 本。
+    expect([...events, ...Object.values(MODEL3D_EVENTS), APP_CLOSE_CHANNELS.closeRequested, ...Object.values(AI_EVENTS)].sort()).toEqual(
+      ['ai:changed', 'ai:install-progress', 'app:close-requested', 'auth:changed', 'cache:changed', 'connectivity:changed', 'model3d:changed', 'model3d:progress'],
+    );
+    expect(Object.values(APP_CLOSE_CHANNELS).sort()).toEqual(['app:close', 'app:close-requested']);
+    // 4. 3D モデルの口と AI の口に URL を引数に持つものは無い。
+    const api = readFileSync(join(process.cwd(), 'src/shared/model3d-api.ts'), 'utf8');
+    const model3dBridge = /export interface Model3dBridge \{([\s\S]*?)\n\}/.exec(api)?.[1] ?? '';
+    expect(model3dBridge.length).toBeGreaterThan(0);
+    expect(model3dBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
+    const aiSource = readFileSync(join(process.cwd(), 'src/shared/ai-api.ts'), 'utf8');
+    const aiBridge = /export interface AiBridge \{([\s\S]*?)\n\}/.exec(aiSource)?.[1] ?? '';
+    expect(aiBridge.length).toBeGreaterThan(0);
+    expect(aiBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
-    const bridge = /export interface SiteVantageBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     const withUrl = bridge.split('\n').filter((l) => /\burl\b/i.test(l) && !l.trim().startsWith('/**'));
     expect(withUrl).toHaveLength(1);
     expect(withUrl[0]).toContain('instancesAdd(url: string');
@@ -64,6 +94,11 @@ describe('引数の検証', () => {
     expect(parseSettingsPatch({ pointSize: 6 })).toBeNull();
     expect(parseSettingsPatch({ pointBudget: 3_000_000 })).toBeNull();
     expect(parseSettingsPatch({ pointSize: 5 })).toEqual({ pointSize: 5 });
+    // measureDigits は 3 項目を全部そろえて渡す。
+    expect(parseSettingsPatch({ measureDigits: { length: 1, area: 3, angle: 2 } })).toEqual({ measureDigits: { length: 1, area: 3, angle: 2 } });
+    for (const measureDigits of [{ length: 5, area: 2, angle: 1 }, { length: 3, area: 0, angle: 1 }, { length: 3, area: 2, angle: 3 }, { length: 3 }, { length: 3, area: 2, angle: 1, extra: 1 }, { length: 3, area: 2, angle: 1.5 }, 'x', null]) {
+      expect(parseSettingsPatch({ measureDigits }), JSON.stringify(measureDigits)).toBeNull();
+    }
 
     // cloud:cancel の件数と、URL・表示名の字数は受け口で見る。
     const { call, instancesAdd, cloudCancel } = setup();
@@ -79,6 +114,13 @@ describe('引数の検証', () => {
     expect(await call(CHANNELS.instancesAdd)).toEqual(bad);
     expect(await call(CHANNELS.instancesAdd, null)).toEqual(bad);
     expect(instancesAdd).toHaveBeenCalledTimes(2);
+    // measure の口: handle は非負の整数、id は空でない文字列(中身の検証は UT-1150〜UT-1154)。
+    for (const handle of [-1, 1.5, '1', null]) {
+      expect(await call(CHANNELS.measureList, handle), String(handle)).toEqual(bad);
+      expect(await call(CHANNELS.measurePut, handle, {}), String(handle)).toEqual(bad);
+      expect(await call(CHANNELS.measureRemove, handle, 'x'), String(handle)).toEqual(bad);
+    }
+    for (const id of ['', 1, null, 'x'.repeat(65)]) expect(await call(CHANNELS.measureRemove, 1, id), String(id)).toEqual(bad);
   });
 });
 
@@ -94,7 +136,39 @@ describe('parseSettingsPatch', () => {
     }
   });
   it('既定値は機能設計の値', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(DEFAULT_SETTINGS).toEqual({
+      language: null,
+      theme: null,
+      panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } },
+      pointBudget: 8_000_000,
+      pointSize: 2,
+      crops: [],
+      dollhouses: [],
+      cacheLimits: { cloud: 10, pano: 1 },
+      measureDigits: { length: 3, area: 2, angle: 1 },
+      showPois: true,
+      model3d: { autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l' },
+      aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' },
+    });
+  });
+});
+
+describe('UT-804 settings:update の crop は 1 組の書きか消しだけを通す', () => {
+  const box = { center: [1, 2, 3], size: [1, 1, 1], yaw: 0.5 };
+  it('a・b・h は通し、c〜g は null', () => {
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box } })).toEqual({ crop: { instanceId: 'A', siteId: 1, box } });
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box: null } })).toEqual({ crop: { instanceId: 'A', siteId: 1, box: null } });
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box }, theme: 'dark' })).toEqual({ crop: { instanceId: 'A', siteId: 1, box }, theme: 'dark' });
+    for (const bad of [
+      { crop: { instanceId: 1, siteId: 1, box } },
+      { crop: { instanceId: 'A', siteId: 1.5, box } },
+      { crop: { instanceId: 'A', siteId: '1', box } },
+      { crop: { instanceId: 'A', siteId: 1, box: { ...box, size: [0, 1, 1] } } },
+      { crop: { instanceId: 'A', siteId: 1 } },
+      { crops: [] },
+    ]) {
+      expect(parseSettingsPatch(bad), JSON.stringify(bad)).toBeNull();
+    }
   });
 });
 
@@ -115,5 +189,83 @@ describe('小さな検査', () => {
     expect(isAuthChanged({ instanceId: 'a', state: 'loggedIn', username: 'u' })).toBe(true);
     expect(isAuthChanged({ instanceId: 'a', state: 'loggedOut', reason: 'denied' })).toBe(true);
     for (const v of [null, {}, { instanceId: 'a', state: 'x' }, { instanceId: 'a', state: 'loggedOut', reason: 'x' }, { instanceId: 'a', state: 'loggedIn', username: 1 }]) expect(isAuthChanged(v)).toBe(false);
+  });
+});
+
+describe('体積の記録の検証(詳細設計 §11.10)', () => {
+  const base = (): Record<string, unknown> => JSON.parse(JSON.stringify(volumeRecordInput())) as Record<string, unknown>;
+  const req = (record: unknown, over: Record<string, unknown> = {}) => ({ record, top: new Float32Array(6), filled: new Uint8Array(6), overwrite: false, ...over });
+  const at = (r: Record<string, unknown>, path: string[], value: unknown): Record<string, unknown> => {
+    let o = r;
+    for (const k of path.slice(0, -1)) o = o[k] as Record<string, unknown>;
+    o[path.at(-1)!] = value;
+    return r;
+  };
+  const passes = (path: string[], value: unknown, extra: Record<string, unknown> = {}): boolean => parseVolumeSave(req(at(base(), path, value), extra)) !== null;
+  const call = async (v: unknown) => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const mainFrame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame } as unknown as WebContents;
+    const volumeSave = vi.fn(() => ({ saved: 'x' }));
+    registerIpc(ipcMain, () => contents, { volumeSave } as unknown as IpcHandlers);
+    return { result: await routes.get(CHANNELS.volumeSave)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, 1, v), volumeSave };
+  };
+
+  it('UT-961 parseVolumeSave は記録の形と範囲、上面と印の長さ、格子数 1,000 万までを確かめる', async () => {
+    expect(parseVolumeSave(req(base()))).not.toBeNull();
+    // name
+    for (const [n, ok] of [[0, false], [1, true], [100, true], [101, false]] as const) expect(passes(['name'], 'x'.repeat(n)), `name ${n}`).toBe(ok);
+    // vertices
+    const vs = (n: number) => Array.from({ length: n }, (_, i) => ({ x: Math.cos(i), y: Math.sin(i), z: 1 }));
+    for (const [n, ok] of [[2, false], [3, true], [200, true], [201, false]] as const) expect(passes(['vertices'], vs(n)), `vertices ${n}`).toBe(ok);
+    expect(passes(['vertices'], [{ x: 0, y: 0, z: null }, { x: 1, y: 0, z: null }, { x: 0, y: 1, z: 1 }])).toBe(true);
+    // cellSize(条件と格子の両方)
+    for (const cs of [0.05, 0.1, 0.2, 0.5]) expect(parseVolumeSave(req(at(at(base(), ['conditions', 'cellSize'], cs), ['grid', 'cellSize'], cs))), String(cs)).not.toBeNull();
+    expect(parseVolumeSave(req(at(at(base(), ['conditions', 'cellSize'], 0.3), ['grid', 'cellSize'], 0.3)))).toBeNull();
+    // base と height
+    expect(passes(['conditions', 'base'], 'horizontal')).toBe(true);
+    expect(passes(['conditions', 'base'], 'other')).toBe(false);
+    expect(parseVolumeSave(req(at(at(base(), ['conditions', 'base'], 'horizontal'), ['conditions', 'height'], 12.5)))).not.toBeNull();
+    // ceiling
+    for (const [c, ok] of [
+      [null, true],
+      [{ ref: 'base', height: 0.1 }, true],
+      [{ ref: 'base', height: 0 }, false],
+      [{ ref: 'base', height: -1 }, false],
+      [{ ref: 'site', z: 12.5 }, true],
+      [{ ref: 'other', z: 1 }, false],
+    ] as const)
+      expect(passes(['conditions', 'ceiling'], c), JSON.stringify(c)).toBe(ok);
+    // filledRatio
+    for (const [r, ok] of [[-0.0001, false], [0, true], [1, true], [1.0001, false]] as const) expect(passes(['result', 'filledRatio'], r), `ratio ${r}`).toBe(ok);
+    // NaN・Infinity は JSON を通らないので直接入れる。
+    for (const v of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const r = base();
+      (r['result'] as Record<string, unknown>)['fill'] = v;
+      expect(parseVolumeSave(req(r))).toBeNull();
+    }
+    // 長さ
+    for (const d of [-1, 1]) {
+      expect(parseVolumeSave(req(base(), { top: new Float32Array(6 + d) }))).toBeNull();
+      expect(parseVolumeSave(req(base(), { filled: new Uint8Array(6 + d) }))).toBeNull();
+    }
+    // 格子数 10,000,000 と 10,000,001(長さは確かめる前に格子数で弾く)。
+    const big = (cols: number, rows: number) => req(at(at(base(), ['grid', 'cols'], cols), ['grid', 'rows'], rows), { top: new Float32Array(cols * rows), filled: new Uint8Array(cols * rows) });
+    expect(parseVolumeSave(big(10_000, 1_000))).not.toBeNull();
+    expect(parseVolumeSave(big(10_000_001, 1))).toBeNull();
+    // 受け口は invalidArgument。
+    const bad = await call(req(at(base(), ['name'], '')));
+    expect(bad.result).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(bad.volumeSave).not.toHaveBeenCalled();
+  });
+
+  it('UT-W521 parseVolumeSave の型の分岐', async () => {
+    for (const record of [null, [], 'x']) expect(parseVolumeSave(req(record))).toBeNull();
+    expect(parseVolumeSave(req(base(), { top: new Float64Array(6) }))).toBeNull();
+    expect(parseVolumeSave(req(base(), { top: [0, 0, 0, 0, 0, 0] }))).toBeNull();
+    expect(parseVolumeSave(req(base(), { filled: new Uint16Array(6) }))).toBeNull();
+    expect(parseVolumeSave(req(base(), { overwrite: 'yes' }))).toBeNull();
+    expect(parseVolumeSave(req(at(base(), ['vertices'], [[0, 0], [1, 0], [0, 1]])))).toBeNull();
+    expect((await call(req(base(), { overwrite: 'yes' }))).result).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
   });
 });

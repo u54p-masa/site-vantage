@@ -2,18 +2,22 @@
 // ノードの箱の最小の角に置く。読み込みは予算の許す間 32 本まで、選ばれなくなった読み込みは取り消す。読み込んだノードは隠して足し、
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
-import { BufferAttribute, BufferGeometry, Group, Points, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
+// クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。天井の高さ(§12.5・§12.6)も同じく材質の係数と選択の高さへ書く。
+import { BufferAttribute, BufferGeometry, Group, Points, type Matrix4, type OrthographicCamera, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
-import { nodeBox, type Box3 } from '../../shared/node-box.ts';
+import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
-import { createCloudMaterial, createSharedUniforms, type SharedCloudUniforms } from './cloud-material.ts';
+import { nodeCeilingPlane } from './ceiling.ts';
+import { createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, type SharedCloudUniforms } from './cloud-material.ts';
+import { cropNodeMatrix, cropOriented, type CropBox, type OrientedBox } from './crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from './constants.ts';
 import { LoadBudget, RETAINED_BUDGET_BYTES, chunkLoadBytes, nodeLoadBytes, retainedNodeBytes, retainedTreeBytes } from './load-budget.ts';
 import { LodSelector, type LodResult, type LodSelection, type LodTree } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { DecodedNode } from './node-decode.ts';
 import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
-import type { HierarchyChunk } from './potree-hierarchy.ts';
+import type { DrawnNode } from './pick.ts';
+import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
 
 /** 読む口(site.service.ts がつなぐ。詳細設計 §4.2)。 */
@@ -47,6 +51,21 @@ export interface CloudStats {
   /** 最後の失敗の種別(失敗が無ければ null)。 */
   readonly failedKind: ErrorKind | null;
 }
+
+/** 描いているノード 1 つ(bundle-editor の point-pick.ts の PickNode の形)。点は positions + offset をデータセット座標とし、matrix でサイトへ移す。 */
+export interface VolumeDrawnNode {
+  /** サイト座標のノードの箱。 */
+  readonly box: Box3;
+  readonly offset: Vec3;
+  readonly matrix: Matrix4;
+  readonly positions: ArrayLike<number>;
+}
+
+/**
+ * ノードの色の受け手(ラベルの色の置き換え。詳細設計 §15.10.3)。元の色 colors を変えず、ラベルの色を当てた配列を返す
+ * (当てるものが無ければ colors をそのまま返してよい)。indices はマスクの後の点の元の番号で、null なら点の並びの番号が元の番号。
+ */
+export type NodePaint = (dataset: number, name: string, indices: Uint32Array | null, colors: Uint8Array) => Uint8Array;
 
 export interface CloudViewEvents {
   stats(stats: CloudStats): void;
@@ -107,6 +126,18 @@ export class CloudView {
   #deferredRequests = 0;
   /** busy を受けたら、この時刻まで新しい要求を出さない。 */
   #pausedUntil = 0;
+  /** クロップの箱とその有向の箱(クロップ中でなければ null)。サイトを替えても残す(サイトの箱は CropService が置き換える)。 */
+  #crop: CropBox | null = null;
+  #cropOriented: OrientedBox | null = null;
+  /** 天井の高さ(除いていなければ null。ドールハウスの間だけ値を持つ)。 */
+  #ceiling: number | null = null;
+  /** 見せているノードの鍵の組と、その組の版(詳細設計 §13.5.2)。 */
+  #drawnKeys: ReadonlySet<string> = new Set();
+  #drawnVersion = 0;
+  /** 色の受け手(無ければ元の色で描く)。 */
+  #paint: NodePaint | null = null;
+  /** 載っているノードの元の色と元の番号(塗り直しの元。§4.3 の CPU の写し。色の属性の配列と同じものを指すこともある)。 */
+  readonly #originals = new Map<string, { readonly colors: Uint8Array; readonly indices: Uint32Array | null }>();
 
   /** 後ろの引数は試験で差し替える。 */
   constructor(
@@ -174,6 +205,106 @@ export class CloudView {
     this.#budget = budget;
   }
 
+  /** クロップの箱を替える(null で切る): 共有の uCrop と全ノードの行列を書き直す。選び直しは呼び手が行う。 */
+  setCrop(box: CropBox | null): void {
+    this.#crop = box;
+    this.#cropOriented = box === null ? null : cropOriented(box);
+    this.#uniforms.uCrop.value = box !== null;
+    if (box === null) return;
+    for (const n of this.#cache.values()) this.#writeCropMatrix(n.key, n.value);
+  }
+
+  get crop(): CropBox | null {
+    return this.#crop;
+  }
+
+  /** 天井の高さを替える(null で切る): 共有の uCeiling と全ノードの係数を書き直す。選び直しは呼び手が行う。 */
+  setCeiling(height: number | null): void {
+    this.#ceiling = height;
+    this.#uniforms.uCeiling.value = height !== null;
+    if (height === null) return;
+    for (const n of this.#cache.values()) this.#writeCeilingPlane(n.key, n.value);
+  }
+
+  get ceiling(): number | null {
+    return this.#ceiling;
+  }
+
+  /** ノードの P を書く(天井を除いている間だけ)。 */
+  #writeCeilingPlane(k: string, points: Points): void {
+    const height = this.#ceiling;
+    if (height === null) return;
+    const tree = this.#trees.get(datasetOf(k));
+    if (tree === undefined) return;
+    const name = k.slice(k.indexOf('/') + 1);
+    setCeilingPlane(points.material as ShaderMaterial, nodeCeilingPlane(tree.source.matrix, nodeBox(tree.rootBox, name).min, height));
+  }
+
+  /** ノードの K を書く(クロップ中だけ)。 */
+  #writeCropMatrix(k: string, points: Points): void {
+    const box = this.#crop;
+    if (box === null) return;
+    const tree = this.#trees.get(datasetOf(k));
+    if (tree === undefined) return;
+    const name = k.slice(k.indexOf('/') + 1);
+    setCropMatrix(points.material as ShaderMaterial, cropNodeMatrix(box, tree.source.matrix, nodeBox(tree.rootBox, name).min));
+  }
+
+  /** 読み込み途中の予算(体積の読み込みが同じ予約で数える。詳細設計 §11.4)。 */
+  get loadBudget(): LoadBudget {
+    return this.#inFlight;
+  }
+
+  /** 保持しているノードの位置の写し(マスクの後。ノードの箱の最小の角からの相対)。無ければ null(§11.4)。 */
+  retainedPositions(dataset: number, name: string): Float32Array | null {
+    const n = this.#cache.get(key(dataset, name));
+    if (n === undefined) return null;
+    const attr = n.value.geometry.getAttribute('position');
+    return attr === undefined ? null : (attr.array as Float32Array).slice();
+  }
+
+  /** 保持しているノードの残した点の元の番号の写し(マスクで落としていなければ、また保持していなければ null。ラベルの写し §15.7.1)。 */
+  retainedIndices(dataset: number, name: string): Uint32Array | null {
+    return this.#originals.get(key(dataset, name))?.indices?.slice() ?? null;
+  }
+
+  /** 色の受け手を替え(null で外す)、載っているノードを塗り直す(詳細設計 §15.10.3)。 */
+  setPaint(paint: NodePaint | null): void {
+    this.#paint = paint;
+    this.repaint();
+  }
+
+  /** 載っているノードを元の色の配列から塗り直す(ラベルの表示の入切・削除・追加)。点は読み直さない。 */
+  repaint(): void {
+    for (const n of this.#cache.values()) {
+      const original = this.#originals.get(n.key);
+      const attr = n.value.geometry.getAttribute('color') as BufferAttribute | undefined;
+      if (original === undefined || attr === undefined) continue;
+      const k = n.key;
+      const next = this.#paint === null ? original.colors : this.#paint(datasetOf(k), k.slice(k.indexOf('/') + 1), original.indices, original.colors);
+      // 属性が元の配列を指したまま塗った色を書くと元が変わるので、配列を差し替える(長さは同じなので GPU の写しは作り直さない)。
+      if (attr.array === original.colors && next !== original.colors) attr.array = next;
+      else if (attr.array !== next) (attr.array as Uint8Array).set(next);
+      attr.needsUpdate = true;
+    }
+    this.#events.changed();
+  }
+
+  /** 今描いているノード(仮の高さを求める。§11.7。計測の drawnNodes とは形が違う)。 */
+  volumeDrawnNodes(): VolumeDrawnNode[] {
+    const out: VolumeDrawnNode[] = [];
+    for (const n of this.#cache.values()) {
+      if (!n.value.visible) continue;
+      const tree = this.#trees.get(datasetOf(n.key));
+      if (tree === undefined) continue;
+      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
+      const attr = n.value.geometry.getAttribute('position');
+      if (attr === undefined) continue;
+      out.push({ box: siteBox(box, tree.matrix), offset: box.min, matrix: tree.matrix, positions: attr.array });
+    }
+    return out;
+  }
+
   /** 読み込み途中の予約の合計(試験と状態の確かめ用)。 */
   get inFlightBytes(): number {
     return this.#inFlight.used;
@@ -192,6 +323,39 @@ export class CloudView {
   /** 読み込み途中の予約ができずに要求を出さずに待った回数(累計。試験と状態の確かめ用)。 */
   get deferredRequests(): number {
     return this.#deferredRequests;
+  }
+
+  /** 見せているノードの組が変わるたびに進む整数(断面の「表示が変わりました」の判定)。 */
+  get drawnVersion(): number {
+    return this.#drawnVersion;
+  }
+
+  /** 今見せているノード(詳細設計 §13.5.2)。配列は写さず参照を渡す。 */
+  drawnNodes(): DrawnNode[] {
+    const out: DrawnNode[] = [];
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      if (!points.visible) continue;
+      const dataset = datasetOf(n.key);
+      const tree = this.#trees.get(dataset);
+      const group = this.#groups.get(dataset);
+      if (tree === undefined || group === undefined || !group.visible) continue;
+      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
+      const position = points.geometry.getAttribute('position');
+      const color = points.geometry.getAttribute('color');
+      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array });
+    }
+    return out;
+  }
+
+  /** 見せているノードの組を数え直し、変わっていれば版を進める。 */
+  #syncDrawn(): void {
+    const keys = new Set<string>();
+    for (const n of this.#cache.values()) if (n.value.visible) keys.add(n.key);
+    const same = keys.size === this.#drawnKeys.size && [...keys].every((k) => this.#drawnKeys.has(k));
+    if (same) return;
+    this.#drawnKeys = keys;
+    this.#drawnVersion++;
   }
 
   /** 消すデータセットを替える: 消したデータセットの世代を進め、Group を隠し、読み込みを取り消す。読み込み済みのノードは捨てない。 */
@@ -217,6 +381,24 @@ export class CloudView {
     this.#stats();
   }
 
+  /** データセットの表示だけを捨てる(Group は残し、次の addPrepared で読み直す)。版が変わったデータセットの開き直しに使う(詳細設計 §8.10.4)。 */
+  dropDataset(dataset: number): void {
+    const g = this.#groups.get(dataset);
+    if (g === undefined) return;
+    this.#generations.set(dataset, (this.#generations.get(dataset) ?? 0) + 1);
+    this.#cancelLoads((k) => datasetOf(k) === dataset);
+    for (const n of [...this.#cache.values()]) {
+      if (datasetOf(n.key) !== dataset) continue;
+      this.#cache.delete(n.key);
+      this.#disposeNode(n.key, n.value);
+    }
+    for (const k of [...this.#emptyNodes]) if (datasetOf(k) === dataset) this.#emptyNodes.delete(k);
+    for (const k of [...this.#failedNodes.keys()]) if (datasetOf(k) === dataset) this.#failedNodes.delete(k);
+    if (this.#failedNodes.size === 0) this.#failedKind = null;
+    this.#trees.delete(dataset);
+    this.#stats();
+  }
+
   /** 手動の再試行: 失敗の記録を空にする(次の選び直しで読み直す)。 */
   retryFailed(): void {
     this.#failedNodes.clear();
@@ -224,10 +406,10 @@ export class CloudView {
     this.#stats();
   }
 
-  /** 選び直す。 */
-  update(camera: PerspectiveCamera, height: number): void {
+  /** 選び直す(透視か平面図の平行投影のカメラ)。 */
+  update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
-    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget);
+    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling);
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
     const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));
@@ -422,13 +604,18 @@ export class CloudView {
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
-    geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
+    const indices = data.indices ?? null;
+    this.#originals.set(k, { colors: data.colors, indices });
+    const colors = this.#paint === null ? data.colors : this.#paint(s.dataset, s.name, indices, data.colors);
+    geometry.setAttribute('color', new BufferAttribute(colors, 3, true));
     const points = new Points(geometry, createCloudMaterial(this.#uniforms));
     const box = nodeBox(tree.rootBox, s.name);
     points.position.set(box.min[0], box.min[1], box.min[2]);
     points.frustumCulled = false;
     points.name = k;
     points.visible = false;
+    this.#writeCropMatrix(k, points);
+    this.#writeCeilingPlane(k, points);
     group.add(points);
     this.#cache.add(k, data.points, points, this.#time);
     this.#uploads.push({ key: k, generation: load.generation, bytes: load.bytes });
@@ -462,6 +649,7 @@ export class CloudView {
   #stats(): void {
     let drawn = 0;
     for (const n of this.#cache.values()) if (n.value.visible) drawn += n.points;
+    this.#syncDrawn();
     this.#events.stats({ drawn, loading: this.#loading.size, failed: this.#failedNodes.size, failedKind: this.#failedKind });
   }
 
@@ -473,6 +661,7 @@ export class CloudView {
   }
 
   #disposePoints(points: Points): void {
+    this.#originals.delete(points.name);
     points.removeFromParent();
     points.geometry.dispose();
     (points.material as ShaderMaterial).dispose();

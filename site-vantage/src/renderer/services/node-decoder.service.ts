@@ -2,7 +2,7 @@
 // 取り消された要求は worker へ渡る前に捨て(§5.7)、応答を受けた時点でも確かめる。閉じたら待ち行列を空にする。
 import { err, ok, type Result } from '../../shared/result.ts';
 import type { DecodedNode, NodeDecodeInput, WorkerGeneration, WorkerRequest, WorkerResponse, WorkerTask } from '../view/node-decode.ts';
-import type { HierarchyChunk } from '../view/potree-hierarchy.ts';
+import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 
 export type DecoderWorker = Pick<Worker, 'postMessage' | 'addEventListener' | 'terminate'>;
 

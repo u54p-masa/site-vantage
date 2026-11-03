@@ -1,0 +1,297 @@
+# test-functional.yml の分割パーツ(キャッシュの上限・普段使い・追い出し・消去・PIN・容量。FT-200〜FT-216)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(キャッシュの手順 P・口 C / V・環境 G・測り値・印・フォルダは §2.7)。cleanup はすべて §2.6。
+
+cases:
+  - id: FT-200
+    title: 上限の選択肢と既定が点群とパノラマ写真で別々にあり、再起動で引き継ぐ
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.6, §7.10, §7.13"
+    precondition: "接続先: なし。手順 L。"
+    steps:
+      - "cache-limit-cloud・cache-limit-pano の選択肢の文と選ばれている値、cache-usage-cloud・cache-usage-pano を読む。"
+      - "点群を 20、パノラマ写真を 2 にする。再起動して同じものと settings.json の cacheLimits を読む。"
+      - "閉じて settings.json の cacheLimits を cloud 3・pano 7 に書き換え、手順 L。選ばれている値と notice-bar の有無を読む。"
+    expected:
+      - "点群は 無効・1・2・5・10・20・50・100・200・500 GB で既定 10。パノラマ写真は 無効・0.5・1・2・5・10・20・50 GB で既定 1。"
+      - "使用量は両方とも「<使用量> / <上限>(うち PIN <PIN の使用量>)」の形。"
+      - "再起動の後も 20 と 2 で、settings.json は cloud 20・pano 2。"
+      - "選択肢に無い値は 10 と 1 に戻り、notice-bar を出さない。"
+    cleanup: "§2.6"
+
+  - id: FT-201
+    title: 一度読んだ点群は、開き直しても再起動しても octree.bin を受信せずに記録から描く
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.2, §7.3, §7.4, §7.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。"
+    steps:
+      - "Alpha 現場を開いて落ち着くのを待つ。口 C を読む。"
+      - "Beta 倉庫を開いて落ち着くのを待つ。印を付け、口 C を読み、Alpha 現場を開いて落ち着くのを待つ。印の後の要求、口 C、view-drawn、N(赤)、N(緑)を読む。"
+      - "再起動して F1 に手順 T。印を付け、Alpha 現場を開いて落ち着くのを待つ。同じものを読む。"
+    expected:
+      - "初回の後 cloud.writes > 0、cloud.usedBytes > 0、pano.usedBytes が 0。"
+      - "開き直しと再起動の後のどちらも、印の後に octree.bin の GET が無く、D1・D2 の metadata.json の GET はある。cloud.hits が増える。"
+      - "表示点数 18,000、N(赤)> 0、N(緑)> 0。"
+    cleanup: "§2.6"
+
+  - id: FT-202
+    title: 版が変わったデータセットは古い記録を使わずに受信し直し、古い版の記録を消す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。Alpha 現場、Beta 倉庫の順に開き、落ち着くのを待つ。"
+    steps:
+      - "偽 IVION の bumpDataset('D2') を呼ぶ。印を付け、Alpha 現場を開いて落ち着くのを待つ。印の後の octree.bin の GET をデータセットごとに数え、view-drawn を読む。"
+      - "6 秒待ち、cloud/index.json の D2 の記録の版(キーの 5 番目の要素)の種類を数える。"
+    expected:
+      - "印の後の octree.bin の GET は D2 だけにあり、D1 には無い。表示点数 18,000。"
+      - "D2 の記録の版が 1 種類だけ。"
+    cleanup: "§2.6"
+
+  - id: FT-203
+    title: HEAD を拒む配信先と ETag の無い配信先でも版を求めて記録を使う
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.3, §7.9, §7.16"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。手順 S で、method HEAD・path /_cdn/ を 405 にする。"
+    steps:
+      - "Alpha 現場、Beta 倉庫の順に開き、印を付けて Alpha 現場を開く。落ち着くのを待ち、印の後の要求を読む。"
+      - "setEtagEnabled('iv', false) を呼ぶ。印を付けて Beta 倉庫、Alpha 現場を開く。もう一度 Beta 倉庫、Alpha 現場を開く。それぞれの間の octree.bin の GET を数える。"
+    expected:
+      - "405 の後に Range が bytes=0-0 の GET があり、2 回目の Alpha 現場では octree.bin の GET が無い。"
+      - "ETag を外した最初の開き直しでは D1・D2 の octree.bin の GET があり(版が変わる)、その次の開き直しでは無い。"
+      - "どの開き方でも表示点数 18,000 で、view-failed が出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-204
+    title: 書き込みで上限を超えると PIN していない記録を古い順に消して上限に収める
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.6"
+    precondition: "接続先: 偽。測り値 Mc(A)・Mc(B) を持つ。環境 G = Mc(A) + floor(Mc(B) / 2) で手順 L、F1 に手順 T。点群の上限を 1 にする。"
+    steps:
+      - "Alpha 現場を開いて落ち着くのを待つ。口 C を読む。"
+      - "Beta 倉庫を開いて落ち着くのを待つ。口 C を読む。6 秒待ち、cloud/index.json の記録の length をサイト ID ごとに足す。"
+      - "印を付けて Alpha 現場を開き、落ち着くのを待つ。印の後の octree.bin の GET と view-drawn を読む。"
+    expected:
+      - "Alpha 現場の後は cloud.evictions が 0。"
+      - "Beta 倉庫の後は cloud.evictions > 0、cloud.usedBytes ≦ G。サイト 102 の length の和が Mc(B)、サイト 101 の和が Mc(A) より小さい。"
+      - "Alpha 現場の開き直しで octree.bin の GET があり、表示点数 18,000。"
+    cleanup: "§2.6"
+
+  - id: FT-205
+    title: 上限を下げるとその場で古い順に消し、無効にすると記録を消して読まず書かない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.6, §7.10"
+    precondition: "接続先: 偽。測り値 Mc(A)・Mc(B) を持つ。環境 G = Mc(A) + floor(Mc(B) / 2) で手順 L、F1 に手順 T。Alpha 現場、Beta 倉庫の順に開いて落ち着くのを待つ。"
+    steps:
+      - "口 C を読む。点群の上限を 1 にする。口 C を読み、6 秒待って cloud/index.json のサイト 102 の length の和を読む。"
+      - "点群の上限を 無効 にする。口 C、cache-usage-cloud、cache-pin の disabled を読む。6 秒待ち、cloud/index.json の記録の数を読む。"
+      - "口 C を控え、Alpha 現場を開いて落ち着くのを待つ。口 C、view-drawn を読む。"
+      - "点群の上限を 10 にする。Beta 倉庫を開いて落ち着くのを待つ。口 C を読む。"
+    expected:
+      - "下げる前は cloud.usedBytes = Mc(A) + Mc(B)。1 にすると操作なしで cloud.evictions が増え、cloud.usedBytes ≦ G、サイト 102 の和が Mc(B)。"
+      - "無効で cloud.usedBytes が 0、記録が 0 件、使用量は「無効」とだけ出し、cache-pin は押せない。"
+      - "無効の間は cloud.writes・cloud.hits が増えず、表示点数 18,000。10 に戻すと cloud.writes が増える。"
+    cleanup: "§2.6"
+
+  - id: FT-206
+    title: 消去は確認の後に PIN していない記録だけを消し、消すものが無ければ押せない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.6, §7.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "cache-clear-cloud・cache-clear-pano の disabled を読む。Alpha 現場を開いて落ち着くのを待ち、同じく読む。"
+      - "Alpha 現場で手順 P(完了まで)。Beta 倉庫を開いて落ち着くのを待つ。口 C と口 V を読む。"
+      - "cache-clear-cloud を押し、cache-clear-dialog の文を読んで cache-clear-cancel を押す。口 C を読む。"
+      - "もう一度押して cache-clear-confirm を押す。口 C、cache-clear-cloud の disabled、pin-row の状態を読む。"
+      - "印を付けて Alpha 現場、Beta 倉庫の順に開き、それぞれの間の octree.bin の GET を数える。"
+    expected:
+      - "初めは両方押せない。Alpha 現場の後は点群だけ押せ、パノラマ写真は押せない。"
+      - "ダイアログの文に点群の種類の名前があり、取り消しでは cloud.usedBytes が変わらない。"
+      - "確定で cloud.usedBytes が口 V の cloud.pinnedUsedBytes と等しくなり、cache-clear-cloud が押せなくなる。pin-row は done のまま。"
+      - "Alpha 現場では octree.bin の GET が無く、Beta 倉庫ではある。"
+    cleanup: "§2.6"
+
+  - id: FT-207
+    title: サイトを PIN すると点群の全ノード・全パノラマ写真・2D マップ・site_model を取り、POI は取らない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.7, §7.7.1, §7.7.5, §7.9, §7.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "cache-include-pois の checked を読む。Alpha 現場で手順 P(完了まで)。pin-row の文、口 C、口 V の行、要求の記録を読む。"
+      - "user-data/cache/ の全ファイルを SVSECRET で検索し、判定 X を見る。"
+      - "印を付けて Beta 倉庫、Alpha 現場を開き、落ち着くのを待つ。印の後の octree.bin の GET と view-drawn を読む。"
+      - "Visibility 棟で手順 P(完了まで)。D8 の両層の octree.bin の GET のノードを読む。"
+    expected:
+      - "既定で外れている。images・site_model・D1 と D2 の affine_ref_sys が 200、images(101) の全 .nvr が 206 で各 1 回、D1 の maps/map.2cm.png が取られ、D2 のマップの要求は無い。"
+      - "POI の 3 つの口と /img/ の要求が無い。octree.bin の GET は全実行でデータセット・層・Range ごとに 1 回まで。"
+      - "行にサイト名とインスタンスの表示名、POI を含まない旨、完了と時刻。pano.usedBytes と estimateBytes.pano が images(101) の大きさの和。"
+      - "SVSECRET が無く判定 X を満たす。開き直しで octree.bin の GET が無く表示点数 18,000。"
+      - "D8 は両層とも根・r0・r1 がそろう。"
+    cleanup: "§2.6"
+
+  - id: FT-208
+    title: POI を含めて PIN すると POI の応答と同じオリジンのアイコンを取り、含め直しでは既存の記録を取り直さない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.7.1, §7.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "口 H の blocked を控える。Alpha 現場で cache-include-pois を入れて手順 P(完了まで)。要求の記録、pin-row の文、blocked を読む。"
+      - "pin-unpin を押す。印を付け、cache-include-pois を外して手順 P(完了まで)。印の後の要求と pin-row の文を読む。"
+      - "pin-unpin を押す。印を付け、cache-include-pois を入れて手順 P(完了まで)。印の後の要求を読む。"
+    expected:
+      - "pois・poi_types・poi_type_groups が 200。img/poi_navvis/access_steps.png・img/poi_navvis/fire_extinguisher.png・img/poi_custom/marker_red.png が取られ、icons.example.invalid への要求が無く blocked が増えない。行は POI を含む旨。"
+      - "外した PIN では POI の要求が無く、行は POI を含まない旨。"
+      - "2 回目と 3 回目の PIN では、印の後に .nvr・マップの画像・アイコンの GET と octree.bin の GET が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-209
+    title: PIN の取得は点群とパノラマ写真の進捗を別々に出し、同時 4 本まで、取り消すと中断し、再開で欠けた分だけ取る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.7.3, §7.7.4, §7.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。手順 S で method GET の pano/1.nvr を hold(S1)、pano/2.nvr を hold(S2)にする。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "手順 P。S1 と S2 の held の和が 4 になるまで待ち、3 秒後にもう一度読む。"
+      - "S1 を release し、口 V の行の progress.pano.doneCount が 5 になるまで待つ。pin-row の data-pin-state、pin-status、大きさの欄、口 V の行の progress を読む。"
+      - "pin-cancel を押す。S2 の held の接続の状態、pin-row、口 C を読む。"
+      - "S2 を release する。印を付けて pin-resume を押し、完了まで待つ。印の後の .nvr と octree.bin の GET を読む。"
+    expected:
+      - "held の和が 4 で、3 秒後も 4 を超えない。"
+      - "取得中は進捗の帯と割合があり、大きさの欄に点群のノード数と パノラマ写真の枚数の 済み / 全体 が別々に出る。点群は済み = 全体、パノラマ写真は 5 / 10。"
+      - "取り消しで held の接続が切られ、行は stopped で欠けた割合を出し、pano.usedBytes > 0。"
+      - "再開で完了し、印の後の .nvr の GET は pano/2.nvr の 5 枚だけ、octree.bin の GET が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-210
+    title: PIN の仕事は 1 件ずつ行い、後から頼んだ PIN は待機中で取り消し・解除できる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.7.3, §7.7.4, §7.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。手順 S で method GET の pano/1.nvr を hold(S1)にする。Alpha 現場で手順 P。S1 の held が 1 以上になるまで待つ。"
+    steps:
+      - "Beta 倉庫を開いて落ち着くのを待つ。印を付けて手順 P。pin-row の順と状態、Beta 倉庫の行の操作、印の後の要求を読む。"
+      - "Beta 倉庫の行の pin-unpin を押す。pin-row を読む。もう一度手順 P をして pin-cancel を押す。Beta 倉庫の行を読む。"
+      - "Alpha 現場の行の操作を読み、pin-cancel を押す。S1 を release する。Beta 倉庫の行の pin-resume を押し、完了まで待つ。"
+    expected:
+      - "Alpha 現場が先で fetching、Beta 倉庫は queued で取り消しと解除がある。印の後にサイト 102 の images・site_model の要求が無い。"
+      - "解除で Beta 倉庫の行が消える。待機中の取り消しで stopped になる。"
+      - "取得中の行の操作は取り消しだけ。Alpha 現場の取り消しの後、Beta 倉庫は再開で done になる。"
+    cleanup: "§2.6"
+
+  - id: FT-211
+    title: 「このサイトを PIN」はサイトが開いていない・どちらかの側が無効・PIN 済みのときに押せない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.10, §7.12"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "cache-pin の disabled と文を読む。Alpha 現場を開いて同じく読む。"
+      - "点群の上限を 無効 にして読み、10 に戻す。パノラマ写真の上限を 無効 にして読み、1 に戻して読む。"
+      - "手順 P(完了まで)の後に読む。Beta 倉庫を開いて読む。"
+    expected:
+      - "サイトを開く前は押せない。Alpha 現場を開くと押せて、文にサイト名 Alpha 現場が入る。"
+      - "どちらかの側が無効の間は押せず、戻すと押せる。"
+      - "PIN の後の Alpha 現場では押せず、Beta 倉庫では押せる。"
+    cleanup: "§2.6"
+
+  - id: FT-212
+    title: PIN が上限に収まらないと取得を始めず、足りない側ごとに推奨値と上限を変えるボタンを出し、再開で取得する
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.7.2, §7.10, §7.11, §7.12"
+    precondition: "接続先: 偽。測り値 Pc・Pp を持つ。環境 G = min(floor(Pc / 15), floor(Pp / 2)) で手順 L、F1 に手順 G。"
+    steps:
+      - "Alpha 現場で手順 P。data-pin-state が shortage になるまで待つ。pin-row の文、pin-set-limit-*、口 V の行の shortage、印を付けた後 10 秒の .nvr と octree.bin の GET を読む。"
+      - "pin-set-limit-pano を押す。cache-limit-pano の値と data-pin-state を読む。pin-set-limit-cloud を押して同じく読む。"
+      - "pin-resume を押し、完了まで待つ。"
+    expected:
+      - "両側とも足りない旨が出る。cloud は neededBytes = Pc・availableBytes = 10G・recommendedBytes = Pc + 10G、pano は Pp・G・Pp + G。"
+      - "recommendedGb とボタンの GB は、側ごとに recommendedBytes / G 以上で最小の選択肢。"
+      - "shortage の間は .nvr と octree.bin の GET が無い。"
+      - "ボタンでその側の上限だけが recommendedGb になり、取得は始まらず shortage のまま。再開で done になる。"
+    cleanup: "§2.6"
+
+  - id: FT-213
+    title: 選べる上限の最大でも足りないときはボタンを出さずにその旨を出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.7.2, §7.11"
+    precondition: "接続先: 偽。測り値 Pc・Pp を持つ。環境 G = max(1, floor(min(Pc / 600, Pp / 60))) で手順 L、F1 に手順 G。"
+    steps:
+      - "Alpha 現場で手順 P。data-pin-state が shortage になるまで待つ。pin-row の文、pin-set-limit-* の有無、口 V の行の shortage を読む。"
+    expected:
+      - "両側の recommendedGb が null で、pin-set-limit-cloud・pin-set-limit-pano が無い。"
+      - "足りない側ごとの文に、最大の選択肢でも足りない旨が足される。"
+    cleanup: "§2.6"
+
+  - id: FT-214
+    title: 上限を PIN の合計より小さくする変更(無効を含む)は理由と合計を添えて拒む
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.6, §7.10, §7.11, §7.12"
+    precondition: "接続先: 偽。測り値 Pc を持つ。環境 G = ceil(Pc / 1.5) で手順 L、F1 に手順 G。パノラマ写真の上限を 50 にし、Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "点群の上限を 1 にする。選択欄の値、cache-limit-error-cloud、口 H の ipcLog の最後の settings:update の結果、settings.json を読む。"
+      - "点群を 無効、パノラマ写真を 無効 にして同じく読む。"
+      - "点群を 2 にして同じく読む。"
+    expected:
+      - "1 と 無効 は拒まれ、選択欄が元の値へ戻り、欄の下に理由が出る。結果は cacheTooSmall で detail がその側の PIN の見積もりの合計(点群は Pc)。settings.json は変わらない。"
+      - "2 は受けられ、エラーが消え、settings.json の cloud が 2。"
+    cleanup: "§2.6"
+
+  - id: FT-215
+    title: 起動時に上限が PIN の合計より小さければ、合計以上で最小の選択肢へ上げて保存する
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.13"
+    precondition: "接続先: 偽。測り値 Pc・Pp を持つ。手順 L(環境 G なし)の後、F1 に手順 T、Alpha 現場で手順 P(完了まで)。閉じる。"
+    steps:
+      - "settings.json の cacheLimits を cloud 1・pano 0.5 に書き換える。環境 G = floor(min(Pc, Pp) / 3) で手順 L。"
+      - "cache-limit-cloud・cache-limit-pano の値と settings.json を読む。"
+    expected:
+      - "点群は Pc / G 以上、パノラマ写真は Pp / G 以上で、それぞれ最小の選択肢に上がり、settings.json にも書かれている。"
+      - "pin-row は done のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-216
+    title: PIN を解除すると行が消え、記録は消えずに普段使いの扱いへ戻る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.6, §7.7.3, §7.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "口 C、口 V の pinnedEstimateBytes、cache-clear-pano の disabled を読む。"
+      - "pin-unpin を押す。確認のダイアログの有無、pin-row、PIN の区画の文、口 C、口 V を読む。6 秒待ち、両方の index.json の記録の pins を読む。"
+      - "印を付けて Alpha 現場を開き、落ち着くのを待つ。印の後の octree.bin の GET を読む。"
+      - "cache-clear-pano を押して確定する。口 C を読む。"
+    expected:
+      - "解除の前は cache-clear-pano が押せない。"
+      - "解除は確認なしで行が消え、PIN が無い旨の文が出る。usedBytes は変わらず、pinnedUsedBytes と pinnedEstimateBytes が 0、全記録の pins が空。"
+      - "開き直しで octree.bin の GET が無い。"
+      - "解除の後は cache-clear-pano が押せ、確定で pano.usedBytes が 0。"
+    cleanup: "§2.6"

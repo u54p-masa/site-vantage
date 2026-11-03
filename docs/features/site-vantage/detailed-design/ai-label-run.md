@@ -1,4 +1,4 @@
-<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.6〜15.16。パノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口)。§15〜§15.5 は ai-label.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.6〜15.16。パノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口)。§15〜§15.5 は ai-label.md、§15.17(推論の口)は ai-label-provider.md。目次: ../detailed-design.md -->
 
 ### 15.6. パノラマの切り出し(main)
 
@@ -6,7 +6,7 @@
 
 - 一覧: `GET {instance}/api/site/{siteId}/images` を認証付きで読む。行ごとに `id`・`dataset_id`・`storage_file_path`・`hidden` と位置・向きを読み、型が合わない行・開いたサイトの準備できたデータセットに属さない行・`storage_file_path` の形(§8 の `isPanoPath`)に合わない行は数えて捨てる。位置と向きの項目の名前と座標系は §15.16 の未決で、読みは `pano-source.ts` の `parseImageRow` の 1 か所に閉じる。
 - 姿勢: サイト座標の位置 `p` と、局所 → サイトの回転の四元数 `q`(BE の core の `rotateByQuat` と同じ `[w, x, y, z]` と向き)へそろえて返す。一覧の値がデータセットの座標なら、そのデータセットの `site_transform`(§5.4 の 12 項)を倍精度で当てる。
-- `.nvr`: PIN したサイトは §8 のキャッシュの記録を読む(取り込みのときにつなぐ)。他は §8 と同じ規則で署名付き URL へ `storage_file_path` を差し込み、`Range: bytes=0-` の全体を §5.5 の 206 の契約で受ける。上限 256 MiB。キャッシュへは書かない。
+- `.nvr`: `SiteSession` の `PinSource` の口で読む(一覧は `readApi('images')`、本体は `probe(datasetId, {storagePath})` で長さを求めてから `fetchTo` で全体を §5.5 の 206 の契約で受ける)。署名付き URL への差し込みと、PIN したサイトのキャッシュの記録からの読み(§8)は `SiteSession` の側が持つ。上限 256 MiB(`probe` の長さで先に見る)。キャッシュへは書かない。
 - 取得は `AiService` が要求 ID ごとの `AbortController` で切る。読めない・404・上限超え・形の不正は、そのパノラマを理由 `panoNetwork`・`panoNotFound`・`panoCorrupt` で飛ばす。
 
 #### 15.6.2. worker thread との受け渡し
@@ -149,7 +149,7 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `ai:status`・`ai:changed` | なし | `AiStatus`: `installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(§15.3.1 の状態名)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`running`・`plates`(§16.9.1) |
+| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`notices`(知らせの理由のコード。今は `samSlow` だけ)・`running`(推論の錠の持ち主。§16.9.1)・`plates`(§16.9.1) |
 | `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl` のどれか | なし。ファイルの選択を取りやめたら `aborted` |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
@@ -174,15 +174,16 @@
 
 | 区分 | コード |
 |---|---|
-| 判定 | `notInstalled`・`noGpu`・`oldDriver`・`noSamWeights`・`lowMemory`・`recordBroken`・`apiMismatch`・`probeTimeout`・`probeFailed`・`noTier`(文の指示だけ) |
-| 段の戻し | `modelMissing`・`gpuMemory` |
+| 判定 | `notInstalled`・`noGpu`・`oldDriver`・`noSamWeights`・`lowMemory`・`recordBroken`・`apiMismatch`・`probeTimeout`・`probeFailed`・`noTier`(文の指示だけ)・`providerLimits`(推論の口の上限が面の一辺に足りない) |
+| 段の戻し | `modelMissing`・`gpuMemory`・`hostMemory`(PC のメモリ不足。理由が重なるときは全部を並べる) |
 | 飛ばす | `panoNetwork`・`panoNotFound`・`panoCorrupt`・`faceFormat`・`faceTimeout`・`faceModel`・`responseShape` |
-| 止める | `inferenceDown`・`inferenceResponse`・`startFailed`・`wslNetwork`・`portConflict`・`gpuMemory`・`cloudUnreadable`・`memory`・`disk`・`tooBroad`・`workFile`・`translateFailed` |
+| 止める | `inferenceDown`・`inferenceResponse`・`startFailed`・`wslNetwork`・`portConflict`・`gpuMemory`・`cloudUnreadable`・`memory`・`disk`・`tooBroad`・`workFile`・`translateFailed`・`providerAuth`・`providerRateLimit`・`providerQuota`・`providerUnavailable`(最後の 4 つは推論の口の remote の種別。§15.17.3) |
+| 知らせ | `samSlow`(使えるが SAM が遅い GPU。§15.5.5) |
 | 導入 | `unsupportedOs`・`noGpu`・`oldDriver`・`lowMemory`・`noDisk`・`noWsl`・`wslNoGpu`・`packageHash`・`manifest`・`envFailed`・`verifyFailed`・`gated`・`fetchFailed`・`cancelled` |
 
 #### 15.9.3. 設定
 
-`settings.json` に `aiLabel: {method, radius, ratio, threshold, tier}` を足す(既定と範囲は機能設計 §14.12。`tier` は `'auto'` か段の番号)。キーが無い・値が範囲の外なら既定にする。`settings:update` の `aiLabel` は 5 つの部分ごとに受け、範囲の外は `invalidArgument`。保存した段が選べないときの自動への戻しは `ai-judge.ts` が判定の時に行い、設定の値は書き換えない(GPU を戻せば元の段に戻るため)。
+`settings.json` に `aiLabel: {method, radius, ratio, threshold, tier, provider}` を足す(既定と範囲は機能設計 §14.12。`tier` は `'auto'` か段の番号、`provider` は `PROVIDERS` にある種類で、今は `'local'` だけ)。キーが無い・値が範囲の外・表に無い種類なら既定にする。`settings:update` の `aiLabel` は 6 つの部分ごとに受け、範囲の外は `invalidArgument`。`provider` の変更は次のアプリの起動から効く。保存した段が選べないときの自動への戻しは `ai-judge.ts` が判定の時に行い、設定の値は書き換えない(GPU を戻せば元の段に戻るため)。
 
 ### 15.10. サービスと画面の部品
 
@@ -242,6 +243,8 @@
 - 筋書きで、応答の遅れ・N 要求目でのプロセスの終わり・署名の誤り・面の `badFormat`・`gpuMemory`・`fetch` の 403・`verifyEnv` の不通過を起こせる。
 - E2E では導入の記録を試験の置き場に置き、Windows で直接の形として起動させる。WSL2 の形と実モデルは GPU の PC での利用者の手作業とする(タスクの決定事項)。
 
+アプリの側の単体試験は、推論の口を `InferenceProvider` を満たす偽の実装(`test/main/ai/fake-provider.ts`。能力・状態・ジョブの結果と失敗の種別を筋書きで返す)に替えて行い、子プロセスと HTTP を起こさない。local の部品の試験は §15.14 のとおり偽の spawn と偽の HTTP の相手で行う。
+
 推論の部品の Python の試験(pytest)は、モデルの部品を偽の実装に替えて `server.py`・`auth.py`・`frames.py`・`boxes.py`・`segment.py`・`residency.py`・`llama_server.py` の段取りを確かめる。`llama_server.py` は、引数と環境を控えて決めたポートで待ち受ける偽の実行ファイルで確かめる。偽の実装は `tests/` に置き、パッケージに入れない。
 
 ### 15.12. 定数
@@ -273,6 +276,8 @@
 | 本文を独自の枠の形にする | JSON に Base64 で載せる(大きさが 4/3 倍になり、両側で文字列の変換が要る)、multipart(境界の扱いと検証の面が広い) |
 | `hello` だけ時刻のずれを見ず、差を補正する | 時刻を確かめずに使い捨ての値だけで守る(控えが際限なく要る)、通し番号(取り消しと健康確認が別の接続で並ぶので順が保てない) |
 | 推論の部品の HTTP を標準ライブラリの `http.server` で作る | FastAPI と uvicorn(依存が増え、本文を読む前の拒否の順とアクセスログの抑止を枠組みの外で作り直すことになる) |
+| 推論の口を型だけの境界にし、local の部品をその後ろに置く(§15.17) | `AiService` が `InferenceProcess` と `InferenceClient` を直接持つ(remote を足すときに `AiService` と実行の段取りの試験を書き直すことになる)、口を HTTP の形のまま remote へ流用する(ループバックの HMAC と鍵の受け渡しはサーバの TLS と認証に合わない) |
+| local の中のジョブを main の控えで作り、推論の部品の HTTP は 1 要求のままにする | 推論の部品の HTTP をジョブの形に替える(ループバックでは接続が切れず、今の HMAC・拒否の条件・試験ベクトルを作り直すことになる) |
 | 偽の推論の部品を Node で作る | Python の偽のモード(製品のパッケージに試験の分岐が入り、devcontainer に Python 3.12 と依存が要る) |
 | 待ち受けの表を PowerShell の `Get-NetTCPConnection` で読む | `netstat`(状態の文字列が OS の言語で変わる)、native の `GetExtendedTcpTable`(native のモジュールが要る) |
 
@@ -289,6 +294,7 @@
 | 状態機械 | `inference-process.ts`・`listen-check.ts`・`wsl.ts` | 偽の spawn・時計・待ち受けの表の出力。§15.3.1 の各状態の時計と `exit` |
 | 導入 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts` | 一時のフォルダと偽の子プロセス。各段での失敗と中止の後の片付け |
 | 判定と窓口 | `ai-judge.ts`・`ai-service.ts`・`shared/ai-api.ts`・`ipc.ts` | 調べの結果と記録の組み合わせ。引数の検証の境 |
+| 推論の口 | `provider/inference-provider.ts`・`provider-registry.ts`・`local-provider.ts`、`ai-service.ts` の口の使い方 | 偽の実装(§15.11)で `AiService` を回す。`LocalProvider` は偽の `InferenceProcess`・`InferenceClient`。依存の向きは原文の import を読む |
 | renderer | `ai-run.ts`・`pano-order.ts`・`label-paint.ts`・`label-colors.ts`・`pano-markers.ts` の `pickMarker`・3 つのサービス・`node-decode.ts` の `indices` | 偽の bridge・worker・`NodeLoader`。取り消しの各段、世代の破棄、先読みの順 |
 | 推論の部品(pytest) | `sv_inference` の `models/` 以外 | §15.11 の偽のモデル |
 
@@ -303,6 +309,7 @@
 | §14.2.7 | `ai-judge.ts`・`probe.py` | §15.5.5 |
 | §14.3 | `inference-process.ts`・`inference-client.ts`・`hmac.ts`・`frames.ts`・`listen-check.ts`・`server.py`・`auth.py` | §15.2・§15.3 |
 | §14.4・§14.12 | `shared/ai-api.ts`・`ipc.ts`・`settings-store.ts` | §15.9 |
+| §14.16 | `provider/inference-provider.ts`・`provider-registry.ts`・`local-provider.ts`・`ai-service.ts` | §15.17 |
 | §14.5 | `ai-label-section.ts`・`ai-label-list.ts`・`inference-dialog.ts`・`pano-markers.ts`・3 つのサービス | §15.10 |
 | §14.6・§14.11 | `ai-run.ts`・`ai-service.ts` | §15.10.2 |
 | §14.7 | `segment.py`・`boxes.py`・`translate.py`・`models/qwen.py`・`llama_server.py` | §15.1.3・§15.2.1 |
@@ -321,3 +328,26 @@
   - 1 つずつ載せる段の Qwen3-VL の載せ替え(llama-server を止めて起動し直すか、GPU のメモリを空けさせるか)。実装の段で時間とメモリを測って決め、`residency.py` の中で閉じる(機能設計 §14.2.3)。
   - WSL2 の形の llama-server の取得先(`manifest.json` の `llama.wsl`)と、Qwen3-VL-30B-A3B の公式の GGUF の有無(機能設計 §14.15)。
   - libjpeg-turbo・libwebp の wasm 版の具体の部品と版、その配布物への載せ方。
+
+#### 15.16.1. 実装で決めたこと(2026-11-03)
+
+実装の段で設計に無かった・足りなかった点を次のとおり決めた。各 § の本文へは、取り込みの前の見直しで書き戻す。
+
+- 画像の一覧の位置と向き(上の未決の 1 つ目): 偽 IVION の形で決め、IVION の SDK の `ImageInterface` と同じ名前にした。行の `location {x, y, z}`(サイト座標のカメラの中心、m)と `orientation {x, y, z, w}`(サイト座標の局所 → サイトの回転。BE の `cam_head` と同じ向きとみなす)を `parseImageRow` が `[w, x, y, z]` に並べ替えて読み、無い行は捨てて数える。`site_transform` は当てない。kke の実物で項目名・座標系が違えば `parseImageRow` の 1 か所を直す(既知の制約)。PIN の控えは images の本文を持たないので、画像の一覧は接続中だけ読める。
+- `.nvr` のタイルの復号器: `@jsquash/jpeg` 1.6.0(mozjpeg)と `@jsquash/webp` 1.5.0(libwebp)。wasm は `dist/main/wasm/` へ写し、`image-decode.ts` の `DECODER_WASM_FILES` が名前を持つ。
+- §15.6.2 の受け渡しに `→ cancel {generation}`(返事なし)を足し、`failure` の理由に `responseShape`(merge のマスクの長さ・形の不正)を足した。worker の `error`・`exit` は待っている要求を `panoCorrupt` で飛ばし、次の要求で作り直す。
+- §15.7.4 の受け渡し: `begin` に `runId`(作業の置き場の名前)、`need` にパノラマの `order`(LRU の番号)を足し、どの応答にも `generation`、`panoDone` に `heldBytes` を足した。`matrices` の鍵はデータセットの ID の 10 進の文字列。作業のファイルの見出しの `p` は `O` からの相対の倍精度。dmin の mm への丸めは `Math.round`。
+- 全解像度の読み取りの共有は `src/renderer/volume/full-res-reader.ts`(`FullResReader`・`sphereFilter`)に置き、`volume-reader.ts` はその上の薄い形にした。
+- §15.8.1 の保存先の口に足した操作: `listLabels`・`getLabel`・`newLabelId`(ファイル → 記録の順を守るため記録の前に ID を決める)・`putLabel`・`removeLabel`・`writeLabelFile`・`readLabelFile`・`removeLabelInstance`。ローカルの置き場は `labels/<インスタンスの鍵>/records/<site>/<id>.json` と `files/<site>/<id>/<名前>`。置き換える ID が一覧に無ければ `notFound`、load でファイルの大きさと SHA-256 が記録と違えば `corrupt`。
+- 推論の部品の口: 健康確認の `tier`・`precision`・`gpuMemoryUsedMiB` は読み込み中に null を許す。切り出しの要求の見出しの `faces` の要素は `{face, blob}`(1〜6 個、塊の数は面の数と同じ)。1 面 64 個を超えた物は捨てるだけで数を返さない。訳の 503 `modelFailed`・時間切れは `{failure: 'unavailable', reason: 'translateFailed'}`。形 `form` は推論の部品が `sys.platform` で決める(win32 は `native`、他は `wsl`)。確かめの下位のコマンドは `verify env` と `verify sample --tier <n>`(位置引数)。
+- 子プロセスの終わりの理由: `starting`・`hello`・`loading` での終わりは `startFailed`、`idle`・`busy`・`cancelling` での終わりは `inferenceDown`。
+- llama-server: Qwen3-VL の載せ替えは「止めて起動し直す」で始めた(止めている間の置き場は `none`)。Linux の `PR_SET_PDEATHSIG` は起動したスレッドの終わりで子を殺すので、子は推論の部品の終わりまで生きるスレッドで起動する。公式の CUDA の配布物は本体と cudart の 2 つに分かれるので、`setup-user.sh` は URL と SHA-256 の組をいくつでも受ける(`manifest.json` の `llama.<形>` を列にするのは次の見直しで決める)。
+- `manifest.json`: SAM の重みはどの段の `qwen` にも使われないモデルとして見分ける(`role` のキーを足すのは次の見直しで決める)。`compat` は `{table, minDriverCuda}`、`disk` は `{env, temp}` のバイト数。配布物の版はファイル名 `site-vantage-inference-<版>.zip` から取り、展開の後に `manifest.json` の `version` と照らす。
+- `ai:prepare` は訳が要るときだけ推論の部品を起動し、他は最初の `ai:segment-pano` で起動する。一時ディスクの不足は `{kind: 'inference', reason: 'disk', detail: 要る空きのバイト数}` で返す(最大の枚数は `AI_WORK_BUDGET` から求まる)。
+- 5 m に縮めても保持の上限を超えるときの理由は、機能設計 §14.9.2 と UT-1782 のとおり `memory` とした(タスク §4.2 の 5 の `tooBroad` とは違う)。
+- 記録の `models` の revision: `AiStatus.models` が revision を持たないので、renderer は `'unknown'` を入れて送る(`AiStatus.models` に revision を足すかは次の見直しで決める)。
+- 右パネルの節は、今のコードの右パネルの中身が `app/model3d/right-tabs.ts` にあるので、そこへ置いた(§15.1.4 の `app-shell.ts` の行)。
+- 開いたサイトのデータセットの一覧: AI の口(`ai:panoramas`・`ai:cloud-version`)は `SiteSession.listDatasets` を呼ばない(記録を作り直して、開いたデータセットとキャッシュから開いた状態を失わせるため)。`SiteSession` に通信しない読み取りだけの `datasetViews()` を足し、`pano-source.ts` と `AiService` はそれを使う(§15.6.1 の `PinSource` の口に加える)。
+- 試験の口 `ai()` の要求と拒否の数は `node:http` の診断の口(`http.client.request.start`・`response.finish`)で数え、鍵は `spawn` の包みで標準入力への書き込みから控える。E2E は Linux で流すので、記録の形を `native` にし、Linux の待ち受けの確かめで通す。
+- 機能設計 §14.8 の保証する範囲(見かけ 20° 以内の物はいずれかの面に収まる)は、視野 110° では面の境の辺と隅の近くで成り立たない(縦横 20° の正方形は 236 か所で収まらない。直径 16° の円なら全部で収まる)。UT-1719 は実装せず、範囲を直すか視野を約 125° に広げるかを上位で決める(未決)。
+

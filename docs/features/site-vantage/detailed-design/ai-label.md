@@ -1,10 +1,10 @@
-<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.1〜15.5。構成・推論の部品との口・起動と停止・WSL2・導入)。§15.6 以降は ai-label-run.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.1〜15.5。構成・推論の部品との口・起動と停止・WSL2・導入)。§15.6〜§15.16 は ai-label-run.md、§15.17(推論の口)は ai-label-provider.md。目次: ../detailed-design.md -->
 
 ## 15. パノラマの物の切り出しと点群のラベル付け
 
-上位は機能設計 §14([`functional-design/ai-label.md`](../functional-design/ai-label.md)・[`ai-label-run.md`](../functional-design/ai-label-run.md))で、方式の選択と理由・画面・状態・失敗の振る舞い・値の既定はそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/ai-label.yml`(UT-1600〜1799・UT-W900〜)の `design_ref` が本章の § を指す。
+上位は機能設計 §14([`functional-design/ai-label.md`](../functional-design/ai-label.md)・[`ai-label-run.md`](../functional-design/ai-label-run.md)・[`ai-label-provider.md`](../functional-design/ai-label-provider.md))で、方式の選択と理由・画面・状態・失敗の振る舞い・値の既定はそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/ai-label-*.yml` の 6 パーツ(UT-1600〜1799・UT-W900〜)の `design_ref` が本章の § を指す。
 
-本パーツは構成・推論の部品との口・起動と停止・WSL2・導入(§15.1〜§15.5)を、[ai-label-run.md](ai-label-run.md) はパノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口(§15.6〜§15.16)を持つ。
+本パーツは構成・推論の部品との口・起動と停止・WSL2・導入(§15.1〜§15.5)を、[ai-label-run.md](ai-label-run.md) はパノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口(§15.6〜§15.16)を、[ai-label-provider.md](ai-label-provider.md) は推論の口(§15.17)を持つ。
 
 このブランチに無いものを名前で参照する。取り込みのときに次の名前でつなぐ。
 
@@ -20,10 +20,12 @@
 
 #### 15.1.1. main `src/main/ai/`
 
+アプリの側と local の部品の分け方と依存の向きは §15.17.1 に従う。`provider/` の 3 つのファイルは §15.17.1 の表に置く。
+
 | ファイル | 責務(持たないもの) |
 |---|---|
-| `ai-service.ts` | `AiService`。`ai:*` の窓口。導入の記録・調べの結果・推論の部品の状態・導入のジョブを合わせて `AiStatus` を作り、変われば `ai:changed` を送る。実行の世代と要求 ID の対応を持つ |
-| `ai-judge.ts` | 調べの結果と記録と段の表から、判定・理由のコード・使える方式・選べる段・自動の段・使う段・自動へ戻した理由を求める純関数(§15.5.5) |
+| `ai-service.ts` | `AiService`。`ai:*` の窓口。推論の口の能力と状態、local の管理(導入の記録・導入のジョブ・token)を合わせて `AiStatus` を作り、変われば `ai:changed` を送る。実行の世代と要求 ID の対応を持つ。推論は口(§15.17.3)だけを通して頼み、local の部品を import しない |
+| `ai-judge.ts` | 調べの結果と記録と段の表から、判定・理由のコード・使える方式・選べる段・自動の段・使う段・自動へ戻した理由を求める純関数(§15.5.5)。local の能力の問い合わせが使う |
 | `inference-process.ts` | `InferenceProcess`。1 個だけ。起動・相手の確かめ・読み込みの待ち・健康確認・無操作の停止・取り消しの期限・強制終了の状態機械(§15.3)。子プロセスの起動・時計・待ち受けの確かめは差し替えられる形で受ける |
 | `inference-client.ts` | 推論の部品への HTTP の 1 要求。署名・時刻のずれの補正・応答の署名と形の確かめ・時間切れ(§15.2)。状態は持たない |
 | `hmac.ts` | 正規の文字列と HMAC の計算・照合(§15.2.3)。推論の部品の Python と同じ試験ベクトルで確かめる |
@@ -41,6 +43,7 @@
 | `nvr.ts`・`image-decode.ts`・`equirect.ts`・`cube-faces.ts`・`face-merge.ts` | `.nvr` の分解(BE の core `nvr/nvr-archive.ts`・`nvr/layout.ts` を写す)、タイルの復号、正距円筒の組み立て、面の切り出し、戻しと結合(§15.6) |
 | `cloud-version.ts` | 点群の版と、ETag と長さによる覚え(§15.8.3) |
 | `label-repository.ts` | ラベルの記録の読み書きの契約と、保存先の口への当てはめ(§15.8)。置き換えの順を持つ |
+| `ai-ipc.ts` | `ai:*`・`labels:*` の受け口の登録 `registerAiIpc`(§15.9)。`ipc.ts` の `createRegistrar` を使い、形と上限を `shared/ai-api.ts` の検証関数で確かめて `AiService` へ渡す。`registerModel3dIpc` と同じ形にし、`ipc.ts`(50KB の上限に近い)を太らせない |
 
 #### 15.1.2. shared・renderer
 
@@ -87,7 +90,7 @@ site-vantage/inference/
 | `boxes.py` | Qwen3-VL の返答の読みと箱の扱い(機能設計 §14.7 の表)。純関数 |
 | `residency.py` | 段に従うモデルの載せ方(1 つずつ・同時)と載せ替え。SAM は GPU と PC のメモリの間で退かして戻し、Qwen3-VL は llama-server を止めて起動し直すか GPU のメモリを空けさせる(どちらにするかは機能設計 §14.2.3 のとおり実装の段で測って決め、`residency.py` の中だけで切り替える) |
 | `llama_server.py` | llama-server の子プロセスの起動の引数と環境・ポートと待ち受けの持ち主の確かめ・準備の待ち・親への結び付け・止め(下記)。モデルを持たないので偽の実行ファイルで試験する |
-| `models/sam.py`・`models/qwen.py` | 公式の実装の呼び出しの薄い包み。`sam.py` は精度の指定、`qwen.py` は llama-server の OpenAI 互換の口(`/v1/chat/completions`)への問いと生成の設定(決まった手順・出力の長さの上限・2B の繰り返しの抑制)を持つ。Transformers の代わりの実装も `qwen.py` の同じ口の裏に置く |
+| `models/sam.py`・`models/qwen.py` | 公式の実装の呼び出しの薄い包み。`sam.py` は重みのファイルを明示して読み(`torch.load` した重みの `detector.*` の接頭辞を外して `build_sam3_image_model(checkpoint_path=None, load_from_HF=False)` のモデルへ `strict=False` で読ませ、欠けたキーが `convs.3.*` だけでなければ読み込みの失敗。Hugging Face からの自動の取得を使わない)、FP32 の重みに BF16 の autocast(`half()` を使わない)、`qwen.py` は llama-server の OpenAI 互換の口(`/v1/chat/completions`)への問いと生成の設定(決まった手順・出力の長さの上限・2B の繰り返しの抑制)を持つ。Transformers の代わりの実装も `qwen.py` の同じ口の裏に置く |
 | `probe.py`・`verify.py`・`fetch.py` | 調べ・確かめ(環境と見本)・モデルの取得。進みは標準出力の JSON の行(§15.5.3) |
 
 llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
@@ -105,10 +108,10 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 
 | ファイル | 関数・型 | 変更 |
 |---|---|---|
-| `main/main.ts` | `start` | `AiService` を作って配線し、`ai:changed`・`ai:install-progress` を送る。`before-quit` で推論の部品を止める(§15.3.3)。起動の後に、残ったプロセスと作業の置き場の片付けを待たずに始める |
-| `main/ipc.ts` | `IpcHandlers`・`registerIpc`・`Backend` | §15.9 の口。`siteOpen` の成功で取り回し番号とインスタンスとサイトの組を `AiService` へ渡し、`site:close`・ログイン状態の喪失で実行を取り消す。`instancesRemove` でそのインスタンスのラベルを消す |
-| `main/site-session.ts` | | `listImages()`・`readPanorama(image, signal)` を足す(§15.6.1)。署名付き URL を外へ出さない |
-| `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `aiLabel`(方式・距離・割合・しきい値・段。§15.9.3) |
+| `main/main.ts` | `start` | 設定の `aiLabel.provider` で推論の口を作り(§15.17.3)、`AiService` を作って配線し、`ai:changed`・`ai:install-progress` を送る。`before-quit` で推論の部品を止める(§15.3.3)。起動の後に、残ったプロセスと作業の置き場の片付けを待たずに始める |
+| `main/ipc.ts` | `Backend` | §15.9 の口は `ai/ai-ipc.ts` の `registerAiIpc` が登録する。`Backend` は`siteOpen` の成功で取り回し番号とインスタンスとサイトの組を `AiService` へ渡し、`site:close`・ログイン状態の喪失で実行を取り消す。`instancesRemove` でそのインスタンスのラベルを消す |
+| `main/site-session.ts` | `ApiKind` | `readApi` の種類に `images` を足すだけにする(ファイルが 50KB を超えているため)。画像の一覧の読みと `.nvr` の取得は `pano-source.ts` が `PinSource` の `readApi('images')`・`probe`・`fetchTo`(`{storagePath}`)で行い(§15.6.1)、署名付き URL を外へ出さない |
+| `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `aiLabel`(方式・距離・割合・しきい値・段・推論の口の種類。§15.9.3) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | | §15.11 |
 | `shared/result.ts` | `ErrorKind`・理由 | 種別 `inference`(実行を止める)・`skipped`(そのパノラマを飛ばす)と、AI の理由のコード(§15.9.2) |
 | `renderer/view/node-decode.ts` | `DecodedNode` | マスクで点を落としたとき、残した点の元の番号の列 `indices` を返す(落とさなければ null) |
@@ -121,6 +124,8 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 | `vitest.config.ts`・`package.json` | | 数えない対象(§15.14)。`test:inference`(`uv run pytest`) |
 
 ### 15.2. 推論の部品との HTTP の口
+
+本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。
 
 #### 15.2.1. 本文の形
 
@@ -195,7 +200,7 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 - Node の `http.request` で `127.0.0.1` へ直接送り、`agent: false`(要求ごとに接続)、`Host: 127.0.0.1:<ポート>` を明示する。Electron の `net` と通信専用セッションを通さない(プロキシの設定と `OriginAllowlist` の外にあるループバックで、要求ごとの接続が要るため)。
 - 応答の本文の上限は、切り出し 64 MiB、他は 1 MiB。超えたら読みを切って `inferenceResponse` とする。
 - 時間切れは、相手の確かめ 5 秒、健康確認 5 秒、訳 60 秒、切り出し 5 分、取り消し 5 秒、停止 5 秒。
-- 切り出しは同時に 1 つで、`AiService` が要求 ID と世代を控える。健康確認・取り消しは並べて送る。
+- 切り出しは同時に 1 つで、`LocalProvider` がジョブの控えに HTTP の要求 ID を持つ(§15.17.4)。実行の世代は `AiService` が控える。健康確認・取り消しは並べて送る。
 
 ### 15.3. 起動・相手の確かめ・停止
 
@@ -318,6 +323,7 @@ inference/
 | `compat` | `native`・`wsl` ごとの互換の表の版(機能設計 §14.2.2) |
 | `models` | モデルの表(機能設計 §14.2.3)の行。`id`・`repo`・`revision`・`licenseName`・`licenseUrl`・`gated`・`quant`・`include`・`sizeBytes`。`licenseUrl` は `https://huggingface.co/` か `https://github.com/` で始まるものだけを受ける。`include` は取るファイルの名前の列(GGUF の本体と mmproj。名前に `/`・`\`・`..` を含まない。無ければ全部を取る) |
 | `llama` | `native`・`wsl` ごとの llama.cpp の実行ファイル `{tag, url, sha256}`。`url` は `https://github.com/ggml-org/llama.cpp/releases/download/` で始まるものだけを受ける。`wsl` は null を許す(公式の配布物が無い間。機能設計 §14.15) |
+| `samFastMiB` | SAM の速さの段の閾値(実際の空き VRAM、MiB。機能設計 §14.2.3)。無ければ 7,680(7.5 GB) |
 | `tiers` | 段の表。`tier`・`qwen`(モデルの ID)・`residency`(`swap`・`together`)・`gpuMiB`(実際の空き VRAM の閾値)・`ramMiB`(PC のメモリの閾値) |
 | `disk` | 環境と一時ファイルの見積もりのバイト数 |
 | `wslImage` | Ubuntu 24.04 の WSL のイメージの URL と SHA-256 |
@@ -357,6 +363,7 @@ inference/
 
 - 調べは `python -m sv_inference probe` を子プロセスで流し(上限 60 秒。WSL2 の形は `wsl.exe` 経由)、標準出力の最後の JSON の行を読む。中身は機能設計 §14.2.7 の列で、`devices`(機器ごとに `{index, name, totalMiB, freeMiB, capability}`。`freeMiB` は `torch.cuda.mem_get_info` の空き)・`driverCuda`・`torch`・`cudaAvailable`・`llama`(`{tag, ok}`)・`ramMiB`・`models`(ID → `{revision, complete}`)。
 - `ai-judge.ts` は、調べの結果・`install.json`・`manifest.json` の段の表・設定の段から、機能設計 §14.2.7 の表の順に判定する。理由のコードは §15.9.2。
+- 知らせ: 判定が `usable` で、使う機器の `freeMiB` が `samFastMiB` 未満なら、知らせ `notices` に `samSlow` を入れる(判定と理由のコードは変えない)。知らせは能力の問い合わせの `notices`(§15.17.2)を通って `AiStatus.notices` に写る。
 - 段の閾値(`tiers` の `gpuMiB`)と比べるのは `freeMiB` で、`totalMiB` と `nvidia-smi` の値は使わない(WSL2 では Windows 側の使用が `nvidia-smi` に出ないため)。
 - 使う GPU は `freeMiB` の最も大きい機器で、その番号を `CUDA_VISIBLE_DEVICES` に入れる。
 - 調べは、アプリの起動・記録の書き換え・段の設定の変更のときに流す。実行中は流さない。推論の部品が `stopped`・`failed` のときだけ流し(空きを推論の部品の分で減らさないため)、それ以外は止まるのを待ってから流す。`idle` の段の変更と記録の読み直しは §15.3.1 のとおり先に止める。

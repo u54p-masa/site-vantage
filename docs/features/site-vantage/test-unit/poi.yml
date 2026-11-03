@@ -1,0 +1,736 @@
+# test-unit.yml の分割パーツ(POI の表示。詳細設計 §9)。帯は UT-600〜UT-799 / UT-W300〜UT-W349。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 偽の IVION の pois は kke の実データの形(id・scs_location の数値 3 つの配列・titles と descriptions の言語キー ja・en・de・poi_type_id・icon(null あり)・importance・updated_date の UNIX ミリ秒・attributes)、poi_types は id・name(言語ごと)・icon(img/poi_navvis/... の相対パス)・poi_type_group_id で作る。目印は icon の x_authorization とアクセストークンに入れた文字列。
+cases:
+  # 9.2・9.3 メイン(poi-source.ts・site-session.ts・ivion-client.ts・ipc.ts)
+  - id: UT-600
+    type: blackbox
+    title: "pois の行を PoiView にし、読まない項目を返さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts の pois の解釈"
+    design_ref: "detailed-design.md §9.2.1、detailed-design.md §9.2.2、functional-design.md §8.2"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "実データの形の 3 行(icon が相対パス・null・欠落)に visibility_check と attributes を付けて渡す"
+    expected: "1. id・typeId・location・titles・descriptions・iconId・importance・updatedAt を持つ。2. location が scs_location の 3 つの値。3. icon が null と欠落の行は iconId が null。4. 値の直列化に visibility_check・attributes・icon の文字列が無い"
+
+  - id: UT-601
+    type: blackbox
+    title: "id と scs_location が読めない行は捨て、id の重複は先の行を採る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts の pois の解釈"
+    design_ref: "detailed-design.md §9.2.1、functional-design.md §8.2"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "a. id が 1.5・'1'・2^53・欠落 b. scs_location が要素 2 つ・4 つ・文字列を含む・null を含む・{x, y, z} の形・欠落 c. id が同じ 2 行(位置が違う) d. 正しい行"
+    expected: "a・b の行は一覧に無い。c は先の行の位置で 1 件。d は残る"
+
+  - id: UT-602
+    type: blackbox
+    title: "titles・descriptions は文字列の値だけを応答の順のまま残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/poi-source.ts の言語の辞書"
+    design_ref: "detailed-design.md §9.2.1"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "titles を {de: 'D', ja: '', en: 'E', fr: 1, it: null} の順、poi_types の name と poi_type_groups の name も同じ形で渡す"
+    expected: "どれも {de: 'D', en: 'E'} で、キーの順が de・en"
+
+  - id: UT-603
+    type: blackbox
+    title: "種別・アイコン・重要度・更新日時の欠けと型の違い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/poi-source.ts の pois の解釈"
+    design_ref: "detailed-design.md §9.2.1"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "a. poi_type_id・icon・importance・updated_date が欠落 b. importance が '5'・null c. importance が 3、updated_date が 1762128000000 d. updated_date が ISO 8601 の文字列"
+    expected: "a は typeId・iconId・updatedAt が null で importance が 0。b は importance が 0。c は 3 と 1762128000000。d は updatedAt が null"
+
+  - id: UT-604
+    type: blackbox
+    title: "poi_types と poi_type_groups を PoiTypeView と PoiGroupView にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/poi-source.ts の種別とグループの解釈"
+    design_ref: "detailed-design.md §9.2.1、detailed-design.md §9.2.2"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "実データの形の種別 2 行(icon が img/poi_navvis/a.png と null)とグループ 1 行"
+    expected: "種別は id・groupId(poi_type_group_id)・name・iconId で、icon が null の行は iconId が null。グループは id・name。値に icon の文字列が無い"
+
+  - id: UT-605
+    type: blackbox
+    title: "アイコンの参照はインスタンスと同じオリジンへ解決し、x_authorization を外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts のアイコンの参照の解決"
+    design_ref: "detailed-design.md §9.3.1、functional-design.md §8.3"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "インスタンス https://ivion.example で a. img/poi_navvis/a.png b. /img/a.png c. https://ivion.example/img/a.png?x_authorization=T&v=1 d. ?X_Authorization=T e. https://cdn.example/a.png f. data:image/png;base64,AA== g. 空文字・数値・null"
+    expected: "a は https://ivion.example/img/poi_navvis/a.png。b は https://ivion.example/img/a.png。c は ?v=1 だけが残る。d はクエリの x_authorization が無い。e・f・g は null"
+
+  - id: UT-606
+    type: blackbox
+    title: "アイコンの形式は先頭のバイトで判定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts の形式の判定"
+    design_ref: "detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "a. PNG・JPEG・GIF87a・GIF89a・RIFF+WEBP の署名 b. <svg ...> c. 空白と <?xml ...?> の後に <svg d. <!DOCTYPE svg> の後に <svg e. <html> だけ f. 文字 x の後に <svg g. RIFF+WAVE h. BM で始まる i. 空"
+    expected: "a は順に image/png・image/jpeg・image/gif・image/gif・image/webp。b・c・d は image/svg+xml。e〜i は形式なし(呼び手が invalid の icon にする)"
+
+  - id: UT-607
+    type: blackbox
+    title: "pois:list は 3 つの口を並べて認証付きで取り、PoiList を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の listPois"
+    design_ref: "detailed-design.md §9.3、functional-design.md §8.3、functional-design.md §8.5"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "site:open の後に pois:list を呼び、偽の IVION の 3 つの応答を止めておいてから順に返す"
+    expected: "1. 応答を返す前に /api/site/{id}/pois・poi_types・poi_type_groups の 3 本が X-Authorization 付きで出ている。2. 値が pois・types・groups を持ち、typesError と groupsError が null"
+
+  - id: UT-608
+    type: blackbox
+    title: "pois が失敗したら他を待たずにその種別を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の listPois"
+    design_ref: "detailed-design.md §9.3、detailed-design.md §9.2.1、requirements.md §3.13"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "poi_types と poi_type_groups の応答を止めたまま、pois を a. 403 b. 500 c. fetch の拒否 d. 200 で JSON のオブジェクト e. 200 で壊れた JSON にする"
+    expected: "止めた応答を待たずに返り、a は forbidden、b は server、c は network、d・e は invalid(reason が response)"
+
+  - id: UT-609
+    type: blackbox
+    title: "種別かグループだけの失敗は POI を返して失敗の種別を添える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の listPois"
+    design_ref: "detailed-design.md §9.2.2、functional-design.md §8.3、requirements.md §3.13"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "a. poi_types が 500 b. poi_type_groups が 403 c. 両方が配列でない"
+    expected: "どれも ok で pois を持つ。a は types が空で typesError が server、groupsError が null。b は groups が空で groupsError が forbidden。c は両方が空で両方の種別が invalid"
+
+  - id: UT-610
+    type: blackbox
+    title: "同じ URL には同じ iconId を振り、読み直しても番号が変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts のアイコンの表"
+    design_ref: "detailed-design.md §9.2.4、detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "POI 2 行と種別 1 行が同じアイコン(img/a.png と /img/a.png?x_authorization=T)、別の POI が img/b.png。続けて img/c.png を足した応答で pois:list を読み直す"
+    expected: "1. 1 回目は同じアイコンの 3 か所が同じ iconId で、b は別の番号。2. 2 回目は a と b の番号がそのままで、c に新しい番号"
+
+  - id: UT-611
+    type: blackbox
+    title: "poi:icon は表の URL を X-Authorization で取り、形式とバイト列を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の readIcon"
+    design_ref: "detailed-design.md §9.3、detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "参照が img/a.png?x_authorization=T&v=1 の iconId で poi:icon を呼ぶ。応答は a. Content-Type が image/png で GIF のバイト列 b. Content-Type が text/html で PNG のバイト列"
+    expected: "1. 要求の URL が https://ivion.example/img/a.png?v=1 でクエリに x_authorization が無く、ヘッダに今のアクセストークン。2. a は image/gif、b は image/png で、bytes が応答の本文と同じ"
+
+  - id: UT-612
+    type: blackbox
+    title: "poi:icon の検査に外れたら invalid の icon を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の readIcon と ivion-client.ts のバイト列を上限まで読む関数"
+    design_ref: "detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "a. 本文が 1 MiB ちょうどの PNG b. 1 MiB + 1 バイト(分けて流す) c. 最終の URL が https://cdn.example/ のリダイレクト d. 同じオリジンへのリダイレクト e. 形式の判定に外れる本文"
+    expected: "a・d は成功。b は 1 MiB を超えた時点で本文の読み取りを取り消して invalid(icon)。c は本文を読まずに invalid(icon)。e は invalid(icon)"
+
+  - id: UT-613
+    type: blackbox
+    title: "表に無い iconId は取りに行かず、通信の失敗は種別で返して再試行しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-session.ts の readIcon"
+    design_ref: "detailed-design.md §9.3、detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "a. pois:list で振っていない iconId b. 応答が 404 c. 500 d. fetch の拒否 e. 30 秒応答しない(vi.useFakeTimers)"
+    expected: "a は invalidArgument で fetch を呼ばない。b は notFound、c は server、d・e は network。どれも要求は 1 本だけ"
+
+  - id: UT-614
+    type: blackbox
+    title: "同じ iconId の実行中の取得は 1 本にまとめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-session.ts の readIcon"
+    design_ref: "detailed-design.md §9.3.1、detailed-design.md §9.2.4"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "応答を止めて同じ iconId の poi:icon を 3 回呼び、応答を返す。終わった後にもう 1 回呼ぶ"
+    expected: "1. 3 回とも同じ値で、要求は 1 本。2. 終わった後の呼び出しは要求を新しく 1 本出す"
+
+  - id: UT-615
+    type: blackbox
+    title: "サイトを閉じると POI の取得が切れ、アイコンの表を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts と src/main/ipc.ts の #current"
+    design_ref: "detailed-design.md §9.4.8、detailed-design.md §9.2.4、detailed-design.md §9.3"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "pois:list と poi:icon の応答を止めた状態で a. site:close b. 別のサイトの site:open を行う。その後、前の handle と前の iconId で両方を呼び、新しい handle で前の iconId の poi:icon を呼ぶ"
+    expected: "1. 止めていた要求の signal が中断され、戻りが aborted。2. 前の handle は aborted。3. 新しい handle で前の iconId は invalidArgument で fetch を呼ばない"
+
+  - id: UT-616
+    type: blackbox
+    title: "同じオリジンの絶対 URL への認証付きの要求は 401 で更新して 1 回やり直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts の同じオリジンの絶対 URL への認証付きの要求"
+    design_ref: "detailed-design.md §9.1、detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "a. https://ivion.example/img/a.png が 1 回目 401・更新の後 200 b. https://other.example/a.png を渡す c. 更新が拒否される"
+    expected: "a は更新の後の新しいトークンで 1 回だけやり直して 200 を返す。b は要求を出さずに失敗する。c は authorizedFetch の 401 と同じ扱い(refresh token を消して loggedOut)"
+
+  - id: UT-617
+    type: blackbox
+    title: "pois:list と poi:icon の引数は handle と iconId の整数だけを受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の poisList・poiIcon の受け口"
+    design_ref: "detailed-design.md §9.3、detailed-design.md §3.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "pois:list に 欠落・'1'・−1・1.5・null、poi:icon に iconId の 欠落・'1'・−1・URL の文字列を渡す。正しい引数は handle 1・iconId 0"
+    expected: "型の違いは invalidArgument でハンドラ本体を呼ばない。正しい引数だけがハンドラへ渡る"
+
+  - id: UT-618
+    type: blackbox
+    title: "POI とアイコンの取得を通しても、戻りとログに URL とトークンが出ず、通信先がインスタンスだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main の pois:list・poi:icon"
+    design_ref: "detailed-design.md §9.3、detailed-design.md §9.3.1、requirements.md §4.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "偽の ipcMain と偽の IVION で、ログイン → site:open → pois:list → 全 iconId の poi:icon を通す。icon の参照に目印の x_authorization を入れ、別オリジンの参照も混ぜる"
+    expected: "1. 戻りの直列化と console の全メソッドのスパイに、目印・アクセストークン・icon の文字列が無い。2. 要求の宛先がすべて https://ivion.example で、URL に x_authorization が無い。3. GET 以外の要求が無い"
+
+  - id: UT-619
+    type: blackbox
+    title: "preload の poisList と poiIcon は決めたチャネルへ引数をそのまま渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/preload/preload.ts"
+    design_ref: "detailed-design.md §9.1、detailed-design.md §9.3"
+    spec_file: site-vantage/test/main/preload.test.ts
+    implemented: true
+    input: "公開された poisList(3) と poiIcon(3, 5) を呼ぶ"
+    expected: "invoke が pois:list と 3、poi:icon と 3・5 で呼ばれる"
+
+  - id: UT-620
+    type: blackbox
+    title: "試験の口は描いている印の ID と画面の位置を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の印の口"
+    design_ref: "detailed-design.md §9.1"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. view が無い b. 印を 2 つ描いている view c. 正しい形・余分な項目・欠けた項目・座標が文字列の戻りを確かめる"
+    expected: "a は null。b は 2 件の ID と画面の位置(CSS px)。c は正しい形だけを通し、余分な項目を落とす"
+
+  # 9.4 レンダラの純関数(poi-text.ts・poi-pick.ts)
+  - id: UT-640
+    type: blackbox
+    title: "pickLocalized はアプリの言語・英語・最初の値の順で選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-text.ts の pickLocalized"
+    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.8、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "lang が ja で辞書が a. {de, en, ja} b. {de, EN} c. {de, fr} d. {ja_JP} e. {JA-jp, ja} f. {} 。lang が en で g. {ja, de}"
+    expected: "a は ja の値、b は EN の値、c は de の値、d は ja_JP の値、e は JA-jp の値(先に当たったもの)、f は空文字、g は ja の値"
+
+  - id: UT-641
+    type: blackbox
+    title: "説明の節点から文を作り、script・style・template を中身ごと飛ばす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-text.ts の HTML の節点から文を作る処理"
+    design_ref: "detailed-design.md §9.4.3、functional-design.md §8.4.4、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "手で組んだ節点(nodeType・nodeName・nodeValue・childNodes)で a. P の中に SCRIPT・STYLE・TEMPLATE と文字 b. 文字・BR・文字 c. DIV・LI・TR・H1・H6 の並び d. SPAN の入れ子 e. 空白の続く文字と空の P の連続"
+    expected: "a は文字だけで、script などの中身が無い。b は改行で 2 行。c は要素ごとに改行。d は改行しない。e は行内の空白が 1 つで前後が落ち、空行が 1 つに詰まる"
+
+  - id: UT-642
+    type: blackbox
+    title: "一覧はタイトルの昇順(数字は数値)で、同じタイトルは ID の昇順"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/poi-text.ts の並べ替え"
+    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.5"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "タイトル POI 10・POI 2・あ・ア・b・B の 6 件と、同じタイトルで ID 9 と 3 の 2 件を言語 ja と en で並べる"
+    expected: "1. POI 2 が POI 10 より前。2. 同じタイトルは ID 3・9 の順。3. 他の並びがその言語の Intl.Collator(numeric)の比較と一致する"
+
+  - id: UT-643
+    type: blackbox
+    title: "絞り込みはタイトル・種別名・グループ名の部分一致で大文字と小文字を区別しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-text.ts の絞り込み"
+    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.5、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "タイトル Fire Door・種別名 Exit・グループ名 Safety の行に、文字 a. door b. EXI c. safe d. 空 e. xyz で絞る"
+    expected: "a〜d は残り、e は残らない"
+
+  - id: UT-644
+    type: blackbox
+    title: "印の絵は POI・種別・既定の順で、読み込み中と失敗の候補を飛ばす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-text.ts のアイコンの候補"
+    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.2、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "POI の iconId 1・種別の iconId 2 で 1 と 2 の状態を a. 両方読み込み済み b. 1 が読み込み中 c. 1 が失敗 d. 両方失敗 e. 両方読み込み中。f. POI の iconId が null で 2 が読み込み済み g. POI の iconId が null で種別が一覧に無い"
+    expected: "a は 1、b・c は 2、d・e は既定。f は 2、g は既定"
+
+  - id: UT-645
+    type: blackbox
+    title: "重なりの順は選択中・ホバー中・重要度・カメラに近い順で手前ほど後"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-text.ts の sortForDrawing"
+    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.2、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "カメラから 1 m・5 m・10 m の重要度 0 の 3 件、10 m の重要度 5 の 1 件、20 m の選択中、30 m のホバー中を渡す"
+    expected: "列が 10 m・5 m・1 m(重要度 0)→ 重要度 5 → ホバー中 → 選択中 の順"
+
+  - id: UT-646
+    type: blackbox
+    title: "projectPois は近平面の手前と遠平面の奥を除き、CSS px の画面の位置を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-pick.ts の projectPois"
+    design_ref: "detailed-design.md §9.4.6、functional-design.md §8.4.2"
+    spec_file: site-vantage/test/renderer/view/poi-pick.test.ts
+    implemented: true
+    input: "幅 800・高さ 600 px、近 0.1 m・遠 100 m のカメラで、視線の上 10 m・カメラの後ろ 5 m・前方 0.05 m・前方 101 m の POI を投影する"
+    expected: "10 m の POI だけが (400, 300) で返り、他は対象外"
+
+  - id: UT-647
+    type: blackbox
+    title: "pickPoi は印の円の中で重なりの順の最も手前を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-pick.ts の pickPoi"
+    design_ref: "detailed-design.md §9.4.6、functional-design.md §8.4.3"
+    spec_file: site-vantage/test/renderer/view/poi-pick.test.ts
+    implemented: true
+    input: "a. 通常の印の中心から 14 px と 14.01 px b. 選択中の印の中心から 18 px と 18.01 px c. 同じ位置に重なった 2 件(列の後ろがホバー中) d. 印を出していない"
+    expected: "a は 14 px で当たり 14.01 px で外れる。b は 18 px で当たり 18.01 px で外れる。c は列の後ろの 1 件。d は null"
+
+  - id: UT-648
+    type: blackbox
+    title: "poiFocusView は向きと画角を保ち、POI から視線の向きに 8 m 手前を位置にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-pick.ts の poiFocusView"
+    design_ref: "detailed-design.md §9.4.7、functional-design.md §8.4.6、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/view/poi-pick.test.ts
+    implemented: true
+    input: "a. 方位 30°・仰角 −20°・画角 60° のカメラと POI (100, 200, 5) b. 視点がまだ無い"
+    expected: "a は方位・仰角・画角が同じで、位置から POI までが 8 m、その位置で POI を投影すると画面の中央。b は移さない(null)"
+
+  # 9.4 レンダラのサービス
+  - id: UT-660
+    type: blackbox
+    title: "handle があり showPois が真になった時点で pois:list を呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts"
+    design_ref: "detailed-design.md §9.4.8、functional-design.md §8.4.7、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "a. handle が null で showPois が真 b. handle 1 で showPois が偽 c. b から showPois を真にする d. handle 1・showPois 真で始める"
+    expected: "a・b は pois:list を呼ばない。c・d は handle 1 で 1 回呼び、届いた一覧が状態に入りビューの印が出る"
+
+  - id: UT-661
+    type: blackbox
+    title: "handle の変化と表示の切りで世代を進め、前の状態と遅れた応答を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts の世代"
+    design_ref: "detailed-design.md §9.4.8、detailed-design.md §9.2.4、functional-design.md §8.5、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "一覧・選択・ホバー・絞り込み・画像・知らせを持つ状態で a. handle を 2 にする b. handle を null にする c. showPois を偽にする。別に、pois:list と poi:icon の応答を止めたまま a〜c を行ってから応答を返す"
+    expected: "1. どれも一覧・選択・ホバー・絞り込みの文字・知らせが空になり、ビューの印が空になる。2. 行の画像の URL が revokeObjectURL で解かれる。3. 遅れた応答は状態にもビューにも入らない。4. c の後は pois:list を呼ばない"
+
+  - id: UT-662
+    type: blackbox
+    title: "アイコンは使う iconId を重ねずに集め、4 本まで並べて読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts のアイコンの読み込みの列"
+    design_ref: "detailed-design.md §9.4.4、detailed-design.md §9.4.9、functional-design.md §8.5"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "POI と種別が使う iconId が重なりを含めて 6 種の一覧を受け、poi:icon の応答を止めてから 1 本ずつ返す"
+    expected: "1. 同時に走るのは 4 本で、1 本終わるごとに次が始まる。2. 6 種がそれぞれ 1 回だけ呼ばれる。3. 届く前は既定の印で、届いたら印の区画とビューが差し替わる"
+
+  - id: UT-663
+    type: blackbox
+    title: "アイコンの失敗と復号の失敗は知らせずに次の候補で描く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/poi.service.ts のアイコンの読み込みの列"
+    design_ref: "detailed-design.md §9.4.4、functional-design.md §8.4.9、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "POI の iconId 1・種別の iconId 2 で a. 1 の poi:icon が invalid b. 1 の画像の復号(偽の依存)が失敗 c. 1 と 2 の両方が失敗"
+    expected: "a・b は種別の 2 で描き、知らせが無い。c は既定の印で、知らせが無い。失敗した iconId を呼び直さない"
+
+  - id: UT-664
+    type: blackbox
+    title: "pois:list の失敗は種別の知らせと再試行を出し、再試行は同じ世代で読み直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts の失敗と再試行"
+    design_ref: "detailed-design.md §9.4.8、functional-design.md §8.4.9、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "a. pois:list が network・forbidden・server を返し、再試行で成功する b. アイコンを読み込んだ後に typesError 付きの成功から再試行する"
+    expected: "a は失敗の間は一覧と印が無く、知らせが種別を持ち、再試行で pois:list を 1 回呼んで一覧と印が出て知らせが消える。b は再試行で読み込み済みの iconId の poi:icon を呼ばない"
+
+  - id: UT-665
+    type: blackbox
+    title: "種別かグループの失敗は印と一覧を出したうえで知らせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/poi.service.ts の失敗"
+    design_ref: "detailed-design.md §9.2.2、functional-design.md §8.4.9、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "a. typesError が server で types が空 b. groupsError が forbidden c. 一覧に無い typeId を持つ POI"
+    expected: "a・b は一覧と印が出て知らせを持つ。a の行の種別名は無し、印の絵は POI のアイコンか既定。c は種別とグループが無しで知らせを出さない"
+
+  - id: UT-666
+    type: blackbox
+    title: "言語を切り替えると読み直さずに行の文字と並びと絞り込みをやり直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts の行の computed"
+    design_ref: "detailed-design.md §9.4.2、functional-design.md §8.4.8、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "ja と en でタイトルの順が逆になる 2 件、titles が空の 1 件を読み、絞り込みを ja のタイトルの一部にしてから言語を en へ切り替える"
+    expected: "1. 行のタイトル・種別名・並びが en の値になる。2. 絞り込みが en の値でやり直される。3. pois:list の呼び出しが増えない。4. titles が空の行は辞書の「(タイトルなし)」。5. ホバーの文言がタイトルと種別名"
+
+  - id: UT-667
+    type: blackbox
+    title: "選択とホバーの ID を持ち、一覧からの選択だけが視点の移動を頼む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts の選択"
+    design_ref: "detailed-design.md §9.4.1、detailed-design.md §9.4.7、functional-design.md §8.4.3、functional-design.md §8.4.5"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "偽の PoiViewPort で a. 3D の当たりから選ぶ b. 一覧の行から選ぶ c. 詳細の「視点を移す」 d. 選択を外す e. ホバーの ID を変える"
+    expected: "a は選択の ID が変わりビューの状態が選択中になり、視点の移動を頼まない。b・c は選択して視点の移動を 1 回頼む。d は選択が null。e はビューの状態がホバー中になる"
+
+  - id: UT-668
+    type: blackbox
+    title: "SiteService はサイトの開閉を聞き手へ handle で知らせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/site.service.ts のサイトの開閉の聞き手"
+    design_ref: "detailed-design.md §9.1、detailed-design.md §9.4.8"
+    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "聞き手を置いて a. site:open が成功 b. site:open が失敗 c. 開いたサイトを閉じる(#clearSite)"
+    expected: "a は戻りの handle で 1 回、b は呼ばない、c は null で 1 回"
+
+  - id: UT-669
+    type: blackbox
+    title: "mergeSettings は showPois を併合する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/settings.service.ts の mergeSettings"
+    design_ref: "detailed-design.md §9.2.3、functional-design.md §8.4.7"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: true
+    input: "既定の設定へ a. {showPois: false} b. {pointSize: 3} を併合する"
+    expected: "a は showPois が偽で他が既定のまま。b は showPois が真のまま"
+
+  # 9.4.5〜9.4.7 ビュー
+  - id: UT-680
+    type: blackbox
+    title: "ナビゲータはドラッグでない移動とクリックを知らせ、ドラッグとホイールの間はホバーを外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts のポインタの移動とクリックの口"
+    design_ref: "detailed-design.md §9.4.6、functional-design.md §8.4.3、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "偽の canvas で a. ボタンを押さない pointermove b. 左の押下から 4 px 動いて離す c. 4.01 px 動いて離す d. Shift を押した左の押下から 0 px で離す e. 右の押下から 0 px で離す f. pointerleave g. ホイール"
+    expected: "a は位置を知らせる。b はクリックを知らせ、押下の間は見回しが動く。c・d・e はクリックを知らせない。f・g と c のドラッグの間はホバーを外す知らせを出す"
+
+  - id: UT-681
+    type: blackbox
+    title: "視点の移動は 500 ms の 3 次の ease-out で位置だけを移し、操作で止まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts の視点の移動"
+    design_ref: "detailed-design.md §9.4.7、functional-design.md §8.4.6"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "位置 (0, 0, 0) から (10, 0, 0) への移動を始め、onBeforeRender を 0・250・500・600 ms で進める。別に 250 ms で a. 押下 b. ホイール c. W キーを送る"
+    expected: "1. 位置の x が 0・8.75・10・10 で、向きと画角が変わらない。2. a〜c はその位置で移動が止まり、以後は操作に従う。3. 移動の各段が利用者の操作として数えられる"
+
+  - id: UT-682
+    type: blackbox
+    title: "POI の箱は遠平面にだけ入れ、初期視点と全体を表示の箱に入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §9.5、detailed-design.md §5.6"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "点群の箱 [0, 10]^3 のサイトで、(500, 0, 0) の POI を持つ状態で初期視点・全体を表示・遠平面を求める"
+    expected: "1. 初期視点と全体を表示は POI が無いときと同じ。2. 遠平面が (500, 0, 0) を含む"
+
+  - id: UT-683
+    type: blackbox
+    title: "印は showPois が真で視点が決まった後だけ出し、ホバーとクリックを当たり判定へつなぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の POI の口"
+    design_ref: "detailed-design.md §9.4.5、detailed-design.md §9.4.6、functional-design.md §8.4.3、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "印の列を渡して a. 最初のデータセットの準備の前 b. 準備の後 c. b で showPois を偽にする。b でナビゲータの移動とクリックを印の上・印の無いところで起こし、Escape を フォーカスなし・text の input で送る"
+    expected: "1. a・c は印を出さず当たらない。b は出す。2. 移動は当たった ID と画面の位置を返す。3. 印の上のクリックは選択、無いところは選択を外す。4. Escape はフォーカスなしだけ選択を外す"
+
+  - id: UT-684
+    type: blackbox
+    title: "カメラが動いたら重なりの順を 100 ms に 1 回並べ直し、視点の移動の後は当て直さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §9.4.4、detailed-design.md §9.4.7、detailed-design.md §4.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "a. 印を出した状態で視点の変更を 10 ms ごとに 30 回 b. 1 つ目の準備の後に POI への視点の移動をしてから 2 つ目の準備が届く"
+    expected: "a は 99 ms の間は並べ直さず、100 ms の境で 1 回。b は視点を当て直さない"
+
+  - id: UT-685
+    type: blackbox
+    title: "PoiLayer は箱の最小の角を原点にした Float32 の頂点で 1 つの Points に描く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/poi-layer.ts の PoiLayer"
+    design_ref: "detailed-design.md §9.4.5"
+    spec_file: site-vantage/test/renderer/view/poi-layer.test.ts
+    implemented: true
+    input: "WebGL を持たない three の Scene で、(1,000,000.5, 2,000,000.25, 10) と (1,000,010.5, 2,000,000.25, 12) の 2 件(区画 3 と無し、状態 通常と選択)を渡し、次に状態だけを変え、最後に空の列を渡す"
+    expected: "1. Points が 1 つで position が最小の角、頂点が (0, 0, 0) と (10, 0, 2)。2. 区画の属性が 3 と −1、状態が通常と選択。3. depthTest・depthWrite が偽、transparent が真、renderOrder が点群より後。4. 状態の変更で位置の属性を作り直さない。5. 空でバッファを捨てる"
+
+  - id: UT-686
+    type: blackbox
+    title: "POI の定数の値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/constants.ts の POI の定数"
+    design_ref: "detailed-design.md §9.4.9"
+    spec_file: site-vantage/test/renderer/view/constants.test.ts
+    implemented: true
+    input: "定数を読む"
+    expected: "印の直径 28・36 px、絵の四角 20 px、一覧の行の絵 16 px、アトラスの区画 64 px と並び 16 × 16、クリックの許す移動 4 px、視点の移動の距離 8 m と時間 500 ms"
+
+  # 9.1 画面の部品(原文を読む)
+  - id: UT-700
+    type: blackbox
+    title: "POI の説明は文字の差し込みで出し、HTML として組み込まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/poi-detail.ts・poi-list.ts のテンプレート"
+    design_ref: "detailed-design.md §9.4.3、detailed-design.md §9.3.1、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の poi-detail.ts と poi-list.ts を読む"
+    expected: "1. innerHTML・outerHTML・bypassSecurityTrust の出現が無い。2. 説明を {{ }} の差し込みで出し、white-space: pre-line を持つ。3. アイコンは img 要素で出し、iframe・object・embed を使わない"
+
+  - id: UT-701
+    type: blackbox
+    title: "表示の設定に「POI を表示」を置き、辞書に pois と poiDetail の節がある"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/settings-panel.ts と i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §9.1、functional-design.md §8.4.7"
+    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の settings-panel.ts と 2 つの辞書を読む"
+    expected: "1. チェックボックスが showPois を表示し、変えると showPois だけの patch を出す。2. ja と en の両方に pois と poiDetail の節があり、値が空でない"
+
+  # ホワイトボックス
+  - id: UT-W300
+    type: whitebox
+    title: "pois の解釈の境界と分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/poi-source.ts"
+    design_ref: "detailed-design.md §9.2.1"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "a. id が 0 と 2^53 − 1 b. scs_location に Infinity 相当(1e309 の JSON)を含む c. 全行が捨てられる配列 d. 空の配列"
+    expected: "a は残る。b は捨てる。c・d は ok で pois が空"
+
+  - id: UT-W301
+    type: whitebox
+    title: "アイコンの参照の解決の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/poi-source.ts のアイコンの参照の解決"
+    design_ref: "detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "a. URL として解決できない文字列(http://[) b. x_authorization が 2 つと他の引数の間にある c. http://ivion.example/a.png(スキームだけ違う) d. https://ivion.example:8443/a.png"
+    expected: "a・c・d は null。b は x_authorization だけが全部外れ、他の引数の順が保たれる"
+
+  - id: UT-W302
+    type: whitebox
+    title: "SVG の判定の境界"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/poi-source.ts の形式の判定"
+    design_ref: "detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "a. 空白・タブ・CR・LF の後に <svg b. <svg が先頭 4,096 バイトの中で終わる c. <svg が 4,097 バイト目で終わる d. 署名の途中で切れた PNG(4 バイト)"
+    expected: "a・b は image/svg+xml。c・d は形式なし"
+
+  - id: UT-W303
+    type: whitebox
+    title: "バイト列を上限まで読む関数の分割と取り消し"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ivion-client.ts のバイト列を上限まで読む関数"
+    design_ref: "detailed-design.md §9.1、detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/ivion-client.test.ts
+    implemented: true
+    input: "上限 1 MiB・理由 icon で、Content-Length の無い応答の a. 3 つの塊の合計がちょうど 1 MiB b. 3 つの塊のうち 2 つ目で 1 MiB を超える"
+    expected: "a は連結した 1 MiB のバイト列。b は 3 つ目を読まずに読み取りを取り消し、invalid(icon)"
+
+  - id: UT-W304
+    type: whitebox
+    title: "PoiService の世代の競合"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/poi.service.ts の世代"
+    design_ref: "detailed-design.md §9.4.8"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "a. showPois を偽 → 真にしてから 1 回目と 2 回目の pois:list の応答を逆の順で返す b. 世代を進めた後に前の世代の poi:icon と復号が届く c. 同じ handle が続けて渡される"
+    expected: "a は 2 回目の応答だけが入る。b は区画もビューも変わらず、行の画像の URL を作らない。c は世代を進めず pois:list を呼び直さない"
+
+  - id: UT-W305
+    type: whitebox
+    title: "pickLocalized と sortForDrawing の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/poi-text.ts"
+    design_ref: "detailed-design.md §9.4.2、detailed-design.md §9.4.4"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "a. lang が ja で キーが jav と ja-x b. 同じ ID が選択中かつホバー中 c. 選択もホバーも無い d. 空の列"
+    expected: "a は ja-x の値(jav は一致しない)。b はその 1 件が列の最後に 1 回だけ。c は重要度と距離だけで並ぶ。d は空"
+  - id: UT-687
+    type: blackbox
+    title: "POI の印はクロップの箱の外と天井より上では出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #shownAt・#drawPois"
+    design_ref: "detailed-design.md §9.4.5、detailed-design.md §13.9.2、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "(5, 5, 5) と (5, 5, 9) の 2 つの印を置き、天井 7 m、天井なし、中心 (5, 5, 9)・辺 2 m のクロップの箱を順に当てる"
+    expected: "描く印は、初めは 1 と 2、天井 7 m では 1 だけ、クロップでは 2 だけ"

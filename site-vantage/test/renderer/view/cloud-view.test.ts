@@ -1,5 +1,5 @@
 // CloudView(詳細設計 §5.5・§5.7、機能設計 §4.6.2・§4.7)。WebGL を持たない three の Scene の上で試す。
-import { BufferGeometry, Group, PerspectiveCamera, Points, Scene } from 'three';
+import { BufferGeometry, Group, PerspectiveCamera, Points, Scene, Matrix4, OrthographicCamera, type ShaderMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
 import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
@@ -8,11 +8,14 @@ import { NodeDecoderService, type DecoderWorker } from '../../../src/renderer/se
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { SiteService, type SiteViewPort } from '../../../src/renderer/services/site.service.ts';
 import { CloudView, type CloudStats, type NodeLoader } from '../../../src/renderer/view/cloud-view.ts';
+import type { CropBox } from '../../../src/shared/crop.ts';
+import { nodeBox } from '../../../src/shared/node-box.ts';
+import { cropNodeMatrix } from '../../../src/renderer/view/crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from '../../../src/renderer/view/constants.ts';
 import { LodSelector, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
 import { handleWorkerRequest, type DecodedNode, type WorkerGeneration, type WorkerRequest } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
-import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
+import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const ROOT_BOX = { min: [0, 0, 0], max: [8, 8, 8] } as const;
@@ -780,7 +783,8 @@ async function realStack(root: { cloud: Uint8Array; visibility: Uint8Array | nul
     visibility: root.visibility === null ? null : { firstChunkSize: root.visibility.byteLength },
     matrix: IDENTITY,
   };
-  const api: Pick<SiteVantageBridge, 'siteOpen' | 'siteClose' | 'datasetOpen' | 'cloudReadHierarchy' | 'cloudReadNode' | 'cloudCancel'> = {
+  const api: Pick<SiteVantageBridge, 'sitesList' | 'siteOpen' | 'siteClose' | 'datasetOpen' | 'cloudReadHierarchy' | 'cloudReadNode' | 'cloudCancel'> = {
+    sitesList: async () => ok({ sites: [] }),
     siteOpen: async () => ok({ handle: 7, datasets: datasets.map((id) => ({ id, label: `d${id}`, streamable: true })) }),
     siteClose: async () => ok(undefined),
     datasetOpen: async () => ok(opened),
@@ -816,9 +820,10 @@ async function realStack(root: { cloud: Uint8Array; visibility: Uint8Array | nul
     },
     setHidden: (hidden) => view.setHidden(hidden),
     retryFailed: () => view.retryFailed(),
+    dropDataset: (id) => view.dropDataset(id),
   };
   site.attachView(port);
-  site.selectionChanged({ id: 'i', url: 'https://example.test', name: 'i', auth: 'loggedOut' });
+  site.selectionChanged({ id: 'i', url: 'https://example.test', name: 'i', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null });
   await site.openSite({ id: 1, name: 's', description: '' });
   await flushAll();
   const camera = new PerspectiveCamera();
@@ -1070,5 +1075,181 @@ describe('CloudView の世代(UT-360・UT-362)', () => {
     expect(b.worker.decodes.length).toBe(0);
     expect(b.view.pendingUploads).toBe(2);
     expect(held(b.view).map((p) => p.name).sort()).toEqual(['1/r', '1/r0', '1/r2']);
+  });
+});
+
+describe('UT-840 CloudView.setCrop は全ノードの K を書き直し、後から足すノードにも今の箱の K を書く', () => {
+  it('a〜d', async () => {
+    const cloud = rows(3);
+    let selected = cloud.slice(0, 2).map((c) => ({ dataset: 0, name: c.name, points: 10 }));
+    const select = vi.fn<LodSelector['select']>(() => ({ selected: selected.map((s) => ({ ...s, priority: 1 })), proxies: [] }));
+    const h = harness({ nodes: cloud, proxies: [] }, { select });
+    h.update();
+    for (const n of h.nodes.splice(0)) n.resolve(ok(decoded(10)));
+    await flush();
+    h.view.flushUploads();
+    const pointsOf = (name: string) => h.view.root.getObjectByName(`0/${name}`) as Points<BufferGeometry, ShaderMaterial>;
+    const kOf = (name: string) => [...pointsOf(name).material.uniforms['uCropMatrix']!.value.elements];
+    const expected = (box: CropBox, name: string) => {
+      const k = cropNodeMatrix(box, IDENTITY, nodeBox(ROOT_BOX, name).min);
+      return [k[0], k[4], k[8], 0, k[1], k[5], k[9], 0, k[2], k[6], k[10], 0, k[3], k[7], k[11], 1];
+    };
+    const box: CropBox = { center: [3, 4, 5], size: [2, 3, 4], yaw: 0.3 };
+    const position = pointsOf('r').geometry.getAttribute('position');
+    h.view.setCrop(box);
+    expect(h.view.sharedUniforms.uCrop.value).toBe(true);
+    for (const name of ['r', 'r0']) {
+      const k = kOf(name);
+      expected(box, name).forEach((v, i) => expect(k[i]).toBeCloseTo(v!, 12));
+    }
+    expect(pointsOf('r').geometry.getAttribute('position')).toBe(position);
+    // 選択へ有向の箱が渡る。
+    h.update();
+    expect(select.mock.lastCall![3]).toMatchObject({ center: box.center, half: [1, 1.5, 2] });
+    // b. 後から足すノード。
+    selected = cloud.map((c) => ({ dataset: 0, name: c.name, points: 10 }));
+    h.update();
+    for (const n of h.nodes.splice(0)) n.resolve(ok(decoded(10)));
+    await flush();
+    const k1 = kOf('r1');
+    expected(box, 'r1').forEach((v, i) => expect(k1[i]).toBeCloseTo(v!, 12));
+    // c. カメラを動かしても K は変わらない。
+    const before = kOf('r');
+    h.camera.position.set(100, 50, 20);
+    h.update();
+    expect(kOf('r')).toEqual(before);
+    // d. 切る。
+    h.view.setCrop(null);
+    expect(h.view.sharedUniforms.uCrop.value).toBe(false);
+    h.update();
+    expect(select.mock.lastCall![3]).toBeNull();
+  });
+});
+
+describe('CloudView.dropDataset(版の変わったデータセットの開き直し。詳細設計 §8.10.4)', () => {
+  it('そのデータセットの読み込みを切り、描いたノードを捨て、木を外す。他のデータセットは残し、addPrepared で読み直す', async () => {
+    const h = harness({ nodes: rows(1), proxies: [] }, fixedSelector({ selected: [{ dataset: 0, name: 'r', points: 10 }, { dataset: 1, name: 'r', points: 10 }, { dataset: 0, name: 'r0', points: 10 }] }), { datasets: [0, 1] });
+    h.update();
+    const first = h.nodes.find((n) => n.dataset === 0 && n.name === 'r')!;
+    first.resolve(ok(decoded(10)));
+    h.nodes.find((n) => n.dataset === 1)!.resolve(ok(decoded(10)));
+    await flush();
+    h.view.flushUploads();
+    expect(h.last().drawn).toBe(20);
+    h.view.dropDataset(0);
+    expect(h.last().drawn).toBe(10);
+    expect(h.view.root.children[0]!.children.length).toBe(0);
+    expect(h.view.root.children[1]!.children.length).toBe(1);
+    expect(h.view.preparedCount).toBe(1);
+    h.view.dropDataset(9);
+    h.view.addPrepared(0, { rootBox: ROOT_BOX, matrix: IDENTITY, tree: h.tree, pointBytes: 24 });
+    const before = h.nodes.length;
+    h.update();
+    expect(h.nodes.length).toBeGreaterThan(before);
+    expect(h.nodes.slice(before).every((n) => n.dataset === 0)).toBe(true);
+  });
+});
+
+describe('UT-977 CloudView は読み込み途中の予算・保持の写し・描いているノードを渡し、update は両方のカメラを受ける', () => {
+  it('a〜d', async () => {
+    const h = harness({ nodes: rows(3), proxies: [] }, fixedSelector({ selected: [{ dataset: 0, name: 'r0', points: 10 }] }));
+    h.update();
+    // a. 体積の予約で表示の空きが減る(同じ予算)。
+    const used = h.view.loadBudget.used;
+    expect(used).toBe(h.view.inFlightBytes);
+    expect(h.view.loadBudget.reserve(100)).toBe(true);
+    expect(h.view.inFlightBytes).toBe(used + 100);
+    h.view.loadBudget.release(100);
+    // マスクで 2 点を落とした 8 点のノード。
+    const d: DecodedNode = { points: 8, positions: Float32Array.from({ length: 24 }, (_, i) => i), colors: new Uint8Array(24) };
+    h.nodes[0]!.resolve({ ok: true, value: d });
+    await flush();
+    h.view.flushUploads();
+    // b. 写しを書き換えても Points の位置は変わらない。未読は null。
+    const copy = h.view.retainedPositions(0, 'r0')!;
+    expect([...copy]).toEqual([...d.positions]);
+    copy[0] = 999;
+    expect(h.view.retainedPositions(0, 'r0')![0]).toBe(0);
+    expect(h.view.retainedPositions(0, 'r1')).toBeNull();
+    // c. 描いているノード。
+    const drawn = h.view.volumeDrawnNodes();
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.offset).toEqual([0, 0, 0]);
+    expect(drawn[0]!.box).toEqual({ min: [0, 0, 0], max: [4, 4, 4] });
+    expect(drawn[0]!.positions).toHaveLength(24);
+    expect(drawn[0]!.matrix.elements).toEqual(new Matrix4().elements);
+    // d. 正射影のカメラで選び直せる。
+    const ortho = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+    expect(() => h.view.update(ortho, 100)).not.toThrow();
+  });
+});
+
+describe('描いているノード(詳細設計 §13.5.2)', () => {
+  it('UT-1119 drawnNodes は見せているノードを参照で返し、drawnVersion は組が変わるたびに進む', async () => {
+    let selected = [
+      { dataset: 0, name: 'r', points: 2 },
+      { dataset: 0, name: 'r7', points: 2 },
+      { dataset: 1, name: 'r', points: 2 },
+    ];
+    const chunk = { nodes: [{ name: 'r', points: 2, offset: 0, size: 1 }, { name: 'r7', points: 2, offset: 1, size: 1 }, { name: 'r1', points: 2, offset: 2, size: 1 }], proxies: [] };
+    const h = harness(chunk, { select: () => ({ selected: selected.map((s) => ({ ...s, priority: 1 })), proxies: [] }) }, { datasets: [0, 1] });
+    h.view.addPrepared(1, { rootBox: ROOT_BOX, matrix: [1, 0, 0, 100, 0, 1, 0, 200, 0, 0, 1, 300], tree: h.tree, pointBytes: 24 });
+    h.update();
+    const data = new Map<string, DecodedNode>();
+    const load = async () => {
+      for (const n of h.nodes.splice(0)) {
+        const d = decoded(2);
+        data.set(`${n.dataset}/${n.name}`, d);
+        n.resolve(ok(d));
+      }
+      await flush();
+      h.view.flushUploads();
+    };
+    await load();
+    // a. 読む。
+    const a = h.view.drawnNodes();
+    expect(a).toHaveLength(3);
+    const r7 = a.find((n) => n.min[0] === 4)!;
+    expect(r7.positions).toBe(data.get('0/r7')!.positions);
+    expect(r7.colors).toBe(data.get('0/r7')!.colors);
+    expect(r7.box).toEqual({ min: [4, 4, 4], max: [8, 8, 8] });
+    expect(r7.count).toBe(2);
+    const d1 = a.find((n) => n.transform[12] === 100)!;
+    expect(Array.from(d1.transform)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, 200, 300, 1]);
+    let v = h.view.drawnVersion;
+    const advanced = () => {
+      const next = h.view.drawnVersion;
+      const moved = next > v;
+      v = next;
+      return moved;
+    };
+    // b. 片方のデータセットの表示を切る。
+    h.view.setHidden(new Set([1]));
+    expect(advanced()).toBe(true);
+    expect(h.view.drawnNodes().every((n) => n.transform[12] !== 100)).toBe(true);
+    // c. 選び直しでノードを外す。
+    selected = selected.filter((s) => !(s.dataset === 0 && s.name === 'r7'));
+    h.update();
+    expect(advanced()).toBe(true);
+    expect(h.view.drawnNodes()).toHaveLength(1);
+    // d. ノードを載せる。
+    selected = [...selected, { dataset: 0, name: 'r1', points: 2 }];
+    h.update();
+    await load();
+    expect(advanced()).toBe(true);
+    // e. 捨てる(選びから外したノードを保持の予算で捨てる)。
+    selected = [{ dataset: 0, name: 'r', points: 2 }];
+    h.view.setBudget(2);
+    h.update();
+    expect(advanced()).toBe(true);
+    // g. 組が変わらない選び直しとカメラの移動。
+    h.camera.position.set(1, 2, 3);
+    h.update();
+    h.update();
+    expect(advanced()).toBe(false);
+    // f. reset。
+    h.view.reset();
+    expect(advanced()).toBe(true);
+    expect(h.view.drawnNodes()).toEqual([]);
   });
 });

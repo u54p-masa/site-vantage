@@ -58,7 +58,8 @@ test('FT-25(抜粋) ブラウザの承認でログインし、サイトの一覧
 
 test('FT-52(抜粋) サイトの点群を範囲の取得で読み、元の色で描く', async () => {
   app = await launchApp({ caseId: 'FT-52' });
-  fake.inject({ dataset: 'D1', file: 'octree.bin', count: 1, delayMs: 3_000, action: { type: 'pass' } });
+  // dataset:open の probe(HEAD)ではなく、ノードの取得(GET)を遅らせる。
+  fake.inject({ dataset: 'D1', file: 'octree.bin', method: 'GET', count: 1, delayMs: 3_000, action: { type: 'pass' } });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
 
   await app.openSite('Alpha 現場');
@@ -77,9 +78,15 @@ test('FT-52(抜粋) サイトの点群を範囲の取得で読み、元の色で
   await app.shot('settled');
 
   const cloud = fake.records.filter((r) => r.subPath.startsWith('/_cdn/'));
-  const binaries = cloud.filter((r) => r.file === 'hierarchy.bin' || r.file === 'octree.bin');
+  const files = cloud.filter((r) => r.file === 'hierarchy.bin' || r.file === 'octree.bin');
+  // 本文の取得は範囲の 206 だけ。版のための probe(詳細設計 §8.2.3)は本文の無い HEAD。
+  const binaries = files.filter((r) => r.method === 'GET');
   expect(binaries.length).toBeGreaterThan(0);
   expect(binaries.every((r) => r.range !== null && r.status === 206)).toBe(true);
+  const probes = files.filter((r) => r.method === 'HEAD');
+  expect(probes.length).toBeGreaterThan(0);
+  expect(probes.every((r) => r.status === 200 && r.bytesSent === 0)).toBe(true);
+  expect(files.length).toBe(binaries.length + probes.length);
   expect(cloud.every((r) => !r.hasAuthorization && r.url.includes('sig='))).toBe(true);
   expect(await app.blocked()).toBe(0);
   expect(await app.findLeaks(fake.secrets())).toEqual([]);

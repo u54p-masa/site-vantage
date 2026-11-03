@@ -1,0 +1,210 @@
+# オフラインの受入シナリオと、実 IVION(環境 K)での PIN とオフライン(ST-230〜ST-241)。
+# 環境・偽 IVION・データ・用意 C・単位 G・「オフラインにする」「ログインなしで起こす」「見た目の比較」と、環境 K の守りの定義は test-system.md §2.10。
+
+cases:
+  # ── オフライン(REQ-29〜REQ-32)──
+  - id: ST-230
+    category: acceptance
+    title: IVION に接続できないとき、PIN したサイトだけが一覧に出て、全体がオンラインと同じ位置関係で描かれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-29, REQ-30, AC-62"
+    precondition: "環境 F。用意 C。S-A・S-C・S-X を PIN する。S-B は PIN を押して取得中に取り消す(中断)。S-V は開くだけ。S-A と S-C を開いて全体を収めて撮る(基準)。"
+    steps:
+      - "オフラインにする(§2.10.3)。サイトの一覧を読む。"
+      - "記録の位置を控え、S-A を開いて読み込み中が消えたら全体を収めて撮る。S-C も同じく撮る。S-X を開いてデータセットの行を読む。"
+      - "控えた位置からの記録を読む。"
+    expected:
+      - "一覧が S-A・S-C・S-X だけで、S-B(中断)と S-V が無い。"
+      - "S-A・S-C とも基準と見た目の比較が許容に収まり、状態行に失敗が出ない。"
+      - "S-X の X1〜X5 がオンラインと同じ表示できない理由とともに出て、X6 だけが描かれる。"
+      - "記録が届かなかった要求(`dropped`)だけである。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-231
+    category: acceptance
+    title: オフラインで開いた表示は、PIN のファイルの欠けで中断になっても続く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-27, REQ-29, AC-62"
+    precondition: "環境 F。用意 C。S-A を PIN する。オフラインにして S-A を開き、読み込み中が消えるまで待つ。`index.json` の D1 の `octree.bin` の記録のファイルを全部消す(このケースが作ったものだけ)。"
+    steps:
+      - "D1 の範囲へ寄り、未読のノードを読ませる。状態行・PIN の行・サイトの一覧を読む。"
+      - "全体を収めて撮る。記録を読む。"
+    expected:
+      - "状態行に読めていないノードの件数が出て、S-A の PIN が中断になり、理由にファイルが欠けたと出る。"
+      - "サイトの一覧から S-A が外れるが、表示は閉じず、D2・D3 の点と、消す前に読んだ D1 の点が描かれている。"
+      - "記録が届かなかった要求だけである(取り直さない)。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-232
+    category: acceptance
+    title: ログアウトの後と、ログインなしで起こしたときも、PIN したサイトをキャッシュから開ける
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-29, AC-63, requirements.md §4.3 通信できない状態でも起動でき"
+    precondition: "環境 F。用意 C。S-A を PIN する。S-A を開いて全体を収めて撮る(基準)。"
+    steps:
+      - "ログアウトし、記録の位置を控える。左パネルとサイトの一覧を読み、S-A を開いて全体を収めて撮る。"
+      - "ログインなしで起こし(§2.10.3)、インスタンスを選んで同じことを行う。"
+      - "暗号化ありの環境(§2.2)なら、refresh token を保存してから偽 IVION の API と CDN を接続できないにして起こし直し、同じことを行う。暗号化なしならこの手順は blocked。"
+    expected:
+      - "どの回も、ログインの節の上に「オフライン(PIN したサイト)」の一覧が出て S-A があり、開いた S-A が基準と見た目の比較で許容に収まる。"
+      - "ログアウトとログインなしの回は、記録に偽 IVION への要求が 1 件も無い。"
+      - "3 回目は理由が接続できないと出て、ログインし直しを求められない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-233
+    category: acceptance
+    title: ログインしたまま通信だけ切れたときもログアウト後も、PIN していないサイトが一覧に出ず開けない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-29, AC-66"
+    precondition: "環境 F。用意 C。S-A を PIN する。S-B を開いて読み込み中が消えるまで待ち(普段使いの記録が残る)、S-B のサイト ID を控える。"
+    steps:
+      - "S-B を開いたままオフラインにする。3D 表示・サイトの節・一覧を読む。"
+      - "`cacheStats()` を読み、レンダラから `site:open` に S-B のサイト ID を渡して戻りを読み、もう一度 `cacheStats()` を読む。"
+      - "戻してオンラインになったら、ログアウトして手順 2 を行う。"
+    expected:
+      - "オフラインになると S-B の表示が閉じ、サイトの節に案内が出る。"
+      - "どちらの回も一覧が S-A だけで、`site:open` が拒まれ、S-B の点が描かれず、点群の側のヒットが増えない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-234
+    category: acceptance
+    title: オフラインでも IVION で非表示にした点が描かれない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-30, AC-64"
+    precondition: "環境 F。用意 C。S-V を PIN する。S-V を開き、全体を収めてから決めた入力の列(ドラッグとホイール)で V3 の部分可視と全不可視のノードが入る視点へ寄って撮る(基準)。全体を収めた画像も撮る。"
+    steps:
+      - "オフラインにして S-V を開き、読み込み中が消えたら全体を収めて撮り、同じ入力の列で寄って撮る。"
+    expected:
+      - "どちらの画像も赤紫の画素が 0 で、寄った画像に V3 の可視の子の点が描かれる。"
+      - "2 枚とも基準と見た目の比較が許容に収まり、V1(可視性なし)は全点が描かれる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-235
+    category: acceptance
+    title: オフラインの間、トップバーと状態行にオフラインの印が出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-31, AC-65, REQ-22"
+    precondition: "環境 F。用意 C。S-A を PIN する。"
+    steps:
+      - "オフラインにする。トップバーの印とツールチップ、状態行、上端の帯を読む。S-A を開いて同じものを読む。言語を英語にして読み、日本語に戻す。"
+      - "戻して印が消えるのを確かめ、ログアウトして同じものを読む。"
+    expected:
+      - "接続できない間、トップバーのタイトルの右にオフラインの印が出て、ツールチップに接続できないことと最後にオンラインだった時刻が出る。状態行の先頭にオフラインと「再接続を試す」が出る。"
+      - "オフラインにした通信の失敗の知らせが上端の帯に出ない。英語では印・ツールチップ・状態行が英語になる。"
+      - "ログアウトの後も印と状態行のオフラインが出て、理由がログインが無いことである。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-236
+    category: acceptance
+    title: ログインしてオンラインになると、操作し直さずに印が消え、PIN していないサイトが一覧に戻り、版が変わったデータセットが描き直される
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-32, AC-67, AC-45"
+    precondition: "環境 F。用意 C。S-A を PIN する。オフラインにして S-A を開き、読み込み中が消えるまで待つ。"
+    steps:
+      - "オフラインのまま D1 の版を変える。接続できない設定を解き、何も押さずに 40 秒、一覧と 3D 表示を 5 秒おきに読む。"
+      - "ログアウトして S-A を開き、読み込み中が消えたらトークンを入れる(§2.2)。何も押さずに 10 秒、同じものを読む。"
+    expected:
+      - "40 秒以内に印が消え、一覧に S-B などの PIN していないサイトが戻り、上端の帯にオンラインに戻ったと出る。"
+      - "S-A の表示が閉じずに、D1 が白で描き直され、D2・D3 は描かれ続ける。"
+      - "トークンを入れた回も、操作なしに印が消えて一覧が戻り、S-A の表示が続く。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-237
+    category: acceptance
+    title: 差分の確認はオフラインでは行わず、ログインしてオンラインになったときに行う
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-28, REQ-32, AC-68"
+    precondition: "環境 F。用意 C。S-A を PIN し、PIN の ID を `cache:get` から控える。オフラインにして S-A を開く。"
+    steps:
+      - "偽 IVION で `.nvr` を 1 枚差し替える。S-A の行の操作を見る。レンダラから `cache:check` に PIN の ID を渡して戻りを読む。60 秒待って行と記録を読む。"
+      - "戻して、何も押さずに行を 5 秒おきに 60 秒読む。"
+    expected:
+      - "オフラインの間、差分を確認・取り直す・再開が押せず、オフラインの旨が出る。`cache:check` が `offline` で拒まれ、行が完了のまま、記録に HEAD の要求(届かなかったものを含む)が無い。"
+      - "戻った後、操作なしで行が確認中を経て差分ありになり、変更 1 と出る。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-238
+    category: acceptance
+    title: 接続できないことでトークンを更新できなくても、ログインが取り消されない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-29, REQ-6"
+    precondition: "環境 F。用意 C(refresh token も入れ、アクセストークンの期限を 60 秒にする)。S-A を PIN する。"
+    steps:
+      - "オフラインにして S-A を開き、3 分置く。左パネル・知らせ・トップバーの印の理由を読む。"
+      - "戻して、操作なしに印が消えるまで待つ。サイトの一覧と `tokenStats(url)` を読む。"
+    expected:
+      - "オフラインの間、ログインし直しの知らせとログインの操作が出ず、理由は接続できないのままである。"
+      - "戻った後、ログインし直さずにサイトの一覧が出て、更新の回数が増え、期限の時刻が先へ進む。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-241
+    category: acceptance
+    title: オフラインでは IVION で取り消された権限を確かめずに PIN の記録を描き、オンラインで確かめ直す
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-29, REQ-32, requirements.md §6.3 キャッシュの権限"
+    accepted_constraint: "requirements.md §6.3"
+    precondition: "環境 F。用意 C。S-A を PIN する。"
+    steps:
+      - "D2 の署名付き URL の発行を 403 にする。ログアウトして S-A を開き、全体を収めて撮る。"
+      - "トークンを入れ(§2.2)、何も押さずに 10 秒待って撮る。データセットの行を読む。"
+    expected:
+      - "ログアウトの間は D2(緑)を含む全データセットが描かれる。"
+      - "トークンを入れた後は、D2 の行に失敗の印が出て緑の画素が消え、D1・D3 は描かれ続ける。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── 実 IVION(環境 K)──
+  - id: ST-239
+    category: acceptance
+    title: 実 IVION の RVCテスト２を PIN し、パノラマ写真を含めて既定の上限に収まり、差分が無いと確かめられる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-26, REQ-28, AC-52, AC-56"
+    precondition: "環境 K(§2.10.4 の守り)。作業フォルダを作り、アクセストークンを入れる(§2.5)。上限は既定。比較用に試験側で RVCテスト２の `GET /api/site/{id}/images`・`datasets`・`pois` を読む(GET だけ)。"
+    steps:
+      - "RVCテスト２を開き、読み込み中が消えたら「POI を含める」を付けて「このサイトを PIN」を押し、完了まで待つ。行と `cache:get` を読む。"
+      - "「差分を確認」を押して行を読む。"
+      - "別のサイトへ切り替えてから RVCテスト２を開き、何も押さずに 60 秒、行を読む。"
+      - "試験側で手順の前と同じ GET を読む。"
+    expected:
+      - "行が完了になり、パノラマ写真の枚数が `images` の件数と一致し、パノラマ写真の側の大きさが 0.3〜0.5 GB で既定の 1 GB に収まる。点群の側の使用量が 0 より大きい。"
+      - "操作と開いたときの自動の確認のどちらも、差分なしで完了に戻り、確かめた時刻が進む。"
+      - "前後の GET の応答が同じである(IVION を変えていない)。"
+    cleanup: "作業フォルダを消す。IVION には何もしない。"
+
+  - id: ST-240
+    category: acceptance
+    title: 実 IVION の RVCテスト２を PIN し、ログインなしで起こしてキャッシュから同じ位置関係で開く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-29, REQ-30, AC-62, AC-63"
+    precondition: "環境 K(§2.10.4 の守り)。作業フォルダを作り、アクセストークンを入れる(§2.5)。RVCテスト２を開き、PIN して完了まで待つ。全体を収めて撮り(基準)、データセットの行を読む。"
+    steps:
+      - "ログインなしで起こし(ログアウトは押さない)、kke を選ぶ。トップバーの印とサイトの一覧を読む。"
+      - "RVCテスト２を開き、読み込み中が消えたら全体を収めて撮る。データセットの行と状態行を読む。"
+    expected:
+      - "印の理由がログインが無いことで、一覧が RVCテスト２だけである。"
+      - "基準と見た目の比較(実データ)が許容に収まり、状態行に失敗が出ない。"
+      - "データセットの行の数と、表示できない理由が基準のときと同じである。"
+    cleanup: "作業フォルダを消す。IVION には何もしない。"

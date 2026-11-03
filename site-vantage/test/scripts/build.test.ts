@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { TEST_HOOK_STRINGS } from '../../scripts/package/verify.ts';
 
-const fakes = vi.hoisted(() => ({ build: vi.fn(async () => ({})), spawnSync: vi.fn(() => ({ status: 0 })), rmSync: vi.fn() }));
+const fakes = vi.hoisted(() => ({ build: vi.fn(async () => ({})), spawnSync: vi.fn(() => ({ status: 0 })), rmSync: vi.fn(), copyFileSync: vi.fn(), mkdirSync: vi.fn() }));
 
 vi.mock('esbuild', async (importOriginal) => ({ ...(await importOriginal<typeof import('esbuild')>()), build: fakes.build }));
 vi.mock('node:child_process', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:child_process')>()), spawnSync: fakes.spawnSync }));
-vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:fs')>()), rmSync: fakes.rmSync }));
+vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:fs')>()), rmSync: fakes.rmSync, copyFileSync: fakes.copyFileSync, mkdirSync: fakes.mkdirSync }));
 
 const argv = process.argv;
 beforeEach(() => {
@@ -18,6 +18,8 @@ beforeEach(() => {
   fakes.build.mockClear();
   fakes.spawnSync.mockClear();
   fakes.rmSync.mockClear();
+  fakes.copyFileSync.mockClear();
+  fakes.mkdirSync.mockClear();
 });
 afterEach(() => {
   process.argv = argv;
@@ -36,16 +38,19 @@ describe('UT-330 --test-hooks を付けたビルドだけ __SV_TEST_HOOKS__ が�
     ['c --production --test-hooks', ['--production', '--test-hooks'], 'true'],
   ] as const)('%s', async (_label, args, expected) => {
     const options = await runBuild(args);
-    expect(options.length).toBe(2);
+    expect(options.length).toBe(3);
     for (const o of options) expect(o.define?.['__SV_TEST_HOOKS__']).toBe(expected);
   });
 });
 
-describe('UT-331 esbuild は main と preload の 2 つで、external は electron だけ', () => {
+describe('UT-331 esbuild は main・preload・パノラマの worker の 3 つで、external は electron だけ', () => {
   it('入口と external', async () => {
     const options = await runBuild([]);
-    const entries = options.flatMap((o) => o.entryPoints as string[]).map((p) => p.replaceAll('\\', '/').replace(/^.*\/src\//, 'src/'));
-    expect(entries).toEqual(['src/main/main.ts', 'src/preload/preload.ts']);
+    const rel = (p: string): string => p.replaceAll('\\', '/').replace(/^.*\/(src|dist)\//, '$1/');
+    const entries = options.flatMap((o) => o.entryPoints as string[]).map(rel);
+    expect(entries).toEqual(['src/main/main.ts', 'src/preload/preload.ts', 'src/main/ai/pano-worker.ts']);
+    expect(options.map((o) => rel(o.outfile as string))).toEqual(['dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/main/pano-worker.mjs']);
+    expect(options[2]).toMatchObject({ platform: 'node', format: 'esm' });
     for (const o of options) expect(o.external).toEqual(['electron']);
   });
 });
@@ -95,5 +100,24 @@ describe('UT-374 --test-hooks のときだけ ng build に testHooks の構成�
     const r = await realBuild({ entryPoints: [join(process.cwd(), 'src/main/main.ts')], bundle: true, write: false, external: ['electron'], define: { __SV_TEST_HOOKS__: 'false' }, platform: 'node', target: 'node24', format: 'esm', logLevel: 'silent' });
     const text = r.outputFiles[0]!.text;
     for (const word of TEST_HOOK_STRINGS) expect(text, word).not.toContain(word);
+  });
+});
+
+describe('UT-1325 --test-hooks なしの束に偽の保存先と失敗の包みが入らない', () => {
+  const bundle = async (hooks: 'true' | 'false'): Promise<string> => {
+    const { build: realBuild } = await vi.importActual<typeof import('esbuild')>('esbuild');
+    const r = await realBuild({ entryPoints: [join(process.cwd(), 'src/main/main.ts')], bundle: true, write: false, external: ['electron'], define: { __SV_TEST_HOOKS__: hooks }, platform: 'node', target: 'node24', format: 'esm', logLevel: 'silent' });
+    return r.outputFiles[0]!.text;
+  };
+
+  it('偽の束に無く、真の束にある', async () => {
+    const off = await bundle('false');
+    const on = await bundle('true');
+    for (const word of ['MemoryStorageProvider', 'FaultyStorage', 'storageFault', 'SITE_VANTAGE_TEST_STORAGE', 'memory-storage', 'faulty-storage']) {
+      expect(off, word).not.toContain(word);
+      expect(on, word).toContain(word);
+    }
+    // 本番の保存先は両方の束にある。
+    for (const word of ['LocalStorageProvider', 'Model3dBackend']) expect(off, word).toContain(word);
   });
 });

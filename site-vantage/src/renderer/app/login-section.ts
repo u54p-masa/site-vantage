@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
+import { SiteService } from '../services/site.service.ts';
 
 /** 残り秒を m:ss にする。 */
 export function formatRemaining(seconds: number): string {
@@ -21,7 +22,7 @@ export function formatRemaining(seconds: number): string {
           @if (instances.reason(); as r) {
             <div class="notice-box" data-testid="login-reason">{{ i18n.t('login.reason.' + r) }}</div>
           }
-          <p>{{ i18n.t('login.notLoggedIn') }}</p>
+          <p>{{ i18n.t(site.sites().length > 0 && site.offline() === 'notLoggedIn' ? 'login.notLoggedInPins' : 'login.notLoggedIn') }}</p>
           <button type="button" class="btn btn-primary" data-testid="login-start" (click)="instances.login()">{{ i18n.t('login.start') }}</button>
           @if (!settings.encryptionAvailable()) {
             <div class="notice-box warn" data-testid="login-memory-only">{{ i18n.t('login.memoryOnly') }}</div>
@@ -66,6 +67,7 @@ export class LoginSection {
   protected readonly i18n = inject(I18nService);
   protected readonly instances = inject(InstanceService);
   protected readonly settings = inject(SettingsService);
+  protected readonly site = inject(SiteService);
   protected readonly remaining = computed(() => {
     const seconds = this.instances.auth()?.remainingSeconds;
     return seconds === undefined ? null : formatRemaining(seconds);

@@ -1,0 +1,378 @@
+# test-unit.yml の分割パーツ(点群のクロップ表示: ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)。帯は UT-830〜UT-899 / UT-W403〜UT-W419。保存と幾何は crop.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 箱は {center, size, yaw}(詳細設計 §10.2.1)。CropController と SiteViewController の試験は CloudView・CropLayer・canvas を偽物にする。サービスは TestBed を使わず直接作る。
+cases:
+  - id: UT-830
+    type: blackbox
+    title: "CropController は箱を CloudView と CropLayer へ当て、自分が出した箱と同じ参照なら何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の setCrop"
+    design_ref: "detailed-design.md §10.4、detailed-design.md §10.8"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "偽の CloudView と CropLayer で a. 箱を渡す b. null を渡す c. changed で出した箱をそのまま渡し直す"
+    expected: "a は CloudView.setCrop が箱で 1 回、CropLayer が出る。b は setCrop が null で層が消える。c は どちらも呼ばれない"
+
+  - id: UT-831
+    type: blackbox
+    title: "ドラッグは動くたびに changed(箱, 偽) を出し、離した時だけ changed(箱, 真)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts のドラッグ"
+    design_ref: "detailed-design.md §10.4、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "箱を持つ状態で a. 取っ手の外で down b. 面の丸の上で down・move 2 回・up c. 箱が null で down"
+    expected: "a と c は down が偽で changed を出さない。b は down が真で、changed が 偽・偽・真 の 3 回、真の箱が最後の move の箱"
+
+  - id: UT-832
+    type: blackbox
+    title: "取り消しは押した時の箱へ戻して changed(押した時の箱, 偽) を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の cancel"
+    design_ref: "detailed-design.md §10.4、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "a. 面をドラッグして 2 回動かしてから cancel し、続けて up b. ドラッグしていない間に cancel"
+    expected: "a は最後の changed が押した時の箱で done が偽、CloudView の箱も押した時の箱、後の up で何も出さない。b は何も出さない"
+
+  - id: UT-833
+    type: blackbox
+    title: "ドラッグ中に別の箱が来たらドラッグを捨てて置き換え、保存しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-controller.ts の setCrop"
+    design_ref: "detailed-design.md §10.4、functional-design.md §9.7"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "ドラッグ中に a. 別の箱 b. null を setCrop し、続けて move と up"
+    expected: "a は渡した箱になり、後の move と up は changed を出さない。b も同じで層が消える"
+
+  - id: UT-834
+    type: blackbox
+    title: "定まらない移動では直前の箱のまま置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-controller.ts のドラッグ"
+    design_ref: "detailed-design.md §10.7.2"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "面をドラッグして 1 回動かし、次に光線が法線とほぼ平行になる位置へ move し、up"
+    expected: "2 回目の move は changed を出さず箱が 1 回目の箱のまま。up の箱も 1 回目の箱"
+
+  - id: UT-835
+    type: blackbox
+    title: "カーソルは取っ手の上で grab、ドラッグ中は grabbing、他は既定"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-controller.ts のカーソル"
+    design_ref: "detailed-design.md §10.4"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "hover を取っ手の上・外で呼ぶ。取っ手で down して move し、up の後に外で hover。取っ手の上で hover してから箱を null にする"
+    expected: "順に grab・既定・grabbing・既定・既定(null の後)"
+
+  - id: UT-836
+    type: blackbox
+    title: "描く前に箱があれば今のカメラで取っ手を置き直して層を書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-controller.ts の描く前の処理"
+    design_ref: "detailed-design.md §10.8"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "a. 箱があり、カメラを動かして描く前の処理を 2 回呼ぶ b. 箱が null で呼ぶ"
+    expected: "a は CropLayer の書き換えが 2 回で、取っ手の位置がそのときのカメラの値。b は書き換えない"
+
+  - id: UT-837
+    type: blackbox
+    title: "押下を先に pointerClaim へ渡し、取っ手は左ボタンで修飾キーの無い押下だけを取る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts のポインタの振り分け"
+    design_ref: "detailed-design.md §10.4、detailed-design.md §13.9.2、detailed-design.md §14.7.1、functional-design.md §9.5、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "取っ手と同じく修飾なしの左だけを取る偽の pointerClaim で a. 左・修飾なしで down が真 b. 同じで down が偽 c. Shift + 左 d. 右 e. 押していない間の移動 f. pointerClaim なしで左"
+    expected: "a は down が座標・押した時刻・押下の中身(左・修飾なし)で 1 回呼ばれ、以後の move・up が pointerClaim へ行きカメラが動かない。b は見回しになる。c・d は down を押下の中身(Shift・右)付きで呼び、取られずに平行移動。e は hover へ渡る。f は従来どおり見回し"
+
+  - id: UT-838
+    type: blackbox
+    title: "Escape はドラッグ中なら入力欄のフォーカスによらず取り消し、pointercancel も取り消し"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts の keydown と pointercancel と setInputEnabled"
+    design_ref: "detailed-design.md §10.4、detailed-design.md §10.7.2"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "pointerClaim がドラッグ中で a. フォーカスなしで Escape b. text の input にフォーカスして Escape c. pointercancel d. setInputEnabled(false)。e. ドラッグしていない間に Escape"
+    expected: "a・b は cancel を呼び既定の動作を止める。c は cancel を呼び up を呼ばない。d は cancel を呼ぶ。e は cancel を呼ばず既定の動作を止めない"
+
+  - id: UT-839
+    type: blackbox
+    title: "シェーダは共有の uCrop が真のときだけ K × (l, 1) の 3 軸のどれかが 1 を超える点を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-material.ts"
+    design_ref: "detailed-design.md §10.5、functional-design.md §9.6"
+    spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
+    implemented: true
+    input: "材質を 2 つのノード分作り、頂点シェーダの文字列と uniform を読む"
+    expected: "1. uCrop の uniform は 2 つの材質で同じ物、uCropMatrix はノードごとに別。2. 判定は uCrop の条件の内で、abs の 3 軸と 1.0 の比較。3. modelMatrix を判定に使わない"
+
+  - id: UT-840
+    type: blackbox
+    title: "CloudView.setCrop は全ノードの K を書き直し、後から足すノードにも今の箱の K を書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の setCrop と #addNode"
+    design_ref: "detailed-design.md §10.5、detailed-design.md §10.8"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "2 ノードを描いた状態で a. 箱を setCrop b. 3 つ目のノードを足す c. カメラを動かす d. null を setCrop"
+    expected: "1. a で 2 ノードの uCropMatrix が crop-box.ts の合成の値で uCrop が真、position の属性は同じ参照。2. b の新しいノードも今の箱の K。3. c で K が変わらない。4. d で uCrop が偽"
+
+  - id: UT-841
+    type: blackbox
+    title: "LOD はクロップの有向の箱と交わらないノードを選ばず、子も proxy も扱わない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/lod-selector.ts の LodSelector"
+    design_ref: "detailed-design.md §10.6、functional-design.md §9.6、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: "r の子 r0・r1 が箱の内、r2(子 r20 を持つ)と未読の proxy r3 が箱の外で、どれも視錐台の内。a. 箱を渡す b. 箱を渡さない"
+    expected: "a は {r, r0, r1} で proxies が空、r20 を評価しない。b は {r, r0, r1, r2, r20} で proxies が r3"
+
+  - id: UT-842
+    type: blackbox
+    title: "上限の打ち切りはクロップの判定より先で、点の合計は交わるノードで数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/lod-selector.ts の LodSelector"
+    design_ref: "detailed-design.md §10.6、functional-design.md §9.6"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: "r 100 点、重みの順に r0(箱の外・500 点)・r1(箱の内・50 点)で上限 a. 150 b. 600"
+    expected: "a は r0 を取り出した所で止まり {r}。b は {r, r1} で点の合計 150"
+
+  - id: UT-843
+    type: blackbox
+    title: "site_transform の回転で軸に沿った箱なら交わるが有向の箱では外れるノードを選ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/lod-selector.ts の LodSelector"
+    design_ref: "detailed-design.md §10.6"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: "z 軸まわり 45° の行列のデータセットで、移したノードの箱の軸に沿う囲みにはクロップの箱が入り、回った箱そのものとは交わらない配置"
+    expected: "そのノードを選ばない"
+
+  - id: UT-844
+    type: blackbox
+    title: "SiteViewController は箱の変化で選び直し、ドラッグの間だけ間引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の setCrop と箱の変化の通知"
+    design_ref: "detailed-design.md §10.6、detailed-design.md §10.8"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "a. 箱を setCrop b. null を setCrop c. 取っ手のドラッグの move を 10 ms ごとに 30 回 d. 離す"
+    expected: "a・b は間引きを待たずに選び直し、選択に有向の箱(b は無し)が渡る。c は 100 ms に 1 回で、通知が move ごとに done 偽で出る。d は通知が done 真で 1 回"
+
+  - id: UT-845
+    type: blackbox
+    title: "入れたときの箱を求める口は今のカメラとサイトの箱を使い、全体を表示と遠平面はサイトの箱のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §10.6、detailed-design.md §10.8、functional-design.md §9.6"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "サイトの箱がある状態で a. 口を呼ぶ b. サイトの箱より小さい箱でクロップして全体を表示し、遠平面を読む c. サイトの箱が無い状態で口を呼ぶ"
+    expected: "a は同じカメラとサイトの箱で visibleCropBox を呼んだ値。b は視点と遠平面がクロップなしと同じ。c は null"
+
+  - id: UT-846
+    type: blackbox
+    title: "CropController のカーソルを canvas の style へ当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の attach"
+    design_ref: "detailed-design.md §10.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "偽の canvas で取っ手の上へ移動し、押し、離して外へ移動する"
+    expected: "canvas の style.cursor が順に grab・grabbing・既定"
+
+  - id: UT-847
+    type: blackbox
+    title: "選択中の組が変わった時だけ写しから箱を引き、写しの変化では動かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts のサイトの切り替え"
+    design_ref: "detailed-design.md §10.8、functional-design.md §9.7、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "写しに (A, 1) の箱がある。a. (A, 1) を開く b. (A, 2) へ切り替える c. (A, 1) を開いた状態で写しの (A, 1) の箱だけを替える d. サイトを閉じる e. (B, 1) を開く"
+    expected: "signal が a. (A, 1) の箱 b. null c. 変わらない d. null e. null"
+
+  - id: UT-848
+    type: blackbox
+    title: "入れると入れたときの箱を置いて保存し、サイトの箱が無ければ何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の入れる"
+    design_ref: "detailed-design.md §10.8、functional-design.md §9.3、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "(A, 1) を開いて a. サイトの箱があり、入れたときの箱を求める口が箱 X を返す b. サイトの箱が無い c. サイトを開いていない"
+    expected: "a は signal が X で、settings の patch が crop (A, 1, X) で 1 回。b・c は signal が null で patch を出さない"
+
+  - id: UT-849
+    type: blackbox
+    title: "切ると box null で保存し、リセットはサイトの箱で角 0 を置いて保存する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の切る・リセット"
+    design_ref: "detailed-design.md §10.8、functional-design.md §9.4、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "(A, 1) でクロップ中に a. リセット b. 切る。c. サイトの箱が無い状態でリセット"
+    expected: "a は signal がサイトの箱の center・size で yaw 0 になり、その箱で patch。b は signal が null で crop (A, 1, null) の patch。c は何もしない"
+
+  - id: UT-850
+    type: blackbox
+    title: "箱の変化は離した時だけ保存する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の箱の変化の受け取り"
+    design_ref: "detailed-design.md §10.4、functional-design.md §9.7"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "クロップ中に changed(X, 偽)・changed(Y, 偽)・changed(Z, 真) を受ける"
+    expected: "signal が X・Y・Z と替わり、patch は Z で 1 回だけ"
+
+  - id: UT-851
+    type: blackbox
+    title: "保存できなかったら app:crop に知らせを出し、次に保存できたら消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の知らせ"
+    design_ref: "detailed-design.md §10.3.2、functional-design.md §9.8、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "保存の結果を a. saved 偽 b. settings:update の失敗 c. その後に saved 真。別に d. pointSize の保存の失敗"
+    expected: "a・b は対象 app:crop の知らせが 1 つで、signal の箱はそのまま。c で知らせが消える。d は知らせを出さない"
+
+  - id: UT-852
+    type: blackbox
+    title: "右パネルにクロップのスイッチと箱をリセットを置き、状態行にクロップ中を添える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/settings-panel.ts・status-line.ts・app.config.ts の原文と辞書"
+    design_ref: "detailed-design.md §10.1、functional-design.md §9.3"
+    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の settings-panel.ts・status-line.ts・app.config.ts と i18n/ja.json・en.json を読む"
+    expected: "1. 点の大きさの後にスイッチとボタンがあり、スイッチはサイトの箱が無くクロップ中でない間 disabled、ボタンはクロップ中でサイトの箱があるときだけ押せる。スイッチとボタンの title と aria-label が辞書の説明(settings.cropTitle・settings.cropResetTitle)を引く。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. 文言と説明のキーが ja と en にある"
+
+  - id: UT-853
+    type: blackbox
+    title: "レンダラの試験の口は今の箱と画面に写した取っ手の位置を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の createRendererProbe の crop"
+    design_ref: "detailed-design.md §10.1"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. 3D 表示が無い(crop の口が null) b. 箱が無い CropController の口 c. 描く面 200 × 150 px で、箱と、角の四角・面の丸・3 本の折れ線の円弧・軸の線・線分の無い軸の線と、掴む位置が (−0.5, 40)・(200, 150)・(50, 150.5) の面の丸を持つ口を読む"
+    expected: "a は null。b は {box: null, handles: []}。c は box がそのままで、handles の各項目が {kind, id, x, y, onScreen}(id は corner:+-+・face:y-・arc・axis:z の形)。x・y は点の取っ手はその点、円弧は真ん中の折れ線の中点、軸の線は − の側の端から + の側の端へ 3/4 の所で、線分の無い取っ手は返さない。onScreen は 0 ≤ x ≤ 200 かつ 0 ≤ y ≤ 150 のときだけ真((200, 150) は真、y 175 の軸の線・(−0.5, 40)・(50, 150.5) は偽)"
+
+  - id: UT-W403
+    type: whitebox
+    title: "CropController の状態の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-controller.ts"
+    design_ref: "detailed-design.md §10.4"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "a. ドラッグしていない間の move と up b. 箱が null の hover c. 同じ箱を 2 回 setCrop(changed で出していない箱) d. 取っ手の種類 4 つでそれぞれ down・move・up"
+    expected: "a・b は何も出さない。c は 2 回目に何もしない。d はそれぞれの種類のドラッグの関数の結果が changed に出る"
+
+  - id: UT-W404
+    type: whitebox
+    title: "CropService の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/crop.service.ts"
+    design_ref: "detailed-design.md §10.8、detailed-design.md §10.3.2"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "a. クロップ中でない間の changed b. 知らせが無い間に保存が成功 c. インスタンスが選ばれていない間のサイトの組 d. サイトを閉じてから同じ組を開き直す"
+    expected: "a は patch を出さない。b は clear しても例外にならない。c は null。d は写しの今の箱を引き直す"
+
+  - id: UT-856
+    type: blackbox
+    title: "軸の線の候補が 2 本以上なら、3 px を超えて動くまで箱を変えず、動いた向きで軸を選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の down・move・up・cancel"
+    design_ref: "detailed-design.md §10.7.1、detailed-design.md §10.7.2、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "中心 (0, 0, 0)・辺 (10, 10, 10)・yaw 0 の箱を、箱の中心の x の面にある (0, −10, 10) から見る(y と z の軸の線が画面で同じ縦の線に写る)。(0, 0, −2) を写した位置で a. 押して 3 px 上、30 px 上へ動かして離す b. 押して (1, −2) px 動かして離す。押してすぐ取り消す"
+    expected: "押した位置の候補は axis:y と axis:z。a は押しても 3 px までは箱を変えず changed を出さない。30 px で axis:z を選び(ホバーも axis:z)、中心の z だけが増え x・y と辺は変わらない。離すと changed(その箱, 真)。b は離しても changed を出さず、取り消しは changed(押した時の箱, 偽) で箱は押した時のまま"
+  - id: UT-857
+    type: blackbox
+    title: "カーソルはクロップの取っ手 > 計測の道具 > POI の印のホバーの順で、POI のホバーで上書きしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #applyCursor・setPoiState"
+    design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "POI のホバーを置き、計測の道具 distance を選び、クロップの取っ手の上へ動かし、ホバーを替え、取っ手を押し、ホバーを替え、離してクロップを切り、道具を外し、ホバーを外す"
+    expected: "カーソルが pointer → crosshair → grab → grab → grabbing → pointer → 空の順になる"
+  - id: UT-858
+    type: blackbox
+    title: "計測の持ち手でも pointercancel は取り消しで、POI のクリックにしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts の cancel と attach の pointercancel・pointerup"
+    design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "dragging が偽で押下を取る持ち手で、押して pointercancel。もう一度押して動かさずに離す"
+    expected: "pointercancel は cancel を 1 回呼び up を呼ばない。持ち手が取った押下を離しても POI の click の知らせを出さない"

@@ -162,3 +162,53 @@ describe('UT-W81 hardwareConcurrency が無いときの既定', () => {
     expect(n).toBeLessThanOrEqual(4);
   });
 });
+
+describe('UT-1792 NodeDecoderService.decode は色を作らずに位置・nodeMin・indices を返せる', () => {
+  /** 下位 16 ビットだけの位置(上位の語は 0)と色の 0 の点を並べる(rgb は読まない)。 */
+  const bytesOf = (points: readonly (readonly [number, number, number])[]): Uint8Array => {
+    const n = points.length;
+    const buf = new Uint8Array(n * 24);
+    const view = new DataView(buf.buffer);
+    points.forEach(([x, y, z], i) => {
+      let word = 0n;
+      for (let b = 0n; b < 16n; b++) {
+        word |= BigInt((x >>> Number(b)) & 1) << (3n * b);
+        word |= BigInt((y >>> Number(b)) & 1) << (3n * b + 1n);
+        word |= BigInt((z >>> Number(b)) & 1) << (3n * b + 2n);
+      }
+      view.setBigUint64(i * 16 + 8, word, true);
+    });
+    return buf;
+  };
+
+  it('マスク [0, 1, 0] の 3 点は位置 2 点・indices [0, 2]・色の配列なしで、位置は倍精度の nodeMin からの相対', async () => {
+    const w = fakeWorker();
+    const s = new NodeDecoderService(() => w.worker, 1);
+    // nodeMin(倍精度の大きな座標)。位置は nodeMin からの単精度の相対になり、桁を落とさない。
+    const origin = [1_234_567.25, 7_654_321.5, 12.125] as const;
+    const offset = [1_234_567, 7_654_321, 12] as const;
+    const pending = s.decode(
+      { points: 3, bytes: bytesOf([[1, 2, 3], [4, 5, 6], [7, 8, 9]]), mask: Uint8Array.from([0, 1, 0]), attributes: [{ name: 'position', size: 12 }, { name: 'rgb', size: 6 }], scale: [1, 1, 1], offset, origin, colorDivisor: 1, colors: false },
+      new AbortController().signal,
+    );
+    const request = w.requests()[0]!;
+    const { response, transfer } = handleWorkerRequest(request, 0);
+    w.reply(response);
+    const result = await pending;
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const node = result.value;
+    expect(node.points).toBe(2);
+    expect([...node.positions]).toEqual([1 - 0.25, 2 - 0.5, 3 - 0.125, 7 - 0.25, 8 - 0.5, 9 - 0.125]);
+    expect(node.indices).toEqual(Uint32Array.from([0, 2]));
+    expect(node.colors.length).toBe(0);
+    // 位置と番号のバッファを転送する(同じバッファを 2 回挙げない)。
+    expect(transfer).toContain(node.positions.buffer);
+    expect(transfer).toContain(node.indices!.buffer);
+  });
+
+  it('マスクが無ければ indices は null', () => {
+    const { response } = handleWorkerRequest({ id: 1, generation: 0, task: { type: 'decode', input: { ...DECODE_INPUT(), points: 1, bytes: bytesOf([[1, 1, 1]]), attributes: [{ name: 'position', size: 12 }, { name: 'rgb', size: 6 }], colors: false } } }, 0);
+    expect(response.ok && 'positions' in response.value ? response.value.indices : 'x').toBeNull();
+  });
+});

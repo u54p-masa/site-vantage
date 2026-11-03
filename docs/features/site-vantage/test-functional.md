@@ -19,6 +19,10 @@ updated: 2026-11-03
 | [`test-functional/site-dataset.yml`](test-functional/site-dataset.yml) | サイト、データセット、古い結果の破棄 | FT-42〜FT-51・FT-90 |
 | [`test-functional/view.yml`](test-functional/view.yml) | 点群表示、状態行、視点操作、全体表示 | FT-52〜FT-70・FT-91 |
 | [`test-functional/failure-guard.yml`](test-functional/failure-guard.yml) | 失敗表示、Electron の守り、パッケージ | FT-71〜FT-89 |
+| [`test-functional/cache.yml`](test-functional/cache.yml) | キャッシュの上限・普段使い・追い出し・消去・PIN・容量 | FT-200〜FT-216 |
+| [`test-functional/cache-diff.yml`](test-functional/cache-diff.yml) | PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION | FT-217〜FT-226 |
+| [`test-functional/cache-offline.yml`](test-functional/cache-offline.yml) | オフライン、キャッシュの節とオフラインの画面 | FT-240〜FT-253 |
+| [`test-functional/crop.yml`](test-functional/crop.yml) | 点群のクロップ表示 | FT-400〜FT-422 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -65,6 +69,8 @@ updated: 2026-11-03
 - 署名付き URL: 既定で `{instance}/_cdn/?sig=SVSECRET<通番>`、`expires_at_millis` は 1 時間後。Range は `206` と正しい `Content-Range` で返す。
 - 記録: 全要求の時刻・メソッド・パス・`X-Authorization` の有無・`Range`・応答の状態・接続が途中で切られたかを控える。以下「要求の記録」。
 - 振る舞いの差し替え(手順 S): パスの前方一致と回数を指定して、状態コード n を返す / 接続を切る(`drop`)/ 応答を止めて解放されるまで保つ(`hold`)/ Range に `200` と全体で返す / `Content-Range` をずらす / 本文を短くする・長くする / Brotli を壊す / JSON を壊す、に替える。
+- `drop` が効いている間、偽 IVION は接続を使い回させない(差し替えの時点で空きの接続を閉じ、応答に `Connection: close` を付ける)。Chromium のネットワーク層は、使い回した接続が応答の前に切られると同じ要求を新しい接続で黙って送り直すため、アプリの再試行でない要求が数えられてしまう。要求の記録には、その接続で何本目の要求か(`socketRequestIndex`、0 は新しい接続)を残す。
+- `hold` は Chromium の 1 ホストあたりの接続(6 本)を占める。API とデータが同じオリジンなので、データの要求を数多く hold にすると API の要求が送られなくなる。ケースは必要な本数だけを hold にする。
 
 サイトとデータセット(点は箱の中に一様に置き、`scale` は 0.001、`position` は `int32` × 3、`rgb` は `uint16` × 3。形式は [利用ガイド](https://knowledge.navvis.com/docs/point-streaming-api-usage-guide) に従う)。応答は名前の順にしない。
 
@@ -83,8 +89,18 @@ updated: 2026-11-03
 | Near 基準(108) | D14(name `near`) | D1 と同じ形で赤。変換は単位行列。D12 と点の配置が同じ |
 | 遠方 Far(105) | D12(name `far`) | D1 と同じ形で赤。変換は x に +1,000,000 m |
 | Large 敷地(107) | D13(name `large`) | 1,000 m の立方体で赤。根と子 8 個、各 5,000 点 |
+| Dense 群(109。FT-62 だけが足す。他のケースの一覧には出さない) | D15(name `dense`) | 16 m の立方体で赤。段 1 までの 9 ノードに計 300 万点を均等に置く。全体を表示した視点で 200 万点を超えて選ばれる(SwiftShader で GPU のメモリ不足にならない量) |
 
 期待値の控え: Alpha 現場の範囲は `56.0 × 16.0 × 16.0`、総点数は 18,000(D1 + D2)。
+
+キャッシュのケース(§2.7)が使うデータと口:
+
+- パノラマ写真: 各サイトのデータセットごとに 2 枚(`pano/1.nvr`・`pano/2.nvr`、20〜60 KB)。Alpha 現場は 10 枚。一覧・大きさ・ETag は `images(siteId)` で読む。
+- 2D マップ: D2・D9 を除くデータセットの行に `gridmap_filename`(`maps/map.2cm.png`)。`site_model` は建物 1・階 2 の既定の本文。
+- POI: 種類 2・POI 3 件。アイコンは `img/poi_navvis/access_steps.png`・`img/poi_navvis/fire_extinguisher.png`・`img/poi_custom/marker_red.png` と、別のオリジン `icons.example.invalid` の 1 件。
+- 変える口: `replaceImage`・`addImage`・`removeImage`、`bumpDataset`(そのデータセットの点群・`.nvr`・マップの画像の ETag を変える)、`replaceGridmap`、`setSiteModel`、`setPois`、`replaceIcon`・`removeIcon`、`setEtagEnabled`、`setSiteList`、`revokeSignedUrls`。
+- 届かない: `setUnreachable(instance, 真偽)` は `/_cdn/` 以外、`setCdnUnreachable(真偽)` は全インスタンスの `/_cdn/` の接続を応答なしで切る(要求の記録には `dropped` で残る)。
+- 手順 S は `method` でも絞れる(例: `GET` の `pano/1.nvr` だけを hold にし、`HEAD` は通す)。
 
 ### 2.4. 実 IVION kke(接続先: kke)
 
@@ -97,8 +113,8 @@ updated: 2026-11-03
 ### 2.5. mmview2 の比較(手順 M)
 
 - 環境 `dev-default` の mmview2 に [docs/testing/README.md](../../testing/README.md) §2.5 に従って入り、RVCテスト２を開いて POI ツールパネルを開く。読むだけで、POI を作らない・変えない。
-- 見出し・一覧の行・ボタンの要素の計算スタイル(`font-size`・`font-weight`・`color`・`background-color`・`border-*-width`・`border-radius`・`padding-*`)と `height` を読む。ライトとダークの両方を読む。
-- 比較: 文字の大きさ・太さ・色は一致、寸法は ±1 px。POI が 0 件で行を読めないときは行の比較だけ blocked にする。
+- 比べる要素と値は次の 3 つ(機能設計 §1.2)。ボタン = POI ツールパネルの `.cmd-btn` の `height`。行 = POI ツールパネルの `.check-row`(「メインのビューに表示中のアイテムのみ」の 1 行)の `height`。節の見出し = 右パネルの見出し `.right-panel-header` の `font-size` と `font-weight`。ライトとダークの両方を読む。
+- 比較: 文字の大きさ・太さは一致、高さは ±1 px。色・余白・枠は比べない(色は共有のトークンで、ST-35 が見る)。
 
 ### 2.6. 作業フォルダと後片付け
 
@@ -106,17 +122,46 @@ updated: 2026-11-03
 - 後片付け: アプリを閉じ(10 秒で終わらなければ kill)、偽 IVION を止め、環境 K の daemon を止めて、作業フォルダをフォルダごと消す。`temp/site-vantage-ft-shots/` は証跡として残す。
 - 実施の途中で止めたときも同じ後片付けを行う。
 
+### 2.7. キャッシュとオフライン(FT-200〜FT-253)
+
+- 口 C: メインの evaluate で `__siteVantageTest.cacheStats()` を呼ぶ。`cloud`・`pano` ごとに `hits`・`fetches`・`writes`・`evictions`・`corrupt`・`usedBytes`(詳細設計 §8.4.3)。
+- 口 V: 口 H の `ipcLog()` の最後の `cache:changed` の `args[0]`(`cache:get` と同じ形。機能設計 §7.12)。PIN の行は `pins` の要素を `siteId` で引く。`settings:update` の結果と `connectivity:changed` も同じ記録から読む。
+- 環境 G: ケースが示すときだけ、手順 L の環境変数に `SITE_VANTAGE_TEST_CACHE_GB_BYTES=<G>` を足す。上限の「1 GB」が G バイトになる。G を足したケースでは、画面の大きさの数字ではなく口 V の値で大きさを判定する。
+- 上限の操作: `cache-limit-cloud`・`cache-limit-pano` の選択欄で値(GB の数。`0` が無効)を選ぶ。
+- 手順 P(PIN): サイトを開いて落ち着くのを待ち、ケースが示すときだけ `cache-include-pois` を入れ、`cache-pin` を押す。「完了まで」とあれば、その `pin-row` の `data-pin-state` が `done` になるまで待つ(上限 300 秒)。
+- PIN の行: 操作は行の中の `pin-cancel`・`pin-unpin`・`pin-resume`・`pin-check`・`pin-refetch` と、容量不足の `pin-set-limit-cloud`・`pin-set-limit-pano`。状態は `data-pin-state`(`queued`・`estimating`・`fetching`・`done`・`checking`・`diff`・`stopped`・`shortage`)、文は `pin-status`。
+- 測り値: 環境 G を足さずに別の作業フォルダで F1 に手順 G を行い、次を測って実施の記録に控える(偽 IVION の内容は決まっているので 1 回でよい)。
+  - Mc(A)・Mc(B): Alpha 現場、次に Beta 倉庫を開いて落ち着くたびの、口 C の `cloud.usedBytes` の増分。
+  - Pc・Pp: 作業フォルダを替え、Alpha 現場で手順 P(POI なし、完了まで)をした後の口 V の行の `estimateBytes.cloud`・`estimateBytes.pano`。
+- 印: その時点の要求の記録の件数を控えることを「印を付ける」、それより後の要求を「印の後」と書く。「octree.bin の GET」は `file` が `octree.bin` で `method` が `GET` の要求、「.nvr の GET」は `file` が `pano/` で始まる `GET`。
+- 断つ・戻す: 偽 IVION の `setUnreachable('iv', true)` と `setCdnUnreachable(true)` を「断つ」、両方を偽にするのを「戻す」。断った後は、ケースが別の契機を示さなければ `sites-reload` を押して `offline-badge` が出るまで待つ。
+- キャッシュのフォルダ: `user-data/cache/` の `pins.json`・`cloud/index.json`・`cloud/objects/`・`pano/index.json`・`pano/objects/`(詳細設計 §8.2.1)。索引はまとめて書かれるので、読む前に 6 秒待つ。索引のキーは `|` で区切り、2 番目の要素がインスタンス ID、3 番目がサイト ID。
+### 2.8. クロップの試験(FT-400〜FT-422)
+
+見本は `site-vantage/e2e/crop.spec.ts`。
+
+- 口 C: レンダラの evaluate で `globalThis.__siteVantageTestRenderer.crop()` を読む(`--test-hooks` のビルドだけにある)。値は `{box, handles}` で、`box` は `{center, size, yaw}`(サイト座標の m とラジアン。詳細設計 §10.2.1)か null、`handles` は画面に写った取っ手の `{kind, id, x, y, onScreen}`(`x`・`y` は掴む位置で、`view-canvas` の左上からの px。`onScreen` は掴む位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあれば真。近平面より奥にあっても画面の外に写る取っ手は偽で、掴めない)。`id` は `corner:+-+`(x・y・z の符号)・`face:x+`・`arc`・`axis:z` の形。3D 表示ができる前は値の全体が null。
+- 手順 C(クロップを入れる): サイトを開いて落ち着くのを待ち、`crop-toggle` を入れ、`view-cropping` が出るまで待つ。口 C の box を B0 と控える。
+- D(ドラッグ): 「h を … 先へ D」は、h の位置で左ボタンを押し、先まで 10 回に分けて動かして離す。h の `onScreen` が偽の取っ手は掴めないので、手順で「全体を表示」(`view-fit`。サイトの箱へ視点を当て、クロップの箱は変えない。機能設計 §9.6)を押して落ち着くのを待ってから読み直す(FT-408 など、前の操作で視点が動くケースは手順に書く)。「face:x+ を n 割の所まで D」は、画面で face:x- から face:x+ への線の face:x- から n 割の点を先とする(z などの軸も同じ)。
+- 箱の比較: 中心と辺は ±0.01 m、yaw は ±0.001 rad で「同じ」とする。yaw が 0 の箱の上端・下端は中心 ± 辺 ÷ 2。
+- crops: `user-data` の settings.json の `crops`(行 `{instanceId, siteId, box}`。詳細設計 §10.2.2)。「F1 の行」は `instanceId` が settings.json の `instances` の F1 の ID の行。
+- 色: 取っ手と辺の色は点の色の判定(§2.2 の ±16)に入らない前提で、クロップ中も N をそのまま数える。取っ手が判定に入って N が狂うときは要確認として報告する。
+- 手順 W(保存を失敗させる): 起動の後、`user-data` の settings.json を消して同じ名前の空のフォルダを置く。戻すときはそのフォルダを消す。作業フォルダの中だけを触る。
+
 ## 3. 方針
 
 - 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・`user-data` のファイルを判定に使う。
 - 分担: LOD の重みと打ち切りの式、メモリの予算の値、Morton の復号と属性の読み飛ばし、座標の式の数値、カメラの量の値、待ち行列の上限(`busy`)、受け口の送信元の検査(サブフレーム・worker)、大きさの変化での LOD の選び直しは単体試験([test-unit.md](test-unit.md))が持つ。
 - 分担: 性能(30 秒・30 fps)、メモリの上限の実測、実 IVION の承認によるログイン、Windows のパッケージの起動と実機の見た目・操作感は総合試験([test-system.md](test-system.md))が持つ。開発のコンテナはソフトウェア描画なので、機能試験では速さを判定しない。
 - 実 IVION では同じ状況を作れない失敗系は偽 IVION で、実データの形式への適合は kke で見る。
+- 分担(キャッシュ): 追い出しの順序の細部、ストレージの空きの不足、索引と台帳の書き込みの間隔と壊れた行、PIN の門の予算、キーと版の求め方は単体試験が持つ。キャッシュの効き目(2 回目の表示の速さ)は総合試験が持つ。
 
 ## 4. 最新の実施状況
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 未実施
+- 最終実施: 2026-11-03(FT-1〜FT-91: ローカルの Electron + 偽 IVION・kke。FT-400〜FT-422: 偽 IVION。描画は SwiftShader)
+- 合否: FT-1〜FT-91 は 91 件中 pass 81 / fail 7(FT-50・51・71・74・75・78・86)/ blocked 3(FT-5・62・88)。FT-400〜FT-422 は pass 19 / fail 2(FT-410・FT-421)/ blocked 1(FT-422)
+- タスク: [20261103-site-vantage-ivion-site-view](../../tasks/doing/20261103-site-vantage-ivion-site-view.md)、[20261103-site-vantage-cloud-crop](../../tasks/doing/20261103-site-vantage-cloud-crop.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

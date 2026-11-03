@@ -1,9 +1,11 @@
 // IPC の受け口とメインの状態(詳細設計 §3.2・§4.2)。許可したウィンドウの主フレームからだけ受け、引数を確かめ、結果は Result で返す。
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import {
-  type AppSettings,
   type AuthView,
   CHANNELS,
+  type ConnectivityChanged,
+  type OfflineReason,
+  type SiteList,
   type CloudReadNodeRequest,
   type CloudReadRequest,
   MAX_CANCEL_IDS,
@@ -12,48 +14,105 @@ import {
   type DatasetOpened,
   type InstanceList,
   type InstanceView,
+  type PoiIcon,
+  type PoiList,
   type SettingsInfo,
   type SettingsPatch,
+  type SettingsUpdated,
+  type SiteModel,
   type SiteOpened,
   type SiteView,
+  type VolumeList,
+  type VolumeLoaded,
+  type VolumeSaveRequest,
+  type VolumeSaved,
   isIntId,
   isNonEmptyString,
   parseCloudRead,
   parseCloudReadNode,
   parseSettingsPatch,
+  parseVolumeSave,
 } from '../shared/bridge-api.ts';
-import { type Result, err, ok } from '../shared/result.ts';
+import { type CacheKind, type CacheView, isCacheKind, isPinHandle, isPinId } from '../shared/cache-api.ts';
+import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
+import type { CacheService } from './cache/cache-service.ts';
+import { isUnreachable, opensFromCache } from './offline.ts';
+import { type Result, type ResultError, err, ok } from '../shared/result.ts';
+import {
+  APP_CLOSE_CHANNELS,
+  type FileRefDto,
+  MODEL3D_CHANNELS,
+  MODEL3D_LIMITS,
+  isFileRole,
+  isHandle,
+  isIdString,
+  isOffset,
+  isOperationId,
+  isReadSize,
+  isTotalBytes,
+  isVersionString,
+  isWriteId,
+  normalizeCategoryName,
+  normalizeFileName,
+  parseArea,
+  parseFileRef,
+  parseLibraryItemInput,
+  parsePlacementInput,
+  parseWriteCondition,
+} from '../shared/model3d-api.ts';
+import type { AiBackendHooks } from './ai/ai-service.ts';
+import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
+import type { PlacementScope } from './model3d/storage-provider.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
 import type { ResolveHost } from './address-policy.ts';
 import { AuthFlow } from './auth-flow.ts';
 import type { InstanceStore } from './instance-store.ts';
 import { type FetchFn, IvionClient, IvionError, type LoginTokens, type RefreshTokenStore, type SecretSink, readJson, statusError } from './ivion-client.ts';
-import { MAX_CONCURRENT_DATASET_OPENS, ReadGate } from './node-fetcher.ts';
+import type { MeasureStore } from './measure-store.ts';
+import { MAX_CONCURRENT_DATASET_OPENS, PIN_CONCURRENT_READS, PIN_INFLIGHT_BYTES, PIN_QUEUED_READS, ReadGate } from './node-fetcher.ts';
 import type { OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
 import type { SettingsStore } from './settings-store.ts';
 import { isOlderThanMinimum } from './dataset-compat.ts';
-import { SiteSession, readJsonArray } from './site-session.ts';
+import { type OfflineStore, SiteSession, readJsonArray } from './site-session.ts';
+import type { VolumeStore } from './volume-store.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
-  settingsUpdate(patch: SettingsPatch): AppSettings;
+  settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated>;
   instancesList(): InstanceList;
   instancesAdd(url: string, name: string | undefined): InstanceView;
-  instancesRemove(instanceId: string): void;
+  instancesRemove(instanceId: string): Promise<void>;
   instancesSelect(instanceId: string | null): AuthView;
   authStart(): Promise<void>;
   authReopen(): void;
   authCancel(): void;
   authRetry(): Promise<void>;
   authLogout(): void;
-  sitesList(): Promise<SiteView[]>;
+  sitesList(): Promise<SiteList>;
   siteOpen(siteId: number): Promise<SiteOpened>;
   siteClose(): void;
   datasetOpen(handle: number, datasetId: number): Promise<DatasetOpened>;
+  siteModel(handle: number): Promise<SiteModel>;
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array>;
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array>;
   cloudCancel(requestIds: readonly number[]): void;
+  cacheGet(): Promise<CacheView>;
+  cacheClear(kind: CacheKind): Promise<void>;
+  cachePin(handle: number, includePois: boolean): Promise<string>;
+  cacheResume(pinId: string): Promise<void>;
+  cacheCheck(pinId: string): Promise<void>;
+  cacheCancelPin(pinId: string): Promise<void>;
+  cacheUnpin(pinId: string): Promise<void>;
+  volumeList(handle: number): VolumeList;
+  volumeLoad(handle: number, id: string): VolumeLoaded;
+  volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
+  volumeDelete(handle: number, id: string): void;
+  measureList(handle: number): MeasureList;
+  measurePut(handle: number, measurement: Measurement): MeasurePutResult;
+  measureRemove(handle: number, id: string): MeasureRemoveResult;
+  poisList(handle: number): Promise<PoiList>;
+  poiIcon(handle: number, iconId: number): Promise<PoiIcon>;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -74,18 +133,29 @@ export interface IpcRecord {
   readonly rejected?: true;
 }
 
-export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, handlers: IpcHandlers, record?: (entry: IpcRecord) => void): void {
+/** 1 つのチャネルの受け口を登録する関数(送り手の検査・Result への写し・記録を共有する)。 */
+export type Registrar = (channel: string, fn: (...args: unknown[]) => unknown) => void;
+
+/** toResultError() を持つ例外(IvionError・StorageError・InvalidArgumentError)。 */
+const hasResultError = (error: unknown): error is { toResultError(): ResultError } =>
+  error instanceof Error && typeof (error as { toResultError?: unknown }).toResultError === 'function';
+
+/**
+ * 受け口の登録(詳細設計 §14.1.1)。registerIpc と registerModel3dIpc が共有する。
+ * 例外は toResultError() を持つものだけその値を写し、他は文(URL・パスを含みうる)を捨てて invalid にする。
+ */
+export function createRegistrar(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, record?: (entry: IpcRecord) => void): Registrar {
   const run = async (fn: (...args: unknown[]) => unknown, args: unknown[]): Promise<Result<unknown>> => {
     try {
       return ok(await fn(...args));
     } catch (error) {
-      if (error instanceof IvionError) return { ok: false, error: error.toResultError() };
+      if (hasResultError(error)) return { ok: false, error: error.toResultError() };
       // 未知の例外の文は URL を含みうるので捨てる。
       safeLog('ipcFailed');
       return err('invalid', { reason: 'response' });
     }
   };
-  const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
+  return (channel, fn) => {
     ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<Result<unknown>> => {
       if (!isTrustedSender(event, getApp())) {
         record?.({ channel, args, rejected: true });
@@ -96,6 +166,10 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
       return result;
     });
   };
+}
+
+export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, handlers: IpcHandlers, record?: (entry: IpcRecord) => void): void {
+  const handle = createRegistrar(ipcMain, getApp, record);
   const instanceId = (v: unknown): string => {
     if (!isNonEmptyString(v)) throw badArgument();
     return v;
@@ -131,6 +205,7 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
   handle(CHANNELS.siteOpen, (id) => handlers.siteOpen(intId(id)));
   handle(CHANNELS.siteClose, () => handlers.siteClose());
   handle(CHANNELS.datasetOpen, (h, d) => handlers.datasetOpen(intId(h), intId(d)));
+  handle(CHANNELS.siteModel, (h) => handlers.siteModel(intId(h)));
   handle(CHANNELS.cloudReadHierarchy, (v) => handlers.cloudReadHierarchy(read(v)));
   handle(CHANNELS.cloudReadNode, (v) => {
     const request = parseCloudReadNode(v);
@@ -141,11 +216,127 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     if (!Array.isArray(v) || v.length > MAX_CANCEL_IDS || !v.every(isIntId)) throw badArgument();
     handlers.cloudCancel(v);
   });
+  const pinId = (v: unknown): string => {
+    if (!isPinId(v)) throw badArgument();
+    return v;
+  };
+  handle(CHANNELS.cacheGet, () => handlers.cacheGet());
+  handle(CHANNELS.cacheClear, (kind) => {
+    if (!isCacheKind(kind)) throw badArgument();
+    return handlers.cacheClear(kind);
+  });
+  handle(CHANNELS.cachePin, (h, includePois) => {
+    if (!isPinHandle(h) || (includePois !== undefined && typeof includePois !== 'boolean')) throw badArgument();
+    return handlers.cachePin(h, includePois === true);
+  });
+  handle(CHANNELS.cacheResume, (id) => handlers.cacheResume(pinId(id)));
+  handle(CHANNELS.cacheCheck, (id) => handlers.cacheCheck(pinId(id)));
+  handle(CHANNELS.cacheCancelPin, (id) => handlers.cacheCancelPin(pinId(id)));
+  handle(CHANNELS.cacheUnpin, (id) => handlers.cacheUnpin(pinId(id)));
+  // 体積の記録(詳細設計 §11.10)。ID はメインが発番した記録の ID で、パスはメインが決める。
+  const recordId = (v: unknown): string => {
+    if (!isNonEmptyString(v) || v.length > 64) throw badArgument();
+    return v;
+  };
+  handle(CHANNELS.volumeList, (h) => handlers.volumeList(intId(h)));
+  handle(CHANNELS.volumeLoad, (h, id) => handlers.volumeLoad(intId(h), recordId(id)));
+  handle(CHANNELS.volumeSave, (h, v) => {
+    const request = parseVolumeSave(v);
+    if (request === null) throw badArgument();
+    return handlers.volumeSave(intId(h), request);
+  });
+  handle(CHANNELS.volumeDelete, (h, id) => handlers.volumeDelete(intId(h), recordId(id)));
+  handle(CHANNELS.measureList, (h) => handlers.measureList(intId(h)));
+  handle(CHANNELS.measurePut, (h, v) => {
+    const handleId = intId(h);
+    const measurement = parseMeasurement(v);
+    if (measurement === null) throw badArgument();
+    return handlers.measurePut(handleId, measurement);
+  });
+  handle(CHANNELS.measureRemove, (h, id) => {
+    const handleId = intId(h);
+    if (!isNonEmptyString(id) || id.length > MEASURE_LIMITS.idLength) throw badArgument();
+    return handlers.measureRemove(handleId, id);
+  });
+  handle(CHANNELS.poisList, (h) => handlers.poisList(intId(h)));
+  handle(CHANNELS.poiIcon, (h, i) => handlers.poiIcon(intId(h), intId(i)));
+}
+
+/**
+ * 3D モデルと app:close の受け口(詳細設計 §14.4)。形と上限を shared/model3d-api.ts の検証関数で確かめ、違反は保存先へ渡さず invalidArgument にする。
+ * ID の形は見ず(Model3dBackend が保存先の isRecordId に問う)、取り回し番号の引き当ても Model3dBackend が行う。
+ * appClose は閉じる要求を送る前なら invalidArgument を投げる(詳細設計 §14.8.4)。
+ */
+export function registerModel3dIpc(
+  ipcMain: Pick<IpcMain, 'handle'>,
+  getApp: () => WebContents | null,
+  handlers: Model3dHandlers,
+  appClose: () => void,
+  record?: (entry: IpcRecord) => void,
+): void {
+  const handle = createRegistrar(ipcMain, getApp, record);
+  const C = MODEL3D_CHANNELS;
+  const need = <T>(value: T | null): T => {
+    if (value === null) throw badArgument();
+    return value;
+  };
+  const is = <T>(guard: (v: unknown) => v is T) => (v: unknown): T => {
+    if (!guard(v)) throw badArgument();
+    return v;
+  };
+  const orNull = <T>(check: (v: unknown) => T) => (v: unknown): T | null => (v === null ? null : check(v));
+  const handleArg = is(isHandle);
+  const id = is(isIdString);
+  const version = is(isVersionString);
+  const opId = is(isOperationId);
+  const category = (v: unknown): string => need(normalizeCategoryName(v));
+  const fileName = (v: unknown): string => need(normalizeFileName(v));
+  const ref = (v: unknown): FileRefDto => need(parseFileRef(v));
+  const role = is(isFileRole);
+  const total = is(isTotalBytes);
+  const chunk = (v: unknown): Uint8Array => {
+    if (!(v instanceof Uint8Array) || v.byteLength < 1 || v.byteLength > MODEL3D_LIMITS.chunkBytes) throw badArgument();
+    return v;
+  };
+
+  handle(C.status, () => handlers.status());
+  handle(C.authStart, () => handlers.authStart());
+  handle(C.placementsList, (h) => handlers.placementsList(handleArg(h)));
+  handle(C.placementGet, (h, i) => handlers.placementGet(handleArg(h), id(i)));
+  handle(C.placementPut, (h, i, input, v, op) =>
+    handlers.placementPut(handleArg(h), orNull(id)(i), need(parsePlacementInput(input)), orNull(version)(v), orNull(opId)(op)),
+  );
+  handle(C.placementRemove, (h, i, v) => handlers.placementRemove(handleArg(h), id(i), version(v)));
+  handle(C.libraryList, () => handlers.libraryList());
+  handle(C.libraryPut, (i, input, v, create, op) =>
+    handlers.libraryPut(orNull(id)(i), need(parseLibraryItemInput(input)), orNull(version)(v), orNull(category)(create), orNull(opId)(op)),
+  );
+  handle(C.libraryRemove, (i, v) => handlers.libraryRemove(id(i), version(v)));
+  handle(C.categoryAdd, (name) => handlers.categoryAdd(category(name)));
+  handle(C.categoryRename, (from, to) => handlers.categoryRename(category(from), category(to)));
+  handle(C.categoryRemove, (name) => handlers.categoryRemove(category(name)));
+  handle(C.fileStat, (r) => handlers.fileStat(ref(r)));
+  handle(C.fileRead, (r, offset, size, v) => {
+    if (!isOffset(offset) || !isReadSize(size) || !Number.isSafeInteger(offset + size)) throw badArgument();
+    return handlers.fileRead(ref(r), offset, size, version(v));
+  });
+  handle(C.prepareBegin, (op, area, r, name, bytes) => handlers.prepareBegin(opId(op), need(parseArea(area)), role(r), fileName(name), total(bytes)));
+  handle(C.convertedBegin, (r, bytes, condition) => handlers.convertedBegin(ref(r), total(bytes), need(parseWriteCondition(condition))));
+  handle(C.writeChunk, (w, offset, bytes) => handlers.writeChunk(is(isWriteId)(w), is(isOffset)(offset), chunk(bytes)));
+  handle(C.writeFinish, (w) => handlers.writeFinish(is(isWriteId)(w)));
+  handle(C.writeAbort, (w) => handlers.writeAbort(is(isWriteId)(w)));
+  handle(C.prepareCopy, (op, from, r, name) => handlers.prepareCopy(opId(op), ref(from), role(r), fileName(name)));
+  handle(C.opQuery, (op) => handlers.opQuery(opId(op)));
+  handle(C.opAbort, (op) => handlers.opAbort(opId(op)));
+  handle(C.cancel, (op) => handlers.cancel(opId(op)));
+  handle(APP_CLOSE_CHANNELS.close, () => appClose());
 }
 
 export interface BackendDeps {
   readonly settings: SettingsStore;
   readonly instances: InstanceStore;
+  /** 計測のファイル(詳細設計 §13.3)。 */
+  readonly measures: Pick<MeasureStore, 'list' | 'put' | 'remove' | 'removeInstance'>;
   readonly tokens: RefreshTokenStore & { readonly encryptionAvailable: boolean };
   readonly allowlist: Pick<OriginAllowlist, 'setInstances' | 'addSigned' | 'clearSigned'>;
   readonly fetch: FetchFn;
@@ -153,9 +344,16 @@ export interface BackendDeps {
   readonly openExternal: (url: string) => void | Promise<void>;
   readonly osLanguage: 'ja' | 'en';
   readonly send: (event: { readonly instanceId: string } & AuthView) => void;
-  readonly allowLoopbackHttp?: boolean;
+  /** キャッシュと PIN(詳細設計 §8)。 */
+  readonly cache: CacheService;
+  /** connectivity:changed(詳細設計 §8.10.5)。 */
+  readonly sendConnectivity?: (event: ConnectivityChanged) => void;
   /** 試験の口だけが置く(詳細設計 §3.4)。 */
   readonly onSecret?: SecretSink;
+  /** 体積の計測の記録(詳細設計 §11.9)。 */
+  readonly volumes: Pick<VolumeStore, 'list' | 'load' | 'save' | 'delete' | 'removeInstance'>;
+  /** AI のラベル付け(詳細設計 §15.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でラベルを消す。 */
+  readonly ai?: AiBackendHooks;
 }
 
 interface Connection {
@@ -164,13 +362,29 @@ interface Connection {
 }
 
 /** メインの状態: 選択中のインスタンス・インスタンスごとの接続・開いているサイト(選択はメインが持つ)。 */
-export class Backend implements IpcHandlers {
+export class Backend implements IpcHandlers, SiteScopes {
   readonly #deps: BackendDeps;
   readonly #connections = new Map<string, Connection>();
   readonly #gate = new ReadGate();
   readonly #openGate = new ReadGate(MAX_CONCURRENT_DATASET_OPENS, Number.POSITIVE_INFINITY);
+  /** PIN の仕事の門(表示の門と別。詳細設計 §8.6.2)。 */
+  readonly #pinGate = new ReadGate(PIN_CONCURRENT_READS, PIN_INFLIGHT_BYTES, PIN_QUEUED_READS);
+  readonly #pinOpenGate = new ReadGate(MAX_CONCURRENT_DATASET_OPENS, Number.POSITIVE_INFINITY);
+  /** site:open の世代(PIN の仕事のセッションも取り回し番号を進めるので別に数える)。 */
+  #openGeneration = 0;
+  /** インスタンスごとのキャッシュから開く理由(null はオンラインでログイン済み)。 */
+  readonly #offline = new Map<string, OfflineReason | null>();
+  /** sites:list で控えたサイトの行(PIN の表示名。インスタンス ID|サイト ID)。 */
+  readonly #siteRows = new Map<string, SiteView>();
   #selectedId: string | null = null;
   #session: SiteSession | null = null;
+  /** 開いているサイトの取り回し番号・インスタンス ID・サイト ID の組(体積の記録の対象。§11.1)。 */
+  #volumeTarget: { readonly handle: number; readonly instanceId: string; readonly siteId: number } | null = null;
+  /** 開いているサイトの ID(計測の口が引く)。 */
+  #sessionSiteId = -1;
+  /** 開いているサイトの配置の範囲(詳細設計 §14.4.1)。 */
+  #scope: PlacementScope | null = null;
+  readonly #siteListeners = new Set<(site: OpenSite | null) => void>();
   #nextHandle = 1;
   /** インスタンスごとの版の判定(真は 11.9.5 より古い)。 */
   readonly #oldVersion = new Map<string, boolean>();
@@ -184,6 +398,57 @@ export class Backend implements IpcHandlers {
     this.#deps = deps;
     this.#syncAllowlist();
     for (const i of deps.instances.list()) this.#connect(i.id, i.url);
+    deps.cache.bind({
+      instanceName: (id) => this.#deps.instances.get(id)?.name,
+      loggedIn: (id) => this.#connections.get(id)?.client.view.state === 'loggedIn',
+      offline: (id) => this.#reasonOf(id) !== null,
+      openSource: (id, siteId) => this.#pinSource(id, siteId),
+      siteBody: (id, siteId, name) => {
+        const row = this.#siteRows.get(`${id}|${siteId}`) ?? { id: siteId, name, description: '' };
+        return new TextEncoder().encode(JSON.stringify({ id: row.id, name: row.name, description: row.description }));
+      },
+    });
+  }
+
+  /** キャッシュから開く理由(詳細設計 §8.10.1)。 */
+  #reasonOf(id: string): OfflineReason | null {
+    const client = this.#connections.get(id)?.client;
+    return client === undefined ? 'notLoggedIn' : opensFromCache(client.view.state, client.connectivity);
+  }
+
+  /** ログインと接続の状態が変わるたびに求め直し、変わったら切り替える(詳細設計 §8.10.2)。 */
+  #evaluate(id: string): void {
+    const connection = this.#connections.get(id);
+    if (connection === undefined) return;
+    const reason = this.#reasonOf(id);
+    const before = this.#offline.has(id) ? this.#offline.get(id) : undefined;
+    this.#offline.set(id, reason);
+    if (before === undefined || before === reason) return;
+    const client = connection.client;
+    const event: { -readonly [K in keyof ConnectivityChanged]: ConnectivityChanged[K] } = { instanceId: id, connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client.lastOnlineAt };
+    const session = this.#selectedId === id ? this.#session : null;
+    if (reason !== null && before === null) {
+      this.#deps.cache.stopInstance(id);
+      if (this.#selectedId === id && (session === null || !session.offline)) {
+        const pin = session === null ? undefined : this.#deps.cache.offlinePins(id).find((p) => p.siteId === session.siteId);
+        if (session !== null && pin !== undefined) {
+          event.reopenDatasets = session.goOffline(this.#deps.cache.offlineStore(pin));
+        } else {
+          // 開けるサイトでなければ閉じる(§4.7)。
+          if (session !== null) event.closedSiteId = session.siteId;
+          this.siteClose();
+        }
+      }
+    }
+    if (reason === null && session !== null && session.offline) {
+      void session
+        .goOnline()
+        .then(() => this.#deps.cache.onOnline(id, session.siteId))
+        .catch(() => undefined);
+    } else if (reason === null) {
+      this.#deps.cache.onOnline(id, null);
+    }
+    this.#deps.sendConnectivity?.(event);
   }
 
   #syncAllowlist(): void {
@@ -196,15 +461,22 @@ export class Backend implements IpcHandlers {
       baseUrl: url,
       fetch: this.#deps.fetch,
       tokens: this.#deps.tokens,
-      onChanged: (view) => this.#deps.send({ instanceId: id, ...view }),
-      onSessionLost: () => {
-        if (this.#selectedId === id) this.siteClose();
+      onChanged: (view) => {
+        this.#deps.send({ instanceId: id, ...view });
+        this.#evaluate(id);
       },
+      // ログアウト・更新の拒否は onChanged の判定(§8.10.2)で閉じるか、PIN のサイトならキャッシュの読みへ切り替える。
+      onSessionLost: () => {
+        this.#deps.cache.stopInstance(id);
+        if (this.#selectedId === id) this.#deps.ai?.sessionLost();
+      },
+      onConnectivity: () => this.#evaluate(id),
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
     const flow = new AuthFlow({ client, openExternal: this.#deps.openExternal, isRegistered: () => this.#deps.instances.get(id) !== undefined });
     const connection = { client, flow };
     this.#connections.set(id, connection);
+    this.#offline.set(id, this.#reasonOf(id));
     return connection;
   }
 
@@ -215,15 +487,27 @@ export class Backend implements IpcHandlers {
   }
 
   #view(id: string, url: string, name: string): InstanceView {
-    return { id, url, name, auth: this.#connections.get(id)?.client.view.state ?? 'loggedOut' };
+    const client = this.#connections.get(id)?.client;
+    const reason = this.#reasonOf(id);
+    return { id, url, name, auth: client?.view.state ?? 'loggedOut', connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null };
   }
 
   settingsGet(): SettingsInfo {
     return { settings: this.#deps.settings.settings, osLanguage: this.#deps.osLanguage, encryptionAvailable: this.#deps.tokens.encryptionAvailable, loadFailed: this.#deps.settings.loadFailed };
   }
 
-  settingsUpdate(patch: SettingsPatch): AppSettings {
-    return this.#deps.settings.patch(patch);
+  /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受ける(詳細設計 §10.3.1・§12.3.2)。キャッシュの上限は確かめてから当てる(§8.3)。 */
+  async settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated> {
+    if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
+    if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
+    if (patch.cacheLimits !== undefined) {
+      await this.#deps.cache.ready;
+      this.#deps.cache.checkLimits(patch.cacheLimits);
+    }
+    const updated = this.#deps.settings.patch(patch);
+    if (patch.aiLabel !== undefined) this.#deps.ai?.settingsChanged();
+    if (patch.cacheLimits !== undefined) await this.#deps.cache.applyLimits();
+    return updated;
   }
 
   instancesList(): InstanceList {
@@ -238,8 +522,10 @@ export class Backend implements IpcHandlers {
     return this.#view(added.instance.id, added.instance.url, added.instance.name);
   }
 
-  instancesRemove(instanceId: string): void {
-    if (this.#deps.instances.get(instanceId) === undefined) throw badArgument();
+  async instancesRemove(instanceId: string): Promise<void> {
+    const url = this.#deps.instances.get(instanceId)?.url;
+    if (url === undefined) throw badArgument();
+    const removing = Promise.all([this.#deps.cache.removeInstance(instanceId), this.#deps.ai?.instanceRemoved(url)]);
     if (this.#selectedId === instanceId) {
       this.siteClose();
       this.#selectedId = null;
@@ -249,9 +535,13 @@ export class Backend implements IpcHandlers {
     connection?.client.dispose();
     this.#connections.delete(instanceId);
     this.#oldVersion.delete(instanceId);
+    this.#offline.delete(instanceId);
     this.#deps.tokens.remove(instanceId);
+    this.#deps.measures.removeInstance(instanceId);
     this.#deps.instances.remove(instanceId);
+    this.#deps.volumes.removeInstance(instanceId);
     this.#syncAllowlist();
+    await removing;
   }
 
   instancesSelect(instanceId: string | null): AuthView {
@@ -262,6 +552,7 @@ export class Backend implements IpcHandlers {
     if (instanceId === null) return { state: 'loggedOut' };
     const { client } = this.#connections.get(instanceId) as Connection;
     client.restoreIfNeeded();
+    void client.retryOnline().catch(() => undefined);
     return client.view;
   }
 
@@ -280,7 +571,10 @@ export class Backend implements IpcHandlers {
   }
 
   authRetry(): Promise<void> {
-    return this.#selected().client.retryRefresh();
+    const { client } = this.#selected();
+    // 接続できないときの「再接続を試す」(詳細設計 §8.10.2)。
+    if (client.connectivity === 'offline' && client.view.state === 'loggedIn' && client.view.refresh !== 'stalled') return client.retryOnline();
+    return client.retryRefresh();
   }
 
   authLogout(): void {
@@ -289,10 +583,22 @@ export class Backend implements IpcHandlers {
     client.logout();
   }
 
-  async sitesList(): Promise<SiteView[]> {
+  async sitesList(): Promise<SiteList> {
     const { client } = this.#selected();
-    const selected = this.#selectedId;
-    const response = await client.authorizedFetch('/api/sites');
+    const selected = this.#selectedId as string;
+    const reason = this.#reasonOf(selected);
+    if (reason !== null) {
+      // 試しの結果を待たずにキャッシュから返す(詳細設計 §8.10.2)。
+      void client.retryOnline().catch(() => undefined);
+      return this.#offlineSites(selected, reason);
+    }
+    let response: Response;
+    try {
+      response = await client.authorizedFetch('/api/sites');
+    } catch (error) {
+      if (isUnreachable(error) && this.#selectedId === selected) return this.#offlineSites(selected, 'unreachable');
+      throw error;
+    }
     if (!response.ok) throw statusError(response.status);
     const rows = await readJsonArray(response);
     const sites: SiteView[] = [];
@@ -303,7 +609,19 @@ export class Backend implements IpcHandlers {
       sites.push({ id, name, description: typeof description === 'string' ? description : '' });
     }
     if (selected === this.#selectedId) this.#siteIds = new Set(sites.map((s) => s.id));
-    return sites;
+    for (const site of sites) this.#siteRows.set(`${selected}|${site.id}`, site);
+    return { sites };
+  }
+
+  /** キャッシュから返す一覧: そのインスタンスの PIN のうち完了か差分ありのサイト。 */
+  async #offlineSites(instanceId: string, reason: OfflineReason): Promise<SiteList> {
+    await this.#deps.cache.ready;
+    const sites = this.#deps.cache
+      .offlinePins(instanceId)
+      .map((p) => ({ id: p.siteId, name: p.site.name, description: this.#siteRows.get(`${instanceId}|${p.siteId}`)?.description ?? '' }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (this.#selectedId === instanceId) this.#siteIds = new Set(sites.map((s) => s.id));
+    return { sites, offline: reason };
   }
 
   async siteOpen(siteId: number): Promise<SiteOpened> {
@@ -311,30 +629,78 @@ export class Backend implements IpcHandlers {
     if (!this.#siteIds.has(siteId)) throw badArgument();
     this.siteClose();
     const instanceId = this.#selectedId as string;
-    const generation = this.#nextHandle;
+    const generation = ++this.#openGeneration;
+    await this.#deps.cache.ready;
+    const reason = this.#reasonOf(instanceId);
+    if (reason !== null) return this.#openOffline(instanceId, siteId, reason, client);
     await this.#checkVersion(instanceId, client);
     // 版を読む間に別の site:open・選択が走っていたら古い要求として捨てる。
-    if (generation !== this.#nextHandle || this.#selectedId !== instanceId) throw new IvionError('aborted');
-    const session = new SiteSession({
-      client,
-      allowlist: this.#deps.allowlist,
-      gate: this.#gate,
-      openGate: this.#openGate,
-      resolveHost: this.#deps.resolveHost,
-      siteId,
-      handle: this.#nextHandle++,
-      ...(this.#deps.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
-      onDecompressed: () => void this.#decompressed++,
-      ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
-    });
+    if (generation !== this.#openGeneration || this.#selectedId !== instanceId) throw new IvionError('aborted');
+    const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, null);
     this.#session = session;
+    this.#sessionSiteId = siteId;
+    this.#scope = { instanceUrl: this.#deps.instances.get(instanceId)?.url ?? '', siteId };
     try {
       const old = this.#oldVersion.get(instanceId) === true;
-      return { handle: session.handle, datasets: await session.listDatasets(old) };
+      const opened = { handle: session.handle, datasets: await session.listDatasets(old) };
+      this.#deps.cache.scheduleAutoCheck(instanceId, siteId);
+      if (this.#session === session) {
+        this.#volumeTarget = { handle: session.handle, instanceId, siteId };
+        this.#emitSite({ handle: session.handle, scope: this.#scope });
+      }
+      return opened;
     } catch (error) {
       if (this.#session === session) this.siteClose();
       throw error;
     }
+  }
+
+  /** キャッシュ(PIN)から開く(詳細設計 §8.10.4)。PIN の自動の確認はしない。 */
+  async #openOffline(instanceId: string, siteId: number, reason: OfflineReason, client: IvionClient): Promise<SiteOpened> {
+    const pin = this.#deps.cache.offlinePins(instanceId).find((p) => p.siteId === siteId);
+    if (pin === undefined) throw badArgument();
+    const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, this.#deps.cache.offlineStore(pin));
+    this.#session = session;
+    // 計測の記録もこの PC にあるので、キャッシュから開いたサイトでも引く。
+    this.#sessionSiteId = siteId;
+    // 3D モデルの保存先(ローカル)もこの PC にあるので、キャッシュから開いたサイトでも配置の範囲を渡す。
+    this.#scope = { instanceUrl: this.#deps.instances.get(instanceId)?.url ?? '', siteId };
+    try {
+      const opened = { handle: session.handle, datasets: await session.listDatasets(), offline: reason };
+      // 体積の記録はこの PC にあるので、キャッシュから開いたサイトでも読み書きできる。
+      if (this.#session === session) {
+        this.#volumeTarget = { handle: session.handle, instanceId, siteId };
+        this.#emitSite({ handle: session.handle, scope: this.#scope });
+      }
+      return opened;
+    } catch (error) {
+      if (this.#session === session) this.siteClose();
+      throw error;
+    }
+  }
+
+  #newSession(client: IvionClient, instanceId: string, siteId: number, gate: ReadGate, openGate: ReadGate, offline: OfflineStore | null): SiteSession {
+    return new SiteSession({
+      client,
+      allowlist: this.#deps.allowlist,
+      gate,
+      openGate,
+      resolveHost: this.#deps.resolveHost,
+      siteId,
+      handle: this.#nextHandle++,
+      instanceId,
+      cache: this.#deps.cache.cloudCache(),
+      offline,
+      onDecompressed: () => void this.#decompressed++,
+      ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
+    });
+  }
+
+  /** PIN の仕事の専用のセッション(ログイン済みでオンラインのときだけ)。 */
+  #pinSource(instanceId: string, siteId: number): SiteSession | null {
+    const client = this.#connections.get(instanceId)?.client;
+    if (client === undefined || this.#reasonOf(instanceId) !== null) return null;
+    return this.#newSession(client, instanceId, siteId, this.#pinGate, this.#pinOpenGate, null);
   }
 
   /** 版を読む(詳細設計 §5.4)。読めたらインスタンスごとに持ち、失敗は判定を飛ばして次の site:open で読み直す。 */
@@ -355,8 +721,30 @@ export class Backend implements IpcHandlers {
   }
 
   siteClose(): void {
+    const wasOpen = this.#session !== null;
     this.#session?.close();
     this.#session = null;
+    this.#volumeTarget = null;
+    this.#scope = null;
+    if (wasOpen) this.#emitSite(null);
+  }
+
+  #emitSite(site: OpenSite | null): void {
+    for (const listener of [...this.#siteListeners]) listener(site);
+    if (site === null) this.#deps.ai?.siteClosed();
+    else if (this.#session !== null) this.#deps.ai?.siteOpened({ ...site, source: this.#session });
+  }
+
+  /** サイトを開いた・閉じた・選択が変わったことの聞き手(Model3dBackend が使う)。 */
+  onSiteChanged(listener: (site: OpenSite | null) => void): () => void {
+    this.#siteListeners.add(listener);
+    return () => void this.#siteListeners.delete(listener);
+  }
+
+  /** 開いているサイトの番号を配置の範囲へ引く。閉じた番号は aborted(詳細設計 §14.4.1)。 */
+  placementScope(handle: number): PlacementScope {
+    this.#open(handle);
+    return this.#scope as PlacementScope;
   }
 
   /** 開いているサイトの番号でなければ aborted(機能設計 §1.3)。 */
@@ -376,6 +764,11 @@ export class Backend implements IpcHandlers {
     return this.#current(handle, this.#open(handle).openDataset(datasetId));
   }
 
+  /** 階の一覧(詳細設計 §12.3.1)。メインは結果を持たない。 */
+  siteModel(handle: number): Promise<SiteModel> {
+    return this.#current(handle, this.#open(handle).readSiteModel());
+  }
+
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array> {
     return this.#counted(this.#current(request.handle, this.#open(request.handle).readHierarchy(request)));
   }
@@ -392,6 +785,122 @@ export class Backend implements IpcHandlers {
 
   cloudCancel(requestIds: readonly number[]): void {
     this.#session?.cancel(requestIds);
+  }
+
+  // ---- キャッシュと PIN(詳細設計 §8.4) ----
+
+  async cacheGet(): Promise<CacheView> {
+    await this.#deps.cache.ready;
+    return this.#deps.cache.view();
+  }
+
+  cacheClear(kind: CacheKind): Promise<void> {
+    return this.#deps.cache.clear(kind);
+  }
+
+  async cachePin(handle: number, includePois: boolean): Promise<string> {
+    const session = this.#session;
+    const instanceId = this.#selectedId;
+    // ログインが無ければ forbidden、接続できなければ offline を先に返す(ログアウト・オフラインで PIN していないサイトは閉じているため)。
+    if (instanceId !== null) {
+      const reason = this.#reasonOf(instanceId);
+      if (reason === 'notLoggedIn') throw new IvionError('forbidden');
+      if (reason === 'unreachable') throw new IvionError('offline');
+    }
+    if (session === null || session.handle !== handle || instanceId === null) throw badArgument();
+    const name = this.#siteRows.get(`${instanceId}|${session.siteId}`)?.name ?? '';
+    return this.#deps.cache.createPin(instanceId, session.siteId, name, includePois);
+  }
+
+  cacheResume(pinId: string): Promise<void> {
+    return this.#deps.cache.resume(pinId);
+  }
+
+  cacheCheck(pinId: string): Promise<void> {
+    return this.#deps.cache.check(pinId);
+  }
+
+  cacheCancelPin(pinId: string): Promise<void> {
+    return this.#deps.cache.cancel(pinId);
+  }
+
+  async cacheUnpin(pinId: string): Promise<void> {
+    const pin = this.#deps.cache.pin(pinId);
+    await this.#deps.cache.unpin(pinId);
+    // キャッシュから開いているサイトの PIN を解除したら閉じる(詳細設計 §8.10.4)。
+    if (pin !== undefined && this.#session?.offline === true && this.#selectedId === pin.instanceId && this.#session.siteId === pin.siteId) {
+      this.siteClose();
+      const client = this.#connections.get(pin.instanceId)?.client;
+      const reason = this.#reasonOf(pin.instanceId);
+      this.#deps.sendConnectivity?.({ instanceId: pin.instanceId, connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null, closedSiteId: pin.siteId });
+    }
+  }
+
+  /** 試験の口: キャッシュの数(詳細設計 §8.4.3)。 */
+  cacheStatsForTest(): ReturnType<CacheService['stats']> {
+    return this.#deps.cache.stats();
+  }
+
+  /** 開いているサイトの番号でなければ aborted(§11.10)。 */
+  #volumeSite(handle: number): { readonly instanceId: string; readonly siteId: number } {
+    const t = this.#volumeTarget;
+    if (t === null || t.handle !== handle) throw new IvionError('aborted');
+    return t;
+  }
+
+  volumeList(handle: number): VolumeList {
+    const t = this.#volumeSite(handle);
+    return this.#deps.volumes.list(t.instanceId, t.siteId);
+  }
+
+  volumeLoad(handle: number, id: string): VolumeLoaded {
+    const t = this.#volumeSite(handle);
+    return this.#deps.volumes.load(t.instanceId, t.siteId, id);
+  }
+
+  volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved {
+    const t = this.#volumeSite(handle);
+    return this.#deps.volumes.save(t.instanceId, t.siteId, request);
+  }
+
+  volumeDelete(handle: number, id: string): void {
+    const t = this.#volumeSite(handle);
+    this.#deps.volumes.delete(t.instanceId, t.siteId, id);
+  }
+
+  /** 計測の口のサイト: 開いているサイトの handle を、選択中のインスタンスとサイト ID に引く(§13.4)。 */
+  #measureSite(handle: number): { readonly instanceId: string; readonly siteId: number } {
+    this.#open(handle);
+    if (this.#selectedId === null) throw new IvionError('aborted');
+    return { instanceId: this.#selectedId, siteId: this.#sessionSiteId };
+  }
+
+  measureList(handle: number): MeasureList {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    return this.#deps.measures.list(instanceId, siteId);
+  }
+
+  measurePut(handle: number, measurement: Measurement): MeasurePutResult {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    const result = this.#deps.measures.put(instanceId, siteId, measurement);
+    if (result === null) throw badArgument();
+    return result;
+  }
+
+  measureRemove(handle: number, id: string): MeasureRemoveResult {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    const result = this.#deps.measures.remove(instanceId, siteId, id);
+    if (result === null) throw badArgument();
+    return result;
+  }
+
+  /** 詳細設計 §9.3。閉じた handle は aborted。 */
+  poisList(handle: number): Promise<PoiList> {
+    return this.#current(handle, this.#open(handle).listPois());
+  }
+
+  poiIcon(handle: number, iconId: number): Promise<PoiIcon> {
+    return this.#current(handle, this.#open(handle).readPoiIcon(iconId));
   }
 
   #idForUrl(url: string): string | undefined {

@@ -1,0 +1,403 @@
+# test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-422)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。口 C・手順 C・D(ドラッグ)・箱の比較・crops・手順 W は §2.8。cleanup はすべて §2.6。
+# 見本は site-vantage/e2e/crop.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
+
+cases:
+  - id: FT-400
+    title: クロップを入れるとサイトの箱が出て状態行に「クロップ中」が付き、切ると元の表示に戻る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.3, §9.4, §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "crop-toggle・crop-reset の有効と、view-cropping の有無を読む。"
+      - "crop-toggle を入れる。view-cropping の文字と view-drawn との左右の順、crop-reset、口 C、crops を読む。落ち着くのを待ち、view-drawn・N(赤)・N(緑)を読む。"
+      - "crop-toggle を切る。同じものを読む。"
+    expected:
+      - "入れる前は crop-toggle が有効で切、crop-reset が無効、view-cropping が無い。"
+      - "入れると box が中心 (28, 8, 8)・辺 (56, 16, 16)・yaw 0。handles に corner が 8、face が 6、axis が 3。"
+      - "view-cropping が view-drawn の右に「クロップ中」で出て、crop-reset が有効。表示点数 18,000、N(赤)> 0、N(緑)> 0。"
+      - "crops に F1・サイト 101 の行が 1 つで、箱が口 C の box と同じ。"
+      - "切ると view-cropping が無く box が null、crop-reset が無効、crops からその行が消える。N(緑)> 0 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-401
+    title: 入れたときの箱は見ている範囲を囲み、サイトが見えない視点ではサイトの箱になる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "B(赤)の中心にカーソルを置いてホイールで前へ進め、N(緑)が 0 になったら止める(最大 30 段)。落ち着くのを待つ。crop-toggle を入れて口 C を読む。"
+      - "crop-toggle を切り、view-fit を押す。取っ手の無い所で左ドラッグで下へ 5,000px 見回す。N(赤)か N(緑)が 0 でなければ、上へ 10,000px 見回す。"
+      - "N(赤)と N(緑)が 0 の画で crop-toggle を入れ、口 C を読む。"
+    expected:
+      - "近づいた後の箱の 6 面がサイトの箱 [0, 56] × [0, 16] × [0, 16] の内(±0.001)にあり、x の上端が 56 より小さい。yaw 0、各辺 0.1 以上。"
+      - "サイトが見えない視点の箱は中心 (28, 8, 8)・辺 (56, 16, 16)・yaw 0。"
+    cleanup: "§2.6"
+
+  - id: FT-402
+    title: サイトを開いていない間とサイトの箱が無い間はクロップを入れられない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D1 と D2 の affine_ref_sys を手順 S で hold にする。"
+    steps:
+      - "サイトを開く前に crop-toggle・crop-reset の disabled を読む。crop-toggle を押す。view-cropping を読む。"
+      - "Alpha 現場を押す。site-info の範囲、crop-toggle を読む。crop-toggle を押す。view-cropping を読む。"
+      - "D1 の hold を解く。範囲が出るまで待ち、crop-toggle・crop-reset を読む。settings.json の crops を読む。"
+    expected:
+      - "サイトを開く前と範囲が出る前は crop-toggle が無効で、押しても切のまま、view-cropping が出ない。crop-reset も無効。"
+      - "範囲が出ると crop-toggle が有効になり、crop-reset は無効のまま。"
+      - "crops に行が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-403
+    title: 面の丸のドラッグでその面だけが動き、箱の外の点はドラッグ中から描かず、離した時に保存する
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.5, §9.6, §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "face:x+ を押し、3 割の所まで動かす(離さない)。口 C、N(緑)、crops を読む。"
+      - "離す。落ち着くのを待つ。口 C、crops、view-drawn、N(赤)、N(緑)を読む。"
+      - "face:z+ を 5 割の所まで D。口 C を読む。"
+    expected:
+      - "離す前から x の上端が 16 より大きく 40 より小さく、N(緑)が 0。crops の箱は B0 のまま。"
+      - "離した後は x の上端だけが動き、x の下端・y・z・yaw が B0 と同じ。crops の箱が口 C の box と同じ。"
+      - "表示点数 9,000、N(赤)> 0、N(緑)が 0。"
+      - "face:z+ では z の上端だけが下がり、z の下端・x・y・yaw が変わらない。"
+    cleanup: "§2.6"
+
+  - id: FT-404
+    title: 面を向かいの面の先まで引いても辺は下限 0.1 m で止まる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.4, §9.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "face:x+ を、face:x- を越えて face:x- から face:x+ までと同じ長さだけ先へ D。口 C と crops を読む。"
+      - "face:z+ を同じく face:z- の先へ D。口 C と crops を読む。notice-bar を読む。"
+    expected:
+      - "x の辺が 0.1(±0.001)で、x の下端が B0 と同じ。y・z・yaw は変わらない。"
+      - "z の辺も 0.1(±0.001)で、z の下端が変わらない。"
+      - "crops の箱の辺がどれも 0.1 以上で口 C と同じ。view-cropping が出たまま、notice-bar が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-405
+    title: 角の四角のドラッグで水平の 2 辺が同時に変わり、高さと対角の鉛直の辺は動かない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "handles の corner のうち z の符号が + で画面の最も右下のものを h とする。h を画面で (−80, −40) px 先へ D。"
+      - "口 C と crops を読む。h の対角の鉛直の辺(x・y の符号が h と逆の頂点)のサイト座標の x・y を、B0 と今の箱から求める。"
+    expected:
+      - "x と y の辺がどちらも B0 から 0.05 m 以上変わる。"
+      - "z の辺、中心の z、yaw が B0 と同じ。"
+      - "対角の鉛直の辺の x・y が B0 と ±0.01 m で同じ。"
+      - "crops の箱が口 C の box と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-406
+    title: 軸の線のドラッグで箱がその軸に沿って平行に動く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "axis:x を、画面で axis:x から face:x+ への向きに 60px 先へ D。口 C を読む。"
+      - "axis:z を画面の上へ 60px 先へ D。口 C と crops を読む。"
+    expected:
+      - "axis:x では中心の x だけが変わり、中心の y・z、辺、yaw が直前と同じ。"
+      - "axis:z では中心の z だけが変わり、ほかは直前と同じ。"
+      - "crops の箱が口 C の box と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-407
+    title: 回転の円弧のドラッグで箱が鉛直の軸の周りに回り、回した後の軸の線は箱の軸に沿って動かす
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.4, §9.5, §9.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "handles に arc が無ければ、取っ手の無い所で左ドラッグで下へ 100px 見回して読み直す(最大 3 回)。arc の数を読む。"
+      - "arc を画面で右へ 80px 先へ D。口 C と crops を読む。"
+      - "axis:x を、axis:x から face:x+ への画面の向きに 60px 先へ D。口 C を読む。"
+    expected:
+      - "arc が handles に 1 つ。"
+      - "yaw が B0 から 0.05 以上変わり、−π < yaw ≤ π。中心と辺は変わらない。crops の yaw が口 C と同じ。"
+      - "axis:x のドラッグの中心の動きが (cos yaw, sin yaw, 0) に沿い、直交する成分が動きの 1% 以下。"
+    cleanup: "§2.6"
+
+  - id: FT-408
+    title: 取っ手の外の左ドラッグ、Shift + 左・右ドラッグ、ホイール、移動のキーは視点を動かし箱を変えない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.5, §2.5.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "どの取っ手からも 40px 以上離れた canvas の点で、左ドラッグで右へ 100px。"
+      - "口 C の face:x+ の onScreen を読む。偽(前の操作で取っ手が画面の外へ出た)なら「全体を表示」を押して落ち着くのを待ち、もう一度読む。face:x+ の上で Shift + 左ドラッグで右へ 100px。"
+      - "同じく face:x+ が画面の中にあることを確かめ(偽なら「全体を表示」で戻す)、face:x+ の上で右ドラッグで下へ 100px。"
+      - "ホイールで前へ 2 段。canvas を押してフォーカスし、W を 1 秒押す。"
+      - "各操作の前後で canvas を採り、口 C と crops を読む(「全体を表示」で戻したときは戻した後を操作の前とする)。"
+    expected:
+      - "Shift + 左・右ドラッグを始める時の face:x+ の onScreen が真。"
+      - "どの操作の後も口 C の box と crops の箱が B0 と同じ(「全体を表示」の後も同じ)。"
+      - "各操作で画が変わる(D ≥ 2)。"
+    cleanup: "§2.6"
+
+  - id: FT-409
+    title: ドラッグ中の Escape で押した時の箱へ戻り、保存しない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.5, §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "face:x+ を押し、5 割の所まで動かす(離さない)。口 C を読む。"
+      - "Escape を押す。口 C を読む。さらに 50px 動かしてから離す。"
+      - "口 C と crops を読む。"
+    expected:
+      - "Escape の前は x の上端が B0 より小さい。"
+      - "Escape の直後に box が B0 と同じに戻る。"
+      - "離した後も box と crops の箱が B0 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-410
+    title: 箱と取っ手の色・ホバーの黄と掴む形のカーソルが ui/crop.png のとおりで、ライト・ダークで同じ色
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.2, §9.3, §9.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "全体のスクリーンショットを採り、ui/crop.png の凡例 1〜8 と見比べる。"
+      - "face:x+・face:y+・face:z+ の中心 5 × 5 px と、corner の 1 つ h の中心 3 × 3 px の平均色を読む。view-canvas の cursor を読む。"
+      - "カーソルを h に載せ、h の平均色と cursor を読む(凡例 9 と見比べる)。取っ手の無い所へ外して読む。"
+      - "theme を押して、2〜3 番目の手順を繰り返す。"
+    expected:
+      - "凡例 1〜9 の要素があり、上下左右の順が図と同じ。"
+      - "face:x+ は R、face:y+ は G、face:z+ は B が他の 2 チャネルより 80 以上大きい。h は 3 チャネルとも 200 以上。"
+      - "載せると h の平均色が黄 (242, 201, 76)(機能設計 §9.5)から各成分 ±16 で、cursor が grab。外すと戻る。"
+      - "ライトとダークで各取っ手の平均色が ±16 で同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-411
+    title: クロップ中は箱と交わらないデータセットのノードを、視点を動かしても読まない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。落ち着くのを待つ。"
+    steps:
+      - "要求の記録の数を R0 とする。"
+      - "箱の中の赤へホイールで前へ 5 段、取っ手の外で左ドラッグで右へ 200px、view-fit を押す。各回で落ち着くのを待つ。"
+      - "R0 以後の D2 の octree.bin の要求の数、view-drawn、N(緑)を読む。"
+      - "crop-reset を押して落ち着くのを待つ。view-drawn、N(緑)を読む。"
+    expected:
+      - "R0 以後、D2 の octree.bin の要求が 0。表示点数は 9,000 のままで、N(緑)が 0。"
+      - "リセットの後、表示点数 18,000、N(緑)> 0。"
+    cleanup: "§2.6"
+    note: "外れたノードは保持の規則で残りうる(§9.6)ので、広げたときの読み足しの要求は FT-413 で見る。"
+
+  - id: FT-412
+    title: 深い八分木でも箱の外のノードを読まず、近づくと箱の中だけ読み足す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Deep 棟で手順 C。"
+    steps:
+      - "face:x+ を 3 割の所まで D。x の上端が 8 以上なら 2 割の所まで D し直す。落ち着くのを待ち、要求の記録の数を R0 とする。"
+      - "canvas の中央の点群へホイールで前へ進める(段 3 以上のノードが読まれるまで、最大 20 段)。落ち着くのを待つ。"
+      - "R0 以後の octree.bin の要求をノードの範囲へ対応づける。"
+    expected:
+      - "x の上端が 8 より小さい。"
+      - "R0 以後、x の最小が 8 以上のノード(根の子の x の側とその子孫)の要求が 0。"
+      - "R0 以後に段 3 以上のノードの要求が 1 以上あり、どれも x の最小が 8 より小さい。"
+    cleanup: "§2.6"
+
+  - id: FT-413
+    title: 再起動の後に同じサイトを開くと保存した箱で始まり、サイトの箱を待たずに箱の外を読まない
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.6, §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。口 C の box を B1 とする。ここまでの D1 の octree.bin の GET の数を G1 とする(読んだノードはディスクのキャッシュに書かれる)。アプリを閉じる。"
+    steps:
+      - "D1 の affine_ref_sys を hold にする。要求の記録の数を R0 とする。手順 L。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を押す。"
+      - "D1 が hold の間に crop-toggle、view-cropping、site-info の範囲、口 C を読む。"
+      - "hold を解く。落ち着くのを待つ。view-drawn、N(緑)、R0 以後の D2 の octree.bin の GET の数、口 C(キャッシュ。§2.7)の cloud.hits を読む。"
+      - "crop-reset を押して落ち着くのを待つ。同じものを読む。"
+    expected:
+      - "hold の間から crop-toggle が入り、view-cropping が出て、box が B1 と同じ。"
+      - "解いた後、D2 の octree.bin の GET が 0、cloud.hits が G1 以下(当たりはデータセットを分けないので、D1 の分を超えなければ D2 の当たりは 0)、表示点数 9,000、N(緑)が 0。"
+      - "リセットで D2 の読みが 1 以上になり(D2 の octree.bin の GET の増分と cloud.hits の増分の和。1 回目に読んだノードはキャッシュから返るので GET は 0 のままでよい)、表示点数 18,000、N(緑)> 0。"
+    cleanup: "§2.6"
+
+  - id: FT-414
+    title: サイトを切り替えると切替先の保存した箱に替わり、箱の無いサイトではクロップが切れる
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。口 C の box を B1 とする。"
+    steps:
+      - "Beta 倉庫を開く。crop-toggle、view-cropping、口 C、view-drawn を読む。"
+      - "crop-toggle を入れ、box を B2 とする。要求の記録の数を R0 とし、Alpha 現場を開く。crop-toggle、口 C、view-drawn、R0 以後の D2 の octree.bin の要求の数を読む。"
+      - "crop-toggle を切る。Beta 倉庫を開いて口 C を、Alpha 現場を開いて crop-toggle を読む。crops を読む。"
+    expected:
+      - "Beta では crop-toggle が切、view-cropping が無く、box が null、表示点数 9,000。"
+      - "Alpha へ戻ると crop-toggle が入り box が B1、表示点数 9,000、D2 の要求が 0。"
+      - "Beta へ戻ると box が B2。Alpha は切った後に開き直しても切のまま。"
+      - "最後の crops に Beta(102)の行だけがある。"
+    cleanup: "§2.6"
+
+  - id: FT-415
+    title: リセットでその時点のサイトの箱に戻り、サイトの箱が後から広がってもクロップの箱は変わらない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.3, §9.4, §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を hold にする。Alpha 現場を押し、N(赤)> 0 まで待つ。"
+    steps:
+      - "crop-toggle を入れ、口 C の box を B1 とする。hold を解き、範囲が 56.0 × 16.0 × 16.0 になるまで待つ。口 C を読む。"
+      - "FT-407 の手順で arc を回し、face:y+ を 5 割の所まで D。crop-reset を押す。口 C と crops を読む。"
+      - "アプリを閉じて手順 L。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を開いて口 C を読む。"
+    expected:
+      - "B1 の x の上端が 16 以下。範囲が広がった後も box が B1 と同じ。"
+      - "リセットで box が中心 (28, 8, 8)・辺 (56, 16, 16)・yaw 0 になり、crops の箱も同じ。"
+      - "再起動の後もその箱で始まる。"
+    cleanup: "§2.6"
+
+  - id: FT-416
+    title: インスタンスの切り替えとログアウトでクロップを閉じても箱は残り、インスタンスの削除で消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。手順 A で F2 を足す。F1 の Alpha 現場で手順 C。face:x+ を 3 割の所まで D。口 C の box を B1 とする。"
+    steps:
+      - "F2 の行を押す。view-cropping、口 C、crops を読む。F1 の行を押し(ログインを求められたら手順 G を続ける)、Alpha 現場を開いて口 C を読む。"
+      - "user-menu、logout を押す。view-cropping と crops を読む。手順 G でログインし直し、Alpha 現場を開いて口 C を読む。"
+      - "F1 の行のメニューから instance-remove、dialog-remove を押す。crops を読む。"
+    expected:
+      - "F2 へ替えると view-cropping が無く、口 C が null か box が null。crops の F1 の行は残る。F1 へ戻すと box が B1。"
+      - "ログアウトで view-cropping が消え、crops の F1 の行が残る。ログインし直すと box が B1。"
+      - "削除の後、crops に F1 の行が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-417
+    title: 箱の保存に失敗すると閉じられる知らせを出し、表示中の箱でクロップを続け、次の書き込みで書き直す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.8, §2.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "手順 W で書けなくする。face:x+ を 3 割の所まで D。落ち着くのを待つ。notice-bar、view-cropping、view-drawn、口 C を読む。"
+      - "notice-bar の閉じる操作を押す。notice-bar を読む。帯が消えて 3D 表示が広がった後の描き直しを待ち(取っ手の位置が変わる)、face:z+ を 9 割の所まで D。notice-bar を読む。"
+      - "手順 W のフォルダを消す。axis:x を 40px D。settings.json の crops と口 C を読む。"
+    expected:
+      - "notice-bar が 1 件出て、閉じる操作があり、モーダルでない(3D と右パネルを操作できる)。view-cropping が出たまま、表示点数 9,000、box は縮んだ箱。"
+      - "閉じると消える。書けない間の次のドラッグで再び出る。"
+      - "書けるようになった後の書き込みで、crops の箱が口 C の box と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-418
+    title: 範囲の外の箱と一覧に無いインスタンスの箱は知らせずに捨て、そのサイトはクロップなしで開く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.8, §3.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。閉じる。settings.json の crops を、(F1, 101, x の辺 0.01)、(F1, 102, 中心 (8, 8, 8)・辺 (8, 8, 8)・yaw 0)、(未登録の ID, 103, 102 と同じ箱)の 3 行にする。"
+    steps:
+      - "手順 L。notice-bar を読む。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を開いて落ち着くのを待つ。crop-toggle、view-cropping、view-drawn を読む。"
+      - "Beta 倉庫を開く。crop-toggle と口 C を読む。"
+      - "theme を押す(設定を書かせる)。settings.json の crops を読む。"
+    expected:
+      - "notice-bar が無い。Alpha は crop-toggle が切、view-cropping が無く、表示点数 18,000。"
+      - "Beta は crop-toggle が入り、box が書いた箱と同じ。"
+      - "書いた後の crops に Beta の行だけが残る。"
+    cleanup: "§2.6"
+
+  - id: FT-419
+    title: クロップ中も全体を表示はサイトの箱へ当て、GPU のコンテキストを失って戻っても同じ箱で切る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.6, §2.5.2"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。B(赤)を控える。face:x+ を 3 割の所まで D。"
+    steps:
+      - "ホイールで前へ 3 段、取っ手の外で左ドラッグで右へ 100px。view-fit を押して落ち着くのを待ち、B(赤)を読む。"
+      - "canvas の WEBGL_lose_context で loseContext を呼び、1 秒後に restoreContext を呼ぶ。落ち着くのを待つ。"
+      - "口 C、view-cropping、N(赤)、N(緑)を読む。"
+    expected:
+      - "view-fit の後の B(赤)が、縮める前に控えた B(赤)と ±2px で同じ。"
+      - "戻った後も box が縮めた箱と同じで、view-cropping が出たまま、N(赤)> 0、N(緑)が 0。"
+    cleanup: "§2.6"
+    note: "点の上限の段下げと知らせは FT-81 が見る。"
+
+  - id: FT-420
+    title: クロップの文言が ja/en で切り替わり、切り替えでクロップの状態が変わらない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.3, §9.8, §2.11"
+    precondition: "接続先: 偽。LANGUAGE=ja で手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "右パネルのクロップの行の名前、crop-reset、view-cropping の文字と、crop-toggle・crop-reset の title・aria-label を読む。"
+      - "language を押して英語にする。同じものと、crop-toggle・crop-reset の title・aria-label を読む。口 C を読む。"
+      - "FT-417 の 1 番目の手順で notice-bar を出して読む。language を押して日本語に戻し、notice-bar を読む。"
+    expected:
+      - "日本語で「クロップ」「箱をリセット」「クロップ中」。"
+      - "日本語・英語とも crop-toggle と crop-reset の title・aria-label が空でなく、各要素で title と aria-label が同じ。日本語の 4 つは CJK の文字を含み、英語の 4 つは日本語の値と異なる。"
+      - "英語では 3 つとも空でなく、読んだ文字と属性に CJK の文字が無い。知らせも同じ。"
+      - "日本語へ戻すと出ている知らせが日本語の文へ替わる。切り替えの前後で box が同じで view-cropping が出たまま。"
+    cleanup: "§2.6"
+
+  - id: FT-421
+    title: 箱の中に点が無いときは何も描かず、「クロップ中」と表示点数で分かる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.5, §9.6, §9.8"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "axis:z を画面の上へ 80px 先へ D する。box の z の下端が 16 を超えるまで繰り返す(最大 10 回)。"
+      - "落ち着くのを待つ。N(赤)、N(緑)、view-cropping、view-drawn、view-failed、notice-bar を読む。"
+    expected:
+      - "N(赤)と N(緑)が 0。view-cropping が出たまま。"
+      - "表示点数が 0。view-failed と notice-bar が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-422
+    title: クロップ中は箱の外の POI の印を描かず、ホバーとクリックの対象にせず、一覧は絞らない
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §9.6"
+    precondition: "接続先: 偽。POI の表示がある版で手順 L の後、F1 に手順 G。偽 IVION の Alpha 現場に POI を 2 つ((8, 8, 8) と (48, 8, 8))置く。Alpha 現場で手順 C。"
+    steps:
+      - "POI の印が 2 つとも描かれるのを確かめる。face:x+ を 3 割の所まで D。落ち着くのを待つ。"
+      - "(48, 8, 8) と (8, 8, 8) の画面の位置へカーソルを載せ、押す。POI の印、ホバー、選択、POI の一覧の件数を読む。"
+      - "crop-toggle を切り、POI の印を読む。"
+    expected:
+      - "クロップ中、(48, 8, 8) の印が描かれず、載せても押しても反応しない。(8, 8, 8) は描かれ、反応する。"
+      - "POI の一覧は 2 件のまま。"
+      - "切ると 2 つとも描かれる。"
+    cleanup: "§2.6"
+    note: "このブランチ(site-vantage-crop)には POI の表示(§8)がまだ無い。POI の表示と取り込んだ後に実施し、それまでは blocked。偽 IVION の POI の口と POI の testid は POI の機能試験仕様に合わせる。"

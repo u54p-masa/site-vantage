@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(復号・座標・LOD・保持・ビュー・操作)。帯は UT-220〜UT-279 / UT-W60〜UT-W79。main-points.yml から UT-W25 を受ける。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: 位置の語は 16 バイトで、MM と同じくバイト 4・0・12・8 からの uint32 を上位から順に mc0・mc1・mc2・mc3 として読む(リトルエンディアン)。色の語は 8 バイト。LOD のカメラは縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の半径 = 外接球の半径 ÷ 中心までの距離 × 100(site_transform は恒等)。
+# 共通: 位置の語は 16 バイトで、MM と同じくバイト 4・0・12・8 からの uint32 を上位から順に mc0・mc1・mc2・mc3 として読む(リトルエンディアン)。色の語は 8 バイト。LodSelector と CloudView.update のカメラは透視(正射影は volume-app.yml の UT-977・UT-978)で、縦の画角 90°・画面の高さ 200 px・縦横比 1 で、画面上の半径 = 外接球の半径 ÷ 中心までの距離 × 100(site_transform は恒等)。
 cases:
   - id: UT-220
     type: blackbox
@@ -61,11 +61,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
-    design_ref: "detailed-design.md §2.4"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §11.1"
     spec_file: site-vantage/test/renderer/view/node-decode.test.ts
     implemented: true
-    input: "色の語で r が a. 255 で divisor 1 b. 256 で divisor 1 c. 256 で divisor 256 d. 255 で divisor 256 e. 65,535 で divisor 256 になる点。g と b はそれぞれ別のビットで作る"
-    expected: "r が順に 255・255・1・0・255 で、r・g・b の位置が入れ替わらない"
+    input: "色の語で r が a. 255 で divisor 1 b. 256 で divisor 1 c. 256 で divisor 256 d. 255 で divisor 256 e. 65,535 で divisor 256 になる点。g と b はそれぞれ別のビットで作る。f. a〜e を色を作らない指定で復号する"
+    expected: "r が順に 255・255・1・0・255 で、r・g・b の位置が入れ替わらない。f は colors の長さが 0 で、points と positions が指定なしと同じ"
 
   - id: UT-226
     type: blackbox
@@ -138,11 +138,11 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/lod-selector.ts の LodSelector"
-    design_ref: "functional-design.md §4.6.1、detailed-design.md §1.5"
+    target: "src/renderer/view/lod-selector.ts の LodSelector(透視のカメラ)"
+    design_ref: "functional-design.md §4.6.1、detailed-design.md §1.5、detailed-design.md §11.1"
     spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
     implemented: true
-    input: "a. 画面上の半径が異なる兄弟 b. 画面上の半径が同じで距離が違うノード c. カメラを含む箱と、より大きく映る箱 d. カメラが箱の外で外接球の中(箱の角の外側の近く)"
+    input: "PerspectiveCamera で、a. 画面上の半径が異なる兄弟 b. 画面上の半径が同じで距離が違うノード c. カメラを含む箱と、より大きく映る箱 d. カメラが箱の外で外接球の中(箱の角の外側の近く)"
     expected: "a・b は重みの手計算の順。c はカメラを含む箱が先で priority が Infinity。d は priority が有限で、外接球の半径と距離の手計算の値"
 
   - id: UT-232
@@ -399,11 +399,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/cloud-material.ts の原文"
-    design_ref: "detailed-design.md §5.6、detailed-design.md §1.5"
+    design_ref: "detailed-design.md §5.6、detailed-design.md §1.5、detailed-design.md §10.5"
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "材質を作って頂点シェーダの文字列を読む"
-    expected: "projectionMatrix * modelViewMatrix * vec4 の形で、modelMatrix と viewMatrix を別に掛けない。クロップ・プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
+    expected: "projectionMatrix * modelViewMatrix * vec4 の形で、modelMatrix と viewMatrix を別に掛けない。uniform は点の大きさとクロップ(uCrop・uCropMatrix)だけで、プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
 
   - id: UT-253
     type: blackbox

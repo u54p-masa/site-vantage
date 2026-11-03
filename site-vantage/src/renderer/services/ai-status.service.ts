@@ -1,0 +1,71 @@
+// 推論の部品の導入・判定・状態の写し(詳細設計 §15.10.1)。ai:changed を唯一の入力にし、自分で推測しない。導入の操作と進み、token の操作も持つ。
+import { signal } from '@angular/core';
+import type { AiBridge, AiInstallOp, AiInstallProgress, AiStatus } from '../../shared/ai-api.ts';
+import type { ErrorKind, ResultError } from '../../shared/result.ts';
+
+export type AiStatusBridge = Pick<AiBridge, 'aiStatus' | 'aiInstall' | 'aiInstallConsent' | 'aiInstallCancel' | 'aiTokenSet' | 'aiTokenClear' | 'onAiChanged' | 'onAiInstallProgress'>;
+
+export class AiStatusService {
+  readonly #bridge: AiStatusBridge;
+  /** 推論の部品の状態の写し(ai:changed の前は null)。 */
+  readonly status = signal<AiStatus | null>(null);
+  /** 導入の進み(進行中の導入が無ければ null)。 */
+  readonly installProgress = signal<AiInstallProgress | null>(null);
+  /** 直前の操作の失敗(無ければ null)。 */
+  readonly actionError = signal<ResultError | null>(null);
+  /** 設定の推論の部品のダイアログを出しているか。 */
+  readonly dialogOpen = signal(false);
+
+  constructor(bridge: AiStatusBridge) {
+    this.#bridge = bridge;
+    bridge.onAiChanged((status) => this.status.set(status));
+    bridge.onAiInstallProgress((progress) => this.installProgress.set(progress));
+  }
+
+  /** 起動のとき今の状態を読む(読めなければ ai:changed を待つ)。 */
+  async load(): Promise<void> {
+    const result = await this.#bridge.aiStatus();
+    if (result.ok && this.status() === null) this.status.set(result.value);
+  }
+
+  openDialog(): void {
+    this.dialogOpen.set(true);
+  }
+
+  closeDialog(): void {
+    this.dialogOpen.set(false);
+  }
+
+  /** 導入・更新・戻し・取り除き・WSL2 で続ける。ファイルの選択を取りやめた aborted は失敗に出さない。 */
+  async install(op: AiInstallOp): Promise<void> {
+    this.actionError.set(null);
+    if (op === 'install' || op === 'update') this.installProgress.set(null);
+    const result = await this.#bridge.aiInstall(op);
+    if (!result.ok && result.error.kind !== 'aborted') this.actionError.set(result.error);
+  }
+
+  async consent(modelIds: readonly string[], agreed: boolean): Promise<void> {
+    await this.#call(() => this.#bridge.aiInstallConsent(modelIds, agreed));
+  }
+
+  async cancelInstall(): Promise<void> {
+    await this.#call(() => this.#bridge.aiInstallCancel());
+  }
+
+  /** token を保存する。成功なら null、失敗なら種別。 */
+  async setToken(token: string): Promise<ErrorKind | null> {
+    return this.#call(() => this.#bridge.aiTokenSet(token));
+  }
+
+  async clearToken(): Promise<void> {
+    await this.#call(() => this.#bridge.aiTokenClear());
+  }
+
+  async #call(f: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly error: ResultError }>): Promise<ErrorKind | null> {
+    this.actionError.set(null);
+    const result = await f();
+    if (result.ok) return null;
+    this.actionError.set(result.error);
+    return result.error.kind;
+  }
+}

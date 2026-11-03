@@ -169,7 +169,7 @@ cases:
     spec_file: site-vantage/test/main/ivion-client.test.ts
     implemented: true
     input: "応答を 403・404・429・500・503 にする。fetch を net::ERR_CERT_AUTHORITY_INVALID・net::ERR_CERT_DATE_INVALID・net::ERR_CONNECTION_REFUSED で拒否させる"
-    expected: "1. 順に forbidden・notFound・server・server・server・tls・tls・network。2. HTTP の失敗の status は応答の値。3. error のキーは kind と status だけ。4. API は自動でやり直さない"
+    expected: "1. 順に forbidden・notFound・server・server・server・tls・tls の失敗。ERR_CONNECTION_REFUSED(network)は届かない失敗なので、sites:list は失敗にせず {sites: [], offline: 'unreachable'} を返す(detailed-design.md §8.10.4)。2. HTTP の失敗の status は応答の値。3. error のキーは kind と status だけ。4. API は自動でやり直さない"
 
   - id: UT-14
     type: blackbox

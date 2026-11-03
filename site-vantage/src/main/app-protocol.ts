@@ -7,9 +7,12 @@ export const APP_SCHEME = 'app';
 export const APP_HOST = 'site-vantage';
 export const APP_BASE_URL = `${APP_SCHEME}://${APP_HOST}/`;
 
-/** CSP(機能設計 §1.4)。index.html の meta と同じ値。 */
+/**
+ * CSP(機能設計 §1.4)。index.html の meta と同じ値。
+ * 'wasm-unsafe-eval' は WebAssembly のコンパイルだけを許し、connect-src の blob: は GLTFLoader が埋め込み画像の blob の URL を fetch するため(詳細設計 §14.5.3)。
+ */
 export const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob:";
 
 /** ready の前に registerSchemesAsPrivileged へ渡す値。 */
 export const APP_SCHEME_PRIVILEGES = [
@@ -26,6 +29,8 @@ const MIME: Readonly<Record<string, string>> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  // instantiateStreaming が型を見る(詳細設計 §14.5.3)。
+  '.wasm': 'application/wasm',
   '.txt': 'text/plain; charset=utf-8',
 };
 

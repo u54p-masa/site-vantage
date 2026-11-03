@@ -1,16 +1,18 @@
 // 偽 IVION(機能試験仕様 §2.3、総合試験仕様 §2.3)。試験のプロセスの中に node:http で立て、127.0.0.1 の空きポートで待つ。試験対象のコードを読み込まない。
 // 制御は同じプロセスからメソッドで行う。要求の記録は全件を records に残す。記録に本物の秘密は入らない(偽のトークンと署名だけ)。
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, systemCatalog, translate } from './catalog.ts';
+import type { PanoPose } from './ai-pano.ts';
+import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
-import { wrongLengthBrotli } from './potree-encode.ts';
+import { POI_ICONS, POI_MARK_PLACEHOLDER, solidPng } from './poi.ts';
+import { seededRandom, wrongLengthBrotli } from './potree-encode.ts';
 
 export type InstanceName = 'iv' | 'other' | 'empty';
 
@@ -40,12 +42,14 @@ export type InjectAction =
 export interface InjectRule {
   /** 省略は全インスタンス。 */
   readonly instance?: InstanceName;
+  /** HTTP のメソッド(HEAD など)。省略は全部。 */
+  readonly method?: string;
   /** インスタンスの下のパスの前方一致(例 /api/sites、/api/auth/mandate/exchange)。 */
   readonly path?: string;
   /** データセットのキー(D1 など)。signed/url・affine_ref_sys・データのファイルに効く。 */
   readonly dataset?: string;
   readonly layer?: Layer;
-  /** metadata.json / hierarchy.bin / octree.bin。 */
+  /** metadata.json / hierarchy.bin / octree.bin / pano/<n>.nvr。 */
   readonly file?: string;
   /** ノードの名前。その octree.bin の範囲の要求に効く。 */
   readonly node?: string;
@@ -97,6 +101,8 @@ export interface RequestRecord {
   dropped: boolean;
   /** hold で止まっている間。 */
   holding: boolean;
+  /** その接続で何本目の要求か(0 は新しい接続)。Chromium は使い回した接続が応答の前に切られると同じ要求を黙って送り直すので、その見分けに使う。 */
+  readonly socketRequestIndex: number;
 }
 
 export interface IssueOptions {
@@ -108,10 +114,12 @@ export interface IssueOptions {
 }
 
 export interface FakeIvionOptions {
-  /** 'functional' は /iv・/other に §2.3 の表、'system' は総合試験の表、'none' はサイト 0 件(偽 CDN・接続先に足さないサーバ)。 */
-  readonly catalog?: 'functional' | 'system' | 'none';
+  /** 'functional' は /iv・/other に §2.3 の表、'system' は総合試験の表、'volume' は体積が既知の形(詳細設計 §11.13)、'measure' は計測の見本の既知の点のサイト、'none' はサイト 0 件(偽 CDN・接続先に足さないサーバ)。 */
+  readonly catalog?: 'functional' | 'system' | 'volume' | 'measure' | 'none';
   /** 自己署名の証明書の https で立てる。 */
   readonly tls?: boolean;
+  /** カタログの後ろに足すサイト(総合試験の ST-P5 の大きなノードのサイトなど)。 */
+  readonly extraSites?: readonly SiteDef[];
 }
 
 interface InstanceState {
@@ -132,6 +140,66 @@ interface InstanceState {
   /** データセットのキーごとの署名付き URL の差し替え(キー '*' は全部)。 */
   readonly signedOverride: Map<string, { url?: string; ttlMs?: number; relative?: boolean }>;
   readonly transformOverride: Map<string, unknown>;
+  /** 偽なら HEAD と GET の応答に ETag を付けない。 */
+  etagEnabled: boolean;
+  /** データセットのキーごとの ETag の塩(bumpDataset で進む)。 */
+  readonly etagSalt: Map<string, number>;
+  /** サイトごとのパノラマ写真(最初の要求の時点で作る)。 */
+  images: Map<number, ImageDef[]> | null;
+  nextImageId: number;
+  /** 真の間、/_cdn/ 以外の要求(API・version.json・認証・アイコン)の接続を切る。 */
+  unreachable: boolean;
+  /** データセットのキーごとの gridmap_filename の差し替え(null は項目なし)と画像の世代。 */
+  readonly gridmapOverride: Map<string, string | null>;
+  readonly gridmapGeneration: Map<string, number>;
+  readonly siteModelOverride: Map<number, unknown>;
+  readonly poiOverride: Map<number, PoiBodies>;
+  /** アイコンのパスごとの世代(replaceIcon で進む)と、消したパス。 */
+  readonly iconGeneration: Map<string, number>;
+  readonly removedIcons: Set<string>;
+}
+
+/** pois・poi_types・poi_type_groups の本文。 */
+export interface PoiBodies {
+  readonly pois?: unknown;
+  readonly poi_types?: unknown;
+  readonly poi_type_groups?: unknown;
+}
+
+/** 試験の判定用のファイル(2D マップの画像・アイコン)。 */
+export interface FileInfo {
+  readonly size: number;
+  /** 引用符つき。ETag を切っていても値は返す。 */
+  readonly etag: string;
+  readonly bytes: Buffer;
+}
+
+/** パノラマ写真 1 枚(images の行と .nvr の本文)。 */
+interface ImageDef {
+  readonly id: number;
+  readonly datasetKey: string;
+  readonly number: number;
+  bytes: Buffer;
+  /** replaceImage で進む。本文の種。 */
+  generation: number;
+  /** 画像の一覧の行に足す位置と向き(SiteDef の panoramas のものだけ)。 */
+  readonly pose?: PanoPose;
+}
+
+/** 試験の判定用のパノラマ写真の情報。 */
+export interface ImageInfo {
+  readonly id: number;
+  readonly siteId: number;
+  readonly datasetKey: string;
+  readonly datasetId: number;
+  /** images の storage_file_path(<siteId>/<storage_prefix>/pano/<n>.nvr)。 */
+  readonly storagePath: string;
+  /** データセットの prefix の下のファイル(pano/<n>.nvr)。 */
+  readonly file: string;
+  readonly size: number;
+  /** ETag の値(引用符つき)。ETag を切っていても値は返す。 */
+  readonly etag: string;
+  readonly bytes: Buffer;
 }
 
 interface Route {
@@ -140,6 +208,9 @@ interface Route {
   layer?: Layer;
   file?: string;
   node?: string;
+  image?: ImageDef;
+  /** 2D マップの画像のデータセットの下のファイル(maps/…png)。 */
+  gridmap?: string;
 }
 
 interface ActiveRule {
@@ -176,11 +247,15 @@ export class FakeIvion {
   readonly records: RequestRecord[] = [];
   /** 目印(機能試験は SVSECRET、総合試験は STSECRET<乱数>)。 */
   readonly marker: string;
-  readonly #catalogKind: 'functional' | 'system' | 'none';
+  readonly #catalogKind: 'functional' | 'system' | 'volume' | 'measure' | 'none';
   readonly #server: Server;
   readonly #scheme: string;
   readonly #states = new Map<InstanceName, InstanceState>();
   readonly #rules: ActiveRule[] = [];
+  /** 真の間、全インスタンスの /_cdn/ の要求の接続を切る。 */
+  #cdnUnreachable = false;
+  /** 接続ごとの要求の本数。 */
+  readonly #socketRequests = new WeakMap<object, number>();
   /** 発行した秘密の全部(判定 X の照合に使う)。 */
   readonly #secrets = new Set<string>();
   #seq = 0;
@@ -190,7 +265,7 @@ export class FakeIvion {
   private constructor(options: FakeIvionOptions) {
     this.#catalogKind = options.catalog ?? 'functional';
     this.marker = this.#catalogKind === 'system' ? `STSECRET${randomBytes(8).toString('hex')}` : 'SVSECRET';
-    const catalog: Catalog = this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : [];
+    const catalog: Catalog = [...(this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : this.#catalogKind === 'volume' ? volumeCatalog() : this.#catalogKind === 'measure' ? measureCatalog() : []), ...(options.extraSites ?? [])];
     for (const name of INSTANCE_NAMES) {
       this.#states.set(name, {
         name,
@@ -209,6 +284,17 @@ export class FakeIvion {
         signedTtlMs: 60 * 60 * 1000,
         signedOverride: new Map(),
         transformOverride: new Map(),
+        etagEnabled: true,
+        etagSalt: new Map(),
+        images: null,
+        nextImageId: 1,
+        unreachable: false,
+        gridmapOverride: new Map(),
+        gridmapGeneration: new Map(),
+        siteModelOverride: new Map(),
+        poiOverride: new Map(),
+        iconGeneration: new Map(),
+        removedIcons: new Set(),
       });
     }
     const handler = (req: IncomingMessage, res: ServerResponse): void => {
@@ -350,10 +436,201 @@ export class FakeIvion {
     this.#state(instance).transformOverride.set(dataset, body);
   }
 
+  /** 偽にすると HEAD と GET の応答から ETag を外す(大きさだけで比べる経路)。 */
+  setEtagEnabled(instance: InstanceName, enabled: boolean): void {
+    this.#state(instance).etagEnabled = enabled;
+  }
+
+  /** データセットのファイル(metadata・hierarchy.bin・octree.bin・.nvr)の ETag を変える(版が変わる。中身は同じ)。 */
+  bumpDataset(key: string, instance: InstanceName = 'iv'): void {
+    const state = this.#state(instance);
+    this.dataset(key, instance);
+    state.etagSalt.set(key, (state.etagSalt.get(key) ?? 0) + 1);
+  }
+
+  /** 真の間、そのインスタンスの /_cdn/ 以外(API・version.json・認証・アイコン)の要求の接続を応答なしで切る(届かないの再現)。記録は残る(dropped)。 */
+  setUnreachable(instance: InstanceName, unreachable: boolean): void {
+    this.#state(instance).unreachable = unreachable;
+  }
+
+  /** 真の間、全インスタンスの /_cdn/(署名付き URL の先)の要求の接続を切る。 */
+  setCdnUnreachable(unreachable: boolean): void {
+    this.#cdnUnreachable = unreachable;
+  }
+
+  /** データセットの行の gridmap_filename(既定は <siteId>/datasets_web/<name>/maps/map.2cm.png。D2・D9 は項目なし)。文字列で置き換え、null で項目を外し、undefined で既定へ戻す。 */
+  setGridmapFilename(key: string, value: string | null | undefined, instance: InstanceName = 'iv'): void {
+    const state = this.#state(instance);
+    this.dataset(key, instance);
+    if (value === undefined) state.gridmapOverride.delete(key);
+    else state.gridmapOverride.set(key, value);
+  }
+
+  /** 2D マップの画像を作り直す(大きさと ETag が変わる)。 */
+  replaceGridmap(key: string, instance: InstanceName = 'iv'): FileInfo {
+    const state = this.#state(instance);
+    this.dataset(key, instance);
+    state.gridmapGeneration.set(key, (state.gridmapGeneration.get(key) ?? 0) + 1);
+    return this.gridmap(key, instance)!;
+  }
+
+  /** 2D マップの画像。項目が無ければ null。 */
+  gridmap(key: string, instance: InstanceName = 'iv'): (FileInfo & { readonly filename: string; readonly file: string }) | null {
+    const state = this.#state(instance);
+    const dataset = this.dataset(key, instance);
+    const site = state.sites.find((s) => s.datasets.includes(dataset))!;
+    const filename = this.#gridmapFilename(state, site, dataset);
+    if (filename === null) return null;
+    const file = this.#gridmapFile(site, dataset, filename);
+    const generation = state.gridmapGeneration.get(key) ?? 0;
+    const bytes = pngBytes(`gridmap:${key}:${generation}`);
+    return { filename, file, size: bytes.byteLength, etag: this.#etag(state, key, file, bytes.byteLength, generation), bytes };
+  }
+
+  /** site_model の本文を置き換える。null で既定へ戻す。 */
+  setSiteModel(siteId: number, body: unknown, instance: InstanceName = 'iv'): void {
+    const state = this.#state(instance);
+    if (body === null) state.siteModelOverride.delete(siteId);
+    else state.siteModelOverride.set(siteId, body);
+  }
+
+  /** site_model の今の本文。 */
+  siteModel(siteId: number, instance: InstanceName = 'iv'): unknown {
+    const state = this.#state(instance);
+    return state.siteModelOverride.has(siteId) ? state.siteModelOverride.get(siteId) : defaultSiteModel(siteId);
+  }
+
+  /** pois・poi_types・poi_type_groups の本文を置き換える(渡した項目だけ)。null で既定へ戻す。 */
+  setPois(siteId: number, bodies: PoiBodies | null, instance: InstanceName = 'iv'): void {
+    const state = this.#state(instance);
+    if (bodies === null) state.poiOverride.delete(siteId);
+    else state.poiOverride.set(siteId, { ...state.poiOverride.get(siteId), ...bodies });
+  }
+
+  /** pois・poi_types・poi_type_groups の今の本文。 */
+  poiBodies(siteId: number, instance: InstanceName = 'iv'): Required<PoiBodies> {
+    const state = this.#state(instance);
+    // POI の表示の見本のサイトはその本文(icon の目印を偽 IVION の目印へ替えたもの)が既定で、置き換えは渡した項目だけに効く。
+    const catalog = state.sites.find((s) => s.id === siteId)?.pois;
+    const base: Required<PoiBodies> =
+      catalog === undefined
+        ? defaultPoiBodies(siteId)
+        : (JSON.parse(JSON.stringify({ pois: catalog.pois, poi_types: catalog.types, poi_type_groups: catalog.groups }).replaceAll(POI_MARK_PLACEHOLDER, this.marker)) as Required<PoiBodies>);
+    return { ...base, ...state.poiOverride.get(siteId) } as Required<PoiBodies>;
+  }
+
+  /** アイコン(インスタンスの下の img/…)。path は 'img/poi_navvis/access_steps.png' の形。消したものは null。 */
+  icon(path: string, instance: InstanceName = 'iv'): FileInfo | null {
+    const state = this.#state(instance);
+    if (state.removedIcons.has(path)) return null;
+    const generation = state.iconGeneration.get(path) ?? 0;
+    // POI の表示の見本のアイコンは単色の PNG(作り直す前だけ)。
+    const solid = POI_ICONS[`/${path}`];
+    const bytes = generation === 0 && solid !== undefined ? solidPng(solid) : pngBytes(`icon:${path}:${generation}`);
+    return { size: bytes.byteLength, etag: this.#etag(state, 'icon', path, bytes.byteLength, generation), bytes };
+  }
+
+  /** アイコンを作り直す(大きさと ETag が変わる)。消したものも戻る。 */
+  replaceIcon(path: string, instance: InstanceName = 'iv'): FileInfo {
+    const state = this.#state(instance);
+    state.removedIcons.delete(path);
+    state.iconGeneration.set(path, (state.iconGeneration.get(path) ?? 0) + 1);
+    return this.icon(path, instance)!;
+  }
+
+  /** アイコンを 404 にする。 */
+  removeIcon(path: string, instance: InstanceName = 'iv'): void {
+    this.#state(instance).removedIcons.add(path);
+  }
+
+  #gridmapFilename(state: InstanceState, site: SiteDef, dataset: DatasetDef): string | null {
+    if (state.gridmapOverride.has(dataset.key)) return state.gridmapOverride.get(dataset.key)!;
+    return NO_GRIDMAP.has(dataset.key) ? null : `${site.id}/${prefixOf(dataset)}/maps/map.2cm.png`;
+  }
+
+  /** gridmap_filename からデータセットの prefix の下のファイルを求める(<siteId>/<prefix>/ で始まればそれを外す)。 */
+  #gridmapFile(site: SiteDef, dataset: DatasetDef, filename: string): string {
+    const head = `${site.id}/${prefixOf(dataset)}/`;
+    return filename.startsWith(head) ? filename.slice(head.length) : filename;
+  }
+
+  /** サイトのパノラマ写真(images の順)。 */
+  images(siteId: number, instance: InstanceName = 'iv'): ImageInfo[] {
+    const state = this.#state(instance);
+    const site = state.sites.find((s) => s.id === siteId);
+    if (site === undefined) throw new Error(`FakeIvion: unknown site ${siteId}`);
+    return (this.#imagesOf(state).get(siteId) ?? []).map((image) => this.#imageInfo(state, site, image));
+  }
+
+  /** 1 枚の本文を作り直す(大きさと ETag が変わる)。 */
+  replaceImage(siteId: number, imageId: number, instance: InstanceName = 'iv'): ImageInfo {
+    const state = this.#state(instance);
+    const image = this.#findImage(state, siteId, imageId);
+    image.generation++;
+    image.bytes = imageBytes(`${image.datasetKey}:${image.number}:${image.generation}`);
+    return this.images(siteId, instance).find((i) => i.id === imageId)!;
+  }
+
+  /** データセットに 1 枚足す。 */
+  addImage(siteId: number, datasetKey: string, instance: InstanceName = 'iv'): ImageInfo {
+    const state = this.#state(instance);
+    const list = this.#imagesOf(state).get(siteId);
+    if (list === undefined) throw new Error(`FakeIvion: unknown site ${siteId}`);
+    const site = state.sites.find((s) => s.id === siteId)!;
+    if (!site.datasets.some((d) => d.key === datasetKey)) throw new Error(`FakeIvion: dataset ${datasetKey} is not in site ${siteId}`);
+    const number = Math.max(0, ...list.filter((i) => i.datasetKey === datasetKey).map((i) => i.number)) + 1;
+    const image: ImageDef = { id: state.nextImageId++, datasetKey, number, bytes: imageBytes(`${datasetKey}:${number}:0`), generation: 0 };
+    list.push(image);
+    return this.#imageInfo(state, site, image);
+  }
+
+  removeImage(siteId: number, imageId: number, instance: InstanceName = 'iv'): void {
+    const state = this.#state(instance);
+    const list = this.#imagesOf(state).get(siteId) ?? [];
+    this.#findImage(state, siteId, imageId);
+    list.splice(list.findIndex((i) => i.id === imageId), 1);
+  }
+
+  #findImage(state: InstanceState, siteId: number, imageId: number): ImageDef {
+    const image = this.#imagesOf(state).get(siteId)?.find((i) => i.id === imageId);
+    if (image === undefined) throw new Error(`FakeIvion: unknown image ${siteId}/${imageId}`);
+    return image;
+  }
+
+  /** 表示できるデータセットごとに 2 枚(20〜60 KB の決まった本文)。SiteDef の panoramas があるサイトはその写真だけ。 */
+  #imagesOf(state: InstanceState): Map<number, ImageDef[]> {
+    if (state.images === null) {
+      state.images = new Map();
+      for (const site of state.sites) {
+        const list: ImageDef[] = [];
+        for (const p of site.panoramas ?? []) list.push({ id: state.nextImageId++, datasetKey: p.datasetKey, number: p.number, bytes: p.bytes, generation: 0, pose: p.pose });
+        if (site.panoramas === undefined) for (const d of site.datasets) {
+          for (const number of [1, 2]) list.push({ id: state.nextImageId++, datasetKey: d.key, number, bytes: imageBytes(`${d.key}:${number}:0`), generation: 0 });
+        }
+        state.images.set(site.id, list);
+      }
+    }
+    return state.images;
+  }
+
+  #imageInfo(state: InstanceState, site: SiteDef, image: ImageDef): ImageInfo {
+    const dataset = site.datasets.find((d) => d.key === image.datasetKey)!;
+    const file = `pano/${image.number}.nvr`;
+    return { id: image.id, siteId: site.id, datasetKey: dataset.key, datasetId: dataset.id, storagePath: `${site.id}/${prefixOf(dataset)}/${file}`, file, size: image.bytes.byteLength, etag: this.#etag(state, dataset.key, file, image.bytes.byteLength, image.generation), bytes: image.bytes };
+  }
+
+  /** 中身から決まる ETag(大きなデータセットは本文を読まずに、キー・ファイル・大きさ・塩から作る)。 */
+  #etag(state: InstanceState, datasetKey: string, file: string, size: number, generation = 0): string {
+    const salt = state.etagSalt.get(datasetKey) ?? 0;
+    return `"${createHash('sha1').update(`${datasetKey}|${file}|${size}|${generation}|${salt}`).digest('hex')}"`;
+  }
+
   /** 手順 S。 */
   inject(rule: InjectRule): InjectHandle {
     const active: ActiveRule = { rule, remaining: rule.count ?? Number.POSITIVE_INFINITY, held: [], waiters: [], removed: false };
     this.#rules.push(active);
+    // drop の前に、使い回されうる空きの接続を閉じる(#handle の Connection: close と合わせて、drop が新しい接続にだけ当たるようにする)。
+    if (rule.action.type === 'drop') this.#server.closeIdleConnections();
     const remove = (): void => {
       active.removed = true;
       const i = this.#rules.indexOf(active);
@@ -428,13 +705,23 @@ export class FakeIvion {
 
   // --- 要求の処理 -------------------------------------------------------------
 
+  /** drop の差し替えが効いている間か。 */
+  #dropActive(): boolean {
+    return this.#rules.some((r) => !r.removed && r.rule.action.type === 'drop');
+  }
+
   async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // drop が効いている間は接続を使い回させない。使い回した接続を応答の前に切ると、Chromium のネットワーク層が同じ要求を新しい接続で黙って
+    // 送り直し、アプリの再試行でない要求が 1 本増えて数えられるため(socketRequestIndex で確かめた。2026-11-03 FT-71・FT-75)。
+    if (this.#dropActive()) res.setHeader('Connection', 'close');
     const parsed = new URL(req.url ?? '/', 'http://x');
     const segments = parsed.pathname.split('/');
     const first = segments[1] ?? '';
     const instance = (INSTANCE_NAMES as readonly string[]).includes(first) ? (first as InstanceName) : null;
     const subPath = instance === null ? parsed.pathname : parsed.pathname.slice(first.length + 1);
     const headerAuth = req.headers['x-authorization'];
+    const socketRequestIndex = this.#socketRequests.get(req.socket) ?? 0;
+    this.#socketRequests.set(req.socket, socketRequestIndex + 1);
     const record: RequestRecord = {
       time: Date.now(),
       method: req.method ?? '',
@@ -455,6 +742,7 @@ export class FakeIvion {
       finished: false,
       dropped: false,
       holding: false,
+      socketRequestIndex,
     };
     this.records.push(record);
     res.once('finish', () => {
@@ -463,6 +751,12 @@ export class FakeIvion {
     res.once('close', () => {
       if (!res.writableFinished) record.aborted = true;
     });
+    const cdn = subPath.startsWith('/_cdn/');
+    if (instance !== null && (cdn ? this.#cdnUnreachable : this.#state(instance).unreachable)) {
+      record.dropped = true;
+      req.socket.destroy();
+      return;
+    }
     const body = await this.#readBody(req);
     if (instance === null) {
       this.#send(res, record, 404, 'text/plain', 'not found');
@@ -541,6 +835,7 @@ export class FakeIvion {
       const { rule } = active;
       if (active.removed || active.remaining <= 0) continue;
       if (rule.instance !== undefined && rule.instance !== instance) continue;
+      if (rule.method !== undefined && rule.method.toUpperCase() !== record.method.toUpperCase()) continue;
       if (rule.path !== undefined && !subPath.startsWith(rule.path)) continue;
       if (rule.dataset !== undefined && route.dataset?.key !== rule.dataset) continue;
       if (rule.layer !== undefined && route.layer !== rule.layer) continue;
@@ -564,13 +859,26 @@ export class FakeIvion {
   }
 
   #resolveRoute(state: InstanceState, subPath: string, body: string): Route {
+    const pano = /^\/_cdn\/(\d+)\/(.+)\/(pano\/(\d+)\.nvr)$/.exec(subPath);
+    if (pano !== null) {
+      const site = state.sites.find((s) => s.id === Number(pano[1]));
+      const dataset = site?.datasets.find((d) => prefixOf(d) === pano[2]);
+      const image = site === undefined || dataset === undefined ? undefined : this.#imagesOf(state).get(site.id)?.find((i) => i.datasetKey === dataset.key && i.number === Number(pano[4]));
+      return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), file: pano[3]!, ...(image === undefined ? {} : { image }) };
+    }
+    const map = /^\/_cdn\/(\d+)\/(.+?)\/(maps\/[A-Za-z0-9._-]+\.png)$/.exec(subPath);
+    if (map !== null) {
+      const site = state.sites.find((s) => s.id === Number(map[1]));
+      const dataset = site?.datasets.find((d) => prefixOf(d) === map[2]);
+      return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), file: map[3]!, gridmap: map[3]! };
+    }
     const data = /^\/_cdn\/(\d+)\/(.+)\/(cloud|cloud_attributes\/visibility)\/(metadata\.json|hierarchy\.bin|octree\.bin)$/.exec(subPath);
     if (data !== null) {
       const site = state.sites.find((s) => s.id === Number(data[1]));
       const dataset = site?.datasets.find((d) => prefixOf(d) === data[2]);
       return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), layer: data[3] === 'cloud' ? 'cloud' : 'visibility', file: data[4]! };
     }
-    const api = /^\/api\/site\/(\d+)\/(datasets|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
+    const api = /^\/api\/site\/(\d+)\/(datasets|images|site_model|pois|poi_types|poi_type_groups|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
     if (api === null) return {};
     const site = state.sites.find((s) => s.id === Number(api[1]));
     if (site === undefined) return {};
@@ -578,7 +886,7 @@ export class FakeIvion {
       const dataset = site.datasets.find((d) => String(referenceOf(d)) === decodeURIComponent(api[3]!));
       return { site, ...(dataset === undefined ? {} : { dataset }) };
     }
-    if (api[2] === 'datasets') return { site };
+    if (api[2] !== undefined && api[2] !== 'storage/download/prefix/signed/url' && api[3] === undefined) return { site };
     let prefix: unknown;
     try {
       prefix = (JSON.parse(body) as { prefix_in_site?: unknown }).prefix_in_site;
@@ -616,6 +924,22 @@ export class FakeIvion {
     }
     if (subPath.startsWith('/api/auth/')) {
       this.#auth(state, res, record, subPath, parsed, body, action);
+      return;
+    }
+    if (subPath.startsWith('/img/') && (method === 'GET' || method === 'HEAD')) {
+      // POI の表示の見本のアイコンは認証を要る(インスタンスの下の相対パス)。中身は icon() が HEAD と GET で同じものを返す。
+      if (POI_ICONS[subPath] !== undefined && !this.#authorized(state, req)) {
+        this.#send(res, record, 401, 'application/json', '{"error":"unauthorized"}');
+        return;
+      }
+      const path = subPath.slice(1);
+      const info = /^img\/[A-Za-z0-9._\/-]+\.png$/.test(path) && !path.includes('..') ? this.icon(path, state.name) : null;
+      record.file = path;
+      if (info === null) {
+        this.#send(res, record, 404, 'text/plain', 'not found');
+        return;
+      }
+      void this.#serveSource(req, res, record, bufferSource(info.bytes), state.etagEnabled ? info.etag : null, action).catch(() => res.destroy());
       return;
     }
     if (subPath.startsWith('/_cdn/')) {
@@ -716,7 +1040,30 @@ export class FakeIvion {
       return;
     }
     if (subPath.endsWith('/datasets')) {
-      this.#json(res, record, 200, route.site.datasets.map(datasetRow), action);
+      const site = route.site;
+      this.#json(res, record, 200, site.datasets.map((d) => {
+        const gridmap = this.#gridmapFilename(state, site, d);
+        return { ...datasetRow(d), ...(gridmap === null ? {} : { gridmap_filename: gridmap }) };
+      }), action);
+      return;
+    }
+    if (subPath.endsWith('/site_model')) {
+      this.#json(res, record, 200, this.siteModel(route.site.id, state.name), action);
+      return;
+    }
+    const poiKind = /\/(pois|poi_types|poi_type_groups)$/.exec(subPath)?.[1] as keyof PoiBodies | undefined;
+    if (poiKind !== undefined) {
+      // POI の表示の見本のサイトは icon の目印を偽 IVION の目印へ替えて配る(漏れの判定 X の対象。poiBodies)。
+      this.#json(res, record, 200, this.poiBodies(route.site.id, state.name)[poiKind], action);
+      return;
+    }
+    if (subPath.endsWith('/images')) {
+      const site = route.site;
+      const rows = (this.#imagesOf(state).get(site.id) ?? []).map((image) => {
+        const info = this.#imageInfo(state, site, image);
+        return { id: info.id, dataset_id: info.datasetId, storage_file_path: info.storagePath, file_path: `${image.number}.nvr`, hidden: false, ...image.pose };
+      });
+      this.#json(res, record, 200, rows, action);
       return;
     }
     if (route.dataset === undefined) {
@@ -744,20 +1091,57 @@ export class FakeIvion {
       this.#send(res, record, 403, 'application/xml', '<Error><Code>AccessDenied</Code></Error>');
       return;
     }
-    const cloud = route.dataset.cloud();
-    const layer = route.layer!;
-    if (route.file === 'metadata.json') {
-      const metadata = layer === 'cloud' ? cloud.metadata : cloud.visibilityMetadata;
-      if (metadata === null) {
-        this.#send(res, record, 404, 'application/xml', '<Error><Code>NoSuchKey</Code></Error>');
-        return;
+    const head = req.method === 'HEAD';
+    const datasetKey = route.dataset.key;
+    let source: ByteSource | null;
+    let etagFile: string;
+    let generation = 0;
+    if (route.gridmap !== undefined) {
+      const info = this.gridmap(datasetKey, state.name);
+      const site = route.site;
+      source = info === null || this.#gridmapFile(site, route.dataset, info.filename) !== route.gridmap ? null : bufferSource(info.bytes);
+      generation = state.gridmapGeneration.get(datasetKey) ?? 0;
+      etagFile = route.gridmap;
+    } else if (route.file?.startsWith('pano/') === true) {
+      const image = route.image;
+      source = image === undefined ? null : bufferSource(image.bytes);
+      generation = image?.generation ?? 0;
+      etagFile = route.file;
+    } else {
+      const cloud = route.dataset.cloud();
+      const layer = route.layer!;
+      etagFile = `${layer}/${route.file}`;
+      if (route.file === 'metadata.json') {
+        const metadata = layer === 'cloud' ? cloud.metadata : cloud.visibilityMetadata;
+        if (metadata === null) {
+          this.#send(res, record, 404, 'application/xml', '<Error><Code>NoSuchKey</Code></Error>');
+          return;
+        }
+        // Range つきの GET(AI のラベル付けの点群の版。詳細設計 §15.8.3)は S3 と同じく 206 で返す。
+        if (!head && req.headers.range === undefined) {
+          if (state.etagEnabled) res.setHeader('ETag', this.#etag(state, datasetKey, etagFile, Buffer.byteLength(JSON.stringify(metadata), 'utf8')));
+          this.#json(res, record, 200, metadata, action);
+          return;
+        }
+        source = bufferSource(Buffer.from(JSON.stringify(metadata), 'utf8'));
+      } else {
+        source = cloud.file(layer, route.file as CloudFile);
       }
-      this.#json(res, record, 200, metadata, action);
-      return;
     }
-    const source = cloud.file(layer, route.file as CloudFile);
     if (source === null) {
       this.#send(res, record, 404, 'application/xml', '<Error><Code>NoSuchKey</Code></Error>');
+      return;
+    }
+    await this.#serveSource(req, res, record, source, state.etagEnabled ? this.#etag(state, datasetKey, etagFile, source.size, generation) : null, action);
+  }
+
+  /** HEAD・Range(206)・全体(200)で ByteSource を返す。etag が null なら ETag を付けない。 */
+  async #serveSource(req: IncomingMessage, res: ServerResponse, record: RequestRecord, source: ByteSource, etag: string | null, action: InjectAction): Promise<void> {
+    if (etag !== null) res.setHeader('ETag', etag);
+    if (req.method === 'HEAD') {
+      record.status = 200;
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(source.size) });
+      res.end();
       return;
     }
     if (action.type === 'full200' || req.headers.range === undefined) {
@@ -841,6 +1225,51 @@ export class FakeIvion {
 }
 
 const prefixOf = (d: DatasetDef): string => `datasets_web/${d.name}`;
+const bufferSource = (buffer: Buffer): ByteSource => ({ size: buffer.byteLength, read: (start, length) => buffer.subarray(start, start + length) });
+
+/** 2D マップを持たないデータセット(gridmap_filename の項目なし)。 */
+const NO_GRIDMAP: ReadonlySet<string> = new Set(['D2', 'D9']);
+
+/** PNG の署名で始まる決まった本文(4〜12 KB)。 */
+function pngBytes(seed: string): Buffer {
+  const random = seededRandom(`png:${seed}`);
+  const out = Buffer.alloc(4_000 + Math.floor(random() * 8_000));
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(out);
+  for (let i = 8; i < out.byteLength; i++) out[i] = Math.floor(random() * 256);
+  return out;
+}
+
+/** site_model の既定の本文(建物 1・階 2)。 */
+function defaultSiteModel(siteId: number): unknown {
+  return {
+    site_id: siteId,
+    buildings: [{ id: siteId * 10 + 1, name: 'Building A', floors: [{ id: siteId * 100 + 1, name: '1F', z_min: 0, z_max: 3 }, { id: siteId * 100 + 2, name: '2F', z_min: 3, z_max: 6 }] }],
+  };
+}
+
+/** POI の既定の本文。種類のアイコンはインスタンスの相対パス、POI の 1 件は別のオリジンのアイコンを指す。 */
+function defaultPoiBodies(siteId: number): Required<PoiBodies> {
+  return {
+    poi_type_groups: [{ id: 1, name: { en: 'Navigation' } }, { id: 2, name: { en: 'Safety' } }],
+    poi_types: [
+      { id: 11, poi_type_group_id: 1, name: { en: 'Stairs' }, icon: 'img/poi_navvis/access_steps.png' },
+      { id: 12, poi_type_group_id: 2, name: { en: 'Extinguisher' }, icon: 'img/poi_navvis/fire_extinguisher.png' },
+    ],
+    pois: [
+      { id: siteId * 1000 + 1, site_id: siteId, poi_type_id: 11, title: { en: 'North stairs' }, location: { x: 1, y: 2, z: 0 }, icon: null },
+      { id: siteId * 1000 + 2, site_id: siteId, poi_type_id: 12, title: { en: 'Extinguisher 1' }, location: { x: 3, y: 4, z: 1 }, icon: 'img/poi_custom/marker_red.png' },
+      { id: siteId * 1000 + 3, site_id: siteId, poi_type_id: 12, title: { en: 'External' }, location: { x: 5, y: 6, z: 1 }, icon: 'https://icons.example.invalid/img/external.png' },
+    ],
+  };
+}
+
+/** パノラマ写真の本文(種から決まる 20〜60 KB)。 */
+function imageBytes(seed: string): Buffer {
+  const random = seededRandom(`nvr:${seed}`);
+  const out = Buffer.alloc(20_000 + Math.floor(random() * 40_000));
+  for (let i = 0; i < out.byteLength; i++) out[i] = Math.floor(random() * 256);
+  return out;
+}
 const referenceOf = (d: DatasetDef): number | null => (d.referenceSystemId === undefined ? 1000 + d.id : d.referenceSystemId);
 
 function datasetRow(d: DatasetDef): Record<string, unknown> {

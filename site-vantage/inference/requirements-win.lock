@@ -1,0 +1,97 @@
+# 推論の部品の依存の固定(詳細設計 §15.1.3・§15.5.3)。pyproject.toml の gpu と test の extra を、
+# uv pip compile pyproject.toml --extra gpu --extra test --python-version 3.12 --python-platform x86_64-pc-windows-msvc --no-header --emit-index-url
+# で作り、torch・torchvision を PyTorch の CUDA 12.6 向けの公式の配布物の URL(SHA-256 付き)へ置き換えたもの。SAM 3.1 のコード(公式のリポジトリの固定したコミット)はまだ入れていない。
+--index-url https://pypi.org/simple
+
+anyio==4.16.0
+    # via httpx2
+click==8.5.0
+    # via huggingface-hub
+colorama==0.4.6
+    # via
+    #   pytest
+    #   tqdm
+coverage==7.17.0
+    # via pytest-cov
+filelock==4.2.7
+    # via
+    #   huggingface-hub
+    #   torch
+fsspec==2026.9.0
+    # via
+    #   huggingface-hub
+    #   torch
+h11==0.16.0
+    # via httpcore2
+hf-xet==1.8.0
+    # via huggingface-hub
+httpcore2==2.16.0
+    # via httpx2
+httpx2==2.16.0
+    # via huggingface-hub
+huggingface-hub==2.4.0
+    # via sv-inference (pyproject.toml)
+idna==3.20
+    # via
+    #   anyio
+    #   httpx2
+iniconfig==2.3.1
+    # via pytest
+jinja2==3.1.6
+    # via torch
+markupsafe==3.0.4
+    # via jinja2
+mpmath==1.3.0
+    # via sympy
+networkx==3.7
+    # via torch
+numpy==2.5.4
+    # via
+    #   sv-inference (pyproject.toml)
+    #   torchvision
+packaging==26.3
+    # via
+    #   huggingface-hub
+    #   pytest
+pillow==13.0.0
+    # via
+    #   sv-inference (pyproject.toml)
+    #   torchvision
+pluggy==1.7.0
+    # via
+    #   pytest
+    #   pytest-cov
+psutil==7.2.2
+    # via sv-inference (pyproject.toml)
+pygments==2.21.0
+    # via pytest
+pytest==9.2.0
+    # via
+    #   sv-inference (pyproject.toml)
+    #   pytest-cov
+pytest-cov==7.1.0
+    # via sv-inference (pyproject.toml)
+pyyaml==6.0.3
+    # via huggingface-hub
+setuptools==84.2.1
+    # via torch
+sympy==1.14.0
+    # via torch
+torch @ https://download-r2.pytorch.org/whl/cu126/torch-2.14.1%2Bcu126-cp312-cp312-win_amd64.whl#sha256=97e3bc87ea74367518b740d912a7f5259c25a3c8115bf5916abee1d53ff115a4
+    # via
+    #   sv-inference (pyproject.toml)
+    #   torchvision
+torchvision @ https://download-r2.pytorch.org/whl/cu126/torchvision-0.29.1%2Bcu126-cp312-cp312-win_amd64.whl#sha256=ab045bfb0ac014b80afb478190d14c6f7d3b57ade0d1fcd6ffc07414a0266b96
+    # via sv-inference (pyproject.toml)
+tqdm==4.70.1
+    # via huggingface-hub
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
+typing-extensions==4.16.0
+    # via
+    #   anyio
+    #   httpx2
+    #   huggingface-hub
+    #   torch

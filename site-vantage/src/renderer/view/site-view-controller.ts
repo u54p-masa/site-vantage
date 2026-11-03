@@ -1,13 +1,57 @@
-// エンジン・ビュー・ナビゲータの配線と、選び直しの間引き(詳細設計 §1.5)。Angular を知らない。
-import { CloudNavigator } from './cloud-navigator.ts';
+// エンジン・ビュー・ナビゲータ・クロップ・計測の配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8・§13.9)。POI の印を持ち、ホバーとクリックを当たり判定へつなぐ(§9.4.1・§9.4.6)。Angular を知らない。
+// 3D モデルの層は useModel3d で載せる: 持ち手の列・拾う源・遠平面の箱・描く前の追従・カーソル(詳細設計 §14.6.3・§14.6.4・§14.7.1)。
+// パノラマの印(詳細設計 §15.10.4): AI のラベル付けの対象の印を描き、動かさずに離した押下を POI より先に印の判定へ渡す。
+// ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
+import type { PerspectiveCamera } from 'three';
+import type { ViewMode } from '../../shared/dollhouse.ts';
+import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
+import type { Box3, Vec3 } from '../../shared/node-box.ts';
+import { sortForDrawing } from '../services/poi-text.ts';
+import { showBox } from './ceiling.ts';
+import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
-import type { CloudCamera } from './cloud-camera.ts';
+import { type CloudCamera, screenRayDir } from './cloud-camera.ts';
 import { RESELECT_INTERVAL_MS } from './constants.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
+import { cropBoxFromBounds, cropContains, frustumCorners, visibleCropBox, type CropBox } from './crop-box.ts';
+import { CropController, type CropCursor } from './crop-controller.ts';
+import { CropLayer } from './crop-layer.ts';
+import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
+import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickNearest } from './pick.ts';
+import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
+import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
+import { PanoMarkers, type PanoMarkerDraw } from './pano-markers.ts';
+import { pickMarker, type ScreenMarker } from './pano-pick.ts';
+import { POI_STATE, PoiLayer } from './poi-layer.ts';
+import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
+import type { VolumeLayer } from './volume-layer.ts';
+
+/** POI の印の入力(絵は読み込み済みの最初の候補の iconId。無ければ null)。 */
+export interface PoiMarkerInput {
+  readonly id: number;
+  /** サイト座標。 */
+  readonly location: Vec3;
+  readonly importance: number;
+  readonly iconId: number | null;
+}
+
+/** 印の当たりの知らせ。hover と click の id は当たった印(無ければ null)。x・y は canvas の CSS px。 */
+export type PoiPointerEvent = { readonly kind: 'hover'; readonly id: number | null; readonly x: number; readonly y: number } | { readonly kind: 'click'; readonly id: number | null } | { readonly kind: 'leave' | 'escape' };
 
 /** 配線が使うエンジンの口。 */
-export type ViewEnginePort = Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'pixelRatio' | 'requestRender' | 'onBeforeRender' | 'beforeEachRender' | 'onResize' | 'onContextLost' | 'onContextRestored' | 'setBackground' | 'dispose'>;
+export type ViewEnginePort = Pick<
+  ViewEngine,
+  'scene' | 'camera' | 'activeCamera' | 'setPlan' | 'width' | 'height' | 'pixelRatio' | 'requestRender' | 'onBeforeRender' | 'beforeEachRender' | 'onResize' | 'onContextLost' | 'onContextRestored' | 'setBackground' | 'dispose'
+>;
+
+/** 計測の配線に要るもの(詳細設計 §13.10)。無ければ計測を持たない。 */
+export interface SiteMeasureDeps {
+  readonly writer: MeasureWriter;
+  readonly events: MeasureControllerEvents;
+  nameFor(kind: MeasureKind): string;
+  newId(): string;
+}
 
 export interface SiteViewDeps {
   readonly engine: ViewEnginePort;
@@ -20,12 +64,86 @@ export interface SiteViewDeps {
   now?(): number;
   /** 試験で差し替える(既定は setTimeout)。 */
   schedule?(fn: () => void, ms: number): unknown;
+  /** クロップの箱が取っ手のドラッグで変わった(done は離した時だけ真。詳細設計 §10.4)。 */
+  cropChanged?(box: CropBox, done: boolean): void;
+  readonly measure?: SiteMeasureDeps;
+  /** 計測の後に問う持ち手(先の持ち手から問う。詳細設計 §13.9.2。3D モデルの持ち手は useModel3d で足す)。 */
+  readonly pointerClaims?: readonly PointerClaim[];
+}
+
+/** カーソルの形を当てる canvas の口。 */
+export interface CursorTarget {
+  readonly style?: { cursor: string };
+}
+
+/** SiteViewController に載せる 3D モデルの層(Model3dController が満たす。詳細設計 §14.7.1)。 */
+export interface SiteModel3d {
+  /** ギズモと再配置の持ち手(クロップの取っ手と計測より先に問う)。 */
+  readonly before: PointerClaim;
+  /** 選択とメニューの持ち手(計測の後に問う)。 */
+  readonly after: PointerClaim;
+  /** メッシュの拾う源。 */
+  readonly pickable: Pickable;
+  /** 表示中のモデルの世界の箱の和(無ければ null)。 */
+  bounds(): Box3 | null;
+  /** 描く前(ギズモと補助の表示の追従)。 */
+  beforeRender(): void;
+  /** 利用者が視点を動かした。 */
+  viewChanged(): void;
+  /** ギズモのホバー(grab)とドラッグ(grabbing)のカーソル。無ければ空。 */
+  cursor(): string;
+}
+
+/** 複数の持ち手を列にまとめる: down は先から問い、取った持ち手へ以後の移動・離す・取り消しを渡す。キーも先から問う。列は呼ぶたびに読む。 */
+export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
+  let active: PointerClaim | null = null;
+  return {
+    down: (x, y, time, press) => {
+      active = claims.find((c) => c.down(x, y, time, press)) ?? null;
+      return active !== null;
+    },
+    move: (x, y) => active?.move(x, y),
+    up: (x, y, time) => {
+      const c = active;
+      active = null;
+      c?.up(x, y, time);
+    },
+    cancel: () => {
+      const c = active;
+      active = null;
+      c?.cancel();
+    },
+    passCancel: () => {
+      for (const c of claims) c.passCancel?.();
+    },
+    hover: (x, y) => {
+      for (const c of claims) c.hover(x, y);
+    },
+    click: (x, y, time, press) => {
+      for (const c of claims) c.click(x, y, time, press);
+    },
+    key: (code) => claims.some((c) => c.key(code)),
+    lookDelayPx: () => Math.max(0, ...claims.map((c) => c.lookDelayPx())),
+    get dragging() {
+      return active?.dragging === true;
+    },
+  };
 }
 
 export class SiteViewController {
   readonly view: CloudView;
   readonly navigator: CloudNavigator;
+  readonly crop: CropController;
+  readonly #cropLayer: CropLayer;
+  /** 計測(deps.measure が無ければ null)。 */
+  readonly measure: MeasureController | null;
   readonly #engine: ViewEnginePort;
+  #hidden: ReadonlySet<number> = new Set();
+  /** 点群の拾う源。 */
+  readonly cloudPickable: Pickable;
+  /** 持ち手の列(3D モデルの先・クロップの取っ手・計測・3D モデルの後)。navigator が呼ぶたびに読む。 */
+  readonly #claims: PointerClaim[];
+  #model3d: SiteModel3d | null = null;
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
@@ -33,7 +151,36 @@ export class SiteViewController {
   #disposed = false;
   #userMoved = false;
   #inputEnabled = true;
+  #cursorTarget: CursorTarget | null = null;
+  /** 平面図を表示しているか(詳細設計 §11.7)と、前の平面図の視点・計測を始める前の透視の視点。 */
+  #planOn = false;
+  #lastPlan: PlanView | null = null;
+  /** 計測を始める前のナビゲータの状態(一人称かオービット)と表示の種類。 */
+  #beforeMeasure: NavState | null = null;
+  #beforeMeasureMode: ViewMode = 'normal';
+  /** カーソルの形の出どころ(クロップの取っ手 > 計測 > POI の印の順に当てる)。 */
+  #cropCursor: string = '';
+  #measureCursor: string = '';
+  #overlay: VolumeLayer | null = null;
   readonly #off: (() => void)[] = [];
+  /** 表示の種類(ナビゲータが視点を持つ前に受けた種類も覚える)。 */
+  #viewMode: ViewMode = 'normal';
+  /** ドールハウスへ入る前の一人称の視点(サイトを替えると捨てる)。 */
+  #firstPersonMemo: CloudCamera | null = null;
+  /** 天井の高さ(除いていなければ null)。 */
+  #ceiling: number | null = null;
+  readonly #poiLayer: PoiLayer;
+  #pois: readonly PoiMarkerInput[] = [];
+  #poiBox: Box3 | null = null;
+  #poiSelected: number | null = null;
+  #poiHover: number | null = null;
+  /** 描いている印(重なりの順)。 */
+  #poiOrder: readonly PoiMarkerInput[] = [];
+  #poiListener: (event: PoiPointerEvent) => void = () => undefined;
+  readonly #panoMarkers: PanoMarkers;
+  #panos: readonly PanoMarkerDraw[] = [];
+  /** 印を押した(選んだパノラマを対象にしているときだけ置く。null なら印の判定をしない)。 */
+  #panoListener: ((imageId: number) => void) | null = null;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -46,12 +193,55 @@ export class SiteViewController {
         this.#engine.requestRender();
       },
     });
+    this.cloudPickable = cloudPickable(this.view);
+    this.#cropLayer = new CropLayer(this.#engine.scene, this.#engine.camera);
+    this.crop = new CropController({
+      view: this.view,
+      layer: this.#cropLayer,
+      camera: () => this.navigator.camera,
+      size: () => ({ width: this.#engine.width, height: this.#engine.height }),
+      near: () => this.#engine.camera.near,
+      changed: (box, done) => deps.cropChanged?.(box, done),
+      reselectNow: () => this.reselectNow(),
+      requestReselect: () => this.requestReselect(),
+      requestRender: () => this.#engine.requestRender(),
+      cursor: (cursor) => this.#setCursor(cursor),
+    });
+    const measureDeps = deps.measure;
+    this.measure =
+      measureDeps === undefined
+        ? null
+        : new MeasureController({
+            frames: this.#engine,
+            camera: () => this.#measureCamera(),
+            // 3D モデルを載せていればメッシュも拾う(要件 REQ-118。メッシュはクロップと天井で隠さないので accept を当てない)。
+            pickables: () => this.pickables(),
+            drawnNodes: () => this.view.drawnNodes(),
+            drawnVersion: () => this.view.drawnVersion,
+            moving: () => this.navigator.moving,
+            writer: measureDeps.writer,
+            // カーソルは SiteViewController がクロップ・POI と合わせて当てる(#applyCursor)。
+            events: {
+              ...measureDeps.events,
+              cursor: (cursor) => {
+                this.#measureCursor = cursor;
+                this.#applyCursor();
+                measureDeps.events.cursor(cursor);
+              },
+            },
+            nameFor: (kind) => measureDeps.nameFor(kind),
+            newId: () => measureDeps.newId(),
+            // クロップの外と天井より上の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。
+            accept: (p) => this.#shownAt(p),
+          });
+    // 入力の取り合いは、3D モデルのギズモ・再配置 > クロップの取っ手のドラッグ > 計測 > 3D モデルの選択・メニュー > 視点の操作の順(先の持ち手から問う。3D モデルは useModel3d で足す)。
+    this.#claims = [this.crop, ...(this.measure === null ? [] : [this.measure]), ...(deps.pointerClaims ?? [])];
     this.navigator = new CloudNavigator({
       frames: this.#engine,
       camera: this.#engine.camera,
       size: () => ({ width: this.#engine.width, height: this.#engine.height }),
       now: this.#now,
-      active: () => this.#inputEnabled && this.view.preparedCount > 0,
+      active: () => this.#inputEnabled && !this.#planOn && this.view.preparedCount > 0,
       panDepth: () => {
         const box = this.view.bounds();
         const cam = this.navigator.camera;
@@ -62,12 +252,26 @@ export class SiteViewController {
         const cam = this.navigator.camera;
         return box === null || cam === null ? 1 : moveSpeed(cam.position, box);
       },
+      orbitMaxDistance: () => {
+        const box = this.#showBox();
+        return box === null ? Number.POSITIVE_INFINITY : orbitMaxDistance(box, this.#aspect());
+      },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
+      pointerClaim: combineClaims(this.#claims),
+      pointer: (note) => this.#pointer(note),
     });
+    this.#poiLayer = new PoiLayer(this.#engine.scene);
+    this.#panoMarkers = new PanoMarkers(this.#engine.scene);
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
+        this.#poiLayer.setPixelRatio(this.#engine.pixelRatio);
+        this.#panoMarkers.setPixelRatio(this.#engine.pixelRatio);
         this.view.flushUploads();
+        // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
+        this.crop.prepareFrame();
+        this.measure?.render();
+        this.#model3d?.beforeRender();
       }),
       this.#engine.onResize(() => this.requestReselect()),
       this.#engine.onContextLost(() => {
@@ -85,23 +289,260 @@ export class SiteViewController {
     return this.#userMoved;
   }
 
-  /** ポインタ・ホイール・キーの聞き手を付ける。 */
-  attach(canvas: Parameters<CloudNavigator['attach']>[0], win: Parameters<CloudNavigator['attach']>[1]): void {
+  /** ポインタ・ホイール・キーの聞き手を付ける。カーソルの形(取っ手の上・ドラッグ中)は canvas の style へ当てる。 */
+  attach(canvas: Parameters<CloudNavigator['attach']>[0] & CursorTarget, win: Parameters<CloudNavigator['attach']>[1]): void {
+    this.#cursorTarget = canvas;
     this.#off.push(this.navigator.attach(canvas, win));
   }
 
-  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。 */
-  setInputEnabled(enabled: boolean): void {
-    this.#inputEnabled = enabled;
-    if (!enabled) this.navigator.blur();
+  /** 持ち手の列(試験で並びを確かめる)。 */
+  get pointerClaims(): readonly PointerClaim[] {
+    return this.#claims;
   }
 
-  /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。 */
+  /** 描くカメラ。 */
+  get camera(): PerspectiveCamera {
+    return this.#engine.camera;
+  }
+
+  /** 描く面の大きさ(CSS の px)。 */
+  viewSize(): { readonly width: number; readonly height: number } {
+    return { width: this.#engine.width, height: this.#engine.height };
+  }
+
+  requestRender(): void {
+    this.#engine.requestRender();
+  }
+
+  /**
+   * 3D モデルの層を載せる: 持ち手を [3D モデルの先, クロップの取っ手, 計測, 他の持ち手, 3D モデルの後] に並べる(詳細設計 §13.9.2・§14.7.1)。外す関数を返す。
+   * 先の持ち手はカーソルを当て直すよう包む(ギズモのホバーとドラッグはクロップの取っ手と同じ段)。
+   */
+  useModel3d(model3d: SiteModel3d): () => void {
+    this.#model3d = model3d;
+    const before = this.#cursorAfter(model3d.before);
+    this.#claims.unshift(before);
+    this.#claims.push(model3d.after);
+    this.refreshFar();
+    return () => {
+      if (this.#model3d !== model3d) return;
+      this.#model3d = null;
+      for (const c of [before, model3d.after]) {
+        const i = this.#claims.indexOf(c);
+        if (i >= 0) this.#claims.splice(i, 1);
+      }
+      this.#applyCursor();
+      this.refreshFar();
+    };
+  }
+
+  /** 持ち手の各操作の後にカーソルを当て直す包み。 */
+  #cursorAfter(claim: PointerClaim): PointerClaim {
+    const after = <T>(value: T): T => {
+      this.#applyCursor();
+      return value;
+    };
+    return {
+      down: (x, y, time, press) => after(claim.down(x, y, time, press)),
+      move: (x, y) => after(claim.move(x, y)),
+      up: (x, y, time) => after(claim.up(x, y, time)),
+      cancel: () => after(claim.cancel()),
+      passCancel: () => after(claim.passCancel?.()),
+      hover: (x, y) => after(claim.hover(x, y)),
+      click: (x, y, time, press) => after(claim.click(x, y, time, press)),
+      key: (code) => after(claim.key(code)),
+      lookDelayPx: () => claim.lookDelayPx(),
+    };
+  }
+
+  /** カーソルの問い(視点が無ければ null)。行列は倍精度のまま掛ける。 */
+  pickQuery(x: number, y: number): PickQuery | null {
+    const cam = this.navigator.camera;
+    if (cam === null) return null;
+    const camera = this.#engine.camera;
+    const { width, height } = this.#engine;
+    return {
+      x,
+      y,
+      radius: PICK_RADIUS_PX,
+      width,
+      height,
+      viewProjection: multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements),
+      near: camera.near,
+      ray: { origin: cam.position, direction: screenRayDir(cam, x, y, width, height) },
+      focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
+      // クロップの外と天井より上の点は拾わない(計測と同じ。メッシュの源は accept を見ない)。
+      accept: (p) => this.#shownAt(p),
+    };
+  }
+
+  /** 拾う源の列(点群と、載せていれば 3D モデル)。 */
+  pickables(): Pickable[] {
+    return this.#model3d === null ? [this.cloudPickable] : [this.cloudPickable, this.#model3d.pickable];
+  }
+
+  /** 位置を拾う(点群とメッシュのうち奥行きの最も小さいもの。試験の口 pickAt にも使う)。 */
+  pickAt(x: number, y: number): PickHit | null {
+    const query = this.pickQuery(x, y);
+    return query === null ? null : pickNearest(this.pickables(), query);
+  }
+
+  /** サイト座標の点の画面の px(視点が無い・近平面より手前なら null。試験の口 project に使う)。 */
+  projectPoint(p: Vec3): { readonly x: number; readonly y: number } | null {
+    if (this.navigator.camera === null) return null;
+    const camera = this.#engine.camera;
+    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
+    const w = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
+    if (w < camera.near) return null;
+    const { width, height } = this.#engine;
+    return {
+      x: ((m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!) / w + 1) * (width / 2),
+      y: (1 - (m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!) / w) * (height / 2),
+    };
+  }
+
+  /** 今の向きのまま球を収める視点へ移す(3D モデルへ視点を移す。詳細設計 §14.6.4)。 */
+  fitSphere(center: Vec3, radius: number): void {
+    const cam = this.navigator.camera;
+    if (cam === null) return;
+    const next = fitSphereView(cam, center, radius, this.#engine.width / Math.max(1, this.#engine.height));
+    if (next === null) return;
+    this.navigator.set(next);
+    this.#userMoved = true;
+    this.reselectNow();
+  }
+
+  /** 遠平面を求め直す(モデルの表示の切り替え・変形の確定・読み込みの完了。詳細設計 §14.6.4)。 */
+  refreshFar(): void {
+    this.#updateFar();
+    this.#engine.requestRender();
+  }
+
+  #setCursor(cursor: CropCursor): void {
+    this.#cropCursor = cursor;
+    this.#applyCursor();
+  }
+
+  /** カーソルの形: クロップの取っ手・3D モデルのギズモのホバーとドラッグ > 計測の道具 > POI の印のホバー(POI のホバーでクロップと計測のカーソルを上書きしない)。 */
+  #applyCursor(): void {
+    const style = this.#cursorTarget?.style;
+    if (style === undefined) return;
+    const top = this.#cropCursor !== '' ? this.#cropCursor : (this.#model3d?.cursor() ?? '');
+    style.cursor = top !== '' ? top : this.#measureCursor !== '' ? this.#measureCursor : this.#poiHover !== null ? 'pointer' : '';
+  }
+
+  /** ピックと描画のカメラ(視点が無ければ null)。行列は倍精度のまま掛ける。 */
+  #measureCamera(): MeasureCamera | null {
+    const cam = this.navigator.camera;
+    if (cam === null) return null;
+    const camera = this.#engine.camera;
+    const width = this.#engine.width;
+    const height = this.#engine.height;
+    return {
+      viewProjection: multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements),
+      width,
+      height,
+      near: camera.near,
+      position: cam.position,
+      focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
+      rayDirection: (x, y) => screenRayDir(cam, x, y, width, height),
+    };
+  }
+
+  /** 「見る」: 今の向きのまま点の列を収める視点へ移す(詳細設計 §13.10)。 */
+  fitPoints(points: readonly MeasurePoint[]): void {
+    const cam = this.navigator.camera;
+    if (cam === null) return;
+    const next = fitPointsView(cam, points, this.#engine.width / Math.max(1, this.#engine.height));
+    if (next === null) return;
+    this.navigator.set(next);
+    this.#userMoved = true;
+    this.reselectNow();
+  }
+
+  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。押している途中の押下は pointercancel と同じく取り消す(ギズモのドラッグは押した時の変形へ戻す。詳細設計 §14.7.3)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
+  setInputEnabled(enabled: boolean): void {
+    this.#inputEnabled = enabled;
+    if (!enabled) {
+      this.navigator.cancel();
+      this.navigator.blur();
+      this.crop.cancel();
+      this.measure?.stop();
+    }
+  }
+
+  /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。 */
+  setCrop(box: CropBox | null): void {
+    this.crop.setCrop(box);
+  }
+
+  /** 入れたときの箱: 今のカメラの視錐台とサイトの箱の共通部分を囲む箱。カメラが無ければサイトの箱、サイトの箱が無ければ null(詳細設計 §10.6)。 */
+  initialCropBox(): CropBox | null {
+    const site = this.view.bounds();
+    if (site === null) return null;
+    const cam = this.navigator.camera;
+    if (cam === null) return cropBoxFromBounds(site);
+    const aspect = this.#engine.width / Math.max(1, this.#engine.height);
+    // 遠平面は §5.6 と同じくサイトの箱の最も遠い点まで。
+    return visibleCropBox(site, frustumCorners(cam, aspect, FIT_NEAR_M, farPlane(cam.position, site)));
+  }
+
+  /** 表示の種類。 */
+  get viewMode(): ViewMode {
+    return this.#viewMode;
+  }
+
+  /**
+   * 表示の種類を替える(詳細設計 §12.7.2)。ドールハウスへは今の一人称の視点を覚えて今の方位のドールハウスの視点へ、通常へは覚えた視点(無ければ初期の視点)へ。
+   * ナビゲータがまだ視点を持たないときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。
+   */
+  setViewMode(mode: ViewMode, animate: boolean): void {
+    if (mode === this.#viewMode) return;
+    this.#viewMode = mode;
+    const state = this.navigator.state;
+    const site = this.view.bounds();
+    if (state === null || site === null) return;
+    if (mode === 'dollhouse') {
+      if (state.kind === 'firstPerson') this.#firstPersonMemo = state.cam;
+      const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
+      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? site, this.#aspect(), yaw), animate);
+    } else {
+      const back = this.#firstPersonMemo ?? fitView(site, this.#aspect()).camera;
+      this.#firstPersonMemo = null;
+      this.navigator.setFirstPerson(back, animate);
+    }
+    this.reselectNow();
+  }
+
+  /** 天井の高さ(除いていなければ null)を当てる。視点は動かさず、すぐ選び直す(詳細設計 §12.6)。 */
+  setCeiling(height: number | null): void {
+    this.#ceiling = height;
+    this.view.setCeiling(height);
+    this.reselectNow();
+  }
+
+  /** 見せる範囲(サイトの箱が無ければ null)。 */
+  #showBox(): ReturnType<typeof showBox> | null {
+    const site = this.view.bounds();
+    return site === null ? null : showBox(site, this.#ceiling, this.crop.box);
+  }
+
+  #aspect(): number {
+    return this.#engine.width / Math.max(1, this.#engine.height);
+  }
+
+  /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。覚えた一人称の視点を捨てる。 */
   setDatasets(ids: readonly number[]): void {
+    if (this.#planOn || this.#overlay !== null) this.endMeasure();
+    this.#beforeMeasure = null;
+    this.measure?.stop();
+    this.measure?.scanSection(null);
+    this.#hidden = new Set();
     this.navigator.clear();
+    this.#firstPersonMemo = null;
     this.#userMoved = false;
     this.view.setDatasets(ids);
-    this.#engine.requestRender();
+    this.#drawPois();
   }
 
   /** 準備が届いた: 最初の 1 つで視点を決めて表示を始め、箱が広がれば、利用者が視点を動かしていないときだけ当て直す(詳細設計 §5.6)。 */
@@ -112,21 +553,123 @@ export class SiteViewController {
     this.reselectNow();
   }
 
-  /** 全体を表示。 */
+  /** データセットの表示を捨てる(開き直して addPrepared で戻す)。視点は動かさない。 */
+  dropDataset(dataset: number): void {
+    this.view.dropDataset(dataset);
+    this.reselectNow();
+  }
+
+  /** 全体を表示(平面図ではサイトの箱を真上から収める)。 */
   fitSite(): void {
+    if (this.#planOn) {
+      this.fitPlan(null);
+      return;
+    }
     if (this.#fit()) this.#userMoved = false;
     this.reselectNow();
   }
 
+  // ---- 平面図(詳細設計 §11.7) ----
+
+  get planOn(): boolean {
+    return this.#planOn;
+  }
+
+  /** 入力を受けるか(ダイアログの間は偽)。 */
+  get inputEnabled(): boolean {
+    return this.#inputEnabled;
+  }
+
+  get planView(): PlanView | null {
+    return this.#planOn ? this.#lastPlan : null;
+  }
+
+  /** 計測を始める: 透視の視点を控え、今の視点から平面図を当てる。 */
+  beginMeasure(): void {
+    this.#beforeMeasure = this.navigator.state;
+    this.#beforeMeasureMode = this.#viewMode;
+    this.#lastPlan = null;
+    this.setPlan(true);
+  }
+
+  /** 計測を終える: 重ね表示を外し、始める前の透視の視点へ戻す。 */
+  endMeasure(): void {
+    this.setOverlay(null);
+    this.setPlan(false);
+    this.#lastPlan = null;
+    this.#beforeMeasure = null;
+  }
+
+  /** 平面図と 3D の切り替え。平面図は前の平面図の視点へ、3D は計測を始める前の視点へ戻す。 */
+  setPlan(on: boolean): void {
+    if (on) {
+      const box = this.view.bounds();
+      const cam = this.navigator.camera;
+      const view = this.#lastPlan ?? (cam !== null ? initialPlan(cam, box) : box !== null ? fitPlanRect({ x0: box.min[0], y0: box.min[1], x1: box.max[0], y1: box.max[1] }, this.#aspect(), box, 1) : { cx: 0, cy: 0, height: 100 });
+      this.#planOn = true;
+      this.navigator.blur();
+      this.setPlanView(view);
+      return;
+    }
+    this.#planOn = false;
+    this.#engine.setPlan(null, null);
+    // 始める前の状態へ戻す(ドールハウスならオービットのまま)。計測の間に表示の種類を替えたら、setViewMode が置いた視点を残す。
+    const before = this.#beforeMeasure;
+    if (before !== null && this.#beforeMeasureMode === this.#viewMode) {
+      if (before.kind === 'orbit') this.navigator.setOrbit(before.orbit, false);
+      else this.navigator.set(before.cam);
+    }
+    this.reselectNow();
+  }
+
+  /** 平面図の視点を置き換える(表示の高さは範囲へ丸める)。 */
+  setPlanView(view: PlanView): void {
+    if (!this.#planOn) return;
+    const box = this.view.bounds();
+    const v = clampPlan(view, box);
+    this.#lastPlan = v;
+    this.#engine.setPlan(v, box);
+    this.requestReselect();
+    this.#engine.requestRender();
+  }
+
+  /** 矩形(サイト座標の x・y)か、null ならサイトの箱を収める。 */
+  fitPlan(rect: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null): void {
+    const box = this.view.bounds();
+    if (rect === null) {
+      if (box === null) return;
+      this.setPlanView(fitPlanRect({ x0: box.min[0], y0: box.min[1], x1: box.max[0], y1: box.max[1] }, this.#aspect(), box, 1));
+      return;
+    }
+    this.setPlanView(fitPlanRect(rect, this.#aspect(), box));
+  }
+
+  /** 重ね表示を差し替える(Scene には 1 組だけ置く)。 */
+  setOverlay(layer: VolumeLayer | null): void {
+    if (this.#overlay !== null && this.#overlay !== layer) this.#overlay.group.removeFromParent();
+    this.#overlay = layer;
+    if (layer !== null && layer.group.parent !== this.#engine.scene) this.#engine.scene.add(layer.group);
+    this.#engine.requestRender();
+  }
+
+  /** 収める: ドールハウスの間は見せる範囲のドールハウスの視点を今の方位で(最初の視点は FIT_YAW_DEG)、通常は初期の視点。 */
   #fit(): boolean {
     const box = this.view.bounds();
     if (box === null) return false;
-    const { width, height } = this.#engine;
-    this.navigator.set(fitView(box, width / Math.max(1, height)).camera);
+    if (this.#viewMode === 'dollhouse') {
+      const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
+      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? box, this.#aspect(), yaw), false);
+    } else {
+      this.navigator.set(fitView(box, this.#aspect()).camera);
+    }
     return true;
   }
 
   setHidden(hidden: ReadonlySet<number>): void {
+    // データセットの表示を切り替えたら置いている計測をやめる(機能設計 §12.7)。
+    const changed = hidden.size !== this.#hidden.size || [...hidden].some((id) => !this.#hidden.has(id));
+    this.#hidden = new Set(hidden);
+    if (changed) this.measure?.stop();
     this.view.setHidden(hidden);
     this.reselectNow();
   }
@@ -153,15 +696,19 @@ export class SiteViewController {
   }
 
   #cameraChanged(cam: CloudCamera, byUser: boolean): void {
-    if (byUser) this.#userMoved = true;
+    if (byUser) {
+      this.#userMoved = true;
+      this.#model3d?.viewChanged();
+    }
     this.#updateFar(cam);
     this.requestReselect();
   }
 
-  /** 遠い面をサイトの箱の最も遠い点までの距離に合わせる(機能設計 §2.5.1)。 */
+  /** 遠い面を、サイトの箱と POI の箱と表示中のモデルの箱の和の最も遠い点までの距離に合わせる(機能設計 §2.5.1・§13.18.1・詳細設計 §9.5)。 */
   #updateFar(cam: CloudCamera | null = this.navigator.camera): void {
     const camera = this.#engine.camera;
-    const box = this.view.bounds();
+    const models = this.#model3d?.bounds() ?? null;
+    const box = unionBoxes([this.view.bounds(), this.#poiBox, models].filter((b): b is Box3 => b !== null));
     camera.near = FIT_NEAR_M;
     camera.far = box === null || cam === null ? DEFAULT_FAR_M : farPlane(cam.position, box);
     camera.updateProjectionMatrix();
@@ -184,14 +731,185 @@ export class SiteViewController {
 
   reselectNow(): void {
     this.#lastReselect = this.#now();
-    if (this.navigator.camera !== null) this.view.update(this.#engine.camera, this.#engine.height);
+    if (this.#planOn) this.view.update(this.#engine.activeCamera, this.#engine.height);
+    else if (this.navigator.camera !== null) this.view.update(this.#engine.camera, this.#engine.height);
+    // 印の重なりの順も選び直しと同じ間引きで並べ直す。
+    this.#drawPois();
+  }
+
+  // ---- POI(詳細設計 §9.4.5〜§9.4.7) ----
+
+  /** 印の列(空の列で消す)。 */
+  setPois(markers: readonly PoiMarkerInput[]): void {
+    this.#pois = markers;
+    this.#poiBox = poiBox(markers.map((m) => m.location));
+    this.#updateFar();
+    this.#drawPois();
+  }
+
+  /** 絵をアトラスへ載せる。 */
+  setPoiIcon(iconId: number, image: CanvasImageSource): void {
+    this.#poiLayer.addIcon(iconId, image);
+    this.#drawPois();
+  }
+
+  /** アトラスを空にする(POI の世代が変わったとき)。 */
+  clearPoiIcons(): void {
+    this.#poiLayer.clearIcons();
+  }
+
+  setPoiState(selectedId: number | null, hoverId: number | null): void {
+    this.#poiSelected = selectedId;
+    this.#poiHover = hoverId;
+    this.#applyCursor();
+    this.#drawPois();
+  }
+
+  /** 強調色(CSS の色)。 */
+  setPoiAccent(color: string): void {
+    this.#poiLayer.setAccent(color);
     this.#engine.requestRender();
+  }
+
+  /** ホバー・クリック・Escape の聞き手。 */
+  onPoiPointer(listener: (event: PoiPointerEvent) => void): void {
+    this.#poiListener = listener;
+  }
+
+  /** その POI が画面の中央に見える位置へ視点を移す。視点が無い・知らない ID なら偽。 */
+  focusPoi(id: number): boolean {
+    const marker = this.#pois.find((m) => m.id === id);
+    const target = marker === undefined ? null : poiFocusView(this.navigator.camera, marker.location);
+    if (target === null) return false;
+    this.navigator.flyTo(target);
+    return true;
+  }
+
+  /** 描いている印の画面の位置(重なりの順。試験の口が使う)。 */
+  poiScreenPositions(): ScreenPoi[] {
+    if (this.#poiOrder.length === 0) return [];
+    return projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height);
+  }
+
+  // ---- パノラマの印(詳細設計 §15.10.4) ----
+
+  /** 印の列(空の列で消す)。 */
+  setPanoMarkers(markers: readonly PanoMarkerDraw[]): void {
+    this.#panos = markers;
+    this.#panoMarkers.setMarkers(markers);
+    this.#engine.requestRender();
+  }
+
+  /** 印を押したときの聞き手(null で印の判定をしない)。 */
+  onPanoPick(listener: ((imageId: number) => void) | null): void {
+    this.#panoListener = listener;
+  }
+
+  /** 強調色(CSS の色)。 */
+  setPanoAccent(color: string): void {
+    this.#panoMarkers.setAccent(color);
+    this.#engine.requestRender();
+  }
+
+  /** 印の画面の位置と奥行き(視点が無い・近平面より手前の印は除く。試験の口と押した印の判定が使う)。 */
+  panoScreenMarkers(): ScreenMarker[] {
+    if (this.navigator.camera === null || this.#panos.length === 0) return [];
+    const camera = this.#engine.camera;
+    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
+    const { width, height } = this.#engine;
+    const out: ScreenMarker[] = [];
+    for (const pano of this.#panos) {
+      const p = pano.position;
+      const w = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
+      if (w < camera.near) continue;
+      out.push({
+        imageId: pano.imageId,
+        x: ((m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!) / w + 1) * (width / 2),
+        y: (1 - (m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!) / w) * (height / 2),
+        depth: w,
+      });
+    }
+    return out;
+  }
+
+  /** 押した位置の印を聞き手へ渡す。渡したら真。 */
+  #pickPano(x: number, y: number): boolean {
+    const listener = this.#panoListener;
+    if (listener === null) return false;
+    const id = pickMarker(this.panoScreenMarkers(), x, y);
+    if (id === null) return false;
+    listener(id);
+    return true;
+  }
+
+  /** 描いている範囲の点か: クロップの箱の中で、天井より下(機能設計 §9・§11。POI の印と計測のピックが使う)。 */
+  #shownAt(p: Vec3): boolean {
+    const box = this.view.crop;
+    const ceiling = this.view.ceiling;
+    return (box === null || cropContains(box, p)) && (ceiling === null || p[2] <= ceiling);
+  }
+
+  /** 出すのは印があって視点が決まった後だけ。クロップの箱の外と天井より上の印は出さない。重なりの順に頂点を並べる。 */
+  #drawPois(): void {
+    const cam = this.navigator.camera;
+    const pois = this.#pois.filter((m) => this.#shownAt(m.location));
+    if (cam === null || pois.length === 0) {
+      if (this.#poiOrder.length > 0) this.#poiLayer.setMarkers([]);
+      this.#poiOrder = [];
+      this.#poiLayer.setVisible(false);
+      this.#engine.requestRender();
+      return;
+    }
+    const layer = this.#poiLayer;
+    this.#poiOrder = sortForDrawing(pois, cam.position, this.#poiSelected, this.#poiHover);
+    layer.setMarkers(
+      this.#poiOrder.map((m) => ({
+        id: m.id,
+        location: m.location,
+        slot: m.iconId === null ? -1 : layer.slotOf(m.iconId),
+        state: m.id === this.#poiSelected ? POI_STATE.selected : m.id === this.#poiHover ? POI_STATE.hover : POI_STATE.normal,
+      })),
+    );
+    layer.setVisible(true);
+    this.#engine.requestRender();
+  }
+
+  #pointer(note: PointerNote): void {
+    if (!this.#inputEnabled && note.kind !== 'leave') return;
+    switch (note.kind) {
+      case 'hover':
+        this.#poiListener({ kind: 'hover', id: this.#pick(note.x, note.y), x: note.x, y: note.y });
+        return;
+      case 'click':
+        // 計測の道具を選んでいる間のクリックは計測の点を置くだけで、POI を選ばない(計測が優先)。
+        if (this.measure !== null && this.measure.snapshot().kind !== null) return;
+        // パノラマの印は点と POI の上に重ねるので先に見る(押してから 3 px 以内で離したときだけ。cloud-navigator の click)。
+        if (this.#pickPano(note.x, note.y)) return;
+        this.#poiListener({ kind: 'click', id: this.#pick(note.x, note.y) });
+        return;
+      default:
+        this.#poiListener({ kind: note.kind });
+    }
+  }
+
+  /** その位置に POI の印があるか(印は 3D モデルより上に描くので、クリックは POI を選び 3D モデルを選ばない。機能設計 §13.11.3)。 */
+  poiAt(x: number, y: number): boolean {
+    return this.#pick(x, y) !== null;
+  }
+
+  /** 印を出していない間は当たらない。 */
+  #pick(x: number, y: number): number | null {
+    if (this.#poiOrder.length === 0) return null;
+    return pickPoi(projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height), x, y, this.#poiSelected);
   }
 
   dispose(): void {
     this.#disposed = true;
     for (const off of this.#off) off();
+    this.#cropLayer.dispose();
     this.view.reset();
+    this.#poiLayer.dispose();
+    this.#panoMarkers.dispose();
     this.#engine.dispose();
   }
 }

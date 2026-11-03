@@ -19,24 +19,39 @@ describe('instance.service', () => {
     expect(h.seen.length).toBe(2);
   });
 
-  it('auth:changed で追従する。選択中でなければ選択を動かさない', async () => {
+  it('auth:changed で追従する。ログインの出入りでは選択を動かさない(閉じ・読み直しは connectivity:changed が決める)', async () => {
     const h = instanceHarness();
     await h.s.load();
     await h.s.select('b');
     h.seen.length = 0;
     h.fire({ instanceId: 'a', state: 'loggedOut', reason: 'expired' });
-    expect(h.seen).toEqual([]);
     expect(h.s.reason()).toBeNull();
     h.fire({ instanceId: 'b', state: 'awaitingApproval', remainingSeconds: 100 });
     expect(h.s.auth()?.remainingSeconds).toBe(100);
-    expect(h.seen).toEqual([]);
     h.fire({ instanceId: 'b', state: 'loggedIn', refresh: 'stalled' });
-    expect(h.seen).toEqual(['b']);
     expect(h.s.selected()?.auth).toBe('loggedIn');
     h.fire({ instanceId: 'b', state: 'loggedOut', reason: 'refreshRejected' });
-    expect(h.seen).toEqual(['b', 'b']);
     expect(h.s.reason()).toBe('refreshRejected');
     h.fire({ instanceId: 'none', state: 'loggedIn' });
+    expect(h.seen).toEqual([]);
+  });
+
+  it('connectivity:changed を選択中のインスタンスの分だけ渡し、オンラインへ戻れば offlineReason が null', async () => {
+    const h = instanceHarness();
+    const got: string[] = [];
+    h.s.setConnectivityListener((e) => got.push(`${e.instanceId}:${e.connectivity}`));
+    await h.s.load();
+    await h.s.select('a');
+    expect(h.s.offlineReason()).toBeNull();
+    h.fireConnectivity({ instanceId: 'a', connectivity: 'offline', reason: 'unreachable', lastOnlineAt: 1000 });
+    expect(h.s.selected()).toMatchObject({ connectivity: 'offline', reason: 'unreachable', lastOnlineAt: 1000 });
+    expect(h.s.offlineReason()).toBe('unreachable');
+    h.fireConnectivity({ instanceId: 'b', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null });
+    h.fireConnectivity({ instanceId: 'none', connectivity: 'online', reason: null, lastOnlineAt: 1 });
+    expect(h.s.instances().find((i) => i.id === 'b')?.reason).toBe('notLoggedIn');
+    h.fireConnectivity({ instanceId: 'a', connectivity: 'online', reason: null, lastOnlineAt: 2000 });
+    expect(h.s.offlineReason()).toBeNull();
+    expect(got).toEqual(['a:offline', 'a:online']);
   });
 
   it('理由は次のログインの開始と別の選択で消す', async () => {
@@ -127,7 +142,7 @@ function wired() {
   const h = instanceHarness({ instancesSelect });
   const settingsUpdate = vi.fn();
   const api = {
-    sitesList: async () => ok([SITE]),
+    sitesList: async () => ok({ sites: [SITE] }),
     siteOpen: async () => ok({ handle: 1, datasets: [{ id: 1, label: 'd', streamable: true }] }),
     siteClose: async () => ok(undefined),
     datasetOpen: async () => ok(OPENED),
@@ -145,9 +160,11 @@ function wired() {
     addPrepared: vi.fn(),
     setHidden: vi.fn(),
     retryFailed: vi.fn(),
+    dropDataset: vi.fn(),
   } satisfies SiteViewPort;
   site.attachView(view);
   h.s.setSelectionListener((v) => site.selectionChanged(v));
+  h.s.setConnectivityListener((e) => site.connectivityChanged(e));
   const start = async (): Promise<void> => {
     await h.s.load();
     await h.s.select('a');
@@ -189,26 +206,56 @@ describe('UT-288 インスタンスの切り替えと削除で表示を閉じ、
     expect(h.site.selectedSite()).toEqual(SITE);
     expect(h.order).toEqual([]);
     expect(h.settingsUpdate).not.toHaveBeenCalled();
-    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['language', 'panels', 'pointBudget', 'pointSize', 'theme']);
+    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['aiLabel', 'cacheLimits', 'crops', 'dollhouses', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme']);
   });
 });
 
 describe('UT-289 選択中のインスタンスの loggedOut で表示を閉じる', () => {
-  it('a 選択中のインスタンスならサイトの選択が消えて reset が呼ばれる', async () => {
+  it('a 選択中のインスタンスで、メインが閉じたサイト(closedSiteId)ならサイトの選択が消えて reset が呼ばれる', async () => {
     const h = wired();
     await h.start();
     h.fire({ instanceId: 'a', state: 'loggedOut', reason: 'refreshRejected' });
+    h.fireConnectivity({ instanceId: 'a', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: 1, closedSiteId: SITE.id });
     expect(h.site.selectedSite()).toBeNull();
     expect(h.order).toContain('reset');
     expect(h.s.reason()).toBe('refreshRejected');
+    expect(h.site.closedByOffline()).toBe(true);
   });
 
   it('b 選択中でないインスタンスなら表示が変わらない', async () => {
     const h = wired();
     await h.start();
     h.fire({ instanceId: 'b', state: 'loggedOut', reason: 'refreshRejected' });
+    h.fireConnectivity({ instanceId: 'b', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null, closedSiteId: SITE.id });
     expect(h.site.selectedSite()).toEqual(SITE);
     expect(h.order).toEqual([]);
     expect(I2.id).toBe('b');
+  });
+
+  it('c PIN したサイト(closedSiteId が無い)はログアウトの後も開いたまま続ける', async () => {
+    const h = wired();
+    await h.start();
+    h.fire({ instanceId: 'a', state: 'loggedOut' });
+    h.fireConnectivity({ instanceId: 'a', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: 1 });
+    expect(h.site.selectedSite()).toEqual(SITE);
+    expect(h.order).toEqual([]);
+  });
+});
+
+describe('UT-588 instance.service は InstanceView の接続の状態と connectivity:changed を写す', () => {
+  it('起動時に A・B の接続の状態が写り、A の知らせの後は A だけが変わる', async () => {
+    const A = { ...I1, connectivity: 'online' as const, reason: null, lastOnlineAt: 1000 };
+    const B = { ...I2, connectivity: 'offline' as const, reason: 'notLoggedIn' as const, lastOnlineAt: 500 };
+    const h = instanceHarness({ instancesList: async () => ok({ instances: [A, B], selectedId: null }) });
+    await h.s.load();
+    const pick = (id: string) => {
+      const i = h.s.instances().find((x) => x.id === id)!;
+      return { connectivity: i.connectivity, reason: i.reason, lastOnlineAt: i.lastOnlineAt };
+    };
+    expect(pick('a')).toEqual({ connectivity: 'online', reason: null, lastOnlineAt: 1000 });
+    expect(pick('b')).toEqual({ connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: 500 });
+    h.fireConnectivity({ instanceId: 'a', connectivity: 'offline', reason: 'unreachable', lastOnlineAt: 2000 });
+    expect(pick('a')).toEqual({ connectivity: 'offline', reason: 'unreachable', lastOnlineAt: 2000 });
+    expect(pick('b')).toEqual({ connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: 500 });
   });
 });

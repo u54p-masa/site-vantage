@@ -1,10 +1,12 @@
-// アプリのビルド(詳細設計 §1.6): esbuild(main・preload)→ ng build(レンダラ)。依存は electron だけを外して束ねる。
+// アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker)→ ng build(レンダラ)。依存は electron だけを外して束ねる。
+// パノラマの worker が読む復号器の .wasm は node_modules から dist/main/wasm/ へ写す(詳細設計 §15.1.4)。
 // node scripts/build.ts [--production] [--test-hooks]
 import { spawnSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { DECODER_WASM_FILES, DECODER_WASM_SOURCES } from '../src/main/ai/image-decode.ts';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const production = process.argv.includes('--production');
@@ -24,6 +26,9 @@ const common = {
 
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/main.ts')], outfile: join(appRoot, 'dist/main/main.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/preload/preload.ts')], outfile: join(appRoot, 'dist/preload/preload.cjs'), platform: 'browser', target: 'chrome140', format: 'cjs' });
+await build({ ...common, entryPoints: [join(appRoot, 'src/main/ai/pano-worker.ts')], outfile: join(appRoot, 'dist/main/pano-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
+mkdirSync(join(appRoot, 'dist/main/wasm'), { recursive: true });
+for (const format of ['jpeg', 'webp'] as const) copyFileSync(join(appRoot, DECODER_WASM_SOURCES[format]), join(appRoot, 'dist/main/wasm', DECODER_WASM_FILES[format]));
 
 // レンダラも同じ定数を angular.json の define で受ける(testHooks の構成で真)。
 const configuration = [production ? 'production' : 'development', ...(testHooks ? ['testHooks'] : [])].join(',');

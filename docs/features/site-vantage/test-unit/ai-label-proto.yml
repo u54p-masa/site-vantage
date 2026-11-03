@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品との口: HMAC・拒否の条件・枠の形・HTTP の 1 要求)。帯は UT-1600〜UT-1629 / UT-W900〜UT-W909。
+# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品との口: HMAC・拒否の条件・枠の形・HTTP の 1 要求、推論の口の型と失敗の種別の写し)。帯は UT-1600〜UT-1629 / UT-W900〜UT-W909。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 試験ベクトルは join(process.cwd(), 'inference/tests/vectors/hmac.json')(vitest、cwd は site-vantage/)と tests/vectors/hmac.json(pytest、cwd は site-vantage/inference/)の同じファイル。期待の署名は本体を通さず node:crypto の createHmac / Python の hmac.new で作る。
 # 共通: pytest は server.py を 127.0.0.1:0 で起こし、時計(time)を差し替えて回す。鍵の漏れは鍵を生・16 進・Base64 の 3 つの形で探す。
@@ -12,7 +12,7 @@ cases:
     target: "src/main/ai/hmac.ts"
     design_ref: "detailed-design.md §15.2.3"
     spec_file: site-vantage/test/main/ai/hmac.test.ts
-    implemented: false
+    implemented: true
     input: "hmac.json の要求の組(鍵・メソッド・パス・Host・時刻・使い捨ての値・本文)と応答の組(鍵・使い捨ての値・状態のコード・本文)を全件渡す"
     expected: "全件で、計算した署名がベクトルの期待の署名と一致する(小文字 16 進 64 字)"
 
@@ -25,7 +25,7 @@ cases:
     target: "src/main/ai/hmac.ts"
     design_ref: "detailed-design.md §15.2.3"
     spec_file: site-vantage/test/main/ai/hmac.test.ts
-    implemented: false
+    implemented: true
     input: "鍵 32 バイト、POST・/v1/segment・127.0.0.1:50123・1700000000000・使い捨ての値 32 字で、本文が a. 3 バイト b. 無い(空のバイト列)。期待は SV1-REQ から本文の SHA-256 までを 0x0A でつないだバイト列を試験の中で作って createHmac に掛ける"
     expected: "a・b とも hmac.ts の署名が期待と一致する。b の本文の要素は空のバイト列の SHA-256(e3b0c442 で始まる)。末尾に 0x0A を足した文字列の署名とは一致しない"
 
@@ -38,7 +38,7 @@ cases:
     target: "src/main/ai/hmac.ts"
     design_ref: "detailed-design.md §15.2.3"
     spec_file: site-vantage/test/main/ai/hmac.test.ts
-    implemented: false
+    implemented: true
     input: "状態が 200 と 503、本文が JSON と空で、試験の中で作った 4 要素の文字列の署名と比べる。別の使い捨ての値・別の状態のコードで作った署名とも比べる"
     expected: "同じ 4 要素の署名だけが一致し、使い捨ての値か状態のコードが違えば一致しない"
 
@@ -51,7 +51,7 @@ cases:
     target: "src/main/ai/hmac.ts の照合"
     design_ref: "detailed-design.md §15.2.3"
     spec_file: site-vantage/test/main/ai/hmac.test.ts
-    implemented: false
+    implemented: true
     input: "正しい署名と、a. 大文字にしたもの b. 63 字 c. 65 字 d. g を含む 64 字 e. 空 f. 1 字だけ違う 64 字 を照合する。crypto.timingSafeEqual をスパイする"
     expected: "正しい署名だけ真。a〜e は timingSafeEqual を呼ばずに偽、f は timingSafeEqual を呼んで偽"
 
@@ -64,7 +64,7 @@ cases:
     target: "inference/src/sv_inference/auth.py"
     design_ref: "detailed-design.md §15.2.3"
     spec_file: site-vantage/inference/tests/test_auth.py
-    implemented: false
+    implemented: true
     input: "UT-1600 と同じ hmac.json の全件を渡す。照合では hmac.compare_digest をスパイし、UT-1603 の a〜f と同じ形の署名も渡す"
     expected: "1. 全件で署名が一致する。2. 正しい署名だけ照合が通り、形と長さの違うものは compare_digest を呼ばずに不一致"
 
@@ -77,7 +77,7 @@ cases:
     target: "inference/src/sv_inference/auth.py と server.py"
     design_ref: "detailed-design.md §15.2.3、functional-design.md §14.3.4"
     spec_file: site-vantage/inference/tests/test_auth.py
-    implemented: false
+    implemented: true
     input: "推論の部品の時刻を T とし、正しい署名の GET /v1/health の X-SV-Time を T−30,000・T+30,000・T−30,001・T+30,001 ms にする。POST /v1/hello を T+3,600,000 ms で送る"
     expected: "health は ±30,000 が 200、±30,001 が 401(署名なし・空の本文)。hello は 200 で、応答の serverTime が T"
 
@@ -90,7 +90,7 @@ cases:
     target: "inference/src/sv_inference/auth.py"
     design_ref: "detailed-design.md §15.2.3、functional-design.md §14.3.4"
     spec_file: site-vantage/inference/tests/test_auth.py
-    implemented: false
+    implemented: true
     input: "a. 値 N の正しい要求の後、時刻を 59 秒進めて N で署名し直した要求 b. 同じく 61 秒進めた要求(時刻は補正して 30 秒の内) c. 値 M で HMAC の合わない要求の後に、M の正しい要求 d. hello を同じ値で 2 回"
     expected: "a は 401、b は 200、c の 2 つ目は 200(合わない要求は控えない)、d の 2 回目は 401"
 
@@ -103,7 +103,7 @@ cases:
     target: "inference/src/sv_inference/auth.py と server.py"
     design_ref: "functional-design.md §14.3.4、detailed-design.md §15.12"
     spec_file: site-vantage/inference/tests/test_auth.py
-    implemented: false
+    implemented: true
     input: "a. 10 秒の中で 401 になる要求を 5 回送ってから正しい要求 b. 6 回目の失敗の時刻 t から 59 秒・61 秒に正しい要求 c. 失敗 6 回を 2.5 秒おきに 12.5 秒かけて送る。失敗には署名の誤り・時刻のずれ・使い回しを混ぜる"
     expected: "a は 200。b は 59 秒が 429(署名なし)、61 秒が 200。c は窓の中が 5 回以下なので 429 にならない"
 
@@ -116,7 +116,7 @@ cases:
     target: "inference/src/sv_inference/server.py"
     design_ref: "functional-design.md §14.3.4、detailed-design.md §15.2.2"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "2 つの条件に同時に当たる要求: a. Content-Length なし + Host 違い b. Host 違い + Origin あり c. Origin あり + 429 の期間 d. 429 の期間 + 署名の誤り e. 時刻のずれ + 署名の誤り"
     expected: "順に 413・421・403・429・401。どれも X-SV-Signature が無く本文が空。a〜d は試行の回数を増やさず、e は 1 回増やす"
 
@@ -129,7 +129,7 @@ cases:
     target: "inference/src/sv_inference/server.py"
     design_ref: "functional-design.md §14.3.4、detailed-design.md §15.12"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "生のソケットで、Content-Length が a. 67,108,864(64 MiB) b. 67,108,865 c. 無い、d. Transfer-Encoding: chunked を付けた要求を見出しだけ送り、本文を送らずに待つ"
     expected: "a は本文を待つ(413 を返さない)。b・c・d は本文を読まずに 413 が返り、接続が閉じる"
 
@@ -142,7 +142,7 @@ cases:
     target: "inference/src/sv_inference/server.py"
     design_ref: "functional-design.md §14.3.4"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "正しい署名の health の Host を 127.0.0.1:<p>・localhost:<p>・127.0.0.1・127.0.0.1:<p+1>・[::1]:<p>・先頭に空白・127.0.0.01:<p>・Host なし にする(署名は送った Host で作る)"
     expected: "127.0.0.1:<p> だけ 200、他は 421(署名なし)"
 
@@ -155,7 +155,7 @@ cases:
     target: "inference/src/sv_inference/server.py"
     design_ref: "functional-design.md §14.3.4"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "正しい署名の health に Origin を 空文字・null・app://site-vantage・http://127.0.0.1:<p> で付ける"
     expected: "どれも 403(署名なし)で、処理の本体を呼ばない"
 
@@ -168,7 +168,7 @@ cases:
     target: "inference/src/sv_inference/server.py と protocol.py"
     design_ref: "detailed-design.md §15.2.1、detailed-design.md §15.2.2"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "正しい署名で a. クエリ付きのパス b. JSON に未知のキー c. JSON として読めない本文 d. 切り出し中に 2 つ目の切り出し e. 読み込み中の切り出し f. 偽のモデルが例外(文に目印)を投げる"
     expected: "a〜c は 400 badRequest、d は 409 busy、e は 503 loading、f は 200 の面の status modelFailed。どれも応答の署名が鍵と 4 要素で合い、本文に目印・スタック・指示が無い"
 
@@ -181,7 +181,7 @@ cases:
     target: "inference/src/sv_inference/server.py と auth.py"
     design_ref: "functional-design.md §14.3.5、detailed-design.md §15.2.1"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "目印を含む Host・パス・本文・画像の塊で、UT-1608〜UT-1612 の拒否と成功・例外を通し、標準出力・標準エラー・logging を捕まえる。一時フォルダを cwd にする"
     expected: "出力に鍵(3 つの形)・目印・画像のバイト列が無く、拒否は条件の種別と回数だけ。一時フォルダにファイルが作られない"
 
@@ -194,7 +194,7 @@ cases:
     target: "src/main/ai/frames.ts"
     design_ref: "detailed-design.md §15.2.1"
     spec_file: site-vantage/test/main/ai/frames.test.ts
-    implemented: false
+    implemented: true
     input: "見出し(text に日本語を含む)と、長さ 3 と 5 の塊を組み立てる。期待のバイト列は試験の中で 'SVF1'・u32 LE・UTF-8 の JSON・塊を手で連結して作る"
     expected: "期待と一致する。見出しの長さは文字の数でなくバイトの数で、blobs が {offset: 0, length: 3}・{offset: 3, length: 5}"
 
@@ -207,7 +207,7 @@ cases:
     target: "src/main/ai/frames.ts"
     design_ref: "detailed-design.md §15.2.1"
     spec_file: site-vantage/test/main/ai/frames.test.ts
-    implemented: false
+    implemented: true
     input: "UT-1614 のバイト列と、塊が 1 つで本文の終わりちょうどで尽きるもの、面の画像 3,048,192 バイトの塊 6 つのものを読む"
     expected: "見出しの値と塊のバイト列が組み立てる前と同じで、塊の数と長さが見出しの blobs どおり"
 
@@ -220,7 +220,7 @@ cases:
     target: "src/main/ai/frames.ts"
     design_ref: "detailed-design.md §15.2.1"
     spec_file: site-vantage/test/main/ai/frames.test.ts
-    implemented: false
+    implemented: true
     input: "a. 印が SVF0 b. 全体が 7 バイト c. 見出しの長さが本文を超える(0xFFFFFFFF を含む) d. 見出しの長さ 0 e. 見出しが JSON でない・不正な UTF-8 f. blobs が配列でない g. 塊が重なる h. 塊の間に隙間 i. 最後の塊の後に余りのバイト j. offset + length が終わりを超える k. offset が負・小数"
     expected: "どれも例外を外へ出さず形の不正の失敗を返す。c で見出しの長さぶんのバッファを確保しない"
 
@@ -233,7 +233,7 @@ cases:
     target: "inference/src/sv_inference/frames.py"
     design_ref: "detailed-design.md §15.2.1"
     spec_file: site-vantage/inference/tests/test_frames.py
-    implemented: false
+    implemented: true
     input: "UT-1614 と同じ見出しと塊の組み立て(期待は手で連結したバイト列)と、UT-1616 の a〜k の壊れた枠"
     expected: "組み立てが期待と一致し、読みで同じ値に戻る。a〜k はどれも形の不正で、要求なら 400 badRequest"
 
@@ -246,7 +246,7 @@ cases:
     target: "inference/src/sv_inference/protocol.py"
     design_ref: "detailed-design.md §15.2.1"
     spec_file: site-vantage/inference/tests/test_protocol.py
-    implemented: false
+    implemented: true
     input: "要求の見出しで a. requestId が 0・1・2^53−1・2^53・小数 b. method が word・sentence・other c. faceSize が 1,008・1,007 d. faces の面の番号 0・5・6・重複 e. 塊が 3,048,191 バイト f. 未知のキー。応答を偽のモデルの物 65 個で作る"
     expected: "1. 要求は requestId 1 と 2^53−1、word・sentence、1,008、0〜5 の重ならない面、3,048,192 バイト、既知のキーだけを通し、他は 400。2. 応答の objects は確からしさの高い 64 個で、マスクの塊が 127,008 バイト"
 
@@ -259,7 +259,7 @@ cases:
     target: "src/main/ai/inference-client.ts"
     design_ref: "detailed-design.md §15.2.4、detailed-design.md §15.2.3"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "試験の中で 127.0.0.1:0 に立てた偽の相手へ health・translate・segment を 1 回ずつ送り、届いた要求の見出しと本文を控える"
     expected: "1. Host が 127.0.0.1:<p>、X-SV-Nonce が小文字 16 進 32 字で 3 回とも別、X-SV-Signature が届いた要素から createHmac で作った値と一致。2. パスにクエリが無い。3. 要求ごとに別の接続(agent: false)"
 
@@ -272,7 +272,7 @@ cases:
     target: "src/main/ai/inference-client.ts"
     design_ref: "detailed-design.md §15.2.3"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "main の時刻を 1,700,000,000,000 に止め、偽の相手の hello の serverTime を a. +45,000 b. −45,000 c. 同じ にして、続けて health を送る"
     expected: "hello の X-SV-Time は補正しない 1,700,000,000,000。health の X-SV-Time が a. 1,700,000,045,000 b. 1,699,999,955,000 c. 1,700,000,000,000"
 
@@ -285,7 +285,7 @@ cases:
     target: "src/main/ai/inference-client.ts"
     design_ref: "detailed-design.md §15.2.2"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "偽の相手が a. 正しい署名 b. 署名なしの 200 c. 1 字違う署名 d. 前の要求の使い捨ての値で作った署名 e. 200 で作った署名を付けた 503 f. 署名なしの 401・403・413・421・429 を返す"
     expected: "a だけ成功。b〜f は状態のコードに関わらず inferenceResponse の失敗"
 
@@ -298,7 +298,7 @@ cases:
     target: "src/main/ai/inference-client.ts"
     design_ref: "detailed-design.md §15.2.4"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "偽の相手が正しい署名で a. 切り出しに 64 MiB b. 切り出しに 64 MiB + 1 c. health に 1 MiB d. health に 1 MiB + 1 の本文を返す。b・d は送り続ける"
     expected: "a・c は成功。b・d は inferenceResponse で、上限 + 1 バイトを受けた時点で接続を切り、残りを読まない"
 
@@ -311,7 +311,7 @@ cases:
     target: "src/main/ai/inference-client.ts"
     design_ref: "detailed-design.md §15.2.4"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "偽の時計で、応答を返さない相手へ hello・health・translate・segment・cancel・shutdown を送り、上限の 1 ms 前と上限ちょうどまで進める"
     expected: "上限が hello 5 秒・health 5 秒・translate 60 秒・segment 5 分・cancel 5 秒・shutdown 5 秒で、1 ms 前は未決、ちょうどで時間切れの失敗になり接続を切る"
 
@@ -324,7 +324,7 @@ cases:
     target: "src/main/ai/inference-client.ts"
     design_ref: "detailed-design.md §15.2.2"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "偽の相手が正しい署名で 400 badRequest・409 busy・503 loading・503 gpuMemory・503 cancelled を返す"
     expected: "400 と 409 は実行を止める失敗(推論の部品を異常にする印つき)、loading は読み込み中、gpuMemory は理由 gpuMemory、cancelled は取り消しの完了として返す"
 
@@ -337,7 +337,7 @@ cases:
     target: "src/main/ai/inference-client.ts の原文"
     design_ref: "detailed-design.md §15.2.4"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "join(process.cwd(), 'src/main/ai/inference-client.ts') を読む"
     expected: "node:http の request を使い、'electron' の import・net.request・fromPartition が無い。送り先の文字列が 127.0.0.1 で localhost が無い"
 
@@ -350,7 +350,7 @@ cases:
     target: "src/main/ai/inference-client.ts と src/main/safe-log.ts"
     design_ref: "functional-design.md §14.3.5"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "目印の鍵で、接続の拒否・時間切れ・署名の誤り・本文の上限超え・JSON の誤りを起こし、戻り・投げた例外の message と stack・console のスパイを集める"
     expected: "集めた全部に鍵が生・16 進・Base64 のどの形でも無い"
 
@@ -363,9 +363,35 @@ cases:
     target: "inference/src/sv_inference/server.py"
     design_ref: "detailed-design.md §15.3.2、functional-design.md §14.3.1"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "socket の setsockopt と bind を控える偽にし、sys.platform を win32 と linux にして待ち受けを開く"
     expected: "bind がどちらも ('127.0.0.1', 0)。win32 は SO_EXCLUSIVEADDRUSE を付け、linux は SO_REUSEADDR・SO_REUSEPORT を付けない"
+
+  - id: UT-1628
+    type: blackbox
+    title: "要求の種類と失敗の種別は列挙で持ち、checkRequest は能力に無い種類・方式と上限を超える要求を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・FAILURE_KINDS・checkRequest"
+    design_ref: "detailed-design.md §15.17.2、functional-design.md §14.16.3"
+    spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
+    implemented: true
+    input: "列挙を読む。能力を requestKinds [segment]・methods [word, sentence]・faceSizeMax 1008・facesPerJobMax 6・wordMax 64・sentenceMax 500 とし、a. segment の語・6 面 b. translate c. 面 7 枚 d. faceSize 1,009 e. 語 65 字 f. methods から sentence を外して文の指示、を checkRequest に渡す"
+    expected: "REQUEST_KINDS が segment・translate、FAILURE_KINDS が cancelled・unavailable・badResponse・resource・authRequired・rateLimited・quotaExceeded と完全一致する。a だけ通り、b〜f はそれぞれ理由を返す"
+
+  - id: UT-1629
+    type: blackbox
+    title: "失敗の種別と面の状態は決めた理由のコードへ写り、remote だけの種別も実行を止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts の ai:segment-pano と ai:prepare"
+    design_ref: "detailed-design.md §15.17.3、functional-design.md §14.16.3"
+    spec_file: site-vantage/test/main/ai/ai-service.provider.test.ts
+    implemented: true
+    input: "偽の推論の口(詳細設計 §15.11)の切り出しのジョブを a. 面 2 が badFormat b. unavailable(reason なし) c. unavailable で reason wslNetwork d. badResponse e. resource f. authRequired g. rateLimited h. quotaExceeded i. cancelled で終わらせる。translate のジョブを b で終わらせる"
+    expected: "a は skipped の faceFormat、b は inference の inferenceDown、c は inference の wslNetwork、d は inferenceResponse、e は gpuMemory、f〜h は providerAuth・providerRateLimit・providerQuota、i は aborted。translate の b は ai:prepare が inference の inferenceDown。どの理由のコードも詳細設計 §15.9.2 の表にある"
 
   - id: UT-W900
     type: whitebox
@@ -376,7 +402,7 @@ cases:
     target: "src/main/ai/hmac.ts"
     design_ref: "detailed-design.md §15.2.3"
     spec_file: site-vantage/test/main/ai/hmac.test.ts
-    implemented: false
+    implemented: true
     input: "本文が null・空・Uint8Array・Buffer。照合の相手が string 以外・形の不正の各種・長さ一致"
     expected: "分岐の真偽の両側を通り、本文の 3 つの表し方で同じ署名になる"
 
@@ -389,7 +415,7 @@ cases:
     target: "src/main/ai/frames.ts"
     design_ref: "detailed-design.md §15.2.1"
     spec_file: site-vantage/test/main/ai/frames.test.ts
-    implemented: false
+    implemented: true
     input: "UT-1616 の a〜k を 1 つずつと、塊 0 個(blobs が空で見出しの後に何も無い)"
     expected: "各検査が単独で失敗を返し、塊 0 個は通る"
 
@@ -402,7 +428,7 @@ cases:
     target: "inference/src/sv_inference/auth.py"
     design_ref: "detailed-design.md §15.2.3、functional-design.md §14.3.4"
     spec_file: site-vantage/inference/tests/test_auth.py
-    implemented: false
+    implemented: true
     input: "控えの期限切れの掃除がある・無い、窓から古い失敗が落ちる・落ちない、拒否の期間の中・明けた直後、ヘッダの欠落の各種"
     expected: "分岐の真偽の両側を通り、控えと失敗の記録が際限なく増えない(60 秒・10 秒を過ぎたものが残らない)"
 
@@ -415,7 +441,7 @@ cases:
     target: "inference/src/sv_inference/server.py"
     design_ref: "functional-design.md §14.3.4"
     spec_file: site-vantage/inference/tests/test_server.py
-    implemented: false
+    implemented: true
     input: "6 つの条件を 1 つずつだけ当てた要求と、どれにも当たらない要求を、GET と POST で送る"
     expected: "各条件の判定の真偽の両側を通り、どれにも当たらない要求だけが処理の本体へ届く"
 
@@ -428,6 +454,19 @@ cases:
     target: "src/main/ai/inference-client.ts"
     design_ref: "detailed-design.md §15.2.4"
     spec_file: site-vantage/test/main/ai/inference-client.test.ts
-    implemented: false
+    implemented: true
     input: "接続の拒否・応答の途中で切れる・Content-Length より短く終わる・signal の取り消し・応答の JSON の誤り"
     expected: "どれも失敗の Result を返し、例外が外へ出ず、ソケットとタイマが残らない"
+
+  - id: UT-W905
+    type: whitebox
+    title: "local-provider の写しとジョブの控えの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/provider/local-provider.ts"
+    design_ref: "detailed-design.md §15.17.4"
+    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    implemented: true
+    input: "待ち行列が空・1 件・取り消し済みのジョブを持つとき、result を 2 回呼ぶ、取り消してから 60 秒たつ、推論の部品が未完のジョブを持ったまま failed になる"
+    expected: "分岐の真偽の両側を通る。2 回目の result は控えが無い旨の失敗、60 秒後に取り消したジョブの控えが消え、failed では未完のジョブが全部 unavailable で終わる"

@@ -1,0 +1,170 @@
+# test-functional.yml の分割パーツ(PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION。FT-217〜FT-226)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(キャッシュの手順 P・口 C / V・環境 G・測り値・印・フォルダは §2.7)。cleanup はすべて §2.6。
+
+cases:
+  - id: FT-217
+    title: 差分を確認し、パノラマ写真の追加・変更・削除を件数で出し、取り直しで差分だけを取る
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design/cache.md §7.7.4, §7.8, §7.10"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "印を付けて pin-check を押す。data-pin-state の移りと pin-status、印の後の要求を読む。"
+      - "偽 IVION で、D1 の 1 枚を replaceImage、addImage(101, 'D1')、D3 の 1 枚を removeImage する。pin-check を押し、diff まで待つ。pin-status、行の操作、口 V の行の diff を読む。"
+      - "印を付けて pin-refetch を押し、完了まで待つ。印の後の要求と口 C を読む。"
+    expected:
+      - "変えない間は checking を経て done に戻り、確かめた時刻が出る。印の後に .nvr と octree.bin の HEAD があり、それらの GET が無い。"
+      - "diff は pano の追加・変更・削除が 1・1・1、cloud が 0・0・0。pin-status の件数も 1・1・1。操作は 取り直す・差分を確認・解除。"
+      - "取り直しで done。印の後の .nvr の GET は足した 1 枚と変えた 1 枚だけで、octree.bin の GET が無い。pano.usedBytes が images(101) の大きさの和に等しい。"
+    cleanup: "§2.6"
+
+  - id: FT-218
+    title: 点群の版・2D マップ・site_model の変更を差分に出し、変わったデータセットだけを丸ごと取り直す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.3, §7.8"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "偽 IVION で bumpDataset('D2')、replaceGridmap('D1')、setSiteModel(101, 階を 1 つ足した本文)を行う。pin-check を押し、diff まで待つ。口 V の行の diff を読む。"
+      - "印を付けて pin-refetch を押し、完了まで待つ。印の後の要求を読む。"
+      - "印を付けて Beta 倉庫、Alpha 現場を開き、落ち着くのを待つ。印の後の octree.bin の GET と view-drawn を読む。"
+    expected:
+      - "cloud の変更が 3 件(D2、D1 のマップの画像、site_model)、pano の変更が D2 の 2 枚。追加と削除は 0。"
+      - "取り直しで done。印の後の octree.bin の GET は D2 の全ノードで D1 に無い。site_model の GET、D1 のマップの画像の GET、D2 の .nvr 2 枚の GET がある。"
+      - "開き直しで octree.bin の GET が無く、表示点数 18,000。"
+    cleanup: "§2.6"
+
+  - id: FT-219
+    title: PIN したサイトをオンラインで開くと、操作なしで差分を確かめる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.8"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。Beta 倉庫を開いて落ち着くのを待つ。"
+    steps:
+      - "印を付けて 10 秒待つ。印の後のサイト 102 の images の要求を読む。Alpha 現場の行の pin-check を押し、data-pin-state を読む。"
+      - "偽 IVION で D1 の 1 枚を replaceImage する。印を付けて Alpha 現場を開く。押さずに data-pin-state を 30 秒まで見る。印の後の .nvr の HEAD の時刻と、最初の metadata.json の要求の時刻を読む。"
+    expected:
+      - "PIN していない Beta 倉庫では images の要求が無い。開いていない Alpha 現場の PIN も確かめられ、done に戻る。"
+      - "Alpha 現場を開くと、操作なしで checking を経て diff になり、pano の変更が 1。"
+      - ".nvr の HEAD は Alpha 現場の metadata.json の要求より後に始まる。"
+    cleanup: "§2.6"
+
+  - id: FT-220
+    title: 差分の取り直しが上限に収まらないと始めず、PIN と同じエラーと推奨値を出す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.7.2, §7.8, §7.11"
+    precondition: "接続先: 偽。測り値 Pp を持つ。環境 G = ceil(Pp / 0.9) で手順 L、F1 に手順 G。点群の上限を 500 にし、Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "偽 IVION で addImage(101, 'D1') を、足した分の大きさの和が G − Pp を超えるまで繰り返す。pin-check を押し、diff まで待つ。"
+      - "印を付けて pin-refetch を押す。shortage まで待ち、pin-row の文、口 V の行の shortage、10 秒の間の .nvr の GET を読む。"
+      - "pin-set-limit-pano を押し、pin-resume を押して完了まで待つ。印の後の .nvr の GET を数える。"
+    expected:
+      - "取り直しは始まらず shortage になる。足りないのは pano だけで、neededBytes が images(101) の大きさの和、availableBytes が G、recommendedBytes が neededBytes + G。"
+      - "shortage の間は .nvr の GET が無い。"
+      - "上限を変えて再開すると done になり、.nvr の GET は足した枚数と等しい。"
+    cleanup: "§2.6"
+
+  - id: FT-221
+    title: 差分の確認の失敗は状態を変えずに理由を出し、取得の失敗は中断して再開で続ける
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.7.3, §7.7.4, §7.8, §7.11"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。"
+    steps:
+      - "手順 S で /api/site/101/datasets を 1 回だけ 500 にする。pin-check を押す。data-pin-state と pin-status を読む。もう一度 pin-check を押す。"
+      - "pin-unpin を押す。手順 S で method GET の pano/1.nvr を 500 にする。手順 P。stopped まで待ち、pin-status と口 V の行の reason を読む。"
+      - "手順 S を外し、印を付けて pin-resume を押し、完了まで待つ。印の後の .nvr の GET を読む。"
+    expected:
+      - "確認の失敗では done のままで、サーバのエラーの理由が出る。もう一度の確認で done と時刻に戻る。offline-badge が出ない。"
+      - "取得の失敗では stopped になり、理由にサーバのエラーが出る。"
+      - "再開で done。印の後の .nvr の GET は pano/1.nvr だけ。"
+    cleanup: "§2.6"
+
+  - id: FT-222
+    title: PIN の記録のファイルが欠けると、起動時でも読み込み時でも中断にし、表示は続け、再開で欠けた分を取る
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.2, §7.4, §7.7.3, §7.11"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。Alpha 現場で手順 P(完了まで)。閉じる。"
+    steps:
+      - "pano/objects/ の下のファイルを 1 つ消す。手順 L、F1 に手順 T。pin-row と口 V の行の reason を読む。"
+      - "印を付けて pin-resume を押し、完了まで待つ。印の後の .nvr の GET を読む。"
+      - "Beta 倉庫を開いて落ち着くのを待つ。cloud/objects/ の下のファイルを全部消す。印を付けて Alpha 現場を開き、落ち着くのを待つ。view-drawn、top-title、pin-row、口 V の行の reason、印の後の octree.bin の GET を読む。"
+      - "pin-resume を押し、完了まで待つ。"
+    expected:
+      - "起動時に stopped になり、reason が fileMissing で、ファイルが欠けた旨が出る。"
+      - "再開の .nvr の GET は 1 回だけで done。"
+      - "読み込み時にも stopped・fileMissing になる。Alpha 現場は閉じられず、通信で受け直して表示点数 18,000。"
+      - "再開で done。"
+    cleanup: "§2.6"
+
+  - id: FT-223
+    title: 索引を読めない側は空にして起動して知らせ、PIN を中断にする
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.2, §7.11"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 T。Alpha 現場で手順 P(完了まで)。閉じる。"
+    steps:
+      - "cloud/index.json を { の 1 文字に書き換える。手順 L、F1 に手順 T。notice-bar、口 V の cloud.indexReset、口 C、cloud/objects/ のファイルの数、pin-row を読む。"
+      - "印を付けて pin-resume を押し、完了まで待つ。印の後の .nvr と octree.bin の GET を読む。"
+    expected:
+      - "notice-bar に索引を読めなかった旨と閉じる操作が出る。indexReset が真、cloud.usedBytes が 0、ファイルが 0。pano.usedBytes は残る。"
+      - "PIN は stopped になる。"
+      - "再開で done。octree.bin の GET があり、.nvr の GET が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-224
+    title: 普段使いの記録を書けなくても表示を続け、知らせを 1 つにまとめる
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.11"
+    precondition: "接続先: 偽。root でないユーザーで流す(root なら blocked)。手順 L の後に閉じ、chmod -R a-w で user-data/cache/cloud を書けなくする。"
+    steps:
+      - "手順 L、F1 に手順 T。Alpha 現場を開いて落ち着くのを待つ。view-drawn、notice-bar の知らせ、口 V の cloud.writeFailure を読む。"
+      - "Beta 倉庫を開いて落ち着くのを待つ。notice-bar の知らせを数える。"
+    expected:
+      - "表示点数 18,000 で view-failed が出ない。"
+      - "notice-bar に書き込めない旨と閉じる操作が出て、writeFailure が diskError。"
+      - "Beta 倉庫の後も同じ知らせは 1 つだけ。パスが文に無い。"
+    cleanup: "chmod -R u+w で書けるように戻してから §2.6。"
+
+  - id: FT-225
+    title: ログアウトでは記録と PIN を残し、インスタンスの削除でそのインスタンスの記録と PIN を消す
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.6, §7.7.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 P(完了まで)。F2 に手順 T、Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "口 C を読む。F1 を選び、user-menu、logout を押す。pin-row と口 C を読む。"
+      - "F1 の行のメニューから instance-remove、dialog-remove を押す。6 秒待つ。pin-row、口 C、両方の index.json のキーの 2 番目の要素(インスタンス ID)の種類、objects/ のファイルの数を読む。"
+    expected:
+      - "ログアウトの後も pin-row が残り、口 C の usedBytes が変わらない。"
+      - "削除で pin-row が消え、pano.usedBytes が 0。索引のインスタンス ID は F2 の 1 種類だけで、cloud.usedBytes > 0。"
+      - "objects/ のファイルの数が索引の記録の数と等しい。"
+    cleanup: "§2.6"
+
+  - id: FT-226
+    title: 実 IVION で RVCテスト２を PIN でき、再起動の後にノードを受信せずに描く
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design/cache.md §7.4, §7.7, §7.9"
+    precondition: "接続先: kke。手順 L の後、手順 K。待ちの上限は 1,800 秒。読み取りのみ(§2.4)。"
+    steps:
+      - "RVCテスト２で手順 P(完了まで)。pin-row の文、口 V の行の estimateBytes と progress、口 C を読む。"
+      - "再起動して手順 K。口 C を控え、RVCテスト２を開いて view-drawn の点数が 0 より大きくなり落ち着くまで待つ。口 C を読む。"
+    expected:
+      - "行が done で、両側の estimateBytes が 0 より大きく、progress の済みが全体に等しい。pano.usedBytes が estimateBytes.pano と等しい。"
+      - "再起動の後は cloud.hits が増え、cloud.fetches の増分は開いたデータセットの根の塊の数(層ごと)以下。判定 X を満たす。"
+    cleanup: "§2.6(kke 側に消すものは無い)。"
