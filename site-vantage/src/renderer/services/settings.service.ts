@@ -1,6 +1,9 @@
 // 設定の写しの signal と settings:update(詳細設計 §1.4)。メインが正で、応答を受けて揃える。
 import { signal } from '@angular/core';
-import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type SettingsPatch, type SiteVantageBridge } from '../../shared/bridge-api.ts';
+import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type Model3dSettings, type Model3dSettingsPatch, type SettingsPatch, type SettingsUpdated, type SiteVantageBridge } from '../../shared/bridge-api.ts';
+import { applyCropPatch } from '../../shared/crop.ts';
+import { applyDollhousePatch } from '../../shared/dollhouse.ts';
+import type { Result, ResultError } from '../../shared/result.ts';
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
   return {
@@ -8,10 +11,28 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     theme: patch.theme !== undefined ? patch.theme : base.theme,
     pointBudget: patch.pointBudget ?? base.pointBudget,
     pointSize: patch.pointSize ?? base.pointSize,
+    measureDigits: patch.measureDigits ?? base.measureDigits,
+    showPois: patch.showPois ?? base.showPois,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },
       right: { ...base.panels.right, ...patch.panels?.right },
     },
+    // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §10.3.1)。
+    crops: patch.crop === undefined ? base.crops : applyCropPatch(base.crops, patch.crop),
+    dollhouses: patch.dollhouse === undefined ? base.dollhouses : applyDollhousePatch(base.dollhouses, patch.dollhouse),
+    cacheLimits: { ...base.cacheLimits, ...patch.cacheLimits },
+    model3d: mergeModel3d(base.model3d, patch.model3d),
+  };
+}
+
+/** 3D モデルの設定へ変更を重ねる(選択の枠は項目ごと)。 */
+export function mergeModel3d(base: Model3dSettings, patch: Model3dSettingsPatch | undefined): Model3dSettings {
+  if (patch === undefined) return base;
+  return {
+    autoPreview: patch.autoPreview ?? base.autoPreview,
+    selectionBox: { ...base.selectionBox, ...patch.selectionBox },
+    simultaneous: patch.simultaneous ?? base.simultaneous,
+    libraryView: patch.libraryView ?? base.libraryView,
   };
 }
 
@@ -45,15 +66,32 @@ export class SettingsService {
     this.loadFailed.set(result.value.loadFailed);
   }
 
-  /** すぐ写しへ当てて保存する。応答が揃ったら写しをメインの値へ合わせる(拒まれたら確定した値へ戻す)。 */
-  async patch(patch: SettingsPatch): Promise<void> {
+  /** すぐ写しへ当てて保存する。応答が揃ったら写しをメインの値へ合わせる(拒まれたら確定した値へ戻す)。ファイルへ書けたかを返す。 */
+  async patch(patch: SettingsPatch): Promise<boolean> {
+    const result = await this.#apply(patch);
+    return result.ok && result.value.saved;
+  }
+
+  /** patch と同じく当てて保存し、拒否の理由(cacheTooSmall など)を返す。成功なら null(キャッシュの上限の変更が使う)。 */
+  async patchChecked(patch: SettingsPatch): Promise<ResultError | null> {
+    const result = await this.#apply(patch);
+    return result.ok ? null : result.error;
+  }
+
+  async #apply(patch: SettingsPatch): Promise<Result<SettingsUpdated>> {
     this.settings.update((s) => mergeSettings(s, patch));
     this.#inFlight++;
     const result = await this.#bridge.settingsUpdate(patch);
     this.#inFlight--;
-    if (result.ok) this.#confirmed = result.value;
+    if (result.ok) this.#confirmed = result.value.settings;
     // 後の変更が控えている間は写しを巻き戻さない。
     if (this.#inFlight === 0) this.settings.set(this.#confirmed);
+    return result;
+  }
+
+  /** 3D モデルの設定を変えた時点で、model3d の項目だけで保存する(詳細設計 §14.8.5。保存先の項目は送らない)。 */
+  async setModel3d(patch: Model3dSettingsPatch): Promise<void> {
+    await this.patch({ model3d: patch });
   }
 
   /** 点の上限を 1 段下げて保存する(GPU のメモリ不足)。下げられなければ偽。 */

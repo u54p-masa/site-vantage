@@ -8,9 +8,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    target: "src/shared/potree-hierarchy.ts の readHierarchyChunk"
     design_ref: "detailed-design.md §5.4、detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    spec_file: site-vantage/test/shared/potree-hierarchy.test.ts
     implemented: true
     input: "先頭の名前 r で、r(通常・子 0 と 5)、r0(葉)、r5(葉)の 3 レコード。点数と offset・size をすべて別の値にする"
     expected: "nodes の名前が r・r0・r5 で、点数・offset・size が入力どおり。proxies が空。結果に Box3 と level が無い"
@@ -21,9 +21,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    target: "src/shared/potree-hierarchy.ts の readHierarchyChunk"
     design_ref: "detailed-design.md §5.4、functional-design.md §4.5"
-    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    spec_file: site-vantage/test/shared/potree-hierarchy.test.ts
     implemented: true
     input: "r(通常・子 1)と r1(PROXY。点数の欄に値を入れる)の塊"
     expected: "nodes が r だけ。proxies が r1 で、offset と size がレコードの値で、点数を持たない"
@@ -34,9 +34,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    target: "src/shared/potree-hierarchy.ts の readHierarchyChunk"
     design_ref: "detailed-design.md §5.4"
-    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    spec_file: site-vantage/test/shared/potree-hierarchy.test.ts
     implemented: true
     input: "先頭の名前 r3 で、子のマスクが 0xFF の通常のノードと葉 8 個"
     expected: "名前が r3、r30〜r37 の順"
@@ -47,9 +47,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    target: "src/shared/potree-hierarchy.ts の readHierarchyChunk"
     design_ref: "detailed-design.md §5.4"
-    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    spec_file: site-vantage/test/shared/potree-hierarchy.test.ts
     implemented: true
     input: "先頭のバイトが 0x01・0x11・0x21 のレコードと 0x12(全可視の PROXY)を、可視性の解釈 a. あり b. なし で読む"
     expected: "a の visibility が順に 部分可視・全可視・全不可視で、0x12 は proxies に入る。b は visibility を持たない"
@@ -60,9 +60,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    target: "src/shared/potree-hierarchy.ts の readHierarchyChunk"
     design_ref: "detailed-design.md §5.4、detailed-design.md §5.5"
-    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    spec_file: site-vantage/test/shared/potree-hierarchy.test.ts
     implemented: true
     input: "先頭のバイトが 0x31 のレコードを可視性の解釈ありで読む"
     expected: "visibility が 部分可視・全可視・全不可視 のどれでもない値で結果に残る"
@@ -73,9 +73,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    target: "src/shared/potree-hierarchy.ts の readHierarchyChunk"
     design_ref: "detailed-design.md §5.4"
-    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    spec_file: site-vantage/test/shared/potree-hierarchy.test.ts
     implemented: true
     input: "通常のノードの offset が a. 2^53 − 1 b. 2^53、size が c. 2^53 のレコード"
     expected: "どれも例外にならず結果に残る。a は読める値で、b・c は読むときに失敗にできる(UT-103)"
@@ -86,9 +86,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/potree-hierarchy.ts の readHierarchyChunk"
+    target: "src/shared/potree-hierarchy.ts の readHierarchyChunk"
     design_ref: "detailed-design.md §3.3、detailed-design.md §5.4"
-    spec_file: site-vantage/test/renderer/view/potree-hierarchy.test.ts
+    spec_file: site-vantage/test/shared/potree-hierarchy.test.ts
     implemented: true
     input: "a. 長さが 21 バイト b. 長さが 22 の倍数でない c. 空 d. 子のマスクの数よりレコードが少ない"
     expected: "どれも invalid(部分的な結果を木へ入れない)"

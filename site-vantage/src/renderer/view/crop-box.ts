@@ -1,0 +1,605 @@
+// 点群のクロップの箱の幾何(詳細設計 §10.2・§10.5〜§10.7・§10.9、機能設計 §9.4〜§9.6)。移植元は BE の crop-box.ts で、四元数を鉛直の軸の周りの角へ替え、
+// 角の四角と水平の円弧を足し、3 軸の円弧を除いた。逆の変換・内外・ノードの行列・有向の箱と交わり・入れたときの箱・取っ手の置き方と当たり・ドラッグの当て方と色。
+// DOM・three・WebGL を持たない純関数だけ。表示だけの箱で、点データ・キャッシュ・PIN・解析には関わらない。
+import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
+import { CROP_MAX_SIZE, CROP_MIN_SIZE, type CropBox } from '../../shared/crop.ts';
+import type { Box3, Vec3 } from '../../shared/node-box.ts';
+import { add, cross, dot, length, metersPerPx, projectToScreen, rightAxis, scale, screenRayDir, sub, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
+
+export type { CropBox };
+
+// ---- 定数(詳細設計 §10.9。値は実物レビューで決め直す) ----
+
+/** 箱の辺の色(黄)と、カーソルを載せた取っ手の色(辺と同じ黄)。両テーマで同じ(機能設計 §9.5)。 */
+export const CROP_EDGE_COLOR = '#f2c94c';
+export const CROP_HOVER_COLOR = CROP_EDGE_COLOR;
+/** 取っ手の箱の軸ごとの色(X = 赤・Y = 緑・Z = 青)。 */
+export const CROP_AXIS_COLORS: readonly [string, string, string] = ['#ff4d4d', '#4dd64d', '#4d8bff'];
+/** 角の四角の面と縁(白に暗い縁)。 */
+export const CROP_CORNER_FILL = '#ffffff';
+export const CROP_CORNER_BORDER = '#333333';
+/** 角の四角の一辺と当たり(px)。 */
+export const CORNER_SQUARE_PX = 10;
+export const CORNER_HIT_PX = 8;
+/** 面の丸の直径と当たり(px)。 */
+export const FACE_DOT_PX = 14;
+export const FACE_HIT_PX = 10;
+/** 回転の円弧の半径(px)・折れ線の数・当たり(px)。 */
+export const ARC_RADIUS_PX = 70;
+export const ARC_SEGMENTS = 16;
+export const ARC_HIT_PX = 6;
+/** 軸の線の当たり(px)。 */
+export const AXIS_HIT_PX = 6;
+/** 軸の線の候補が 2 本以上のとき、押した位置からこれを超えて動いた時点で軸を選ぶ(px)。 */
+export const AXIS_DECIDE_PX = 3;
+/** 軸の選び直しで、そろい方(余弦の絶対値)の差がこの内なら同じとみなす。 */
+export const AXIS_TIE_COS = 0.001;
+/** 直線と視線がほぼ平行(この余弦の絶対値を超えると動きが定まらない)。 */
+export const PARALLEL_COS = 0.995;
+/** 円弧の水平面を真横から見る(鉛直とのなす角の余弦の絶対値がこれ未満)。 */
+export const EDGE_ON_COS = Math.sqrt(1 - PARALLEL_COS * PARALLEL_COS);
+/** 入れたときの箱の内側の判定の許し(m)。 */
+export const CROP_INSIDE_TOLERANCE_M = 0.001;
+/** 回転の交点が鉛直線からこれ未満なら角が定まらない(m)。 */
+const PIVOT_MIN_M = 0.001;
+
+// ---- 箱 ----
+
+/** 角を (−π, π] へ正規化する(角を正規化する唯一の所。詳細設計 §10.2.1)。 */
+export function normalizeYaw(a: number): number {
+  let r = a % (2 * Math.PI);
+  if (r <= -Math.PI) r += 2 * Math.PI;
+  else if (r > Math.PI) r -= 2 * Math.PI;
+  return r;
+}
+
+/** 辺の長さを 0.1〜100,000 m へ丸める。 */
+export function clampCropSize(n: number): number {
+  return Math.min(CROP_MAX_SIZE, Math.max(CROP_MIN_SIZE, n));
+}
+
+/** 箱の局所の軸: x = (cos, sin, 0)、y = (−sin, cos, 0)、z = (0, 0, 1)。 */
+export function cropAxes(box: CropBox): [Vec3, Vec3, Vec3] {
+  const c = Math.cos(box.yaw);
+  const s = Math.sin(box.yaw);
+  return [
+    [c, s, 0],
+    [-s, c, 0],
+    [0, 0, 1],
+  ];
+}
+
+/** 3 × 4 の行優先の 12 項目の変換。 */
+export type Affine12 = readonly number[];
+
+export function applyAffine(m: Affine12, p: Vec3): Vec3 {
+  const row = (i: number): number => m[i * 4]! * p[0] + m[i * 4 + 1]! * p[1] + m[i * 4 + 2]! * p[2] + m[i * 4 + 3]!;
+  return [row(0), row(1), row(2)];
+}
+
+/** 内側か(3 軸とも絶対値が 1 以下。境界を含む。シェーダと同じ)。中心からの差で求めるので原点から遠くても桁を落とさない。 */
+export function cropContains(box: CropBox, p: Vec3): boolean {
+  const d = sub(p, box.center);
+  const axes = cropAxes(box);
+  for (let i = 0; i < 3; i++) if (Math.abs((2 * dot(axes[i]!, d)) / box.size[i]!) > 1) return false;
+  return true;
+}
+
+/** 8 頂点(番号のビット 2 が x、1 が y、0 が z の + の側)。 */
+export function cropCorners(box: CropBox): Vec3[] {
+  const axes = cropAxes(box);
+  const out: Vec3[] = [];
+  for (let c = 0; c < 8; c++) {
+    const s = cornerSigns(c);
+    let p = box.center;
+    for (let i = 0; i < 3; i++) p = add(p, scale(axes[i]!, (s[i]! * box.size[i]!) / 2));
+    out.push(p);
+  }
+  return out;
+}
+
+/** 頂点の番号の 3 つの符号。 */
+export function cornerSigns(corner: number): [1 | -1, 1 | -1, 1 | -1] {
+  return [corner & 4 ? 1 : -1, corner & 2 ? 1 : -1, corner & 1 ? 1 : -1];
+}
+
+/** サイトの箱(軸に沿う)からの箱。角は 0、辺は範囲へ丸める(リセットと、入れたときの箱が定まらないとき。詳細設計 §10.6)。 */
+export function cropBoxFromBounds(b: Box3): CropBox {
+  return {
+    center: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2],
+    size: [clampCropSize(b.max[0] - b.min[0]), clampCropSize(b.max[1] - b.min[1]), clampCropSize(b.max[2] - b.min[2])],
+    yaw: 0,
+  };
+}
+
+// ---- ノードの行列(詳細設計 §10.5) ----
+
+/**
+ * ノード基準の座標 l からクロップの箱の座標への行列 K = C × S × T(行優先の 12 項目)。C は逆の変換、S は site_transform、
+ * T はノードの最小の角への平行移動。平行移動の成分は箱の中心からの差で求め、サイト座標の大きさを K に出さない。
+ */
+export function cropNodeMatrix(box: CropBox, site: AffineMatrix12, nodeMin: Vec3): number[] {
+  const axes = cropAxes(box);
+  // S × T の平行移動(サイト座標のノードの角)から箱の中心を引く。
+  const corner: Vec3 = [
+    site[0] * nodeMin[0] + site[1] * nodeMin[1] + site[2] * nodeMin[2] + site[3],
+    site[4] * nodeMin[0] + site[5] * nodeMin[1] + site[6] * nodeMin[2] + site[7],
+    site[8] * nodeMin[0] + site[9] * nodeMin[1] + site[10] * nodeMin[2] + site[11],
+  ];
+  const t = sub(corner, box.center);
+  const out: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = scale(axes[i]!, 2 / box.size[i]!);
+    for (let j = 0; j < 3; j++) out.push(a[0] * site[j]! + a[1] * site[4 + j]! + a[2] * site[8 + j]!);
+    out.push(dot(a, t));
+  }
+  return out;
+}
+
+// ---- 有向の箱と交わり(詳細設計 §10.6) ----
+
+/** 有向の箱(中心・単位の 3 軸・半分の辺の長さ)。 */
+export interface OrientedBox {
+  readonly center: Vec3;
+  readonly axes: readonly [Vec3, Vec3, Vec3];
+  readonly half: Vec3;
+}
+
+export function cropOriented(box: CropBox): OrientedBox {
+  return { center: box.center, axes: cropAxes(box), half: scale(box.size, 0.5) };
+}
+
+/** データセット座標の箱を site_transform で移した有向の箱(中心は行列を当てた点、軸は 3 列を正規化、半分の辺 × 列の長さ)。 */
+export function nodeOriented(box: Box3, m: AffineMatrix12): OrientedBox {
+  const c: Vec3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
+  const center = applyAffine(m, c);
+  const axes: Vec3[] = [];
+  const half: number[] = [];
+  for (let j = 0; j < 3; j++) {
+    const col: Vec3 = [m[j]!, m[4 + j]!, m[8 + j]!];
+    const len = length(col);
+    axes.push(len === 0 ? [0, 0, 0] : scale(col, 1 / len));
+    half.push(((box.max[j]! - box.min[j]!) / 2) * len);
+  }
+  return { center, axes: [axes[0]!, axes[1]!, axes[2]!], half: [half[0]!, half[1]!, half[2]!] };
+}
+
+/** 箱どうしが交わるか(両方の 3 軸と、その外積の 9 軸の分離軸の判定。外積が 0 に近い軸は使わない。境界で接する箱は交わる)。 */
+export function boxesIntersect(a: OrientedBox, b: OrientedBox): boolean {
+  const t = sub(b.center, a.center);
+  const axes: Vec3[] = [...a.axes, ...b.axes];
+  for (const u of a.axes) {
+    for (const v of b.axes) {
+      const c = cross(u, v);
+      if (length(c) > 1e-9) axes.push(c);
+    }
+  }
+  const radius = (box: OrientedBox, l: Vec3): number => box.axes.reduce((s, ax, i) => s + Math.abs(dot(ax, l)) * box.half[i]!, 0);
+  for (const l of axes) {
+    if (Math.abs(dot(t, l)) > radius(a, l) + radius(b, l)) return false;
+  }
+  return true;
+}
+
+// ---- 入れたときの箱(詳細設計 §10.6) ----
+
+/** 視錐台の 8 頂点(近平面の 4 つ、遠平面の 4 つ。どちらも (右, 上) の符号が (−,−)(+,−)(+,+)(−,+) の順)。aspect は幅 ÷ 高さ。 */
+export function frustumCorners(cam: CloudCamera, aspect: number, near: number, far: number): Vec3[] {
+  const f = viewDirection(cam);
+  const r = rightAxis(cam.yaw);
+  const u = upAxis(cam.yaw, cam.pitch);
+  const tanV = Math.tan((cam.fov * Math.PI) / 360);
+  const out: Vec3[] = [];
+  for (const d of [near, far]) {
+    const c = add(cam.position, scale(f, d));
+    const hv = d * tanV;
+    const hh = hv * aspect;
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const) {
+      out.push(add(c, add(scale(r, sx * hh), scale(u, sy * hv))));
+    }
+  }
+  return out;
+}
+
+interface Plane {
+  readonly n: Vec3;
+  readonly p: Vec3;
+}
+
+/** 視錐台の 6 面(法線は内向き)。 */
+function frustumPlanes(corners: readonly Vec3[]): Plane[] {
+  const centroid = scale(corners.reduce((s, c) => add(s, c), [0, 0, 0] as Vec3), 1 / corners.length);
+  const faces: [number, number, number][] = [
+    [0, 1, 2], // 近
+    [4, 5, 6], // 遠
+    [0, 1, 5], // 下
+    [1, 2, 6], // 右
+    [2, 3, 7], // 上
+    [3, 0, 4], // 左
+  ];
+  return faces.map(([a, b, c]) => {
+    let n = cross(sub(corners[b]!, corners[a]!), sub(corners[c]!, corners[a]!));
+    n = scale(n, 1 / length(n));
+    if (dot(n, sub(centroid, corners[a]!)) < 0) n = scale(n, -1);
+    return { n, p: corners[a]! };
+  });
+}
+
+const FRUSTUM_EDGES: readonly (readonly [number, number])[] = [
+  [0, 1], [1, 2], [2, 3], [3, 0],
+  [4, 5], [5, 6], [6, 7], [7, 4],
+  [0, 4], [1, 5], [2, 6], [3, 7],
+];
+
+/** 軸に沿う箱の 8 頂点(番号は cropCorners と同じビット)と 12 辺(ビットが 1 つだけ違う頂点どうし)。 */
+const BOX_EDGES: readonly (readonly [number, number])[] = [
+  [0, 1], [2, 3], [4, 5], [6, 7],
+  [0, 2], [1, 3], [4, 6], [5, 7],
+  [0, 4], [1, 5], [2, 6], [3, 7],
+];
+
+function boundsCorners(b: Box3): Vec3[] {
+  const out: Vec3[] = [];
+  for (let c = 0; c < 8; c++) out.push([c & 4 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 1 ? b.max[2] : b.min[2]]);
+  return out;
+}
+
+const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => add(a, scale(sub(b, a), t));
+
+/**
+ * 入れたときの箱(visibleCropBox): 視錐台とサイトの箱の共通部分の頂点を、サイトの箱の頂点のうち視錐台の内側のもの・視錐台の頂点のうちサイトの箱の
+ * 内側のもの・辺と面の交点から集め、サイトの軸に沿って囲む。候補が無いか、どれかの辺が 0.1 m に満たなければサイトの箱にする。角は 0。
+ * frustum は frustumCorners の 8 頂点。
+ */
+export function visibleCropBox(site: Box3, frustum: readonly Vec3[]): CropBox {
+  const tol = CROP_INSIDE_TOLERANCE_M;
+  const planes = frustumPlanes(frustum);
+  const inFrustum = (p: Vec3): boolean => planes.every((pl) => dot(pl.n, sub(p, pl.p)) >= -tol);
+  const inSite = (p: Vec3): boolean => [0, 1, 2].every((i) => p[i]! >= site.min[i]! - tol && p[i]! <= site.max[i]! + tol);
+  const siteCorners = boundsCorners(site);
+  const candidates: Vec3[] = [];
+  const keep = (p: Vec3): void => {
+    if (inFrustum(p) && inSite(p)) candidates.push(p);
+  };
+  for (const p of siteCorners) keep(p);
+  for (const p of frustum) keep(p);
+  // サイトの箱の辺と視錐台の面。
+  for (const [i, j] of BOX_EDGES) {
+    const a = siteCorners[i]!;
+    const b = siteCorners[j]!;
+    for (const pl of planes) {
+      const da = dot(pl.n, sub(a, pl.p));
+      const db = dot(pl.n, sub(b, pl.p));
+      if (da === db || (da > 0 && db > 0) || (da < 0 && db < 0)) continue;
+      keep(lerp(a, b, da / (da - db)));
+    }
+  }
+  // 視錐台の辺とサイトの箱の面。
+  for (const [i, j] of FRUSTUM_EDGES) {
+    const a = frustum[i]!;
+    const b = frustum[j]!;
+    for (let k = 0; k < 3; k++) {
+      if (a[k] === b[k]) continue;
+      for (const v of [site.min[k]!, site.max[k]!]) {
+        const t = (v - a[k]!) / (b[k]! - a[k]!);
+        if (t >= 0 && t <= 1) keep(lerp(a, b, t));
+      }
+    }
+  }
+  if (candidates.length === 0) return cropBoxFromBounds(site);
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (const p of candidates) {
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i]!, p[i]!);
+      max[i] = Math.max(max[i]!, p[i]!);
+    }
+  }
+  if ([0, 1, 2].some((i) => max[i]! - min[i]! < CROP_MIN_SIZE)) return cropBoxFromBounds(site);
+  return cropBoxFromBounds({ min, max });
+}
+
+// ---- 取っ手(詳細設計 §10.7) ----
+
+export type CropHandle =
+  | { readonly kind: 'corner'; readonly corner: number }
+  | { readonly kind: 'face'; readonly axis: 0 | 1 | 2; readonly sign: 1 | -1 }
+  | { readonly kind: 'arc' }
+  | { readonly kind: 'axis'; readonly axis: 0 | 1 | 2 };
+
+export function sameHandle(a: CropHandle | null, b: CropHandle | null): boolean {
+  if (a === null || b === null || a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'corner':
+      return a.corner === (b as typeof a).corner;
+    case 'face':
+      return a.axis === (b as typeof a).axis && a.sign === (b as typeof a).sign;
+    case 'axis':
+      return a.axis === (b as typeof a).axis;
+    case 'arc':
+      return true;
+  }
+}
+
+const AXIS_NAMES = ['x', 'y', 'z'] as const;
+const sign = (s: number): string => (s > 0 ? '+' : '-');
+
+/** 取っ手の名前(試験の口が返す。corner:+-+・face:x+・arc・axis:z)。 */
+export function cropHandleId(h: CropHandle): string {
+  switch (h.kind) {
+    case 'corner':
+      return `corner:${cornerSigns(h.corner).map(sign).join('')}`;
+    case 'face':
+      return `face:${AXIS_NAMES[h.axis]}${sign(h.sign)}`;
+    case 'axis':
+      return `axis:${AXIS_NAMES[h.axis]}`;
+    case 'arc':
+      return 'arc';
+  }
+}
+
+/** 取っ手の色(角の四角は白、面の丸はその面の向きの軸、軸の線はその軸、円弧は Z。カーソルを載せたものは黄)。 */
+export function cropHandleColor(h: CropHandle, hover: boolean): string {
+  if (hover) return CROP_HOVER_COLOR;
+  switch (h.kind) {
+    case 'corner':
+      return CROP_CORNER_FILL;
+    case 'face':
+    case 'axis':
+      return CROP_AXIS_COLORS[h.axis];
+    case 'arc':
+      return CROP_AXIS_COLORS[2];
+  }
+}
+
+/** 画面の位置(px)。 */
+export type Px = readonly [number, number];
+
+/** 取っ手を置く視点(カメラ・描く面の px・近平面 m)。 */
+export interface CropViewport {
+  readonly cam: CloudCamera;
+  readonly width: number;
+  readonly height: number;
+  readonly near: number;
+}
+
+/** 線の取っ手の 1 本(近平面で切った後)。 */
+export interface PlacedSegment {
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly pa: Px;
+  readonly pb: Px;
+}
+
+/** 置いた取っ手。点の取っ手(角の四角・面の丸)は point、線の取っ手(円弧・軸の線)は segments を持つ。 */
+export interface PlacedCropHandle {
+  readonly handle: CropHandle;
+  readonly point?: { readonly site: Vec3; readonly px: Px; readonly depth: number };
+  readonly segments?: readonly PlacedSegment[];
+}
+
+/** 円弧の高さ: 上面と底面のうちカメラの高さから遠い方(同じなら上面)。 */
+export function arcHeight(box: CropBox, eyeZ: number): number {
+  const top = box.center[2] + box.size[2] / 2;
+  const bottom = box.center[2] - box.size[2] / 2;
+  return Math.abs(eyeZ - top) >= Math.abs(eyeZ - bottom) ? top : bottom;
+}
+
+/**
+ * 取っ手を置いて画面へ写す。順は角の四角(8)・面の丸(6)・回転の円弧(1)・軸の線(3)で、同じ距離の当たりはこの順の先を指す。
+ * 点の取っ手は近平面より手前なら出さない。線の取っ手は近平面で切ってから写し、残りが無ければ出さない。円弧は、円弧の中心からカメラへの向きと鉛直の
+ * なす角の余弦の絶対値が EDGE_ON_COS 未満なら出さず、中心が近平面より手前でも出さない(半径を画面の px で決められないため)。
+ */
+export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandle[] {
+  const { cam, width, height, near } = v;
+  const forward = viewDirection(cam);
+  const depthOf = (p: Vec3): number => dot(sub(p, cam.position), forward);
+  // 近平面より奥の点だけを写す。
+  const project = (p: Vec3): Px => {
+    const s = projectToScreen(cam, p, width, height);
+    return [s.x, s.y];
+  };
+  const point = (handle: CropHandle, p: Vec3): PlacedCropHandle | null => {
+    const depth = depthOf(p);
+    return depth < near ? null : { handle, point: { site: p, px: project(p), depth } };
+  };
+  const clip = (a: Vec3, b: Vec3): PlacedSegment | null => {
+    const da = depthOf(a);
+    const db = depthOf(b);
+    if (da < near && db < near) return null;
+    let p = a;
+    let q = b;
+    if (da < near) p = lerp(a, b, (near - da) / (db - da));
+    if (db < near) q = lerp(b, a, (near - db) / (da - db));
+    return { a: p, b: q, pa: project(p), pb: project(q) };
+  };
+  const line = (handle: CropHandle, points: readonly Vec3[]): PlacedCropHandle | null => {
+    const segments: PlacedSegment[] = [];
+    for (let i = 0; i + 1 < points.length; i++) {
+      const s = clip(points[i]!, points[i + 1]!);
+      if (s !== null) segments.push(s);
+    }
+    return segments.length === 0 ? null : { handle, segments };
+  };
+
+  const out: (PlacedCropHandle | null)[] = [];
+  const axes = cropAxes(box);
+  cropCorners(box).forEach((p, corner) => out.push(point({ kind: 'corner', corner }, p)));
+  for (const axis of [0, 1, 2] as const) {
+    for (const s of [1, -1] as const) out.push(point({ kind: 'face', axis, sign: s }, add(box.center, scale(axes[axis], (s * box.size[axis]) / 2))));
+  }
+  const arcCenter: Vec3 = [box.center[0], box.center[1], arcHeight(box, cam.position[2])];
+  const eye = sub(cam.position, arcCenter);
+  const eyeLength = length(eye);
+  const arcDepth = depthOf(arcCenter);
+  if (eyeLength > 0 && Math.abs(eye[2]) / eyeLength >= EDGE_ON_COS && arcDepth >= near) {
+    const radius = ARC_RADIUS_PX * metersPerPx(cam.fov, arcDepth, height);
+    const u = dot(axes[0], eye) < 0 ? scale(axes[0], -1) : axes[0];
+    const w = dot(axes[1], eye) < 0 ? scale(axes[1], -1) : axes[1];
+    const points: Vec3[] = [];
+    for (let i = 0; i <= ARC_SEGMENTS; i++) {
+      const t = (i / ARC_SEGMENTS) * (Math.PI / 2);
+      points.push(add(arcCenter, add(scale(u, radius * Math.cos(t)), scale(w, radius * Math.sin(t)))));
+    }
+    out.push(line({ kind: 'arc' }, points));
+  }
+  for (const axis of [0, 1, 2] as const) {
+    const h = scale(axes[axis], box.size[axis] / 2);
+    out.push(line({ kind: 'axis', axis }, [sub(box.center, h), add(box.center, h)]));
+  }
+  return out.filter((h): h is PlacedCropHandle => h !== null);
+}
+
+function segmentDistance(p: Px, a: Px, b: Px): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** カーソルから取っ手までの画面の距離(px)。 */
+export function handleDistance(h: PlacedCropHandle, cursor: Px): number {
+  if (h.point !== undefined) return Math.hypot(cursor[0] - h.point.px[0], cursor[1] - h.point.px[1]);
+  let best = Infinity;
+  for (const s of h.segments ?? []) best = Math.min(best, segmentDistance(cursor, s.pa, s.pb));
+  return best;
+}
+
+const PICK_ORDER = { corner: 0, face: 1, arc: 2, axis: 3 } as const;
+const PICK_RADIUS = { corner: CORNER_HIT_PX, face: FACE_HIT_PX, arc: ARC_HIT_PX, axis: AXIS_HIT_PX } as const;
+
+/** 当たり: 種類ごとの距離の内で、角の四角 > 面の丸 > 円弧 > 軸の線、同じ種類なら画面で近い方、同じ距離なら置いた順の先。 */
+export function pickCropHandle(handles: readonly PlacedCropHandle[], cursor: Px): CropHandle | null {
+  let best: { handle: CropHandle; order: number; distance: number } | null = null;
+  for (const h of handles) {
+    const distance = handleDistance(h, cursor);
+    if (!(distance <= PICK_RADIUS[h.handle.kind])) continue;
+    const order = PICK_ORDER[h.handle.kind];
+    if (best === null || order < best.order || (order === best.order && distance < best.distance)) best = { handle: h.handle, order, distance };
+  }
+  return best?.handle ?? null;
+}
+
+/**
+ * 押した時の候補(詳細設計 §10.7.1): 当たりが角の四角・面の丸・円弧ならその 1 つ。当たりが軸の線なら、距離の内にある軸の線をすべて置いた順で返す
+ * (2 本以上なら押した時点では決めず、chooseAxisByDrag で選ぶ)。当たりが無ければ空。
+ */
+export function pickCropCandidates(handles: readonly PlacedCropHandle[], cursor: Px): PlacedCropHandle[] {
+  const picked = pickCropHandle(handles, cursor);
+  if (picked === null) return [];
+  if (picked.kind !== 'axis') return handles.filter((h) => sameHandle(h.handle, picked)).slice(0, 1);
+  return handles.filter((h) => h.handle.kind === 'axis' && handleDistance(h, cursor) <= AXIS_HIT_PX);
+}
+
+/**
+ * 軸の選び直し(詳細設計 §10.7.1): 画面に写した各軸の線の向きとドラッグの向き(from → to)のなす角の余弦の絶対値をそろい方とし、
+ * 最大から AXIS_TIE_COS の内にある候補のうち置いた順の最後(上に描く軸)を選ぶ。画面で長さ 0 の線とドラッグの長さ 0 はそろい方 0。
+ */
+export function chooseAxisByDrag(candidates: readonly PlacedCropHandle[], from: Px, to: Px): CropHandle | null {
+  if (candidates.length === 0) return null;
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const dl = Math.hypot(dx, dy);
+  const scores = candidates.map((h) => {
+    const segments = h.segments ?? [];
+    if (segments.length === 0 || dl === 0) return 0;
+    const a = segments[0]!.pa;
+    const b = segments[segments.length - 1]!.pb;
+    const ux = b[0] - a[0];
+    const uy = b[1] - a[1];
+    const ul = Math.hypot(ux, uy);
+    return ul === 0 ? 0 : Math.abs(ux * dx + uy * dy) / (ul * dl);
+  });
+  const best = Math.max(...scores);
+  let chosen = 0;
+  scores.forEach((score, i) => {
+    if (score >= best - AXIS_TIE_COS) chosen = i;
+  });
+  return candidates[chosen]!.handle;
+}
+
+// ---- ドラッグ(詳細設計 §10.7.2) ----
+
+export interface Ray {
+  readonly origin: Vec3;
+  /** 単位の向き。 */
+  readonly dir: Vec3;
+}
+
+/** カメラの位置からカーソルの向きの光線。 */
+export function cursorRay(cam: CloudCamera, x: number, y: number, width: number, height: number): Ray {
+  return { origin: cam.position, dir: screenRayDir(cam, x, y, width, height) };
+}
+
+/** 直線 P + t·n(n は単位)と光線の最も近い点の t。平行に近ければ null。 */
+function lineParam(p: Vec3, n: Vec3, ray: Ray): number | null {
+  const d = ray.dir;
+  const b = dot(n, d);
+  if (Math.abs(b) > PARALLEL_COS) return null;
+  const w = sub(p, ray.origin);
+  return (b * dot(w, d) - dot(w, n)) / (1 - b * b);
+}
+
+/** 光線と高さ z の水平面の交点。真横から見る・交点がカメラの後ろなら null。 */
+function horizontalHit(ray: Ray, z: number): Vec3 | null {
+  if (Math.abs(ray.dir[2]) < EDGE_ON_COS) return null;
+  const t = (z - ray.origin[2]) / ray.dir[2];
+  if (!(t > 0)) return null;
+  return add(ray.origin, scale(ray.dir, t));
+}
+
+/**
+ * ドラッグの当て方: いつも押した時の箱と、押した時・今の光線から求め直す。結果の辺は 0.1〜100,000 m へ丸め、角を正規化する。
+ * 定まらない間(直線と光線がほぼ平行、水平面を真横から見る、交点がカメラの後ろ、交点が鉛直線から 1 mm 未満)は null。
+ */
+export function dragCropBox(start: CropBox, handle: CropHandle, startRay: Ray, ray: Ray): CropBox | null {
+  const axes = cropAxes(start);
+  switch (handle.kind) {
+    case 'face':
+    case 'axis': {
+      const n = handle.kind === 'face' ? scale(axes[handle.axis], handle.sign) : axes[handle.axis];
+      const base = handle.kind === 'face' ? add(start.center, scale(n, start.size[handle.axis] / 2)) : start.center;
+      const t0 = lineParam(base, n, startRay);
+      const t1 = lineParam(base, n, ray);
+      if (t0 === null || t1 === null) return null;
+      const delta = t1 - t0;
+      if (handle.kind === 'axis') return { ...start, center: add(start.center, scale(n, delta)) };
+      const size = [...start.size] as [number, number, number];
+      const next = clampCropSize(start.size[handle.axis] + delta);
+      size[handle.axis] = next;
+      return { ...start, size, center: add(start.center, scale(n, (next - start.size[handle.axis]) / 2)) };
+    }
+    case 'corner': {
+      const signs = cornerSigns(handle.corner);
+      const corner = cropCorners(start)[handle.corner]!;
+      const p0 = horizontalHit(startRay, corner[2]);
+      const p1 = horizontalHit(ray, corner[2]);
+      if (p0 === null || p1 === null) return null;
+      const moved = add(corner, [p1[0] - p0[0], p1[1] - p0[1], 0]);
+      // 対角の鉛直の辺(xy)を固定し、局所の x・y で新しい頂点までの長さを辺にする。裏返る分は下限で止める。
+      const opposite = sub(sub(start.center, scale(axes[0], (signs[0] * start.size[0]) / 2)), scale(axes[1], (signs[1] * start.size[1]) / 2));
+      const rel = sub(moved, opposite);
+      const sx = clampCropSize(signs[0] * dot(rel, axes[0]));
+      const sy = clampCropSize(signs[1] * dot(rel, axes[1]));
+      const c = add(opposite, add(scale(axes[0], (signs[0] * sx) / 2), scale(axes[1], (signs[1] * sy) / 2)));
+      return { ...start, center: [c[0], c[1], start.center[2]], size: [sx, sy, start.size[2]] };
+    }
+    case 'arc': {
+      const z = arcHeight(start, startRay.origin[2]);
+      const p0 = horizontalHit(startRay, z);
+      const p1 = horizontalHit(ray, z);
+      if (p0 === null || p1 === null) return null;
+      const r0: [number, number] = [p0[0] - start.center[0], p0[1] - start.center[1]];
+      const r1: [number, number] = [p1[0] - start.center[0], p1[1] - start.center[1]];
+      if (Math.hypot(r0[0], r0[1]) < PIVOT_MIN_M || Math.hypot(r1[0], r1[1]) < PIVOT_MIN_M) return null;
+      const delta = Math.atan2(r1[1], r1[0]) - Math.atan2(r0[1], r0[0]);
+      return { ...start, yaw: normalizeYaw(start.yaw + delta) };
+    }
+  }
+}

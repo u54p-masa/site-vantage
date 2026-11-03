@@ -95,6 +95,17 @@ describe('node-decode', () => {
     expect(r(65535, 256)).toEqual([255, 2, 3]);
   });
 
+  it('UT-224 f. 色を作らない指定では colors が長さ 0 で、points と positions が指定なしと同じ', () => {
+    const bytes = nodeBytes([[1, 2, 3], [4, 5, 6], [7, 8, 9]], [[255, 0, 0], [256, 1, 2], [65535, 3, 4]]);
+    for (const mask of [null, Uint8Array.of(0, 1, 0)]) {
+      const withColors = decodeNode(input({ points: 3, bytes, mask, colorDivisor: 256 }));
+      const without = decodeNode(input({ points: 3, bytes, mask, colorDivisor: 256, colors: false }));
+      expect(without.colors).toHaveLength(0);
+      expect(without.points).toBe(withColors.points);
+      expect([...without.positions]).toEqual([...withColors.positions]);
+    }
+  });
+
   it('UT-226 マスクは 0 が可視で、それ以外は捨てる', () => {
     const bytes = nodeBytes([[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0]], [[1, 1, 1], [2, 2, 2], [3, 3, 3], [4, 4, 4]]);
     const a = decodeNode(input({ points: 4, bytes, mask: Uint8Array.of(0, 1, 0, 255) }));

@@ -1,0 +1,198 @@
+# test-unit.yml の分割パーツ(体積の全解像度の読み取り)。帯は volume.yml と共有の UT-931〜UT-943 / UT-W505 と、追加の UT-995。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 偽の木(NodeTree)・偽の NodeLoader・偽の readNodeBytes・表示と共有の予算で試す。点数とノードの箱はサイト座標へ移した値で決め、精度のケースは volume.yml の共通の前提に従う。
+cases:
+  - id: UT-931
+    type: blackbox
+    title: "読み取りは柱に交わるノードだけを根から段の上限なしに降り、浅い段から読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の階層の段階"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.6、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "段 0〜12 の偽の木で、柱に交わる枝と交わらない枝を持ち、段 12 のノードが柱の中にある"
+    expected: "1. 読むノードが交わる枝だけで、段 9〜12 を含む。2. 読む順が段の浅い順で、同じ段は見つけた順。3. 交わらない枝の子孫を辿らない"
+
+  - id: UT-932
+    type: blackbox
+    title: "proxy は loadProxy で読んで表示と共有の木を広げ、表示が広げていれば読まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の階層の段階"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.6"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "a. 柱の中の未読の proxy r04 b. 表示が先に広げた r05 c. 柱の外の proxy r07"
+    expected: "a は loadProxy が 1 回で、NodeTree.insert の後に r04 の子を辿る。b・c は loadProxy を呼ばない。広げた木を表示の LOD も見る(同じ NodeTree)"
+
+  - id: UT-933
+    type: blackbox
+    title: "planNode の read は読み、skip は読まずに子を辿り、invalid は計算の失敗"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の階層の段階"
+    design_ref: "detailed-design.md §11.4、detailed-design.md §5.5、requirements.md §3.4"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "可視性ありの木で a. 部分可視のノード b. 全不可視で子が可視のノード c. 点数 0 のノード d. 可視性の木に無いノード"
+    expected: "a は点群とマスクを読み、マスクの後の点だけを渡す。b・c は読まず子を読む。d は失敗 invalid で点の段階へ進まない"
+
+  - id: UT-934
+    type: blackbox
+    title: "振り分けで捨てる上限のときは、箱の下端が上限より上のノードとその子孫を辿らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の階層の段階"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.6"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "サイト座標の箱の z の下端が 4.0 のノード A と 4.01 のノード B(子あり)で、上限を a. {ref: 'site', z: 4} b. 数値の水平面 1 と {ref: 'base', height: 3} c. 頂点の面と {ref: 'base', height: 3} d. null"
+    expected: "a・b は A を読み、B とその子孫を読まず見積もりにも入れない。c・d は両方を読む"
+
+  - id: UT-935
+    type: blackbox
+    title: "見積もり × 8 バイトが 2 GiB を超えたら点を読まずに tooLarge"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の見積もり"
+    design_ref: "detailed-design.md §11.4、requirements.md §4.1"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "read のノードの点数 × 柱の中の割合の和が a. 268,435,456(2 GiB ちょうど) b. 268,435,457 になる木。柱の中の割合 0.5 のノードを含む"
+    expected: "a は点の段階へ進む。b は tooLarge で readNodeBytes を 1 回も呼ばない。見積もりが割合を掛けた値"
+
+  - id: UT-936
+    type: blackbox
+    title: "表示が保持しているノードは写しを使い、他は readNodeBytes で読んで色を作らずに復号する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の点の段階"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.6"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "読むノード 3 つのうち 1 つを CloudView.retainedPositions が返す"
+    expected: "1. 保持の 1 つは readNodeBytes を呼ばずに写しを渡す。2. 残り 2 つは readNodeBytes と NodeDecoderService.decode(色を作らない指定)を通る。3. 体積の worker へ渡す node が nodeMin とデータセットの番号を持つ"
+
+  - id: UT-937
+    type: blackbox
+    title: "体積の読み込みは同時に 8 本、部分可視のノードと可視性のある proxy は 2 本まで"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の点の段階"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.6"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "応答を止めた偽の readNodeBytes で、a. 全可視のノード 20 b. 部分可視のノード 5 c. 可視性のある木の proxy 5 を読む"
+    expected: "要求の本数(部分可視のノードと可視性のある proxy は 1 つで 2 本に数える)が 8 を超えない。同時に走るのは a. ノード 8 つ b. ノード 4 つ c. proxy 4 つまで。1 本を返すと次が出る"
+
+  - id: UT-938
+    type: blackbox
+    title: "読み込み途中の予算は表示と共有の予算と体積の 256 MiB の両方から予約し、受け取り・失敗・取り消しで返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の予算"
+    design_ref: "detailed-design.md §11.4、requirements.md §4.1"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "a. 体積の予約が 256 MiB に達する数のノード b. 表示の予約で共有の予算が残り少ない状態で 2 ノード c. 予約したノードが ack・失敗・取り消しで終わる"
+    expected: "a・b は予約できない間は次を出さず(b の 1 本目は UT-995 の規則で出る)、ack か共有の空きで出す。c はどの終わり方でも両方の予約が 0 に戻る。予約の大きさが nodeLoadBytes と同じ式"
+
+  - id: UT-939
+    type: blackbox
+    title: "busy は 1 秒後に出し直し、他の失敗は計算全体の失敗"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の失敗"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.10、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "a. 1 本が busy を返し、999 ms と 1,000 ms へ時刻を進める b. 1 本が network・forbidden・server・invalid を返す c. proxy の読み込みが server を返す"
+    expected: "a は 999 ms で出さず 1,000 ms で同じノードを出し直し、失敗に数えない。b・c はその種別で計算の失敗になり、走っている要求を取り消して以後を出さず、読めた分で結果を出さない"
+
+  - id: UT-940
+    type: blackbox
+    title: "取り消しは走っている読み込みを切り、以後を出さず、予約を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の取り消し"
+    design_ref: "detailed-design.md §11.6、functional-design.md §10.8"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "階層の段階と点の段階のそれぞれで AbortController を切る。切った後に応答を届ける"
+    expected: "走っている要求の signal が切れ、新しい要求が出ず、予約が 0。遅れた応答を worker へ渡さない"
+
+  - id: UT-941
+    type: blackbox
+    title: "進捗は塊の数・渡した点の数 ÷ 見積もり・終えた行の数の 3 つを返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/volume-reader.ts の進捗"
+    design_ref: "detailed-design.md §11.4、functional-design.md §10.8"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "読む proxy 2 つ・見積もり 1,000 点の木で、proxy を 1 つずつ、ノードを 1 つずつ返し、worker の progress を 2 回届ける"
+    expected: "塊が 1/2・2/2、点が渡した点の数 ÷ 1,000 で通知される。行の数は worker の progress を volume.service.ts が受けて出すので、届いた値の順に進み具合が増えることは UT-974 で見る"
+
+  - id: UT-942
+    type: blackbox
+    title: "精度: 非表示の浮いた点はマスクで落ち、全不可視のノードは読まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts と volume-accumulator.ts(shapes.ts の非表示の形)"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.4、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "円錐の上に浮く点を部分可視のノードと全不可視のノードに入れてマスクで隠した木を、偽の readNodeBytes と実の decodeNode で読んで求める。比べとして、マスクを当てずに同じ点を渡して求める"
+    expected: "1. 盛りが 307.88〜320.44 m³。2. 全不可視のノードの readNodeBytes が呼ばれない。3. 比べの盛りが ±2% を外れる"
+
+  - id: UT-943
+    type: blackbox
+    title: "精度: 全段と proxy を読み、表示の保持の有無で結果が変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts(shapes.ts の段の形)"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.4、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "箱の点を段 0〜最深へ振り、一部のノードを proxy の塊に置いた木で、表示の保持が a. 無い b. 一部のノード c. 全ノード として求める"
+    expected: "a・b・c で使った点の数と盛り・掘りが一致し、使った点の数がポリゴンの内の点の総数に等しい。盛りが 784〜816 m³"
+
+  - id: UT-W505
+    type: whitebox
+    title: "読み取りの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/volume-reader.ts"
+    design_ref: "detailed-design.md §11.4"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "a. 2 データセットの片方だけ保持の写しがある b. busy の待ちの間の取り消し c. 読むノードが 0 の木 d. 子の名前の一部だけが木にある"
+    expected: "a は保持の無い側だけ読む。b は出し直さない。c は点の段階へ進まず finish を送る。d は木にある名前だけを辿る"
+
+  - id: UT-995
+    type: blackbox
+    title: "体積の読み込みが 0 本のときは、予算を超えるノードでも 1 本だけ出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の予算"
+    design_ref: "detailed-design.md §11.4"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "a. 1 ノードの見積もりが共有の予算(1 MiB)と体積だけの予算(512 KiB)のどちらも超える 2 ノードの木 b. 表示の予約で共有の予算が使い切られた状態で 1 ノード"
+    expected: "a は 1 本目をすぐ出し、受け取りまで 2 本目を出さず、受け取りで 2 本目を出して最後まで読む。超えて出したノードは共有の予算に数えず、読み終えると共有の予約が 0。b は読み終えて、共有の予約が表示の分のまま"

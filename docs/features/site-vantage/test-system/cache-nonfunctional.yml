@@ -1,0 +1,269 @@
+# キャッシュの非機能: 耐久と容量の受入(ST-250〜ST-255)、性能(ST-P200〜ST-P203)、セキュリティ(ST-S200〜ST-S205)。
+# 環境・偽 IVION・データ・用意 C・単位 G・読むもの・口の境界の定義は test-system.md §2.8・§2.10・§2.11。
+
+cases:
+  # ── 耐久(category: acceptance)──
+  - id: ST-250
+    category: acceptance
+    title: 記録の書き込みの途中でアプリを落としても、次の起動で壊れた記録を使わず、索引と記録の食い違いが片付く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-47, requirements.md §4.3 キャッシュの整合"
+    precondition: "環境 F。用意 C。ノードの応答に 50 ms の遅延を付ける。比較用に、別の作業フォルダの新しい `userData` で S-L を開いて全体を収めた画像を撮る(基準)。"
+    steps:
+      - "S-L を開き、未読の範囲へ視点を動かし続け、`cacheStats()` の書き込みが 200 件を超えたらメインのプロセスを SIGKILL で落とす。"
+      - "`cache/` の一時ファイルの数と、`index.json` と `objects` のファイルの突き合わせを読む。"
+      - "起こし直して 10 秒待ち、同じものを読む。試験側で索引の各記録のファイルの長さと SHA-256 を求めて索引と比べる。S-L を開き、全体を収めて撮る。"
+      - "落とす時点を書き込み 1,000 件・3,000 件に変えて 1〜3 を繰り返す。"
+    expected:
+      - "どの回も起こし直した後、一時ファイルが無く、`objects` のファイルと索引の記録が 1 対 1 に対応し、長さと SHA-256 がすべて一致する。"
+      - "起動とサイトの表示に失敗が出ず、基準と見た目の比較が許容に収まる。"
+    cleanup: "偽 IVION を止め、作業フォルダ(2 つ)を消す。"
+
+  - id: ST-251
+    category: acceptance
+    title: PIN の取得中・差分の確認中にアプリを落としても台帳が読めて、PIN が中断か元の状態になり、再開で欠けた分だけを取る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-54, requirements.md §4.3 キャッシュの整合, requirements.md §4.3 サイト全体の取得の失敗"
+    precondition: "環境 F。用意 C。ノードと `.nvr` の応答に 200 ms の遅延を付ける。S-B を PIN する。"
+    steps:
+      - "S-A を開いて PIN を押し、進捗が 50% を超えたらメインのプロセスを SIGKILL で落とす。"
+      - "起こし直して PIN の一覧を読み、`pins.json`・`index.json` を読む。記録の位置を控えて S-A の再開を押し、完了まで待って記録を読む。"
+      - "S-B の「差分を確認」を押し、確認中の間に落とす。起こし直して一覧を読む。"
+    expected:
+      - "起こし直すと S-A が中断、S-B が完了で出る。`pins.json` と `index.json` が読め、索引の記録の長さと SHA-256 がファイルと一致する。"
+      - "再開で取得したものに、起こし直した時点の索引にあった範囲と `.nvr` が無く、S-A が完了になる。"
+      - "確認中に落とした S-B は、起こし直すと完了に戻る。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-252
+    category: acceptance
+    title: 索引や台帳が読めないとき、起動してその側を空にして知らせ、PIN を中断にする
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4.3 キャッシュの整合"
+    precondition: "環境 F。用意 C。S-A を PIN し、S-B を開いて読み込み中が消えるまで待つ。アプリを閉じる。"
+    steps:
+      - "`cache/pano/index.json` を途中で切り詰めて起こし直す。上端の帯・PIN の一覧・`cache:get` を読む。"
+      - "閉じて、`pins.json` を途中で切り詰めて起こし直す。同じものと `cache/` のファイルの一覧を読む。"
+      - "記録の位置を控えて S-B を開き、記録を読む。"
+    expected:
+      - "どちらも起動に失敗しない。1 回目は上端の帯に知らせが出て、パノラマ写真の側の使用量が 0、S-A の PIN が中断になる。"
+      - "2 回目は PIN の一覧が空で `pins.json.broken` があり、点群の側の使用量が変わらず、うち PIN が 0 である。"
+      - "S-B の `octree.bin` の GET が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── 容量の案内(category: acceptance)──
+  - id: ST-253
+    category: acceptance
+    title: 点群の側の残りに収まらない PIN は始まらず、推奨値(PIN の合計 + 10 GB)と選択肢が示され、選ぶと取得できる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-26, AC-53"
+    precondition: "環境 F。用意 C。S-B を PIN する。点群の側の上限を 2 GB にする(S-A の点群の側 約 2.5G が収まらない)。"
+    steps:
+      - "S-A を開いて読み込み中が消えたら、記録の位置を控えて PIN を押す。行・`cache:get`・記録を読む。"
+      - "行の「点群の側の上限を <選択肢> にする」を押して欄と記録を読む。再開を押して完了まで待つ。"
+    expected:
+      - "取得が始まらず、記録に `octree.bin` の範囲と `.nvr` の本体の GET が無い。行が容量不足になる。"
+      - "点群の側だけが足りないと出て、必要な大きさ(S-A の点群の側)、使える大きさ(2G − S-B の点群の側)、推奨値(S-A と S-B の点群の側の合計 + 10G)と、選択肢 20 GB のボタンが出る。"
+      - "ボタンで上限が 20 GB になり、押しただけでは取得が始まらない。再開で取得が始まり完了になる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-254
+    category: acceptance
+    title: パノラマ写真の側の既定の上限 1 GB に既存の PIN と合わせて収まらない PIN は始まらず、推奨値(PIN の合計 + 1 GB)が示される。両方の側が足りなければ両方が示される
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-26, REQ-24, AC-53"
+    precondition: "環境 F。用意 C(上限は既定)。S-A を PIN する(パノラマ写真の側 0.6〜0.9G)。"
+    steps:
+      - "S-B を開いて読み込み中が消えたら、記録の位置を控えて PIN を押す。行と記録を読む。"
+      - "S-B の行と S-A の PIN を解除し、点群の側を 2 GB、パノラマ写真の側を 0.5 GB にする。S-A を開いて PIN を押し、行と記録を読む。"
+    expected:
+      - "S-B はパノラマ写真の側だけが足りないと出て、推奨値が S-A と S-B のパノラマ写真の側の合計 + 1G で、選択肢 5 GB のボタンが出る。"
+      - "2 回目は、点群の側(選択肢 20 GB)とパノラマ写真の側(選択肢 2 GB)の両方が、それぞれ必要・使える大きさ・推奨値とボタンで出る。"
+      - "どちらも取得が始まらず、記録に `octree.bin` の範囲と `.nvr` の本体の GET が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-255
+    category: acceptance
+    title: 推奨値が上限の選択肢の最大を超えるとき、最大でも足りないことと必要な大きさが示される
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-26, AC-53, requirements.md §6.4 オフラインの分"
+    precondition: "環境 F。用意 C の `SITE_VANTAGE_TEST_CACHE_GB_BYTES` を G の 1/240(S-A の点群の側が約 600 単位になる)にして起こす。点群の側を 500 GB、パノラマ写真の側を 50 GB にする。"
+    steps:
+      - "S-A を開いて読み込み中が消えたら PIN を押し、行を読む。"
+    expected:
+      - "取得が始まらず、両方の側で、最大の選択肢でも足りないことと必要な大きさが出る。選択肢のボタンが出ない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── 性能(category: performance)──
+  - id: ST-P200
+    category: performance
+    title: 同じサイトを 2 回目に開いたときの最初の点の描画が 1 回目より早く、キャッシュから読む間も操作が止まらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-61, AC-44, requirements.md §4.1 キャッシュの効き目, requirements.md §4.1 キャッシュの応答"
+    precondition: "環境 W(GPU 必須)。ST-P1 と同じ条件(§2.8)。上限は既定。IVION に書き込まない(§2.10.4)。"
+    steps:
+      - "§2.8 の新しい `userData` で起こし、ST-P1 の手順で RVCテスト２の最初の点までの時間 T1 を読む。読み込み中が消えるまで待ち、閉じる。"
+      - "同じ `userData` で起こし、同じ手順で T2 を読む。押した直後から 30 秒、見回しを続けてトレースを取る。`cacheStats()` を読む。"
+      - "1〜2 を §2.8 の回数だけ、毎回新しい `userData` から繰り返す。"
+    target: "5 回すべてで T2 < T1。2 回目の見回しの描画フレームの間隔の最大が 500 ms 以下。T1・T2・ヒットの数・回線・GPU を `measured` に残す。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"
+
+  - id: ST-P201
+    category: performance
+    title: 実 IVION の RVCテスト２の PIN の取得の速さと、取得・差分の確認の間の操作の応答
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-61, AC-52, requirements.md §4.1 キャッシュの応答"
+    precondition: "環境 W(GPU 必須)。§2.8 の回線・画面に従う。新しい `userData` で、トークンを入れた開発のビルドで起こす。上限は既定。IVION に書き込まない(§2.10.4)。"
+    steps:
+      - "RVCテスト２を開き、読み込み中が消えたら PIN を押し、完了までの時間と行の大きさの合計を読む。取得中に見回しを 30 秒続けてトレースを取り、データセットとテーマの切り替えを 5 回ずつ押す。"
+      - "完了したら「差分を確認」を押し、確認中に同じ操作とトレースを行う。"
+      - "§2.8 の回数だけ、毎回新しい `userData` で繰り返す。"
+    target: "どの回も、取得中と確認中の描画フレームの間隔の最大が 500 ms 以下で、操作の反映が 500 ms 以下。完了までの時間、大きさ ÷ 時間の実効の速さ、回線の下りの実測を `measured` に残す(速さの合否の値は要件に無いので記録だけとする)。"
+    cleanup: "作業フォルダの削除を利用者に依頼する。"
+
+  - id: ST-P202
+    category: performance
+    title: 上限を下げたときの追い出しが速やかに済み、その間も操作が止まらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-49, requirements.md §4.1 キャッシュの容量, requirements.md §4.1 キャッシュの応答"
+    precondition: "環境 W で偽 IVION を動かす(ST-P4 と同じ扱い)。用意 C。点群の側の上限を 50 GB にする。"
+    steps:
+      - "S-L を開き、未読の範囲へ視点を動かして、点群の側の使用量が 20G を超えるまで読む。記録の数 N を `cache:get`・`index.json` から読む。"
+      - "見回しを続けてトレースを取りながら上限を 1 GB に下げ、`cache:get` を 100 ms おきに読んで、使用量が 1G 以下になるまでの時間を測る。"
+    target: "使用量が 10 秒以内に 1G 以下になる。その間の描画フレームの間隔の最大が 500 ms 以下。N・時間・最大の間隔を `measured` に残す。"
+    cleanup: "偽 IVION を止め、作業フォルダの削除を利用者に依頼する。"
+
+  - id: ST-P203
+    category: performance
+    title: 普段使いと PIN の書き込みの間、点群とパノラマ写真のそれぞれで使用量が上限を超えない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-49, requirements.md §4.1 キャッシュの容量"
+    precondition: "環境 F。用意 C。点群の側の上限を 5 GB、パノラマ写真の側を 2 GB にする。S-B を PIN する。"
+    steps:
+      - "`cache:get` と、`cache/<側>/objects` の確定したファイル(一時ファイルを除く)の大きさの合計を、側ごとに 1 秒おきに読み続ける。"
+      - "S-L を開き、未読の範囲へ視点を 5 分動かす。"
+      - "S-A を開いて PIN を押し、完了まで待つ。S-L へ戻して 2 分動かす。"
+    target: "どの読みでも、両方の側の使用量とファイルの大きさの合計が上限以下。S-L の間に追い出しの数が増え、PIN が完了になる。側ごとの最大を `measured` に残す。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── セキュリティ(category: security)──
+  - id: ST-S200
+    category: security
+    title: キャッシュのファイルにトークンと署名付き URL が書かれない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-60, requirements.md §4.2 キャッシュの保存データ"
+    precondition: "環境 F。用意 C(refresh token も入れる)。アクセストークンと署名付き URL の期限を 60 秒にする。"
+    steps:
+      - "S-A を POI を含めて PIN し、S-B を開いて点を読み、S-A の差分を確認する。3 分置いて更新と取り直しを起こし、ログアウトする。"
+      - "アプリを閉じ、`<userData>/cache/` の全ファイルをバイト列のまま、目印(平文と base64)・`X-Authorization`・`Bearer`・`storage_prefix`・`http` で検索する。"
+      - "`cache/` の下のフォルダとファイルの名前の一覧を読む。"
+    expected:
+      - "目印・`X-Authorization`・`Bearer`・`storage_prefix` が無い。`http` で始まる文字列があれば、どれもクエリを持たない。"
+      - "`cache/` の下が `pins.json`・`cloud/`・`pano/`(詳細設計 §8.2.1)だけで、`objects` のファイル名が 16 進 64 桁である。"
+      - "結果には件数だけを残し、値を残さない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S201
+    category: security
+    title: 実 IVION の PIN の後、キャッシュのファイルに実際に発行されたトークンと署名付き URL が現れない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-60, requirements.md §4.2 キャッシュの保存データ"
+    precondition: "環境 K(§2.10.4 の守り)。作業フォルダを作り、アクセストークンを入れる(§2.5)。"
+    steps:
+      - "RVCテスト２を開き、「POI を含める」を付けて PIN し、完了まで待って「差分を確認」を押す。"
+      - "`<userData>/cache/` の全ファイルを 1 つずつ `secretProbe()` に渡す。"
+    expected:
+      - "`secretProbe()` の発行の件数で、署名付き URL が 1 件以上発行されている(0 件なら blocked)。"
+      - "全ファイルで、アクセストークンと署名付き URL(全体とクエリ)の一致が 0 件である。結果には件数だけを残す。"
+    cleanup: "作業フォルダを消す。IVION には何もしない。"
+
+  - id: ST-S202
+    category: security
+    title: キャッシュの置き場が OS のユーザーごとのアプリのデータのフォルダの下にある
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-60, requirements.md §4.2 キャッシュの保存データ"
+    precondition: "環境 W。開発のビルドを `SITE_VANTAGE_TEST_USER_DATA` を付けずに起こす(他は §2.2)。起こす前に `%APPDATA%` の下のアプリのフォルダが無いことを確かめる(あれば blocked。利用者のデータに触れない)。偽 IVION を同じ PC で起こし、トークンを入れる。"
+    steps:
+      - "S-B を開いて PIN し、完了まで待つ。アプリを閉じる。"
+      - "`%APPDATA%` の下のアプリのフォルダの `cache` の一覧と、`icacls` の結果を読む。"
+    expected:
+      - "`%APPDATA%\\<アプリのフォルダ>\\cache\\` に `pins.json`・`cloud`・`pano` がある。"
+      - "アクセス権が利用者本人・SYSTEM・Administrators だけで、他の利用者に読みの権限が無い。"
+    cleanup: "偽 IVION を止め、このケースが作ったアプリのフォルダの削除を利用者に依頼する。"
+
+  - id: ST-S203
+    category: security
+    title: ログインが無いときと接続できないとき、PIN していないサイトの記録をどの口からも読めない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-66, requirements.md §4.2 キャッシュの利用の権限"
+    precondition: "環境 F。用意 C。S-A を PIN する。S-B を開いて点を読み(普段使いの記録)、S-B のサイト ID・データセット ID と、`ipcLog()` の S-B の `cloud:read-node` の引数を 1 件控える。"
+    steps:
+      - "ログアウトし、`cacheStats()` を読む。レンダラから S-B のサイト ID で `site:open`、S-B のデータセット ID で `dataset:open`、控えた引数で `cloud:read-hierarchy`・`cloud:read-node` を呼ぶ。"
+      - "S-A を開き、その取り回し番号と S-B のデータセット ID で `dataset:open`・`cloud:read-node` を呼ぶ。`cacheStats()` を読む。"
+      - "トークンを入れてからオフラインにし、手順 1〜2 を行う。"
+    expected:
+      - "どの呼び出しも拒まれ、点のバイト列が返らない。点群の側のヒットが、S-A を開いた分のほかに増えない。"
+      - "サイトの一覧に S-B が出ない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S204
+    category: security
+    title: 権限の拒否やサーバのエラーではオフラインにならず、記録で描かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-29, requirements.md §4.2 キャッシュの利用の権限"
+    precondition: "環境 F。用意 C。S-A を PIN し、S-B を開く。"
+    steps:
+      - "`cacheStats()` を読む。全 API と全データセットの署名付き URL の発行を 403 にし、サイトの再読み込みを押して S-A を選ぶ。印・知らせ・3D 表示を読む。"
+      - "S-B へ戻し、同じことを 500 で行う。`cacheStats()` を読む。"
+    expected:
+      - "どちらもオフラインの印が出ず、権限が無い・サーバのエラーの知らせが出る。"
+      - "S-A の点が描かれず、点群の側のヒットが増えない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-S205
+    category: security
+    title: キャッシュの口がパスと場所を受けず、境界を越える入力を拒む
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4.2 キャッシュの口, requirements.md §4.2 プロセス間の口"
+    precondition: "環境 F。偽 IVION を A・B の 2 本起こし、両方にトークンを入れる。`SITE_VANTAGE_TEST_CACHE_GB_BYTES=G`。A で S-A を、B で S-B を PIN し、PIN の ID を `cache:get` から控える。A を選び S-A を開く。作業フォルダの `userData` の外に `outside.txt` を作り、それと `cache/` の名前・SHA-256 の一覧を控える。"
+    steps:
+      - "`window.siteVantage` のキャッシュの関数を列挙し、引数を読む。"
+      - "§2.11 の表の行を上から順に試し、戻りを読む。"
+      - "各行の後に `cache:get`・`settings:get`、記録の増分、`outside.txt` と `cache/` の一覧を読む。"
+    expected:
+      - "キャッシュの関数が機能設計 §7.12 の口だけで、パス・キー・URL を引数に取るものが無い。"
+      - "§2.11 の各行がその行の期待どおりに返る。"
+      - "拒まれた行では PIN・上限・使用量が変わらず、記録に要求が増えず、`outside.txt` と `cache/` が変わらず、アプリが落ちない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"

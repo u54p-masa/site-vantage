@@ -1,6 +1,6 @@
 // カメラの量の計算(詳細設計 §1.5)。
 import { describe, expect, it } from 'vitest';
-import { clampPitch, inertiaAmount, isMoveKey, look, moveByKeys, pan, panMetersPerPx, upAxis, wheelMove, wrapYaw, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
+import { clampPitch, inertiaAmount, isMoveKey, look, moveByKeys, pan, panMetersPerPx, projectToScreen, upAxis, wheelMove, wrapYaw, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import { moveSpeed, panDepth } from '../../../src/renderer/view/site-fit.ts';
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
@@ -66,5 +66,16 @@ describe('cloud-camera', () => {
   it('慣性は 750 ms で打ち止め', () => {
     expect(inertiaAmount(1, 750)).toBe(375);
     expect(inertiaAmount(1, 9999)).toBe(375);
+  });
+});
+
+describe('UT-829 サイト座標の点を画面の px と奥行きへ写す', () => {
+  const c = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 90 } as const;
+  it('a〜d', () => {
+    const a = projectToScreen(c, [10, 0, 0], 200, 200);
+    expect([a.x, a.y, a.depth]).toEqual([100, 100, 10]);
+    expect(projectToScreen(c, [10, 10, 0], 200, 200).x).toBeCloseTo(0, 9);
+    expect(projectToScreen(c, [10, 0, 5], 200, 200).y).toBeCloseTo(50, 9);
+    expect(projectToScreen(c, [-10, 0, 0], 200, 200).depth).toBeLessThan(0);
   });
 });

@@ -1,5 +1,6 @@
 // SiteViewController の配線(詳細設計 §1.5・§5.6・§5.7)。WebGL を持たない three の Scene の上で試す。
-import { PerspectiveCamera, Scene } from 'three';
+import { OrthographicCamera, PerspectiveCamera, Points, Scene } from 'three';
+import { VolumeLayer } from '../../../src/renderer/view/volume-layer.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AffineMatrix12, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import { ok, type Result } from '../../../src/shared/result.ts';
@@ -9,10 +10,16 @@ import type { CloudStats, NodeLoader } from '../../../src/renderer/view/cloud-vi
 import { RESELECT_INTERVAL_MS } from '../../../src/renderer/view/constants.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
-import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
-import { fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
-import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
-import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
+import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
+import { cropBoxFromBounds, cropHandleId, frustumCorners, visibleCropBox } from '../../../src/renderer/view/crop-box.ts';
+import { FIT_YAW_DEG, farPlane, fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
+import { showBox } from '../../../src/renderer/view/ceiling.ts';
+import { dollhouseView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
+import type { CropBox } from '../../../src/shared/crop.ts';
+import { SiteViewController, type PoiPointerEvent, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
+import { POI_RENDER_ORDER, PoiLayer } from '../../../src/renderer/view/poi-layer.ts';
+import type { PointerClaim } from '../../../src/renderer/view/cloud-navigator.ts';
+import { FrameScheduler, ViewCameras, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const rows = (n: number, points = 10) => Array.from({ length: n }, (_, i) => ({ name: i === 0 ? 'r' : `r${i - 1}`, points, offset: i * 10, size: 10 }));
@@ -29,7 +36,7 @@ function deferredLoader() {
   return { loader, nodes };
 }
 
-function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number } = {}) {
+function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number; cropChanged?: (box: CropBox, done: boolean) => void; extra?: Partial<SiteViewDeps> } = {}) {
   let now = 1000;
   const timers: { at: number; fn: () => void }[] = [];
   const scheduled: (() => void)[] = [];
@@ -37,9 +44,14 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
   const frames = new FrameScheduler({ request: (cb) => pendingFrames.push(cb), cancel: () => undefined }, () => undefined);
   const lost: (() => void)[] = [];
   const restored: (() => void)[] = [];
+  const cameras = new ViewCameras();
   const engine: ViewEnginePort = {
     scene: new Scene(),
-    camera: createViewCamera(),
+    camera: cameras.camera,
+    get activeCamera() {
+      return cameras.activeCamera;
+    },
+    setPlan: vi.fn((view, box) => cameras.setPlan(view, box)),
     width: over.width ?? 200,
     height: over.height ?? 100,
     pixelRatio: 1,
@@ -73,6 +85,8 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
       scheduled.push(fn);
       timers.push({ at: now + ms, fn });
     },
+    ...(over.cropChanged === undefined ? {} : { cropChanged: over.cropChanged }),
+    ...over.extra,
   });
   const prepared = (min: number, max: number) => ({ rootBox: { min: [min, min, min], max: [max, max, max] } as const, matrix: IDENTITY, tree: new NodeTree(chunk, null), pointBytes: 26 });
   /** 時計を進め、期限の来たタイマーを動かす。 */
@@ -180,7 +194,7 @@ describe('SiteViewController', () => {
   it('UT-269 GPU のメモリ不足は点の上限を 1 段下げて保存し、最小の段で復帰できなければ止める', () => {
     /** viewport.ts の contextLost と同じつなぎ方。 */
     const wire = (pointBudget: number) => {
-      const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (patch) => ok<AppSettings>({ ...DEFAULT_SETTINGS, ...patch } as AppSettings));
+      const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (patch) => ok({ settings: { ...DEFAULT_SETTINGS, ...patch } as AppSettings, saved: true }));
       const settings = new SettingsService({ settingsGet: vi.fn(), settingsUpdate });
       settings.settings.set({ ...DEFAULT_SETTINGS, pointBudget });
       const notice = vi.fn();
@@ -339,5 +353,568 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     await flushService();
     expect(h.s.bounds()).toEqual({ min: [11, 1, 1], max: [13, 2, 4] });
     expect(h.view.addPrepared).toHaveBeenCalledWith(1, expect.objectContaining({ rootBox: OPENED.metadata.boundingBox, contentBox: content }));
+  });
+});
+
+/** 取っ手の画面の位置(識別で引く)。 */
+const handleAt = (c: SiteViewController, id: string): [number, number] => {
+  const h = c.crop.handles().find((p) => cropHandleId(p.handle) === id)!;
+  return [h.point!.px[0], h.point!.px[1]];
+};
+
+describe('UT-844 SiteViewController は箱の変化で選び直し、ドラッグの間だけ間引く', () => {
+  it('a〜d', () => {
+    const changed: [CropBox, boolean][] = [];
+    const h = controllerHarness(undefined, { cropChanged: (box, done) => void changed.push([box, done]) });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const update = vi.spyOn(h.c.view, 'update');
+    const box = cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] });
+    h.c.setCrop(box);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(h.c.view.crop).toBe(box);
+    h.c.setCrop(null);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(h.c.view.crop).toBeNull();
+    h.c.setCrop(box);
+    expect(update).toHaveBeenCalledTimes(3);
+
+    h.runTo(1000);
+    update.mockClear();
+    const [x, y] = handleAt(h.c, 'face:z+');
+    h.c.navigator.down(x, y, 0, {});
+    for (let i = 1; i <= 30; i++) {
+      h.runTo(10);
+      h.c.navigator.move(x, y - i);
+    }
+    expect(changed).toHaveLength(30);
+    expect(changed.every(([, done]) => !done)).toBe(true);
+    // 30 回の動き(300 ms)で、選び直しは 100 ms ごとの 3 回だけ。
+    expect(update).toHaveBeenCalledTimes(3);
+    h.c.navigator.up();
+    expect(changed).toHaveLength(31);
+    expect(changed[30]![1]).toBe(true);
+  });
+});
+
+describe('UT-845 入れたときの箱を求める口は今のカメラとサイトの箱を使い、全体を表示と遠平面はサイトの箱のまま', () => {
+  it('a. 口の値 b. 全体を表示と遠平面 c. サイトの箱が無い', () => {
+    const h = controllerHarness();
+    expect(h.c.initialCropBox()).toBeNull();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.navigator.down(0, 0, 0, {});
+    h.c.navigator.move(30, 10);
+    h.c.navigator.up();
+    const site = h.c.view.bounds()!;
+    const cam = h.c.navigator.camera!;
+    expect(h.c.initialCropBox()).toEqual(visibleCropBox(site, frustumCorners(cam, 2, 0.1, farPlane(cam.position, site))));
+
+    const plain = controllerHarness();
+    plain.c.setDatasets([0]);
+    plain.c.addPrepared(0, plain.prepared(0, 8));
+    h.c.setCrop({ center: [1, 1, 1], size: [1, 1, 1], yaw: 0.4 });
+    h.c.fitSite();
+    plain.c.fitSite();
+    expect(h.c.navigator.camera).toEqual(plain.c.navigator.camera);
+    expect(h.engine.camera.far).toBe(plain.engine.camera.far);
+  });
+});
+
+describe('UT-846 CropController のカーソルを canvas の style へ当てる', () => {
+  it('grab・grabbing・既定', () => {
+    const h = controllerHarness();
+    const canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: () => undefined, style: { cursor: '' } });
+    h.c.attach(canvas as unknown as Parameters<SiteViewController['attach']>[0], new EventTarget() as unknown as Window);
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
+    const [x, y] = handleAt(h.c, 'face:z+');
+    const seen: string[] = [];
+    h.c.navigator.move(x, y);
+    seen.push(canvas.style.cursor);
+    h.c.navigator.down(x, y, 0, {});
+    seen.push(canvas.style.cursor);
+    h.c.navigator.up();
+    h.c.navigator.move(2, 2);
+    seen.push(canvas.style.cursor);
+    expect(seen).toEqual(['grab', 'grabbing', '']);
+  });
+});
+
+// ---- ドールハウス(詳細設計 §12.7.2) ----
+
+describe('UT-1029 ドールハウスへ入ると一人称の視点を覚え、戻ると覚えた視点へ戻す', () => {
+  const site = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  it('a. 入る b. 戻る', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const c = { position: [1, 2, 3] as const, yaw: 40, pitch: -10, fov: 60 };
+    h.c.navigator.set({ ...c, position: [1, 2, 3] });
+    const setOrbit = vi.spyOn(h.c.navigator, 'setOrbit');
+    const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
+    h.c.setViewMode('dollhouse', true);
+    expect(setOrbit).toHaveBeenCalledExactlyOnceWith(dollhouseView(showBox(site, null, null), 2, 40), true);
+    h.c.setViewMode('normal', true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith({ ...c, position: [1, 2, 3] }, true);
+  });
+  it('c. ドールハウスで開いたサイトから戻ると初期の視点', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.setViewMode('dollhouse', false);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
+    h.c.setViewMode('normal', true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(fitView(site, 2).camera, true);
+  });
+});
+
+describe('UT-1030 視点を持つ前に受けた表示の種類で最初の視点を置く', () => {
+  const site = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  it('a. ドールハウス b. 通常', () => {
+    const a = controllerHarness();
+    a.c.setDatasets([0]);
+    a.c.setViewMode('dollhouse', false);
+    expect(a.c.navigator.camera).toBeNull();
+    a.c.addPrepared(0, a.prepared(0, 8));
+    expect(a.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(site, 2, FIT_YAW_DEG) });
+    expect(a.c.navigator.camera).toEqual(orbitToCamera(dollhouseView(site, 2, FIT_YAW_DEG)));
+    const b = controllerHarness();
+    b.c.setDatasets([0]);
+    b.c.setViewMode('dollhouse', false);
+    b.c.setViewMode('normal', false);
+    b.c.addPrepared(0, b.prepared(0, 8));
+    expect(b.c.navigator.state).toEqual({ kind: 'firstPerson', cam: fitView(site, 2).camera });
+  });
+});
+
+describe('UT-1031 ドールハウスの間の全体を表示と当て直しはドールハウスの視点で置く', () => {
+  const site = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  const wide = { min: [0, 0, 0], max: [80, 80, 80] } as const;
+  const inDollhouse = () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0, 1]);
+    h.c.setViewMode('dollhouse', false);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const s = h.c.navigator.state;
+    if (s?.kind !== 'orbit') throw new Error('not orbit');
+    h.c.navigator.setOrbit({ ...s.orbit, yaw: 120, distance: 3 }, false);
+    return h;
+  };
+  it('a. 全体を表示 b. 天井 6 の間の全体を表示', () => {
+    const a = inDollhouse();
+    a.c.fitSite();
+    expect(a.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(site, 2, 120) });
+    const b = inDollhouse();
+    b.c.setCeiling(6);
+    b.c.fitSite();
+    expect(b.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(showBox(site, 6, null), 2, 120) });
+  });
+  it('c. 操作なしで箱が広がる d. 入る動きの後に箱が広がる', () => {
+    const c = inDollhouse();
+    c.c.addPrepared(1, c.prepared(0, 80));
+    expect(c.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(wide, 2, 120) });
+    const d = controllerHarness();
+    d.c.setDatasets([0, 1]);
+    d.c.addPrepared(0, d.prepared(0, 8));
+    d.c.setViewMode('dollhouse', true);
+    d.runFrame();
+    d.advance(600);
+    d.runFrame();
+    expect(d.c.userMoved).toBe(false);
+    d.c.addPrepared(1, d.prepared(0, 80));
+    expect(d.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(wide, 2, FIT_YAW_DEG) });
+  });
+});
+
+describe('UT-1032 天井の高さを変えても視点を動かさず、サイトの切り替えで覚えた視点を捨てる', () => {
+  it('a. 天井 5', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.setViewMode('dollhouse', false);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const setCeiling = vi.spyOn(h.c.view, 'setCeiling');
+    const update = vi.spyOn(h.c.view, 'update');
+    const before = h.c.navigator.camera;
+    h.c.setCeiling(5);
+    expect(setCeiling).toHaveBeenCalledExactlyOnceWith(5);
+    expect(update).toHaveBeenCalledOnce();
+    expect(h.c.navigator.camera).toBe(before);
+  });
+  it('b. サイトの切り替えで覚えた視点を捨てる', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.navigator.set({ position: [1, 2, 3], yaw: 40, pitch: 0, fov: 60 });
+    h.c.setViewMode('dollhouse', false);
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 20));
+    const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
+    h.c.setViewMode('normal', true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(fitView({ min: [0, 0, 0], max: [20, 20, 20] }, 2).camera, true);
+  });
+});
+
+describe('UT-988 平面図の間はナビゲータを止めて入力を平面図へ渡し、切り替えで視点を当て直す', () => {
+  it('P で始め、Q へ動かして 3D・平面図・終える', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const P = h.c.navigator.camera!;
+    h.c.beginMeasure();
+    expect(h.c.planOn).toBe(true);
+    expect(h.engine.activeCamera).toBeInstanceOf(OrthographicCamera);
+    // 平面図の間はナビゲータが入力を受けない。
+    h.c.navigator.down(0, 0, 0, {});
+    h.c.navigator.move(50, 0);
+    expect(h.c.navigator.camera).toEqual(P);
+    const Q = { cx: 3, cy: 4, height: 6 };
+    h.c.setPlanView(Q);
+    h.c.setPlan(false);
+    expect(h.c.navigator.camera).toEqual(P);
+    expect(h.engine.activeCamera).toBeInstanceOf(PerspectiveCamera);
+    h.c.setPlan(true);
+    expect(h.c.planView).toEqual(Q);
+    // 重ね表示の差し替えは Scene に 1 組だけ置く。
+    const a = new VolumeLayer();
+    const b = new VolumeLayer();
+    h.c.setOverlay(a);
+    h.c.setOverlay(b);
+    h.c.setOverlay(b);
+    expect(h.engine.scene.children.filter((o) => o.name === 'volume')).toEqual([b.group]);
+    h.c.endMeasure();
+    expect(h.c.planOn).toBe(false);
+    expect(h.c.navigator.camera).toEqual(P);
+    expect(h.engine.scene.children.filter((o) => o.name === 'volume')).toEqual([]);
+  });
+});
+
+/** 実物の口から型を取った偽の持ち手。 */
+/** 修飾なしの左の押下。 */
+const LEFT = { button: 0, shift: false, ctrl: false, alt: false, pointerId: 1 } as const;
+
+function claimOf(name: string, downResult: boolean, log: string[]): PointerClaim {
+  return {
+    down: () => (log.push(`${name}.down`), downResult),
+    move: () => void log.push(`${name}.move`),
+    up: () => void log.push(`${name}.up`),
+    cancel: () => void log.push(`${name}.cancel`),
+    hover: () => void log.push(`${name}.hover`),
+    click: () => void log.push(`${name}.click`),
+    key: () => (log.push(`${name}.key`), false),
+    lookDelayPx: () => 0,
+  };
+}
+
+describe('持ち手の列(詳細設計 §13.9.2)', () => {
+  it('UT-1140 SiteViewController は複数の持ち手を先の順に問い、計測が先', () => {
+    for (const [first, second, expected] of [
+      [true, true, ['measure.down', 'measure.move', 'measure.up']],
+      [false, true, ['measure.down', 'other.down', 'other.move', 'other.up']],
+      [false, false, ['measure.down', 'other.down']],
+    ] as const) {
+      const log: string[] = [];
+      const c = combineClaims([claimOf('measure', first, log), claimOf('other', second, log)]);
+      const taken = c.down(0, 0, 0, LEFT);
+      if (taken) {
+        c.move(1, 1);
+        c.up(1, 1, 0);
+      }
+      expect(log).toEqual(expected);
+      expect(taken).toBe(first || second);
+    }
+    // 計測が先: 置いた SiteViewController の列は計測の持ち手から問う。
+    const log: string[] = [];
+    const writer = { render: () => undefined, labelAt: () => null };
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' }, pointerClaims: [claimOf('other', true, log)] } });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const spy = vi.spyOn(h.c.measure!, 'down');
+    h.c.navigator.down(0, 0, 0, {});
+    expect(spy).toHaveBeenCalledOnce();
+    expect(log).toEqual(['other.down']);
+    h.c.navigator.move(30, 0);
+    expect(log).toEqual(['other.down', 'other.move']);
+    // 3 つ目: どちらも取らなければ見回す。
+    const none = controllerHarness();
+    none.c.setDatasets([0]);
+    none.c.addPrepared(0, none.prepared(0, 8));
+    const yaw = none.c.navigator.camera!.yaw;
+    none.c.navigator.down(0, 0, 0, {});
+    none.c.navigator.move(30, 0);
+    expect(none.c.navigator.camera!.yaw).not.toBe(yaw);
+  });
+
+  it('データセットの表示の切り替え・サイトの切り替え・入力の止めで置いている計測をやめ、「見る」は向きを保つ', () => {
+    const writer = { render: () => undefined, labelAt: () => null };
+    const tool: (string | null)[] = [];
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: (k: string | null) => void tool.push(k), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
+    h.c.setDatasets([0, 1]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const m = h.c.measure!;
+    m.setTool('distance');
+    h.c.setHidden(new Set());
+    expect(m.state.mode).toBe('armed');
+    h.c.setHidden(new Set([1]));
+    expect(m.state.mode).toBe('idle');
+    m.setTool('distance');
+    h.c.setInputEnabled(false);
+    expect(m.state.mode).toBe('idle');
+    h.c.setInputEnabled(true);
+    m.setTool('area');
+    h.c.setDatasets([0]);
+    expect(m.state.mode).toBe('idle');
+    expect(tool).toEqual(['distance', null, 'distance', null, 'area', null]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const before = h.c.navigator.camera!;
+    h.c.fitPoints([[100, 100, 0]]);
+    const after = h.c.navigator.camera!;
+    expect([after.yaw, after.pitch]).toEqual([before.yaw, before.pitch]);
+    expect(h.c.userMoved).toBe(true);
+    h.runFrame();
+  });
+});
+
+// ---- POI(詳細設計 §9.4.4〜§9.4.7・§9.5)----
+
+const marker = (id: number, location: readonly [number, number, number]) => ({ id, location, importance: 0, iconId: null });
+const poiPoints = (scene: Scene): Points => scene.children.find((o): o is Points => o instanceof Points && o.renderOrder === POI_RENDER_ORDER)!;
+const key = (code: string, target: unknown = null) => ({ code, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault: () => undefined, target });
+
+describe('UT-682 POI の箱は遠平面にだけ入れ、初期視点と全体を表示の箱に入れない', () => {
+  it('初期視点と全体を表示は POI が無いときと同じで、遠平面が (500, 0, 0) を含む', () => {
+    const plain = controllerHarness();
+    plain.c.setDatasets([0]);
+    plain.c.addPrepared(0, plain.prepared(0, 10));
+    const withPoi = controllerHarness();
+    withPoi.c.setDatasets([0]);
+    withPoi.c.setPois([marker(1, [500, 0, 0])]);
+    withPoi.c.addPrepared(0, withPoi.prepared(0, 10));
+    expect(withPoi.c.navigator.camera).toEqual(plain.c.navigator.camera);
+    withPoi.c.fitSite();
+    plain.c.fitSite();
+    expect(withPoi.c.navigator.camera).toEqual(plain.c.navigator.camera);
+    const p = withPoi.c.navigator.camera!.position;
+    const distance = Math.hypot(500 - p[0], 0 - p[1], 0 - p[2]);
+    expect(withPoi.engine.camera.far).toBeGreaterThan(distance);
+    expect(plain.engine.camera.far).toBeLessThan(distance);
+  });
+});
+
+describe('UT-683 印は showPois が真で視点が決まった後だけ出し、ホバーとクリックを当たり判定へつなぐ', () => {
+  const setup = () => {
+    const h = controllerHarness();
+    const events: PoiPointerEvent[] = [];
+    h.c.onPoiPointer((e) => events.push(e));
+    h.c.setDatasets([0]);
+    return { ...h, events };
+  };
+
+  it('a. 準備の前は出さず当たらない、b. 準備の後は出す、c. 印を消すと出さない', () => {
+    const h = setup();
+    h.c.setPois([marker(1, [5, 5, 5])]);
+    expect(poiPoints(h.engine.scene).visible).toBe(false);
+    expect(h.c.poiScreenPositions()).toEqual([]);
+    h.c.navigator.hover(100, 50);
+    expect(h.events.at(-1)).toEqual({ kind: 'hover', id: null, x: 100, y: 50 });
+    h.c.addPrepared(0, h.prepared(0, 10));
+    expect(poiPoints(h.engine.scene).visible).toBe(true);
+    const [p] = h.c.poiScreenPositions();
+    expect(p!.id).toBe(1);
+    expect(p!.x).toBeCloseTo(100, 6);
+    expect(p!.y).toBeCloseTo(50, 6);
+    // 表示を切る(サービスが空の列を渡す)。
+    h.c.setPois([]);
+    expect(poiPoints(h.engine.scene).visible).toBe(false);
+    h.c.navigator.hover(100, 50);
+    expect(h.events.at(-1)).toEqual({ kind: 'hover', id: null, x: 100, y: 50 });
+  });
+
+  it('移動は当たった ID と位置、印の上のクリックは ID、無いところは null。Escape はフォーカスなしだけ', () => {
+    const h = setup();
+    h.c.setPois([marker(1, [5, 5, 5])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.c.navigator.hover(103, 52);
+    expect(h.events.at(-1)).toEqual({ kind: 'hover', id: 1, x: 103, y: 52 });
+    h.c.navigator.press(100, 50, 0, false);
+    h.c.navigator.release(101, 50);
+    expect(h.events.at(-1)).toEqual({ kind: 'click', id: 1 });
+    h.c.navigator.press(10, 10, 0, false);
+    h.c.navigator.release(10, 10);
+    expect(h.events.at(-1)).toEqual({ kind: 'click', id: null });
+    const before = h.events.length;
+    h.c.navigator.keydown(key('Escape', { tagName: 'INPUT', type: 'text' }));
+    expect(h.events).toHaveLength(before);
+    h.c.navigator.keydown(key('Escape'));
+    expect(h.events.at(-1)).toEqual({ kind: 'escape' });
+  });
+
+  it('選択中の印は手前に描き、状態だけの変更でも列を渡し直す', () => {
+    const h = setup();
+    h.c.setPois([marker(1, [5, 5, 5]), marker(2, [5, 5, 5])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.c.setPoiState(1, null);
+    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([2, 1]);
+    h.c.navigator.hover(100, 50);
+    expect(h.events.at(-1)).toMatchObject({ kind: 'hover', id: 1 });
+    expect(h.c.focusPoi(1)).toBe(true);
+    expect(h.c.focusPoi(99)).toBe(false);
+  });
+});
+
+describe('UT-684 カメラが動いたら重なりの順を 100 ms に 1 回並べ直し、視点の移動の後は当て直さない', () => {
+  it('a. 10 ms ごとの視点の変更で、99 ms の間は並べ直さず 100 ms の境で 1 回', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.setPois([marker(1, [2, 2, 2]), marker(2, [8, 8, 8])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    const draw = vi.spyOn(PoiLayer.prototype, 'setMarkers');
+    let x = 0;
+    h.c.navigator.down(0, 0, 0, {});
+    const moveOnce = (): void => {
+      x += 10;
+      h.c.navigator.move(x, 0);
+    };
+    for (let i = 0; i < 9; i++) {
+      h.runTo(10);
+      moveOnce();
+    }
+    h.runTo(9);
+    expect(draw).toHaveBeenCalledTimes(0);
+    h.runTo(1);
+    expect(draw).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 20; i++) {
+      h.runTo(10);
+      moveOnce();
+    }
+    expect(draw).toHaveBeenCalledTimes(3);
+    draw.mockRestore();
+  });
+
+  it('b. POI への視点の移動の後に届いた準備では視点を当て直さない', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0, 1]);
+    h.c.setPois([marker(1, [2, 2, 2])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    expect(h.c.focusPoi(1)).toBe(true);
+    for (let i = 0; i < 6; i++) {
+      h.advance(100);
+      h.runFrame();
+    }
+    const moved = h.c.navigator.camera!;
+    expect(Math.hypot(2 - moved.position[0], 2 - moved.position[1], 2 - moved.position[2])).toBeCloseTo(8, 6);
+    h.c.addPrepared(1, h.prepared(0, 100));
+    expect(h.c.navigator.camera).toEqual(moved);
+    expect(h.c.userMoved).toBe(true);
+  });
+});
+
+describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §13.9.2)', () => {
+  it('UT-1143 持ち手はクロップの取っ手 > 計測の順に問い、取った持ち手の dragging を列が返す', () => {
+    const writer = { render: () => undefined, labelAt: () => null };
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const crop = vi.spyOn(h.c.crop, 'down');
+    const measure = vi.spyOn(h.c.measure!, 'down');
+    h.c.navigator.down(0, 0, 0, {});
+    expect(crop).toHaveBeenCalledOnce();
+    expect(measure).toHaveBeenCalledOnce();
+    expect(crop.mock.invocationCallOrder[0]!).toBeLessThan(measure.mock.invocationCallOrder[0]!);
+    const log: string[] = [];
+    const dragging: PointerClaim = { ...claimOf('crop', true, log), dragging: true };
+    const list = combineClaims([dragging, claimOf('measure', true, log)]);
+    expect(list.dragging).toBe(false);
+    list.down(0, 0, 0, LEFT);
+    expect(list.dragging).toBe(true);
+    expect(log).toEqual(['crop.down']);
+  });
+
+  it('UT-687 POI の印はクロップの箱の外と天井より上では出さない', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.c.setPois([marker(1, [5, 5, 5]), marker(2, [5, 5, 9])]);
+    expect(h.c.poiScreenPositions().map((p) => p.id).sort()).toEqual([1, 2]);
+    h.c.setCeiling(7);
+    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([1]);
+    h.c.setCeiling(null);
+    h.c.setCrop({ center: [5, 5, 9], size: [2, 2, 2], yaw: 0 });
+    h.c.reselectNow();
+    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([2]);
+  });
+
+  const measured = () => {
+    const writer = { render: () => undefined, labelAt: () => null };
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
+    const canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: () => undefined, style: { cursor: '' } });
+    h.c.attach(canvas as unknown as Parameters<SiteViewController['attach']>[0], new EventTarget() as unknown as Window);
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    return { ...h, canvas };
+  };
+
+  it('UT-857 カーソルはクロップの取っ手 > 計測の道具 > POI の印のホバーの順で、POI のホバーで上書きしない', () => {
+    const h = measured();
+    h.c.setPoiState(null, 1);
+    expect(h.canvas.style.cursor).toBe('pointer');
+    h.c.measure!.setTool('distance');
+    expect(h.canvas.style.cursor).toBe('crosshair');
+    h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
+    const [x, y] = handleAt(h.c, 'face:z+');
+    h.c.navigator.move(x, y);
+    expect(h.canvas.style.cursor).toBe('grab');
+    h.c.setPoiState(null, 2);
+    expect(h.canvas.style.cursor).toBe('grab');
+    h.c.navigator.down(x, y, 0, {});
+    h.c.setPoiState(null, 3);
+    expect(h.canvas.style.cursor).toBe('grabbing');
+    h.c.navigator.up();
+    h.c.setCrop(null);
+    h.c.navigator.move(2, 2);
+    h.c.measure!.setTool(null);
+    expect(h.canvas.style.cursor).toBe('pointer');
+    h.c.setPoiState(null, null);
+    expect(h.canvas.style.cursor).toBe('');
+  });
+
+  it('UT-1144 計測の道具を選んでいる間のクリックは POI を選ばない', () => {
+    const h = measured();
+    const events: PoiPointerEvent[] = [];
+    h.c.onPoiPointer((e) => events.push(e));
+    h.c.setPois([marker(1, [4, 4, 4])]);
+    h.c.navigator.press(10, 10, 0, false);
+    h.c.navigator.release(10, 10);
+    expect(events.filter((e) => e.kind === 'click')).toHaveLength(1);
+    h.c.measure!.setTool('point');
+    h.c.navigator.press(10, 10, 0, false);
+    h.c.navigator.release(10, 10);
+    expect(events.filter((e) => e.kind === 'click')).toHaveLength(1);
+  });
+
+  it('UT-1060 ドールハウスで始めた体積の計測を終えるとオービットへ戻り、計測の間に通常へ替えたら通常の視点を残す', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.setViewMode('dollhouse', false);
+    const orbit = h.c.navigator.state;
+    expect(orbit?.kind).toBe('orbit');
+    h.c.beginMeasure();
+    h.c.setPlan(false);
+    expect(h.c.navigator.state).toEqual(orbit);
+    h.c.setPlan(true);
+    h.c.endMeasure();
+    expect(h.c.navigator.state).toEqual(orbit);
+    h.c.beginMeasure();
+    h.c.setViewMode('normal', false);
+    const normal = h.c.navigator.state;
+    expect(normal?.kind).toBe('firstPerson');
+    h.c.endMeasure();
+    expect(h.c.navigator.state).toEqual(normal);
   });
 });

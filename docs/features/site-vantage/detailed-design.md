@@ -10,9 +10,24 @@ updated: 2026-11-03
 >
 > この文書は地図であり、正はコードとテスト。主題は移植の地図で、各ファイルの移植元と変更点、移植元に無い契約だけを書く。
 
+本文は下表のファイルへ分けてある。**節番号(§)は通し番号**なので、「detailed-design.md §n.m」への参照は下表で該当ファイルを引いてから § を辿る。**節を追加・修正するときは該当ファイル側を編集する**。
+
 | 節 | ファイル |
 |---|---|
-| 1.〜7. | 本ファイル |
+| 1. ファイル構成設計 | 本ファイル |
+| 2. データ詳細設計 | 本ファイル |
+| 3. I/F 詳細設計 | 本ファイル |
+| 4. 関数・クラス等プログラムレベル設計 | 本ファイル |
+| 5. 主要な処理のプログラムレベル処理フロー | [detailed-design/base-s05.md](detailed-design/base-s05.md) |
+| 6. 対応関係 | 本ファイル |
+| 7. 既知の制約 | 本ファイル |
+| 8. ディスクキャッシュとサイトの PIN | [detailed-design/cache.md](detailed-design/cache.md) |
+| 9. POI の表示 | [detailed-design/poi.md](detailed-design/poi.md) |
+| 10. 点群のクロップ表示 | [detailed-design/crop.md](detailed-design/crop.md) |
+| 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
+| 12. 点群のドールハウス表示 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
+| 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
+| 14. 3D モデルの配置とライブラリ | [detailed-design/model3d.md](detailed-design/model3d.md)(〜§14.4)・[detailed-design/model3d-2.md](detailed-design/model3d-2.md)(§14.5〜) |
 | 15. パノラマの物の切り出しと点群のラベル付け | [detailed-design/ai-label.md](detailed-design/ai-label.md)(15.1〜15.5)・[ai-label-run.md](detailed-design/ai-label-run.md)(15.6〜) |
 
 ## 1. ファイル構成設計
@@ -34,7 +49,7 @@ site-vantage/
 | `package.json` | BE `package.json` とルートの `bundle-editor/package.json` の devDependencies | 版は同じ値に固定する。`@bundle-editor/core` を除く。名前は `site-vantage`。scripts は BE と同じ名前で、`test` `test:coverage` を足す |
 | `angular.json` | BE `angular.json` | prefix は `sv`。`styles` は `src/renderer/styles.scss`。辞書の資産は `src/renderer/i18n` を直接配る |
 | `tsconfig.*.json` | `bundle-editor/tsconfig.base.json` と BE の 3 本 | ひとつの階層へ畳み、`@bundle-editor/core` の paths を除く |
-| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`renderer/app/**`・worker の入口) |
+| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`crop-layer.ts`・`volume-layer.ts`・`measure-overlay.ts`・`renderer/app/**`・worker の入口) |
 
 ### 1.2. メインプロセス `src/main/`
 
@@ -44,16 +59,21 @@ site-vantage/
 | `window.ts` | BE `src/main/window.ts` | `windowOptions`・`hardenWebContents`・`hardenSession` だけを写す。`CloseGuard` など保存の確認は除く |
 | `app-protocol.ts` | BE `src/main/app-protocol.ts` | host を `site-vantage` にする。CSP は同じ値で、`connect-src 'self'` を保つ |
 | `network-guard.ts` | BE `src/main/network-guard.ts` | `NetworkGuard` はそのままでレンダラの `defaultSession` に掛ける。通信専用セッションの許可の判定 `OriginAllowlist` を足す(§5.9) |
-| `ipc.ts` | BE `src/main/ipc.ts` | `isTrustedSender` に主フレームの検査を足し(§3.2)、引数の検証の形を写し、チャネルを §3.2 へ替える |
+| `ipc.ts` | BE `src/main/ipc.ts` | `isTrustedSender` に主フレームの検査を足し(機能設計 §1.3)、引数の検証の形を写し、チャネルを §3.2 へ替える |
 | `test-hooks.ts` | BE `src/main/test-hooks.ts` | 口の中身を §3.4 へ替える |
 | `ivion-client.ts` | 新規。要求の組み立ては MM `point-cloud-streaming.service.ts`、ログインは `ng-apps/projects/home/src/app/ivion-user-count.service.ts` | 1 インスタンス 1 個。トークンの保持と更新、認証付き要求、エラーの分類を持つ |
 | `auth-flow.ts` | 新規 | mandate の状態機械(§5.1) |
 | `site-session.ts` | MM `point-cloud-streaming.service.ts` | 1 サイト 1 個。取り回し番号・データセットごとの署名付き URL・metadata を持つ。Angular の DI と X-Authorization の直 URL の段を除く |
 | `node-fetcher.ts` | 新規。Range の扱いは MM `point-cloud-streaming.service.ts` の `readRangeBody` | 検証済みの範囲の Range 取得・再試行・解凍(§5.5)。可視性の判断と属性の解釈は持たない |
-| `instance-store.ts`・`settings-store.ts`・`token-store.ts`・`json-file.ts` | 新規 | 永続化(§2)。`json-file.ts` は一時ファイルと rename での書き込み |
+| `instance-store.ts`・`settings-store.ts`・`token-store.ts`・`json-file.ts` | 新規 | 永続化(§2。クロップの箱は §10.2.2)。`json-file.ts` は一時ファイルと rename での書き込み |
 | `safe-log.ts` | 新規 | ログの唯一の出口(§5.8) |
 | `address-policy.ts` | 新規 | 署名付き URL の先の検証(§5.3) |
 | `dataset-compat.ts` | 新規 | metadata の適合判定(§5.4) |
+| `cache/` | 新規 | ディスクキャッシュと PIN。既存のファイルの変更も §8.1 |
+| `volume-store.ts` | 新規 | 体積の測定の保存(§11.9) |
+| `measure-store.ts` | 新規 | 計測の保存(§13.3) |
+
+POI の表示で足す・変えるファイルは §9.1。
 
 ### 1.3. プリロードと共有 `src/preload/`・`src/shared/`
 
@@ -71,7 +91,7 @@ site-vantage/
 | ファイル | 移植元 | 変更点・責務 |
 |---|---|---|
 | `main.ts`・`app.config.ts`・`index.html` | BE の同名 | 言語の既定を実行時に決める。CSP の meta は `app-protocol.ts` と同じ値 |
-| `styles.scss` | `ng-apps/projects/mmview2/src/styles.scss` の先頭 | `../../../ng-apps/projects/lib/styles/tokens` と `base` を `@use` する。値を写さない |
+| `styles.scss` | `ng-apps/projects/mmview2/src/styles.scss` の先頭 | `../../../ng-apps/projects/lib/styles/tokens` と `base` を `@use` する。値を写さない。`.panel-head` は 13px・600、`.cmd-btn` は 26 × 26px(機能設計 §1.2) |
 | `i18n/ja.json`・`i18n/en.json` | 新規 | メインはエラー種別だけを返すので、文言はここにしかない |
 | `services/bridge.service.ts` | BE の同名 | 結果型のまま返す。`AbortSignal` を `cloud:cancel` へつなぐ |
 | `services/i18n.service.ts` | BE の同名 | `ja` 固定をやめ、`ja` / `en` を切り替える |
@@ -89,13 +109,13 @@ site-vantage/
 
 | ファイル | 移植元(BE `src/renderer/view/`) | 変更点 |
 |---|---|---|
-| `lod-selector.ts` | `lod-selector.ts` | 重みの式と打ち切りはそのまま。クロップ・オルソ・データセットの重みを除く(§4.3)。段の上限 8、子の下限 50 px。最優先はカメラが箱の中のとき、半径・距離・視錐台は外接球(機能設計 §4.6.1。BE と同じ)。proxy の扱いを足す(§5.5) |
+| `lod-selector.ts` | `lod-selector.ts` | 重みの式と打ち切りはそのまま。オルソ・データセットの重みを除く。proxy の扱いを足す(§5.5)。クロップは §10.6 |
 | `node-cache.ts` | `node-cache.ts` | 上限の 2 倍で LRU、子孫ごと捨てるのはそのまま。バイトの予算での解放を足す(§4.1) |
-| `cloud-material.ts` | `cloud-material.ts` | 固定 px と頂点の色だけにする。クロップ・重なり・プレビュー・強調・データセットの色・不透明度を除く。`modelViewMatrix` で変換する(§5.6) |
+| `cloud-material.ts` | `cloud-material.ts` | 固定 px と頂点の色とクロップ(§10.5)だけにする。重なり・プレビュー・強調・データセットの色・不透明度を除く。`modelViewMatrix` で変換する(§5.6) |
 | `cloud-view.ts` | `cloud-view.ts` | `setSummary` を `setDatasets` へ、`client.request` を `NodeLoader` へ替える。失敗をノード単位にする(§5.7)。除いた機能のメソッドを写さない |
-| `node-tree.ts`・`potree-hierarchy.ts` | MM `potree-hierarchy-reader.ts`・`interfaces/octree-node.interface.ts` | 塊 1 つを読む純関数とノードの木(§5.4)。three の `Box3` と `level` を除く。proxy は後続の塊へ辿らず、結果に分けて返す。解析は worker で行う |
+| `node-tree.ts`・`shared/potree-hierarchy.ts` | MM `potree-hierarchy-reader.ts`・`interfaces/octree-node.interface.ts` | 塊 1 つを読む純関数とノードの木(§5.4)。three の `Box3` と `level` を除く。proxy は後続の塊へ辿らず、結果に分けて返す。解析は worker で行う |
 | `cloud-camera.ts` | `cloud-camera.ts` | `cloud-navigator.ts` が依存する。一人称の量の計算だけを写し、移動の倍率と箱までの距離を足す(§5.6) |
-| `cloud-navigator.ts` | `cloud-navigator.ts` | ポインタは canvas に直接付ける。一人称だけで、オービット・地点への移動・ホイールの画角の変更・矢印キーの委譲を除く(機能設計 §2.5.1) |
+| `cloud-navigator.ts` | `cloud-navigator.ts` | ポインタは canvas に直接付ける。オービットは §12.4。地点への移動・ホイールの画角の変更・矢印キーの委譲を除く(機能設計 §2.5.1) |
 | `cloud-gesture.ts` | `cloud-gesture.ts` | 左 = 見回し、右・Shift + 左 = 平行移動。中ボタンと Ctrl は割り当てない。キーは入力欄・選択欄・スライダのフォーカスとダイアログの間は受けない |
 | `point-size.ts` | `point-size.ts` | 固定 px の範囲(1〜5)だけにする(§7.3)。減衰とアダプティブの式、`nodeSpacings` を除く |
 | `view-engine.ts` | `view-engine.ts` | `FrameScheduler` はそのまま。`CloudDepthPass`・描画の差し替え・オルソを除く。`setBackground` とコンテキスト喪失の通知を足す |
@@ -133,11 +153,16 @@ site-vantage/
 | `pointBudget` | number | 8,000,000 | 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億のいずれか |
 | `pointSize` | number | 2 | 1〜5 の整数 |
 | `instances` | `{id, url, name}` の配列 | 空 | `id` はメインが発番する UUID。不正な行は読み飛ばす |
+| `crops` | 行の配列 | 空 | サイトごとのクロップの箱(§10.2.2) |
+| `dollhouses` | 行の配列 | 空 | §12.2.3 |
+| `cacheLimits` | `{cloud, pano}`(GB) | 10・1 | §8.3。記録と索引の置き場は §8.2 |
+| `measureDigits` | 計測の桁 | §13.3.2 | |
 
 - 不変条件: `instances` はレンダラの `settings:update` で変えられない。`instances:add` と `instances:remove` だけが書く。
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
 - 読んだ項目の値だけが範囲の外なら、その項目を既定にして知らせない。`settings:update` の範囲外の値は拒む。
 - 中央パネルの下限 320 px を保てないときに詰めるのは表示の幅だけで、保存した幅は変えない。
+- 体積の測定はここに入れず、サイトごとのファイルに置く(§11.9)。
 
 ### 2.2. `tokens.json`
 
@@ -153,11 +178,11 @@ site-vantage/
 |---|---|---|
 | アクセス・refresh token | `IvionClient` | ログアウト・更新の拒否・インスタンスの削除 |
 | 署名付き URL・metadata・通信先の許可 | `SiteSession` | `site:close`・`site:open`・`instances:select`・ログイン状態の喪失 |
-| 読み込んだバイト列 | メインは持たない | IPC で返したら手放す。世代が古ければ返さず捨てる(§5.7) |
+| 読み込んだバイト列 | メインは持たない | IPC で返したら手放す(書き込みの列は §8.6.1)。世代が古ければ返さず捨てる(§5.7) |
 | 階層の木 | レンダラの `node-tree.ts` | サイトを閉じるまで |
 | ジオメトリ | `CloudView` の `NodeCache` | 点の合計が `pointBudget` の 2 倍、または保持の予算を超えたら古い順(§4.1)。サイトの切り替えで全部 |
 
-ノードと MM の可視性のマスクをメインにキャッシュしないのは、保持の上限が 2 か所に分かれるためである。
+ノードとマスクをメインのメモリに持たないのは、保持の上限が 2 か所に分かれるためである。
 
 ### 2.4. ノードのデータ形式
 
@@ -193,8 +218,7 @@ site-vantage/
 | `site/{id}/datasets` | | `id`・`name`・`title`・`storage_prefix`・`point_cloud_type`・`reference_system_id` |
 | `storage/download/prefix/signed/url` | `{prefix_in_site}` | `url`・`expires_at_millis` |
 | `affine_ref_sys/{ref}?include_site_transform=true` | | `site_transform` の 12 項目 |
-
-`storage_prefix` が空なら `datasets_web/{name}` とする。
+| `site/{id}/site_model` | | §12.2.1 |
 
 ### 3.2. IPC
 
@@ -208,20 +232,23 @@ site-vantage/
 | `instances:select` | `instanceId`・null | `AuthView` |
 | `auth:start`・`auth:reopen`・`auth:cancel`・`auth:retry`・`auth:logout` | なし | なし。対象は選択中のインスタンスで、状態が合わなければ `invalidArgument` |
 | `site:open` | `siteId` | `{handle, datasets: DatasetView[]}`。`DatasetView` は `id`・`label`(タイトル、無ければ名前)・`streamable`・`reason`(`oldVersion`・`notPotree2`・`noReferenceSystem`) |
+| `site:model` | `handle` | `{floors}`(§12.3.1) |
 | `dataset:open` | `handle`・`datasetId` | `{metadata, visibility, matrix}`(§5.4) |
 | `cloud:read-hierarchy` | `handle`・`datasetId`・`layer`・`offset`・`size`・`requestId` | Uint8Array。`size` は 64 MiB まで |
 | `cloud:read-node` | 同上と `expectedBytes` | 解凍済みの Uint8Array。`size` は 64 MiB まで。`expectedBytes` は 256 MiB までで、解凍の上限と予算の見積もりに使い、解凍後の長さと一致しなければ `invalid` |
 
-`layer` は `cloud`・`visibility`。`offset` と `size` は安全な範囲の非負の整数で、`size` は正。`requestId` は正の整数で、未完了の ID と重なれば拒む。`cloud:cancel` の列は 1,024 件まで。`instances:add` の URL は 2,048 字、表示名は 200 字まで。
+`layer` は `cloud`・`visibility`。`offset` と `size` は安全な範囲の非負の整数で、`size` は正。`requestId` は正の整数で、未完了の ID と重なれば拒む。`cloud:cancel` の列は 1,024 件まで。`instances:add` の URL は 2,048 字、表示名は 200 字まで。計測の口は §13.4。
 
-`isTrustedSender` は次のすべてを満たす呼び出しだけを受ける。`event.sender` がアプリのウィンドウの `webContents` であること、`event.senderFrame` がその `mainFrame` であること(サブフレームと worker を拒む)、フレームの URL が `app://site-vantage/` で始まること。
+POI の口(`pois:list`・`poi:icon`)は §9.3。
 
-メイン → レンダラのイベントは `auth:changed` の 1 本で、`{instanceId, state, refresh?, reason?, username?, remainingSeconds?, confirmFailing?}` を運ぶ。
+キャッシュと PIN の口と `cache:changed` は §8.4。メイン → レンダラのイベントは他に `auth:changed` で、`{instanceId, state, refresh?, reason?, username?, remainingSeconds?, confirmFailing?}` を運ぶ。
 
 - `state`: `loggedOut`・`awaitingApproval`・`exchanging`・`restoring`・`loggedIn`。`refresh` は `loggedIn` の中の `fresh`・`refreshing`・`stalled`。
 - `reason`: `cancelled`・`denied`・`expired`・`refreshRejected`・`failed`。
 - 不変条件: 戻りと `auth:changed` にトークンと署名付き URL を載せない。`InstanceView.url` は利用者が入力したインスタンスの URL だけで秘密を含まない。
 - 不変条件: レンダラが URL・ヘッダ・ストレージのパスを指定できる口を置かない。ファイルは `layer` と口の種類でメインが決める。
+
+体積の測定の口 `volume:*` は §11.10。
 
 ### 3.3. 結果とエラー
 
@@ -250,13 +277,11 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 2. `app.isPackaged` が偽。
 3. 環境変数 `SITE_VANTAGE_TEST_HOOKS` がちょうど `1`。
 
-`npm run test:e2e` は `--production --test-hooks` でビルドする。
-
 | 口 | 内容 |
 |---|---|
 | `globalThis.__siteVantageTest.setTokens(url, {accessToken?, refreshToken?, persist?})` | インスタンスを無ければ追加し、トークンをメモリへ入れて `loggedIn` にする。`persist` が真でなければファイルへ書かない。戻りはない |
 | `takeOpenedUrls()` | `shell.openExternal` の代わりに控えた URL を取り出す。有効な間は既定のブラウザを開かず、E2E が Playwright のブラウザで承認画面を操作する |
-| `blocked()` | `NetworkGuard` の遮断の数 |
+| `blocked()` | `NetworkGuard`・`OriginAllowlist` の遮断の和 |
 | `memoryBudget()` | 総合試験 §2.7 の 7 項目。レンダラの値は `executeJavaScript` で `shared/test-probe.ts` の口を読む。口は `CloudView` の読み取り専用の `inFlightBytes`・`retainedBytes`(載せたノードと階層の木の保持)・`evictedNodes`(捨てたノードの累計)・`deferredRequests`(予約できずに待った回数の累計)を写し、3D 表示の前は null |
 | `tokenStats(url)` | アクセストークンの更新の成功の回数と `exp`(ミリ秒)。登録が無ければ null |
 | `ipcLog()` | 全チャネルの呼び出しと `auth:changed` の向き・引数・応答。受け取った秘密を `[secret:<種類>]` へ伏せて控え、バイト列は長さと目印だけにする |
@@ -264,7 +289,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | `allowlist()` | `OriginAllowlist` の許可のオリジン(昇順) |
 | 環境変数 `SITE_VANTAGE_TEST_USER_DATA` | `userData` の置き場 |
 | 環境変数 `SITE_VANTAGE_TEST_NO_ENCRYPTION` | 値が `1` なら暗号化できない環境として扱う |
-| 環境変数 `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` | 値が `1` なら `http://127.0.0.1` を接続先に許す(偽の IVION 用) |
+| 環境変数 `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` | 値が `1` なら `http://127.0.0.1` を接続先に許す(偽の IVION 用)。§5.3 の検証は緩めない |
 
 読み取りの口はトークンと署名付き URL の値を返さない。秘密の控え(`SecretLedger`)と記録(`IpcLog`)は有効なときだけ作り、`IvionClient`・`SiteSession` へ `onSecret` を渡す。
 
@@ -301,7 +326,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 
 ### 4.3. なぜその構造か
 
-方式の選択と理由は機能設計 §4.1。ここにはプログラムの構造の判断だけを書く。
+方式の選択と理由は機能設計 §4.1。
 
 | 判断 | 採らなかった案と理由 |
 |---|---|
@@ -322,9 +347,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | ホイール | deltaY ÷ 80 m × 倍率 | `cloud-camera.ts` |
 | キーの移動 | 1/60 秒あたり 0.06 m × 倍率、Shift で 5 倍 | `cloud-camera.ts` |
 | 移動の倍率・平行移動の奥行き | `max(1, 箱までの距離 ÷ 20 m)`・箱までの距離(箱の中は 5 m) | `cloud-camera.ts` |
-| 初期視点の仰角 | −45° | `site-fit.ts` |
-| 近平面 | 0.1 m | `site-fit.ts` |
-| 子の候補の下限・段の上限 | 50 px・8 | `constants.ts` |
 | 選び直しの間隔 | カメラが動く間は 100 ms に 1 回 | `constants.ts`(`RESELECT_INTERVAL_MS`) |
 | GPU へ載せる数 | 1 フレーム 20 ノード | `constants.ts`(`MAX_NODE_UPLOADS`) |
 | worker の数 | 1〜4(`min(4, max(1, hardwareConcurrency − 2))`) | `node-decoder.service.ts` |
@@ -335,171 +357,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | 承認の確認 | 3 秒ごと。期限を読めなければ 10 分 | `auth-flow.ts` |
 | トークン・署名付き URL の更新の時期 | 期限の 60 秒前 | `ivion-client.ts`・`site-session.ts` |
 | `update_refresh_token` の再試行 | 10 分 | `ivion-client.ts` |
-
-## 5. 主要な処理のプログラムレベル処理フロー
-
-### 5.1. ログイン
-
-状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。
-
-- 承認の URL は `{instance}?mandate={encoded}&supplicant=SiteVantage`。`shell.openExternal` へ渡すのは `AuthFlow` の 1 か所だけで、URL の先頭が登録済みのインスタンスと一致することを確かめる。
-- `validate` の前に 3 秒待つ。期限は `expiration`(UNIX 秒の絶対時刻)で、数値に読めない・過去の値なら開始から 10 分とする。
-- `validate` の判定は表のとおりで、`reason` への写しは次のとおり。
-  - 応答に拒否を表す値がある(`denied` か `rejected` が真): `denied`。ガイドの応答にこの項目は無く、ある場合にだけ効く。
-  - `expired` が真、4xx、または 3 つとも偽のまま期限を過ぎた: `expired`。
-  - `exchanged` が真、または交換の失敗: `failed`。
-  - 通信の失敗・5xx: `confirmFailing` を真にして続ける。
-
-### 5.2. 認証付きの要求
-
-`authorizedFetch(request)` の順序は次のとおり。
-
-1. アクセストークンが無い、または JWT の `exp` まで 60 秒未満なら `ensureFresh` する。`exp` を読めないトークンは期限不明として 401 に任せる。
-2. 使ったトークンを控えて要求する。
-3. 401 なら、現在のトークンが控えと同じなら `ensureFresh` し、違えば今のトークンで、1 回だけ再要求する。2 回目の 401 は `forbidden`。
-
-`exp` が読めたら §4.4 の時期にタイマーを置き、要求が無くても更新する。保存の refresh token を持つインスタンスは、選択した時点で `restoring` から更新を始める。
-
-`ensureFresh` はインスタンスごとに実行中の Promise を 1 本にまとめる。更新の結果の扱いは次のとおり。
-
-- 400・401・403: refresh token を消して `loggedOut(refreshRejected)` にし、開いているサイトを閉じる。待っていた要求は `aborted`。
-- 通信の失敗・時間切れ・429・5xx・形の合わない 200: `refresh` を `stalled` にし(`restoring` からも `loggedIn` の `stalled` へ入る)、その要求を `network`・`server`・`invalid` で返す。トークンは消さない。次の要求か `auth:retry` でやり直す。
-- 更新の開始時に認証の世代を控え、ログアウトや削除で世代が変わっていたら結果を捨てる。
-
-`update_refresh_token` はアクセストークンの更新の成功の後に試す。refresh token の JWT の `exp` と `iat` が読めれば残りが発行時の半分以下のときだけ、読めなければ毎回とする。結果の扱いは次のとおりで、どの失敗でも今の refresh token を使い続ける。
-
-- 成功: 置き換えて保存する。保存に失敗してもメモリの値は新しいものにする。
-- 拒否(400・401・403): このインスタンスでは更新できないものとして、この refresh token では二度と試さない。期限が来るとアクセストークンの更新が拒否され、ログインし直しになる。
-- 通信の失敗・時間切れ・429・5xx・形の合わない 200: 10 分後と次のアクセストークンの更新の成功の後に試す。
-
-### 5.3. 署名付き URL
-
-`signedBase(dataset)` の順序は次のとおり。
-
-1. キャッシュがあり `expires_at_millis` まで 60 秒以上あれば返す。
-2. `storage_prefix` ごとに実行中の発行があればそれを待つ(ガイドの「並列に要求しない」)。
-3. 発行し、相対なら `new URL(url, instance)` で解決し、`address-policy.ts` の検証を通してから置き、オリジンを `OriginAllowlist` へ足す。
-
-ファイルの URL は MM の `getSignedUrl` と同じく、`pathname` の末尾へ `{site}/{prefix}/{file}` を足してクエリを保つ。
-
-取得が 403 を返したら、そのベースをキャッシュから消して再発行し、1 回だけやり直す。これは §5.5 の再試行の回数に数えない。やり直しも 403 なら `forbidden`。
-
-`address-policy.ts` の検証は次のとおりで、外れたら `invalid` とし、許可へ足さない。IVION の応答を信じて内部ネットワークへ要求を出さないためである。
-
-- オリジンがインスタンスと同じなら通す(登録は利用者の判断なので、私設の IVION が相対で返す形を含む)。
-- それ以外は `https:` だけを受ける。
-- ホストが `localhost`・`*.localhost`・`*.local`、または IP のリテラルで次の範囲なら拒む: `0.0.0.0/8`・`10.0.0.0/8`・`100.64.0.0/10`・`127.0.0.0/8`・`169.254.0.0/16`・`172.16.0.0/12`・`192.168.0.0/16`・`::`・`::1`・`fc00::/7`・`fe80::/10`・これらへ写る `::ffff:0:0/96`。
-- 名前なら `ses.resolveHost` で引き、返ったアドレスが 1 つでも同じ範囲なら拒む。引けなければ `network`。
-
-### 5.4. サイトとデータセットの準備
-
-`site:open` は前のサイトを閉じ、版が未取得なら `version.json` を読み(下記)、`GET datasets` を読み、`handle` と一覧を返す。
-
-版の判定: 応答の `version` の先頭の `X.Y.Z` を数値で比べ、11.9.5 より古ければ全データセットの `streamable` を偽(`oldVersion`)にする。読めたらインスタンスごとにメモリへ持つ。通信の失敗・404・形の違いは判定を飛ばして次へ進み、知らせを出さず、次の `site:open` で読み直す。応答の項目はガイドに無く、kke での確認が要る。
-
-`point_cloud_type` が `POTREE2` でないもの(`notPotree2`)、`reference_system_id` を持たないもの(`noReferenceSystem`)も `streamable` を偽にする。レンダラは表示の切り替えによらず、`streamable` の全データセットについて次の 2 つを行う。
-
-`dataset:open` の順序は次のとおり。
-
-1. 署名付き URL を得る。
-2. `site_transform` を読み、12 項目がすべて有限の数値であることを確かめる。取れなければそのデータセットの失敗とし、単位行列へ退避しない。`matrix` は行優先の 12 項目で返し、`CloudView` が `Matrix4.set` へ入れる。
-3. `metadata.json` を読み、`dataset-compat.ts` で適合を判定する(下記)。JSON として読めなければ `invalid`、適合しなければ `unsupported`。
-4. 可視性の `metadata.json` を読む。404 なら `visibility` は null(全点を描く)で、それ以外の失敗はデータセットの失敗とする。読めたら同じく適合を判定する。
-
-適合の条件は次のすべてとする。
-
-- 点群: `encoding` が `BROTLI`。`attributes` が配列で、各項目の `name` が文字列、`size` が正の整数。`position`(`int32` × 3)と `rgb`(`uint16` × 3)がある。`scale` が 3 つの正の有限の数値、`offset` と `boundingBox` の `min`・`max` が 3 つの有限の数値で `min < max`。`hierarchy.firstChunkSize` が正の整数で 64 MiB まで。
-- 可視性: `encoding` が `BROTLI`。`hierarchy.firstChunkSize` の条件は同じ。マスクの長さは読むときに確かめる。
-
-階層の根は `cloud:read-hierarchy` で offset 0、size `firstChunkSize` を読む。可視性があれば同じく可視性の層の根も読み、両方を worker で解析して `node-tree.ts` に入れる。ここまでの失敗はデータセットの失敗で、行の印と再試行で `dataset:open` からやり直す。`spacing` が正でなければ根の箱の最長の辺 ÷ 128(BE と同じ)。
-
-階層の読みの契約は MM に従う。レコードは 22 バイトで、下位 4 bit が種別(0 通常・1 葉・2 PROXY)、可視性の階層では上位 4 bit が 0 部分可視・1 全可視・2 全不可視。ガイドに揺れがあっても MM を正とする。
-
-- `readHierarchyChunk` は塊 1 つと先頭の名前を受け、実ノードと proxy を分けて返す。PROXY のレコードは後続の塊を指すだけで点数に数えない。
-- proxy の塊の先頭のレコードは同じ名前の実ノードで、木へ入れるときに proxy を置き換える。
-- offset と size が `Number.MAX_SAFE_INTEGER` を超えるノードは木に残し、読むときに `invalid` にする。
-
-### 5.5. ノードの読み込み
-
-選択(`lod-selector.ts`):
-
-- 重みの大きい順に取り出す。足すと上限を超えるなら打ち切る。段が 8 を超えるノードは読まず子も足さない。視錐台の外は捨てる。
-- 取り出したのが未読の proxy なら点数に足さず、結果の `proxies` へ入れて次へ進む。木が広がったら選び直す。
-- `FULLY_INVISIBLE` のノードは点数 0 で扱い、読まずに子の探索だけを続ける(子が可視でありうるため)。
-
-読み込み(`CloudView` の `#pump`):
-
-1. 選択の順に、未読み込みで読み直しの待ちでないノードと proxy を、合計 32 本まで、§4.1 の予算を予約できる間だけ出す。
-2. proxy は点群の塊と、可視性があれば可視性の層の同じ名前の塊を読み、両方そろってから木へ入れる。
-3. ノードは可視性の木を引く。全可視なら点群だけ、部分可視なら点群とマスクを同時に読む。可視性の木に無いノードと未知の種別は `invalid` の失敗にする(ガイドは 2 つの木が同期すると定めるので、ズレはデータの異常である)。
-4. worker で復号し、`Points` を作って隠して足し、描画のたびに 20 ノードずつ見せる。
-
-メイン(`node-fetcher.ts`):
-
-1. `handle` と範囲を検証し、Range で取る。受けるのは 206 で、`Content-Range` の始まりと終わりが `offset` と `offset + size − 1` に一致するものだけとする。本文は流しながら数え、`size` を超えたら中断する。終わりの長さが `size` と違えば `invalid`。
-   200 は本文を読まずに要求を中断して `invalid` とする(再試行しない)。全体を受信して切り出さない。要件の「サイト全体を落とさない」とメモリの予算のためである。
-2. `cloud:read-node` は `brotliDecompress` を `maxOutputLength: expectedBytes` で呼び、長さが一致しなければ `invalid`。
-3. 世代を照合して(§5.7)、バイト列を返して手放す。
-
-再試行: データ(署名付き URL の先のファイル)の `network`・`server` は 1 秒・3 秒・9 秒の後の計 3 回やり直す。待ちは取り消せる。API はやり直さず、利用者の再試行に任せる。他の種別はやり直さない。
-
-### 5.6. 座標変換と視点
-
-全体表示と範囲の表示の箱は、一覧の `bounding_box_*` を `parseContentBox` で読んだ `DatasetOpened.contentBox` を使う(形が合わなければ `metadata.boundingBox`)。`metadata.boundingBox` は八分木のために立方体へ広げてあるので、LOD のノードの箱にだけ使う。
-
-演算の順と精度は次のとおりで、順を入れ替えない。`a` は軸(x・y・z)。
-
-| 段 | 式 | 精度と場所 |
-|---|---|---|
-| 1. 整数 | `i[a]` = Morton の復号(語の読みは MM `decodeMortonPosition`) | 符号なし 32 ビット(`>>> 0`)。worker |
-| 2. データセット座標 | `d[a] = i[a] × metadata.scale[a] + metadata.offset[a]` | 倍精度。worker |
-| 3. ノード基準 | `l[a] = d[a] − nodeMin[a]`。`nodeMin` は `rootBox` から `node-box.ts` で倍精度のまま求める | 倍精度で引いてから Float32 へ 1 回だけ丸める。worker |
-| 4. データセットへ戻す | `T`: `Points.position = nodeMin` | 倍精度の `Matrix4`。主スレッド |
-| 5. サイト座標 | `S`: `Group.matrix` に `{r11, r12, r13, tx; r21, r22, r23, ty; r31, r32, r33, tz; 0, 0, 0, 1}` を行優先で `Matrix4.set` | 倍精度。`matrixAutoUpdate` は偽 |
-| 6. カメラ基準 | `MV = V × S × T` を three が倍精度で掛ける | 掛けた後に Float32 の uniform になる |
-| 7. 頂点 | `projectionMatrix * modelViewMatrix * vec4(l, 1.0)` | シェーダ |
-
-- `position` の属性自身の `scale` と `offset` は当てない(BROTLI の位置は MM・BE ともに metadata の値だけを使う)。
-- `S` を頂点へ焼き込まない。BE の `modelMatrix` と `viewMatrix` を別に掛ける形は、サイト座標が原点から遠いと Float32 の行列どうしで桁が落ちるので使わない。
-- ノードの箱はデータセット座標で、子の分け方は `shared/node-box.ts`。LOD はカメラの位置を `S` の逆で移して判定する。
-- 単体試験は、既知の整数・`scale`・`offset`・`S` から求めたサイト座標と、1〜7 を通した結果を照合する。
-
-上は +z(`ViewCameras` と同じ)。色の管理は切る(`ColorManagement.enabled = false`)。
-
-視点は次のとおり。
-
-- サイトの箱: 準備の済んだデータセットの metadata の範囲を `siteBox` で移した和。表示の切り替えでは変えない。失敗したデータセットは含めない。
-- 準備の済んだとは、`dataset:open` と階層の根の読み込みの成功である。遅いデータセットや失敗したデータセットを待たない。
-- 初期視点(`site-fit.ts`): 最初に準備できたデータセットの時点で箱の中心を向き、仰角 −45°、外接球が縦横の画角の狭いほうに収まる距離へすぐ移し、LOD の選択を始める。
-- 後からデータセットが準備できたら箱を広げる。利用者が視点を動かしていなければ視点を当て直し、動かしていれば動かさない。「全体を表示」は今の箱へ当てる。
-- 遠平面はカメラから箱の最も遠い点までの距離の 1.01 倍(下限 1.1 m)で、カメラか箱が変わるたびに合わせる。近平面は 0.1 m。
-
-### 5.7. キャンセルと失敗の扱い
-
-- 世代: 照合する段と破棄の範囲は機能設計 §4.7。サイトの世代は `handle` で使い回さない。データセットの世代はレンダラの札で、メインでは `handle` を照合し、データセットを消すときは `cloud:cancel` で切る。`dataset:open` の応答と階層の塊(木へ入れる前)も同じく照合する。
-- 読み込みの取り消し: 選択から外れたら `AbortController.abort()` → `bridge.service.ts` が `cloud:cancel` → メインの fetch を切る。解凍はキャンセルできないので結果を捨てる。worker の復号は次の列へ渡る前に確かめる。
-- サイトの切り替え: `site:open` が前の `SiteSession` を閉じて親の `AbortController` を切る。レンダラは `CloudView.reset()` のあと新しい `handle` で始める。古い `handle` の要求は `aborted`。
-- ノードと塊の失敗: `#failedNodes` へ時刻と一緒に入れ、読めた点は残す。BE の `#fail` のようにデータセットごと捨てない(REQ-21)。30 秒は選ばれても読み直さない。子は選択の対象のままである。状態行の再試行でこの表を空にして選び直す。成功すれば件数から消える。
-- GPU のメモリ不足: 振る舞いは機能設計 §2.5.2。契機は `webglcontextlost` で、復帰を待って描き直す。
-
-### 5.8. ログ
-
-- `safe-log.ts` の引数は固定の事象名と `kind`・`status`・データセット ID だけで、文字列の URL やエラーのオブジェクトを受ける形にしない。
-- `src/main` の `console` の直接呼び出しは `safe-log.ts` だけに限る。
-- `ses.fetch` の例外のメッセージには URL が含まれうるので、`kind` へ分類したら捨てる。
-
-### 5.9. 接続先の検証と通信先の判定
-
-`normalizeInstanceUrl(input)` の規則は機能設計 §2.4.1。形の誤りは `invalidUrl`、`https:` でなければ `notHttps`(§3.4 の例外を除く)。
-
-`OriginAllowlist` は通信専用セッションの `webRequest.onBeforeRequest` で判定し、登録済みインスタンスのオリジンと、開いているサイトの署名付き URL のオリジンだけを通す。この受け手はリダイレクトの先にも呼ばれる。
-
-- インスタンスのオリジンは `instances:add`・起動時の読み込みで足し、`instances:remove` で消す。署名付き URL のオリジンは §5.3・§2.3 に従う。
-- `onBeforeSendHeaders` で、インスタンスのオリジン以外への `X-Authorization` を外す。リダイレクトでトークンが CDN へ渡らないためである。
-
-証明書の検証を無効にする設定(`setCertificateVerifyProc`・`ignore-certificate-errors`・`certificate-error` での許可)を入れない。
-
-ウィンドウの `backgroundColor`(機能設計 §2.11)はメインの定数に持つ。
 
 ## 6. 対応関係
 
@@ -517,7 +374,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
 | §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
-| §2.6 | `settings-panel.ts`・`site-info.ts` |
+| §2.6 | `settings-panel.ts`・`site-info.ts`・`model3d/right-tabs.ts`(「表示」のタブ。§13.9) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
 | §2.11 | `i18n.service.ts`・`theme.service.ts` |
 | §3.2・§3.4・§4.3 | `ivion-client.ts` |
@@ -525,6 +382,13 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §4.4 | `site-session.ts`・`dataset-compat.ts`・`site.service.ts`・`site-fit.ts` |
 | §4.5 | `node-fetcher.ts`・`potree-hierarchy.ts`・`node-tree.ts`・`node-decode.ts`・`node-decoder.service.ts` |
 | §4.6 | `lod-selector.ts`・`node-cache.ts`・`load-budget.ts`・`cloud-view.ts` |
+| §7(キャッシュと PIN) | §8.8 |
+| §8(POI の表示) | §9.7 |
+| §9(クロップ表示) | §10.10 |
+| §10(体積の計測) | §11.14 |
+| §11(ドールハウス表示) | §12.10 |
+| §12(計測) | §13.12 |
+| §13(3D モデルの配置とライブラリ) | §14.12 |
 
 ## 7. 既知の制約
 

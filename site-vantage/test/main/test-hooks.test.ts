@@ -1,13 +1,16 @@
 // test-hooks.ts(詳細設計 §3.4)。配線は main.ts を実物のまま偽の electron の上で読み込んで確かめる。
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cloudKey, objectPath } from '../../src/main/cache/cache-key.ts';
+import { CacheService } from '../../src/main/cache/cache-service.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
+import { SettingsStore } from '../../src/main/settings-store.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
-import { IpcLog, SecretLedger, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
+import { IpcLog, SecretLedger, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_BUDGET_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_BUDGET_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -21,7 +24,7 @@ const hooksGlobal = () => (globalThis as unknown as Record<string, TestHooks | u
 const unset = (name: string) => vi.stubEnv(name, undefined as unknown as string);
 
 beforeEach(() => {
-  for (const n of [TEST_HOOKS_ENV, USER_DATA, NO_ENCRYPTION, LOOPBACK]) unset(n);
+  for (const n of [TEST_HOOKS_ENV, USER_DATA, NO_ENCRYPTION, LOOPBACK, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV]) unset(n);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -50,33 +53,52 @@ describe('testHooksEnabled', () => {
 
 describe('readTestOptions', () => {
   it('環境変数を読む', () => {
-    expect(readTestOptions({})).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false });
-    expect(readTestOptions({ [USER_DATA]: '', [NO_ENCRYPTION]: '0', [LOOPBACK]: '0' })).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false });
-    expect(readTestOptions({ [USER_DATA]: '/d', [NO_ENCRYPTION]: '1', [LOOPBACK]: '1' })).toEqual({ userData: '/d', noEncryption: true, allowLoopbackHttp: true });
+    const none = { cacheGbBytes: null, storage: null, storageGraceMs: null };
+    expect(readTestOptions({})).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
+    expect(readTestOptions({ [USER_DATA]: '', [NO_ENCRYPTION]: '0', [LOOPBACK]: '0' })).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
+    expect(readTestOptions({ [USER_DATA]: '/d', [NO_ENCRYPTION]: '1', [LOOPBACK]: '1' })).toEqual({ userData: '/d', noEncryption: true, allowLoopbackHttp: true, ...none });
+    for (const kind of ['memory-a', 'memory-b', 'unknown']) expect(readTestOptions({ [TEST_STORAGE_ENV]: kind }).storage).toBe(kind);
+    for (const kind of ['local', 'MEMORY-A', '']) expect(readTestOptions({ [TEST_STORAGE_ENV]: kind }).storage, kind).toBeNull();
+    expect(readTestOptions({ [TEST_STORAGE_GRACE_ENV]: '1000' }).storageGraceMs).toBe(1000);
+    expect(readTestOptions({ [TEST_STORAGE_GRACE_ENV]: '0' }).storageGraceMs).toBe(0);
+    for (const v of ['', '-1', '1.5', 'x']) expect(readTestOptions({ [TEST_STORAGE_GRACE_ENV]: v }).storageGraceMs, v).toBeNull();
   });
 });
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
+const HOOK_NAMES = ['allowlist', 'blocked', 'cacheStats', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
+const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
+
+const ZERO = { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 };
+const NO_CACHE_STATS = { cloud: ZERO, pano: ZERO };
 
 /** createTestHooks の依存(実物の SecretLedger・IpcLog・OriginAllowlist と、Backend の口だけの偽物)。 */
 function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
   const ledger = new SecretLedger();
   return {
-    backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS },
+    backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS, cacheStatsForTest: () => NO_CACHE_STATS },
     guard: { blockedCount: 0 },
     allowlist: new OriginAllowlist(),
     opened: [],
     ledger,
     log: new IpcLog(ledger),
     readRenderer: async () => null,
+    readVolume: async () => null,
+    storage: {
+      faulty: { setRule: vi.fn(), status: async () => ({ type: 'memory', state: 'ready', placementsWritable: true, libraryWritable: true, maxFileBytes: 1, freeBytes: null, cachesLocally: false, guarantee: 'A' }) },
+      model3d: { statsForTest: () => NO_MODEL3D_STATS, recoverNow: async () => ({ removed: 0, completed: 0 }) },
+      clock: new TestClock(),
+      graceMs: null,
+    },
     ...over,
   };
 }
 
 describe('createTestHooks', () => {
   it('口を渡し、値を読み返さない', () => {
-    const backend = { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS };
+    const backend = { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS, cacheStatsForTest: () => NO_CACHE_STATS };
     const hooks = createTestHooks(hookDeps({ backend, guard: { blockedCount: 3 }, opened: ['u'] }));
+    // allowlist は実物で、遮断 0。
     expect(hooks.setTokens('https://x', { accessToken: 'a' })).toBeUndefined();
     expect(backend.setTokensForTest).toHaveBeenCalledWith('https://x', { accessToken: 'a' });
     expect(hooks.blocked()).toBe(3);
@@ -162,7 +184,7 @@ describe('main.ts の差し込み口の配線', () => {
     const returned = JSON.stringify([hooks.takeOpenedUrls(), hooks.blocked(), Object.keys(hooks)]);
     expect(returned).not.toContain(MARK.access);
     expect(returned).not.toContain(MARK.refresh);
-    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
+    expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/MARK_/);
   });
 
@@ -180,7 +202,7 @@ describe('main.ts の差し込み口の配線', () => {
     await fake.invoke('auth:cancel');
   });
 
-  it('UT-196 blocked は NetworkGuard の遮断の数を返す', async () => {
+  it('UT-196 blocked は NetworkGuard と OriginAllowlist の遮断の数の和を返す', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
     const guardListener = fake.defaultListeners[0]!;
@@ -190,6 +212,12 @@ describe('main.ts の差し込み口の配線', () => {
     guardListener({ url: 'app://site-vantage/x' }, callback);
     expect(callback.mock.calls.map((c) => c[0])).toEqual([{ cancel: true }, { cancel: true }, { cancel: false }]);
     expect(hooksGlobal()!.blocked()).toBe(2);
+    // 通信専用セッションの取り消し(リダイレクトの先も同じ受け手に来る)も足す。
+    const allowListener = fake.ivionListeners[0]!;
+    const cb2 = vi.fn();
+    allowListener({ url: 'http://127.0.0.1:9/redirected' }, cb2);
+    expect(cb2.mock.calls.map((c) => c[0])).toEqual([{ cancel: true }]);
+    expect(hooksGlobal()!.blocked()).toBe(3);
   });
 });
 
@@ -214,7 +242,7 @@ describe('UT-367 memoryBudget はレンダラの予算とメインの見積も�
   const stats = { mainQueuedBytes: 5, completedRequests: 2, decompressedCount: 1 };
   const NULLS = { inFlightBytes: null, retainedBytes: null, evictedNodes: null, deferredRequests: null };
   const budget = (readRenderer: TestHookDeps['readRenderer']) =>
-    createTestHooks(hookDeps({ backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => stats }, readRenderer })).memoryBudget();
+    createTestHooks(hookDeps({ backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => stats, cacheStatsForTest: () => NO_CACHE_STATS }, readRenderer })).memoryBudget();
 
   it('レンダラの値を確かめて合わせ、読めない・形が違うときはレンダラの値を null にする', async () => {
     expect(await budget(async () => renderer)).toEqual({ ...renderer, ...stats });
@@ -350,10 +378,10 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
   it('開いている間はインスタンスと署名付き URL のオリジン、閉じるとインスタンスだけ', async () => {
     const a = new OriginAllowlist();
     a.setInstances(['https://y.example/iv', 'https://x.example']);
-    a.addSigned('https://cdn.example');
-    a.addSigned('https://x.example');
+    a.addSigned(1, 'https://cdn.example');
+    a.addSigned(1, 'https://x.example');
     expect(a.origins).toEqual(['https://cdn.example', 'https://x.example', 'https://y.example']);
-    a.clearSigned();
+    a.clearSigned(1);
     expect(a.origins).toEqual(['https://x.example', 'https://y.example']);
 
     const { m } = await openedSite();
@@ -365,11 +393,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('8 つの口を置き、どの戻りにも秘密の値が無い', async () => {
+  it('volumeResult・cacheStats を含む 13 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
+    expect(HOOK_NAMES).toHaveLength(13);
+    expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
     await fake.invoke('instances:select', list.value.instances[0]!.id);
@@ -378,7 +407,7 @@ describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し�
     const log = hooks.ipcLog();
     expect(log.filter((e) => e.direction === 'toMain').map((e) => e.channel)).toEqual(['instances:list', 'instances:select', 'sites:list']);
     expect(log.some((e) => e.direction === 'toRenderer' && e.channel === 'auth:changed')).toBe(true);
-    expect(log.find((e) => e.channel === 'sites:list')?.result).toEqual({ ok: true, value: [{ id: 7, name: 'S', description: '' }] });
+    expect(log.find((e) => e.channel === 'sites:list')?.result).toEqual({ ok: true, value: { sites: [{ id: 7, name: 'S', description: '' }] } });
 
     const probe = hooks.secretProbe(JSON.stringify(log));
     expect(probe.accessToken).toEqual({ issued: 1, matches: 0 });
@@ -395,5 +424,175 @@ describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し�
 
     const returned = JSON.stringify([hooks.ipcLog(), probe, hooks.allowlist(), hooks.tokenStats('https://x.example'), await hooks.memoryBudget()]);
     expect(returned).not.toMatch(/MARK_/);
+  });
+});
+
+describe('キャッシュの差し込み口(詳細設計 §8.4.3)', () => {
+  const GB_ENV = 'SITE_VANTAGE_TEST_CACHE_GB_BYTES';
+  const service = (dir: string, gbBytes?: number) => new CacheService({ dir: join(dir, 'cache'), settings: new SettingsStore(dir), send: () => undefined, ...(gbBytes === undefined ? {} : { gbBytes }) });
+  const key = (offset: number, size: number) => cloudKey({ instanceId: 'i', siteId: 1, datasetId: 1, version: 'v', layer: 'cloud', file: 'octree', offset, size });
+
+  it('UT-550 cacheStats は種類ごとのヒット・取得・書き込み・追い出し・壊れた記録の数と使用量を返す', async () => {
+    const dir = tmp();
+    // 1 GB = 100 バイト。点群の上限 10 GB = 1,000 バイト。
+    const svc = service(dir, 100);
+    await svc.ready;
+    const cache = svc.cloudCache()!;
+    const a = key(0, 600);
+    const b = key(600, 600);
+    cache.noteFetch();
+    await cache.put(a, new Uint8Array(600).fill(1));
+    expect(await cache.get(a)).not.toBeNull();
+    cache.noteFetch();
+    await cache.put(b, new Uint8Array(600).fill(2));
+    writeFileSync(objectPath(join(dir, 'cache', 'cloud'), b.hash), new Uint8Array(600).fill(9));
+    expect(await cache.get(b)).toBeNull();
+    cache.noteFetch();
+    await cache.put(b, new Uint8Array(600).fill(2));
+    const hooks = createTestHooks(hookDeps({ backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS, cacheStatsForTest: () => svc.stats() } }));
+    const stats = hooks.cacheStats();
+    expect(stats.cloud).toEqual({ hits: 1, fetches: 3, writes: 3, evictions: 1, corrupt: 1, usedBytes: 600 });
+    expect(stats.pano).toEqual({ hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 });
+    const text = JSON.stringify(stats);
+    expect(text).not.toContain(dir);
+    expect(text).not.toContain('cloud|');
+    expect(text).not.toContain(b.hash);
+  });
+
+  it('UT-551 SITE_VANTAGE_TEST_CACHE_GB_BYTES は差し込み口が有効で正の整数のときだけ効く', async () => {
+    const read = (v: string | undefined) => readTestOptions(v === undefined ? {} : { [GB_ENV]: v }).cacheGbBytes;
+    expect(read('1000')).toBe(1000);
+    for (const v of ['0', '-1', '1.5', 'abc', undefined]) expect(read(v), String(v)).toBeNull();
+    // 無効のときは main.ts が readTestOptions を読まない(testHooksEnabled が偽)。
+    expect(testHooksEnabled(true, false, { [GB_ENV]: '1000' })).toBe(false);
+    expect(readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8')).toMatch(/testOptions\?\.cacheGbBytes == null \? \{\} : \{ gbBytes: testOptions\.cacheGbBytes \}/);
+    // 1 GB = 1,000 バイトなら点群の上限 10 GB は 10,000 バイト。既定は 10^9。
+    const small = service(tmp(), 1000);
+    await small.ready;
+    expect(await small.cloudCache()!.put(key(0, 10_001), new Uint8Array(10_001))).toBe(false);
+    expect(await small.cloudCache()!.put(key(0, 10_000), new Uint8Array(10_000))).toBe(true);
+    const normal = service(tmp());
+    await normal.ready;
+    expect(normal.gbBytes).toBe(1_000_000_000);
+    expect(await normal.cloudCache()!.put(key(0, 10_001), new Uint8Array(10_001))).toBe(true);
+  });
+});
+
+describe('UT-963 試験の口 volumeResult は memoryBudget と同じ形でレンダラの口を読む', () => {
+  const good = { state: 'done', vertices: 4, result: { fill: 1, cut: 0, area: 2, maxHeight: 3, points: 4, excluded: 0, filledRatio: 0 }, failure: null, vertex: null };
+  it('正しい形だけを返し、他は null', async () => {
+    const read = (v: () => Promise<unknown>) => createTestHooks(hookDeps({ readVolume: v })).volumeResult();
+    expect(await read(async () => good)).toEqual(good);
+    expect(await read(async () => null)).toBeNull();
+    expect(await read(async () => ({ ...good, state: 'x' }))).toBeNull();
+    expect(await read(() => Promise.reject(new Error('x')))).toBeNull();
+  });
+  it('main.ts は決まった式で executeJavaScript を呼び、差し込み口が無効なら口が無い', async () => {
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const hooks = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    exec.mockResolvedValueOnce(good);
+    expect(await hooks.volumeResult()).toEqual(good);
+    expect(exec).toHaveBeenCalledWith(RENDERER_VOLUME_EXPRESSION);
+  });
+});
+
+const SITE_ROUTES = { '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]), 'site/7/datasets': () => json([]), 'version.json': () => json({ version: '12.1.6' }) };
+
+describe('UT-1322 SITE_VANTAGE_TEST_STORAGE は差し込み口が有効なときだけ保存先を替える', () => {
+  const statusOf = async (fake: Awaited<ReturnType<typeof bootMain>>) => ((await fake.invoke('model3d:status')) as { value: { type: string; state: string; guarantee: string } }).value;
+
+  it.each([
+    ['真で memory-a', true, 'memory-a', { type: 'memory', state: 'ready', guarantee: 'A' }],
+    ['真で memory-b', true, 'memory-b', { type: 'memory', state: 'ready', guarantee: 'B' }],
+    ['真で unknown', true, 'unknown', { state: 'unavailable' }],
+    ['真で未設定', true, undefined, { type: 'local', state: 'ready', guarantee: 'A' }],
+    ['偽で memory-a', false, 'memory-a', { type: 'local', state: 'ready', guarantee: 'A' }],
+  ] as const)('%s', async (_label, enabled, kind, expected) => {
+    if (enabled) vi.stubEnv(TEST_HOOKS_ENV, '1');
+    if (kind !== undefined) vi.stubEnv(TEST_STORAGE_ENV, kind);
+    const userData = tmp();
+    const fake = await bootMain({ buildFlag: enabled, userData, fetch: fakeFetch({}).fetch });
+    expect(await statusOf(fake)).toMatchObject(expected);
+    // 偽の保存先は置き場を作らない。
+    expect(existsSync(join(userData, 'model3d')), String(kind)).toBe(expected.state === 'ready' && 'type' in expected && expected.type === 'local');
+  });
+});
+
+describe('UT-1323 storageFault・storageStats・storageRecover の口', () => {
+  const OP_A = '5f0c6c1e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
+  const OP_B = '6a0c6c1e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
+  const OP_C = '7a0c6c1e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
+  const input = { title: 't', description: '', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, attributes: [], held: {} };
+
+  /** ローカルの保存先で起こし、ログインしてサイト 7 を開く。 */
+  async function boot(env: Record<string, string> = {}) {
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    const userData = tmp();
+    const fake = await bootMain({ buildFlag: true, userData, fetch: fakeFetch(SITE_ROUTES).fetch });
+    const hooks = hooksGlobal()!;
+    hooks.setTokens('https://x.example', { accessToken: 'a', refreshToken: 'r' });
+    const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
+    await fake.invoke('instances:select', list.value.instances[0]!.id);
+    await fake.invoke('sites:list');
+    const opened = (await fake.invoke('site:open', 7)) as { value: { handle: number } };
+    return { fake, hooks, userData, handle: opened.value.handle };
+  }
+  type Invoke = (channel: string, ...args: unknown[]) => Promise<unknown>;
+  const put = (invoke: Invoke, handle: number) => invoke('model3d:placement-put', handle, null, input, null, null) as Promise<{ ok: boolean; error?: { kind: string } }>;
+
+  it('1. 規則の間は conflict、外すと成功する', async () => {
+    const { fake, hooks, handle } = await boot();
+    hooks.storageFault({ op: 'putPlacement', kind: 'conflict', times: 1 });
+    expect(await put(fake.invoke, handle)).toEqual({ ok: false, error: { kind: 'conflict' } });
+    hooks.storageFault({ op: 'putPlacement', kind: 'conflict' });
+    expect(await put(fake.invoke, handle)).toEqual({ ok: false, error: { kind: 'conflict' } });
+    hooks.storageFault(null);
+    expect((await put(fake.invoke, handle)).ok).toBe(true);
+  });
+
+  it('2. 統計は種類・状態・段・手・写し・監視・回収の累計を持つ', async () => {
+    const { fake, hooks } = await boot();
+    for (const [op, name] of [[OP_A, 'a.glb'], [OP_B, 'b.glb']]) expect(await fake.invoke('model3d:prepare-begin', op, { kind: 'library' }, 'model', name, 4)).toMatchObject({ ok: true });
+    // 写しは取り消すまで走らせる(実物の LocalStorageProvider のメソッドを差し替える。実物に無い口は足さない)。
+    const { LocalStorageProvider } = await import('../../src/main/model3d/local-storage.ts');
+    vi.spyOn(LocalStorageProvider.prototype, 'prepareCopy').mockImplementation((_op, _from, _role, _name, _progress, signal) => new Promise((_r, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))));
+    const copy = fake.invoke('model3d:prepare-copy', OP_C, { area: 'library', itemId: OP_A, name: 'a.glb' }, 'model', 'a.glb');
+    await vi.waitFor(async () => expect((await hooks.storageStats()).copies).toBe(1));
+    const stats = await hooks.storageStats();
+    expect(stats).toMatchObject({ type: 'local', state: 'ready', guarantee: 'A', writers: 2, copies: 1, watches: 2 });
+    expect(stats.recovered.runs).toBeGreaterThanOrEqual(0);
+    await fake.invoke('model3d:cancel', OP_C);
+    expect(await copy).toEqual({ ok: false, error: { kind: 'aborted' } });
+    expect((await hooks.storageStats()).copies).toBe(0);
+  });
+
+  it('3. 猶予 1,000 ms の回収で 2 秒前の準備が消え、累計が増える', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-03T00:00:00Z'));
+      const { fake, hooks } = await boot({ [TEST_STORAGE_GRACE_ENV]: '1000' });
+      await vi.waitFor(async () => expect((await hooks.storageStats()).recovered.runs).toBe(1));
+      const before = (await hooks.storageStats()).recovered;
+      const writeId = ((await fake.invoke('model3d:prepare-begin', OP_A, { kind: 'library' }, 'model', 'a.glb', 1)) as { value: string }).value;
+      await fake.invoke('model3d:write-chunk', writeId, 0, new Uint8Array([1]));
+      expect(await fake.invoke('model3d:write-finish', writeId)).toEqual({ ok: true, value: null });
+      expect(await fake.invoke('model3d:op-query', OP_A)).toEqual({ ok: true, value: { state: 'prepared' } });
+      // 0.5 秒では猶予の内。
+      vi.setSystemTime(Date.now() + 500);
+      await hooks.storageRecover();
+      expect(await fake.invoke('model3d:op-query', OP_A)).toEqual({ ok: true, value: { state: 'prepared' } });
+      vi.setSystemTime(Date.now() + 1500);
+      const result = await hooks.storageRecover();
+      expect(result.removed).toBeGreaterThanOrEqual(1);
+      expect(await fake.invoke('model3d:op-query', OP_A)).toEqual({ ok: true, value: { state: 'none' } });
+      const after = (await hooks.storageStats()).recovered;
+      expect(after.runs).toBe(before.runs + 2);
+      expect(after.removed).toBe(before.removed + result.removed);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

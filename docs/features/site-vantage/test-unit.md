@@ -30,7 +30,12 @@ updated: 2026-11-03
 
 - 網羅基準: 分岐網羅(C1)。目標は `meta.coverage_target`。
 - 独立した期待値: Morton の復号は手で決めたビットの固定バイト列で確かめ、座標と色の期待値は本体の式を通さない。階層のレコードも試験の中でバイト単位に組み立てる。
+- 体積の期待値: 格子・底面・補いは手計算の小さな入力で、精度は既知の形(`e2e/fake-ivion/shapes.ts`)の解析解と要件 §4.5 の許容(±2%)で確かめる。原点から遠い座標は、同じ形を遠くへ置いた結果との一致で見る。
 - 秘密の漏れ: 偽の IVION が返すトークンと署名付き URL に目印を入れ、IPC の戻り・`auth:changed`・`console`・保存ファイルの直列化に目印が無いことを見る。
+- キャッシュ: `DiskCache` はファイルの操作の口と時計を偽物で受け、`ENOSPC`・`EACCES`・途中で落ちた一時ファイル・壊れた索引を試験の中で起こす。再起動をまたぐケースだけ実フォルダを使う。SHA-256 の期待値は `node:crypto` で求め、本体を通さない(詳細設計 §8.8)。
+- オフライン: 接続できない状態は偽の `fetch` が `network` で終わる形で、ログインが無い状態はログアウトで作る。戻りの試しの 30 秒は偽のタイマーで回す(詳細設計 §8.10.7)。
+- 保存先の口: どの保存先の実装も共通の試験の束(`test/main/model3d/storage-contract.ts`)を通す。束は偽の保存先(段 A・段 B)と失敗を差し込む包みで、応答の消失・同時の編集・認証の期限切れ・通知の取りこぼし・回収を再現する(詳細設計 §14.11.2)。ローカルの保存先は実際の一時フォルダで試す。
+- 3D モデルの形式別の解析: web-ifc と occt-import-js は偽で差し替えて wasm を読まない。three を使う部品は WebGL の無い Node で three のオブジェクトだけを作って試す。
 - 推論の部品との口: HMAC は `inference/tests/vectors/hmac.json` の試験ベクトルを vitest と pytest の両方で照合し、片側だけの思い違いを互いに見つける(詳細設計 §15.2.3)。鍵の漏れは鍵を生・16 進・Base64 の 3 つの形で探す。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
@@ -39,9 +44,12 @@ updated: 2026-11-03
 | 対象 | 理由 |
 |---|---|
 | `src/main/main.ts`・`src/renderer/main.ts`・`app.config.ts`・worker の入口 | 配線だけ。結果は機能試験が見る |
-| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
+| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts`・`crop-layer.ts`・`volume-layer.ts`・`poi-layer.ts`・`poi-icon-image.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
+| `view/measure-overlay.ts` | 描画の列を SVG とラベルの要素へ書くだけの DOM の層。列は `measure-draw.ts` のケースが見て、見え方は機能試験が見る |
+| `view/poi-layer.ts`・`poi-icon-image.ts` | 描画と DOM の画像の部品で計測から除く(判定は `poi-text.ts`・`poi-pick.ts` に寄せてある。詳細設計 §9.1)。`PoiLayer` の頂点と材質の設定を固定するケースは持つが分母に数えない |
 | `renderer/app/**` | 画面の部品で計測から除く。見え方は機能試験が見る |
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
+| `view/model3d/occt.worker.ts`・`view/model3d/preview-engine.ts` | worker の入口と WebGL の描画で計測から除く。変換の待ち行列は `occt-loader.ts`、プレビューの見え方は機能試験が見る |
 | `src/main/ai/pano-worker.ts`・`src/renderer/ai/label.worker.ts` | worker の入口で配線だけ。中身は `handlePanoMessage`・`label-core.ts` のケースが見る |
 | `src/renderer/view/pano-markers.ts` | three のオブジェクトを作るだけ。押した印の判定は `pano-pick.ts` のケースが見る |
 | 推論の部品の `models/sam.py`・`models/qwen.py`・`__main__.py` | 公式の実装の薄い包みと下位のコマンドの振り分け。GPU の PC の確かめ(機能設計 §14.2.4)と E2E の偽の推論の部品が見る |

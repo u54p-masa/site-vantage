@@ -1,42 +1,241 @@
-// 中央パネル(機能設計 §2.5)。3D 表示と、右上の「全体を表示」、下端の状態行。
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
-import { createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+// 中央パネル(機能設計 §2.5・§8.4.2・§8.4.3・§10.4.3・§10.4.5・§11.3・§12.8・§12.9・§13.11)。3D 表示と、右上の表示の切り替え「通常 / ドールハウス」・「平面図 / 3D」と「全体を表示」、右下の凡例、下端の状態行、計測の線とラベルの層と断面の帯、POI の吹き出しとカーソル。
+// 体積の計測では平面図の入力(plan-input.ts)と重ね表示(volume-layer.ts)を配線する。
+// 3D モデルの配線(詳細設計 §14.1.3・§14.8.2): Model3dLayer・Model3dController を SiteViewController に載せ、ModelLoadService の組み立てとシーンの口をつなぐ。
+// 3D 表示のメニュー・ライブラリからのドロップ(型 application/x-sv-library-item)・処理中の札と読み込みの札・配置ダイアログもここに置く。
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
+import type { Object3D } from 'three';
+import type { Point3 } from '../../shared/model3d-api.ts';
+import { type Model3dProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { CropService } from '../services/crop.service.ts';
+import { DollhouseService } from '../services/dollhouse.service.ts';
+import { VolumeService } from '../services/volume.service.ts';
+import { PlanInput } from '../view/plan-input.ts';
+import { planToScreen } from '../view/plan-camera.ts';
+import { edgeMidpoints } from '../view/polygon-editor.ts';
+import { VolumeLayer, type MarkerState } from '../view/volume-layer.ts';
+import { heightRanges, legend, overlayFor, polygonPositions } from '../view/volume-overlay.ts';
+import { formatNumber } from './volume-panel.ts';
+import { MeasureService } from '../services/measure.service.ts';
+import { createLabelFormatter } from '../view/measure-format.ts';
+import { measureValues } from '../view/measure-math.ts';
+import { MeasureOverlay } from '../view/measure-overlay.ts';
+import { MeasureSectionBand } from './measure-section-band.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
+import { LibraryCatalogService } from '../services/library-catalog.service.ts';
+import { FILE_NAME_ATTRIBUTE, ModelLoadService, type ModelBuilder, type ModelLayerPort } from '../services/model-load.service.ts';
+import { Model3dBusyService } from '../services/model3d-busy.service.ts';
+import { Model3dSceneService, attributeOf, transformOf } from '../services/model3d-scene.service.ts';
+import { Model3dStorageService } from '../services/model3d-storage.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
+import { PoiService } from '../services/poi.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
+import { UnsavedGuardService } from '../services/unsaved-guard.service.ts';
+import { acceptedModelFileTypes, fileNameExtension } from '../view/model3d/file-types.ts';
+import { resolveLoadCorrections } from '../view/model3d/load-corrections.ts';
+import { ModelLoader, discardModelObject } from '../view/model3d/model-loader.ts';
+import { Model3dController } from '../view/model3d/model3d-controller.ts';
+import { AMBIENT_LIGHT_NAME, DIRECTIONAL_LIGHT_NAME, Model3dLayer } from '../view/model3d/model3d-layer.ts';
+import { judgeOcctResultJson, OCCT_SOURCE_VERSION_FIELD, buildOcctGroup, serializeOcctResult } from '../view/model3d/occt-result-json.ts';
+import type { OcctReadResult } from '../view/model3d/occt.worker.ts';
+import type { PickHit } from '../view/pick.ts';
 import { clampPointSize } from '../view/point-size.ts';
-import { SiteViewController } from '../view/site-view-controller.ts';
+import { SiteViewController, type PoiPointerEvent } from '../view/site-view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
+import { BusyCard } from './model3d/busy-card.ts';
+import { LIBRARY_ITEM_DRAG_TYPE } from './model3d/library-panel.ts';
+import { LoadBadge } from './model3d/load-badge.ts';
+import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
+import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
+import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
 import { StatusLine } from './status-line.ts';
 
 /** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
 declare const __SV_TEST_HOOKS__: boolean;
 
+/** 画面の部品が出す 3D モデルの知らせの対象。 */
+const NOTICE_VIEW = 'app:model3d-view';
+
+/** ModelLoadService の組み立ての口(ModelLoader と変換結果の JSON。詳細設計 §14.5)。 */
+export class Model3dBuilder implements ModelBuilder<Object3D> {
+  readonly #loader: Pick<ModelLoader, 'load'>;
+  /** 直前の読み込みの時間(試験の口)。 */
+  lastLoadMs: number | null = null;
+
+  constructor(loader: Pick<ModelLoader, 'load'>) {
+    this.#loader = loader;
+  }
+
+  async build(fileName: string, bytes: Uint8Array, signal: AbortSignal): Promise<{ readonly root: Object3D; readonly occtResult: unknown }> {
+    const started = performance.now();
+    // 表示の読み込みは読み込んだバイト列をそのまま渡す(詳細設計 §14.5.1)。
+    const buffer = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? (bytes.buffer as ArrayBuffer) : bytes.slice().buffer;
+    const result = await this.#loader.load(fileNameExtension(fileName), buffer, signal, { transfer: true });
+    this.lastLoadMs = performance.now() - started;
+    return result;
+  }
+
+  parseConverted(bytes: Uint8Array): { readonly sourceVersion: string; build(): Object3D } | null {
+    const judged = judgeOcctResultJson(bytes);
+    if (judged.kind !== 'usable') return null;
+    const version = judged.result[OCCT_SOURCE_VERSION_FIELD];
+    if (typeof version !== 'string') return null;
+    // 形式は名前にだけ使われる(変換結果からは元の形式を引けないので STEP の名前にする)。
+    return { sourceVersion: version, build: () => buildOcctGroup(judged.result, 'step') };
+  }
+
+  serializeConverted(occtResult: unknown, sourceVersion: string): Uint8Array {
+    return new TextEncoder().encode(serializeOcctResult(occtResult as OcctReadResult, sourceVersion));
+  }
+}
+
+/** ModelLoadService のシーンの口。3D 表示ができるまでは層が無く、来た中身は捨てる。 */
+export class Model3dLayerAdapter implements ModelLayerPort<Object3D> {
+  readonly #scene: Pick<Model3dSceneService, 'row' | 'requestRender'>;
+  #layer: Model3dLayer | null = null;
+
+  constructor(scene: Pick<Model3dSceneService, 'row' | 'requestRender'>) {
+    this.#scene = scene;
+  }
+
+  get layer(): Model3dLayer | null {
+    return this.#layer;
+  }
+
+  attach(layer: Model3dLayer | null): void {
+    this.#layer = layer;
+  }
+
+  /** 記録の補正と変形で層へ足す(表示は行の値)。 */
+  add(id: string, root: Object3D): void {
+    const layer = this.#layer;
+    const row = this.#scene.row(id);
+    if (layer === null || row === null) {
+      discardModelObject(root);
+      return;
+    }
+    const attrs = Object.fromEntries(row.working.attributes.map((a) => [a.name, a.value]));
+    const t = transformOf(row.working);
+    layer.add(id, root, resolveLoadCorrections(attrs, attributeOf(row.working, FILE_NAME_ATTRIBUTE) ?? ''), {
+      position: [t.position.x, t.position.y, t.position.z],
+      quaternion: [t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w],
+      scale: [t.scale.x, t.scale.y, t.scale.z],
+    }, { visible: row.visible });
+    this.#scene.requestRender();
+  }
+
+  remove(id: string): void {
+    this.#layer?.remove(id);
+  }
+}
+
+interface MenuState {
+  readonly x: number;
+  readonly y: number;
+  readonly hit: PickHit | null;
+}
+
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge],
+  host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
-    <canvas #canvas data-testid="view-canvas"></canvas>
-    @if (site.selectedSite() !== null) {
-      <button type="button" class="btn fit" data-testid="view-fit" (click)="controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
-      <sv-status-line />
-    } @else {
-      <div class="guide" data-testid="view-guide">{{ i18n.t('view.guide') }}</div>
+    <div class="stage">
+      <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
+      <div #layer class="measure-layer" data-testid="measure-layer"></div>
+      @if (poi.hovered(); as h) {
+        @if (tip(); as p) {
+          <div class="poi-tip" data-testid="poi-tooltip" [style.left.px]="p.x + 14" [style.top.px]="p.y + 18">
+            <div class="tip-title">{{ h.title }}</div>
+            @if (h.typeName !== '') {
+              <div class="tip-type">{{ h.typeName }}</div>
+            }
+          </div>
+        }
+      }
+      @if (site.selectedSite() !== null) {
+        <div class="tools">
+          <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
+            <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
+            <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
+          </div>
+          @if (volume.measuring()) {
+            <div class="seg" role="group">
+              <button type="button" class="btn" data-testid="view-plan" [class.btn-primary]="volume.plan()" [attr.aria-pressed]="volume.plan()" (click)="volume.setPlan(true)">{{ i18n.t('volume.plan') }}</button>
+              <button type="button" class="btn" data-testid="view-3d" [class.btn-primary]="!volume.plan()" [attr.aria-pressed]="!volume.plan()" (click)="volume.setPlan(false)">{{ i18n.t('volume.view3d') }}</button>
+            </div>
+          }
+          <button type="button" class="btn" data-testid="view-fit" (click)="controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
+        </div>
+        @if (volume.measuring()) {
+          <div class="mode-label" data-testid="view-mode">{{ i18n.t(volume.plan() ? 'volume.planLabel' : 'volume.view3dLabel') }}</div>
+        }
+        @if (legendView(); as l) {
+          <div class="legend" data-testid="volume-legend">
+            <div class="legend-title">{{ i18n.t('volume.legend') }}</div>
+            <div class="legend-body">
+              <div class="legend-bar" [style.background]="l.gradient"></div>
+              <div class="legend-ticks"><span>+{{ l.top }} m</span><span>0</span><span>{{ l.bottom }} m</span></div>
+            </div>
+          </div>
+        }
+        @if (volume.menu(); as m) {
+          <div class="vertex-menu" [style.left.px]="m.x" [style.top.px]="m.y">
+            <button type="button" class="btn btn-sm" data-testid="volume-vertex-delete" [attr.aria-disabled]="volume.editor().vertices.length <= 3" (click)="volume.editor().vertices.length > 3 && volume.removeVertex(m.index); volume.closeMenu()">{{ i18n.t('volume.deleteVertex') }}</button>
+          </div>
+        }
+        <sv-status-line />
+      } @else {
+        <div class="guide" data-testid="view-guide">{{ i18n.t('view.guide') }}</div>
+      }
+      @if (fatal()) {
+        <div class="guide fatal" data-testid="view-fatal">{{ i18n.t('view.noWebgl') }}</div>
+      }
+      <div class="cards">
+        <sv-busy-card />
+        <sv-load-badge />
+      </div>
+      @if (menu(); as m) {
+        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
+      }
+    </div>
+    @if (measure.sectionRequest().measurement !== null) {
+      <sv-measure-section-band />
     }
-    @if (fatal()) {
-      <div class="guide fatal" data-testid="view-fatal">{{ i18n.t('view.noWebgl') }}</div>
+    <input #file type="file" hidden data-testid="view-model-file" [accept]="accept" (change)="filePicked($event)" />
+    @if (placeRequest(); as r) {
+      <sv-place-dialog [request]="r" (closed)="placeRequest.set(null)" />
     }
   `,
   styles: `
-    :host { position: relative; display: block; overflow: hidden; background: var(--app-bg); }
+    :host { display: flex; flex-direction: column; overflow: hidden; background: var(--app-bg); }
+    .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-    .fit { position: absolute; top: 8px; right: 8px; }
+    .tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 8px; }
+    .modes { display: flex; }
+    .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    .seg { display: flex; }
+    .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+    .mode-label { position: absolute; top: 12px; left: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
+    .legend { position: absolute; right: 8px; bottom: 36px; padding: 6px 8px; font-size: 11px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
+    .legend-title { margin-bottom: 4px; color: var(--muted); }
+    .legend-body { display: flex; gap: 6px; }
+    .legend-bar { width: 14px; height: 120px; border: 1px solid var(--border); }
+    .legend-ticks { display: flex; flex-direction: column; justify-content: space-between; }
+    .vertex-menu { position: absolute; z-index: var(--z-menu); padding: 4px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
+    .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     .fatal { color: var(--state-danger-text); }
+    .poi-tip { position: absolute; max-width: 260px; padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); pointer-events: none; }
+    .tip-title { font-weight: 600; overflow-wrap: anywhere; }
+    .tip-type { color: var(--muted); }
+    .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   `,
 })
 export class Viewport implements OnDestroy {
@@ -46,9 +245,44 @@ export class Viewport implements OnDestroy {
   readonly #theme = inject(ThemeService);
   readonly #instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
+  readonly #crop = inject(CropService);
+  protected readonly dollhouse = inject(DollhouseService);
+  protected readonly volume = inject(VolumeService);
+  readonly #volumeLayer = new VolumeLayer();
+  protected readonly measure = inject(MeasureService);
+  protected readonly poi = inject(PoiService);
+  /** 吹き出しの位置(canvas の CSS px。ホバーで当たっている間)。 */
+  protected readonly tip = signal<{ readonly x: number; readonly y: number } | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  #overlay: MeasureOverlay | null = null;
+  readonly #scene = inject(Model3dSceneService);
+  readonly #busy = inject(Model3dBusyService);
+  readonly #storage = inject(Model3dStorageService);
+  readonly #library = inject(LibraryCatalogService);
+  readonly #loads = inject(ModelLoadService) as ModelLoadService<Object3D>;
+  readonly #builder = inject(Model3dBuilder);
+  readonly #adapter = inject(Model3dLayerAdapter);
+  readonly #ui = inject(Model3dUiState);
+  readonly #guard = inject(UnsavedGuardService);
+  private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
   protected readonly controller = signal<SiteViewController | null>(null);
   protected readonly fatal = signal(false);
+  protected readonly menu = signal<MenuState | null>(null);
+  protected readonly placeRequest = signal<PlaceDialogRequest | null>(null);
+  protected readonly accept = acceptedModelFileTypes().accept;
+  #engine: ViewEngine | null = null;
+  #model3d: Model3dController | null = null;
+  #modelLayer: Model3dLayer | null = null;
+  /** ファイルの選択を開いたときの初期位置。 */
+  #pickPosition: Point3 | null = null;
+  readonly #off: (() => void)[] = [];
+
+  /** 3D モデルを置けるか(サイトを開いていて、保存先が使えて配置に書ける。機能設計 §13.11.1)。 */
+  protected readonly canPlace = computed(() => {
+    const s = this.#storage.status();
+    return this.site.selectedSite() !== null && s !== null && s.state === 'ready' && s.placementsWritable;
+  });
 
   constructor() {
     afterNextRender(() => this.#start());
@@ -63,13 +297,168 @@ export class Viewport implements OnDestroy {
     effect(() => {
       const c = this.controller();
       const color = this.#theme.background();
-      if (color !== '') untracked(() => c?.setBackground(color));
+      if (color !== '')
+        untracked(() => {
+          c?.setBackground(color);
+          // 印の縁と既定の印は強調色(テーマの --accent)。
+          const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+          if (accent !== '') c?.setPoiAccent(accent);
+        });
+    });
+    effect(() => {
+      const show = this.#settings.settings().showPois;
+      untracked(() => this.poi.setEnabled(show));
     });
     effect(() => {
       const c = this.controller();
-      const enabled = this.#instances.dialog() === null;
+      const enabled = this.#instances.dialog() === null && this.volume.confirm() === null && this.measure.confirm() === null && this.placeRequest() === null;
       untracked(() => c?.setInputEnabled(enabled));
     });
+    // クロップの箱を 3D 表示へ渡す。自分が出した箱は CropController が同じ参照で捨てる(詳細設計 §10.4)。
+    effect(() => {
+      const c = this.controller();
+      const box = this.#crop.box();
+      untracked(() => c?.setCrop(box));
+    });
+    // ドールハウスの天井の高さと表示の種類を 3D 表示へ渡す。高さを先に渡し、入るときの視点を見せる範囲で決める。利用者の切り替えだけを動きにする(詳細設計 §12.7.2)。
+    effect(() => {
+      const c = this.controller();
+      const height = this.dollhouse.effectiveCeiling();
+      untracked(() => c?.setCeiling(height));
+    });
+    effect(() => {
+      const c = this.controller();
+      const mode = this.dollhouse.mode();
+      untracked(() => c?.setViewMode(mode.value, mode.byUser));
+    });
+    // 重ね表示(ポリゴンと上面の格子)を計測の状態に合わせる。
+    effect(() => {
+      const c = this.controller();
+      const measuring = this.volume.measuring();
+      const editor = this.volume.editor();
+      const provisional = this.volume.provisional();
+      const result = this.volume.result();
+      const failure = this.volume.failure();
+      const plan = this.volume.plan();
+      const show = this.volume.showOverlay();
+      const invalid = this.volume.dragInvalid();
+      const box = this.site.bounds();
+      untracked(() => this.#syncLayer(c, measuring, editor, provisional, result, failure, plan, show, invalid, box));
+    });
+    // 計測の写し・道具・ラベルの文字列・断面・「見る」・止める事象をコントローラへ渡す(詳細設計 §13.10)。
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const list = this.measure.measurements();
+      const selected = this.measure.selectedId();
+      untracked(() => m?.setMeasurements(list, selected));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const tool = this.measure.tool();
+      untracked(() => m?.setTool(tool));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const digits = this.#settings.settings().measureDigits;
+      this.i18n.language();
+      untracked(() => m?.setFormatter(createLabelFormatter(digits, (key, params) => this.i18n.t(key, params))));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      const request = this.measure.sectionRequest();
+      untracked(() => m?.scanSection(request.measurement));
+    });
+    effect(() => {
+      const c = this.controller();
+      const request = this.measure.fitRequest();
+      if (request !== null) untracked(() => c?.fitPoints(request.measurement.points));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
+      this.measure.stops();
+      untracked(() => m?.stop());
+    });
+    // 処理中の対象はギズモを出さない(Model3dBusyService の写し)。
+    effect(() => {
+      const targets = this.#busy.targets();
+      untracked(() => {
+        this.#scene.busyTargets.set(targets);
+        this.#scene.requestRender();
+      });
+    });
+    // 選択の枠の設定が変われば当て直す。
+    effect(() => {
+      this.#settings.settings().model3d.selectionBox;
+      untracked(() => this.#scene.requestRender());
+    });
+    // サイトを閉じたらメニューを閉じる。
+    effect(() => {
+      if (this.site.selectedSite() === null) untracked(() => this.menu.set(null));
+    });
+    // 再配置のモードと計測の道具は同時に持たない。後から選んだほうを残す(機能設計 §13.11.3)。
+    effect(() => {
+      const tool = this.measure.tool();
+      untracked(() => {
+        if (tool !== null && this.#scene.mode() === 'relocate') this.#scene.setMode('move');
+      });
+    });
+    effect(() => {
+      const mode = this.#scene.mode();
+      untracked(() => {
+        if (mode === 'relocate' && this.measure.tool() !== null) this.measure.tool.set(null);
+      });
+    });
+  }
+
+  /** 凡例(色分けを出しているときだけ)。 */
+  protected readonly legendView = computed(() => {
+    const r = this.volume.result();
+    if (r === null || !this.volume.showOverlay()) return null;
+    const { maxFill, maxCut } = heightRanges(r);
+    const l = legend(maxFill, maxCut);
+    const css = (c: readonly [number, number, number]): string => `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
+    const zero = l.top - l.bottom === 0 ? 50 : (l.top / (l.top - l.bottom)) * 100;
+    return { top: formatNumber(l.top), bottom: formatNumber(l.bottom), gradient: `linear-gradient(to bottom, ${css(l.topColor)} 0%, ${css(l.zeroColor)} ${zero}%, ${css(l.bottomColor)} 100%)` };
+  });
+
+  #syncLayer(
+    c: SiteViewController | null,
+    measuring: boolean,
+    editor: ReturnType<VolumeService['editor']>,
+    provisional: readonly (number | null)[],
+    result: ReturnType<VolumeService['result']>,
+    failure: ReturnType<VolumeService['failure']>,
+    plan: boolean,
+    show: boolean,
+    invalid: boolean,
+    box: ReturnType<SiteService['bounds']>,
+  ): void {
+    if (c === null) return;
+    if (!measuring) {
+      this.#volumeLayer.setPolygon(null, false, [], false, null);
+      this.#volumeLayer.setGrid(null);
+      c.setOverlay(null);
+      return;
+    }
+    const first = editor.vertices[0];
+    const origin: readonly [number, number, number] = result?.record.grid.origin ?? [first?.[0] ?? 0, first?.[1] ?? 0, box?.min[2] ?? 0];
+    this.#volumeLayer.setOrigin(origin);
+    this.#volumeLayer.setPixelRatio(c.view.sharedUniforms.uPixelRatio.value as number);
+    const planZ = (box?.max[2] ?? origin[2]) - origin[2];
+    const confirmed = result?.record.vertices.map((v) => v.z) ?? null;
+    const arrays = polygonPositions(editor.vertices, origin, plan, confirmed, provisional, planZ);
+    const states: MarkerState[] = editor.vertices.map((_, i) =>
+      failure?.reason === 'vertexNoPoints' && failure.vertex === i ? 'error' : editor.selected === i ? 'selected' : arrays.undetermined[i] === 1 ? 'undetermined' : 'normal',
+    );
+    let mids: Float32Array | null = null;
+    if (editor.closed && plan) {
+      const m = edgeMidpoints(editor);
+      mids = new Float32Array(m.length * 3);
+      m.forEach(([x, y], i) => mids!.set([x - origin[0], y - origin[1], planZ], i * 3));
+    }
+    this.#volumeLayer.setPolygon(arrays, editor.closed, states, invalid, mids);
+    this.#volumeLayer.setGrid(overlayFor(result, show));
+    c.setOverlay(this.#volumeLayer);
   }
 
   #start(): void {
@@ -80,8 +469,28 @@ export class Viewport implements OnDestroy {
       this.fatal.set(true);
       return;
     }
+    this.#engine = engine;
+    const canvas = this.canvas().nativeElement;
+    const overlay = new MeasureOverlay(this.layer().nativeElement);
+    this.#overlay = overlay;
+    const measure = this.measure;
     const controller = new SiteViewController({
       engine,
+      measure: {
+        writer: overlay,
+        nameFor: (kind) => measure.nameFor(kind),
+        newId: () => crypto.randomUUID(),
+        events: {
+          add: (m) => measure.add(m),
+          update: (m) => measure.update(m),
+          select: (id) => measure.select(id),
+          confirmRemove: (id) => measure.requestRemove(id),
+          tool: (kind) => measure.toolChanged(kind),
+          section: (state) => measure.sectionChanged(state),
+          // カーソルは SiteViewController がクロップ・計測・POI の順にまとめて当てる。
+          cursor: () => undefined,
+        },
+      },
       loader: this.site.nodeLoader,
       stats: (s) => this.site.setStats(s),
       contextLost: () => {
@@ -90,15 +499,277 @@ export class Viewport implements OnDestroy {
         return lowered;
       },
       fatal: (fatal) => this.fatal.set(fatal),
+      cropChanged: (box, done) => this.#crop.viewChanged(box, done),
     });
     controller.attach(this.canvas().nativeElement, window);
+    const volume = this.volume;
+    const planInput = new PlanInput({
+      frames: engine,
+      active: () => controller.planOn && controller.inputEnabled && volume.measuring(),
+      size: () => ({ width: engine.width, height: engine.height }),
+      view: () => controller.planView,
+      setView: (v) => controller.setPlanView(v),
+      box: () => controller.view.bounds(),
+      editor: () => volume.editor(),
+      editable: () => volume.editable(),
+      add: (p) => volume.add(p),
+      close: () => volume.close(),
+      select: (i) => volume.select(i),
+      dragMove: (kind, i, p) => volume.dragMove(kind, i, p),
+      dragEnd: () => volume.dragEnd(),
+      menu: (i, x, y) => volume.openMenu(i, x, y),
+      key: (code) => volume.key(code),
+    });
+    this.#offPlan = planInput.attach(this.canvas().nativeElement, window);
+    volume.attachView({
+      beginMeasure: () => controller.beginMeasure(),
+      endMeasure: () => controller.endMeasure(),
+      setPlan: (on) => controller.setPlan(on),
+      fitPlan: (rect) => controller.fitPlan(rect),
+      volumeDrawnNodes: () => controller.view.volumeDrawnNodes(),
+      loadBudget: controller.view.loadBudget,
+      retainedPositions: (d, n) => controller.view.retainedPositions(d, n),
+    });
+    controller.onPoiPointer((e) => this.#poiPointer(e));
+    this.#startModel3d(engine, controller);
     this.site.attachView(controller);
+    this.poi.attachView(controller);
+    this.#crop.attachView(controller);
     this.controller.set(controller);
-    if (__SV_TEST_HOOKS__) installRendererProbe(globalThis, createRendererProbe(() => this.controller()?.view ?? null));
+    if (__SV_TEST_HOOKS__) {
+      const dollhouse = (): { service: DollhouseService; navigator: SiteViewController['navigator'] } | null => {
+        const c = this.controller();
+        return c === null ? null : { service: this.dollhouse, navigator: c.navigator };
+      };
+      const planToScreenAt = (x: number, y: number): readonly [number, number] | null => {
+        const v = controller.planView;
+        return v === null ? null : planToScreen(v, x, y, engine.width, engine.height);
+      };
+      installRendererProbe(globalThis, {
+        ...createRendererProbe(
+          () => this.controller()?.view ?? null,
+          () => this.controller()?.crop ?? null,
+          dollhouse,
+          () => ({ probe: () => volume.probe(), planToScreen: planToScreenAt }),
+          () => {
+            const m = this.controller()?.measure ?? null;
+            return m === null ? null : { measurements: () => this.measure.measurements(), selectedId: () => this.measure.selectedId(), values: measureValues, controller: m };
+          },
+          () => this.controller()?.poiScreenPositions() ?? null,
+        ),
+        model3d: () => this.#probeModel3d(),
+        pickAt: (x, y) => this.#probePick(x, y),
+        project: (p) => this.controller()?.projectPoint([p.x, p.y, p.z]) ?? null,
+      });
+    }
   }
 
+  /** 3D モデルの層とコントローラを載せる(詳細設計 §14.6・§14.7)。 */
+  #startModel3d(engine: ViewEngine, controller: SiteViewController): void {
+    const layer = new Model3dLayer(engine);
+    this.#modelLayer = layer;
+    this.#adapter.attach(layer);
+    const settings = (): ReturnType<SettingsService['settings']>['model3d'] => this.#settings.settings().model3d;
+    const m3d = new Model3dController({
+      site: controller,
+      layer,
+      scene: this.#scene,
+      events: {
+        openMenu: (x, y, hit) => {
+          if (this.canPlace()) this.menu.set({ x, y, hit });
+        },
+        closeMenu: () => this.menu.set(null),
+        planeFitFailed: () => this.#notices.report(NOTICE_VIEW, 'planeFitFailed', 1),
+      },
+      drawnNodes: () => controller.view.drawnNodes(),
+      // 計測の道具を選んでいる間はギズモを隠して当たりを無効にし、選択とメニューも計測へ譲る(機能設計 §13.11.3)。
+      measureTool: () => this.measure.tool() !== null,
+      menuOpen: () => this.menu() !== null,
+      relocation: () => this.#ui.relocation(),
+      scaleLocked: () => this.#ui.scaleLocked(),
+      simultaneous: () => settings().simultaneous,
+      selectionBox: () => (settings().selectionBox.visible ? { color: settings().selectionBox.color, opacity: settings().selectionBox.opacity } : null),
+    });
+    this.#model3d = m3d;
+    this.#ui.focus = (id) => m3d.focusModel(id);
+    // 変形の関節は層のロボットから読み、動かした値を場面へ写す(詳細設計 §14.8.6)。
+    this.#ui.joints = (id) => m3d.urdfJoints(id);
+    this.#ui.setJoint = (id, name, value) => m3d.setUrdfJoint(id, name, value);
+    this.#off.push(controller.useModel3d(m3d), m3d.attach(this.canvas().nativeElement, window));
+    // 3D 表示ができる前に読み込み済みのモデルは無い(ModelLoadService は層が無いあいだ捨てる)。行の状態を層へ写す。
+    m3d.syncLayer();
+  }
+
+  // ---- メニュー(機能設計 §13.11.1) ----
+
+  protected closeMenu(): void {
+    if (this.menu() === null) return;
+    this.menu.set(null);
+    this.#model3d?.menuSelected();
+  }
+
+  protected menuChosen(item: ViewMenuItem): void {
+    const m = this.menu();
+    this.closeMenu();
+    if (m === null) return;
+    const point = m.hit === null ? null : { x: m.hit.point[0], y: m.hit.point[1], z: m.hit.point[2] };
+    if (item === 'load') {
+      if (point === null) return;
+      this.#openFilePicker(point);
+    } else if (item === 'loadAtOrigin') {
+      this.#openFilePicker({ x: 0, y: 0, z: 0 });
+    } else {
+      this.#placeFromLibrary(this.#library.selectedId(), point);
+    }
+  }
+
+  #openFilePicker(position: Point3): void {
+    this.#pickPosition = position;
+    this.fileInput().nativeElement.click();
+  }
+
+  protected filePicked(e: Event): void {
+    const el = e.target as HTMLInputElement;
+    const file = el.files?.[0];
+    el.value = '';
+    const position = this.#pickPosition;
+    this.#pickPosition = null;
+    if (file === undefined || position === null) return;
+    const rejected = rejectPickedModelFile(file);
+    if (rejected !== null) {
+      this.#notices.report(NOTICE_VIEW, rejected, 1);
+      return;
+    }
+    this.placeRequest.set({ type: 'local', file, position });
+  }
+
+  /** ライブラリのアイテムを置く。選んでいない・見つからないときは警告して終える(REQ-102)。点が無ければ点もモデルも無い旨を知らせる。 */
+  #placeFromLibrary(itemId: string | null, point: Point3 | null): void {
+    const item = itemId === null ? null : (this.#library.items().find((i) => i.id === itemId) ?? null);
+    if (item === null) {
+      this.#notices.report(NOTICE_VIEW, 'noLibraryItem', 1);
+      return;
+    }
+    if (point === null) {
+      this.#notices.report(NOTICE_VIEW, 'noTarget', 1);
+      return;
+    }
+    this.placeRequest.set({ type: 'library', item, position: point });
+  }
+
+  // ---- ドロップ(機能設計 §13.11.2) ----
+
+  protected dragOver(e: DragEvent): void {
+    if (!this.canPlace() || !(e.dataTransfer?.types.includes(LIBRARY_ITEM_DRAG_TYPE) ?? false)) return;
+    e.preventDefault();
+    if (e.dataTransfer !== null) e.dataTransfer.dropEffect = 'copy';
+  }
+
+  protected drop(e: DragEvent): void {
+    const id = e.dataTransfer?.getData(LIBRARY_ITEM_DRAG_TYPE) ?? '';
+    if (!this.canPlace() || id === '') return;
+    e.preventDefault();
+    const rect = this.canvas().nativeElement.getBoundingClientRect();
+    const hit = this.controller()?.pickAt(e.clientX - rect.left, e.clientY - rect.top) ?? null;
+    this.#placeFromLibrary(id, hit === null ? null : { x: hit.point[0], y: hit.point[1], z: hit.point[2] });
+  }
+
+  // ---- 試験の口(詳細設計 §14.10) ----
+
+  #probePick(x: number, y: number): PickProbe | null {
+    const hit = this.controller()?.pickAt(x, y) ?? null;
+    if (hit === null) return null;
+    const n = hit.normal ?? null;
+    return { kind: hit.source === 'mesh' ? 'mesh' : 'cloud', point: { x: hit.point[0], y: hit.point[1], z: hit.point[2] }, normal: n === null ? null : { x: n[0], y: n[1], z: n[2] } };
+  }
+
+  #probeModel3d(): Model3dProbe | null {
+    const controller = this.controller();
+    const engine = this.#engine;
+    const layer = this.#modelLayer;
+    const m3d = this.#model3d;
+    if (controller === null || engine === null || layer === null || m3d === null) return null;
+    const px = (p: readonly [number, number, number]): { x: number; y: number } | null => controller.projectPoint(p);
+    const rows = this.#scene.rows().map((r) => {
+      const outer = layer.get(r.id)?.outer ?? null;
+      const t = transformOf(r.working);
+      const position = outer === null ? t.position : { x: outer.position.x, y: outer.position.y, z: outer.position.z };
+      const quaternion = outer === null ? t.quaternion : { x: outer.quaternion.x, y: outer.quaternion.y, z: outer.quaternion.z, w: outer.quaternion.w };
+      const scale = outer === null ? t.scale : { x: outer.scale.x, y: outer.scale.y, z: outer.scale.z };
+      return {
+        id: r.id,
+        title: r.working.title,
+        visible: r.visible,
+        locked: r.locked,
+        unsaved: r.dirty,
+        conflict: r.conflict !== null,
+        loadState: r.load === 'ready' ? ('loaded' as const) : r.load === 'idle' ? ('none' as const) : r.load,
+        position,
+        quaternion,
+        scale,
+        originPx: px([position.x, position.y, position.z]),
+      };
+    });
+    const gizmo = m3d.gizmo;
+    const handles: { name: string; x: number; y: number }[] = [];
+    if (gizmo.target !== null && gizmo.root.visible) {
+      const root = gizmo.root;
+      root.updateMatrixWorld(true);
+      const reach = gizmo.mode === 'scale' ? 0.8 : 0.5;
+      for (const [name, local] of [['center', [0, 0, 0]], ['x', [reach, 0, 0]], ['y', [0, reach, 0]], ['z', [0, 0, reach]]] as const) {
+        const p = root.localToWorld(root.position.clone().set(local[0], local[1], local[2]));
+        const s = px([p.x, p.y, p.z]);
+        if (s !== null) handles.push({ name, ...s });
+      }
+    }
+    const memory = engine.renderer.info.memory;
+    return {
+      rows,
+      selectedId: this.#scene.selectedId(),
+      mode: this.#scene.mode(),
+      gizmoHandles: handles,
+      draftCount: this.#guard.draftCount(),
+      conversions: this.#loads.converted,
+      reuses: this.#loads.reused,
+      lastLoadMs: this.#builder.lastLoadMs,
+      memory: { geometries: memory.geometries, textures: memory.textures },
+      lights: engine.scene.children.filter((c) => c.name === AMBIENT_LIGHT_NAME || c.name === DIRECTIONAL_LIGHT_NAME).map((c) => c.name),
+    };
+  }
+
+  /** 当たりを POI の状態へ渡す(文言は PoiService から引く)。 */
+  #poiPointer(e: PoiPointerEvent): void {
+    switch (e.kind) {
+      case 'hover':
+        this.poi.setHover(e.id);
+        this.tip.set(e.id === null ? null : { x: e.x, y: e.y });
+        return;
+      case 'click':
+        this.poi.select(e.id);
+        return;
+      case 'leave':
+        this.poi.setHover(null);
+        this.tip.set(null);
+        return;
+      case 'escape':
+        this.poi.select(null);
+    }
+  }
+
+  #offPlan: (() => void) | null = null;
+
   ngOnDestroy(): void {
+    this.#offPlan?.();
+    this.volume.detachView();
+    this.#volumeLayer.dispose();
     this.site.detachView();
+    this.#crop.detachView();
+    this.poi.detachView();
+    for (const off of this.#off.splice(0)) off();
+    this.#model3d?.dispose();
+    this.#adapter.attach(null);
+    this.#modelLayer?.dispose();
     this.controller()?.dispose();
+    this.#overlay?.dispose();
   }
 }

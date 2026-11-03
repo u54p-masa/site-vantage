@@ -13,3 +13,18 @@ describe('UT-305 styles.scss は lib の tokens と base を @use で共有す�
     expect(s).not.toMatch(/--surface\s*:/);
   });
 });
+
+describe('UT-379 節の見出しとアイコンのボタンの寸法は mmview2 の右パネルと同じ', () => {
+  const s = readFileSync(join(process.cwd(), 'src/renderer/styles.scss'), 'utf8');
+  const rule = (sel: string): string => new RegExp(`(?:^|\\n)${sel.replace('.', '\\.')} \\{([^}]*)\\}`).exec(s)![1]!;
+
+  it('.cmd-btn は 26 × 26px', () => {
+    expect(rule('.cmd-btn')).toMatch(/\n\s*width: 26px;/);
+    expect(rule('.cmd-btn')).toMatch(/\n\s*height: 26px;/);
+  });
+
+  it('.panel-head は文字 13px・太さ 600', () => {
+    expect(rule('.panel-head')).toMatch(/font-size: 13px;/);
+    expect(rule('.panel-head')).toMatch(/font-weight: 600;/);
+  });
+});

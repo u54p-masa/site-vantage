@@ -272,6 +272,9 @@ export interface ProceduralOptions {
   readonly cornerMarkers?: boolean;
 }
 
+/** 箱の 8 隅の目印(ST-34)の色(白)。 */
+export const CORNER_MARKER_COLOR: Rgb = [65280, 65280, 65280];
+
 const pow8 = (n: number): number => 8 ** n;
 
 /** 完全な八分木。段 l の先頭の通番は (8^l - 1) / 7。 */
@@ -349,9 +352,8 @@ export class ProceduralCloud implements Cloud {
     const count = this.#count(index);
     const { box, color, seed, cornerMarkers } = this.#o;
     const corners = cornerMarkers === true && index === 0;
-    const white: Rgb = [65280, 65280, 65280];
     const corner = (i: number): Vec3 | null => (corners && i < 8 ? [i & 4 ? box.max[0] : box.min[0], i & 2 ? box.max[1] : box.min[1], i & 1 ? box.max[2] : box.min[2]] : null);
-    const raw = encodeUniform({ box, scale: this.#scale }, name, count, seed, (i) => (corners && i < 8 ? white : color), corner);
+    const raw = encodeUniform({ box, scale: this.#scale }, name, count, seed, (i) => (corners && i < 8 ? CORNER_MARKER_COLOR : color), corner);
     const bytes = storedBrotli(raw);
     this.#last = { index, bytes };
     return bytes;

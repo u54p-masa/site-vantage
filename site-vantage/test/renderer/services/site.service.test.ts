@@ -1,11 +1,11 @@
 // site.service.ts(詳細設計 §4.2・§5.4・§5.7)。
 import { describe, expect, it, vi } from 'vitest';
-import type { SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import type { ConnectivityChanged, SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import { BridgeService } from '../../../src/renderer/services/bridge.service.ts';
 import { NodeDecoderService } from '../../../src/renderer/services/node-decoder.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
-import { NOTICE_CLOUD, NOTICE_DATASETS, NOTICE_SITES, SiteService, filterSites, sortSites, unavailableReason, type SiteViewPort } from '../../../src/renderer/services/site.service.ts';
+import { NOTICE_CLOUD, NOTICE_DATASETS, NOTICE_ONLINE, NOTICE_SITES, SiteService, filterSites, sortSites, unavailableReason, type SiteViewPort } from '../../../src/renderer/services/site.service.ts';
 import { I1, I2, META, NODE, OPENED, SITE, fakeWorker, flush, siteHarness } from './service-fakes.ts';
 
 describe('site.service', () => {
@@ -18,14 +18,21 @@ describe('site.service', () => {
     expect(unavailableReason(undefined)).toBeNull();
   });
 
-  it('ログイン済みの選択で一覧を読み、未ログインでは読まない', async () => {
+  it('選択で一覧を読む。未ログインでも読み、メインが返すオフラインの一覧(PIN したサイト)とその理由を写す', async () => {
     const h = siteHarness();
     await flush();
     expect(h.s.sites().map((x) => x.name)).toEqual(['A', 'S']);
     expect(h.s.sitesState()).toBe('ready');
+    expect(h.s.offline()).toBeNull();
+    h.api.sitesList.mockResolvedValueOnce(ok({ sites: [SITE], offline: 'notLoggedIn' }) as never);
     h.s.selectionChanged(I2);
     expect(h.s.sites()).toEqual([]);
+    await flush();
+    expect(h.s.sites()).toEqual([SITE]);
+    expect(h.s.offline()).toBe('notLoggedIn');
+    h.s.selectionChanged(null);
     expect(h.s.sitesState()).toBe('idle');
+    expect(h.api.sitesList).toHaveBeenCalledTimes(2);
   });
 
   it('一覧の失敗は読めている一覧を残し、再試行の成功で知らせを消す', async () => {
@@ -45,8 +52,8 @@ describe('site.service', () => {
     let resolve!: (r: never) => void;
     h.api.sitesList.mockReturnValueOnce(new Promise((r) => (resolve = r)));
     const p = h.s.loadSites();
-    h.s.selectionChanged(I2);
-    resolve(ok([SITE]) as never);
+    h.s.selectionChanged(null);
+    resolve(ok({ sites: [SITE] }) as never);
     await p;
     expect(h.s.sites()).toEqual([]);
   });
@@ -209,7 +216,7 @@ describe('site.service', () => {
     await h.s.openSite(SITE);
     await flush();
     h.s.detachView();
-    const view = { setDatasets: vi.fn(), addPrepared: vi.fn(), setHidden: vi.fn(), retryFailed: vi.fn() } satisfies SiteViewPort;
+    const view = { setDatasets: vi.fn(), addPrepared: vi.fn(), setHidden: vi.fn(), retryFailed: vi.fn(), dropDataset: vi.fn() } satisfies SiteViewPort;
     h.s.attachView(view);
     expect(view.setDatasets).toHaveBeenCalledWith([1]);
     expect(view.addPrepared).toHaveBeenCalledTimes(1);
@@ -332,12 +339,14 @@ describe('UT-294 データセットの準備の失敗は一覧に示し、手動
     await flush();
     expect(h.s.datasets()[0]).toMatchObject({ state: 'failed', error: 'server' });
     expect(h.s.datasets()[1]).toMatchObject({ state: 'ready', visible: true });
+    expect(h.s.shownCount()).toBe(1);
     h.api.datasetOpen.mockResolvedValue(ok(OPENED));
     h.s.retryDataset(1);
     expect(h.s.datasets()[0]?.error).toBeNull();
     await flush();
     expect(h.api.datasetOpen.mock.calls.filter((c) => c[1] === 1).length).toBe(2);
     expect(h.s.datasets()[0]).toMatchObject({ state: 'ready', error: null });
+    expect(h.s.shownCount()).toBe(2);
   });
 
   it('b 階層の根の失敗も行に出し、再試行は dataset:open から出る', async () => {
@@ -397,10 +406,10 @@ describe('UT-296 サイトの一覧は名前の昇順で、絞り込みは名前
     const h = siteHarness({ sitesList: vi.fn(() => new Promise((r) => (resolve = r))) as never });
     const shape = (): string => `${h.s.sitesState()}/${h.s.sites().length}/${h.s.filteredSites().length}`;
     const loading = shape();
-    resolve(ok([]) as never);
+    resolve(ok({ sites: [] }) as never);
     await flush();
     const empty = shape();
-    h.api.sitesList.mockResolvedValueOnce(ok(list) as never);
+    h.api.sitesList.mockResolvedValueOnce(ok({ sites: list }) as never);
     await h.s.loadSites();
     h.s.filter.set('zzz');
     const noMatch = shape();
@@ -450,7 +459,7 @@ describe('UT-W80 NodeLoader の取り消しが復号の待ちへ届く', () => {
     const cloudReadNode = vi.fn<SiteVantageBridge['cloudReadNode']>();
     const cloudCancel = vi.fn<SiteVantageBridge['cloudCancel']>(async () => ok(undefined));
     const api = {
-      sitesList: async () => ok([SITE]),
+      sitesList: async () => ok({ sites: [SITE] }),
       siteOpen: async () => ok({ handle: 1, datasets: streamables([1]) }),
       siteClose: async () => ok(undefined),
       datasetOpen: async () => ok(OPENED),
@@ -560,7 +569,7 @@ describe('UT-366 サイトの一覧の再読み込みは開いているサイト
     const reloading = h.s.loadSites();
     expect(h.s.sitesState()).toBe('loading');
     expect(h.s.sites()).toEqual(before.sites);
-    resolve(ok([SITE, NEW]) as never);
+    resolve(ok({ sites: [SITE, NEW] }) as never);
     await reloading;
     expect(h.s.sitesState()).toBe('ready');
     expect(h.s.sites().map((x) => x.name)).toEqual(['B', 'S']);
@@ -581,5 +590,231 @@ describe('UT-366 サイトの一覧の再読み込みは開いているサイト
     expect(h.view.setDatasets.mock.calls.length).toBe(before.viewCalls);
     expect(h.notices.of(NOTICE_SITES)?.kind).toBe('server');
     expect(h.api.sitesList).toHaveBeenCalledTimes(3);
+  });
+});
+
+const offlineEvent = (over: Partial<ConnectivityChanged> = {}): ConnectivityChanged => ({ instanceId: I1.id, connectivity: 'offline', reason: 'unreachable', lastOnlineAt: 1, ...over });
+/** A(1)・B(3)・C(4)の 3 つを表示できるサイト。 */
+const threeDatasets = () =>
+  siteHarness({
+    siteOpen: vi.fn(async () =>
+      ok({
+        handle: 1,
+        datasets: [
+          { id: 1, label: 'A', streamable: true },
+          { id: 3, label: 'B', streamable: true },
+          { id: 4, label: 'C', streamable: true },
+        ],
+      }),
+    ) as never,
+  });
+
+describe('UT-586 site.service は offline を写し、closedSiteId で閉じて案内し、reopenDatasets と戻りで開き直す', () => {
+  it('1. a sites:list の offline unreachable の値の一覧と理由を写す', async () => {
+    const h = siteHarness({ sitesList: vi.fn(async () => ok({ sites: [SITE], offline: 'unreachable' })) as never });
+    await flush();
+    expect(h.s.sites()).toEqual([SITE]);
+    expect(h.s.offline()).toBe('unreachable');
+  });
+
+  it('2. b 開いているサイトの closedSiteId は site:close を送らずに閉じて案内を出す。次に開けば案内を消す', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.api.sitesList.mockResolvedValueOnce(ok({ sites: [], offline: 'unreachable' }) as never);
+    h.s.connectivityChanged(offlineEvent({ closedSiteId: SITE.id }));
+    expect(h.s.selectedSite()).toBeNull();
+    expect(h.s.closedByOffline()).toBe(true);
+    expect(h.api.siteClose).not.toHaveBeenCalled();
+    expect(h.view.setDatasets).toHaveBeenLastCalledWith([]);
+    await flush();
+    expect(h.s.offline()).toBe('unreachable');
+    await h.s.openSite(SITE);
+    expect(h.s.closedByOffline()).toBe(false);
+  });
+
+  it('3. c reopenDatasets [B] は B の表示を捨てて dataset:open し直す', async () => {
+    const h = threeDatasets();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    expect(h.api.datasetOpen).toHaveBeenCalledTimes(3);
+    h.s.connectivityChanged(offlineEvent({ reopenDatasets: [3] }));
+    expect(h.view.dropDataset.mock.calls).toEqual([[3]]);
+    await flush();
+    expect(h.api.datasetOpen).toHaveBeenCalledTimes(4);
+    expect(h.api.datasetOpen).toHaveBeenLastCalledWith(1, 3);
+    expect(h.s.datasets().find((d) => d.id === 3)?.state).toBe('ready');
+  });
+
+  it('4. d online へ戻ると sites:list を読み直し、各データセットを dataset:open し、A は続け、B は捨てて読み直し、C は失敗にする。「オンラインに戻った」を出す', async () => {
+    const h = threeDatasets();
+    await flush();
+    h.s.connectivityChanged(offlineEvent());
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const listed = h.api.sitesList.mock.calls.length;
+    h.api.datasetOpen.mockImplementation(async (_h: number, id: number) => (id === 1 ? ok({ ...OPENED, versionChanged: false }) : id === 3 ? ok({ ...OPENED, versionChanged: true }) : err('forbidden')));
+    h.view.dropDataset.mockClear();
+    h.view.addPrepared.mockClear();
+    h.s.connectivityChanged({ instanceId: I1.id, connectivity: 'online', reason: null, lastOnlineAt: 2 });
+    expect(h.notices.appNotices()).toEqual([{ target: NOTICE_ONLINE, kind: 'backOnline', count: 1 }]);
+    await flush();
+    await flush();
+    expect(h.api.sitesList).toHaveBeenCalledTimes(listed + 1);
+    expect(h.api.datasetOpen.mock.calls.slice(3).map((c) => c[1]).sort()).toEqual([1, 3, 4]);
+    expect(h.view.dropDataset.mock.calls.map((c) => c[0]).sort()).toEqual([3, 4]);
+    expect(h.view.addPrepared.mock.calls.map((c) => c[0])).toEqual([3]);
+    const rows = Object.fromEntries(h.s.datasets().map((d) => [d.id, `${d.state}/${String(d.error)}`]));
+    expect(rows).toEqual({ 1: 'ready/null', 3: 'ready/null', 4: 'failed/forbidden' });
+    // オフラインへ戻ると「オンラインに戻った」を消す。
+    h.s.connectivityChanged(offlineEvent());
+    expect(h.notices.of(NOTICE_ONLINE)).toBeNull();
+  });
+});
+
+describe('UT-W215 site.service の接続の知らせの受けの分岐', () => {
+  it('a 開いていないサイトの closedSiteId は何も閉じない', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.s.connectivityChanged(offlineEvent({ closedSiteId: 999 }));
+    expect(h.s.selectedSite()).toEqual(SITE);
+    expect(h.s.closedByOffline()).toBe(false);
+  });
+
+  it('b 表示していないデータセットを含む reopenDatasets は表示しているものだけ開き直す', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    // 1 は表示中、2 は表示できない、77 は一覧に無い。
+    h.s.connectivityChanged(offlineEvent({ reopenDatasets: [1, 2, 77] }));
+    expect(h.view.dropDataset.mock.calls).toEqual([[1]]);
+    await flush();
+    expect(h.api.datasetOpen.mock.calls.map((c) => c[1])).toEqual([1, 1]);
+  });
+
+  it('c 選択していないインスタンスの connectivity:changed は一覧を読み直さず、閉じず、開き直さない', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.s.connectivityChanged(offlineEvent({ instanceId: 'other', closedSiteId: SITE.id, reopenDatasets: [1] }));
+    await flush();
+    expect(h.s.selectedSite()).toEqual(SITE);
+    expect(h.view.dropDataset).not.toHaveBeenCalled();
+    expect(h.api.sitesList).toHaveBeenCalledTimes(1);
+    expect(h.api.datasetOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('d online から online の connectivity:changed は一覧を読み直さず、開き直さず、「オンラインに戻った」も出さない', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.s.connectivityChanged({ instanceId: I1.id, connectivity: 'online', reason: null, lastOnlineAt: 2 });
+    await flush();
+    expect(h.api.sitesList).toHaveBeenCalledTimes(1);
+    expect(h.api.datasetOpen).toHaveBeenCalledTimes(1);
+    expect(h.notices.appNotices()).toEqual([]);
+  });
+
+  it('オフラインのまま理由が変わったら(接続できない → ログインが無い)一覧を読み直す', async () => {
+    const h = siteHarness();
+    await flush();
+    h.s.connectivityChanged(offlineEvent());
+    h.s.connectivityChanged(offlineEvent());
+    h.s.connectivityChanged(offlineEvent({ reason: 'notLoggedIn' }));
+    await flush();
+    expect(h.api.sitesList).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('UT-976 SiteService は計算の対象の写し・復号しない読み取り・サイトの世代の知らせを持つ', () => {
+  const three = () =>
+    siteHarness({
+      siteOpen: vi.fn(async () =>
+        ok({
+          handle: 1,
+          datasets: [
+            { id: 1, label: 'shown', streamable: true },
+            { id: 2, label: 'hidden', streamable: true },
+            { id: 3, label: 'preparing', streamable: true },
+          ],
+        }),
+      ) as never,
+      datasetOpen: vi.fn((_h: number, id: number) => (id === 3 ? new Promise(() => undefined) : Promise.resolve(ok(OPENED)))) as never,
+    });
+  it('a. 表示中で準備済みの 1 件だけを写し、切り替えても変わらない', async () => {
+    const h = three();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.s.setVisible(2, false);
+    const sources = h.s.volumeSources();
+    expect(sources.map((x) => [x.id, x.name])).toEqual([[1, 'shown']]);
+    const s = sources[0]!;
+    expect(s.rootBox).toEqual(META.boundingBox);
+    expect(s.matrix).toEqual(OPENED.matrix);
+    expect(s.attributes).toEqual(META.attributes);
+    expect([s.scale, s.offset, s.colorDivisor, s.pointBytes]).toEqual([META.scale, META.offset, META.colorDivisor, 24]);
+    expect(s.tree.nodes.has('r')).toBe(true);
+    expect(h.s.volumeReady()).toBe(false);
+    h.s.setVisible(1, false);
+    expect(sources.map((x) => x.id)).toEqual([1]);
+  });
+  it('b. readNodeBytes は表示と同じ cloud:read-node を呼び、復号へ渡さない。abort は aborted', async () => {
+    const h = siteHarness();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    const plan = { kind: 'read', points: 2, cloud: { offset: 10, size: 20 }, mask: { offset: 0, size: 5 } } as const;
+    const r = await h.s.readNodeBytes(1, 'r', plan, new AbortController().signal);
+    expect(r).toEqual(ok({ bytes: new Uint8Array(24), mask: new Uint8Array(24) }));
+    expect(h.readNode).toHaveBeenCalledWith({ handle: 1, datasetId: 1, layer: 'cloud', offset: 10, size: 20, expectedBytes: 48 }, expect.any(AbortSignal));
+    expect(h.readNode).toHaveBeenCalledWith({ handle: 1, datasetId: 1, layer: 'visibility', offset: 0, size: 5, expectedBytes: 2 }, expect.any(AbortSignal));
+    expect(h.decode).not.toHaveBeenCalled();
+    const ctl = new AbortController();
+    const pending = h.s.readNodeBytes(1, 'r', plan, ctl.signal);
+    ctl.abort();
+    expect(await pending).toEqual(err('aborted'));
+  });
+  it('c. リスナは閉じると開き直しで 1 回ずつ呼ばれる', async () => {
+    const h = siteHarness();
+    await flush();
+    const listener = vi.fn();
+    h.s.setVolumeSiteListener(listener);
+    await h.s.openSite(SITE);
+    expect(listener).toHaveBeenCalledTimes(1);
+    h.s.closeSite();
+    expect(listener).toHaveBeenCalledTimes(2);
+    await h.s.openSite(SITE);
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('UT-668 SiteService はサイトの開閉を聞き手へ handle で知らせる', () => {
+  it('a. site:open の成功は戻りの handle で 1 回、c. 閉じると null で 1 回', async () => {
+    const h = siteHarness({ siteOpen: vi.fn(async () => ok({ handle: 42, datasets: [] })) } as unknown as Partial<SiteVantageBridge>);
+    const seen: (number | null)[] = [];
+    h.s.setSiteListener((handle) => seen.push(handle));
+    await h.s.openSite(SITE);
+    // 開く前に前のサイトを捨てる(null)。
+    expect(seen).toEqual([null, 42]);
+    seen.length = 0;
+    h.s.closeSite();
+    expect(seen).toEqual([null]);
+  });
+
+  it('b. site:open の失敗では handle を渡さない', async () => {
+    const h = siteHarness({ siteOpen: vi.fn(async () => err('server')) } as unknown as Partial<SiteVantageBridge>);
+    const seen: (number | null)[] = [];
+    h.s.setSiteListener((handle) => seen.push(handle));
+    await h.s.openSite(SITE);
+    expect(seen.filter((v) => v !== null)).toEqual([]);
   });
 });

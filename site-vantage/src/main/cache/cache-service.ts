@@ -1,0 +1,638 @@
+// CacheService(詳細設計 §8.1・§8.4・§8.6.2・§8.10)。2 つの DiskCache、台帳 pins.json、仕事の列、cache:changed の送出を束ね、Backend の窓口になる。
+import { randomUUID, randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import type { AppSettings, SettingsPatch } from '../../shared/bridge-api.ts';
+import { CACHE_CHANGED_INTERVAL_MS, type CacheKind, type CacheKindView, type CacheView, GB_BYTES, OFFLINE_OPENABLE_STATES, type PinView, gbToBytes } from '../../shared/cache-api.ts';
+import { IvionError } from '../ivion-client.ts';
+import { safeLog } from '../safe-log.ts';
+import type { OfflineDatasetRow, OfflineStore, PinSource } from '../site-session.ts';
+import { apiKey, iconKey, mapKey, panoKey, parseKey } from './cache-key.ts';
+import { TEMP_SUFFIX } from './cache-index.ts';
+import { type CacheFs, type CacheStats, DiskCache, nodeCacheFs } from './disk-cache.ts';
+import { limitCovers, raisedLimit } from './eviction.ts';
+import { LEDGER_BROKEN_FILE, LEDGER_FILE, type PinRecord, acceptsOperation, cancelledState, markFileMissing, newPin, parseLedger, recoverPinStates, serializeLedger } from './pin-ledger.ts';
+import { type PinJobContext, type PinJobMode, runPinJob } from './pin-job.ts';
+
+/** 自動の確認を列へ足すまでの待ち(詳細設計 §8.6.3)。 */
+export const AUTO_CHECK_DELAY_MS = 5_000;
+/** 台帳を書くまでの間隔(PIN の変化)。 */
+export const LEDGER_DELAY_MS = 1_000;
+
+/** Backend が CacheService へ渡す口。 */
+export interface CacheHost {
+  instanceName(instanceId: string): string | undefined;
+  loggedIn(instanceId: string): boolean;
+  /** そのインスタンスがオフライン(ログインが無いか接続できない)。 */
+  offline(instanceId: string): boolean;
+  /** 仕事の専用のセッション。ログイン済みでなければ null。 */
+  openSource(instanceId: string, siteId: number): PinSource | null;
+  /** サイトの行(表示に要る項目だけの JSON)。 */
+  siteBody(instanceId: string, siteId: number, name: string): Uint8Array;
+}
+
+export interface CacheServiceDeps {
+  /** <userData>/cache。 */
+  readonly dir: string;
+  readonly settings: { readonly settings: AppSettings; patch(patch: SettingsPatch): unknown };
+  readonly send: (view: CacheView) => void;
+  readonly fs?: CacheFs;
+  readonly now?: () => number;
+  readonly gbBytes?: number;
+  /** 試験は偽の仕事を渡す。 */
+  readonly runJob?: (ctx: PinJobContext) => Promise<void>;
+}
+
+interface QueuedJob {
+  readonly pinId: string;
+  readonly mode: PinJobMode;
+}
+
+interface RunningJob extends QueuedJob {
+  readonly controller: AbortController;
+}
+
+export class CacheService {
+  readonly ready: Promise<void>;
+  readonly #deps: CacheServiceDeps;
+  readonly #fs: CacheFs;
+  readonly #now: () => number;
+  readonly #gbBytes: number;
+  #caches: { cloud: DiskCache; pano: DiskCache } | null = null;
+  #pins: PinRecord[] = [];
+  #host: CacheHost | null = null;
+  readonly #queue: QueuedJob[] = [];
+  #running: RunningJob | null = null;
+  #lastSent = Number.NEGATIVE_INFINITY;
+  #sendTimer: ReturnType<typeof setTimeout> | null = null;
+  #ledgerTimer: ReturnType<typeof setTimeout> | null = null;
+  #ledgerWriting: Promise<void> | null = null;
+  #closed = false;
+  readonly #autoChecks = new Set<ReturnType<typeof setTimeout>>();
+
+  constructor(deps: CacheServiceDeps) {
+    this.#deps = deps;
+    this.#fs = deps.fs ?? nodeCacheFs;
+    this.#now = deps.now ?? Date.now;
+    this.#gbBytes = deps.gbBytes ?? GB_BYTES;
+    this.ready = this.#init();
+  }
+
+  bind(host: CacheHost): void {
+    this.#host = host;
+  }
+
+  get gbBytes(): number {
+    return this.#gbBytes;
+  }
+
+  // ---- 起動 ----
+
+  async #init(): Promise<void> {
+    const open = (kind: CacheKind): Promise<DiskCache> =>
+      DiskCache.open({
+        dir: join(this.#deps.dir, kind),
+        kind,
+        fs: this.#fs,
+        now: this.#now,
+        onChanged: () => this.#notify(),
+        pinnedEstimate: () => this.#pins.reduce((s, p) => s + p.estimateBytes[kind], 0),
+        hasPin: (id) => this.#pins.some((p) => p.id === id),
+        onMissing: (ids, keys) => this.#fileMissing(ids, keys),
+      });
+    await this.#readLedger();
+    this.#caches = { cloud: await open('cloud'), pano: await open('pano') };
+    const known = new Set(this.#pins.map((p) => p.id));
+    this.#caches.cloud.dropUnknownPins(known);
+    this.#caches.pano.dropUnknownPins(known);
+    this.#checkSnapshots();
+    this.#raiseLimits();
+    // 起動時は知らせない(レンダラは cache:get で読む)。
+    const limits = this.#deps.settings.settings.cacheLimits;
+    for (const side of ['cloud', 'pano'] as const) await this.#caches[side].setLimit(gbToBytes(limits[side], this.#gbBytes));
+  }
+
+  async #readLedger(): Promise<void> {
+    const path = join(this.#deps.dir, LEDGER_FILE);
+    let text: string;
+    try {
+      text = Buffer.from(await this.#fs.readFile(path)).toString('utf8');
+    } catch {
+      return;
+    }
+    const pins = parseLedger(text);
+    if (pins === null) {
+      safeLog('cacheIndexReset');
+      await this.#fs.rm(join(this.#deps.dir, LEDGER_BROKEN_FILE), { recursive: true, force: true }).catch(() => undefined);
+      await this.#fs.rename(path, join(this.#deps.dir, LEDGER_BROKEN_FILE)).catch(() => undefined);
+      return;
+    }
+    recoverPinStates(pins);
+    this.#pins = pins;
+  }
+
+  /** 台帳の控えが指す記録(API の応答・2D マップ・.nvr・アイコン)が索引に無い PIN を fileMissing で中断にする(詳細設計 §8.2.2)。 */
+  #checkSnapshots(): void {
+    const caches = this.#caches;
+    if (caches === null) return;
+    for (const pin of this.#pins) {
+      if (pin.state === 'stopped' && pin.reason === 'fileMissing') continue;
+      const missing = snapshotKeys(pin).some(({ side, key }) => !caches[side].has(key));
+      if (missing) markFileMissing(pin);
+    }
+  }
+
+  /** 起動時に上限が PIN の見積もりの合計より小さければ、合計以上で最小の選択肢へ上げて保存する(詳細設計 §8.3)。 */
+  #raiseLimits(): void {
+    const limits = this.#deps.settings.settings.cacheLimits;
+    const patch: { cloud?: number; pano?: number } = {};
+    for (const side of ['cloud', 'pano'] as const) {
+      const total = this.#pinned(side);
+      if (!limitCovers(limits[side], total, this.#gbBytes)) patch[side] = raisedLimit(side, total, this.#gbBytes);
+    }
+    if (patch.cloud !== undefined || patch.pano !== undefined) this.#deps.settings.patch({ cacheLimits: patch });
+  }
+
+  #pinned(side: CacheKind, except?: string): number {
+    return this.#pins.filter((p) => p.id !== except).reduce((s, p) => s + p.estimateBytes[side], 0);
+  }
+
+  #cache(side: CacheKind): DiskCache {
+    if (this.#caches === null) throw new IvionError('invalidArgument');
+    return this.#caches[side];
+  }
+
+  // ---- 上限 ----
+
+  /** settings:update の上限の検査。その側の PIN の見積もりの合計より小さければ cacheTooSmall。 */
+  checkLimits(limits: { readonly cloud?: number; readonly pano?: number }): void {
+    for (const side of ['cloud', 'pano'] as const) {
+      const gb = limits[side];
+      if (gb === undefined) continue;
+      const total = this.#pinned(side);
+      if (!limitCovers(gb, total, this.#gbBytes)) throw new IvionError('cacheTooSmall', { detail: total });
+    }
+  }
+
+  /** 設定の上限を当てる(収まらない普段使いの記録を追い出す)。 */
+  async applyLimits(): Promise<void> {
+    const limits = this.#deps.settings.settings.cacheLimits;
+    for (const side of ['cloud', 'pano'] as const) await this.#cache(side).setLimit(gbToBytes(limits[side], this.#gbBytes));
+    this.#notify();
+  }
+
+  /** 表示のセッションへ渡す点群の DiskCache(無効・用意できなければ null)。 */
+  cloudCache(): DiskCache | null {
+    const cache = this.#caches?.cloud ?? null;
+    return cache !== null && cache.enabled ? cache : null;
+  }
+
+  async clear(kind: CacheKind): Promise<void> {
+    await this.ready;
+    await this.#cache(kind).clearUnpinned();
+    this.#notify();
+  }
+
+  // ---- 表示 ----
+
+  view(): CacheView {
+    const limits = this.#deps.settings.settings.cacheLimits;
+    const side = (kind: CacheKind): CacheKindView => {
+      const cache = this.#caches?.[kind];
+      const usage = cache?.usage() ?? { usedBytes: 0, pinnedUsedBytes: 0, pinnedEstimateBytes: this.#pinned(kind) };
+      return { limitGb: limits[kind], ...usage, writeFailure: cache?.writeFailure ?? null, indexReset: cache?.indexReset ?? false };
+    };
+    return { cloud: side('cloud'), pano: side('pano'), pins: this.#pins.map((p) => this.#pinView(p)) };
+  }
+
+  #pinView(p: PinRecord): PinView {
+    const host = this.#host;
+    const cloud = this.#caches?.cloud.pinProgress(p.id) ?? { bytes: 0, count: 0, items: 0 };
+    const pano = this.#caches?.pano.pinProgress(p.id) ?? { bytes: 0, count: 0, items: 0 };
+    return {
+      id: p.id,
+      instanceId: p.instanceId,
+      instanceName: host?.instanceName(p.instanceId) ?? '',
+      loggedIn: host?.loggedIn(p.instanceId) ?? false,
+      offline: host?.offline(p.instanceId) ?? true,
+      siteId: p.siteId,
+      siteName: p.site.name,
+      includePois: p.includePois,
+      state: p.state,
+      estimateBytes: { ...p.estimateBytes },
+      checkedAt: p.checkedAt,
+      reason: p.reason,
+      shortage: p.shortage,
+      diff: p.diff,
+      progress: {
+        doneBytes: cloud.bytes + pano.bytes,
+        doneCount: cloud.count + pano.count,
+        totalCount: p.itemCount,
+        cloud: { doneBytes: cloud.bytes, estimateBytes: p.estimateBytes.cloud, doneCount: cloud.items, totalCount: p.sideCounts.cloud },
+        pano: { doneBytes: pano.bytes, estimateBytes: p.estimateBytes.pano, doneCount: pano.items, totalCount: p.sideCounts.pano },
+      },
+    };
+  }
+
+  /** cache:changed を 250 ms より短い間隔では送らず、最後の値を送る。 */
+  #notify(): void {
+    if (this.#closed) return;
+    const wait = this.#lastSent + CACHE_CHANGED_INTERVAL_MS - this.#now();
+    if (wait <= 0 && this.#sendTimer === null) {
+      this.#send();
+      return;
+    }
+    if (this.#sendTimer !== null) return;
+    this.#sendTimer = setTimeout(() => {
+      this.#sendTimer = null;
+      this.#send();
+    }, Math.max(0, wait));
+    this.#sendTimer.unref?.();
+  }
+
+  #send(): void {
+    this.#lastSent = this.#now();
+    this.#deps.send(this.view());
+  }
+
+  #pinChanged(): void {
+    this.#scheduleLedger();
+    this.#notify();
+  }
+
+  // ---- 台帳の書き込み ----
+
+  #scheduleLedger(): void {
+    if (this.#ledgerTimer !== null || this.#closed) return;
+    this.#ledgerTimer = setTimeout(() => {
+      this.#ledgerTimer = null;
+      void this.#writeLedger();
+    }, LEDGER_DELAY_MS);
+    this.#ledgerTimer.unref?.();
+  }
+
+  async #writeLedger(): Promise<void> {
+    if (this.#ledgerWriting !== null) await this.#ledgerWriting;
+    const path = join(this.#deps.dir, LEDGER_FILE);
+    const temp = `${path}.${randomBytes(6).toString('hex')}${TEMP_SUFFIX}`;
+    const text = serializeLedger(this.#pins);
+    this.#ledgerWriting = (async () => {
+      try {
+        await this.#fs.mkdir(this.#deps.dir, { recursive: true });
+        const h = await this.#fs.open(temp, 'w');
+        try {
+          await h.write(Buffer.from(text, 'utf8'));
+        } finally {
+          await h.close();
+        }
+        await this.#fs.rename(temp, path);
+      } catch {
+        safeLog('cacheIndexWriteFailed');
+        await this.#fs.unlink(temp).catch(() => undefined);
+      }
+    })();
+    await this.#ledgerWriting;
+    this.#ledgerWriting = null;
+  }
+
+  // ---- PIN の操作 ----
+
+  pin(id: string): PinRecord | undefined {
+    return this.#pins.find((p) => p.id === id);
+  }
+
+  get pins(): readonly PinRecord[] {
+    return this.#pins;
+  }
+
+  /** サイトの PIN(無ければ undefined)。 */
+  pinOf(instanceId: string, siteId: number): PinRecord | undefined {
+    return this.#pins.find((p) => p.instanceId === instanceId && p.siteId === siteId);
+  }
+
+  #pinOrThrow(id: string): PinRecord {
+    const pin = this.pin(id);
+    if (pin === undefined) throw new IvionError('invalidArgument');
+    return pin;
+  }
+
+  /** ログインとオンラインの確かめ(cache:pin・resume・check)。 */
+  #checkOnline(instanceId: string): void {
+    const host = this.#host;
+    if (host === null || !host.loggedIn(instanceId)) throw new IvionError('forbidden');
+    if (host.offline(instanceId)) throw new IvionError('offline');
+  }
+
+  /** 新しい PIN(サイト単位)。両側が有効で、同じサイトの PIN が無いこと。 */
+  async createPin(instanceId: string, siteId: number, siteName: string, includePois: boolean): Promise<string> {
+    await this.ready;
+    this.#checkOnline(instanceId);
+    if (!this.#cache('cloud').enabled || !this.#cache('pano').enabled || this.pinOf(instanceId, siteId) !== undefined) throw new IvionError('invalidArgument');
+    const pin = newPin(randomUUID(), instanceId, siteId, siteName, includePois);
+    this.#pins.push(pin);
+    this.#enqueue({ pinId: pin.id, mode: 'fetch' });
+    this.#pinChanged();
+    return pin.id;
+  }
+
+  async resume(id: string): Promise<void> {
+    await this.ready;
+    const pin = this.#pinOrThrow(id);
+    if (!acceptsOperation(pin.state, 'resume') || this.#queue.some((q) => q.pinId === id)) throw new IvionError('invalidArgument');
+    this.#checkOnline(pin.instanceId);
+    pin.state = 'queued';
+    pin.reason = null;
+    this.#enqueue({ pinId: id, mode: 'fetch' });
+    this.#pinChanged();
+  }
+
+  async check(id: string): Promise<void> {
+    await this.ready;
+    const pin = this.#pinOrThrow(id);
+    if (!acceptsOperation(pin.state, 'check') || this.#queue.some((q) => q.pinId === id)) throw new IvionError('invalidArgument');
+    this.#checkOnline(pin.instanceId);
+    this.#enqueue({ pinId: id, mode: 'check' });
+    this.#notify();
+  }
+
+  async cancel(id: string): Promise<void> {
+    await this.ready;
+    const pin = this.#pinOrThrow(id);
+    if (!acceptsOperation(pin.state, 'cancel')) throw new IvionError('invalidArgument');
+    this.#dequeue((q) => q.pinId === id);
+    if (this.#running?.pinId === id) this.#running.controller.abort();
+    pin.state = cancelledState(pin);
+    pin.checkFrom = null;
+    this.#pinChanged();
+  }
+
+  async unpin(id: string): Promise<void> {
+    await this.ready;
+    this.#pinOrThrow(id);
+    this.#dequeue((q) => q.pinId === id);
+    if (this.#running?.pinId === id) this.#running.controller.abort();
+    this.#pins = this.#pins.filter((p) => p.id !== id);
+    await this.#cache('cloud').releasePin(id);
+    await this.#cache('pano').releasePin(id);
+    this.#pinChanged();
+  }
+
+  /** インスタンスの削除: 仕事を止めて列から外し、両側の記録と台帳の行を消す。 */
+  async removeInstance(instanceId: string): Promise<void> {
+    await this.ready;
+    const ids = new Set(this.#pins.filter((p) => p.instanceId === instanceId).map((p) => p.id));
+    this.#dequeue((q) => ids.has(q.pinId));
+    if (this.#running !== null && ids.has(this.#running.pinId)) this.#running.controller.abort();
+    this.#pins = this.#pins.filter((p) => p.instanceId !== instanceId);
+    await this.#cache('cloud').removeInstance(instanceId);
+    await this.#cache('pano').removeInstance(instanceId);
+    this.#pinChanged();
+  }
+
+  /** ログアウト・更新の拒否・オフライン: そのインスタンスの仕事を止めて中断にする(記録と行は残す)。 */
+  stopInstance(instanceId: string): void {
+    const ids = new Set(this.#pins.filter((p) => p.instanceId === instanceId).map((p) => p.id));
+    if (ids.size === 0) return;
+    for (const q of this.#dequeue((x) => ids.has(x.pinId))) {
+      const pin = this.pin(q.pinId);
+      if (pin !== undefined && q.mode === 'fetch') pin.state = 'stopped';
+    }
+    const running = this.#running;
+    if (running !== null && ids.has(running.pinId)) {
+      running.controller.abort();
+      const pin = this.pin(running.pinId);
+      if (pin !== undefined) {
+        pin.state = running.mode === 'check' ? (pin.checkFrom ?? 'done') : 'stopped';
+        pin.checkFrom = null;
+      }
+    }
+    this.#pinChanged();
+  }
+
+  /** site:open の成功から 5 秒後に、そのサイトの PIN(完了・差分あり)の確認を列へ足す。 */
+  scheduleAutoCheck(instanceId: string, siteId: number, delayMs = AUTO_CHECK_DELAY_MS): void {
+    const timer = setTimeout(() => {
+      this.#autoChecks.delete(timer);
+      this.#autoCheck(instanceId, siteId);
+    }, delayMs);
+    timer.unref?.();
+    this.#autoChecks.add(timer);
+  }
+
+  #autoCheck(instanceId: string, siteId: number): void {
+    const pin = this.pinOf(instanceId, siteId);
+    if (pin === undefined || !acceptsOperation(pin.state, 'check') || this.#queue.some((q) => q.pinId === pin.id) || this.#running?.pinId === pin.id) return;
+    if (this.#host?.loggedIn(instanceId) !== true || this.#host.offline(instanceId)) return;
+    this.#enqueue({ pinId: pin.id, mode: 'check' });
+    this.#notify();
+  }
+
+  /** オンラインへ戻った: 開いているサイトの PIN の確認を列へ足す(詳細設計 §8.10.2)。 */
+  onOnline(instanceId: string, openSiteId: number | null): void {
+    if (openSiteId !== null) this.#autoCheck(instanceId, openSiteId);
+    // 行のオフラインの印が変わる(その インスタンスの PIN があるときだけ)。
+    if (this.#pins.some((p) => p.instanceId === instanceId)) this.#notify();
+  }
+
+  /** 記録の欠け: 控えの該当する項目の complete を偽にし、その PIN を中断(fileMissing)にする(詳細設計 §8.10.4)。 */
+  #fileMissing(ids: readonly string[], keys: readonly string[] = []): void {
+    let changed = false;
+    const parsed = keys.map(parseKey).filter((k) => k !== null);
+    for (const id of ids) {
+      const pin = this.pin(id);
+      if (pin === undefined || this.#running?.pinId === id) continue;
+      for (const k of parsed) {
+        if (k.instanceId !== pin.instanceId || k.siteId !== pin.siteId) continue;
+        if (k.kind === 'pano') for (const i of pin.images) if (i.storage_file_path === k.path) i.complete = false;
+        if (k.kind === 'icon') for (const i of pin.pois?.icons ?? []) if (i.ref === k.path) i.complete = false;
+        if ((k.kind === 'cloud' || k.kind === 'map' || k.kind === 'api') && k.datasetId !== null) for (const d of pin.datasets) if (d.datasetId === k.datasetId) d.complete = false;
+      }
+      if (!(pin.state === 'stopped' && pin.reason === 'fileMissing')) markFileMissing(pin);
+      changed = true;
+    }
+    if (changed) this.#pinChanged();
+  }
+
+  // ---- オフライン ----
+
+  /** オフラインで開ける PIN(完了・差分あり。点群の側が有効なとき)。 */
+  offlinePins(instanceId: string): PinRecord[] {
+    if (this.#caches?.cloud.enabled !== true) return [];
+    return this.#pins.filter((p) => p.instanceId === instanceId && OFFLINE_OPENABLE_STATES.includes(p.state));
+  }
+
+  /** その PIN の記録の読み手(詳細設計 §8.10.3)。 */
+  offlineStore(pin: PinRecord): OfflineStore {
+    const cache = this.#cache('cloud');
+    const id = { instanceId: pin.instanceId, siteId: pin.siteId };
+    const read = async (datasetId: number | null, kind: string, sha: string | null): Promise<Uint8Array | null> => (sha === null ? null : cache.getMember(apiKey({ ...id, datasetId, kind, sha256: sha }), pin.id));
+    const invalid = (): IvionError => new IvionError('invalid', { reason: 'response' });
+    return {
+      pinId: pin.id,
+      datasets: async () => {
+        const body = await read(null, 'datasets', pin.site.datasetsSha);
+        if (body === null) throw invalid();
+        let rows: unknown;
+        try {
+          rows = JSON.parse(new TextDecoder().decode(body));
+        } catch {
+          throw invalid();
+        }
+        if (!Array.isArray(rows)) throw invalid();
+        const pinned = new Set(pin.datasets.map((d) => d.datasetId));
+        return (rows as OfflineDatasetRow[]).map((r) => (pinned.has(r.id) || !r.streamable ? r : { ...r, streamable: false }));
+      },
+      versionOf: (datasetId) => pin.datasets.find((d) => d.datasetId === datasetId)?.version ?? null,
+      dataset: async (datasetId) => {
+        const d = pin.datasets.find((x) => x.datasetId === datasetId);
+        if (d === undefined) throw invalid();
+        const transform = await read(datasetId, 'affine_ref_sys', d.transformSha);
+        const metadata = await read(datasetId, 'metadata', d.metadataSha);
+        const visibility = d.visibilityMetadataSha === null ? null : await read(datasetId, 'visibility-metadata', d.visibilityMetadataSha);
+        if (transform === null || metadata === null || (d.visibilityMetadataSha !== null && visibility === null)) throw invalid();
+        return { version: d.version, transform, metadata, visibility };
+      },
+      read: (key) => cache.getMember(key, pin.id),
+      api: async (kind) => {
+        const sha = kind === 'site_model' ? pin.site.siteModelSha : pin.pois === null ? null : { pois: pin.pois.poisSha, poi_types: pin.pois.typesSha, poi_type_groups: pin.pois.groupsSha }[kind];
+        if (sha === null) return null;
+        const body = await read(null, kind, sha);
+        if (body === null) throw invalid();
+        return body;
+      },
+      iconRefs: () => (pin.pois?.icons ?? []).map((i) => i.ref),
+      icon: async (ref) => {
+        const icon = pin.pois?.icons.find((i) => i.ref === ref);
+        return icon === undefined ? null : cache.getMember(iconKey({ ...id, ref, etag: icon.etag, size: icon.size }), pin.id);
+      },
+    };
+  }
+
+  // ---- 仕事の列 ----
+
+  #enqueue(job: QueuedJob): void {
+    this.#queue.push(job);
+    void this.#pump();
+  }
+
+  #dequeue(match: (q: QueuedJob) => boolean): QueuedJob[] {
+    const removed = this.#queue.filter(match);
+    for (const q of removed) this.#queue.splice(this.#queue.indexOf(q), 1);
+    return removed;
+  }
+
+  /** 仕事をアプリ全体で 1 件ずつ、受けた順に実行する。 */
+  async #pump(): Promise<void> {
+    if (this.#running !== null || this.#closed) return;
+    const next = this.#queue.shift();
+    if (next === undefined) return;
+    const pin = this.pin(next.pinId);
+    if (pin === undefined) return void this.#pump();
+    const controller = new AbortController();
+    this.#running = { ...next, controller };
+    try {
+      await this.#run(pin, next.mode, controller.signal);
+    } finally {
+      this.#running = null;
+      this.#pinChanged();
+      void this.#pump();
+    }
+  }
+
+  async #run(pin: PinRecord, mode: PinJobMode, signal: AbortSignal): Promise<void> {
+    const host = this.#host;
+    const source = host?.openSource(pin.instanceId, pin.siteId) ?? null;
+    if (mode === 'check') {
+      pin.checkFrom = pin.state === 'diff' ? 'diff' : 'done';
+      pin.state = 'checking';
+      this.#pinChanged();
+    }
+    if (host === null || source === null) {
+      pin.state = mode === 'check' ? (pin.checkFrom ?? 'done') : 'stopped';
+      pin.checkFrom = null;
+      pin.reason = 'forbidden';
+      return;
+    }
+    const caches = { cloud: this.#cache('cloud'), pano: this.#cache('pano') };
+    try {
+      await (this.#deps.runJob ?? runPinJob)({
+        pin,
+        mode,
+        source,
+        caches,
+        otherPinned: { cloud: this.#pinned('cloud', pin.id), pano: this.#pinned('pano', pin.id) },
+        siteBody: host.siteBody(pin.instanceId, pin.siteId, pin.site.name),
+        signal,
+        now: this.#now,
+        gbBytes: this.#gbBytes,
+        changed: () => this.#pinChanged(),
+      });
+    } catch (error) {
+      // 取り消し: 終わりの状態は取り消した側が置いた。
+      if (!signal.aborted) {
+        safeLog('pinFailed');
+        pin.state = mode === 'check' ? (pin.checkFrom ?? 'done') : 'stopped';
+        pin.checkFrom = null;
+      }
+      void error;
+    } finally {
+      source.close();
+      if (pin.state === 'fetching' || pin.state === 'estimating') await caches.cloud.enforce();
+    }
+  }
+
+  // ---- 試験の口・終了 ----
+
+  stats(): Record<CacheKind, CacheStats & { readonly usedBytes: number }> {
+    const one = (kind: CacheKind) => ({ ...(this.#caches?.[kind].stats ?? { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0 }), usedBytes: this.#caches?.[kind].usage().usedBytes ?? 0 });
+    return { cloud: one('cloud'), pano: one('pano') };
+  }
+
+  /** アプリの終了: 仕事を止めて索引と台帳を書き切る。 */
+  async close(): Promise<void> {
+    await this.ready.catch(() => undefined);
+    this.#queue.length = 0;
+    const running = this.#running;
+    if (running !== null) {
+      running.controller.abort();
+      const pin = this.pin(running.pinId);
+      if (pin !== undefined) pin.state = running.mode === 'check' ? (pin.checkFrom ?? 'done') : 'stopped';
+    }
+    for (const t of this.#autoChecks) clearTimeout(t);
+    this.#autoChecks.clear();
+    if (this.#ledgerTimer !== null) clearTimeout(this.#ledgerTimer);
+    this.#ledgerTimer = null;
+    if (this.#sendTimer !== null) clearTimeout(this.#sendTimer);
+    this.#sendTimer = null;
+    await this.#writeLedger();
+    await this.#caches?.cloud.close();
+    await this.#caches?.pano.close();
+    this.#closed = true;
+  }
+}
+
+/** 控えが指す記録のキー(取得を終えた項目だけ。点群のノードは控えに無いので数えない)。 */
+export function snapshotKeys(pin: PinRecord): { readonly side: CacheKind; readonly key: string }[] {
+  const id = { instanceId: pin.instanceId, siteId: pin.siteId };
+  const out: { side: CacheKind; key: string }[] = [];
+  const api = (datasetId: number | null, kind: string, sha: string | null): void => {
+    if (sha !== null) out.push({ side: 'cloud', key: apiKey({ ...id, datasetId, kind, sha256: sha }).text });
+  };
+  api(null, 'site', pin.site.siteSha);
+  api(null, 'datasets', pin.site.datasetsSha);
+  api(null, 'site_model', pin.site.siteModelSha);
+  for (const d of pin.datasets) {
+    if (!d.complete) continue;
+    api(d.datasetId, 'affine_ref_sys', d.transformSha);
+    api(d.datasetId, 'metadata', d.metadataSha);
+    api(d.datasetId, 'visibility-metadata', d.visibilityMetadataSha);
+    if (d.gridmap !== null) out.push({ side: 'cloud', key: mapKey({ ...id, datasetId: d.datasetId, ...d.gridmap }).text });
+  }
+  if (pin.pois !== null) {
+    api(null, 'pois', pin.pois.poisSha);
+    api(null, 'poi_types', pin.pois.typesSha);
+    api(null, 'poi_type_groups', pin.pois.groupsSha);
+    for (const i of pin.pois.icons) if (i.complete) out.push({ side: 'cloud', key: iconKey({ ...id, ref: i.ref, etag: i.etag, size: i.size }).text });
+  }
+  for (const i of pin.images) if (i.complete) out.push({ side: 'pano', key: panoKey({ ...id, datasetId: i.datasetId, path: i.storage_file_path, etag: i.etag, size: i.size }).text });
+  return out;
+}

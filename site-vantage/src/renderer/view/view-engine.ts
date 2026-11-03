@@ -1,6 +1,8 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §1.5)。変化があったときと動きの間だけ描く。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、点の色をそのまま出す。
-import { Color, ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { Color, ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, WebGLRenderer, type OrthographicCamera } from 'three';
+import type { Box3 } from '../../shared/node-box.ts';
+import { createPlanCamera, writePlanCamera, type PlanView } from './plan-camera.ts';
 
 ColorManagement.enabled = false;
 
@@ -69,10 +71,43 @@ export function createViewCamera(): PerspectiveCamera {
   return camera;
 }
 
+/**
+ * 透視と平面図の 2 つのカメラと、描く・大きさを合わせる・LOD に使う activeCamera(詳細設計 §11.7)。WebGL を持たない。
+ * 平面図の間は大きさの変更で平行投影の範囲を当て直す。
+ */
+export class ViewCameras {
+  readonly camera = createViewCamera();
+  readonly planCamera = createPlanCamera();
+  #plan: { view: PlanView; box: Box3 | null } | null = null;
+  #aspect = 1;
+
+  get activeCamera(): PerspectiveCamera | OrthographicCamera {
+    return this.#plan === null ? this.camera : this.planCamera;
+  }
+
+  get planView(): PlanView | null {
+    return this.#plan?.view ?? null;
+  }
+
+  /** 平面図の視点を当てる(null で透視へ戻す)。 */
+  setPlan(view: PlanView | null, box: Box3 | null): void {
+    this.#plan = view === null ? null : { view, box };
+    if (view !== null) writePlanCamera(view, this.planCamera, box, this.#aspect);
+  }
+
+  resize(width: number, height: number): void {
+    this.#aspect = width / Math.max(1, height);
+    this.camera.aspect = this.#aspect;
+    this.camera.updateProjectionMatrix();
+    if (this.#plan !== null) writePlanCamera(this.#plan.view, this.planCamera, this.#plan.box, this.#aspect);
+  }
+}
+
 export class ViewEngine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = createViewCamera();
+  readonly cameras = new ViewCameras();
+  readonly camera = this.cameras.camera;
   readonly #canvas: HTMLCanvasElement;
   readonly #frames: FrameScheduler;
   readonly #resize: ResizeObserver;
@@ -87,7 +122,7 @@ export class ViewEngine {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.#frames = new FrameScheduler(
       { request: (callback) => requestAnimationFrame(callback), cancel: (handle) => cancelAnimationFrame(handle) },
-      () => this.renderer.render(this.scene, this.camera),
+      () => this.renderer.render(this.scene, this.cameras.activeCamera),
     );
     // コンテキストが戻ったら描き直す(three がバッファを載せ直す)。
     canvas.addEventListener('webglcontextrestored', () => {
@@ -112,6 +147,16 @@ export class ViewEngine {
     return this.#canvas.clientHeight;
   }
 
+  get activeCamera(): PerspectiveCamera | OrthographicCamera {
+    return this.cameras.activeCamera;
+  }
+
+  /** 平面図の視点を当てる(null で透視へ戻す)。 */
+  setPlan(view: PlanView | null, box: Box3 | null): void {
+    this.cameras.setPlan(view, box);
+    this.requestRender();
+  }
+
   get pixelRatio(): number {
     return this.renderer.getPixelRatio();
   }
@@ -121,8 +166,7 @@ export class ViewEngine {
     const w = Math.max(1, parent?.clientWidth ?? this.#canvas.clientWidth);
     const h = Math.max(1, parent?.clientHeight ?? this.#canvas.clientHeight);
     this.renderer.setSize(w, h, true);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.cameras.resize(w, h);
     for (const fn of this.#resized) fn();
     this.requestRender();
   }

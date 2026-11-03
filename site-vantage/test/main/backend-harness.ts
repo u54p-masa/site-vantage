@@ -2,14 +2,19 @@
 import { brotliCompressSync } from 'node:zlib';
 import { vi } from 'vitest';
 import { InstanceStore } from '../../src/main/instance-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import { Backend, type BackendDeps } from '../../src/main/ipc.ts';
 import type { SecretSink } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { TokenStore, type SafeStorageLike } from '../../src/main/token-store.ts';
-import type { AuthChanged } from '../../src/shared/bridge-api.ts';
+import { VolumeStore } from '../../src/main/volume-store.ts';
+import type { AuthChanged, DatasetOpened } from '../../src/shared/bridge-api.ts';
 import { fakeSafeStorage } from './fake-electron.ts';
+import type { CacheServiceDeps } from '../../src/main/cache/cache-service.ts';
+import { testCache } from './helpers.ts';
 import { fakeFetch, json, type Route } from './ivion-fake.ts';
+import { legacyFetch } from './site-fixture.ts';
 
 /** 実データ(kke, 2026-11-03)と同じ属性の形。 */
 export const META = {
@@ -28,7 +33,7 @@ export const META = {
 /** 署名付き URL の有効期間は 5 分(実データ)。 */
 export const SIGNED_LIFETIME_MS = 5 * 60 * 1000;
 
-export function makeBackend(dir: string, routes: Readonly<Record<string, Route>> = {}, options: { readonly storage?: SafeStorageLike; readonly onSecret?: SecretSink } = {}) {
+export function makeBackend(dir: string, routes: Readonly<Record<string, Route>> = {}, options: { readonly storage?: SafeStorageLike; readonly onSecret?: SecretSink; readonly cache?: Partial<CacheServiceDeps> } = {}) {
   const settings = new SettingsStore(dir);
   const instances = new InstanceStore(settings);
   const tokens = new TokenStore(dir, options.storage ?? fakeSafeStorage());
@@ -46,8 +51,26 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
     'cloud/hierarchy.bin': () => new Response(new Uint8Array(22), { status: 206, headers: { 'Content-Range': 'bytes 0-21/22' } }),
     ...routes,
   });
-  const deps: BackendDeps = { settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
-  return { b: new Backend(deps), f, events, opened, allowlist, dir, tokens, settings };
+  const phase = { opening: 0 };
+  const cache = testCache(dir, settings, options.cache);
+  const measures = new MeasureStore(dir);
+  const deps: BackendDeps = { cache, settings, instances, measures, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
+  const b = new Backend(deps);
+  // dataset:open の中の根の塊の読みと probe は試験の経路に通さない(従来の経路の試験のため。詳細設計 §8.2.3)。
+  const open = b.datasetOpen.bind(b);
+  b.datasetOpen = (handle: number, datasetId: number) => {
+    phase.opening++;
+    let work: Promise<DatasetOpened>;
+    try {
+      // 閉じた handle は従来どおり同期に投げる。
+      work = open(handle, datasetId);
+    } catch (error) {
+      phase.opening--;
+      throw error;
+    }
+    return work.finally(() => void phase.opening--);
+  };
+  return { b, f, events, opened, allowlist, dir, tokens, settings, cache, measures };
 }
 export type BackendHarness = ReturnType<typeof makeBackend>;
 

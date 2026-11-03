@@ -14,9 +14,9 @@ describe('OriginAllowlist', () => {
     expect(cancelled(a, 'https://x.example/other')).toBe(false);
     expect(cancelled(a, 'https://cdn.example/a')).toBe(true);
     expect(cancelled(a, 'not a url')).toBe(true);
-    a.addSigned('https://cdn.example');
+    a.addSigned(1, 'https://cdn.example');
     expect(cancelled(a, 'https://cdn.example/a')).toBe(false);
-    a.clearSigned();
+    a.clearSigned(1);
     expect(cancelled(a, 'https://cdn.example/a')).toBe(true);
     a.setInstances([]);
     expect(cancelled(a, 'https://x.example/')).toBe(true);

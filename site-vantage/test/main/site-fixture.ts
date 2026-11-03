@@ -1,17 +1,19 @@
 // SiteSession と Backend の試験の共通(実物の IvionClient を偽の fetch の上で使う。test-unit.yml の meta.framework 2)。
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { InstanceStore } from '../../src/main/instance-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import { Backend, registerIpc } from '../../src/main/ipc.ts';
-import { IvionClient } from '../../src/main/ivion-client.ts';
+import { type FetchFn, IvionClient } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
-import { SiteSession } from '../../src/main/site-session.ts';
+import { VolumeStore } from '../../src/main/volume-store.ts';
+import { SiteSession, type SessionCache } from '../../src/main/site-session.ts';
 import { TokenStore, type SafeStorageLike } from '../../src/main/token-store.ts';
 import { CHANNELS, type AuthChanged, type CloudReadRequest } from '../../src/shared/bridge-api.ts';
 import type { Result } from '../../src/shared/result.ts';
-import { useTmp } from './helpers.ts';
-import { fakeFetch, json, type Call, type Route } from './ivion-fake.ts';
+import { testCache, useTmp } from './helpers.ts';
+import { fakeFetch, json, zeroRange, type Call, type Route } from './ivion-fake.ts';
 
 /** 実データ(kke, 2026-11-03)の attributes。 */
 export const REAL_ATTRIBUTES = [
@@ -82,6 +84,53 @@ export function holdRoute(): { readonly route: Route; readonly held: Held[] } {
   return { route, held };
 }
 
+/** 根の塊(Range が 0 から)と HEAD は zeroRange で返し、他は route に任せる(dataset:open の根の塊の読みを通すため)。 */
+export const rootOr =
+  (route: Route): Route =>
+  (c) =>
+    c.init.method === 'HEAD' || /^bytes=0-/.test(new Headers(c.init.headers).get('Range') ?? '') ? zeroRange(c) : route(c);
+
+/** SiteSession へ渡す記憶だけの偽の DiskCache(実物の型から Pick した口だけを持つ)。 */
+export function memoryCache(options: { enabled?: boolean; writable?: boolean } = {}) {
+  const records = new Map<string, Uint8Array>();
+  const writes: { key: string; bytes: Uint8Array }[] = [];
+  const reads: string[] = [];
+  const discarded: string[] = [];
+  const removedVersions: unknown[][] = [];
+  const state = { enabled: options.enabled ?? true, writable: options.writable ?? true, fetches: 0, holdPut: null as Promise<void> | null, holdGet: null as Promise<void> | null };
+  const cache: SessionCache = {
+    get enabled() {
+      return state.enabled;
+    },
+    get writable() {
+      return state.enabled && state.writable;
+    },
+    get: async (key) => {
+      reads.push(key.text);
+      if (state.holdGet !== null) await state.holdGet;
+      return records.get(key.text) ?? null;
+    },
+    put: async (key, bytes) => {
+      if (state.holdPut !== null) await state.holdPut;
+      writes.push({ key: key.text, bytes });
+      records.set(key.text, bytes);
+      return true;
+    },
+    has: (key) => records.has(key),
+    discardCorrupt: async (key) => {
+      discarded.push(key);
+      records.delete(key);
+    },
+    removeOtherVersions: async (...args) => {
+      removedVersions.push(args);
+    },
+    noteFetch: () => {
+      state.fetches++;
+    },
+  };
+  return { cache, records, writes, reads, discarded, removedVersions, state };
+}
+
 export const isAllowed = (a: Pick<OriginAllowlist, 'handle'>, url: string): boolean => {
   let cancel = true;
   a.handle({ url }, (r) => (cancel = r.cancel));
@@ -94,6 +143,10 @@ export interface SiteFixtureOptions {
   /** 真なら本物の待ち(偽のタイマーで回す)。偽なら待ちの長さを記録してすぐ返す。 */
   readonly realSleep?: boolean;
   readonly accessToken?: string;
+  /** 真なら .bin の経路を dataset:open の中でもそのまま使う(キャッシュの経路の試験)。 */
+  readonly cacheRoutes?: boolean;
+  readonly instanceId?: string;
+  readonly cache?: SessionCache | null;
 }
 
 const baseRoutes = (now: () => number): Record<string, Route> => ({
@@ -103,12 +156,29 @@ const baseRoutes = (now: () => number): Record<string, Route> => ({
   'cloud/metadata.json': () => json(REAL_META),
   // 実データでは無いファイルの署名付き URL は 404。
   'visibility/metadata.json': () => status(404),
+  'hierarchy.bin': zeroRange,
 });
+
+/** dataset:open の中の読み(根の塊と probe)を、試験が差し替えた .bin の経路へ通さない(従来の経路の試験のため)。 */
+export interface OpenPhase {
+  opening: number;
+}
+
+/** dataset:open の中の .bin の読み(根の塊と probe)を記録にも試験の経路にも通さない(従来の経路の試験のため)。HEAD はいつも 404(版を求めない)。 */
+export function legacyFetch(fetch: FetchFn, phase: OpenPhase): FetchFn {
+  return async (url, init) => {
+    if (!/\.bin(\?|$)/.test(url)) return fetch(url, init);
+    if (init.method === 'HEAD') return status(404);
+    if (phase.opening > 0 && /^bytes=0-/.test(new Headers(init.headers).get('Range') ?? '')) return zeroRange({ url, init });
+    return fetch(url, init);
+  };
+}
 
 export function siteFixture(routes: Readonly<Record<string, Route>> = {}, options: SiteFixtureOptions = {}) {
   let now = NOW;
+  const phase: OpenPhase = { opening: 0 };
   const f = fakeFetch({ ...baseRoutes(() => now), ...routes });
-  const client = new IvionClient({ instanceId: 'i', baseUrl: INSTANCE, fetch: f.fetch, tokens: { load: () => undefined, save: () => undefined, remove: () => undefined }, onChanged: () => undefined, onSessionLost: () => undefined, now: () => now });
+  const client = new IvionClient({ instanceId: 'i', baseUrl: INSTANCE, fetch: options.cacheRoutes === true ? f.fetch : legacyFetch(f.fetch, phase), tokens: { load: () => undefined, save: () => undefined, remove: () => undefined }, onChanged: () => undefined, onSessionLost: () => undefined, now: () => now });
   client.completeLogin({ accessToken: options.accessToken ?? 'opaque', refreshToken: 'r' });
   const allowlist = new OriginAllowlist();
   allowlist.setInstances([INSTANCE]);
@@ -123,8 +193,21 @@ export function siteFixture(routes: Readonly<Record<string, Route>> = {}, option
     siteId: 7,
     handle: 1,
     now: () => now,
+    ...(options.instanceId === undefined ? {} : { instanceId: options.instanceId }),
+    ...(options.cache === undefined ? {} : { cache: options.cache }),
     ...(options.realSleep === true ? {} : { sleep: async (ms: number) => void delays.push(ms) }),
   });
+  if (options.cacheRoutes !== true) {
+    const open = session.openDataset.bind(session);
+    session.openDataset = async (id: number) => {
+      phase.opening++;
+      try {
+        return await open(id);
+      } finally {
+        phase.opening--;
+      }
+    };
+  }
   return { session, f, allowlist, gate, delays, client, now: () => now, advance: (ms: number) => (now += ms) };
 }
 
@@ -132,7 +215,10 @@ export function siteFixture(routes: Readonly<Record<string, Route>> = {}, option
 export async function openedFixture(routes: Readonly<Record<string, Route>> = {}, options: SiteFixtureOptions = {}, datasetId = 1) {
   const m = siteFixture(routes, options);
   await m.session.listDatasets();
-  await m.session.openDataset(datasetId);
+  const opened = await m.session.openDataset(datasetId);
+  // dataset:open が先に読んだ根の塊をここで受け取り、以後の要求は通信で読む(従来の経路の試験のため。詳細設計 §8.2.3)。
+  await m.session.readHierarchy({ handle: 1, datasetId, layer: 'cloud', offset: 0, size: opened.metadata.firstChunkSize, requestId: 999_999 });
+  if (opened.visibility !== null) await m.session.readHierarchy({ handle: 1, datasetId, layer: 'visibility', offset: 0, size: opened.visibility.firstChunkSize, requestId: 999_998 });
   return m;
 }
 
@@ -146,6 +232,7 @@ type IpcRoute = (e: IpcMainInvokeEvent, ...a: unknown[]) => Promise<unknown>;
 
 /** 実物の Backend と registerIpc を、ログイン済みで選択した状態で返す。 */
 export async function backendFixture(routes: Readonly<Record<string, Route>> = {}, urls: readonly string[] = [INSTANCE]) {
+  const phase: OpenPhase = { opening: 0 };
   const dir = tmp();
   const settings = new SettingsStore(dir);
   const instances = new InstanceStore(settings);
@@ -158,10 +245,21 @@ export async function backendFixture(routes: Readonly<Record<string, Route>> = {
     '/api/sites': () => json([{ id: 7, name: 'A' }, { id: 8, name: 'B' }]),
     ...routes,
   });
-  const backend = new Backend({ settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e) });
+  const backend = new Backend({ cache: testCache(dir, settings), settings, instances, measures: new MeasureStore(dir), tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir) });
   const ipc = new Map<string, IpcRoute>();
   registerIpc({ handle: (ch: string, h: IpcRoute) => void ipc.set(ch, h) } as unknown as Pick<IpcMain, 'handle'>, () => appContents, backend);
-  const call = (channel: string, ...args: unknown[]): Promise<Result<unknown>> => ipc.get(channel)!(trustedEvent, ...args) as Promise<Result<unknown>>;
+  const call = async (channel: string, ...args: unknown[]): Promise<Result<unknown>> => {
+    if (channel !== CHANNELS.datasetOpen) return ipc.get(channel)!(trustedEvent, ...args) as Promise<Result<unknown>>;
+    phase.opening++;
+    try {
+      const r = (await ipc.get(channel)!(trustedEvent, ...args)) as Result<{ metadata: { firstChunkSize: number } }>;
+      // dataset:open が先に読んだ根の塊を受け取っておき、以後の要求は通信で読む(従来の経路の試験のため)。
+      if (r.ok) await ipc.get(CHANNELS.cloudReadHierarchy)!(trustedEvent, { handle: args[0], datasetId: args[1], layer: 'cloud', offset: 0, size: r.value.metadata.firstChunkSize, requestId: 999_999 });
+      return r;
+    } finally {
+      phase.opening--;
+    }
+  };
   const select = async (url: string): Promise<void> => {
     const id = backend.instancesList().instances.find((i) => i.url === url)!.id;
     backend.instancesSelect(id);
@@ -176,4 +274,49 @@ export async function backendFixture(routes: Readonly<Record<string, Route>> = {
     return (r.value as { handle: number }).handle;
   };
   return { backend, f, events, allowlist, call, select, openSite };
+}
+
+// ---- POI(詳細設計 §9.3)----
+
+/** POI の試験のインスタンス(パスなし)。 */
+export const POI_BASE = 'https://ivion.example';
+/** アイコンの参照に入れる目印(x_authorization)。 */
+export const POI_MARK = 'MARK_POI_ICON_TOKEN';
+export const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+export const GIF_BYTES = new TextEncoder().encode('GIF89a-gif');
+
+/** kke の実データ(2026-11-03)の形の pois・poi_types・poi_type_groups。 */
+export const POI_ROWS = [
+  { id: 1, scs_location: [1, 2, 3], titles: { ja: '消火器', en: 'Extinguisher', de: 'Feuerlöscher' }, descriptions: { ja: '<p>1F</p>' }, poi_type_id: 10, icon: 'img/a.png', importance: 1, updated_date: 1762128000000, visibility_check: true, attributes: {} },
+  { id: 2, scs_location: [4, 5, 6], titles: { en: 'Door' }, descriptions: {}, poi_type_id: 10, icon: `/img/a.png?x_authorization=${POI_MARK}`, importance: 0, updated_date: 1762128000000, visibility_check: false, attributes: { k: 'v' } },
+  { id: 3, scs_location: [7, 8, 9], titles: { ja: '階段' }, descriptions: {}, poi_type_id: 11, icon: 'img/b.png', importance: 0, updated_date: 1762128000000, visibility_check: false, attributes: {} },
+  { id: 4, scs_location: [0, 0, 0], titles: { ja: '外' }, descriptions: {}, poi_type_id: null, icon: 'https://cdn.example/x.png', importance: 0, updated_date: 1762128000000, visibility_check: false, attributes: {} },
+];
+export const POI_TYPE_ROWS = [
+  { id: 10, name: { ja: '消火', en: 'Fire' }, icon: 'img/a.png', poi_type_group_id: 20 },
+  { id: 11, name: { ja: '階段', en: 'Stairs' }, icon: null, poi_type_group_id: 20 },
+];
+export const POI_GROUP_ROWS = [{ id: 20, name: { ja: '設備', en: 'Facility' } }];
+
+export const poiRoutes = (over: Readonly<Record<string, Route>> = {}): Record<string, Route> => ({
+  '/api/site/7/pois': () => json(POI_ROWS),
+  '/api/site/7/poi_types': () => json(POI_TYPE_ROWS),
+  '/api/site/7/poi_type_groups': () => json(POI_GROUP_ROWS),
+  '/img/a.png': () => new Response(PNG_BYTES as BodyInit, { headers: { 'Content-Type': 'image/png' } }),
+  '/img/b.png': () => new Response(GIF_BYTES as BodyInit, { headers: { 'Content-Type': 'image/gif' } }),
+  ...over,
+});
+
+/** 応答の最終の URL を置く(実物の fetch はリダイレクトの後の URL を持つ)。 */
+export const withUrl = (response: Response, url: string): Response => Object.defineProperty(response, 'url', { value: url });
+
+/** POI の口を試す SiteSession(インスタンスは POI_BASE、サイト 7、handle 1)。 */
+export function poiSessionFixture(routes: Readonly<Record<string, Route>> = {}) {
+  const f = fakeFetch(poiRoutes(routes));
+  const client = new IvionClient({ instanceId: 'i', baseUrl: POI_BASE, fetch: f.fetch, tokens: { load: () => undefined, save: () => undefined, remove: () => undefined }, onChanged: () => undefined, onSessionLost: () => undefined });
+  client.completeLogin({ accessToken: 'opaque', refreshToken: 'r' });
+  const allowlist = new OriginAllowlist();
+  allowlist.setInstances([POI_BASE]);
+  const session = new SiteSession({ client, allowlist, gate: new ReadGate(), openGate: new ReadGate(4, Number.POSITIVE_INFINITY), resolveHost: async () => ['8.8.8.8'], siteId: 7, handle: 1 });
+  return { session, f, client };
 }

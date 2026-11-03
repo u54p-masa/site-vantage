@@ -11,7 +11,7 @@ import { MAX_NODE_LOADS } from '../../../src/renderer/view/constants.ts';
 import type { LodSelector } from '../../../src/renderer/view/lod-selector.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
-import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
+import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
 
 const chunk = (nodes: HierarchyChunk['nodes'], proxies: HierarchyChunk['proxies'] = []): HierarchyChunk => ({ nodes, proxies });
 const flush = async (): Promise<void> => {
@@ -65,7 +65,7 @@ describe('node-tree', () => {
       matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
     };
     const api = {
-      sitesList: vi.fn(async () => ok([])),
+      sitesList: vi.fn(async () => ok({ sites: [] })),
       siteOpen: vi.fn(async () => ok({ handle: 1, datasets: [{ id: 1, label: 'd', streamable: true }] })),
       siteClose: vi.fn(async () => ok(undefined)),
       datasetOpen: vi.fn(async () => ok(opened)),
@@ -78,7 +78,7 @@ describe('node-tree', () => {
       parseHierarchy: async () => ok(chunk([{ name: 'r', points: 100, offset: 0, size: 1 }])),
       clearDecoders: () => undefined,
     });
-    s.selectionChanged({ id: 'a', url: 'https://a', name: 'A', auth: 'loggedIn' });
+    s.selectionChanged({ id: 'a', url: 'https://a', name: 'A', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null });
     await s.openSite({ id: 5, name: 'S', description: '' });
     await flush();
     if (plan.kind !== 'read') throw new Error('plan');

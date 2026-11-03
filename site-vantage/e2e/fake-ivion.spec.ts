@@ -3,7 +3,10 @@ import { Agent, request as httpsRequest } from 'node:https';
 import { brotliDecompressSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { decodeNode } from '../src/renderer/view/node-decode.ts';
-import { readHierarchyChunk } from '../src/renderer/view/potree-hierarchy.ts';
+import { readHierarchyChunk } from '../src/shared/potree-hierarchy.ts';
+import { CROP_AXIS_COLORS, CROP_CORNER_BORDER, CROP_CORNER_FILL, CROP_EDGE_COLOR, CROP_HOVER_COLOR } from '../src/renderer/view/crop-box.ts';
+import { DATASET_COLORS, SK_MARKER_SIZE, skMarkers } from './fake-ivion/catalog.ts';
+import { CORNER_MARKER_COLOR } from './fake-ivion/cloud.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { storedBrotli, storedBrotliSize, wrongLengthBrotli } from './fake-ivion/potree-encode.ts';
 
@@ -267,6 +270,195 @@ test('認証・署名・手順 S の差し替えが効き、記録に残る', as
   expect(transform.site_transform).toMatchObject({ tx: 40, r11: 1 });
 });
 
+test('HEAD・ETag・Range 0-0・HEAD の拒否の差し替え・ETag を切る・版の変更(キャッシュの版と差分の足場)', async () => {
+  fake = await FakeIvion.start();
+  const token = await login();
+  const base = await signedUrl(token, 101, 'datasets_web/red');
+  const octree = fileUrl(base, 101, 'datasets_web/red', 'cloud/octree.bin');
+  const size = fake.dataset('D1').cloud().file('cloud', 'octree.bin')!.size;
+  const head = await fetch(octree, { method: 'HEAD' });
+  expect(head.status).toBe(200);
+  expect(Number(head.headers.get('content-length'))).toBe(size);
+  const etag = head.headers.get('etag');
+  expect(etag).toMatch(/^"[0-9a-f]{40}"$/);
+  expect((await head.arrayBuffer()).byteLength).toBe(0);
+  expect(fake.records.at(-1)).toMatchObject({ method: 'HEAD', dataset: 'D1', layer: 'cloud', file: 'octree.bin', status: 200 });
+  // GET の 206 にも同じ ETag。Range 0-0 は 1 バイトと全長。
+  const first = await fetch(octree, { headers: { Range: 'bytes=0-0' } });
+  expect(first.status).toBe(206);
+  expect(first.headers.get('content-range')).toBe(`bytes 0-0/${size}`);
+  expect(first.headers.get('etag')).toBe(etag);
+  expect((await first.arrayBuffer()).byteLength).toBe(1);
+  // metadata.json の HEAD も長さと ETag を返す。
+  const metaHead = await fetch(fileUrl(base, 101, 'datasets_web/red', 'cloud/metadata.json'), { method: 'HEAD' });
+  const metaGet = await fetch(fileUrl(base, 101, 'datasets_web/red', 'cloud/metadata.json'));
+  expect(Number(metaHead.headers.get('content-length'))).toBe((await metaGet.arrayBuffer()).byteLength);
+  expect(metaHead.headers.get('etag')).toBe(metaGet.headers.get('etag'));
+  // 署名の無い HEAD は 403。
+  expect((await fetch(fileUrl(`${fake.F1}/_cdn/?sig=nope`, 101, 'datasets_web/red', 'cloud/octree.bin'), { method: 'HEAD' })).status).toBe(403);
+  // HEAD だけを 405・403・501 にできる。GET は通る。
+  for (const status of [405, 403, 501]) {
+    const rule = fake.inject({ method: 'HEAD', action: { type: 'status', status } });
+    expect((await fetch(octree, { method: 'HEAD' })).status).toBe(status);
+    expect((await fetch(octree, { headers: { Range: 'bytes=0-0' } })).status).toBe(206);
+    rule.remove();
+  }
+  // ETag を切る。
+  fake.setEtagEnabled('iv', false);
+  expect((await fetch(octree, { method: 'HEAD' })).headers.get('etag')).toBeNull();
+  expect((await fetch(octree, { headers: { Range: 'bytes=0-0' } })).headers.get('etag')).toBeNull();
+  fake.setEtagEnabled('iv', true);
+  // 版の変更: そのデータセットの ETag だけが変わる。
+  const otherBase = await signedUrl(token, 101, 'datasets_web/green');
+  const otherUrl = fileUrl(otherBase, 101, 'datasets_web/green', 'cloud/octree.bin');
+  const otherEtag = (await fetch(otherUrl, { method: 'HEAD' })).headers.get('etag');
+  fake.bumpDataset('D1');
+  expect((await fetch(octree, { method: 'HEAD' })).headers.get('etag')).not.toBe(etag);
+  expect((await fetch(otherUrl, { method: 'HEAD' })).headers.get('etag')).toBe(otherEtag);
+});
+
+test('images の一覧と .nvr の配信(HEAD・Range・全体)と、差し替え・追加・削除', async () => {
+  fake = await FakeIvion.start();
+  const token = await login();
+  const auth = { 'X-Authorization': `Bearer ${token}` };
+  expect((await fetch(`${fake.F1}/api/site/101/images`)).status).toBe(401);
+  expect((await fetch(`${fake.F1}/api/site/999/images`, { headers: auth })).status).toBe(404);
+  const rows = (await (await fetch(`${fake.F1}/api/site/101/images`, { headers: auth })).json()) as { id: number; dataset_id: number; storage_file_path: string; file_path: string; hidden: boolean }[];
+  const images = fake.images(101);
+  expect(rows).toHaveLength(10);
+  expect(rows.map((r) => r.id)).toEqual(images.map((i) => i.id));
+  const red = images.find((i) => i.datasetKey === 'D1')!;
+  expect(rows.find((r) => r.id === red.id)).toEqual({ id: red.id, dataset_id: 1, storage_file_path: '101/datasets_web/red/pano/1.nvr', file_path: '1.nvr', hidden: false });
+  expect(red.size).toBeGreaterThanOrEqual(20_000);
+  expect(red.size).toBeLessThan(60_000);
+
+  const base = await signedUrl(token, 101, 'datasets_web/red');
+  const url = fileUrl(base, 101, 'datasets_web/red', red.file);
+  const head = await fetch(url, { method: 'HEAD' });
+  expect(head.status).toBe(200);
+  expect(Number(head.headers.get('content-length'))).toBe(red.size);
+  expect(head.headers.get('etag')).toBe(red.etag);
+  const whole = await fetch(url);
+  expect(whole.status).toBe(200);
+  expect(Buffer.from(await whole.arrayBuffer()).equals(red.bytes)).toBe(true);
+  const ranged = await fetch(url, { headers: { Range: `bytes=0-${red.size - 1}` } });
+  expect(ranged.status).toBe(206);
+  expect(ranged.headers.get('content-range')).toBe(`bytes 0-${red.size - 1}/${red.size}`);
+  expect(ranged.headers.get('etag')).toBe(red.etag);
+  expect(Buffer.from(await ranged.arrayBuffer()).equals(red.bytes)).toBe(true);
+  const one = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+  expect(one.headers.get('content-range')).toBe(`bytes 0-0/${red.size}`);
+  expect(fake.records.filter((r) => r.file === red.file && r.dataset === 'D1').map((r) => r.method)).toEqual(['HEAD', 'GET', 'GET', 'GET']);
+  // 別のデータセットの署名では読めない。無い番号は 404。
+  const green = await signedUrl(token, 101, 'datasets_web/green');
+  expect((await fetch(fileUrl(green, 101, 'datasets_web/red', red.file))).status).toBe(403);
+  expect((await fetch(fileUrl(base, 101, 'datasets_web/red', 'pano/99.nvr'))).status).toBe(404);
+
+  // 差し替え: 大きさか ETag が変わる。追加と削除は一覧に出る。
+  const replaced = fake.replaceImage(101, red.id);
+  expect(replaced.etag).not.toBe(red.etag);
+  expect(replaced.bytes.equals(red.bytes)).toBe(false);
+  expect((await fetch(url, { method: 'HEAD' })).headers.get('etag')).toBe(replaced.etag);
+  const added = fake.addImage(101, 'D1');
+  expect(added.storagePath).toBe('101/datasets_web/red/pano/3.nvr');
+  fake.removeImage(101, images[1]!.id);
+  const after = (await (await fetch(`${fake.F1}/api/site/101/images`, { headers: auth })).json()) as { id: number }[];
+  expect(after.map((r) => r.id)).toEqual([...images.map((i) => i.id).filter((id) => id !== images[1]!.id), added.id]);
+  expect((await fetch(fileUrl(base, 101, 'datasets_web/red', added.file))).status).toBe(200);
+});
+
+test('gridmap_filename と 2D マップの画像、site_model・POI の一覧とアイコン、その差し替え', async () => {
+  fake = await FakeIvion.start();
+  const token = await login();
+  const auth = { 'X-Authorization': `Bearer ${token}` };
+  const rows = (await (await fetch(`${fake.F1}/api/site/101/datasets`, { headers: auth })).json()) as { id: number; gridmap_filename?: string }[];
+  expect(rows.find((r) => r.id === 1)!.gridmap_filename).toBe('101/datasets_web/red/maps/map.2cm.png');
+  expect(rows.find((r) => r.id === 2)).not.toHaveProperty('gridmap_filename');
+  const map = fake.gridmap('D1')!;
+  expect(fake.gridmap('D2')).toBeNull();
+  expect(map.file).toBe('maps/map.2cm.png');
+  expect(map.bytes.subarray(0, 4).toString('latin1')).toBe('\x89PNG');
+
+  const base = await signedUrl(token, 101, 'datasets_web/red');
+  const url = fileUrl(base, 101, 'datasets_web/red', map.file);
+  const head = await fetch(url, { method: 'HEAD' });
+  expect(head.status).toBe(200);
+  expect(Number(head.headers.get('content-length'))).toBe(map.size);
+  expect(head.headers.get('etag')).toBe(map.etag);
+  const ranged = await fetch(url, { headers: { Range: `bytes=0-${map.size - 1}` } });
+  expect(ranged.status).toBe(206);
+  expect(Buffer.from(await ranged.arrayBuffer()).equals(map.bytes)).toBe(true);
+  expect(fake.records.at(-1)).toMatchObject({ dataset: 'D1', file: 'maps/map.2cm.png', status: 206 });
+  expect((await fetch(fileUrl(base, 101, 'datasets_web/red', 'maps/other.png'))).status).toBe(404);
+  // 差し替え: 画像を作り直す・名前を変える・外す。
+  const replaced = fake.replaceGridmap('D1');
+  expect(replaced.etag).not.toBe(map.etag);
+  expect((await fetch(url, { method: 'HEAD' })).headers.get('etag')).toBe(replaced.etag);
+  fake.setGridmapFilename('D1', 'maps/map.5cm.png');
+  expect(((await (await fetch(`${fake.F1}/api/site/101/datasets`, { headers: auth })).json()) as { id: number; gridmap_filename?: string }[]).find((r) => r.id === 1)!.gridmap_filename).toBe('maps/map.5cm.png');
+  expect((await fetch(fileUrl(base, 101, 'datasets_web/red', 'maps/map.5cm.png'))).status).toBe(200);
+  expect((await fetch(url)).status).toBe(404);
+  fake.setGridmapFilename('D1', null);
+  expect(fake.gridmap('D1')).toBeNull();
+  fake.setGridmapFilename('D1', undefined);
+  expect(fake.gridmap('D1')!.filename).toBe('101/datasets_web/red/maps/map.2cm.png');
+
+  // site_model と POI は認証つきの JSON。
+  expect((await fetch(`${fake.F1}/api/site/101/site_model`)).status).toBe(401);
+  expect((await fetch(`${fake.F1}/api/site/999/site_model`, { headers: auth })).status).toBe(404);
+  const model = await (await fetch(`${fake.F1}/api/site/101/site_model`, { headers: auth })).json();
+  expect(model).toEqual(fake.siteModel(101));
+  fake.setSiteModel(101, { site_id: 101, buildings: [] });
+  expect(await (await fetch(`${fake.F1}/api/site/101/site_model`, { headers: auth })).json()).toEqual({ site_id: 101, buildings: [] });
+  fake.setSiteModel(101, null);
+  expect(await (await fetch(`${fake.F1}/api/site/101/site_model`, { headers: auth })).json()).toEqual(model);
+  const types = (await (await fetch(`${fake.F1}/api/site/101/poi_types`, { headers: auth })).json()) as { icon: string }[];
+  expect(types.map((t) => t.icon)).toEqual(['img/poi_navvis/access_steps.png', 'img/poi_navvis/fire_extinguisher.png']);
+  const pois = (await (await fetch(`${fake.F1}/api/site/101/pois`, { headers: auth })).json()) as { icon: string | null }[];
+  expect(pois.map((p) => p.icon)).toEqual([null, 'img/poi_custom/marker_red.png', 'https://icons.example.invalid/img/external.png']);
+  expect(((await (await fetch(`${fake.F1}/api/site/101/poi_type_groups`, { headers: auth })).json()) as unknown[]).length).toBe(2);
+  fake.setPois(101, { pois: [] });
+  expect(await (await fetch(`${fake.F1}/api/site/101/pois`, { headers: auth })).json()).toEqual([]);
+  expect(await (await fetch(`${fake.F1}/api/site/101/poi_types`, { headers: auth })).json()).toEqual(types);
+
+  // アイコンはインスタンスの下の img/(HEAD の長さと ETag、GET の本文)。
+  const icon = fake.icon('img/poi_navvis/access_steps.png')!;
+  const iconHead = await fetch(`${fake.F1}/img/poi_navvis/access_steps.png`, { method: 'HEAD', headers: auth });
+  expect(iconHead.status).toBe(200);
+  expect(Number(iconHead.headers.get('content-length'))).toBe(icon.size);
+  expect(iconHead.headers.get('etag')).toBe(icon.etag);
+  expect(Buffer.from(await (await fetch(`${fake.F1}/img/poi_navvis/access_steps.png`, { headers: auth })).arrayBuffer()).equals(icon.bytes)).toBe(true);
+  expect(fake.records.at(-1)).toMatchObject({ method: 'GET', file: 'img/poi_navvis/access_steps.png', hasAuthorization: true, status: 200 });
+  const newIcon = fake.replaceIcon('img/poi_navvis/access_steps.png');
+  expect(newIcon.etag).not.toBe(icon.etag);
+  fake.removeIcon('img/poi_navvis/access_steps.png');
+  expect((await fetch(`${fake.F1}/img/poi_navvis/access_steps.png`, { method: 'HEAD' })).status).toBe(404);
+});
+
+test('届かない: インスタンスの API・認証・version.json と CDN の接続を切れ、記録に残り、戻せる', async () => {
+  fake = await FakeIvion.start();
+  const token = await login();
+  const auth = { 'X-Authorization': `Bearer ${token}` };
+  const base = await signedUrl(token, 101, 'datasets_web/red');
+  const octree = fileUrl(base, 101, 'datasets_web/red', 'cloud/octree.bin');
+  fake.setUnreachable('iv', true);
+  await expect(fetch(`${fake.F1}/api/sites`, { headers: auth })).rejects.toThrow();
+  await expect(fetch(`${fake.F1}/version.json`)).rejects.toThrow();
+  await expect(fetch(`${fake.F1}/api/auth/refresh_access_token`, { method: 'POST', body: '{}' })).rejects.toThrow();
+  await expect(fetch(`${fake.F1}/img/poi_navvis/access_steps.png`)).rejects.toThrow();
+  expect(fake.records.at(-1)).toMatchObject({ subPath: '/img/poi_navvis/access_steps.png', dropped: true, status: null });
+  // 他のインスタンスと CDN は届く。
+  expect((await fetch(`${fake.F2}/version.json`)).status).toBe(200);
+  expect((await fetch(octree, { headers: { Range: 'bytes=0-0' } })).status).toBe(206);
+  fake.setCdnUnreachable(true);
+  await expect(fetch(octree, { headers: { Range: 'bytes=0-0' } })).rejects.toThrow();
+  expect(fake.records.at(-1)).toMatchObject({ dataset: null, dropped: true });
+  fake.setCdnUnreachable(false);
+  fake.setUnreachable('iv', false);
+  expect((await fetch(`${fake.F1}/api/sites`, { headers: auth })).status).toBe(200);
+  expect((await fetch(octree, { headers: { Range: 'bytes=0-0' } })).status).toBe(206);
+});
+
 test('自己署名の https でも立てられる', async () => {
   fake = await FakeIvion.start({ catalog: 'none', tls: true });
   expect(fake.F1.startsWith('https://127.0.0.1:')).toBe(true);
@@ -280,4 +472,60 @@ test('自己署名の https でも立てられる', async () => {
   });
   expect(status).toBe(200);
   await expect(fetch(`${fake.F1}/version.json`)).rejects.toThrow();
+});
+
+test('S-K の目印 243 個が格子点の 0.2 m の立方体に 1,000 点ずつあり、色が互いに違い、データセットの色が取っ手の色と ±16 で重ならない', async () => {
+  // 取っ手と辺の色(機能設計 §9.5)。製品の定数から引く。
+  const hex = (c: string): number[] => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+  const handles = [CROP_EDGE_COLOR, CROP_HOVER_COLOR, ...CROP_AXIS_COLORS, CROP_CORNER_FILL, CROP_CORNER_BORDER].map((c) => ({ c, rgb: hex(c) }));
+  const within = (a: readonly number[], b: readonly number[], m: number): boolean => a.every((v, i) => Math.abs(v - b[i]!) <= m);
+  const to8 = (rgb: readonly number[]): number[] => rgb.map((v) => Math.floor(v / 256));
+  const overlaps: string[] = [];
+  for (const [name, rgb] of [...Object.entries(DATASET_COLORS).map(([k, v]) => [k, k.endsWith('_8') ? [...v] : to8(v)] as const), ['CORNER_MARKER_COLOR', to8(CORNER_MARKER_COLOR)] as const]) {
+    for (const h of handles) if (within(rgb, h.rgb, 16)) overlaps.push(`${name} ${h.c}`);
+  }
+  const markers = skMarkers();
+  for (const m of markers) for (const h of handles) if (within(m.rgb, h.rgb, 16)) overlaps.push(`S-K ${m.center.join(',')} ${h.c}`);
+  // 重なるのは S-A の箱の 8 隅の目印(ST-34。白)と角の四角の白だけ(総合試験で S-A の角の四角を色で探さない前提。報告済み)。
+  expect(overlaps).toEqual([`CORNER_MARKER_COLOR ${CROP_CORNER_FILL}`]);
+
+  expect(markers).toHaveLength(243);
+  const keys = new Set(markers.map((m) => m.center.join(',')));
+  expect(keys.size).toBe(243);
+  const missing: string[] = [];
+  for (const x of [0, 2, 4, 6, 8, 10, 12, 14, 16]) for (const y of [0, 2, 4, 6, 8, 10, 12, 14, 16]) for (const z of [0, 2, 4]) if (!keys.has(`${x},${y},${z}`)) missing.push(`${x},${y},${z}`);
+  expect(missing).toEqual([]);
+  // 各チャネル 32 の倍数で、背景(ライト #fff・ダーク #0d1117)と ±32 で重ならず、どの 2 色もどれかのチャネルが 32 以上違う。
+  expect(markers.filter((m) => !m.rgb.every((v) => v % 32 === 0 && v >= 0 && v <= 224) || within(m.rgb, [255, 255, 255], 32) || within(m.rgb, [13, 17, 23], 32))).toEqual([]);
+  let close = 0;
+  for (let i = 0; i < markers.length; i++) for (let j = i + 1; j < markers.length; j++) if (within(markers[i]!.rgb, markers[j]!.rgb, 31)) close++;
+  expect(close).toBe(0);
+
+  fake = await FakeIvion.start({ catalog: 'system' });
+  const token = fake.issueTokens('iv').accessToken;
+  const base = await signedUrl(token, 207, 'datasets_web/sk-markers');
+  const meta = await metadataOf(fileUrl(base, 207, 'datasets_web/sk-markers', 'cloud/metadata.json'));
+  expect(meta.points).toBe(243_000);
+  const chunk = readHierarchyChunk(new Uint8Array(await (await fetch(fileUrl(base, 207, 'datasets_web/sk-markers', 'cloud/hierarchy.bin'), { headers: rangeOf(0, meta.hierarchy.firstChunkSize) })).arrayBuffer()), 'r', false);
+  expect(chunk.nodes.map((n) => n.name)).toEqual(['r']);
+  const r = chunk.nodes[0]!;
+  const bytes = brotliDecompressSync(Buffer.from(await (await fetch(fileUrl(base, 207, 'datasets_web/sk-markers', 'cloud/octree.bin'), { headers: rangeOf(r.offset!, r.size!) })).arrayBuffer()));
+  const decoded = decodeNode({ points: r.points, bytes, mask: null, attributes: ATTRS, scale: meta.scale as [number, number, number], offset: meta.offset as [number, number, number], origin: [0, 0, 0], colorDivisor: 256 });
+  expect(decoded.points).toBe(243_000);
+  // 各点は、色の一致する目印の中心から各軸 0.1 m(+ 丸め)の内。目印ごとに 1,000 点。
+  const byColor = new Map(markers.map((m) => [m.rgb.join(','), { m, n: 0 }]));
+  const half = SK_MARKER_SIZE / 2 + 0.0015;
+  let unknown = 0;
+  let outside = 0;
+  for (let i = 0; i < decoded.points; i++) {
+    const e = byColor.get(`${decoded.colors[i * 3]},${decoded.colors[i * 3 + 1]},${decoded.colors[i * 3 + 2]}`);
+    if (e === undefined) {
+      unknown++;
+      continue;
+    }
+    for (let a = 0; a < 3; a++) if (Math.abs(decoded.positions[i * 3 + a]! - e.m.center[a]!) > half) outside++;
+    e.n++;
+  }
+  expect({ unknown, outside }).toEqual({ unknown: 0, outside: 0 });
+  expect([...byColor.values()].filter((e) => e.n !== 1000)).toEqual([]);
 });

@@ -337,7 +337,7 @@ cases:
     design_ref: "functional-design.md §14.5.6、detailed-design.md §15.10.1"
     spec_file: site-vantage/test/renderer/services/ai-label.service.test.ts
     implemented: false
-    input: "ai:changed と実行の状態を §14.5.6 の 11 行の状態にし、使える状態ではサイト・指示・名前・対象の 1 つずつを空にする"
+    input: "ai:changed と実行の状態を §14.5.6 の状態表のうち「プレートの読み取りの実行中」を除く 11 行の状態にし、使える状態ではサイト・指示・名前・対象の 1 つずつを空にする(プレートの読み取りの行は、その実装を取り込むときにこのケースへ足す)"
     expected: "節・実行・指示と条件・取り消し・一覧の可否が各行と一致する。使える状態で 1 つでも空なら実行を押せない"
 
   - id: UT-1796

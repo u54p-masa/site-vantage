@@ -1,7 +1,12 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
+import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
+import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
+import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
+import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
+import type { Model3dBridge } from './model3d-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
-import type { Result } from './result.ts';
+import type { Result, ResultError } from './result.ts';
 
 export const CHANNELS = {
   settingsGet: 'settings:get',
@@ -18,11 +23,30 @@ export const CHANNELS = {
   sitesList: 'sites:list',
   siteOpen: 'site:open',
   siteClose: 'site:close',
+  siteModel: 'site:model',
   datasetOpen: 'dataset:open',
   cloudReadHierarchy: 'cloud:read-hierarchy',
   cloudReadNode: 'cloud:read-node',
   cloudCancel: 'cloud:cancel',
+  volumeList: 'volume:list',
+  volumeLoad: 'volume:load',
+  volumeSave: 'volume:save',
+  volumeDelete: 'volume:delete',
+  measureList: 'measure:list',
+  measurePut: 'measure:put',
+  measureRemove: 'measure:remove',
+  poisList: 'pois:list',
+  poiIcon: 'poi:icon',
   authChanged: 'auth:changed',
+  cacheGet: 'cache:get',
+  cacheClear: 'cache:clear',
+  cachePin: 'cache:pin',
+  cacheResume: 'cache:resume',
+  cacheCheck: 'cache:check',
+  cacheCancelPin: 'cache:cancel-pin',
+  cacheUnpin: 'cache:unpin',
+  cacheChanged: 'cache:changed',
+  connectivityChanged: 'connectivity:changed',
 } as const;
 
 // ---- 設定(詳細設計 §2.1) ----
@@ -36,6 +60,20 @@ export interface PanelSettings {
   readonly width: number;
 }
 
+/** ライブラリの表示形式(大きいアイコン・小さいアイコン・リスト。機能設計 §13.13)。 */
+export const LIBRARY_VIEWS = ['icon-l', 'icon-s', 'list'] as const;
+export type LibraryView = (typeof LIBRARY_VIEWS)[number];
+
+/** 3D モデルの設定(詳細設計 §14.8.5、機能設計 §13.16.1)。保存先の項目(storage)はレンダラへ出さないのでここに無い。 */
+export interface Model3dSettings {
+  readonly autoPreview: boolean;
+  /** 選択の枠。color は # と英小文字の 16 進 6 桁、opacity は 0〜1 の不透明度。 */
+  readonly selectionBox: { readonly visible: boolean; readonly color: string; readonly opacity: number };
+  /** アンロックを同時変形する。 */
+  readonly simultaneous: boolean;
+  readonly libraryView: LibraryView;
+}
+
 /** 設定(instances を除く)。 */
 export interface AppSettings {
   /** null は OS の言語。 */
@@ -46,6 +84,25 @@ export interface AppSettings {
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
+  /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
+  readonly crops: readonly CropRow[];
+  /** サイトごとの表示の種類と天井の高さ(書いた順。詳細設計 §12.2.3)。 */
+  readonly dollhouses: readonly DollhouseRow[];
+  /** キャッシュの上限(GB。0 は無効。詳細設計 §8.3)。 */
+  readonly cacheLimits: { readonly cloud: number; readonly pano: number };
+  /** 計測の桁(詳細設計 §13.3.2)。 */
+  readonly measureDigits: MeasureDigits;
+  /** POI を表示するか(詳細設計 §9.2.3)。 */
+  readonly showPois: boolean;
+  readonly model3d: Model3dSettings;
+}
+
+/** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
+export interface Model3dSettingsPatch {
+  readonly autoPreview?: boolean;
+  readonly selectionBox?: Partial<Model3dSettings['selectionBox']>;
+  readonly simultaneous?: boolean;
+  readonly libraryView?: LibraryView;
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -55,6 +112,21 @@ export interface SettingsPatch {
   readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<PanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
+  /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
+  readonly crop?: CropPatch;
+  /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
+  readonly dollhouse?: DollhousePatch;
+  readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
+  /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
+  readonly measureDigits?: MeasureDigits;
+  readonly showPois?: boolean;
+  readonly model3d?: Model3dSettingsPatch;
+}
+
+/** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
+export interface SettingsUpdated {
+  readonly settings: AppSettings;
+  readonly saved: boolean;
 }
 
 /** 既定値と範囲(機能設計 §2.6・§2.7)。main が丸めに使い、レンダラが入力の範囲に使う。 */
@@ -63,7 +135,16 @@ export const SETTINGS_LIMITS = {
   rightPanel: { min: 280, max: 560, default: 360 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: { min: 1, max: 5, default: 2 },
+  cacheLimits: CACHE_LIMITS,
 } as const;
+
+/** 3D モデルの設定の既定(機能設計 §13.16.1 と mmview2 の cad-preview-settings.service.ts の値。透明度 50% は不透明度 0.5)。 */
+export const DEFAULT_MODEL3D_SETTINGS: Model3dSettings = {
+  autoPreview: true,
+  selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 },
+  simultaneous: false,
+  libraryView: 'icon-l',
+};
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: null,
@@ -74,6 +155,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
+  crops: [],
+  dollhouses: [],
+  cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
+  measureDigits: DEFAULT_MEASURE_DIGITS,
+  showPois: true,
+  model3d: DEFAULT_MODEL3D_SETTINGS,
 };
 
 /** settings:get の値。 */
@@ -119,6 +206,39 @@ export interface InstanceView {
   readonly url: string;
   readonly name: string;
   readonly auth: AuthState;
+  readonly connectivity: Connectivity;
+  readonly reason: OfflineReason | null;
+  /** 最後にオンラインだった時刻(ミリ秒)。無ければ null。 */
+  readonly lastOnlineAt: number | null;
+}
+
+// ---- オフライン(詳細設計 §8.10) ----
+
+export type Connectivity = 'online' | 'offline';
+/** notLoggedIn はログインが無い、unreachable は接続できない。 */
+export type OfflineReason = 'notLoggedIn' | 'unreachable';
+
+/** connectivity:changed の値。closedSiteId は閉じたサイト、reopenDatasets は版が違うので開き直すデータセット。 */
+export interface ConnectivityChanged {
+  readonly instanceId: string;
+  readonly connectivity: Connectivity;
+  readonly reason: OfflineReason | null;
+  readonly lastOnlineAt: number | null;
+  readonly closedSiteId?: number;
+  readonly reopenDatasets?: readonly number[];
+}
+
+export function isConnectivityChanged(v: unknown): v is ConnectivityChanged {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o['instanceId'] === 'string' &&
+    (o['connectivity'] === 'online' || o['connectivity'] === 'offline') &&
+    (o['reason'] === null || o['reason'] === 'notLoggedIn' || o['reason'] === 'unreachable') &&
+    (o['lastOnlineAt'] === null || typeof o['lastOnlineAt'] === 'number') &&
+    (o['closedSiteId'] === undefined || typeof o['closedSiteId'] === 'number') &&
+    (o['reopenDatasets'] === undefined || (Array.isArray(o['reopenDatasets']) && o['reopenDatasets'].every((d) => typeof d === 'number')))
+  );
 }
 
 /** instances:list の値。 */
@@ -160,11 +280,36 @@ export interface DatasetView {
   readonly reason?: DatasetUnavailableReason;
 }
 
+/** sites:list の値。offline はキャッシュ(PIN)から返したときの理由で、オンラインなら無し。 */
+export interface SiteList {
+  readonly sites: SiteView[];
+  readonly offline?: OfflineReason;
+}
+
 /** site:open の値。 */
 export interface SiteOpened {
   /** 取り回し番号。閉じたサイトの番号の要求は aborted で返る。 */
   readonly handle: number;
   readonly datasets: DatasetView[];
+  /** キャッシュ(PIN)から開いたときの理由。 */
+  readonly offline?: OfflineReason;
+}
+
+/** site:model の階の 1 つ(詳細設計 §12.2.1)。高さはサイト座標 m。 */
+export interface FloorView {
+  /** 階の名前(文字列でなければ空。200 字で切る)。 */
+  readonly name: string;
+  /** 親の建物の名前。建物の無い階は null。 */
+  readonly building: string | null;
+  /** 床(scs_z_min)。 */
+  readonly floor: number;
+  /** 上端(scs_z_max)。床より大きい有限の数でなければ null。 */
+  readonly top: number | null;
+}
+
+/** site:model の値。 */
+export interface SiteModel {
+  readonly floors: FloorView[];
 }
 
 export interface CloudAttribute {
@@ -203,6 +348,8 @@ export interface DatasetOpened {
   readonly contentBox: Box3;
   readonly visibility: VisibilityMetadata | null;
   readonly matrix: AffineMatrix12;
+  /** キャッシュから開いていたデータセットをオンラインで開き直したとき、版が違えば真(表示を捨てて読み直す)。 */
+  readonly versionChanged?: boolean;
 }
 
 export const LAYERS = ['cloud', 'visibility'] as const;
@@ -225,6 +372,58 @@ export interface CloudReadNodeRequest extends CloudReadRequest {
   readonly expectedBytes: number;
 }
 
+// ---- POI(詳細設計 §9.2.2) ----
+
+/** 言語 → 文字列の辞書。キーの順は応答の順。 */
+export type LocalizedText = Readonly<Record<string, string>>;
+
+/** POI。アイコンの文字列も URL も載せず、メインが振った iconId で指す。 */
+export interface PoiView {
+  readonly id: number;
+  readonly typeId: number | null;
+  /** サイト座標。 */
+  readonly location: Vec3;
+  readonly titles: LocalizedText;
+  readonly descriptions: LocalizedText;
+  readonly iconId: number | null;
+  readonly importance: number;
+  /** UNIX ミリ秒。読めなければ null。 */
+  readonly updatedAt: number | null;
+}
+
+export interface PoiTypeView {
+  readonly id: number;
+  readonly groupId: number | null;
+  readonly name: LocalizedText;
+  readonly iconId: number | null;
+}
+
+export interface PoiGroupView {
+  readonly id: number;
+  readonly name: LocalizedText;
+}
+
+/** pois:list の値。種別・グループの一覧が失敗したら、その配列は空で失敗の種別を添える。 */
+export interface PoiList {
+  readonly pois: readonly PoiView[];
+  readonly types: readonly PoiTypeView[];
+  readonly groups: readonly PoiGroupView[];
+  readonly typesError: ResultError | null;
+  readonly groupsError: ResultError | null;
+}
+
+export const POI_ICON_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'] as const;
+export type PoiIconMime = (typeof POI_ICON_MIMES)[number];
+
+/** poi:icon の値。 */
+export interface PoiIcon {
+  readonly mime: PoiIconMime;
+  readonly bytes: Uint8Array;
+}
+
+/** アイコンの大きさの上限(1 MiB)。 */
+export const MAX_POI_ICON_BYTES = 1024 * 1024;
+
 /** 1 回の読み込みの size の上限(64 MiB)と解凍後の上限(256 MiB)。URL と表示名の字数の上限(詳細設計 §3.2)。 */
 export const MAX_READ_BYTES = 64 * 1024 * 1024;
 export const MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024;
@@ -232,12 +431,119 @@ export const MAX_URL_LENGTH = 2048;
 export const MAX_NAME_LENGTH = 200;
 export const MAX_CANCEL_IDS = 1024;
 
+// ---- 体積の計測の記録(詳細設計 §11.9・§11.10) ----
+
+/** 保存の検証に使う上限。 */
+export const VOLUME_LIMITS = {
+  nameMax: 100,
+  verticesMin: 3,
+  verticesMax: 200,
+  cellSizes: [0.05, 0.1, 0.2, 0.5],
+  maxCells: 10_000_000,
+  datasetsMax: 1000,
+  dateMax: 40,
+} as const;
+
+export type VolumeCeiling = null | { readonly ref: 'base'; readonly height: number } | { readonly ref: 'site'; readonly z: number };
+
+export interface VolumeConditions {
+  readonly base: 'surface' | 'horizontal';
+  /** 水平面の数値(サイト座標の高さ)。最も低い頂点・頂点の面なら null。 */
+  readonly height: number | null;
+  readonly cellSize: number;
+  readonly ceiling: VolumeCeiling;
+}
+
+export interface VolumeVertex {
+  /** サイト座標。 */
+  readonly x: number;
+  readonly y: number;
+  /** 確定の高さ。数値の水平面で求まらなかった頂点は null。 */
+  readonly z: number | null;
+}
+
+export interface VolumeResultValues {
+  readonly fill: number;
+  readonly cut: number;
+  readonly area: number;
+  readonly maxHeight: number;
+  /** 上面に使った点の数。 */
+  readonly points: number;
+  /** 高さの上限で除いた点の数。 */
+  readonly excluded: number;
+  /** 0〜1。 */
+  readonly filledRatio: number;
+  /** 底面 z = a x + b y + c(grid.origin からの相対)。 */
+  readonly plane: { readonly a: number; readonly b: number; readonly c: number };
+}
+
+export interface VolumeGridInfo {
+  /** 計算の原点 O(サイト座標)。 */
+  readonly origin: readonly [number, number, number];
+  /** 格子の起点(origin からの相対)。 */
+  readonly x0: number;
+  readonly y0: number;
+  readonly cellSize: number;
+  readonly cols: number;
+  readonly rows: number;
+}
+
+/** 保存する記録(id・savedAt はメインが付ける)。 */
+export interface VolumeRecordInput {
+  readonly name: string;
+  /** ISO 8601。 */
+  readonly computedAt: string;
+  readonly vertices: readonly VolumeVertex[];
+  readonly conditions: VolumeConditions;
+  readonly datasets: readonly { readonly id: number; readonly name: string }[];
+  readonly result: VolumeResultValues;
+  readonly grid: VolumeGridInfo;
+}
+
+export interface VolumeRecord extends VolumeRecordInput {
+  readonly id: string;
+  readonly savedAt: string;
+}
+
+/** 一覧の 1 行。読めない記録は readable が偽で、名前・盛り・日時は読めた分だけ。 */
+export interface VolumeListItem {
+  readonly id: string;
+  readonly name: string;
+  readonly fill: number | null;
+  readonly savedAt: string | null;
+  readonly readable: boolean;
+}
+
+/** volume:list の値。reset は索引を読めず退避して空にした。 */
+export interface VolumeList {
+  readonly items: VolumeListItem[];
+  readonly reset: boolean;
+}
+
+/** volume:load の値。 */
+export interface VolumeLoaded {
+  readonly record: VolumeRecord;
+  /** O.z からの上面(重み 0 は NaN)。 */
+  readonly top: Float32Array;
+  readonly filled: Uint8Array;
+}
+
+/** volume:save の引数。 */
+export interface VolumeSaveRequest {
+  readonly record: VolumeRecordInput;
+  readonly top: Float32Array;
+  readonly filled: Uint8Array;
+  readonly overwrite: boolean;
+}
+
+export type VolumeSaved = { readonly saved: string } | { readonly exists: true };
+
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge {
+export interface SiteVantageBridge extends Model3dBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
-  settingsUpdate(patch: SettingsPatch): Promise<Result<AppSettings>>;
+  settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
   instancesAdd(url: string, name?: string): Promise<Result<InstanceView>>;
   instancesRemove(instanceId: string): Promise<Result<void>>;
@@ -247,16 +553,44 @@ export interface SiteVantageBridge {
   authCancel(): Promise<Result<void>>;
   authRetry(): Promise<Result<void>>;
   authLogout(): Promise<Result<void>>;
-  sitesList(): Promise<Result<SiteView[]>>;
+  sitesList(): Promise<Result<SiteList>>;
   siteOpen(siteId: number): Promise<Result<SiteOpened>>;
   siteClose(): Promise<Result<void>>;
   datasetOpen(handle: number, datasetId: number): Promise<Result<DatasetOpened>>;
+  /** 開いているサイトの階(404 は空の列)。 */
+  siteModel(handle: number): Promise<Result<SiteModel>>;
   cloudReadHierarchy(request: CloudReadRequest): Promise<Result<Uint8Array>>;
   /** 解凍済みのバイト列。 */
   cloudReadNode(request: CloudReadNodeRequest): Promise<Result<Uint8Array>>;
   cloudCancel(requestIds: readonly number[]): Promise<Result<void>>;
+  /** 開いているサイトの記録(handle が開いているサイトの番号でなければ aborted)。 */
+  volumeList(handle: number): Promise<Result<VolumeList>>;
+  volumeLoad(handle: number, id: string): Promise<Result<VolumeLoaded>>;
+  volumeSave(handle: number, request: VolumeSaveRequest): Promise<Result<VolumeSaved>>;
+  volumeDelete(handle: number, id: string): Promise<Result<void>>;
+  /** 開いているサイトの計測(詳細設計 §13.4)。 */
+  measureList(handle: number): Promise<Result<MeasureList>>;
+  measurePut(handle: number, measurement: Measurement): Promise<Result<MeasurePutResult>>;
+  measureRemove(handle: number, id: string): Promise<Result<MeasureRemoveResult>>;
+  /** 開いているサイトの POI・種別・グループ(詳細設計 §9.3)。 */
+  poisList(handle: number): Promise<Result<PoiList>>;
+  /** pois:list で振ったアイコンの番号の画像。 */
+  poiIcon(handle: number, iconId: number): Promise<Result<PoiIcon>>;
   /** 戻りの関数で解除する。 */
   onAuthChanged(listener: (event: AuthChanged) => void): () => void;
+  // キャッシュと PIN(詳細設計 §8.4)。PIN はメインが発番する ID で指す。
+  cacheGet(): Promise<Result<CacheView>>;
+  cacheClear(kind: CacheKind): Promise<Result<void>>;
+  /** 戻りは PIN の ID。 */
+  cachePin(handle: number, includePois?: boolean): Promise<Result<string>>;
+  cacheResume(pinId: string): Promise<Result<void>>;
+  cacheCheck(pinId: string): Promise<Result<void>>;
+  cacheCancelPin(pinId: string): Promise<Result<void>>;
+  cacheUnpin(pinId: string): Promise<Result<void>>;
+  /** 戻りの関数で解除する。 */
+  onCacheChanged(listener: (view: CacheView) => void): () => void;
+  /** 戻りの関数で解除する。 */
+  onConnectivityChanged(listener: (event: ConnectivityChanged) => void): () => void;
 }
 
 // ---- 引数の検証 ----
@@ -268,6 +602,36 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 /** 点の大きさは 1〜5 の整数(機能設計 §2.6)。 */
 export const isPointSize = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= SETTINGS_LIMITS.pointSize.min && v <= SETTINGS_LIMITS.pointSize.max;
+/** 選択の枠の色: # と 16 進 6 桁(大小を問わない。持つときは英小文字にそろえる)。 */
+export const isSelectionColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+/** 選択の枠の不透明度: 0〜1。 */
+export const isSelectionOpacity = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
+export const isLibraryView = (v: unknown): v is LibraryView => (LIBRARY_VIEWS as readonly unknown[]).includes(v);
+
+/** 3D モデルの設定の変更。型・範囲の違い・知らないキーがあれば null。 */
+function parseModel3dPatch(v: unknown): Model3dSettingsPatch | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => !['autoPreview', 'selectionBox', 'simultaneous', 'libraryView'].includes(k))) return null;
+  const { autoPreview, selectionBox, simultaneous, libraryView } = v;
+  if (autoPreview !== undefined && typeof autoPreview !== 'boolean') return null;
+  if (simultaneous !== undefined && typeof simultaneous !== 'boolean') return null;
+  if (libraryView !== undefined && !isLibraryView(libraryView)) return null;
+  let box: Partial<Model3dSettings['selectionBox']> | undefined;
+  if (selectionBox !== undefined) {
+    if (!isRecord(selectionBox) || Object.keys(selectionBox).some((k) => !['visible', 'color', 'opacity'].includes(k))) return null;
+    const { visible, color, opacity } = selectionBox;
+    if (visible !== undefined && typeof visible !== 'boolean') return null;
+    if (color !== undefined && !isSelectionColor(color)) return null;
+    if (opacity !== undefined && !isSelectionOpacity(opacity)) return null;
+    box = { ...(visible === undefined ? {} : { visible }), ...(color === undefined ? {} : { color: color.toLowerCase() }), ...(opacity === undefined ? {} : { opacity }) };
+  }
+  return {
+    ...(autoPreview === undefined ? {} : { autoPreview }),
+    ...(box === undefined ? {} : { selectionBox: box }),
+    ...(simultaneous === undefined ? {} : { simultaneous }),
+    ...(libraryView === undefined ? {} : { libraryView }),
+  };
+}
 
 function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max: number }): Partial<PanelSettings> | null {
   if (!isRecord(v)) return null;
@@ -280,7 +644,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -300,6 +664,17 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     if (!isPointSize(v['pointSize'])) return null;
     out.pointSize = v['pointSize'];
   }
+  if (v['measureDigits'] !== undefined) {
+    const d = v['measureDigits'];
+    if (!isRecord(d)) return null;
+    const keys = Object.keys(d);
+    if (keys.length !== 3 || !isMeasureDigit('length', d['length']) || !isMeasureDigit('area', d['area']) || !isMeasureDigit('angle', d['angle'])) return null;
+    out.measureDigits = { length: d['length'], area: d['area'], angle: d['angle'] };
+  }
+  if (v['showPois'] !== undefined) {
+    if (typeof v['showPois'] !== 'boolean') return null;
+    out.showPois = v['showPois'];
+  }
   if (v['panels'] !== undefined) {
     const p = v['panels'];
     if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right')) return null;
@@ -307,6 +682,28 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const right = p['right'] === undefined ? undefined : parsePanelPatch(p['right'], SETTINGS_LIMITS.rightPanel);
     if (left === null || right === null) return null;
     out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }) };
+  }
+  if (v['crop'] !== undefined) {
+    const crop = parseCropPatch(v['crop']);
+    if (crop === null) return null;
+    out.crop = crop;
+  }
+  if (v['dollhouse'] !== undefined) {
+    const dollhouse = parseDollhousePatch(v['dollhouse']);
+    if (dollhouse === null) return null;
+    out.dollhouse = dollhouse;
+  }
+  if (v['cacheLimits'] !== undefined) {
+    const c = v['cacheLimits'];
+    if (!isRecord(c) || Object.keys(c).some((k) => k !== 'cloud' && k !== 'pano')) return null;
+    if (c['cloud'] !== undefined && !isCacheLimit('cloud', c['cloud'])) return null;
+    if (c['pano'] !== undefined && !isCacheLimit('pano', c['pano'])) return null;
+    out.cacheLimits = { ...(c['cloud'] === undefined ? {} : { cloud: c['cloud'] }), ...(c['pano'] === undefined ? {} : { pano: c['pano'] }) };
+  }
+  if (v['model3d'] !== undefined) {
+    const model3d = parseModel3dPatch(v['model3d']);
+    if (model3d === null) return null;
+    out.model3d = model3d;
   }
   return out;
 }
@@ -328,4 +725,96 @@ export function parseCloudReadNode(v: unknown): CloudReadNodeRequest | null {
   const expectedBytes = (v as Record<string, unknown>)['expectedBytes'];
   if (!isIntId(expectedBytes) || expectedBytes <= 0 || expectedBytes > MAX_DECOMPRESSED_BYTES) return null;
   return { ...base, expectedBytes };
+}
+
+// ---- 体積の記録の検証(詳細設計 §11.10) ----
+
+const isIsoDate = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= VOLUME_LIMITS.dateMax && !Number.isNaN(Date.parse(v));
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const hasOnly = (o: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(o).every((k) => keys.includes(k));
+
+/** 記録の名前(1〜100 字。前後の空白だけの名前は受けない)。 */
+export const isVolumeName = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= VOLUME_LIMITS.nameMax;
+
+function parseCeiling(v: unknown): VolumeCeiling | undefined {
+  if (v === null) return null;
+  if (!isRecord(v)) return undefined;
+  if (v['ref'] === 'base' && hasOnly(v, ['ref', 'height']) && finite(v['height']) && v['height'] > 0) return { ref: 'base', height: v['height'] };
+  if (v['ref'] === 'site' && hasOnly(v, ['ref', 'z']) && finite(v['z'])) return { ref: 'site', z: v['z'] };
+  return undefined;
+}
+
+function parseConditions(v: unknown): VolumeConditions | null {
+  if (!isRecord(v) || !hasOnly(v, ['base', 'height', 'cellSize', 'ceiling'])) return null;
+  const { base, height, cellSize } = v;
+  if (base !== 'surface' && base !== 'horizontal') return null;
+  if (height !== null && !finite(height)) return null;
+  if (base === 'surface' && height !== null) return null;
+  if (!(VOLUME_LIMITS.cellSizes as readonly unknown[]).includes(cellSize)) return null;
+  const ceiling = parseCeiling(v['ceiling']);
+  if (ceiling === undefined) return null;
+  return { base, height, cellSize: cellSize as number, ceiling };
+}
+
+function parseResultValues(v: unknown): VolumeResultValues | null {
+  if (!isRecord(v) || !hasOnly(v, ['fill', 'cut', 'area', 'maxHeight', 'points', 'excluded', 'filledRatio', 'plane'])) return null;
+  const { fill, cut, area, maxHeight, points, excluded, filledRatio, plane } = v;
+  if (!finite(fill) || fill < 0 || !finite(cut) || cut < 0 || !finite(area) || area <= 0 || !finite(maxHeight)) return null;
+  if (!isCount(points) || !isCount(excluded) || !finite(filledRatio) || filledRatio < 0 || filledRatio > 1) return null;
+  if (!isRecord(plane) || !hasOnly(plane, ['a', 'b', 'c']) || !finite(plane['a']) || !finite(plane['b']) || !finite(plane['c'])) return null;
+  return { fill, cut, area, maxHeight, points, excluded, filledRatio, plane: { a: plane['a'], b: plane['b'], c: plane['c'] } };
+}
+
+function parseGrid(v: unknown): VolumeGridInfo | null {
+  if (!isRecord(v) || !hasOnly(v, ['origin', 'x0', 'y0', 'cellSize', 'cols', 'rows'])) return null;
+  const { origin, x0, y0, cellSize, cols, rows } = v;
+  if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(finite)) return null;
+  if (!finite(x0) || !finite(y0) || !(VOLUME_LIMITS.cellSizes as readonly unknown[]).includes(cellSize)) return null;
+  if (!isCount(cols) || !isCount(rows) || cols === 0 || rows === 0 || cols * rows > VOLUME_LIMITS.maxCells) return null;
+  return { origin: [origin[0] as number, origin[1] as number, origin[2] as number], x0, y0, cellSize: cellSize as number, cols, rows };
+}
+
+/** 記録(id・savedAt を除く)の形と範囲。合わなければ null。 */
+export function parseVolumeRecordInput(v: unknown): VolumeRecordInput | null {
+  if (!isRecord(v) || !hasOnly(v, ['name', 'computedAt', 'vertices', 'conditions', 'datasets', 'result', 'grid'])) return null;
+  const { name, computedAt, vertices, datasets } = v;
+  if (!isVolumeName(name) || !isIsoDate(computedAt)) return null;
+  if (!Array.isArray(vertices) || vertices.length < VOLUME_LIMITS.verticesMin || vertices.length > VOLUME_LIMITS.verticesMax) return null;
+  const vs: VolumeVertex[] = [];
+  for (const p of vertices) {
+    if (!isRecord(p) || !hasOnly(p, ['x', 'y', 'z']) || !finite(p['x']) || !finite(p['y']) || (p['z'] !== null && !finite(p['z']))) return null;
+    vs.push({ x: p['x'], y: p['y'], z: p['z'] as number | null });
+  }
+  if (!Array.isArray(datasets) || datasets.length > VOLUME_LIMITS.datasetsMax) return null;
+  const ds: { id: number; name: string }[] = [];
+  for (const d of datasets) {
+    if (!isRecord(d) || !hasOnly(d, ['id', 'name']) || !isIntId(d['id']) || typeof d['name'] !== 'string' || d['name'].length > MAX_NAME_LENGTH) return null;
+    ds.push({ id: d['id'], name: d['name'] });
+  }
+  const conditions = parseConditions(v['conditions']);
+  const result = parseResultValues(v['result']);
+  const grid = parseGrid(v['grid']);
+  if (conditions === null || result === null || grid === null || grid.cellSize !== conditions.cellSize) return null;
+  return { name, computedAt, vertices: vs, conditions, datasets: ds, result, grid };
+}
+
+/** 保存した記録(id・savedAt を含む)。 */
+export function parseVolumeRecord(v: unknown): VolumeRecord | null {
+  if (!isRecord(v)) return null;
+  const { id, savedAt, ...rest } = v;
+  if (!isNonEmptyString(id) || !isIsoDate(savedAt)) return null;
+  const input = parseVolumeRecordInput(rest);
+  return input === null ? null : { ...input, id, savedAt };
+}
+
+/** volume:save の引数。上面の格子と補いの印の長さが列 × 行と一致すること、格子数が 1,000 万までを確かめる。 */
+export function parseVolumeSave(v: unknown): VolumeSaveRequest | null {
+  if (!isRecord(v) || !hasOnly(v, ['record', 'top', 'filled', 'overwrite'])) return null;
+  const { top, filled, overwrite } = v;
+  if (typeof overwrite !== 'boolean' || !(top instanceof Float32Array) || !(filled instanceof Uint8Array)) return null;
+  const record = parseVolumeRecordInput(v['record']);
+  if (record === null) return null;
+  const cells = record.grid.cols * record.grid.rows;
+  if (top.length !== cells || filled.length !== cells) return null;
+  return { record, top, filled, overwrite };
 }

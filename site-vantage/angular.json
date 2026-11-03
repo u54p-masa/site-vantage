@@ -17,9 +17,14 @@
             "index": "src/renderer/index.html",
             "browser": "src/renderer/main.ts",
             "tsConfig": "tsconfig.renderer.json",
-            "assets": [{ "glob": "**/*", "input": "src/renderer/i18n", "output": "i18n" }],
+            "assets": [
+              { "glob": "**/*", "input": "src/renderer/i18n", "output": "i18n" },
+              { "glob": "web-ifc.wasm", "input": "node_modules/web-ifc", "output": "wasm/web-ifc" },
+              { "glob": "occt-import-js.wasm", "input": "node_modules/occt-import-js/dist", "output": "wasm/occt" }
+            ],
             "styles": ["src/renderer/styles.scss"],
             "polyfills": [],
+            "externalDependencies": ["fs", "path"],
             "define": { "__SV_TEST_HOOKS__": "false" }
           },
           "configurations": {

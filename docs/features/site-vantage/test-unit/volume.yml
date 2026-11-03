@@ -1,0 +1,485 @@
+# test-unit.yml の分割パーツ(体積の計算: ポリゴン・底面・高さの上限・格子・体積の worker・精度)。帯は UT-900〜UT-949 / UT-W500〜UT-W519(UT-931〜UT-943・UT-W505 は volume-reader.yml)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 期待値は手計算か解析解で、本体の関数を通さない。座標はサイト座標(m)。精度の形は e2e/fake-ivion/shapes.ts を potree-encode.ts で Potree 2 のノードに組み、decodeNode(色を作らない指定)の出力を渡す(detailed-design.md §11.13)。「遠い座標」は同じ入力の x・y に (1e7, −1e7) を足したもの。
+cases:
+  - id: UT-900
+    type: blackbox
+    title: "ポリゴンの受け付けは頂点 3〜200・交差なし・0.01 m 以上の間隔・面積 0.01 m² 以上"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/polygon.ts の形の判定"
+    design_ref: "detailed-design.md §11.3.1、functional-design.md §10.4.4"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "a. 頂点 2・3・200・201 の単純なポリゴン b. 蝶ネクタイ形(辺が交わる) c. 頂点どうしの距離 0.01 と 0.0099 d. 頂点と隣でない辺の距離 0.01 と 0.0099 e. 面積 0.01 と 0.0099 の三角形。それぞれ近い座標と遠い座標で"
+    expected: "受け付けるのは 3・200 頂点、距離 0.01、面積 0.01 だけ。2・201 は頂点数、b は intersect、c・d の 0.0099 は tooClose、e の 0.0099 は tooSmall の理由。近い座標と遠い座標で判定が同じ"
+
+  - id: UT-901
+    type: blackbox
+    title: "内外は偶奇で決め、辺の上の点は内"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/polygon.ts の内外の判定"
+    design_ref: "detailed-design.md §11.3.1"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "L 字の凹ポリゴン (0,0)(4,0)(4,1)(1,1)(1,4)(0,4) で、点 a. (0.5, 3) b. (3, 3)(凹みの中) c. (2, 0)(辺の上) d. (4, 1)(頂点) e. (−0.1, 2)。遠い座標でも同じ"
+    expected: "a・c・d は内、b・e は外。遠い座標でも同じ"
+
+  - id: UT-902
+    type: blackbox
+    title: "面積は相対座標の靴紐の公式の絶対値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/polygon.ts の面積"
+    design_ref: "detailed-design.md §11.3.1、detailed-design.md §11.2"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "a. 10 m 四方を時計回りと反時計回り b. UT-901 の L 字 c. a と b を遠い座標で"
+    expected: "a は どちらも 100。b は 7。c は a・b と相対誤差 1e-12 以内で一致する"
+
+  - id: UT-903
+    type: blackbox
+    title: "格子の重みは格子とポリゴンの共通部分の面積と重心(凹のポリゴンを含む)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/polygon.ts の格子の重み"
+    design_ref: "detailed-design.md §11.3.1"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "格子 1 m で、a. 三角形 (0,0)(1,0)(0,1) と格子 [0,1]² b. UT-901 の L 字と格子 [0,2]×[0,2] を 1 m で分けた 4 つ c. 格子 [0.2,0.4]² を内に含む大きな正方形 d. どの辺も通らずポリゴンの外の格子"
+    expected: "a は面積 0.5・重心 (1/3, 1/3)。b は [1,2]×[1,2] が 0、他の 3 つが 1 で重心が格子の中心。c は格子の面積と中心。d は 0。各場合で重みの和がポリゴンの格子の内の面積と 1e-9 以内で一致する"
+
+  - id: UT-904
+    type: blackbox
+    title: "ノードとの交わりはサイトへ移した箱の x・y を 0.3 m 広げた矩形で見て、z を見ない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/polygon.ts のノードとの交わり"
+    design_ref: "detailed-design.md §11.3.1、functional-design.md §10.6"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "ポリゴン [0,10]² で、サイト座標の箱の x・y が a. [10.29, 11]×[0, 1] b. [10.31, 11]×[0, 1] c. [−5, 15]²(ポリゴンを含む) d. [4, 6]²(ポリゴンに含まれる) e. [−5, 15]×[4, 6](辺だけが交わる) f. a の箱を z が ±1,000 m に変えたもの g. データセットの箱を z 軸まわり 90° の行列で移すと a になる箱"
+    expected: "b だけ交わらず、他は交わる"
+
+  - id: UT-905
+    type: blackbox
+    title: "柱の中の割合は矩形とポリゴンの共通部分の面積 ÷ 矩形の面積"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/polygon.ts の柱の中の割合"
+    design_ref: "detailed-design.md §11.3.1"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "ポリゴン [−100, 100]×[0, 100] で、ノードの箱の x・y が a. [0, 10]×[20, 30] b. [0, 10]×[−5, 5]"
+    expected: "a は 1、b は 0.5"
+
+  - id: UT-906
+    type: blackbox
+    title: "分位点は順位で取り、下位 10% は ceil(0.10 n) − 1 番目、上位 5% は ceil(0.95 n) − 1 番目"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/quantile.ts"
+    design_ref: "detailed-design.md §11.3.2、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/quantile.test.ts
+    implemented: true
+    input: "値 1〜n を並べ替えた配列で n が a. 1(値 7 の 1 つ) b. 10 c. 20 d. 21。同じ値を重ねた配列と、同じ値の並べ方を 3 通り変えた配列"
+    expected: "下位 10% と上位 5% が a. 7 と 7 b. 1 と 10 c. 2 と 19 d. 3 と 20。並べ方を変えても同じ値"
+
+  - id: UT-907
+    type: blackbox
+    title: "頂点の高さは水平 0.3 m 以内の点の z の下位 10% で、点が無ければ vertexNoPoints"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/base-surface.ts の頂点の高さ"
+    design_ref: "detailed-design.md §11.3.2、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/base-surface.test.ts
+    implemented: true
+    input: "頂点 (0, 0) で a. 水平 0.2 m 以内に z = 1〜20 の 20 点と、水平 0.3001 m に z = −5 の点 b. 水平距離ちょうど 0.3 に z = −5 の点を 3 つ a に足す c. 4 頂点のうち 3 番目(0 始まり 2)の円に点が無い"
+    expected: "a は 2(−5 を使わない)。b は 23 点の下位 10% で −5。c は失敗 vertexNoPoints で頂点の番号 2 を添える"
+
+  - id: UT-908
+    type: blackbox
+    title: "頂点の面は頂点の (x, y, 高さ) への最小二乗の平面"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/base-surface.ts の頂点の面"
+    design_ref: "detailed-design.md §11.3.2、detailed-design.md §11.2、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/base-surface.test.ts
+    implemented: true
+    input: "a. 3 頂点 (0,0,1)(10,0,2)(0,10,3) b. 同一平面の 4 頂点 c. 4 頂点 (0,0,0)(1,0,0)(0,1,0)(1,1,1) d. a〜c を遠い座標で"
+    expected: "a は a = 0.1・b = 0.2 で 3 頂点を通る。b は 4 頂点を通る。c は a = b = 0.5 で頂点 (0,0) の面の高さが −0.25。d はサイト座標へ戻した面の高さが各頂点で a〜c と 1e-6 m 以内で一致する"
+
+  - id: UT-909
+    type: blackbox
+    title: "水平面は最も低い頂点の高さか入れた数値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/base-surface.ts の水平面"
+    design_ref: "detailed-design.md §11.3.2、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/base-surface.test.ts
+    implemented: true
+    input: "頂点の高さ 1.2・0.7・3.0 で a. 最も低い頂点 b. 数値 5.25"
+    expected: "どちらも a = b = 0 で、c が a. 0.7 b. 5.25(O からの相対で O.z を引いた値)"
+
+  - id: UT-910
+    type: blackbox
+    title: "高さの上限は none・site・base の 3 通りで、境界ちょうどの点は使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/base-surface.ts の高さの上限、src/renderer/volume/volume-accumulator.ts"
+    design_ref: "detailed-design.md §11.3.3、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "ポリゴン [0,10]²・格子 0.5 m で、頂点から 0.3 m より離れた別々の格子に z = 3.9・4.0・4.5 の点。頂点の円(ポリゴンの外の側)に z = 0・1・2 を 1 点ずつと z = 5 を 22 点・z = 9 を 30 点。条件 a. ceiling null・底面は数値の水平面 0 b. {ref: 'site', z: 4} c. 数値の水平面 1 と {ref: 'base', height: 3}"
+    expected: "a は 3 つの格子の上面が 3.9・4.0・4.5 で頂点の高さは使わない。b・c は z = 4.5 の格子が点なしとして補われ、4.0 の格子は 4.0 を使う。b は頂点の高さが 0(円の 3 点の下位 10%)"
+
+  - id: UT-911
+    type: blackbox
+    title: "底面が頂点の高さで決まる base の上限は、仮の底面 → 頂点の求め直し 1 回 → 確定の底面で格子を落とす順"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/base-surface.ts と src/renderer/volume/volume-accumulator.ts の確定"
+    design_ref: "detailed-design.md §11.3.3、functional-design.md §10.5"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "UT-910 の点で、4 頂点の円をすべて同じ点の並びにし、{ref: 'base', height: 2} を a. 頂点の面 b. 水平面の最も低い頂点 で求める"
+    expected: "1. 頂点の高さが 2(上限なしの 5 でも、求め直しを繰り返した 0 でもない)。2. 底面が z = 2。3. 格子の上限が 4 で、z = 3.9・4.0 を使い z = 4.5 を落とす(仮の底面の上限 7 で残さない)。a・b で同じ"
+
+  - id: UT-912
+    type: blackbox
+    title: "上限で候補や点が無くなれば失敗し、数える量は落とした後の点"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts の確定"
+    design_ref: "detailed-design.md §11.3.3、detailed-design.md §11.3.5、functional-design.md §10.10"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "a. 頂点 1(0 始まり)の円の点がすべて site の上限より上 b. ポリゴンの内の点がすべて上限より上 c. 内の点 10 点のうち 3 点が上限より上で、点のある格子が 1 つ減る"
+    expected: "a は vertexNoPoints で頂点の番号 1。b は noPoints。c は使った点の数が 7、最大の高さと補った割合が落とした後の格子から求めた値"
+
+  - id: UT-913
+    type: blackbox
+    title: "格子はサイト座標の格子の大きさの倍数の線に置き、外接矩形を線へ広げる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-grid.ts の格子の範囲"
+    design_ref: "detailed-design.md §11.3.4、detailed-design.md §11.2、functional-design.md §10.7"
+    spec_file: site-vantage/test/renderer/volume/volume-grid.test.ts
+    implemented: true
+    input: "格子 0.1 m で x が 0.05〜1.23・y が −0.17〜0.42 のポリゴンを、近い座標と、x・y に (1,000,000, 2,000,000) を足した座標で"
+    expected: "列 13・行 7 で、起点のサイト座標が (0.0, −0.2) と (1,000,000.0, 1,999,999.8)。O の x・y が (0.6, 0.1) と (1,000,000.6, 2,000,000.1)。起点の O からの相対が両方で (−0.6, −0.3) と 1e-9 以内で一致する"
+
+  - id: UT-914
+    type: blackbox
+    title: "点はポリゴンの内なら格子へ、頂点の円の内なら内外によらず頂点の候補へ、どちらでもなければ捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts の振り分け"
+    design_ref: "detailed-design.md §11.3.4、functional-design.md §10.7"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "ポリゴン [0,10]² に a. 内で頂点から遠い点 b. 頂点 (0,0) から 0.2 m の内の点 (0.1, 0.1) c. 同じく外の点 (−0.1, −0.1) d. 辺の上の点 (5, 0) e. 内でも円でもない点 (−1, 5)"
+    expected: "ack のポリゴンの内の数に a・b・d が入る。頂点 0 の候補に b・c が入る。e はどちらにも入らない"
+
+  - id: UT-915
+    type: blackbox
+    title: "格子の上面は格子の点の z の上位 5% の値"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts の確定"
+    design_ref: "detailed-design.md §11.3.4、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "数値の水平面 0 で、格子 A に z = 1〜20 の 20 点、格子 B に z = 3 の 1 点、格子 C に z = 1〜21 の 21 点を順不同で渡す"
+    expected: "result の上面が A 19・B 3・C 20(O.z からの相対の単精度を戻した値)"
+
+  - id: UT-916
+    type: blackbox
+    title: "補いは 8 近傍の前の走査の値の平均で、埋まるまで繰り返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-grid.ts の補い"
+    design_ref: "detailed-design.md §11.3.5、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-grid.test.ts
+    implemented: true
+    input: "重みがすべて正の格子で上面が a. 1 行 4 列 [5, 空, 空, 9] b. 1 行 5 列 [5, 空, 空, 空, 9] c. 3 × 3 で中央だけ空、周り 1〜8 d. 2 行 2 列 [[5, 空], [重み 0, 9]] e. すべて空"
+    expected: "a は [5, 5, 9, 9] で補った割合 0.5。b は [5, 5, 7, 9, 9] で 0.6。c は中央が 4.5。d は空の格子が 7 で、重み 0 の格子は値を持たず割合の分母に入らない(1/3)。e は noPoints"
+
+  - id: UT-917
+    type: blackbox
+    title: "盛りと掘りは重みの重心の底面で数え、最大の高さは点のある格子だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-grid.ts の体積と高さ"
+    design_ref: "detailed-design.md §11.3.5、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-grid.test.ts
+    implemented: true
+    input: "a. 正方形 [0,1]²・格子 0.5・底面 z = 0.2 x で、上面 1.05・1.15・0.05・−0.85(左下・右下・左上・右上) b. 三角形 (0,0)(1,0)(0,1)・格子 1 m・底面 z = 0.3 x + 0.6 y で上面 1.3 c. 正方形 [0,2]²・格子 1 m・底面 z = −2x − 2y で、左下・右下・左上の上面 −1・−3・−3、右上は点なし"
+    expected: "a は盛り 0.5・掘り 0.25・最大の高さ 1.0。b は底面の高さが重心 (1/3, 1/3) の 0.3 で盛り 0.5。c は右上の上面が補いで −7/3(底面からの高さ 11/3)で、最大の高さが 1(補った格子を含めない)。面積は靴紐の公式の値で、重みの和との差が 1e-9 以内。許容は単精度の上面の丸め 1e-6"
+
+  - id: UT-918
+    type: blackbox
+    title: "体積の worker は begin・node・finish を受け、ack・progress・result を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-protocol.ts の handleVolumeMessage"
+    design_ref: "detailed-design.md §11.5"
+    spec_file: site-vantage/test/renderer/volume/volume-protocol.test.ts
+    implemented: true
+    input: "begin(世代 1・格子 4 列 3 行・三角形のポリゴン)→ node 2 つ → finish を順に渡し、返す通知と transfer を集める"
+    expected: "1. node ごとに ack がノードの番号と内の点の数を持つ。2. progress の終えた行の数が増え、最後が 3。3. result が数値・頂点の高さ・底面の係数と、長さ 12 の上面(重み 0 の格子は NaN)・補いの印を持ち、2 つの配列の buffer が transfer にある"
+
+  - id: UT-919
+    type: blackbox
+    title: "世代が今の計算と違う通知は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-protocol.ts の handleVolumeMessage"
+    design_ref: "detailed-design.md §11.5、functional-design.md §10.6"
+    spec_file: site-vantage/test/renderer/volume/volume-protocol.test.ts
+    implemented: true
+    input: "世代 2 の begin の後に、世代 1 の node と finish を渡し、続けて世代 2 の node と finish を渡す"
+    expected: "世代 1 の通知には何も返さず、点も数えない。世代 2 の result は世代 2 の点だけから求めた値"
+
+  - id: UT-920
+    type: blackbox
+    title: "持つ点のバイト数が上限に達したら tooLarge を返して点を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts の上限"
+    design_ref: "detailed-design.md §11.5、requirements.md §4.1"
+    spec_file: site-vantage/test/renderer/volume/volume-protocol.test.ts
+    implemented: true
+    input: "begin の持つ点の上限を 800 バイトにし、ポリゴンの内の点(1 点 8 バイト)と、ポリゴンの外で頂点の円の内の候補(1 点 4 バイト)を a. 内 98 点と候補 3 点(796 バイト) b. a に候補を 1 点足す(800 バイト) の順に渡し、finish する"
+    expected: "a までは ack だけ。b で failure tooLarge が 1 回出て、その後の node と finish に result を返さない"
+
+  - id: UT-921
+    type: blackbox
+    title: "点のサイト座標は nodeMin と 12 項の行列を倍精度で当て、three を通さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts・volume-protocol.ts"
+    design_ref: "detailed-design.md §11.2"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "行列が z 軸まわり 90° と平行移動 (1,000,000.0, 2,000,000.0, 100.0)、nodeMin (12,345.125, 6,789.25, 3.5) の倍精度で、単精度の位置 (0.375, 0.125, 1.5) の 1 点を渡す。別に join(process.cwd(), 'src/renderer/volume') の原文を読む"
+    expected: "1. 点が振り分けられた格子と O.z からの高さが、手で解いたサイト座標 (993,210.625, 2,012,345.5, 105.0) から求めたものと一致する。2. volume/ の原文に three の import が無い"
+
+  - id: UT-922
+    type: blackbox
+    title: "精度: 格子に揃えた箱の盛りが 800 m³ の ±2%"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の箱)"
+    design_ref: "detailed-design.md §11.13、requirements.md §4.5"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "20 m × 20 m × 2 m の箱を格子の軸に揃えて置き、箱の外 1 m 以上の地面に 4 頂点を置いて、既定の底面・格子 0.1 m・上限なしで求める"
+    expected: "盛りが 784〜816 m³。掘りが 0.01 m³ 以下。最大の高さが 2 ± 1e-4 m。補った割合が 0。頂点の高さがすべて 0 ± 1e-4"
+
+  - id: UT-923
+    type: blackbox
+    title: "精度: 30° 傾けた箱の盛りが 800 m³ の ±2%"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の箱)"
+    design_ref: "detailed-design.md §11.13、requirements.md §4.5"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "UT-922 の箱を z 軸まわりに 30° 傾けて置き、同じ条件で求める"
+    expected: "盛りが 784〜816 m³。掘りが 0.01 m³ 以下"
+
+  - id: UT-924
+    type: blackbox
+    title: "精度: 円錐の盛りが 314.16 m³ の ±2%"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の円錐)"
+    design_ref: "detailed-design.md §11.13、requirements.md §4.5"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "半径 10 m・高さ 3 m の円錐(側面 z = 3 (1 − r ÷ 10))を地面に置き、外 1 m 以上の地面に頂点を置いて既定の条件で求める"
+    expected: "盛りが 307.88〜320.44 m³。最大の高さが 3 + 1e-4 m 以下で 2.9 m 以上"
+
+  - id: UT-925
+    type: blackbox
+    title: "精度: 逆さの円錐の穴の掘りが 314.16 m³ の ±2%"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の逆さの円錐)"
+    design_ref: "detailed-design.md §11.13、requirements.md §4.5"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "半径 10 m・深さ 3 m の逆さの円錐の穴を地面に開け、外 1 m 以上の地面に頂点を置いて既定の条件で求める"
+    expected: "掘りが 307.88〜320.44 m³。盛りが 0.01 m³ 以下"
+
+  - id: UT-926
+    type: blackbox
+    title: "精度: 上面の点を抜いた箱は補って求まり、補った割合が出る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の補いの形)"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.3.5、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "UT-922 の箱の上面から円板の領域の点を抜いた形を、同じ条件で求める"
+    expected: "盛りが 784〜816 m³。補った割合が 0 より大きく、円板の面積 ÷ ポリゴンの面積 の 0.5〜1.5 倍"
+
+  - id: UT-927
+    type: blackbox
+    title: "精度: 上限より上の板は、上限を底面からでもサイトの座標の高さでも指定すると数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の上限の形)"
+    design_ref: "detailed-design.md §11.13、detailed-design.md §11.3.3、requirements.md §3.10"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "UT-922 の箱の上に、上限より高い位置の板を置いた形を、高さの上限 a. {ref: 'base', height: 板の高さより低く箱の上面より高い値} b. 同じ高さの {ref: 'site', z} で求める"
+    expected: "a・b とも盛りが 784〜816 m³ で最大の高さが 2 ± 1e-4 m。a と b の結果の数値が一致する。使った点の数が上限なしより板の点の数だけ少ない"
+
+  - id: UT-928
+    type: blackbox
+    title: "精度: 上限を指定しないと積み物の上の板まで上面として数える"
+    origin: agent
+    status: active
+    priority: normal
+    accepted_constraint: "requirements.md §6.3"
+    target: "src/renderer/volume/volume-accumulator.ts(shapes.ts の上限の形)"
+    design_ref: "detailed-design.md §11.13、functional-design.md §10.12"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "UT-927 の形を上限なしで求める"
+    expected: "最大の高さが板の高さ ± 1e-4 m で、盛りが 816 m³ を超える"
+
+  - id: UT-929
+    type: blackbox
+    title: "精度: サイト座標が原点から遠くても結果が変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-accumulator.ts と src/renderer/volume/base-surface.ts"
+    design_ref: "detailed-design.md §11.2、detailed-design.md §11.13"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "UT-922 の箱と UT-924 の円錐を、データセットの行列が a. 単位行列 b. z 軸まわり 90° と平行移動 (1,000,000, −2,000,000, 50) で置き、頂点も同じ行列で移して求める"
+    expected: "a と b で使った点の数・補った割合が一致し、盛り・掘り・面積の差が値の 1e-4 倍以内、最大の高さの差が 1e-4 m 以内。どちらも ±2% に収まる"
+
+  - id: UT-930
+    type: blackbox
+    title: "既知の形の点は 0.05 m 間隔で格子の線から半間隔ずれ、地面が頂点の外まである"
+    origin: agent
+    status: active
+    priority: normal
+    target: "e2e/fake-ivion/shapes.ts"
+    design_ref: "detailed-design.md §11.13、requirements.md §4.5"
+    spec_file: site-vantage/test/fake-ivion/shapes.test.ts
+    implemented: true
+    input: "箱・円錐・逆さの円錐の点を作り、地面の点の x・y と 1 m² あたりの数を数える"
+    expected: "地面は 1 m² に 400 点。x・y を 0.05 で割った余りがすべて 0.025。地面の範囲が形の外 1 m の頂点より外まである。同じ種で 2 回作ると同じ点"
+
+  - id: UT-944
+    type: blackbox
+    title: "体積の定数の値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/volume-constants.ts"
+    design_ref: "detailed-design.md §11.11"
+    spec_file: site-vantage/test/renderer/volume/volume-constants.test.ts
+    implemented: true
+    input: "定数を読む"
+    expected: "行ごとの塊が 65,536 点、重ね表示の格子の上限が 1,000,000、計算の原点の z の丸めが 1 m"
+
+  - id: UT-W500
+    type: whitebox
+    title: "交わりと間隔の判定の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/polygon.ts"
+    design_ref: "detailed-design.md §11.3.1"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "a. 同一直線上で重なる 2 辺 b. 端点で触れる隣でない 2 辺 c. 平行で離れた 2 辺 d. 点と線分の最近点が端点の外側(端点までの距離)と内側"
+    expected: "a・b は intersect。c は通る。d は端点の外側では端点までの距離、内側では垂線の長さで 0.01 m を判定する"
+
+  - id: UT-W501
+    type: whitebox
+    title: "Sutherland–Hodgman の切り方の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/polygon.ts の格子の重み"
+    design_ref: "detailed-design.md §11.3.1"
+    spec_file: site-vantage/test/renderer/volume/polygon.test.ts
+    implemented: true
+    input: "a. 頂点が格子の辺の上にある b. 辺が格子の辺に重なる c. 辺が格子の角だけを通る d. 格子の 4 辺のそれぞれで内→外・外→内・外→外・内→内の辺"
+    expected: "重みと重心が手計算と 1e-12 以内で一致し、面積 0 の切れ端で NaN を返さない"
+
+  - id: UT-W502
+    type: whitebox
+    title: "その場の選択の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/quantile.ts"
+    design_ref: "detailed-design.md §11.3.2"
+    spec_file: site-vantage/test/renderer/volume/quantile.test.ts
+    implemented: true
+    input: "a. すべて同じ値 b. 2 要素 c. 昇順済み d. 降順 e. 枢軸と同じ値が多い配列 f. Float32Array の部分範囲"
+    expected: "すべて並べ替えた配列の同じ順位の値と一致する。f は範囲の外を読まず書き換えない"
+
+  - id: UT-W503
+    type: whitebox
+    title: "上限 3 通り × 底面 3 通りで、振り分けで捨てるか確定で落とすか"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/volume-accumulator.ts の振り分け"
+    design_ref: "detailed-design.md §11.3.3"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "上限が null・site・base と、底面が頂点の面・最も低い頂点・数値の水平面の 9 通りで、上限より上の内の点を 1 点含む node を渡す"
+    expected: "ack の内の点の数が、site と(base かつ数値の水平面)の 4 通りではその点を除いた数、他の 5 通りでは含めた数"
+
+  - id: UT-W504
+    type: whitebox
+    title: "行ごとの塊と確定の数え上げの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/volume/volume-accumulator.ts の保持と確定"
+    design_ref: "detailed-design.md §11.5"
+    spec_file: site-vantage/test/renderer/volume/volume-accumulator.test.ts
+    implemented: true
+    input: "a. 1 行に 65,536 点と 65,537 点 b. 点の無い行 c. 1 つの格子に 1 点だけの行 d. 1 行の全格子に点がある行"
+    expected: "どれも上面がその格子の点を直接並べて求めた値と一致し、progress が行の数だけ出る"

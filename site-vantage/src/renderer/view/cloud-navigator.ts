@@ -1,5 +1,8 @@
-// 点群表示のカメラ(詳細設計 §1.5)。CloudCamera を 1 つ持ち、視点の操作を受けて状態を進め、変わるたびに three のカメラへ写して changed を呼ぶ。
-// 量の計算はすべて cloud-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
+// 点群表示のカメラ(詳細設計 §1.5・§12.4.2)。一人称の CloudCamera かドールハウスのオービットの状態のどちらかを持ち、視点の操作を受けて状態を進め、
+// 変わるたびに今描いている CloudCamera を three のカメラへ写して changed を呼ぶ(呼び手は表示の種類を知らない)。表示の切り替えは 500 ms で動かす。
+// 量の計算はすべて cloud-camera.ts・orbit-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
+// 持ち手(詳細設計 §13.9.2・§14.7.1): どのボタン・修飾キーの押下も先に pointerClaim へ渡し、受けたら以後のポインタをそちらへ渡す。
+// クロップの取っ手と計測は左ボタンで修飾キーの無い押下だけを受け、3D モデルのギズモ・再配置・選択・メニューは他のボタンと修飾キーも見る。
 import type { PerspectiveCamera } from 'three';
 import {
   INERTIA_MS,
@@ -18,8 +21,17 @@ import {
   wheelMove,
   type CloudCamera,
 } from './cloud-camera.ts';
-import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers } from './cloud-gesture.ts';
+import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers, type ViewKind } from './cloud-gesture.ts';
+import { VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from './orbit-camera.ts';
+import { CLICK_MOVE_PX, POI_CLICK_SLOP_PX, POI_FOCUS_MS } from './constants.ts';
+import { focusStep } from './poi-pick.ts';
 import type { ViewEngine } from './view-engine.ts';
+
+/**
+ * ドラッグでないポインタの知らせ(詳細設計 §9.4.6)。hover はドラッグでない移動、leave は外れた・ドラッグ・ホイールの間、
+ * click は左の押下から離すまでの移動が 4 px 以内で押下のときに Shift が無いもの、escape は移動のキーと同じ条件で受けた Escape。
+ */
+export type PointerNote = { readonly kind: 'hover' | 'click'; readonly x: number; readonly y: number } | { readonly kind: 'leave' | 'escape' };
 
 export interface CloudNavigatorDeps {
   readonly frames: Pick<ViewEngine, 'onBeforeRender' | 'requestRender'>;
@@ -33,22 +45,81 @@ export interface CloudNavigatorDeps {
   panDepth(): number | null;
   /** ホイールとキーの移動の倍率(既定の量に掛ける)。 */
   moveSpeed(): number;
+  /** オービットの距離の上限(m。今の見せる範囲のドールハウスの視点の距離 × 5)。 */
+  orbitMaxDistance(): number;
   /** 状態が変わった(カメラへは写した後)。byUser は利用者の操作か。 */
   changed(cam: CloudCamera, byUser: boolean): void;
+  /** ポインタとキーを先に取る持ち手(3D モデルのギズモ・再配置 > クロップの取っ手 > 計測 > 3D モデルの選択・メニューの順に問う。詳細設計 §10.4・§13.9.2・§14.7.1)。 */
+  readonly pointerClaim?: PointerClaim;
+  /** ドラッグでないポインタの移動・クリック・Escape(POI の当たり判定)。 */
+  pointer?(note: PointerNote): void;
 }
+
+/** 押下の修飾キー(Ctrl は Ctrl か Meta)。 */
+export interface PointerModifiers extends DragModifiers {
+  readonly alt?: boolean;
+}
+
+/** 持ち手へ渡す押下の中身(詳細設計 §14.7.1)。クリックでも押した時の値。 */
+export interface ClaimPress {
+  /** 押したボタン(0 左・1 中・2 右)。 */
+  readonly button: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly pointerId: number;
+}
+
+/** 左ボタンで修飾キー(Shift・Ctrl)の無い押下か。クロップの取っ手と計測はこの押下だけを受ける。press を渡さない呼び方(単体試験)は左の押下とみなす。 */
+export function isPlainLeft(press: ClaimPress | undefined): boolean {
+  return press === undefined || (press.button === 0 && !press.shift && !press.ctrl);
+}
+
+/** ポインタとキーを先に取る口(詳細設計 §13.9.2。§14.7.1 でボタン・修飾キー・時刻を運ぶ形へ広げた)。座標は描く面の左上からの CSS の px、時刻は deps.now()。 */
+export interface PointerClaim {
+  /** どのボタン・修飾キーの押下でも先に問う(time は押した時刻)。真なら以後の移動・離す・取り消しをこちらへ渡し、視点を動かさない。 */
+  down(x: number, y: number, time: number, press: ClaimPress): boolean;
+  move(x: number, y: number): void;
+  /** time は離した時刻(動かさずに離したとき、持ち手が点を置くのに使う)。 */
+  up(x: number, y: number, time: number): void;
+  cancel(): void;
+  /** 押していない間の移動。canvas を出たら null。 */
+  hover(x: number | null, y: number | null): void;
+  /** 取らなかった押下を、押した位置から 3 px 以内(ユークリッド距離。動いた最大で見る)で離した(離した位置で。どのボタンでも)。 */
+  click(x: number, y: number, time: number, press: ClaimPress): void;
+  /** Enter・Backspace・Escape・Delete。真なら既定の動作を止める。 */
+  key(code: string): boolean;
+  /** 左の押下を取らなかったとき、この量(px)を超えて動くまで見回しを始めない(ちょうどでは始めない)。 */
+  lookDelayPx(): number;
+  /** 取っ手をドラッグしている(Escape を入力欄のフォーカスによらず取り消しに使う。クロップだけが持つ)。 */
+  readonly dragging?: boolean;
+}
+
+export { CLICK_MOVE_PX };
+/** 持ち手へ先に渡すキー。 */
+export const CLAIM_KEYS: readonly string[] = ['Enter', 'Backspace', 'Escape', 'Delete'];
 
 /** キーの知らせの要るところだけ(KeyboardEvent から)。 */
 export type NavKeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey' | 'preventDefault'> & {
   readonly target: unknown;
 };
 
+/** カメラの状態: 一人称か、オービットか。 */
+export type NavState = { readonly kind: 'firstPerson'; readonly cam: CloudCamera } | { readonly kind: 'orbit'; readonly orbit: OrbitState };
+
+const cameraOf = (state: NavState): CloudCamera => (state.kind === 'firstPerson' ? state.cam : orbitToCamera(state.orbit));
+
 interface Drag {
   readonly kind: DragKind;
   readonly button: number;
   readonly start: CloudCamera;
+  /** オービットで押したときの状態。 */
+  readonly startOrbit: OrbitState | null;
   readonly x: number;
   readonly y: number;
   readonly threshold: number;
+  /** 真なら閾値ちょうどでは始めない(持ち手の lookDelayPx。3 px では向きを変えない)。 */
+  readonly strict: boolean;
   readonly mPerPx: number;
   started: boolean;
   lastTime: number;
@@ -73,8 +144,15 @@ export function writeCloudCamera(cam: CloudCamera, camera: PerspectiveCamera): v
 
 export class CloudNavigator {
   readonly #deps: CloudNavigatorDeps;
+  /** 行き先の状態(切り替えの動きの間も行き先の種類で受ける)。 */
+  #state: NavState | null = null;
+  /** 今描いている CloudCamera。 */
   #cam: CloudCamera | null = null;
+  /** 切り替えの動きの印。止めたら null にし、古い印のフレームは偽を返す。 */
+  #transition: object | null = null;
   #drag: Drag | null = null;
+  /** 押下を pointerClaim が受けた(離すまで)。 */
+  #claimed = false;
   /** 慣性の印。止めたら null にし、古い印のフレームは偽を返す。 */
   #motion: object | null = null;
   #generation = 0;
@@ -82,13 +160,33 @@ export class CloudNavigator {
   #fast = false;
   #keysRunning = false;
   #lastKeyTime = 0;
+  /** 押している間の押下(クリックの判定と持ち手へ渡す中身。動いた最大の量を持つ)。 */
+  #press: { readonly x: number; readonly y: number; readonly info: ClaimPress; moved: number } | null = null;
+  /** POI のクリックの判定に使う左の押下(Shift なし。離すまで)。 */
+  #poiPress: { readonly x: number; readonly y: number } | null = null;
 
   constructor(deps: CloudNavigatorDeps) {
     this.#deps = deps;
   }
 
+  /** 今描いている CloudCamera(オービットなら orbitToCamera の結果。動きの間は補間の値)。 */
   get camera(): CloudCamera | null {
     return this.#cam;
+  }
+
+  /** 行き先の状態(動きの間も行き先)。 */
+  get state(): NavState | null {
+    return this.#state;
+  }
+
+  /** カメラの操作の種類(状態が無ければ null)。 */
+  get kind(): ViewKind | null {
+    return this.#state?.kind ?? null;
+  }
+
+  /** 視点を動かしている(ドラッグ・慣性・移動のキー)間は真(詳細設計 §13.5.4)。 */
+  get moving(): boolean {
+    return (this.#drag?.started ?? false) || this.#motion !== null || this.#keysRunning;
   }
 
   /** 押しているキー(試験で確かめる)。 */
@@ -96,10 +194,70 @@ export class CloudNavigator {
     return this.#keys;
   }
 
-  /** 状態を置き換える(動きを止める。利用者の操作として数えない)。 */
+  /** 一人称の状態へすぐ置き換える(setFirstPerson(cam, false))。 */
   set(cam: CloudCamera): void {
+    this.setFirstPerson(cam, false);
+  }
+
+  /** 一人称の状態へ置き換える。animate なら今の視点から 500 ms で動かす。利用者の操作として数えない。 */
+  setFirstPerson(cam: CloudCamera, animate: boolean): void {
+    this.#setState({ kind: 'firstPerson', cam }, animate);
+  }
+
+  /** オービットの状態へ置き換える。animate なら今の視点から 500 ms で動かす。利用者の操作として数えない。 */
+  setOrbit(orbit: OrbitState, animate: boolean): void {
+    this.#setState({ kind: 'orbit', orbit }, animate);
+  }
+
+  #setState(state: NavState, animate: boolean): void {
     this.#motion = null;
-    this.#apply(cam, false);
+    this.#endTransition();
+    const from = this.#cam;
+    if (!animate || from === null) {
+      this.#applyState(state, false);
+      return;
+    }
+    // 種類は動きの始めに替える(動きの間の入力は行き先の種類で受ける)。
+    this.#state = state;
+    this.#startTransition(from, cameraOf(state));
+  }
+
+  #startTransition(from: CloudCamera, to: CloudCamera): void {
+    const token = {};
+    this.#transition = token;
+    const generation = this.#generation;
+    const start = this.#deps.now();
+    this.#deps.frames.onBeforeRender((now) => {
+      const state = this.#state;
+      if (this.#transition !== token || generation !== this.#generation || state === null) return false;
+      const t = (now - start) / VIEW_TRANSITION_MS;
+      if (t >= 1) {
+        this.#transition = null;
+        this.#applyState(state, false);
+        return false;
+      }
+      this.#apply(interpolateCamera(from, to, t), false);
+      return true;
+    });
+    this.#deps.frames.requestRender();
+  }
+
+  /** 切り替えの動きを捨て、行き先の状態を置く。 */
+  #endTransition(): void {
+    if (this.#transition === null) return;
+    this.#transition = null;
+    if (this.#state !== null) this.#applyState(this.#state, false);
+  }
+
+  #applyState(state: NavState, byUser: boolean): void {
+    this.#state = state;
+    this.#apply(cameraOf(state), byUser);
+  }
+
+  /** 一人称の状態を進める(オービットでは何もしない)。 */
+  #applyFirstPerson(cam: CloudCamera, byUser: boolean): void {
+    if (this.#state?.kind === 'orbit') return;
+    this.#applyState({ kind: 'firstPerson', cam }, byUser);
   }
 
   #apply(cam: CloudCamera, byUser: boolean): void {
@@ -113,28 +271,53 @@ export class CloudNavigator {
   clear(): void {
     this.#generation++;
     this.#motion = null;
+    this.#transition = null;
+    this.#state = null;
     this.#drag = null;
+    this.#press = null;
+    if (this.#claimed) this.#deps.pointerClaim?.cancel();
+    this.#claimed = false;
     this.#keys.clear();
     this.#cam = null;
   }
 
   // ---- ポインタ ----
 
-  down(x: number, y: number, button: number, mods: DragModifiers): void {
-    const cam = this.#cam;
-    if (cam === null || !this.#deps.active()) return;
+  down(x: number, y: number, button: number, mods: PointerModifiers, pointerId = 0): void {
+    if (this.#cam === null || !this.#deps.active()) return;
     this.#motion = null;
-    const kind = dragKind(button, mods);
+    this.#endTransition();
+    const cam = this.#cam;
+    const state = this.#state;
+    const orbit = state?.kind === 'orbit' ? state.orbit : null;
+    const claim = this.#deps.pointerClaim;
+    // 取った押下の途中で別のボタンを押したら、取った側を取り消してから新しい押下として問う。
+    if (this.#claimed) {
+      this.#claimed = false;
+      claim?.cancel();
+    }
+    const info: ClaimPress = { button, shift: mods.shift === true, ctrl: mods.ctrl === true, alt: mods.alt === true, pointerId };
+    const plainLeft = isPlainLeft(info);
+    this.#press = { x, y, info, moved: 0 };
+    this.#drag = null;
+    // 持ち手を先に見る(Ctrl + 左の再配置・右のメニューも持ち手が判断する)。Shift + 左は取っ手の上でも平行移動。
+    if (claim !== undefined && claim.down(x, y, this.#deps.now(), info)) {
+      this.#claimed = true;
+      return;
+    }
+    const kind = dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit');
     if (kind === null) return;
     const now = this.#deps.now();
     this.#drag = {
       kind,
       button,
       start: cam,
+      startOrbit: orbit,
       x,
       y,
-      threshold: dragStartPx(button),
-      mPerPx: kind === 'pan' ? panMetersPerPx(cam, this.#deps.panDepth(), this.#deps.size().height) : 0,
+      threshold: plainLeft && claim !== undefined ? Math.max(dragStartPx(button), claim.lookDelayPx()) : dragStartPx(button),
+      strict: plainLeft && claim !== undefined && claim.lookDelayPx() > 0,
+      mPerPx: kind !== 'pan' ? 0 : orbit !== null ? orbitPanMetersPerPx(orbit, this.#deps.size().height) : panMetersPerPx(cam, this.#deps.panDepth(), this.#deps.size().height),
       started: false,
       lastTime: now,
       lastYaw: cam.yaw,
@@ -145,13 +328,28 @@ export class CloudNavigator {
   }
 
   move(x: number, y: number): void {
+    if (this.#press !== null) this.#press.moved = Math.max(this.#press.moved, Math.hypot(x - this.#press.x, y - this.#press.y));
+    if (this.#claimed) {
+      this.#deps.pointerClaim?.move(x, y);
+      return;
+    }
     const d = this.#drag;
-    if (d === null) return;
+    if (d === null) {
+      if (this.#press === null) this.#deps.pointerClaim?.hover(x, y);
+      return;
+    }
     const dx = x - d.x;
     const dy = y - d.y;
     if (!d.started) {
-      if (Math.hypot(dx, dy) < d.threshold) return;
+      const dist = Math.hypot(dx, dy);
+      if (dist < d.threshold || (d.strict && dist <= d.threshold)) return;
       d.started = true;
+    }
+    // オービットは慣性を持たない。
+    if (d.startOrbit !== null) {
+      const orbit = d.kind === 'orbit' ? orbitRotate(d.startOrbit, dx, dy, this.#deps.size().width) : orbitPan(d.startOrbit, dx, dy, d.mPerPx);
+      this.#applyState({ kind: 'orbit', orbit }, true);
+      return;
     }
     const next = d.kind === 'look' ? look(d.start, dx, dy, this.#deps.size().width) : pan(d.start, dx, dy, d.mPerPx);
     const now = this.#deps.now();
@@ -166,12 +364,23 @@ export class CloudNavigator {
       d.lastPitch = next.pitch;
     }
     d.lastTime = now;
-    this.#apply(next, true);
+    this.#applyFirstPerson(next, true);
   }
 
-  up(): void {
+  up(x?: number, y?: number): void {
+    const press = this.#press;
+    this.#press = null;
+    if (this.#claimed) {
+      this.#claimed = false;
+      this.#deps.pointerClaim?.up(x ?? press?.x ?? 0, y ?? press?.y ?? 0, this.#deps.now());
+      return;
+    }
     const d = this.#drag;
     this.#drag = null;
+    // 押下から離すまでの動きが 3 px 以内ならクリック(離した位置で。どのボタンでも。詳細設計 §14.7.1)。
+    if (press !== null && x !== undefined && y !== undefined && Math.max(press.moved, Math.hypot(x - press.x, y - press.y)) <= CLICK_MOVE_PX) {
+      this.#deps.pointerClaim?.click(x, y, this.#deps.now(), press.info);
+    }
     if (d === null || !d.started) return;
     // 慣性は左の見回しだけ。最後の動きから 100 ms 以内に離したとき。
     if (d.kind !== 'look' || d.button !== 0) return;
@@ -192,7 +401,7 @@ export class CloudNavigator {
       const dYaw = inertiaAmount(vYaw, t) - inertiaAmount(vYaw, done);
       const dPitch = inertiaAmount(vPitch, t) - inertiaAmount(vPitch, done);
       done = t;
-      this.#apply(turn(cam, dYaw, dPitch), true);
+      this.#applyFirstPerson(turn(cam, dYaw, dPitch), true);
       if (t >= INERTIA_MS) {
         this.#motion = null;
         return false;
@@ -201,14 +410,62 @@ export class CloudNavigator {
     });
   }
 
+  /** 位置だけを 500 ms で移す(緩急は 3 次の ease-out。詳細設計 §9.4.7)。押下・ホイール・移動のキーで止まる。各段は利用者の操作として数える。視点が無ければ何もしない。 */
+  flyTo(target: CloudCamera): void {
+    const from = this.#cam;
+    // ドールハウス(オービット)の間は一人称の視点へ移さない(状態とカメラがずれるため)。
+    if (from === null || this.#state?.kind === 'orbit') return;
+    const token = {};
+    this.#motion = token;
+    const generation = this.#generation;
+    const start = this.#deps.now();
+    this.#deps.frames.onBeforeRender((now) => {
+      if (this.#motion !== token || generation !== this.#generation || this.#cam === null) return false;
+      const t = Math.min(1, (now - start) / POI_FOCUS_MS);
+      this.#apply(focusStep(from, target, t), true);
+      if (t >= 1) {
+        this.#motion = null;
+        return false;
+      }
+      return true;
+    });
+  }
+
+  // ---- クリックとホバー ----
+
+  /** 左の押下(Shift なし)を覚える。 */
+  press(x: number, y: number, button: number, shift: boolean): void {
+    this.#poiPress = button === 0 && !shift ? { x, y } : null;
+  }
+
+  /** 離した: 押下からの移動が 4 px 以内ならクリックを知らせる。 */
+  release(x: number, y: number): void {
+    const p = this.#poiPress;
+    this.#poiPress = null;
+    if (p !== null && Math.hypot(x - p.x, y - p.y) <= POI_CLICK_SLOP_PX) this.#deps.pointer?.({ kind: 'click', x, y });
+  }
+
+  /** ポインタの移動: ドラッグの間は外し、ドラッグでなければホバーを知らせる。 */
+  hover(x: number, y: number): void {
+    // 持ち手(クロップの取っ手・計測)が押下を取っている間も外す。
+    this.#deps.pointer?.(this.#claimed || (this.#drag !== null && this.#drag.started) ? { kind: 'leave' } : { kind: 'hover', x, y });
+  }
+
   // ---- ホイール ----
 
   wheel(x: number, y: number, deltaY: number): void {
-    const cam = this.#cam;
-    if (cam === null || !this.#deps.active()) return;
+    if (this.#cam === null || !this.#deps.active()) return;
     this.#motion = null;
+    this.#deps.pointer?.({ kind: 'leave' });
+    this.#endTransition();
+    const state = this.#state;
+    if (state?.kind === 'orbit') {
+      this.#applyState({ kind: 'orbit', orbit: orbitWheel(state.orbit, deltaY, this.#deps.orbitMaxDistance()) }, true);
+      return;
+    }
+    const cam = this.#cam;
     const { width, height } = this.#deps.size();
-    this.#apply(wheelMove(cam, screenRayDir(cam, x, y, width, height), deltaY, this.#deps.moveSpeed()), true);
+    this.#applyFirstPerson(wheelMove(cam, screenRayDir(cam, x, y, width, height), deltaY, this.#deps.moveSpeed()), true);
   }
 
   // ---- キー ----
@@ -220,15 +477,43 @@ export class CloudNavigator {
         ? { tagName: el.tagName, type: typeof el.type === 'string' ? el.type : undefined, isContentEditable: el.isContentEditable === true }
         : null,
     );
-    return keyAccepted({ active: this.#deps.active() && this.#cam !== null, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, focus });
+    return keyAccepted({ active: this.#deps.active() && this.#cam !== null, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, focus, view: this.#state?.kind ?? 'firstPerson' });
   }
 
-  /** keydown。受けたら真(既定の動作は止めた)。 */
+  /** ポインタの取り消し(pointercancel)。クリックにしない。取った持ち手(3D モデルのギズモ・再配置、クロップの取っ手、計測)は取り消して押す前の状態へ戻す(途中の変形・箱・点で保存しない。機能設計 §9.5・詳細設計 §10.7・§13.9.2・§14.7.3)。 */
+  cancel(): void {
+    this.#press = null;
+    if (this.#claimed) {
+      this.#claimed = false;
+      this.#deps.pointerClaim?.cancel();
+      return;
+    }
+    this.up();
+  }
+
+
+  /** keydown。受けたら真(既定の動作は止めた)。取っ手のドラッグ中の Escape は入力欄のフォーカスによらず取り消す。 */
   keydown(e: NavKeyEvent): boolean {
     this.#fast = e.shiftKey;
+    const claim = this.#deps.pointerClaim;
+    if (e.code === 'Escape' && this.#claimed && claim?.dragging === true) {
+      e.preventDefault();
+      this.#claimed = false;
+      claim.cancel();
+      return true;
+    }
+    if (claim !== undefined && CLAIM_KEYS.includes(e.code) && this.#accepted(e) && claim.key(e.code)) {
+      e.preventDefault();
+      return true;
+    }
+    if (e.code === 'Escape') {
+      if (this.#accepted(e)) this.#deps.pointer?.({ kind: 'escape' });
+      return false;
+    }
     if (!isMoveKey(e.code) || !this.#accepted(e)) return false;
     e.preventDefault();
     this.#motion = null;
+    this.#endTransition();
     this.#keys.add(e.code);
     this.#runKeys();
     return true;
@@ -251,14 +536,14 @@ export class CloudNavigator {
     const generation = this.#generation;
     this.#deps.frames.onBeforeRender((now) => {
       const cam = this.#cam;
-      if (this.#keys.size === 0 || generation !== this.#generation || cam === null) {
+      if (this.#keys.size === 0 || generation !== this.#generation || cam === null || this.#state?.kind === 'orbit') {
         this.#keysRunning = false;
         if (generation !== this.#generation) this.#keys.clear();
         return false;
       }
       const dt = Math.min(MOVE_KEY_MAX_DT, now - this.#lastKeyTime);
       this.#lastKeyTime = now;
-      this.#apply(moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
+      this.#applyFirstPerson(moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
       return true;
     });
   }
@@ -273,28 +558,46 @@ export class CloudNavigator {
       if (!this.#deps.active() || this.#cam === null) return;
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = local(e);
-      this.down(x, y, e.button, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+      this.press(x, y, e.button, e.shiftKey);
+      this.down(x, y, e.button, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey }, e.pointerId);
     };
     const pointermove = (e: PointerEvent): void => {
       const [x, y] = local(e);
       this.move(x, y);
+      this.hover(x, y);
     };
-    const pointerup = (): void => this.up();
+    const pointerup = (e: PointerEvent): void => {
+      const [x, y] = local(e);
+      // 持ち手(クロップの取っ手・計測)が取った押下は POI のクリックにしない。
+      const claimed = this.#claimed;
+      this.up(x, y);
+      if (claimed) this.#poiPress = null;
+      this.release(x, y);
+    };
+    const pointercancel = (): void => {
+      this.#poiPress = null;
+      this.cancel();
+    };
+    const pointerleave = (): void => {
+      if (this.#press === null) this.#deps.pointerClaim?.hover(null, null);
+      this.#deps.pointer?.({ kind: 'leave' });
+    };
     const wheel = (e: WheelEvent): void => {
       if (!this.#deps.active() || this.#cam === null) return;
       e.preventDefault();
       const [x, y] = local(e);
       this.wheel(x, y, e.deltaY);
     };
-    // 右クリックのメニューは持たない。
+    // ブラウザの右クリックのメニューは出さない(3D 表示のメニューは 3D モデルの持ち手が開く)。
     const menu = (e: Event): void => e.preventDefault();
     const keydown = (e: KeyboardEvent): void => void this.keydown(e);
     const keyup = (e: KeyboardEvent): void => this.keyup(e);
     const blur = (): void => this.blur();
     canvas.addEventListener('pointerdown', pointerdown as EventListener);
     canvas.addEventListener('pointermove', pointermove as EventListener);
-    canvas.addEventListener('pointerup', pointerup);
-    canvas.addEventListener('pointercancel', pointerup);
+    canvas.addEventListener('pointerup', pointerup as EventListener);
+    canvas.addEventListener('pointercancel', pointercancel);
+    canvas.addEventListener('pointerleave', pointerleave);
     canvas.addEventListener('wheel', wheel as EventListener, { passive: false });
     canvas.addEventListener('contextmenu', menu);
     win.addEventListener('keydown', keydown);
@@ -303,8 +606,9 @@ export class CloudNavigator {
     return () => {
       canvas.removeEventListener('pointerdown', pointerdown as EventListener);
       canvas.removeEventListener('pointermove', pointermove as EventListener);
-      canvas.removeEventListener('pointerup', pointerup);
-      canvas.removeEventListener('pointercancel', pointerup);
+      canvas.removeEventListener('pointerup', pointerup as EventListener);
+      canvas.removeEventListener('pointercancel', pointercancel);
+      canvas.removeEventListener('pointerleave', pointerleave);
       canvas.removeEventListener('wheel', wheel as EventListener);
       canvas.removeEventListener('contextmenu', menu);
       win.removeEventListener('keydown', keydown);

@@ -1,0 +1,163 @@
+// 計測の種類・保存と IPC の形・上限と検証、1 サイトの列への書き・消し(詳細設計 §13.2・§13.3・§13.4)。main と renderer が同じ関数を使う。
+// shared は Node も electron も import しない。
+import { type Result, err, ok } from './result.ts';
+
+export const MEASURE_KINDS = ['point', 'distance', 'height', 'angle', 'area', 'circle', 'azimuth', 'section'] as const;
+export type MeasureKind = (typeof MEASURE_KINDS)[number];
+
+/** サイト座標(m)の 1 点。 */
+export type MeasurePoint = readonly [number, number, number];
+
+/** 1 件の計測(詳細設計 §13.2)。値は持たず、点からいつも求め直す。 */
+export interface Measurement {
+  /** レンダラが crypto.randomUUID() で発番する。 */
+  readonly id: string;
+  readonly kind: MeasureKind;
+  /** 1〜100 字(コードポイントで数える)。 */
+  readonly name: string;
+  readonly visible: boolean;
+  readonly points: readonly MeasurePoint[];
+  /** section だけ。帯の全幅(m)。 */
+  readonly width?: number;
+  /** 作った時刻(UNIX ミリ秒の整数)。 */
+  readonly createdAt: number;
+}
+
+/** 上限(詳細設計 §13.11)。 */
+export const MEASURE_LIMITS = {
+  perSite: 1000,
+  maxPoints: 200,
+  nameLength: 100,
+  /** id の字数の上限(UUID は 36 字)。 */
+  idLength: 64,
+  fileBytes: 32 * 1024 * 1024,
+  /** 座標の絶対値の上限(m)。 */
+  coordinate: 1e8,
+  sectionWidth: { min: 0.05, max: 50, default: 0.5 },
+} as const;
+
+/** 種類ごとの点の数の範囲(機能設計 §12.5)。 */
+export function pointCountRange(kind: MeasureKind): { readonly min: number; readonly max: number } {
+  switch (kind) {
+    case 'point':
+      return { min: 1, max: 1 };
+    case 'distance':
+      return { min: 2, max: MEASURE_LIMITS.maxPoints };
+    case 'area':
+      return { min: 3, max: MEASURE_LIMITS.maxPoints };
+    case 'angle':
+    case 'circle':
+      return { min: 3, max: 3 };
+    default:
+      return { min: 2, max: 2 };
+  }
+}
+
+/** measure:list の値。 */
+export interface MeasureList {
+  readonly measurements: readonly Measurement[];
+  /** ファイルを読めず、空の列で始めた(読んだ後の最初の 1 回だけ真)。 */
+  readonly loadFailed: boolean;
+}
+
+/** measure:put の値。saved が偽でも成功(メモリの値は新しい。§13.4)。 */
+export interface MeasurePutResult {
+  readonly measurement: Measurement;
+  readonly saved: boolean;
+}
+
+/** measure:remove の値。 */
+export interface MeasureRemoveResult {
+  readonly saved: boolean;
+}
+
+/** 計測の桁(小数の桁数。詳細設計 §13.3.2)。 */
+export interface MeasureDigits {
+  readonly length: number;
+  readonly area: number;
+  readonly angle: number;
+}
+
+export const MEASURE_DIGITS_LIMITS = {
+  length: { min: 1, max: 4, default: 3 },
+  area: { min: 1, max: 3, default: 2 },
+  angle: { min: 0, max: 2, default: 1 },
+} as const;
+
+export const DEFAULT_MEASURE_DIGITS: MeasureDigits = { length: 3, area: 2, angle: 1 };
+
+export const isMeasureDigit = (key: keyof MeasureDigits, v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= MEASURE_DIGITS_LIMITS[key].min && v <= MEASURE_DIGITS_LIMITS[key].max;
+
+/** 名前の字数(コードポイント)。 */
+export const nameLength = (name: string): number => Array.from(name).length;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const KEYS = new Set(['id', 'kind', 'name', 'visible', 'points', 'width', 'createdAt']);
+
+function parsePoint(v: unknown): MeasurePoint | null {
+  if (!Array.isArray(v) || v.length !== 3) return null;
+  for (const c of v) if (typeof c !== 'number' || !Number.isFinite(c) || Math.abs(c) > MEASURE_LIMITS.coordinate) return null;
+  return [v[0] as number, v[1] as number, v[2] as number];
+}
+
+/** 計測 1 件の検証。形・種類・種類ごとの点の数・有限の数・名前の長さ・帯の幅の範囲が合わなければ null。知らないキーも拒む。 */
+export function parseMeasurement(v: unknown): Measurement | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => !KEYS.has(k))) return null;
+  const { id, kind, name, visible, points, width, createdAt } = v;
+  if (typeof id !== 'string' || id === '' || id.length > MEASURE_LIMITS.idLength) return null;
+  if (!(MEASURE_KINDS as readonly unknown[]).includes(kind)) return null;
+  const k = kind as MeasureKind;
+  if (typeof name !== 'string' || name === '' || nameLength(name) > MEASURE_LIMITS.nameLength) return null;
+  if (typeof visible !== 'boolean') return null;
+  if (typeof createdAt !== 'number' || !Number.isSafeInteger(createdAt) || createdAt < 0) return null;
+  if (!Array.isArray(points)) return null;
+  const range = pointCountRange(k);
+  if (points.length < range.min || points.length > range.max) return null;
+  const parsed: MeasurePoint[] = [];
+  for (const p of points) {
+    const q = parsePoint(p);
+    if (q === null) return null;
+    parsed.push(q);
+  }
+  if (k === 'section') {
+    if (typeof width !== 'number' || !Number.isFinite(width) || width < MEASURE_LIMITS.sectionWidth.min || width > MEASURE_LIMITS.sectionWidth.max) return null;
+    return { id, kind: k, name, visible, points: parsed, width, createdAt };
+  }
+  if (width !== undefined) return null;
+  return { id, kind: k, name, visible, points: parsed, createdAt };
+}
+
+/** 読んだ列を確かめる: 形の合わない行と重なる id の後ろの行を捨て、上限を超える分は後ろを捨てる(§13.3.1)。 */
+export function sanitizeMeasurements(rows: readonly unknown[]): Measurement[] {
+  const out: Measurement[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (out.length >= MEASURE_LIMITS.perSite) break;
+    const m = parseMeasurement(row);
+    if (m === null || seen.has(m.id)) continue;
+    seen.add(m.id);
+    out.push(m);
+  }
+  return out;
+}
+
+/** 書き: 同じ id を置き換え、無ければ末尾へ足す。新しい id で上限を超えるなら invalidArgument。元の列は書き換えない。 */
+export function putMeasurement(list: readonly Measurement[], m: Measurement): Result<Measurement[]> {
+  const i = list.findIndex((x) => x.id === m.id);
+  if (i >= 0) {
+    const next = [...list];
+    next[i] = m;
+    return ok(next);
+  }
+  if (list.length >= MEASURE_LIMITS.perSite) return err('invalidArgument');
+  return ok([...list, m]);
+}
+
+/** 消す。その id が無ければ invalidArgument。 */
+export function removeMeasurement(list: readonly Measurement[], id: string): Result<Measurement[]> {
+  const i = list.findIndex((x) => x.id === id);
+  if (i < 0) return err('invalidArgument');
+  return ok([...list.slice(0, i), ...list.slice(i + 1)]);
+}

@@ -1,11 +1,12 @@
 // settings-store.ts(詳細設計 §2.1、機能設計 §3.3)。
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { registerIpc } from '../../src/main/ipc.ts';
 import { SETTINGS_BROKEN_FILE, SETTINGS_FILE, SETTINGS_VERSION, SettingsStore } from '../../src/main/settings-store.ts';
-import { CHANNELS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
+import { CHANNELS, DEFAULT_MODEL3D_SETTINGS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
+import type { CropBox } from '../../src/shared/crop.ts';
 import { makeBackend } from './backend-harness.ts';
 import { fakeIpcMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -25,7 +26,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -37,7 +38,9 @@ describe('SettingsStore', () => {
   it('UT-131 保存するものだけが次回に引き継がれる', () => {
     const d = tmp();
     const m = makeBackend(d);
-    const after = m.settings.patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false, width: 300 }, right: { width: 400 } } });
+    const after = m.settings.patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, showPois: false, panels: { left: { open: false, width: 300 }, right: { width: 400 } }, measureDigits: { length: 4, area: 1, angle: 0 } }).settings;
+    expect(after.measureDigits).toEqual({ length: 4, area: 1, angle: 0 });
+    expect(after.showPois).toBe(false);
     expect(after.panels.left).toEqual({ open: false, width: 300 });
     expect(after.panels.right).toEqual({ open: true, width: 400 });
     expect(new SettingsStore(d).settings).toEqual(after);
@@ -46,13 +49,13 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
   it('一部の項目の変更は他を残す', () => {
     const d = tmp();
-    const after = new SettingsStore(d).patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false } } });
+    const after = new SettingsStore(d).patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false } } }).settings;
     expect(after.panels.left).toEqual({ open: false, width: 280 });
     expect(after.panels.right.width).toBe(360);
     expect(new SettingsStore(d).settings).toEqual(after);
@@ -61,7 +64,7 @@ describe('SettingsStore', () => {
   it('null の変更で OS の値へ戻せる', () => {
     const s = new SettingsStore(tmp());
     s.patch({ language: 'ja' });
-    expect(s.patch({ language: null }).language).toBeNull();
+    expect(s.patch({ language: null }).settings.language).toBeNull();
   });
 
   it('UT-127 instances の不正な行を読み飛ばす', () => {
@@ -86,10 +89,41 @@ describe('SettingsStore', () => {
     ['pointSize', 0, 2],
     ['pointSize', 6, 2],
     ['pointSize', 1.5, 2],
+    ['showPois', false, false],
+    ['showPois', 'false', true],
+    ['showPois', 0, true],
+    ['showPois', null, true],
   ])('UT-132 読んだ %s の値 %s はその項目だけ %s になり知らせない', (key, value, expected) => {
     const s = new SettingsStore(withFile({ version: 1, theme: 'dark', [key]: value }));
     expect((s.settings as unknown as Record<string, unknown>)[key]).toBe(expected);
     expect(s.settings.theme).toBe('dark');
+    expect(s.loadFailed).toBe(false);
+  });
+
+  it.each([
+    ['length', 1, 1],
+    ['length', 4, 4],
+    ['length', 0, 3],
+    ['length', 5, 3],
+    ['area', 1, 1],
+    ['area', 3, 3],
+    ['area', 0, 2],
+    ['area', 4, 2],
+    ['angle', 0, 0],
+    ['angle', 2, 2],
+    ['angle', -1, 1],
+    ['angle', 3, 1],
+    ['angle', 1.5, 1],
+  ] as const)('UT-132 読んだ measureDigits の %s %s は %s で読み、他の 2 項目は残す', (key, value, expected) => {
+    const digits = { length: 4, area: 3, angle: 2, [key]: value };
+    const s = new SettingsStore(withFile({ version: 1, measureDigits: digits }));
+    expect(s.settings.measureDigits).toEqual({ length: 4, area: 3, angle: 2, [key]: expected });
+    expect(s.loadFailed).toBe(false);
+  });
+
+  it('UT-132 measureDigits そのものが文字列なら 3 項目とも既定', () => {
+    const s = new SettingsStore(withFile({ version: 1, measureDigits: 'x' }));
+    expect(s.settings.measureDigits).toEqual({ length: 3, area: 2, angle: 1 });
     expect(s.loadFailed).toBe(false);
   });
 
@@ -168,14 +202,21 @@ describe('SettingsStore', () => {
     m.settings.patch({ pointSize: 3 });
     const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
     const { call } = ipcOver(m);
-    for (const patch of [{ pointBudget: 3_000_000 }, { pointSize: 6 }, { panels: { left: { width: 481 } } }]) {
+    for (const patch of [{ pointBudget: 3_000_000 }, { pointSize: 6 }, { panels: { left: { width: 481 } } }, { measureDigits: { length: 5, area: 2, angle: 1 } }, { measureDigits: { length: 4 } }, { showPois: 'false' }, { showPois: 0 }, { showPois: null }]) {
       expect(await call(CHANNELS.settingsUpdate, patch), JSON.stringify(patch)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
       expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
     }
-    const r = (await call(CHANNELS.settingsUpdate, { pointBudget: 16_000_000 })) as { ok: true; value: { pointBudget: number } };
+    const r = (await call(CHANNELS.settingsUpdate, { pointBudget: 16_000_000 })) as { ok: true; value: { settings: { pointBudget: number }; saved: boolean } };
     expect(r.ok).toBe(true);
-    expect(r.value.pointBudget).toBe(16_000_000);
+    expect(r.value.settings.pointBudget).toBe(16_000_000);
+    expect(r.value.saved).toBe(true);
     expect(fileOf(d)['pointBudget']).toBe(16_000_000);
+    const f = (await call(CHANNELS.settingsUpdate, { measureDigits: { length: 4, area: 1, angle: 0 } })) as { ok: true; value: { settings: { measureDigits: unknown } } };
+    expect(f.value.settings.measureDigits).toEqual({ length: 4, area: 1, angle: 0 });
+    expect(fileOf(d)['measureDigits']).toEqual({ length: 4, area: 1, angle: 0 });
+    const g = (await call(CHANNELS.settingsUpdate, { showPois: false })) as { ok: true; value: { settings: { showPois: boolean } } };
+    expect(g).toMatchObject({ ok: true, value: { settings: { showPois: false } } });
+    expect(fileOf(d)['showPois']).toBe(false);
   });
 
   it.each([
@@ -201,6 +242,80 @@ describe('SettingsStore', () => {
   });
 });
 
+const BOX: CropBox = { center: [1, 2, 3], size: [4, 5, 6], yaw: 0.5 };
+const INST_A = { id: 'A', url: 'https://a.example', name: 'A' };
+
+describe('UT-805 読み込みは不正な行と一覧に無いインスタンスの行を捨て、知らせない', () => {
+  it('正しい行だけが残り、loadFailed は偽で他の項目も読める', () => {
+    const d = withFile({
+      version: 1,
+      pointSize: 4,
+      instances: [INST_A],
+      crops: [
+        { instanceId: 'A', siteId: 1, box: BOX },
+        { instanceId: 'A', siteId: 2, box: { ...BOX, size: [0.05, 1, 1] } },
+        { instanceId: 'A', siteId: 3, box: { ...BOX, yaw: 4 } },
+        { instanceId: 'A', siteId: '4', box: BOX },
+        { instanceId: 'B', siteId: 5, box: BOX },
+        null,
+      ],
+    });
+    const s = new SettingsStore(d);
+    expect(s.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    expect(s.loadFailed).toBe(false);
+    expect(s.settings.pointSize).toBe(4);
+  });
+});
+
+describe('UT-806 読み込みの重なりは後ろを残し、500 行を超えたら後ろの 500 行', () => {
+  const load = (crops: unknown, withCrops = true) => new SettingsStore(withFile({ version: 1, instances: [INST_A], ...(withCrops ? { crops } : {}) }));
+  it('a. 同じ組が 2 行', () => {
+    const later = { ...BOX, yaw: 1 };
+    expect(load([{ instanceId: 'A', siteId: 1, box: BOX }, { instanceId: 'A', siteId: 1, box: later }]).settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: later }]);
+  });
+  it('b. 501 行', () => {
+    const rows = Array.from({ length: 501 }, (_, i) => ({ instanceId: 'A', siteId: i, box: BOX }));
+    expect(load(rows).settings.crops).toEqual(rows.slice(1));
+  });
+  it('c. オブジェクト d. 無い', () => {
+    for (const s of [load({ a: 1 }), load(undefined, false)]) {
+      expect(s.settings.crops).toEqual([]);
+      expect(s.loadFailed).toBe(false);
+    }
+  });
+});
+
+describe('UT-807 patch の crop を列へ当て、{settings, saved} を返して保存する', () => {
+  it('書いて読み直し、消して読み直す', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const r = new SettingsStore(d).patch({ crop: { instanceId: 'A', siteId: 1, box: BOX } });
+    expect(r.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    expect(r.saved).toBe(true);
+    const again = new SettingsStore(d);
+    expect(again.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    again.patch({ crop: { instanceId: 'A', siteId: 1, box: null } });
+    expect(new SettingsStore(d).settings.crops).toEqual([]);
+  });
+});
+
+describe('UT-808 書けなくてもメモリの値は新しくし、saved を偽で返し、次の書き込みで列の全体を書く', () => {
+  it('書き込みの失敗の後の書き込みで両方の行が残る', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    // settings.json の所を中身のあるフォルダにして rename を失敗させる。
+    rmSync(join(d, SETTINGS_FILE));
+    mkdirSync(join(d, SETTINGS_FILE, 'x'), { recursive: true });
+    const first = s.patch({ crop: { instanceId: 'A', siteId: 1, box: BOX } });
+    expect(first.saved).toBe(false);
+    expect(first.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    expect(s.settings.crops).toEqual(first.settings.crops);
+    rmSync(join(d, SETTINGS_FILE), { recursive: true });
+    const second = s.patch({ crop: { instanceId: 'A', siteId: 2, box: BOX } });
+    expect(second.saved).toBe(true);
+    expect(new SettingsStore(d).settings.crops.map((r) => r.siteId)).toEqual([1, 2]);
+  });
+});
+
 function ipcOver(m: ReturnType<typeof makeBackend>) {
   const { ipcMain, routes } = fakeIpcMain();
   const mainFrame = { url: 'app://site-vantage/index.html' };
@@ -208,3 +323,189 @@ function ipcOver(m: ReturnType<typeof makeBackend>) {
   registerIpc(ipcMain, () => contents, m.b);
   return { call: (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...a) };
 }
+
+describe('UT-1055 dollhouses を読み書きし、未決と切らないをファイルで保つ', () => {
+  it('a. 書いて読み直す', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    s.patch({ dollhouse: { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } } });
+    s.patch({ dollhouse: { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', ceiling: null } } });
+    const again = new SettingsStore(d).settings.dollhouses;
+    expect(again).toEqual([
+      { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } },
+      { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', ceiling: null } },
+    ]);
+    expect(again[0]!.state).not.toHaveProperty('ceiling');
+    expect(again[1]!.state).toHaveProperty('ceiling', null);
+  });
+  it('b. 配列でない・不正な行・未登録・重なり・501 行は UT-1042 の規則で整え、他の項目と loadFailed は変わらない', () => {
+    const load = (dollhouses: unknown) => new SettingsStore(withFile({ version: 1, pointSize: 4, instances: [INST_A], dollhouses }));
+    for (const v of [{ a: 1 }, 'x']) expect(load(v).settings.dollhouses).toEqual([]);
+    const s = load([
+      { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse', ceiling: 3 } },
+      { instanceId: 'A', siteId: 2, state: { mode: 'other' } },
+      { instanceId: 'B', siteId: 3, state: { mode: 'normal' } },
+      null,
+      { instanceId: 'A', siteId: 1, state: { mode: 'normal', ceiling: 3 } },
+    ]);
+    expect(s.settings.dollhouses).toEqual([{ instanceId: 'A', siteId: 1, state: { mode: 'normal', ceiling: 3 } }]);
+    expect(s.settings.pointSize).toBe(4);
+    expect(s.loadFailed).toBe(false);
+    const rows = Array.from({ length: 501 }, (_, i) => ({ instanceId: 'A', siteId: i, state: { mode: 'normal' } }));
+    expect(load(rows).settings.dollhouses).toEqual(rows.slice(1));
+  });
+});
+
+describe('UT-1056 インスタンスの削除でその行を消し、ログアウトでは消さない', () => {
+  it('a. instances:remove b. auth:logout', async () => {
+    const m = makeBackend(tmp());
+    const a = m.b.instancesAdd('https://a.example', 'A');
+    const b = m.b.instancesAdd('https://b.example', 'B');
+    for (const [instanceId, siteId] of [[a.id, 1], [b.id, 1], [b.id, 2]] as const) m.settings.patch({ dollhouse: { instanceId, siteId, state: { mode: 'dollhouse' } } });
+    m.b.instancesSelect(b.id);
+    m.b.setTokensForTest('https://b.example', { accessToken: 'opaque', refreshToken: 'r' });
+    const write = vi.spyOn(m.settings, 'setInstances');
+    m.b.instancesRemove(a.id);
+    expect(write).toHaveBeenCalledOnce();
+    const left = [
+      { instanceId: b.id, siteId: 1, state: { mode: 'dollhouse' } },
+      { instanceId: b.id, siteId: 2, state: { mode: 'dollhouse' } },
+    ];
+    expect(m.settings.settings.dollhouses).toEqual(left);
+    expect(new SettingsStore(m.dir).settings.dollhouses).toEqual(left);
+    m.b.authLogout();
+    expect(m.settings.settings.dollhouses).toEqual(left);
+    expect(new SettingsStore(m.dir).settings.dollhouses).toEqual(left);
+  });
+});
+
+describe('UT-1057 書けなければ saved 偽で、メモリは新しい値にし、次の書き込みで列の全体を書く', () => {
+  it('書き込みの失敗の後の書き込みで両方の行が残る', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    rmSync(join(d, SETTINGS_FILE));
+    mkdirSync(join(d, SETTINGS_FILE, 'x'), { recursive: true });
+    const first = s.patch({ dollhouse: { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } } });
+    expect(first.saved).toBe(false);
+    expect(s.settings.dollhouses).toEqual([{ instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } }]);
+    rmSync(join(d, SETTINGS_FILE), { recursive: true });
+    const second = s.patch({ dollhouse: { instanceId: 'A', siteId: 2, state: { mode: 'normal' } } });
+    expect(second.saved).toBe(true);
+    expect(new SettingsStore(d).settings.dollhouses.map((r) => r.siteId)).toEqual([1, 2]);
+  });
+});
+
+describe('キャッシュの上限(詳細設計 §8.3)', () => {
+  describe('UT-520 cacheLimits は選択肢の値だけを読む', () => {
+  it.each<[string, unknown, { cloud: number; pano: number }]>([
+    ['a. 無し', undefined, { cloud: 10, pano: 1 }],
+    ['b. {cloud: 0, pano: 50}', { cloud: 0, pano: 50 }, { cloud: 0, pano: 50 }],
+    ['c. {cloud: 500, pano: 0.5}', { cloud: 500, pano: 0.5 }, { cloud: 500, pano: 0.5 }],
+    ['d. {cloud: 3, pano: 0.25}', { cloud: 3, pano: 0.25 }, { cloud: 10, pano: 1 }],
+    ['e. {cloud: "10", pano: -1}', { cloud: '10', pano: -1 }, { cloud: 10, pano: 1 }],
+    ['f. {cloud: 20}', { cloud: 20 }, { cloud: 20, pano: 1 }],
+    ['g. 配列', [20, 2], { cloud: 10, pano: 1 }],
+  ])('UT-520 cacheLimits は選択肢の値だけを読み、無ければ既定にして知らせない(%s)', (_n, cacheLimits, expected) => {
+    const s = new SettingsStore(withFile({ version: 1, ...(cacheLimits === undefined ? {} : { cacheLimits }) }));
+    expect(s.settings.cacheLimits).toEqual(expected);
+    expect(s.loadFailed).toBe(false);
+  });
+  });
+  it('UT-522 上限は保存して作り直しても引き継がれる', () => {
+    const d = tmp();
+    new SettingsStore(d).patch({ cacheLimits: { cloud: 50, pano: 0.5 } });
+    expect(new SettingsStore(d).settings.cacheLimits).toEqual({ cloud: 50, pano: 0.5 });
+  });
+});
+
+describe('3D モデルの設定と保存先の項目', () => {
+  const D = DEFAULT_MODEL3D_SETTINGS;
+
+  it('UT-1275 a. model3d なしは既定(自動プレビュー ON・枠を表示・同時変形 OFF・大きいアイコン)', () => {
+    const s = new SettingsStore(withFile({ version: 1 }));
+    expect(s.settings.model3d).toEqual({ autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l' });
+    expect(s.loadFailed).toBe(false);
+    expect(SETTINGS_VERSION).toBe(1);
+  });
+
+  it.each([
+    ['autoPreview が文字列', { autoPreview: 'yes' }, 'autoPreview'],
+    ['simultaneous が数値', { simultaneous: 1 }, 'simultaneous'],
+    ['libraryView が知らない表示形式', { libraryView: 'huge' }, 'libraryView'],
+    ['selectionBox.visible が文字列', { selectionBox: { visible: 'no' } }, 'selectionBox.visible'],
+    ['selectionBox.color が名前', { selectionBox: { color: 'blue' } }, 'selectionBox.color'],
+    ['透明度 −0.1', { selectionBox: { opacity: -0.1 } }, 'selectionBox.opacity'],
+    ['透明度 1.1', { selectionBox: { opacity: 1.1 } }, 'selectionBox.opacity'],
+  ] as const)('UT-1275 b. %s はその項目だけ既定で loadFailed 偽', (_label, bad, key) => {
+    const good = { autoPreview: false, selectionBox: { visible: false, color: '#FF0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list' };
+    const value = { ...good, ...bad, selectionBox: { ...good.selectionBox, ...('selectionBox' in bad ? bad.selectionBox : {}) } };
+    const s = new SettingsStore(withFile({ version: 1, model3d: value }));
+    expect(s.loadFailed).toBe(false);
+    const expected = { autoPreview: false, selectionBox: { visible: false, color: '#ff0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list' } as Record<string, unknown> & { selectionBox: Record<string, unknown> };
+    if (key.startsWith('selectionBox.')) {
+      const k = key.slice('selectionBox.'.length) as keyof typeof D.selectionBox;
+      expected.selectionBox[k] = D.selectionBox[k];
+    } else expected[key] = D[key as 'autoPreview' | 'simultaneous' | 'libraryView'];
+    expect(s.settings.model3d).toEqual(expected);
+    // 他の設定の項目は既定のまま。
+    expect(s.settings.pointSize).toBe(DEFAULT_SETTINGS.pointSize);
+  });
+
+  it('UT-1275 b. model3d が配列・selectionBox が文字列は既定', () => {
+    expect(new SettingsStore(withFile({ version: 1, model3d: [1] })).settings.model3d).toEqual(D);
+    expect(new SettingsStore(withFile({ version: 1, model3d: { selectionBox: 'x' } })).settings.model3d).toEqual(D);
+  });
+
+  it('UT-1275 c. settings:update の範囲の外は invalidArgument でファイルが変わらない。範囲の中は反映する', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    const { call } = ipcOver(m);
+    for (const model3d of [
+      { selectionBox: { opacity: -0.1 } },
+      { selectionBox: { opacity: 1.1 } },
+      { selectionBox: { color: 'blue' } },
+      { selectionBox: { visible: 'x' } },
+      { selectionBox: { extra: 1 } },
+      { selectionBox: [] },
+      { libraryView: 'huge' },
+      { autoPreview: 1 },
+      { simultaneous: 'x' },
+      { unknown: true },
+      null,
+    ]) {
+      expect(await call(CHANNELS.settingsUpdate, { model3d }), JSON.stringify(model3d)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+      expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    }
+    const r = (await call(CHANNELS.settingsUpdate, { model3d: { selectionBox: { opacity: 1, color: '#ABCDEF' }, libraryView: 'icon-s' } })) as { ok: true; value: { settings: { model3d: unknown } } };
+    expect(r.value.settings.model3d).toEqual({ ...D, selectionBox: { visible: true, color: '#abcdef', opacity: 1 }, libraryView: 'icon-s' });
+    expect(fileOf(d)['model3d']).toEqual(r.value.settings.model3d);
+    expect(fileOf(d)['version']).toBe(1);
+    const again = (await call(CHANNELS.settingsUpdate, { model3d: { autoPreview: false, simultaneous: true, selectionBox: { visible: false, opacity: 0 } } })) as { ok: true; value: { settings: { model3d: unknown } } };
+    expect(again.value.settings.model3d).toEqual({ autoPreview: false, selectionBox: { visible: false, color: '#abcdef', opacity: 0 }, simultaneous: true, libraryView: 'icon-s' });
+  });
+
+  it('UT-1276 settings.json の storage は形を見ずに持って書き戻し、レンダラへ出さず更新で受けない', async () => {
+    const storage = { type: 'future', options: { x: 1, y: [2] } };
+    const d = withFile({ version: 1, storage });
+    const m = makeBackend(d);
+    expect(m.settings.storage).toEqual(storage);
+    const { call } = ipcOver(m);
+    const got = (await call(CHANNELS.settingsGet)) as { value: { settings: Record<string, unknown> } };
+    expect(Object.keys(got.value.settings)).not.toContain('storage');
+    expect(Object.keys(got.value)).not.toContain('storage');
+    expect(await call(CHANNELS.settingsUpdate, { storage: { type: 'local' } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { theme: 'dark' })).toMatchObject({ ok: true });
+    expect(fileOf(d)['storage']).toEqual(storage);
+    expect(fileOf(d)['theme']).toBe('dark');
+    // 型を外して store へ直接渡しても storage は変わらない。
+    m.settings.patch({ storage: { type: 'local' }, theme: 'light' } as unknown as SettingsPatch);
+    expect(fileOf(d)['storage']).toEqual(storage);
+    expect(Object.keys(m.settings.settings)).not.toContain('storage');
+    // 項目が無ければ書かない。
+    const plain = tmp();
+    new SettingsStore(plain).patch({ theme: 'dark' });
+    expect(Object.keys(fileOf(plain))).not.toContain('storage');
+  });
+});

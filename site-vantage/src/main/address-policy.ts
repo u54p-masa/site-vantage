@@ -54,8 +54,8 @@ const isBlockedName = (host: string): boolean => host === 'localhost' || host.en
 /** 名前を引く口(ses.resolveHost の形。アドレスの列を返す)。 */
 export type ResolveHost = (host: string) => Promise<readonly string[]>;
 
-/** 発行された URL を解決して検証する。外れたら invalid、引けなければ network。allowLoopbackHttp は試験の口だけが真にする。 */
-export async function checkSignedUrl(raw: string, instanceUrl: string, resolveHost: ResolveHost, allowLoopbackHttp = false): Promise<URL> {
+/** 発行された URL を解決して検証する。外れたら invalid、引けなければ network。試験の口(ALLOW_LOOPBACK_HTTP)でも緩めない(詳細設計 §5.3)。 */
+export async function checkSignedUrl(raw: string, instanceUrl: string, resolveHost: ResolveHost): Promise<URL> {
   const reject = (): IvionError => new IvionError('invalid', { reason: 'signedUrl' });
   let url: URL;
   try {
@@ -64,7 +64,6 @@ export async function checkSignedUrl(raw: string, instanceUrl: string, resolveHo
     throw reject();
   }
   if (url.origin === new URL(instanceUrl).origin) return url;
-  if (allowLoopbackHttp && url.protocol === 'http:' && url.hostname === '127.0.0.1') return url;
   if (url.protocol !== 'https:') throw reject();
   const host = url.hostname.toLowerCase();
   const literal = isBlockedIp(host);
