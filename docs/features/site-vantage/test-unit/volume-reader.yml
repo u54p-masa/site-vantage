@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(体積の全解像度の読み取り)。帯は volume.yml と共有の UT-931〜UT-943 / UT-W505。
+# test-unit.yml の分割パーツ(体積の全解像度の読み取り)。帯は volume.yml と共有の UT-931〜UT-943 / UT-W505 と、追加の UT-995。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 偽の木(NodeTree)・偽の NodeLoader・偽の readNodeBytes・表示と共有の予算で試す。点数とノードの箱はサイト座標へ移した値で決め、精度のケースは volume.yml の共通の前提に従う。
 cases:
@@ -91,7 +91,7 @@ cases:
     spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
     implemented: true
     input: "応答を止めた偽の readNodeBytes で、a. 全可視のノード 20 b. 部分可視のノード 5 c. 可視性のある木の proxy 5 を読む"
-    expected: "同時の要求が a. 8 b. 2 c. 2 を超えない。1 本を返すと次が出る"
+    expected: "要求の本数(部分可視のノードと可視性のある proxy は 1 つで 2 本に数える)が 8 を超えない。同時に走るのは a. ノード 8 つ b. ノード 4 つ c. proxy 4 つまで。1 本を返すと次が出る"
 
   - id: UT-938
     type: blackbox
@@ -103,8 +103,8 @@ cases:
     design_ref: "detailed-design.md §11.4、requirements.md §4.1"
     spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
     implemented: true
-    input: "a. 体積の予約が 256 MiB に達する数のノード b. 表示の予約で共有の予算が残り少ない状態 c. 予約したノードが ack・失敗・取り消しで終わる"
-    expected: "a・b は予約できない間は次を出さず、ack で返った分だけ出す。c はどの終わり方でも両方の予約が 0 に戻る。予約の大きさが nodeLoadBytes と同じ式"
+    input: "a. 体積の予約が 256 MiB に達する数のノード b. 表示の予約で共有の予算が残り少ない状態で 2 ノード c. 予約したノードが ack・失敗・取り消しで終わる"
+    expected: "a・b は予約できない間は次を出さず(b の 1 本目は UT-995 の規則で出る)、ack か共有の空きで出す。c はどの終わり方でも両方の予約が 0 に戻る。予約の大きさが nodeLoadBytes と同じ式"
 
   - id: UT-939
     type: blackbox
@@ -143,7 +143,7 @@ cases:
     spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
     implemented: true
     input: "読む proxy 2 つ・見積もり 1,000 点の木で、proxy を 1 つずつ、ノードを 1 つずつ返し、worker の progress を 2 回届ける"
-    expected: "塊が 1/2・2/2、点が渡した点の数 ÷ 1,000、行が届いた値の順で通知される"
+    expected: "塊が 1/2・2/2、点が渡した点の数 ÷ 1,000 で通知される。行の数は worker の progress を volume.service.ts が受けて出すので、届いた値の順に進み具合が増えることは UT-974 で見る"
 
   - id: UT-942
     type: blackbox
@@ -183,3 +183,16 @@ cases:
     implemented: true
     input: "a. 2 データセットの片方だけ保持の写しがある b. busy の待ちの間の取り消し c. 読むノードが 0 の木 d. 子の名前の一部だけが木にある"
     expected: "a は保持の無い側だけ読む。b は出し直さない。c は点の段階へ進まず finish を送る。d は木にある名前だけを辿る"
+
+  - id: UT-995
+    type: blackbox
+    title: "体積の読み込みが 0 本のときは、予算を超えるノードでも 1 本だけ出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/volume-reader.ts の予算"
+    design_ref: "detailed-design.md §11.4"
+    spec_file: site-vantage/test/renderer/volume/volume-reader.test.ts
+    implemented: true
+    input: "a. 1 ノードの見積もりが共有の予算(1 MiB)と体積だけの予算(512 KiB)のどちらも超える 2 ノードの木 b. 表示の予約で共有の予算が使い切られた状態で 1 ノード"
+    expected: "a は 1 本目をすぐ出し、受け取りまで 2 本目を出さず、受け取りで 2 本目を出して最後まで読む。超えて出したノードは共有の予算に数えず、読み終えると共有の予約が 0。b は読み終えて、共有の予約が表示の分のまま"

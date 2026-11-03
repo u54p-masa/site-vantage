@@ -274,3 +274,29 @@ describe('UT-W520 記録の置き場の分岐', () => {
   });
 });
 
+
+describe('UT-996 記録の置き場の失敗は safeLog の事象名だけをログに出す', () => {
+  it('索引の退避と書けない失敗', () => {
+    const logs = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const dir = tmp();
+      const s = store(dir, ['r']);
+      save(s, { record: volumeRecordInput({ name: '秘密の名前' }) });
+      writeIndex(dir, 'not json');
+      s.list(INSTANCE, 7);
+      fs.writeFileSync.mockImplementationOnce(() => {
+        throw new Error(`EACCES ${dir}`);
+      });
+      expect(() => save(s, { record: volumeRecordInput({ name: '秘密の名前' }) })).toThrow(expect.objectContaining({ kind: 'storage' }));
+      const lines = logs.mock.calls.map((c) => c.join(' '));
+      expect(lines).toEqual(['[site-vantage] volumeIndexReset', '[site-vantage] volumeWriteFailed']);
+      for (const l of lines) {
+        expect(l).not.toContain(dir);
+        expect(l).not.toContain('秘密の名前');
+        expect(l).not.toContain(INSTANCE);
+      }
+    } finally {
+      logs.mockRestore();
+    }
+  });
+});

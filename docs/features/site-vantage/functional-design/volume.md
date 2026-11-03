@@ -156,6 +156,7 @@ stateDiagram-v2
     Fail --> Edit: 頂点を直す / 条件を変える
     Done --> Edit: 頂点を直す / 条件を変える
     Done --> Done: 保存 / 記録を開く
+    Done --> Calc: 計算(同じポリゴンと条件で計算し直す)
     Done --> Draw: ポリゴンを消す
     Draw --> Idle: 終える
     Edit --> Idle: 終える

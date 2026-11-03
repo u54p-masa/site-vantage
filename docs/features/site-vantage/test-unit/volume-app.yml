@@ -73,12 +73,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/volume.service.ts の条件と結果"
+    target: "src/renderer/services/volume.service.ts の条件と結果、src/renderer/view/volume-overlay.ts の overlayFor"
     design_ref: "detailed-design.md §11.6、functional-design.md §10.4.4、requirements.md §3.7"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "結果ありの状態と、記録を開いた状態のそれぞれで、a. 頂点を動かす b. 頂点を足す c. 頂点を消す d. 底面の方式 e. 水平面の高さ f. 格子の大きさ g. 高さの上限の有無・基準・数値 を変える"
-    expected: "どれも結果が null、重ね表示の消去が呼ばれ、状態が閉じた(結果なし)"
+    expected: "どれも結果が null、状態が閉じた(結果なし)。変える前は overlayFor(結果, 色分けの出す・消す)が四角形の配列を返し、変えた後は null を返す(viewport.ts はこの null で重ね表示の格子を外す)"
 
   - id: UT-970
     type: blackbox
@@ -142,8 +142,8 @@ cases:
     design_ref: "detailed-design.md §11.4、functional-design.md §10.8"
     spec_file: site-vantage/test/renderer/services/volume.service.test.ts
     implemented: true
-    input: "読み取りの進捗が a. 塊 1/2 b. 塊 2/2・点 0.5 c. 点 1・行 5/10 を返す"
-    expected: "全体の割合が a. 0.05 b. 0.5 c. 0.95 で、段階の名前が 階層・点・計算 の順に変わり、読んだ点の数を持つ"
+    input: "読み取りの進捗が a. 塊 1/2 b. 塊 2/2・点 0.5 c. 点 1・行 5/10 を返す。別に、計算の段階で worker の progress を行 20・40(全 80 行)の順に 2 回届ける"
+    expected: "全体の割合が a. 0.05 b. 0.5 c. 0.95 で、段階の名前が 階層・点・計算 の順に変わり、読んだ点の数を持つ。progress は届いた値の順に計算の段階の割合を進める(UT-941 の行の数)"
 
   - id: UT-975
     type: blackbox

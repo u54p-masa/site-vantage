@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(体積の記録の保存・IPC・保存の検証・試験の口)。帯は volume-app.yml と共有の UT-950〜UT-963 / UT-W520〜UT-W521。
+# test-unit.yml の分割パーツ(体積の記録の保存・IPC・保存の検証・試験の口)。帯は volume-app.yml と共有の UT-950〜UT-963 / UT-W520〜UT-W521 と、追加の UT-996。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: メインは偽の Electron と mkdtemp の userData で試す。記録の例は detailed-design.md §11.9 の全項目を埋めたもの。
 cases:
@@ -209,3 +209,16 @@ cases:
     implemented: true
     input: "a. record が null・配列・文字列 b. top が Float64Array・Array c. filled が Uint16Array d. overwrite が文字列 e. vertices の要素が配列"
     expected: "どれも invalidArgument で、例外にならない"
+
+  - id: UT-996
+    type: blackbox
+    title: "記録の置き場の失敗は safeLog の事象名だけをログに出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/volume-store.ts と src/main/safe-log.ts"
+    design_ref: "detailed-design.md §11.1、detailed-design.md §11.9、detailed-design.md §5.8"
+    spec_file: site-vantage/test/main/volume-store.test.ts
+    implemented: true
+    input: "console.error のスパイの下で、a. 索引を壊して一覧を取る b. .grid の書き込みを失敗させて保存する(記録の名前と userData のパスを含む例外にする)"
+    expected: "ログが a. volumeIndexReset b. volumeWriteFailed の事象名の行だけで、userData のパス・記録の名前・インスタンス ID を含まない"

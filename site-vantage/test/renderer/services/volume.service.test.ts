@@ -8,6 +8,7 @@ import { DEFAULT_CONDITIONS, VolumeService, overallFraction, type VolumeServiceD
 import { LoadBudget } from '../../../src/renderer/view/load-budget.ts';
 import type { NodeLoader } from '../../../src/renderer/view/cloud-view.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
+import { overlayFor } from '../../../src/renderer/view/volume-overlay.ts';
 import type { Vec2 } from '../../../src/renderer/volume/polygon.ts';
 import { createVolumeWorkerState, handleVolumeMessage, type VolumeRequest, type VolumeResponse } from '../../../src/renderer/volume/volume-protocol.ts';
 import type { NodeBytes, VolumeSource } from '../../../src/renderer/volume/volume-reader.ts';
@@ -354,15 +355,20 @@ describe('UT-969 ポリゴンか条件を変えると結果と重ね表示を捨
     h.draw();
     await h.s.compute();
     expect(h.s.result()).not.toBeNull();
+    expect(overlayFor(h.s.result(), h.s.showOverlay())).not.toBeNull();
     change(h.s);
     expect([h.s.result(), h.s.mode()]).toEqual([null, 'edit']);
+    // 重ね表示の格子を外す(viewport.ts は overlayFor の null で setGrid(null) を呼ぶ)。
+    expect(overlayFor(h.s.result(), h.s.showOverlay())).toBeNull();
   });
   it.each(changes)('開いた記録: %s', async (_n, change) => {
     const h = harness();
     h.api.volumeLoad.mockResolvedValueOnce(loaded(RECORD({ vertices: SQUARE.map(([x, y]) => ({ x, y, z: 0 })) })));
     await h.s.openRecord(ITEM());
+    expect(overlayFor(h.s.result(), h.s.showOverlay())).not.toBeNull();
     change(h.s);
     expect([h.s.result(), h.s.mode()]).toEqual([null, 'edit']);
+    expect(overlayFor(h.s.result(), h.s.showOverlay())).toBeNull();
   });
 });
 
@@ -526,8 +532,14 @@ describe('UT-974 全体の進み具合は 3 つの段階を 1 : 8 : 1 で並べ�
       for (const m of w().posted.splice(0)) {
         if (m.type === 'node') w().emit({ type: 'ack', generation: m.generation, node: m.node, inside: 1 });
         if (m.type === 'finish') {
-          w().emit({ type: 'progress', generation: m.generation, rows: 1 });
+          // worker の progress を 2 回届けると、届いた値の順に計算の段階の割合が進む(UT-941 の行の数)。
+          w().emit({ type: 'progress', generation: m.generation, rows: 20 });
           stages.push(h.s.progress()!.stage);
+          const first = h.s.progress()!.fraction;
+          w().emit({ type: 'progress', generation: m.generation, rows: 40 });
+          const second = h.s.progress()!.fraction;
+          expect(first).toBeCloseTo(overallFraction('compute', 20 / 80), 12);
+          expect(second).toBeCloseTo(overallFraction('compute', 40 / 80), 12);
           expect(h.s.progress()!.points).toBe(1600);
           w().emit({ type: 'failure', generation: m.generation, reason: 'noPoints' });
         }

@@ -12,7 +12,9 @@ export type LogEvent =
   | 'authFailed'
   | 'refreshFailed'
   | 'datasetFailed'
-  | 'readFailed';
+  | 'readFailed'
+  | 'volumeIndexReset'
+  | 'volumeWriteFailed';
 
 export interface LogFields {
   readonly kind?: ErrorKind;

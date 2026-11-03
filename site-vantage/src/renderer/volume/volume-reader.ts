@@ -259,29 +259,33 @@ export class VolumeReader {
     let sent = 0;
     const report = (): void => this.#deps.progress({ stage: 'points', chunksDone: 0, chunksTotal: 0, pointsSent: sent, estimate });
     report();
-    const reserved = new Map<number, number>();
+    /** 予約したノード → バイト数と、共有の予算から予約したか(読み込みが 0 本のときに超えて出したノードは共有の予算に数えない)。 */
+    const reserved = new Map<number, { readonly bytes: number; readonly shared: boolean }>();
     const bytesOf = (n: PlannedNode): number => {
       const s = this.#sources[n.source]!;
       const expected = n.plan.points * s.pointBytes;
       return nodeLoadBytes(n.plan.cloud.size, expected, n.plan.points) + (n.plan.mask === null ? 0 : nodeLoadBytes(n.plan.mask.size, n.plan.points, 0));
     };
     const release = (i: number): void => {
-      const b = reserved.get(i);
-      if (b === undefined) return;
+      const r = reserved.get(i);
+      if (r === undefined) return;
       reserved.delete(i);
-      this.#volumeBudget.used -= b;
-      this.#deps.budget.release(b);
+      this.#volumeBudget.used -= r.bytes;
+      if (r.shared) this.#deps.budget.release(r.bytes);
     };
     const reserve = async ({ n, i }: { n: PlannedNode; i: number }): Promise<void> => {
       const b = bytesOf(n);
       for (;;) {
         this.#check();
-        // 体積の予算は、体積の読み込みが 1 本も無ければ超えても 1 本は出す(大きなノードで止まらないよう)。
-        const fits = this.#volumeBudget.used === 0 || this.#volumeBudget.used + b <= this.#volumeBudget.limit;
-        if (fits && this.#deps.budget.reserve(b)) {
-          this.#volumeBudget.used += b;
-          reserved.set(i, b);
-          return;
+        // 体積の読み込みが 1 本も無ければ、体積の予算も共有の予算も超えて 1 本は出す(予算より大きなノードで止まらないよう。§11.4)。
+        const idle = reserved.size === 0;
+        if (idle || this.#volumeBudget.used + b <= this.#volumeBudget.limit) {
+          const shared = this.#deps.budget.reserve(b);
+          if (shared || idle) {
+            this.#volumeBudget.used += b;
+            reserved.set(i, { bytes: b, shared });
+            return;
+          }
         }
         await this.#deps.sleep(VOLUME_BUDGET_RETRY_MS, this.#signal);
       }

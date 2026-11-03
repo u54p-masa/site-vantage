@@ -283,24 +283,26 @@ describe('UT-937 体積の読み込みは同時に 8 本、部分可視のノー
   });
 });
 
+/** worker の受け取りと待ちを試験が進める。 */
+function sinkGate() {
+  const acks: ((ok: boolean) => void)[] = [];
+  let sleeps: (() => void)[] = [];
+  return {
+    acks,
+    sink: () => new Promise<boolean>((r) => acks.push(r)),
+    sleep: () => new Promise<void>((r) => sleeps.push(r)),
+    wake: () => {
+      const s = sleeps;
+      sleeps = [];
+      for (const f of s) f();
+    },
+  };
+}
+
 describe('UT-938 読み込み途中の予算は表示と共有の予算と体積の 256 MiB の両方から予約し、受け取り・失敗・取り消しで返す', () => {
   const box: Box3 = { min: [0, 0, 0], max: [8, 8, 8] };
   const big = 4_000_000;
   const bytes = nodeLoadBytes(10, big * 24, big);
-  function sinkGate() {
-    const acks: ((ok: boolean) => void)[] = [];
-    let sleeps: (() => void)[] = [];
-    return {
-      acks,
-      sink: () => new Promise<boolean>((r) => acks.push(r)),
-      sleep: () => new Promise<void>((r) => sleeps.push(r)),
-      wake: () => {
-        const s = sleeps;
-        sleeps = [];
-        for (const f of s) f();
-      },
-    };
-  }
   it('a. 体積の 256 MiB に達すると次を出さず、ack で返った分だけ出す', async () => {
     const tree = new NodeTree({ nodes: [row('r', big), row('r0', big), row('r1', big)], proxies: [] }, null);
     const g = sinkGate();
@@ -326,17 +328,25 @@ describe('UT-938 読み込み途中の予算は表示と共有の予算と体積
     expect((await done).ok).toBe(true);
     expect(h.budget.used).toBe(0);
   });
-  it('b. 表示の予約で共有の予算が残り少ない間は出さない', async () => {
+  it('b. 表示の予約で共有の予算が残り少ない間は 2 本目を出さない', async () => {
     const shared = new LoadBudget(1024 ** 3);
     shared.reserve(1024 ** 3 - 100);
-    const tree = new NodeTree({ nodes: [row('r')], proxies: [] }, null);
+    const tree = new NodeTree({ nodes: [row('r'), row('r0')], proxies: [] }, null);
     const g = sinkGate();
-    const h = harness({ sleep: g.sleep }, shared);
+    const h = harness({ sink: g.sink, sleep: g.sleep }, shared);
     const done = run([source(tree, box)], { polygon: square(1, 1, 3, 3), ceilingZ: null }, h.deps);
     await flush();
-    expect(h.reads).toHaveLength(0);
+    // 1 本目は体積の読み込みが 0 本なので出す(UT-995)。2 本目は共有の空きが足りないので待つ。
+    expect(h.reads).toHaveLength(1);
+    g.wake();
+    await flush();
+    expect(h.reads).toHaveLength(1);
     shared.release(1024 ** 3 - 100);
     g.wake();
+    await flush();
+    expect(h.reads).toHaveLength(2);
+    expect(shared.used).toBeGreaterThan(0);
+    for (const a of g.acks.splice(0)) a(true);
     await flush();
     expect((await done).ok).toBe(true);
     expect(shared.used).toBe(0);
@@ -586,5 +596,40 @@ describe('UT-W505 読み取りの分岐', () => {
     const h = harness();
     await run([source(new NodeTree({ nodes: [row('r'), row('r3'), row('r35')], proxies: [] }, null), box)], { polygon: square(0, 0, 8, 8), ceilingZ: null }, h.deps);
     expect(h.reads.map((r) => r.name)).toEqual(['r', 'r3', 'r35']);
+  });
+});
+
+describe('UT-995 体積の読み込みが 0 本のときは、予算を超えるノードでも 1 本だけ出す', () => {
+  const box: Box3 = { min: [0, 0, 0], max: [8, 8, 8] };
+  // 1 ノードの見積もりが共有の予算(ここでは 1 MiB)と体積だけの予算(512 KiB)のどちらも超える。
+  const points = 100_000;
+  it('1 本ずつ出し、共有の予算に数えず、受け取りで次を出す', async () => {
+    const shared = new LoadBudget(1024 ** 2);
+    const tree = new NodeTree({ nodes: [row('r', points), row('r0', points)], proxies: [] }, null);
+    const g = sinkGate();
+    const h = harness({ sink: g.sink, sleep: g.sleep }, shared);
+    const done = run([source(tree, box)], { polygon: square(1, 1, 3, 3), ceilingZ: null, volumeBudgetBytes: 512 * 1024 }, h.deps);
+    await flush();
+    expect(h.reads.map((r) => r.name)).toEqual(['r']);
+    expect(shared.used).toBe(0);
+    g.wake();
+    await flush();
+    expect(h.reads).toHaveLength(1);
+    g.acks.shift()!(true);
+    await flush();
+    g.wake();
+    await flush();
+    expect(h.reads.map((r) => r.name)).toEqual(['r', 'r0']);
+    g.acks.shift()!(true);
+    expect(await done).toMatchObject({ ok: true, nodes: 2 });
+    expect(shared.used).toBe(0);
+  });
+  it('表示が共有の予算を使い切っていても、体積の読み込みが 0 本なら出す', async () => {
+    const shared = new LoadBudget(1024 ** 2);
+    shared.reserve(1024 ** 2);
+    const tree = new NodeTree({ nodes: [row('r')], proxies: [] }, null);
+    const h = harness({}, shared);
+    expect((await run([source(tree, box)], { polygon: square(1, 1, 3, 3), ceilingZ: null }, h.deps)).ok).toBe(true);
+    expect(shared.used).toBe(1024 ** 2);
   });
 });

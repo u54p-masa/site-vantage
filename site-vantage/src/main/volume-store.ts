@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { type VolumeList, type VolumeListItem, type VolumeLoaded, type VolumeRecord, type VolumeSaveRequest, type VolumeSaved, parseVolumeRecord } from '../shared/bridge-api.ts';
 import { IvionError } from './ivion-client.ts';
 import { writeJsonAtomic } from './json-file.ts';
+import { safeLog } from './safe-log.ts';
 
 export const VOLUMES_DIR = 'volumes';
 export const VOLUME_INDEX_VERSION = 1;
@@ -54,7 +55,11 @@ interface IndexRow {
   readonly record: VolumeRecord | null;
 }
 
-const storage = (): IvionError => new IvionError('storage');
+/** 書けない失敗(事象名だけをログに出し、パスと記録の名前を出さない)。 */
+const storage = (): IvionError => {
+  safeLog('volumeWriteFailed');
+  return new IvionError('storage');
+};
 
 /** 後始末の削除(失敗しても元の失敗を返す)。 */
 function removeQuietly(path: string): void {
@@ -115,11 +120,13 @@ export class VolumeStore {
   }
 
   #quarantine(path: string): { rows: IndexRow[]; reset: boolean } {
+    safeLog('volumeIndexReset');
     try {
       rmSync(`${path}.broken`, { force: true });
       renameSync(path, `${path}.broken`);
     } catch {
       // 退避できなくても空の一覧で続ける(次の保存で書き直す)。
+      safeLog('volumeWriteFailed');
     }
     return { rows: [], reset: true };
   }
@@ -248,6 +255,7 @@ export class VolumeStore {
       rmSync(join(this.#root, instanceId), { recursive: true, force: true });
     } catch {
       // インスタンスの削除は止めない。
+      safeLog('volumeWriteFailed');
     }
   }
 }

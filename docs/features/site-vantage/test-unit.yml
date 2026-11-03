@@ -64,6 +64,6 @@ meta:
     - test-unit/scripts.yml             # ビルドと配布物(帯は UT-330〜UT-349 / UT-W90〜UT-W99)
     - test-unit/renderer-tree.yml       # 階層の解析・ノードの木・可視性の読み分け・予算・世代の照合(帯は UT-350〜UT-379 / UT-W100〜UT-W109。UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける)
     - test-unit/volume.yml              # 体積の計算と精度(帯は UT-900〜UT-949 / UT-W500〜UT-W519。UT-931〜UT-943・UT-W505 は次のパーツ)
-    - test-unit/volume-reader.yml       # 体積の全解像度の読み取り(UT-931〜UT-943 / UT-W505)
-    - test-unit/volume-store.yml        # 体積の記録の保存・IPC・保存の検証・試験の口(UT-950〜UT-963 / UT-W520〜UT-W521)
+    - test-unit/volume-reader.yml       # 体積の全解像度の読み取り(UT-931〜UT-943・UT-995 / UT-W505)
+    - test-unit/volume-store.yml        # 体積の記録の保存・IPC・保存の検証・試験の口(UT-950〜UT-963・UT-996 / UT-W520〜UT-W521)
     - test-unit/volume-app.yml          # 計測の状態・本体の口・平面図とポリゴンの操作・重ね表示・パネル(帯は UT-950〜UT-999 / UT-W520〜UT-W539 の残り)

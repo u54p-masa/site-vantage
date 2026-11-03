@@ -1,7 +1,9 @@
 // 重ね表示の配列と色の純関数(詳細設計 §11.8・機能設計 §10.4.5)。three を知らない。座標は計算の原点 O からの相対の単精度で返す。
 import { planeAt, type Plane } from '../volume/base-surface.ts';
-import type { Vec2 } from '../volume/polygon.ts';
+import type { VolumeRecordInput } from '../../shared/bridge-api.ts';
+import { translate, type Vec2 } from '../volume/polygon.ts';
 import { MAX_OVERLAY_CELLS } from '../volume/volume-constants.ts';
+import { cellWeights, CELL_IN } from '../volume/volume-grid.ts';
 
 export type Rgb = readonly [number, number, number];
 
@@ -164,4 +166,50 @@ export function polygonPositions(vertices: readonly Vec2[], origin: readonly [nu
     positions[i * 3 + 2] = plan || z === null ? planZ : z - origin[2];
   });
   return { positions, undetermined };
+}
+
+/** 重ね表示の元(計算した・開いた記録の結果。volume.service.ts の VolumeOutcome の形)。 */
+export interface OverlaySource {
+  readonly record: Pick<VolumeRecordInput, 'grid' | 'result' | 'vertices'>;
+  readonly top: Float32Array;
+  readonly filled: Uint8Array;
+}
+
+/** 盛りの最大の高さと掘りの最大の深さ(格子の上面と格子の中心の底面から。色の幅と凡例に使う)。 */
+export function heightRanges(r: OverlaySource): { readonly maxFill: number; readonly maxCut: number } {
+  const g = r.record.grid;
+  const plane = r.record.result.plane;
+  let maxFill = 0;
+  let maxCut = 0;
+  for (let row = 0; row < g.rows; row++) {
+    for (let col = 0; col < g.cols; col++) {
+      const t = r.top[row * g.cols + col]!;
+      if (!Number.isFinite(t)) continue;
+      const h = t - planeAt(plane, g.x0 + (col + 0.5) * g.cellSize, g.y0 + (row + 0.5) * g.cellSize);
+      if (h > maxFill) maxFill = h;
+      if (-h > maxCut) maxCut = -h;
+    }
+  }
+  return { maxFill, maxCut };
+}
+
+/**
+ * 上面の格子の四角形(結果が無い・色分けを消しているときは null で、重ね表示から格子を外す)。
+ * 格子が 100 万を超えるときだけ重みを求め直してまとめる(数値は元の格子で求めてある)。
+ */
+export function overlayFor(r: OverlaySource | null, show: boolean): QuadArrays | null {
+  if (r === null || !show) return null;
+  const g = r.record.grid;
+  const grid: OverlayGrid = { x0: g.x0, y0: g.y0, cellSize: g.cellSize, cols: g.cols, rows: g.rows, top: r.top, filled: r.filled };
+  const k = overlayFactor(g.cols * g.rows);
+  let weight = (_: number): number => 1;
+  if (k > 1) {
+    const w = cellWeights(g, translate(r.record.vertices.map((v): Vec2 => [v.x, v.y]), g.origin[0], g.origin[1]));
+    const full = g.cellSize * g.cellSize;
+    const edge = new Map<number, number>();
+    w.edgeCells.forEach((cell, i) => edge.set(cell, w.edgeArea[i]!));
+    weight = (cell) => (w.status[cell] === CELL_IN ? full : (edge.get(cell) ?? 0));
+  }
+  const { maxFill, maxCut } = heightRanges(r);
+  return overlayQuads(aggregateGrid(grid, k, weight), r.record.result.plane, maxFill, maxCut);
 }

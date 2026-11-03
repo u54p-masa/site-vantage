@@ -7,10 +7,7 @@ import { PlanInput } from '../view/plan-input.ts';
 import { planToScreen } from '../view/plan-camera.ts';
 import { edgeMidpoints } from '../view/polygon-editor.ts';
 import { VolumeLayer, type MarkerState } from '../view/volume-layer.ts';
-import { aggregateGrid, legend, overlayFactor, overlayQuads, polygonPositions } from '../view/volume-overlay.ts';
-import { planeAt } from '../volume/base-surface.ts';
-import { translate } from '../volume/polygon.ts';
-import { cellWeights } from '../volume/volume-grid.ts';
+import { heightRanges, legend, overlayFor, polygonPositions } from '../view/volume-overlay.ts';
 import { formatNumber } from './volume-panel.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
@@ -138,30 +135,12 @@ export class Viewport implements OnDestroy {
   protected readonly legendView = computed(() => {
     const r = this.volume.result();
     if (r === null || !this.volume.showOverlay()) return null;
-    const { maxFill, maxCut } = this.#ranges(r);
+    const { maxFill, maxCut } = heightRanges(r);
     const l = legend(maxFill, maxCut);
     const css = (c: readonly [number, number, number]): string => `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
     const zero = l.top - l.bottom === 0 ? 50 : (l.top / (l.top - l.bottom)) * 100;
     return { top: formatNumber(l.top), bottom: formatNumber(l.bottom), gradient: `linear-gradient(to bottom, ${css(l.topColor)} 0%, ${css(l.zeroColor)} ${zero}%, ${css(l.bottomColor)} 100%)` };
   });
-
-  /** 盛りの最大の高さと掘りの最大の深さ(格子の上面と底面から)。 */
-  #ranges(r: NonNullable<ReturnType<VolumeService['result']>>): { maxFill: number; maxCut: number } {
-    const g = r.record.grid;
-    const plane = r.record.result.plane;
-    let maxFill = 0;
-    let maxCut = 0;
-    for (let row = 0; row < g.rows; row++) {
-      for (let col = 0; col < g.cols; col++) {
-        const t = r.top[row * g.cols + col]!;
-        if (!Number.isFinite(t)) continue;
-        const h = t - planeAt(plane, g.x0 + (col + 0.5) * g.cellSize, g.y0 + (row + 0.5) * g.cellSize);
-        if (h > maxFill) maxFill = h;
-        if (-h > maxCut) maxCut = -h;
-      }
-    }
-    return { maxFill, maxCut };
-  }
 
   #syncLayer(
     c: SiteViewController | null,
@@ -199,24 +178,7 @@ export class Viewport implements OnDestroy {
       m.forEach(([x, y], i) => mids!.set([x - origin[0], y - origin[1], planZ], i * 3));
     }
     this.#layer.setPolygon(arrays, editor.closed, states, invalid, mids);
-    if (result !== null && show) {
-      const g = result.record.grid;
-      const grid = { x0: g.x0, y0: g.y0, cellSize: g.cellSize, cols: g.cols, rows: g.rows, top: result.top, filled: result.filled };
-      const k = overlayFactor(g.cols * g.rows);
-      let weight = (_: number): number => 1;
-      if (k > 1) {
-        // まとめるときだけ重みを求め直す(数値は元の格子で求めてある)。
-        const w = cellWeights(g, translate(result.record.vertices.map((v) => [v.x, v.y] as const), origin[0], origin[1]));
-        const full = g.cellSize * g.cellSize;
-        const edge = new Map<number, number>();
-        w.edgeCells.forEach((cell, i) => edge.set(cell, w.edgeArea[i]!));
-        weight = (cell) => (w.status[cell] === 1 ? full : (edge.get(cell) ?? 0));
-      }
-      const { maxFill, maxCut } = this.#ranges(result);
-      this.#layer.setGrid(overlayQuads(aggregateGrid(grid, k, weight), result.record.result.plane, maxFill, maxCut));
-    } else {
-      this.#layer.setGrid(null);
-    }
+    this.#layer.setGrid(overlayFor(result, show));
     c.setOverlay(this.#layer);
   }
 
