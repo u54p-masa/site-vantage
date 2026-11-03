@@ -8,7 +8,7 @@ updated: 2026-11-03
 
 > V字の中段。要件をどう実現するかを機能レベルで設計する。上位: [`requirements.md`](requirements.md) / 対になる試験仕様: [`test-functional.md`](test-functional.md)(機能試験 = E2E)。
 
-§14(パノラマの物の切り出しと点群のラベル付け)は [functional-design/ai-label.md](functional-design/ai-label.md) に置く。
+§14(AI のラベル付け)は [functional-design/ai-label.md](functional-design/ai-label.md)(§14.1〜§14.3)と [ai-label-run.md](functional-design/ai-label-run.md)(§14.4〜)に置く。
 
 ## 1. アーキテクチャ設計
 
@@ -672,7 +672,7 @@ bundle-editor の `LodSelector` / `NodeCache` の方式を採る。IVION の点�
 | REQ-20 | §2.4.3、§2.10 | FT-71〜FT-73、FT-90 |
 | REQ-21 | §2.10、§4.5 | FT-61、FT-74〜FT-78 |
 | REQ-22 | §2.10 | FT-79、FT-80 |
-| REQ-140〜REQ-157 | §14 | §14.13 |
+| REQ-140〜REQ-159 | §14 | §14.14 |
 | 要件 §4.1 | §1.1、§1.3、§4.1、§4.6.2 | FT-62(残りは総合試験) |
 | 要件 §4.2 | §1.3、§1.4、§3.3、§3.4 | FT-25、FT-39、FT-41、FT-72、FT-78、FT-80、FT-83〜FT-88 |
 | 要件 §4.3 | §1.5、§2.4.1 | FT-24、FT-89 |
