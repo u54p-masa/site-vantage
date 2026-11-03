@@ -91,7 +91,7 @@
 | `evidence` | `confidence`(0〜1)・`repPoints`・`labelRatio`(0〜1 か null)・`filledRatio`(0〜1)・`filled`(`{memberId, face, points}` の列)・`membrane`(`{panoramas, removed}` か null。null は判定しなかった) |
 | `changedBy` | §18.2.1 の値に `objectify`・`rename`・`join`・`split` を足す |
 
-- `nextSeq` に `object` を足す。部材の 10,000 件と 16 MiB は部材とオブジェクトを合わせた `members` で数える(ファイルは数えない)。
+- `nextSeq` に `object` を足す。`object` を持たない記録(オブジェクト化の前に書いた記録)は `parseBimRecord` が `object: 1` として読む(`corrupt` にしない)。部材の 10,000 件と 16 MiB は部材とオブジェクトを合わせた `members` で数える(ファイルは数えない)。
 - 表示の名前 `objectDisplayName(object, objectWord)` は `name` → `nameCandidate.name` → `objectWord + ' ' + seq` の順。`objectWord` は呼び手が言語ごとに渡し、記録に持たない。
 
 #### 20.2.2. 確認の状態と変更
@@ -159,7 +159,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 | `bim:export` | `kindNames` に `object`(1〜32 字)を足す | |
 | `bim:progress`(M→R) | | `stage` に `remove`・`cluster`・`mesh` を足し、`mesh` では `done`・`total`(塊) |
 
-- `bim:objectify` は実行の種類が `objects`・`join`・`split` で `reading` のとき、送った点が `objects` は 1 万以上、`join`・`split` は 1 以上のときだけ受ける。
+- `bim:objectify` は実行の種類が `objects`・`join`・`split` で `reading` のとき、送った点が `objects` は 1 万以上、`join`・`split` は 1 以上のときだけ受ける。下限に満たなければ投入せずに `tooFewPoints`(§18.3.2 のコード)で終える(`bim:fit` と同じ扱い。§18.4.1)。
 - メッシュのバイト列は main → renderer の向きだけに流れる。renderer から main へファイルの中身を送る口は無い。
 
 #### 20.3.2. 理由のコード
@@ -170,7 +170,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 |---|---|
 | 可否 | `objectsUnsupported`(導入した版が `bimObjects` を持たない) |
 | 準備の拒否 | `noMembers`(範囲に使う部材が無い)・`objectMissing`(対象が記録に無い・却下)・`objectUnreadable`(対象の形を読めない)・`joinTooLarge`(外接箱を合わせた最も長い辺が 20 m を超える)。`box` が `objectReadBox` と合わなければ `rangeMismatch` |
-| 実行の失敗 | `noClusters`(塊が 1 つもできない。統計を添える)・`splitTooSmall`(分けた片側が捨てる塊の点の数に満たない) |
+| 実行の失敗 | `tooFewPoints`(§18.3.2 と同じコード。送った点が `bim:objectify` の下限に満たない)・`noClusters`(塊が 1 つもできない。統計を添える)・`splitTooSmall`(分けた片側が捨てる塊の点の数に満たない) |
 | 保存の失敗 | `objectMissing`(つなぐ・分けるの当ての時点で対象が消えた・却下) |
 
 - `bim-judge.ts`: 部材の当てはめが使えて、`requestKinds` に `bimObjects` が無ければオブジェクト化だけ `objectsUnsupported`。`AiStatus.bim` に `objects: {available, reasons}` を足す。
@@ -234,7 +234,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 - 書き込み: `bim:commit` の初回に保存の操作 ID を 1 つ発番し、結果の全オブジェクトのファイルをその ID の準備へ書く(16 MiB ずつ)。同じ実行の「保存し直す」は同じ操作 ID で、準備を書き直さない。`bim-repository.ts` の `update` は記録を読み → 当て → `putSiteDoc(…, 操作 ID)` を行い、`conflict` なら読み直して当て直す(当て直しで作らなくなったオブジェクトのファイルは参照されずに残り、回収が消す)。`bim:discard` は `abortOperation`。
 - 保存先の種別が `outcomeUnknown` のときは `queryOperation` で成立を確かめてから結果に従う(§14.9.1 と同じ)。
 - 削除・名前の直し・承認と却下は操作 ID を null で `putSiteDoc` する。消えたオブジェクトのファイルは保存先が成立の後に消す。
-- 読み込み(`bim:load`): 記録を読んだ後、`known` に無い参照のファイルを `readFile` で読み、大きさと SHA-256 を照合し、GLB を `inspectGlb`、印を `parseMarks` で確かめて面の数を比べる。ファイルが無い・照合が合わない・形が合わないオブジェクトは `unreadable` に入れ、そのファイルは返さない。オブジェクトごとに独立に判定し、1 つの失敗で記録全体を読めないとしない。
+- 読み込み(`bim:load`): 記録を読んだ後、`known` に無い参照のファイルを `readFile` で読み、大きさと SHA-256 を照合し、GLB を `inspectGlb`、印を `parseMarks` で確かめて面の数を比べる。ファイルが無い・照合が合わない・形が合わないオブジェクトは `unreadable` に入れ、そのファイルは返さない。`readFile` が `notFound` 以外の保存先の種別の失敗(§13.3.3)を返したオブジェクトも `unreadable`(コードは `fileMissing`)に入れ、`bim:load` 全体を失敗にしない。オブジェクトごとに独立に判定し、1 つの失敗で記録全体を読めないとしない。
 - `inspectGlb(bytes)`: GLB の見出しと JSON の塊だけを読み、§20.2.3 の構成・属性の型・面と頂点の上限を確かめて面の数を返す。three を使わない。
 
 #### 20.4.5. 書き出し(`bim-export.ts`)

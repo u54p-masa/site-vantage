@@ -235,7 +235,7 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
     input: "a. objects で送った点 9,999 と 10,000 b. split で 0 点と 1 点 c. 範囲を水平 15 m・上下 1 m 広げた中と外のパノラマ d. run の応答を 45 分、join の応答を 5 分止める"
-    expected: "a の 9,999・b の 0 点は投入しない。10,000 と 1 点は bimObjects を 1 回投入する。c は中のパノラマだけが相対で載る。d はそれぞれの上限で timeout、錠が空く"
+    expected: "a の 9,999・b の 0 点は投入せずに tooFewPoints で終える。10,000 と 1 点は bimObjects を 1 回投入する。c は中のパノラマだけが相対で載る。d はそれぞれの上限で timeout、錠が空く"
 
   - id: UT-2648
     type: blackbox

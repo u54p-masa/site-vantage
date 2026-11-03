@@ -28,28 +28,28 @@
 | | 　18.11. 単体試験の分け方とカバレッジの除外 (L190) | 3.3KB | 単位 | 対象 | 入力の作り方 | |
 | | 　18.12. 対応関係 (L210) | 2.4KB | 機能設計 | 実装対象 | 本章 | |
 | | 　18.13. 既知の制約 (L248) | 1.5KB | 点の送り方(/v1/bim-points と sendBimPoints、bim-fit の投入で束… |
-| [detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md) | (全体) | 27.5KB | 値の正は機能設計 §19.4・§19.12(仮置きの値)。モジュールは既定値を持たず、要求の con… |
+| [detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md) | (全体) | 28.5KB | 値の正は機能設計 §19.4・§19.12(仮置きの値)。モジュールは既定値を持たず、要求の con… |
 | | 　20.7. 推論の部品の側 (L3) | 14.4KB |  |
-| | 　20.8. 合成の部屋と数え方 (L122) | 2.2KB | ファイル | 中身 | |
-| | 　20.9. 定数 (L147) | 1.0KB | 条件の既定は BIM_OBJECTS_DEFAULTS、他の値は BIM_OBJECTS_CONST… |
-| | 　20.10. なぜその構造か (L165) | 3.3KB | 方式の選択の理由は機能設計 §19.1。ここにはプログラムの構造の判断だけを書く。 |
-| | 　20.11. 単体試験の分け方 (L184) | 1.8KB | 単位 | 対象 | 入力の作り方 | |
-| | 　20.12. 対応関係 (L199) | 2.6KB | 機能設計 | 実装対象 | 本章 | |
-| | 　20.13. 既知の制約 (L240) | 1.6KB | メッシュ化の段の関数・面張りの子プロセスの起動の名前は仮で、取り込みのときにメッシュ化の詳細設計 §… |
-| [detailed-design/bim-residual.md](detailed-design/bim-residual.md) | (全体) | 34.0KB | 上位は機能設計 §19(functional-design/bim-residual.md・bim-… |
+| | 　20.8. 合成の部屋と数え方 (L122) | 2.5KB | ファイル | 中身 | |
+| | 　20.9. 定数 (L148) | 1.0KB | 条件の既定は BIM_OBJECTS_DEFAULTS、他の値は BIM_OBJECTS_CONST… |
+| | 　20.10. なぜその構造か (L166) | 3.3KB | 方式の選択の理由は機能設計 §19.1。ここにはプログラムの構造の判断だけを書く。 |
+| | 　20.11. 単体試験の分け方 (L185) | 2.6KB | 単位 | 対象 | 入力の作り方 | |
+| | 　20.12. 対応関係 (L202) | 2.6KB | 機能設計 | 実装対象 | 本章 | |
+| | 　20.13. 既知の制約 (L243) | 1.6KB | メッシュ化の段の関数・面張りの子プロセスの起動の名前は仮で、取り込みのときにメッシュ化の詳細設計 §… |
+| [detailed-design/bim-residual.md](detailed-design/bim-residual.md) | (全体) | 34.6KB | 上位は機能設計 §19(functional-design/bim-residual.md・bim-… |
 | | 20. 部材の残りの点群のオブジェクト化 (L3) | 1.9KB |  |
 | | 　20.1. ファイル構成 (L17) | 5.8KB | ファイル | 責務(持たないもの) | |
-| | 　20.2. データ (L75) | 5.6KB | members の要素のうち kind が object のもの。§18.2.1 の id・seq・… |
-| | 　20.3. I/F (L145) | 5.8KB | §18.3.1 の表を次のように広げる。送り手の検査・Result・取り回し番号の扱いは §18.3… |
-| | 　20.4. main (L204) | 6.1KB | 状態は §18.4.1 のまま使い、fitting を「推論の部品の段の実行中」と読み替え、実行の種… |
+| | 　20.2. データ (L75) | 5.8KB | members の要素のうち kind が object のもの。§18.2.1 の id・seq・… |
+| | 　20.3. I/F (L145) | 6.1KB | §18.3.1 の表を次のように広げる。送り手の検査・Result・取り回し番号の扱いは §18.3… |
+| | 　20.4. main (L204) | 6.3KB | 状態は §18.4.1 のまま使い、fitting を「推論の部品の段の実行中」と読み替え、実行の種… |
 | | 　20.5. renderer (L246) | 6.1KB | §18.5.1 の表に次を加える。 |
 | | 　20.6. 処理フロー (L298) | 2.0KB | オブジェクト化の実行(読み取りから保存まで。点の読み取りの繰り返しは §18.6 と同じ): |
-| [detailed-design/bim.md](detailed-design/bim.md) | (全体) | 48.0KB | 上位は機能設計 §17(functional-design/bim.md・bim-run.md)で、… |
+| [detailed-design/bim.md](detailed-design/bim.md) | (全体) | 48.4KB | 上位は機能設計 §17(functional-design/bim.md・bim-run.md)で、… |
 | | 18. 部材の当てはめによるモデル化 (L3) | 2.6KB |  |
 | | 　18.1. ファイル構成 (L21) | 6.6KB | ファイル | 責務(持たないもの) | |
-| | 　18.2. データ (L83) | 10.0KB | 長さはすべて m、角はラジアン、座標はサイト座標(倍精度)で持つ。画面の mm と度は bim-fi… |
+| | 　18.2. データ (L83) | 10.2KB | 長さはすべて m、角はラジアン、座標はサイト座標(倍精度)で持つ。画面の mm と度は bim-fi… |
 | | 　18.3. I/F (L183) | 7.6KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
-| | 　18.4. main (L256) | 7.3KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
+| | 　18.4. main (L256) | 7.5KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L297) | 10.9KB | 状態 | 持ち主 | 備考 | |
 | | 　18.6. 処理フロー (L386) | 2.4KB | 当てはめの実行(読み取りから保存まで): |
 | [detailed-design/cache.md](detailed-design/cache.md) | (全体) | 44.3KB | 上位は機能設計 §7。方式・状態遷移・画面・口の一覧はそちらが正で、ここには実装の契約と構造だけを書… |
@@ -428,7 +428,7 @@
 | [test-unit/bim-infer.yml](test-unit/bim-infer.yml) | 定義 | 34 | UT-2330 〜 UT-W1243 |
 | [test-unit/bim-main.yml](test-unit/bim-main.yml) | 定義 | 28 | UT-2230 〜 UT-W1212 |
 | [test-unit/bim-renderer.yml](test-unit/bim-renderer.yml) | 定義 | 30 | UT-2290 〜 UT-W1233 |
-| [test-unit/bim-residual-infer-io.yml](test-unit/bim-residual-infer-io.yml) | 定義 | 27 | UT-2760 〜 UT-W1462 |
+| [test-unit/bim-residual-infer-io.yml](test-unit/bim-residual-infer-io.yml) | 定義 | 28 | UT-2760 〜 UT-W1462 |
 | [test-unit/bim-residual-infer.yml](test-unit/bim-residual-infer.yml) | 定義 | 34 | UT-2720 〜 UT-W1444 |
 | [test-unit/bim-residual-main.yml](test-unit/bim-residual-main.yml) | 定義 | 30 | UT-2630 〜 UT-W1413 |
 | [test-unit/bim-residual-renderer.yml](test-unit/bim-residual-renderer.yml) | 定義 | 20 | UT-2690 〜 UT-W1432 |

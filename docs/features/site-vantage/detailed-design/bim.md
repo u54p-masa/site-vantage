@@ -148,7 +148,7 @@
 |---|---|---|
 | `getSiteDoc` | 範囲、文書の名前 | `{version, bytes}`。無ければ `notFound` |
 | `putSiteDoc` | 範囲、文書の名前、バイト列、条件(`absent` か読んだ版)、操作 ID か null | 新しい版。条件が合わなければ `conflict` |
-| `removeSiteDoc` | 範囲、文書の名前、読んだ版 | `{filesLeft}` |
+| `removeSiteDoc` | 範囲、文書の名前、読んだ版 | `{filesLeft: boolean}`(文書は消え、ファイルの一部を消せずに残したとき真。残りは回収が消す)。条件が合わなければ `conflict` |
 | `prepare`(§14.2 のもの) | 操作 ID、置き場の区分 `{kind: 'siteDoc', scope, name}`、役割 `docFile`、ファイル名、大きさ | 書き込みの手 |
 | `statFile`・`readFile`(§14.2 のもの) | `FileRef` の `{area: 'siteDocFile', scope, name, file}` | §14.2 と同じ |
 
@@ -280,7 +280,7 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 #### 18.4.3. 操作ごとの保存(`bim-repository.ts`)
 
 - 読む: `getSiteDoc` → `parseBimRecord`。`notFound` は空の記録(版 null)とする。
-- 書く: `update(scope, fn)` は「読んだ版を条件に `putSiteDoc`」を行い、`conflict` なら読み直して `fn` を当て直す。`bim:update`・`bim:delete` は当て直しを 1 回、`bim:commit` は 3 回まで行う。
+- 書く: `update(scope, fn)` は「読んだ版を条件に `putSiteDoc`」を行い、`conflict` なら読み直して `fn` を当て直す。`bim:update`・`bim:delete` は当て直しを 1 回、`bim:commit` は 3 回まで行う。部材の当てはめの `bim:commit`・`bim:update`・`bim:delete` は記録に属するファイルを持たないので、操作 ID を null で渡す(操作 ID で書くのはオブジェクト化の `bim:commit` だけ。§20.4.4)。
 - `bim:update` の当て直し: 変更ごとに、読み直した記録の同じ ID の部材の `changedAt` が `basis` と一致すれば当て、一致しない(先に誰かが変えた)・部材が無いものが 1 つでもあれば、何も書かずに `conflict` を返す。まとめての操作は全部か無しかで当てる。
 - `bim:delete` の `all`: 読める記録は `members` を空、`nextSeq` を 1 に戻して `runs` を残して書く。`corrupt` の記録は `removeSiteDoc` で消す。`newerFormat` は `readOnly` で拒む。
 - 書いた後の版を控え、自分の書き込みの知らせを `bim:changed` にしない(保存先は自分の書き込みを知らせない。§13.3.6)。renderer へは戻りの版で知らせる。

@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — 推論の部品の Python: GLB と印のファイル・1 要求の段取りと取り消し・形 2 の点の束・型と検証・足した口・IFC と GLB の書き出し・確かめ、箱を足した合成の部屋と数え方・精度)。帯は UT-2760〜UT-2799 / UT-W1460〜UT-W1499。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: pytest(cwd は site-vantage/inference/)。作業の置き場は tmp_path。HTTP の口は server.py を 127.0.0.1:0 で起こし、枠の形と HMAC は既存の試験の道具で付ける。試験ベクトルは tests/vectors/bim-object-files.json(vitest の側は UT-2614・UT-2667)。
+# 共通: pytest(cwd は site-vantage/inference/)。UT-2784 だけは vitest(cwd は site-vantage/)で、pytest の後に流す。作業の置き場は tmp_path。HTTP の口は server.py を 127.0.0.1:0 で起こし、枠の形と HMAC は既存の試験の道具で付ける。試験ベクトルは tests/vectors/bim-object-files.json(vitest の側は UT-2614・UT-2667)。
 # 共通: 合成の部屋は tests/fixtures/bim-room.json と bim-room-objects.json を tests/bim_room.py の generate_room で作り、数えるのは tests/bim_object_score.py の score_objects。精度の試験は間隔 5 mm、他は spacing=0.02。真の要素をそのまま固めた部材として渡す(§20.8)。
 cases:
   - id: UT-2760
@@ -312,8 +312,21 @@ cases:
     design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
     implemented: false
-    input: "UT-2782 のオブジェクト 3 つと部材を全部 approved にし、階 1 つで ifcExport を 2 回行う"
+    input: "UT-2782 のオブジェクト 3 つと部材を全部 approved にし、階 1 つで ifcExport を 2 回行う。1 回目を tests/out/bim-room-objects.ifc に書く"
     expected: "ifcopenshell.validate の誤り 0。IfcBuildingElementProxy が 3 つで 1 つの IfcBuildingStorey に入り、箱 A の Name が cabinet。2 回で全部の GlobalId が同じ"
+
+  - id: UT-2784
+    type: blackbox
+    title: "合成の部屋のオブジェクトの IFC を web-ifc で開いて、Proxy・階・名前・形を読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/ifc.py(オブジェクトの web-ifc での読み)"
+    design_ref: "detailed-design.md §20.8、detailed-design.md §20.11"
+    spec_file: site-vantage/test/inference/bim-ifc-webifc.test.ts
+    implemented: false
+    input: "vitest で、UT-2783 が書いた bim-room-objects.ifc を join(process.cwd(), 'inference/tests/out/bim-room-objects.ifc') で web-ifc に読み込む"
+    expected: "IfcBuildingElementProxy が 3 つあり、全部が 1 つの IfcBuildingStorey に入る。箱 A の Name が cabinet で、どの Proxy も形の表現(三角形の面)を持つ。bim-room-objects.ifc が無ければ skip せずに失敗する"
 
   - id: UT-W1460
     type: whitebox

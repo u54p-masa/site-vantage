@@ -26,7 +26,7 @@ meta:
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
     8. 推論の部品の部材の当てはめとオブジェクト化(sv_inference/bim/ と tests/bim_room.py・bim_score.py・bim_object_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・SciPy・IfcOpenShell・trimesh は実物を使う。vitest と pytest は tests/vectors/bim-match.json・bim-shapes.json・bim-params.json・bim-object-files.json を共有する(詳細設計 §18.11・§20.11)。
-    9. pytest を vitest より先に流す。pytest(UT-2393)が tests/out/bim-room.ifc を書き、vitest(UT-2394)がそれを web-ifc で読む。無ければ skip せずに失敗にする。
+    9. pytest を vitest より先に流す。pytest(UT-2393・UT-2783)が tests/out/bim-room.ifc・bim-room-objects.ifc を書き、vitest(UT-2394・UT-2784)がそれを web-ifc で読む。無ければ skip せずに失敗にする。
   command_scoped: |-
     cd /workspace/site-vantage
     npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
@@ -47,16 +47,17 @@ meta:
     # POI: npx vitest run test/main/poi-source test/main/site-session test/main/ivion-client test/main/ipc test/main/preload test/main/settings-store test/shared test/renderer/services/poi test/renderer/services/site.service test/renderer/services/settings.service test/renderer/view/poi test/renderer/view/cloud-navigator test/renderer/view/site-view-controller test/renderer/view/constants test/renderer/app/app-sources
     # 部材の当てはめ: npx vitest run test/shared/bim-api test/shared/bim-match test/shared/bim-geometry test/main/bim test/main/settings-store test/main/model3d test/main/ai test/main/test-hooks test/renderer/bim test/renderer/services/bim.service test/inference/bim-ifc-webifc
     # 部材の当てはめ(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_bim_*.py
-    # オブジェクト化: npx vitest run test/shared/bim-object-api test/shared/bim-object-geometry test/shared/bim-api test/main/bim test/main/model3d test/main/settings-store test/main/ai test/renderer/bim test/renderer/services/bim.service
+    # オブジェクト化: npx vitest run test/shared/bim-object-api test/shared/bim-object-geometry test/shared/bim-api test/main/bim test/main/model3d test/main/settings-store test/main/ai test/renderer/bim test/renderer/services/bim.service test/inference/bim-ifc-webifc
     # オブジェクト化(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_bim_explain.py tests/test_bim_clusters.py tests/test_bim_contact.py tests/test_bim_objview.py tests/test_bim_objmesh.py tests/test_bim_objworker.py tests/test_bim_naming.py tests/test_bim_objfiles.py tests/test_bim_objects.py tests/test_bim_bundle.py tests/test_bim_ifc.py tests/test_bim_glb.py tests/test_bim_server.py tests/test_bim_verify.py tests/test_bim_room_objects.py
   command: |-
     cd /workspace/site-vantage
     npm ci
     npm run typecheck
     cd /workspace/site-vantage/inference
-    uv run pytest --cov=sv_inference.bim --cov-branch tests   # vitest より先に流す(tests/out/bim-room.ifc を書く)
+    uv run pytest --cov=sv_inference.bim --cov-branch tests   # vitest より先に流す(tests/out/bim-room.ifc・bim-room-objects.ifc を書く)
     cd /workspace/site-vantage
     test -f inference/tests/out/bim-room.ifc                  # web-ifc の入力が無ければここで失敗にする
+    test -f inference/tests/out/bim-room-objects.ifc          # オブジェクトの IFC(UT-2784 の入力)も同じ
     npm run test:coverage
     npm run build
     cd /workspace

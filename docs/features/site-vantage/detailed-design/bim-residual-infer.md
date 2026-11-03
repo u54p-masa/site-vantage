@@ -142,6 +142,7 @@
 - 体積: trimesh の `fill_holes` の後の符号付きの体積と真の体積の差の割合。
 - 返す値: 組・見逃し・余り、寸法の差、接触面の距離、体積の割合、記録だけ取る値(接している部材、名前の候補、深さ、面の数、時間)。合否の判定は試験の側に置く。
 
+- IFC の書き出しの試験(合成の部屋のオブジェクトを承認して書き出す)は、1 回目の IFC を `inference/tests/out/bim-room-objects.ifc` に書く。vitest がこれを web-ifc で読む(§20.11)。
 - pytest の精度の試験は、真の要素をそのまま固めた部材として渡してオブジェクト化する(当てはめの誤差を混ぜない)。部材の当てはめから続けて流す形(機能設計 §19.13.1 の手順)は E2E で、`dump` に足し分を渡して作ったサイトで行う。
 
 ### 20.9. 定数
@@ -193,7 +194,9 @@
 | renderer | `bim-object-mesh.ts`・`bim-split-plane.ts`・`bim-object-progress.ts`・`bim-pack.ts`(形 2)・`bim-pick.ts`・`bim-list.ts`・`bim-run.ts` | 小さな GLB(ベクトルのもの)と外接箱を直接渡す |
 | 推論の部品 | `explain.py`・`clusters.py`・`contact.py`・`objview.py`・`objmesh.py`・`objworker.py`・`naming.py`・`objfiles.py`・`objects.py`・`bundle.py`(形 2)・`ifc.py`・`glb.py`・`server.py` の足した口 | pytest。型ごとの小さな形(壁 1 面と床の上の箱、角柱に接する箱、opening の前の点)と、箱を足した合成の部屋(§20.8)。孫の時間切れは上限を短くした条件で見る |
 
+- カバレッジの目標(分岐): `shared/bim-object-api.ts`・`bim-object-geometry.ts`、`main/bim/bim-objects.ts`・`bim-object-merge.ts`、`renderer/bim/bim-object-mesh.ts`・`bim-split-plane.ts`・`bim-object-progress.ts` は 100%、`main/bim/bim-object-files.ts` は 90% 以上。推論の部品は `explain.py`・`clusters.py`・`contact.py`・`objview.py`・`objmesh.py`・`objworker.py`・`objects.py` を `sv_inference/bim/` の 90% 以上に含め、`naming.py`・`objfiles.py` は 100%。
 - カバレッジの除外(vitest): `bim-object-layer.ts`・`bim-split-view.ts`・`app/bim/*.ts`(§18.11 と同じ扱い)。
+- web-ifc の試験: pytest が書いた `inference/tests/out/bim-room-objects.ifc`(§20.8)を vitest が読む。部材の当てはめと同じ段取りで、ファイルが無ければ skip でなく失敗にし、流す順(pytest の後に vitest)は単体試験仕様の `command` に書く(§18.11)。
 - 精度の試験(機能設計 §19.13.2)は pytest で、間隔 5 mm の部屋をラベルありとなしで流して `score_objects` で数える。
 
 ### 20.12. 対応関係
