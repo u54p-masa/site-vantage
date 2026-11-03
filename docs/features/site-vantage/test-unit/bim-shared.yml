@@ -183,7 +183,7 @@ cases:
     spec_file: site-vantage/test/shared/bim-api.test.ts
     implemented: false
     input: "理由のコードの定数と、試験の中に書き写した §18.3.2 と §20.3.2 の表のコードの集合を比べる。ERROR_KINDS を読む"
-    expected: "集合が一致する(notInstalled・cpuFormUnusable・bimUnsupported・probing・busy・rangeMismatch・tooManyPoints・tooFewPoints・disk・labelVersion・recordReadOnly・badRange・cloudUnreadable・inferenceDown・inferenceResponse・memory・timeout・tooLarge・nothingToExport・schemaInvalid・writeFailed と、objectsUnsupported・noMembers・objectMissing・objectUnreadable・joinTooLarge・noClusters・splitTooSmall)。ERROR_KINDS に bim がある"
+    expected: "集合が一致する(notInstalled・cpuFormUnusable・bimUnsupported・probing・busy・rangeMismatch・tooManyPoints・tooFewPoints・disk・labelVersion・recordReadOnly・badRange・cloudUnreadable・inputIncomplete・inferenceDown・inferenceResponse・memory・timeout・tooLarge・nothingToExport・schemaInvalid・writeFailed と、objectsUnsupported・noMembers・objectMissing・objectUnreadable・joinTooLarge・noClusters・splitTooSmall)。ERROR_KINDS に bim がある"
 
   - id: UT-2215
     type: blackbox

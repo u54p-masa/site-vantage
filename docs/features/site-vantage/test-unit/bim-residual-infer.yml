@@ -234,8 +234,8 @@ cases:
     design_ref: "detailed-design.md §20.7.6、detailed-design.md §20.13、functional-design.md §19.4.6"
     spec_file: site-vantage/inference/tests/test_bim_objview.py
     implemented: false
-    input: "a. inference/tests/vectors/bim-object-depth.json の全例(点とパノラマの位置)で格子を作る b. 説明済みとして外した点を含む範囲で作る c. 作業の置き場を tmp_path にして 2 つの塊で使う"
-    expected: "a は格子の形が (1024, 2048) で、全例の画素ごとの最も近い距離と点の数がベクトルの期待と一致する(UT-2707 と同じファイル)。ベクトルに同じ画素の 2 点・0.5 m と上限の距離の境の両側の点がある。b の外した点も数える。c は np.memmap のファイルが 1 つで、2 つ目の塊で作り直さない"
+    input: "a. inference/tests/vectors/bim-object-depth.json の全例(点・パノラマの位置・上限の距離 radius = 範囲の箱の最も遠い角までの距離)で格子を作る b. 説明済みとして外した点を含む範囲で作る c. 作業の置き場を tmp_path にして 2 つの塊で使う"
+    expected: "a は格子の形が (1024, 2048) で、全例の画素ごとの最も近い距離と点の数がベクトルの期待と一致する(UT-2707 と同じファイル)。ベクトルに上限の距離の外の点・0.5 m 未満の点・同じ画素の同じ距離の 2 点・256 点を超える画素がある。b の外した点も数える。c は np.memmap のファイルが 1 つで、2 つ目の塊で作り直さない"
 
   - id: UT-2738
     type: blackbox

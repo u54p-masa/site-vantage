@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-03                   # メッシュ化・タイル化のケースを sv-ai・sv-model3d の取り込みの後の詳細設計 §17・§19 に合わせた
+  updated: 2026-11-04                   # 部材の当てはめ・オブジェクト化のケースを、メッシュ化の入力のジョブ・子・進みと RunLease にそろえた詳細設計 §18・§20 に合わせた
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -31,7 +31,7 @@ meta:
     11. タイル化メッシュ(mesh-tiled*.yml)は同じ 2 つの枠で回す。TileScheduler は出来事の列だけで試し、TiledService は偽の推論の口・偽の錠・一時のフォルダで試す。vitest と pytest は tests/vectors/tile-grid.json を共有し、精度は tests/fixtures/mesh-room-tiled.json の部屋を 4 タイルで面張りして数える(詳細設計 §19.8・§19.11)。
     12. プレートの読み取り(test-unit/plate-*.yml)の TS 側も同じ vitest で、データベースは os.tmpdir() の下の実際の SQLite(node:sqlite)を使う。OCR の子は pytest の tests/fake_ocr_child.py、sv_ocr の pytest は cwd を site-vantage/inference/ocr/ にする(詳細設計 §16.13)。
     13. 推論の部品の部材の当てはめとオブジェクト化(sv_inference/bim/ と tests/bim_room.py・bim_score.py・bim_object_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・SciPy・IfcOpenShell・trimesh は実物を使う。vitest と pytest は tests/vectors/bim-match.json・bim-shapes.json・bim-params.json・bim-object-files.json・bim-object-depth.json を共有する(詳細設計 §18.11・§20.11)。メッシュ化と同じく npm run test:inference が作る inference/.venv の pytest で回す(試験用の依存は extra test)。
-    14. pytest を vitest より先に流す。pytest(UT-2393・UT-2783)が tests/out/bim-room.ifc・bim-room-objects.ifc を書き、vitest(UT-2394・UT-2784)がそれを web-ifc で読む。無ければ skip せずに失敗にする。
+    14. pytest を vitest より先に流す。pytest(UT-2393・UT-2783)が tests/out/bim-room.ifc・bim-room-objects.ifc と、その回の期待の数 tests/out/bim-room-expect.json({columns, pipeSegments, hBeamPrism})を書き、vitest(UT-2394・UT-2784)がそれを web-ifc で読んで期待の数と比べる。無ければ skip せずに失敗にする。
 
   command_scoped: |-
     cd /workspace/site-vantage
@@ -63,22 +63,22 @@ meta:
     # タイル化メッシュ(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_mesh_lod.py tests/test_mesh_build.py tests/test_mesh_schema.py tests/test_input_job.py tests/test_lanes.py tests/test_tile_grid.py tests/test_mesh_score_seam.py tests/test_mesh_room_tiled.py
     # プレートの読み取り(TS): npx vitest run test/main/plates test/shared/plate- test/renderer/plates test/renderer/services/plate test/renderer/view/plate- test/main/ai/run-lock test/main/ai/plate-crop
     # プレートの読み取り(OCR の子): cd /workspace/site-vantage/inference/ocr && uv run pytest tests
-    # 部材の当てはめ: npx vitest run test/shared/bim-api test/shared/bim-match test/shared/bim-geometry test/main/bim test/main/settings-store test/main/model3d test/main/ai test/main/test-hooks test/renderer/bim test/renderer/services/bim.service test/inference/bim-ifc-webifc
+    # 部材の当てはめ: npx vitest run test/shared/bim-api test/shared/bim-match test/shared/bim-geometry test/main/bim test/main/settings-store test/main/model3d test/main/ai test/main/test-hooks test/renderer/bim test/renderer/mesh/mesh-depth test/renderer/services/bim.service test/inference/bim-ifc-webifc
     # 部材の当てはめ(推論の部品。.venv は npm run test:inference が作る): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py
     # オブジェクト化: npx vitest run test/shared/bim-object-api test/shared/bim-object-geometry test/shared/bim-api test/main/bim test/main/model3d test/main/settings-store test/main/ai test/renderer/bim test/renderer/mesh/mesh-depth test/renderer/services/bim.service test/inference/bim-ifc-webifc
-    # オブジェクト化(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_bim_explain.py tests/test_bim_clusters.py tests/test_bim_contact.py tests/test_bim_objview.py tests/test_bim_objmesh.py tests/test_bim_objworker.py tests/test_bim_naming.py tests/test_bim_objfiles.py tests/test_bim_objects.py tests/test_bim_bundle.py tests/test_bim_ifc.py tests/test_bim_glb.py tests/test_bim_server.py tests/test_bim_verify.py tests/test_bim_room_objects.py
+    # オブジェクト化(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_bim_explain.py tests/test_bim_clusters.py tests/test_bim_contact.py tests/test_bim_objview.py tests/test_bim_objmesh.py tests/test_bim_objworker.py tests/test_bim_naming.py tests/test_bim_objfiles.py tests/test_bim_objects.py tests/test_bim_schema.py tests/test_bim_inputs.py tests/test_bim_ifc.py tests/test_bim_glb.py tests/test_bim_server.py tests/test_bim_verify.py tests/test_bim_room_objects.py
   command: |-
     cd /workspace/site-vantage
     npm ci
     npm run typecheck
-    npm run test:inference -- --cov=sv_inference.bim --cov-branch tests   # inference/.venv の pytest。vitest より先に流す(tests/out/bim-room.ifc・bim-room-objects.ifc を書く)
-    test -f inference/tests/out/bim-room.ifc                  # web-ifc の入力が無ければここで失敗にする
+    cd /workspace/site-vantage/inference
+    .venv/bin/pytest --cov=sv_inference --cov-branch tests   # 推論の部品の全体とカバレッジ(.venv は npm run test:inference が作る。Open3D あり・PyTorch なし)。vitest より先に流す(tests/out/ の 3 つを書く)
+    cd /workspace/site-vantage
+    test -f inference/tests/out/bim-room.ifc                  # web-ifc の入力(UT-2394)が無ければここで失敗にする
     test -f inference/tests/out/bim-room-objects.ifc          # オブジェクトの IFC(UT-2784 の入力)も同じ
+    test -f inference/tests/out/bim-room-expect.json          # その回の期待の数(UT-2394 の入力)も同じ
     npm run test:coverage
     npm run build
-    npm run test:inference                          # 推論の部品: inference/.venv を作り(Open3D あり・PyTorch なし)、pytest を流す
-    cd /workspace/site-vantage/inference
-    .venv/bin/pytest --cov=sv_inference --cov-branch tests   # カバレッジ(メッシュ化・タイル化の sv_inference.mesh・input_job・childproc・progress・lanes・pano_depth を含む)
     cd /workspace/site-vantage/inference/ocr        # OCR の子(プレートの読み取り。sv_ocr は別の環境)
     uv run pytest --cov=sv_ocr --cov-branch
     cd /workspace

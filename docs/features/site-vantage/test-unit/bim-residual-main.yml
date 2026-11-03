@@ -1,11 +1,11 @@
 # test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — main の要求の組み立てと結果の確かめ・記録との突き合わせ・BimService の実行・可否・設定・推論の口に足すもの)。帯は UT-2630〜UT-2659 / UT-W1410〜UT-W1419。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: BimService は bim-main.yml と同じ偽物(偽の推論の口・偽の錠・メモリの保存先・偽の LabelRepository・CloudVersions・listPanoramas・site model)で試す。時計は vi.useFakeTimers。
+# 共通: BimService は bim-main.yml と同じ偽物(入力の操作を控える偽の推論の口・錠・mkdtemp の userData・メモリの保存先・偽の LabelRepository・CloudVersions・listPanoramas・site model)で試す。時計は vi.useFakeTimers。
 # 共通: 結果のファイルのバイト列は bim-object-files.json の読めるものを使う。原点は (1000.123456789, 2000.987654321, 50.5) とし、足し戻しの期待値は試験の中の倍精度の足し算で作る。
 cases:
   - id: UT-2630
     type: blackbox
-    title: "run の要求は固めた部材・ラベルの表・パノラマ・条件を原点からの相対で載せ、targets と plane を持たない"
+    title: "run の見出しは固めた部材・ラベルの表・パノラマ・条件を原点からの相対で載せ、threads 1・points.format 2 で、targets と plane を持たない"
     origin: agent
     status: active
     priority: high
@@ -13,12 +13,12 @@ cases:
     design_ref: "detailed-design.md §20.3.3、detailed-design.md §20.4.1"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
     implemented: false
-    input: "壁 1・床 1 の固めた部材、ラベル 2 つ、パノラマ 1 つ、BIM_OBJECTS_DEFAULTS と定数の条件で run の要求を組む"
-    expected: "payload が {bundleId, origin, mode: 'run', range, members, labels, conditions, panoramas}。members が {id, kind, params, defaultThickness} で座標が相対、labels が {no, name}、panoramas が {position} の相対。targets・plane のキーが無い"
+    input: "壁 1・床 1 の固めた部材、ラベル 2 つ、パノラマ 1 つ、BIM_OBJECTS_DEFAULTS と定数の条件、点 10 で run の見出しを組む"
+    expected: "見出しのキーが {version, origin, mode: 'run', range, members, labels, conditions, panoramas, threads, points, blobs} で、threads 1、points が {count: 10, format: 2}。members が {id, kind, params, defaultThickness} で座標が相対、labels が {no, name}、panoramas が {position} の相対。targets・plane のキーが無い"
 
   - id: UT-2631
     type: blackbox
-    title: "join と split の要求は対象の {id, box, glb} を載せ、split だけが plane を持ち、range を持たない"
+    title: "join と split の見出しは対象の {id, box, blob} を載せ、split だけが plane を持ち、range を持たない"
     origin: agent
     status: active
     priority: normal
@@ -27,7 +27,7 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
     implemented: false
     input: "a. 2 つの対象の join b. 1 つの対象と平面 {point, normal} の split"
-    expected: "a は mode join・targets 2 件(box の中心が相対、glb が GLB のバイト列の Base64)・plane なし・range なし。b は mode split・targets 1 件・plane の point が相対で normal が同じ値"
+    expected: "a は mode join・targets 2 件(box の中心が相対、blob が互いに異なる glb-<n> の名前で、その名前の塊が blobs にあり、Base64 の GLB のキーが無い)・plane なし・range なし。b は mode split・targets 1 件(blob が glb-<n>)・plane の point が相対で normal が同じ値"
 
   - id: UT-2632
     type: blackbox
@@ -169,8 +169,8 @@ cases:
     design_ref: "detailed-design.md §20.4.1、detailed-design.md §20.9"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "a. requestKinds に bimObjects が無い b. 範囲に部材が rejected だけ c. estimate 10,000,000 で workFreeBytes が 2,627,483,648 と 1 少ない値 d. workFreeBytes null"
-    expected: "a は錠を取らずに objectsUnsupported。b は noMembers、c の 1 少ない値は disk で要る空き 2,627,483,648 を添え、どちらも錠が空く。c のちょうどと d は通る"
+    input: "a. requestKinds に bimObjects が無い b. 範囲に部材が rejected だけ c. estimate 10,000,000 で userData の空きが十分、workFreeBytes が 2,627,483,648 と 1 少ない値 d. workFreeBytes が十分で userData の空きが 1 少ない値 e. workFreeBytes null で userData の空きが 2,627,483,648 と 1 少ない値"
+    expected: "a は錠を取らずに objectsUnsupported。b は noMembers、c・d・e の 1 少ない値は disk で要る空き 2,627,483,648 を添え、どれも錠が空く。c・e のちょうどは通る"
 
   - id: UT-2643
     type: blackbox
@@ -196,7 +196,7 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
     input: "設定のボクセル 0.08 で prepare し、その後に 0.1 へ変えてから bim:objectify と bim:commit を呼ぶ"
-    expected: "投入した bimObjects の conditions のボクセルが 0.08 で、定数の値を持つ。commit した実行の記録の conditions も同じ"
+    expected: "openInput に渡した bimObjects の見出しの conditions のボクセルが 0.08 で、定数の値を持つ。commit した実行の記録の conditions も同じ"
 
   - id: UT-2645
     type: blackbox
@@ -209,20 +209,20 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
     input: "a. 記録に無い ID b. 却下の対象 c. GLB のファイルが無い対象 d. 合わせた外接箱の長い辺が 20.0 と 20.01 m e. box が objectReadBox と 1e-6 違う f. 正しい 2 つの join"
-    expected: "a・b は objectMissing、c は objectUnreadable、d の 20.01 は joinTooLarge、e は rangeMismatch で、どれも錠が空く。d の 20.0 と f は通り、bim:objectify の targets に対象の GLB の Base64 が載る"
+    expected: "a・b は objectMissing、c は objectUnreadable、d の 20.01 は joinTooLarge、e は rangeMismatch で、どれも錠が空く。d の 20.0 と f は通り、bim:objectify の見出しの targets が対象ごとの blob を指し、その塊が対象の GLB のバイト列"
 
   - id: UT-2646
     type: blackbox
-    title: "bim:points の長さは実行の種類で決め、objects・join・split は × 16、fit は × 13"
+    title: "bim:points の長さは実行の種類で決め、objects・join・split は × 16 を points.f32・colors.u8・labels.u8 へ、fit は × 13 を points.f32・kinds.u8 へ足す"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/bim/bim-service.ts の bim:points"
+    target: "src/main/bim/bim-service.ts の bim:points、src/main/bim/bim-input.ts"
     design_ref: "detailed-design.md §20.3.1、detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "a. objects の実行で count 10 の × 16 と × 13 b. fit の実行で × 13 と × 16"
-    expected: "a の × 16・b の × 13 は sendBimPoints の形の番号がそれぞれ 2・1 で送る。a の × 13・b の × 16 は送らずに失敗(理由 badRange)で、実行の状態を変えない"
+    input: "a. objects の実行で count 10 の × 16(seq 0)、seq 0 の送り直し、× 13(seq 1) b. fit の実行で × 13 と × 16"
+    expected: "a の × 16 は bim-work/<runId>/ の points.f32 に 120 バイト・colors.u8 に 30 バイト・labels.u8 に 10 バイト、b の × 13 は points.f32・kinds.u8 へ足す。a の送り直しは書かずに成功で点の数を重ねない。a の × 13・b の × 16 は書かずに失敗(理由 badRange)で、実行の状態を変えない。どれも偽の推論の口の入力の操作を呼ばない"
 
   - id: UT-2647
     type: blackbox
@@ -235,7 +235,7 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
     input: "a. objects で送った点 9,999 と 10,000 b. split で 0 点と 1 点 c. 範囲を水平 15 m・上下 1 m 広げた中と外のパノラマ d. run の応答を 45 分、join の応答を 5 分止める"
-    expected: "a の 9,999・b の 0 点は投入せずに tooFewPoints で終える。10,000 と 1 点は bimObjects を 1 回投入する。c は中のパノラマだけが相対で載る。d はそれぞれの上限で timeout、錠が空く"
+    expected: "a の 9,999・b の 0 点は投入せずに tooFewPoints で終える。10,000 と 1 点は bimObjects の openInput を 1 回呼ぶ。c は中のパノラマだけが相対で載る。d はそれぞれの上限で timeout、錠が空く"
 
   - id: UT-2648
     type: blackbox
@@ -247,7 +247,7 @@ cases:
     design_ref: "detailed-design.md §20.3.1、detailed-design.md §20.3.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "a. JobEvent が remove 0.5・cluster 1・mesh(done 3・total 10)の後に結果 2 件 b. 結果が ok で objects 空(統計あり)"
+    input: "a. JobEvent が remove 0.5・cluster 1・mesh(detail 10・ratio 0.3)の後に結果 2 件 b. 結果が ok で objects 空(統計あり)"
     expected: "a は bim:progress が 3 回で mesh に done 3・total 10、戻りが {stats}、状態 fitted。b は noClusters で統計を添え、記録を変えず錠が空く"
 
   - id: UT-2649
@@ -291,29 +291,29 @@ cases:
 
   - id: UT-2652
     type: blackbox
-    title: "REQUEST_KINDS に bimObjects(cpu・tier なし)を足し、checkRequest が束・モード・件数を確かめる"
+    title: "REQUEST_KINDS・InputKind に bimObjects(cpu・tier なし)を足し、checkInputOpen が形・モード・件数を確かめる"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・laneOf・JobRequest・checkRequest"
+    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・InputKind・laneOf・JobRequest・checkInputOpen"
     design_ref: "detailed-design.md §20.3.3"
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
     implemented: false
-    input: "a. bimObjects の laneOf b. 束が閉じていない c. 束が形 1 d. run に range なし e. join の targets 1・2・20・21 件 f. split の targets 2 件・plane なし g. members 10,001 件 h. labels 255・256 件 i. bimObjects の JobRequest の型を expectTypeOf で見る"
-    expected: "a は cpu。e の 2・20 件と h の 255 件は通る。b〜h の他は checkRequest で拒む。i は tier のキーを持たない"
+    input: "bimObjects の開くの見出しで a. laneOf b. 能力に bimObjects が無い c. points.format 1 d. run に range なし e. join の targets 1・2・20・21 件 f. split の targets 2 件・plane なし g. members 10,000・10,001 件 h. labels 255・256 件 i. 点 30,000,000・30,000,001 j. JobRequest の型を expectTypeOf で見る"
+    expected: "a は cpu。b は requestKind。e の 2・20 件・g の 10,000・h の 255・i の 30,000,000 は通る。c〜i の他は checkInputOpen が bimInput。j は tier のキーを持たない"
 
   - id: UT-2653
     type: blackbox
-    title: "LocalProvider は点の束に形の番号を載せ、bim-objects の枠の応答からオブジェクトごとのファイルを取り出す"
+    title: "bimObjects の見出しは points.format に形の番号を持ち、結果は塊の枠から GLB と印の塊を取り出す"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/provider/local-provider.ts の sendBimPoints・submit・queue"
+    target: "src/main/ai/provider/local-provider.ts の openInput・sendInputPart・closeInput・resultPart・queue、src/main/bim/bim-input.ts の結果の枠の読み"
     design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
     implemented: false
-    input: "偽の推論の部品(127.0.0.1:0)で a. 形 2 の count 3 の塊を送る b. bim-objects の応答を、見出しがオブジェクト 2 つの GLB と印の塊の番号、塊が 4 つの枠で返す c. job-progress が {state: running, stage: mesh, ratio: 0.4} に done 2・total 5 を返す d. 応答を run で 45 分止める e. c の途中で取り消す f. gpu の要求の応答を止めている間に bimObjects を投入する"
-    expected: "a の見出しに format 2、塊が 48 バイト(x・y・z の float32 36、RGB 9、ラベル 3)。b は各オブジェクトの GLB と印が番号の塊のバイト列。c は JobEvent に done・total。d は timeout。c・e の bim-objects・job-progress・/v1/cancel の本文の requestId が httpId と同じ値。f は gpu の要求の済みを待たずに送られる"
+    input: "偽の推論の部品(127.0.0.1:0)で a. 点 3 の bimObjects を開いて送る b. 結果の塊を、見出しがオブジェクト 2 つの GLB と印の塊の番号、塊が 4 つの枠で返す c. job-progress が {state: running, stage: mesh, ratio: 0.4, detail: 5} を返す d. 閉じた後の run を 45 分止める e. c の途中で取り消す f. gpu の要求の応答を止めている間に bimObjects を開く"
+    expected: "a の道が /v1/bim-objects-open・-part・-close で、見出しの points が {count: 3, format: 2}、塊の表の positions 36・colors 12(9 を 4 の倍数へ詰める)・labels 4 バイト。b は GET /v1/bim-objects-result/<requestId>/<seq> で受け、各オブジェクトの GLB と印が番号の塊のバイト列。c は JobEvent に stage mesh・ratio 0.4・detail 5。d は timeout。c・e の本文の requestId が httpId と同じ値。f は gpu の要求の済みを待たずに送られる"
 
   - id: UT-2654
     type: blackbox
@@ -330,7 +330,7 @@ cases:
 
   - id: UT-2655
     type: blackbox
-    title: "objects の実行の取り消しと破棄は fit と同じく cancel と drop を呼び、錠を返す"
+    title: "objects の実行の取り消しと破棄は fit と同じく開いたジョブの cancel を呼んで作業の置き場を消し、錠を返す"
     origin: agent
     status: active
     priority: normal
@@ -338,8 +338,8 @@ cases:
     design_ref: "detailed-design.md §20.4.1、detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "a. objects の reading で cancel b. objects の fitting(mesh の途中)で cancel c. split の fitted でサイトを閉じる"
-    expected: "a は dropBimPoints、b はジョブの cancel と dropBimPoints を呼び、どちらも idle で錠が空く。c は結果を捨て記録が変わらない"
+    input: "a. objects の reading で cancel b. objects の fitting の送りの途中で cancel c. objects の fitting(mesh の途中)で cancel d. split の fitted でサイトを閉じる"
+    expected: "a は cancel を呼ばず、b・c は開いたジョブの cancel を呼び、a〜c は idle で錠が空き bim-work/<runId>/ が消える。d は結果を捨て記録が変わらない"
 
   - id: UT-W1410
     type: whitebox

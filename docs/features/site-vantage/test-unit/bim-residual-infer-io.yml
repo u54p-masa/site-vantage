@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — 推論の部品の Python: GLB と印のファイル・1 要求の段取りと取り消し・形 2 の点の束・型と検証・足した口・IFC と GLB の書き出し・確かめ、箱を足した合成の部屋と数え方・精度)。帯は UT-2760〜UT-2799 / UT-W1460〜UT-W1499。
+# test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — 推論の部品の Python: GLB と印のファイル・子の段取りと取り消し・形 2 の見出しと点の読み・型と検証・足した口・IFC と GLB の書き出し・確かめ、箱を足した合成の部屋と数え方・精度)。帯は UT-2760〜UT-2799 / UT-W1460〜UT-W1499。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: pytest(cwd は site-vantage/inference/)。UT-2784 だけは vitest(cwd は site-vantage/)で、pytest の後に流す。作業の置き場は tmp_path。HTTP の口は server.py を 127.0.0.1:0 で起こし、枠の形と HMAC は既存の試験の道具で付ける。試験ベクトルは tests/vectors/bim-object-files.json(vitest の側は UT-2614・UT-2667)。
 # 共通: 合成の部屋は tests/fixtures/bim-room.json と bim-room-objects.json を tests/bim_room.py の generate_room で作り、数えるのは tests/bim_object_score.py の score_objects。精度の試験は間隔 5 mm、他は spacing=0.02。真の要素をそのまま固めた部材として渡す(§20.8)。
@@ -44,16 +44,16 @@ cases:
 
   - id: UT-2763
     type: blackbox
-    title: "run の 1 要求は remove → cluster → mesh の順で、進みの mesh に done と total を出す"
+    title: "run の子は remove → cluster → mesh の順で、進みの mesh の行は detail に塊の総数、ratio に済んだ塊の割合を出す"
     origin: agent
     status: active
     priority: high
-    target: "inference/src/sv_inference/bim/objects.py、inference/src/sv_inference/progress.py"
-    design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.3.4、detailed-design.md §18.3.4"
+    target: "inference/src/sv_inference/bim/objects.py の run_job、inference/src/sv_inference/progress.py"
+    design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
     implemented: false
-    input: "壁 1 面と床の上の箱 2 つ(離して置く)の小さな形で run を流し、各段の関数をスパイで包み、/v1/job-progress を 1 秒ごとに読む"
-    expected: "呼びの順が explain.remove・clusters.split、塊ごとに contact.supplement・objview.select・objmesh.build・naming.describe。job-progress の答えが {state, stage, ratio, detail?, result?, failure?} の形で、実行中は state running、stage が remove・cluster・mesh の順で、mesh の done が 0〜2 で減らず total 2。終わった後は state done。結果のオブジェクトが 2"
+    input: "壁 1 面と床の上の箱 2 つ(離して置く)の小さな形のジョブの置き場を作り、各段の関数をスパイで包んで run_job を直に呼び、標準出力の進みの行を集める"
+    expected: "呼びの順が explain.remove・clusters.split、塊ごとに contact.supplement・objview.select・objmesh.build・naming.describe。進みの行が {stage, ratio, detail} の形で、stage が remove・cluster・mesh の順、mesh の行は detail 2・ratio が済んだ塊の数 ÷ 2 で減らない。done・total のキーが無い。終わり方 0 で result.svf のオブジェクトが 2"
 
   - id: UT-2764
     type: blackbox
@@ -83,16 +83,16 @@ cases:
 
   - id: UT-2766
     type: blackbox
-    title: "取り消しは段の確かめで止め、孫が止まらなければ 2 秒で子と孫を終わらせる"
+    title: "取り消しは段の確かめで止め、孫が止まらなければ mesh/child.py が 2 秒で子と孫を終わらせる"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/bim/objects.py、objworker.py の取り消し"
+    target: "inference/src/sv_inference/bim/objects.py の run_job、objworker.py、inference/src/sv_inference/mesh/child.py の取り消し"
     design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.9"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
     implemented: false
-    input: "a. remove の 2 つ目の部材の前 b. 連結の途中 c. 孫が 10 秒眠る build の最中、のそれぞれで /v1/cancel を当てる"
-    expected: "3 つとも 503 で理由 cancelled、束が消える。a・b は次の段の関数を呼ばない。c は取り消しから 2 秒 + 余裕の内に子と孫のプロセスが無い"
+    input: "a. remove の 2 つ目の部材の前 b. 連結の途中 で run_job に渡す CancelToken に印を付ける c. mesh/child.py で mesh-child --mode bim-objects を起こし、孫が 10 秒眠る build の最中に親の CancelToken に印を付ける"
+    expected: "a・b は run_job が 12 を返し、次の段の関数を呼ばない。c は子へ cancel の行が書かれ、取り消しから 2 秒 + 余裕の内に子と孫のプロセスが無く、ジョブが state cancelled"
 
   - id: UT-2767
     type: blackbox
@@ -117,21 +117,21 @@ cases:
     design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.3.3"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
     implemented: false
-    input: "a. 全部の点が説明済みになる形 b. clusters.split を MemoryError に替える c. 目印の文を持つ ValueError に替える d. conditions のキーを 1 つ欠かした要求"
-    expected: "a は 200 の ok・objects 空・統計の残りの点 0。b は 503 memory。c は 503 modelFailed で本文と caplog に目印が無い。d は 400"
+    input: "run_job を直に呼んで a. 全部の点が説明済みになる形 b. clusters.split を MemoryError に替える c. 目印の文を持つ ValueError に替える。d. conditions のキーを 1 つ欠かした見出しで /v1/bim-objects-open"
+    expected: "a は終わり方 0 で result.svf が ok・objects 空・統計の残りの点 0。b は 10。c は 0・10・11・12 以外(modelFailed)で標準出力・標準エラー・caplog に目印が無い。d は 400"
 
   - id: UT-2769
     type: blackbox
-    title: "形 2 の点の束は × 16 の塊を受け、読みが位置・色・ラベルの番号の 3 つの配列を返し、形の混ざりは 400"
+    title: "形 2 の見出しは塊の表の並びと長さを確かめ、読みが位置・色・ラベルの番号の 3 つの配列と対象の GLB を返す"
     origin: agent
     status: active
     priority: high
-    target: "inference/src/sv_inference/bim/bundle.py の形 2"
+    target: "inference/src/sv_inference/bim/schema.py の parse_objects_header、inference/src/sv_inference/bim/inputs.py の形 2"
     design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.7.1"
-    spec_file: site-vantage/inference/tests/test_bim_bundle.py
+    spec_file: site-vantage/inference/tests/test_bim_inputs.py
     implemented: false
-    input: "a. 見出し format 2 で塊 2 つ(3 点と 2 点)を送って閉じて読む b. format 2 の束に count × 13 の塊 c. 最初の塊が format 1 の束に format 2 の塊"
-    expected: "a は float32 の (5, 3)・uint8 の (5, 3)・uint8 の (5,) で送った順の値。b・c は 400 で書かない"
+    input: "a. points.format 2・点 5 の run の header.json と input.bin(colors 15 を 16 へ、labels 5 を 8 へ 0 で詰める)を書いて読む b. join で glb-<n> の塊 2 つを足して読む c. colors の長さが 5 × 3(詰めていない) d. 長さ 0 の glb の塊 e. labels と glb の間に隙間 f. points.format 1"
+    expected: "a は float32 の (5, 3)・uint8 の (5, 3)・uint8 の (5,) で書いた順の値で、詰めを含まない。b は対象ごとの GLB のバイト列が元と同じ。c〜f は parse_objects_header が SchemaError(口は 400)"
 
   - id: UT-2770
     type: blackbox
@@ -143,21 +143,21 @@ cases:
     design_ref: "detailed-design.md §20.7.1、detailed-design.md §20.3.3"
     spec_file: site-vantage/inference/tests/test_bim_params.py
     implemented: false
-    input: "a. run・join・split の正しい要求 b. mode が merge c. run に range なし d. join の targets 1 件・21 件 e. split に plane なし f. labels 256 件 g. targets の glb が Base64 でない"
-    expected: "a は通る。b〜g は検証で拒み、口は 400"
+    input: "a. run・join・split の正しい見出し b. mode が merge c. run に range なし d. join の targets 1 件・21 件 e. split に plane なし f. labels 256 件 g. targets の blob が塊の表に無い名前"
+    expected: "a は通る。b〜g は検証で拒み、口(/v1/bim-objects-open)は 400"
 
   - id: UT-2771
     type: blackbox
-    title: "/v1/bim-objects は枠の形で返し、読み込み中も受け、cancel が印を引き、gpu の通り道と独立"
+    title: "/v1/bim-objects-open・part・close・result の口、2 つ目のジョブは queued、mesh の段は detail と ratio で答え、読み込み中も受け、cancel が進みの表の行の印を引き、gpu の通り道と独立"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/server.py の App.dispatch・protocol.py・lanes.py・progress.py の bim-objects の口"
+    target: "inference/src/sv_inference/server.py の JOB_ROUTES・BODY_LIMITS・parse_result_path、protocol.py・lanes.py・progress.py の bim-objects の口"
     design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.3.3、detailed-design.md §18.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_server.py
     implemented: false
-    input: "a. 床の上の箱 2 つの run b. 本文 64 MiB + 1 の要求 c. 実行中に別の bim-objects と bim-fit d. 実行中の job-progress e. 健康確認が loading の間に bim-objects f. 実行中に /v1/cancel {requestId} g. gpu の通り道を切り出しが占めている間に bim-objects"
-    expected: "a の見出しにバイト列が無く、オブジェクトごとの番号の塊が GLB と印のバイト列。b は拒む。c は cpu の通り道で 409 busy。d は {state, stage, ratio, …} の形で、mesh では done・total を足して返る。e は拒まず受ける。f はその requestId の印を引いて 503 cancelled。g は 409 にならず動く"
+    input: "a. 床の上の箱 2 つの run を bim-objects-open・part・close で送り、GET /v1/bim-objects-result/<requestId>/<seq> で受ける b. bim-objects-part の本文 32 MiB + 64 KiB と + 1 c. cpu の席を 1 にして、実行中に別の bimObjects と bimFit を閉じる d. mesh の段の実行中の job-progress e. 健康確認が loading の間に bim-objects-open・close f. 実行中に /v1/cancel {requestId} g. gpu の通り道を切り出しが占めている間に bimObjects を閉じる"
+    expected: "a の結果の見出しにバイト列が無く、オブジェクトごとの番号の塊が GLB と印のバイト列。b は + 64 KiB が通り、+ 1 は 413。c は 409 にならず state queued。d は {state: running, stage: mesh, ratio, detail} で detail が塊の総数、ratio が済んだ数 ÷ 総数、done・total のキーが無い。e は拒まず受ける。f は進みの表のその行の CancelToken に印が付き、子へ cancel が渡る。g は 409 にならず動く"
 
   - id: UT-2772
     type: blackbox

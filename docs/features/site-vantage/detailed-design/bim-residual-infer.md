@@ -20,7 +20,7 @@
 | `naming.py` | 名前の候補・確度・根拠と、外接箱 `min_area_box`(§20.7.8)。純関数 |
 | `objfiles.py` | GLB と印のファイルの書きと読み(§20.7.9)。`ifc.py`・`glb.py`・`objects.py` が使う |
 
-- `schema.py` に `bimObjects` の見出しの検証 `parse_objects_header` を、`inputs.py` に形 2 の読み(float32 の (n, 3)・uint8 の (n, 3)・uint8 の (n,) と対象の GLB のバイト列)を足す。`params.py` に `bimObjects` の要求と結果の型と検証を足す。`server.py`・`protocol.py`・`input_job.py` に入力の口の接頭辞 `bim-objects` と子の `--mode bim-objects` を足す(§20.3.4)。
+- `schema.py` に `bimObjects` の見出しの検証 `parse_objects_header`(`points.format` が 2 でなければ拒む)を、`inputs.py` に形 2 の読み(float32 の (n, 3)・uint8 の (n, 3)・uint8 の (n,) と対象の GLB のバイト列)を足す。`params.py` に `bimObjects` の要求と結果の型と検証を足す。`server.py`・`protocol.py`・`input_job.py` に入力の口の接頭辞 `bim-objects` と子の `--mode bim-objects` を足す(§20.3.4)。
 - 接触の面と説明の域は部材の型(`params.py` の dataclass)から作り、`shapes.py` の三角形を使わない(域は面からの距離で決まり、三角形にすると開口と折れ点で余計な縁ができるため)。
 
 #### 20.7.2. 段取り・子と孫・取り消し・進み

@@ -299,7 +299,7 @@ cases:
     design_ref: "detailed-design.md §18.11、detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
     implemented: false
-    input: "間隔 5 mm・ラベルありの合成の部屋(H 形鋼の柱を含み、その点のラベルは wall)を to_chunks で束にして bimFit を当て、score_members で数える"
+    input: "間隔 5 mm・ラベルありの合成の部屋(H 形鋼の柱を含み、その点のラベルは wall)を write_job でジョブの置き場に書き、fit.run_job で当てて result.svf の部材を score_members で数える"
     expected: "壁・柱・配管の見逃しと偽陽性が 0 で組が 4・2・2(H 形鋼の柱は数えず、柱の偽陽性から H 形鋼の柱と同じ部材にあたる角柱を外す)、開口の組が 2 で種類がドアは door・窓は window。丸柱と角柱の断面の形が真と同じ。H 形鋼の柱の点が使った点の過半を占める壁が無い。H 形鋼の柱は外接の矩形 0.30 × 0.30(±2 cm)の角柱 1 本か残差のどちらかで、断面か位置の違う角柱・2 本以上の柱は不合格。どちらになったかを記録する(期待は角柱)"
 
   - id: UT-2354
@@ -351,7 +351,7 @@ cases:
     design_ref: "detailed-design.md §18.7.3、functional-design.md §17.14.1"
     spec_file: site-vantage/inference/tests/test_bim_fit.py
     implemented: false
-    input: "spacing=0.02 の合成の部屋を a. 同じ seed で 2 回 b. 原点を定義の (1000, 2000, 50) と (0, 0, 0) にした 2 つの束 で当てる"
+    input: "spacing=0.02 の合成の部屋を a. 同じ seed で 2 回 b. 原点を定義の (1000, 2000, 50) と (0, 0, 0) にした 2 つのジョブ(write_job)で当てる"
     expected: "a は部材の列が完全に同じ。b は部材の数が同じで、原点からの相対の座標の差が 1 mm 以内"
 
   - id: UT-2358
@@ -360,12 +360,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "inference/tests/bim_room.py の generate_room・to_chunks・dump"
+    target: "inference/tests/bim_room.py の generate_room・write_job・dump"
     design_ref: "detailed-design.md §18.8、functional-design.md §17.14.1"
     spec_file: site-vantage/inference/tests/test_bim_room.py
     implemented: false
-    input: "spacing=0.02 で a. labels 真・同じ seed で 2 回 b. labels 偽 c. to_chunks で塊にする d. dump で書き出して読み直す"
-    expected: "a の点とラベルが同じ。ドアと窓の矩形の中に壁の点が無く、開口の側面に点があり、柱の陰の面に点が無く、東の壁の外側の面に点がある。H 形鋼の柱のフランジ 2 枚とウェブ 1 枚の箱の外面に点があり、その 3 つの箱の陰に他の要素の点が無く、H 形鋼の柱の点のラベルが(誤ったラベルの点を除き)wall。面の法線の向きの差の標準偏差が 2 mm に 10% 以内。誤ったラベルの割合が 5% に 1% 以内。b のラベルが全部 0。c の塊が §18.3.4 の形で連結すると元の点。d が元と同じ"
+    input: "spacing=0.02 で a. labels 真・同じ seed で 2 回 b. labels 偽 c. write_job でジョブの置き場に書く d. dump で書き出して読み直す"
+    expected: "a の点とラベルが同じ。ドアと窓の矩形の中に壁の点が無く、開口の側面に点があり、柱の陰の面に点が無く、東の壁の外側の面に点がある。H 形鋼の柱のフランジ 2 枚とウェブ 1 枚の箱の外面に点があり、その 3 つの箱の陰に他の要素の点が無く、H 形鋼の柱の点のラベルが(誤ったラベルの点を除き)wall。面の法線の向きの差の標準偏差が 2 mm に 10% 以内。誤ったラベルの割合が 5% に 1% 以内。b のラベルが全部 0。c の header.json が parse_fit_header を通り、inputs.py で読んだ点が元の点の原点からの相対(float32)と種類。d が元と同じ"
 
   - id: UT-2359
     type: blackbox
