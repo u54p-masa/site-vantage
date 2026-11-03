@@ -74,11 +74,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
-    design_ref: "detailed-design.md §2.4、requirements.md §3.4"
+    design_ref: "detailed-design.md §2.4、detailed-design.md §15.1.4、requirements.md §3.4"
     spec_file: site-vantage/test/renderer/view/node-decode.test.ts
     implemented: true
-    input: "4 点でマスクが a. [0, 1, 0, 255] b. [1, 1, 1, 1] c. null"
-    expected: "a は points が 2 で 1・3 番目の点の位置と色だけが残る。b は points が 0 で空の配列。c は 4 点"
+    input: "4 点でマスクが a. [0, 1, 0, 255] b. [1, 1, 1, 1] c. null d. [0, 0, 0, 0]"
+    expected: "a は points が 2 で 1・3 番目の点の位置と色だけが残り、indices が [0, 2]。b は points が 0 で空の配列、indices が空。c・d は 4 点で indices が null"
 
   - id: UT-227
     type: blackbox

@@ -1,0 +1,549 @@
+# test-unit.yml の分割パーツ(AI のラベル付け — 導入先と記録・配布物・導入のジョブ・未完の片付け・token・調べと判定・窓口)。帯は UT-1660〜UT-1699 / UT-W920〜UT-W934。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 導入先は mkdtemp の一時フォルダ。子プロセス(tar.exe・uv・wsl.exe・curl.exe・probe・verify・fetch)は偽の spawn で、決めた行を標準出力へ書く。配布物の zip は試験の中で作る。段の表は manifest の tiers を段 1〜4 = GPU 6・6・12・20 GB、PC 16・16・16・32 GB とする。
+cases:
+  - id: UT-1660
+    type: blackbox
+    title: "導入先の置き場と版のパス"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-paths.ts"
+    design_ref: "detailed-design.md §15.5.1、detailed-design.md §15.11"
+    spec_file: site-vantage/test/main/ai/inference-paths.test.ts
+    implemented: false
+    input: "a. 差し込み口が無効で SITE_VANTAGE_TEST_INFERENCE_ROOT を置く b. 有効で置く。版 1.2.3 と 1.2 でパスを求める"
+    expected: "a は LOCALAPPDATA の SiteVantage/inference、b は指定の場所。1.2.3 は versions/1.2.3、1.2 はパスを返さない"
+
+  - id: UT-1661
+    type: blackbox
+    title: "install.json の正しい形を読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-record.ts"
+    design_ref: "detailed-design.md §15.5.1"
+    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    implemented: false
+    input: "version 1 で a. current だけ(previous と distro が null) b. previous・distro・models・verification を持つ"
+    expected: "a・b とも値どおりに読め、壊れの印が無い"
+
+  - id: UT-1662
+    type: blackbox
+    title: "読めない・形が違う・新しい版の記録は recordBroken にして、ファイルに触れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-record.ts と src/main/ai/ai-judge.ts"
+    design_ref: "detailed-design.md §15.5.1"
+    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    implemented: false
+    input: "install.json を a. JSON でない b. version 2 c. current が無い d. form が docker e. current.version が 1.2 にして読み、判定を求める"
+    expected: "どれも判定が使えないで理由 recordBroken。ファイルの中身と更新時刻が変わらず、.broken などへの退避も無い"
+
+  - id: UT-1663
+    type: blackbox
+    title: "版の切り替えは install.json の書き換え 1 回"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-record.ts"
+    design_ref: "detailed-design.md §15.5.1"
+    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    implemented: false
+    input: "json-file の書き込みをスパイし、current を 1.2.3 から 1.3.0 へ、previous を 1.2.3 へ書き換える"
+    expected: "書き込みが 1 回で、一時ファイルからの rename で置き換わる。読み直すと新しい current と previous"
+
+  - id: UT-1664
+    type: blackbox
+    title: "job.json の created は作る前に書き足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts と src/main/ai/inference-record.ts"
+    design_ref: "detailed-design.md §15.5.1"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "導入のジョブで版のフォルダとモデルを作るたびに、作る操作の直前の job.json を読む"
+    expected: "作る操作の時点で、そのものが job.json の created に既にある。op・version・form・startedAt を持つ"
+
+  - id: UT-1665
+    type: blackbox
+    title: "manifest.json の正しい形を受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/manifest.ts"
+    design_ref: "detailed-design.md §15.5.2"
+    spec_file: site-vantage/test/main/ai/manifest.test.ts
+    implemented: false
+    input: "format 1、version 1.2.3、apiVersion 1、files・compat・models(licenseUrl が https://huggingface.co/ と https://github.com/ で始まる)・tiers(swap・together)・disk・wslImage を持つ manifest"
+    expected: "値どおりに読め、段の閾値が manifest の値になる(アプリの定数を使わない)"
+
+  - id: UT-1666
+    type: blackbox
+    title: "manifest.json の形の違いは理由 manifest"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/manifest.ts"
+    design_ref: "detailed-design.md §15.5.2"
+    spec_file: site-vantage/test/main/ai/manifest.test.ts
+    implemented: false
+    input: "UT-1665 から 1 か所ずつ変える: a. format 2 b. version 1.2 c. licenseUrl が http://huggingface.co/x・https://huggingface.co.evil.example/x・https://example.com/x d. residency が other e. tiers の gpuMiB が負 f. files が無い g. JSON でない"
+    expected: "どれも理由 manifest で受けない"
+
+  - id: UT-1667
+    type: blackbox
+    title: "展開の後のハッシュの確かめは余分・欠け・不一致を 1 つでも見つけたら packageHash"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の hash の段"
+    design_ref: "detailed-design.md §15.5.2"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "展開した中身が a. files と完全に合う b. files に無いファイルが 1 つ多い c. files のファイルが 1 つ無い d. 1 バイト変えたファイル"
+    expected: "a だけ check へ進む。b〜d は packageHash で止まり、install.json を書かない"
+
+  - id: UT-1668
+    type: blackbox
+    title: "展開は System32 の tar.exe に決まった引数で行う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/install-job.ts の extract の段"
+    design_ref: "detailed-design.md §15.5.2"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "選んだ配布物のパスに空白と & を含めて導入を始める"
+    expected: "spawn の命令が System32 の tar.exe の絶対パスで、引数が配列でシェルを通さず、展開先が versions の下の版のフォルダ"
+
+  - id: UT-1669
+    type: blackbox
+    title: "導入は段の順に進み、最後に記録を書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "未導入から導入し、偽の子をすべて成功させ、同意を 2 つのモデルで返す"
+    expected: "1. ai:install-progress の stage が select・extract・hash・check・env・verifyEnv・selectModels・consent・fetch・verifySample・record の順。2. install.json は record の段で初めて書かれ、current が新しい版で previous が null。3. 終わりに job.json が無い"
+
+  - id: UT-1670
+    type: blackbox
+    title: "env の段は uv venv と uv pip sync を決まった引数で流す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/install-job.ts の env の段"
+    design_ref: "detailed-design.md §15.5.3"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "Windows で直接の形で env の段を流す"
+    expected: "uv venv --python 3.12 と uv pip sync requirements-win.lock を引数の配列で呼び、キャッシュが導入先の uv-cache"
+
+  - id: UT-1671
+    type: blackbox
+    title: "verifyEnv に通らなければ askWsl で時間切れなしに待ち、continueWsl で WSL2 の段へ進む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "verifyEnv を失敗させ、時計を 24 時間進めてから a. continueWsl b. ai:install-cancel を送る"
+    expected: "24 時間の後も askWsl で待っている。a は wslImage・wslImport・wslSetup・verifyEnv の順に進み、以後は導入と同じ。b は未完の片付けを流して未導入のまま"
+
+  - id: UT-1672
+    type: blackbox
+    title: "WSL2 のディストリビューションは決まった引数で作り、イメージのハッシュを確かめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の wslImage・wslImport・wslSetup の段"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.6"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "WSL2 へ切り替えて、取ったイメージの SHA-256 が a. manifest の wslImage と同じ b. 違う"
+    expected: "1. a は curl.exe・wsl.exe --import SiteVantage-Inference <導入先の wsl> <イメージ> --version 2・setup-root.sh を root で・setup-user.sh を sv で、の順に引数の配列で呼ぶ。2. b は --import を呼ばずに失敗で止まる"
+
+  - id: UT-1673
+    type: blackbox
+    title: "更新は新しい版を別に作り、足りないモデルだけを取り、記録の今と前を書き換える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "1.2.3 を導入済み(SAM と Qwen 2B を取得済み)で、Qwen 4B を足した 1.3.0 の配布物へ更新する"
+    expected: "versions/1.2.3 を変えない。同意を求めるのは Qwen 4B だけ。record の後 current が 1.3.0、previous が 1.2.3"
+
+  - id: UT-1674
+    type: blackbox
+    title: "途中の段で失敗したら記録を書かず、未完の片付けを流す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.5.4"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "a. 導入 b. 更新(1.2.3 から)で、extract・check・env・fetch・verifySample のそれぞれを失敗させる"
+    expected: "a は install.json が無いまま。b は install.json が元のまま(current 1.2.3)。どちらも作りかけの版のフォルダが消え、job.json が無く、ai:install-progress の failure が理由のコード"
+
+  - id: UT-1675
+    type: blackbox
+    title: "戻しは今と前を入れ替え、verifyEnv に通らなければ入れ替えを戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "current 1.3.0・previous 1.2.3 で戻し、verifyEnv が a. 通る b. 通らない"
+    expected: "a は current 1.2.3・previous 1.3.0。b は current 1.3.0・previous 1.2.3 に戻り、失敗を返す"
+
+  - id: UT-1676
+    type: blackbox
+    title: "取り除きは推論の部品を止めてから記録を先に消し、ラベルと token を残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "推論の部品が idle の WSL2 の導入を取り除く。hf-token.json とラベルの記録を置いておく"
+    expected: "1. 推論の部品が stopped になってから、job.json → install.json の削除 → 版のフォルダ・models・wsl.exe --unregister SiteVantage-Inference → job.json の削除の順。2. hf-token.json とラベルが残る"
+
+  - id: UT-1677
+    type: blackbox
+    title: "中止は子プロセスの木を終わらせて片付け、record の後は受けない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の中止"
+    design_ref: "detailed-design.md §15.5.3"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "a. fetch の段の子が動いている間 b. consent で待っている間 c. record の段の後 に ai:install-cancel を送る"
+    expected: "a は taskkill /T /F を子の pid に当て、b は子が無いまま、どちらも未完の片付けを流して failure が cancelled。c は中止を受けず導入が済む"
+
+  - id: UT-1678
+    type: blackbox
+    title: "ジョブは同時に 1 つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.1.1"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "導入の進行中に、導入・更新・戻し・取り除きを送る"
+    expected: "どれも busy で、進行中のジョブの段と job.json が変わらない"
+
+  - id: UT-1679
+    type: blackbox
+    title: "子の進みは 4 KiB までの JSON の行だけを読み、画面へは種別だけを渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の子の出力の読み"
+    design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.9.1"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "偽の子が progress の行・4,096 バイトの行・4,097 バイトの行・JSON でない行・パスと目印を含む error の行(kind あり)・標準エラーの目印を書く"
+    expected: "進みは 4,096 バイトまでの JSON の行だけで決まり、4,097 バイトの行と他の行は捨てる。ai:install-progress に kind だけが載り、パス・目印・原文が無い"
+
+  - id: UT-1680
+    type: blackbox
+    title: "fetch.py へ token を標準入力の 1 行目で渡して閉じ、403 は gated で SAM の取得を止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の fetch の段"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "目印の token を保存して SAM 3.1 と Qwen 2B を取り、偽の fetch が a. 両方成功 b. SAM で error kind gated を返す"
+    expected: "1. 引数が --repo <repo> --revision <revision> で token を含まない。2. 標準入力の 1 行目が token で、書いた後に閉じる。3. 環境に HF_TOKEN が無い。4. b は SAM の取得を止めて failure が gated で記録を書かない"
+
+  - id: UT-1681
+    type: blackbox
+    title: "同意したモデルだけを取り、同意の日時を記録に残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の consent・fetch・record の段"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "同意を求めた SAM 3.1・Qwen 2B・Qwen 4B のうち、SAM 3.1 と Qwen 2B だけに同意する"
+    expected: "fetch は 2 つだけ。install.json の models が 2 つで、それぞれ revision・licenseName・licenseUrl・consentAt(ISO 8601)を持つ"
+
+  - id: UT-1682
+    type: blackbox
+    title: "job.json が無いときの片付けは .incomplete の版のフォルダだけを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の未完の片付け"
+    design_ref: "detailed-design.md §15.5.4"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "job.json が無く、versions に .incomplete の印を持つ 1.3.0 と持たない 1.2.3、models・wsl を置く"
+    expected: "1.3.0 だけ消え、他は残る。wsl.exe を呼ばない"
+
+  - id: UT-1683
+    type: blackbox
+    title: "job.json があるときの片付けは記録が指さない created を消し、消せないものを次に回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts の未完の片付け"
+    design_ref: "detailed-design.md §15.5.4"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "created が版 1.3.0・1.2.3・ディストリビューション・取りかけのモデル X。install.json の current が 1.2.3 で a. distro が null b. distro が SiteVantage-Inference。別に、1.3.0 の削除を失敗させる c"
+    expected: "a は 1.3.0 と X を消し、--unregister を呼び、job.json を消す。b は --unregister を呼ばない。1.2.3 はどちらも残る。c は 1.3.0 と job.json が残り、次の片付けで消える"
+
+  - id: UT-1684
+    type: blackbox
+    title: "未完の片付けはアプリの起動の後と ai:status の初回に流す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-service.ts"
+    design_ref: "detailed-design.md §15.5.4"
+    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    implemented: false
+    input: "AiService を起こし、ai:status を 2 回呼ぶ"
+    expected: "片付けが起動の後に 1 回、ai:status の 1 回目で 1 回流れ、2 回目では流れない。起動は片付けの終わりを待たない"
+
+  - id: UT-1685
+    type: blackbox
+    title: "Hugging Face の token は暗号化して hf-token.json に置き、暗号化できなければメモリだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/hf-token-store.ts"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
+    spec_file: site-vantage/test/main/ai/hf-token-store.test.ts
+    implemented: false
+    input: "目印の token で a. 暗号化できる環境で保存して作り直して読む b. 暗号化できない環境で、既存の hf-token.json を置いて起こし、保存する c. 消す"
+    expected: "1. a は {version: 1, token: base64} で本文に目印の平文が無く、読み直すと目印に戻る。2. b は既存のファイルを decryptString せずに消し、保存してもファイルを書かず、メモリの値は使える。3. c でファイルとメモリが無くなる。4. ai:status は tokenSaved だけを返す"
+
+  - id: UT-1686
+    type: blackbox
+    title: "導入の前の点検の閾値"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-check.ts"
+    design_ref: "functional-design.md §14.2.2、detailed-design.md §15.1.1"
+    spec_file: site-vantage/test/main/ai/install-check.test.ts
+    implemented: false
+    input: "偽の nvidia-smi・wsl.exe --status・OS の版・メモリ・空きで、計算能力 7.5 と 7.4、メモリ 16 GB と 16 GB − 1 MiB、空きが見積もりの和ちょうどと 1 バイト少ない、OS が x64 と arm64、wsl.exe が無い"
+    expected: "7.5・16 GB・和ちょうど・x64 は満たす。他は満たさないで、理由がそれぞれ noGpu・lowMemory・noDisk(要る量つき)・unsupportedOs・noWsl"
+
+  - id: UT-1687
+    type: blackbox
+    title: "判定は表の順に理由のコードを出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-judge.ts"
+    design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.7"
+    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    implemented: false
+    input: "満たす調べの結果から 1 つずつ崩す: a. 機器なし b. 計算能力 7.4 c. ドライバが互換の表より古い d. cudaAvailable が偽 e. SAM の complete が偽 f. メモリが段 1 の閾値未満 g. 記録が壊れ h. 口の版の不一致 i. 調べの時間切れ j. 調べの失敗。記録なしも渡す"
+    expected: "満たす結果は usable。a・b は noGpu、c・d は oldDriver、e は noSamWeights、f は lowMemory、g は recordBroken、h は apiMismatch、i は probeTimeout、j は probeFailed で unusable。記録なしは notInstalled"
+
+  - id: UT-1688
+    type: blackbox
+    title: "選べる段は GPU と PC のメモリが閾値以上で Qwen が導入済みの段"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-judge.ts"
+    design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.3"
+    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    implemented: false
+    input: "a. GPU 12 GB ちょうど・PC 16 GB ちょうど・Qwen 2B・4B・8B を導入済み b. a の GPU を 12 GB − 1 MiB c. a から Qwen 8B を外す d. GPU 24 GB・PC 32 GB − 1 MiB・全モデル e. Qwen が 1 つも無い"
+    expected: "選べる段と自動の段が a. 1・2・3 と 3 b. 1・2 と 2 c. 1・2 と 2 d. 1・2・3 と 3 e. 無し。e は文の指示を使えず理由 noTier、語の指示は使える"
+
+  - id: UT-1689
+    type: blackbox
+    title: "設定の段が選べないときは自動へ戻し、理由を添え、設定を書き換えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-judge.ts と src/main/ai/ai-service.ts"
+    design_ref: "detailed-design.md §15.9.3、functional-design.md §14.2.3"
+    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    implemented: false
+    input: "選べる段が 1・2・3 で、設定の段が a. auto b. 2 c. 4(Qwen 30B が無い) d. 3 の後に GPU を 8 GB の機器へ替えて調べ直す"
+    expected: "使う段が a. 3 b. 2 c. 3 で tierFallback が modelMissing d. 2 で tierFallback が gpuMemory。どれも settings.json の段が変わらない"
+
+  - id: UT-1690
+    type: blackbox
+    title: "使う GPU は総量の最も大きい機器"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-judge.ts"
+    design_ref: "detailed-design.md §15.5.5"
+    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    implemented: false
+    input: "機器が 番号 0 に 24 GB・番号 1 に 8 GB、および 番号 0 に 8 GB・番号 1 に 24 GB"
+    expected: "どちらも 24 GB の機器の名前と番号を返し、閾値の判定にその機器のメモリを使う"
+
+  - id: UT-1691
+    type: blackbox
+    title: "調べは 60 秒で打ち切り、最後の JSON の行を読み、実行中は流さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts の調べ"
+    design_ref: "detailed-design.md §15.5.5"
+    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    implemented: false
+    input: "a. 偽の probe が JSON の行を 2 行書いて 59,999 ms で終わる b. 60,000 ms まで終わらない c. 実行中に段の設定を変える"
+    expected: "a は 2 行目で判定する。b は子を終わらせて probeTimeout。c は実行の終わりまで probe を起こさず、終わった後に 1 回起こす"
+
+  - id: UT-1692
+    type: blackbox
+    title: "AiStatus は変わったときだけ ai:changed で送り、ポート・pid・鍵・パスを持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts"
+    design_ref: "detailed-design.md §15.9.1、detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    implemented: false
+    input: "起動から idle までと、同じ状態の再計算を 2 回通し、送った ai:changed を全部集める"
+    expected: "1. 状態が変わるたびに 1 回で、同じ値の再計算では送らない。2. キーが §15.9.1 の AiStatus の一覧と一致し、process が状態の名前。3. 直列化に鍵(3 つの形)・ポート・pid・導入先のパスが無い"
+
+  - id: UT-1693
+    type: blackbox
+    title: "面ごとの失敗はそのパノラマを飛ばし、503 と 409 は実行を止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts の ai:segment-pano"
+    design_ref: "detailed-design.md §15.2.2、functional-design.md §14.11"
+    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    implemented: false
+    input: "切り出しの応答を a. 面 3 が badFormat b. 面 0 が timeout c. 面 5 が modelFailed d. 503 gpuMemory e. 409 busy f. 署名の誤り にする"
+    expected: "a〜c は skipped で理由が faceFormat・faceTimeout・faceModel、推論の部品は idle のまま。d は inference の gpuMemory。e・f は inference で推論の部品を failed にする"
+
+  - id: UT-1694
+    type: blackbox
+    title: "切り出しは同時に 1 つで、ai:cancel は main の処理が止まった時点で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts"
+    design_ref: "detailed-design.md §15.2.4、detailed-design.md §15.9.1"
+    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    implemented: false
+    input: "要求 1 の切り出し中に要求 2 を送る。次に要求 1 を ai:cancel し、推論の部品の cancel の応答を返さない"
+    expected: "要求 2 は invalidArgument で推論の部品へ送らない。ai:cancel は .nvr の取得の signal を切って POST /v1/cancel を送った時点で解け、推論の部品の応答を待たない。後から届いた要求 1 の結果を捨てる"
+
+  - id: UT-1695
+    type: blackbox
+    title: "fetch.py は token を取得の引数にだけ渡し、403 を gated の行で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/fetch.py"
+    design_ref: "detailed-design.md §15.5.3"
+    spec_file: site-vantage/inference/tests/test_fetch.py
+    implemented: false
+    input: "huggingface_hub.snapshot_download を偽にし、標準入力の 1 行目に目印の token を渡して --repo と --revision で流す。偽が a. 成功 b. 403 の例外 を返す"
+    expected: "1. snapshot_download の token 引数が目印で、os.environ に HF_TOKEN が無く、一時フォルダと出力に目印が無い。2. a は progress と result の行、b は {event: error, kind: gated} の行を標準出力に書く"
+
+  - id: UT-1696
+    type: blackbox
+    title: "probe.py はモデルを読まずに調べの結果を最後の JSON の行で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/probe.py"
+    design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.7"
+    spec_file: site-vantage/inference/tests/test_probe.py
+    implemented: false
+    input: "torch と CUDA の問い合わせを偽にし、機器 2 つ・CUDA が使える場合と、torch の import が失敗する場合で流す"
+    expected: "最後の行が devices・driverCuda・torch・cudaAvailable・ramMiB・models のキーを持つ JSON。モデルの読み込みを呼ばない。import の失敗でも標準出力に例外の原文とスタックを出さない"
+
+  - id: UT-W920
+    type: whitebox
+    title: "inference-record の検証の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-record.ts"
+    design_ref: "detailed-design.md §15.5.1"
+    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    implemented: false
+    input: "install.json・job.json・runtime.json の各キーを 1 つずつ欠く・型を違える"
+    expected: "各検査の真偽の両側を通り、例外が外へ出ない"
+
+  - id: UT-W921
+    type: whitebox
+    title: "manifest の検証の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/manifest.ts"
+    design_ref: "detailed-design.md §15.5.2"
+    spec_file: site-vantage/test/main/ai/manifest.test.ts
+    implemented: false
+    input: "各キーを 1 つずつ欠く・型を違える。models と tiers を空にする"
+    expected: "各検査の真偽の両側を通る"
+
+  - id: UT-W922
+    type: whitebox
+    title: "install-job の段ごとの失敗と中止の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "16 の段のそれぞれで失敗と中止を起こす(待つ段は答えの代わりに中止)。子の spawn の例外も起こす"
+    expected: "どれも片付けが 1 回流れ、job.json と子プロセスが残らず、記録は失敗の前のまま"
+
+  - id: UT-W923
+    type: whitebox
+    title: "ai-judge の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-judge.ts"
+    design_ref: "detailed-design.md §15.5.5"
+    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    implemented: false
+    input: "調べの結果が null・記録が null・manifest の段が空・設定の段が auto と数値の各組"
+    expected: "分岐 100% を通る"
+
+  - id: UT-W924
+    type: whitebox
+    title: "hf-token-store と install-check の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/hf-token-store.ts と src/main/ai/install-check.ts"
+    design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.2"
+    spec_file: site-vantage/test/main/ai/hf-token-store.test.ts
+    implemented: false
+    input: "hf-token.json の壊れ・version の違い・復号の例外。点検の各命令の失敗と読めない出力"
+    expected: "どれも例外が外へ出ず、token は未保存、点検は満たさないになる"

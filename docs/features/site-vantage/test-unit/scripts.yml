@@ -17,16 +17,16 @@ cases:
 
   - id: UT-331
     type: blackbox
-    title: "esbuild は main と preload の 2 つで、external は electron だけ"
+    title: "esbuild は main・preload・パノラマの worker の 3 つで、external は electron だけ"
     origin: agent
     status: active
     priority: normal
     target: "scripts/build.ts"
-    design_ref: "detailed-design.md §1.6"
+    design_ref: "detailed-design.md §1.6、detailed-design.md §15.1.4"
     spec_file: site-vantage/test/scripts/build.test.ts
     implemented: true
     input: "esbuild に渡す設定を読む"
-    expected: "入口が src/main/main.ts と src/preload/preload.ts の 2 つで、external が electron だけ"
+    expected: "入口が src/main/main.ts・src/preload/preload.ts・src/main/ai/pano-worker.ts(出力 dist/main/pano-worker.mjs)の 3 つで、external が electron だけ"
 
   - id: UT-332
     type: blackbox
@@ -117,7 +117,7 @@ cases:
     spec_file: site-vantage/test/scripts/package-json.test.ts
     implemented: true
     input: "join(process.cwd(), 'package.json') と join(process.cwd(), '../bundle-editor/packages/app/package.json') を読む"
-    expected: "1. 名前が site-vantage。2. @bundle-editor/core が無い。3. 共通の依存の版が同じ値。4. scripts に test・test:coverage・build・typecheck・test:e2e・package:win がある"
+    expected: "1. 名前が site-vantage。2. @bundle-editor/core が無い。3. 共通の依存の版が同じ値。4. scripts に test・test:coverage・build・typecheck・test:e2e・package:win・test:inference がある"
 
   - id: UT-339
     type: blackbox
@@ -130,7 +130,7 @@ cases:
     spec_file: site-vantage/test/scripts/package-json.test.ts
     implemented: true
     input: "join(process.cwd(), 'vitest.config.ts') を読む"
-    expected: "対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・renderer/app/**・worker の入口がある"
+    expected: "対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・renderer/app/**・worker の入口(main/ai/pano-worker.ts・renderer/ai/label.worker.ts を含む)・view/pano-markers.ts がある"
 
   - id: UT-W90
     type: whitebox

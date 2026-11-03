@@ -1,0 +1,406 @@
+# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品の起動・相手の確かめ・停止の状態機械、待ち受けの確かめ、WSL2 の形)。帯は UT-1630〜UT-1659 / UT-W910〜UT-W919。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: InferenceProcess には偽の spawn(標準入出力を持つ偽の子)・偽の時計(vi.useFakeTimers)・偽の待ち受けの確かめ・偽の inference-client を渡す。偽の子の hello は UT-1600 の試験ベクトルの鍵の扱いと同じ hmac.ts で署名する。導入先は mkdtemp の一時フォルダ。
+cases:
+  - id: UT-1630
+    type: blackbox
+    title: "起動は stopped → starting → hello → loading → idle と進む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts の ensureReady"
+    design_ref: "detailed-design.md §15.3.2、functional-design.md §14.3.2"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "段 2 で ensureReady を呼び、偽の子が準備の行 {sv: ready, api: 1, port: 50123, pid: 4321} を書き、待ち受けの確かめが通り、hello が正しく返り、health が loading を 2 回の後 idle を返す"
+    expected: "1. spawn の引数が python -m sv_inference serve --tier 2 で窓なし。2. 標準入力へ小文字 16 進 64 字と改行を書き、閉じない。3. 状態が順に starting・hello・loading・idle。4. health が 1 秒おきに 3 回。5. ensureReady が idle で解ける"
+
+  - id: UT-1631
+    type: blackbox
+    title: "準備の行が 30 秒で届かない・形が違えば startFailed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.2、detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "a. 29,999 ms で届く b. 30,000 ms まで届かない c. 257 バイトの行 d. JSON でない e. api が 2 f. port が 1023・65536・小数 g. pid が 0・−1・文字列。境界の内側として port 1024・65535 も渡す"
+    expected: "a と port 1024・65535 は hello へ進む。b〜g は failed(startFailed)で、子を終わらせ標準入力を閉じる"
+
+  - id: UT-1632
+    type: blackbox
+    title: "準備の行の後の標準出力と標準エラーは数えて捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.2"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "準備の行の後に、別のポートを名乗る準備の行の形の行と、目印の文字列を標準出力と標準エラーへ 3 行ずつ書く"
+    expected: "ポートは最初の行のまま。目印が状態・ログ・ai:changed に出ず、捨てた行の数だけが残る"
+
+  - id: UT-1633
+    type: blackbox
+    title: "hello の応答の署名・port・pid・challenge・形が合わなければ startFailed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.2、functional-design.md §14.3.2"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "hello の応答を a. 正しい b. port が準備の行と違う c. pid が違う d. challenge が違う e. 署名の誤り f. Windows で直接の起動に form が wsl g. 5 秒返さない にする"
+    expected: "a だけ loading へ進む。b〜g は failed(startFailed)で子を終わらせ、health を送らない"
+
+  - id: UT-1634
+    type: blackbox
+    title: "読み込みは 1 秒ごとの健康確認で待ち、5 分で打ち切る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "health が a. 4 分 59 秒まで loading で次に idle b. 5 分まで loading c. 3 回目に failed を返す"
+    expected: "a は idle。b・c は failed で子を終わらせる"
+
+  - id: UT-1635
+    type: blackbox
+    title: "待機のまま 10 分要求が無ければ止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1、functional-design.md §14.3.6"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "idle で a. 9 分 59 秒待つ b. 10 分待つ c. 9 分で切り出しを 1 回済ませ、そこから 9 分 59 秒待つ"
+    expected: "a・c は idle のまま。b は stopping へ進み shutdown を送る"
+
+  - id: UT-1636
+    type: blackbox
+    title: "実行中は 5 秒ごとに健康確認し、2 回続けて応答が無ければ異常"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1、functional-design.md §14.3.6"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "busy で health が a. 1 回応答なし・次に busy b. 2 回続けて応答なし c. 応答なし・応答・応答なし"
+    expected: "a・c は busy のまま。b は failed(inferenceDown)で子を終わらせる"
+
+  - id: UT-1637
+    type: blackbox
+    title: "取り消しは 10 秒で cancelled が来なければ停止の順へ進む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.3、detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "busy で取り消し、切り出しの応答が a. 9,999 ms に 503 cancelled b. 10,000 ms まで来ない"
+    expected: "a は cancelling を経て idle。b は stopping へ進み shutdown を送る"
+
+  - id: UT-1638
+    type: blackbox
+    title: "停止は shutdown・5 秒の待ち・プロセスの木の kill の順で、exit を見たら stopped"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts の停止"
+    design_ref: "detailed-design.md §15.3.3"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "Windows の想定で停止し、偽の子が a. shutdown の直後に exit b. 4,999 ms で exit c. 5,000 ms まで exit しない"
+    expected: "a・b は kill を呼ばず stopped。c は taskkill /T /F /PID <pid> を引数の配列で呼び、exit で stopped。runtime.json が消える"
+
+  - id: UT-1639
+    type: blackbox
+    title: "子の exit は stopping なら stopped、他の状態なら failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "starting・hello・loading・idle・busy・cancelling・stopping のそれぞれで偽の子を exit させる"
+    expected: "stopping だけ stopped、他は failed。failed のときは標準入力が閉じられ、時計が残らない"
+
+  - id: UT-1640
+    type: blackbox
+    title: "failed と stopped は次の要求で起動し直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "failed と stopped のそれぞれで ensureReady を呼ぶ"
+    expected: "spawn が 1 回ずつ呼ばれ、鍵が前の起動と違う 32 バイト"
+
+  - id: UT-1641
+    type: blackbox
+    title: "子の環境は許した変数だけで作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1、detailed-design.md §15.5.5"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "アプリの環境に HF_TOKEN・AWS_SECRET_ACCESS_KEY・目印の変数・PATH を置き、GPU が 8 GB(番号 0)と 24 GB(番号 1)の調べの結果で起動する"
+    expected: "1. 子の環境のキーが SystemRoot・TEMP・TMP・PATH・HF_HOME・HF_HUB_OFFLINE・TRANSFORMERS_OFFLINE・HF_HUB_DISABLE_TELEMETRY・PYTHONUNBUFFERED・CUDA_VISIBLE_DEVICES の部分集合。2. PATH の先頭が版の環境の Scripts。3. オフラインとテレメトリの 3 つと PYTHONUNBUFFERED が 1。4. CUDA_VISIBLE_DEVICES が 1。5. 目印・HF_TOKEN・AWS の値が無い"
+
+  - id: UT-1642
+    type: blackbox
+    title: "鍵は起動ごとに作り、標準入力にだけ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.2.3、functional-design.md §14.3.5"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "2 回起動し、spawn の引数・環境・標準入力へ書いた内容・状態の戻り・console のスパイを集める"
+    expected: "鍵は 2 回で違い、標準入力の 1 行目にだけ現れ、引数・環境・状態・ログに生・16 進・Base64 のどの形でも無い"
+
+  - id: UT-1643
+    type: blackbox
+    title: "起動で runtime.json を書き、止めたら消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "起動して idle にし、次に停止する"
+    expected: "idle の間 runtime.json に pid・形・版・起動の時刻があり、鍵とポートが無い。stopped で消える"
+
+  - id: UT-1644
+    type: blackbox
+    title: "残ったプロセスは導入先の版の環境の実行ファイルのときだけ終わらせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts の残りの片付け"
+    design_ref: "detailed-design.md §15.3.3"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "runtime.json の pid が a. 在り実行ファイルが版の環境の下 b. 在り実行ファイルが別の場所 c. 無い d. runtime.json の形が壊れている e. WSL2 の形の記録"
+    expected: "a だけ taskkill を呼ぶ。e は stop-leftover を流す。a〜e とも runtime.json が消える"
+
+  - id: UT-1645
+    type: blackbox
+    title: "段の変更・記録の読み直し・導入のジョブは idle なら止め、busy なら実行の後に止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts と src/main/ai/ai-service.ts"
+    design_ref: "detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "a. idle で段を変える b. busy で段を変え、切り出しを返させる c. busy で導入のジョブを始める"
+    expected: "a はすぐ stopping。b は切り出しの応答の後に stopping。c はジョブの子を推論の部品が stopped になるまで起こさない"
+
+  - id: UT-1646
+    type: blackbox
+    title: "アプリの終了は実行を取り消し、停止を最大 5 秒だけ待つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-service.ts の終了の処理"
+    design_ref: "detailed-design.md §15.3.3"
+    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    implemented: false
+    input: "busy で終了の処理を呼び、偽の子が a. 2 秒で exit b. exit しない"
+    expected: "どちらも cancel と shutdown を送る。a は 2 秒で解け、b は 5 秒で解ける"
+
+  - id: UT-1647
+    type: blackbox
+    title: "Windows の待ち受けの確かめは子の 127.0.0.1 の 1 行だけを通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/listen-check.ts"
+    design_ref: "detailed-design.md §15.3.2"
+    spec_file: site-vantage/test/main/ai/listen-check.test.ts
+    implemented: false
+    input: "偽の PowerShell の出力が a. 127.0.0.1・子の pid の 1 行 b. a に 0.0.0.0 の行を足す c. a に :: の行を足す d. 127.0.0.1・別の pid e. 192.168.1.10・子の pid f. 0 行 g. 読めない出力"
+    expected: "1. 呼ぶ命令が Get-NetTCPConnection -State Listen -LocalPort <p> を引数の配列で持ち、netstat を使わない。2. a だけ通り、b〜g は通らない"
+
+  - id: UT-1648
+    type: blackbox
+    title: "Linux の待ち受けの確かめは /proc/net/tcp と tcp6 の LISTEN を読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/listen-check.ts"
+    design_ref: "detailed-design.md §15.1.1"
+    spec_file: site-vantage/test/main/ai/listen-check.test.ts
+    implemented: false
+    input: "偽の /proc/net/tcp と tcp6 の内容で、そのポートの行が a. 0100007F:<p 16 進> の 0A だけ b. a に 00000000:<p> の 0A c. tcp6 に全 0 の <p> の 0A d. 0100007F:<p> が 01(ESTABLISHED)だけ"
+    expected: "a だけ通る。b・c は通らない。d は待ち受けが無いとして通らない"
+
+  - id: UT-1649
+    type: blackbox
+    title: "wsl.exe の引数は決まった文字列と検証した版・段・ポートだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/wsl.ts"
+    design_ref: "detailed-design.md §15.4"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "版 1.2.3・段 2・ポート 50123 で 5 段と残りの片付けの命令を作る"
+    expected: "1. 引数の配列が §15.4 の表の 6 行と一字一句同じ(-d SiteVantage-Inference、--cd /home/sv、--exec と /home/sv/inference/bin/ の下の決まった名前)。2. 環境に WSL_UTF8=1 があり WSLENV が無い。3. シェルを通さない"
+
+  - id: UT-1650
+    type: blackbox
+    title: "版の形が合わなければ wsl.exe も Python も起こさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-paths.ts と src/main/ai/wsl.ts"
+    design_ref: "detailed-design.md §15.4、detailed-design.md §15.1.1"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "記録の今の版を 1.2.3・9999.0.0・1.2・1.2.3.4・10000.0.0・1.2.3;rm・../1.2.3・1.2.3 と改行・全角の 1.2.3 にして起動する"
+    expected: "1.2.3 と 9999.0.0 だけ spawn を呼ぶ。他は spawn を呼ばず startFailed で、版の文字列をパスに使わない"
+
+  - id: UT-1651
+    type: blackbox
+    title: "ネットワークの形が nat・mirrored でなければ wslNetwork で起動を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/wsl.ts"
+    design_ref: "detailed-design.md §15.4、functional-design.md §14.2.6"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "wslinfo --networking-mode の出力を nat・mirrored・virtioproxy・空・NAT にし、加えて終了コード 1 の失敗にする"
+    expected: "nat と mirrored だけ段 2 へ進む。他は serve を起こさず wslNetwork"
+
+  - id: UT-1652
+    type: blackbox
+    title: "中の待ち受けは 127.0.0.1:<ポート> の 1 行だけを通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/wsl.ts"
+    design_ref: "detailed-design.md §15.4"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "check-listen の出力を a. 127.0.0.1:<p> b. a と 0.0.0.0:<p> の 2 行 c. [::]:<p> d. 127.0.0.1:<p+1> e. 空"
+    expected: "a だけ段 4 へ進む。b〜e は子を止めて起動の失敗"
+
+  - id: UT-1653
+    type: blackbox
+    title: "外の待ち受けは NAT なら wslrelay の 127.0.0.1・::1 だけ、ミラーなら無いこと"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/wsl.ts と src/main/ai/listen-check.ts"
+    design_ref: "detailed-design.md §15.4、functional-design.md §14.2.6"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "NAT で待ち受けの表が a. wslrelay.exe の 127.0.0.1 と ::1 b. wslrelay.exe の 0.0.0.0 を含む c. 4.5 秒後に a が現れる d. 5 秒まで現れない。ミラーで e. 行が無い f. 別のプロセスの行がある"
+    expected: "a・c・e は hello へ進む。b・d は起動の失敗。読み直しは 0.5 秒おき。f はポートの競合として UT-1654 のやり直しへ"
+
+  - id: UT-1654
+    type: blackbox
+    title: "ポートの競合は段 2 からやり直し、3 回で通らなければ portConflict"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/wsl.ts"
+    design_ref: "detailed-design.md §15.4、detailed-design.md §15.12"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "段 4 で他のプロセスの待ち受けが a. 1・2 回目にあり 3 回目に無い b. 3 回ともある"
+    expected: "a は子を止めて serve を 3 回起こし、3 回目で hello へ進む。b は serve を 3 回起こした後 portConflict で、4 回目を起こさない"
+
+  - id: UT-1655
+    type: blackbox
+    title: "WSL2 の形の hello は form が wsl のものだけを受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.4"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "WSL2 の形の起動で、hello の form を wsl と native にする"
+    expected: "wsl だけ loading へ進み、native は startFailed"
+
+  - id: UT-1656
+    type: blackbox
+    title: "WSL2 の形の停止は wsl.exe を kill した後に必ず残りの片付けを流す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts と src/main/ai/wsl.ts"
+    design_ref: "detailed-design.md §15.4、detailed-design.md §15.3.3"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "WSL2 の形で a. shutdown で exit する b. 5 秒まで exit しない c. failed へ入る"
+    expected: "a〜c とも wsl.exe の子が終わった後に stop-leftover の命令を 1 回流す。b は wsl.exe の子へ kill を当てる"
+
+  - id: UT-1657
+    type: blackbox
+    title: "鍵は wsl.exe の標準入力へ書き、引数と環境に載せない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/wsl.ts と src/main/ai/inference-process.ts"
+    design_ref: "functional-design.md §14.2.6、functional-design.md §14.3.5"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "WSL2 の形で起動し、6 つの命令すべての引数と環境、標準入力へ書いた内容を集める"
+    expected: "鍵は serve の wsl.exe の標準入力の 1 行目にだけあり、他の命令の標準入力・引数・環境に 3 つの形のどれも無い"
+
+  - id: UT-W910
+    type: whitebox
+    title: "状態ごとの時計の張り替えの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/inference-process.ts"
+    design_ref: "detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: false
+    input: "§15.3.1 の各状態へ入って出る遷移を 1 回ずつ通し、遷移ごとに vi.getTimerCount を読む"
+    expected: "各状態の時計が入るときに 1 つだけ張られ、出るときに消える。stopped と failed で時計が 0"
+
+  - id: UT-W911
+    type: whitebox
+    title: "listen-check の読みの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/listen-check.ts"
+    design_ref: "detailed-design.md §15.1.1"
+    spec_file: site-vantage/test/main/ai/listen-check.test.ts
+    implemented: false
+    input: "空の出力・見出しだけ・列の欠けた行・PowerShell の失敗・/proc を読めない"
+    expected: "どれも通らない判定を返し、例外が外へ出ない"
+
+  - id: UT-W912
+    type: whitebox
+    title: "wsl.ts の出力の読みとやり直しの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/wsl.ts"
+    design_ref: "detailed-design.md §15.4"
+    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    implemented: false
+    input: "各段の命令の失敗(終了コード・spawn の例外)と、やり直しの回数 1・2・3"
+    expected: "分岐の真偽の両側を通り、失敗の後に wsl.exe の子が残らない"

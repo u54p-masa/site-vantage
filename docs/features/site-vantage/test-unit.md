@@ -24,12 +24,14 @@ updated: 2026-11-03
 - Electron もディスプレイも使わない。`electron` のモジュールは `test/main/fake-electron.ts` と `vi.mock` で差し替える。
 - 実 IVION にも AWS にも接続しない。IVION は偽の `fetch` で作り、試験データは試験の中で作る。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。
+- 推論の部品(`site-vantage/inference/`)の試験は pytest で、`uv` と Python 3.12 を使う。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
 
 ## 3. 方針
 
 - 網羅基準: 分岐網羅(C1)。目標は `meta.coverage_target`。
 - 独立した期待値: Morton の復号は手で決めたビットの固定バイト列で確かめ、座標と色の期待値は本体の式を通さない。階層のレコードも試験の中でバイト単位に組み立てる。
 - 秘密の漏れ: 偽の IVION が返すトークンと署名付き URL に目印を入れ、IPC の戻り・`auth:changed`・`console`・保存ファイルの直列化に目印が無いことを見る。
+- 推論の部品との口: HMAC は `inference/tests/vectors/hmac.json` の試験ベクトルを vitest と pytest の両方で照合し、片側だけの思い違いを互いに見つける(詳細設計 §15.2.3)。鍵の漏れは鍵を生・16 進・Base64 の 3 つの形で探す。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -40,6 +42,9 @@ updated: 2026-11-03
 | `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
 | `renderer/app/**` | 画面の部品で計測から除く。見え方は機能試験が見る |
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
+| `src/main/ai/pano-worker.ts`・`src/renderer/ai/label.worker.ts` | worker の入口で配線だけ。中身は `handlePanoMessage`・`label-core.ts` のケースが見る |
+| `src/renderer/view/pano-markers.ts` | three のオブジェクトを作るだけ。押した印の判定は `pano-pick.ts` のケースが見る |
+| 推論の部品の `models/sam.py`・`models/qwen.py`・`__main__.py` | 公式の実装の薄い包みと下位のコマンドの振り分け。GPU の PC の確かめ(機能設計 §14.2.4)と E2E の偽の推論の部品が見る |
 
 ## 4. 最新の実施状況
 

@@ -1,0 +1,537 @@
+# test-unit.yml の分割パーツ(AI のラベル付け — パノラマの取得・.nvr・正距円筒・面・戻しと結合、推論の部品の切り出しの段取りと箱の扱い)。帯は UT-1700〜UT-1739 / UT-W935〜UT-W949。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 方向と画素の期待値は BE の core の test(mask/projection)の値を写して使い、本体の式を通さない。S = 1,008、s = tan 55°。正距円筒は 4,096 × 2,048。小さな .nvr と JPEG・WebP のタイルは試験の中で作る。
+# 共通: pytest の Qwen3-VL と SAM は tests/ の偽のモデル(決めた返答・マスク・確からしさを返し、呼ばれた順と GPU / PC の置き場を控える)。
+cases:
+  - id: UT-1700
+    type: blackbox
+    title: "画像の一覧は型・データセット・パスの形の合わない行を数えて捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-source.ts の parseImageRow と一覧"
+    design_ref: "detailed-design.md §15.6.1"
+    spec_file: site-vantage/test/main/ai/pano-source.test.ts
+    implemented: false
+    input: "偽の IVION の images が a. 正しい行 b. id が文字列 c. 開いたサイトに無い dataset_id d. 準備できていないデータセット e. storage_file_path が isPanoPath に合わない f. hidden が真 の行を返す"
+    expected: "a と f が残り(f は hidden: true)、b〜e は捨てて 4 件と数える。要求が認証付きで GET {instance}/api/site/{siteId}/images"
+
+  - id: UT-1701
+    type: blackbox
+    title: ".nvr は Range bytes=0- の 206 で全体を受け、256 MiB を超えたら panoCorrupt"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-source.ts の .nvr の読み"
+    design_ref: "detailed-design.md §15.6.1"
+    spec_file: site-vantage/test/main/ai/pano-source.test.ts
+    implemented: false
+    input: "偽の署名付き URL の .nvr が a. 206 で全長 1 MiB b. 全長 256 MiB c. 全長 256 MiB + 1 d. 404 e. 通信の失敗 f. 200(Range を無視)"
+    expected: "a・b は読める。c は全体を読まずに panoCorrupt、d は panoNotFound、e は panoNetwork、f は panoCorrupt。どれもキャッシュへ書かず、戻りに署名付き URL が無い"
+
+  - id: UT-1702
+    type: blackbox
+    title: ".nvr の取得は要求 ID ごとの AbortController で切る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/pano-source.ts と src/main/ai/ai-service.ts"
+    design_ref: "detailed-design.md §15.6.1"
+    spec_file: site-vantage/test/main/ai/pano-source.test.ts
+    implemented: false
+    input: "要求 1 の .nvr の応答を止めたまま ai:cancel(1)を呼ぶ"
+    expected: "要求 1 の fetch の signal が切れ、結果が飛ばす理由でなく aborted になる"
+
+  - id: UT-1703
+    type: blackbox
+    title: ".nvr の型はエントリの数 160 と 240 だけで、フッタのハッシュの不一致は panoCorrupt"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/nvr.ts"
+    design_ref: "detailed-design.md §15.6.3"
+    spec_file: site-vantage/test/main/ai/nvr.test.ts
+    implemented: false
+    input: "エントリの数が 160・240・159・200 の .nvr と、160 でフッタのハッシュを 1 バイト変えた .nvr、途中で切れた .nvr"
+    expected: "160 は正距円筒、240 はキューブ。他は panoCorrupt で例外を外へ出さない"
+
+  - id: UT-1704
+    type: blackbox
+    title: "段は横が 4,096 以上になる最も浅い段を見出しだけで選び、その段のタイルだけを復号する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/nvr.ts と src/main/ai/image-decode.ts"
+    design_ref: "detailed-design.md §15.6.3"
+    spec_file: site-vantage/test/main/ai/nvr.test.ts
+    implemented: false
+    input: "a. 正距円筒の型でタイルの幅が段 0〜3 で 128・256・512・1,024 b. キューブの型で 128・256・512・1,024 c. 正距円筒の型で 64・128・256・384。復号器をスパイする"
+    expected: "a は段 2(8 × 512 = 4,096)、b は段 2(4 × 2 × 512 = 4,096)、c は段 3。復号するのは選んだ段のタイルだけで、他の段は見出しだけを読む"
+
+  - id: UT-1705
+    type: blackbox
+    title: "JPEG と WebP のタイルを RGB にし、他の形式は panoCorrupt"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/image-decode.ts"
+    design_ref: "detailed-design.md §15.6.3"
+    spec_file: site-vantage/test/main/ai/image-decode.test.ts
+    implemented: false
+    input: "単色 16 × 16 の JPEG・WebP(VP8)・WebP(VP8L)と、PNG・壊れた JPEG の見出し。見出しだけの横の読みも呼ぶ"
+    expected: "3 つは 16 × 16 × 3 バイトで色が元の値の許容の内(JPEG は ±3、VP8L は一致)。横の読みが 16。PNG と壊れた見出しは panoCorrupt"
+
+  - id: UT-1706
+    type: blackbox
+    title: "正距円筒の組み立ては 4,096 × 2,048 で、横がちょうど 4,096 の段は写さずに並べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/equirect.ts"
+    design_ref: "detailed-design.md §15.6.3"
+    spec_file: site-vantage/test/main/ai/equirect.test.ts
+    implemented: false
+    input: "a. 横 4,096 の正距円筒の段(画素ごとに値の違う模様) b. 横 8,192 の正距円筒の段 c. キューブの型の段で面ごとに違う単色"
+    expected: "どれも 4,096 × 2,048 × 3 バイト。a はタイルを並べたものとバイト単位で同じ。b は双線形の期待と一致。c は各面の中心の方向の画素がその面の色"
+
+  - id: UT-1707
+    type: blackbox
+    title: "双線形の補いは経度の継ぎ目と極で反対側の画素を引く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/equirect.ts と src/main/ai/cube-faces.ts"
+    design_ref: "detailed-design.md §15.6.3、detailed-design.md §15.6.4"
+    spec_file: site-vantage/test/main/ai/equirect.test.ts
+    implemented: false
+    input: "x = 0 の列だけ白・他は黒の正距円筒の段から組み立てる。y = 0 の行だけ白の段からも組み立てる"
+    expected: "出力の x = 4,095 の画素に白が混ざる(wrapEquirectPixel で x = 0 を引く)。上端の画素は経度の反対側の白を引く"
+
+  - id: UT-1708
+    type: blackbox
+    title: "方向と画素の式が BE の core の試験の値と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-geometry.ts の equirectDirection・equirectPosition・cubeDirection・cubePosition・wrapEquirectPixel・rotateByQuat"
+    design_ref: "detailed-design.md §15.13、detailed-design.md §15.1.2"
+    spec_file: site-vantage/test/shared/pano-geometry.test.ts
+    implemented: false
+    input: "BE の core の projection の試験の入力と期待値の組を写して渡す。方向 → 画素 → 方向の往復も 1,000 点で行う"
+    expected: "全件が 1e-9 の内で一致し、往復の誤差が 1e-9 の内"
+
+  - id: UT-1709
+    type: blackbox
+    title: "視野 110° の面の方向と逆"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-geometry.ts の wideFaceDirection と wideFacePosition"
+    design_ref: "detailed-design.md §15.6.4"
+    spec_file: site-vantage/test/shared/pano-geometry.test.ts
+    implemented: false
+    input: "a. 前の面の (504, 504) b. 前の面の (0, 504) と (1,008, 504) c. 6 面の 100 点の往復 d. 前の面の軸から 55.1° の方向 e. 前の面の真後ろの方向"
+    expected: "a は (1, 0, 0)。b は前の軸との角が 55°。c は往復の誤差 1e-9 の内。d と e の逆は null"
+
+  - id: UT-1710
+    type: blackbox
+    title: "面の画像は 6 枚の 1,008 × 1,008 × 3 で、画素の中心の方向の色になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/cube-faces.ts"
+    design_ref: "detailed-design.md §15.6.4"
+    spec_file: site-vantage/test/main/ai/cube-faces.test.ts
+    implemented: false
+    input: "経度ごとに 6 色の帯を持つ正距円筒から面を作る"
+    expected: "6 枚とも 3,048,192 バイト。各面の中心と四隅近くの画素の色が、wideFaceDirection の方向から本体を通さず求めた帯の色"
+
+  - id: UT-1711
+    type: blackbox
+    title: "面の足跡は 6 面で正距円筒の全部を覆う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/face-merge.ts の面の足跡"
+    design_ref: "detailed-design.md §15.6.5"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "6 面の足跡を求め、全画素について属する面の数を数える。同じ worker で 2 回求める"
+    expected: "全画素が 1 面以上に属する。向かい合う 3 組の足跡は交わらない。2 回目は求め直さない"
+
+  - id: UT-1712
+    type: blackbox
+    title: "面の物を正距円筒へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts"
+    design_ref: "detailed-design.md §15.6.5"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "前の面の中心の 100 × 100 の正方形のマスクの物 1 つ"
+    expected: "物の数 1。和の格子の立つ画素が、wideFacePosition で前の面の正方形に落ちる正距円筒の画素と一致する(本体を通さず全画素を調べた期待)"
+
+  - id: UT-1713
+    type: blackbox
+    title: "縁で切れた物は面の縁から 2 px 以内に画素を持つ物"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts"
+    design_ref: "detailed-design.md §15.6.5"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "最も外側の画素が a = 1・a = 2・a = 1,006・a = 1,005・b = 1・b = 2 の物"
+    expected: "a = 1・a = 1,006・b = 1 が縁で切れた物、a = 2・a = 1,005・b = 2 は切れていない"
+
+  - id: UT-1714
+    type: blackbox
+    title: "重なりの結びは共通の足跡の中の IoU 0.3 以上"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts"
+    design_ref: "detailed-design.md §15.6.5、functional-design.md §14.8"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "前と右の面の共通の足跡の中で、2 面の物の正距円筒の画素の IoU が a. 0.30 b. 0.29 c. 共通の足跡の外だけで交わる(共通の中の和が 0)。どれも縁で切れない物"
+    expected: "物の数が a. 1 b. 2 c. 2"
+
+  - id: UT-1715
+    type: blackbox
+    title: "接触の結びは縁で切れた物が 2 px 以内で接するとき"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts"
+    design_ref: "detailed-design.md §15.6.5、functional-design.md §14.8"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "正距円筒の上でチェビシェフ距離が a. 2 px で一方が縁で切れた物 b. 3 px で一方が縁で切れた物 c. 2 px でどちらも切れていない d. 経度の継ぎ目をまたいで x = 4,094 と x = 0(2 px)で一方が切れた物 e. 上端をまたいで接する"
+    expected: "物の数が a. 1 b. 2 c. 2 d. 1 e. 1"
+
+  - id: UT-1716
+    type: blackbox
+    title: "結ぶ対は隣り合う 12 組で、結びは推移的にたどる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts の union-find"
+    design_ref: "detailed-design.md §15.6.5"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "a. 前の A と右の B が重なり、右の B と後の C が接する(A と C は直に結ばない) b. 結ぶ対の一覧を読む"
+    expected: "a は物の数 1。b は 12 組で、前と後・左と右・上と下を含まない"
+
+  - id: UT-1717
+    type: blackbox
+    title: "和の格子は結びに関わらず同じで、結びは物の数にだけ効く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts"
+    design_ref: "detailed-design.md §15.6.5、functional-design.md §14.8"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "同じ物を 2 面で切り出した組を、a. 結ぶ配置(IoU 0.8) b. 結ばない配置(IoU 0.2)にしたときと、a の片方の面だけのとき"
+    expected: "和の格子は a と 2 面の物の画素の和で一致し、物の数が a. 1 b. 2。片方の面だけは物の数 1"
+
+  - id: UT-1718
+    type: blackbox
+    title: "縁の格子は和の境から 2 px 以内の画素"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts"
+    design_ref: "detailed-design.md §15.6.5"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "和の格子が x 1,000〜1,099・y 500〜599 の矩形と、x 4,094〜4,095 と 0〜1 にまたがる矩形"
+    expected: "矩形の境から内外とも 2 px の画素が立ち、3 px の画素は立たない。継ぎ目をまたぐ矩形で x = 2 と x = 4,093 が立つ"
+
+  - id: UT-1719
+    type: blackbox
+    title: "見かけ 20° 以内の物はどこに写っても、いずれかの面の縁から離れて収まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-geometry.ts と src/main/ai/face-merge.ts"
+    design_ref: "functional-design.md §14.8、detailed-design.md §15.6.4"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "中心を経度・緯度 5° おき(極と継ぎ目と面の境を含む)に置いた縦横 20° の物の輪郭の方向を、6 面へ wideFacePosition で写す"
+    expected: "どの中心でも、輪郭の全部が 2 ≦ a, b < 1,006 に入る面が 1 つ以上ある"
+
+  - id: UT-1720
+    type: blackbox
+    title: "パノラマの worker の 1 通の処理"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-protocol.ts の handlePanoMessage"
+    design_ref: "detailed-design.md §15.6.2"
+    spec_file: site-vantage/test/main/ai/pano-protocol.test.ts
+    implemented: false
+    input: "a. faces を正しい .nvr で b. 壊れた .nvr で c. 今と違う世代で d. merge を面ごとのマスクと確からしさで送る"
+    expected: "a は面 6 枚の RGB を transfer で返し、正距円筒を持ち越さない。b は failure panoCorrupt。c は何も返さない。d は merged で和と縁がそれぞれ 1,048,576 バイトと物の数"
+
+  - id: UT-1721
+    type: blackbox
+    title: "パノラマの worker は取り消しで 2 秒たっても返らなければ作り直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-service.ts のパノラマの worker の扱い"
+    design_ref: "detailed-design.md §15.6.2"
+    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    implemented: false
+    input: "偽の Worker が faces に返さないまま取り消し、a. 1,999 ms で返す b. 2,000 ms まで返さない。続けて次の要求を出す"
+    expected: "a は terminate を呼ばず、返った通知を世代違いで捨てる。b は terminate を呼び、次の要求で new Worker を 1 回呼ぶ"
+
+  - id: UT-1722
+    type: blackbox
+    title: "Qwen の返答の空の配列は正常な 0 個、読めない返答は形式の不正"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/boxes.py"
+    design_ref: "functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_boxes.py
+    implemented: false
+    input: "返答の文字列が a. [] b. JSON でない c. 配列でない d. 要素に bbox_2d が無い e. 座標に文字列 f. 座標が 3 つ"
+    expected: "a は箱 0 個で面の状態 ok。b〜f は形式の不正(badFormat)"
+
+  - id: UT-1723
+    type: blackbox
+    title: "座標は −10〜1010 なら 0〜1000 に切り詰め、外や逆転はその箱だけを無効に数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/boxes.py"
+    design_ref: "functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_boxes.py
+    implemented: false
+    input: "1 つの返答に a. [−10, 0, 500, 1010] b. [−10.5, 0, 500, 500] c. [0, 0, 500, 1010.5] d. [500, 0, 500, 100](x1 = x2) e. [0, 600, 100, 500](y1 > y2) f. 正しい [100, 100, 300, 300] を並べる。別に b・d だけの返答"
+    expected: "a は [0, 0, 500, 1000]、f はそのまま。b〜e は捨てて boxesInvalid が 4。b・d だけの返答は全部が無効なので形式の不正"
+
+  - id: UT-1724
+    type: blackbox
+    title: "面の 0.01% 未満の箱は無効に数えずに捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/boxes.py"
+    design_ref: "functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_boxes.py
+    implemented: false
+    input: "正規化の座標で a. 10 × 10(面積 100 = 0.01%) b. 10 × 9.9 c. 正しい箱 1 つと b だけの返答"
+    expected: "a は残る。b は捨て boxesInvalid に数えない。c は 1 個で形式の不正にしない"
+
+  - id: UT-1725
+    type: blackbox
+    title: "IoU 0.7 以上の 2 つの箱は大きいほうを残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/boxes.py"
+    design_ref: "functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_boxes.py
+    implemented: false
+    input: "2 つの箱の IoU が a. 0.70(大きいほうを後に並べる) b. 0.69"
+    expected: "a は大きい箱の 1 個。b は 2 個"
+
+  - id: UT-1726
+    type: blackbox
+    title: "箱は 32 個までで、33 個目以降を捨てて上限を超えたことを記録する"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/boxes.py"
+    design_ref: "functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_boxes.py
+    implemented: false
+    input: "互いに重ならない正しい箱が a. 32 個 b. 33 個 c. 40 個"
+    expected: "a は 32 個で boxesOverLimit が 0。b・c は先頭の 32 個で、boxesOverLimit が 1 と 8"
+
+  - id: UT-1727
+    type: blackbox
+    title: "語の指示は面ごとに SAM へ語を渡し、しきい値未満の物を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/segment.py"
+    design_ref: "functional-design.md §14.7、detailed-design.md §15.1.3"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "method word、threshold 0.5 で 6 面を送り、偽の SAM が面 0 に確からしさ 0.49・0.5・0.9 の 3 物を返す"
+    expected: "Qwen を呼ばず SAM を 6 回呼ぶ。面 0 の objects は 0.5 と 0.9 の 2 つで box を持たない。他の面は ok で 0 個"
+
+  - id: UT-1728
+    type: blackbox
+    title: "文の指示は全部の面の Qwen を済ませてから SAM に替え、箱ごとに切り出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/segment.py と residency.py"
+    design_ref: "functional-design.md §14.2.3、functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "段 2(1 つずつ載せる)で method sentence の 6 面を送り、偽の Qwen が面 1 に箱 2 つを返す"
+    expected: "呼ばれた順が Qwen × 6 の後に SAM。GPU と PC の間の載せ替えが 1 往復。面 1 の objects が 2 つで box を持つ"
+
+  - id: UT-1729
+    type: blackbox
+    title: "1 面の物は 64 個までで、確からしさの低い順に捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/segment.py"
+    design_ref: "detailed-design.md §15.2.1"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "偽の SAM が 1 面に確からしさの違う 66 物を返す"
+    expected: "objects が確からしさの上位 64 個で、捨てた 2 つが返らない"
+
+  - id: UT-1730
+    type: blackbox
+    title: "マスクの塊は 1 ビットの格子で、行優先・上位ビットが先"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/segment.py と frames.py"
+    design_ref: "detailed-design.md §15.2.1"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "偽の SAM のマスクが (a, b) = (0, 0)・(7, 0)・(8, 0)・(0, 1) だけ立つ"
+    expected: "塊が 127,008 バイトで、バイト 0 が 0x81、バイト 1 が 0x80、バイト 126 が 0x80、他が 0"
+
+  - id: UT-1731
+    type: blackbox
+    title: "面ごとの失敗は 200 の中の status で返し、他の面を続ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/segment.py"
+    design_ref: "detailed-design.md §15.2.1、functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "文の指示で、面 2 の Qwen の返答を形式の不正、面 3 の SAM を例外、面 4 を時間切れにする"
+    expected: "応答は 200 で、面 2 が badFormat、面 3 が modelFailed、面 4 が timeout、他は ok"
+
+  - id: UT-1732
+    type: blackbox
+    title: "取り消しは面の間と、Qwen と SAM の間で見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/segment.py と server.py の /v1/cancel"
+    design_ref: "functional-design.md §14.11、detailed-design.md §15.1.3"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "a. 語の指示で面 2 の SAM の最中に cancel(requestId) b. 文の指示で Qwen の 6 面の後・SAM の前に cancel c. 違う requestId で cancel"
+    expected: "a は面 3 の SAM を呼ばず 503 cancelled。b は SAM を呼ばず 503 cancelled。c は found が偽で切り出しが続く。a・b の cancel は found が真"
+
+  - id: UT-1733
+    type: blackbox
+    title: "語の訳は英語の名詞句を返し、実行の初めに Qwen を 1 回だけ載せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/translate.py と residency.py"
+    design_ref: "functional-design.md §14.2.3、functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_translate.py
+    implemented: false
+    input: "段 1 で POST /v1/translate に 消火器 を送り、偽の Qwen が fire extinguisher を返す。続けて語の指示の切り出しを送る"
+    expected: "応答が {phrase: fire extinguisher}。訳の間だけ Qwen が GPU にあり、切り出しでは SAM が GPU・Qwen が PC のメモリ"
+
+  - id: UT-1734
+    type: blackbox
+    title: "載せ方は段に従い、健康確認がモデルの置き場を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/residency.py と server.py の /v1/health"
+    design_ref: "functional-design.md §14.2.3、detailed-design.md §15.2.1"
+    spec_file: site-vantage/inference/tests/test_residency.py
+    implemented: false
+    input: "段 1・2(swap)と段 3・4(together)で読み込みを終えて health を読む"
+    expected: "swap は SAM が gpu・Qwen が cpu、together は両方 gpu。state が idle、tier が段、models に id と revision がある"
+
+  - id: UT-1735
+    type: blackbox
+    title: "切り出しの面の画像はファイルとログに書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/segment.py と server.py"
+    design_ref: "detailed-design.md §15.2.1"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "目印のバイト列を埋めた面の画像と、目印の指示で切り出しと例外を通す。cwd と TMPDIR を一時フォルダにし、出力を捕まえる"
+    expected: "一時フォルダにファイルが作られず、出力に目印のバイト列と指示が無い"
+
+  - id: UT-1736
+    type: blackbox
+    title: "1 ビットの格子と行の区間の行き来"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bit-grid.ts"
+    design_ref: "detailed-design.md §15.1.2、detailed-design.md §15.6.5"
+    spec_file: site-vantage/test/shared/bit-grid.test.ts
+    implemented: false
+    input: "4,096 × 2,048 の格子で (0, 0)・(7, 0)・(8, 0)・(4,095, 2,047) を立て、行 5 に区間 [10, 20) と [4,090, 4,096) を足す。区間の列へ戻す"
+    expected: "バイト 0 が 0x81、バイト 1 が 0x80、最後のバイトが 0x01。行 5 の区間の列が足したものと同じで、立てた画素の数が 4 + 16"
+
+  - id: UT-W935
+    type: whitebox
+    title: "nvr.ts と image-decode.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/nvr.ts と src/main/ai/image-decode.ts"
+    design_ref: "detailed-design.md §15.6.3"
+    spec_file: site-vantage/test/main/ai/nvr.test.ts
+    implemented: false
+    input: "段が 1 つだけ・タイルの見出しが読めない段・WebP の VP8X・JPEG の SOF2(プログレッシブ)"
+    expected: "分岐の真偽の両側を通り、読めないものは panoCorrupt"
+
+  - id: UT-W936
+    type: whitebox
+    title: "face-merge の走査と結びの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/face-merge.ts"
+    design_ref: "detailed-design.md §15.6.5"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "物 0 個の面・極を含む外接矩形・全画素が立つマスク・同じ対の重なりと接触が共に成り立つ物"
+    expected: "分岐の真偽の両側を通り、極を含む物は経度の全周を走査する"
+
+  - id: UT-W937
+    type: whitebox
+    title: "boxes.py の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/boxes.py"
+    design_ref: "functional-design.md §14.7"
+    spec_file: site-vantage/inference/tests/test_boxes.py
+    implemented: false
+    input: "整数と小数の座標・余分なキーを持つ要素・同じ大きさで IoU 0.7 以上の 2 つ"
+    expected: "分岐 100% を通り、同じ大きさの 2 つは 1 つになる"
+
+  - id: UT-W938
+    type: whitebox
+    title: "segment.py と residency.py の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/segment.py と residency.py"
+    design_ref: "detailed-design.md §15.1.3"
+    spec_file: site-vantage/inference/tests/test_segment.py
+    implemented: false
+    input: "載せ替えの失敗(偽のモデルの例外)・GPU のメモリ不足(偽の OOM の例外)・面 0 枚・取り消しの直後の新しい要求"
+    expected: "OOM は 503 gpuMemory、載せ替えの失敗は 503 modelFailed で、次の要求を受けられる"

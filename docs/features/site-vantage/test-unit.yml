@@ -25,6 +25,8 @@ meta:
     5. トークン・署名付き URL の漏れを見る試験は、識別できる目印の文字列を偽の IVION に返させ、出力の直列化に目印が無いことを見る。
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
+    8. AI のラベル付け(test-unit/ai-label-*.yml)の TS 側も同じ vitest で、推論の部品・子プロセス・Worker・OPFS は偽物にする。HMAC は inference/tests/vectors/hmac.json の試験ベクトルを vitest と pytest の両方が読む(詳細設計 §15.2.3)。
+    9. 推論の部品 site-vantage/inference/ は pytest(uv run pytest、Python 3.12)。cwd は site-vantage/inference/、対象は tests/test_*.py。Qwen3-VL と SAM は tests/ の偽のモデルに替え、GPU・torch の実モデルを読まない(詳細設計 §15.11)。
   command_scoped: |-
     cd /workspace/site-vantage
     npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
@@ -36,11 +38,16 @@ meta:
     # 描画の判定: npx vitest run test/renderer/view
     # サービス: npx vitest run test/renderer/services test/renderer/app
     # 配布物: npx vitest run test/scripts
+    # AI のラベル付け(TS): npx vitest run test/main/ai test/shared/ai-api test/shared/pano-geometry test/shared/label-codec test/shared/bit-grid test/renderer/ai test/renderer/view/pano-pick test/renderer/services/ai-label.service test/renderer/services/label.service
+    # AI のラベル付け(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/<モジュール>(全体は uv run pytest)
   command: |-
     cd /workspace/site-vantage
     npm ci
     npm run typecheck
     npm run test:coverage
+    cd /workspace/site-vantage/inference            # 推論の部品(npm run test:inference と同じ pytest にカバレッジを付ける)
+    uv run pytest --cov=sv_inference --cov-branch
+    cd /workspace/site-vantage
     npm run build
     cd /workspace
     python3 tests/check_docs_yaml.py --feature site-vantage
@@ -51,7 +58,8 @@ meta:
   coverage_target: |-
     src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・potree-hierarchy.ts・site-fit.ts・point-size.ts・cloud-gesture.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・safe-log.ts・test-hooks.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
-    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口。詳細設計 §1.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    AI のラベル付け: src/main/ai/ の hmac.ts・frames.ts・ai-judge.ts・manifest.ts・inference-paths.ts、src/shared/ の ai-api.ts・pano-geometry.ts・label-codec.ts・bit-grid.ts、src/renderer/ai/ の depth-grid.ts・label-paint.ts・label-colors.ts・pano-order.ts、view/pano-pick.ts は分岐 100%。src/main/ai/ の inference-client.ts・inference-process.ts・listen-check.ts・wsl.ts・install-job.ts・inference-record.ts・face-merge.ts・cube-faces.ts・equirect.ts・nvr.ts・label-repository.ts・cloud-version.ts と src/renderer/ai/ の label-candidates.ts・label-core.ts は分岐 90% 以上、src/main/ai/ と src/renderer/ai/ の残りは分岐 85% 以上。推論の部品(pytest)は auth.py・frames.py・protocol.py・boxes.py が分岐 100%、残りは分岐 85% 以上(models/・__main__.py を除く。詳細設計 §15.14)。
+    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口(main/ai/pano-worker.ts・renderer/ai/label.worker.ts を含む)・view/pano-markers.ts。詳細設計 §1.1・§15.14)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -61,3 +69,9 @@ meta:
     - test-unit/renderer-services.yml   # レンダラのサービスとパネルの判定(帯は UT-280〜UT-329 / UT-W80〜UT-W89)
     - test-unit/scripts.yml             # ビルドと配布物(帯は UT-330〜UT-349 / UT-W90〜UT-W99)
     - test-unit/renderer-tree.yml       # 階層の解析・ノードの木・可視性の読み分け・予算・世代の照合(帯は UT-350〜UT-379 / UT-W100〜UT-W109。UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける)
+    - test-unit/ai-label-proto.yml      # AI のラベル付け: HMAC・拒否の条件・枠の形・HTTP の 1 要求(帯は UT-1600〜UT-1629 / UT-W900〜UT-W909)
+    - test-unit/ai-label-process.yml    # AI のラベル付け: 起動・確かめ・停止の状態機械・待ち受け・WSL2(帯は UT-1630〜UT-1659 / UT-W910〜UT-W919)
+    - test-unit/ai-label-install.yml    # AI のラベル付け: 記録・配布物・導入のジョブ・片付け・token・判定・窓口(帯は UT-1660〜UT-1699 / UT-W920〜UT-W934)
+    - test-unit/ai-label-pano.yml       # AI のラベル付け: パノラマ・面・戻しと結合・切り出しの段取りと箱(帯は UT-1700〜UT-1739 / UT-W935〜UT-W949)
+    - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
+    - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)

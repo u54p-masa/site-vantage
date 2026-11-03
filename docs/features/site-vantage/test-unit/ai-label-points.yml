@@ -1,0 +1,433 @@
+# test-unit.yml の分割パーツ(AI のラベル付け — 点群への写し・見えの分類・合算・作業の置き場、ラベルの保存の形式・置き換え・点群の版)。帯は UT-1740〜UT-1769 / UT-W950〜UT-W964。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 点の配列と格子は試験の中で直接作る。パノラマの位置 p = (0, 0, 0)・q = 恒等を既定とし、点の方向から格子の位置は equirectPosition(2048, 1024, v) を試験の中で別に計算して決める。距離は m、dmin は mm。
+# 共通: 保存先の口は同じ操作(一覧・取得・保存・削除・ファイルの書く・読む)を持つメモリの偽で、操作ごとに失敗を差し込める。OPFS は createSyncAccessHandle を持つ偽。
+cases:
+  - id: UT-1740
+    type: blackbox
+    title: "点の局所の方向は q の逆で回し、0.5 m 未満と r より遠い点を写さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/depth-grid.ts"
+    design_ref: "detailed-design.md §15.7.2"
+    spec_file: site-vantage/test/renderer/ai/depth-grid.test.ts
+    implemented: false
+    input: "a. q が z 軸まわり 90° で、点 (0, 5, 0) b. q 恒等で距離 0.499・0.5・15・15.001 の点、r = 15"
+    expected: "a は局所の (5, 0, 0) の方向の格子に写る。b は 0.5 と 15 だけ写り、0.499 と 15.001 は格子に数えない"
+
+  - id: UT-1741
+    type: blackbox
+    title: "格子ごとの dmin は mm の整数、点の数は 255 で頭打ち"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/depth-grid.ts"
+    design_ref: "detailed-design.md §15.7.2"
+    spec_file: site-vantage/test/renderer/ai/depth-grid.test.ts
+    implemented: false
+    input: "同じ格子に距離 3.0004・3.2 m の点と、別の格子に 256 点・255 点を置く"
+    expected: "dmin が 3,000 mm(Uint16)。点の数が 255 と 255"
+
+  - id: UT-1742
+    type: blackbox
+    title: "近傍の 3 × 3 は横を輪にし、上下の端は wrapEquirectPixel で引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/depth-grid.ts"
+    design_ref: "detailed-design.md §15.7.2"
+    spec_file: site-vantage/test/renderer/ai/depth-grid.test.ts
+    implemented: false
+    input: "a. 格子 (0, 500) の近傍に (2,047, 500) だけ点がある b. 格子 (100, 0) の近傍に経度の反対側の (1,124, 0) だけ点がある"
+    expected: "a・b とも near がその点の dmin で、点の数の和に数える"
+
+  - id: UT-1743
+    type: blackbox
+    title: "不明は近傍の点が 3 未満か、奥行きの幅が max(0.3 m, near × 5%) を超えるとき"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/depth-grid.ts"
+    design_ref: "detailed-design.md §15.7.2、functional-design.md §14.9.3"
+    spec_file: site-vantage/test/renderer/ai/depth-grid.test.ts
+    implemented: false
+    input: "近傍の a. 点の数の和 2 b. 和 3 で幅 0 c. near 4 m で幅 0.300 m d. near 4 m で幅 0.301 m e. near 10 m で幅 0.500 m f. near 10 m で幅 0.501 m"
+    expected: "unknown が a 真・b 偽・c 偽・d 真・e 偽・f 真"
+
+  - id: UT-1744
+    type: blackbox
+    title: "分類は 不明 → 隠れた → 縁 → 当たり → 当たらない の順"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/depth-grid.ts の classify"
+    design_ref: "detailed-design.md §15.7.2、functional-design.md §14.9.3"
+    spec_file: site-vantage/test/renderer/ai/depth-grid.test.ts
+    implemented: false
+    input: "a. unknown で inMask b. near 5 m・d 5.100 m・inMask c. near 5 m・d 5.101 m・inMask d. near 20 m・d 20.20 m・mask の外(閾値 0.202 m) e. near 20 m・d 20.21 m f. 見えて onEdge かつ inMask g. 見えて inMask h. 見えて mask の外"
+    expected: "a 不明、b 当たり、c 隠れた、d 当たらない、e 隠れた、f 不明、g 当たり、h 当たらない"
+
+  - id: UT-1745
+    type: blackbox
+    title: "1 回目は見えて当たった点を重複なく候補に足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/label-candidates.ts"
+    design_ref: "detailed-design.md §15.7.3"
+    spec_file: site-vantage/test/renderer/ai/label-candidates.test.ts
+    implemented: false
+    input: "ノード r0 の 10 点のうち 3 点を当たりにしたパノラマを 2 枚、2 枚目の当たりは 1 枚目と 2 点重なる"
+    expected: "候補が 4 点で、番号と単精度の位置を持つ。隠れた・不明・当たらない点は候補にならない"
+
+  - id: UT-1746
+    type: blackbox
+    title: "2 回目の割合の分母は当たりと当たらないだけで、割合ちょうどはラベル"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/label-candidates.ts"
+    design_ref: "detailed-design.md §15.7.3、functional-design.md §14.9.4"
+    spec_file: site-vantage/test/renderer/ai/label-candidates.test.ts
+    implemented: false
+    input: "割合 50% で、候補ごとに 4 枚のパノラマの分類が a. 当たり 1・当たらない 1・不明 2 b. 当たり 1・当たらない 2・隠れた 1 c. 不明 3・隠れた 1 d. 当たり 1・不明 3"
+    expected: "a ラベル(1/2)、b ラベルでない(1/3)、c ラベルでない(全体 0)、d ラベル(1/1)"
+
+  - id: UT-1747
+    type: blackbox
+    title: "2 回目は飛ばしたパノラマと、候補から 0.5 m 未満・r より遠いパノラマを数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/label-candidates.ts"
+    design_ref: "detailed-design.md §15.7.3"
+    spec_file: site-vantage/test/renderer/ai/label-candidates.test.ts
+    implemented: false
+    input: "候補 1 点に対し、当たらないと分類されるパノラマを a. 飛ばした(作業のファイルが無い) b. 候補から 0.49 m c. r + 0.01 m d. r ちょうど に置く。他に当たりのパノラマ 1 枚"
+    expected: "a・b・c は分母に入らず、d だけ入る。作業のファイルは済んだパノラマごとに 1 回だけ読む"
+
+  - id: UT-1748
+    type: blackbox
+    title: "4 m の束での絞り込みは全候補を調べた結果と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/ai/label-candidates.ts"
+    design_ref: "detailed-design.md §15.7.3"
+    spec_file: site-vantage/test/renderer/ai/label-candidates.test.ts
+    implemented: false
+    input: "乱数の種を固定した 10,000 候補と 30 枚のパノラマで、束で絞る実装と、試験の中で全候補を数えた期待を比べる。束の境に乗る候補を含める"
+    expected: "ラベルの点の集合が一致する"
+
+  - id: UT-1749
+    type: blackbox
+    title: "結果はデータセット・ノードの名前(文字列の比較)・番号の昇順で、範囲は O を倍精度で足し戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/label-candidates.ts"
+    design_ref: "detailed-design.md §15.7.3"
+    spec_file: site-vantage/test/renderer/ai/label-candidates.test.ts
+    implemented: false
+    input: "データセット 7 と 3、ノード r10 と r2、番号 9 と 1 のラベルの点。O = (1,000,000, 2,000,000, 30) で、点の位置が O から (0.25, −0.5, 1)"
+    expected: "並びがデータセット 3 → 7、r10 → r2、1 → 9。範囲が (1,000,000.25, 1,999,999.5, 31) を含み、単精度に丸めた誤差が無い"
+
+  - id: UT-1750
+    type: blackbox
+    title: "上限を超えたら候補は tooBroad、他は memory で持つものを捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/label-core.ts"
+    design_ref: "detailed-design.md §15.7.4"
+    spec_file: site-vantage/test/renderer/ai/label-core.test.ts
+    implemented: false
+    input: "begin の上限を小さくして(保持 1,600 バイト・候補 100 点・格子と作業 1,000 バイト)、a. 候補 100 点 b. 101 点 c. 保持 100 点 d. 101 点 e. 格子が上限を超える"
+    expected: "a・c は続く。b は failure tooBroad、d・e は failure memory で、どれも持つバイト数が 0 に戻る"
+
+  - id: UT-1751
+    type: blackbox
+    title: "need は持っていないノードだけを返し、保持は最後に使ったパノラマの番号で LRU"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/label-core.ts"
+    design_ref: "detailed-design.md §15.7.1、detailed-design.md §15.7.4"
+    spec_file: site-vantage/test/renderer/ai/label-core.test.ts
+    implemented: false
+    input: "保持の上限を 3 ノード分にし、パノラマ 1 で r0・r1・r2、パノラマ 2 で r1・r2・r3 を need して node で送る。パノラマ 3 で r0・r2・r3 を need する"
+    expected: "パノラマ 2 の missing が r3 だけで、r3 を入れると最も古く使った r0 を捨てる。パノラマ 3 の missing が r0 だけ"
+
+  - id: UT-1752
+    type: blackbox
+    title: "node の点は行列を倍精度で当て、O からの単精度で 16 バイトずつ持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/label-core.ts"
+    design_ref: "detailed-design.md §15.7.1"
+    spec_file: site-vantage/test/renderer/ai/label-core.test.ts
+    implemented: false
+    input: "行列が平行移動 (10,000,000, 0, 0)、nodeMin が (0.5, 0, 0)、位置 (0.25, 0, 0)、O が (10,000,000, 0, 0)。indices が a. [4, 9] b. null(2 点)"
+    expected: "点の位置が (0.75, 0, 0) で誤差 1e-6 の内。元の番号が a は 4 と 9、b は 0 と 1。保持のバイト数が 32"
+
+  - id: UT-1753
+    type: blackbox
+    title: "ラベルの worker は世代の違う通知を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/ai/label-core.ts"
+    design_ref: "detailed-design.md §15.7.4"
+    spec_file: site-vantage/test/renderer/ai/label-core.test.ts
+    implemented: false
+    input: "世代 2 で begin した後、世代 1 の node・pano・finish を送る"
+    expected: "どれも保持と候補を変えず、panoDone・result を返さない"
+
+  - id: UT-1754
+    type: blackbox
+    title: "作業のファイルの置き場と中身の並び"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/work-files.ts"
+    design_ref: "detailed-design.md §15.7.3"
+    spec_file: site-vantage/test/renderer/ai/work-files.test.ts
+    implemented: false
+    input: "実行 ID run1 の順番 3 のパノラマを書き、読み戻す。書き込みを失敗させる場合も試す"
+    expected: "1. パスが ai-work/run1/3.bin。2. 見出しの後に和 1 MiB・縁 1 MiB・near 4 MiB・unknown 0.25 MiB の順で、見出しを除き 6.25 MiB。3. 読み戻した値が書いた値と同じ。4. 失敗は workFile"
+
+  - id: UT-1755
+    type: blackbox
+    title: "作業の置き場は実行の終わりで消し始め、起動のときに全部消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/ai/work-files.ts"
+    design_ref: "detailed-design.md §15.7.3"
+    spec_file: site-vantage/test/renderer/ai/work-files.test.ts
+    implemented: false
+    input: "a. 実行の終わり・取り消し・失敗のそれぞれで片付けを呼び、偽の削除を保留する b. ai-work に他の実行の残りがある状態で起動の片付けを呼ぶ"
+    expected: "a は ai-work/<実行 ID> の削除を呼び、その終わりを待たずに解ける。b は ai-work の下が全部消える"
+
+  - id: UT-1756
+    type: blackbox
+    title: "points.svl の符号化は決めたバイトの並びになる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/label-codec.ts"
+    design_ref: "detailed-design.md §15.8.2"
+    spec_file: site-vantage/test/shared/label-codec.test.ts
+    implemented: false
+    input: "データセット 5 のノード r0 の番号 [0, 5, 300] と r10 の番号 [16,384]。期待は 'SVL1'・u32 LE の数・名前の長さ・名前・点数・本体の長さを手で並べ、本体を node:zlib の inflateRawSync で戻して比べる"
+    expected: "見出しとノードの部分が期待と一致し、本体を戻すと r0 は 00 05 A7 02(差 0・5・295 の LEB128)、r10 は 80 80 01"
+
+  - id: UT-1757
+    type: blackbox
+    title: "points.svl を読むと点の指しが戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/label-codec.ts"
+    design_ref: "detailed-design.md §15.8.2"
+    spec_file: site-vantage/test/shared/label-codec.test.ts
+    implemented: false
+    input: "データセット 2 つ・ノード 3 つ・番号 0 と 2^32 − 1 を含む点の指しを、renderer の形(CompressionStream)で符号化して main の形(zlib)で読み、逆も行う"
+    expected: "どちらの向きでも元の点の指しと同じで、点数の合計が一致する"
+
+  - id: UT-1758
+    type: blackbox
+    title: "壊れた points.svl は記録を読めないにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/label-codec.ts"
+    design_ref: "detailed-design.md §15.8.2"
+    spec_file: site-vantage/test/shared/label-codec.test.ts
+    implemented: false
+    input: "a. 印が SVL0 b. 途中で切れる c. 名前の長さ 0・33 d. 名前が r8・x0 e. 番号が降順 f. 番号の重複 g. 点数とノードの番号の数が違う h. 点数の合計が記録の pointCount と違う i. 本体が deflate-raw として戻らない j. 最後の後に余りのバイト"
+    expected: "どれも例外を外へ出さず読めないの失敗"
+
+  - id: UT-1759
+    type: blackbox
+    title: "点数は 2,000 万まで、ファイルは 128 MiB まで"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/label-codec.ts と src/main/ipc.ts の labels:save"
+    design_ref: "detailed-design.md §15.8.2"
+    spec_file: site-vantage/test/shared/label-codec.test.ts
+    implemented: false
+    input: "点数が 20,000,000 と 20,000,001 の点の指し。ファイルの大きさが 134,217,728 バイトと + 1 の見出しの検証"
+    expected: "20,000,000 と 128 MiB は通す。+1 はどちらも受けず、labels:save は書く前に invalidArgument"
+
+  - id: UT-1760
+    type: blackbox
+    title: "置き換えは 新しいファイル → 新しい記録 → 古い記録の削除 の順"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/label-repository.ts"
+    design_ref: "detailed-design.md §15.8.4、functional-design.md §14.10"
+    spec_file: site-vantage/test/main/ai/label-repository.test.ts
+    implemented: false
+    input: "名前 A の記録 old があり、置き換える ID に old を付けて保存する。偽の保存先が操作の順を控える"
+    expected: "順がファイルの書く → 保存(新しい ID)→ old の削除で、一覧が新しい記録の 1 件"
+
+  - id: UT-1761
+    type: blackbox
+    title: "新しい側で失敗したら書いた分を消して古い記録に触れず、古い記録を消せなければ superseded"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/label-repository.ts"
+    design_ref: "detailed-design.md §15.8.4"
+    spec_file: site-vantage/test/main/ai/label-repository.test.ts
+    implemented: false
+    input: "UT-1760 の置き換えで a. ファイルの書くが失敗 b. 新しい記録の保存が失敗 c. old の削除が失敗"
+    expected: "a・b は失敗を返し、新しいファイルと記録が残らず old がそのまま。c は成功を返し、old に superseded: true が書かれ、一覧に新しい記録だけが出る"
+
+  - id: UT-1762
+    type: blackbox
+    title: "一覧のときに superseded の記録と、同じ名前の古いほうを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/label-repository.ts の一覧"
+    design_ref: "detailed-design.md §15.8.4"
+    spec_file: site-vantage/test/main/ai/label-repository.test.ts
+    implemented: false
+    input: "a. superseded の記録 1 件と通常 1 件 b. superseded を書けずに同じ名前の記録が 2 件(createdAt が違う)"
+    expected: "a は superseded を消して 1 件。b は createdAt の新しいほうを残して古いほうを消す"
+
+  - id: UT-1763
+    type: blackbox
+    title: "読めない記録は一覧に読めないとして出し、削除だけを受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/label-repository.ts"
+    design_ref: "detailed-design.md §15.8.4、detailed-design.md §15.9.1"
+    spec_file: site-vantage/test/main/ai/label-repository.test.ts
+    implemented: false
+    input: "記録が a. schemaVersion 2 b. name が数値 c. 点の指しのファイルが無い。それぞれに読み込み・名前の変更・削除を呼ぶ"
+    expected: "一覧の readable が偽で reason を持つ。読み込みと名前の変更は失敗し、削除だけが通る"
+
+  - id: UT-1764
+    type: blackbox
+    title: "記録の検証と同じ名前"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/label-repository.ts"
+    design_ref: "detailed-design.md §15.8.1、detailed-design.md §15.9.1"
+    spec_file: site-vantage/test/main/ai/label-repository.test.ts
+    implemented: false
+    input: "名前が 64 字・65 字、色が 0・11・12・−1、同じサイトにある名前を置き換える ID なしで保存。名前の変更で同じ名前を渡す"
+    expected: "64 字・0・11 は通す。65 字・12・−1 は invalidArgument。同じ名前は保存も名前の変更も duplicate"
+
+  - id: UT-1765
+    type: blackbox
+    title: "インスタンスの削除でその範囲のラベルを全部消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/label-repository.ts と src/main/ipc.ts の instancesRemove"
+    design_ref: "detailed-design.md §15.8.4、detailed-design.md §15.1.4"
+    spec_file: site-vantage/test/main/ai/label-repository.test.ts
+    implemented: false
+    input: "インスタンス A の 2 サイトと B の 1 サイトにラベルを置き、A を instances:remove する"
+    expected: "A のラベルの記録とファイルが無くなり、B のラベルが残る"
+
+  - id: UT-1766
+    type: blackbox
+    title: "点群の版は metadata と hierarchy の SHA-256 と octree の全長"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/cloud-version.ts"
+    design_ref: "detailed-design.md §15.8.3"
+    spec_file: site-vantage/test/main/ai/cloud-version.test.ts
+    implemented: false
+    input: "偽の IVION の hierarchy.bin が 64 MiB + 1 バイト、octree.bin の Content-Range の全長が 123,456,789"
+    expected: "hierarchy を Range で 2 回(64 MiB と 1 バイト)読み、hierarchySha256 がファイル全体を node:crypto で求めた値と一致。octreeLength が 123,456,789。metadataSha256 が metadata.json の値"
+
+  - id: UT-1767
+    type: blackbox
+    title: "ETag と長さが覚えと同じなら求め直さず、ETag が無いファイルがあれば毎回求める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/cloud-version.ts"
+    design_ref: "detailed-design.md §15.8.3"
+    spec_file: site-vantage/test/main/ai/cloud-version.test.ts
+    implemented: false
+    input: "2 回続けて求め、2 回目の 3 ファイルが a. 同じ ETag と長さ b. hierarchy の ETag が違う c. octree の長さが違う d. metadata に ETag が無い"
+    expected: "a は 2 回目に hierarchy を読まない。b・c・d は求め直す。覚えが userData/ai/cloud-versions.json にある"
+
+  - id: UT-1768
+    type: blackbox
+    title: "求められないデータセットは確かめられないとして返し、覚えを書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/cloud-version.ts と src/main/ipc.ts の ai:cloud-version"
+    design_ref: "detailed-design.md §15.8.3、detailed-design.md §15.9.1"
+    spec_file: site-vantage/test/main/ai/cloud-version.test.ts
+    implemented: false
+    input: "データセット 1 は読め、2 は hierarchy の読みが 500、3 は途中で取り消す"
+    expected: "戻りが 1 → 版、2 → null、3 → null。覚えのファイルに 2 と 3 が無い"
+
+  - id: UT-W950
+    type: whitebox
+    title: "depth-grid の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/ai/depth-grid.ts"
+    design_ref: "detailed-design.md §15.7.2"
+    spec_file: site-vantage/test/renderer/ai/depth-grid.test.ts
+    implemented: false
+    input: "点 0 個・全点が近すぎ・格子の dmin が 65,535 mm を超える距離・3 つの近傍の端の組"
+    expected: "分岐 100% を通る"
+
+  - id: UT-W951
+    type: whitebox
+    title: "label-candidates と label-core の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/ai/label-candidates.ts と src/renderer/ai/label-core.ts"
+    design_ref: "detailed-design.md §15.7.3、detailed-design.md §15.7.4"
+    spec_file: site-vantage/test/renderer/ai/label-candidates.test.ts
+    implemented: false
+    input: "候補 0 個で finish・パノラマ 0 枚で finish・同じノードの node を 2 回・作業のファイルの読みの失敗"
+    expected: "分岐の真偽の両側を通り、失敗は workFile"
+
+  - id: UT-W952
+    type: whitebox
+    title: "label-codec の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/label-codec.ts"
+    design_ref: "detailed-design.md §15.8.2"
+    spec_file: site-vantage/test/shared/label-codec.test.ts
+    implemented: false
+    input: "データセット 0 個・ノード 0 個のデータセット・LEB128 の 5 バイト目まで続く値・LEB128 が途中で切れる"
+    expected: "分岐 100% を通る"
+
+  - id: UT-W953
+    type: whitebox
+    title: "label-repository と cloud-version の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/label-repository.ts と src/main/ai/cloud-version.ts"
+    design_ref: "detailed-design.md §15.8.3、detailed-design.md §15.8.4"
+    spec_file: site-vantage/test/main/ai/label-repository.test.ts
+    implemented: false
+    input: "保存先の各操作の失敗、覚えのファイルの壊れ、Content-Range の無い応答"
+    expected: "分岐の真偽の両側を通り、例外が外へ出ない"
