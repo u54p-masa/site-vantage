@@ -72,8 +72,8 @@ updated: 2026-11-03
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-04(取り込み後の再実施 6 ケース+プレート plate-*.yml の 171 ケース。vitest 全体 4407 件・plate 用 pytest 37 件)
-- 合否集計: 今回 177 ケースは pass 176 / fail 0 / blocked 1(UT-1845 は spec が implemented: false。内訳は結果ファイルの meta)
-- タスク: [20261103-site-vantage-mesh-tiled-floor](../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md)
+- 最終実施: 2026-11-04(部材の当てはめ bim-*.yml 6 パーツの 170 ケース。vitest 27 ファイル 552 件・pytest 90 件)
+- 合否集計: 今回 170 ケースは pass 170 / fail 0 / blocked 0(分岐カバレッジは目標未達のモジュールあり。内訳は結果ファイルの meta)
+- タスク: [20261103-site-vantage-bim-elements](../../tasks/doing/20261103-site-vantage-bim-elements.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

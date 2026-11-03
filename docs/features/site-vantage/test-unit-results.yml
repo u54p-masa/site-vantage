@@ -15,14 +15,17 @@ meta:
     tiled_scope: "タイル化メッシュ(mesh-tiled*.yml 165 ケース、2026-11-04)。vitest v8(対象 32 ファイル)と pytest(tiled 用 7 ファイル。inference 全体の % は無関係)"
     tiled_ts_branch: "分岐 100 目標: tile-grid・mesh-tiled-api・tiled-plan・tile-scheduler・pano-pool・tile-estimate・tile-map-geom は 100 / tile-lod 94.0(未達)/ tile-glb-parse 98.9(未達)。90 目標: tiled-store 100 / tiled-finish 94.4 / tiled-ply 94.3 / tiled-run 90.7 / tiled-service 79.8(未達)/ tiled-rebuild 66.3(未達)/ tiled-repository 88.9(未達)/ tile-loader 88.4(未達)/ mesh-tiled.service 88.1(未達)"
     tiled_py: "pytest-cov 行+分岐: mesh/lod 100 / mesh/schema 100 / mesh/build 95 / input_job 95(目標 90 以上、lod・schema の足した分は 100 を満たす)"
+    bim_scope: "部材の当てはめ bim-*.yml 6 パーツ 170 ケース(2026-11-04、HEAD 5d0021aec)。vitest v8 は対象 27 ファイルだけを回した値、pytest は sv_inference.bim の --cov-branch"
+    bim_ts_branch: "分岐 100 目標: bim-match 97.9 / bim-range 96.3 / bim-residual 94.0 / bim-pick 92.3 / bim-shapes 90.9 / bim-fields 89.1 / bim-geometry 87.5 / bim-api 87.8(いずれも未達。bim-judge・bim-merge は表に出ない=全 100%)。90 目標: bim-export 86.1 / bim-run 74.8 / bim-protocol 77.8 / bim-service 71.4 / bim-repository 71.4 / bim.service 28.9(いずれも未達。bim.service は renderer 側の試験が 6 件で対象の多くが未到達)。参考 bim-input 63.9 / bim-ipc 66.7"
+    bim_py: "pytest-cov 行+分岐 sv_inference/bim 全体 99%(分岐 709/730)。100 目標: classify・params 100 / geom 99(126->128 の分岐が未到達、未達)。90 目標: columns 99・cylinders 98・evidence 100・fit 97・glb 100・ifc 100・inputs 100・occupancy 100・openings 97・pipes 98・planes 98・pre 97・schema 100・shapes 97・slabs 98・walls 98 とも達成"
   last_run:
     date: '2026-11-04'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md
-    environment: "ローカル(/workspace/.claude/worktrees/sv-mesh、HEAD fbbe91ca5、site-vantage-mesh)。vitest 5.0.4 / inference/.venv の pytest"
-    command: "cd site-vantage && npx vitest run <6 ファイル> / npx vitest run(全体)/ cd site-vantage/inference && .venv/bin/pytest -q <plate 用 7 ファイル>/ cd inference/ocr && ../.venv/bin/python -m pytest -q"
-    summary: {pass: 176, fail: 0, blocked: 1, untested: 0}   # 範囲: 取り込み後の再実施 6 件(UT-2063・2051・2062・2059・372・2430 すべて pass)+ plate-*.yml 171 ケース新規(pass 170 / blocked 1)。vitest 全体 4407 件 pass、plate 用 pytest 31 件 + ocr 6 件 pass
-    not_executed: "対象外: 上記以外のケース(結果は前回のまま)。blocked 1 件: UT-1845(spec が implemented: false で plate-work.ts 部分が未実装)。plate の pytest は tests/ 全体でなく plate 用 7 ファイルだけ(test_mesh_room_tiled.py 等の長時間テストは回していない)。カバレッジは今回計測していない"
+    task: ../../tasks/doing/20261103-site-vantage-bim-elements.md
+    environment: "ローカル(/workspace/.claude/worktrees/sv-bim、HEAD 5d0021aec、site-vantage-bim)。vitest 5.0.4 / inference/.venv の pytest"
+    command: "cd site-vantage/inference && .venv/bin/pytest -q tests/test_bim_*.py tests/test_probe.py --cov=sv_inference.bim --cov-branch(先)/ cd site-vantage && npx vitest run <bim の 27 ファイル> --coverage --testTimeout=120000"
+    summary: {pass: 170, fail: 0, blocked: 0, untested: 0}   # 範囲: bim-shared・main・store・renderer・infer・infer-io の 170 ケース(新規記録)。pytest 90 件(7 分 9 秒)・vitest 552 件(27 ファイル)すべて pass。UT-2393 が tests/out に書いた IFC を UT-2394 が読んで一致
+    not_executed: "対象外: 上記以外のケース(結果は前回のまま)。pytest は tests/test_bim_*.py と test_probe.py のみ(オブジェクト化 bim-residual*.yml 用の test_bim_explain 等は対象外)。カバレッジは分岐 100%/90% の目標に未達のモジュールが多い(coverage_measured.bim_ts_branch 参照。結果の判定には使っていない)。vitest の --testTimeout=120000 は計装下の既知の制限への対処"
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
@@ -864,3 +867,173 @@ results:
   UT-W1032: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/shared/plate-cluster.test.ts が pass。"}
   UT-W1033: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-merge.test.ts が pass。"}
   UT-1845: {status: blocked, date: '2026-11-04', note: "spec は implemented: false。image-decode.test.ts は符号化の部分だけ pass。plate-work.ts の置く・読む・フォルダ削除の部分が未実装で判定できない。plate-work.test.ts に足せば実施できる。"}
+  UT-2200: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2201: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2202: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2203: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2204: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2205: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2206: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2207: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2208: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2209: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2210: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2211: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2212: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2213: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2215: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2216: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2217: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2218: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2219: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2220: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2221: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2222: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2223: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2224: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1200: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1201: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1202: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1203: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2230: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2231: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2232: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2233: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2234: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2235: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2236: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2237: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2238: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2239: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2240: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2241: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2242: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2243: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2244: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2245: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2246: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2247: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2248: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2249: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2250: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2251: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2252: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2253: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2254: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2255: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2256: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2257: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1210: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1211: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1212: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2260: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2261: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2262: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2263: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2264: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2265: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2266: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2267: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2268: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2269: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2270: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2271: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2272: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2273: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2274: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2275: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2276: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2277: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1220: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1221: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1222: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2290: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2291: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2292: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2293: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2294: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2295: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2296: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2297: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2298: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2299: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2300: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2301: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2302: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2303: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2304: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2305: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2306: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2307: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2308: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2310: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2311: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2312: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2313: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2314: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2315: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2316: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1230: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1231: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1232: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1233: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2330: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2331: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2332: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2333: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2334: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2335: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2336: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2338: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2339: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2340: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2341: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2342: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2343: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2344: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2345: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2346: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2347: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2348: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2349: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2350: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2351: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2352: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2353: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2354: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2355: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2356: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2357: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2358: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2359: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2360: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1240: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1241: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1242: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1243: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2370: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2371: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2372: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2373: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2374: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2375: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2376: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2377: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2378: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2380: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2381: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2382: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2383: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2384: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2385: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2386: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2387: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2388: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2389: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2390: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2392: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2393: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2394: {status: pass, date: '2026-11-04', note: "pytest が書いた tests/out/bim-room.ifc・bim-room-expect.json を web-ifc で読み、期待の数({columns:3, pipeSegments:2, hBeamPrism:true})と一致して pass。"}
+  UT-W1260: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1261: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1262: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}

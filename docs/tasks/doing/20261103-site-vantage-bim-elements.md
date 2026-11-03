@@ -61,7 +61,7 @@ flow: impl-first
 
 - [x] 1. 要件・機能設計・詳細設計(部材の型と IFC への対応表、承認と編集のパネルの UI 図を含む)— 要件 `requirements/bim.md`(REQ-230〜257・AC-480〜535)と機能設計 §17(`functional-design/bim.md`・`bim-run.md`、UI 図 `ui/bim`・`ui/bim-panel`、フロー図 `diagrams/bim-flow`)、詳細設計 §18(`detailed-design/bim.md`・`bim-infer.md`)
 - [x] 2. 単体試験仕様(`test-unit/bim-*.yml` の 6 パーツ、167 件。UT-2200〜2394・UT-W1200〜W1262)
-- [ ] 3. 実装 → 単体試験(メッシュ化の実装の後)
+- [x] 3. 実装 → 単体試験(メッシュ化の実装の後)
 - [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
@@ -155,3 +155,4 @@ flow: impl-first
 - 画面で未実装・簡略にしたもの(実物レビューで確かめる): 一覧は先頭の 1,000 行だけ(`@angular/cdk` が無く仮想スクロールにしていない)、開口を壁に沿って動かす操作、回転のハンドルの 3 軸、点群の続きの読み込みで残りの点の色を塗り直さない、空のクリックで配置したモデルの選択を解かない、根拠のパノラマはカメラを動かすだけ、`bimLayer()` の試験の口の main 側。
 - 決めてもらうこと: `@angular/cdk` を足すか、階の無いサイトの IFC の階の名前(今は「階 1」)。
 - 配布物を作るときに確かめるもの: Windows の lock は Linux で解いた版を入れてある(`uv pip compile` で確かめ直す)。
+- 単体試験(2026-11-04、unit-test-runner を sonnet で): 6 パーツ 170 件すべて pass(`test-unit-results.yml`)。カバレッジの目標に届かないもの(試験は全 pass。異常系の試験の段で足す): Python は `geom.py` 99%(目標 100%)。TS の分岐で 100% 目標の bim-match 97.9・bim-range 96.3・bim-residual 94.0・bim-pick 92.3・bim-shapes 90.9・bim-fields 89.1・bim-api 87.8・bim-geometry 87.5、90% 目標の bim-export 86.1・bim-protocol 77.8・bim-run 74.8・bim-service 71.4・bim-repository 71.4・bim.service 28.9。
