@@ -57,6 +57,7 @@ import { SettingsService } from '../services/settings.service.ts';
         <span class="name">{{ i18n.t('settings.ceiling') }}</span>
         <input type="range" data-testid="dollhouse-ceiling" min="0" [max]="steps()" step="1" [value]="sliderValue()" [disabled]="!dollhouse.isDollhouse() || box() === null" (input)="onSlide($event)" (change)="dollhouse.commitSlide()" />
         <span class="value wide" data-testid="dollhouse-ceiling-value">{{ ceilingText() }}</span>
+      </label>
       <label class="field check">
         <input type="checkbox" data-testid="show-pois" [checked]="showPois()" (change)="onShowPois($event)" />
         <span>{{ i18n.t('settings.showPois') }}</span>
