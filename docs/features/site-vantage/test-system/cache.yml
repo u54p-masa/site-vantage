@@ -1,0 +1,166 @@
+# 普段使いのキャッシュ・上限・使用量と消去の受入シナリオ(ST-200〜ST-208)。
+# 環境・偽 IVION・データ・用意 C・単位 G・「PIN する」「記録」「見た目の比較」などの定義は test-system.md §2.10。
+
+cases:
+  # ── 普段使いのキャッシュ(REQ-23)──
+  - id: ST-200
+    category: acceptance
+    title: 一度表示したサイトを起動し直して開くと、キャッシュにあるノードを受信せずに描く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-23, AC-44"
+    precondition: "環境 F。用意 C(§2.10)。上限は既定。"
+    steps:
+      - "S-A を開き、読み込み中が消えたら全体を収めて撮る(1 枚目)。`cacheStats()` を読む。"
+      - "起こし直してインスタンスを選び、記録の位置を控えて S-A を開く。読み込み中が消えたら全体を収めて撮る(2 枚目)。"
+      - "`cacheStats()` と、控えた位置からの記録を読む。"
+    expected:
+      - "2 回目の記録に `octree.bin` の GET が無く、あるのは確認の要求(§2.10.3)だけである。"
+      - "2 回目に点群の側のヒットが増え、2 枚の見た目の比較が許容に収まる。"
+      - "パノラマ写真の側の使用量が 0 で、記録に `.nvr` の要求が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-201
+    category: acceptance
+    title: IVION でデータが変わったデータセットは古い記録を使わず、新しいデータを描く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-23, AC-45"
+    precondition: "環境 F。用意 C。S-A を開いて読み込み中が消えるまで待ち、全体を収めてから決めた入力の列で D2 の最も深い段のノードへ寄る。S-B へ切り替える。"
+    steps:
+      - "D1 の版を変え、D2 は深いノードの中身だけを変える(§2.10.1)。"
+      - "記録の位置を控えて S-A を開き、読み込み中が消えたら全体を収めて撮る。同じ入力の列で寄って撮る。"
+    expected:
+      - "D1 の点が白で描かれ、赤の画素が無い。記録に D1 の `octree.bin` の GET がある。"
+      - "寄った視点で D2 の変えたノードが白で描かれ、記録にそのノードの範囲の GET がある。"
+      - "D3 の `octree.bin` の GET が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-202
+    category: acceptance
+    title: インスタンスが異なる同じ ID のサイト・データセットの記録を取り違えない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-23"
+    precondition: "環境 F。偽 IVION を A・B の 2 本起こし、両方にトークンを入れる。B の S-A は §2.10.1 の色を入れ替えたもの。`SITE_VANTAGE_TEST_CACHE_GB_BYTES=G`。"
+    steps:
+      - "A で S-A を開き、読み込み中が消えたら全体を収めて撮る。"
+      - "B を選んで S-A を開き、同じく撮る。A へ戻して S-A を開き、同じく撮る。"
+      - "アプリを閉じて `index.json` を読む。"
+    expected:
+      - "B の S-A は D1 が青・D3 が赤で描かれ、B の記録に `octree.bin` の GET がある。"
+      - "A へ戻した画像が最初の A の画像と見た目の比較で許容に収まり、A の記録に `octree.bin` の GET が増えない。"
+      - "`index.json` の点群のキーが A と B のインスタンス ID で分かれている。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-203
+    category: acceptance
+    title: ログインしてオンラインのとき、IVION が取得を許さないデータセットは記録があっても描かない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-23, AC-46, requirements.md §4.2 キャッシュの利用の権限"
+    precondition: "環境 F。用意 C。S-A を開いて読み込み中が消えるまで待ち、S-B へ切り替える。"
+    steps:
+      - "D2 の署名付き URL の発行を 403 にして S-A を開き、読み込み中が消えたら全体を収めて撮る。"
+      - "S-B へ切り替えて D2 を戻し、インスタンスの全 API を 403 にする。`cacheStats()` を読んでから S-A を開いて撮り、もう一度読む。"
+    expected:
+      - "1 回目は D2 の行に失敗の印が出て、緑の画素が無い。D1・D3 は描かれる。"
+      - "2 回目はオフラインの印が出ず、権限が無いという知らせが出て、点が描かれず、点群の側のヒットが増えない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-204
+    category: acceptance
+    title: 壊れた・欠けた記録を使わず、取り直して正しく描く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-23, AC-47"
+    precondition: "環境 F。用意 C。S-A を開いて読み込み中が消えたら全体を収めて撮り(基準)、アプリを閉じる。`index.json` の D1 の `octree.bin` の記録を 3 件選び、そのファイルを 1 件は中ほどの 1 バイトを反転、1 件は末尾を 10 バイト切り詰め、1 件は消す(このケースが作ったファイルだけを触る)。"
+    steps:
+      - "起こし直して S-A を開き、読み込み中が消えたら全体を収めて撮る。"
+      - "`cacheStats()` と記録を読む。アプリを閉じて `index.json` を読む。"
+    expected:
+      - "基準と見た目の比較が許容に収まり、状態行に失敗が出ない。"
+      - "選んだ 3 件の範囲の GET がそれぞれ 1 回あり、他の範囲の `octree.bin` の GET が無い。"
+      - "壊れた記録の数が増え、3 件が索引に載り直し、長さと SHA-256 がファイルと一致する。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── 上限・使用量・消去(REQ-24・REQ-25)──
+  - id: ST-205
+    category: acceptance
+    title: 点群とパノラマ写真の上限を別々に選べ、既定が 10 GB・1 GB で、再起動後も引き継がれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-24, REQ-19, AC-48"
+    precondition: "環境 F。作業フォルダを作り(新しい `userData`)、偽 IVION を起こして接続先に追加する。"
+    steps:
+      - "右パネルのキャッシュの節で、両方の上限の欄の値と選択肢を読む。"
+      - "点群の側を 2 GB にしてパノラマ写真の側を読む。パノラマ写真の側を 5 GB にして閉じ、起こし直して読む。"
+      - "点群の側を 500 GB、パノラマ写真の側を 0.5 GB にし、起こし直して読む。`settings.json` を読む。"
+    expected:
+      - "既定が点群の側 10 GB、パノラマ写真の側 1 GB である。"
+      - "選択肢が、点群の側は無効・1・2・5・10・20・50・100・200・500 GB、パノラマ写真の側は無効・0.5・1・2・5・10・20・50 GB の順である。"
+      - "点群の側を変えてもパノラマ写真の側が変わらない。起こし直すと変えた値が出て、`settings.json` も同じ値である。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-206
+    category: acceptance
+    title: 上限を超えると(下げたときを含む)PIN していない記録が古い順に消えて収まり、PIN した記録は残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-24, AC-49"
+    precondition: "環境 F。用意 C。S-C を PIN し(§2.10.3)、`index.json` の S-C の記録の数と大きさを控える。"
+    steps:
+      - "点群の側の上限を 1 GB にする。S-B を開いて読み込み中が消えたら、6 秒待って `index.json` の S-B の記録の数 N_B を読む。"
+      - "S-L を開き、追い出しの数 E(`cacheStats()`)が増えるまで未読の範囲へ視点を動かす。`cache:get` と `cacheStats()` を読み、6 秒待って `index.json` を読む。"
+      - "上限を 10 GB に戻し、S-L、S-A の順に開いて読み込み中が消えるまで待つ。使用量 U を読み、U 未満で最大の選択肢へ下げ、直後と 6 秒後に読む。U が 1G 以下なら、この手順は blocked。"
+    expected:
+      - "使用量(PIN を含む)がどの読みでも上限以下である。"
+      - "E ≦ N_B なら S-B の記録が N_B − E 件、E > N_B なら 0 件である。"
+      - "下げた直後に使用量が新しい上限以下になり、S-L の記録が残る間は S-A の記録が減らない。"
+      - "S-C の記録の数と大きさが控えと同じである。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-207
+    category: acceptance
+    title: PIN の合計より小さい上限は理由を出して拒み、PIN が無いときの無効で記録が消えて以後使わず書かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-24, AC-50"
+    precondition: "環境 F。用意 C。S-A を PIN する(点群の側 約 2.5G、パノラマ写真の側 0.6〜0.9G)。"
+    steps:
+      - "点群の側を 2 GB と無効、パノラマ写真の側を 0.5 GB と無効に、1 つずつ変える。"
+      - "S-A の PIN を解除し、S-B を開いて読み込み中が消えたら、点群の側を無効にする。`cache:get` を読む。"
+      - "S-B を開き直し、`cacheStats()` と記録を読む。アプリを閉じて `cache/cloud/objects` のファイルの数を読む。起こし直して、パノラマ写真の側を無効にし、S-A を開く。"
+    expected:
+      - "4 つの変更がどれも欄の下に理由とその側の PIN の合計を出して拒まれ、欄が元の値に戻る。"
+      - "無効にした直後に点群の側の使用量が 0 になり、`objects` にファイルが無い。"
+      - "開き直した S-B の記録に `octree.bin` の GET があり、ヒットと書き込みが増えない。"
+      - "パノラマ写真の側が無効の間、「このサイトを PIN」を押せない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-208
+    category: acceptance
+    title: キャッシュの節に上限・使用量・うち PIN が出て、消去で PIN していない記録だけが消える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-25, REQ-15, AC-51"
+    precondition: "環境 F。用意 C。S-A を PIN し、S-B を開いて読み込み中が消えるまで待つ。"
+    steps:
+      - "キャッシュの節の両方の区画の表示を読み、`cache:get` と並べる。"
+      - "点群の側の消去を押し、確認で取り消して読む。もう一度押して確認で消し、読む。"
+      - "パノラマ写真の側の消去を見る。記録の位置を控えて S-B、S-A の順に開き、記録を読む。"
+    expected:
+      - "両方の区画に「<使用量> / <上限>(うち PIN <PIN の使用量>)」が出て、表示の丸めの範囲で `cache:get` と一致する。"
+      - "取り消しでは使用量が変わらない。消した後、点群の側の使用量がうち PIN の分と等しい。"
+      - "S-B は `octree.bin` を受信し直し、S-A は受信しない。"
+      - "パノラマ写真の側は PIN していない記録が無いので、消去を押せない。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"

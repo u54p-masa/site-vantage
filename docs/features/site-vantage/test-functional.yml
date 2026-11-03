@@ -14,7 +14,7 @@
 # - 試験データは自己完結させる: precondition で自分で作り、cleanup で自分が作ったものだけを消す
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
 #
-# 手順 L・環境 K は test-functional.md §2.1、手順 A・口 H・落ち着くのを待つ・N / B / D・判定 X は §2.2、偽 IVION・手順 G / T / S は §2.3、手順 K は §2.4、手順 M は §2.5、後片付けは §2.6。
+# 手順 L・環境 K は test-functional.md §2.1、手順 A・口 H・落ち着くのを待つ・N / B / D・判定 X は §2.2、偽 IVION・手順 G / T / S は §2.3、手順 K は §2.4、手順 M は §2.5、後片付けは §2.6、キャッシュの手順 P・口 C / V・環境 G・測り値・印・断つ / 戻すは §2.7。
 
 meta:
   feature: site-vantage
@@ -26,5 +26,8 @@ meta:
     - test-functional/site-dataset.yml    # サイト、データセット、古い結果の破棄(FT-42〜FT-51・FT-90)
     - test-functional/view.yml      # 点群表示、状態行、視点操作、全体表示(FT-52〜FT-70)
     - test-functional/failure-guard.yml   # 失敗表示、Electron の守り、パッケージ(FT-71〜FT-89)
+    - test-functional/cache.yml     # キャッシュの上限・普段使い・追い出し・消去・PIN・容量(FT-200〜FT-216)
+    - test-functional/cache-diff.yml      # PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION(FT-217〜FT-226)
+    - test-functional/cache-offline.yml   # オフライン、キャッシュの節とオフラインの画面(FT-240〜FT-253)
 
 cases: []

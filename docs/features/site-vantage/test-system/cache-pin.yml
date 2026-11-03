@@ -1,0 +1,184 @@
+# PIN・差分・インスタンスの削除・書けないときの受入シナリオ(ST-210〜ST-219)。
+# 環境・偽 IVION・データ・用意 C・単位 G・「PIN する」「記録」「見た目の比較」などの定義は test-system.md §2.10。
+
+cases:
+  # ── PIN(REQ-26・REQ-27)──
+  - id: ST-210
+    category: acceptance
+    title: サイト単位の 1 つの操作で必ず含めるものを取得し、POI は選んだときだけ含め、済んだサイトは受信せずに描く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-26, AC-52, AC-61"
+    precondition: "環境 F。用意 C。ノードと `.nvr` の応答に 100 ms の遅延を付ける。S-A を開き、読み込み中が消えるまで待つ。"
+    steps:
+      - "「POI を含める」を外したまま「このサイトを PIN」を押す。取得中に、視点の操作とテーマの切り替えを行い、行を 1 秒おきに読む。"
+      - "完了したら記録の位置を控え、S-B へ切り替えてから S-A を開き、記録を読む。"
+      - "PIN を解除し、「POI を含める」を付けて PIN し直す。記録と行を読む。"
+    expected:
+      - "PIN の間の記録に、D1〜D3 の全ノードの範囲(§2.10.1 の一覧のうち PIN の前に読んでいないもの)、6 枚の `.nvr`、3 つのグリッドマップ画像、`site_model`、データセットの一覧と座標変換と `metadata.json` の取得がある。POI の 3 つの口とアイコンの要求が無い。"
+      - "PIN の前の表示で読んだ範囲の GET が PIN の間に無い。"
+      - "取得中の行の進捗が増えていき、その間も視点とテーマの操作が画面に効く。"
+      - "完了の後に開いた S-A の記録に `octree.bin` の GET が無い。"
+      - "POI を含めた PIN では POI の 3 つの口とアイコンの取得が加わり、行に POI を含むと出る。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-211
+    category: acceptance
+    title: PIN は表示の対象のデータセットの点群だけを取る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-26"
+    precondition: "環境 F。用意 C。"
+    steps:
+      - "S-X を開いて読み込み中が消えたら、記録の位置を控えて PIN する。記録と行を読む。"
+    expected:
+      - "`octree.bin` の GET が X6 のものだけで、X1〜X5 の `octree.bin` と `hierarchy.bin` の取得が無い。"
+      - "PIN が完了になる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-212
+    category: acceptance
+    title: 取り消しと通信の失敗で止まった PIN が中断になり、再開で欠けた分だけを取る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-26, REQ-27, AC-54, requirements.md §4.3 サイト全体の取得の失敗"
+    precondition: "環境 F。用意 C。ノードと `.nvr` の応答に 200 ms の遅延を付ける。S-A を開き、読み込み中が消えるまで待つ。"
+    steps:
+      - "PIN を押し、進捗が 30% を超えたら取り消す。行を読む。"
+      - "再開を押し、進捗が 60% を超えたら CDN だけを接続できないにする。行が止まったら読む。"
+      - "CDN を戻して再開を押し、完了まで待つ。記録を読む。"
+    expected:
+      - "取り消しと通信の失敗のどちらでも、行が中断になり欠けた割合が出る。失敗では通信できないという理由が出て、オフラインの印は出ない。"
+      - "同じ範囲・同じ `.nvr` の本体の取得が 2 回以上成功していない(取得済みの分を取り直さない)。"
+      - "最後に行が完了になる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-213
+    category: acceptance
+    title: PIN のファイルの欠けが起動時と読み込み時に分かると中断になり、再開で欠けた分だけを取る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-27, AC-54"
+    precondition: "環境 F。用意 C。S-A と S-B を PIN し、アプリを閉じる。`index.json` から S-A の `.nvr` の記録 1 件と D1 のノードの記録 2 件を選び、そのファイルを消す(このケースが作ったファイルだけ)。"
+    steps:
+      - "起こし直して PIN の一覧を読む。記録の位置を控えて S-A の再開を押し、完了まで待って記録を読む。"
+      - "S-B を開く前に、`index.json` から S-B の D4 の根のノードの記録を選んでファイルを消す。S-B を開き、行と状態行と 3D 表示を読む。"
+    expected:
+      - "起動時に S-A の行が中断で、理由にファイルが欠けたと出る。S-B は完了のままである。"
+      - "再開で取得したのが消した 3 件だけで、S-A が完了になる。"
+      - "S-B を開くと S-B の行が中断になり理由にファイルが欠けたと出るが、表示は止まらず D4 の点が描かれる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-214
+    category: acceptance
+    title: PIN の一覧にサイトごとの名前・両側の大きさ・POI の有無・状態が出て、解除で記録が PIN していない扱いに戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-27, AC-55"
+    precondition: "環境 F。用意 C。S-A を POI を含めて、S-B を POI なしで PIN する。ノードの応答に 500 ms の遅延を付ける。"
+    steps:
+      - "S-C を開いて PIN を押し、取得中に一覧の 3 行を読む。S-C を取り消して読む。"
+      - "D4 の版を変え、S-B の「差分を確認」を押して読む。"
+      - "S-A を解除して `cache:get` と一覧を読む。記録の位置を控えて S-A を開いて記録を読み、点群の側の消去を押して `index.json` を読む。"
+    expected:
+      - "各行にサイト名・インスタンスの表示名・点群の側とパノラマ写真の側の大きさ・POI を含むか(S-A だけ含む)・状態が出る。取得中(進捗つき)・中断・完了・差分ありが見分けられる。"
+      - "解除の直後に S-A の行が消え、使用量は変わらず、うち PIN が S-A の分だけ減る。"
+      - "解除の後に開いた S-A は `octree.bin` を受信しない。消去で S-A の記録が消え、S-B・S-C の記録は残る。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── 差分(REQ-28)──
+  - id: ST-215
+    category: acceptance
+    title: 点群とパノラマ写真の追加・変更・削除を「差分を確認」で示し、取り直すと差分だけを受信して消えたものを消す
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-28, AC-56"
+    precondition: "環境 F。用意 C。S-A を PIN し、S-B へ切り替える。"
+    steps:
+      - "偽 IVION で、D2 の版を変え、D3 をデータセットの一覧から外し、D7 を足す。`.nvr` を 1 枚差し替え、1 枚足し、1 枚消す。"
+      - "S-A の行の「差分を確認」を押して行を読む。"
+      - "記録の位置を控えて「取り直す」を押し、完了まで待つ。記録を読み、6 秒後の `index.json` を読む。オフラインにして S-A を開き、全体を収めて撮る。"
+    expected:
+      - "行が差分ありになり、追加 2(D7・`.nvr`)・変更 2(D2・`.nvr`)・削除 2(D3・`.nvr`)の件数と、取り直しに要る大きさが出る。"
+      - "取り直しの `octree.bin` の GET が D2 と D7 のものだけで、`.nvr` の GET が差し替えと追加の 2 枚だけである。"
+      - "`index.json` から D3 と消した `.nvr` の記録が消えている。"
+      - "オフラインで開いた S-A に青の画素が無く、D2 が白、D7 が紫で描かれる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-216
+    category: acceptance
+    title: サイトを開いたときに自動で、2D マップ・建物と階の区画・POI・サイトの情報の差分を確かめ、取り直す
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-28, AC-56"
+    precondition: "環境 F。用意 C。S-A を POI を含めて PIN し、S-B へ切り替える。"
+    steps:
+      - "偽 IVION で、D1 のグリッドマップ画像、`site_model`、`pois` の応答、アイコン 1 つを差し替え、S-A の説明を変える。"
+      - "S-A を開き、何も押さずに 20 秒、行を 1 秒おきに読む。"
+      - "記録の位置を控えて「取り直す」を押し、完了まで待つ。記録と 6 秒後の `index.json` を読む。"
+    expected:
+      - "操作なしで行が確認中を経て差分ありになり、変更の件数と大きさが出る。"
+      - "取り直しの記録が、差し替えたものとサイトの一覧の取得だけで、`octree.bin` と `.nvr` の GET が無い。"
+      - "行が完了になり、`index.json` に差し替える前の画像・アイコン・応答の記録が無い。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-217
+    category: acceptance
+    title: 差分の取り直しに上限が足りないとき、始まらずに PIN と同じエラーと推奨値が出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-28, AC-57"
+    precondition: "環境 F。用意 C(上限は既定)。S-A を PIN する。"
+    steps:
+      - "偽 IVION で S-A に大きさ 0.3G の `.nvr` を 2 枚足す。「差分を確認」を押して行を読む。"
+      - "記録の位置を控えて「取り直す」を押し、行と記録を読む。"
+      - "行の「パノラマ写真の側の上限を <選択肢> にする」を押して欄を読み、再開を押して完了まで待つ。"
+    expected:
+      - "取り直しが始まらず、記録に `.nvr` の本体の GET が無い。"
+      - "パノラマ写真の側だけが足りないと出て、必要な大きさ・使える大きさ・推奨値(取り直しの後のその側の PIN の合計 + 1G)と、推奨値以上で最小の選択肢(5 GB)のボタンが出る。"
+      - "ボタンで上限が 5 GB になり、再開で足した 2 枚だけを取得して完了になる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  # ── インスタンスの削除・書けないとき ──
+  - id: ST-218
+    category: acceptance
+    title: インスタンスの削除でそのキャッシュの記録と PIN が消え、ログアウトでは残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-3, REQ-7, AC-58"
+    precondition: "環境 F。偽 IVION を A・B の 2 本起こし、両方にトークンを入れる。`SITE_VANTAGE_TEST_CACHE_GB_BYTES=G`。A で S-A を PIN して S-B を開き、B で S-B を PIN する。"
+    steps:
+      - "A を選んでログアウトし、PIN の一覧を読む。アプリを閉じて `index.json`・`pins.json` を読む。"
+      - "起こし直し、A を確認のうえ削除する。アプリを閉じて、`index.json`・`pins.json` と `objects` のファイルの数を読む。"
+    expected:
+      - "ログアウトの後も、A の PIN の行と A のキーの記録(PIN と普段使い)が残る。"
+      - "削除の後、`index.json` と `pins.json` に A のインスタンス ID を含むものが無い。`objects` のファイルの数が索引の記録の数と等しい。"
+      - "B の PIN の行と記録が、削除の前と同じである。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-219
+    category: acceptance
+    title: キャッシュへ書けないとき表示が続いて知らせが繰り返さずに出て、PIN の取得は止まって理由が出て続きから取れる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-59, requirements.md §4.3 ストレージへ書けないとき, requirements.md §4.3 サイト全体の取得の失敗"
+    precondition: "環境 F。実行のユーザーが root なら blocked。用意 C。"
+    steps:
+      - "点群の側を書けない状態(§2.10.3)にして S-A を開き、未読の範囲へ視点を 1 分動かす。上端の帯の知らせを数える。"
+      - "アプリを閉じて書ける状態に戻し、起こし直して S-B を開き、PIN を押す。進捗が 30% を超えたら点群の側を書けない状態にし、行が止まったら読む。"
+      - "書ける状態に戻し、記録の位置を控えて再開を押し、完了まで待つ。"
+    expected:
+      - "点が描かれ続け、書けないことの知らせが 1 つだけ出る。"
+      - "PIN の行が中断になり、書けないことが理由に出る。"
+      - "再開の後の記録に、止まる前に取得済みの範囲の GET が無く、行が完了になる。"
+    cleanup: "書ける状態に戻し、偽 IVION を止め、作業フォルダを消す。"
