@@ -1,6 +1,7 @@
 // LOD の選択(詳細設計 §1.5、機能設計 §4.6)。WebGL を持たない three のカメラの上で試す。
 import { Box3, Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { OrientedBox } from '../../../src/renderer/view/crop-box.ts';
 import { LodSelector, type LodCamera, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 
@@ -153,5 +154,51 @@ describe('lod-selector', () => {
     const weights = d.selected.map((s) => s.priority);
     expect(weights).toEqual([...weights].sort((x, y) => y - x));
     expect(new Set(weights).size).toBe(8);
+  });
+});
+
+/** クロップの有向の箱(軸に沿う)。 */
+const cropOf = (center: Vec, half: Vec): OrientedBox => ({ center, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], half });
+
+describe('UT-841 LOD はクロップの有向の箱と交わらないノードを選ばず、子も proxy も扱わない', () => {
+  const root: PlainBox = { min: [0, 0, 0], max: [8, 8, 8] };
+  const nodes = { r: 1, r0: 1, r1: 1, r2: 1, r20: 1, r3: 'proxy' } as const;
+  const v = (): LodCamera => view([4, 4, 30], [4, 4, 0], 90, 3000);
+  it('a. 箱を渡す b. 渡さない', () => {
+    // 箱は x 0.1〜3.9・y 0.1〜3.7 で、r0・r1(y 0〜4)に入り、r2・r3(y 4〜8)に届かない。
+    const a = select.select(v(), [tree(nodes, root)], BIG, cropOf([2, 1.9, 4], [1.9, 1.8, 5]));
+    expect(names(a).sort()).toEqual(['r', 'r0', 'r1']);
+    expect(a.proxies).toEqual([]);
+    const b = select.select(v(), [tree(nodes, root)], BIG);
+    expect(names(b).sort()).toEqual(['r', 'r0', 'r1', 'r2', 'r20']);
+    expect(b.proxies).toEqual([{ dataset: 0, name: 'r3' }]);
+  });
+});
+
+describe('UT-842 上限の打ち切りはクロップの判定より先で、点の合計は交わるノードで数える', () => {
+  // 下から見上げるので r0(z 0〜4・箱の外・500 点)が r1(z 4〜8・箱の内・50 点)より先に出る。
+  const root: PlainBox = { min: [0, 0, 0], max: [8, 8, 8] };
+  const nodes = { r: 100, r0: 500, r1: 50 };
+  const crop = cropOf([2, 2, 6], [1.9, 1.9, 1.9]);
+  const v = (): LodCamera => view([2, 2, -22], [2, 2, 8], 90, 3000);
+  it('a. 上限 150 b. 上限 600', () => {
+    expect(names(select.select(v(), [tree(nodes, root)], 150, crop))).toEqual(['r']);
+    const b = select.select(v(), [tree(nodes, root)], 600, crop);
+    expect(names(b)).toEqual(['r', 'r1']);
+    expect(sum(b)).toBe(150);
+  });
+});
+
+describe('UT-843 site_transform の回転で軸に沿った箱なら交わるが有向の箱では外れるノードを選ばない', () => {
+  it('z 軸まわり 45° のデータセット', () => {
+    const m = new Matrix4().makeRotationZ(Math.PI / 4);
+    const root: PlainBox = { min: [-1, -1, -1], max: [1, 1, 1] };
+    const crop = cropOf([1.2, 1.2, 0], [0.1, 0.1, 0.1]);
+    // 移した箱の軸に沿う囲みは [−√2, √2]² で箱が入る。
+    const aabb = new Box3().setFromCenterAndSize(new Vector3(), new Vector3(2, 2, 2)).applyMatrix4(m);
+    expect(aabb.containsPoint(new Vector3(1.2, 1.2, 0))).toBe(true);
+    const v = view([0, 0, 10], [0, 0, 0], 90, 1000);
+    expect(names(select.select(v, [tree({ r: 1 }, root, 0, m)], BIG, crop))).toEqual([]);
+    expect(names(select.select(v, [tree({ r: 1 }, root, 0, m)], BIG, cropOf([0.5, 0.5, 0], [0.1, 0.1, 0.1])))).toEqual(['r']);
   });
 });

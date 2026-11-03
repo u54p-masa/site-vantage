@@ -1,7 +1,8 @@
 // settings.json(詳細設計 §2.1、機能設計 §3.3)。メインだけが読み書きする。
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { type AppSettings, DEFAULT_SETTINGS, type PanelSettings, SETTINGS_LIMITS, type SettingsPatch, isPointSize } from '../shared/bridge-api.ts';
+import { type AppSettings, DEFAULT_SETTINGS, type PanelSettings, SETTINGS_LIMITS, type SettingsPatch, type SettingsUpdated, isPointSize } from '../shared/bridge-api.ts';
+import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -28,8 +29,8 @@ function readPanel(v: unknown, limit: { readonly min: number; readonly max: numb
   };
 }
 
-/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。 */
-export function normalizeSettings(o: Record<string, unknown>): AppSettings {
+/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。クロップの箱は instanceIds に在るインスタンスの行だけを残す(詳細設計 §10.2.2)。 */
+export function normalizeSettings(o: Record<string, unknown>, instanceIds: ReadonlySet<string> = new Set()): AppSettings {
   const panels = isRecord(o['panels']) ? o['panels'] : {};
   const language = o['language'];
   const theme = o['theme'];
@@ -41,6 +42,7 @@ export function normalizeSettings(o: Record<string, unknown>): AppSettings {
     panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readPanel(panels['right'], SETTINGS_LIMITS.rightPanel) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
+    crops: readCropRows(o['crops'], instanceIds),
   };
 }
 
@@ -101,8 +103,8 @@ export class SettingsStore {
       this.#quarantine();
       return;
     }
-    this.#settings = normalizeSettings(parsed);
     this.#instances = readInstances(parsed['instances'], this.#allowLoopbackHttp);
+    this.#settings = normalizeSettings(parsed, new Set(this.#instances.map((i) => i.id)));
   }
 
   /** 読めないファイルは 1 世代だけ別名で残す。 */
@@ -117,8 +119,8 @@ export class SettingsStore {
     }
   }
 
-  /** 検証済みの変更を当てて保存する。 */
-  patch(patch: SettingsPatch): AppSettings {
+  /** 検証済みの変更を当てて保存する。書けなくてもメモリの値は新しくし、saved を偽で返す(詳細設計 §10.3.1)。 */
+  patch(patch: SettingsPatch): SettingsUpdated {
     const cur = this.#settings;
     this.#settings = {
       language: patch.language === undefined ? cur.language : patch.language,
@@ -126,23 +128,29 @@ export class SettingsStore {
       panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
+      crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
     };
-    this.#save();
-    return this.#settings;
+    const saved = this.#save();
+    return { settings: this.#settings, saved };
   }
 
-  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。 */
+  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。今の instances に無いインスタンスのクロップの箱を同じ書き込みで落とす(§10.2.2)。 */
   setInstances(instances: readonly InstanceRecord[]): void {
     this.#instances = [...instances];
+    const ids = new Set(instances.map((i) => i.id));
+    if (this.#settings.crops.some((r) => !ids.has(r.instanceId))) this.#settings = { ...this.#settings, crops: this.#settings.crops.filter((r) => ids.has(r.instanceId)) };
     this.#save();
   }
 
-  #save(): void {
+  /** 書けたら真。 */
+  #save(): boolean {
     try {
       writeJsonAtomic(this.#path, { version: SETTINGS_VERSION, ...this.#settings, instances: this.#instances });
+      return true;
     } catch {
       // 保存の失敗で操作は止めない(次の変更で書き直す)。
       safeLog('settingsWriteFailed');
+      return false;
     }
   }
 }

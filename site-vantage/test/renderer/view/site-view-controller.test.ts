@@ -10,7 +10,9 @@ import { RESELECT_INTERVAL_MS } from '../../../src/renderer/view/constants.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
-import { fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
+import { cropBoxFromBounds, cropHandleId, frustumCorners, visibleCropBox } from '../../../src/renderer/view/crop-box.ts';
+import { farPlane, fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
+import type { CropBox } from '../../../src/shared/crop.ts';
 import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
@@ -29,7 +31,7 @@ function deferredLoader() {
   return { loader, nodes };
 }
 
-function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number } = {}) {
+function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number; cropChanged?: (box: CropBox, done: boolean) => void } = {}) {
   let now = 1000;
   const timers: { at: number; fn: () => void }[] = [];
   const scheduled: (() => void)[] = [];
@@ -73,6 +75,7 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
       scheduled.push(fn);
       timers.push({ at: now + ms, fn });
     },
+    ...(over.cropChanged === undefined ? {} : { cropChanged: over.cropChanged }),
   });
   const prepared = (min: number, max: number) => ({ rootBox: { min: [min, min, min], max: [max, max, max] } as const, matrix: IDENTITY, tree: new NodeTree(chunk, null), pointBytes: 26 });
   /** 時計を進め、期限の来たタイマーを動かす。 */
@@ -180,7 +183,7 @@ describe('SiteViewController', () => {
   it('UT-269 GPU のメモリ不足は点の上限を 1 段下げて保存し、最小の段で復帰できなければ止める', () => {
     /** viewport.ts の contextLost と同じつなぎ方。 */
     const wire = (pointBudget: number) => {
-      const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (patch) => ok<AppSettings>({ ...DEFAULT_SETTINGS, ...patch } as AppSettings));
+      const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (patch) => ok({ settings: { ...DEFAULT_SETTINGS, ...patch } as AppSettings, saved: true }));
       const settings = new SettingsService({ settingsGet: vi.fn(), settingsUpdate });
       settings.settings.set({ ...DEFAULT_SETTINGS, pointBudget });
       const notice = vi.fn();
@@ -339,5 +342,91 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     await flushService();
     expect(h.s.bounds()).toEqual({ min: [11, 1, 1], max: [13, 2, 4] });
     expect(h.view.addPrepared).toHaveBeenCalledWith(1, expect.objectContaining({ rootBox: OPENED.metadata.boundingBox, contentBox: content }));
+  });
+});
+
+/** 取っ手の画面の位置(識別で引く)。 */
+const handleAt = (c: SiteViewController, id: string): [number, number] => {
+  const h = c.crop.handles().find((p) => cropHandleId(p.handle) === id)!;
+  return [h.point!.px[0], h.point!.px[1]];
+};
+
+describe('UT-844 SiteViewController は箱の変化で選び直し、ドラッグの間だけ間引く', () => {
+  it('a〜d', () => {
+    const changed: [CropBox, boolean][] = [];
+    const h = controllerHarness(undefined, { cropChanged: (box, done) => void changed.push([box, done]) });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const update = vi.spyOn(h.c.view, 'update');
+    const box = cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] });
+    h.c.setCrop(box);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(h.c.view.crop).toBe(box);
+    h.c.setCrop(null);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(h.c.view.crop).toBeNull();
+    h.c.setCrop(box);
+    expect(update).toHaveBeenCalledTimes(3);
+
+    h.runTo(1000);
+    update.mockClear();
+    const [x, y] = handleAt(h.c, 'face:z+');
+    h.c.navigator.down(x, y, 0, {});
+    for (let i = 1; i <= 30; i++) {
+      h.runTo(10);
+      h.c.navigator.move(x, y - i);
+    }
+    expect(changed).toHaveLength(30);
+    expect(changed.every(([, done]) => !done)).toBe(true);
+    // 30 回の動き(300 ms)で、選び直しは 100 ms ごとの 3 回だけ。
+    expect(update).toHaveBeenCalledTimes(3);
+    h.c.navigator.up();
+    expect(changed).toHaveLength(31);
+    expect(changed[30]![1]).toBe(true);
+  });
+});
+
+describe('UT-845 入れたときの箱を求める口は今のカメラとサイトの箱を使い、全体を表示と遠平面はサイトの箱のまま', () => {
+  it('a. 口の値 b. 全体を表示と遠平面 c. サイトの箱が無い', () => {
+    const h = controllerHarness();
+    expect(h.c.initialCropBox()).toBeNull();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.navigator.down(0, 0, 0, {});
+    h.c.navigator.move(30, 10);
+    h.c.navigator.up();
+    const site = h.c.view.bounds()!;
+    const cam = h.c.navigator.camera!;
+    expect(h.c.initialCropBox()).toEqual(visibleCropBox(site, frustumCorners(cam, 2, 0.1, farPlane(cam.position, site))));
+
+    const plain = controllerHarness();
+    plain.c.setDatasets([0]);
+    plain.c.addPrepared(0, plain.prepared(0, 8));
+    h.c.setCrop({ center: [1, 1, 1], size: [1, 1, 1], yaw: 0.4 });
+    h.c.fitSite();
+    plain.c.fitSite();
+    expect(h.c.navigator.camera).toEqual(plain.c.navigator.camera);
+    expect(h.engine.camera.far).toBe(plain.engine.camera.far);
+  });
+});
+
+describe('UT-846 CropController のカーソルを canvas の style へ当てる', () => {
+  it('grab・grabbing・既定', () => {
+    const h = controllerHarness();
+    const canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: () => undefined, style: { cursor: '' } });
+    h.c.attach(canvas as unknown as Parameters<SiteViewController['attach']>[0], new EventTarget() as unknown as Window);
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
+    const [x, y] = handleAt(h.c, 'face:z+');
+    const seen: string[] = [];
+    h.c.navigator.move(x, y);
+    seen.push(canvas.style.cursor);
+    h.c.navigator.down(x, y, 0, {});
+    seen.push(canvas.style.cursor);
+    h.c.navigator.up();
+    h.c.navigator.move(2, 2);
+    seen.push(canvas.style.cursor);
+    expect(seen).toEqual(['grab', 'grabbing', '']);
   });
 });

@@ -2,11 +2,13 @@
 // ノードの箱の最小の角に置く。読み込みは予算の許す間 32 本まで、選ばれなくなった読み込みは取り消す。読み込んだノードは隠して足し、
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
+// クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。
 import { BufferAttribute, BufferGeometry, Group, Points, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
-import { createCloudMaterial, createSharedUniforms, type SharedCloudUniforms } from './cloud-material.ts';
+import { createCloudMaterial, createSharedUniforms, setCropMatrix, type SharedCloudUniforms } from './cloud-material.ts';
+import { cropNodeMatrix, cropOriented, type CropBox, type OrientedBox } from './crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from './constants.ts';
 import { LoadBudget, RETAINED_BUDGET_BYTES, chunkLoadBytes, nodeLoadBytes, retainedNodeBytes, retainedTreeBytes } from './load-budget.ts';
 import { LodSelector, type LodResult, type LodSelection, type LodTree } from './lod-selector.ts';
@@ -107,6 +109,9 @@ export class CloudView {
   #deferredRequests = 0;
   /** busy を受けたら、この時刻まで新しい要求を出さない。 */
   #pausedUntil = 0;
+  /** クロップの箱とその有向の箱(クロップ中でなければ null)。サイトを替えても残す(サイトの箱は CropService が置き換える)。 */
+  #crop: CropBox | null = null;
+  #cropOriented: OrientedBox | null = null;
 
   /** 後ろの引数は試験で差し替える。 */
   constructor(
@@ -174,6 +179,29 @@ export class CloudView {
     this.#budget = budget;
   }
 
+  /** クロップの箱を替える(null で切る): 共有の uCrop と全ノードの行列を書き直す。選び直しは呼び手が行う。 */
+  setCrop(box: CropBox | null): void {
+    this.#crop = box;
+    this.#cropOriented = box === null ? null : cropOriented(box);
+    this.#uniforms.uCrop.value = box !== null;
+    if (box === null) return;
+    for (const n of this.#cache.values()) this.#writeCropMatrix(n.key, n.value);
+  }
+
+  get crop(): CropBox | null {
+    return this.#crop;
+  }
+
+  /** ノードの K を書く(クロップ中だけ)。 */
+  #writeCropMatrix(k: string, points: Points): void {
+    const box = this.#crop;
+    if (box === null) return;
+    const tree = this.#trees.get(datasetOf(k));
+    if (tree === undefined) return;
+    const name = k.slice(k.indexOf('/') + 1);
+    setCropMatrix(points.material as ShaderMaterial, cropNodeMatrix(box, tree.source.matrix, nodeBox(tree.rootBox, name).min));
+  }
+
   /** 読み込み途中の予約の合計(試験と状態の確かめ用)。 */
   get inFlightBytes(): number {
     return this.#inFlight.used;
@@ -227,7 +255,7 @@ export class CloudView {
   /** 選び直す。 */
   update(camera: PerspectiveCamera, height: number): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
-    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget);
+    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented);
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
     const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));
@@ -429,6 +457,7 @@ export class CloudView {
     points.frustumCulled = false;
     points.name = k;
     points.visible = false;
+    this.#writeCropMatrix(k, points);
     group.add(points);
     this.#cache.add(k, data.points, points, this.#time);
     this.#uploads.push({ key: k, generation: load.generation, bytes: load.bytes });

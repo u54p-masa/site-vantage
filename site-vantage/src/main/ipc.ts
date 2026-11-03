@@ -1,7 +1,6 @@
 // IPC の受け口とメインの状態(詳細設計 §3.2・§4.2)。許可したウィンドウの主フレームからだけ受け、引数を確かめ、結果は Result で返す。
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import {
-  type AppSettings,
   type AuthView,
   CHANNELS,
   type CloudReadNodeRequest,
@@ -14,6 +13,7 @@ import {
   type InstanceView,
   type SettingsInfo,
   type SettingsPatch,
+  type SettingsUpdated,
   type SiteOpened,
   type SiteView,
   isIntId,
@@ -37,7 +37,7 @@ import { SiteSession, readJsonArray } from './site-session.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
-  settingsUpdate(patch: SettingsPatch): AppSettings;
+  settingsUpdate(patch: SettingsPatch): SettingsUpdated;
   instancesList(): InstanceList;
   instancesAdd(url: string, name: string | undefined): InstanceView;
   instancesRemove(instanceId: string): void;
@@ -222,7 +222,9 @@ export class Backend implements IpcHandlers {
     return { settings: this.#deps.settings.settings, osLanguage: this.#deps.osLanguage, encryptionAvailable: this.#deps.tokens.encryptionAvailable, loadFailed: this.#deps.settings.loadFailed };
   }
 
-  settingsUpdate(patch: SettingsPatch): AppSettings {
+  /** クロップの箱はインスタンスが登録済みのときだけ受ける(詳細設計 §10.3.1)。 */
+  settingsUpdate(patch: SettingsPatch): SettingsUpdated {
+    if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
     return this.#deps.settings.patch(patch);
   }
 

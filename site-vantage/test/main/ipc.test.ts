@@ -159,7 +159,7 @@ describe('Backend', () => {
   it('settings:get', () => {
     const m = backend();
     expect(m.b.settingsGet()).toMatchObject({ osLanguage: 'ja', encryptionAvailable: true, loadFailed: false });
-    expect(m.b.settingsUpdate({ pointSize: 3 }).pointSize).toBe(3);
+    expect(m.b.settingsUpdate({ pointSize: 3 })).toMatchObject({ settings: { pointSize: 3 }, saved: true });
   });
   it('インスタンスの追加は通信先を許し、削除で消す。拒否は種別で返す', () => {
     const m = backend();
@@ -475,6 +475,33 @@ describe('受け口と Backend を通す', () => {
     expect(m.allowlist.isAllowed('https://x.example/')).toBe(false);
     expect(m.allowlist.isAllowed('https://cdn.example/')).toBe(false);
     expect(m.tokens.has(v.id)).toBe(false);
+  });
+});
+
+describe('UT-810 settings:update は登録されていないインスタンスの crop を拒み、ログアウトでは行を消さない', () => {
+  const box = { center: [1, 2, 3], size: [1, 1, 1], yaw: 0 };
+  function wire(m: ReturnType<typeof backend>) {
+    const { ipcMain, routes } = fakeIpcMain();
+    const frame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame: frame } as unknown as WebContents;
+    registerIpc(ipcMain, () => contents, m.b);
+    return (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent, ...a);
+  }
+
+  it('a. 未登録は invalidArgument でファイルが変わらない b. 登録済みは {settings, saved} c. ログアウトの後も残る', async () => {
+    const m = backend();
+    const a = loggedIn(m);
+    const call = wire(m);
+    const path = join(m.dir, 'settings.json');
+    const before = readFileSync(path, 'utf8');
+    expect(await call(CHANNELS.settingsUpdate, { crop: { instanceId: 'B', siteId: 1, box } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(path, 'utf8')).toBe(before);
+    const r = (await call(CHANNELS.settingsUpdate, { crop: { instanceId: a.id, siteId: 1, box } })) as { ok: true; value: { settings: { crops: unknown[] }; saved: boolean } };
+    expect(r).toMatchObject({ ok: true, value: { saved: true } });
+    expect(r.value.settings.crops).toEqual([{ instanceId: a.id, siteId: 1, box }]);
+    expect((await call(CHANNELS.authLogout)) as { ok: boolean }).toMatchObject({ ok: true });
+    expect(m.settings.settings.crops).toEqual([{ instanceId: a.id, siteId: 1, box }]);
+    expect(JSON.parse(readFileSync(path, 'utf8')).crops).toHaveLength(1);
   });
 });
 

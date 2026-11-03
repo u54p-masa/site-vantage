@@ -1,5 +1,6 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
+import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result } from './result.ts';
 
@@ -46,6 +47,8 @@ export interface AppSettings {
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
+  /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
+  readonly crops: readonly CropRow[];
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -55,6 +58,14 @@ export interface SettingsPatch {
   readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<PanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
+  /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
+  readonly crop?: CropPatch;
+}
+
+/** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
+export interface SettingsUpdated {
+  readonly settings: AppSettings;
+  readonly saved: boolean;
 }
 
 /** 既定値と範囲(機能設計 §2.6・§2.7)。main が丸めに使い、レンダラが入力の範囲に使う。 */
@@ -74,6 +85,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
+  crops: [],
 };
 
 /** settings:get の値。 */
@@ -237,7 +249,7 @@ export const MAX_CANCEL_IDS = 1024;
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
 export interface SiteVantageBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
-  settingsUpdate(patch: SettingsPatch): Promise<Result<AppSettings>>;
+  settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
   instancesAdd(url: string, name?: string): Promise<Result<InstanceView>>;
   instancesRemove(instanceId: string): Promise<Result<void>>;
@@ -280,7 +292,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -307,6 +319,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const right = p['right'] === undefined ? undefined : parsePanelPatch(p['right'], SETTINGS_LIMITS.rightPanel);
     if (left === null || right === null) return null;
     out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }) };
+  }
+  if (v['crop'] !== undefined) {
+    const crop = parseCropPatch(v['crop']);
+    if (crop === null) return null;
+    out.crop = crop;
   }
   return out;
 }

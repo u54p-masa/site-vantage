@@ -1,0 +1,445 @@
+# test-unit.yml の分割パーツ(点群のクロップ表示: 保存の形と IPC・箱の幾何・取っ手とドラッグの純関数)。帯は UT-800〜UT-829 / UT-W400〜UT-W402。描画・操作の配線・サービス・画面は crop-view.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 箱は {center, size, yaw}(詳細設計 §10.2.1)。行は (instanceId, siteId) で書く。カメラは縦の画角 90°・画面 200 × 200 px・近平面 0.1 m の一人称。期待値は本体の関数を通さず、手計算か点へ順に当てた倍精度の値で持つ。範囲と件数は実装の定数から引かずケースの値で持つ。
+cases:
+  - id: UT-800
+    type: blackbox
+    title: "箱の検証は辺 0.1〜100,000 m・角 −π より大きく π 以下・有限の中心だけを通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/crop.ts の箱の検証"
+    design_ref: "detailed-design.md §10.2.1、detailed-design.md §10.9"
+    spec_file: site-vantage/test/shared/crop.test.ts
+    implemented: true
+    input: "size の 1 辺を 0.1・100,000・0.0999・100,000.1・0・NaN、yaw を π・−π・−π + 1e-9・3.2・Infinity、center に Infinity・文字列・2 要素の配列を入れた箱"
+    expected: "0.1・100,000・π・−π + 1e-9 だけを通し、他はどれも拒む"
+
+  - id: UT-801
+    type: blackbox
+    title: "書く操作は同じ組の行を除いて末尾へ足し、元の列を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/crop.ts の列へ操作を当てる関数"
+    design_ref: "detailed-design.md §10.2.2、detailed-design.md §10.3.1"
+    spec_file: site-vantage/test/shared/crop.test.ts
+    implemented: true
+    input: "列 [(A, 1), (B, 1), (A, 2)] に a. (A, 1) を新しい箱で書く b. (C, 1) を書く。(A, 1) と (A, 2) はインスタンスが同じでサイトが違う"
+    expected: "a は [(B, 1), (A, 2), (A, 1) の新しい箱]。b は末尾に (C, 1) が付いた 4 行。どちらも渡した列は元のまま"
+
+  - id: UT-802
+    type: blackbox
+    title: "消す操作は同じ組の行だけを除き、無ければ同じ内容の列"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/crop.ts の列へ操作を当てる関数"
+    design_ref: "detailed-design.md §10.2.2"
+    spec_file: site-vantage/test/shared/crop.test.ts
+    implemented: true
+    input: "列 [(A, 1), (A, 2), (B, 1)] に box null で a. (A, 1) b. (C, 9) を当てる"
+    expected: "a は [(A, 2), (B, 1)]。b は元と同じ 3 行が同じ順"
+
+  - id: UT-803
+    type: blackbox
+    title: "行が 500 を超えたら先頭から捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/crop.ts の列へ操作を当てる関数"
+    design_ref: "detailed-design.md §10.2.2、functional-design.md §9.7"
+    spec_file: site-vantage/test/shared/crop.test.ts
+    implemented: true
+    input: "a. 499 行に新しい組を書く b. 500 行に新しい組を書く c. 500 行の先頭の組を書き直す"
+    expected: "a は 500 行で何も捨てない。b は 500 行で元の先頭の 1 行だけが無い。c は 500 行で、その組が末尾へ移り他は捨てない"
+
+  - id: UT-804
+    type: blackbox
+    title: "settings:update の crop は 1 組の書きか消しだけを通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の parseSettingsPatch"
+    design_ref: "detailed-design.md §10.3.1、detailed-design.md §10.2.1"
+    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    implemented: true
+    input: "crop が a. 正しい箱 b. box null c. instanceId が数値 d. siteId が 1.5・文字列 e. 範囲外の箱 f. box の欠落。別に g. crops: [] を持つ patch h. crop と theme を両方持つ patch"
+    expected: "a・b・h を通し、a と b は crop の値がそのまま。c〜g は null"
+
+  - id: UT-805
+    type: blackbox
+    title: "読み込みは不正な行と一覧に無いインスタンスの行を捨て、知らせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §10.2.2、functional-design.md §9.8"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "instances が A だけの settings.json で、crops が 正しい行・辺 0.05 の行・yaw 4 の行・siteId が文字列の行・instanceId が B の行・null を含む"
+    expected: "正しい行だけが残り、loadFailed は偽で他の項目も読める"
+
+  - id: UT-806
+    type: blackbox
+    title: "読み込みの重なりは後ろを残し、500 行を超えたら後ろの 500 行"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の読み込み"
+    design_ref: "detailed-design.md §10.2.2"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "a. 同じ組が 2 行(箱が違う) b. 別々の組が 501 行 c. crops がオブジェクト d. crops が無い"
+    expected: "a は後ろの箱の 1 行。b は 2 行目からの 500 行が同じ順。c・d は空で loadFailed が偽"
+
+  - id: UT-807
+    type: blackbox
+    title: "patch の crop を列へ当て、{settings, saved} を返して保存する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の patch"
+    design_ref: "detailed-design.md §10.3.1、detailed-design.md §10.2.2"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "A を登録した状態で a. (A, 1) を書く b. 作り直して読む c. (A, 1) を box null で消して作り直す"
+    expected: "1. a の値の settings.crops が [(A, 1)] で saved が真。2. b で同じ箱が読める。3. c の後は crops が空"
+
+  - id: UT-808
+    type: blackbox
+    title: "書けなくてもメモリの値は新しくし、saved を偽で返し、次の書き込みで列の全体を書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の patch"
+    design_ref: "detailed-design.md §10.3.1、functional-design.md §9.8"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "書き込みを失敗させて (A, 1) を書き、書き込みを戻して (A, 2) を書き、作り直して読む"
+    expected: "1. 1 回目は saved が偽で、値と settings に (A, 1) がある。2. 2 回目は saved が真。3. 読み直すと (A, 1) と (A, 2) の両方がある"
+
+  - id: UT-809
+    type: blackbox
+    title: "インスタンスの削除はその行を同じ書き込みで消し、他のインスタンスの行は残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の setInstances と src/main/instance-store.ts の削除"
+    design_ref: "detailed-design.md §10.2.2、functional-design.md §9.7、requirements.md §3.9"
+    spec_file: site-vantage/test/main/instance-store.test.ts
+    implemented: true
+    input: "A と B に (A, 1)・(A, 2)・(B, 1) の行を持つ状態で A を削除し、作り直して読む"
+    expected: "crops が [(B, 1)] だけ。削除の書き込みは 1 回"
+
+  - id: UT-810
+    type: blackbox
+    title: "settings:update は登録されていないインスタンスの crop を拒み、ログアウトでは行を消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の settingsUpdate と auth:logout"
+    design_ref: "detailed-design.md §10.3.1、functional-design.md §9.7"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "A だけを登録した状態で a. crop の instanceId が B b. A の箱 c. A でログインして b の後に auth:logout"
+    expected: "a は invalidArgument でファイルが変わらない。b は {settings, saved: true} で settings.crops に箱がある。c の後も A の行が残る"
+
+  - id: UT-811
+    type: blackbox
+    title: "写しは同じ関数で crop を先に当て、patch は保存できたかを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/settings.service.ts の mergeSettings と patch"
+    design_ref: "detailed-design.md §10.3.1、detailed-design.md §10.8"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: true
+    input: "写しに (A, 1) がある状態で (A, 2) を書く。settings:update の応答を a. saved 真 b. saved 偽 c. invalidArgument d. 応答の前に写しを読む"
+    expected: "1. d で写しの crops が [(A, 1), (A, 2)]。2. patch の戻りが a. 真 b. 偽 c. 偽。3. a・b は写しが応答の settings、c は確定した値に戻る"
+
+  - id: UT-812
+    type: blackbox
+    title: "箱の局所の軸と内外の判定は境界を含む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の内外の関数"
+    design_ref: "detailed-design.md §10.2.1、functional-design.md §9.6"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "中心 (10, 20, 30)・size (4, 2, 6)・yaw π/2 の箱で、点 (10, 22, 30)・(11, 20, 30)・(10, 22.001, 30)・(11.001, 20, 30)・(10, 20, 33)・(10, 20, 33.001)"
+    expected: "局所の x が (0, 1, 0)。順に 内・内・外・外・内・外"
+
+  - id: UT-813
+    type: blackbox
+    title: "角は −π より大きく π 以下へ正規化する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts の角の正規化"
+    design_ref: "detailed-design.md §10.2.1"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "π・−π・3π/2・−3π/2・2π + 0.1・0"
+    expected: "順に π・π・−π/2・π/2・0.1・0(誤差 1e-12 以内)"
+
+  - id: UT-814
+    type: blackbox
+    title: "ノードの行列 K は 箱の逆変換 × site_transform × ノードの角への平行移動 を倍精度で合成した行優先 12 項目"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts のノードの行列の合成"
+    design_ref: "detailed-design.md §10.5"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "S が z 軸まわり 90° と平行移動 (300,000, 4,000,000, 50)、ノードの最小の角 (100, 200, 10)、yaw 0.3 の箱。ノード基準の点 l を 5 つ"
+    expected: "長さ 12 の配列で、K × (l, 1) が l に角を足し S を当て箱の逆変換を当てた点に 1e-9 以内で一致する"
+
+  - id: UT-815
+    type: blackbox
+    title: "原点から遠いサイト座標でも 32 ビットへ丸めた K の内外が倍精度の判定と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts のノードの行列の合成"
+    design_ref: "detailed-design.md §10.5、functional-design.md §9.6"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "サイトの原点から 500 km 離れた所に辺 0.5 m・yaw 0.7 の箱を置き、箱の近くのノードの格子の点 1,000 個を Float32 の l にして、Float32Array へ丸めた K で判定する"
+    expected: "境界から 1 mm より離れた点はすべて倍精度の判定と一致する"
+
+  - id: UT-816
+    type: blackbox
+    title: "ノードの有向の箱は site_transform で中心を移し、列で軸と半分の辺を決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts のノードの有向の箱"
+    design_ref: "detailed-design.md §10.6"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "箱 [0, 2] × [0, 4] × [0, 6] に、z 軸まわり 30° と 2 倍の拡大と平行移動 (5, 6, 7) の行列を当てる"
+    expected: "中心が手で移した (1, 2, 3) の像。軸が回した単位ベクトル。半分の辺が (2, 4, 6)"
+
+  - id: UT-817
+    type: blackbox
+    title: "有向の箱の交わりは分離軸で判定し、接する箱は交わるとする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の交わりの判定"
+    design_ref: "detailed-design.md §10.6"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "a. 離れた 2 箱 b. 面で接する c. 片方が片方を含む d. 45° 回した箱の角が他方の角の近くにあり、外積の軸でだけ分かれる e. 軸が平行(外積が 0)で重なる f. 同じく離れる"
+    expected: "a 偽 b 真 c 真 d 偽 e 真 f 偽。どれも NaN を出さない"
+
+  - id: UT-818
+    type: blackbox
+    title: "入れたときの箱は視錐台とサイトの箱の共通部分を軸に沿って囲み、角は 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の visibleCropBox"
+    design_ref: "detailed-design.md §10.6、functional-design.md §9.4、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "サイトの箱 [0, 100] × [0, 100] × [0, 10] で、カメラが a. 遠平面 20 m で (50, 50, 5) から +x を水平に見る b. 遠平面 500 m で箱の外から全体が視錐台に入る c. 箱から離れた所で外を向く d. 箱の上面の 0.05 m 上で真上を見る e. 遠平面 20 m で (−19.95, 50, 5) から +x を見る(共通部分の x の幅 0.05 m)"
+    expected: "a は x 50.1〜70・y 30〜70・z 0〜10(誤差 1e-6)。b〜e はサイトの箱。どれも yaw 0"
+
+  - id: UT-819
+    type: blackbox
+    title: "リセットの箱はサイトの箱で角 0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts のリセットの箱"
+    design_ref: "detailed-design.md §10.6、functional-design.md §9.4、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "サイトの箱 [−10, 30] × [5, 25] × [0, 8]"
+    expected: "center (10, 15, 4)・size (40, 20, 8)・yaw 0"
+
+  - id: UT-820
+    type: blackbox
+    title: "取っ手は角 8・面 6・軸 3・円弧 1 を置き、円弧はカメラの高さから遠い面の高さにカメラ側の 90° を 16 の折れ線で置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の取っ手の置き方"
+    design_ref: "detailed-design.md §10.7.1、detailed-design.md §10.9、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "中心 (0, 0, 0)・size (4, 4, 2)・yaw 0 の箱を、カメラ a. (10, 10, 5) b. (10, 10, −5) から見る"
+    expected: "1. 角は 8 頂点、面は 6 面の中心、軸の線は両端の面の中心まで。2. 円弧の高さが a. −1 b. +1。3. 円弧は 17 点で、+x と +y の間の 90° にあり、半径が円弧の中心の奥行きでの 70 px 分の長さ"
+
+  - id: UT-821
+    type: blackbox
+    title: "手前と真横の取っ手は出さず、線は近平面で切る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts の取っ手の置き方"
+    design_ref: "detailed-design.md §10.7.1、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "a. カメラを箱の中心に置き +x を見る b. 円弧の中心からカメラへの向きと鉛直の余弦の絶対値が EDGE_ON_COS のすぐ上と下になる高さのカメラ"
+    expected: "a は奥行きが 0.1 m 未満の点の取っ手を出さず、x の軸の線は前半分(+x 側)だけで、y・z の軸の線は出さない。b は上で出し、下で出さない"
+
+  - id: UT-822
+    type: blackbox
+    title: "当たりは種類ごとの px の内で、角 > 面 > 円弧 > 軸の順、同じ種類は近い方、同じ距離は置いた順"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の当たり"
+    design_ref: "detailed-design.md §10.7.1、detailed-design.md §10.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "画面の位置を決めた取っ手の列で、カーソルを a. 角から 8 px と 8.01 px b. 面から 10 px と 10.01 px c. 円弧と軸から 6 px と 6.01 px d. 角 7 px と面 1 px の両方の内 e. 面 2 つから 3 px と 4 px f. 面 2 つから同じ 3 px"
+    expected: "a〜c は内側だけ当たる。d は角。e は 3 px の面。f は先に置いた面"
+
+  - id: UT-823
+    type: blackbox
+    title: "面の丸のドラッグはその辺を 長さ + Δ にし、向かいの面を動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts のドラッグ"
+    design_ref: "detailed-design.md §10.7.2、functional-design.md §9.5、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "中心 (0, 0, 0)・size (4, 2, 2)・yaw π/2 の箱の +x の面を、光線の最も近い点が法線に沿って a. +1 m b. −3.95 m c. −10 m 動く押した時と今の光線で動かす"
+    expected: "x の辺が a. 5 b. 0.1(下限) c. 0.1。中心は法線 (0, 1, 0) に沿って (新しい長さ − 4) ÷ 2。−x の面の位置と y・z の辺と角は変わらない"
+
+  - id: UT-824
+    type: blackbox
+    title: "軸の線のドラッグは中心だけを軸に沿って Δ 動かす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts のドラッグ"
+    design_ref: "detailed-design.md §10.7.2、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "yaw π/4 の箱の x の軸の線を、Δ が +2 m になる光線で動かす。z の軸の線で Δ が −1 m"
+    expected: "前者は中心が (√2, √2, 0) 動く。後者は中心の z が −1。どちらも size と yaw は変わらない"
+
+  - id: UT-825
+    type: blackbox
+    title: "角の四角のドラッグは対角の鉛直の辺を固定して水平の 2 辺を変え、裏返りは下限で止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts のドラッグ"
+    design_ref: "detailed-design.md §10.7.2、functional-design.md §9.5、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "中心 (0, 0, 0)・size (4, 2, 2)・yaw π/6 の箱の (+, +, +) の角を、その高さの水平面の交点の差が a. 局所で (+1, +2) b. 局所で (−5, −3) になる光線で動かす"
+    expected: "a は size (5, 4, 2)。b は size (0.1, 0.1, 2)。どちらも (−, −) の鉛直の辺の位置と z の中心と yaw が変わらず、中心はその辺と新しい頂点の真ん中"
+
+  - id: UT-826
+    type: blackbox
+    title: "回転の円弧のドラッグは水平面の交点の方位の差を角に足し、中心を動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts のドラッグ"
+    design_ref: "detailed-design.md §10.7.2、functional-design.md §9.5、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "yaw 3 の箱で、交点の方位の差が +0.5 rad になる光線を a. 真上に近いカメラ b. 斜め 30° のカメラ から作る"
+    expected: "a・b とも yaw が 3.5 − 2π(正規化)で同じ向きに回り、center と size は変わらない"
+
+  - id: UT-827
+    type: blackbox
+    title: "動きが定まらない間はドラッグの結果が null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts のドラッグ"
+    design_ref: "detailed-design.md §10.7.2、detailed-design.md §10.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "a. 面の法線と光線の余弦の絶対値が PARALLEL_COS のすぐ上と下 b. 光線の鉛直成分の絶対値が EDGE_ON_COS のすぐ下と上で角をドラッグ c. 水平面の交点がカメラの後ろ d. 円弧の交点が鉛直線から 0.9 mm と 1.1 mm"
+    expected: "a は上で null・下で箱。b は下で null・上で箱。c は null。d は 0.9 mm で null・1.1 mm で箱"
+
+  - id: UT-828
+    type: blackbox
+    title: "クロップの定数の値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts と src/shared/crop.ts の定数"
+    design_ref: "detailed-design.md §10.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "定数を読む"
+    expected: "辺 0.1〜100,000、行 500、角 10 px と当たり 8 px、面 14 px と当たり 10 px、円弧 70 px・16・当たり 6 px、軸の当たり 6 px、PARALLEL_COS 0.995、EDGE_ON_COS √(1 − 0.995²)、内側の許し 0.001 m"
+
+  - id: UT-829
+    type: blackbox
+    title: "サイト座標の点を画面の px と奥行きへ写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-camera.ts の写像の関数"
+    design_ref: "detailed-design.md §10.1、detailed-design.md §10.7.1"
+    spec_file: site-vantage/test/renderer/view/cloud-camera.test.ts
+    implemented: true
+    input: "カメラ (0, 0, 0) が +x を水平に見て(上は +z)、点 a. (10, 0, 0) b. (10, 10, 0) c. (10, 0, 5) d. (−10, 0, 0)"
+    expected: "a は (100, 100) で奥行き 10。b は x が 0。c は y が 50。d は奥行きが負"
+
+  - id: UT-854
+    type: blackbox
+    title: "サイトの箱の辺が 0.1 m 未満なら、リセットの箱と入れたときの箱はその辺を中心を保って 0.1 m へ広げる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts のリセットの箱と visibleCropBox"
+    design_ref: "detailed-design.md §10.6、detailed-design.md §10.2.1"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "平らなサイトの箱 [0, 10] × [0, 20] × [5, 5.04] で a. リセットの箱 b. 上から真下を見るカメラ(遠平面 100 m)の入れたときの箱"
+    expected: "a・b とも center (5, 10, 5.02)・size (10, 20, 0.1)・yaw 0(誤差 1e-9)"
+
+  - id: UT-W400
+    type: whitebox
+    title: "箱と操作の検証の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/crop.ts の検証"
+    design_ref: "detailed-design.md §10.2.1、detailed-design.md §10.2.2"
+    spec_file: site-vantage/test/shared/crop.test.ts
+    implemented: true
+    input: "a. 箱が null・配列・数値 b. center と size が 4 要素 c. size に負と文字列 d. 行の instanceId が空文字 e. siteId が負・2^53"
+    expected: "どれも拒み、例外にならない"
+
+  - id: UT-W401
+    type: whitebox
+    title: "入れたときの箱の候補の 3 種のそれぞれで決まる配置"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts の visibleCropBox"
+    design_ref: "detailed-design.md §10.6"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "a. 視錐台がサイトの箱を含む(候補はサイトの頂点だけ) b. サイトの箱が視錐台を含む(視錐台の頂点だけ) c. 辺と面の交点だけで共通部分が決まる配置 d. 交点が面の上にちょうど載る配置"
+    expected: "a はサイトの箱。b は視錐台の 8 頂点の囲み。c・d は手計算の囲み(誤差 1e-6)で、面の上の交点を落とさない"
+
+  - id: UT-W402
+    type: whitebox
+    title: "当たりの空の場合と円弧が出ないとき"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-box.ts の当たり"
+    design_ref: "detailed-design.md §10.7.1"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "a. 取っ手の列が空 b. 円弧を出さない配置で円弧の位置にカーソル c. 全部の取っ手から離れたカーソル"
+    expected: "どれも null"

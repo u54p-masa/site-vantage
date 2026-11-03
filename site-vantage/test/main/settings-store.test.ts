@@ -1,11 +1,12 @@
 // settings-store.ts(詳細設計 §2.1、機能設計 §3.3)。
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { registerIpc } from '../../src/main/ipc.ts';
 import { SETTINGS_BROKEN_FILE, SETTINGS_FILE, SETTINGS_VERSION, SettingsStore } from '../../src/main/settings-store.ts';
 import { CHANNELS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
+import type { CropBox } from '../../src/shared/crop.ts';
 import { makeBackend } from './backend-harness.ts';
 import { fakeIpcMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -25,7 +26,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [] });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -37,7 +38,7 @@ describe('SettingsStore', () => {
   it('UT-131 保存するものだけが次回に引き継がれる', () => {
     const d = tmp();
     const m = makeBackend(d);
-    const after = m.settings.patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false, width: 300 }, right: { width: 400 } } });
+    const after = m.settings.patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false, width: 300 }, right: { width: 400 } } }).settings;
     expect(after.panels.left).toEqual({ open: false, width: 300 });
     expect(after.panels.right).toEqual({ open: true, width: 400 });
     expect(new SettingsStore(d).settings).toEqual(after);
@@ -46,13 +47,13 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['crops', 'instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
   it('一部の項目の変更は他を残す', () => {
     const d = tmp();
-    const after = new SettingsStore(d).patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false } } });
+    const after = new SettingsStore(d).patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false } } }).settings;
     expect(after.panels.left).toEqual({ open: false, width: 280 });
     expect(after.panels.right.width).toBe(360);
     expect(new SettingsStore(d).settings).toEqual(after);
@@ -61,7 +62,7 @@ describe('SettingsStore', () => {
   it('null の変更で OS の値へ戻せる', () => {
     const s = new SettingsStore(tmp());
     s.patch({ language: 'ja' });
-    expect(s.patch({ language: null }).language).toBeNull();
+    expect(s.patch({ language: null }).settings.language).toBeNull();
   });
 
   it('UT-127 instances の不正な行を読み飛ばす', () => {
@@ -172,9 +173,10 @@ describe('SettingsStore', () => {
       expect(await call(CHANNELS.settingsUpdate, patch), JSON.stringify(patch)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
       expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
     }
-    const r = (await call(CHANNELS.settingsUpdate, { pointBudget: 16_000_000 })) as { ok: true; value: { pointBudget: number } };
+    const r = (await call(CHANNELS.settingsUpdate, { pointBudget: 16_000_000 })) as { ok: true; value: { settings: { pointBudget: number }; saved: boolean } };
     expect(r.ok).toBe(true);
-    expect(r.value.pointBudget).toBe(16_000_000);
+    expect(r.value.settings.pointBudget).toBe(16_000_000);
+    expect(r.value.saved).toBe(true);
     expect(fileOf(d)['pointBudget']).toBe(16_000_000);
   });
 
@@ -198,6 +200,80 @@ describe('SettingsStore', () => {
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.loadFailed).toBe(true);
     expect(existsSync(join(d, SETTINGS_BROKEN_FILE, 'x'))).toBe(true);
+  });
+});
+
+const BOX: CropBox = { center: [1, 2, 3], size: [4, 5, 6], yaw: 0.5 };
+const INST_A = { id: 'A', url: 'https://a.example', name: 'A' };
+
+describe('UT-805 読み込みは不正な行と一覧に無いインスタンスの行を捨て、知らせない', () => {
+  it('正しい行だけが残り、loadFailed は偽で他の項目も読める', () => {
+    const d = withFile({
+      version: 1,
+      pointSize: 4,
+      instances: [INST_A],
+      crops: [
+        { instanceId: 'A', siteId: 1, box: BOX },
+        { instanceId: 'A', siteId: 2, box: { ...BOX, size: [0.05, 1, 1] } },
+        { instanceId: 'A', siteId: 3, box: { ...BOX, yaw: 4 } },
+        { instanceId: 'A', siteId: '4', box: BOX },
+        { instanceId: 'B', siteId: 5, box: BOX },
+        null,
+      ],
+    });
+    const s = new SettingsStore(d);
+    expect(s.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    expect(s.loadFailed).toBe(false);
+    expect(s.settings.pointSize).toBe(4);
+  });
+});
+
+describe('UT-806 読み込みの重なりは後ろを残し、500 行を超えたら後ろの 500 行', () => {
+  const load = (crops: unknown, withCrops = true) => new SettingsStore(withFile({ version: 1, instances: [INST_A], ...(withCrops ? { crops } : {}) }));
+  it('a. 同じ組が 2 行', () => {
+    const later = { ...BOX, yaw: 1 };
+    expect(load([{ instanceId: 'A', siteId: 1, box: BOX }, { instanceId: 'A', siteId: 1, box: later }]).settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: later }]);
+  });
+  it('b. 501 行', () => {
+    const rows = Array.from({ length: 501 }, (_, i) => ({ instanceId: 'A', siteId: i, box: BOX }));
+    expect(load(rows).settings.crops).toEqual(rows.slice(1));
+  });
+  it('c. オブジェクト d. 無い', () => {
+    for (const s of [load({ a: 1 }), load(undefined, false)]) {
+      expect(s.settings.crops).toEqual([]);
+      expect(s.loadFailed).toBe(false);
+    }
+  });
+});
+
+describe('UT-807 patch の crop を列へ当て、{settings, saved} を返して保存する', () => {
+  it('書いて読み直し、消して読み直す', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const r = new SettingsStore(d).patch({ crop: { instanceId: 'A', siteId: 1, box: BOX } });
+    expect(r.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    expect(r.saved).toBe(true);
+    const again = new SettingsStore(d);
+    expect(again.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    again.patch({ crop: { instanceId: 'A', siteId: 1, box: null } });
+    expect(new SettingsStore(d).settings.crops).toEqual([]);
+  });
+});
+
+describe('UT-808 書けなくてもメモリの値は新しくし、saved を偽で返し、次の書き込みで列の全体を書く', () => {
+  it('書き込みの失敗の後の書き込みで両方の行が残る', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    // settings.json の所を中身のあるフォルダにして rename を失敗させる。
+    rmSync(join(d, SETTINGS_FILE));
+    mkdirSync(join(d, SETTINGS_FILE, 'x'), { recursive: true });
+    const first = s.patch({ crop: { instanceId: 'A', siteId: 1, box: BOX } });
+    expect(first.saved).toBe(false);
+    expect(first.settings.crops).toEqual([{ instanceId: 'A', siteId: 1, box: BOX }]);
+    expect(s.settings.crops).toEqual(first.settings.crops);
+    rmSync(join(d, SETTINGS_FILE), { recursive: true });
+    const second = s.patch({ crop: { instanceId: 'A', siteId: 2, box: BOX } });
+    expect(second.saved).toBe(true);
+    expect(new SettingsStore(d).settings.crops.map((r) => r.siteId)).toEqual([1, 2]);
   });
 });
 

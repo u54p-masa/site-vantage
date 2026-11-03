@@ -130,7 +130,7 @@ cases:
     spec_file: site-vantage/test/scripts/package-json.test.ts
     implemented: true
     input: "join(process.cwd(), 'vitest.config.ts') を読む"
-    expected: "対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・renderer/app/**・worker の入口がある"
+    expected: "対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・crop-layer.ts・renderer/app/**・worker の入口がある"
 
   - id: UT-W90
     type: whitebox

@@ -1,6 +1,7 @@
 // 中央パネル(機能設計 §2.5)。3D 表示と、右上の「全体を表示」、下端の状態行。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { CropService } from '../services/crop.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
@@ -46,6 +47,7 @@ export class Viewport implements OnDestroy {
   readonly #theme = inject(ThemeService);
   readonly #instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
+  readonly #crop = inject(CropService);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   protected readonly controller = signal<SiteViewController | null>(null);
   protected readonly fatal = signal(false);
@@ -70,6 +72,12 @@ export class Viewport implements OnDestroy {
       const enabled = this.#instances.dialog() === null;
       untracked(() => c?.setInputEnabled(enabled));
     });
+    // クロップの箱を 3D 表示へ渡す。自分が出した箱は CropController が同じ参照で捨てる(詳細設計 §10.4)。
+    effect(() => {
+      const c = this.controller();
+      const box = this.#crop.box();
+      untracked(() => c?.setCrop(box));
+    });
   }
 
   #start(): void {
@@ -90,15 +98,18 @@ export class Viewport implements OnDestroy {
         return lowered;
       },
       fatal: (fatal) => this.fatal.set(fatal),
+      cropChanged: (box, done) => this.#crop.viewChanged(box, done),
     });
     controller.attach(this.canvas().nativeElement, window);
     this.site.attachView(controller);
+    this.#crop.attachView(controller);
     this.controller.set(controller);
-    if (__SV_TEST_HOOKS__) installRendererProbe(globalThis, createRendererProbe(() => this.controller()?.view ?? null));
+    if (__SV_TEST_HOOKS__) installRendererProbe(globalThis, createRendererProbe(() => this.controller()?.view ?? null, () => this.controller()?.crop ?? null));
   }
 
   ngOnDestroy(): void {
     this.site.detachView();
+    this.#crop.detachView();
     this.controller()?.dispose();
   }
 }

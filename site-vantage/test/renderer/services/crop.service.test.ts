@@ -1,0 +1,181 @@
+// crop.service.ts(詳細設計 §10.3.2・§10.4・§10.8)。TestBed を使わず、実物の SettingsService と NoticeService を偽の bridge の上で作る。
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import type { CropBox } from '../../../src/shared/crop.ts';
+import type { Box3 } from '../../../src/shared/node-box.ts';
+import { err, ok } from '../../../src/shared/result.ts';
+import { CropService, NOTICE_CROP, type CropViewPort } from '../../../src/renderer/services/crop.service.ts';
+import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
+import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
+
+const BOX_A1: CropBox = { center: [1, 2, 3], size: [1, 1, 1], yaw: 0 };
+const X: CropBox = { center: [5, 5, 5], size: [2, 2, 2], yaw: 0.2 };
+const Y: CropBox = { center: [6, 5, 5], size: [2, 2, 2], yaw: 0.2 };
+const Z: CropBox = { center: [7, 5, 5], size: [2, 2, 2], yaw: 0.2 };
+const SITE_BOX: Box3 = { min: [0, 0, 0], max: [10, 20, 4] };
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+function harness(options: { bounds?: Box3 | null; saved?: boolean } = {}) {
+  let bounds: Box3 | null = options.bounds === undefined ? SITE_BOX : options.bounds;
+  let saved = options.saved ?? true;
+  let fail = false;
+  let current: () => AppSettings = () => DEFAULT_SETTINGS;
+  const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => (fail ? err('invalidArgument') : ok({ settings: mergeSettings(current(), p), saved })));
+  const settings = new SettingsService({ settingsGet: vi.fn(), settingsUpdate });
+  current = () => settings.settings();
+  settings.settings.set({ ...DEFAULT_SETTINGS, crops: [{ instanceId: 'A', siteId: 1, box: BOX_A1 }] } satisfies AppSettings);
+  const notices = new NoticeService();
+  const crop = new CropService({ settings, notices, bounds: () => bounds });
+  const initialCropBox = vi.fn<CropViewPort['initialCropBox']>(() => X);
+  crop.attachView({ initialCropBox });
+  return {
+    crop,
+    settings,
+    notices,
+    settingsUpdate,
+    initialCropBox,
+    setBounds: (b: Box3 | null) => (bounds = b),
+    setSaved: (v: boolean) => (saved = v),
+    setFail: (v: boolean) => (fail = v),
+    crops: () => settingsUpdate.mock.calls.map((c) => c[0].crop),
+  };
+}
+
+describe('UT-847 選択中の組が変わった時だけ写しから箱を引き、写しの変化では動かない', () => {
+  it('a〜e', () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.box()).toEqual(BOX_A1);
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    expect(h.crop.box()).toBeNull();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    h.settings.settings.update((s) => ({ ...s, crops: [{ instanceId: 'A', siteId: 1, box: X }] }));
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.box()).toEqual(BOX_A1);
+    h.crop.follow(null);
+    expect(h.crop.box()).toBeNull();
+    h.crop.follow({ instanceId: 'B', siteId: 1 });
+    expect(h.crop.box()).toBeNull();
+  });
+});
+
+describe('UT-848 入れると入れたときの箱を置いて保存し、サイトの箱が無ければ何もしない', () => {
+  it('a. 箱 X を置いて保存する', () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    h.crop.enable();
+    expect(h.crop.box()).toBe(X);
+    expect(h.crops()).toEqual([{ instanceId: 'A', siteId: 2, box: X }]);
+  });
+  it('b. サイトの箱が無い c. サイトを開いていない', () => {
+    const b = harness({ bounds: null });
+    b.crop.follow({ instanceId: 'A', siteId: 2 });
+    b.crop.enable();
+    const c = harness();
+    c.crop.enable();
+    for (const h of [b, c]) {
+      expect(h.crop.box()).toBeNull();
+      expect(h.settingsUpdate).not.toHaveBeenCalled();
+    }
+    expect(b.crop.canToggle()).toBe(false);
+    expect(c.crop.canToggle()).toBe(false);
+  });
+});
+
+describe('UT-849 切ると box null で保存し、リセットはサイトの箱で角 0 を置いて保存する', () => {
+  it('a. リセット b. 切る', () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.canReset()).toBe(true);
+    h.crop.reset();
+    expect(h.crop.box()).toEqual({ center: [5, 10, 2], size: [10, 20, 4], yaw: 0 });
+    h.crop.setEnabled(false);
+    expect(h.crop.box()).toBeNull();
+    expect(h.crops()).toEqual([
+      { instanceId: 'A', siteId: 1, box: { center: [5, 10, 2], size: [10, 20, 4], yaw: 0 } },
+      { instanceId: 'A', siteId: 1, box: null },
+    ]);
+  });
+  it('c. サイトの箱が無い状態のリセット', () => {
+    const h = harness({ bounds: null });
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.canReset()).toBe(false);
+    h.crop.reset();
+    expect(h.crop.box()).toEqual(BOX_A1);
+    expect(h.settingsUpdate).not.toHaveBeenCalled();
+    // 入っている間はサイトの箱が無くても切れる。
+    expect(h.crop.canToggle()).toBe(true);
+  });
+});
+
+describe('UT-850 箱の変化は離した時だけ保存する', () => {
+  it('X・Y・Z と替わり、保存は Z の 1 回', () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    const seen: (CropBox | null)[] = [];
+    for (const [box, done] of [[X, false], [Y, false], [Z, true]] as const) {
+      h.crop.viewChanged(box, done);
+      seen.push(h.crop.box());
+    }
+    expect(seen).toEqual([X, Y, Z]);
+    expect(h.crops()).toEqual([{ instanceId: 'A', siteId: 1, box: Z }]);
+  });
+});
+
+describe('UT-851 保存できなかったら app:crop に知らせを出し、次に保存できたら消す', () => {
+  it('a. saved 偽 b. settings:update の失敗 c. その後に saved 真', async () => {
+    const h = harness({ saved: false });
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    h.crop.viewChanged(X, true);
+    await flush();
+    expect(h.notices.notices().filter((n) => n.target === NOTICE_CROP)).toHaveLength(1);
+    expect(h.notices.appNotices().map((n) => n.kind)).toEqual(['cropSaveFailed']);
+    expect(h.crop.box()).toBe(X);
+    h.setFail(true);
+    h.crop.viewChanged(Y, true);
+    await flush();
+    expect(h.notices.notices().filter((n) => n.target === NOTICE_CROP)).toHaveLength(1);
+    expect(h.crop.box()).toBe(Y);
+    h.setFail(false);
+    h.setSaved(true);
+    h.crop.viewChanged(Z, true);
+    await flush();
+    expect(h.notices.of(NOTICE_CROP)).toBeNull();
+  });
+  it('d. pointSize の保存の失敗は知らせない', async () => {
+    const h = harness({ saved: false });
+    await h.settings.patch({ pointSize: 3 });
+    expect(h.notices.notices()).toEqual([]);
+  });
+});
+
+describe('UT-W404 CropService の分岐', () => {
+  it('a. クロップ中でない間の changed b. 知らせが無い間の成功 c. インスタンスなし d. 開き直し', async () => {
+    const h = harness();
+    h.crop.viewChanged(X, true);
+    expect(h.settingsUpdate).not.toHaveBeenCalled();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    h.crop.viewChanged(X, true);
+    await flush();
+    expect(h.notices.notices()).toEqual([]);
+    h.crop.follow(null);
+    expect(h.crop.box()).toBeNull();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    // 写しは今の箱(X)を持つので、それを引き直す。
+    expect(h.crop.box()).toEqual(X);
+    // 切っている間の切るとクロップ中の入れるは何もしない。
+    h.crop.follow({ instanceId: 'A', siteId: 3 });
+    const calls = h.settingsUpdate.mock.calls.length;
+    h.crop.disable();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    h.crop.enable();
+    expect(h.settingsUpdate.mock.calls.length).toBe(calls);
+    // 見えている側の口が無ければサイトの箱で入れる。
+    h.crop.detachView();
+    h.crop.follow({ instanceId: 'A', siteId: 4 });
+    h.crop.setEnabled(true);
+    expect(h.crop.box()).toEqual({ center: [5, 10, 2], size: [10, 20, 4], yaw: 0 });
+  });
+});

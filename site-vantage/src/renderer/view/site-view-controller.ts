@@ -1,8 +1,11 @@
-// エンジン・ビュー・ナビゲータの配線と、選び直しの間引き(詳細設計 §1.5)。Angular を知らない。
+// エンジン・ビュー・ナビゲータ・クロップの配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8)。Angular を知らない。
 import { CloudNavigator } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import type { CloudCamera } from './cloud-camera.ts';
 import { RESELECT_INTERVAL_MS } from './constants.ts';
+import { cropBoxFromBounds, frustumCorners, visibleCropBox, type CropBox } from './crop-box.ts';
+import { CropController, type CropCursor } from './crop-controller.ts';
+import { CropLayer } from './crop-layer.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
 
@@ -20,11 +23,20 @@ export interface SiteViewDeps {
   now?(): number;
   /** 試験で差し替える(既定は setTimeout)。 */
   schedule?(fn: () => void, ms: number): unknown;
+  /** クロップの箱が取っ手のドラッグで変わった(done は離した時だけ真。詳細設計 §10.4)。 */
+  cropChanged?(box: CropBox, done: boolean): void;
+}
+
+/** カーソルの形を当てる canvas の口。 */
+export interface CursorTarget {
+  readonly style?: { cursor: string };
 }
 
 export class SiteViewController {
   readonly view: CloudView;
   readonly navigator: CloudNavigator;
+  readonly crop: CropController;
+  readonly #cropLayer: CropLayer;
   readonly #engine: ViewEnginePort;
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
@@ -33,6 +45,7 @@ export class SiteViewController {
   #disposed = false;
   #userMoved = false;
   #inputEnabled = true;
+  #cursorTarget: CursorTarget | null = null;
   readonly #off: (() => void)[] = [];
 
   constructor(deps: SiteViewDeps) {
@@ -45,6 +58,19 @@ export class SiteViewController {
         this.requestReselect();
         this.#engine.requestRender();
       },
+    });
+    this.#cropLayer = new CropLayer(this.#engine.scene, this.#engine.camera);
+    this.crop = new CropController({
+      view: this.view,
+      layer: this.#cropLayer,
+      camera: () => this.navigator.camera,
+      size: () => ({ width: this.#engine.width, height: this.#engine.height }),
+      near: () => this.#engine.camera.near,
+      changed: (box, done) => deps.cropChanged?.(box, done),
+      reselectNow: () => this.reselectNow(),
+      requestReselect: () => this.requestReselect(),
+      requestRender: () => this.#engine.requestRender(),
+      cursor: (cursor) => this.#setCursor(cursor),
     });
     this.navigator = new CloudNavigator({
       frames: this.#engine,
@@ -63,11 +89,14 @@ export class SiteViewController {
         return box === null || cam === null ? 1 : moveSpeed(cam.position, box);
       },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
+      pointerClaim: this.crop,
     });
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
         this.view.flushUploads();
+        // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
+        this.crop.prepareFrame();
       }),
       this.#engine.onResize(() => this.requestReselect()),
       this.#engine.onContextLost(() => {
@@ -85,15 +114,40 @@ export class SiteViewController {
     return this.#userMoved;
   }
 
-  /** ポインタ・ホイール・キーの聞き手を付ける。 */
-  attach(canvas: Parameters<CloudNavigator['attach']>[0], win: Parameters<CloudNavigator['attach']>[1]): void {
+  /** ポインタ・ホイール・キーの聞き手を付ける。カーソルの形(取っ手の上・ドラッグ中)は canvas の style へ当てる。 */
+  attach(canvas: Parameters<CloudNavigator['attach']>[0] & CursorTarget, win: Parameters<CloudNavigator['attach']>[1]): void {
+    this.#cursorTarget = canvas;
     this.#off.push(this.navigator.attach(canvas, win));
   }
 
-  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。 */
+  #setCursor(cursor: CropCursor): void {
+    const style = this.#cursorTarget?.style;
+    if (style !== undefined) style.cursor = cursor;
+  }
+
+  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
   setInputEnabled(enabled: boolean): void {
     this.#inputEnabled = enabled;
-    if (!enabled) this.navigator.blur();
+    if (!enabled) {
+      this.navigator.blur();
+      this.crop.cancel();
+    }
+  }
+
+  /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。 */
+  setCrop(box: CropBox | null): void {
+    this.crop.setCrop(box);
+  }
+
+  /** 入れたときの箱: 今のカメラの視錐台とサイトの箱の共通部分を囲む箱。カメラが無ければサイトの箱、サイトの箱が無ければ null(詳細設計 §10.6)。 */
+  initialCropBox(): CropBox | null {
+    const site = this.view.bounds();
+    if (site === null) return null;
+    const cam = this.navigator.camera;
+    if (cam === null) return cropBoxFromBounds(site);
+    const aspect = this.#engine.width / Math.max(1, this.#engine.height);
+    // 遠平面は §5.6 と同じくサイトの箱の最も遠い点まで。
+    return visibleCropBox(site, frustumCorners(cam, aspect, FIT_NEAR_M, farPlane(cam.position, site)));
   }
 
   /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。 */
@@ -191,6 +245,7 @@ export class SiteViewController {
   dispose(): void {
     this.#disposed = true;
     for (const off of this.#off) off();
+    this.#cropLayer.dispose();
     this.view.reset();
     this.#engine.dispose();
   }
