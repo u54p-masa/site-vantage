@@ -210,8 +210,8 @@ cases:
     design_ref: "detailed-design.md §12.4.2、§10.4、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
-    input: "オービットの状態で偽の pointerClaim の down を a. 真 b. 偽 にして左・修飾なしで押して動かす。c. Shift + 左で押す。d. a のドラッグ中に Escape"
-    expected: "a. 移動が pointerClaim へ渡り、オービットは動かない b. 回す c. pointerClaim.down を呼ばずに平行移動 d. cancel が呼ばれ、既定の動作を止める"
+    input: "オービットの状態で、修飾なしの左だけを取る偽の pointerClaim の down を a. 真 b. 偽 にして左・修飾なしで押して動かす。c. Shift + 左で押す。d. a のドラッグ中に Escape"
+    expected: "a. 移動が pointerClaim へ渡り、オービットは動かない b. 回す c. pointerClaim.down は取らず(偽を返し)平行移動 d. cancel が呼ばれ、既定の動作を止める"
 
   # ---- 天井の高さ(ceiling.ts) ----
   - id: UT-1016

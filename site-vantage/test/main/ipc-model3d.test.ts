@@ -1,10 +1,16 @@
 // ipc.ts の 3D モデルと app:close の受け口(詳細設計 §14.4・§14.8.4)。ipc.test.ts が 50KB を超えるので分けた。
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { apiKey } from '../../src/main/cache/cache-key.ts';
+import { LEDGER_FILE, newPin, serializeLedger } from '../../src/main/cache/pin-ledger.ts';
 import { createRegistrar, registerModel3dIpc, type IpcRecord } from '../../src/main/ipc.ts';
 import { IvionError } from '../../src/main/ivion-client.ts';
 import { InvalidArgumentError, StorageError } from '../../src/main/model3d/storage-provider.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS } from '../../src/shared/model3d-api.ts';
+import { makeBackend } from './backend-harness.ts';
 import { bootMain, fakeIpcMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
 import { model3dHarness } from './model3d/backend-harness.ts';
@@ -146,5 +152,39 @@ describe('UT-1317 app:close は閉じる要求を送った後だけ受け、落�
     expect(win.closed).toBe(true);
     expect(sentClose()).toHaveLength(0);
     expect(dispose).toHaveBeenCalled();
+  });
+});
+
+describe('UT-1530 キャッシュ(PIN)から開いたサイトでも 3D モデルの配置の範囲を渡し、閉じたら外す', () => {
+  it('ログインが無い状態で PIN のサイトを開くと onSiteChanged に handle と範囲が届き、placementScope が引ける', async () => {
+    const URL_X = 'https://x.example/iv';
+    const dir = tmp();
+    const first = makeBackend(dir);
+    const v = first.b.instancesAdd(URL_X, 'X');
+    await first.cache.ready;
+    mkdirSync(join(dir, 'cache'), { recursive: true });
+    writeFileSync(join(dir, 'cache', LEDGER_FILE), serializeLedger([{ ...newPin('s1', v.id, 7, 'site7', false), state: 'done' }]));
+    const m = makeBackend(dir);
+    m.b.setTokensForTest(URL_X, { accessToken: 'opaque', refreshToken: 'r' });
+    m.b.instancesSelect(v.id);
+    await m.cache.ready;
+    // キャッシュから開くための datasets の記録(空の一覧)を PIN の所属で置く。
+    const body = new TextEncoder().encode('[]');
+    const sha = createHash('sha256').update(body).digest('hex');
+    const w = await m.cache.cloudCache()!.beginWrite(apiKey({ instanceId: v.id, siteId: 7, datasetId: null, kind: 'datasets', sha256: sha }), 's1');
+    await w.write(body);
+    await w.commit({ length: body.byteLength, sha256: sha });
+    m.cache.pin('s1')!.site = { ...m.cache.pin('s1')!.site, datasetsSha: sha };
+    m.b.authLogout();
+    expect(await m.b.sitesList()).toMatchObject({ offline: 'notLoggedIn' });
+    const seen: unknown[] = [];
+    m.b.onSiteChanged((site) => void seen.push(site));
+    const opened = await m.b.siteOpen(7);
+    expect(opened).toMatchObject({ offline: 'notLoggedIn' });
+    expect(seen.at(-1)).toEqual({ handle: opened.handle, scope: { instanceUrl: URL_X, siteId: 7 } });
+    expect(m.b.placementScope(opened.handle)).toEqual({ instanceUrl: URL_X, siteId: 7 });
+    m.b.siteClose();
+    expect(seen.at(-1)).toBeNull();
+    expect(() => m.b.placementScope(opened.handle)).toThrow(IvionError);
   });
 });

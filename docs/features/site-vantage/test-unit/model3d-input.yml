@@ -121,30 +121,29 @@ cases:
 
   - id: UT-1479
     type: blackbox
-    title: "持ち手の口は事象を運び、claim の後は視点を動かさず、pass の 3 px 以内の離しで click を届ける"
+    title: "持ち手の口は押下の中身と時刻を運び、取った後は視点を動かさず、取らない押下の 3 px 以内の離しで click を届ける"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/view/cloud-navigator.ts の持ち手の口"
-    design_ref: "detailed-design.md §14.7.1"
+    design_ref: "detailed-design.md §14.7.1、detailed-design.md §13.9.2"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
-    input: "偽の canvas に持ち手 H1(claim を返す)と H2(pass を返す)を順に置き、押下・移動・離しを送る。H1 を外し、H2 だけで 3 px と 4 px の離しを送る。計測の持ち手に右・Ctrl + 左・修飾なしの左を送る"
-    expected: "1. H1 が claim の間は H2 に届かず、移動・離し・取り消しが H1 に届き、カメラが動かない。2. H2 だけでは視点が動き、3 px の離しで click が H2 に届き、4 px では届かない。3. 事象がボタン・修飾キー・時刻を持つ。4. 計測の持ち手は修飾なしの左以外に pass"
-    note: "4.(計測の持ち手は修飾なしの左以外に pass)は、計測の持ち手がこのブランチにまだ無いため、計測のブランチ site-vantage-measure を取り込むときにテストを足す。"
+    input: "偽の canvas に持ち手 H1(取る)と H2(取らない)を順に置き、押下・移動・離しを送る。H1 を外し、H2 だけで 3 px と 4 px の離しを送る。実物の MeasureController の選んだ計測の印の上に右・中・Ctrl + 左・Shift + 左・Alt + 左・修飾なしの左の押下と、道具を選んだ間の右・Ctrl + 左・修飾なしの左のクリックを送り、ナビゲータを通して右の押下も送る"
+    expected: "1. H1 が取った間は H2 に届かず、移動・離し・取り消しが H1 に届き、カメラが動かない。2. H2 だけでは視点が動き、3 px の離しで click が H2 に届き、4 px では届かない。3. down と click が座標・時刻・押下の中身(ボタン・Shift・Ctrl・Alt・ポインタ)を持つ。4. 計測の持ち手は修飾なしの左(Alt は見ない)だけを取り、右・中・Ctrl + 左・Shift + 左のクリックでは点を置かない。右の押下は視点の操作へ進む"
 
   - id: UT-1480
     type: blackbox
-    title: "SiteViewController は持ち手を 3D モデルの先・計測・3D モデルの後の順に並べる"
+    title: "SiteViewController は持ち手を 3D モデルの先・クロップの取っ手・計測・3D モデルの後の順に並べる"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/site-view-controller.ts と model3d-controller.ts"
-    design_ref: "detailed-design.md §14.7.1、functional-design.md §13.11.3"
+    design_ref: "detailed-design.md §14.7.1、detailed-design.md §13.9.2、functional-design.md §13.11.3"
     spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
     implemented: true
-    input: "計測の偽の持ち手と Model3dController を持つ SiteViewController に、ギズモに当たる左・計測が受ける左・選択になる左を送る"
-    expected: "1. 並びが [3D モデルの先, 計測, 3D モデルの後]。2. ギズモに当たる左は計測に届かない。3. 計測が claim した押下は 3D モデルの後に届かない"
+    input: "計測の位置に偽の持ち手を置き Model3dController を載せた SiteViewController に、ギズモに当たる左・計測が受ける左・選択になる左を送る。3D モデルを外す"
+    expected: "1. 並びが [3D モデルの先(カーソルを当て直す包み), クロップの取っ手, 計測, 3D モデルの後] で、外すと [クロップの取っ手, 計測]。2. ギズモに当たる左は計測に届かない。3. 計測が claim した押下は 3D モデルの後に届かない"
 
   - id: UT-1481
     type: blackbox
@@ -353,3 +352,16 @@ cases:
     implemented: true
     input: "モデルが 0 件・全部非表示・面の法線が無いジオメトリ・インデックスなしのジオメトリ"
     expected: "前の 2 つは当たりなし。法線の無い面は三角形から法線を作り、インデックスなしでも当たる"
+
+  - id: UT-1531
+    type: blackbox
+    title: "ギズモのハンドルの上は grab、ドラッグの間は grabbing を canvas に当てる(クロップの取っ手と同じ段)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #applyCursor・useModel3d と model3d-controller.ts の cursor"
+    design_ref: "detailed-design.md §13.9.2、detailed-design.md §14.7.3"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "style を持つ偽の canvas を付けた SiteViewController に Model3dController を載せ、選んだモデルのギズモの Z のハンドルの上へ動かし、押し、離し、何も無い所へ動かす"
+    expected: "カーソルが grab → grabbing → grab → 空の順になる"

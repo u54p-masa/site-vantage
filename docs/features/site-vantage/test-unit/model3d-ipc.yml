@@ -378,3 +378,17 @@ cases:
     implemented: true
     input: "ハンドラが IvionError・StorageError・toResultError を持たない Error・文字列を投げる。記録の口が有効・無効"
     expected: "前の 2 つは toResultError の値、後の 2 つも ok: false で、メッセージを載せない。記録の口が有効なときだけ ipcLog に残る"
+
+  - id: UT-1530
+    type: blackbox
+    title: "キャッシュ(PIN)から開いたサイトでも 3D モデルの配置の範囲を渡し、閉じたら外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#openOffline・siteClose・placementScope・onSiteChanged"
+    design_ref: "detailed-design.md §14.4.1、detailed-design.md §8.10.4"
+    spec_file: site-vantage/test/main/ipc-model3d.test.ts
+    implemented: true
+    input: "サイト 7 の PIN(datasets の記録あり)を置き、ログアウトしてキャッシュから site:open する。onSiteChanged を聞き、placementScope を引き、siteClose する"
+    expected: "1. 開くと onSiteChanged に {handle, scope: {instanceUrl, siteId: 7}} が届き、placementScope が同じ範囲を返す。2. 閉じると null が届き、閉じた handle の placementScope は aborted"
+

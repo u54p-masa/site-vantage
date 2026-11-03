@@ -91,6 +91,32 @@ describe('Model3dController', () => {
     expect(h.site.pointerClaims).toEqual([h.site.crop, measure.claim]);
   });
 
+  it('UT-1531 ギズモのハンドルの上は grab、ドラッグの間は grabbing を canvas に当てる(クロップの取っ手と同じ段)', () => {
+    const h = model3dHarness();
+    const style = { cursor: '' };
+    const canvasTarget = new EventTarget();
+    const canvas = {
+      style,
+      addEventListener: canvasTarget.addEventListener.bind(canvasTarget),
+      removeEventListener: canvasTarget.removeEventListener.bind(canvasTarget),
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      setPointerCapture: () => undefined,
+    } as unknown as Parameters<typeof h.site.attach>[0];
+    const winTarget = new EventTarget();
+    h.site.attach(canvas, { addEventListener: winTarget.addEventListener.bind(winTarget), removeEventListener: winTarget.removeEventListener.bind(winTarget) } as unknown as Parameters<typeof h.site.attach>[1]);
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('N');
+    const handle = zHandle(h);
+    h.site.navigator.move(handle.x, handle.y);
+    expect(style.cursor).toBe('grab');
+    h.site.navigator.down(handle.x, handle.y, 0, {}, 1);
+    expect(style.cursor).toBe('grabbing');
+    h.site.navigator.up(handle.x, handle.y);
+    expect(style.cursor).toBe('grab');
+    h.site.navigator.move(1, 1);
+    expect(style.cursor).toBe('');
+  });
+
   it('UT-1482 コントローラは命令をギズモ・拾う口・場面の呼び出しに替え、捕まえと 5 秒の時計を扱う', () => {
     const cloud = [nodeOf([[0, 5, 0]])];
     const h = model3dHarness({ drawn: () => cloud });
