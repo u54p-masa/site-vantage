@@ -24,6 +24,7 @@ updated: 2026-11-03
 | 10. 体積の計測 | [functional-design/volume.md](functional-design/volume.md) |
 | 11. 点群のドールハウス表示 | [functional-design/dollhouse.md](functional-design/dollhouse.md) |
 | 12. 計測 | [functional-design/measure.md](functional-design/measure.md) |
+| 17. 部材の当てはめによるモデル化 | [functional-design/bim.md](functional-design/bim.md)(§17〜§17.7)、[functional-design/bim-run.md](functional-design/bim-run.md)(§17.8〜§17.16) |
 
 ## 1. アーキテクチャ設計
 
