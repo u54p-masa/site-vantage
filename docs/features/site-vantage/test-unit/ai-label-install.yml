@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(AI のラベル付け — 導入先と記録・配布物・導入のジョブ・未完の片付け・token・調べと判定・窓口)。帯は UT-1660〜UT-1699 / UT-W920〜UT-W934。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: 導入先は mkdtemp の一時フォルダ。子プロセス(tar.exe・uv・wsl.exe・curl.exe・probe・verify・fetch)は偽の spawn で、決めた行を標準出力へ書く。配布物の zip は試験の中で作る。段の表は manifest の tiers を段 1〜4 = GPU 6・6・12・20 GB、PC 16・16・16・32 GB とする。
+# 共通: 導入先は mkdtemp の一時フォルダ。子プロセス(tar.exe・uv・wsl.exe・curl.exe・probe・verify・fetch)は偽の spawn で、決めた行を標準出力へ書く。配布物の zip は試験の中で作る。段の表は manifest の tiers を段 1〜4 = 実際の空き VRAM 3.5・4.5・7・20 GB、PC 16・16・16・32 GB とする。
 cases:
   - id: UT-1660
     type: blackbox
@@ -77,7 +77,7 @@ cases:
     design_ref: "detailed-design.md §15.5.2"
     spec_file: site-vantage/test/main/ai/manifest.test.ts
     implemented: false
-    input: "format 1、version 1.2.3、apiVersion 1、files・compat・models(licenseUrl が https://huggingface.co/ と https://github.com/ で始まる)・tiers(swap・together)・disk・wslImage を持つ manifest"
+    input: "format 1、version 1.2.3、apiVersion 1、files・compat・models(licenseUrl が https://huggingface.co/ と https://github.com/ で始まる。include が GGUF の本体と mmproj の名前)・llama(native が https://github.com/ggml-org/llama.cpp/releases/download/ で始まり、wsl が null)・tiers(swap・together)・disk・wslImage を持つ manifest"
     expected: "値どおりに読め、段の閾値が manifest の値になる(アプリの定数を使わない)"
 
   - id: UT-1666
@@ -90,7 +90,7 @@ cases:
     design_ref: "detailed-design.md §15.5.2"
     spec_file: site-vantage/test/main/ai/manifest.test.ts
     implemented: false
-    input: "UT-1665 から 1 か所ずつ変える: a. format 2 b. version 1.2 c. licenseUrl が http://huggingface.co/x・https://huggingface.co.evil.example/x・https://example.com/x d. residency が other e. tiers の gpuMiB が負 f. files が無い g. JSON でない"
+    input: "UT-1665 から 1 か所ずつ変える: a. format 2 b. version 1.2 c. licenseUrl が http://huggingface.co/x・https://huggingface.co.evil.example/x・https://example.com/x d. residency が other e. tiers の gpuMiB が負 f. files が無い g. JSON でない h. llama.native の url が https://github.com/ggml-org/llama.cpp/releases/download/ で始まらない i. include の名前が ../x・a/b・a\\b"
     expected: "どれも理由 manifest で受けない"
 
   - id: UT-1667
@@ -273,7 +273,7 @@ cases:
     spec_file: site-vantage/test/main/ai/install-job.test.ts
     implemented: false
     input: "目印の token を保存して SAM 3.1 と Qwen 2B を取り、偽の fetch が a. 両方成功 b. SAM で error kind gated を返す"
-    expected: "1. 引数が --repo <repo> --revision <revision> で token を含まない。2. 標準入力の 1 行目が token で、書いた後に閉じる。3. 環境に HF_TOKEN が無い。4. b は SAM の取得を止めて failure が gated で記録を書かない"
+    expected: "1. 引数が --repo <repo> --revision <revision> と、include のあるモデルでは名前ごとの --include <名前> で、token を含まない。2. 標準入力の 1 行目が token で、書いた後に閉じる。3. 環境に HF_TOKEN が無い。4. b は SAM の取得を止めて failure が gated で記録を書かない"
 
   - id: UT-1681
     type: blackbox
@@ -363,12 +363,12 @@ cases:
     design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.7"
     spec_file: site-vantage/test/main/ai/ai-judge.test.ts
     implemented: false
-    input: "満たす調べの結果から 1 つずつ崩す: a. 機器なし b. 計算能力 7.4 c. ドライバが互換の表より古い d. cudaAvailable が偽 e. SAM の complete が偽 f. メモリが段 1 の閾値未満 g. 記録が壊れ h. 口の版の不一致 i. 調べの時間切れ j. 調べの失敗。記録なしも渡す"
+    input: "満たす調べの結果から 1 つずつ崩す: a. 機器なし b. 計算能力 7.4 c. ドライバが互換の表より古い d. cudaAvailable が偽 e. SAM の complete が偽 f. GPU の総量は段 1 の閾値以上で、実際の空き(freeMiB)が段 1 の閾値未満 g. 記録が壊れ h. 口の版の不一致 i. 調べの時間切れ j. 調べの失敗。記録なしも渡す"
     expected: "満たす結果は usable。a・b は noGpu、c・d は oldDriver、e は noSamWeights、f は lowMemory、g は recordBroken、h は apiMismatch、i は probeTimeout、j は probeFailed で unusable。記録なしは notInstalled"
 
   - id: UT-1688
     type: blackbox
-    title: "選べる段は GPU と PC のメモリが閾値以上で Qwen が導入済みの段"
+    title: "選べる段は実際の空き VRAM と PC のメモリが閾値以上で Qwen が導入済みの段"
     origin: agent
     status: active
     priority: high
@@ -376,8 +376,8 @@ cases:
     design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.3"
     spec_file: site-vantage/test/main/ai/ai-judge.test.ts
     implemented: false
-    input: "a. GPU 12 GB ちょうど・PC 16 GB ちょうど・Qwen 2B・4B・8B を導入済み b. a の GPU を 12 GB − 1 MiB c. a から Qwen 8B を外す d. GPU 24 GB・PC 32 GB − 1 MiB・全モデル e. Qwen が 1 つも無い"
-    expected: "選べる段と自動の段が a. 1・2・3 と 3 b. 1・2 と 2 c. 1・2 と 2 d. 1・2・3 と 3 e. 無し。e は文の指示を使えず理由 noTier、語の指示は使える"
+    input: "a. 空き 7 GB ちょうど・PC 16 GB ちょうど・Qwen 2B・4B・8B を導入済み b. a の空きを 7 GB − 1 MiB c. a から Qwen 8B を外す d. 空き 24 GB・PC 32 GB − 1 MiB・全モデル e. Qwen が 1 つも無い f. 総量 6,143 MiB・空き 5,105 MiB(RTX 2060 の WSL2)・PC 32 GB・全モデル"
+    expected: "選べる段と自動の段が a. 1・2・3 と 3 b. 1・2 と 2 c. 1・2 と 2 d. 1・2・3 と 3 e. 無し f. 1・2 と 2。e は文の指示を使えず理由 noTier、語の指示は使える。どれも判定に totalMiB を使わない"
 
   - id: UT-1689
     type: blackbox
@@ -389,12 +389,12 @@ cases:
     design_ref: "detailed-design.md §15.9.3、functional-design.md §14.2.3"
     spec_file: site-vantage/test/main/ai/ai-judge.test.ts
     implemented: false
-    input: "選べる段が 1・2・3 で、設定の段が a. auto b. 2 c. 4(Qwen 30B が無い) d. 3 の後に GPU を 8 GB の機器へ替えて調べ直す"
+    input: "選べる段が 1・2・3 で、設定の段が a. auto b. 2 c. 4(Qwen 30B が無い) d. 3 の後に実際の空きが 5 GB の機器へ替えて調べ直す"
     expected: "使う段が a. 3 b. 2 c. 3 で tierFallback が modelMissing d. 2 で tierFallback が gpuMemory。どれも settings.json の段が変わらない"
 
   - id: UT-1690
     type: blackbox
-    title: "使う GPU は総量の最も大きい機器"
+    title: "使う GPU は実際の空きの最も大きい機器"
     origin: agent
     status: active
     priority: normal
@@ -402,12 +402,12 @@ cases:
     design_ref: "detailed-design.md §15.5.5"
     spec_file: site-vantage/test/main/ai/ai-judge.test.ts
     implemented: false
-    input: "機器が 番号 0 に 24 GB・番号 1 に 8 GB、および 番号 0 に 8 GB・番号 1 に 24 GB"
-    expected: "どちらも 24 GB の機器の名前と番号を返し、閾値の判定にその機器のメモリを使う"
+    input: "機器が 番号 0 に総量 24 GB・空き 6 GB、番号 1 に総量 12 GB・空き 11 GB、および番号を入れ替えた組"
+    expected: "どちらも空き 11 GB の機器の名前と番号を返し、閾値の判定にその機器の freeMiB を使う"
 
   - id: UT-1691
     type: blackbox
-    title: "調べは 60 秒で打ち切り、最後の JSON の行を読み、実行中は流さない"
+    title: "調べは 60 秒で打ち切り、最後の JSON の行を読み、推論の部品が止まっているときだけ流す"
     origin: agent
     status: active
     priority: high
@@ -415,8 +415,8 @@ cases:
     design_ref: "detailed-design.md §15.5.5"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
     implemented: false
-    input: "a. 偽の probe が JSON の行を 2 行書いて 59,999 ms で終わる b. 60,000 ms まで終わらない c. 実行中に段の設定を変える"
-    expected: "a は 2 行目で判定する。b は子を終わらせて probeTimeout。c は実行の終わりまで probe を起こさず、終わった後に 1 回起こす"
+    input: "a. 偽の probe が JSON の行を 2 行書いて 59,999 ms で終わる b. 60,000 ms まで終わらない c. 実行中に段の設定を変える d. 推論の部品が idle のときに段の設定を変える"
+    expected: "a は 2 行目で判定する。b は子を終わらせて probeTimeout。c は実行の終わりまで probe を起こさず、終わった後に 1 回起こす。d は推論の部品が stopped になってから probe を起こす"
 
   - id: UT-1692
     type: blackbox
@@ -467,8 +467,8 @@ cases:
     design_ref: "detailed-design.md §15.5.3"
     spec_file: site-vantage/inference/tests/test_fetch.py
     implemented: false
-    input: "huggingface_hub.snapshot_download を偽にし、標準入力の 1 行目に目印の token を渡して --repo と --revision で流す。偽が a. 成功 b. 403 の例外 を返す"
-    expected: "1. snapshot_download の token 引数が目印で、os.environ に HF_TOKEN が無く、一時フォルダと出力に目印が無い。2. a は progress と result の行、b は {event: error, kind: gated} の行を標準出力に書く"
+    input: "huggingface_hub.snapshot_download を偽にし、標準入力の 1 行目に目印の token を渡して --repo と --revision(c は 2 つの --include を足す)で流す。偽が a. 成功 b. 403 の例外 c. 成功 を返す"
+    expected: "1. snapshot_download の token 引数が目印で、os.environ に HF_TOKEN が無く、一時フォルダと出力に目印が無い。2. a は progress と result の行、b は {event: error, kind: gated} の行を標準出力に書く。3. a・b は allow_patterns を渡さず、c は allow_patterns が 2 つの名前だけ"
 
   - id: UT-1696
     type: blackbox
@@ -480,8 +480,8 @@ cases:
     design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.7"
     spec_file: site-vantage/inference/tests/test_probe.py
     implemented: false
-    input: "torch と CUDA の問い合わせを偽にし、機器 2 つ・CUDA が使える場合と、torch の import が失敗する場合で流す"
-    expected: "最後の行が devices・driverCuda・torch・cudaAvailable・ramMiB・models のキーを持つ JSON。モデルの読み込みを呼ばない。import の失敗でも標準出力に例外の原文とスタックを出さない"
+    input: "torch と CUDA の問い合わせ(mem_get_info を含む)と llama-server の --version を偽にし、機器 2 つ・CUDA が使える場合と、torch の import が失敗する場合と、llama-server の版が固定したタグと違う場合で流す"
+    expected: "最後の行が devices・driverCuda・torch・cudaAvailable・llama・ramMiB・models のキーを持つ JSON で、devices の各要素が index・name・totalMiB・freeMiB・capability を持ち、freeMiB が mem_get_info の空き。版の違いは llama.ok が偽。モデルの読み込みを呼ばない。import の失敗でも標準出力に例外の原文とスタックを出さない"
 
   - id: UT-W920
     type: whitebox

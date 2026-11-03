@@ -149,7 +149,7 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `ai:status`・`ai:changed` | なし | `AiStatus`: `installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(§15.3.1 の状態名)・`form`・`precision`・`gpu`(`{name, totalMiB}`)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null) |
+| `ai:status`・`ai:changed` | なし | `AiStatus`: `installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(§15.3.1 の状態名)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null) |
 | `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl` のどれか | なし。ファイルの選択を取りやめたら `aborted` |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
@@ -242,7 +242,7 @@
 - 筋書きで、応答の遅れ・N 要求目でのプロセスの終わり・署名の誤り・面の `badFormat`・`gpuMemory`・`fetch` の 403・`verifyEnv` の不通過を起こせる。
 - E2E では導入の記録を試験の置き場に置き、Windows で直接の形として起動させる。WSL2 の形と実モデルは GPU の PC での利用者の手作業とする(タスクの決定事項)。
 
-推論の部品の Python の試験(pytest)は、モデルの部品を偽の実装に替えて `server.py`・`auth.py`・`frames.py`・`boxes.py`・`segment.py`・`residency.py` の段取りを確かめる。偽の実装は `tests/` に置き、パッケージに入れない。
+推論の部品の Python の試験(pytest)は、モデルの部品を偽の実装に替えて `server.py`・`auth.py`・`frames.py`・`boxes.py`・`segment.py`・`residency.py`・`llama_server.py` の段取りを確かめる。`llama_server.py` は、引数と環境を控えて決めたポートで待ち受ける偽の実行ファイルで確かめる。偽の実装は `tests/` に置き、パッケージに入れない。
 
 ### 15.12. 定数
 
@@ -258,6 +258,7 @@
 | 時間 | 準備の行 30 秒・読み込み 5 分・無操作 10 分・取り消し 10 秒・停止 5 秒・健康確認 1 秒(読み込み中)と 5 秒(実行中)・調べ 60 秒・worker の猶予 2 秒 | `inference-process.ts`・`ai-service.ts`・`ai-run.ts` |
 | HMAC | 時刻のずれ 30 秒・使い捨ての控え 60 秒・失敗 10 秒に 5 回で 60 秒の拒否・本文 64 MiB | `inference/src/sv_inference/auth.py`・`server.py` |
 | WSL2 | 外の待ち受けの読み直し 0.5 秒ごと 5 秒・ポートの競合のやり直し 3 回 | `wsl.ts` |
+| llama-server | 文脈 4,096・画像のトークンの下限 1,024・準備の確かめ 0.5 秒ごと・ポートのやり直し 3 回・2B の繰り返しの抑制の値(機能設計 §14.2.4 の照合で決める) | `inference/src/sv_inference/llama_server.py`・`models/qwen.py` |
 
 ### 15.13. なぜその構造か
 
@@ -304,7 +305,7 @@
 | §14.4・§14.12 | `shared/ai-api.ts`・`ipc.ts`・`settings-store.ts` | §15.9 |
 | §14.5 | `ai-label-section.ts`・`ai-label-list.ts`・`inference-dialog.ts`・`pano-markers.ts`・3 つのサービス | §15.10 |
 | §14.6・§14.11 | `ai-run.ts`・`ai-service.ts` | §15.10.2 |
-| §14.7 | `segment.py`・`boxes.py`・`translate.py` | §15.2.1 |
+| §14.7 | `segment.py`・`boxes.py`・`translate.py`・`models/qwen.py`・`llama_server.py` | §15.1.3・§15.2.1 |
 | §14.8 | `pano-source.ts`・`nvr.ts`・`image-decode.ts`・`equirect.ts`・`cube-faces.ts`・`face-merge.ts` | §15.6 |
 | §14.9 | `full-res-reader.ts`・`depth-grid.ts`・`label-candidates.ts`・`label-core.ts`・`work-files.ts` | §15.7 |
 | §14.10 | `label-repository.ts`・`label-codec.ts`・`cloud-version.ts`・`label.service.ts`・`label-paint.ts` | §15.8・§15.10.3 |
@@ -316,5 +317,7 @@
 - 未決(実装の前に実物で決める):
   - 画像の一覧の位置と向きの項目の名前・座標系(サイトかデータセットか)・位置がカメラの中心を指すか・四元数の向きが BE の `cam_head` と同じか。kke の実物の応答を読み、点群を写したときに既知の物の縁がそろうことで決める。
   - app:// の OPFS が使えるか(`standard`・`secure` の特権を持つので使える見込み)。使えなければ作業の置き場を main へ移す口を足す。
-  - 段の閾値と予算の値(実測待ち。値は配布物の `manifest.json` と機能設計 §14.9.2 で差し替える)。
+  - 段の閾値と予算の値(SAM 3.1 と基準の PC の実測待ち。値は配布物の `manifest.json` と機能設計 §14.9.2 で差し替える)。
+  - 1 つずつ載せる段の Qwen3-VL の載せ替え(llama-server を止めて起動し直すか、GPU のメモリを空けさせるか)。実装の段で時間とメモリを測って決め、`residency.py` の中で閉じる(機能設計 §14.2.3)。
+  - WSL2 の形の llama-server の取得先(`manifest.json` の `llama.wsl`)と、Qwen3-VL-30B-A3B の公式の GGUF の有無(機能設計 §14.15)。
   - libjpeg-turbo・libwebp の wasm 版の具体の部品と版、その配布物への載せ方。

@@ -69,7 +69,7 @@ site-vantage/inference/
   pyproject.toml  requirements-win.lock  requirements-linux.lock
   src/sv_inference/
     __main__.py  server.py  auth.py  frames.py  protocol.py
-    segment.py  boxes.py  translate.py  residency.py
+    segment.py  boxes.py  translate.py  residency.py  llama_server.py
     models/sam.py  models/qwen.py
     probe.py  verify.py  fetch.py
   wsl/  setup-root.sh  setup-user.sh  serve  check-listen  stop-leftover
@@ -85,9 +85,21 @@ site-vantage/inference/
 | `frames.py`・`protocol.py` | 本文の形(§15.2.1)と、要求・応答の検証 |
 | `segment.py` | 1 要求の段取り。面ごとに Qwen3-VL → 箱 → SAM、または SAM に語。面の間と Qwen3-VL と SAM の間で取り消しを見る |
 | `boxes.py` | Qwen3-VL の返答の読みと箱の扱い(機能設計 §14.7 の表)。純関数 |
-| `residency.py` | 段に従うモデルの載せ方(1 つずつ・同時)と、GPU と PC のメモリの間の退かしと戻し |
-| `models/sam.py`・`models/qwen.py` | 公式の実装の呼び出しの薄い包み。精度と量子化の指定だけを持つ |
+| `residency.py` | 段に従うモデルの載せ方(1 つずつ・同時)と載せ替え。SAM は GPU と PC のメモリの間で退かして戻し、Qwen3-VL は llama-server を止めて起動し直すか GPU のメモリを空けさせる(どちらにするかは機能設計 §14.2.3 のとおり実装の段で測って決め、`residency.py` の中だけで切り替える) |
+| `llama_server.py` | llama-server の子プロセスの起動の引数と環境・ポートと待ち受けの持ち主の確かめ・準備の待ち・親への結び付け・止め(下記)。モデルを持たないので偽の実行ファイルで試験する |
+| `models/sam.py`・`models/qwen.py` | 公式の実装の呼び出しの薄い包み。`sam.py` は精度の指定、`qwen.py` は llama-server の OpenAI 互換の口(`/v1/chat/completions`)への問いと生成の設定(決まった手順・出力の長さの上限・2B の繰り返しの抑制)を持つ。Transformers の代わりの実装も `qwen.py` の同じ口の裏に置く |
 | `probe.py`・`verify.py`・`fetch.py` | 調べ・確かめ(環境と見本)・モデルの取得。進みは標準出力の JSON の行(§15.5.3) |
+
+llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
+
+- 置き場: 版の環境の `versions/<版>/llama/`(Windows は `llama-server.exe` と CUDA の DLL、WSL2 は中の同じ置き場)。§15.5.3 の `env` の段で取る。
+- 引数: `--host 127.0.0.1 --port <p>`、`-m <本体の GGUF>`・`--mmproj <mmproj の GGUF>`(`HF_HOME` の下の記録の revision のファイルを直接指す。取得の機能を使う引数は渡さない)、全層を GPU へ、文脈 4,096、`--image-min-tokens 1024`、`--no-webui`、並びの数 1。値は配布物の Python が持ち、アプリと manifest から受けない。
+- 鍵: `secrets.token_hex(32)` で起動ごとに作り、子の環境変数 `LLAMA_API_KEY` で渡す(コマンド行・ファイルに出さない)。子の環境は §15.3.1 の許した変数にこれを足したものだけで、main の鍵を含めない。要求は `Authorization: Bearer` で鍵を付ける。
+- ポート: `127.0.0.1:0` に bind して OS が決めたポートを読んで閉じ、そのポートで起動する。起動の後、待ち受けの持ち主が子の pid であることを `psutil.net_connections` で確かめ、違えば子を止めて別のポートで起動し直す(3 回まで。通らなければ読み込みの失敗)。
+- 準備: `GET /health` が 200 になるまで 0.5 秒ごとに待つ。上限は推論の部品の読み込みの上限(§15.3.1 の 5 分)に含める。
+- 親への結び付け: Windows は子を `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` の Job Object に入れ、Linux は子の起動の前に `prctl(PR_SET_PDEATHSIG, SIGKILL)` を置く。推論の部品がどう終わっても子が残らない。
+- 出力: 子の標準出力と標準エラーは読み捨てる(行の数だけを数える)。ログのファイルを持たせない。
+- 失敗: 子の終わり・HTTP の失敗・時間切れはその面の `modelFailed`・`timeout`(§15.2.2)とし、次の Qwen3-VL の要求で起動し直す。読み込みの GPU のメモリ不足は 503 `gpuMemory`。
 
 #### 15.1.4. 既存のファイルの変更
 
@@ -115,7 +127,7 @@ site-vantage/inference/
 | 要求 | 要求の本文 | 応答の本文 |
 |---|---|---|
 | `POST /v1/hello` | JSON `{challenge}`(16 バイトの 16 進) | JSON `{apiVersion, port, pid, form, challenge, serverTime}` |
-| `GET /v1/health` | なし | JSON `{state, tier, precision, form, models: [{id, revision, place}], gpuMemoryUsedMiB}`。`state` は `loading`・`idle`・`busy`・`failed`、`place` は `gpu`・`cpu`・`none` |
+| `GET /v1/health` | なし | JSON `{state, tier, precision, form, models: [{id, revision, place}], gpuMemoryUsedMiB}`。`state` は `loading`・`idle`・`busy`・`failed`、`place` は `gpu`・`cpu`・`none`(`none` は llama-server を止めたなど GPU にも PC のメモリにも無い)。`gpuMemoryUsedMiB` は推論の部品の起動の直後(モデルを読む前)の空きからの減り(CUDA の空きの量で測り、llama-server の分を含む) |
 | `POST /v1/translate` | JSON `{text}` | JSON `{phrase}` |
 | `POST /v1/segment` | 枠の形(下記) | 枠の形(下記) |
 | `POST /v1/cancel` | JSON `{requestId}` | JSON `{found}` |
@@ -240,7 +252,7 @@ sequenceDiagram
 
 #### 15.3.3. 停止と残ったプロセス
 
-- 停止の順: `POST /v1/shutdown` → 5 秒待つ → `kill`(Windows は `taskkill /T /F /PID <pid>`。子のプロセスの木ごと)→ WSL2 の形は §15.4 の残りの片付け。どの段でも、子の `exit` を見たら `stopped` にする。
+- 停止の順: `POST /v1/shutdown`(推論の部品は llama-server を止めてから終わる)→ 5 秒待つ → `kill`(Windows は `taskkill /T /F /PID <pid>`。llama-server を含む子のプロセスの木ごと)→ WSL2 の形は §15.4 の残りの片付け。どの段でも、子の `exit` を見たら `stopped` にする。
 - 取り消しの期限: `cancelling` で 10 秒たっても `cancelled` の応答が無ければ停止の順へ進む。プロセスが終われば GPU のメモリが空くので、要件 AC-330 の 30 秒はこの順(10 + 5 秒と片付け)で守る。
 - アプリの終了(`before-quit`): 実行を取り消し、停止の順を最大 5 秒だけ待って終わる。終わり切らなくても、推論の部品は標準入力の終わりで自分で止まる。
 - 残ったプロセスの片付け(アプリの起動のとき): `runtime.json` があれば、その pid のプロセスが在り、実行ファイルのパスが導入先の版の環境の下にあるときだけ終わらせる(pid の使い回しで別のプロセスを止めないため)。WSL2 の形は §15.4 の `stop-leftover` を流す。終えたら `runtime.json` を消す。
@@ -256,7 +268,7 @@ sequenceDiagram
 | 3. 中の待ち受け | `wsl.exe -d SiteVantage-Inference --exec /home/sv/inference/bin/check-listen <ポート>` | 出力が `127.0.0.1:<ポート>` の 1 行だけ(`ss -Hltn` を読む) |
 | 4. 外の待ち受け | `listen-check.ts` | NAT の形: そのポートの待ち受けの持ち主が `wslrelay.exe` で、アドレスが `127.0.0.1`・`::1` だけ。ミラーの形: Windows の表にそのポートの待ち受けが無い。転送の待ち受けが現れるまで 0.5 秒ごとに 5 秒まで読み直す |
 | 5. 相手の確かめ | `POST /v1/hello` | §15.3.2。`form` が `wsl` |
-| 残りの片付け | `wsl.exe -d SiteVantage-Inference --exec /home/sv/inference/bin/stop-leftover` | 推論の部品のプロセス(利用者 `sv` の `sv_inference serve`)を止める |
+| 残りの片付け | `wsl.exe -d SiteVantage-Inference --exec /home/sv/inference/bin/stop-leftover` | 推論の部品のプロセス(利用者 `sv` の `sv_inference serve`)と、版の環境の `llama/` の下の `llama-server` を止める |
 
 - 段 4 で他のプロセスの待ち受けが見つかったら、子を止めて段 2 からやり直す(推論の部品は毎回 OS にポートを決めさせるので別のポートになる)。3 回で通らなければ起動の失敗(理由 `portConflict`)。
 - `serve` の引数の版は記録の今の版で、`inference-paths.ts` の形の検証を通したものだけを渡す。`serve` は版の環境の Python で `sv_inference serve` を `exec` する。
@@ -288,7 +300,7 @@ inference/
 | `current`・`previous` | `{version, form, apiVersion}`(`form` は `native`・`wsl`)。`previous` は null を許す |
 | `distro` | `SiteVantage-Inference` か null |
 | `models` | モデルの ID → `{revision, licenseName, licenseUrl, consentAt}`。取り終えたモデルだけ |
-| `verification` | 版 → `{at, tiers: {段: {precision, secondsPerFace, peakGpuMiB, peakRamMiB}}}` |
+| `verification` | 版 → `{at, tiers: {段: {precision, secondsPerFace, peakGpuMiB, peakRamMiB}}}`(`peakGpuMiB` は実際の空き VRAM の待機時からの減りの最大) |
 
 `job.json`: `{op, version, form, startedAt, created}`。`created` はジョブが作ったもの(版のフォルダ・ディストリビューション・取り始めたモデル)の列で、作る前に書き足す。
 
@@ -304,8 +316,9 @@ inference/
 | `format`・`version`・`apiVersion` | 形式の版(1)・配布物の版・口の版 |
 | `files` | 相対パス → SHA-256。`manifest.json` 自身を除く全ファイル |
 | `compat` | `native`・`wsl` ごとの互換の表の版(機能設計 §14.2.2) |
-| `models` | モデルの表(機能設計 §14.2.3)の行。`id`・`repo`・`revision`・`licenseName`・`licenseUrl`・`gated`・`quant`・`sizeBytes`。`licenseUrl` は `https://huggingface.co/` か `https://github.com/` で始まるものだけを受ける |
-| `tiers` | 段の表。`tier`・`qwen`(モデルの ID)・`residency`(`swap`・`together`)・`gpuMiB`・`ramMiB`(閾値) |
+| `models` | モデルの表(機能設計 §14.2.3)の行。`id`・`repo`・`revision`・`licenseName`・`licenseUrl`・`gated`・`quant`・`include`・`sizeBytes`。`licenseUrl` は `https://huggingface.co/` か `https://github.com/` で始まるものだけを受ける。`include` は取るファイルの名前の列(GGUF の本体と mmproj。名前に `/`・`\`・`..` を含まない。無ければ全部を取る) |
+| `llama` | `native`・`wsl` ごとの llama.cpp の実行ファイル `{tag, url, sha256}`。`url` は `https://github.com/ggml-org/llama.cpp/releases/download/` で始まるものだけを受ける。`wsl` は null を許す(公式の配布物が無い間。機能設計 §14.15) |
+| `tiers` | 段の表。`tier`・`qwen`(モデルの ID)・`residency`(`swap`・`together`)・`gpuMiB`(実際の空き VRAM の閾値)・`ramMiB`(PC のメモリの閾値) |
 | `disk` | 環境と一時ファイルの見積もりのバイト数 |
 | `wslImage` | Ubuntu 24.04 の WSL のイメージの URL と SHA-256 |
 
@@ -319,16 +332,16 @@ inference/
 
 | 操作 | 段 |
 |---|---|
-| 導入 | `select`(OS のファイルの選択)→ `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `env`(`uv venv --python 3.12` と `uv pip sync requirements-win.lock`)→ `verifyEnv` → 通らなければ `askWsl` で答えを待つ → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
-| WSL2 へ切り替え | `askWsl` の答えが WSL2 なら `wslImage`(`curl.exe` で取り、SHA-256 を確かめる)→ `wslImport`(`wsl.exe --import SiteVantage-Inference <導入先>\wsl <イメージ> --version 2`)→ `wslSetup`(`setup-root.sh` を root で、`setup-user.sh` を `sv` で流す)→ `verifyEnv` → 以下は導入と同じ |
+| 導入 | `select`(OS のファイルの選択)→ `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `env`(`uv venv --python 3.12` と `uv pip sync requirements-win.lock`、`llama.native` を `curl.exe` で取って SHA-256 を確かめ `llama/` へ展開)→ `verifyEnv` → 通らなければ `askWsl` で答えを待つ → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
+| WSL2 へ切り替え | `askWsl` の答えが WSL2 なら `wslImage`(`curl.exe` で取り、SHA-256 を確かめる)→ `wslImport`(`wsl.exe --import SiteVantage-Inference <導入先>\wsl <イメージ> --version 2`)→ `wslSetup`(`setup-root.sh` を root で、`setup-user.sh` を `sv` で流す。`setup-user.sh` は `llama.wsl` を取り、SHA-256 を確かめて置く)→ `verifyEnv` → 以下は導入と同じ |
 | 更新 | `select` → `job.json` → `extract`・`hash` → `check` → 今の形で `env` → `verifyEnv` → 足りないモデルだけ `selectModels`・`consent`・`fetch` → `verifySample` → `record`(`current` を新しい版へ、`previous` を旧の版へ) |
 | 戻し | `record`(`current` と `previous` を入れ替える)→ `verifyEnv` → 通らなければ入れ替えを戻す |
 | 取り除き | 推論の部品を止める → `job.json` → `install.json` を消す → 版のフォルダ・`models/`・`wsl.exe --unregister SiteVantage-Inference` → `job.json` を消す |
 
-- 確かめは 2 つに分ける。`verifyEnv` はモデルを読まずに、import・CUDA・量子化の部品の小さな計算までを見る(モデルを取る前に形の可否を決めるため)。`verifySample` は機能設計 §14.2.4 の 3・4 を、取ったモデルの段ごとに流し、結果を `verification` に書く。
+- 確かめは 2 つに分ける。`verifyEnv` はモデルを読まずに、import・CUDA の小さな計算と、`llama-server --version` が固定したタグを返し GPU を認めることまでを見る(モデルを取る前に形の可否を決めるため)。`verifySample` は機能設計 §14.2.4 の 3・4 を、取ったモデルの段ごとに流し、結果を `verification` に書く。
 - 答えを待つ段は `ai:install` の操作 `continueWsl`(WSL2 で続ける)と `ai:install-consent`(取るモデルと同意)で進め、`ai:install-cancel` でやめる(§15.9.1)。待つ間に時間切れは置かない。
 - 子プロセスの進みは標準出力の 1 行 4 KiB までの JSON(`{"event":"progress","stage","done","total"}`・`{"event":"result",...}`・`{"event":"error","kind"}`)だけを読み、他の行と標準エラーは捨てる。画面へは `kind` だけを渡す。
-- token: `fetch.py` を `--repo <repo> --revision <revision>` で起動し、token を標準入力の 1 行目で渡して閉じる。`fetch.py` は `huggingface_hub.snapshot_download` の `token` 引数に渡すだけで、`HF_TOKEN` に置かず、ファイルに書かない。403 は `{"event":"error","kind":"gated"}` で返り、ジョブは SAM 3.1 の取得を止めて理由 `gated` を出す。
+- token: `fetch.py` を `--repo <repo> --revision <revision>`(`include` があれば続けて `--include <名前>` を名前ごとに)で起動し、token を標準入力の 1 行目で渡して閉じる。`fetch.py` は `huggingface_hub.snapshot_download` の `token` 引数に渡すだけで(`--include` の名前は `allow_patterns` に渡す)、`HF_TOKEN` に置かず、ファイルに書かない。403 は `{"event":"error","kind":"gated"}` で返り、ジョブは SAM 3.1 の取得を止めて理由 `gated` を出す。
 - `hf-token.json` は `{version: 1, token: <base64>}` で、値は `safeStorage.encryptString` の結果。暗号化できない環境では書かずメモリにだけ持ち、すでにあるファイルは読まずに消す(§2.2 と同じ扱い)。
 - 中止: 実行中の子プロセスの木を終わらせ(Windows は `taskkill /T /F`)、§15.5.4 の片付けを流す。`record` の後は中止を受けない。
 
@@ -342,7 +355,8 @@ inference/
 
 #### 15.5.5. 調べと判定
 
-- 調べは `python -m sv_inference probe` を子プロセスで流し(上限 60 秒。WSL2 の形は `wsl.exe` 経由)、標準出力の最後の JSON の行を読む。中身は機能設計 §14.2.7 の列で、`devices`・`driverCuda`・`torch`・`cudaAvailable`・`ramMiB`・`models`(ID → `{revision, complete}`)。
+- 調べは `python -m sv_inference probe` を子プロセスで流し(上限 60 秒。WSL2 の形は `wsl.exe` 経由)、標準出力の最後の JSON の行を読む。中身は機能設計 §14.2.7 の列で、`devices`(機器ごとに `{index, name, totalMiB, freeMiB, capability}`。`freeMiB` は `torch.cuda.mem_get_info` の空き)・`driverCuda`・`torch`・`cudaAvailable`・`llama`(`{tag, ok}`)・`ramMiB`・`models`(ID → `{revision, complete}`)。
 - `ai-judge.ts` は、調べの結果・`install.json`・`manifest.json` の段の表・設定の段から、機能設計 §14.2.7 の表の順に判定する。理由のコードは §15.9.2。
-- 使う GPU は総量の最も大きい機器で、その番号を `CUDA_VISIBLE_DEVICES` に入れる。
-- 調べは、アプリの起動・記録の書き換え・段の設定の変更のときに流す。実行中は流さない。
+- 段の閾値(`tiers` の `gpuMiB`)と比べるのは `freeMiB` で、`totalMiB` と `nvidia-smi` の値は使わない(WSL2 では Windows 側の使用が `nvidia-smi` に出ないため)。
+- 使う GPU は `freeMiB` の最も大きい機器で、その番号を `CUDA_VISIBLE_DEVICES` に入れる。
+- 調べは、アプリの起動・記録の書き換え・段の設定の変更のときに流す。実行中は流さない。推論の部品が `stopped`・`failed` のときだけ流し(空きを推論の部品の分で減らさないため)、それ以外は止まるのを待ってから流す。`idle` の段の変更と記録の読み直しは §15.3.1 のとおり先に止める。
