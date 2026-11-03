@@ -213,7 +213,7 @@ sequenceDiagram
 | 項目 | 中身 |
 |---|---|
 | ID | UUID。当てはめで作るときにアプリの側(main)が採番し、承認・修正・却下・移動・再実行で変えない(REQ-249) |
-| 種類 | 壁・床・天井・柱・配管 |
+| 種類 | 壁・床・天井・柱・配管・オブジェクト(オブジェクトの項目は §19.5) |
 | パラメータ | §17.6.2。長さは m、サイト座標(倍精度) |
 | 確認の状態 | 候補・承認・人が直した・却下(§17.6.3) |
 | 当てはめた時の値 | 作ったときのパラメータの写し。直しても変えない |
@@ -274,6 +274,7 @@ stateDiagram-v2
 | 天井 | `IfcCovering`(PredefinedType CEILING) | 輪郭を高さから上へ厚みだけ押し出す |
 | 柱 | `IfcColumn`(PredefinedType COLUMN) | 矩形か円の断面を下端から上端まで押し出す |
 | 配管 | 区間ごとに `IfcPipeSegment`(PredefinedType RIGIDSEGMENT) | 外径の円の断面を区間の軸に沿って押し出す |
+| オブジェクト | `IfcBuildingElementProxy`(§19.10.1) | `IfcTriangulatedFaceSet` |
 
 - 階: 部材の下端の高さ(床・天井は高さ、配管は折れ線の最も低い z)+ 0.05 m 以下で床が最も高い階の下に置き(`IfcRelContainedInSpatialStructure`)、どの階より低ければ最も低い階に置く。階の情報が無いサイトは「階 1」(Elevation は出す部材の下端の最小)1 つとする。
 - 属性: 部材ごとに独自のプロパティセット `SiteVantage_Member` に、部材の ID、確認の状態、確度、厚みの出どころ(測った・既定値)、プレートの読み取りの記録の ID・設備データベースのキー・POI の ID(空なら空の文字列)を付ける。配管の区間は同じ部材の ID と区間の番号を持つ。

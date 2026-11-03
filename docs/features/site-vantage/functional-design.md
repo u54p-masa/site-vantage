@@ -25,6 +25,7 @@ updated: 2026-11-03
 | 11. 点群のドールハウス表示 | [functional-design/dollhouse.md](functional-design/dollhouse.md) |
 | 12. 計測 | [functional-design/measure.md](functional-design/measure.md) |
 | 17. 部材の当てはめによるモデル化 | [functional-design/bim.md](functional-design/bim.md)(§17〜§17.7)、[functional-design/bim-run.md](functional-design/bim-run.md)(§17.8〜§17.16) |
+| 19. 部材の残りの点群のオブジェクト化 | [functional-design/bim-residual.md](functional-design/bim-residual.md)(§19〜§19.6)、[functional-design/bim-residual-run.md](functional-design/bim-residual-run.md)(§19.7〜§19.15) |
 
 ## 1. アーキテクチャ設計
 
