@@ -22,12 +22,14 @@ import {
   parseCloudReadNode,
   parseSettingsPatch,
 } from '../shared/bridge-api.ts';
+import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
 import { type Result, err, ok } from '../shared/result.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
 import type { ResolveHost } from './address-policy.ts';
 import { AuthFlow } from './auth-flow.ts';
 import type { InstanceStore } from './instance-store.ts';
 import { type FetchFn, IvionClient, IvionError, type LoginTokens, type RefreshTokenStore, type SecretSink, readJson, statusError } from './ivion-client.ts';
+import type { MeasureStore } from './measure-store.ts';
 import { MAX_CONCURRENT_DATASET_OPENS, ReadGate } from './node-fetcher.ts';
 import type { OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
@@ -54,6 +56,9 @@ export interface IpcHandlers {
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array>;
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array>;
   cloudCancel(requestIds: readonly number[]): void;
+  measureList(handle: number): MeasureList;
+  measurePut(handle: number, measurement: Measurement): MeasurePutResult;
+  measureRemove(handle: number, id: string): MeasureRemoveResult;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -141,11 +146,25 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     if (!Array.isArray(v) || v.length > MAX_CANCEL_IDS || !v.every(isIntId)) throw badArgument();
     handlers.cloudCancel(v);
   });
+  handle(CHANNELS.measureList, (h) => handlers.measureList(intId(h)));
+  handle(CHANNELS.measurePut, (h, v) => {
+    const handleId = intId(h);
+    const measurement = parseMeasurement(v);
+    if (measurement === null) throw badArgument();
+    return handlers.measurePut(handleId, measurement);
+  });
+  handle(CHANNELS.measureRemove, (h, id) => {
+    const handleId = intId(h);
+    if (!isNonEmptyString(id) || id.length > MEASURE_LIMITS.idLength) throw badArgument();
+    return handlers.measureRemove(handleId, id);
+  });
 }
 
 export interface BackendDeps {
   readonly settings: SettingsStore;
   readonly instances: InstanceStore;
+  /** 計測のファイル(詳細設計 §13.3)。 */
+  readonly measures: Pick<MeasureStore, 'list' | 'put' | 'remove' | 'removeInstance'>;
   readonly tokens: RefreshTokenStore & { readonly encryptionAvailable: boolean };
   readonly allowlist: Pick<OriginAllowlist, 'setInstances' | 'addSigned' | 'clearSigned'>;
   readonly fetch: FetchFn;
@@ -171,6 +190,8 @@ export class Backend implements IpcHandlers {
   readonly #openGate = new ReadGate(MAX_CONCURRENT_DATASET_OPENS, Number.POSITIVE_INFINITY);
   #selectedId: string | null = null;
   #session: SiteSession | null = null;
+  /** 開いているサイトの ID(計測の口が引く)。 */
+  #sessionSiteId = -1;
   #nextHandle = 1;
   /** インスタンスごとの版の判定(真は 11.9.5 より古い)。 */
   readonly #oldVersion = new Map<string, boolean>();
@@ -250,6 +271,7 @@ export class Backend implements IpcHandlers {
     this.#connections.delete(instanceId);
     this.#oldVersion.delete(instanceId);
     this.#deps.tokens.remove(instanceId);
+    this.#deps.measures.removeInstance(instanceId);
     this.#deps.instances.remove(instanceId);
     this.#syncAllowlist();
   }
@@ -328,6 +350,7 @@ export class Backend implements IpcHandlers {
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
     this.#session = session;
+    this.#sessionSiteId = siteId;
     try {
       const old = this.#oldVersion.get(instanceId) === true;
       return { handle: session.handle, datasets: await session.listDatasets(old) };
@@ -392,6 +415,32 @@ export class Backend implements IpcHandlers {
 
   cloudCancel(requestIds: readonly number[]): void {
     this.#session?.cancel(requestIds);
+  }
+
+  /** 計測の口のサイト: 開いているサイトの handle を、選択中のインスタンスとサイト ID に引く(§13.4)。 */
+  #measureSite(handle: number): { readonly instanceId: string; readonly siteId: number } {
+    this.#open(handle);
+    if (this.#selectedId === null) throw new IvionError('aborted');
+    return { instanceId: this.#selectedId, siteId: this.#sessionSiteId };
+  }
+
+  measureList(handle: number): MeasureList {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    return this.#deps.measures.list(instanceId, siteId);
+  }
+
+  measurePut(handle: number, measurement: Measurement): MeasurePutResult {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    const result = this.#deps.measures.put(instanceId, siteId, measurement);
+    if (result === null) throw badArgument();
+    return result;
+  }
+
+  measureRemove(handle: number, id: string): MeasureRemoveResult {
+    const { instanceId, siteId } = this.#measureSite(handle);
+    const result = this.#deps.measures.remove(instanceId, siteId, id);
+    if (result === null) throw badArgument();
+    return result;
   }
 
   #idForUrl(url: string): string | undefined {

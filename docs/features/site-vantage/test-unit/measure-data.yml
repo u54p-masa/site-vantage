@@ -1,0 +1,459 @@
+# test-unit.yml の分割パーツ(計測のデータの検証・保存・IPC・サービス・断面・コントローラ・試験の口)。帯は UT-1150〜UT-1199 / UT-W710〜UT-W719。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: userData は mkdtemp の一時フォルダ。上限と既定は実装の定数から引かず、ケースの値を試験に持つ。正しい計測は id・kind・name・visible・points・createdAt(断面は width も)を持つ 1 件で、ケースは 1 項目だけを変える。
+# 共通(断面): 断面の帯は A (0, 0, 0)・B (10, 0, 0)・幅 1 で、t は x、帯の中は 0 ≤ x ≤ 10 かつ |y| ≤ 0.5。ノードは site_transform 恒等の偽の drawnNodes。
+cases:
+  - id: UT-1150
+    type: blackbox
+    title: "parseMeasurement は 8 種類の正しい計測を通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/measure.ts の parseMeasurement"
+    design_ref: "detailed-design.md §13.2、functional-design.md §12.10"
+    spec_file: site-vantage/test/shared/measure.test.ts
+    implemented: true
+    input: "point 1 点・distance 2 点・height 2 点・angle 3 点・area 3 点・circle 3 点・azimuth 2 点・section 2 点で width 0.5 の計測"
+    expected: "どれも同じ値の計測を返す"
+
+  - id: UT-1151
+    type: blackbox
+    title: "点の数が種類に合わない計測を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/measure.ts の parseMeasurement"
+    design_ref: "detailed-design.md §13.2、detailed-design.md §13.11"
+    spec_file: site-vantage/test/shared/measure.test.ts
+    implemented: true
+    input: "distance の 1・2・200・201 点、area の 2・3・200・201 点、point の 0・2 点、height・azimuth・section の 1・3 点、angle・circle の 2・4 点"
+    expected: "distance の 2 と 200、area の 3 と 200 だけを通し、他は拒む"
+
+  - id: UT-1152
+    type: blackbox
+    title: "座標は 3 つの有限の数で絶対値 10⁸ 以下"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/measure.ts の parseMeasurement"
+    design_ref: "detailed-design.md §13.2"
+    spec_file: site-vantage/test/shared/measure.test.ts
+    implemented: true
+    input: "point の座標を a. (1e8, −1e8, 0) b. (1.0000001e8, 0, 0) c. NaN d. Infinity e. 2 つの数 f. 4 つの数 g. 数の文字列 h. points が配列でない"
+    expected: "a だけを通し、b〜h は拒む"
+
+  - id: UT-1153
+    type: blackbox
+    title: "名前・ID・種類・表示・時刻の形を確かめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/measure.ts の parseMeasurement"
+    design_ref: "detailed-design.md §13.2"
+    spec_file: site-vantage/test/shared/measure.test.ts
+    implemented: true
+    input: "a. name が 0・1・100・101 字(日本語の字) b. id が空文字・数値 c. kind が volume d. visible が 1 e. createdAt が 1.5・文字列 f. null・配列・文字列"
+    expected: "name の 1 と 100 字だけを通し、他はすべて拒む"
+
+  - id: UT-1154
+    type: blackbox
+    title: "断面の帯の幅は 0.05〜50 m"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/measure.ts の parseMeasurement"
+    design_ref: "detailed-design.md §13.2、functional-design.md §12.9"
+    spec_file: site-vantage/test/shared/measure.test.ts
+    implemented: true
+    input: "section の width を 0.049・0.05・50・50.01・NaN・無し にする"
+    expected: "0.05 と 50 だけを通す"
+
+  - id: UT-1155
+    type: blackbox
+    title: "1 サイトの列への書きは同じ id を置き換え、新しい id を末尾へ足し、1,000 件を超えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/measure.ts の 1 サイトの列へ書き・消しを当てる関数"
+    design_ref: "detailed-design.md §13.3.1、detailed-design.md §13.11"
+    spec_file: site-vantage/test/shared/measure.test.ts
+    implemented: true
+    input: "a. [X, Y] へ名前を変えた X を書く b. [X, Y] へ Z を書く c. 1,000 件の列へ新しい id を書く d. 1,000 件の列の 500 件目を書く e. [X, Y] から X を消す f. [X, Y] から無い id を消す"
+    expected: "a は [X', Y](位置を保つ)。b は [X, Y, Z]。c は invalidArgument で列が変わらない。d は 1,000 件のまま置き換わる。e は [Y]。f は invalidArgument。元の列のオブジェクトを書き換えない"
+
+  - id: UT-1156
+    type: blackbox
+    title: "計測はサイトごとのファイルに書き、作り直した store で読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/measure-store.ts の MeasureStore"
+    design_ref: "detailed-design.md §13.3.1、functional-design.md §12.10、requirements.md §3.12"
+    spec_file: site-vantage/test/main/measure-store.test.ts
+    implemented: true
+    input: "インスタンス I のサイト 7 と 8 へ別々の計測を書き、store を作り直して両方を読む"
+    expected: "1. userData/measurements/I/7.json と 8.json があり、形が {version: 1, measurements: [...]} で作った順。2. 読み直した列が書いた値と等しく、loadFailed が偽。3. サイト 7 の書きで 8.json の中身が変わらない。4. 一時ファイルが残らない"
+
+  - id: UT-1157
+    type: blackbox
+    title: "ファイルが無ければ空の列で、知らせない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/measure-store.ts の MeasureStore"
+    design_ref: "detailed-design.md §13.3.1"
+    spec_file: site-vantage/test/main/measure-store.test.ts
+    implemented: true
+    input: "書いたことの無いサイトを読む"
+    expected: "列が空で loadFailed が偽。ファイルを作らない"
+
+  - id: UT-1158
+    type: blackbox
+    title: "読めないファイルは .broken へ退避して空から始め、知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/measure-store.ts の MeasureStore"
+    design_ref: "detailed-design.md §13.3.1、functional-design.md §12.11、requirements.md §3.12"
+    spec_file: site-vantage/test/main/measure-store.test.ts
+    implemented: true
+    input: "<siteId>.json を a. 壊れた JSON b. version 2 c. 32 MiB + 1 バイト d. 空白で埋めてちょうど 32 MiB の正しい JSON にして読む。a の後にもう一度壊して読む"
+    expected: "a・b・c は中身が <siteId>.json.broken へ移り、空の列で loadFailed が真。2 回目は .broken が新しい中身で 1 世代だけ。d はそのまま読めて loadFailed が偽"
+
+  - id: UT-1159
+    type: blackbox
+    title: "形の合わない行・重なる id の後ろ・1,000 件を超える分は捨てて知らせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/measure-store.ts の MeasureStore"
+    design_ref: "detailed-design.md §13.3.1、functional-design.md §12.11"
+    spec_file: site-vantage/test/main/measure-store.test.ts
+    implemented: true
+    input: "a. 正しい行・点の数が合わない行・null・正しい行 b. id X の行を 2 つ(名前が違う) c. 正しい行を 1,001 件"
+    expected: "a は正しい 2 行。b は前の X だけ。c は前の 1,000 件。どれも loadFailed が偽で、.broken を作らない"
+
+  - id: UT-1160
+    type: blackbox
+    title: "書けなくてもメモリの値は新しくし saved を偽で返し、次の書きで全体を書き直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/measure-store.ts の MeasureStore"
+    design_ref: "detailed-design.md §13.3.1、functional-design.md §12.11、requirements.md §3.12"
+    spec_file: site-vantage/test/main/measure-store.test.ts
+    implemented: true
+    input: "X を書いた後、書き込みを失敗させて Y を書き、X を消す。書き込みを戻して Z を書く"
+    expected: "Y の書きと X の消しは saved が偽で、読む列が [Y]。ファイルは X のまま。Z の書きは saved が真で、ファイルが [Y, Z]"
+
+  - id: UT-1161
+    type: blackbox
+    title: "インスタンスの削除でその計測のフォルダと写しを捨て、他のインスタンスは残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/measure-store.ts の removeInstance"
+    design_ref: "detailed-design.md §13.3.1、functional-design.md §12.10、requirements.md §3.12"
+    spec_file: site-vantage/test/main/measure-store.test.ts
+    implemented: true
+    input: "インスタンス I と J のサイトへ書いて読んだ後、a. I を removeInstance b. 計測の無いインスタンス K を removeInstance"
+    expected: "a は measurements/I が無く、I のサイトを読むと空、J はそのまま。b は例外にならない"
+
+  - id: UT-1162
+    type: blackbox
+    title: "measure の 3 つの口は handle を選択中のインスタンスとサイトに引いて読み書きする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の measure:list・measure:put・measure:remove"
+    design_ref: "detailed-design.md §13.4、functional-design.md §12.10"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "偽の IVION でインスタンス I を選んでサイト 7 を開き、measure:put を 2 件、measure:remove を 1 件、measure:list を呼ぶ。保存を失敗させた measure:put も呼ぶ"
+    expected: "1. put の値が {measurement, saved: true} で、measurement が検証の後の 1 件。2. remove の値が {saved: true}。3. list が {measurements: 残り 1 件, loadFailed: false}。4. ファイルが measurements/I/7.json。5. 保存の失敗は ok: true で saved が偽"
+
+  - id: UT-1163
+    type: blackbox
+    title: "measure の口は閉じたサイトを aborted、形と上限の外と無い id を invalidArgument で拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の measure:list・measure:put・measure:remove"
+    design_ref: "detailed-design.md §13.4、detailed-design.md §13.3.1"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "a. 閉じたサイトの handle で 3 つの口 b. 点の数が合わない計測の put c. 1,000 件のサイトへ新しい id の put d. 無い id の remove"
+    expected: "a は aborted。b・c・d は invalidArgument で、ファイルとメモリの列が変わらない"
+
+  - id: UT-1164
+    type: blackbox
+    title: "instances:remove は計測を消し、ログアウトとサイトの切り替えでは消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の instances:remove と src/main/measure-store.ts の removeInstance"
+    design_ref: "detailed-design.md §13.3.1、functional-design.md §12.10、requirements.md §3.12"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "I のサイト 7 へ書いてから a. 別のサイトを開き直して 7 へ戻る b. auth:logout してログインし直す c. instances:remove(I)"
+    expected: "a・b は measure:list が書いた計測を返し、ファイルが残る。c は measurements/I が無い"
+
+  - id: UT-1165
+    type: blackbox
+    title: "ファイルのパスにレンダラの文字列を入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/measure-store.ts と src/main/ipc.ts の measure:put"
+    design_ref: "detailed-design.md §13.3.1、requirements.md §4.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "id を '../../x'、name を '..\\a/b' にした計測を put する"
+    expected: "書いたのは measurements/<instanceId>/<siteId>.json だけで、userData の下に他のファイルとフォルダが増えない。id と name はファイルの中身にだけある"
+
+  - id: UT-1166
+    type: blackbox
+    title: "MeasureService は handle が変わった時だけ読み、古い handle の応答を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/measure.service.ts の MeasureService"
+    design_ref: "detailed-design.md §13.10、functional-design.md §12.10"
+    spec_file: site-vantage/test/renderer/services/measure.service.test.ts
+    implemented: true
+    input: "a. handle 1 になる b. 同じ handle 1 のまま他の signal が変わる c. handle 1 の応答を保留して handle 2 になり、1 → 2 の順に応答する d. サイトを閉じる"
+    expected: "a は measure:list(1) を 1 回。b は呼ばない。c は 2 の列だけが写しになる。d は列が空で、止める事象が出る"
+
+  - id: UT-1167
+    type: blackbox
+    title: "書きは写しへすぐ当て、同じ id の書きが出ている間は最新の 1 件だけを後で出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/measure.service.ts の MeasureService"
+    design_ref: "detailed-design.md §13.10"
+    spec_file: site-vantage/test/renderer/services/measure.service.test.ts
+    implemented: true
+    input: "X の名前を A に変え、put の応答を保留したまま B・C に変える。保留の応答を返し、次の応答を名前 C' の measurement で返す。別の id Y の書きも保留の間に出す"
+    expected: "1. 写しの名前が A → B → C とすぐ変わる。2. 保留の間の X の put は出ず、応答の後に C の 1 回だけ出る(B は出ない)。3. Y の put は待たずに出る。4. 最後の応答で写しの X が C' になる"
+
+  - id: UT-1168
+    type: blackbox
+    title: "保存の失敗と読めないファイルを上端の帯で知らせ、写しを巻き戻さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/measure.service.ts の MeasureService"
+    design_ref: "detailed-design.md §13.10、functional-design.md §12.11、requirements.md §3.12"
+    spec_file: site-vantage/test/renderer/services/measure.service.test.ts
+    implemented: true
+    input: "a. put が saved: false b. put が ok: false の server c. a の後に saved: true d. list が loadFailed: true で、同じ handle の間に put を 2 回 e. put が aborted"
+    expected: "a・b は対象 app:measure-save の知らせが出て、写しは書いた値のまま。c はその知らせが消える。d は app:measure-load の知らせが 1 回だけ。e は知らせを出さない"
+
+  - id: UT-1169
+    type: blackbox
+    title: "削除は確認待ちの signal に置き、確かめてから measure:remove を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/measure.service.ts の MeasureService"
+    design_ref: "detailed-design.md §13.10、functional-design.md §12.4"
+    spec_file: site-vantage/test/renderer/services/measure.service.test.ts
+    implemented: true
+    input: "X の削除を求め、a. 確かめる b. 取りやめる"
+    expected: "求めた時点で確認待ちが X で、measure:remove は出ない。a は remove(X) を出し、写しから X が消え、確認待ちが null。b は何も出さず確認待ちが null"
+
+  - id: UT-1187
+    type: blackbox
+    title: "put の応答を待つ間に消した計測は消すほうを勝たせ、写しに戻さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/measure.service.ts の MeasureService"
+    design_ref: "detailed-design.md §13.10"
+    spec_file: site-vantage/test/renderer/services/measure.service.test.ts
+    implemented: true
+    input: "X の名前を変えて put の応答を保留し、その間に X の削除を確かめる。保留の応答を返す(2 回目の remove は invalidArgument)"
+    expected: "確かめた時点で remove(X) を 1 回出して写しから X が消える。応答の後に remove(X) をもう 1 回出し、写しに X が戻らず、保存の失敗の知らせを出さない"
+
+  - id: UT-1170
+    type: blackbox
+    title: "既定の名前は作った時の言語の種類の名前と通し番号で、件数が上限なら種類を選べない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/measure.service.ts の MeasureService"
+    design_ref: "detailed-design.md §13.2、functional-design.md §12.4、functional-design.md §12.11"
+    spec_file: site-vantage/test/renderer/services/measure.service.test.ts
+    implemented: true
+    input: "a. 言語 ja で distance を 2 件作り、言語を en に替える b. 写しが 999 件と 1,000 件"
+    expected: "a は 2 件の名前が「距離」で始まる互いに違う文字列で、言語を en に替えても名前が変わらない。b は 999 件で種類を選べ、1,000 件で選べない"
+
+  - id: UT-1171
+    type: blackbox
+    title: "断面は帯の中の点だけを集め、高さの向きには限りを置かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-section.ts の SectionScan"
+    design_ref: "detailed-design.md §13.7.1、functional-design.md §12.9、requirements.md §3.12"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "a. (0, 0, 1)・(10, 0.5, 2)・(5, −0.5, 1,000)・(−0.01, 0, 0)・(10.01, 0, 0)・(5, 0.51, 0) b. A (0, 0, 5)・B (3, 4, 9)・幅 0.2 で (1.5, 2, 100) c. a の点のうち (5, −0.5, 1,000) を拒む accept"
+    expected: "a は前の 3 点で (t, z) が (0, 1)・(10, 2)・(5, 1,000) と色。b は t 2.5・z 100。c は 2 点"
+
+  - id: UT-1172
+    type: blackbox
+    title: "帯と x・y で交わらないノードは点を見ない(分離軸の 4 軸)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-section.ts の SectionScan"
+    design_ref: "detailed-design.md §13.7.1"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "A (0, 0, 0)・B (10, 10, 0)・幅 1 の斜めの帯で、帯の中に入る点を箱と食い違えて入れたノードを a. 箱が帯と交わる b. 箱が帯の外接箱とは交わるが帯とは交わらない(角の (9, 0)〜(10, 1)) c. 箱が帯の外接箱の外"
+    expected: "a はその点を集め、b・c は集めない"
+
+  - id: UT-1173
+    type: blackbox
+    title: "step(budget) は走査した点の数で止まり、分け方によらず同じ結果を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-section.ts の SectionScan の step"
+    design_ref: "detailed-design.md §13.7.1"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "3 ノード計 10 点で budget を a. 3 b. 10 c. 100 にして終わるまで回す。d. 走査の途中で偽の view からノードを外す"
+    expected: "a は 4 回目で、b・c は 1 回目で結果を返し、それまでは結果が無い。3 つの結果が等しい。d は始めのノードを読み終えた結果"
+
+  - id: UT-1174
+    type: blackbox
+    title: "帯の中が 50 万点を超えたら種を固定した貯留抽出で 50 万点を一様に残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-section.ts の SectionScan"
+    design_ref: "detailed-design.md §13.7.1、functional-design.md §12.9"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "帯の中の点を a. 500,000 b. 500,001 c. 1,000,000(t が添字の順に増える)集める。c を 2 回走査する"
+    expected: "a は 500,000 点で全体の数 500,000・truncated が偽。b は 500,000 点で全体の数 500,001・truncated が真。c は 500,000 点で、前半の t の点が 250,000 ± 2,000 点、2 回の結果が同じ"
+
+  - id: UT-1175
+    type: blackbox
+    title: "結果は t の昇順で、同じ t は集めた順"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-section.ts の SectionScan"
+    design_ref: "detailed-design.md §13.7.1"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "t が 5・1・5・3 で z が 1・2・3・4 の点を集める"
+    expected: "(t, z) が (1, 2)・(3, 4)・(5, 1)・(5, 3) の順"
+
+  - id: UT-1176
+    type: blackbox
+    title: "走査の後に drawnVersion が変わると stale が真になり、自動で求め直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-section.ts と src/renderer/view/measure-controller.ts の断面の走査"
+    design_ref: "detailed-design.md §13.7.1、functional-design.md §12.9"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "drawnVersion 5 で断面を求め、a. 版が 5 のまま描画を回す b. 版を 6 にして描画を回す c. b の後に求め直す"
+    expected: "a は stale が偽。b は stale が真で、走査が増えない。c は新しい結果で stale が偽"
+
+  - id: UT-1177
+    type: blackbox
+    title: "図の変換は点の範囲に 5% の余白を足して収め、縦横をそろえると 1 m の px を小さい方に合わせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-section.ts の図の割り付け"
+    design_ref: "detailed-design.md §13.7.2、functional-design.md §12.9"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "図の大きさ 440 × 110 px で、a. t 0〜10・z 0〜5 の点を縦横をそろえずに b. a を縦横をそろえて c. 点が無く L 10、A の z 2、B の z 4"
+    expected: "a は t −0.5〜10.5 を 440 px(40 px/m)、z −0.25〜5.25 を 110 px(20 px/m)。b は縦横とも 20 px/m。c は t −0.5〜10.5・z 1.9〜4.1 を収める"
+
+  - id: UT-1178
+    type: blackbox
+    title: "目盛りの間隔は約 80 px ごとに割る 1・2・5 × 10ⁿ m"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-section.ts の図の割り付け"
+    design_ref: "detailed-design.md §13.7.2、functional-design.md §12.9"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "軸の長さと範囲が a. 400 px で 10 m b. 800 px で 100 m c. 400 px で 0.5 m"
+    expected: "間隔が a. 2 m b. 10 m c. 0.1 m。目盛りの文字は長さの桁"
+
+  - id: UT-1179
+    type: blackbox
+    title: "最寄りの点はカーソルの横 ± 8 px の t の範囲から画面の距離が最小の点"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-section.ts の最寄りの点"
+    design_ref: "detailed-design.md §13.7.2、functional-design.md §12.9"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "1 m が 10 px の変換で、カーソルが t 5・z 0 に当たる位置。点が a. t 5.8 だけ b. t 5.81 だけ c. t 4.5・z 0.2 と t 5.5・z 0.1 と t 5・z 3 d. 無い"
+    expected: "a は t 5.8 の点。b・d は null。c は t 5.5・z 0.1 の点(画面の距離 5.10 px。t 4.5・z 0.2 は 5.39 px、t 5・z 3 は 30 px)"
+
+  - id: UT-1185
+    type: blackbox
+    title: "断面は 1 フレームに 200 万点ずつ走査し、終わるまで描画を続けさせ、求め直しと閉じるで捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の断面の走査"
+    design_ref: "detailed-design.md §13.7.1、functional-design.md §12.9"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "帯の中に 500 万点のノードを置いて断面を求め、描く前の口を回す。途中で a. 同じ断面を求め直す b. 帯の幅を変える c. 断面を閉じる d. サイトを替える"
+    expected: "1 回目と 2 回目は 200 万点ずつ走査して requestRender を求め、3 回目で終える。a・b は前の走査を捨てて新しく始める。c・d は走査を捨て、以後の描く前の口で走査しない"
+
+  - id: UT-1186
+    type: blackbox
+    title: "試験の口は計測の列と値・点の画面の px・道具の状態・指定した px のピック・断面の数を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の createRendererProbe"
+    design_ref: "detailed-design.md §13.10、detailed-design.md §3.4"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. 3D 表示の前に計測の口を読む b. distance 1 件・道具 armed・断面の結果(全体 600,000、描画 500,000、stale 真)の偽の計測の源で読む c. 指定の px でピックする"
+    expected: "a は null。b は列・measureValues と同じ値・各点の画面の px・道具の状態・点の数 600,000 と 500,000・stale と truncated が真。c は pickNearest と同じサイト座標か null"
+
+  - id: UT-W710
+    type: whitebox
+    title: "parseMeasurement の型の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/measure.ts の parseMeasurement"
+    design_ref: "detailed-design.md §13.2"
+    spec_file: site-vantage/test/shared/measure.test.ts
+    implemented: true
+    input: "a. points の要素が null b. points が空 c. name が数値 d. kind が文字列でない e. width が文字列の section"
+    expected: "どれも例外にならずに拒む"
+
+  - id: UT-W711
+    type: whitebox
+    title: "SectionScan のノードが無い・点が 0・帯の中が 0 の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-section.ts の SectionScan"
+    design_ref: "detailed-design.md §13.7.1"
+    spec_file: site-vantage/test/renderer/view/measure-section.test.ts
+    implemented: true
+    input: "a. ノードが無い b. 点が 0 のノード c. 帯の中の点が無いノード d. budget が 1"
+    expected: "どれも例外にならず、a・b・c は最初の step で点 0・全体の数 0・truncated が偽の結果。d は全点を走査し終えるまで結果を返さず、結果が budget 100 の場合と等しい"

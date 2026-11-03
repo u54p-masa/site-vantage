@@ -1,5 +1,6 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
+import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result } from './result.ts';
 
@@ -22,6 +23,9 @@ export const CHANNELS = {
   cloudReadHierarchy: 'cloud:read-hierarchy',
   cloudReadNode: 'cloud:read-node',
   cloudCancel: 'cloud:cancel',
+  measureList: 'measure:list',
+  measurePut: 'measure:put',
+  measureRemove: 'measure:remove',
   authChanged: 'auth:changed',
 } as const;
 
@@ -46,6 +50,8 @@ export interface AppSettings {
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
+  /** 計測の桁(詳細設計 §13.3.2)。 */
+  readonly measureDigits: MeasureDigits;
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -55,6 +61,8 @@ export interface SettingsPatch {
   readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<PanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
+  /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
+  readonly measureDigits?: MeasureDigits;
 }
 
 /** 既定値と範囲(機能設計 §2.6・§2.7)。main が丸めに使い、レンダラが入力の範囲に使う。 */
@@ -74,6 +82,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
+  measureDigits: DEFAULT_MEASURE_DIGITS,
 };
 
 /** settings:get の値。 */
@@ -255,6 +264,10 @@ export interface SiteVantageBridge {
   /** 解凍済みのバイト列。 */
   cloudReadNode(request: CloudReadNodeRequest): Promise<Result<Uint8Array>>;
   cloudCancel(requestIds: readonly number[]): Promise<Result<void>>;
+  /** 開いているサイトの計測(詳細設計 §13.4)。 */
+  measureList(handle: number): Promise<Result<MeasureList>>;
+  measurePut(handle: number, measurement: Measurement): Promise<Result<MeasurePutResult>>;
+  measureRemove(handle: number, id: string): Promise<Result<MeasureRemoveResult>>;
   /** 戻りの関数で解除する。 */
   onAuthChanged(listener: (event: AuthChanged) => void): () => void;
 }
@@ -280,7 +293,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'measureDigits']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -299,6 +312,13 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['pointSize'] !== undefined) {
     if (!isPointSize(v['pointSize'])) return null;
     out.pointSize = v['pointSize'];
+  }
+  if (v['measureDigits'] !== undefined) {
+    const d = v['measureDigits'];
+    if (!isRecord(d)) return null;
+    const keys = Object.keys(d);
+    if (keys.length !== 3 || !isMeasureDigit('length', d['length']) || !isMeasureDigit('area', d['area']) || !isMeasureDigit('angle', d['angle'])) return null;
+    out.measureDigits = { length: d['length'], area: d['area'], angle: d['angle'] };
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];

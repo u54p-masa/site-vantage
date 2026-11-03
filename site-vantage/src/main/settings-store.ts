@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { type AppSettings, DEFAULT_SETTINGS, type PanelSettings, SETTINGS_LIMITS, type SettingsPatch, isPointSize } from '../shared/bridge-api.ts';
+import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -28,6 +29,13 @@ function readPanel(v: unknown, limit: { readonly min: number; readonly max: numb
   };
 }
 
+/** 計測の桁は項目ごとに範囲の外を既定へ戻す(詳細設計 §13.3.2)。 */
+function readMeasureDigits(v: unknown): MeasureDigits {
+  const o = isRecord(v) ? v : {};
+  const pick = (key: keyof MeasureDigits): number => (isMeasureDigit(key, o[key]) ? (o[key] as number) : DEFAULT_MEASURE_DIGITS[key]);
+  return { length: pick('length'), area: pick('area'), angle: pick('angle') };
+}
+
 /** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。 */
 export function normalizeSettings(o: Record<string, unknown>): AppSettings {
   const panels = isRecord(o['panels']) ? o['panels'] : {};
@@ -41,6 +49,7 @@ export function normalizeSettings(o: Record<string, unknown>): AppSettings {
     panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readPanel(panels['right'], SETTINGS_LIMITS.rightPanel) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
+    measureDigits: readMeasureDigits(o['measureDigits']),
   };
 }
 
@@ -126,6 +135,7 @@ export class SettingsStore {
       panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
+      measureDigits: patch.measureDigits ?? cur.measureDigits,
     };
     this.#save();
     return this.#settings;

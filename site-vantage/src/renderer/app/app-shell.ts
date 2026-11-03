@@ -7,6 +7,7 @@ import { DatasetList } from './dataset-list.ts';
 import { InstanceAddDialog } from './instance-add-dialog.ts';
 import { InstancePanel } from './instance-panel.ts';
 import { LoginSection } from './login-section.ts';
+import { MeasurePanel } from './measure-panel.ts';
 import { NoticeBar } from './notice-bar.ts';
 import { SettingsPanel } from './settings-panel.ts';
 import { SiteInfo } from './site-info.ts';
@@ -18,7 +19,7 @@ import { Viewport } from './viewport.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, SiteInfo, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, MeasurePanel, SiteInfo, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -43,6 +44,7 @@ import { Viewport } from './viewport.ts';
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
         <aside class="panel" data-testid="right-panel">
           <sv-settings-panel />
+          <sv-measure-panel class="measure" />
           <sv-site-info />
         </aside>
       }
@@ -56,6 +58,7 @@ import { Viewport } from './viewport.ts';
     .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel-bg); }
     .grow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     .center { min-width: 0; min-height: 0; }
+    .measure { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
     .splitter { cursor: col-resize; touch-action: none; background: var(--border); }
     .splitter:hover { background: var(--accent); }
   `,

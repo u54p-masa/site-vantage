@@ -1072,3 +1072,73 @@ describe('CloudView の世代(UT-360・UT-362)', () => {
     expect(held(b.view).map((p) => p.name).sort()).toEqual(['1/r', '1/r0', '1/r2']);
   });
 });
+
+describe('描いているノード(詳細設計 §13.5.2)', () => {
+  it('UT-1119 drawnNodes は見せているノードを参照で返し、drawnVersion は組が変わるたびに進む', async () => {
+    let selected = [
+      { dataset: 0, name: 'r', points: 2 },
+      { dataset: 0, name: 'r7', points: 2 },
+      { dataset: 1, name: 'r', points: 2 },
+    ];
+    const chunk = { nodes: [{ name: 'r', points: 2, offset: 0, size: 1 }, { name: 'r7', points: 2, offset: 1, size: 1 }, { name: 'r1', points: 2, offset: 2, size: 1 }], proxies: [] };
+    const h = harness(chunk, { select: () => ({ selected: selected.map((s) => ({ ...s, priority: 1 })), proxies: [] }) }, { datasets: [0, 1] });
+    h.view.addPrepared(1, { rootBox: ROOT_BOX, matrix: [1, 0, 0, 100, 0, 1, 0, 200, 0, 0, 1, 300], tree: h.tree, pointBytes: 24 });
+    h.update();
+    const data = new Map<string, DecodedNode>();
+    const load = async () => {
+      for (const n of h.nodes.splice(0)) {
+        const d = decoded(2);
+        data.set(`${n.dataset}/${n.name}`, d);
+        n.resolve(ok(d));
+      }
+      await flush();
+      h.view.flushUploads();
+    };
+    await load();
+    // a. 読む。
+    const a = h.view.drawnNodes();
+    expect(a).toHaveLength(3);
+    const r7 = a.find((n) => n.min[0] === 4)!;
+    expect(r7.positions).toBe(data.get('0/r7')!.positions);
+    expect(r7.colors).toBe(data.get('0/r7')!.colors);
+    expect(r7.box).toEqual({ min: [4, 4, 4], max: [8, 8, 8] });
+    expect(r7.count).toBe(2);
+    const d1 = a.find((n) => n.transform[12] === 100)!;
+    expect(Array.from(d1.transform)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, 200, 300, 1]);
+    let v = h.view.drawnVersion;
+    const advanced = () => {
+      const next = h.view.drawnVersion;
+      const moved = next > v;
+      v = next;
+      return moved;
+    };
+    // b. 片方のデータセットの表示を切る。
+    h.view.setHidden(new Set([1]));
+    expect(advanced()).toBe(true);
+    expect(h.view.drawnNodes().every((n) => n.transform[12] !== 100)).toBe(true);
+    // c. 選び直しでノードを外す。
+    selected = selected.filter((s) => !(s.dataset === 0 && s.name === 'r7'));
+    h.update();
+    expect(advanced()).toBe(true);
+    expect(h.view.drawnNodes()).toHaveLength(1);
+    // d. ノードを載せる。
+    selected = [...selected, { dataset: 0, name: 'r1', points: 2 }];
+    h.update();
+    await load();
+    expect(advanced()).toBe(true);
+    // e. 捨てる(選びから外したノードを保持の予算で捨てる)。
+    selected = [{ dataset: 0, name: 'r', points: 2 }];
+    h.view.setBudget(2);
+    h.update();
+    expect(advanced()).toBe(true);
+    // g. 組が変わらない選び直しとカメラの移動。
+    h.camera.position.set(1, 2, 3);
+    h.update();
+    h.update();
+    expect(advanced()).toBe(false);
+    // f. reset。
+    h.view.reset();
+    expect(advanced()).toBe(true);
+    expect(h.view.drawnNodes()).toEqual([]);
+  });
+});

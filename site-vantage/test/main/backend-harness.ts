@@ -2,6 +2,7 @@
 import { brotliCompressSync } from 'node:zlib';
 import { vi } from 'vitest';
 import { InstanceStore } from '../../src/main/instance-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import { Backend, type BackendDeps } from '../../src/main/ipc.ts';
 import type { SecretSink } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
@@ -46,8 +47,9 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
     'cloud/hierarchy.bin': () => new Response(new Uint8Array(22), { status: 206, headers: { 'Content-Range': 'bytes 0-21/22' } }),
     ...routes,
   });
-  const deps: BackendDeps = { settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
-  return { b: new Backend(deps), f, events, opened, allowlist, dir, tokens, settings };
+  const measures = new MeasureStore(dir);
+  const deps: BackendDeps = { settings, instances, measures, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
+  return { b: new Backend(deps), f, events, opened, allowlist, dir, tokens, settings, measures };
 }
 export type BackendHarness = ReturnType<typeof makeBackend>;
 

@@ -1,13 +1,24 @@
 // エンジン・ビュー・ナビゲータの配線と、選び直しの間引き(詳細設計 §1.5)。Angular を知らない。
-import { CloudNavigator } from './cloud-navigator.ts';
+import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
+import { CloudNavigator, type PointerClaim } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
-import type { CloudCamera } from './cloud-camera.ts';
+import { type CloudCamera, screenRayDir } from './cloud-camera.ts';
 import { RESELECT_INTERVAL_MS } from './constants.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
+import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
+import { cloudPickable, multiply } from './pick.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, farPlane, fitPointsView, fitView, moveSpeed, panDepth } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 /** 配線が使うエンジンの口。 */
 export type ViewEnginePort = Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'pixelRatio' | 'requestRender' | 'onBeforeRender' | 'beforeEachRender' | 'onResize' | 'onContextLost' | 'onContextRestored' | 'setBackground' | 'dispose'>;
+
+/** 計測の配線に要るもの(詳細設計 §13.10)。無ければ計測を持たない。 */
+export interface SiteMeasureDeps {
+  readonly writer: MeasureWriter;
+  readonly events: MeasureControllerEvents;
+  nameFor(kind: MeasureKind): string;
+  newId(): string;
+}
 
 export interface SiteViewDeps {
   readonly engine: ViewEnginePort;
@@ -20,12 +31,48 @@ export interface SiteViewDeps {
   now?(): number;
   /** 試験で差し替える(既定は setTimeout)。 */
   schedule?(fn: () => void, ms: number): unknown;
+  readonly measure?: SiteMeasureDeps;
+  /** 計測の後に問う持ち手(先の持ち手から問う。詳細設計 §13.9.2)。 */
+  readonly pointerClaims?: readonly PointerClaim[];
+}
+
+/** 複数の持ち手を列にまとめる: down は先から問い、取った持ち手へ以後の移動・離す・取り消しを渡す。キーも先から問う。 */
+export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
+  let active: PointerClaim | null = null;
+  return {
+    down: (x, y) => {
+      active = claims.find((c) => c.down(x, y)) ?? null;
+      return active !== null;
+    },
+    move: (x, y) => active?.move(x, y),
+    up: (x, y) => {
+      const c = active;
+      active = null;
+      c?.up(x, y);
+    },
+    cancel: () => {
+      const c = active;
+      active = null;
+      c?.cancel();
+    },
+    hover: (x, y) => {
+      for (const c of claims) c.hover(x, y);
+    },
+    click: (x, y, time) => {
+      for (const c of claims) c.click(x, y, time);
+    },
+    key: (code) => claims.some((c) => c.key(code)),
+    lookDelayPx: () => Math.max(0, ...claims.map((c) => c.lookDelayPx())),
+  };
 }
 
 export class SiteViewController {
   readonly view: CloudView;
   readonly navigator: CloudNavigator;
+  /** 計測(deps.measure が無ければ null)。 */
+  readonly measure: MeasureController | null;
   readonly #engine: ViewEnginePort;
+  #hidden: ReadonlySet<number> = new Set();
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
@@ -46,6 +93,23 @@ export class SiteViewController {
         this.#engine.requestRender();
       },
     });
+    const measureDeps = deps.measure;
+    this.measure =
+      measureDeps === undefined
+        ? null
+        : new MeasureController({
+            frames: this.#engine,
+            camera: () => this.#measureCamera(),
+            pickables: () => [cloudPickable(this.view)],
+            drawnNodes: () => this.view.drawnNodes(),
+            drawnVersion: () => this.view.drawnVersion,
+            moving: () => this.navigator.moving,
+            writer: measureDeps.writer,
+            events: measureDeps.events,
+            nameFor: (kind) => measureDeps.nameFor(kind),
+            newId: () => measureDeps.newId(),
+          });
+    const claims: PointerClaim[] = [...(this.measure === null ? [] : [this.measure]), ...(deps.pointerClaims ?? [])];
     this.navigator = new CloudNavigator({
       frames: this.#engine,
       camera: this.#engine.camera,
@@ -63,11 +127,13 @@ export class SiteViewController {
         return box === null || cam === null ? 1 : moveSpeed(cam.position, box);
       },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
+      ...(claims.length === 0 ? {} : { pointerClaim: combineClaims(claims) }),
     });
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
         this.view.flushUploads();
+        this.measure?.render();
       }),
       this.#engine.onResize(() => this.requestReselect()),
       this.#engine.onContextLost(() => {
@@ -93,11 +159,46 @@ export class SiteViewController {
   /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。 */
   setInputEnabled(enabled: boolean): void {
     this.#inputEnabled = enabled;
-    if (!enabled) this.navigator.blur();
+    if (!enabled) {
+      this.navigator.blur();
+      this.measure?.stop();
+    }
+  }
+
+  /** ピックと描画のカメラ(視点が無ければ null)。行列は倍精度のまま掛ける。 */
+  #measureCamera(): MeasureCamera | null {
+    const cam = this.navigator.camera;
+    if (cam === null) return null;
+    const camera = this.#engine.camera;
+    const width = this.#engine.width;
+    const height = this.#engine.height;
+    return {
+      viewProjection: multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements),
+      width,
+      height,
+      near: camera.near,
+      position: cam.position,
+      focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
+      rayDirection: (x, y) => screenRayDir(cam, x, y, width, height),
+    };
+  }
+
+  /** 「見る」: 今の向きのまま点の列を収める視点へ移す(詳細設計 §13.10)。 */
+  fitPoints(points: readonly MeasurePoint[]): void {
+    const cam = this.navigator.camera;
+    if (cam === null) return;
+    const next = fitPointsView(cam, points, this.#engine.width / Math.max(1, this.#engine.height));
+    if (next === null) return;
+    this.navigator.set(next);
+    this.#userMoved = true;
+    this.reselectNow();
   }
 
   /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。 */
   setDatasets(ids: readonly number[]): void {
+    this.measure?.stop();
+    this.measure?.scanSection(null);
+    this.#hidden = new Set();
     this.navigator.clear();
     this.#userMoved = false;
     this.view.setDatasets(ids);
@@ -127,6 +228,10 @@ export class SiteViewController {
   }
 
   setHidden(hidden: ReadonlySet<number>): void {
+    // データセットの表示を切り替えたら置いている計測をやめる(機能設計 §12.7)。
+    const changed = hidden.size !== this.#hidden.size || [...hidden].some((id) => !this.#hidden.has(id));
+    this.#hidden = new Set(hidden);
+    if (changed) this.measure?.stop();
     this.view.setHidden(hidden);
     this.reselectNow();
   }

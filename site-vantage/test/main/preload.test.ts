@@ -48,8 +48,15 @@ describe('preload', () => {
     await bridge.cloudReadHierarchy(read);
     await bridge.cloudReadNode({ ...read, expectedBytes: 2 });
     await bridge.cloudCancel([1]);
+    const m = { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 } as const;
+    await bridge.measureList(3);
+    await bridge.measurePut(3, m);
+    await bridge.measureRemove(3, 'm');
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => c !== CHANNELS.authChanged));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.measureList, 3);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.measurePut, 3, m);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.measureRemove, 3, 'm');
     invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');
     expect(invoke.mock.calls).toEqual([[CHANNELS.settingsGet]]);

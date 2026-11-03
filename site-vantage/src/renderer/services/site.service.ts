@@ -87,6 +87,8 @@ export class SiteService {
   /** 開いたサイトの親。閉じると準備の読み込みを切る。 */
   #siteAbort = new AbortController();
   readonly #prepared = signal<ReadonlyMap<number, OpenDataset>>(new Map());
+  /** 開いているサイトの handle が変わったら呼ぶ(計測の読み込み。詳細設計 §13.10)。 */
+  #handleListener: (handle: number | null) => void = () => undefined;
 
   readonly sites = signal<readonly SiteView[]>([]);
   readonly sitesState = signal<LoadState>('idle');
@@ -122,6 +124,11 @@ export class SiteService {
     view.setDatasets(this.datasets().filter((d) => d.state !== 'unavailable').map((d) => d.id));
     this.#applyHidden();
     for (const [id, p] of this.#prepared()) this.#addToView(view, id, p);
+  }
+
+  /** handle が変わったら呼ぶ関数(サイトを開いた・閉じた)。 */
+  setHandleListener(listener: (handle: number | null) => void): void {
+    this.#handleListener = listener;
   }
 
   detachView(): void {
@@ -184,6 +191,7 @@ export class SiteService {
     }
     this.#deps.notices.clear(NOTICE_DATASETS);
     this.#handle = opened.value.handle;
+    this.#handleListener(this.#handle);
     this.datasetsState.set('ready');
     this.datasets.set(opened.value.datasets.map((d) => ({ id: d.id, label: d.label, state: d.streamable ? 'waiting' : 'unavailable', visible: d.streamable, error: null, reason: d.streamable ? null : unavailableReason(d.reason) })));
     this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id));
@@ -296,6 +304,7 @@ export class SiteService {
     this.#deps.notices.clear(NOTICE_DATASETS);
     this.#deps.notices.clear(NOTICE_CLOUD);
     this.#view?.setDatasets([]);
+    if (open) this.#handleListener(null);
     return generation;
   }
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { add, scale, viewDirection } from '../../../src/renderer/view/cloud-camera.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, affineMatrix, distanceToBox, farPlane, fitView, moveSpeed, panDepth, siteBox, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, affineMatrix, distanceToBox, farPlane, fitPointsView, fitView, moveSpeed, panDepth, siteBox, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
 
 describe('site-fit', () => {
   const box = { min: [0, 0, 0], max: [10, 10, 10] } as const;
@@ -87,5 +87,21 @@ describe('site-fit', () => {
     expect(moveSpeed([5, 5, 5], box)).toBe(1);
     expect(moveSpeed([110, 0, 0], box)).toBe(5);
     expect(farPlane([10, 0, 0], { min: [0, 0, 0], max: [10, 0, 0] })).toBeCloseTo(10.1);
+  });
+});
+
+describe('点の列へ視点を当てる', () => {
+  it('UT-1141 点の列へ視点を当てる関数は今の向きのまま外接球を画角の狭い方へ収め、半径の下限は 1 m', () => {
+    const cam = { position: [50, 50, 50] as const, yaw: 90, pitch: 0, fov: 90 };
+    const check = (points: [number, number, number][], aspect: number, center: [number, number, number], distance: number) => {
+      const r = fitPointsView(cam, points, aspect)!;
+      expect([r.yaw, r.pitch, r.fov]).toEqual([90, 0, 90]);
+      const expected = add(center, scale(viewDirection(cam), -distance));
+      r.position.forEach((c, i) => expect(c).toBeCloseTo(expected[i]!, 9));
+    };
+    check([[0, 0, 0], [6, 8, 0]], 2, [3, 4, 0], 5 / Math.sin(Math.PI / 4));
+    check([[10, 20, 30]], 2, [10, 20, 30], 1 / Math.sin(Math.PI / 4));
+    check([[10, 20, 30]], 0.5, [10, 20, 30], 1 / Math.sin(Math.atan(0.5)));
+    expect(fitPointsView(cam, [], 1)).toBeNull();
   });
 });

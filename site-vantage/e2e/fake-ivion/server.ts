@@ -8,7 +8,7 @@ import { createServer as createTlsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, systemCatalog, translate } from './catalog.ts';
+import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, measureCatalog, systemCatalog, translate } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
 import { wrongLengthBrotli } from './potree-encode.ts';
 
@@ -108,8 +108,8 @@ export interface IssueOptions {
 }
 
 export interface FakeIvionOptions {
-  /** 'functional' は /iv・/other に §2.3 の表、'system' は総合試験の表、'none' はサイト 0 件(偽 CDN・接続先に足さないサーバ)。 */
-  readonly catalog?: 'functional' | 'system' | 'none';
+  /** 'functional' は /iv・/other に §2.3 の表、'system' は総合試験の表、'measure' は計測の見本の既知の点のサイト、'none' はサイト 0 件(偽 CDN・接続先に足さないサーバ)。 */
+  readonly catalog?: 'functional' | 'system' | 'measure' | 'none';
   /** 自己署名の証明書の https で立てる。 */
   readonly tls?: boolean;
 }
@@ -176,7 +176,7 @@ export class FakeIvion {
   readonly records: RequestRecord[] = [];
   /** 目印(機能試験は SVSECRET、総合試験は STSECRET<乱数>)。 */
   readonly marker: string;
-  readonly #catalogKind: 'functional' | 'system' | 'none';
+  readonly #catalogKind: 'functional' | 'system' | 'measure' | 'none';
   readonly #server: Server;
   readonly #scheme: string;
   readonly #states = new Map<InstanceName, InstanceState>();
@@ -190,7 +190,7 @@ export class FakeIvion {
   private constructor(options: FakeIvionOptions) {
     this.#catalogKind = options.catalog ?? 'functional';
     this.marker = this.#catalogKind === 'system' ? `STSECRET${randomBytes(8).toString('hex')}` : 'SVSECRET';
-    const catalog: Catalog = this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : [];
+    const catalog: Catalog = this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : this.#catalogKind === 'measure' ? measureCatalog() : [];
     for (const name of INSTANCE_NAMES) {
       this.#states.set(name, {
         name,

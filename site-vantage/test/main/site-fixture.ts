@@ -1,6 +1,7 @@
 // SiteSession と Backend の試験の共通(実物の IvionClient を偽の fetch の上で使う。test-unit.yml の meta.framework 2)。
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { InstanceStore } from '../../src/main/instance-store.ts';
+import { MeasureStore } from '../../src/main/measure-store.ts';
 import { Backend, registerIpc } from '../../src/main/ipc.ts';
 import { IvionClient } from '../../src/main/ivion-client.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
@@ -158,7 +159,7 @@ export async function backendFixture(routes: Readonly<Record<string, Route>> = {
     '/api/sites': () => json([{ id: 7, name: 'A' }, { id: 8, name: 'B' }]),
     ...routes,
   });
-  const backend = new Backend({ settings, instances, tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e) });
+  const backend = new Backend({ settings, instances, measures: new MeasureStore(dir), tokens, allowlist, fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: (e) => void events.push(e) });
   const ipc = new Map<string, IpcRoute>();
   registerIpc({ handle: (ch: string, h: IpcRoute) => void ipc.set(ch, h) } as unknown as Pick<IpcMain, 'handle'>, () => appContents, backend);
   const call = (channel: string, ...args: unknown[]): Promise<Result<unknown>> => ipc.get(channel)!(trustedEvent, ...args) as Promise<Result<unknown>>;

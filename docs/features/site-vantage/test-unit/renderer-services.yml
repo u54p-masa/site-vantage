@@ -77,7 +77,7 @@ cases:
     design_ref: "detailed-design.md §1.4、functional-design.md §2.6"
     spec_file: site-vantage/test/renderer/services/settings.service.test.ts
     implemented: true
-    input: "pointBudget と pointSize を順に変える。別に settings:update の戻りを invalidArgument にする"
+    input: "pointBudget・pointSize・measureDigits を順に変える。別に settings:update の戻りを invalidArgument にする"
     expected: "変えるたびに変更した項目だけで呼ぶ。拒まれたら signal が前の値のまま"
 
   - id: UT-286

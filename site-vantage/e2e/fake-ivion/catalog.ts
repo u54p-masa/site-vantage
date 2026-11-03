@@ -161,6 +161,38 @@ export function functionalCatalog(): Catalog {
   return [far, visibility, alpha, large, beta, deep, proxy, near];
 }
 
+/** 計測の見本の既知の点(データセット座標)。サイト座標はこれに MEASURE_SHIFT を足した位置。 */
+export const MEASURE_POINTS = {
+  A: [2, 2, 1],
+  B: [12, 2, 1],
+  C: [12, 10, 1],
+  D: [2, 10, 1],
+  E: [7, 6, 6],
+} as const satisfies Record<string, Vec3>;
+export const MEASURE_SHIFT = [1000, 2000, 50] as const;
+
+/** 計測の見本のカタログ: 既知の 5 点だけを持つデータセット 1 つ(平行移動つき)。距離 AB 10 m、面積 ABCD 80 m²、角 ABC 90°、高さ AE 5 m。 */
+export function measureCatalog(): Catalog {
+  const box = cube(16);
+  const points = Object.values(MEASURE_POINTS);
+  return [
+    {
+      id: 109,
+      name: 'Measure 棟',
+      datasets: [
+        {
+          key: 'M1',
+          id: 61,
+          name: 'measure',
+          box,
+          transform: translate(MEASURE_SHIFT[0], MEASURE_SHIFT[1], MEASURE_SHIFT[2]),
+          cloud: lazy(() => new MaterializedCloud({ name: 'measure', box, seed: 'measure', rgbMax: RED_16, nodes: [{ name: 'r', count: points.length, color: RED_16, position: (i) => points[i]! }] })),
+        },
+      ],
+    },
+  ];
+}
+
 /** 3,000,000 点 / 段 4 までの木(proxy あり)。ST-26 のため octree.bin の見かけを 1 GiB 超にする。 */
 function saCloud(name: string, box: Box, color: Rgb): () => Cloud {
   return lazy(() => new ProceduralCloud({ name, box, seed: name, points: 3_000_000, maxLevel: 4, step: 3, color, rgbMax: ANY_MAX, minOctreeBytes: 1.1 * 2 ** 30, cornerMarkers: true }));

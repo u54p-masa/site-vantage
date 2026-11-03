@@ -1,0 +1,250 @@
+// 右パネルの「計測」の節(機能設計 §12.4)。種類のボタン・案内・一覧・詳細・桁。
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MEASURE_DIGITS_LIMITS, MEASURE_KINDS, type MeasureDigits, type MeasureKind, type Measurement } from '../../shared/measure.ts';
+import { I18nService } from '../services/i18n.service.ts';
+import { MeasureService } from '../services/measure.service.ts';
+import { SettingsService } from '../services/settings.service.ts';
+import { formatAngle, formatArea, formatLength, formatNumber, formatSignedLength, mainValue, reasonOf } from '../view/measure-format.ts';
+import { measureValues } from '../view/measure-math.ts';
+
+/** 種類の線画(16 × 16 の viewBox の path)。 */
+export const KIND_ICONS: Readonly<Record<MeasureKind, string>> = {
+  point: 'M8 3v10M3 8h10M8 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  distance: 'M2 12l5-5 7-3M2 12m-1 0h2M7 7m-1 0h2M14 4m-1 0h2',
+  height: 'M4 13V3M4 3h9M4 13l9-10',
+  angle: 'M13 4L3 13h11M7 13a4 4 0 0 0-1-3',
+  area: 'M2 12l3-9 9 2-2 8z',
+  circle: 'M8 8m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M8 8h.01',
+  azimuth: 'M5 13V2M5 13l8-6M5 8a5 5 0 0 1 3 1',
+  section: 'M2 11l12-6M2 8v6M14 2v6',
+};
+
+interface Row {
+  readonly m: Measurement;
+  readonly value: string;
+}
+
+interface DetailRow {
+  readonly label: string;
+  readonly value: string;
+}
+
+@Component({
+  selector: 'sv-measure-panel',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="panel-head">{{ i18n.t('measure.title') }}</div>
+    @if (!measure.open()) {
+      <p class="status-text" data-testid="measure-none">{{ i18n.t('measure.none') }}</p>
+    } @else {
+      <div class="body" data-testid="measure-panel">
+        <div class="kinds" role="toolbar">
+          @for (k of kinds; track k) {
+            <button
+              type="button"
+              class="kind"
+              [class.on]="measure.tool() === k"
+              [attr.aria-pressed]="measure.tool() === k"
+              [attr.data-testid]="'measure-kind-' + k"
+              [disabled]="measure.full() && measure.tool() !== k"
+              [title]="measure.full() ? i18n.t('measure.full') : i18n.t('measure.kind.' + k)"
+              [attr.aria-label]="i18n.t('measure.kind.' + k)"
+              (click)="measure.toggleTool(k)"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[k]" /></svg>
+            </button>
+          }
+        </div>
+        @if (measure.tool(); as k) {
+          <p class="guide" data-testid="measure-guide">{{ i18n.t('measure.guide.' + k) }}</p>
+        }
+        <ul class="list" data-testid="measure-list">
+          @for (r of rows(); track r.m.id) {
+            <li class="row" [class.selected]="r.m.id === measure.selectedId()" data-testid="measure-row" (click)="measure.select(r.m.id)">
+              <input type="checkbox" data-testid="measure-visible" [checked]="r.m.visible" [title]="i18n.t('measure.visible')" (click)="$event.stopPropagation()" (change)="onVisible(r.m.id, $event)" />
+              <span class="row-icon" [title]="i18n.t('measure.kind.' + r.m.kind)"><svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[r.m.kind]" /></svg></span>
+              @if (editing() === r.m.id) {
+                <input
+                  class="name-input"
+                  data-testid="measure-name-input"
+                  [value]="r.m.name"
+                  (click)="$event.stopPropagation()"
+                  (keydown.enter)="commitName(r.m.id, $event)"
+                  (keydown.escape)="editing.set(null)"
+                  (blur)="editing.set(null)"
+                />
+              } @else {
+                <span class="name" data-testid="measure-name" [title]="i18n.t('measure.renameHint')" (dblclick)="editing.set(r.m.id)">{{ r.m.name }}</span>
+              }
+              <span class="value" data-testid="measure-value">{{ r.value }}</span>
+              <button type="button" class="btn btn-sm" data-testid="measure-fit" (click)="$event.stopPropagation(); measure.fit(r.m.id)">{{ i18n.t('measure.fit') }}</button>
+              <button type="button" class="btn btn-sm" data-testid="measure-remove" (click)="$event.stopPropagation(); measure.requestRemove(r.m.id)">{{ i18n.t('measure.remove') }}</button>
+            </li>
+          } @empty {
+            <li class="status-text">{{ i18n.t('measure.empty') }}</li>
+          }
+        </ul>
+        @if (measure.selected(); as s) {
+          <div class="detail" data-testid="measure-detail">
+            <div class="detail-head">{{ i18n.t('measure.detail', { name: s.name }) }}</div>
+            <dl>
+              @for (d of detail(); track $index) {
+                <dt>{{ d.label }}</dt>
+                <dd>{{ d.value }}</dd>
+              }
+            </dl>
+          </div>
+        }
+        <div class="digits">
+          <span class="digits-name">{{ i18n.t('measure.digits.title') }}</span>
+          <select data-testid="measure-digits-length" (change)="onDigits('length', $event)">
+            @for (n of digitOptions.length; track n) {
+              <option [value]="n" [selected]="n === digits().length">{{ i18n.t('measure.digits.length', { value: formatLength(10 ** -n, n) }) }}</option>
+            }
+          </select>
+          <select data-testid="measure-digits-area" (change)="onDigits('area', $event)">
+            @for (n of digitOptions.area; track n) {
+              <option [value]="n" [selected]="n === digits().area">{{ i18n.t('measure.digits.area', { value: formatArea(10 ** -n, n) }) }}</option>
+            }
+          </select>
+          <select data-testid="measure-digits-angle" (change)="onDigits('angle', $event)">
+            @for (n of digitOptions.angle; track n) {
+              <option [value]="n" [selected]="n === digits().angle">{{ i18n.t('measure.digits.angle', { value: formatAngle(10 ** -n, n) }) }}</option>
+            }
+          </select>
+        </div>
+      </div>
+    }
+  `,
+  styles: `
+    .body { padding: 8px; font-size: 12px; }
+    .kinds { display: flex; gap: 4px; }
+    .kind { flex: 1; min-width: 0; height: 28px; padding: 0; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; cursor: pointer; }
+    .kind:hover:not(:disabled) { border-color: var(--accent); }
+    .kind.on { color: var(--on-emphasis); background: var(--accent-emphasis); border-color: var(--accent-emphasis); }
+    .kind:disabled { opacity: 0.45; cursor: default; }
+    .kind svg, .row-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+    .guide { margin: 6px 0 0; color: var(--muted); }
+    .list { margin: 8px 0 0; padding: 0; list-style: none; }
+    .row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+    .row:hover { background: var(--hover-bg); }
+    .row.selected { background: var(--active-bg); }
+    .row-icon { flex: none; display: flex; color: var(--muted); }
+    .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row.selected .name { color: var(--accent); }
+    .name-input { flex: 1; min-width: 0; padding: 1px 4px; font-size: 12px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--accent); border-radius: 3px; }
+    .value { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+    .btn-sm { flex: none; }
+    .detail { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .detail-head { font-weight: 600; margin-bottom: 4px; }
+    dl { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 8px; margin: 0; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .digits { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .digits-name { flex: none; color: var(--muted); }
+    select { flex: 1; min-width: 0; padding: 3px 4px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
+  `,
+})
+export class MeasurePanel {
+  protected readonly i18n = inject(I18nService);
+  protected readonly measure = inject(MeasureService);
+  readonly #settings = inject(SettingsService);
+  protected readonly kinds = MEASURE_KINDS;
+  protected readonly icons = KIND_ICONS;
+  protected readonly editing = signal<string | null>(null);
+  protected readonly digits = computed(() => this.#settings.settings().measureDigits);
+  protected readonly digitOptions = {
+    length: range(MEASURE_DIGITS_LIMITS.length),
+    area: range(MEASURE_DIGITS_LIMITS.area),
+    angle: range(MEASURE_DIGITS_LIMITS.angle),
+  };
+  protected readonly formatLength = formatLength;
+  protected readonly formatArea = formatArea;
+  protected readonly formatAngle = formatAngle;
+
+  protected readonly rows = computed<Row[]>(() => {
+    const d = this.digits();
+    this.i18n.language();
+    return this.measure.measurements().map((m) => {
+      const v = measureValues(m);
+      const reason = reasonOf(v);
+      return { m, value: mainValue(v, d) ?? (reason === null ? '' : this.i18n.t(`measure.reason.${reason}`)) };
+    });
+  });
+
+  protected readonly detail = computed<DetailRow[]>(() => {
+    const m = this.measure.selected();
+    this.i18n.language();
+    return m === null ? [] : detailRows(m, this.digits(), (key, params) => this.i18n.t(key, params));
+  });
+
+  protected onVisible(id: string, e: Event): void {
+    this.measure.setVisible(id, (e.target as HTMLInputElement).checked);
+  }
+
+  protected commitName(id: string, e: Event): void {
+    this.measure.rename(id, (e.target as HTMLInputElement).value);
+    this.editing.set(null);
+  }
+
+  protected onDigits(key: keyof MeasureDigits, e: Event): void {
+    void this.#settings.patch({ measureDigits: { ...this.digits(), [key]: Number((e.target as HTMLSelectElement).value) } });
+  }
+}
+
+function range(limit: { readonly min: number; readonly max: number }): number[] {
+  return Array.from({ length: limit.max - limit.min + 1 }, (_, i) => limit.min + i);
+}
+
+/** 選んだ計測の値をすべて(区間ごとの値、点ごとの座標など。機能設計 §12.4)。 */
+export function detailRows(m: Measurement, d: MeasureDigits, t: (key: string, params?: Record<string, unknown>) => string): DetailRow[] {
+  const v = measureValues(m);
+  const len = (x: number): string => formatLength(x, d.length);
+  const rows: DetailRow[] = [];
+  const add = (key: string, value: string, params?: Record<string, unknown>): void => void rows.push({ label: t(`measure.value.${key}`, params), value });
+  const reason = reasonOf(v);
+  if (reason !== null) rows.push({ label: '', value: t(`measure.reason.${reason}`) });
+  switch (v.kind) {
+    case 'point':
+      add('x', formatNumber(v.x, d.length));
+      add('y', formatNumber(v.y, d.length));
+      add('z', formatNumber(v.z, d.length));
+      return rows;
+    case 'distance':
+      add('total', len(v.total));
+      add('totalHorizontal', len(v.horizontal));
+      add('dz', formatSignedLength(v.dz, d.length));
+      v.segments.forEach((s, i) => add('segment', t('measure.value.segmentValue', { length: len(s.length), horizontal: len(s.horizontal), dz: formatSignedLength(s.dz, d.length) }), { n: i + 1 }));
+      break;
+    case 'height':
+      add('dz', formatSignedLength(v.dz, d.length));
+      add('horizontal', len(v.horizontal));
+      add('slope', len(v.slope));
+      break;
+    case 'angle':
+      if (v.angle !== null) add('angle', formatAngle(v.angle, d.angle));
+      break;
+    case 'area':
+      if (v.area !== null) add('area', formatArea(v.area, d.area));
+      if (v.horizontalArea !== null) add('horizontalArea', formatArea(v.horizontalArea, d.area));
+      add('perimeter', len(v.perimeter));
+      break;
+    case 'circle':
+      if (v.radius !== null && v.center !== null) {
+        add('radius', len(v.radius));
+        add('diameter', len(v.radius * 2));
+        add('center', v.center.map((c) => formatNumber(c, d.length)).join(', '));
+      }
+      break;
+    case 'azimuth':
+      if (v.azimuth !== null) add('azimuth', formatAngle(v.azimuth, d.angle));
+      add('horizontal', len(v.horizontal));
+      break;
+    case 'section':
+      add('lineLength', len(v.horizontal));
+      add('width', len(v.width));
+      break;
+  }
+  m.points.forEach((p, i) => add('pointN', p.map((c) => formatNumber(c, d.length)).join(', '), { n: i + 1 }));
+  return rows;
+}

@@ -5,6 +5,7 @@ import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
 import { InstanceService } from './services/instance.service.ts';
+import { MeasureService } from './services/measure.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { SettingsService } from './services/settings.service.ts';
@@ -56,6 +57,15 @@ export const appConfig: ApplicationConfig = {
         return site;
       },
     },
+    {
+      provide: MeasureService,
+      useFactory: () => {
+        const i18n = inject(I18nService);
+        const measure = new MeasureService({ bridge: inject(BridgeService).api, notices: inject(NoticeService), kindName: (kind) => i18n.t(`measure.kind.${kind}`) });
+        inject(SiteService).setHandleListener((handle) => void measure.siteChanged(handle));
+        return measure;
+      },
+    },
     provideAppInitializer(async () => {
       const settings = inject(SettingsService);
       const i18n = inject(I18nService);
@@ -63,6 +73,7 @@ export const appConfig: ApplicationConfig = {
       const instances = inject(InstanceService);
       const notices = inject(NoticeService);
       inject(SiteService);
+      inject(MeasureService);
       await settings.load();
       await i18n.setLanguage(resolveLanguage(settings.settings().language, settings.osLanguage()));
       theme.apply();

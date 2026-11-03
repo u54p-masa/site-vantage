@@ -17,7 +17,7 @@ export default defineConfig({
         'src/renderer/main.ts',
         'src/renderer/app.config.ts',
         'src/renderer/app/**',
-        'src/renderer/view/{view-engine,cloud-view,cloud-material,node-decoder.worker}.ts',
+        'src/renderer/view/{view-engine,cloud-view,cloud-material,node-decoder.worker,measure-overlay}.ts',
       ],
       reportsDirectory: 'coverage',
     },

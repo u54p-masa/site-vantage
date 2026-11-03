@@ -108,13 +108,17 @@
     "add": "Add",
     "removeTitle": "Remove instance",
     "removeBody": "Remove \"{name}\" from the list on this PC. Its login information is also deleted.",
-    "remove": "Remove"
+    "remove": "Remove",
+    "removeMeasureTitle": "Delete measurement",
+    "removeMeasureBody": "Delete \"{name}\"."
   },
   "notice": {
     "close": "Close",
     "retry": "Retry",
     "settingsReset": "The saved settings could not be read, so the app started with the default settings.",
-    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out."
+    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out.",
+    "measureSaveFailed": "Could not save the measurement. It will be saved again on the next change.",
+    "measureLoadFailed": "Could not read the saved measurements, so the list starts empty."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -130,5 +134,91 @@
     "duplicate": "This URL is already in the list.",
     "unsupported": "This dataset cannot be displayed.",
     "busy": "The app is busy."
+  },
+  "measure": {
+    "title": "Measure",
+    "none": "Select a site to measure.",
+    "empty": "No measurements.",
+    "full": "The measurement limit (1,000) has been reached.",
+    "kind": {
+      "point": "Point",
+      "distance": "Distance",
+      "height": "Height",
+      "angle": "Angle",
+      "area": "Area",
+      "circle": "Circle",
+      "azimuth": "Azimuth",
+      "section": "Section"
+    },
+    "guide": {
+      "point": "Point: click to place a point. Esc to stop.",
+      "distance": "Distance: click to place points; double-click or Enter to finish. Backspace undoes a point, Esc cancels.",
+      "height": "Height: click to place 2 points. Esc to cancel.",
+      "angle": "Angle: click to place 3 points (the 2nd is the vertex). Backspace undoes a point, Esc cancels.",
+      "area": "Area: click to place points; double-click or Enter to finish. Backspace undoes a point, Esc cancels.",
+      "circle": "Circle: click to place 3 points on the circle. Backspace undoes a point, Esc cancels.",
+      "azimuth": "Azimuth: click to place 2 points (north is +Y of the site). Esc to cancel.",
+      "section": "Section: click to place the 2 points of the line. Esc to cancel."
+    },
+    "visible": "Show",
+    "fit": "View",
+    "remove": "Delete",
+    "renameHint": "Double-click to rename",
+    "detail": "Details — {name}",
+    "value": {
+      "x": "X",
+      "y": "Y",
+      "z": "Z",
+      "total": "Total length",
+      "totalHorizontal": "Total horizontal distance",
+      "dz": "Height difference",
+      "segment": "Segment {n}",
+      "segmentValue": "{length} (horizontal {horizontal}, height {dz})",
+      "horizontal": "Horizontal distance",
+      "slope": "Slope distance",
+      "angle": "Angle at point 2",
+      "area": "Area",
+      "horizontalArea": "Horizontal projected area",
+      "perimeter": "Perimeter",
+      "radius": "Radius",
+      "diameter": "Diameter",
+      "center": "Center",
+      "azimuth": "Azimuth",
+      "lineLength": "Horizontal line length",
+      "width": "Band width",
+      "pointN": "Point {n}"
+    },
+    "reason": {
+      "overlap": "Points overlap",
+      "selfIntersecting": "Edges intersect",
+      "collinear": "The 3 points are collinear",
+      "notHorizontal": "Place 2 horizontally separated points"
+    },
+    "label": {
+      "total": "Total {value}",
+      "height": "Height {value}",
+      "radius": "Radius {value}",
+      "azimuth": "Azimuth {value}",
+      "section": "{name} width {width}"
+    },
+    "digits": {
+      "title": "Digits",
+      "length": "Length {value}",
+      "area": "Area {value}",
+      "angle": "Angle {value}"
+    },
+    "section": {
+      "width": "Width",
+      "keepAspect": "Equal scale",
+      "lod": "Computed from the displayed points (LOD), not full resolution · {count} points",
+      "truncated": "Drawing {count} of {total} points",
+      "scanning": "Computing… {percent}%",
+      "stale": "The display has changed",
+      "recompute": "Recompute",
+      "close": "Close",
+      "cursor": "Position {t} · Height {z}",
+      "axisT": "Position on line (m, horizontal from A)",
+      "axisZ": "Z (m)"
+    }
   }
 }

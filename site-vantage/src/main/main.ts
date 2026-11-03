@@ -6,6 +6,7 @@ import { CHANNELS } from '../shared/bridge-api.ts';
 import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
 import { InstanceStore } from './instance-store.ts';
 import { Backend, registerIpc } from './ipc.ts';
+import { MeasureStore } from './measure-store.ts';
 import { NetworkGuard, OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
 import { SettingsStore } from './settings-store.ts';
@@ -73,6 +74,7 @@ async function start(): Promise<void> {
   const backend = new Backend({
     settings,
     instances,
+    measures: new MeasureStore(userData),
     tokens,
     allowlist,
     fetch: (url, init) => ivionSession.fetch(url, init),

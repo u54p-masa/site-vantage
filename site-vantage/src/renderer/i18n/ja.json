@@ -108,13 +108,17 @@
     "add": "追加",
     "removeTitle": "インスタンスを削除",
     "removeBody": "「{name}」をこの PC の一覧から削除します。ログインの情報も消えます。",
-    "remove": "削除"
+    "remove": "削除",
+    "removeMeasureTitle": "計測を削除",
+    "removeMeasureBody": "「{name}」を削除します。"
   },
   "notice": {
     "close": "閉じる",
     "retry": "再試行",
     "settingsReset": "保存した設定を読めなかったので、既定の設定で起動しました。",
-    "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。"
+    "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。",
+    "measureSaveFailed": "計測を保存できませんでした。次に計測を変えたときにもう一度保存します。",
+    "measureLoadFailed": "保存した計測を読めなかったので、空の一覧で始めました。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -130,5 +134,91 @@
     "duplicate": "この URL はすでに一覧にあります。",
     "unsupported": "表示できないデータセットです。",
     "busy": "混み合っています。"
+  },
+  "measure": {
+    "title": "計測",
+    "none": "サイトを選ぶと計測できます。",
+    "empty": "計測がありません。",
+    "full": "計測が上限(1,000 件)に達しています。",
+    "kind": {
+      "point": "点",
+      "distance": "距離",
+      "height": "高さ",
+      "angle": "角度",
+      "area": "面積",
+      "circle": "円",
+      "azimuth": "方位角",
+      "section": "断面"
+    },
+    "guide": {
+      "point": "点: クリックで点を置く。Esc でやめる",
+      "distance": "距離: クリックで点を置き、ダブルクリックか Enter で終える。Backspace で 1 点戻す・Esc でやめる",
+      "height": "高さ: クリックで 2 点を置く。Esc でやめる",
+      "angle": "角度: クリックで 3 点を置く(2 点目が角)。Backspace で 1 点戻す・Esc でやめる",
+      "area": "面積: クリックで点を置き、ダブルクリックか Enter で終える。Backspace で 1 点戻す・Esc でやめる",
+      "circle": "円: クリックで円の上の 3 点を置く。Backspace で 1 点戻す・Esc でやめる",
+      "azimuth": "方位角: クリックで 2 点を置く(北はサイト座標の +Y)。Esc でやめる",
+      "section": "断面: クリックで線の 2 点を置く。Esc でやめる"
+    },
+    "visible": "表示",
+    "fit": "見る",
+    "remove": "削除",
+    "renameHint": "ダブルクリックで名前を変える",
+    "detail": "詳細 — {name}",
+    "value": {
+      "x": "X",
+      "y": "Y",
+      "z": "Z",
+      "total": "合計の長さ",
+      "totalHorizontal": "合計の水平距離",
+      "dz": "高さの差",
+      "segment": "区間 {n}",
+      "segmentValue": "{length}(水平 {horizontal}・高さの差 {dz})",
+      "horizontal": "水平距離",
+      "slope": "斜めの距離",
+      "angle": "2 点目の角",
+      "area": "面積",
+      "horizontalArea": "水平に投影した面積",
+      "perimeter": "周長",
+      "radius": "半径",
+      "diameter": "直径",
+      "center": "中心",
+      "azimuth": "方位角",
+      "lineLength": "線の水平の長さ",
+      "width": "帯の幅",
+      "pointN": "{n} 点目"
+    },
+    "reason": {
+      "overlap": "点が重なっています",
+      "selfIntersecting": "辺が交わっています",
+      "collinear": "3 点が一直線に並んでいます",
+      "notHorizontal": "水平に離れた 2 点を置いてください"
+    },
+    "label": {
+      "total": "計 {value}",
+      "height": "高さ {value}",
+      "radius": "半径 {value}",
+      "azimuth": "方位 {value}",
+      "section": "{name} 幅 {width}"
+    },
+    "digits": {
+      "title": "桁",
+      "length": "長さ {value}",
+      "area": "面積 {value}",
+      "angle": "角度 {value}"
+    },
+    "section": {
+      "width": "幅",
+      "keepAspect": "縦横をそろえる",
+      "lod": "表示中の点(LOD)で求めた断面です。全解像度ではありません・点 {count}",
+      "truncated": "{total} 点のうち {count} 点を描画",
+      "scanning": "求めています… {percent}%",
+      "stale": "表示が変わりました",
+      "recompute": "求め直す",
+      "close": "閉じる",
+      "cursor": "位置 {t}・高さ {z}",
+      "axisT": "線上の位置(m。A からの水平距離)",
+      "axisZ": "Z (m)"
+    }
   }
 }

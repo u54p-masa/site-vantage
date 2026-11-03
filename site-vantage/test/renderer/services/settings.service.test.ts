@@ -55,7 +55,9 @@ describe('UT-285 設定は変えた時点で settings:update を呼ぶ', () => {
     const s = new SettingsService({ settingsGet: loaded, settingsUpdate });
     await s.patch({ pointBudget: 4_000_000 });
     await s.patch({ pointSize: 5 });
-    expect(settingsUpdate.mock.calls.map((c) => c[0])).toEqual([{ pointBudget: 4_000_000 }, { pointSize: 5 }]);
+    await s.patch({ measureDigits: { length: 4, area: 2, angle: 1 } });
+    expect(settingsUpdate.mock.calls.map((c) => c[0])).toEqual([{ pointBudget: 4_000_000 }, { pointSize: 5 }, { measureDigits: { length: 4, area: 2, angle: 1 } }]);
+    expect(s.settings().measureDigits).toEqual({ length: 4, area: 2, angle: 1 });
   });
 
   it('拒まれたら signal が前の値のまま', async () => {

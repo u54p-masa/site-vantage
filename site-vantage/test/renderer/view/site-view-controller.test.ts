@@ -11,7 +11,8 @@ import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
 import { fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
-import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
+import { SiteViewController, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
+import type { PointerClaim } from '../../../src/renderer/view/cloud-navigator.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
@@ -29,7 +30,7 @@ function deferredLoader() {
   return { loader, nodes };
 }
 
-function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number } = {}) {
+function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number; extra?: Partial<SiteViewDeps> } = {}) {
   let now = 1000;
   const timers: { at: number; fn: () => void }[] = [];
   const scheduled: (() => void)[] = [];
@@ -73,6 +74,7 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
       scheduled.push(fn);
       timers.push({ at: now + ms, fn });
     },
+    ...over.extra,
   });
   const prepared = (min: number, max: number) => ({ rootBox: { min: [min, min, min], max: [max, max, max] } as const, matrix: IDENTITY, tree: new NodeTree(chunk, null), pointBytes: 26 });
   /** 時計を進め、期限の来たタイマーを動かす。 */
@@ -339,5 +341,90 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     await flushService();
     expect(h.s.bounds()).toEqual({ min: [11, 1, 1], max: [13, 2, 4] });
     expect(h.view.addPrepared).toHaveBeenCalledWith(1, expect.objectContaining({ rootBox: OPENED.metadata.boundingBox, contentBox: content }));
+  });
+});
+
+/** 実物の口から型を取った偽の持ち手。 */
+function claimOf(name: string, downResult: boolean, log: string[]): PointerClaim {
+  return {
+    down: () => (log.push(`${name}.down`), downResult),
+    move: () => void log.push(`${name}.move`),
+    up: () => void log.push(`${name}.up`),
+    cancel: () => void log.push(`${name}.cancel`),
+    hover: () => void log.push(`${name}.hover`),
+    click: () => void log.push(`${name}.click`),
+    key: () => (log.push(`${name}.key`), false),
+    lookDelayPx: () => 0,
+  };
+}
+
+describe('持ち手の列(詳細設計 §13.9.2)', () => {
+  it('UT-1140 SiteViewController は複数の持ち手を先の順に問い、計測が先', () => {
+    for (const [first, second, expected] of [
+      [true, true, ['measure.down', 'measure.move', 'measure.up']],
+      [false, true, ['measure.down', 'other.down', 'other.move', 'other.up']],
+      [false, false, ['measure.down', 'other.down']],
+    ] as const) {
+      const log: string[] = [];
+      const c = combineClaims([claimOf('measure', first, log), claimOf('other', second, log)]);
+      const taken = c.down(0, 0);
+      if (taken) {
+        c.move(1, 1);
+        c.up(1, 1);
+      }
+      expect(log).toEqual(expected);
+      expect(taken).toBe(first || second);
+    }
+    // 計測が先: 置いた SiteViewController の列は計測の持ち手から問う。
+    const log: string[] = [];
+    const writer = { render: () => undefined, labelAt: () => null };
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' }, pointerClaims: [claimOf('other', true, log)] } });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const spy = vi.spyOn(h.c.measure!, 'down');
+    h.c.navigator.down(0, 0, 0, {});
+    expect(spy).toHaveBeenCalledOnce();
+    expect(log).toEqual(['other.down']);
+    h.c.navigator.move(30, 0);
+    expect(log).toEqual(['other.down', 'other.move']);
+    // 3 つ目: どちらも取らなければ見回す。
+    const none = controllerHarness();
+    none.c.setDatasets([0]);
+    none.c.addPrepared(0, none.prepared(0, 8));
+    const yaw = none.c.navigator.camera!.yaw;
+    none.c.navigator.down(0, 0, 0, {});
+    none.c.navigator.move(30, 0);
+    expect(none.c.navigator.camera!.yaw).not.toBe(yaw);
+  });
+
+  it('データセットの表示の切り替え・サイトの切り替え・入力の止めで置いている計測をやめ、「見る」は向きを保つ', () => {
+    const writer = { render: () => undefined, labelAt: () => null };
+    const tool: (string | null)[] = [];
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: (k: string | null) => void tool.push(k), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
+    h.c.setDatasets([0, 1]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const m = h.c.measure!;
+    m.setTool('distance');
+    h.c.setHidden(new Set());
+    expect(m.state.mode).toBe('armed');
+    h.c.setHidden(new Set([1]));
+    expect(m.state.mode).toBe('idle');
+    m.setTool('distance');
+    h.c.setInputEnabled(false);
+    expect(m.state.mode).toBe('idle');
+    h.c.setInputEnabled(true);
+    m.setTool('area');
+    h.c.setDatasets([0]);
+    expect(m.state.mode).toBe('idle');
+    expect(tool).toEqual(['distance', null, 'distance', null, 'area', null]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const before = h.c.navigator.camera!;
+    h.c.fitPoints([[100, 100, 0]]);
+    const after = h.c.navigator.camera!;
+    expect([after.yaw, after.pitch]).toEqual([before.yaw, before.pitch]);
+    expect(h.c.userMoved).toBe(true);
+    h.runFrame();
   });
 });
