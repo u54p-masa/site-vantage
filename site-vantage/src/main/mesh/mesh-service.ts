@@ -52,7 +52,7 @@ import { type Result, err, ok } from '../../shared/result.ts';
 import type { CloudVersionSource, CloudVersions } from '../ai/cloud-version.ts';
 import type { PanoImage, PanoSourcePort } from '../ai/pano-source.ts';
 import { type Capabilities, type InferenceProvider, type JobEvent, type JobRequest, type JobResult, type MeshCompareValue, checkInputOpen } from '../ai/provider/inference-provider.ts';
-import type { RunLock } from '../ai/run-lock.ts';
+import { busyOwner, type RunLock } from '../ai/run-lock.ts';
 import type { PlacementScope } from '../model3d/storage-provider.ts';
 import { type MeshArrays, compactMesh, faceCount, readMeshFile, writeMeshFile } from './mesh-arrays.ts';
 import { writeMeshGlb } from './mesh-glb.ts';
@@ -158,7 +158,7 @@ export interface MeshBackendHooks {
 export interface MeshServiceDeps {
   readonly provider: Pick<InferenceProvider, 'submit' | 'onJob' | 'cancel' | 'result' | 'openInput' | 'sendInputPart' | 'closeInput' | 'resultPart'>;
   /** AiService の状態・能力・画像の一覧の控え。 */
-  readonly ai: { status(): AiStatus; capabilitiesNow(): Promise<Capabilities | null>; siteImages(handle: number): Promise<Result<ReadonlyMap<number, PanoImage>>> };
+  readonly ai: { status(): AiStatus; capabilities(): Promise<Capabilities | null>; siteImages(handle: number): Promise<Result<ReadonlyMap<number, PanoImage>>> };
   readonly lock: RunLock;
   readonly work: Pick<MeshWork, 'create' | 'startRemove' | 'dirOf'>;
   readonly repository: Pick<MeshRepository, 'list' | 'load' | 'save' | 'remove'>;
@@ -404,13 +404,13 @@ export class MeshService implements MeshBackendHooks {
     if (site === null) return err('aborted');
     if (this.#run !== null) return err('mesh', { reason: 'busy', owner: 'mesh' });
     // 可否(錠を取る前)。
-    const caps = await this.#deps.ai.capabilitiesNow().catch(() => null);
+    const caps = await this.#deps.ai.capabilities().catch(() => null);
     if (this.#site !== site) return err('aborted');
     const status = this.#deps.ai.status();
     const judge: AiMeshStatus = judgeMesh({ caps, installed: status.installed, variant: status.mesh.variant });
     if (!judge.meshing.usable || caps === null) return meshErr(judge.meshing.reason ?? 'meshUnsupported');
     const got = this.#deps.lock.acquire('mesh');
-    if (!got.ok) return err('mesh', { reason: 'busy', owner: got.owner });
+    if (got === null) return err('mesh', { reason: 'busy', ...busyOwner(this.#deps.lock) });
     const generation = ++this.#generation;
     const prevState = this.#state;
     this.#state = 'preparing';
@@ -502,7 +502,7 @@ export class MeshService implements MeshBackendHooks {
       pointingFailures: {},
     };
     work.pano = this.#deps.createPano({ workDir: dir, caps, tier, plan: { mask: mask.state === 'run', depthEstimate: holesRun }, source: site.source });
-    this.#run = { id, generation, work, abort: new AbortController(), release: got.release, caps, tier, startedAt: this.#now().getTime(), handle: req.handle, jobId: null, compareTimer: null };
+    this.#run = { id, generation, work, abort: new AbortController(), release: () => got.release(), caps, tier, startedAt: this.#now().getTime(), handle: req.handle, jobId: null, compareTimer: null };
     this.#state = 'reading';
     // 推論の部品が止まっていれば起動を始める(待たない)。
     try {
@@ -1030,12 +1030,12 @@ export class MeshService implements MeshBackendHooks {
     if (jpeg === null && w.pano === null) {
       // 開き直した作業は写真を持たないので、色だけの準備(推論を使わない)で作る。
       const site = this.#site;
-      const caps = await this.#deps.ai.capabilitiesNow().catch(() => null);
+      const caps = await this.#deps.ai.capabilities().catch(() => null);
       const index = w.panoramas.findIndex((p) => p.imageId === imageId);
       const images = site === null ? null : await this.#deps.ai.siteImages(site.handle);
       const image = images?.ok === true ? images.value.get(imageId) : undefined;
       if (site === null || image === undefined || this.#workOf(workId) !== w) return err('aborted');
-      w.pano = this.#deps.createPano({ workDir: w.dir, caps: caps ?? { requestKinds: [], methods: [], limits: { faceSizeMax: 0, facesPerJobMax: 0, wordMax: 0, sentenceMax: 0 } }, tier: 1, plan: { mask: false, depthEstimate: false }, source: site.source });
+      w.pano = this.#deps.createPano({ workDir: w.dir, caps: caps ?? { requestKinds: [], methods: [], limits: { faceSizeMax: 0, facesPerJobMax: 0, wordMax: 0, sentenceMax: 0, readTextLongSideMax: 0 } }, tier: 1, plan: { mask: false, depthEstimate: false }, source: site.source });
       const r = await w.pano.prepare(index, image, site.abort.signal);
       if (!r.ok) return r;
       if ('skipped' in r.value) return err('skipped', { reason: r.value.skipped });

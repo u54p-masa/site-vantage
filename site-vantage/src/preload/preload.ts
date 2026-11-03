@@ -7,6 +7,7 @@ import { isCacheView } from '../shared/cache-api.ts';
 import { MESH_CHANNELS as MC, MESH_EVENTS, isMeshProgress } from '../shared/mesh-api.ts';
 import { MESH_TILED_CHANNELS as MT, MESH_TILED_EVENTS, isMeshTiledChanged } from '../shared/mesh-tiled-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS, isModel3dChanged, isModel3dProgress } from '../shared/model3d-api.ts';
+import { PLATE_CHANNELS as P, PLATE_EVENTS, type PlateBridge, isPlateChanged } from '../shared/plate-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
 function subscribe<T>(channel: string, accept: (v: unknown) => v is T, listener: (event: T) => void): () => void {
@@ -142,6 +143,27 @@ const bridge: SiteVantageBridge = {
   meshTiledExportPly: (request) => ipcRenderer.invoke(MT.exportPly, request),
   meshTiledDiscard: (workId) => ipcRenderer.invoke(MT.discard, workId),
   onMeshTiledChanged: (listener) => subscribe(MESH_TILED_EVENTS.changed, isMeshTiledChanged, listener),
+  platesGroups: () => ipcRenderer.invoke(P.groups),
+  platesGroupsSave: (group) => ipcRenderer.invoke(P.groupsSave, group),
+  platesGroupsDelete: (id) => ipcRenderer.invoke(P.groupsDelete, id),
+  platesGroupsReset: (id) => ipcRenderer.invoke(P.groupsReset, id),
+  platesGroupsExport: (ids) => ipcRenderer.invoke(P.groupsExport, ids),
+  // 引数なしは 1 回目(ファイルを選ぶ)、答えは 2 回目。
+  platesGroupsImport: ((answer?: unknown) => ipcRenderer.invoke(P.groupsImport, answer ?? null)) as PlateBridge['platesGroupsImport'],
+  platesPrepare: (request) => ipcRenderer.invoke(P.prepare, request),
+  platesDetectPano: (request) => ipcRenderer.invoke(P.detectPano, request),
+  platesCrop: (request) => ipcRenderer.invoke(P.crop, request),
+  platesRead: (request) => ipcRenderer.invoke(P.read, request),
+  platesCancel: (requestIds) => ipcRenderer.invoke(P.cancel, requestIds),
+  platesDiscard: (runId) => ipcRenderer.invoke(P.discard, runId),
+  platesCommit: (request) => ipcRenderer.invoke(P.commit, request),
+  platesQuery: (request) => ipcRenderer.invoke(P.query, request),
+  platesGet: (request) => ipcRenderer.invoke(P.get, request),
+  platesImage: (request) => ipcRenderer.invoke(P.image, request),
+  platesUpdate: (request) => ipcRenderer.invoke(P.update, request),
+  platesDelete: (request) => ipcRenderer.invoke(P.delete, request),
+  platesExportCsv: (request) => ipcRenderer.invoke(P.exportCsv, request),
+  onPlatesChanged: (listener) => subscribe(PLATE_EVENTS.changed, isPlateChanged, listener),
 };
 
 contextBridge.exposeInMainWorld('siteVantage', bridge);

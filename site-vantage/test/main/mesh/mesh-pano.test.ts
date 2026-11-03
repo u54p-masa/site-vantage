@@ -16,7 +16,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const caps = { requestKinds: ['segment', 'panoDepth'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } };
+const caps = { requestKinds: ['segment', 'panoDepth'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } };
 
 interface Harness {
   readonly preparer: MeshPanoPreparer;

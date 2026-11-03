@@ -1,10 +1,23 @@
-// タイルの見出しの読みと復号(詳細設計 §15.6.3。単体試験仕様 test-unit/ai-label-pano.yml の UT-1705)。
+// タイルの見出しの読みと復号(詳細設計 §15.6.3。単体試験仕様 test-unit/ai-label-pano.yml の UT-1705)と、切り出しの JPEG の符号化(§16.5.4。test-unit/plate-geometry.yml の UT-1845 の符号化の部分)。
 // JPEG・WebP は試験の中で @jsquash の符号器で作り、本体の復号器は node_modules の wasm で作る。
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DECODER_WASM_FILES, DECODER_WASM_SOURCES, loadTileDecoder, readTileSize, tileFormat, type TileDecoder } from '../../../src/main/ai/image-decode.ts';
+import {
+  createJpegEncoder,
+  DECODER_WASM_FILES,
+  DECODER_WASM_SOURCES,
+  ENCODER_WASM_FILE,
+  ENCODER_WASM_SOURCE,
+  JPEG_OPTIONS,
+  JPEG_QUALITY,
+  loadJpegEncoder,
+  loadTileDecoder,
+  readTileSize,
+  tileFormat,
+  type TileDecoder,
+} from '../../../src/main/ai/image-decode.ts';
 import { encodeJpeg, encodeWebp, jpegHeader, realDecoder, solidRgb } from './pano-fixtures.ts';
 
 const COLOR = [200, 100, 50] as const;
@@ -119,5 +132,69 @@ describe('UT-W935 image-decode.ts の見出しの分岐', () => {
     other.set([0x41, 0x4c, 0x50, 0x48], 12);
     expect(readTileSize(other)).toBeNull();
     expect(readTileSize(other.subarray(0, 20))).toBeNull();
+  });
+});
+
+/** JPEG の SOF0 の成分ごとの (H, V) の間引きの係数。 */
+function samplingFactors(jpeg: Uint8Array): [number, number][] {
+  for (let i = 2; i + 4 < jpeg.byteLength; ) {
+    const m = jpeg[i + 1] as number;
+    const length = ((jpeg[i + 2] as number) << 8) | (jpeg[i + 3] as number);
+    if (m === 0xc0 || m === 0xc2) {
+      const n = jpeg[i + 9] as number;
+      return Array.from({ length: n }, (_, k) => {
+        const f = jpeg[i + 11 + k * 3] as number;
+        return [f >> 4, f & 15];
+      });
+    }
+    i += 2 + length;
+  }
+  return [];
+}
+
+describe('UT-1845 切り出しと周りの見えを品質 85 の JPEG にする(符号化の口)', () => {
+  /** 64 × 32 のなだらかな模様。 */
+  const pattern = (): Uint8Array => {
+    const rgb = new Uint8Array(64 * 32 * 3);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 64; x++) rgb.set([x * 4, y * 8, 128 + Math.round(60 * Math.sin(x / 10))], (y * 64 + x) * 3);
+    }
+    return rgb;
+  };
+
+  it('UT-1845 64 × 32 の模様を符号化して同じ復号器で戻すと大きさが戻り、画素の差の平均が 4 以下。4:2:0・baseline', async () => {
+    const encoder = await createJpegEncoder(new WebAssembly.Module(readFileSync(join(process.cwd(), ENCODER_WASM_SOURCE))));
+    const rgb = pattern();
+    const jpeg = await encoder.encode(rgb, 64, 32);
+    expect(tileFormat(jpeg)).toBe('jpeg');
+    expect(readTileSize(jpeg)).toEqual({ width: 64, height: 32 });
+    // 輝度は 2 × 2、色差は 1 × 1(4:2:0)。
+    expect(samplingFactors(jpeg)).toEqual([
+      [2, 2],
+      [1, 1],
+      [1, 1],
+    ]);
+    expect(jpeg.indexOf(0xc0, 2)).toBeGreaterThan(0);
+    expect([JPEG_QUALITY, JPEG_OPTIONS['quality'], JPEG_OPTIONS['chroma_subsample'], JPEG_OPTIONS['auto_subsample']]).toEqual([85, 85, 2, false]);
+    const back = await decoder.decode(jpeg);
+    expect([back?.width, back?.height]).toEqual([64, 32]);
+    let sum = 0;
+    for (let i = 0; i < rgb.length; i++) sum += Math.abs((rgb[i] as number) - (back!.rgb[i] as number));
+    expect(sum / rgb.length).toBeLessThanOrEqual(4);
+  });
+
+  it('UT-1845 補 大きさの合わない画像は拒み、フォルダの wasm から作れる・無ければ拒む', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sv-wasm-enc-'));
+    try {
+      copyFileSync(join(process.cwd(), ENCODER_WASM_SOURCE), join(dir, ENCODER_WASM_FILE));
+      const encoder = await loadJpegEncoder(dir);
+      await expect(encoder.encode(new Uint8Array(10), 64, 32)).rejects.toThrow(RangeError);
+      await expect(encoder.encode(new Uint8Array(0), 0, 0)).rejects.toThrow(RangeError);
+      await expect(encoder.encode(new Uint8Array(6), 1.5, 4)).rejects.toThrow(RangeError);
+      expect(readTileSize(await encoder.encode(solidRgb(8, 8, COLOR), 8, 8))).toEqual({ width: 8, height: 8 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    await expect(loadJpegEncoder(join(tmpdir(), 'sv-wasm-enc-missing-dir'))).rejects.toThrow();
   });
 });

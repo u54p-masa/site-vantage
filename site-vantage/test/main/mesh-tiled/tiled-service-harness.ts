@@ -143,14 +143,14 @@ export function tiledHarness(tmp: () => string, opts: TiledHarnessOptions = {}) 
   const source = { datasetViews: vi.fn(() => views), listDatasets: vi.fn(), readApi: vi.fn(), probe: vi.fn(), fetchTo: vi.fn() } as unknown as MeshOpenSite['source'];
   let n = 0;
   let meshing = opts.meshing ?? true;
-  const caps = () => (meshing ? meshCaps({ limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, meshBuild: { inputBytesMax: opts.inputBytesMax ?? 4 * 2 ** 30, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 8 } } }) : null);
+  const caps = () => (meshing ? meshCaps({ limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600, meshBuild: { inputBytesMax: opts.inputBytesMax ?? 4 * 2 ** 30, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 8 } } }) : null);
   let versions = opts.versions ?? { '5': null };
   const deps: TiledServiceDeps = {
     userData,
     provider,
     ai: {
       status: () => aiStatusOf(meshing),
-      capabilitiesNow: async () => caps(),
+      capabilities: async () => caps(),
       siteImages: async () => ok(new Map(images.map((i) => [i.imageId, i]))),
     },
     lock: m.lock,

@@ -8,6 +8,7 @@ import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAi
 import { type MeshBridge, type MeshConditions, DEFAULT_MESH_CONDITIONS, parseMeshPatch } from './mesh-api.ts';
 import { type MeshTiledBridge, type MeshTiledConditions, DEFAULT_TILED_CONDITIONS, parseTiledPatch } from './mesh-tiled-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
+import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
 
@@ -104,6 +105,8 @@ export interface AppSettings {
   readonly mesh: MeshConditions;
   /** タイル化の条件(詳細設計 §19.2.2)。 */
   readonly meshTiled: MeshTiledConditions;
+  /** プレートの読み取りの条件と最後に選んだグループ(詳細設計 §16.9.3)。 */
+  readonly plates: PlateSettings;
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -136,6 +139,8 @@ export interface SettingsPatch {
   readonly mesh?: Partial<MeshConditions>;
   /** 項目ごとに受ける。今の値と合わせた組み合わせ(タイルの大きさ ≤ 閾値)は main が確かめる(詳細設計 §19.2.2)。 */
   readonly meshTiled?: Partial<MeshTiledConditions>;
+  /** 5 つの部分ごとに受ける(詳細設計 §16.9.3)。 */
+  readonly plates?: Partial<PlateSettings>;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -179,6 +184,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiLabel: DEFAULT_AI_LABEL_SETTINGS,
   mesh: DEFAULT_MESH_CONDITIONS,
   meshTiled: DEFAULT_TILED_CONDITIONS,
+  plates: DEFAULT_PLATE_SETTINGS,
 };
 
 /** settings:get の値。 */
@@ -571,7 +577,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge, AiBridge, MeshBridge, MeshTiledBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
@@ -674,7 +680,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'mesh', 'meshTiled']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -749,6 +755,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const meshTiled = parseTiledPatch(v['meshTiled']);
     if (meshTiled === null) return null;
     out.meshTiled = meshTiled;
+  }
+  if (v['plates'] !== undefined) {
+    const plates = parsePlateSettingsPatch(v['plates']);
+    if (plates === null) return null;
+    out.plates = plates;
   }
   return out;
 }

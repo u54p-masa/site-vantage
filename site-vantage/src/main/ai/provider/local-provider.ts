@@ -1,28 +1,33 @@
-// 推論の口の local の実装 LocalProvider(詳細設計 §15.17.4、機能設計 §14.16.4)。
+// 推論の口の local の実装 LocalProvider(詳細設計 §15.17.4・§16.4.1、機能設計 §14.16.4・§15.9)。
 // 同じ PC の推論の部品(InferenceProcess・inference-client)をジョブの形に写し、能力は調べ(§15.5.5)と ai-judge.ts の判定から返す。
-// ジョブの控え(Map<requestId, Job>)を持ち、推論の部品への HTTP は 1 要求ずつ順に送る。導入・token の管理 LocalAdmin(install-job.ts)も返す。
+// ジョブの控え(Map<requestId, Job>)を持ち、推論の部品への HTTP は通り道(gpu・cpu)ごとの待ち行列で、通り道の中は 1 要求ずつ順に送る。
+// 導入・token の管理 LocalAdmin(install-job.ts)も返す。
 import { readFile, readdir, readlink } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import type { AiStopReason, TierSetting } from '../../../shared/ai-api.ts';
 import type { MeshVariant } from '../../../shared/mesh-api.ts';
 import { type JudgeInput, type JudgeManifest, type JudgeResult, type ProbeDevice, type ProbeOutcome, judge as defaultJudge, parseProbeOutput } from '../ai-judge.ts';
-import type { ClientResult, JobProgressValue, MeshCompareClientValue, PanoDepthClientValue, SegmentValue as ClientSegmentValue } from '../inference-client.ts';
+import type { ClientResult, JobProgressValue, MeshCompareClientValue, PanoDepthClientValue, PlateDetectResponse, ReadTextResponse, SegmentValue as ClientSegmentValue } from '../inference-client.ts';
 import { inferenceClient } from '../inference-client.ts';
 import { type InferenceForm, type SidecarCommand, inferencePaths, sidecarCommand, versionDir } from '../inference-paths.ts';
 import { InferenceProcess, type InferenceState, type LaunchPlan, type SpawnFn, childEnv, createRunCommand, defaultSpawn } from '../inference-process.ts';
-import type { RecordRead } from '../inference-record.ts';
+import { type InstallRecord, type RecordRead, ocrInstallState } from '../inference-record.ts';
 import { type InstallJobDeps, createLocalAdmin } from '../install-job.ts';
 import { type RunCommand, checkDirectListen, readWindowsListeners } from '../listen-check.ts';
 import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, readManifest, samModelIds } from '../manifest.ts';
 import {
   type Capabilities, type FaceResult, type InferenceProvider, type InputClose, type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type JobState, type JobStatus,
-  type InputKind, type Lane, type LocalAdmin, type MeshBuildLimits, type MeshLodLimits, type ModelInfo, type ProviderLimits, type ProviderState, type RequestKind, type RestReason,
+  type InputKind, type Lane, type LocalAdmin, type MeshBuildLimits, type MeshLodLimits, type ModelInfo, type OcrInfo, type PlateFaceResult, type ProviderLimits, type ProviderState,
+  type ReadTextValue, type RequestKind, type RestReason,
   InputError, LANES, isInputKind, laneOf,
 } from './inference-provider.ts';
+import type { Reader } from '../../../shared/plate-api.ts';
 
-/** local の上限と言語(§15.17.4)。 */
-export const LOCAL_LIMITS: ProviderLimits = { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 };
+/** local の上限と言語(§15.17.4・§16.4.1)。 */
+export const LOCAL_LIMITS: ProviderLimits = { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 };
+/** 通り道ごとに同時に投入してよい数(§16.4.1)。 */
+export const LOCAL_LANES: Capabilities['lanes'] = { gpu: 1, cpu: 1 };
 export const LOCAL_LANGUAGES: Capabilities['languages'] = { word: ['en'], sentence: ['*'], translateFrom: ['*'] };
 /** 調べの上限(§15.5.5)。 */
 export const PROBE_LIMIT_MS = 60_000;
@@ -32,10 +37,27 @@ export const CANCELLED_KEEP_MS = 60_000;
 /** LocalProvider が使う InferenceProcess の口。 */
 export type LocalProcess = Pick<
   InferenceProcess,
-  | 'ensureReady' | 'state' | 'onState' | 'segment' | 'translate' | 'cancel' | 'stop' | 'stopWhenIdle' | 'failure'
+  | 'ensureReady' | 'ensureShared' | 'state' | 'onState' | 'segment' | 'translate' | 'cancel' | 'stop' | 'stopWhenIdle' | 'failure'
+  // プレートの読み取り(詳細設計 §16.4.1)。
+  | 'plateDetect' | 'readText'
   // メッシュ化(詳細設計 §17.3.3)。
   | 'ensureStarted' | 'hold' | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'cancelPlain' | 'panoDepth' | 'meshCompare'
 >;
+
+/** 調べの出力の ocr(§16.4.6 の `ocr: {ok, version}`)。 */
+export interface OcrProbe {
+  readonly ok: boolean;
+  readonly version: string | null;
+}
+
+/** local の調べの結末。ok のとき、出力が ocr を持てば添える。 */
+export type LocalProbeOutcome = ProbeOutcome & { readonly ocr?: OcrProbe };
+
+/** install.json の ocr(§16.4.6)。今の版の環境に OCR の環境があり、そのモデルが記録に在るときだけ版を返す(inference-record.ts の ocrInstallState)。 */
+export function installedOcr(record: InstallRecord): { readonly version: string } | null {
+  const state = ocrInstallState({ state: 'ok', record });
+  return state.installed && state.version !== null ? { version: state.version } : null;
+}
 
 /** 判定に使う manifest の部分(models は能力の models の licenseName に使う)。 */
 export type LocalManifest = JudgeManifest;
@@ -52,6 +74,8 @@ export interface LocalProviderDeps {
   readonly judge?: (input: JudgeInput) => JudgeResult;
   /** 論理コアの数(meshLod を受ける版の cpu の同時の数。既定は os.availableParallelism)。 */
   readonly cpuCount?: () => number;
+  /** 導入の記録の OCR の版(既定は installedOcr)。導入のジョブの記録の名前が決まったら合わせる細い口。 */
+  readonly ocrRecord?: (record: InstallRecord) => { readonly version: string } | null;
 }
 
 interface Job {
@@ -99,6 +123,8 @@ export const LOCAL_MESH_LOD_LIMITS: MeshLodLimits = { inputBytesMax: 4 * 1024 **
 export const MESH_LOD_TIMEOUT_MS = 10 * 60_000;
 /** 深度推定の実際の空き VRAM の閾値(決めるまでは段 1 の 3.5 GB。機能設計 §16.2.3)。 */
 export const DEPTH_GPU_MIB = 3_584;
+/** 1 ジョブの数(面のある種類は面の数)。 */
+const totalOf = (request: JobRequest): number => (request.kind === 'segment' || request.kind === 'plateDetect' ? request.payload.faces.length : 1);
 
 /** InferenceState → ProviderState(§15.17.4 の表)。 */
 export function mapState(s: InferenceState): ProviderState {
@@ -157,8 +183,8 @@ export class LocalProvider implements InferenceProvider {
   private nextHttpId = 1;
   private readonly stateListeners = new Set<(s: ProviderState) => void>();
   private readonly jobListeners = new Set<(e: JobEvent) => void>();
-  private lastProbe: ProbeOutcome | null = null;
-  private probing: Promise<ProbeOutcome> | null = null;
+  private lastProbe: LocalProbeOutcome | null = null;
+  private probing: Promise<LocalProbeOutcome> | null = null;
   private lastJudge: JudgeResult | null = null;
   /** 最後の能力の問い合わせで使えないと分かった(state() を unavailable にする)。 */
   private unusable = false;
@@ -180,7 +206,7 @@ export class LocalProvider implements InferenceProvider {
     const record = this.deps.record();
     const manifest = record.state === 'ok' ? this.deps.manifest() : null;
     // 調べは推論の部品が止まっているときだけ流し、動いているときは前の値を使う(空きを推論の部品の分で減らさないため)。
-    let probe: ProbeOutcome | null = this.lastProbe;
+    let probe: LocalProbeOutcome | null = this.lastProbe;
     const ps = this.deps.process.state();
     if (record.state === 'ok' && manifest !== null && (ps === 'stopped' || ps === 'failed')) probe = await this.runProbe();
     const j = this.judgeFn({ record, manifest, probe, tier: preferredTier });
@@ -195,19 +221,26 @@ export class LocalProvider implements InferenceProvider {
     // CPU のみの形はラベル付けを使えないがメッシュ化は使える(状態を unavailable にしない)。
     this.unusable = !available && !mesh.kinds.includes('meshBuild');
     if (wasUnusable !== this.unusable) this.emitState();
-    const label: RequestKind[] = available ? (j.methods.includes('sentence') ? ['segment', 'translate'] : ['segment']) : [];
-    // cpu の通り道の同時の数は PC の論理コアの数(推論の部品の cpu の席も os.cpu_count()。§19.7.4)。meshLod の上限は §19.9 の値で抑える。
+    const ocr = this.ocrInfo(record, probe);
+    // 文の指示を使える段があるときだけプレートの読み取りの種類と vlm を入れ、OCR は導入済みで調べが通ったときだけ(§16.4.1)。
+    const sentence = available && j.methods.includes('sentence');
+    const readers: Reader[] = [...(sentence ? (['vlm'] as const) : []), ...(available && ocr.installed && ocr.ok ? (['ocr'] as const) : [])];
+    const label: RequestKind[] = available ? (sentence ? ['segment', 'translate', 'plateDetect', 'readText'] : ['segment']) : [];
+    // cpu の通り道の同時の数は、meshBuild を持てば PC の論理コアの数(推論の部品の cpu の席も os.cpu_count()。§19.7.4)、無ければ 1(OCR。§16.4.1)。
+    // meshLod の上限は §19.9 の値で抑える。
     const probed: MeshLodLimits | null = mesh.kinds.includes('meshLod') ? mesh.lodLimits : null;
     const lodLimits: MeshLodLimits | null =
       probed === null ? null : { inputBytesMax: Math.min(probed.inputBytesMax, LOCAL_MESH_LOD_LIMITS.inputBytesMax), facesMax: Math.min(probed.facesMax, LOCAL_MESH_LOD_LIMITS.facesMax) };
     const cores = Math.max(1, Math.floor((this.deps.cpuCount ?? availableParallelism)()));
     const meshLimits = mesh.kinds.includes('meshBuild') ? { ...LOCAL_MESH_LIMITS, concurrentMax: cores } : null;
-    this.laneLimits = { gpu: 1, cpu: meshLimits?.concurrentMax ?? 1 };
+    this.laneLimits = { ...LOCAL_LANES, cpu: meshLimits?.concurrentMax ?? LOCAL_LANES.cpu };
     const workFree = probe?.kind === 'ok' ? probe.result.workFreeBytes : undefined;
     return {
       available,
       reasons: j.reasons,
       requestKinds: [...label, ...mesh.kinds],
+      readers,
+      lanes: this.laneLimits,
       methods: available ? j.methods : [],
       tiers: j.tiers,
       autoTier: j.autoTier,
@@ -221,15 +254,22 @@ export class LocalProvider implements InferenceProvider {
       place: { form, gpu: j.device === null ? null : { name: j.device.name, totalMiB: j.device.totalMiB, freeMiB: j.device.freeMiB } },
       variant,
       depthReason: mesh.depthReason,
-      lanes: this.laneLimits,
+      ocr,
     };
   }
 
-  private runProbe(): Promise<ProbeOutcome> {
+  /** OCR の部品の状態: 記録に ocr が在れば導入済み、調べの ocr.ok が真なら使える。版は記録のもの。 */
+  private ocrInfo(record: RecordRead, probe: LocalProbeOutcome | null): OcrInfo {
+    const installed = record.state === 'ok' ? (this.deps.ocrRecord ?? installedOcr)(record.record) : null;
+    if (installed === null) return { installed: false, ok: false, version: null };
+    return { installed: true, ok: probe?.kind === 'ok' && probe.ocr?.ok === true, version: installed.version };
+  }
+
+  private runProbe(): Promise<LocalProbeOutcome> {
     if (this.probing !== null) return this.probing;
     this.probing = this.deps
       .probe()
-      .catch((): ProbeOutcome => ({ kind: 'failed' }))
+      .catch((): LocalProbeOutcome => ({ kind: 'failed' }))
       .then((o) => {
         this.lastProbe = o;
         this.probing = null;
@@ -285,7 +325,7 @@ export class LocalProvider implements InferenceProvider {
   private newJob(kind: RequestKind, jobId: string, request: JobRequest | null, input: InputOpenRequest | null, total: number): Job {
     let settle!: () => void;
     const finished = new Promise<void>((r) => (settle = r));
-    const lane = laneOf({ kind });
+    const lane = request !== null ? laneOf(request) : laneOf({ kind: kind as InputKind });
     const job: Job = {
       jobId,
       kind,
@@ -314,7 +354,7 @@ export class LocalProvider implements InferenceProvider {
   async submit(request: JobRequest): Promise<{ readonly jobId: string }> {
     const existing = this.jobs.get(request.requestId);
     if (existing !== undefined) return { jobId: existing.jobId };
-    const job = this.newJob(request.kind, request.requestId, request, null, request.kind === 'segment' ? request.payload.faces.length : 1);
+    const job = this.newJob(request.kind, request.requestId, request, null, totalOf(request));
     this.queues[job.lane].push(job);
     this.emitJob(job);
     this.pump(job.lane);
@@ -384,7 +424,7 @@ export class LocalProvider implements InferenceProvider {
     job.result = result;
     if (result.ok) {
       job.state = 'done';
-      job.done = result.kind === 'segment' ? result.value.faces.length : job.total;
+      job.done = result.kind === 'segment' || result.kind === 'plateDetect' ? result.value.faces.length : job.total;
     } else job.state = result.failure === 'cancelled' ? 'cancelled' : 'failed';
     if (job.pollTimer !== undefined) clearTimeout(job.pollTimer);
     job.pollTimer = undefined;
@@ -420,8 +460,10 @@ export class LocalProvider implements InferenceProvider {
 
   private async runJob(job: Job): Promise<void> {
     const req = job.request!;
+    const lane = job.lane;
     for (;;) {
-      const ready = await this.deps.process.ensureReady(req.tier);
+      // cpu の通り道は gpu の要求の間も待たずに送る(相手が確かめ済みなら)。
+      const ready = lane === 'cpu' ? await this.deps.process.ensureShared(req.tier) : await this.deps.process.ensureReady(req.tier);
       if (FINISHED.has(job.state)) return;
       if (!ready.ok) {
         this.finish(job, { ok: false, failure: 'unavailable', reason: ready.reason });
@@ -455,6 +497,23 @@ export class LocalProvider implements InferenceProvider {
         return p.panoDepth({ requestId: job.httpId, width: req.payload.width, height: req.payload.height, rgb: req.payload.rgb });
       case 'meshCompare':
         return p.meshCompare({ requestId: job.httpId, faceSize: req.payload.faceSize, faces: req.payload.faces });
+      case 'plateDetect':
+        return p.plateDetect({ requestId: job.httpId, faceSize: req.payload.faceSize, faces: req.payload.faces, groups: req.payload.groups, threshold: req.payload.threshold });
+      case 'readText': {
+        const r = req.payload;
+        return p.readText({
+          requestId: job.httpId,
+          reader: r.reader,
+          width: r.width,
+          height: r.height,
+          rgb: r.rgb,
+          script: r.script,
+          vertical: r.vertical,
+          ...(r.items === undefined ? {} : { items: r.items }),
+          ...(r.hint === undefined ? {} : { hint: r.hint }),
+          ...(r.direction === undefined ? {} : { direction: r.direction }),
+        });
+      }
     }
   }
 
@@ -622,28 +681,48 @@ export class LocalProvider implements InferenceProvider {
     return record.state === 'ok' && manifest !== null ? usedModels(manifest, record, tier) : [];
   }
 
-  /** HTTP と状態 → JobResult(§15.17.4 の表と §17.3.3)。 */
+  /** HTTP と状態 → JobResult(§15.17.4 の表・§16.4.1・§16.4.2・§17.3.3)。 */
   private toResult(job: Job, r: ClientResult<unknown>): JobResult {
     const req = job.request!;
     if (r.ok) {
-      if (req.kind === 'translate') return { ok: true, kind: 'translate', value: r.value as { phrase: string } };
-      if (req.kind === 'panoDepth') {
-        const v = r.value as PanoDepthClientValue;
-        return { ok: true, kind: 'panoDepth', value: { status: v.status, depth: v.depth, model: v.model, precision: v.precision } };
+      switch (req.kind) {
+        case 'translate':
+          return { ok: true, kind: 'translate', value: r.value as { phrase: string } };
+        case 'plateDetect': {
+          const v = r.value as PlateDetectResponse;
+          return { ok: true, kind: 'plateDetect', value: { faces: v.faces as readonly PlateFaceResult[], tier: v.tier, precision: v.precision, models: this.modelsFor(v.tier) } };
+        }
+        case 'readText': {
+          const { requestId: _id, ...value } = r.value as ReadTextResponse;
+          return { ok: true, kind: 'readText', value: value as ReadTextValue };
+        }
+        case 'panoDepth': {
+          const v = r.value as PanoDepthClientValue;
+          return { ok: true, kind: 'panoDepth', value: { status: v.status, depth: v.depth, model: v.model, precision: v.precision } };
+        }
+        case 'meshCompare': {
+          const v = r.value as MeshCompareClientValue;
+          return { ok: true, kind: 'meshCompare', value: { faces: v.faces, model: v.model, tier: v.tier } };
+        }
+        case 'segment': {
+          const v = r.value as ClientSegmentValue;
+          return { ok: true, kind: 'segment', value: { faces: v.faces as readonly FaceResult[], tier: v.tier, precision: v.precision, models: this.modelsFor(v.tier) } };
+        }
       }
-      if (req.kind === 'meshCompare') {
-        const v = r.value as MeshCompareClientValue;
-        return { ok: true, kind: 'meshCompare', value: { faces: v.faces, model: v.model, tier: v.tier } };
-      }
-      const v = r.value as ClientSegmentValue;
-      return { ok: true, kind: 'segment', value: { faces: v.faces as readonly FaceResult[], tier: v.tier, precision: v.precision, models: this.modelsFor(v.tier) } };
     }
     const kind = r.error.kind;
     if (kind === 'gpuMemory' || kind === 'memory' || kind === 'disk') return { ok: false, failure: 'resource', reason: kind };
     if (kind === 'cancelled' || kind === 'aborted') return { ok: false, failure: 'cancelled' };
+    // OCR の子が続けて 2 回起動に失敗した(§16.4.2)。推論の部品は異常にしない。
+    if (kind === 'ocrStart') return { ok: false, failure: 'unavailable', reason: 'ocrStartFailed' };
     if (kind === 'modelFailed' || kind === 'timeout') {
-      // そのパノラマ(その使い道)を飛ばす(タスク §4.2 の 3)。訳は面を持たないので訳の失敗にする。
+      // そのパノラマ(その使い道)を飛ばす(タスク §4.2 の 3)。訳は面を持たないので訳の失敗にする。読みはその読み手の失敗(§16.4.1)。
       if (req.kind === 'translate') return { ok: false, failure: 'unavailable', reason: 'translateFailed' };
+      if (req.kind === 'readText') return { ok: true, kind: 'readText', value: { status: kind, model: null } };
+      if (req.kind === 'plateDetect') {
+        const faces: PlateFaceResult[] = req.payload.faces.map((f) => ({ face: f.face, status: kind, plates: [], boxesInvalid: 0, boxesOverLimit: 0 }));
+        return { ok: true, kind: 'plateDetect', value: { faces, tier: req.tier, precision: '', models: this.modelsFor(req.tier) } };
+      }
       if (req.kind === 'panoDepth') return { ok: true, kind: 'panoDepth', value: { status: kind, depth: null, model: '', precision: '' } };
       if (req.kind === 'meshCompare') return { ok: true, kind: 'meshCompare', value: { faces: req.payload.faces.map((f) => ({ face: f.face, status: kind, items: [], dropped: 0 })), model: '', tier: req.tier } };
       return { ok: true, kind: 'segment', value: { faces: allFaces(req.payload.faces, kind), tier: req.tier, precision: '', models: this.modelsFor(req.tier) } };
@@ -697,8 +776,29 @@ function usedModels(manifest: LocalManifest, read: Extract<RecordRead, { state: 
 
 // ---- 調べ(§15.5.5) ----
 
-/** 調べを子で流し、標準出力の最後の JSON の行を読む。60 秒で打ち切る。 */
-export async function runProbeCommand(cmd: SidecarCommand, env: NodeJS.ProcessEnv, run: RunCommand, limitMs = PROBE_LIMIT_MS): Promise<ProbeOutcome> {
+/** 調べの出力の最後の JSON の行の ocr(§16.4.6)。無い・形が違えば null。 */
+export function parseProbeOcr(stdout: string): OcrProbe | null {
+  const lines = stdout.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!.trim();
+    if (!line.startsWith('{')) continue;
+    let v: unknown;
+    try {
+      v = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const ocr = typeof v === 'object' && v !== null ? (v as Record<string, unknown>)['ocr'] : undefined;
+    if (typeof ocr !== 'object' || ocr === null || Array.isArray(ocr)) return null;
+    const { ok, version } = ocr as Record<string, unknown>;
+    if (typeof ok !== 'boolean' || !(version === null || version === undefined || (typeof version === 'string' && version.length <= 64))) return null;
+    return { ok, version: typeof version === 'string' ? version : null };
+  }
+  return null;
+}
+
+/** 調べを子で流し、標準出力の最後の JSON の行を読む。60 秒で打ち切る。出力が ocr を持てば添える。 */
+export async function runProbeCommand(cmd: SidecarCommand, env: NodeJS.ProcessEnv, run: RunCommand, limitMs = PROBE_LIMIT_MS): Promise<LocalProbeOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<'timeout'>((r) => (timer = setTimeout(() => r('timeout'), limitMs)));
   try {
@@ -706,7 +806,9 @@ export async function runProbeCommand(cmd: SidecarCommand, env: NodeJS.ProcessEn
     if (r === 'timeout') return { kind: 'timeout' };
     if (r === null || r.code !== 0) return { kind: 'failed' };
     const result = parseProbeOutput(r.stdout);
-    return result === null ? { kind: 'failed' } : { kind: 'ok', result };
+    if (result === null) return { kind: 'failed' };
+    const ocr = parseProbeOcr(r.stdout);
+    return ocr === null ? { kind: 'ok', result } : { kind: 'ok', result, ocr };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }

@@ -22,13 +22,14 @@ from typing import IO, Any, Callable
 
 import numpy as np
 
-from . import frames, pano_depth, protocol
+from . import frames, pano_depth, plate_detect, protocol, read_vlm
 from . import segment as segmenter
 from . import translate as translator
 from .auth import Authenticator, body_sha256, request_canonical
 from .input_job import JobError, InputJobs
 from .lanes import Lanes
 from .mesh import compare as comparer
+from .ocr_proc import OcrProcess, OcrStartError
 from .progress import Cancelled, ProgressTable, Row
 from .protocol import ProtocolError
 from .residency import GpuMemoryError, Residency
@@ -36,10 +37,11 @@ from .residency import GpuMemoryError, Residency
 API_VERSION = 1
 BODY_MAX = 64 * 1024 * 1024
 OCTET_TYPE = "application/octet-stream"
-# 口ごとの本文の上限(機能設計 §16.3.4)。mesh-part は塊の上限 32 MiB に枠の見出しの分を足す(詳細設計 §17.3.4)
+# 口ごとの本文の上限(詳細設計 §16.4.2・§17.3.4)。他は BODY_MAX。mesh-part は塊の上限 32 MiB に枠の見出しの分を足す
 FRAME_HEAD_ALLOWANCE = 64 * 1024
 BODY_LIMITS = {"/v1/mesh-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE,
-               "/v1/mesh-lod-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024}
+               "/v1/mesh-lod-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024,
+               "/v1/read-text": 8 * 1024 * 1024, "/v1/plate-detect": 64 * 1024 * 1024}
 # 入力を分けて送る口の接頭辞と、口が固定する要求の種類(詳細設計 §19.3.3)
 JOB_ROUTES = {"mesh": "meshBuild", "mesh-lod": "meshLod"}
 
@@ -102,24 +104,35 @@ def _error(status: int, code: str) -> Reply:
 BAD_REQUEST = (400, "badRequest")
 
 
+def ocr_model(ocr: OcrProcess) -> dict[str, str]:
+    """`read-text` の `ocr` の応答の `model`。ID は PP-OCRv5、revision は 3 つのモデルの revision の先頭 12 字の連なり。"""
+    revisions = [str(m.get("revision", ""))[:12] for m in ocr.ready_models if isinstance(m, dict)]
+    return {"id": "pp-ocrv5", "revision": "+".join(revisions) or "unknown"}
+
+
 class App:
     """認証の後の処理。状態(`loading`・`idle`・`busy`・`failed`)と、通り道(`lanes.py`)・進みと取り消しの表
     (`progress.py`)・入力を分けて送るジョブ(`input_job.py`)を持つ。
 
-    `gpu` の要求(切り出し・訳・深度推定・見比べ)はモデルの読み込みを待ち、`gpu` の通り道を取る。`cpu` の要求
-    (面張りのジョブ)はモデルの読み込み中でも受け、GPU の段の載せ替えをしない(詳細設計 §17.3.3)。
+    `gpu` の要求(切り出し・訳・プレートを探す・`vlm` の読み・深度推定・見比べ)はモデルの読み込みを待ち、`gpu` の
+    通り道を取る。面張りのジョブ(`cpu`)はモデルの読み込み中でも受け、GPU の段の載せ替えをしない(詳細設計 §17.3.3)。
+    `read-text` の `ocr` は `cpu` の通り道を取るが、読み込み中は他の要求と同じく 503 `loading`(詳細設計 §16.4.2)。
     CPU のみの形(residency が None)はモデルを読まずに待機になる(詳細設計 §17.7.12)。
+    OCR の子(ocr_proc.py)は OCR の環境を導入済みのときだけ渡され、`read-text` の `ocr` が使う。
     """
 
     def __init__(self, residency: Residency | None, *, form: str, clock: Callable[[], int],
                  gpu_used: Callable[[], int] = lambda: 0, pid: int | None = None, lanes: Lanes | None = None,
-                 progress: ProgressTable | None = None, jobs: InputJobs | None = None) -> None:
+                 progress: ProgressTable | None = None, jobs: InputJobs | None = None,
+                 ocr: OcrProcess | None = None) -> None:
         self.residency = residency
         self.form = form
         self.port = 0
         self.pid = os.getpid() if pid is None else pid
+        self.ocr = ocr
         self._clock = clock
         self._gpu_used = gpu_used
+        self.ocr = ocr
         self.lanes = lanes or Lanes()
         self.progress = progress or ProgressTable()
         self.jobs = jobs
@@ -175,6 +188,7 @@ class App:
         routes: dict[tuple[str, str], Callable[[str | None, bytes], Reply]] = {
             ("POST", "/v1/hello"): self._hello, ("GET", "/v1/health"): self._health,
             ("POST", "/v1/translate"): self._translate, ("POST", "/v1/segment"): self._segment,
+            ("POST", "/v1/plate-detect"): self._plate_detect, ("POST", "/v1/read-text"): self._read_text,
             ("POST", "/v1/cancel"): self._cancel, ("POST", "/v1/shutdown"): self._shutdown,
             ("POST", "/v1/job-progress"): self._job_progress,
             ("POST", "/v1/pano-depth"): self._pano_depth, ("POST", "/v1/mesh-compare"): self._mesh_compare,
@@ -237,7 +251,8 @@ class App:
         return Reply(200, protocol.json_bytes({}))
 
     def _cancel(self, content_type: str | None, body: bytes) -> Reply:
-        """要求 ID で進みと取り消しの表を引く(通り道を取らない)。"""
+        """要求 ID で進みと取り消しの表を引く(通り道を取らない)。gpu は §15.1.3 の取り消しの印、OCR は子の停止
+        (§16.4.2)、面張りの子は §17.7.3 の取り消しを、行の取り消しの知らせから行う。"""
         request_id = self._json(content_type, body, protocol.parse_cancel)
         return Reply(200, protocol.json_bytes({"found": self.progress.cancel(request_id)}))
 
@@ -247,6 +262,92 @@ class App:
             self.jobs.sweep()
         return Reply(200, protocol.json_bytes(self.progress.answer(request_id)))
 
+    # ---- プレートの読み取り(詳細設計 §16.4.2) ----
+
+    def _plate_detect(self, content_type: str | None, body: bytes) -> Reply:
+        request = protocol.parse_plate_detect(*self._frames(content_type, body))
+        began = self._gpu_begin(request.request_id, "plateDetect")
+        if isinstance(began, Reply):
+            return began
+        began.stage = "plateDetect"
+        try:
+            assert self.residency is not None
+            results = plate_detect.run(request, self.residency, began.token)
+            models = [{"id": m.model_id, "revision": m.revision} for m in (self.residency.sam, self.residency.qwen)]
+            payload = protocol.build_plate_detect_response(request.request_id, self.residency.tier,
+                                                           self.residency.sam.precision, models, results)
+        except Cancelled:
+            return _error(503, "cancelled")
+        except GpuMemoryError:
+            return _error(503, "gpuMemory")
+        except Exception:  # noqa: BLE001 — 載せ替えの失敗ほか。例外の文は返さない
+            return _error(503, "modelFailed")
+        finally:
+            self._gpu_end(request.request_id, began)
+        return Reply(200, payload, frames.CONTENT_TYPE)
+
+    def _read_text(self, content_type: str | None, body: bytes) -> Reply:
+        request = protocol.parse_read_text(*self._frames(content_type, body))
+        if request.reader == "ocr":
+            return self._read_ocr(request)
+        began = self._gpu_begin(request.request_id, "readText")
+        if isinstance(began, Reply):
+            return began
+        began.stage = "readText"
+        assert self.residency is not None
+        ask = read_vlm.VlmAsk(request.script, request.vertical,
+                              tuple(read_vlm.Item(k, n) for k, n in request.items), request.hint, request.direction)
+        image = np.frombuffer(request.rgb, dtype=np.uint8).reshape(request.height, request.width, 3)
+        qwen = self.residency.qwen
+        try:
+            began.token.check()
+            result = read_vlm.read(self.residency, image, ask)
+            began.token.check()
+        except Cancelled:
+            return _error(503, "cancelled")
+        except GpuMemoryError:
+            return _error(503, "gpuMemory")
+        except Exception:  # noqa: BLE001
+            return _error(503, "modelFailed")
+        finally:
+            self._gpu_end(request.request_id, began)
+        out: dict[str, Any] = {"requestId": request.request_id, "status": result.status,
+                               "model": {"id": qwen.model_id, "revision": qwen.revision}}
+        if result.status == "ok":
+            out["vlm"] = result.to_json()
+        return Reply(200, protocol.json_bytes(out))
+
+    def _read_ocr(self, request: protocol.ReadTextRequest) -> Reply:
+        """`cpu` の通り道の席を、OCR の子が 1 つなので `solo` の印 `ocr` で 1 つずつ取る(詳細設計 §16.4.2)。"""
+        waiting = self._not_ready()
+        if waiting is not None:
+            return waiting
+        ocr = self.ocr
+        if ocr is None:
+            return _error(*BAD_REQUEST)
+        rid = request.request_id
+        if not self.lanes.acquire("cpu", rid, solo="ocr"):
+            return _error(409, "busy")
+        row = self.progress.add(rid, "readText", "running")
+        row.stage = "readText"
+        row.token.on_cancel(ocr.cancel)
+        try:
+            result = ocr.read(rid, request.width, request.height, request.script, request.vertical,
+                              bytes(request.rgb))
+        except OcrStartError:
+            return _error(503, "ocrStart")
+        except Exception:  # noqa: BLE001
+            return _error(503, "modelFailed")
+        finally:
+            self.progress.remove(rid, row)
+            self.lanes.release("cpu", rid)
+        if result.status == "cancelled":
+            return _error(503, "cancelled")
+        out: dict[str, Any] = {"requestId": rid, "status": result.status, "model": ocr_model(ocr)}
+        if result.status == "ok":
+            out["ocr"] = {"lines": result.lines}
+        return Reply(200, protocol.json_bytes(out))
+
     # ---- gpu の通り道 ----
 
     def _gpu_begin(self, request_id: int, kind: str) -> Reply | Row:
@@ -254,7 +355,7 @@ class App:
         waiting = self._not_ready()
         if waiting is not None:
             return waiting
-        if not self.lanes.try_acquire("gpu", request_id):
+        if not self.lanes.acquire("gpu", request_id):
             return _error(409, "busy")
         return self.progress.add(request_id, kind, "running")
 
@@ -509,11 +610,13 @@ class InferenceServer(ThreadingHTTPServer):
         log.warning("reject kind=%s count=%d", kind, count)
 
     def stop(self) -> None:
-        """面張りの子と llama-server を止めてから待ち受けを閉じる(詳細設計 §15.3.3)。"""
+        """面張りの子・llama-server・OCR の子を止めてから待ち受けを閉じる(詳細設計 §15.3.3・§16.4.5)。"""
         if self.app.jobs is not None:
             self.app.jobs.stop()
         if self.app.residency is not None:
             self.app.residency.close()
+        if self.app.ocr is not None:
+            self.app.ocr.close()
         threading.Thread(target=self.shutdown, name="server-stop", daemon=True).start()
 
     def handle_error(self, request: Any, client_address: Any) -> None:

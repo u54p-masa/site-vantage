@@ -10,6 +10,12 @@ import { WORK_DIR } from '../ai/work-files.ts';
 import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
 import { LabelService } from '../services/label.service.ts';
 import { PANO_STATE } from '../view/pano-markers.ts';
+import { PlateRecordsService, type PlateMarkerRecord } from '../services/plate-records.service.ts';
+import { PlateService } from '../services/plate.service.ts';
+import { labelColorHex } from '../ai/label-colors.ts';
+import { add as addVec, planeAxes } from '../../shared/plate-frame.ts';
+import { flyTarget } from '../view/plate-fly.ts';
+import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
@@ -78,6 +84,14 @@ const PANO_STATE_OF: Readonly<Record<PanoMarkerState, (typeof PANO_STATE)[keyof 
   current: PANO_STATE.current,
   done: PANO_STATE.done,
 };
+
+/** プレートの記録の印の描き方(詳細設計 §16.11.4)。面の軸は法線から決める(床はパノラマの位置が分からないので +x を面へ写す)。確度が高・中は塗り。 */
+export function plateMarkerDraw(r: PlateMarkerRecord): PlateMarkerDraw {
+  const { e1, e2 } = planeAxes(r.n, r.center, addVec(r.center, r.n));
+  const v = r.direction.vector;
+  const arrow = v !== null && (r.direction.class === 'one' || r.direction.class === 'both') ? { vector: v, both: r.direction.class === 'both' } : null;
+  return { id: r.id, center: r.center, e1, e2, w: r.width, h: r.height, color: labelColorHex(r.color), fill: r.confidence === 'high' || r.confidence === 'mid', arrow };
+}
 
 /** OPFS の ai-work/ の下のファイルの数と合計の大きさ(試験の口 aiWorkFiles。詳細設計 §15.11)。無ければ 0、読めなければ null。 */
 async function countWorkFiles(): Promise<AiWorkFilesProbe | null> {
@@ -328,6 +342,8 @@ export class Viewport implements OnDestroy {
   /** Alt + ドラッグの矩形の選択(canvas の CSS px)。 */
   protected readonly meshRect = signal<{ x: number; y: number; w: number; h: number } | null>(null);
   readonly #labels = inject(LabelService);
+  readonly #plates = inject(PlateService);
+  readonly #plateRecords = inject(PlateRecordsService);
   /** 3D 表示のフレームの時間(ms。試験の口 frameTimes。詳細設計 §15.11)。古いものから捨てる。 */
   readonly #frameTimes: number[] = [];
   /** 吹き出しの位置(canvas の CSS px。ホバーで当たっている間)。 */
@@ -384,6 +400,7 @@ export class Viewport implements OnDestroy {
           if (accent !== '') {
             c?.setPoiAccent(accent);
             c?.setPanoAccent(accent);
+            c?.setPlateAccent(accent);
           }
         });
     });
@@ -396,6 +413,21 @@ export class Viewport implements OnDestroy {
         c?.setPanoMarkers(items.map((m) => ({ imageId: m.imageId, position: m.position, state: PANO_STATE_OF[m.state] })));
         c?.onPanoPick(pickable ? (id) => this.#aiLabel.toggle(id) : null);
       });
+    });
+    // プレートの記録の印と押した印・飛ぶ(詳細設計 §16.11.4)。押した印は記録を選び詳細を出す(飛ばない)。一覧で選ぶと飛ぶ。
+    effect(() => {
+      const c = this.controller();
+      const markers = this.#plateRecords.markers();
+      const selected = this.#plateRecords.selectedId();
+      untracked(() => {
+        c?.setPlateMarkers(markers.map(plateMarkerDraw), selected);
+        c?.onPlatePick(markers.length === 0 ? null : (id) => void this.#plateRecords.select(id));
+      });
+    });
+    effect(() => {
+      const c = this.controller();
+      const fly = this.#plateRecords.flyRequest();
+      if (fly !== null) untracked(() => c?.flyToPlate(flyTarget(fly.center, fly.n, fly.longSide, fly.e2)));
     });
     effect(() => {
       const show = this.#settings.settings().showPois;
@@ -627,6 +659,7 @@ export class Viewport implements OnDestroy {
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
     this.#startMesh(engine, controller, canvas);
+    this.#plates.attachView(controller.view);
     this.site.attachView(controller);
     this.poi.attachView(controller);
     this.#crop.attachView(controller);
@@ -660,6 +693,7 @@ export class Viewport implements OnDestroy {
         meshLayer: () => this.mesh.layerProbe(),
         meshTiledRun: () => this.tiled.probe(),
         meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
+        plateRun: () => this.#plates.probe(),
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });

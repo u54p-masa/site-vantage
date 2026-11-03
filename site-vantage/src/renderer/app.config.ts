@@ -1,5 +1,5 @@
 // レンダラの構成。サービスは Angular に依らないクラスにして、ここで依存を渡して作る(試験でクラスを直接作るため)。
-import { effect, inject, Injector, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
+import { Injector, effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { formatDate } from './app/volume-panel.ts';
@@ -8,6 +8,10 @@ import { AiRun } from './ai/ai-run.ts';
 import { clearWorkFiles } from './ai/work-files.ts';
 import { streamZip } from '../shared/label-codec.ts';
 import { AiLabelService } from './services/ai-label.service.ts';
+import { PlateRun } from './plates/plate-run.ts';
+import { PlateService } from './services/plate.service.ts';
+import { PlateRecordsService } from './services/plate-records.service.ts';
+import { PlateGroupsService } from './services/plate-groups.service.ts';
 import { AiStatusService } from './services/ai-status.service.ts';
 import { LabelService } from './services/label.service.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
@@ -385,6 +389,92 @@ export const appConfig: ApplicationConfig = {
         return service;
       },
     },
+    // プレートの読み取り(詳細設計 §16.11)。一覧と印はサイトごと、グループの一覧と編集、実行は PlateRun の 1 個。
+    {
+      provide: PlateRecordsService,
+      useFactory: () =>
+        new PlateRecordsService({
+          bridge: inject(BridgeService).api,
+          createUrl: (bytes) => URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })),
+          revokeUrl: (url) => URL.revokeObjectURL(url),
+        }),
+    },
+    {
+      provide: PlateGroupsService,
+      useFactory: () => {
+        const injector = inject(Injector);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        // 実行の状態は PlateService が持つ(PlateService はグループの一覧を読むので、互いに後から引く)。
+        return new PlateGroupsService({
+          bridge: inject(BridgeService).api,
+          runGroups: () => injector.get(PlateService).runGroups(),
+          confirmDiscard: () => confirm.ask({ title: i18n.t('plates.groupsDialog.discardTitle'), body: i18n.t('plates.groupsDialog.discardBody'), confirmLabel: i18n.t('plates.groupsDialog.discard') }),
+        });
+      },
+    },
+    {
+      provide: PlateService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const settings = inject(SettingsService);
+        const records = inject(PlateRecordsService);
+        const groups = inject(PlateGroupsService);
+        const aiLabel = inject(AiLabelService);
+        const instances = inject(InstanceService);
+        let requestId = 1;
+        const service = new PlateService({
+          status: () => status.status(),
+          settings,
+          groups: () => groups.groups(),
+          hasRecords: () => records.hasRecords(),
+          site: { handle: () => site.openHandle(), volumeSources: () => site.volumeSources() },
+          // 対象の選び方は AI のラベル付けと同じ印の選びを使う(機能設計 §15.11.2)。
+          targets: { markers: () => aiLabel.markers(), selected: () => aiLabel.selected() },
+          createRun: (input, changed, view) =>
+            new PlateRun(
+              {
+                bridge: api,
+                reader: {
+                  loadProxy: (d, n, p, s) => site.nodeLoader.loadProxy(d, n, p, s),
+                  readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s),
+                  decode: (i, s) => decoder.decode(i, s),
+                  retained: (d, n) => {
+                    const positions = view?.retainedPositions(d, n) ?? null;
+                    return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+                  },
+                  budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+                  sleep: (ms, signal) =>
+                    new Promise((resolve) => {
+                      const t = setTimeout(resolve, ms);
+                      signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+                    }),
+                },
+                createWorker: () => new Worker(new URL('./plates/plate.worker.ts', import.meta.url), { type: 'module' }),
+                nextRequestId: () => requestId++,
+                changed,
+              },
+              input,
+            ),
+        });
+        // サイトの開閉で一覧・印・結果を捨てて読み直す。ログイン状態を失えば取り消す(§16.12.2 の破棄)。
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => {
+            void records.siteChanged(handle);
+            service.siteChanged(handle);
+          });
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
     // 3D モデル(詳細設計 §14.8.1)。層は 3D 表示ができてから Model3dLayerAdapter へ付く。
     { provide: Model3dBusyService, useFactory: () => new Model3dBusyService() },
     { provide: Model3dSceneService, useFactory: () => new Model3dSceneService() },
@@ -447,6 +537,8 @@ export const appConfig: ApplicationConfig = {
       inject(AiLabelService);
       inject(MeshService);
       inject(MeshTiledService);
+      inject(PlateService);
+      const plateGroups = inject(PlateGroupsService);
       const aiStatus = inject(AiStatusService);
       // 前の起動で残った AI のラベル付けの作業の置き場を消す(アプリは同時に 1 つしか起動しない。詳細設計 §15.7.3)。待たない。
       void clearWorkFiles(() => navigator.storage.getDirectory());
@@ -462,6 +554,7 @@ export const appConfig: ApplicationConfig = {
       await cache.load();
       void storage.refreshStatus();
       void aiStatus.load();
+      void plateGroups.load();
     }),
   ],
 };

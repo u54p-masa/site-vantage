@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
+import { PLATE_CHANNELS as P, PLATE_EVENTS } from '../../src/shared/plate-api.ts';
 import { MESH_CHANNELS as MC, MESH_EVENTS } from '../../src/shared/mesh-api.ts';
 import { MESH_TILED_CHANNELS as MT } from '../../src/shared/mesh-tiled-api.ts';
 
@@ -47,6 +48,29 @@ const MESH_TILED_METHODS: readonly (readonly [keyof SiteVantageBridge, string, n
   ['meshTiledLibraryPrepare', MT.libraryPrepare, 1],
   ['meshTiledExportPly', MT.exportPly, 1],
   ['meshTiledDiscard', MT.discard, 1],
+];
+
+/** プレートの口と、それが invoke するチャネルと引数の数(詳細設計 §16.9.1)。 */
+const PLATE_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['platesGroups', P.groups, 0],
+  ['platesGroupsSave', P.groupsSave, 1],
+  ['platesGroupsDelete', P.groupsDelete, 1],
+  ['platesGroupsReset', P.groupsReset, 1],
+  ['platesGroupsExport', P.groupsExport, 1],
+  ['platesGroupsImport', P.groupsImport, 1],
+  ['platesPrepare', P.prepare, 1],
+  ['platesDetectPano', P.detectPano, 1],
+  ['platesCrop', P.crop, 1],
+  ['platesRead', P.read, 1],
+  ['platesCancel', P.cancel, 1],
+  ['platesDiscard', P.discard, 1],
+  ['platesCommit', P.commit, 1],
+  ['platesQuery', P.query, 1],
+  ['platesGet', P.get, 1],
+  ['platesImage', P.image, 1],
+  ['platesUpdate', P.update, 1],
+  ['platesDelete', P.delete, 1],
+  ['platesExportCsv', P.exportCsv, 1],
 ];
 
 /** AI の口と、それが invoke するチャネルと引数の数(詳細設計 §15.9.1)。 */
@@ -105,6 +129,7 @@ const EVENTS: readonly (readonly [keyof SiteVantageBridge, string, unknown])[] =
   ['onAppCloseRequested', APP_CLOSE_CHANNELS.closeRequested, undefined],
   ['onAiChanged', AI_EVENTS.changed, AI_STATUS],
   ['onAiInstallProgress', AI_EVENTS.installProgress, { stage: 'fetch', done: 1, total: 2 }],
+  ['onPlatesChanged', PLATE_EVENTS.changed, { handle: 1, ids: ['a'], all: false }],
 ];
 import { fakeIpcRenderer } from './fake-electron.ts';
 
@@ -126,7 +151,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -190,6 +215,13 @@ describe('preload', () => {
     // AI の口は決まった数の引数だけを渡す(余分な引数を素通ししない)。
     for (const [name] of AI_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
     expect(invoke.mock.calls).toEqual(AI_METHODS.map(([, ch, n]) => [ch, ...[1, 2, 3, 4, 5, 6].slice(0, n)]));
+    invoke.mockClear();
+    // プレートの口も決まった数の引数だけを渡す。読み込みの 1 回目(引数なし)は null を渡す。
+    for (const [name] of PLATE_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
+    expect(invoke.mock.calls).toEqual(PLATE_METHODS.map(([, ch, n]) => [ch, ...[1, 2, 3, 4, 5, 6].slice(0, n)]));
+    invoke.mockClear();
+    await bridge.platesGroupsImport();
+    expect(invoke.mock.calls).toEqual([[P.groupsImport, null]]);
     invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');
     expect(invoke.mock.calls).toEqual([[CHANNELS.settingsGet]]);

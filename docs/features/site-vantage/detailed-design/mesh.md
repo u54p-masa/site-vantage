@@ -13,7 +13,7 @@
 | 推論の口 `InferenceProvider`・`LocalProvider`・`REQUEST_KINDS`・`checkRequest`・`Capabilities`・`ProviderLimits`・`JobEvent`・`JobResult`(詳細設計 §15.17)、HTTP の口・枠の形 `SVF1`・HMAC(§15.2)、`InferenceProcess`・`inference-client.ts`(§15.3)、導入 `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`ai-judge.ts`(§15.5)、推論の部品 `sv_inference` の `server.py`・`protocol.py`・`residency.py`・`llama_server.py`・`segment.py` の `CancelToken`・`models/qwen.py`・`boxes.py`(§15.1.3) | AI のラベル付け(詳細設計 §15) | 要求の種類 3 つと入力を分けて送る操作を足す(§17.3.3)。CPU のみの形を足す(§17.7.12) |
 | `AiService`(`siteImages`・`status`)・`ai-ipc.ts` の `registerAiIpc`、パノラマの `pano-source.ts`(`fetchNvr`・`PanoImage`)・`pano-worker.ts`・`pano-protocol.ts`・`cube-faces.ts`・`face-merge.ts`・`shared/pano-geometry.ts`(§15.6)、`SiteSession.datasetViews()`・`PinSource`、`node-decode.ts` の `indices`、全解像度の読み取り `renderer/volume/full-res-reader.ts` の `FullResReader`・`sphereFilter`、点群の版 `cloud-version.ts`(§15.8.3) | AI のラベル付け(詳細設計 §15) | パノラマの準備(§17.4.2)、点の読み取り(§17.5.2) |
 | 保存先の口 `StorageProvider`・`local-storage.ts`・`local-staging.ts`・`memory-storage.ts`(詳細設計 §14.2・§14.3)、`ModelLoader` と `Model3dLayer` と拾う口 `Pickable`(§14.5・§14.6)、入力の調停 `input-arbiter.ts`(§14.7)、`UnsavedGuardService`、ライブラリの追加ダイアログ | 3D モデル(詳細設計 §14) | 結果の置き場(§17.2.4)、GLB の表示と面の拾い(§17.5.4)、未保存の確認、登録 |
-| 実行の錠 `RunLock`・`AiStatus.running`、通り道 `laneOf(request)`・`Capabilities.lanes`・`sv_inference/lanes.py`(プレートの読み取りの詳細設計 §16.1.4・§16.4.1・§16.4.2 の形) | site-vantage-plate ブランチで設計中 | 今の site-vantage に無いので、本章の実装がその形で作る(§17.1.6)。プレートの読み取り・部材の当てはめは持ち主と種類を足すだけにする |
+| 実行の錠 `RunLock`・`RunLease`・`AiStatus.running`、通り道 `laneOf(request)`・`Capabilities.lanes`・`sv_inference/lanes.py`(詳細設計 §16.1.4・§16.4.1・§16.4.2)、JPEG の符号化器 `image-decode.ts` の `JpegEncoder`(§16.5.4) | プレートの読み取り(詳細設計 §16) | 持ち主 `mesh`・`meshTiled` と、`cpu` の通り道の席の数・要求の種類を足す(§17.1.6)。部材の当てはめは持ち主と種類を足すだけにする |
 | 進みの照会 `/v1/job-progress`・`sv_inference/progress.py`(詳細設計 §18.3.4) | site-vantage-bim ブランチで設計中 | 本章の実装が先に作り、§17.3.4 の形を正とする(部材の当てはめが合わせる)。部材の当てはめの点の束は §17.3.3 の入力の操作へ寄せる(§17.13) |
 
 ### 17.1. ファイル構成
@@ -40,7 +40,7 @@
 |---|---|
 | `pano-protocol.ts` | `PanoRequest`・`PanoResponse` に種類 `meshGrid`・`meshDepth`・`meshFaces` を足す(§17.4.2)。世代・`cancel`・1 通ずつの鎖・`failure` の理由(`panoCorrupt`・`responseShape`)は今の約束のまま |
 | `axis-grid.ts`(新規) | パノラマの向きの正距円筒からサイトの軸にそろえた格子への写し(双線形・最近傍・最小)と、マスクの 2 画素の膨らませ。純関数 |
-| `jpeg-encode.ts`(新規) | 4,096 × 2,048 の RGB を JPEG にする。復号と同じ `@jsquash/jpeg`(mozjpeg)の符号化の wasm `mozjpeg_enc.wasm` を `image-decode.ts` の復号器と同じ置き場から読む |
+| `jpeg-encode.ts`(新規) | 見比べの写真(4,096 × 2,048 の RGB)の JPEG の設定 `PHOTO_JPEG_OPTIONS`(品質 90・progressive)。符号化はプレートの切り出しと同じ `image-decode.ts` の `JpegEncoder`(§16.5.4。`@jsquash/jpeg` の `mozjpeg_enc.wasm` を復号器と同じ置き場から読む)に、この設定を `encode` の `options` で渡して行う |
 | `nvr-depth.ts`(新規) | `.nvr` の奥行きのタイルの有無と読み。形が確かめられるまで、どの `.nvr` にも「無い」を返す(§17.13) |
 
 #### 17.1.3. shared・preload
@@ -83,8 +83,8 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 |---|---|---|
 | `main/main.ts` | `start` | `MeshService` を作り、推論の口・錠・保存先の口・`AiService`(`siteImages`)・パノラマの worker thread・`cloud-version.ts` を渡し、`registerMeshIpc` を `registerAiIpc` と並べて呼ぶ。起動のときに作業の置き場を片付ける |
 | `main/ipc.ts` | `Backend` | `siteOpen` の成功(取り回し番号と `SiteSession`)・`site:close`・ログイン状態の喪失・インスタンスの選択の変更を `MeshService` へ伝える |
-| `main/ai/run-lock.ts` | 新規 `RunLock` | 実行の錠。持ち主は `label`・`mesh`・`meshTiled`・`plate`・`bim`・なしの列挙で、`AiService` の `ai:prepare` と `MeshService` の `mesh:prepare` が取り、実行の終わり・取り消し・失敗で返す。持たれていれば `busy`(持ち主を添える)。`main.ts` が 1 つ作って各サービスに渡す。AI のラベル付けは実行の終わりを main へ知らせないので、`ai:prepare`・`ai:segment-pano` で取るか延ばし、`labels:save`・`ai:cancel`・実行を止める失敗・サイトを閉じる・ログイン状態の喪失と、最後の準備か切り出しから 60 秒(`LABEL_LOCK_IDLE_MS`)で返す |
-| `main/ai/ai-service.ts`・`shared/ai-api.ts` | `siteImages(handle)`・`capabilitiesNow()`・`status()`・`AiStatus` | 開いたサイトの画像の一覧の控え(`#images`。`listPanoramas` の結果)と、実行の前の能力を main の中へ出す口。`AiStatus` に `running`(錠の持ち主か null)と `mesh`(§17.3.2 の判定)を足す |
+| `main/ai/run-lock.ts`・`shared/ai-api.ts` | `RunLock`・`RUN_OWNERS`・`busyOwner` | 実行の錠はプレートの読み取りの詳細設計 §16.1.4 の `RunLock`(`acquire` は `RunLease` か null、返しは `RunLease.release` だけ)。持ち主の列挙 `RUN_OWNERS` を `shared/ai-api.ts` に置いて `label`・`plate`・`mesh`・`meshTiled`・`bim` にし(`shared/plate-api.ts` はこの型を出し直す)、`MeshService` の `mesh:prepare` と `TiledService` の開始が持ち主 `mesh`・`meshTiled` で取り、実行の終わり・取り消し・失敗で返す。取れなければ `busy` に今の持ち主を添える(`busyOwner`。`AiService` の `ai:prepare`・`ai:segment-pano` の `busy` にも添える)。AI のラベル付けの錠の返し方は §16.1.4 のとおり(保存の成功・その切り出しの取り消し・止める失敗・サイトを閉じる・ログイン状態の喪失と、`ai:*` の要求が 120 秒 `LABEL_LEASE_MS` 来ないとき) |
+| `main/ai/ai-service.ts`・`shared/ai-api.ts` | `siteImages(handle)`・`capabilities()`・`status()`・`AiStatus` | 開いたサイトの画像の一覧の控え(`#images`。`listPanoramas` の結果)と、実行の前の能力を main の中へ出す口。`AiStatus` に `running`(錠の持ち主か null)と `mesh`(§17.3.2 の判定)を足す |
 | `shared/ai-api.ts` | `AiStatus`・`AI_JUDGE_REASONS`・`AiInstallOp`・`AiInstallStage` | `mesh: {variant, meshing, holes, mask, pointing, reasons}`、理由 `cpuOnly`(CPU のみの形では AI のラベル付けを使えない)、操作 `continueCpu` と段 `askCpu`(§17.7.12) |
 | `main/ai/provider/inference-provider.ts` | `REQUEST_KINDS`・`JobRequest`・`JobResult`・`InferenceProvider`・`ProviderLimits`・`JobEvent`・`CheckReason`・`checkRequest`・`laneOf` | §17.3.3 |
 | `main/ai/provider/local-provider.ts` | `LocalProvider` | 通り道ごとの待ち行列(今の `queue`・`running` を `laneOf` の通り道ごとに持ち、`Capabilities.lanes` の数まで送る)、入力の操作と結果の塊、`job-progress` の照会から `JobEvent` へ、`toResult` の新しい種類(§17.3.4)。`cpu` の要求は `ensureReady(tier)` の段の載せ替えをせず、推論の部品の起動だけを待つ |
@@ -99,7 +99,7 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 | `renderer/app/model3d/right-tabs.ts`・`i18n/{ja,en}.json` | | 節(AI のラベル付けの節と同じ右パネル)と文言 |
 | `scripts/build.ts`・`angular.json`・`vitest.config.ts` | | `mesh.worker.ts` の入口、`mozjpeg_enc.wasm` の写し、数えない対象(§17.11) |
 | `scripts/package-inference.ts`・`inference/requirements-*.lock` | | CPU のみの形の配布物と、両方の形の Open3D(§17.7.12) |
-| `inference/src/sv_inference/` の `server.py`・`protocol.py`・`segment.py`・`__main__.py`・`probe.py`・`verify.py`・`llama_server.py`・`residency.py`・`models/qwen.py` | `App.dispatch`・`App._gpu_slot`・`App._current`・下位のコマンド・`Residency`・`QwenModel` | §17.3.4 の口、深度推定を 1 つずつ載せる段 `Residency.use_depth` と口 `DepthModel`、見比べの問い `ask_compare`(写真と描画の 2 枚)、通り道 `lanes.py`(`_gpu_slot` を `gpu` の通り道に置き換え、`cpu` を足す)、進みと取り消しの表 `progress.py`(`segment.py` の `CancelToken`・`Cancelled` を移し、`_current` の 1 つを要求 ID ごとの表にする)、`mesh-child`・`verify mesh-sample`、Open3D の調べ、結び付けの `childproc.py` への切り出し(§17.7.1) |
+| `inference/src/sv_inference/` の `server.py`・`protocol.py`・`segment.py`・`__main__.py`・`probe.py`・`verify.py`・`llama_server.py`・`residency.py`・`models/qwen.py` | `App.dispatch`・`App._gpu_slot`・`App._current`・下位のコマンド・`Residency`・`QwenModel` | §17.3.4 の口、深度推定を 1 つずつ載せる段 `Residency.use_depth` と口 `DepthModel`、見比べの問い `ask_compare`(写真と描画の 2 枚)、通り道 `lanes.py`(形はプレートの読み取りの詳細設計 §16.4.2。`_gpu_slot` を `gpu` の通り道に置き換え、`cpu` の席の数を論理コアの数にする)、進みと取り消しの表 `progress.py`(`segment.py` の `CancelToken`・`Cancelled` を移し、`_current` の 1 つを要求 ID ごとの表にする)、`mesh-child`・`verify mesh-sample`、Open3D の調べ、結び付けの `childproc.py` への切り出し(OCR の子 `ocr_proc.py`(§16.4.5)も使う。§17.7.1) |
 | `e2e/fake-inference/install.ts` | | E2E の導入の記録に形と `variant` を選べるようにし、推論の部品の命令を本物の面張りへ向ける(§17.8) |
 
 ### 17.2. データ

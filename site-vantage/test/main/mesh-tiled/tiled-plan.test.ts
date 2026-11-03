@@ -239,11 +239,11 @@ describe('UT-2430 計画の拒否は可否・錠・範囲の順に見て、錠�
   it('a〜c', async () => {
     const lock = new RunLock();
     const held = lock.acquire('label');
-    expect(held.ok).toBe(true);
+    expect(held).not.toBeNull();
     const off: AiMeshStatus = { ...JUDGE, meshing: { usable: false, reason: 'notInstalled' } };
     expect(await planBox(boxOf(25, 15), 6, { judge: off, lockOwner: lock.owner() })).toEqual({ ok: false, error: { kind: 'mesh', reason: 'notInstalled' } });
     expect(await planBox(boxOf(10, 10), 1, { lockOwner: lock.owner() })).toEqual({ ok: false, error: { kind: 'mesh', reason: 'busy', owner: 'label' } });
-    if (held.ok) held.release();
+    held?.release();
     expect((await planBox(boxOf(25, 15), 6, { lockOwner: lock.owner() })).ok).toBe(true);
     expect(lock.owner()).toBeNull();
   });

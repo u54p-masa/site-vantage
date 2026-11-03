@@ -314,3 +314,197 @@ def parse_mesh_compare(header: dict[str, Any], blobs: list[memoryview]) -> Compa
         seen_faces.add(face)
         faces.append((face, pair[0], pair[1]))
     return CompareRequest(request_id, faces)
+
+
+# ---- プレートの読み取り(詳細設計 §16.4.1・§16.4.2) ----
+
+PLATE_FACES_MAX = 24  # 面の番号は 6 面の 0〜5 か細かく探す 24 面の 0〜23
+PLATE_GROUPS_MAX = 8
+PLATE_PROMPT_MAX = 500
+READ_LONG_SIDE_MAX = 1600
+READ_ITEMS_MAX = 16
+READ_ITEM_NAME_MAX = 64
+READ_HINT_MAX = 500
+SCRIPTS = ("latin", "japanese", "mixed")
+DIRECTIONS = ("none", "flow", "arrow")
+READERS = ("vlm", "ocr")
+
+_GROUP_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
+_SAM_WORD = re.compile(r"[A-Za-z][A-Za-z0-9 -]{0,63}")
+_ITEM_KEY = re.compile(r"[a-z][a-z0-9_]{0,31}")
+_PLATE_KEYS = {"requestId", "faceSize", "faces", "groups", "threshold", "blobs"}
+_READ_KEYS = {"requestId", "reader", "width", "height", "script", "vertical", "blobs"}
+_READ_VLM_OPTIONAL = {"items", "hint", "direction"}
+
+
+@dataclass(frozen=True)
+class PlateGroup:
+    id: str
+    prompt: str
+    sam_word: str
+
+
+@dataclass
+class PlateDetectRequest:
+    request_id: int
+    groups: list[PlateGroup]
+    threshold: float
+    faces: list[tuple[int, memoryview]]
+
+
+@dataclass
+class ReadTextRequest:
+    request_id: int
+    reader: Literal["vlm", "ocr"]
+    width: int
+    height: int
+    script: str
+    vertical: bool
+    rgb: memoryview
+    items: list[tuple[str, str]] = field(default_factory=list)
+    hint: str = ""
+    direction: str = "none"
+
+
+@dataclass
+class Plate:
+    """プレート 1 つ。box は 0〜1000、groups は (ID, 確からしさ) の高い順、mask は面の大きさの真偽の配列。"""
+
+    box: list[float]
+    groups: list[tuple[str, float]]
+    mask: np.ndarray
+
+
+@dataclass
+class PlateFace:
+    face: int
+    status: FaceStatus
+    plates: list[Plate] = field(default_factory=list)
+    boxes_invalid: int = 0
+    boxes_over_limit: int = 0
+
+
+def _text(value: object, limit: int, *, newline: bool = False) -> bool:
+    """前後の空白を除いて 1〜limit 字(コードポイント)。改行は newline のときだけ、他の制御文字は拒む。"""
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
+        return False
+    allowed = {"\n", "\r", "\t"} if newline else {"\t"}
+    return not any((ord(ch) < 0x20 or ord(ch) == 0x7F) and ch not in allowed for ch in value)
+
+
+def _plate_group(entry: object) -> PlateGroup:
+    if not isinstance(entry, dict) or set(entry) != {"id", "prompt", "samWord"}:
+        raise ProtocolError("bad group")
+    group_id, prompt, word = entry["id"], entry["prompt"], entry["samWord"]
+    if not isinstance(group_id, str) or not _GROUP_ID.fullmatch(group_id):
+        raise ProtocolError("bad group id")
+    if not _text(prompt, PLATE_PROMPT_MAX, newline=True):
+        raise ProtocolError("bad prompt")
+    if not isinstance(word, str) or not _SAM_WORD.fullmatch(word):
+        raise ProtocolError("bad samWord")
+    return PlateGroup(group_id, prompt, word)
+
+
+def parse_plate_detect(header: dict[str, Any], blobs: list[memoryview]) -> PlateDetectRequest:
+    """プレートを探す要求の見出しと塊を確かめる。"""
+    if set(header) != _PLATE_KEYS:
+        raise ProtocolError("bad keys")
+    request_id = header["requestId"]
+    if not _is_request_id(request_id):
+        raise ProtocolError("bad requestId")
+    if not _is_int(header["faceSize"]) or header["faceSize"] != FACE_SIZE:
+        raise ProtocolError("bad faceSize")
+    threshold = header["threshold"]
+    if not _is_number(threshold) or not 0 <= threshold <= 1:
+        raise ProtocolError("bad threshold")
+    raw_groups = header["groups"]
+    if not isinstance(raw_groups, list) or not 1 <= len(raw_groups) <= PLATE_GROUPS_MAX:
+        raise ProtocolError("bad groups")
+    groups = [_plate_group(g) for g in raw_groups]
+    if len({g.id for g in groups}) != len(groups):
+        raise ProtocolError("duplicate group")
+    entries = header["faces"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= FACES_MAX or len(entries) != len(blobs):
+        raise ProtocolError("bad faces")
+    faces: list[tuple[int, memoryview]] = []
+    seen_faces: set[int] = set()
+    seen_blobs: set[int] = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"face", "blob"}:
+            raise ProtocolError("bad face entry")
+        face, blob = entry["face"], entry["blob"]
+        if not _is_int(face) or not 0 <= face < PLATE_FACES_MAX or face in seen_faces:
+            raise ProtocolError("bad face")
+        if not _is_int(blob) or not 0 <= blob < len(blobs) or blob in seen_blobs:
+            raise ProtocolError("bad blob")
+        if len(blobs[blob]) != FACE_BYTES:
+            raise ProtocolError("bad blob length")
+        seen_faces.add(face)
+        seen_blobs.add(blob)
+        faces.append((face, blobs[blob]))
+    return PlateDetectRequest(request_id, groups, float(threshold), faces)
+
+
+def _items(value: object) -> list[tuple[str, str]]:
+    if not isinstance(value, list) or not 1 <= len(value) <= READ_ITEMS_MAX:
+        raise ProtocolError("bad items")
+    out: list[tuple[str, str]] = []
+    for entry in value:
+        if not isinstance(entry, dict) or set(entry) != {"key", "name"}:
+            raise ProtocolError("bad item")
+        key, name = entry["key"], entry["name"]
+        if not isinstance(key, str) or not _ITEM_KEY.fullmatch(key) or not _text(name, READ_ITEM_NAME_MAX):
+            raise ProtocolError("bad item")
+        out.append((key, name))
+    if len({k for k, _ in out}) != len(out):
+        raise ProtocolError("duplicate item")
+    return out
+
+
+def parse_read_text(header: dict[str, Any], blobs: list[memoryview]) -> ReadTextRequest:
+    """文字を読む要求の見出しと塊を確かめる。items・hint・direction は vlm だけが持てる。"""
+    keys = set(header)
+    reader = header.get("reader")
+    if reader not in READERS:
+        raise ProtocolError("bad reader")
+    optional = keys - _READ_KEYS
+    if not _READ_KEYS <= keys or (optional and (reader != "vlm" or not optional <= _READ_VLM_OPTIONAL)):
+        raise ProtocolError("bad keys")
+    request_id = header["requestId"]
+    if not _is_request_id(request_id):
+        raise ProtocolError("bad requestId")
+    width, height = header["width"], header["height"]
+    if (not _is_int(width) or not _is_int(height) or not 1 <= width <= READ_LONG_SIDE_MAX
+            or not 1 <= height <= READ_LONG_SIDE_MAX):
+        raise ProtocolError("bad size")
+    if header["script"] not in SCRIPTS or not isinstance(header["vertical"], bool):
+        raise ProtocolError("bad script")
+    if len(blobs) != 1 or len(blobs[0]) != width * height * 3:
+        raise ProtocolError("bad blob")
+    items = _items(header["items"]) if "items" in header else []
+    hint = header.get("hint", "")
+    if not isinstance(hint, str) or len(hint.strip()) > READ_HINT_MAX or (hint.strip() and not _text(hint, READ_HINT_MAX, newline=True)):
+        raise ProtocolError("bad hint")
+    direction = header.get("direction", "none")
+    if direction not in DIRECTIONS:
+        raise ProtocolError("bad direction")
+    return ReadTextRequest(request_id, reader, width, height, header["script"], header["vertical"], blobs[0],
+                           items, hint, direction)
+
+
+def build_plate_detect_response(request_id: int, tier: int, precision: str, models: list[dict[str, str]],
+                                results: list[PlateFace]) -> bytes:
+    """プレートを探す応答の枠。マスクは塊にし、plates の mask は塊の番号を指す。"""
+    blobs: list[bytes] = []
+    faces: list[dict[str, Any]] = []
+    for result in results:
+        plates: list[dict[str, Any]] = []
+        for plate in result.plates[:OBJECTS_MAX]:
+            plates.append({"box": [float(v) for v in plate.box],
+                           "groups": [{"id": gid, "score": float(score)} for gid, score in plate.groups],
+                           "mask": len(blobs)})
+            blobs.append(pack_mask(plate.mask))
+        faces.append({"face": result.face, "status": result.status, "plates": plates,
+                      "boxesInvalid": result.boxes_invalid, "boxesOverLimit": result.boxes_over_limit})
+    header = {"requestId": request_id, "tier": tier, "precision": precision, "models": models, "faces": faces}
+    return frames.build(header, blobs)

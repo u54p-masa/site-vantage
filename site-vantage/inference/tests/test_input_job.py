@@ -160,7 +160,7 @@ def test_ut_2175_close_mismatch_and_queue(tmp_path: Path) -> None:
             jobs.close(rid, *args)
         assert not (tmp_path / "jobs" / str(rid)).exists()
         assert jobs.get(rid) is None and table.get(rid) is None
-    assert lanes.try_acquire("cpu", 500)  # d: 別の要求が cpu の席を持つ
+    assert lanes.acquire("cpu", 500)  # d: 別の要求が cpu の席を持つ
     runner = Runner()
     jobs, table, lanes = _jobs(tmp_path / "d", runner, lanes=lanes)
     _upload(jobs, 4, h, data)
@@ -169,7 +169,7 @@ def test_ut_2175_close_mismatch_and_queue(tmp_path: Path) -> None:
     lanes.release("cpu", 500)
     _wait(lambda: table.answer(4)["state"] == "done")
     lanes2 = Lanes()  # e: gpu の通り道を pano-depth が持つ
-    assert lanes2.try_acquire("gpu", 600)
+    assert lanes2.acquire("gpu", 600)
     runner = Runner()
     jobs, table, _ = _jobs(tmp_path / "e", runner, lanes=lanes2)
     _upload(jobs, 5, h, data)
@@ -400,7 +400,7 @@ def test_ut_2570_lanes(tmp_path: Path) -> None:
     jobs.close(3, 1, len(lod_data), mesh_inputs.sha(lod_data))
     _wait(lambda: len(runner.calls) == 2)
     assert lanes.held("cpu") == 2 and table.answer(3)["state"] == "queued"
-    assert lanes.try_acquire("gpu", 900)  # b: pano-depth は cpu の席に関わらず gpu の通り道で動く
+    assert lanes.acquire("gpu", 900)  # b: pano-depth は cpu の席に関わらず gpu の通り道で動く
     lanes.release("gpu", 900)
     runner.gate.set()
     _wait(lambda: table.answer(3)["state"] == "done")

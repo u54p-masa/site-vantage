@@ -1,4 +1,4 @@
-"""下位のコマンド `serve`・`probe`・`verify`・`fetch`・`mesh-child` の振り分け(詳細設計 §15.1.3・§17.7)。
+"""下位のコマンド `serve`・`probe`・`verify`・`fetch`・`mesh-child` の振り分け(詳細設計 §15.1.3・§16.4・§17.7)。
 
 `serve --tier <段>` は鍵を標準入力の 1 行目(16 進 64 字と改行)から読み、待ち受けを開いて準備の行を
 標準出力の 1 行目に書き、直後に標準出力の記述子を標準エラーへ付け替え(詳細設計 §15.3.2)、標準入力の
@@ -25,6 +25,7 @@ from .auth import Authenticator
 from .input_job import InputJobs
 from .lanes import Lanes
 from .llama_server import LlamaServer, executable
+from .ocr_proc import OcrModel, OcrProcess, venv_python
 from .progress import ProgressTable
 from .residency import Residency, plan_tier
 from .server import App, InferenceServer, detect_form, ready_line, watch_stdin
@@ -59,7 +60,8 @@ def variant_of(root: Path) -> str:
 
 
 def build_app(root: Path, tier: int | None, *, clock=now_ms) -> tuple[App, LlamaServer | None]:  # type: ignore[no-untyped-def]
-    """形に応じて App を組む。CPU のみの形は residency を持たず、torch を import しない。"""
+    """形に応じて App を組む。CPU のみの形は residency を持たず、torch を import しない。OCR の子は GPU の形で、
+    OCR の環境を導入済みのときだけ渡す(詳細設計 §16.4.5)。"""
     lanes, table = Lanes(cpu_max=max(1, os.cpu_count() or 1)), ProgressTable()  # cpu は論理コアの数まで(§19.7.4)
     jobs = InputJobs(root / "work", lanes, table)
     jobs.clear()
@@ -75,7 +77,7 @@ def build_app(root: Path, tier: int | None, *, clock=now_ms) -> tuple[App, Llama
         return max(0, baseline - current) if baseline is not None and current is not None else 0
 
     return App(residency, form=detect_form(), clock=clock, gpu_used=gpu_used, lanes=lanes, progress=table,
-               jobs=jobs), llama
+               jobs=jobs, ocr=build_ocr(root)), llama
 
 
 def build_residency(root: Path, tier: int) -> tuple[Residency, LlamaServer]:
@@ -107,6 +109,30 @@ def build_residency(root: Path, tier: int) -> tuple[Residency, LlamaServer]:
     return Residency(tier, plan.mode, sam, qwen, depth), llama
 
 
+def ocr_models(manifest: dict) -> list[OcrModel]:
+    """manifest の `ocr.models` の ID を models の行(kind ocr)の repo の名前と revision にする(詳細設計 §16.4.6)。"""
+    rows = {m.get("id"): m for m in manifest.get("models", [])}
+    out = []
+    for model_id in (manifest.get("ocr") or {}).get("models", []):
+        row = rows[model_id]
+        out.append(OcrModel(str(row["repo"]).split("/", 1)[1], str(row["revision"])))
+    return out
+
+
+def build_ocr(root: Path) -> OcrProcess | None:
+    """OCR の環境(versions/<版>/ocr/.venv)と manifest の ocr が在るときだけ OCR の子を作る(起動は最初の要求で)。"""
+    home = hf_home()
+    ocr_dir = root / "ocr"
+    if home is None or not venv_python(ocr_dir).is_file():
+        return None
+    try:
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        models = ocr_models(manifest)
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+    return OcrProcess(ocr_dir, home, models) if models else None
+
+
 def _tree_rss_mib(proc: "object") -> int:
     """推論の部品と子(llama-server)の常駐の大きさの和。"""
     import psutil
@@ -118,6 +144,15 @@ def _tree_rss_mib(proc: "object") -> int:
         except psutil.Error:
             pass
     return int(total // probe.MIB)
+
+
+def _ocr_read(proc: OcrProcess, request_id: int, image: "object", script: str, vertical: bool) -> tuple[str, list]:
+    import numpy as np
+
+    pixels = np.ascontiguousarray(image)
+    height, width = pixels.shape[:2]
+    result = proc.read(request_id, width, height, script, vertical, pixels.tobytes())
+    return result.status, result.lines
 
 
 def serve(tier: int | None) -> int:
@@ -143,6 +178,8 @@ def serve(tier: int | None) -> int:
             app.residency.close()
         if llama is not None:
             llama.close()
+        if app.ocr is not None:
+            app.ocr.close()
         server.server_close()
     return 0
 
@@ -175,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.add_argument("--tier", type=int, choices=range(1, 5))
         return serve(parser.parse_args(rest).tier)
     if command == "verify":
-        parser.add_argument("what", choices=("env", "sample", "mesh-sample"))
+        parser.add_argument("what", choices=("env", "sample", "mesh-sample", "ocr"))
         parser.add_argument("--tier", type=int, choices=range(1, 5))
         parsed = parser.parse_args(rest)
         root = version_root()
@@ -184,6 +221,22 @@ def main(argv: list[str] | None = None) -> int:
         if parsed.what == "mesh-sample":
             return verify.run(lambda: verify.verify_mesh_sample(root / "samples" / "mesh", root / "work"),
                               sys.stdout, "verifyMeshSample")
+        if parsed.what == "ocr":
+            def ocr_sample() -> dict:
+                import psutil
+
+                proc = build_ocr(root)
+                if proc is None:
+                    raise verify.VerifyError("ocrMissing")
+                try:
+                    return verify.verify_ocr(
+                        root / "samples" / "plates",
+                        lambda rid, img, script, vertical: _ocr_read(proc, rid, img, script, vertical),
+                        ram_used=lambda: _tree_rss_mib(psutil.Process()))
+                finally:
+                    proc.close()
+
+            return verify.run(ocr_sample, sys.stdout, "verifySample")
         if parsed.tier is None:
             parser.error("--tier is required")
 

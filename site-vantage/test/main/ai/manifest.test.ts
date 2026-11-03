@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isPackagePath, parseManifest, parseManifestText, readManifest, samModelIds } from '../../../src/main/ai/manifest.ts';
+import { isPackagePath, ocrModels, parseManifest, parseManifestText, readManifest, samModelIds } from '../../../src/main/ai/manifest.ts';
 import { useTmp } from '../helpers.ts';
 import { GB, MODEL_IDS, manifestJson } from './install-fixtures.ts';
 
@@ -120,5 +120,58 @@ describe('manifest の検証の分岐', () => {
     expect(readManifest(join(dir, 'none.json'))).toEqual({ ok: false, reason: 'manifest' });
     writeFileSync(join(dir, 'm.json'), JSON.stringify(manifestJson()));
     expect(readManifest(join(dir, 'm.json')).ok).toBe(true);
+  });
+});
+
+describe('manifest の ocr(詳細設計 §16.4.6)', () => {
+  const OCR_ROWS = [
+    ['pp-ocrv5-mobile-det', 'PaddlePaddle/PP-OCRv5_mobile_det'],
+    ['pp-ocrv5-server-rec', 'PaddlePaddle/PP-OCRv5_server_rec'],
+    ['pp-lcnet-textline-ori', 'PaddlePaddle/PP-LCNet_x1_0_textline_ori'],
+  ] as const;
+  /** ocr の節を持つ manifest(lock は files に在る)。 */
+  const withOcr = (fn: (m: Json) => void = () => undefined): Json => {
+    const m = clone(manifestJson());
+    m['files'] = { ...(m['files'] as Json), 'ocr/requirements-win.lock': 'c'.repeat(64), 'ocr/requirements-linux.lock': 'd'.repeat(64) };
+    for (const [id, repo] of OCR_ROWS) models(m).push({ id, repo, revision: 'e'.repeat(40), licenseName: 'Apache-2.0', licenseUrl: `https://huggingface.co/${repo}`, gated: false, quant: null, sizeBytes: 5_000_000, kind: 'ocr' });
+    m['ocr'] = { requirements: { native: 'ocr/requirements-win.lock', wsl: 'ocr/requirements-linux.lock' }, models: OCR_ROWS.map(([id]) => id) };
+    (m['compat'] as Record<string, Json>)['native']!['ocr'] = 'paddleocr 3.7.0 / paddlepaddle 3.2.2';
+    fn(m);
+    return m;
+  };
+
+  it('UT-1981 manifest の ocr の節は requirements とモデルの ID を確かめる', () => {
+    const a = parseManifest(withOcr()); // a
+    expect(a.ok).toBe(true);
+    if (!a.ok) return;
+    expect(a.manifest.ocr).toEqual({ requirements: { native: 'ocr/requirements-win.lock', wsl: 'ocr/requirements-linux.lock' }, models: OCR_ROWS.map(([id]) => id) });
+    expect(ocrModels(a.manifest).map((m) => [m.id, m.repo, m.kind])).toEqual(OCR_ROWS.map(([id, repo]) => [id, repo, 'ocr']));
+    expect(samModelIds(a.manifest)).toEqual([MODEL_IDS.sam]); // OCR のモデルは SAM の重みに数えない
+    expect(a.manifest.compat.native.ocr).toBe('paddleocr 3.7.0 / paddlepaddle 3.2.2');
+    expect(a.manifest.compat.wsl.ocr).toBeUndefined();
+    const b = parseManifest(manifestJson()); // b. 持たない(OCR を選べない)
+    expect(b.ok && b.manifest.ocr).toBeNull();
+    expect(b.ok && ocrModels(b.manifest)).toEqual([]);
+    expect(b.ok && b.manifest.models.every((m) => m.kind === undefined)).toBe(true);
+    const ocrOf = (m: Json) => m['ocr'] as Json;
+    const bad: [string, Json][] = [
+      ['c', withOcr((m) => (ocrOf(m)['models'] = ['pp-ocrv5-mobile-det', 'pp-ocrv5-server-rec', 'unknown']))],
+      ['c', withOcr((m) => (ocrOf(m)['models'] = ['pp-ocrv5-mobile-det', 'pp-ocrv5-server-rec', MODEL_IDS.sam]))],
+      ['c', withOcr((m) => (ocrOf(m)['models'] = ['pp-ocrv5-mobile-det', 'pp-ocrv5-server-rec']))], // 行の 1 つを指さない
+      ['c', withOcr((m) => (ocrOf(m)['models'] = ['pp-ocrv5-mobile-det', 'pp-ocrv5-mobile-det', 'pp-ocrv5-server-rec']))],
+      ['c', withOcr((m) => (ocrOf(m)['models'] = []))],
+      ['d', withOcr((m) => (models(m).at(-1)!['repo'] = 'someone/PP-LCNet_x1_0_textline_ori'))],
+      ['e', withOcr((m) => ((ocrOf(m)['requirements'] as Json)['native'] = 'ocr/missing.lock'))],
+      ['e', withOcr((m) => ((ocrOf(m)['requirements'] as Json)['wsl'] = '../requirements-linux.lock'))],
+      ['形', withOcr((m) => (ocrOf(m)['extra'] = 1))],
+      ['形', withOcr((m) => ((ocrOf(m)['requirements'] as Json)['mac'] = 'x'))],
+      ['形', withOcr((m) => (models(m)[0]!['kind'] = 'sam'))],
+      ['形', withOcr((m) => (delete m['ocr']))], // kind ocr の行だけがある
+      ['形', withOcr((m) => (tiers(m)[0]!['qwen'] = 'pp-ocrv5-server-rec'))], // 段の qwen に OCR のモデル
+      ['形', withOcr((m) => ((m['compat'] as Record<string, Json>)['wsl']!['ocr'] = ''))],
+    ];
+    for (const [name, value] of bad) expect(parseManifest(value), name).toEqual({ ok: false, reason: 'manifest' });
+    expect(parseManifest(withOcr((m) => (m['ocr'] = null))).ok).toBe(false); // 行があるのに節が null
+    expect(parseManifest({ ...manifestJson(), ocr: null }).ok).toBe(true);
   });
 });

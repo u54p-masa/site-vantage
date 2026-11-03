@@ -1,0 +1,237 @@
+# test-unit.yml の分割パーツ(プレートの読み取り — グループの定義・検証・保存・書き出しと読み込み・場所の規則・設定)。帯は UT-1800〜UT-1819 / UT-W1000〜UT-W1009。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: groups.json と読み込みのファイルは os.tmpdir() の下の mkdtemp を userData にして試験の中で作る。OS のダイアログは偽の dialog が決めたパスか取りやめを返す。
+cases:
+  - id: UT-1800
+    type: blackbox
+    title: "parseGroup はキーごとの形と範囲の内側だけを通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/plate-group.ts の parseGroup"
+    design_ref: "detailed-design.md §16.3.1、functional-design.md §15.3.1"
+    spec_file: site-vantage/test/shared/plate-group.test.ts
+    implemented: true
+    input: "通る定義から 1 つずつ崩す: id の 1 字・32 字・33 字・先頭か末尾のハイフン・大文字、name の 0・64・65 字と {ja, en} の片方欠け、color の −1・0・11・12・1.5、toleranceDeg の 0・90・91、floorHeight の [2, 1]・[−1, 30]・[−1.1, 1]、radius の 0.4・0.5・200・201、size の 500・501、items の 0・16・17 個とキーの重なりと column の重なり(null の重なりは可)、place の 0・4・5 個"
+    expected: "境界の内側(1・32 字、64 字、0〜11、0・90、[−1, 30]、0.5・200、500、1・16 個、null の重なり、1・4 個)だけを通し、外れは理由とキーの名前を返す"
+
+  - id: UT-1801
+    type: blackbox
+    title: "文字列は前後の空白を除いてコードポイントで数え、改行は prompt と hint.text だけに許す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-group.ts の parseGroup"
+    design_ref: "detailed-design.md §16.3.1"
+    spec_file: site-vantage/test/shared/plate-group.test.ts
+    implemented: true
+    input: "a. 前後に空白のある 64 字の名前 b. 絵文字(サロゲートの対)64 個の名前 c. prompt と hint.text に改行 d. name と items の name に改行 e. prompt にタブ・U+0007"
+    expected: "a・b・c は通る(a は空白を除いた値で保存される)。d・e は拒む"
+
+  - id: UT-1802
+    type: blackbox
+    title: "向きの読み方の flow は全部の規則が円筒の上を要るときだけ通る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-group.ts の parseGroup"
+    design_ref: "detailed-design.md §16.3.1"
+    spec_file: site-vantage/test/shared/plate-group.test.ts
+    implemented: true
+    input: "direction が flow で、place が a. 1 つで cylinder required b. 2 つで片方が any c. 1 つで forbidden。direction が arrow で b"
+    expected: "a と arrow の b だけを通す"
+
+  - id: UT-1803
+    type: blackbox
+    title: "SAM の語は英字で始まる英数字・空白・ハイフンの 64 字まで"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-group.ts の parseGroup"
+    design_ref: "detailed-design.md §16.3.1"
+    spec_file: site-vantage/test/shared/plate-group.test.ts
+    implemented: true
+    input: "samWord が nameplate・room sign・pipe-label・64 字・65 字・空・1abc・銘板・a_b"
+    expected: "nameplate・room sign・pipe-label・64 字だけを通す"
+
+  - id: UT-1804
+    type: blackbox
+    title: "groups.json が無い・壊れた・新しい版のときは初めの 5 つで始め、壊れは退避する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-groups.ts の読み"
+    design_ref: "detailed-design.md §16.3.1"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "a. ファイルが無い b. JSON として読めない c. version 2 d. 初めのグループの room-sign が無く利用者のグループが 1 つある e. 利用者のグループに builtin: true、初めのグループに builtin: false が書いてある"
+    expected: "a は初めの 5 つで loadFailed 偽。b・c は groups.json.broken へ退避して初めの 5 つ、loadFailed 真。d は room-sign を初めの定義で足し、利用者のグループを残す。e は builtin が ID で決まる(利用者のグループは偽、初めのグループは真)"
+
+  - id: UT-1805
+    type: blackbox
+    title: "保存は rev を 1 増やし、引数の builtin と rev を使わず、64 個を超えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-groups.ts の save"
+    design_ref: "detailed-design.md §16.3.2"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "a. rev 3 の既存のグループを rev 99・builtin 真の引数で保存 b. 新しい ID を保存 c. 64 個のときに新しい ID を保存 d. 保存の後にファイルを読み直す"
+    expected: "a は rev 4・builtin 偽。b は rev 1。c は tooMany で何も変えない。d は保存した値と一致する"
+
+  - id: UT-1806
+    type: blackbox
+    title: "初めのグループは削除できず、戻しは初めのグループだけを受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-groups.ts の delete・reset"
+    design_ref: "detailed-design.md §16.3.2、requirements.md §3.15"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "a. floor-sign を削除 b. 利用者のグループを削除 c. 名前と条件を変えて無効にした rev 5 の pipe-marker を戻す d. 利用者のグループを戻す"
+    expected: "a・d は invalidArgument で何も変えない。b は消える。c は初めの定義・rev 6・有効になる"
+
+  - id: UT-1807
+    type: blackbox
+    title: "実行の写しに含まれるグループは実行の間に保存・削除・戻しできない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-groups.ts と src/main/plates/plate-service.ts"
+    design_ref: "detailed-design.md §16.3.2、functional-design.md §15.11.6"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "room-sign と g1 で plates:prepare した後に、room-sign の保存・g1 の削除・room-sign の戻し・写しに無い g2 の保存を行う。続けて実行を取り消し、room-sign を保存する"
+    expected: "実行の間の 3 つは busy で、g2 は通る。取り消しの後は room-sign の保存が通る"
+
+  - id: UT-1808
+    type: blackbox
+    title: "書き出しは形の版と日時と rev・builtin を除いた定義の列を書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-groups.ts の書き出し"
+    design_ref: "detailed-design.md §16.3.3"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "a. ID の列 [room-sign, g1] b. null(全部) c. 在らない ID を含む列 d. ダイアログを取りやめる"
+    expected: "a は format sv-plate-groups・version 1・exportedAt と 2 つの定義で、定義に rev と builtin が無く BOM が無い。b は全部。c は invalidArgument。d は aborted でファイルを書かない"
+
+  - id: UT-1809
+    type: blackbox
+    title: "読み込みの 1 回目は大きさ・形・上限・各定義を確かめ、1 つでも通らなければ何も変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-groups.ts の読み込み"
+    design_ref: "detailed-design.md §16.3.3、functional-design.md §15.3.4"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "ファイルを a. 256 KiB と +1 バイト b. format が違う c. version 2 d. 32 個と 33 個 e. 3 番目の定義の color が 12 f. ファイルの中で ID が重なる g. JSON として読めない にする"
+    expected: "256 KiB と 32 個だけが通る。+1 バイトは中身を読まずに importTooLarge、b・g は importFormat、c は importVersion、33 個は importTooMany、e は importInvalid と 3 番目とキーの名前、f は importDuplicateId。失敗ではどれも groups.json が変わらない"
+
+  - id: UT-1810
+    type: blackbox
+    title: "読み込みの 1 回目は token と重なった ID を返し、控えは 10 分か次の読み込みで捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-groups.ts の読み込み"
+    design_ref: "detailed-design.md §16.3.3"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "room-sign と g9 を持つファイルを読む。a. すぐに 2 回目を送る b. 9 分 59 秒と 10 分で 2 回目を送る c. 1 回目をもう一度行ってから前の token で 2 回目を送る"
+    expected: "1 回目は UUID の token・2 つの {id, name}・duplicates [room-sign]。a と 9 分 59 秒は通る。10 分と c は importExpired で何も変えない"
+
+  - id: UT-1811
+    type: blackbox
+    title: "読み込みの 2 回目は置き換えと別に加えるを ID ごとに当て、64 個を超えるなら何も変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-groups.ts の読み込み"
+    design_ref: "detailed-design.md §16.3.3"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "既存に room-sign(rev 3)・g1・g1-2 がある。ファイルに room-sign・g1・32 字の ID の a…a(既存)・新しい g5 を入れ、choices を room-sign: replace・g1: add・a…a: add にする。別に、合わせて 65 個になるファイルを読む"
+    expected: "room-sign は rev 4 で初めのグループのまま中身が替わる。g1 は g1-3 で加わる。a…a は 30 字に切って -2 を付けた 32 字の ID。g5 はそのまま加わる。added と replaced の数が合う。65 個は tooMany で何も変えない"
+
+  - id: UT-1812
+    type: blackbox
+    title: "初めの 5 つのグループの定義が機能設計の表と一致し、どれも parseGroup を通る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/default-groups.ts"
+    design_ref: "functional-design.md §15.3.2、detailed-design.md §16.3.1"
+    spec_file: site-vantage/test/main/plates/default-groups.test.ts
+    implemented: true
+    input: "初めの定義を読む"
+    expected: "1. ID が equipment-nameplate・room-sign・floor-sign・ceiling-sign・pipe-marker。2. 名前が {ja, en} で空でない。3. ceiling-sign は規則 2 つ(下向き ±15°・縦 ±20° で天井から 1.0 m 以内)。4. pipe-marker は円筒の上が要り半径 1〜40 cm、向きは flow。5. floor-sign と ceiling-sign は arrow、他は none。6. 全部 parseGroup を通る"
+
+  - id: UT-1813
+    type: blackbox
+    title: "matchPlace は規則のどれかが合えば合い、求められない項目は通して名前を残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/plate-group.ts の matchPlace"
+    design_ref: "detailed-design.md §16.5.2、functional-design.md §15.3.3"
+    spec_file: site-vantage/test/shared/plate-group.test.ts
+    implemented: true
+    input: "ceiling-sign の 2 つの規則に a. 下向き・天井 null b. 縦・天井から 0.9 m c. 縦・天井から 1.1 m d. 上向き の判定を当てる。room-sign の規則に、床からの高さだけが null の壁の上の縦の判定を当てる"
+    expected: "a は合い unknown に ceiling。b は合う。c・d は合わない。room-sign は合い unknown に floor"
+
+  - id: UT-1814
+    type: blackbox
+    title: "設定の plates は既定と範囲を持ち、無いグループの ID を外す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts と src/shared/bridge-api.ts の plates"
+    design_ref: "detailed-design.md §16.9.3、functional-design.md §15.14"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "a. plates の無い settings.json b. radius 2・3・15・16・4.5、readCount 0・1・4・5、mergeDistanceCm 5・10・100・105・12、lastGroups 9 個と無い ID を含む列 を持つ settings.json c. settings:update で同じ値を部分ごとに送る"
+    expected: "a は既定(8・切・2・30・初めの 5 つ)。b は範囲の外の項目だけが既定になり、lastGroups は在る ID の 8 個まで。c は内側だけを受け、外は invalidArgument で他の部分を変えない"
+
+  - id: UT-W1000
+    type: whitebox
+    title: "parseGroup の各キーの欠け・型違いの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-group.ts の parseGroup"
+    design_ref: "detailed-design.md §16.3.1"
+    spec_file: site-vantage/test/shared/plate-group.test.ts
+    implemented: true
+    input: "全部のキーを 1 つずつ欠く・null・型違い・余分なキーにし、range の配列の長さを 1・3 にする"
+    expected: "分岐の真偽の両側を通り、どれも理由とキーの名前を返して例外を投げない"
+
+  - id: UT-W1001
+    type: whitebox
+    title: "plate-groups.ts の読み書きと読み込みの控えの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/plates/plate-groups.ts"
+    design_ref: "detailed-design.md §16.3"
+    spec_file: site-vantage/test/main/plates/plate-groups.test.ts
+    implemented: true
+    input: "書き込みの失敗(偽の writeJsonAtomic が投げる)、退避の rename の失敗、choices に duplicates に無い ID・欠けた ID、-2 から -9 まで埋まった ID"
+    expected: "書き込みの失敗は storage の dbWrite でメモリの定義を変えない。choices の過不足は invalidArgument。埋まった ID は -10 を使う"
+
+  - id: UT-W1002
+    type: whitebox
+    title: "matchPlace の向き・範囲・any・null の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-group.ts の matchPlace"
+    design_ref: "detailed-design.md §16.5.2"
+    spec_file: site-vantage/test/shared/plate-group.test.ts
+    implemented: true
+    input: "facing・cylinder・wall の各値と判定の各値の組、範囲の端と null の範囲"
+    expected: "分岐の真偽の両側を通り、範囲は両端を含む"

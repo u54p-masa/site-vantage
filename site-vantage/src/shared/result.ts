@@ -2,6 +2,7 @@
 import type { AiReason, RunOwner } from './ai-api.ts';
 import type { MeshReason } from './mesh-api.ts';
 import type { MeshTiledReason } from './mesh-tiled-api.ts';
+import type { PlateReason } from './plate-api.ts';
 
 export const ERROR_KINDS = [
   'network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate',
@@ -20,12 +21,15 @@ export type ErrorKind = (typeof ERROR_KINDS)[number];
 export const INVALID_REASONS = ['encoding', 'noPosition', 'noRgb', 'metadata', 'transform', 'range', 'length', 'decompress', 'signedUrl', 'response', 'icon'] as const;
 export type InvalidReason = (typeof INVALID_REASONS)[number];
 
+/** 失敗の理由のコード(文言は辞書だけに置く)。 */
+export type ResultReason = InvalidReason | AiReason | PlateReason | MeshReason | MeshTiledReason;
+
 /** status は HTTP の状態だけで、URL・ヘッダ・本文は持たない。detail は数値だけ(cacheTooSmall の PIN の見積もりの合計。詳細設計 §8.4.2)。 */
 export interface ResultError {
   readonly kind: ErrorKind;
   readonly status?: number;
-  /** invalid・unsupported は InvalidReason、inference・skipped は AiReason(詳細設計 §15.9.2)、mesh は MeshReason(§17.3.2)と MeshTiledReason(§19.3.2)。 */
-  readonly reason?: InvalidReason | AiReason | MeshReason | MeshTiledReason;
+  /** invalid・unsupported は InvalidReason、inference・skipped は AiReason(詳細設計 §15.9.2)、プレートの読み取りは PlateReason も(§16.9.2)、mesh は MeshReason(§17.3.2)と MeshTiledReason(§19.3.2)。 */
+  readonly reason?: ResultReason;
   readonly detail?: number;
   /** rateLimited のときの待つ時間(ミリ秒。分かるときだけ)。 */
   readonly retryAfterMs?: number;
@@ -41,5 +45,5 @@ export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
 export const err = (
   kind: ErrorKind,
-  detail: { readonly status?: number; readonly reason?: InvalidReason | AiReason | MeshReason | MeshTiledReason; readonly detail?: number; readonly retryAfterMs?: number; readonly owner?: RunOwner; readonly cause?: ErrorKind } = {},
+  detail: { readonly status?: number; readonly reason?: ResultReason; readonly detail?: number; readonly retryAfterMs?: number; readonly owner?: RunOwner; readonly cause?: ErrorKind } = {},
 ): Result<never> => ({ ok: false, error: { kind, ...detail } });

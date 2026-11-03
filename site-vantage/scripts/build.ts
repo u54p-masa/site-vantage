@@ -1,4 +1,4 @@
-// アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker)→ ng build(レンダラ)。依存は electron だけを外して束ねる。
+// アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker・プレートのデータベースの worker)→ ng build(レンダラ)。依存は electron だけを外して束ねる(プレートのデータベースの worker は node:sqlite も外す)。
 // パノラマの worker が読む復号器の .wasm は node_modules から dist/main/wasm/ へ写す(詳細設計 §15.1.4)。
 // node scripts/build.ts [--production] [--test-hooks]
 import { spawnSync } from 'node:child_process';
@@ -6,8 +6,7 @@ import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { DECODER_WASM_FILES, DECODER_WASM_SOURCES } from '../src/main/ai/image-decode.ts';
-import { ENCODER_WASM_FILE, ENCODER_WASM_SOURCE } from '../src/main/ai/jpeg-encode.ts';
+import { DECODER_WASM_FILES, DECODER_WASM_SOURCES, ENCODER_WASM_FILE, ENCODER_WASM_SOURCE } from '../src/main/ai/image-decode.ts';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const production = process.argv.includes('--production');
@@ -28,9 +27,11 @@ const common = {
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/main.ts')], outfile: join(appRoot, 'dist/main/main.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/preload/preload.ts')], outfile: join(appRoot, 'dist/preload/preload.cjs'), platform: 'browser', target: 'chrome140', format: 'cjs' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/ai/pano-worker.ts')], outfile: join(appRoot, 'dist/main/pano-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
+// プレートのデータベースの worker(詳細設計 §16.8.6)。node:sqlite は Node の組み込みなので束ねない(§16.1.4)。
+await build({ ...common, external: ['electron', 'node:sqlite'], entryPoints: [join(appRoot, 'src/main/plates/plate-db-worker.ts')], outfile: join(appRoot, 'dist/main/plate-db-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 mkdirSync(join(appRoot, 'dist/main/wasm'), { recursive: true });
 for (const format of ['jpeg', 'webp'] as const) copyFileSync(join(appRoot, DECODER_WASM_SOURCES[format]), join(appRoot, 'dist/main/wasm', DECODER_WASM_FILES[format]));
-// 見比べの写真の JPEG の符号化器(詳細設計 §17.1.2)。
+// JPEG の符号化器(プレートの切り出し §16.5.4・見比べの写真 §17.1.2 で共有)。
 copyFileSync(join(appRoot, ENCODER_WASM_SOURCE), join(appRoot, 'dist/main/wasm', ENCODER_WASM_FILE));
 
 // レンダラも同じ定数を angular.json の define で受ける(testHooks の構成で真)。

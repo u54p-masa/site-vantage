@@ -65,6 +65,7 @@ import type { AiBackendHooks } from './ai/ai-service.ts';
 import type { MeshBackendHooks } from './mesh/mesh-service.ts';
 import type { TiledBackendHooks } from './mesh-tiled/tiled-service.ts';
 import { type CropBox, findCrop } from '../shared/crop.ts';
+import type { PlateBackendHooks } from './plates/plate-service.ts';
 import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
 import type { PlacementScope } from './model3d/storage-provider.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
@@ -362,6 +363,8 @@ export interface BackendDeps {
   readonly mesh?: MeshBackendHooks;
   /** タイル化メッシュ(詳細設計 §19.4.1)。サイト・インスタンス・ログインの変化を伝える。 */
   readonly tiled?: TiledBackendHooks;
+  /** プレートの読み取り(詳細設計 §16.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でデータベースのフォルダを消す。 */
+  readonly plates?: PlateBackendHooks;
 }
 
 interface Connection {
@@ -480,6 +483,7 @@ export class Backend implements IpcHandlers, SiteScopes {
           this.#deps.ai?.sessionLost();
           this.#deps.mesh?.sessionLost();
           this.#deps.tiled?.sessionLost();
+          this.#deps.plates?.sessionLost();
         }
       },
       onConnectivity: () => this.#evaluate(id),
@@ -538,7 +542,7 @@ export class Backend implements IpcHandlers, SiteScopes {
   async instancesRemove(instanceId: string): Promise<void> {
     const url = this.#deps.instances.get(instanceId)?.url;
     if (url === undefined) throw badArgument();
-    const removing = Promise.all([this.#deps.cache.removeInstance(instanceId), this.#deps.ai?.instanceRemoved(url)]);
+    const removing = Promise.all([this.#deps.cache.removeInstance(instanceId), this.#deps.ai?.instanceRemoved(url), this.#deps.plates?.instanceRemoved(instanceId)]);
     if (this.#selectedId === instanceId) {
       this.siteClose();
       this.#selectedId = null;
@@ -746,10 +750,12 @@ export class Backend implements IpcHandlers, SiteScopes {
     for (const listener of [...this.#siteListeners]) listener(site);
     if (site === null) {
       this.#deps.ai?.siteClosed();
+      this.#deps.plates?.siteClosed();
       this.#deps.mesh?.siteClosed();
       this.#deps.tiled?.siteClosed();
     } else if (this.#session !== null) {
       this.#deps.ai?.siteOpened({ ...site, source: this.#session });
+      if (this.#selectedId !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#selectedId, source: this.#session });
       const instanceId = this.#volumeTarget?.instanceId ?? null;
       const siteId = site.scope.siteId;
       const crop = (): CropBox | null => (instanceId === null ? null : findCrop(this.#deps.settings.settings.crops, instanceId, siteId));

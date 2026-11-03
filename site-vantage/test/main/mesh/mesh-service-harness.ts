@@ -220,12 +220,13 @@ export function aiStatus(over: Partial<AiStatus['mesh']> = {}): AiStatus {
     job: null,
     notices: [],
     running: null,
+    plates: { usable: false, reasons: [], ocr: { installed: false, version: null } },
     mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [], ...over },
   };
 }
 
 export const meshCaps = (over: Partial<Capabilities> = {}): Capabilities =>
-  fakeCapabilities({ requestKinds: ['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare'], limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, meshBuild: { inputBytesMax: 4 * 2 ** 30, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 1 } }, ...over });
+  fakeCapabilities({ requestKinds: ['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare'], limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600, meshBuild: { inputBytesMax: 4 * 2 ** 30, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 1 } }, ...over });
 
 export interface HarnessOptions {
   caps?: Capabilities | null;
@@ -269,7 +270,7 @@ export function harness(tmp: () => string, opts: HarnessOptions = {}) {
   const ply: string[] = [];
   const deps: MeshServiceDeps = {
     provider,
-    ai: { status: () => opts.status ?? aiStatus(), capabilitiesNow: async () => (opts.caps === undefined ? meshCaps() : opts.caps), siteImages },
+    ai: { status: () => opts.status ?? aiStatus(), capabilities: async () => (opts.caps === undefined ? meshCaps() : opts.caps), siteImages },
     lock,
     work,
     repository: repo,

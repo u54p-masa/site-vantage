@@ -10,7 +10,7 @@ import type { AiStopReason } from '../../shared/ai-api.ts';
 import { randomNonce } from './hmac.ts';
 import type {
   ClientResult, InferenceClient, InferenceConnection, JobProgressValue, MeshCloseBody, MeshInputKind, MeshCompareBody, MeshCompareClientValue, MeshOpenBody, PanoDepthBody, PanoDepthClientValue,
-  SegmentRequestBody, SegmentValue,
+  PlateDetectRequestBody, PlateDetectResponse, ReadTextRequestBody, ReadTextResponse, SegmentRequestBody, SegmentValue,
 } from './inference-client.ts';
 import { type InferenceForm, type SidecarCommand, inferencePaths, isInferenceVersion, versionDir } from './inference-paths.ts';
 import { readRuntimeRecord, removeRuntimeRecord, writeRuntimeRecord } from './inference-record.ts';
@@ -197,6 +197,9 @@ export function childEnv(plan: LaunchPlan, appEnv: NodeJS.ProcessEnv): NodeJS.Pr
   env['HF_HUB_DISABLE_TELEMETRY'] = '1';
   env['PYTHONUNBUFFERED'] = '1';
   if (plan.cudaDevice !== null) env['CUDA_VISIBLE_DEVICES'] = String(plan.cudaDevice);
+  // Qwen3-VL の 1 回の生成の上限(秒。推論の部品の試験と遅い PC の確かめのため)。アプリの環境に在るときだけ写す(WSL2 の形には渡さない)。
+  const qwenTimeout = appEnv['SV_QWEN_TIMEOUT_SEC'];
+  if (qwenTimeout !== undefined && /^\d{1,5}$/.test(qwenTimeout)) env['SV_QWEN_TIMEOUT_SEC'] = qwenTimeout;
   return env;
 }
 
@@ -220,6 +223,8 @@ export function parseReadyLine(line: Buffer, apiVersion: number): ReadyLine | nu
 }
 
 const NOT_AVAILABLE: ClientResult<never> = { ok: false, error: { kind: 'network', fatal: false } };
+/** cpu の通り道の要求を送れる状態(相手を確かめ、読み込みを終えた)。 */
+const SHARED_READY: ReadonlySet<InferenceState> = new Set(['idle', 'busy', 'cancelling']);
 
 export class InferenceProcess {
   private readonly deps: InferenceProcessDeps;
@@ -236,6 +241,10 @@ export class InferenceProcess {
   private runningTier: number | null = null;
   private runningForm: InferenceForm | null = null;
   private busyRequestId: number | null = null;
+  /** cpu の通り道で送っている要求(readText の ocr。§16.4.2)。状態機械を busy にしない。 */
+  private sideRequestId: number | null = null;
+  /** cpu の通り道の要求に /v1/cancel を送った。 */
+  private sideCancelSent = false;
   private pendingStop = false;
   private busyMisses = 0;
   private healthInFlight = false;
@@ -385,6 +394,7 @@ export class InferenceProcess {
     const gen = this.gen;
     this.enterBusy(body.requestId);
     const r = await this.deps.client.segment(conn, body, { now: this.now, ...(signal === undefined ? {} : { signal }) });
+    this.cancelAfterTimeout(gen, conn, body.requestId, r);
     this.afterRequest(gen, r);
     return r;
   }
@@ -400,9 +410,70 @@ export class InferenceProcess {
     return r;
   }
 
+  /** プレートを探す(§16.4.2)。gpu の通り道で、idle のときだけ送る。 */
+  async plateDetect(body: PlateDetectRequestBody, signal?: AbortSignal): Promise<ClientResult<PlateDetectResponse>> {
+    const conn = this.conn;
+    if (this.current !== 'idle' || conn === null) return NOT_AVAILABLE;
+    const gen = this.gen;
+    this.enterBusy(body.requestId);
+    const r = await this.deps.client.plateDetect(conn, body, { now: this.now, ...(signal === undefined ? {} : { signal }) });
+    this.cancelAfterTimeout(gen, conn, body.requestId, r);
+    this.afterRequest(gen, r);
+    return r;
+  }
+
+  /**
+   * 文字を読む(§16.4.2)。vlm は gpu の通り道で idle のときだけ送り busy にする。
+   * ocr は cpu の通り道で、相手が確かめ済み(idle・busy・cancelling)なら gpu の要求と並べて送り、状態を変えない(1 つずつ)。
+   */
+  async readText(body: ReadTextRequestBody): Promise<ClientResult<ReadTextResponse>> {
+    const conn = this.conn;
+    if (body.reader === 'vlm') {
+      if (this.current !== 'idle' || conn === null) return NOT_AVAILABLE;
+      const gen = this.gen;
+      this.enterBusy(body.requestId);
+      const r = await this.deps.client.readText(conn, body, { now: this.now });
+      this.cancelAfterTimeout(gen, conn, body.requestId, r);
+      this.afterRequest(gen, r);
+      return r;
+    }
+    if (!SHARED_READY.has(this.current) || conn === null || this.sideRequestId !== null) return NOT_AVAILABLE;
+    const gen = this.gen;
+    this.sideRequestId = body.requestId;
+    const r = await this.deps.client.readText(conn, body, { now: this.now });
+    if (gen !== this.gen) return r;
+    this.sideRequestId = null;
+    if (!this.sideCancelSent) this.cancelAfterTimeout(gen, conn, body.requestId, r, true);
+    this.sideCancelSent = false;
+    // 署名・形の不正は gpu の要求と同じく異常にする。
+    if (!r.ok && r.error.fatal) this.fail('inferenceResponse');
+    return r;
+  }
+
+  /**
+   * main の時間の上限で諦めた要求は、推論の部品が通り道を持ち続けて次の要求が 409 になるので /v1/cancel を送る(応答は待たない)。
+   * 取り消し(cancelling)で既に送っていれば送らない。
+   */
+  private cancelAfterTimeout(gen: number, conn: InferenceConnection, requestId: number, r: ClientResult<unknown>, side = false): void {
+    if (r.ok || r.error.kind !== 'timeout' || gen !== this.gen || (!side && this.current === 'cancelling')) return;
+    void this.deps.client.cancel(conn, requestId, { now: this.now });
+  }
+
+  /** cpu の通り道の準備: 段 tier の相手が確かめ済みなら待たずに通し、他は ensureReady と同じ。 */
+  async ensureShared(tier: number): Promise<ReadyResult> {
+    if (SHARED_READY.has(this.current) && this.conn !== null && this.runningTier === tier) return { ok: true };
+    return this.ensureReady(tier);
+  }
+
   /** 送った切り出しの取り消し。cancelling へ入り、10 秒で cancelled が来なければ停止の順へ進む(§15.3.3)。応答を待たずに返る。 */
   cancel(requestId: number): void {
     const conn = this.conn;
+    // cpu の通り道の要求は POST /v1/cancel だけを送る(推論の部品が OCR の子を止める。§16.4.2)。状態は変えない。
+    if (conn !== null && this.sideRequestId === requestId) {
+      this.sideCancelSent = true;
+      void this.deps.client.cancel(conn, requestId, { now: this.now });
+      return;
+    }
     if (this.current !== 'busy' || this.busyRequestId !== requestId || conn === null) return;
     const gen = this.gen;
     this.setState('cancelling');
@@ -506,6 +577,7 @@ export class InferenceProcess {
     this.gen++;
     this.conn = null;
     this.busyRequestId = null;
+    this.sideRequestId = null;
     this.pendingStop = false;
     this.setState('failed');
     const entry = this.entry;
@@ -630,6 +702,7 @@ export class InferenceProcess {
     this.gen++;
     this.conn = null;
     this.busyRequestId = null;
+    this.sideRequestId = null;
     this.pendingStop = false;
     this.setState('stopping');
     if (entry === null || entry.exited) {

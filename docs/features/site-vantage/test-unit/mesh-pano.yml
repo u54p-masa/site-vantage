@@ -113,7 +113,7 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/jpeg-encode.ts"
+    target: "src/main/ai/jpeg-encode.ts の PHOTO_JPEG_OPTIONS と src/main/ai/image-decode.ts の loadJpegEncoder"
     design_ref: "detailed-design.md §17.1.2、detailed-design.md §17.9"
     spec_file: site-vantage/test/main/ai/jpeg-encode.test.ts
     implemented: true

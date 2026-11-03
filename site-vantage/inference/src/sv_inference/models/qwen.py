@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import base64
 import json
+import math
+import os
 import struct
 import urllib.error
 import urllib.request
 import zlib
-from typing import Any
+from typing import Any, Mapping
 
 import numpy as np
 
@@ -41,9 +43,29 @@ COMPARE_PROMPT = (
 )
 BOXES_MAX_TOKENS = 1024
 TRANSLATE_MAX_TOKENS = 32
-REQUEST_TIMEOUT_SEC = 120.0
+#: llama-server への 1 回の問いの時間の上限の既定(秒)。環境変数 SV_QWEN_TIMEOUT_SEC(30〜1,800)で変えられる。
+REQUEST_TIMEOUT_SEC = 300.0
+TIMEOUT_ENV = "SV_QWEN_TIMEOUT_SEC"
+TIMEOUT_MIN_SEC = 30.0
+TIMEOUT_MAX_SEC = 1800.0
 # 2B の繰り返しの抑制(仮置き。機能設計 §14.2.4 の照合で決める)
 REPEAT_PENALTY_2B = 1.1
+# 文字を読む(read_vlm.py)の生成の出力の上限(詳細設計 §16.4.4)
+READ_MAX_TOKENS = 512
+
+
+def request_timeout(environ: Mapping[str, str] | None = None) -> float:
+    """問いの時間の上限。SV_QWEN_TIMEOUT_SEC が 30〜1,800 の有限の秒なら採り、無い・不正・範囲外なら既定 300 秒。"""
+    raw = (os.environ if environ is None else environ).get(TIMEOUT_ENV)
+    if raw is None:
+        return REQUEST_TIMEOUT_SEC
+    try:
+        value = float(raw.strip())
+    except ValueError:
+        return REQUEST_TIMEOUT_SEC
+    if not math.isfinite(value) or not TIMEOUT_MIN_SEC <= value <= TIMEOUT_MAX_SEC:
+        return REQUEST_TIMEOUT_SEC
+    return value
 
 
 def encode_png(image: np.ndarray) -> bytes:
@@ -60,12 +82,12 @@ def encode_png(image: np.ndarray) -> bytes:
 
 class Qwen:
     def __init__(self, server: LlamaServer, model_id: str, revision: str, *, repeat_penalty: float | None = None,
-                 timeout: float = REQUEST_TIMEOUT_SEC) -> None:
+                 timeout: float | None = None) -> None:
         self.model_id = model_id
         self.revision = revision
         self._server = server
         self._repeat_penalty = repeat_penalty
-        self._timeout = timeout
+        self._timeout = request_timeout() if timeout is None else timeout
 
     @property
     def place(self) -> Place:
@@ -93,10 +115,22 @@ class Qwen:
     def translate(self, text: str) -> str:
         return self._complete([{"type": "text", "text": TRANSLATE_PROMPT.format(text=text)}], TRANSLATE_MAX_TOKENS)
 
-    def _complete(self, content: list[dict[str, Any]], max_tokens: int) -> str:
+    def ask_plates(self, image: np.ndarray, prompt: str) -> str:
+        """プレートを探す問い(詳細設計 §16.4.3)。問いの文は plate_boxes.py が組む。"""
+        url = "data:image/png;base64," + base64.b64encode(encode_png(image)).decode("ascii")
+        content = [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": prompt}]
+        return self._complete(content, BOXES_MAX_TOKENS)
+
+    def read_text(self, png: bytes, prompt: str, *, max_tokens: int, temperature: float) -> str:
+        """文字を読む問い(詳細設計 §16.4.4)。画像の縮めと PNG と問いの文は read_vlm.py が作る。"""
+        url = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        content = [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": prompt}]
+        return self._complete(content, max_tokens, temperature)
+
+    def _complete(self, content: list[dict[str, Any]], max_tokens: int, temperature: float = 0) -> str:
         if not self._server.running:  # 子が終わっていれば起動し直す(詳細設計 §15.1.3 の失敗)
             self._server.start()
-        body: dict[str, Any] = {"messages": [{"role": "user", "content": content}], "temperature": 0,
+        body: dict[str, Any] = {"messages": [{"role": "user", "content": content}], "temperature": temperature,
                                 "top_k": 1, "seed": 0, "max_tokens": max_tokens, "cache_prompt": False}
         if self._repeat_penalty is not None:
             body["repeat_penalty"] = self._repeat_penalty

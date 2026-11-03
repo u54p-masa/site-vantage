@@ -319,7 +319,7 @@ export class MeshPanoPreparer {
     );
     if (aborted()) return this.#abort(entry);
     if (gridReply === null) return skip('panoCorrupt');
-    if (gridReply.type === 'failure') return skip(gridReply.reason);
+    if (gridReply.type === 'failure') return skip(gridReply.reason === 'responseShape' ? 'responseShape' : 'panoCorrupt');
     if (gridReply.type !== 'meshGrid') return skip('responseShape');
 
     // 写り込みのマスク。
@@ -414,7 +414,7 @@ export class MeshPanoPreparer {
       const reply = await this.#workerCall({ type: 'merge', generation: this.#generation, requestId: this.#nextRequest++, faces: merged }, []);
       if (signal.aborted || this.#cancelled) return err('aborted');
       if (reply === null) return skipped('panoCorrupt');
-      if (reply.type === 'failure') return skipped(reply.reason);
+      if (reply.type === 'failure') return skipped(reply.reason === 'responseShape' ? 'responseShape' : 'panoCorrupt');
       if (reply.type !== 'merged') return skipped('responseShape');
       if (union === null) union = reply.union.slice();
       else orBits(union, reply.union);
@@ -444,7 +444,7 @@ export class MeshPanoPreparer {
     const reply = await this.#workerCall({ type: 'meshDepth', generation: this.#generation, requestId: this.#nextRequest++, depth: d, width: GRID_WIDTH, height: GRID_HEIGHT, quaternion: image.quaternion }, []);
     if (signal.aborted || this.#cancelled) return err('aborted');
     if (reply === null) return skipped('panoCorrupt');
-    if (reply.type === 'failure') return skipped(reply.reason);
+    if (reply.type === 'failure') return skipped(reply.reason === 'responseShape' ? 'responseShape' : 'panoCorrupt');
     if (reply.type !== 'meshDepth') return skipped('responseShape');
     return ok({ depth: reply.depth, state: { state: 'ok' } });
   }

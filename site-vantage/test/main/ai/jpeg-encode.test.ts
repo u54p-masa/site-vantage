@@ -4,8 +4,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { DECODER_WASM_FILES } from '../../../src/main/ai/image-decode.ts';
-import { ENCODER_WASM_FILE, JPEG_QUALITY, loadJpegEncoder } from '../../../src/main/ai/jpeg-encode.ts';
+import { DECODER_WASM_FILES, ENCODER_WASM_FILE, loadJpegEncoder } from '../../../src/main/ai/image-decode.ts';
+import { JPEG_QUALITY, PHOTO_JPEG_OPTIONS } from '../../../src/main/ai/jpeg-encode.ts';
 import { realDecoder } from './pano-fixtures.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -61,7 +61,7 @@ describe('UT-2051 jpeg-encode は 4,096 × 2,048 の RGB を mozjpeg の符号�
     const H = 2048;
     const rgb = new Uint8Array(W * H * 3);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) rgb.fill(((x >> 5) & 1) === 0 ? 30 : 220, (y * W + x) * 3, (y * W + x) * 3 + 3);
-    const jpeg = encoder.encode(rgb, W, H);
+    const jpeg = await encoder.encode(rgb, W, H, PHOTO_JPEG_OPTIONS);
     expect([jpeg[0], jpeg[1]]).toEqual([0xff, 0xd8]);
     expect([jpeg[jpeg.length - 2], jpeg[jpeg.length - 1]]).toEqual([0xff, 0xd9]);
     const decoded = await (await realDecoder()).decode(jpeg);

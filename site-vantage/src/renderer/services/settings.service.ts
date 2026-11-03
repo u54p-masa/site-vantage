@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type Model3dSettings, type Model3dSettingsPatch, type SettingsPatch, type SettingsUpdated, type SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { applyCropPatch } from '../../shared/crop.ts';
 import { applyDollhousePatch } from '../../shared/dollhouse.ts';
+import { applyPlateSettingsPatch } from '../../shared/plate-api.ts';
 import type { Result, ResultError } from '../../shared/result.ts';
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
@@ -25,6 +26,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     aiLabel: { ...base.aiLabel, ...patch.aiLabel },
     mesh: { ...base.mesh, ...patch.mesh },
     meshTiled: { ...base.meshTiled, ...patch.meshTiled },
+    plates: patch.plates === undefined ? base.plates : applyPlateSettingsPatch(base.plates, patch.plates),
   };
 }
 

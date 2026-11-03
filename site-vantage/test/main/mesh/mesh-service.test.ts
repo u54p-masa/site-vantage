@@ -38,7 +38,7 @@ describe('UT-2030 mesh:prepare は可否 → 錠 → 箱 → パノラマ → �
   });
   it('b 錠を label が持つなら busy で使っている機能の名前を添える', async () => {
     const h = harness();
-    expect(h.lock.acquire('label').ok).toBe(true);
+    expect(h.lock.acquire('label')).not.toBeNull();
     const r = await h.service.prepare(prepareReq());
     expect(r).toEqual({ ok: false, error: { kind: 'mesh', reason: 'busy', owner: 'label' } });
     expect(h.lock.owner()).toBe('label');
@@ -129,7 +129,7 @@ describe('UT-2033 mesh:points は seq が前の番号 + 1 のときだけ足し�
     expect(statSync(join(dir, 'points.f32')).size).toBe(15 * 12);
   });
   it('c 合計が pointsMax を 1 超えると tooManyPoints で止まり錠が空く', async () => {
-    const h = harness({ caps: meshCaps({ limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, meshBuild: { inputBytesMax: 2 ** 32, pointsMax: 14, panoramasMax: 200, concurrentMax: 1 } } }) });
+    const h = harness({ caps: meshCaps({ limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600, meshBuild: { inputBytesMax: 2 ** 32, pointsMax: 14, panoramasMax: 200, concurrentMax: 1 } } }) });
     const p = await h.service.prepare(prepareReq());
     if (!p.ok) throw new Error();
     const runId = p.value.runId;
@@ -512,7 +512,8 @@ describe('UT-2063 MeshService と AiService は同じ RunLock を持ち主 mesh 
     const h = harness({ lock });
     const p = await h.service.prepare(prepareReq());
     expect(lock.owner()).toBe('mesh');
-    expect(lock.acquire('label')).toEqual({ ok: false, owner: 'mesh' });
+    expect(lock.acquire('label')).toBeNull();
+    expect(lock.owner()).toBe('mesh');
     if (p.ok) await h.service.cancel(p.value.runId);
     expect(lock.owner()).toBeNull();
   });
@@ -624,7 +625,7 @@ describe('UT-2483 MeshService はタイルの実行の控えを実行 ID の表�
     expect(await h.service.points({ runId: TILE_RUN, seq: 1, count: 10, ...pointsOf(10) })).toEqual({ ok: false, error: { kind: 'aborted' } });
     expect(await h.service.tileInputs(TILE_RUN)).toBeNull();
     expect(h.service.state()).toBe('idle');
-    if (lock.ok) lock.release();
+    lock?.release();
   });
 
   it('mesh:pano-depth は控えのパノラマに点群の奥行きを書いて知らせる', async () => {
@@ -649,7 +650,7 @@ describe('UT-2451 2 つ目のタイルの mesh:pano は格子を作り直さず�
     const preparer = new MeshPanoPreparer({
       workDir: dir,
       provider,
-      caps: { requestKinds: ['segment', 'panoDepth'], methods: ['word', 'sentence'], limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } },
+      caps: { requestKinds: ['segment', 'panoDepth'], methods: ['word', 'sentence'], limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } },
       tier: 2,
       source: {} as PanoSourcePort,
       createWorker: () => new FakePanoWorker(() => 'ok'),

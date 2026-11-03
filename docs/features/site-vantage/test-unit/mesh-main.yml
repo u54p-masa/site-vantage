@@ -222,7 +222,7 @@ cases:
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
     implemented: true
     input: "ProviderLimits.meshBuild を決めた能力で、a. laneOf(request) に meshBuild・panoDepth・meshCompare・segment・translate の要求 b. openInput の見出しの点の数・パノラマの数・入力の大きさが limits.meshBuild の上限と 1 超え c. meshCompare の面 7・大きさ 1,007 d. panoDepth の width 2,047 e. meshBuild を submit で投入 f. limits.meshBuild が null"
-    expected: "a は meshBuild が cpu、他が gpu。b の上限ちょうどは通り、1 超えは CheckReason meshInput。c は faceCount・faceSize、d は depthSize。e・f は拒む"
+    expected: "REQUEST_KINDS が segment・translate・plateDetect・readText・meshBuild・panoDepth・meshCompare・meshLod。a は meshBuild が cpu、他が gpu。b の上限ちょうどは通り、1 超えは CheckReason meshInput。c は faceCount・faceSize、d は depthSize。e・f は拒む"
 
   - id: UT-2060
     type: blackbox
@@ -261,7 +261,7 @@ cases:
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "調べの答えが a. Open3D の版が互換の表にあり深度推定の重みがある、variant gpu の導入の記録 b. Open3D の版が表に無い c. Open3D が読めない d. variant cpu の導入の記録(CPU のみの形。調べに GPU と重みが無い)"
-    expected: "a は 3 種類とも入る。b・c は meshBuild が無い。d は meshBuild だけで panoDepth・meshCompare が無い。a・d は limits.meshBuild に {inputBytesMax, pointsMax, panoramasMax, concurrentMax} と workFreeBytes があり、b・c は limits.meshBuild が null"
+    expected: "a は 3 種類とも入る(文の指示の段があるので、プレートの読み取りの plateDetect・readText もその前に入る)。b・c は meshBuild が無い。d は meshBuild だけで panoDepth・meshCompare が無い。a・d は limits.meshBuild に {inputBytesMax, pointsMax, panoramasMax, concurrentMax} と workFreeBytes があり、b・c は limits.meshBuild が null"
 
   - id: UT-2063
     type: blackbox
@@ -270,11 +270,11 @@ cases:
     status: active
     priority: normal
     target: "src/main/ai/ai-service.ts の status() と AiStatus、src/main/ai/run-lock.ts の RunLock"
-    design_ref: "detailed-design.md §17.1.6、detailed-design.md §17.3.2"
+    design_ref: "detailed-design.md §17.1.6、detailed-design.md §17.3.2、detailed-design.md §16.1.4"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
     implemented: true
     input: "main.ts と同じに RunLock を 1 つ作って AiService と MeshService に渡し、a. メッシュ化の実行中の ai:status b. mesh が錠を持つ間に ai:prepare と、持ち主 label・meshTiled・plate・bim での取得 c. 錠を返した後にもう一度求める d. 実行の無いときの ai:status e. variant の無い今までの導入の記録と variant cpu の記録で ai:status"
-    expected: "a の mesh が {variant, meshing, holes, mask, pointing, reasons} を持ち、running が mesh。b はどれも busy で持ち主 mesh を添える。c は取れる。d の running は null。e の mesh.variant は gpu と cpu。持ち主の列挙が label・mesh・meshTiled・plate・bim となしに限る"
+    expected: "a の mesh が {variant, meshing, holes, mask, pointing, reasons} を持ち、running が mesh。b の ai:prepare は busy で持ち主 mesh を添え、錠の取得はどれも null(RunLease を返さない)で持ち主は mesh のまま。c は取れる。d の running は null。e の mesh.variant は gpu と cpu。持ち主の列挙が label・mesh・meshTiled・plate・bim となしに限る"
 
   - id: UT-2064
     type: blackbox

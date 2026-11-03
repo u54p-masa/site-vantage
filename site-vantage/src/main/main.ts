@@ -17,6 +17,13 @@ import { TiledStore } from './mesh-tiled/tiled-store.ts';
 import { RunLock } from './ai/run-lock.ts';
 import { CHANNELS } from '../shared/bridge-api.ts';
 import { AiService } from './ai/ai-service.ts';
+import { loadTileDecoder } from './ai/image-decode.ts';
+import { CsvFileWriter } from './plates/plate-csv.ts';
+import { PlateGroups } from './plates/plate-groups.ts';
+import { registerPlateIpc } from './plates/plate-ipc.ts';
+import { PlateService } from './plates/plate-service.ts';
+import { PlateStore } from './plates/plate-store.ts';
+import { PlateWork } from './plates/plate-work.ts';
 import { registerAiIpc } from './ai/ai-ipc.ts';
 import { CloudVersions, cloudVersionsFile } from './ai/cloud-version.ts';
 import { HfTokenStore } from './ai/hf-token-store.ts';
@@ -49,6 +56,7 @@ import {
   RENDERER_MESH_TILED_LAYER_EXPRESSION,
   RENDERER_MESH_TILED_RUN_EXPRESSION,
   RENDERER_MESH_RUN_EXPRESSION,
+  RENDERER_PLATE_RUN_EXPRESSION,
   RENDERER_VOLUME_EXPRESSION,
 } from '../shared/test-probe.ts';
 import {
@@ -76,6 +84,9 @@ const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const RENDERER_ROOT = join(APP_ROOT, 'dist', 'renderer', 'browser');
 /** パノラマの worker thread(scripts/build.ts が束ねる。詳細設計 §15.6.2)。 */
 const PANO_WORKER = join(APP_ROOT, 'dist', 'main', 'pano-worker.mjs');
+const PLATE_DB_WORKER = join(APP_ROOT, 'dist', 'main', 'plate-db-worker.mjs');
+/** パノラマの worker と同じ wasm の置き場(scripts/build.ts が束の隣に写す)。 */
+const WASM_DIR = join(APP_ROOT, 'dist', 'main', 'wasm');
 
 /**
  * 推論の部品の導入先の既定(詳細設計 §15.5.1)。inference-paths.ts の inferenceRoot は試験の環境変数の名前を持つので、
@@ -205,15 +216,15 @@ async function start(): Promise<void> {
     traffic.observe();
   }
   const { provider, admin } = createProvider(settings.settings.aiLabel.provider, providerCtx, providerTable);
-  // 実行の錠(AI のラベル付けとメッシュ化で 1 つ。詳細設計 §17.1.6)。
-  const lock = new RunLock();
+  // 実行の錠(AI のラベル付け・プレートの読み取り・メッシュ化・タイル化メッシュで 1 つ。詳細設計 §16.1.4・§17.1.6)。同じ推論の口と同じ錠を各サービスに渡す。
+  const runLock = new RunLock();
   const cloudVersions = new CloudVersions(cloudVersionsFile(userData));
   const freeDiskBytes = async (): Promise<number> => {
     const s = await statfs(userData);
     return s.bavail * s.bsize;
   };
   const ai = new AiService({
-    lock,
+    lock: runLock,
     provider,
     admin,
     settings: () => settings.settings.aiLabel,
@@ -223,12 +234,51 @@ async function start(): Promise<void> {
     createWorker: () => new Worker(PANO_WORKER),
     freeDiskBytes,
   });
+
+  // プレートの読み取り(詳細設計 §16.1.4)。データベースは専用の worker thread、切り出しの画像は作業の置き場に置く。
+  const plateStore = new PlateStore({ userData, createWorker: () => new Worker(PLATE_DB_WORKER) });
+  const plateWork = new PlateWork(userData);
+  let jpegDecoder: ReturnType<typeof loadTileDecoder> | null = null;
+  const pickSave = async (defaultName: string, extensions: readonly string[]): Promise<string | null> => {
+    const r = await dialog.showSaveDialog({ defaultPath: defaultName, filters: [{ name: defaultName, extensions: [...extensions] }] });
+    return r.canceled ? null : (r.filePath ?? null);
+  };
+  const plates = new PlateService({
+    provider,
+    lock: runLock,
+    aiStatus: () => ai.status(),
+    capabilities: () => ai.capabilities(),
+    groups: new PlateGroups({ userData }),
+    store: plateStore,
+    work: plateWork,
+    createWorker: () => new Worker(PANO_WORKER),
+    // 切り出しの JPEG を readText の RGB へ(パノラマの復号と同じ部品。最初の読みで作り、以後は使い回す)。
+    decodeJpeg: async (jpeg) => {
+      jpegDecoder ??= loadTileDecoder(WASM_DIR);
+      try {
+        return await (await jpegDecoder).decode(jpeg);
+      } catch {
+        jpegDecoder = null;
+        return null;
+      }
+    },
+    freeDiskBytes,
+    send: (channel, payload) => send(channel, payload),
+    pickGroupsSavePath: (name) => pickSave(name, ['json']),
+    pickGroupsOpenPath: async () => {
+      const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+    pickCsvPath: (name) => pickSave(name, ['csv']),
+    openCsv: (path, lang) => CsvFileWriter.open(path, lang),
+    language: () => settings.settings.language ?? ((app.getPreferredSystemLanguages()[0] ?? '').toLowerCase().startsWith('ja') ? 'ja' : 'en'),
+  });
   // メッシュ化(詳細設計 §17.1.6・§17.4)。結果は 3D モデルと同じ保存先の結果の置き場に置く。
   const meshWork = new MeshWork(userData);
   const mesh = new MeshService({
     provider,
     ai,
-    lock,
+    lock: runLock,
     work: meshWork,
     repository: new MeshRepository(storage),
     cloudVersions,
@@ -250,7 +300,7 @@ async function start(): Promise<void> {
     userData,
     provider,
     ai,
-    lock,
+    lock: runLock,
     mesh,
     store: tiledStore,
     repository: new TiledRepository(storage),
@@ -297,6 +347,7 @@ async function start(): Promise<void> {
     ai,
     mesh,
     tiled,
+    plates,
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
@@ -304,6 +355,10 @@ async function start(): Promise<void> {
   registerAiIpc(ipcMain, appContents, ai, record);
   registerMeshIpc(ipcMain, appContents, mesh, record);
   registerTiledIpc(ipcMain, appContents, tiled, record);
+  registerPlateIpc(ipcMain, appContents, plates, record);
+  // 前の起動で消せなかった作業の置き場と、削除の印のあるインスタンスのデータベースを消す(起動を待たせない)。
+  void plateWork.sweep().catch(() => undefined);
+  void plateStore.sweepRemoved().catch(() => undefined);
   // 残った推論の部品の片付け(§15.3.3)の後に、未完の片付けと調べを始める。どちらも起動を待たせない。
   const run = createRunCommand();
   void cleanupLeftover({ root, platform, run, wslExe: join(system32, 'wsl.exe'), processPath: defaultProcessPath(platform, run, readlink) })
@@ -340,14 +395,31 @@ async function start(): Promise<void> {
     const readRenderer = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_BUDGET_EXPRESSION)) ?? null;
     const readVolume = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_VOLUME_EXPRESSION)) ?? null;
     const storageHooks = { faulty: testStorage.faulty, model3d, clock: testStorage.clock, graceMs: testOptions?.storageGraceMs ?? null };
-    const aiExpressions = { aiRun: RENDERER_AI_RUN_EXPRESSION, frameTimes: RENDERER_FRAME_TIMES_EXPRESSION, aiWorkFiles: RENDERER_AI_WORK_FILES_EXPRESSION } as const;
+    const aiExpressions = { aiRun: RENDERER_AI_RUN_EXPRESSION, frameTimes: RENDERER_FRAME_TIMES_EXPRESSION, aiWorkFiles: RENDERER_AI_WORK_FILES_EXPRESSION, plateRun: RENDERER_PLATE_RUN_EXPRESSION } as const;
     const readRendererAi = async (name: keyof typeof aiExpressions): Promise<unknown> => (await appContents()?.executeJavaScript(aiExpressions[name])) ?? null;
     const aiHooks = { provider, process: local.process, admin, traffic: traffic ?? new InferenceTraffic() };
     const readRendererMesh = async (name: 'meshRun' | 'meshLayer'): Promise<unknown> =>
       (await appContents()?.executeJavaScript(name === 'meshRun' ? RENDERER_MESH_RUN_EXPRESSION : RENDERER_MESH_LAYER_EXPRESSION)) ?? null;
     const readRendererMeshTiled = async (name: 'meshTiledRun' | 'meshTiledLayer'): Promise<unknown> =>
       (await appContents()?.executeJavaScript(name === 'meshTiledRun' ? RENDERER_MESH_TILED_RUN_EXPRESSION : RENDERER_MESH_TILED_LAYER_EXPRESSION)) ?? null;
-    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume, storage: storageHooks, ai: aiHooks, readRendererAi, readRendererMesh, readRendererMeshTiled }));
+    installTestHooks(
+      globalThis,
+      createTestHooks({
+        backend,
+        guard,
+        allowlist,
+        opened,
+        ...probe,
+        readRenderer,
+        readVolume,
+        storage: storageHooks,
+        ai: aiHooks,
+        readRendererAi,
+        plates: { probe: () => plates.probe(), failNextDbWrite: (reason) => plateStore.failNextDbWrite(reason) },
+        readRendererMesh,
+        readRendererMeshTiled,
+      }),
+    );
   }
 
   app.on('window-all-closed', () => app.quit());
@@ -360,7 +432,9 @@ async function start(): Promise<void> {
     // 推論の部品は実行を取り消して停止を最大 5 秒だけ待つ(§15.3.3)。終わり切らなくても標準入力の終わりで自分で止まる。
     tiled.shutdown();
     mesh.shutdown();
-    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined)]).finally(() => app.quit());
+    // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。
+    const platesDown = plates.shutdown().catch(() => undefined).then(() => plateStore.shutdown().catch(() => undefined));
+    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), platesDown]).finally(() => app.quit());
   });
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();

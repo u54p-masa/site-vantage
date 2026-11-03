@@ -55,6 +55,9 @@ updated: 2026-11-03
 | `view/model3d/occt.worker.ts`・`view/model3d/preview-engine.ts` | worker の入口と WebGL の描画で計測から除く。変換の待ち行列は `occt-loader.ts`、プレビューの見え方は機能試験が見る |
 | `src/main/ai/pano-worker.ts`・`src/renderer/ai/label.worker.ts` | worker の入口で配線だけ。中身は `handlePanoMessage`・`label-core.ts` のケースが見る |
 | `src/renderer/view/pano-markers.ts` | three のオブジェクトを作るだけ。押した印の判定は `pano-pick.ts` のケースが見る |
+| `src/main/plates/plate-db-worker.ts`・`src/renderer/plates/plate.worker.ts` | worker の入口で配線だけ。中身は `handleDbMessage`・`handlePlateMessage` のケースが見る |
+| `src/renderer/view/plate-markers.ts` | three のオブジェクトを作るだけ。判定は `plate-pick.ts`・`plate-fly.ts` のケースが見る |
+| OCR の子の `sv_ocr/__main__.py`・`sv_ocr/engine.py` | 起動の振り分けと PaddleOCR の薄い包み。GPU の PC の確かめ(機能設計 §15.6.2)が見る |
 | 推論の部品の `models/sam.py`・`models/qwen.py`・`__main__.py` | 公式の実装の薄い包みと下位のコマンドの振り分け。GPU の PC の確かめ(機能設計 §14.2.4)と E2E の偽の推論の部品が見る |
 | `renderer/mesh/mesh.worker.ts`・`view/mesh/*.ts`・`app/mesh/*.ts` | メッシュ化の worker の入口・three と WebGL の描画・画面の部品(詳細設計 §17.11)。判定は `mesh-protocol.ts`・`mesh-marks.ts`・`mesh-select.ts`・`mesh-pointed.ts`・`mesh-faces.ts` に寄せてあり、振る舞いは機能試験が見る |
 | 推論の部品の `models/depth.py`・`__main__.py` の `mesh-child` の振り分け | GPU のモデルの包みと入口の振り分け(詳細設計 §17.11) |

@@ -17,7 +17,7 @@
 | `input_job.py`(`sv_inference/` の直下) | 入力を分けて送るジョブ(§17.7.2)。開く・塊・閉じる・結果の塊の受け渡し・寿命・作業の置き場。要求の種類の中身を知らない。`server.py` の `App.dispatch` の表に口を足して呼ぶ |
 | `childproc.py`(同上) | 子プロセスの起動(許した環境変数だけ)・親への結び付け(Windows の Job Object、Linux の `PR_SET_PDEATHSIG`)・猶予の後の強制終了。`llama_server.py` の `_set_parent_death_signal`・`_WindowsJob` をここへ移して共有する。Linux では子を推論の部品の終わりまで生きるスレッドから起動する(`PR_SET_PDEATHSIG` は起動したスレッドの終わりで子を殺すため。§15.16.1) |
 | `progress.py`(同上) | 要求 ID ごとの段・進み・取り消しの印の表と `CancelToken`・`Cancelled`(`segment.py` から移す。`App._current` の 1 つを置き換え、`/v1/cancel` と `/v1/job-progress` が引く) |
-| `lanes.py`(同上) | 通り道 `gpu`・`cpu` の占有(プレートの読み取りの詳細設計 §16.4.2 の形)。`gpu` は 1 つ、`cpu` は能力の `concurrentMax` まで。使用中なら 409 `busy` |
+| `lanes.py`(同上) | 通り道 `gpu`・`cpu` の占有(プレートの読み取りの詳細設計 §16.4.2 の形)。`gpu` は 1 つ、`cpu` は能力の `concurrentMax` まで。使用中なら 409 `busy`。`read-text` の `ocr` も `cpu` の席を取るが、OCR の子は 1 つなので印 `solo` で 1 つずつにする |
 | `mesh/child.py` | 面張りの子プロセスの親の側(§17.7.3)。起動・進みの行の読み・取り消しの伝え・2 秒の後の終了・終わり方の写し |
 | `mesh/build.py` | 子の中の段取り(§17.7.4)。見出しを読み、段の関数を順に呼び、段の間で取り消しと進みを扱う。幾何の判定を持たない |
 | `mesh/schema.py` | 見出し・条件・結果・統計の dataclass(`MeshHeader`・`BoxL`・`VoxelSpec`・`MeshConditions`・`PanoInput`・`BlobRef`・`MeshArrays`・`MeshStats`・`PanoUse`)と、JSON との行き来・検証 |

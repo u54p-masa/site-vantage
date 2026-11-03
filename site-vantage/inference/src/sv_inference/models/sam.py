@@ -146,3 +146,37 @@ class Sam:
             return out
 
         return self._run(go)
+
+    def segment_box_word(self, image: np.ndarray, box: list[float], word: str) -> Detection:
+        """プレートの箱 1 つ(面の画素)とグループの SAM の語で 1 物を切り出す(詳細設計 §16.4.3)。
+
+        概念の指示(語)に箱の指示を正として足し、出た物のうち箱との重なりの最も大きいものを採る。物が出なければ
+        箱だけの指示(`predict_inst`)へ戻す。`add_geometric_prompt` の形(正規化した cx・cy・w・h)は SAM 3 の
+        公開の案内による。GPU の PC の確かめ(機能設計 §15.6.2)で見る。
+        """
+        def go() -> Detection:
+            from PIL import Image
+
+            height, width = image.shape[:2]
+            state = self._processor.set_image(Image.fromarray(image))
+            self._processor.set_text_prompt(state=state, prompt=word)
+            x1, y1, x2, y2 = box
+            norm = [(x1 + x2) / 2 / width, (y1 + y2) / 2 / height, (x2 - x1) / width, (y2 - y1) / height]
+            out = self._processor.add_geometric_prompt(box=norm, label=True, state=state)
+            masks = out["masks"].squeeze(1).bool().cpu().numpy()
+            scores = out["scores"].float().cpu().numpy()
+            inside = np.zeros((height, width), dtype=bool)
+            inside[int(max(0, y1)):int(min(height, y2)) + 1, int(max(0, x1)):int(min(width, x2)) + 1] = True
+            best: Detection | None = None
+            best_overlap = 0
+            for mask, score in zip(masks, scores):
+                overlap = int(np.logical_and(mask, inside).sum())
+                if overlap > best_overlap:
+                    best, best_overlap = Detection(float(score), mask), overlap
+            if best is not None:
+                return best
+            got, got_scores, _ = self._model.predict_inst(state, box=np.asarray(box, dtype=np.float32),
+                                                          multimask_output=False)
+            return Detection(float(got_scores[0]), np.asarray(got[0], dtype=bool))
+
+        return self._run(go)

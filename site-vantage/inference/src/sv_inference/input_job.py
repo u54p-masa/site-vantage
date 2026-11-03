@@ -209,7 +209,7 @@ class InputJobs:
                 if job is None or job.state != "queued":
                     self._queue.popleft()
                     continue
-                if not self.lanes.try_acquire("cpu", request_id):
+                if not self.lanes.acquire("cpu", request_id):
                     return
                 self._queue.popleft()
                 job.state = "running"

@@ -123,7 +123,7 @@ describe('UT-2466 実行の間は錠 meshTiled を持ち、メッシュ化と AI
     if (!p2.ok) throw new Error('plan');
     const got = h.lock.acquire('mesh');
     expect(await h.service.start({ planId: p2.value.planId, discard: true })).toEqual({ ok: false, error: { kind: 'mesh', reason: 'busy', owner: 'mesh' } });
-    if (got.ok) got.release();
+    got?.release();
   });
 
   it('c done の後も錠を持たない', async () => {
@@ -132,7 +132,7 @@ describe('UT-2466 実行の間は錠 meshTiled を持ち、メッシュ化と AI
     expect(h.service.state()).toBe('done');
     expect(h.lock.owner()).toBeNull();
     const got = h.lock.acquire('label');
-    expect(got.ok).toBe(true);
+    expect(got).not.toBeNull();
   });
 });
 

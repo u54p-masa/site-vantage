@@ -304,8 +304,57 @@ export interface AiProbe {
   readonly job: { readonly op: string; readonly stage: string } | null;
 }
 
-/** 3D モデルの口と AI の口は、その部品を配線したときだけ足す。 */
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe> {
+// ---- プレートの読み取り(詳細設計 §16.13) ----
+
+export const RENDERER_PLATE_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.plateRun?.() ?? null';
+
+/** PlateRun の段階(§16.12.2)。 */
+export const PLATE_RUN_STAGES = ['prepare', 'detect', 'cluster', 'read', 'decide', 'commit'] as const;
+
+/** renderer の plateRun() の値(§16.13)。実行がまだ無ければ口は null を返す。 */
+export interface PlateRunProbe {
+  /** 進捗(§16.12.2)。 */
+  readonly progress: {
+    readonly stage: (typeof PLATE_RUN_STAGES)[number];
+    readonly panosDone: number;
+    readonly panosTotal: number;
+    readonly clustersRead: number;
+    readonly clustersTotal: number;
+    /** 理由のコード → 飛ばした枚数。 */
+    readonly skipped: Readonly<Record<string, number>>;
+    readonly placeMismatch: number;
+    readonly readFailed: number;
+  };
+  /** 写りの数。 */
+  readonly sightings: number;
+  /** まとめの数。 */
+  readonly clusters: number;
+  /** プレートの worker が持ったバイト数の最大。 */
+  readonly heldBytesMax: number;
+}
+
+/** renderer のプレートの口(G2 が viewport.ts の probe に plateRun: () => …probe() の形で足す)。 */
+export interface PlateRendererProbe {
+  plateRun(): PlateRunProbe | null;
+}
+
+/** メインの plates() の値(§16.13)。パスは返さない。 */
+export interface PlatesProbe {
+  /** 実行の状態(none・prepared・committing・committed・failedCommit)と、今の実行の段階の目安。 */
+  readonly run: { readonly state: string; readonly stage: string | null };
+  /** 推論の口へ投入した数。 */
+  readonly submitted: { readonly plateDetect: number; readonly vlm: number; readonly ocr: number };
+  /** 通り道ごとの同時の投入の最大。 */
+  readonly lanesMax: { readonly gpu: number; readonly cpu: number };
+  readonly work: { readonly files: number; readonly bytes: number };
+  /** 開いたデータベース(開いていなければ null)。 */
+  readonly db: { readonly schema: number; readonly records: number; readonly readings: number; readonly images: number; readonly bytes: number } | null;
+  /** 保存のトランザクションの回数。 */
+  readonly commits: number;
+}
+
+/** 3D モデルの口・AI の口・プレートの口・メッシュ化の口は、その部品を配線したときだけ足す。 */
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */
@@ -562,4 +611,31 @@ export function parseMeshTiledLayerProbe(value: unknown): MeshTiledLayerProbe | 
     out.push({ name: o['name'], level: o['level'] as 0 | 1 | 2 | null, faces: o['faces'] });
   }
   return { tiles: out, faces: v['faces'], gpuBytes: v['gpuBytes'] };
+}
+
+/** plateRun の戻りを確かめる。形が合わなければ null。 */
+export function parsePlateRunProbe(value: unknown): PlateRunProbe | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const p = v['progress'];
+  if (typeof p !== 'object' || p === null) return null;
+  const g = p as Record<string, unknown>;
+  if (!(PLATE_RUN_STAGES as readonly unknown[]).includes(g['stage']) || !isCountMap(g['skipped'])) return null;
+  const counts = ['panosDone', 'panosTotal', 'clustersRead', 'clustersTotal', 'placeMismatch', 'readFailed'] as const;
+  if (!counts.every((k) => isCount(g[k])) || !isCount(v['sightings']) || !isCount(v['clusters']) || !isCount(v['heldBytesMax'])) return null;
+  return {
+    progress: {
+      stage: g['stage'] as PlateRunProbe['progress']['stage'],
+      panosDone: g['panosDone'] as number,
+      panosTotal: g['panosTotal'] as number,
+      clustersRead: g['clustersRead'] as number,
+      clustersTotal: g['clustersTotal'] as number,
+      skipped: { ...(g['skipped'] as Record<string, number>) },
+      placeMismatch: g['placeMismatch'] as number,
+      readFailed: g['readFailed'] as number,
+    },
+    sightings: v['sightings'],
+    clusters: v['clusters'],
+    heldBytesMax: v['heldBytesMax'],
+  };
 }

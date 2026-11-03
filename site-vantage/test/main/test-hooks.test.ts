@@ -22,7 +22,7 @@ import { FakeProvider } from './ai/fake-provider.ts';
 import { probeValue } from './ai/install-fixtures.ts';
 import { healthValue } from './ai/process-fakes.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -78,13 +78,18 @@ describe('readTestOptions', () => {
 });
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
-const HOOK_NAMES = ['ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
+const HOOK_NAMES = [
+  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'failNextDbWrite', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
+  'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult',
+];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
 
 const ZERO = { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 };
 const NO_CACHE_STATS = { cloud: ZERO, pano: ZERO };
 
 /** createTestHooks の依存(実物の SecretLedger・IpcLog・OriginAllowlist と、Backend の口だけの偽物)。 */
+const NO_PLATES = { run: { state: 'none', stage: null }, submitted: { plateDetect: 0, vlm: 0, ocr: 0 }, lanesMax: { gpu: 0, cpu: 0 }, work: { files: 0, bytes: 0 }, db: null, commits: 0 };
+
 function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
   const ledger = new SecretLedger();
   return {
@@ -104,6 +109,7 @@ function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
     },
     ai: { provider: { kind: 'local', state: () => ({ state: 'stopped' }) }, process: null, admin: null, traffic: new InferenceTraffic() },
     readRendererAi: async () => null,
+    plates: { probe: async () => NO_PLATES, failNextDbWrite: async () => ({ ok: true, value: undefined }) },
     ...over,
   };
 }
@@ -408,12 +414,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('21 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('24 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(21);
+    expect(HOOK_NAMES).toHaveLength(24);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -744,6 +750,45 @@ describe('UT-1798 推論の部品の置き場と命令の環境変数は差し�
     expect(branch).toContain("inferenceRoot({ hooksEnabled: true, env: process.env })");
     expect(branch).toContain('providerCtx.testCommand = testOptions.inferenceCommand;');
     expect(main.split('inferenceRoot(').length - 1).toBe(1);
+  });
+});
+
+describe('UT-1950 試験の読み取りの口は plates・failNextDbWrite・plateRun を有効のときだけ置き、パスと秘密を返さない', () => {
+  it('a 無効なら口が無い b plates() と plateRun() c failNextDbWrite の後の commit', async () => {
+    // a. 判定を偽にして起こすと口(3 つを含む)が無い。
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
+    // b. 値は渡した元をそのまま返し、plateRun は決めた形だけを通す。
+    const probe = { run: { state: 'running', stage: 'read' }, submitted: { plateDetect: 2, vlm: 1, ocr: 1 }, lanesMax: { gpu: 1, cpu: 1 }, work: { files: 4, bytes: 400 }, db: { schema: 1, records: 1, readings: 1, images: 2, bytes: 4096 }, commits: 1 };
+    const fails: string[] = [];
+    const run = { progress: { stage: 'read', panosDone: 2, panosTotal: 3, clustersRead: 1, clustersTotal: 2, skipped: { panoNetwork: 1 }, placeMismatch: 0, readFailed: 0 }, sightings: 3, clusters: 2, heldBytesMax: 1024 };
+    const hooks = createTestHooks(
+      hookDeps({
+        plates: { probe: async () => probe, failNextDbWrite: async (reason) => (fails.push(reason), { ok: true, value: undefined }) },
+        readRendererAi: async (name) => (name === 'plateRun' ? run : null),
+      }),
+    );
+    expect(await hooks.plates()).toEqual(probe);
+    expect(await hooks.plateRun()).toEqual(run);
+    expect(JSON.stringify([await hooks.plates(), await hooks.plateRun()])).not.toMatch(/[\\/]tmp|userData|"path"/);
+    for (const bad of [null, { ...run, sightings: -1 }, { ...run, progress: { ...run.progress, stage: 'x' } }, { ...run, progress: { ...run.progress, skipped: { a: 'x' } } }, { progress: null }]) {
+      const h = createTestHooks(hookDeps({ readRendererAi: async () => bad }));
+      expect(await h.plateRun(), JSON.stringify(bad)).toBeNull();
+    }
+    // c. failNextDbWrite は dbWrite・dbFull だけを渡す(実際の commit の失敗とやり直しは plate-service.test.ts の UT-1933)。
+    expect(await hooks.failNextDbWrite('dbFull')).toBe(true);
+    expect(await hooks.failNextDbWrite('other' as never)).toBe(false);
+    expect(fails).toEqual(['dbFull']);
+    // main.ts の配線: 有効なら決まった式で plateRun を読み、plates() はデータベースを開く前は db が null。
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const live = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    exec.mockResolvedValueOnce(run);
+    expect(await live.plateRun()).toEqual(run);
+    expect(exec.mock.calls.at(-1)![0]).toBe(RENDERER_PLATE_RUN_EXPRESSION);
+    expect(await live.plates()).toMatchObject({ run: { state: 'none', stage: null }, submitted: { plateDetect: 0, vlm: 0, ocr: 0 }, db: null, commits: 0 });
   });
 });
 

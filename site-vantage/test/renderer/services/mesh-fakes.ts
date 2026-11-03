@@ -47,6 +47,7 @@ export const aiStatus = (mesh: AiMeshStatus = meshStatus(), over: Partial<AiStat
   job: null,
   notices: [],
   running: null,
+  plates: { usable: false, reasons: [], ocr: { installed: false, version: null } },
   mesh,
   ...over,
 });

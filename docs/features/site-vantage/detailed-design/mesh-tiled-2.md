@@ -158,7 +158,7 @@ sequenceDiagram
 #### 19.7.4. 同時に流す数
 
 - `input_job.py` の子の同時の数は能力の `concurrentMax`(論理コアの数)までで、`meshBuild` と `meshLod` を合わせて数える。超えた分は `queued`。推論の部品は起動のときに `cpu` の通り道の席の数を `os.cpu_count()` にし、`LocalProvider` の `concurrentMax` も同じ PC の論理コアの数にする。
-- 通り道 `cpu` の同時の数を `concurrentMax` にし、`meshBuild`・`meshLod` は同じ通り道の席を 1 つずつ取る(`lanes.py` の通り道ごとの席の数。§19.13)。`gpu` の通り道は 1 つのままで、あるタイルの準備の `segment`・`panoDepth` と別のタイルの `meshCompare` は順に流れる。
+- 通り道 `cpu` の同時の数を `concurrentMax` にし、`meshBuild`・`meshLod` は同じ通り道の席を 1 つずつ取る(`lanes.py` の通り道ごとの席の数。§19.13)。`read-text` の `ocr` も `cpu` の席を取るが、OCR の子は 1 つなので 1 つずつ(プレートの読み取りの詳細設計 §16.4.2)。`gpu` の通り道は 1 つのままで、あるタイルの準備の `segment`・`panoDepth` と別のタイルの `meshCompare` は順に流れる。
 - 子ごとの `OMP_NUM_THREADS` は見出しのスレッドの数で、計画が論理コアの数 ÷ N に固めた値を渡す。
 
 ### 19.8. 合成の大きな部屋と継ぎ目の数え方

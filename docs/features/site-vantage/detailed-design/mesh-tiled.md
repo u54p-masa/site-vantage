@@ -14,7 +14,7 @@
 |---|---|---|
 | `StorageProvider` の `prepare`・`prepareCopy`・`putItem`・`readFile`・`status().maxFileBytes`、§17.2.4 の結果の置き場、`LibraryItem`・`PlacementInput`、回収の参照 `itemFileNames`・`recordFileNames`(`local-catalog.ts`)と `LocalStaging.recover`(詳細設計 §14.2・§14.3.5) | 3D モデル(詳細設計 §14) | 結果の置き場の目録、1 アイテム = 目録 + 複数のファイル、位置を固定した配置(§19.3.4) |
 | `ModelLoader`(`model-loader.ts`)と `file-types.ts`(§14.5.1)、`ModelLoadService`・`ModelBuilder`(§14.8.1)、`Model3dLayer`(§14.6.1)、ギズモ・数値入力・再配置の対象の判定(`model3d-scene.service.ts` の `transformBlocked`)、ライブラリから置く `placement-catalog.service.ts` の `place` | 3D モデル(詳細設計 §14) | `.svtiles` のローダと位置を固定した配置(§19.3.4) |
-| 通り道 `laneOf(request)`・`Capabilities.lanes`・`sv_inference/lanes.py` の通り道ごとの同時の数(§17.1.6 で作る。形はプレートの読み取りの詳細設計 §16.4。site-vantage-plate ブランチで設計中) | §17 | `cpu` の通り道に `meshBuild`・`meshLod` を N まで載せる(§19.7.4) |
+| 通り道 `laneOf(request)`・`Capabilities.lanes`・`sv_inference/lanes.py` の通り道ごとの同時の数(形はプレートの読み取りの詳細設計 §16.4.1・§16.4.2。席の数を通り道ごとに持つのは §17.1.6) | §16・§17 | `cpu` の通り道に `meshBuild`・`meshLod` を N まで載せる(§19.7.4) |
 
 ### 19.1. ファイル構成
 

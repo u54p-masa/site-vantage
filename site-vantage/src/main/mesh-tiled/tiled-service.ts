@@ -63,7 +63,7 @@ import { buildTileGrid, outputOrigin, tileToSite, type TileBox, type TileFrame }
 import type { CloudVersions } from '../ai/cloud-version.ts';
 import type { PanoImage } from '../ai/pano-source.ts';
 import { type Capabilities, type InferenceProvider, type JobEvent, checkInputOpen } from '../ai/provider/inference-provider.ts';
-import type { RunLock } from '../ai/run-lock.ts';
+import { busyOwner, type RunLock } from '../ai/run-lock.ts';
 import { decodeMarks, encodeMarks } from '../mesh/mesh-repository.ts';
 import { createMeshInput, sendMeshInput, type MeshInput } from '../mesh/mesh-input.ts';
 import { judgeMesh } from '../mesh/mesh-judge.ts';
@@ -330,7 +330,7 @@ export class TiledService implements TiledBackendHooks {
   }
 
   async #capsAndJudge(): Promise<{ caps: Capabilities | null; judge: ReturnType<typeof judgeMesh> }> {
-    const caps = await this.#deps.ai.capabilitiesNow().catch(() => null);
+    const caps = await this.#deps.ai.capabilities().catch(() => null);
     const status = this.#deps.ai.status();
     return { caps, judge: judgeMesh({ caps, installed: status.installed, variant: status.mesh.variant }) };
   }
@@ -403,10 +403,10 @@ export class TiledService implements TiledBackendHooks {
     if (this.#site !== site) return err('aborted');
     if (exists && !req.discard) return err('conflict');
     const got = this.#deps.lock.acquire('meshTiled');
-    if (!got.ok) return err('mesh', { reason: 'busy', owner: got.owner });
+    if (got === null) return err('mesh', { reason: 'busy', ...busyOwner(this.#deps.lock) });
     const plan = held.plan;
     const manifest = this.#freshManifest(plan);
-    return this.#launch(site, plan, manifest, got.release, exists);
+    return this.#launch(site, plan, manifest, () => got.release(), exists);
   }
 
   async resume(handle: number): Promise<Result<{ runId: string }>> {
@@ -423,7 +423,7 @@ export class TiledService implements TiledBackendHooks {
     if (this.#site !== site) return err('aborted');
     if (!planned.ok) return planned;
     const got = this.#deps.lock.acquire('meshTiled');
-    if (!got.ok) return err('mesh', { reason: 'busy', owner: got.owner });
+    if (got === null) return err('mesh', { reason: 'busy', ...busyOwner(this.#deps.lock) });
     const runSet = new Set(planned.value.runTiles);
     const manifest: TiledManifest = {
       ...m,
@@ -431,7 +431,7 @@ export class TiledService implements TiledBackendHooks {
       work: { ...m.work, state: 'running', dirty: true, ...(m.work.base === undefined ? {} : { base: m.work.base }) },
     };
     delete (manifest.work as { reason?: unknown }).reason;
-    return this.#launch(site, planned.value, manifest, got.release, false);
+    return this.#launch(site, planned.value, manifest, () => got.release(), false);
   }
 
   async redo(req: MeshTiledRedoRequest): Promise<Result<{ runId: string }>> {
@@ -448,7 +448,7 @@ export class TiledService implements TiledBackendHooks {
     if (this.#workFor(req.workId) !== w) return err('aborted');
     if (!planned.ok) return planned;
     const got = this.#deps.lock.acquire('meshTiled');
-    if (!got.ok) return err('mesh', { reason: 'busy', owner: got.owner });
+    if (got === null) return err('mesh', { reason: 'busy', ...busyOwner(this.#deps.lock) });
     for (const n of edited) {
       const t = byName.get(n)!;
       await this.#deps.store.writeDeleted(site.tiled, n, t.gen, []).catch(() => undefined);
@@ -465,7 +465,7 @@ export class TiledService implements TiledBackendHooks {
       }),
       work: { state: 'running', dirty: true, ...(m.work?.base === undefined ? {} : { base: m.work.base }) },
     };
-    return this.#launch(site, planned.value, manifest, got.release, false);
+    return this.#launch(site, planned.value, manifest, () => got.release(), false);
   }
 
   /** 目録から計画を組み立て直す(§19.4.2 の再開とやり直しの確かめ)。 */
@@ -509,7 +509,7 @@ export class TiledService implements TiledBackendHooks {
       release();
       return r;
     };
-    const caps = await this.#deps.ai.capabilitiesNow().catch(() => null);
+    const caps = await this.#deps.ai.capabilities().catch(() => null);
     if (this.#site !== site) return fail(err('aborted'));
     if (caps === null) return fail(meshErr('inferenceUnavailable'));
     const images = await this.#deps.ai.siteImages(site.handle);
@@ -1275,7 +1275,7 @@ export class TiledService implements TiledBackendHooks {
         const run = this.#run;
         if (run !== null && run.work === w && !run.stopped) return run.pano;
         if (w.view !== null) return w.view;
-        const caps = await this.#deps.ai.capabilitiesNow().catch(() => null);
+        const caps = await this.#deps.ai.capabilities().catch(() => null);
         const dir = join(this.#deps.userData, MESH_WORK_DIR, this.#uuid());
         try {
           await mkdir(dir, { recursive: true });
@@ -1285,7 +1285,7 @@ export class TiledService implements TiledBackendHooks {
         if (!live()) return null;
         w.view = this.#deps.createPano({
           workDir: dir,
-          caps: caps ?? { requestKinds: [], methods: [], limits: { faceSizeMax: 0, facesPerJobMax: 0, wordMax: 0, sentenceMax: 0 } },
+          caps: caps ?? { requestKinds: [], methods: [], limits: { faceSizeMax: 0, facesPerJobMax: 0, wordMax: 0, sentenceMax: 0, readTextLongSideMax: 0 } },
           tier: 1,
           plan: { mask: false, depthEstimate: false },
           source: site.source,

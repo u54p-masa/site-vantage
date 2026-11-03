@@ -18,6 +18,7 @@ import {
 import { readAiLabelSettings } from '../shared/ai-api.ts';
 import { readMeshSettings } from '../shared/mesh-api.ts';
 import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-api.ts';
+import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
@@ -97,6 +98,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     aiLabel: readAiLabelSettings(o['aiLabel']),
     mesh: readMeshSettings(o['mesh']),
     meshTiled: readTiledSettings(o['meshTiled']),
+    // 無いグループの ID は読むときに外す(PlateService が withExistingGroups でグループの一覧と合わせる。詳細設計 §16.9.3)。
+    plates: readPlateSettings(o['plates']),
   };
 }
 
@@ -217,6 +220,7 @@ export class SettingsStore {
       aiLabel: { ...cur.aiLabel, ...patch.aiLabel },
       mesh: { ...cur.mesh, ...patch.mesh },
       meshTiled: { ...cur.meshTiled, ...patch.meshTiled },
+      plates: applyPlateSettingsPatch(cur.plates, patch.plates),
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };
