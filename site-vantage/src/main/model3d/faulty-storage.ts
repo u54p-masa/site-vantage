@@ -7,6 +7,7 @@ import {
   type FileRef,
   type FileRole,
   type FileWriter,
+  type LabelEntry,
   type LibraryItem,
   type LibraryItemInput,
   type LibraryListing,
@@ -48,6 +49,13 @@ export const PROVIDER_FAULT_OPS = [
   'queryOperation',
   'abortOperation',
   'recover',
+  'listLabels',
+  'getLabel',
+  'putLabel',
+  'removeLabel',
+  'writeLabelFile',
+  'readLabelFile',
+  'removeLabelInstance',
 ] as const;
 /** 書き込みの手(FileWriter)の操作。 */
 export const WRITER_FAULT_OPS = ['write', 'finish', 'abort'] as const;
@@ -264,6 +272,30 @@ export class FaultyStorage implements StorageProvider {
   }
   recover(): Promise<{ readonly removed: number; readonly completed: number }> {
     return this.#run('recover', () => this.#inner.recover());
+  }
+  listLabels(scope: PlacementScope): Promise<{ readonly records: LabelEntry[]; readonly unreadable: Unreadable[] }> {
+    return this.#run('listLabels', () => this.#inner.listLabels(scope));
+  }
+  getLabel(scope: PlacementScope, id: RecordId): Promise<LabelEntry> {
+    return this.#run('getLabel', () => this.#inner.getLabel(scope, id));
+  }
+  newLabelId(): RecordId {
+    return this.#inner.newLabelId();
+  }
+  putLabel(scope: PlacementScope, id: RecordId, content: unknown): Promise<void> {
+    return this.#run('putLabel', () => this.#inner.putLabel(scope, id, content));
+  }
+  removeLabel(scope: PlacementScope, id: RecordId): Promise<void> {
+    return this.#run('removeLabel', () => this.#inner.removeLabel(scope, id));
+  }
+  writeLabelFile(scope: PlacementScope, id: RecordId, name: string, bytes: Uint8Array): Promise<void> {
+    return this.#run('writeLabelFile', () => this.#inner.writeLabelFile(scope, id, name, bytes));
+  }
+  readLabelFile(scope: PlacementScope, id: RecordId, name: string): Promise<Uint8Array> {
+    return this.#run('readLabelFile', () => this.#inner.readLabelFile(scope, id, name));
+  }
+  removeLabelInstance(instanceUrl: string): Promise<void> {
+    return this.#run('removeLabelInstance', () => this.#inner.removeLabelInstance(instanceUrl));
   }
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void {
     const entry = { target, listener };

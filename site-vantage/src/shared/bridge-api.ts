@@ -4,6 +4,7 @@ import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
+import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -95,6 +96,8 @@ export interface AppSettings {
   /** POI を表示するか(詳細設計 §9.2.3)。 */
   readonly showPois: boolean;
   readonly model3d: Model3dSettings;
+  /** AI のラベル付けの条件・段・推論の口の種類(詳細設計 §15.9.3)。 */
+  readonly aiLabel: AiLabelSettings;
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -121,6 +124,8 @@ export interface SettingsPatch {
   readonly measureDigits?: MeasureDigits;
   readonly showPois?: boolean;
   readonly model3d?: Model3dSettingsPatch;
+  /** 6 つの部分ごとに受ける(詳細設計 §15.9.3)。 */
+  readonly aiLabel?: Partial<AiLabelSettings>;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -161,6 +166,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   measureDigits: DEFAULT_MEASURE_DIGITS,
   showPois: true,
   model3d: DEFAULT_MODEL3D_SETTINGS,
+  aiLabel: DEFAULT_AI_LABEL_SETTINGS,
 };
 
 /** settings:get の値。 */
@@ -541,7 +547,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
@@ -644,7 +650,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -704,6 +710,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const model3d = parseModel3dPatch(v['model3d']);
     if (model3d === null) return null;
     out.model3d = model3d;
+  }
+  if (v['aiLabel'] !== undefined) {
+    const aiLabel = parseAiLabelPatch(v['aiLabel']);
+    if (aiLabel === null) return null;
+    out.aiLabel = aiLabel;
   }
   return out;
 }

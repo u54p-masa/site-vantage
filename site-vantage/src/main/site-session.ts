@@ -116,8 +116,8 @@ export interface FetchedRange {
 /** 点群のファイル、パノラマ写真の storage_file_path、データセットの接頭辞の下のパス(2D マップの画像)。 */
 export type DataRef = { readonly layer: Layer; readonly file: CloudFileKind } | { readonly storagePath: string } | { readonly prefixPath: string };
 
-/** readApi の種類(サイトの下の API。詳細設計 §8.6.2)。 */
-export type ApiKind = 'site_model' | 'pois' | 'poi_types' | 'poi_type_groups';
+/** readApi の種類(サイトの下の API。詳細設計 §8.6.2。images は AI のラベル付けの画像の一覧で §15.6.1)。 */
+export type ApiKind = 'site_model' | 'pois' | 'poi_types' | 'poi_type_groups' | 'images';
 
 export interface PinLayerInfo {
   readonly firstChunkSize: number;
@@ -426,6 +426,11 @@ export class SiteSession implements PinSource {
     this.#datasets.clear();
     for (const [id, r] of next) this.#datasets.set(id, r);
     return views;
+  }
+
+  /** 今の一覧の写し(通信せず、記録を作り直さない)。AI のラベル付けの口が開いたサイトのデータセットを引く(詳細設計 §15.6.1)。 */
+  datasetViews(): DatasetView[] {
+    return [...this.#datasets.values()].map((r) => ({ id: r.id, label: r.label, streamable: r.streamable, ...(r.reason === undefined ? {} : { reason: r.reason }) }));
   }
 
   /** site_model の階(詳細設計 §12.3.1)。404 は階の無いサイトとして空の列。サイトを閉じると取り消す。応答の本文と URL は返さない。 */

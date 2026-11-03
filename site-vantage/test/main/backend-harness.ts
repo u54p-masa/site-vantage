@@ -33,7 +33,7 @@ export const META = {
 /** 署名付き URL の有効期間は 5 分(実データ)。 */
 export const SIGNED_LIFETIME_MS = 5 * 60 * 1000;
 
-export function makeBackend(dir: string, routes: Readonly<Record<string, Route>> = {}, options: { readonly storage?: SafeStorageLike; readonly onSecret?: SecretSink; readonly cache?: Partial<CacheServiceDeps> } = {}) {
+export function makeBackend(dir: string, routes: Readonly<Record<string, Route>> = {}, options: { readonly storage?: SafeStorageLike; readonly onSecret?: SecretSink; readonly cache?: Partial<CacheServiceDeps>; readonly ai?: BackendDeps['ai'] } = {}) {
   const settings = new SettingsStore(dir);
   const instances = new InstanceStore(settings);
   const tokens = new TokenStore(dir, options.storage ?? fakeSafeStorage());
@@ -54,7 +54,7 @@ export function makeBackend(dir: string, routes: Readonly<Record<string, Route>>
   const phase = { opening: 0 };
   const cache = testCache(dir, settings, options.cache);
   const measures = new MeasureStore(dir);
-  const deps: BackendDeps = { cache, settings, instances, measures, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }) };
+  const deps: BackendDeps = { cache, settings, instances, measures, tokens, allowlist, fetch: legacyFetch(f.fetch, phase), resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e), volumes: new VolumeStore(dir), ...(options.onSecret === undefined ? {} : { onSecret: options.onSecret }), ...(options.ai === undefined ? {} : { ai: options.ai }) };
   const b = new Backend(deps);
   // dataset:open の中の根の塊の読みと probe は試験の経路に通さない(従来の経路の試験のため。詳細設計 §8.2.3)。
   const open = b.datasetOpen.bind(b);

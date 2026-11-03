@@ -377,6 +377,8 @@ test('FT-29 開始・交換の失敗と不正な確認の応答はログイン�
   s1.remove();
   const s2 = fake.inject({ path: '/api/auth/mandate/exchange', action: { type: 'status', status: 500 } });
   await app.testId('login-start').click();
+  // 待ちの表示を見てから承認する(押した直後の描き直しの前に「ブラウザでログイン」を読んで先へ進まないため)。
+  await app.testId('login-waiting').waitFor();
   fake.authorize(await opened1(app));
   await expect(app.testId('login-start')).toBeVisible({ timeout: 30_000 });
   await app.page.waitForTimeout(500);
@@ -448,6 +450,8 @@ test('FT-31 承認待ちの間も他の操作ができ、別のインスタン�
   const r = { sel: await app.page.locator('[data-testid=instance-row].selected').innerText(), title: await app.testId('top-title').innerText(), sites: await app.testId('site-row').count(), exchange: count('/api/auth/mandate/exchange') };
   await app.selectInstance('inst1');
   await app.testId('site-list').waitFor();
+  // 利用者の名前は一覧の後に届く(読みが早いと仮の「ログイン中」を読む)。
+  await expect(app.testId('user-menu')).toContainText('user01', { timeout: 5_000 }).catch(() => undefined);
   const r2 = { sites: await app.testId('site-row').count(), user: await app.testId('user-menu').innerText(), start: await app.testId('login-start').count() };
   log('FT-31', { ops, sites2, r, r2 });
   expect.soft(ops).toEqual({ darkChanged: true, size: '4 px' });

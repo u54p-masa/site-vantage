@@ -26,7 +26,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -49,7 +49,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -507,5 +507,38 @@ describe('3D モデルの設定と保存先の項目', () => {
     const plain = tmp();
     new SettingsStore(plain).patch({ theme: 'dark' });
     expect(Object.keys(fileOf(plain))).not.toContain('storage');
+  });
+});
+
+describe('UT-1777 設定の aiLabel の既定と範囲', () => {
+  const DEF = { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' };
+
+  it('a aiLabel の無い settings.json は既定', () => {
+    expect(new SettingsStore(withFile({ version: 1 })).settings.aiLabel).toEqual(DEF);
+  });
+
+  it('b 範囲の外・表に無い種類はその項目だけ既定', () => {
+    const cases: Record<string, unknown>[] = [{ radius: 4 }, { radius: 31 }, { radius: 15.5 }, { ratio: 0.05 }, { ratio: 1.1 }, { ratio: 0.25 }, { threshold: 0.12 }, { tier: 0 }, { tier: 'two' }, { provider: 'remote' }];
+    for (const bad of cases) {
+      const got = new SettingsStore(withFile({ version: 1, aiLabel: { method: 'sentence', radius: 20, ratio: 0.3, threshold: 0.65, tier: 3, provider: 'local', ...bad } })).settings.aiLabel;
+      const key = Object.keys(bad)[0]!;
+      expect(got, JSON.stringify(bad)).toEqual({ method: 'sentence', radius: 20, ratio: 0.3, threshold: 0.65, tier: 3, provider: 'local', [key]: DEF[key as keyof typeof DEF] });
+    }
+  });
+
+  it('c settings:update の範囲の外は invalidArgument でファイルが変わらない。d radius だけを渡すと radius だけが変わる', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    const { call } = ipcOver(m);
+    for (const aiLabel of [{ radius: 4 }, { radius: 31 }, { radius: 15.5 }, { ratio: 0.05 }, { ratio: 1.1 }, { ratio: 0.25 }, { threshold: 0.12 }, { tier: 0 }, { tier: 'two' }, { provider: 'remote' }, { method: 'other' }, { extra: 1 }, null]) {
+      expect(await call(CHANNELS.settingsUpdate, { aiLabel }), JSON.stringify(aiLabel)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+      expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    }
+    const r = (await call(CHANNELS.settingsUpdate, { aiLabel: { radius: 20 } })) as { ok: true; value: { settings: { aiLabel: unknown } } };
+    expect(r.value.settings.aiLabel).toEqual({ ...DEF, radius: 20 });
+    expect(fileOf(d)['aiLabel']).toEqual({ ...DEF, radius: 20 });
+    expect(new SettingsStore(d).settings.aiLabel).toEqual({ ...DEF, radius: 20 });
   });
 });

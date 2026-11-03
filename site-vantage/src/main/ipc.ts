@@ -60,6 +60,7 @@ import {
   parsePlacementInput,
   parseWriteCondition,
 } from '../shared/model3d-api.ts';
+import type { AiBackendHooks } from './ai/ai-service.ts';
 import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
 import type { PlacementScope } from './model3d/storage-provider.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
@@ -351,6 +352,8 @@ export interface BackendDeps {
   readonly onSecret?: SecretSink;
   /** 体積の計測の記録(詳細設計 §11.9)。 */
   readonly volumes: Pick<VolumeStore, 'list' | 'load' | 'save' | 'delete' | 'removeInstance'>;
+  /** AI のラベル付け(詳細設計 §15.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でラベルを消す。 */
+  readonly ai?: AiBackendHooks;
 }
 
 interface Connection {
@@ -463,7 +466,10 @@ export class Backend implements IpcHandlers, SiteScopes {
         this.#evaluate(id);
       },
       // ログアウト・更新の拒否は onChanged の判定(§8.10.2)で閉じるか、PIN のサイトならキャッシュの読みへ切り替える。
-      onSessionLost: () => this.#deps.cache.stopInstance(id),
+      onSessionLost: () => {
+        this.#deps.cache.stopInstance(id);
+        if (this.#selectedId === id) this.#deps.ai?.sessionLost();
+      },
       onConnectivity: () => this.#evaluate(id),
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
@@ -499,6 +505,7 @@ export class Backend implements IpcHandlers, SiteScopes {
       this.#deps.cache.checkLimits(patch.cacheLimits);
     }
     const updated = this.#deps.settings.patch(patch);
+    if (patch.aiLabel !== undefined) this.#deps.ai?.settingsChanged();
     if (patch.cacheLimits !== undefined) await this.#deps.cache.applyLimits();
     return updated;
   }
@@ -516,8 +523,9 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   async instancesRemove(instanceId: string): Promise<void> {
-    if (this.#deps.instances.get(instanceId) === undefined) throw badArgument();
-    const removing = this.#deps.cache.removeInstance(instanceId);
+    const url = this.#deps.instances.get(instanceId)?.url;
+    if (url === undefined) throw badArgument();
+    const removing = Promise.all([this.#deps.cache.removeInstance(instanceId), this.#deps.ai?.instanceRemoved(url)]);
     if (this.#selectedId === instanceId) {
       this.siteClose();
       this.#selectedId = null;
@@ -723,6 +731,8 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   #emitSite(site: OpenSite | null): void {
     for (const listener of [...this.#siteListeners]) listener(site);
+    if (site === null) this.#deps.ai?.siteClosed();
+    else if (this.#session !== null) this.#deps.ai?.siteOpened({ ...site, source: this.#session });
   }
 
   /** サイトを開いた・閉じた・選択が変わったことの聞き手(Model3dBackend が使う)。 */

@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { TEST_HOOK_STRINGS } from '../../scripts/package/verify.ts';
 
-const fakes = vi.hoisted(() => ({ build: vi.fn(async () => ({})), spawnSync: vi.fn(() => ({ status: 0 })), rmSync: vi.fn() }));
+const fakes = vi.hoisted(() => ({ build: vi.fn(async () => ({})), spawnSync: vi.fn(() => ({ status: 0 })), rmSync: vi.fn(), copyFileSync: vi.fn(), mkdirSync: vi.fn() }));
 
 vi.mock('esbuild', async (importOriginal) => ({ ...(await importOriginal<typeof import('esbuild')>()), build: fakes.build }));
 vi.mock('node:child_process', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:child_process')>()), spawnSync: fakes.spawnSync }));
-vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:fs')>()), rmSync: fakes.rmSync }));
+vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:fs')>()), rmSync: fakes.rmSync, copyFileSync: fakes.copyFileSync, mkdirSync: fakes.mkdirSync }));
 
 const argv = process.argv;
 beforeEach(() => {
@@ -18,6 +18,8 @@ beforeEach(() => {
   fakes.build.mockClear();
   fakes.spawnSync.mockClear();
   fakes.rmSync.mockClear();
+  fakes.copyFileSync.mockClear();
+  fakes.mkdirSync.mockClear();
 });
 afterEach(() => {
   process.argv = argv;
@@ -36,16 +38,19 @@ describe('UT-330 --test-hooks を付けたビルドだけ __SV_TEST_HOOKS__ が�
     ['c --production --test-hooks', ['--production', '--test-hooks'], 'true'],
   ] as const)('%s', async (_label, args, expected) => {
     const options = await runBuild(args);
-    expect(options.length).toBe(2);
+    expect(options.length).toBe(3);
     for (const o of options) expect(o.define?.['__SV_TEST_HOOKS__']).toBe(expected);
   });
 });
 
-describe('UT-331 esbuild は main と preload の 2 つで、external は electron だけ', () => {
+describe('UT-331 esbuild は main・preload・パノラマの worker の 3 つで、external は electron だけ', () => {
   it('入口と external', async () => {
     const options = await runBuild([]);
-    const entries = options.flatMap((o) => o.entryPoints as string[]).map((p) => p.replaceAll('\\', '/').replace(/^.*\/src\//, 'src/'));
-    expect(entries).toEqual(['src/main/main.ts', 'src/preload/preload.ts']);
+    const rel = (p: string): string => p.replaceAll('\\', '/').replace(/^.*\/(src|dist)\//, '$1/');
+    const entries = options.flatMap((o) => o.entryPoints as string[]).map(rel);
+    expect(entries).toEqual(['src/main/main.ts', 'src/preload/preload.ts', 'src/main/ai/pano-worker.ts']);
+    expect(options.map((o) => rel(o.outfile as string))).toEqual(['dist/main/main.mjs', 'dist/preload/preload.cjs', 'dist/main/pano-worker.mjs']);
+    expect(options[2]).toMatchObject({ platform: 'node', format: 'esm' });
     for (const o of options) expect(o.external).toEqual(['electron']);
   });
 });

@@ -39,6 +39,7 @@ import {
   type FileRef,
   type FileRole,
   type FileWriter,
+  type LabelEntry,
   type LibraryItemInput,
   type LibraryListing,
   type OperationId,
@@ -611,6 +612,137 @@ export class LocalStorageProvider implements StorageProvider {
 
   recover(): Promise<{ readonly removed: number; readonly completed: number }> {
     return run(() => this.#staging.recover());
+  }
+
+  // ---- ラベル(詳細設計 §15.8.1)。見張りの対象にしない(この束だけが書く) ----
+
+  listLabels(scope: PlacementScope): Promise<{ readonly records: LabelEntry[]; readonly unreadable: Unreadable[] }> {
+    return run(async () => {
+      const s = validScope(scope);
+      const dir = this.#paths.labelRecordsDir(s);
+      await this.#paths.guard(dir);
+      const records: LabelEntry[] = [];
+      const unreadable: Unreadable[] = [];
+      let entries;
+      try {
+        entries = await this.#files.fs.readdir(dir, { withFileTypes: true });
+      } catch (e) {
+        if (isErrno(e, 'ENOENT')) return { records, unreadable };
+        throw e;
+      }
+      for (const entry of entries) {
+        const id = recordIdOfFileName(entry.name);
+        if (id === null || !entry.isFile()) continue;
+        const read = await this.#readLabel(s, id);
+        if (read === 'missing') continue;
+        if (read === 'corrupt') unreadable.push({ id, kind: 'corrupt' });
+        else records.push(read);
+      }
+      return { records, unreadable };
+    });
+  }
+
+  getLabel(scope: PlacementScope, id: RecordId): Promise<LabelEntry> {
+    return run(async () => {
+      const read = await this.#readLabel(validScope(scope), assertRecordId(id));
+      if (read === 'missing') throw new StorageError('notFound');
+      if (read === 'corrupt') throw new StorageError('corrupt');
+      return read;
+    });
+  }
+
+  async #readLabel(s: PlacementScope, id: RecordId): Promise<LabelEntry | 'missing' | 'corrupt'> {
+    const path = this.#paths.labelRecordFile(s, id);
+    await this.#paths.guard(path);
+    const bytes = await readIfExists(this.#files.fs, path);
+    if (bytes === null) return 'missing';
+    let content: unknown;
+    try {
+      content = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch {
+      return 'corrupt';
+    }
+    return { id, content, files: await this.#labelFiles(s, id) };
+  }
+
+  async #labelFiles(s: PlacementScope, id: RecordId): Promise<{ readonly name: string; readonly size: number }[]> {
+    const dir = this.#paths.labelFilesDir(s, id);
+    await this.#paths.guard(dir);
+    let names: string[];
+    try {
+      names = await this.#files.fs.readdir(dir);
+    } catch (e) {
+      if (isErrno(e, 'ENOENT', 'ENOTDIR')) return [];
+      throw e;
+    }
+    const out: { name: string; size: number }[] = [];
+    for (const name of names) {
+      const st = await statFileVersion(this.#files.fs, join(dir, name));
+      if (st !== null) out.push({ name, size: st.size });
+    }
+    return out;
+  }
+
+  newLabelId(): RecordId {
+    return randomUUID() as RecordId;
+  }
+
+  putLabel(scope: PlacementScope, id: RecordId, content: unknown): Promise<void> {
+    return run(async () => {
+      const s = validScope(scope);
+      const path = this.#paths.labelRecordFile(s, assertRecordId(id));
+      await this.#paths.guard(path);
+      let text: string | undefined;
+      try {
+        text = JSON.stringify(content, null, 2);
+      } catch {
+        throw new InvalidArgumentError();
+      }
+      if (typeof text !== 'string') throw new InvalidArgumentError();
+      const data = new TextEncoder().encode(`${text}\n`);
+      await this.#files.serial(this.#paths.relativeOf(path), () => this.#files.writeAtomic(path, data));
+    });
+  }
+
+  removeLabel(scope: PlacementScope, id: RecordId): Promise<void> {
+    return run(async () => {
+      const s = validScope(scope);
+      const path = this.#paths.labelRecordFile(s, assertRecordId(id));
+      const dir = this.#paths.labelFilesDir(s, id);
+      await this.#paths.guard(path);
+      await this.#paths.guard(dir);
+      await this.#files.serial(this.#paths.relativeOf(path), () => this.#files.fs.rm(path, { force: true }));
+      // ファイルが残っても記録は消えている(参照されない置き場は次の削除・インスタンスの削除で消える)。
+      await this.#files.removeTree(dir);
+    });
+  }
+
+  writeLabelFile(scope: PlacementScope, id: RecordId, name: string, bytes: Uint8Array): Promise<void> {
+    return run(async () => {
+      const s = validScope(scope);
+      if (!(bytes instanceof Uint8Array) || bytes.length > MAX_FILE_BYTES) throw new InvalidArgumentError();
+      const path = this.#paths.labelFile(s, assertRecordId(id), name);
+      await this.#paths.guard(path);
+      await this.#files.serial(this.#paths.relativeOf(path), () => this.#files.writeAtomic(path, bytes));
+    });
+  }
+
+  readLabelFile(scope: PlacementScope, id: RecordId, name: string): Promise<Uint8Array> {
+    return run(async () => {
+      const path = this.#paths.labelFile(validScope(scope), assertRecordId(id), name);
+      await this.#paths.guard(path);
+      const bytes = await readIfExists(this.#files.fs, path);
+      if (bytes === null) throw new StorageError('notFound');
+      return bytes;
+    });
+  }
+
+  removeLabelInstance(instanceUrl: string): Promise<void> {
+    return run(async () => {
+      const dir = this.#paths.labelInstanceDir(normalizeScopeUrl(instanceUrl));
+      await this.#paths.guard(dir);
+      if (await this.#files.removeTree(dir)) throw new StorageError('storageUnavailable');
+    });
   }
 
   // ---- 通知 ----

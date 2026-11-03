@@ -25,6 +25,7 @@ updated: 2026-11-03
 | 11. 点群のドールハウス表示 | [functional-design/dollhouse.md](functional-design/dollhouse.md) |
 | 12. 計測 | [functional-design/measure.md](functional-design/measure.md) |
 | 13. 3D モデルの配置とライブラリ | [functional-design/model3d.md](functional-design/model3d.md)(〜§13.7)・[functional-design/model3d-2.md](functional-design/model3d-2.md)(〜§13.16)・[functional-design/model3d-3.md](functional-design/model3d-3.md)(〜§13.26) |
+| 14. パノラマの物の切り出しと点群のラベル付け | [functional-design/ai-label.md](functional-design/ai-label.md)(§14.1〜§14.3)・[ai-label-run.md](functional-design/ai-label-run.md)(§14.4〜) |
 | 16. 箱の中の点群のメッシュ化とパノラマによる修正 | [functional-design/mesh.md](functional-design/mesh.md)(§16〜§16.6)、[functional-design/mesh-run.md](functional-design/mesh-run.md)(§16.7〜§16.13) |
 | 18. 広い範囲のタイル化メッシュ | [functional-design/mesh-tiled.md](functional-design/mesh-tiled.md)(§18〜§18.6)、[functional-design/mesh-tiled-run.md](functional-design/mesh-tiled-run.md)(§18.7〜§18.13) |
 
@@ -468,6 +469,7 @@ stateDiagram-v2
 | REQ-70〜REQ-75 | §11 | §11.11 |
 | REQ-80〜REQ-87 | §12 | §12.12 |
 | REQ-90〜REQ-133 | §13 | §13.25 |
+| REQ-140〜REQ-159 | §14 | §14.14 |
 | 要件 §4.1 | §1.1、§1.3、§4.1、§4.6.2 | FT-62(残りは総合試験) |
 | 要件 §4.2 | §1.3、§1.4、§3.3、§3.4 | FT-25、FT-39、FT-41、FT-72、FT-78、FT-80、FT-83〜FT-88 |
 | 要件 §4.3 | §1.5、§2.4.1 | FT-24、FT-89 |

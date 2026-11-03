@@ -117,7 +117,7 @@ cases:
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: true
     input: "空の userData で読む"
-    expected: "version 1、language と theme が null、instances と crops が空、panels が開で左 280・右 360 px、pointBudget が 8,000,000、pointSize が 2、cacheLimits が cloud 10・pano 1、measureDigits が length 3・area 2・angle 1、showPois が真、loadFailed が偽"
+    expected: "version 1、language と theme が null、instances と crops が空、panels が開で左 280・右 360 px、pointBudget が 8,000,000、pointSize が 2、cacheLimits が cloud 10・pano 1、measureDigits が length 3・area 2・angle 1、showPois が真、aiLabel が UT-1777 の既定、loadFailed が偽"
 
   - id: UT-131
     type: blackbox

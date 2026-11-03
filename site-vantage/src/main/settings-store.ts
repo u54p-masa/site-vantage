@@ -15,6 +15,7 @@ import {
   isSelectionColor,
   isSelectionOpacity,
 } from '../shared/bridge-api.ts';
+import { readAiLabelSettings } from '../shared/ai-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
@@ -91,6 +92,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     measureDigits: readMeasureDigits(o['measureDigits']),
     showPois: typeof o['showPois'] === 'boolean' ? o['showPois'] : DEFAULT_SETTINGS.showPois,
     model3d: readModel3d(o['model3d']),
+    aiLabel: readAiLabelSettings(o['aiLabel']),
   };
 }
 
@@ -203,6 +205,7 @@ export class SettingsStore {
         ...(patch.model3d?.libraryView === undefined ? {} : { libraryView: patch.model3d.libraryView }),
         selectionBox: { ...cur.model3d.selectionBox, ...patch.model3d?.selectionBox },
       },
+      aiLabel: { ...cur.aiLabel, ...patch.aiLabel },
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

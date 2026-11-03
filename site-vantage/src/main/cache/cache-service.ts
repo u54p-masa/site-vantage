@@ -493,6 +493,8 @@ export class CacheService {
       },
       read: (key) => cache.getMember(key, pin.id),
       api: async (kind) => {
+        // PIN の控えは images の本文を持たない(AI のラベル付けの画像の一覧は接続中だけ読む。詳細設計 §15.16)。
+        if (kind === 'images') return null;
         const sha = kind === 'site_model' ? pin.site.siteModelSha : pin.pois === null ? null : { pois: pin.pois.poisSha, poi_types: pin.pois.typesSha, poi_type_groups: pin.pois.groupsSha }[kind];
         if (sha === null) return null;
         const body = await read(null, kind, sha);

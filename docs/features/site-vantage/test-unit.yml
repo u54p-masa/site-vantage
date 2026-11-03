@@ -25,8 +25,10 @@ meta:
     5. トークン・署名付き URL の漏れを見る試験は、識別できる目印の文字列を偽の IVION に返させ、出力の直列化に目印が無いことを見る。
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
-    8. 推論の部品のメッシュ化(sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py と tests/mesh_room.py・mesh_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・NumPy・SciPy は実物を使う。深度推定と Qwen3-VL は tests/fakes/ の偽物。vitest と pytest は tests/vectors/mesh-grid.json・mesh-voxel.json・mesh-depth.json を共有する(詳細設計 §17.8・§17.11)。
-    9. タイル化メッシュ(mesh-tiled*.yml)は同じ 2 つの枠で回す。TileScheduler は出来事の列だけで試し、TiledService は偽の推論の口・偽の錠・一時のフォルダで試す。vitest と pytest は tests/vectors/tile-grid.json を共有し、精度は tests/fixtures/mesh-room-tiled.json の部屋を 4 タイルで面張りして数える(詳細設計 §19.8・§19.11)。
+    8. AI のラベル付け(test-unit/ai-label-*.yml)の TS 側も同じ vitest で、推論の部品・子プロセス・Worker・OPFS は偽物にし、AiService の試験は推論の口を偽の実装に替える(詳細設計 §15.11)。HMAC は inference/tests/vectors/hmac.json の試験ベクトルを vitest と pytest の両方が読む(詳細設計 §15.2.3)。
+    9. 推論の部品 site-vantage/inference/ は pytest(uv run pytest、Python 3.12)。cwd は site-vantage/inference/、対象は tests/test_*.py。Qwen3-VL と SAM は tests/ の偽のモデルに替え、GPU・torch の実モデルを読まない(詳細設計 §15.11)。
+    10. 推論の部品のメッシュ化(sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py と tests/mesh_room.py・mesh_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・NumPy・SciPy は実物を使う。深度推定と Qwen3-VL は tests/fakes/ の偽物。vitest と pytest は tests/vectors/mesh-grid.json・mesh-voxel.json・mesh-depth.json を共有する(詳細設計 §17.8・§17.11)。
+    11. タイル化メッシュ(mesh-tiled*.yml)は同じ 2 つの枠で回す。TileScheduler は出来事の列だけで試し、TiledService は偽の推論の口・偽の錠・一時のフォルダで試す。vitest と pytest は tests/vectors/tile-grid.json を共有し、精度は tests/fixtures/mesh-room-tiled.json の部屋を 4 タイルで面張りして数える(詳細設計 §19.8・§19.11)。
   command_scoped: |-
     cd /workspace/site-vantage
     npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
@@ -48,6 +50,8 @@ meta:
     # 3D モデルの保存先(共通の試験とローカル): npx vitest run test/main/model3d test/main/settings-store
     # 3D モデルの IPC と守り: npx vitest run test/shared/model3d-api test/shared/bridge-api test/shared/result test/main/ipc test/main/preload test/main/app-protocol test/main/test-hooks test/scripts/package/verify test/scripts/build
     # 3D モデルのレンダラ: npx vitest run test/renderer/services/model3d-storage test/renderer/services/placement-catalog test/renderer/services/library-catalog test/renderer/services/model3d-scene test/renderer/services/model-load test/renderer/services/unsaved-guard test/renderer/services/model3d-busy test/renderer/view/model3d test/renderer/view/cloud-navigator
+    # AI のラベル付け(TS): npx vitest run test/main/ai test/shared/ai-api test/shared/pano-geometry test/shared/label-codec test/shared/bit-grid test/renderer/ai test/renderer/view/pano-pick test/renderer/services/ai-label.service test/renderer/services/label.service
+    # AI のラベル付け(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/<モジュール>(全体は uv run pytest)
     # メッシュ化: npx vitest run test/shared/mesh-api test/shared/mesh-box test/shared/mesh-grid test/shared/result test/main/mesh test/main/ai test/main/model3d test/main/ipc test/main/preload test/main/settings-store test/main/test-hooks test/renderer/mesh test/renderer/services/mesh.service
     # メッシュ化(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_mesh_*.py tests/test_input_job.py tests/test_childproc.py tests/test_pano_depth.py tests/test_server_mesh.py
     # タイル化メッシュ: npx vitest run test/shared/tile-grid test/shared/mesh-tiled-api test/main/mesh-tiled test/main/mesh test/main/site-model test/main/settings-store test/main/ai/provider test/main/model3d/storage-provider test/main/test-hooks test/renderer/mesh-tiled test/renderer/mesh/mesh-voxel test/renderer/view/mesh-tiled test/renderer/app/mesh-tiled test/renderer/services/mesh-tiled.service
@@ -57,6 +61,9 @@ meta:
     npm ci
     npm run typecheck
     npm run test:coverage
+    cd /workspace/site-vantage/inference            # 推論の部品(npm run test:inference と同じ pytest にカバレッジを付ける)
+    uv run pytest --cov=sv_inference --cov-branch
+    cd /workspace/site-vantage
     npm run build
     cd /workspace/site-vantage/inference
     uv run pytest --cov=sv_inference.mesh --cov=sv_inference.input_job --cov=sv_inference.childproc --cov=sv_inference.pano_depth --cov-branch tests
@@ -71,7 +78,8 @@ meta:
     volume/volume-accumulator.ts・volume-protocol.ts・volume-reader.ts、view/polygon-editor.ts、main/volume-store.ts は分岐 90% 以上。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・measure-store.ts・safe-log.ts・test-hooks.ts と main/cache/ の cache-index.ts・pin-ledger.ts・disk-cache.ts・pin-job.ts・cache-service.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
     3D モデル(詳細設計 §14): src/shared/model3d-api.ts と純関数の層(main/model3d/local-paths.ts・local-catalog.ts、view/model3d/input-arbiter.ts・plane-fit.ts・relocation.ts・model-transform.ts・load-corrections.ts・drafts.ts)は分岐 100%。src/main/model3d/ の残り(memory-storage.ts・faulty-storage.ts を含む)は分岐 90% 以上。レンダラの 3D モデルのサービスと view/model3d/ の残りは分岐 85% 以上。
-    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・view/measure-overlay.ts・view/poi-layer.ts・view/poi-icon-image.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)。詳細設計 §1.1・§9.1・§11.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    AI のラベル付け: src/main/ai/ の hmac.ts・frames.ts・ai-judge.ts・manifest.ts・inference-paths.ts、src/shared/ の ai-api.ts・pano-geometry.ts・label-codec.ts・bit-grid.ts、src/renderer/ai/ の depth-grid.ts・label-paint.ts・label-colors.ts・pano-order.ts、view/pano-pick.ts は分岐 100%。src/main/ai/ の inference-client.ts・inference-process.ts・listen-check.ts・wsl.ts・install-job.ts・inference-record.ts・face-merge.ts・cube-faces.ts・equirect.ts・nvr.ts・label-repository.ts・cloud-version.ts と src/renderer/ai/ の label-candidates.ts・label-core.ts は分岐 90% 以上、src/main/ai/ と src/renderer/ai/ の残りは分岐 85% 以上。推論の部品(pytest)は auth.py・frames.py・protocol.py・boxes.py が分岐 100%、残りは分岐 85% 以上(models/・__main__.py を除く。詳細設計 §15.14)。
+    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・view/measure-overlay.ts・view/poi-layer.ts・view/poi-icon-image.ts・renderer/app/**・worker の入口(volume.worker.ts・main/ai/pano-worker.ts・renderer/ai/label.worker.ts を含む)・view/pano-markers.ts。詳細設計 §1.1・§9.1・§11.1・§15.14)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
     メッシュ化: shared/mesh-api.ts・mesh-box.ts・mesh-grid.ts、main/mesh/mesh-plan.ts・mesh-judge.ts・mesh-arrays.ts、main/ai/axis-grid.ts、renderer/mesh/mesh-voxel.ts・mesh-depth.ts・mesh-marks.ts・mesh-select.ts・mesh-pointed.ts・mesh-faces.ts は分岐 100%。main/mesh/mesh-service.ts・mesh-pano.ts・mesh-input.ts・mesh-output.ts・mesh-glb.ts・mesh-ply.ts・mesh-repository.ts・mesh-work.ts、main/ai/nvr-depth.ts・jpeg-encode.ts、renderer/mesh/mesh-run.ts・mesh-protocol.ts、services/mesh.service.ts は分岐 90% 以上。除外は mesh.worker.ts(入口)・view/mesh/*.ts・app/mesh/*.ts(詳細設計 §17.11)。推論の部品の sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py は pytest-cov の分岐 90% 以上(grid.py・clip.py・schema.py は 100%)。除外は models/depth.py と __main__.py の mesh-child の振り分け(詳細設計 §17.11)。
     タイル化メッシュ: shared/tile-grid.ts・mesh-tiled-api.ts、main/mesh-tiled/tiled-plan.ts・tile-scheduler.ts・pano-pool.ts、renderer/mesh-tiled/tile-estimate.ts、view/mesh-tiled/tile-lod.ts・tile-glb-parse.ts、app/mesh-tiled/tile-map-geom.ts は分岐 100%。main/mesh-tiled/ の残り(tiled-service.ts・tiled-store.ts・tiled-finish.ts・tiled-rebuild.ts・tiled-repository.ts・tiled-ply.ts)、renderer/mesh-tiled/tiled-run.ts、view/mesh-tiled/tile-loader.ts、services/mesh-tiled.service.ts は分岐 90% 以上。除外は tile-glb.worker.ts(入口)・view/mesh-tiled/tiled-layer.ts・app/mesh-tiled/*.ts(tile-map-geom.ts を除く)(詳細設計 §19.11)。推論の部品の mesh/lod.py は pytest-cov の分岐 90% 以上(schema.py の足した分は 100%)。
   parts:                                # ケース本体(この順で連結して読む)
@@ -107,6 +115,12 @@ meta:
     - test-unit/model3d-services.yml    # レンダラのサービス・未保存の確認と下書き(帯は UT-1360〜UT-1429 / UT-W840〜UT-W859)
     - test-unit/model3d-loader.yml      # ローダ・worker・変換結果・層と描く順・解放(帯は UT-1430〜UT-1469 / UT-W860〜UT-W869)
     - test-unit/model3d-input.yml       # 入力の調停・持ち手の口・拾う口・面の当てはめ・再配置・変形・ギズモ(帯は UT-1470〜UT-1529 / UT-W870〜UT-W889)
+    - test-unit/ai-label-proto.yml      # AI のラベル付け: HMAC・拒否の条件・枠の形・HTTP の 1 要求・推論の口の型(帯は UT-1600〜UT-1629 / UT-W900〜UT-W909)
+    - test-unit/ai-label-process.yml    # AI のラベル付け: 起動・確かめ・停止の状態機械・待ち受け・WSL2・推論の口の local(帯は UT-1630〜UT-1659 / UT-W910〜UT-W919)
+    - test-unit/ai-label-install.yml    # AI のラベル付け: 記録・配布物・導入のジョブ・片付け・token・判定・窓口・推論の口の能力と差し替え(帯は UT-1660〜UT-1699 / UT-W920〜UT-W934)
+    - test-unit/ai-label-pano.yml       # AI のラベル付け: パノラマ・面・戻しと結合・切り出しの段取りと箱(帯は UT-1700〜UT-1739 / UT-W935〜UT-W949)
+    - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版・推論の口の境界(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
+    - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)
     - test-unit/mesh-shared.yml         # メッシュ化: shared の型と検証・箱と格子の式・準備の純関数・可否(帯は UT-2000〜UT-2029 / UT-W1100〜UT-W1109。mesh*.yml 全体で UT-2000〜UT-2199 / UT-W1100〜UT-W1199)
     - test-unit/mesh-main.yml           # メッシュ化: MeshService・作業の置き場・IPC・推論の口と AI の状態と導入の点検に足すもの(帯は UT-2030〜UT-2069 / UT-W1110〜UT-W1124。UT-2043〜UT-2055・UT-W1111〜UT-W1113 は次のパーツ)
     - test-unit/mesh-pano.yml           # メッシュ化: パノラマの準備・パノラマの worker thread・入力の送りと結果の受け取り(UT-2043〜UT-2055 / UT-W1111〜UT-W1113)
