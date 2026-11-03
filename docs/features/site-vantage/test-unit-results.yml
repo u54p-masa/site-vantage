@@ -387,7 +387,7 @@ results:
   UT-2068: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2069: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-W1110: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
-  UT-W1114: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
+  UT-W1114: {status: pass, date: '2026-11-04', note: "stage が空の答えを足して npx vitest run test/main/ai/provider/local-provider.test.ts で pass(オーケストレータ)。"}
   UT-W1116: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2043: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2044: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
