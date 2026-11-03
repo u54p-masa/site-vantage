@@ -1,10 +1,12 @@
 // CloudNavigator(詳細設計 §1.5)。
 import { Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { CloudNavigator, type PointerClaim, type PointerNote, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
+import { type ClaimPress, CloudNavigator, type PointerClaim, type PointerNote, isPlainLeft, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import { interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
-import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
+import { SiteViewController, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
+import { type MeasureCamera, MeasureController } from '../../../src/renderer/view/measure-controller.ts';
+import { queryAt } from './measure-fakes.ts';
 import { FrameScheduler, ViewCameras, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
@@ -224,6 +226,144 @@ describe('CloudNavigator', () => {
     expect(c.fov).toBe(40);
     expect(c.up.toArray()).toEqual([0, 0, 1]);
   });
+
+  it('UT-1479 持ち手の口は押下の中身と時刻を運び、取った後は視点を動かさず、取らない押下の 3 px 以内の離しで click を届ける', () => {
+    /** 届いた呼び出しの控え(座標・時刻・押下の中身)。 */
+    type Call = { readonly x?: number; readonly y?: number; readonly time?: number; readonly press?: ClaimPress };
+    /** 持ち手の記録係(答えを決めて、届いた事象を控える)。 */
+    const holder = (answer: boolean) => {
+      const log: [string, Call | null][] = [];
+      const claim: PointerClaim = {
+        down: (x, y, time, press) => (log.push(['down', { x, y, time, press }]), answer),
+        move: (x, y) => void log.push(['move', { x, y }]),
+        up: (x, y, time) => void log.push(['up', { x, y, time }]),
+        cancel: () => void log.push(['cancel', null]),
+        hover: () => undefined,
+        click: (x, y, time, press) => void log.push(['click', { x, y, time, press }]),
+        key: () => false,
+        lookDelayPx: () => 0,
+      };
+      return { claim, log, kinds: () => log.map(([k]) => k) };
+    };
+    const h1 = holder(true);
+    const h2 = holder(false);
+    const both = harness(combineClaims([h1.claim, h2.claim]));
+    both.nav.set(CAM);
+    both.setNow(5);
+    both.nav.down(10, 20, 0, { ctrl: true, alt: true }, 7);
+    both.nav.move(200, 20);
+    both.nav.up(200, 20);
+    // 1. H1 が取った間は H2 に届かず、移動・離すが H1 に届き、カメラが動かない。
+    expect(h2.log).toEqual([]);
+    expect(h1.kinds()).toEqual(['down', 'move', 'up']);
+    expect(both.nav.camera).toEqual(CAM);
+    // 3. 事象がボタン・修飾キー・時刻・ポインタを持つ。
+    expect(h1.log[0]![1]).toEqual({ x: 10, y: 20, time: 5, press: { button: 0, shift: false, ctrl: true, alt: true, pointerId: 7 } });
+    expect(h1.log[1]![1]).toEqual({ x: 200, y: 20 });
+    expect(h1.log[2]![1]).toEqual({ x: 200, y: 20, time: 5 });
+    both.nav.down(10, 20, 2, {});
+    both.nav.cancel();
+    expect(h1.kinds().slice(-2)).toEqual(['down', 'cancel']);
+    expect(both.nav.camera).toEqual(CAM);
+
+    // 2. H2 だけでは視点が動き、3 px の離しで click が届き、4 px では届かない。
+    const only = holder(false);
+    const h = harness(only.claim);
+    h.nav.set(CAM);
+    h.nav.down(0, 0, 0, {});
+    h.nav.move(100, 0);
+    expect(h.nav.camera!.yaw).not.toBe(0);
+    h.nav.up(100, 0);
+    expect(only.kinds()).toEqual(['down']);
+    for (const [x, y, clicked] of [
+      [3, 0, true],
+      [2, 2, true],
+      [4, 0, false],
+      [3, 1, false],
+    ] as const) {
+      only.log.length = 0;
+      h.setNow(42);
+      h.nav.down(0, 0, 2, { shift: true });
+      h.nav.up(x, y);
+      expect(only.kinds(), `${x},${y}`).toEqual(clicked ? ['down', 'click'] : ['down']);
+      if (clicked) expect(only.log[1]![1]).toEqual({ x, y, time: 42, press: { button: 2, shift: true, ctrl: false, alt: false, pointerId: 0 } });
+    }
+    // 動いた最大で見る: 4 px 動いて戻っても click にしない。
+    only.log.length = 0;
+    h.nav.down(0, 0, 0, {});
+    h.nav.move(4, 0);
+    h.nav.up(0, 0);
+    expect(only.kinds()).toEqual(['down']);
+    // 中ボタンと Ctrl + 左も持ち手に問う(視点の操作の割り当てが無くても)。
+    only.log.length = 0;
+    h.nav.down(0, 0, 1, {});
+    h.nav.up(1, 0);
+    h.nav.down(0, 0, 0, { ctrl: true });
+    h.nav.up(0, 0);
+    expect(only.log.map(([k, e]) => `${k}:${e?.press?.button}:${e?.press?.ctrl}`)).toEqual(['down:1:false', 'click:1:false', 'down:0:true', 'click:0:true']);
+  });
+
+  it('UT-1479 計測の持ち手は修飾なしの左以外の押下を取らず、そのクリックで点を置かない', () => {
+    // 計測の試験と同じカメラ(原点から +Y、200 × 200 px)。点 (0, 10, 0) は画面の中心 (100, 100) に写る。
+    const base = queryAt(100, 100);
+    const camera: MeasureCamera = { viewProjection: base.viewProjection, width: 200, height: 200, near: 0.1, position: [0, 0, 0], focalPx: 100, rayDirection: (x, y) => queryAt(x, y).ray.direction };
+    const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
+    const added: unknown[] = [];
+    const make = () => {
+      const m = new MeasureController({
+        frames,
+        camera: () => camera,
+        pickables: () => [{ pick: () => ({ point: [0, 10, 0], depth: 10, source: 'cloud' }) }],
+        drawnNodes: () => [],
+        drawnVersion: () => 0,
+        moving: () => false,
+        writer: { render: () => undefined, labelAt: () => null },
+        events: { add: (x) => void added.push(x), update: () => undefined, select: () => undefined, confirmRemove: () => undefined, tool: () => undefined, section: () => undefined, cursor: () => undefined },
+        nameFor: () => 'n',
+        newId: () => 'id',
+      });
+      m.setMeasurements([{ id: 's', kind: 'distance', name: 's', visible: true, points: [[0, 10, 0], [2, 10, 0]], createdAt: 0 }], 's');
+      return m;
+    };
+    const press = (button: number, mods: { shift?: boolean; ctrl?: boolean; alt?: boolean } = {}): ClaimPress => ({ button, shift: mods.shift === true, ctrl: mods.ctrl === true, alt: mods.alt === true, pointerId: 1 });
+    // 選んだ計測の印 (100, 100) の上の押下: 右・Ctrl + 左・Shift + 左は取らず、修飾なしの左(Alt は見ない)は取る。
+    for (const [p, taken] of [
+      [press(2), false],
+      [press(0, { ctrl: true }), false],
+      [press(0, { shift: true }), false],
+      [press(1), false],
+      [press(0, { alt: true }), true],
+      [press(0), true],
+    ] as const) {
+      expect(make().down(100, 100, 0, p), JSON.stringify(p)).toBe(taken);
+    }
+    // 道具を選んだ間のクリック: 右・Ctrl + 左では点を置かず、修飾なしの左で置く(点の種類は 1 回で終わる)。
+    const m = make();
+    m.setTool('point');
+    m.click(100, 100, 1000, press(2));
+    m.click(100, 100, 2000, press(0, { ctrl: true }));
+    expect(added).toEqual([]);
+    expect(m.state.mode).toBe('armed');
+    m.click(100, 100, 3000, press(0));
+    expect(added).toHaveLength(1);
+    // ナビゲータを通しても同じ: 右の押下は計測に取られず、視点の操作(平行移動)へ進む。
+    const h = harness(make());
+    h.nav.set(CAM);
+    h.nav.down(100, 100, 2, {});
+    h.nav.move(150, 100);
+    expect(h.nav.camera).not.toEqual(CAM);
+  });
+
+  it('UT-1479 持ち手の lookDelayPx の分を超えて動くまで見回しを始めない(ちょうどでは始めない)', () => {
+    const claim: PointerClaim = { down: () => false, move: () => undefined, up: () => undefined, cancel: () => undefined, hover: () => undefined, click: () => undefined, key: () => false, lookDelayPx: () => 3 };
+    const h = harness(claim);
+    h.nav.set(CAM);
+    h.nav.down(0, 0, 0, {});
+    h.nav.move(3, 0);
+    expect(h.nav.camera).toEqual(CAM);
+    h.nav.move(3.5, 0);
+    expect(h.nav.camera!.yaw).not.toBe(0);
+  });
 });
 
 /** pointerClaim を持つナビゲータ。押下を受けるかは claimDown で決める。 */
@@ -231,9 +371,10 @@ function claimHarness(claimDown: boolean, withClaim = true) {
   const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
   let dragging = false;
   const claim = {
-    down: vi.fn<PointerClaim['down']>(() => {
-      dragging = claimDown;
-      return claimDown;
+    // 実物の取っ手と同じく、左ボタンで修飾キーの無い押下だけを取る。
+    down: vi.fn<PointerClaim['down']>((_x, _y, _time, press) => {
+      dragging = claimDown && isPlainLeft(press);
+      return dragging;
     }),
     move: vi.fn<PointerClaim['move']>(),
     up: vi.fn<PointerClaim['up']>(() => void (dragging = false)),
@@ -262,11 +403,11 @@ function claimHarness(claimDown: boolean, withClaim = true) {
   return { nav, claim };
 }
 
-describe('UT-837 左ボタンで修飾キーの無い押下だけを先に pointerClaim へ渡す', () => {
+describe('UT-837 押下を先に pointerClaim へ渡し、取っ手は左ボタンで修飾キーの無い押下だけを取る', () => {
   it('a. 受けたら以後の move・up が pointerClaim へ行き、カメラが動かない', () => {
     const { nav, claim } = claimHarness(true);
     nav.down(10, 20, 0, {});
-    expect(claim.down).toHaveBeenCalledExactlyOnceWith(10, 20);
+    expect(claim.down).toHaveBeenCalledExactlyOnceWith(10, 20, 0, { button: 0, shift: false, ctrl: false, alt: false, pointerId: 0 });
     nav.move(100, 20);
     nav.up();
     expect(claim.move).toHaveBeenCalledExactlyOnceWith(100, 20);
@@ -280,12 +421,13 @@ describe('UT-837 左ボタンで修飾キーの無い押下だけを先に point
     expect(claim.move).not.toHaveBeenCalled();
     expect(nav.camera!.yaw).not.toBe(CAM.yaw);
   });
-  it('c. Shift + 左 d. 右 は down を呼ばず平行移動', () => {
+  it('c. Shift + 左 d. 右 は押下の中身を付けて問い、取られずに平行移動', () => {
     for (const [button, mods] of [[0, { shift: true }], [2, {}]] as const) {
       const { nav, claim } = claimHarness(true);
       nav.down(10, 20, button, mods);
       nav.move(100, 20);
-      expect(claim.down).not.toHaveBeenCalled();
+      expect(claim.down).toHaveBeenCalledExactlyOnceWith(10, 20, 0, { button, shift: button === 0, ctrl: false, alt: false, pointerId: 0 });
+      expect(claim.down.mock.results[0]!.value).toBe(false);
       expect(nav.camera!.position).not.toEqual(CAM.position);
       expect(nav.camera!.yaw).toBe(CAM.yaw);
     }
@@ -592,9 +734,9 @@ describe('UT-1015 オービットの間もクロップの取っ手を先に取�
   const claimOf = (accept: boolean) => {
     let dragging = false;
     return {
-      down: vi.fn<PointerClaim['down']>(() => {
-        dragging = accept;
-        return accept;
+      down: vi.fn<PointerClaim['down']>((_x, _y, _time, press) => {
+        dragging = accept && isPlainLeft(press);
+        return dragging;
       }),
       move: vi.fn<PointerClaim['move']>(),
       up: vi.fn<PointerClaim['up']>(() => void (dragging = false)),
@@ -631,7 +773,7 @@ describe('UT-1015 オービットの間もクロップの取っ手を先に取�
     hc.nav.setOrbit(ORBIT, false);
     hc.nav.down(1, 2, 0, { shift: true });
     hc.nav.move(11, 2);
-    expect(c.down).not.toHaveBeenCalled();
+    expect(c.down.mock.results.map((r) => r.value)).toEqual([false]);
     expect(hc.nav.state).toEqual({ kind: 'orbit', orbit: orbitPan(ORBIT, 10, 0, orbitPanMetersPerPx(ORBIT, 200)) });
   });
 });
@@ -685,7 +827,8 @@ describe('UT-W605 cloud-navigator.ts の動きと種類の分岐', () => {
 /** 実物の口から型を取った偽の持ち手(詳細設計 §13.9.2)。 */
 function fakeClaim(o: { down?: boolean; key?: boolean; delay?: number } = {}) {
   return {
-    down: vi.fn<PointerClaim['down']>(() => o.down ?? false),
+    // 実物の計測と同じく、左ボタンで修飾キーの無い押下だけを取る。
+    down: vi.fn<PointerClaim['down']>((_x, _y, _time, press) => (o.down ?? false) && isPlainLeft(press)),
     move: vi.fn<PointerClaim['move']>(),
     up: vi.fn<PointerClaim['up']>(),
     cancel: vi.fn<PointerClaim['cancel']>(),
@@ -714,7 +857,7 @@ describe('ポインタとキーの持ち手(詳細設計 §13.9.2)', () => {
       h.fire(h.canvas, 'pointermove', { clientX: 10 + dx, clientY: 10 });
       h.setNow(700);
       h.fire(h.canvas, 'pointerup', { clientX: 10 + dx, clientY: 10 });
-      expect(claim.click.mock.calls, String(dx)).toEqual(clicks === 1 ? [[10 + dx, 10, 700]] : []);
+      expect(claim.click.mock.calls, String(dx)).toEqual(clicks === 1 ? [[10 + dx, 10, 700, { button: 0, shift: false, ctrl: false, alt: false, pointerId: 1 }]] : []);
     }
     const turned = (delay: number, dist: number) => {
       const h = setup(fakeClaim({ delay }));
@@ -728,8 +871,9 @@ describe('ポインタとキーの持ち手(詳細設計 §13.9.2)', () => {
       const h = setup(claim);
       h.fire(h.canvas, 'pointerdown', { clientX: 0, clientY: 0, pointerId: 1, ...props });
       h.fire(h.canvas, 'pointerup', { clientX: 0, clientY: 0 });
-      expect(claim.down).not.toHaveBeenCalled();
-      expect(claim.click).not.toHaveBeenCalled();
+      // 右と Shift + 左も押下の中身を付けて問い(3D モデルのメニューが使う)、計測の持ち手は取らずに click でも中身を見て点を置かない。
+      expect(claim.down.mock.results.map((r) => r.value)).toEqual([false]);
+      expect(claim.click.mock.calls.map((c) => [c[3].button, c[3].shift])).toEqual([[props.button, props.shiftKey === true]]);
     }
   });
 
@@ -762,7 +906,8 @@ describe('ポインタとキーの持ち手(詳細設計 §13.9.2)', () => {
     const d = fakeClaim({ down: true });
     const hd = setup(d);
     hd.fire(hd.canvas, 'pointerdown', { clientX: 0, clientY: 0, button: 0, pointerId: 1, ctrlKey: true });
-    expect(d.down).not.toHaveBeenCalled();
+    expect(d.down.mock.calls.map((c) => c[3].ctrl)).toEqual([true]);
+    expect(d.down.mock.results.map((r) => r.value)).toEqual([false]);
   });
 
   it('UT-1138 Enter・Backspace・Escape・Delete は持ち手へ先に渡し、受けたら既定の動作を止める', () => {

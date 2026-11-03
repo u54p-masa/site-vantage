@@ -462,8 +462,8 @@ cases:
     design_ref: "detailed-design.md §8.10.6、functional-design.md §7.15.5"
     spec_file: site-vantage/test/renderer/services/site.service.test.ts
     implemented: true
-    input: "偽の bridge で a. sites:list が offline unreachable の値を返す b. 開いているサイトの closedSiteId を送る c. reopenDatasets [B] を送る d. online へ戻る connectivity:changed を送り、dataset:open が A は versionChanged 偽、B は真、C は失敗を返す"
-    expected: "1. a は一覧と offline の理由を写す。2. b はサイトを閉じて案内を出す。3. c は B の表示を捨てて dataset:open し直す。4. d は sites:list を読み直し、開いている各データセットを dataset:open し、A は表示を続け、B は捨てて読み直し、C はそのデータセットの失敗にする"
+    input: "偽の bridge で a. sites:list が offline unreachable の値を返す b. 開いているサイトの closedSiteId を送る c. reopenDatasets [B] を送る d. online へ戻る connectivity:changed を送り、dataset:open が A は versionChanged 偽、B は真、C は失敗を返す e. 未ログイン(offline・notLoggedIn)で選んだインスタンスに online の connectivity:changed を送り、続けて offline・unreachable から online へ戻す"
+    expected: "1. a は一覧と offline の理由を写す。2. b はサイトを閉じて案内を出す。3. c は B の表示を捨てて dataset:open し直す。4. d は sites:list を読み直し、開いている各データセットを dataset:open し、A は表示を続け、B は捨てて読み直し、C はそのデータセットの失敗にし、「オンラインに戻った」を出す。5. e は受けた時点で offline の値を null にして sites:list を読み直す(読み込み中)が「オンラインに戻った」を出さず、unreachable からの戻りでは出す"
 
   - id: UT-588
     type: blackbox

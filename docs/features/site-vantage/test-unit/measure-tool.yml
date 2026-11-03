@@ -152,11 +152,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/cloud-navigator.ts の pointerClaim と click"
-    design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7、requirements.md §3.12"
+    design_ref: "detailed-design.md §13.9.2、detailed-design.md §14.7.1、functional-design.md §12.7、requirements.md §3.12"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
-    input: "偽の canvas と持ち手で修飾キー無しの左を押し、a. 2 px 動かして離す b. 3 px で離す c. 3.01 px で離す。lookDelayPx を 3 と 0 にして、それぞれ 3 px と 4 px 動かした向きを読む。d. 右と Shift + 左で動かさずに離す"
-    expected: "a・b は離した位置と時刻で click が 1 回。c は click が無い。lookDelayPx 3 は 3 px で向きが変わらず 4 px で変わる。0 は 3 px で変わる。d は click も down も呼ばない"
+    input: "偽の canvas と、計測と同じく修飾なしの左だけを取る持ち手で修飾キー無しの左を押し、a. 2 px 動かして離す b. 3 px で離す c. 3.01 px で離す。lookDelayPx を 3 と 0 にして、それぞれ 3 px と 4 px 動かした向きを読む。d. 右と Shift + 左で動かさずに離す"
+    expected: "a・b は離した位置と時刻と押下の中身(左・修飾なし)で click が 1 回。c は click が無い。lookDelayPx 3 は 3 px で向きが変わらず 4 px で変わる。0 は 3 px で変わる。d は down が押下の中身付きで呼ばれて取られず、click は押下の中身(右・Shift)付きで届く(計測は中身を見て点を置かない。UT-1479)"
 
   - id: UT-1137
     type: blackbox
@@ -168,8 +168,8 @@ cases:
     design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
-    input: "down が a. 真 b. 偽 の持ち手で、修飾キー無しの左を押して 20 px 動かし離す。a は pointercancel でも試す。c. 押していない間に動かして canvas を出る d. Ctrl + 左を押す"
-    expected: "a はカメラが動かず、持ち手に移動と離す(取り消し)が渡り、click は呼ばない。b は見回す。c は hover(x, y) の後に hover(null)。d は down を呼ばない"
+    input: "修飾なしの左だけを取る持ち手で down を a. 真 b. 偽 にし、修飾キー無しの左を押して 20 px 動かし離す。a は pointercancel でも試す。c. 押していない間に動かして canvas を出る d. Ctrl + 左を押す"
+    expected: "a はカメラが動かず、持ち手に移動と離す(取り消し)が渡り、click は呼ばない。b は見回す。c は hover(x, y) の後に hover(null)。d は down が Ctrl 付きの押下の中身で呼ばれ、取られない"
 
   - id: UT-1138
     type: blackbox
@@ -199,7 +199,7 @@ cases:
 
   - id: UT-1140
     type: blackbox
-    title: "SiteViewController は複数の持ち手を先の順に問い、計測が先"
+    title: "SiteViewController は複数の持ち手を先の順に問い、クロップの取っ手・計測が他より先"
     origin: agent
     status: active
     priority: normal

@@ -4,6 +4,7 @@ import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
+import type { Model3dBridge } from './model3d-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
 
@@ -59,6 +60,20 @@ export interface PanelSettings {
   readonly width: number;
 }
 
+/** ライブラリの表示形式(大きいアイコン・小さいアイコン・リスト。機能設計 §13.13)。 */
+export const LIBRARY_VIEWS = ['icon-l', 'icon-s', 'list'] as const;
+export type LibraryView = (typeof LIBRARY_VIEWS)[number];
+
+/** 3D モデルの設定(詳細設計 §14.8.5、機能設計 §13.16.1)。保存先の項目(storage)はレンダラへ出さないのでここに無い。 */
+export interface Model3dSettings {
+  readonly autoPreview: boolean;
+  /** 選択の枠。color は # と英小文字の 16 進 6 桁、opacity は 0〜1 の不透明度。 */
+  readonly selectionBox: { readonly visible: boolean; readonly color: string; readonly opacity: number };
+  /** アンロックを同時変形する。 */
+  readonly simultaneous: boolean;
+  readonly libraryView: LibraryView;
+}
+
 /** 設定(instances を除く)。 */
 export interface AppSettings {
   /** null は OS の言語。 */
@@ -79,6 +94,15 @@ export interface AppSettings {
   readonly measureDigits: MeasureDigits;
   /** POI を表示するか(詳細設計 §9.2.3)。 */
   readonly showPois: boolean;
+  readonly model3d: Model3dSettings;
+}
+
+/** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
+export interface Model3dSettingsPatch {
+  readonly autoPreview?: boolean;
+  readonly selectionBox?: Partial<Model3dSettings['selectionBox']>;
+  readonly simultaneous?: boolean;
+  readonly libraryView?: LibraryView;
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -96,6 +120,7 @@ export interface SettingsPatch {
   /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
   readonly measureDigits?: MeasureDigits;
   readonly showPois?: boolean;
+  readonly model3d?: Model3dSettingsPatch;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -113,6 +138,14 @@ export const SETTINGS_LIMITS = {
   cacheLimits: CACHE_LIMITS,
 } as const;
 
+/** 3D モデルの設定の既定(機能設計 §13.16.1 と mmview2 の cad-preview-settings.service.ts の値。透明度 50% は不透明度 0.5)。 */
+export const DEFAULT_MODEL3D_SETTINGS: Model3dSettings = {
+  autoPreview: true,
+  selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 },
+  simultaneous: false,
+  libraryView: 'icon-l',
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   language: null,
   theme: null,
@@ -127,6 +160,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
   measureDigits: DEFAULT_MEASURE_DIGITS,
   showPois: true,
+  model3d: DEFAULT_MODEL3D_SETTINGS,
 };
 
 /** settings:get の値。 */
@@ -507,7 +541,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge {
+export interface SiteVantageBridge extends Model3dBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
@@ -568,6 +602,36 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 /** 点の大きさは 1〜5 の整数(機能設計 §2.6)。 */
 export const isPointSize = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= SETTINGS_LIMITS.pointSize.min && v <= SETTINGS_LIMITS.pointSize.max;
+/** 選択の枠の色: # と 16 進 6 桁(大小を問わない。持つときは英小文字にそろえる)。 */
+export const isSelectionColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+/** 選択の枠の不透明度: 0〜1。 */
+export const isSelectionOpacity = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
+export const isLibraryView = (v: unknown): v is LibraryView => (LIBRARY_VIEWS as readonly unknown[]).includes(v);
+
+/** 3D モデルの設定の変更。型・範囲の違い・知らないキーがあれば null。 */
+function parseModel3dPatch(v: unknown): Model3dSettingsPatch | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => !['autoPreview', 'selectionBox', 'simultaneous', 'libraryView'].includes(k))) return null;
+  const { autoPreview, selectionBox, simultaneous, libraryView } = v;
+  if (autoPreview !== undefined && typeof autoPreview !== 'boolean') return null;
+  if (simultaneous !== undefined && typeof simultaneous !== 'boolean') return null;
+  if (libraryView !== undefined && !isLibraryView(libraryView)) return null;
+  let box: Partial<Model3dSettings['selectionBox']> | undefined;
+  if (selectionBox !== undefined) {
+    if (!isRecord(selectionBox) || Object.keys(selectionBox).some((k) => !['visible', 'color', 'opacity'].includes(k))) return null;
+    const { visible, color, opacity } = selectionBox;
+    if (visible !== undefined && typeof visible !== 'boolean') return null;
+    if (color !== undefined && !isSelectionColor(color)) return null;
+    if (opacity !== undefined && !isSelectionOpacity(opacity)) return null;
+    box = { ...(visible === undefined ? {} : { visible }), ...(color === undefined ? {} : { color: color.toLowerCase() }), ...(opacity === undefined ? {} : { opacity }) };
+  }
+  return {
+    ...(autoPreview === undefined ? {} : { autoPreview }),
+    ...(box === undefined ? {} : { selectionBox: box }),
+    ...(simultaneous === undefined ? {} : { simultaneous }),
+    ...(libraryView === undefined ? {} : { libraryView }),
+  };
+}
 
 function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max: number }): Partial<PanelSettings> | null {
   if (!isRecord(v)) return null;
@@ -580,7 +644,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -635,6 +699,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     if (c['cloud'] !== undefined && !isCacheLimit('cloud', c['cloud'])) return null;
     if (c['pano'] !== undefined && !isCacheLimit('pano', c['pano'])) return null;
     out.cacheLimits = { ...(c['cloud'] === undefined ? {} : { cloud: c['cloud'] }), ...(c['pano'] === undefined ? {} : { pano: c['pano'] }) };
+  }
+  if (v['model3d'] !== undefined) {
+    const model3d = parseModel3dPatch(v['model3d']);
+    if (model3d === null) return null;
+    out.model3d = model3d;
   }
   return out;
 }

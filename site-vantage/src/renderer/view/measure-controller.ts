@@ -2,7 +2,7 @@
 // 計測の列は setMeasurements で写しを受け、命令はイベントで返す。点を動かしている間は自分の写しの点を使い、離して更新を出すまで外からの列で上書きしない。
 import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement } from '../../shared/measure.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
-import type { PointerClaim } from './cloud-navigator.ts';
+import { type ClaimPress, type PointerClaim, isPlainLeft } from './cloud-navigator.ts';
 import { type DrawCamera, type DrawItem, type LabelFormatter, drawList, projectPoint } from './measure-draw.ts';
 import { SECTION_STEP_POINTS, SectionScan, type SectionResult } from './measure-section.ts';
 import { HANDLE_HIT_PX, IDLE, type ToolCommand, type ToolEvent, type ToolMode, type ToolState, lookDelayPx, step } from './measure-tool.ts';
@@ -235,7 +235,9 @@ export class MeasureController implements PointerClaim {
 
   // ---- PointerClaim ----
 
-  down(x: number, y: number): boolean {
+  /** 左ボタンで修飾キーの無い押下だけを受ける(他のボタン・修飾キーは 3D モデルと視点の操作へ渡す。詳細設計 §13.9.2・§14.7.1)。 */
+  down(x: number, y: number, _time?: number, press?: ClaimPress): boolean {
+    if (!isPlainLeft(press)) return false;
     const hit = this.#handleAt(x, y);
     if (hit === null) return false;
     this.#apply({ type: 'handleDown', x, y, measurement: hit.measurement, index: hit.index });
@@ -274,9 +276,9 @@ export class MeasureController implements PointerClaim {
     this.#deps.frames.requestRender();
   }
 
-  click(x: number, y: number, time: number): void {
+  click(x: number, y: number, time: number, press?: ClaimPress): void {
     const s = this.#state;
-    if (s.mode === 'dragging') return;
+    if (s.mode === 'dragging' || !isPlainLeft(press)) return;
     const armed = s.mode === 'armed' || s.mode === 'placing';
     const hit = armed ? (this.pickAt(x, y)?.point ?? null) : null;
     // ラベルで選ぶのは道具を選んでいないときだけ(§13.9.1)。

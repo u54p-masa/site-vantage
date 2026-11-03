@@ -56,6 +56,20 @@ export interface PoiMarkerPosition {
   readonly y: number;
 }
 
+/** 3D モデルの口の式(詳細設計 §14.10)。E2E が page.evaluate で直接評価する(メインを経由しない)。 */
+export const RENDERER_MODEL3D_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.model3d?.() ?? null';
+
+export interface ProbePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+/** 画面の px(CSS の px。3D 表示の左上が原点)。写らないときは null。 */
+export interface ProbePixel {
+  readonly x: number;
+  readonly y: number;
+}
+
 /** 画面に写した取っ手の 1 つ(E2E が掴む位置。canvas の左上からの px)。 */
 export interface ProbeCropHandle {
   /** 種類(corner・face・arc・axis)。 */
@@ -114,7 +128,61 @@ export interface MeasureProbeSource {
   readonly controller: Pick<MeasureController, 'snapshot' | 'screenOf' | 'pickAt' | 'section'>;
 }
 
-export interface RendererProbe {
+/** 3D モデルの行(詳細設計 §14.10)。 */
+export interface Model3dProbeRow {
+  readonly id: string;
+  readonly title: string;
+  readonly visible: boolean;
+  readonly locked: boolean;
+  readonly unsaved: boolean;
+  /** 競合の下書き。 */
+  readonly conflict: boolean;
+  /** 読み込みの状態(none・loading・loaded・failed)。 */
+  readonly loadState: 'none' | 'loading' | 'loaded' | 'failed';
+  readonly position: ProbePoint;
+  readonly quaternion: ProbePoint & { readonly w: number };
+  readonly scale: ProbePoint;
+  /** モデルの原点の画面の px。 */
+  readonly originPx: ProbePixel | null;
+}
+
+export interface Model3dProbe {
+  readonly rows: readonly Model3dProbeRow[];
+  readonly selectedId: string | null;
+  /** 操作モード(move・rotate・scale・relocate・deform)。 */
+  readonly mode: string;
+  /** ギズモのハンドルの名前と画面の px。出していなければ空。 */
+  readonly gizmoHandles: readonly (ProbePixel & { readonly name: string })[];
+  /** 下書きの件数(全範囲)。 */
+  readonly draftCount: number;
+  /** 変換と変換結果の再利用の回数。 */
+  readonly conversions: number;
+  readonly reuses: number;
+  /** 直前の読み込みの時間(ms)。まだ無ければ null。 */
+  readonly lastLoadMs: number | null;
+  /** renderer.info.memory。3D 表示ができる前は null。 */
+  readonly memory: { readonly geometries: number; readonly textures: number } | null;
+  /** シーン直下の光源の名前の列。 */
+  readonly lights: readonly string[];
+}
+
+/** 拾う口の結果(種類・点・法線)。 */
+export interface PickProbe {
+  readonly kind: 'cloud' | 'mesh';
+  readonly point: ProbePoint;
+  readonly normal: ProbePoint | null;
+}
+
+/** 3D モデルの口(詳細設計 §14.10)。3D 表示ができる前はどれも null を返す。 */
+export interface Model3dRendererProbe {
+  model3d(): Model3dProbe | null;
+  pickAt(x: number, y: number): PickProbe | null;
+  /** サイト座標の点の画面の px。 */
+  project(point: ProbePoint): ProbePixel | null;
+}
+
+/** 3D モデルの口は 3D モデルの部品を配線したときだけ足す。 */
+export interface RendererProbe extends Partial<Model3dRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

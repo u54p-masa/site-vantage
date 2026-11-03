@@ -95,16 +95,16 @@ cases:
 
   - id: UT-837
     type: blackbox
-    title: "左ボタンで修飾キーの無い押下だけを先に pointerClaim へ渡す"
+    title: "押下を先に pointerClaim へ渡し、取っ手は左ボタンで修飾キーの無い押下だけを取る"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/view/cloud-navigator.ts のポインタの振り分け"
-    design_ref: "detailed-design.md §10.4、functional-design.md §9.5、requirements.md §3.9"
+    design_ref: "detailed-design.md §10.4、detailed-design.md §13.9.2、detailed-design.md §14.7.1、functional-design.md §9.5、requirements.md §3.9"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
-    input: "偽の pointerClaim で a. 左・修飾なしで down が真 b. 同じで down が偽 c. Shift + 左 d. 右 e. 押していない間の移動 f. pointerClaim なしで左"
-    expected: "a は以後の move・up が pointerClaim へ行きカメラが動かない。b は見回しになる。c・d は down を呼ばず平行移動。e は hover へ渡る。f は従来どおり見回し"
+    input: "取っ手と同じく修飾なしの左だけを取る偽の pointerClaim で a. 左・修飾なしで down が真 b. 同じで down が偽 c. Shift + 左 d. 右 e. 押していない間の移動 f. pointerClaim なしで左"
+    expected: "a は down が座標・押した時刻・押下の中身(左・修飾なし)で 1 回呼ばれ、以後の move・up が pointerClaim へ行きカメラが動かない。b は見回しになる。c・d は down を押下の中身(Shift・右)付きで呼び、取られずに平行移動。e は hover へ渡る。f は従来どおり見回し"
 
   - id: UT-838
     type: blackbox

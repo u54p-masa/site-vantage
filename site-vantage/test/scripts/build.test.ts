@@ -97,3 +97,22 @@ describe('UT-374 --test-hooks のときだけ ng build に testHooks の構成�
     for (const word of TEST_HOOK_STRINGS) expect(text, word).not.toContain(word);
   });
 });
+
+describe('UT-1325 --test-hooks なしの束に偽の保存先と失敗の包みが入らない', () => {
+  const bundle = async (hooks: 'true' | 'false'): Promise<string> => {
+    const { build: realBuild } = await vi.importActual<typeof import('esbuild')>('esbuild');
+    const r = await realBuild({ entryPoints: [join(process.cwd(), 'src/main/main.ts')], bundle: true, write: false, external: ['electron'], define: { __SV_TEST_HOOKS__: hooks }, platform: 'node', target: 'node24', format: 'esm', logLevel: 'silent' });
+    return r.outputFiles[0]!.text;
+  };
+
+  it('偽の束に無く、真の束にある', async () => {
+    const off = await bundle('false');
+    const on = await bundle('true');
+    for (const word of ['MemoryStorageProvider', 'FaultyStorage', 'storageFault', 'SITE_VANTAGE_TEST_STORAGE', 'memory-storage', 'faulty-storage']) {
+      expect(off, word).not.toContain(word);
+      expect(on, word).toContain(word);
+    }
+    // 本番の保存先は両方の束にある。
+    for (const word of ['LocalStorageProvider', 'Model3dBackend']) expect(off, word).toContain(word);
+  });
+});

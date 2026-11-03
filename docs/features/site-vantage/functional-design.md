@@ -24,6 +24,7 @@ updated: 2026-11-03
 | 10. 体積の計測 | [functional-design/volume.md](functional-design/volume.md) |
 | 11. 点群のドールハウス表示 | [functional-design/dollhouse.md](functional-design/dollhouse.md) |
 | 12. 計測 | [functional-design/measure.md](functional-design/measure.md) |
+| 13. 3D モデルの配置とライブラリ | [functional-design/model3d.md](functional-design/model3d.md)(〜§13.7)・[functional-design/model3d-2.md](functional-design/model3d-2.md)(〜§13.16)・[functional-design/model3d-3.md](functional-design/model3d-3.md)(〜§13.26) |
 | 17. 部材の当てはめによるモデル化 | [functional-design/bim.md](functional-design/bim.md)(§17〜§17.7)、[functional-design/bim-run.md](functional-design/bim-run.md)(§17.8〜§17.16) |
 | 19. 部材の残りの点群のオブジェクト化 | [functional-design/bim-residual.md](functional-design/bim-residual.md)(§19〜§19.6)、[functional-design/bim-residual-run.md](functional-design/bim-residual-run.md)(§19.7〜§19.15) |
 
@@ -53,7 +54,7 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 
 ### 1.3. IPC の口
 
-レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)だけとする。URL・ヘッダ・ストレージのパスを引数に取る口を持たず、レンダラは ID と層とバイトの範囲でだけ対象を指す。受け口は次の 3 つと引数の型を確かめ、合わないものは処理せずに拒む: 呼び出し元がアプリの作った唯一のウィンドウの `webContents` であること、送信元がその主フレームであること、主フレームの URL が `app://site-vantage/` の下であること。
+レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)と 3D モデルの口(§13.7)だけとする。URL・ヘッダ・ストレージのパスを引数に取る口を持たず、レンダラは ID と層とバイトの範囲でだけ対象を指す。受け口は次の 3 つと引数の型を確かめ、合わないものは処理せずに拒む: 呼び出し元がアプリの作った唯一のウィンドウの `webContents` であること、送信元がその主フレームであること、主フレームの URL が `app://site-vantage/` の下であること。
 
 | 口 | 向き | 渡すもの | 返すもの | 検証・役割 |
 |---|---|---|---|---|
@@ -96,7 +97,7 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 
 - ウィンドウ: `sandbox`・`contextIsolation` を有効にし、`nodeIntegration`・`nodeIntegrationInWorker`・`webviewTag` を無効にする。開発者ツールは開発の条件でだけ開ける。多重起動は 1 つに絞り、2 つ目の起動は既存のウィンドウを前へ出す。
 - 移動: `will-navigate`・`will-redirect`・`will-attach-webview` を止め、新しいウィンドウを拒む。権限の要求と確認は断る。スペルチェックの辞書の取得先を `app://site-vantage/` へ向ける。
-- CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'` を全応答に付ける。配信は host が一致するときだけ解決し、外へ出るパスは 404 とする。
+- CSP: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob:` を全応答に付ける(WebAssembly と `blob:` は §13.17.2)。配信は host が一致するときだけ解決し、外へ出るパスは 404 とする。
 - 通信先の遮断: レンダラのセッションは `app://site-vantage/`・`blob:`・`data:`(開発の条件では `devtools:`)以外を遮断する。メインの通信はそれとは別の通信専用セッションから出し、保存しないメモリ上のセッションとする。通信専用セッションでは、登録したインスタンスのオリジンと、そのインスタンスが返した署名付き URL のオリジンだけを通す。リダイレクトも同じ判定にかかる。
 - 署名付き URL の先: インスタンスとオリジンが異なるものは `https` に限り、ループバック・私設・リンクローカルのアドレス、および名前解決の結果がそれらになるホストを拒む。拒んだデータセットは「応答が不正」の失敗とする。インスタンスと同じオリジンの URL はインスタンスの扱いに従う(私設のネットワークに置いたインスタンスを使えるようにするため)。
 - 証明書: 検証を上書きしない。OS の証明書ストアとプロキシの設定に従わせるため、Chromium のネットワーク層を使う `session.fetch` を通信の手段にする。
@@ -139,7 +140,7 @@ Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を
 
 ### 2.2. 画面の構成
 
-画面は 1 つで、ルーターを使わない。上からトップバー、その下に左パネル・中央パネル・右パネルを横に並べ、パネルの間にスライドグリッド(幅 5px。mmview2 と同じ見た目)を置く。追加と削除の確認だけをモーダルのダイアログで出す。
+画面は 1 つで、ルーターを使わない。上からトップバー、その下に左パネル・中央パネル・右パネルを横に並べ、パネルの間にスライドグリッド(幅 5px。mmview2 と同じ見た目)を置く。ダイアログはモーダルで出す(§2.8・§13.15)。
 
 ウィンドウの最小の大きさは 960 × 640 とする。
 
@@ -230,7 +231,7 @@ Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を
 
 ### 2.6. 右パネル
 
-節の見出しと操作の部品は §1.2 の比較の対象に合わせる。
+節の見出しと操作の部品は §1.2 の比較の対象に合わせる。上端のタブで「表示」「3D モデル」「ライブラリ」を切り替え(§13.9)、以下は「表示」の中身とする。
 
 - 表示の設定
   - 点の上限: 選択欄。200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億点。既定は 800 万点。
@@ -256,7 +257,7 @@ Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を
 ### 2.8. ダイアログ
 
 - インスタンスの追加: URL と表示名の入力欄、キャンセル、追加。追加の押下でメインが判定し、拒否の理由(形の誤り・`https` でない・一覧にある)を入力欄の下に出す。ダイアログは閉じない。表示名が空なら URL のホスト名を使う。
-- インスタンスの削除の確認: 対象の表示名と、ログインの情報も消える旨を出す。削除の後は §2.4.1 に従う。
+- インスタンスの削除の確認: 対象の表示名と、ログインの情報は消え 3D モデルの記録は残る旨を出す(§13.15.1)。削除の後は §2.4.1 に従う。
 
 どちらも `_base.scss` の `.modal-title`・`.form-field`・`.btn` の意匠に従い、Escape と枠の外の押下でキャンセルする。
 
@@ -426,6 +427,7 @@ stateDiagram-v2
 - 復号できない値は捨てて未ログインへ戻す(OS のユーザーが変わったときなど)。
 - キャッシュの上限と記録は §7.13。
 - 体積の計測の記録は §10.9。
+- 3D モデルと保存先の項目は §13.16.1 にある。
 
 ### 3.4. 認証・認可
 
@@ -465,6 +467,7 @@ stateDiagram-v2
 | REQ-60〜REQ-69 | §10 | §10.11 |
 | REQ-70〜REQ-75 | §11 | §11.11 |
 | REQ-80〜REQ-87 | §12 | §12.12 |
+| REQ-90〜REQ-133 | §13 | §13.25 |
 | 要件 §4.1 | §1.1、§1.3、§4.1、§4.6.2 | FT-62(残りは総合試験) |
 | 要件 §4.2 | §1.3、§1.4、§3.3、§3.4 | FT-25、FT-39、FT-41、FT-72、FT-78、FT-80、FT-83〜FT-88 |
 | 要件 §4.3 | §1.5、§2.4.1 | FT-24、FT-89 |

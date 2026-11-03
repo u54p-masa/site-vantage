@@ -61,11 +61,11 @@ cases:
     status: active
     priority: normal
     target: "src/shared/result.ts"
-    design_ref: "detailed-design.md §3.3、detailed-design.md §8.4.2、detailed-design.md §11.1、detailed-design.md §9.1"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §8.4.2、detailed-design.md §11.1、detailed-design.md §9.1、detailed-design.md §14.4.3"
     spec_file: site-vantage/test/shared/result.test.ts
     implemented: true
-    input: "成功の値と、status あり・なしの失敗を作る。INVALID_REASONS を読む"
-    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate・cacheTooSmall・diskFull・diskError・offline・storage と完全一致する。4. INVALID_REASONS が encoding・noPosition・noRgb・metadata・transform・range・length・decompress・signedUrl・response・icon と完全一致する"
+    input: "成功の値と、status あり・なしの失敗と、retryAfterMs ありの rateLimited の失敗を作る。INVALID_REASONS を読む"
+    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate・cacheTooSmall・diskFull・diskError・offline・storage と、3D モデルの保存先の readOnly・conflict・outcomeUnknown・rateLimited・noSpace・authRequired・reauthResumable・corrupt・storageUnavailable の 27 種と完全一致する。4. rateLimited の error が retryAfterMs を持つ。5. INVALID_REASONS が encoding・noPosition・noRgb・metadata・transform・range・length・decompress・signedUrl・response・icon と完全一致する"
 
   - id: UT-175
     type: blackbox
@@ -73,12 +73,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/shared/bridge-api.ts"
-    design_ref: "functional-design.md §1.3、functional-design.md §7.12、requirements.md §4.2、functional-design.md §10.3、detailed-design.md §13.4、functional-design.md §8.2"
+    target: "src/shared/bridge-api.ts と src/shared/model3d-api.ts のチャネルの一覧"
+    design_ref: "functional-design.md §1.3、functional-design.md §7.12、requirements.md §4.2、functional-design.md §10.3、detailed-design.md §13.4、functional-design.md §8.2、functional-design.md §13.7、detailed-design.md §14.4.1"
     spec_file: site-vantage/test/shared/bridge-api.test.ts
     implemented: true
-    input: "チャネルの一覧を読む"
-    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:model・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel・volume:list・volume:load・volume:save・volume:delete・measure:list・measure:put・measure:remove・pois:list・poi:icon・cache:get・cache:clear・cache:pin・cache:resume・cache:check・cache:cancel-pin・cache:unpin の 35 本と auth:changed・cache:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
+    input: "2 つのファイルのチャネルの一覧を読んで合わせる"
+    expected: "1. settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:model・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel・volume:list・volume:load・volume:save・volume:delete・measure:list・measure:put・measure:remove・pois:list・poi:icon・cache:get・cache:clear・cache:pin・cache:resume・cache:check・cache:cancel-pin・cache:unpin の 35 本と auth:changed・cache:changed・connectivity:changed に完全一致する。2. invoke は本体の 35 本と詳細設計 §14.4.1 の model3d の 23 本と app:close の計 59 本で重ならない。3. メインからの知らせが auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested の 6 本。4. URL を引数に持つ口は instances:add の他に無い"
 
   - id: UT-176
     type: blackbox
@@ -126,11 +126,11 @@ cases:
     status: active
     priority: high
     target: "src/main/ipc.ts"
-    design_ref: "detailed-design.md §3.3"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §14.1.1"
     spec_file: site-vantage/test/main/ipc.test.ts
     implemented: true
-    input: "ハンドラ本体が目印を含む Error を投げる"
-    expected: "invoke が拒否にならず ok: false で、戻りの直列化に目印が無い"
+    input: "ハンドラ本体が a. 目印を含む Error b. IvionError(forbidden) c. 目印を含む message の StorageError(conflict) を投げる"
+    expected: "1. どれも invoke が拒否にならず ok: false で、戻りの直列化に目印が無い。2. b は kind forbidden、c は kind conflict(toResultError を持つ例外はその値を写す)"
 
   - id: UT-180
     type: blackbox
@@ -165,11 +165,11 @@ cases:
     status: active
     priority: high
     target: "src/preload/preload.ts"
-    design_ref: "detailed-design.md §1.3、detailed-design.md §8.4.1、requirements.md §4.2"
+    design_ref: "detailed-design.md §1.3、detailed-design.md §8.4.1、detailed-design.md §14.1.2、requirements.md §4.2"
     spec_file: site-vantage/test/main/preload.test.ts
     implemented: true
     input: "偽の contextBridge と ipcRenderer で読み込み、公開された値を見る"
-    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・cache:changed の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. measureList・measurePut・measureRemove を含む各関数が決まったチャネルへ決まった引数だけを渡す。4. 購読の解除ができ、event の sender を渡さない。5. MessagePort を受け渡さない"
+    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. measureList・measurePut・measureRemove と 3D モデルの口を含む各関数が決まったチャネルへ決まった引数だけを渡す。4. 購読の解除ができ、event の sender を渡さない。5. MessagePort を受け渡さない"
 
   - id: UT-183
     type: blackbox
@@ -204,11 +204,11 @@ cases:
     status: active
     priority: high
     target: "src/main/app-protocol.ts"
-    design_ref: "detailed-design.md §1.2、requirements.md §4.2"
+    design_ref: "detailed-design.md §1.2、detailed-design.md §14.5.3、requirements.md §4.2"
     spec_file: site-vantage/test/main/app-protocol.test.ts
     implemented: true
     input: "app://site-vantage/・app://site-vantage/a.js・app://other/a.js・..・%2e%2e・%2f・%5c を含むパス・無いファイル"
-    expected: "前の 2 つだけ 200。他は 404。すべての応答に CSP が付き、connect-src が 'self' で外のスクリプトの出どころが無い"
+    expected: "前の 2 つだけ 200。他は 404。すべての応答に CSP が付き、connect-src が 'self' と blob: だけ、script-src が 'self' と 'wasm-unsafe-eval' だけで、外のスクリプトの出どころが無い"
 
   - id: UT-186
     type: blackbox
@@ -556,11 +556,11 @@ cases:
     status: active
     priority: high
     target: "src/main/main.ts の差し込み口の配線"
-    design_ref: "detailed-design.md §3.4、detailed-design.md §8.4.3、detailed-design.md §11.1"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §8.4.3、detailed-design.md §11.1、detailed-design.md §14.10"
     spec_file: site-vantage/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を真にして起こし、setTokens に目印のトークンを渡して instances:list・instances:select・sites:list を呼び、各口を読む。executeJavaScript の戻りを null と値で替える"
-    expected: "1. 口は cacheStats・volumeResult を含めて 10 個。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
+    expected: "1. 口は 13(本体の 8 つと cacheStats・volumeResult・storageFault・storageStats・storageRecover)。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
 
   - id: UT-373
     type: blackbox

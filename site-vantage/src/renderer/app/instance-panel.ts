@@ -56,6 +56,7 @@ export class InstancePanel {
 
   protected askRemove(instance: InstanceView): void {
     this.menuFor.set(null);
-    this.instances.dialog.set({ type: 'remove', instance });
+    // 選択中のインスタンスは削除の確認より前に未保存の確認を待つ(機能設計 §13.15.2)。
+    void this.instances.requestRemove(instance);
   }
 }
