@@ -22,7 +22,31 @@ import {
   parseCloudReadNode,
   parseSettingsPatch,
 } from '../shared/bridge-api.ts';
-import { type Result, err, ok } from '../shared/result.ts';
+import { type Result, type ResultError, err, ok } from '../shared/result.ts';
+import {
+  APP_CLOSE_CHANNELS,
+  type FileRefDto,
+  MODEL3D_CHANNELS,
+  MODEL3D_LIMITS,
+  isFileRole,
+  isHandle,
+  isIdString,
+  isOffset,
+  isOperationId,
+  isReadSize,
+  isTotalBytes,
+  isVersionString,
+  isWriteId,
+  normalizeCategoryName,
+  normalizeFileName,
+  parseArea,
+  parseFileRef,
+  parseLibraryItemInput,
+  parsePlacementInput,
+  parseWriteCondition,
+} from '../shared/model3d-api.ts';
+import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
+import type { PlacementScope } from './model3d/storage-provider.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
 import type { ResolveHost } from './address-policy.ts';
 import { AuthFlow } from './auth-flow.ts';
@@ -74,18 +98,29 @@ export interface IpcRecord {
   readonly rejected?: true;
 }
 
-export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, handlers: IpcHandlers, record?: (entry: IpcRecord) => void): void {
+/** 1 つのチャネルの受け口を登録する関数(送り手の検査・Result への写し・記録を共有する)。 */
+export type Registrar = (channel: string, fn: (...args: unknown[]) => unknown) => void;
+
+/** toResultError() を持つ例外(IvionError・StorageError・InvalidArgumentError)。 */
+const hasResultError = (error: unknown): error is { toResultError(): ResultError } =>
+  error instanceof Error && typeof (error as { toResultError?: unknown }).toResultError === 'function';
+
+/**
+ * 受け口の登録(詳細設計 §14.1.1)。registerIpc と registerModel3dIpc が共有する。
+ * 例外は toResultError() を持つものだけその値を写し、他は文(URL・パスを含みうる)を捨てて invalid にする。
+ */
+export function createRegistrar(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, record?: (entry: IpcRecord) => void): Registrar {
   const run = async (fn: (...args: unknown[]) => unknown, args: unknown[]): Promise<Result<unknown>> => {
     try {
       return ok(await fn(...args));
     } catch (error) {
-      if (error instanceof IvionError) return { ok: false, error: error.toResultError() };
+      if (hasResultError(error)) return { ok: false, error: error.toResultError() };
       // 未知の例外の文は URL を含みうるので捨てる。
       safeLog('ipcFailed');
       return err('invalid', { reason: 'response' });
     }
   };
-  const handle = (channel: string, fn: (...args: unknown[]) => unknown): void => {
+  return (channel, fn) => {
     ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<Result<unknown>> => {
       if (!isTrustedSender(event, getApp())) {
         record?.({ channel, args, rejected: true });
@@ -96,6 +131,10 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
       return result;
     });
   };
+}
+
+export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, handlers: IpcHandlers, record?: (entry: IpcRecord) => void): void {
+  const handle = createRegistrar(ipcMain, getApp, record);
   const instanceId = (v: unknown): string => {
     if (!isNonEmptyString(v)) throw badArgument();
     return v;
@@ -143,6 +182,76 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
   });
 }
 
+/**
+ * 3D モデルと app:close の受け口(詳細設計 §14.4)。形と上限を shared/model3d-api.ts の検証関数で確かめ、違反は保存先へ渡さず invalidArgument にする。
+ * ID の形は見ず(Model3dBackend が保存先の isRecordId に問う)、取り回し番号の引き当ても Model3dBackend が行う。
+ * appClose は閉じる要求を送る前なら invalidArgument を投げる(詳細設計 §14.8.4)。
+ */
+export function registerModel3dIpc(
+  ipcMain: Pick<IpcMain, 'handle'>,
+  getApp: () => WebContents | null,
+  handlers: Model3dHandlers,
+  appClose: () => void,
+  record?: (entry: IpcRecord) => void,
+): void {
+  const handle = createRegistrar(ipcMain, getApp, record);
+  const C = MODEL3D_CHANNELS;
+  const need = <T>(value: T | null): T => {
+    if (value === null) throw badArgument();
+    return value;
+  };
+  const is = <T>(guard: (v: unknown) => v is T) => (v: unknown): T => {
+    if (!guard(v)) throw badArgument();
+    return v;
+  };
+  const orNull = <T>(check: (v: unknown) => T) => (v: unknown): T | null => (v === null ? null : check(v));
+  const handleArg = is(isHandle);
+  const id = is(isIdString);
+  const version = is(isVersionString);
+  const opId = is(isOperationId);
+  const category = (v: unknown): string => need(normalizeCategoryName(v));
+  const fileName = (v: unknown): string => need(normalizeFileName(v));
+  const ref = (v: unknown): FileRefDto => need(parseFileRef(v));
+  const role = is(isFileRole);
+  const total = is(isTotalBytes);
+  const chunk = (v: unknown): Uint8Array => {
+    if (!(v instanceof Uint8Array) || v.byteLength < 1 || v.byteLength > MODEL3D_LIMITS.chunkBytes) throw badArgument();
+    return v;
+  };
+
+  handle(C.status, () => handlers.status());
+  handle(C.authStart, () => handlers.authStart());
+  handle(C.placementsList, (h) => handlers.placementsList(handleArg(h)));
+  handle(C.placementGet, (h, i) => handlers.placementGet(handleArg(h), id(i)));
+  handle(C.placementPut, (h, i, input, v, op) =>
+    handlers.placementPut(handleArg(h), orNull(id)(i), need(parsePlacementInput(input)), orNull(version)(v), orNull(opId)(op)),
+  );
+  handle(C.placementRemove, (h, i, v) => handlers.placementRemove(handleArg(h), id(i), version(v)));
+  handle(C.libraryList, () => handlers.libraryList());
+  handle(C.libraryPut, (i, input, v, create, op) =>
+    handlers.libraryPut(orNull(id)(i), need(parseLibraryItemInput(input)), orNull(version)(v), orNull(category)(create), orNull(opId)(op)),
+  );
+  handle(C.libraryRemove, (i, v) => handlers.libraryRemove(id(i), version(v)));
+  handle(C.categoryAdd, (name) => handlers.categoryAdd(category(name)));
+  handle(C.categoryRename, (from, to) => handlers.categoryRename(category(from), category(to)));
+  handle(C.categoryRemove, (name) => handlers.categoryRemove(category(name)));
+  handle(C.fileStat, (r) => handlers.fileStat(ref(r)));
+  handle(C.fileRead, (r, offset, size, v) => {
+    if (!isOffset(offset) || !isReadSize(size) || !Number.isSafeInteger(offset + size)) throw badArgument();
+    return handlers.fileRead(ref(r), offset, size, version(v));
+  });
+  handle(C.prepareBegin, (op, area, r, name, bytes) => handlers.prepareBegin(opId(op), need(parseArea(area)), role(r), fileName(name), total(bytes)));
+  handle(C.convertedBegin, (r, bytes, condition) => handlers.convertedBegin(ref(r), total(bytes), need(parseWriteCondition(condition))));
+  handle(C.writeChunk, (w, offset, bytes) => handlers.writeChunk(is(isWriteId)(w), is(isOffset)(offset), chunk(bytes)));
+  handle(C.writeFinish, (w) => handlers.writeFinish(is(isWriteId)(w)));
+  handle(C.writeAbort, (w) => handlers.writeAbort(is(isWriteId)(w)));
+  handle(C.prepareCopy, (op, from, r, name) => handlers.prepareCopy(opId(op), ref(from), role(r), fileName(name)));
+  handle(C.opQuery, (op) => handlers.opQuery(opId(op)));
+  handle(C.opAbort, (op) => handlers.opAbort(opId(op)));
+  handle(C.cancel, (op) => handlers.cancel(opId(op)));
+  handle(APP_CLOSE_CHANNELS.close, () => appClose());
+}
+
 export interface BackendDeps {
   readonly settings: SettingsStore;
   readonly instances: InstanceStore;
@@ -164,13 +273,16 @@ interface Connection {
 }
 
 /** メインの状態: 選択中のインスタンス・インスタンスごとの接続・開いているサイト(選択はメインが持つ)。 */
-export class Backend implements IpcHandlers {
+export class Backend implements IpcHandlers, SiteScopes {
   readonly #deps: BackendDeps;
   readonly #connections = new Map<string, Connection>();
   readonly #gate = new ReadGate();
   readonly #openGate = new ReadGate(MAX_CONCURRENT_DATASET_OPENS, Number.POSITIVE_INFINITY);
   #selectedId: string | null = null;
   #session: SiteSession | null = null;
+  /** 開いているサイトの配置の範囲(詳細設計 §14.4.1)。 */
+  #scope: PlacementScope | null = null;
+  readonly #siteListeners = new Set<(site: OpenSite | null) => void>();
   #nextHandle = 1;
   /** インスタンスごとの版の判定(真は 11.9.5 より古い)。 */
   readonly #oldVersion = new Map<string, boolean>();
@@ -328,9 +440,12 @@ export class Backend implements IpcHandlers {
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
     this.#session = session;
+    this.#scope = { instanceUrl: this.#deps.instances.get(instanceId)?.url ?? '', siteId };
     try {
       const old = this.#oldVersion.get(instanceId) === true;
-      return { handle: session.handle, datasets: await session.listDatasets(old) };
+      const opened = { handle: session.handle, datasets: await session.listDatasets(old) };
+      if (this.#session === session) this.#emitSite({ handle: session.handle, scope: this.#scope });
+      return opened;
     } catch (error) {
       if (this.#session === session) this.siteClose();
       throw error;
@@ -355,8 +470,27 @@ export class Backend implements IpcHandlers {
   }
 
   siteClose(): void {
+    const wasOpen = this.#session !== null;
     this.#session?.close();
     this.#session = null;
+    this.#scope = null;
+    if (wasOpen) this.#emitSite(null);
+  }
+
+  #emitSite(site: OpenSite | null): void {
+    for (const listener of [...this.#siteListeners]) listener(site);
+  }
+
+  /** サイトを開いた・閉じた・選択が変わったことの聞き手(Model3dBackend が使う)。 */
+  onSiteChanged(listener: (site: OpenSite | null) => void): () => void {
+    this.#siteListeners.add(listener);
+    return () => void this.#siteListeners.delete(listener);
+  }
+
+  /** 開いているサイトの番号を配置の範囲へ引く。閉じた番号は aborted(詳細設計 §14.4.1)。 */
+  placementScope(handle: number): PlacementScope {
+    this.#open(handle);
+    return this.#scope as PlacementScope;
   }
 
   /** 開いているサイトの番号でなければ aborted(機能設計 §1.3)。 */

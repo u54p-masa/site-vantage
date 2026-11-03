@@ -96,3 +96,12 @@ export function farPlane(p: Vec3, box: Box3): number {
   const d = [0, 1, 2].map((i) => Math.max(Math.abs(p[i]! - box.min[i]!), Math.abs(p[i]! - box.max[i]!)));
   return Math.max(FIT_NEAR_M + 1, Math.hypot(d[0]!, d[1]!, d[2]!) * 1.01);
 }
+
+/** 今の向きのまま、球を縦横の画角の狭いほうに収める距離へ視点を移す(3D モデルへ視点を移す。詳細設計 §14.6.4)。半径が 0 以下・有限でなければ null。 */
+export function fitSphereView(cam: CloudCamera, center: Vec3, radius: number, aspect: number): CloudCamera | null {
+  if (!(radius > 0) || !Number.isFinite(radius) || !center.every(Number.isFinite)) return null;
+  const halfV = (cam.fov * Math.PI) / 360;
+  const halfH = Math.atan(Math.tan(halfV) * Math.max(aspect, 1e-3));
+  const distance = radius / Math.sin(Math.min(halfV, halfH));
+  return { ...cam, position: sub(center, scale(direction(cam.yaw, cam.pitch), distance)) };
+}

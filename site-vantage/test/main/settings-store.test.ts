@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { registerIpc } from '../../src/main/ipc.ts';
 import { SETTINGS_BROKEN_FILE, SETTINGS_FILE, SETTINGS_VERSION, SettingsStore } from '../../src/main/settings-store.ts';
-import { CHANNELS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
+import { CHANNELS, DEFAULT_MODEL3D_SETTINGS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
 import { makeBackend } from './backend-harness.ts';
 import { fakeIpcMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -25,7 +25,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, model3d: DEFAULT_MODEL3D_SETTINGS });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -46,7 +46,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['instances', 'language', 'model3d', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -208,3 +208,95 @@ function ipcOver(m: ReturnType<typeof makeBackend>) {
   registerIpc(ipcMain, () => contents, m.b);
   return { call: (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...a) };
 }
+
+describe('3D モデルの設定と保存先の項目', () => {
+  const D = DEFAULT_MODEL3D_SETTINGS;
+
+  it('UT-1275 a. model3d なしは既定(自動プレビュー ON・枠を表示・同時変形 OFF・大きいアイコン)', () => {
+    const s = new SettingsStore(withFile({ version: 1 }));
+    expect(s.settings.model3d).toEqual({ autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l' });
+    expect(s.loadFailed).toBe(false);
+    expect(SETTINGS_VERSION).toBe(1);
+  });
+
+  it.each([
+    ['autoPreview が文字列', { autoPreview: 'yes' }, 'autoPreview'],
+    ['simultaneous が数値', { simultaneous: 1 }, 'simultaneous'],
+    ['libraryView が知らない表示形式', { libraryView: 'huge' }, 'libraryView'],
+    ['selectionBox.visible が文字列', { selectionBox: { visible: 'no' } }, 'selectionBox.visible'],
+    ['selectionBox.color が名前', { selectionBox: { color: 'blue' } }, 'selectionBox.color'],
+    ['透明度 −0.1', { selectionBox: { opacity: -0.1 } }, 'selectionBox.opacity'],
+    ['透明度 1.1', { selectionBox: { opacity: 1.1 } }, 'selectionBox.opacity'],
+  ] as const)('UT-1275 b. %s はその項目だけ既定で loadFailed 偽', (_label, bad, key) => {
+    const good = { autoPreview: false, selectionBox: { visible: false, color: '#FF0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list' };
+    const value = { ...good, ...bad, selectionBox: { ...good.selectionBox, ...('selectionBox' in bad ? bad.selectionBox : {}) } };
+    const s = new SettingsStore(withFile({ version: 1, model3d: value }));
+    expect(s.loadFailed).toBe(false);
+    const expected = { autoPreview: false, selectionBox: { visible: false, color: '#ff0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list' } as Record<string, unknown> & { selectionBox: Record<string, unknown> };
+    if (key.startsWith('selectionBox.')) {
+      const k = key.slice('selectionBox.'.length) as keyof typeof D.selectionBox;
+      expected.selectionBox[k] = D.selectionBox[k];
+    } else expected[key] = D[key as 'autoPreview' | 'simultaneous' | 'libraryView'];
+    expect(s.settings.model3d).toEqual(expected);
+    // 他の設定の項目は既定のまま。
+    expect(s.settings.pointSize).toBe(DEFAULT_SETTINGS.pointSize);
+  });
+
+  it('UT-1275 b. model3d が配列・selectionBox が文字列は既定', () => {
+    expect(new SettingsStore(withFile({ version: 1, model3d: [1] })).settings.model3d).toEqual(D);
+    expect(new SettingsStore(withFile({ version: 1, model3d: { selectionBox: 'x' } })).settings.model3d).toEqual(D);
+  });
+
+  it('UT-1275 c. settings:update の範囲の外は invalidArgument でファイルが変わらない。範囲の中は反映する', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    const { call } = ipcOver(m);
+    for (const model3d of [
+      { selectionBox: { opacity: -0.1 } },
+      { selectionBox: { opacity: 1.1 } },
+      { selectionBox: { color: 'blue' } },
+      { selectionBox: { visible: 'x' } },
+      { selectionBox: { extra: 1 } },
+      { selectionBox: [] },
+      { libraryView: 'huge' },
+      { autoPreview: 1 },
+      { simultaneous: 'x' },
+      { unknown: true },
+      null,
+    ]) {
+      expect(await call(CHANNELS.settingsUpdate, { model3d }), JSON.stringify(model3d)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+      expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    }
+    const r = (await call(CHANNELS.settingsUpdate, { model3d: { selectionBox: { opacity: 1, color: '#ABCDEF' }, libraryView: 'icon-s' } })) as { ok: true; value: { model3d: unknown } };
+    expect(r.value.model3d).toEqual({ ...D, selectionBox: { visible: true, color: '#abcdef', opacity: 1 }, libraryView: 'icon-s' });
+    expect(fileOf(d)['model3d']).toEqual(r.value.model3d);
+    expect(fileOf(d)['version']).toBe(1);
+    const again = (await call(CHANNELS.settingsUpdate, { model3d: { autoPreview: false, simultaneous: true, selectionBox: { visible: false, opacity: 0 } } })) as { ok: true; value: { model3d: unknown } };
+    expect(again.value.model3d).toEqual({ autoPreview: false, selectionBox: { visible: false, color: '#abcdef', opacity: 0 }, simultaneous: true, libraryView: 'icon-s' });
+  });
+
+  it('UT-1276 settings.json の storage は形を見ずに持って書き戻し、レンダラへ出さず更新で受けない', async () => {
+    const storage = { type: 'future', options: { x: 1, y: [2] } };
+    const d = withFile({ version: 1, storage });
+    const m = makeBackend(d);
+    expect(m.settings.storage).toEqual(storage);
+    const { call } = ipcOver(m);
+    const got = (await call(CHANNELS.settingsGet)) as { value: { settings: Record<string, unknown> } };
+    expect(Object.keys(got.value.settings)).not.toContain('storage');
+    expect(Object.keys(got.value)).not.toContain('storage');
+    expect(await call(CHANNELS.settingsUpdate, { storage: { type: 'local' } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { theme: 'dark' })).toMatchObject({ ok: true });
+    expect(fileOf(d)['storage']).toEqual(storage);
+    expect(fileOf(d)['theme']).toBe('dark');
+    // 型を外して store へ直接渡しても storage は変わらない。
+    m.settings.patch({ storage: { type: 'local' }, theme: 'light' } as unknown as SettingsPatch);
+    expect(fileOf(d)['storage']).toEqual(storage);
+    expect(Object.keys(m.settings.settings)).not.toContain('storage');
+    // 項目が無ければ書かない。
+    const plain = tmp();
+    new SettingsStore(plain).patch({ theme: 'dark' });
+    expect(Object.keys(fileOf(plain))).not.toContain('storage');
+  });
+});

@@ -74,3 +74,24 @@ describe('UT-286 メインが返した反映後の設定を signal の写しに�
     expect(s.settings()).toEqual(returned);
   });
 });
+
+describe('UT-1388 3D モデルの設定は変えた時点で settings:update を model3d の項目だけで呼ぶ', () => {
+  it('変えるたびに model3d の項目だけで呼び、拒まれたら前の値のまま', async () => {
+    // メインは値を持ち、変更を重ねて返す。
+    let main = DEFAULT_SETTINGS;
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok((main = mergeSettings(main, p))));
+    const s = new SettingsService({ settingsGet: async () => ok({ settings: DEFAULT_SETTINGS, osLanguage: 'ja', encryptionAvailable: true, loadFailed: false }), settingsUpdate });
+    await s.load();
+    await s.setModel3d({ autoPreview: false });
+    await s.setModel3d({ selectionBox: { opacity: 0.8 } });
+    await s.setModel3d({ libraryView: 'list' });
+    expect(settingsUpdate.mock.calls.map((c) => c[0])).toEqual([{ model3d: { autoPreview: false } }, { model3d: { selectionBox: { opacity: 0.8 } } }, { model3d: { libraryView: 'list' } }]);
+    expect(settingsUpdate.mock.calls.every((c) => Object.keys(c[0]).join() === 'model3d' && !('storage' in c[0]))).toBe(true);
+    expect(s.settings().model3d).toEqual({ ...DEFAULT_SETTINGS.model3d, autoPreview: false, selectionBox: { ...DEFAULT_SETTINGS.model3d.selectionBox, opacity: 0.8 }, libraryView: 'list' });
+    // 拒まれたら前の値のまま。
+    const before = s.settings().model3d;
+    settingsUpdate.mockResolvedValueOnce(err('invalidArgument'));
+    await s.setModel3d({ simultaneous: true });
+    expect(s.settings().model3d).toEqual(before);
+  });
+});

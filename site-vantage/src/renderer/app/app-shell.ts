@@ -1,4 +1,4 @@
-// 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルを並べ、列の幅と開閉は設定へ保存する。
+// 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルを並べ、列の幅と開閉は設定へ保存する。右パネルはタブ(機能設計 §13.9)。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
@@ -8,8 +8,7 @@ import { InstanceAddDialog } from './instance-add-dialog.ts';
 import { InstancePanel } from './instance-panel.ts';
 import { LoginSection } from './login-section.ts';
 import { NoticeBar } from './notice-bar.ts';
-import { SettingsPanel } from './settings-panel.ts';
-import { SiteInfo } from './site-info.ts';
+import { RightTabs } from './model3d/right-tabs.ts';
 import { SiteList } from './site-list.ts';
 import { SPLITTER_PX, dragColumnWidth, fitColumns, trackSplitDrag } from './splitter.ts';
 import { TopBar } from './top-bar.ts';
@@ -18,7 +17,7 @@ import { Viewport } from './viewport.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, SiteInfo, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, RightTabs, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -42,8 +41,7 @@ import { Viewport } from './viewport.ts';
       @if (panels().right.open) {
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
         <aside class="panel" data-testid="right-panel">
-          <sv-settings-panel />
-          <sv-site-info />
+          <sv-right-tabs />
         </aside>
       }
     </div>

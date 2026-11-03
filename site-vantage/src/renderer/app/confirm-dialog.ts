@@ -1,18 +1,88 @@
-// インスタンスの削除の確認(機能設計 §2.8)。_base.scss の .modal で出し、Escape と枠の外の押下でキャンセルする。
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+// 確認のダイアログ(機能設計 §2.8・§13.15)。_base.scss の .modal で出し、Escape と枠の外の押下でキャンセルする。
+// 出すものは先に当たったもの: 未保存の確認(UnsavedGuardService)→ 3D モデルの確認(ConfirmRequests)→ インスタンスの削除。
+// 3D モデルの確認は「入力がカテゴリ名と一致するまで押せない」形を持つ(アイテムを含むカテゴリの削除)。
+import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
+import { UnsavedGuardService } from '../services/unsaved-guard.service.ts';
+
+/** 3D モデルの確認(機能設計 §13.15.1)。文言は訳した後の文字列で渡す。 */
+export interface ConfirmRequest {
+  readonly title: string;
+  readonly body: string;
+  /** 本文の下に並べる行(件数・先頭 5 件のタイトル・警告)。 */
+  readonly lines?: readonly string[];
+  readonly confirmLabel: string;
+  /** 入力がこの文字列と一致するまで確定を押せない。 */
+  readonly match?: string;
+  readonly matchLabel?: string;
+}
+
+/** 3D モデルの確認の受け口。ask は確定で真、キャンセルで偽。前の確認が残っていればキャンセルとして閉じる。 */
+@Injectable({ providedIn: 'root' })
+export class ConfirmRequests {
+  readonly current = signal<ConfirmRequest | null>(null);
+  #resolve: ((ok: boolean) => void) | null = null;
+
+  ask(request: ConfirmRequest): Promise<boolean> {
+    this.#resolve?.(false);
+    this.current.set(request);
+    return new Promise((resolve) => {
+      this.#resolve = resolve;
+    });
+  }
+
+  answer(ok: boolean): void {
+    const resolve = this.#resolve;
+    this.#resolve = null;
+    this.current.set(null);
+    resolve?.(ok);
+  }
+}
 
 @Component({
   selector: 'sv-confirm-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'close()' },
   template: `
-    @if (target(); as t) {
+    @if (unsaved(); as u) {
+      <div class="modal-backdrop" (pointerdown)="guard.answer(false)"></div>
+      <div class="modal" role="dialog" aria-modal="true" data-testid="dialog">
+        <h2 class="modal-title">{{ i18n.t('model3d.confirm.unsavedTitle') }}</h2>
+        <p class="body" data-testid="dialog-body">{{ i18n.t('model3d.confirm.unsavedBody', { count: u.count }) }}</p>
+        @if (u.busy) {
+          <p class="body warn">{{ i18n.t('model3d.confirm.unsavedBusy') }}</p>
+        }
+        <div class="btn-row">
+          <button type="button" class="btn" data-testid="dialog-cancel" (click)="guard.answer(false)">{{ i18n.t('dialog.cancel') }}</button>
+          <button type="button" class="btn btn-danger" data-testid="dialog-confirm" (click)="guard.answer(true)">{{ i18n.t('model3d.confirm.unsavedConfirm') }}</button>
+        </div>
+      </div>
+    } @else if (requests.current(); as r) {
+      <div class="modal-backdrop" (pointerdown)="close()"></div>
+      <div class="modal" role="dialog" aria-modal="true" data-testid="dialog">
+        <h2 class="modal-title">{{ r.title }}</h2>
+        <p class="body" data-testid="dialog-body">{{ r.body }}</p>
+        @for (line of r.lines ?? []; track $index) {
+          <p class="body line">{{ line }}</p>
+        }
+        @if (r.match !== undefined) {
+          <label class="match">
+            <span>{{ r.matchLabel }}</span>
+            <input type="text" data-testid="dialog-match" [value]="typed()" (input)="typed.set($any($event.target).value)" />
+          </label>
+        }
+        <div class="btn-row">
+          <button type="button" class="btn" data-testid="dialog-cancel" (click)="close()">{{ i18n.t('dialog.cancel') }}</button>
+          <button type="button" class="btn btn-danger" data-testid="dialog-confirm" [disabled]="r.match !== undefined && typed() !== r.match" (click)="confirmRequest()">{{ r.confirmLabel }}</button>
+        </div>
+      </div>
+    } @else if (target(); as t) {
       <div class="modal-backdrop" (pointerdown)="close()"></div>
       <div class="modal" role="dialog" aria-modal="true" data-testid="dialog">
         <h2 class="modal-title">{{ i18n.t('dialog.removeTitle') }}</h2>
         <p class="body">{{ i18n.t('dialog.removeBody', { name: t.name }) }}</p>
+        <p class="body">{{ i18n.t('dialog.removeModel3dNote') }}</p>
         <div class="btn-row">
           <button type="button" class="btn" data-testid="dialog-cancel" (click)="close()">{{ i18n.t('dialog.cancel') }}</button>
           <button type="button" class="btn btn-danger" data-testid="dialog-remove" (click)="remove(t.id)">{{ i18n.t('dialog.remove') }}</button>
@@ -21,19 +91,35 @@ import { InstanceService } from '../services/instance.service.ts';
     }
   `,
   styles: `
-    .body { margin: 0; font-size: 13px; }
+    .body { margin: 0 0 6px; font-size: 13px; }
+    .line { color: var(--muted); }
+    .warn { color: var(--state-warning-text); }
+    .match { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12px; }
+    .match input { padding: 4px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
   `,
 })
 export class ConfirmDialog {
   protected readonly i18n = inject(I18nService);
   readonly #instances = inject(InstanceService);
+  protected readonly guard = inject(UnsavedGuardService);
+  protected readonly requests = inject(ConfirmRequests);
+  protected readonly typed = signal('');
+  protected readonly unsaved = computed(() => this.guard.request());
   protected readonly target = computed(() => {
     const d = this.#instances.dialog();
     return d?.type === 'remove' ? d.instance : null;
   });
 
   protected close(): void {
-    if (this.target() !== null) this.#instances.dialog.set(null);
+    if (this.unsaved() !== null) this.guard.answer(false);
+    else if (this.requests.current() !== null) this.requests.answer(false);
+    else if (this.target() !== null) this.#instances.dialog.set(null);
+    this.typed.set('');
+  }
+
+  protected confirmRequest(): void {
+    this.typed.set('');
+    this.requests.answer(true);
   }
 
   protected async remove(id: string): Promise<void> {

@@ -42,4 +42,32 @@ describe('UT-339 vitest の除外が決めたものと一致する', () => {
     expect(s).toContain("include: ['test/**/*.test.ts']");
     for (const w of ["'src/main/main.ts'", "'src/renderer/app/**'", 'view-engine', 'cloud-view', 'cloud-material', 'node-decoder.worker']) expect(s, w).toContain(w);
   });
+
+  it('2. 3D モデルの worker の入口と WebGL の描画を除き、偽の保存先と失敗の包みは除かない', () => {
+    const s = readFileSync(join(process.cwd(), 'vitest.config.ts'), 'utf8');
+    const exclude = /exclude:\s*\[([\s\S]*?)\]/.exec(s)?.[1] ?? '';
+    for (const w of ["'src/renderer/view/model3d/occt.worker.ts'", "'src/renderer/view/model3d/preview-engine.ts'"]) expect(exclude, w).toContain(w);
+    for (const w of ['memory-storage', 'faulty-storage']) expect(exclude.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'), w).not.toContain(w);
+  });
+});
+
+describe('UT-1320 angular.json は 2 つの wasm を決めた場所へ写し、package.json の依存の版は mmview2 にそろう', () => {
+  interface Asset { readonly glob: string; readonly input: string; readonly output: string }
+  it('1. assets の 2 行', () => {
+    const angular = JSON.parse(readFileSync(join(process.cwd(), 'angular.json'), 'utf8')) as { projects: { renderer: { architect: { build: { options: { assets: (Asset | string)[] } } } } } };
+    const assets = angular.projects.renderer.architect.build.options.assets.filter((a): a is Asset => typeof a === 'object');
+    expect(assets).toContainEqual({ glob: 'web-ifc.wasm', input: 'node_modules/web-ifc', output: 'wasm/web-ifc' });
+    expect(assets).toContainEqual({ glob: 'occt-import-js.wasm', input: 'node_modules/occt-import-js/dist', output: 'wasm/occt' });
+  });
+
+  it('2・3. 依存の版', () => {
+    const sv = read('package.json');
+    const lock = JSON.parse(readFileSync(join(process.cwd(), '../ng-apps/package-lock.json'), 'utf8')) as { packages: Record<string, { version?: string }> };
+    for (const name of ['fflate', 'urdf-loader', 'web-ifc']) {
+      const resolved = lock.packages[`node_modules/${name}`]?.version;
+      expect(resolved, name).toBeDefined();
+      expect(sv.dependencies?.[name], name).toBe(resolved);
+    }
+    expect(sv.dependencies?.['occt-import-js']).toBe('file:../ng-apps/occt-import-js-0.0.23-4gb.1.tgz');
+  });
 });

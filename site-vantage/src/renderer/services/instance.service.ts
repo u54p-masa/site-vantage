@@ -5,12 +5,17 @@ import type { ErrorKind, Result } from '../../shared/result.ts';
 
 type InstanceBridge = Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged'>;
 
+/** 未保存の確認の理由(詳細設計 §14.8.3)。 */
+export type InstanceConfirmReason = 'instance' | 'instanceRemove' | 'logout';
+
 export type InstanceDialog = { readonly type: 'add' } | { readonly type: 'remove'; readonly instance: InstanceView } | null;
 
 export class InstanceService {
   readonly #bridge: InstanceBridge;
   /** サイトの一覧を読むか閉じるかの判断の口。選択が変わるときは先に null で呼ぶ。 */
   #selectionListener: (selected: InstanceView | null) => void = () => undefined;
+  /** 未保存の確認(UnsavedGuardService.attach が置く)。無ければ確かめない。 */
+  #confirm: ((reason: InstanceConfirmReason) => Promise<boolean>) | null = null;
   readonly instances = signal<readonly InstanceView[]>([]);
   readonly selectedId = signal<string | null>(null);
   readonly selected = computed(() => this.instances().find((i) => i.id === this.selectedId()) ?? null);
@@ -36,6 +41,10 @@ export class InstanceService {
     this.#selectionListener = listener;
   }
 
+  setConfirm(confirm: ((reason: InstanceConfirmReason) => Promise<boolean>) | null): void {
+    this.#confirm = confirm;
+  }
+
   async load(): Promise<void> {
     const result = await this.#bridge.instancesList();
     if (!result.ok) return;
@@ -46,6 +55,9 @@ export class InstanceService {
 
   /** 行を押す。同じ行なら何もしない。サイトを先に閉じ、メインの選択が済んでから次を読む(sites:list はメインの選択を対象にするため)。 */
   async select(id: string | null): Promise<void> {
+    if (id === this.selectedId()) return;
+    // 未保存の確認を先に待つ。キャンセルなら何も変えない。
+    if (this.#confirm !== null && !(await this.#confirm('instance'))) return;
     if (id === this.selectedId()) return;
     this.selectedId.set(id);
     this.reason.set(null);
@@ -66,6 +78,12 @@ export class InstanceService {
     const result = await this.#bridge.instancesAdd(url, name === '' ? undefined : name);
     if (result.ok) this.instances.update((list) => [...list, result.value]);
     return result;
+  }
+
+  /** 削除の確認を開く。選択中のインスタンスなら、削除の確認より前に未保存の確認を待つ。 */
+  async requestRemove(instance: InstanceView): Promise<void> {
+    if (instance.id === this.selectedId() && this.#confirm !== null && !(await this.#confirm('instanceRemove'))) return;
+    this.dialog.set({ type: 'remove', instance });
   }
 
   async remove(id: string): Promise<Result<void>> {
@@ -107,6 +125,7 @@ export class InstanceService {
   }
 
   async logout(): Promise<void> {
+    if (this.#confirm !== null && !(await this.#confirm('logout'))) return;
     this.#noteAction(await this.#bridge.authLogout());
   }
 

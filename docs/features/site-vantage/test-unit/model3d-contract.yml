@@ -12,7 +12,7 @@ cases:
     target: "test/main/model3d/storage-contract.ts、src/main/model3d/memory-storage.ts・faulty-storage.ts・local-storage.ts の status"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.6.4"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "6 つの構成で束を流し、各構成の status() を読む"
     expected: "1. 6 つの構成で流れる試験の件数が同じ。2. guarantee がローカルと段 A は A、段 B は B で、FaultyStorage の包みは中身の値をそのまま返す。3. state が ready"
 
@@ -25,7 +25,7 @@ cases:
     target: "StorageProvider の prepare・FileWriter・putPlacement・listPlacements・readFile"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "操作 ID を 1 つ作り、モデル(20 MiB を 16 MiB と 4 MiB の 2 塊)とアイコンを準備して finish する。公開の前に一覧を読み、putPlacement(新規、操作 ID)の後に一覧・statFile・readFile を読む"
     expected: "1. 公開の前の一覧に記録が無い。2. 準備の finish は null を返す。3. 公開の後の一覧に 1 件あり、返った ID と版が一覧の値と同じ。4. モデルとアイコンの読んだバイト列が送ったものと一致する"
 
@@ -38,7 +38,7 @@ cases:
     target: "StorageProvider の putPlacement・queryOperation と FaultyStorage の「成立させてから応答を失う」"
     design_ref: "detailed-design.md §14.11.2、detailed-design.md §14.2、functional-design.md §13.3.5"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "FaultyStorage の規則を putPlacement・outcomeUnknown・1 回・成立させてから応答を失う、にして新規の公開を送る。続けて queryOperation(操作 ID)、同じ引数の putPlacement を送る"
     expected: "1. 1 回目は StorageError の outcomeUnknown。2. 照会は state done で、ID と版を持つ。3. 再送は照会と同じ ID と版を返す。4. 一覧の記録は 1 件"
 
@@ -51,7 +51,7 @@ cases:
     target: "StorageProvider の putItem・queryOperation"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.22.1"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "モデルとサムネイルを準備し、putItem(新規、作るカテゴリ「新規」、操作 ID)を、成立させてから応答を失う規則で送る。照会し、同じ引数で再送する"
     expected: "1. 照会が done。2. 再送が 1 回目の成立と同じ ID・版・目録の版と categoryCreated 真を返す。3. 一覧のアイテムが 1 件で、カテゴリ「新規」が 1 つ"
 
@@ -64,7 +64,7 @@ cases:
     target: "FileWriter.finish・queryOperation・prepare"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "FileWriter.finish に成立させてから応答を失う規則を置いて準備する。照会し、同じ操作 ID・役割・名前で準備をやり直してから公開する"
     expected: "1. 照会が prepared。2. やり直した準備で置き換わり、公開の後のファイルが 2 回目に送ったバイト列。3. 記録が 1 件"
 
@@ -77,7 +77,7 @@ cases:
     target: "FileWriter.write"
     design_ref: "detailed-design.md §14.2"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "全体 3 MiB の準備に 0 から 1 MiB、同じ 0 から 1 MiB、1 MiB から 2 MiB を送って finish し、公開して読む"
     expected: "読んだ大きさが 3 MiB で、中身が送った 3 MiB と一致する"
 
@@ -90,7 +90,7 @@ cases:
     target: "StorageProvider の queryOperation・abortOperation"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.2"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "a. 使っていない操作 ID b. 準備の finish の後 c. 公開の後 d. 準備の後に abortOperation e. 公開の後に abortOperation f. 使っていない操作 ID の abortOperation で照会する"
     expected: "a は none、b は prepared、c は done(公開の ID と版)、d は none、e は done のまま、f は失敗しない"
 
@@ -103,7 +103,7 @@ cases:
     target: "StorageProvider の queryOperation・recover"
     design_ref: "detailed-design.md §14.3.5、functional-design.md §13.3.5"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "公開してから時計を a. 24 時間ちょうど b. 24 時間 + 1 ms 進めて recover を呼び、照会と同じ引数の公開の再送をする"
     expected: "a は照会が done で、再送が同じ ID を返す。b は照会が none"
 
@@ -116,7 +116,7 @@ cases:
     target: "StorageProvider の putPlacement(段 A の構成)"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.4"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "ローカルと段 A の構成で、getPlacement で読んだ版を添えて中身の違う 2 回の putPlacement を Promise.all で送る。別に 1 回目を終えてから同じ版で 2 回目を送る"
     expected: "どちらも 1 回だけ成功し、もう一方が conflict。記録の中身は成功した側のもので、版は成功の戻りと同じ"
 
@@ -129,7 +129,7 @@ cases:
     target: "MemoryStorageProvider(段 B)の putPlacement と getPlacement"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.4"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     accepted_constraint: "requirements.md §7.2"
     input: "段 B の構成で、同じ版を添えた保存 X の読み比べの後に、保存 Y を割り込ませる(FaultyStorage の遅延の規則)。両方の応答の後に getPlacement する"
     expected: "1. X と Y がどちらも成功を返す。2. 読み直した中身がどちらか一方だけで、もう一方の書き手から見ると自分の書いた中身と違う"
@@ -143,7 +143,7 @@ cases:
     target: "StorageProvider の putItem・listLibrary"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.4"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "アイテム P と Q を持つ目録で、それぞれの版を添えた P と Q の更新を Promise.all で送る。続けて P だけを更新する"
     expected: "1. 両方が成功し、一覧に両方の変更がある。2. 目録の版は変わる。3. P だけの更新の前後で Q の版が同じ"
 
@@ -156,7 +156,7 @@ cases:
     target: "StorageProvider の putItem(段 A の構成)"
     design_ref: "functional-design.md §13.3.4"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "ローカルと段 A の構成で、アイテム P の同じ版を添えた 2 回の putItem を順に送る"
     expected: "1 回目が成功、2 回目が conflict で、P の中身は 1 回目のもの"
 
@@ -169,7 +169,7 @@ cases:
     target: "StorageProvider の removePlacement・removeItem"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.2"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "記録を更新した後に a. 更新の前の版 b. 今の版で removePlacement する。アイテムでも同じことを removeItem で行う。消した後に getPlacement と statFile を呼ぶ"
     expected: "a は conflict で記録が残る。b は filesLeft 偽で消え、その後の getPlacement と statFile が notFound"
 
@@ -182,7 +182,7 @@ cases:
     target: "FileWriter.write・StorageProvider の startAuth と FaultyStorage"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.3"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "全体 32 MiB の準備の 2 塊目の write に reauthResumable・1 回の規則を置く。startAuth を呼び、同じ手で 2 塊目から送り直して finish し、同じ操作 ID で公開する"
     expected: "1. 2 塊目の 1 回目が reauthResumable。2. 照会が prepared のまま。3. 送り直しの後の公開が成功し、読んだファイルが送った 32 MiB と一致する"
 
@@ -195,7 +195,7 @@ cases:
     target: "StorageProvider の watch と FaultyStorage の知らせの落とし"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.6"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "範囲を watch し、知らせを落とす規則を置いて、束の外の書き手の関数で記録を 1 件変える。規則を外して全件の照合を起こし(FaultyStorage の再同期の口)、届いた知らせで一覧を読む"
     expected: "1. 落とした間は聞き手が呼ばれない。2. 次の知らせの ids が null。3. その後の一覧に変更があり、版が変わっている"
 
@@ -208,7 +208,7 @@ cases:
     target: "StorageProvider の watch"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.6"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "サイト S1 の範囲と library を watch し、a. 自分で putPlacement b. 外の書き手が S1 の記録を変える c. 外の書き手が S2 の記録を変える d. 外の書き手が目録を変える。保存先の通知の期限まで時計を進める。最後に戻りの関数で止めて e. 外の書き手が S1 を変える"
     expected: "a と c は知らせない。b は area placements・scope S1・ids に変えた ID。d は area library。e は知らせない"
 
@@ -221,7 +221,7 @@ cases:
     target: "StorageProvider の recover"
     design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.8"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "a. 25 時間前の準備 b. 1 時間前の準備 c. 25 時間前の参照されない置き場 d. 1 時間前の参照されない置き場 e. 更新の公開で記録を書いた後に応答を落とし、移しの前で止めた操作 を作り、recover を呼ぶ"
     expected: "1. a・c が消え、b・d が残る。2. e は照会が done で、記録の指すファイルが新しいものに替わる。3. 戻りの removed が 2、completed が 1"
 
@@ -234,7 +234,7 @@ cases:
     target: "StorageProvider の prepareCopy"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "40 MiB のライブラリのファイルを a. 最後まで写して配置へ公開する b. 進みの 2 回目で signal を切る"
     expected: "1. a は進みの done が減らず、最後が total と等しく、公開したファイルが元と一致する。2. b は aborted で、照会が none か prepared のどちらかで、公開しても写しかけのファイルが見えない"
 
@@ -247,7 +247,7 @@ cases:
     target: "StorageProvider の statFile・readFile"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "statFile の版で 0 から 16 MiB を読み、ファイルを差し替える公開をしてから同じ版で 16 MiB から先を読む。別に今の版で範囲を 2 つ読む"
     expected: "差し替えの後の読みが conflict。今の版の 2 つの範囲はつなぐと元のバイト列と一致する"
 
@@ -260,7 +260,7 @@ cases:
     target: "StorageProvider の writeConverted"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.23"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "a. 無いときに absent b. 有るときに absent c. 古い版で match d. 今の版で match で書き、finish する"
     expected: "a と d は finish が版を返し、読むと書いた中身。b と c は conflict で、前の中身が残る"
 
@@ -273,7 +273,7 @@ cases:
     target: "StorageProvider の putPlacement・putItem(更新、操作 ID)"
     design_ref: "functional-design.md §13.3.2、functional-design.md §13.22.2"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "a.step と変換結果 a.json を持つ記録を、b.glb を準備した操作 ID で更新する。アイテムでも同じことを行う"
     expected: "公開の後に b.glb が読め、a.step と a.json の statFile が notFound"
 
@@ -286,7 +286,7 @@ cases:
     target: "StorageProvider の removePlacement・recover と FaultyStorage"
     design_ref: "functional-design.md §13.3.2、functional-design.md §13.3.8"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "置き場の消去を失敗させる規則で removePlacement する。時計を 25 時間進めて recover を呼ぶ"
     expected: "1. 戻りが filesLeft 真で、記録は消えている。2. 回収の後に残った置き場が無い"
 
@@ -299,7 +299,7 @@ cases:
     target: "StorageProvider の addCategory・renameCategory・removeCategory・putItem の createCategory"
     design_ref: "functional-design.md §13.3.2、functional-design.md §13.22.4"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "a. 既存の名前を追加 b. アイテム 2 件のカテゴリ A を B へ変える c. 既にある名前へ変える d. アイテムを含むカテゴリを消す e. 空のカテゴリを消す f. 既にあるカテゴリを作るアイテムの保存 g. 新しいカテゴリを作る保存の公開を conflict で失敗させる"
     expected: "a・c・d は conflict。b は 2 件の categoryName が B で、A が無い。e は消える。f は categoryCreated 偽。g はカテゴリもアイテムも無い"
 
@@ -312,7 +312,7 @@ cases:
     target: "StorageProvider の prepare"
     design_ref: "functional-design.md §13.3.5、functional-design.md §13.3.7"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "status の maxFileBytes と同じ大きさと + 1 で prepare する(ローカルは空きの判定を偽の statfs で十分にする)"
     expected: "同じ大きさは手を返し、+ 1 は noSpace"
 
@@ -325,7 +325,7 @@ cases:
     target: "StorageProvider の getPlacement・statFile・readFile・putPlacement(更新)"
     design_ref: "functional-design.md §13.3.3"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "isRecordId が真で記録の無い ID で getPlacement・putPlacement(版あり)を呼び、記録はあるがファイル名の無い指し方で statFile・readFile を呼ぶ"
     expected: "どれも StorageError の notFound"
 
@@ -338,7 +338,7 @@ cases:
     target: "StorageError と各構成の失敗"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.3"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "束の中で起きたすべての失敗を集める。ローカルは置き場の根のパスを目印にする"
     expected: "1. どれも StorageError で、message が kind と同じ。2. 直列化に根のパスと OS のエラーコード(ENOENT など)が無い。3. kind が StorageErrorKind の 13 のどれか"
 
@@ -351,7 +351,7 @@ cases:
     target: "StorageProvider の isRecordId・listPlacements"
     design_ref: "detailed-design.md §14.2、functional-design.md §13.3.1"
     spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
-    implemented: false
+    implemented: true
     input: "サイト S1 と S2 に 1 件ずつ公開し、それぞれの範囲で一覧を読む。ライブラリに 1 件登録する"
     expected: "1. 返った ID がどれも isRecordId で真。2. S1 の一覧に S2 の記録が無い。3. 空文字は isRecordId で偽"
 
@@ -364,7 +364,7 @@ cases:
     target: "src/main/model3d/faulty-storage.ts"
     design_ref: "detailed-design.md §14.10、detailed-design.md §14.11.2"
     spec_file: site-vantage/test/main/model3d/faulty-storage.test.ts
-    implemented: false
+    implemented: true
     input: "規則が a. 名前の違う操作 b. 回数 2 c. 成立させてから応答を失う印あり d. 印なし e. null で置き直す f. rateLimited と待つ時間"
     expected: "1. a は中身をそのまま呼ぶ。2. b は 2 回失敗し 3 回目から中身を呼ぶ。3. c は中身を呼んでから失敗を返し、d は中身を呼ばずに失敗を返す。4. e の後は規則が効かない。5. f は retryAfterMs を持つ"
 
@@ -377,7 +377,7 @@ cases:
     target: "src/main/model3d/memory-storage.ts"
     design_ref: "detailed-design.md §14.1.1、functional-design.md §13.3.4"
     spec_file: site-vantage/test/main/model3d/memory-storage.test.ts
-    implemented: false
+    implemented: true
     input: "段 A と段 B で、新規(版なし)・版の一致・版の不一致・ID が無い更新・操作 ID の 2 回目の公開を送る"
     expected: "1. 段 A は不一致を conflict にし、照合と書き込みの間に他の呼び出しを挟まない。2. 段 B は照合の後に await を 1 回挟んで書く。3. ID が無い更新は notFound。4. 2 回目の公開は前の結果を返す"
 
@@ -390,6 +390,6 @@ cases:
     target: "src/main/model3d/memory-storage.ts の操作の控えと recover"
     design_ref: "detailed-design.md §14.3.5、functional-design.md §13.3.8"
     spec_file: site-vantage/test/main/model3d/memory-storage.test.ts
-    implemented: false
+    implemented: true
     input: "準備のまま・公開の途中・済み・移しの途中の控えを、24 時間の前後の時刻で recover に通す"
     expected: "24 時間を超えたものだけが消え、移しの途中は時刻によらず済みになる。戻りの件数が消した数と進めた数に一致する"

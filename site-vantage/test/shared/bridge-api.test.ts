@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
 import { CHANNELS, DEFAULT_SETTINGS, isAuthChanged, isIntId, parseCloudRead, parseCloudReadNode, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 import { fakeIpcMain } from '../main/fake-electron.ts';
+import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 
 const MIB = 1024 * 1024;
 const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
@@ -15,8 +16,27 @@ describe('チャネル', () => {
     expect(Object.values(CHANNELS).sort()).toEqual(
       ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'auth:changed'].sort(),
     );
+    // 1. invoke は本体の 18 本と、詳細設計 §14.4.1 の model3d の 23 本と app:close の計 42 本。
+    const model3d = [
+      'model3d:status', 'model3d:auth-start', 'model3d:placements-list', 'model3d:placement-get', 'model3d:placement-put', 'model3d:placement-remove',
+      'model3d:library-list', 'model3d:library-put', 'model3d:library-remove', 'model3d:category-add', 'model3d:category-rename', 'model3d:category-remove',
+      'model3d:file-stat', 'model3d:file-read', 'model3d:prepare-begin', 'model3d:converted-begin', 'model3d:write-chunk', 'model3d:write-finish',
+      'model3d:write-abort', 'model3d:prepare-copy', 'model3d:op-query', 'model3d:op-abort', 'model3d:cancel',
+    ];
+    const invokes = [...Object.values(CHANNELS).filter((c) => c !== CHANNELS.authChanged), ...Object.values(MODEL3D_CHANNELS), APP_CLOSE_CHANNELS.close];
+    expect(invokes).toHaveLength(42);
+    expect(Object.values(MODEL3D_CHANNELS).sort()).toEqual(model3d.sort());
+    expect(new Set(invokes).size).toBe(42);
+    // 2. メインからの知らせは 4 本。
+    expect([CHANNELS.authChanged, ...Object.values(MODEL3D_EVENTS), APP_CLOSE_CHANNELS.closeRequested].sort()).toEqual(['app:close-requested', 'auth:changed', 'model3d:changed', 'model3d:progress']);
+    expect(Object.values(APP_CLOSE_CHANNELS).sort()).toEqual(['app:close', 'app:close-requested']);
+    // 3. 3D モデルの口に URL を引数に持つものは無い。
+    const api = readFileSync(join(process.cwd(), 'src/shared/model3d-api.ts'), 'utf8');
+    const model3dBridge = /export interface Model3dBridge \{([\s\S]*?)\n\}/.exec(api)?.[1] ?? '';
+    expect(model3dBridge.length).toBeGreaterThan(0);
+    expect(model3dBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
-    const bridge = /export interface SiteVantageBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const bridge = /export interface SiteVantageBridge extends Model3dBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     const withUrl = bridge.split('\n').filter((l) => /\burl\b/i.test(l) && !l.trim().startsWith('/**'));
     expect(withUrl).toHaveLength(1);
     expect(withUrl[0]).toContain('instancesAdd(url: string');
@@ -94,7 +114,14 @@ describe('parseSettingsPatch', () => {
     }
   });
   it('既定値は機能設計の値', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(DEFAULT_SETTINGS).toEqual({
+      language: null,
+      theme: null,
+      panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } },
+      pointBudget: 8_000_000,
+      pointSize: 2,
+      model3d: { autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l' },
+    });
   });
 });
 

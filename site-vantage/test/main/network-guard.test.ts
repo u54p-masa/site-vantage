@@ -41,7 +41,10 @@ describe('NetworkGuard', () => {
     const dir = join(process.cwd(), 'src/main');
     const main = readFileSync(join(dir, 'main.ts'), 'utf8');
     expect(main).toMatch(/session\.fromPartition\('ivion'\)/);
-    for (const f of readdirSync(dir)) expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/['"`]persist:/);
+    // src/main/model3d の下も含めて見る。
+    const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/['"`]persist:/);
     // NetworkGuard の受け手を掛けるのは defaultSession だけ。ivion のセッションの受け手は OriginAllowlist(UT-200)。
     expect(main).toMatch(/const rendererSession = session\.defaultSession;/);
     const hooked = [...main.matchAll(/(\w+)\.webRequest\.onBeforeRequest\([^\n]*?=> (\w+)\.handle\(/g)].map((m) => [m[1], m[2]]);

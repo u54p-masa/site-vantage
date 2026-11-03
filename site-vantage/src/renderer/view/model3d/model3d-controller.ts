@@ -1,0 +1,504 @@
+// 3D モデルの調停・ギズモ・拾う口・層の配線(詳細設計 §14.6.3・§14.6.4・§14.7、機能設計 §13.11・§13.19)。Angular を知らない。
+// SiteViewController の持ち手の列の [3D モデルの先, 計測, 3D モデルの後] の先と後を持ち、input-arbiter.ts の命令をギズモ・拾う口・Model3dSceneService の呼び出しに替える。
+// 変形は Model3dLayer の外側の行列が正で、確定(ギズモを離す・再配置)のたびに場面へ写す(詳細設計 §14.8.1)。
+import { Quaternion, Vector3 } from 'three';
+import type { Box3, Vec3 } from '../../../shared/node-box.ts';
+import { type Model3dSceneService, type SceneRow, transformOf, transformBlocked } from '../../services/model3d-scene.service.ts';
+import type { ClaimPointerEvent, ClaimResult, PointerClaim } from '../cloud-navigator.ts';
+import { type DrawnNode, type PickHit, type Pickable, pickNearest } from '../pick.ts';
+import type { SiteModel3d, SiteViewController } from '../site-view-controller.ts';
+import { type GizmoAxis, type GizmoMode, TransformGizmo } from './gizmo.ts';
+import { type ArbiterCommand, type ArbiterContext, type ArbiterEvent, type ArbiterState, IDLE, step } from './input-arbiter.ts';
+import { meshPickable, pickMesh } from './mesh-pick.ts';
+import { transformFromObject } from './model-transform.ts';
+import type { Model3dLayer, SelectionBoxStyle } from './model3d-layer.ts';
+import { fitPlaneAt } from './plane-fit.ts';
+import { type RelocationSettings, applyRelocation, relocationPlan } from './relocation.ts';
+
+/** 読み込む前・非表示のモデルへ視点を移すときの球の半径(m。機能設計 §13.18.4)。 */
+export const FOCUS_FALLBACK_RADIUS_M = 2;
+
+/** コントローラが使う 3D 表示の口。 */
+export type Model3dSitePort = Pick<SiteViewController, 'pickQuery' | 'cloudPickable' | 'fitSphere' | 'refreshFar' | 'camera' | 'viewSize' | 'requestRender'>;
+/** コントローラが使う層の口。 */
+export type Model3dLayerPort = Pick<
+  Model3dLayer,
+  'pickTargets' | 'get' | 'localBox' | 'worldBox' | 'bounds' | 'commitTransform' | 'overlay' | 'onBoundsChanged' | 'setPose' | 'setVisible' | 'setEdges' | 'setTransparent' | 'setBoundingBox' | 'setSelectionBox' | 'setAxes'
+>;
+/** コントローラが使う場面の口。 */
+export type Model3dScenePort = Pick<Model3dSceneService, 'rows' | 'row' | 'selected' | 'selectedId' | 'mode' | 'space' | 'busyTargets' | 'simultaneousRef' | 'select' | 'commit' | 'setRenderListener'>;
+
+/** ポインタの捕まえと、取り消しの事象を受ける canvas と window。 */
+export type Model3dCanvas = Pick<HTMLElement, 'setPointerCapture' | 'releasePointerCapture' | 'hasPointerCapture' | 'addEventListener' | 'removeEventListener'>;
+export type Model3dWindow = Pick<Window, 'addEventListener' | 'removeEventListener'>;
+
+export interface Model3dControllerEvents {
+  /** 3D 表示のメニューを開く(開いた位置と、そこで拾った点か面)。 */
+  openMenu(x: number, y: number, hit: PickHit | null): void;
+  closeMenu(): void;
+  /** 選択面に合わせるで面の向きを求められなかった(1 回の再配置で 1 回)。 */
+  planeFitFailed(): void;
+}
+
+export interface Model3dControllerDeps {
+  readonly site: Model3dSitePort;
+  readonly layer: Model3dLayerPort;
+  readonly scene: Model3dScenePort;
+  readonly events: Model3dControllerEvents;
+  /** 描いている点群のノード(面の当てはめ)。 */
+  drawnNodes(): readonly DrawnNode[];
+  /** 計測の道具を選んでいる。 */
+  measureTool(): boolean;
+  /** 3D 表示のメニューが開いている。 */
+  menuOpen(): boolean;
+  /** 再配置の設定(操作パネル)。 */
+  relocation(): RelocationSettings;
+  /** スケールの比の固定。 */
+  scaleLocked(): boolean;
+  /** 同時変形モード(設定)。 */
+  simultaneous(): boolean;
+  /** 選択の枠の見た目(出さないなら null)。 */
+  selectionBox(): SelectionBoxStyle | null;
+  /** 試験で差し替える(既定は setTimeout・clearTimeout)。 */
+  schedule?(fn: () => void, ms: number): unknown;
+  cancelSchedule?(handle: unknown): void;
+}
+
+const GIZMO_MODES: Partial<Record<string, GizmoMode>> = { move: 'translate', rotate: 'rotate', scale: 'scale' };
+
+/** 層へ当てた見た目の控え(変わったときだけ当て直す)。 */
+interface Applied {
+  visible: boolean;
+  edges: boolean;
+  transparent: boolean;
+  boundingBox: boolean;
+  selection: string | null;
+  axes: boolean;
+  pose: string;
+}
+
+/** 同時変形のドラッグの始めの値。 */
+interface Snapshot {
+  readonly id: string;
+  readonly position: Vector3;
+  readonly quaternion: Quaternion;
+}
+
+export class Model3dController implements SiteModel3d {
+  readonly before: PointerClaim;
+  readonly after: PointerClaim;
+  readonly pickable: Pickable;
+  readonly gizmo = new TransformGizmo();
+  readonly #deps: Model3dControllerDeps;
+  readonly #schedule: (fn: () => void, ms: number) => unknown;
+  readonly #cancelSchedule: (handle: unknown) => void;
+  #state: ArbiterState = IDLE;
+  #timer: unknown = null;
+  /** 押下のときに当たったギズモの軸。 */
+  #hitAxis: GizmoAxis | null = null;
+  /** 捕まえているポインタ。 */
+  #captured: number | null = null;
+  #canvas: Model3dCanvas | null = null;
+  /** ギズモのドラッグの対象(参照と、同時変形の他のモデルの始めの値)。 */
+  #drag: { readonly id: string; readonly reference: Snapshot; readonly others: readonly Snapshot[] } | null = null;
+  readonly #applied = new Map<string, Applied>();
+  readonly #off: (() => void)[] = [];
+
+  constructor(deps: Model3dControllerDeps) {
+    this.#deps = deps;
+    this.#schedule = deps.schedule ?? ((fn, ms) => setTimeout(fn, ms));
+    this.#cancelSchedule = deps.cancelSchedule ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+    this.pickable = meshPickable(deps.layer);
+    deps.layer.overlay.add(this.gizmo.root);
+    this.gizmo.onChange = () => this.#gizmoChanged();
+    this.#off.push(deps.layer.onBoundsChanged(() => deps.site.refreshFar()));
+    deps.scene.setRenderListener(() => {
+      this.syncLayer();
+      deps.site.requestRender();
+    });
+    this.before = {
+      down: (e) => this.#down(e),
+      move: (e) => this.#dispatch({ type: 'move', x: e.x, y: e.y }),
+      up: (e) => this.#dispatch({ type: 'up', x: e.x, y: e.y, time: e.time }),
+      cancel: () => this.#dispatch({ type: 'cancel' }),
+      hover: (x, y) => this.#hover(x, y),
+      click: () => undefined,
+      // キーはメニューの Escape とギズモの取り消しだけ(計測より先。詳細設計 §14.7.3)。
+      key: (code) => this.#dispatch({ type: 'key', code }).some((c) => c.type === 'claim'),
+      lookDelayPx: () => this.#state.lookDelayPx,
+    };
+    this.after = {
+      down: () => 'pass',
+      move: () => undefined,
+      up: () => undefined,
+      cancel: () => undefined,
+      hover: () => undefined,
+      click: (e) => void this.#dispatch({ type: 'click', x: e.x, y: e.y, button: e.button, time: e.time }),
+      key: () => false,
+      lookDelayPx: () => 0,
+    };
+  }
+
+  /** 調停の状態(試験で確かめる)。 */
+  get state(): ArbiterState {
+    return this.#state;
+  }
+
+  /** lostpointercapture と window の blur を取り消しとして受ける(詳細設計 §14.7.3)。外す関数を返す。 */
+  attach(canvas: Model3dCanvas, win: Model3dWindow): () => void {
+    this.#canvas = canvas;
+    const lost = (): void => void this.#dispatch({ type: 'cancel' });
+    const blur = (): void => void this.#dispatch({ type: 'blur' });
+    canvas.addEventListener('lostpointercapture', lost);
+    win.addEventListener('blur', blur);
+    const off = (): void => {
+      canvas.removeEventListener('lostpointercapture', lost);
+      win.removeEventListener('blur', blur);
+      if (this.#canvas === canvas) this.#canvas = null;
+    };
+    this.#off.push(off);
+    return off;
+  }
+
+  // ---- SiteModel3d ----
+
+  bounds(): Box3 | null {
+    return this.#deps.layer.bounds();
+  }
+
+  beforeRender(): void {
+    this.syncLayer();
+    this.#syncGizmo();
+  }
+
+  viewChanged(): void {
+    if (this.#state.mode === 'menuOpen') this.#dispatch({ type: 'viewChange' });
+  }
+
+  /** メニューの項目を選んだ(メニューを閉じる)。 */
+  menuSelected(): void {
+    this.#dispatch({ type: 'menuSelect' });
+  }
+
+  /** モデルへ視点を移す(機能設計 §13.18.4): 表示中で読み込み済みなら箱の外接球、他は記録の位置と半径 2 m。 */
+  focusModel(id: string): void {
+    const row = this.#deps.scene.row(id);
+    if (row === null) return;
+    const box = row.visible ? this.#deps.layer.worldBox(id) : null;
+    if (box !== null && !box.isEmpty()) {
+      const c = box.getCenter(new Vector3());
+      const radius = box.getSize(new Vector3()).length() / 2;
+      this.#deps.site.fitSphere([c.x, c.y, c.z], radius > 0 ? radius : FOCUS_FALLBACK_RADIUS_M);
+      return;
+    }
+    const p = row.working.position;
+    this.#deps.site.fitSphere([p.x, p.y, p.z], FOCUS_FALLBACK_RADIUS_M);
+  }
+
+  /** 場面の状態を層へ写す(表示・エッジ・透過・枠・選択の枠・再配置の座標軸・確定した変形)。変わったものだけ当てる。 */
+  syncLayer(): void {
+    const { scene, layer } = this.#deps;
+    const selectedId = scene.selectedId();
+    const relocate = scene.mode() === 'relocate';
+    const style = this.#deps.selectionBox();
+    const seen = new Set<string>();
+    for (const row of scene.rows()) {
+      if (layer.get(row.id) === null) continue;
+      seen.add(row.id);
+      const prev = this.#applied.get(row.id);
+      const t = transformOf(row.working);
+      const pose = JSON.stringify(t);
+      const next: Applied = {
+        visible: row.visible,
+        edges: row.edges,
+        transparent: row.transparent,
+        boundingBox: row.boundingBox,
+        selection: row.id === selectedId && style !== null ? `${style.color}/${style.opacity}` : null,
+        axes: relocate && row.id === selectedId && row.visible,
+        pose,
+      };
+      if (prev?.visible !== next.visible) layer.setVisible(row.id, next.visible);
+      if (prev?.edges !== next.edges) layer.setEdges(row.id, next.edges);
+      if (prev?.transparent !== next.transparent) layer.setTransparent(row.id, next.transparent);
+      if (prev?.boundingBox !== next.boundingBox) layer.setBoundingBox(row.id, next.boundingBox);
+      if (prev?.selection !== next.selection) layer.setSelectionBox(row.id, next.selection === null ? null : style);
+      if (prev?.axes !== next.axes) layer.setAxes(row.id, next.axes);
+      // ドラッグ中の外側は層が正なので、確定した値が変わったときだけ置き直す。
+      if (prev?.pose !== next.pose && this.#drag === null) {
+        layer.setPose(row.id, { position: [t.position.x, t.position.y, t.position.z], quaternion: [t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w], scale: [t.scale.x, t.scale.y, t.scale.z] });
+        // 外から確定した変形(数値の入力・キャンセル)は遠平面と座標軸を合わせ直す。
+        if (prev !== undefined) layer.commitTransform(row.id);
+      }
+      this.#applied.set(row.id, next);
+    }
+    for (const id of [...this.#applied.keys()]) if (!seen.has(id)) this.#applied.delete(id);
+  }
+
+  dispose(): void {
+    this.#clearTimer();
+    this.#release();
+    for (const off of this.#off.splice(0)) off();
+    this.gizmo.dispose();
+    this.#deps.scene.setRenderListener(() => undefined);
+  }
+
+  // ---- 調停 ----
+
+  #context(gizmoHit: boolean): ArbiterContext {
+    return {
+      relocateMode: this.#deps.scene.mode() === 'relocate',
+      measureTool: this.#deps.measureTool(),
+      menuOpen: this.#deps.menuOpen(),
+      gizmoHit,
+      visibleModels: this.#deps.scene.rows().some((r) => r.visible),
+    };
+  }
+
+  #down(e: ClaimPointerEvent): ClaimResult {
+    this.#hitAxis = null;
+    if (e.button === 0 && !this.#deps.measureTool()) {
+      this.#syncGizmo();
+      const { width, height } = this.#deps.site.viewSize();
+      this.#hitAxis = this.gizmo.hitTest({ x: e.x, y: e.y, width, height }, this.#deps.site.camera);
+    }
+    const commands = this.#dispatch({ type: 'down', x: e.x, y: e.y, button: e.button, ctrl: e.ctrl, shift: e.shift, alt: e.alt, time: e.time }, e.pointerId);
+    return commands.some((c) => c.type === 'claim') ? 'claim' : 'pass';
+  }
+
+  /** 1 歩進めて命令を実行する。 */
+  #dispatch(event: ArbiterEvent, pointerId: number | null = null): readonly ArbiterCommand[] {
+    const prev = this.#state;
+    const { state, commands } = step(prev, event, this.#context(this.#hitAxis !== null));
+    this.#state = state;
+    const holding = (m: ArbiterState['mode']): boolean => m === 'gizmo' || m === 'relocateHold';
+    if (holding(state.mode) && !holding(prev.mode) && pointerId !== null) this.#capture(pointerId);
+    for (const c of commands) this.#run(c);
+    if (!holding(state.mode) && holding(prev.mode)) this.#release();
+    return commands;
+  }
+
+  #run(c: ArbiterCommand): void {
+    switch (c.type) {
+      case 'setTimer':
+        this.#clearTimer();
+        this.#timer = this.#schedule(() => {
+          this.#timer = null;
+          this.#dispatch({ type: 'timeout' });
+        }, c.ms);
+        return;
+      case 'clearTimer':
+        this.#clearTimer();
+        return;
+      case 'gizmoBegin':
+        this.#gizmoBegin(c.x, c.y);
+        return;
+      case 'gizmoDrag':
+        this.gizmo.drag(c.x, c.y);
+        return;
+      case 'gizmoEnd':
+        this.#gizmoEnd(c.cancelled);
+        return;
+      case 'relocateAt':
+        this.#relocateAt(c.x, c.y);
+        return;
+      case 'selectAt':
+        this.#selectAt(c.x, c.y);
+        return;
+      case 'openMenu': {
+        const query = this.#deps.site.pickQuery(c.x, c.y);
+        this.#deps.events.openMenu(c.x, c.y, query === null ? null : pickNearest([this.#deps.site.cloudPickable, this.pickable], query));
+        return;
+      }
+      case 'closeMenu':
+        this.#deps.events.closeMenu();
+        return;
+      default:
+        return;
+    }
+  }
+
+  #clearTimer(): void {
+    if (this.#timer === null) return;
+    this.#cancelSchedule(this.#timer);
+    this.#timer = null;
+  }
+
+  #capture(pointerId: number): void {
+    const canvas = this.#canvas;
+    if (canvas === null) return;
+    try {
+      canvas.setPointerCapture(pointerId);
+      this.#captured = pointerId;
+    } catch {
+      // 既に離したポインタ(捕まえられない)。取り消しは blur と時間切れが受ける。
+    }
+  }
+
+  #release(): void {
+    const canvas = this.#canvas;
+    const id = this.#captured;
+    this.#captured = null;
+    if (canvas === null || id === null) return;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+
+  #hover(x: number | null, y: number | null): void {
+    if (x === null || y === null || this.#deps.measureTool()) {
+      this.gizmo.hover(null);
+      return;
+    }
+    const { width, height } = this.#deps.site.viewSize();
+    const axis = this.gizmo.hitTest({ x, y, width, height }, this.#deps.site.camera);
+    if (axis !== this.gizmo.hoveredAxis) {
+      this.gizmo.hover(axis);
+      this.#deps.site.requestRender();
+    }
+  }
+
+  // ---- ギズモ ----
+
+  /** 選んでいる行にギズモを出すか決めて追従させる。計測の道具・処理中・ロック・非表示・移動回転スケール以外のモードでは隠す。 */
+  #syncGizmo(): void {
+    const { scene, layer } = this.#deps;
+    const row = scene.selected();
+    const mode = GIZMO_MODES[scene.mode()];
+    const entry = row === null ? null : layer.get(row.id);
+    if (row === null || mode === undefined || entry === null || this.#deps.measureTool() || transformBlocked(row, scene.busyTargets())) {
+      if (this.gizmo.target !== null) this.gizmo.detach();
+      return;
+    }
+    this.gizmo.space = scene.space() === 'object' ? 'local' : 'world';
+    this.gizmo.uniformScale = this.#deps.scaleLocked();
+    this.gizmo.attach(entry.outer, mode);
+    this.gizmo.update(this.#deps.site.camera);
+  }
+
+  /** 同時変形の対象(OFF なら選んでいる 1 件)と参照。変形を止める行と読み込む前の行は除く。 */
+  #targets(): { readonly referenceId: string; readonly ids: readonly string[] } | null {
+    const { scene, layer } = this.#deps;
+    const busy = scene.busyTargets();
+    const usable = (r: SceneRow): boolean => !transformBlocked(r, busy) && layer.get(r.id) !== null;
+    const selected = scene.selected();
+    if (!this.#deps.simultaneous()) return selected !== null && usable(selected) ? { referenceId: selected.id, ids: [selected.id] } : null;
+    const ids = scene.rows().filter(usable).map((r) => r.id);
+    if (ids.length === 0) return null;
+    const ref = [scene.simultaneousRef(), selected?.id ?? null].find((id): id is string => id !== null && ids.includes(id)) ?? ids[0]!;
+    return { referenceId: ref, ids };
+  }
+
+  #snapshot(id: string): Snapshot | null {
+    const outer = this.#deps.layer.get(id)?.outer;
+    return outer === undefined ? null : { id, position: outer.position.clone(), quaternion: outer.quaternion.clone() };
+  }
+
+  #gizmoBegin(x: number, y: number): void {
+    const axis = this.#hitAxis;
+    const target = this.gizmo.target;
+    const selected = this.#deps.scene.selectedId();
+    if (axis === null || target === null || selected === null) return;
+    const { width, height } = this.#deps.site.viewSize();
+    if (!this.gizmo.begin(axis, { x, y, width, height }, this.#deps.site.camera)) return;
+    const reference = this.#snapshot(selected);
+    if (reference === null) return;
+    // 同時変形は移動と回転だけ(スケールは選んでいる 1 件。機能設計 §13.10.2)。
+    const targets = this.gizmo.mode === 'scale' ? null : this.#targets();
+    const others = (targets?.ids ?? []).filter((id) => id !== selected).map((id) => this.#snapshot(id)).filter((s): s is Snapshot => s !== null);
+    this.#drag = { id: selected, reference, others };
+  }
+
+  /** ドラッグの途中: 参照の変化(回転 → 移動)を同時変形の他のモデルへ配る。 */
+  #gizmoChanged(): void {
+    const drag = this.#drag;
+    if (drag !== null && drag.others.length > 0) {
+      const outer = this.#deps.layer.get(drag.id)?.outer;
+      if (outer !== undefined) {
+        const rotation = outer.quaternion.clone().multiply(drag.reference.quaternion.clone().invert());
+        const move = outer.position.clone().sub(drag.reference.position);
+        for (const o of drag.others) {
+          const other = this.#deps.layer.get(o.id)?.outer;
+          if (other === undefined) continue;
+          other.quaternion.copy(rotation).multiply(o.quaternion);
+          other.position.copy(o.position).sub(drag.reference.position).applyQuaternion(rotation).add(drag.reference.position).add(move);
+        }
+      }
+    }
+    this.#deps.site.requestRender();
+  }
+
+  #gizmoEnd(cancelled: boolean): void {
+    const drag = this.#drag;
+    if (cancelled) {
+      this.gizmo.cancel();
+      for (const o of drag?.others ?? []) {
+        const other = this.#deps.layer.get(o.id)?.outer;
+        if (other === undefined) continue;
+        other.position.copy(o.position);
+        other.quaternion.copy(o.quaternion);
+      }
+      this.#drag = null;
+      this.#deps.site.requestRender();
+      return;
+    }
+    const moved = this.gizmo.end();
+    this.#drag = null;
+    if (moved && drag !== null) this.#commit([drag.id, ...drag.others.map((o) => o.id)]);
+  }
+
+  /** 外側の変形を場面へ写す(未保存の印。描き直しは 1 回)。 */
+  #commit(ids: readonly string[]): void {
+    const { layer, scene } = this.#deps;
+    const changes = ids.flatMap((id) => {
+      const outer = layer.get(id)?.outer;
+      return outer === undefined ? [] : [{ id, transform: transformFromObject(outer) }];
+    });
+    if (changes.length === 0) return;
+    scene.commit(changes);
+    for (const c of changes) layer.commitTransform(c.id);
+    this.#deps.site.refreshFar();
+  }
+
+  // ---- 拾う口 ----
+
+  /** 選択はメッシュの源だけに問い、点群に隠れていても当たる。当たらなければ選択を変えない(機能設計 §13.11.2)。 */
+  #selectAt(x: number, y: number): void {
+    const query = this.#deps.site.pickQuery(x, y);
+    if (query === null) return;
+    const hit = pickMesh(this.#deps.layer, query);
+    if (hit === null) return;
+    this.#deps.scene.select(hit.id);
+    this.#deps.site.requestRender();
+  }
+
+  /** 再配置(機能設計 §13.19.3): 点群とメッシュから拾い、移動制限・基準点・姿勢補正に従って動かす。拾えなければ動かさない。 */
+  #relocateAt(x: number, y: number): void {
+    const { site, layer } = this.#deps;
+    const query = site.pickQuery(x, y);
+    if (query === null) return;
+    const hit = pickNearest([site.cloudPickable, this.pickable], query);
+    if (hit === null) return;
+    const targets = this.#targets();
+    if (targets === null) return;
+    const settings = this.#deps.relocation();
+    let normal: Vec3 | null = null;
+    if (settings.limit === 'horizontal' && settings.alignToFace) {
+      if (hit.source === 'mesh') normal = hit.normal ?? null;
+      else {
+        normal = fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal;
+        if (normal === null) this.#deps.events.planeFitFailed();
+      }
+    }
+    const reference = layer.get(targets.referenceId)?.outer;
+    if (reference === undefined) return;
+    const plan = relocationPlan(
+      { position: reference.position.clone(), quaternion: reference.quaternion.clone(), scale: reference.scale.clone(), localBox: layer.localBox(targets.referenceId) },
+      { x: hit.point[0], y: hit.point[1], z: hit.point[2] },
+      settings,
+      normal === null ? null : { x: normal[0], y: normal[1], z: normal[2] },
+    );
+    const outers = targets.ids.flatMap((id) => {
+      const o = layer.get(id)?.outer;
+      return o === undefined ? [] : [o];
+    });
+    if (applyRelocation(plan, reference, outers)) this.#commit(targets.ids);
+  }
+}

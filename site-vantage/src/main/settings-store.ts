@@ -1,7 +1,19 @@
 // settings.json(詳細設計 §2.1、機能設計 §3.3)。メインだけが読み書きする。
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { type AppSettings, DEFAULT_SETTINGS, type PanelSettings, SETTINGS_LIMITS, type SettingsPatch, isPointSize } from '../shared/bridge-api.ts';
+import {
+  type AppSettings,
+  DEFAULT_MODEL3D_SETTINGS,
+  DEFAULT_SETTINGS,
+  type Model3dSettings,
+  type PanelSettings,
+  SETTINGS_LIMITS,
+  type SettingsPatch,
+  isLibraryView,
+  isPointSize,
+  isSelectionColor,
+  isSelectionOpacity,
+} from '../shared/bridge-api.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -28,6 +40,25 @@ function readPanel(v: unknown, limit: { readonly min: number; readonly max: numb
   };
 }
 
+/** 3D モデルの設定を項目ごとに確かめる。型・範囲の違う項目だけ既定へ戻す(詳細設計 §14.8.5)。 */
+function readModel3d(v: unknown): Model3dSettings {
+  const o = isRecord(v) ? v : {};
+  const d = DEFAULT_MODEL3D_SETTINGS;
+  const box = isRecord(o['selectionBox']) ? o['selectionBox'] : {};
+  const color = box['color'];
+  const opacity = box['opacity'];
+  return {
+    autoPreview: typeof o['autoPreview'] === 'boolean' ? o['autoPreview'] : d.autoPreview,
+    selectionBox: {
+      visible: typeof box['visible'] === 'boolean' ? box['visible'] : d.selectionBox.visible,
+      color: isSelectionColor(color) ? color.toLowerCase() : d.selectionBox.color,
+      opacity: isSelectionOpacity(opacity) ? opacity : d.selectionBox.opacity,
+    },
+    simultaneous: typeof o['simultaneous'] === 'boolean' ? o['simultaneous'] : d.simultaneous,
+    libraryView: isLibraryView(o['libraryView']) ? o['libraryView'] : d.libraryView,
+  };
+}
+
 /** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。 */
 export function normalizeSettings(o: Record<string, unknown>): AppSettings {
   const panels = isRecord(o['panels']) ? o['panels'] : {};
@@ -41,6 +72,7 @@ export function normalizeSettings(o: Record<string, unknown>): AppSettings {
     panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readPanel(panels['right'], SETTINGS_LIMITS.rightPanel) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
+    model3d: readModel3d(o['model3d']),
   };
 }
 
@@ -65,6 +97,8 @@ export class SettingsStore {
   #settings: AppSettings = DEFAULT_SETTINGS;
   #instances: InstanceRecord[] = [];
   #reset = false;
+  /** 保存先の項目(詳細設計 §14.8.5)。形を見ずに持ち、書くときにそのまま戻す。レンダラへ出さない。無ければ undefined。 */
+  #storage: unknown = undefined;
   readonly #allowLoopbackHttp: boolean;
 
   /** allowLoopbackHttp は試験の口(詳細設計 §3.4)だけが真にする。 */
@@ -88,6 +122,11 @@ export class SettingsStore {
     return this.#instances;
   }
 
+  /** 保存先の項目の原文(storage-registry が種類と接続の情報を確かめる)。 */
+  get storage(): unknown {
+    return this.#storage;
+  }
+
   #load(): void {
     if (!existsSync(this.#path)) return;
     let parsed: unknown;
@@ -103,6 +142,7 @@ export class SettingsStore {
     }
     this.#settings = normalizeSettings(parsed);
     this.#instances = readInstances(parsed['instances'], this.#allowLoopbackHttp);
+    this.#storage = parsed['storage'];
   }
 
   /** 読めないファイルは 1 世代だけ別名で残す。 */
@@ -126,6 +166,13 @@ export class SettingsStore {
       panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
+      model3d: {
+        ...cur.model3d,
+        ...(patch.model3d?.autoPreview === undefined ? {} : { autoPreview: patch.model3d.autoPreview }),
+        ...(patch.model3d?.simultaneous === undefined ? {} : { simultaneous: patch.model3d.simultaneous }),
+        ...(patch.model3d?.libraryView === undefined ? {} : { libraryView: patch.model3d.libraryView }),
+        selectionBox: { ...cur.model3d.selectionBox, ...patch.model3d?.selectionBox },
+      },
     };
     this.#save();
     return this.#settings;
@@ -139,7 +186,7 @@ export class SettingsStore {
 
   #save(): void {
     try {
-      writeJsonAtomic(this.#path, { version: SETTINGS_VERSION, ...this.#settings, instances: this.#instances });
+      writeJsonAtomic(this.#path, { version: SETTINGS_VERSION, ...this.#settings, instances: this.#instances, ...(this.#storage === undefined ? {} : { storage: this.#storage }) });
     } catch {
       // 保存の失敗で操作は止めない(次の変更で書き直す)。
       safeLog('settingsWriteFailed');

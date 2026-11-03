@@ -1,6 +1,10 @@
 // IPC の結果型とエラー種別(詳細設計 §3.3)。例外で返さないのは、ipcRenderer.invoke の拒否が独自のプロパティを落とし、メッセージに内部の文字列を混ぜるため。
 
-export const ERROR_KINDS = ['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate'] as const;
+export const ERROR_KINDS = [
+  'network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate',
+  // 保存先の種別(詳細設計 §14.4.3)。
+  'readOnly', 'conflict', 'outcomeUnknown', 'rateLimited', 'noSpace', 'authRequired', 'reauthResumable', 'corrupt', 'storageUnavailable',
+] as const;
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 
 /** kind が invalid・unsupported のときの理由(不適合は理由付きで返す)。URL・本文は持たない。 */
@@ -12,10 +16,12 @@ export interface ResultError {
   readonly kind: ErrorKind;
   readonly status?: number;
   readonly reason?: InvalidReason;
+  /** rateLimited のときの待つ時間(ミリ秒。分かるときだけ)。 */
+  readonly retryAfterMs?: number;
 }
 
 export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ResultError };
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
-export const err = (kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason } = {}): Result<never> => ({ ok: false, error: { kind, ...detail } });
+export const err = (kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason; readonly retryAfterMs?: number } = {}): Result<never> => ({ ok: false, error: { kind, ...detail } });

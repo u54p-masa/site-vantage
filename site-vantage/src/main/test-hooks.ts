@@ -1,8 +1,12 @@
-// 試験の差し込み口(詳細設計 §3.4)。--test-hooks でビルドし、パッケージでなく、環境変数がちょうど 1 のときだけ置く。
+// 試験の差し込み口(詳細設計 §3.4・§14.10)。--test-hooks でビルドし、パッケージでなく、環境変数がちょうど 1 のときだけ置く。
 // 読み取りの口はトークンと署名付き URL の値を返さない(secretProbe は件数だけ、ipcLog は伏せた形で控える)。
+// 偽の保存先と失敗の包みはここからだけ import し、main.ts は __SV_TEST_HOOKS__ の分岐の中からだけ呼ぶ(偽の束に入らない)。
 import { type RendererBudget, parseRendererBudget } from '../shared/test-probe.ts';
 import type { Backend, IpcRecord } from './ipc.ts';
 import type { LoginTokens, SecretKind } from './ivion-client.ts';
+import type { FaultRule, FaultyStorage } from './model3d/faulty-storage.ts';
+import type { Model3dBackend, Model3dStats } from './model3d/model3d-backend.ts';
+import { OPERATION_TTL_MS, type StorageProvider, type StorageStatus } from './model3d/storage-provider.ts';
 import type { NetworkGuard, OriginAllowlist } from './network-guard.ts';
 
 export const TEST_HOOKS_ENV = 'SITE_VANTAGE_TEST_HOOKS';
@@ -10,6 +14,13 @@ export const TEST_HOOKS_GLOBAL = '__siteVantageTest';
 export const TEST_USER_DATA_ENV = 'SITE_VANTAGE_TEST_USER_DATA';
 export const TEST_NO_ENCRYPTION_ENV = 'SITE_VANTAGE_TEST_NO_ENCRYPTION';
 export const TEST_ALLOW_LOOPBACK_HTTP_ENV = 'SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP';
+/** 試験の保存先(詳細設計 §14.10)。memory-a・memory-b・unknown。 */
+export const TEST_STORAGE_ENV = 'SITE_VANTAGE_TEST_STORAGE';
+/** storageRecover の回収の猶予(ミリ秒)。 */
+export const TEST_STORAGE_GRACE_ENV = 'SITE_VANTAGE_TEST_STORAGE_GRACE_MS';
+
+export const TEST_STORAGE_KINDS = ['memory-a', 'memory-b', 'unknown'] as const;
+export type TestStorageKind = (typeof TEST_STORAGE_KINDS)[number];
 
 /** 3 つの条件がすべて成り立つときだけ真。 */
 export function testHooksEnabled(buildFlag: boolean, isPackaged: boolean, env: NodeJS.ProcessEnv): boolean {
@@ -20,11 +31,57 @@ export interface TestOptions {
   readonly userData: string | null;
   readonly noEncryption: boolean;
   readonly allowLoopbackHttp: boolean;
+  /** 無ければ設定のとおりの保存先。 */
+  readonly storage: TestStorageKind | null;
+  /** 回収の猶予。無ければ 24 時間。 */
+  readonly storageGraceMs: number | null;
 }
 
 export function readTestOptions(env: NodeJS.ProcessEnv): TestOptions {
   const userData = env[TEST_USER_DATA_ENV];
-  return { userData: userData === undefined || userData === '' ? null : userData, noEncryption: env[TEST_NO_ENCRYPTION_ENV] === '1', allowLoopbackHttp: env[TEST_ALLOW_LOOPBACK_HTTP_ENV] === '1' };
+  const storage = env[TEST_STORAGE_ENV];
+  const grace = Number(env[TEST_STORAGE_GRACE_ENV] ?? '');
+  return {
+    userData: userData === undefined || userData === '' ? null : userData,
+    noEncryption: env[TEST_NO_ENCRYPTION_ENV] === '1',
+    allowLoopbackHttp: env[TEST_ALLOW_LOOPBACK_HTTP_ENV] === '1',
+    storage: (TEST_STORAGE_KINDS as readonly unknown[]).includes(storage) ? (storage as TestStorageKind) : null,
+    storageGraceMs: env[TEST_STORAGE_GRACE_ENV] !== undefined && env[TEST_STORAGE_GRACE_ENV] !== '' && Number.isSafeInteger(grace) && grace >= 0 ? grace : null,
+  };
+}
+
+/** 保存先へ渡す時計。回収を呼ぶ間だけ進めて、猶予を縮めた回収にする(準備と置き場の古さは今の時刻との差で決まる)。 */
+export class TestClock {
+  #skew = 0;
+  readonly now = (): number => Date.now() + this.#skew;
+
+  /** 猶予 graceMs で回収したことにして fn を呼ぶ。 */
+  async withGrace<T>(graceMs: number | null, fn: () => Promise<T>): Promise<T> {
+    if (graceMs === null) return fn();
+    this.#skew = Math.max(0, OPERATION_TTL_MS - graceMs);
+    try {
+      return await fn();
+    } finally {
+      this.#skew = 0;
+    }
+  }
+}
+
+/** 試験の保存先(詳細設計 §14.10)。偽の保存先か、設定のとおりの保存先を、失敗の包みで包む。unknown は知らない種類として作らせる。 */
+export async function createTestStorage(
+  options: Pick<TestOptions, 'storage'>,
+  setting: unknown,
+  create: (setting: unknown, now: () => number) => Promise<StorageProvider>,
+  clock: TestClock,
+): Promise<FaultyStorage> {
+  let inner: StorageProvider;
+  // 偽の保存先と失敗の包みは動的に読む。静的に読むと、偽の束にもそのモジュールの最上位の定数と名前が残る(esbuild が落とし切らない。詳細設計 §14.10)。
+  const { FaultyStorage } = await import('./model3d/faulty-storage.ts');
+  if (options.storage === 'memory-a' || options.storage === 'memory-b') {
+    const { MemoryStorageProvider } = await import('./model3d/memory-storage.ts');
+    inner = new MemoryStorageProvider({ guarantee: options.storage === 'memory-a' ? 'A' : 'B', now: clock.now });
+  } else inner = await create(options.storage === 'unknown' ? { type: 'unknown', options: {} } : setting, clock.now);
+  return new FaultyStorage(inner);
 }
 
 /** secretProbe の照合の種類。signedQuery は署名付き URL のクエリだけ。 */
@@ -152,7 +209,15 @@ export interface TestHooks {
   ipcLog(): IpcLogEntry[];
   secretProbe(input: ProbeInput): SecretProbeResult;
   allowlist(): string[];
+  /** 保存先に失敗の規則を置く。null で外す。 */
+  storageFault(rule: FaultRule | null): void;
+  storageStats(): Promise<StorageStats>;
+  /** 回収を今すぐ呼ぶ。 */
+  storageRecover(): Promise<{ readonly removed: number; readonly completed: number }>;
 }
+
+/** 保存先の種類・状態・段と、Model3dBackend の数(詳細設計 §14.10)。 */
+export type StorageStats = Pick<StorageStatus, 'type' | 'state' | 'guarantee'> & Model3dStats;
 
 export interface TestHookDeps {
   readonly backend: Pick<Backend, 'setTokensForTest' | 'refreshInfoForTest' | 'readStatsForTest'>;
@@ -163,6 +228,12 @@ export interface TestHookDeps {
   readonly log: IpcLog;
   /** レンダラの予算を読む(executeJavaScript)。 */
   readonly readRenderer: () => Promise<unknown>;
+  readonly storage: {
+    readonly faulty: Pick<FaultyStorage, 'setRule' | 'status'>;
+    readonly model3d: Pick<Model3dBackend, 'statsForTest' | 'recoverNow'>;
+    readonly clock: Pick<TestClock, 'withGrace'>;
+    readonly graceMs: number | null;
+  };
 }
 
 export function createTestHooks(deps: TestHookDeps): TestHooks {
@@ -189,6 +260,12 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     ipcLog: () => deps.log.entries,
     secretProbe: (input) => deps.ledger.probe(input),
     allowlist: () => deps.allowlist.origins,
+    storageFault: (rule) => deps.storage.faulty.setRule(rule),
+    storageStats: async () => {
+      const { type, state, guarantee } = await deps.storage.faulty.status();
+      return { type, state, guarantee, ...deps.storage.model3d.statsForTest() };
+    },
+    storageRecover: () => deps.storage.clock.withGrace(deps.storage.graceMs, () => deps.storage.model3d.recoverNow()),
   };
 }
 

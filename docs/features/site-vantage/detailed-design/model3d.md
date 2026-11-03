@@ -19,6 +19,7 @@
 | `local-catalog.ts` | 目録の読み・アイテムとカテゴリの操作を当てる純関数。原文の残し方(§14.3.3) |
 | `local-watch.ts` | `fs.watch` と 5 秒の版の照合による変更の知らせ、自分の書き込みの抑止 |
 | `model3d-backend.ts` | IPC の受け手。取り回し番号 → 範囲、書き込みの手の表と時間切れ、写しの取り消しと進み、変更の知らせの 500 ms のまとめ、回収の時機(§14.4) |
+| `app-close.ts` | アプリの終了の要求済みの状態を持つ純粋なモジュール(§14.8.4)。electron を import しない |
 | `storage-credentials.ts` | 保存先の資格情報の置き場(§14.3.7)。今はローカルだけなので空の実装で、規則と試験だけを持つ |
 | `memory-storage.ts`・`faulty-storage.ts` | 偽の保存先(段 A と段 B を切り替えられる)と、失敗を差し込む包み。共通の試験(§14.11.2)と試験の口(§14.10)が使う。本番の束には `__SV_TEST_HOOKS__` の分岐の中からだけ入る |
 
@@ -31,6 +32,8 @@
 | `app-protocol.ts`・`renderer/index.html` | CSP に `'wasm-unsafe-eval'` と `connect-src blob:` を足し、`.wasm` を `application/wasm` で配る(§14.5.3) |
 | `settings-store.ts` | 3D モデルの設定(§14.8.5)と、レンダラへ出さない `storage` の項目を読み書きする |
 | `test-hooks.ts` | 保存先の口(§14.10) |
+| `token-store.ts` | IVION のトークンを書くときに `storageCredentials` の項目を読んだまま残す(§14.3.7。ログアウト・インスタンスの削除で保存先の資格情報を消さないため) |
+| `safe-log.ts` | 回収・監視の失敗のログの名前 `storageFailed` |
 
 #### 14.1.2. 共有・プリロード
 
@@ -73,6 +76,8 @@
 
 - `package.json` の dependencies に `fflate`・`urdf-loader`・`web-ifc`・`occt-import-js` を足す。版は mmview2 の `package-lock.json` の解決済みの値に固定し、`occt-import-js` は `file:../ng-apps/occt-import-js-0.0.23-4gb.1.tgz` を指す(私家版を 2 つ持たない)。`three` は既に同じ版である。
 - `angular.json` の assets に `web-ifc.wasm` を `wasm/web-ifc/`、`occt-import-js.wasm` を `wasm/occt/` へ写す 2 行を足す。
+- `angular.json` の `externalDependencies` に `fs`・`path` を足す(occt-import-js の `require` を束に入れない。mmview2 と同じ設定)。
+- 試験の DAE・URDF の解析に Node に無い DOMParser の代わりとして `@xmldom/xmldom` を devDependencies に固定する(試験だけが使う)。
 - `scripts/package/verify.ts` に、展開済みフォルダに 2 つの `.wasm` があることと、試験の口の文字列(§14.10)が束に無いことを足す。
 
 
@@ -160,6 +165,7 @@ export interface StorageProvider {
   /** expected と今の版が違えば conflict(読む途中で変わったファイルを継ぎ合わせない)。 */
   readFile(ref: FileRef, offset: number, size: number, expected: Version): Promise<Uint8Array>;
   prepare(op: OperationId, area: Area, role: FileRole, name: string, totalBytes: number): Promise<FileWriter>;
+  /** 写す先の置き場の区分は受けず、その操作の他の準備か公開で決まる(ライブラリから配置へ写すため)。 */
   prepareCopy(op: OperationId, from: FileRef, role: FileRole, name: string, onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<void>;
   /** 変換結果(機能設計 §13.23)だけ。準備を通さない。 */
   writeConverted(ref: FileRef, totalBytes: number, condition: WriteCondition): Promise<FileWriter>;
@@ -218,8 +224,8 @@ export interface StorageProvider {
 - 記録の一覧は `records/<サイト ID>/` の `<UUID>.json` だけを読む。名前の形が違うファイルは無視し、読めない・形が合わないものは `unreadable`(`corrupt`)、形式の版が 1 より大きいものは読める項目だけで返して `writable: false` にする。どちらもファイルに触れない。
 - 記録の保存は、メインが ID・サイト ID・作った時刻・変えた時刻を決め、レンダラの値を使わない。更新では預かりの欄(機能設計 §13.5.2)を保存先の今の値で置き換え、レンダラが送った値を捨てる。新規では受けた値を使う(複製が元の預かりの欄を写すため)。
 - 目録は `{version: 1, categories: string[], items: object[]}`。形の合うアイテムを `LibraryItem` にし、合わないものを `unreadable` にし、どちらも原文のオブジェクトを手元に持つ。書き直すときは対象のアイテムだけを入れ替え、他は原文のまま並べ直さずに書く。
-- 目録への操作(アイテムの保存・削除・カテゴリの操作)は、直列化の中で目録を読み、アイテムの版を確かめて当て、読んだ目録の版を条件に置き換える。ローカルは直列化の中で読むので目録の版の不一致は外の書き手のときだけ起き、そのときは読み直して同じ確かめから当て直す(3 回まで。超えたら `conflict`)。
-- 目録が読めないときはライブラリを書けない扱い(`libraryWritable` が偽)にし、一覧は空と `corrupt` を返し、ファイルに触れない。目録が無いときは空の目録として扱い、最初の書き込みで作る。
+- 目録への操作(アイテムの保存・削除・カテゴリの操作)は、直列化の中で目録を読み、アイテムの版を確かめて当て、読んだ目録の版を条件に置き換える。ローカルは直列化の中で読むので目録の版の不一致は外の書き手のときだけ起き、そのときは読み直して同じ確かめから当て直す。当て直しは 3 回までで、外の書き手の割り込みが 3 回までなら成功し、4 回目の割り込みで `conflict` を返す。
+- 目録が読めないときはライブラリを書けない扱い(`libraryWritable` が偽)にし、一覧は空と `corrupt`(`unreadable` に `{id: 'catalog', kind: 'corrupt'}`、`catalogVersion` は null)を返し、ファイルに触れない。目録が無いときは空の目録として扱い、最初の書き込みで作る。
 - グループのアイテム(`fileName` が `group_manifest.json`)は記録として持ち、一覧の `items` に入れず、`hiddenCount` だけを返す(REQ-121)。
 - カテゴリ名の変更は目録の 1 回の書き込みで、該当するアイテムの `categoryName` を一緒に替える。アイテムを含むカテゴリの削除は `conflict` で拒む。新しいカテゴリを作るアイテムの保存は、カテゴリの追加とアイテムの公開を同じ 1 回の書き込みで行う。
 
@@ -232,7 +238,7 @@ export interface StorageProvider {
 3. 組み立てたパスを `path.resolve` し、根からの相対が `..` で始まらず絶対でないことを確かめる。
 4. 開く前に、根から目的の親までの各段を `lstat` し、シンボリックリンク・ジャンクションがあれば拒む(`readOnly`)。根そのものの実体は起動時に `realpath` で決め、以後はその値を使う。
 
-拒んだら `invalidArgument`(形の誤り)か `readOnly`(置き場の中のリンク)を返し、どちらもパスを返さない。
+拒んだら `invalidArgument`(形の誤り)か `readOnly`(置き場の中のリンク)を返し、どちらもパスを返さない。形の誤りは保存先の誤りではなく入力の誤りなので `StorageErrorKind` に足さず、保存先の口の中では `storage-provider.ts` の `InvalidArgumentError`(`StorageError` ではない。`toResultError()` が `invalidArgument` を返す)を投げ、IPC の層(`createRegistrar`)が `Result` の `invalidArgument` に写す。IPC の層は保存先へ渡す前に同じ規則(§14.4.2)で拒むので、保存先の中の拒みは守りの二重目である。
 
 #### 14.3.5. 準備・公開・照会・回収
 
@@ -243,7 +249,7 @@ export interface StorageProvider {
 | 準備 | ファイルを `.staging/<op>/<役割>-<名前>.part` へ書き、終えたら `.part` を外す。同じ名前の準備は置き換える | `preparing`(範囲・役割と名前の列) |
 | 公開(新規) | 新しい ID を採番し、準備のファイルを記録の置き場(`models/…/<ID>/`・`icons/`・`cadlib/<ID>/`)へ `rename` し、記録か目録を書く | 書く前に `publishing`(ID と移しの列)、書いた後に `done`(ID・版) |
 | 公開(更新) | 記録か目録を条件付きで書き、その後に準備のファイルを置き換え、参照されなくなった旧ファイルとその変換結果を消す | 書く前に `publishing`、書いた後に `moving`、移し終えたら `done` |
-| 照会 | 控えを読み、`done` なら結果、`preparing`・`publishing` なら `prepared`、無ければ `none` | |
+| 照会 | 控えを読み、`done` と `moving` なら結果(ID・版。`moving` は記録が成立済みで、移しは回収が前へ進める)、`preparing`・`publishing` なら `prepared`、無ければ `none` | |
 | 取りやめ | `.staging/<op>/` を消す。`done` と `moving` は消さない | |
 
 - 新規で記録を後に書くのは、記録が見えた時点でファイルがそろっているためである。記録を書く前に終わった新規は、どの記録からも参照されない置き場が残り、回収が消す。
@@ -254,6 +260,9 @@ export interface StorageProvider {
   2. 24 時間より古い `preparing`・`publishing` の準備を消す。`publishing` で記録が書かれていれば(記録の版が控えの版と一致すれば)`done` にする。
   3. 24 時間より古い `done` の控えを消す。
   4. `models/<サイト ID>/` と `cadlib/` の下で、24 時間より古く、どの記録・アイテムからも参照されない置き場を消す。参照は、記録の属性のファイル名、アイテムの `fileName`・`thumbnailFileName`、それらの `<名前>.json`(変換結果)とする。置き場の中の参照されないファイルも同じく消す。
+- 記録が参照するファイル名は、記録の属性の値のうちファイル名の規則(§14.3.4 の 2)を通るものと、値の最後の `/` の後ろの部分で規則を通るもの、とする(どの属性の名前かを問わない)。更新の公開で消す旧ファイルは、前の記録が参照し新しい記録が参照しない名前とその変換結果だけで、他の参照されないファイルは回収に任せる。
+- 写しだけの準備の控えは置き場の区分を持たず(`null`)、同じ操作の準備か公開で決める。
+- 回収の戻りの `removed` は、消した準備・控え・置き場・個々のファイルをそれぞれ 1 件と数える。
 - 回収はファイル数に比例して読むので、1 回の走査を 1,000 項目ごとに区切って `setImmediate` で譲る。
 
 #### 14.3.6. 状態・容量・監視
@@ -316,7 +325,7 @@ export interface StorageProvider {
 | `opId` | 小文字の UUID。写しの `opId` は未完了の写しと重なれば拒む |
 | `handle` | 正の安全な整数 |
 | ファイル名 | §14.3.4 の 2(どの保存先でも同じ規則で拒み、保存先ごとに受ける名前を変えない) |
-| `offset`・`size`・`totalBytes` | 0 以上の安全な整数。`size` は 1〜16 MiB、`totalBytes` は 1 GiB まで |
+| `offset`・`size`・`totalBytes` | 0 以上の安全な整数。`size` は 1〜16 MiB、`totalBytes` は 1 バイト〜1 GiB(0 バイトのファイルは CAD のファイルとして成り立たないので `invalidArgument`) |
 | `PlacementInput` | タイトル 1〜200 字、説明 2,000 字まで、位置は有限で絶対値 10⁸ 以下、クォータニオンは有限で長さが 1 ± 10⁻³(メインが正規化して書く)、属性は 512 個まで・名前 1〜100 字で重複なし・値は 64 Ki 字まで、預かりの欄は JSON として 256 KiB まで、全体 1 MiB まで |
 | `LibraryItemInput` | タイトル 1〜200 字、カテゴリ名(下)、`fileName` はファイル名の規則、`thumbnailFileName` は同じ規則か null、`yUpToZUp` は真偽か無し、原点補正は `none`・`center`・`min`・`bottom-center` |
 | カテゴリ名 | 前後の空白を除いた後で 1〜200 字、制御文字を含まない。重複は保存先が `conflict` で返す |

@@ -32,7 +32,7 @@
 - `app-protocol.ts` の MIME に `.wasm` → `application/wasm` を足す(`instantiateStreaming` が型を見る)。
 - CSP は `app-protocol.ts` の `CSP` と `index.html` の meta の 2 か所を同じ値にし、次の 2 つを足す。worker の応答にも同じヘッダが付く。
   - `script-src 'self' 'wasm-unsafe-eval'`: WebAssembly のコンパイルだけを許す。CSP はページ全体と worker に効くので、許可を同梱のローダに絞る役は、`script-src 'self'` と通信先の遮断(本体 §4.3)でレンダラが `app://` の外のコードを読めないことが持つ。`'unsafe-eval'` を足さないことは静的検査で見る。
-  - `connect-src 'self' blob:`: 足すと決める。Chromium の `GLTFLoader` は埋め込み画像を `ImageBitmapLoader` で読み、これは blob の URL を `fetch` するので `connect-src` に掛かる。FBX の埋め込み画像は `img` 要素で読むので `img-src blob:` で足りる。実装の段の E2E で、埋め込み画像を持つ GLB が `blob:` を除いた構成では CSP の違反を出し、足した構成では出ないことを確かめる。違反が出なければ `blob:` を外す。
+  - `connect-src 'self' blob:`: 足すと決める。Chromium の `GLTFLoader` は埋め込み画像を `ImageBitmapLoader` で読み、これは blob の URL を `fetch` するので `connect-src` に掛かる。FBX の埋め込み画像は `img` 要素で読むので `img-src blob:` で足りる。実装の段の E2E で、埋め込み画像を持つ GLB が `blob:` を除いた構成では CSP の違反を出し、足した構成では出ないことを確かめる。違反が出なければ `blob:` を外す。実装の段の確認(2026-11-03): 埋め込みの PNG を持つ GLB で、`blob:` を除いた構成は `connect-src` の違反が 1 件出てテクスチャが読めず、足した構成は違反 0 件でテクスチャを読めた。よって `blob:` を残す。
 
 ### 14.6. 重畳と拾う口
 
@@ -69,19 +69,19 @@
 - 奥行きは点群の拾う源と同じく視線の向きの成分(`−(V × p).z`)にし、`pickNearest` が点群とメッシュを同じ尺度で比べる。
 - 法線は面の法線を `normalMatrix` でサイト座標へ移し、カメラの側へ向ける。
 - 選択(機能設計 §13.11.2)は `meshPickable` だけに問い、点群に隠れていても当たる。メニュー・ドロップ・再配置は `pickNearest([cloud, mesh])` に問う。
-- 選択面に合わせる(点群): `plane-fit.ts` が `CloudView.drawnNodes` から、拾った画素から 12 px の中に写り、拾った点から 0.2 m 以内の点を最大 512 点集め(写す式は計測の §13.5.3 と同じ)、共分散の固有ベクトルの最小を法線にする。点が 8 未満か、最小と中間の固有値の平方根の比が 0.2 を超えたら「平面に乗らない」とする。比の値は実物レビューで決め直す。
+- 選択面に合わせる(点群): `plane-fit.ts` が `CloudView.drawnNodes` から、拾った画素から 12 px の中に写り、拾った点から 0.2 m 以内の点を最大 512 点集め(写す式は計測の §13.5.3 と同じ。512 点を超えるときは拾った点に近い順に 512 点を選ぶ)、共分散の固有ベクトルの最小を法線にする。点が 8 未満か、最小と中間の固有値の平方根の比が 0.2 を超えたら「平面に乗らない」とする。比の値は実物レビューで決め直す。
 - `CloudView.drawnNodes` も計測と共有する(計測の詳細設計 §13.5.2)。
 
 #### 14.6.4. 遠平面と視点
 
 - `SiteViewController` の遠平面の計算は、サイトの箱と、層が返す表示中のモデルの世界の箱の和を使う。モデルの表示の切り替え・変形の確定・読み込みの完了で求め直す。
-- モデルへ視点を移す(機能設計 §13.18.4)は、`site-fit.ts` の向きを保って球を収める関数(計測の「見る」と共有)に、モデルの箱の外接球か、記録の位置と半径 2 m を渡す。
+- モデルへ視点を移す(機能設計 §13.18.4)は、`site-fit.ts` の向きを保って球を収める関数 `fitSphereView`(この機能が足す。計測の `fitPointsView` は取り込みのときにこの上に書き直して 1 本にする)に、モデルの箱の外接球か、記録の位置と半径 2 m を渡す。
 
 ### 14.7. 入力の調停の状態機械
 
 #### 14.7.1. 持ち手の口
 
-`CloudNavigator` の持ち手の口(計測の詳細設計 §13.9.2 の `pointerClaim`)を、ボタン・修飾キー・時刻を運ぶ形に広げる。`down(event)` は `claim` か `pass` を返し、`claim` なら以後の移動・離す・取り消しを持ち手へ渡して視点を動かさない。`pass` の押下は視点の操作に進み、離した位置が 3 px 以内なら `click(event)` が持ち手へ届く。計測の持ち手は左ボタンの修飾キー無し以外に `pass` を返す。
+`CloudNavigator` の持ち手の口(計測の詳細設計 §13.9.2 の `pointerClaim`)を、ボタン・修飾キー・時刻を運ぶ形に広げる。`down(event)` は `claim` か `pass` を返し、`claim` なら以後の移動・離す・取り消しを持ち手へ渡して視点を動かさない。`pass` の押下は視点の操作に進み、離した位置が 3 px 以内なら `click(event)` が持ち手へ届く。3 px は押した位置からのユークリッド距離で、ちょうど 3 px は「動いていない」に含める(本節と §14.7.2・§14.7.3 の 3 px はすべてこの意味)。計測の持ち手は左ボタンの修飾キー無し以外に `pass` を返す。
 
 `SiteViewController` は持ち手を [3D モデルの先、計測、3D モデルの後] の順に並べる。3D モデルの先はギズモと再配置、後は選択とメニューで、どちらも `Model3dController` の `input-arbiter.ts` が判断する。この並びが機能設計 §13.11.3 の順 1〜6 になる。
 
@@ -158,12 +158,12 @@ stateDiagram-v2
 - 下書きへ移す時機は「サイトを閉じる時点で未保存が残っていること」だけで決める。確認を通る閉じ方は先に捨てているので、残っていれば強制の閉じ方(トークンの更新の拒否)である。閉じ方ごとに分岐を持たないので、確認を通らない閉じ方が後から増えても失わない。
 - `drafts.ts` は鍵 `インスタンスの URL + サイト ID` → `記録の ID → {読んだ版, 保存で書く中身}` の純関数の表で、`UnsavedGuardService` のメモリにだけ持つ。
 - 戻す: `PlacementCatalogService` がそのサイトの一覧を初めて読めたときに表を取り出す。同じ ID で版が同じなら未保存として当て、版が違う・ID が無いものは競合の下書きにする。表から消し、戻した件数と競合の件数を上端の帯 `app:model3d-draft` に 1 回知らせる。
-- 競合の下書きの「コピーとして保存」は、配置の複製(§14.9.2)と同じ操作で、元のファイルの指し方を、配置の置き場に残っていればそれ、無ければ `ref*` のアイテムにする。どちらも `file-stat` で見つからなければボタンを押せない。
+- 競合の下書きの「コピーとして保存」は、配置の複製(§14.9.2)と同じ操作で、元のファイルの指し方を、配置の置き場に残っていればそれ、無ければ属性 `mmviewSourceLibraryId` が指すライブラリのアイテムにする。どちらも `file-stat` で見つからなければボタンを押せない。
 
 #### 14.8.4. アプリの終了
 
 - メインはウィンドウの `close` を止め、`app:close-requested` を送る。レンダラは `UnsavedGuardService.confirm('quit')` の結果で `app:close` を返し、メインは許可の印を立てて閉じ直す。
-- `app:close` は要求を送った後だけ受け、他は `invalidArgument`。読み込みが終わる前(`did-finish-load` の前)の閉じる・`render-process-gone`・`unresponsive` は確認を待たずに閉じる。
+- `app:close` は要求を送った後だけ受け、他は `invalidArgument`。要求済みの状態は main の純粋なモジュール `src/main/app-close.ts`(electron を import しない)に置き、`main.ts` と IPC の受け口がそれを使う。単体で試す。読み込みが終わる前(`did-finish-load` の前)の閉じる・`render-process-gone`・`unresponsive` は確認を待たずに閉じる。
 - 終了の前に `Model3dBackend.dispose()` で書き込みの手を捨て、監視を止める。準備は回収に任せる。
 
 #### 14.8.5. 設定
@@ -178,7 +178,7 @@ stateDiagram-v2
 書き込みの操作は `Model3dStorageService.run(kind, steps)` で行う。`run` は操作 ID を作り、`Model3dBusyService` の排他を取り、準備の段を順に送り、最後に公開を 1 回呼ぶ。
 
 1. 準備の段(`prepare-begin` → `write-chunk` → `write-finish`、`prepare-copy`)の失敗は、`reauthResumable` なら手を保って待ち、それ以外は `op-abort` を送って失敗で終える。`op-abort` の失敗は捨てる(回収が消す)。
-2. 公開の応答が `outcomeUnknown` なら `op-query` を 1 秒・3 秒の後の計 2 回まで送る。`done` なら成功、`prepared` なら公開を同じ操作 ID で送り直し、`none` なら失敗とする。照会も `outcomeUnknown`・`network` なら失敗として扱い、準備は回収に任せる。
+2. 公開の応答が `outcomeUnknown` なら `op-query` を、応答から 1 秒後と、さらにその 3 秒後の計 2 回まで送る。`done` なら成功、`prepared` なら公開を同じ操作 ID で送り直し、`none` なら失敗とする。1 回目の照会が `outcomeUnknown`・`network` なら 2 回目を送り、2 回とも失敗したら「結果が不明」(`outcomeUnknown`)で終え、準備は回収に任せる。
 3. 公開の失敗(`conflict` を含む)は `op-abort` を送って失敗で終える。記録は前のままである。
 4. どの終わり方でも排他を解き、処理中の札を消してから知らせる。
 
@@ -216,6 +216,7 @@ stateDiagram-v2
 |---|---|
 | 環境変数 `SITE_VANTAGE_TEST_STORAGE` | `memory-a`・`memory-b` なら段 A・段 B の偽の保存先(`memory-storage.ts`)を使い、`unknown` なら知らない種類として「使えない」にする。無ければ設定のとおり |
 | `globalThis.__siteVantageTest.storageFault(rule \| null)` | `faulty-storage.ts` に失敗の規則を置く。規則は口の操作の名前・種別・回数・「成立させてから応答を失う」の印。ローカルの保存先にも掛かる |
+| `faulty-storage.ts` の差し込み(単体試験と共通の試験が使う) | 失敗の規則のほかに次を持つ。知らせの落とし(`dropChanges(n)`: 次の n 件の変更の知らせを受け手へ渡さない)、再同期の起こし(`resync()`: 見ている受け手へ全件の照合 `ids: null` を送る)、読み比べと書き込みの間の割り込み(`interleave(op, fn)`: 段 B の保存先で、次の `op` の読み比べの後・書き込みの前に `fn` を待つ。偽の保存先が読み比べと書き込みを分けて持つ口を使う)、束の外の書き手の口(`external()`: 自分の書き込みの抑止を通らない書き手で、知らせの対象になる。ローカルは置き場のファイルを直接書き、偽の保存先は内部の表を直接替える) |
 | `storageStats()` | 保存先の種類・状態・段、開いている書き込みの手・写しの数、監視の数、回収の結果の累計 |
 | `storageRecover()` | 回収を今すぐ呼ぶ。猶予の 24 時間は `SITE_VANTAGE_TEST_STORAGE_GRACE_MS` で縮められる |
 | レンダラの `globalThis.__siteVantageTestRenderer.model3d()` | 行(ID・タイトル・表示・ロック・未保存・競合・読み込みの状態・位置・クォータニオン・スケール・原点の画面の px)、選択、操作モード、ギズモのハンドルの画面の px、下書きの件数、変換と再利用の回数、直前の読み込みの時間、`renderer.info.memory`、光源の名前の列 |

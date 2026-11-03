@@ -13,6 +13,7 @@ import { LodSelector, type LodResult, type LodSelection, type LodTree } from './
 import { NodeCache } from './node-cache.ts';
 import type { DecodedNode } from './node-decode.ts';
 import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
+import type { DrawnNode } from './pick.ts';
 import type { HierarchyChunk } from './potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
 
@@ -192,6 +193,24 @@ export class CloudView {
   /** 読み込み途中の予約ができずに要求を出さずに待った回数(累計。試験と状態の確かめ用)。 */
   get deferredRequests(): number {
     return this.#deferredRequests;
+  }
+
+  /** 今見せているノード(計測の詳細設計 §13.5.2)。配列は写さず参照を渡す。 計測の節は計測のブランチの文書にある。doc-ref: ignore */
+  drawnNodes(): DrawnNode[] {
+    const out: DrawnNode[] = [];
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      if (!points.visible) continue;
+      const dataset = datasetOf(n.key);
+      const tree = this.#trees.get(dataset);
+      const group = this.#groups.get(dataset);
+      if (tree === undefined || group === undefined || !group.visible) continue;
+      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
+      const position = points.geometry.getAttribute('position');
+      const color = points.geometry.getAttribute('color');
+      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array });
+    }
+    return out;
   }
 
   /** 消すデータセットを替える: 消したデータセットの世代を進め、Group を隠し、読み込みを取り消す。読み込み済みのノードは捨てない。 */

@@ -3,6 +3,42 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
+import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
+
+/** 3D モデルの口と、それが invoke するチャネル(詳細設計 §14.4.1)。 */
+const MODEL3D_METHODS: readonly (readonly [keyof SiteVantageBridge, string])[] = [
+  ['model3dStatus', M.status],
+  ['model3dAuthStart', M.authStart],
+  ['placementsList', M.placementsList],
+  ['placementGet', M.placementGet],
+  ['placementPut', M.placementPut],
+  ['placementRemove', M.placementRemove],
+  ['libraryList', M.libraryList],
+  ['libraryPut', M.libraryPut],
+  ['libraryRemove', M.libraryRemove],
+  ['categoryAdd', M.categoryAdd],
+  ['categoryRename', M.categoryRename],
+  ['categoryRemove', M.categoryRemove],
+  ['fileStat', M.fileStat],
+  ['fileRead', M.fileRead],
+  ['prepareBegin', M.prepareBegin],
+  ['convertedBegin', M.convertedBegin],
+  ['writeChunk', M.writeChunk],
+  ['writeFinish', M.writeFinish],
+  ['writeAbort', M.writeAbort],
+  ['prepareCopy', M.prepareCopy],
+  ['opQuery', M.opQuery],
+  ['opAbort', M.opAbort],
+  ['model3dCancel', M.cancel],
+  ['appClose', APP_CLOSE_CHANNELS.close],
+];
+const CHANGED = { area: 'placements', handle: 1, ids: ['a'] };
+const PROGRESS = { opId: 'o', done: 1, total: 2 };
+const EVENTS: readonly (readonly [keyof SiteVantageBridge, string, unknown])[] = [
+  ['onModel3dChanged', MODEL3D_EVENTS.changed, CHANGED],
+  ['onModel3dProgress', MODEL3D_EVENTS.progress, PROGRESS],
+  ['onAppCloseRequested', APP_CLOSE_CHANNELS.closeRequested, undefined],
+];
 import { fakeIpcRenderer } from './fake-electron.ts';
 
 async function load() {
@@ -18,11 +54,11 @@ afterEach(() => void vi.doUnmock('electron'));
 const AUTH = { instanceId: 'a', state: 'loggedIn', refresh: 'fresh' };
 
 describe('preload', () => {
-  it('UT-182 window.siteVantage だけを公開する', async () => {
+  it('UT-182 window.siteVantage だけを公開する(3D モデルの口と知らせを含む)', async () => {
     const { bridge, exposed, invoke, emitter, ipcRenderer } = await load();
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => k !== 'authChanged').concat('onAuthChanged');
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => k !== 'authChanged').concat('onAuthChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -51,6 +87,9 @@ describe('preload', () => {
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => c !== CHANNELS.authChanged));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
     invoke.mockClear();
+    for (const [name] of MODEL3D_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(MODEL3D_METHODS.map(([, ch]) => ch));
+    invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');
     expect(invoke.mock.calls).toEqual([[CHANNELS.settingsGet]]);
 
@@ -64,6 +103,15 @@ describe('preload', () => {
     expect(emitter.listenerCount(CHANNELS.authChanged)).toBe(0);
     emitter.emit(CHANNELS.authChanged, {}, AUTH);
     expect(got).toHaveLength(1);
+    // 3D モデルの購読も解除でき、event の sender を渡さない。
+    for (const [subscribe, channel, payload] of EVENTS) {
+      const seen: unknown[][] = [];
+      const offEvent = (bridge[subscribe] as (l: (...a: unknown[]) => void) => () => void)((...args) => void seen.push(args));
+      emitter.emit(channel, { sender: { secret: true } }, payload);
+      expect(seen, channel).toEqual([payload === undefined ? [] : [payload]]);
+      offEvent();
+      expect(emitter.listenerCount(channel)).toBe(0);
+    }
 
     // MessagePort を受け渡す口が無い。
     const source = readFileSync(join(process.cwd(), 'src/preload/preload.ts'), 'utf8');
@@ -81,5 +129,76 @@ describe('preload', () => {
     expect(a).toEqual([]);
     expect(b).toEqual([AUTH]);
     expect(emitter.listenerCount(CHANNELS.authChanged)).toBe(1);
+  });
+});
+
+describe('UT-1318 preload は 3D モデルの口と 3 つの知らせの聞き手を足し、ipcRenderer を出さない', () => {
+  it('1. 各口が対応するチャネル名で決まった引数だけを invoke する', async () => {
+    const { bridge, invoke, ipcRenderer } = await load();
+    expect(Object.values(bridge)).not.toContain(ipcRenderer.invoke);
+    const ref = { area: 'library', itemId: 'i', name: 'a.glb' } as const;
+    const input = { title: 't', description: '', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, attributes: [], held: {} };
+    await bridge.placementPut(1, null, input, null, 'op');
+    await bridge.fileRead(ref, 0, 1, 'v');
+    await bridge.prepareBegin('op', { kind: 'library' }, 'model', 'a.glb', 3);
+    await bridge.convertedBegin(ref, 3, { kind: 'absent' });
+    await bridge.prepareCopy('op', ref, 'model', 'a.glb');
+    await bridge.model3dCancel('op');
+    await bridge.appClose();
+    expect(invoke.mock.calls).toEqual([
+      [M.placementPut, 1, null, input, null, 'op'],
+      [M.fileRead, ref, 0, 1, 'v'],
+      [M.prepareBegin, 'op', { kind: 'library' }, 'model', 'a.glb', 3],
+      [M.convertedBegin, ref, 3, { kind: 'absent' }],
+      [M.prepareCopy, 'op', ref, 'model', 'a.glb'],
+      [M.cancel, 'op'],
+      [APP_CLOSE_CHANNELS.close],
+    ]);
+    invoke.mockClear();
+    // 余分な引数・チャネル名を素通ししない。
+    await (bridge.appClose as unknown as (...a: unknown[]) => Promise<unknown>)('model3d:status', 1);
+    expect(invoke.mock.calls).toEqual([[APP_CLOSE_CHANNELS.close]]);
+  });
+
+  it('2. 聞き手は event の sender を受けず、形の違う値を落とし、解除の後は呼ばれない', async () => {
+    const { bridge, emitter } = await load();
+    const changed: unknown[][] = [];
+    const progress: unknown[][] = [];
+    const close: unknown[][] = [];
+    const offs = [
+      bridge.onModel3dChanged((...a: unknown[]) => void changed.push(a)),
+      bridge.onModel3dProgress((...a: unknown[]) => void progress.push(a)),
+      bridge.onAppCloseRequested((...a: unknown[]) => void close.push(a)),
+    ];
+    const sender = { sender: { secret: true } };
+    emitter.emit(MODEL3D_EVENTS.changed, sender, CHANGED);
+    emitter.emit(MODEL3D_EVENTS.changed, sender, { area: 'library', ids: null });
+    emitter.emit(MODEL3D_EVENTS.changed, sender, { area: 'placements', ids: ['a'] });
+    emitter.emit(MODEL3D_EVENTS.progress, sender, PROGRESS);
+    emitter.emit(MODEL3D_EVENTS.progress, sender, { opId: 'o', done: -1, total: 2 });
+    emitter.emit(APP_CLOSE_CHANNELS.closeRequested, sender);
+    expect(changed).toEqual([[CHANGED], [{ area: 'library', ids: null }]]);
+    expect(progress).toEqual([[PROGRESS]]);
+    expect(close).toEqual([[]]);
+    for (const off of offs) off();
+    emitter.emit(MODEL3D_EVENTS.changed, sender, CHANGED);
+    emitter.emit(MODEL3D_EVENTS.progress, sender, PROGRESS);
+    emitter.emit(APP_CLOSE_CHANNELS.closeRequested, sender);
+    expect([changed.length, progress.length, close.length]).toEqual([2, 1, 1]);
+    for (const ch of [MODEL3D_EVENTS.changed, MODEL3D_EVENTS.progress, APP_CLOSE_CHANNELS.closeRequested]) expect(emitter.listenerCount(ch)).toBe(0);
+  });
+
+  it('3. write-chunk の Uint8Array がそのまま渡る', async () => {
+    const { bridge, invoke } = await load();
+    const chunk = new Uint8Array([1, 2, 3]);
+    await bridge.writeChunk('w', 0, chunk);
+    expect(invoke).toHaveBeenCalledWith(M.writeChunk, 'w', 0, chunk);
+    expect(invoke.mock.calls[0]![3]).toBe(chunk);
+  });
+
+  it('4. invoke の素通しが無い(原文)', () => {
+    const source = readFileSync(join(process.cwd(), 'src/preload/preload.ts'), 'utf8');
+    expect(source).not.toMatch(/invoke\(\s*channel|\.\.\.args|invoke:\s*ipcRenderer|exposeInMainWorld\([^)]*ipcRenderer/);
+    expect([...source.matchAll(/exposeInMainWorld\(/g)]).toHaveLength(1);
   });
 });

@@ -1,12 +1,13 @@
 // CloudNavigator(詳細設計 §1.5)。
 import { describe, expect, it } from 'vitest';
-import { CloudNavigator, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
+import { type ClaimPointerEvent, type ClaimResult, CloudNavigator, type PointerClaim, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
+import { combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
 
-function harness() {
+function harness(pointerClaim?: PointerClaim) {
   let now = 0;
   const pending: ((t: number) => void)[] = [];
   const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
@@ -21,6 +22,7 @@ function harness() {
     panDepth: () => 10,
     moveSpeed: () => 2,
     changed: (_c, byUser) => changes.push(byUser),
+    ...(pointerClaim === undefined ? {} : { pointerClaim }),
   });
   const tick = (t: number) => {
     now = t;
@@ -218,5 +220,89 @@ describe('CloudNavigator', () => {
     expect(c.position.toArray()).toEqual([1, 2, 3]);
     expect(c.fov).toBe(40);
     expect(c.up.toArray()).toEqual([0, 0, 1]);
+  });
+
+  it('UT-1479 持ち手の口は事象を運び、claim の後は視点を動かさず、pass の 3 px 以内の離しで click を届ける', () => {
+    /** 持ち手の記録係(答えを決めて、届いた事象を控える)。 */
+    const holder = (answer: ClaimResult) => {
+      const log: [string, ClaimPointerEvent | null][] = [];
+      const claim: PointerClaim = {
+        down: (e) => (log.push(['down', e]), answer),
+        move: (e) => void log.push(['move', e]),
+        up: (e) => void log.push(['up', e]),
+        cancel: () => void log.push(['cancel', null]),
+        hover: () => undefined,
+        click: (e) => void log.push(['click', e]),
+        key: () => false,
+        lookDelayPx: () => 0,
+      };
+      return { claim, log, kinds: () => log.map(([k]) => k) };
+    };
+    const h1 = holder('claim');
+    const h2 = holder('pass');
+    const both = harness(combineClaims([h1.claim, h2.claim]));
+    both.nav.set(CAM);
+    both.setNow(5);
+    both.nav.down(10, 20, 0, { ctrl: true, alt: true }, 7);
+    both.nav.move(200, 20);
+    both.nav.up(200, 20);
+    // 1. H1 が取った間は H2 に届かず、移動・離すが H1 に届き、カメラが動かない。
+    expect(h2.log).toEqual([]);
+    expect(h1.kinds()).toEqual(['down', 'move', 'up']);
+    expect(both.nav.camera).toEqual(CAM);
+    // 3. 事象がボタン・修飾キー・時刻・ポインタを持つ。
+    expect(h1.log[0]![1]).toEqual({ x: 10, y: 20, button: 0, shift: false, ctrl: true, alt: true, time: 5, pointerId: 7 });
+    expect(h1.log[1]![1]).toMatchObject({ x: 200, y: 20, button: 0, ctrl: true });
+    both.nav.down(10, 20, 2, {});
+    both.nav.cancel();
+    expect(h1.kinds().slice(-2)).toEqual(['down', 'cancel']);
+    expect(both.nav.camera).toEqual(CAM);
+
+    // 2. H2 だけでは視点が動き、3 px の離しで click が届き、4 px では届かない。
+    const only = holder('pass');
+    const h = harness(only.claim);
+    h.nav.set(CAM);
+    h.nav.down(0, 0, 0, {});
+    h.nav.move(100, 0);
+    expect(h.nav.camera!.yaw).not.toBe(0);
+    h.nav.up(100, 0);
+    expect(only.kinds()).toEqual(['down']);
+    for (const [x, y, clicked] of [
+      [3, 0, true],
+      [2, 2, true],
+      [4, 0, false],
+      [3, 1, false],
+    ] as const) {
+      only.log.length = 0;
+      h.setNow(42);
+      h.nav.down(0, 0, 2, { shift: true });
+      h.nav.up(x, y);
+      expect(only.kinds(), `${x},${y}`).toEqual(clicked ? ['down', 'click'] : ['down']);
+      if (clicked) expect(only.log[1]![1]).toEqual({ x, y, button: 2, shift: true, ctrl: false, alt: false, time: 42, pointerId: 0 });
+    }
+    // 動いた最大で見る: 4 px 動いて戻っても click にしない。
+    only.log.length = 0;
+    h.nav.down(0, 0, 0, {});
+    h.nav.move(4, 0);
+    h.nav.up(0, 0);
+    expect(only.kinds()).toEqual(['down']);
+    // 中ボタンと Ctrl + 左も持ち手に問う(視点の操作の割り当てが無くても)。
+    only.log.length = 0;
+    h.nav.down(0, 0, 1, {});
+    h.nav.up(1, 0);
+    h.nav.down(0, 0, 0, { ctrl: true });
+    h.nav.up(0, 0);
+    expect(only.log.map(([k, e]) => `${k}:${e?.button}:${e?.ctrl}`)).toEqual(['down:1:false', 'click:1:false', 'down:0:true', 'click:0:true']);
+  });
+
+  it('UT-1479 持ち手の lookDelayPx の分を超えて動くまで見回しを始めない(ちょうどでは始めない)', () => {
+    const claim: PointerClaim = { down: () => 'pass', move: () => undefined, up: () => undefined, cancel: () => undefined, hover: () => undefined, click: () => undefined, key: () => false, lookDelayPx: () => 3 };
+    const h = harness(claim);
+    h.nav.set(CAM);
+    h.nav.down(0, 0, 0, {});
+    h.nav.move(3, 0);
+    expect(h.nav.camera).toEqual(CAM);
+    h.nav.move(3.5, 0);
+    expect(h.nav.camera!.yaw).not.toBe(0);
   });
 });
