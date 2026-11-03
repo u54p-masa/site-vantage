@@ -73,14 +73,14 @@
 | | 　13.11. 定数 (L208) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
 | | 　13.12. 対応関係 (L221) | 0.9KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
 | | 　13.13. 既知の制約 (L236) | 0.5KB | 丸め: toFixed は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てに… |
-| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 31.0KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
+| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 31.4KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
 | | 　17.7. 推論の部品の側 (L3) | 16.3KB |  |
-| | 　17.8. 合成の部屋と数え方 (L129) | 3.4KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
+| | 　17.8. 合成の部屋と数え方 (L129) | 3.5KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
 | | 　17.9. 定数 (L162) | 1.6KB | 条件の既定と範囲は shared/mesh-api.ts、値の正は機能設計 §16.5・§16.6。… |
-| | 　17.10. なぜその構造か (L188) | 2.9KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
-| | 　17.11. 単体試験の分け方とカバレッジの除外 (L207) | 2.1KB | 単位 | 対象 | 入力の作り方 | |
-| | 　17.12. 対応関係 (L226) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
-| | 　17.13. 既知の制約 (L265) | 1.3KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
+| | 　17.10. なぜその構造か (L188) | 3.2KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
+| | 　17.11. 単体試験の分け方とカバレッジの除外 (L208) | 2.1KB | 単位 | 対象 | 入力の作り方 | |
+| | 　17.12. 対応関係 (L227) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
+| | 　17.13. 既知の制約 (L266) | 1.3KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
 | [detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md) | (全体) | 28.6KB | 状態 | 持ち主 | 備考 | |
 | | 　19.5. renderer (L3) | 7.5KB |  |
 | | 　19.6. 処理フロー (L57) | 2.1KB | 1 回の実行(計画からタイルの表示まで): |
@@ -97,14 +97,14 @@
 | | 　19.2. データ (L81) | 9.1KB | 範囲の局所の座標 R: サイト座標から、鉛直の軸の周りに −yaw 回して範囲の底面の中心 c を引… |
 | | 　19.3. I/F (L174) | 7.9KB | 口の一覧と役割の正は機能設計 §18.7。送り手の検査・Result・取り回し番号と UUID の扱… |
 | | 　19.4. main (L247) | 12.8KB | 実行の状態は idle・planning・running・cancelling・paused・don… |
-| [detailed-design/mesh.md](detailed-design/mesh.md) | (全体) | 49.9KB | 上位は機能設計 §16(functional-design/mesh.md・mesh-run.md)… |
-| | 17. 箱の中の点群のメッシュ化とパノラマによる修正 (L3) | 3.3KB |  |
-| | 　17.1. ファイル構成 (L21) | 8.3KB | ファイル | 責務(持たないもの) | |
-| | 　17.2. データ (L98) | 6.3KB | フレーム L: 1 回の面張りの座標。サイト座標から、鉛直の軸の周りに −yaw 回して原点 o を… |
-| | 　17.3. I/F (L160) | 10.3KB | 口の一覧と役割の正は機能設計 §16.7。送り手の検査と Result は §3.2・§3.3 のと… |
-| | 　17.4. main (L243) | 8.9KB | 状態は idle・preparing・reading・building・comparing・done… |
-| | 　17.5. renderer (L294) | 10.4KB | 状態 | 持ち主 | 備考 | |
-| | 　17.6. 処理フロー (L366) | 1.8KB | 1 回の実行(準備から結果まで): |
+| [detailed-design/mesh.md](detailed-design/mesh.md) | (全体) | 50.0KB | 上位は機能設計 §16(functional-design/mesh.md・mesh-run.md)… |
+| | 17. 箱の中の点群のメッシュ化とパノラマによる修正 (L3) | 3.0KB |  |
+| | 　17.1. ファイル構成 (L19) | 8.3KB | ファイル | 責務(持たないもの) | |
+| | 　17.2. データ (L96) | 6.3KB | フレーム L: 1 回の面張りの座標。サイト座標から、鉛直の軸の周りに −yaw 回して原点 o を… |
+| | 　17.3. I/F (L158) | 10.4KB | 口の一覧と役割の正は機能設計 §16.7。送り手の検査と Result は §3.2・§3.3 のと… |
+| | 　17.4. main (L241) | 9.0KB | 状態は idle・preparing・reading・building・comparing・done… |
+| | 　17.5. renderer (L292) | 10.6KB | 状態 | 持ち主 | 備考 | |
+| | 　17.6. 処理フロー (L364) | 1.8KB | 1 回の実行(準備から結果まで): |
 | [detailed-design/poi.md](detailed-design/poi.md) | (全体) | 20.1KB | 上位は機能設計 §8(functional-design/poi.md)と要件 REQ-40〜REQ… |
 | | 9. POI の表示 (L3) | 0.3KB |  |
 | | 　9.1. ファイル構成 (L7) | 3.2KB | メインと共有: |
@@ -232,7 +232,7 @@
 | | 　12.13. 既知の制約 (L233) | 0.5KB | 拾える位置: 点そのものを拾い、点の間を補わない。点の間隔が粗い遠くでは、近づいて LOD が細かく… |
 | [functional-design/mesh-run.md](functional-design/mesh-run.md) | (全体) | 35.5KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。結果の対象は選択中のインスタンスと、取… |
 | | 　16.7. IPC の口 (L3) | 3.9KB |  |
-| | 　16.8. 画面 (L30) | 12.0KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
+| | 　16.8. 画面 (L30) | 12.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　16.9. 結果の保存・ライブラリ・PLY (L160) | 4.3KB | 置き場: 3D モデルの配置の保存先の口(§13.3)の、インスタンスの URL とサイト ID の… |
 | | 　16.10. 進捗・取り消し・失敗 (L189) | 7.6KB | stateDiagram-v2 |
 | | 　16.11. 品質と性能の測り方 (L284) | 2.8KB | 合成の試験データ(要件 §4.16.7): 床 6 m × 4 m・高さ 3 m の箱の部屋を、壁・… |
@@ -385,11 +385,11 @@
 | | 　2.11. キャッシュの口の境界 (L201) | 1.4KB | ST-S205 の入力と期待。拒否の種別は詳細設計 §8.4.1・§8.4.2・§8.10.4 に従… |
 | | 3. 方針 (L217) | 2.1KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L229) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 6.3KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 7.1KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
 | | 2. 前提環境 (L21) | 0.9KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
-| | 3. 方針 (L29) | 3.8KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
-| | 4. 最新の実施状況 (L53) | 0.3KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 3. 方針 (L29) | 4.6KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
+| | 4. 最新の実施状況 (L55) | 0.3KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -436,13 +436,19 @@
 | [test-unit/measure.yml](test-unit/measure.yml) | 定義 | 29 | UT-1100 〜 UT-W704 |
 | [test-unit/mesh-faces.yml](test-unit/mesh-faces.yml) | 定義 | 15 | UT-2107 〜 UT-W1134 |
 | [test-unit/mesh-infer-io.yml](test-unit/mesh-infer-io.yml) | 定義 | 27 | UT-2170 〜 UT-W1173 |
-| [test-unit/mesh-infer.yml](test-unit/mesh-infer.yml) | 定義 | 31 | UT-2130 〜 UT-W1155 |
-| [test-unit/mesh-main.yml](test-unit/mesh-main.yml) | 定義 | 27 | UT-2030 〜 UT-W1114 |
+| [test-unit/mesh-infer.yml](test-unit/mesh-infer.yml) | 定義 | 32 | UT-2130 〜 UT-W1155 |
+| [test-unit/mesh-main.yml](test-unit/mesh-main.yml) | 定義 | 29 | UT-2030 〜 UT-W1114 |
 | [test-unit/mesh-pano.yml](test-unit/mesh-pano.yml) | 定義 | 16 | UT-2043 〜 UT-W1113 |
 | [test-unit/mesh-renderer.yml](test-unit/mesh-renderer.yml) | 定義 | 20 | UT-2090 〜 UT-W1132 |
 | [test-unit/mesh-room.yml](test-unit/mesh-room.yml) | 定義 | 8 | UT-2155 〜 UT-2162 |
-| [test-unit/mesh-shared.yml](test-unit/mesh-shared.yml) | 定義 | 31 | UT-2000 〜 UT-W1104 |
+| [test-unit/mesh-shared.yml](test-unit/mesh-shared.yml) | 定義 | 32 | UT-2000 〜 UT-W1104 |
 | [test-unit/mesh-store.yml](test-unit/mesh-store.yml) | 定義 | 18 | UT-2070 〜 UT-W1127 |
+| [test-unit/mesh-tiled-grid.yml](test-unit/mesh-tiled-grid.yml) | 定義 | 36 | UT-2400 〜 UT-W1303 |
+| [test-unit/mesh-tiled-infer.yml](test-unit/mesh-tiled-infer.yml) | 定義 | 24 | UT-2560 〜 UT-W1362 |
+| [test-unit/mesh-tiled-run.yml](test-unit/mesh-tiled-run.yml) | 定義 | 25 | UT-2440 〜 UT-W1313 |
+| [test-unit/mesh-tiled-service.yml](test-unit/mesh-tiled-service.yml) | 定義 | 23 | UT-2465 〜 UT-W1321 |
+| [test-unit/mesh-tiled-store.yml](test-unit/mesh-tiled-store.yml) | 定義 | 24 | UT-2490 〜 UT-W1331 |
+| [test-unit/mesh-tiled-view.yml](test-unit/mesh-tiled-view.yml) | 定義 | 30 | UT-2520 〜 UT-W1343 |
 | [test-unit/poi.yml](test-unit/poi.yml) | 定義 | 56 | UT-600 〜 UT-687 |
 | [test-unit/renderer-services.yml](test-unit/renderer-services.yml) | 定義 | 33 | UT-280 〜 UT-379 |
 | [test-unit/renderer-tree.yml](test-unit/renderer-tree.yml) | 定義 | 32 | UT-80 〜 UT-W102 |

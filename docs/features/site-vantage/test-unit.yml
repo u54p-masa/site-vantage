@@ -26,6 +26,7 @@ meta:
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
     8. 推論の部品のメッシュ化(sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py と tests/mesh_room.py・mesh_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・NumPy・SciPy は実物を使う。深度推定と Qwen3-VL は tests/fakes/ の偽物。vitest と pytest は tests/vectors/mesh-grid.json・mesh-voxel.json・mesh-depth.json を共有する(詳細設計 §17.8・§17.11)。
+    9. タイル化メッシュ(mesh-tiled*.yml)は同じ 2 つの枠で回す。TileScheduler は出来事の列だけで試し、TiledService は偽の推論の口・偽の錠・一時のフォルダで試す。vitest と pytest は tests/vectors/tile-grid.json を共有し、精度は tests/fixtures/mesh-room-tiled.json の部屋を 4 タイルで面張りして数える(詳細設計 §19.8・§19.11)。
   command_scoped: |-
     cd /workspace/site-vantage
     npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
@@ -46,6 +47,8 @@ meta:
     # POI: npx vitest run test/main/poi-source test/main/site-session test/main/ivion-client test/main/ipc test/main/preload test/main/settings-store test/shared test/renderer/services/poi test/renderer/services/site.service test/renderer/services/settings.service test/renderer/view/poi test/renderer/view/cloud-navigator test/renderer/view/site-view-controller test/renderer/view/constants test/renderer/app/app-sources
     # メッシュ化: npx vitest run test/shared/mesh-api test/shared/mesh-box test/shared/mesh-grid test/shared/result test/main/mesh test/main/ai test/main/model3d test/main/ipc test/main/preload test/main/settings-store test/main/test-hooks test/renderer/mesh test/renderer/services/mesh.service
     # メッシュ化(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_mesh_*.py tests/test_input_job.py tests/test_childproc.py tests/test_pano_depth.py tests/test_server_mesh.py
+    # タイル化メッシュ: npx vitest run test/shared/tile-grid test/shared/mesh-tiled-api test/main/mesh-tiled test/main/mesh test/main/site-model test/main/settings-store test/main/ai/provider test/main/model3d/storage-provider test/main/test-hooks test/renderer/mesh-tiled test/renderer/mesh/mesh-voxel test/renderer/view/mesh-tiled test/renderer/app/mesh-tiled test/renderer/services/mesh-tiled.service
+    # タイル化メッシュ(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_mesh_lod.py tests/test_mesh_build.py tests/test_mesh_schema.py tests/test_input_job.py tests/test_tile_grid.py tests/test_mesh_score_seam.py tests/test_mesh_room_tiled.py
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -66,6 +69,7 @@ meta:
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・measure-store.ts・safe-log.ts・test-hooks.ts と main/cache/ の cache-index.ts・pin-ledger.ts・disk-cache.ts・pin-job.ts・cache-service.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
     除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・view/measure-overlay.ts・view/poi-layer.ts・view/poi-icon-image.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)。詳細設計 §1.1・§9.1・§11.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
     メッシュ化: shared/mesh-api.ts・mesh-box.ts・mesh-grid.ts、main/mesh/mesh-plan.ts・mesh-judge.ts・mesh-arrays.ts、main/ai/axis-grid.ts、renderer/mesh/mesh-voxel.ts・mesh-depth.ts・mesh-marks.ts・mesh-select.ts・mesh-pointed.ts・mesh-faces.ts は分岐 100%。main/mesh/mesh-service.ts・mesh-pano.ts・mesh-input.ts・mesh-output.ts・mesh-glb.ts・mesh-ply.ts・mesh-repository.ts・mesh-work.ts、main/ai/nvr-depth.ts・jpeg-encode.ts、renderer/mesh/mesh-run.ts・mesh-protocol.ts、services/mesh.service.ts は分岐 90% 以上。除外は mesh.worker.ts(入口)・view/mesh/*.ts・app/mesh/*.ts(詳細設計 §17.11)。推論の部品の sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py は pytest-cov の分岐 90% 以上(grid.py・clip.py・schema.py は 100%)。除外は models/depth.py と __main__.py の mesh-child の振り分け(詳細設計 §17.11)。
+    タイル化メッシュ: shared/tile-grid.ts・mesh-tiled-api.ts、main/mesh-tiled/tiled-plan.ts・tile-scheduler.ts・pano-pool.ts、renderer/mesh-tiled/tile-estimate.ts、view/mesh-tiled/tile-lod.ts・tile-glb-parse.ts、app/mesh-tiled/tile-map-geom.ts は分岐 100%。main/mesh-tiled/ の残り(tiled-service.ts・tiled-store.ts・tiled-finish.ts・tiled-rebuild.ts・tiled-repository.ts・tiled-ply.ts)、renderer/mesh-tiled/tiled-run.ts、view/mesh-tiled/tile-loader.ts、services/mesh-tiled.service.ts は分岐 90% 以上。除外は tile-glb.worker.ts(入口)・view/mesh-tiled/tiled-layer.ts・app/mesh-tiled/*.ts(tile-map-geom.ts を除く)(詳細設計 §19.11)。推論の部品の mesh/lod.py は pytest-cov の分岐 90% 以上(schema.py の足した分は 100%)。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -100,3 +104,9 @@ meta:
     - test-unit/mesh-infer.yml          # メッシュ化: 推論の部品の段の関数(格子・法線・Poisson・膜・穴・切り落とし・色・深度推定・指摘)(帯は UT-2130〜UT-2169 / UT-W1150〜UT-W1169。UT-2155〜UT-2162 は次のパーツ)
     - test-unit/mesh-room.yml           # メッシュ化: 合成の部屋による精度(UT-2155〜UT-2162)
     - test-unit/mesh-infer-io.yml       # メッシュ化: 推論の部品の見出し・入力のジョブ・子プロセスと取り消し・段取り・結果・口・調べと確かめ(帯は UT-2170〜UT-2199 / UT-W1170〜UT-W1199)
+    - test-unit/mesh-tiled-grid.yml     # タイル化メッシュ: 格子と座標・条件・口の引数・目録の検証・階の区画・計画(帯は UT-2400〜UT-2439 / UT-W1300〜UT-W1309。mesh-tiled*.yml 全体で UT-2400〜UT-2599 / UT-W1300〜UT-W1399)
+    - test-unit/mesh-tiled-run.yml      # タイル化メッシュ: 待ち行列の状態機械・パノラマの格子の置き場・途中の結果の置き場(帯は UT-2440〜UT-2464 / UT-W1310〜UT-W1319)
+    - test-unit/mesh-tiled-service.yml  # タイル化メッシュ: TiledService(実行・取り消し・再開・失敗)と MeshService のタイルの実行の控え(帯は UT-2465〜UT-2489 / UT-W1320〜UT-W1329)
+    - test-unit/mesh-tiled-store.yml    # タイル化メッシュ: 仕上げ・作り直し・保存と登録・PLY・推論の口の meshLod・保存先の files(帯は UT-2490〜UT-2519 / UT-W1330〜UT-W1339)
+    - test-unit/mesh-tiled-view.yml     # タイル化メッシュ: renderer の段取り・段の選び方・読み込みと入れ替え・地図・節の状態(帯は UT-2520〜UT-2559 / UT-W1340〜UT-W1359)
+    - test-unit/mesh-tiled-infer.yml    # タイル化メッシュ: 推論の部品の粗さの段・段 lod・meshLod・同時の数と、合成の大きな部屋の精度(帯は UT-2560〜UT-2599 / UT-W1360〜UT-W1399)

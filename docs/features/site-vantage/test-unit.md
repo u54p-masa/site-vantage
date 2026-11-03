@@ -35,6 +35,7 @@ updated: 2026-11-03
 - キャッシュ: `DiskCache` はファイルの操作の口と時計を偽物で受け、`ENOSPC`・`EACCES`・途中で落ちた一時ファイル・壊れた索引を試験の中で起こす。再起動をまたぐケースだけ実フォルダを使う。SHA-256 の期待値は `node:crypto` で求め、本体を通さない(詳細設計 §8.8)。
 - オフライン: 接続できない状態は偽の `fetch` が `network` で終わる形で、ログインが無い状態はログアウトで作る。戻りの試しの 30 秒は偽のタイマーで回す(詳細設計 §8.10.7)。
 - メッシュ化(パーツ `mesh-*.yml`): 分け方は詳細設計 §17.11 に従う。TS と Python に 2 つある式(`shared/mesh-grid.ts` と `grid.py`、`autoDepth` と `depth_for`、`mesh-voxel.ts` と `mesh_room.py` の `voxelize`)は共有の試験ベクトルを両側で読んでずれを見る。精度(膜・点群との距離・表裏・切り落とし・補った点)は合成の部屋(§17.8)を奥行きのタイルのある版と無い版で面張りし、`mesh_score.py` で数えて要件 §4.16.7 の合格線と比べる。
+- タイル化メッシュ(パーツ `mesh-tiled-*.yml`): 分け方は詳細設計 §19.11 に従う。格子の式(`shared/tile-grid.ts` と `tests/tile_grid.py`)は `tests/vectors/tile-grid.json` を両側で読む。待ち行列は IO の無い `TileScheduler` に出来事の列を渡して試す。精度(継ぎ目の隙間と重なり・芯の外の頂点・粗さの段・範囲全体の距離と膜と表裏)は合成の大きな部屋(§19.8)を 4 タイルで面張りし、要件 §4.18.5 の合格線と比べる。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -49,6 +50,7 @@ updated: 2026-11-03
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
 | `renderer/mesh/mesh.worker.ts`・`view/mesh/*.ts`・`app/mesh/*.ts` | メッシュ化の worker の入口・three と WebGL の描画・画面の部品(詳細設計 §17.11)。判定は `mesh-protocol.ts`・`mesh-marks.ts`・`mesh-select.ts`・`mesh-pointed.ts`・`mesh-faces.ts` に寄せてあり、振る舞いは機能試験が見る |
 | 推論の部品の `models/depth.py`・`__main__.py` の `mesh-child` の振り分け | GPU のモデルの包みと入口の振り分け(詳細設計 §17.11) |
+| `view/mesh-tiled/tile-glb.worker.ts`・`tiled-layer.ts`・`app/mesh-tiled/*.ts`(`tile-map-geom.ts` を除く) | タイル化メッシュの worker の入口・three の層・画面の部品(詳細設計 §19.11)。判定は `tile-lod.ts`・`tile-loader.ts`・`tile-glb-parse.ts`・`tile-map-geom.ts` に寄せてあり、振る舞いは機能試験が見る |
 
 ## 4. 最新の実施状況
 

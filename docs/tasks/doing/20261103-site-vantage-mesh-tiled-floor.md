@@ -75,3 +75,18 @@ flow: impl-first
   3. 分量(約 70KB)は削らずに採る(lint の W007 は出ない。削る候補は §19.3.1 の IPC の表・§19.4.4 の状態遷移の表・§19.6 の取り消しと再開のシーケンス。実物レビューのときに見直す)。
   - **実装の申し送り**: `site-vantage/src/main/site-model.ts` の先頭のコメントと `parseSiteModel` を §12.2.1 の新しい規則(`id`・`region`・階の `children` の頂点)に合わせる。`FloorView` の型と dollhouse の既存の単体試験の期待値(4 項目 → 6 項目)が変わる。§17 の部品に足すものは §19.1.5。
   - **取り込みのときの申し送り**: sv-model3d(記録の種類 `meshTiled`、アイテムと記録の `files` を回収・削除・写しの参照に数える(数えないとタイルの GLB が回収で消える)、`pinned` の記録をギズモ・数値入力・再配置から外す、`.svtiles` のローダは層を返し目録と名前でファイルを読む関数を受ける)、sv-plate(`lanes.py` の `cpu` の同時の数を `concurrentMax` まで)。
+
+### 4.1. 単体試験仕様(2026-11-03、unit-test-spec-author)
+
+6 パーツ 162 件(UT-2400〜2580・UT-W1300〜W1362)。目安の 140 を超えたが、§19 の別々の判定に当てたものなので削らない。accepted_constraint(§6.18.3)は UT-2507・2544・2579。既存の dollhouse のケース UT-1044・1045・1048・1052 を 6 項目の `FloorView` に合わせて直した(UT-1044・1048・1052 は判定が変わる。ただし `test-unit-results.yml` にこれらの結果のエントリは無いので、untested へ戻す作業は無い。実装のときに試験コードを直して流す)。検査は check_docs_yaml・check_unit_test_ids・check_design_refs・lint_docs すべてエラー 0。
+
+要確認への決定(推奨案で決定。実装の前に詳細設計 §19・§12 へ反映する):
+1. `checkTiledConditions` の `concurrency` の上限は 32(論理コアの数を超える値は設定に残すが、実行のときに論理コア − 1 で抑える)。上限の試験を足す。
+2. 階の `id` が 201 字以上なら null(区画も使わない)。
+3. 計画で `floorId` がサイトのモデルに無いときは `floorUnusable`。
+4. `noTilesToRun` は、全タイルが飛ばす(点・パノラマが無い)になったときと、再開で走らせるタイルが残っていないときに出す。試験を足す。
+5. `parseTiledManifest` は §19.2.4 の不変条件の違反も `corrupt` にする。
+6. `lod.py` の作り直しの目標の丸めは 1 つ目と同じ四捨五入(UT-2562 の 313 のまま)。
+7. `tile-loader` は 1 つの配列だけで 32 MB を超えるとき、1 フレームにその 1 つだけを入れる。
+8. UT-2504・2505 の spec_file と ID の名乗りは、取り込みのときに sv-model3d の試験に合わせる。
+9. `meshTiledLayer()` は E2E で見る。

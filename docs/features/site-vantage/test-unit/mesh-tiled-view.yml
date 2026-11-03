@@ -1,0 +1,400 @@
+# test-unit.yml の分割パーツ(タイル化メッシュ — renderer: 準備の段取り mesh-tiled/tiled-run.ts・tile-estimate.ts、表示の判定 view/mesh-tiled/tile-lod.ts・tile-loader.ts・tile-glb-parse.ts、地図 app/mesh-tiled/tile-map-geom.ts、services/mesh-tiled.service.ts、worker の間引きの出力の原点)。帯は UT-2520〜UT-2559 / UT-W1340〜UT-W1359(mesh-tiled*.yml 全体で UT-2400〜UT-2599 / UT-W1300〜UT-W1399)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 偽の bridge と偽の MeshRun で TiledRun を作る。tile-lod は箱・カメラ・視野の錐台・予算・段の列を直接渡す。GLB は mesh-glb.ts が書いたもの(詳細設計 §19.11 の「renderer の段取り」「表示の判定」)。
+# 共通: tile-lod の既定の芯は R の [0, 10] × [0, 10] × [0, 3](長い辺 10 m)で、段の境は 1.0・3.0、ヒステリシスは × 1.1(§19.9)。カメラは芯の箱の +X の面から x 方向へ離して置く。
+cases:
+  # ---- 準備の段取り(tiled-run.ts・tile-estimate.ts) ----
+  - id: UT-2520
+    type: blackbox
+    title: "計画では範囲の広げた箱で階層を読み、行優先の列 × 行の長さの見積もりで mesh-tiled:plan を呼ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh-tiled/tiled-run.ts の計画、src/renderer/services/mesh-tiled.service.ts"
+    design_ref: "detailed-design.md §19.5.2、functional-design.md §18.3.1"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "W 25・D 15・H 3、w 1 の範囲で計画する。階層の読み込みの途中で取りやめる版も流す"
+    expected: "階層の段階の箱が R の [−13.5, 13.5] × [−8.5, 8.5] × [−1, 4]。plan の estimates が 6 件で A1・B1・C1・A2・B2・C2 の順。取りやめでは plan を呼ばない"
+
+  - id: UT-2521
+    type: blackbox
+    title: "tile-estimate はノードの点の数に広げた範囲と芯との交わりの割合を掛けて足す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh-tiled/tile-estimate.ts"
+    design_ref: "detailed-design.md §19.1.3、functional-design.md §18.3.4"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tile-estimate.test.ts
+    implemented: false
+    input: "UT-2520 の格子で、点 1,000 のノード a. [−5, −4] × [0, 1] × [0, 1](A1 の芯の中) b. [−3, −2] × [0, 1] × [0, 1](A1 と B1 の境をまたぐ) c. [20, 21] × …(範囲の外)"
+    expected: "a. A1 の芯 1,000・広げた範囲 1,000 b. A1 の芯 500・A1 の広げた範囲 1,000・B1 の芯 500・B1 の広げた範囲 1,000 c. どのタイルにも数えない"
+
+  - id: UT-2522
+    type: blackbox
+    title: "タイルごとに MeshRun へ R のフレーム・芯の箱・広げた範囲・ボクセルの原点 0・出力の原点 o_t を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh-tiled/tiled-run.ts の TiledRun"
+    design_ref: "detailed-design.md §19.5.2、functional-design.md §18.3.2"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "next が A1(core、range、outputOrigin、panoramas: [p1 depthReady 偽, p2 depthReady 真])を返す"
+    expected: "MeshRun の目標がフレーム o = c・yaw、箱 = 芯、範囲 = 広げた範囲、ボクセルの原点 (0, 0, 0)、出力の原点 o_t、使うパノラマ p1・p2 で、点群の奥行きを作るのは p1 だけ"
+
+  - id: UT-2523
+    type: blackbox
+    title: "タイルの広げた範囲の見積もりが 5,000 万を超えれば tile-abort(failed・tooManyPoints)で次へ進む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh-tiled/tiled-run.ts の TiledRun"
+    design_ref: "detailed-design.md §19.5.2、functional-design.md §18.9.6"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "A1 の見積もり a. 50,000,000 b. 50,000,001"
+    expected: "a. MeshRun を始める b. MeshRun を始めずに tile-abort(failed, tooManyPoints)を送り、続けて next を呼ぶ"
+
+  - id: UT-2524
+    type: blackbox
+    title: "buildPort は boxPoints が下限に満たなければ skipped、満たせば mesh-tiled:build を呼んで結果を待たずに次へ進む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh-tiled/tiled-run.ts の buildPort"
+    design_ref: "detailed-design.md §19.5.2"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "下限を L として A1 の boxPoints が a. L − 1 b. L"
+    expected: "a. tile-abort(skipped, tooFewPoints)を送って next を呼ぶ b. mesh-tiled:build を tileRunId と代表の点で呼び、その解決の後に結果を待たず next を呼ぶ"
+
+  - id: UT-2525
+    type: blackbox
+    title: "MeshRun の cloudUnreadable・voxelMemory は tile-abort(failed)にして次へ進む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh-tiled/tiled-run.ts の TiledRun"
+    design_ref: "detailed-design.md §19.5.2"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "偽の MeshRun が A1 で a. cloudUnreadable(network) b. voxelMemory で終わる"
+    expected: "a. tile-abort(failed, cloudUnreadable)で種別 network を添える b. tile-abort(failed, voxelMemory)。どちらも続けて next を呼ぶ"
+
+  - id: UT-2526
+    type: blackbox
+    title: "指摘を行う実行では done になったタイルを待ちに積み、1 つずつ段 0 の面で指摘して mesh-tiled:pointed を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh-tiled/tiled-run.ts の指摘の待ち行列"
+    design_ref: "detailed-design.md §19.5.2"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "指摘ありの実行で mesh-tiled:changed が A1・B1 を続けて done にする"
+    expected: "tile-glb(A1, 0)→ mesh:compare-pano(作業 ID・A1)→ pointed(A1)の後に B1 の同じ列が始まり、2 つが重ならない。準備の next は止めない"
+
+  - id: UT-2527
+    type: blackbox
+    title: "取り消しは世代を進めて MeshRun を止め、指摘の待ちを捨てて mesh-tiled:cancel を送り、遅れた応答を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh-tiled/tiled-run.ts の取り消し"
+    design_ref: "detailed-design.md §19.5.2"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "A2 の準備中で指摘の待ちに A1・B1 がある状態で cancel し、その後に前の next の値と tile-glb の値を届ける"
+    expected: "MeshRun の取り消しを呼び、mesh-tiled:cancel を 1 回送る。遅れた値で MeshRun を始めず、pointed を送らない"
+
+  - id: UT-2528
+    type: blackbox
+    title: "R で間引いて o_t を 0.1 mm の整数で引くと、重なりの中の点の代表がどのタイルでも同じ R の値になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-voxel.ts の出力の原点、src/renderer/mesh/mesh-run.ts の目標"
+    design_ref: "detailed-design.md §19.2.1、detailed-design.md §19.10"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "W 12.34567 の範囲の A1 と B1(芯の中心が 0.1 mm の格子に乗らない)で、重なりの中の同じ 1,000 点を両方のタイルとして間引く"
+    expected: "両方の代表の点の列が同じボクセルの番号を持ち、代表の点 + o_t を 0.1 mm の整数で比べると一致する。o_t を引かない形と §16 の 1 つの箱の間引きの結果は §17 の既存の試験のまま"
+
+  # ---- 段の選び方(tile-lod.ts) ----
+  - id: UT-2529
+    type: blackbox
+    title: "初めて選ぶタイルは r < 1.0 で段 0、1.0 ≤ r < 3.0 で段 1、3.0 以上で段 2、カメラが箱の中なら段 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mesh-tiled/tile-lod.ts"
+    design_ref: "detailed-design.md §19.5.3、functional-design.md §18.6.2"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-lod.test.ts
+    implemented: false
+    input: "今の段を知らないタイルで、カメラの x が a. 19.9 b. 20 c. 39.9 d. 40 e. 5(箱の中)(y 5・z 1.5、視野の中)"
+    expected: "a. 0 b. 1 c. 1 d. 2 e. 0"
+
+  - id: UT-2530
+    type: blackbox
+    title: "細かい側から粗い側へは境 × 1.1 以上で移り、粗い側から細かい側へは境未満で移る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mesh-tiled/tile-lod.ts のヒステリシス"
+    design_ref: "detailed-design.md §19.5.3、functional-design.md §18.6.2"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-lod.test.ts
+    implemented: false
+    input: "a. 今 0 で r 1.05・1.1 b. 今 1 で r 0.99・1.0 c. 今 1 で r 3.2・3.3 d. 今 2 で r 3.0・2.99"
+    expected: "a. 0・1 b. 0・1 c. 1・2 d. 2・1"
+
+  - id: UT-2531
+    type: blackbox
+    title: "予算を超える選び方では r の大きい順に 1 段ずつ粗くし、段 2 だけでも超えれば r の大きい順に視野の外を描かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mesh-tiled/tile-lod.ts の予算"
+    design_ref: "detailed-design.md §19.5.3、functional-design.md §18.6.2"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-lod.test.ts
+    implemented: false
+    input: "面が段 0・1・2 で 400・100・25 の 4 タイル(r 0.1・0.2・0.3・0.4)を、面の予算 a. 1,300 b. 1,000 c. 60 で選ぶ。c は r 0.3・0.4 の 2 つが視野の外"
+    expected: "a. r 0.4 だけ段 1 b. r 0.4・0.3 が段 1 で、0.2・0.1 は段 0 のまま c. 全部が段 2(合計 100)の後に r 0.4・0.3 を描かない(合計 50)"
+
+  - id: UT-2532
+    type: blackbox
+    title: "GPU の量は頂点 × 28 + 面 × 12 バイトで数え、面の数と両方を予算に当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-lod.ts の予算"
+    design_ref: "detailed-design.md §19.5.3、detailed-design.md §19.9"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-lod.test.ts
+    implemented: false
+    input: "頂点 100・面 200 の段 0 を 2 つ(5,200 バイトずつ)、面の予算は十分で GPU の予算 a. 10,400 b. 10,399"
+    expected: "a. 2 つとも段 0 b. r の大きい方が粗くなる"
+
+  - id: UT-2533
+    type: blackbox
+    title: "同じ入力なら同じ出力で、同じ r は名前の順で決め、視野の外は段 2、読めないタイルは描かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-lod.ts"
+    design_ref: "detailed-design.md §19.5.3、functional-design.md §18.6.2"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-lod.test.ts
+    implemented: false
+    input: "a. r が同じ B1 と A2 で予算を 1 段ぶんだけ超える入力を、タイルの並びを入れ替えて 2 回 b. 視野の外の r 0.5 のタイル c. 読めない印のタイル"
+    expected: "a. 2 回とも同じ一方(名前の順で決まる側)だけが粗くなる b. 段 2 c. 描かない"
+
+  - id: UT-2534
+    type: blackbox
+    title: "面の選択のモードでカーソルが当たったタイルは段 0 に固定し、予算の調整でも粗くしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-lod.ts の固定"
+    design_ref: "detailed-design.md §19.5.3"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-lod.test.ts
+    implemented: false
+    input: "UT-2531 の b で r 0.4 のタイルを固定する"
+    expected: "r 0.4 が段 0 のまま、代わりに r 0.3・0.2 が段 1"
+
+  # ---- 解析と読み込み(tile-glb-parse.ts・tile-loader.ts) ----
+  - id: UT-2535
+    type: blackbox
+    title: "tile-glb-parse は mesh-glb.ts の形だけを配列に解き、面積の重みの頂点の法線を求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-glb-parse.ts"
+    design_ref: "detailed-design.md §19.5.4"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-glb-parse.test.ts
+    implemented: false
+    input: "a. mesh-glb.ts で書いた、頂点 0 を共有する面積 1 の +Z の三角形と面積 3 の +X の三角形 b. 材質にテクスチャを持つ GLB c. 位置の型が別の GLB d. 途中で切れたバイト列"
+    expected: "a. 位置・色・添字が書いた値と一致し、頂点 0 の法線が (3, 0, 1) を正規化した向き(1e-6 以内) b・c・d. 読めない"
+
+  - id: UT-2536
+    type: blackbox
+    title: "取り寄せは初めに済んだタイルの段 2 を全部、続けて r の小さい順にし、同時に 2 つまで、点群の読み込みの待ちの間は始めない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-loader.ts の待ち行列"
+    design_ref: "detailed-design.md §19.5.4、functional-design.md §18.6.3"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-loader.test.ts
+    implemented: false
+    input: "done の 4 タイルで選びが A1 段 0・B1 段 1・A2 段 2・B2 段 0(r の小さい順に A1・B2・B1・A2)。a. 応答を止めて始めの取り寄せを見る b. 点群の読み込みの待ちを立てる c. 選び直しで B2 が段 2 になる"
+    expected: "a. 段 2 の 4 つが先で、同時に 2 つまで。続いて A1 段 0・B2 段 0・B1 段 1 b. 新しく始めない c. B2 段 0 の取り寄せを取り消す"
+
+  - id: UT-2537
+    type: blackbox
+    title: "1 フレームに新しく描き始める配列は 32 MB までで、前の段は同じフレームで外し、残りは次のフレームへ回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mesh-tiled/tile-loader.ts の 1 フレームの量の区切り"
+    design_ref: "detailed-design.md §19.5.4、detailed-design.md §19.10"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-loader.test.ts
+    implemented: false
+    input: "解析の済んだ 20 MB・10 MB・5 MB の配列(それぞれ別のタイルの段 2 → 段 0)を同じフレームで受ける"
+    expected: "1 フレーム目に 20 MB と 10 MB を入れ替え、5 MB は 2 フレーム目。どのフレームでも各タイルの描く段が 1 つだけで、描く段の無いフレームが無い"
+
+  - id: UT-2538
+    type: blackbox
+    title: "外した段の配列は予算の半分まで新しく使った順に持ち、同じ段に戻ったら解析を飛ばす"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-loader.ts の外した段の保持"
+    design_ref: "detailed-design.md §19.5.4"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-loader.test.ts
+    implemented: false
+    input: "予算 100 MB で 30 MB の外した段を A1・B1・A2 の順に 3 つ作り、続けて a. A2 の段に戻す b. A1 の段に戻す"
+    expected: "持つのは最も新しい A2 だけ(50 MB まで)で、GPU の配列は外したときに捨てる。a. 取り寄せも解析も呼ばない b. 取り寄せからやり直す"
+
+  - id: UT-2539
+    type: blackbox
+    title: "段 0 は削った面を visibleFaces で添字から除き、段 1・2 は元のまま描き、取り寄せの失敗は枠だけにする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-loader.ts"
+    design_ref: "detailed-design.md §19.5.4、functional-design.md §18.6.3"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-loader.test.ts
+    implemented: false
+    input: "a. A1 の削った面 [0, 2] で段 0 と段 1 を読む b. B1 の tile-glb が失敗 c. A2 の解析が失敗"
+    expected: "a. 段 0 の添字の面が 2 つ減り、段 1 は変わらない b・c. 読めない印になり、選びから外れ、他のタイルの取り寄せを続ける"
+
+  # ---- 地図(tile-map-geom.ts) ----
+  - id: UT-2540
+    type: blackbox
+    title: "地図はサイトの北を上にして yaw で回した格子を枠に収め、当たりは tileAt で main と同じに決める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/mesh-tiled/tile-map-geom.ts"
+    design_ref: "detailed-design.md §19.5.5、functional-design.md §18.8.4"
+    spec_file: site-vantage/test/renderer/app/mesh-tiled/tile-map-geom.test.ts
+    implemented: false
+    input: "a. yaw 0 の 3 × 2 を 300 × 200 px の枠へ b. yaw 90° の同じ格子 c. A1 と B1 の境の上の点を地図へ移して当てる"
+    expected: "a. 格子の外接の矩形が枠に収まり、北(サイトの +Y)が上 b. 回した格子の 4 隅が枠の中 c. B1(main の tileAt と同じ)"
+
+  - id: UT-2541
+    type: blackbox
+    title: "矩形の選択は 4 隅を R へ戻した四角形と芯の交わりで決め、1 辺が 12 px 未満では名前を描かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/mesh-tiled/tile-map-geom.ts"
+    design_ref: "detailed-design.md §19.5.5、detailed-design.md §19.9"
+    spec_file: site-vantage/test/renderer/app/mesh-tiled/tile-map-geom.test.ts
+    implemented: false
+    input: "a. yaw 45° の格子で A1 の角だけをかすめる矩形 b. どの芯とも交わらない矩形 c. タイルの 1 辺が 11.9 px と 12 px になる枠"
+    expected: "a. A1 を選ぶ(外接の矩形でなく四角形で判定する) b. 空 c. 11.9 px は名前を描かない、12 px は描く"
+
+  # ---- 節の状態(mesh-tiled.service.ts) ----
+  - id: UT-2542
+    type: blackbox
+    title: "mesh-tiled.service は changed で状態を直し、§16 の結果か実行があるときは開始を押せなくし、その逆も同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh-tiled.service.ts"
+    design_ref: "detailed-design.md §19.5.1"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: false
+    input: "a. mesh-tiled:changed で A1 done・B1 failed b. mesh.service に結果がある状態 c. mesh-tiled.service に実行がある状態 d. 古い作業 ID の changed"
+    expected: "a. タイルの状態の signal が A1 done・B1 failed b. タイル化の開始を押せない c. §16 の「この範囲をメッシュ化」を押せない d. 状態を変えない"
+
+  - id: UT-2543
+    type: blackbox
+    title: "面を削る・元に戻すたびに、そのタイルの今の全体を mesh-tiled:delete-faces で送る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh-tiled.service.ts の削った面と元に戻す履歴"
+    design_ref: "detailed-design.md §19.5.5、detailed-design.md §19.5.1"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: false
+    input: "A1 で面 [3] を削る → [1, 7] を削る → 元に戻す → B1 で [2] を削る → 結果を閉じる"
+    expected: "delete-faces が (A1, [3])・(A1, [1, 3, 7])・(A1, [3])・(B1, [2]) の順。閉じると履歴が空"
+
+  - id: UT-2544
+    type: blackbox
+    title: "見比べは撮影位置を tileAt で当てたタイルだけの段 0 の面で開き、対象が done でなければ写真だけを出す(§6.18.3)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh-tiled.service.ts の見比べ"
+    design_ref: "detailed-design.md §19.5.5、functional-design.md §18.8.6"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: false
+    accepted_constraint: "requirements.md §6.18.3"
+    input: "a. B1 の芯の中の撮影位置で、B1 が done(A1 も done) b. A1 と B1 の境の上の撮影位置 c. C1 の芯の中で C1 が failed"
+    expected: "a. tile-glb(B1, 0)だけを呼び、A1 の面を描かない b. B1 c. tile-glb を呼ばず、mesh:pano-image(作業 ID)の写真だけ"
+
+  - id: UT-2545
+    type: blackbox
+    title: "途中の結果の置き場の大きさが 20 GiB を超えると容量の警告を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh-tiled.service.ts の容量の警告"
+    design_ref: "detailed-design.md §19.9、detailed-design.md §19.2.5"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: false
+    input: "mesh-tiled:work の bytes が a. 20 GiB b. 20 GiB + 1"
+    expected: "a. 警告なし b. 警告あり"
+
+  - id: UT-W1340
+    type: whitebox
+    title: "tile-lod.ts の分岐(初めての選び・ヒステリシスの両向き・視野・2 つの予算・固定・同じ r)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-lod.ts"
+    design_ref: "detailed-design.md §19.5.3"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-lod.test.ts
+    implemented: false
+    input: "タイル 0・1・多数、全部が読めない、予算が 0、段 1 を持たないタイル、視野の外だけで予算を超える組"
+    expected: "分岐 100% で、どの出力も 0〜2 か描かない"
+
+  - id: UT-W1341
+    type: whitebox
+    title: "tile-loader.ts と tile-glb-parse.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh-tiled/tile-loader.ts、src/renderer/view/mesh-tiled/tile-glb-parse.ts"
+    design_ref: "detailed-design.md §19.5.4"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-loader.test.ts
+    implemented: false
+    input: "取り寄せの取り消しと応答の行き違い、1 フレームの量がちょうど 32 MB、結果を閉じる・サイトの切り替えでの解放、GLB の chunk の欠けと型の違い"
+    expected: "分岐 90% 以上(tile-glb-parse.ts は 100%)で、解放の後に GPU の配列と保持の配列が残らない"
+
+  - id: UT-W1342
+    type: whitebox
+    title: "tile-map-geom.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/mesh-tiled/tile-map-geom.ts"
+    design_ref: "detailed-design.md §19.5.5"
+    spec_file: site-vantage/test/renderer/app/mesh-tiled/tile-map-geom.test.ts
+    implemented: false
+    input: "1 × 1 と 20 × 20 の格子、枠の縦長と横長、範囲の外の当たり、矩形の向きが逆のドラッグ"
+    expected: "分岐 100%。範囲の外の当たりはタイルを返さない"
+
+  - id: UT-W1343
+    type: whitebox
+    title: "TiledRun と mesh-tiled.service の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh-tiled/tiled-run.ts、src/renderer/services/mesh-tiled.service.ts"
+    design_ref: "detailed-design.md §19.5.1、detailed-design.md §19.5.2"
+    spec_file: site-vantage/test/renderer/mesh-tiled/tiled-run.test.ts
+    implemented: false
+    input: "next の end・aborted・invalidArgument、build と tile-abort の失敗、指摘なしの実行、changed の paused・done、計画の拒否の理由の全部"
+    expected: "分岐 90% 以上で、どの終わり方でも MeshRun が残らない"
