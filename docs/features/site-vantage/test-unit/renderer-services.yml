@@ -191,11 +191,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/site.service.ts"
-    design_ref: "detailed-design.md §5.7、requirements.md §3.6"
+    design_ref: "detailed-design.md §5.7、detailed-design.md §5.4、functional-design.md §2.4.4、requirements.md §3.6"
     spec_file: site-vantage/test/renderer/services/site.service.test.ts
     implemented: true
-    input: "a. 1 件が dataset:open の server で失敗し、他は成功する b. 階層の根の読み込みが失敗 c. 1 件が unsupported。a・b は再試行を呼んで成功させる"
-    expected: "1. 失敗の行に kind が入り、他は表示される。2. a・b の再試行は dataset:open から出て失敗の表示が消える。3. c は行に非対応を示し再試行を出さない"
+    input: "a. 2 件のうち 1 件が dataset:open の server で失敗し、他は成功する b. 階層の根の読み込みが失敗 c. 1 件が unsupported。a・b は再試行を呼んで成功させる"
+    expected: "1. 失敗の行に kind が入り、他は表示される。2. a・b の再試行は dataset:open から出て失敗の表示が消える。3. c は行に非対応を示し再試行を出さない。4. a の見出しの表示中の数(shownCount)は失敗の間 1、再試行の成功の後 2"
 
   - id: UT-295
     type: blackbox
@@ -405,3 +405,29 @@ cases:
     implemented: true
     input: "サイトを開いて絞り込みを入れた後、loadSites を a. 応答を保留 b. 別の一覧で成功 c. server(503)で失敗 の順に呼ぶ"
     expected: "1. a の間は sitesState が loading で前の一覧が残る。2. b で一覧が替わり、絞り込み・選択・データセットが残り、site:close とビューの setDatasets を呼ばない。3. c で sitesState が error、一覧・選択・データセットが残り、サイトの知らせが server。4. sites:list は計 3 回"
+
+  - id: UT-378
+    type: blackbox
+    title: "状態行の項の区切りを辞書から引き、テンプレートに和文の区切りを書かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/status-line.ts のテンプレートと辞書の view.separator"
+    design_ref: "functional-design.md §2.11、functional-design.md §2.5"
+    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の status-line.ts と i18n/ja.json・en.json を読む"
+    expected: "1. テンプレートの補間の外に日本語の文字が無い。2. 区切りを view.separator から 2 か所(読み込み中・読めていない)で引く。3. ja の区切りは「・」、en の区切りは空でなく日本語を含まない"
+
+  - id: UT-379
+    type: blackbox
+    title: "節の見出しとアイコンのボタンの寸法は mmview2 の右パネルと同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/styles.scss の .cmd-btn と .panel-head"
+    design_ref: "detailed-design.md §1.4、functional-design.md §1.2"
+    spec_file: site-vantage/test/renderer/app/styles.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer/styles.scss') を読む"
+    expected: ".cmd-btn が width 26px・height 26px、.panel-head が font-size 13px・font-weight 600"

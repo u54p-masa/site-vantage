@@ -380,6 +380,8 @@ test('ST-S7 未登録の通信先と、不正・http・私設・ループバッ�
   await sleep(500);
   const b1 = await app.blocked();
   const zAfterRenderer = z.records.length;
+  // CSP がセッションより先に止めるので blocked() の増加は問わず、CSP の違反の行を見る。
+  const cspViolations = app.consoleLines.filter((l) => /Content Security Policy/i.test(l)).length;
   // リダイレクト。
   const redir = f.inject({ path: '/api/sites', action: { type: 'redirect', location: `${z.origin}/iv/api/sites` } });
   await app.testId('sites-reload').click();
@@ -419,8 +421,9 @@ test('ST-S7 未登録の通信先と、不正・http・私設・ループバッ�
     const sv = (window as unknown as { siteVantage: Record<string, (...a: unknown[]) => unknown> }).siteVantage;
     return Object.entries(sv).map(([k, fn]) => `${k}(${fn.length})`);
   });
-  observe('ST-S7', { zAfterRenderer, blockedBefore: b0, blockedAfter: b1, sitesRedirectError: sitesRedirectError.length > 0, variants: per, zRecords: z.records.length, allowlistCount: allow.length, allowlistHasZ: allow.includes(z.origin), functions: fns });
-  expect(b1 - b0).toBeGreaterThanOrEqual(4);
+  observe('ST-S7', { zAfterRenderer, cspViolations, blockedBefore: b0, blockedAfter: b1, sitesRedirectError: sitesRedirectError.length > 0, variants: per, zRecords: z.records.length, allowlistCount: allow.length, allowlistHasZ: allow.includes(z.origin), functions: fns });
+  expect(zAfterRenderer).toBe(0);
+  expect(cspViolations).toBeGreaterThanOrEqual(1);
   expect(per.every((p) => p.failedRow && !p.inAllowlist)).toBe(true);
   expect(z.records.length).toBe(0);
 });

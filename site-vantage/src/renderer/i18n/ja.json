@@ -78,7 +78,8 @@
     "drawn": "表示 {drawn} / {budget} 点",
     "loading": "読み込み中 {count} ノード",
     "failed": "読めていない {count} ノード",
-    "noWebgl": "3D 表示を初期化できません。"
+    "noWebgl": "3D 表示を初期化できません。",
+    "separator": "・"
   },
   "settings": {
     "title": "表示の設定",

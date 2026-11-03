@@ -252,3 +252,28 @@ export function systemCatalog(): Catalog {
   const siteL: SiteDef = { id: 206, name: 'S-L', datasets: [{ key: 'L1', id: 51, name: 'l1', box: largeBox, cloud: lazy(() => new ProceduralCloud({ name: 'l1', box: largeBox, seed: 'l1', points: 200_000_000, maxLevel: 6, color: RED_16, rgbMax: RED_16 })) }] };
   return [siteX, siteL, siteA, siteV, siteB, siteC];
 }
+
+/** 密なデータセットの定義(denseSite)。 */
+export interface DenseDatasetDef {
+  readonly key: string;
+  readonly id: number;
+  readonly name: string;
+  readonly box: Box;
+  readonly color: Rgb;
+  readonly points: number;
+}
+
+/**
+ * 段の浅い密なサイト(段 1 までの 9 ノードに点を均等に置く)。全体表示や寄った視点で上限に迫る点数を選ばせ、
+ * 点の上限の効き目を見る(FT-62・ST-28)。既存のカタログの一覧を変えないよう、FakeIvion の extraSites で足す。
+ */
+export function denseSite(o: { readonly id: number; readonly name: string; readonly datasets: readonly DenseDatasetDef[] }): SiteDef {
+  return {
+    id: o.id,
+    name: o.name,
+    datasets: o.datasets.map((d) => ({ key: d.key, id: d.id, name: d.name, box: d.box, cloud: lazy(() => new ProceduralCloud({ name: d.name, box: d.box, seed: d.name, points: d.points, maxLevel: 1, color: d.color, rgbMax: d.color })) })),
+  };
+}
+
+/** 赤・緑・青(16 ビット)。denseSite の色に使う。 */
+export const DENSE_COLORS = { red: RED_16, green: GREEN_16, blue: BLUE_16 } as const;

@@ -157,7 +157,7 @@ export interface TestHooks {
 export interface TestHookDeps {
   readonly backend: Pick<Backend, 'setTokensForTest' | 'refreshInfoForTest' | 'readStatsForTest'>;
   readonly guard: Pick<NetworkGuard, 'blockedCount'>;
-  readonly allowlist: Pick<OriginAllowlist, 'origins'>;
+  readonly allowlist: Pick<OriginAllowlist, 'origins' | 'blockedCount'>;
   readonly opened: string[];
   readonly ledger: SecretLedger;
   readonly log: IpcLog;
@@ -169,7 +169,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
   return {
     setTokens: (url, tokens) => deps.backend.setTokensForTest(url, tokens),
     takeOpenedUrls: () => deps.opened.splice(0),
-    blocked: () => deps.guard.blockedCount,
+    blocked: () => deps.guard.blockedCount + deps.allowlist.blockedCount,
     memoryBudget: async () => {
       let renderer: RendererBudget | null;
       try {

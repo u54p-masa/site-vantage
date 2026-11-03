@@ -11,10 +11,10 @@ import { SiteService } from '../services/site.service.ts';
   template: `
     <span data-testid="view-drawn">{{ drawnText() }}</span>
     @if (site.stats().loading > 0) {
-      <span data-testid="view-loading">・{{ i18n.t('view.loading', { count: site.stats().loading }) }}</span>
+      <span data-testid="view-loading">{{ i18n.t('view.separator') }}{{ i18n.t('view.loading', { count: site.stats().loading }) }}</span>
     }
     @if (site.stats().failed > 0) {
-      <span data-testid="view-failed">・{{ i18n.t('view.failed', { count: site.stats().failed }) }}</span>
+      <span data-testid="view-failed">{{ i18n.t('view.separator') }}{{ i18n.t('view.failed', { count: site.stats().failed }) }}</span>
       <button type="button" class="btn btn-sm retry" data-testid="view-retry" (click)="site.retryNodes()">{{ i18n.t('notice.retry') }}</button>
     }
   `,

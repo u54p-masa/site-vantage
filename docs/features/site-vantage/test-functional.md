@@ -65,6 +65,8 @@ updated: 2026-11-03
 - 署名付き URL: 既定で `{instance}/_cdn/?sig=SVSECRET<通番>`、`expires_at_millis` は 1 時間後。Range は `206` と正しい `Content-Range` で返す。
 - 記録: 全要求の時刻・メソッド・パス・`X-Authorization` の有無・`Range`・応答の状態・接続が途中で切られたかを控える。以下「要求の記録」。
 - 振る舞いの差し替え(手順 S): パスの前方一致と回数を指定して、状態コード n を返す / 接続を切る(`drop`)/ 応答を止めて解放されるまで保つ(`hold`)/ Range に `200` と全体で返す / `Content-Range` をずらす / 本文を短くする・長くする / Brotli を壊す / JSON を壊す、に替える。
+- `drop` が効いている間、偽 IVION は接続を使い回させない(差し替えの時点で空きの接続を閉じ、応答に `Connection: close` を付ける)。Chromium のネットワーク層は、使い回した接続が応答の前に切られると同じ要求を新しい接続で黙って送り直すため、アプリの再試行でない要求が数えられてしまう。要求の記録には、その接続で何本目の要求か(`socketRequestIndex`、0 は新しい接続)を残す。
+- `hold` は Chromium の 1 ホストあたりの接続(6 本)を占める。API とデータが同じオリジンなので、データの要求を数多く hold にすると API の要求が送られなくなる。ケースは必要な本数だけを hold にする。
 
 サイトとデータセット(点は箱の中に一様に置き、`scale` は 0.001、`position` は `int32` × 3、`rgb` は `uint16` × 3。形式は [利用ガイド](https://knowledge.navvis.com/docs/point-streaming-api-usage-guide) に従う)。応答は名前の順にしない。
 
@@ -83,6 +85,7 @@ updated: 2026-11-03
 | Near 基準(108) | D14(name `near`) | D1 と同じ形で赤。変換は単位行列。D12 と点の配置が同じ |
 | 遠方 Far(105) | D12(name `far`) | D1 と同じ形で赤。変換は x に +1,000,000 m |
 | Large 敷地(107) | D13(name `large`) | 1,000 m の立方体で赤。根と子 8 個、各 5,000 点 |
+| Dense 群(109。FT-62 だけが足す。他のケースの一覧には出さない) | D15(name `dense`) | 16 m の立方体で赤。段 1 までの 9 ノードに計 300 万点を均等に置く。全体を表示した視点で 200 万点を超えて選ばれる(SwiftShader で GPU のメモリ不足にならない量) |
 
 期待値の控え: Alpha 現場の範囲は `56.0 × 16.0 × 16.0`、総点数は 18,000(D1 + D2)。
 
@@ -97,8 +100,8 @@ updated: 2026-11-03
 ### 2.5. mmview2 の比較(手順 M)
 
 - 環境 `dev-default` の mmview2 に [docs/testing/README.md](../../testing/README.md) §2.5 に従って入り、RVCテスト２を開いて POI ツールパネルを開く。読むだけで、POI を作らない・変えない。
-- 見出し・一覧の行・ボタンの要素の計算スタイル(`font-size`・`font-weight`・`color`・`background-color`・`border-*-width`・`border-radius`・`padding-*`)と `height` を読む。ライトとダークの両方を読む。
-- 比較: 文字の大きさ・太さ・色は一致、寸法は ±1 px。POI が 0 件で行を読めないときは行の比較だけ blocked にする。
+- 比べる要素と値は次の 3 つ(機能設計 §1.2)。ボタン = POI ツールパネルの `.cmd-btn` の `height`。行 = POI ツールパネルの `.check-row`(「メインのビューに表示中のアイテムのみ」の 1 行)の `height`。節の見出し = 右パネルの見出し `.right-panel-header` の `font-size` と `font-weight`。ライトとダークの両方を読む。
+- 比較: 文字の大きさ・太さは一致、高さは ±1 px。色・余白・枠は比べない(色は共有のトークンで、ST-35 が見る)。
 
 ### 2.6. 作業フォルダと後片付け
 

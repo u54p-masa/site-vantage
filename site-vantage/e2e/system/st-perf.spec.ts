@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import type { SiteDef } from '../fake-ivion/catalog.ts';
 import { ProceduralCloud } from '../fake-ivion/cloud.ts';
+import { POINT_BYTES } from '../fake-ivion/potree-encode.ts';
 import type { FakeIvion } from '../fake-ivion/server.ts';
 import type { AppHandle } from '../support/app.ts';
 import { canvasCenter, drag, holdKey, memoryBudget, observe, prepA, sleep, startFake, stLaunch, wheel } from './st-support.ts';
@@ -119,7 +120,9 @@ test('ST-P4 点の上限を最大にしても保持する点データが 4 GiB �
 /** 1 ノード 約 60 MiB(圧縮。偽 IVION は無圧縮の Brotli なので解凍後もほぼ同じ)の S-L の形のサイト。 */
 function bigNodeSite(): SiteDef {
   const box = { min: [0, 0, 0] as const, max: [4000, 4000, 4000] as const };
-  const perNode = Math.floor((60 * 2 ** 20) / 18);
+  // 1 点は 24 バイト(position 16・rgb 8)。18 で割ると 1 ノードが 80 MiB になり、1 要求の上限 64 MiB(MAX_READ_BYTES)を超えて
+  // 読み込みが口の検証で拒まれ、octree の要求が 1 本も出なかった(2026-11-03 ST-P5 の切り分け)。
+  const perNode = Math.floor((60 * 2 ** 20) / POINT_BYTES);
   const nodes = (8 ** 3 - 1) / 7;
   return { id: 207, name: 'S-P5', datasets: [{ key: 'P5', id: 57, name: 'p5', box: box as never, cloud: (() => {
     let made: ProceduralCloud | null = null;

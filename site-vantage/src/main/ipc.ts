@@ -153,7 +153,6 @@ export interface BackendDeps {
   readonly openExternal: (url: string) => void | Promise<void>;
   readonly osLanguage: 'ja' | 'en';
   readonly send: (event: { readonly instanceId: string } & AuthView) => void;
-  readonly allowLoopbackHttp?: boolean;
   /** 試験の口だけが置く(詳細設計 §3.4)。 */
   readonly onSecret?: SecretSink;
 }
@@ -323,7 +322,6 @@ export class Backend implements IpcHandlers {
       resolveHost: this.#deps.resolveHost,
       siteId,
       handle: this.#nextHandle++,
-      ...(this.#deps.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
       onDecompressed: () => void this.#decompressed++,
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });

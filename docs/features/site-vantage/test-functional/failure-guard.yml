@@ -269,10 +269,10 @@ cases:
     steps:
       - "口 H の blocked を控える。レンダラの evaluate で fetch(F1/api/sites)、new WebSocket、navigator.sendBeacon(F1)、Image の src に F1 を当てる。"
       - "blocked と偽 IVION の要求の記録を読む。"
-      - "blob: と data: の fetch の結果を読む。"
+      - "Image の src に blob: の URL(createObjectURL した 1 画素の PNG)と data: の PNG を当てて、読めたか(load / error)を読む。"
     expected:
       - "fetch が失敗し、Image が読めず、偽 IVION に要求が届かない。"
-      - "blob: と data: は読める。"
+      - "blob: と data: の Image は読める(CSP の img-src が許す)。fetch は機能設計 §1.4 の CSP の connect-src 'self' が blob: と data: も止めるので、fetch では判定しない。"
       - "CSP かセッションの遮断のどちらかで止まる。セッションに届いたものは blocked が増える。"
     cleanup: "§2.6"
 

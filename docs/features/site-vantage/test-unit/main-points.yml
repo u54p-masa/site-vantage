@@ -664,3 +664,16 @@ cases:
     implemented: true
     input: "a. 正常な箱と min と max が等しい箱 b. 欠落・要素数違い・文字列・NaN c. 裏返り。別に dataset:open で一覧の箱が d. ある e. 無い f. 裏返り"
     expected: "a は箱を返し、b・c は null。d は contentBox が一覧の箱、e・f は metadata の箱。どれも metadata.boundingBox は変わらない"
+
+  - id: UT-380
+    type: blackbox
+    title: "試験の口(ALLOW_LOOPBACK_HTTP)でも、インスタンスと別のオリジンのループバックの http の署名付き URL を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/address-policy.ts の checkSignedUrl"
+    design_ref: "detailed-design.md §5.3、detailed-design.md §3.4"
+    spec_file: site-vantage/test/main/address-policy.test.ts
+    implemented: true
+    input: "a. インスタンス https://x.example/iv に http://127.0.0.1:9/a b. インスタンス http://127.0.0.1:8/iv に http://127.0.0.1:9/a c. インスタンス http://127.0.0.1:8/iv に同じオリジンの http://127.0.0.1:8/iv/_cdn/?sig=1。関数の引数の数も見る"
+    expected: "a・b は invalid(reason signedUrl)、c は通す。checkSignedUrl は試験の口の引数を持たない(引数 3 つ)"

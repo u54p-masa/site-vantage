@@ -86,3 +86,20 @@ describe('UT-365 サイトの節の見出しに再読み込みのアイコンボ
     }
   });
 });
+
+describe('UT-378 状態行の項の区切りを辞書から引き、テンプレートに和文の区切りを書かない', () => {
+  const src = read('app/status-line.ts');
+  const template = /template: `([\s\S]*?)`/.exec(src)![1]!;
+
+  it('テンプレートの文字に日本語が無く、区切りを view.separator から引く', () => {
+    expect(template.replace(/\{\{[\s\S]*?\}\}/g, '')).not.toMatch(/[　-ヿ一-鿿]/);
+    expect(template.match(/i18n\.t\('view\.separator'\)/g)?.length).toBe(2);
+  });
+
+  it('ja は中黒、en は日本語を含まない区切り', () => {
+    const sep = (lang: string): string => (dict(lang)['view'] as Record<string, string>)['separator']!;
+    expect(sep('ja')).toBe('・');
+    expect(sep('en').trim().length).toBeGreaterThan(0);
+    expect(sep('en')).not.toMatch(/[　-ヿ一-鿿]/);
+  });
+});

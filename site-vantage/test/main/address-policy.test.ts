@@ -50,9 +50,11 @@ describe('checkSignedUrl', () => {
     await expect(checkSignedUrl('https://cdn.example.com/a', INSTANCE, () => Promise.reject(new Error('x')))).rejects.toMatchObject({ kind: 'network' });
     await expect(checkSignedUrl('https://cdn.example.com/a', INSTANCE, dns())).rejects.toMatchObject({ kind: 'network' });
   });
-  it('ループバックの http は試験の口だけ', async () => {
-    await expect(checkSignedUrl('http://127.0.0.1:9/a', INSTANCE, dns())).rejects.toMatchObject({ kind: 'invalid' });
-    expect((await checkSignedUrl('http://127.0.0.1:9/a', INSTANCE, dns(), true)).port).toBe('9');
+  it('UT-380 インスタンスと別オリジンのループバックの http は拒み、同じオリジンだけ通す', async () => {
+    await expect(checkSignedUrl('http://127.0.0.1:9/a', INSTANCE, dns())).rejects.toMatchObject({ kind: 'invalid', reason: 'signedUrl' });
+    await expect(checkSignedUrl('http://127.0.0.1:9/a', 'http://127.0.0.1:8/iv', dns())).rejects.toMatchObject({ kind: 'invalid', reason: 'signedUrl' });
+    expect((await checkSignedUrl('http://127.0.0.1:8/iv/_cdn/?sig=1', 'http://127.0.0.1:8/iv', dns())).port).toBe('8');
+    expect(checkSignedUrl.length).toBe(3);
   });
 
   describe('UT-112 インスタンスと同じオリジンは通し、他は https と名前の条件を見る', () => {

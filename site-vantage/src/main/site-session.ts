@@ -58,7 +58,6 @@ export interface SiteSessionDeps {
   readonly resolveHost: ResolveHost;
   readonly siteId: number;
   readonly handle: number;
-  readonly allowLoopbackHttp?: boolean;
   readonly now?: () => number;
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** 試験の口だけが置く(詳細設計 §3.4)。 */
@@ -186,7 +185,7 @@ export class SiteSession {
     const body = await readJson<{ url?: unknown; expires_at_millis?: unknown }>(response);
     if (typeof body.url !== 'string' || body.url === '' || typeof body.expires_at_millis !== 'number') throw new IvionError('invalid', { reason: 'signedUrl' });
     this.#deps.onSecret?.('signedUrl', body.url);
-    const url = await checkSignedUrl(body.url, this.#deps.client.baseUrl, this.#deps.resolveHost, this.#deps.allowLoopbackHttp === true);
+    const url = await checkSignedUrl(body.url, this.#deps.client.baseUrl, this.#deps.resolveHost);
     this.#checkOpen();
     const entry = { url, expiresAt: body.expires_at_millis };
     this.#signed.set(prefix, entry);

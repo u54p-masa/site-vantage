@@ -169,12 +169,12 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-62
-    title: 点の上限が描く点を抑え、下げるとすぐ効く(実データ)
+    title: 点の上限が描く点を抑え、下げるとすぐ効く(密なデータ)
     origin: agent
     status: active
     priority: high
     design_ref: "functional-design.md §2.6, §4.6.1, §4.6.2"
-    precondition: "接続先: kke。手順 L の後、手順 K。point-budget の選択肢を読む。RVCテスト２を開いて、表示点数が 2,000,000 を超えるまで待つ(最大 300 秒)。"
+    precondition: "接続先: 偽(Dense 群を足す。§2.3)。手順 L の後、F1 に手順 G。point-budget の選択肢を読む。Dense 群を開いて、表示点数が 2,000,000 を超えるまで待つ(最大 300 秒)。実 IVION の RVCテスト２は全体表示で LOD が 2,000,000 点に届かないため、密なデータは偽 IVION で作る。"
     steps:
       - "point-budget を 200 万点にする。次のフレームから view-drawn を 100 ms ごとに 5 秒読む。"
       - "point-budget を 400 万点にする。落ち着くのを待つ。view-drawn を読む。settings.json を読む。"

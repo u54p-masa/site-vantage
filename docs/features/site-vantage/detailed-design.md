@@ -66,7 +66,7 @@ site-vantage/
 | ファイル | 移植元 | 変更点・責務 |
 |---|---|---|
 | `main.ts`・`app.config.ts`・`index.html` | BE の同名 | 言語の既定を実行時に決める。CSP の meta は `app-protocol.ts` と同じ値 |
-| `styles.scss` | `ng-apps/projects/mmview2/src/styles.scss` の先頭 | `../../../ng-apps/projects/lib/styles/tokens` と `base` を `@use` する。値を写さない |
+| `styles.scss` | `ng-apps/projects/mmview2/src/styles.scss` の先頭 | `../../../ng-apps/projects/lib/styles/tokens` と `base` を `@use` する。値を写さない。`.panel-head` は 13px・600、`.cmd-btn` は 26 × 26px(機能設計 §1.2) |
 | `i18n/ja.json`・`i18n/en.json` | 新規 | メインはエラー種別だけを返すので、文言はここにしかない |
 | `services/bridge.service.ts` | BE の同名 | 結果型のまま返す。`AbortSignal` を `cloud:cancel` へつなぐ |
 | `services/i18n.service.ts` | BE の同名 | `ja` 固定をやめ、`ja` / `en` を切り替える |
@@ -251,7 +251,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 |---|---|
 | `globalThis.__siteVantageTest.setTokens(url, {accessToken?, refreshToken?, persist?})` | インスタンスを無ければ追加し、トークンをメモリへ入れて `loggedIn` にする。`persist` が真でなければファイルへ書かない。戻りはない |
 | `takeOpenedUrls()` | `shell.openExternal` の代わりに控えた URL を取り出す。有効な間は既定のブラウザを開かず、E2E が Playwright のブラウザで承認画面を操作する |
-| `blocked()` | `NetworkGuard` の遮断の数 |
+| `blocked()` | `NetworkGuard`・`OriginAllowlist` の遮断の和 |
 | `memoryBudget()` | 総合試験 §2.7 の 7 項目。レンダラの値は `executeJavaScript` で `shared/test-probe.ts` の口を読む。口は `CloudView` の読み取り専用の `inFlightBytes`・`retainedBytes`(載せたノードと階層の木の保持)・`evictedNodes`(捨てたノードの累計)・`deferredRequests`(予約できずに待った回数の累計)を写し、3D 表示の前は null |
 | `tokenStats(url)` | アクセストークンの更新の成功の回数と `exp`(ミリ秒)。登録が無ければ null |
 | `ipcLog()` | 全チャネルの呼び出しと `auth:changed` の向き・引数・応答。受け取った秘密を `[secret:<種類>]` へ伏せて控え、バイト列は長さと目印だけにする |
@@ -259,7 +259,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | `allowlist()` | `OriginAllowlist` の許可のオリジン(昇順) |
 | 環境変数 `SITE_VANTAGE_TEST_USER_DATA` | `userData` の置き場 |
 | 環境変数 `SITE_VANTAGE_TEST_NO_ENCRYPTION` | 値が `1` なら暗号化できない環境として扱う |
-| 環境変数 `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` | 値が `1` なら `http://127.0.0.1` を接続先に許す(偽の IVION 用) |
+| 環境変数 `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` | 値が `1` なら `http://127.0.0.1` を接続先に許す(偽の IVION 用)。§5.3 の検証は緩めない |
 
 読み取りの口はトークンと署名付き URL の値を返さない。秘密の控え(`SecretLedger`)と記録(`IpcLog`)は有効なときだけ作り、`IvionClient`・`SiteSession` へ `onSecret` を渡す。
 
@@ -385,6 +385,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 - それ以外は `https:` だけを受ける。
 - ホストが `localhost`・`*.localhost`・`*.local`、または IP のリテラルで次の範囲なら拒む: `0.0.0.0/8`・`10.0.0.0/8`・`100.64.0.0/10`・`127.0.0.0/8`・`169.254.0.0/16`・`172.16.0.0/12`・`192.168.0.0/16`・`::`・`::1`・`fc00::/7`・`fe80::/10`・これらへ写る `::ffff:0:0/96`。
 - 名前なら `ses.resolveHost` で引き、返ったアドレスが 1 つでも同じ範囲なら拒む。引けなければ `network`。
+- §3.4 の試験の口でも緩めない(偽の IVION は同じオリジンで返すので最初の規則で通る)。
 
 ### 5.4. サイトとデータセットの準備
 
@@ -406,7 +407,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 - 点群: `encoding` が `BROTLI`。`attributes` が配列で、各項目の `name` が文字列、`size` が正の整数。`position`(`int32` × 3)と `rgb`(`uint16` × 3)がある。`scale` が 3 つの正の有限の数値、`offset` と `boundingBox` の `min`・`max` が 3 つの有限の数値で `min < max`。`hierarchy.firstChunkSize` が正の整数で 64 MiB まで。
 - 可視性: `encoding` が `BROTLI`。`hierarchy.firstChunkSize` の条件は同じ。マスクの長さは読むときに確かめる。
 
-階層の根は `cloud:read-hierarchy` で offset 0、size `firstChunkSize` を読む。可視性があれば同じく可視性の層の根も読み、両方を worker で解析して `node-tree.ts` に入れる。ここまでの失敗はデータセットの失敗で、行の印と再試行で `dataset:open` からやり直す。`spacing` が正でなければ根の箱の最長の辺 ÷ 128(BE と同じ)。
+階層の根は `cloud:read-hierarchy` で offset 0、size `firstChunkSize` を読む。可視性があれば同じく可視性の層の根も読み、両方を worker で解析して `node-tree.ts` に入れる。ここまでの失敗はデータセットの失敗で、行の印と再試行で `dataset:open` からやり直す(見出しの数に入れない)。`spacing` が正でなければ根の箱の最長の辺 ÷ 128(BE と同じ)。
 
 階層の読みの契約は MM に従う。レコードは 22 バイトで、下位 4 bit が種別(0 通常・1 葉・2 PROXY)、可視性の階層では上位 4 bit が 0 部分可視・1 全可視・2 全不可視。ガイドに揺れがあっても MM を正とする。
 
@@ -490,6 +491,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 `OriginAllowlist` は通信専用セッションの `webRequest.onBeforeRequest` で判定し、登録済みインスタンスのオリジンと、開いているサイトの署名付き URL のオリジンだけを通す。この受け手はリダイレクトの先にも呼ばれる。
 
 - インスタンスのオリジンは `instances:add`・起動時の読み込みで足し、`instances:remove` で消す。署名付き URL のオリジンは §5.3・§2.3 に従う。
+- 取り消しを数える(§3.4 の `blocked()`)。
 - `onBeforeSendHeaders` で、インスタンスのオリジン以外への `X-Authorization` を外す。リダイレクトでトークンが CDN へ渡らないためである。
 
 証明書の検証を無効にする設定(`setCertificateVerifyProc`・`ignore-certificate-errors`・`certificate-error` での許可)を入れない。

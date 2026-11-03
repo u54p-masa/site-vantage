@@ -41,13 +41,7 @@ results:
     date: '2026-11-03'
     note:
       - '環境 W(GPU 実機での操作感・mmview2 との比較)が要る → common_causes[0]。REQ-14・16・18 の操作感は未判定(向きと歪みは ST-33・37 で F 判定)。'
-  ST-44:
-    status: blocked
-    date: '2026-11-03'
-    note:
-      - '切断・403・500 で別々の文言(通信できない・権限がありません・サーバのエラー)と再試行、選択を保ち再試行で回復は確認。'
-      - '表示済みの状態で更新待ち→更新を解いた再試行の後に GET /api/sites の再取得が記録に無く(0 件)、仕様の定めでこの項は blocked。一覧 6 件・S-A・点は残った。'
-    evidence: 'site-vantage/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-44.json; temp/site-vantage-st-shots/ST-44/'
+  ST-44: {status: untested}
   ST-45:
     status: pass
     date: '2026-11-03'
@@ -96,12 +90,7 @@ results:
       - '偽 IVION 3 本。B へ切替で点(赤 0 画素)と選択が消えログインの操作、A へ戻すとログインなしで一覧・未選択・点なし。'
       - 'S-A を開いて C へ切替で赤 0 画素、C の一覧(S-B)が出る。'
     evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-8.json; temp/site-vantage-st-shots/ST-8/'
-  ST-9:
-    status: blocked
-    date: '2026-11-03'
-    note:
-      - '暗号化ありの環境を用意できない → common_causes[1]。REQ-3/AC-3 は未判定(st-encrypted.spec.ts は書いて流し、settings:get の暗号化の可否が偽で skip)。'
-    evidence: 'site-vantage/e2e/system/st-encrypted.spec.ts; temp/site-vantage-st-results/ST-9.json; temp/site-vantage-st-shots/ST-9/'
+  ST-9: {status: untested}
   ST-10:
     status: pass
     date: '2026-11-03'
@@ -137,12 +126,7 @@ results:
       - '期限 90 秒で 3 分間動かし更新 6 回、ログインの節・知らせは出ず点の読み込みが続く(_cdn 128→716 件)。'
       - '失効の後の別サイトで 401 が 1 回、同じ口が 1 回だけやり直され、更新 1 回。インスタンスの往復でも一覧が出る。偽 IVION の代替の証拠(AC-7 の実 IVION 側は ST-4)。'
     evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-14.json; temp/site-vantage-st-shots/ST-14/'
-  ST-15:
-    status: blocked
-    date: '2026-11-03'
-    note:
-      - '暗号化ありの環境を用意できない → common_causes[1]。REQ-6/AC-8 は未判定(st-encrypted.spec.ts は書いて流し、settings:get の暗号化の可否が偽で skip)。'
-    evidence: 'site-vantage/e2e/system/st-encrypted.spec.ts; temp/site-vantage-st-results/ST-15.json; temp/site-vantage-st-shots/ST-15/'
+  ST-15: {status: untested}
   ST-16:
     status: pass
     date: '2026-11-03'
@@ -164,12 +148,7 @@ results:
       - 'NO_ENCRYPTION で未ログインの節に起動のたびにログインが要る旨。ログインの後、置いたダミーの tokens.json が無く、全ファイルに目印 0 件。'
       - '起こし直すと未ログインでログインの操作が出る。'
     evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-18.json; temp/site-vantage-st-shots/ST-18/'
-  ST-19:
-    status: blocked
-    date: '2026-11-03'
-    note:
-      - '暗号化ありの環境を用意できない → common_causes[1]。REQ-7/AC-11 は未判定(st-encrypted.spec.ts は書いて流し、settings:get の暗号化の可否が偽で skip)。'
-    evidence: 'site-vantage/e2e/system/st-encrypted.spec.ts; temp/site-vantage-st-results/ST-19.json; temp/site-vantage-st-shots/ST-19/'
+  ST-19: {status: untested}
   ST-P1:
     status: blocked
     date: '2026-11-03'
@@ -210,20 +189,7 @@ results:
       working_set_max_GiB: 1.103
       working_set_over_M0_GiB: 0.336
       completed_requests_last: 5057
-  ST-P5:
-    status: blocked
-    date: '2026-11-03'
-    note:
-      - '1 ノード約 60 MiB(偽 IVION は無圧縮の Brotli で解凍後も約 60 MiB。仕様の 240 MiB は作れない)・5 秒遅延の S-L 形のサイトを extraSites で足して 5 分動かした。'
-      - 'octree の要求が 1 件も出ず inFlightBytes 0 のまま deferredRequests だけ 25→31 と増え、0.7 GiB に届かず blocked。読み込み途中 0 の間も控え続けた点は要調査(大きなノードで読み込みが始まらない疑い)。'
-    evidence: 'site-vantage/e2e/system/st-perf.spec.ts; temp/site-vantage-st-results/ST-P5.json'
-    measured:
-      environment: "F(SwiftShader)"
-      in_flight_max_GiB: 0
-      main_queued_max_GiB: 0
-      deferred_requests: [25, 31]
-      completed_requests: [1, 1]
-      octree_requests: 0
+  ST-P5: {status: untested}
   ST-S1:
     status: pass
     date: '2026-11-03'
@@ -232,12 +198,7 @@ results:
       - '2 回のヒープ・DOM・ストレージ・CDP の通信の記録で照合の値(20 件)と目印の一致 0 件。レンダラの通信は app:// だけ、ipcLog の URL は入力したインスタンスの URL だけ。'
     evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S1.json; temp/site-vantage-st-shots/ST-S1/'
   ST-S2: {status: untested}
-  ST-S3:
-    status: blocked
-    date: '2026-11-03'
-    note:
-      - '暗号化ありの環境を用意できない → common_causes[1]。AC-34 は未判定(st-encrypted.spec.ts は書いて流し、settings:get の暗号化の可否が偽で skip)。'
-    evidence: 'site-vantage/e2e/system/st-encrypted.spec.ts; temp/site-vantage-st-results/ST-S3.json; temp/site-vantage-st-shots/ST-S3/'
+  ST-S3: {status: untested}
   ST-S4:
     status: pass
     date: '2026-11-03'
@@ -259,13 +220,7 @@ results:
       - 'require・process・module・__xss が undefined、sandbox・contextIsolation 真、nodeIntegration・webviewTag 偽。サイト名の img は文字として出る。'
       - 'Z への移動・_blank・window.open で URL・窓の数が変わらず Z の記録 0。外部の script・インライン・文字列の eval が CSP で拒まれ、CSP に script-src ''self''。'
     evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S6.json; temp/site-vantage-st-shots/ST-S6/'
-  ST-S7:
-    status: fail
-    date: '2026-11-03'
-    note:
-      - 'レンダラの fetch・XHR・WebSocket・img は Z へ届かない(Z 0 件)が blocked() が 0 のまま増えない(CSP が先に止めるため。期待「blocked() が増える」と不一致)。'
-      - '署名付き URL を Z(http://127.0.0.1)にした回は Z へ 2 件の要求が出て allowlist に入る(試験の口 ALLOW_LOOPBACK_HTTP が 127.0.0.1 の http を許すため F では判定不能)。他の 8 種とリダイレクト 2 種は失敗の印・allowlist 外・Z 0 件で合格。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S7.json; temp/site-vantage-st-shots/ST-S7/'
+  ST-S7: {status: untested}
   ST-S8:
     status: pass
     date: '2026-11-03'
@@ -341,13 +296,7 @@ results:
       - 'D2 準備 20 秒・D3 署名 500。最初の点は 2.1 秒で D1 が画面内、D2 が加わると D1・D2 が収まる視点へ広がる。'
       - '動かした後は D2 が加わる前後で赤の外接が同じ。D3 の行に失敗の印と再試行。'
     evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-27.json; temp/site-vantage-st-shots/ST-27/'
-  ST-28:
-    status: blocked
-    date: '2026-11-03'
-    note:
-      - '既定 800 万点・選べる 8 段・100 ms ごとの 907 回で上限超過 0 は確認。ただし S-A を深く寄っても LOD の選ぶ点が最大 926,755 点で、'
-      - '上限(200 万・800 万)に迫る状況と「900 万点まで届く」「遠い D2・D3 から省く」を作れず判定できない。上限を超えて選ばせる大きなデータか手順が要る(REQ-11/AC-17 の上限の効き目は未判定)。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-28.json; temp/site-vantage-st-shots/ST-28/'
+  ST-28: {status: untested}
   ST-29:
     status: pass
     date: '2026-11-03'
@@ -404,13 +353,7 @@ results:
       - '左 220〜480・右 280〜560 px で止まり、開閉で前の幅(380・560)に戻る。各操作の後の格子の外接の縦横比は基準の ±0.2% 以内。'
       - 'ウィンドウは 960×640 より小さくならず中央は 320 px。比は当て直さずに比べた(全体を表示で当て直すと透視が変わるため)。'
     evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-37.json; temp/site-vantage-st-shots/ST-37/'
-  ST-38:
-    status: fail
-    date: '2026-11-03'
-    note:
-      - '英語の表示で状態行に「・9 nodes not read」のように和文の中黒「・」(U+30FB)が残る(status-line の区切りが辞書を通らない)。'
-      - '再現: 英語にして S-A のノードを 404 にし状態行を読む。他の 24 状態は辞書キーの露出・切替漏れなし、現場ア は訳されない。'
-    evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-38.json; temp/site-vantage-st-shots/ST-38/'
+  ST-38: {status: untested}
   ST-39:
     status: pass
     date: '2026-11-03'

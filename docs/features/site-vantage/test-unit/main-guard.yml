@@ -342,16 +342,16 @@ cases:
 
   - id: UT-196
     type: blackbox
-    title: "blocked は NetworkGuard の遮断の数を返す"
+    title: "blocked は NetworkGuard と OriginAllowlist の遮断の数の和を返す"
     origin: agent
     status: active
     priority: normal
     target: "src/main/test-hooks.ts の blocked"
-    design_ref: "detailed-design.md §3.4"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §5.9"
     spec_file: site-vantage/test/main/test-hooks.test.ts
     implemented: true
-    input: "外への要求を 2 回遮断してから blocked を呼ぶ"
-    expected: "遮断の数が 2"
+    input: "レンダラのセッションの受け手で外への要求を 2 回遮断してから blocked を呼び、次に通信専用セッションの受け手で未登録のオリジン(リダイレクトの先)を 1 回遮断して blocked を呼ぶ"
+    expected: "遮断の数が 2、次に 3"
 
   - id: UT-197
     type: blackbox
@@ -403,7 +403,7 @@ cases:
     spec_file: site-vantage/test/main/network-guard.test.ts
     implemented: true
     input: "インスタンス https://ivion.example と署名付き URL のオリジン https://cdn.example を足す。両者と https://other.example、ポート違い、http の同名、リダイレクトの先としての https://other.example を判定する。次にそれぞれを消す"
-    expected: "足した 2 つだけ通し、他は取り消す(リダイレクトの先も同じ)。消した後は通さない"
+    expected: "足した 2 つだけ通し、他は取り消す(リダイレクトの先も同じ)。消した後は通さない。取り消した回数を blockedCount で数える(8 回)"
 
   - id: UT-201
     type: blackbox

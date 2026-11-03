@@ -54,7 +54,7 @@ test('FT-71 サイトの一覧の失敗が種別で見分けられ、再試行�
     await app.testId('sites-error').waitFor();
     await app.page.waitForTimeout(1500);
     const rs = fake!.records.filter((r) => r.instance === 'other' && r.subPath === '/api/sites').slice(n0);
-    out[k] = { text: await app.testId('sites-error').innerText(), retry: await app.testId('sites-retry').count(), reqs: rs.length, gapsMs: rs.slice(1).map((r, i) => r.time - rs[i]!.time), dropped: rs.map((r) => r.dropped) } as never;
+    out[k] = { text: await app.testId('sites-error').innerText(), retry: await app.testId('sites-retry').count(), reqs: rs.length, gapsMs: rs.slice(1).map((r, i) => r.time - rs[i]!.time), dropped: rs.map((r) => r.dropped), socketIdx: rs.map((r) => r.socketRequestIndex) } as never;
   }
   rule?.remove();
   await app.testId('sites-retry').click();
@@ -177,7 +177,7 @@ test('FT-75 ノードの失敗を自動で再試行の後に状態行へ数え�
   await app.waitSettled();
   const c = { drawn: await app.drawnPoints(), failed: await app.testId('view-failed').count(), retry: await app.testId('view-retry').count() };
   const gaps = (t: number[]) => t.slice(1).map((x, i) => x - t[i]!);
-  log('FT-75', { a, t1: gaps(t1), t2: gaps(t2), n1: t1.length, n2: t2.length, c });
+  log('FT-75', { a, t1: gaps(t1), t2: gaps(t2), n1: t1.length, n2: t2.length, socketIdx2: r0().slice(t1.length).map((r) => r.socketRequestIndex), c });
   expect.soft(a.failed).toContain('1');
   expect.soft(a.retry).toBe(1);
   expect.soft(a.drawn).toBe(17000);
@@ -560,8 +560,12 @@ test('FT-86 レンダラから外へ通信できず、遮断が数えられる',
       beacon = `throw:${(e as Error).name}`;
     }
     const img = await new Promise((res) => { const i = new Image(); i.onload = () => res('load'); i.onerror = () => res('error'); i.src = `${f1}/a.png`; setTimeout(() => res('timeout'), 3000); });
-    const blob = await fetch(URL.createObjectURL(new Blob(['hello']))).then((x) => x.text(), (e: unknown) => `fail:${String(e)}`);
-    const data = await fetch('data:text/plain,hi').then((x) => x.text(), (e: unknown) => `fail:${String(e)}`);
+    // 1 画素の PNG。blob: と data: は CSP の img-src が許す(fetch は connect-src 'self' が止めるので見ない。機能設計 §1.4)。
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const loadImg = (src: string): Promise<string> => new Promise((res) => { const i = new Image(); i.onload = () => res('load'); i.onerror = () => res('error'); i.src = src; setTimeout(() => res('timeout'), 3000); });
+    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+    const blob = await loadImg(URL.createObjectURL(new Blob([bytes], { type: 'image/png' })));
+    const data = await loadImg(`data:image/png;base64,${png}`);
     return { fetchRes, ws, beacon, img, blob, data };
   }, { f1: fake!.F1, port: fake!.port });
   await app.page.waitForTimeout(1500);
@@ -572,8 +576,8 @@ test('FT-86 レンダラから外へ通信できず、遮断が数えられる',
   expect.soft(r.img).toBe('error');
   expect.soft(r.ws).not.toBe('open');
   expect.soft(fake!.records.length).toBe(0);
-  expect.soft(r.blob).toBe('hello');
-  expect.soft(r.data).toBe('hi');
+  expect.soft(r.blob).toBe('load');
+  expect.soft(r.data).toBe('load');
 });
 
 test('FT-87 レンダラに決まった操作だけを公開し、範囲外の引数と閉じたサイトの番号を拒む', async () => {

@@ -20,10 +20,7 @@ meta:
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
 
 results:
-  FT-71:
-    status: fail
-    date: '2026-11-03'
-    note: "403・404・500(=429)・JSON 破損・drop の文は別々で再試行あり、URL と SVSECRET 無し、403/404/500/429/JSON は選択ごとの sites が 1 本、再試行で回復・判定 X 漏れ 0。 drop だけ選択ごとの sites が 2 本(2 本とも drop、2 ms 後)で、期待の「選択ごとの要求が 1 本」を満たさない → common_causes[1]。再現: e2e/ft-failure.spec.ts の FT-71。"
+  FT-71: {status: untested}
   FT-72:
     status: pass
     date: '2026-11-03'
@@ -32,14 +29,8 @@ results:
     status: pass
     date: '2026-11-03'
     note: "datasets 500 でデータセットの節に「…サーバのエラーです。」と再試行、Alpha 現場の選択とタイトルが残る。外して再試行で知らせが消え N(赤) 15,040・N(緑) 14,856。"
-  FT-74:
-    status: fail
-    date: '2026-11-03'
-    note: "signed/url 500・metadata 404・hierarchy.bin 500 のどれでも green の行だけ失敗の印と再試行、赤は描かれ続け N(緑) 0、再試行で D2 が描かれる。signed/url は 1 本、hierarchy.bin は 4 本(初回 + 3 回)。 ただし失敗の間も見出しが「データセット(2 / 5)」のまま(期待は 1 / 5)。3 通りとも同じ。再現: e2e/ft-failure.spec.ts の FT-74。"
-  FT-75:
-    status: fail
-    date: '2026-11-03'
-    note: "r0 の 503 で view-failed 1・表示 17,000・赤と緑を描き続け、r0 は 4 本で間隔 1.0→3.0→9.0 秒と広がる、モーダル無し、状態行の形は ui/failure-states.png の凡例 3 と一致、回復で 18,000 と表示が消える。 drop に替えて view-retry すると r0 が 5 本(最初の 2 本は 2 ms 差)で、期待の「drop でも同じ本数(4)」を満たさない → common_causes[1]。再現: e2e/ft-failure.spec.ts の FT-75。"
+  FT-74: {status: untested}
+  FT-75: {status: untested}
   FT-76:
     status: pass
     date: '2026-11-03'
@@ -48,10 +39,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "最初の octree.bin 403 の後に signed/url が 2 本目、新しい sig で同じ範囲を 1 回読み直し、view-failed・知らせ無し。r0 常時 403 は取り直し 1 回・r0 の要求 2 本で view-failed 1。 期限 70 秒の取り直しは、Alpha の D1 が全体表示で全ノードを読み終えて読み足しが起きないため Deep 棟(D11)で確認: 20 秒後の読み足しで期限の前に 1 本ずつ取り直し(同時の発行は 1 本)、403・失敗無し。"
-  FT-78:
-    status: fail
-    date: '2026-11-03'
-    note: "https://127.0.0.1・https://localhost の偽 CDN は要求 0 で green が失敗(応答が不正)・赤は描かれる、相対の URL は解決されて 18,000 が描かれる。 http://127.0.0.1:<CDN ポート>/ は偽 CDN に要求が 1 本届いた(checkSignedUrl が試験の口 ALLOW_LOOPBACK_HTTP の下で任意ポートの http://127.0.0.1 を通す)。302 の先は届かないが口 H の blocked が 0 のまま増えない(blocked はレンダラのセッションの件数だけ)。再現: ft-failure.spec.ts の FT-78。"
+  FT-78: {status: untested}
   FT-79:
     status: pass
     date: '2026-11-03'
@@ -80,10 +68,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "index.html・main-*.js・ja.json の応答の CSP が §1.4 の値と一致。インラインの script と F1 の .js は実行されず F1 への要求 0、eval は EvalError(タイマーから呼ぶ。CDP の評価は CSP の eval を外すため)。 %2e%2e のパスの逃げと none.js は 404、別の host の app://other/ は ERR_BLOCKED_BY_CLIENT。"
-  FT-86:
-    status: fail
-    date: '2026-11-03'
-    note: "F1 への fetch・WebSocket・sendBeacon・Image はコンソールの CSP 違反(connect-src 'self' / img-src)で止まり偽 IVION への要求 0、blocked は 0 のまま(セッションに届かない)。 ただし blob: と data: の fetch も「connect-src 'self'」の違反で失敗し、期待の「blob: と data: は読める」を満たさない(§1.4 の CSP の connect-src に blob:・data: が無い)。再現: e2e/ft-failure.spec.ts の FT-86。"
+  FT-86: {status: untested}
   FT-87:
     status: pass
     date: '2026-11-03'
@@ -212,10 +197,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "ライト・ダークのスクリーンショット(temp/site-vantage-ft-shots/FT-4/)を自分で見て凡例 1〜13 が全部あり配置も図と同じ。要素の位置はテーマで不変。 --app-bg/--surface/--panel-bg/--app-fg がライト #fff/#fafbfc/#fff/#1f2328、ダーク #0d1117/#010409/#161b22/#e6edf3 で _tokens.scss と一致。描画は SwiftShader → common_causes[0]。"
-  FT-5:
-    status: blocked
-    date: '2026-11-03'
-    note: "手順 M を dev04 の mmview2(admin/ops、独立スクリプト・隔離プロファイル、実効レンダラ RTX 2060)で途中まで実施。POI ツールパネルは行が複数行の li.poi-row(16px・padding 7/8)で節の見出しに当たる要素が無く、仕様に比べる要素の対応(どれが見出し・行・ボタンか)の指定が無いため判定できない。 参考の実測: mmview2 の .cmd-btn は高さ 26px・padding 1/6、SiteVantage の instance-add(.cmd-btn)は 22px・padding 0。比べる要素(セレクタ)を仕様に足せば実施できる。"
+  FT-5: {status: untested}
   FT-6:
     status: pass
     date: '2026-11-03'
@@ -292,14 +274,8 @@ results:
     status: pass
     date: '2026-11-03'
     note: "読み込み中に D2 を外すと hold 中の 6 本が切られ D2 の新しい要求 0、解いて 3 秒後 N(緑) 0。外して入れると D2 の要求が 9 本出て N(緑) 14,856・表示 18,000。"
-  FT-50:
-    status: fail
-    date: '2026-11-03'
-    note: "kke の RVCテスト２ は 8 行、見出し 8 / 8 と site-info の表示 8 / 全 8 が一致、名前・ID・総点数 25,053,055・範囲 49.1 × 77.3 × 14.0 m。最初の行 kke-ns10f-mtg-03 を外すと見出し 7 / 8、表示 644,243→635,849。 ただし切り替えの前後の画の差が D=0.06 で期待の D ≥ 2 に届かない(スクリーンショットでもほぼ同じ。SwiftShader → common_causes[0])。【推論】外した会議室が全体表示で小さく隠れるため、しきい値がこのデータに合わない。"
-  FT-51:
-    status: fail
-    date: '2026-11-03'
-    note: "ログアウトの側は hold 中の D1 の octree.bin が切られ、N(赤) 0・失敗の件数無し・知らせ無し・login-section で期待どおり。 更新の拒否(refresh 401 + アクセストークン失効、sites-reload で起こす)では login-section と拒否の知らせが出て N(赤) 0 だが、hold 中の 4 本の接続が 10 秒たっても切られない(aborted=false)。1 回目の実施では sites が通信できないの失敗になり未ログインへ戻らなかった。再現: e2e/ft-site.spec.ts の FT-51。"
+  FT-50: {status: untested}
+  FT-51: {status: untested}
   FT-90:
     status: pass
     date: '2026-11-03'
@@ -344,10 +320,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "可視性の r1 を 500 で N(マゼンタ) 0・表示 2,000・「読めていない 1 ノード」、外して view-retry で 2,500・view-failed 消える。 別フォルダで可視性 metadata 500 は vis の行が失敗と再試行、encoding 非 BROTLI は無効の行(形式が対応外)で再試行無し。どちらも N(マゼンタ) 0 で novis(シアン)は描かれる。"
-  FT-62:
-    status: blocked
-    date: '2026-11-03'
-    note: "kke。点の上限の選択肢は 200 万〜1 億の 8 つで既定 800 万を確認。前提の「表示点数が 2,000,000 を超えるまで待つ(最大 300 秒)」が満たせない: RVCテスト２(総点数 25,053,055)は全体表示で LOD が 644,243 点しか選ばず、300 秒待っても超えない。 上限が効く判定には全体表示で 200 万点を超えて選ばれるサイトか、近づける操作を前提に足すことが要る。"
+  FT-62: {status: untested}
   FT-63:
     status: pass
     date: '2026-11-03'

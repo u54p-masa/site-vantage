@@ -68,6 +68,8 @@ describe('OriginAllowlist', () => {
     expect(run(a, 'https://ivion.example/x')).toBe(false);
     a.setInstances([]);
     expect(run(a, 'https://ivion.example/x')).toBe(true);
+    // 取り消した回数を数える(other・8443・http・http・not a url・redirected・cdn・ivion の 8 回)。
+    expect(a.blockedCount).toBe(8);
   });
   it('UT-201 インスタンスのオリジン以外への X-Authorization を外す', () => {
     const a = new OriginAllowlist();

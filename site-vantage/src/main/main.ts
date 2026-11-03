@@ -83,7 +83,6 @@ async function start(): Promise<void> {
       probe?.log.event(CHANNELS.authChanged, event);
       appContents()?.send(CHANNELS.authChanged, event);
     },
-    allowLoopbackHttp,
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   registerIpc(ipcMain, appContents, backend, probe === null ? undefined : (entry) => probe.log.invoke(entry));

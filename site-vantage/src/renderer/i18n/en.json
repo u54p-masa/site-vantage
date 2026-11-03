@@ -78,7 +78,8 @@
     "drawn": "Showing {drawn} / {budget} points",
     "loading": "Loading {count} nodes",
     "failed": "{count} nodes not read",
-    "noWebgl": "Cannot initialize the 3D view."
+    "noWebgl": "Cannot initialize the 3D view.",
+    "separator": "· "
   },
   "settings": {
     "title": "Display settings",
