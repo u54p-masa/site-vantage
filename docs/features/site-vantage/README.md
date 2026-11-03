@@ -1,0 +1,32 @@
+---
+feature: <feature-slug>
+title: <機能名>
+target: <対象アプリ/モジュール>
+status: 計画中
+---
+
+# <機能名>
+
+この機能の概要(1〜3 行)。
+
+## 1. ドキュメント
+
+| V字 | ドキュメント |
+|---|---|
+| 要件 | [requirements.md](requirements.md) |
+| 機能設計 | [functional-design.md](functional-design.md) |
+| 詳細設計 | [detailed-design.md](detailed-design.md) |
+| 総合試験 | [test-system.md](test-system.md) |
+| 機能試験(E2E) | [test-functional.md](test-functional.md) |
+| 単体試験 | [test-unit.md](test-unit.md) |
+| 索引 | `INDEX.md`(生成物。§ → ファイル → 要約。読む § をここで決める。雛形には無く、機能フォルダを作ってから生成する) |
+
+試験ケースの定義は `test-*.yml`、実行結果は `test-*-results.yml`。レビュー記録・実施記録はタスクファイルにある(下表)。
+
+## 2. 関連タスク
+
+1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。
+
+| タスク | 変更の要点 | レビュー | 実施 |
+|---|---|---|---|
+| [<ID>](../../tasks/done/<ID>.md) | (一言) | upstream / test-system / なし | 単体・機能・総合 |

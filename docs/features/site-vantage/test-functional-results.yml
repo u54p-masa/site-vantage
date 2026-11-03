@@ -1,0 +1,21 @@
+# 試験結果 — 定義は test-functional.yml(meta.parts のパーツ含む)。このファイルは試験実行者だけが書く
+# results: ケース ID → status(untested / pass / fail / blocked)/ date / note(3 行以内)
+# meta.last_run: 最新 1 回分の実施記録(上書き。履歴は git。ただし common_causes の既存項目は残し、新しい原因は末尾に足す。番号を振り直さない)。blocked / fail の共通原因は common_causes に一度だけ書き、note からは「→ common_causes[n]」で指す
+# 判定できないものを「たぶん通る」で pass にしない。pass は確認した事実にだけ付ける。blocked は note に「何が足りずに判定できなかったか」を書く
+
+meta:
+  feature: <feature-slug>
+  kind: functional
+  updated: <YYYY-MM-DD>
+  last_run:
+    date:                    # 実施日
+    by:                      # 実施者(エージェント名 / 人間)
+    task: ../../tasks/done/<ID>.md   # 実施したタスク(記録欄に詳細)
+    environment: ""         # 対象環境(URL / ローカル)
+    renderer: ""            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
+    summary: {pass: 0, fail: 0, blocked: 0, untested: 0}
+    not_executed: ""        # 実施しなかった範囲と理由(無ければ「なし」)
+    common_causes: []        # blocked / fail の共通原因(1 件 1 行)
+
+results:
+  FT-1: {status: untested, date: , note: ""}

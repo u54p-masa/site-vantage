@@ -1,0 +1,38 @@
+# 機能試験仕様(E2E)ケース定義 — 試験ケースの正はこのファイル(前提環境・方針は test-functional.md、実行結果は test-functional-results.yml)
+# 閲覧用 XLSX はプラグインの scripts/export_tests.py で生成できる(結果ファイルを結合して出す)
+#
+# 記入ルール:
+# - 人間が観点を足すときは id / title / origin: human / status: draft の数行だけでよい
+#   (手順・期待結果は試験仕様作成者エージェントが肉付けする)
+# - origin: human のケースをエージェントが削除・改変することは禁止(draft の肉付けのみ可)
+# - 不要になったケースは削除せず status: obsolete にして note に理由を書く
+# - priority: high は「機能の中核・主要な正常系」に付ける(回帰確認の主要項目のみ実行で使う。目安: 機能あたり数件)
+# - accepted_constraint: 「受け入れると決めた不完全な挙動」を固定するケースに付ける(値は受入の根拠へのリンク)
+#   このケースの pass は「要件を満たした」ではなく「合意どおりのままである」ことを意味する
+# - 実行結果はこのファイルに書かない(test-<kind>-results.yml に実行者が書く。定義は振る舞いが変わらない限り差分が出ない状態を保つ)
+# - 1 ケース 2KB 以内・note 3 行以内(scripts/lint_docs.py が検査する)。steps / expected は操作と判定だけ。理由・経緯は設計書の § 参照で示す
+# - 試験データは自己完結させる: precondition で自分で作り、cleanup で自分が作ったものだけを消す
+#   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
+
+meta:
+  feature: <feature-slug>
+  kind: functional
+  updated: <YYYY-MM-DD>
+  # parts:                      # ケースが多い場合の分割(writing-conventions.md §4)。
+  #   - test-functional/<サブ領域>.yml   # 相対パスの列。使うときは cases: をパーツ側へ移す
+
+cases:
+  - id: FT-1
+    title: <ケースの一言タイトル>
+    origin: agent              # agent | human
+    status: active             # active | draft | obsolete
+    priority: high             # high(主要項目) | normal
+    design_ref: "functional-design.md §…"   # 対応する機能設計の節
+    # accepted_constraint: "requirements.md §6-3"  # 受入済みの制約を固定するケースのみ(下記コメント参照)
+    precondition: <前提条件・準備するデータ>
+    steps:                     # ブラウザ操作として機械実行できる粒度で
+      - <操作手順1>
+      - <操作手順2>
+    expected:                  # 客観的に合否判定できる書き方で(UI とサーバ状態の両方)
+      - <期待結果1>
+    cleanup: <試験で作成したデータの削除手順>
