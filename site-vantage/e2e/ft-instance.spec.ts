@@ -133,7 +133,9 @@ test('FT-19 追加と削除のダイアログの要素と閉じ方', async () =>
   expect.soft(cls.every((n) => n > 0)).toBe(true);
   expect.soft(addText).toMatch(/URL[\s\S]*表示名[\s\S]*キャンセル[\s\S]*追加/);
   expect.soft(removeText).toContain('aaa');
-  expect.soft(removeText).toContain('ログインの情報も消えます');
+  // 計測・体積の計測の取り込みで消える記録が増え、3D モデルの取り込みで残る記録の注記が足された(機能設計 §2.8・§13.15)。
+  expect.soft(removeText).toMatch(/ログインの情報[^。]*も消えます/);
+  expect.soft(removeText).toContain('3D モデルの記録とファイルはこの PC に残り');
   expect.soft(closes).toEqual([0, 0, 0, 0, 0, 0]);
   expect.soft(rows).toBe(1);
   expect.soft(rowBlocked).toBe(true);
@@ -218,6 +220,8 @@ test('FT-24 通信できない状態でも起動でき、設定の変更と接�
   await app.testId('instance-row').getByTestId('instance-menu').click();
   await app.testId('instance-remove').click();
   await app.testId('dialog-remove').click();
+  // 削除はメインへの通信の後に一覧から消える(押した直後に数えない)。
+  await expect(app.testId('instance-row')).toHaveCount(0, { timeout: 10_000 }).catch(() => undefined);
   const rows0 = await app.testId('instance-row').count();
   await app.addInstance('http://127.0.0.1:1/iv', 'dead');
   await app.selectInstance('dead');
@@ -544,15 +548,17 @@ test('FT-35 401 は更新の後に 1 回だけやり直し、更新は同時に 
 test('FT-37 更新の通信の失敗ではログインの状態を保ち、再試行できる', async () => {
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-37' });
-  await app.injectTokens(fake.F1, 'inst1', fake.issueTokens('iv', { accessTtlSec: 65 }));
+  // 更新は期限の 60 秒前に飛ぶ。期限を 90 秒にして、サイトを開いて落ち着いてから(約 30 秒の時点の)更新を失敗させる
+  // (65 秒では更新が起動の約 5 秒後に飛び、キャッシュの版の確かめで開くのが遅いと差し替えの前に更新が済んで、次の更新が試験の間に来ない)。
+  await app.injectTokens(fake.F1, 'inst1', fake.issueTokens('iv', { accessTtlSec: 90 }));
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  const d = fake.inject({ path: '/api/auth/refresh_access_token', action: { type: 'drop' } });
+  // 接続そのものの失敗(drop)はオフライン(接続できない)になり refresh-stalled を出さない(機能設計 §7.15.1。cache-offline の FT で見る)。
+  // ここは応答のある失敗(503)で更新が止まる場合を見る。
+  const s = fake.inject({ path: '/api/auth/refresh_access_token', action: { type: 'status', status: 503 } });
   await app.testId('refresh-stalled').waitFor({ timeout: 120_000 });
   const r1 = { inSites: await app.testId('site-list').locator('xpath=..').getByTestId('refresh-stalled').count(), siteRows: await app.testId('site-row').count(), nRed: await N(app, RED), user: await app.testId('user-menu').count(), login: await app.testId('login-section').count() };
   await app.shot('stalled');
-  d.remove();
-  const s = fake.inject({ path: '/api/auth/refresh_access_token', action: { type: 'status', status: 503 } });
   await app.testId('refresh-retry').click();
   await app.page.waitForTimeout(3000);
   const r2 = { stalled: await app.testId('refresh-stalled').count(), login: await app.testId('login-section').count(), nRed: await N(app, RED) };

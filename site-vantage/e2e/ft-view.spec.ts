@@ -41,7 +41,30 @@ test.afterEach(async () => {
 });
 
 const log = (id: string, o: unknown): void => console.log(`[${id}] ${JSON.stringify(o)}`);
-const extent = async (app: AppHandle): Promise<string> => /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await app.testId('site-info').innerText())?.[1] ?? '';
+/** サイトの情報の範囲。サイトの情報は右パネルの「表示」のタブの中にある(機能設計 §13.9)ので、タブがあれば開いてから読む。 */
+const extent = async (app: AppHandle): Promise<string> => {
+  if ((await app.testId('right-tab-view').count()) > 0) await app.testId('right-tab-view').click();
+  return /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await app.testId('site-info').innerText())?.[1] ?? '';
+};
+/**
+ * 準備中のデータセットを待たずに、読み込み中のノードが無く表示点数が 2 秒変わらなくなるまで待つ。
+ * API の hold を解く前に waitSettled で準備中の行を待つと、30 秒の時間切れで「接続できない」のオフラインになりサイトが閉じる(機能設計 §7.15.1)。
+ */
+const waitDrawn = async (app: AppHandle, timeoutMs = 20_000): Promise<void> => {
+  const deadline = Date.now() + timeoutMs;
+  let last = '';
+  let since = Date.now();
+  for (;;) {
+    const loading = await app.testId('view-loading').count();
+    const text = (await app.testId('view-drawn').count()) === 0 ? '' : await app.testId('view-drawn').innerText();
+    if (loading > 0 || text !== last) {
+      last = text;
+      since = Date.now();
+    } else if (Date.now() - since >= 2_000) return;
+    if (Date.now() > deadline) return;
+    await app.page.waitForTimeout(100);
+  }
+};
 const fit = async (app: AppHandle): Promise<void> => {
   await app.testId('view-fit').click();
   await waitStill(app);
@@ -78,7 +101,7 @@ test('FT-54 最初に準備できたデータセットで表示を始め、動�
   const h = fake!.inject({ dataset: 'D2', path: '/api/site/101/affine_ref_sys', action: { type: 'hold' } });
   await app.openSite('Alpha 現場');
   await expect.poll(() => N(app, RED), { timeout: 120_000 }).toBeGreaterThan(0);
-  await app.waitSettled();
+  await waitDrawn(app);
   await waitStill(app);
   const { image } = await app.canvasShot();
   const a = { nGreen: await N(app, GREEN), bRed: await B(app, RED), ext: await extent(app), w: image.width, h: image.height };
@@ -103,7 +126,7 @@ test('FT-55 視点を動かした後は、データセットの追加でも失�
   const h = fake!.inject({ dataset: 'D2', path: '/api/site/101/affine_ref_sys', action: { type: 'hold' } });
   await app.openSite('Alpha 現場');
   await expect.poll(() => N(app, RED), { timeout: 120_000 }).toBeGreaterThan(0);
-  await app.waitSettled();
+  await waitDrawn(app);
   await dragCanvas(app, 100, 0);
   await waitStill(app);
   const b0 = await B(app, RED);
@@ -198,7 +221,8 @@ test('FT-58 proxy のノードは選択に当たってから塊を読み、点�
   await app.openSite('Proxy 棟');
   await app.waitSettled();
   await waitStill(app);
-  const h = fake!.records.filter((r) => r.dataset === 'D10' && r.file === 'hierarchy.bin').map((r) => ({ range: r.range, status: r.status }));
+  // 読みの要求(GET)だけを見る。キャッシュの版の確かめの HEAD は Range を持たない(機能設計 §7.3)。
+  const h = fake!.records.filter((r) => r.dataset === 'D10' && r.file === 'hierarchy.bin' && r.method === 'GET').map((r) => ({ range: r.range, status: r.status }));
   const r = { h, drawn: await app.drawnPoints(), nRed: await N(app, RED), b: await B(app, RED), ref };
   await app.shot('proxy');
   log('FT-58', r);
@@ -217,7 +241,8 @@ test('FT-59 全体を収めた視点では細かなノードを読まず、近�
   const app = await opened('FT-59', 'Deep 棟');
   const depths = () => {
     const m = new Map<number, Set<string>>();
-    for (const r of fake!.records.filter((x) => x.dataset === 'D11' && x.file === 'octree.bin' && x.layer === 'cloud')) {
+    // 読みの要求(GET)だけを数える。キャッシュの版の確かめの HEAD はノードに当たらない。
+    for (const r of fake!.records.filter((x) => x.dataset === 'D11' && x.file === 'octree.bin' && x.layer === 'cloud' && x.method === 'GET')) {
       const d = r.node === null ? -1 : r.node.length - 1;
       if (!m.has(d)) m.set(d, new Set());
       m.get(d)!.add(r.node ?? r.range ?? '?');
@@ -225,7 +250,7 @@ test('FT-59 全体を収めた視点では細かなノードを読まず、近�
     return Object.fromEntries([...m.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k, v.size]));
   };
   const a = { depths: depths(), drawn: await app.drawnPoints() };
-  const order = fake!.records.filter((x) => x.dataset === 'D11' && x.file === 'octree.bin').map((x) => (x.node ?? '?').length - 1);
+  const order = fake!.records.filter((x) => x.dataset === 'D11' && x.file === 'octree.bin' && x.method === 'GET').map((x) => (x.node ?? '?').length - 1);
   let steps = 0;
   for (; steps < 20; steps++) {
     await wheel(app, 1);

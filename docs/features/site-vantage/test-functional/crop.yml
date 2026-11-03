@@ -309,7 +309,7 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
       - "手順 W で書けなくする。face:x+ を 3 割の所まで D。落ち着くのを待つ。notice-bar、view-cropping、view-drawn、口 C を読む。"
-      - "notice-bar の閉じる操作を押す。notice-bar を読む。face:z+ を 9 割の所まで D。notice-bar を読む。"
+      - "notice-bar の閉じる操作を押す。notice-bar を読む。帯が消えて 3D 表示が広がった後の描き直しを待ち(取っ手の位置が変わる)、face:z+ を 9 割の所まで D。notice-bar を読む。"
       - "手順 W のフォルダを消す。axis:x を 40px D。settings.json の crops と口 C を読む。"
     expected:
       - "notice-bar が 1 件出て、閉じる操作があり、モーダルでない(3D と右パネルを操作できる)。view-cropping が出たまま、表示点数 9,000、box は縮んだ箱。"

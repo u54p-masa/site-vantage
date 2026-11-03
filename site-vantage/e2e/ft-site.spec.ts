@@ -202,11 +202,12 @@ test('FT-49 読み込み中にデータセットを消すと進行中の取得�
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-49' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
-  const h = fake.inject({ dataset: 'D2', file: 'octree.bin', action: { type: 'hold' } });
+  // 版の確かめの HEAD(キャッシュ。詳細設計 §8.6)は止めず、ノードの GET だけを止める(HEAD を止めるとデータセットを開く手前で止まり、ノードの取得の取り消しを見られない)。
+  const h = fake.inject({ method: 'GET', dataset: 'D2', file: 'octree.bin', action: { type: 'hold' } });
   await app.openSite('Alpha 現場');
   await h.waitHeld();
   const held = [...h.held()];
-  const d2 = (): number => fake!.records.filter((r) => r.dataset === 'D2' && r.file === 'octree.bin').length;
+  const d2 = (): number => fake!.records.filter((r) => r.dataset === 'D2' && r.file === 'octree.bin' && r.method === 'GET').length;
   await toggleOf(app, 'green').uncheck();
   await expect.soft.poll(() => held.every((r) => r.aborted), { timeout: 10_000 }).toBe(true);
   const n0 = d2();
@@ -230,7 +231,8 @@ test('FT-51 ログアウトと更新の拒否で読み込み途中の結果を�
   await app.injectTokens(fake.F1, 'inst1', fake.issueTokens('iv'));
   // hold は 2 本だけ。偽 IVION は API とデータが同じオリジンで、D1 の読み込みを全部 hold にすると Chromium の 1 ホストあたりの接続(6 本)が
   // 埋まり、sites と refresh_access_token の要求が送られずに止まる(2026-11-03 FT-51 の切り分け)。
-  let h = fake.inject({ dataset: 'D1', file: 'octree.bin', count: 2, action: { type: 'hold' } });
+  // ノードの GET だけを止める(版の確かめの HEAD を止めるとデータセットを開く手前で止まる。FT-49 と同じ)。
+  let h = fake.inject({ method: 'GET', dataset: 'D1', file: 'octree.bin', count: 2, action: { type: 'hold' } });
   await app.openSite('Alpha 現場');
   await h.waitHeld(2);
   let held = [...h.held()];
@@ -244,7 +246,7 @@ test('FT-51 ログアウトと更新の拒否で読み込み途中の結果を�
   await app.setTokens(fake.F1, fake.issueTokens('iv'));
   await app.selectInstance('inst1');
   await app.testId('site-row').first().waitFor();
-  h = fake.inject({ dataset: 'D1', file: 'octree.bin', count: 2, action: { type: 'hold' } });
+  h = fake.inject({ method: 'GET', dataset: 'D1', file: 'octree.bin', count: 2, action: { type: 'hold' } });
   await app.openSite('Alpha 現場');
   await h.waitHeld(2);
   held = [...h.held()];
