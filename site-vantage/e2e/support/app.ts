@@ -23,6 +23,8 @@ export interface LaunchOptions {
   readonly loopback?: boolean;
   readonly noEncryption?: boolean;
   readonly extraArgs?: readonly string[];
+  /** アプリのパスの前に置く引数(環境 K の -r など)。 */
+  readonly preArgs?: readonly string[];
   readonly extraEnv?: Readonly<Record<string, string>>;
   /** 窓の内側の大きさ。 */
   readonly size?: { readonly width: number; readonly height: number };
@@ -64,7 +66,7 @@ export class AppHandle {
     if (!existsSync(join(APP_ROOT, 'dist/main/main.mjs'))) throw new Error('dist がありません。node scripts/build.ts --production --test-hooks でビルドしてください');
     mkdirSync(this.userData, { recursive: true });
     this.app = await electron.launch({
-      args: [APP_ROOT, ...CHROMIUM_ARGS, ...(this.options.extraArgs ?? [])],
+      args: [...(this.options.preArgs ?? []), APP_ROOT, ...CHROMIUM_ARGS, ...(this.options.extraArgs ?? [])],
       cwd: APP_ROOT,
       env: childEnv(this.options, this.userData),
       timeout: WAIT_MS,

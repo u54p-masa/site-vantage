@@ -112,6 +112,8 @@ export interface FakeIvionOptions {
   readonly catalog?: 'functional' | 'system' | 'none';
   /** 自己署名の証明書の https で立てる。 */
   readonly tls?: boolean;
+  /** カタログの後ろに足すサイト(総合試験の ST-P5 の大きなノードのサイトなど)。 */
+  readonly extraSites?: readonly SiteDef[];
 }
 
 interface InstanceState {
@@ -190,7 +192,7 @@ export class FakeIvion {
   private constructor(options: FakeIvionOptions) {
     this.#catalogKind = options.catalog ?? 'functional';
     this.marker = this.#catalogKind === 'system' ? `STSECRET${randomBytes(8).toString('hex')}` : 'SVSECRET';
-    const catalog: Catalog = this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : [];
+    const catalog: Catalog = [...(this.#catalogKind === 'functional' ? functionalCatalog() : this.#catalogKind === 'system' ? systemCatalog() : []), ...(options.extraSites ?? [])];
     for (const name of INSTANCE_NAMES) {
       this.#states.set(name, {
         name,

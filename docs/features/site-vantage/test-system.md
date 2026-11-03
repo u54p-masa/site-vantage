@@ -154,6 +154,8 @@ ST-S9 の入力と期待。拒否の種別は詳細設計 §3.3 に従う。
 
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 未実施
+- 2026-11-03 環境 F のみ実施: pass 43 / fail 2(ST-38 英語の状態行の「・」、ST-S7 blocked() が増えない・試験の口でループバックの署名付き URL を許す)/ blocked 15 / untested 5(環境 K)。
+- blocked は環境 W の 7 件・暗号化の 4 件(keyring を用意できない)・ST-28・ST-44・ST-P4・ST-P5(条件を作れない)。
+- 詳細は test-system-results.yml の meta.last_run と各 note。
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

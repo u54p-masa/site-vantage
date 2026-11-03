@@ -8,104 +8,379 @@ meta:
   kind: functional
   updated: '2026-11-03'
   last_run:
-    date:                    # 実施日
-    by:                      # 実施者(エージェント名 / 人間)
+    date: '2026-11-03'
+    by: functional-test-runner(Claude Opus 5.5)
     task: ../../tasks/doing/20261103-site-vantage-ivion-site-view.md   # 実施したタスク(記録欄に詳細)
-    environment: ""         # 対象環境(URL / ローカル)
-    renderer: ""            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
-    summary: {pass: 0, fail: 0, blocked: 0, untested: 0}
-    not_executed: ""        # 実施しなかった範囲と理由(無ければ「なし」)
-    common_causes: []        # blocked / fail の共通原因(1 件 1 行)
+    environment: "ローカルの devcontainer。site-vantage を node scripts/build.ts --production --test-hooks でビルドし(コミット 4c49bb346 の作業ツリー)、xvfb-run の下で Playwright の _electron で起動(手順 L、e2e/ft-*.spec.ts、起動は bash e2e/run-ft.sh)。接続先は偽 IVION(e2e/fake-ivion)と kke(dev-site-vantage、umeda_test、読み取りのみ)。環境 K は dbus-run-session + gnome-keyring-daemon(apt で導入、鍵束は temp の一時 XDG_DATA_HOME)で、Playwright の loader が足す --password-store=basic を e2e/support/password-store.cjs(-r)で gnome-libsecret へ戻した(safeStorage は gnome_libsecret)。FT-5 は dev04 の mmview2 を独立スクリプトで読み取りのみ。FT-89 は dist を壊さないよう temp/sv-pkg に写した app で実行。"
+    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(仕様 §2.1 の起動引数による)。ホストの check-gpu.sh は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1) で、FT-5 の mmview2 の読み取りはこちら。"
+    summary: {pass: 81, fail: 7, blocked: 3, untested: 0}
+    not_executed: "対象外にしたケースは無し(FT-1〜FT-91 の 91 件)。blocked 3 件: FT-5(比べる要素の対応が仕様に無い)、FT-62(kke の RVCテスト２ で前提の表示 200 万点超が得られない)、FT-88(Xvfb にウィンドウマネージャが無く最小化できない)。"
+    common_causes:           # blocked / fail の共通原因(1 件 1 行)
+      - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
+      - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
 
 results:
-  FT-71: {status: untested}
-  FT-72: {status: untested}
-  FT-73: {status: untested}
-  FT-74: {status: untested}
-  FT-75: {status: untested}
-  FT-76: {status: untested}
-  FT-77: {status: untested}
-  FT-78: {status: untested}
-  FT-79: {status: untested}
-  FT-80: {status: untested}
-  FT-81: {status: untested}
-  FT-82: {status: untested}
-  FT-83: {status: untested}
-  FT-84: {status: untested}
-  FT-85: {status: untested}
-  FT-86: {status: untested}
-  FT-87: {status: untested}
-  FT-88: {status: untested}
-  FT-89: {status: untested}
-  FT-17: {status: untested}
-  FT-18: {status: untested}
-  FT-19: {status: untested}
-  FT-20: {status: untested}
-  FT-21: {status: untested}
-  FT-22: {status: untested}
-  FT-23: {status: untested}
-  FT-24: {status: untested}
-  FT-25: {status: untested}
-  FT-26: {status: untested}
-  FT-27: {status: untested}
-  FT-28: {status: untested}
-  FT-29: {status: untested}
-  FT-30: {status: untested}
-  FT-31: {status: untested}
-  FT-32: {status: untested}
-  FT-33: {status: untested}
-  FT-34: {status: untested}
-  FT-35: {status: untested}
-  FT-36: {status: untested}
-  FT-37: {status: untested}
-  FT-38: {status: untested}
-  FT-39: {status: untested}
-  FT-40: {status: untested}
-  FT-41: {status: untested}
-  FT-1: {status: untested}
-  FT-2: {status: untested}
-  FT-3: {status: untested}
-  FT-4: {status: untested}
-  FT-5: {status: untested}
-  FT-6: {status: untested}
-  FT-7: {status: untested}
-  FT-8: {status: untested}
-  FT-9: {status: untested}
-  FT-10: {status: untested}
-  FT-11: {status: untested}
-  FT-12: {status: untested}
-  FT-13: {status: untested}
-  FT-14: {status: untested}
-  FT-15: {status: untested}
-  FT-16: {status: untested}
-  FT-42: {status: untested}
-  FT-43: {status: untested}
-  FT-44: {status: untested}
-  FT-45: {status: untested}
-  FT-46: {status: untested}
-  FT-47: {status: untested}
-  FT-48: {status: untested}
-  FT-49: {status: untested}
-  FT-50: {status: untested}
-  FT-51: {status: untested}
-  FT-90: {status: untested}
-  FT-52: {status: untested}
-  FT-53: {status: untested}
-  FT-54: {status: untested}
-  FT-55: {status: untested}
-  FT-56: {status: untested}
-  FT-57: {status: untested}
-  FT-58: {status: untested}
-  FT-59: {status: untested}
-  FT-60: {status: untested}
-  FT-61: {status: untested}
-  FT-62: {status: untested}
-  FT-63: {status: untested}
-  FT-64: {status: untested}
-  FT-65: {status: untested}
-  FT-66: {status: untested}
-  FT-67: {status: untested}
-  FT-68: {status: untested}
-  FT-69: {status: untested}
-  FT-70: {status: untested}
-  FT-91: {status: untested}
+  FT-71:
+    status: fail
+    date: '2026-11-03'
+    note: "403・404・500(=429)・JSON 破損・drop の文は別々で再試行あり、URL と SVSECRET 無し、403/404/500/429/JSON は選択ごとの sites が 1 本、再試行で回復・判定 X 漏れ 0。 drop だけ選択ごとの sites が 2 本(2 本とも drop、2 ms 後)で、期待の「選択ごとの要求が 1 本」を満たさない → common_causes[1]。再現: e2e/ft-failure.spec.ts の FT-71。"
+  FT-72:
+    status: pass
+    date: '2026-11-03'
+    note: "自己署名の https の偽 IVION で login-start は「ログインの操作に失敗しました。接続先の証明書を確認できません。」(通信できないの文と別)、sites は「…接続先の証明書を確認できません。」で再試行しても同じ。 偽 IVION の HTTP の要求の記録は 0 件(ハンドシェイクで止まる)。"
+  FT-73:
+    status: pass
+    date: '2026-11-03'
+    note: "datasets 500 でデータセットの節に「…サーバのエラーです。」と再試行、Alpha 現場の選択とタイトルが残る。外して再試行で知らせが消え N(赤) 15,040・N(緑) 14,856。"
+  FT-74:
+    status: fail
+    date: '2026-11-03'
+    note: "signed/url 500・metadata 404・hierarchy.bin 500 のどれでも green の行だけ失敗の印と再試行、赤は描かれ続け N(緑) 0、再試行で D2 が描かれる。signed/url は 1 本、hierarchy.bin は 4 本(初回 + 3 回)。 ただし失敗の間も見出しが「データセット(2 / 5)」のまま(期待は 1 / 5)。3 通りとも同じ。再現: e2e/ft-failure.spec.ts の FT-74。"
+  FT-75:
+    status: fail
+    date: '2026-11-03'
+    note: "r0 の 503 で view-failed 1・表示 17,000・赤と緑を描き続け、r0 は 4 本で間隔 1.0→3.0→9.0 秒と広がる、モーダル無し、状態行の形は ui/failure-states.png の凡例 3 と一致、回復で 18,000 と表示が消える。 drop に替えて view-retry すると r0 が 5 本(最初の 2 本は 2 ms 差)で、期待の「drop でも同じ本数(4)」を満たさない → common_causes[1]。再現: e2e/ft-failure.spec.ts の FT-75。"
+  FT-76:
+    status: pass
+    date: '2026-11-03'
+    note: "1 GiB の 200 全体は 2.75 MB で切られ(aborted)要求 1 本。Content-Range のずれ・短い・長い・Brotli 破損・解凍の長さの不一致も各 1 本で view-failed 1、表示 17,000 で他の点を描く。 階層の根の 200 は赤の棟の行の失敗、hierarchy.bin は 1 本で再試行無し、green は描かれる。"
+  FT-77:
+    status: pass
+    date: '2026-11-03'
+    note: "最初の octree.bin 403 の後に signed/url が 2 本目、新しい sig で同じ範囲を 1 回読み直し、view-failed・知らせ無し。r0 常時 403 は取り直し 1 回・r0 の要求 2 本で view-failed 1。 期限 70 秒の取り直しは、Alpha の D1 が全体表示で全ノードを読み終えて読み足しが起きないため Deep 棟(D11)で確認: 20 秒後の読み足しで期限の前に 1 本ずつ取り直し(同時の発行は 1 本)、403・失敗無し。"
+  FT-78:
+    status: fail
+    date: '2026-11-03'
+    note: "https://127.0.0.1・https://localhost の偽 CDN は要求 0 で green が失敗(応答が不正)・赤は描かれる、相対の URL は解決されて 18,000 が描かれる。 http://127.0.0.1:<CDN ポート>/ は偽 CDN に要求が 1 本届いた(checkSignedUrl が試験の口 ALLOW_LOOPBACK_HTTP の下で任意ポートの http://127.0.0.1 を通す)。302 の先は届かないが口 H の blocked が 0 のまま増えない(blocked はレンダラのセッションの件数だけ)。再現: ft-failure.spec.ts の FT-78。"
+  FT-79:
+    status: pass
+    date: '2026-11-03'
+    note: "r0〜r3 を 503 で失敗の項は常に 1 つ、モーダル無し、「読めていない 4 ノード」になる(4 ノードの失敗が同じ時刻に確定するため 1→4 の途中の数は観測できなかった)。 失敗中に theme・点の大きさ 4 px・D2 を外す(N(緑) 0)・ホイールが効く。Beta 倉庫を開くと失敗の項が消える。"
+  FT-80:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K。手順 G・Alpha・D2 signed/url 500・r0 503・update_refresh_token 403(refresh token 60 秒で半分を過ぎた更新で起こした)を通し、判定 X(画面・title・コンソール・標準出力・ログ)の漏れ 0 件。 settingsGet・instancesList・sitesList・siteOpen・datasetOpen の戻りに SVSECRET・sig=・X-Authorization 無し、user-data の走査 0 件。ログに URL 無し(Playwright の --inspect の案内行は除く)。"
+  FT-81:
+    status: pass
+    date: '2026-11-03'
+    note: "800 万点で loseContext→1 秒後 restoreContext で point-budget 400 万・settings.json 4000000、notice-bar 1 件「GPU のメモリが足りないので…」、N(青) 14,523・「表示 9,000 / 4,000,000 点」。 閉じると消える、モーダル無し。SwiftShader → common_causes[0]。"
+  FT-82:
+    status: pass
+    date: '2026-11-03'
+    note: "200 万点で loseContext のまま view-fatal「3D 表示を初期化できません。」が中央パネルの中に出る。point-budget は 200 万のまま、theme と instance-add(ダイアログ)は効き、アプリは落ちない。"
+  FT-83:
+    status: pass
+    date: '2026-11-03'
+    note: "レンダラと blob の Worker の require・process・module・Buffer が全部 undefined。sandbox・contextIsolation が真、nodeIntegration・nodeIntegrationInWorker・webviewTag が偽。isDevToolsOpened は偽で openDevTools の後も偽。"
+  FT-84:
+    status: pass
+    date: '2026-11-03'
+    note: "window.open(F1) は null で窓 1 つ、target=_blank のリンクの click も窓 1 つ・takeOpenedUrls 0、webview は did-attach 無し、偽 IVION への要求 0。 Notification は denied、getUserMedia は NotFoundError で拒否、geolocation は code 1。location.href に F1 を入れても 2 秒後 app://site-vantage/index.html のまま、要求 0。"
+  FT-85:
+    status: pass
+    date: '2026-11-03'
+    note: "index.html・main-*.js・ja.json の応答の CSP が §1.4 の値と一致。インラインの script と F1 の .js は実行されず F1 への要求 0、eval は EvalError(タイマーから呼ぶ。CDP の評価は CSP の eval を外すため)。 %2e%2e のパスの逃げと none.js は 404、別の host の app://other/ は ERR_BLOCKED_BY_CLIENT。"
+  FT-86:
+    status: fail
+    date: '2026-11-03'
+    note: "F1 への fetch・WebSocket・sendBeacon・Image はコンソールの CSP 違反(connect-src 'self' / img-src)で止まり偽 IVION への要求 0、blocked は 0 のまま(セッションに届かない)。 ただし blob: と data: の fetch も「connect-src 'self'」の違反で失敗し、期待の「blob: と data: は読める」を満たさない(§1.4 の CSP の connect-src に blob:・data: が無い)。再現: e2e/ft-failure.spec.ts の FT-86。"
+  FT-87:
+    status: pass
+    date: '2026-11-03'
+    note: "window.siteVantage のキーは 18 の口と onAuthChanged の 19 個、ipcRenderer 無し。不明な ID・一覧に無いサイト・pointSize 99・size 64MiB+1・expectedBytes 256MiB+1・負の offset・D3 は全部 invalidArgument で要求増えず、pointSize は 2 のまま。 重ねた要求 ID は invalidArgument、別のサイトを開いた後の古い番号は aborted で要求増えず。プロセスは落ちない。"
+  FT-88:
+    status: blocked
+    date: '2026-11-03'
+    note: "Xvfb にウィンドウマネージャが無く minimize() が効かない(isMinimized が偽のまま)ので「最小化が解かれる」を判定できない。 確認できた範囲: 同じ user-data の 2 つ目の起動は 0.5 秒・終了コード 0 で終わり、窓は 1 つのまま isVisible 真。ウィンドウマネージャのある仮想ディスプレイなら実施できる。"
+  FT-89:
+    status: pass
+    date: '2026-11-03'
+    note: "npm run package:win -- --keep-work を終了コード 0(327 秒)。dist を壊さないよう temp/sv-pkg に写した app で実行。exe は MZ(NSIS の起動部は 0x14c)、内側の win-unpacked/site-vantage.exe は 0x8664。 スクリプトの確かめ(試験の口を含む)の外れ 0 件、展開済みの resources に __siteVantageTest と SITE_VANTAGE_TEST_ 無し。作業フォルダは消した。"
+  FT-17:
+    status: pass
+    date: '2026-11-03'
+    note: "https://KKE.Example.com/iv/ は url https://kke.example.com/iv・表示名 kke.example.com、F1 は inst1。追加で偽 IVION への要求 0 件。再起動後も 2 行で未選択。"
+  FT-18:
+    status: pass
+    date: '2026-11-03'
+    note: "形の誤り 4 件が同じ文「URL の形が正しくありません。」、http は「URL は https で始まる必要があります。」、https://A.example/iv/ は重複の文。全部ダイアログが残り dialog-error は入力欄の下、行は 1 のまま。"
+  FT-19:
+    status: pass
+    date: '2026-11-03'
+    note: "追加と削除のダイアログ(temp/site-vantage-ft-shots/FT-19/)を ui/instance-dialogs.png と見比べ要素・配置が一致、.modal-title/.form-field/.btn あり。削除の確認は aaa とログインの情報も消える旨を含む。 Escape・枠の外・キャンセルのどれでも閉じ行は増減しない、ダイアログの間は行の上に暗幕が重なり押せない(枠の外の押下はダイアログが描かれてから行う)。"
+  FT-20:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K(gnome-libsecret)。削除前の tokens.json に F1・F2 の項目、F2 を消すと行が消え F1 の選択とサイト 8 件は不変。 settings.json に F2 の URL 無し、tokens.json は F1 だけ。再起動後も F2 無し。"
+  FT-21:
+    status: pass
+    date: '2026-11-03'
+    note: "行 0・未選択・タイトル SiteVantage、view-guide あり、site-list/dataset-list/site-info/user-menu/状態行 無し。削除後 2 秒で要求数は 37 のまま。"
+  FT-22:
+    status: pass
+    date: '2026-11-03'
+    note: "承認待ちで削除すると行が消え未選択、validate は削除時 1 本で 7 秒後も 1 本、exchange 0 本。"
+  FT-23:
+    status: pass
+    date: '2026-11-03'
+    note: "F2 へ替えると N(赤) 15,040→0、F2 の 8 件が出て選択中のサイト無し・状態行無し・view-guide あり。未ログインの https://127.0.0.1:1/none では login-section が出てサイト・データセットの節無し。 F1 へ戻すと login-start 無しで 8 件、サイト未選択で dataset-row 0。SwiftShader → common_causes[0]。"
+  FT-24:
+    status: pass
+    date: '2026-11-03'
+    note: "偽 IVION を立てず http://127.0.0.1:1/iv で起動・追加・選択・テーマ/言語/点の大きさ・削除ができた。 login-start の後は「Cannot connect. Check your connection.」の赤の知らせ(login-action-error)で未ログインのまま、login-start は押せる。"
+  FT-25:
+    status: pass
+    date: '2026-11-03'
+    note: "login-start があり password の input 0。開いた URL は F1?mandate=…&supplicant=SiteVantage の 1 件、reopen も同じ URL で mandate/request は 1 回。残り 10:00→9:57、validate の間隔 3,007〜3,009 ms。 承認後 hold の間は login-progress だけ、解くと 8 件と user01。mandate/request・validate・exchange は X-Authorization 無し、sites はあり。判定 X: 漏れ 0 件。"
+  FT-26:
+    status: pass
+    date: '2026-11-03'
+    note: "取り消しで login-start と login-reason「ログインを取り消しました。」、validate は 1 本のまま 7 秒増えない。もう一度始めると mandate/request が 2 本目で、承認でログイン済み。"
+  FT-27:
+    status: pass
+    date: '2026-11-03'
+    note: "期限 8 秒は 9.5 秒で戻り(8 秒の前に戻らない)、expired: true と validate 410 も同じ文「承認の期限が切れました。もう一度ログインしてください。」で未ログインへ戻り login-start を押せる。"
+  FT-28:
+    status: pass
+    date: '2026-11-03'
+    note: "denied と rejected は「承認画面で拒否されました。…」、expired は期限切れの文で別。exchange の要求 0 本。"
+  FT-29:
+    status: pass
+    date: '2026-11-03'
+    note: "mandate/request 500・exchange 500・validate の exchanged: true の 3 通りとも未ログインで知らせ(login-action-error / login-reason)が出て login-start を押せる。 1 つ目は開いた URL 0 件、3 つ目は exchange 0 本。判定 X: 漏れ 0 件。"
+  FT-30:
+    status: pass
+    date: '2026-11-03'
+    note: "validate 503 で login-confirm-failing、drop に替えて 7 秒後も承認待ちのまま confirm-failing が出て validate は 1→4 本と続く。外して承認するとログイン済みになり confirm-failing は消える。"
+  FT-31:
+    status: pass
+    date: '2026-11-03'
+    note: "承認待ちの間に theme(ダークへ)・点の大きさ 4 px・選択の切り替えが効く。F2 を見ている間に F1 を承認して 6 秒後も選択 inst2・タイトル「SiteVantage — inst2」・F2 の 8 件のまま、exchange 1 本。 F1 を選ぶとログイン操作なしで 8 件と user01。"
+  FT-32:
+    status: pass
+    date: '2026-11-03'
+    note: "expired の知らせが出た後 login-start で承認待ちの間 login-reason 0。再度 expired を出して F2 を選び F1 へ戻すと login-reason 0。"
+  FT-33:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K。ログアウトで login-section、F1 の行は残りタイトル「SiteVantage — inst1」、view-guide あり、N(赤) 0、site-info・user-menu 無し、tokens.json の F1 の項目が消える。 ログアウト後 5 秒で要求 34 本のまま。再起動して F1 を選ぶと login-start(未ログイン)。"
+  FT-34:
+    status: pass
+    date: '2026-11-03'
+    note: "アクセストークン 70 秒で 30 秒待つと refresh_access_token が 1 本(200)。知らせ・login-section・refresh-stalled 無し、開き直した後のサイトの要求はすべて新しいトークン(版 1→2)。"
+  FT-35:
+    status: pass
+    date: '2026-11-03'
+    note: "古いトークンで sites:401 と datasets:401 が重なり refresh_access_token は 1 本、それぞれ 200 で 1 回だけやり直されサイトが開く。 新しいトークンも 401 の F2 は sites が 401 を 2 本(初回 + やり直し 1 回)で止まり sites-error「…権限がありません。」。"
+  FT-36:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K、401/400/403 の 3 通りを作業フォルダを替えて実施。どれも login-reason「ログインの有効期限が切れました。ログインし直してください。」、view-guide、N(赤) 0、tokens.json の項目が消える。"
+  FT-37:
+    status: pass
+    date: '2026-11-03'
+    note: "drop で refresh-stalled がサイトの節に出て site-row 8・N(赤) 15,040・user-menu が残り login-section 無し。503 で refresh-retry を押しても同じ。 外して refresh-retry で消え、以降の sites は 200。SwiftShader → common_causes[0]。"
+  FT-38:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K。iat 20 日前・残り 10 日の refresh token で 1 回目の更新に update_refresh_token が飛び tokens.json の暗号文が変わり、次の更新では飛ばない(1 本のまま)。 403 にした別のフォルダでは update は 403 の 1 本だけで、アクセストークンの更新 2 回はどちらも 200、知らせ・refresh-stalled・login-section 無し。"
+  FT-39:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K。閉じた後の user-data をバイト列で走査して SVSECRET 0 件、tokens.json あり。起動して選ぶ前の refresh_access_token 0 本。 選ぶと login-progress「ログインを確かめています…」だけで login-start 無し、続けてサイトの一覧。mandate/request 0・開いた URL 0。"
+  FT-40:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K。refresh 401 は login-reason(ログインし直しが必要)で項目が消える。drop は site-list と refresh-stalled・user-menu でログイン済みの扱い。 暗号文を 1 バイト壊すと login-section と login-start、項目は捨てられ、モーダル・クラッシュ無し。"
+  FT-41:
+    status: pass
+    date: '2026-11-03'
+    note: "環境 K で手順 G(tokens.json に 1 項目)の後、SITE_VANTAGE_TEST_NO_ENCRYPTION=1 で起動すると login-memory-only が出て tokens.json が消える。 ログイン済みの間も tokens.json は無く user-data に SVSECRET 0 件。再起動後は未ログインで login-memory-only。"
+  FT-1:
+    status: pass
+    date: '2026-11-03'
+    note: "トップバー top 0・高さ 26px・地 rgb(250,251,252)=--surface・12px、左 280/スライドグリッド 5/中央/5/右 360 の順、最小 960×640・窓 1・app://site-vantage/ の下。 top-title は SiteVantage だけ、user-menu・site-info 無し、view-guide と右パネルの案内あり。"
+  FT-2:
+    status: pass
+    date: '2026-11-03'
+    note: "left の順は アイコン 4 < toggle-left 30 < top-title 60 < language < theme < user-menu < toggle-right。アイコンの 3 つは文字無し・title あり、language は「日本語」、アイコンの押下で body 不変。 タイトルは「SiteVantage — inst1」→「SiteVantage — inst1 / Alpha 現場」、文字の中心と窓の中心の差 51px。"
+  FT-3:
+    status: pass
+    date: '2026-11-03'
+    note: "未ログインで user-menu 無し、手順 G 後は「user01 ▾」で logout が出て外の押下・Escape で消える。手順 T の F2 では「ログイン中 ▾」。"
+  FT-4:
+    status: pass
+    date: '2026-11-03'
+    note: "ライト・ダークのスクリーンショット(temp/site-vantage-ft-shots/FT-4/)を自分で見て凡例 1〜13 が全部あり配置も図と同じ。要素の位置はテーマで不変。 --app-bg/--surface/--panel-bg/--app-fg がライト #fff/#fafbfc/#fff/#1f2328、ダーク #0d1117/#010409/#161b22/#e6edf3 で _tokens.scss と一致。描画は SwiftShader → common_causes[0]。"
+  FT-5:
+    status: blocked
+    date: '2026-11-03'
+    note: "手順 M を dev04 の mmview2(admin/ops、独立スクリプト・隔離プロファイル、実効レンダラ RTX 2060)で途中まで実施。POI ツールパネルは行が複数行の li.poi-row(16px・padding 7/8)で節の見出しに当たる要素が無く、仕様に比べる要素の対応(どれが見出し・行・ボタンか)の指定が無いため判定できない。 参考の実測: mmview2 の .cmd-btn は高さ 26px・padding 1/6、SiteVantage の instance-add(.cmd-btn)は 22px・padding 0。比べる要素(セレクタ)を仕様に足せば実施できる。"
+  FT-6:
+    status: pass
+    date: '2026-11-03'
+    note: "左 300px にして閉じると left-panel/left-splitter が消え中央 +305px、右を閉じて +365px。各時点で canvas の width/height と clientWidth/clientHeight が一致(1%以内)。 B(青)は 743×670 のまま(縦横比の変化 0%)、開くと左 300・右 360。SwiftShader → common_causes[0]。"
+  FT-7:
+    status: pass
+    date: '2026-11-03'
+    note: "左へ 300px で 220px に止まり、離す前の settings.json は無し(変化なし)、離した後 220。右へ 600px で 480 と保存 480。右は下限 280・上限 560。"
+  FT-8:
+    status: pass
+    date: '2026-11-03'
+    note: "960×640 で中央 320px(左 220・右 410 に表示だけ詰める)、scrollWidth 960=clientWidth で横スクロール無し、settings.json は 480/560 のまま。1600×1000 に戻すと 480/560。"
+  FT-9:
+    status: pass
+    date: '2026-11-03'
+    note: "language が 日本語⇄English、再起動無し(ページの印が残る)。英語の innerText と title/placeholder/aria-label に、IVION から届くサイト名・データセット名・説明を除いて CJK 無し。Alpha 現場・赤の棟はそのまま、日本語へ戻すと点数を除き最初と同じ。 仕様の「Alpha 現場・赤の棟を除いて」は一覧に出る他のサイト名(Beta 倉庫 等。IVION の名前)にも当てはめて判定した。"
+  FT-10:
+    status: pass
+    date: '2026-11-03'
+    note: "英語で追加のダイアログ(https でない理由)・削除の確認・開始の 500(login-action-error)・sites の 500(sites-error)の文に CJK 無し。日本語へ替えると sites-error が再操作なしで「サイトの一覧を読めません。サーバのエラーです。」へ替わる。どの文にも URL と SVSECRET 無し。"
+  FT-11:
+    status: pass
+    date: '2026-11-03'
+    note: "getPreferredSystemLanguages の先頭が ja/en/fr のとき 日本語/English/English で開始。en の起動で settings.json は押す前に無く、language を押した後 ja。"
+  FT-12:
+    status: pass
+    date: '2026-11-03'
+    note: "ダークで :root に dark、ライトで無し。canvas の左上と左辺の中央がライト (255,255,255)=#fff、ダーク (13,17,23)=#0d1117 で一致。 切り替えの前後で N(青)=14,532、octree.bin の要求 9 本のまま(再読み込み無し)。SwiftShader → common_causes[0]。"
+  FT-13:
+    status: pass
+    date: '2026-11-03'
+    note: "Playwright が prefers-color-scheme を light に固定するので emulateMedia の no-override で外し、nativeTheme.themeSource の dark/light で dark が付き外れ・settings.json に theme 無しを確認。 押すと theme=dark が保存され themeSource を light にしても dark のまま、再起動後も dark で getBackgroundColor #0D1117 = --app-bg。"
+  FT-14:
+    status: pass
+    date: '2026-11-03'
+    note: "再起動後 English・ダーク・左 300・右は閉、右を開くと 400 万点・4 px・幅 360。行は 1 つで未選択、サイトとデータセットの節無し、タイトル SiteVantage。settings.json にトークン・sig・選択が無い。 環境 K でないためトークンは保存されず、開き直しは手順 G で再ログインしてから Alpha 現場を開き、D2(green)が表示に戻ることを確認。"
+  FT-15:
+    status: pass
+    date: '2026-11-03'
+    note: "notice-bar が 1 件、出ている間も instance-add でダイアログが開く(モーダルでない)。幅 280/360・点の上限 800 万・大きさ 2・インスタンス 0。元の中身が settings.json.broken に残る。 閉じると消え、テーマを押すと読める JSON の settings.json が書かれる。"
+  FT-16:
+    status: pass
+    date: '2026-11-03'
+    note: "notice-bar 無し、左幅 280px、点の上限 800 万点、大きさ 2 px、言語 en は効く(English)。"
+  FT-42:
+    status: pass
+    date: '2026-11-03'
+    note: "一覧は Alpha 現場, Beta 倉庫, Deep 棟, Large 敷地, Near 基準, Proxy 棟, Visibility 棟, 遠方 Far の順。ALP は Alpha 現場だけ、棟 は Deep・Proxy・Visibility 棟だけ、空にすると 8 件に戻る(表示の更新は非同期で、待って読んだ)。 絞り込みで sites の要求は 1 本のまま、F2 の口への要求 0。"
+  FT-43:
+    status: pass
+    date: '2026-11-03'
+    note: "読み込み中「サイトを読み込んでいます…」、zzz「絞り込みに一致するサイトがありません。」、FE「見られるサイトがありません。」で 3 つとも別の文。読み込みの後は sites-status が消える。"
+  FT-44:
+    status: pass
+    date: '2026-11-03'
+    note: "kke(umeda_test、承認画面を通す。承認が届かない回があり取り消して 2 回目で入った)。一覧 3 件に RVCテスト２ があり名前の昇順(localeCompare)。 rvc の絞り込みは RVCテスト２・RVCテストサイト で全行が大文字小文字を区別せず rvc を含む。"
+  FT-45:
+    status: pass
+    date: '2026-11-03'
+    note: "Beta 倉庫へ切り替えると hold 中の D1 の octree.bin 2 本が切られ、解いて 5 秒後も N(赤) 0・N(青) 14,532・表示 9,000。 タイトルと選択の行は Beta 倉庫、dataset-row は blue だけ。SwiftShader → common_causes[0]。"
+  FT-46:
+    status: pass
+    date: '2026-11-03'
+    note: "赤の棟と green の 2 行が表示(チェックあり)、見出し「データセット(2 / 5)」。e57 は「ストリーミングに非対応」、noref は「サイトへの変換が無い」、plain は「形式が対応外」で、3 行とも切り替え・再試行無し。 site-info: 名前 Alpha 現場・説明 試験の現場・ID 101・表示 2 / 全 5・総点数 18,000・範囲 56.0 × 16.0 × 16.0 m。"
+  FT-47:
+    status: pass
+    date: '2026-11-03'
+    note: "11.9.4 は 5 行とも「IVION の版が古い形式」で無効、signed/url 0 本。version.json 404 と 11.9.5 は FT-46 と同じ行(2 / 5)で D1・D2 とも描かれる(N(赤)・N(緑) > 0)。作業フォルダを替えて実施。"
+  FT-48:
+    status: pass
+    date: '2026-11-03'
+    note: "D2 を外すと N(緑) 0・N(赤) 15,040・表示 9,000・見出しと site-info が 1 / 5、入れると N(緑) 14,856・18,000・2 / 5。octree.bin は 18 本のまま増えない。SwiftShader → common_causes[0]。"
+  FT-49:
+    status: pass
+    date: '2026-11-03'
+    note: "読み込み中に D2 を外すと hold 中の 6 本が切られ D2 の新しい要求 0、解いて 3 秒後 N(緑) 0。外して入れると D2 の要求が 9 本出て N(緑) 14,856・表示 18,000。"
+  FT-50:
+    status: fail
+    date: '2026-11-03'
+    note: "kke の RVCテスト２ は 8 行、見出し 8 / 8 と site-info の表示 8 / 全 8 が一致、名前・ID・総点数 25,053,055・範囲 49.1 × 77.3 × 14.0 m。最初の行 kke-ns10f-mtg-03 を外すと見出し 7 / 8、表示 644,243→635,849。 ただし切り替えの前後の画の差が D=0.06 で期待の D ≥ 2 に届かない(スクリーンショットでもほぼ同じ。SwiftShader → common_causes[0])。【推論】外した会議室が全体表示で小さく隠れるため、しきい値がこのデータに合わない。"
+  FT-51:
+    status: fail
+    date: '2026-11-03'
+    note: "ログアウトの側は hold 中の D1 の octree.bin が切られ、N(赤) 0・失敗の件数無し・知らせ無し・login-section で期待どおり。 更新の拒否(refresh 401 + アクセストークン失効、sites-reload で起こす)では login-section と拒否の知らせが出て N(赤) 0 だが、hold 中の 4 本の接続が 10 秒たっても切られない(aborted=false)。1 回目の実施では sites が通信できないの失敗になり未ログインへ戻らなかった。再現: e2e/ft-site.spec.ts の FT-51。"
+  FT-90:
+    status: pass
+    date: '2026-11-03'
+    note: "sites-reload の title と aria-label は「サイトの一覧を読み直す」/「Reload the site list」、中身はアイコンだけで幅・高さ・枠・角丸・色が instance-add と同じ。hold の間は押せず、押すたびに sites が 1 本。 500 では「…サーバのエラーです。」と再試行、site-row 8・Alpha 現場の選択・タイトル・dataset-row が残り画の D=0、datasets 増えず。外すと回復。判定 X 漏れ 0。"
+  FT-52:
+    status: pass
+    date: '2026-11-03'
+    note: "読み込み中「・読み込み中 18 ノード」、落ち着くと項が消え「表示 18,000 / 8,000,000 点」、N(赤) 15,040・N(緑) 14,856(16 ビットの赤・8 ビットの緑が同じ判定で読める)。 hierarchy.bin・octree.bin 20 本すべて Range 付き 206、cloud/ の下は X-Authorization 無し・URL に sig。判定 X: 漏れ 0。SwiftShader → common_causes[0]。"
+  FT-53:
+    status: pass
+    date: '2026-11-03'
+    note: "kke(umeda_test、承認画面を通す)。RVCテスト２ で表示 644,243 / 8,000,000 点、view-failed 無し、8 データセット、site-info は名前・総点数 25,053,055・範囲 49.1 × 77.3 × 14.0 m。 canvas の標準偏差 29.2・空の canvas と D=5.98、スクリーンショットで建物の点群を目視。blocked 0、パスワード漏れ 0・secretProbe 一致 0(発行 18)。SwiftShader → common_causes[0]。"
+  FT-54:
+    status: pass
+    date: '2026-11-03'
+    note: "D2 の変換を hold の間に赤が描かれ N(緑) 0・範囲 16.0 × 16.0 × 16.0、B(赤) は canvas に収まる。 解くと範囲 56.0 × 16.0 × 16.0、B(赤)・B(緑) とも収まり B(赤) の幅 757→320px(視点を当て直した)。SwiftShader → common_causes[0]。"
+  FT-55:
+    status: pass
+    date: '2026-11-03'
+    note: "右へ 100px 見回した後に D2 が加わっても範囲は 56.0 へ広がり B(赤) は (276,150,674×741) のまま。 変換を 6 秒遅らせて 500 にした別のフォルダでも B(赤) は不変、green の行が失敗で範囲 16.0 のまま。SwiftShader → common_causes[0]。"
+  FT-56:
+    status: pass
+    date: '2026-11-03'
+    note: "範囲 56.0 × 16.0 × 16.0 で B(赤) と B(緑) の中心が約 600px 離れる。z 軸 90° と x +40 m に替えて開き直すと 40.0 × 16.0 × 16.0。 変換 500 では green が失敗の行・N(緑) 0・範囲 16.0(単位行列で描かない)。SwiftShader → common_causes[0]。"
+  FT-57:
+    status: pass
+    date: '2026-11-03'
+    note: "Near 基準と遠方 Far はどちらも範囲 16.0 × 16.0 × 16.0、全体の画とホイール 3 段後の画の差がどちらも D=0、B(赤) も 2 組とも完全一致。SwiftShader → common_causes[0]。"
+  FT-58:
+    status: pass
+    date: '2026-11-03'
+    note: "D10 の hierarchy.bin は根の塊 bytes=0-197 の次に r0 の塊 bytes=198-219(いずれも 206)。表示 9,000、N(赤) 14,625。 B(赤) は 738×668 で同じ形の Near 基準の 723×672 と 5% 以内(根の箱の全体を占める)。SwiftShader → common_causes[0]。"
+  FT-59:
+    status: pass
+    date: '2026-11-03'
+    note: "全体の視点で読んだのは段 0:1・1:8・2:64・3:256 で段 4 は 0、最初は段 0 から低い順。中央へホイール 3 段で段 4 が 10 ノード読まれ、4,096 の全部は読まない。 表示は 32,900→48,900。SwiftShader → common_causes[0]。"
+  FT-60:
+    status: pass
+    date: '2026-11-03'
+    note: "N(マゼンタ) 0・N(黄) 2,319・N(シアン) 1,532、表示 2,500。D8 の r0 の点の octree.bin は要求されず、r1 は点と可視性の両方が要求された。SwiftShader → common_causes[0]。"
+  FT-61:
+    status: pass
+    date: '2026-11-03'
+    note: "可視性の r1 を 500 で N(マゼンタ) 0・表示 2,000・「読めていない 1 ノード」、外して view-retry で 2,500・view-failed 消える。 別フォルダで可視性 metadata 500 は vis の行が失敗と再試行、encoding 非 BROTLI は無効の行(形式が対応外)で再試行無し。どちらも N(マゼンタ) 0 で novis(シアン)は描かれる。"
+  FT-62:
+    status: blocked
+    date: '2026-11-03'
+    note: "kke。点の上限の選択肢は 200 万〜1 億の 8 つで既定 800 万を確認。前提の「表示点数が 2,000,000 を超えるまで待つ(最大 300 秒)」が満たせない: RVCテスト２(総点数 25,053,055)は全体表示で LOD が 644,243 点しか選ばず、300 秒待っても超えない。 上限が効く判定には全体表示で 200 万点を超えて選ばれるサイトか、近づける操作を前提に足すことが要る。"
+  FT-63:
+    status: pass
+    date: '2026-11-03'
+    note: "point-size は min 1・max 5・step 1・既定 2(「2 px」)、1 と 5 で表示が追随。N(赤) は 1 px 4,838 < 2 px 74,336 < 5 px 301,730、octree.bin は 9 本のまま、settings.json の pointSize 5。 ホイール 2 段の前後で孤立した点の横幅(連なりの最頻値)は 4px→4px。SwiftShader → common_causes[0]。"
+  FT-64:
+    status: pass
+    date: '2026-11-03'
+    note: "右へ 100px で D=10.9、B(青) の中心が横へ約 126px。下へ 5,000px を 2 回で A と B の D=0、上へ 2 回で C と E の D=0、N(青) は A 0・C 846。SwiftShader → common_causes[0]。"
+  FT-65:
+    status: pass
+    date: '2026-11-03'
+    note: "Shift + 左ドラッグで B(青) 743×670→744×670、中心が横へ 95px。右ドラッグで大きさ不変、中心が縦へ 60px。SwiftShader → common_causes[0]。"
+  FT-66:
+    status: pass
+    date: '2026-11-03'
+    note: "中心で前 3 段で B(青) の幅 743→937、後 3 段で 743 に戻る。左上の外にカーソルを置いた前進で中心が右下へ(469,489→526,535)。 Large 敷地は前 3 段で B(赤) の幅 764→923(+21%)。SwiftShader → common_causes[0]。"
+  FT-67:
+    status: pass
+    date: '2026-11-03'
+    note: "W で幅 743→902、S で 622。D で中心が左へ 115px、A で右へ 120px、E で下へ 95px、Q で上へ 106px。 D+E は左 129px・下 99px、Shift+D は左 306px で D だけ(135px)の 2.26 倍。SwiftShader → common_causes[0]。"
+  FT-68:
+    status: pass
+    date: '2026-11-03'
+    note: "site-filter・point-budget・point-size にフォーカスして W / A を 1 秒押しても canvas の D=0、site-filter には w が入る、点の上限は 800 万のまま。 ダイアログの間の W も閉じた後の D=0(開いている間は暗幕が canvas に重なるため閉じてから比べた)。"
+  FT-69:
+    status: pass
+    date: '2026-11-03'
+    note: "view-fit は中央パネルの右上。左ドラッグ・ホイール・W で D=14.6 動かし、view-fit で基準との D=0.03、B(赤)・B(緑) は canvas に収まる。 D2 を消して view-fit しても B(赤) は 320×307 で同じ(準備の済んだ箱で当てる)。SwiftShader → common_causes[0]。"
+  FT-70:
+    status: pass
+    date: '2026-11-03'
+    note: "kke の RVCテスト２。ホイール 5 段で D=5.97(表示 644,243→993,130 に読み足し)、200px の見回しと W 2 秒で D=16.9、view-fit で D=14.7。表示は常に 0 より大きく 800 万以下。 view-fit の後、背景色でない画素の外接矩形 (330,320,272×329) は四辺に接しない。SwiftShader → common_causes[0]。"
+  FT-91:
+    status: pass
+    date: '2026-11-03'
+    note: "D10 の hierarchy.bin の 206 が 2 本、r0 の octree.bin の 206 がちょうど 1 本、view-failed 無し、表示 9,000、N(赤) 14,625。SwiftShader → common_causes[0]。"

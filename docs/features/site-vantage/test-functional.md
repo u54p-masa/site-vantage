@@ -117,6 +117,8 @@ updated: 2026-11-03
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 未実施
+- 最終実施: 2026-11-03(ローカルの Electron + 偽 IVION・kke、描画は SwiftShader)
+- 合否: 91 件中 pass 81 / fail 7(FT-50・51・71・74・75・78・86)/ blocked 3(FT-5・62・88)
+- タスク: [20261103-site-vantage-ivion-site-view](../../tasks/doing/20261103-site-vantage-ivion-site-view.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
