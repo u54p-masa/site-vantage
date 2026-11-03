@@ -13,7 +13,8 @@ updated: 2026-11-03
 | 節 | ファイル |
 |---|---|
 | 1.〜7. | 本ファイル |
-| 15. パノラマの物の切り出しと点群のラベル付け | [detailed-design/ai-label.md](detailed-design/ai-label.md)(15.1〜15.5)・[ai-label-run.md](detailed-design/ai-label-run.md)(15.6〜) |
+| 15. AI のラベル付け | [detailed-design/ai-label.md](detailed-design/ai-label.md)(15.1〜)・[ai-label-run.md](detailed-design/ai-label-run.md)(15.6〜) |
+| 16. プレートの読み取り | [detailed-design/plate.md](detailed-design/plate.md)(16.1〜)・[plate-run.md](detailed-design/plate-run.md)(16.8〜) |
 
 ## 1. ファイル構成設計
 
@@ -169,7 +170,6 @@ site-vantage/
 | worker の出力 | `points`(マスクの後)・`positions`(Float32Array)・`colors`(Uint8Array、正規化前提) |
 | GPU | `position` と正規化の `color` の `BufferAttribute`。`Points` を箱の最小の角に置き、データセットの `Group` に行列を当てる |
 
-- 位置の演算は §5.6。
 - 色は `min(255, floor(値 ÷ colorDivisor))`。`colorDivisor` は `rgb` の `max` の最大が 255 以下なら 1、それ以外は 256(BE `src/reader/cloud-store.ts` の `readCloudExtras`)。
 - マスクは 0 が可視で、それ以外は捨てる。
 - 長さの契約: 点群のバイト列は `points × 1 点の実サイズの和`、マスクは `points` と一致しなければ `invalid`。その点は描かない(REQ-12)。`position` と `rgb` 以外の属性は読み飛ばす。
@@ -311,8 +311,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | proxy を選択が当たったときに読む | 全体を先に取ると、大きなサイトで最初の点が遅れる。選択は同期のまま、塊の到着で選び直す |
 
 ### 4.4. 定数の一覧
-
-同時数は §4.1。
 
 | 定数 | 値 | 置き場 |
 |---|---|---|

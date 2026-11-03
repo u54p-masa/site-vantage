@@ -27,6 +27,7 @@ meta:
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
     8. AI のラベル付け(test-unit/ai-label-*.yml)の TS 側も同じ vitest で、推論の部品・子プロセス・Worker・OPFS は偽物にする。HMAC は inference/tests/vectors/hmac.json の試験ベクトルを vitest と pytest の両方が読む(詳細設計 §15.2.3)。
     9. 推論の部品 site-vantage/inference/ は pytest(uv run pytest、Python 3.12)。cwd は site-vantage/inference/、対象は tests/test_*.py。Qwen3-VL と SAM は tests/ の偽のモデルに替え、GPU・torch の実モデルを読まない(詳細設計 §15.11)。
+    10. プレートの読み取り(test-unit/plate-*.yml)の TS 側も同じ vitest で、データベースは os.tmpdir() の下の実際の SQLite(node:sqlite)を使う。OCR の子は pytest の tests/fake_ocr_child.py、sv_ocr の pytest は cwd を site-vantage/inference/ocr/ にする(詳細設計 §16.13)。
   command_scoped: |-
     cd /workspace/site-vantage
     npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
@@ -40,6 +41,8 @@ meta:
     # 配布物: npx vitest run test/scripts
     # AI のラベル付け(TS): npx vitest run test/main/ai test/shared/ai-api test/shared/pano-geometry test/shared/label-codec test/shared/bit-grid test/renderer/ai test/renderer/view/pano-pick test/renderer/services/ai-label.service test/renderer/services/label.service
     # AI のラベル付け(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/<モジュール>(全体は uv run pytest)
+    # プレートの読み取り(TS): npx vitest run test/main/plates test/shared/plate- test/renderer/plates test/renderer/services/plate test/renderer/view/plate- test/main/ai/run-lock test/main/ai/plate-crop
+    # プレートの読み取り(OCR の子): cd /workspace/site-vantage/inference/ocr && uv run pytest tests
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -47,6 +50,8 @@ meta:
     npm run test:coverage
     cd /workspace/site-vantage/inference            # 推論の部品(npm run test:inference と同じ pytest にカバレッジを付ける)
     uv run pytest --cov=sv_inference --cov-branch
+    cd /workspace/site-vantage/inference/ocr        # OCR の子(プレートの読み取り)
+    uv run pytest --cov=sv_ocr --cov-branch
     cd /workspace/site-vantage
     npm run build
     cd /workspace
@@ -59,7 +64,8 @@ meta:
     src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・potree-hierarchy.ts・site-fit.ts・point-size.ts・cloud-gesture.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・safe-log.ts・test-hooks.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
     AI のラベル付け: src/main/ai/ の hmac.ts・frames.ts・ai-judge.ts・manifest.ts・inference-paths.ts、src/shared/ の ai-api.ts・pano-geometry.ts・label-codec.ts・bit-grid.ts、src/renderer/ai/ の depth-grid.ts・label-paint.ts・label-colors.ts・pano-order.ts、view/pano-pick.ts は分岐 100%。src/main/ai/ の inference-client.ts・inference-process.ts・listen-check.ts・wsl.ts・install-job.ts・inference-record.ts・face-merge.ts・cube-faces.ts・equirect.ts・nvr.ts・label-repository.ts・cloud-version.ts と src/renderer/ai/ の label-candidates.ts・label-core.ts は分岐 90% 以上、src/main/ai/ と src/renderer/ai/ の残りは分岐 85% 以上。推論の部品(pytest)は auth.py・frames.py・protocol.py・boxes.py が分岐 100%、残りは分岐 85% 以上(models/・__main__.py を除く。詳細設計 §15.14)。
-    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口(main/ai/pano-worker.ts・renderer/ai/label.worker.ts を含む)・view/pano-markers.ts。詳細設計 §1.1・§15.14)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    プレートの読み取り: src/shared/ の plate-api.ts・plate-group.ts・plate-text.ts・plate-frame.ts・plate-cluster.ts、src/main/plates/ の plate-collate.ts・plate-merge.ts・plate-query.ts・plate-csv.ts・plate-paths.ts、view/plate-pick.ts・plate-fly.ts は分岐 100%。src/main/plates/ の plate-db-core.ts・plate-schema.ts・plate-store.ts・plate-groups.ts・plate-service.ts、src/main/ai/plate-crop.ts、src/renderer/plates/ の plate-fit.ts・plate-place.ts・plate-core.ts・plate-run.ts は分岐 90% 以上、残りは分岐 85% 以上。推論の部品(pytest)は plate_boxes.py・lanes.py と sv_ocr の frames.py が分岐 100%、残りは分岐 85% 以上(sv_ocr の __main__.py・engine.py を除く。詳細設計 §16.16)。
+    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口(main/ai/pano-worker.ts・renderer/ai/label.worker.ts・main/plates/plate-db-worker.ts・renderer/plates/plate.worker.ts を含む)・view/pano-markers.ts・view/plate-markers.ts。詳細設計 §1.1・§15.14・§16.16)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -75,3 +81,9 @@ meta:
     - test-unit/ai-label-pano.yml       # AI のラベル付け: パノラマ・面・戻しと結合・切り出しの段取りと箱(帯は UT-1700〜UT-1739 / UT-W935〜UT-W949)
     - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
     - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)
+    - test-unit/plate-groups.yml        # プレートの読み取り: グループの定義・検証・保存・書き出しと読み込み・場所の規則・設定(帯は UT-1800〜UT-1819 / UT-W1000〜UT-W1009)
+    - test-unit/plate-geometry.yml      # プレートの読み取り: 点を読む範囲・当てはめ・場所の判定・面の軸と向き・24 面・切り出し(帯は UT-1820〜UT-1859 / UT-W1010〜UT-W1029)
+    - test-unit/plate-read.yml          # プレートの読み取り: 正規化・鍵・近さ・照合と確度・まとめ・代表・既存の記録との合わせ(帯は UT-1860〜UT-1889 / UT-W1030〜UT-W1044)
+    - test-unit/plate-db.yml            # プレートの読み取り: SQLite の置き場・版と移行・トランザクション・問い合わせ・worker・CSV(帯は UT-1890〜UT-1919 / UT-W1045〜UT-W1059)
+    - test-unit/plate-ipc.yml           # プレートの読み取り: IPC・実行の錠・窓口・推論の口の足し・実行の段取り・サービス・印・試験の口(帯は UT-1920〜UT-1959 / UT-W1060〜UT-W1079)
+    - test-unit/plate-inference.yml     # プレートの読み取り: 推論の部品の側(探す・vlm・通り道・OCR の子と枠・導入と調べ。帯は UT-1960〜UT-1999 / UT-W1080〜UT-W1099)

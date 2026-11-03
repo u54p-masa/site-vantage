@@ -1,0 +1,446 @@
+# test-unit.yml の分割パーツ(プレートの読み取り — 点を読む範囲・面と円筒の当てはめ・場所の判定・面の軸と向き・細かく探す 24 面・正面向きの切り出し・worker の受け渡し)。帯は UT-1820〜UT-1859 / UT-W1010〜UT-W1029。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 点は試験の中で作る合成の形(平面・円筒・床と天井の層・壁)に、決まった種の雑音(σ 2 mm)と外れ点を足す。期待は本体の式を通さず、作った形の値(法線・軸・半径・高さ)と比べる。
+# 共通: パノラマは格子の模様と色の印を描いた小さな正距円筒を試験の中で .nvr に組む(§15.14 の作り方)。角は度、長さは m。
+cases:
+  - id: UT-1820
+    type: blackbox
+    title: "視線の円錐は写りの角の範囲の中心を軸に、隅と辺の中点の最大の角に 2° を足す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-nodes.ts"
+    design_ref: "detailed-design.md §16.5.1、functional-design.md §15.5.1"
+    spec_file: site-vantage/test/renderer/plates/plate-nodes.test.ts
+    implemented: false
+    input: "角の範囲を a. 経度 10〜20°・緯度 0〜10° b. 経度 350〜10°(0° をまたぐ) c. 緯度 80〜90°(極にかかる)にする"
+    expected: "a・b の軸は範囲の中心の方向で、半角は中心から隅までの角 + 2°(手で求めた値と 1e-9 で一致)。c の軸は真上"
+
+  - id: UT-1821
+    type: blackbox
+    title: "ノードの判定は球と円錐の両方に交わる外接球だけを通し、境では読む側に倒す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-nodes.ts"
+    design_ref: "detailed-design.md §16.5.1"
+    spec_file: site-vantage/test/renderer/plates/plate-nodes.test.ts
+    implemented: false
+    input: "r 8 m、半角 10° の円錐に、ノードの外接球を a. 軸の上の 5 m b. 軸から 10° + asin(R/d) ちょうどの方向 c. その外へ 0.1° d. 距離 r + R ちょうど e. その外へ 1 cm f. パノラマの位置を含む にする"
+    expected: "a・b・d・f は通り、c・e は通らない"
+
+  - id: UT-1822
+    type: blackbox
+    title: "面の RANSAC は雑音と外れ点のある平面の法線をパノラマ側へ向けて求め、同じ入力で同じ結果になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-fit.ts の面の当てはめ"
+    design_ref: "detailed-design.md §16.5.2、functional-design.md §15.5.1"
+    spec_file: site-vantage/test/renderer/plates/plate-fit.test.ts
+    implemented: false
+    input: "パノラマから 5 m の、法線が (−1, 0, 0)・(0, 0, 1)・30° 傾いた 3 つの 20 × 10 cm の平面に 500 点と 30% の外れ点を置く。同じ画像 ID と写りの番号で 2 回、別の番号で 1 回当てる"
+    expected: "どれも fitted 真で、法線の誤差 1° 以内、法線がパノラマ側を向く。同じ番号の 2 回は全く同じ結果"
+
+  - id: UT-1823
+    type: blackbox
+    title: "点が 20 未満か当てはまる点が 50% 未満なら、面を求められないとして奥行きの中央値と視線で代える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-fit.ts の面の当てはめ"
+    design_ref: "detailed-design.md §16.5.2"
+    spec_file: site-vantage/test/renderer/plates/plate-fit.test.ts
+    implemented: false
+    input: "a. 19 点と 20 点の平面 b. 当てはまる点が 49% と 51% の点の集まり"
+    expected: "19 点と 49% は fitted 偽で、中心が範囲の点の奥行きの中央値の位置、法線が中心からパノラマへの向き。20 点と 51% は fitted 真"
+
+  - id: UT-1824
+    type: blackbox
+    title: "当てはめの許す距離は 1 cm と距離の 0.2% の大きいほう"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-fit.ts"
+    design_ref: "detailed-design.md §16.5.2"
+    spec_file: site-vantage/test/renderer/plates/plate-fit.test.ts
+    implemented: false
+    input: "距離 4 m と 10 m の平面に、面から 0.9 cm・1.1 cm・1.9 cm・2.1 cm の点を置く"
+    expected: "4 m は 0.9 cm だけが当てはまる。10 m は 1.9 cm までが当てはまり 2.1 cm は当てはまらない"
+
+  - id: UT-1825
+    type: blackbox
+    title: "円筒の当てはめは配管の軸と半径を求め、円筒の上を 60% と 3 cm で決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-fit.ts の円筒の当てはめ"
+    design_ref: "detailed-design.md §16.5.2、functional-design.md §15.3.3"
+    spec_file: site-vantage/test/renderer/plates/plate-fit.test.ts
+    implemented: false
+    input: "半径 5 cm と 20 cm の円筒を、横・縦・45° の軸で置き、表の半周に点を置く。a. プレートの中心が面の上 b. 面から 3.1 cm 浮く c. 当てはまる点が 59% d. 規則の半径の範囲が 30〜40 cm"
+    expected: "a は円筒の上で、軸の角の誤差 2° 以内・半径の誤差 5 mm 以内。b・c・d は円筒の上でない"
+
+  - id: UT-1826
+    type: blackbox
+    title: "円筒の軸の向きは z・x・y の順の規則で 1 つに決まる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-frame.ts"
+    design_ref: "detailed-design.md §16.5.3、functional-design.md §15.5.2"
+    spec_file: site-vantage/test/shared/plate-frame.test.ts
+    implemented: false
+    input: "軸 (0, 0, −1)・(0.6, 0, −0.8)・(−0.71, 0, 0.7)・(−1, 0, 0)・(0, −1, 0)・(1e-10, −1, 0)"
+    expected: "(0, 0, 1)・(−0.6, 0, 0.8)・(0.71, 0, −0.7)・(1, 0, 0)・(0, 1, 0)・(−1e-10, 1, 0)"
+
+  - id: UT-1827
+    type: blackbox
+    title: "床と天井は柱の点の 5% 以上の層の最も低い・高いもので、足りなければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-place.ts"
+    design_ref: "detailed-design.md §16.5.2、functional-design.md §15.3.3"
+    spec_file: site-vantage/test/renderer/plates/plate-place.test.ts
+    implemented: false
+    input: "中心 z 1.5 の柱に、z 0.0 の床・2.8 の天井・0.9 の机の面を置く。a. そのまま b. 床の層の点を柱の 4.9% にする c. 柱の点を 49 にする d. 柱の外(水平 0.51 m)にだけ床がある"
+    expected: "a は床からの高さ 1.5・天井からの距離 1.3(層の中央値で 1 cm 以内)。b は床が机の面(0.9)になり高さ 0.6。c・d は null で unknown に名前が残る"
+
+  - id: UT-1828
+    type: blackbox
+    title: "壁の上は縦の面の左右それぞれに 0.3 m 以上の点の広がりがあるときだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-place.ts"
+    design_ref: "detailed-design.md §16.5.2"
+    spec_file: site-vantage/test/renderer/plates/plate-place.test.ts
+    implemented: false
+    input: "幅 20 cm のプレートの面に a. 左右に 0.5 m の壁 b. 右だけに壁 c. 左右に 0.3 m の壁 d. 左右に 0.25 m の壁 e. 左右の壁が面から 2.5 cm 奥 f. 床の面で周りに床 g. 5 cm の区間に 2 点ずつの疎な壁"
+    expected: "a・c は壁の上。b・d・e・g は壁でない。f は縦でないので壁でない"
+
+  - id: UT-1829
+    type: blackbox
+    title: "面の向きの判定は許す角の両端を含み、円筒の上なら問わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-place.ts と src/shared/plate-group.ts の matchPlace"
+    design_ref: "detailed-design.md §16.5.2"
+    spec_file: site-vantage/test/renderer/plates/plate-place.test.ts
+    implemented: false
+    input: "許す角 15° で、法線と +z の角 15°・15.1°・165°・164.9°。許す角 20° で 70°・69.9°・110°・110.1°。円筒の上で法線が水平の判定を上向きの規則に当てる"
+    expected: "15° は上向き、15.1° は違う。165° は下向き、164.9° は違う。70°・110° は縦、69.9°・110.1° は違う。円筒の上は向きの条件を通る"
+
+  - id: UT-1830
+    type: blackbox
+    title: "置かれた場所の区分は配管・床・天井・壁・機器の順に決まる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-place.ts"
+    design_ref: "detailed-design.md §16.5.2、requirements.md §3.15"
+    spec_file: site-vantage/test/renderer/plates/plate-place.test.ts
+    implemented: false
+    input: "a. 円筒の上 b. 上向きで床から 0.05 m c. 上向きで床から 0.06 m d. 下向き e. 縦で天井から 1.0 m f. 縦で壁の上 g. 縦で壁でない h. 面を求められず向きも決まらない"
+    expected: "a pipe、b floor、c equipment、d ceiling、e ceiling、f wall、g equipment、h unknown"
+
+  - id: UT-1831
+    type: blackbox
+    title: "写りは条件に合う候補のうち確からしさの最も高いグループに属し、どれも合わなければ捨てて数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-core.ts のグループへの属させ"
+    design_ref: "detailed-design.md §16.5.2、functional-design.md §15.3.3"
+    spec_file: site-vantage/test/renderer/plates/plate-core.test.ts
+    implemented: false
+    input: "候補を a. room-sign 0.9・equipment-nameplate 0.7 で壁の上 b. 同じで壁でない c. 2 つが同じ 0.8(選んだ順は equipment-nameplate が先) d. floor-sign だけで縦の面"
+    expected: "a は room-sign、b は equipment-nameplate、c は equipment-nameplate。d は捨て、placeMismatch が 1 増える"
+
+  - id: UT-1832
+    type: blackbox
+    title: "平らな面の軸は縦なら上、他はパノラマへの向きの写しで、e1 = e2 × n はパノラマから見て鏡にならない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/plate-frame.ts"
+    design_ref: "detailed-design.md §16.5.3、functional-design.md §15.5.1"
+    spec_file: site-vantage/test/shared/plate-frame.test.ts
+    implemented: false
+    input: "a. パノラマの −y 側から見る壁の面(n = (0, −1, 0)) b. |n_z| が cos 45° の前後(0.7071 と 0.7072) c. 床の面(n = +z、パノラマは +x 側)。面の上に右へ 10 cm の印の点を置き、w と h を求める"
+    expected: "a は e2 = +z・e1 = +x で、パノラマから見た右の印が +e1 に写る。b の 0.7071 は縦、0.7072 は縦でない。c は e2 がパノラマへの向き(+x)の写し。w・h は印を含む外接矩形の幅と高さ"
+
+  - id: UT-1833
+    type: blackbox
+    title: "円筒の開いた格子の右は +a、上は n × a で、範囲は軸の上の位置と角で持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-frame.ts"
+    design_ref: "detailed-design.md §16.5.3、functional-design.md §15.5.2"
+    spec_file: site-vantage/test/shared/plate-frame.test.ts
+    implemented: false
+    input: "軸 +x・半径 10 cm の横の配管をパノラマ(−y 側)から見て、軸の向きに 20 cm・周に 60° の範囲のプレートを置く"
+    expected: "中心は手前の面の上で n = (0, −1, 0)、右が +x、上が n × a = (0, 0, 1)。tRange の長さ 0.2、phiRange の幅 60°"
+
+  - id: UT-1834
+    type: blackbox
+    title: "矢印の角度から面の上の 3D の向きを作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/plate-frame.ts の arrowDirection"
+    design_ref: "detailed-design.md §16.5.3、functional-design.md §15.6.5"
+    spec_file: site-vantage/test/shared/plate-frame.test.ts
+    implemented: false
+    input: "UT-1832 の a の面と UT-1833 の円筒に、角度 0・90・180・270・45"
+    expected: "面は e1・e2・−e1・−e2・(e1 + e2)/√2、円筒は a・n × a・−a・−(n × a)・その 45°。どれも単位ベクトル"
+
+  - id: UT-1835
+    type: blackbox
+    title: "流れの向きは 0° と 180° の ±30° 以内だけが符号を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/plate-frame.ts の flowDirection"
+    design_ref: "detailed-design.md §16.5.3、functional-design.md §15.6.5"
+    spec_file: site-vantage/test/shared/plate-frame.test.ts
+    implemented: false
+    input: "kind one の角度 0・30・31・329・330・149・150・180・210・211。kind both・none・unknown"
+    expected: "0・30・330 は +a、150・180・210 は −a、31・329・149・211 は unknown。both は both、none は absent、unknown は unknown"
+
+  - id: UT-1836
+    type: blackbox
+    title: "細かく探す 24 面は全周を覆い、方向と位置が往復する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-geometry.ts の fineFaceDirection・fineFacePosition"
+    design_ref: "detailed-design.md §16.5.6、functional-design.md §15.4"
+    spec_file: site-vantage/test/shared/pano-geometry.test.ts
+    implemented: false
+    input: "a. 24 面の中心の方向 b. 決まった種の一様な方向 10 万本 c. 各面の 9 つの画素の方向を fineFacePosition へ戻す d. 面の後ろ向きと視野の外の方向"
+    expected: "a は各キューブの面の中心から 2 軸に 22.5° ずれる。b の全部が 1 つ以上の面に入る。c は 1e-6 px で戻る。d は null"
+
+  - id: UT-1837
+    type: blackbox
+    title: "24 面の結ぶ組は足跡の交わりで決まり、面をまたぐ同じグループの写りを 1 つにまとめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/face-merge.ts の 24 面と候補の和"
+    design_ref: "detailed-design.md §16.5.6、functional-design.md §15.4"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "a. 4 面の境の点にかかる 1 枚のプレートのマスク(4 面とも room-sign の候補、確からしさ 0.6・0.7・0.8・0.9) b. 隣の面で接する別のグループ(room-sign と equipment-nameplate)のマスク c. 視野の重ならない 2 面"
+    expected: "a は写り 1 つで、候補は room-sign の 0.9 の 1 つ。b は 2 つの写りのまま。c の組は結ぶ組に無い。結ぶ組の数は足跡の交わりの数と一致する"
+
+  - id: UT-1838
+    type: blackbox
+    title: "細かく探すときの写りの範囲は 4,096 の基準へ 2 × 2 のどれかが立てば立つ形で縮める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/face-merge.ts と src/main/ai/pano-protocol.ts の plateMerged"
+    design_ref: "detailed-design.md §16.5.5"
+    spec_file: site-vantage/test/main/ai/face-merge.test.ts
+    implemented: false
+    input: "8,192 × 4,096 の写りで、a. 2 × 2 の 1 画素だけが立つ b. 経度 0° をまたぐ c. 奇数の列から始まる区間"
+    expected: "a は 4,096 の 1 画素が立つ。b は両端の区間に分かれる。c は切り捨てた列から始まる。どれも行の区間が昇順で重ならない"
+
+  - id: UT-1839
+    type: blackbox
+    title: "切り出しの画素の大きさは距離と最も細かい段の角で決め、長辺 1,600 と短辺 32 に収める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/plate-crop.ts の格子の大きさ"
+    design_ref: "detailed-design.md §16.5.4、functional-design.md §15.5.3"
+    spec_file: site-vantage/test/main/ai/plate-crop.test.ts
+    implemented: false
+    input: "最も細かい段の横 16,384 px で、a. 距離 3 m・20 × 10 cm b. 距離 0.6 m・60 × 40 cm(長辺が 1,600 を超える) c. 距離 8 m・2 × 0.5 cm(短辺が 32 未満) d. 距離 1 m・100 × 1 cm(細長い)"
+    expected: "a は 15% 広げた範囲を s = 3 × 2π/16,384 で割った大きさ。b は長辺 1,600。c は短辺 32。d は長辺 1,600・短辺 32"
+
+  - id: UT-1840
+    type: blackbox
+    title: "正面向きの切り出しは斜めに写った模様を正対した位置へ直し、鏡にしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/plate-crop.ts の平らな面の格子"
+    design_ref: "detailed-design.md §16.5.4、functional-design.md §15.5.3"
+    spec_file: site-vantage/test/main/ai/plate-crop.test.ts
+    implemented: false
+    input: "見る角 50° の壁の面に、4 隅と右上に色の印を描いた 30 × 20 cm のプレートを、その位置へ写した正距円筒の .nvr にする。shape を手で決めて切り出す"
+    expected: "4 隅の印が切り出しの 15% の余白の内側の決まった位置に 1 px 以内で写り、右上の印が右上にある"
+
+  - id: UT-1841
+    type: blackbox
+    title: "配管の切り出しは円筒を開き、軸に沿う縞を横に、周の縞を縦に写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/plate-crop.ts の円筒の格子"
+    design_ref: "detailed-design.md §16.5.4"
+    spec_file: site-vantage/test/main/ai/plate-crop.test.ts
+    implemented: false
+    input: "UT-1833 の円筒に、軸に沿う縞と周に沿う縞を描いた正距円筒の .nvr にして切り出す"
+    expected: "軸に沿う縞が切り出しの横の線、周の縞が縦の線になり、線の曲がりが 1 px 以内"
+
+  - id: UT-1842
+    type: blackbox
+    title: "切り出しは最も深い段の要るタイルと隣の 1 タイルだけを復号する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/plate-crop.ts の要るタイル"
+    design_ref: "detailed-design.md §16.5.4、functional-design.md §15.1"
+    spec_file: site-vantage/test/main/ai/plate-crop.test.ts
+    implemented: false
+    input: "4 段の .nvr で、1 タイルの内側に収まるプレートと、タイルの境と経度 0° をまたぐプレートを切り出し、偽の復号器で復号したタイルを控える"
+    expected: "復号は最も深い段のタイルだけで、内側のプレートは 1 タイルとその隣、またぐプレートは当たるタイルとその隣だけ(輪の向こうの隣を含む)"
+
+  - id: UT-1843
+    type: blackbox
+    title: "見かけの画素 16 未満は far、見る角 70° 超は oblique として画像を作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/plate-crop.ts の見かけの大きさ"
+    design_ref: "detailed-design.md §16.5.4、requirements.md §3.15"
+    spec_file: site-vantage/test/main/ai/plate-crop.test.ts
+    implemented: false
+    input: "見かけの画素が 15.9・16.0 になる距離と、見る角 70.0°・70.1° のプレートを切り出し、偽の符号化器の呼び出しを数える"
+    expected: "15.9 は far、70.1° は oblique で、JPEG を作らず符号化を呼ばない。16.0 と 70.0° は JPEG 2 枚を作る。apparentPx と見る角は手で求めた値と 1e-6 で一致"
+
+  - id: UT-1844
+    type: blackbox
+    title: "周りの見えは 640 × 480・横 60° のロールの無い透視で、プレートの輪郭の多角形を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/plate-crop.ts の周りの見え"
+    design_ref: "detailed-design.md §16.5.4"
+    spec_file: site-vantage/test/main/ai/plate-crop.test.ts
+    implemented: false
+    input: "UT-1840 のパノラマと、UT-1841 の円筒"
+    expected: "画像が 640 × 480 で、中心がプレートの中心の方向、上がサイトの上の写し。面は 4 点、円筒は 16 点の輪郭で、印の写った画素と 1 px 以内"
+
+  - id: UT-1845
+    type: blackbox
+    title: "切り出しと周りの見えを品質 85 の JPEG にして作業の置き場に置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/image-decode.ts の符号化と src/main/plates/plate-work.ts"
+    design_ref: "detailed-design.md §16.5.4、detailed-design.md §16.1.1"
+    spec_file: site-vantage/test/main/ai/image-decode.test.ts
+    implemented: false
+    input: "64 × 32 の模様を符号化して同じ復号器で戻し、plate-work.ts で置いて読み、実行の ID のフォルダを消す"
+    expected: "大きさが戻り、画素の差の平均が 4 以下。ファイル名が <切り出しの ID>-crop.jpg・-context.jpg。消すとフォルダが無い"
+
+  - id: UT-1846
+    type: blackbox
+    title: "パノラマの worker thread は .nvr を切り出しの済みか release まで 2 枚だけ持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-protocol.ts の handlePanoMessage の plate 系"
+    design_ref: "detailed-design.md §16.5.5"
+    spec_file: site-vantage/test/main/ai/pano-protocol.test.ts
+    implemented: false
+    input: "a. plateFaces A・B・C を続けて送る b. A の plateCrop の後に A の plateCrop をもう一度送る c. 写り 0 の D に release を送る d. 世代の違う plateCrop を送る"
+    expected: "a は C を受けた時点で A を捨て、持つのは B・C。b の 2 回目は failure。c の後は D を持たない。d は捨てて応答しない"
+
+  - id: UT-1847
+    type: blackbox
+    title: "プレートの worker は写りの範囲の見えて当たった点だけで形と場所を求める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-core.ts の handlePlateMessage"
+    design_ref: "detailed-design.md §16.5.1、functional-design.md §15.5.1"
+    spec_file: site-vantage/test/renderer/plates/plate-core.test.ts
+    implemented: false
+    input: "壁の前に柱がプレートの一部を隠す点群と写りの範囲を begin・node・platePano で送る"
+    expected: "plateShapes の形は壁のプレートの点だけから求まり(柱の点を含まない)、法線の誤差 1° 以内。場所の判定とグループが写りごとに返る"
+
+  - id: UT-1848
+    type: blackbox
+    title: "プレートの worker の受け渡しは形の違う通知と古い世代を捨て、上限を超えたら memory を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-protocol.ts と plate-core.ts"
+    design_ref: "detailed-design.md §16.5.1、detailed-design.md §15.7.4"
+    spec_file: site-vantage/test/renderer/plates/plate-core.test.ts
+    implemented: false
+    input: "a. 種類の無い・キーの欠けた通知 b. 世代の古い platePano・decide c. 保持の上限を超える node"
+    expected: "a・b は捨てて応答しない。c は failure の memory で、持つものを捨てる"
+
+  - id: UT-W1010
+    type: whitebox
+    title: "plate-fit.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-fit.ts"
+    design_ref: "detailed-design.md §16.5.2"
+    spec_file: site-vantage/test/renderer/plates/plate-fit.test.ts
+    implemented: false
+    input: "一直線に並ぶ 3 点だけ、同じ点の重なり、法線を求める近い点が 5 と 6、円の 3 点が一直線、軸が 0 に近い固有値の重なり"
+    expected: "分岐の真偽の両側を通り、退化した入力は例外でなく求められない扱いを返す"
+
+  - id: UT-W1011
+    type: whitebox
+    title: "plate-place.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-place.ts"
+    design_ref: "detailed-design.md §16.5.2"
+    spec_file: site-vantage/test/renderer/plates/plate-place.test.ts
+    implemented: false
+    input: "柱の点が中心より上だけ・下だけ、密な層が 1 つ、壁の片側に区間がちょうど 6、面を求められない写りの各判定"
+    expected: "分岐の真偽の両側を通る"
+
+  - id: UT-W1012
+    type: whitebox
+    title: "plate-frame.ts と fineFaceDirection の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/plate-frame.ts と src/shared/pano-geometry.ts の fineFaceDirection・fineFacePosition"
+    design_ref: "detailed-design.md §16.5.3、detailed-design.md §16.5.6"
+    spec_file: site-vantage/test/shared/plate-frame.test.ts
+    implemented: false
+    input: "n が +z ちょうど(パノラマが真上)、パノラマへの向きが n と平行、24 面の全部の k、面の軸の成分が 0"
+    expected: "分岐の真偽の両側を通り、退化した向きでは e2 に決まった代わり(+x の写し)を使う"
+
+  - id: UT-W1013
+    type: whitebox
+    title: "plate-crop.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/plate-crop.ts"
+    design_ref: "detailed-design.md §16.5.4"
+    spec_file: site-vantage/test/main/ai/plate-crop.test.ts
+    implemented: false
+    input: "正距円筒の型とキューブの型の .nvr、極にかかるプレート、長辺と短辺の両方の調整が要る大きさ、符号化の失敗"
+    expected: "分岐の真偽の両側を通り、符号化の失敗は failure の workFile を返す(実行を止める)"
+
+  - id: UT-W1014
+    type: whitebox
+    title: "plate-nodes.ts と plate-core.ts の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/plates/plate-nodes.ts と plate-core.ts"
+    design_ref: "detailed-design.md §16.5.1"
+    spec_file: site-vantage/test/renderer/plates/plate-core.test.ts
+    implemented: false
+    input: "外接球の半径が距離より大きい、写りが 0 のパノラマ、候補が 1 つ、場所の規則が any だけ"
+    expected: "分岐の真偽の両側を通る"

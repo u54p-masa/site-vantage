@@ -149,7 +149,7 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `ai:status`・`ai:changed` | なし | `AiStatus`: `installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(§15.3.1 の状態名)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null) |
+| `ai:status`・`ai:changed` | なし | `AiStatus`: `installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(§15.3.1 の状態名)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`running`・`plates`(§16.9.1) |
 | `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl` のどれか | なし。ファイルの選択を取りやめたら `aborted` |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
