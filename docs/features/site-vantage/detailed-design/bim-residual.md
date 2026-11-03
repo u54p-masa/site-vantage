@@ -186,7 +186,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 | `payload` の `ifcExport`・`glbExport` | `objects` を足す。`{id, name, state, confidence, points, touching, labelName, external, box, storeyKey, glb}`(`glb` は Base64。`glbExport` は `id`・`name`・`box`・`glb`) |
 | `JobEvent` | `stage` に `remove`・`cluster`・`mesh` を、`mesh` に `done`・`total` を足す |
 
-- `checkRequest`: `bimObjects` の束が閉じていない・形が 2 でない、`targets` が 0 件か 21 件以上、`join` の `targets` が 2 件未満、`split` の `targets` が 1 件でない・`plane` が無い、`members` が 10,000 件を超える、`labels` が 255 件を超える、を拒む。書き出しの要求の本文が 64 MiB を超えるときは投入せずに `tooLarge`。
+- `checkRequest`: `bimObjects` の束が閉じていない・形が 2 でない、`run` に `range` が無い、`join` の `targets` が 2〜20 件でない、`split` の `targets` が 1 件でない・`plane` が無い、`members` が 10,000 件を超える、`labels` が 255 件を超える、を拒む。書き出しの要求の本文が 64 MiB を超えるときは投入せずに `tooLarge`。
 - 塊が 1 つもできないときは `ok` で `objects` を空にして返し、main が `noClusters` にする。
 
 #### 20.3.4. HTTP の口と点の束の形 2
