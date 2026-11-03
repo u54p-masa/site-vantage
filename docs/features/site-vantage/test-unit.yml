@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-03
+  updated: 2026-11-03                   # メッシュ化・タイル化のケースを sv-ai・sv-model3d の取り込みの後の詳細設計 §17・§19 に合わせた
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -26,8 +26,8 @@ meta:
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
     8. AI のラベル付け(test-unit/ai-label-*.yml)の TS 側も同じ vitest で、推論の部品・子プロセス・Worker・OPFS は偽物にし、AiService の試験は推論の口を偽の実装に替える(詳細設計 §15.11)。HMAC は inference/tests/vectors/hmac.json の試験ベクトルを vitest と pytest の両方が読む(詳細設計 §15.2.3)。
-    9. 推論の部品 site-vantage/inference/ は pytest(uv run pytest、Python 3.12)。cwd は site-vantage/inference/、対象は tests/test_*.py。Qwen3-VL と SAM は tests/ の偽のモデルに替え、GPU・torch の実モデルを読まない(詳細設計 §15.11)。
-    10. 推論の部品のメッシュ化(sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py と tests/mesh_room.py・mesh_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・NumPy・SciPy は実物を使う。深度推定と Qwen3-VL は tests/fakes/ の偽物。vitest と pytest は tests/vectors/mesh-grid.json・mesh-voxel.json・mesh-depth.json を共有する(詳細設計 §17.8・§17.11)。
+    9. 推論の部品 site-vantage/inference/ は pytest(Python 3.12。npm run test:inference が inference/.venv を作って流す)。cwd は site-vantage/inference/、対象は tests/test_*.py。Qwen3-VL と SAM は tests/ の偽のモデルに替え、GPU・torch の実モデルを読まない(詳細設計 §15.11)。
+    10. 推論の部品のメッシュ化(sv_inference/mesh/・input_job.py・childproc.py・progress.py・lanes.py・pano_depth.py と tests/mesh_room.py・mesh_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。npm run test:inference が作る inference/.venv(Open3D・NumPy・SciPy の実物あり、PyTorch なし)の pytest で回す。深度推定と Qwen3-VL は tests/fakes/ の偽物。vitest と pytest は tests/vectors/mesh-grid.json・mesh-voxel.json・mesh-depth.json を共有する(詳細設計 §17.8・§17.11)。
     11. タイル化メッシュ(mesh-tiled*.yml)は同じ 2 つの枠で回す。TileScheduler は出来事の列だけで試し、TiledService は偽の推論の口・偽の錠・一時のフォルダで試す。vitest と pytest は tests/vectors/tile-grid.json を共有し、精度は tests/fixtures/mesh-room-tiled.json の部屋を 4 タイルで面張りして数える(詳細設計 §19.8・§19.11)。
   command_scoped: |-
     cd /workspace/site-vantage
@@ -51,22 +51,21 @@ meta:
     # 3D モデルの IPC と守り: npx vitest run test/shared/model3d-api test/shared/bridge-api test/shared/result test/main/ipc test/main/preload test/main/app-protocol test/main/test-hooks test/scripts/package/verify test/scripts/build
     # 3D モデルのレンダラ: npx vitest run test/renderer/services/model3d-storage test/renderer/services/placement-catalog test/renderer/services/library-catalog test/renderer/services/model3d-scene test/renderer/services/model-load test/renderer/services/unsaved-guard test/renderer/services/model3d-busy test/renderer/view/model3d test/renderer/view/cloud-navigator
     # AI のラベル付け(TS): npx vitest run test/main/ai test/shared/ai-api test/shared/pano-geometry test/shared/label-codec test/shared/bit-grid test/renderer/ai test/renderer/view/pano-pick test/renderer/services/ai-label.service test/renderer/services/label.service
-    # AI のラベル付け(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/<モジュール>(全体は uv run pytest)
-    # メッシュ化: npx vitest run test/shared/mesh-api test/shared/mesh-box test/shared/mesh-grid test/shared/result test/main/mesh test/main/ai test/main/model3d test/main/ipc test/main/preload test/main/settings-store test/main/test-hooks test/renderer/mesh test/renderer/services/mesh.service
-    # メッシュ化(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_mesh_*.py tests/test_input_job.py tests/test_childproc.py tests/test_pano_depth.py tests/test_server_mesh.py
-    # タイル化メッシュ: npx vitest run test/shared/tile-grid test/shared/mesh-tiled-api test/main/mesh-tiled test/main/mesh test/main/site-model test/main/settings-store test/main/ai/provider test/main/model3d/storage-provider test/main/test-hooks test/renderer/mesh-tiled test/renderer/mesh/mesh-voxel test/renderer/view/mesh-tiled test/renderer/app/mesh-tiled test/renderer/services/mesh-tiled.service
-    # タイル化メッシュ(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_mesh_lod.py tests/test_mesh_build.py tests/test_mesh_schema.py tests/test_input_job.py tests/test_tile_grid.py tests/test_mesh_score_seam.py tests/test_mesh_room_tiled.py
+    # 推論の部品(pytest)は inference/.venv の pytest で回す。.venv が無ければ先に npm run test:inference を 1 回流す(.venv を作って全体を流す)
+    # AI のラベル付け(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/<モジュール>(全体は npm run test:inference)
+    # メッシュ化: npx vitest run test/shared/mesh-api test/shared/mesh-box test/shared/mesh-grid test/shared/result test/shared/ai-api test/main/mesh test/main/ai test/main/model3d test/main/ipc test/main/preload test/main/settings-store test/main/test-hooks test/renderer/mesh test/renderer/services/mesh.service test/renderer/services/unsaved-guard.service
+    # メッシュ化(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_mesh_*.py tests/test_input_job.py tests/test_childproc.py tests/test_progress.py tests/test_lanes.py tests/test_pano_depth.py tests/test_server_mesh.py tests/test_segment.py tests/test_server.py
+    # タイル化メッシュ: npx vitest run test/shared/tile-grid test/shared/mesh-tiled-api test/shared/model3d-api test/main/mesh-tiled test/main/mesh test/main/site-model test/main/settings-store test/main/ai/provider test/main/ai/ai-service test/main/model3d/local-storage test/main/model3d/local-catalog test/main/model3d/local-staging test/main/model3d/memory-storage test/main/test-hooks test/renderer/mesh-tiled test/renderer/mesh/mesh-voxel test/renderer/view/mesh-tiled test/renderer/app/mesh-tiled test/renderer/services/mesh-tiled.service
+    # タイル化メッシュ(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_mesh_lod.py tests/test_mesh_build.py tests/test_mesh_schema.py tests/test_input_job.py tests/test_lanes.py tests/test_tile_grid.py tests/test_mesh_score_seam.py tests/test_mesh_room_tiled.py
   command: |-
     cd /workspace/site-vantage
     npm ci
     npm run typecheck
     npm run test:coverage
-    cd /workspace/site-vantage/inference            # 推論の部品(npm run test:inference と同じ pytest にカバレッジを付ける)
-    uv run pytest --cov=sv_inference --cov-branch
-    cd /workspace/site-vantage
     npm run build
+    npm run test:inference                          # 推論の部品: inference/.venv を作り(Open3D あり・PyTorch なし)、pytest を流す
     cd /workspace/site-vantage/inference
-    uv run pytest --cov=sv_inference.mesh --cov=sv_inference.input_job --cov=sv_inference.childproc --cov=sv_inference.pano_depth --cov-branch tests
+    .venv/bin/pytest --cov=sv_inference --cov-branch tests   # カバレッジ(メッシュ化・タイル化の sv_inference.mesh・input_job・childproc・progress・lanes・pano_depth を含む)
     cd /workspace
     python3 tests/check_docs_yaml.py --feature site-vantage
     python3 tests/check_unit_test_ids.py --feature site-vantage
@@ -122,8 +121,8 @@ meta:
     - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版・推論の口の境界(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
     - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)
     - test-unit/mesh-shared.yml         # メッシュ化: shared の型と検証・箱と格子の式・準備の純関数・可否(帯は UT-2000〜UT-2029 / UT-W1100〜UT-W1109。mesh*.yml 全体で UT-2000〜UT-2199 / UT-W1100〜UT-W1199)
-    - test-unit/mesh-main.yml           # メッシュ化: MeshService・作業の置き場・IPC・推論の口と AI の状態と導入の点検に足すもの(帯は UT-2030〜UT-2069 / UT-W1110〜UT-W1124。UT-2043〜UT-2055・UT-W1111〜UT-W1113 は次のパーツ)
-    - test-unit/mesh-pano.yml           # メッシュ化: パノラマの準備・パノラマの worker thread・入力の送りと結果の受け取り(UT-2043〜UT-2055 / UT-W1111〜UT-W1113)
+    - test-unit/mesh-main.yml           # メッシュ化: MeshService・作業の置き場・IPC・推論の口と AI の状態と導入の点検に足すもの(帯は UT-2030〜UT-2069 / UT-W1110〜UT-W1124。UT-2043〜UT-2055・UT-W1111〜UT-W1113・UT-W1115 は次のパーツ)
+    - test-unit/mesh-pano.yml           # メッシュ化: パノラマの準備・パノラマの worker thread・入力の送りと結果の受け取り(UT-2043〜UT-2055 / UT-W1111〜UT-W1113・UT-W1115)
     - test-unit/mesh-store.yml          # メッシュ化: 正のメッシュ・GLB・PLY・印のファイル・保存と開き直しと削除(帯は UT-2070〜UT-2089 / UT-W1125〜UT-W1129)
     - test-unit/mesh-renderer.yml       # メッシュ化: renderer の worker(間引き・奥行きの格子)と MeshRun(帯は UT-2090〜UT-2129 / UT-W1130〜UT-W1149。UT-2107〜UT-2119・UT-W1133〜UT-W1134 は次のパーツ)
     - test-unit/mesh-faces.yml          # メッシュ化: 面と印・面の選択・指摘の写し・6 面・mesh.service(UT-2107〜UT-2119 / UT-W1133〜UT-W1134)

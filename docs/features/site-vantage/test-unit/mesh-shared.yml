@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(メッシュ化 — shared の型と検証・箱と格子の式、main の準備の純関数 mesh-plan・可否 mesh-judge・設定)。帯は UT-2000〜UT-2029 / UT-W1100〜UT-W1109(mesh*.yml 全体で UT-2000〜UT-2199 / UT-W1100〜UT-W1199)。
+# test-unit.yml の分割パーツ(メッシュ化 — shared の型と検証・箱と格子の式、main の準備の純関数 mesh-plan・可否 mesh-judge・設定、AI の導入に足す CPU のみの形の判定と段)。帯は UT-2000〜UT-2029 / UT-W1100〜UT-W1109(mesh*.yml 全体で UT-2000〜UT-2199 / UT-W1100〜UT-W1199)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 値を直接渡す(詳細設計 §17.11 の「型と検証」「準備と判定」)。期待値は手で決めた値と、inference/tests/vectors/mesh-grid.json・mesh-depth.json の値で、本体の式を通さない。
 # 共通: 条件の既定は {voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5}(機能設計 §16.6)を試験の中に書いた値で渡す。
@@ -247,7 +247,7 @@ cases:
     design_ref: "detailed-design.md §17.4.1、functional-design.md §16.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
     implemented: false
-    input: "a. 判定が全部使える・holeFill 真 b. a で holeFill 偽 c. CPU のみの形(穴の補完 noGpu・マスク noSam・指摘 noSentenceTier) d. 指摘だけ使えない"
+    input: "a. 判定が全部使える・holeFill 真 b. a で holeFill 偽 c. 導入の記録の variant が cpu の CPU のみの形(穴の補完 noGpu・マスク noSam・指摘 noSentenceTier) d. 指摘だけ使えない"
     expected: "a は段階 1〜8 が run、mask が run。b は段階 5 が skip(conditionOff)。c は段階 5・8 が skip で各理由、mask が skip(noSam)、段階 1〜4・6・7 は run。d は段階 8 だけ skip(noSentenceTier)"
 
   - id: UT-2019
@@ -325,8 +325,8 @@ cases:
     design_ref: "detailed-design.md §17.3.2、functional-design.md §16.2.4"
     spec_file: site-vantage/test/main/mesh/mesh-judge.test.ts
     implemented: false
-    input: "a. GPU の形で requestKinds に meshBuild・panoDepth・meshCompare と segment の語の指示 b. 推論の部品が未導入 c. 調べの途中 d. requestKinds に meshBuild が無い e. CPU のみの形(requestKinds は meshBuild だけ)"
-    expected: "a は 4 つとも使える。b は notInstalled、c は probing、d は meshUnsupported。e はメッシュ化が使え、穴の補完・マスク・指摘はそれぞれ理由付きで使えない(マスク noSam・指摘 noSentenceTier)"
+    input: "a. variant gpu で requestKinds に meshBuild・panoDepth・meshCompare と segment の語の指示 b. 推論の部品が未導入 c. 調べの途中 d. requestKinds に meshBuild が無い e. variant cpu の CPU のみの形(requestKinds は meshBuild だけ) f. a に能力の notices の samSlow を足す"
+    expected: "a は 4 つとも使える。b は notInstalled、c は probing、d は meshUnsupported。e はメッシュ化が使え、穴の補完・マスク・指摘はそれぞれ理由付きで使えない(マスク noSam・指摘 noSentenceTier)。f はマスクの可否が a と同じ(samSlow は可否を変えない)"
 
   - id: UT-2025
     type: blackbox
@@ -353,6 +353,32 @@ cases:
     implemented: false
     input: "UT-2022 の a から、a. representatives 2,499,999 b. 届いた塊 2 c. 1 枚が準備の途中(準備済みでも飛ばしたでもない) d. a の不一致に boxPoints 999 と全パノラマが飛ばしたを重ねる"
     expected: "a・b・c は inputIncomplete。d は tooFewPoints・noDepth より先に inputIncomplete"
+
+  - id: UT-2027
+    type: blackbox
+    title: "ai-judge は variant cpu の記録では AI のラベル付けを unusable(cpuOnly)にし、段・方式を空にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/ai-judge.ts の judge、src/shared/ai-api.ts の AI_JUDGE_REASONS"
+    design_ref: "detailed-design.md §17.7.12、detailed-design.md §17.1.6"
+    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    implemented: false
+    input: "a. variant cpu の記録と、GPU の無い調べの結果 b. a の記録で、調べが GPU を持つ結果 c. variant gpu の記録で、GPU と重みを満たす調べの結果 d. variant の無い今までの記録で c と同じ調べ"
+    expected: "a・b は judgement unusable で reasons が [cpuOnly]、段と方式が空。c・d は今までどおり usable。AI_JUDGE_REASONS に cpuOnly がある"
+
+  - id: UT-2028
+    type: blackbox
+    title: "導入のジョブは CPU のみの形の申し出で段 askCpu を待ち、操作 continueCpu で続け、cpu ではモデルの段を飛ばして verify mesh-sample で確かめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/install-job.ts、src/shared/ai-api.ts の AiInstallOp・AiInstallStage"
+    design_ref: "detailed-design.md §17.7.12、detailed-design.md §17.1.6"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "偽の spawn と点検で、a. 点検が CPU のみの形を申し出る b. a で askCpu の間に continueCpu c. askCpu でないときに continueCpu"
+    expected: "a は askWsl と同じ待ち方で段 askCpu に止まる。b は variant cpu で続け、モデルの選択・同意・取得の段を通らず、確かめの子が verify mesh-sample で、記録の variant が cpu。c は continueWsl と同じく invalidArgument で段を変えない"
 
   - id: UT-W1100
     type: whitebox

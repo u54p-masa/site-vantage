@@ -24,8 +24,8 @@ updated: 2026-11-03
 - Electron もディスプレイも使わない。`electron` のモジュールは `test/main/fake-electron.ts` と `vi.mock` で差し替える。
 - 実 IVION にも AWS にも接続しない。IVION は偽の `fetch` で作り、試験データは試験の中で作る。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。
-- 推論の部品(`site-vantage/inference/`)の試験は pytest で、`uv` と Python 3.12 を使う。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
-- メッシュ化の推論の部品(`site-vantage/inference/` の `sv_inference/mesh/`・`input_job.py`・`childproc.py`・`pano_depth.py`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・NumPy・SciPy を入れた環境で回す(実の推論の部品も IVION も起こさない。深度推定と Qwen3-VL は偽物)。
+- 推論の部品(`site-vantage/inference/`)の試験は Python 3.12 の pytest で、`npm run test:inference` が作る `inference/.venv` の pytest で流す(`.venv` を作るのに `uv` を使う)。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
+- メッシュ化の推論の部品(`site-vantage/inference/` の `sv_inference/mesh/`・`input_job.py`・`childproc.py`・`progress.py`・`lanes.py`・`pano_depth.py`)は同じ `inference/.venv`(Open3D・NumPy・SciPy あり、PyTorch なし)の pytest で回す(実の推論の部品も IVION も起こさない。深度推定と Qwen3-VL は偽物)。
 
 ## 3. 方針
 

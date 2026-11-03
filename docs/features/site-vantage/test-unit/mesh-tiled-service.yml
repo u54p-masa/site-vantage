@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(タイル化メッシュ — 実行の窓口 main/mesh-tiled/tiled-service.ts と、MeshService のタイルの実行の控え・錠・IPC・preload・試験の口に足すもの)。帯は UT-2465〜UT-2489 / UT-W1320〜UT-W1329(mesh-tiled*.yml 全体で UT-2400〜UT-2599 / UT-W1300〜UT-W1399)。
+# test-unit.yml の分割パーツ(タイル化メッシュ — 実行の窓口 main/mesh-tiled/tiled-service.ts と IPC の tiled-ipc.ts、MeshService のタイルの実行の控え・錠・preload・試験の口に足すもの)。帯は UT-2465〜UT-2489 / UT-W1320〜UT-W1329(mesh-tiled*.yml 全体で UT-2400〜UT-2599 / UT-W1300〜UT-W1399)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 偽の推論の口(投入した要求と入力の塊を記録する)・偽の錠・偽の MeshService(または実物の MeshService と偽の IVION)・一時のフォルダで TiledService を作り、時計は vi.useFakeTimers(詳細設計 §19.11 の「実行」)。
 # 共通: 範囲は 2 × 2(W 18・D 14 の箱、s 10、w 1)、パノラマは各タイルに 1 枚以上、N 2 を既定にする。
@@ -22,12 +22,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/main/mesh-tiled/tiled-service.ts の錠、src/main/ai/run-lock.ts"
-    design_ref: "detailed-design.md §19.4.1、detailed-design.md §19.1.5"
+    target: "src/main/mesh-tiled/tiled-service.ts の錠、src/main/ai/run-lock.ts の RunLock の持ち主 meshTiled"
+    design_ref: "detailed-design.md §19.4.1、detailed-design.md §19.1.5、detailed-design.md §17.1.6"
     spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
     implemented: false
-    input: "a. running の間に mesh:prepare と AI のラベル付けの開始 b. cancelling の間に同じ c. paused と done で同じ d. MeshService の実行の間に mesh-tiled:start"
-    expected: "a・b は busy。c は錠を持たず通る。d は busy。錠の持ち主は running と cancelling の間だけ meshTiled"
+    input: "TiledService・MeshService・AiService に同じ RunLock を渡し、a. running の間に mesh:prepare と ai:prepare b. cancelling の間に同じ c. paused と done で同じ d. MeshService の実行の間に mesh-tiled:start e. a・c の間の ai:status"
+    expected: "a・b は busy で持ち主 meshTiled を添える。c は錠を持たず通る。d は busy で持ち主 mesh。e の running は a で meshTiled、c で null。錠の持ち主は running と cancelling の間だけ meshTiled"
 
   - id: UT-2467
     type: blackbox
@@ -230,9 +230,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/main/mesh-tiled/tiled-service.ts、src/main/ipc.ts の mesh-tiled:*"
-    design_ref: "detailed-design.md §19.3.1、functional-design.md §18.9.5"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    target: "src/main/mesh-tiled/tiled-ipc.ts の registerTiledIpc と src/main/mesh-tiled/tiled-service.ts の戻り"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.1.5、functional-design.md §18.9.5"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-ipc.test.ts
     implemented: false
     input: "userData と推論の部品の作業の置き場のパスに目印の文字列を入れ、plan から discard までの全部の口と changed の値を直列化する"
     expected: "どの直列化にも目印と鍵が無い。目録の levels[].file の名前だけが現れる"
@@ -265,16 +265,16 @@ cases:
 
   - id: UT-2485
     type: blackbox
-    title: "試験の口 meshTiledRun は状態・タイルの状態ごとの数・N・実行中のタイルを返す"
+    title: "試験の口 meshTiledRun・meshTiledLayer は renderer の口を aiRun() と同じ形で読み、状態・タイルの状態ごとの数・N・実行中のタイルを返す"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/test-hooks.ts の meshTiledRun、src/shared/test-probe.ts"
-    design_ref: "detailed-design.md §19.1.5"
+    target: "src/main/test-hooks.ts の meshTiledRun・meshTiledLayer(renderer の口の読み)、src/shared/test-probe.ts の式と形の確かめ"
+    design_ref: "detailed-design.md §19.1.5、detailed-design.md §17.1.6"
     spec_file: site-vantage/test/main/test-hooks.test.ts
     implemented: false
-    input: "a. 実行の無い状態 b. N 2 で A1 done・B1 面張り中・B2 準備中"
-    expected: "a. state idle で数が 0 b. {state: running, counts: {done: 1, …}, n: 2, running: [B1, B2]} の形で、パスと鍵が無い"
+    input: "renderer の口の読みを偽物にして、a. 実行の無い状態の値 b. N 2 で A1 done・B1 面張り中・B2 準備中の値 c. 形の合わない値・読みの reject d. 差し込み口が無効"
+    expected: "a. state idle で数が 0 b. meshTiledRun が {state: running, counts: {done: 1, …}, n: 2, running: [B1, B2]}、meshTiledLayer がタイルごとの段・描いている面の数・GPU に載せた量の形で、パスと鍵が無い c. null d. 口が無い"
 
   - id: UT-W1320
     type: whitebox
@@ -299,5 +299,5 @@ cases:
     design_ref: "detailed-design.md §19.4.5、detailed-design.md §19.4.6"
     spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
     implemented: false
-    input: "JobEvent の queued・running・done・failed の各理由、結果の塊の欠け、openInput・sendInputPart・closeInput の失敗、目録の書き込みの失敗を各状態で差し込む"
+    input: "JobEvent(done・total は 0・1、済んで 1・1。stage・ratio・detail は省ける)の queued・running・done・failed の各理由、結果の塊の欠け、openInput・sendInputPart・closeInput の失敗、目録の書き込みの失敗を各状態で差し込む"
     expected: "分岐 90% 以上で、どの組でも錠が残らず、目録が読める形のまま"

@@ -499,9 +499,9 @@
 | | 　2.11. キャッシュの口の境界 (L201) | 1.4KB | ST-S205 の入力と期待。拒否の種別は詳細設計 §8.4.1・§8.4.2・§8.10.4 に従… |
 | | 3. 方針 (L217) | 2.1KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L229) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 9.1KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 9.2KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
-| | 2. 前提環境 (L21) | 1.1KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
+| | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
 | | 3. 方針 (L30) | 6.3KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
 | | 4. 最新の実施状況 (L63) | 0.3KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
@@ -555,13 +555,13 @@
 | [test-unit/measure-tool.yml](test-unit/measure-tool.yml) | 定義 | 26 | UT-1125 〜 UT-1144 |
 | [test-unit/measure.yml](test-unit/measure.yml) | 定義 | 29 | UT-1100 〜 UT-W704 |
 | [test-unit/mesh-faces.yml](test-unit/mesh-faces.yml) | 定義 | 15 | UT-2107 〜 UT-W1134 |
-| [test-unit/mesh-infer-io.yml](test-unit/mesh-infer-io.yml) | 定義 | 27 | UT-2170 〜 UT-W1173 |
+| [test-unit/mesh-infer-io.yml](test-unit/mesh-infer-io.yml) | 定義 | 29 | UT-2170 〜 UT-W1173 |
 | [test-unit/mesh-infer.yml](test-unit/mesh-infer.yml) | 定義 | 32 | UT-2130 〜 UT-W1155 |
-| [test-unit/mesh-main.yml](test-unit/mesh-main.yml) | 定義 | 29 | UT-2030 〜 UT-W1114 |
-| [test-unit/mesh-pano.yml](test-unit/mesh-pano.yml) | 定義 | 16 | UT-2043 〜 UT-W1113 |
+| [test-unit/mesh-main.yml](test-unit/mesh-main.yml) | 定義 | 30 | UT-2030 〜 UT-W1116 |
+| [test-unit/mesh-pano.yml](test-unit/mesh-pano.yml) | 定義 | 17 | UT-2043 〜 UT-W1113 |
 | [test-unit/mesh-renderer.yml](test-unit/mesh-renderer.yml) | 定義 | 20 | UT-2090 〜 UT-W1132 |
 | [test-unit/mesh-room.yml](test-unit/mesh-room.yml) | 定義 | 8 | UT-2155 〜 UT-2162 |
-| [test-unit/mesh-shared.yml](test-unit/mesh-shared.yml) | 定義 | 32 | UT-2000 〜 UT-W1104 |
+| [test-unit/mesh-shared.yml](test-unit/mesh-shared.yml) | 定義 | 34 | UT-2000 〜 UT-W1104 |
 | [test-unit/mesh-store.yml](test-unit/mesh-store.yml) | 定義 | 18 | UT-2070 〜 UT-W1127 |
 | [test-unit/mesh-tiled-grid.yml](test-unit/mesh-tiled-grid.yml) | 定義 | 39 | UT-2400 〜 UT-W1304 |
 | [test-unit/mesh-tiled-infer.yml](test-unit/mesh-tiled-infer.yml) | 定義 | 24 | UT-2560 〜 UT-W1362 |

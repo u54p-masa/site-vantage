@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(メッシュ化 — main のパノラマの準備 mesh-pano・パノラマの worker thread の axis-grid・nvr-depth・jpeg-encode・pano-protocol、入力の送り mesh-input と結果の受け取り mesh-output)。帯は UT-2043〜UT-2055 / UT-W1111〜UT-W1113(mesh-main.yml の帯 UT-2030〜UT-2069 / UT-W1110〜UT-W1124 の一部)。
+# test-unit.yml の分割パーツ(メッシュ化 — main のパノラマの準備 mesh-pano・パノラマの worker thread の axis-grid・nvr-depth・jpeg-encode・pano-protocol、入力の送り mesh-input と結果の受け取り mesh-output)。帯は UT-2043〜UT-2055 / UT-W1111〜UT-W1113・UT-W1115(mesh-main.yml の帯 UT-2030〜UT-2069 / UT-W1110〜UT-W1124 の一部)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: mesh-pano には偽の推論の口(test/main/ai/fake-provider.ts)・偽の pano-source・パノラマの worker thread の偽物か実物・作業の置き場の一時のフォルダを渡す。worker thread の純関数(axis-grid・jpeg-encode)は実物を直接呼ぶ。
 # 共通: mesh-input・mesh-output の SHA-256 の期待値は node:crypto で求め、本体を通さない。
@@ -13,8 +13,8 @@ cases:
     design_ref: "detailed-design.md §17.4.2、functional-design.md §16.5.6"
     spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
     implemented: false
-    input: "マスクと深度推定が予定にあり、写り込みの語が 6 つ。偽の推論の口が投入の重なりを数える"
-    expected: "segment を語ごとに確からしさ 0.5 で 6 回、続けて panoDepth を 1 回投入し、同時に投入中の gpu の要求が常に 1 以下。pano-<n>.grid と pano-<n>.jpg ができ、戻りが {index, depthSource: null, mask: {state: 'ok'}, depthEstimate: {state: 'ok'}}"
+    input: "マスクと深度推定が予定にあり、写り込みの語が 6 つ。偽の pano-source の fetchNvr と偽の worker thread が呼び出しを記録し、偽の推論の口が投入の重なりを数える"
+    expected: "fetchNvr の後に meshGrid を 1 回(.nvr と PanoImage.quaternion を渡す)送り、返った 6 面で segment を語ごとに確からしさ 0.5 で 6 回、続けて panoDepth を 1 回投入し、同時に投入中の gpu の要求が常に 1 以下。pano-<n>.grid と pano-<n>.jpg ができ、戻りが {index, depthSource: null, mask: {state: 'ok'}, depthEstimate: {state: 'ok'}}"
 
   - id: UT-2044
     type: blackbox
@@ -109,7 +109,7 @@ cases:
 
   - id: UT-2051
     type: blackbox
-    title: "jpeg-encode は 4,096 × 2,048 の RGB を品質 90 の JPEG にする"
+    title: "jpeg-encode は 4,096 × 2,048 の RGB を mozjpeg の符号化の wasm で品質 90 の JPEG にする"
     origin: agent
     status: active
     priority: normal
@@ -117,8 +117,8 @@ cases:
     design_ref: "detailed-design.md §17.1.2、detailed-design.md §17.9"
     spec_file: site-vantage/test/main/ai/jpeg-encode.test.ts
     implemented: false
-    input: "縞の 4,096 × 2,048 の RGB を符号化し、同じ wasm の復号で読み戻す"
-    expected: "先頭が SOI・末尾が EOI で、復号の大きさが 4,096 × 2,048。量子化の表が libjpeg の品質 90 の表と一致"
+    input: "wasm の読み込みを記録して、縞の 4,096 × 2,048 の RGB を符号化し、@jsquash/jpeg の復号で読み戻す"
+    expected: "読んだ wasm が mozjpeg_enc.wasm で、image-decode.ts の復号器の wasm と同じ置き場から読む。先頭が SOI・末尾が EOI で、復号の大きさが 4,096 × 2,048。DQT の量子化の表が mozjpeg の品質 90 の表(試験の中に書いた値)と一致"
 
   - id: UT-2052
     type: blackbox
@@ -126,12 +126,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/pano-worker.ts・pano-protocol.ts の meshGrid・meshDepth・meshFaces"
+    target: "src/main/ai/pano-protocol.ts の handlePanoMessage の meshGrid・meshDepth・meshFaces"
     design_ref: "detailed-design.md §17.1.2、detailed-design.md §17.4.2、detailed-design.md §17.5.6"
-    spec_file: site-vantage/test/main/ai/pano-worker.test.ts
+    spec_file: site-vantage/test/main/ai/pano-protocol.test.ts
     implemented: false
-    input: "a. meshGrid に穴の補完ありとなし b. meshDepth にパノラマの向きの奥行き c. meshFaces に方位ごとに色を変えた 4,096 × 2,048"
-    expected: "a はありのときだけ写真の色の格子と 2,048 × 1,024 の RGB を返す。b は格子へ双線形で写る。c は 6 枚の 1,008 × 1,008 × 3 で、画素 (a, b) の色が wideFaceDirection(1008, f, a, b) の方向の色"
+    input: "復号器を呼び出しを数える偽物にして、a. meshGrid に .nvr と PanoImage.quaternion を、穴の補完のあり・なしとマスクの予定のあり・なしの 4 通りで送る b. meshDepth にパノラマの向きの奥行き c. meshFaces に方位ごとに色を変えた 4,096 × 2,048"
+    expected: "a はどれもサイトの軸の 4,096 × 2,048 の JPEG を返し、穴の補完ありのときだけ写真の色の格子と 2,048 × 1,024 の RGB、マスクの予定ありのときだけ cutFaces の 6 面を返す。.nvr の復号は 1 通に 1 回。b は格子へ双線形で写る。c は 6 枚の 1,008 × 1,008 × 3 で、画素 (a, b) の色が wideFaceDirection(1008, f, a, b) の方向の色"
 
   - id: UT-2053
     type: blackbox
@@ -184,6 +184,19 @@ cases:
     implemented: false
     input: "予定が a. マスクだけ b. 深度推定だけ c. どちらも無い"
     expected: "a は panoDepth を投入せず depthEstimate が notPlanned。b は segment を投入せず mask が notPlanned。c は推論の口を呼ばず、写真の色の格子を作らない"
+
+  - id: UT-W1115
+    type: whitebox
+    title: "mesh-pano の worker thread の失敗の分岐(failure・error・exit でそのパノラマを飛ばし、次の要求で作り直す)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-pano.ts の worker thread の失敗"
+    design_ref: "detailed-design.md §17.4.2"
+    spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
+    implemented: false
+    input: "偽の worker thread が meshGrid に a. failure panoCorrupt b. failure responseShape c. error d. exit を返し、それぞれ続けて次のパノラマを準備する。e. meshGrid の待ちの間に取り消す"
+    expected: "a・b は {index, skipped} がその理由、c・d は panoCorrupt で、推論の口を呼ばず格子のファイルを書かない。次のパノラマでは worker thread を作り直して準備が通る。e は cancel で世代を進め、遅れた応答を捨てる"
 
   - id: UT-W1112
     type: whitebox

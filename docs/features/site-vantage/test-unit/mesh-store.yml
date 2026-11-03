@@ -96,20 +96,20 @@ cases:
 
   - id: UT-2077
     type: blackbox
-    title: "保存先の口に記録の種類 meshResult とファイルの役割 marks を足し、3D モデルのタブの一覧は model だけを出す"
+    title: "保存先の口に配置とは別の結果の置き場と main 専用の役割 marks を足し、3D モデルのタブの一覧と監視の知らせに出さない"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/model3d/storage-provider.ts・local-storage.ts・memory-storage.ts"
+    target: "src/main/model3d/storage-provider.ts の listResults・getResult・putResult・removeResult・Area・FileRef・FileRole、local-storage.ts・local-paths.ts・memory-storage.ts"
     design_ref: "detailed-design.md §17.2.4"
     spec_file: site-vantage/test/main/model3d/local-storage.test.ts
     implemented: false
-    input: "a. 種類 model と meshResult の記録を 1 つずつ置く b. marks の役割のファイルを準備して公開する c. 3D モデルのタブの一覧を求める"
-    expected: "a・b は通り、版と原子的な書き込みが配置の記録と同じ。c は model の記録だけ"
+    input: "a. prepare({kind: 'results', scope}) に model の mesh.glb と marks の marks.bin を準備し、putResult(scope, null, content, ['mesh.glb', 'marks.bin'], …) で公開して listResults・getResult・readFile({area: 'result', scope, id, name}) で読む b. 同じ scope に配置の記録を 1 つ置いて listPlacements c. IPC の isFileRole に 'marks' d. 結果の公開の後の監視の知らせ"
+    expected: "a は版と原子的な書き込みが配置の記録と同じで、置き場が results/<インスタンスの鍵>/records/<サイト ID>/<ID>.json と files/<サイト ID>/<ID>/<名前>、content が JSON の値のまま戻る。b は配置の記録だけで結果を含まない。c は偽。d は知らせが出ない"
 
   - id: UT-2078
     type: blackbox
-    title: "保存は compactMesh から GLB と印を作って prepare に書き、putPlacement で成立させ、作業を作り直した結果に替える"
+    title: "保存は compactMesh から GLB と印を作って結果の置き場の prepare に書き、putResult で成立させ、作業を作り直した結果に替える"
     origin: agent
     status: active
     priority: high
@@ -118,7 +118,7 @@ cases:
     spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
     implemented: false
     input: "M の作業で、面 [3] を削って名前「部屋A」で mesh:save(overwrite 偽)"
-    expected: "{state: 'saved', resultId, version} と面 11 の glb・marks・distances・pointed を返す。保存先に mesh.glb と marks.bin が同じ操作 ID で置かれ、記録の files の面の数が 11、統計の人が削った面が 1 増える。作業の mesh.svf が面 11 になる"
+    expected: "{state: 'saved', resultId, version} と面 11 の glb・marks・distances・pointed を返す。results の区画に model の mesh.glb と marks の marks.bin が同じ操作 ID で準備され、putResult の files が ['mesh.glb', 'marks.bin']、記録の format が sv-mesh で files の面の数が 11、統計の人が削った面が 1 増える。作業の mesh.svf が面 11 になる"
 
   - id: UT-2079
     type: blackbox
@@ -135,7 +135,7 @@ cases:
 
   - id: UT-2080
     type: blackbox
-    title: "一覧は meshResult の記録だけを保存した日時の新しい順に返し、読めない記録を readable 偽にする"
+    title: "一覧は listResults の format が sv-mesh の記録を保存した日時の新しい順に返し、読めない記録を readable 偽にする"
     origin: agent
     status: active
     priority: normal
@@ -143,8 +143,8 @@ cases:
     design_ref: "detailed-design.md §17.4.5"
     spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
     implemented: false
-    input: "保存先に meshResult 3 つ(savedAt が違う、1 つは version 2)と model 1 つ"
-    expected: "3 件が savedAt の新しい順で、version 2 の行が readable 偽。model の記録を含まない"
+    input: "結果の置き場に format sv-mesh の記録 3 つ(savedAt が違う、1 つは version 2)、format の無い記録 1 つ、listResults の unreadable 1 つ。同じ scope の配置の記録 1 つ"
+    expected: "sv-mesh の 3 件が savedAt の新しい順で、version 2 の行が readable 偽。format の無い記録と unreadable は読めない行。配置の記録を含まない"
 
   - id: UT-2081
     type: blackbox
@@ -157,11 +157,11 @@ cases:
     spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
     implemented: false
     input: "a. UT-2078 で保存した結果(GLB が 40 MiB になる面の数) b. 印のファイルの面の数が GLB と違う c. marks.bin が無い d. 記録のデータセットが今のサイトに無い"
-    expected: "a は readFile が 16 MiB 以下の区切りで 3 回、{workId, record, glb, marks, distances, pointed} で workId が新しい UUID、保存した時の面と印と指摘が戻る。b・c は corrupt。d は出す"
+    expected: "a は getResult → parseMeshRecord の後、FileRef {area: 'result', scope, id, name} の readFile が 16 MiB 以下の区切りで GLB に 3 回、{workId, record, glb, marks, distances, pointed} で workId が新しい UUID、保存した時の面と印と指摘が戻る。b・c は corrupt。d は出す"
 
   - id: UT-2082
     type: blackbox
-    title: "削除は読んだ版を添えて removePlacement し、ファイルが残れば filesLeft を返す"
+    title: "削除は読んだ版を添えて removeResult し、ファイルが残れば filesLeft を返す"
     origin: agent
     status: active
     priority: normal
@@ -170,7 +170,7 @@ cases:
     spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
     implemented: false
     input: "a. 削除する b. mesh.glb の削除に失敗する差し込み"
-    expected: "a は {filesLeft: false} で一覧から消える。b は記録が消え {filesLeft: true}"
+    expected: "a は removeResult に読んだ版を添えて {filesLeft: false} で一覧から消える。b は記録が消え {filesLeft: true}"
 
   - id: UT-2083
     type: blackbox
@@ -221,7 +221,7 @@ cases:
     design_ref: "detailed-design.md §17.4.5、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
     implemented: false
-    input: "a. prepare の mesh.glb の書き込みが失敗 b. marks.bin の書き込みが失敗 c. putPlacement が失敗"
+    input: "a. prepare の mesh.glb の書き込みが失敗 b. marks.bin の書き込みが失敗 c. putResult が失敗"
     expected: "どれも保存先の種別の理由で失敗し、作業の mesh.svf と削った面が変わらない。準備したファイルは保存先の回収の対象のまま"
 
   - id: UT-W1127

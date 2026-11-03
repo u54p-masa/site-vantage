@@ -132,21 +132,21 @@ cases:
     design_ref: "detailed-design.md §19.7.3"
     spec_file: site-vantage/inference/tests/test_input_job.py
     implemented: false
-    input: "mesh-lod-open → part 2 つ → close → mesh-lod-result/<jobId>/<seq> を、段の関数を記録する偽物で流す"
-    expected: "子が --mode lod で起動し、呼ばれるのが decimate_lod だけ。結果が粗さの段 2 つ・counts・libs で、色が入力の色から付け直されている"
+    input: "requestId 9 で mesh-lod-open → part 2 つ → close → GET /v1/mesh-lod-result/9/<seq> を、段の関数を記録する偽物で流す"
+    expected: "置き場が jobs/9/ で、子が --mode lod で起動し、呼ばれるのが decimate_lod だけ。結果が粗さの段 2 つ・counts・libs で、色が入力の色から付け直されている"
 
   - id: UT-2570
     type: blackbox
-    title: "子の同時の数は meshBuild と meshLod を合わせて concurrentMax までで、超えた分は queued、OMP_NUM_THREADS は見出しのスレッドの数"
+    title: "子の同時の数は lanes.py の cpu の席で meshBuild と meshLod を合わせて concurrentMax までで、超えた分は queued、OMP_NUM_THREADS は見出しのスレッドの数"
     origin: agent
     status: active
     priority: high
-    target: "inference/src/sv_inference/input_job.py の同時の数"
-    design_ref: "detailed-design.md §19.7.4"
+    target: "inference/src/sv_inference/input_job.py の同時の数、inference/src/sv_inference/lanes.py の cpu の席"
+    design_ref: "detailed-design.md §19.7.4、detailed-design.md §17.7.1"
     spec_file: site-vantage/inference/tests/test_input_job.py
     implemented: false
-    input: "concurrentMax 2 で meshBuild(threads 3)を 2 つと meshLod(threads 3)を 1 つ続けて close する"
-    expected: "子が 2 つ動き、3 つ目は queued。どれかが終わると 3 つ目が始まる。各子の環境の OMP_NUM_THREADS が 3"
+    input: "concurrentMax 2 で a. meshBuild(threads 3)を 2 つと meshLod(threads 3)を 1 つ続けて close する b. a の間に pano-depth を 1 つ"
+    expected: "a は子が 2 つ動き(それぞれ cpu の席を 1 つ取る)、3 つ目は queued。どれかが終わると 3 つ目が始まる。各子の環境の OMP_NUM_THREADS が 3。b は cpu の席に関わらず gpu の通り道で動く"
 
   # ---- 試験の側の格子と継ぎ目の数え(tile_grid.py・mesh_score.py・mesh_room.py) ----
   - id: UT-2571

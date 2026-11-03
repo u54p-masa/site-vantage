@@ -126,12 +126,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/services/unsaved-guard.service.ts の confirm、src/renderer/services/mesh.service.ts"
+    target: "src/renderer/services/unsaved-guard.service.ts の UnsavedGuardDeps・confirm、src/renderer/services/mesh.service.ts の未保存の口"
     design_ref: "detailed-design.md §17.1.6、functional-design.md §16.10.1"
-    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
     implemented: false
-    input: "保存していない結果があり、a. サイトの切り替え b. アプリの終了 c. ログアウト d. 保存した後のサイトの切り替え"
-    expected: "a・b は未保存の確認にメッシュ化の結果が並ぶ。c は確かめずに mesh:discard。d は確認にメッシュ化の結果を含めない"
+    input: "UnsavedGuardDeps に mesh.service.ts の口(未保存の数と捨てる)を渡し、保存していない結果があり、a. confirm('site') を確定 b. confirm('quit') をキャンセル c. ログアウト d. 保存した後の confirm('site')"
+    expected: "a は確認の count にメッシュ化の結果の 1 が足され、確定で mesh.service.ts の捨てる口を呼んでから真。b は偽で捨てない。c は確かめずに mesh:discard。d は count にメッシュ化の結果を含めず、0 ならダイアログを出さない"
 
   - id: UT-2117
     type: blackbox

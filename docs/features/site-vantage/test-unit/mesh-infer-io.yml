@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(メッシュ化 — 推論の部品の Python の入出力: 見出しの型と検証・入力の配列・入力を分けて送るジョブ・子プロセスと取り消し・段取り build.py・結果の枠・HTTP の口・調べと確かめと CPU のみの形)。帯は UT-2170〜UT-2199 / UT-W1170〜UT-W1199。
+# test-unit.yml の分割パーツ(メッシュ化 — 推論の部品の Python の入出力: 見出しの型と検証・入力の配列・入力を分けて送るジョブ・子プロセスと取り消し・進みと取り消しの表 progress.py・通り道 lanes.py・段取り build.py・結果の枠・HTTP の口・調べと確かめと CPU のみの形)。帯は UT-2170〜UT-2199 / UT-W1170〜UT-W1199。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: pytest(cwd は site-vantage/inference/)。作業の置き場は tmp_path。時計は試験の偽の時計を差し込む。子プロセスの試験は tests/fakes/ の偽の子(止まる子・止まらない子・決めた終わり方の子)を childproc.py で起動する。
 # 共通: HTTP の口の試験は server.py をその場で起こし、§15.2 の HMAC の鍵を試験の中で決める。段取りの試験は合成の部屋(§17.8)を spacing=0.02・パノラマ 1 枚に縮めて使う。
@@ -31,16 +31,16 @@ cases:
 
   - id: UT-2172
     type: blackbox
-    title: "入力のジョブは開く → 塊 → 閉じるで子を起動し、同じ jobId を同じ見出しで開き直すと同じ答えを返す"
+    title: "入力のジョブは開く → 塊 → 閉じるで子を起動し、同じ requestId を同じ見出しで開き直すと同じ答えを返す"
     origin: agent
     status: active
     priority: high
     target: "inference/src/sv_inference/input_job.py"
-    design_ref: "detailed-design.md §17.7.2、functional-design.md §16.3.2"
+    design_ref: "detailed-design.md §17.7.2、detailed-design.md §17.3.4、functional-design.md §16.3.2"
     spec_file: site-vantage/inference/tests/test_input_job.py
     implemented: false
-    input: "a. 開く・塊 3 つ・閉じる b. a の開くを同じ見出しでもう一度 c. 違う見出しで同じ jobId を開く d. jobId が「../x」"
-    expected: "a は jobs/<jobId>/ に header.json と input.bin ができ、閉じるで cpu の通り道を取って子を起動し {started: true}。b は同じ {jobId}。c は 400。d は 400 で置き場の外に何も作らない"
+    input: "a. requestId 7 で開く・塊 3 つ・閉じる b. a の開くを同じ見出しでもう一度 c. 違う見出しで同じ requestId を開く d. requestId が「../x」・0・−1・1.5・2^53 の整数でない値と範囲の外"
+    expected: "a は jobs/7/ に header.json と input.bin ができ、閉じるで lanes.py の cpu の通り道を取って子を起動し {started: true}。b は同じ {requestId}。c は 400。d はどれも 400 で置き場の外にも jobs/ の下にも何も作らない"
 
   - id: UT-2173
     type: blackbox
@@ -65,21 +65,21 @@ cases:
     design_ref: "detailed-design.md §17.7.2"
     spec_file: site-vantage/inference/tests/test_input_job.py
     implemented: false
-    input: "a. seq 0・1 b. a の後に seq 1 c. a の後に seq 3 d. 合計が totalBytes を 1 バイト超える塊 e. 開いていない jobId"
+    input: "a. seq 0・1 b. a の後に seq 1 c. a の後に seq 3 d. 合計が totalBytes を 1 バイト超える塊 e. 開いていない requestId"
     expected: "a は input.bin が 2 つの塊の連結で received 1。b は received 1 で input.bin が変わらない。c・d・e は 400"
 
   - id: UT-2175
     type: blackbox
-    title: "閉じるで塊の数・合計・SHA-256 が合わなければ 400 でジョブと入力を消し、通り道が空かなければ queued"
+    title: "閉じるで塊の数・合計・SHA-256 が合わなければ 400 でジョブと入力を消し、lanes.py の cpu の通り道が空かなければ queued"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/input_job.py の閉じる"
-    design_ref: "detailed-design.md §17.7.2"
+    target: "inference/src/sv_inference/input_job.py の閉じる、inference/src/sv_inference/lanes.py"
+    design_ref: "detailed-design.md §17.7.2、detailed-design.md §17.7.1"
     spec_file: site-vantage/inference/tests/test_input_job.py
     implemented: false
-    input: "a. parts が 1 少ない b. sha256 が違う c. totalBytes が違う d. 正しいが cpu の通り道を別の要求が持つ"
-    expected: "a・b・c は 400 で jobs/<jobId>/ が消える。d は job-progress が queued で、通り道が空くと running になる"
+    input: "a. parts が 1 少ない b. sha256 が違う c. totalBytes が違う d. 正しいが lanes.py の cpu の席を別の要求がすべて持つ e. 正しく、gpu の通り道を pano-depth が持つ"
+    expected: "a・b・c は 400 で jobs/<requestId>/ が消える。d は job-progress が queued で、席が空くと running になる。e は gpu の通り道を待たずに cpu の席を取って子を起動する"
 
   - id: UT-2176
     type: blackbox
@@ -96,16 +96,16 @@ cases:
 
   - id: UT-2177
     type: blackbox
-    title: "子は能力の concurrentMax までで、超えた分は queued で待つ。起動のときに jobs/ の下を全部消す"
+    title: "子は lanes.py の cpu の席(能力の concurrentMax)までで、超えた分は queued で待つ。起動のときに jobs/ の下を全部消す"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/input_job.py"
-    design_ref: "detailed-design.md §17.7.2"
+    target: "inference/src/sv_inference/input_job.py、inference/src/sv_inference/lanes.py"
+    design_ref: "detailed-design.md §17.7.2、detailed-design.md §17.7.1"
     spec_file: site-vantage/inference/tests/test_input_job.py
     implemented: false
     input: "a. concurrentMax 1 で 2 つのジョブを閉じる b. jobs/ に前回のフォルダ 2 つを置いて起動する"
-    expected: "a は 2 つめが queued で、1 つめが済むと起動する。b は jobs/ の下が空"
+    expected: "a は 2 つめが queued で、1 つめが済んで cpu の席が空くと起動する。b は jobs/ の下が空"
 
   - id: UT-2178
     type: blackbox
@@ -122,16 +122,16 @@ cases:
 
   - id: UT-2179
     type: blackbox
-    title: "child.py は進みの行を要求 ID の進みへ写し、標準エラーを数えて捨て、終わり方を写す"
+    title: "child.py は子の進みの行を progress.py の要求 ID の行へ写し、標準エラーを数えて捨て、終わり方を写す"
     origin: agent
     status: active
     priority: high
-    target: "inference/src/sv_inference/mesh/child.py"
-    design_ref: "detailed-design.md §17.7.3"
+    target: "inference/src/sv_inference/mesh/child.py、inference/src/sv_inference/progress.py"
+    design_ref: "detailed-design.md §17.7.3、detailed-design.md §17.7.1"
     spec_file: site-vantage/inference/tests/test_mesh_child.py
     implemented: false
-    input: "偽の子が {stage: 'poisson', ratio: 0.5, detail: null} の行と標準エラー 3 行を出し、終わりの値が a. 0(result.svf あり)b. 10 c. 11 d. 12 e. 1(例外の文を標準エラーに出す)"
-    expected: "progress.py の進みが stage poisson・ratio 0.5。標準エラーは 3 行と数え、文を返さない。a は済み、b memory、c disk、d 取り消し、e modelFailed で、e の答えに例外の文が無い"
+    input: "requestId 7 のジョブで、偽の子が {stage: 'poisson', ratio: 0.5, detail: null} の行と標準エラー 3 行を出し、終わりの値が a. 0(result.svf あり)b. 10 c. 11 d. 12 e. 1(例外の文を標準エラーに出す)"
+    expected: "progress.py の requestId 7 の行が stage poisson・ratio 0.5 になり、他の要求 ID の行は変わらない。標準エラーは 3 行と数え、文を返さない。a は済み、b memory、c disk、d 取り消し、e modelFailed で、e の答えに例外の文が無い"
 
   - id: UT-2180
     type: blackbox
@@ -143,7 +143,7 @@ cases:
     design_ref: "detailed-design.md §17.7.3、functional-design.md §16.10.3"
     spec_file: site-vantage/inference/tests/test_mesh_child.py
     implemented: false
-    input: "親の CancelToken に印を付ける。偽の子が a. cancel の行を読んで 12 で終わる b. cancel を読まず止まらない"
+    input: "/v1/cancel {requestId} で、progress.py にある親の CancelToken に印を付ける。偽の子が a. cancel の行を読んで 12 で終わる b. cancel を読まず止まらない"
     expected: "どちらも cancel の行が子の標準入力に届く。a は 2 秒より前に取り消しで終わる。b は 2 秒(±0.5 秒)で子のプロセスの木が終わり、job-progress が cancelled"
 
   - id: UT-2181
@@ -156,7 +156,7 @@ cases:
     design_ref: "detailed-design.md §17.7.3、detailed-design.md §17.7.4"
     spec_file: site-vantage/inference/tests/test_mesh_build.py
     implemented: false
-    input: "縮めた合成の部屋(パノラマ 3 枚)で、子の CancelToken に a. normals の後 b. 膜の 1 枚目のパノラマの後 に印を付ける"
+    input: "縮めた合成の部屋(パノラマ 3 枚)で、子の CancelToken(progress.py の型)に a. normals の後 b. 膜の 1 枚目のパノラマの後 に印を付ける"
     expected: "a は poisson を呼ばずに取り消しで終わる。b は 2 枚目のパノラマの光線を当てずに終わる。どちらも result.svf を書かない"
 
   - id: UT-2182
@@ -234,7 +234,7 @@ cases:
     design_ref: "detailed-design.md §17.3.4、detailed-design.md §17.7.1"
     spec_file: site-vantage/inference/tests/test_mesh_result.py
     implemented: false
-    input: "面 3,000,000 の結果を書いて、GET /v1/mesh-result/<jobId>/<seq> で seq 0 から順に受ける"
+    input: "面 3,000,000 の結果を書いて、GET /v1/mesh-result/<requestId>/<seq> で seq 0 から順に受ける"
     expected: "見出しが {status, depth: {value, auto}, stats, panoramas, libs, counts: {vertices, faces}}。塊が vertices・colors・faces・marks・distances の順で長さが件数と合う。結果の塊が 32 MiB 以下で、連結の SHA-256 が job-progress の result の sha256"
 
   - id: UT-2188
@@ -252,29 +252,29 @@ cases:
 
   - id: UT-2189
     type: blackbox
-    title: "job-progress と mesh-result は通り道を取らず、cpu の通り道が使われている間も答える"
+    title: "job-progress・mesh-result・mesh-part・cancel は lanes.py の通り道を取らず、通り道が使われている間も答える"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/server.py"
-    design_ref: "detailed-design.md §17.3.4"
+    target: "inference/src/sv_inference/server.py の App.dispatch、inference/src/sv_inference/lanes.py"
+    design_ref: "detailed-design.md §17.3.4、detailed-design.md §17.7.1"
     spec_file: site-vantage/inference/tests/test_server_mesh.py
     implemented: false
-    input: "止まらない偽の子で cpu の通り道をふさいだまま、job-progress と済んだ別のジョブの mesh-result を呼ぶ"
-    expected: "どちらも 5 秒の内に答える"
+    input: "止まらない偽の子で cpu の席を全部ふさぎ、gpu の通り道を止まらない偽の pano-depth でふさいだまま、job-progress・済んだ別のジョブの mesh-result・開いた別のジョブの mesh-part・cancel を呼ぶ"
+    expected: "どれも 5 秒の内に答え、lanes.py の占有の数が変わらない"
 
   - id: UT-2190
     type: blackbox
-    title: "調べは Open3D の版と深度推定の重みの有無を返し、確かめは縮めた見本を面張りして基準と比べる"
+    title: "調べは Open3D の版と深度推定の重みの有無を返し、確かめ verify mesh-sample は縮めた見本を面張りして基準と比べる"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/probe.py・verify.py"
+    target: "inference/src/sv_inference/probe.py、inference/src/sv_inference/verify.py の verify mesh-sample"
     design_ref: "detailed-design.md §17.7.12、functional-design.md §16.2.4"
     spec_file: site-vantage/inference/tests/test_mesh_probe_verify.py
     implemented: false
-    input: "a. 調べ b. 重みのフォルダを空にした調べ c. 確かめ(合成の部屋を間隔 2 cm・パノラマ 1 枚に縮めた見本と基準) d. 基準の面の数を 1.1% ずらす e. 基準の膜の割合を実際より小さくする"
-    expected: "a は open3d の版が import した版と同じで重みが有る。b は重みが無い。c は通り、時間と子の PC のメモリのピークを記録する。d・e は通らない"
+    input: "a. 調べ b. 重みのフォルダを空にした調べ c. verify mesh-sample(合成の部屋を間隔 2 cm・パノラマ 1 枚に縮めた見本と基準) d. 基準の面の数を 1.1% ずらす e. 基準の膜の割合を実際より小さくする"
+    expected: "a は open3d の版が import した版と同じで重みが有る。b は重みが無い。c は段を取らずに(GPU のモデルを読まずに)通り、時間と子の PC のメモリのピークを記録の確かめの結果に残す。d・e は通らない"
 
   - id: UT-2191
     type: blackbox
@@ -286,8 +286,8 @@ cases:
     design_ref: "detailed-design.md §17.7.12、functional-design.md §16.2.1"
     spec_file: site-vantage/inference/tests/test_mesh_probe_verify.py
     implemented: false
-    input: "a. form cpu で serve を起こす b. 2 つの lock のファイルを読む"
-    expected: "a はモデルの読み込みを呼ばずに idle で、torch を import しない。b に PyTorch・SAM 3.1・llama.cpp の配布物の行が無く、open3d・numpy・scipy の行がある"
+    input: "a. variant cpu で serve を起こし、健康確認を読む b. 2 つの lock のファイルを読む"
+    expected: "a はモデルの読み込みを呼ばずに idle で、torch を import しない。健康確認の tier・precision・gpuMemoryUsedMiB が null で models が空。b に PyTorch・SAM 3.1・llama.cpp の配布物の行が無く、open3d・numpy・scipy の行があり、open3d の版が GPU の形の lock と同じ"
 
   - id: UT-2192
     type: blackbox
@@ -300,7 +300,33 @@ cases:
     spec_file: site-vantage/inference/tests/test_mesh_build.py
     implemented: false
     input: "縮めた合成の部屋で、点の座標に目印の値(1234.5678)を入れて開く〜結果の受け取りまで流し、ログと tmp_path の外の書き込みを記録する"
-    expected: "ログに目印の値・作業の置き場のパスが無い。置き場の外に作ったファイルが無い。結果を受け取った後に jobs/<jobId>/ が消える"
+    expected: "ログに目印の値・作業の置き場のパスが無い。置き場の外に作ったファイルが無い。結果を受け取った後に jobs/<requestId>/ が消える"
+
+  - id: UT-2193
+    type: blackbox
+    title: "cpu の要求はモデルの読み込み中(App._not_ready)でも受けて GPU の段を載せ替えず、gpu の通り道は 1 つで使用中なら 409 busy"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/lanes.py、inference/src/sv_inference/server.py の App.dispatch(App._gpu_slot の置き換え)"
+    design_ref: "detailed-design.md §17.7.1、detailed-design.md §17.7.2、detailed-design.md §17.3.3、detailed-design.md §17.3.4"
+    spec_file: site-vantage/inference/tests/test_lanes.py
+    implemented: false
+    input: "residency.py の載せ替えを記録する偽物で、a. モデルの読み込み中に mesh-open・塊・mesh-close b. 止まらない偽の pano-depth が gpu を持つ間に別の pano-depth c. b の間に mesh-close"
+    expected: "a は読み込みの終わりを待たずに受けて子を起動し、載せ替えの呼び出しが 0 回。b は 409 busy。c は gpu を待たずに cpu の席で子を起動する"
+
+  - id: UT-2194
+    type: blackbox
+    title: "progress.py は要求 ID ごとの段・進み・取り消しの印の表を持ち、/v1/cancel と /v1/job-progress がその行を引く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/progress.py の表と CancelToken・Cancelled、inference/src/sv_inference/segment.py の import"
+    design_ref: "detailed-design.md §17.7.1、detailed-design.md §17.3.4"
+    spec_file: site-vantage/inference/tests/test_progress.py
+    implemented: false
+    input: "requestId 3 の segment と 7 の meshBuild を同時に流し、a. /v1/cancel {requestId: 7} b. /v1/job-progress の 3 と 7 c. 表に無い requestId の job-progress と cancel d. segment.py の CancelToken・Cancelled の出どころ"
+    expected: "a は 7 の CancelToken だけに印が付き、3 は続く。b は 7 が meshBuild の段と進み、3 が §17.3.4 の形で state を持つ。c は §17.3.4 の形で答え、例外を投げない。d は progress.py の型と同じもの"
 
   - id: UT-W1170
     type: whitebox
@@ -325,7 +351,7 @@ cases:
     design_ref: "detailed-design.md §17.7.3"
     spec_file: site-vantage/inference/tests/test_mesh_child.py
     implemented: false
-    input: "a. 標準出力に JSON でない行 b. cancel を書く前に子が 0 で終わる c. CancelToken に 2 回印を付ける"
+    input: "a. 標準出力に JSON でない行 b. cancel を書く前に子が 0 で終わる c. progress.py の CancelToken に 2 回印を付ける"
     expected: "a は行を捨てて続ける。b は済みとして扱う。c は cancel の行が 1 回だけ届く"
 
   - id: UT-W1172
