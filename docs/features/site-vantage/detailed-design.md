@@ -10,6 +10,8 @@ updated: 2026-11-03
 >
 > この文書は地図であり、正はコードとテスト。主題は移植の地図で、各ファイルの移植元と変更点、移植元に無い契約だけを書く。
 
+§10(点群のクロップ表示)は [detailed-design/crop.md](detailed-design/crop.md) に置く。
+
 ## 1. ファイル構成設計
 
 ### 1.1. 全体
@@ -29,7 +31,7 @@ site-vantage/
 | `package.json` | BE `package.json` とルートの `bundle-editor/package.json` の devDependencies | 版は同じ値に固定する。`@bundle-editor/core` を除く。名前は `site-vantage`。scripts は BE と同じ名前で、`test` `test:coverage` を足す |
 | `angular.json` | BE `angular.json` | prefix は `sv`。`styles` は `src/renderer/styles.scss`。辞書の資産は `src/renderer/i18n` を直接配る |
 | `tsconfig.*.json` | `bundle-editor/tsconfig.base.json` と BE の 3 本 | ひとつの階層へ畳み、`@bundle-editor/core` の paths を除く |
-| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`renderer/app/**`・worker の入口) |
+| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`crop-layer.ts`・`renderer/app/**`・worker の入口) |
 
 ### 1.2. メインプロセス `src/main/`
 
@@ -45,7 +47,7 @@ site-vantage/
 | `auth-flow.ts` | 新規 | mandate の状態機械(§5.1) |
 | `site-session.ts` | MM `point-cloud-streaming.service.ts` | 1 サイト 1 個。取り回し番号・データセットごとの署名付き URL・metadata を持つ。Angular の DI と X-Authorization の直 URL の段を除く |
 | `node-fetcher.ts` | 新規。Range の扱いは MM `point-cloud-streaming.service.ts` の `readRangeBody` | 検証済みの範囲の Range 取得・再試行・解凍(§5.5)。可視性の判断と属性の解釈は持たない |
-| `instance-store.ts`・`settings-store.ts`・`token-store.ts`・`json-file.ts` | 新規 | 永続化(§2)。`json-file.ts` は一時ファイルと rename での書き込み |
+| `instance-store.ts`・`settings-store.ts`・`token-store.ts`・`json-file.ts` | 新規 | 永続化(§2。クロップの箱は §10.2.2)。`json-file.ts` は一時ファイルと rename での書き込み |
 | `safe-log.ts` | 新規 | ログの唯一の出口(§5.8) |
 | `address-policy.ts` | 新規 | 署名付き URL の先の検証(§5.3) |
 | `dataset-compat.ts` | 新規 | metadata の適合判定(§5.4) |
@@ -84,9 +86,9 @@ site-vantage/
 
 | ファイル | 移植元(BE `src/renderer/view/`) | 変更点 |
 |---|---|---|
-| `lod-selector.ts` | `lod-selector.ts` | 重みの式と打ち切りはそのまま。クロップ・オルソ・データセットの重みを除く(§4.3)。段の上限 8、子の下限 50 px。最優先はカメラが箱の中のとき、半径・距離・視錐台は外接球(機能設計 §4.6.1。BE と同じ)。proxy の扱いを足す(§5.5) |
+| `lod-selector.ts` | `lod-selector.ts` | 重みの式と打ち切りはそのまま。オルソ・データセットの重みを除く。proxy の扱いを足す(§5.5)。クロップは §10.6 |
 | `node-cache.ts` | `node-cache.ts` | 上限の 2 倍で LRU、子孫ごと捨てるのはそのまま。バイトの予算での解放を足す(§4.1) |
-| `cloud-material.ts` | `cloud-material.ts` | 固定 px と頂点の色だけにする。クロップ・重なり・プレビュー・強調・データセットの色・不透明度を除く。`modelViewMatrix` で変換する(§5.6) |
+| `cloud-material.ts` | `cloud-material.ts` | 固定 px と頂点の色とクロップ(§10.5)だけにする。重なり・プレビュー・強調・データセットの色・不透明度を除く。`modelViewMatrix` で変換する(§5.6) |
 | `cloud-view.ts` | `cloud-view.ts` | `setSummary` を `setDatasets` へ、`client.request` を `NodeLoader` へ替える。失敗をノード単位にする(§5.7)。除いた機能のメソッドを写さない |
 | `node-tree.ts`・`potree-hierarchy.ts` | MM `potree-hierarchy-reader.ts`・`interfaces/octree-node.interface.ts` | 塊 1 つを読む純関数とノードの木(§5.4)。three の `Box3` と `level` を除く。proxy は後続の塊へ辿らず、結果に分けて返す。解析は worker で行う |
 | `cloud-camera.ts` | `cloud-camera.ts` | `cloud-navigator.ts` が依存する。一人称の量の計算だけを写し、移動の倍率と箱までの距離を足す(§5.6) |
@@ -128,6 +130,7 @@ site-vantage/
 | `pointBudget` | number | 8,000,000 | 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億のいずれか |
 | `pointSize` | number | 2 | 1〜5 の整数 |
 | `instances` | `{id, url, name}` の配列 | 空 | `id` はメインが発番する UUID。不正な行は読み飛ばす |
+| `crops` | 行の配列 | 空 | サイトごとのクロップの箱(§10.2.2) |
 
 - 不変条件: `instances` はレンダラの `settings:update` で変えられない。`instances:add` と `instances:remove` だけが書く。
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
@@ -520,6 +523,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §4.4 | `site-session.ts`・`dataset-compat.ts`・`site.service.ts`・`site-fit.ts` |
 | §4.5 | `node-fetcher.ts`・`potree-hierarchy.ts`・`node-tree.ts`・`node-decode.ts`・`node-decoder.service.ts` |
 | §4.6 | `lod-selector.ts`・`node-cache.ts`・`load-budget.ts`・`cloud-view.ts` |
+| §9 | §10.10 |
 
 ## 7. 既知の制約
 
