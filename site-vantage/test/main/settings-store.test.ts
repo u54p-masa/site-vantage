@@ -26,7 +26,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [] });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [] });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -47,7 +47,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['crops', 'instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['crops', 'dollhouses', 'instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -284,3 +284,74 @@ function ipcOver(m: ReturnType<typeof makeBackend>) {
   registerIpc(ipcMain, () => contents, m.b);
   return { call: (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...a) };
 }
+
+describe('UT-1055 dollhouses を読み書きし、未決と切らないをファイルで保つ', () => {
+  it('a. 書いて読み直す', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    s.patch({ dollhouse: { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } } });
+    s.patch({ dollhouse: { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', ceiling: null } } });
+    const again = new SettingsStore(d).settings.dollhouses;
+    expect(again).toEqual([
+      { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } },
+      { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', ceiling: null } },
+    ]);
+    expect(again[0]!.state).not.toHaveProperty('ceiling');
+    expect(again[1]!.state).toHaveProperty('ceiling', null);
+  });
+  it('b. 配列でない・不正な行・未登録・重なり・501 行は UT-1042 の規則で整え、他の項目と loadFailed は変わらない', () => {
+    const load = (dollhouses: unknown) => new SettingsStore(withFile({ version: 1, pointSize: 4, instances: [INST_A], dollhouses }));
+    for (const v of [{ a: 1 }, 'x']) expect(load(v).settings.dollhouses).toEqual([]);
+    const s = load([
+      { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse', ceiling: 3 } },
+      { instanceId: 'A', siteId: 2, state: { mode: 'other' } },
+      { instanceId: 'B', siteId: 3, state: { mode: 'normal' } },
+      null,
+      { instanceId: 'A', siteId: 1, state: { mode: 'normal', ceiling: 3 } },
+    ]);
+    expect(s.settings.dollhouses).toEqual([{ instanceId: 'A', siteId: 1, state: { mode: 'normal', ceiling: 3 } }]);
+    expect(s.settings.pointSize).toBe(4);
+    expect(s.loadFailed).toBe(false);
+    const rows = Array.from({ length: 501 }, (_, i) => ({ instanceId: 'A', siteId: i, state: { mode: 'normal' } }));
+    expect(load(rows).settings.dollhouses).toEqual(rows.slice(1));
+  });
+});
+
+describe('UT-1056 インスタンスの削除でその行を消し、ログアウトでは消さない', () => {
+  it('a. instances:remove b. auth:logout', async () => {
+    const m = makeBackend(tmp());
+    const a = m.b.instancesAdd('https://a.example', 'A');
+    const b = m.b.instancesAdd('https://b.example', 'B');
+    for (const [instanceId, siteId] of [[a.id, 1], [b.id, 1], [b.id, 2]] as const) m.settings.patch({ dollhouse: { instanceId, siteId, state: { mode: 'dollhouse' } } });
+    m.b.instancesSelect(b.id);
+    m.b.setTokensForTest('https://b.example', { accessToken: 'opaque', refreshToken: 'r' });
+    const write = vi.spyOn(m.settings, 'setInstances');
+    m.b.instancesRemove(a.id);
+    expect(write).toHaveBeenCalledOnce();
+    const left = [
+      { instanceId: b.id, siteId: 1, state: { mode: 'dollhouse' } },
+      { instanceId: b.id, siteId: 2, state: { mode: 'dollhouse' } },
+    ];
+    expect(m.settings.settings.dollhouses).toEqual(left);
+    expect(new SettingsStore(m.dir).settings.dollhouses).toEqual(left);
+    m.b.authLogout();
+    expect(m.settings.settings.dollhouses).toEqual(left);
+    expect(new SettingsStore(m.dir).settings.dollhouses).toEqual(left);
+  });
+});
+
+describe('UT-1057 書けなければ saved 偽で、メモリは新しい値にし、次の書き込みで列の全体を書く', () => {
+  it('書き込みの失敗の後の書き込みで両方の行が残る', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    rmSync(join(d, SETTINGS_FILE));
+    mkdirSync(join(d, SETTINGS_FILE, 'x'), { recursive: true });
+    const first = s.patch({ dollhouse: { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } } });
+    expect(first.saved).toBe(false);
+    expect(s.settings.dollhouses).toEqual([{ instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } }]);
+    rmSync(join(d, SETTINGS_FILE), { recursive: true });
+    const second = s.patch({ dollhouse: { instanceId: 'A', siteId: 2, state: { mode: 'normal' } } });
+    expect(second.saved).toBe(true);
+    expect(new SettingsStore(d).settings.dollhouses.map((r) => r.siteId)).toEqual([1, 2]);
+  });
+});

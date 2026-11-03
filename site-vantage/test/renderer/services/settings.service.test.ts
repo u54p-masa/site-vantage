@@ -124,3 +124,26 @@ describe('UT-811 写しは同じ関数で crop を先に当て、patch は保存
     expect(mergeSettings(start, { crop: { instanceId: 'A', siteId: 1, box: null } }).crops).toEqual([]);
   });
 });
+
+describe('UT-1058 設定の写しへメインと同じ規則で dollhouse の書き込みを先に当てる', () => {
+  it('応答の前から写しが (A, 2)・(A, 1) で、揃えた後も同じ。crops は変わらない', async () => {
+    const crops = [{ instanceId: 'A', siteId: 9, box: { center: [0, 0, 0] as const, size: [1, 1, 1] as const, yaw: 0 } }];
+    const start = { ...DEFAULT_SETTINGS, crops, dollhouses: [{ instanceId: 'A', siteId: 1, state: { mode: 'normal' as const } }, { instanceId: 'A', siteId: 2, state: { mode: 'normal' as const } }] };
+    const patch = { dollhouse: { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' as const, ceiling: 5 } } };
+    let answer!: (v: Awaited<ReturnType<SiteVantageBridge['settingsUpdate']>>) => void;
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(() => new Promise((r) => (answer = r)));
+    const s = new SettingsService({ settingsGet: async () => ok({ settings: start, osLanguage: 'ja', encryptionAvailable: true, loadFailed: false }), settingsUpdate });
+    await s.load();
+    const p = s.patch(patch);
+    const expected = [
+      { instanceId: 'A', siteId: 2, state: { mode: 'normal' } },
+      { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse', ceiling: 5 } },
+    ];
+    expect(s.settings().dollhouses).toEqual(expected);
+    answer(ok({ settings: mergeSettings(start, patch), saved: true }));
+    expect(await p).toBe(true);
+    expect(s.settings().dollhouses).toEqual(expected);
+    expect(s.settings().crops).toBe(crops);
+    expect(mergeSettings(start, { pointSize: 3 }).dollhouses).toBe(start.dollhouses);
+  });
+});

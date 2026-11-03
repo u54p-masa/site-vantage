@@ -3,6 +3,8 @@ import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { type AppSettings, DEFAULT_SETTINGS, type PanelSettings, SETTINGS_LIMITS, type SettingsPatch, type SettingsUpdated, isPointSize } from '../shared/bridge-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
+import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
+import { filterSiteRows } from '../shared/site-rows.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -29,7 +31,7 @@ function readPanel(v: unknown, limit: { readonly min: number; readonly max: numb
   };
 }
 
-/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。クロップの箱は instanceIds に在るインスタンスの行だけを残す(詳細設計 §10.2.2)。 */
+/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。クロップの箱とドールハウスの状態は instanceIds に在るインスタンスの行だけを残す(詳細設計 §10.2.2・§12.2.3)。 */
 export function normalizeSettings(o: Record<string, unknown>, instanceIds: ReadonlySet<string> = new Set()): AppSettings {
   const panels = isRecord(o['panels']) ? o['panels'] : {};
   const language = o['language'];
@@ -43,6 +45,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
     crops: readCropRows(o['crops'], instanceIds),
+    dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
   };
 }
 
@@ -129,16 +132,18 @@ export class SettingsStore {
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
       crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
+      dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };
   }
 
-  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。今の instances に無いインスタンスのクロップの箱を同じ書き込みで落とす(§10.2.2)。 */
+  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。今の instances に無いインスタンスのクロップの箱とドールハウスの状態を同じ書き込みで落とす(§10.2.2・§12.2.3)。 */
   setInstances(instances: readonly InstanceRecord[]): void {
     this.#instances = [...instances];
     const ids = new Set(instances.map((i) => i.id));
-    if (this.#settings.crops.some((r) => !ids.has(r.instanceId))) this.#settings = { ...this.#settings, crops: this.#settings.crops.filter((r) => ids.has(r.instanceId)) };
+    const { crops, dollhouses } = this.#settings;
+    if ([...crops, ...dollhouses].some((r) => !ids.has(r.instanceId))) this.#settings = { ...this.#settings, crops: filterSiteRows(crops, ids), dollhouses: filterSiteRows(dollhouses, ids) };
     this.#save();
   }
 

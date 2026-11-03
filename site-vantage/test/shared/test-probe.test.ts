@@ -1,8 +1,11 @@
 // shared/test-probe.ts(詳細設計 §3.4)。レンダラの側の試験の口は view の口から値を読み、メインはその戻りを確かめて使う。
+import { signal } from '@angular/core';
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { FloorView } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
-import { RENDERER_BUDGET_EXPRESSION, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parseRendererBudget, type RendererBudgetSource, type RendererCropSource } from '../../src/shared/test-probe.ts';
+import type { ViewMode } from '../../src/shared/dollhouse.ts';
+import { RENDERER_BUDGET_EXPRESSION, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource } from '../../src/shared/test-probe.ts';
 import type { PlacedCropHandle } from '../../src/renderer/view/crop-box.ts';
 import { CloudView, type NodeLoader } from '../../src/renderer/view/cloud-view.ts';
 
@@ -78,5 +81,24 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
         { kind: 'axis', id: 'axis:z', x: 100, y: 175 },
       ],
     });
+  });
+});
+
+describe('UT-1059 レンダラの試験の口が表示の種類・天井の高さ・オービットの状態・階の数を返す', () => {
+  const floor: FloorView = { name: 'F', building: null, floor: 0, top: null };
+  const source = (mode: ViewMode, ceiling: number | null, floors: readonly FloorView[] | null, state: RendererDollhouseSource['navigator']['state']): RendererDollhouseSource => ({
+    service: { mode: signal({ value: mode, byUser: false }), effectiveCeiling: signal(ceiling), floors: signal(floors) },
+    navigator: { state },
+  });
+  it('3D 表示が無ければ null', () => {
+    expect(createRendererProbe(() => null).dollhouse()).toBeNull();
+  });
+  it('a. 一人称・天井 null・階 0 件', () => {
+    const s = source('normal', null, null, { kind: 'firstPerson', cam: { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 } });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'normal', ceiling: null, orbit: null, floors: 0 });
+  });
+  it('b. ドールハウス・天井 5・オービット・階 3 件', () => {
+    const s = source('dollhouse', 5, [floor, floor, floor], { kind: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35, fov: 60 } });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'dollhouse', ceiling: 5, orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35 }, floors: 3 });
   });
 });

@@ -18,12 +18,14 @@
 | `renderer/view/orbit-camera.ts` | 新規。BE `cloud-camera.ts` の `orbit`・`wheelOrbit`・`panMetersPerPx` | オービットの状態と量、ドールハウスの視点、動きの補間の純関数(§12.4) |
 | `renderer/view/ceiling.ts` | 新規 | 階の高さ・既定の高さ・階との一致・スライダーとの対応・見せる範囲・ノードごとの係数・ノードの最も低い点の純関数(§12.5・§12.6) |
 | `renderer/view/cloud-gesture.ts` | | `dragKind` に表示の種類を足し、オービットでは左を `orbit`、右・Shift + 左を `pan` にする。`keyAccepted` はオービットで偽 |
-| `renderer/view/cloud-navigator.ts` | | 一人称とオービットの 2 つの状態、切り替えの動き、オービットのドラッグとホイール(§12.4) |
+| `renderer/view/cloud-navigator.ts` | | 一人称とオービットの 2 つの状態、切り替えの動き、オービットのドラッグとホイール(§12.4)。依存に `orbitMaxDistance` を足す。今の `set(cam)` は `setFirstPerson(cam, false)` として残す |
 | `renderer/view/cloud-material.ts` | | 共有の `uCeiling` とノードごとの `uCeilingPlane` を足す(§12.5) |
 | `renderer/view/cloud-view.ts` | | `setCeiling` を足し、ノードを足すときと高さを変えるときにノードの係数を書く。選択へ高さを渡す |
 | `renderer/view/lod-selector.ts` | | `select` に天井の高さを足す(§12.6) |
 | `renderer/view/site-view-controller.ts` | | 表示の種類と天井の高さを受ける口、覚えた一人称の視点、表示の種類に応じた全体を表示・初期の視点(§12.7) |
 | `renderer/services/dollhouse.service.ts` | 新規 | 表示の種類・天井の高さ・階の列の signal、サイトの切り替えへの追従、`site:model` の呼び出し、保存と知らせ |
+| `renderer/services/site.service.ts` | | 開いているサイトの取り回し番号を signal `openHandle` で出す(`site:open` の応答で置き、閉じると null。`DollhouseService` が `site:model` に使う) |
+| `renderer/services/settings.service.ts` | | `mergeSettings` で `dollhouse` の書きを `shared/dollhouse.ts` の同じ関数で写しへ先に当てる |
 | `renderer/app/viewport.ts`・`settings-panel.ts`・`status-line.ts`・`app.config.ts`・`i18n/*.json` | | 表示の切り替えのボタン、右パネルの小見出し「ドールハウス」、状態行の添え書き、配線、`DollhouseService` の提供、文言 |
 | `shared/test-probe.ts` | | レンダラの口に、表示の種類・天井の高さ・オービットの状態・階の数を足す(E2E が結果を数値で読むため) |
 
@@ -105,7 +107,7 @@
 
 - 状態は `{kind: 'firstPerson', cam}` か `{kind: 'orbit', orbit}` のどちらか。`camera` は今描いている `CloudCamera` を返す(オービットなら `orbitToCamera` の結果)。依存の `changed(cam, byUser)` も同じ `CloudCamera` を渡すので、LOD・遠平面・クロップの取っ手は表示の種類を知らない。
 - `setFirstPerson(cam, animate)`・`setOrbit(orbit, animate)`: 状態を置き換える。`animate` が真なら、今の `CloudCamera` から行き先の `CloudCamera` へ 500 ms で動かす。状態の種類は動きの始めに替える(動きの間の入力は行き先の種類で受ける)。
-- 動き: `onBeforeRender` で `interpolateCamera(a, b, t)` を当てる。位置は線形、方位は短い側へ、仰角は線形で、`t` に smoothstep を掛ける。印と世代で古いフレームを捨てる(慣性と同じ)。`down`・`wheel`・`set*`・`clear` を受けたら、動きを捨てて行き先の状態を置いてから処理する。動きのフレームの `changed` は `byUser` を偽にする。
+- 動き: `onBeforeRender` で `interpolateCamera(a, b, t)` を当てる。`t` は `set*` を呼んだ時刻からの経過 ÷ 500 ms。位置は線形、方位は短い側へ、仰角は線形で、`t` に smoothstep を掛ける。印と世代で古いフレームを捨てる(慣性と同じ)。`down`・`wheel`・`set*`・`clear`・受けた移動のキーを受けたら、動きを捨てて行き先の状態を置いてから処理する(動きの間の `set*(…, true)` は、前の行き先から新しい行き先へ動かす)。動きのフレームの `changed` は `byUser` を偽にする。
 - ドラッグ: `dragKind(button, mods, kind)` が `orbit` なら回す、`pan` なら状態の種類に応じて一人称の平行移動かオービットの平行移動にする。オービットは慣性を持たない。
 - クロップの取っ手の先取り(§10.4)は、左ボタンで修飾キーが無い押下(`look` か `orbit`)で行う。
 - キー: オービットの間は `keyAccepted` が偽なので移動のキーを受けない。クロップのドラッグ中の Escape(§10.4)は表示の種類によらず受ける。
@@ -126,7 +128,7 @@
 
 - ノードの最も低い点: データセット座標の箱の 8 頂点を `S` の 3 行目で移した高さの最小(`ceiling.ts` の `nodeLowestZ`)。アフィンなので頂点の最小で正しい。
 - 判定: 最も低い点が天井の高さより大きいときだけ外す(等しいノードは選ぶ)。
-- 選び直し: 表示の切り替え・階の選択・サイトの切り替えではすぐ、スライダーを動かす間は `requestReselect` の間引き(§4.4)で行う。
+- 選び直し: 表示の切り替え・階の選択・サイトの切り替え・スライダーを動かす間のどれでも、`SiteViewController.setCeiling` が高さを受けるたびにすぐ選び直す(`setCeiling` は高さの出どころを知らないため。選択は木の大きさに比例する軽い処理で、スライダーの `input` の頻度で回しても描画を妨げない)。
 
 `CloudView` が `select` に渡す高さは、ドールハウスの間で天井を除いているときの高さで、他は null。
 
@@ -134,8 +136,9 @@
 
 #### 12.7.1. `DollhouseService`
 
-- signal: `mode`(その変化が利用者の切り替えかを添える)、`ceiling`(§12.2.2 の値)、`floors`(`FloorView[]` か null)、`floorsState`(`none`・`loading`・`ready`・`failed`)。`effectiveCeiling` は `mode` がドールハウスで、`ceiling` が数ならその値、決めていなければ既定(`defaultCeiling(floors)`)、他は null。
-- サイトの切り替え: 選択中のインスタンスの ID とサイトの ID の組が変わった時だけ、写しの `dollhouses` からその組の状態を引いて置く(無ければ `{mode: 'normal'}`)。続けて `SiteService` の今の `handle` で `site:model` を呼び、結果が届いた時に `handle` が変わっていれば捨てる。サイトを閉じたら `{mode: 'normal'}` と `floors: null` に戻す。
+- signal: `mode`(その変化が利用者の切り替えかを添える)、`ceiling`(§12.2.2 の値)、`floors`(`FloorView[]` か null)、`floorsState`(`none`・`loading`・`ready`・`failed`)。`effectiveCeiling` は `mode` がドールハウスで、`ceiling` が数ならその値、決めていなければ既定(`defaultCeiling(floors)`)、他は null。`canToggle` はサイトを開いていてサイトの箱があるとき真。
+- サイトの切り替え(`follow(key)`): 選択中のインスタンスの ID とサイトの ID の組が変わった時だけ、写しの `dollhouses` からその組の状態を引いて置く(無ければ `{mode: 'normal'}`)。閉じた(null)ときも `{mode: 'normal'}` に戻す。`app.config.ts` の effect が組の変化を渡す(クロップと同じ)。
+- 階の読み込み(`handleChanged(handle)`): `SiteService.openHandle` が変わった時に呼ぶ。`floors` を null に戻し、番号があれば `floorsState` を `loading` にして `site:model` を 1 回呼び、結果が届いた時に番号が変わっていれば捨てる。null(閉じた・開く途中)なら呼ばず `floorsState` を `none` にする。`site:open` の応答の前は番号が無いので、組の変化と番号の変化を別の口にする。
 - 表示の切り替え: `mode` を替えて保存する。
 - 階の選択: `ceiling` を `floorCeiling(floor)`(「切らない」は null)にして保存する。
 - スライダー: 動かす間は `ceiling` を `sliderToCeiling(v, siteBox)` にするだけ、離した時に保存する。
@@ -148,12 +151,12 @@
 - 全体を表示と当て直し: ドールハウスの間は `dollhouseView` を今の方位で置く(初期の視点は方位 `FIT_YAW_DEG`)。`#userMoved` の扱いは §5.6 のまま(表示の切り替えの動きは利用者の操作に数えない)。
 - `setDatasets`(サイトの切り替え)で覚えた視点を捨てる。
 - 見せる範囲: `ceiling.ts` の `showBox(siteBox, height, cropBox)`。サイトの箱の上面を高さまで下げ(下面より下には下げない)、クロップの箱の 8 頂点を囲む軸に沿った箱との共通部分を取り、空ならサイトの箱を返す。
-- `Viewport` の effect が `DollhouseService` の `mode` と `effectiveCeiling` を `setViewMode`・`setCeiling` へ渡す。利用者の切り替えは `animate` を真、サイトの切り替えで届いた `mode` は偽で渡す(`setDatasets` の後なので、視点を決める前の種類として覚えられる)。
+- `Viewport` の effect が `DollhouseService` の `mode` と `effectiveCeiling` を `setViewMode`・`setCeiling` へ渡す。高さの effect を先に置き、入るときの視点を天井で下げた見せる範囲で決める。利用者の切り替えは `animate` を真、サイトの切り替えで届いた `mode` は偽で渡す(`setDatasets` の後なので、視点を決める前の種類として覚えられる)。
 
 #### 12.7.3. 右パネルと状態行
 
 - 階の選択欄の並びは `ceiling.ts` の `floorOptions(floors)`(建物の順、その中で床の高い順。建物が 1 つなら建物名を付けない)。今の値に合う項目は `matchFloor(ceiling, floors)`(1 cm 未満の差)で選び、無ければ「任意の高さ」を出す。
-- スライダーの範囲はサイトの箱の z、刻み 0.1 m、右の端の値を null(切らない)へ対応させる(`sliderToCeiling`・`ceilingToSlider`)。範囲の外の高さは端に置く。
+- スライダーの範囲はサイトの箱の z、刻み 0.1 m、右の端の値を null(切らない)へ対応させる(`sliderToCeiling`・`ceilingToSlider`)。範囲の外の高さは端に置く。スライダーの値は段の番号 0〜N(`sliderSteps`。N = ⌈(上面 − 下面) ÷ 0.1⌉、1 以上)で持ち、段 i は 下面 + 0.1 × i m、N 段目が「切らない」とする(下面が刻みに載らない箱でも右の端を必ず作るため)。
 - 状態行は `mode` と `effectiveCeiling` から添え書きを作る。
 
 保存の書き込みの順と写しの巻き戻しは §10.8 と同じ。

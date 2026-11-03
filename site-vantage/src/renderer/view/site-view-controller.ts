@@ -1,4 +1,7 @@
 // エンジン・ビュー・ナビゲータ・クロップの配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8)。Angular を知らない。
+// ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
+import type { ViewMode } from '../../shared/dollhouse.ts';
+import { showBox } from './ceiling.ts';
 import { CloudNavigator } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import type { CloudCamera } from './cloud-camera.ts';
@@ -6,7 +9,8 @@ import { RESELECT_INTERVAL_MS } from './constants.ts';
 import { cropBoxFromBounds, frustumCorners, visibleCropBox, type CropBox } from './crop-box.ts';
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
+import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 /** 配線が使うエンジンの口。 */
@@ -47,6 +51,12 @@ export class SiteViewController {
   #inputEnabled = true;
   #cursorTarget: CursorTarget | null = null;
   readonly #off: (() => void)[] = [];
+  /** 表示の種類(ナビゲータが視点を持つ前に受けた種類も覚える)。 */
+  #viewMode: ViewMode = 'normal';
+  /** ドールハウスへ入る前の一人称の視点(サイトを替えると捨てる)。 */
+  #firstPersonMemo: CloudCamera | null = null;
+  /** 天井の高さ(除いていなければ null)。 */
+  #ceiling: number | null = null;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -87,6 +97,10 @@ export class SiteViewController {
         const box = this.view.bounds();
         const cam = this.navigator.camera;
         return box === null || cam === null ? 1 : moveSpeed(cam.position, box);
+      },
+      orbitMaxDistance: () => {
+        const box = this.#showBox();
+        return box === null ? Number.POSITIVE_INFINITY : orbitMaxDistance(box, this.#aspect());
       },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
       pointerClaim: this.crop,
@@ -150,9 +164,54 @@ export class SiteViewController {
     return visibleCropBox(site, frustumCorners(cam, aspect, FIT_NEAR_M, farPlane(cam.position, site)));
   }
 
-  /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。 */
+  /** 表示の種類。 */
+  get viewMode(): ViewMode {
+    return this.#viewMode;
+  }
+
+  /**
+   * 表示の種類を替える(詳細設計 §12.7.2)。ドールハウスへは今の一人称の視点を覚えて今の方位のドールハウスの視点へ、通常へは覚えた視点(無ければ初期の視点)へ。
+   * ナビゲータがまだ視点を持たないときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。
+   */
+  setViewMode(mode: ViewMode, animate: boolean): void {
+    if (mode === this.#viewMode) return;
+    this.#viewMode = mode;
+    const state = this.navigator.state;
+    const site = this.view.bounds();
+    if (state === null || site === null) return;
+    if (mode === 'dollhouse') {
+      if (state.kind === 'firstPerson') this.#firstPersonMemo = state.cam;
+      const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
+      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? site, this.#aspect(), yaw), animate);
+    } else {
+      const back = this.#firstPersonMemo ?? fitView(site, this.#aspect()).camera;
+      this.#firstPersonMemo = null;
+      this.navigator.setFirstPerson(back, animate);
+    }
+    this.reselectNow();
+  }
+
+  /** 天井の高さ(除いていなければ null)を当てる。視点は動かさず、すぐ選び直す(詳細設計 §12.6)。 */
+  setCeiling(height: number | null): void {
+    this.#ceiling = height;
+    this.view.setCeiling(height);
+    this.reselectNow();
+  }
+
+  /** 見せる範囲(サイトの箱が無ければ null)。 */
+  #showBox(): ReturnType<typeof showBox> | null {
+    const site = this.view.bounds();
+    return site === null ? null : showBox(site, this.#ceiling, this.crop.box);
+  }
+
+  #aspect(): number {
+    return this.#engine.width / Math.max(1, this.#engine.height);
+  }
+
+  /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。覚えた一人称の視点を捨てる。 */
   setDatasets(ids: readonly number[]): void {
     this.navigator.clear();
+    this.#firstPersonMemo = null;
     this.#userMoved = false;
     this.view.setDatasets(ids);
     this.#engine.requestRender();
@@ -172,11 +231,16 @@ export class SiteViewController {
     this.reselectNow();
   }
 
+  /** 収める: ドールハウスの間は見せる範囲のドールハウスの視点を今の方位で(最初の視点は FIT_YAW_DEG)、通常は初期の視点。 */
   #fit(): boolean {
     const box = this.view.bounds();
     if (box === null) return false;
-    const { width, height } = this.#engine;
-    this.navigator.set(fitView(box, width / Math.max(1, height)).camera);
+    if (this.#viewMode === 'dollhouse') {
+      const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
+      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? box, this.#aspect(), yaw), false);
+    } else {
+      this.navigator.set(fitView(box, this.#aspect()).camera);
+    }
     return true;
   }
 

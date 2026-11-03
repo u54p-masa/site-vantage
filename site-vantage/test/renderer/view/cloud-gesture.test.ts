@@ -53,4 +53,25 @@ describe('cloud-gesture', () => {
     expect(keyAccepted({ ...base, focus: 'text' })).toBe(false);
     expect(keyAccepted({ ...base, ctrl: true })).toBe(false);
   });
+
+  it('UT-1007 オービットでは左が回す、右・Shift + 左が平行移動で、一人称の割り当ては変わらない', () => {
+    const table = (kind: 'firstPerson' | 'orbit') => [0, 1, 2].map((button) => [dragKind(button, {}, kind), dragKind(button, { shift: true }, kind), dragKind(button, { ctrl: true }, kind)]);
+    expect(table('orbit')).toEqual([
+      ['orbit', 'pan', null],
+      [null, null, null],
+      ['pan', 'pan', null],
+    ]);
+    expect(table('firstPerson')).toEqual([
+      ['look', 'pan', null],
+      [null, null, null],
+      ['pan', 'pan', null],
+    ]);
+    expect(table('firstPerson').flat()).not.toContain('orbit');
+  });
+
+  it('UT-1008 オービットの間は移動のキーを受けない', () => {
+    const base = { active: true, alt: false, ctrl: false, focus: 'none' as const };
+    expect(keyAccepted({ ...base, view: 'firstPerson' })).toBe(true);
+    expect(keyAccepted({ ...base, view: 'orbit' })).toBe(false);
+  });
 });

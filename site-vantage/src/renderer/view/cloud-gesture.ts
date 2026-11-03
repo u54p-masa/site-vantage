@@ -1,6 +1,10 @@
-// 点群表示の入力の割り当て(詳細設計 §1.5)。左 = 見回し、右・Shift + 左 = 平行移動。中ボタンと Ctrl は割り当てない。ドラッグの始めの閾値と、キーを受けるかの判定。
+// 点群表示の入力の割り当て(詳細設計 §1.5・§12.4.2)。一人称は 左 = 見回し、オービットは 左 = 回す。どちらも右・Shift + 左 = 平行移動。中ボタンと Ctrl は割り当てない。
+// ドラッグの始めの閾値と、キーを受けるかの判定(オービットの間は移動のキーを受けない)。
 
-export type DragKind = 'look' | 'pan';
+export type DragKind = 'look' | 'pan' | 'orbit';
+
+/** カメラの操作の種類(一人称・ドールハウスのオービット)。 */
+export type ViewKind = 'firstPerson' | 'orbit';
 
 export interface DragModifiers {
   readonly shift?: boolean;
@@ -8,11 +12,12 @@ export interface DragModifiers {
 }
 
 /** 視点の操作の種類(割り当てが無ければ null)。 */
-export function dragKind(button: number, mods: DragModifiers): DragKind | null {
+export function dragKind(button: number, mods: DragModifiers, kind: ViewKind = 'firstPerson'): DragKind | null {
   if (mods.ctrl === true) return null;
   if (button === 2) return 'pan';
   if (button !== 0) return null;
-  return mods.shift === true ? 'pan' : 'look';
+  if (mods.shift === true) return 'pan';
+  return kind === 'orbit' ? 'orbit' : 'look';
 }
 
 /** 右のドラッグの始めの閾値(px)。 */
@@ -41,9 +46,11 @@ export interface KeyContext {
   readonly alt: boolean;
   readonly ctrl: boolean;
   readonly focus: FocusKind;
+  /** カメラの操作の種類(省くと一人称)。 */
+  readonly view?: ViewKind;
 }
 
-/** 移動のキーを受けるか: 点群を表示中・Alt と Ctrl なし・入力欄と選択欄とスライダにフォーカスなし。 */
+/** 移動のキーを受けるか: 一人称で点群を表示中・Alt と Ctrl なし・入力欄と選択欄とスライダにフォーカスなし。 */
 export function keyAccepted(c: KeyContext): boolean {
-  return c.active && !c.alt && !c.ctrl && c.focus !== 'text' && c.focus !== 'select' && c.focus !== 'slider';
+  return c.active && c.view !== 'orbit' && !c.alt && !c.ctrl && c.focus !== 'text' && c.focus !== 'select' && c.focus !== 'slider';
 }

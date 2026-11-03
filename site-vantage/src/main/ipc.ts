@@ -14,6 +14,7 @@ import {
   type SettingsInfo,
   type SettingsPatch,
   type SettingsUpdated,
+  type SiteModel,
   type SiteOpened,
   type SiteView,
   isIntId,
@@ -51,6 +52,7 @@ export interface IpcHandlers {
   siteOpen(siteId: number): Promise<SiteOpened>;
   siteClose(): void;
   datasetOpen(handle: number, datasetId: number): Promise<DatasetOpened>;
+  siteModel(handle: number): Promise<SiteModel>;
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array>;
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array>;
   cloudCancel(requestIds: readonly number[]): void;
@@ -131,6 +133,7 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
   handle(CHANNELS.siteOpen, (id) => handlers.siteOpen(intId(id)));
   handle(CHANNELS.siteClose, () => handlers.siteClose());
   handle(CHANNELS.datasetOpen, (h, d) => handlers.datasetOpen(intId(h), intId(d)));
+  handle(CHANNELS.siteModel, (h) => handlers.siteModel(intId(h)));
   handle(CHANNELS.cloudReadHierarchy, (v) => handlers.cloudReadHierarchy(read(v)));
   handle(CHANNELS.cloudReadNode, (v) => {
     const request = parseCloudReadNode(v);
@@ -222,9 +225,10 @@ export class Backend implements IpcHandlers {
     return { settings: this.#deps.settings.settings, osLanguage: this.#deps.osLanguage, encryptionAvailable: this.#deps.tokens.encryptionAvailable, loadFailed: this.#deps.settings.loadFailed };
   }
 
-  /** クロップの箱はインスタンスが登録済みのときだけ受ける(詳細設計 §10.3.1)。 */
+  /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受ける(詳細設計 §10.3.1・§12.3.2)。 */
   settingsUpdate(patch: SettingsPatch): SettingsUpdated {
     if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
+    if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
     return this.#deps.settings.patch(patch);
   }
 
@@ -376,6 +380,11 @@ export class Backend implements IpcHandlers {
 
   datasetOpen(handle: number, datasetId: number): Promise<DatasetOpened> {
     return this.#current(handle, this.#open(handle).openDataset(datasetId));
+  }
+
+  /** 階の一覧(詳細設計 §12.3.1)。メインは結果を持たない。 */
+  siteModel(handle: number): Promise<SiteModel> {
+    return this.#current(handle, this.#open(handle).readSiteModel());
   }
 
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array> {

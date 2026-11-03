@@ -8,7 +8,7 @@
 
 | ファイル | 移植元 | 変更点・責務 |
 |---|---|---|
-| `shared/crop.ts` | 新規 | 保存と IPC の形(箱・保存の行・書き込みの操作)、その検証、行の列へ操作を当てる純関数。main と renderer の両方が同じ関数で当てる(§10.3) |
+| `shared/crop.ts` | 新規 | 保存と IPC の形(箱・保存の行・書き込みの操作)、その検証、行の列へ操作を当てる純関数。main と renderer の両方が同じ関数で当てる(§10.3)。行の列への操作(書く・消す・読んで整える・インスタンスで絞る)は `shared/site-rows.ts`(§12.1)に箱の検証を渡して当てる |
 | `renderer/view/crop-box.ts` | BE `crop-box.ts` | 四元数を角へ替え、角の四角と水平の円弧を足し、3 軸の円弧を除く。入れたときの箱・ノードの行列の合成・ノードの有向の箱を足す。DOM・three・WebGL を持たない純関数だけ |
 | `renderer/view/crop-layer.ts` | BE `crop-layer.ts` | 箱の辺と取っ手を three で描く。群を箱の中心に置き、形は中心からの相対で作る(§10.5)。角の四角を足す |
 | `renderer/view/crop-controller.ts` | 新規。BE `view-controller.ts` の `#cropDown`・`#cropMove`・`#hoverCrop` | 表示中の箱とドラッグの状態を持ち、`CloudView`・`CropLayer` へ当て、変化を呼び手へ返す。Angular を知らない |
@@ -169,7 +169,7 @@
 
 ### 10.9. 定数
 
-置き場は `crop-box.ts`(保存の範囲と件数は `shared/crop.ts`)。値は実物レビューで決め直す。
+置き場は `crop-box.ts`(保存の範囲は `shared/crop.ts`、件数は `shared/site-rows.ts` の `MAX_SITE_ROWS` で、`shared/crop.ts` の `MAX_CROP_ROWS` はその別名)。値は実物レビューで決め直す。
 
 | 定数 | 値 |
 |---|---|

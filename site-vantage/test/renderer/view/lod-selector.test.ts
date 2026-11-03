@@ -202,3 +202,51 @@ describe('UT-843 site_transform の回転で軸に沿った箱なら交わるが
     expect(names(select.select(v, [tree({ r: 1 }, root, 0, m)], BIG, cropOf([0.5, 0.5, 0], [0.1, 0.1, 0.1])))).toEqual(['r']);
   });
 });
+
+describe('UT-1025 天井より上だけのノードは選ばず、子も探さない', () => {
+  const root: PlainBox = { min: [0, 0, 0], max: [20, 20, 20] };
+  const nodes = { r: 1, r0: 1, r1: 1, r10: 1 };
+  const v = (): LodCamera => view([10, 10, 80], [10, 10, 0], 90, 5000);
+  it('a. 天井 9 b. 天井 10 c. null', () => {
+    expect(names(select.select(v(), [tree(nodes, root)], BIG, null, 9)).sort()).toEqual(['r', 'r0']);
+    expect(names(select.select(v(), [tree(nodes, root)], BIG, null, 10)).sort()).toEqual(['r', 'r0', 'r1', 'r10']);
+    expect(select.select(v(), [tree(nodes, root)], BIG, null, null)).toEqual(select.select(v(), [tree(nodes, root)], BIG));
+  });
+  it('d. 回った S で最小の角は天井より上だが最も低い点は下のノード', () => {
+    const m = new Matrix4().makeRotationY(Math.PI / 6);
+    const box: PlainBox = { min: [0, 0, 10], max: [10, 10, 20] };
+    expect(new Vector3(0, 0, 10).applyMatrix4(m).z).toBeGreaterThan(6);
+    const r = select.select(view([12, 5, 100], [12, 5, 10], 90, 3000), [tree({ r: 1 }, box, 0, m)], BIG, null, 6);
+    expect(names(r)).toEqual(['r']);
+  });
+});
+
+describe('UT-1026 クロップと天井の両方が効くときは両方を満たすノードだけを選ぶ', () => {
+  const root: PlainBox = { min: [0, 0, 0], max: [8, 8, 8] };
+  // 箱は x 0.1〜3.9 で r0〜r3 に入り、r4〜r7(x 4〜8)に届かない。天井 3.9 は r1(z 4〜8)より下。
+  const crop = cropOf([2, 4, 4], [1.9, 3.9, 5]);
+  const v = (): LodCamera => view([4, 4, 40], [4, 4, 0], 90, 5000);
+  it('a. 箱の中・下 b. 箱の中・上だけ c. 箱の外・下', () => {
+    const real = select.select(v(), [tree({ r: 1, r0: 1, r1: 1, r10: 1, r4: 1, r40: 1 }, root)], BIG, crop, 3.9);
+    expect(names(real).sort()).toEqual(['r', 'r0']);
+    const proxies = select.select(v(), [tree({ r: 1, r0: 1, r1: 'proxy', r4: 'proxy' }, root)], BIG, crop, 3.9);
+    expect(names(proxies).sort()).toEqual(['r', 'r0']);
+    expect(proxies.proxies).toEqual([]);
+  });
+});
+
+describe('UT-W607 lod-selector.ts の天井の判定と proxy の分岐', () => {
+  const root: PlainBox = { min: [0, 0, 0], max: [8, 8, 8] };
+  const nodes = { r: 1, r0: 'proxy', r1: 'proxy' } as const;
+  const v = (): LodCamera => view([4, 4, 40], [4, 4, 0], 90, 5000);
+  const proxyNames = (ceiling: number | null) => select.select(v(), [tree(nodes, root)], BIG, null, ceiling).proxies.map((p) => p.name).sort();
+  it('上だけの proxy は読まず、跨ぐ・下の proxy は読む。null では判定を通らない', () => {
+    expect(proxyNames(3.9)).toEqual(['r0']);
+    expect(proxyNames(6)).toEqual(['r0', 'r1']);
+    expect(proxyNames(null)).toEqual(['r0', 'r1']);
+  });
+  it('視錐台の外で天井の上のノード', () => {
+    expect(names(select.select(NARROW.view(), [tree({ r: 1, r0: 1 }, NARROW.root)], BIG, null, -50))).toEqual([]);
+    expect(names(select.select(NARROW.view(), [tree({ r: 1, r0: 1 }, NARROW.root)], BIG, null, 100))).toEqual(['r']);
+  });
+});

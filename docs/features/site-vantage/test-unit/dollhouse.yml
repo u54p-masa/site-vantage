@@ -12,7 +12,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts の orbitToCamera"
     design_ref: "detailed-design.md §12.4.1、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "a. target (10, 20, 5)・distance 10・yaw 90・pitch −35・fov 60 b. 同じ target で yaw 0・pitch 0"
     expected: "a. position (10, 11.8085, 10.7358)・yaw 90・pitch −35・fov 60。b. position (0, 20, 5)。どちらも position から target までの長さが 10 で、視線の向きが target を指す"
 
@@ -25,7 +25,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts の回す量"
     design_ref: "detailed-design.md §12.4.1、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "押した時 yaw 0・pitch −35・幅 1,000 px で a. dx 250 b. dx 1,000 c. dy 100 d. dx 100 を求めた後に同じ押した時の状態から dx 200"
     expected: "a. 方位 −90°(270° と同じ向き) b. 押した時と同じ向き c. pitch −71 d. dx 200 を 1 回で求めた値と一致する(dx 100 の結果に足さない)。target・distance・fov は変わらない"
 
@@ -38,7 +38,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts の回す量"
     design_ref: "detailed-design.md §12.4.1、§12.8、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "押した時 pitch −35・幅 1,000 px で dy を a. −200 b. 200 c. 押した時 pitch 0 で dy 0 d. 押した時 pitch −89.9 で dy 0"
     expected: "pitch が a. 0 b. −89.9 c. 0 d. −89.9。どの結果も orbitToCamera の position の z が target の z 以上"
 
@@ -51,7 +51,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts の平行移動"
     design_ref: "detailed-design.md §12.4.1、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "fov 90・distance 50・画面の高さ 200 px(mPerPx 0.5)・yaw 0・pitch 0・target (0, 0, 0) で a. dx 10 b. dy 10 c. dx 10・dy 10"
     expected: "target が a. (0, 5, 0) b. (0, 0, 5) c. (0, 5, 5)。distance・yaw・pitch は変わらない"
 
@@ -64,7 +64,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts のホイール"
     design_ref: "detailed-design.md §12.4.1、§12.8、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "上限 50 で distance と deltaY を a. 10・−100 b. 10・100 c. 10・0 d. 0.52・−100 e. 0.5・−100 f. 48・100 g. 50・100"
     expected: "distance が a. 9 b. 11.111 c. 10 d. 0.5 e. 0.5 f. 50 g. 50。target・yaw・pitch は変わらない"
 
@@ -77,7 +77,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts の dollhouseView"
     design_ref: "detailed-design.md §12.4.1、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "箱 (0, 0, 0)〜(20, 10, 6)・yaw 30・fov 60 で aspect を a. 1 b. 0.5。c. 箱が 1 点 (3, 4, 5)・aspect 1"
     expected: "a. target (10, 5, 3)・yaw 30・pitch −35・distance 23.152(半径 11.576 ÷ sin 30°) b. distance 41.738(横の半角で決まる) c. target (3, 4, 5)・distance 2(半径の下限 1)。distance は site-fit.ts の fitView の distance と一致する"
 
@@ -90,7 +90,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts の interpolateCamera"
     design_ref: "detailed-design.md §12.4.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "a は position (0, 0, 0)・yaw 350・pitch 0、b は position (10, 0, 0)・yaw 10・pitch −30(fov は両方 60)で t を 0・0.25・0.5・1。向きを入れ替えた b → a の t 0.5"
     expected: "t 0 は a、t 1 は b。t 0.5 は position (5, 0, 0)・yaw 0(180 を通らない)・pitch −15。t 0.25 は position の x 1.5625。b → a の t 0.5 も yaw 0"
 
@@ -104,7 +104,7 @@ cases:
     target: "src/renderer/view/cloud-gesture.ts の dragKind"
     design_ref: "detailed-design.md §12.1、§12.4.2、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/cloud-gesture.test.ts
-    implemented: false
+    implemented: true
     input: "表示の種類 一人称・オービット × ボタン 0・1・2 × 修飾キー なし・Shift・Ctrl"
     expected: "オービットは 左・なし が orbit、左・Shift と右(なし・Shift)が pan、Ctrl と中ボタンは null。一人称は UT-259 と同じで orbit を返さない"
 
@@ -117,7 +117,7 @@ cases:
     target: "src/renderer/view/cloud-gesture.ts の keyAccepted"
     design_ref: "detailed-design.md §12.1、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/cloud-gesture.test.ts
-    implemented: false
+    implemented: true
     input: "点群を表示中・Alt と Ctrl なし・フォーカスなしで、表示の種類を 一人称・オービット"
     expected: "一人称は真、オービットは偽"
 
@@ -131,7 +131,7 @@ cases:
     target: "src/renderer/view/cloud-navigator.ts の setOrbit・setFirstPerson・camera"
     design_ref: "detailed-design.md §12.4.2"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
-    implemented: false
+    implemented: true
     input: "偽の frames と camera で、一人称の視点から a. setOrbit(o, false) b. その後 setFirstPerson(c, false)"
     expected: "a. camera が orbitToCamera(o) と一致し、changed が同じ CloudCamera と byUser 偽で 1 回呼ばれる。b. camera が c と一致する。どちらも onBeforeRender の動きを残さない"
 
@@ -144,7 +144,7 @@ cases:
     target: "src/renderer/view/cloud-navigator.ts の setOrbit・setFirstPerson と動き"
     design_ref: "detailed-design.md §12.4.2、§12.8、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
-    implemented: false
+    implemented: true
     input: "一人称の視点 a から setOrbit(o, true) を呼び、時刻 0・250・500・600 ms のフレームを回す。続けて setFirstPerson(a, true) で同じく回す"
     expected: "1. 250 ms の camera が interpolateCamera(a, orbitToCamera(o), 0.5)。2. 500 ms で行き先と一致し、600 ms では動かない。3. 動きのフレームの changed は byUser が偽。4. 戻りも 500 ms で a と一致する"
 
@@ -157,7 +157,7 @@ cases:
     target: "src/renderer/view/cloud-navigator.ts の down・wheel・set*・clear"
     design_ref: "detailed-design.md §12.4.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
-    implemented: false
+    implemented: true
     input: "setOrbit(o, true) の 250 ms で a. 左ボタンを押して dx 100 動かす b. ホイール deltaY −100 c. setFirstPerson(c, false) d. clear。それぞれ後のフレームを回す"
     expected: "a. o を押した時の状態として回した結果になる(一人称の見回しではない) b. distance が o の 0.9 倍 c. camera が c d. camera が null。どれも後のフレームで補間の値へ戻らない"
 
@@ -170,7 +170,7 @@ cases:
     target: "src/renderer/view/cloud-navigator.ts のオービットのドラッグ"
     design_ref: "detailed-design.md §12.4.2、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
-    implemented: false
+    implemented: true
     input: "オービットの状態 o・幅 1,000 px・高さ 200 px で a. 左で dx 250 b. 右で dx 10 c. Shift + 左で dy 10 d. 左で速く動かして離し、1,000 ms のフレームを回す"
     expected: "a. 方位が o より 90° 減る b・c. target が平行移動の純関数の結果と一致し、distance・yaw・pitch は変わらない d. 離した後に camera が変わらない。a〜c の changed は byUser が真"
 
@@ -183,7 +183,7 @@ cases:
     target: "src/renderer/view/cloud-navigator.ts の wheel"
     design_ref: "detailed-design.md §12.4.1、§12.4.2"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
-    implemented: false
+    implemented: true
     input: "distance 10 のオービットで、依存の orbitMaxDistance を 50 と 11 にして deltaY 100"
     expected: "distance が 50 のとき 11.111、11 のとき 11。target・yaw・pitch は変わらず、changed は byUser が真"
 
@@ -196,7 +196,7 @@ cases:
     target: "src/renderer/view/cloud-navigator.ts の keydown"
     design_ref: "detailed-design.md §12.4.2、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
-    implemented: false
+    implemented: true
     input: "オービットの状態で KeyW・KeyQ を押して 100 ms のフレームを回す。一人称に戻して同じ操作"
     expected: "オービットでは camera も pressedKeys も変わらない。一人称では移動する"
 
@@ -209,7 +209,7 @@ cases:
     target: "src/renderer/view/cloud-navigator.ts の pointerClaim の振り分け"
     design_ref: "detailed-design.md §12.4.2、§10.4、functional-design.md §11.4"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
-    implemented: false
+    implemented: true
     input: "オービットの状態で偽の pointerClaim の down を a. 真 b. 偽 にして左・修飾なしで押して動かす。c. Shift + 左で押す。d. a のドラッグ中に Escape"
     expected: "a. 移動が pointerClaim へ渡り、オービットは動かない b. 回す c. pointerClaim.down を呼ばずに平行移動 d. cancel が呼ばれ、既定の動作を止める"
 
@@ -223,7 +223,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の floorCeiling"
     design_ref: "detailed-design.md §12.8、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "floor 10 で top を a. null b. 11.5 c. 12.5 d. 13"
     expected: "a. 12.5 b. 11.5 c. 12.5 d. 12.5"
 
@@ -236,7 +236,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の defaultCeiling"
     design_ref: "detailed-design.md §12.7.1、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "a. 建物 A の floor 0・3.5(top 6)と建物 B の floor 7(top null)・5 の順の列 b. 最も高い階が top 8.5 の floor 7 c. 空の列 d. null(未着)"
     expected: "a. 9.5(列の順でなく床の高さで選ぶ) b. 8.5 c. null d. null"
 
@@ -249,7 +249,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の matchFloor"
     design_ref: "detailed-design.md §12.7.3、§12.8、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "階 1F(floor 0、高さ 2.5)・2F(floor 3・top 5、高さ 5)で高さを a. 2.5 b. 2.509 c. 2.511 d. 4.991 e. 5 f. 7"
     expected: "a・b は 1F、c は一致なし、d・e は 2F、f は一致なし"
 
@@ -262,7 +262,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の floorOptions"
     design_ref: "detailed-design.md §12.7.3、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "a. 建物 A の 1F(0)・2F(3)・3F(6)、建物 B の GF(0)・1F(4) の順の列 b. 建物 A だけの 1F(0)・2F(3)"
     expected: "a. A / 3F・A / 2F・A / 1F・B / 1F・B / GF の順 b. 2F・1F の順で建物名が無い。各項目の高さが floorCeiling の値"
 
@@ -275,7 +275,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の sliderToCeiling・ceilingToSlider"
     design_ref: "detailed-design.md §12.7.3、§12.8、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "サイトの箱の z 0〜20 で a. 左の端・12.3 m の位置・右の端を sliderToCeiling b. 高さ null・−5・25・12.3 を ceilingToSlider"
     expected: "a. 0・12.3・null b. 右の端・左の端・右の端・12.3 m の位置。12.3 は往復で 12.3 に戻る"
 
@@ -288,7 +288,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の showBox"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "サイトの箱 (0, 0, 0)〜(20, 10, 10) で 高さ・クロップを a. 6・なし b. −3・なし c. 15・なし d. null・なし e. 6・中心 (5, 5, 5) 辺 4 角 0 f. null・中心 (10, 5, 5) 辺 2 角 45° g. 6・中心 (50, 50, 50) 辺 4"
     expected: "a. (0, 0, 0)〜(20, 10, 6) b. (0, 0, 0)〜(20, 10, 0) c・d. サイトの箱 e. (3, 3, 3)〜(7, 7, 6) f. (8.586, 3.586, 4)〜(11.414, 6.414, 6) g. サイトの箱"
 
@@ -301,7 +301,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の nodeCeilingPlane"
     design_ref: "detailed-design.md §12.5、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "a. S 恒等・最小の角 (0, 0, 0)・高さ 5 b. S の 3 行目 (0, 1, 0, 100)・最小の角 (1, 2, 3)・高さ 105。それぞれ l を当てて dot(P.xyz, l) + P.w を求める"
     expected: "a. P (0, 0, 1, −5)。l (0, 0, 4) は −1、(0, 0, 6) は 1 b. P (0, 1, 0, −3)。l (0, 2.9, 0) は負、(0, 3.1, 0) は正"
 
@@ -314,9 +314,9 @@ cases:
     target: "src/renderer/view/ceiling.ts の nodeCeilingPlane"
     design_ref: "detailed-design.md §12.5、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
-    input: "S の 3 行目を鉛直から 0.05° 傾けた単位ベクトルと tz 120、ノードの最小の角をデータセット座標 (512,000.25, 3,987,000.75, 1,203.5)、天井をノードの中を通る高さにする。l を 0〜40 m の 21³ の格子に置き、P と l を Math.fround で丸めて 32 ビットで当てる"
-    expected: "1. 倍精度の サイトの高さ − 天井 の絶対値が 1 mm を超える点は、すべて符号が一致する。2. |P.w| がノードの対角の長さ + 天井までの距離に収まり、最小の角の座標の大きさを含まない。3. 対照として l + 最小の角を 32 ビットで足してから当てた判定は一致しない点を持つ"
+    implemented: true
+    input: "S の 3 行目を鉛直から 0.05° 傾けた単位ベクトルと tz 120、ノードの最小の角をデータセット座標 (512,000.25, 3,987,000.75, 1,203.5)、天井をノードの中を通る高さ(格子の点の幾つかが天井から 1 mm 以内に来る高さ)にする。l を 0〜40 m の 21³ の格子に置き、P と l を Math.fround で丸めて 32 ビットで当てる"
+    expected: "1. 倍精度の サイトの高さ − 天井 の絶対値が 1 mm を超える点は、すべて符号が一致する。2. |P.w| がノードの対角の長さ + 天井までの距離に収まり、最小の角の座標の大きさを含まない。3. 対照として l + 最小の角を 32 ビットで足してサイト座標の高さを求めてから天井と比べた判定は、(境界から 1 mm 以内の点も含めて数えると)一致しない点を持つ"
 
   - id: UT-1024
     type: blackbox
@@ -327,7 +327,7 @@ cases:
     target: "src/renderer/view/ceiling.ts の nodeLowestZ"
     design_ref: "detailed-design.md §12.6"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "データセット座標の箱 (0, 0, 0)〜(10, 10, 10) で S の 3 行目を a. (0, 0, 1, 100) b. (0.6, 0, 0.8, 0) c. (−0.6, 0, 0.8, 5)"
     expected: "a. 100 b. 0 c. −1(最小の角の高さ 5 ではない)"
 
@@ -341,7 +341,7 @@ cases:
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §12.6、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
-    implemented: false
+    implemented: true
     input: "S 恒等で、根 z 0〜20・子 A z 0〜10・子 B z 10〜20(B に子あり)の木をすべて視錐台に入れ、天井を a. 9 b. 10 c. null。d. 回った S で、最小の角の高さは天井より上だが nodeLowestZ は天井より下のノード"
     expected: "a. B とその子を選ばず候補にも入れず、根と A を選ぶ b. B を選ぶ(等しいノードは外さない) c. 天井の引数が無いときと同じ選択 d. そのノードを選ぶ"
 
@@ -354,7 +354,7 @@ cases:
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §12.6、functional-design.md §11.7"
     spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
-    implemented: false
+    implemented: true
     input: "クロップの箱と天井を両方渡し、ノードを a. 箱の中・天井より下 b. 箱の中・天井より上だけ c. 箱の外・天井より下 にする"
     expected: "a だけを選ぶ。b と c は子を候補に入れず、proxy でも読まない"
 
@@ -367,7 +367,7 @@ cases:
     target: "src/renderer/view/cloud-material.ts"
     design_ref: "detailed-design.md §12.5、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
-    implemented: false
+    implemented: true
     input: "createSharedUniforms と createCloudMaterial で材質を 2 つ作り、頂点シェーダの原文を読む"
     expected: "1. uCeiling は 2 つの材質で同じ uniform を指し、初期値は偽。2. uCeilingPlane は材質ごとに別の uniform。3. 頂点シェーダが uCeiling が真で dot(uCeilingPlane.xyz, position) + uCeilingPlane.w > 0 の点を、クロップの外の点と同じ形で捨てる"
 
@@ -379,8 +379,8 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の setCeiling と #addNode"
     design_ref: "detailed-design.md §12.5、§12.6、functional-design.md §11.6"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
-    implemented: false
+    spec_file: site-vantage/test/renderer/view/cloud-view-ceiling.test.ts
+    implemented: true
     input: "ノード 2 つを載せた CloudView で a. setCeiling(5) b. その後ノードを 1 つ足す c. カメラを動かして選び直す d. setCeiling(null) e. 選び直しで select に渡る高さを a・d で見る"
     expected: "a. 2 つのノードの uCeilingPlane が nodeCeilingPlane の値で uCeiling が真 b. 足したノードも同じ規則の値 c. 係数が変わらない d. uCeiling が偽 e. a は 5、d は null。どの操作でも position の属性は同じ参照"
 
@@ -394,7 +394,7 @@ cases:
     target: "src/renderer/view/site-view-controller.ts の setViewMode"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
-    implemented: false
+    implemented: true
     input: "偽のエンジンでデータセットを準備し、一人称の視点 c(yaw 40)から a. setViewMode('dollhouse', true) b. setViewMode('normal', true)。c. ドールハウスで開いたサイト(覚えた視点なし)で setViewMode('normal', true)"
     expected: "a. setOrbit が dollhouseView(showBox, aspect, 40) と animate 真で呼ばれる b. setFirstPerson が c と animate 真で呼ばれる c. setFirstPerson が fitView の初期の視点で呼ばれる"
 
@@ -407,7 +407,7 @@ cases:
     target: "src/renderer/view/site-view-controller.ts の setViewMode と最初の視点"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
-    implemented: false
+    implemented: true
     input: "setDatasets の後、最初のデータセットの準備の前に a. setViewMode('dollhouse', false) b. setViewMode('normal', false) を呼び、最初のデータセットを準備する"
     expected: "a. 最初の視点が dollhouseView(最初の箱, aspect, FIT_YAW_DEG) のオービットで、動きを使わない b. 最初の視点が fitView の一人称"
 
@@ -420,7 +420,7 @@ cases:
     target: "src/renderer/view/site-view-controller.ts の全体を表示と当て直し"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
-    implemented: false
+    implemented: true
     input: "ドールハウスで方位 120 のとき a. 全体を表示 b. 天井 6 の間に全体を表示 c. 視点を操作せずに 2 つ目のデータセットで箱が広がる d. 入る動きの後(利用者の操作なし)に箱が広がる"
     expected: "a. dollhouseView(サイトの箱, aspect, 120) b. 見せる範囲が showBox(サイトの箱, 6, null) c・d. 広がった箱の dollhouseView へ当て直す(切り替えの動きを利用者の操作に数えない)"
 
@@ -433,7 +433,7 @@ cases:
     target: "src/renderer/view/site-view-controller.ts の setCeiling・setDatasets"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3、§11.8"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
-    implemented: false
+    implemented: true
     input: "a. ドールハウスで setCeiling(5) b. 一人称の視点 c を覚えたままドールハウスで setDatasets(別のサイト)を呼び、準備の後に setViewMode('normal', true)"
     expected: "a. CloudView.setCeiling(5) が呼ばれてすぐ選び直し、navigator の camera が変わらない b. 戻り先が c でなく新しいサイトの fitView の初期の視点"
 
@@ -447,7 +447,7 @@ cases:
     target: "src/renderer/view/orbit-camera.ts"
     design_ref: "detailed-design.md §12.4.1、§12.4.2"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
-    implemented: false
+    implemented: true
     input: "仰角の下限の外・内・上限の外、距離の下限の外・内・上限の外、幅 0 px、方位の差が +170・−170・0、t 0 と 1"
     expected: "どの分岐も通り、幅 0 px で NaN・Infinity を返さず、方位の補間が差の符号に応じて短い側を回る"
 
@@ -460,7 +460,7 @@ cases:
     target: "src/renderer/view/ceiling.ts"
     design_ref: "detailed-design.md §12.5、§12.6、§12.7"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: false
+    implemented: true
     input: "floorCeiling の top null・低い・高い、defaultCeiling の null・空・1 件、matchFloor の一致あり・なし、showBox の高さ null・下面より下・上面より上・クロップあり・なし・共通部分なし、建物が 1 つ・複数の floorOptions、スライダーの両端と範囲の外"
     expected: "分岐 100% で、どの戻りも有限の数か null"
 
@@ -473,7 +473,7 @@ cases:
     target: "src/main/site-model.ts の parseSiteModel"
     design_ref: "detailed-design.md §12.2.1"
     spec_file: site-vantage/test/main/site-model.test.ts
-    implemented: false
+    implemented: true
     input: "最上位と children の要素が null・数値・配列、建物の途中で 1,000 件に達する列"
     expected: "例外にならず、階の条件を満たす要素だけを読み、1,000 件で読みを止める"
 
@@ -486,6 +486,6 @@ cases:
     target: "src/shared/site-rows.ts"
     design_ref: "detailed-design.md §12.1、§10.2.2"
     spec_file: site-vantage/test/shared/site-rows.test.ts
-    implemented: false
+    implemented: true
     input: "読んで整える操作に、行が null・数値・配列、instanceId が数値、siteId が文字列・1.5、中身の検証がいつも偽・いつも真の関数を渡す"
     expected: "形の合わない行は中身の検証を呼ばずに捨て、中身の検証は形の合う行ごとに 1 回呼ばれ、偽の行だけを捨てる"

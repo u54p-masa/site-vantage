@@ -2,12 +2,13 @@
 // ノードの箱の最小の角に置く。読み込みは予算の許す間 32 本まで、選ばれなくなった読み込みは取り消す。読み込んだノードは隠して足し、
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
-// クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。
+// クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。天井の高さ(§12.5・§12.6)も同じく材質の係数と選択の高さへ書く。
 import { BufferAttribute, BufferGeometry, Group, Points, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
-import { createCloudMaterial, createSharedUniforms, setCropMatrix, type SharedCloudUniforms } from './cloud-material.ts';
+import { nodeCeilingPlane } from './ceiling.ts';
+import { createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, type SharedCloudUniforms } from './cloud-material.ts';
 import { cropNodeMatrix, cropOriented, type CropBox, type OrientedBox } from './crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from './constants.ts';
 import { LoadBudget, RETAINED_BUDGET_BYTES, chunkLoadBytes, nodeLoadBytes, retainedNodeBytes, retainedTreeBytes } from './load-budget.ts';
@@ -112,6 +113,8 @@ export class CloudView {
   /** クロップの箱とその有向の箱(クロップ中でなければ null)。サイトを替えても残す(サイトの箱は CropService が置き換える)。 */
   #crop: CropBox | null = null;
   #cropOriented: OrientedBox | null = null;
+  /** 天井の高さ(除いていなければ null。ドールハウスの間だけ値を持つ)。 */
+  #ceiling: number | null = null;
 
   /** 後ろの引数は試験で差し替える。 */
   constructor(
@@ -192,6 +195,28 @@ export class CloudView {
     return this.#crop;
   }
 
+  /** 天井の高さを替える(null で切る): 共有の uCeiling と全ノードの係数を書き直す。選び直しは呼び手が行う。 */
+  setCeiling(height: number | null): void {
+    this.#ceiling = height;
+    this.#uniforms.uCeiling.value = height !== null;
+    if (height === null) return;
+    for (const n of this.#cache.values()) this.#writeCeilingPlane(n.key, n.value);
+  }
+
+  get ceiling(): number | null {
+    return this.#ceiling;
+  }
+
+  /** ノードの P を書く(天井を除いている間だけ)。 */
+  #writeCeilingPlane(k: string, points: Points): void {
+    const height = this.#ceiling;
+    if (height === null) return;
+    const tree = this.#trees.get(datasetOf(k));
+    if (tree === undefined) return;
+    const name = k.slice(k.indexOf('/') + 1);
+    setCeilingPlane(points.material as ShaderMaterial, nodeCeilingPlane(tree.source.matrix, nodeBox(tree.rootBox, name).min, height));
+  }
+
   /** ノードの K を書く(クロップ中だけ)。 */
   #writeCropMatrix(k: string, points: Points): void {
     const box = this.#crop;
@@ -255,7 +280,7 @@ export class CloudView {
   /** 選び直す。 */
   update(camera: PerspectiveCamera, height: number): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
-    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented);
+    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling);
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
     const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));
@@ -458,6 +483,7 @@ export class CloudView {
     points.name = k;
     points.visible = false;
     this.#writeCropMatrix(k, points);
+    this.#writeCeilingPlane(k, points);
     group.add(points);
     this.#cache.add(k, data.points, points, this.#time);
     this.#uploads.push({ key: k, generation: load.generation, bytes: load.bytes });

@@ -44,6 +44,7 @@ describe('preload', () => {
     await bridge.sitesList();
     await bridge.siteOpen(7);
     await bridge.siteClose();
+    await bridge.siteModel(3);
     await bridge.datasetOpen(1, 2);
     await bridge.cloudReadHierarchy(read);
     await bridge.cloudReadNode({ ...read, expectedBytes: 2 });
@@ -68,6 +69,13 @@ describe('preload', () => {
     // MessagePort を受け渡す口が無い。
     const source = readFileSync(join(process.cwd(), 'src/preload/preload.ts'), 'utf8');
     expect(source).not.toMatch(/MessagePort|MessageChannel|postMessage|\.ports/);
+  });
+  it('UT-1053 preload は site:model を handle だけで呼ぶ口として公開する', async () => {
+    const { bridge, invoke } = await load();
+    const value = { ok: true, value: { floors: [] } };
+    invoke.mockResolvedValueOnce(value);
+    await expect((bridge.siteModel as unknown as (...a: unknown[]) => Promise<unknown>)(3, 'extra')).resolves.toBe(value);
+    expect(invoke.mock.calls).toEqual([[CHANNELS.siteModel, 3]]);
   });
   it('UT-W52 購読の解除は重ねて呼んでも他の購読に影響しない', async () => {
     const { bridge, emitter } = await load();

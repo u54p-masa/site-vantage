@@ -2,12 +2,14 @@
 // カメラがノードの箱の中にあれば最優先にする(機能設計 §4.6)。視野の外の箱は選ばず、足すと上限を超えるノードを取り出したらそこで選ぶのをやめる。
 // 根は必ず候補にし、子は画面上の半径が最小ノードサイズ(50 px)に満たなければ候補にしない。段の上限は 8。上限の判定は段・視野の判定より先に行う。
 // クロップ中は、サイト座標のノードの有向の箱がクロップの箱と交わらないノードを選ばず、proxy でも読まず、子も探さない(詳細設計 §10.6)。
+// 天井を除いている間は、サイト座標のノードの最も低い点が天井の高さより上のノードを同じく扱う(詳細設計 §12.6)。
 import { Frustum, Matrix4, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { childBox, type Box3 as PlainBox } from '../../shared/node-box.ts';
 import { MAX_NODE_DEPTH, MIN_NODE_PIXELS } from './constants.ts';
 import { boxesIntersect, nodeOriented, type OrientedBox } from './crop-box.ts';
 import type { LodNode } from './node-tree.ts';
+import { nodeLowestZ } from './ceiling.ts';
 
 
 export interface LodTree {
@@ -104,8 +106,8 @@ function affine12(m: Matrix4): AffineMatrix12 {
 }
 
 export class LodSelector {
-  /** 選んだノードと当たった proxy を重みの順に返す。crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く)。 */
-  select(view: LodCamera, trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null): LodResult {
+  /** 選んだノードと当たった proxy を重みの順に返す。crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く)、ceiling は天井の高さ(除いていなければ省く)。 */
+  select(view: LodCamera, trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null): LodResult {
     const { camera, height } = view;
     camera.updateMatrixWorld();
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -118,7 +120,7 @@ export class LodSelector {
     const localEyes = new Map<LodTree, Vector3>();
     for (const tree of trees) localEyes.set(tree, eye.clone().applyMatrix4(tree.matrix.clone().invert()));
     const matrices = new Map<LodTree, AffineMatrix12>();
-    if (crop !== null) for (const tree of trees) matrices.set(tree, affine12(tree.matrix));
+    if (crop !== null || ceiling !== null) for (const tree of trees) matrices.set(tree, affine12(tree.matrix));
     const sphere = new Sphere();
     const evaluate = (tree: LodTree, name: string, box: PlainBox): Candidate => {
       const local = localEyes.get(tree)!;
@@ -148,6 +150,8 @@ export class LodSelector {
       if (c.name.length - 1 > MAX_NODE_DEPTH) continue;
       if (!c.inFrustum) continue;
       if (crop !== null && !boxesIntersect(nodeOriented(c.box, matrices.get(c.tree)!), crop)) continue;
+      // 等しいノードは選ぶ(最も低い点が天井より上のときだけ外す)。
+      if (ceiling !== null && nodeLowestZ(c.box, matrices.get(c.tree)!) > ceiling) continue;
       if (node.proxy) {
         proxies.push({ dataset: c.tree.dataset, name: c.name });
         continue;

@@ -2,6 +2,7 @@
 import { signal } from '@angular/core';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type SettingsPatch, type SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { applyCropPatch } from '../../shared/crop.ts';
+import { applyDollhousePatch } from '../../shared/dollhouse.ts';
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
   return {
@@ -15,6 +16,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     },
     // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §10.3.1)。
     crops: patch.crop === undefined ? base.crops : applyCropPatch(base.crops, patch.crop),
+    dollhouses: patch.dollhouse === undefined ? base.dollhouses : applyDollhousePatch(base.dollhouses, patch.dollhouse),
   };
 }
 
