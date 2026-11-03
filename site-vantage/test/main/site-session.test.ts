@@ -1,12 +1,21 @@
-// site-session.ts(詳細設計 §5.3〜§5.5・§5.7)。
+// site-session.ts(詳細設計 §5.3〜§5.5・§5.7・§8.6・§8.10)。
+import { createHash } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
+import { type CacheKey, apiKey, cloudKey, objectPath } from '../../src/main/cache/cache-key.ts';
+import { CacheService } from '../../src/main/cache/cache-service.ts';
+import { DiskCache } from '../../src/main/cache/disk-cache.ts';
+import { newPin, serializeLedger } from '../../src/main/cache/pin-ledger.ts';
 import { IvionError, IvionClient } from '../../src/main/ivion-client.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
-import { SiteSession, parseContentBox, parseSiteTransform, readJsonArray } from '../../src/main/site-session.ts';
-import type { CloudReadRequest } from '../../src/shared/bridge-api.ts';
-import { fakeFetch, json, type Route } from './ivion-fake.ts';
-import { REAL_META, SIGNED_LIFETIME_MS, TRANSFORM as REAL_TRANSFORM, VISIBILITY_META, backendFixture, bearer, callsTo, deferred, hang, holdRoute, isAllowed, openedFixture, partial as partialResponse, prefixOf, readRequest, siteFixture, status, tick } from './site-fixture.ts';
+import { CacheWriteQueue, MAX_WRITE_QUEUE_BYTES, SiteSession, type SiteSessionDeps, parseContentBox, parseSiteTransform, readJsonArray } from '../../src/main/site-session.ts';
+import { type CloudReadRequest, DEFAULT_SETTINGS } from '../../src/shared/bridge-api.ts';
+import type { CacheView } from '../../src/shared/cache-api.ts';
+import { useTmp } from './helpers.ts';
+import { type Call, fakeFetch, fileRoute, json, zeroRange, type Route } from './ivion-fake.ts';
+import { REAL_META, SIGNED as FIXTURE_SIGNED, SIGNED_LIFETIME_MS, type SiteFixtureOptions, TRANSFORM as REAL_TRANSFORM, VISIBILITY_META, backendFixture, bearer, callsTo, memoryCache, rootOr, deferred, hang, holdRoute, isAllowed, openedFixture, partial as partialResponse, prefixOf, readRequest, siteFixture, status, tick } from './site-fixture.ts';
 import { CHANNELS } from '../../src/shared/bridge-api.ts';
 
 const META = {
@@ -40,6 +49,7 @@ function make(routes: Readonly<Record<string, Route>> = {}) {
     'affine_ref_sys': () => json(TRANSFORM),
     'cloud/metadata.json': () => json(META),
     'visibility/metadata.json': () => new Response('', { status: 404 }),
+    'hierarchy.bin': zeroRange,
     ...routes,
   };
   const f = fakeFetch(base);
@@ -91,7 +101,7 @@ describe('openDataset', () => {
     expect(opened.matrix).toEqual([1, 0, 0, 5, 0, 1, 0, 6, 0, 0, 1, 7]);
     expect(opened.visibility).toBeNull();
     expect(opened.metadata.firstChunkSize).toBe(22);
-    expect(m.allowlist.addSigned).toHaveBeenCalledWith('https://cdn.example');
+    expect(m.allowlist.addSigned).toHaveBeenCalledWith(1, 'https://cdn.example');
     const file = m.f.calls.find((c) => c.url.includes('cloud/metadata.json'))!;
     expect(file.url).toBe('https://cdn.example/base/7/pre/fix/cloud/metadata.json?sig=1');
     expect(new Headers(file.init.headers).has('X-Authorization')).toBe(false);
@@ -108,8 +118,11 @@ describe('openDataset', () => {
     const m = make({ 'visibility/metadata.json': () => json({ encoding: 'BROTLI', hierarchy: { firstChunkSize: 44 } }), 'visibility/hierarchy.bin': () => partial(new Uint8Array(44), 0) });
     await m.session.listDatasets();
     expect((await m.session.openDataset(1)).visibility).toEqual({ firstChunkSize: 44 });
+    // 可視性の根の塊は dataset:open の中で読み、最初の要求へ通信せずに返す(詳細設計 §8.2.3)。
+    expect(m.f.calls.some((c) => c.url.includes('cloud_attributes/visibility/hierarchy.bin') && new Headers(c.init.headers).get('Range') === 'bytes=0-43')).toBe(true);
+    const calls = m.f.calls.length;
     expect(await m.session.readHierarchy(req({ layer: 'visibility', size: 44 }))).toHaveLength(44);
-    expect(m.f.calls.at(-1)!.url).toContain('cloud_attributes/visibility/hierarchy.bin');
+    expect(m.f.calls).toHaveLength(calls);
   });
   it('可視性の 404 以外の失敗はデータセットの失敗', async () => {
     const m = make({ 'visibility/metadata.json': () => new Response('', { status: 400 }) });
@@ -199,10 +212,10 @@ describe('読み込み', () => {
   const raw = new Uint8Array(18).fill(3);
 
   it('階層の塊を Range で読む', async () => {
-    const m = await opened({ 'cloud/hierarchy.bin': () => partial(new Uint8Array(22), 0) });
-    expect(await m.session.readHierarchy(req())).toHaveLength(22);
+    const m = await opened({ 'cloud/hierarchy.bin': rootOr(() => partial(new Uint8Array(22), 100)) });
+    expect(await m.session.readHierarchy(req({ offset: 100 }))).toHaveLength(22);
     const call = m.f.calls.at(-1)!;
-    expect(new Headers(call.init.headers).get('Range')).toBe('bytes=0-21');
+    expect(new Headers(call.init.headers).get('Range')).toBe('bytes=100-121');
     expect(call.url).toBe('https://cdn.example/base/7/pre/fix/cloud/hierarchy.bin?sig=1');
   });
   it('ノードを読んで解凍する', async () => {
@@ -219,8 +232,8 @@ describe('読み込み', () => {
   });
   it('200 はやり直さずに invalid', async () => {
     let n = 0;
-    const m = await opened({ 'cloud/hierarchy.bin': () => (n++, new Response(new Uint8Array(22))) });
-    await expect(m.session.readHierarchy(req())).rejects.toMatchObject({ kind: 'invalid', reason: 'range' });
+    const m = await opened({ 'cloud/hierarchy.bin': rootOr(() => (n++, new Response(new Uint8Array(22)))) });
+    await expect(m.session.readHierarchy(req({ offset: 100 }))).rejects.toMatchObject({ kind: 'invalid', reason: 'range' });
     expect(n).toBe(1);
     expect(m.delays).toEqual([]);
   });
@@ -237,12 +250,12 @@ describe('読み込み', () => {
         if (c.init.signal?.aborted) reject(new Error('aborted'));
         c.init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
       });
-    const m = await opened({ 'cloud/hierarchy.bin': hanging });
-    const a = m.session.readHierarchy(req({ requestId: 5 }));
-    await expect(m.session.readHierarchy(req({ requestId: 5 }))).rejects.toMatchObject({ kind: 'invalidArgument' });
+    const m = await opened({ 'cloud/hierarchy.bin': rootOr(hanging) });
+    const a = m.session.readHierarchy(req({ requestId: 5, offset: 100 }));
+    await expect(m.session.readHierarchy(req({ requestId: 5, offset: 100 }))).rejects.toMatchObject({ kind: 'invalidArgument' });
     m.session.cancel([5, 999]);
     await expect(a).rejects.toMatchObject({ kind: 'aborted' });
-    const b = m.session.readHierarchy(req({ requestId: 5 }));
+    const b = m.session.readHierarchy(req({ requestId: 5, offset: 100 }));
     m.session.cancel([5]);
     await expect(b).rejects.toMatchObject({ kind: 'aborted' });
   });
@@ -252,8 +265,8 @@ describe('読み込み', () => {
         if (c.init.signal?.aborted) reject(new Error('aborted'));
         c.init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
       });
-    const m = await opened({ 'cloud/hierarchy.bin': hanging });
-    const a = m.session.readHierarchy(req());
+    const m = await opened({ 'cloud/hierarchy.bin': rootOr(hanging) });
+    const a = m.session.readHierarchy(req({ offset: 100 }));
     m.session.close();
     await expect(a).rejects.toMatchObject({ kind: 'aborted' });
     expect(m.allowlist.clearSigned).toHaveBeenCalled();
@@ -424,13 +437,13 @@ describe('UT-56 署名付き URL の取得の 403 はキャッシュを消して
     const m = siteFixture({
       'signed/url': () => json({ url: `https://cdn.example/g${++issued}?sig=1`, expires_at_millis: m.now() + SIGNED_LIFETIME_MS }),
       'cloud/metadata.json': (c) => (c.url.includes('/g1/') ? body403() : json(REAL_META)),
-      'cloud/hierarchy.bin': () => partialResponse(new Uint8Array(22), 0),
+      'cloud/hierarchy.bin': () => partialResponse(new Uint8Array(22), 100),
     });
     await m.session.listDatasets();
     await m.session.openDataset(1);
     expect(issued).toBe(2);
     expect(callsTo(m.f, 'cloud/metadata.json').map((c) => new URL(c.url).pathname.split('/')[1])).toEqual(['g1', 'g2']);
-    await m.session.readHierarchy(readRequest());
+    await m.session.readHierarchy(readRequest({ offset: 100 }));
     expect(callsTo(m.f, 'cloud/hierarchy.bin')[0]!.url).toContain('/g2/');
     expect(issued).toBe(2);
   });
@@ -462,14 +475,15 @@ it('UT-58 発行中に更新が拒否されるとサイトが閉じ、続きが�
   const m = await backendFixture({
     'signed/url': (c) => (prefixOf(c) === 'datasets_web/n2' ? status(401) : json({ url: SIGNED, expires_at_millis: 9e15 })),
     '/api/auth/refresh_access_token': () => status(401),
-    'cloud/hierarchy.bin': hang,
+    'cloud/hierarchy.bin': rootOr(hang),
   });
   const handle = await m.openSite();
   await m.call(CHANNELS.datasetOpen, handle, 1);
+  const before = callsTo(m.f, 'cloud/hierarchy.bin').length;
   // 32 本が走り、1 本が待ち行列に入る。
-  const reads = Array.from({ length: 33 }, (_, i) => m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: i + 1 })));
+  const reads = Array.from({ length: 33 }, (_, i) => m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: i + 1, offset: 100 })));
   await tick();
-  expect(callsTo(m.f, 'cloud/hierarchy.bin')).toHaveLength(32);
+  expect(callsTo(m.f, 'cloud/hierarchy.bin').length - before).toBe(32);
   expect(await m.call(CHANNELS.datasetOpen, handle, 2)).toMatchObject({ ok: false, error: { kind: 'aborted' } });
   expect(m.events.at(-1)).toMatchObject({ state: 'loggedOut', reason: 'refreshRejected' });
   for (const r of await Promise.all(reads)) expect(r).toMatchObject({ ok: false, error: { kind: 'aborted' } });
@@ -494,21 +508,28 @@ it('UT-59 ログアウトの世代が変わった更新の後に、発行を続�
   expect(callsTo(m.f, 'signed/url')).toHaveLength(1);
 });
 
-it('UT-60 dataset:open の主経路は metadata・可視性・行列を返し、階層を読まない', async () => {
-  const m = siteFixture({ 'visibility/metadata.json': () => json(VISIBILITY_META) });
+it('UT-60 dataset:open の主経路は metadata・可視性・行列を返し、版のために根の塊と probe だけを読む', async () => {
+  const mc = memoryCache();
+  const m = siteFixture({ 'visibility/metadata.json': () => json(VISIBILITY_META), 'cloud/hierarchy.bin': fileRoute(200, '"h1"'), 'cloud/octree.bin': fileRoute(300, '"o1"'), 'visibility/hierarchy.bin': fileRoute(200, '"vh"'), 'visibility/octree.bin': fileRoute(300, '"vo"') }, { cacheRoutes: true, instanceId: 'i1', cache: mc.cache });
   await m.session.listDatasets();
   const before = m.f.calls.length;
   const opened = await m.session.openDataset(1);
-  const steps = m.f.calls.slice(before).map((c) => c.url);
-  expect(steps).toHaveLength(4);
-  expect(steps[0]).toContain('signed/url');
-  expect(steps[1]).toContain('affine_ref_sys');
-  expect(steps[2]).toContain('/cloud/metadata.json');
-  expect(steps[3]).toContain('cloud_attributes/visibility/metadata.json');
+  const steps = m.f.calls.slice(before).map((c) => ({ path: new URL(c.url).pathname, method: c.init.method ?? 'GET', range: new Headers(c.init.headers).get('Range') }));
+  expect(steps.slice(0, 4).map((x) => x.path)).toEqual(['/iv/api/site/7/storage/download/prefix/signed/url', '/iv/api/site/7/affine_ref_sys/9', '/base/7/pre/fix/cloud/metadata.json', '/base/7/pre/fix/cloud_attributes/visibility/metadata.json']);
+  const rest = steps.slice(4);
+  expect(rest.filter((x) => x.method === 'GET').map((x) => [x.path, x.range])).toEqual([
+    ['/base/7/pre/fix/cloud/hierarchy.bin', 'bytes=0-21'],
+    ['/base/7/pre/fix/cloud_attributes/visibility/hierarchy.bin', 'bytes=0-43'],
+  ]);
+  expect(rest.filter((x) => x.method === 'HEAD').map((x) => x.path).sort()).toEqual(['/base/7/pre/fix/cloud/hierarchy.bin', '/base/7/pre/fix/cloud/octree.bin', '/base/7/pre/fix/cloud_attributes/visibility/hierarchy.bin', '/base/7/pre/fix/cloud_attributes/visibility/octree.bin']);
+  expect(rest).toHaveLength(6);
   expect(Object.keys(opened).sort()).toEqual(['contentBox', 'matrix', 'metadata', 'visibility']);
   expect(opened.visibility).toEqual({ firstChunkSize: 44 });
-  expect(m.f.calls.some((c) => c.url.includes('hierarchy.bin') || c.url.includes('octree.bin'))).toBe(false);
-  expect(JSON.stringify(opened)).not.toMatch(/https?:\/\//);
+  await tick();
+  const version = mc.writes.find((w) => w.key.includes('|hierarchy|0|'))!.key.split('|')[4]!;
+  const text = JSON.stringify(opened);
+  expect(text).not.toMatch(/https?:\/\//);
+  expect(text).not.toContain(version);
 });
 
 describe('UT-62 site_transform は 12 項目を行優先で返し、取れなければ失敗にする', () => {
@@ -565,17 +586,17 @@ describe('UT-65 可視性の metadata は 404 でだけ無しと判定し、他�
 
 it('UT-67 cloud:cancel は渡した requestId の取得だけを切る', async () => {
   const { route, held } = holdRoute();
-  const m = await backendFixture({ 'cloud/hierarchy.bin': route });
+  const m = await backendFixture({ 'cloud/hierarchy.bin': rootOr(route) });
   const handle = await m.openSite();
   await m.call(CHANNELS.datasetOpen, handle, 1);
-  const reads = [1, 2, 3].map((id) => m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: id })));
+  const reads = [1, 2, 3].map((id) => m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: id, offset: 100 })));
   await tick();
   expect(held).toHaveLength(3);
   expect(await m.call(CHANNELS.cloudCancel, [1, 2])).toEqual({ ok: true, value: undefined });
   expect(held.map((h) => h.call.init.signal?.aborted)).toEqual([true, true, false]);
   expect(await reads[0]).toMatchObject({ ok: false, error: { kind: 'aborted' } });
   expect(await reads[1]).toMatchObject({ ok: false, error: { kind: 'aborted' } });
-  held[2]!.resolve(partialResponse(new Uint8Array(22), 0));
+  held[2]!.resolve(partialResponse(new Uint8Array(22), 100));
   expect(await reads[2]).toMatchObject({ ok: true });
   expect(await m.call(CHANNELS.cloudCancel, [999, 3])).toEqual({ ok: true, value: undefined });
 });
@@ -603,10 +624,10 @@ it('UT-68 site:close で親が切れて全部止まり、保持と許可を捨�
 });
 
 it('UT-69 site:open は前のサイトを閉じ、handle を使い回さない', async () => {
-  const m = await backendFixture({ 'cloud/hierarchy.bin': hang });
+  const m = await backendFixture({ 'cloud/hierarchy.bin': rootOr(hang) });
   const a1 = await m.openSite(7);
   await m.call(CHANNELS.datasetOpen, a1, 1);
-  const running = m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle: a1 }));
+  const running = m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle: a1, offset: 100 }));
   await tick();
   const b = await m.openSite(8);
   expect(await running).toMatchObject({ ok: false, error: { kind: 'aborted' } });
@@ -627,20 +648,20 @@ describe('UT-70 開いていないデータセットと重なる requestId を�
   });
   it('b. 未完了の requestId は拒み、c. 完了済みの requestId は受ける', async () => {
     const { route, held } = holdRoute();
-    const m = await backendFixture({ 'cloud/hierarchy.bin': route });
+    const m = await backendFixture({ 'cloud/hierarchy.bin': rootOr(route) });
     const handle = await m.openSite();
     await m.call(CHANNELS.datasetOpen, handle, 1);
-    const first = m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: 5 }));
+    const first = m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: 5, offset: 100 }));
     await tick();
     const count = m.f.calls.length;
-    expect(await m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: 5 }))).toMatchObject(rejected);
+    expect(await m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: 5, offset: 100 }))).toMatchObject(rejected);
     expect(m.f.calls.length).toBe(count);
-    held[0]!.resolve(partialResponse(new Uint8Array(22), 0));
+    held[0]!.resolve(partialResponse(new Uint8Array(22), 100));
     expect(await first).toMatchObject({ ok: true });
-    const again = m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: 5 }));
+    const again = m.call(CHANNELS.cloudReadHierarchy, readRequest({ handle, requestId: 5, offset: 100 }));
     await tick();
     expect(held).toHaveLength(2);
-    held[1]!.resolve(partialResponse(new Uint8Array(22), 0));
+    held[1]!.resolve(partialResponse(new Uint8Array(22), 100));
     expect(await again).toMatchObject({ ok: true });
   });
   it('d. streamable が偽のデータセットで dataset:open', async () => {
@@ -875,5 +896,601 @@ describe('UT-77 データセットの実データの箱を読み、読めなけ�
     const opened = await m.session.openDataset(1);
     expect(opened.contentBox).toEqual(expected);
     expect(opened.metadata.boundingBox).toEqual(REAL_META.boundingBox);
+  });
+});
+
+// ---- キャッシュの経路・PinSource・キャッシュの読み(詳細設計 §8.2.3・§8.6・§8.10) ----
+
+const tmpDir = useTmp();
+const NODE_RAW = new Uint8Array(72).fill(5);
+const NODE_Z = brotliCompressSync(NODE_RAW);
+const NODE_SIZE = NODE_Z.length;
+const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
+const enc = (v: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(v));
+const isHead = (c: Call): boolean => c.init.method === 'HEAD';
+const rangeOfCall = (c: Call): string | null => new Headers(c.init.headers).get('Range');
+/** octree.bin(位置 100・300・500・700 にノード)。HEAD は大きさと ETag、Range は中身。 */
+function octree(etag: string | null = '"o1"'): Route {
+  const body = new Uint8Array(1000);
+  for (const at of [100, 300, 500, 700]) body.set(NODE_Z, at);
+  return fileBody(body, etag);
+}
+function fileBody(body: Uint8Array, etag: string | null): Route {
+  const tag: Record<string, string> = etag === null ? {} : { ETag: etag };
+  return (c) => {
+    if (isHead(c)) return new Response(null, { status: 200, headers: { 'Content-Length': String(body.length), ...tag } });
+    const m = /^bytes=(\d+)-(\d+)$/.exec(rangeOfCall(c) ?? '');
+    if (m === null) return new Response(body as BodyInit, { status: 200, headers: tag });
+    return new Response(body.slice(Number(m[1]), Number(m[2]) + 1) as BodyInit, { status: 206, headers: { 'Content-Range': `bytes ${m[1]}-${m[2]}/${body.length}`, ...tag } });
+  };
+}
+const CACHE_ROUTES = (): Record<string, Route> => ({ 'cloud/hierarchy.bin': fileRoute(200, '"h1"'), 'cloud/octree.bin': octree() });
+const VIS_ROUTES = (): Record<string, Route> => ({ 'visibility/metadata.json': () => json(VISIBILITY_META), 'visibility/hierarchy.bin': fileRoute(200, '"vh"'), 'visibility/octree.bin': fileRoute(200, '"vo"') });
+const nodeReq = (over: Partial<CloudReadRequest> = {}) => ({ ...readRequest({ offset: 100, size: NODE_SIZE, ...over }), expectedBytes: 72 });
+/** 版を求める経路(cacheRoutes)と偽の DiskCache で一覧を読んだ状態。 */
+async function cached(routes: Readonly<Record<string, Route>> = {}, options: SiteFixtureOptions = {}) {
+  const mc = memoryCache();
+  const m = siteFixture({ ...CACHE_ROUTES(), ...routes }, { cacheRoutes: true, instanceId: 'i1', cache: mc.cache, ...options });
+  await m.session.listDatasets();
+  return { m, mc };
+}
+/** 書き込みの列が根の塊を書いた鍵から版を読む。 */
+const versionIn = (keys: Iterable<string>): string | undefined => [...keys].find((k) => k.includes('|hierarchy|0|'))?.split('|')[4];
+const nodeKey = (version: string, offset = 100, datasetId = 1, siteId = 7, instanceId = 'i1') => cloudKey({ instanceId, siteId, datasetId, version, layer: 'cloud', file: 'octree', offset, size: NODE_SIZE });
+const octreeGets = (f: { readonly calls: readonly Call[] }): Call[] => callsTo(f, 'octree.bin').filter((c) => !isHead(c) && rangeOfCall(c) !== 'bytes=0-0');
+/** m の client と許可を使い回した別の SiteSession。 */
+function sessionLike(m: ReturnType<typeof siteFixture>, deps: Partial<SiteSessionDeps> & { handle: number }): SiteSession {
+  return new SiteSession({ client: m.client, allowlist: m.allowlist, gate: m.gate, openGate: new ReadGate(4, Number.POSITIVE_INFINITY), resolveHost: async () => ['8.8.8.8'], siteId: 7, now: m.now, sleep: async () => undefined, ...deps });
+}
+
+describe('UT-490 probe は HEAD を使い、拒まれたら Range 0-0 の GET の全長へ切り替える', () => {
+  const ranged: Route = (c) => new Response(new Uint8Array(1) as BodyInit, { status: 206, headers: { 'Content-Range': 'bytes 0-0/1234', ETag: '"e"' } });
+  const head = (answer: () => Response): Route => (c) => (isHead(c) ? answer() : ranged(c));
+  it.each<[string, () => Response]>([
+    ['a. 200 で Content-Length 1234', () => new Response(null, { status: 200, headers: { 'Content-Length': '1234', ETag: '"e"' } })],
+    ['b. 403', () => status(403)],
+    ['c. 405', () => status(405)],
+    ['d. 501', () => status(501)],
+    ['e. 200 で Content-Length 無し', () => new Response(null, { status: 200, headers: { ETag: '"e"' } })],
+  ])('%s', async (name, answer) => {
+    const { m } = await cached({ 'cloud/octree.bin': head(answer), 'cloud/hierarchy.bin': head(answer) });
+    expect(await m.session.probe(1, { layer: 'cloud', file: 'octree' })).toEqual({ size: 1234, etag: '"e"' });
+    const gets = callsTo(m.f, 'octree.bin').filter((c) => !isHead(c));
+    if (name.startsWith('a')) expect(gets).toHaveLength(0);
+    else {
+      expect(gets.map(rangeOfCall)).toEqual(['bytes=0-0']);
+      expect(gets[0]!.init.signal?.aborted).toBe(true);
+      // 一度拒まれたらこのセッションでは HEAD を試さない。
+      const heads = m.f.calls.filter(isHead).length;
+      expect(await m.session.probe(1, { layer: 'cloud', file: 'hierarchy' })).toEqual({ size: 1234, etag: '"e"' });
+      expect(m.f.calls.filter(isHead)).toHaveLength(heads);
+    }
+    for (const c of [...callsTo(m.f, 'octree.bin'), ...callsTo(m.f, 'hierarchy.bin')]) expect(bearer(c)).toBeNull();
+  });
+});
+
+describe('UT-W203 probe と版の分岐', () => {
+  it('a. HEAD が 200 で ETag 無しでも版を求める', async () => {
+    const { m, mc } = await cached({ 'cloud/hierarchy.bin': fileRoute(200, null), 'cloud/octree.bin': octree(null) });
+    await m.session.openDataset(1);
+    await tick();
+    expect(versionIn(mc.writes.map((w) => w.key))).toMatch(/^[0-9a-f]{64}$/);
+  });
+  it.each<[string, Route]>([
+    ['b. 代わりの GET が 200', (c) => (isHead(c) ? status(403) : rangeOfCall(c) === 'bytes=0-0' ? new Response(new Uint8Array(1000) as BodyInit, { status: 200 }) : fileRoute(200)(c))],
+    ['c. 代わりの GET の Content-Range が bytes 0-0/*', (c) => (isHead(c) ? status(405) : rangeOfCall(c) === 'bytes=0-0' ? new Response(new Uint8Array(1) as BodyInit, { status: 206, headers: { 'Content-Range': 'bytes 0-0/*' } }) : fileRoute(200)(c))],
+  ])('%s は版が null で dataset:open は成功する', async (name, route) => {
+    const { m, mc } = await cached({ 'cloud/hierarchy.bin': route });
+    await expect(m.session.openDataset(1)).resolves.toMatchObject({ visibility: null });
+    await tick();
+    expect(mc.writes).toEqual([]);
+    if (name.startsWith('b')) expect(callsTo(m.f, 'hierarchy.bin').find((c) => rangeOfCall(c) === 'bytes=0-0')!.init.signal?.aborted).toBe(true);
+  });
+  it('d. 可視性の無いデータセットは可視性の分を無しにして版を求める', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    await tick();
+    expect(versionIn(mc.writes.map((w) => w.key))).toMatch(/^[0-9a-f]{64}$/);
+    expect(m.f.calls.filter((c) => c.url.includes('visibility/') && c.url.includes('.bin'))).toEqual([]);
+  });
+});
+
+describe('UT-491 PinSource の取得は一時ファイルへ流して長さと SHA-256 を求め、.nvr は 206 だけを受ける', () => {
+  const nvr = Uint8Array.from({ length: 100 }, (_, i) => (i * 7) & 0xff);
+  const disk = async () => {
+    const d = await DiskCache.open({ dir: join(tmpDir(), 'cloud'), kind: 'cloud' });
+    await d.setLimit(1e9);
+    return d;
+  };
+  it('a. ノードの範囲と b. 大きさ 100 の .nvr を 206 で', async () => {
+    const { m } = await cached({ 'pano/1.nvr': fileBody(nvr, '"n1"') });
+    const d = await disk();
+    const key = nodeKey('v');
+    const writer = await d.beginWrite(key, null);
+    const got = await m.session.fetchTo(1, { layer: 'cloud', file: 'octree' }, 100, NODE_SIZE, writer, new AbortController().signal);
+    expect(got).toMatchObject({ length: NODE_SIZE, sha256: sha(NODE_Z) });
+    await writer.commit(got);
+    expect(Buffer.from((await d.get(key))!).equals(NODE_Z)).toBe(true);
+    const panoKey = cloudKey({ instanceId: 'i1', siteId: 7, datasetId: 1, version: 'nvr', layer: 'cloud', file: 'octree', offset: 0, size: 100 });
+    const w2 = await d.beginWrite(panoKey, null);
+    const nv = await m.session.fetchTo(1, { storagePath: '7/pre/fix/pano/1.nvr' }, 0, 100, w2, new AbortController().signal);
+    expect(nv).toEqual({ length: 100, sha256: sha(nvr), etag: '"n1"', total: 100 });
+    expect(rangeOfCall(callsTo(m.f, 'pano/1.nvr').at(-1)!)).toBe('bytes=0-99');
+    expect(callsTo(m.f, 'pano/1.nvr').at(-1)!.url).toContain('/base/7/pre/fix/pano/1.nvr');
+    await w2.commit(nv);
+    expect(Buffer.from((await d.get(panoKey))!).equals(nvr)).toBe(true);
+  });
+  it('c. 同じ .nvr を 200 で取ると invalid で書かない', async () => {
+    const { m } = await cached({ 'pano/1.nvr': () => new Response(nvr as BodyInit, { status: 200 }) });
+    const d = await disk();
+    const key = nodeKey('c');
+    const writer = await d.beginWrite(key, null);
+    await expect(m.session.fetchTo(1, { storagePath: '7/pre/fix/pano/1.nvr' }, 0, 100, writer, new AbortController().signal)).rejects.toMatchObject({ kind: 'invalid' });
+    await writer.abort();
+    expect(d.has(key.text)).toBe(false);
+  });
+});
+
+describe('UT-492 listImages は id・データセット・storage_file_path だけを返す', () => {
+  it('余分な項目と目印を落とす', async () => {
+    const { m } = await cached({ '/images': () => json([{ id: 1, dataset_id: 1, storage_file_path: '7/pre/fix/pano/1.nvr', file_path: '1.nvr', hidden: false, secret: 'MARK' }, { id: 2, dataset_id: 2, storage_file_path: '7/p/pano/2.nvr', extra: { MARK: 1 } }]) });
+    expect(await m.session.listImages()).toEqual([
+      { id: 1, datasetId: 1, storagePath: '7/pre/fix/pano/1.nvr' },
+      { id: 2, datasetId: 2, storagePath: '7/p/pano/2.nvr' },
+    ]);
+    const call = callsTo(m.f, '/images')[0]!;
+    expect(call.url).toBe('https://x.example/iv/api/site/7/images');
+    expect(call.init.method ?? 'GET').toBe('GET');
+    expect(bearer(call)).toBe('Bearer opaque');
+  });
+});
+
+describe('UT-493 dataset:open は版が求まると、そのデータセットの別の版の PIN していない記録を消す', () => {
+  it('版 1 の PIN していない記録だけを消し、版 2 のキーで書く', async () => {
+    const d = await DiskCache.open({ dir: join(tmpDir(), 'cloud'), kind: 'cloud', hasPin: () => true });
+    await d.setLimit(1e9);
+    const write = async (key: ReturnType<typeof nodeKey>, pin: string | null) => {
+      const w = await d.beginWrite(key, pin);
+      await w.write(NODE_Z);
+      await w.commit({ length: NODE_SIZE, sha256: sha(NODE_Z) });
+    };
+    const oldA = nodeKey('v1', 100);
+    const pinnedA = nodeKey('v1', 300);
+    const otherB = nodeKey('v1', 100, 2);
+    await write(oldA, null);
+    await write(pinnedA, 'P');
+    await write(otherB, null);
+    const m = siteFixture(CACHE_ROUTES(), { cacheRoutes: true, instanceId: 'i1', cache: d });
+    await m.session.listDatasets();
+    await m.session.openDataset(1);
+    await vi.waitFor(() => expect(d.has(oldA.text)).toBe(false));
+    expect(d.has(pinnedA.text)).toBe(true);
+    expect(d.has(otherB.text)).toBe(true);
+    await m.session.readNode(nodeReq({ offset: 500, requestId: 2 }));
+    // 同じ応答から求めた版(版 2)のキーで根の塊とノードを書く。
+    const probe = await cached();
+    await probe.m.session.openDataset(1);
+    await tick();
+    const v2 = versionIn(probe.mc.writes.map((w) => w.key))!;
+    expect(v2).not.toBe('v1');
+    const root = cloudKey({ instanceId: 'i1', siteId: 7, datasetId: 1, version: v2, layer: 'cloud', file: 'hierarchy', offset: 0, size: 22 });
+    await vi.waitFor(() => expect([d.has(root.text), d.has(nodeKey(v2, 500).text)]).toEqual([true, true]));
+  });
+});
+
+describe('UT-494 根の塊はメインが先に読み、レンダラの最初の要求へ 1 回だけ通信せずに返す', () => {
+  it('両層の根の塊の HTTP は dataset:open の中の 1 本ずつ', async () => {
+    const { m, mc } = await cached(VIS_ROUTES());
+    await m.session.openDataset(1);
+    const roots = () => [callsTo(m.f, 'cloud/hierarchy.bin'), callsTo(m.f, 'visibility/hierarchy.bin')].map((cs) => cs.filter((c) => /^bytes=0-(21|43)$/.test(rangeOfCall(c) ?? '')).length);
+    expect(roots()).toEqual([1, 1]);
+    const first = await m.session.readHierarchy(readRequest({ requestId: 1 }));
+    const vis = await m.session.readHierarchy(readRequest({ layer: 'visibility', size: 44, requestId: 2 }));
+    expect(Buffer.from(first).equals(Buffer.from(Uint8Array.from({ length: 22 }, (_, i) => i)))).toBe(true);
+    expect(vis).toHaveLength(44);
+    expect(mc.reads).toEqual([]);
+    await tick();
+    expect(mc.writes.filter((w) => w.key.includes('|hierarchy|0|'))).toHaveLength(2);
+    const again = await m.session.readHierarchy(readRequest({ requestId: 3 }));
+    const visAgain = await m.session.readHierarchy(readRequest({ layer: 'visibility', size: 44, requestId: 4 }));
+    expect(Buffer.from(again).equals(Buffer.from(first))).toBe(true);
+    expect(visAgain).toHaveLength(44);
+    expect(mc.reads.filter((k) => k.includes('|hierarchy|0|'))).toHaveLength(2);
+    expect(roots()).toEqual([1, 1]);
+  });
+});
+
+describe('UT-495 記録があれば通信せずに返し、同じ門の予約で数える', () => {
+  it('ノードと proxy の塊は 2 回目を記録から返し、読みの間も門の予約に数える', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    const first = await m.session.readNode(nodeReq({ requestId: 1 }));
+    await tick();
+    let release!: () => void;
+    mc.state.holdGet = new Promise<void>((r) => (release = r));
+    const second = m.session.readNode(nodeReq({ requestId: 2 }));
+    await tick();
+    expect(m.gate.inflightBytes).toBe(NODE_SIZE + 72);
+    release();
+    expect(Buffer.from(await second).equals(Buffer.from(first))).toBe(true);
+    expect(Buffer.from(first).equals(Buffer.from(NODE_RAW))).toBe(true);
+    expect(m.gate.inflightBytes).toBe(0);
+    mc.state.holdGet = null;
+    await m.session.readHierarchy(readRequest({ offset: 100, requestId: 3 }));
+    await tick();
+    await m.session.readHierarchy(readRequest({ offset: 100, requestId: 4 }));
+    expect(octreeGets(m.f)).toHaveLength(1);
+    expect(callsTo(m.f, 'cloud/hierarchy.bin').filter((c) => rangeOfCall(c) === 'bytes=100-121')).toHaveLength(1);
+  });
+  it('記録の lastUsed を更新する(実物の DiskCache)', async () => {
+    let now = 1_000;
+    const d = await DiskCache.open({ dir: join(tmpDir(), 'cloud'), kind: 'cloud', now: () => now });
+    await d.setLimit(1e9);
+    const m = siteFixture(CACHE_ROUTES(), { cacheRoutes: true, instanceId: 'i1', cache: d });
+    await m.session.listDatasets();
+    await m.session.openDataset(1);
+    await m.session.readNode(nodeReq({ requestId: 1 }));
+    const version = (await (async () => {
+      const probe = await cached();
+      await probe.m.session.openDataset(1);
+      await tick();
+      return versionIn(probe.mc.writes.map((w) => w.key))!;
+    })());
+    const key = nodeKey(version);
+    await vi.waitFor(() => expect(d.has(key.text)).toBe(true));
+    expect(d.entry(key.text)!.lastUsed).toBe(1_000);
+    now = 9_000;
+    await m.session.readNode(nodeReq({ requestId: 2 }));
+    expect(d.entry(key.text)!.lastUsed).toBe(9_000);
+    expect(octreeGets(m.f)).toHaveLength(1);
+  });
+});
+
+describe('UT-496 記録が無ければ取得して返し、書き込みを待たない', () => {
+  it('書き込みの完了を止めても解凍後の値が返り、圧縮のままを書く', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    await tick();
+    const version = versionIn(mc.writes.map((w) => w.key))!;
+    let release!: () => void;
+    mc.state.holdPut = new Promise<void>((r) => (release = r));
+    const out = await m.session.readNode(nodeReq());
+    expect(Buffer.from(out).equals(Buffer.from(NODE_RAW))).toBe(true);
+    expect(mc.writes.some((w) => w.key.includes('|octree|'))).toBe(false);
+    release();
+    await tick();
+    const write = mc.writes.find((w) => w.key.includes('|octree|'))!;
+    expect(write.key).toBe(`cloud|i1|7|1|${version}|cloud|octree|100|${NODE_SIZE}`);
+    expect(Buffer.from(write.bytes).equals(NODE_Z)).toBe(true);
+  });
+});
+
+describe('UT-497 壊れた記録・開けない記録・解凍に失敗する記録は消して取得し、PIN の記録なら PIN を中断にする', () => {
+  const setup = async () => {
+    const dir = join(tmpDir(), 'cloud');
+    const missing: string[][] = [];
+    const d = await DiskCache.open({ dir, kind: 'cloud', hasPin: () => true, onMissing: (ids) => void missing.push([...ids]) });
+    await d.setLimit(1e9);
+    const m = siteFixture(CACHE_ROUTES(), { cacheRoutes: true, instanceId: 'i1', cache: d });
+    await m.session.listDatasets();
+    await m.session.openDataset(1);
+    const probe = await cached();
+    await probe.m.session.openDataset(1);
+    await tick();
+    const key = nodeKey(versionIn(probe.mc.writes.map((w) => w.key))!);
+    return { d, m, key, dir, missing };
+  };
+  const write = async (d: DiskCache, key: ReturnType<typeof nodeKey>, bytes: Uint8Array, pin: string | null = null) => {
+    const w = await d.beginWrite(key, pin);
+    await w.write(bytes);
+    await w.commit({ length: bytes.length, sha256: sha(bytes) });
+  };
+  it.each<[string, (path: string) => void, Uint8Array]>([
+    ['a. 長さの不一致', (p) => writeFileSync(p, NODE_Z.subarray(0, NODE_SIZE - 1)), NODE_Z],
+    ['b. SHA-256 の不一致', (p) => writeFileSync(p, Buffer.from(NODE_Z).map((v, i) => (i === 0 ? v ^ 0xff : v))), NODE_Z],
+    ['c. 開けない', (p) => rmSync(p), NODE_Z],
+    ['d. 壊れた Brotli', () => undefined, new Uint8Array(NODE_SIZE).fill(0xff)],
+  ])('%s', async (_n, damage, stored) => {
+    const { d, m, key, dir } = await setup();
+    await write(d, key, stored);
+    damage(objectPath(dir, key.hash));
+    const corrupt = d.stats.corrupt;
+    const out = await m.session.readNode(nodeReq());
+    expect(Buffer.from(out).equals(Buffer.from(NODE_RAW))).toBe(true);
+    expect(octreeGets(m.f)).toHaveLength(1);
+    expect(d.stats.corrupt).toBe(corrupt + 1);
+  });
+  it('e. a の記録が PIN に属すれば、その PIN の欠けとして知らせる', async () => {
+    const { d, m, key, dir, missing } = await setup();
+    await write(d, key, NODE_Z, 'P');
+    writeFileSync(objectPath(dir, key.hash), NODE_Z.subarray(0, NODE_SIZE - 1));
+    expect(Buffer.from(await m.session.readNode(nodeReq())).equals(Buffer.from(NODE_RAW))).toBe(true);
+    expect(missing).toEqual([['P']]);
+  });
+});
+
+describe('UT-498 版が null か、キャッシュが無効か、書き込みの停止中は該当する段を飛ばす', () => {
+  const fail = (): Promise<Response> => Promise.reject(new TypeError('fetch failed'));
+  it('a. probe が network で失敗すると版が null で、記録を読まず書かない', async () => {
+    const probeFails = (inner: Route): Route => (c) => (isHead(c) || rangeOfCall(c) === 'bytes=0-0' ? fail() : inner(c));
+    const { m, mc } = await cached({ 'cloud/hierarchy.bin': probeFails(fileRoute(200)), 'cloud/octree.bin': probeFails(octree()) });
+    await expect(m.session.openDataset(1)).resolves.toMatchObject({ visibility: null });
+    await m.session.readNode(nodeReq({ requestId: 1 }));
+    await m.session.readNode(nodeReq({ requestId: 2 }));
+    await tick();
+    expect(octreeGets(m.f)).toHaveLength(2);
+    expect([mc.reads, mc.writes]).toEqual([[], []]);
+  });
+  it('b. DiskCache が null なら 2 回とも取得する', async () => {
+    const m = siteFixture(CACHE_ROUTES(), { cacheRoutes: true, instanceId: 'i1', cache: null });
+    await m.session.listDatasets();
+    await m.session.openDataset(1);
+    await m.session.readNode(nodeReq({ requestId: 1 }));
+    await m.session.readNode(nodeReq({ requestId: 2 }));
+    expect(octreeGets(m.f)).toHaveLength(2);
+  });
+  it('c. 書き込みの停止中は記録を読み、無い範囲を書かない', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    await tick();
+    const version = versionIn(mc.writes.map((w) => w.key))!;
+    mc.state.writable = false;
+    mc.records.set(nodeKey(version).text, NODE_Z);
+    const writes = mc.writes.length;
+    expect(Buffer.from(await m.session.readNode(nodeReq({ requestId: 1 }))).equals(Buffer.from(NODE_RAW))).toBe(true);
+    expect(octreeGets(m.f)).toHaveLength(0);
+    await m.session.readNode(nodeReq({ offset: 300, requestId: 2 }));
+    await tick();
+    expect(octreeGets(m.f)).toHaveLength(1);
+    expect(mc.writes).toHaveLength(writes);
+  });
+});
+
+describe('UT-499 ログインしてオンラインのとき、記録はそのセッションで開けたデータセットにしか使わない', () => {
+  it.each<[string, Record<string, Route>]>([
+    ['a. 署名付き URL の発行が 403', { 'signed/url': () => status(403) }],
+    ['b. metadata.json が 403', { 'cloud/metadata.json': () => status(403) }],
+  ])('%s は dataset:open が forbidden で cloud:read-node は invalidArgument', async (_n, routes) => {
+    const { m, mc } = await cached(routes);
+    mc.records.set(nodeKey('any').text, NODE_Z);
+    await expect(m.session.openDataset(1)).rejects.toMatchObject({ kind: 'forbidden' });
+    await expect(m.session.readNode(nodeReq())).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(mc.reads).toEqual([]);
+  });
+  it('c. 開いた後に閉じた handle の要求は aborted で記録を読まない', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    m.session.close();
+    await expect(m.session.readNode(nodeReq())).rejects.toMatchObject({ kind: 'aborted' });
+    expect(mc.reads).toEqual([]);
+  });
+  it('d. PIN していないサイトを開いたままログアウトしてサイトが閉じた後の要求は aborted', async () => {
+    const m = await backendFixture();
+    const handle = await m.openSite();
+    expect(await m.call(CHANNELS.datasetOpen, handle, 1)).toMatchObject({ ok: true });
+    expect(await m.call(CHANNELS.authLogout)).toMatchObject({ ok: true });
+    expect(await m.call(CHANNELS.cloudReadNode, { ...nodeReq(), handle })).toMatchObject({ ok: false, error: { kind: 'aborted' } });
+  });
+});
+
+describe('UT-501 別のインスタンス・サイトの同じデータセット ID の記録を使わない', () => {
+  it('インスタンス B・サイト s2 は A の記録を読まずに取得する', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    await m.session.readNode(nodeReq());
+    await tick();
+    const before = octreeGets(m.f).length;
+    for (const deps of [{ instanceId: 'i2', siteId: 7, handle: 2 }, { instanceId: 'i1', siteId: 8, handle: 3 }]) {
+      const other = sessionLike(m, { ...deps, cache: mc.cache });
+      await other.listDatasets();
+      await other.openDataset(1);
+      const hits = mc.reads.length;
+      await other.readNode(nodeReq({ handle: deps.handle }));
+      expect(mc.reads.slice(hits).every((k) => !k.startsWith('cloud|i1|7|'))).toBe(true);
+    }
+    expect(octreeGets(m.f).length - before).toBe(2);
+  });
+});
+
+describe('UT-502 記録から返す途中でサイトが閉じたら返さず枠を戻す', () => {
+  it('aborted で門の予約が 0 に戻る', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    await tick();
+    mc.records.set(nodeKey(versionIn(mc.writes.map((w) => w.key))!).text, NODE_Z);
+    let release!: () => void;
+    mc.state.holdGet = new Promise<void>((r) => (release = r));
+    const reading = m.session.readNode(nodeReq());
+    await tick();
+    expect(m.gate.inflightBytes).toBe(NODE_SIZE + 72);
+    m.session.close();
+    release();
+    await expect(reading).rejects.toMatchObject({ kind: 'aborted' });
+    expect(m.gate.inflightBytes).toBe(0);
+  });
+});
+
+describe('UT-503 書き込みの列は合計 256 MiB までで、溢れた分と同じキーの重複は書かない', () => {
+  it('ちょうど 256 MiB の 2 本は入り、溢れと重複は入らない', () => {
+    const half = MAX_WRITE_QUEUE_BYTES / 2;
+    const puts: string[] = [];
+    const queue = new CacheWriteQueue({ put: (key) => (puts.push(key.text), new Promise<boolean>(() => undefined)), has: () => false });
+    const k = (o: number) => nodeKey('v', o);
+    expect(queue.push(k(1), new Uint8Array(half))).toBe(true);
+    expect(queue.push(k(2), new Uint8Array(half))).toBe(true);
+    expect(queue.queuedBytes).toBe(MAX_WRITE_QUEUE_BYTES);
+    expect(queue.push(k(3), new Uint8Array(1))).toBe(false);
+    expect(queue.push(k(1), new Uint8Array(1))).toBe(false);
+    expect(puts).toEqual([k(1).text]);
+  });
+  it('列が溢れても読みは値を返す', async () => {
+    const { m, mc } = await cached();
+    await m.session.openDataset(1);
+    mc.state.holdPut = new Promise<void>(() => undefined);
+    for (const [i, offset] of [100, 300, 500, 700].entries()) expect(await m.session.readNode(nodeReq({ offset, requestId: i + 1 }))).toHaveLength(72);
+  });
+});
+
+describe('UT-504 close は自分の持ち主の署名付き URL のオリジンだけを外す', () => {
+  it('表示を閉じても仕事のセッションの許可は残る', async () => {
+    const m = siteFixture();
+    const work = sessionLike(m, { handle: 2 });
+    for (const s of [m.session, work]) {
+      await s.listDatasets();
+      await s.openDataset(1);
+    }
+    expect(isAllowed(m.allowlist, FIXTURE_SIGNED)).toBe(true);
+    m.session.close();
+    expect(isAllowed(m.allowlist, FIXTURE_SIGNED)).toBe(true);
+    work.close();
+    expect(isAllowed(m.allowlist, FIXTURE_SIGNED)).toBe(false);
+  });
+});
+
+// ---- キャッシュから開く(詳細設計 §8.10.3・§8.10.4) ----
+
+interface OfflineDatasetDef {
+  readonly id: number;
+  readonly version: string;
+  readonly metadata?: unknown;
+  readonly visibility?: unknown;
+  readonly transform?: boolean;
+}
+
+/** 完了の PIN P(インスタンス i1・サイト 7)の控えと記録を実物の CacheService に置く。 */
+async function offlineFixture(defs: readonly OfflineDatasetDef[]) {
+  const cacheDir = join(tmpDir(), 'cache');
+  mkdirSync(cacheDir, { recursive: true });
+  const datasetsBody = enc(defs.map((d) => ({ id: d.id, label: `D${d.id}`, streamable: true, contentBox: null })));
+  const pin = newPin('P', 'i1', 7, 'S', false);
+  pin.state = 'done';
+  pin.site = { name: 'S', siteSha: null, datasetsSha: sha(datasetsBody), siteModelSha: null };
+  const bodies = defs.map((d) => ({ def: d, transform: enc(REAL_TRANSFORM), metadata: enc(d.metadata ?? REAL_META), visibility: d.visibility === undefined ? null : enc(d.visibility) }));
+  pin.datasets = bodies.map((b) => ({ datasetId: b.def.id, version: b.def.version, hierarchyDigest: 'x', transformSha: sha(b.transform), metadataSha: sha(b.metadata), visibilityMetadataSha: b.visibility === null ? null : sha(b.visibility), gridmap: null, bytes: 0, complete: true }));
+  writeFileSync(join(cacheDir, 'pins.json'), serializeLedger([pin]));
+  const sent: CacheView[] = [];
+  const cache = new CacheService({ dir: cacheDir, settings: { settings: DEFAULT_SETTINGS, patch: () => DEFAULT_SETTINGS }, send: (v) => void sent.push(v) });
+  await cache.ready;
+  const disk = cache.cloudCache()!;
+  const write = async (key: CacheKey, bytes: Uint8Array, pinId: string | null = 'P'): Promise<void> => {
+    const w = await disk.beginWrite(key, pinId);
+    await w.write(bytes);
+    await w.commit({ length: bytes.length, sha256: sha(bytes) });
+  };
+  const id = { instanceId: 'i1', siteId: 7 };
+  const root = (layer: 'cloud' | 'visibility', size: number) => Uint8Array.from({ length: size }, (_, i) => (i * 3 + (layer === 'cloud' ? 1 : 2)) & 0xff);
+  await write(apiKey({ ...id, datasetId: null, kind: 'datasets', sha256: sha(datasetsBody) }), datasetsBody);
+  for (const b of bodies) {
+    if (b.def.transform !== false) await write(apiKey({ ...id, datasetId: b.def.id, kind: 'affine_ref_sys', sha256: sha(b.transform) }), b.transform);
+    await write(apiKey({ ...id, datasetId: b.def.id, kind: 'metadata', sha256: sha(b.metadata) }), b.metadata);
+    if (b.visibility !== null) {
+      await write(apiKey({ ...id, datasetId: b.def.id, kind: 'visibility-metadata', sha256: sha(b.visibility) }), b.visibility);
+      await write(cloudKey({ ...id, datasetId: b.def.id, version: b.def.version, layer: 'visibility', file: 'hierarchy', offset: 0, size: 44 }), root('visibility', 44));
+    }
+    await write(cloudKey({ ...id, datasetId: b.def.id, version: b.def.version, layer: 'cloud', file: 'hierarchy', offset: 0, size: 22 }), root('cloud', 22));
+    await write(nodeKey(b.def.version, 100, b.def.id), NODE_Z);
+  }
+  // 起動時の突き合わせは記録を置く前に走って欠けと見なすので、記録をそろえた完了の状態へ戻す。
+  const p = cache.pin('P')!;
+  p.state = 'done';
+  p.reason = null;
+  return { cache, disk, pin: p, store: cache.offlineStore(p), write, sent, root, cacheDir };
+}
+
+describe('UT-595 キャッシュの読みの dataset:open は控えの版と PIN の記録で返し、通信しない', () => {
+  it('a〜c', async () => {
+    const o = await offlineFixture([
+      { id: 1, version: 'v1', visibility: VISIBILITY_META },
+      { id: 2, version: 'v1', metadata: { ...REAL_META, encoding: 'DEFAULT' } },
+      { id: 3, version: 'v1', transform: false },
+    ]);
+    const m = siteFixture();
+    const s = sessionLike(m, { handle: 2, instanceId: 'i1', cache: o.disk, offline: o.store });
+    expect((await s.listDatasets()).map((d) => d.id)).toEqual([1, 2, 3]);
+    const a = await s.openDataset(1);
+    expect(a.matrix).toEqual([1, 0, 0, 5, 0, 1, 0, 6, 0, 0, 1, 7]);
+    expect(a.visibility).toEqual({ firstChunkSize: 44 });
+    expect(a.metadata.firstChunkSize).toBe(22);
+    expect(Buffer.from(await s.readHierarchy(readRequest({ handle: 2 }))).equals(Buffer.from(o.root('cloud', 22)))).toBe(true);
+    expect(Buffer.from(await s.readHierarchy(readRequest({ handle: 2, layer: 'visibility', size: 44, requestId: 2 }))).equals(Buffer.from(o.root('visibility', 44)))).toBe(true);
+    await expect(s.openDataset(2)).rejects.toMatchObject({ kind: 'unsupported', reason: 'encoding' });
+    expect(o.pin.state).toBe('done');
+    await expect(s.openDataset(3)).rejects.toMatchObject({ kind: 'invalid' });
+    expect([o.pin.state, o.pin.reason]).toEqual(['stopped', 'fileMissing']);
+    expect(m.f.calls.filter((c) => !c.url.includes('/datasets'))).toEqual([]);
+    expect(m.f.calls).toEqual([]);
+  });
+});
+
+describe('UT-596 キャッシュの読みは PIN の所属を持つ記録だけを引き、欠けた・壊れた記録は invalid にして PIN を中断にする', () => {
+  it('a〜e', async () => {
+    const o = await offlineFixture([{ id: 1, version: 'v1' }]);
+    const { m } = await cached();
+    await m.session.openDataset(1);
+    expect(m.session.goOffline(o.store)).toEqual([1]);
+    const calls = m.f.calls.length;
+    // a. PIN の所属を持つ記録。
+    expect(Buffer.from(await m.session.readNode(nodeReq({ requestId: 1 }))).equals(Buffer.from(NODE_RAW))).toBe(true);
+    expect(o.pin.state).toBe('done');
+    // d. SHA-256 の合わない記録(PIN の所属あり)。
+    const bad = nodeKey('v1', 700);
+    await o.write(bad, NODE_Z);
+    writeFileSync(objectPath(join(o.cacheDir, 'cloud'), bad.hash), Buffer.from(NODE_Z).map((v, i) => (i === 0 ? v ^ 0xff : v)));
+    const sent = o.sent.length;
+    await expect(m.session.readNode(nodeReq({ offset: 700, requestId: 2 }))).rejects.toMatchObject({ kind: 'invalid' });
+    expect(o.disk.has(bad.text)).toBe(false);
+    expect([o.pin.state, o.pin.reason]).toEqual(['stopped', 'fileMissing']);
+    await vi.waitFor(() => expect(o.sent.length).toBeGreaterThan(sent));
+    // b. 同じ形のキーで PIN の所属を持たない記録、c. 記録の無いノード。
+    await o.write(nodeKey('v1', 300), NODE_Z, null);
+    await expect(m.session.readNode(nodeReq({ offset: 300, requestId: 3 }))).rejects.toMatchObject({ kind: 'invalid' });
+    await expect(m.session.readNode(nodeReq({ offset: 500, requestId: 4 }))).rejects.toMatchObject({ kind: 'invalid' });
+    // 取得・再試行・書き込みをしない。
+    expect(m.f.calls).toHaveLength(calls);
+    expect(m.delays).toEqual([]);
+    // e. 表示は閉じず、残りの記録は読める。
+    expect(await m.session.readNode(nodeReq({ requestId: 5 }))).toHaveLength(72);
+  });
+});
+
+it('UT-596 d・UT-497 e. 欠けた記録を含む控えの項目の complete を偽にする', async () => {
+  const o = await offlineFixture([{ id: 1, version: 'v1' }]);
+  const { m } = await cached();
+  await m.session.openDataset(1);
+  m.session.goOffline(o.store);
+  await expect(m.session.readNode(nodeReq({ offset: 500 }))).rejects.toMatchObject({ kind: 'invalid' });
+  expect(o.pin.datasets[0]!.complete).toBe(false);
+});
+
+describe('UT-597 goOnline の後の dataset:open はオンラインで開き直し、versionChanged を返す', () => {
+  it('同じ版は偽、違う版は真、発行の 403 は forbidden。以後は取得する', async () => {
+    const three = [
+      { id: 1, name: 'a', storage_prefix: 'a', point_cloud_type: 'POTREE2', reference_system_id: 9 },
+      { id: 2, name: 'b', storage_prefix: 'b', point_cloud_type: 'POTREE2', reference_system_id: 9 },
+      { id: 3, name: 'c', storage_prefix: 'c', point_cloud_type: 'POTREE2', reference_system_id: 9 },
+    ];
+    const routes: Record<string, Route> = { '/datasets': () => json(three), 'signed/url': (c) => (prefixOf(c) === 'c' ? status(403) : json({ url: FIXTURE_SIGNED, expires_at_millis: Date.now() + 3_600_000 })) };
+    const probe = await cached(routes);
+    await probe.m.session.openDataset(1);
+    await tick();
+    const v = versionIn(probe.mc.writes.map((w) => w.key))!;
+    const o = await offlineFixture([
+      { id: 1, version: v },
+      { id: 2, version: 'old' },
+      { id: 3, version: 'v1' },
+    ]);
+    const m = siteFixture({ ...CACHE_ROUTES(), ...routes }, { cacheRoutes: true });
+    const s = sessionLike(m, { handle: 2, instanceId: 'i1', cache: o.disk, offline: o.store });
+    await s.listDatasets();
+    for (const id of [1, 2, 3]) await s.openDataset(id);
+    expect(m.f.calls).toEqual([]);
+    await s.goOnline();
+    expect(m.f.calls.map((c) => new URL(c.url).pathname)).toEqual(['/iv/api/site/7/datasets']);
+    expect((await s.openDataset(1)).versionChanged).toBe(false);
+    expect((await s.openDataset(2)).versionChanged).toBe(true);
+    await expect(s.openDataset(3)).rejects.toMatchObject({ kind: 'forbidden' });
+    const before = octreeGets(m.f).length;
+    expect(await s.readNode(nodeReq({ handle: 2, offset: 300 }))).toHaveLength(72);
+    expect(octreeGets(m.f).length).toBe(before + 1);
   });
 });

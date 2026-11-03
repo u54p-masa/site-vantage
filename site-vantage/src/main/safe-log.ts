@@ -12,7 +12,12 @@ export type LogEvent =
   | 'authFailed'
   | 'refreshFailed'
   | 'datasetFailed'
-  | 'readFailed';
+  | 'readFailed'
+  | 'cacheUnavailable'
+  | 'cacheIndexReset'
+  | 'cacheWriteFailed'
+  | 'cacheIndexWriteFailed'
+  | 'pinFailed';
 
 export interface LogFields {
   readonly kind?: ErrorKind;

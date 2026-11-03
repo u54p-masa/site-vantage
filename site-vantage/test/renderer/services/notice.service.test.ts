@@ -59,3 +59,22 @@ describe('UT-303 aborted と busy は知らせず、知らせの値に秘密を�
     expect(n.of('a')).toEqual({ target: 'a', kind: 'server', count: 1 });
   });
 });
+
+describe('UT-W216 オフラインにした失敗の知らせを帯に出さない分岐', () => {
+  it('a offline の間の network の失敗は 3 回出しても出さず、b forbidden と c online の間の network は既存どおり出す', () => {
+    const n = new NoticeService();
+    n.report('cloud', 'server');
+    n.report('sites', 'network');
+    n.setOffline(true);
+    // オフラインになった時点で今ある network の知らせも印へまとめる。
+    expect(n.notices().map((x) => x.kind)).toEqual(['server']);
+    for (let i = 0; i < 3; i++) n.report('app:datasets', 'network');
+    n.report('x', 'offline');
+    expect(n.appNotices()).toEqual([]);
+    n.report('app:y', 'forbidden');
+    expect(n.appNotices()).toEqual([{ target: 'app:y', kind: 'forbidden', count: 1 }]);
+    n.setOffline(false);
+    n.report('app:sites', 'network');
+    expect(n.of('app:sites')).toEqual({ target: 'app:sites', kind: 'network', count: 1 });
+  });
+});

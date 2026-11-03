@@ -22,7 +22,8 @@ describe('preload', () => {
     const { bridge, exposed, invoke, emitter, ipcRenderer } = await load();
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => k !== 'authChanged').concat('onAuthChanged');
+    const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged');
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -48,7 +49,16 @@ describe('preload', () => {
     await bridge.cloudReadHierarchy(read);
     await bridge.cloudReadNode({ ...read, expectedBytes: 2 });
     await bridge.cloudCancel([1]);
-    expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => c !== CHANNELS.authChanged));
+    await bridge.cacheGet();
+    await bridge.cacheClear('cloud');
+    await bridge.cachePin(3, true);
+    await bridge.cacheResume('p');
+    await bridge.cacheCheck('p');
+    await bridge.cacheCancelPin('p');
+    await bridge.cacheUnpin('p');
+    const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
     invoke.mockClear();
     await (bridge.settingsGet as unknown as (...a: unknown[]) => Promise<unknown>)('auth:logout', 'extra');

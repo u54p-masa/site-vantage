@@ -1,6 +1,6 @@
-# test-unit.yml の分割パーツ(PIN の仕事・読みの経路・IPC・サービス・画面)(ディスクキャッシュとサイトの PIN・差分の確認)。帯は UT-400〜UT-599 / UT-W200〜UT-W229。
+# test-unit.yml の分割パーツ(PIN の仕事・全階層の走査・差分)(ディスクキャッシュとサイトの PIN・差分の確認)。帯は UT-400〜UT-599 / UT-W200〜UT-W229 を cache*.yml の 4 パーツで分ける。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: DiskCache はファイルの操作の口(readFile・open・rename・unlink・readdir・mkdir・rm・statfs)と時計を偽物で受ける(詳細設計 §8.8)。実ファイルが要るケースは mkdtemp の一時フォルダ。SHA-256 の期待値は試験の中で node:crypto で求め、本体のコードを通さない。GB は 10^9 バイト。PinJob は偽の PinSource、CacheService は偽の PinJob の上で試す。
+# 共通: DiskCache はファイルの操作の口と時計を偽物で受ける(詳細設計 §8.8)。実ファイルが要るケースは mkdtemp の一時フォルダ。SHA-256 の期待値は試験の中で node:crypto で求め、本体のコードを通さない。GB は 10^9 バイト。PinJob は偽の PinSource の上で試す。PIN はサイト単位の 1 行で、見積もりは {cloud, pano} の 2 つの側。
 cases:
 
   # ---- PIN の仕事(pin-job.ts)----
@@ -13,9 +13,35 @@ cases:
     target: "src/main/cache/pin-job.ts の見積もり"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.7.1"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "偽の PinSource: データセット A(可視性あり)・B(可視性なし)・C(streamable が偽)。A の点群の塊 2 つ・ノード 3 つ、マスクの塊 1 つ・マスク 3 つ、B の塊 1 つ・ノード 2 つ。大きさはすべて別の値。A のノード 1 つの記録はすでにある"
-    expected: "1. 見積もりが A と B の塊とノードとマスクの大きさの和(すでにある記録も含む)。2. C の版も塊も求めない。3. 状態が 待機中 → 見積もり中 → 取得中 の順に変わる"
+    implemented: true
+    input: "偽の PinSource: データセット A(可視性あり)・B(可視性なし)・C(streamable が偽)。A の点群の塊 2 つ・ノード 3 つ、マスクの塊 1 つ・マスク 3 つ、B の塊 1 つ・ノード 2 つ。大きさはすべて別の値。A のノード 1 つの記録はすでにある。マップ・API の応答・画像は無い"
+    expected: "1. estimateBytes.cloud が A と B の塊とノードとマスクの大きさの和(すでにある記録も含む)。2. C の版も塊も求めない。3. 状態が 待機中 → 見積もり中 → 取得中 の順に変わる"
+
+  - id: UT-584
+    type: blackbox
+    title: "点群の側の見積もりに 2D マップの画像と API の応答を含める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts の見積もり"
+    design_ref: "detailed-design.md §8.6.2、functional-design.md §7.7.1"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "includePois が偽。データセット A の gridmap_filename が maps/map.2cm.png(probe 100)、B は無い、C は ../x.png。site・datasets・A と B の affine_ref_sys・metadata・visibility-metadata・site_model の本文の大きさはすべて別の値"
+    expected: "1. estimateBytes.cloud が点群の分 + 100 + 各本文の大きさの和。2. probe は A の画像だけで、B は数えず、C は probe しない。3. pois・poi_types・poi_type_groups を読まない。4. estimateBytes.pano に入らない"
+
+  - id: UT-585
+    type: blackbox
+    title: "POI を含める PIN は 3 つの応答とインスタンスと同じオリジンのアイコンを点群の側で取る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts と src/main/cache/cache-service.ts の POI"
+    design_ref: "detailed-design.md §8.6.2、functional-design.md §7.7.1"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "includePois が真の PIN。poi_types の icon が img/poi_navvis/a.png(HEAD 10)と https://other.example/b.png、POI の icon が null と img/poi_navvis/c.png(HEAD 20)。取得まで進め、中断にして cache:resume する"
+    expected: "1. estimateBytes.cloud に 3 つの応答の大きさと 10・20 が入る。2. a と c は authorizedFetch の HEAD の後に全体を読んで書き、b は取らずに飛ばした数に数える。3. 再開でも includePois が真のまま"
 
   - id: UT-471
     type: blackbox
@@ -26,34 +52,47 @@ cases:
     target: "src/main/cache/pin-job.ts の取得"
     design_ref: "detailed-design.md §8.6.2、requirements.md §3.7"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "UT-470 の状態で取得まで進める。時計を固定する"
-    expected: "1. ノードとマスクの取得は無い記録の分だけで、すでにある記録を取らない。2. 見積もりで読んだ塊を取り直さずに記録として書く。3. 全記録の pins にこの PIN がある。4. 進捗が書くたびに増え、最後に見積もりと件数に一致する。5. 完了で diff が null、checkedAt が時計の値"
+    implemented: true
+    input: "UT-470 と UT-584 の状態で取得まで進める。時計を固定する"
+    expected: "1. ノードとマスクの取得は無い記録の分だけで、すでにある記録を取らない。2. 見積もりで読んだ塊と API の応答を取り直さずに記録として書く。3. 全記録の pins にこの PIN がある。4. 進捗が書くたびに増え、最後に見積もりと件数に一致する。5. 完了で diff が null、checkedAt が時計の値"
+
+  - id: UT-599
+    type: blackbox
+    title: "取得の控えはオフライン用の記録を SHA-256 で指し、datasets の本文は表示に要る項目だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts の段取りの 4"
+    design_ref: "detailed-design.md §8.10.3、detailed-design.md §8.2.2"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "目印の storage_prefix と余分な項目を含むデータセットの一覧と、サイトの行で PIN を取得まで進める"
+    expected: "1. 控えのサイトとデータセットの SHA-256 が、書いた site・datasets・affine_ref_sys・metadata・visibility-metadata・site_model の記録の本文の SHA-256 と一致する。2. datasets の本文の項目が id・label・streamable・reason・contentBox・reference_system_id だけで、storage_prefix の目印が無い。3. それらの記録の pins にこの PIN がある"
 
   - id: UT-472
     type: blackbox
-    title: "容量不足は取得を始めず、shortage を置き、控えと記録を変えない"
+    title: "容量不足は取得を始めず、足りない側ごとに shortage を置き、控えと記録を変えない"
     origin: agent
     status: active
     priority: high
     target: "src/main/cache/pin-job.ts の容量の検査"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.7.2"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "点群の上限 10 GB、他の PIN の見積もり 4×10^9、今回の見積もり 7×10^9 で PIN する"
-    expected: "1. 状態が容量不足。2. shortage が neededBytes 7×10^9・availableBytes 6×10^9・recommendedBytes 21×10^9・recommendedGb 50。3. ノードを取らず、記録と控えが変わらない"
+    implemented: true
+    input: "a. 点群の上限 10 GB・他の PIN の点群 4×10^9 で今回の点群 7×10^9、パノラマ写真は収まる b. パノラマ写真の上限 1 GB・他 0 で今回のパノラマ写真 1.5×10^9、点群は収まる"
+    expected: "1. どちらも状態が容量不足。2. a は shortage.cloud が neededBytes 7×10^9・availableBytes 6×10^9・recommendedBytes 21×10^9・recommendedGb 50 で pano が無い。3. b は shortage.pano が 1.5×10^9・10^9・2.5×10^9・5 で cloud が無い。4. ノードも .nvr も取らず、記録と控えが変わらない"
 
   - id: UT-473
     type: blackbox
-    title: "空きが取得の残りに足りなければ reason diskFull で容量不足にする"
+    title: "空きが両側の取得の残りの和に足りなければ reason diskFull で容量不足にする"
     origin: agent
     status: active
     priority: normal
     target: "src/main/cache/pin-job.ts の空きの検査"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.7.2"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "上限には収まり、statfs の空きを取得の残り − 1 にする"
+    implemented: true
+    input: "両側の上限には収まり、statfs の空きを両側の取得の残りの和 − 1 にする"
     expected: "状態が容量不足で reason が diskFull。ノードを取らない"
 
   - id: UT-474
@@ -65,21 +104,21 @@ cases:
     target: "src/main/cache/pin-job.ts のパノラマ写真の見積もり"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.9"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
+    implemented: true
     input: "listImages が storage_file_path pano/1.nvr・pano/sub-2/a_b.3.nvr・pano/a b.nvr・pano/1.jpg・pano//1.nvr・/pano/1.nvr と、一覧に無いデータセットの pano/9.nvr を返す。probe は大きさ 100・200 を返す"
-    expected: "1. 対象は前の 2 つで、見積もりが 300。2. 他の 5 つは飛ばした数に数え、probe も取得もしない"
+    expected: "1. 対象は前の 2 つで、estimateBytes.pano が 300。2. 他の 5 つは飛ばした数に数え、probe も取得もしない"
 
   - id: UT-475
     type: blackbox
-    title: ".nvr の取得の全長か ETag が probe と違えば invalid で中断"
+    title: ".nvr とマップの画像の取得の全長か ETag が probe と違えば invalid で中断"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/cache/pin-job.ts の .nvr の取得"
+    target: "src/main/cache/pin-job.ts の .nvr とマップの画像の取得"
     design_ref: "detailed-design.md §8.6.2"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "probe が大きさ 100・ETag e1 の .nvr を、応答の全長 a. 100・e1 b. 101・e1 c. 100・e2 で取る"
+    implemented: true
+    input: "probe が大きさ 100・ETag e1 の .nvr を、応答の全長 a. 100・e1 b. 101・e1 c. 100・e2 で取る。マップの画像も同じ 3 通りで取る"
     expected: "a は書いて完了。b・c は書かずに中断で reason が invalid"
 
   - id: UT-476
@@ -91,7 +130,7 @@ cases:
     target: "src/main/cache/pin-job.ts と src/main/cache/cache-service.ts の取り消しと再開"
     design_ref: "detailed-design.md §8.6.2、requirements.md §3.7"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
+    implemented: true
     input: "ノード 10 個の PIN で 4 個を書いたところで cache:cancel-pin を呼び、cache:resume を呼ぶ"
     expected: "1. 取り消しで走っている取得の signal が切れ、状態が中断。2. 4 個の記録が PIN を持って残る。3. 再開で残りの 6 個だけを取って完了"
 
@@ -104,7 +143,7 @@ cases:
     target: "src/main/cache/pin-job.ts の失敗"
     design_ref: "detailed-design.md §8.6.2、requirements.md §4.3"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
+    implemented: true
     input: "3 個目の取得を a. 再試行の後も network b. forbidden c. 書き込みの ENOSPC d. 書き込みの EACCES で失敗させる"
     expected: "1. 状態が中断で reason が順に network・forbidden・diskFull・diskError。2. 4 個目以降を取らない。3. 書き終えた 2 個は PIN を持って残る"
 
@@ -117,22 +156,22 @@ cases:
     target: "src/main/cache/pin-job.ts の見積もり"
     design_ref: "detailed-design.md §8.6.2"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "完了の PIN の取り直しで、a. 塊の読みが network b. 見積もりの途中で取り消す"
-    expected: "どちらも中断で、控え・記録・記録の pins が仕事の前と同じ"
+    implemented: true
+    input: "完了の PIN の取り直しで、a. 塊の読みが network b. readApi が network c. 見積もりの途中で取り消す"
+    expected: "どれも中断で、控え・記録・記録の pins が仕事の前と同じ"
 
   - id: UT-479
     type: blackbox
-    title: "取り直しは消えた分と変わった分の古い記録から所属を外し、他の PIN に無ければ消す"
+    title: "取り直しは消えた分と変わった分の古い記録から所属を外して消し、新しい分を取る"
     origin: agent
     status: active
     priority: high
     target: "src/main/cache/pin-job.ts の取り直し"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.8"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "PIN P の控えの A が版 2 になり、B が消えた。B の記録の 1 つは別の PIN Q にも属する。差分ありの P を cache:resume する"
-    expected: "1. A の版 1 の記録と、Q に属さない B の記録が消える。2. Q にも属する B の記録は残り、pins が [Q]。3. A は版 2 のキーで取り、P の控えが現況になって完了"
+    implemented: true
+    input: "差分ありの PIN P の控えに対し、現況でデータセット A が版 2・B が消えた・.nvr p1 の ETag が変わった・site_model の本文が変わった。P を cache:resume する"
+    expected: "1. A の版 1 の記録、B の記録、p1 の古い記録、古い site_model の記録が消える。2. A は版 2 のキー、p1 と site_model は新しいキーで取って書く。3. 変わらない記録は取らない。4. P の控えが現況になり完了"
 
   - id: UT-480
     type: blackbox
@@ -143,7 +182,7 @@ cases:
     target: "src/main/cache/pin-job.ts の見積もり"
     design_ref: "detailed-design.md §8.6.2"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
+    implemented: true
     input: "a. 塊の合計が 256 MiB ちょうどと 256 MiB + 1 b. データセット A の proxy が hierarchy.bin の外を指し、B は正しい"
     expected: "a はちょうどなら取得へ進み、+1 は中断で reason が unsupported。b は A を invalid として飛ばした数に数え、B だけで見積もる"
 
@@ -156,9 +195,9 @@ cases:
     target: "src/main/cache/pin-job.ts の差分の確認"
     design_ref: "detailed-design.md §8.6.3、functional-design.md §7.8"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
-    input: "完了の PIN を a. 現況が同じ b. UT-460 の現況 で cache:check する"
-    expected: "1. a は完了で diff が null、checkedAt が今。2. b は差分ありで diff が UT-460 の値。3. どちらも記録のファイルと索引の entries が変わらず、ノードを取らない"
+    implemented: true
+    input: "完了の PIN を a. 現況が同じ b. UT-460 の現況 c. UT-583 の現況 で cache:check する"
+    expected: "1. a は完了で diff が null、checkedAt が今。2. b・c は差分ありで diff がそれぞれ UT-460・UT-583 の値。3. どれも記録のファイルと索引の entries が変わらず、ノード・.nvr・マップの画像の本体を取らない"
 
   - id: UT-482
     type: blackbox
@@ -169,7 +208,7 @@ cases:
     target: "src/main/cache/pin-job.ts の差分の確認"
     design_ref: "detailed-design.md §8.6.3、functional-design.md §7.7.4"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
+    implemented: true
     input: "完了の PIN の確認で、データセット A の発行が 403 を返す。差分ありの PIN でも同じにする"
     expected: "確認が forbidden で終わり、状態がそれぞれ完了・差分ありへ戻り、reason が forbidden。diff に A の削除が出ない"
 
@@ -182,13 +221,13 @@ cases:
     target: "src/main/cache/pin-job.ts と src/main/node-fetcher.ts の PIN の門の定数"
     design_ref: "detailed-design.md §8.6.2、requirements.md §4.1"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
-    implemented: false
+    implemented: true
     input: "応答を止めてノード 300 個の PIN を取得へ進める。同時に表示の cloud:read-node を 1 本投入する"
     expected: "1. 仕事の同時の取得が 4 本ちょうど。2. 表示の門の実行と予約の数が仕事で増えず、表示の要求はすぐ走る"
 
   - id: UT-484
     type: blackbox
-    title: "PIN した後の cache/ の全ファイルにトークン・署名付き URL・metadata が無い"
+    title: "PIN した後の cache/ の全ファイルにトークン・署名付き URL・storage_prefix が無い"
     origin: agent
     status: active
     priority: high
@@ -196,610 +235,164 @@ cases:
     design_ref: "functional-design.md §7.2、requirements.md §4.2"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
     implemented: false
-    input: "mkdtemp の実フォルダと偽の IVION で、目印のトークン・署名付き URL と、目印を入れた metadata.json・データセット名で点群とパノラマ写真を PIN し、終了の書き切りを呼ぶ"
-    expected: "cache/ の下の全ファイルの中身とファイル名に、トークン・署名付き URL・metadata・データセット名の目印が無い。索引の名前はサイトとインスタンスの表示名だけ"
+    input: "mkdtemp の実フォルダと偽の IVION で、目印のトークン・署名付き URL・storage_prefix を返させ、POI を含めてサイトを PIN し、終了の書き切りを呼ぶ"
+    expected: "1. cache/ の下の全ファイル(pins.json を含む)の中身とファイル名に、トークン・署名付き URL・storage_prefix の目印が無い。2. pins.json の名前はサイトの名前だけ"
 
-  # ---- PinSource と SiteSession のキャッシュの経路(site-session.ts)----
-  - id: UT-490
+  # ---- 全階層の走査(hierarchy-walk.ts)----
+  - id: UT-455
     type: blackbox
-    title: "probe は HEAD を使い、拒まれたら Range 0-0 の GET の全長へ切り替える"
+    title: "根から proxy を辿って全塊と全ノードの範囲を列挙する"
     origin: agent
     status: active
     priority: high
-    target: "src/main/site-session.ts の probe"
-    design_ref: "detailed-design.md §8.6.2、functional-design.md §7.9"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "HEAD を a. 200 で Content-Length 1234・ETag \"e\" b. 403 c. 405 d. 501 e. 200 で Content-Length 無し にする。b〜e の GET は 206 で Content-Range bytes 0-0/1234・ETag \"e\"。b の後に同じセッションで別のファイルを probe する"
-    expected: "1. どれも大きさ 1234・ETag \"e\"。2. b〜e の GET は Range: bytes=0-0 で、本文を読まずに signal を切る。3. b の後の probe は HEAD を出さない。4. どの要求にも X-Authorization が無い"
+    target: "src/main/cache/hierarchy-walk.ts"
+    design_ref: "detailed-design.md §8.1、functional-design.md §7.7.1"
+    spec_file: site-vantage/test/main/cache/hierarchy-walk.test.ts
+    implemented: true
+    input: "根の塊が r(子 0 と 1)・r0(葉)・r1(PROXY)。r1 の塊が r1(子 2)・r12(PROXY)、r12 の塊が r12(葉)。塊の読みの関数は offset と size で返す"
+    expected: "1. 塊は根・r1・r12 の 3 つで、読みの関数を r1 と r12 の範囲で 1 回ずつ呼ぶ。2. ノードの範囲は r・r0・r1・r12 の 4 つで、proxy のレコードをノードに数えない。3. 範囲は各レコードの offset と size"
 
-  - id: UT-491
+  - id: UT-456
     type: blackbox
-    title: "PinSource の取得は一時ファイルへ流して長さと SHA-256 を求め、.nvr は 206 だけを受ける"
+    title: "安全な整数を超える範囲とファイルの外を指す塊は invalid"
     origin: agent
     status: active
     priority: high
-    target: "src/main/site-session.ts の PinSource の取得"
-    design_ref: "detailed-design.md §8.6.2、detailed-design.md §5.5"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "a. ノードの範囲 b. 大きさ 100 の .nvr を応答 206 で c. 同じ .nvr を応答 200 で取る"
-    expected: "1. a・b は一時ファイルへ書かれ、長さと試験で求めた SHA-256 が返る。2. b の Range が bytes=0-99。3. c は invalid で書かない"
+    target: "src/main/cache/hierarchy-walk.ts"
+    design_ref: "detailed-design.md §8.6.2"
+    spec_file: site-vantage/test/main/cache/hierarchy-walk.test.ts
+    implemented: true
+    input: "hierarchy.bin の大きさ 1,000 で a. proxy が offset 990・size 10 b. offset 990・size 11 c. ノードの offset が 2^53 d. ノードの size が 2^53"
+    expected: "a は読む。b・c・d は invalid で、b は読みの関数を呼ばない"
 
-  - id: UT-492
+  - id: UT-457
     type: blackbox
-    title: "listImages は id・データセット・storage_file_path だけを返す"
+    title: "塊の読みの失敗と取り消しで走査を止める"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/site-session.ts の listImages"
-    design_ref: "detailed-design.md §8.6.2、functional-design.md §7.9"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "GET /api/site/{id}/images が余分な項目と目印を含む画像 2 件を返す"
-    expected: "要求が X-Authorization 付きの GET /api/site/{id}/images で、戻りの項目が id・データセット・storage_file_path だけ"
+    target: "src/main/cache/hierarchy-walk.ts"
+    design_ref: "detailed-design.md §8.6.2"
+    spec_file: site-vantage/test/main/cache/hierarchy-walk.test.ts
+    implemented: true
+    input: "proxy を 3 つ持つ根で、a. 2 つ目の読みが network b. 1 つ目の読みの最中に signal を切る"
+    expected: "a は network で、3 つ目を読まない。b は aborted で、それ以降を読まない"
 
-  - id: UT-493
+  # ---- 差分(pin-diff.ts)----
+  - id: UT-460
     type: blackbox
-    title: "dataset:open は版が求まると、そのデータセットの別の版の PIN していない記録を消す"
+    title: "点群の差分はデータセット単位で追加・変更・削除を分ける"
     origin: agent
     status: active
     priority: high
-    target: "src/main/site-session.ts の #open"
-    design_ref: "detailed-design.md §8.1、functional-design.md §7.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "偽の DiskCache に、データセット A の版 1 の PIN していない記録と PIN を含む記録、データセット B の記録を置く。A を版 2 になる応答で開く"
-    expected: "1. A の版 1 の PIN していない記録が消える。2. PIN を含む記録と B は残る。3. 版 2 のキーで読み書きする"
-
-  - id: UT-494
-    type: blackbox
-    title: "根の塊はメインが先に読み、レンダラの最初の要求へ 1 回だけ通信せずに返す"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts の readHierarchy"
-    design_ref: "detailed-design.md §8.2.3、detailed-design.md §8.6.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "キャッシュの無い状態で dataset:open し、両層の根の塊(offset 0・size firstChunkSize)を cloud:read-hierarchy で 2 回ずつ読む"
-    expected: "1. 根の塊の HTTP は dataset:open の中の各層 1 本だけ。2. 1 回目の要求は同じバイト列を返し、根の塊の記録が書かれる。3. 2 回目は記録から返る"
-
-  - id: UT-495
-    type: blackbox
-    title: "記録があれば通信せずに返し、同じ門の予約で数える"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts の readNode と readHierarchy"
-    design_ref: "detailed-design.md §8.6.1、functional-design.md §7.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "同じ範囲の cloud:read-node を 2 回読む。2 回目は記録の読みを止めている間に門の予約の数を見る。proxy の塊でも cloud:read-hierarchy を 2 回読む"
-    expected: "1. どちらも octree.bin・hierarchy.bin の HTTP が 1 本。2. 2 回目の値が 1 回目と同じ(ノードは解凍後)。3. 読みの間 mainQueuedBytes が size + expectedBytes で、終わると 0。4. 記録の lastUsed が更新される"
-
-  - id: UT-496
-    type: blackbox
-    title: "記録が無ければ取得して返し、書き込みを待たない"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts の readNode"
-    design_ref: "detailed-design.md §8.6.1、functional-design.md §7.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "偽の DiskCache の書き込みの完了を止めて cloud:read-node を読む"
-    expected: "1. 書き込みの完了を待たずに解凍後のバイト列が返る。2. 書き込みに渡ったのは受信した圧縮のままのバイト列で、キーが UT-400 の形"
-
-  - id: UT-497
-    type: blackbox
-    title: "壊れた記録・開けない記録・解凍に失敗する記録は消して取得する"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts の readNode"
-    design_ref: "detailed-design.md §8.6.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "記録の読みを a. 長さの不一致 b. SHA-256 の不一致 c. 開けない d. 長さと SHA-256 は合うが壊れた Brotli にする"
-    expected: "どれも記録を消し、octree.bin を 1 本取得して正しい値を返す。表示の失敗にしない"
-
-  - id: UT-498
-    type: blackbox
-    title: "版が null か、キャッシュが無効か、書き込みの停止中は該当する段を飛ばす"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts の #open と readNode"
-    design_ref: "detailed-design.md §8.2.3、detailed-design.md §8.6.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "a. probe が network で失敗する b. DiskCache が null c. 書き込みの停止中。どれも同じ範囲を記録に持つ状態で dataset:open と cloud:read-node を 2 回呼ぶ"
-    expected: "1. a・b は dataset:open が成功し、2 回とも取得して記録を読まず書かない。2. c は記録を読み、無い範囲を書かない"
-
-  - id: UT-499
-    type: blackbox
-    title: "記録はそのセッションで開けたデータセットにしか使わない"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts のキャッシュの経路"
-    design_ref: "functional-design.md §7.5、requirements.md §4.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "記録のあるデータセットで a. 署名付き URL の発行が 403 b. metadata.json が 403 で dataset:open し cloud:read-node を呼ぶ c. 開いた後に site:close して同じ handle で呼ぶ d. ログアウトの後に呼ぶ"
-    expected: "a・b は dataset:open が forbidden で、cloud:read-node は invalidArgument。c・d は aborted。どれも記録を読まない"
-
-  - id: UT-500
-    type: blackbox
-    title: "通信できなければ記録があっても dataset:open は失敗する"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/site-session.ts の #open"
-    design_ref: "functional-design.md §7.15、requirements.md §6.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    accepted_constraint: "requirements.md §6.3"
-    input: "前のセッションで全ノードの記録を書いた後、fetch をすべて拒否して同じデータセットを開く"
-    expected: "dataset:open が network で失敗し、cloud:read-node は invalidArgument で記録を読まない"
-
-  - id: UT-501
-    type: blackbox
-    title: "別のインスタンス・サイトの同じデータセット ID の記録を使わない"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts のキャッシュの経路"
-    design_ref: "detailed-design.md §8.2.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "インスタンス A のサイト s1 のデータセット d1 の記録を書く。同じ応答を返す a. インスタンス B の s1 の d1 b. A のサイト s2 の d1 を開いて同じ範囲を読む"
-    expected: "a・b とも octree.bin を取得し、A の記録を読まない"
-
-  - id: UT-502
-    type: blackbox
-    title: "記録から返す途中でサイトが閉じたら返さず枠を戻す"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/site-session.ts の readNode"
-    design_ref: "detailed-design.md §8.6.1、detailed-design.md §5.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "記録の読みを止めている間に site:close し、その後で読みを返す"
-    expected: "aborted でバイト列を返さず、門の予約が 0 に戻る"
-
-  - id: UT-503
-    type: blackbox
-    title: "書き込みの列は合計 256 MiB までで、溢れた分と同じキーの重複は書かない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/site-session.ts の書き込みの列"
-    design_ref: "detailed-design.md §8.6.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "書き込みの完了を止めて、a. 合計がちょうど 256 MiB になる 2 本 b. さらに 1 バイトの 1 本 c. a の 1 本と同じキーの 1 本を取得する"
-    expected: "a の 2 本は列に入る。b と c は書かない。どの読みも値を返す"
-
-  - id: UT-504
-    type: blackbox
-    title: "close は自分の持ち主の署名付き URL のオリジンだけを外す"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/site-session.ts の close と src/main/network-guard.ts の OriginAllowlist"
-    design_ref: "detailed-design.md §8.1、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "表示のセッションと PIN の仕事のセッションが同じ CDN のオリジンの署名付き URL を持ち、表示のセッションを閉じる。次に仕事のセッションを閉じる"
-    expected: "表示を閉じた後も CDN のオリジンは通り、仕事も閉じると通さない"
-
-  # ---- node-fetcher・network-guard の追加 ----
-  - id: UT-510
-    type: blackbox
-    title: "応答の ETag と Content-Range の全長を読む"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/node-fetcher.ts の responseEtag と Content-Range の全長"
-    design_ref: "detailed-design.md §8.1、detailed-design.md §8.6.2"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
-    implemented: false
-    input: "ETag が \"a\"・W/\"a\"・無し。Content-Range が bytes 0-0/1234・bytes 0-0/*・bytes 0-0/abc・items 0-0/1234・無し"
-    expected: "ETag は順に \"a\"・W/\"a\"・null。全長は 1234 だけを返し、他は null"
-
-  - id: UT-511
-    type: blackbox
-    title: "OriginAllowlist の署名付き URL のオリジンは持ち主ごとに付け外す"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/network-guard.ts の OriginAllowlist の addSigned と clearSigned"
-    design_ref: "detailed-design.md §8.1、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/network-guard.test.ts
-    implemented: false
-    input: "持ち主 o1 と o2 が https://cdn.example を、o2 だけが https://cdn2.example を足す。o1 を clearSigned し、次に o2 を clearSigned する。インスタンスのオリジンも足しておく"
-    expected: "1. o1 を外した後も cdn と cdn2 が通る。2. o2 も外すと両方通さない。3. インスタンスのオリジンは通り続ける"
-
-  # ---- 設定と口(settings-store・bridge-api・cache-api・ipc・result)----
-  - id: UT-520
-    type: blackbox
-    title: "cacheLimits は選択肢の値だけを読み、無ければ既定にして知らせない"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/settings-store.ts の normalizeSettings"
-    design_ref: "detailed-design.md §8.3、functional-design.md §7.13"
-    spec_file: site-vantage/test/main/settings-store.test.ts
-    implemented: false
-    input: "cacheLimits を a. 無し b. {cloud: 0, pano: 50} c. {cloud: 500, pano: 0.5} d. {cloud: 3, pano: 0.25} e. {cloud: \"10\", pano: -1} f. {cloud: 20} g. 配列 にして読む"
-    expected: "a は 10・1。b・c はそのまま。d・e はどちらも既定(10・1)。f は 20・1。g は 10・1。どれも loadFailed は偽"
-
-  - id: UT-521
-    type: blackbox
-    title: "settings:update の cacheLimits は選択肢の外を invalidArgument、PIN の合計より小さければ cacheTooSmall"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/ipc.ts の settingsUpdate と src/shared/bridge-api.ts の parseSettingsPatch"
-    design_ref: "detailed-design.md §8.3、detailed-design.md §8.4.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
-    implemented: false
-    input: "点群の PIN の見積もりの合計 5×10^9 で cacheLimits.cloud を a. 3 b. 2 c. 5 d. 20 にする。PIN の無いパノラマ写真で pano を e. 0 にする"
-    expected: "a は invalidArgument、b は cacheTooSmall で detail が 5000000000。どちらも保存しない。c・d・e は反映後の設定を返して保存し、新しい上限を当てる(e は PIN していないパノラマ写真の記録を全部消す)"
-
-  - id: UT-522
-    type: blackbox
-    title: "上限は保存して作り直しても引き継がれる"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/settings-store.ts の patch と読み込み"
-    design_ref: "detailed-design.md §2.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/settings-store.test.ts
-    implemented: false
-    input: "cacheLimits を {cloud: 50, pano: 0.5} に変え、同じ userData で作り直して読む"
-    expected: "読んだ cacheLimits が 50・0.5"
-
-  - id: UT-523
-    type: blackbox
-    title: "キャッシュの口の引数の検証"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/shared/cache-api.ts の引数の検証"
-    design_ref: "detailed-design.md §8.4.1、functional-design.md §7.12"
-    spec_file: site-vantage/test/shared/cache-api.test.ts
-    implemented: false
-    input: "kind を cloud・pano・other・Cloud・null・欠落、handle を 1・0・−1・1.5・文字列、PIN の ID を UUID の文字列・空文字・数値・null にして各口の検証へ渡す"
-    expected: "kind は cloud と pano、handle は正の整数、ID は空でない文字列だけを通す。他は invalidArgument。どの口もパスとキーを引数に持たない"
-
-  - id: UT-524
-    type: blackbox
-    title: "cache:pin の拒否の条件"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/ipc.ts の cache:pin と src/main/cache/cache-service.ts"
-    design_ref: "detailed-design.md §8.4.1、functional-design.md §7.12"
-    spec_file: site-vantage/test/main/ipc.test.ts
-    implemented: false
-    input: "a. 開いているサイトの handle で点群 b. 同じ組でもう一度 c. 同じサイトでパノラマ写真 d. 閉じた handle e. 点群の上限が 0 f. インスタンスが未ログイン"
-    expected: "1. a・c は UUID の PIN の ID を返し、行が待機中で siteName が sites:list で控えた名前。2. b・d・e は invalidArgument、f は forbidden で、行を増やさない"
-
-  - id: UT-525
-    type: blackbox
-    title: "cache:resume と cache:check は状態とログインを確かめる"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/ipc.ts の cache:resume と cache:check"
-    design_ref: "detailed-design.md §8.4.1、functional-design.md §7.7.4"
-    spec_file: site-vantage/test/main/ipc.test.ts
-    implemented: false
-    input: "状態が 待機中・見積もり中・取得中・完了・確認中・差分あり・中断・容量不足の行に cache:resume と cache:check を呼ぶ。中断の行のインスタンスを未ログインにして cache:resume を呼ぶ。知らない ID も渡す"
-    expected: "1. resume は中断・容量不足・差分ありだけを待機中にする。2. check は完了・差分ありだけを列へ足す。3. 他と知らない ID は invalidArgument で状態が変わらない。4. 未ログインは forbidden"
-
-  - id: UT-526
-    type: blackbox
-    title: "cache:cancel-pin と cache:unpin"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/cache/cache-service.ts の取り消しと解除"
-    design_ref: "functional-design.md §7.7.3、functional-design.md §7.7.4"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "a. 待機中・見積もり中・取得中を取り消す b. 確認中(確認の前が完了・差分あり)を取り消す c. 取得中と完了と容量不足の行を解除する"
-    expected: "1. a は中断。2. b は完了と差分ありへ戻る。3. c は行が一覧から消え、その PIN の記録が PIN していない記録になって残り、取得中の仕事は止まる。4. 解除の後に上限に応じた追い出しが走る"
-
-  - id: UT-527
-    type: blackbox
-    title: "インスタンスの削除はキャッシュも消し、ログアウトでは消さない"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/ipc.ts の instancesRemove と onSessionLost"
-    design_ref: "detailed-design.md §8.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/ipc.test.ts
-    implemented: false
-    input: "インスタンス A に完了の PIN と取得中の PIN と PIN していない記録がある。a. A をログアウトする b. 更新が拒否される c. A を instances:remove する"
-    expected: "1. a・b は取得中の仕事が止まって中断になり、記録と行は残る。2. c は A の両方の種類の記録と行が消え、仕事が列から外れる"
-
-  - id: UT-528
-    type: blackbox
-    title: "サイトを開くと SiteSession へ点群の DiskCache を渡し、5 秒後にそのサイトの PIN の確認を頼む"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/ipc.ts の siteOpen と src/main/cache/cache-service.ts の自動の確認"
+    target: "src/main/cache/pin-diff.ts の diffPin"
     design_ref: "detailed-design.md §8.6.3、functional-design.md §7.8"
-    spec_file: site-vantage/test/main/ipc.test.ts
-    implemented: false
-    input: "サイト s1 に点群とパノラマ写真の完了の PIN、s2 に完了の PIN を持つ。点群の上限を a. 10 b. 0 で s1 を site:open し、時計を 4,999 ms と 5,000 ms へ進める"
-    expected: "1. a は SiteSession に DiskCache が渡り、b は null。2. 4,999 ms では確認が列に無く、5,000 ms で s1 の 2 件が確認中か待機中になる。3. s2 は変わらない"
-
-  - id: UT-529
-    type: blackbox
-    title: "結果の種別に cacheTooSmall・diskFull・diskError があり、detail は数値だけ"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/shared/result.ts の ResultError"
-    design_ref: "detailed-design.md §8.4.2"
-    spec_file: site-vantage/test/shared/result.test.ts
-    implemented: false
-    input: "cacheTooSmall の失敗を detail 5000000000 で作り、diskFull・diskError を detail 無しで作る"
-    expected: "1. 種別の集合に 3 つがある。2. cacheTooSmall の detail が 5000000000 で、他は detail を持たない。3. error に URL とパスが無い"
-
-  - id: UT-530
-    type: blackbox
-    title: "キャッシュの口とイベントの戻りに秘密とパスが出ない"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/ipc.ts のキャッシュの口と cache:changed"
-    design_ref: "functional-design.md §7.12、requirements.md §4.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
-    implemented: false
-    input: "目印のトークンと署名付き URL と userData のパスで、cache:pin から取得・失敗・cache:check・cache:get までを通す"
-    expected: "全戻りと cache:changed の直列化と console のスパイに、トークン・署名付き URL・userData のパス・キーの文字列が無い"
-
-  # ---- CacheService(cache-service.ts)----
-  - id: UT-540
-    type: blackbox
-    title: "仕事はアプリ全体で 1 件ずつ、受けた順に行う"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/cache/cache-service.ts の仕事の列"
-    design_ref: "detailed-design.md §8.6.2、functional-design.md §7.7.3"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "偽の PinJob の完了を止め、点群の PIN A、パノラマ写真の PIN B、完了の PIN C の確認を順に頼む。A を終わらせ、B を終わらせる"
-    expected: "1. 走るのは常に 1 件。2. A の間 B は待機中、C は完了のまま列にある。3. 走った順が A・B・C"
-
-  - id: UT-541
-    type: blackbox
-    title: "cache:changed は 250 ms より短い間隔では送らず、最後の値を送る"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/cache/cache-service.ts の cache:changed"
-    design_ref: "detailed-design.md §8.4.1"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "時刻 0・100・200 ms に進捗を変え、249 ms と 250 ms へ進める"
-    expected: "0 ms に 1 回、249 ms までは送らず、250 ms に 200 ms の値を 1 回送る"
-
-  - id: UT-542
-    type: blackbox
-    title: "CacheView の形"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/cache/cache-service.ts の CacheView"
-    design_ref: "detailed-design.md §8.4.1"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "取得中と容量不足と差分ありの PIN を持つ状態で cache:get の値を作る"
-    expected: "1. 種類ごとのキーが limitGb・usedBytes・pinnedUsedBytes・pinnedEstimateBytes・writeFailure・indexReset・pins。2. 行にインスタンスの表示名・ログイン済みか・進捗(済んだバイトと件数・全体の件数)・diff・shortage がある。3. 行に datasetId・version・hierarchyDigest・storage_file_path・etag が無い"
-
-  - id: UT-543
-    type: blackbox
-    title: "起動時に上限が PIN の合計より小さければ合計以上で最小の選択肢へ上げて保存する"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/cache/cache-service.ts の生成"
-    design_ref: "detailed-design.md §8.3、functional-design.md §7.13"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "設定の上限が点群 10・パノラマ写真 1 で、索引の PIN の見積もりの合計が a. 点群 12×10^9 b. 点群 600×10^9 c. パノラマ写真 1×10^9 で作る"
-    expected: "a は点群の上限を 20 にして SettingsStore へ書く。b は 500 にする。c は変えず書かない"
-
-  - id: UT-544
-    type: blackbox
-    title: "キャッシュが無効の種類は読まず書かず、残っている記録を消す"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/cache/cache-service.ts の上限の適用"
-    design_ref: "functional-design.md §7.6、requirements.md §3.7"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "PIN の無い点群に記録を持ち、上限を 0 にする。その後で dataset:open と cloud:read-node を呼ぶ"
-    expected: "1. 記録がすべて消え、usedBytes が 0。2. SiteSession に渡る DiskCache が null で、取得の後に書かない"
-
-  - id: UT-545
-    type: blackbox
-    title: "インスタンスの削除はそのインスタンスの仕事を止めて列から外す"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/cache/cache-service.ts の removeInstance"
-    design_ref: "detailed-design.md §8.6.4"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "A の仕事が走り、B と A の仕事が列で待つ状態で A を削除する"
-    expected: "1. A の仕事の signal が切れ、列から A の仕事が消える。2. 次に B の仕事が走る。3. A の行と記録が両方の種類から消える"
-
-  - id: UT-546
-    type: blackbox
-    title: "終了の時に仕事を止めて索引を書き切り、次の起動で中断になる"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/cache/cache-service.ts の終了"
-    design_ref: "detailed-design.md §8.1、functional-design.md §7.7.3"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "mkdtemp の実フォルダで取得中の PIN を持ち、終了の口を呼び、同じフォルダで作り直す"
-    expected: "1. 仕事の signal が切れ、終了の口が索引の書き込みを待って返る。2. 作り直すとその PIN が中断で、書き終えた記録が残る"
-
-  # ---- テストの差し込み口 ----
-  - id: UT-550
-    type: blackbox
-    title: "cacheStats は種類ごとのヒット・取得・書き込み・追い出し・壊れた記録の数と使用量を返す"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/test-hooks.ts の cacheStats"
-    design_ref: "detailed-design.md §8.4.3"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
-    implemented: false
-    input: "点群で 取得 2・書き込み 2・ヒット 1・壊れた記録 1(取り直し)・追い出し 1 を起こし、cacheStats を読む"
-    expected: "点群の数が順に 1・3・3・1・1 で使用量が索引の合計。パノラマ写真はすべて 0。戻りにパスとキーが無い"
-
-  - id: UT-551
-    type: blackbox
-    title: "SITE_VANTAGE_TEST_CACHE_GB_BYTES は差し込み口が有効で正の整数のときだけ効く"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/main/test-hooks.ts の環境変数の読み"
-    design_ref: "detailed-design.md §8.4.3"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
-    implemented: false
-    input: "差し込み口が有効で値を 1000・0・−1・1.5・abc・未設定、無効で 1000 にする"
-    expected: "有効の 1000 だけ 1 GB が 1,000 バイトになり、他は 10^9"
-
-  # ---- レンダラ ----
-  - id: UT-560
-    type: blackbox
-    title: "cache.service は CacheView の写しを持ち、操作は種類と ID だけを渡す"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/renderer/services/cache.service.ts"
-    design_ref: "detailed-design.md §8.1、functional-design.md §7.12"
-    spec_file: site-vantage/test/renderer/services/cache.service.test.ts
+    spec_file: site-vantage/test/main/cache/pin-diff.test.ts
     implemented: true
-    input: "偽の bridge で起動して cache:get を返し、cache:changed を 2 回送る。clear・pin・resume・check・cancel・unpin を呼ぶ"
-    expected: "1. signal が cache:get の値、次に最後の cache:changed の値。2. 各操作が対応する口を kind・handle・ID だけで呼び、Result をそのまま返す"
+    input: "控え: A(版 1・digest x・100)・B(版 1・digest y・200)・C(版 1・digest z・300)・D(版 1・digest w・400)、どれも complete。現況: A は同じ(100)、B は版 2(250)、C は digest だけ z2(350)、D は表示できない、E は新しい(500)"
+    expected: "1. added が 1 件 500、changed が 2 件で新しい分 600、removed が 1 件 400(D は控えの見積もり)。2. A は数えない。3. 点群の側の refetchBytes が 1,100 で、パノラマ写真の側は 0"
 
-  - id: UT-561
+  - id: UT-461
     type: blackbox
-    title: "上限の変更が cacheTooSmall で拒まれたら値を戻して呼び手へ返す"
+    title: ".nvr の差分は両側に ETag があれば ETag、無ければ大きさで比べる"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/settings.service.ts の patch"
-    design_ref: "detailed-design.md §8.1、functional-design.md §7.10"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    target: "src/main/cache/pin-diff.ts の diffPin"
+    design_ref: "detailed-design.md §8.6.3、functional-design.md §7.8"
+    spec_file: site-vantage/test/main/cache/pin-diff.test.ts
     implemented: true
-    input: "cacheLimits.cloud を 10 から 2 へ変え、settings:update が cacheTooSmall(detail 5000000000)を返す"
-    expected: "patch の戻りが cacheTooSmall と detail で、設定の signal の cloud が 10 に戻る"
+    input: "控えと現況の .nvr: p1 は ETag 同じで大きさ違い、p2 は ETag 違いで大きさ同じ、p3 は控えだけ ETag 無しで大きさ同じ、p4 は両側 ETag 無しで大きさ違い、p5 は控えだけにある、p6 は現況だけにある"
+    expected: "changed が p2・p4、removed が p5、added が p6。p1・p3 は数えない。大きさはパノラマ写真の側に出る"
 
-  - id: UT-562
+  - id: UT-583
     type: blackbox
-    title: "bridge の onCacheChanged は購読と解除ができる"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/renderer/services/bridge.service.ts と src/preload/preload.ts の onCacheChanged"
-    design_ref: "detailed-design.md §8.4.1"
-    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
-    implemented: true
-    input: "2 つ購読して cache:changed を送り、片方を解除してもう一度送る"
-    expected: "1 回目は両方、2 回目は残りだけが受ける。event の sender を渡さない"
-
-  - id: UT-563
-    type: blackbox
-    title: "キャッシュの節のボタンの押せる条件"
+    title: "2D マップの画像・API の応答・アイコンの差分と、側の振り分け"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/app/cache-panel.ts"
-    design_ref: "functional-design.md §7.10"
-    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    target: "src/main/cache/pin-diff.ts の diffPin"
+    design_ref: "detailed-design.md §8.6.3、functional-design.md §7.8"
+    spec_file: site-vantage/test/main/cache/pin-diff.test.ts
     implemented: true
-    input: "a. サイトが開いていない b. 上限 0 c. 開いているサイトの点群が PIN 済み d. 開いていて PIN が無い。消去は PIN していない記録が 0 と 1 バイト"
-    expected: "「このサイトを PIN」は d だけ押せ、サイト名を添える。消去は 1 バイトのときだけ押せる"
+    input: "点群と .nvr は控えと同じ。a. データセット A に gridmap_filename が現れ、B から消え、C の画像は ETag が違う b. site_model の SHA-256 が違い、affine_ref_sys は同じ、控えに poi_types が無い c. アイコン i1 の大きさが違い(両側 ETag 無し)、i2 が消えた"
+    expected: "1. added がマップ A と poi_types、changed がマップ C・site_model・i1、removed がマップ B・i2。2. affine_ref_sys は数えない。3. 大きさはすべて点群の側に出て、パノラマ写真の側は 0"
 
-  - id: UT-564
+  - id: UT-462
     type: blackbox
-    title: "PIN の行の操作は状態とログインで決まり、一覧は進行中を先にサイト名の昇順"
+    title: "complete でない控えは差分に数えず、欠けとして取り直しの対象にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/pin-diff.ts の diffPin"
+    design_ref: "detailed-design.md §8.6.3"
+    spec_file: site-vantage/test/main/cache/pin-diff.test.ts
+    implemented: true
+    input: "控えのデータセット A と .nvr p1 が complete でなく、現況の A は版が違い、p1 は ETag が違う。他に差分は無い"
+    expected: "added・changed・removed がすべて 0 件で、A と p1 が取り直しの対象に入る"
+
+  - id: UT-463
+    type: blackbox
+    title: "取り直しの後の見積もりは側ごとに 今 − 削除 − 変更の古い分 + 追加 + 変更の新しい分"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/app/cache-panel.ts"
-    design_ref: "functional-design.md §7.10"
-    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    target: "src/main/cache/pin-diff.ts の取り直しの後の見積もり"
+    design_ref: "detailed-design.md §8.6.3、functional-design.md §7.8"
+    spec_file: site-vantage/test/main/cache/pin-diff.test.ts
     implemented: true
-    input: "8 つの状態の行をログイン済みで出す。中断・完了・差分ありの行をインスタンスが未ログインで出す。サイト名 b・a・c の完了の行と取得中の行 z を並べる"
-    expected: "1. 操作が functional-design.md §7.10 の表どおり。2. 未ログインの行は再開・差分を確認・取り直すを押せず、ログインが要る旨がある。3. 並びが z・a・b・c"
+    input: "UT-460 の控えと現況(今の点群の見積もりは控えの合計 1,000)に、パノラマ写真の側で今 300・削除 100・追加 50 を足す"
+    expected: "点群の側が 1,000 − 400 − 500 + 500 + 600 = 1,200、パノラマ写真の側が 300 − 100 + 50 = 250"
 
-  - id: UT-565
+  - id: UT-464
     type: blackbox
-    title: "容量不足の行は推奨の選択肢のボタンで上限を変え、使用量の表示は無効を分ける"
+    title: "差分が無ければ件数と大きさがすべて 0"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/cache-panel.ts"
-    design_ref: "functional-design.md §7.10、functional-design.md §7.11"
-    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    target: "src/main/cache/pin-diff.ts の diffPin"
+    design_ref: "detailed-design.md §8.6.3"
+    spec_file: site-vantage/test/main/cache/pin-diff.test.ts
     implemented: true
-    input: "a. recommendedGb 20 の容量不足の行のボタンを押す b. recommendedGb が null の行 c. 上限 10・使用量 3×10^9・PIN 10^9 d. 上限 0"
-    expected: "a は settings:update が cacheLimits.cloud 20 で呼ばれ、cache:resume は呼ばない。b は最大でも足りない旨でボタンが無い。c は使用量・上限・うち PIN を出す。d は無効とだけ出す"
+    input: "点群・パノラマ写真・2D マップ・API の応答・アイコン(POI を含む PIN)のそれぞれで、控えと現況を同じにする"
+    expected: "added・changed・removed の件数と大きさ、refetchBytes、removeBytes が両側ともすべて 0"
 
-  - id: UT-566
-    type: blackbox
-    title: "書き込みの失敗と索引の初期化を上端の帯で種類ごとに 1 件だけ知らせる"
-    origin: agent
-    status: active
-    priority: normal
-    target: "src/renderer/services/cache.service.ts と src/renderer/services/notice.service.ts"
-    design_ref: "detailed-design.md §8.6.1、functional-design.md §7.11"
-    spec_file: site-vantage/test/renderer/services/cache.service.test.ts
-    implemented: true
-    input: "点群の writeFailure が diskFull の cache:changed を 3 回、パノラマ写真の indexReset が真の cache:changed を 2 回送る"
-    expected: "知らせが点群の書き込みの失敗 1 件と、パノラマ写真の索引の初期化 1 件。文言にパスが無い"
-
-  - id: UT-W203
+  # ---- ホワイトボックス ----
+  - id: UT-W204
     type: whitebox
-    title: "probe と版の分岐"
+    title: "走査の proxy の入れ子と可視性の層の分岐"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/site-session.ts の probe と #open"
-    design_ref: "detailed-design.md §8.2.3、detailed-design.md §8.6.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
-    implemented: false
-    input: "a. HEAD が 200 で ETag 無し b. 代わりの GET が 200 c. 代わりの GET の Content-Range が bytes 0-0/* d. 可視性の無いデータセット"
-    expected: "a は ETag 無しで版を求める。b は本文を読まずに切り、c とともに版が null で dataset:open は成功する。d は可視性の分を無しにして版を求める"
+    target: "src/main/cache/hierarchy-walk.ts"
+    design_ref: "detailed-design.md §8.1"
+    spec_file: site-vantage/test/main/cache/hierarchy-walk.test.ts
+    implemented: true
+    input: "a. proxy が 4 段の入れ子 b. 根に proxy が無い c. 可視性の層の塊(上位 4 bit が可視性)"
+    expected: "a は 5 つの塊を順に読む。b は塊 1 つ。c は可視性の値によらず全ノードを列挙する"
 
-  - id: UT-W205
+  - id: UT-W212
     type: whitebox
-    title: "仕事の状態遷移で受けない操作の組の分岐"
+    title: "差分の ETag と complete の組の分岐"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/cache/cache-service.ts の状態遷移"
-    design_ref: "functional-design.md §7.7.4"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
-    implemented: false
-    input: "8 つの状態のそれぞれに resume・check・cancel-pin・unpin を呼ぶ全 32 通り"
-    expected: "遷移が functional-design.md §7.7.4 の図と本文どおりで、受けない組は invalidArgument で状態が変わらない"
+    target: "src/main/cache/pin-diff.ts の diffPin"
+    design_ref: "detailed-design.md §8.6.3"
+    spec_file: site-vantage/test/main/cache/pin-diff.test.ts
+    implemented: true
+    input: "マップの画像とアイコンで、a. ETag が現況だけにあり大きさ同じ b. 両側に ETag が無く大きさ同じ c. 控えが complete でなく ETag が違う。d. API の応答で控えにも現況にも無い種類"
+    expected: "a・b は数えない(ETag が片側だけなら大きさで比べる)。c は差分に数えず取り直しの対象に入る。d は数えない"
+
+  - id: UT-W213
+    type: whitebox
+    title: "PIN の仕事の任意のデータと応答の上限の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/pin-job.ts と src/main/site-session.ts の readApi"
+    design_ref: "detailed-design.md §8.6.2"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "a. poi_types の icon がインスタンスと同じオリジンの絶対 URL と、別のオリジンの絶対 URL b. readApi の本文が 64 MiB ちょうどと 64 MiB + 1 c. 可視性の無いデータセット(visibility-metadata が無い)"
+    expected: "a は同じオリジンを取り、別のオリジンは取らずに飛ばした数に数える。b はちょうどを受け、+1 は記録を書かずに仕事が中断になる。c は visibility-metadata の記録を書かない"

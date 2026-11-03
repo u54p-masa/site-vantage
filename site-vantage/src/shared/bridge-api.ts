@@ -1,5 +1,6 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
+import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result } from './result.ts';
 
@@ -23,6 +24,15 @@ export const CHANNELS = {
   cloudReadNode: 'cloud:read-node',
   cloudCancel: 'cloud:cancel',
   authChanged: 'auth:changed',
+  cacheGet: 'cache:get',
+  cacheClear: 'cache:clear',
+  cachePin: 'cache:pin',
+  cacheResume: 'cache:resume',
+  cacheCheck: 'cache:check',
+  cacheCancelPin: 'cache:cancel-pin',
+  cacheUnpin: 'cache:unpin',
+  cacheChanged: 'cache:changed',
+  connectivityChanged: 'connectivity:changed',
 } as const;
 
 // ---- 設定(詳細設計 §2.1) ----
@@ -46,6 +56,8 @@ export interface AppSettings {
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
+  /** キャッシュの上限(GB。0 は無効。詳細設計 §8.3)。 */
+  readonly cacheLimits: { readonly cloud: number; readonly pano: number };
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -55,6 +67,7 @@ export interface SettingsPatch {
   readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<PanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
+  readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
 }
 
 /** 既定値と範囲(機能設計 §2.6・§2.7)。main が丸めに使い、レンダラが入力の範囲に使う。 */
@@ -63,6 +76,7 @@ export const SETTINGS_LIMITS = {
   rightPanel: { min: 280, max: 560, default: 360 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: { min: 1, max: 5, default: 2 },
+  cacheLimits: CACHE_LIMITS,
 } as const;
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -74,6 +88,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
+  cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
 };
 
 /** settings:get の値。 */
@@ -119,6 +134,39 @@ export interface InstanceView {
   readonly url: string;
   readonly name: string;
   readonly auth: AuthState;
+  readonly connectivity: Connectivity;
+  readonly reason: OfflineReason | null;
+  /** 最後にオンラインだった時刻(ミリ秒)。無ければ null。 */
+  readonly lastOnlineAt: number | null;
+}
+
+// ---- オフライン(詳細設計 §8.10) ----
+
+export type Connectivity = 'online' | 'offline';
+/** notLoggedIn はログインが無い、unreachable は接続できない。 */
+export type OfflineReason = 'notLoggedIn' | 'unreachable';
+
+/** connectivity:changed の値。closedSiteId は閉じたサイト、reopenDatasets は版が違うので開き直すデータセット。 */
+export interface ConnectivityChanged {
+  readonly instanceId: string;
+  readonly connectivity: Connectivity;
+  readonly reason: OfflineReason | null;
+  readonly lastOnlineAt: number | null;
+  readonly closedSiteId?: number;
+  readonly reopenDatasets?: readonly number[];
+}
+
+export function isConnectivityChanged(v: unknown): v is ConnectivityChanged {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o['instanceId'] === 'string' &&
+    (o['connectivity'] === 'online' || o['connectivity'] === 'offline') &&
+    (o['reason'] === null || o['reason'] === 'notLoggedIn' || o['reason'] === 'unreachable') &&
+    (o['lastOnlineAt'] === null || typeof o['lastOnlineAt'] === 'number') &&
+    (o['closedSiteId'] === undefined || typeof o['closedSiteId'] === 'number') &&
+    (o['reopenDatasets'] === undefined || (Array.isArray(o['reopenDatasets']) && o['reopenDatasets'].every((d) => typeof d === 'number')))
+  );
 }
 
 /** instances:list の値。 */
@@ -160,11 +208,19 @@ export interface DatasetView {
   readonly reason?: DatasetUnavailableReason;
 }
 
+/** sites:list の値。offline はキャッシュ(PIN)から返したときの理由で、オンラインなら無し。 */
+export interface SiteList {
+  readonly sites: SiteView[];
+  readonly offline?: OfflineReason;
+}
+
 /** site:open の値。 */
 export interface SiteOpened {
   /** 取り回し番号。閉じたサイトの番号の要求は aborted で返る。 */
   readonly handle: number;
   readonly datasets: DatasetView[];
+  /** キャッシュ(PIN)から開いたときの理由。 */
+  readonly offline?: OfflineReason;
 }
 
 export interface CloudAttribute {
@@ -203,6 +259,8 @@ export interface DatasetOpened {
   readonly contentBox: Box3;
   readonly visibility: VisibilityMetadata | null;
   readonly matrix: AffineMatrix12;
+  /** キャッシュから開いていたデータセットをオンラインで開き直したとき、版が違えば真(表示を捨てて読み直す)。 */
+  readonly versionChanged?: boolean;
 }
 
 export const LAYERS = ['cloud', 'visibility'] as const;
@@ -247,7 +305,7 @@ export interface SiteVantageBridge {
   authCancel(): Promise<Result<void>>;
   authRetry(): Promise<Result<void>>;
   authLogout(): Promise<Result<void>>;
-  sitesList(): Promise<Result<SiteView[]>>;
+  sitesList(): Promise<Result<SiteList>>;
   siteOpen(siteId: number): Promise<Result<SiteOpened>>;
   siteClose(): Promise<Result<void>>;
   datasetOpen(handle: number, datasetId: number): Promise<Result<DatasetOpened>>;
@@ -257,6 +315,19 @@ export interface SiteVantageBridge {
   cloudCancel(requestIds: readonly number[]): Promise<Result<void>>;
   /** 戻りの関数で解除する。 */
   onAuthChanged(listener: (event: AuthChanged) => void): () => void;
+  // キャッシュと PIN(詳細設計 §8.4)。PIN はメインが発番する ID で指す。
+  cacheGet(): Promise<Result<CacheView>>;
+  cacheClear(kind: CacheKind): Promise<Result<void>>;
+  /** 戻りは PIN の ID。 */
+  cachePin(handle: number, includePois?: boolean): Promise<Result<string>>;
+  cacheResume(pinId: string): Promise<Result<void>>;
+  cacheCheck(pinId: string): Promise<Result<void>>;
+  cacheCancelPin(pinId: string): Promise<Result<void>>;
+  cacheUnpin(pinId: string): Promise<Result<void>>;
+  /** 戻りの関数で解除する。 */
+  onCacheChanged(listener: (view: CacheView) => void): () => void;
+  /** 戻りの関数で解除する。 */
+  onConnectivityChanged(listener: (event: ConnectivityChanged) => void): () => void;
 }
 
 // ---- 引数の検証 ----
@@ -280,7 +351,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'cacheLimits']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -307,6 +378,13 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const right = p['right'] === undefined ? undefined : parsePanelPatch(p['right'], SETTINGS_LIMITS.rightPanel);
     if (left === null || right === null) return null;
     out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }) };
+  }
+  if (v['cacheLimits'] !== undefined) {
+    const c = v['cacheLimits'];
+    if (!isRecord(c) || Object.keys(c).some((k) => k !== 'cloud' && k !== 'pano')) return null;
+    if (c['cloud'] !== undefined && !isCacheLimit('cloud', c['cloud'])) return null;
+    if (c['pano'] !== undefined && !isCacheLimit('pano', c['pano'])) return null;
+    out.cacheLimits = { ...(c['cloud'] === undefined ? {} : { cloud: c['cloud'] }), ...(c['pano'] === undefined ? {} : { pano: c['pano'] }) };
   }
   return out;
 }

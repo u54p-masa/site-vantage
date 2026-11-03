@@ -1,15 +1,159 @@
-// 1 サイトのセッション(詳細設計 §4.2・§5.3・§5.4)。取り回し番号・データセットごとの署名付き URL・metadata を持つ。URL をクラスの外へ返さない。メインは階層を読まない。
+// 1 サイトのセッション(詳細設計 §4.2・§5.3・§5.4・§8.6)。取り回し番号・データセットごとの署名付き URL・metadata・版を持つ。URL をクラスの外へ返さない。
+// 表示の読みはキャッシュ(点群の DiskCache)を先に引き、PIN の仕事には PinSource の口を出す。メインが階層を読むのは PIN の走査だけ(hierarchy-walk.ts)。
+import { createHash } from 'node:crypto';
 import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, DatasetUnavailableReason, DatasetView, Layer, VisibilityMetadata } from '../shared/bridge-api.ts';
 import type { Box3 } from '../shared/node-box.ts';
 import { type ResolveHost, checkSignedUrl } from './address-policy.ts';
+import { type CacheKey, type CloudFileKind, cloudKey } from './cache/cache-key.ts';
+import type { DiskCache } from './cache/disk-cache.ts';
+import { type FileProbe, datasetVersion } from './cache/dataset-version.ts';
 import { parseCloudMetadata, parseVisibilityMetadata } from './dataset-compat.ts';
-import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readJson, readTextLimited, statusError } from './ivion-client.ts';
-import { type ReadGate, decompressNode, readRangeResponse, withRetry } from './node-fetcher.ts';
+import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readBytesLimited, readJson, readTextLimited, statusError } from './ivion-client.ts';
+import { type ReadGate, contentRangeMatches, contentRangeTotal, decompressNode, readRangeResponse, responseEtag, withRetry } from './node-fetcher.ts';
 
 export const SIGNED_URL_MARGIN_MS = 60_000;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
 const TRANSFORM_KEYS = ['r11', 'r12', 'r13', 'tx', 'r21', 'r22', 'r23', 'ty', 'r31', 'r32', 'r33', 'tz'] as const;
 const LAYER_DIR: Readonly<Record<Layer, string>> = { cloud: 'cloud', visibility: 'cloud_attributes/visibility' };
+/** PIN の取得 1 本が門に予約する上限(本文は一時ファイルへ流すのでメモリに溜めない)。 */
+const PIN_FETCH_RESERVE_BYTES = 8 * 1024 * 1024;
+/** 書き込みの列の上限(詳細設計 §8.6.1)。 */
+export const MAX_WRITE_QUEUE_BYTES = 256 * 1024 * 1024;
+/** HEAD を拒む配信先の応答(Range 0-0 の GET へ切り替える)。 */
+const HEAD_REFUSED = [403, 405, 501];
+
+const layerFile = (layer: Layer, file: CloudFileKind): string => `${LAYER_DIR[layer]}/${file}.bin`;
+
+/** SiteSession が使う DiskCache の口(試験は実物の型から Pick した偽物を渡す)。 */
+export type SessionCache = Pick<DiskCache, 'enabled' | 'writable' | 'get' | 'put' | 'has' | 'discardCorrupt' | 'removeOtherVersions' | 'noteFetch'>;
+
+/** 普段使いの書き込みの列。待たずに返し、合計 256 MiB を超える分と同じキーの重複は書かない。 */
+export class CacheWriteQueue {
+  readonly #cache: Pick<SessionCache, 'put' | 'has'>;
+  readonly #limit: number;
+  readonly #queued = new Map<string, { readonly key: CacheKey; readonly bytes: Uint8Array }>();
+  #bytes = 0;
+  #running = false;
+
+  constructor(cache: Pick<SessionCache, 'put' | 'has'>, limit = MAX_WRITE_QUEUE_BYTES) {
+    this.#cache = cache;
+    this.#limit = limit;
+  }
+
+  get queuedBytes(): number {
+    return this.#bytes;
+  }
+
+  /** 列に入れたか。 */
+  push(key: CacheKey, bytes: Uint8Array): boolean {
+    if (this.#queued.has(key.text) || this.#cache.has(key.text) || this.#bytes + bytes.byteLength > this.#limit) return false;
+    this.#queued.set(key.text, { key, bytes });
+    this.#bytes += bytes.byteLength;
+    if (!this.#running) void this.#drain();
+    return true;
+  }
+
+  async #drain(): Promise<void> {
+    this.#running = true;
+    try {
+      for (let next = this.#queued.values().next(); !next.done; next = this.#queued.values().next()) {
+        const { key, bytes } = next.value;
+        await this.#cache.put(key, bytes).catch(() => false);
+        this.#queued.delete(key.text);
+        this.#bytes -= bytes.byteLength;
+      }
+    } finally {
+      this.#running = false;
+    }
+  }
+}
+
+/** キャッシュ(PIN)から開くときの記録の読み手(詳細設計 §8.10.3)。CacheService が PIN ごとに作る。 */
+export interface OfflineDatasetRow {
+  readonly id: number;
+  readonly label: string;
+  readonly streamable: boolean;
+  readonly reason?: DatasetUnavailableReason;
+  readonly contentBox: Box3 | null;
+}
+
+export interface OfflineStore {
+  readonly pinId: string;
+  /** datasets の記録。読めなければ invalid。 */
+  datasets(): Promise<OfflineDatasetRow[]>;
+  /** 控えの版(控えに無ければ null)。 */
+  versionOf(datasetId: number): string | null;
+  /** 控えの版と、座標変換・metadata・可視性の metadata の記録。欠けたら invalid。 */
+  dataset(datasetId: number): Promise<{ readonly version: string; readonly transform: Uint8Array; readonly metadata: Uint8Array; readonly visibility: Uint8Array | null }>;
+  /** PIN の所属を持つ記録だけを読む。無い・壊れていれば null(PIN は fileMissing の中断になる)。 */
+  read(key: CacheKey): Promise<Uint8Array | null>;
+}
+
+/** PIN の取得の受け手(DiskCache の PendingWrite の口)。 */
+export interface ByteSink {
+  write(chunk: Uint8Array): Promise<void>;
+  reset(): Promise<void>;
+}
+
+/** 取得した範囲の長さ・SHA-256・ETag・全長。 */
+export interface FetchedRange {
+  readonly length: number;
+  readonly sha256: string;
+  readonly etag: string | null;
+  readonly total: number | null;
+}
+
+/** 点群のファイルか、パノラマ写真の storage_file_path。 */
+/** 点群のファイル、パノラマ写真の storage_file_path、データセットの接頭辞の下のパス(2D マップの画像)。 */
+export type DataRef = { readonly layer: Layer; readonly file: CloudFileKind } | { readonly storagePath: string } | { readonly prefixPath: string };
+
+/** readApi の種類(サイトの下の API。詳細設計 §8.6.2)。 */
+export type ApiKind = 'site_model' | 'pois' | 'poi_types' | 'poi_type_groups';
+
+export interface PinLayerInfo {
+  readonly firstChunkSize: number;
+  readonly hierarchySize: number;
+  readonly octreeSize: number;
+}
+
+/** PIN の仕事が開いたデータセット。版が null ならキャッシュに書けない。 */
+export interface PinDatasetInfo {
+  readonly version: string | null;
+  readonly layers: Partial<Record<Layer, PinLayerInfo>>;
+  /** 座標変換・metadata・可視性の metadata の受けたままの本文。 */
+  readonly bodies: { readonly transform: Uint8Array; readonly metadata: Uint8Array; readonly visibility: Uint8Array | null };
+  /** datasets の行の gridmap_filename(データセットの接頭辞の下のパスへ直したもの。無い・形が違えば null)。 */
+  readonly gridmap: string | null;
+}
+
+export interface ImageRow {
+  readonly id: number;
+  readonly datasetId: number;
+  readonly storagePath: string;
+}
+
+/** PIN の仕事の通信の口(詳細設計 §8.6.2)。トークンと署名付き URL を見せない。 */
+export interface PinSource {
+  listDatasets(): Promise<DatasetView[]>;
+  openForPin(datasetId: number): Promise<PinDatasetInfo>;
+  readChunk(datasetId: number, layer: Layer, offset: number, size: number, signal: AbortSignal): Promise<Uint8Array>;
+  probe(datasetId: number, ref: DataRef): Promise<FileProbe>;
+  fetchTo(datasetId: number, ref: DataRef, offset: number, size: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange>;
+  listImages(): Promise<ImageRow[]>;
+  /** オフライン用の datasets の本文。 */
+  datasetsBody(): Uint8Array;
+  readApi(kind: ApiKind): Promise<Uint8Array>;
+  /** インスタンスと同じオリジンのアイコンの大きさと ETag(他のオリジン・形の違う参照は null)。 */
+  probeIcon(ref: string): Promise<FileProbe | null>;
+  readIcon(ref: string, maxBytes: number): Promise<Uint8Array>;
+  close(): void;
+}
+
+/** 英数字と ._- の区間を / でつなぎ、. と .. だけの区間を拒む(storage_file_path・gridmap_filename・アイコンの参照)。 */
+export function isSafePath(path: string): boolean {
+  const segments = path.split('/');
+  return segments.every((s) => /^[A-Za-z0-9._-]+$/.test(s) && s !== '.' && s !== '..');
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -42,6 +186,23 @@ interface DatasetRecord {
   readonly contentBox: Box3 | null;
   /** dataset:open が済んだ層。 */
   layers: ReadonlySet<Layer>;
+  /** 版(詳細設計 §8.2.3)。求まらなければ null で、このセッションではキャッシュを使わない。 */
+  version: string | null;
+  firstChunkSize: Partial<Record<Layer, number>>;
+  /** まだレンダラへ渡していない根の塊(1 回だけ返す)。 */
+  pendingRoot: Map<Layer, Uint8Array>;
+  /** probe の結果(ファイルの大きさ)。 */
+  probes: Map<string, FileProbe>;
+  /** datasets の行の reference_system_id(オフライン用の一覧の本文に載せる)。 */
+  readonly referenceRaw: number | string | null;
+  /** datasets の行の gridmap_filename(無ければ null)。 */
+  readonly gridmap: string | null;
+  /** 一覧の表示の理由(表示できないとき)。 */
+  readonly reason: DatasetUnavailableReason | undefined;
+  /** dataset:open が受けたままの本文(PIN の API の応答の記録に使う)。 */
+  bodies: { transform: Uint8Array; metadata: Uint8Array; visibility: Uint8Array | null } | null;
+  /** キャッシュ(PIN)から開いた。読みは PIN の記録だけを引く(詳細設計 §8.10)。 */
+  fromCache: boolean;
 }
 
 interface SignedEntry {
@@ -51,7 +212,12 @@ interface SignedEntry {
 
 export interface SiteSessionDeps {
   readonly client: Pick<IvionClient, 'baseUrl' | 'authorizedFetch' | 'rawFetch'>;
-  readonly allowlist: { addSigned(origin: string): void; clearSigned(): void };
+  /** 持ち主はこのセッションの取り回し番号。 */
+  readonly allowlist: { addSigned(owner: number, origin: string): void; clearSigned(owner: number): void };
+  /** キーのインスタンス ID。 */
+  readonly instanceId?: string;
+  /** 点群のキャッシュ(無効なら null)。 */
+  readonly cache?: SessionCache | null;
   readonly gate: ReadGate;
   /** dataset:open の門(実行 4 本)。 */
   readonly openGate: ReadGate;
@@ -61,14 +227,17 @@ export interface SiteSessionDeps {
   readonly allowLoopbackHttp?: boolean;
   readonly now?: () => number;
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** キャッシュ(PIN)から開くとき(詳細設計 §8.10)。 */
+  readonly offline?: OfflineStore | null;
   /** 試験の口だけが置く(詳細設計 §3.4)。 */
   readonly onSecret?: SecretSink;
   /** 解凍を 1 つ終えるたびに呼ぶ。 */
   readonly onDecompressed?: () => void;
 }
 
-export class SiteSession {
+export class SiteSession implements PinSource {
   readonly handle: number;
+  readonly siteId: number;
   readonly #deps: SiteSessionDeps;
   readonly #now: () => number;
   readonly #abort = new AbortController();
@@ -76,11 +245,107 @@ export class SiteSession {
   readonly #datasets = new Map<number, DatasetRecord>();
   readonly #signed = new Map<string, SignedEntry>();
   readonly #issuing = new Map<string, Promise<SignedEntry>>();
+  readonly #cache: SessionCache | null;
+  readonly #writes: CacheWriteQueue | null;
+  /** HEAD を一度拒まれたら、このセッションでは試さない。 */
+  #headRefused = false;
+  #offline: OfflineStore | null;
 
   constructor(deps: SiteSessionDeps) {
     this.#deps = deps;
     this.handle = deps.handle;
+    this.siteId = deps.siteId;
     this.#now = deps.now ?? Date.now;
+    this.#cache = deps.cache ?? null;
+    this.#writes = this.#cache === null ? null : new CacheWriteQueue(this.#cache);
+    this.#offline = deps.offline ?? null;
+  }
+
+  /** キャッシュから開いているか。 */
+  get offline(): boolean {
+    return this.#offline !== null;
+  }
+
+  async #offlineList(): Promise<DatasetView[]> {
+    const rows = await (this.#offline as OfflineStore).datasets();
+    this.#checkOpen();
+    this.#datasets.clear();
+    const views: DatasetView[] = [];
+    for (const row of rows) {
+      this.#datasets.set(row.id, {
+        id: row.id,
+        label: row.label,
+        prefix: '',
+        referenceSystem: null,
+        streamable: row.streamable,
+        contentBox: row.contentBox,
+        layers: new Set(),
+        version: null,
+        firstChunkSize: {},
+        pendingRoot: new Map(),
+        probes: new Map(),
+        referenceRaw: null,
+        gridmap: null,
+        reason: row.reason,
+        bodies: null,
+        fromCache: true,
+      });
+      views.push({ id: row.id, label: row.label, streamable: row.streamable, ...(row.reason === undefined ? {} : { reason: row.reason }) });
+    }
+    return views;
+  }
+
+  /** 全データセットをキャッシュの読みへ切り替える。戻りは控えの版と今の版が違う(開き直す)データセット(詳細設計 §8.10.2)。 */
+  goOffline(store: OfflineStore): number[] {
+    this.#offline = store;
+    const reopen: number[] = [];
+    for (const d of this.#datasets.values()) {
+      if (d.layers.size === 0) {
+        d.fromCache = true;
+        continue;
+      }
+      const version = store.versionOf(d.id);
+      if (version === null || version !== d.version) reopen.push(d.id);
+      d.fromCache = true;
+      d.version = version;
+      d.pendingRoot.clear();
+    }
+    return reopen;
+  }
+
+  /** オンラインへ戻った: 一覧を読み直して接頭辞を得る。データセットは dataset:open で開き直すまでキャッシュの読みを続ける。 */
+  async goOnline(): Promise<void> {
+    this.#offline = null;
+    await this.listDatasets(false, true);
+  }
+
+  async #openFromCache(dataset: DatasetRecord): Promise<DatasetOpened> {
+    const store = this.#offline as OfflineStore;
+    const body = await store.dataset(dataset.id);
+    this.#checkOpen();
+    let transform: unknown;
+    try {
+      transform = JSON.parse(new TextDecoder().decode(body.transform));
+    } catch {
+      throw new IvionError('invalid', { reason: 'transform' });
+    }
+    const matrix = parseSiteTransform(transform);
+    const metadata = parseCloudMetadata(parseJsonBytes(body.metadata));
+    const visibility = body.visibility === null ? null : parseVisibilityMetadata(parseJsonBytes(body.visibility));
+    dataset.layers = new Set<Layer>(visibility === null ? ['cloud'] : ['cloud', 'visibility']);
+    dataset.version = body.version;
+    dataset.firstChunkSize = visibility === null ? { cloud: metadata.firstChunkSize } : { cloud: metadata.firstChunkSize, visibility: visibility.firstChunkSize };
+    dataset.fromCache = true;
+    return { metadata, contentBox: dataset.contentBox ?? metadata.boundingBox, visibility, matrix };
+  }
+
+  /** キャッシュ(PIN)だけを引く。無い・壊れていれば invalid(ノードの失敗)。 */
+  async #fromCache(dataset: DatasetRecord, layer: Layer, file: CloudFileKind, offset: number, size: number): Promise<Uint8Array> {
+    const store = this.#offline;
+    if (store === null || dataset.version === null) throw new IvionError('invalid', { reason: 'response' });
+    const bytes = await store.read(this.#key(dataset, layer, file, offset, size));
+    if (bytes === null) throw new IvionError('invalid', { reason: 'response' });
+    return bytes;
   }
 
   /** 閉じる: 進行中の取得を切り、署名付き URL と通信先の許可を捨てる。 */
@@ -89,7 +354,7 @@ export class SiteSession {
     this.#requests.clear();
     this.#signed.clear();
     this.#issuing.clear();
-    this.#deps.allowlist.clearSigned();
+    this.#deps.allowlist.clearSigned(this.handle);
   }
 
   get #closed(): boolean {
@@ -101,12 +366,13 @@ export class SiteSession {
   }
 
   /** oldVersion は版の判定(真なら全データセットを表示できないとする)。 */
-  async listDatasets(oldVersion = false): Promise<DatasetView[]> {
+  async listDatasets(oldVersion = false, preserve = false): Promise<DatasetView[]> {
+    if (this.#offline !== null && !preserve) return this.#offlineList();
     const response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/datasets`, { signal: this.#abort.signal });
     if (!response.ok) throw statusError(response.status);
     const body = await readJsonArray(response);
     this.#checkOpen();
-    this.#datasets.clear();
+    const next = new Map<number, DatasetRecord>();
     const views: DatasetView[] = [];
     for (const row of body) {
       if (!isRecord(row) || typeof row['id'] !== 'number' || !Number.isSafeInteger(row['id']) || typeof row['name'] !== 'string') continue;
@@ -123,11 +389,33 @@ export class SiteSession {
         streamable: unavailable === undefined,
         contentBox: parseContentBox(row['bounding_box_min'], row['bounding_box_max']),
         layers: new Set(),
+        version: null,
+        firstChunkSize: {},
+        pendingRoot: new Map(),
+        probes: new Map(),
+        referenceRaw: referenceSystem,
+        gridmap: typeof row['gridmap_filename'] === 'string' && row['gridmap_filename'] !== '' ? row['gridmap_filename'] : null,
+        reason: unavailable,
+        bodies: null,
+        fromCache: false,
       };
-      this.#datasets.set(record.id, record);
+      const previous = this.#datasets.get(record.id);
+      if (preserve && previous !== undefined && previous.fromCache) {
+        // オンラインへ戻った: 表示を続けたまま、dataset:open で開き直すまでキャッシュの読みを続ける。
+        Object.assign(record, { layers: previous.layers, version: previous.version, firstChunkSize: previous.firstChunkSize, fromCache: true });
+      }
+      next.set(record.id, record);
       views.push({ id: record.id, label: record.label, streamable: record.streamable, ...(unavailable === undefined ? {} : { reason: unavailable }) });
     }
+    this.#datasets.clear();
+    for (const [id, r] of next) this.#datasets.set(id, r);
     return views;
+  }
+
+  /** オフライン用の datasets の本文(表示に要る項目だけ。storage_prefix を除く。詳細設計 §8.10.3)。 */
+  datasetsBody(): Uint8Array {
+    const rows = [...this.#datasets.values()].map((d) => ({ id: d.id, label: d.label, streamable: d.streamable, ...(d.reason === undefined ? {} : { reason: d.reason }), contentBox: d.contentBox, reference_system_id: d.referenceRaw }));
+    return new TextEncoder().encode(JSON.stringify(rows));
   }
 
   #dataset(id: number): DatasetRecord {
@@ -136,35 +424,139 @@ export class SiteSession {
     return dataset;
   }
 
+  /** 一覧にあるデータセット(表示できないものも。パノラマ写真の取得に使う)。 */
+  #listed(id: number): DatasetRecord {
+    const dataset = this.#datasets.get(id);
+    if (dataset === undefined) throw new IvionError('invalidArgument');
+    return dataset;
+  }
+
   /** 詳細設計 §5.4 の順序。何度でもやり直せる(再試行)。 */
   async openDataset(datasetId: number): Promise<DatasetOpened> {
     this.#checkOpen();
     const dataset = this.#dataset(datasetId);
     const signal = this.#abort.signal;
+    if (this.#offline !== null) return this.#deps.openGate.run(0, signal, () => this.#openFromCache(dataset));
     return this.#deps.openGate.run(0, signal, () => this.#open(dataset, signal));
   }
 
   async #open(dataset: DatasetRecord, signal: AbortSignal): Promise<DatasetOpened> {
     await this.#signedBase(dataset.prefix);
-    const matrix = await this.#readTransform(dataset, signal);
-    const metadata = parseCloudMetadata(await this.#readJsonFile(dataset.prefix, 'cloud/metadata.json', signal));
+    const { matrix, bytes: transformBytes } = await this.#readTransform(dataset, signal);
+    const cloudBytes = await this.#readFileBytes(dataset.prefix, 'cloud/metadata.json', signal);
+    const metadata = parseCloudMetadata(parseJsonBytes(cloudBytes));
     let visibility: VisibilityMetadata | null = null;
+    let visibilityBytes: Uint8Array | null = null;
     try {
-      visibility = parseVisibilityMetadata(await this.#readJsonFile(dataset.prefix, 'cloud_attributes/visibility/metadata.json', signal));
+      visibilityBytes = await this.#readFileBytes(dataset.prefix, 'cloud_attributes/visibility/metadata.json', signal);
     } catch (error) {
       // 404 なら全点を描く。それ以外の失敗はデータセットの失敗。
       if (!(error instanceof IvionError) || error.kind !== 'notFound') throw error;
     }
+    if (visibilityBytes !== null) visibility = parseVisibilityMetadata(parseJsonBytes(visibilityBytes));
+    // 根の塊はキャッシュの有無によらず先に読む(読めなければデータセットの失敗)。版はファイルの probe が読めたときだけ求める(詳細設計 §8.2.3)。
+    const cloudRoot = await this.#readRange(dataset, layerFile('cloud', 'hierarchy'), 0, metadata.firstChunkSize, signal);
+    const visibilityRoot = visibility === null ? null : await this.#readRange(dataset, layerFile('visibility', 'hierarchy'), 0, visibility.firstChunkSize, signal);
+    const probes = new Map<string, FileProbe>();
+    let version: string | null = null;
+    try {
+      const files = visibility === null ? [layerFile('cloud', 'hierarchy'), layerFile('cloud', 'octree')] : [layerFile('cloud', 'hierarchy'), layerFile('cloud', 'octree'), layerFile('visibility', 'hierarchy'), layerFile('visibility', 'octree')];
+      for (const file of files) probes.set(file, await this.#probe(dataset, file, signal));
+      version = await datasetVersion({
+        cloudMetadata: cloudBytes,
+        visibilityMetadata: visibilityBytes,
+        cloudRoot,
+        visibilityRoot,
+        cloudHierarchy: probes.get(layerFile('cloud', 'hierarchy'))!,
+        cloudOctree: probes.get(layerFile('cloud', 'octree'))!,
+        visibilityHierarchy: probes.get(layerFile('visibility', 'hierarchy')) ?? null,
+        visibilityOctree: probes.get(layerFile('visibility', 'octree')) ?? null,
+      });
+    } catch (error) {
+      if (signal.aborted) throw new IvionError('aborted');
+      // probe が読めなければ版は null(表示の失敗にしない)。
+      probes.clear();
+      version = null;
+      void error;
+    }
     this.#checkOpen();
+    const cachedVersion = dataset.fromCache ? dataset.version : null;
     dataset.layers = new Set<Layer>(visibility === null ? ['cloud'] : ['cloud', 'visibility']);
-    return { metadata, contentBox: dataset.contentBox ?? metadata.boundingBox, visibility, matrix };
+    dataset.version = version;
+    dataset.probes = probes;
+    dataset.firstChunkSize = visibility === null ? { cloud: metadata.firstChunkSize } : { cloud: metadata.firstChunkSize, visibility: visibility.firstChunkSize };
+    dataset.pendingRoot = new Map<Layer, Uint8Array>(visibilityRoot === null ? [['cloud', cloudRoot]] : [['cloud', cloudRoot], ['visibility', visibilityRoot]]);
+    dataset.bodies = { transform: transformBytes, metadata: cloudBytes, visibility: visibilityBytes };
+    const reopened = dataset.fromCache;
+    dataset.fromCache = false;
+    const cache = this.#usableCache(dataset);
+    if (cache !== null && version !== null) {
+      void cache.removeOtherVersions(this.#instanceId, this.#deps.siteId, dataset.id, version).catch(() => undefined);
+      for (const [layer, bytes] of dataset.pendingRoot) this.#store(this.#key(dataset, layer, 'hierarchy', 0, bytes.byteLength), bytes);
+    }
+    return { metadata, contentBox: dataset.contentBox ?? metadata.boundingBox, visibility, matrix, ...(reopened ? { versionChanged: version === null || version !== cachedVersion } : {}) };
   }
 
-  async #readTransform(dataset: DatasetRecord, signal: AbortSignal): Promise<AffineMatrix12> {
+  get #instanceId(): string {
+    return this.#deps.instanceId ?? '';
+  }
+
+  /** キャッシュを使えるか: 有効で、このセッションで開けて版が求まったデータセット。 */
+  #usableCache(dataset: DatasetRecord): SessionCache | null {
+    const cache = this.#cache;
+    return cache !== null && cache.enabled && dataset.version !== null && this.#deps.instanceId !== undefined ? cache : null;
+  }
+
+  #key(dataset: DatasetRecord, layer: Layer, file: CloudFileKind, offset: number, size: number): CacheKey {
+    return cloudKey({ instanceId: this.#instanceId, siteId: this.#deps.siteId, datasetId: dataset.id, version: dataset.version ?? '', layer, file, offset, size });
+  }
+
+  /** 書き込みの列へ渡す(待たない)。 */
+  #store(key: CacheKey, bytes: Uint8Array): void {
+    if (this.#cache?.writable === true) this.#writes?.push(key, bytes);
+  }
+
+  /** ファイルの大きさと ETag。HEAD を拒まれたら Range 0-0 の GET の全長で代え、本文を読まずに切る。 */
+  async #probe(dataset: DatasetRecord, file: string, signal: AbortSignal, storage = false): Promise<FileProbe> {
+    return withRetry(
+      async () => {
+        if (!this.#headRefused) {
+          const base = await this.#signedBase(dataset.prefix);
+          const head = await this.#deps.client.rawFetch(this.#fileUrl(base.url, dataset.prefix, file, storage), { method: 'HEAD', signal }, DATA_TIMEOUT_MS);
+          await head.body?.cancel().catch(() => undefined);
+          const length = Number(head.headers.get('content-length') ?? Number.NaN);
+          if (head.ok && Number.isSafeInteger(length) && length >= 0) return { size: length, etag: responseEtag(head) };
+          if (!head.ok && !HEAD_REFUSED.includes(head.status)) throw statusError(head.status);
+          this.#headRefused = true;
+        }
+        const attempt = new AbortController();
+        const response = await this.#fetchData(dataset.prefix, file, { signal: AbortSignal.any([signal, attempt.signal]), headers: { Range: 'bytes=0-0' } }, storage);
+        const total = response.status === 206 ? contentRangeTotal(response.headers.get('content-range')) : null;
+        const etag = responseEtag(response);
+        // 本文は読まずに要求ごと切る。
+        attempt.abort();
+        await response.body?.cancel().catch(() => undefined);
+        if (response.status !== 206) throw response.ok ? new IvionError('invalid', { reason: 'range' }) : statusError(response.status);
+        if (total === null) throw new IvionError('invalid', { reason: 'range' });
+        return { size: total, etag };
+      },
+      signal,
+      this.#deps.sleep,
+    );
+  }
+
+  async #readTransform(dataset: DatasetRecord, signal: AbortSignal): Promise<{ matrix: AffineMatrix12; bytes: Uint8Array }> {
     const path = `/api/site/${this.#deps.siteId}/affine_ref_sys/${encodeURIComponent(String(dataset.referenceSystem))}?include_site_transform=true`;
     const response = await this.#deps.client.authorizedFetch(path, { signal });
     if (!response.ok) throw statusError(response.status);
-    return parseSiteTransform(await readJson(response));
+    const bytes = await readBytesLimited(response, MAX_API_RESPONSE_BYTES, 'response');
+    let json: unknown;
+    try {
+      json = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw new IvionError('invalid', { reason: 'response' });
+    }
+    return { matrix: parseSiteTransform(json), bytes };
   }
 
   /** 署名付き URL のベース(詳細設計 §5.3)。 */
@@ -190,47 +582,44 @@ export class SiteSession {
     this.#checkOpen();
     const entry = { url, expiresAt: body.expires_at_millis };
     this.#signed.set(prefix, entry);
-    this.#deps.allowlist.addSigned(url.origin);
+    this.#deps.allowlist.addSigned(this.handle, url.origin);
     return entry;
   }
 
-  /** ファイルの URL(pathname の末尾へ {site}/{prefix}/{file} を足してクエリを保つ)。 */
-  #fileUrl(base: URL, prefix: string, file: string): string {
+  /** ファイルの URL(pathname の末尾へ {site}/{prefix}/{file} を足してクエリを保つ)。storage は storage_file_path をそのまま足す。 */
+  #fileUrl(base: URL, prefix: string, file: string, storage = false): string {
     const url = new URL(base);
-    const suffix = [String(this.#deps.siteId), prefix, file].map((p) => p.replace(/^\/+|\/+$/g, '')).filter((p) => p !== '').join('/');
+    const parts = storage ? [file] : [String(this.#deps.siteId), prefix, file];
+    const suffix = parts.map((p) => p.replace(/^\/+|\/+$/g, '')).filter((p) => p !== '').join('/');
     url.pathname = `${url.pathname.replace(/\/$/, '')}/${suffix}`;
     return url.toString();
   }
 
   /** 署名付き URL の先への 1 回の要求。403 はベースを取り直して 1 回だけやり直す(再試行の回数に数えない)。 */
-  async #fetchData(prefix: string, file: string, init: RequestInit): Promise<Response> {
+  async #fetchData(prefix: string, file: string, init: RequestInit, storage = false): Promise<Response> {
     const first = await this.#signedBase(prefix);
-    const response = await this.#deps.client.rawFetch(this.#fileUrl(first.url, prefix, file), init, DATA_TIMEOUT_MS);
+    const response = await this.#deps.client.rawFetch(this.#fileUrl(first.url, prefix, file, storage), init, DATA_TIMEOUT_MS);
     if (response.status !== 403) return response;
     await response.body?.cancel().catch(() => undefined);
     this.#signed.delete(prefix);
     const second = await this.#signedBase(prefix);
-    return this.#deps.client.rawFetch(this.#fileUrl(second.url, prefix, file), init, DATA_TIMEOUT_MS);
+    return this.#deps.client.rawFetch(this.#fileUrl(second.url, prefix, file, storage), init, DATA_TIMEOUT_MS);
   }
 
-  async #readJsonFile(prefix: string, file: string, signal: AbortSignal): Promise<unknown> {
-    const text = await withRetry(
+  /** ファイルを受けたままのバイト列で読む(版に使う)。 */
+  async #readFileBytes(prefix: string, file: string, signal: AbortSignal): Promise<Uint8Array> {
+    return withRetry(
       async () => {
         const response = await this.#fetchData(prefix, file, { signal });
         if (!response.ok) {
           await response.body?.cancel().catch(() => undefined);
           throw statusError(response.status);
         }
-        return readTextLimited(response, MAX_METADATA_BYTES, 'metadata');
+        return readBytesLimited(response, MAX_METADATA_BYTES, 'metadata');
       },
       signal,
       this.#deps.sleep,
     );
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      throw new IvionError('invalid', { reason: 'metadata' });
-    }
   }
 
   /** 要求の取り消しの子を作る。 */
@@ -252,10 +641,18 @@ export class SiteSession {
   }
 
   /** 読める層か(dataset:open が済んだデータセットの、在る層だけ)。 */
-  #readable(request: CloudReadRequest): DatasetRecord {
+  #readable(request: Pick<CloudReadRequest, 'datasetId' | 'layer'>): DatasetRecord {
     const dataset = this.#dataset(request.datasetId);
     if (!dataset.layers.has(request.layer)) throw new IvionError('invalidArgument');
     return dataset;
+  }
+
+  /** 根の塊を持っていれば 1 回だけ返す。 */
+  #takeRoot(dataset: DatasetRecord, layer: Layer, offset: number, size: number): Uint8Array | null {
+    const root = dataset.pendingRoot.get(layer);
+    if (root === undefined || offset !== 0 || size !== root.byteLength) return null;
+    dataset.pendingRoot.delete(layer);
+    return root;
   }
 
   async #readRange(dataset: DatasetRecord, file: string, offset: number, size: number, signal: AbortSignal): Promise<Uint8Array> {
@@ -276,17 +673,34 @@ export class SiteSession {
     );
   }
 
+  /** 塊を読む(根の塊・記録・取得の順。詳細設計 §8.6.1)。門の予約は呼び手が持つ。 */
+  async #chunk(dataset: DatasetRecord, layer: Layer, offset: number, size: number, signal: AbortSignal): Promise<Uint8Array> {
+    if (dataset.fromCache) return this.#fromCache(dataset, layer, 'hierarchy', offset, size);
+    const root = this.#takeRoot(dataset, layer, offset, size);
+    if (root !== null) return root;
+    const cache = this.#usableCache(dataset);
+    const key = cache === null ? null : this.#key(dataset, layer, 'hierarchy', offset, size);
+    if (cache !== null && key !== null) {
+      const hit = await cache.get(key);
+      if (signal.aborted) throw new IvionError('aborted');
+      if (hit !== null) return hit;
+    }
+    const bytes = await this.#readRange(dataset, layerFile(layer, 'hierarchy'), offset, size, signal);
+    if (signal.aborted) throw new IvionError('aborted');
+    if (cache !== null && key !== null) {
+      cache.noteFetch();
+      this.#store(key, bytes);
+    }
+    return bytes;
+  }
+
   /** 階層の塊を読む。 */
   async readHierarchy(request: CloudReadRequest): Promise<Uint8Array> {
     this.#checkOpen();
     const dataset = this.#readable(request);
     const { signal, end } = this.#begin(request.requestId);
     try {
-      return await this.#deps.gate.run(request.size, signal, async () => {
-        const bytes = await this.#readRange(dataset, `${LAYER_DIR[request.layer]}/hierarchy.bin`, request.offset, request.size, signal);
-        if (signal.aborted) throw new IvionError('aborted');
-        return bytes;
-      });
+      return await this.#deps.gate.run(request.size, signal, () => this.#chunk(dataset, request.layer, request.offset, request.size, signal));
     } catch (error) {
       throw classifyFetchError(error, signal);
     } finally {
@@ -301,11 +715,40 @@ export class SiteSession {
     const { signal, end } = this.#begin(request.requestId);
     try {
       return await this.#deps.gate.run(request.size + request.expectedBytes, signal, async () => {
-        const compressed = await this.#readRange(dataset, `${LAYER_DIR[request.layer]}/octree.bin`, request.offset, request.size, signal);
+        if (dataset.fromCache) {
+          const stored = await this.#fromCache(dataset, request.layer, 'octree', request.offset, request.size);
+          if (signal.aborted) throw new IvionError('aborted');
+          const out = await decompressNode(stored, request.expectedBytes);
+          this.#deps.onDecompressed?.();
+          if (signal.aborted) throw new IvionError('aborted');
+          return out;
+        }
+        const cache = this.#usableCache(dataset);
+        const key = cache === null ? null : this.#key(dataset, request.layer, 'octree', request.offset, request.size);
+        if (cache !== null && key !== null) {
+          const hit = await cache.get(key);
+          if (signal.aborted) throw new IvionError('aborted');
+          if (hit !== null) {
+            try {
+              const out = await decompressNode(hit, request.expectedBytes);
+              this.#deps.onDecompressed?.();
+              if (signal.aborted) throw new IvionError('aborted');
+              return out;
+            } catch (error) {
+              if (signal.aborted) throw new IvionError('aborted');
+              // 解凍に失敗した記録は消して取得する。
+              void error;
+              await cache.discardCorrupt(key.text);
+            }
+          }
+        }
+        const compressed = await this.#readRange(dataset, layerFile(request.layer, 'octree'), request.offset, request.size, signal);
         if (signal.aborted) throw new IvionError('aborted');
+        if (cache !== null && key !== null) cache.noteFetch();
         const out = await decompressNode(compressed, request.expectedBytes);
         this.#deps.onDecompressed?.();
         if (signal.aborted) throw new IvionError('aborted');
+        if (key !== null) this.#store(key, compressed);
         return out;
       });
     } catch (error) {
@@ -313,6 +756,188 @@ export class SiteSession {
     } finally {
       end();
     }
+  }
+
+  // ---- PinSource(詳細設計 §8.6.2)----
+
+  /** 表示できるデータセットを開き、版と各層のファイルの大きさを返す。 */
+  async openForPin(datasetId: number): Promise<PinDatasetInfo> {
+    await this.openDataset(datasetId);
+    const dataset = this.#dataset(datasetId);
+    const layers: Partial<Record<Layer, PinLayerInfo>> = {};
+    for (const layer of dataset.layers) {
+      const hierarchy = dataset.probes.get(layerFile(layer, 'hierarchy'));
+      const octree = dataset.probes.get(layerFile(layer, 'octree'));
+      const first = dataset.firstChunkSize[layer];
+      if (hierarchy !== undefined && octree !== undefined && first !== undefined) layers[layer] = { firstChunkSize: first, hierarchySize: hierarchy.size, octreeSize: octree.size };
+    }
+    if (dataset.bodies === null) throw new IvionError('invalid', { reason: 'metadata' });
+    return { version: dataset.version, layers, bodies: dataset.bodies, gridmap: this.#gridmapPath(dataset) };
+  }
+
+  /** gridmap_filename を接頭辞の下のパスへ直す(<site>/<prefix>/ で始まればそれを除く)。 */
+  #gridmapPath(dataset: DatasetRecord): string | null {
+    const raw = dataset.gridmap;
+    if (raw === null) return null;
+    const head = `${this.#deps.siteId}/${dataset.prefix.replace(/^\/+|\/+$/g, '')}/`;
+    const path = raw.startsWith(head) ? raw.slice(head.length) : raw;
+    return isSafePath(path) ? path : null;
+  }
+
+  /** サイトの下の API の本文(64 MiB まで)。 */
+  async readApi(kind: ApiKind): Promise<Uint8Array> {
+    this.#checkOpen();
+    const response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/${kind}`, { signal: this.#abort.signal });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw statusError(response.status);
+    }
+    return readBytesLimited(response, MAX_API_RESPONSE_BYTES, 'response');
+  }
+
+  /** アイコンの参照をインスタンスの下のパスへ直す。他のオリジン・形の違う参照は null。 */
+  #iconPath(ref: string): string | null {
+    let path = ref;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
+      const base = this.#deps.client.baseUrl;
+      if (!ref.startsWith(`${base}/`)) return null;
+      path = ref.slice(base.length + 1);
+    }
+    path = path.replace(/^\/+/, '');
+    return isSafePath(path) ? path : null;
+  }
+
+  async probeIcon(ref: string): Promise<FileProbe | null> {
+    this.#checkOpen();
+    const path = this.#iconPath(ref);
+    if (path === null) return null;
+    const response = await this.#deps.client.authorizedFetch(`/${path}`, { method: 'HEAD', signal: this.#abort.signal });
+    await response.body?.cancel().catch(() => undefined);
+    if (!response.ok) throw statusError(response.status);
+    const length = Number(response.headers.get('content-length') ?? Number.NaN);
+    if (!Number.isSafeInteger(length) || length < 0) throw new IvionError('invalid', { reason: 'length' });
+    return { size: length, etag: responseEtag(response) };
+  }
+
+  async readIcon(ref: string, maxBytes: number): Promise<Uint8Array> {
+    this.#checkOpen();
+    const path = this.#iconPath(ref);
+    if (path === null) throw new IvionError('invalidArgument');
+    const response = await this.#deps.client.authorizedFetch(`/${path}`, { signal: this.#abort.signal });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw statusError(response.status);
+    }
+    return readBytesLimited(response, maxBytes, 'length');
+  }
+
+  /** 塊の読み(readHierarchy と同じ範囲の取得。記録があればそれを使う)。 */
+  async readChunk(datasetId: number, layer: Layer, offset: number, size: number, signal: AbortSignal): Promise<Uint8Array> {
+    this.#checkOpen();
+    const dataset = this.#readable({ datasetId, layer });
+    const joined = AbortSignal.any([this.#abort.signal, signal]);
+    try {
+      return await this.#deps.gate.run(size, joined, () => this.#chunk(dataset, layer, offset, size, joined));
+    } catch (error) {
+      throw classifyFetchError(error, joined);
+    }
+  }
+
+  #ref(ref: DataRef): { readonly file: string; readonly storage: boolean } {
+    if ('storagePath' in ref) return { file: ref.storagePath, storage: true };
+    if ('prefixPath' in ref) return { file: ref.prefixPath, storage: false };
+    return { file: layerFile(ref.layer, ref.file), storage: false };
+  }
+
+  /** ファイルの大きさと ETag。 */
+  async probe(datasetId: number, ref: DataRef): Promise<FileProbe> {
+    this.#checkOpen();
+    const dataset = this.#listed(datasetId);
+    const { file, storage } = this.#ref(ref);
+    return this.#probe(dataset, file, this.#abort.signal, storage);
+  }
+
+  /** 範囲を受け手へ流しながら長さと SHA-256 を求める。206 と範囲の一致だけを受ける(§5.5 の契約)。 */
+  async fetchTo(datasetId: number, ref: DataRef, offset: number, size: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange> {
+    this.#checkOpen();
+    const dataset = this.#listed(datasetId);
+    const { file, storage } = this.#ref(ref);
+    const joined = AbortSignal.any([this.#abort.signal, signal]);
+    try {
+      return await this.#deps.gate.run(Math.min(size, PIN_FETCH_RESERVE_BYTES), joined, () =>
+        withRetry(
+          async () => {
+            await sink.reset();
+            const attempt = new AbortController();
+            const response = await this.#fetchData(dataset.prefix, file, { signal: AbortSignal.any([joined, attempt.signal]), headers: { Range: `bytes=${offset}-${offset + size - 1}` } }, storage);
+            const fail = async (error: IvionError): Promise<never> => {
+              attempt.abort();
+              await response.body?.cancel().catch(() => undefined);
+              throw error;
+            };
+            if (response.status !== 206) return fail(response.ok ? new IvionError('invalid', { status: response.status, reason: 'range' }) : statusError(response.status));
+            const range = response.headers.get('content-range');
+            if (!contentRangeMatches(range, offset, size)) return fail(new IvionError('invalid', { reason: 'range' }));
+            const hash = createHash('sha256');
+            let length = 0;
+            const reader = response.body?.getReader();
+            if (reader === undefined) return fail(new IvionError('invalid', { reason: 'length' }));
+            try {
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (length + value.byteLength > size) {
+                  await reader.cancel().catch(() => undefined);
+                  throw new IvionError('invalid', { reason: 'length' });
+                }
+                hash.update(value);
+                length += value.byteLength;
+                await sink.write(value);
+              }
+            } catch (error) {
+              attempt.abort();
+              throw error instanceof IvionError || !(error instanceof Error) || error.name !== 'CacheWriteError' ? classifyFetchError(error, joined) : error;
+            }
+            if (length !== size) throw new IvionError('invalid', { reason: 'length' });
+            return { length, sha256: hash.digest('hex'), etag: responseEtag(response), total: contentRangeTotal(range) };
+          },
+          joined,
+          this.#deps.sleep,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === 'CacheWriteError') throw error;
+      throw classifyFetchError(error, joined);
+    }
+  }
+
+  /** GET /api/site/{id}/images の id・属するデータセット・storage_file_path だけ。 */
+  async listImages(): Promise<ImageRow[]> {
+    this.#checkOpen();
+    const response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/images`, { signal: this.#abort.signal });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw statusError(response.status);
+    }
+    const rows = await readJsonArray(response);
+    this.#checkOpen();
+    const out: ImageRow[] = [];
+    for (const row of rows) {
+      if (!isRecord(row)) continue;
+      const { id, dataset_id: datasetId, storage_file_path: storagePath } = row;
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof datasetId !== 'number' || !Number.isSafeInteger(datasetId) || typeof storagePath !== 'string') continue;
+      out.push({ id, datasetId, storagePath });
+    }
+    return out;
+  }
+}
+
+/** metadata のバイト列を JSON として読む。読めなければ invalid。 */
+function parseJsonBytes(bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+  } catch {
+    throw new IvionError('invalid', { reason: 'metadata' });
   }
 }
 

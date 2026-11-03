@@ -9,7 +9,7 @@ import type { CloudStats, NodeLoader } from '../../../src/renderer/view/cloud-vi
 import { RESELECT_INTERVAL_MS } from '../../../src/renderer/view/constants.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
-import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
+import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
 import { fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
 import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';

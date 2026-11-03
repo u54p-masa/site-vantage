@@ -3,6 +3,7 @@ import { inject, provideAppInitializer, provideZonelessChangeDetection, type App
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
+import { CacheService } from './services/cache.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
 import { InstanceService } from './services/instance.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
@@ -35,6 +36,7 @@ export const appConfig: ApplicationConfig = {
           readToken: (name) => getComputedStyle(document.documentElement).getPropertyValue(name),
         }),
     },
+    { provide: CacheService, useFactory: () => new CacheService(inject(BridgeService).api, inject(NoticeService)) },
     { provide: InstanceService, useFactory: () => new InstanceService(inject(BridgeService).api) },
     {
       provide: NodeDecoderService,
@@ -52,7 +54,9 @@ export const appConfig: ApplicationConfig = {
           parseHierarchy: (bytes, rootName, visibility, signal) => decoder.parseHierarchy(bytes, rootName, visibility, signal),
           clearDecoders: () => decoder.clearQueue(),
         });
-        inject(InstanceService).setSelectionListener((selected) => site.selectionChanged(selected));
+        const instances = inject(InstanceService);
+        instances.setSelectionListener((selected) => site.selectionChanged(selected));
+        instances.setConnectivityListener((event) => site.connectivityChanged(event));
         return site;
       },
     },
@@ -62,12 +66,14 @@ export const appConfig: ApplicationConfig = {
       const theme = inject(ThemeService);
       const instances = inject(InstanceService);
       const notices = inject(NoticeService);
+      const cache = inject(CacheService);
       inject(SiteService);
       await settings.load();
       await i18n.setLanguage(resolveLanguage(settings.settings().language, settings.osLanguage()));
       theme.apply();
       if (settings.loadFailed()) notices.report(`${APP_TARGET_PREFIX}settings`, 'settingsReset');
       await instances.load();
+      await cache.load();
     }),
   ],
 };

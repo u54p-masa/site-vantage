@@ -10,8 +10,8 @@ import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="panel-head">
-      <span>{{ i18n.t('sites.title') }}</span>
-      <button type="button" class="cmd-btn" data-testid="sites-reload" [title]="i18n.t('sites.reload')" [attr.aria-label]="i18n.t('sites.reload')" [disabled]="site.sitesState() === 'loading'" (click)="site.loadSites()">
+      <span>{{ i18n.t('sites.title') }}@if (site.offline()) {<span class="offline-head" data-testid="sites-offline"> {{ i18n.t('sites.offlineHeading') }}</span>}</span>
+      <button type="button" class="cmd-btn" data-testid="sites-reload" [title]="i18n.t('sites.reload')" [attr.aria-label]="i18n.t('sites.reload')" [disabled]="site.sitesState() === 'loading' || site.offline() === 'notLoggedIn'" (click)="site.loadSites()">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M12.5 1.75V5H9.25" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
       </button>
     </div>
@@ -22,7 +22,10 @@ import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
         <button type="button" class="btn" data-testid="sites-retry" (click)="site.loadSites()">{{ i18n.t('notice.retry') }}</button>
       </div>
     }
-    @if (instances.auth()?.refresh === 'stalled') {
+    @if (site.closedByOffline()) {
+      <div class="notice-box warn" data-testid="site-closed-offline">{{ i18n.t('sites.closedOffline') }}</div>
+    }
+    @if (instances.auth()?.refresh === 'stalled' && instances.offlineReason() === null) {
       <div class="notice-box" data-testid="refresh-stalled">
         {{ i18n.t('sites.refreshStalled') }}
         <button type="button" class="btn" data-testid="refresh-retry" (click)="instances.retryRefresh()">{{ i18n.t('notice.retry') }}</button>
@@ -34,10 +37,11 @@ import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
       }
     </ul>
     @if (status(); as text) {
-      <p class="status-text" data-testid="sites-status">{{ text }}</p>
+      <p class="status-text" [attr.data-testid]="site.offline() !== null && site.sites().length === 0 ? 'offline-empty' : 'sites-status'">{{ text }}</p>
     }
   `,
   styles: `
+    .offline-head { font-weight: 600; color: var(--state-warning-text); }
     .cmd-btn svg { width: 14px; height: 14px; }
     .cmd-btn:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
     .filter { flex: none; padding: 6px 8px; }
@@ -57,7 +61,7 @@ export class SiteList {
   protected readonly status = computed(() => {
     if (this.site.sitesState() === 'loading' && this.site.sites().length === 0) return this.i18n.t('sites.loading');
     if (this.site.sitesState() !== 'ready') return null;
-    if (this.site.sites().length === 0) return this.i18n.t('sites.empty');
+    if (this.site.sites().length === 0) return this.i18n.t(this.site.offline() !== null ? 'sites.offlineEmpty' : 'sites.empty');
     return this.site.filteredSites().length === 0 ? this.i18n.t('sites.noMatch') : null;
   });
 

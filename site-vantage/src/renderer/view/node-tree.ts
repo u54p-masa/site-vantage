@@ -1,5 +1,5 @@
 // ノードの木(詳細設計 §5.4・§5.5)。点群と可視性の 2 つの階層を持ち、塊を受けて広げる。proxy は読むまで木に残し、読んだら同じ名前の実ノードで置き換える。
-import { VISIBILITY_FULL, VISIBILITY_NONE, VISIBILITY_PARTIAL, type HierarchyChunk } from './potree-hierarchy.ts';
+import { VISIBILITY_FULL, VISIBILITY_NONE, VISIBILITY_PARTIAL, type HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 
 export interface ByteRange {
   readonly offset: number;

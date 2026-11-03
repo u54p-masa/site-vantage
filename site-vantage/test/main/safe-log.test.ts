@@ -53,10 +53,10 @@ describe('safe-log', () => {
 
     const failingApi = makeBackend(tmp(), { '/api/sites': reject('net::ERR_FAILED') });
     loggedIn(failingApi);
-    const network = await failingApi.b.sitesList().catch((e: unknown) => e as { toResultError(): unknown; kind: string });
-    expect((network as { kind: string }).kind).toBe('network');
-    leaked((network as { toResultError(): unknown }).toResultError());
-    leaked(String(network));
+    // 届かない失敗はオフラインの一覧(PIN したサイト)で返す(詳細設計 §8.10.4)。
+    const network = await failingApi.b.sitesList();
+    expect(network).toEqual({ sites: [], offline: 'unreachable' });
+    leaked(network);
 
     const certApi = makeBackend(tmp(), { '/api/sites': reject('net::ERR_CERT_DATE_INVALID') });
     loggedIn(certApi);

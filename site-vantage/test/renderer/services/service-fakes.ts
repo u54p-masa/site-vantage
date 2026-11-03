@@ -1,6 +1,6 @@
 // レンダラのサービスの試験の共通(実物の型から Pick した偽の bridge と worker。詳細設計 §1.4・§4.2・§5.7)。
 import { vi, type Mock } from 'vitest';
-import type { InstanceView, SiteVantageBridge, AuthChanged } from '../../../src/shared/bridge-api.ts';
+import type { InstanceView, SiteVantageBridge, AuthChanged, ConnectivityChanged } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import { InstanceService } from '../../../src/renderer/services/instance.service.ts';
 import type { DecoderWorker } from '../../../src/renderer/services/node-decoder.service.ts';
@@ -12,11 +12,12 @@ export const flush = async (): Promise<void> => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-export const I1: InstanceView = { id: 'a', url: 'https://a', name: 'A', auth: 'loggedIn' };
-export const I2: InstanceView = { id: 'b', url: 'https://b', name: 'B', auth: 'loggedOut' };
+export const I1: InstanceView = { id: 'a', url: 'https://a', name: 'A', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null };
+export const I2: InstanceView = { id: 'b', url: 'https://b', name: 'B', auth: 'loggedOut', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null };
 
 export function instanceHarness(over: Partial<SiteVantageBridge> = {}) {
   let fire!: (e: AuthChanged) => void;
+  let fireConnectivity!: (e: ConnectivityChanged) => void;
   const calls: (string | null)[] = [];
   const api = {
     instancesList: async () => ok({ instances: [I1, I2], selectedId: null }),
@@ -35,12 +36,16 @@ export function instanceHarness(over: Partial<SiteVantageBridge> = {}) {
       fire = l;
       return () => undefined;
     },
+    onConnectivityChanged: (l: (e: ConnectivityChanged) => void) => {
+      fireConnectivity = l;
+      return () => undefined;
+    },
     ...over,
-  } satisfies Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged'>;
+  } satisfies Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged' | 'onConnectivityChanged'>;
   const s = new InstanceService(api);
   const seen: (string | null)[] = [];
   s.setSelectionListener((v) => seen.push(v?.id ?? null));
-  return { s, seen, calls, fire: (e: AuthChanged) => fire(e) };
+  return { s, seen, calls, fire: (e: AuthChanged) => fire(e), fireConnectivity: (e: ConnectivityChanged) => fireConnectivity(e) };
 }
 
 export function fakeWorker() {
@@ -66,7 +71,7 @@ export const SITE = { id: 5, name: 'S', description: '' };
 
 export function siteHarness(over: Partial<SiteVantageBridge> = {}) {
   const api = {
-    sitesList: vi.fn(async () => ok([SITE, { id: 6, name: 'A', description: '' }])),
+    sitesList: vi.fn(async () => ok({ sites: [SITE, { id: 6, name: 'A', description: '' }] })),
     siteOpen: vi.fn(async () =>
       ok({
         handle: 1,
@@ -87,7 +92,7 @@ export function siteHarness(over: Partial<SiteVantageBridge> = {}) {
   const clearDecoders = vi.fn();
   const notices = new NoticeService();
   const s = new SiteService({ bridge: { api: api as unknown as SiteVantageBridge, readHierarchy, readNode }, notices, decode, parseHierarchy, clearDecoders });
-  const view = { setDatasets: vi.fn(), addPrepared: vi.fn(), setHidden: vi.fn(), retryFailed: vi.fn() } satisfies SiteViewPort;
+  const view = { setDatasets: vi.fn(), addPrepared: vi.fn(), setHidden: vi.fn(), retryFailed: vi.fn(), dropDataset: vi.fn() } satisfies SiteViewPort;
   s.attachView(view);
   s.selectionChanged(I1);
   return { s, api, view, notices, readNode, readHierarchy, decode, parseHierarchy, clearDecoders };

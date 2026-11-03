@@ -13,7 +13,7 @@ import { LodSelector, type LodResult, type LodSelection, type LodTree } from './
 import { NodeCache } from './node-cache.ts';
 import type { DecodedNode } from './node-decode.ts';
 import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
-import type { HierarchyChunk } from './potree-hierarchy.ts';
+import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
 
 /** 読む口(site.service.ts がつなぐ。詳細設計 §4.2)。 */
@@ -195,6 +195,24 @@ export class CloudView {
     for (const [dataset, g] of this.#groups) g.visible = !this.#hidden.has(dataset);
     for (const n of this.#cache.values()) if (this.#hidden.has(datasetOf(n.key))) n.value.visible = false;
     this.#cancelLoads((k) => this.#hidden.has(datasetOf(k)));
+    this.#stats();
+  }
+
+  /** データセットの表示だけを捨てる(Group は残し、次の addPrepared で読み直す)。版が変わったデータセットの開き直しに使う(詳細設計 §8.10.4)。 */
+  dropDataset(dataset: number): void {
+    const g = this.#groups.get(dataset);
+    if (g === undefined) return;
+    this.#generations.set(dataset, (this.#generations.get(dataset) ?? 0) + 1);
+    this.#cancelLoads((k) => datasetOf(k) === dataset);
+    for (const n of [...this.#cache.values()]) {
+      if (datasetOf(n.key) !== dataset) continue;
+      this.#cache.delete(n.key);
+      this.#disposeNode(n.key, n.value);
+    }
+    for (const k of [...this.#emptyNodes]) if (datasetOf(k) === dataset) this.#emptyNodes.delete(k);
+    for (const k of [...this.#failedNodes.keys()]) if (datasetOf(k) === dataset) this.#failedNodes.delete(k);
+    if (this.#failedNodes.size === 0) this.#failedKind = null;
+    this.#trees.delete(dataset);
     this.#stats();
   }
 

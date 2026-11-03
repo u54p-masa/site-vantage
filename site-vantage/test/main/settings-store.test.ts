@@ -25,7 +25,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, cacheLimits: { cloud: 10, pano: 1 } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -46,7 +46,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['cacheLimits', 'instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -208,3 +208,26 @@ function ipcOver(m: ReturnType<typeof makeBackend>) {
   registerIpc(ipcMain, () => contents, m.b);
   return { call: (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...a) };
 }
+
+describe('キャッシュの上限(詳細設計 §8.3)', () => {
+  describe('UT-520 cacheLimits は選択肢の値だけを読む', () => {
+  it.each<[string, unknown, { cloud: number; pano: number }]>([
+    ['a. 無し', undefined, { cloud: 10, pano: 1 }],
+    ['b. {cloud: 0, pano: 50}', { cloud: 0, pano: 50 }, { cloud: 0, pano: 50 }],
+    ['c. {cloud: 500, pano: 0.5}', { cloud: 500, pano: 0.5 }, { cloud: 500, pano: 0.5 }],
+    ['d. {cloud: 3, pano: 0.25}', { cloud: 3, pano: 0.25 }, { cloud: 10, pano: 1 }],
+    ['e. {cloud: "10", pano: -1}', { cloud: '10', pano: -1 }, { cloud: 10, pano: 1 }],
+    ['f. {cloud: 20}', { cloud: 20 }, { cloud: 20, pano: 1 }],
+    ['g. 配列', [20, 2], { cloud: 10, pano: 1 }],
+  ])('UT-520 cacheLimits は選択肢の値だけを読み、無ければ既定にして知らせない(%s)', (_n, cacheLimits, expected) => {
+    const s = new SettingsStore(withFile({ version: 1, ...(cacheLimits === undefined ? {} : { cacheLimits }) }));
+    expect(s.settings.cacheLimits).toEqual(expected);
+    expect(s.loadFailed).toBe(false);
+  });
+  });
+  it('UT-522 上限は保存して作り直しても引き継がれる', () => {
+    const d = tmp();
+    new SettingsStore(d).patch({ cacheLimits: { cloud: 50, pano: 0.5 } });
+    expect(new SettingsStore(d).settings.cacheLimits).toEqual({ cloud: 50, pano: 0.5 });
+  });
+});

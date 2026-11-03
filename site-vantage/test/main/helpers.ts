@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach } from 'vitest';
+import { CacheService, type CacheServiceDeps } from '../../src/main/cache/cache-service.ts';
 
 export function useTmp(): () => string {
   const dirs: string[] = [];
@@ -14,4 +15,9 @@ export function useTmp(): () => string {
     dirs.push(d);
     return d;
   };
+}
+
+/** Backend へ渡す CacheService(<dir>/cache に置く。詳細設計 §8.1)。 */
+export function testCache(dir: string, settings: CacheServiceDeps['settings'], over: Partial<CacheServiceDeps> = {}): CacheService {
+  return new CacheService({ dir: join(dir, 'cache'), settings, send: () => undefined, ...over });
 }

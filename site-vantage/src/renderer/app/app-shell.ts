@@ -2,6 +2,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
+import { SiteService } from '../services/site.service.ts';
+import { CachePanel } from './cache-panel.ts';
 import { ConfirmDialog } from './confirm-dialog.ts';
 import { DatasetList } from './dataset-list.ts';
 import { InstanceAddDialog } from './instance-add-dialog.ts';
@@ -18,7 +20,7 @@ import { Viewport } from './viewport.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, SiteInfo, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, SiteInfo, CachePanel, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -32,7 +34,12 @@ import { Viewport } from './viewport.ts';
               <sv-site-list class="grow" />
               <sv-dataset-list class="grow" />
             } @else {
+              <!-- ログインが無くてもオフラインで開ける PIN があれば、ログインの節をサイトの節の上に置く(機能設計 §7.15.6)。 -->
               <sv-login-section />
+              @if (site.sites().length > 0 || site.selectedSite() !== null) {
+                <sv-site-list class="grow" />
+                <sv-dataset-list class="grow" />
+              }
             }
           }
         </aside>
@@ -41,9 +48,10 @@ import { Viewport } from './viewport.ts';
       <sv-viewport class="center" />
       @if (panels().right.open) {
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
-        <aside class="panel" data-testid="right-panel">
+        <aside class="panel scroll" data-testid="right-panel">
           <sv-settings-panel />
           <sv-site-info />
+          <sv-cache-panel />
         </aside>
       }
     </div>
@@ -54,6 +62,8 @@ import { Viewport } from './viewport.ts';
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; }
     .columns { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
     .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel-bg); }
+    .panel.scroll { overflow-y: auto; }
+    .panel.scroll > * { flex: none; }
     .grow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     .center { min-width: 0; min-height: 0; }
     .splitter { cursor: col-resize; touch-action: none; background: var(--border); }
@@ -63,6 +73,7 @@ import { Viewport } from './viewport.ts';
 export class AppShell {
   readonly #settings = inject(SettingsService);
   protected readonly instances = inject(InstanceService);
+  protected readonly site = inject(SiteService);
   protected readonly windowWidth = signal(window.innerWidth);
   protected readonly panels = computed(() => this.#settings.settings().panels);
   /** ドラッグ中の幅(離したら保存する)。 */

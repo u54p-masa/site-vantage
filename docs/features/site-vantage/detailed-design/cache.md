@@ -75,6 +75,7 @@
 - 応答の種類は `site`(サイトの行)・`datasets`(データセットの一覧)・`affine_ref_sys`(データセットごとの 12 項目)・`metadata`・`visibility-metadata`(データセットごと)・`site_model`・`pois`・`poi_types`・`poi_type_groups`。`site` と `datasets` は表示に要る項目だけに絞った JSON(`storage_prefix` を除く)を本文とし、他は受けたままの本文とする。
 - 2D マップ・API の応答・アイコンは点群の側の索引と上限に入る。書くのは PIN の仕事だけで、普段使いには書かない。本文のハッシュか `ETag` と大きさをキーに含め、変わったら別の記録になる。
 - 記録のファイルは受け取ったままのバイト列だけで、見出しを持たない。ファイル名がキーのハッシュなので、IVION から届く値でパスを組まない。
+- ファイル名のハッシュは、キーの各要素を JSON の配列にしてから SHA-256 をとる(要素に `|` を含む値があっても区切り文字の衝突を起こさない)。キーの文字列は索引の見出しで、要素を `|` でつないだもの。
 - 先頭 2 桁で分けるのは、1 つのフォルダに数十万のファイルが並ばないようにするため。
 
 #### 8.2.2. 索引 `index.json` と台帳 `pins.json`
@@ -102,23 +103,26 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 | 索引に無い記録のファイル | 消す |
 | 索引にあってファイルが無い記録 | 索引から外す。その記録を含む PIN を、どの状態でも中断(`reason` は `fileMissing`)にする(オフラインの一覧から外れる) |
 | 台帳に無い PIN の ID を持つ記録 | その ID を所属から外す |
-| 台帳の PIN の控えにあって索引に無い記録 | 同上 |
+| 台帳の PIN の控えにあって索引に無い記録 | その PIN を `fileMissing` で中断にする |
 | 読めない・版が新しい索引 | その種類の `objects/` を空にして始め、`CacheView` の `indexReset` を真にする(機能設計 §7.11)。台帳の PIN は上の行で中断になる |
 | 読めない・版が新しい台帳 | `pins.json.broken` へ退避し(1 世代)、PIN 無しで始める。記録は所属を外して PIN していない記録として残す |
 
 突き合わせはフォルダの一覧だけで行い、中身は読まない(長さと SHA-256 は読むときに確かめる)。突き合わせの間も読み書きはでき、終わるまで消すのを待つのは索引に無いファイルだけ。
 
+索引と台帳の 1 行だけが型違いなら、その行だけを捨てて読む(捨てた記録のファイルは孤児として突き合わせで消える)。
+
 起動時の状態は、待機中・見積もり中・取得中を中断に、確認中を確認の前の状態に戻す。
 
 #### 8.2.3. 版と全階層のハッシュ
 
-版は `dataset:open` のたびに求め、次を順に「有無の 1 バイト・長さの 8 バイト・中身」で区切って連ねた SHA-256(16 進 64 桁)とする。
+版は `dataset:open` のたびに求め、次を順に「有無の 1 バイト・長さの 8 バイト(リトルエンディアン)・中身」で区切って連ねた SHA-256(16 進 64 桁)とする。
 
 1. 点群と可視性の `metadata.json` の受けたままのバイト列(可視性が無ければ無し)
 2. 点群と可視性の `hierarchy.bin` の根の塊
 3. 点群と可視性の `hierarchy.bin`・`octree.bin` の `probe`(§8.6.2)の `ETag`(無ければ無し)と大きさ
 
 - `probe` が失敗したら版は null で、そのデータセットはこのセッションでキャッシュを読まず書かない。表示の失敗にはしない。
+- 根の塊と `probe` の取得は、キャッシュが無効でも行う。根の塊が読めなければデータセットの失敗(既存の表示と同じ扱い)。`probe`(`HEAD` と `Range: bytes=0-0` の両方)が読めなければ版を null にし、そのセッションではキャッシュを使わず通信で表示する。
 - 根の塊はレンダラも必ず読むので、メインが先に読んで 1 回だけその要求へ返し、記録にも書く。
 - 全階層のハッシュ(`hierarchyDigest`)は PIN の控えと差分の確認だけに使う。全部の塊を層・offset の順に並べ、各塊を「層・offset・size・中身」で区切って連ねた SHA-256。
 
@@ -203,7 +207,8 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 - `probe(datasetId, file)`: `HEAD` の `Content-Length` と `ETag`。`HEAD` が 403・405・501 か長さを返さなければ、`Range: bytes=0-0` の GET の 206 の `Content-Range` の全長と `ETag` を使い、本文を読まずに切る。一度落ちたらそのセッションでは `HEAD` を試さない。
 - 範囲とファイル全体の取得を、一時ファイルへ流しながら SHA-256 と長さを求める形で行う(`.nvr` は `Range: bytes=0-(大きさ−1)` で、206 だけを受ける §5.5 の契約を保つ)。
 - `listImages()`: `GET /api/site/{id}/images` の `id`・`dataset_id`・`storage_file_path`。
-- `readApi(種類)`: `site_model` と、`includePois` のとき `GET /api/site/{id}/pois`・`/poi_types`・`/poi_type_groups`(どれもサイトの下)の応答の本文(64 MiB まで)。`authorizedFetch` で読む。`site`・`datasets`・`affine_ref_sys`・`metadata` の本文は、一覧の読みと `openDataset` が読んだものを使う。
+- `storage_file_path`・`gridmap_filename`・アイコンの参照は、英数字と `._-` の区間を `/` でつないだ形だけを受け、`.` と `..` だけの区間を拒む。
+- `readApi(種類)`: `site_model` と、`includePois` のとき `GET /api/site/{id}/pois`・`/poi_types`・`/poi_type_groups`(どれもサイトの下)の応答の本文(64 MiB まで)。本文が 64 MiB を超えたら書かずに PIN を中断にし、`reason` を `response` にする。`authorizedFetch` で読む。`site`・`datasets`・`affine_ref_sys`・`metadata` の本文は、一覧の読みと `openDataset` が読んだものを使う。
 - アイコン: `poi_types` の `icon`(`img/poi_navvis/access_steps.png` のようなインスタンスからの相対パス)と、POI の `icon`(null でなければ)が指すアイコンを、インスタンスと同じオリジンの参照だけ `authorizedFetch` の `HEAD` で大きさと `ETag` を得て、全体を読む(他のオリジンは取らずに数える)。POI を含めるかは PIN の行で固定し、変えるときは解除して PIN し直す(機能設計 §7.7.1)。
 
 見積もり・取得の順序は次のとおり。1〜3 で止まったら控えと記録を変えない。
@@ -227,7 +232,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 
 #### 8.6.3. 差分の確認
 
-確認の仕事は §8.6.2 の 1 と 2 だけを行い、`diff`・`checkedAt` を書いて完了か差分ありにする。記録は書かない・消さない。自動の確認は `site:open` の成功から 5 秒後に列へ足す(表示の初めの読み込みを先に通すため)。
+確認の仕事は §8.6.2 の 1 と 2 だけを行い、`diff`・`checkedAt` を書いて完了か差分ありにする。記録は書かない・消さない。自動の確認は `site:open` の成功から 5 秒後に列へ足す(表示の初めの読み込みを先に通すため)。対象は、そのサイトの PIN が完了か差分ありのとき。
 
 `diffPin(控え, 現況)` の判定は次のとおり。
 
@@ -242,6 +247,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 - 控えで `complete` でないものは差分に数えず、欠けとして取り直しの対象にする。
 - 差分の大きさは点群の側とパノラマ写真の側に分けて出し、取り直しの容量の検査も §8.5 のとおり両側で行う。
 - 大きさは、追加と変更が現況の走査の見積もり、削除が控えの見積もり。取り直しの後の見積もりは「今 − 削除 − 変更の古い分 + 追加 + 変更の新しい分」。
+- `removeBytes` は削除の分だけとし、変更は消す古い分(`changed.oldBytes`)と新しく取る分(`changed.bytes`)を別の項目で持つ。
 - 署名付き URL の発行が 403 のデータセットは削除と見なさず、確認を `forbidden` で終える(権限の喪失とデータの削除を取り違えないため)。
 
 #### 8.6.4. インスタンスの削除
@@ -291,7 +297,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 
 - `main/offline.ts` に純関数を 2 つ置く。
   - `isUnreachable(error)`: インスタンスのオリジンへの要求(`authorizedFetch`・`plainFetch`・トークンの更新)が `network`(接続・名前解決の失敗と時間切れ)で終わったときだけ真。`tls`・`4xx`・`5xx` と、署名付き URL の先(CDN)の失敗は偽。API は §5.5 の再試行を持たないので、1 回の失敗で判定する。
-  - `opensFromCache(auth, connectivity)`: ログインの状態(`AuthView` の `state`)が `loggedIn` でない(`loggedOut`・`awaitingApproval`・`exchanging`・`restoring`)か、`connectivity` が `offline` なら真。理由は前者が `notLoggedIn`、後者が `unreachable`。
+  - `opensFromCache(auth, connectivity)`: ログインの状態(`AuthView` の `state`)が `loggedIn` でない(`loggedOut`・`awaitingApproval`・`exchanging`・`restoring`)か、`connectivity` が `offline` なら真。理由は前者が `notLoggedIn`、後者が `unreachable`。ログインが無く、かつ接続できないときは `notLoggedIn` を優先する。
 - 接続の状態はログインの状態と別に、`IvionClient` が `connectivity`(`online`・`offline`)と `lastOnlineAt` で持つ。`AuthView` と `REFRESH_STATES` は変えない。`restoring` の更新が届かなければ、§5.2 のとおり `loggedIn` の `stalled` へ入り、同時に `offline` になる。
 - 届かない失敗で `offline` にし、何らかの応答(状態を問わない)を受けたら `online` に戻す。`Backend` は `onConnectivity` と `onChanged` を受けるたびに `opensFromCache` を求め直し、変わったら `connectivity:changed` を送る。
 
@@ -318,7 +324,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 - キャッシュの読みのデータセットの `dataset:open` は、控えの版と、`affine_ref_sys`・`metadata`・`visibility-metadata` の記録(適合の判定は同じ関数)と両層の根の塊で返す。これらの記録が欠けたときも下の `cloud:read-*` と同じ扱いにする。
 - `cloud:read-*` はキャッシュだけを引き、取得・再試行・書き込みをしない。記録が無い・壊れていたら記録を消して `invalid` を返し、ノードの失敗にする(§5.7)。消した記録を含む PIN は、控えの該当するものの `complete` を偽にして中断(`reason` は `fileMissing`)にし、オフラインの一覧から外す(`cache:changed` で知らせる)。開いている表示は閉じずに続け、残りの記録は読める。オンラインで再開すれば欠けた分を取り直す。この扱いはオンラインの読み(§8.6.1 の 3)でも同じ。
 - オンラインに戻った後にレンダラが `dataset:open` を呼ぶと、オンラインで開き直してキャッシュの読みを外す。`DatasetOpened` に `versionChanged`(キャッシュから開いたときの版と違うか)を足す。偽なら表示を続け、真ならその表示を捨てて読み直し、失敗ならそのデータセットの失敗として扱う。
-- `cache:pin`・`cache:resume`・`cache:check` は、ログインが無ければ `forbidden`(§8.4.1)、ログインしていて `offline` なら `offline` で拒む。`cache:unpin`・`cache:clear` は受ける。開いているサイトの PIN を解除したら、真の間はそのサイトを閉じる。進行中の仕事が `isUnreachable` で止まったら中断にする。
+- `cache:pin`・`cache:resume`・`cache:check` は、ログインが無ければ `forbidden`(§8.4.1)、ログインしていて `offline` なら `offline` で拒む。`cache:unpin`・`cache:clear` は受ける。開いているサイトの PIN を解除したら、真の間はそのサイトを閉じ、`connectivity:changed` の `closedSiteId` で知らせる。進行中の仕事が `isUnreachable` で止まったら中断にする。
 - オフラインにした失敗の知らせは帯に出さず、印にまとめる(`notice.service.ts`)。表示の要素は機能設計 §7.15.6 で、トップバーの印のツールチップの時刻は `lastOnlineAt`。
 
 #### 8.10.5. 口と型

@@ -602,7 +602,9 @@ describe('応答の分類と一覧', () => {
       ['ERR_CONNECTION_REFUSED', () => { throw new Error('net::ERR_CONNECTION_REFUSED'); }, { kind: 'network' }],
     ])('UT-13 応答 %s を種別へ分類し、status の他を持たず、やり直さない', async (_n, route, error) => {
       const m = opened({ '/api/sites': route });
-      expect(await m.call(CHANNELS.sitesList)).toEqual({ ok: false, error });
+      // network(届かない)は sites:list ではオフラインの一覧になる(詳細設計 §8.10.4)。分類は connectivity の理由で見る。
+      if (error['kind'] === 'network') expect(await m.call(CHANNELS.sitesList)).toEqual({ ok: true, value: { sites: [], offline: 'unreachable' } });
+      else expect(await m.call(CHANNELS.sitesList)).toEqual({ ok: false, error });
       expect(m.calls.filter((c) => c.url.endsWith('/api/sites'))).toHaveLength(1);
     });
   });
@@ -625,9 +627,9 @@ describe('応答の分類と一覧', () => {
 
   it('UT-15 サイトの一覧は id・name・description だけを返す', async () => {
     const m = opened({ '/api/sites': () => json([{ id: 1, name: 'A', description: 'd', extra: 'x', owner: { a: 1 } }, { id: 2, name: 'B', description: 'e', storage_prefix: 'p' }]) });
-    expect(await m.call(CHANNELS.sitesList)).toEqual({ ok: true, value: [{ id: 1, name: 'A', description: 'd' }, { id: 2, name: 'B', description: 'e' }] });
+    expect(await m.call(CHANNELS.sitesList)).toEqual({ ok: true, value: { sites: [{ id: 1, name: 'A', description: 'd' }, { id: 2, name: 'B', description: 'e' }] } });
     const empty = opened({ '/api/sites': () => json([]) });
-    expect(await empty.call(CHANNELS.sitesList)).toEqual({ ok: true, value: [] });
+    expect(await empty.call(CHANNELS.sitesList)).toEqual({ ok: true, value: { sites: [] } });
   });
 });
 
@@ -964,5 +966,168 @@ describe('JWT と取り消し', () => {
     const { client } = make(f.fetch);
     client.completeLogin({ accessToken: 'old', refreshToken: 'r' });
     await expect(client.authorizedFetch('/api/sites', { signal: abort.signal })).rejects.toMatchObject({ kind: 'aborted' });
+  });
+});
+
+// ---- 接続の状態(詳細設計 §8.10.1・§8.10.2) ----
+
+/** 接続の状態の試験の IvionClient(時計とタイマーは偽物)。fail が真の間、インスタンスへの要求は届かない。 */
+function reach(options: { refresh?: Route; stored?: boolean; login?: boolean } = {}) {
+  let now = 5_000_000;
+  const state = { fail: false, tls: false };
+  const views: AuthView[] = [];
+  const connectivity: string[] = [];
+  const f = fakeFetch({
+    refresh_access_token: options.refresh ?? (() => json({ access_token: 'opaque' })),
+    update_refresh_token: () => new Response('', { status: 400 }),
+    '/api/sites': () => json([]),
+    'version.json': () => new Response('', { status: 500 }),
+  });
+  const fetch: FetchFn = (url, init) => {
+    if (state.tls) return Promise.reject(new Error('net::ERR_CERT_DATE_INVALID'));
+    if (state.fail) {
+      f.calls.push({ url, init });
+      return Promise.reject(new TypeError('fetch failed', { cause: new Error('net::ERR_CONNECTION_REFUSED') }));
+    }
+    return f.fetch(url, init);
+  };
+  const lost = vi.fn();
+  const saved = new Map<string, string>(options.stored === true ? [['i', 'r']] : []);
+  const client = new IvionClient({
+    instanceId: 'i',
+    baseUrl: 'https://x.example/iv',
+    fetch,
+    tokens: { load: (id) => saved.get(id), save: (id, t) => void saved.set(id, t), remove: (id) => void saved.delete(id) },
+    onChanged: (v) => views.push(v),
+    onSessionLost: lost,
+    onConnectivity: () => connectivity.push(client.connectivity),
+    now: () => now,
+  });
+  if (options.login !== false && options.stored !== true) client.completeLogin({ accessToken: 'opaque', refreshToken: 'r', persist: false });
+  const refreshes = () => f.calls.filter((c) => c.url.includes('refresh_access_token')).length;
+  return { client, state, views, connectivity, refreshes, f, advance: (ms: number) => (now += ms), now: () => now };
+}
+
+describe('UT-589 IvionClient は届かない失敗で offline、何らかの応答で online にし、AuthView を変えない', () => {
+  it('a〜c. 届かない・500・tls', async () => {
+    const m = reach();
+    await m.client.authorizedFetch('/api/sites');
+    const before = m.client.lastOnlineAt;
+    expect(before).toBe(m.now());
+    m.advance(1000);
+    m.state.fail = true;
+    await expect(m.client.authorizedFetch('/api/sites')).rejects.toMatchObject({ kind: 'network' });
+    expect(m.client.connectivity).toBe('offline');
+    expect(m.connectivity).toEqual(['offline']);
+    expect(m.client.lastOnlineAt).toBe(before);
+    expect(m.client.view).toMatchObject({ state: 'loggedIn', refresh: 'fresh' });
+    // b. 500 でも応答があれば online。
+    m.state.fail = false;
+    m.advance(1000);
+    expect((await m.client.plainFetch('/version.json')).status).toBe(500);
+    expect(m.client.connectivity).toBe('online');
+    expect(m.client.lastOnlineAt).toBe(m.now());
+    expect(m.connectivity).toEqual(['offline', 'online']);
+    // c. tls は接続の状態を変えない。
+    m.state.tls = true;
+    await expect(m.client.authorizedFetch('/api/sites')).rejects.toMatchObject({ kind: 'tls' });
+    expect(m.client.connectivity).toBe('online');
+    expect(m.connectivity).toEqual(['offline', 'online']);
+    expect(m.client.view).toMatchObject({ state: 'loggedIn', refresh: 'fresh' });
+  });
+  it('d. restoring で起動し、更新が届かなければ loggedIn の stalled で offline', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const m = reach({ stored: true });
+    m.state.fail = true;
+    m.client.restoreIfNeeded();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.client.view).toEqual({ state: 'loggedIn', refresh: 'stalled' });
+    expect(m.client.connectivity).toBe('offline');
+    expect(m.views.map((v) => v.state)).toEqual(['restoring', 'loggedIn']);
+  });
+});
+
+describe('UT-590 offline の間は 30 秒ごとに更新を試し、拒否されたら loggedOut へ戻して試しを止める', () => {
+  const goOffline = async (m: ReturnType<typeof reach>): Promise<void> => {
+    m.state.fail = true;
+    await expect(m.client.authorizedFetch('/api/sites')).rejects.toMatchObject({ kind: 'network' });
+    m.state.fail = false;
+  };
+  it('a. 2 回目の試しが成功すると online に戻り、以後試さない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let n = 0;
+    const m = reach({ refresh: () => (++n === 1 ? Promise.reject(new TypeError('fetch failed')) : json({ access_token: 'opaque' })) });
+    await goOffline(m);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(n).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(n).toBe(1);
+    expect(m.client.connectivity).toBe('offline');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(n).toBe(2);
+    expect(m.client.connectivity).toBe('online');
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(n).toBe(2);
+  });
+  it('b. 2 回目の試しが拒否されると loggedOut で、以後 90 秒進めても試さない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let n = 0;
+    const m = reach({ refresh: () => (++n === 1 ? Promise.reject(new TypeError('fetch failed')) : new Response('', { status: 401 })) });
+    await goOffline(m);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(n).toBe(2);
+    expect(m.client.view).toEqual({ state: 'loggedOut', reason: 'refreshRejected' });
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(n).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('c. ログインの無いインスタンスは試さない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const m = reach({ login: false });
+    m.state.fail = true;
+    await expect(m.client.plainFetch('/version.json')).rejects.toMatchObject({ kind: 'network' });
+    expect(m.client.connectivity).toBe('offline');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(m.refreshes()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('UT-W217 戻りの試しのタイマーの重複と停止の分岐', () => {
+  it('a. 届かない失敗を 3 回重ねても 30 秒で 1 回だけ試す', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const m = reach({ refresh: () => Promise.reject(new TypeError('fetch failed')) });
+    m.state.fail = true;
+    for (let i = 0; i < 3; i++) await expect(m.client.authorizedFetch('/api/sites')).rejects.toMatchObject({ kind: 'network' });
+    m.state.fail = false;
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(m.refreshes()).toBe(1);
+  });
+  it('b. 試しの最中の retryOnline は更新を重ねて送らない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let answer!: (r: Response) => void;
+    const m = reach({ refresh: () => new Promise<Response>((r) => (answer = r)) });
+    m.state.fail = true;
+    await expect(m.client.authorizedFetch('/api/sites')).rejects.toMatchObject({ kind: 'network' });
+    m.state.fail = false;
+    await vi.advanceTimersByTimeAsync(30_000);
+    const retried = m.client.retryOnline();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.refreshes()).toBe(1);
+    answer(json({ access_token: 'opaque' }));
+    await retried;
+    expect(m.client.connectivity).toBe('online');
+  });
+  it('c. offline の間にログアウトするとタイマーが止まり、以後試さない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const m = reach();
+    m.state.fail = true;
+    await expect(m.client.authorizedFetch('/api/sites')).rejects.toMatchObject({ kind: 'network' });
+    m.state.fail = false;
+    m.client.logout();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(m.refreshes()).toBe(0);
   });
 });

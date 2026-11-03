@@ -41,7 +41,8 @@
     "restoring": "Checking your login…",
     "exchanging": "Receiving your login…",
     "remaining": "{time} left",
-    "confirmFailing": "Checking the approval is failing. It will keep trying."
+    "confirmFailing": "Checking the approval is failing. It will keep trying.",
+    "notLoggedInPins": "Not logged in to IVION. Only pinned sites can be opened."
   },
   "sites": {
     "title": "Sites",
@@ -51,7 +52,10 @@
     "noMatch": "No sites match the filter.",
     "failed": "Cannot read the site list. {reason}",
     "refreshStalled": "Your login could not be refreshed. Check your connection.",
-    "reload": "Reload the site list"
+    "reload": "Reload the site list",
+    "offlineHeading": "Offline (pinned sites)",
+    "offlineEmpty": "No sites can be opened offline.",
+    "closedOffline": "The site was closed because the app went offline. Pinned sites can still be opened."
   },
   "datasets": {
     "title": "Datasets ({shown} / {total})",
@@ -114,7 +118,20 @@
     "close": "Close",
     "retry": "Retry",
     "settingsReset": "The saved settings could not be read, so the app started with the default settings.",
-    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out."
+    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out.",
+    "cacheDiskFull": {
+      "cloud": "Writing to the point cloud cache is paused because storage is full. Display continues over the network.",
+      "pano": "Writing to the panoramas cache is paused because storage is full. Display continues over the network."
+    },
+    "cacheDiskError": {
+      "cloud": "Cannot write to the point cloud cache. Display continues over the network.",
+      "pano": "Cannot write to the panoramas cache. Display continues over the network."
+    },
+    "cacheIndexReset": {
+      "cloud": "The point cloud cache index could not be read, so the cache was emptied.",
+      "pano": "The panoramas cache index could not be read, so the cache was emptied."
+    },
+    "backOnline": "Back online."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -129,6 +146,77 @@
     "notHttps": "The URL must start with https.",
     "duplicate": "This URL is already in the list.",
     "unsupported": "This dataset cannot be displayed.",
-    "busy": "The app is busy."
+    "busy": "The app is busy.",
+    "cacheTooSmall": "The limit is smaller than the pinned total.",
+    "diskFull": "Not enough free storage.",
+    "diskError": "Cannot write to storage.",
+    "offline": "Not available while offline."
+  },
+  "cache": {
+    "title": "Cache",
+    "kind": {
+      "cloud": "Point cloud",
+      "pano": "Panoramas"
+    },
+    "limit": "Limit",
+    "gb": "{gb} GB",
+    "disabled": "Disabled",
+    "usage": "{used} GB / {limit} GB ({pinned} GB pinned)",
+    "clear": "Clear",
+    "clearTitle": "Clear cache",
+    "clearBody": "Delete the unpinned {kind} records from the cache. Pinned records are kept.",
+    "pinSite": "Pin {name}",
+    "pinned": "Pinned sites",
+    "noPins": "No pinned sites. Open a site and pin it to fetch the whole site to this PC.",
+    "rowTitle": "{site} — {instance}",
+    "loginRequired": "Log in to this instance to use these actions.",
+    "tooSmall": "The limit cannot be smaller than the pinned total ({pinned} GB).",
+    "reason": " ({reason})",
+    "state": {
+      "queued": "Waiting",
+      "estimating": "Estimating",
+      "checking": "Checking",
+      "done": "Complete",
+      "doneAt": "Complete · checked {time}",
+      "diff": "Changed: {added} added · {changed} changed · {removed} removed (refetch {refetch} GB)",
+      "diffUnknown": "Changed",
+      "stopped": "Stopped · {missing}% missing",
+      "shortage": "Not enough space",
+      "diskFull": "Not enough free storage.",
+      "fetching": "Fetching {percent}% · {doneGb} / {totalGb} GB · {done} / {total} items"
+    },
+    "action": {
+      "cancel": "Cancel",
+      "unpin": "Unpin",
+      "resume": "Resume",
+      "check": "Check for changes",
+      "refetch": "Refetch"
+    },
+    "side": {
+      "cloud": "Point cloud",
+      "pano": "Panoramas"
+    },
+    "pinTitle": "PIN",
+    "includePois": "Include POIs",
+    "offlineNote": "PIN actions are unavailable while offline.",
+    "offlineRow": "Resume and checks are unavailable while offline.",
+    "poisYes": "With POIs",
+    "poisNo": "No POIs",
+    "sizes": "Cloud {cloud} GB · Panoramas {pano} GB",
+    "reasonFileMissing": "files are missing",
+    "shortageSide": "{side}: needed {needed} GB, available {available} GB. Recommended limit: {recommended} GB (pinned total + {margin} GB).",
+    "shortageMax": " Even the largest limit is not enough.",
+    "setLimit": "Set the {side} limit to {gb} GB"
+  },
+  "offline": {
+    "badge": "Offline",
+    "badgeNotLoggedIn": "Offline (not logged in)",
+    "reason": {
+      "notLoggedIn": "Not logged in to IVION.",
+      "unreachable": "Cannot reach IVION."
+    },
+    "lastOnline": "Last online: {time}",
+    "neverOnline": "Not online since the app started.",
+    "retry": "Try to reconnect"
   }
 }

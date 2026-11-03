@@ -9,6 +9,10 @@ export const MAX_QUEUED_READS = 256;
 export const MAX_INFLIGHT_BYTES = 1024 * 1024 * 1024;
 /** dataset:open(メイン)の同時数。 */
 export const MAX_CONCURRENT_DATASET_OPENS = 4;
+/** PIN の仕事の門(詳細設計 §8.6.2)。表示の門と別に数える。 */
+export const PIN_CONCURRENT_READS = 4;
+export const PIN_INFLIGHT_BYTES = 256 * 1024 * 1024;
+export const PIN_QUEUED_READS = 256;
 /** データの再試行の間隔(機能設計 §2.10)。 */
 export const RETRY_DELAYS_MS = [1_000, 3_000, 9_000] as const;
 
@@ -106,6 +110,20 @@ export function contentRangeMatches(header: string | null, offset: number, size:
   const m = header === null ? null : /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(header.trim());
   if (m === null) return false;
   return Number(m[1]) === offset && Number(m[2]) === offset + size - 1;
+}
+
+/** 応答の ETag(弱い ETag も値のまま)。無ければ null。 */
+export function responseEtag(response: Response): string | null {
+  const etag = response.headers.get('etag');
+  return etag === null || etag === '' ? null : etag;
+}
+
+/** Content-Range の全長(bytes a-b/total の total)。読めない・* なら null。 */
+export function contentRangeTotal(header: string | null): number | null {
+  const m = header === null ? null : /^bytes (\d+)-(\d+)\/(\d+)$/.exec(header.trim());
+  if (m === null) return null;
+  const total = Number(m[3]);
+  return Number.isSafeInteger(total) ? total : null;
 }
 
 /** 本文をちょうど size バイトだけ読む。超えたら受信を切る。 */

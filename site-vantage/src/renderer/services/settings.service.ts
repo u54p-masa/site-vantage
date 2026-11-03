@@ -1,6 +1,7 @@
 // 設定の写しの signal と settings:update(詳細設計 §1.4)。メインが正で、応答を受けて揃える。
 import { signal } from '@angular/core';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type SettingsPatch, type SiteVantageBridge } from '../../shared/bridge-api.ts';
+import type { ResultError } from '../../shared/result.ts';
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
   return {
@@ -12,6 +13,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
       left: { ...base.panels.left, ...patch.panels?.left },
       right: { ...base.panels.right, ...patch.panels?.right },
     },
+    cacheLimits: { ...base.cacheLimits, ...patch.cacheLimits },
   };
 }
 
@@ -45,8 +47,8 @@ export class SettingsService {
     this.loadFailed.set(result.value.loadFailed);
   }
 
-  /** すぐ写しへ当てて保存する。応答が揃ったら写しをメインの値へ合わせる(拒まれたら確定した値へ戻す)。 */
-  async patch(patch: SettingsPatch): Promise<void> {
+  /** すぐ写しへ当てて保存する。応答が揃ったら写しをメインの値へ合わせる(拒まれたら確定した値へ戻す)。拒否の理由(cacheTooSmall など)を返し、成功なら null。 */
+  async patch(patch: SettingsPatch): Promise<ResultError | null> {
     this.settings.update((s) => mergeSettings(s, patch));
     this.#inFlight++;
     const result = await this.#bridge.settingsUpdate(patch);
@@ -54,6 +56,7 @@ export class SettingsService {
     if (result.ok) this.#confirmed = result.value;
     // 後の変更が控えている間は写しを巻き戻さない。
     if (this.#inFlight === 0) this.settings.set(this.#confirmed);
+    return result.ok ? null : result.error;
   }
 
   /** 点の上限を 1 段下げて保存する(GPU のメモリ不足)。下げられなければ偽。 */
