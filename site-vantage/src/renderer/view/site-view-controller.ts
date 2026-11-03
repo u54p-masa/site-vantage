@@ -110,6 +110,9 @@ export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
       active = null;
       c?.cancel();
     },
+    passCancel: () => {
+      for (const c of claims) c.passCancel?.();
+    },
     hover: (x, y) => {
       for (const c of claims) c.hover(x, y);
     },
@@ -335,6 +338,7 @@ export class SiteViewController {
       move: (x, y) => after(claim.move(x, y)),
       up: (x, y, time) => after(claim.up(x, y, time)),
       cancel: () => after(claim.cancel()),
+      passCancel: () => after(claim.passCancel?.()),
       hover: (x, y) => after(claim.hover(x, y)),
       click: (x, y, time, press) => after(claim.click(x, y, time, press)),
       key: (code) => after(claim.key(code)),
@@ -447,10 +451,11 @@ export class SiteViewController {
     this.reselectNow();
   }
 
-  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
+  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。押している途中の押下は pointercancel と同じく取り消す(ギズモのドラッグは押した時の変形へ戻す。詳細設計 §14.7.3)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
   setInputEnabled(enabled: boolean): void {
     this.#inputEnabled = enabled;
     if (!enabled) {
+      this.navigator.cancel();
       this.navigator.blur();
       this.crop.cancel();
       this.measure?.stop();
@@ -823,6 +828,11 @@ export class SiteViewController {
       default:
         this.#poiListener({ kind: note.kind });
     }
+  }
+
+  /** その位置に POI の印があるか(印は 3D モデルより上に描くので、クリックは POI を選び 3D モデルを選ばない。機能設計 §13.11.3)。 */
+  poiAt(x: number, y: number): boolean {
+    return this.#pick(x, y) !== null;
   }
 
   /** 印を出していない間は当たらない。 */

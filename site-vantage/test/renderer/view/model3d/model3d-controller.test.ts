@@ -117,6 +117,68 @@ describe('Model3dController', () => {
     expect(style.cursor).toBe('');
   });
 
+  it('UT-1532 POI の印と 3D モデルが重なる位置のクリックは POI を選び、3D モデルを選ばない', () => {
+    const h = model3dHarness();
+    const poi = vi.fn();
+    h.site.onPoiPointer(poi);
+    h.addModel('M', [0, 10, 0]);
+    // 1. 印(0, 9.4, 0)は画面の中心でモデルの手前に重なる。押して離すと POI のクリックになり、モデルは選ばない。
+    h.site.setPois([{ id: 7, location: [0, 9.4, 0], importance: 0, iconId: null }]);
+    h.site.navigator.press(100, 100, 0, false);
+    h.site.navigator.down(100, 100, 0, {}, 1);
+    h.site.navigator.up(100, 100);
+    h.site.navigator.release(100, 100);
+    expect(poi).toHaveBeenCalledWith({ kind: 'click', id: 7 });
+    expect(h.scene.selectedId()).toBeNull();
+    // 2. 印が無い位置(印を外した後)のクリックはモデルを選ぶ。
+    h.site.setPois([]);
+    h.site.navigator.down(100, 100, 0, {}, 1);
+    h.site.navigator.up(100, 100);
+    expect(h.scene.selectedId()).toBe('M');
+  });
+
+  it('UT-1533 取らなかった押下の pointercancel は調停の pending を消し、クリックにしない', () => {
+    const h = model3dHarness();
+    h.addModel('M', [0, 10, 0]);
+    // 1. モデルの上の左の押下は pass して pending。pointercancel(navigator.cancel)で idle へ戻り、選択もしない。
+    h.site.navigator.down(100, 100, 0, {}, 1);
+    expect(h.controller.state.mode).toBe('pending');
+    h.site.navigator.cancel();
+    expect(h.controller.state.mode).toBe('idle');
+    expect(h.scene.selectedId()).toBeNull();
+    // 2. 右の押下(メニューの pending)も同じく消え、メニューを開かない。
+    h.site.navigator.down(100, 100, 2, {}, 1);
+    expect(h.controller.state.mode).toBe('pending');
+    h.site.navigator.cancel();
+    expect(h.controller.state.mode).toBe('idle');
+    expect(h.events.openMenu).not.toHaveBeenCalled();
+  });
+
+  it('UT-1534 ギズモのドラッグ中に入力を止める(ダイアログが開く)と、ドラッグを取り消して押す前の変形へ戻す', () => {
+    const h = model3dHarness();
+    const t = targets();
+    h.controller.attach(t.canvas, t.win);
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('N');
+    const before = h.layer.get('N')!.outer.position.clone();
+    const handle = zHandle(h);
+    h.site.navigator.down(handle.x, handle.y, 0, {}, 5);
+    h.site.navigator.move(handle.x, handle.y - 10);
+    expect(h.layer.get('N')!.outer.position.equals(before)).toBe(false);
+    // 1. 入力の停止で idle に戻り、外側の行列は押した時へ戻り、場面へ写さず、捕まえを外す。
+    h.site.setInputEnabled(false);
+    expect(h.controller.state.mode).toBe('idle');
+    expect(h.layer.get('N')!.outer.position.equals(before)).toBe(true);
+    expect(h.scene.row('N')!.dirty).toBe(false);
+    expect(t.captured.size).toBe(0);
+    // 2. その後の移動と離しは変形も確定もしない。
+    h.site.navigator.move(handle.x, handle.y - 30);
+    h.site.navigator.up(handle.x, handle.y - 30);
+    expect(h.layer.get('N')!.outer.position.equals(before)).toBe(true);
+    expect(h.scene.row('N')!.dirty).toBe(false);
+    h.site.setInputEnabled(true);
+  });
+
   it('UT-1482 コントローラは命令をギズモ・拾う口・場面の呼び出しに替え、捕まえと 5 秒の時計を扱う', () => {
     const cloud = [nodeOf([[0, 5, 0]])];
     const h = model3dHarness({ drawn: () => cloud });
