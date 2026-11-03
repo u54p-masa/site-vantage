@@ -61,11 +61,11 @@ cases:
     status: active
     priority: normal
     target: "src/shared/result.ts"
-    design_ref: "detailed-design.md §3.3"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §8.4.2"
     spec_file: site-vantage/test/shared/result.test.ts
     implemented: true
     input: "成功の値と、status あり・なしの失敗を作る"
-    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate と完全一致する"
+    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate・cacheTooSmall・diskFull・diskError と完全一致する"
 
   - id: UT-175
     type: blackbox
@@ -74,11 +74,11 @@ cases:
     status: active
     priority: high
     target: "src/shared/bridge-api.ts"
-    design_ref: "functional-design.md §1.3、requirements.md §4.2"
+    design_ref: "functional-design.md §1.3、functional-design.md §7.12、requirements.md §4.2"
     spec_file: site-vantage/test/shared/bridge-api.test.ts
     implemented: true
     input: "チャネルの一覧を読む"
-    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel の 18 本と auth:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
+    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel・cache:get・cache:clear・cache:pin・cache:resume・cache:check・cache:cancel-pin・cache:unpin の 25 本と auth:changed・cache:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
 
   - id: UT-176
     type: blackbox
@@ -165,11 +165,11 @@ cases:
     status: active
     priority: high
     target: "src/preload/preload.ts"
-    design_ref: "detailed-design.md §1.3、requirements.md §4.2"
+    design_ref: "detailed-design.md §1.3、detailed-design.md §8.4.1、requirements.md §4.2"
     spec_file: site-vantage/test/main/preload.test.ts
     implemented: true
     input: "偽の contextBridge と ipcRenderer で読み込み、公開された値を見る"
-    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. 購読の解除ができ、event の sender を渡さない。4. MessagePort を受け渡さない"
+    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・cache:changed の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. 購読の解除ができ、event の sender を渡さない。4. MessagePort を受け渡さない"
 
   - id: UT-183
     type: blackbox
@@ -399,10 +399,10 @@ cases:
     status: active
     priority: high
     target: "src/main/network-guard.ts の OriginAllowlist"
-    design_ref: "detailed-design.md §5.9、functional-design.md §1.4"
+    design_ref: "detailed-design.md §5.9、detailed-design.md §8.1、functional-design.md §1.4"
     spec_file: site-vantage/test/main/network-guard.test.ts
     implemented: true
-    input: "インスタンス https://ivion.example と署名付き URL のオリジン https://cdn.example を足す。両者と https://other.example、ポート違い、http の同名、リダイレクトの先としての https://other.example を判定する。次にそれぞれを消す"
+    input: "インスタンス https://ivion.example と、持ち主 o1 の署名付き URL のオリジン https://cdn.example(addSigned)を足す。両者と https://other.example、ポート違い、http の同名、リダイレクトの先としての https://other.example を判定する。次にインスタンスを消し、o1 を clearSigned する"
     expected: "足した 2 つだけ通し、他は取り消す(リダイレクトの先も同じ)。消した後は通さない"
 
   - id: UT-201
@@ -556,11 +556,11 @@ cases:
     status: active
     priority: high
     target: "src/main/main.ts の差し込み口の配線"
-    design_ref: "detailed-design.md §3.4"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §8.4.3"
     spec_file: site-vantage/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を真にして起こし、setTokens に目印のトークンを渡して instances:list・instances:select・sites:list を呼び、各口を読む。executeJavaScript の戻りを null と値で替える"
-    expected: "1. 口は 8 つ。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
+    expected: "1. 口は cacheStats を含めて 9 つ。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
 
   - id: UT-373
     type: blackbox

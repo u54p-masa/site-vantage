@@ -160,16 +160,16 @@ cases:
 
   - id: UT-60
     type: blackbox
-    title: "dataset:open の主経路は metadata・可視性・行列を返し、階層を読まない"
+    title: "dataset:open の主経路は metadata・可視性・行列を返し、版のために根の塊と probe だけを読む"
     origin: agent
     status: active
     priority: high
     target: "src/main/site-session.ts の dataset:open"
-    design_ref: "detailed-design.md §5.4、detailed-design.md §3.2、functional-design.md §4.1"
+    design_ref: "detailed-design.md §5.4、detailed-design.md §3.2、detailed-design.md §8.2.3、functional-design.md §4.1"
     spec_file: site-vantage/test/main/site-session.test.ts
     implemented: true
-    input: "site_transform と、適合する点群の metadata.json と、可視性の metadata.json を返す"
-    expected: "1. 順序が 署名付き URL の発行、site_transform、点群の metadata、可視性の metadata。2. 値が metadata・visibility・matrix。3. hierarchy.bin と octree.bin を要求しない。4. 値の直列化に URL が無い"
+    input: "点群の DiskCache を渡した SiteSession で、site_transform と、適合する点群の metadata.json と、可視性の metadata.json を返す"
+    expected: "1. 順序が 署名付き URL の発行、site_transform、点群の metadata、可視性の metadata、その後に両層の hierarchy.bin の根の塊と 4 ファイルの probe。2. 値が metadata・visibility・matrix。3. octree.bin の本文と根の塊の外の hierarchy.bin を要求しない。4. 値の直列化に URL と版が無い"
 
   - id: UT-61
     type: blackbox
@@ -472,15 +472,15 @@ cases:
 
   - id: UT-104
     type: blackbox
-    title: "読んだデータをメインにキャッシュしない"
+    title: "キャッシュが無効なら読んだデータをメインに持たない"
     origin: agent
     status: active
     priority: normal
     target: "src/main/node-fetcher.ts"
-    design_ref: "detailed-design.md §2.3"
+    design_ref: "detailed-design.md §2.3、detailed-design.md §8.6.1"
     spec_file: site-vantage/test/main/node-fetcher.test.ts
     implemented: true
-    input: "同じ範囲の cloud:read-node を続けて 2 回読む"
+    input: "点群の DiskCache が null の SiteSession で、同じ範囲の cloud:read-node を続けて 2 回読む"
     expected: "HTTP が 2 本"
 
   - id: UT-105

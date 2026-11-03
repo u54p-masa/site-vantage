@@ -252,3 +252,89 @@
 
 - 使用量は記録の大きさの合計で、ファイルシステムの端数と索引のファイルを含まないので、ディスクの実際の消費は上限をわずかに超えうる。
 - 索引の書き込みの間に落ちると、その間に書いた記録は次の起動で消え、PIN は中断として続きを取り直す。
+- キャッシュから開くときは IVION の権限を確かめないので、この PC の OS のユーザーであれば、ログアウトの後や IVION で権限を外された後も PIN したサイトを描ける。ログインしてオンラインで開くまで見分けられない。
+
+### 8.10. オフライン
+
+振る舞いの正は機能設計 §7.15。ここには判定・記録・流れの契約と、変わる関数を書く。キャッシュから開くとは、IVION に問い合わせず、権限と版を確かめずに、点群の PIN の記録だけでサイトを開くことをいう。
+
+#### 8.10.1. 判定と接続の状態
+
+- `main/offline.ts` に純関数を 2 つ置く。
+  - `isUnreachable(error)`: インスタンスのオリジンへの要求(`authorizedFetch`・`plainFetch`・トークンの更新)が `network`(接続・名前解決の失敗と時間切れ)で終わったときだけ真。`tls`・`4xx`・`5xx` と、署名付き URL の先(CDN)の失敗は偽。API は §5.5 の再試行を持たないので、1 回の失敗で判定する。
+  - `opensFromCache(auth, connectivity)`: `auth.state` が `loggedIn` でない(`loggedOut`・`awaitingApproval`・`exchanging`・`restoring`)か、`connectivity` が `offline` なら真。理由は前者が `notLoggedIn`、後者が `unreachable`。
+- 接続の状態はログインの状態と別に、`IvionClient` が `connectivity`(`online`・`offline`)と `lastOnlineAt` で持つ。`AuthView` と `REFRESH_STATES` は変えない。`restoring` の更新が届かなければ、§5.2 のとおり `loggedIn` の `stalled` へ入り、同時に `offline` になる。
+- 届かない失敗で `offline` にし、何らかの応答(状態を問わない)を受けたら `online` に戻す。`Backend` は `onConnectivity` と `onChanged` を受けるたびに `opensFromCache` を求め直し、変わったら `connectivity:changed` を送る。
+
+#### 8.10.2. 切り替わりの時機
+
+- 真になったとき(切断・ログアウト・更新の拒否): 開いているサイトが点群の PIN(完了・差分あり)のサイトでなければ `siteClose` し、`connectivity:changed` に `closedSiteId` を載せる(レンダラが案内を出す)。PIN のサイトなら `SiteSession.goOffline(pin)` で全データセットをキャッシュの読みへ切り替える。今の版が PIN の控えの版と違うデータセットは、`connectivity:changed` の `reopenDatasets` に載せ、レンダラがその表示を捨てて `dataset:open` し直す。ログアウト・更新の拒否で今サイトを閉じる `onSessionLost` は、この判定に置き換える。
+- 戻りの試し: `offline` の間、refresh token を持つ `IvionClient` は 30 秒ごとに `ensureFresh` を試す。`sites:list`・`auth:retry`(状態行の「再接続を試す」)・`instances:select` も 1 回試す。ログインが無いインスタンスは試さず、ログインの完了が契機になる。更新の拒否は §5.2 のとおり `loggedOut` へ戻し、タイマーは `#clearTokens` で止める。
+- 真の間の `sites:list`・`site:open` は、試しの結果を待たずにキャッシュから返す(届かないときの時間切れで開くのを遅らせないため)。
+- 偽になったとき(戻り・ログインの完了): 開いているサイトの `SiteSession.goOnline()` を呼ぶ。これは `listDatasets` をオンラインで読み直してデータセットの接頭辞を得るだけで、データセットごとの切り替えはレンダラの `dataset:open` で行う(§8.10.4)。続けて `CacheService.onOnline(instanceId)` が開いているサイトの PIN の差分の確認を列へ足す。レンダラはサイトの一覧を読み直す。
+
+#### 8.10.3. オフライン用の記録
+
+点群の PIN の行に、オフライン用の記録を控えとして持つ(索引の `pins` の行。§8.2.2)。PIN の仕事の手順 4(§8.6.2)で現況から書いて置き換え、PIN の解除とインスタンスの削除で行ごと消える。ログアウトでは消えない。
+
+| 記録 | 中身 |
+|---|---|
+| サイト | `id`・`name`・`description` |
+| データセットの一覧 | `id`・`label`・`streamable`・`reason`・`contentBox`・`reference_system_id`(`storage_prefix` は持たない) |
+| データセットの開き | 控えの版、`matrix`、点群と可視性の `metadata.json` の本文、時刻 |
+
+- 根の塊とノードは PIN の記録そのもので、PIN の所属で追い出しから守られる。
+- 版は控えの版だけを使う。差分ありで取り直していない PIN は、取得済みの版のまま開く。
+- キャッシュから開くときに読むのは、引いた PIN の所属を持つ記録だけ。普段使いの記録は使わない(機能設計 §7.15.3)。
+
+#### 8.10.4. 流れ
+
+- `sites:list`: `opensFromCache` が真(またはこの要求が `isUnreachable`)なら、IVION へ問い合わせず、そのインスタンスの点群の PIN のうち状態が完了か差分ありの行のサイトを返す。値に `offline`(理由)を足す。返したサイトを直近のサイトの一覧(`#siteIds`)に入れ直す(PIN していないサイトの ID はここで外れる)。無ければ空の一覧。
+- `site:open`: 真なら `#checkVersion` を飛ばし、PIN の控えから `SiteSession` を作る(`goOffline` と同じ状態)。`SiteOpened` に `offline` を足す。PIN の自動の確認はしない。
+- キャッシュの読みのデータセットの `dataset:open` は、控えの版・`matrix`・metadata(適合の判定は同じ関数)と両層の根の塊で返す。
+- `cloud:read-*` はキャッシュだけを引き、取得・再試行・書き込みをしない。記録が無い・壊れていたら記録を消して `invalid` を返し、ノードの失敗にする(§5.7)。消した記録を含む PIN の控えは、そのデータセットの `complete` を偽にする。PIN の状態は変えず(オフラインで開ける一覧に残す)、次のオンラインの差分の確認が欠けとして出し、取り直しで直る(機能設計 §7.15.4)。
+- オンラインに戻った後にレンダラが `dataset:open` を呼ぶと、オンラインで開き直してキャッシュの読みを外す。`DatasetOpened` に `versionChanged`(キャッシュから開いたときの版と違うか)を足す。偽なら表示を続け、真ならその表示を捨てて読み直し、失敗ならそのデータセットの失敗として扱う。
+- `cache:pin`・`cache:resume`・`cache:check` は、ログインが無ければ `forbidden`(§8.4.1)、ログインしていて `offline` なら `offline` で拒む。`cache:unpin`・`cache:clear` は受ける。開いているサイトの PIN を解除したら、真の間はそのサイトを閉じる。進行中の仕事が `isUnreachable` で止まったら中断にする。
+- オフラインにした失敗の知らせは帯に出さず、印にまとめる(`notice.service.ts`)。表示の要素は機能設計 §7.15.6 で、トップバーの印のツールチップの時刻は `lastOnlineAt`。
+
+#### 8.10.5. 口と型
+
+| 対象 | 変更 |
+|---|---|
+| `connectivity:changed`(M→R) | `{instanceId, connectivity, reason, lastOnlineAt, closedSiteId?, reopenDatasets?}`。`reason` は `notLoggedIn`・`unreachable`・null。`instances:list` の `InstanceView` にも `connectivity`・`reason`・`lastOnlineAt` を足す |
+| `sites:list` | 値を `{sites, offline}` にする(`offline` はキャッシュから返したときの理由。オンラインなら無し) |
+| `SiteOpened`・`DatasetOpened` | `offline`・`versionChanged` |
+| `ERROR_KINDS` | `offline`(オフラインで受けない操作) |
+
+#### 8.10.6. 変わる関数
+
+| ファイル | 関数・型 | 変更 |
+|---|---|---|
+| `main/offline.ts` | 新規 | `isUnreachable`・`opensFromCache` |
+| `main/ivion-client.ts` | `IvionClientDeps` | `onConnectivity` |
+| | `authorizedFetch`・`plainFetch`・`#doRefresh` | 届く・届かないを `connectivity` へ写す |
+| | `#clearTokens` | 戻りの試しのタイマーを止める |
+| | 新設 | `connectivity`・`lastOnlineAt` と 30 秒の試し |
+| `main/site-session.ts` | `SiteSessionDeps` | PIN の控えから作るときの控え |
+| | `DatasetRecord` | キャッシュの読みの印と、そのときの版と PIN の ID |
+| | `openDataset`・`readHierarchy`・`readNode` | §8.10.4 |
+| | 新設 | `goOffline`・`goOnline` |
+| `main/cache/pin-job.ts` | 段取りの 4 | 控えにオフライン用の記録を書く |
+| `main/cache/cache-service.ts` | | オフラインで開ける PIN の一覧、`onOnline`、`offline` での拒否 |
+| `main/ipc.ts` | `sitesList`・`siteOpen` | 真ならキャッシュへ進む |
+| | `instancesSelect`・`authRetry` | 戻りの試し |
+| | `#connect` | `onConnectivity`・`onChanged` で §8.10.2 の切り替え。`onSessionLost` の `siteClose` を置き換える |
+| | `instancesList` | 接続の状態を載せる |
+| | `cacheUnpin` | 真の間に開いているサイトの PIN なら閉じる |
+| `shared/bridge-api.ts`・`shared/result.ts`・`preload/preload.ts`・`renderer/services/bridge.service.ts` | | §8.10.5 |
+| `renderer/services/instance.service.ts` | | `connectivity:changed` の写し |
+| `renderer/services/site.service.ts` | `loadSites`・`openSite` | `offline` の写し、`closedSiteId` での閉じと案内、`reopenDatasets` と戻ったときの `dataset:open` の開き直しと `versionChanged`、戻ったときの一覧の読み直し |
+| `renderer/app/top-bar.ts`・`status-line.ts`・`site-list.ts`・`login-section.ts`・`cache-panel.ts`・`services/notice.service.ts`・`i18n/{ja,en}.json` | | 機能設計 §7.15.6 |
+
+#### 8.10.7. 単体試験の分け方
+
+- `isUnreachable`・`opensFromCache`(ログインの状態 × 接続の状態)は純関数として試す。
+- `IvionClient` の `connectivity` の出入りと 30 秒の試しは、偽の `fetch` と偽のタイマーで試す。
+- `Backend` の切り替えは、届かない偽の `fetch` とログアウトで、PIN していないサイトを閉じること、PIN のサイトを `goOffline` で続けること、版の違うデータセットを `reopenDatasets` に載せることを試す。
+- `SiteSession` のキャッシュの読みは偽の `DiskCache` で、PIN の所属の無い記録を読まないこと、壊れた記録が `invalid` になること、`goOnline` の後の `versionChanged` を試す。
+- `sites:list` は、完了・差分ありの PIN だけが出て、中断・取得中・容量不足とパノラマ写真だけの PIN が出ないことを試す。
