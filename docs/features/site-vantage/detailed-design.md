@@ -380,9 +380,12 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §4.4 | `site-session.ts`・`dataset-compat.ts`・`site.service.ts`・`site-fit.ts` |
 | §4.5 | `node-fetcher.ts`・`potree-hierarchy.ts`・`node-tree.ts`・`node-decode.ts`・`node-decoder.service.ts` |
 | §4.6 | `lod-selector.ts`・`node-cache.ts`・`load-budget.ts`・`cloud-view.ts` |
-| §9 | §10.10 |
-| §11 | §12.10 |
-| キャッシュと PIN | §8.8 |
+| §7(キャッシュと PIN) | §8.8 |
+| §8(POI の表示) | §9.7 |
+| §9(クロップ表示) | §10.10 |
+| §10(体積の計測) | §11.14 |
+| §11(ドールハウス表示) | §12.10 |
+| §12(計測) | §13.12 |
 
 ## 7. 既知の制約
 
