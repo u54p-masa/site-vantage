@@ -63,3 +63,4 @@ meta:
     - test-unit/scripts.yml             # ビルドと配布物(帯は UT-330〜UT-349 / UT-W90〜UT-W99)
     - test-unit/renderer-tree.yml       # 階層の解析・ノードの木・可視性の読み分け・予算・世代の照合(帯は UT-350〜UT-379 / UT-W100〜UT-W109。UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける)
     - test-unit/dollhouse.yml           # 点群のドールハウス表示(帯は UT-1000〜UT-1099 / UT-W600〜UT-W649)
+    - test-unit/dollhouse-store.yml     # ドールハウスの続き(サービス・保存の行・階の取り出し・メインの口。UT-1033〜、UT-W604〜)
