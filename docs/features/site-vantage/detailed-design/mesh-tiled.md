@@ -8,13 +8,13 @@
 
 1 つのタイルの準備と面張りは §17 の部品(`MeshRun`・`mesh.worker.ts`・`mesh-pano.ts`・`mesh-input.ts`・`mesh-output.ts`・推論の部品の `build.py`)をそのまま呼ぶ。本章が持つのは、タイルの格子・計画・待ち行列と並行・途中の結果の置き場と目録・粗さの段・タイル化したモデルの層と段の入れ替え・保存と登録と PLY である。
 
-このブランチに無いものを名前で参照する。§17 冒頭の表のものに加えて次を使い、取り込みのときにこの名前でつなぐ。
+§17 冒頭の表のものに加えて、他の機能の部品を次の名前で使う。足すものは §19.1.5・§19.3.4。
 
-| 参照する名前 | 置き場(ブランチ) | 使い方 |
+| 参照する名前 | 置き場 | 使い方 |
 |---|---|---|
-| `StorageProvider` の `prepare`・`prepareCopy`・`putPlacement`・`putItem`・`readFile`・`status().maxFileBytes`、`PlacementRecord` の種類、`LibraryItemInput`(詳細設計 §14.2・§14.4.2)、回収の参照の決め方(§14.3.5) | site-vantage-model3d | 記録の種類 `meshTiled`、1 アイテム = 目録 + 複数のファイル、位置を固定した配置(§19.3.4) |
-| `model-loader.ts` の入口と `file-types.ts` の表(§14.5.1)、`Model3dLayer`(§14.6.1)、ギズモと再配置の対象の判定 | site-vantage-model3d | `.svtiles` のローダ(§19.3.4) |
-| 通り道 `lanes`・`laneOf`・`sv_inference/lanes.py` の通り道ごとの同時の数 | site-vantage-plate | `cpu` の通り道に `meshBuild`・`meshLod` を N まで載せる(§19.7.4) |
+| `StorageProvider` の `prepare`・`prepareCopy`・`putItem`・`readFile`・`status().maxFileBytes`、§17.2.4 の結果の置き場、`LibraryItem`・`PlacementInput`、回収の参照 `itemFileNames`・`recordFileNames`(`local-catalog.ts`)と `LocalStaging.recover`(詳細設計 §14.2・§14.3.5) | 3D モデル(詳細設計 §14) | 結果の置き場の目録、1 アイテム = 目録 + 複数のファイル、位置を固定した配置(§19.3.4) |
+| `ModelLoader`(`model-loader.ts`)と `file-types.ts` の `ACCEPTED_MODEL_EXTENSIONS`(§14.5.1)、`Model3dLayer`(§14.6.1)、ギズモと再配置の対象の判定(`gizmo.ts`・`relocation.ts`・`input-arbiter.ts`) | 3D モデル(詳細設計 §14) | `.svtiles` のローダと位置を固定した配置(§19.3.4) |
+| 通り道 `laneOf(request)`・`Capabilities.lanes`・`sv_inference/lanes.py` の通り道ごとの同時の数(§17.1.6 で作る。形はプレートの読み取りの詳細設計 §16.4。site-vantage-plate ブランチで設計中) | §17 | `cpu` の通り道に `meshBuild`・`meshLod` を N まで載せる(§19.7.4) |
 
 ### 19.1. ファイル構成
 
@@ -64,13 +64,14 @@
 | `main/mesh/mesh-pano.ts` | 格子のファイルの場所 | 格子と写真のファイルを控えが指す置き場に書く。タイルの実行では `pano-pool.ts` の置き場を指す |
 | `main/mesh/mesh-input.ts`・`mesh-output.ts` | 見出し・結果の検証 | 見出しの `tile`、結果の粗さの段の塊の検証(§19.3.3) |
 | `main/mesh/mesh-glb.ts` | GLB の原点 | 頂点から引く原点を引数で受ける(§16 は箱の底面の中心、タイルは R の原点) |
-| `main/mesh/mesh-repository.ts` | 一覧 | 種類 `meshTiled` の記録も行にし、行に種類とタイルの数を足す。`mesh:delete` は両方の種類を消せる |
+| `main/mesh/mesh-repository.ts` | 一覧 | `format` が `sv-mesh-tiled` の記録も行にし、行に種類とタイルの数を足す。`mesh:delete` は両方の種類を消せる |
 | `main/site-model.ts`・`shared/bridge-api.ts` | `parseSiteModel`・`FloorView` | 階の `id` と区画 `region`(詳細設計 §12.2.1) |
-| `main/main.ts`・`main/ipc.ts`・`preload/preload.ts` | | `TiledService` の配線と口。サイト・インスタンス・ログインの変化を伝える。起動のときに途中の結果の置き場を片付ける |
+| `main/main.ts`・`main/ipc.ts`・`preload/preload.ts` | `start`・`Backend` | `TiledService` の配線と口(`mesh-tiled/tiled-ipc.ts` の `registerTiledIpc` を `registerMeshIpc` と並べて呼ぶ)。サイト・インスタンス・ログインの変化を伝える。起動のときに途中の結果の置き場を片付ける |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings` | `meshTiled`(§19.2.2) |
 | `main/ai/run-lock.ts` | 持ち主 | `meshTiled` を足す |
-| `main/ai/provider/*` | `REQUEST_KINDS`・`Capabilities.limits` | `meshLod`、`meshLod` の上限(§19.3.3) |
-| `main/model3d/storage-provider.ts` ほか | `PlacementRecord` の種類・アイテムと記録のファイルの列 | §19.3.4 |
+| `main/ai/provider/inference-provider.ts`・`local-provider.ts`・`inference-client.ts` | `REQUEST_KINDS`・`ProviderLimits`・`laneOf`・`InferenceOp` | `meshLod`、`meshLod` の上限、`cpu` の通り道の同時の数(§19.3.3) |
+| `shared/model3d-api.ts`・`main/model3d/local-catalog.ts`・`local-staging.ts`・`memory-storage.ts` | `LibraryItem`・`PlacementInput`・`itemFileNames`・`recordFileNames` | アイテムと配置の記録の `files`、配置の記録の `pinned`(§19.3.4) |
+| `renderer/view/model3d/model-loader.ts`・`file-types.ts`・`gizmo.ts`・`relocation.ts`・`input-arbiter.ts` | `ModelLoader`・`ACCEPTED_MODEL_EXTENSIONS` | `.svtiles` のローダ、`pinned` の配置を動かす対象から外す(§19.3.4) |
 | `renderer/mesh/mesh-run.ts`・`mesh.worker.ts` | 実行の目標・`begin` | 出力の原点(§19.2.1)。`mesh:pano` の戻りの `depthReady` が真なら点群の奥行きを作らない |
 | `renderer/view/site-view-controller.ts`・`app/viewport.ts`・`app/app-shell.ts`・`i18n/{ja,en}.json` | | 層・地図・節・文言 |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | | `meshTiledRun()`(状態・タイルの状態ごとの数・N・実行中のタイル)と `meshTiledLayer()`(タイルごとの段・描いている面の数・GPU に載せた量) |
@@ -222,26 +223,26 @@
 |---|---|
 | `MeshHeader.tile` | `{name, origin: [x, y, z], lod: {ratios: [0.25, 0.0625]}}`。`origin` は o_t(R)。無ければ §16 の 1 つの箱 |
 | 結果の塊 | `lod` があるとき、`l1-vertices`・`l1-colors`・`l1-faces`・`l2-…` を §17.3.4 の結果の並びの後に足し、見出しの `counts` に段ごとの数と `lod: {snapped, retargeted, outOfTolerance}` を足す |
-| `REQUEST_KINDS` | `meshLod`(`laneOf` は `cpu`)。`submit` を使わず入力の操作で送る |
+| `REQUEST_KINDS` | `meshLod`(`laneOf(request)` は `cpu`)。`submit` を使わず入力の操作で送る |
 | `meshLod` の見出し | `{version, box, lod: {ratios}, threads, blobs}`。塊は `vertices`(float32 × 3、L)・`colors`・`faces`。結果は粗さの段 2 つと `counts`・`libs` |
-| `Capabilities` | 判定のメッシュ化を満たし `meshLod` を受ける版のとき `requestKinds` に `meshLod`。`limits.meshLod: {inputBytesMax, facesMax}` |
-| HTTP | `POST /v1/mesh-lod-open`・`mesh-lod-part`・`mesh-lod-close`・`GET /v1/mesh-lod-result/<jobId>/<seq>`。本文の形と時間の上限は §17.3.4 の対の口と同じで、`mesh-lod-close` の後の上限は 10 分 |
+| `Capabilities` | 判定のメッシュ化を満たし `meshLod` を受ける版のとき `requestKinds` に `meshLod`。`ProviderLimits.meshLod: {inputBytesMax, facesMax} \| null` |
+| HTTP | `POST /v1/mesh-lod-open`・`mesh-lod-part`・`mesh-lod-close`・`GET /v1/mesh-lod-result/<requestId>/<seq>`。本文の形と時間の上限は §17.3.4 の対の口と同じで、`mesh-lod-close` の後の上限は 10 分 |
 
 - `mesh-output.ts` は粗さの段の頂点にも芯(L)の各辺の半分 + 0.1 mm の内を当て、外れたら `inferenceResponse`。
-- `meshBuild` を N まで同時に投入するのは `TiledService` だけで、`LocalProvider` は同じ種類の要求を通り道の同時の数まで受ける(§19.7.4)。
+- `meshBuild` を N まで同時に投入するのは `TiledService` だけで、`LocalProvider` の `cpu` の待ち行列は `meshBuild`・`meshLod` を合わせて `concurrentMax` まで同時に送る(§19.7.4)。
 
 #### 19.3.4. 保存先の口・ライブラリ・`.svtiles`
 
 | 対象 | 形 |
 |---|---|
-| 配置の記録 | 種類 `meshTiled`。中身は目録(`work` と `src`・`deleted` を除く)。ファイルはタイルの `levels` と `marks` の名前で、役割は GLB が `model`、印が `marks` |
-| ライブラリのアイテム | `fileName` は `<結果の名前>.svtiles`(中身は目録から `marks`・`pointed`・タイルの `stats` を除いたもの)。タイルの GLB を同じアイテムの置き場に並べ、アイテムに `files`(並べたファイルの名前の列)を持たせる |
-| 配置の記録(ライブラリから置く) | 種類 `model` のまま、`fileName` が `.svtiles`、`files` を写し、位置と姿勢を目録の `center` と `yaw` にし、`pinned: true` を持つ |
+| 結果の置き場の記録(§17.2.4) | 中身は目録(`work` と `src`・`deleted` を除く)。`files` はタイルの `levels` と `marks` の名前の列で、準備の役割は GLB と目録が `model`、印が `marks` |
+| ライブラリのアイテム | `fileName` は `<結果の名前>.svtiles`(中身は目録から `marks`・`pointed`・タイルの `stats` を除いたもの)。タイルの GLB を同じアイテムの置き場に並べ、`LibraryItem` に任意の `files`(並べたファイルの名前の列)を足す |
+| 配置の記録(ライブラリから置く) | 属性 `RvcPoiModel` が `.svtiles` を指し、`PlacementInput` に任意の `files`(アイテムから写したファイルの名前の列)と `pinned: true` を足す。位置と姿勢は目録の `center` と `yaw` |
 
 - 結果の名前から `.svtiles` のファイル名を作るときは §14.3.4 の規則で拒まれる文字を `_` に替え、空になれば `tiles` とする。
-- 保存先の回収・削除・写しが参照とみなすファイルに、アイテムと記録の `files` を足す(取り込みのときの §14.3.5 への追加。§19.13)。
-- `pinned` の記録は、ギズモ・数値入力・再配置・位置の編集の対象から外す。表示と削除は他の配置と同じ。
-- `.svtiles` のローダ: `model-loader.ts` の表に `.svtiles` を足し、入口は目録のバイト列と、名前でファイルを読む関数を受けて `tiled-layer.ts` の層を返す(他の形式のように `Object3D` 1 つを返す形にしない)。プレビューは `l2` だけを読む。
+- 回収・削除・写しが参照とみなすファイル: `local-catalog.ts` の `itemFileNames` がアイテムの `files` を、`recordFileNames` が配置の記録の `files` を足して返す(足さないとタイルの GLB が回収で消える)。`prepareCopy` でライブラリから配置へ写すのは `fileName` と `files` の全部。
+- `pinned` の記録は、ギズモ・数値入力・再配置・位置の編集の対象から外す(`input-arbiter.ts` が押した配置を `gizmo` へ渡さない)。表示と削除は他の配置と同じ。IPC の検証は `files` を `model3d-api.ts` のファイル名の規則で、`pinned` を真偽値で見る。
+- `.svtiles` のローダ: `ACCEPTED_MODEL_EXTENSIONS` に `svtiles` を足し、`ModelLoader` は `.svtiles` を受けたら、目録のバイト列と名前でファイルを読む関数を受けて `tiled-layer.ts` の層を返す(他の形式のように `Object3D` 1 つを返す形にしない)。プレビューは `l2` だけを読む。
 - 1 ファイルの上限は目録と各ファイルに当て、保存・登録の準備の前に `status().maxFileBytes` と比べる。
 
 ### 19.4. main
@@ -328,7 +329,7 @@
 #### 19.4.7. 保存・開き直し・登録・PLY
 
 - 作り直し(`tiled-rebuild.ts`): 削った面のあるタイルごとに、細かい段の GLB と印を `readMeshGlb` で読み、`compactMesh` で除き、`meshLod` を投入して粗さの段を受け、新しい世代で 4 つのファイルを書き、削った面の列を消す。`meshLod` が使えないときは保存・登録・PLY(全体)を `inferenceUnavailable` で拒む(機能設計 §18.8.7)。
-- 保存: 作り直し → 上限の確かめ → 名前の照合(`nameTaken`)→ 操作 ID で、`src` が `work` のファイルを `prepare` で書き、`base` のファイルは上書きなら何もせず(記録が同じ名前を参照し続ける)、別の名前なら `prepareCopy` で写す → 目録を記録の中身にして `putPlacement`。成立したら、途中の結果を「`base` = 今の結果・`dirty` 偽・全ファイルが `base`」に置き換えて `work` のファイルを消す。
-- 開き直し: `getPlacement` → `parseTiledManifest` → 新しい途中の結果を `base` 付きで作る(ファイルは写さない)。`tile-glb` は `src` が `base` のファイルを保存先の口から 16 MiB ずつ読む。
+- 保存: 作り直し → 上限の確かめ → 名前の照合(`nameTaken`)→ 操作 ID で、`src` が `work` のファイルを `prepare` で書き、`base` のファイルは上書きなら何もせず(記録が同じ名前を参照し続ける)、別の名前なら `prepareCopy` で写す → 目録を記録の中身にして `putResult`(`files` はタイルのファイルの名前の列)。成立したら、途中の結果を「`base` = 今の結果・`dirty` 偽・全ファイルが `base`」に置き換えて `work` のファイルを消す。
+- 開き直し: `getResult` → `parseTiledManifest` → 新しい途中の結果を `base` 付きで作る(ファイルは写さない)。`tile-glb` は `src` が `base` のファイルを保存先の口から 16 MiB ずつ読む。
 - 登録の準備: 作り直し → `.svtiles` の目録を作り、操作 ID で `library` の区画へ目録と全タイルの GLB(印を除く)を `prepare`・`prepareCopy` し、進みを `model3d:progress` で送る。上限を超えるファイルがあればそのタイルの名前を添えて `tooLarge`。
 - PLY(`tiled-ply.ts`): 細かい段の削った面を除いた頂点と面を、R → サイト座標(c と yaw、倍精度)で書く。全体は、削った面の無いタイルの数を目録から、あるタイルの数を 1 回読んで数えてから見出しを書き、タイルを 1 つずつ読んで書く。全体の面の数が 2,000 万を超え `warned` が偽なら書かずに `{warn}` を返す。

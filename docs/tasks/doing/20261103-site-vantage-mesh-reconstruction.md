@@ -65,7 +65,7 @@ flow: impl-first
 
 - 試験仕様の順序(`flow`)と理由: impl-first。膜の削除と穴の補完の効き目は実物の点群とパノラマで見て判断するため。
 - 試験のデータ: devcontainer からは RTX 2060(6 GB、WSL2 の `/dev/dxg`)が見えるが、SAM 3.1 は 6 GB に収まらない(2026-11-03 の実測。mesh-reconstruction の記録)ので、単体試験は GPU に頼らない。面張り・膜の削除・切り落としは CPU で動くので、箱の部屋(開口が 1 つ、壁の一部に点の抜け)を偽 IVION の点群とパノラマの位置として生成し、膜が消えること・開口が開いたままになること・切り口が箱に一致することを数値で確かめる。深度推定と Qwen3-VL は偽の推論(決まった深度・決まった指摘を返す)で試験し、実モデルの確認は利用者の GPU の PC で行う。
-- 取り込みのときの申し送り(sv-ai 側): 推論の部品の互換の表・導入の前の点検・段(機能設計 §14.2)に「CPU のみ」の形を足す。推論の口の通り道(`lanes`、プレートの読み取りの申し送りと同じ)に CPU の面張りの要求を載せる。
+- 取り込みのときの申し送り(sv-ai 側): 推論の部品の互換の表・導入の前の点検・段(機能設計 §14.2)に「CPU のみ」の形を足す。推論の口の通り道(`lanes`、プレートの読み取りの申し送りと同じ)に CPU の面張りの要求を載せる。 → 片付け済み(取り込みの後の設計の合わせ。sv-plate の種類と sv-bim の点の束・`boxFraction` は両者の取り込みまで持ち越し)
 - 設計の中で確かめること: Depth Any Panoramas のコードの公開とライセンス(採れなければ DepthMaster・MoGe)。Open3D の Poisson の Windows の wheel と Python の版の互換(推論の部品の Python 3.12 以上と合うか)。
 - 要件の清書(2026-11-03、requirements-author を opus で。`upstream_model: opus` に従う)の要確認への決定(推奨案で決定):
   1. 印の 3 種め(§2 の「一部のパノラマだけで塞いだと判定した面」)は、決定事項の「1 つでも塞いだと判定した面は削る」と矛盾するので、「塞いだかを決められなかった面」(奥行きが無い方向・マスクした方向でだけ当たった面)とし、削らずに印を付ける(REQ-207・REQ-214)。
@@ -74,9 +74,9 @@ flow: impl-first
   4. 本体 §2.2 の 2 行(パノラマの表示・体積の計測以外の分析機能)を、メッシュ化を含める形にオーケストレータが直した。
   5. 補った値(使うパノラマは撮影位置が広げた範囲の中にあるもの、保存は名前を付けて手で、やり直しは人が削った面を引き継がない、実行は AI のラベル付けと合わせて 1 つずつ、条件の範囲と点の数の上限 5,000 万・下限 1,000)は §6.16.4 に挙げたとおり採る。
   6. 3D モデルの配置・ライブラリの要件は参考の文書で §7(REQ-90〜133)なので、本文もそれに従って §7 と書いた(機能設計は §13)。
-- 取り込みのときの申し送り(sv-ai 側、追加): REQ-140(GPU の条件を満たさない PC では実行できない)と REQ-141(導入の前の点検が GPU とドライバを求める)を、CPU のみの形(REQ-201)を許す形に直す。
+- 取り込みのときの申し送り(sv-ai 側、追加): REQ-140(GPU の条件を満たさない PC では実行できない)と REQ-141(導入の前の点検が GPU とドライバを求める)を、CPU のみの形(REQ-201)を許す形に直す。 → 片付け済み(取り込みの後の設計の合わせ)
 - 機能設計 §16 の清書(2026-11-03、functional-designer を opus で)の要確認への決定(推奨案で決定):
-  1. **取り込みのときの申し送り(sv-model3d・sv-ai 側)**: 保存先の口の配置の置き場に「メッシュ化の結果」の種類を足し、3D モデルのタブの一覧からは外す(§13)。推論の口に「入力を分けて送る」操作(開く・塊を送る・閉じる)と、資源の不足に足りない資源の種類(GPU のメモリ・PC のメモリ・一時ディスク)を足す(§14.16)。メッシュ化は GPU のメモリ不足ではその段階を飛ばし、PC のメモリ不足では止める(§14.11 の「GPU のメモリ不足なら止める」と扱いが違うことを §14 に書く)。`ai:status` にメッシュ化・穴の補完・写り込みのマスク・指摘の判定を足す。
+  1. **取り込みのときの申し送り(sv-model3d・sv-ai 側)**: 保存先の口の配置の置き場に「メッシュ化の結果」の種類を足し、3D モデルのタブの一覧からは外す(§13)。推論の口に「入力を分けて送る」操作(開く・塊を送る・閉じる)と、資源の不足に足りない資源の種類(GPU のメモリ・PC のメモリ・一時ディスク)を足す(§14.16)。メッシュ化は GPU のメモリ不足ではその段階を飛ばし、PC のメモリ不足では止める(§14.11 の「GPU のメモリ不足なら止める」と扱いが違うことを §14 に書く)。`ai:status` にメッシュ化・穴の補完・写り込みのマスク・指摘の判定を足す。 → 片付け済み(取り込みの後の設計の合わせ)
   2. 見比べの画面のために、軸にそろえた正距円筒の写真を `mesh:pano-image` で renderer へ渡す(AI のラベル付けの「パノラマの画像は renderer へ渡さない」の例外。推論に渡す画像は main の外へ出さない)。
   3. 推論の部品が無い PC では、保存した結果を開いて 3D で見る・登録・PLY の書き出し・削除は残し、見比べとやり直しは出さない(§16.8.7)。
   4. やり直しの前の確認は、人が面を削っているときに加えて、保存していない結果を捨てるときにも出す。
@@ -87,7 +87,7 @@ flow: impl-first
   1. `mesh:prepare` に点の数の見積もり、`mesh:save` に指摘の ID から面の番号への対応を足し、機能設計 §16.7 の表にオーケストレータが書き足した。
   2. `.nvr` の奥行きのタイルの形が分からないので `nvr-depth.ts` は常に「無い」を返す(既知の制約。実データで確かめたら直す)。
   3. 代表の点の数の見積もりとメモリの係数は仮置き(§16.11 の測定で決め直す)。
-  - **取り込みのときの申し送り**: sv-ai(`REQUEST_KINDS` に `meshBuild`・`panoDepth`・`meshCompare`、`InferenceProvider` に `openInput`・`sendInputPart`・`closeInput`・`resultPart`、`JobEvent` の `stage`・`ratio`・`detail`、`Capabilities.limits` の `meshBuild`・`workFreeBytes`、`FailureKind` の `resource` の `reason`、`AiStatus.mesh`、`pano-protocol.ts` の `meshGrid`・`meshDepth`・`meshFaces`、JPEG の符号化、`inference-record.ts` の `form` と CPU のみの形、`llama_server.py` の結び付けの `childproc.py` への切り出し)、sv-model3d(配置の記録の種類 `model`・`meshResult`、`FileRole` の `marks`、`UnsavedGuardService` の未保存のメッシュ化の結果)、sv-plate(`run-lock.ts` の持ち主 `mesh`)、sv-bim(点の束を §17.3.3 の入力の操作へ寄せる、`/v1/job-progress` の答えの `state`・`result`・`failure`、`boxFraction` を 1 つにまとめる)。
+  - **取り込みのときの申し送り**: sv-ai(`REQUEST_KINDS` に `meshBuild`・`panoDepth`・`meshCompare`、`InferenceProvider` に `openInput`・`sendInputPart`・`closeInput`・`resultPart`、`JobEvent` の `stage`・`ratio`・`detail`、`Capabilities.limits` の `meshBuild`・`workFreeBytes`、`FailureKind` の `resource` の `reason`、`AiStatus.mesh`、`pano-protocol.ts` の `meshGrid`・`meshDepth`・`meshFaces`、JPEG の符号化、`inference-record.ts` の `form` と CPU のみの形、`llama_server.py` の結び付けの `childproc.py` への切り出し)、sv-model3d(配置の記録の種類 `model`・`meshResult`、`FileRole` の `marks`、`UnsavedGuardService` の未保存のメッシュ化の結果)、sv-plate(`run-lock.ts` の持ち主 `mesh`)、sv-bim(点の束を §17.3.3 の入力の操作へ寄せる、`/v1/job-progress` の答えの `state`・`result`・`failure`、`boxFraction` を 1 つにまとめる)。 → 片付け済み(取り込みの後の設計の合わせ。sv-plate の種類と sv-bim の点の束・`boxFraction` は両者の取り込みまで持ち越し)
 
 ### 4.1. 単体試験仕様(2026-11-03、unit-test-spec-author)
 
@@ -104,5 +104,40 @@ flow: impl-first
 8. Poisson の再現性を固定するケースは作らない(§17.13 の未確認のまま)。
 9. `test-unit.yml` の meta の並べ直しと、他ブランチのファイルを指す spec_file は、取り込みのときに直す。
 - 決定 1・2・4・6・7 の反映(2026-11-03、detailed-designer を opus で。§16.5.2・§16.5.3・§16.7・§17.3.2・§17.4.1・§17.5.2・§17.5.3・§17.7.1・§17.8・§17.10、約 0.5KB。`mesh.md` は 51,162 バイト)。ケースは UT-2022・2033・2091・2095・2143 を直し、UT-2026・2068・2069・2163 を足した(197 件)。seq の飛び(`badRange`)は飛んだ塊の点を取り戻せないので「実行の失敗」とした作成者の判断を採る。`test-unit.yml` の meta と `test-unit.md` の件数はタイル化の単体試験仕様と一緒に直す。
-- 実装の前の待ち(2026-11-03): 設計と単体試験仕様まで済み。3D モデル(sv-model3d)は `site-vantage` に取り込み済みで、最新の `site-vantage` をこのブランチへ取り込んだ。実装は、推論の部品と推論の口を作る AI のラベル付け(sv-ai。別セッション rvc-c15-00 で実装中)が `site-vantage` に入ってから、それを取り込んで始める。取り込んだら、本文の「(site-vantage-model3d ブランチで設計中)」の添え書きを外し、各記録の「取り込みのときの申し送り」を片付ける。
+- 実装の前の待ち(2026-11-03): 設計と単体試験仕様まで済み。3D モデル(sv-model3d)は `site-vantage` に取り込み済みで、最新の `site-vantage` をこのブランチへ取り込んだ。実装は、推論の部品と推論の口を作る AI のラベル付け(sv-ai。別セッション rvc-c15-00 で実装中)が `site-vantage` に入ってから、それを取り込んで始める。取り込んだら、本文の「(site-vantage-model3d ブランチで設計中)」の添え書きを外し、各記録の「取り込みのときの申し送り」を片付ける。 → sv-ai は取り込み済み(4a88a4dfe)。添え書きと申し送りは片付け済み(取り込みの後の設計の合わせ)
 - SAM 3.1 の実測(2026-11-03、この PC の RTX 2060 6 GB・WSL2、PyTorch 2.11 cu128、facebookresearch/sam3 f1647e8): `sam3.1_multiplex.pt` の `detector.*` は静止画のモデル `build_sam3_image_model` に読める(欠けは使わない 4 段目の `convs.3` の 4 個だけ。`scalp=1` で捨てる段)。FP32 の重み + BF16 の autocast で、重みは 3.4 GB、ピークは 7.3 GB で 6 GB を超え、WSL2 の共有メモリへあふれて画像 1 枚の特徴づけが 10〜17 秒、語の指示 1 つが約 2 秒。背骨だけ BF16 にするとピーク 6.4 GB で、検出が目に見えて落ちる(pipe 7 → 2)ので使えない。FP16 の重みは型の食い違いで動かない。工場のパノラマ(Poly Haven `industrial_workshop_foundry`、CC0)では pipe・floor・ceiling・window(事務所の窓)は正しく切れ、column(H 形鋼の柱)・door・crane は 0 件。→ AI のラベル付け(sv-ai)へ申し送り: GPU の下限 6 GB では足りず 8 GB 以上を推奨とする要否、柱を拾う語の指示の見直し。本機能への影響: 写り込みのマスク(REQ-208)は person を拾えるかが要で、人の写った画像での確認が残る。
+
+### 4.2. 取り込みの後の設計の合わせ(2026-11-03、detailed-designer を opus で)
+
+sv-ai の取り込み(4a88a4dfe)の後に、§17 と機能設計 §16 を sv-ai・sv-model3d の実装済みの形に合わせた。`detailed-design/mesh.md` を §17〜§17.3(34.8KB)と新しいパーツ `mesh-main.md`(§17.4〜§17.6、23.1KB)に分けた。仕分け(a: 実装済みに合わせた / b: このタスクの実装で sv-ai・sv-model3d のコードに足す / c: こちらを直した / 持ち越し: 取り込んでいないブランチ):
+
+- 互換の表・導入の前の点検・段に CPU のみの形: b。`install-check.ts` の `runInstallCheck`(`CheckInput.variant`・CPU のみの申し出)、`install-job.ts`(段 `askCpu`・操作 `continueCpu`)、`inference-record.ts` の `InstalledVersion.variant`、`manifest.ts` の `variant`、`ai-judge.ts`(理由 `cpuOnly`)、`scripts/package-inference.ts` の `--variant cpu`(§17.1.6・§17.7.12)。機能設計 §14.2.2 に 1 段落を足した。
+- 記録の `form`(`gpu`・`cpu`): c。sv-ai の `form` は置き方(`native`・`wsl`)で使われているので、CPU のみの形は `variant` に改めた(§17.3.2・§17.7.12)。
+- 通り道 `lanes` に CPU の面張り: c + b。機能設計 §14.16.2・§14.3.3 の「CPU は GPU と並べてよい・GPU は 1 つずつ」と §16.3.3 は矛盾しないので §16 はそのまま。名前は sv-plate の設計の `laneOf(request)`・`Capabilities.lanes`・`lanes.py` にそろえ、メッシュ化の実装が作る(下の決め事 1)。
+- REQ-140・REQ-141 を CPU のみの形を許す形に: b(文書)。`requirements/ai-label.md` の 2 つの項目に 1 文ずつ足した。
+- 保存先の口の配置の置き場に「メッシュ化の結果」の種類: c。3D モデルの配置の記録 `PlacementRecord` は CAD の配置の形に固定されているので、配置の記録とは別の「結果の置き場」を保存先の口に足す形にした(`listResults`・`getResult`・`putResult`・`removeResult`、`Area` の `results`、`FileRef` の `result`。版・準備と公開・`prepareCopy`・回収は配置の記録と同じ規則。§17.2.4・§17.4.5)。足す先は `storage-provider.ts`・`local-storage.ts`・`local-paths.ts`・`local-staging.ts`・`memory-storage.ts`・`faulty-storage.ts`(b)。機能設計 §16.1・§16.9.1 の置き場の文言を直した。
+- `FileRole` の `marks`: b(main の中の型だけ。IPC の `isFileRole` は受けない)。
+- 推論の口の入力を分けて送る操作(`openInput`・`sendInputPart`・`closeInput`・`resultPart`): b。`inference-provider.ts` の `InferenceProvider`、`local-provider.ts`、`inference-client.ts` の `InferenceOp`・`OP_TIMEOUT_MS`。機能設計 §14.16.2 に 1 行を足した。
+- HTTP の `jobId`: c。sv-ai の HTTP の要求 ID は正の安全な整数なので、`/v1/mesh-*` と `input_job.py` の `jobs/<…>/` は `requestId` に改め、取り消しは既存の `/v1/cancel` にした(§17.3.4・§17.7.2)。
+- `REQUEST_KINDS` の `meshBuild`・`panoDepth`・`meshCompare`、`CheckReason` の `meshInput`・`depthSize`: b(`inference-provider.ts`)。機能設計 §14.16.3 に、種類はメッシュ化の章にもあることと、位置と点を載せる例外を足した。
+- `JobEvent` の `stage`・`ratio`・`detail`: b。任意の項目として足し、`done`・`total` は 0・1 にした(§17.3.3)。
+- `Capabilities.limits` の `meshBuild`・`workFreeBytes`: b(`ProviderLimits` に足す)。
+- `FailureKind` の `resource` の `reason`: a。`JobResult` の失敗はもう `reason`(`AiReason`)を持ち、`gpuMemory`・`memory`・`disk` は `AI_STOP_REASONS` にある。`ClientErrorKind` に `memory`・`disk` を足すのだけ b。機能設計 §14.16.3 の資源の不足の行に、メッシュ化は資源ごとに扱いを変える旨を足した(§14.11 との違いの申し送り)。
+- `AiStatus.mesh`: b(`shared/ai-api.ts` の `AiStatus`、`ai-service.ts` の `status()`)。`running` は sv-plate が足す項目で、`mesh` を入れる。
+- `pano-protocol.ts` の `meshGrid`・`meshDepth`・`meshFaces`: b。`cancel`・`failure`(`panoCorrupt`・`responseShape`)・世代は今の約束のまま使い、`meshGrid` が写り込みのマスク用の 6 面も返して `.nvr` の復号を 1 回にした(§17.4.2)。
+- JPEG の符号化: c。libjpeg-turbo ではなく、復号と同じ `@jsquash/jpeg`(mozjpeg)の `mozjpeg_enc.wasm` にした(§17.1.2)。`scripts/build.ts` の写しに足す(b)。
+- `llama_server.py` の結び付けの `childproc.py` への切り出し: b。移すのは `_set_parent_death_signal`・`_WindowsJob`。子を長く生きるスレッドから起動する約束(§15.16.1)を添えた(§17.7.1)。
+- `CancelToken`: b(オーケストレータの追加の決め事 4)。`segment.py` の `CancelToken`・`Cancelled` を新しい `progress.py` へ移し、`App._current` の 1 つを要求 ID ごとの表にする(sv-bim の設計と同じ形。メッシュ化が先に作る。§17.7.1)。
+- データの読み方: a。データセットは `SiteSession.datasetViews()`、`.nvr` は `pano-source.ts` の `fetchNvr`(`PinSource`)、点は `FullResReader` と `sphereFilter`(§17.4.1・§17.5.2)。画像の一覧は `AiService` の控えを出す `siteImages(handle)` を足す(b)。
+- IPC: c。`ai-ipc.ts` の `registerAiIpc` にそろえて `mesh/mesh-ipc.ts` の `registerMeshIpc` を `main.ts` から呼ぶ形にした(§17.1.1)。
+- `UnsavedGuardService` の未保存のメッシュ化の結果: b(`UnsavedGuardDeps`・`confirm`)。
+- 健康確認の null・確かめのコマンド: a。CPU のみの形の `serve` は `tier`・`precision`・`gpuMemoryUsedMiB` を null で返し、確かめは `verify mesh-sample` を足す(§17.7.12)。
+- SAM の `samSlow`: c。写り込みのマスクの可否は変えず、節の状態の行に知らせを出す(§17.3.2)。REQ-208 の扱いは変えない。
+- E2E の推論の部品: c。偽の推論の部品(`e2e/fake-inference/`)では面張りができないので、`install.ts` が `SITE_VANTAGE_TEST_INFERENCE_COMMAND` を `inference/.venv` の Python と `tests/fakes/run.py`(偽の深度・指摘・マスクを差し込む包み)に向け、記録の `variant` を選べるようにする(§17.8)。pytest は `inference/.venv`(Open3D あり・PyTorch なし)で流す(§17.11)。
+- 画像の一覧の位置と向きが kke の実物で未確認: 既知の制約に足した(§17.13)。
+- 実行の錠と通り道(オーケストレータの追加の決め事 1): b。`RunLock`(`main/ai/run-lock.ts`。持ち主 `label`・`mesh`・`meshTiled`・`plate`・`bim`・なし)・`AiStatus.running`・`LocalProvider` の通り道ごとの待ち行列・`lanes.py`(`App._gpu_slot` の置き換え)を、sv-plate の詳細設計 §16.1.4・§16.4 の形でメッシュ化の実装が作る(§17 冒頭の表・§17.1.6)。sv-plate は持ち主と種類を足すだけになる。
+- CPU の要求とモデルの読み込み(決め事 2): c。`cpu` の要求は `_not_ready` でも受け、`ensureReady(tier)` の段の載せ替えをしない(§17.3.3・§17.1.6・§17.7.2)。
+- `/v1/job-progress` の形(決め事 3): c。§17.3.4 の `{state, stage, ratio, detail?, result?, failure?}` を正とし、部材の当てはめが合わせる旨にした。
+- sv-bim(点の束・`boxFraction`)と sv-plate の種類(`plateDetect`・`readText`): 持ち越し(両ブランチは未取り込み)。
+- 本文の「(site-vantage-ai / site-vantage-model3d ブランチで設計中)」の添え書きを外した(要件・機能設計・詳細設計)。sv-plate・sv-bim の添え書きは残した。
+- 単体試験仕様は直していない(影響するケースは成果報告に挙げ、単体試験仕様作成者へ渡す)。
