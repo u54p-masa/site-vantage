@@ -64,6 +64,8 @@ updated: 2026-11-03
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 未実施
+- 最終実施: 2026-11-04(メッシュ化 mesh-*.yml 9 パーツの 203 ケース。vitest 613 件・pytest 141 件)
+- 合否集計: メッシュ化 203 ケースは pass 203 / fail 0 / blocked 0(カバレッジは分岐の目標に未達の箇所あり。内訳は結果ファイルの meta)
+- タスク: [20261103-site-vantage-mesh-reconstruction](../../tasks/doing/20261103-site-vantage-mesh-reconstruction.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

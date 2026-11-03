@@ -57,7 +57,7 @@ flow: impl-first
 
 - [x] 1. 要件・機能設計・詳細設計(推論の部品の CPU のみの形と、見比べの画面の UI 図を含む)— 要件 `requirements/mesh.md`(REQ-200〜224・AC-420〜467)と機能設計 §16(`functional-design/mesh.md`・`mesh-run.md`、UI 図 `ui/mesh`・`ui/mesh-panel-states`・`ui/mesh-compare`、フロー図 `diagrams/mesh-flow`)、詳細設計 §17(`detailed-design/mesh.md`・`mesh-infer.md`)
 - [x] 2. 単体試験仕様(`test-unit/mesh-*.yml` の 9 パーツ 197 件。UT-2000〜2192・UT-W1100〜W1173)
-- [ ] 3. 実装 → 単体試験(依存するブランチの取り込みの後)
+- [x] 3. 実装 → 単体試験(依存するブランチの取り込みの後)
 - [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
@@ -150,3 +150,4 @@ sv-ai の取り込み(4a88a4dfe)の後に、§17 と機能設計 §16 を sv-ai�
 - 設計への書き足し(実装者による): 詳細設計 §17.1.6・§17.2.4・§17.3.1〜§17.3.4・§17.4.1・§17.5.2〜§17.5.5・§17.7.1〜§17.7.12・§17.8。AI のラベル付けの実行の錠は終わりの合図が無いため、60 秒の無操作で返す(`LABEL_LOCK_IDLE_MS`)。
 - E2E の段で片付けるもの: `e2e/fake-inference/install.ts` が `run.py` へ `--scenario` を渡し、`SV_FAKE_VARIANT`・`SV_FAKE_ROOT` を渡していない。面の隣接は今は main のスレッドで最初のクリックのときに作る(大きなメッシュで止まるなら worker へ移す)。範囲の行のパノラマの枚数・見比べの画面の中の「面を消す」・3D のパノラマの印のクリックで見比べを開く・指摘の文のクリックで箱へ向ける・経過時間の毎秒の描き直しは未実装。
 - 配布物を作るときに確かめるもの: Windows の lock は pip で解いた Linux と同じ版を入れてある(uv が無いため。`uv pip compile` で確かめ直す)。Depth Any Panoramas の呼び方(TorchScript の `model.pt` を仮定)と深度推定のモデルの ID。
+- 単体試験(2026-11-04、unit-test-runner を sonnet で): 9 パーツ 203 件すべて pass(`test-unit-results.yml`)。カバレッジの目標に届かないもの(試験は全 pass。異常系の試験の段で足す): TS の分岐で純関数の 100% 目標に mesh-api・mesh-box・mesh-plan・mesh-voxel・mesh-pointed・mesh-select、90% 目標に mesh-pano(69.0%)・mesh-service(65.7%)・mesh.service(44.8%)・mesh-run・mesh-glb・mesh-repository・mesh-input・mesh-output。Python は schema.py 93.2%(目標 100%)、measure.py 87.9%・childproc.py 89.6%。
